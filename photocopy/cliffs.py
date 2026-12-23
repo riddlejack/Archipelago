@@ -14,7 +14,7 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 from scipy import ndimage
 
-from . import relief, surface
+from . import falls, relief, surface
 from .raster import Grid, fill
 
 STEEP = (.85, 1.35)  # a slope is a face from here (40 degrees) and wholly one from here (53)
@@ -576,6 +576,8 @@ def _tile(w, r, rock: Rock, tint, x0: float, z0: float, side: float, v: float, l
     keep = np.clip((M - .12) / .5, 0, 1)
     cap = ndimage.maximum_filter(h, max(3, int(round(2.4 / v)) * 2 + 1))
     cap = cap[I[0], I[2]] if lean is None else moved(cap)[I]
+    if look["washed"] is not None:  # behind a waterfall nothing stands out
+        out = out * (1 - .9 * np.clip(g.sample(look["washed"], px, pz), 0, 1))
     worn = np.clip((cap - py) / 2.2, 0, 1)  # weather rounds the brink
     out = out * (.3 + .7 * worn) + .3 * (1 - worn)
     f[I] = b[I] - np.maximum(out, .12) * keep + (1 - keep) * (.45 + .3 * v if T is None else np.where(T[I[0], I[2]] > .5, .03, .45 + .3 * v))
@@ -748,7 +750,9 @@ def skin(w, log=None) -> None:
             c, cls = c[::2, ::2], cls[::2, ::2]
         gr = np.isin(cls, (surface.GRASS, surface.SCRUB, surface.FOREST)) & (c[..., 1] > c[..., 0] * .98)
         native = float(np.median(w.data["sheet"]["native"] if r == WIDE else w.data["native"][0]))
-        looks[r] = dict(bare=None, steep=w.data["cliff_steep"][r], land=c, land_grid=w.grids[q], grid=g, native=native, top=_most(ground(w, r), max(3, int(26 / g.cell) | 1)), sea=-w.origin_elevation if w.data.get("ocean") else None, green=np.median(c[gr], 0) if gr.mean() > .01 else None,
+        over = [(falls.gap(f).buffer(4), 1) for f in w.data.get("falls") or []]
+        washed = ndimage.gaussian_filter(surface.rasterize(over, g).astype(np.float32), 2 / g.cell) if over else None
+        looks[r] = dict(bare=None, washed=washed, steep=w.data["cliff_steep"][r], land=c, land_grid=w.grids[q], grid=g, native=native, top=_most(ground(w, r), max(3, int(26 / g.cell) | 1)), sea=-w.origin_elevation if w.data.get("ocean") else None, green=np.median(c[gr], 0) if gr.mean() > .01 else None,
                         loose=1.0 + .6 * float(np.clip((native - 2) / 4, 0, 1)))
     tint = _tint(w, 0 if face[0].any() else 1, b)
     beds = _layers(w)

@@ -9,6 +9,7 @@ import {
 } from './nodes';
 import type { Source, WorldDoc } from './load';
 import { noiseTexture } from './noise';
+import { Falls, type FallsDoc } from './falls';
 import { metres } from './photo';
 import type { Sky } from './sky';
 import { iceMaterial } from './water-ice';
@@ -30,6 +31,7 @@ export interface WaterDoc {
   sea?: { level: number; back: number[]; takes: number[]; fetch: number; toward: number; swell: number; period?: number; surf?: (Surf | null)[] | null; ice?: number };
   maps: ({ file: string; n: number } | null)[];
   reach: number;
+  falls?: FallsDoc;
 }
 
 interface Surf { file: string; n: number; waves: number; fine: number; deep: number }
@@ -50,6 +52,7 @@ export class Water {
   private readonly maps: ({ t: THREE.DataTexture; cx: number; cz: number; half: number } | null)[] = [];
   private readonly meshes: { mesh: THREE.Mesh; full: THREE.Material; plain: THREE.Material }[] = [];
   private seaMesh: THREE.Mesh | null = null;
+  private falls: Falls | null = null;
   private painted = { t: -1e9, sun: new THREE.Vector3() };
   private readonly surfs: ({ t: THREE.DataTexture; cx: number; cz: number; half: number; waves: number } | null)[] = [];
   private readonly far = new FarShore();
@@ -139,6 +142,7 @@ export class Water {
       (d.sea.surf ?? []).forEach((m, i) => w.surfs.push(m ? { t: swellMap(new Uint8Array(parts[i]!), m), waves: m.waves, cx: doc.rings[i].cx, cz: doc.rings[i].cz, half: doc.rings[i].half } : null));
       w.seaMesh = w.add(disc(), { sea: true, back: vec3(...d.sea.back), takes: vec3(...d.sea.takes), fetch: float(Math.min(d.sea.fetch, 200)), runs: float(0), swell: d.sea.swell, ice: d.sea.ice === undefined ? undefined : float(d.sea.ice) });
     }
+    if (d.falls) { w.falls = await Falls.load(src, d.falls, sky, (at) => w.viewZ(at)); w.group.add(w.falls.group); }
     w.blow(d.wind);
     // the far land's image can come after the world has opened
     void Promise.all(doc.rings.slice(1, 3).map(async (r) => ({ r, h: await src.heights(r.height), c: await src.bitmap(r.colour) }))).then((q) => { for (const { r, h, c } of q) w.far.add(h, c, r); }).catch(() => undefined);
@@ -417,7 +421,8 @@ export class Water {
         put(this.chop(P.xz, 1.07, dir + 0.55, W.mul(this.clock).mul(0.42), s.mul(0.85)));
         const run = texture(this.lace, P.xz.sub(flow.mul(f0.sub(0.5)).mul(T)).div(3.7)).toVar(), run1 = texture(this.lace, P.xz.sub(flow.mul(f1.sub(0.5)).mul(T)).div(3.7).add(0.4)).toVar();
         const L = mix(run, run1, k0).toVar();
-        white.assign(smoothstep(0.25, 0.95, rapid.mul(1.5).mul(boil.add(0.45)).add(L.g.mul(0.35)).sub(0.12)).mul(rapid.greaterThan(0.02).select(1, 0)));
+        froth.assign(L.g.mul(0.42).add(boil.mul(0.30)).add(0.28).clamp(0.3, 0.95));
+        white.assign(smoothstep(0.35, 1.1, rapid.mul(1.1).mul(boil.add(0.35)).add(L.g.mul(0.42)).sub(0.10)).mul(rapid.greaterThan(0.02).select(1, 0)));
       } else {
         const m = this.swellAt(P.xz).toVar(), gx = dFdx(P.xz).toVar(), gy = dFdy(P.xz).toVar(), px = { x: gx.mul(1.7), y: gy.mul(1.7), w: min(length(gx), length(gy)) }; // a little soft: what flickers from pixel to pixel is roughness
         const wide1 = max(length(gx), length(gy)).toVar(), calm = smoothstep(1, 11, m.y).mul(m.z).toVar();
@@ -540,6 +545,7 @@ export class Water {
 
   /** `plain` draws it as a flat colour, for a camera that only wants to know what is where. */
   update(camera: THREE.PerspectiveCamera, plain = false): void {
+    if (this.falls) { this.falls.group.visible = !plain; this.falls.update(this.hold ?? performance.now() / 1000); }
     if (!this.meshes.length) return;
     for (const m of this.meshes) m.mesh.material = plain ? m.plain : m.full;
     if (this.seaMesh) this.centre.value.set(camera.position.x, camera.position.z);

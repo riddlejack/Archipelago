@@ -15,7 +15,7 @@ import numpy as np
 import shapely
 from scipy import ndimage
 
-from . import geo, surface
+from . import falls, geo, surface
 from .raster import Grid
 
 RUNS = ("river", "stream", "canal")
@@ -101,39 +101,85 @@ def _run(wet: np.ndarray, ground: np.ndarray, cell: float, head: np.ndarray | No
         lev, fx, fz = _run(W, G, cell * 2, H)
         up = lambda a: np.pad(a.repeat(2, 0).repeat(2, 1), ((0, wet.shape[0] - n[0]), (0, wet.shape[1] - n[1])), mode="edge")
         return up(_spread(lev, W)), up(_spread(fx, W)), up(_spread(fz, W))
-    held = np.zeros_like(wet)
     rim = np.zeros_like(wet)
     rim[[0, -1]] = rim[:, [0, -1]] = True
     lab, k = ndimage.label(ndimage.binary_dilation(wet & rim, np.ones((3, 3))) & wet)
-    val = np.zeros(wet.shape)
     low = ndimage.minimum_filter(np.where(wet, ground, np.inf), 5)
-    for i in range(1, k + 1):
-        m = lab == i
-        held |= m
-        val[m] = np.median(head[m]) if head is not None else np.percentile(low[m], 40)
-    if k < 2 or np.ptp(val[held]) < 0.02:
-        a, b = _ends(wet)
-        for c in (a, b):
-            y, x = np.ogrid[:wet.shape[0], :wet.shape[1]]
+    ends = [(m := lab == i, float(np.median(head[m]) if head is not None else np.percentile(low[m], 40)), head is not None) for i in range(1, k + 1)]
+    if k < 2 or np.ptp([v for _, v, _ in ends]) < .02:
+        y, x = np.ogrid[:wet.shape[0], :wet.shape[1]]
+        for c in _ends(wet):
             m = wet & ((y - c[0]) ** 2 + (x - c[1]) ** 2 <= 9)
-            if not (m & held).any():
-                held |= m
-                val[m] = np.percentile(low[m], 40)
-        if np.ptp(val[held]) < 0.02:  # level water still has two ends
-            val[wet & held] += np.where(np.hypot(*(np.argwhere(wet & held) - np.array(a)).T) < 4, .01, 0)
-    phi = _potential(wet, held, val)
-    p, h = phi[wet], ground[wet]
-    o = np.argsort(p)
-    bins = np.array_split(o, max(2, min(160, len(o) // 40 + 1)))
-    P = np.array([p[b].mean() for b in bins])
-    Y = _isotonic(np.array([np.percentile(h[b], 25) for b in bins]), np.array([len(b) for b in bins]))
-    if len(Y) > 8:
-        Y = ndimage.gaussian_filter1d(Y, 1.5, mode="nearest")
-    lev = np.interp(phi, P, Y)
-    s = _spread(phi, wet)
-    s = ndimage.gaussian_filter(s, 1.0)
+            if not any((m & e).any() for e, _, _ in ends):
+                ends.append((m, float(np.percentile(low[m], 40)), False))
+    least, most = min(v for _, v, _ in ends), max(v for _, v, _ in ends)
+    # it leaves where it is lowest, and by any other end as low as that
+    mouth = [v <= least + min(2.0, .1 * (most - least)) for _, v, _ in ends]
+    if all(mouth):
+        mouth = [i == 0 for i in range(len(ends))]
+    lev = _course(wet, ground, cell, np.any([m for (m, _, _), o in zip(ends, mouth) if o], 0), [(m, v) for m, v, sure in ends if sure])
+    held, val = np.zeros_like(wet), np.zeros(wet.shape)
+    for (m, _, _), o in zip(ends, mouth):
+        held |= m
+        val[m] = 0 if o else 1
+    s = ndimage.gaussian_filter(_spread(_potential(wet, held, val), wet), 1.0)
     gz, gx = np.gradient(s, cell)
-    return lev, -gx, -gz
+    y, x = np.gradient(ndimage.gaussian_filter(_spread(lev, wet), 2.0), cell)
+    k = np.maximum(np.hypot(x, y), 2e-5) / np.maximum(np.hypot(gx, gz), 1e-12)
+    return lev, -gx * k, -gz * k
+
+
+def _course(wet: np.ndarray, ground: np.ndarray, cell: float, mouth: np.ndarray, sure: list) -> np.ndarray:
+    """The surface of running water: cut into short reaches by the way to its mouth, each as high as its ground lies, and none
+    lower than the one below it. Every arm and tributary is followed by itself, so that a brook may come down beside a river."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components, dijkstra
+    n, ids = int(wet.sum()), np.full(wet.shape, -1)
+    ids[wet] = np.arange(n)
+    I, J, D = [], [], []
+    for (a, b), d in ((((ids[:, :-1], ids[:, 1:])), 1.0), (((ids[:-1], ids[1:])), 1.0), (((ids[:-1, :-1], ids[1:, 1:])), 1.4142), (((ids[:-1, 1:], ids[1:, :-1])), 1.4142)):
+        m = (a >= 0) & (b >= 0)
+        I.append(a[m]), J.append(b[m]), D.append(np.full(int(m.sum()), d))
+    I, J, D = np.concatenate(I), np.concatenate(J), np.concatenate(D)
+    far = dijkstra(coo_matrix((D, (I, J)), (n, n)).tocsr(), directed=False, indices=ids[mouth & wet], min_only=True)
+    band = np.floor(np.where(np.isfinite(far), far, 0) / 3).astype(int)
+    one = band[I] == band[J]
+    k, part = connected_components(coo_matrix((np.ones(int(one.sum())), (I[one], J[one])), (n, n)).tocsr(), directed=False)
+    h = ground[wet]
+    order = np.argsort(part, kind="stable")
+    cuts = np.split(order, np.flatnonzero(np.diff(part[order])) + 1)
+    Y, W, at = np.array([np.percentile(h[c], 25) for c in cuts]), np.array([len(c) for c in cuts], float), np.array([band[c[0]] for c in cuts])
+    for m, v in sure:
+        for i in np.unique(part[ids[m & wet]]):
+            Y[i], W[i] = v, W[i] * 40
+    # each reach's way down: the reach below that it touches most
+    down = np.full(k, -1)
+    p, q = part[I], part[J]
+    p, q = np.concatenate([p, q]), np.concatenate([q, p])
+    m = at[q] < at[p]
+    if m.any():
+        key, many = np.unique(p[m].astype(np.int64) * k + q[m], return_counts=True)
+        o = np.argsort(many, kind="stable")
+        down[(key // k)[o]] = (key % k)[o]
+    # the longest course first, then what joins it
+    done, L = np.zeros(k, bool), np.zeros(k)
+    for tip in np.argsort(-at, kind="stable"):
+        path, i = [], int(tip)
+        while i >= 0 and not done[i]:
+            path.append(i)
+            i = int(down[i])
+        if not path:
+            continue
+        path = np.array(path[::-1])
+        y = Y[path] if len(path) < 5 else ndimage.median_filter(Y[path], 3, mode="nearest")
+        fit = _isotonic(y, W[path])
+        L[path] = np.maximum(fit, L[i]) if i >= 0 else fit
+        done[path] = True
+    out = np.zeros(wet.shape)
+    out[wet] = L[part]
+    f = wet.astype(float)
+    g = lambda a: ndimage.gaussian_filter(a, 2.0)
+    return np.where(wet, g(out * f) / np.maximum(g(f), 1e-6), 0)
 
 
 def _spread(a: np.ndarray, m: np.ndarray) -> np.ndarray:
@@ -243,6 +289,8 @@ def fill(w) -> None:
                     out.remove(q)
                     ocean = q["poly"] if ocean == "far" else ocean.union(q["poly"])
 
+    # a river that falls ends at the brink and begins again at the foot
+    w.data["falls"] = over = falls.find(w, out)
     # from the middle ring in, so a river's near reach meets its far one
     for r in (2, 1, 0):
         g = w.grids[r]
@@ -256,6 +304,12 @@ def fill(w) -> None:
             lab = np.where(lab == 0, surface.rasterize([(q["poly"], i + 1) for i, q in enumerate(out) if q["kind"] in RUNS], g, np.int32, all_touched=True), lab)
         if scan is not None and lab.any():
             lab, G = _dark(scan, lab, G, g.cell)
+        air, clear = np.zeros_like(wet), G
+        if r < 2 and over:
+            air = surface.rasterize([(falls.gap(f), 1) for f in over if f["ring"] <= r] or [(shapely.box(9e6, 9e6, 9.1e6, 9.1e6), 1)], g) > 0
+            lab[air] = 0
+            off = ndimage.binary_dilation(air, iterations=3)
+            clear = np.where(ndimage.binary_dilation(air, iterations=2), _spread(G, ~off), G)  # neither piece is to look over the edge
         runs = np.zeros_like(wet)
         for i, q in enumerate(out):
             m = lab == i + 1
@@ -302,7 +356,7 @@ def fill(w) -> None:
             edge = m.copy()
             keep = [sl[0].start == 0, sl[0].stop == g.n, sl[1].start == 0, sl[1].stop == g.n]
             a = np.pad(m, 1)
-            L, u, v = _run_open(m, pad(G + curve), g.cell, None if head is None else head + pad(curve), keep)
+            L, u, v = _run_open(m, pad(clear + curve), g.cell, None if head is None else head + pad(curve), keep)
             c = m[1:-1, 1:-1] & np.isfinite(L + u + v)[1:-1, 1:-1]  # a scrap of river with no fall to follow is left as ground
             lev[sl][c] = (L[1:-1, 1:-1] - curve[sl])[c]
             fx[sl][c], fz[sl][c] = u[1:-1, 1:-1][c], v[1:-1, 1:-1][c]
@@ -320,7 +374,7 @@ def fill(w) -> None:
             L = _spread(lev, wet)
             dry = G > L + (.30 if r == 0 else .9)
             dry = ndimage.binary_opening(dry & scan.measured, iterations=2 if r == 0 else 1)
-            low = (G < L + .06) & scan.measured
+            low = (G < L + .06) & scan.measured & ~air
             reach = ndimage.binary_dilation(wet, iterations=max(1, int(28 / g.cell)))
             more = ndimage.binary_propagation(wet & ~dry, mask=(wet & ~dry) | (low & reach))
             lev, fx, fz = np.where(more, L, lev), np.where(more, _spread(fx, wet), fx), np.where(more, _spread(fz, wet), fz)
@@ -971,13 +1025,29 @@ def pack(w, out) -> dict | None:
             if m.any():
                 depth = np.maximum(levels[r] - w.ground[r], .05)
                 mid = np.median(depth[m])
-                # as fast as its fall and depth let it run (Manning, a cobble bed)
-                v = np.clip(depth ** (2 / 3) * np.sqrt(np.clip(ndimage.gaussian_filter(np.where(m, s, 0), 3) / np.maximum(ndimage.gaussian_filter(m.astype(float), 3), .05), 2e-5, .08)) / .035, .05, 4)
+                # as fast as its fall and depth let it run (Manning), over a bed that is rougher the steeper it is (Jarrett 1984)
+                fall = np.clip(ndimage.gaussian_filter(np.where(m, s, 0), 3) / np.maximum(ndimage.gaussian_filter(m.astype(float), 3), .05), 2e-5, .12)
+                rough = np.clip(.32 * fall ** .38 * depth ** -.16, .032, .25)
+                v = np.clip(depth ** (2 / 3) * np.sqrt(fall) / rough, .05, 4)
                 u = np.stack([_spread(fx / np.maximum(s, 1e-9) * v, m), _spread(fz / np.maximum(s, 1e-9) * v, m)], -1)
                 M[..., :2] = np.where((both | keep)[..., None], np.clip(128 + u * 31, 1, 255), 128)
                 froude = v / np.sqrt(9.8 * depth)
-                M[..., 3] = np.where(m, np.clip((froude - .35) * 1.5, 0, 1) * np.clip(s / .012, 0, 1) * 255, 0)
+                M[..., 3] = np.where(m, np.clip((froude - .45) * 1.3, 0, .8) * np.clip(s / .012, 0, 1) * 255, 0)
+            for f in w.data.get("falls") or []:  # where a fall comes down the pool is white, and it streams away from there
+                x, z = g.centres()
+                far = np.hypot(x - f["foot"][0], z - f["foot"][2]) - f["wide"] * .4
+                t = np.clip(1 - far / (5 + .35 * f["high"]), 0, 1) * both
+                M[..., 3] = np.maximum(M[..., 3], t ** 1.5 * 255)
         M[..., 2] = np.where(both | keep, np.clip(b, 1, 255), 0)
         maps.append(dict(file=out.bin(f"w_map{r}", np.moveaxis(M, -1, 0)), n=g.n))
     doc["maps"], doc["reach"] = maps, FAR
+    over = w.data.get("falls") or []
+    if over:
+        n, V, T = 0, [], []
+        for f in over:
+            V.append(f["verts"])
+            T.append(f["tris"] + n)
+            n += len(f["verts"])
+        doc["falls"] = dict(verts=out.bin("w_falls", np.vstack(V).astype(np.float32)), index=out.bin("w_falls_i", np.vstack(T).astype(np.uint32)),
+                            each=[dict(name=f["name"], foot=f["foot"], way=f["way"], high=round(f["high"], 1), wide=round(f["wide"], 1)) for f in over])
     return doc

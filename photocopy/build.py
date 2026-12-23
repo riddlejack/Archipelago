@@ -14,7 +14,7 @@ import numpy as np
 import shapely
 from scipy import ndimage
 
-from . import __version__, cliffs, close, coast, flora, fronts, geo, life, net, plants, relief, stairs, surface, trees, views, water
+from . import __version__, cliffs, close, coast, falls, flora, fronts, geo, life, net, plants, relief, stairs, surface, trees, views, water
 from . import buildings as B
 from .raster import Grid, fill
 from .sources import aurora, canopy, dem, gbif, imagery, lidar, overture, weather
@@ -805,6 +805,7 @@ def build(w: World, log=None) -> World:
     coast.shape(w)
     _stubs(w)
     _squares(w)
+    falls.plunge(w)
     cliffs.sharpen(w)
     stairs.climb(w)
     surface.fit_roads(w.data["near"].get("segment", []), w.data["near"].get("building", []), w.place.get("cc"))

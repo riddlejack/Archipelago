@@ -1,0 +1,272 @@
+"""Waterfalls. The map says where the streams run, and often where one falls; the survey says how far down.
+
+Each fall is let go over the lip a strip at a time: thrown out by the speed the stream had, drawn down, slid along whatever
+rock it meets and thrown out again where that drops away. The sheet of those paths, with the seconds since the lip at each
+point, is what the viewer moves its water along."""
+from __future__ import annotations
+
+import math
+
+import numpy as np
+import shapely
+from scipy import ndimage
+
+RUNS = ("river", "stream")
+MOST = 60  # falls in one world
+STEP = .5  # metres between looks along a fall
+
+
+def _streams(w):
+    """The mapped courses of running water, downstream as they are drawn, and the points somebody has named as falls."""
+    lines, points, seen = [], [], set()
+    for scope in ("near", "mid"):
+        for f in w.data[scope].get("water", []):
+            i, c = f.props.get("id"), f.props.get("class")
+            if i in seen:
+                continue
+            seen.add(i)
+            if c == "waterfall" and f.geom.geom_type == "Point":
+                points.append((f.geom.x, f.geom.y, f.name))
+            elif c in RUNS and f.geom.geom_type in ("LineString", "MultiLineString"):
+                lines += [(l, c) for l in getattr(f.geom, "geoms", [f.geom])]
+    return lines, points
+
+
+def _drops(w, lines, points):
+    """Where a stream comes down as good as sheer: lip, foot, the fall between, and what stream it is."""
+    out = []
+    named = np.array([p[:2] for p in points]) if points else np.zeros((0, 2))
+    for ring in (0, 1):
+        g = w.grids[ring]
+        box = shapely.box(g.cx - g.half, g.cz - g.half, g.cx + g.half, g.cz + g.half).buffer(-3 * g.cell)
+        inner = shapely.box(*(np.array([-1, -1, 1, 1]) * w.grids[0].half + np.array([w.grids[0].cx, w.grids[0].cz] * 2))) if ring else None
+        ds, look = (1.0, 7) if ring == 0 else (4.0, 5)
+        low = ndimage.gaussian_filter(w.ground[ring], 1.0 if ring == 0 else .5)
+        for line, kind in lines:
+            part = line.intersection(box)
+            if inner is not None:
+                part = part.difference(inner)
+            for l in getattr(part, "geoms", [part]):
+                if l.geom_type != "LineString" or l.length < 6 * ds:
+                    continue
+                s = np.arange(0, l.length, ds)
+                p = shapely.get_coordinates(shapely.line_interpolate_point(l, s))
+                h = g.sample(low, p[:, 0], p[:, 1])
+                if len(h) <= look + 2:
+                    continue
+                if h[-1] > h[0] + 5:  # drawn the wrong way
+                    p, h = p[::-1], h[::-1]
+                fall = (h[:-look] - h[look:]) / (look * ds)
+                known = np.zeros(len(fall), bool)
+                if len(named):
+                    known = np.min(np.hypot(p[:len(fall), None, 0] - named[None, :, 0], p[:len(fall), None, 1] - named[None, :, 1]), 1) < 70
+                sheer = fall > np.where(known, .55, 1.0) * (1 if ring == 0 else .75)
+                # from where it is sheer, as far up and down as it stays steep
+                lab, k = ndimage.label(sheer | (fall > np.where(known, .30, .7)))
+                steep = np.isin(lab, np.unique(lab[sheer])) & (lab > 0)
+                steep = ndimage.binary_closing(np.pad(steep, 12), iterations=int(5 / ds))[12:-12]
+                lab, k = ndimage.label(steep)
+                for i in range(1, k + 1):
+                    a = np.flatnonzero(lab == i)
+                    a, b = a[0], min(a[-1] + look, len(h) - 1)
+                    top, foot = h[a:a + 3].max(), h[max(a, b - 3):b + 1].min()
+                    if top - foot >= (3 if known[a:min(b, len(known))].any() else 5) * (1 if ring == 0 else 2.5):
+                        out.append((p[a], p[b], float(top - foot), kind, ring))
+    out.sort(key=lambda t: -t[2])
+    kept = []
+    for t in out:
+        if all(np.hypot(*((t[0] + t[1]) / 2 - (q[0] + q[1]) / 2)) > 12 + .2 * q[2] for q in kept):
+            kept.append(t)
+    return kept[:MOST]
+
+
+def _across(w, lip, foot, way, kind, high):
+    """How broad the stream is as it reaches the lip."""
+    n = np.array([-way[1], way[0]])
+    found, below = [], []
+    for back in (4, 10, 18, 28, 40):
+        c = lip - way * back
+        for q in w.data["_running"]:
+            if not q.dwithin(shapely.Point(c), 6):
+                continue
+            cut = q.intersection(shapely.LineString([c - n * 90, c + n * 90]))
+            for s in getattr(cut, "geoms", [cut]):
+                if s.geom_type == "LineString" and s.distance(shapely.Point(c)) < 6:
+                    found.append(s.length)
+    # the same water runs on below, and often the map draws it better there
+    for on in (12, 25, 40):
+        c = foot + way * on
+        for q in w.data["_running"]:
+            if q.dwithin(shapely.Point(c), 6):
+                cut = q.intersection(shapely.LineString([c - n * 90, c + n * 90]))
+                below += [s.length for s in getattr(cut, "geoms", [cut]) if s.geom_type == "LineString" and s.distance(shapely.Point(c)) < 6]
+    if found or below:
+        return float(np.clip(max(np.median(found[:3]) if found else 0, .45 * np.median(below) if below else 0), 2, 160))
+    return (6.5 if kind == "river" else 2.4) * (1 + min(high, 60) / 120)
+
+
+def _sheet(w, lip, foot, high, kind, ring):
+    g = w.grids[ring]
+    mid = (lip + foot) / 2
+    # straight down the hill, as the slope about it lies; the mapped line only says where
+    reach = max(4 * g.cell, 6)
+    o = np.arange(-reach, reach + .1, g.cell / 2 if ring == 0 else 2)
+    X, Z = np.meshgrid(mid[0] + o, mid[1] + o)
+    y = w.height(X.ravel(), Z.ravel()).reshape(X.shape)
+    gz, gx = np.gradient(ndimage.gaussian_filter(y, 1), o[1] - o[0])
+    way = -np.array([gx.mean(), gz.mean()])
+    down = foot - lip
+    way = way / max(np.hypot(*way), 1e-6) + .35 * down / max(np.hypot(*down), 1e-6)
+    way /= np.hypot(*way)
+    n = np.array([-way[1], way[0]])
+    wide = _across(w, lip, foot, way, kind, high)
+    cols = int(np.clip(round(wide / (1.2 if ring == 0 else 3)), 3, 40)) + 1
+    c = np.linspace(-wide / 2, wide / 2, cols)
+    run = float(np.dot(down, way))
+    s = np.arange(-18 - 2 * g.cell, max(run, 0) + 30 + 2 * g.cell, STEP)
+    P = lip[None, None] + n[None, None] * c[:, None, None] + way[None, None] * s[None, :, None]
+    H = w.height(P[..., 0].ravel(), P[..., 1].ravel()).reshape(cols, len(s))
+    k = int(3 / STEP) if ring == 0 else int(8 / STEP)
+    slope = (H[:, :-k] - H[:, k:]) / (k * STEP)
+    # each strip's own lip: where it first turns steep, near where the middle one does
+    at0 = int(np.argmin(np.abs(s)))
+    edge = np.full(cols, -1)
+    for i in range(cols):
+        j = np.flatnonzero(slope[i] > (.75 if ring == 0 else .5))
+        j = j[H[i, j] > H[:, at0].min() - .35 * high] if len(j) else j
+        if len(j):
+            edge[i] = j[np.argmin(np.abs(j - at0))] if ring else j[0]
+    ok = edge >= 0
+    if ok.sum() < max(2, .4 * cols):
+        return None
+    edge = np.interp(np.arange(cols), np.flatnonzero(ok), edge[ok])
+    edge = np.clip(ndimage.median_filter(edge, 3, mode="nearest"), 2, len(s) - 4).astype(int)
+    brim = H[np.arange(cols), np.maximum(edge - 1, 0)]
+    level = np.percentile(brim, 30) + .25
+    wet = brim < level + (.9 if ring == 0 else 3)
+    if wet.sum() < 2:
+        return None
+    floor = np.array([H[i, edge[i]:].min() for i in range(cols)])
+    bottom = max(float(np.median(floor[wet])), float(np.median(brim[wet])) - high * 1.35)
+    drop = float(np.median(brim[wet])) - bottom
+    if drop < 2.5:
+        return None
+
+    # let it go
+    off = .9 if ring == 0 else 2.0
+    r = np.random.default_rng(int(abs(lip[0]) * 7 + abs(lip[1])) % 2**31)
+    S, Y = s[np.maximum(edge - 1, 0)].astype(float), np.maximum(np.minimum(brim, level), brim - .1) + .12
+    vs = np.full(cols, 1.6 + .25 * math.sqrt(min(wide, 40))) * ndimage.gaussian_filter1d(r.uniform(.6, 1.4, cols), 1)
+    vy, dt, t = np.zeros(cols), .04, 0.0
+    path, air, live = [np.stack([S, Y, np.zeros(cols), np.zeros(cols)], -1)], np.zeros(cols), np.ones(cols, bool)
+    for _ in range(700):
+        v = np.hypot(vs, vy)
+        vy = vy - (9.81 * dt) * (1 - np.minimum(v / 30, 1) ** 2)
+        vs = vs * (1 - .25 * dt)
+        S2, Y2 = S + vs * dt, Y + vy * dt
+        rock = np.array([np.interp(S2[i], s, H[i]) for i in range(cols)]) + off
+        ahead = np.array([np.interp(S2[i] + .5, s, H[i]) for i in range(cols)]) + off
+        hit = Y2 < rock
+        a = np.clip(ahead - rock, -4, .3) / .5
+        speed = np.hypot(vs, vy) * (1 - .7 * dt)
+        L = np.hypot(1, a)
+        vs = np.where(hit, np.maximum(speed / L, 1.2), vs)
+        vy = np.where(hit, speed * a / L, vy)
+        Y2 = np.where(hit, rock, Y2)
+        air = np.where(hit, 0, air + dt)
+        S, Y = np.where(live, S2, S), np.where(live, Y2, Y)
+        t += dt
+        path.append(np.stack([S, Y, np.full(cols, t), np.clip(air / .4, 0, 1)], -1))
+        live &= (Y > bottom + .25) & (S < s[-1] - 1)
+        # it has come down once the ground runs level again
+        flat = np.array([np.interp(S[i], s, H[i]) - np.interp(S[i] + 5, s, H[i]) for i in range(cols)]) < 1.1
+        live &= ~(flat & hit & (Y < bottom + .3 * drop))
+        if not live.any():
+            break
+    path = np.stack(path, 1)  # strip, step, (along, height, seconds, in the air)
+    rows = int(np.clip(drop / (1.2 if ring == 0 else 4), 8, 44)) + 1
+    V = np.zeros((cols, rows, 8), np.float32)
+    for i in range(cols):
+        q = path[i]
+        d = np.concatenate([[0], np.cumsum(np.hypot(np.diff(q[:, 0]), np.diff(q[:, 1])))])
+        stop = max(2, int(np.argmax(q[:, 1] <= q[-1, 1] + .05 * (q[0, 1] - q[-1, 1]))) + 1)
+        at = np.linspace(0, d[stop - 1], rows)
+        a = np.stack([np.interp(at, d[:stop], q[:stop, k]) for k in range(4)], -1)
+        base = lip + n * c[i]
+        V[i, :, 0], V[i, :, 2] = base[0] + way[0] * a[:, 0], base[1] + way[1] * a[:, 0]
+        V[i, :, 1], V[i, :, 4], V[i, :, 5] = a[:, 1], a[:, 2], a[:, 3]
+    # it frays toward its sides, and where a strip has no water
+    side = ndimage.distance_transform_edt(np.pad(wet, 1))[1:-1] - .5
+    V[..., 3] = c[:, None] + r.uniform(0, 50)
+    V[..., 6] = (np.where(wet, side, 0) / max(1.0, wet.sum() / 2))[:, None]
+    V[..., 7] = np.linspace(0, 1, rows)[None]
+    a = (np.arange(cols - 1)[:, None] * rows + np.arange(rows - 1)[None])[(wet[:-1] | wet[1:])].ravel()
+    T = np.stack([a, a + 1, a + rows, a + rows, a + 1, a + rows + 1], -1).reshape(-1, 3)
+    ends = V[wet, -1]
+    return dict(verts=V.reshape(-1, 8), tris=T, top=float(np.median(V[wet, 0, 1])), foot=[round(float(v), 2) for v in np.median(ends[:, :3], 0)], way=[round(float(v), 3) for v in way],
+                high=float(np.median(V[wet, 0, 1]) - np.median(ends[:, 1])), wide=float(wet.sum() / cols * wide), ring=ring, name=None, air=float(V[wet, :, 5].mean()))
+
+
+def find(w, bodies) -> list[dict]:
+    """The falls of the near and middle ring. `bodies` are the mapped waters (water.py)."""
+    lines, points = _streams(w)
+    if not lines or float(np.ptp(w.ground[1])) < 5:
+        return []
+    w.data["_running"] = [q["poly"] for q in bodies]
+    out = []
+    for lip, foot, high, kind, ring in _drops(w, lines, points):
+        f = _sheet(w, np.asarray(lip), np.asarray(foot), high, kind, ring)
+        if f is not None:
+            f["known"] = any(shapely.LineString([lip, foot]).distance(shapely.Point(x, z)) < 40 for x, z, _ in points)
+        if f is None or f["high"] < (2.5 if ring == 0 else 8):
+            continue
+        if ring == 0 and f["air"] < .04 and not f["known"]:
+            continue  # a stream running quickly over boulders
+        near = sorted((math.hypot(x - f["foot"][0], z - f["foot"][2]), i) for i, (x, z, _) in enumerate(points))
+        if near and near[0][0] < 60 + f["high"]:
+            f["name"] = points[near[0][1]][2]
+        out.append(f)
+    del w.data["_running"]
+    return out
+
+
+def plunge(w) -> None:
+    """A coarse survey lays a sheer fall down as a slope. Where the map names a waterfall on one, the slope is stood up again
+    about the named point, between the same brink and the same foot."""
+    lines, points = _streams(w)
+    g, done = w.grids[0], []
+    if not lines or not points:
+        return
+    x, z = g.centres()
+    for lip, foot, high, _, ring in _drops(w, lines, points):
+        mid, long = (lip + foot) / 2, float(np.hypot(*(foot - lip)))
+        near = min(((math.hypot(px - mid[0], pz - mid[1]), px, pz, name) for px, pz, name in points), default=None)
+        if ring or high < 8 or not .45 < high / max(long, 1) < 1.8 or near[0] > .6 * long + 15:
+            continue
+        h = w.ground[0]
+        px, pz = near[1:3]
+        top, low = (float(g.sample(h, np.array([p[0]]), np.array([p[1]]))[0]) for p in (lip, foot))
+        d = np.hypot(x - mid[0], z - mid[1])
+        far = .5 * long + 1.3 * high
+        near_by = d < far
+        # native detail finer than this has drawn the face already
+        gz, gx = np.gradient(h)
+        if np.percentile(np.hypot(gx, gz)[near_by], 98) > 2.6:
+            continue
+        t = (h - low) / max(top - low, 1)
+        at = np.clip((float(g.sample(h, np.array([px]), np.array([pz]))[0]) - low) / max(top - low, 1), .3, .75)
+        k = 7.0
+        up = np.clip((t - at) * k + .5, 0, 1)
+        # what lies past the step keeps a little of its slope: a brow above, a fan of rubble below
+        up = np.where((t > 0) & (t < 1), .93 * up + np.where(t > at, .07, .03) * t, t)
+        f = np.clip((far - d) / (.6 * far), 0, 1)
+        f = f * f * (3 - 2 * f)
+        w.ground[0] = (h + f * (up - t) * (top - low)).astype(np.float32)
+        done.append(near[3] or "a waterfall")
+    if done:
+        w.note("falls", "inferred", "Overture Maps", ", ".join(dict.fromkeys(done)) + ": the survey is too coarse to stand a rock face up, so it is made sheer between the surveyed brink and foot")
+
+
+def gap(f: dict):
+    """The ground a fall passes over, seen from above: no river lies there."""
+    return shapely.MultiPoint(f["verts"][:, [0, 2]]).convex_hull.buffer(1.0 if f["ring"] == 0 else 3)
