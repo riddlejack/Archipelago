@@ -414,7 +414,7 @@ SPECIES = [
     beast("grey squirrel", "squirrel", .105, "", needs="wood|open", on="grass", group=(2, 4), rank=1.4, slot="small", coat="#8a8176", belly="#dcd9d1", rump="#8a8074", neck="#8d8171", face="#8f7c64", leg="#94816a", muzzle="#33291f", tail="#a09a90"),
     beast("red squirrel", "squirrel", .09, "", needs="wood|open", on="grass", group=(1, 2), rank=1.4, slot="small", coat="#99512a", belly="#dcd4c6", rump="#99512a", neck="#9c542c", face="#a05a30", leg="#9f562c", muzzle="#33291f", tail="#8f4a26"),
     beast("Pallas's squirrel", "squirrel", .10, "", needs="wood|open", on="grass", group=(1, 3), rank=1.3, slot="small", coat="#75664a", belly="#94502f", rump="#75664a", neck="#77674b", face="#7d6b4e", leg="#6d5e44", muzzle="#33291f", tail="#7a6b50"),
-    beast("ground squirrel", "gopher", .10, "", needs="open|bare|crag", on="rock", group=(2, 5), rank=1.3, slot="small", coat="#94806a", belly="#d3c5ac", rump="#94806a", neck="#a39a8e", face="#94785a", leg="#b39c7c", muzzle="#33291f", tail="#8f7f6c"),
+    beast("ground squirrel", "gopher", .10, "", needs="open|bare|crag", on="rock", group=(1, 3), rank=1.3, slot="small", coat="#94806a", belly="#d3c5ac", rump="#94806a", neck="#a39a8e", face="#94785a", leg="#b39c7c", muzzle="#33291f", tail="#8f7f6c"),
     beast("rabbit", "rabbit", .17, "", needs="open|farm", on="grass", group=(4, 8), rank=1.3, slot="small", coat="#8b775d", belly="#d3cab9", rump="#8b775d", neck="#a07c55", face="#8d785c", leg="#9a8364", muzzle="#4a3b30", tail="#6d5c48", tag="#dfddd6"),
     beast("mountain hare", "hare", .26, "", needs="open|crag", on="rock", months=(4, 10), group=(1, 3), rank=1.4, slot="small", coat="#7d6c56", belly="#d0c9ba", rump="#8a7a64", neck="#826f57", face="#806a4f", leg="#94836a", muzzle="#3a2f28", tail="#dcd9d1"),
     beast("mountain hare", "hare", .26, "", needs="open|crag", on="rock", months=(11, 3), group=(1, 3), rank=1.4, slot="small", coat="#dedcd6", belly="#e0dfda", rump="#dedcd6", neck="#dcd9d2", face="#d8d4cb", leg="#dedcd6", muzzle="#5a4c42", tail="#e0dfda"),
@@ -579,6 +579,8 @@ def choose(lat: float, lon: float, kind: str, month: int, sun: float, near: dict
             names.add(s["name"]); forms.add(s["form"])
             lo, hi = s["group"]
             count = int(rng.integers(lo, hi + 1))
+            if s["wild"] and s["form"] in ("deer", "mule", "roe", "moose") and sun > 25 and 5 <= season <= 9:
+                count = math.ceil(count * .4)  # through a summer's day deer lie up in the trees; the few that don't are what one sees
             if s["on"] == "haul" and s.get("met"):  # where people come on a seal once in a while, one lies there and no colony
                 count = min(count, max(1, round(s["met"] / 5)))
             if night and s["plan"] == "bird":
