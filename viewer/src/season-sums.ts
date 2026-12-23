@@ -26,7 +26,7 @@ export function turnedColour(c: C3, kind: number, cut: boolean, by: Turn): C3 {
     if (by.autumn > 0.02) return to(RUST, Math.min(0.12, lum * 1.35 + 0.01), by.autumn * 0.7);
     return by.autumn < -0.02 ? to(LEAF, lum * 0.75, -by.autumn * 0.8) : c;
   }
-  const t = kind === PITCH || (cut && kind === GRASS) ? by.lawn : kind === GRASS || kind === FIELD || kind === SCRUB ? by.wild * (kind === GRASS ? 1 : 0.7) : 0;
+  const t = kind === PITCH || (cut && kind === GRASS) ? by.lawn * 0.8 : kind === GRASS || kind === FIELD || kind === SCRUB ? by.wild * (kind === GRASS ? 1 : 0.7) : 0;
   if (Math.abs(t) < 0.02) return c;
   const green = Math.min(1, Math.max(0, (c[1] / Math.max(c[0], 1e-3) - 0.85) / 0.4));
   return t > 0 ? to(STRAW, Math.min(0.2, lum * 1.75 + 0.01), t * (0.3 + 0.7 * green)) : to(GREEN, Math.min(0.085, Math.max(0.045, lum * 0.66)), -t);
