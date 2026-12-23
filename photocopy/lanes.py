@@ -72,7 +72,7 @@ def section(s, t: traffic_tables.Traffic, town: bool, luck) -> list[list]:
         room -= width
 
     if not town:
-        shoulder = 0 if wide < 5.4 else min(1.5, .2 + max(0, wide - 6.6) / 2) if c in BUSY else .22
+        shoulder = 0 if wide < 5.8 else min(1.5, .2 + max(0, wide - 6.6) / 2) if c in BUSY else .22
         for side in (left, right):
             if shoulder:
                 put(side, shoulder, "edge")
@@ -166,6 +166,8 @@ def facts(w) -> dict:
     if then is not t and not any(q["part"] == "vehicles" for q in w.receipt):
         off = 100 * sum(then.bodies.get(k, 0) for k in ("suv", "suv_small"))
         w.note("vehicles", "inferred", "Photocopy", f"kinds, ages, paint and liveries worked back from today's to {year}: about {off:.0f} in a hundred are off-roaders, and the cars are of that time's shapes; lorries, buses and trams are still today's")
+    air = w.data.get("weather") or {}
+    then = traffic_tables.chilled(then, air.get("temperature_2m"), (air.get("snow_depth") or 0) > .03)
     return asdict(then) | dict(year=year, rules=rules(w.place.get("cc"), w.place.get("rc")))
 
 

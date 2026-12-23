@@ -34,6 +34,7 @@ export interface TrafficLook {
   age: number; old_share: number; dirt: number; colours: Record<string, number>;
   livery: Record<string, [share: number, body: string, second: string][]>;
   park: Record<string, number>; park_gap: number; full: number; against: number;
+  /** traffic against what is usual */ busy?: number; /** how many of those with a motorcycle or scooter are out on it, the day being as cold as it is */ ridden?: number;
   lane_discipline: number; filter: number; follow: number; speed_town: number; speed_open: number; turn_on_red: boolean; priority: 'right' | 'main' | 'all_way_stop' | 'none';
   jaywalk: number; walk_in_road: number; pavement_obstructed: number;
   cycle: Record<string, number>; cycle_colour: string | null; cycle_where: 'whole' | 'conflicts'; open_shoulder_walk: number; livestock: string[]; bus_lane: string | null;

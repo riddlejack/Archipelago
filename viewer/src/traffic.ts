@@ -75,7 +75,7 @@ export class Traffic {
     this.entries = roads.lanes.filter((l) => (l.driven || l.ridden || l.bus) && !l.pocket && roads.nodes[l.dir ? l.road.b : l.road.a].gate);
     this.hush(quiet);
     const lanes = roads.lanes.filter((l) => (l.driven || l.ridden) && l.use !== 'bus' && !l.pocket && l.len > 9), town = (l: Lane): number => { const p = along(l, l.len / 2, this.f); return Math.min(1, (l.road.deck ? shores(built, p.x, p.z) : built.density(p.x, p.z)) / 0.3); };
-    const wish = lanes.map((l) => (l.use === 'cars' && l.driven ? (l.len / 100) * ((FLOW[l.road.c] ?? 1) / 2.7) * (0.25 + 0.75 * town(l)) : 0)), h = byHour(look.by_hour[weekend ? 1 : 0], hour), total = wish.reduce((a, b) => a + b, 0) * h;
+    const wish = lanes.map((l) => (l.use === 'cars' && l.driven ? (l.len / 100) * ((FLOW[l.road.c] ?? 1) / 2.7) * (0.25 + 0.75 * town(l)) : 0)), h = byHour(look.by_hour[weekend ? 1 : 0], hour) * (look.busy ?? 1), total = wish.reduce((a, b) => a + b, 0) * h;
     // the emptiest road in the hills has somebody on it now and then
     const open = lanes.reduce((s, l) => s + (l.road.rank > 1 && l.use === 'cars' ? l.len : 0), 0), all = Math.max(total, Math.min(3, open / 700));
     const share = (b: Record<string, number>): number => { let q = 0, s = 0; for (const k in b) { s += b[k]; if (TWO.has(k)) q += b[k]; } return q / (s || 1); }, two = riding ? share(look.bodies) : 0;

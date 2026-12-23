@@ -54,7 +54,7 @@ export interface Road {
   /** its section; `told` where the world gives it, and the paint keeps to it */ strips: Strip[]; told: boolean;
   cycles: [Lane | null, Lane | null]; pockets: [Lane | null, Lane | null];
   /** how high it lies, step by step of its line */ y: Float32Array;
-  town: boolean; /** kinds that may not go along it */ barred: string[];
+  town: boolean; /** through open country, no town near */ open: boolean; /** kinds that may not go along it */ barred: string[];
 }
 /** Where people cross a road. */
 export interface Cross { id: number; road: Road; s: number; node: Node | null; arm: Arm | null; /** walkers on it, waiting at it, cars holding it */ on: number; want: number; cars: number; patience: number; /** worked out from the streets, not drawn on the map */ made: boolean; /** nobody's crossing: where people run over between the cars, and cars owe them nothing until they are on it */ jay?: boolean; /** over the middle of a junction, between its arms: from here to there */ inner?: [x0: number, z0: number, x1: number, z1: number] }
@@ -360,7 +360,7 @@ export class Roads {
       }
       const m = along(line, line.len / 2, at0), town = Math.max(this.built.density(m.x, m.z), this.built.density(line.x[0], line.z[0]), this.built.density(line.x[line.n - 1], line.z[line.n - 1])) >= 0.02;
       const road: Road = { id: this.roads.length, c: e.c, w, drawn: e.w, walls, name: e.n, a: na.node.id, b: nb.node.id, line, lanes: [[], []], oneway: e.o, bays: [false, false], rank: RANK[e.c] ?? 0, deck: e.up,
-        src: e.src, strips: e.x ?? [], told: !!e.x, cycles: [null, null], pockets: [null, null], y: levels(e.p, e.y, line.n), town, barred: e.up ? this.decks.barred(m.x, m.z) : [] };
+        src: e.src, strips: e.x ?? [], told: !!e.x, cycles: [null, null], pockets: [null, null], y: levels(e.p, e.y, line.n), town, open: e.src.every((i) => !!src[i].f), barred: e.up ? this.decks.barred(m.x, m.z) : [] };
       this.roads.push(road);
       for (let s = 0; s <= line.len; s += 3) { along(line, s, at0); this.find.add(at0.x, at0.z, { road, s, x: at0.x, z: at0.z }); }
       for (const end of [0, 1] as const) {
@@ -531,7 +531,7 @@ export class Roads {
     for (const l of this.lanes) l.crosses.sort((a, b) => a.s - b.s);
     for (const n of this.nodes) this.connect(n, keep);
     this.drive((l) => l.use === 'cars', false, (l) => { l.driven = true; });
-    this.drive((l) => l.use !== 'cycle' && l.shared < 2 && l.road.w >= 9 && l.room[0] + l.room[1] >= 2.95, false, (l) => { l.big = true; });
+    this.drive((l) => l.use !== 'cycle' && l.shared < 2 && l.road.w >= (l.road.open && l.road.rank > 2 ? 6.5 : 9) && l.room[0] + l.room[1] >= 2.95, false, (l) => { l.big = true; });
     this.drive((l) => l.big && l.road.rank >= 3 && !l.road.barred.includes('bus'), false, (l) => { l.bus = true; });
     this.drive((l) => l.road.rank < 6 && l.use !== 'bus' && !l.pocket, true, (l) => { l.ridden = true; });
     this.light();

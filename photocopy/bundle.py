@@ -170,6 +170,8 @@ def _street(w: World, s, c: str, over, q) -> dict:
     out = dict(c=c, w=round(surface.width_of(s), 1), n=s.name, p=np.round(q, 2).ravel().tolist())
     if way := surface.one_way(s):
         out["o"] = way
+    if s.props.get("apart"):
+        out["f"] = 1  # through open country, no town near
     if section := (lanes.on_bridge(w, s) if over else None) or s.props.get("section"):
         out["x"] = section
     if over:

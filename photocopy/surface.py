@@ -89,19 +89,89 @@ def width_of(seg) -> float:
     for r in p.get("width_rules") or []:
         if r.get("value"):
             return float(min(r["value"], 40))
-    w = ROAD_WIDTH.get(p.get("class"), 4)
+    w = p.get("open") or ROAD_WIDTH.get(p.get("class"), 4)
     return min(w, 5.5) if lane else w
 
 
 def country(grid: Grid, wc: np.ndarray | None, over: dict) -> None:
-    """Mark the roads that run through open country (`country` in their properties): narrower, and seldom kerbed."""
+    """Mark the roads that run through open country (`country` in their properties): narrower, and seldom kerbed. One that comes in
+    from far off is judged by what of it is on the map. `apart` is said of those with no town round about either: an avenue through
+    a city's park, or along its water, is built as the city builds."""
     if wc is None:
         return
-    built = ndimage.gaussian_filter((wc == 50).astype(np.float32), 50 / grid.cell)
+    built, about = (ndimage.gaussian_filter((wc == 50).astype(np.float32), d / grid.cell, truncate=2.5) for d in (50, min(250, grid.half / 3)))
     for s in over.get("segment", []):
-        q = s.geom.interpolate(.5, normalized=True) if s.geom.geom_type == "LineString" else s.geom.centroid
-        j, i = (int(np.clip(np.rint(float(a)), 0, grid.n - 1)) for a in grid.rc(q.x, q.y))
-        s.props["country"] = bool(built[j, i] < .12)
+        x, z = _along(s.geom)
+        on = grid.contains(x, z)
+        x, z = (x[on], z[on]) if on.any() else (x, z)
+        j, i = (np.clip(np.rint(a).astype(int), 0, grid.n - 1) for a in grid.rc(x, z))
+        s.props["country"] = bool(np.median(built[j, i]) < .12)
+        s.props["apart"] = s.props["country"] and bool(np.median(about[j, i]) < .25)
+
+
+def _along(geom, step: float = 12) -> tuple[np.ndarray, np.ndarray]:
+    if geom.geom_type != "LineString" or geom.length < 1e-6:
+        q = geom.centroid
+        return np.array([q.x]), np.array([q.y])
+    at = np.arange(min(step, geom.length) / 2, geom.length, step)
+    xy = shapely.get_coordinates(shapely.line_interpolate_point(geom, at))
+    return xy[:, 0], xy[:, 1]
+
+
+def walled(geom, grid: Grid, ground: np.ndarray) -> float:
+    """How much of a road runs with a rock wall or a slope too steep to stand on close by on both hands, as in a gorge."""
+    if geom.geom_type != "LineString" or geom.length < 20:
+        return 0.0
+    at = np.arange(5, geom.length - 5, 10)
+    a, b = (shapely.get_coordinates(shapely.line_interpolate_point(geom, at + d)) for d in (-4, 4))
+    c, t = (a + b) / 2, b - a
+    t /= np.maximum(np.hypot(*t.T), 1e-6)[:, None]
+    n, here = np.column_stack([-t[:, 1], t[:, 0]]), grid.contains(c[:, 0], c[:, 1], 45)
+    if not here.any():
+        return 0.0
+    c, n = c[here], n[here]
+    base, both = grid.sample(ground, c[:, 0], c[:, 1]), np.ones(len(c), bool)
+    for side in (-1, 1):
+        rise = np.array([(grid.sample(ground, *(c + n * side * d).T) - base) / d for d in (14, 20, 28, 40)])
+        both &= rise.max(0) > .8
+    return float(both.mean())
+
+
+OPEN_ONE_WAY = {"trunk": 9.5, "primary": 8, "secondary": 7}  # half of a road with a strip between its two ways
+
+
+def open_roads(w) -> None:
+    """How wide the roads through open country are where the map does not say: as whoever looked told us, or as that country builds
+    them, which is two lanes. A gorge's road is no street either, however much bare rock looks like roofs from space, and is
+    narrower still."""
+    from . import dossier, road_tables
+
+    usual = dict(road_tables.look(w.place.get("cc"), w.place.get("rc")).width_open)
+    usual["trunk"] = usual["primary"] + .5
+    said = {}
+    for c in usual:
+        f = dossier.fact(w, f"road.{c}.width")
+        if f and f.how == "told" and isinstance(f.value, (int, float)):
+            said[c] = float(f.value)
+    houses = [f.geom for f in w.data["near"].get("building", [])]
+    tree, tight = shapely.STRtree(houses) if houses else None, 0
+    for r, scope in ((0, "near"), (1, "mid")):
+        for s in w.data[scope].get("segment", []):
+            p, c = s.props, s.props.get("class")
+            p.pop("open", None)
+            if p.get("subtype") != "road" or c not in CARRIAGE or raised(s) and s.geom.length > 60:
+                continue
+            gorge = c not in ("motorway", "service") and walled(s.geom, w.grids[r], w.ground[r]) > .4
+            if gorge and not p.get("country"):  # a street between tall houses, where the ground was taken from their roofs?
+                x, z = _along(s.geom, 20)
+                gorge = tree is None or len(np.unique(tree.query(shapely.points(x, z), predicate="dwithin", distance=25)[0])) < .3 * len(x)
+            if gorge:
+                p["country"] = p["apart"] = True
+                tight += r == 0
+            if p.get("apart") and c in usual:
+                p["open"] = said.get(c) or (min(OPEN_ONE_WAY.get(c, 4.5), usual[c] + 2) if one_way(s) else min(usual[c], 6.4) if gorge else usual[c])
+    if tight:
+        w.note("road through a gorge", "inferred", "", f"{tight} pieces of road have rock on both hands: laid as two narrow lanes with no kerbs")
 
 
 def _surfaces(seg) -> list[tuple]:
@@ -133,7 +203,7 @@ def fit_roads(segments, buildings, cc: str | None) -> None:
         p.pop("fits", None)
         wide = width_of(s)
         told = any(r.get("value") for r in p.get("width_rules") or [])
-        if not told and cc in WIDE_LANDS and c in WIDE and not raised(s):
+        if not told and not p.get("open") and cc in WIDE_LANDS and c in WIDE and not raised(s):
             wide = min(WIDE[c], 9.5) if one_way(s) else WIDE[c]
         if tree is not None and not raised(s):
             at = shapely.points([s.geom.interpolate(d).coords[0][:2] for d in np.arange(min(6, s.geom.length / 2), s.geom.length, 9)])

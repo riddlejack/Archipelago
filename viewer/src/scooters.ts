@@ -76,12 +76,18 @@ export class Rows {
   readonly share: number;
   private readonly heavy: number;
   private n = 0;
-  constructor(cc: string, private readonly roads: Roads, private readonly ground: Ground, private readonly built: Built) { [this.share, this.heavy] = twoWheeled(cc); }
+  /** where few have one, one or two stand by themselves in a town's streets, and nobody has ever seen a row */
+  private readonly few: boolean;
+  constructor(cc: string, private readonly roads: Roads, private readonly ground: Ground, private readonly built: Built) {
+    [this.share, this.heavy] = twoWheeled(cc);
+    this.few = this.share < 0.1;
+    this.share *= roads.doc.traffic?.ridden ?? 1;
+  }
 
   /** Which of the places for a car are full of these instead. They keep together, a few places in a row. */
   taken(slots: Slot[]): Set<number> {
     const out = new Set<number>();
-    slots.forEach((s, i) => { const run = Math.floor(i / 3), k = Math.max(0.15, Math.min(1, this.built.density(s.x, s.z) / 0.25)); if (hash(run, 401) < this.share * 0.8 * k) out.add(i); });
+    slots.forEach((s, i) => { const run = this.few ? i : Math.floor(i / 3), town = this.built.density(s.x, s.z), k = this.few ? Math.max(0, Math.min(1, (town - 0.12) / 0.15)) : Math.max(0.15, Math.min(1, town / 0.25)); if (hash(run, 401) < this.share * 0.8 * k) out.add(i); });
     return out;
   }
 
@@ -92,14 +98,14 @@ export class Rows {
 
   bays(slots: Slot[], which: Set<number>, put: Put): void {
     for (const i of which) {
-      const s = slots[i], fx = Math.sin(s.yaw), fz = Math.cos(s.yaw), across = s.yaw + (s.side ? 1 : -1) * (Math.PI / 2) * (hash(i, 405) < 0.85 ? 1 : -1), full = 0.45 + hash(i, 406) * 0.5;
+      const s = slots[i], fx = Math.sin(s.yaw), fz = Math.cos(s.yaw), across = s.yaw + (s.side ? 1 : -1) * (Math.PI / 2) * (hash(i, 405) < 0.85 ? 1 : -1), full = this.few ? 0.1 + hash(i, 406) * 0.3 : 0.45 + hash(i, 406) * 0.5;
       for (let j = 0; j < 7; j++) if (hash(i * 9 + j, 407) < full) { const u = (j - 3) * 0.74; this.one(put, s.x + fx * u, s.z + fz * u, across); }
     }
   }
 
   /** Streets too narrow for a row of cars. `free` says whether a spot is still empty and open. */
   strips(put: Put, free: (x: number, z: number, road: Road, onRoad: boolean) => boolean, span: (r: Road) => [number, number]): void {
-    if (this.share < 0.1) return;
+    if (this.few || this.share <= 0) return;
     const p: At = { x: 0, z: 0, dx: 0, dz: 0 };
     for (const r of this.roads.roads) {
       if (!['residential', 'living_street', 'unclassified', 'tertiary', 'secondary', 'service'].includes(r.c) || r.line.len < 14) continue;

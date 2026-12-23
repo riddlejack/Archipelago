@@ -121,3 +121,35 @@ def test_a_bridge_broader_than_long_says_nothing_of_what_lies_across_it():
     b = Deck(6, [(0, 7, "residential", 0, 200)])
     assert lanes.strips_of(b, world(near={"segment": [street([(0, 0), (200, 0)])]}))
     assert lanes.strips_of(b, world(near={"segment": [street([(100, -30), (100, 30)])]})) == []
+
+
+def test_a_road_through_open_country_has_two_lanes_and_one_through_a_gorge_two_narrow_ones():
+    from photocopy import surface
+    from photocopy.raster import Grid
+    from photocopy.sources import overture
+    NS = SimpleNamespace
+    g = Grid(256, 512)
+    x, z = g.centres()
+    seg = lambda z0, c="primary": overture.Feature(shapely.LineString([(-200, z0), (200, z0)]), {"class": c, "subtype": "road"})
+    flat, deep, town = seg(150), seg(-100, "secondary"), seg(20)
+    ground = np.where(np.abs(z + 100) > 12, 60.0, 0.0).astype(np.float32) * (z < -40)
+    cover = np.full((512, 512), 30, np.uint8)
+    cover[int(512 * .5):int(512 * .6)] = 50
+    near = dict(segment=[flat, deep, town])
+    w = NS(place=dict(cc="MA"), data=dict(near=near, mid={}, dossier={}), grids=[g, g], ground=[ground, ground], receipt=[], note=lambda *a, **k: w.receipt.append(a))
+    surface.country(g, cover, near)
+    surface.open_roads(w)
+    surface.fit_roads(near["segment"], [], "MA")
+    t = traffic_tables.traffic("MA")
+    cars = lambda s: sum(q[2] == "cars" for q in lanes.section(s, t, not s.props["country"], lambda n: .5))
+    assert surface.width_of(flat) == 7 and cars(flat) == 2 and not surface.walled(flat.geom, g, ground)
+    assert surface.width_of(deep) <= 6.4 and cars(deep) == 2 and surface.walled(deep.geom, g, ground) == 1 and "gorge" in w.receipt[0][0]
+    assert surface.width_of(town) == 12 and not town.props["country"]
+
+
+def test_few_ride_in_the_frost_but_where_everybody_does():
+    ride = lambda t: t.bodies["motorcycle"] + t.bodies["scooter"]
+    norway, vietnam = traffic_tables.traffic("NO"), traffic_tables.traffic("VN")
+    assert ride(traffic_tables.chilled(norway, -10)) < .1 * ride(norway) and traffic_tables.chilled(norway, 20) is norway
+    assert ride(traffic_tables.chilled(vietnam, 2)) > .95 * ride(vietnam)
+    assert abs(sum(traffic_tables.chilled(norway, -10).bodies.values()) - 1) < .01

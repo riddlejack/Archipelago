@@ -168,6 +168,8 @@ class Traffic:
     park: dict = field(default_factory=lambda: _stand())
     park_gap: float = .8
     full: float = .6
+    busy: float = 1.0  # traffic against what streets of that size carry elsewhere: a lot less where few own a car and fuel is short
+    ridden: float = 1.0  # how many of those with a motorcycle or a scooter are out on it that day: `chilled`
     against: float = .1
     lane_discipline: float = .85
     filter: float = .5
@@ -427,7 +429,7 @@ TRAFFIC: dict[str, Traffic] = {
     "SV": _row(CENTRAL, mix=_tw(.22, .02, .01, rickshaw=.02), livery=dict(taxi="yellow"), sure=.4), "HN": _row(CENTRAL, mix=_tw(.24, .02, .015, rickshaw=.04), livery=dict(taxi="white"), sure=.35),
     "NI": _row(CENTRAL, mix=_tw(.3, .02, .05, rickshaw=.04), livestock=("horse_cart", "cow", "dog", "bullock_cart"), sure=.35), "CR": _row(CENTRAL, "latin", _tw(.17, .02, .015), age=17, livery=dict(taxi="red", bus="white .4, blue, red"), turn_on_red=True, see=("yellow hearts painted on the road where somebody was killed",), sure=.45),
     "PA": _row(CENTRAL, "latin", _tw(.05, .01, .006, taxi=.05), "north-america", age=12, livery=dict(taxi="yellow", bus="white/orange"), sure=.4),
-    "CU": _row(LATIN, "cuba", _tw(.10, .05, .08, .10, rickshaw=.02, cycle_rickshaw=.03), "cuba", age=36, old_share=.72, dirt=.45, full=.2, lane_discipline=.6, follow=1.6, jaywalk=.8, walk_in_road=.7, livery=dict(taxi="pink .15, red .15, turquoise .15, yellow .3, blue", bus="white .5, blue, red", rickshaw="yellow"),
+    "CU": _row(LATIN, "cuba", _tw(.10, .05, .08, .10, rickshaw=.02, cycle_rickshaw=.03), "cuba", age=36, old_share=.72, dirt=.45, full=.08, busy=.4, lane_discipline=.6, follow=1.6, jaywalk=.8, walk_in_road=.7, livery=dict(taxi="pink .15, red .15, turquoise .15, yellow .3, blue", bus="white .5, blue, red", rickshaw="yellow"),
                livestock=("horse_cart", "goat", "dog"), see=("American cars of the 1950s and Ladas", "horse carts for buses in country towns"), sure=.5),
     "DO": _row(CARIB, "isles", _tw(.32, .10, .01, minibus=.03), age=17, livery=dict(taxi="green .3, white, yellow"), turn_on_red=True, lane_discipline=.25, filter=1, jaywalk=.85, livestock=("dog", "cow", "horse", "chicken"), hours="late", sure=.5),
     "HT": _row(CARIB, "bush", _tw(.40, .02, .01, pickup=.12, minibus=.08), age=22, dirt=.85, lane_discipline=.2, livery=dict(minibus="red .3, blue, yellow, green"), livestock=("goat", "donkey", "dog", "pig"), open_shoulder_walk=.9, see=("tap-taps: pickups with benches and painted sides",), sure=.35),
@@ -688,6 +690,20 @@ _BEFORE = (
 
 def _along(line, year: float) -> float:
     return float(line[0][1] if year <= line[0][0] else next((b + (d - b) * (year - a) / (c - a) for (a, b), (c, d) in zip(line, line[1:]) if year <= c), line[-1][1]))
+
+
+def chilled(t: Traffic, warmth: float | None, snow: bool = False) -> Traffic:
+    """The same on a cold day. Where a motorcycle is a thing for fine weather it is under its cover by the first frost, and most
+    bicycles are in the shed; where whole families live by theirs they go out on it whatever the day is like."""
+    if warmth is None:
+        return t
+    needed = min(1.0, (t.bodies.get("motorcycle", 0) + t.bodies.get("scooter", 0)) / .2)
+    out = 0.0 if snow else min(1.0, max(0.0, (warmth + 1) / 13))
+    motor, pedal = needed + (1 - needed) * out, .35 + .65 * out
+    if motor > .99 and pedal > .99:
+        return t
+    less = dict(motorcycle=motor, scooter=motor, bicycle=pedal, ebike=pedal, cargo_bike=pedal)
+    return replace(t, ridden=round(motor, 2), **{k: _one({q: v * less.get(q, 1) for q, v in getattr(t, k).items()}) for k in ("bodies", "bodies_open")})
 
 
 def dated(t: Traffic, year: int, cc: str | None = None, city: str | None = None) -> Traffic:

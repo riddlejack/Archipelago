@@ -1031,6 +1031,7 @@ def build(w: World, log=None) -> World:
     touches.correct(w)
     above.look(w)
     dossier.unsaid(w)
+    surface.open_roads(w)
     log(f"facts about the place: {len(w.data['dossier'])}")
     _houses_off(w)
     _unshade(w)

@@ -274,6 +274,12 @@ export class Furniture {
     return near;
   }
 
+  /** Would nobody have put lamps here? A road through open country has them where it goes through a village, not past a house. */
+  private dark(r: Road, s: number): boolean {
+    const at = (d: number): number => { const p = along(r.line, Math.max(0, Math.min(r.line.len, s + d)), this.p); return this.built.density(p.x, p.z); };
+    return r.open ? [-90, -45, 0, 45, 90].reduce((q, d) => q + at(d), 0) / 5 < 0.07 : at(0) < 0.03;
+  }
+
   /** Lamps where the map has none: along streets on alternate sides, and through parks. */
   private fill(): void {
     let id = 0;
@@ -281,7 +287,7 @@ export class Furniture {
     // corners first, being where light is wanted most: one, or two across from each other where there are signals
     for (const n of this.roads.nodes) {
       const arms = n.arms.filter((a) => a.road.rank > 0 && a.road.c !== 'motorway');
-      if (n.arms.length < 3 || arms.length < 2 || this.built.density(n.x, n.z) < 0.03) continue;
+      if (n.arms.length < 3 || arms.length < 2 || arms.every((a) => this.dark(a.road, a.end ? a.road.line.len : 0))) continue;
       let left = n.signal ? 2 : 1;
       for (const a of arms.sort((p, q) => q.road.rank - p.road.rank || p.road.id - q.road.id)) {
         if (!left) break;
@@ -296,15 +302,15 @@ export class Furniture {
       }
     }
     for (const r of this.roads.roads) {
-      const m = along(r.line, r.line.len / 2, this.p);
-      if (r.c === 'service' || r.c === 'unknown' || this.built.density(m.x, m.z) < 0.03) continue;
+      if (r.c === 'service' || r.c === 'unknown' || !r.open && this.dark(r, r.line.len / 2)) continue;
+      along(r.line, r.line.len / 2, this.p);
       const kind = this.style(this.p, r), gap = { cobra: 36, led: 36, bracket: 33, blade: 33, slim: 31, acorn: 28, column: 24, wall: 22, span: 27, poled: 30 }[kind], both = r.w > 15;
       const [s0, s1] = this.span(r, 2.5), n = Math.max(1, Math.round((s1 - s0) / gap)), wired = this.wiredOn.get(r), start = hash(r.id, 68) < 0.5 ? 1 : -1;
       if (s1 - s0 < 4) continue;
       for (let i = 0; i < n; i++) for (const e of both ? [0, 1] : [0]) {
         const s = s0 + ((i + 0.5 + (both && e ? 0.25 : 0)) / n) * (s1 - s0), side = both ? (e ? 1 : -1) : wired && !EAST.has(this.cc) ? -wired : i % 2 ? start : -start;
         id++;
-        if (this.lit.has(r)) continue; // its lamps hang on the wires' poles
+        if (this.lit.has(r) || r.open && this.dark(r, s)) continue; // its lamps hang on the wires' poles
         let at = this.kerb(r, s, side, 0.55), done = false;
         // where the map marks some lamps, a gap in them near by is more likely real
         if (known && this.mappedNear(at.x, at.z)) continue;
@@ -330,7 +336,8 @@ export class Furniture {
         // built-up on some side, or it is a wood and has none; and not in the light of a street
         if (Math.max(this.built.density(x, z), this.built.density(x + 90, z), this.built.density(x - 90, z), this.built.density(x, z + 90), this.built.density(x, z - 90)) < 0.08) continue;
         if (!this.open(x, z) || !this.clear(x, z, 0.5) || this.lampNear(x, z, 20)) continue;
-        const b = this.roads.beside(x, z, 16);
+        const b = this.roads.beside(x, z, 16), by = this.roads.beside(x, z, 60);
+        if (by?.road.open && this.built.density(x, z) < 0.08) continue; // a path in the country
         if (b && b.road.c !== 'service' && b.d < b.road.w / 2 + 8) continue;
         this.lamp(kind, { x, z, yaw: facing(dz * side, -dx * side) }, id);
         this.count.filled++;
@@ -517,7 +524,7 @@ export class Furniture {
     if (side.wires < 0.03) return;
     const ends = new Map<string, number[]>(), wires1 = strings(side), high = leaves(side), row0 = (r: Road): number => (r.name ? [...r.name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7) : r.id);
     for (const r of this.roads.roads) {
-      const m = along(r.line, r.line.len / 2, this.p), town = this.built.density(m.x, m.z), way: 1 | -1 = -m.dz * 0.53 + m.dx * 0.85 >= 0 ? 1 : -1, rural = town < 0.02; // the same side the whole street long
+      const m = along(r.line, r.line.len / 2, this.p), town = this.built.density(m.x, m.z), way: 1 | -1 = -m.dz * 0.53 + m.dx * 0.85 >= 0 ? 1 : -1, rural = town < 0.02 || r.open && this.dark(r, r.line.len / 2); // the same side the whole street long
       if (r.rank < 1 || r.deck || r.rank > (rural ? 5 : 3) || r.oneway && r.w > 9 || r.walls < 2.6 || rural && r.rank < 2) continue;
       // where the ground is worth most the wires went under it long ago; in the west of America later than in the east
       if (us && town > (WEST.has(this.rc) ? (r.rank > 2 ? 0.25 : 1) : 0.22)) continue;
