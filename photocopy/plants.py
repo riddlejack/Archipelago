@@ -17,7 +17,8 @@ from .surface import ASPHALT, BED, COBBLE, DECK, FIELD, FOREST, GRASS, GRAVEL, P
 
 KINDS = ("trees", "grasses", "shrubs", "flowers", "waterside")
 MOWN = 16  # the table's seventeenth row: grass that somebody cuts
-MOWN_USE = {"grass", "park", "garden", "lawn", "village_green", "cemetery", "grave_yard", "golf_course", "fairway", "recreation_ground", "playground"}
+MOWN_USE = {"grass", "park", "garden", "lawn", "village_green", "cemetery", "grave_yard", "golf_course", "fairway", "recreation_ground", "playground",
+            "university", "college", "school", "kindergarten", "hospital", "stadium", "track"}  # (and wherever somebody is paid to keep the grounds)
 
 # height m, blades (1 is a full sward), blade width mm, tussocks 0..1, bend, share in seed, share of dead straw, metres between rows
 #          hgt   full  mm   tuss  bend  seed  dry   rows
@@ -365,8 +366,12 @@ def ground(w) -> tuple[np.ndarray, int]:
     if cut:
         out[(rasterize(cut, g) > 0) & (out < 60)] = 254
     foot = [(p.buffer(.7), 1) for p, _, near in w.data.get("footprints", []) if near]
+    from . import things
+    foot += [(q.buffer(.7), 1) for q in things.solid(w, .2)]  # (the rim of a fountain looks to a laser like a hedge)
     if foot:
         out[rasterize(foot, g, all_touched=True) > 0] = 255
+    if walks := w.data.get("walks"):  # laid brick by brick, finer than the ground's classes know
+        out[rasterize([(q.buffer(.15), 1) for q in walks], g) > 0] = 255
     return out, n
 
 
@@ -516,7 +521,7 @@ def pack(w, out) -> dict:
             for j in (-1, 0, 1):
                 low[r + i, c + j] = np.where(low[r + i, c + j] <= 250, 251, low[r + i, c + j])
         p["shown"] = [[round(float(v), 2) for v in q] for q in S]
-    if low_ones := w.data.get("set"):  # and what somebody put by hand (touches.py)
+    if low_ones := [*(w.data.get("set") or []), *(q for m in w.data.get("gone", {}).values() for q in m.get("set") or [])]:  # and what somebody put by hand (touches.py)
         p["set"] = by_hand(low_ones, p["season"])
     if tops := [m["ceiling"] for m in w.data.get("gone", {}).values() if m.get("ceiling")]:  # and no other bush hides what a photo shows
         p["ceiling"] = tops

@@ -74,8 +74,10 @@ HOUSES = (
     F("engadine house", "#e9e2d0 #e3d6b8 #dcc9a0 #e6dcc4 #d3b98a", skin=STUCCO, trim="#d8cdb4 #a89a80", sash="#e6e0d0 #54392a", accent="#54392a #3f5a3a", fh=2.7, gh=3.1, bay=3.0, ww=.85, wh=.95, sill=.95, panes=(2, 2), surround=FRAME, reveal=.42, shutters=.3, cornice=(0, 0), pitched=1, pitch=.45, eaves=.5, gable=.85, chimney=.8, roof="#6f6a62 #5c5852", roof_skin=SLABS),
     F("town of the middle", "#e3cf9f #d9b98a #e6dcc4 #c9b7a0 #d9a98a #c9cdb4 #b9c4c0 #e2c3a8 #d3d6cb #cf9a7a", skin=STUCCO, trim="#efe9d9", sash="#efeadd", accent="#4a3a2c #2f4a3a #5b231d", fh=3.1, gh=3.5, bay=2.3, ww=1.05, wh=1.65, sill=.75, panes=(2, 2), surround=HOOD, reveal=.16, band=.5, cornice=(.4, .45), pitched=1, pitch=.85, eaves=.2, gable=.35, chimney=.8, roof="#8e5238 #7d4634 #94614b", roof_skin=TILE),
     # --- Italy and its islands
-    F("ligurian tower", "#d3a28c #cc9680 #d0ae6c #d8bf84 #c08268 #dcc99c #d4b98a #c0935e #dcb4a2 #b06a54 #d8cba8 #cda25e #d3a28c #dcc99c", skin=STUCCO, trim="#e9dfc8 #dfd0b0", sash="#e8e2d2 #5b4030", accent="#24402f #2b4a36 #1f3a2c #2f4f3c", fh=3.0, gh=3.3, bay=2.35, ww=.92, wh=1.6, sill=.8, panes=(2, 3), surround=NONE, reveal=.18, shutters=.95, band=.32,
+    F("ligurian tower", "#d3a28c #cc9680 #d0ae6c #d8bf84 #c08268 #dcc99c #d4b98a #c0935e #dcb4a2 #b06a54 #d8cba8 #cda25e #d3a28c #dcc99c", skin=STUCCO, trim="#e9dfc8 #dfd0b0", sash="#e8e2d2 #5b4030", accent="#24402f #2b4a36 #3d6b4c #2f4f3c #5a3a26 #6b4a30 #3f7358 #4a3426", fh=3.0, gh=3.3, bay=2.35, ww=.92, wh=1.6, sill=.8, panes=(2, 3), surround=NONE, reveal=.18, shutters=.95, band=.32,
       cornice=(.16, .22), pitched=.72, pitch=.26, eaves=.22, gable=.15, sides=.35, balcony=JULIET, balconies=.22, chimney=.5, stain=.3, thick=.09, roof="#a59d8c #989080 #b0a897 #8d8678 #a56a4c #b07a5a", roof_skin=SLABS),
+    F("ligurian tiled", "#d9b45c #c9684a #dcc070 #e0c79c #cf8468 #b85a44 #e3d6b8 #d9a27c #d3a28c #c98f4e", skin=STUCCO, trim="#e9dfc8 #dfd0b0", sash="#e8e2d2 #5b4030", accent="#24402f #2b4a36 #3d6b4c #2f4f3c #5a3a26 #6b4a30 #3f7358 #4a3426", fh=3.0, gh=3.3, bay=2.35, ww=.92, wh=1.6, sill=.8, panes=(2, 3), surround=NONE, reveal=.18, shutters=.95, band=.32,
+      cornice=(.16, .22), pitched=.72, pitch=.26, eaves=.22, gable=.15, sides=.35, balcony=JULIET, balconies=.22, chimney=.5, stain=.3, thick=.09, roof="#b07050 #a56a4c #bd7f5c #9a6044 #b98a68", roof_skin=TILE),
     F("venetian house", "#ac6853 #ba7d62 #9f5846 #c28c6c #cea980 #c8b190 #935d4d #d6c1a5", skin=STUCCO, trim="#e3dac4 #d8ceb8", sash="#5b4030 #e8e2d2", accent="#2f4a3a #4a3a2c #35503c", fh=3.3, gh=3.3, bay=2.3, ww=.95, wh=1.95, sill=.55, panes=(2, 3), arch=2, surround=FRAME, reveal=.16, shutters=.7, band=.2, base=.3, cornice=(.25, .25), pitched=.98, kind="hipped", pitch=.36, eaves=.25, chimney=.9, balcony=JULIET, balconies=.3, thick=.09, roof="#a8623f #9a5a3c #b57350 #8e5238", roof_skin=TILE),
     F("burano house", "#c2402f #2f6fa8 #d99a2f #4f9a5a #b04f8a #d96a35 #e6c83f #5fa8b8 #8a4fa0 #d98aa0 #efeade", skin=STUCCO, trim="#efece2", sash="#efece2 #5b4030", accent="#2f5a3f #4a3a2c #22405f", fh=2.8, gh=2.9, bay=2.5, ww=.95, wh=1.45, sill=.8, panes=(2, 2), surround=FRAME, reveal=.14, shutters=.85, cornice=(0, 0), pitched=1, pitch=.36, eaves=.2, gable=0, chimney=.7, thick=.09, roof="#a8623f #9a5a3c #b57350", roof_skin=TILE),
     F("tuscan stone", "#b8a27e #a8936f #c4b08c #9a8664 #d9bd8c #d3b083", skin=RUBBLE, trim="#c9b48c #a88a66", sash="#5b4030 #6f5a44", accent="#5b4030 #35503c #6b4a30", fh=3.0, gh=3.2, bay=3.3, ww=.95, wh=1.45, sill=.85, panes=(2, 2), arch=1, surround=LINTEL, reveal=.28, shutters=.45, cornice=(0, 0), pitched=1, pitch=.34, eaves=.45, gable=.1, chimney=.7, thick=.09, roof="#a56a4c #9a6044 #b07a5a #8e5840", roof_skin=TILE),
@@ -215,7 +217,7 @@ LOCALS = (
     L("the half timbered towns of Germany", "DE", ((49.2, 52.2, 8.2, 11.5),), "german house 4; half timbered 3", "town of the middle 2; half timbered 3; gruenderzeit 3", "german house 2; half timbered 1", 0.4, 7.0),
     L("the old towns between the Elbe and the Danube", "CZ SK PL HU LT LV EE SI", (), "german house 5; town of the middle 1", "town of the middle 4; gruenderzeit 4; panel slab 1", "german house 1", 0.5, 9.0),
     # --- Italy
-    L("the Ligurian coast", "IT", ((43.95, 44.55, 8.35, 9.95), (43.75, 44.1, 7.5, 8.35)), "ligurian tower 8; italian stucco 1", "ligurian tower 1", "ligurian tower 3; italian stucco 2; stone village 1", 0, 5.6, 6),
+    L("the Ligurian coast", "IT", ((43.95, 44.55, 8.35, 9.95), (43.75, 44.1, 7.5, 8.35)), "ligurian tower 4; ligurian tiled 4; italian stucco 1", "ligurian tower 1; ligurian tiled 1", "ligurian tower 1; ligurian tiled 2; italian stucco 2; stone village 1", 0, 5.6, 6),
     L("Burano", "IT", (45.480, 45.490, 12.405, 12.425), "burano house 1", "burano house 1", "", 0, 5.0, 3),
     L("Venice", "IT", (45.35, 45.60, 12.2, 12.6), "venetian house 1", "venetian house 1", "venetian house 1", 0, 8.0, 5),
     L("Tuscany and Umbria", "IT", (42.3, 44.1, 9.9, 13.0), "tuscan stone 5; italian stucco 3", "italian stucco 4; tuscan stone 2", "tuscan stone 1", 0, 7.0, 5),
@@ -511,7 +513,7 @@ def repaint(jobs: list, pairs, hood) -> None:
         best = next((c for c in order if all(np.abs(_rgb(c) - t).sum() > 34 for t in taken)), order[0])
         done[i] = _rgb(best)
         roof, seen = f.roof, j.tags.get("roof_seen")
-        if seen and seen[3] > .5 and len(roof) > 1:  # of the colours this kind of roof has, the one nearest to what a satellite saw
+        if seen and seen[3] > .5 and len(roof) > 1 and not f.roofed:  # of the colours this kind of roof has, the one nearest to what a satellite saw
             roof = (min(roof, key=lambda c: float(np.abs(np.array(fa.linear(c)) - seen[:3]).sum())),)
         pale = f.skin == BRICK and done[i] @ (.3, .59, .11) > 172  # brick that has been painted: no brick keeps its own shade
         j.family = replace(f, walls=(best,), trim=f.trim or (best,), roof=roof, skin=STUCCO if pale else f.skin)

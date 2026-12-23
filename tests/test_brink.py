@@ -47,3 +47,16 @@ def test_a_lip_that_is_right_stays():
     w = world(2.0)
     w.data["close"]["bank"] = None
     assert brink.jut(w, seen(c, bank(3.5))) is None
+
+
+def test_only_the_side_of_the_frame_that_has_a_lip_gets_one():
+    c = Camera(240, 160, x=0.0, y=1.7, z=0.0, yaw=12.0, pitch=-6.0, f=190.0)
+    turned = lambda x, z: np.degrees(np.arctan2(np.asarray(x, float), -np.asarray(z, float)))
+    was = lambda x, z: np.where((np.asarray(x, float) < 1.0) & (turned(x, z) < 6), 0.0, -3.0)
+    then = lambda x, z: np.where((np.asarray(x, float) < 2.0) & (turned(x, z) < 6), 0.0, -3.0)
+    w = world(1.0)
+    w.height = lambda x, z, *_: was(x, z)
+    got = brink.jut(w, seen(c, then))
+    if got is not None:  # to the right of it the photo looks down on the river, and there it still does
+        g = w.data["close"]["grid"]
+        assert all(float(g.sample(got[0], np.array([np.sin(np.radians(a)) * 6]), np.array([-np.cos(np.radians(a)) * 6]))[0]) < .3 for a in (22, 28, 34))

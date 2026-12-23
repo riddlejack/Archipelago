@@ -215,8 +215,14 @@ export function paintHair(B: Bare): void {
   c.assign(hair); rough.assign(select(l(8).y.greaterThan(0.5), 0.96, 0.82)); kinds.y.assign(1);
   if (!near) {
     // the shade between the hairs, and from a few metres off the hairs themselves, in strands that lie the way the shell runs
-    c.mulAssign(0.65);
-    if (B.level === 1) { const s = noise(vec2(uv.x.mul(38), uv.y.mul(0.8).add(seed))).b, t = noise(vec2(uv.x.mul(11), uv.y.mul(0.6).add(seed))).r; c.mulAssign(s.sub(0.5).mul(1.7).add(1).max(0.2).mul(t.sub(0.5).mul(1.2).add(1))); kinds.y.assign(s.mul(1.3)); }
+    const s = noise(vec2(uv.x.mul(B.level === 1 ? 38 : 24), uv.y.mul(0.8).add(seed))).b.toVar(), t = noise(vec2(uv.x.mul(11), uv.y.mul(0.6).add(seed))).r.toVar();
+    c.mulAssign(smoothstep(1.52, 1.76, q.y).mul(0.42).add(0.52)); // lighter where the sky gets at it
+    const deep = mix(float(1), float(0.42), smoothstep(0.05, 0.40, dot(hair, vec3(0.3, 0.6, 0.1)))).toVar(); // white hair has little shade between the strands
+    c.mulAssign(s.sub(0.5).mul(1.9).mul(deep).add(1).max(0.2).mul(t.sub(0.5).mul(1.6).mul(deep).add(1).max(0.3))); kinds.y.assign(s.mul(1.5));
+    slope.assign(vec2(s.sub(0.5).mul(1.1), 0));
+    // toward its edge it thins out, one strand further than the next
+    const edge = smoothstep(0.30, 0.95, crease.min(1.2).add(s.sub(0.5).mul(1.1))).mul(step(crease, 1.5)).mul(smoothstep(1.475, 1.51, q.y)).toVar(); // (what hangs ends on the shoulders)
+    c.assign(mix(c, B.flesh.mul(0.80), edge.mul(0.88))); kinds.y.mulAssign(oneMinus(edge));
     return;
   }
   If(crease.greaterThan(1.9), () => {

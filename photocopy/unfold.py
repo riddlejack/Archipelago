@@ -872,14 +872,18 @@ def bushes(u: dict, world, reach: float = 32.0) -> np.ndarray:
     # each roots in the highest firm ground within a step: over the sheer of a bank hangs what stands on its lip
     e, y, X0, Z0 = .3, np.full(len(x), -1e9), x.copy(), z.copy()
     G = lambda a, b: np.asarray(world.height(x + a, z + b, "ground"))
-    for a, b in ((0, 0), (.7, 0), (-.7, 0), (0, .7), (0, -.7)):
+    for a, b in ((0, 0), *((m * i, m * j) for m in (.35, .7) for i, j in ((1, 0), (-1, 0), (0, 1), (0, -1)))):  # (the nearest that will do)
         v = G(a, b)
-        firm = (np.hypot(G(a + e, b) - G(a - e, b), G(a, b + e) - G(a, b - e)) / (2 * e) < .7) & (v > y + .15)
+        firm = (np.hypot(G(a + e, b) - G(a - e, b), G(a, b + e) - G(a, b - e)) / (2 * e) < (.9 if a or b else .7)) & (v > y + .15)
         y, X0, Z0 = np.where(firm, v, y), np.where(firm, x + a, X0), np.where(firm, z + b, Z0)
     # (where a bank has slumped it is all steep: they hold on there as well as they can)
     own, held = G(0, 0), np.hypot(G(e, 0) - G(-e, 0), G(0, e) - G(0, -e)) / (2 * e) < 2
     y = np.where((y < -1e8) & held, own, y)
     firm = y > -1e8
+    # (nor does one count whose foot lies out of sight behind the lip itself: what shows there stands on the lip)
+    off = np.hypot(X0 - c.x, Z0 - c.z)
+    over = np.max([(np.asarray(world.height(c.x + (X0 - c.x) * t, c.z + (Z0 - c.z) * t, "ground")) - c.y) / (off * t) for t in np.arange(.3, .96, .05)], 0)
+    firm &= over * off - (y - c.y) < .35
     i, j, x, z, y, X0, Z0 = (v[firm] for v in (i, j, x, z, y, X0, Z0))
     if not len(x):
         return none

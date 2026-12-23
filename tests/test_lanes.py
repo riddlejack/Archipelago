@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 import shapely
 
-from photocopy import lanes, road_tables, traffic_tables
+from photocopy import lanes, road_tables, touches, traffic_tables
 
 
 def street(c, wide, way=0):
@@ -159,3 +159,14 @@ def test_a_city_that_crawls_has_fuller_streets_and_manhattan_its_yellow_cabs():
     here, island = traffic_tables.traffic("US", "US-NY", "New York"), traffic_tables.traffic("US", "US-NY", "Manhattan")
     assert island.busy > here.busy > traffic_tables.traffic("US").busy
     assert island.bodies["taxi"] > 2 * here.bodies["taxi"] and [c[1] for c in island.livery["taxi"]] == ["yellow"]
+
+
+def test_a_block_that_somebody_looked_at_has_the_lanes_and_the_parking_they_saw():
+    square, on = (SimpleNamespace(name="Main Street", geom=shapely.LineString([(0, z), (0, z - 100)]), props={"subtype": "road", "class": "secondary"}) for z in (0, -100))
+    w = SimpleNamespace(data={"near": {"segment": [square, on]}}, frame=SimpleNamespace(xz=lambda la, lo: (lo, la)))
+    touches._road(w, "-50,1", {"road": "-50,1", "block": True, "width": 20, "lanes": 3, "parking": {"west": "angled", "east": "parallel"}})
+    assert "kerbs" not in on.props  # the next block is another matter
+    x = lanes.section(square, traffic_tables.traffic("US"), True, lambda n: .5)
+    assert [q[2] for q in x] == ["angled", "cars", "turn", "cars", "park"] and x[0][0] == -10 and x[-1][1] == 10  # it runs north, so west is on its left
+    touches._road(w, "Main Street", {"road": "Main Street", "parking": "none"})
+    assert not {"park", "angled"} & {q[2] for s in (square, on) for q in lanes.section(s, traffic_tables.traffic("US"), True, lambda n: .5)}

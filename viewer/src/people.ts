@@ -2,7 +2,7 @@
 // are three textures made when the world opens; a crowd at one distance is one draw.
 import * as THREE from 'three/webgpu';
 import { renderGroup, uniform } from './nodes';
-import { ARMS, BONE, BONES, FRAMES, IDLES, IDLE_FRAMES, IDLE_SECONDS, TALL, cycleOf, layPoses, type ArmStyle, type Doable, type IdleStyle } from './person-gait';
+import { ABREAST, ARMS, BONE, BONES, FRAMES, IDLES, IDLE_FRAMES, IDLE_SECONDS, TALL, cycleOf, layPoses, type ArmStyle, type Doable, type IdleStyle } from './person-gait';
 import { PEOPLE_FULL, HANDS, NAMES, Set as Kind, Shapes } from './person-body';
 import type { Kit } from './person-kit';
 import { ClearUmbrellas, TOP } from './brolly';
@@ -41,6 +41,8 @@ export interface PersonAt {
   act?: Doable; turn?: number;
   /** what they are going over into, where in it, and how far they have got: 0 to 1 */
   next?: Doable; nextTurn?: number; over?: number;
+  /** how far they turn their heads this way and that, 0 to 3, and four times a number of their own up to 255; left out, by what they are at */
+  glance?: number;
   /** how they stand where the ground is not level (doings.ts) */
   brace?: Doable;
   /** going along on wheels: how far it leans to its right and how far its nose is up, radians */
@@ -59,7 +61,7 @@ const REACH = [PEOPLE_FULL ? 18 : 22, 70, 250], CAP = [36, 640, 900], SHADOW = 4
 /** whose shadows are thrown by the middle shape, metres */
 const CAST_WELL = 16;
 /** Of the first, those beyond so many metres are drawn in the light shape, and so many at most. */
-const LIGHT = PEOPLE_FULL ? Infinity : 6, SECOND = PEOPLE_FULL ? 84 : 110;
+const LIGHT = PEOPLE_FULL ? Infinity : 6, SECOND = PEOPLE_FULL ? 84 : 160;
 
 interface Level { mesh: THREE.Mesh; geo: THREE.InstancedBufferGeometry; a: Float32Array; b: Float32Array; c: Float32Array; t: Float32Array; at: THREE.InstancedBufferAttribute[]; n: number; cast: number }
 interface Known { who: Person; /** what was asked of them, by which they are dressed again when the weather is another */ seed: number; ask: Wish; row: number; arm: ArmStyle; idle: IdleStyle; walk: number; key: string; stays?: boolean; /** as they are in the rain, and how hard it has to fall for that */ wet: boolean; opens: number }
@@ -69,6 +71,8 @@ export interface Crowd { a: Float32Array; b: Float32Array; c: Float32Array; draw
 const SHAPES: [at: number, set: Kind][] = [[0, Kind.TOP], [2, Kind.HAIR], [3, Kind.HAT], [4, Kind.SHOE], [5, Kind.PROP], [36, Kind.BOTTOM], [37, Kind.DRAPE]];
 /** what is done with hands laid flat, on something or against one another */
 const FLAT = /^(sit|sitLean|tailor|kneel|kneelPray|bow|lieBack|lieFront|legsOut|recline|pray|prayOpen|shade|wave|taichi|crawl|breast|tread|float|prone|surf)$/;
+/** what leaves one free to look about */
+const LOOKS = /^(sit|sitCross|clasped|crossed|behind|hip|left|right|tailor|legsOut|lean)$/;
 /** whom an unchanging person turned out to be */
 const FOUND = Symbol('known');
 type Marked = PersonAt & { [FOUND]?: Known };
@@ -84,7 +88,7 @@ export function posesAhead(): void { laid ??= aside('bakePoses', undefined); }
 
 /** Every pose there is, worked out aside, as a picture and as its numbers. */
 function posed(): { texture: THREE.DataTexture; data: Float32Array } {
-  const { rows } = layPoses(), data = new Float32Array(rows * BONES * 8), texture = new THREE.DataTexture(data, BONES * 2, rows, THREE.RGBAFormat, THREE.FloatType);
+  const { rows } = layPoses(), tall = Math.ceil(rows / ABREAST), data = new Float32Array(tall * ABREAST * BONES * 8), texture = new THREE.DataTexture(data, BONES * 2 * ABREAST, tall, THREE.RGBAFormat, THREE.FloatType);
   posesAhead();
   later(laid!.then((d) => { data.set(d); texture.needsUpdate = true; }));
   laid = null;
@@ -267,9 +271,9 @@ export class People {
     const r = who.r, r2 = (r * 17.31) % 1, cold = this.place.air.feels < 12, umbrella = who.prop === 'umbrella';
     const carries = who.prop === 'handbag' || who.prop === 'shopping', strap = /pack|tote/.test(who.prop);
     // hands go behind the back or into pockets only where a garment lets them
-    const caped = /blanket|poncho|agbada|chasuble|shawl/.test(who.wears.drape), pockets = !caped && !/Legs|Sari|Sarong|Wrap|Lungi|Chima|Skirt|Corte|Kit|Brief|Trunks/.test(who.wears.bottom);
+    const caped = /blanket|poncho|agbada|chasuble|surplice|shawl/.test(who.wears.drape), pockets = !caped && !/Legs|Sari|Sarong|Wrap|Lungi|Chima|Skirt|Corte|Kit|Brief|Trunks/.test(who.wears.bottom);
     const arm: ArmStyle = umbrella ? 'strap' : ask.free ? 'swing' : carries ? 'bag' : who.prop === 'tote' ? 'strap' : strap && r < 0.35 ? 'strap' : who.child || caped ? 'swing' : pockets && r < (cold ? 0.34 : 0.10) ? 'pockets' : pockets && r < (cold ? 0.44 : 0.20) ? 'pocket' : r > 0.86 && !ask.nth ? 'phone' : 'swing'; // of those out together, only the first looks at a phone
-    const ways: IdleStyle[] = umbrella ? ['strap'] : ask.free ? ['left', 'right', 'hip', 'behind'] : carries ? ['bag'] : strap && r < 0.6 ? ['strap', 'phone'] : who.child ? ['left', 'right', 'left', 'right', 'behind', 'talk'] : ['left', 'right', 'pockets', 'phone', 'phone', 'crossed', 'clasped', 'talk', 'hip', 'behind', 'pockets'].filter((w) => (pockets || w !== 'pockets') && (!caped || !/hip|behind|crossed/.test(w)) && (!/agbada|chasuble/.test(who.wears.drape) || /left|right/.test(w))) as IdleStyle[];
+    const ways: IdleStyle[] = umbrella ? ['strap'] : ask.free ? ['left', 'right', 'hip', 'behind'] : carries ? ['bag'] : strap && r < 0.6 ? ['strap', 'phone'] : who.child ? ['left', 'right', 'left', 'right', 'behind', 'talk'] : ['left', 'right', 'pockets', 'phone', 'phone', 'crossed', 'clasped', 'talk', 'hip', 'behind', 'pockets'].filter((w) => (pockets || w !== 'pockets') && (!caped || !/hip|behind|crossed/.test(w)) && (!/agbada|chasuble|surplice/.test(who.wears.drape) || /left|right/.test(w))) as IdleStyle[];
     const wish = ask.look as IdleStyle, idle = this.then(IDLES.includes(wish) ? wish : ways[Math.floor(r2 * ways.length)]) as IdleStyle;
     return { arm: this.then(ARMS.includes(wish as ArmStyle) ? (wish as ArmStyle) : arm) as ArmStyle, idle, walk: who.old ? 0 : -1 };
   }
@@ -313,7 +317,7 @@ export class People {
 
   /** Before there were telephones to look at, or to take pictures with, hands did something else. */
   private then(a: string): string {
-    return (this.place.year ?? 9999) >= PHONES ? a : a === 'photo' ? 'hip' : a === 'phone' ? 'crossed' : a;
+    return (this.place.year ?? 9999) >= PHONES ? a : a === 'photo' || a === 'photoHigh' ? 'hip' : a === 'phone' ? 'crossed' : a;
   }
 
   /** Nobody in a skirt to the knee sits on the ground with knees up or apart: they kneel. */
@@ -393,7 +397,7 @@ export class People {
       const goes = p.speed > 0.23, phone = goes ? k.arm === 'phone' : k.idle === 'phone' || k.idle === 'photo', strap = goes ? k.arm === 'strap' : k.idle === 'strap', bag = k.who.prop === 'handbag' || k.who.prop === 'shopping';
       left = strap ? 2 : 0; right = phone ? 1 : bag ? 2 : 0;
     }
-    L.c[o] = k.row; L.c[o + 1] = sex + left + (sex + right) * 32 + (talks ? 1024 : 0) + (shade ? 2048 : 0); L.c[o + 2] = at[3]; L.c[o + 3] = at[4];
+    L.c[o] = k.row; L.c[o + 1] = sex + left + (sex + right) * 32 + (talks ? 1024 : 0) + (shade ? 2048 : 0) + 4096 * (p.glance ?? (doing ? (LOOKS.test(doing) ? 2 : 0) : p.speed > 0.23 ? 1 : right === 1 || talks ? 0 : 2) + 4 * (p.seed & 255)); L.c[o + 2] = at[3]; L.c[o + 3] = at[4];
   }
 
   /** Somebody who is to keep their row for good, as they are or as they will be in the rain; which one it is. */
