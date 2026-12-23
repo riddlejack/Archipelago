@@ -152,6 +152,22 @@ def test_a_roof_is_cut_on_an_outline_that_crosses_itself():
     assert abs(sum(p.area for p, _ in got) - 8) < .01
 
 
+def test_what_somebody_saw_wins_over_every_count():
+    from photocopy import dossier
+    say = {"house.family": dict(value={"newari house": .9, "painted concrete": .1}), "house.wall_colour": dict(value={"white": 1}), "house.plot": dict(value=4.5)}
+    fact = lambda name: dossier._told(say[name], name) if name in say else None
+    place = dict(cc="NP")
+    home = v.told(v.local(place, 27.674, 85.429), fact)
+    assert dict(home.low) == {"newari house": .9, "painted concrete": .1} == dict(home.high) and home.plot == 4.5
+    assert v.told(None, fact).low == home.low and v.told(None, lambda name: None) is None
+    c = v.Counted(27.674, 85.429, fact)
+    assert c.painted(fa.FAMILIES["painted concrete"], "house", 3).walls == (v.almanac.SWATCH["white"],)
+    assert c.painted(fa.FAMILIES["newari house"], "house", 3) is fa.FAMILIES["newari house"]  # bare brick is nobody's paint
+    say["house.wall"] = dict(value={"brick": 1})
+    mix = dict(v.Counted(27.674, 85.429, fact).lean((("newari house", 1), ("painted concrete", 3)), "house"))
+    assert mix["newari house"] > .95 * sum(mix.values())
+
+
 def test_a_country_without_a_region_takes_the_roofs_counted_there():
     known = v.Counted(49.8, 24.0)  # Lviv
     plain, rng = fa.FAMILIES["spanish town"], np.random.default_rng(1)

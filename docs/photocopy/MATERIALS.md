@@ -66,6 +66,22 @@ square repeats. Soot under ledges, streaks and tide lines are left to the shader
   built up over frames is the blend. Rock went from six pairs of reads to one, and looks the same standing still and moving.
 - Say what the memory comes to. A world should lend no more than about 4 MB for each kind of thing, and unpack to under 200 MB.
 
+## What houses are faced with
+
+`photocopy/facing.py` picks a material for every wall and roof of a world: by what it is of, the kind of house, the country, the age
+of that kind, and for brick the colour of the wall (red clay and buff are not one brick in two paints). It chooses from two packs:
+
+- `library/build`, made by `library/make/build.py`: bricks, plasters, boards, tiles, slates, felt, and three `grit-` surfaces that take
+  over within arm's reach. The colour of each house stays its own; the pack brings bonds, joints, chips and grain. An entry's `for` says
+  whom it is for: `skin`, and if it is not for everybody `families`, `regions` (`both` asks for the two together), `since`, `to`, and
+  `by: "colour"` for one that is only taken where the wall has its colour.
+- `library/masonry`: the cut stones that `CUT` in `facing.py` names, with the same words.
+
+To give a region a wall of its own, write a recipe in `library/make/bricks.py`, `walls.py` or `roofs.py`, bake it with
+`python3 library/make/build.py ID`, and look at it with `--sheet out.jpg --metres 2 ID` (`DRAWN=1024` keeps the sheet sharp). A world
+takes the nine or fewer that cover most of what is in sight. Each building's choice travels in its record (`FACTS` in `facade.ts`): wall,
+roof, and the stone of its columns and mouldings.
+
 ## Where rock comes from
 
 All three sizes of every kind start from scans (`library/make/stone_scan.py`): of a surface, of a piece of one joined up with itself along the seam where its
