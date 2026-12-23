@@ -58,6 +58,8 @@ def test_what_a_person_has_to_see():
     assert "another name" in job(renamed, good(), good())["ask"][0]
     feast = good(touches=[{"gathering": "a feast", "at": "35.1690,-5.2612", "on": "2024-05-01", "from": "10:00", "to": "12:00", "people": 500, "why": "x"}])
     assert "event" in job(feast)["ask"][0]
+    tale = good(touches=[{"story": "The fountain ran with wine for one day.", "at": "35.1690,-5.2612", "why": "x"}])
+    assert "story" in job(tale)["ask"][0]
 
 
 def test_who_sends_it_has_made_it():

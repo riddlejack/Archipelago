@@ -148,7 +148,7 @@ function rock(L: Layers, d: CliffsDoc, seen: THREE.Texture[] | null, own: THREE.
     // far off the mesh is coarser than the survey, which then says how the rock is cut up
     const open = float(1).toVar();
     if (finer) {
-      const known = finer.lay(p.xz, n, open, finer.within(p.xz).mul(smoothstep(250, 900, dist)).mul(0.8));
+      const known = finer.lay(p.xz, n, open, finer.within(p.xz).mul(smoothstep(250, 900, dist)).mul(d.blocks ? 0.15 : 0.8)); // (the faces of its blocks are the mesh's own)
       open.assign(known.sky);
       n.assign(known.n);
     }

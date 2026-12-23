@@ -252,6 +252,8 @@ function idle(female: boolean, style: IdleStyle, out: Float32Array, row: number)
 // ------------------------------------------------------------------------------------------------ all of them
 
 /** Everything a body can be doing besides walking down a street: what person-acts.ts has, a way of walking, a run, or one of the stances. */
+/** so many rows of poses lie side by side in their picture, which would be too tall otherwise */
+export const ABREAST = 4;
 export type Doable = Act | Way | Run | IdleStyle;
 export interface Loop { /** its first row for a man, and for a woman or a child */ row: [number, number]; frames: number; /** seconds once round, or metres for someone 1.75 m tall */ length: number; metres: boolean; /** what each hand holds */ hands: [number, number] }
 export interface Poses {
@@ -272,7 +274,7 @@ export function layPoses(): Poses {
   const idleRow = (female: boolean, s: IdleStyle) => 2 * nW * FRAMES + ((female ? IDLES.length : 0) + IDLES.indexOf(s)) * IDLE_FRAMES;
   for (const s of IDLES) loops[s] = { row: [idleRow(false, s), idleRow(true, s)], frames: IDLE_FRAMES, length: IDLE_SECONDS, metres: false, hands: s === 'phone' || s === 'photo' ? [0, 1] : s === 'strap' ? [2, 0] : [0, 0] };
   // what every graphics card is sure to take: over it nobody at all is drawn
-  if (rows > 8192) throw new Error(`${rows} rows of poses are too many`);
+  if (rows > 8192 * ABREAST) throw new Error(`${rows} rows of poses are too many`);
   return { rows, walkRow, idleRow, loops };
 }
 

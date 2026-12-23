@@ -1,6 +1,7 @@
 """The almanac, the sheet of facts, roofs seen from above and corrections by hand: nothing here asks the network."""
 import json
 from datetime import datetime, timezone
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -93,6 +94,13 @@ def test_sheet_brief_and_correction():
     assert len(w.data["touches_wrong"]) == 3
 
 
+def test_stories_are_told_where_they_happened():
+    flat = SimpleNamespace(frame=SimpleNamespace(xz=lambda la, lo: ((lo + 8) * 85000, (41 - la) * 111000)), height=lambda x, z: np.array([12.34]), data={"touches": [
+        dict(story="A  duel was\nfought here.", at="41.001,-8.001", title="Two shots", why="a plaque"), dict(story="x" * 400, at="41,-8"), dict(story="Far away.", at="41.2,-8"), dict(story="Nowhere.")]})
+    assert touches.stories(flat) == [dict(title="Two shots", text="A duel was fought here.", x=-85., y=12.3, z=-111.)]
+    assert len(flat.data["touches_wrong"]) == 2
+
+
 @pytest.mark.parametrize("sure,least,most", [(dict(earth=.5, gravel=.5), .95, 1), (dict(paved=1), 0, 0), (dict(paved=.5, stones=.5), .25, .75)])
 def test_undescribed_streets_get_what_is_usual(sure, least, most):
     w = world()
@@ -175,3 +183,15 @@ def test_a_flower_set_by_hand_stands_where_it_was_put():
     got = plants.by_hand(w.data["set"], 8)
     assert [q["form"] for q in got["kinds"]] == ["thistle", "sage"] and got["kinds"][0]["colour"] and got["at"][0][3] == 1.2
     assert abs(got["at"][1][2] + 11.1) < .2
+
+
+def test_a_flower_pointed_at_in_a_photo_stands_where_the_photo_has_it():
+    from photocopy.camera import Camera
+    c = Camera(1600, 1200, x=3.0, y=1.7, z=-2.0, yaw=250.0, pitch=-4.0, f=1270.0)
+    said = [dict(plant="musk thistle", top=[.51, .69], away=1.8), dict(plant="musk thistle", top=[.4, .7], away=2, photo="another"), dict(plant="musk thistle", top=[.4, .7]),
+            dict(plant="musk thistle", top=[.4, .98], away=9), dict(plant="nowhere weed", top=[.4, .7], away=2)]
+    got, wrong = touches.in_front(said, "mine", c, lambda x, z: np.array([.1]))
+    assert len(got) == 1 and len(wrong) == 3
+    q, x, z, tall = got[0]
+    px, _ = c.project(np.array([[x, .1 + tall, z]]))
+    assert q.latin == "Carduus nutans" and abs(np.hypot(x - 3, z + 2) - 1.8) < .01 and np.allclose(px[0], [.51 * 1600, .69 * 1200], atol=.5)
