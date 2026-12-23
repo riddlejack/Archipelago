@@ -219,8 +219,8 @@ def kerbs(w, plan: Plan) -> tuple[np.ndarray, list]:
     own = shapely.STRtree([s.geom for s in plan.roads])
     ok = {id(s) for s in plan.kerbed}
     houses = shapely.STRtree(plan.houses) if plan.houses else None
-    fronts = np.asarray([*plan.houses, *ledges(w)], object)
-    stops = shapely.STRtree(fronts) if len(fronts) else None
+    fronts, banks = (np.asarray(q, object) for q in (plan.houses, ledges(w)))
+    held_up = shapely.STRtree(banks) if len(banks) else None
     held = beds(plan, garden.outlines(w))
     w.data.setdefault("laid", []).extend((q, surface.SCRUB) for q in held)
     w.data["walled"] = held  # (`garden` plants them)
@@ -257,12 +257,18 @@ def kerbs(w, plan: Plan) -> tuple[np.ndarray, list]:
             hit = np.full(n, np.inf)
             np.minimum.at(hit, a, shapely.distance(pts[a], shapely.intersection(rays[a], sides[b])))
             wide = np.minimum(wide, hit / 2 + .02)
-            if stops is not None:
-                a, b = stops.query(rays, predicate="intersects")
+            if houses is not None:
+                a, b = houses.query(rays, predicate="intersects")
                 d = np.full(n, np.inf)
                 np.minimum.at(d, a, shapely.distance(pts[a], shapely.intersection(rays[a], fronts[b])))
                 wall = (d < np.where(np.isfinite(hit), wide, reach)).astype(float)
                 wide = np.where(wall > 0, d + .12, wide)
+            if held_up is not None:  # it is no broader for a wall that holds up a yard, but ends there
+                a, b = held_up.query(rays, predicate="intersects")
+                d = np.full(n, np.inf)
+                np.minimum.at(d, a, shapely.distance(pts[a], shapely.intersection(rays[a], banks[b])))
+                wall[d + .12 < wide] = 1
+                wide = np.minimum(wide, d + .12)
             if n > 5:  # no slivers up the gaps between houses
                 wide = np.minimum(wide, ndimage.grey_opening(wide, 5, mode="nearest") + .15)
             walled = np.zeros(n, bool) if held is None else good & shapely.dwithin(held, shapely.points(at + out * .6), .1)
