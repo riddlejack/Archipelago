@@ -56,6 +56,8 @@ export interface PersonAt {
 
 /** Levels: how far each reaches (m, at a 50 degree view) and how many of it are drawn at most. */
 const REACH = [PEOPLE_FULL ? 18 : 22, 70, 250], CAP = [36, 640, 900], SHADOW = 45, MOST = 2048;
+/** whose shadows are thrown by the middle shape, metres */
+const CAST_WELL = 16;
 /** Of the first, those beyond so many metres are drawn in the light shape, and so many at most. */
 const LIGHT = PEOPLE_FULL ? Infinity : 6, SECOND = PEOPLE_FULL ? 84 : 110;
 
@@ -148,7 +150,7 @@ export class People {
     const maps = _sky?.sun.shadow as unknown;
     this.maps = maps instanceof SunMaps ? maps : null;
     this.brollies.push({ geo: this.levels[2].geo, dry: shapes.dry });
-    this.shades = [[FOR_FIRST, ...(this.maps ? [] : [MOVE_THIRD])], [FOR_SECOND], [MOVE_THIRD]].map((on, i) => {
+    this.shades = [[FOR_FIRST, ...(this.maps ? [] : [MOVE_THIRD])], [FOR_SECOND], [MOVE_THIRD], ...(this.maps && !CROWD_WHOLE ? [[FOR_FIRST]] : [])].map((on, i) => {
       const from = this.levels[i && this.maps && !CROWD_WHOLE ? 2 : 1], geo = new THREE.InstancedBufferGeometry(), cap = CAP[0] + SECOND + CAP[1] + CAP[2] + 200;
       geo.index = from.geo.index;
       for (const k of ['position', 'at']) geo.setAttribute(k, from.geo.getAttribute(k));
@@ -377,7 +379,9 @@ export class People {
     for (const s of this.shades) s.n = 0;
     const shade = (p: PersonAt, inside: boolean): void => {
       const on = this.maps ? this.maps.stands(p.x, p.y, p.z, 2) : 1;
-      this.shades.forEach((s, i) => { if (on & (1 << i) && s.n < s.a.length / 4) this.put(s, s.n++, p, time, inside); });
+      // in the first map only those close by have the middle shape: in a crowd they are the most expensive thing there is
+      const plain = this.shades.length > 3 && Math.hypot(p.x - e.x, p.z - e.z) > CAST_WELL * zoom;
+      this.shades.forEach((s, i) => { if ((i === 3 ? plain && on & 1 : !(plain && i === 0) && on & (1 << i)) && s.n < s.a.length / 4) this.put(s, s.n++, p, time, inside); });
     };
     // of more than can be drawn at their best, the nearest are
     const close = this.close;

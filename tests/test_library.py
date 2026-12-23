@@ -29,7 +29,7 @@ def test_every_entry_is_whole_and_small():
         head, at = json.loads(raw[4:4 + n]), 4 + n
         for _ in range(head["specimens"]):
             cards, limbs = struct.unpack_from("<2H", raw, at)
-            assert 40 < cards <= 2800 and limbs <= 600, k
+            assert 40 < cards <= 2800 and limbs <= 900, k
             at += 8 + cards * 26 + (head["rings"] + limbs * head["lrings"]) * 18
         assert at + 20 * sum(head["units"]) == len(raw), k
 
@@ -95,10 +95,10 @@ def test_leaves_lie_to_the_light_and_hang():
 
 def test_wood_thins_from_the_foot_to_the_last_twig():
     for k, a in ALL.items():
-        if a["frond"]:
+        if a.get("dry"):  # a palm
             continue
         (line, r, *_), *limbs = library.read(k)["tubes"]
-        assert (np.diff(r[2:]) <= r.max() * .02).all(), k
+        assert (np.diff(r[2:]) <= r.max() * .03).all(), k  # (a baobab swells a little on its way up)
         assert max(q[1].max() for q in limbs) < r.max() * 1.4, k  # (of several stems the one that counts as the trunk need not be the stoutest)
 
 

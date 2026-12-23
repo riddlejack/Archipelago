@@ -58,7 +58,8 @@ export function feet(list: Foot[]): THREE.Mesh {
   const at = attribute('at', 'vec4') as N, q = positionGeometry.xy.mul(at.w.mul(2.6).add(0.10)) as N, w = at.xyz.add(vec3(q.x, 0.006, q.y)), d = cameraPosition.sub(w), p = varying(q) as N, foot = varying(at.w) as N, seed = varying(attribute('who', 'float')) as N;
   m.positionNode = select(length(d).lessThan(45), w.add(d.mul(0.004)), vec3(0, -1e4, 0));
   const n = texture(noiseTexture(), p.div(0.9).add(seed.mul(13))) as N, off = length(p).sub(foot).div(foot.mul(1.6).add(0.10)) as N;
-  m.colorNode = vec4(vec3(0.012, 0.011, 0.010), oneMinus(smoothstep(0, float(0.55).add(n.b.mul(0.5)), off)).mul(0.62).mul(n.g.mul(0.5).add(0.7)).mul(smoothstep(45, 25, varying(length(d)))));
+  // (it takes light away and has none of its own: a colour here would shine when the eye is open for the night)
+  m.colorNode = vec4(vec3(0), oneMinus(smoothstep(0, float(0.55).add(n.b.mul(0.5)), off)).mul(0.58).mul(n.g.mul(0.5).add(0.7)).mul(smoothstep(45, 25, varying(length(d)))));
   const mesh = still(geo, m);
   mesh.renderOrder = -1;
   return mesh;

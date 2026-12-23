@@ -412,7 +412,8 @@ export function makeFinish(scenePass: PassNode, camera: Camera, given: FinishSpe
       const sum: N = tex.sample(screenUV).toVar();
       let w = 1;
       for (let i = 1; i <= 6; i++) {
-        const g = Math.exp((-i * i) / 14);
+        // (down to nothing at its end, or a car's tail lamps sit in a square of light)
+        const g = Math.exp((-i * i) / 12) * (1 - (i / 7) ** 2);
         // two texels a read, between them: a reach of twelve
         const o: N = vec2(axis[0], axis[1]).mul(i * 2 - 0.5).div(uWide);
         sum.addAssign(tex.sample(screenUV.add(o)).add(tex.sample(screenUV.sub(o))).mul(g));
@@ -497,7 +498,7 @@ export function makeFinish(scenePass: PassNode, camera: Camera, given: FinishSpe
           // and as spray is far brighter than wet rock, the rock's share of the light is less again than its share of the pixel)
           const shows: N = pow(c.a.clamp(0, 1), 2.5), left: N = mix(float(1), g.a, shows);
           const kept: N = mix(vec3(left), sqrt(vec3(left)), min(was.div(lum).sub(1).max(0), vec3(1)).mul(0.35)).toVar();
-          if (spec.hollow) kept.mulAssign(pow(spec.hollow.warm, vec3(left.oneMinus().clamp(0, 1).mul(0.8))));
+          if (spec.hollow) kept.mulAssign(pow(spec.hollow.warm, vec3(left.oneMinus().clamp(0, 1).mul(1.1))));
           c.rgb.assign(was.mul(kept).add(back.mul(shows)));
           const stops: N = u.middle.sub(w4.a).mul(u.local).clamp(-0.45, 0.7);
           c.rgb.mulAssign(exp2(stops));
