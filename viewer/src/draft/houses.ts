@@ -401,7 +401,7 @@ export async function houses(plot: Plot): Promise<Part> {
   /** The water a spot lies under, if it does. */
   const drowned = (x: number, z: number): number | null => { const i = Math.floor(x) + 512, j = Math.floor(z) + 512; return shore && i >= 0 && j >= 0 && i < 1024 && j < 1024 && shore.wet[j * 1024 + i] ? shore.level[j * 1024 + i] : null; };
   // a kit tells a mansard by how steep it is: nobody carries that slope up to a point. Where the map names another shape, it is an ordinary roof
-  const tame = (k: KitHouse, told: RoofShape | null): KitHouse => (k.roof === 'hipped' && k.pitch > 1.25 ? (told && told !== 'mansard' ? { ...k, pitch: 0.75 } : { ...k, roof: 'mansard' }) : k);
+  const tame = (k: KitHouse, told: RoofShape | null): KitHouse => (k.roof === 'hipped' && k.pitch > 1.25 ? ((told && told !== 'mansard') || !/haussmann|french|nordic|german|mansion|prewar/.test(k.family) ? { ...k, pitch: 0.75 } : { ...k, roof: 'mansard' }) : k);
   all.forEach((l, i) => {
     const c = round[i], { edges, party } = plans[i], flatly = flatness(l, c);
     const holy = east && l.use === 'temple' && !flatly, k0 = tame(pick(l, i, flatly), l.roof), k = holy ? { ...k0, pitch: Math.max(k0.pitch, 0.58), eaves: 0.5 + Math.min(1.1, Math.sqrt(l.area) * 0.07), roof: 'hipped' as const } : k0, roof: RoofShape = l.roof ?? (flatly || (l.part && l.use !== 'church') ? 'flat' : k.roof);
