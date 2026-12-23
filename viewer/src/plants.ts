@@ -278,7 +278,7 @@ export class Plants {
     // its shade lies on the ground, longer on the side away from the sun
     const sun = this.shared.sky.sunDir, cast = sun.xz.div(sun.y.max(0.3)).mul(at.w.mul(-0.42)).mul(smoothstep(0.02, 0.12, sun.y)).toVar();
     p.x.addAssign(cast.x.mul(shade).mul(step(0, dot(p.xz, cast)))); p.z.addAssign(cast.y.mul(shade).mul(step(0, dot(p.xz, cast))));
-    p.y.addAssign(dot(lie, p.xz).clamp(at.w.mul(-0.6).sub(shade.mul(3)), at.w.mul(0.6).add(shade.mul(3))).add(shade.mul(away.mul(0.0016).add(0.03).min(at.w.mul(0.22)))));
+    p.y.addAssign(dot(lie, p.xz).clamp(at.w.mul(-0.6).sub(shade.mul(3)), at.w.mul(0.6).add(shade.mul(3))).add(shade.mul(away.div(this.shared.px).mul(1.3).add(0.03).min(at.w.mul(0.22)))));
     // sun and shade fall on a spray as a whole, and not on its every leaf: taken where it is held, a little out from the crown
     const n = turn(three(A.w).mul(2).sub(1)).toVar(), leafy = step(0, B.z), held = turn(C.xyz.mul(k)).add(n.mul(at.w.min(1).mul(0.07)));
     const tint = mix(vec3(1.05, 1.0, 0.93), vec3(0.96, 1.0, 1.05), mod(look.x.mul(5.3), 1)); // no two of a kind are quite one colour
