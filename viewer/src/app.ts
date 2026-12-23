@@ -14,7 +14,7 @@ import { Surfaces } from './materials';
 import { Relief } from './relief';
 import { Bridges } from './bridges';
 import { Buildings } from './facade';
-import { Trees } from './trees';
+import { Trees, ownSnow } from './trees';
 import { Plants } from './plants';
 import { Water } from './water';
 import { Life } from './life';
@@ -279,6 +279,7 @@ export class App {
       this.weather = this.now = this.wears = null;
       this.sky.weather(null);
       this.snow.set(null, true);
+      ownSnow.value = 1;
       this.drops(true);
       if (doc.water) this.water.blow(doc.water.wind);
       if (doc.folk) this.street.weather({ air: doc.folk.air, day: doc.folk.day, out: doc.folk.out, sit: doc.folk.sit }, true);
@@ -292,6 +293,7 @@ export class App {
     const w = known ?? (this.weather?.has(ms) ? this.weather : await Weather.load(doc, this.src, ms));
     if (!w) return false;
     this.weather = w;
+    ownSnow.value = 0;
     if (first) await this.sky.like(null, this.src, this.doc.sun); // (the sky of a photo is another day's)
     this.busy = true;
     try {

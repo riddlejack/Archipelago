@@ -218,16 +218,16 @@ export class Snow {
       const free = f.xyz.mul(box).add(this.drift.mul(pace)).add(swing), p = cameraPosition.add(fract(free.sub(cameraPosition).div(box)).sub(0.5).mul(box)).toVar();
       const v = cameraViewMatrix.mul(vec4(p, 1)).toVar(), far = length(v.xyz).toVar();
       // drawn out along its way for as long as a shutter is open, and never thinner than the picture can show: then it is fainter
-      const px = far.mul(2).div(cameraProjectionMatrix.element(1).element(1).mul(720)), size = h.mul(0.0045).add(0.0035), wide = max(size, px.mul(0.62)).toVar();
+      const px = far.mul(2).div(cameraProjectionMatrix.element(1).element(1).mul(720)), size = h.mul(0.006).add(0.005), wide = max(size, px.mul(0.75)).toVar();
       const run = cameraViewMatrix.mul(vec4(this.way.mul(pace), 0)).xy.mul(1 / 90).toVar(), l = length(run).toVar(), d = run.div(max(l, 1e-5)).toVar();
-      vA.assign(size.div(wide).pow(1.6).mul(wide.div(wide.add(l.mul(0.5)))).mul(smoothstep(0.35, 0.9, far)).mul(smoothstep(box.mul(0.5), box.mul(0.4), far)).mul(step(h.mul(7.77).fract(), this.falling)).mul(step(over(p), 0.4)));
+      vA.assign(size.div(wide).pow(1.25).mul(wide.div(wide.add(l.mul(0.5)))).mul(smoothstep(0.35, 0.9, far)).mul(smoothstep(box.mul(0.5), box.mul(0.4), far)).mul(step(h.mul(7.77).fract(), this.falling)).mul(step(over(p), 0.4)));
       vP.assign(p);
       vC.assign(corner);
       v.xy.addAssign(vec2(d.y, d.x.negate()).mul(corner.x).mul(wide).add(d.mul(corner.y).mul(wide.add(l.mul(0.5)))));
       return cameraProjectionMatrix.mul(v);
     })();
     m.colorNode = Fn(() => {
-      const soft = smoothstep(1, 0.25, length(vC)), lit = this.sky.around(float(0.4)).mul(0.9).add(this.sky.key.mul(0.12)).add(lampLight(vP).mul(0.9));
+      const soft = smoothstep(1, 0.25, length(vC)), lit = this.sky.around(float(0.4)).mul(1.1).add(this.sky.key.mul(0.12)).add(lampLight(vP).mul(1.3));
       return vec4(lit, soft.mul(vA));
     })();
     m.toneMapped = false;

@@ -58,6 +58,8 @@ export class Sky {
   private readonly airLit = uniform(1);
   /** how much of a town's light the air sends back, beside what as much haze would: a raindrop lets nearly all of it straight on, so a wet night stays dark */
   private readonly sent = uniform(1).setGroup(renderGroup);
+  /** how much of the air is falling snow, 0 to 1: with a town under it all of the sky glows then, and not only what lies low */
+  private readonly flurry = uniform(0).setGroup(renderGroup);
   /** the part of what the air takes that is falling rain */
   private drops = 0;
   /** the part of the sky that low cloud covers */
@@ -255,7 +257,7 @@ export class Sky {
     // what a dark sky still holds: airglow, and the town's lamps on its haze
     const y = max(d.y, 0);
     const base = mix(vec3(0.0013, 0.0017, 0.0025), vec3(0.00035, 0.00055, 0.0011), sqrt(y));
-    const town = vec3(0.0042, 0.0031, 0.0022).mul(this.cover.mul(0.9).add(0.7)).mul(exp(y.mul(-5))).mul(this.townGlow).mul(this.sent);
+    const town = vec3(0.0042, 0.0031, 0.0022).mul(this.cover.mul(0.9).add(0.7)).mul(exp(y.mul(this.flurry.mul(4.3).sub(5)))).mul(this.townGlow).mul(this.sent);
     return base.add(town).mul(this.night);
   }
 
@@ -375,7 +377,9 @@ export class Sky {
     const d = dirOf(sun.alt, sun.az), md = dirOf(moon.alt, moon.az);
     this.at = [{ ...sun }, { ...moon }];
     this.setFor = this.cover.value;
-    this.sent.value = 1 - 0.85 * Math.min(1, this.drops / this.haze);
+    const drip = this.told && this.told.snowfall > 0 && !this.falling ? this.told.rain / (this.told.rain + this.told.snowfall) : 1; // (a flake throws a town's light about, a drop lets it by)
+    this.flurry.value = 1 - drip;
+    this.sent.value = 1 - 0.3 * this.flurry.value - 0.85 * drip * Math.min(1, this.drops / this.haze);
     this.sunDir.value.copy(d);
     this.moonDir.value.copy(md);
     this.moonLit.value = moon.lit;

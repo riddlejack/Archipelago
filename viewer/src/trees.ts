@@ -69,8 +69,10 @@ const unpack3 = (v: N): N => { const a = floor(v.div(65536)), r = v.sub(a.mul(65
 const folded = (n: N): N => { const y = max(n.y, 0); return n.xz.div(abs(n.x).add(abs(n.z)).add(y).max(1e-4)); };
 const unfolded = (q: N): N => normalize(vec3(q.x, max(oneMinus(abs(q.x)).sub(abs(q.y)), 0), q.y));
 const unpackDir = (v: N): N => unpack3(v).mul(2).sub(1);
+/** 1 while they wear the snow the world was made with, 0 while snow.ts lays that of another date. */
+export const ownSnow = uniform(1) as N;
 /** How much of a part is under snow: what faces up and has the sky over it. */
-const snowed = (spin: N, up: N, open: N): N => step(6.2831, spin).mul(smoothstep(0.05, 0.75, up.add(open.sub(0.45).mul(0.9)))).mul(0.92);
+const snowed = (spin: N, up: N, open: N): N => step(6.2831, spin).mul(ownSnow).mul(smoothstep(0.05, 0.75, up.add(open.sub(0.45).mul(0.9)))).mul(0.92);
 const SNOW = vec3(0.74, 0.77, 0.82);
 /** What the sun, against the blue of the sky, does to the green of a leaf. */
 const SUNNY = vec3(1.16, 1.05, 0.72);
