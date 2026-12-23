@@ -534,6 +534,33 @@ def girder(M, b, where, rng):
     railing(M, b, b.more.get("rail") or ("rails" if b.rail else "jersey" if fast else "bars" if b.road is None else ("rails" if rng.random() < .5 else "bars")))
 
 
+def lookout(M, b, where, rng):
+    """A platform that juts out over a drop: level, on two steel beams that struts hold from the rock, with a rail all round."""
+    s, L, e = _stations(b), b.length, b.more["juts"]
+    W = float(np.median(b.half))
+    d = float(np.clip(L / 26, .3, .9))
+    lie(M, b, s, lambda k: -b.wide(k), lambda k: b.wide(k), -.1, ACCENT, up=False)
+    P = lambda q, v, y: (*(c := b.at(q, v))[:1], float(b.deck(q)) + y, c[1])
+    for v in (-W * .7, W * .7):
+        bar(M, P(0, v, -.1 - d / 2), P(L, v, -.1 - d / 2), .2, d, sort=K.ROLLED)
+        root, tip = (0.0, L) if e else (L, 0.0)  # where it leaves the rock, and where it ends in the air
+        along = np.linspace(root, tip, 60)
+        over = np.array([float(b.deck(q) - b.ground(q)) for q in along])
+        edge = along[int(np.argmax(over > 2.0))] if (over > 2.0).any() else root
+        hang = abs(tip - edge)
+        foot = edge - np.sign(tip - root) * .3
+        for f in (.45, .8):
+            bar(M, P(foot, v, -max(hang * f * .75, 1.5)), P(edge + (tip - edge) * f, v, -.1 - d), .16, .2)
+    for q in np.arange(1, L, 2.0):
+        bar(M, P(q, -W, -.2), P(q, W, -.2), .1, .16, sort=K.ROLLED)
+    for v0, v1, _ in both(b, -.02, .1):
+        beam(M, b, s, v0, v1, -.28, .03, ACCENT)
+    railing(M, b, "bars")
+    q = L - .1 if e else .1
+    a, z = P(q, -W, .6), P(q, W, .6)
+    M.bar(a, z, .02, 1.05, K.RAIL, size=.12)
+
+
 def trestle(M, b, where, rng):
     """A road or a railway high up on steel: trusses under the deck, and braced towers of four legs that stand on blocks of concrete."""
     s = _stations(b)
@@ -1133,7 +1160,7 @@ def canopy(M, b, where, rng):
                 bar(M, P[i - 1, j], P[i, j + (i % 2)], .08)
 
 
-MAKE = {"arch": arch, "ribs": ribs, "beam": girder, "truss": truss, "trestle": trestle, "anchorage": anchorage, "suspension": suspension, "rope": rope_bridge, "stayed": stayed, "through": through, "cantilever": cantilever,
+MAKE = {"arch": arch, "lookout": lookout, "ribs": ribs, "beam": girder, "truss": truss, "trestle": trestle, "anchorage": anchorage, "suspension": suspension, "rope": rope_bridge, "stayed": stayed, "through": through, "cantilever": cantilever,
         "boardwalk": boardwalk, "timber": timber, "covered": covered, "towers": towers, "canopy": canopy, "ribbon": girder}
 
 
@@ -1167,3 +1194,6 @@ def raise_all(w) -> None:
         (greats.MAKE.get(b.more.get("build")) or MAKE[b.kind])(M, b, where, rng)
         out.join(M)
     w.data["spans"] = K.pack(out)
+    known = [b.name for b in B if b.name and b.more.get("build" if b.kind == "towers" else "main")]
+    if B:
+        w.note("what carries the bridges", "invented", "photocopy", "rivets, lacing, stone courses and railings follow the kind of bridge" + (f"; the towers, spans and trusses of {', '.join(dict.fromkeys(known))} have their published sizes" if known else ""))

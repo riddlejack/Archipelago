@@ -503,6 +503,12 @@ def lay(w) -> None:
             Y[i] = np.maximum(Y[i], Y[i].max() - .025 * b.length)
             if "deck" in b.more and "water" in b.more:
                 Y[i] = np.maximum(Y[i], b.more["water"] + b.more["deck"] * .8)
+    for i, b in enumerate(B):  # a lookout that juts out over a drop is level, and comes to the ground at one end only
+        if b.road is None and not b.rail and b.length < 120 and abs(Y[i, 0] - Y[i, 1]) > max(.3 * b.length, 4) and not b.more.get("seen"):
+            e = int(np.argmin(Y[i]))
+            if (i, e) not in free and not _met(w, b, e):
+                Y[i, e] = Y[i, 1 - e]
+                b.kind, b.more["juts"] = "lookout", e
     need = [_beneath(w, b, i) for i, b in enumerate(B)]
     thick = [depth(b) for b in B]
     over = [max([h + thick[i] + float(b.ground(np.clip((s0 + s1) / 2, 0, b.length))) for s0, s1, h in need[i]], default=-1e9) for i, b in enumerate(B)]
@@ -546,7 +552,7 @@ def lay(w) -> None:
             if on.any():
                 lift = max(lift, float(np.max((b.more["water"] + clear + thick[i] - y[on]) / hump[on])))
         steep = .10 if b.road is None else .085
-        y = y + hump * min(max(lift, 0), steep * b.length / 4 + .2)
+        y = y + hump * min(max(lift, 0), steep * b.length / 4 + .2) * (b.kind != "lookout")
         if b.kind == "boardwalk":
             y = np.maximum(y, b.low + .45)
         b.y = y
@@ -705,6 +711,18 @@ def _over_each_other(B) -> None:
             want = float(o.deck(shapely.LineString(o.c).project(q.centroid))) + 5 + depth(b) - float(b.deck(s))
             if want > 0:
                 b.y = b.y + want * np.exp(-((b.s - s) / max(want * 9, 12)) ** 2) * np.minimum(1, np.minimum(b.s, b.length - b.s) / 20 + (0 if all(b.ends) else .5))
+
+
+def _met(w, b, e) -> bool:
+    """Whether a path on the ground goes on from this end."""
+    p = shapely.Point(*b.c[-e])
+    for q in w.data["near"].get("segment", []):
+        g = q.geom
+        if g.geom_type == "LineString" and g.distance(p) < 2.5 and shapely.LineString(b.c).buffer(3).intersection(g).length < g.length - 2:
+            c = np.asarray(g.coords)
+            if np.hypot(*(c[:, :2] - b.c[-(1 - e)]).T).min() > 3 or g.length > 1.5 * b.length:  # it is not the piece that carries this deck itself
+                return True
+    return False
 
 
 def landings(w, more=14.0):
