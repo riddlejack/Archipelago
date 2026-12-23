@@ -114,6 +114,8 @@ three's shader nodes without types: add names there when you need them.
 | `show.ts`, `controls.ts`, `ui.ts`, `marks.ts` | the opening, flying and walking, the buttons, prints and names in the air |
 | `globe.ts`, `atlas.ts` | the page of many worlds |
 
+What decides a surface at each size, and how a scan, a photo and the library share it, is in [MATERIALS.md](MATERIALS.md).
+
 Rules that keep it working: ground and wall colours are linear reflectance; brightness follows `sky.exposure`; anything
 lamp-like follows `sky.darkness`; positions are world metres; nothing may depend on one place.
 
