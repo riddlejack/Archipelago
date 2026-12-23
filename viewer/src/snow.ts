@@ -47,15 +47,15 @@ const WHITE = vec3(0.83, 0.85, 0.88), SLUSH = vec3(0.30, 0.29, 0.28);
 /** Soles pressed into it: which way the snow leans at p (x, y) and how deep in one it is (z). */
 const footprints = (p: N, near: N): N => Fn(() => {
   const out = vec3(0).toVar();
-  for (const [cell, turn, share] of [[0.47, 0, 0.8], [0.39, 5.3, 0.6]]) {
+  for (const [cell, turn, share] of [[0.47, 0, 0.62], [0.43, 5.3, 0.5]]) {
     const q = p.add(turn).div(cell).toVar(), id = floor(q).toVar(), h = fract(sin(vec3(dot(id, vec2(127.1, 311.7)), dot(id, vec2(269.5, 183.3)), dot(id, vec2(419.2, 371.9)))).mul(43758.5453)).toVar();
     // most go along the street or across it, some their own way
     const a = h.x.mul(6.2832), way = vec2(sin(a), sin(a.add(1.5708))).toVar(), d = fract(q).sub(h.yz.mul(0.3).add(0.35)).mul(cell).toVar(), l = vec2(d.x.mul(way.y).sub(d.y.mul(way.x)), d.x.mul(way.x).add(d.y.mul(way.y))).toVar();
-    const e = length(l.div(vec2(oneMinus(smoothstep(-0.02, -0.08, l.y).mul(0.3)).mul(0.052), 0.142))).toVar(), on = step(h.x.mul(7.3).add(h.y).fract(), share).mul(near).toVar();
+    const o = abs(l.div(vec2(oneMinus(smoothstep(0.0, -0.09, l.y).mul(0.35)).mul(0.047), 0.135))).toVar(), e = o.x.pow(3).add(o.y.pow(3)).pow(1 / 3).toVar(), on = step(h.x.mul(7.3).add(h.y).fract(), share).mul(near).toVar();
     const rim = smoothstep(0.7, 0.95, e).mul(smoothstep(1.35, 1.0, e)).mul(on), side = vec2(l.x.mul(way.y).mul(6).add(l.y.mul(way.x)), l.y.mul(way.y).sub(l.x.mul(way.x).mul(6)));
-    out.addAssign(vec3(side.div(max(length(side), 1e-4)).mul(rim).mul(-0.75), smoothstep(1.05, 0.85, e).mul(on)));
+    out.addAssign(vec3(side.div(max(length(side), 1e-4)).mul(rim).mul(-0.9), smoothstep(1.04, 0.9, e).mul(on)));
   }
-  return out;
+  return vec3(out.xy, out.z.min(1));
 })();
 
 /** Lay it over what the material has worked out, before any light falls on it. Gives how much of the pixel it is. */
@@ -71,9 +71,9 @@ function lay(m: THREE.MeshStandardNodeMaterial, kind: Lies): N {
   const foot = kind === 'paved' ? footprints(p.xz, smoothstep(16, 7, length(p.sub(cameraPosition)))) : null;
   const k = smoothstep(patch.mul(0.78).add(0.02), patch.mul(0.78).add(0.27), much).mul(hold).toVar();
   // trodden and driven on it goes grey
-  const steps = smoothstep(0.42, 0.62, n2.g.mul(0.6).add(n1.r.mul(0.4))), trod = kind === 'road' ? float(0.62).sub(c.mul(0.42)).add(wheels.mul(0.45)).add(steps.mul(0.12)) : kind === 'paved' ? steps.mul(0.34).mul(oneMinus(c.mul(0.45))).add(n1.g.mul(0.12)) : float(0);
+  const steps = smoothstep(0.42, 0.62, n2.g.mul(0.6).add(n1.r.mul(0.4))), trod = kind === 'road' ? float(0.62).sub(c.mul(0.42)).add(wheels.mul(0.45)).add(steps.mul(0.12)) : kind === 'paved' ? steps.mul(0.44).mul(oneMinus(c.mul(0.45))).add(n1.g.mul(0.12)) : float(0);
   const white = mix(WHITE, SLUSH, trod.mul(n2.b.mul(0.5).add(0.6)).clamp(0, 1)).mul(n2.r.sub(0.5).mul(0.06).add(1)).toVar();
-  if (foot) white.mulAssign(oneMinus(foot.z.mul(0.16)));
+  if (foot) white.mulAssign(oneMinus(foot.z.mul(n1.g.mul(0.16))));
   diffuseColor.rgb.assign(mix(diffuseColor.rgb, white, k));
   metalness.assign(metalness.mul(oneMinus(k)));
   diffuseContribution.assign(diffuseColor.rgb.mul(oneMinus(metalness)));
