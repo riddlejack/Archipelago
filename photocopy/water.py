@@ -652,18 +652,12 @@ def fill(w) -> None:
             L = _spread(lev, wet)
             dry = G > L + (.30 if r == 0 else .9)
             dry = ndimage.binary_opening(dry & scan.measured, iterations=2 if r == 0 else 1)
-            piece, many = ndimage.label(dry & wet)
-            if many:  # what the survey met on the water and took for land
-                n_, top = np.arange(1, many + 1), G - L
-                size, out_there = ndimage.sum_labels(np.ones_like(piece), piece, n_) * g.cell**2, ndimage.minimum(ndimage.distance_transform_edt(wet) * g.cell, piece, n_)
-                gone = np.zeros(many, bool)
-                if any(q["poly"].area > 1e5 and not q["runs"] for q in out):  # a great lake has waves on the day it is flown over: what stands out of it low and small is one of them
-                    gone |= (size < 600) & (ndimage.maximum(top, piece, n_) < 1.6) & (out_there > 6)
-                # where a river hardly runs it drops no stones, and a patch out in the stream that nothing grows on is a boat
-                still = runs & (np.hypot(fx, fz) < 3e-4)
-                green = np.isin(covers[r], (10, 20, 30, 40, 90, 95)) if covers[r] is not None else np.zeros_like(wet)
-                gone |= (size < 1500) & (ndimage.minimum(still, piece, n_) > 0) & (out_there > 2.5) & (ndimage.mean(green, piece, n_) < .3)
-                dry &= ~np.isin(piece, n_[gone])
+            if any(q["poly"].area > 1e5 and not q["runs"] for q in out):  # a great lake has waves on the day it is flown over: what stands out of it low and small is one of them
+                piece, many = ndimage.label(dry & wet)
+                if many:
+                    n_, top = np.arange(1, many + 1), G - L
+                    wave = (ndimage.sum_labels(np.ones_like(piece), piece, n_) * g.cell**2 < 600) & (ndimage.maximum(top, piece, n_) < 1.6) & (ndimage.minimum(ndimage.distance_transform_edt(wet) * g.cell, piece, n_) > 6)
+                    dry &= ~np.isin(piece, n_[wave])
             # (what lies a man's height below it is dry: a pond on a hill does not run down into the street)
             low = (G < L + .06) & (G > L - 1.5) & scan.measured & ~air & ~_streets(w, g)
             if ocean is not None and ocean != "far":  # what lies lower on that side is the sea
@@ -921,11 +915,11 @@ def cut_banks(w) -> None:
     T = np.maximum(T, .1)
     # (roots hold a metre or so; the gravel and loam under them lie as loose earth lies, not much steeper than one can walk up)
     step = np.minimum(.62 * T, 1.25) * np.clip(1 + 4 * rough, .5, 1.5)
-    lip = 1 - .6 * step / T
+    lip = 1 - .6 * np.minimum(.75 * T, 2.4) * np.clip(1 + 4 * rough, .5, 1.5) / T  # (where the turf ends goes by how the laser has rounded it, not by how deep the roots go)
     half = np.clip(.65 * np.maximum(g.cell, .8) * lean / T, .02, .2)  # a cell or two from its foot to its lip
     now = _stepped(over, T, step, lip, half)
     w.ground[0] = np.where(both, h, h + (now - over) * k).astype(h.dtype)
-    w.data["bank_shape"] = {n: v.astype(np.float16) for n, v in dict(over=over, T=T, step=step, lean=lean, k=np.where(both, 0, k), now=over + (now - over) * np.where(both, 0, k)).items()}
+    w.data["bank_shape"] = {n: v.astype(np.float16) for n, v in dict(over=over, T=T, step=step, lip=lip, lean=lean, k=np.where(both, 0, k), now=over + (now - over) * np.where(both, 0, k)).items()}
     sharp_banks(w)
 
 
@@ -952,7 +946,7 @@ def sharp_banks(w) -> None:
     rng = np.random.default_rng(11)
     stray = lambda m: (v := ndimage.gaussian_filter(rng.standard_normal(x.shape), m / c.cell)) / v.std()
     each = np.maximum(at["lean"], .2) / at["T"]  # what a metre toward the water is worth of its height
-    lip = 1 - .6 * at["step"] / at["T"] + each * (.34 * stray(1.6) + .14 * stray(.45))
+    lip = at["lip"] + each * (.34 * stray(1.6) + .14 * stray(.45))
     now = _stepped(at["over"], at["T"], at["step"], np.clip(lip, .15, .97), .26 * each)
     sheer = (now < .9 * at["T"]) & (now > .9 * (at["T"] - at["step"]))
     now = now + sheer * (.09 * stray(.5) + .05 * stray(.25))

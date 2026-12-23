@@ -11,7 +11,7 @@ import { Decks } from './decks';
 import { cycleOf } from './person-gait';
 import { smooth } from './doings-cast';
 import { Rows } from './scooters';
-import { Riders } from './riders';
+import { Riders, type Placed } from './riders';
 import { fullness, parking, type Pick } from './parking';
 import { FOUR, colourOf } from './vehicle-choice';
 import { PLAIN, TWO, drawn, kindOf } from './vehicles';
@@ -34,6 +34,7 @@ import { boardPanes, shopPanes } from './spill';
 import { Site, arrival, kept } from './doings-site';
 import { Throng } from './throng';
 import { stoops } from './stoops';
+import { outIn, type Weather } from './folk';
 
 /** steps run before anything is seen, so that queues have formed and nobody starts from a standstill */
 const WARM = 150;
@@ -45,7 +46,7 @@ const ALL = 45;
 const HALF = DT / 2;
 
 /** What somebody who rides through the place sits on, and where it is: the car's own fields say how it goes (traffic.ts). */
-export interface Mount { car: Car; at: CarAt }
+export interface Mount { car: Car; at: CarAt; placed?: Placed }
 
 /** Somebody who may have to make way: whether they can, and how far they are about to. */
 interface Aside { o: PersonAt; free: boolean; up: boolean; x: number; z: number; mx: number; mz: number }
@@ -70,6 +71,10 @@ export class Street {
   throng: Throng | null = null;
   /** share of children among those out and about */
   private young = 0.1;
+  /** who is here, in the weather there is */
+  private folk: WorldDoc['folk'];
+  /** weather that everybody is still being dressed for */
+  private coming: Weather | null = null;
   private traffic!: Traffic;
   private walkers!: Walkers;
   private start: () => void = () => {};
@@ -101,6 +106,8 @@ export class Street {
   parked: readonly CarAt[] = [];
   /** whoever rides through the place, as the hand steers them (ride.ts) */
   rider: Mount | null = null;
+  /** somebody who waits at a kerb for the visitor (errands.ts) */
+  guest: PersonAt | null = null;
   /** how far a pavement stands over the ground */
   private lift: (x: number, z: number) => number = () => 0;
   /** how far the road does */
@@ -122,6 +129,7 @@ export class Street {
     s.terrain = terrain;
     s.sky = sky;
     s.doc = doc;
+    s.folk = doc.folk;
     s.lift = lift;
     s.crown = crown;
     s.offset = doc.time.offset_h;
@@ -143,7 +151,7 @@ export class Street {
     s.quiets = [...doc.photos.map((p) => ({ x: p.pose.position[0], z: p.pose.position[2], r: 26 })), ...(doc.stands ?? []).map(([x, z]) => ({ x, z, r: 1.5 }))];
     s.quiet = s.quiets[0] ?? null; // where it opens
     const off = kept(doc), first = arrival(doc);
-    s.crew = () => { s.walkers = new Walkers(walks, roads, s.traffic, terrain, s.now, doc.folk, off, first, doc.folk?.crush ? 11000 : undefined); };
+    s.crew = () => { s.walkers = new Walkers(walks, roads, s.traffic, terrain, s.now, s.folk, off, first, doc.folk?.crush ? 11000 : undefined); };
     s.start();
 
     if (s.traffic.cars.length || slots.length) {
@@ -246,6 +254,9 @@ export class Street {
     return { car, at: { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, kind: kind as CarKind, colour: 0, seed: 7919, lights: 1, brake: 0, speed: 0 } };
   }
 
+  /** Something that goes along on the visitor's own bicycle. */
+  saddled(o: THREE.Object3D): void { this.mounts?.group.add(o); }
+
   /** How far p is over the ground, or over or beside the deck of a bridge, which the ground knows nothing of. */
   over(p: THREE.Vector3): number {
     const g = Math.max(0, p.y - this.terrain.height(p.x, p.z));
@@ -331,7 +342,31 @@ export class Street {
   private now = 12;
   private stale = false;
 
-  /** How hard it rains now, 0 to 1 (rain.ts). */
+  /** Another day's weather: everybody has on what one wears in it, and as many are out as would be. Being drawn as they are, people have it ready within a second or two
+   *  and then all have it at once; `now` has it done before this returns. Call it when the day changes, or the warmth by some degrees: what falls from the sky by the minute is `hard`. */
+  weather(w: Weather, now = false): void {
+    if (!this.folk) return;
+    this.people?.weather(w.air, now);
+    this.coming = w;
+    if (now || !this.people) this.turn(now);
+  }
+  /** Whether everybody has on what the weather last told asks for. */
+  get dressed(): boolean { return !this.coming && (this.people?.dressed ?? true) && (this.doings?.settled ?? true); }
+  /** They have changed: now for how many there are. */
+  private turn(now = false): void {
+    const w = this.coming, was = this.doc.folk;
+    if (!w || !was) return;
+    this.coming = null;
+    // places that are full every day are so in most weather (photocopy/crush.py has the same share)
+    const out = w.out ?? outIn(w.air), then = Math.max(0.15, was.out ?? outIn(was.air)), usual = (0.35 + 0.65 * out) / (0.35 + 0.65 * then);
+    this.folk = { ...was, air: w.air, street: was.street * Math.min(2.5, out / then), usual };
+    this.doings?.weather(w, now);
+    if (this.throng) { this.throng.usual = usual; this.throng.hour(this.now); }
+    this.lamps();
+    this.stale = true;
+  }
+
+  /** How hard it rains or snows now, 0 to 1 (rain.ts). */
   hard: () => number = () => 0;
   /** what people can take shelter under (trimmings.ts) */
   awnings: Trimmings['awnings'] = () => {};
@@ -374,6 +409,7 @@ export class Street {
     }
     if (this.people) {
       const hard = this.hard();
+      if (this.coming && this.people.dressed) this.turn();
       this.people.raining(hard);
       this.walkers.hard = hard;
       this.doings?.rain(hard, time, camera, this.awnings);
@@ -398,8 +434,9 @@ export class Street {
       this.settle(o, aloft(c), c.y);
       this.mounts!.put(c, a, o, time, this.shownPeople);
     }, (): CarAt => ({ x: 0, y: 0, z: 0, yaw: 0, pitch: 0, kind: 'sedan', colour: 0, seed: 0, lights: 1, brake: 0, speed: 0 }));
-    if (this.rider) this.mounts.put(this.rider.car, 1, this.rider.at, time, this.shownPeople);
+    if (this.rider) this.mounts.put(this.rider.car, 1, this.rider.at, time, this.shownPeople, this.rider.placed);
     this.mounts.end();
+    if (this.guest && Math.hypot(this.guest.x - e.x, this.guest.z - e.z) < 260) this.shownPeople.push(this.guest);
   }
   /** Where one is `a` of the way through a step. */
   private between(c: Car, o: CarAt, a: number): void {
