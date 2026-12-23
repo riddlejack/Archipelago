@@ -9,10 +9,11 @@ import numpy as np
 import shapely
 from scipy import ndimage
 
-from . import surface, water
+from . import facades, surface, water
 
 TOP, FOOT = 1.25, -1.7  # metres over the sea: the made ground, and the bed under the wall
 PIECE = 24.0
+WALLED = {"s_asia", "se_asia", "tropics", "caribbean", "latin", "china", "arid"}  # elsewhere a town may as well end in rock, sand or boathouses
 
 
 def _town(w, g) -> np.ndarray:
@@ -25,6 +26,8 @@ def _town(w, g) -> np.ndarray:
 def lay(w) -> None:
     """Level the ground behind the walls and dredge in front of them. w.data gets `quays`: lines along the near shore."""
     w.data["quays"], w.data["made_ground"] = [], {}
+    if facades.region(w.place, w.frame.lat, w.frame.lon, w.origin_elevation) not in WALLED:
+        return
     _, ocean = water._bodies(w)
     if ocean is None or not w.data["near"].get("building"):
         return

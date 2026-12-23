@@ -76,3 +76,12 @@ def test_every_country_has_streets():
     assert all(n in facades.FAMILIES for m in facades.MIX.values() for n, _ in m)
     where = lambda cc, lat: facades.region({"cc": cc}, lat, 60.0, 5.0)
     assert where("MV", 4.2) == where("IN", 31.0) == "s_asia" and where("ZA", -34.0) == "south_africa" and where("BM", 32.3) == "caribbean" and where("KE", -1.3) == "tropics"
+
+
+def test_no_sea_wall_in_the_north():
+    from types import SimpleNamespace as N
+
+    from photocopy import quays
+    w = N(place={"cc": "NO"}, frame=N(lat=68.0, lon=13.0), origin_elevation=3.0, data={})
+    quays.lay(w)
+    assert w.data["quays"] == []
