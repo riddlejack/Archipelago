@@ -284,6 +284,7 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
     const gone = vU.x.greaterThan(0.9).and(part.equal(Part.DRAPE).or(part.equal(Part.VEIL)).or(part.equal(Part.TOP).and(vU.x.lessThan(19.4)).and(q.y.lessThan(0.945).or(vU.x.greaterThan(10.6))))).toVar();
     const kind = l(7).y, slit = part.equal(Part.TOP).and(kind.greaterThan(3.5)).and(abs(q.x).greaterThan(0.08)).and(abs(q.z.add(0.004)).lessThan(select(kind.greaterThan(4.5), smoothstep(1.03, 0.25, q.y).mul(0.055), smoothstep(0.80, 0.50, q.y).mul(0.022))));
     gone.assign(gone.or(slit).or(part.equal(Part.TOP).and(vX.x.lessThan([0.97, 0.05, 0.4][level])).or(part.equal(Part.DRAPE).and(vX.x.lessThan(1.04)))));
+    if (level > 1) return gone.not();
     if (!near) return gone.or(part.equal(Part.HAIR).and(vU.z.greaterThan(0.6))).not();
     // a lock is as many hairs as there are in its picture, and what is under the locks thins out toward its edge
     // each lash its own length and lean, and none thinner than what can be seen

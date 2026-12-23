@@ -105,4 +105,16 @@ export interface FolkDoc {
   spots: SpotDoc[];
   /** the year the world shows, when it was built to match photos so old that clothes were others then */
   year?: number;
+  /** what fills a whole square at some hour of this day (photocopy/gatherings.py); drawn by throng.ts */
+  throngs?: ThrongDoc[];
+}
+
+export interface ThrongDoc {
+  name: string;
+  /** the outline of where they are as x, z one after another, and the point all of them face */
+  area: number[]; toward: [number, number];
+  /** local hours; past midnight it is more than 24 */
+  from: number; to: number;
+  /** how many came, whether or not they all find room, and which share of them has a chair */
+  n: number; seated: number;
 }

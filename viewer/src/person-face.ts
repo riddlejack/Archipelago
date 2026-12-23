@@ -213,7 +213,12 @@ export function paintHead(B: Bare): void {
 export function paintHair(B: Bare): void {
   const { l, unpack, c, uv, kit, near, rough, slope, q, seed, kinds, crease } = B, hair = unpack(l(2).y).toVar();
   c.assign(hair); rough.assign(select(l(8).y.greaterThan(0.5), 0.96, 0.82)); kinds.y.assign(1);
-  if (!near) { c.mulAssign(0.65); return; } // the shade between the hairs
+  if (!near) {
+    // the shade between the hairs, and from a few metres off the hairs themselves, in strands that lie the way the shell runs
+    c.mulAssign(0.65);
+    if (B.level === 1) { const s = noise(vec2(uv.x.mul(38), uv.y.mul(0.8).add(seed))).b, t = noise(vec2(uv.x.mul(11), uv.y.mul(0.6).add(seed))).r; c.mulAssign(s.sub(0.5).mul(1.7).add(1).max(0.2).mul(t.sub(0.5).mul(1.2).add(1))); kinds.y.assign(s.mul(1.3)); }
+    return;
+  }
   If(crease.greaterThan(1.9), () => {
     // a lock: each hair its own shade, dark at the root and between the locks, lighter toward the ends
     const m = texture(kit.marks, uv).g, t = crease.sub(2).div(0.9), s = noise(vec2(uv.x.mul(21).add(t.mul(7)), uv.y.mul(1.3))).b, along = fract(uv.y.mul(2)).toVar(), grey = dot(hair, vec3(0.3, 0.6, 0.1));

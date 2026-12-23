@@ -24,6 +24,7 @@ import type { Water } from './water';
 import { Doings } from './doings';
 import { castLamps } from './lamplight';
 import { Site, arrival, kept } from './doings-site';
+import { Throng } from './throng';
 import { stoops } from './stoops';
 
 /** steps run before anything is seen, so that queues have formed and nobody starts from a standstill */
@@ -47,6 +48,8 @@ export class Street {
   private furniture: Furniture | null = null;
   /** everybody who is doing something other than walking down the street */
   doings: Doings | null = null;
+  /** those who fill a whole square at some hour (throng.ts) */
+  throng: Throng | null = null;
   /** share of children among those out and about */
   private young = 0.1;
   private traffic!: Traffic;
@@ -149,6 +152,11 @@ export class Street {
       s.lamps();
       if (l.size) s.notes.push({ part: 'people', how: 'invented', source: 'Photocopy', detail: `${l.size} at the busiest, at ${[...new Set(doc.folk.spots.map((q) => q.do))].join(', ')}: made up, where the map and the hour suggest them` });
     }
+    if (doc.folk?.throngs?.length && s.people && s.site) {
+      s.throng = new Throng(doc.folk.throngs, s.people, s.site, hour);
+      s.group.add(s.throng.group);
+      if (s.throng.size) s.notes.push({ part: 'a full square', how: 'invented', source: 'Photocopy', detail: `${s.throng.size} people find room for ${doc.folk.throngs.map((q) => q.name).join(', ')}; the chairs, the barriers and who stands where are made up` });
+    }
     if (n.lamps + n.mapped) s.notes.push({ part: 'street furniture', how: 'mapped', source: 'OpenStreetMap contributors, via Overture Maps', detail: `where ${n.lamps + n.mapped} lamps, benches, stops, hydrants and the like stand; how they look is the usual for the country` });
     if (n.bikes) s.notes.push({ part: 'parked scooters and motorcycles', how: 'invented', source: 'Photocopy', detail: `${n.bikes}, as many as the country rides` });
     if (n.filled) s.notes.push({ part: 'street lamps', how: 'invented', source: 'Photocopy', detail: `${n.filled} at the usual spacing where the map has none` });
@@ -218,6 +226,7 @@ export class Street {
   hour(ms: number): void {
     const at = new Date(ms), h = (at.getUTCHours() + at.getUTCMinutes() / 60 + this.offset + 24) % 24;
     this.doings?.hour(h);
+    this.throng?.hour(h);
     this.lamps();
     // the street is begun again for every quarter of an hour the clock is moved
     if (Math.abs(((h - this.now + 36) % 24) - 12) >= 0.24) { this.now = h; this.stale = true; }
@@ -269,6 +278,7 @@ export class Street {
   empty(yes: boolean): void {
     if (this.people) this.people.group.visible = !yes;
     if (this.doings) this.doings.group.visible = !yes;
+    if (this.throng) this.throng.group.visible = !yes;
   }
 
   /** The closest of a list, written into objects that are used again. */
@@ -316,12 +326,14 @@ export class Street {
     near.length = out.length = 0;
     all.fill(0);
     const doing = this.doings?.about(camera, time) ?? [];
+    // where a crowd fills the square nobody strolls or sits about
+    if (this.throng) for (let i = doing.length - 1; i >= 0; i--) if (this.throng.holds(doing[i].party.x, doing[i].party.z)) doing.splice(i, 1);
     for (const k of doing) if (k.here) all[Math.min(511, Math.floor(rank(k.d, k.luck)))] += k.party.people.length;
     // of those on their way, whoever is out of view and throws no shadow into it is not wanted
     const M = camera.matrixWorld.elements, bx = -M[8], by = -M[9], bz = -M[10], n0 = Math.hypot(bx, bz), wide = Math.atan(Math.tan((camera.fov * Math.PI) / 360) * Math.max(1, camera.aspect) * 1.1) + Math.asin(Math.min(1, Math.abs(by))), cos = wide > 1.5 || n0 < 0.5 ? -2 : Math.cos(wide) * n0;
     const reach = (FOOT_REACH * Math.max(1, Math.tan((25 * Math.PI) / 180) / Math.tan((camera.fov * Math.PI) / 360))) ** 2, see = (w: { x: number; z: number }, size: number, luck: number): void => {
       const dx = w.x - e.x, dz = w.z - e.z, q = dx * dx + dz * dz;
-      if (q > reach) return;
+      if (q > reach || this.throng?.holds(w.x, w.z)) return;
       const d = Math.sqrt(q);
       if (d > ALL && dx * bx + dz * bz < cos * d) return;
       const r = rank(d, luck);
@@ -362,6 +374,7 @@ export class Street {
       }
     }
     this.apart(out, out.length - used);
+    this.throng?.show(camera, time, out);
   }
   private readonly order: Aside[] = [];
   /** which of those on the pavement are up on a bridge */

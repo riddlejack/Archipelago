@@ -136,8 +136,9 @@ export class Walks {
       this.across(w, roads);
       this.life(w);
     }
+    this.bridges();
     this.squares(ground);
-    for (const w of this.walks) this.widen(w, ground);
+    for (const w of this.walks) this.widen(w, ground, roads);
   }
 
   /** A way that ends at a square goes on over it: from each such end to the others in sight, and to wherever else one can go from there. */
@@ -174,10 +175,26 @@ export class Walks {
   }
 
   /** How much of its width there is. A street given over to walkers is used from wall to wall. */
-  private widen(w: Walk, ground: Ground): void {
+  private widen(w: Walk, ground: Ground, roads: Roads): void {
     const n = Math.ceil(w.len) + 1, most = w.c === 'pedestrian' || w.c === 'living_street' ? 7 : w.half + 0.3, at: At = { x: 0, z: 0, dx: 0, dz: 0 };
     w.room = [new Float32Array(n), new Float32Array(n)];
-    if (w.deck) { w.room[0].fill(w.half); w.room[1].fill(w.half); return; } // what is under a bridge is in nobody's way on it
+    if (w.deck) {
+      // what is under a bridge is in nobody's way on it; they go as far to the side as the deck is level
+      const side = [0, 1].map(() => [] as number[]);
+      for (let i = 0; i < n; i++) {
+        along(w, Math.min(w.len, i), at);
+        const y = roads.decks.height(at.x, at.z);
+        for (const k of [0, 1]) {
+          let o = 0;
+          if (y !== null) for (const e = k ? 1 : -1; o < 2.4; o += 0.2) { const h = roads.decks.height(at.x - at.dz * (o + 0.6) * e, at.z + at.dx * (o + 0.6) * e); if (h === null || Math.abs(h - y) > 0.06) break; }
+          w.room[k][i] = Math.max(w.half, o); side[k].push(w.room[k][i]);
+        }
+      }
+      const s = side[0].map((v, i) => Math.min(v, side[1][i])).sort((p, q) => p - q);
+      w.half = Math.max(w.half, s[n >> 2]);
+      for (const k of [0, 1]) for (let i = 1; i < n; i++) { w.room[k][i] = Math.min(w.room[k][i], w.room[k][i - 1] + 0.6); const j = n - 1 - i; w.room[k][j] = Math.min(w.room[k][j], w.room[k][j + 1] + 0.6); }
+      return;
+    }
     for (let i = 0; i < n; i++) {
       along(w, Math.min(w.len, i), at);
       const road = ground.classAt(at.x, at.z) === ASPHALT, bad = (o: number): boolean => { const u = at.x - at.dz * o, v = at.z + at.dx * o; return this.built.solid(u, v) || this.wet(u, v) || (!road && ground.classAt(u, v) === ASPHALT); };
@@ -218,6 +235,28 @@ export class Walks {
       if (s >= w.len) break;
     }
     close(w.len);
+  }
+
+  /** Over water nothing stands round a way, but those who cross a bridge come from its ends; and a long one is worth the walk for itself. */
+  private bridges(): void {
+    const seen = new Set<Walk>();
+    for (const w0 of this.walks) {
+      if (!w0.deck || seen.has(w0)) continue;
+      const all = [w0];
+      let town = 0;
+      seen.add(w0);
+      for (let i = 0; i < all.length; i++) for (const c of [all[i].a, all[i].b]) for (const o of this.corners[c].walks) {
+        if (o.deck) { if (!seen.has(o)) { seen.add(o); all.push(o); } continue; }
+        for (const x of [o.a, o.b]) town = Math.max(town, Math.min(1, this.built.density(this.corners[x].x, this.corners[x].z) / 0.35));
+      }
+      let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+      for (const w of all) for (const c of [w.a, w.b]) { const p = this.corners[c]; x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); z0 = Math.min(z0, p.z); z1 = Math.max(z1, p.z); }
+      const far = Math.hypot(x1 - x0, z1 - z0);
+      // an end past the edge of what is built here says nothing: the town along the way does
+      for (const w of all) for (const s of [0, 0.5, 1]) { const p = along(w, w.len * s, { x: 0, z: 0, dx: 0, dz: 0 }); town = Math.max(town, Math.min(1, this.built.density(p.x, p.z) / 0.35)); }
+      const own = far > 180 ? 7 + 32 * town : 2.6 * (0.12 + town * 0.7 + town * town * 0.6);
+      for (const w of all) if (FOOT.has(w.c) || w.c === 'pavement') w.busy = Math.max(w.busy, own);
+    }
   }
 
   /** How many people use it: by what it is, what stands round it and what there is to buy. */

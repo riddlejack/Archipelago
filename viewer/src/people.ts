@@ -46,10 +46,12 @@ export interface PersonAt {
 }
 
 /** Levels: how far each reaches (m, at a 50 degree view) and how many of it are drawn at most. */
-const REACH = [18, 70, 250], CAP = [48, 420, 900], SHADOW = 45, MOST = 2048;
+const REACH = [18, 70, 250], CAP = [48, 640, 900], SHADOW = 45, MOST = 2048;
 
 interface Level { mesh: THREE.Mesh; geo: THREE.InstancedBufferGeometry; a: Float32Array; b: Float32Array; c: Float32Array; at: THREE.InstancedBufferAttribute[]; n: number; cast: number }
-interface Known { who: Person; row: number; arm: ArmStyle; idle: IdleStyle; walk: number; key: string }
+interface Known { who: Person; row: number; arm: ArmStyle; idle: IdleStyle; walk: number; key: string; stays?: boolean }
+/** More people in their far shape than the street has, written by whoever asked for them (throng.ts). */
+export interface Crowd { a: Float32Array; b: Float32Array; c: Float32Array; draw(n: number): void }
 /** Where in a row (person-dress.ts) the numbers of shapes stand, and which set each is from. */
 const SHAPES: [at: number, set: Kind][] = [[0, Kind.TOP], [2, Kind.HAIR], [3, Kind.HAT], [4, Kind.SHOE], [5, Kind.PROP], [36, Kind.BOTTOM], [37, Kind.DRAPE]];
 /** what is done with hands laid flat, on something or against one another */
@@ -184,6 +186,7 @@ export class People {
     const who = person(p.seed, this.place, p);
     // what hangs from a hand would be waved about with it
     if (p.free || (p.free === false && (who.prop === 'handbag' || who.prop === 'shopping' || who.prop === 'umbrella'))) { who.prop = 'none'; who.row[5] = who.row[61] = 0; }
+    while (this.rows[this.last % MOST]?.stays) this.last++;
     const row = this.last++ % MOST, gone = this.rows[row], r = who.r, r2 = (r * 17.31) % 1, cold = this.place.air.feels < 12, umbrella = who.prop === 'umbrella';
     // the longest known makes room
     if (gone) this.known.delete(gone.key);
@@ -266,7 +269,7 @@ export class People {
   scale(p: PersonAt): number { return (p.height ?? this.know(p).who.height) / TALL; }
 
   /** Writes one person into a level's row. */
-  private put(L: Level, i: number, p: PersonAt, time: number, shade = false): void {
+  private put(L: Pick<Level, 'a' | 'b' | 'c'>, i: number, p: PersonAt, time: number, shade = false): void {
     const k = this.know(p), s = (p.height ?? k.who.height) / TALL, o = i * 4, sex = k.who.female || k.who.child ? HANDS.length : 0, at = this.frame(p, k, s, time);
     L.a[o] = p.x; L.a[o + 1] = p.y; L.a[o + 2] = p.z; L.a[o + 3] = p.yaw;
     L.b[o] = at[0]; L.b[o + 1] = at[1]; L.b[o + 2] = at[2]; L.b[o + 3] = s;
@@ -283,6 +286,29 @@ export class People {
     }
     L.c[o] = k.row; L.c[o + 1] = sex + left + (sex + right) * 32 + (talks ? 1024 : 0) + (shade ? 2048 : 0); L.c[o + 2] = at[3]; L.c[o + 3] = at[4];
   }
+
+  /** Somebody who is to keep their row for good; which one it is. */
+  keep(p: PersonAt): number { const k = this.know(p); k.stays = true; return k.row; }
+  /** What the shaders read the clothes and skin of a row from. */
+  get faces(): THREE.DataTexture { return this.looksTex; }
+  /** Room for so many more, drawn as those far off are. */
+  crowd(most: number): Crowd {
+    const from = this.levels[2], geo = new THREE.InstancedBufferGeometry();
+    geo.index = from.geo.index;
+    for (const k of ['position', 'at']) geo.setAttribute(k, from.geo.getAttribute(k));
+    const at = ['pa', 'pb', 'pc'].map((k) => { const q = new THREE.InstancedBufferAttribute(new Float32Array(most * 4), 4).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute; geo.setAttribute(k, q); return q; });
+    geo.instanceCount = 0;
+    const mesh = new THREE.Mesh(geo, from.mesh.material);
+    mesh.name = 'a crowd'; mesh.frustumCulled = mesh.visible = false; mesh.receiveShadow = mesh.castShadow = true;
+    this.group.add(mesh);
+    return { a: at[0].array as Float32Array, b: at[1].array as Float32Array, c: at[2].array as Float32Array, draw(n) {
+      geo.instanceCount = n;
+      mesh.visible = n > 0;
+      if (n) for (const q of at) { q.clearUpdateRanges(); q.addUpdateRange(0, n * 4); q.needsUpdate = true; }
+    } };
+  }
+  /** Writes one of a crowd. */
+  write(a: Float32Array, b: Float32Array, c: Float32Array, i: number, p: PersonAt, time: number): void { this.put({ a, b, c }, i, p, time); }
 
   private readonly close: number[] = [];
   update(camera: THREE.PerspectiveCamera, time: number): void {

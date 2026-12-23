@@ -135,7 +135,7 @@ grid(Part.SHOE, Set.SHOE, 14, 14, (m, _w, c, r, side, o) => {
   const F = side > 0 ? BONE.FOOT_L : BONE.FOOT_R;
   o.s = { a: F, b: F + 1, c: F, wb: smooth(0.075, 0.155, b[0]), wc: 0 };
   return true;
-}, { cols: [0, 3, 7, 11, 14], rows: [1, 4, 8, 13] }, { cols: [0, 7, 14], rows: [2, 13] }, { mirror: true });
+}, { cols: [0, 3, 7, 11, 14], rows: [1, 4, 8, 13] }, { cols: [0, 4, 7, 10, 14], rows: [1, 5, 13] }, { mirror: true });
 grid(Part.SHOE, Set.SHOE, 12, 5, (m, _w, c, r, side, o) => {
   const K = shoes[m % shoes.length], k = m >= shoes.length ? 0.92 : 1;
   if (!K.shaft) return false;
