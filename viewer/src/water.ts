@@ -406,7 +406,7 @@ export class Water {
       if (!K.sea) {
         // running water carries its ripples; two copies take turns so none is stretched for long
         const flow = here.xy.sub(0.502).mul(255 / 31).mul(K.runs).toVar(), v = length(flow).toVar(), rapid = here.a.mul(K.runs).toVar();
-        const T = 2.6, ph = this.clock.div(T).add(texture(noiseTexture(), P.xz.div(61)).a.mul(0.15)).toVar(), f0 = fract(ph).toVar(), f1 = fract(ph.add(0.5)).toVar(), k0 = abs(f0.mul(2).sub(1)).toVar();
+        const T = 2.6, ph = this.clock.div(T).add(texture(noiseTexture(), P.xz.div(420)).r.mul(1.5)).toVar(), f0 = fract(ph).toVar(), f1 = fract(ph.add(0.5)).toVar(), k0 = abs(f0.mul(2).sub(1)).toVar();
         const boil = texture(noiseTexture(), P.xz.sub(flow.mul(this.clock).mul(0.35)).div(17)).r.toVar();
         const quick = v.mul(0.036).add(0.012).add(rapid.mul(0.16)).mul(boil.mul(1.5).add(0.25)).mul(smoothstep(0.1, 2.5, shore).mul(0.7).add(0.3)).mul(K.runs).toVar();
         for (const [f, w, o] of [[f0, oneMinus(k0), 0], [f1, k0, 7.3]] as [N, N, number][]) {
@@ -419,10 +419,14 @@ export class Water {
         put(this.chop(P.xz.add(bend), 9.7, dir + 0.2, W.mul(this.clock).mul(1.25), s.mul(clamp(F.mul(0.8), 0, 0.8))));
         put(this.chop(P.xz.sub(bend.mul(0.6)), 3.1, dir - 0.35, W.mul(this.clock).mul(0.71), s.mul(0.8)));
         put(this.chop(P.xz, 1.07, dir + 0.55, W.mul(this.clock).mul(0.42), s.mul(0.85)));
-        const run = texture(this.lace, P.xz.sub(flow.mul(f0.sub(0.5)).mul(T)).div(3.7)).toVar(), run1 = texture(this.lace, P.xz.sub(flow.mul(f1.sub(0.5)).mul(T)).div(3.7).add(0.4)).toVar();
-        const L = mix(run, run1, k0).toVar();
-        froth.assign(L.g.mul(0.42).add(boil.mul(0.30)).add(0.28).clamp(0.3, 0.95));
-        white.assign(smoothstep(0.35, 1.1, rapid.mul(1.1).mul(boil.add(0.35)).add(L.g.mul(0.42)).sub(0.10)).mul(rapid.greaterThan(0.02).select(1, 0)));
+        If(rapid.greaterThan(0.02), () => {
+          // broken water: knots of foam at two sizes, carried along, the small ones torn out of the large
+          const carried = (f: N, size: number, o: number) => texture(this.lace, P.xz.sub(flow.mul(f.sub(0.5)).mul(T)).div(size).add(o)).g;
+          const L = mix(carried(f0, 3.7, 0), carried(f1, 3.7, 0.4), k0).toVar(), S = mix(carried(f0, 1.27, 0.2), carried(f1, 1.27, 0.7), k0).toVar();
+          const grit = texture(noiseTexture(), P.xz.sub(flow.mul(f0.sub(0.5)).mul(T)).div(2.9)).b.toVar();
+          froth.assign(L.mul(0.26).add(S.mul(0.22)).add(boil.mul(0.22)).add(grit.mul(0.20)).add(0.06).clamp(0.2, 0.9));
+          white.assign(smoothstep(0.40, 1.15, rapid.mul(1.05).mul(boil.add(0.15)).add(L.mul(0.36)).add(S.mul(0.16)).add(grit.sub(0.5).mul(0.22)).sub(0.10)));
+        });
       } else {
         const m = this.swellAt(P.xz).toVar(), gx = dFdx(P.xz).toVar(), gy = dFdy(P.xz).toVar(), px = { x: gx.mul(1.7), y: gy.mul(1.7), w: min(length(gx), length(gy)) }; // a little soft: what flickers from pixel to pixel is roughness
         const wide1 = max(length(gx), length(gy)).toVar(), calm = smoothstep(1, 11, m.y).mul(m.z).toVar();
@@ -473,7 +477,7 @@ export class Water {
       white.assign(white.clamp(0, 1));
 
       // ---- what lies under: how much water is looked through, first straight, then where the light really comes from
-      const straight = this.viewZ(screenUV).sub(zW).max(0).mul(dist.div(zW)).mul(V.y.abs()).toVar();
+      const straight = this.viewZ(screenUV).sub(zW).max(0).mul(dist.div(zW)).mul(V.y.abs().max(0.03)).toVar();
       if (K.sea) straight.assign(min(straight, over.lessThan(1).select(over, 1e6)));
       const cover = smoothstep(0.0, K.sea ? 0.045 : 0.07, straight).toVar();
       slope.mulAssign(cover.mul(0.85).add(0.15));
@@ -481,7 +485,7 @@ export class Water {
       const bent = screenUV.add(nView.mul(vec2(1, -1)).mul(clamp(straight, 0, 2.5)).mul(0.22).div(max(zW, 1).mul(0.6).add(0.6))).clamp(0.001, 0.999).toVar();
       const zB = this.viewZ(bent).toVar();
       bent.assign(select(zB.lessThan(zW), screenUV, bent));
-      const deep = select(zB.lessThan(zW), straight, zB.sub(zW).mul(dist.div(zW)).mul(V.y.abs())).toVar();
+      const deep = select(zB.lessThan(zW), straight, zB.sub(zW).mul(dist.div(zW)).mul(V.y.abs().max(0.03))).toVar();
       const down = sqrt(oneMinus(oneMinus(V.y.mul(V.y)).div(1.777))), sunDown = sqrt(oneMinus(oneMinus(sky.sunDir.y.mul(sky.sunDir.y)).div(1.777)));
       const path = min(deep, float(400)).toVar(), T = exp(K.takes.add(milk.mul(0.9)).negate().mul(path.div(down).add(path.div(sunDown).mul(0.75)))).toVar();
       const bed = this.frame.sample(bent).rgb.toVar();

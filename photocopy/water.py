@@ -1029,7 +1029,9 @@ def pack(w, out) -> dict | None:
                 fall = np.clip(ndimage.gaussian_filter(np.where(m, s, 0), 3) / np.maximum(ndimage.gaussian_filter(m.astype(float), 3), .05), 2e-5, .12)
                 rough = np.clip(.32 * fall ** .38 * depth ** -.16, .032, .25)
                 v = np.clip(depth ** (2 / 3) * np.sqrt(fall) / rough, .05, 4)
-                u = np.stack([_spread(fx / np.maximum(s, 1e-9) * v, m), _spread(fz / np.maximum(s, 1e-9) * v, m)], -1)
+                # evenly from place to place: what the viewer carries along a ragged stream is torn to swirls
+                k = 4 if g.cell < 4 else 1
+                u = np.stack([ndimage.gaussian_filter(_spread(q / np.maximum(s, 1e-9) * v, m), k) for q in (fx, fz)], -1)
                 M[..., :2] = np.where((both | keep)[..., None], np.clip(128 + u * 31, 1, 255), 128)
                 froude = v / np.sqrt(9.8 * depth)
                 M[..., 3] = np.where(m, np.clip((froude - .45) * 1.3, 0, .8) * np.clip(s / .012, 0, 1) * 255, 0)
