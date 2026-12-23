@@ -1,8 +1,7 @@
 {
- "photocopy_library": 1,
- "kind": "ground",
- "licence": "CC0-1.0",
- "entries": [
+ "steep": 2.0,
+ "licence": "CC0 1.0",
+ "kinds": [
   {
    "id": "leaf-litter",
    "name": "fallen leaves lying flat, closed",
@@ -11,22 +10,28 @@
     "autumn",
     "winter"
    ],
-   "metres": 1.4,
    "colour": [
-    0.1725,
-    0.0764,
-    0.0353
+    0.15,
+    0.092,
+    0.052
    ],
-   "depth": 0.022,
    "rough": 0.74,
-   "files": {
-    "colour": "leaf-litter.webp",
-    "relief": "leaf-litter.r.webp"
-   },
-   "source": "https://polyhaven.com/a/dry_decay_leaves",
-   "licence": "CC0-1.0",
-   "authors": [
-    "Amal Kumar"
+   "turns": true,
+   "sizes": [
+    {
+     "metres": 1.4,
+     "of": "Poly Haven, dry_decay_leaves",
+     "by": [
+      "Amal Kumar"
+     ],
+     "depth": 0.022,
+     "level": 0.4651,
+     "files": {
+      "colour": "leaf-litter.webp",
+      "relief": "leaf-litter-relief.webp"
+     },
+     "bytes": 304910
+    }
    ]
   },
   {
@@ -36,22 +41,28 @@
     "broadleaf",
     "mixed"
    ],
-   "metres": 1.5,
    "colour": [
-    0.2429,
-    0.1308,
+    0.142,
+    0.096,
     0.058
    ],
-   "depth": 0.04,
    "rough": 0.86,
-   "files": {
-    "colour": "leaf-mould.webp",
-    "relief": "leaf-mould.r.webp"
-   },
-   "source": "https://polyhaven.com/a/forest_leaves_04",
-   "licence": "CC0-1.0",
-   "authors": [
-    "Rob Tuytel"
+   "turns": true,
+   "sizes": [
+    {
+     "metres": 1.5,
+     "of": "Poly Haven, forest_leaves_04",
+     "by": [
+      "Rob Tuytel"
+     ],
+     "depth": 0.04,
+     "level": 0.5282,
+     "files": {
+      "colour": "leaf-mould.webp",
+      "relief": "leaf-mould-relief.webp"
+     },
+     "bytes": 949758
+    }
    ]
   },
   {
@@ -63,23 +74,29 @@
     "maple",
     "autumn"
    ],
-   "metres": 1.26,
    "colour": [
-    0.2005,
-    0.1198,
-    0.0468
+    0.17,
+    0.118,
+    0.063
    ],
-   "depth": 0.03,
    "rough": 0.76,
-   "files": {
-    "colour": "pale-leaves.webp",
-    "relief": "pale-leaves.r.webp"
-   },
-   "source": "https://polyhaven.com/a/leaves_forest_ground",
-   "licence": "CC0-1.0",
-   "authors": [
-    "Dario Barresi",
-    "Dimitrios Savva"
+   "turns": true,
+   "sizes": [
+    {
+     "metres": 1.26,
+     "of": "Poly Haven, leaves_forest_ground",
+     "by": [
+      "Dario Barresi",
+      "Dimitrios Savva"
+     ],
+     "depth": 0.03,
+     "level": 0.4482,
+     "files": {
+      "colour": "pale-leaves.webp",
+      "relief": "pale-leaves-relief.webp"
+     },
+     "bytes": 797952
+    }
    ]
   },
   {
@@ -90,22 +107,28 @@
     "winter",
     "oak"
    ],
-   "metres": 1.4,
    "colour": [
-    0.1379,
-    0.0862,
-    0.0573
+    0.122,
+    0.087,
+    0.061
    ],
-   "depth": 0.026,
    "rough": 0.84,
-   "files": {
-    "colour": "winter-leaves.webp",
-    "relief": "winter-leaves.r.webp"
-   },
-   "source": "https://polyhaven.com/a/winter_leaves",
-   "licence": "CC0-1.0",
-   "authors": [
-    "Dimitrios Savva"
+   "turns": true,
+   "sizes": [
+    {
+     "metres": 1.4,
+     "of": "Poly Haven, winter_leaves",
+     "by": [
+      "Dimitrios Savva"
+     ],
+     "depth": 0.026,
+     "level": 0.485,
+     "files": {
+      "colour": "winter-leaves.webp",
+      "relief": "winter-leaves-relief.webp"
+     },
+     "bytes": 813714
+    }
    ]
   },
   {
@@ -117,23 +140,29 @@
     "tropical",
     "mediterranean"
    ],
-   "metres": 1.3,
    "colour": [
-    0.0704,
-    0.0461,
-    0.0184
+    0.082,
+    0.06,
+    0.034
    ],
-   "depth": 0.03,
    "rough": 0.66,
-   "files": {
-    "colour": "laurel-litter.webp",
-    "relief": "laurel-litter.r.webp"
-   },
-   "source": "https://polyhaven.com/a/forest_leaves_03",
-   "licence": "CC0-1.0",
-   "authors": [
-    "Rob Tuytel",
-    "Dimitrios Savva"
+   "turns": true,
+   "sizes": [
+    {
+     "metres": 1.3,
+     "of": "Poly Haven, forest_leaves_03",
+     "by": [
+      "Rob Tuytel",
+      "Dimitrios Savva"
+     ],
+     "depth": 0.03,
+     "level": 0.4831,
+     "files": {
+      "colour": "laurel-litter.webp",
+      "relief": "laurel-litter-relief.webp"
+     },
+     "bytes": 616542
+    }
    ]
   },
   {
@@ -143,22 +172,28 @@
     "pine",
     "conifer"
    ],
-   "metres": 1.3,
    "colour": [
-    0.3656,
-    0.2437,
-    0.1546
+    0.165,
+    0.108,
+    0.066
    ],
-   "depth": 0.018,
    "rough": 0.9,
-   "files": {
-    "colour": "needles.webp",
-    "relief": "needles.r.webp"
-   },
-   "source": "https://polyhaven.com/a/forrest_ground_03",
-   "licence": "CC0-1.0",
-   "authors": [
-    "Rob Tuytel"
+   "turns": true,
+   "sizes": [
+    {
+     "metres": 1.3,
+     "of": "Poly Haven, forrest_ground_03",
+     "by": [
+      "Rob Tuytel"
+     ],
+     "depth": 0.0178,
+     "level": 0.4263,
+     "files": {
+      "colour": "needles.webp",
+      "relief": "needles-relief.webp"
+     },
+     "bytes": 1096884
+    }
    ]
   },
   {
@@ -171,22 +206,28 @@
     "beech",
     "spruce"
    ],
-   "metres": 1.6,
    "colour": [
-    0.2644,
-    0.1672,
-    0.0551
+    0.115,
+    0.108,
+    0.042
    ],
-   "depth": 0.045,
    "rough": 0.92,
-   "files": {
-    "colour": "moss-and-leaves.webp",
-    "relief": "moss-and-leaves.r.webp"
-   },
-   "source": "https://polyhaven.com/a/forest_leaves_02",
-   "licence": "CC0-1.0",
-   "authors": [
-    "Rob Tuytel"
+   "turns": true,
+   "sizes": [
+    {
+     "metres": 1.6,
+     "of": "Poly Haven, forest_leaves_02",
+     "by": [
+      "Rob Tuytel"
+     ],
+     "depth": 0.045,
+     "level": 0.3747,
+     "files": {
+      "colour": "moss-and-leaves.webp",
+      "relief": "moss-and-leaves-relief.webp"
+     },
+     "bytes": 852832
+    }
    ]
   },
   {
@@ -197,22 +238,28 @@
     "rainforest",
     "wet"
    ],
-   "metres": 1.5,
    "colour": [
-    0.0447,
-    0.0228,
-    0.0083
+    0.045,
+    0.032,
+    0.019
    ],
-   "depth": 0.022,
    "rough": 0.88,
-   "files": {
-    "colour": "dark-mould.webp",
-    "relief": "dark-mould.r.webp"
-   },
-   "source": "https://polyhaven.com/a/mud_forest",
-   "licence": "CC0-1.0",
-   "authors": [
-    "eye-candy.xyz"
+   "turns": true,
+   "sizes": [
+    {
+     "metres": 1.5,
+     "of": "Poly Haven, mud_forest",
+     "by": [
+      "eye-candy.xyz"
+     ],
+     "depth": 0.022,
+     "level": 0.5093,
+     "files": {
+      "colour": "dark-mould.webp",
+      "relief": "dark-mould-relief.webp"
+     },
+     "bytes": 878324
+    }
    ]
   },
   {
@@ -222,22 +269,28 @@
     "soil",
     "temperate"
    ],
-   "metres": 1.3,
    "colour": [
-    0.1983,
-    0.1243,
-    0.0595
+    0.15,
+    0.108,
+    0.068
    ],
-   "depth": 0.03,
    "rough": 0.95,
-   "files": {
-    "colour": "loam.webp",
-    "relief": "loam.r.webp"
-   },
-   "source": "https://polyhaven.com/a/brown_mud_dry",
-   "licence": "CC0-1.0",
-   "authors": [
-    "Rob Tuytel"
+   "turns": true,
+   "sizes": [
+    {
+     "metres": 1.3,
+     "of": "Poly Haven, brown_mud_dry",
+     "by": [
+      "Rob Tuytel"
+     ],
+     "depth": 0.03,
+     "level": 0.5188,
+     "files": {
+      "colour": "loam.webp",
+      "relief": "loam-relief.webp"
+     },
+     "bytes": 946490
+    }
    ]
   },
   {
@@ -250,22 +303,28 @@
     "desert",
     "mediterranean"
    ],
-   "metres": 1.6,
    "colour": [
-    0.2903,
-    0.1726,
-    0.083
+    0.27,
+    0.195,
+    0.125
    ],
-   "depth": 0.03,
    "rough": 0.95,
-   "files": {
-    "colour": "dry-earth.webp",
-    "relief": "dry-earth.r.webp"
-   },
-   "source": "https://polyhaven.com/a/dry_ground_rocks",
-   "licence": "CC0-1.0",
-   "authors": [
-    "Rob Tuytel"
+   "turns": true,
+   "sizes": [
+    {
+     "metres": 1.6,
+     "of": "Poly Haven, dry_ground_rocks",
+     "by": [
+      "Rob Tuytel"
+     ],
+     "depth": 0.03,
+     "level": 0.2865,
+     "files": {
+      "colour": "dry-earth.webp",
+      "relief": "dry-earth-relief.webp"
+     },
+     "bytes": 775060
+    }
    ]
   },
   {
@@ -276,23 +335,29 @@
     "pan",
     "desert"
    ],
-   "metres": 1.5,
    "colour": [
-    0.6365,
-    0.405,
-    0.2268
+    0.42,
+    0.32,
+    0.215
    ],
-   "depth": 0.024,
    "rough": 0.92,
-   "files": {
-    "colour": "cracked-clay.webp",
-    "relief": "cracked-clay.r.webp"
-   },
-   "source": "https://polyhaven.com/a/mud_cracked_dry_03",
-   "licence": "CC0-1.0",
-   "authors": [
-    "Dario Barresi",
-    "Dimitrios Savva"
+   "turns": true,
+   "sizes": [
+    {
+     "metres": 1.5,
+     "of": "Poly Haven, mud_cracked_dry_03",
+     "by": [
+      "Dario Barresi",
+      "Dimitrios Savva"
+     ],
+     "depth": 0.024,
+     "level": 0.7325,
+     "files": {
+      "colour": "cracked-clay.webp",
+      "relief": "cracked-clay-relief.webp"
+     },
+     "bytes": 548512
+    }
    ]
   },
   {
@@ -304,22 +369,28 @@
     "savanna",
     "australia"
    ],
-   "metres": 1.5,
    "colour": [
-    0.2275,
-    0.1003,
-    0.0426
+    0.25,
+    0.115,
+    0.055
    ],
-   "depth": 0.018,
    "rough": 0.94,
-   "files": {
-    "colour": "red-earth.webp",
-    "relief": "red-earth.r.webp"
-   },
-   "source": "https://polyhaven.com/a/red_dirt_mud_01",
-   "licence": "CC0-1.0",
-   "authors": [
-    "Rob Tuytel"
+   "turns": true,
+   "sizes": [
+    {
+     "metres": 1.5,
+     "of": "Poly Haven, red_dirt_mud_01",
+     "by": [
+      "Rob Tuytel"
+     ],
+     "depth": 0.0167,
+     "level": 0.3985,
+     "files": {
+      "colour": "red-earth.webp",
+      "relief": "red-earth-relief.webp"
+     },
+     "bytes": 738384
+    }
    ]
   },
   {
@@ -330,22 +401,28 @@
     "alpine",
     "tundra"
    ],
-   "metres": 1.3,
    "colour": [
-    0.1053,
-    0.081,
-    0.0504
+    0.085,
+    0.072,
+    0.054
    ],
-   "depth": 0.034,
    "rough": 0.92,
-   "files": {
-    "colour": "dark-grit.webp",
-    "relief": "dark-grit.r.webp"
-   },
-   "source": "https://polyhaven.com/a/brown_mud_rocks_01",
-   "licence": "CC0-1.0",
-   "authors": [
-    "Rob Tuytel"
+   "turns": true,
+   "sizes": [
+    {
+     "metres": 1.3,
+     "of": "Poly Haven, brown_mud_rocks_01",
+     "by": [
+      "Rob Tuytel"
+     ],
+     "depth": 0.034,
+     "level": 0.5185,
+     "files": {
+      "colour": "dark-grit.webp",
+      "relief": "dark-grit-relief.webp"
+     },
+     "bytes": 913630
+    }
    ]
   },
   {
@@ -355,22 +432,28 @@
     "field",
     "plough"
    ],
-   "metres": 1.5,
    "colour": [
-    0.0998,
-    0.0522,
-    0.022
+    0.105,
+    0.069,
+    0.043
    ],
-   "depth": 0.034,
    "rough": 0.95,
-   "files": {
-    "colour": "tilth.webp",
-    "relief": "tilth.r.webp"
-   },
-   "source": "https://polyhaven.com/a/farm_soil",
-   "licence": "CC0-1.0",
-   "authors": [
-    "Amal Kumar"
+   "turns": true,
+   "sizes": [
+    {
+     "metres": 1.5,
+     "of": "Poly Haven, farm_soil",
+     "by": [
+      "Amal Kumar"
+     ],
+     "depth": 0.034,
+     "level": 0.5402,
+     "files": {
+      "colour": "tilth.webp",
+      "relief": "tilth-relief.webp"
+     },
+     "bytes": 769864
+    }
    ]
   },
   {
@@ -381,22 +464,28 @@
     "pasture",
     "lawn"
    ],
-   "metres": 1.4,
    "colour": [
-    0.2936,
-    0.2548,
-    0.1219
+    0.12,
+    0.135,
+    0.05
    ],
-   "depth": 0.03,
    "rough": 0.92,
-   "files": {
-    "colour": "turf.webp",
-    "relief": "turf.r.webp"
-   },
-   "source": "https://polyhaven.com/a/forrest_ground_01",
-   "licence": "CC0-1.0",
-   "authors": [
-    "Rob Tuytel"
+   "turns": true,
+   "sizes": [
+    {
+     "metres": 1.4,
+     "of": "Poly Haven, forrest_ground_01",
+     "by": [
+      "Rob Tuytel"
+     ],
+     "depth": 0.03,
+     "level": 0.4537,
+     "files": {
+      "colour": "turf.webp",
+      "relief": "turf-relief.webp"
+     },
+     "bytes": 930402
+    }
    ]
   },
   {
@@ -406,22 +495,28 @@
     "grass",
     "thin"
    ],
-   "metres": 1.4,
    "colour": [
-    0.0826,
-    0.0494,
-    0.0089
+    0.11,
+    0.102,
+    0.045
    ],
-   "depth": 0.026,
    "rough": 0.92,
-   "files": {
-    "colour": "thin-turf.webp",
-    "relief": "thin-turf.r.webp"
-   },
-   "source": "https://polyhaven.com/a/sparse_grass",
-   "licence": "CC0-1.0",
-   "authors": [
-    "Amal Kumar"
+   "turns": true,
+   "sizes": [
+    {
+     "metres": 1.4,
+     "of": "Poly Haven, sparse_grass",
+     "by": [
+      "Amal Kumar"
+     ],
+     "depth": 0.0179,
+     "level": 0.3494,
+     "files": {
+      "colour": "thin-turf.webp",
+      "relief": "thin-turf-relief.webp"
+     },
+     "bytes": 941280
+    }
    ]
   },
   {
@@ -433,22 +528,28 @@
     "steppe",
     "savanna"
    ],
-   "metres": 1.4,
    "colour": [
-    0.4378,
-    0.3155,
-    0.2104
+    0.34,
+    0.26,
+    0.155
    ],
-   "depth": 0.03,
    "rough": 0.93,
-   "files": {
-    "colour": "straw.webp",
-    "relief": "straw.r.webp"
-   },
-   "source": "https://polyhaven.com/a/withered_grass",
-   "licence": "CC0-1.0",
-   "authors": [
-    "Charlotte Baglioni"
+   "turns": true,
+   "sizes": [
+    {
+     "metres": 1.4,
+     "of": "Poly Haven, withered_grass",
+     "by": [
+      "Charlotte Baglioni"
+     ],
+     "depth": 0.015,
+     "level": 0.42,
+     "files": {
+      "colour": "straw.webp",
+      "relief": "straw-relief.webp"
+     },
+     "bytes": 1054132
+    }
    ]
   }
  ]

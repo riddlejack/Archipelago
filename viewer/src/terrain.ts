@@ -6,9 +6,10 @@ import {
 } from './nodes';
 import type { Ring, Source, WorldDoc } from './load';
 import { noiseTexture } from './noise';
+import { chance, dice } from './pick';
 import type { Relief } from './relief';
 import { lampLight } from './lamplight';
-import { Floor } from './floor';
+import type { Floor } from './floor';
 import { loadStone, readStone, type StoneDoc } from './stone';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -278,7 +279,9 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     const spots = [p.xz, up_(p)].map((q) => q.toVar()), sx = [dx.xz, up_(dx)].map((q) => q.toVar()), sy = [dy.xz, up_(dy)].map((q) => q.toVar());
     // where only one of the two is seen the other is not looked up
     const k = smoothstep(0.3, 0.7, oneMinus(w)).mul(step(w, 0.999)).toVar();
-    const near_ = smoothstep(90, 25, dist).toVar(), ray = normalize(p.sub(cameraPosition)).toVar();
+    const near_ = smoothstep(90, 25, dist).toVar(), both = near_.mul(k).mul(oneMinus(k)).greaterThan(0.003).toVar(), ray = normalize(p.sub(cameraPosition)).toVar();
+    // (one side of the two by its weight, pick.ts, or both)
+    const steep = chance.on ? step(dice(0), wall).toVar() : wall;
     const layer = (cls: N, on: N) => {
       const tint = vec3(0).toVar(), rel = vec4(0).toVar(), rough = float(0).toVar(), high = float(0.5).toVar(), self = vec4(0).toVar();
       If(on, () => {
@@ -293,22 +296,24 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
           rel.addAssign(i ? vec4(0, 0, r) : vec4(r, 0, 0));
           rough.addAssign(mix(float(0.9), A.relief.z, near).mul(share));
         };
-        If(oneMinus(wall).greaterThan(0.004), () => {
-          if (!lying) return old(0, oneMinus(wall));
+        If(oneMinus(steep).greaterThan(0.004), () => {
+          if (!lying) return old(0, oneMinus(steep));
           If(lying.lies(q).greaterThan(0.5), () => {
-            const g = lying.read(q, p.xz, dx.xz, dy.xz, ray), share = oneMinus(wall);
-            tint.addAssign(g.tint.mul(share));
-            rel.addAssign(vec4(g.tilt.mul(share), 0, 0));
+            const g = lying.read(q, p.xz, dx.xz, dy.xz, ray), share = oneMinus(steep);
+            tint.addAssign(g.tint.mul(mix(vec3(0.42, 0.46, 0.55), vec3(1), g.lit)).mul(share)); // (what the sun cannot reach has the sky)
+            rel.addAssign(vec4(g.lean.mul(share), 0, 0));
             rough.addAssign(g.rough.mul(share));
             high.assign(g.high);
             self.assign(vec4(g.own, lying.say(q).mul(near_).mul(share)));
-          }).Else(() => old(0, oneMinus(wall)));
+          }).Else(() => old(0, oneMinus(steep)));
         });
-        If(wall.greaterThan(0.004), () => old(1, wall));
+        If(steep.greaterThan(0.004), () => old(1, steep));
       });
       return { tint, rel, rough, high, self };
     };
-    const M = layer(main, w.greaterThanEqual(0)), O = layer(other, k.greaterThan(0.002));
+    // and one kind of the two, but where the eye is near enough to see which lies on top
+    const M = layer(chance.on ? select(both.not().and(dice(1).lessThan(k)), other, main) : main, w.greaterThanEqual(0)), O = layer(other, chance.on ? both : k.greaterThan(0.002));
+    if (chance.on) k.assign(select(both, k, float(0)));
     if (lying) k.assign(clamp(k.add(O.high.sub(M.high).mul(k.mul(oneMinus(k)).mul(2.4)).mul(near_)), 0, 1)); // the higher of the two lies on top
     const tint = mix(M.tint, O.tint, k), rel = mix(M.rel, O.rel, k).toVar();
     const rough = mix(M.rough, O.rough, k).toVar();
@@ -371,8 +376,7 @@ export class Terrain {
   private readonly view = new THREE.Frustum();
   private readonly clip = new THREE.Matrix4();
 
-  static async load(src: Source, doc: WorldDoc, layers: Layers, reliefs: Relief[] = []): Promise<Terrain> {
-    const lying = Floor.load(src, doc);
+  static async load(src: Source, doc: WorldDoc, layers: Layers, reliefs: Relief[] = [], floor_: Floor | null = null): Promise<Terrain> {
     const t = new Terrain();
     const marks = doc.marks ? src.texture(doc.marks, false) : Promise.resolve(null);
     const lie = async (r: Pick<Ring, 'height' | 'sky'>) => {
@@ -398,7 +402,6 @@ export class Terrain {
       if (m.cast) t.group.add(m.cast);
       return m;
     };
-    const floor_ = await lying;
     const fine: Ring | null = doc.close ? { ...parts[0].r, ...doc.close } : null;
     if (fine) {
       const q = (await near)!, p = parts[0];

@@ -5,6 +5,9 @@ import { Source, detailLayers, type PhotoDoc, type Pose, type WorldDoc } from '.
 import { Sky } from './sky';
 import { Terrain } from './terrain';
 import { Cliffs } from './cliffs';
+import { Grain } from './grain';
+import { Floor } from './floor';
+import { Surfaces } from './materials';
 import { Relief } from './relief';
 import { Buildings } from './facade';
 import { Trees } from './trees';
@@ -21,6 +24,7 @@ import { Trimmings } from './trimmings';
 import { Rooftops } from './rooftops';
 import { makeFinish, type Finish } from './finish';
 import { Shutter } from './shutter';
+import { chance } from './pick';
 import { buildBlocksOnce, makeTemporal, markMoving, type Temporal } from './temporal';
 
 /** Pixels of the world drawn a frame while it is built up over frames, to begin with: fewer than a sharp screen has. */
@@ -80,9 +84,13 @@ export class App {
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.NoToneMapping;
     this.sky = new Sky(this.scene, this.renderer, doc);
+    chance.on = this.q.get('temporal') !== 'off' && this.q.get('pick') !== 'off';
     const layers = await detailLayers(new Source(''));
     const reliefs = await Relief.load(this.src, doc);
-    [this.terrain, this.cliffs, this.buildings, this.trees] = await Promise.all([Terrain.load(this.src, doc, layers, reliefs), Cliffs.load(this.src, doc, layers, reliefs), Buildings.load(this.src, doc, layers, this.sky), Trees.load(this.src, doc, this.sky, this.renderer)]);
+    const surfaces = doc.materials && this.q.get('rock') !== 'old' ? await Surfaces.load(this.src, doc.materials.list, doc.materials.steep) : null;
+    const grain = surfaces && doc.cliffs?.kind && surfaces.at(doc.cliffs.kind) >= 0 ? new Grain(surfaces, doc.cliffs.kind) : null;
+    const lying = surfaces && doc.floor ? new Floor(surfaces, doc.floor, this.sky.sunDir) : null;
+    [this.terrain, this.cliffs, this.buildings, this.trees] = await Promise.all([Terrain.load(this.src, doc, layers, reliefs, lying), Cliffs.load(this.src, doc, layers, reliefs, grain, this.sky.sunDir), Buildings.load(this.src, doc, layers, this.sky), Trees.load(this.src, doc, this.sky, this.renderer)]);
     this.water = await Water.load(this.src, doc, this.sky, this.renderer);
     this.plants = await Plants.load(this.src, doc, this.sky, this.terrain, layers, this.water);
     this.terrain.shadeFor(this.sky.sun.shadow);
@@ -197,6 +205,11 @@ export class App {
     this.camera.updateProjectionMatrix();
   }
 
+  /** how many pixels tall the world is drawn */
+  private tall(): number {
+    return this.renderer.getDrawingBufferSize(new THREE.Vector2()).y * (this.world?.getResolutionScale() ?? 1);
+  }
+
   pose(p: Pose): void {
     aim(this.camera, p);
   }
@@ -298,6 +311,7 @@ export class App {
 
   prepare(c: THREE.PerspectiveCamera): void {
     this.terrain.update(c);
+    this.cliffs.update(c, this.tall());
     if (this.sky.update(c)) this.light();
     this.trees.update(c, true);
     this.plants.update(c, true);
@@ -329,7 +343,7 @@ export class App {
     const size = renderer.getDrawingBufferSize(new THREE.Vector2()), s = this.world.getResolutionScale();
     t.begin(renderer, Math.max(1, Math.floor(size.x * s)), Math.max(1, Math.floor(size.y * s)), exposing || (this.shutter.open.value as number) > 0);
     this.photo.shifted(camera);
-    this.finish.phase.value = t.phase.value;
+    this.finish.phase.value = chance.turn.value = t.phase.value;
     this.pipeline.render();
     t.end();
   }
@@ -347,6 +361,7 @@ export class App {
     const e = this.exposing;
     if (e) this.clock = e.from + (e.seconds * e.n) / e.frames;
     else if (!this.q.has('hold')) this.clock = performance.now() / 1000 - this.lost;
+    this.cliffs.update(this.camera, this.tall());
     this.terrain.update(this.camera, this.photo.fade.value > 0 || !this.show || this.show.rig.mode === 'stand' ? undefined : 0.0022);
     if (this.sky.update(this.camera)) this.light();
     this.trees.update(this.camera);

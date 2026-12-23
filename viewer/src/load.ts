@@ -35,7 +35,7 @@ export interface PhotoDoc {
 /** What grows near the eye here (photocopy/plants.py says how it is chosen). Numbers by class are plants a square metre. */
 export interface PlantsDoc {
   kind: string; season: number; straw: number; scanned: boolean; sward: number[][];
-  bushes: { form: string; leaf: Rgb; h: [number, number]; per: Record<string, number>; wide: number; bloom: Rgb | null; wet: [number, number] | null; slope: number; fed?: [number, number] | null }[];
+  bushes: { form: string; leaf: Rgb; h: [number, number]; per: Record<string, number>; wide: number; bloom: Rgb | null; wet: [number, number] | null; slope: number; fed?: [number, number] | null; brush?: import('./plant-bush').BrushDoc }[];
   flowers: { form: string; colour: Rgb; eye: Rgb; size: number; h: [number, number]; per: Record<string, number>; months: [number, number] }[];
   edge: { reed: number; sedge: number; h: [number, number]; leaf: Rgb } | null;
   /** a byte a metre of the near ring: 0 nothing known, 1-250 a bush's height in cm, 254 cut grass, 255 built on */
@@ -45,7 +45,6 @@ export interface PlantsDoc {
 }
 type Rgb = [number, number, number];
 /** One surface a world holds, by docs/photocopy/MATERIALS.md's fields. */
-export interface MaterialDoc { kind: string; id: string; name: string; metres: number; colour: Rgb; depth: number; rough: number; files: { colour: string; relief: string } }
 export interface ViewDoc { name: string; x: number; y: number; z: number; yaw: number; pitch: number }
 export interface TowardSun { az: number; km: number[]; low: number[]; mid: number[]; high: number[] }
 
@@ -76,9 +75,10 @@ export interface WorldDoc {
   };
   trees?: { file: string; count: number; library?: import('./tree-bank').BankDoc[] };
   cliffs?: import('./cliffs').CliffsDoc;
+  /** surfaces lent by the library (materials.ts): `steep` is the slope that the full swing of a tilt stands for */
+  materials?: { steep: number; list: import('./materials').Surface[] };
   reliefs?: import('./relief').ReliefDoc[];
   plants?: PlantsDoc;
-  materials?: MaterialDoc[];
   /** by kind of ground: the square on most of it, the one in patches between, the share of the second, how much of its colour is its own (photocopy/floor.py) */
   floor?: Record<string, [string, string, number, number]>;
   /** which animals live here, and how they look (photocopy/life.py) */

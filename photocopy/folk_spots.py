@@ -224,10 +224,10 @@ class Spots:
             at = [q for q in np.round(np.array(at, float), 2).tolist() if self.land.ok(q[0], q[1])]
             if not at:
                 return
-            n = min(n, len(at))
-        elif k.get("area") and do not in ("swim", "paddle", "surf") and self.land.share(shapely.Polygon(np.reshape(k["area"], (-1, 2)))) < .4:
+            n = n if do == "perform" else min(n, len(at))  # a ring gathers round whoever performs
+        elif k.get("area") and do not in ("swim", "wade", "paddle", "surf") and self.land.share(shapely.Polygon(np.reshape(k["area"], (-1, 2)))) < .4:
             return  # built over, walled off or on a cliff
-        s = dict(do=do, n=round(float(min(n, 600)), 2 if n < 3 else 1 if n < 20 else 0), hours=clock)
+        s = dict(do=do, n=round(float(min(n, 1200)), 2 if n < 3 else 1 if n < 20 else 0), hours=clock)
         if at is not None:
             # points stand on open ground of their own, not on one another
             s["at"] = [v for q in at for v in q]
@@ -266,7 +266,7 @@ def find(w, p, a, clock: dict, kin: list) -> list[dict]:
     p.sit = float(idle(p, a).max()) * dry * float(np.interp(a.wind, [0, 5, 9, 14], [1, 1, .55, .1]))  # to sit about
     p.off_work = (1.6 if p.rest else 1) * (1.25 if p.feast else 1)
     # people to a hectare of a good open place on a usual day: a village green to Hyde Park
-    p.thick = float(np.interp(p.town, [0, .3, .6, 1], [.15, 1.2, 4, 11])) * float(np.interp(p.close, [0, .3, 1, 4], [.55, .8, 1, 1.7])) * (1.5 if p.part in ("south-asia", "east-asia", "africa", "south-east-asia") else 1)
+    p.thick = float(np.interp(p.full, [0, .3, .6, 1], [.15, 1.2, 4, 11])) * float(np.interp(p.close, [0, .3, 1, 4], [.55, .8, 1, 1.7])) * (1.5 if p.part in ("south-asia", "east-asia", "africa", "south-east-asia") else 1)
     p.foreign = next((k["id"] for k in kin if k["id"].startswith("visitor") and k["look"] in ("west", "isles", "nordic", "slav")), None)
     p.locals_away = p.crowd
     P = places(L)
@@ -316,7 +316,7 @@ def benches(L, S, p, a, P):
         seats.append((q[0], q[1], float((yaw + np.pi) % (2 * np.pi) - np.pi)))
     for some in _merge(seats):
         some = sorted(some, key=lambda q: q[0] ** 2 + q[1] ** 2)[:40]
-        S.put("bench", len(some) * .62 * p.sit * min(.12 + .5 * p.town + .7 * p.strangers, 1.1) * p.off_work, "leisure", 1.2, at=some)
+        S.put("bench", len(some) * .62 * p.sit * min(.12 + .5 * p.full + .7 * p.strangers, 1.1) * p.off_work, "leisure", 1.2, at=some)
 
 
 def waits(L, S, p, a, P):
@@ -455,19 +455,24 @@ def worship(L, S, p, a, P):
             S.put("pray", min(pray * n * .5, len(face)), kind, 1.2, at=face, name=name)
 
 
+GHAT = re.compile(r"\b(dashas\w+|asth?i|assi|har ki pauri|ram|vishram|triveni|sangam|main|aarti|arti)\b", re.I)  # where most go down to the water
+PYRE = re.compile(r"\b(burning|cremation|smashan|shamshan|manikarnika|harish?chandra|arya)\b", re.I)  # where the dead are burned, and nobody bathes for the day
+
+
 def bathers(L, S, p, a, P):
-    """On the steps of a holy river: people in to the waist, facing the sun, and boats that come to look."""
+    """On the steps of a holy river: people in to the waist, facing the sun, those who sit above them, and boats that come to look."""
     if p.cc not in ("IN", "NP") or not L.wet.any():
         return
-    steps = [f for f in L.map.get("segment", []) if f.props.get("class") == "steps"]
-    named = [f for t in ("place", "land_use", "infrastructure", "segment", "building") for f in L.map.get(t, []) if (f.name or "").lower().split(" (")[0].endswith("ghat")]
+    named = [f for t in ("place", "land_use", "infrastructure", "segment", "building") for f in L.map.get(t, []) if re.search(r"\bghat$", (f.name or "").lower().split(" (")[0])]
     if not named:
         return
     river = ndimage.distance_transform_edt(L.wet) * L.g.cell
     shore = ndimage.distance_transform_edt(~L.wet) * L.g.cell
-    faith = sum(len(P.get(c, [])) for c in ("hindu_place_of_worship",))
+    faith = len(P.get("hindu_place_of_worship", []))
+    busy = float(np.interp(p.town, [0, .5, 1], [.3, .8, 1.6])) * p.crowd * (1.5 if p.feast else 1)
+    mild = float(np.interp(a.feels.max(), [12, 24], [.4, 1]))
     seen: list = []
-    for f in named:
+    for f in sorted(named, key=lambda f: (not GHAT.search(f.name), f.geom.centroid.x ** 2 + f.geom.centroid.y ** 2)):
         c = f.geom.centroid
         if not L.g.contains(c.x, c.y, 30) or shore[L.rc(np.asarray(c.x), np.asarray(c.y))] > 110 or any(math.hypot(c.x - x, c.y - z) < 60 for x, z in seen) or len(seen) > 11:
             continue
@@ -476,20 +481,37 @@ def bathers(L, S, p, a, P):
         if not q:
             continue
         seen.append((c.x, c.y))
-        n = (3 + min(faith, 20) * .5 + len(steps) * .1) * float(np.interp(p.town, [0, .5, 1], [.3, .8, 1.6])) * p.crowd * float(np.interp(a.feels.max(), [12, 24], [.4, 1]))
-        S.put("paddle", min(n, 40), "temple", 1.7, area=ring(q[0]), kin="local", name=f.name)
-        r, k = np.nonzero(L.open & near & (shore > 2.5) & (shore < 13))
-        at = []
-        for i in p.rng.permutation(len(r))[:60]:
-            x, z = float(L.x[r[i], k[i]]), float(L.z[r[i], k[i]])
-            if len(at) < 9 and all(math.hypot(x - t[0], z - t[1]) > 1.2 for t in at):
-                at.append((x, z, float(_yaw(*_toward(L, L.wet, x, z)))))
-        S.put("look", min(n * .5, len(at)), "temple", 1.5, at=at, name=f.name)
+        main, pyre = GHAT.search(f.name), PYRE.search(f.name)
+        n = (2 + min(faith, 20) * .35) * busy * (2.6 if main else p.rng.uniform(.5, 1.5))
+        if not pyre:
+            S.put("wade", min(n * mild, 60), "temple", 2, area=ring(q[0]), kin="local", name=f.name)
+        # one above another on the steps, looking over the water; at the great ones hundreds come for the lamps at nightfall
+        at = _scatter(L, p, near & (shore > 2) & (shore < (26 if main else 14)), 110 if main else 22, lambda x, z: _toward(L, L.wet, x, z), 1.15)
+        k = min(len(at) // 4, 16)
+        S.put("look", min(n * .35, k), "temple", 1.4, at=at[:k], name=f.name)
+        few = k + (24 if main else 99)
+        S.put("sit", n * .8, "temple", 1.6, at=at[k:few], name=f.name)
+        if main:
+            S.put("sit", len(at[few:]) * min(busy / 1.6, 1), "dusk", 2, at=at[few:], name=f.name)
     big = L.patches(L.wet & (river > 14), 20000)
     if big and seen:
-        spine = _spine(big[0])
+        ends = np.array(seen)
+        spine = _trace(L, (np.abs(river - 38) < 2.5) & (np.min([np.hypot(L.x - x, L.z - z) for x, z in ends], 0) < 200))  # close by the steps, which is what they are rowed out to see
         if spine is not None and spine.length > 120:
-            S.put("row", min(1 + 9 * p.strangers + 3 * p.town, 9), "view", 1.5, line=way(spine))
+            S.put("row", min(6 + 40 * p.strangers + 14 * p.town, 48), "temple", 1.5, line=way(spine))
+
+
+def _scatter(L, p, mask, most: int, face, gap: float) -> list:
+    """Places here and there in a mask, no two closer than so much, each facing where `face` says."""
+    r, k = np.nonzero(L.open & mask)
+    at: list = []
+    for i in p.rng.permutation(len(r))[:most * 8]:
+        x, z = float(L.x[r[i], k[i]]) + p.rng.uniform(-.4, .4), float(L.z[r[i], k[i]]) + p.rng.uniform(-.4, .4)
+        if L.ok(x, z) and all(math.hypot(x - t[0], z - t[1]) > gap for t in at):
+            at.append((x, z, float(_yaw(*face(x, z)))))
+            if len(at) >= most:
+                break
+    return at
 
 
 def _kora(L, S, p, a, holy: list):
@@ -588,8 +610,15 @@ def beaches(L, S, p, a, P):
         A = min(q.area, 60000)
         # a town's own beach on a hot day off holds one to every eight square metres; one with no town, a couple to a football pitch
         thick = float(np.interp(p.town, [0, .3, .6, 1], [.0009, .006, .02, .055])) * (1 + 2.2 * p.strangers) * (1.5 if p.rest else .8) * p.crowd ** .5 * (1.4 if p.month in ((7, 8) if p.lat > 0 else (12, 1, 2)) else 1)
-        full = min(A * min(thick, .13), 950)
-        S.put("sunbathe", full * warm * lie * .62, "beach", 1.6, area=ring(inner), wear="beach", kin=only, name=name)
+        full = min(A * min(thick, .13), 2000)
+        # towels crowd toward the water, and what is behind them is for latecomers
+        front = L.patches((surface.rasterize([(inner, 1)], L.g) > 0) & (dw > 5) & (dw < 32), 200)
+        lying = full * warm * lie * .62
+        if front and front[0].area < .8 * inner.area:
+            share = max(.72, min(front[0].area / inner.area * 1.5, 1))
+            S.put("sunbathe", lying * share, "beach", 1.8, area=ring(front[0]), wear="beach", kin=only, name=name)
+            lying *= 1 - share
+        S.put("sunbathe", lying, "beach", 1.6, area=ring(inner), wear="beach", kin=only, name=name)
         S.put("play", full * warm * .07 * (1 if own > .1 else 1.6), "beach", 1, area=ring(inner), wear="beach" if own > .3 else None, name=name)
         if p.part not in ("gulf",) and p.town > .2:
             S.put("football", min(full * warm * .05, 24), "beach", 1, area=ring(inner), wear="beach" if own > .3 else None)
@@ -600,14 +629,20 @@ def beaches(L, S, p, a, P):
         edge = _along(L, q, dw, 3.5)
         stroll = (.4 + full * .10) * p.out * float(np.interp(p.town, [0, .5], [.25, 1]))
         if edge is not None:
-            S.put("promenade", stroll, "leisure" if p.off_work or warm < .3 else "beach", 1.2, line=way(edge), name=name)
+            bare = warm * .7 if own > .3 else 0.  # in what they lie in
+            S.put("promenade", stroll * bare, "beach", 1.2, line=way(edge), wear="beach", name=name)
+            S.put("promenade", stroll * (1 - bare), "leisure", 1.2, line=way(edge), name=name)
             if T.JOGGING.get(p.cc, .1) > .5 and p.town > .3:
                 S.put("jog", min(.25 + p.thick * .06, 3) * p.out, "jog", .8, line=way(edge), wear="sport")
         water = _water(L, q, dw, near_sea, 34)
         if water is not None:
-            S.put("swim", full * bathe * .26 * (.35 + .65 * max(lie, .3)), "beach", 1.5, area=ring(water), wear="beach" if own > .1 else None, name=name)
+            S.put("swim", min(full * .26, 320) * bathe * (.35 + .65 * max(lie, .3)), "beach", 1.5, area=ring(water), wear="beach" if own > .1 else None, name=name)
+            # most go no further than their knees, and children least of all
             shallow = _water(L, q, dw, near_sea, 9)
-            S.put("paddle", full * float(np.interp(a.feels.max(), [16, 22, 27], [.02, .4, 1])) * .16 * float(np.interp(sea, [10, 16, 20], [.1, .5, 1])), "beach", 1.2, area=ring(shallow or water), wear="beach" if own > .3 else None, name=name)
+            S.put("wade", min(full * float(np.interp(a.feels.max(), [16, 22, 27], [.02, .4, 1])) * .11 * float(np.interp(sea, [10, 16, 20], [.1, .5, 1])), 90), "beach", 1.4, area=ring(shallow or water), wear="beach" if own > .3 and warm > .4 else None, name=name)
+            # boards and kayaks are for hire where people have money for it: a handful, however full the sand is
+            keen = max(p.strangers, .8 if p.part in ("europe", "north-america", "oceania") else .15)
+            S.put("paddle", min(full * bathe * .012, 9) * keen, "beach", 1, area=ring(_water(L, q, dw, near_sea, 80) or water), wear="beach" if own > .3 else None, name=name)
         s = _surf(p, L)
         far = _water(L, q, dw, near_sea, 110)
         if s and far is not None:
@@ -626,7 +661,11 @@ def _bathable(L, poly, town: float) -> bool:
 def _along(L, poly, dw, off: float):
     """The way along a beach a few metres up from the water."""
     m = surface.rasterize([(poly, 1)], L.g) > 0
-    m &= (np.abs(dw - off) < 1.6) & L.reach & ~L.built
+    return _trace(L, m & (np.abs(dw - off) < 1.6) & L.reach & ~L.built)
+
+
+def _trace(L, m):
+    """A line through a long thin strip of cells."""
     if m.sum() < 25:
         return None
     x, z = L.x[m], L.z[m]
@@ -739,6 +778,34 @@ def _spine(poly):
 
 # ------------------------------------------------------------------------------------------------ parks, play and sport
 
+def _favourites(L, p, q, P) -> list:
+    """The bits of a big green that fill first: by the water, by the kiosk, not far off a path."""
+    inside = surface.rasterize([(q, 1)], L.g) > 0
+    grass = L.open & inside & ~L.way & np.isin(L.k, (surface.GRASS, surface.SOIL))
+    if grass.sum() * L.g.cell ** 2 < 8000:
+        return []
+    away = lambda m: ndimage.distance_transform_edt(~m) * L.g.cell if m.any() else np.full(m.shape, 1e3)
+    room = ndimage.distance_transform_edt(grass) * L.g.cell
+    shade = ndimage.gaussian_filter((L.k == surface.FOREST) + L.trunk * 12., 9 / L.g.cell)  # under the odd tree, not in a wood
+    good = -3 * np.minimum(shade, 1) + np.exp(-away(L.wet) / 60) + .5 * np.exp(-away(L.way) / 30)
+    for c in P.get("cafe", []) + P.get("restaurant", []):
+        good += np.exp(-np.hypot(L.x - c.geom.x, L.z - c.geom.y) / 60)
+    r, k = np.nonzero(grass & (room > 7))
+    if not len(r):
+        return []
+    i = p.rng.permutation(len(r))[:900]
+    i = i[np.argsort(-(good[r[i], k[i]] + p.rng.uniform(0, .5, len(i))))]
+    at: list = []
+    for j in i:
+        x, z = float(L.x[r[j], k[j]]), float(L.z[r[j], k[j]])
+        if all(math.hypot(x - u, z - v) > 95 for u, v in at):
+            at.append((x, z))
+            if len(at) >= min(7, 1 + q.area / 25000):
+                break
+    out = [shapely.Point(x, z).buffer(32, 6).intersection(q) for x, z in at]
+    return [c for c in out if c.geom_type == "Polygon" and c.area > 500]
+
+
 def parks(L, S, p, a, P):
     done = []
     greens = [(f, 1.) for f in _areas(L, "park", "village_green", "recreation_ground")] + [(f, .3) for f in _areas(L, "garden") if f.geom.area > 1500] + [(f, .22) for f in _areas(L, "grass") if f.geom.area > 2500]
@@ -750,10 +817,15 @@ def parks(L, S, p, a, P):
         if fit < .25:
             continue
         done.append(q)
-        ha = min(q.area * fit / 1e4, 9) ** .8
+        ha = min(q.area * fit / 1e4, 9) ** .8 + .7 * max(q.area * fit / 1e4 - 9, 0) ** .75
         n = ha * p.thick * k * p.off_work * p.crowd ** .5 * (1 + p.strangers)
         grass = {"south-asia": 1.3, "middle-east": 1.2, "gulf": 1, "east-asia": .5, "africa": .7}.get(p.part, 1)
-        S.put("picnic", n * .55 * grass * p.sit ** 1.3, "leisure", 1.1, area=ring(q), name=f.name)
+        # a hot day off has everybody out on the grass, and most of them where the others are
+        sun = n * .55 * grass * p.sit ** 1.3 * (float(np.interp(a.feels.max(), [20, 27], [1, 1.8])) if p.rest and p.part in ("europe", "north-america", "oceania") else 1)
+        best = _favourites(L, p, q, P) if q.area > 15000 and sun > 12 else []
+        for c in best:
+            S.put("picnic", sun * .65 / len(best), "leisure", 1.2, area=ring(c), name=f.name)
+        S.put("picnic", sun * (.35 if best else 1), "leisure", 1.1, area=ring(q), name=f.name)
         S.put("stroll", n * .5 * p.out, "leisure", 1.1, area=ring(q), name=f.name)
         S.put("play", n * .16 * p.out * (.15 + .85 * p.sit), "leisure", .9, area=ring(q), name=f.name)
         if q.area > 3000 and p.town > .15:
@@ -851,6 +923,11 @@ def squares(L, S, p, a, P):
         evening = T.CLOCKS[T.CLOCK.get(p.cc, "mid")][6]
         S.put("stroll", min(n, 400), "street", 1.3, area=ring(q), name=f.name)
         c = q.representative_point()
+        if p.cc == "MA" and q.area > 5000 and not any(s["do"] == "perform" for _, s in S.all):
+            _halqa(L, S, p, a, q)
+            music = 2
+        elif p.sit > .3 and n > 6:  # on the steps, on the rim of the fountain, on the ground
+            S.put("sit", min(n * .10 * greet, 26) * p.sit, "evening" if evening > .7 else "leisure", 1, area=ring(q))
         some = _circles(L, p, (c.x, c.y), int(np.clip(math.ceil(n * .22), 2, 24)), min(math.sqrt(q.area) * .3, 22))
         S.put("talk", min(n * .14 * greet, len(some)) * (.4 + .6 * p.sit), "evening" if evening > .7 and p.town < .9 else "street", 1.1, at=some)
         if p.strangers > .16 and n > 3:
@@ -881,9 +958,26 @@ def squares(L, S, p, a, P):
             xy = np.array([q.interpolate(t).coords[0][:2] for t in np.linspace(0, q.length, 12)])
             if np.median(water[L.rc(*xy.T)]) < 22 and got < 6:
                 got += 1
+                if p.sit > .4:
+                    edge = _scatter(L, p, (water < 2.6) & (np.hypot(L.x - xy[:, 0].mean(), L.z - xy[:, 1].mean()) < q.length / 2), 24, lambda x, z: _toward(L, L.wet & ~L.ice, x, z), 1.3)
+                    S.put("sit", min(q.length / 100 * p.thick * .25 * walk * p.sit, len(edge)), "evening", 1.1, at=edge)
                 S.put("promenade", q.length / 100 * p.thick * .5 * walk * p.crowd * (1 + p.strangers) * p.out, "evening", 1.2, line=way(q), name=f.name)
                 if p.part in ("south-asia", "east-asia", "south-east-asia"):  # and the old take theirs at dawn
                     S.put("promenade", q.length / 100 * p.thick * .22 * p.out, "exercise", 1.1, line=way(q), kin="local", name=f.name)
+
+
+def _halqa(L, S, p, a, q):
+    """The great square of a Moroccan town: rings of people round storytellers, drummers and dancers from the afternoon on, carts of
+    oranges and dates all day, and rows of kitchens when the sun is down."""
+    m = (surface.rasterize([(q, 1)], L.g) > 0) & (L.off > 5)
+    at = _scatter(L, p, m, 40, lambda x, z: (0, 1), 13)
+    at.sort(key=lambda t: -L.off[L.rc(np.asarray(t[0]), np.asarray(t[1]))])
+    rings = at[:max(3, min(int(q.area / 1500), 9))]
+    for t in rings:
+        S.put("perform", p.rng.uniform(14, 30) * p.out, "halqa", 2.2, at=[(t[0], t[1], float(p.rng.uniform(-3, 3)))], kin="local")
+    free = [t for t in at[len(rings):] if all(math.hypot(t[0] - r[0], t[1] - r[1]) > 16 for r in rings)]
+    for t, clock in zip(free[:4], ("market", "market", "halqa", "halqa")):
+        S.put("stall", len(st := _row(L, p, t, 12, 10)) * p.out, clock, 1.8, at=st, kin="local")
 
 
 def _grand(L, x, z) -> float:
@@ -973,7 +1067,7 @@ def sights(L, S, p, a, P):
         if q:
             at.append((*q, L.outlook(*q, 240), f.name))
     for x, z, yaw, name in at[:14]:
-        n = (.35 + 5 * p.strangers * float(np.interp(p.town, [0, .3, 1], [.35, 1, 1]))) * p.out * p.sights * (1.3 if p.rest else 1)
+        n = (.35 + 5 * p.strangers * float(np.interp(p.full, [0, .3, 1], [.35, 1, 1]))) * p.out * p.sights * (1.3 if p.rest else 1)
         ways = [(x, z, yaw)] + [(x + u, z + v, yaw + d) for u, v, d in ((1.4, .6, .2), (-1.3, .8, -.2), (2.6, -.4, .35), (-2.7, -.2, -.3), (.6, -1.9, .1), (-.9, 2.1, 0))]
         ways = [q for q in ways if L.ok(q[0], q[1])]
         S.put("photo", min(n * .55, len(ways)), "view", 1.5, at=ways[:4], name=name)
@@ -987,7 +1081,7 @@ def sights(L, S, p, a, P):
         if q is None or any(math.hypot(q[0] - s[0], q[1] - s[1]) < 45 for s in seen) or len(seen) > 14:
             continue
         seen.append(q)
-        n = 7 * k * p.strangers * p.out * p.sights * (1.3 if p.rest else 1) * float(np.interp(p.town, [0, .3, 1], [.3, .7, 1.2]))
+        n = 7 * k * p.strangers * p.out * p.sights * (1.3 if p.rest else 1) * float(np.interp(p.full, [0, .3, 1], [.3, .7, 1.2]))
         at = []
         for i in range(8):
             x, z = q[0] + p.rng.normal(0, 5), q[1] + p.rng.normal(0, 5)
@@ -1119,6 +1213,8 @@ def fields(L, S, p, a, P):
         return
     hand = T.BY_HAND.get(p.cc, .04)
     season, _ = _season(p, a)
+    if p.cc in ("ID", "PH", "VN", "LK", "MY") and a.month["warm"].min() > 14:
+        season = max(season, .65)  # watered from ditches, some plot or other is being planted or cut whatever the month
     mapped = [(f.geom, f.name) for f in _areas(L, "farmland", "orchard", "vineyard", "plant_nursery", "paddy", "aquaculture")]
     mask = (L.k == FIELD) & L.open
     if not mapped and mask.sum() < 1500:
@@ -1147,10 +1243,12 @@ def fields(L, S, p, a, P):
                 continue
             todo.append(q)
     todo.sort(key=lambda q: q.centroid.x ** 2 + q.centroid.y ** 2)
-    for q in todo[:16]:
+    for i, q in enumerate(todo[:16]):
         ha = min(q.area / 1e4, 40)
         # planting out or reaping by hand puts a row of people in a plot; a combine does forty hectares with one man
         n = season * p.out * (hand * min(ha * 28, 7) + (1 - hand) * min(ha * .012, .8)) * (.55 if p.rest and hand < .5 else .8 if p.rest else 1)
+        if hand > .3:  # a whole family and its neighbours in one plot, nobody in the next
+            n *= 2.4 if i % 3 == 0 else .3
         S.put("farm", n, "farm", 1.3, area=ring(q), wear="work", kin="local", cover=FIELD_HATS.get(p.cc))
 
 

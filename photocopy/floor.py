@@ -6,25 +6,18 @@ grasses that grow here, the month and the colour of the soil.
 """
 from __future__ import annotations
 
-import functools
-import json
 import re
 from pathlib import Path
 
 import numpy as np
 
-from . import flora
+from . import flora, library
 from .surface import FIELD, FOREST, GRASS, SCRUB, SOIL
 
-HOME = Path(__file__).with_name("library") / "ground"
+PACK = "ground"
 NEEDLE = re.compile(r"^(Pinus|Picea|Abies|Tsuga|Pseudotsuga|Larix|Cedrus|Juniperus|Cupressus|Sequoia|Sequoiadendron|Thuja|Taxus|Cryptomeria|Chamaecyparis|Callitris|Araucaria|Podocarpus|Metasequoia|Taxodium|Calocedrus|Casuarina|Allocasuarina)\b")
 PALE = re.compile(r"^(Populus|Betula|Acer|Tilia|Platanus|Liriodendron|Ulmus|Ginkgo|Salix|Alnus|Fraxinus)\b")
 EVERGREEN = re.compile(r"^(Eucalyptus|Corymbia|Angophora|Laurus|Olea|Ceratonia|Arbutus|Ficus|Magnolia|Nothofagus|Metrosideros|Syzygium|Quercus (ilex|suber|agrifolia|wislizeni|virginiana|coccifera)|Acacia|Banksia|Citrus|Ilex|Cinnamomum|Castanopsis|Camellia|Cocos|Phoenix|Mangifera)\b")
-
-
-@functools.lru_cache(1)
-def entries() -> dict[str, dict]:
-    return {e["id"]: e for e in json.loads((HOME / "ground.json").read_text())["entries"]}
 
 
 def soil(kind: str, region: str, seen: np.ndarray, elev: float) -> str:
@@ -79,15 +72,8 @@ def lay(w) -> dict:
     return {int(q): [a, b, round(float(s), 2), own] for q, (a, b, s, own) in out.items() if q in there}
 
 
-def lend(floor: dict, out: Path) -> tuple[list[dict], int]:
-    """Copy the squares a world lies on into its own folder. What the viewer is to know of each (docs/photocopy/MATERIALS.md), and their bytes."""
-    rows, size = [], 0
-    for ident in dict.fromkeys(q for r in floor.values() for q in r[:2]):
-        e, named = entries()[ident], {}
-        for part, f in e["files"].items():
-            raw = (HOME / f).read_bytes()
-            named[part] = "ground_" + f
-            (Path(out) / named[part]).write_bytes(raw)
-            size += len(raw)
-        rows.append({"kind": "ground"} | {q: e[q] for q in ("id", "name", "metres", "colour", "depth", "rough", "source", "licence")} | {"files": named})
-    return rows, size
+def lend(floor: dict, doc: dict, out: Path) -> int:
+    """Copy the squares a world lies on into its own folder, among its `materials`. Gives their bytes."""
+    lent, size = library.lend_surfaces(PACK, [q for r in floor.values() for q in r[:2]], out)
+    doc.setdefault("materials", dict(steep=lent["steep"], list=[]))["list"] += lent["list"]
+    return size

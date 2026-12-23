@@ -28,13 +28,15 @@ export interface PersonAt {
   /** which of the world's kinds of people they are (folk.ts), and the way of dressing that what they do asks for */
   kin?: string; wear?: Style; cover?: Cover;
   /** whoever has the same number goes about together and is of one kind; of one blood they are a family, and look it */
-  clan?: number; blood?: boolean;
+  clan?: number; nth?: number; blood?: boolean;
   /** years, and a side's shirt (person-dress.ts), when they matter */
   age?: number; kit?: Wish['kit'];
   /** what the whole body does instead of walking or standing about, and how far round it they are (by the clock when left out) */
   act?: Doable; turn?: number;
   /** what they are going over into, where in it, and how far they have got: 0 to 1 */
   next?: Doable; nextTurn?: number; over?: number;
+  /** how they stand where the ground is not level (doings.ts) */
+  brace?: Doable;
   /** no bags: both hands and the back are free for something else. False: nothing in the hands, but maybe on the back */
   free?: boolean;
   /** these stay the same person for as long as this object lives, so they need looking up only once */
@@ -47,7 +49,7 @@ const REACH = [18, 70, 250], CAP = [48, 420, 900], SHADOW = 45, MOST = 2048;
 interface Level { mesh: THREE.Mesh; geo: THREE.InstancedBufferGeometry; a: Float32Array; b: Float32Array; c: Float32Array; at: THREE.InstancedBufferAttribute[]; n: number; cast: number }
 interface Known { who: Person; row: number; arm: ArmStyle; idle: IdleStyle; walk: number; key: string }
 /** Where in a row (person-dress.ts) the numbers of shapes stand, and which set each is from. */
-const SHAPES: [at: number, set: Kind][] = [[0, Kind.TOP], [3, Kind.HAT], [4, Kind.SHOE], [5, Kind.PROP], [36, Kind.BOTTOM], [37, Kind.DRAPE]];
+const SHAPES: [at: number, set: Kind][] = [[0, Kind.TOP], [2, Kind.HAIR], [3, Kind.HAT], [4, Kind.SHOE], [5, Kind.PROP], [36, Kind.BOTTOM], [37, Kind.DRAPE]];
 /** what is done with hands laid flat, on something or against one another */
 const FLAT = /^(sit|sitLean|tailor|kneel|kneelPray|bow|lieBack|lieFront|legsOut|recline|pray|prayOpen|shade|wave|taichi|crawl|breast|tread|float|prone|surf)$/;
 /** whom an unchanging person turned out to be */
@@ -150,7 +152,7 @@ export class People {
   private know(p: PersonAt): Known {
     const found = (p as Marked)[FOUND];
     if (found && p.same && this.rows[found.row] === found) return found;
-    const key = `${p.seed}|${p.female ?? ''}|${p.child ?? ''}|${p.look ?? ''}|${p.free ?? ''}|${p.kin ?? ''}|${p.wear ?? ''}|${p.cover ?? ''}|${p.clan ?? ''}|${p.blood ?? ''}|${p.age ?? ''}|${p.kit ?? ''}`;
+    const key = `${p.seed}|${p.female ?? ''}|${p.child ?? ''}|${p.look ?? ''}|${p.free ?? ''}|${p.kin ?? ''}|${p.wear ?? ''}|${p.cover ?? ''}|${p.clan ?? ''}|${p.nth ?? ''}|${p.blood ?? ''}|${p.age ?? ''}|${p.kit ?? ''}`;
     let k = this.known.get(key);
     if (k) { if (p.same) (p as Marked)[FOUND] = k; return k; }
     const who = person(p.seed, this.place, p);
@@ -250,6 +252,7 @@ export class People {
     L.c[o] = k.row; L.c[o + 1] = sex + left + (sex + right) * 32 + (talks ? 1024 : 0) + (shade ? 2048 : 0); L.c[o + 2] = at[3]; L.c[o + 3] = at[4];
   }
 
+  private readonly close: number[] = [];
   update(camera: THREE.PerspectiveCamera, time: number): void {
     this.clock.value = time;
     this.shapes.more();
@@ -258,11 +261,16 @@ export class People {
     this.frustum.setFromProjectionMatrix(this.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
     const [near, mid, far] = this.levels, later: PersonAt[] = [];
     near.n = mid.n = far.n = 0;
+    // of more than can be drawn at their best, the nearest are
+    const close = this.close;
+    close.length = 0;
+    for (const p of this.list) { const d = Math.hypot(p.x - e.x, p.y + 0.9 - e.y, p.z - e.z); if (d < REACH[0] * zoom) close.push(d); }
+    const best = close.length > CAP[0] ? close.sort((a, b) => a - b)[CAP[0]] : Infinity;
     for (const p of this.list) {
       const d = Math.hypot(p.x - e.x, p.y + 0.9 - e.y, p.z - e.z);
       if (d > REACH[2] * zoom) continue;
       this.ball.center.set(p.x, p.y + 0.9, p.z);
-      const seen = this.frustum.intersectsSphere(this.ball), level = !seen ? -1 : d < REACH[0] * zoom && near.n < CAP[0] ? 0 : d < REACH[1] * zoom && mid.n < CAP[1] ? 1 : 2;
+      const seen = this.frustum.intersectsSphere(this.ball), level = !seen ? -1 : d < REACH[0] * zoom && d < best && near.n < CAP[0] ? 0 : d < REACH[1] * zoom && mid.n < CAP[1] ? 1 : 2;
       if (level === 2) { if (far.n < CAP[2]) this.put(far, far.n++, p, time); }
       else if (level === 1) this.put(mid, mid.n++, p, time);
       else {

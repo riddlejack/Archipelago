@@ -4,8 +4,7 @@
     python library/make/ground.py CACHE [id ...]
 
 Each square is cut to a size at which one texel is about a millimetre, made to tile again, and freed of its own colour: what is
-kept is its share of the usual one. Two pictures an entry: `<id>.webp` the colour (the root of the share, halved, so that half grey
-is as usual) and `<id>.r.webp`, one grey picture of three squares stacked: tilt across, tilt down, height.
+kept is its share of the usual one. The pictures and their index are as stone.py's (docs/photocopy/MATERIALS.md), one size a kind.
 """
 import json
 import sys
@@ -18,7 +17,8 @@ from scipy import ndimage
 
 N = 1024
 OUT = Path(__file__).resolve().parents[2] / "photocopy/library/ground"
-# id: the scan, metres kept, where the cut starts (share of what is left over), metres from its lowest to its highest, rough, what it is, words it answers to
+STEEP = 2.0  # the slope that the full swing of a tilt stands for
+# id: the scan, metres kept, where the cut starts (share of what is left over), metres from its lowest to its highest at the most, rough, what it is, words it answers to
 KINDS = {
     "leaf-litter": ("dry_decay_leaves", 1.40, .3, .022, .74, "fallen leaves lying flat, closed", "broadleaf autumn winter"),
     "leaf-mould": ("forest_leaves_04", 1.50, 0, .040, .86, "leaves, twigs and bark gone soft", "broadleaf mixed"),
@@ -101,37 +101,58 @@ def even(a: np.ndarray, sigma: float, share: float) -> np.ndarray:
     return a / np.maximum(low, 1e-3) ** share * a.mean((0, 1)) ** share if a.ndim == 3 else a - (low - a.mean()) * share
 
 
+# Their usual colour in open shade and sun, in linear light, where the scan's own is redder or paler than such ground is seen to be.
+USUAL = {
+    "leaf-litter": (.150, .092, .052), "leaf-mould": (.142, .096, .058), "pale-leaves": (.17, .118, .063), "winter-leaves": (.122, .087, .061),
+    "laurel-litter": (.082, .060, .034), "needles": (.165, .108, .066), "moss-and-leaves": (.115, .108, .042), "dark-mould": (.045, .032, .019),
+    "loam": (.150, .108, .068), "dry-earth": (.27, .195, .125), "cracked-clay": (.42, .32, .215), "red-earth": (.25, .115, .055),
+    "dark-grit": (.085, .072, .054), "tilth": (.105, .069, .043), "turf": (.120, .135, .050), "thin-turf": (.110, .102, .045), "straw": (.34, .26, .155),
+}
+CALM = {"leaf-mould": .3, "leaf-litter": .25, "moss-and-leaves": .15}  # share of the difference in hue between leaf and leaf taken out
+
+
 def bake(cache: Path, ident: str) -> dict:
-    name, metres, start, depth, rough, what, words = KINDS[ident]
+    name, metres, start, most, rough, what, words = KINDS[ident]
     p, side = scan(cache, name, metres)
     n = p["height"].shape[0]
     metres = min(metres, side)
     p = closed(p, start, round(n * metres / side))
-    to = lambda a: np.stack([np.asarray(Image.fromarray(a[..., k]).resize((N, N), Image.LANCZOS)) for k in range(a.shape[-1])], -1) if a.ndim == 3 else np.asarray(Image.fromarray(a).resize((N, N), Image.LANCZOS))
-    p = {k: to(v) for k, v in p.items()}
-    usual = p["colour"].mean((0, 1))
+    one = lambda a: np.asarray(Image.fromarray(a).resize((N, N), Image.LANCZOS))
+    p = {k: np.stack([one(v[..., i]) for i in range(v.shape[-1])], -1) if v.ndim == 3 else one(v) for k, v in p.items()}
+    usual = np.array(USUAL.get(ident, p["colour"].mean((0, 1))))
     c = even(p["colour"], N / 7, .8) * (.45 + .55 * np.clip(p["open"], 0, 1)[..., None])
     c /= c.mean((0, 1))
+    grey = c @ np.array([.25, .65, .10], np.float32)
+    c += (grey[..., None] - c) * CALM.get(ident, 0)
+    c /= c.mean((0, 1))
+    t = p["tilt"] * 2 - 1
+    up = np.maximum(t[..., 2], .2)
+    along, rise = -t[..., 0] / up, -t[..., 1] / up  # along the picture and up it
+    # as deep as makes the height's slopes those of the other picture
     h = even(p["height"], N / 7, .7)
-    lo, hi = np.percentile(h, (.3, 99.7))
+    px = metres / N
+    x, y = np.r_[np.gradient(h, px, axis=1).ravel(), -np.gradient(h, px, axis=0).ravel()], np.r_[along.ravel(), rise.ravel()]
+    m = np.abs(y) < 1.5
+    deep = float((y[m] ** 2).sum() / (x[m] * y[m]).sum())  # (against the noise in the height, which would make it shallow)
+    lo, hi = np.percentile(h, (.2, 99.8))
+    depth = min(max(deep * (hi - lo), .2 * most), most)
     h = np.clip((h - lo) / (hi - lo), 0, 1)
-    tx, ty = p["tilt"][..., 0] * 2 - 1, 1 - p["tilt"][..., 1] * 2  # OpenGL's green leans up the picture, ours down it
     OUT.mkdir(parents=True, exist_ok=True)
-    Image.fromarray((np.sqrt(np.clip(c, 0, 4)) / 2 * 255 + .5).astype(np.uint8)).save(OUT / f"{ident}.webp", quality=80, method=6)
-    r = np.vstack([tx * .5 + .5, ty * .5 + .5, h])
-    Image.fromarray((np.clip(r, 0, 1) * 255 + .5).astype(np.uint8)).save(OUT / f"{ident}.r.webp", quality=58, method=6)
-    g = np.gradient(h)
-    print(ident, f"{metres:.2f} m", "usual", usual.round(3), "lean agrees", round(float(np.corrcoef(-g[1].ravel(), tx.ravel())[0, 1]), 2), round(float(np.corrcoef(-g[0].ravel(), ty.ravel())[0, 1]), 2),
-          [(OUT / f"{ident}{e}").stat().st_size // 1024 for e in (".webp", ".r.webp")])
-    return dict(id=ident, name=what, **{"for": words.split()}, metres=round(metres, 3), colour=[round(float(v), 4) for v in usual], depth=depth, rough=rough,
-                files=dict(colour=f"{ident}.webp", relief=f"{ident}.r.webp"), source=f"https://polyhaven.com/a/{name}", licence="CC0-1.0",
-                authors=list(json.loads((cache / name / "info.json").read_text())["authors"]))
+    byte = lambda a: Image.fromarray((np.clip(a, 0, 1) * 255 + .5).astype(np.uint8))
+    files = dict(colour=f"{ident}.webp", relief=f"{ident}-relief.webp")
+    byte(np.sqrt(np.clip(c, 0, 4)) / 2).save(OUT / files["colour"], quality=76, method=6)
+    byte(np.vstack([.5 + along / (2 * STEEP), .5 + rise / (2 * STEEP), h])).save(OUT / files["relief"], quality=48, method=6)
+    size = [(OUT / f).stat().st_size for f in files.values()]
+    print(f"{ident}: {metres:.2f} m, scan {p['colour'].mean((0, 1)).round(3)}, slopes agree {np.corrcoef(x[m], y[m])[0, 1]:.2f}, {deep * (hi - lo) * 1000:.0f} mm deep, kept {depth * 1000:.0f}, {size[0] >> 10} + {size[1] >> 10} KB", flush=True)
+    return dict(id=ident, name=what, **{"for": words.split()}, colour=[round(float(v), 4) for v in usual], rough=rough, turns=True,
+                sizes=[dict(metres=round(metres, 3), of=f"Poly Haven, {name}", by=list(json.loads((cache / name / "info.json").read_text())["authors"]),
+                            depth=round(depth, 4), level=round(float(np.median(h)), 4), files=files, bytes=sum(size))])
 
 
 if __name__ == "__main__":
     cache, want = Path(sys.argv[1]), sys.argv[2:] or list(KINDS)
     index = OUT / "ground.json"
-    old = {e["id"]: e for e in json.loads(index.read_text())["entries"]} if index.exists() else {}
+    old = {e["id"]: e for e in json.loads(index.read_text())["kinds"]} if index.exists() else {}
     for k in want:
         old[k] = bake(cache, k)
-    index.write_text(json.dumps(dict(photocopy_library=1, kind="ground", licence="CC0-1.0", entries=[old[k] for k in KINDS if k in old]), indent=1) + "\n")
+    index.write_text(json.dumps(dict(steep=STEEP, licence="CC0 1.0", kinds=[old[k] for k in KINDS if k in old]), indent=1) + "\n")

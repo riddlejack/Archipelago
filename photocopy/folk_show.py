@@ -13,7 +13,7 @@ from . import build, net, surface, water
 from .raster import Grid
 
 INK = {"bench": "#8a4fff", "cafe": "#ff7a00", "wait": "#0057ff", "photo": "#ff00c8", "look": "#c400ff", "fish": "#003cff", "stall": "#b03a00", "queue": "#ff0040", "talk": "#d4006a", "pray": "#7a0000", "camp": "#006b2d", "perform": "#ff0000", "guard": "#000000",
-       "sunbathe": "#ff9d00", "swim": "#00b7ff", "paddle": "#00e0d0", "surf": "#0048b8", "picnic": "#37b000", "play": "#ffd000", "football": "#007a1f", "basketball": "#e05a00", "tennis": "#9adf00", "golf": "#00a86b", "farm": "#8a5a00", "herd": "#5a3a00", "market": "#ff4d00",
+       "sunbathe": "#ff9d00", "swim": "#00b7ff", "wade": "#5ad1ff", "paddle": "#00e0d0", "sit": "#a05a2c", "surf": "#0048b8", "picnic": "#37b000", "play": "#ffd000", "football": "#007a1f", "basketball": "#e05a00", "tennis": "#9adf00", "golf": "#00a86b", "farm": "#8a5a00", "herd": "#5a3a00", "market": "#ff4d00",
        "stroll": "#e0007a", "ski": "#2b2bff", "skate": "#00a0ff", "dig": "#6b4a00", "exercise": "#00c070", "hike": "#d00000", "jog": "#ff2a6d", "cycle": "#1f7a00", "ride": "#7a4a00", "promenade": "#a000a0", "climb": "#444444", "row": "#0077aa"}
 
 
