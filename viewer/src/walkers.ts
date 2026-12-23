@@ -50,7 +50,7 @@ export class Walkers {
     this.deep = cut.deep;
     // few set out where there is no going on
     // where there is always a crowd it keeps hours of its own
-    const usual = Math.max(0.02, h / Math.max(full, 1e-6)), much = (this.much = Float32Array.from(all, (w) => Math.max(w.busy * full, w.crush ? w.crush.n * byHour(w.crush.by.hours, hour) / usual : 0)));
+    const usual = Math.max(0.02, h / Math.max(full, 1e-6)), much = (this.much = Float32Array.from(all, (w) => Math.max(w.busy * full, w.crush ? (w.crush.n * (folk?.usual ?? 1) * byHour(w.crush.by.hours, hour)) / usual : 0)));
     const ask = all.map((w) => Math.min(1, (this.deep[0][w.id] + this.deep[1][w.id]) / 160) * ((w.len - this.shut[w.id].reduce((q, [a, b]) => q + b - a, 0)) / 100) * much[w.id]), far = all.map((w) => Math.hypot(w.x[w.n >> 1], w.z[w.n >> 1]));
     // as many as there would be for as far out as they last, and ever fewer beyond; by the busiest hour, so that whoever is about at a quiet one is there at a busy one too
     let r = 1e5;
