@@ -1,0 +1,68 @@
+"""Tall buildings taken apart into the map's 3D parts, filling stations found under their roofs, and shops told by the street they face."""
+
+from types import SimpleNamespace as NS
+
+import numpy as np
+import shapely
+
+from photocopy import buildings, facades as fa, forecourt, houses, kit, skyline
+
+
+class W:
+    def __init__(self, **near):
+        self.data = {"near": near}
+
+    def height(self, x, z):
+        return np.zeros_like(np.asarray(x, float))
+
+    def note(self, *a):
+        pass
+
+
+def tower(parts, **k):
+    return {"id": "abc", "class": "office", "subtype": "commercial", "parts": parts, **k}
+
+
+BASE, SPIRE = shapely.box(0, 0, 40, 40), shapely.Point(20, 20).buffer(4)
+
+
+def test_a_tower_comes_apart_into_walls_and_a_spire():
+    w = W()
+    p = tower([({"height": 200.0}, BASE), ({"height": 260.0, "min_height": 200.0, "roof_height": 60.0, "roof_shape": "cone"}, SPIRE)], height=260.0)
+    out, marks = skyline.sort(w, [(p, BASE, True)], {})
+    assert [round(q["height"]) for q, _, _ in out] == [200] and out[0][0]["whole"] == 260.0 and not marks
+    s, = w.data["sheer"]
+    assert (s["is_"], s["low"], s["high"]) == ("cap", 200.0, 260.0)
+    K = kit.Kit()
+    assert skyline.stand(w, K) >= 1
+
+
+def test_low_houses_and_known_landmarks_stay_whole():
+    w = W()
+    low = tower([({"height": 9.0}, BASE)], height=9.0)
+    high = tower([({"height": 90.0}, BASE)], height=90.0)
+    out, marks = skyline.sort(w, [(low, BASE, True), (high, BASE, True)], {1: {"what": "church"}})
+    assert [q is p for (q, _, _), p in zip(out, (low, high))] == [True, True] and list(marks) == [1]
+
+
+def test_a_roof_by_a_listed_station_gets_pumps_and_a_price_board():
+    feature = lambda g, name="", **k: NS(geom=g, props=k, name=name)
+    roof, far = shapely.box(-10, -5, 10, 5), shapely.box(200, 0, 220, 10)
+    w = W(place=[feature(shapely.Point(4, 9), basic_category="gas_station", confidence=.9, name="Shell")], segment=[feature(shapely.LineString([(-60, 22), (60, 22)]), **{"class": "secondary"})])
+    raw = [({}, roof, True), ({}, far, True)]
+    marks = {0: {"what": "canopy"}, 1: {"what": "canopy"}}
+    forecourt.find(w, raw, [0, 1], marks)
+    assert marks[1] == {"what": "canopy"} and marks[0]["what"] == "filling station" and marks[0]["sign"] is not None
+    assert 5 < marks[0]["sign"][1] < 22  # between the roof and the road
+    M = buildings.Mesh()
+    j = buildings.Job(roof, 0, 0, 5.0, 0, None, None, fa.FAMILIES["tenement"], 3, True, marks[0], where="italy")
+    top, *_ = forecourt.filling_station(j, M, None, np.random.default_rng(1))
+    assert 4.6 <= top <= 6.6 and len(M.T) > 500 and max(p[1] for p in M.P) > 6  # the sign stands above the roof
+    assert forecourt.brand("Shell", 0) != forecourt.brand("Chevron", 0) and forecourt.brand(None, 1) == forecourt.PLAIN[1]
+
+
+def test_shops_and_the_first_landing_are_words():
+    w = W()
+    w.data.update(footprint_keys=["1d38e925-aa"], footprints=[(shapely.box(0, 0, 8, 20), 17.0, True)])
+    assert houses.tell(w, [{"house": "1d38e925", "shops": {"south": ["pharmacy", ["bar", "MAX FISH"]]}, "landing": 0}]) == []
+    assert houses.tell(w, [{"house": "1d38e925", "shops": ["rocket yard"]}])  # a trade nobody knows is said back
