@@ -177,11 +177,11 @@ export class Grain {
       const flat = normalize(cross(dx, dy)).toVar(), turn = dot(flat, turned).toVar();
       If(abs(turn).lessThan(SQUARE), () => {
         leant.assign(1);
-        const own = () => turned.assign(flat.mul(select(turn.lessThan(0), float(-1), float(1))));
+        const own = () => { turned.assign(flat.mul(select(turn.lessThan(0), float(-1), float(1)))); };
         // (only where the finer stone is there to take its place: further off the facet would be bare)
         if (at.p2 && round) If(finer.greaterThan(0.5), () => {
           If(abs(dot(flat, round)).greaterThan(abs(turn)), () => { turned.assign(round); });
-          fit.assign(mix(float(1), smoothstep(0.55, SQUARE, abs(dot(flat, turned))), finer));
+          fit.assign(smoothstep(0.55, SQUARE, abs(dot(flat, turned))));
         }).Else(own);
         else own();
       });
@@ -222,7 +222,7 @@ export class Grain {
         });
       });
       // once its own pixels are palms wide it is a blur, and only a hint of it stays under what is finer
-      const w = show[i].mul(i === 0 ? 0.8 : 1).mul(i > 0 && i < last ? smoothstep(s.metres / 9000, s.metres / 2400, foot).mul(0.7).add(0.3) : 1).mul(was ? mix(float(1), was.held ?? float(1), finer) : i < last ? fit : 1).toVar();
+      const w = show[i].mul(i === 0 ? 0.8 : 1).mul(i > 0 && i < last ? smoothstep(s.metres / 9000, s.metres / 2400, foot).mul(0.7).add(0.3) : 1).mul(was ? mix(float(1), was.held ?? float(1), finer) : i < last ? mix(float(1), fit, show[i + 1]) : 1).toVar();
       // a scan's cracks are dark in its colour as well as deep in its relief: here only the relief darkens them
       const deep = smoothstep(0.46, 0.2, o).mul(i < last ? 0.7 : 0.35);
       tint.mulAssign(mix(vec3(1), mix(c, max(c, 0.85), deep), w));
