@@ -1,0 +1,325 @@
+"""Walls so large that they were scanned from the ground: El Capitan is a kilometre wide. No map holds one, since it has all of a wall's height in two or
+three of its cells, and the skin over the near cliffs (cliffs.py) ends long before such a wall does. So it is a thing of its own: a sheet hung along a
+line, how far each point of it stands out from there, and a picture of its rock. The land is cut back behind it."""
+
+from __future__ import annotations
+
+import json
+
+import cv2
+import numpy as np
+from scipy import ndimage
+from scipy.spatial import cKDTree
+
+CELL = .15  # metres: coarser than this it was no photograph, and is drawn from here
+LEAST = 2e4  # square metres
+WIDEST = 4096  # pixels of its picture
+STEP = 1.0  # metres between the corners of its mesh, at its finest
+SIDE = 128  # steps along a tile
+LID = 14.0  # metres that its rim runs back into the land
+
+
+def sort(files) -> tuple[list, list]:
+    """Files of walls (strata.read has the layout): those for here, and the rest."""
+    big, rest = [], []
+    for f in files:
+        with np.load(f, allow_pickle=False) as z:
+            own = "path_east_m" in z and float(z["cell"]) >= CELL and np.prod(z["sure"].shape) * float(z["cell"]) ** 2 > LEAST
+        (big if own else rest).append(f)
+    return big, rest
+
+
+def _fill(a: np.ndarray, ok: np.ndarray, reach: float) -> tuple[np.ndarray, np.ndarray]:
+    """Holes closed from what is about them, up to `reach` cells away."""
+    d, (i, j) = ndimage.distance_transform_edt(~ok, return_indices=True)
+    out = np.where(ok, a, a[i, j])
+    hole = ~ok & (d <= reach)
+    soft = cv2.GaussianBlur(out.astype(np.float32), (0, 0), 3)
+    return np.where(hole, soft, out), ok | hole
+
+
+def bring(w, files) -> None:
+    w.data["bigwalls"] = []
+    for f in files:
+        with np.load(f, allow_pickle=False) as z:
+            z = {k: z[k] for k in z.files}
+        cell, (X, Y) = float(z["cell"]), w.frame.xz(*z["origin"][:2])
+        ok = np.isfinite(z["offset"]) & (z["sure"] > 0)
+        # a corner that swings out by tens of metres in one cell is a tree, or the sky's edge
+        off = np.where(ok, z["offset"], 0).astype(np.float32)
+        calm = cv2.medianBlur(off, 5)
+        ok &= np.abs(off - calm) < 6
+        ok = ndimage.binary_opening(ok, iterations=2)
+        lab, _ = ndimage.label(ok)
+        ok &= (np.bincount(lab.ravel()) * cell**2 > 300)[lab]
+        off, full = _fill(off, ok, 5 / cell)
+        full = ndimage.binary_opening(ndimage.binary_closing(np.pad(full, 40), iterations=int(2 / cell))[40:-40, 40:-40] & full, iterations=4)
+        full &= ~_shown(w, one := dict(cell=cell, y=float(z["y0"]) - w.origin_elevation, off=off, path=np.column_stack([X + z["path_east_m"], Y + z["path_south_m"]]), face=np.column_stack([z["normal_east"], z["normal_south"]])), full)
+        rgb = np.nan_to_num(z["reflectance"].astype(np.float32), nan=.3).clip(.004, .95)
+        seen = ndimage.binary_erosion(ok & (z["sure"] > 60), iterations=1)
+        _, (i, j) = ndimage.distance_transform_edt(~seen, return_indices=True)
+        rgb = rgb[i, j]
+        g = z["grain_m"][seen] if "grain_m" in z else np.array([cell])
+        one.update(full=full, plant=z["plant"], rgb=rgb.astype(np.float16), grain=max(float(np.median(g)), cell), smooth=float(z["shape_grain_m"]) if "shape_grain_m" in z else cell)
+        w.data["bigwalls"].append(one)
+        by = {", ".join(str(c[k]) for k in ("author", "license") if c.get(k)) for c in (json.loads(str(z["credit"])) if "credit" in z else [])}
+        w.note("the great wall", "surveyed", "", f"{full.sum() * cell**2 / 1e4:.0f} ha of it scanned from the ground in steps of {100 * cell:.0f} cm; " + "; ".join(sorted(by)))
+    for one in w.data["bigwalls"]:
+        _down(w, one)
+        _cut(w, one)
+
+
+def _shown(w, one: dict, full: np.ndarray) -> np.ndarray:
+    """What of this wall an earlier one has already, but for a strip along the seam."""
+    out = np.zeros(full.shape, bool)
+    i, j = np.nonzero(full)
+    p, y = one["path"][j] + one["face"][j] * one["off"][i, j][:, None], one["y"] + (i + .5) * one["cell"]
+    for q in w.data["bigwalls"]:
+        m, c, d = _of(q, p[:, 0], p[:, 1], 260)
+        r = ((y[m] - q["y"]) / q["cell"]).astype(int)
+        on = (r >= 0) & (r < q["full"].shape[0])
+        m, c, d, r = m[on], c[on], d[on], r[on]
+        on = q["full"][r, c] & (np.abs(q["off"][r, c] - d) < 80)
+        out[i[m[on]], j[m[on]]] = True
+    k = max(1, int(3 / one["cell"]))
+    return ndimage.binary_erosion(ndimage.binary_closing(np.pad(out, 3 * k), iterations=2 * k)[3 * k:-3 * k, 3 * k:-3 * k] & (out | full), iterations=k)
+
+
+def _others(w, one: dict, f: int) -> tuple[np.ndarray, np.ndarray]:
+    """Which of this wall's sheet, in squares of `f` cells, is shown by another one that stands about there; and how far out that one
+    stands, and its colour."""
+    H, W = (n // f for n in one["full"].shape)
+    out, much, what = np.zeros((H, W), bool), np.zeros(H * W), np.zeros((H * W, 4))
+    for q in w.data["bigwalls"]:
+        if q is one:
+            continue
+        s = max(1, int(1.5 / q["cell"]))
+        i, j = np.nonzero(q["full"][::s, ::s])
+        i, j = i * s, j * s
+        p, y = q["path"][j] + q["face"][j] * q["off"][i, j][:, None], q["y"] + (i + .5) * q["cell"]
+        m, c, d = _of(one, p[:, 0], p[:, 1], 260)
+        d, rgb = d if len(d) == len(c) else d[m], q["rgb"][i, j][m].astype(np.float32)
+        r = ((y[m] - one["y"]) / one["cell"] / f).astype(int)
+        c = c // f
+        on = (r >= 0) & (r < H) & (c < W)
+        out[r[on], c[on]] = True
+        k = r[on] * W + c[on]
+        much += np.bincount(k, minlength=H * W)
+        for b, v in enumerate((d, *rgb.T)):
+            what[:, b] += np.bincount(k, v[on], minlength=H * W)
+    what = (what / np.maximum(much, 1)[:, None]).reshape(H, W, 4).astype(np.float32)
+    shut = ndimage.binary_closing(np.pad(out, 3), iterations=2)[3:-3, 3:-3]
+    i, j = ndimage.distance_transform_edt(~out, return_distances=False, return_indices=True) if out.any() else np.indices(out.shape)
+    return shut, what[i, j]
+
+
+def _of(one: dict, x: np.ndarray, z: np.ndarray, reach: float):
+    """For points near a wall: which they are, the column of the wall each stands before, and how far before its line (behind it below nought)."""
+    p, f = one["path"], one["face"]
+    k = max(1, round(1 / one["cell"]))
+    lo, hi = p.min(0) - reach, p.max(0) + reach
+    m = np.flatnonzero((x.ravel() > lo[0]) & (x.ravel() < hi[0]) & (z.ravel() > lo[1]) & (z.ravel() < hi[1]))
+    if not len(m):
+        return m, m, np.zeros(0)
+    q = np.column_stack([x.ravel()[m], z.ravel()[m]])
+    j = cKDTree(p[::k]).query(q)[1] * k
+    v = q - p[j]
+    d = (v * f[j]).sum(1)
+    beside = np.abs(v[:, 0] * f[j, 1] - v[:, 1] * f[j, 0])
+    on = (beside < 3 * k * one["cell"] + .6 * np.abs(d)) & (np.abs(d) < reach)
+    return m[on], j[on], d[on]
+
+
+def _cut(w, one: dict) -> None:
+    """Take the land away wherever it stands out of the wall."""
+    cell, Y = one["cell"], one["y"]
+    k = max(1, round(1 / cell))
+    H, W = (n // k for n in one["inner"].shape)
+    pool = lambda a, how: how(a[:H * k, :W * k].reshape(H, k, W, k), (1, 3))
+    full = pool(one["inner"], np.mean) > .5
+    out = np.where(full, pool(one["off"], np.min), 1e9)  # by metres
+    out = ndimage.minimum_filter(out, (1, 3))
+    seen = full.any(0)
+    foot = np.where(seen, full.argmax(0), 0)
+    s = w.data["sheet"]
+    sheets = [(w.grids[r], w.ground[r]) for r in (0, 1, 2) if r < len(w.grids)] + [(s["grid"], s["ground"])] + ([(w.data["ahead"]["grid"], w.data["ahead"]["ground"])] if w.data.get("ahead") else [])
+    for g, h in sheets:
+        x, z = np.broadcast_arrays(*g.centres())
+        m, j, d = _of(one, x, z, 260)
+        j = np.minimum(j // k, W - 1)
+        keep = seen[j]
+        m, j, d = m[keep], j[keep], d[keep]
+        if not len(m):
+            continue
+        behind = 1.2 + .8 * g.cell
+        level = np.full(len(m), np.inf)
+        for a in range(0, len(m), 200000):
+            sl = slice(a, a + 200000)
+            air = out[:, j[sl]] < d[sl] + behind  # at which heights the wall lies further back than this
+            hit = air.any(0)
+            low = air.argmax(0)
+            level[sl] = np.where(hit, Y + low * k * cell - .5, np.inf)
+        flat = h.reshape(-1)
+        was = flat[m]
+        # land before its foot that stood higher than that foot would have hidden it from the scanner
+        flat[m] = np.where(d > np.where(seen[j], out[foot[j], j], 0) + 60, was, np.minimum(was, level)).astype(h.dtype)
+
+
+def zone(w, x: np.ndarray, z: np.ndarray) -> np.ndarray:
+    """Where one of these walls stands, so that nothing else is made of the slope the survey has there."""
+    x, z = np.broadcast_arrays(x, z)
+    out = np.zeros(x.shape, bool)
+    for one in w.data.get("bigwalls") or []:
+        m, j, d = _of(one, x, z, 260)
+        lo, hi = np.where(one["full"], one["off"], 1e9).min(0), np.where(one["full"], one["off"], -1e9).max(0)
+        on = one["full"].any(0)[j] & (d > lo[j] - 6) & (d < hi[j] + 6)
+        out.reshape(-1)[m[on]] = True
+    return out
+
+
+def _through(a: np.ndarray, full: np.ndarray, k: int) -> np.ndarray:
+    """A picture without its detail (finer than `k` cells) and carried over its gaps: each is filled from as near as anything is known."""
+    small = (max(1, a.shape[1] // k), max(1, a.shape[0] // k))
+    m = cv2.resize(full.astype(np.float32), small, interpolation=cv2.INTER_AREA)
+    v = cv2.resize(np.where(full, a, 0).astype(np.float32), small, interpolation=cv2.INTER_AREA)
+    v, m = cv2.GaussianBlur(v, (0, 0), 1), cv2.GaussianBlur(m, (0, 0), 1)
+    steps = [(v, m)]
+    while min(steps[-1][0].shape) > 2:
+        steps.append(tuple(cv2.resize(q, (max(1, q.shape[1] // 2), max(1, q.shape[0] // 2)), interpolation=cv2.INTER_AREA) for q in steps[-1]))
+    v, m = steps[-1]
+    out = np.full(v.shape, v.sum() / max(m.sum(), 1e-6), np.float32)
+    for v, m in reversed(steps):
+        out = cv2.GaussianBlur(cv2.resize(out, v.shape[1::-1], interpolation=cv2.INTER_LINEAR), (0, 0), 1)
+        t = np.clip(m * 4, 0, 1)
+        out = out * (1 - t) + v / np.maximum(m, 1e-6) * t
+    return cv2.resize(out, a.shape[1::-1], interpolation=cv2.INTER_CUBIC)
+
+
+def _down(w, one: dict) -> None:
+    """The wall with its frayed foot and its bays closed: what trees hid from the scanner goes on as the rock over it does, on into the ground."""
+    c, full = one["cell"], one["full"]
+    f = max(1, round(3 / c))
+    H, W = (n // f for n in full.shape)
+    small = full[:H * f, :W * f].reshape(H, f, W, f).mean((1, 3)) > .5
+    k = 14  # forty metres
+    other, theirs = _others(w, one, f)
+    pad = np.pad(small | other, 2 * k)
+    round_ = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * k + 1, 2 * k + 1))
+    shut = cv2.morphologyEx(pad.astype(np.uint8), cv2.MORPH_CLOSE, round_)[2 * k:-2 * k, 2 * k:-2 * k] > 0
+    seen = shut.any(0)
+    foot = np.where(seen, shut.argmax(0), 0)
+    foot = np.where(seen, ndimage.minimum_filter1d(np.where(seen, foot, 10**6), 9), 0)
+    rows = np.arange(H)[:, None]
+    bay = shut & ~small & ~other
+    shut |= seen[None] & (rows >= foot[None] - k) & (rows <= np.where(seen, shut.argmax(0), 0)[None])
+    shut &= ~ndimage.binary_erosion(other, iterations=2) | small
+    more = cv2.resize(shut.astype(np.uint8), (W * f, H * f), interpolation=cv2.INTER_NEAREST) > 0
+    all_ = full.copy()
+    all_[:H * f, :W * f] |= more
+    sure = ndimage.distance_transform_edt(full) * c > 2.5  # the last of it is half leaves
+    sure = sure if sure.any() else full
+    d, (i, j) = ndimage.distance_transform_edt(~sure, return_indices=True)
+    d *= c
+    # what is broad runs on smoothly from all round the gap; what is fine is the rock at its rim, turned over into it
+    I, J = np.indices(full.shape, sparse=True)
+    mi, mj = (2 * i - I).clip(0, full.shape[0] - 1), (2 * j - J).clip(0, full.shape[1] - 1)
+    ok = sure[mi, mj]
+    mi, mj = np.where(ok, mi, i), np.where(ok, mj, j)
+    some = ndimage.gaussian_filter(ok.astype(np.float32), 1.5 / c)
+    far = np.clip(d / 3, 0, 1)
+
+    know = np.zeros_like(full)  # the gap between two walls runs from one to the other
+    know[:H * f, :W * f] = cv2.resize(other.astype(np.uint8), (W * f, H * f), interpolation=cv2.INTER_NEAREST) > 0
+    know &= d > 3
+    on_ = ndimage.distance_transform_edt(~know) * c if know.any() else np.full_like(d, 1e6)
+    meet = d / np.maximum(d + on_, 1e-3)  # and is wholly the other's where it gets there
+
+    def on(a: np.ndarray, b: np.ndarray, over: float = 3) -> np.ndarray:
+        both = np.where(sure, a, 0).astype(np.float32)
+        both[:H * f, :W * f][know[:H * f, :W * f]] = cv2.resize(b, (W * f, H * f), interpolation=cv2.INTER_LINEAR)[know[:H * f, :W * f]]
+        broad = _through(both, sure | know, max(1, round(2.5 / c)))
+        fine = np.where(sure, a - broad, 0)[mi, mj]
+        there, fine = np.where(full, a, a[i, j]), fine * (some * ok)
+        if over > 3:  # no step from one to the other, and none between what two points of the rim have to say
+            soft = _through(np.where(d < over, there, 0), d < over, max(1, round(4 / c)))
+            there = there + (soft + fine - there) * np.clip(d / 6, 0, 1)
+        t = np.clip(d / over, 0, 1)
+        t = np.where(on_ + d < 60, np.maximum(meet, t) if over <= 3 else meet, t * t * (3 - 2 * t))
+        return np.where(full, a, there + (broad + fine - there) * t)
+
+    off = on(one["off"].astype(np.float32), theirs[..., 0], 30)
+    rgb = np.exp(np.stack([on(np.log(np.maximum(one["rgb"][..., b].astype(np.float32), .004)), np.log(np.maximum(theirs[..., b + 1], .004))) for b in range(3)], -1))
+    inner = np.zeros_like(full)
+    inner[:H * f, :W * f] = cv2.resize(bay.astype(np.uint8), (W * f, H * f), interpolation=cv2.INTER_NEAREST) > 0
+    one.update(whole=all_, off=off.astype(np.float32), rgb=rgb.astype(np.float16), inner=full | inner)
+
+
+def pack(w, out) -> list | None:
+    """For the page: `bigwalls`, each a line, a grid of how far it stands out in quarters of a metre and finer, and two pictures."""
+    docs = []
+    for n, one in enumerate(w.data.get("bigwalls") or []):
+        cell = one["cell"]
+        full, off, rgb = one["whole"], one["off"], one["rgb"]
+        k = max(1, round(STEP / cell))
+        rows, cols = np.arange(0, full.shape[0], k), np.arange(0, full.shape[1], k)
+        # the mesh, its corners eased over what it can't hold: that is in the picture
+        soft = cv2.GaussianBlur(off, (0, 0), .4 * k)
+        M, on = soft[np.ix_(rows, cols)], (ndimage.minimum_filter(full.astype(np.uint8), 3)[np.ix_(rows, cols)] > 0)
+        lo = float(M[on].min())
+        step = max((float(M[on].max()) - lo) / 65000, .002)
+        wide = min(WIDEST / full.shape[1], 1.0)
+        size = (round(full.shape[1] * wide), round(full.shape[0] * wide))
+        px = full.shape[1] * cell / size[0]
+        fit = lambda a: cv2.resize(a.astype(np.float32), size, interpolation=cv2.INTER_AREA)[::-1]
+        off = fit(off)
+        gy, gx = np.gradient(off, px)
+        gy = -gy  # rows run down
+        # to each side of a line that bends, the wall is a little further round than its picture
+        L = 1 / np.sqrt(1 + gx * gx + gy * gy)
+        nx, ny = -gx * L, -gy * L
+        # how much of the sky each point sees past the corners about it
+        sky = np.ones(off.shape, np.float32)
+        for r in (2, 6, 18, 50):
+            sky *= np.clip(1 - .28 * np.maximum(cv2.GaussianBlur(off, (0, 0), r / px) - off, 0) / r * 2, .35, 1)
+        rgb = fit(rgb)
+        srgb = np.where(rgb <= .0031308, rgb * 12.92, 1.055 * np.power(np.maximum(rgb, 1e-6), 1 / 2.4) - .055)
+        turn = np.dstack([nx * .5 + .5, ny * .5 + .5, sky])
+        docs.append(dict(
+            step=k * cell, columns=len(cols), rows=len(rows), foot=one["y"], out=[round(lo, 3), step], side=SIDE, lid=LID, px=round(max(px, one["grain"]), 3), soft=round(float(np.clip((one["smooth"] - 1) / 4, 0, 1)), 2), width=full.shape[1] * cell, height=full.shape[0] * cell,
+            line=out.bin(f"g_line{n}", np.concatenate([one["path"][cols].T, one["face"][cols].T]).astype(np.float32)),
+            off=out.bin(f"g_off{n}", (np.where(on, 1 + np.rint((M - lo) / step), 0)).clip(0, 65535).astype(np.uint16)),
+            colour=out.image(f"g_wall{n}", (srgb * 255 + .5).clip(0, 255).astype(np.uint8), 88), turn=out.image(f"g_wall_turn{n}", (turn * 255 + .5).clip(0, 255).astype(np.uint8), 90)))
+    return docs or None
+
+
+def hang(w) -> np.ndarray | None:
+    """Trees on its ledges, where the scan met leaves: rows like those of `w.data["trees"]`."""
+    from . import trees, upright
+    T, out = w.data.get("trees"), []
+    if T is None or not len(T):
+        return None
+    for one in w.data.get("bigwalls") or []:
+        c = one["cell"]
+        big = ndimage.binary_opening(one["plant"] & one["full"], iterations=max(1, int(.6 / c)))
+        lab, n = ndimage.label(big)
+        if not n:
+            continue
+        rng = np.random.default_rng(17)
+        i, j = np.nonzero(big)
+        o = rng.permutation(len(i))[:12000]
+        i, j = i[o], j[o]
+        h = rng.uniform(2.2, 6.5, len(i)) * np.clip(ndimage.distance_transform_edt(big)[i, j] * c / 1.8, .4, 1.1)
+        p, y = one["path"][j] + one["face"][j] * (one["off"][i, j] - .3)[:, None], one["y"] + i * c - .5 * h
+        at, near, keep = np.column_stack([p[:, 0], y, p[:, 1]]), None, []
+        near, dead = cKDTree(at), np.zeros(len(at), bool)
+        for a in range(len(at)):
+            if not dead[a]:
+                keep.append(a)
+                dead[near.query_ball_point(at[a], .6 * h[a])] = True
+        at, h = at[keep], h[keep]
+        row = np.zeros((len(at), T.shape[1]), np.float32)
+        row[:, :3], row[:, 3], row[:, 4], row[:, 5] = at, h, h * rng.uniform(.5, .75, len(h)), trees.SHRUB
+        upright._like(T, row, rng)
+        out.append(row)
+    return np.concatenate(out) if out else None
+
