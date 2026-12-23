@@ -501,6 +501,7 @@ def told(t: dict | None, f: fa.Family, where: str, tall: bool) -> fa.Family:
     def far(g: fa.Family) -> float:
         d = min(np.linalg.norm((_lab(_srgb(np.array(fa.linear(c))))[0] - lab) * (0.6, 1, 1)) for c in g.walls) / 16
         d += 0.7 * (brick and g.skin in (fa.STUCCO, fa.CONCRETE)) + 0.7 * (warm < 6 and g.skin == fa.BRICK)
+        d += 0.9 * (lab[0] > 62 and max(_lab(_srgb(np.array(fa.linear(c))))[0][0] for c in g.walls) < 60)  # bare timber goes grey, never as pale as plaster
         if "bay" in t:
             d += abs(math.log(g.bay / t["bay"])) / 0.35 + abs(math.log(g.ww / t["ww"])) / 0.5 + abs(math.log(g.fh / t["fh"])) / 0.3
         return d
