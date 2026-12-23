@@ -51,7 +51,7 @@ export function chooseGlints(camera: THREE.Camera, lamps: readonly Light[], cars
  *  A pass over the finished frame says itself where the eye is (`from`), and water how smooth it lies (`film`). */
 export const glints = (p0: N, n0: N, shine0: N, from: N = cameraPosition, film: N | null = null): N => (Fn as N)(() => {
   const p = vec3(p0).toVar(), n = vec3(n0).toVar(), sum = vec3(0).toVar(), v = normalize(from.sub(p)).toVar();
-  const a = float(film ?? mix(float(0.42), float(0.13), clamp(shine0, 0, 1))).toVar(), a2 = a.mul(a).toVar(), nv = max(dot(n, v), 0.02).toVar();
+  const a = float(film ?? mix(float(0.6), float(0.13), clamp(shine0, 0, 1))).toVar(), a2 = a.mul(a).toVar(), nv = max(dot(n, v), 0.02).toVar();
   If(many.greaterThan(0), () => {
     Loop({ start: 0, end: many, type: 'int' }, ({ i }: { i: N }) => {
       const w = lampsN.element(i).toVar(), c = tonesN.element(i).toVar(), to = w.xyz.sub(p).toVar(), d2 = max(dot(to, to), 0.3).toVar(), l = to.div(d2.sqrt()).toVar();

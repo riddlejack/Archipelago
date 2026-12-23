@@ -398,7 +398,7 @@ export function makeFinish(scenePass: PassNode, camera: Camera, given: FinishSpe
       const lum: N = dot(c, LUMA).toVar();
       const ground: N = nearAt(q).lessThan(SKY * 0.5).select(float(1), float(0));
       glare.addAssign(c.mul(max(lum.sub(u.white), 0).div(lum.add(1e-4))).mul(0.25));
-      log.addAssign(log2(max(lum, 0.004)).mul(ground));
+      log.addAssign(max(log2(max(lum, 1e-7)), u.middle.sub(7.3)).mul(ground)); // (as dark as counts, whatever the eye is open to)
       w.addAssign(ground);
     }
     // the sky counts as the middle: neither lifted nor held back, and no edge along a skyline
