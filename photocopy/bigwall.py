@@ -233,6 +233,15 @@ def _down(w, one: dict) -> None:
     I, J = np.indices(full.shape, sparse=True)
     mi, mj = (2 * i - I).clip(0, full.shape[0] - 1), (2 * j - J).clip(0, full.shape[1] - 1)
     ok = sure[mi, mj]
+    for far_ in (40, -40, 90, -90, 160, -160, 260, -260):  # deep in a gap, that of the wall beside it, a little further along
+        rest = ~ok & all_
+        if not rest.any():
+            break
+        a, b = np.nonzero(rest)
+        q = b + round(far_ / c)
+        good = (q >= 0) & (q < full.shape[1])
+        good[good] = sure[a[good], q[good]]
+        mi[a[good], b[good]], mj[a[good], b[good]], ok[a[good], b[good]] = a[good], q[good], True
     mi, mj = np.where(ok, mi, i), np.where(ok, mj, j)
     some = ndimage.gaussian_filter(ok.astype(np.float32), 1.5 / c)
     far = np.clip(d / 3, 0, 1)
