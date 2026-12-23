@@ -83,6 +83,8 @@ export class Trees {
   count = 0;
   /** how many times it has been settled which are drawn, and how */
   chosen = 0;
+  /** how many of those times not only because the eye had gone on: it had turned, or it was asked for */
+  turns = 0;
   /** milliseconds spent planting, drawing leaves, photographing and standing, for checking */
   took: number[] = [];
   /** how far a middling tree keeps all its leaves, and how far it stays a tree and not a picture of one, metres */
@@ -118,6 +120,7 @@ export class Trees {
   private farther!: Batch;
   private last = new THREE.Vector3(1e9, 0, 0);
   private lastDir = new THREE.Vector3();
+  private readonly turnDir = new THREE.Vector3();
   private lastFov = 0;
   private readonly eye = uniform(new THREE.Vector3()).setGroup(renderGroup);
   /** full detail's distance, the picture's distance: today's, after zoom and budget */
@@ -732,8 +735,9 @@ export class Trees {
     this.eye.value.copy(e);
     this.pick(e, dir, camera, force);
     const step_ = Math.max(1.5, Math.min(6, this.reach[0] * 0.12));
-    if (!force && this.last.distanceTo(e) < step_ && this.lastDir.dot(dir) > 0.985 && Math.abs(this.lastFov - camera.fov) < 1 && this.shape === (this.maps?.shape ?? -1)) return;
+    if (!force && this.last.distanceTo(e) < step_ && this.lastDir.dot(dir) > 0.985 && this.turnDir.dot(dir) > 0.985 && Math.abs(this.lastFov - camera.fov) < 1 && this.shape === (this.maps?.shape ?? -1)) return;
     this.shape = this.maps?.shape ?? -1;
+    if (force || this.turnDir.dot(dir) <= 0.985 || Math.abs(this.lastFov - camera.fov) >= 1) { this.turns++; this.turnDir.copy(dir); }
     this.last.copy(e);
     this.lastDir.copy(dir);
     this.lastFov = camera.fov;

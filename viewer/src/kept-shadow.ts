@@ -21,8 +21,8 @@ type N = any;
 const ROOM = 0.14;
 /** how far the sun may turn, radians: at 700 metres a third of a pixel of the map */
 const TURN = 0.0004;
-/** how far the eye may go: what is drawn of trees, roofs and the like follows it */
-const STEP = 6;
+/** how far the eye may go, of how far the map reaches (6 m for the third on foot, 19 m for the fourth, more from high up): what is drawn of trees, roofs and the like follows it */
+const STEP = 0.027;
 
 /** What the shadow of three's SunLight keeps to itself. */
 interface Maps {
@@ -102,8 +102,11 @@ export class KeptSunShadow extends (SunShadowNode as unknown as new (light: THRE
   private readonly clear = new THREE.Scene();
   private readonly flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 
-  /** what stands far off has changed: draw it again */
-  stale(): void { for (const k of this.kept) k.stale = true; }
+  /**
+   * What stands far off has changed: draw it again. `step`: only in that trees were chosen anew for where the eye has gone,
+   * every six metres at most. That is for the nearer of the two; in the other they are pictures, and it goes by its own step.
+   */
+  stale(step = false): void { for (const k of this.kept) if (!step || k.i === LIVE) k.stale = true; }
   /** how many times they have been drawn, for checking */
   get drawn(): number[] { return this.kept.map((k) => k.drawn); }
 
@@ -136,7 +139,7 @@ export class KeptSunShadow extends (SunShadowNode as unknown as new (light: THRE
     // which of the far maps to draw again: whichever no longer covers the view, and of those merely out of date one a frame
     const again = kept.map((k) => !k.made || !k.holds(shadow, w));
     if (!again.includes(true)) {
-      const old = kept.map((k) => (k.stale || k.eye.distanceTo(camera.position) > STEP ? k.eye.distanceTo(camera.position) + (k.stale ? 1 : 0) + k.waited * 100 : -1)), most = Math.max(...old);
+      const old = kept.map((k) => (k.stale || k.eye.distanceTo(camera.position) > STEP * shadow._cascadeData[k.i].y ? k.eye.distanceTo(camera.position) + (k.stale ? 1 : 0) + k.waited * 100 : -1)), most = Math.max(...old);
       if (most >= 0) { const one = old.indexOf(most); again[one] = true; kept.forEach((k, i) => { k.waited = i !== one && old[i] >= 0 ? k.waited + 1 : 0; }); }
     }
     shadowMap.setSize(w * 2, w * 2);
