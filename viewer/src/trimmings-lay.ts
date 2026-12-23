@@ -395,13 +395,10 @@ export class Layout {
           const g = low(deep, end);
           this.across('box', v, g, deep / 2, deep, top + 0.62 - g, 0.18, side, SKIN.stucco, R);
           this.across('box', v, top + 0.62, deep / 2, deep + 0.04, 0.07, 0.24, f.trim, SKIN.plain, R);
-          // below the slope, so much wall as reaches the ground
-          this.across('box', v, top - (run * -slope) / 2 - 0.4, deep + run / 2, run, 0.98, 0.18, side, SKIN.stucco, R, { shear: slope });
-          this.across('box', v, top - (run * -slope) / 2 + 0.58, deep + run / 2, run + 0.05, 0.07, 0.24, f.trim, SKIN.plain, R, { shear: slope });
-          for (let i = 1; i < out.m; i++) {
-            const o = deep + (i - 0.5) * 0.29, h = top - (i + 1) * out.rise, g2 = Math.min(this.level(v, o - 0.15), this.level(v, o + 0.15)) - 0.12;
-            if (h > g2) this.across('box', v, g2, o, 0.3, h - g2, 0.176, side, SKIN.stucco, R);
-          }
+          // the wall under the slope is one piece that goes on down into the ground, so that no seam shows on its side
+          const tall = top + 0.58 - Math.min(g, low(end, end)), mid = top - (run * -slope) / 2 + 0.58;
+          this.across('box', v, mid - tall, deep + run / 2, run, tall, 0.18, side, SKIN.stucco, R, { shear: slope });
+          this.across('box', v, mid, deep + run / 2, run + 0.05, 0.07, 0.24, f.trim, SKIN.plain, R, { shear: slope });
           const y = top - run * -slope, foot2 = this.level(v, end) - 0.1;
           this.across('box', v, foot2, end + 0.02, 0.26, y + 0.78 - foot2, 0.26, f.trim, SKIN.plain, R);
           this.across('box', v, y + 0.76, end + 0.02, 0.34, 0.06, 0.34, f.trim, SKIN.plain, R);
