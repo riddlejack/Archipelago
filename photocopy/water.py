@@ -321,8 +321,10 @@ def _bars(w, r: int, run: np.ndarray, over) -> np.ndarray | None:
     near by, make up what it shows."""
     see = (w.data.get("infrared") or [None, None])[r] if r < 2 else None
     g = w.grids[r]
-    if see is None or run.sum() * g.cell**2 < 4000:
-        return None
+    if see is None or run.sum() * g.cell**2 < 4000 or (w.data.get("scans") or [None, None])[r] is not None:
+        return None  # where a laser has been, it has seen the stones itself
+    if np.median(w.ground[r][run]) + w.origin_elevation < 6:
+        return None  # so near the sea it is the tide that comes and goes, over mud, and one day's picture says nothing of the next
     green, red = see
     d, out = ndimage.distance_transform_edt(run) * g.cell, ndimage.distance_transform_edt(~run) * g.cell
     x, z = g.centres()
@@ -617,14 +619,14 @@ def fill(w) -> None:
             wide = o.sample(w.data["wet_far"][r + 1][0], x, z)  # nought where that ring has no water, such as a river four kilometres long
             d = np.where(both & (wide > 0), np.minimum(d, wide + o.cell), d)
         width = 2 * ndimage.maximum_filter(d, max(3, int(60 / g.cell)) | 1)
-        most = np.where(runs, np.clip(.36 * np.maximum(width, 2) ** .45, .3, 5), np.clip(.09 * np.maximum(width, 2) ** .8, .5, 90))
+        most = np.where(runs, np.clip(.25 * np.maximum(width, 2) ** .45, .25, 5), np.clip(.09 * np.maximum(width, 2) ** .8, .5, 90))
         if r < 2 and (runs & wet).any():
             # A river rolls its stones until it is just too shallow to, so a steep one is shallow: hand-sized stones let it stand about
             # half a metre at ten metres' fall in a kilometre. Only what lands from a height digs a pool.
             fall = np.hypot(fx, fz)
             m = (runs & wet).astype(float)
             grade = ndimage.gaussian_filter(np.where(m > 0, fall, 0), 12 / g.cell) / np.maximum(ndimage.gaussian_filter(m, 12 / g.cell), .02)
-            least = np.maximum(.005 / np.maximum(grade, 5e-4), .3)
+            least = np.maximum(.0022 / np.maximum(grade, 3e-4), .25)
             for f in over:
                 least = np.maximum(least, .06 * f["high"] * np.exp(-((np.hypot(x - f["foot"][0], z - f["foot"][2]) / (4 + f["wide"] * .5 + .15 * f["high"])) ** 2)))
             most = np.where(runs, np.minimum(most, least), most)
@@ -945,6 +947,12 @@ def _seen(w, r: int, m: np.ndarray, part=(slice(None), slice(None))):
     if s.shape[0] != w.grids[r].n:
         return None
     v = s[part][m]
+    near = (w.data.get("infrared") or [None, None])[r] if r < 2 else None
+    if near is not None:
+        # Water lets no infrared back but what its mud throws, less than half of the red it throws. The rest is the sun and the sky
+        # mirrored on it, as bright in every colour.
+        red, dark = v[:, 0], near[1][part][m]
+        v = np.maximum(v - np.clip(red - (red - dark) / .55, 0, None)[:, None], .001)
     v = v[v.max(1) < .3]  # not cloud, not glint
     return np.percentile(v, 35, axis=0) if len(v) >= 6 else None
 
@@ -1207,7 +1215,7 @@ def pack(w, out) -> dict | None:
             continue
         clear = np.array(CLEAR["river" if runs else "lake"])
         if colour is not None:  # ten-metre pixels see a river's bed and banks as well as its water
-            mud = np.clip((colour[0] - .05) / .06, 0, 1)
+            mud = np.clip((colour[0] - .03) / .04, 0, 1)
             trust = max(mud, .2 if runs else .7)
             colour = clear * (1 - trust) + colour * trust
         back, takes = optics(colour if colour is not None else clear)
@@ -1294,5 +1302,5 @@ def pack(w, out) -> dict | None:
             T.append(f["tris"] + n)
             n += len(f["verts"])
         doc["falls"] = dict(verts=out.bin("w_falls", np.vstack(V).astype(np.float32)), index=out.bin("w_falls_i", np.vstack(T).astype(np.uint32)),
-                            each=[dict(name=f["name"], foot=f["foot"], way=f["way"], high=round(f["high"], 1), wide=round(f["wide"], 1)) for f in over])
+                            each=[dict(name=f["name"], foot=f["foot"], way=f["way"], high=round(f["high"], 1), wide=round(f["wide"], 1), flow=round(f.get("flow", 1), 2)) for f in over])
     return doc
