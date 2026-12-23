@@ -79,3 +79,14 @@ def test_a_turret_the_map_has_drawn_is_found():
     c, r, _ = V._round(types.SimpleNamespace(poly=house))
     assert np.hypot(*(c - 1)) < .1 and abs(r - 2) < .1
     assert V._round(types.SimpleNamespace(poly=shapely.box(0, 0, 8, 14))) is None
+
+
+def test_a_steep_roof_the_laser_saw_is_told_from_a_level_one():
+    from photocopy.buildings import _steep
+    x, z = (a.ravel() + .5 for a in np.meshgrid(np.arange(12.0), np.arange(20.0)))
+    ridge = 16 - .75 * np.abs(x - 6)
+    assert _steep((x, z, ridge, 1.0))
+    level = np.full(len(x), 13.0)
+    level[(x > 4) & (x < 8) & (z < 4)] += 3  # a stair head
+    assert not _steep((x, z, level, 1.0))
+    assert not _steep((x, z, 13 + .1 * x, 1.0))

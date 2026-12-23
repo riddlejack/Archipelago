@@ -537,7 +537,7 @@ def _wall(j, M, b, p, q, d, L, pts, ts, ys, g, face, foot, k, along, style, rng,
     if tall and n and f.wall == fa.PUNCHED:  # it is seen from all round, and built the same all round
         n = 0 if face == SIDE and style["chance"][5] < 0.2 and beside > -1e8 and L < 14 else n
     elif face == SIDE and f.wall == fa.PUNCHED and j.near:
-        n = 0 if style["chance"][5] < 1 - f.sides and (beside > -1e8 or room < 3.5) else max(1, round(L / (f.bay * 1.5))) if n else 0
+        n = 0 if style["chance"][5] < 1 - f.sides and (beside > -1e8 or room < (1.2 if j.height > 14 else 3.5)) else max(1, round(L / (f.bay * 1.5))) if n else 0
     low = door = mask = dress = shop = units = 0
     door = -1
     if street and n:
@@ -1057,6 +1057,17 @@ def _laser(w, poly, mean, height, near, tall=False):
     return (X[ok].astype(np.float64), Z[ok].astype(np.float64), y[ok].astype(np.float64), g.cell), med
 
 
+def _steep(laser) -> bool:
+    """Whether most of the roof the laser saw slopes as a gable does, more than one in two."""
+    x, z, y, cell = laser
+    i, k = np.round((x - x.min()) / cell).astype(int), np.round((z - z.min()) / cell).astype(int)
+    g = np.full((k.max() + 2, i.max() + 2), np.nan)
+    g[k, i] = y
+    fall = np.hypot(g[:-1, 1:] - g[:-1, :-1], g[1:, :-1] - g[:-1, :-1]) / cell
+    fall = fall[np.isfinite(fall)]
+    return len(fall) > 12 and .45 < float(np.median(fall)) < 2 and float(np.mean((fall > .35) & (fall < 2))) > .55
+
+
 def _relief(w, poly) -> np.ndarray:
     """The ground under a building, at points a few metres apart."""
     x0, z0, x1, z1 = poly.bounds
@@ -1254,6 +1265,10 @@ def raise_all(w, log) -> None:
                 floors = known.storeys(home, poly.area, count > 70 and beside > 1, np.random.default_rng(seed + 9))
                 floors = min(floors, 3) if lone or apart else floors
             fam = fa.choose(p, p.get("whole") or guess or seen or (floors * 2.9 + .5 if home else 8), poly.area, where, rng, block, bool(lone), bool(count > 160), year, quay if near and shore and shore(xy[:, 0], xy[:, 1])[0].min() < 9 else home, known.lean, max(0.0, mean - base))
+            if fam.steep and where == "sf" and laser and not p.get("facade_material") and _steep(laser):
+                fam = fa.FAMILIES[fam.steep]
+            if fam.skin == fa.CLAPBOARD and (guess or seen or 0) > 16.5:  # nobody frames six floors in timber boards
+                fam = replace(fam, skin=fa.STUCCO, corners=0.0)
             if not home or known.roofs:
                 fam = vernacular.roofed(fam, known, guess or seen or 8, w.place.get("cc") or "", np.random.default_rng(seed + 11))
             fam = known.painted(fam, "flats" if poly.area > 420 else "house", seed)
