@@ -406,7 +406,7 @@ export class PhotoLayer {
       If(some.greaterThan(0.001), () => {
         const hit = this.strike(o, r).toVar();
         const p = o.add(r.mul(hit.z)).toVar();
-        const turn = smoothstep(0.56, 0.8, dot(normalize(r), normalize(p))).toVar();
+        const turn = smoothstep(0.42, 0.62, dot(normalize(r), normalize(p))).toVar();
         // a guess of the world's that stands where the photo saw nothing gives way
         const clear = inside.mul(step(qz.mul(q0), 0.9)).mul(sky.oneMinus());
         const first = max(step(hit.z, z.mul(1.03).add(0.4)), clear);
