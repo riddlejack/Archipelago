@@ -182,6 +182,7 @@ function cobbleSkin(m: THREE.MeshStandardNodeMaterial, col: N, nor: N, wet: N, a
 
 function pebbleMaterial(ring: Ring, S: Shared, terraced: boolean, packed = false): THREE.MeshStandardNodeMaterial {
   const m = new THREE.MeshStandardNodeMaterial(), { ground } = S, big = ring.band[0] > 0;
+  m.userData.snow = 'twigs';
   const vCol = varyingProperty('vec3', 'vStoneCol') as N, vNor = varyingProperty('vec3', 'vStoneNor') as N, vWet = varyingProperty('vec4', 'vStoneWet') as N, vEarth = varyingProperty('vec3', 'vStoneEarth') as N, vAt = varyingProperty('vec4', 'vStoneAt') as N;
   const of = (any: number[]) => vec3(...(any.map((v, i) => (S.rock ? gathered(v, S.rock[i]) : v)) as [number, number, number]));
   m.positionNode = Fn(() => {
