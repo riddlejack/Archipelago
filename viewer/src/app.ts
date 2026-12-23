@@ -140,7 +140,7 @@ export class App {
     [this.cliffs, this.buildings, this.bridges, this.trees] = await rest;
     if (this.terrain.hiding) this.trees.height = (x, z) => this.terrain.height(x, z);
     this.life = Life.load(doc, this.terrain, this.plants, this.trees, this.water);
-    this.street = await Street.load(doc, this.terrain, this.sky, this.buildings, this.trees, this.water, (x, z) => this.paving.lift(x, z));
+    this.street = await Street.load(doc, this.terrain, this.sky, this.buildings, this.trees, this.water, (x, z) => this.paving.lift(x, z), (x, z) => this.paving.crown(x, z));
     this.trimmings = new Trimmings(doc, this.buildings, this.terrain, (x, z) => this.street.plan?.solid(x, z) ?? false, layers, this.sky, this.q.has('hold'));
     this.rooftops = await Rooftops.load(this.src, doc, this.sky);
     this.sticks = this.q.get('sticks') === 'off' ? new Sticks() : await Sticks.load(doc.photos, this.src);
@@ -515,7 +515,6 @@ export class App {
     this.rocks.update(this.camera);
     this.life.held = this.clock; // still while a picture is taken
     this.life.update(this.camera);
-    this.street.berth = !this.exposing && this.photo.distance < 1.5 ? 26 : 5;
     this.street.update(this.camera, this.clock);
     this.trimmings.update(this.camera, this.clock);
     this.rooftops.update(this.camera);

@@ -17,7 +17,7 @@ export interface Wish {
   female?: boolean; child?: boolean; look?: string; kin?: string; wear?: Style; cover?: Cover; /** hands and back are needed for something else */ free?: boolean;
   /** whoever has the same number goes about together and is of one kind; of one blood they are alike to look at too */
   clan?: number; blood?: boolean; /** which of those they are, so that no two put on the same colour */ nth?: number;
-  /** years */ age?: number;
+  /** years */ age?: number; /** a motorcyclist's helmet */ crash?: boolean;
   /** a side's colours: shirt, trim, shorts, and the number on the back */
   kit?: readonly [shirt: number, trim: number, shorts: number, number: number];
 }
@@ -343,7 +343,8 @@ export function person(seed: number, place: Place, wish: Wish = {}): Person {
     cowboy: () => set({ hat: 'cowboy', ha: F > 22 && has(0.6) ? 0xcfb988 : of(hues('2b2622:3 6b5440:3 cfc0a0:2 17181a:2')), hb: 0x2b1d14 }), bowler: () => (way === 'haredi' ? set({ hat: 'fedora', ha: 0x121214, hb: 0x1a1a1c }) : set({ hat: 'bowler', ha: of(hues('2b2018:4 17181a:3 6b5440:3 8a7a62:1')), hb: 0x141210 })), chullo: () => { const q = any(WOVEN); set({ hat: 'chullo', ha: q[0], hb: q[1], hc: q[2] }); },
     helmet: () => { const site = style === 'hivis' || style === 'work'; set(site ? { hat: 'hard', ha: any([0xe8c020, 0xeceae5, 0xe07a1c, 0x2f5f9a]) } : style === 'snow' ? { hat: 'helmet', ha: any([0x17181a, 0xeceae5, 0x5d6166, 0x8a2c29, 0x2b5580]), hb: any([0xc87a2a, 0x3a6a8a, 0x6a4a8a]) } : { hat: 'bike', ha: any([0x17181a, 0x17181a, 0xeceae5, 0xb3403a, 0x2f5f9a, 0xc3d62f]) }); },
   };
-  if (!O.bald) put[local as Cover]?.();
+  if (wish.crash) set({ hat: 'helmet', ha: any([0x17181a, 0x17181a, 0x2b2d31, 0xeceae5, 0x8a2c29, 0x2b4a7d, 0xb9bdc0, 0xc8a028]), hb: 0x0b0c0e });
+  else if (!O.bald) put[local as Cover]?.();
   // whoever covers her hair mostly covers arms and legs as well: long sleeves, and a tunic over anything tight
   if (f && !child && !wish.kit && /^(hijab|shayla|niqab)$/.test(O.hat) && has(0.94)) {
     const was = TOPS[O.top], short = !!was && was.sleeve < 0.3;
