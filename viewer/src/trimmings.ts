@@ -13,7 +13,8 @@ import { EACH, Layout, PARTS, SIGN, SKIN, faceOf, type Part, type Place } from '
 import { Lettering, REACH, TALL, WIDE, shown } from './signs';
 import { sampleLayer, type Layers } from './terrain';
 import { noiseTexture } from './noise';
-import { lampLight } from './lamplight';
+import { lampLight, thrownLight } from './lamplight';
+import { Thrown } from './thrown';
 import type { Buildings } from './facade';
 import type { WorldDoc } from './load';
 import type { Sky } from './sky';
@@ -48,11 +49,13 @@ export class Trimmings {
   private readonly screen = uniform(1).setGroup(renderGroup) as N;
   private readonly last = new THREE.Vector3(1e9, 0, 0);
   private started = false;
+  private thrown: Thrown | null = null;
 
   /** `still` works everything out at once, for pictures; otherwise a little each frame. */
   constructor(doc: WorldDoc, b: Buildings, ground: Place, solid: (x: number, z: number) => boolean, layers: Layers, private readonly sky: Sky, private readonly still = false) {
     if (!doc.buildings?.rows || !b.rows) return;
     const R = b.rows, F = b.facts, ring = doc.rings[0];
+    this.thrown = new Thrown(ring, b, doc.buildings.shop_row, sky);
     this.layout = new Layout(doc, R, F, b.stride, ground, solid);
     for (let r = 0; r < doc.buildings.shop_row; r++) {
       const o = r * EACH;
@@ -96,6 +99,7 @@ export class Trimmings {
   // -------------------------------------------------------------------------------------------------------- each frame
 
   update(camera: THREE.PerspectiveCamera, time: number): void {
+    this.thrown?.update(this.still);
     if (!this.kinds.length) return;
     const e = camera.position, night = this.sky.darkness.value > 0.02;
     this.eye.value.copy(e);
@@ -227,7 +231,8 @@ export class Trimmings {
         const s = sampleLayer(L, select(wood, select(size.x.greaterThan(size.y), at.yx, at), at).div(select(wood, float(1.1), float(1.7))), int(lay.add(0.5))), amt = select(skin.greaterThan(0.5).and(skin.lessThan(2.5)).or(skin.greaterThan(4.5)), float(0.9), float(0)).mul(smoothstep(60, 15, dist)).toVar();
         col.mulAssign(mix(vec3(1), s.tint, amt));
         rough.assign(mix(rough, s.relief.z, amt));
-        n.assign(normalize(n.add(T.mul(s.relief.x.mul(amt).mul(0.6))).sub(B.mul(s.relief.y.mul(amt).mul(0.6)))));
+        const deep = amt.mul(select(wood.or(is(SKIN.brick)), float(0.6), float(0.14))); // sills and bands are of rubbed stone or smooth render
+        n.assign(normalize(n.add(T.mul(s.relief.x.mul(deep))).sub(B.mul(s.relief.y.mul(deep)))));
         If(is(SKIN.iron), () => { rough.assign(0.48); });
         // a glazed gallery: boards to the elbow, small panes over them, a row of coloured ones at the top
         If(is(SKIN.gallery).and(ax.y.lessThan(0.5)), () => {
@@ -273,7 +278,7 @@ export class Trimmings {
         If(what.equal(S.GLOW.lamp), () => { col.assign(vec3(0.55, 0.50, 0.40)); rough.assign(0.25); emit.assign(vec3(1, 0.66, 0.34).mul(dark).mul(1.5).mul(this.screen)); });
       }
       col.mulAssign(mix(float(0.80), float(1.06), grime));
-      const lamp = lampLight(p.add(n.mul(0.6)), q.above).mul(n.y.mul(0.35).add(0.65));
+      const lamp = lampLight(p.add(n.mul(0.6)), q.above).mul(n.y.mul(0.35).add(0.65)).add(thrownLight(p, n, q.above).mul(ao));
       pN.assign(n); pR.assign(rough); pM.assign(metal); pA.assign(ao);
       pE.assign(emit.add(col.mul(oneMinus(metal)).mul(lamp)));
       return vec4(max(col, vec3(0)), 1);
@@ -308,7 +313,7 @@ export class Trimmings {
       alpha.assign(max(alpha, pane.mul(f.add(0.16))).mul(seen));
       pN.assign(n.mul(select(face.greaterThan(0), float(-1), float(1))));
       const cloth = step(10.5, id).mul(step(id, 13.5)), through = max(dot(pN.negate(), this.sky.sunDir), 0).mul(cloth);
-      pE.assign(col.mul(lampLight(p.add(pN.mul(0.5)), q.above).mul(0.8)).add(col.mul(this.sky.key).mul(through).mul(0.12)));
+      pE.assign(col.mul(lampLight(p.add(pN.mul(0.5)), q.above).mul(0.8).add(thrownLight(p, pN, q.above))).add(col.mul(this.sky.key).mul(through).mul(0.12)));
       return vec4(col, alpha);
     })();
     m.normalNode = transformNormalToView(pN);
@@ -359,7 +364,7 @@ export class Trimmings {
       emit.addAssign(vec3(1, 0.84, 0.62).mul(mist.pow(2.6)).mul(oneMinus(ink1)).mul(back2).mul(0.75).mul(S));
       emit.addAssign(ink.mul(tube).mul(neon).mul(on.mul(1.7).add(0.10)).mul(S)).addAssign(ink.mul(mist.mul(mist)).mul(neon).mul(on).mul(0.22).mul(S));
       emit.addAssign(ink.mul(ink1).mul(is(SIGN.raised)).mul(on).mul(0.35).mul(S));
-      const lamp = lampLight(p.add(n.mul(0.6)), above);
+      const lamp = lampLight(p.add(n.mul(0.6)), above).add(thrownLight(p, n, above));
       pE.assign(emit.add(col.mul(lamp))); pN.assign(n); pR.assign(rough);
       return vec4(col, 1);
     })();

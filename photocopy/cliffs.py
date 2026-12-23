@@ -362,6 +362,8 @@ def find(w) -> None:
             size = np.bincount(lab.ravel())
             size[0] = 0
             fit = size * g.cell**2 > (60 if r == 0 else 160)
+            if r == 0 and np.median(w.data["native"][0]) <= 1.2:  # a slab that leans well back is all there in a survey as fine as this, and lies better as ground
+                fit &= np.bincount(lab.ravel(), s.ravel()) > 1.45 * np.maximum(size, 1)
             if scanned.any():  # what goes on below a scanned wall is no small rock of its own
                 fit[np.unique(lab[ndimage.binary_dilation(scanned, iterations=2)])] = True
                 fit[0] = False
@@ -1060,7 +1062,7 @@ def _steps(w, first: np.ndarray, x: np.ndarray, z: np.ndarray, far: np.ndarray, 
 
 def _leave(w, face: dict, land: Grid) -> None:
     """Where the skin would be coarser than the survey is, the survey knows the mountain better, its ridges and its gullies: there it goes without, and
-    the ground of its own that is drawn there (relief.settle) wears the rock."""
+    the ground of its own that is drawn there (relief.settle) wears the rock. But of a wall that stands upright a map of heights knows nothing."""
     side, steep = 128.0, w.data["cliff_steep"]
     sums, at = [], []
     for r, wide in ((0, 48.0), (WIDE, side)):
@@ -1068,15 +1070,17 @@ def _leave(w, face: dict, land: Grid) -> None:
         k = int(round(wide / g.cell))
         n = g.n // k
         gy, gx = np.gradient(_smooth(w, r, 1), g.cell)
-        area = np.where(m, np.sqrt(1 + gx * gx + gy * gy), 0)[:n * k, :n * k].reshape(n, k, n, k).sum((1, 3)) * g.cell**2
+        add = lambda a: a[:n * k, :n * k].reshape(n, k, n, k).sum((1, 3)) * g.cell**2
+        area = add(np.where(m, np.sqrt(1 + gx * gx + gy * gy), 0))
+        lean = area / np.maximum(add(m.astype(np.float32)), 1e-6)
         j, i = np.nonzero(area > 0)
         x, z = g.cx - g.half + (i + .5) * wide, g.cz - g.half + (j + .5) * wide
-        sums.append(np.column_stack([np.full(len(i), r == 0), x, z, np.maximum(np.hypot(x, z) - wide * .7, 6), area[j, i]]))
+        sums.append(np.column_stack([np.full(len(i), r == 0), x, z, np.maximum(np.hypot(x, z) - wide * .7, 6), area[j, i], lean[j, i]]))
         at.append((j, i, k))
     q, (j, i, k) = np.concatenate(sums), at[1]
     gone = np.zeros(len(q), bool)
     reach = land.half * .93 - side / 2  # (at its own rim it settles into the ring under it)
-    far = (q[:, 0] == 0) & (np.abs(q[:, 1] - land.cx) < reach) & (np.abs(q[:, 2] - land.cz) < reach)
+    far = (q[:, 0] == 0) & ((q[:, 5] < 2.8) | bool(w.data.get("column"))) & (np.abs(q[:, 1] - land.cx) < reach) & (np.abs(q[:, 2] - land.cz) < reach)
     for _ in range(4):  # what is left out leaves more for the others
         on = ~gone
         v = np.zeros(len(q))
@@ -1124,7 +1128,7 @@ def skin(w, log=None) -> None:
     high = ndimage.gaussian_filter(ndimage.maximum_filter(np.clip((rise - 8) / 4, 0, 1).astype(np.float32), int(8 / g.cell) | 1), 2 / g.cell)
     w.data["cliff_steep"][WIDE] = (w.data["cliff_steep"][WIDE] * high).astype(np.float32)
     face[WIDE] = face[WIDE] & (high > .3)
-    if land := (w.data.get("lands") or {}).get("near"):
+    if (land := (w.data.get("lands") or {}).get("near")) and rock.stone is None:  # (what was photographed is known better than any survey from the air)
         _leave(w, face, land["grid"])
     # the middle ring's own cells are far wider than a face: keep it clear behind
     a, q = w.ground[1], w.data["sheet"]

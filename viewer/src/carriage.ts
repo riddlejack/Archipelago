@@ -7,7 +7,7 @@ import {
   Discard, Fn, If, abs, atan, attribute, cameraPosition, clamp, dFdx, dFdy, exp, float, floor, fract, fwidth, length, max, min, mix, normalize, oneMinus, positionLocal, positionWorld, property, select, sin, smoothstep, step,
   texture, transformNormalToView, vec2, vec3, vec4, vec4 as four,
 } from './nodes';
-import { lampLight } from './lamplight';
+import { lampLight, thrownLight } from './lamplight';
 import type { Surfaces } from './materials';
 import { noiseTexture } from './noise';
 import { sampleLayer, type Layers } from './terrain';
@@ -255,7 +255,7 @@ function roadMaterial(look: RoadLook, S: Surfaces, layers: Layers): THREE.MeshSt
   })();
   mat.normalNode = transformNormalToView(pN);
   mat.roughnessNode = pR;
-  mat.emissiveNode = pC.mul(lampLight(positionWorld)).add(pE);
+  mat.emissiveNode = pC.mul(lampLight(positionWorld).add(thrownLight(positionWorld, vec3(0, 1, 0), float(0)))).add(pE);
   return mat;
 }
 
@@ -319,6 +319,6 @@ function paintMaterial(S: Surfaces): THREE.MeshStandardNodeMaterial {
   })();
   mat.normalNode = transformNormalToView(vec3(0, 1, 0));
   mat.roughnessNode = pR;
-  mat.emissiveNode = pC.mul(lampLight(positionWorld)).add(smear(positionWorld, float(0.5)));
+  mat.emissiveNode = pC.mul(lampLight(positionWorld).add(thrownLight(positionWorld, vec3(0, 1, 0), float(0)))).add(smear(positionWorld, float(0.5)));
   return mat;
 }
