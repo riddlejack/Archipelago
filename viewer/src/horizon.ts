@@ -1,0 +1,78 @@
+// What the land hides. From the floor of a valley nearly everything within a hundred kilometres is behind its walls, and drawing
+// it is most of the work of a frame. From the eye, ground is looked over along a fan of rays, outward, and for every
+// distance the highest it has stood so far is kept: whatever lies further off and stays below that cannot be seen.
+//
+// It errs one way only. Rays that miss a peak hide less. The eye may move by `move` before the next look, so each stretch
+// of ground counts as that much lower, and as narrow as it would seem from there. A gap narrower than two rays (some ten
+// pixels) between two nearer hills may be missed.
+import type * as THREE from 'three/webgpu';
+
+const RAYS = 384, FROM = 40, GROW = 1.12, FAR = 180_000;
+const STEPS = Math.ceil(Math.log(FAR / FROM) / Math.log(GROW));
+/** how far the eye may move before this has to be looked at again, metres */
+export const MOVE = 1.5;
+/** ground is drawn a pixel or so off where it is */
+const SPARE = 0.002;
+
+export class Horizon {
+  private readonly high = new Float32Array(STEPS * RAYS).fill(-Infinity);
+  private readonly row = new Float32Array(RAYS);
+  private x = 0; private y = 0; private z = 0;
+  private yaw = 0; private half = 0;
+  on = false;
+
+  /** `move`: how far the eye may go before the next look. */
+  constructor(private readonly move = MOVE) {}
+
+  /** Look over the land from where `camera` is, as wide as it sees and `wider` radians more to each side. */
+  look(camera: THREE.PerspectiveCamera, height: (x: number, z: number) => number, wider = 0): void {
+    const e = camera.matrixWorld.elements, up = Math.tan((camera.fov * Math.PI) / 360), across = up * camera.aspect;
+    this.x = e[12]; this.y = e[13]; this.z = e[14];
+    this.yaw = Math.atan2(-e[8], -e[10]);
+    this.half = 0;
+    this.on = Math.abs(e[9]) < 0.75; // looking steeply up or down, every direction is in view
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
+      const vx = e[0] * sx * across + e[4] * sy * up - e[8], vy = e[1] * sx * across + e[5] * sy * up - e[9], vz = e[2] * sx * across + e[6] * sy * up - e[10];
+      if (Math.abs(vy) > 1.7 * Math.hypot(vx, vz)) this.on = false;
+      this.half = Math.max(this.half, Math.abs(turn(Math.atan2(vx, vz) - this.yaw)));
+    }
+    this.half += wider;
+    if (this.half > 1.4) this.on = false;
+    if (!this.on) return;
+    const { high, row } = this, apart = (2 * this.half) / (RAYS - 1);
+    for (let s = 0, t = FROM; s < STEPS; s++, t *= GROW) {
+      for (let r = 0; r < RAYS; r++) {
+        const a = this.yaw - this.half + r * apart;
+        row[r] = (height(this.x + Math.sin(a) * t, this.z + Math.cos(a) * t) - this.y - this.move) / t;
+      }
+      const w = Math.min(RAYS, 1 + Math.ceil(this.move / t / apart)), at = s * RAYS;
+      for (let r = 0; r < RAYS; r++) {
+        let least = Infinity;
+        for (let q = Math.max(0, r - w); q <= Math.min(RAYS - 1, r + w); q++) if (row[q] < least) least = row[q];
+        high[at + r] = s ? Math.max(high[at - RAYS + r], least) : least;
+      }
+    }
+  }
+
+  /** Is a square of the world, no higher than `top`, behind the land? */
+  hides(x0: number, z0: number, x1: number, z1: number, top: number): boolean {
+    if (!this.on) return false;
+    const dx = Math.max(x0 - this.x, 0, this.x - x1), dz = Math.max(z0 - this.z, 0, this.z - z1), near = Math.hypot(dx, dz) - this.move;
+    if (near <= FROM) return false;
+    const far = Math.hypot(Math.max(Math.abs(x0 - this.x), Math.abs(x1 - this.x)), Math.max(Math.abs(z0 - this.z), Math.abs(z1 - this.z))) + this.move;
+    const up = top - this.y + this.move, slope = up / (up > 0 ? near : far) + SPARE;
+    const s = Math.min(STEPS - 1, Math.ceil(Math.log(near / FROM) / Math.log(GROW)) - 1) * RAYS; // the last look nearer than all of it
+    let a0 = Infinity, a1 = -Infinity;
+    const mid = turn(Math.atan2((x0 + x1) / 2 - this.x, (z0 + z1) / 2 - this.z) - this.yaw);
+    for (const x of [x0, x1]) for (const z of [z0, z1]) {
+      const a = mid + turn(Math.atan2(x - this.x, z - this.z) - this.yaw - mid);
+      a0 = Math.min(a0, a); a1 = Math.max(a1, a);
+    }
+    const per = (RAYS - 1) / (2 * this.half), r0 = Math.max(0, Math.floor((a0 + this.half) * per)), r1 = Math.min(RAYS - 1, Math.ceil((a1 + this.half) * per));
+    if (r0 > r1) return false;
+    for (let r = r0; r <= r1; r++) if (this.high[s + r] <= slope) return false;
+    return true;
+  }
+}
+
+const turn = (a: number): number => a - Math.PI * 2 * Math.round(a / (Math.PI * 2));
