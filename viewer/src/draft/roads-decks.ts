@@ -107,7 +107,7 @@ export function spans(ways: Way[], walks: Road[], ground: Way[], plot: Plot, wet
 }
 
 /** Their bodies, and what world.json says of them. */
-export function decks(all: Span[], plot: Plot, field: Field): { doc: Pick<WorldDoc, 'decks' | 'bridges'>; files: Files } {
+export function decks(all: Span[], plot: Plot, field: Field, more?: (draw: Quad) => void): { doc: Pick<WorldDoc, 'decks' | 'bridges'>; files: Files } {
   const P: number[] = [], N: number[] = [], C: number[] = [], W: number[] = [], S_: number[] = [], Z: number[] = [], T: number[][] = [], out: NonNullable<WorldDoc['decks']> = [], grey = [0.36, 0.35, 0.325].map((v) => Math.round(Math.sqrt(v) * 255));
   const quad: Quad = (p, water, stuff = 2, tone = grey, size = 0) => {
     const [a, b, c, d] = p, u = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], v = [d[0] - b[0], d[1] - b[1], d[2] - b[2]], m = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(m[0], m[1], m[2]);
@@ -140,6 +140,7 @@ export function decks(all: Span[], plot: Plot, field: Field): { doc: Pick<WorldD
     for (const s of S) { const [x, z] = b.line.at(s, mid); p.push(+x.toFixed(2), +b.deck(s).toFixed(2), +z.toFixed(2), +half.toFixed(2)); }
     out.push({ p, road: b.way ? [+(-road - mid).toFixed(2), +(road - mid).toFixed(2)] : null, strips: b.way ? b.way.x.map(([a, z, use, d]) => [+(a - mid).toFixed(2), +(z - mid).toFixed(2), 0, use, d >= 0 ? 1 : 0, d <= 0 ? 1 : 0]) : [[+(-half + 0.15).toFixed(2), +(half - 0.15).toFixed(2), 0, 'foot', 1, 1]] });
   }
+  more?.(quad);
   quays(plot, quad, (x, z) => all.some((b) => b.line.near(x, z).d < Math.max(...b.side) + 0.6));
   if (!P.length) return { doc: {}, files: {} };
   // drawn in squares of the plan

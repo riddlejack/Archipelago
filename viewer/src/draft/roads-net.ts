@@ -145,7 +145,7 @@ const NONE: unknown[] = [];
 
 // ------------------------------------------------------------------------------------------------ houses, as streets see them
 
-type Side = [number, number, number, number];
+export type Side = [number, number, number, number];
 export class Houses {
   readonly sides = new Files<Side>(8);
   readonly mids = new Files<[number, number]>(32);
@@ -255,7 +255,7 @@ export function roadsOf(plot: Plot, houses: Houses, half: number): Road[] {
         const is = (f: string): boolean => flags.some((r) => holds(r) && r.values?.includes(f)), level = Number(levels.find((r) => holds(r) && r.value)?.value ?? 0);
         const q = part(p, a, b), deep = is('is_tunnel') || (level < 0 && !is('is_bridge')), n = Math.max(1, Math.round((b - a) / 12)), line = new Line(q), close: number[] = [], wide: number[] = [];
         for (let k = 0; k < n; k++) { const [x, z] = line.at(((k + 0.5) / n) * line.length); close.push(houses.close(x, z)); wide.push(houses.wide(x, z)); }
-        const mid = (v: number[]) => v.sort((c, d) => c - d)[v.length >> 1], country = mid(close) < 0.12, apart = country && mid(wide) < 0.16;
+        const mid = (v: number[]) => v.sort((c, d) => c - d)[v.length >> 1], country = mid(close) < (/^(footway|path|steps)$/.test(cls) ? 0.3 : 0.12), apart = country && mid(wide) < 0.16;
         const r: Road = {
           cls, sub: String(s.props.subclass ?? ''), name, p: q, w: 0, one, up: !deep && (is('is_bridge') || level > 0), deep, country, apart, rail, kerbed: false, x: null,
           said: new Set(said.filter(holds).map((v) => String(v.value)).filter((v) => v !== 'unknown')), seed: 0,
