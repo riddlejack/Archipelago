@@ -51,7 +51,7 @@ packages = ["photocopy", "photocopy.almanac", "photocopy.sources"]
 version = { attr = "photocopy.__version__" }
 
 [tool.setuptools.package-data]
-photocopy = ["web/**", "library/*", "library/brush/*", "library/stone/*", "library/masonry/*", "library/loose/*", "library/growth/*", "library/build/*"]
+photocopy = ["web/**", "library/**"]
 "photocopy.sources" = ["*.gz", "*.npz", "*.xz"]
 "photocopy.almanac" = ["*.xz"]
 

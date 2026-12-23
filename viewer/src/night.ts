@@ -2,9 +2,9 @@
 import * as THREE from 'three/webgpu';
 import {
   Fn, Loop, abs, asin, atan, attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, clamp, dot, exp, float, max, min, mix, normalize, oneMinus, positionGeometry, pow, renderGroup,
-  screenUV, select, sign, sin, smoothstep, sqrt, texture, time, uniform, varyingProperty, vec2, vec3, vec4,
+  select, sign, sin, smoothstep, sqrt, texture, time, uniform, varyingProperty, vec2, vec3, vec4,
 } from './nodes';
-import { place, reach, toward, type Clouds } from './clouds';
+import { laid, place, reach, toward, type Clouds } from './clouds';
 import { noiseTexture } from './noise';
 import type { Source, WorldDoc } from './load';
 
@@ -152,7 +152,7 @@ export class Night {
    */
   private curtains(): N {
     return Fn(() => {
-      const d = toward(screenUV).toVar(), sum = vec3(0).toVar(), noise = noiseTexture(), t = this.clock;
+      const d = toward(laid()).toVar(), sum = vec3(0).toVar(), noise = noiseTexture(), t = this.clock;
       const y = max(d.y, 0.012), flat = normalize(vec2(d.x, d.z).add(vec2(1e-6, 0))).mul(sqrt(oneMinus(y.mul(y)))).toVar();
       const P = this.pole, east = vec2(P.y.negate(), P.x);
       const last = reach(y, LOW * 1000).div(1000).toVar(), was = float(0).toVar();

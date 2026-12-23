@@ -35,6 +35,19 @@ def test_the_weather_of_a_month_is_about_right():
     assert np.mean(np.abs(off)) < 1.6
 
 
+def test_it_rains_where_it_rains():
+    """Stations that never report rain must not read as dry ones, and where no gauge stands somebody else must be asked."""
+    wet = lambda *at: climate.months(*at)["wet"]
+    assert wet(64.13, -21.9, 40).min() > .4 and .5 < wet(60.38, 5.33, 12).mean() < .75, "Reykjavik, Bergen"
+    assert .28 < wet(40.78, -73.97, 40).mean() < .45 and .25 < wet(35.69, 139.7, 25).mean() < .45, "New York, Tokyo"
+    assert wet(30.05, 31.2, 20).mean() < .08 and wet(-12.05, -77.04, 100).mean() < .12, "Cairo, Lima"
+    # no gauge near Kathmandu, and the model smears the Himalaya's winter snow down to it: really a tenth of January's days
+    for name, at, dry in (("Mumbai", (19.07, 72.87, 10), .1), ("Kathmandu", (27.7, 85.3, 1330), .3)):
+        assert wet(*at)[6] > .55 and wet(*at)[0] < dry, name
+    kin = wet(-4.3, 15.3, 280)
+    assert kin[6] < .15 and kin[10] > .4, "Kinshasa"
+
+
 def bare(lat, lon, when, cc="", rc="", town=.6, height=0., near=None):
     """A place with nothing known about it but where it is."""
     w = World(geo.Frame(lat, lon), when, None)

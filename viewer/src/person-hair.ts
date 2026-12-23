@@ -19,6 +19,8 @@ interface Hair {
   back?: number; hang?: number; full?: number;
   /** hair gathered behind: centre y, z and size, and how long its tail is */
   knot?: [y: number, z: number, size: number, tail: number]; part?: number;
+  /** that hair in plaits instead of a tail: how many, how far aside each begins, how long and how thick they are */
+  plaits?: [count: 1 | 2, x: number, long: number, thick: number];
   /** the locks: how they are combed, how long, how wide, how far they lift, which ones */
   comb?: Comb; len?: number; wide?: number; lift?: number; locks?: readonly Lock[];
   /** shaved from here down, as a share of the way from the crown to the edge; hair over the brow, this long */
@@ -50,6 +52,8 @@ export const HAIRS: Record<string, Hair> = {
   cornrows: { top: 0.007, side: 0.006, rough: 0 },
   braids: { top: 0.009, side: 0.009, rough: 0.001, hang: 0.25, full: 0.7, comb: 'down', wide: 0.0105, lift: 0.005, locks: P, many: 190 },
   locs: { top: 0.013, side: 0.012, rough: 0.003, hang: 0.10, full: 0.9, comb: 'down', wide: 0.0125, lift: 0.009, locks: [Lock.PLAIT, Lock.COIL], many: 200 },
+  plait: { top: 0.010, side: 0.008, rough: 0.0015, knot: [1.600, -0.105, 0.016, 0], plaits: [1, 0, 0.42, 0.0165], comb: 'tied', wide: 0.014, lift: 0.002, locks: S },
+  plaits: { top: 0.010, side: 0.008, rough: 0.0015, knot: [1.598, -0.078, 0.014, 0], plaits: [2, 0.052, 0.40, 0.0125], part: 0.0, comb: 'tied', wide: 0.014, lift: 0.002, locks: S },
   puff: { top: 0.007, side: 0.006, rough: 0.001, knot: [1.715, -0.105, 0.060, 0], comb: 'curl', len: 0.030, wide: 0.018, lift: 0.010, locks: O },
 };
 export const HAIR_NAMES = Object.keys(HAIRS);
@@ -132,18 +136,38 @@ grid(Part.HAIR, Set.HAIR, HAIR_COLS, SHELL + HANG, (m, _w, c, r, _s, o) => {
   return true;
 }, { cols: [0, 4, 8, 13, 17, 21, 26, 30, 34], rows: [0, 3, 8, 12, 16] }, { cols: [0, 9, 17, 25, 34], rows: [2, 16] });
 
-grid(Part.HAIR, Set.HAIR, 12, 9, (m, _w, c, r, _s, o) => {
+/** Down the middle of a plait: from where it is tied over the shoulder blades, and straight down from there. */
+function plaitAt(H: Hair, side: number, t: number, o: THREE.Vector3): THREE.Vector3 {
+  const [y0, z0] = H.knot!, [, x, long] = H.plaits!, y = y0 - long * t;
+  return o.set(side * lerp(x, x * 0.92, smooth(0, 0.3, t)), y, lerp(z0, HEAD_Z - 0.136, smooth(y0, 1.485, y)));
+}
+/** How thick it is there: tied off a little above its end. */
+const plaitThick = (H: Hair, t: number): number => H.plaits![3] * lerp(1.08, 0.72, t) * (1 - 0.35 * bell(t, 0.93, 0.02));
+
+// what is gathered behind, one half of it at a time: half a bun or a tail, or the whole of one plait
+grid(Part.HAIR, Set.HAIR, 6, 9, (m, _w, c, r, side, o) => {
   const H = hairs[m];
   if (!H.knot) return false;
-  const [y0, z0, size, tail] = H.knot, a = (c / 12) * PI * 2, t = r / 9, w = PI * t;
+  const [y0, z0, size, tail] = H.knot, u = side > 0 ? c / 6 : 1 - c / 6, t = r / 9;
+  if (H.plaits) {
+    // what is seen between the strands
+    const b = u * PI * 2, R = plaitThick(H, t) * 0.60 * (r === 9 ? 0.1 : 1);
+    plaitAt(H, 1, t, o.p); o.p.x += sin(b) * R; o.p.z += cos(b) * R;
+    o.n = _h.set(sin(b), 0, cos(b));
+    o.ao = 0.62; o.u = b * 0.05 + 1; o.v = t * 0.4; o.x.set(0, 1, 0); o.crease = 0;
+    o.s = { a: BONE.HEAD, b: BONE.CHEST, c: BONE.HEAD, wb: hung(o.p.y), wc: 0 };
+    return true;
+  }
+  const a = u * PI, w = PI * t;
   const y = tail ? y0 + size * 0.7 - (tail + size) * t : y0 + size * cos(w), R = tail ? size * (0.35 + 0.75 * sin(PI * t ** 0.55)) * (1 - 0.35 * t) * (r === 9 ? 0.25 : r === 0 ? 0.3 : 1) : size * sin(w);
   const z = tail ? z0 + 0.014 * bell(t, 0, 0.2) - 0.022 * sin(PI * t * 0.8) + 0.018 * t : z0, b = 1 + 0.08 * noise((a / PI) * 3, t * 6, 6, 5);
   o.p.set(sin(a) * R * b, y, z + cos(a) * R * b * 0.85);
-  o.ao = 0.9 - 0.25 * max(0, cos(a)); o.u = a * 0.13 + 1; o.v = t * (tail || 0.09); o.crease = tail ? smooth(0.7, 1, t) : 0;
+  o.n = tail ? _h.set(sin(a), r === 0 ? 0.7 : 0, cos(a)).normalize() : _h.set(sin(a) * sin(w), cos(w), cos(a) * sin(w));
+  o.ao = 0.9 - 0.25 * max(0, cos(a)); o.u = side * a * 0.13 + 1; o.v = t * (tail || 0.09); o.crease = tail ? smooth(0.7, 1, t) : 0;
   o.s = one(BONE.HEAD);
-  if (tail) o.x.set(0, 1, 0); else o.x.set(cos(a), 0.35, -sin(a)).normalize(); // a bun is wound round itself
+  if (tail) o.x.set(0, 1, 0); else o.x.set(cos(a), 0.35 * side, -sin(a)).normalize(); // a bun is wound round itself
   return true;
-}, { cols: [0, 4, 8, 12], rows: [0, 3, 9] });
+}, { cols: [0, 2, 4, 6], rows: [0, 3, 9] }, undefined, { mirror: true });
 
 // ------------------------------------------------------------------------------------------------ locks
 
@@ -174,7 +198,7 @@ function toward(H: Hair, d: THREE.Vector3, o: THREE.Vector3): number {
 /** Which way hair is combed at a place on the head: along the surface, not yet flattened onto it. */
 function combed(H: Hair, d: THREE.Vector3, p: THREE.Vector3, o: THREE.Vector3): void {
   const up = smooth(0.30, 0.80, d.y), x = p.x / 0.075;
-  if (H.comb === 'tied') { const [ky, kz] = H.knot!; o.set(-p.x, ky - p.y, kz - p.z); return; }
+  if (H.comb === 'tied') { const [ky, kz] = H.knot!, kx = (H.plaits?.[1] ?? 0) * sign(p.x); o.set(kx - p.x, ky - p.y, kz - p.z); return; }
   if (H.comb === 'part') { const s = p.x > (H.part ?? 0) ? 1 : -1; o.set(s * lerp(0.15, 1, up), lerp(-1, -0.1, up), lerp(-0.15, 0.28, up)); return; }
   if (H.comb === 'back') { o.set(x * 0.25, lerp(-0.45, 0, up), lerp(d.z > 0 ? -0.8 : -0.35, -1, up)); if (d.z < -0.6) o.set(0, -1, -0.1); return; }
   o.set(x * lerp(0, 0.35, up) + 0.22 * up, lerp(-1, -0.1, up), lerp(d.z < -0.3 ? -0.05 : -0.12, 1, up));
@@ -227,7 +251,21 @@ function lay(m: number): Float32Array {
   };
   const from = (a: number, f: number, o: THREE.Vector3): THREE.Vector3 => { const y = CROWN + (hairline(a, H.back ?? 0) - CROWN) * f; scalp(a, y, o); return o.set(o.x, y - MID, o.z - HEAD_Z).normalize(); };
 
-  if (H.knot) {
+  if (H.plaits) {
+    // three strands over and under one another, each a round of short flat locks
+    const [count, , long] = H.plaits, TURN = 0.074, HALVES = Math.round((long / TURN) * 2);
+    for (let s = 0; s < count; s++) for (let n = 0; n < 3; n++) for (let h = 0; h < HALVES; h++) for (let e = 0; e < 3; e++) {
+      const side = count === 1 ? 0 : s ? -1 : 1;
+      for (let r = 0; r < DOWN; r++) {
+        const at = (h + lerp(-0.12, 1.12, r / last)) / HALVES, t = clamp(at), w = at * HALVES * PI + (n * PI * 2) / 3, R = plaitThick(H, t);
+        plaitAt(H, side, t, _p); _p.x += sin(w) * R * 0.62; _p.z -= sin(2 * w) * R * 0.42;
+        const q = (e / 3) * PI * 2, out = _q.set(sin(q) * 0.8, 0, -cos(q)).normalize();
+        outs[r].copy(out); pts[r].copy(_p).addScaledVector(out, R * 0.50);
+      }
+      put(plaitThick(H, h / HALVES) * 1.25, 0.55 + 0.4 * rnd(k, 5));
+    }
+  }
+  if (H.knot && !H.plaits) {
     const [y0, z0, size, tail] = H.knot, n = N * (curls ? 0.5 : tail ? 0.24 : 0.20);
     for (let j = 0; j < n; j++) {
       const a0 = rnd(j, 3) * PI * 2;
@@ -347,7 +385,7 @@ mesh(Part.HAIR, Set.HAIR, LOCKS * DOWN * ACROSS, (m, _w, v, _r, _s, o) => {
   o.u = 0.5 + ((lock % 4) + 0.5 + c * flip * (plait ? 0.30 : 0.47)) * 0.125; o.v = (lock > 3 ? 0.5 : 0) + lerp(0.006, plait ? 0.49 * min(H.hang! / 0.27, 1) : 0.485, t);
   o.crease = 2 + L[q + 11] * 0.9;
   o.ao = lerp(0.72, 1, smooth(0, 0.5, t) * 0.4 + 0.6 * L[q + 11]) * (H.hang && o.p.y < 1.56 ? 0.92 : 1);
-  o.s = H.hang ? { a: BONE.HEAD, b: BONE.CHEST, c: BONE.HEAD, wb: hung(o.p.y), wc: 0 } : one(BONE.HEAD);
+  o.s = H.hang || H.plaits ? { a: BONE.HEAD, b: BONE.CHEST, c: BONE.HEAD, wb: hung(o.p.y), wc: 0 } : one(BONE.HEAD);
   return true;
 }, cards);
 /** The locks are in the texture by now; their paths need not be kept. */

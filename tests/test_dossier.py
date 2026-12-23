@@ -62,6 +62,9 @@ def test_rock_and_species(monkeypatch):
     monkeypatch.setattr(rock, "named", shut)
     assert next(iter(rock.at(37.734, -119.637)["kinds"])) == "granite"  # El Capitan
     assert next(iter(rock.at(63.53, -19.51)["kinds"])) == "basalt"  # Skógafoss
+    gorge = (31.588, -5.593)
+    assert next(iter(rock.at(*gorge)["kinds"])) == "karst" and next(iter(rock.at(*gorge, wet=.11)["kinds"])) == "limestone"  # the Todra: no rain, no karst
+    assert rock.weathered(dict(karst=.6, limestone=.4), .45) == dict(karst=.6, limestone=.4)  # Hallstatt
     assert "slate" in rock.read_words("Interbedded shale and sandstone")
     met = [k.name for k in nature.met(-2.3, 34.8, "mammals")]
     assert "Crocuta crocuta" in met[:5] and "Ursus maritimus" not in met

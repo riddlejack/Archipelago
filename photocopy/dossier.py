@@ -125,7 +125,7 @@ def _climate(w, put):
     from .sources import climate
     m = climate.months(w.frame.lat, w.frame.lon, w.origin_elevation)
     warm, wet, now = m["warm"], m["wet"], w.when.month - 1
-    w.credits["climate"] = climate.CREDIT
+    w.credits["climate"], w.credits["rain"] = climate.CREDIT, climate.RAIN
     hot, cold = int(np.argmax(warm)), int(np.argmin(warm))
     source = "NOAA weather stations"
     put("climate.warm", round(float(warm.mean()), 1), "surveyed", source, .9, detail=f"degrees over the year: {warm[hot]:.0f} in {MONTHS[hot]}, {warm[cold]:.0f} in {MONTHS[cold]}")
@@ -139,7 +139,8 @@ def _climate(w, put):
 
 def _rock(w, put):
     from .almanac import rock
-    r = rock.at(w.frame.lat, w.frame.lon)
+    from .sources import climate
+    r = rock.at(w.frame.lat, w.frame.lon, float(climate.months(w.frame.lat, w.frame.lon, w.origin_elevation)["wet"].mean()))
     if not r["kinds"]:
         return
     kinds = r["kinds"]
