@@ -92,7 +92,7 @@ class RingMesh {
       const w = vec2(xz).toVar();
       return vec3(w.x, this.heightNode(w).sub(positionLocal.y.mul(patch.z.mul(0.04).add(0.3))), w.y);
     })();
-    groundMaterial(mat, this, colour, normals(h, ring, sky, index > 0 ? afar : null), layers, marks, bed, finer, crisp, index > 0 ? stone : null, index > 0 ? afar : null, index < 3 ? grain : null);
+    groundMaterial(mat, this, colour, normals(h, ring, sky, index > 0 ? afar : null), layers, marks, bed, finer, crisp, index > 0 ? stone : null, index > 0 ? afar : null, index < 3 ? grain : null, afar);
     this.mesh = new THREE.Mesh(this.seen.geo, mat);
     this.mesh.frustumCulled = false;
     this.mesh.receiveShadow = true;
@@ -282,7 +282,7 @@ function crags(map: THREE.Texture, xz: N, n: N): N {
   return mix(lay(even), lay(odd), w).mul(vec3(2, 2, 2));
 }
 
-function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour: THREE.Texture, normal: THREE.DataTexture, L: Layers, marks: THREE.Texture | null, bed: number, finer: Relief | null, crisp: boolean, stone: Stone | null, afar: Afar | null, grain: Grain | null): void {
+function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour: THREE.Texture, normal: THREE.DataTexture, L: Layers, marks: THREE.Texture | null, bed: number, finer: Relief | null, crisp: boolean, stone: Stone | null, afar: Afar | null, grain: Grain | null, wild: Afar | null): void {
   const { half } = g.skin, cn = g.skin.classes.n;
   const uvIn = (r: Ring) => (p: N) => p.sub(vec2(r.cx - r.half, r.cz - r.half)).div(r.half * 2);
   const uvOf = uvIn(g.skin), own = uvIn(g.ring);
@@ -351,10 +351,15 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     const M = layer(chance.on ? select(dice(1).lessThan(k), other, main) : main), O = chance.on ? M : layer(other);
     const tint = mix(M.tint, O.tint, k).toVar(), rel = mix(M.rel, O.rel, k).toVar();
     const rough = mix(M.rough, O.rough, k).toVar(), hides = float(1).toVar(), turns = vec3(0).toVar();
+
+    const big = texture(noiseTexture(), p.xz.div(97)).r.sub(0.5).mul(0.22).add(texture(noiseTexture(), p.xz.div(23)).b.sub(0.5).mul(0.12)).mul(mid).add(1);
+    // (its rim gives up its finer grain in patches, so that no line shows where the next ring takes over)
+    const rim = g.index === 0 ? smoothstep(110, 10, float(half).sub(max(abs(p.x.sub(g.skin.cx)), abs(p.z.sub(g.skin.cz)))).add(texture(noiseTexture(), p.xz.div(61)).b.sub(0.5).mul(130))) : float(0);
+    const seen = texture(colour, uv.add(astray)).bias(rim.mul(2.4)).rgb.toVar(); // the colour goes with its kind of ground, whichever way that has crept
     if (grain) {
       // bare rock, and whatever is too steep to be anything else, is the stone of the place
       const is = (q: number) => step(abs(main.sub(q)), 0.5), wood = max(is(2), is(9));
-      const at = texture(noiseTexture(), p.xz.div(9)).g.sub(0.5).mul(0.1), on = max(is(6), smoothstep(0.80, 0.68, n.y.add(at)).mul(oneMinus(wood))).mul(oneMinus(laid)).toVar();
+      const at = texture(noiseTexture(), p.xz.div(9)).g.sub(0.5).mul(0.1), on = max(is(6), smoothstep(0.80, 0.68, n.y.add(at)).mul(oneMinus(wood)).mul(smoothstep(1.10, 1.02, seen.g.div(max(seen.r, 0.004))))).mul(oneMinus(laid)).toVar();
       If(on.greaterThan(0.02), () => {
         const foot = max(length(dx), length(dy)).mul(0.5).add(length(dx).min(length(dy)).mul(0.5)).toVar();
         const r = grain.lay({ p, n }, dx, dy, foot, float(0), null);
@@ -365,11 +370,6 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
         turns.assign(r.grad.sub(n.mul(dot(r.grad, n))).mul(on));
       });
     }
-
-    const big = texture(noiseTexture(), p.xz.div(97)).r.sub(0.5).mul(0.22).add(texture(noiseTexture(), p.xz.div(23)).b.sub(0.5).mul(0.12)).mul(mid).add(1);
-    // (its rim gives up its finer grain in patches, so that no line shows where the next ring takes over)
-    const rim = g.index === 0 ? smoothstep(110, 10, float(half).sub(max(abs(p.x.sub(g.skin.cx)), abs(p.z.sub(g.skin.cz)))).add(texture(noiseTexture(), p.xz.div(61)).b.sub(0.5).mul(130))) : float(0);
-    const seen = texture(colour, uv.add(astray)).bias(rim.mul(2.4)).rgb; // the colour goes with its kind of ground, whichever way that has crept
     const col = (finer ? finer.colour(p.xz, seen) : seen).mul(tint).mul(big).toVar();
     // gravel is stone, whatever little grows in it that the picture from the air has mixed with it
     col.assign(mix(col, vec3(1.06, 1, 0.90).mul(col.dot(vec3(0.3, 0.6, 0.1))), step(abs(here.sub(7)), 0.5).mul(near).mul(0.7)));
@@ -402,11 +402,13 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
       col.mulAssign(far.tint);
       up.assign(normalize(up.sub(far.grad)));
       open.mulAssign(far.open);
+    }
+    if (wild) {
       const foot = max(length(dx), length(dy)).mul(0.5).add(length(dx).min(length(dy)).mul(0.5));
       const green = smoothstep(0.82, 1.08, seen.g.div(max(seen.r, 0.004)));
-      const b = scrub(afar.climate, afar.sun, p, n, cameraPosition, foot, main, green, smoothstep(110, 260, dist).mul(smoothstep(5200, 3000, dist)));
+      const b = scrub(wild.climate, wild.sun, p, n, cameraPosition, foot, main, green, smoothstep(110, 260, dist).mul(smoothstep(5200, 3000, dist)));
       col.mulAssign(b.tint);
-      col.assign(mix(col, bushy(afar.climate).mul(texture(noiseTexture(), p.xz.div(29)).g.mul(0.9).add(0.55)), b.on));
+      col.assign(mix(col, bushy(wild.climate).mul(texture(noiseTexture(), p.xz.div(29)).g.mul(0.9).add(0.55)), b.on));
       up.assign(normalize(mix(up, b.n, b.on)));
     }
     const nn = normalize(up.add(vec3(rel.x, 0, rel.y)).add(mix(vec3(1, 0, 0), vec3(0, 0, 1), east).mul(rel.z)).sub(vec3(0, rel.w, 0)).sub(turns));
