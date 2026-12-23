@@ -158,3 +158,10 @@ def test_a_river_goes_on_under_a_station_the_map_leaves_out():
     assert len(got) == 1 and got[0]["poly"].contains(shapely.box(-1, 20, 36, 180)) and got[0]["poly"].area < 1610 * 200
     assert len(water._joined([of(-800, 0), of(35, 800)], [shapely.LineString([(-900, 500), (900, 500)])])) == 2  # two basins with a dam between
     assert len(water._joined([of(-800, 0), of(95, 800)], [line])) == 2
+
+
+def test_a_reservoir_with_a_roof_on_it_shows_no_water():
+    from photocopy.sources.overture import Feature
+    pond = lambda **tags: Feature(shapely.box(0, 0, 60, 60), dict(id="a", subtype="pond", source_tags=list(tags.items()) or None))
+    assert not water.seen(pond(natural="water", covered="yes", water="reservoir")) and not water.seen(pond(location="underground"))
+    assert water.seen(pond(natural="water", covered="no")) and water.seen(pond())

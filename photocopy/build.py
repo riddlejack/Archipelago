@@ -277,6 +277,8 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
         got = net.many(lambda j: overture.query(j[1], fr, j[2], idx), jobs, 6)
         w.data["near"] = {j[1]: g for j, g in zip(jobs, got) if j[0] == "near"}
         w.data["mid"] = {j[1]: g for j, g in zip(jobs, got) if j[0] == "mid"}
+        for scope in ("near", "mid"):
+            w.data[scope]["water"] = [f for f in w.data[scope]["water"] if water.seen(f)]
         w.credits["overture"] = overture.CREDIT
         w.data["peaks"] = _peaks(w, overture.query("land", fr, far, idx, ("peak", "volcano")))
         log(f"map: {len(w.data['near']['building'])} buildings near, {len(w.data['mid']['building'])} within {mid / 1000:.0f} km, {len(w.data['near']['segment'])} road pieces")
