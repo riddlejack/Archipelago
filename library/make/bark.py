@@ -84,13 +84,13 @@ def _spot(X, Y, x, y, a, b):
 
 
 def coconut(rng, X, Y, W, H):
-    """Scars of fallen leaves: broad crescents that go most of the way round, each with a sharp upper lip and a hollow under it,
+    """Scars of fallen leaves: broad crescents that go most of the way round, each with a worn upper lip and a hollow under it,
     unevenly spaced, cracked upright."""
     wave = (_noise(rng, W, H, 2, 1, 3) - .5) * .026 + (_noise(rng, W, H, 5, 2, 3) - .5) * .016
     whole = np.clip((_noise(rng, W, H, 5, 7, 3) - .34) / .22, .12, 1)  # no scar can be followed all the way round
     n = 12
     gaps = np.cumsum(rng.uniform(.45, 1.55, n)); gaps = gaps / gaps[-1]
-    height, dark = np.zeros((H, W)), np.zeros((H, W))
+    height, dark = np.full((H, W), .40), np.full((H, W), .12)  # between two scars, bare stem
     v = (Y + wave) % 1
     for i in range(n):
         lo, hi = gaps[i - 1] if i else 0, gaps[i]
@@ -98,9 +98,10 @@ def coconut(rng, X, Y, W, H):
         dx = np.abs((X - x0 + .5) % 1 - .5) * 2
         q = (v - lo - .035 * (dx**2 - .3)) / (hi - lo)
         m = (q >= 0) & (q < 1)
-        lip = np.exp(-((q - .93) / .05) ** 2) * (.55 + .45 * _noise(rng, W, H, 9, 1, 3))
-        height = np.where(m, .42 + .20 * q + .28 * lip * whole, height)
-        dark = np.where(m, np.exp(-((q - .04) / .07) ** 2) * .5 * whole, dark)
+        lip = np.exp(-((q - .84) / .09) ** 2) * (.55 + .45 * _noise(rng, W, H, 9, 1, 3))
+        worn = np.clip((1 - q) / .12, 0, 1) ** .7  # weather has rounded it off
+        height = np.where(m, .42 + (.17 * q + .24 * lip * whole) * worn, height)
+        dark = np.where(m, np.exp(-((q - .05) / .10) ** 2) * .26 * whole, dark)
     # cracked upright from scar to scar, coarser under each lip, and frayed
     crack = _noise(rng, W, H, 60, 7, 4)
     cracks = np.clip((.36 - crack) / .22, 0, 1) ** 1.5 * (.25 + .75 * _noise(rng, W, H, 5, 9, 3))
@@ -334,7 +335,7 @@ def beech(rng, X, Y, W, H):
 
 # how, metres across and up, metres from its lowest to its highest, its usual colour
 DRAWN = dict(elm=(elm, (1.4, 2.8), .026, (.25, .235, .21)), honey_locust=(honey_locust, (1.2, 2.4), .016, (.23, .20, .165)),
-             coconut=(coconut, (.95, .95), .022, (.27, .245, .20)), aspen=(aspen, (1.0, 2.0), .008, (.52, .50, .42)), birch=(birch, (.9, 1.8), .014, (.66, .63, .57)), white_poplar=(white_poplar, (.5, 1.0), .004, (.46, .47, .40)),
+             coconut=(coconut, (.95, .95), .015, (.27, .245, .20)), aspen=(aspen, (1.0, 2.0), .008, (.52, .50, .42)), birch=(birch, (.9, 1.8), .014, (.66, .63, .57)), white_poplar=(white_poplar, (.5, 1.0), .004, (.46, .47, .40)),
              plane_flaking=(plane, (1.0, 2.0), .006, (.36, .34, .25)), beech=(beech, (1.1, 2.2), .006, (.24, .24, .21)), baobab=(baobab, (3.4, 6.8), .03, (.37, .33, .30)), boots=(boots, (1.2, 2.4), .05, (.30, .25, .19)), sequoia=(sequoia, (1.6, 3.2), .055, (.33, .19, .12)))
 
 
