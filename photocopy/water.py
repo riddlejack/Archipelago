@@ -687,9 +687,9 @@ def fill(w) -> None:
         if bars is not None:  # a flat of stones lies hardly above the water, and rises from it unevenly
             low = _spread(lev, both) + .03 + np.minimum(dl, 14) * .03 + .05 * _rough(g, bars.shape).clip(-1, 2)
             G = np.where(bars & ~both & (G < low + 1.2), np.clip(G, low, low + .05 * np.minimum(dl, 12)), G)
-        if line is not None:  # and the ground crosses the water where the line does
+        if line is not None:  # and the ground crosses the water where the line does; a quay near by stays sheer
             low = L + np.maximum(-out_ * g.cell, .02) * np.clip(s, .06, 1.5) * (1 if r else 1.6)
-            G = np.where(line & ~both & ~air, np.where(G < L + .02, low, np.minimum(G, low)), G)
+            G = np.where(line & ~both & ~air, np.where(G < L + .02, low, np.where((s < .8) | (r > 0), np.minimum(G, low), G)), G)
         bed = lev - np.maximum(deep, .03)
         w.ground[r] = np.where(both, np.where(sea, np.minimum(bed, np.where(d < 60, G, bed)), np.minimum(bed, G)), G).astype(np.float32)
         levels[r], wets[r], flows[r], seas[r] = np.where(both, lev, 0), wet, (fx, fz), sea
