@@ -529,11 +529,11 @@ export class App {
    *  eye, or a phone, opens nearly all the way and lets the few patches of sun go pale. By night it is the lamps that say how
    *  dark it is, and an eye among bright windows and lit boards closes for them, so that they are the brightest thing there and the street is not. */
   private async meter(): Promise<void> {
-    const { over, bright } = await this.finish.meter(this.renderer).catch(() => ({ over: 0, bright: 1 }));
+    const { over, best } = await this.finish.meter(this.renderer).catch(() => ({ over: 0, best: 0 }));
     const dark = this.sky.darkness.value as number;
     // where something bright is in view, what is dark beside it stays so; deep in a wood there is nothing to be dark beside
-    this.beside = THREE.MathUtils.smoothstep(bright, 0.04, 0.2);
-    this.wide = 2 ** (Math.min(3.4, Math.max(-0.35, -0.5 * over, -0.85 * over - 0.5 + 0.9 * (1 - this.beside))) * (1 - dark) + Math.min(0, Math.max(-1.6, -0.6 * over)) * dark);
+    this.beside = THREE.MathUtils.smoothstep(best, -2.4, -1.5);
+    this.wide = 2 ** (Math.min(3.4, Math.max(-0.35, -0.5 * over, -0.85 * over - 0.5 + 0.6 * (1 - this.beside))) * (1 - dark) + Math.min(0, Math.max(-1.6, -0.6 * over)) * dark);
   }
 
   /** A picture to keep, at any size: every pixel drawn in full `samples` times over, each time a part of a pixel aside, and the
@@ -632,7 +632,7 @@ export class App {
     this.exposure.value.copy(this.sky.balance).multiplyScalar(this.sky.exposure * this.eye);
     this.besideNow += (this.beside - this.besideNow) * (this.posing ? 1 : 0.035);
     this.finish.opened.value = Math.log2(Math.max(1, this.eye)) * this.besideNow;
-    this.opened.value = 1 + (Math.min(3.4, Math.max(1, this.eye) ** 1.2) - 1) * this.besideNow;
+    this.opened.value = 1 + (Math.min(5, Math.max(1, this.eye) ** 1.2) - 1) * this.besideNow;
     // where everything stands is worked out once a frame, and not again for each shadow map and mirror
     this.scene.updateMatrixWorld();
     this.scene.matrixWorldAutoUpdate = false;
