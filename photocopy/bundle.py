@@ -329,8 +329,8 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
     doc["ocean"] = dict(level=round(-w.origin_elevation, 2)) if w.data.get("ocean") else None
     if w.data.get("bridges"):
         doc["decks"] = bridges.pack(w)
-        if held := _spans(w, W):
-            doc["bridges"] = held
+    if held := _spans(w, W):  # bridges, and things told in parts
+        doc["bridges"] = held
     doc["roads"], doc["traffic"] = asdict(lanes.look(w)), lanes.facts(w)
     doc["streets"], doc["things"], doc["labels"] = _streets(w), _things(w), _labels(w)
     doc["peaks"] = [dict(name=p["name"], x=round(p["x"], 1), y=round(p["y"], 1), z=round(p["z"], 1), elevation=p.get("elevation")) for p in w.data["peaks"]]

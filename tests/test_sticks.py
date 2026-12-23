@@ -61,6 +61,7 @@ def test_thin_ones_count_only_beside_a_post():
     post = dict(a=[3, 0, 0], b=[3, 2, 0], r=[.09, .08])
     stalks = [dict(a=[9 + k * .1, 0, 0], b=[9, 1, .3], r=[.02, .02]) for k in range(3)]
     assert sticks._built([rail, *stalks, post]) == [True, False, False, False, True]
+    assert sticks._built([rail, post | dict(stands=False)]) == [False, False]
 
 
 def test_a_post_behind_a_beam_is_one_post():
