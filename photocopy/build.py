@@ -17,7 +17,7 @@ import numpy as np
 import shapely
 from scipy import ndimage
 
-from . import __version__, above, bigwall, bridges, cliffs, close, coast, column, dossier, drywall, embank, falls, flora, fronts, garden, geo, infill, kerbside, library, life, net, paving, plants, quays, relief, roads, shelf, ships, solid, spans, stairs, strata, surface, talus, touches, trees, upright, views, water
+from . import __version__, above, bigwall, bridges, cliffs, close, coast, column, dossier, drywall, elevated, embank, falls, flora, fronts, garden, geo, infill, kerbside, library, life, net, paving, plants, quays, relief, roads, shelf, ships, solid, spans, stairs, strata, surface, talus, touches, trees, upright, views, water
 from . import buildings as B
 from .almanac import nature
 from .raster import Grid, fill
@@ -589,7 +589,7 @@ def _trees(w: World):
     built = [surface.rasterize([(p.buffer(0.8 if r == 0 else 0), v) for p, v in foot], g, all_touched=r == 0) > 0 for r, g in enumerate(w.grids[:2])]
     # what a laser saw over a bridge or far out on the water is a deck, its cables and the ships beneath
     decks = [(b.outline.buffer(5 + np.clip((b.y - b.low).max() / 5, 0, 13)), 1) for b in w.data.get("bridges") or [] if b.outline is not None and (b.y - b.low).max() > 4]
-    decks += [(q, 1) for b in w.data.get("bridges") or [] for q in spans.feet(b)]
+    decks += [(q, 1) for b in w.data.get("bridges") or [] for q in spans.feet(b)] + [(q, 1) for q in elevated.over(w)]
     houses = ndimage.gaussian_filter(built[1].astype(np.float32), 5)
     for r, g in enumerate(w.grids[:2]):
         wet = (w.data.get("wet") or {}).get(r)
@@ -1168,6 +1168,7 @@ def build(w: World, log=None) -> World:
     w.data["lay"] = {r: w.ground[r].copy() for r in (1, 2) if r < len(w.ground)}
     stairs.climb(w)
     stairs.doorstep(w)
+    elevated.find(w)
     bridges.split(w.data["near"])
     bridges.find(w)
     surface.fit_roads(w.data["near"].get("segment", []), w.data["near"].get("building", []), w.place.get("cc"))
@@ -1176,6 +1177,7 @@ def build(w: World, log=None) -> World:
     embank.lay(w)
     embank.afar(w)
     bridges.lay(w)
+    elevated.lay(w)
     cliffs.find(w)
     water.cut_banks(w)
     drywall.lay(w)

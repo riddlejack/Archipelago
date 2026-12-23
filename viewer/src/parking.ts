@@ -18,7 +18,7 @@ const KERB = 0.12;
 export function parking(roads: Roads, ground: Ground, pick: Pick): Slot[] {
   const look = { ...PLAIN, ...roads.doc.traffic }, rules = { junction: 5, crossing: 5, hydrant: 4, stop: 12, driveway: 1, hill: false, ...look.rules }, out: Slot[] = [];
   const keepOff = new Cells<{ x: number; z: number; r: number }>(32), track = new Cells<[number, number, number, number, number]>(8), steps = new Map<Road, number[]>();
-  for (const [k, x, , z] of roads.doc.things) if (k === 'hydrant' || k === 'stop') keepOff.add(x, z, { x, z, r: k === 'stop' ? rules.stop : rules.hydrant });
+  for (const [k, x, , z] of roads.doc.things) if (k === 'hydrant' || k === 'stop' || k === 'column') keepOff.add(x, z, { x, z, r: k === 'stop' ? rules.stop : k === 'column' ? 0.6 : rules.hydrant });
   for (const p of [...roads.lanes, ...roads.turns]) for (let i = 0; i < p.n; i++) {
     const j = Math.min(i, p.n - 2), thin = ('use' in p ? p.use === 'cycle' : p.two) ? 0.6 : 0;
     track.add(p.x[i], p.z[i], [p.x[i], p.z[i], p.x[j + 1] - p.x[j], p.z[j + 1] - p.z[j], thin]);

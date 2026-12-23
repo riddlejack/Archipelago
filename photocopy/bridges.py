@@ -184,11 +184,11 @@ def _straight(g) -> list:
 
 def _sources(w):
     """The outlines of bridges and the lines that cross them."""
-    near = w.data["near"]
+    near, own = w.data["near"], w.data.get("elevated_own") or ()  # (an elevated railway is elevated.py's)
     outlines, extra = [], []
     decks = shapely.union_all([f.geom for f in near.get("infrastructure", []) if f.props.get("class") in ("bridge", "viaduct", "aqueduct") and f.geom.geom_type in ("Polygon", "MultiPolygon")])
     for f in near.get("infrastructure", []):
-        if f.props.get("subtype") != "bridge":
+        if f.props.get("subtype") != "bridge" or f.props["id"] in own:
             continue
         t = _tags(f)
         if f.props.get("class") == "bridge_support" and f.geom.intersection(decks).area > .25 * f.geom.area:
@@ -198,7 +198,7 @@ def _sources(w):
                 outlines += [(shapely.make_valid(q), f.name, {**t, "class": f.props.get("class")}) for q in getattr(f.geom, "geoms", [f.geom]) if q.area > 6]
         elif f.geom.geom_type == "LineString" and f.geom.length > 3:
             extra.append((f.geom, f.name, {**t, "class": f.props.get("class")}))
-    lines = [f for f in near.get("segment", []) if f.geom.geom_type == "LineString" and f.geom.length > .5 and on_bridge(f)]
+    lines = [f for f in near.get("segment", []) if f.geom.geom_type == "LineString" and f.geom.length > .5 and on_bridge(f) and f.props["id"] not in own]
     return outlines, extra, lines
 
 

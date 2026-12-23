@@ -12,7 +12,7 @@ import numpy as np
 import shapely
 from PIL import Image
 
-from . import __version__, bigwall, boats, bridges, buildings, calm, cliffs, close, column, dress, facing, floor, folk, geo, lanes, library, life, paving, plants, relief, squeeze, stones, surface, tufts, unfold, upright, water
+from . import __version__, bigwall, boats, bridges, buildings, calm, cliffs, close, column, dress, elevated, facing, floor, folk, geo, lanes, library, life, paving, plants, relief, squeeze, stones, surface, tufts, unfold, upright, water
 from .build import BUNDLE, World
 from .photo import zone
 from .raster import Grid
@@ -223,6 +223,7 @@ def _things(w: World) -> list:
         k = POINTS.get(f.props.get("class"))
         if k and f.geom.geom_type == "Point" and g.contains(f.geom.x, f.geom.y, 3):
             out.append([k, round(f.geom.x, 2), round(float(w.height(f.geom.x, f.geom.y)[0]), 2), round(f.geom.y, 2)])
+    out += [["column", round(x, 2), round(float(w.height(x, z)[0]), 2), round(z, 2)] for x, z in elevated.columns(w) if g.contains(x, z, 3)]
     return out
 
 
@@ -353,6 +354,8 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
     doc["folk"] = folk.describe(w)
     if on := boats.pack(w, doc["folk"]):
         doc["boats"] = on
+    if on := elevated.pack(w):
+        doc["elevated"] = on
     doc["receipt"] = w.receipt
     doc["credits"] = [dict(name=n, url=u) for n, u in w.credits.values()]
     (W.out / "world.json").write_text(json.dumps(doc, separators=(",", ":"), ensure_ascii=False))
