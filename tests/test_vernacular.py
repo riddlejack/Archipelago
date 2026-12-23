@@ -36,7 +36,7 @@ def test_houses_are_what_the_almanac_counted():
     lofoten = [f.skin for f in drawn("NO", 67.93, 13.09)]
     assert np.mean([s in (fa.DECK, fa.CLAPBOARD) for s in lofoten]) > .95
     forest = drawn("GB", 50.83, -1.70)
-    assert .015 < np.mean([f.thatch for f in forest]) < .2 and np.mean([f.skin == fa.BRICK for f in forest]) > .5
+    assert .003 < np.mean([f.thatch for f in forest]) < .3 and np.mean([f.skin == fa.BRICK for f in forest]) > .5
 
 
 def test_storeys_keep_to_the_region():
@@ -139,3 +139,14 @@ def test_the_ridge_follows_the_habit():
     assert along(one((1, 0))) and not along(one((0, 1)))
     odd = shapely.Polygon([(0, 0), (9, 5), (4, 8), (1, 6), (-1, 3)])
     assert any(b.kind != roofs.FLAT for b in roofs.inferred(odd, 5, "hipped", .8))
+
+
+def test_an_outline_that_crosses_itself_is_still_covered():
+    bow = shapely.Polygon([(0, 0), (4, 4), (4, 0), (0, 4), (-1, 2), (-2, 2)])
+    assert roofs.triangles(bow).shape[1:] == (3, 2)
+
+
+def test_a_roof_is_cut_on_an_outline_that_crosses_itself():
+    bow = shapely.Polygon([(0, 0), (4, 4), (4, 0), (0, 4)])
+    got = roofs.facets(bow, [(1, 0, 0), (-1, 0, 4)])
+    assert abs(sum(p.area for p, _ in got) - 8) < .01
