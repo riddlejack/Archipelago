@@ -33,6 +33,7 @@ One command turns a photo, or a bare latitude and longitude, into a folder any s
 | `houses.py` | what somebody who has looked says of a house, in plain words (`WORDS`), before photo, map and region; and the sheet that lays a photo's fronts flat to be looked at |
 | `once.py` | old houses in the row's own height on the lot of a tower that an old photo shows was not there yet |
 | `facing.py` | which material of the library each wall, roof and column is laid in, by country, age, kind and colour; adds 16 numbers to each building's record (MATERIALS.md) |
+| `victorian.py` | rows of narrow wooden houses built to one plan: finds the rows, gives each house of one its bay, porch, stair, gable or cornice, and a turret on the corner. A family takes part with `row_front` (San Francisco's three) |
 | `vernacular.py` | which kinds of house stand where, finer than countries: 75 regions, the houses they are known by, how wide a house in a row is. `Counted` leans every mix toward what the almanac counted there (walls, thatch, floors); nothing counted is written here. To make a region look right, edit this table |
 | `carpentry.py` | what a region adds to a plain house, as geometry: posts and decks over the water, corner boards, half-timbering, jetties, porches, front stairs, thatch and ridges |
 | `rooftops.py` | what stands on roofs, by place and age: covers, stair heads, plant rooms, tanks, condensers, aerials, washing. Twelve numbers a thing, drawn by the viewer |

@@ -20,7 +20,7 @@ import shapely
 from scipy.spatial import cKDTree
 
 from . import carpentry, facades as fa, fronts
-from . import geo, once, roofs, rooftops, vernacular
+from . import geo, once, roofs, rooftops, vernacular, victorian
 from . import houses as told_of
 from .facades import linear
 from .roofs import FLAT, Block, facets, rings, triangles
@@ -86,6 +86,7 @@ class Job:
     posts: list = field(default_factory=list)  # lines of them: x, z and the ground
     deck: object | None = None
     rail: list = field(default_factory=list)  # the deck's open sides
+    plan: dict | None = None  # what a house shares with its row (victorian.py)
 
 
 OWN = 390.0  # how far along a moulding lies when it means: of the stone of the wall behind it (facade.ts)
@@ -323,6 +324,14 @@ def shape(j: Job, rng) -> tuple[list[Block], bool]:
         x, z, y, cell = j.laser
         if len(y) >= 10:
             return roofs.measured(j.poly, x, z, y, cell, j.ground), True
+    if j.plan and j.plan["top"] == "gable":  # one ridge from the street to the back
+        R = rings(j.poly)[0]
+        k = int((j.edges[:, 0] == FRONT).argmax())
+        d = R[(k + 1) % len(R)] - R[k]
+        wide = math.hypot(*d)
+        d, s, eave = d / wide, 2 * j.rise / wide, j.ground + j.height
+        a, b = float(R[k] @ d), float(R[k] @ d) + wide
+        return [Block(j.poly, [(s * d[0], s * d[1], eave - s * a), (-s * d[0], -s * d[1], eave + s * b)], roofs.GABLE)], j.plan["surveyed"]
     kind = {"gambrel": "gabled", "saltbox": "gabled", "half_hipped": "hipped", "onion": "dome", "sawtooth": "flat", "spherical": "dome"}.get(j.shape, j.shape)
     if kind is None:
         kind = f.kind if rng.random() < f.pitched and j.poly.area < 1400 and j.height < 26 else "flat"
@@ -496,6 +505,10 @@ def stand(j: Job, M: Mesh, blocks: list[Block], rng):
                     for a in range(len(ts) - 1):
                         M.upright(pts[a], pts[a + 1], foot, ys[a], ys[a + 1], BLANK)
                     continue
+                if j.plan and int(face) == FRONT and j.plan["top"] != "corner":
+                    out[-1] = 0.0 if flat else j.plan["deep"] + .2
+                    victorian.front(replace(j, plan={**j.plan, "rise": float(max(ys) - eave)}), M, p, q, d, L, foot, eave, room)
+                    continue
                 g = storeys(f, ground, eave, crown, j.floors if len(main) < 3 else None)
                 open_walls[i] = (foot, ys[0], ys[-1])
                 _wall(j, M, b, p, q, d, L, pts, ts, ys, g, int(face), foot, k, t0 * E[2][k], style, rng, beside, room)
@@ -506,6 +519,8 @@ def stand(j: Job, M: Mesh, blocks: list[Block], rng):
     if near:
         if j.floor is not None:
             carpentry.posts(M, j, TIMBER, BLANK if f.skin in (fa.DECK, fa.CLAPBOARD) else TIMBER)
+        if j.plan and j.plan["top"] == "corner":
+            victorian.turret(j, M, foot, j.ground + j.height)
         _above(j, M, blocks, main, rng)
 
 
@@ -523,7 +538,7 @@ def _wall(j, M, b, p, q, d, L, pts, ts, ys, g, face, foot, k, along, style, rng,
     if tall and n and f.wall == fa.PUNCHED:  # it is seen from all round, and built the same all round
         n = 0 if face == SIDE and style["chance"][5] < 0.2 and beside > -1e8 and L < 14 and not step_ else n
     elif face == SIDE and f.wall == fa.PUNCHED and j.near:
-        n = 0 if style["chance"][5] < 1 - f.sides and (beside > -1e8 or room < 3.5) else max(1, round(L / (f.bay * 1.5))) if n else 0
+        n = 0 if style["chance"][5] < 1 - f.sides and (beside > -1e8 or room < (1.2 if j.height > 14 else 3.5)) else max(1, round(L / (f.bay * 1.5))) if n else 0
     low = door = mask = dress = shop = units = 0
     door = -1
     if street and n:
@@ -1044,6 +1059,17 @@ def _laser(w, poly, mean, height, near, tall=False):
     return (X[ok].astype(np.float64), Z[ok].astype(np.float64), y[ok].astype(np.float64), g.cell), med
 
 
+def _steep(laser) -> bool:
+    """Whether most of the roof the laser saw slopes as a gable does, more than one in two."""
+    x, z, y, cell = laser
+    i, k = np.round((x - x.min()) / cell).astype(int), np.round((z - z.min()) / cell).astype(int)
+    g = np.full((k.max() + 2, i.max() + 2), np.nan)
+    g[k, i] = y
+    fall = np.hypot(g[:-1, 1:] - g[:-1, :-1], g[1:, :-1] - g[:-1, :-1]) / cell
+    fall = fall[np.isfinite(fall)]
+    return len(fall) > 12 and .45 < float(np.median(fall)) < 2 and float(np.mean((fall > .35) & (fall < 2))) > .55
+
+
 def _relief(w, poly) -> np.ndarray:
     """The ground under a building, at points a few metres apart."""
     x0, z0, x1, z1 = poly.bounds
@@ -1241,6 +1267,10 @@ def raise_all(w, log) -> None:
                 floors = known.storeys(home, poly.area, count > 70 and beside > 1, np.random.default_rng(seed + 9))
                 floors = min(floors, 3) if lone or apart else floors
             fam = fa.choose(p, p.get("whole") or guess or seen or (floors * 2.9 + .5 if home else 8), poly.area, where, rng, block, bool(lone), bool(count > 160), year, quay if near and shore and shore(xy[:, 0], xy[:, 1])[0].min() < 9 else home, known.lean, max(0.0, mean - base))
+            if fam.steep and where == "sf" and laser and not p.get("facade_material") and _steep(laser):
+                fam = fa.FAMILIES[fam.steep]
+            if fam.skin == fa.CLAPBOARD and (guess or seen or 0) > 16.5:  # nobody frames six floors in timber boards
+                fam = replace(fam, skin=fa.STUCCO, corners=0.0)
             if not home or known.roofs:
                 fam = vernacular.roofed(fam, known, guess or seen or 8, w.place.get("cc") or "", np.random.default_rng(seed + 11))
             fam = known.painted(fam, "flats" if poly.area > 420 else "house", seed)
@@ -1290,6 +1320,8 @@ def raise_all(w, log) -> None:
         for i, e in zip(close, _surroundings(w, [(jobs[i].poly, jobs[i].ground + jobs[i].height) for i in close])):
             jobs[i].edges = e
     shops = _shops(w, jobs, close)
+    if planned := victorian.plan(w, jobs, pairs):
+        w.note("wooden row fronts", "invented", "", f"{planned:,} narrow houses: outline, eaves and ridge are the map's and the laser's; bay, porch, stair, carving and paint are a builder's of the time, one plan to a row")
     log(f"raising {len(jobs)} buildings ({where})")
     mesh = assemble(jobs, keys)
     if mesh:
@@ -1339,7 +1371,7 @@ def raise_all(w, log) -> None:
     w.data["faces"] = [names[s[0]] for s in mesh["spans"]] if mesh else []  # for what they are faced with (facing.py)
     w.data["towers"] = mesh.pop("towers", {})  # for a photo to measure (fronts.towers)
     stands = [i for i, j in enumerate(jobs) if not j.tags.get("bridge") and not keys[i].startswith("terrace wall/")]  # a bridge has air under it, and is in w.data["bridges"]; a terrace wall is ground
-    w.data["footprints"] = [(jobs[i].poly, jobs[i].height, jobs[i].near) for i in stands]
+    w.data["footprints"] = [(jobs[i].plan["stands"] if jobs[i].plan else jobs[i].poly, jobs[i].height, jobs[i].near) for i in stands]
     w.data["footprint_keys"] = [keys[i] for i in stands]
     w.data["footprint_laser"] = {keys[i] for i in stands if jobs[i].laser is not None}  # their roofs were measured: no photo knows better
 
