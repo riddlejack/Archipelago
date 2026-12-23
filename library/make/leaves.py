@@ -430,7 +430,7 @@ def sprig(sp: dict, rng) -> Mesh:
     parts = [rod([line(t) for t in np.linspace(0, .94, 7)], np.linspace(k.get("twig", .010), k.get("twig", .010) * .5, 7), sp["twig"], 4)]
     for i in range(n):
         t = .06 + .88 * (i + rng.uniform(.2, .8)) / n
-        a = i * 2.39996 + rng.normal(0, .3)
+        a = i * 2.39996 + rng.normal(0, .3) if not sp.get("ranks") else (i % 2) * math.pi + rng.normal(0, .16)  # in two flat rows, where the kind has them so
         o = k.get("open", .9) * rng.uniform(.7, 1.25) * (1 if i < n - 1 else .1)
         d = np.array([math.cos(o), math.sin(o) * math.cos(a), math.sin(o) * math.sin(a) * .7 - k.get("hang", .1)])
         m = kinds[i % 3]
@@ -537,7 +537,7 @@ def _spray(sp: dict, rng, closer: float = 1) -> Spray:
         curve = rng.normal(0, S.get("curve", .55), 3) * [1, 1, .5]  # no shoot is a ruler
         for j in range(n):
             t = (j + 1) / n
-            d = unit(d + rng.normal(0, S.get("crook", .06), 3) * [1, 1, .8] + np.array([0, lean, -droop * (.4 + 1.2 * t)]) * L / n * 1.6 + curve * L / n)
+            d = unit(d + rng.normal(0, S.get("crook", .11), 3) * [1, 1, .8] + np.array([0, lean, -droop * (.4 + 1.2 * t)]) * L / n * 1.6 + curve * L / n)
             q = path[-1] + d * L / n
             dirs.append(d)
             run += L / n
@@ -570,7 +570,7 @@ def _spray(sp: dict, rng, closer: float = 1) -> Spray:
             x = unit(np.cross(dirs[i], [0, 0, 1]))
             d = dirs[i] * math.cos(a) + unit(x * s + np.cross(x, dirs[i]) * rng.normal(.10, depth * 1.8)) * math.sin(a)
             L = S.get("side", .44) * (S.get("shape", .55) + (1 - S.get("shape", .55)) * math.sin(math.pi * min(1, .25 + .75 * t))) * (1.15 - .55 * t) * rng.uniform(.55, 1.25)
-            p2, d2 = grow(main[i], d, L, sp.get("thick", .0046) * .6, 1, S.get("clear", .22))
+            p2, d2 = grow(main[i], d, L, sp.get("thick", .0046) * .6, 1, S.get("clear", .14))
             for j in range(S.get("sub", 0)):
                 u = rng.uniform(.25, .85)
                 e = d2[int(u * len(d2))]

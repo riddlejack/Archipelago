@@ -475,6 +475,9 @@ export class App {
     camera.updateProjectionMatrix();
     const flows = this.water.hold;
     this.water.hold ??= performance.now() / 1000; // all of it at one moment, or falling water is a smear
+    const patience = this.trees.patience;
+    this.trees.patience = Math.max(patience, 4);
+    this.trees.update(camera, true);
     try {
       for (let n = 0; n < samples; n++) {
         await new Promise((r) => requestAnimationFrame(r));
@@ -489,6 +492,8 @@ export class App {
       g.putImageData(im, 0, 0);
     } finally {
       this.water.hold = flows;
+      this.trees.patience = patience;
+      this.trees.update(camera, true);
       this.busy = this.posing = false;
       this.temporal?.reset();
       this.resize();

@@ -100,6 +100,8 @@ export class Trees {
   took: number[] = [];
   /** how far a middling tree keeps all its leaves, and how far it stays a tree and not a picture of one, metres */
   reach: [number, number] = [48, 100];
+  /** 1 for a moving picture. More for a still, which may take its time: that many times the leaves, and trees stay trees further off */
+  patience = 1;
   data!: Float32Array; // x y z h  crown(-mirrored) slot seed spin  r g b crowd
   private facing!: Float32Array; // per tree: its species' spray count, its size, how far it stays a tree
   private tiles!: Float32Array; // per square of ground: first tree, end, middle, radius
@@ -433,7 +435,7 @@ export class Trees {
     m.colorNode = vec4(col, 1);
     m.metalnessNode = float(0);
     m.roughnessNode = mix(float(0.92), float(0.58), gloss.mul(leaf)); // the sky in the leaves' wax
-    m.aoNode = shaded(mix(occ, pow(occ.max(0.001), 1.7), leaf), leaf, 0.015); // among leaves the shade is several times darker than the sun
+    m.aoNode = shaded(mix(occ, pow(occ.max(0.001), 1.25), leaf), leaf, 0.12); // among leaves the shade is several times darker than the sun, but never black: light comes through every leaf and off the ground
     m.emissiveNode = col.mul(occ).mul(lampLight(positionWorld, up.mul(14))); // `up`: 0 at the foot, 1 at the top, of a tree of usual height
     const glow = seen(col).mul(through).mul(leaf);
     m.setupLightingModel = () => new CrownLight(sky, mix(col, col.mul(SUNNY), leaf), glow, gloss.mul(leaf), front, back.mul(smoothstep(0, 0.42, occ))) as never;
@@ -527,7 +529,7 @@ export class Trees {
   /** How much of the far pictures' sheet each kind has: a wood's own trees large, the few that stand here and there small. */
   private share(): { at: number; tall: number }[] {
     const many = new Float64Array(this.present.length), d = this.data;
-    for (let i = 0; i < d.length; i += 12) many[Math.floor(d[i + 5] / ROWS)] += 1 / (1 + (Math.hypot(d[i], d[i + 2]) / 400) ** 2);
+    for (let i = 0; i < d.length; i += 12) many[Math.floor(d[i + 5] / ROWS)] += 1 / (1 + (Math.hypot(d[i], d[i + 2]) / 220) ** 2);
     const size = (k: number) => Array.from(many, (n) => Math.max(SHORT, Math.min(TALL, Math.floor((k * Math.sqrt(n)) / 4) * 4)));
     let lo = 0, hi = 1e4;
     for (let j = 0; j < 40; j++) { const k = (lo + hi) / 2; if (size(k).reduce((a, b) => a + b, 0) * ROWS > SHEET) hi = k; else lo = k; }
@@ -844,7 +846,7 @@ export class Trees {
     const zoom = Math.min(4, Math.tan((25 * Math.PI) / 180) / Math.tan((camera.fov * Math.PI) / 360));
     // what lies outside the view is left out, except that what is near enough to throw a shadow into it still does
     const half = Math.atan(Math.tan((camera.fov * Math.PI) / 360) * Math.hypot(1, camera.aspect)) + 0.24, cosH = Math.cos(Math.min(half, Math.PI));
-    const most = this.reach[1] * zoom, near: number[] = [], how: number[] = [], out = this.far.ids.array as Float32Array, out2 = this.farther.ids.array as Float32Array, T = this.tiles;
+    const most = this.reach[1] * zoom * this.patience ** 0.5, budget = BUDGET * this.patience, near: number[] = [], how: number[] = [], out = this.far.ids.array as Float32Array, out2 = this.farther.ids.array as Float32Array, T = this.tiles;
     let m = 0, m2 = 0;
     const B = this.bounds;
     for (let q = 0, b = 0; q < T.length; q += 6, b += 5) {
@@ -861,11 +863,11 @@ export class Trees {
       }
     }
     // too much leaf for one frame: the pictures come nearer, and then every tree gives some leaf up
-    let full = this.reach[0] * zoom, reach = most, sum = 0;
+    let full = this.reach[0] * zoom * this.patience ** 0.35, reach = most, sum = 0;
     const count = () => { sum = 0; for (let j = 0; j < near.length; j++) if (how[j] > 0 && how[j] < reach * f[near[j] * 3 + 2]) sum += wants(f[near[j] * 3], f[near[j] * 3 + 1], how[j], full) + 40; };
     count();
-    if (sum > BUDGET) { reach *= Math.max(0.5, BUDGET / sum); count(); }
-    if (sum > BUDGET) full *= (BUDGET / sum) ** (1 / FALL);
+    if (sum > budget) { reach *= Math.max(0.5, budget / sum); count(); }
+    if (sum > budget) full *= (budget / sum) ** (1 / FALL);
     this.now.value.set(full, reach);
     for (const b of [...this.levels, ...this.casts.flat()]) b.n = 0;
     const put = (set: Batch[], sizes: { cards: number }[], w: number, i: number, under = false) => {

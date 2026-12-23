@@ -332,6 +332,14 @@ def pictures(ident: str):
     return Image.fromarray((np.dstack([_srgb(np.minimum(im[:n] ** 2.2 * 2 * usual, 1)), im[n:, :, :1]]) * 255 + .5).astype(np.uint8), "RGBA")
 
 
+def relief(ident: str):
+    """Which way each point of `pictures` faces, as a normal map: the ribs and the quilting of a leaf, and the leaves of a twig."""
+    from PIL import Image
+    xy = np.asarray(Image.open(files(ident)["facts"]).convert("RGB"), float)[..., :2] / 127.5 - 1.004
+    z = np.sqrt(np.clip(1 - (xy**2).sum(-1), .04, 1))
+    return Image.fromarray(np.dstack([xy * 127.5 + 128, z * 127.5 + 128]).clip(0, 255).astype(np.uint8))
+
+
 @functools.lru_cache(1)
 def barks() -> dict[str, dict]:
     import json
@@ -567,7 +575,8 @@ def glb(ident: str, out: Path, which: int = 0, sprays: int | None = None, leaves
     if sprays and sprays < len(s["cards"]["middle"]):
         grow = (len(s["cards"]["middle"]) / sprays) ** .44
         s["cards"] = {k: v[:sprays] * (grow if k in ("breadth", "length", "depth") else 1) for k, v in s["cards"].items()}
-    wear = g.material("Leaves", g.texture(pictures(ident), "Leaves"), rough=round(float(np.clip(.80 - .58 * a.get("gloss", .3), .3, .75)), 2), cut=True, both=not a.get("backs"))
+    wear = g.material("Leaves", g.texture(pictures(ident), "Leaves"), rough=round(float(np.clip(.72 - .55 * a.get("gloss", .35), .28, .70)), 2), cut=True, both=not a.get("backs"))
+    g.doc["materials"][wear]["normalTexture"] = dict(index=g.texture(relief(ident), "Leaf relief", quality=88), scale=1.0)
     if a.get("frond"):
         meshes = [(_fronds(s), wear)]
     else:

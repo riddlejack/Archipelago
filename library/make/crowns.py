@@ -360,7 +360,7 @@ def _leader(tree: Tree, heart, top: float, S: float, breadth: float, rng) -> lis
     C = np.array([c[0] for c in tree.cards])
     on = np.hypot(*(C - np.array([heart(y) for y in C[:, 1]]))[:, [0, 2]].T) < S * .8
     high = np.sort(C[on, 1])
-    y = high[-min(len(high), 12)] if len(high) else top * .9
+    y = max(high[-min(len(high), 12)] if len(high) else 0, top - 3 * S)
     held, tree.cards = tree.cards, []
     while y < top:
         f, a = (top - y) / S, rng.uniform(0, 6.28)
