@@ -113,3 +113,17 @@ def test_a_world_with_stone_bridges_is_lent_two_stones(tmp_path):
     lent, size = library.lend_surfaces("masonry", list(QUARRY["nyc"]), tmp_path, finest=True)
     assert [len(q["sizes"]) for q in lent["list"]] == [1, 1] and size < 2e6
     assert all((tmp_path / f).is_file() for q in lent["list"] for f in q["sizes"][0]["files"].values())
+
+
+def test_nothing_crosses_brooklyns_walk():
+    """No beam lies between a walker's shins and hat anywhere on the boards, nor where they go round a tower."""
+    b = bridge(**facts("brooklyn bridge"))
+    M = built(b)
+    towers, floor = spans._main(b, .22, 1300)[:2], 70 + b.more["prom"]
+    m = np.array([[*q[:3], *q[4:7]] for q in M.members if q[8] in (kit.BOX, kit.LACED, kit.OPEN, kit.ROLLED)], float)
+    p = m[:, None, :3] + (m[:, None, 3:] - m[:, None, :3]) * np.linspace(0, 1, 41)[None, :, None]
+    s, v = p[..., 0] * .6 + p[..., 2] * .8, np.abs(p[..., 0] * -.8 + p[..., 2] * .6)
+    near = np.min([np.abs(s - t) for t in towers], 0) < 12.9
+    body = (p[..., 1] > floor + .3) & (p[..., 1] < floor + 1.9)
+    assert not (body & (v < 2.5)).any()
+    assert not (body & near & (v < 6.1)).any()
