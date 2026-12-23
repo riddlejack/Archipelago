@@ -167,5 +167,5 @@ def test_tower_bridges_arch_is_as_wide_all_the_way_round():
     P, at = np.array(M.P), greats.Place(b, 80)
     v, h = (P - at(0, 0, 0)) @ np.array([at.n[0], 0, at.n[1]]), P[:, 1] - at.y
     out = np.hypot(v, h - 2)[h > 2.2]
-    for edge in (6.6 + .95, 6.6 + 1.14, 6.6 + 1.30):  # hollow and hood keep their distance from the opening
+    for edge in (6.6 + 1.10, 6.6 + 1.24, 6.6 + 1.32):  # the hood's edges keep their distance from the opening
         assert (np.abs(out - edge) < .02).sum() > 100
