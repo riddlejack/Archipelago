@@ -8,6 +8,7 @@ import type { Source, WorldDoc } from './load';
 import { mulberry } from './noise';
 import { FOREST, GRAVEL, GRASS, MOWN, OPEN, PlantGround } from './plant-ground';
 import { Herbarium, PIECES, growPlants, sprays, type Bloom } from './plant-grow';
+import { LeafLight, shaded, through } from './leaf-light';
 import { Sward, shared, thin, type Shared } from './plant-sward';
 import type { Sky } from './sky';
 import type { Layers, Terrain } from './terrain';
@@ -241,7 +242,7 @@ export class Plants {
       vUv.assign(uv);
       return at.xyz.add(p).add(vec3(w.x, 0, w.y));
     })();
-    const s = texture(sheet, vUv).bias(-1.8), base = vCol.mul(s.rgb.mul(2)).mul(mix(float(0.32), float(1.05), vOcc.x));
+    const s = texture(sheet, vUv).bias(-1.8), base = vCol.mul(s.rgb.mul(2)).mul(mix(float(0.50), float(1.05), vOcc.x));
     const f = thin(sky, S.eye, vNor, vec3(0, 1, 0), base, vOcc.y.mul(vOcc.x.mul(0.6).add(0.4)), float(0.5), vOcc.y.mul(0.8), 0.45);
     m.colorNode = vec4(f.col, s.a.mul(1.2));
     m.alphaTest = 0.4;
@@ -249,7 +250,8 @@ export class Plants {
     m.roughnessNode = float(0.85);
     m.specularIntensityNode = float(0.25); // felted and matt: a plain surface this rough turns white against the sun
     m.metalnessNode = float(0);
-    m.aoNode = vOcc.x;
+    m.setupLightingModel = () => new LeafLight(sky, through(f.col).mul(vOcc.y).mul(0.6)) as never;
+    m.aoNode = shaded(vOcc.x, vOcc.y);
     m.shadowSide = THREE.DoubleSide;
     return m;
   }
