@@ -119,14 +119,14 @@ const LAST = [[-0.082, 0.018, 0.002, -0.070], [-0.074, 0.030, 0.012, -0.0795], [
 const FOOT = [[-0.066, 0.012, -0.050, -0.066], [-0.060, 0.023, -0.038, -0.0765], [-0.044, 0.0300, -0.004, -0.08], [-0.018, 0.0320, 0.036, -0.08], [0.012, 0.0335, 0.034, -0.08], [0.042, 0.0370, 0.012, -0.079], [0.070, 0.0425, -0.010, -0.0785], [0.098, 0.0470, -0.029, -0.08], [0.124, 0.0480, -0.044, -0.08], [0.148, 0.0455, -0.054, -0.0795], [0.166, 0.0410, -0.058, -0.079], [0.180, 0.0330, -0.061, -0.077], [0.187, 0.018, -0.066, -0.073]];
 grid(Part.SHOE, Set.SHOE, 14, 14, (m, _w, c, r, side, o) => {
   const K = shoes[m % shoes.length], w = m >= shoes.length, k = w ? 0.90 : 1, i = clamp(r - 1, 0, 12), b = (K.foot ? FOOT : LAST)[i], a = (c / 14) * PI * 2, S = sin(a), C = cos(a), end = r === 0 || r === 14 ? 0.05 : 1, t = i / 12;
-  const lift = K.lift ?? 0, top = K.low ? min(b[2], lerp(-0.018, -0.052, smooth(0.0, 0.5, t))) : b[2] + lift, mid = lerp(b[3], top, 0.36), toe = K.toe ? K.toe * smooth(0.12, 0.2, b[0]) : 0;
+  const lift = K.lift ?? 0, top = K.low ? min(b[2], lerp(-0.018, -0.052, smooth(0.0, 0.5, t))) : b[2] + lift, mid = K.foot && lift ? -0.0745 : lerp(b[3], top, 0.36), toe = K.toe ? K.toe * smooth(0.12, 0.2, b[0]) : 0;
   // straight sides on a flat sole, a rounded top
   let lat = pw(C, 0.62) * b[1] * k * K.slim * (S < 0 ? 1.03 : 1 - 0.12 * S * S) * (K.toe ? 1 - 0.35 * smooth(0.13, 0.2, b[0]) : 1), y = S >= 0 ? mid + (top - mid) * S ** 0.85 : mid - (mid - b[3]) * (-S) ** 0.38;
   // the big toe side of a bare foot is the longer and the higher
   let z = b[0] * k * (b[0] > 0.1 ? K.long : 1) + (r === 0 ? -0.004 : r === 14 ? 0.003 : 0);
   if (K.foot) { const big = end < 1 ? 0.5 : smooth(0.03, -0.03, lat); z -= 0.026 * (1 - big) * smooth(0.10, 0.18, b[0]); y += (S > 0 ? 0.005 : 0) * big * bell(b[0], 0.165, 0.02);
     // near by there is a modelled foot (person-body.ts), and this is inside it; what shows below is the sole of a sandal
-    if (S >= (lift ? 0.2 : -0.2)) { lat *= lift ? 0.72 : 0.80; y -= 0.007; z -= 0.004; } else if (lift) { lat *= 1.12; y = S > -0.2 ? -0.069 : min(y, -0.069); } else { lat *= 0.86; y += 0.005; } }
+    if (S >= (lift ? 0.2 : -0.2)) { lat *= lift ? 0.72 : 0.80; y -= 0.007; z += b[0] < 0.02 ? 0.008 : -0.004; } else if (!lift) { lat *= 0.86; y += 0.005; z += b[0] < 0 ? 0.008 : 0; } else { lat *= 1.12; y = S > -0.2 ? -0.069 : min(y, -0.069); } }
   const inward = 0.007 * smooth(0.05, 0.2, b[0]);
   o.p.set(HIP_X + lat * end - inward, 0.08 + lerp(mid, y, end) + toe, z);
   o.n = null; o.ao = lerp(0.55, 1, smooth(0.0, 0.03, o.p.y)) * (S > 0 && !K.foot ? lerp(0.75, 1, smooth(0.03, 0.09, b[0])) : 1); o.u = o.p.x - HIP_X + inward; o.v = o.p.y; o.crease = 0;

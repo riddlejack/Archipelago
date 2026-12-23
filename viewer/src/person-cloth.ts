@@ -107,7 +107,7 @@ export const BOTTOMS: Record<string, Bottom> = {
   mShorts: b('m', 0.520, [0.016, 0.030, 0.030]), mTrunks: b('m', 0.600, [0.016, 0.030, 0.034]), mKit: b('m', 0.590, [0.020, 0.036, 0.044]), mSalwar: b('m', 0.075, [0.036, 0.046, 0.026], { cuff: true }), mChuri: b('m', 0.060, [0.010, 0.006, 0.006], { stack: 1.6 }), mSkiPants: b('m', 0.045, [0.022, 0.034, 0.044], { stack: 0.5 }),
   fSkinny: b('f', 0.090, [0.003, 0.003, 0.004]), fStraight: b('f', 0.070, [0.006, 0.012, 0.020], { stack: 0.7 }), fWide: b('f', 0.035, [0.014, 0.036, 0.058], { stack: 0.4 }), fFlare: b('f', 0.035, [0.004, 0.006, 0.052], { stack: 0.5 }), fMom: b('f', 0.110, [0.012, 0.018, 0.018]), fJogger: b('f', 0.090, [0.012, 0.022, 0.010], { cuff: true }),
   fShorts: b('f', 0.680, [0.010, 0.026, 0.026]), fKit: b('f', 0.640, [0.014, 0.034, 0.034]), fBrief: b('f', 0.620, [0, 0, 0]), fSalwar: b('f', 0.075, [0.026, 0.036, 0.020], { cuff: true }), fChuri: b('f', 0.075, [0.004, 0.003, 0.004], { stack: 1.2 }), fSkiPants: b('f', 0.045, [0.016, 0.028, 0.038], { stack: 0.5 }),
-  cShorts: b('c', 0.540, [0.016, 0.030, 0.030]), cLong: b('c', 0.055, [0.012, 0.018, 0.022], { stack: 0.9 }), cBrief: b('c', 0.620, [0.012, 0.022, 0.024]), cSkirt: s('c', 0.520, 0.075, 1.0, 16, { shape: 'knife' }),
+  cShorts: b('c', 0.540, [0.016, 0.030, 0.030]), cLong: b('c', 0.055, [0.012, 0.018, 0.022], { stack: 0.9 }), cBrief: b('c', 0.620, [0, 0, 0]), cSkirt: s('c', 0.520, 0.075, 1.0, 16, { shape: 'knife' }),
   fKnee: s('f', 0.480, 0.060, 0.8, 9), fPencil: s('f', 0.460, 0, 0.12, 6, { fall: 0.35, shape: 'tube' }), fMidiSkirt: s('f', 0.270, 0.095, 1.3, 10), fMaxiSkirt: s('f', 0.080, 0.110, 1.4, 10), fPleated: s('f', 0.250, 0.075, 1.0, 22, { shape: 'knife' }), fGym: s('f', 0.520, 0.065, 1.0, 18, { shape: 'knife' }),
   fSari: s('f', 0.045, 0.040, 1.0, 9, { shape: 'sari', fall: 0.5 }), fSarong: s('f', 0.090, 0.006, 0.35, 7, { shape: 'fold', fall: 0.45 }), mSarong: s('m', 0.105, 0.012, 0.6, 7, { shape: 'fold', fall: 0.8, ease: 0.010 }), mLungi: s('m', 0.500, 0.020, 0.9, 8, { shape: 'fold', fall: 0.85, ease: 0.012 }),
   fWrap: s('f', 0.110, 0.010, 0.5, 7, { shape: 'fold', fall: 0.55 }), fPollera: s('f', 0.420, 0.170, 1.3, 20, { fall: 0.8, ease: 0.014, from: 0.95 }), fChima: s('f', 0.045, 0.230, 1.6, 12, { top: 1.285, from: 1.27, fall: 0.9 }), fCorte: s('f', 0.110, 0.030, 0.6, 9),
@@ -443,11 +443,11 @@ grid(Part.COLLAR, Set.TOP, COL, CR, (m, heavy, c, row, _s, o) => {
 // ------------------------------------------------------------------------------------------------ trousers: each leg an outer half from the waist and an inner one from the crotch
 
 const CROTCH = 0.832, PR = 28, OUT = 14, IN = 6, PY = [1.015, 0.985, 0.95, 0.915, 0.875, CROTCH, 0.80, 0.76, 0.71], PZ = [0.66, 0.61, 0.565, 0.53, 0.50, 0.47, 0.43, 0.38, 0.33, 0.285, 0.24, 0.20, 0.165, 0.135, 0.108, 0.082, 0.055];
-const pantY = (r: number, end: number): number => (r < PY.length ? max(PY[r], end) : end > 0.4 ? lerp(0.71, end, (r - PY.length + 1) / (PR - PY.length)) : max(PZ[min(r - PY.length, 16)], end));
+const pantY = (r: number, end: number): number => (r < 6 || (r < PY.length && end < 0.4) ? max(PY[r], end) : end > 0.4 ? lerp(CROTCH, end, (r - 5) / (PR - 6)) : max(PZ[min(r - PY.length, 16)], end));
 function pant(m: number, heavy: number, phi: number, r: number, side: number, o: Point, inner: boolean): boolean {
   const O = bottoms[m];
   if (!O.leg) return false;
-  const [e0, e1, e2] = O.ease!, last = PR - 1, F = O.frame, sn = abs(sin(phi)) < 1e-6 ? 0 : sin(phi), c = cos(phi), y = pantY(min(r, last), O.leg), bare = !e0 && !e1;
+  const [e0, e1, e2] = O.ease!, last = PR - 1, F = O.frame, sn = abs(sin(phi)) < 1e-6 ? 0 : sin(phi), c = cos(phi), bare = !e0 && !e1, y = pantY(min(r, last), O.leg) - (bare && r >= last ? 0.014 : 0);
   let room = y > 0.5 ? lerp(e1, e0, smooth(0.5, 0.8, y)) : lerp(e2, e1, smooth(O.leg, 0.5, y));
   if (O.cuff) room = lerp(e2, e1 * 0.9, smooth(O.leg + 0.02, O.leg + 0.11, y)) * (y < 0.5 ? 1 : 0) + (y < 0.5 ? 0 : room);
   // cloth falls from the seat, the thigh and the calf, and does not follow the hollow of the knee
@@ -484,7 +484,7 @@ function pant(m: number, heavy: number, phi: number, r: number, side: number, o:
   }
   if (!bare) { o.fold = Fold.JEANS; o.deep = e1 < 0.006 ? 0.5 : 0.95; }
   o.loose = O.leg > 0.4 && y < 0.80 && !bare ? max(0, room * 1.1 - 0.006) : 0;
-  if (r >= last) { d -= bare ? 0.002 : 0.008; o.p.y += 0.012; } // the hem's inside
+  if (r >= last) { d -= bare ? 0.0015 : 0.008; if (!bare) o.p.y += 0.012; } // the hem's inside
   const q = hypot(o.p.x - cx, o.p.z) || 1;
   o.p.x += ((o.p.x - cx) / q) * d; o.p.z += (o.p.z / q) * d;
   o.ao = (1 - (y >= CROTCH ? 0 : 0.5 * smooth(0.1, -0.8, sn) * smooth(0.55, 0.78, y))) * (r >= last ? (bare ? 1 : 0.4) : 1) * (1 - (bare ? 0 : 0.3) * smooth(0.16, 0.05, y)) * (1 - 0.2 * clamp(-d * 150));
@@ -529,10 +529,10 @@ grid(Part.SKIRT, Set.BOTTOM, KC, KR, (m, heavy, c, r, _s, o) => {
 grid(Part.LEG, Set.BOTTOM, 12, 14, (m, heavy, c, r, sd, o) => {
   const O = bottoms[m];
   if (!O.bare) return false;
-  const top = O.leg ? min(O.leg + (O.ease![1] ? 0.10 : 0.004), 0.80) : 0.80, a = round(c, 12), y = lerp(top, 0.070, r / 14), R = leg(O.frame, heavy, a, y);
+  const top = O.leg ? min(O.leg + (O.ease![1] ? 0.10 : 0.010), 0.80) : 0.80, a = round(c, 12), y = lerp(top, 0.070, r / 14), R = leg(O.frame, heavy, a, y) * (r === 14 ? 0.80 : 1); // inside the foot
   o.p.set(legX(y) + sin(a) * R, y, cos(a) * R);
   o.ao = (1 - (O.ease?.[1] ? 0.6 * smooth(top - 0.12, top, y) : 0)) * (1 - 0.5 * smooth(0.1, -0.8, sin(a)) * smooth(0.55, 0.78, y)); o.u = a * 0.05; o.v = y; o.crease = 0;
-  if (y > 0.60) { const H = hipSkin(o.p.x, max(y, 0.66), 0.035, 1), k = smooth(0.60, 0.70, y), T = sd > 0 ? BONE.THIGH_L : BONE.THIGH_R; o.s = { a: H.a, b: T, c: sd > 0 ? BONE.THIGH_R : BONE.THIGH_L, wb: lerp(1, H.wb, k), wc: H.wc * k }; } else o.s = legSkin(y, sd);
+  if (y > 0.60 && !(O.leg && !O.ease![1])) { const H = hipSkin(o.p.x, max(y, 0.66), 0.035, 1), k = smooth(0.60, 0.70, y), T = sd > 0 ? BONE.THIGH_L : BONE.THIGH_R; o.s = { a: H.a, b: T, c: sd > 0 ? BONE.THIGH_R : BONE.THIGH_L, wb: lerp(1, H.wb, k), wc: H.wc * k }; } else o.s = legSkin(y, sd);
   return true;
 }, { cols: [0, 2, 4, 6, 8, 10, 12], rows: [0, 4, 6, 9, 14] }, { cols: [0, 4, 8, 12], rows: [0, 14] }, { mirror: true });
 

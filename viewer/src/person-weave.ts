@@ -267,7 +267,7 @@ export function paintTop(K: Paint): void {
     bared.assign(off);
   }).ElseIf(sleeve, () => { bared.assign(step(lX.x, 0.0001)); });
   If(bared.greaterThan(0.002), () => {
-    const skin = select(body, torso(K), vec3(flesh)).mul(oneMinus(smoothstep(-0.004, -0.0, above.negate()).mul(0).add(smoothstep(0.010, 0.0, above).mul(body.select(0.16, 0)))));
+    const skin = select(body, torso(K), vec3(flesh)).mul(oneMinus(smoothstep(0.010, 0.0, above).mul(step(0, above)).mul(body.and(cutIs(Cut.SWIM).not()).select(0.16, 0))));
     c.assign(mix(c, skin, bared)); rough.assign(mix(rough, float(0.60), bared));
   });
   If(cutIs(Cut.ZIP), () => { rough.assign(mix(select(lH.y.equal(3), float(0.50), float(0.68)), float(0.6), bared)); });
@@ -388,7 +388,10 @@ export function paintShoe(K: Paint, bare?: (skin: N) => void): void {
     if (bare) bare(skin);
     skin.mulAssign(mix(vec3(1), vec3(1.05, 0.90, 0.86), smoothstep(0.02, 0.0, y).max(smoothstep(0.12, 0.15, z).mul(0.5))));
     // two bars and a strap round the heel; or one thong from between the toes
-    const bars = edge(abs(z.sub(0.105).add(abs(uv.x).mul(0.25))).sub(0.013)).max(edge(abs(z.sub(0.045)).sub(0.012))).max(edge(abs(y.sub(0.072)).sub(0.007)).mul(step(z, 0.045))), thong = edge(abs(abs(uv.x.add(0.012)).sub(float(0.128).sub(z).mul(0.42))).sub(0.0045)).mul(step(z, 0.132)).mul(step(0.045, z)).mul(step(0.016, y)), strap = select(codeIs(ShoePaint.SANDAL), bars, codeIs(ShoePaint.FLIPFLOP).select(thong, 0));
+    const bars = min(min(abs(z.sub(0.105).add(abs(uv.x).mul(0.25))).sub(0.013), abs(z.sub(0.045)).sub(0.012)), abs(y.sub(0.072)).sub(0.007).add(step(0.045, z))), thong = abs(abs(uv.x.add(0.012)).sub(float(0.128).sub(z).mul(0.42))).sub(0.0045).add(step(0.132, z)).add(step(z, 0.045)).add(step(y, 0.016));
+    const band = select(codeIs(ShoePaint.SANDAL), bars, codeIs(ShoePaint.FLIPFLOP).select(thong, 1)).toVar(), strap = edge(band);
+    // it has a thickness: a dark line under its edge, a worn one along it
+    skin.mulAssign(smoothstep(-0.001, 0.004, band).mul(0.45).add(0.55)); hide.mulAssign(smoothstep(-0.0005, -0.003, band).mul(0.4).add(0.6));
     c.assign(mix(skin, hide, strap)); rough.assign(mix(float(0.60), float(0.55), strap));
   }).ElseIf(canvas, () => {
     c.mulAssign(oneMinus(line(z.sub(0.122).add(uv.x.mul(uv.x).mul(14)), 0.0012).mul(0.3)));
