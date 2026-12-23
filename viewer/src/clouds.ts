@@ -178,9 +178,9 @@ export class Clouds {
   /** What the photo saw there: how much cloud, how bright, how sure. */
   private saw(p: N, h: N): N {
     const at = this.onto(p, h).toVar();
-    // past its edges the picture goes on mirrored while it fades, so there is no seam where the photo ends
+    // past its edges the picture goes on mirrored while it fades, so there is no seam where the photo ends; and soon, or a cloud and its mirror meet like the two sides of a roof
     const rim = max(abs(at.x), abs(at.y)), s = this.photo.sample(this.past(at.xy)).level(0).toVar();
-    return vec3(s.r, s.b, s.g.mul(smoothstep(1.7, 1.02, rim)).mul(at.z).mul(this.has));
+    return vec3(s.r, s.b, s.g.mul(smoothstep(mix(float(1.2), float(1.7), this.wide), 1, rim)).mul(at.z).mul(this.has));
   }
 
   /** The heap a place belongs to, before anything has bitten into it: its shape from the ground plan and the height alone. */

@@ -91,7 +91,7 @@ def swell(damp: float) -> float:
 
 def _air(f: dict, damp: float | None) -> dict:
     # what a gram of it hides: fine haze some 3.5 square metres and more when damp, coarse grains of dust and salt 0.6
-    fine, coarse = max(f["fine"], 0) * _MICRO(f), max(f["all"] - f["fine"], 0) * _MICRO(f)
+    fine, coarse = max(f["fine"], 0) * _micro(f), max(f["all"] - f["fine"], 0) * _micro(f)
     near = 1e-6 * (3.5 * fine * swell(55 if damp is None else damp) + .6 * coarse)
     # the model forgets the last of the haze over clean country, and some of what hangs over great cities
     depth = min(max(f["green"], .035, near * 1000), 4)
@@ -103,6 +103,6 @@ def _air(f: dict, damp: float | None) -> dict:
                 white=[round(min(white + .02 * dust, .99), 3), round(white, 3), round(white - .07 * dust, 3)], dust=round(dust, 2))
 
 
-def _MICRO(f: dict) -> float:
+def _micro(f: dict) -> float:
     """Micrograms to the unit: some of the files count in kilograms and some in micrograms."""
     return 1e9 if f["all"] < 1e-3 else 1.0

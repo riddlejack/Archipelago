@@ -173,7 +173,7 @@ export class Sky {
    */
   private printed(c: N): N {
     const l = max(dot(c, vec3(0.2126, 0.7152, 0.0722)).mul(this.prints.x), 1e-4);
-    return mix(float(1), clamp(pow(float(0.5).div(l), 0.5), 1, 1.9).mul(clamp(pow(float(1.7).div(l), 0.5), 0.3, 1)), this.prints.y);
+    return mix(float(1), clamp(pow(float(0.5).div(l), 0.5), 1, 1.9).mul(clamp(pow(float(1.5).div(l), 0.65), 0.25, 1)), this.prints.y);
   }
 
   private glow(d: N): N {
@@ -214,7 +214,10 @@ export class Sky {
       const far = exp(this.extAir.mul(part(8000)).add(this.extHaze.mul(part(this.thin))).mul(reach(y, up).div(up)).negate());
       // the whole sky's light has thinned itself on its way through the whole of the air; what lies before the cloud has not
       const all = oneMinus(exp(this.extAir.mul(8000).add(this.extHaze.mul(this.thin)).mul(reach(y, 8000).div(-8000))));
-      return col.mul(m.a).add(lit.mul(far)).add(open.add(this.glow(d)).mul(own).mul(min(oneMinus(far).div(max(all, 0.02)), 1.5)));
+      const seen = lit.mul(far).add(open.add(this.glow(d)).mul(own).mul(min(oneMinus(far).div(max(all, 0.02)), 1.5))).toVar();
+      // three colours stand in for all of light, and white cloud behind blue air comes out pink of them, which by day it never is
+      seen.y.assign(mix(seen.y, max(seen.y, seen.x.add(seen.z).mul(0.5)), this.prints.y));
+      return col.mul(m.a).add(seen);
     })();
   }
 

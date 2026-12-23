@@ -63,7 +63,7 @@ def fair(lat: float, lon: float, t: datetime) -> datetime | None:
     from . import air
     t = t.astimezone(timezone.utc)
     last = datetime.now(timezone.utc) - timedelta(days=7)
-    days = [d for back in range(5) for off in (-12, -6, 0, 6, 12) if air.SINCE < (d := t.replace(year=last.year - back) + timedelta(days=off)) < last]
+    days = [d for back in range(5) for off in (-12, -6, 0, 6, 12) if air.SINCE < (d := air._on(t, last.year - back) + timedelta(days=off)) < last]
     names = ("low_cloud_cover", "medium_cloud_cover", "high_cloud_cover", "total_precipitation")
     try:
         got = net.many(lambda q: _cell(f"{ERA5}/{q[1]}/{_hour(q[0])}.0.0", _place(lat, lon)), [(d, n) for d in days for n in names], 32)
