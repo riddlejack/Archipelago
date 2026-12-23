@@ -882,7 +882,8 @@ def cut_banks(w) -> None:
     # where it last came down, a few metres at a time, is not the same height all along
     rough = sum(a * (v := ndimage.gaussian_filter(rng.standard_normal(h.shape), m / g.cell)) / v.std() for a, m in ((.06, 1.3), (.07, 4)))
     T = np.maximum(T, .1)
-    step = np.minimum(.75 * T, 2.4) * np.clip(1 + 4 * rough, .5, 1.5)
+    # (roots hold a metre or so; the gravel and loam under them lie as loose earth lies, not much steeper than one can walk up)
+    step = np.minimum(.62 * T, 1.25) * np.clip(1 + 4 * rough, .5, 1.5)
     lip = 1 - .6 * step / T
     half = np.clip(.65 * np.maximum(g.cell, .8) * lean / T, .02, .2)  # a cell or two from its foot to its lip
     now = _stepped(over, T, step, lip, half)

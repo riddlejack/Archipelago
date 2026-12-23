@@ -156,8 +156,7 @@ def green(w) -> None:
         if "clear" in t:
             keep &= np.hypot(T[:, 0] - x, T[:, 2] - z) > float(t.get("within", 5))
             continue
-        name = str(t["plant"]).strip().lower()
-        if small := next((q for q in flora.catalogue() if name in (q.latin.lower(), q.name.lower())), None):
+        if small := flora.by_name(str(t["plant"])):
             low.append((small, x, z, float(np.clip(t.get("height", np.mean(small.h)), .05, 4))))
             continue
         found = library.stand_in(t["plant"])
