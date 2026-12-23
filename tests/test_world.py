@@ -155,6 +155,18 @@ def test_the_ground_under_treetops():
     assert (dem.bare(laser, g, leaves, None) == seen.height).all()
 
 
+def test_a_coarser_survey_with_houses_in_it_is_found_out_by_a_finer_one():
+    from photocopy.raster import Grid
+    from photocopy.sources import dem
+    g = Grid(512, 256)
+    x, z = g.centres()
+    hill, built = x * .03, np.clip((x + 100) / 60, 0, 1)
+    fine = dem.Ground(hill.astype(np.float32), np.where(x < 250, 1, 10).astype(np.float32), np.zeros((256, 256), bool), ["italy"])
+    assert abs(dem.heaped(fine, g, hill + 9 * built, built) - 9) < .5
+    assert dem.heaped(fine, g, hill + 9, built) == 0  # as much too high in the fields: that is no house
+    assert dem.heaped(dem.Ground(fine.height, np.full((256, 256), 10, np.float32), fine.canopy, []), g, hill + 9 * built, built) == 0
+
+
 def test_a_photo_older_than_the_satellite_still_gets_its_colours(monkeypatch):
     from photocopy.sources import imagery
     asked = []

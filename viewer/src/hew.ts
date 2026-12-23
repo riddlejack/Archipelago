@@ -232,14 +232,20 @@ export function settle(idx: ArrayLike<number>, base: Float32Array, push: Float32
   }
 }
 
-/** A line cut into pieces about `size` long, none like the next: which one a place is in, metres to its two ends, and the one across the nearer end. */
-function cutUp(x: number, size: number, salt: number): [number, number, number, number] {
-  const end = (i: number) => (i + 0.38 * (2 * chaos(i, salt) - 1)) * size; // where piece i begins
-  let i = Math.floor(x / size);
-  if (x < end(i)) i--; else if (x >= end(i + 1)) i++;
-  const lo = x - end(i), hi = end(i + 1) - x;
-  return [i, lo, hi, lo < hi ? i - 1 : i + 1];
+/** A line cut into pieces about `size` long, none like the next: which one a place is in, metres to its nearer end, and the one across that. (Asked a dozen times for each corner of
+ *  a wall while the eye is on its way, so it hands nothing new back but leaves it in `piece`.) */
+const piece = { at: 0, edge: 0, next: 0 };
+function cutUp(x: number, size: number, salt: number): number {
+  const u = x / size;
+  let i = Math.floor(u), a = i + 0.38 * (2 * chaos(i, salt) - 1), b = i + 1 + 0.38 * (2 * chaos(i + 1, salt) - 1);
+  if (u < a) { i--; b = a; a = i + 0.38 * (2 * chaos(i, salt) - 1); } else if (u >= b) { i++; a = b; b = i + 1 + 0.38 * (2 * chaos(i + 1, salt) - 1); }
+  const lo = u - a, hi = b - u;
+  piece.at = i; piece.edge = Math.min(lo, hi) * size; piece.next = lo < hi ? i - 1 : i + 1;
+  return i;
 }
+/** 1 at a joint, and nothing a few times `wide` from it. */
+const seam = (d: number, wide: number) => (d > 3 * wide ? 0 : Math.exp(-((d / wide) ** 2)));
+const name = (i: number, j: number, k: number) => ((i & 65535) * 65536 + (j & 65535)) * 65536 + (k & 65535);
 
 /** Rock breaks along planes. A survey knows a wall by a point every metre or two, and what is drawn between them flows like wax; but such a wall is made of blocks,
  *  parted by its beds and by two sets of joints across them, and each of them ends in one flat face. So all that was measured of a block is taken together for one
@@ -259,11 +265,11 @@ export class Blocks {
 
   /** The block that a place is in, metres to its nearest side, and the one across that. `part`: of blocks so much smaller. */
   at(x: number, y: number, z: number, part = 1): [number, number, number] {
-    const w = 0.35 * wave(x / 23, y / 23, z / 23), [A, U, B] = this.axes.map((q, e) => (q[0] * x + q[1] * y + q[2] * z + (e < 2 ? 2 * w : w)) * part), [a, u, b] = this.size;
-    const pack = (k: number) => cutUp(A, a, k * 5 + 1), column = (i: number, k: number) => cutUp(U, u, k * 5 + 2 + i * 131), name = (i: number, j: number, k: number) => ((i & 65535) * 65536 + (j & 65535)) * 65536 + (k & 65535);
-    const [k, k0, k1, kn] = cutUp(B, b, 11), [i, i0, i1, im] = pack(k), [j, j0, j1, jn] = column(i, k), dk = Math.min(k0, k1), di = Math.min(i0, i1), dj = Math.min(j0, j1), d = Math.min(di, dj, dk);
+    const w = 0.35 * wave(x / 23, y / 23, z / 23), [a, u, b] = this.axes, [sa, su, sb] = this.size;
+    const A = (a[0] * x + a[1] * y + a[2] * z + 2 * w) * part, U = (u[0] * x + u[1] * y + u[2] * z + 2 * w) * part, B = (b[0] * x + b[1] * y + b[2] * z + w) * part;
+    const k = cutUp(B, sb, 11), dk = piece.edge, kn = piece.next, i = cutUp(A, sa, k * 5 + 1), di = piece.edge, im = piece.next, j = cutUp(U, su, k * 5 + 2 + i * 131), dj = piece.edge, jn = piece.next, d = Math.min(di, dj, dk);
     let next: number;
-    if (d === dk) { const [m] = pack(kn); next = name(m, column(m, kn)[0], kn); } else next = d === di ? name(im, column(im, k)[0], k) : name(i, jn, k);
+    if (d === dk) { const m = cutUp(A, sa, kn * 5 + 1); next = name(m, cutUp(U, su, kn * 5 + 2 + m * 131), kn); } else next = d === di ? name(im, cutUp(U, su, k * 5 + 2 + im * 131), k) : name(i, jn, k);
     return [name(i, j, k), d / part, next];
   }
 
@@ -289,22 +295,23 @@ export class Blocks {
     return q;
   }
 
+  /** Metres along `D` from a place to the plane of a block. */
+  private to(id: number, x: number, y: number, z: number, D: number[], most: number): number {
+    const q = this.plane(id);
+    if (!q) return 0;
+    return clamp(((q[0] - x) * q[3] + (q[1] - y) * q[4] + (q[2] - z) * q[5]) / Math.max(0.45, D[0] * q[3] + D[1] * q[4] + D[2] * q[5]), -most, most) + (this.made ? 0 : 1.1 * (chaos(id % 65521, 9) - 0.5));
+  }
+
   /** How far along `D` a place lies from the plane of its block, metres, and how near it is to a joint. */
   out(x: number, y: number, z: number, D: number[], cell: number, most: number): [number, number] {
-    const [id, d, other] = this.at(x, y, z), to = (id: number) => {
-      const q = this.plane(id);
-      if (!q) return 0;
-      const over = Math.max(0.45, D[0] * q[3] + D[1] * q[4] + D[2] * q[5]);
-      return clamp(((q[0] - x) * q[3] + (q[1] - y) * q[4] + (q[2] - z) * q[5]) / over, -most, most) + (this.made ? 0 : 1.1 * (chaos(id % 65521, 9) - 0.5));
-    };
-    const t = 0.5 * (1 - smooth(0, Math.max(0.35, 1.2 * cell), d)), own = to(id);
-    return [t > 0 ? own * (1 - t) + to(other) * t : own, Math.exp(-((d / Math.max(0.2, cell * 0.5)) ** 2))];
+    const [id, d, other] = this.at(x, y, z), t = 0.5 * (1 - smooth(0, Math.max(0.35, 1.2 * cell), d)), own = this.to(id, x, y, z, D, most);
+    return [t > 0 ? own * (1 - t) + this.to(other, x, y, z, D, most) * t : own, seam(d, Math.max(0.2, cell * 0.5))];
   }
 
   /** And each is broken up in the same way into some a quarter as wide, that stand a hand or two before or behind each other. */
   chips(x: number, y: number, z: number, cell: number): [number, number] {
     const [id, d, other] = this.at(x, y, z, 4), to = (id: number) => { const r = chaos(id % 65521, 3); return 0.7 * (r - 0.5) * r; }, t = 0.5 * (1 - smooth(0, Math.max(0.12, 1.2 * cell), d)); // (most of them level with the next)
-    return [(to(id) * (1 - t) + to(other) * t) * clamp(2.4 - 1.6 * cell), Math.exp(-((d / Math.max(0.1, cell * 0.5)) ** 2)) * clamp(1.6 - cell)];
+    return [(to(id) * (1 - t) + to(other) * t) * clamp(2.4 - 1.6 * cell), seam(d, Math.max(0.1, cell * 0.5)) * clamp(1.6 - cell)];
   }
 }
 

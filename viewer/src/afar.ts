@@ -103,15 +103,26 @@ export class Afar {
         });
       }
       if (this.beds) {
-        // beds break along upright joints, so a wall of them goes round a bend in flat faces with corners between, each course in its own way. A survey rounds that off
-        const w = on.mul(face).mul(smoothstep(0.62, 0.42, n.y)).mul(smoothstep(0.05, 0.16, foot)).toVar();
+        // beds break along upright joints, so a wall of them is made of blocks with flat faces, each course in its own way: the ones that photocopy/blocks.py cuts, too
+        // many for a mesh that is seen from a mile off. A survey rounds that off
+        const w = on.mul(face).mul(smoothstep(0.62, 0.42, n.y)).mul(smoothstep(0.05, 0.16, foot)).mul(smoothstep(5, 2, foot)).toVar();
         If(w.greaterThan(0.01), () => {
-          const course = floor(s.add(texture(noiseTexture(), p.xz.div(211)).r.mul(14)).div(17)).toVar(), by = fract(sin(vec2(course.mul(127.1), course.mul(311.7))).mul(43758.5)).toVar();
-          const jig = texture(noiseTexture(), p.xz.div(97).add(by)).r.sub(0.5).mul(2.2).add(texture(noiseTexture(), p.xz.div(29).add(by.yx)).g.sub(0.5).mul(1.2).mul(smoothstep(1.6, 0.4, foot))).toVar();
-          const SIDE = Math.PI / 3, k = atan(n.z, n.x).add(jig).div(SIDE).toVar(), f = fract(k).toVar(), to = floor(k).add(0.5).add(smoothstep(0.9, 1, f)).mul(SIDE).sub(jig.mul(0.75)).toVar();
-          const flat = vec2(cos(to), sin(to)).mul(length(n.xz));
-          grad.addAssign(vec3(n.x.sub(flat.x), 0, n.z.sub(flat.y)).mul(w.mul(away.mul(-0.45).add(0.8))));
-          open.mulAssign(smoothstep(0.8, 0.95, f).mul(smoothstep(1, 0.97, f)).mul(w).mul(-0.4).add(1));
+          const chaos = (q: N) => fract(sin(q.mul(12.9898)).mul(43758.5453));
+          // which piece of a line, none as long as the next, and metres to its nearer end
+          const cut = (x: N, size: number, salt: N) => {
+            const u = x.div(size).toVar(), i = floor(u).toVar(), end = (i: N) => i.add(chaos(i.add(salt)).sub(0.5).mul(0.76)).toVar(), a = end(i), b = end(i.add(1));
+            return { at: i.add(step(b, u)).sub(step(u, a)).toVar(), edge: min(abs(u.sub(a)), abs(u.sub(b))).mul(size).toVar(), below: u.sub(a).mul(size) };
+          };
+          const stray = texture(noiseTexture(), p.xz.div(211)).rg.sub(0.5).mul(5), course = cut(s.add(stray.x), 8, float(0.37)), own = course.at.mul(7.13).toVar();
+          const a = cut(dot(p.xz, vec2(0.83, 0.56)).add(stray.y), 20, own), b = cut(dot(p.xz, vec2(-0.56, 0.83)).add(stray.x), 20, own.add(3.7));
+          const block = chaos(a.at.mul(3.17).add(b.at.mul(5.71)).add(own)).toVar(), SIDE = 0.62;
+          const to = floor(atan(n.z, n.x).div(SIDE).add(block)).add(0.5).sub(block).mul(SIDE).add(block.sub(0.5).mul(0.3)).toVar(), flat = vec2(cos(to), sin(to)).mul(length(n.xz));
+          grad.addAssign(vec3(n.x.sub(flat.x), 0, n.z.sub(flat.y)).mul(w));
+          // the joints between them stand open, and a course that holds throws its shade on the weaker one under it
+          const wide = max(foot.mul(0.8), 0.45), gap = (d: N) => exp(d.div(wide).pow(2).negate()), thin = float(0.45).div(wide);
+          const hard = chaos(course.at.add(1).mul(1.91)), roof = float(8).sub(course.below).max(0).div(1.6).negate();
+          open.mulAssign(max(gap(a.edge), gap(b.edge)).mul(thin).mul(0.75).mul(w).oneMinus());
+          open.mulAssign(exp(roof).mul(hard).mul(0.5).mul(w).oneMinus());
         });
       }
       // what runs along its own normal turns nothing, and what has turned a lot is not turned as much again

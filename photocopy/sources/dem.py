@@ -269,6 +269,21 @@ def bare(g: Ground, grid: Grid, canopy: np.ndarray | None, cover: np.ndarray | N
     return h.astype(np.float32)
 
 
+def heaped(near: Ground, grid: Grid, coarse: np.ndarray, built: np.ndarray) -> float:
+    """How many metres too high a coarser survey (`coarse`, on the same grid) lies in the built-up parts of a place, by a finer one that covers some of it: it has the houses in it,
+    spread out over the streets. Nought where it doesn't, or where nobody can tell. `built` is how much of the ground about has houses, 0 to 1."""
+    known = near.native < 2.6
+    if not .1 < known.mean() < 1:
+        return 0.0
+    known, d = ndimage.binary_erosion(known, iterations=max(1, int(20 / grid.cell))), coarse - near.height
+    town, open_ = known & (built > .6), known & (built < .1)
+    if min(town.sum(), known.sum()) * grid.cell**2 < 3e4:
+        return 0.0
+    base = float(np.median(d[open_])) if open_.sum() * grid.cell**2 > 3e4 else 0.0
+    low, mid = np.percentile(d[town], [25, 50]) - base
+    return float(mid) if low > 1.5 and mid > 3 else 0.0
+
+
 from . import mapterhorn, national, polar  # noqa: E402  (they read files with read_cog, above)
 
 CREDIT.update(mapterhorn=mapterhorn.CREDIT, own=("a survey of your own", ""), **polar.CREDIT, **national.CREDIT)

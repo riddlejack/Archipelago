@@ -213,6 +213,17 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
     w.data["tops"] = {r: dems[r].height for r in (0, 1) if np.median(dems[r].native) > 10 and covers[r] is not None and (covers[r] == 50).mean() > .05}
     under = w.grids[1].window(wide)
     G.append(dem.bare(sheet, wide, *(None if a is None else a[under].repeat(4, 0).repeat(4, 1) for a in (leaves[1] and leaves[1].top, covers[1]))))
+    if covers[0] is not None and covers[1] is not None:  # a coarser survey round a fine one may have the town's houses in it
+        g, wider = w.grids[0], w.grids[1]
+        share = ndimage.gaussian_filter((covers[1] == 50).astype(np.float32), 40 / wider.cell)
+        x, z = g.centres()
+        built = wider.sample(share, x, z)
+        if lift := dem.heaped(dems[0], g, wider.sample(G[1], x, z), built):
+            away = ndimage.distance_transform_edt(dems[0].native > 2.6) * g.cell
+            G[0] = (G[0] - lift * built * (1 - np.exp(-away / 90))).astype(np.float32)
+            G[1] = (G[1] - lift * share * (dems[1].native > 2.6)).astype(np.float32)
+            G[-1] = (G[-1] - lift * wider.sample(share, *wide.centres()) * (sheet.native > 2.6)).astype(np.float32)
+            w.note("ground under the town", "inferred", "", f"beyond the finer survey the ground had the houses in it, {lift:.0f} m by what both saw; that much was taken off")
     log(f"terrain {G[1].min():.0f} to {G[1].max():.0f} m")
 
     # --- LiDAR
