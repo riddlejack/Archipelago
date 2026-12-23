@@ -180,13 +180,15 @@ export class Show {
         this.leaving = true;
         app.halt();
         void stage.over(app, this.baton()).catch((e) => { console.warn(e); this.leaving = false; app.run(); });
+        return;
       }
-      return;
     }
     // metres to the edge the way one goes
     const off = Math.min(fx ? (r.half + Math.sign(fx) * (r.cx - x)) / Math.abs(fx) : 1e9, fz ? (r.half + Math.sign(fz) * (r.cz - z)) / Math.abs(fz) : 1e9);
     if (off > 460 && here > 200) return;
     const to = Math.max(off, 0) + 170, a = spot(app.doc.anchor, x + fx * to, z + fz * to), seen = Math.max(0, off - 160);
+    // (the one that is ready stays, unless one has turned towards another edge)
+    if (n) { const p = plan(n.doc.anchor, a.lat, a.lon); if (inside(n.doc.rings[0], p.x, p.z) > 60) return; }
     void stage.ahead(a.lat, a.lon, app.src.base, this.baton(x + fx * seen, z + fz * seen));
   }
   /** Out of sight yet: stand where the other world will hand over, at its hour, and draw until nothing new is left to make. */
@@ -491,12 +493,17 @@ export class Show {
     return { position: [v[0], v[1], v[2]], yaw: v[3], pitch: v[4], roll: 0, vfov: v[5] };
   }
 
-  private async link(): Promise<void> {
+  /** The view as it is, said in the part of an address after the #. */
+  get view(): string {
     const p = this.rig.pose(), v = [...p.position.map((x) => x.toFixed(1)), p.yaw.toFixed(1), p.pitch.toFixed(1), p.vfov.toFixed(1)];
     if (this.ms !== this.taken) v.push(String(Math.round(this.ms / 60000)));
-    const u = new URL(location.href);
-    u.hash = `v=${v.join(',')}`;
-    history.replaceState(null, '', u);
+    return `v=${v.join(',')}`;
+  }
+
+  private async link(): Promise<void> {
+    const u = new URL(this.stage?.address?.(this.app) ?? location.href);
+    u.hash = this.view;
+    if (!this.stage?.address) history.replaceState(null, '', u);
     try { await navigator.clipboard.writeText(u.href); this.ui.say('Link to this exact view copied'); } catch { this.ui.say('The address bar now links to this exact view'); }
   }
 

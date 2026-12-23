@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import math
 import re
+import traceback
+from pathlib import Path
 
 import numpy as np
 import shapely
@@ -256,6 +258,18 @@ def _merge(points: list, cell: float = 150) -> list[list]:
     return list(out.values())
 
 
+def tried(w, what: str, f, *a):
+    """What f gives, or nothing where it fails: the others in the place stay, and both the log and the receipt say who is missing."""
+    try:
+        return f(*a)
+    except Exception as e:
+        at = traceback.extract_tb(e.__traceback__)[-1]
+        why = f"{type(e).__name__}: {e} ({Path(at.filename).name}:{at.lineno})"
+        print(f"PEOPLE MISSING, {what}: {why}", flush=True)
+        w.note("people", "invented", "", f"some are missing, {what}: {why}")
+        return None
+
+
 def find(w, p, a, clock: dict, kin: list) -> list[dict]:
     if not w.data.get("classes") or not w.grids:
         return []
@@ -275,11 +289,8 @@ def find(w, p, a, clock: dict, kin: list) -> list[dict]:
     p.locals_away = p.crowd
     P = places(L)
     for f in (benches, waits, tables, worship, bathers, beaches, parks, grounds, squares, trails, runs, shores, sights, stalls, fields, slopes, camps, herds):
-        try:
-            f(L, S, p, a, P)
-        except (ValueError, shapely.errors.GEOSException):  # one odd outline on the map must not cost the rest
-            continue
-    p.throngs = gatherings.find(w, L, p)
+        tried(w, f.__name__, f, L, S, p, a, P)  # one odd outline on the map must not cost the rest
+    p.throngs = tried(w, "gatherings", gatherings.find, w, L, p) or []
     return S.best()
 
 

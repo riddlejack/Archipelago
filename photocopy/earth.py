@@ -44,7 +44,7 @@ HOSTS = ("commons.wikimedia.org", "wikipedia.org", "wikidata.org", "openstreetma
 SHUT = re.compile(r"google|goo\.gl|bing\.|apple\.com|street ?view|earth\.app", re.I)  # may be looked at, and not copied from
 HIDDEN = re.compile("[\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u3164\ufe00-\ufe0f\uffa0\U000e0100-\U000e01ef]")  # letters and marks by their class that show nothing
 MARKS = set(" .,;:'’‘“”\"()/%°+×&!?–-#=")
-ROCKS = ("granite", "limestone", "karst", "sandstone", "basalt", "gneiss", "slate", "conglomerate", "tuff", "chalk")
+ROCKS = ("granite", "limestone", "karst", "sandstone", "basalt", "gneiss", "slate", "turbidite", "conglomerate", "tuff", "chalk")
 
 
 class Refused(ValueError):
