@@ -53,6 +53,10 @@ export class Sky {
   private readonly moonLit = uniform(0).setGroup(renderGroup);
   /** how much light the clouds leave to the air under them, 1 on a fair day */
   private readonly airLit = uniform(1);
+  /** how much of a town's light the air sends back, beside what as much haze would: a raindrop lets nearly all of it straight on, so a wet night stays dark */
+  private readonly sent = uniform(1).setGroup(renderGroup);
+  /** the part of what the air takes that is falling rain */
+  private drops = 0;
   /** the part of the sky that low cloud covers */
   readonly cover = uniform(0.3);
   readonly high = uniform(0.2);
@@ -154,6 +158,7 @@ export class Sky {
     const rh = w?.relative_humidity_2m ?? 55;
     // what the photo's far ridges say of the air near the ground comes first; then the record of that day
     const near = this.doc.air?.near ?? 1.6e-5 * swell(rh) + wet(w?.precipitation ?? 0);
+    this.drops = this.doc.air?.near ? 0 : wet(w?.precipitation ?? 0);
     // though a photo printed pale can pass for a hazy one, so it is not let stray far from the record
     this.haze = s?.air ? THREE.MathUtils.clamp(Atmosphere.hazeFor(s.air, Math.max(0, this.doc.anchor.elevation)), near / 2.5, near * 2.5) : near;
     this.high.value = s ? s.high ?? 0 : w ? (w.cloud_cover_high ?? 0) / 100 : 0.25;
@@ -169,7 +174,8 @@ export class Sky {
     this.low.pour(s > 0);
     if (s > 0) {
       this.cover.value = THREE.MathUtils.lerp(Math.max(this.cover.value, 0.9), 1, Math.min(1, s * 4));
-      this.haze = Math.max(this.haze, wet(12 * s)); // (12 mm in an hour is a downpour)
+      this.haze += Math.max(0, wet(12 * s) - this.drops); // (12 mm in an hour is a downpour)
+      this.drops = Math.max(this.drops, wet(12 * s));
       this.high.value = 0;
     }
     this.setFor = -1; // the light is worked out again before the next frame
@@ -215,7 +221,7 @@ export class Sky {
     // what a dark sky still holds: airglow, and the town's lamps on its haze
     const y = max(d.y, 0);
     const base = mix(vec3(0.0013, 0.0017, 0.0025), vec3(0.00035, 0.00055, 0.0011), sqrt(y));
-    const town = vec3(0.025, 0.0185, 0.0125).mul(exp(y.mul(-5))).mul(this.townGlow);
+    const town = vec3(0.025, 0.0185, 0.0125).mul(exp(y.mul(-5))).mul(this.townGlow).mul(this.sent);
     return base.add(town).mul(this.night);
   }
 
@@ -296,6 +302,7 @@ export class Sky {
     const d = dirOf(sun.alt, sun.az), md = dirOf(moon.alt, moon.az);
     this.at = [{ ...sun }, { ...moon }];
     this.setFor = this.cover.value;
+    this.sent.value = 1 - 0.85 * Math.min(1, this.drops / this.haze);
     this.sunDir.value.copy(d);
     this.moonDir.value.copy(md);
     this.moonLit.value = moon.lit;
