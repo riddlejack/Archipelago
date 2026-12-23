@@ -137,7 +137,7 @@ def rounds(w, log=None) -> None:
         low = np.arange(math.ceil(3 / STEP), 0, -1)  # and on down under the water
         R = np.concatenate([R[:1] + .5 * STEP * low[:, None], R])
         Y = np.r_[q["y"][0] - STEP * low, q["y"]]
-        _seat(w, q["x"], q["z"], Y, _cut(w, Y, R, q["x"], q["z"], .45))  # (what the surf rolls over is worn)
+        _seat(w, q["x"], q["z"], Y, _faced(Y, _cut(w, Y, R, q["x"], q["z"], .45), T, q["x"], q["z"]))  # (what the surf rolls over is worn, and it fell in one piece)
     if w.data["rounds"]:
         w.note("the stacks photographs measured", "surveyed", "", f"{len(w.data['rounds'])} stand as they were seen from the side; their far sides are inferred")
         if log:
@@ -152,6 +152,25 @@ def _in_beds(w) -> bool:
     shares = {told.value: 1.0} if told.how == "told" or not told.shares else told.shares
     known = {k: v for k, v in shares.items() if k in stones.BEDS}
     return sum(v * stones.BEDS[k] for k, v in known.items()) > .5 * sum(known.values()) > 0
+
+
+def _faced(Y: np.ndarray, R: np.ndarray, T: np.ndarray, x: float, z: float, planes: int = 13) -> np.ndarray:
+    """A block that fell from a cliff broke along flat faces, and a photo from far off shows only about how large it is: some corners are taken off it by planes, each
+    a little into what stood out farthest that way."""
+    rng = np.random.default_rng(int(abs(x) * 13 + abs(z) * 29))
+    ok = np.isfinite(R)
+    y0, wide = float(np.nanmin(np.where(ok, Y[:, None], np.nan))), float(np.nanmax(R))
+    px, pz, py = R * np.sin(T), -R * np.cos(T), np.broadcast_to((Y - y0)[:, None], R.shape)
+    out, turn = R.copy(), rng.uniform(0, 2 * np.pi)
+    for i in range(planes):
+        a, up = turn + i * 2.4 + rng.uniform(-.4, .4), np.radians(rng.choice([4, 14, 32, 55]) + rng.uniform(-4, 8))
+        n = np.array([np.cos(up) * np.sin(a), np.sin(up), -np.cos(up) * np.cos(a)])
+        far = np.nanmax(px * n[0] + py * n[1] + pz * n[2]) - rng.uniform(.07, .2) * wide
+        toward = n[0] * np.sin(T) - n[2] * np.cos(T)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            r = np.where(toward > .05, (far - py * n[1]) / toward, np.inf)
+        out = np.fmin(out, np.maximum(r, 0))
+    return np.where(ok, np.maximum(out, .35 * R), R)
 
 
 def _cut(w, Y: np.ndarray, R: np.ndarray, x: float, z: float, much: float = 1) -> np.ndarray:

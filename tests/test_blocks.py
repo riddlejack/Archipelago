@@ -56,3 +56,12 @@ def test_the_viewer_cuts_the_same_blocks(tmp_path):
         own, d, over = blocks.Blocks(lie, level).at(p)
         assert [q[0] for q in said] == own.tolist() and [q[2] for q in said] == over.tolist()
         assert np.allclose([q[1] for q in said], d, atol=1e-6)
+
+
+def test_a_rock_in_the_surf_has_flat_faces_and_keeps_its_size():
+    from photocopy import upright
+    T, Y = np.linspace(0, 2 * np.pi, 129)[:-1], np.arange(-50, -42, .25)
+    R = np.full((len(Y), 128), 6.5) * np.sqrt(np.clip(1 - ((Y + 50) / 8) ** 2, 0, 1))[:, None]
+    got = upright._faced(Y, R, T, -253.3, -76.5)
+    assert (got <= R + 1e-6).all() and .6 < got[0].mean() / R[0].mean() < .98
+    assert (got == upright._faced(Y, R, T, -253.3, -76.5)).all()  # the same each time

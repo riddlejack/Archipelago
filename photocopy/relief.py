@@ -90,6 +90,49 @@ OVER = {"near": (1, "sheet"), "far": (2, "ahead")}  # each finer sheet, by the r
 RIM = .06  # of its half, over which it settles into that ring
 
 
+HARD = {"granite", "gneiss", "basalt", "quartzite", "slate"}
+
+
+def clefts(h: np.ndarray, cell: float, native: float) -> np.ndarray:
+    """How much deeper the gullies of a rock wall go than a map of heights has them, metres. A cleft a few metres wide between two slabs has walls that stand upright, and
+    its floor sees little of the sky: the map has one height for all of it, or none, and leaves a dent. So a dent on a steep wall that is long and narrow is cut on down."""
+    fine, d = ndimage.gaussian_filter(h, max(.7, .5 * native / cell)), np.zeros_like(h)
+    broad = ndimage.gaussian_filter(h, 30 / cell)
+    gy, gx = np.gradient(broad, cell)
+    own = (h - broad).astype(np.float64)  # (a kernel cut short adds up to a little more than nought, and that times a mountain is metres)
+    steep = np.clip((np.hypot(gx, gy) - .75) / .5, 0, 1)
+    if not steep.any():
+        return d
+    for wide, most in ((9, 7.0), (22, 11.0)):
+        if wide < 2 * cell:
+            continue
+        # across the slope a gully is a hollow; down it, a step is one as well, and that is a ledge
+        n = np.maximum(np.hypot(gx, gy), 1e-3)
+        s = ndimage.gaussian_filter(h, wide / cell / 2)
+        xx, zz, xz = (ndimage.gaussian_filter(own, wide / cell / 2, order=o) / cell**2 for o in ((0, 2), (2, 0), (1, 1)))
+        ax, az = -gy / n, gx / n
+        across = (xx * ax * ax + zz * az * az + 2 * xz * ax * az) * wide * wide / 8  # metres that it lies under a line from side to side
+        out = np.clip((across - .05 * wide) / (.12 * wide), 0, 1)
+        d = np.maximum(d, most * out * out * (3 - 2 * out) * np.clip((s - fine) / (.08 * wide) + .6, 0, 1))
+    return (d * steep).astype(np.float32)
+
+
+def cleave(w) -> None:
+    kind = w.fact("rock")
+    if w.data.get("column") or not kind or kind.value not in HARD:
+        return
+    cut = 0.0
+    for key in ("sheet", "ahead"):
+        a = w.data.get(key)
+        if a is None or (native := float(np.median(a["native"]))) > 6:
+            continue
+        d = clefts(a["ground"], a["grid"].cell, native)
+        a["ground"] = a["ground"] - d
+        cut = max(cut, float((d > 2).sum()) * a["grid"].cell**2 / 1e4)
+    if cut:
+        w.note("clefts in the mountain walls", "inferred", "", f"where the survey has a gully in a wall it is cut deeper, up to 11 m, over {cut:.0f} ha: a map of heights cannot show one with upright sides")
+
+
 def settle(w) -> None:
     """Which of the finer sheets are to be drawn as ground of their own, `w.data["lands"]`: those of a survey that knows ridges and ledges which the
     ring under them is a pixel or more off. What the build has since done to the ring (a road laid, a bed cut) goes for them too."""

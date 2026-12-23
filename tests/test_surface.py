@@ -92,3 +92,26 @@ def test_a_street_is_as_wide_as_the_tracks_in_it():
     surface.fit_roads([street, lane, piece("rail", "tram", -1.5), piece("rail", "tram", 2.9), far], [], "PT")
     assert street.props["tracks"] and street.props["fits"] >= 2 * 2.9 + 2.7
     assert "tracks" not in lane.props and lane.props["fits"] < street.props["fits"]
+
+
+def test_the_sea_leaves_no_turquoise_on_dry_rocks():
+    sat = np.full((200, 200, 3), (.22, .20, .17), np.float32)
+    wet = np.zeros((200, 200), bool)
+    wet[:, :80] = True
+    sat[:, :95] = (.05, .22, .24)
+    sat[150:, 95:] = (.10, .18, .05)
+    got = surface.undyed(sat, wet, 4.0)
+    assert (got[wet] == sat[wet]).all() and np.allclose(got[:, 130:], sat[:, 130:])
+    dry = got[20:120, 82:93]
+    assert (dry[..., 0] > dry[..., 2]).all()
+    assert surface.undyed(sat, ~wet & False, 4.0) is sat
+
+
+def test_a_beach_goes_on_to_the_foot_of_its_cliff():
+    k = np.full((60, 60), surface.GRASS, np.uint8)
+    sand, face = np.zeros((60, 60), bool), np.zeros((60, 60), bool)
+    sand[:, :20], face[:, 34:38] = True, True
+    high = np.where(np.arange(60) < 34, 4., 40.) * np.ones((60, 1))
+    got = surface.to_the_foot(k, sand, face, high, np.zeros((60, 60)), 1.0)
+    assert (got[:, 21:34] == surface.SAND).all() and (got[:, 38:] == surface.GRASS).all()
+    assert (surface.to_the_foot(k, sand, face & False, high, np.zeros((60, 60)), 1.0) == k).all()
