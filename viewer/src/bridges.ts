@@ -3,8 +3,9 @@
 //
 // THIN THINGS. A hanger a mile off is a twentieth of a pixel wide. Drawn as it is, it is hit in one frame and missed in the next,
 // and comes out as a row of dots. So whatever is thinner than a pixel is drawn a pixel wide, and shows in as many of its pixels as
-// its real width would fill (`dice`): temporal.ts takes the mean, a faint line that never breaks. Lacing, pickets and nets are
-// let through the same way once their holes are smaller than a pixel, so a truss far off is a band of its true darkness.
+// its real width would fill (`dice`): temporal.ts takes the mean. Lacing, pickets and nets are let through the same way once
+// their holes are smaller than a pixel, so a truss far off is a band of its true darkness. Ropes and cables, which stand against
+// the sky, are blended by the exact share of each pixel they cover, and are smooth in a single frame.
 import * as THREE from 'three/webgpu';
 import {
   Discard, Fn, If, abs, attribute, cameraPosition, cameraProjectionMatrix, clamp, cos, cross, dFdx, dFdy, dot, float, floor, fract, fwidth, int, length, max, min, mix, mod, normalize, oneMinus, positionGeometry, positionWorld, property,
@@ -93,6 +94,7 @@ export class Bridges {
       const mesh = new THREE.Mesh(g, mats[k]);
       mesh.castShadow = k !== 2;
       mesh.receiveShadow = true;
+      if (k === 1) mesh.renderOrder = 2;
       this.lots.push({ mesh, thick, box });
       this.group.add(mesh);
     }
@@ -144,9 +146,9 @@ const rivet = (x: N, y: N, r: number, px: N): { tilt: N; on: N; shade: N } => {
 
 /** Paint on steel out of doors: a little uneven, chalky where the rain runs, brown where it has begun to rust. */
 const weathered = (paint: N, p: N, u: N, seed: N): N => {
-  const cloud = texture(noiseTexture(), vec2(u.div(9.1).add(seed), p.y.div(13))).r, run = texture(noiseTexture(), vec2(u.div(1.7).add(seed.mul(3)), p.y.div(37))).b, spot = texture(noiseTexture(), vec2(u, p.y).div(3.3).add(seed)).g;
-  const rust = smoothstep(0.66, 0.86, spot.mul(0.55).add(run.mul(0.45)));
-  return mix(paint.mul(cloud.mul(0.24).add(0.88)).mul(run.mul(0.16).add(0.92)), vec3(0.115, 0.05, 0.026), rust.mul(0.42));
+  const cloud = texture(noiseTexture(), vec2(u.div(11).add(seed), p.y.div(19))).r, run = texture(noiseTexture(), vec2(u.div(13).add(seed.mul(3)), p.y.div(150))).b, spot = texture(noiseTexture(), vec2(u, p.y).div(7.3).add(seed)).g;
+  const rust = smoothstep(0.74, 0.96, spot.mul(0.55).add(run.mul(0.45)));
+  return mix(paint.mul(cloud.mul(0.16).add(0.92)).mul(run.mul(0.12).add(0.94)), vec3(0.115, 0.05, 0.026), rust.mul(0.4));
 };
 
 function solidMaterial(L: Layers, tide: number): THREE.MeshStandardNodeMaterial {
@@ -259,7 +261,7 @@ function solidMaterial(L: Layers, tide: number): THREE.MeshStandardNodeMaterial 
 
 function memberMaterial(shape: 0 | 1 | 2, L: Layers): THREE.MeshStandardNodeMaterial {
   void L;
-  const mat = new THREE.MeshStandardNodeMaterial(shape === 2 ? { side: THREE.DoubleSide } : shape === 0 ? { side: THREE.DoubleSide, shadowSide: THREE.BackSide } : {});
+  const mat = new THREE.MeshStandardNodeMaterial(shape === 2 ? { side: THREE.DoubleSide } : shape === 0 ? { side: THREE.DoubleSide, shadowSide: THREE.BackSide } : { transparent: true, depthWrite: false });
   const a = attribute('ma', 'vec4') as N, b = attribute('mb', 'vec4') as N, c = attribute('mc', 'vec4') as N, nor = attribute('normal', 'vec3') as N;
   const lay = (): { d: N; r: N; u: N; long: N } => {
     const go = b.xyz.sub(a.xyz), long = length(go), d = go.div(max(long, 1e-4)), h = length(d.xz), r0 = select(h.lessThan(1e-3), vec3(1, 0, 0), vec3(d.z.negate(), 0, d.x).div(max(h, 1e-6))), u0 = cross(r0, d), cs = cos(c.z), sn = sin(c.z);
@@ -267,18 +269,19 @@ function memberMaterial(shape: 0 | 1 | 2, L: Layers): THREE.MeshStandardNodeMate
   };
   const place = (thin: boolean): N => Fn(() => {
     const f = lay(), g = positionGeometry, mid = mix(a.xyz, b.xyz, g.z).toVar(), w = float(a.w).toVar(), h = float(b.w).toVar();
-    if (thin && shape !== 2) { const e = length(mid.sub(cameraPosition)).mul(float(2.2).div(cameraProjectionMatrix.element(int(1)).element(int(1)).mul(screenSize.y))); w.assign(max(w, e)); h.assign(max(h, e)); }
+    if (thin && shape !== 2) { const e = length(mid.sub(cameraPosition)).mul(float(shape === 1 ? 2 : 2.2).div(cameraProjectionMatrix.element(int(1)).element(int(1)).mul(screenSize.y))); if (shape === 1) { w.addAssign(e.mul(1.5)); h.assign(w); } else { w.assign(max(w, e)); h.assign(max(h, e)); } }
     return mid.add(f.r.mul(g.x.mul(w))).add(f.u.mul(g.y.mul(h)));
   })();
   mat.positionNode = place(true);
   mat.castShadowPositionNode = place(false);
 
   const f = lay();
-  const wide = varying(vec4(f.long, a.w, b.w, c.w)) as N, look = varying(vec2(c.x, c.y)) as N, at = varying(positionGeometry) as N, face = varying(nor) as N, seedV = varying(fract(a.x.mul(0.137).add(a.z.mul(0.071)).add(a.y.mul(0.31)))) as N;
+  const wide = varying(vec4(f.long, a.w, b.w, c.w)) as N, look = varying(vec4(c.x, vec3(floor(c.y.div(65536)), floor(mod(c.y.div(256), 256)), mod(c.y, 256)).div(255).pow(2.2))) as N, // taken apart here: a colour in one number does not live through being interpolated
+     at = varying(positionGeometry) as N, face = varying(nor) as N, seedV = varying(fract(a.x.mul(0.137).add(a.z.mul(0.071)).add(a.y.mul(0.31)))) as N;
   const R = varying(f.r) as N, U = varying(f.u) as N, D = varying(f.d) as N;
   /** the share of its drawn width that is really there */
   const share = varying(Fn(() => {
-    if (shape === 2) return float(1);
+    if (shape !== 0) return float(1);
     const mid = mix(a.xyz, b.xyz, positionGeometry.z), to = mid.sub(cameraPosition), l = length(to), e = l.mul(float(2.2).div(cameraProjectionMatrix.element(int(1)).element(int(1)).mul(screenSize.y))), v = to.div(l);
     const kr = abs(dot(v, f.u)), ku = abs(dot(v, f.r)), real = a.w.mul(kr).add(b.w.mul(ku)), drawn = max(a.w, e).mul(kr).add(max(b.w, e).mul(ku));
     return min(real.div(max(drawn, 1e-5)), 1);
@@ -286,8 +289,8 @@ function memberMaterial(shape: 0 | 1 | 2, L: Layers): THREE.MeshStandardNodeMate
   const pN = property('vec3', 'mN'), pR = property('float', 'mR'), pA = property('float', 'mA'), pE = property('vec3', 'mE');
 
   mat.colorNode = Fn(() => {
-    const p = positionWorld.toVar(), sort = floor(look.x.add(0.5)).toVar(), hex = look.y.toVar(), seed = seedV.toVar();
-    const paint = vec3(floor(hex.div(65536)), floor(mod(hex.div(256), 256)), mod(hex, 256)).div(255).pow(2.2).toVar();
+    const p = positionWorld.toVar(), sort = floor(look.x.add(0.5)).toVar(), seed = seedV.toVar();
+    const paint = look.yzw.toVar();
     const long = wide.x, s = at.z.mul(long).toVar(), Rn = normalize(R), Un = normalize(U), Dn = normalize(D);
     const n = normalize(Rn.mul(face.x).add(Un.mul(face.y)).add(Dn.mul(face.z))).toVar(), N0 = n.toVar(), alpha = float(share).toVar(), rough = float(0.55).toVar(), ao = float(1).toVar();
     const col = weathered(paint, p, s.add(dot(p.xz, vec2(1, 1))), seed).toVar();
@@ -324,7 +327,10 @@ function memberMaterial(shape: 0 | 1 | 2, L: Layers): THREE.MeshStandardNodeMate
       const w = wide.y, lie = select(sort.equal(CABLE), off(s, 0.02).div(0.02), fract(s.div(w.mul(5)).add(turn.mul(1.1))).sub(0.5)), vis = smoothstep(select(sort.equal(CABLE), float(0.012), w.mul(0.6)), 0, px);
       N0.assign(normalize(n.add(Dn.mul(lie.mul(0.55).mul(vis)))));
       ao.mulAssign(oneMinus(abs(lie).mul(0.5).mul(vis)));
-      rough.assign(0.5);
+      rough.assign(0.72);
+      // how much of this pixel's width lies between its two edges
+      const to = p.sub(cameraPosition).toVar(), l = length(to).toVar(), e = l.mul(float(2).div(cameraProjectionMatrix.element(int(1)).element(int(1)).mul(screenSize.y))).toVar(), side = normalize(cross(Dn, to)).toVar();
+      alpha.assign(line(dot(Rn.mul(at.x).add(Un.mul(at.y)), side).mul(w.add(e.mul(1.5))), w.mul(0.5), e));
     } else {
       const h = wide.z, y = at.y.add(0.5).mul(h).toVar(), py = max(fwidth(y), 1e-4).toVar(), each = max(wide.w, 0.05);
       If(sort.equal(RAIL), () => { // pickets between two rails, a post every few metres
@@ -340,10 +346,10 @@ function memberMaterial(shape: 0 | 1 | 2, L: Layers): THREE.MeshStandardNodeMate
         alpha.mulAssign(mix(wire, float(0.13), smoothstep(0.02, 0.06, w)));
       });
     }
-    If(alpha.lessThan(0.999), () => { Discard(dice(5).greaterThanEqual(alpha)); });
+    if (shape !== 1) If(alpha.lessThan(0.999), () => { Discard(dice(5).greaterThanEqual(alpha)); });
     pN.assign(N0); pR.assign(rough); pA.assign(ao);
     pE.assign(col.mul(lampLight(p.add(n.mul(0.6)), float(9))));
-    return vec4(max(col, vec3(0)), 1);
+    return vec4(max(col, vec3(0)), shape === 1 ? alpha : 1);
   })();
   mat.normalNode = transformNormalToView(pN);
   mat.roughnessNode = pR; mat.metalnessNode = float(0); mat.aoNode = pA; mat.emissiveNode = pE;

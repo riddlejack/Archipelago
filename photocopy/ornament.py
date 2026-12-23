@@ -66,6 +66,7 @@ def sheet(M, P, N, kind, uv=None):
     m, n = P.shape[:2]
     o = len(M.P)
     M.P += [tuple(p) for p in P.reshape(-1, 3).tolist()]
+    M.dress(kind, P.size // 3)
     M.N += [tuple(p) for p in N.reshape(-1, 3).tolist()]
     M.U += [tuple(p) for p in uv.reshape(-1, 2).tolist()] if uv is not None else [(0.0, 0.0)] * (m * n)
     M.K += [kind] * (m * n)

@@ -123,25 +123,29 @@ def deco_tower(M, b, s, high, plane, bed, water, more):
     struts = [(.213, .315), (.478, .573), (.705, .787), (.915, .992)]
     foot = max(bed, water + 13.0) - y0 if water > -1e3 else bed - y0
     big = high / 152
-    size = [(8.2, 5.0), (7.25, 4.45), (6.45, 4.0), (5.7, 3.6), (5.0, 3.25)]  # half sizes of a leg, along and across, from the foot up
+    deep = (more.get("truss") or (-8, 0))[0]
+    size = [(8.2, 5.0), (7.15, 4.25), (6.35, 3.9), (5.6, 3.55), (4.9, 3.2)]  # half sizes of a leg, along and across, from the foot up
     size = [(a * big, v * big) for a, v in size]
-    stops = [foot, *(q[1] * high for q in struts)]
+    stops = [foot, deep - 2.5, *(q[1] * high for q in struts)]
     for side in (1, -1):
         leg = at.aside(0, side * plane)
         for i, (a, v) in enumerate(size):
-            y = stops[i]
-            z = stops[i + 1] if i < 4 else high
-            if i == 4:
-                break
-            A = notched(a, v, a * .085, v * .13)
-            nxt = size[i + 1]
-            B = notched(nxt[0], nxt[1], nxt[0] * .085, nxt[1] * .13)
-            loft(M, leg, A, y, A, z - 1.1 * big, ACCENT)
-            loft(M, leg, A, z - 1.1 * big, B, z, ACCENT, top=ACCENT if i == 3 else None)
-            # ribs down the middle of the broad faces
+            y, z = stops[i], stops[i + 1]
+            A = notched(a, v, a * .12, v * .17)
+            loft(M, leg, A, y, A, z - .75 * big, ACCENT)
+            # it stops at a ledge, and the next stands back on it
+            P = notched(a + .3, v + .3, a * .12, v * .17)
+            loft(M, leg, P, z - .75 * big, P, z - .35 * big, ACCENT, top=ACCENT, foot=ACCENT)
+            loft(M, leg, A, z - .35 * big, A, z, ACCENT, top=ACCENT)
+            if i < 4:
+                for (p0, q0), (p1, q1) in zip(P, P[1:] + P[:1]):  # with a rail for whoever paints it
+                    M.bar(leg(p0, q0, z + .7), leg(p1, q1, z + .7), .06, sort=K.BAR)
+            # a broad rib up each face, and a narrow one on that
             for e in (1, -1):
-                block(M, leg, a * e if e > 0 else -a - .22, a + .22 if e > 0 else -a, -v * .34, v * .34, y, z - 1.5 * big, ACCENT)
-                block(M, leg, -a * .42, a * .42, v if e > 0 else -v - .2, v + .2 if e > 0 else -v, y, z - 1.5 * big, ACCENT)
+                for wide, out in ((.46, .42), (.2, .62)):
+                    out *= big
+                    block(M, leg, *sorted((a * e, (a + out) * e)), -v * wide, v * wide, y, z - 1.2 * big, ACCENT)
+                    block(M, leg, -a * wide, a * wide, *sorted((v * e, (v + out * .8) * e)), y, z - 1.2 * big, ACCENT)
         a, v = size[4]
         block(M, leg, -a * .8, a * .8, -v * .55, v * .55, high, high + 2.3, ACCENT, shrink=.3)
         block(M, leg, -a * .42, a * .42, -v * .34, v * .34, high + 2.3, high + 3.6, ACCENT, shrink=.2)
@@ -149,8 +153,8 @@ def deco_tower(M, b, s, high, plane, bed, water, more):
         M.bar(leg(0, 0, high + 6.2), leg(0, 0, high + 6.9), .9, sort=K.CABLE)
     for i, (lo, hi) in enumerate(struts):
         y, z = lo * high, hi * high
-        v = plane - size[i][1] + .3  # the leg below it is the broader
-        D = size[i][0] * .60
+        v = plane - size[i + 1][1] + .3  # the leg below it is the broader
+        D = size[i + 1][0] * .60
         h = z - y
         # pleats: a wall folded into upright ridges
         k = 9 if i < 2 else 7
@@ -167,8 +171,7 @@ def deco_tower(M, b, s, high, plane, bed, water, more):
             for q, (w, d) in enumerate(((3.3, 1.15), (2.2, 2.3), (1.15, 3.6))):
                 block(M, at, -D * (.84 - .05 * q), D * (.84 - .05 * q), *sorted((e * v, e * (v - w * big))), y - d * big, y + .05, ACCENT, top=False, foot=True)
     # below the road: a strut under the trusses, two crossings of braces, a strut between them
-    deep = -(more.get("truss") or (-8, 0))[0]
-    top = -deep - 1.0
+    top = deep - 1.0
     v = plane - size[0][1]
     if top - foot > 18:
         mid = (top + foot) / 2
@@ -181,6 +184,17 @@ def deco_tower(M, b, s, high, plane, bed, water, more):
                 M.bar(at(0, -e * v, y), at(0, e * v, z), 4.2, 1.4, K.LACED)
             c = (y + z) / 2
             block(M, at, -3.35 * big, 3.35 * big, -2.0, 2.0, c - 2.0, c + 2.0, ACCENT, foot=True)
+    if more.get("lamps"):  # those on foot go round the outside of the legs, on a shelf held by brackets
+        a, v = size[1][0] + 3.6, plane + size[1][1]
+        for e in (1, -1):
+            with wearing(M, ACCENT=(K.CONCRETE, "#8f8b84", 0)):
+                loft(M, at, [(a, e * (plane - 1.4)), (a - 2.2, e * (v + 3.4)), (-a + 2.2, e * (v + 3.4)), (-a, e * (plane - 1.4))], -.35, [(a, e * (plane - 1.4)), (a - 2.2, e * (v + 3.4)), (-a + 2.2, e * (v + 3.4)), (-a, e * (plane - 1.4))], .16, ACCENT, top=ACCENT, foot=ACCENT)
+            rail = [at(q, e * r, .8) for q, r in ((a, plane + .1), (a - 2.2, v + 3.3), (-a + 2.2, v + 3.3), (-a, plane + .1))]
+            for p, q in zip(rail, rail[1:]):
+                M.bar(p, q, .05, 1.3, K.RAIL, size=.14)
+            for q in np.linspace(-a + 2.6, a - 2.6, 5):
+                M.bar(at(q, e * (v - .3), -3.2), at(q, e * (v + 3.2), -.5), .3, .35, K.ROLLED)
+                M.bar(at(q, e * (plane - 1), -.55), at(q, e * (v + 3.3), -.55), .3, .4, K.ROLLED)
     _pier(M, b, s, at, plane + size[0][1] + 2.2, 8.2 * big + 2.4, foot, bed, water, more)
 
 
@@ -488,7 +502,7 @@ def suspension(M, b, where, rng):
             s = stiffen(M, b, *ends, e * outer, low, top, panel, w, more.get("web") or "warren")
         under(M, b, s, outer, low, top, w * .8)
         q = S._stations(b)
-        S.lie(M, b, q, lambda k: -b.wide(k), lambda k: b.wide(k), -.3, LEVEL, up=False)
+        S.lie(M, b, q, lambda k: -b.wide(k), lambda k: b.wide(k), -.3, ACCENT if style == "deco" else LEVEL, up=False)
         for v0, v1, _ in S.both(b, -.05, .3):
             S.beam(M, b, q, v0, v1, -.55, S.KERB if b.road is not None and not b.rail else .02, ACCENT)
         for e in (1, -1):
@@ -512,7 +526,6 @@ def suspension(M, b, where, rng):
                 for e in (1, -1):
                     s = stiffen(M, b, a, z, e * (outer - .6), -min(3.2, -low if low < 0 else 3), -.4, 5.5, .3)
                 under(M, b, s, outer - .6, -2.5, -.4, .3, brace=False)
-    S._under(M, b, 0) if False else None
 
 
 def _lamps(M, b, ends, more):
@@ -1015,6 +1028,25 @@ def tower_bridge(M, b, where, rng):
                     S.stand(M, b, k, lambda t: side * b.wide(t), np.array([S._bed(b, t) for t in k]), b.deck(k), BLANK, side)
                     S.beam(M, b, k, *((lambda t: b.wide(t) - .4, lambda t: b.wide(t)) if side > 0 else (lambda t: -b.wide(t), lambda t: -b.wide(t) + .4)), .1, 1.05, BLANK, top=False)
                     S.beam(M, b, k, *((lambda t: b.wide(t) - .5, lambda t: b.wide(t) + .1) if side > 0 else (lambda t: -b.wide(t) - .1, lambda t: -b.wide(t) + .5)), 1.05, 1.25, TRIM)
+
+
+def layout(b) -> None:
+    """What goes where on a deck that is known: strips from left to right, (v0, v1, metres over the deck, use, (lanes on, lanes back))."""
+    was = b.more.get("layout")
+    if not was:
+        return
+    if b.road is not None and b.more.get("road"):
+        b.road = b.more["road"]
+    if b.more.get("half"):
+        b.half = np.full_like(b.half, b.more["half"])
+    if was == "goldengate":  # from Marin: walkers on the bay's side, bicycles on the ocean's
+        b.strips = [(-12.9, -9.8, .17, "foot", (0, 0)), (-9.4, 9.4, 0, "cars", (3, 3)), (9.8, 12.9, .17, "cycle", (1, 1))]
+    elif was == "brooklyn":  # since 2021 the innermost lane towards Manhattan is for bicycles
+        b.strips = [(-12.8, -3.5, 0, "cars", (0, 3)), (-2.7, 2.7, b.more["prom"], "foot", (0, 0)), (3.5, 6.1, 0, "cycle", (1, 1)), (6.4, 12.8, 0, "cars", (2, 0))]
+    if was in ("goldengate", "brooklyn"):
+        north = b.c[-1][1] < b.c[0][1]
+        if north == (was == "goldengate"):  # drawn the other way
+            b.strips = [(-v1, -v0, up, use, (back, on)) for v0, v1, up, use, (on, back) in b.strips[::-1]]
 
 
 MAKE = {"tower bridge": tower_bridge}

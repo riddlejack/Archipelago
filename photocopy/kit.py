@@ -34,10 +34,8 @@ class Kit(Mesh):
         self.S, self.C, self.G, self.F = [], [], [], []  # stuff, colour, how large its pieces are (metres), the height of the water it stands in
         self.members: list[tuple] = []
 
-    def face(self, pts, n, kind, uv=None, row=0):
+    def dress(self, kind, k):
         stuff, colour, size = self.wear.get(kind) or self.wear.get(BLANK) or (CONCRETE, "#a9a59c", 0)
-        super().face(pts, n, kind, uv, row)
-        k = len(pts)
         self.S += [stuff] * k
         self.C += [colour] * k
         self.G += [size] * k
