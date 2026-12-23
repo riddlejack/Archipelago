@@ -1035,6 +1035,7 @@ def build(w: World, log=None) -> World:
     _houses_off(w)
     _unshade(w)
     _covers(w)
+    quays.stand(w)
     coast.shape(w)
     w._fresh = fresh if w.data["sea"].get(0) is not None else None  # one photo of the shore may ask for it all again (strand.py)
     _stubs(w)

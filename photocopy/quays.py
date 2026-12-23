@@ -23,6 +23,46 @@ def _town(w, g) -> np.ndarray:
     return ndimage.uniform_filter(a, int(120 / g.cell) | 1)
 
 
+def stand(w) -> None:
+    """A big house whose mapped outline runs out over the water stands on made ground there, with the quay round it, and not in the water up to
+    its sills. Huts and boathouses do stand over it, on their own legs."""
+    waters = {r: [f for f in w.data[r].get("water", []) if f.geom.geom_type in ("Polygon", "MultiPolygon") and f.geom.area > 2000 and f.props.get("subtype") != "human_made"] for r in ("near", "mid")}
+    houses = {f.props.get("id") or id(f): f.geom for r in ("near", "mid") for f in w.data[r].get("building", [])
+              if f.geom.geom_type in ("Polygon", "MultiPolygon") and f.geom.area >= 150 and f.props.get("class") not in ("boathouse", "houseboat", "hut", "cabin", "static_caravan", "bridge_structure")}
+    if not houses:
+        return
+    houses = np.array(list(houses.values()), object)
+    tree, wet = shapely.STRtree(houses), np.zeros(len(houses))
+    for q in {id(f.geom): f.geom for r in waters for f in waters[r]}.values():
+        shapely.prepare(q)
+        for k in tree.query(q, "intersects"):
+            wet[k] = max(wet[k], houses[k].intersection(shapely.make_valid(shapely.clip_by_rect(q, *houses[k].bounds))).area / houses[k].area)
+    decks = [q.buffer(2.4, join_style="mitre") for q in houses[wet > .03]]
+    if not decks:
+        return
+    deck = shapely.unary_union(decks)
+    sheet = w.data.get("sheet")
+    for g, h, r in [(w.grids[0], w.ground[0], "near"), (w.grids[1], w.ground[1], "mid")] + ([(sheet["grid"], sheet["ground"], "mid")] if sheet else []):
+        lab, n = ndimage.label(surface.rasterize([(deck, 1)], g, all_touched=True) > 0) if g.cell > 4 else ndimage.label(surface.rasterize([(deck, 1)], g) > 0)
+        if not n:
+            continue
+        water_ = surface.rasterize([(f.geom, 1) for f in waters[r]], g) > 0
+        for k, box in enumerate(ndimage.find_objects(lab)):
+            q = max(3, int(16 / g.cell))
+            box = tuple(slice(max(t.start - q, 0), t.stop + q) for t in box)
+            m = lab[box] == k + 1
+            ring = ndimage.binary_dilation(m, iterations=q) & ~m & ~water_[box] & (lab[box] == 0)
+            low = float(np.percentile(h[box][water_[box]], 20)) if water_[box].any() else -1e9
+            lie = float(np.percentile(h[box][ring], 60)) if ring.sum() > 4 else low + TOP + 1
+            h[box] = np.where(m, np.maximum(h[box], max(lie, low + TOP)), h[box])
+    for r in ("near", "mid"):
+        for f in waters[r]:
+            if f.geom.intersects(deck):
+                f.geom = f.geom.difference(deck)
+        w.data[r]["water"] = [f for f in w.data[r].get("water", []) if not f.geom.is_empty]
+    w.note("ground under houses by the water", "inferred", "", f"{len(decks)} big houses whose outlines run out over the water stand on made ground with a quay round it")
+
+
 def lay(w) -> None:
     """Level the ground behind the walls and dredge in front of them. w.data gets `quays`: lines along the near shore."""
     w.data["quays"], w.data["made_ground"] = [], {}

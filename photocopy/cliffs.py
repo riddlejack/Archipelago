@@ -578,7 +578,9 @@ def _tint(w, r: int, bedded: float) -> np.ndarray:
     for q in (r, 1 - r):
         if broad[q] is not None:
             w.data["rock_seen"] = broad[q]
-            return np.clip(np.exp(np.log(broad[q]) * .75 + np.log(stones.usual(w, broad[q], bedded)) * .25), .06, .62)
+            lum, kind = np.array([.3, .6, .1]), stones.usual(w, broad[q], bedded)
+            own = broad[q] / (broad[q] @ lum)
+            return np.clip((own * .7 + kind / (kind @ lum) * .3) * (broad[q] @ lum), .06, .62)  # how pale it is was seen; its kind helps with the hue
     g, face = w.grids[r], w.data["cliff"][r]
     c, k = w.data["colours"][r], w.data["classes"][r]
     if c.shape[0] != g.n:
