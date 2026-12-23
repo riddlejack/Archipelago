@@ -12,7 +12,7 @@ import { aside } from './aside';
 import { BigWall } from './bigwall';
 import type { Relief } from './relief';
 import { noiseReady, noiseTexture } from './noise';
-import { loadStone, loadWalls, readStone, readWalls, sharp, type StoneDoc } from './stone';
+import { loadStone, loadWalls, readStone, readWalls, roughness, sharp, type StoneDoc } from './stone';
 import { chance, dice } from './pick';
 import { SHADE, TILE, sampleLayer, type Layers } from './terrain';
 import type { Horizon } from './horizon';
@@ -86,6 +86,7 @@ export class Cliffs {
     const beds = await src.bin(d.beds);
     const S = d.stone;
     const seen = S ? await loadStone(src, S) : null;
+    if (grain && S && !d.lie) grain.beds = roughness(S);
     const photo = S?.walls ? await loadWalls(src, S.walls) : null;
     const pile = new Uint8Array(beds), finer = reliefs.find((q) => q.doc.ring === 1 && q.fine && q.doc.native < 4) ?? null;
     const own: Skin = { nk: varying(attribute('nk', 'vec4')), paint: varying(attribute('paint', 'vec4')), way: seen ? varying(attribute('way', 'vec4')) : null, who: photo ? (varying(attribute('who', 'vec2')) as N).setInterpolation('flat') : null, gk: grain || afar ? varying(attribute('gk', 'vec4')) : null, at: grain ? positionWorld.sub(varying((attribute('gk', 'vec4') as N).xyz.mul(attribute('big', 'float')))) : positionWorld, bk: grain ? varying(attribute('bk', 'vec4')) : null, now: positionWorld };

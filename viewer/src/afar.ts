@@ -238,11 +238,17 @@ export function scrub(climate: string, sun: N, p: N, n: N, eye: N, foot: N, kind
   const [SQUARE, broad, , cover] = STANDS[climate] ?? LOOSE;
   const dry = climate === 'desert'; // there a slope of broken rock keeps water that a bare flat loses, and is the greener of the two
   const tint = vec3(1).toVar(), out = vec3(n).toVar(), on = float(0).toVar(), lit = float(1).toVar();
-  const share = is(10).mul(bush).add(is(0).add(is(7)).mul(soil)).add(is(6).mul(rock)).add(is(1).mul(grass)).mul(smoothstep(0.25, 0.6, n.y)).mul(mix(float(0.55), float(1.25), green)).mul(dry ? smoothstep(0.97, 0.84, n.y).mul(0.75).add(0.65) : 1).mul(much).toVar();
+  // (level gravel is a river's bar or a beach: every flood clears it)
+  const flushed = smoothstep(0.97, 0.90, n.y).mul(0.85).add(0.15);
+  const share = is(10).mul(bush).add(is(0).add(is(7).mul(flushed)).mul(soil)).add(is(6).mul(rock)).add(is(1).mul(grass)).mul(smoothstep(0.25, 0.6, n.y)).mul(mix(float(0.55), float(1.25), green)).mul(dry ? smoothstep(0.97, 0.84, n.y).mul(0.75).add(0.65) : 1).mul(much).toVar();
   If(share.greaterThan(0.01), () => {
     const sight = normalize(p.sub(eye)).toVar(), lean = n.xz.div(max(n.y, 0.2)).negate().toVar(); // how much the ground rises to x and to z
     // what stands before this point stands nearer the eye
     const q = p.xz.sub(normalize(sight.xz.add(1e-5)).mul(SQUARE * 0.3)).div(SQUARE).sub(0.5).toVar(), i0 = floor(q).toVar();
+    const down = dot(sight, n).negate().clamp(0.02, 1).toVar();
+    // Looked at along the ground a bush would stand before squares farther behind it than are asked here, and lose its head: a flat dark
+    // patch would be left. There they are drawn as a crowd only.
+    const whole = smoothstep(0.13, 0.28, down).toVar();
     const best = float(0).toVar(), shade = float(0).toVar(), of = vec4(0, 0, 0, 1).toVar(), across = normalize(vec3(sight.z.negate(), 0, sight.x)).toVar();
     // they gather in some places and leave others bare
     const thick = share.mul(texture(noiseTexture(), p.xz.div(61)).r.mul(1.6).add(0.2)).clamp(0, 1).toVar();
@@ -264,9 +270,11 @@ export function scrub(climate: string, sun: N, p: N, n: N, eye: N, foot: N, kind
       best.mulAssign(mix(float(1), smoothstep(0.0, 0.10, length(at).oneMinus().sub(tufts.g.sub(0.28).mul(0.7)).add(0.12)), fine));
       lit.assign(mix(float(1), tufts.r.sub(0.5).mul(2.2).add(tufts.b.sub(0.5).mul(1.2)).add(at.y.mul(0.35)).add(1).clamp(0.25, 1.9), fine));
     });
+    best.mulAssign(whole);
+    shade.mulAssign(whole);
     // from low down they stand one behind another, and hide the ground between them long before each can be told from the next
-    const down = dot(sight, n).negate().clamp(0.02, 1).toVar(), crowd = exp(thick.mul(cover).mul(down.mul(down).oneMinus().sqrt().div(down).mul(0.6).add(1)).negate()).oneMinus();
-    const many = crowd.mul(smoothstep(0.3, 1.2, foot.div(SQUARE))).toVar();
+    const crowd = exp(thick.mul(cover).mul(down.mul(down).oneMinus().sqrt().div(down).mul(0.6).add(1)).negate()).oneMinus();
+    const many = crowd.mul(max(smoothstep(0.3, 1.2, foot.div(SQUARE)), whole.oneMinus().mul(texture(noiseTexture(), p.xz.div(17)).g.mul(0.9).add(0.05)))).toVar();
     on.assign(max(best, many));
     // of a crowd one sees the lit tops as much as the sides turned this way
     out.assign(normalize(mix(out, n.sub(sight.mul(0.25)), many.div(max(on, 1e-3)).mul(0.8))));

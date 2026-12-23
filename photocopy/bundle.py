@@ -12,7 +12,7 @@ import numpy as np
 import shapely
 from PIL import Image
 
-from . import __version__, bigwall, boats, bridges, buildings, calm, cliffs, close, column, dress, elevated, facing, floor, folk, geo, lanes, library, life, paving, plants, relief, squeeze, stones, surface, things, touches, trams, tufts, unfold, upright, water
+from . import __version__, bigwall, boats, bridges, buildings, calm, cliffs, close, column, dress, elevated, facing, floor, folk, geo, lanes, library, life, paving, plants, relief, scar, squeeze, stones, surface, things, touches, trams, tufts, unfold, upright, water
 from .build import BUNDLE, World
 from .photo import zone
 from .raster import Grid
@@ -203,6 +203,8 @@ def _street(w: World, s, c: str, over, q) -> dict:
         out["o"] = way
     if s.props.get("apart"):
         out["f"] = 1  # through open country, no town near
+    if any("as_private" in (((q.get("when") or {}).get("recognized")) or []) for q in s.props.get("access_restrictions") or []):
+        out["v"] = 1  # a private one: whoever lives there, now and then
     if any(f.props.get("class") in ("university", "college", "hospital") and f.geom.distance(shapely.Point(q[len(q) // 2, 0], q[len(q) // 2, 2])) < 12 for f in w.data["near"].get("land_use", [])):
         out["u"] = 1  # on a campus the wires went under the ground long ago
     if section := (lanes.on_bridge(w, s) if over else None) or s.props.get("section"):
@@ -348,6 +350,7 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
     growing(w, W, doc)
     doc["floor"] = floor.lay(w)
     W.bytes += floor.lend(doc["floor"], doc, W.out)
+    doc["scars"] = scar.doc(w)
     doc["life"] = life.pack(w)
     rock = cliffs.pack(w, W)
     if rock:
