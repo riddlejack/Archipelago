@@ -150,3 +150,19 @@ def test_a_roof_is_cut_on_an_outline_that_crosses_itself():
     bow = shapely.Polygon([(0, 0), (4, 4), (4, 0), (0, 4)])
     got = roofs.facets(bow, [(1, 0, 0), (-1, 0, 4)])
     assert abs(sum(p.area for p, _ in got) - 8) < .01
+
+
+def test_what_somebody_saw_wins_over_every_count():
+    from photocopy import dossier
+    say = {"house.family": dict(value={"newari house": .9, "painted concrete": .1}), "house.wall_colour": dict(value={"white": 1})}
+    fact = lambda name: dossier._told(say[name], name) if name in say else None
+    place = dict(cc="NP")
+    home = v.told(v.local(place, 27.674, 85.429), fact)
+    assert dict(home.low) == {"newari house": .9, "painted concrete": .1} == dict(home.high)
+    assert v.told(None, fact).low == home.low and v.told(None, lambda name: None) is None
+    c = v.Counted(27.674, 85.429, fact)
+    assert c.painted(fa.FAMILIES["painted concrete"], "house", 3).walls == (v.almanac.SWATCH["white"],)
+    assert c.painted(fa.FAMILIES["newari house"], "house", 3) is fa.FAMILIES["newari house"]  # bare brick is nobody's paint
+    say["house.wall"] = dict(value={"brick": 1})
+    mix = dict(v.Counted(27.674, 85.429, fact).lean((("newari house", 1), ("painted concrete", 3)), "house"))
+    assert mix["newari house"] > .95 * sum(mix.values())

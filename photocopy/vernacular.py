@@ -295,13 +295,23 @@ class Counted:
         """`fact` is the world's own (World.fact): it has the map round the spot and what agents corrected, and comes first."""
         ask = lambda table, kind: fact(f"{kind}.{table}") or almanac.likely(table, kind, lat, lon)
         self.wall, self.roof, self.floors = ({k: ask(t, k) for k in ("house", "flats")} for t in ("wall", "roof", "floors"))
+        # colours only as told: a mapper's word for one is too rough to paint a street with, that of somebody who compared is not
+        self.colours = {k: f.shares for k in ("house", "flats") if (f := fact(f"{k}.wall_colour")) and f.how == "told"}
+
+    def painted(self, f: fa.Family, kind: str, seed: int) -> fa.Family:
+        """A house in one of the colours somebody saw here, if it is of a kind that is painted at all."""
+        mix = self.colours.get(kind) or self.colours.get("house")
+        if not mix or f.skin not in (STUCCO, CONCRETE, CLAPBOARD):
+            return f
+        return replace(f, walls=(almanac.SWATCH[fa.pick(tuple(mix.items()), float(np.random.default_rng(seed + 31).random()))],))
 
     def lean(self, mix: tuple, kind: str, most: float = .7) -> tuple:
         """A mix of families with the shares of its walls, and of thatch, moved toward the counted ones, as far as those are sure and no
         farther than `most`: a quarter degree holds the brick town next door as well as the stone village."""
         wall, roof = self.wall[kind], self.roof[kind]
         shares = {"render": wall.shares["plaster"] + wall.shares["concrete"], **{k: wall.shares[k] for k in ("brick", "stone", "wood", "metal")}}
-        mix = _toward(mix, lambda f: OF_SKIN.get(f.skin, "render"), shares, wall.sure, most)
+        told = getattr(wall, "how", "") == "told"  # somebody looked: that is no count to be leaned on, it is so
+        mix = _toward(mix, lambda f: OF_SKIN.get(f.skin, "render"), shares, 1.1 if told else wall.sure, 1.0 if told else most)
         if any(fa.FAMILIES[n].thatch for n, _ in mix):
             t = roof.shares["thatch"]
             mix = _toward(mix, lambda f: f.thatch, {True: t, False: 1 - t}, roof.sure, .7)
@@ -330,6 +340,15 @@ def _toward(mix: tuple, of, shares: dict, sure: float, most: float) -> tuple:
         return mix
     t = min(most, max(0.0, (sure - .45) * 1.7))
     return tuple((n, w * (1 - t + t * shares.get(k := of(fa.FAMILIES[n]), 0) / known / (have[k] / total))) for n, w in mix)
+
+
+def told(home: Local | None, fact) -> Local | None:
+    """A region whose houses somebody has looked at and named: the facts house.family and flats.family, shares by the name of a family."""
+    low, high = (tuple(f.shares.items()) if (f := fact(f"{k}.family")) else None for k in ("house", "flats"))
+    if not low and not high:
+        return home
+    home = home or Local("here", "", (), low or high, high or low, low or high, 0.0, 0.0, 6)
+    return replace(home, low=low or home.low, high=high or low or home.high, lone=low or home.lone, most=max(home.most, 6) if low else home.most)
 
 
 def counted(home: Local, c: Counted) -> Local:

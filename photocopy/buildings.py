@@ -1069,6 +1069,7 @@ def raise_all(w, log) -> None:
     known = vernacular.Counted(lat, lon, getattr(w, "fact", lambda name: None))
     if home := vernacular.local(w.place, lat, lon):
         home = vernacular.counted(home, known)
+    home = vernacular.told(home, getattr(w, "fact", lambda name: None))
     from . import landmarks
     raw = []
     said, year = fronts.merge(w), era(w)
@@ -1148,6 +1149,7 @@ def raise_all(w, log) -> None:
             if guess is None and not seen:  # its floors come first: a house of four is not of a kind that has two
                 floors = known.storeys(home, poly.area, count > 70 and beside > 1, np.random.default_rng(seed + 9))
             fam = fa.choose(p, guess or seen or (floors * 2.9 + .5 if home else 8), poly.area, where, rng, block, bool(lone), bool(count > 160), year, quay if near and shore and shore(xy[:, 0], xy[:, 1])[0].min() < 9 else home, known.lean)
+            fam = known.painted(fam, "flats" if poly.area > 420 else "house", seed)
             read = said.get(key) or {}
             fam = fronts.told(said.get(key), fam, where, (guess or seen or 8) >= 13.5, year)
             fam = told_of.dressed(read, fam)

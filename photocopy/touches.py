@@ -9,7 +9,11 @@ the houses are lime-washed, that tree fell years ago. Each such thing is a line 
     {"plant": "Quercus robur", "at": "LAT,LON", "height": 14}          a tree
     {"clear": "trees", "at": "LAT,LON", "within": 12}                  what grows there is taken away
 
-A correction to a fact (dossier.py lists their names) reaches everything built from it: say it there rather than house by house.
+A correction to a fact (dossier.py lists their names) reaches everything built from it: say it there rather than house by house. The
+strongest word on houses is which kinds stand here, by their names in facades.FAMILIES:
+
+    {"fact": "house.family", "value": {"newari house": 0.9, "painted concrete": 0.1}, "why": "brick and carved wood in every photo"}
+
 "why" is kept for whoever comes after. What could not be understood is said back in words and does no harm.
 """
 
@@ -57,6 +61,9 @@ def _complain(w, text: str) -> None:
 def _known(name: str) -> tuple | None:
     """The choices a fact is told in, or none where any will do."""
     part, _, rest = name.partition(".")
+    if part in almanac.HOMES and rest == "family":
+        from . import facades
+        return tuple(facades.FAMILIES)
     if part in almanac.HOMES:
         return almanac.TABLES.get(rest, ((), None))[1]
     if part == "road":

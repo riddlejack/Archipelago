@@ -179,6 +179,19 @@ def side_by_side(ours: list[Path], theirs: list[Path], out: Path, tall: int = 42
         whole.save(out, quality=88)
 
 
+def _kin(w) -> dict[str, float]:
+    """The kinds of house a street here is made of, and their shares."""
+    from . import facades as fa, vernacular
+    if not any(near for _, _, near in w.data.get("footprints") or []):
+        return {}
+    at = w.place or {}, w.frame.lat, w.frame.lon
+    home = vernacular.local(*at)
+    home = vernacular.told(home and vernacular.counted(home, vernacular.Counted(*at[1:], w.fact)), w.fact)
+    mix = home.low if home else fa.MIX[fa.region(*at, w.origin_elevation or 0)]
+    whole = sum(s for _, s in mix)
+    return {k: s / whole for k, s in sorted(mix, key=lambda q: -q[1])[:6]}
+
+
 def sheet(w, world: Path, most: int = 8, pictures: list[Path] = (), ask: bool = True) -> str:
     """Write WORLD/review/ and give back its text: what to look at, the likeliest gain first, and how to say what one saw."""
     at = world / "review"
@@ -186,6 +199,9 @@ def sheet(w, world: Path, most: int = 8, pictures: list[Path] = (), ask: bool = 
     top = [q for q in rank(w) if q["gain"] > .002][:most]
     L = ["Where a look pays most, best first. Look at the photos, then write what differs into " + str(world / "touches") + "/anything.json, a list of such lines (photocopy/touches.py has the other kinds: one road, one house, a tree):", ""]
     L += [_line(i + 1, q) for i, q in enumerate(top)]
+    if kin := _kin(w):
+        L += ["", "Houses here are drawn from these kinds: " + ", ".join(f"{k} {s:.0%}" for k, s in kin.items()) + ". If the photos show others, naming them does more than any fact above:",
+              '   {"fact": "house.family", "value": {"' + next(iter(kin)) + '": 0.8, ...}}   (all of them: FAMILIES in photocopy/facades.py)']
     took = []
     if ask:
         try:
