@@ -496,6 +496,13 @@ out.assign(vec3(e.at, 1));
       const put = (c: N) => { const v = c.toVar(); slope.addAssign(v.xy); rough.addAssign(v.z); return v; };
       const broad = texture(noiseTexture(), P.xz.div(310).add(W.mul(this.clock).mul(0.002))).toVar(), wide = broad.r, bend = broad.rg.sub(0.5).mul(26).toVar(), /* no tile lies quite straight, so none can be counted */ gust = wide.mul(K.sea ? 1.1 : 0.7).add(K.sea ? 0.45 : 0.65).toVar();
       const wa = (this.sky.wind.value as THREE.Vector2), dir = Math.atan2(wa.y, wa.x);
+      // Seen low, a pixel covers many waves one behind another, but the near ones hide the most of them: what shows is a few crests. So it is
+      // averaged over no more than the share that shows, and water keeps its light and dark all the way out.
+      const gx = dFdx(P.xz).toVar(), gy = dFdy(P.xz).toVar(), px = (() => {
+        const e = V.xz.div(max(length(V.xz), 1e-3)).toVar(), shows = clamp(V.y.div(sqrt(U.mul(0.0045).add(0.002)).mul(0.5)), 0.12, 1).toVar(), hid = oneMinus(shows).toVar();
+        const x = gx.sub(e.mul(dot(gx, e).mul(hid))).toVar(), y = gy.sub(e.mul(dot(gy, e).mul(hid))).toVar();
+        return { x, y, w: min(length(x), length(y)).toVar() };
+      })();
       if (!K.sea) {
         // running water carries its ripples; two copies take turns so none is stretched for long
         const flow = here.xy.sub(0.502).mul(255 / 31).mul(K.runs).toVar(), v = length(flow).toVar(), felt = here.a.mul(4).min(1).mul(K.runs).toVar(), rapid = here.a.sub(0.25).max(0).div(0.75).mul(K.runs).toVar(); // how much its bed shows in it, and how white it is of itself
@@ -504,16 +511,18 @@ out.assign(vec3(e.at, 1));
         const quick = v.mul(0.036).add(0.012).add(rapid.mul(0.16)).mul(boil.mul(1.5).add(0.25)).mul(smoothstep(0.1, 2.5, shore).mul(0.7).add(0.3)).mul(K.runs).toVar();
         for (const [f, w, o] of [[f0, oneMinus(k0), 0], [f1, k0, 7.3]] as [N, N, number][]) {
           const d = flow.mul(f.sub(0.5)).mul(T).add(o);
-          for (const [size, turn, a] of [[6.1, 0.4, 0.8], [2.3, 2.2, 0.8], [0.83, 4.1, 0.65]]) put(this.chop(P.xz, size, turn, d, quick.mul(a).mul(w)));
+          for (const [size, turn, a] of [[6.1, 0.4, 0.8], [2.3, 2.2, 0.8], [0.83, 4.1, 0.65]]) put(this.chop(P.xz, size, turn, d, quick.mul(a).mul(w), px));
         }
-        // still water takes what the wind gives it over its own length
-        const F = max(K.fetch, 0.0001), blow = clamp(F.mul(3), 0, 1).sqrt().mul(oneMinus(K.runs).mul(0.85).add(0.15)).mul(smoothstep(0.2, 9, shore).mul(0.75).add(0.25)).mul(gust).toVar();
-        const s = sqrt(U.mul(0.0021).add(0.0004)).mul(blow).toVar();
-        put(this.chop(P.xz.add(bend), 9.7, dir + 0.2, W.mul(this.clock).mul(1.25), s.mul(clamp(F.mul(0.8), 0, 0.8))));
-        put(this.chop(P.xz.sub(bend.mul(0.6)), 3.1, dir - 0.35, W.mul(this.clock).mul(0.71), s.mul(0.8)));
-        put(this.chop(P.xz, 1.07, dir + 0.55, W.mul(this.clock).mul(0.42), s.mul(0.85)));
+        // still water takes what the wind gives it over its own length; a stream lies low between its banks, and a river broad enough for boats is open to it, and to their wash
+        const open = smoothstep(9, 42, shore).toVar(), F = max(K.fetch, 0.0001), blow = clamp(F.mul(3), 0, 1).sqrt().mul(mix(float(1), open.mul(0.8).add(0.15), K.runs)).mul(smoothstep(0.2, 9, shore).mul(0.75).add(0.25)).mul(gust).toVar();
+        const s = sqrt(max(U, K.runs.mul(open).mul(4)).mul(0.0021).add(0.0004)).mul(blow).toVar();
+        // short waves that cross: the wind's longest, what walls and boats send back through them, and the small ones on their backs
+        put(this.chop(P.xz.sub(bend), 23, dir - 0.5, W.mul(this.clock).mul(1.9), s.mul(clamp(F.mul(0.45), 0, 0.85)), px));
+        put(this.chop(P.xz.add(bend), 9.7, dir + 0.35, W.mul(this.clock).mul(1.25), s.mul(clamp(F.mul(0.8), 0, 1)), px));
+        put(this.chop(P.xz.sub(bend.mul(0.6)), 3.1, dir - 1.1, W.mul(this.clock).mul(0.71), s.mul(0.8), px));
+        put(this.chop(P.xz, 1.07, dir + 0.9, W.mul(this.clock).mul(0.42), s.mul(0.7), px));
         // the waves its bed raises, which stand where they are (current.ts), shaken a little by what is carried through them
-        const gx = dFdx(P.xz).toVar(), gy = dFdy(P.xz).toVar(), wide1 = max(length(gx), length(gy)).toVar(), far = smoothstep(0.35, 1.1, wide1).toVar();
+        const wide1 = max(length(gx), length(gy)).toVar(), far = smoothstep(0.35, 1.1, wide1).toVar();
         const shake = boil.sub(0.5).mul(0.5).toVar(), room = smoothstep(0.1, 1.6, shore).toVar();
         if (this.current) {
           If(v.greaterThan(0.25).or(rapid.greaterThan(0.02)).and(far.lessThan(1)), () => {
@@ -530,7 +539,7 @@ out.assign(vec3(e.at, 1));
           milk.assign(white.mul(0.3).add(rapid.mul(0.6)).min(0.8));
         }
       } else {
-        const m = this.swellAt(P.xz).toVar(), gx = dFdx(P.xz).toVar(), gy = dFdy(P.xz).toVar(), px = { x: gx.mul(1.7), y: gy.mul(1.7), w: min(length(gx), length(gy)) }; // a little soft: what flickers from pixel to pixel is roughness
+        const m = this.swellAt(P.xz).toVar();
         const wide1 = max(length(gx), length(gy)).toVar(), calm = smoothstep(1, 11, m.y).mul(m.z).toVar();
         this.swells.forEach((w, i) => {
           const k = length(w.k), ph = dot(w.k, P.xz).sub(w.p), a = w.a.mul(i < 3 ? calm : smoothstep(0.5, 4, m.y)), gone = smoothstep(0.35, 1.6, wide1.mul(k));
