@@ -127,7 +127,7 @@ export class Grain {
     return { a: at(i, j).toVar(), b, t: float(1).sub(smoothstep(0, 0.05, min(up, over))).mul(0.5).toVar() };
   }
 
-  private which(s: { layer: number; other?: number }, at: N): Layer { return s.other === undefined ? s.layer : [s.layer, select(at.x.lessThan(1), float(s.layer), float(s.other))]; }
+  private which(s: { layer: number; other?: number }, at: N): Layer { return s.other === undefined ? s.layer : [s.layer, mix(float(s.layer), float(s.other), step(1, at.x)).toVar()]; }
 
   /** The rock at a point of the mesh. `dx`, `dy` are its steps to the next pixels, `known` the metres of the finest thing that was measured there (0 where
    *  nothing was), `sun` is toward the sun: the shade of its own cracks comes back in `lit`. */

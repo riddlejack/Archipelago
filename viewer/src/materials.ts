@@ -13,7 +13,7 @@ type N = any;
 interface Pictures { colour: string; relief: string }
 /** A layer: one known beforehand, or two that are alike in all but their pictures, the second number being the one to show. */
 export type Layer = N | readonly [number, N];
-const shown = (l: Layer): N => int(Array.isArray(l) ? l[1] : l);
+const shown = (l: Layer): N => (Array.isArray(l) ? l[1].add(0.5).toInt() : int(l));
 
 export interface Surface {
   id: string;
