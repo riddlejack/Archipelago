@@ -21,6 +21,7 @@ import { Trimmings } from './trimmings';
 import { Rooftops } from './rooftops';
 import { makeFinish, type Finish } from './finish';
 import { Shutter } from './shutter';
+import { chance } from './pick';
 import { buildBlocksOnce, makeTemporal, markMoving, type Temporal } from './temporal';
 
 /** Pixels of the world drawn a frame while it is built up over frames, to begin with: fewer than a sharp screen has. */
@@ -80,6 +81,7 @@ export class App {
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.NoToneMapping;
     this.sky = new Sky(this.scene, this.renderer, doc);
+    chance.on = this.q.get('temporal') !== 'off' && this.q.get('pick') !== 'off';
     const layers = await detailLayers(new Source(''));
     const reliefs = await Relief.load(this.src, doc);
     [this.terrain, this.cliffs, this.buildings, this.trees] = await Promise.all([Terrain.load(this.src, doc, layers, reliefs), Cliffs.load(this.src, doc, layers, reliefs), Buildings.load(this.src, doc, layers, this.sky), Trees.load(this.src, doc, this.sky, this.renderer)]);
@@ -329,7 +331,7 @@ export class App {
     const size = renderer.getDrawingBufferSize(new THREE.Vector2()), s = this.world.getResolutionScale();
     t.begin(renderer, Math.max(1, Math.floor(size.x * s)), Math.max(1, Math.floor(size.y * s)), exposing || (this.shutter.open.value as number) > 0);
     this.photo.shifted(camera);
-    this.finish.phase.value = t.phase.value;
+    this.finish.phase.value = chance.turn.value = t.phase.value;
     this.pipeline.render();
     t.end();
   }
