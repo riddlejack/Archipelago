@@ -113,6 +113,11 @@ export async function roads(plot: Plot): Promise<Roads> {
   if (tar.index.length) { paving.carriage = { points: tar.at.length / 11, at: 'p_road.gzb', index: 'p_road_i.gzb', streets: tar.streets }; files['p_road.gzb'] = new Float32Array(tar.at); files['p_road_i.gzb'] = new Uint32Array(tar.index); }
   doc.paving = paving;
   let climbs = 0, walls = 0;
+  if (plot.living === 'city') { // (a pavement runs level to the edge of a quay)
+    const high = new Filed<number>(8);
+    for (let o = 0; o < K.p.length; o += POINT) if (K.p[o + 10] > 0.05) high.put(o, K.p[o] + K.p[o + 2] * K.p[o + 4], K.p[o + 1] + K.p[o + 3] * K.p[o + 4]);
+    for (const w of plot.shore?.walls ?? []) w.up = w.p.map(([x, z], i) => { let d = 6, h = 0; for (const o of high.near(x + w.n[i][0], z + w.n[i][1], 6)) { const e = Math.hypot(K.p[o] + K.p[o + 2] * K.p[o + 4] - x, K.p[o + 1] + K.p[o + 3] * K.p[o + 4] - z); if (e < d) { d = e; h = K.p[o + 10]; } } return h; });
+  }
   const bridges = decks(over, plot, field, (draw) => { climbs = stairs(all, plot, houses, draw, HALF); walls = hold(held, cc, draw); });
   Object.assign(files, bridges.files); Object.assign(doc, bridges.doc);
   doc.streets = streets(all, plot, raised);
@@ -131,7 +136,7 @@ export async function roads(plot: Plot): Promise<Roads> {
   ];
   // once the ground is known: in the thick of a town what is paved between the pavements and the houses lies as high as they do
   const fill_ = (classes: Uint8Array): Files => {
-    if (plot.living !== 'city' || !rest(K, sq, classes, own, solid, HALF, N)) return {};
+    if (plot.living !== 'city' || !rest(K, sq, classes, own, solid, plot.shore?.walls.length ? plot.shore.wet : null, HALF, N)) return {};
     paving.squares = { points: sq.at.length / 9, at: 'p_squares.gzb', index: 'p_squares_i.gzb' };
     return { 'p_kerbs.gzb': new Float32Array(K.p), 'p_squares.gzb': new Float32Array(sq.at), 'p_squares_i.gzb': new Uint32Array(sq.index) };
   };

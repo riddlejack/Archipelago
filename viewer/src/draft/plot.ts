@@ -51,7 +51,7 @@ export type Living = 'city' | 'suburb' | 'country';
 /** Water of the near square, on its cells. `level` counts only where `wet` does. */
 export interface Shore { banks: Float64Array[]; wet: Uint8Array; level: Float32Array; firm: Uint8Array | null; walls: Quay[] }
 /** A wall along the water: points of the bank, the way inland at each, the water's level and the ground's behind it. */
-export interface Quay { p: [number, number][]; n: [number, number][]; low: number[]; top: number[] }
+export interface Quay { p: [number, number][]; n: [number, number][]; low: number[]; top: number[]; /** how much higher the pavement behind it lies than the ground */ up?: number[] }
 
 export interface Plot {
   frame: Frame;

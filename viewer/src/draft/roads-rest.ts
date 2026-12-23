@@ -7,8 +7,8 @@ import { Files } from './roads-net';
 
 const PAVING = 4, FAR = 15;
 
-/** Adds it to the squares. `of`: the ground's classes, n a side; `own`: which of it a square covers; `solid`: where houses stand. Pavements that meet it are told so. */
-export function rest(k: Kerbs, sq: { at: number[]; index: number[] }, of: Uint8Array, own: Uint16Array, solid: Uint8Array, half: number, n: number): number {
+/** Adds it to the squares. `of`: the ground's classes, n a side; `own`: which of it a square covers; `solid`: where houses stand; `wet`: water below a quay, a square a metre. Pavements that meet it are told so. */
+export function rest(k: Kerbs, sq: { at: number[]; index: number[] }, of: Uint8Array, own: Uint16Array, solid: Uint8Array, wet: Uint8Array | null, half: number, n: number): number {
   const cells = n / (2 * half), walk = new Uint8Array(n * n), stand = new Files<number>(16), runOf = new Map<number, number>(), way: number[] = [];
   k.runs.forEach(([first, many, stone], r) => {
     let u = 0, v = 0;
@@ -26,6 +26,7 @@ export function rest(k: Kerbs, sq: { at: number[]; index: number[] }, of: Uint8A
   // where the ground is covered at all; its edge, smoothed; and how far in one is from it
   const all = new Float32Array(n * n), deep = new Float32Array(n * n);
   for (let o = 0; o < n * n; o++) all[o] = deep[o] = of[o] === PAVING || solid[o] || walk[o] || own[o] ? 1 : 0;
+  if (wet) for (let o = 0; o < n * n; o++) if (wet[Math.floor(Math.floor(o / n) / cells) * 2 * half + Math.floor((o % n) / cells)]) { all[o] = 0; deep[o] = 1; } // (out to a quay's edge it is as high as anywhere)
   blur(all, n, 1, 1); blur(deep, n, 4, 1);
   const cell = (x: number, z: number): number => { const i = Math.floor((x + half) * cells), j = Math.floor((z + half) * cells); return i < 0 || j < 0 || i >= n || j >= n ? -1 : j * n + i; };
   const smooth = (g: Float32Array, x: number, z: number): number => {
