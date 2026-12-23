@@ -16,30 +16,29 @@ const STEPS = 8, DEEP = 0.0032; // metres a pixel covers, under which there is d
 export interface Lie { tint: N; lean: N; rough: N; high: N; lit: N; own: N }
 
 export class Floor {
-  private readonly rows: N;
-  private readonly facts: N;
-  private readonly usual: N;
+  /** sixteen rows of `of`, then two a square: metres, depth, roughness; its usual colour. In one, for a stage may have but fourteen of them under WebGL. */
+  private readonly known: N;
 
   /** `of`: by kind of ground (surface.py's number) the square on most of it, the one in patches, the share of that, how much of its own colour it wears */
   constructor(private readonly set: Surfaces, of: Record<string, [string, string, number, number]>, private readonly sun: N) {
-    this.rows = uniformArray(Array.from({ length: 16 }, (_, c) => { const r = of[c]; return r ? new THREE.Vector4(set.at(r[0]), set.at(r[1]), r[2], r[3]) : new THREE.Vector4(-1, -1, 0, 0); }), 'vec4');
-    this.facts = uniformArray(set.metres.map((m, i) => new THREE.Vector4(m, set.depth[i], set.rough[i], 0)), 'vec4');
-    this.usual = uniformArray(set.list.flatMap((q) => q.sizes.map(() => new THREE.Vector3(...q.colour))), 'vec3');
+    const rows = Array.from({ length: 16 }, (_, c) => { const r = of[c]; return r ? new THREE.Vector4(set.at(r[0]), set.at(r[1]), r[2], r[3]) : new THREE.Vector4(-1, -1, 0, 0); });
+    const usual = set.list.flatMap((q) => q.sizes.map(() => q.colour));
+    this.known = uniformArray([...rows, ...set.metres.flatMap((m, i) => [new THREE.Vector4(m, set.depth[i], set.rough[i], 0), new THREE.Vector4(...usual[i], 0)])], 'vec4');
   }
 
   /** 1 where this kind of ground is laid with these squares. */
-  lies(cls: N): N { return step(0, this.rows.element(int(cls)).x); }
+  lies(cls: N): N { return step(0, this.known.element(int(cls)).x); }
 
   /**
    * The ground at `xz`. `gx`, `gy`: how it changes from pixel to pixel; `ray`: from the eye, a unit long.
    * Call it inside the If of whoever wants it; what it gives back are variables of that block.
    */
   read(cls: N, xz: N, gx: N, gy: N, ray: N): Lie {
-    const S = this.set, row = this.rows.element(int(cls)).toVar(), near = min(dot(gx, gx), dot(gy, gy)).max(1e-9).sqrt().toVar(); // metres a pixel covers, across the view
+    const S = this.set, row = this.known.element(int(cls)).toVar(), near = min(dot(gx, gx), dot(gy, gy)).max(1e-9).sqrt().toVar(); // metres a pixel covers, across the view
     // which of the two squares: patches a metre or three wide with crumbled edges
     const n1 = texture(noiseTexture(), xz.div(6.7)).level(0).toVar(), n2 = texture(noiseTexture(), xz.div(1.3).add(0.37)).level(0).toVar();
     const which = step(n1.g.mul(0.62).add(n2.b.mul(0.38)), row.z.sub(0.5).mul(0.62).add(0.5));
-    const id = int(select(which.greaterThan(0.5), row.y, row.x)).toVar(), F = this.facts.element(id).toVar();
+    const id = int(select(which.greaterThan(0.5), row.y, row.x)).toVar(), F = this.known.element(id.mul(2).add(16)).toVar();
     // the square starts somewhere else in every patch, and between two of them the higher lies on top
     const k = n1.r.mul(9).add(n2.r.mul(0.5)).toVar(), k0 = floor(k).toVar();
     const start = (q: N) => fract(sin(vec2(q.mul(12.9898), q.mul(78.233))).mul(43.7)).toVar();
@@ -64,7 +63,10 @@ export class Floor {
       uv.addAssign(go.mul(at));
     });
 
-    const read = (o: N) => { const a = S.read(id, uv.add(o), ux, uy); return { tint: a.tint.toVar(), slope: a.slope.toVar(), h: a.height.toVar() }; };
+    const read = (o: N) => {
+      const c = texture(S.colour, uv.add(o)).depth(id).grad(ux, uy).rgb.toVar(), r = texture(S.relief, uv.add(o)).depth(id).grad(ux, uy).toVar();
+      return { tint: c.mul(c).mul(4).toVar(), slope: r.xy.sub(0.502).mul(2 * S.steep).toVar(), h: r.z.toVar() };
+    };
     const r = read(off);
     if (!chance.on) { this.over(r, read, other, o0, o1, abs(other.sub(0.5)).lessThan(0.49)); } else this.over(r, read, other, o0, o1, deep.and(abs(other.sub(0.5)).lessThan(0.49)));
     // nearer than the scan was fine, its own grain again, smaller
@@ -75,18 +77,24 @@ export class Floor {
     });
     const lit = float(1).toVar(), sun = this.sun;
     If(near.lessThan(DEEP * 0.8).and(sun.y.greaterThan(0.03)), () => {
-      const s = S.shadow(id, uv.add(off), vec3(sun.x, sun.z.negate(), sun.y), lod.max(0.5), F.x);
-      lit.assign(mix(float(1), s, smoothstep(DEEP * 0.8, DEEP * 0.4, near)));
+      // as far as the tallest thing about could throw its shade
+      const from = uv.add(off).toVar(), out = max(sun.y, 0.14).toVar(), h0 = high(from).toVar(), way = sun.xz.div(out).mul(F.y.mul(0.6)).div(F.x).toVar();
+      Loop(6, ({ i }: { i: N }) => {
+        const t = float(i).add(1).div(6).pow(1.7).toVar(), over = high(from.add(way.mul(t))).sub(h0).sub(t.mul(0.6)).toVar();
+        lit.assign(min(lit, oneMinus(smoothstep(0, t.mul(0.10).add(0.03), over))));
+        If(lit.lessThan(0.02), () => { Break(); });
+      });
+      lit.assign(mix(float(1), lit, smoothstep(DEEP * 0.8, DEEP * 0.4, near)));
     });
     // the picture's own way up is away from z
-    return { tint: r.tint, lean: vec2(r.slope.x.negate(), r.slope.y).toVar(), rough: F.z, high: clamp(r.h.div(max(F.y, 1e-3)).add(0.5), 0, 1).toVar(), lit, own: vec3(this.usual.element(id)).toVar() };
+    return { tint: r.tint, lean: vec2(r.slope.x.negate(), r.slope.y).toVar(), rough: F.z, high: r.h, lit, own: this.known.element(id.mul(2).add(17)).rgb.toVar() };
   }
 
   /** Where the square starts anew: the other of the two as well, the higher on top. */
   private over(r: { tint: N; slope: N; h: N }, read: (o: N) => { tint: N; slope: N; h: N }, other: N, o0: N, o1: N, on: N): void {
     If(on, () => {
       const q = read(select(other.greaterThan(0.5), o0, o1)), side = abs(other.sub(0.5));
-      const w = clamp(side.add(0.5).add(r.h.sub(q.h).mul(30).clamp(-0.6, 0.6).mul(oneMinus(side.mul(2)))).sub(0.5).mul(5).add(0.5), 0, 1);
+      const w = clamp(side.add(0.5).add(r.h.sub(q.h).mul(0.9).mul(oneMinus(side.mul(2)))).sub(0.5).mul(5).add(0.5), 0, 1);
       r.tint.assign(mix(q.tint, r.tint, w));
       r.slope.assign(mix(q.slope, r.slope, w));
       r.h.assign(mix(q.h, r.h, w));
@@ -94,5 +102,5 @@ export class Floor {
   }
 
   /** How much of its own colour a kind of ground wears where the eye is near. */
-  say(cls: N): N { return this.rows.element(int(cls)).w; }
+  say(cls: N): N { return this.known.element(int(cls)).w; }
 }
