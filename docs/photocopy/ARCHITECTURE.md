@@ -16,7 +16,7 @@ One command turns a photo, or a bare latitude and longitude, into a folder any s
 | `geo.py`, `raster.py` | the world's frame, the sun and moon; square rasters |
 | `sources/` | one module per open data source, each with its credit line; `net.Unavailable` means "fall back" |
 | `build.py` | `gather` downloads, `build` makes ground, water, classes, buildings and trees; every part leaves a `note` for the receipt |
-| `surface.py`, `trees.py` | the ground's materials; trees from the canopy |
+| `surface.py`, `trees.py` | the ground's materials, terrace walls, and the shadows cliffs threw on the satellite picture taken out of its colour; trees from the canopy |
 | `buildings.py` | every building's mesh and the two tables the shader reads: a row of 16 numbers a wall, a record of 52 a building (the last twelve: the frame of a tall one, its loggias, how it has weathered, what covers its roof). `roofs.py` cuts laser points into clean planes, `facades.py` holds the families of facade and which streets of the world wear them |
 | `rooftops.py` | what stands on roofs, by place and age: covers, stair heads, plant rooms, tanks, condensers, aerials, washing. Twelve numbers a thing, drawn by the viewer |
 | `infill.py` | houses where the satellite map of buildings (`sources/heights.py`) sees roofs and no map has drawn any, packed in the lie of the walls round about |
@@ -29,8 +29,8 @@ One command turns a photo, or a bare latitude and longitude, into a folder any s
 | `coast.py` | where the land stops: dry sand the satellite saw, stacks the map left out, mapped sand laid at the slope waves leave it |
 | `close.py` | the 256 m square round the photographer in quarter metres, kept as what a dense laser says more than the near ring |
 | `sources/national.py` | finer surveys straight from a country (Italy 1 m, Victoria 2.5 m with the sea bed), and GeoTIFFs of your own (`--ground`) |
-| `cliffs.py` | rock faces: given back their edge where the survey is coarse, found, then meshed in all three directions with beds, joints and overhangs |
-| `relief.py` | light and colour finer than the mesh out to 16 km; whether the rock lies in beds, and each bed's colour, read by height |
+| `cliffs.py` | rock faces: given back their edge where the survey is coarse, found, then meshed in all three directions with beds, joints and overhangs; a river's cut in its own plain is told apart and stays earth |
+| `relief.py` | light and colour finer than the mesh out to 16 km; whether the rock lies in beds, and each bed's colour, read by height; where the finer sheet lies, so that it takes in the great walls in view |
 | `life.py` | which animals live here: by what people have written down round the spot at that time of year (`sources/gbif.py`), else by region, height, climate, month and hour. How many and where is made up, and the receipt says so |
 | `water.py` | rivers, lakes and the sea: level, flow, depth, colour from the satellite, and what water does to its banks |
 | `bundle.py` | writes the world folder |
