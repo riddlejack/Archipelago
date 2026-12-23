@@ -44,6 +44,7 @@ def bring(w, files) -> None:
         with np.load(f, allow_pickle=False) as z:
             z = {k: z[k] for k in z.files}
         cell, (X, Y) = float(z["cell"]), w.frame.xz(*z["origin"][:2])
+        _deeper(w, z, X, Y)
         ok = np.isfinite(z["offset"]) & (z["sure"] > 0)
         # a corner that swings out by tens of metres in one cell is a tree, or the sky's edge
         off = np.where(ok, z["offset"], 0).astype(np.float32)
@@ -73,7 +74,23 @@ def bring(w, files) -> None:
         w.note("the great wall", "surveyed", "", f"{full.sum() * cell**2 / 1e4:.0f} ha of it scanned from the ground in steps of {100 * cell:.0f} cm; " + "; ".join(sorted(by)))
     for one in w.data["bigwalls"]:
         _down(w, one)
+    for one in w.data["bigwalls"]:
         _cut(w, one)
+
+
+def _deeper(w, z: dict, X: float, Y: float) -> None:
+    """Room for the rest of the wall under a scan that was cut off level above its foot: empty rows down to where the land begins."""
+    cell, shape, bottom = float(z["cell"]), z["offset"].shape, float(z["y0"]) - w.origin_elevation
+    low = np.where(z["sure"] > 0, z["offset"], np.nan)[: round(30 / cell)]
+    d = (float(np.nanmedian(low)) if np.isfinite(low).any() else 0.0) + 12
+    h = np.asarray(w.height(X + z["path_east_m"] + z["normal_east"] * d, Y + z["path_south_m"] + z["normal_south"] * d))
+    n = round(float(np.clip(bottom - h.min(), 0, 250)) / cell)
+    if n * cell < 3:
+        return
+    for k, a in z.items():
+        if a.shape[:2] == shape:
+            z[k] = np.concatenate([np.full((n, *a.shape[1:]), np.nan if a.dtype.kind == "f" else 0, a.dtype), a])
+    z["y0"] = np.array(float(z["y0"]) - n * cell)
 
 
 def _none(rgb: np.ndarray, ok: np.ndarray) -> np.ndarray:
@@ -244,6 +261,35 @@ def _through(a: np.ndarray, full: np.ndarray, k: int) -> np.ndarray:
     return cv2.GaussianBlur(cv2.resize(out, a.shape[1::-1], interpolation=cv2.INTER_LINEAR), (0, 0), .6 * k)  # (a cubic one ripples on a slope)
 
 
+def _land(w, one: dict, f: int) -> np.ndarray:
+    """How far before the wall's line the land itself comes at every height, in squares of `f` cells; not a number where it stays below or behind."""
+    H, W = (n // f for n in one["full"].shape)
+    some = one["off"][one["full"]] if one["full"].any() else np.zeros(1)
+    j, d = np.arange(W) * f + f // 2, np.arange(some.min() - 80, some.max() + 81, 1.5)
+    p = one["path"][j][None] + one["face"][j][None] * d[:, None, None]
+    h = np.asarray(w.height(p[..., 0].ravel(), p[..., 1].ravel())).reshape(len(d), W)
+    reach = np.maximum.accumulate(h[::-1], 0)[::-1]  # the highest there is from here outwards
+    y = one["y"] + (np.arange(H) + .5) * f * one["cell"]
+    n = (reach[None] >= y[:, None, None]).sum(1)
+    return np.where((n > 0) & (n < len(d)), d[np.clip(n - 1, 0, len(d) - 1)], np.nan).astype(np.float32)
+
+
+def _toe(land: np.ndarray, foot: np.ndarray, size: float) -> np.ndarray:
+    """What of a wall goes on below its scanned `foot` (a row for every column, or -1): as far down as the land has a wall there itself, up to
+    a quarter of a kilometre. Trees and the slope before it hid that from the scanner, and it is the same rock."""
+    H, W = land.shape
+    lean = np.full(land.shape, np.nan, np.float32)  # metres out for every metre down
+    lean[1:-1] = (land[:-2] - land[2:]) / (2 * size)
+    steep = np.nan_to_num(ndimage.uniform_filter(np.nan_to_num(lean, nan=9), (3, 5)), nan=9) < .9
+    out, on = np.zeros(land.shape, bool), foot >= 0
+    for r in range(H - 1, -1, -1):
+        below = on & (r < foot)
+        on &= ~below | steep[r] & ((foot - r) * size < 250)
+        out[r] = below & on
+    k = max(1, round(9 / size))
+    return ndimage.binary_opening(np.pad(out, ((k, k), (0, 0)), mode="edge"), np.ones((k, 2 * k + 1)))[k:-k] & out
+
+
 def _down(w, one: dict) -> None:
     """The wall with its frayed foot and its bays closed: what trees hid from the scanner goes on as the rock over it does, on into the ground."""
     c, full = one["cell"], one["full"]
@@ -262,11 +308,17 @@ def _down(w, one: dict) -> None:
     foot = np.where(seen, shut.argmax(0), 0)
     foot = np.where(seen, ndimage.minimum_filter1d(np.where(seen, foot, 10**6), 9), 0)
     rows = np.arange(H)[:, None]
-    bay = shut & ~small & ~other
+    bay, own = shut & ~small & ~other, np.where(seen, shut.argmax(0), -1)
     shut |= seen[None] & (rows >= foot[None] - k) & (rows <= np.where(seen, shut.argmax(0), 0)[None])
     shut &= ~ndimage.binary_erosion(other, iterations=2) | small
-    # with nothing of it further down, the land's own rock (cliffs.py) knows more than what is made up here
-    shut &= (np.cumsum(small, 0) > 0) | (ndimage.distance_transform_edt(~small) * f * c < 12)
+    land = _land(w, one, f)
+    toe = _toe(land, own, f * c) & ~small & ~other
+    shut |= toe
+    # with nothing of it further down and no wall in the land either, the land's own rock (cliffs.py) knows more than what is made up here
+    apart = ndimage.distance_transform_edt(~small) * f * c
+    hem = shut & ~small & ~other & (np.cumsum(small, 0) == 0) & (apart < 12) & ~toe
+    shut &= (np.cumsum(small, 0) > 0) | (apart < 12) | toe
+    bay = (bay | toe) & shut & ~hem  # (and the land is left as it is where no wall is made)
     more = cv2.resize(shut.astype(np.uint8), (W * f, H * f), interpolation=cv2.INTER_NEAREST) > 0
     all_ = full.copy()
     all_[:H * f, :W * f] |= more
@@ -313,7 +365,18 @@ def _down(w, one: dict) -> None:
         t = np.where(on_ + d < 60, np.maximum(meet, t) if over <= 3 else meet, t * t * (3 - 2 * t))
         return np.where(sure, a, there + (broad + fine - there) * t)
 
-    off = on(one["off"].astype(np.float32), theirs[..., 0], 30)
+    # the survey from the air knows the broad shape of what no scanner saw, to a metre or two: what is carried into a gap is how far the wall stands from that
+    has = np.isfinite(land) & (np.abs(land - cv2.resize(one["off"], (W, H), interpolation=cv2.INTER_AREA)) < 12) | np.isfinite(land) & ~small
+    lies = np.zeros(full.shape, np.float32)
+    if has.mean() > .02:
+        lies[:H * f, :W * f] = cv2.GaussianBlur(cv2.resize(_through(np.where(has, land, 0), has, 1), (W * f, H * f), interpolation=cv2.INTER_LINEAR), (0, 0), .8 * f)
+        lies[H * f:], lies[:, W * f:] = lies[H * f - 1], lies[:, W * f - 1:W * f]
+        theirs[..., 0] -= cv2.resize(lies[:H * f, :W * f], (W, H), interpolation=cv2.INTER_AREA)
+    off = on(one["off"].astype(np.float32) - lies, theirs[..., 0], 30) + lies
+    if (hem | toe).any() and has.any():  # and at its loose end it goes in under the land's own rock
+        last = np.arange(H)[:, None] - np.where(toe.any(0), toe.argmax(0), H)[None]
+        t = np.maximum(np.clip((apart - 3) / 8, 0, 1) * hem, np.clip(1 - last / 3, 0, 1) * toe) * has
+        off[:H * f, :W * f] -= 3 * cv2.GaussianBlur(cv2.resize((t * t * (3 - 2 * t)).astype(np.float32), (W * f, H * f), interpolation=cv2.INTER_LINEAR), (0, 0), .5 * f)
     rgb = np.exp(np.stack([on(np.log(np.maximum(one["rgb"][..., b].astype(np.float32), .004)), np.log(np.maximum(theirs[..., b + 1], .004))) for b in range(3)], -1))
     inner = np.zeros_like(full)
     inner[:H * f, :W * f] = cv2.resize(bay.astype(np.uint8), (W * f, H * f), interpolation=cv2.INTER_NEAREST) > 0

@@ -686,10 +686,19 @@ def _bedded(w) -> float:
     return .3
 
 
+def _spray(w) -> float:
+    """Metres over the sea to which rock is kept dark by the waves: a step in a quiet bay or the Mediterranean, twice a man where the ocean comes in."""
+    sea = (w.data.get("sea") or {}).get(1)
+    if sea is None or 30 < w.frame.lat < 46 and -6 < w.frame.lon < 36.5:
+        return 1.8
+    return 1.8 + 2.4 * min(1.0, 2.5 * float(sea.mean()))
+
+
 def _tint(w, r: int, bedded: float) -> np.ndarray:
     """The rock's own colour. From above a face is a sliver in its own shadow, so most is learnt from what fell off it. Mountainsides
     are broad enough to be asked themselves."""
     w.data.pop("rock_grown", None)
+    w.data.pop("rock_greens", None)
     broad = {q: _mountain(w, q) for q in ((r, 1 - r) if r in (0, 1) else (0, 1))}
     for q in (r, 1 - r):
         if broad[q] is not None:
@@ -751,7 +760,11 @@ def _mountain(w, r: int) -> np.ndarray | None:
     if len(v) * g.cell**2 < 4e4:
         return None
     green = v[:, 1] / v[:, 0]
-    w.data.setdefault("rock_grown", float(np.interp(np.median(green), [1.03, 1.35], [0, 1])))  # stones.grown
+    # how green such faces are, all of them that one sees: the wall behind the houses alone would have the whole range under moss
+    seen = w.data.setdefault("rock_greens", [])
+    seen += [(float(q), len(v) * g.cell**2 / 21) for q in np.quantile(green, np.linspace(0, 1, 21))]
+    q, much = np.array(sorted(seen)).T
+    w.data["rock_grown"] = float(np.interp(q[np.searchsorted(np.cumsum(much), much.sum() / 2)], [1.03, 1.35], [0, 1]))  # stones.grown
     v = v[green <= max(np.percentile(green, 25), 1.02 * np.median(green[green <= np.percentile(green, 25)]))]
     lum = v @ np.array([.3, .6, .1])
     q = np.median(v[(lum >= np.percentile(lum, 30)) & (lum <= np.percentile(lum, 90))], 0)
@@ -1073,7 +1086,8 @@ def _paint(w, r, rock: Rock, tint, at, N, v: float, look, eat=None):
         c = c * (1 - grows[:, None]) + plant * (.8 + .3 * n[2](x / 1.3, y, z / 1.3))[:, None] * grows[:, None]
     if look["sea"] is not None:
         d = y - look["sea"]
-        wet = np.clip(1 - (d + .5 * n[1](x / 3, y, z / 3)) / 1.6, 0, 1)
+        # black with lichen and wet as high as the waves throw it, and no even line
+        wet = np.clip(1.25 * (1 - (d + (.3 + .22 * look["spray"]) * n[1](x / 3, y, z / 3)) / look["spray"]), 0, 1)
         weed = np.clip(1 - np.abs(d - .5) / .9, 0, 1) * .5
         c *= (1 - .52 * wet)[:, None]
         bare = bare * (1 - weed)
@@ -1222,7 +1236,7 @@ def skin(w, log=None) -> None:
         gr = np.isin(cls, (surface.GRASS, surface.SCRUB, surface.FOREST)) & (c[..., 1] > c[..., 0] * .98)
         native = float(np.median(w.data["sheet"]["native"] if r == WIDE else w.data["native"][0]))
         looks[r] = dict(bare=None, steep=w.data["cliff_steep"][r], land=c, land_grid=w.grids[q], grid=g, native=native, top=_most(ground(w, r), max(3, int(26 / g.cell) | 1)), sea=-w.origin_elevation if w.data.get("ocean") else None, green=np.median(c[gr], 0) if gr.mean() > .01 else None,
-                        loose=float(np.interp(native, [.5, 1, 2.5, 6], [.35, .45, 1, 1.6])))  # what a fine survey does not show is not there
+                        spray=_spray(w), loose=float(np.interp(native, [.5, 1, 2.5, 6], [.35, .45, 1, 1.6])))  # what a fine survey does not show is not there
     tint = _tint(w, 0 if face[0].any() else 1, b)
     looks[WIDE]["bare"] = bare.astype(np.float32)
     if face[0].any():  # what looks out between the skin and the ground is the same rock
