@@ -437,6 +437,8 @@ def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None,
             # as near as the thing itself, not half way to what is behind it; and the rim of a post is as straight as the post
             q[take] = (np.where(np.roll(laid, (dy, dx), (0, 1)), r2, np.maximum(raw, r2)) * by[l2])[take]
     if surveyed:
+        rim &= q < floor  # nothing is behind the ground it hides
+        q[rim] = np.maximum(raw[rim], floor[rim])
         q[lies] = floor[lies]
         if (world.data.get("scans") or [None])[0] is not None:
             q, crowns = by_crowns(world, c, q, stands)
