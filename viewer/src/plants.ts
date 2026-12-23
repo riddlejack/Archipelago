@@ -24,7 +24,7 @@ const PLOT = 16, FACTS = 10; // metres along a sown square; numbers a plant: x y
 /** How far, in its own heights, before a plant starts to thin, how fast, and the least of it that is ever drawn. */
 const WHOLE = 4.2, FALL = 0.95, LEAST = 0.004, NEAR = 2.5; // within NEAR metres nothing thins sooner than that, however crowded the view
 const SHORT = 1.5; // a cactus' ribs are gone by the distance that a bush this tall loses its leaves
-const BUDGET = 400000; // triangles all of them may take, shadows and all; past it every plant thins sooner
+const BUDGET = new URLSearchParams(location.search).has('take') ? 1600000 : 400000; // triangles all of them may take, shadows and all; past it every plant thins sooner. More where they are taken to another program (take.ts)
 const CLEAR = 1.2; // metres left open where the photographer stood
 const FEW = 5; // pieces to one instance of the far draw
 

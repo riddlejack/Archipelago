@@ -83,12 +83,12 @@ func develop(e: Environment, exposure: Array) -> void:
 		var c := Color()
 		for k in 3: # the white balance is in it too
 			var x: float = Color(i / 2047.0, 0, 0).srgb_to_linear().r * MOST * exposure[k] / exposure[1]
-			var p := 12.5 * x * x if x < .04 else x - .02
+			var p := 25 * x * x if x < .02 else x - .01 # the viewer takes a veil of .02 off the brightest colour and hardly any off the others
 			var y := p if p < KNEE else 1 - (1 - KNEE) ** 2 / (p + 1 - 2 * KNEE)
 			c[k] = Color(y, 0, 0).linear_to_srgb().r
 		strip.set_pixel(i, 0, c)
 	e.adjustment_enabled = true
-	e.adjustment_saturation = 1.08
+	e.adjustment_saturation = 1.1
 	e.adjustment_color_correction = ImageTexture.create_from_image(strip)
 
 
@@ -106,9 +106,14 @@ func dress(n: Node) -> void:
 			if s.resource_name.begins_with("Leaves") or s.resource_name.begins_with("Trees far"):
 				s.backlight_enabled = true
 				s.backlight = Color(.35, .4, .2)
-			if s.resource_name == "Water":
-				n.set_surface_override_material(i, load("res://water.tres"))
-		if n.name.begins_with("Trees far") or n.name.begins_with("Ground, horizon") or n.name.begins_with("Ground, far"):
+			if s.resource_name.begins_with("Water"):
+				var w: ShaderMaterial = load("res://water.tres").duplicate()
+				w.set_shader_parameter("deep", s.albedo_color)
+				w.set_shader_parameter("pictured", s.albedo_texture != null)
+				w.set_shader_parameter("colour", s.albedo_texture)
+				w.set_shader_parameter("shine", s.roughness_texture)
+				n.set_surface_override_material(i, w)
+		if n.name.begins_with("Trees far") or n.name.begins_with("Ground, horizon") or n.name.begins_with("Ground, far") or n.name.begins_with("Water"):
 			n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		for s in SOLID:
 			if String(n.name).begins_with(s.replace(",", "")) or String(n.name).begins_with(s):

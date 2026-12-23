@@ -200,7 +200,7 @@ def add(g: Glb, trees: dict, root: int, eyes: np.ndarray, detail: float) -> dict
         level[near[np.argsort(seen[near])[most:]]] = len(LEVELS)
         near = np.nonzero(level < len(LEVELS))[0]
     far = np.nonzero((level == len(LEVELS)) & (G.h / np.maximum(d, 4) > .0018 / detail))[0]
-    most, big = int(170000 * detail), (G.h / np.maximum(d, 4))[far]
+    most, big = int(260000 * detail), (G.h / np.maximum(d, 4))[far]
     if len(far) > most:  # of a forest too large to hold, all the near edge and then ever fewer, each as wide as those it stands for
         lo, hi = 1e-6, 1e6
         for _ in range(40):
@@ -209,7 +209,7 @@ def add(g: Glb, trees: dict, root: int, eyes: np.ndarray, detail: float) -> dict
         share = np.minimum(lo * big**1.5, 1)
         kept = np.random.default_rng(8).random(len(far)) < share
         far, share = far[kept], share[kept]
-        wide = np.minimum(share**-.5, 2.5)
+        wide = np.minimum(share**-.5, 1.6)  # and a little taller, or a wood would be all flat tufts
     else:
         wide = np.ones(len(far))
 
@@ -256,8 +256,8 @@ def add(g: Glb, trees: dict, root: int, eyes: np.ndarray, detail: float) -> dict
             if k not in under:
                 under[k] = g.node(name[:1].upper() + name[1:], top)
             r, h = G.facts[kind, 0, :2]
-            a, wide = -float(G.spin[i]) / 2, round(float(G.r[i] / r), 4)
-            g.node(name, under[k], mesh=made[k, v, lod, s], translation=[round(float(q), 3) for q in G.pos[i]], rotation=[0, round(math.sin(a), 5), 0, round(math.cos(a), 5)], scale=[wide, round(float(G.h[i] / h), 4), wide])
+            a, girth = -float(G.spin[i]) / 2, round(float(G.r[i] / r), 4)
+            g.node(name, under[k], mesh=made[k, v, lod, s], translation=[round(float(q), 3) for q in G.pos[i]], rotation=[0, round(math.sin(a), 5), 0, round(math.cos(a), 5)], scale=[girth, round(float(G.h[i] / h), 4), girth])
 
     if len(far):
         im, where = _portraits(G, keys, mean, gain)
@@ -268,7 +268,7 @@ def add(g: Glb, trees: dict, root: int, eyes: np.ndarray, detail: float) -> dict
         away = d[far] > 700  # from there one picture will do, turned to where the photo was taken from
         near_eye = eyes[np.argmin([np.linalg.norm(G.pos[far] - e, axis=1) for e in eyes], 0)] - G.pos[far]
         own_turn = np.array([1, 0]) * np.cos(G.spin[far])[:, None] + np.array([0, 1]) * np.sin(G.spin[far])[:, None]
-        face = np.column_stack([-near_eye[:, 2], near_eye[:, 0]])
+        face = np.column_stack([near_eye[:, 2], -near_eye[:, 0]])
         face /= np.maximum(np.linalg.norm(face, axis=1, keepdims=True), 1e-6)
         for q in (0, 1):
             i = np.nonzero(~away)[0] if q else np.arange(len(far))
@@ -276,7 +276,8 @@ def add(g: Glb, trees: dict, root: int, eyes: np.ndarray, detail: float) -> dict
             t = np.where(away[:, None], face, t)[i]
             right = np.column_stack([t[:, 0], np.zeros(len(i)), t[:, 1]])
             up = np.column_stack([np.zeros(len(i)), G.h[far[i]] * .525, np.zeros(len(i))])
-            P.append(_cards(G.pos[far[i]] + [0, 1, 0] * G.h[far[i], None] * .5, right * (G.r[far[i]] * wide[i] * 1.10)[:, None], up)[0])
+            tall = (1 + (wide[i] - 1) * .5)[:, None]
+            P.append(_cards(G.pos[far[i]] + [0, 1, 0] * G.h[far[i], None] * .5 * tall, right * (G.r[far[i]] * wide[i] * 1.10)[:, None], up * tall)[0])
             front = np.cross(right, [0, 1.0, 0])
             side = np.array([-1, 1, 1, -1])[None, :, None]
             n = front[:, None] * .75 + right[:, None] * side * .6 + np.array([0, .45, 0])

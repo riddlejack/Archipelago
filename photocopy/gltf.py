@@ -433,6 +433,21 @@ def add_finished(g: Glb, taken, root: int, most: int, patches: list[Patch]):
                 g.doc["materials"][m] |= dict(emissiveTexture=dict(index=g.texture(_seen(pic["glow"]), f"{k}, lights", quality=85)), emissiveFactor=[1, 1, 1])
             sheets[page] = m
         prims.setdefault(name, []).append(g.primitive(T, sheets[page], POSITION=P, NORMAL=N, TEXCOORD_0=UV))
+    if taken.leaves:
+        # light over the leaf's own colour, half of it the usual: brought up to a whole here, and the colour taken down
+        im, lean = taken.leaves["sheet"], taken.leaves["lean"]
+        lin = np.clip(im[..., :3] / 255 * 2 / BRIGHT, 0, 1)
+        picture = g.texture(Image.fromarray(np.dstack([np.rint(np.where(lin <= .0031308, lin * 12.92, 1.055 * np.maximum(lin, 1e-9) ** (1 / 2.4) - .055) * 255).astype(np.uint8), np.clip(im[..., 3] * 1.2, 0, 255).astype(np.uint8)])), "Sprays")
+        n = np.dstack([(lean[..., 0] / 127.5 - 1.004) * 1.15, -(lean[..., 1] / 127.5 - 1.004) * 1.15, np.ones(lean.shape[:2])])
+        n[lean[..., 2] == 0] = (0, 0, 1)
+        n = np.rint(n / np.linalg.norm(n, axis=2, keepdims=True) * 127.5 + 127.5).astype(np.uint8)
+        relief = g.texture(Image.fromarray(n), "Sprays, relief", quality=90)
+        for shut, (P, N, UV, C, T) in take.sprays(taken).items():
+            m = g.material("Leaves of brush, close" if shut else "Leaves of brush", picture, rough=.75, cut=not shut, both=True)
+            if not shut:
+                g.doc["materials"][m]["alphaCutoff"] = .4
+            g.doc["materials"][m]["normalTexture"] = dict(index=relief)
+            prims.setdefault("Plants", []).append(g.primitive(T, m, POSITION=P, NORMAL=N, TEXCOORD_0=UV, COLOR_0=(np.clip(np.column_stack([C * BRIGHT, np.ones(len(C))]), 0, 1) * 65535 + .5).astype(np.uint16)))
     plain: dict = {}
     for (name, stuff, lamp), (P, N, C, T) in take.painted(taken, most, lambda x, z: height(patches, x, z)).items():
         if lamp:
@@ -503,24 +518,134 @@ def add_cliffs(g: Glb, b: Bundle, root: int):
 
 # ------------------------------------------------------------------------------------------------ water
 
-def add_water(g: Glb, b: Bundle, root: int, patches: list[Patch]):
+def add_water(g: Glb, b: Bundle, root: int, patches: list[Patch], taken=None):
     w, prims = b.doc.get("water"), []
-    mat = None
-    if w or b.doc.get("ocean"):
-        mat = g.material("Water", colour=(0.012, 0.035, 0.042), rough=0.08)
-    if w:
-        prims.append(g.primitive(b.bin(w["index"], np.uint32), mat, POSITION=b.bin(w["position"], np.float32).reshape(-1, 3)))
-    if b.doc.get("ocean"):
-        # rings of quads that follow the Earth's curve
-        r = np.concatenate([[0], np.geomspace(60, patches[-1].half * 1.2, 40)])
-        a = np.linspace(0, 2 * np.pi, 97)[:-1]
-        P = np.array([(q * math.sin(t), b.doc["ocean"]["level"] - drop(q * q), -q * math.cos(t)) for q in r for t in a], np.float32)
-        i, j = np.meshgrid(np.arange(len(r) - 1), np.arange(96), indexing="ij")
-        o, p, q, s = i * 96 + j, i * 96 + (j + 1) % 96, (i + 1) * 96 + j, (i + 1) * 96 + (j + 1) % 96
-        T = np.concatenate([np.stack([o, s, q], -1).reshape(-1, 3), np.stack([o, p, s], -1).reshape(-1, 3)])
-        prims.append(g.primitive(_up(P, T), mat, POSITION=P))
-    if prims:
-        g.node("Water", root, prims)
+    if not w and not b.doc.get("ocean"):
+        return
+    WAVE = 10  # metres a turn of the picture coordinates, for a game's waves, where the water has no picture of its own
+    P = b.bin(w["position"], np.float32).reshape(-1, 3) if w and w.get("position") else np.zeros((0, 3), np.float32)
+    T = b.bin(w["index"], np.uint32).reshape(-1, 3) if len(P) else np.zeros((0, 3), np.uint32)
+    level = b.doc["ocean"]["level"] if b.doc.get("ocean") else None
+    seen = [q for q in taken.ground if "froth" in q] if taken else []
+    left = np.ones(len(T), bool)
+    for i, q in enumerate(seen):
+        # each triangle goes on the finest picture that holds all of it
+        mine = left & (np.maximum(np.abs(P[T, 0] - q["cx"]), np.abs(P[T, 2] - q["cz"])).max(1) <= q["half"])
+        left &= ~mine
+        parts = [(P, T[mine])] if mine.any() else []
+        if level is not None:
+            p, t = _open_sea(q, seen[i - 1] if i else None, level)
+            wet = _bilinear(patches[i], p[:, 0], p[:, 2]) < p[:, 1] + .6
+            if (t := t[wet[t].any(1)]).size:
+                parts.append((p, t))
+        if not parts:
+            continue
+        colour, rough = _water_picture(b, w or {}, q, patches[i], P, T, level, taken)
+        m = g.material(f"Water {i + 1}", g.texture(Image.fromarray(colour), f"Water {i + 1}", quality=90), rough_texture=g.texture(Image.fromarray(rough), f"Water {i + 1}, shine", quality=85))
+        for p, t in parts:
+            use, k = np.unique(t, return_inverse=True)
+            uv = (p[use][:, [0, 2]] - [q["cx"], q["cz"]]) / (2 * q["half"]) + .5
+            prims.append(g.primitive(k.reshape(-1, 3).astype(np.uint32), m, POSITION=p[use], **_level(use), TEXCOORD_0=uv.astype(np.float32)))
+    if left.any() or level is not None:
+        back = (w or {}).get("sea", {}).get("back") or (.012, .035, .042)
+        m = g.material("Water", colour=tuple(np.maximum(back, .002)), rough=0.08)
+        if left.any():
+            use, k = np.unique(T[left], return_inverse=True)
+            prims.append(g.primitive(k.reshape(-1, 3).astype(np.uint32), m, POSITION=P[use], **_level(use), TEXCOORD_0=P[use][:, [0, 2]] / WAVE))
+        if level is not None:
+            # rings of quads that follow the Earth's curve, or what is left of them past the last picture
+            if seen:
+                p, t = _open_sea(dict(half=seen[-1]["half"] * 1.3, cx=seen[-1]["cx"], cz=seen[-1]["cz"]), seen[-1], level)
+            else:
+                r = np.concatenate([[0], np.geomspace(60, patches[-1].half * 1.2, 40)])
+                a = np.linspace(0, 2 * np.pi, 97)[:-1]
+                p = np.array([(q * math.sin(t), level - drop(q * q), -q * math.cos(t)) for q in r for t in a], np.float32)
+                i, j = np.meshgrid(np.arange(len(r) - 1), np.arange(96), indexing="ij")
+                o, x, q, s = i * 96 + j, i * 96 + (j + 1) % 96, (i + 1) * 96 + j, (i + 1) * 96 + (j + 1) % 96
+                t = _up(p, np.concatenate([np.stack([o, s, q], -1).reshape(-1, 3), np.stack([o, x, s], -1).reshape(-1, 3)]))
+            prims.append(g.primitive(t.astype(np.uint32), m, POSITION=p, **_level(p), TEXCOORD_0=p[:, [0, 2]] / WAVE))
+    g.node("Water", root, prims)
+
+
+def _level(P) -> dict:
+    """Which way water faces and how pictures lie on it, for whoever lays waves on it."""
+    n = len(P)
+    return dict(NORMAL=np.tile(np.float32([0, 1, 0]), (n, 1)), TANGENT=np.tile(np.float32([1, 0, 0, 1]), (n, 1)))
+
+
+def _bilinear(p: Patch, x, z):
+    return p.at(np.asarray(x, float), np.asarray(z, float))
+
+
+def _open_sea(q: dict, inner: dict | None, level: float, n: int = 64) -> tuple[np.ndarray, np.ndarray]:
+    """A square of sea, open where a finer square lies in it."""
+    lines = []
+    for c in ("cx", "cz"):
+        t = np.linspace(q[c] - q["half"], q[c] + q["half"], n + 1)
+        if inner:
+            t = np.unique(np.concatenate([t, [inner[c] - inner["half"], inner[c] + inner["half"]]]))
+        lines.append(t)
+    x, z = lines
+    X, Z = np.meshgrid(x, z)
+    p = np.column_stack([X.ravel(), (level - drop(X**2 + Z**2)).ravel(), Z.ravel()]).astype(np.float32)
+    i, j = np.meshgrid(np.arange(len(x) - 1), np.arange(len(z) - 1))
+    if inner:
+        out = (np.abs((x[i] + x[i + 1]) / 2 - inner["cx"]) > inner["half"]) | (np.abs((z[j] + z[j + 1]) / 2 - inner["cz"]) > inner["half"])
+        i, j = i[out], j[out]
+    i, j = i.ravel(), j.ravel()
+    o = j * len(x) + i
+    t = np.concatenate([np.column_stack([o, o + len(x), o + len(x) + 1]), np.column_stack([o, o + len(x) + 1, o + 1])])
+    return p, t
+
+
+def _water_picture(b: Bundle, w: dict, q: dict, patch: Patch, P, T, level, taken) -> tuple[np.ndarray, np.ndarray]:
+    """What comes up out of the water, seen from above: its bed through so much of it, its own colour, and the foam that lies on it.
+    The mirror on top is the renderer's to add. Also how rough it is, as glTF wants that (green)."""
+    import cv2
+    n = len(q["froth"])
+    cell = 2 * q["half"] / n
+    froth = q["froth"].astype(np.float32) / 255
+    bed = cv2.resize(q["colour"][..., :3], (n, n), interpolation=cv2.INTER_AREA).astype(np.float32) / 255
+    bed = bed**2.2
+    t = (np.arange(n, dtype=np.float32) + .5) * cell - q["half"]
+    X, Z = np.meshgrid(t + q["cx"], t + q["cz"])
+    top = np.full((n, n), level if level is not None else -1e4, np.float32)
+    if level is not None:
+        top -= drop(X**2 + Z**2).astype(np.float32)
+    # whose water it is: 0 the sea's
+    who = np.zeros((n, n), np.uint8)
+    bodies = w.get("bodies") or []
+    if len(T):
+        body = b.bin(w["body"], np.uint8)
+        near = np.nonzero((np.abs(P[T, 0].mean(1) - q["cx"]) < q["half"] * 1.1) & (np.abs(P[T, 2].mean(1) - q["cz"]) < q["half"] * 1.1))[0]
+        at = np.rint(((P[:, [0, 2]] - [q["cx"], q["cz"]]) + q["half"]) / cell * 16).astype(np.int64)
+        for k in near:
+            c = np.clip(at[T[k]], -(1 << 24), 1 << 24).astype(np.int32)
+            cv2.fillConvexPoly(top, c, float(P[T[k], 1].mean()), lineType=cv2.LINE_8, shift=4)
+            cv2.fillConvexPoly(who, c, int(min(body[T[k, 0]] + 1, 255)), lineType=cv2.LINE_8, shift=4)
+    sea = w.get("sea") or {}
+    kinds = [sea, *bodies][:256]
+    back = np.array([k.get("back") or (.012, .035, .042) for k in kinds], np.float32)[who]
+    takes = np.array([k.get("takes") or (.36, .07, .06) for k in kinds], np.float32)[who]
+    ice = np.array([-1 if k.get("ice") is None else k["ice"] for k in kinds], np.float32)[who]
+    u = (np.arange(n, dtype=np.float32) + .5) * patch.n / n - .5
+    H = cv2.remap(patch.h.astype(np.float32), *np.meshgrid(u, u), cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+    deep = np.maximum(top - H, 0)[..., None]
+    # light goes down slantwise and comes up slantwise to an eye that looks along the water
+    slant = [1 / math.sqrt(1 - (1 - s * s) / 1.777) for s in (.35, max(float(taken.way[1]), 0))]
+    white, bright, milk = (froth[..., i : i + 1] for i in range(3))
+    through = np.exp(-(takes + milk * .9) * deep * (slant[0] + .75 * slant[1]))
+    c = bed * through + (back * (1 - milk * .8) + np.array([.085, .19, .205], np.float32) * milk * .8) * (1 - through)
+    c = c * (1 - white) + bright * .8 * white
+    shine = .05 + .8 * white[..., 0]
+    if (ice >= 0).any():
+        f = ice[..., None]
+        c = np.where(f >= 0, np.array([.30, .38, .43]) * (1 - f) + np.array([.78, .81, .85]) * f, c)
+        shine = np.where(ice >= 0, .25 + .6 * ice, shine)
+    c = np.clip(np.where(c <= .0031308, c * 12.92, 1.055 * np.maximum(c, 1e-9) ** (1 / 2.4) - .055), 0, 1)
+    rough = np.zeros((n, n, 3), np.uint8)
+    rough[..., 1] = np.rint(np.clip(shine, 0, 1) * 255)
+    return np.rint(c * 255).astype(np.uint8), rough[::2, ::2]
 
 
 def _up(P, T):
@@ -920,6 +1045,7 @@ def add_sky(g: Glb, taken) -> dict:
 
 
 SPEED = 1.65  # viewer/src/tone.ts
+BRIGHT = 1.6  # how much lighter than its plant's own colour a leaf of the sheet may be
 
 
 def build(doc: dict, files: dict[str, bytes], detail: float = 1.0, card: bool = False, taken=None) -> Glb:
@@ -933,8 +1059,9 @@ def build(doc: dict, files: dict[str, bytes], detail: float = 1.0, card: bool = 
     root = g.node(doc.get("title") or "Place", extras=dict(photocopy="world", **keep))
     eyes = np.array([p["pose"]["position"] for p in doc.get("photos") or []] or [stand(doc)["position"] if taken else [0, 1.6, 0]], float)
     patches = add_ground(g, b, root, eyes, detail, taken)
-    add_cliffs(g, b, root)
-    add_water(g, b, root, patches)
+    if not taken or not any(p.name == "Rock faces" for p in taken.pieces):
+        add_cliffs(g, b, root)
+    add_water(g, b, root, patches, taken)
     if taken:
         from . import grove
         add_finished(g, taken, root, int(1_200_000 * detail), patches)

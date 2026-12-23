@@ -35,6 +35,7 @@ PAGE = 4096
 PAD = 2  # texels left round every piece, so that neighbours do not bleed into it
 SHARP = 0.00055  # radians a texel may cover, seen from the photo's spot: a little under a pixel of a 1080 line picture
 FINEST = 0.004  # metres
+ROCK = "Rock faces"
 STUFF = ((.85, 0), (.5, 0), (.16, 0), (.35, 1))  # roughness and metal of the plain materials painted things are sorted into
 
 
@@ -56,7 +57,8 @@ class Piece:
     glow: np.ndarray | None = None  # and how solid
     keep: np.ndarray | None = None  # triangles worth having, counted through all copies
     chart: np.ndarray | None = None  # of each of those
-    plan: np.ndarray | None = None  # x, y, sheet and facing, for every corner of every triangle
+    whole: np.ndarray | None = None  # of leaves, whether the picture's holes are to be shut
+    on: np.ndarray | None = None  # and the place of each corner on the sheet of sprays
 
     @property
     def triangles(self) -> np.ndarray:
@@ -97,6 +99,7 @@ class Taken:
     thin: float = 1500.0  # metres up at which a third of the haze is left
     air: np.ndarray = None  # what a metre of clean air takes of the light, and what the haze in it does
     trees: dict = field(default_factory=dict)  # grove.py reads them
+    leaves: dict = field(default_factory=dict)  # the sheet that brush and flowers are cut from, and how its leaves lean
 
 
 # ------------------------------------------------------------------------------------------------ which flat piece goes where
@@ -122,18 +125,49 @@ def _groups(tri: np.ndarray, P: np.ndarray, N: np.ndarray) -> np.ndarray:
     return connected_components(coo_matrix((np.ones(flat.sum()), (a[flat], b[flat])), (len(tri),) * 2), directed=False)[1]
 
 
+_SIDES = _unit(np.array([(x, y, z) for x in (-1, 0, 1) for y in (-1, 0, 1) for z in (-1, 0, 1) if 0 < abs(x) + abs(y) + abs(z) < 3], float))
+
+
+def _faces(tri: np.ndarray, P: np.ndarray, N: np.ndarray, eye: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Rock has no planes. Its triangles by patches that face much the same one of eighteen ways, none so large that one part of it
+    could lie behind another: the patch of each, and which way each patch is read."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    k = np.rint(P[tri.ravel()] * 200).astype(np.int64)
+    v = np.unique(k[:, 0] * 73856093 ^ k[:, 1] * 19349663 * 4096 ^ k[:, 2] * 83492791 * 64, return_inverse=True)[1].reshape(-1, 3)
+    n, much = N.copy(), int(v.max()) + 1
+    for _ in range(3):  # what is a dent and no more goes with what is round it
+        at = np.stack([np.bincount(v.ravel(), np.repeat(n[:, i], 3), much) for i in range(3)], 1)
+        n = _unit(at[v].sum(1))
+    side = np.argmax(n @ _SIDES.T + 0.15 * (N @ _SIDES.T), 1)
+    m = P[tri].mean(1)
+    block = 2.0 ** np.ceil(np.log2(np.maximum(np.linalg.norm(m - eye, axis=1) * .1, 6)))
+    cell = np.floor(m / block[:, None]).astype(np.int64) + 5000
+    kind = (((cell[:, 0] * 10007 + cell[:, 1]) * 10007 + cell[:, 2]) * 32 + np.log2(block).astype(np.int64)) * 18 + side
+    e = np.sort(np.concatenate([v[:, [0, 1]], v[:, [1, 2]], v[:, [2, 0]]]), 1)
+    t = np.tile(np.arange(len(tri)), 3)
+    o = np.lexsort((e[:, 1], e[:, 0]))
+    e, t = e[o], t[o]
+    same = (e[1:] == e[:-1]).all(1)
+    a, b = t[:-1][same], t[1:][same]
+    alike = kind[a] == kind[b]
+    g = connected_components(coo_matrix((np.ones(alike.sum()), (a[alike], b[alike])), (len(tri),) * 2), directed=False)[1]
+    return g, _SIDES[side[np.unique(g, return_index=True)[1]]]
+
+
 def chart(pieces: list[Piece], eye: np.ndarray, reach: float = 220.0) -> Charts:
     """Lay every triangle that will be painted flat, joined to those in its own plane."""
     rows = []
     for q, p in enumerate(pieces):
-        if p.way == "paint":
+        if p.way in ("paint", "leaf"):
             continue
         tri = p.triangles
         a, b, c = (p.place[tri[:, i]] for i in range(3))
         x = np.cross(b - a, c - a)
         twice = np.linalg.norm(x, axis=1)
         d = np.linalg.norm((a + b + c) / 3 - eye, axis=1)
-        good = np.isfinite(twice) & (twice > np.maximum(1e-7, .25 * (.0009 * d) ** 2)) & (np.abs(a).max(1) < 2e5)
+        rock = p.name == ROCK
+        good = np.isfinite(twice) & (twice > (1e-9 if rock else np.maximum(1e-7, .25 * (.0009 * d) ** 2))) & (np.abs(a).max(1) < 2e5)
         if p.way == "cut":
             good &= (d < reach) | (not p.name.startswith("Plants"))
         p.keep = np.nonzero(good)[0]
@@ -141,10 +175,10 @@ def chart(pieces: list[Piece], eye: np.ndarray, reach: float = 220.0) -> Charts:
             p.chart = np.zeros(0, int)
             continue
         tri, N = tri[good], _unit(x[good])
-        g = _groups(tri, p.place, N)
+        g, nor = _faces(tri, p.place, N, eye) if rock else (_groups(tri, p.place, N), None)
         n = g.max() + 1
         first = np.unique(g, return_index=True)[1]
-        nor = N[first]
+        nor = N[first] if nor is None else nor
         level = np.abs(nor[:, 1]) > .92
         across = _unit(np.where(level[:, None], [1.0, 0, 0] - nor * nor[:, :1], np.cross([0, 1.0, 0], nor)))
         if p.way == "cut":  # leaves and the like lie any way at all: along their own longest side they take least room
@@ -164,7 +198,7 @@ def chart(pieces: list[Piece], eye: np.ndarray, reach: float = 220.0) -> Charts:
         side = (eye * nor).sum(1) - o
         far = np.sqrt((off**2).sum(1) + side**2) * np.where((side < 0) & (p.way != "cut"), 2.0, 1.0)  # what faces away is only seen by going round
         p.chart = g + sum(len(r[0]) for r in rows)
-        rows.append((np.full(n, q), nor, across, up, lo, hi - lo, far, np.full(n, 0 if p.way != "cut" else 1 if p.name.startswith("Plants") else 2)))
+        rows.append((np.full(n, q), nor, across, up, lo, hi - lo, far, np.full(n, 3 if rock else 0 if p.way != "cut" else 1 if p.name.startswith("Plants") else 2)))
     return Charts(*(np.concatenate(c) for c in zip(*rows))) if rows else None
 
 
@@ -173,11 +207,11 @@ def pack(c: Charts, sheets: int = 4, cuts: int = 1, size: int = PAGE) -> list[bo
     n = len(c.piece)
     c.texel, c.page, c.at, c.wide = np.zeros(n), np.zeros(n, int), np.zeros((n, 2), int), np.zeros((n, 2), int)
     pages: list[bool] = []
-    for kind, most in enumerate((sheets, cuts, cuts)):
+    for kind, most in enumerate((sheets, cuts, cuts, sheets)):
         i = np.nonzero(c.kind == kind)[0]
         if not len(i):
             continue
-        coarse = (.4, .7, .25)[kind]
+        coarse = (.4, .7, .25, .8)[kind]
         while True:
             t = np.maximum(np.maximum(c.far[i] * SHARP, FINEST) * coarse, c.size[i].max(1) / (size - 2 * PAD - 2))
             w = np.maximum(np.ceil(c.size[i] / t[:, None]).astype(int), 1)
@@ -187,7 +221,7 @@ def pack(c: Charts, sheets: int = 4, cuts: int = 1, size: int = PAGE) -> list[bo
             coarse *= 1.12
         c.texel[i], c.wide[i], c.at[i] = t, w, done[0] + PAD
         c.page[i] = done[1] + len(pages)
-        pages += [kind > 0] * (int(done[1].max()) + 1)
+        pages += [kind in (1, 2)] * (int(done[1].max()) + 1)
     return pages
 
 
@@ -249,14 +283,15 @@ def finish(t: Taken):
         n = len(colour)
         bump = np.empty((n, n, 3), np.uint8)
         bump[:] = (128, 128, 255)
-        rough = (c.page == k) & (c.texel < .08) & (c.wide.min(1) > 3)
+        rock = c.kind == 3
+        rough = (c.page == k) & (rock | (c.texel < .08) & (c.wide.min(1) > 3))
         for i in np.nonzero(rough)[0]:
             (x, y), (w, h) = c.at[i], c.wide[i]
             s = np.s_[y:y + h, x:x + w]
             v = way[s][..., :3] / 127.5 - 1
             q = np.stack([v @ c.across[i], v @ c.up[i], v @ c.normal[i]], -1)
             q[q[..., 2] < 0] *= -1
-            if q[..., 2].mean() < .75:  # it is lit as something it is not: what stands in the file is the plain truth
+            if not rock[i] and q[..., 2].mean() < .75:  # it is lit as something it is not: what stands in the file is the plain truth
                 continue
             q[..., 2] = np.maximum(q[..., 2], .2)
             bump[s] = np.rint(_unit(q) * 127.5 + 127.5)
@@ -323,6 +358,8 @@ class _Handler(serve.Handler):
         m, k = n * copies, tris * 12
         num = np.frombuffer(raw, np.float32, offset=k).reshape(-1, m, 4)
         p = Piece(a["name"], a["way"], np.frombuffer(raw, np.uint32, tris * 3).astype(np.int64), n, copies, num[0, :, :3], np.nan_to_num(num[1, :, :3], posinf=0, neginf=0))
+        if p.way == "leaf":
+            p.whole, p.colour, p.on = num[0, :, 3], num[2, :, :3], num[3, :, :2]
         if p.way == "paint":
             p.metal, p.colour, p.glow = (np.nan_to_num(v, posinf=0, neginf=0) for v in (num[1, :, 3], num[2], num[3]))
         self.taken.pieces.append(p)
@@ -367,6 +404,9 @@ class _Handler(serve.Handler):
             w, h = about[part] if part != "bark" else (about["bark"][0] * len(about["kinds"]), about["bark"][1])
             im = v.reshape(h, w, 4)
             T[part] = im[::-1] if flip and part in ("atlas", "bark") else im
+
+    def take_leaves(self, a, raw):
+        self.taken.leaves[a["part"]] = np.frombuffer(raw, np.uint8).reshape(-1, int(a["width"]), 4)
 
     def take_sky(self, a, raw):
         h = int(a["height"])
@@ -475,6 +515,7 @@ def painted(t: Taken, most: int = 1_200_000, ground=None) -> dict[tuple[str, int
         a, b, c = (p.place[tri[:, i]] for i in range(3))
         twice = np.linalg.norm(np.cross(b - a, c - a), axis=1)
         good = np.isfinite(twice) & (twice > 1e-9) & (np.abs(a).max(1) < 2e5) & (p.glow[tri, 3].min(1) > .3)
+        good &= ~(np.stack([a, b, c]) == 0).all(2).any(0)  # a corner the viewer sent to nowhere
         if p.name.startswith("Plants") and ground and good.any():
             q = a[good]
             good[good] = q[:, 1] > ground(q[:, 0], q[:, 2]) - 1.2
@@ -523,9 +564,34 @@ def painted(t: Taken, most: int = 1_200_000, ground=None) -> dict[tuple[str, int
                 face[lost] = flat_[lost]
             rec = np.column_stack([p.place[use], face, c]).astype(np.float32)
             _, first, back = np.unique(np.ascontiguousarray(np.rint(rec * np.repeat([2000, 100, 500], 3)).astype(np.int32)).view("V36").ravel(), return_index=True, return_inverse=True)
-            P.append(rec[first, :3]); N.append(_unit(rec[first, 3:6]).astype(np.float32)); C.append(rec[first, 6:]); T.append(back.ravel()[i.ravel()].reshape(-1, 3) + n)
+            P.append(rec[first, :3]); N.append(_unit(rec[first, 3:6]).astype(np.float32)); C.append(rec[first, 6:])
+            f = back.ravel()[i.ravel()].reshape(-1, 3)
+            T.append(f[(f != np.roll(f, 1, 1)).all(1)] + n)  # corners that fell together leave no triangle
             n += len(first)
         out[key] = tuple(np.concatenate(v) for v in (P, N, C, T))
+    return out
+
+
+def sprays(t: Taken) -> dict[bool, tuple[np.ndarray, ...]]:
+    """Brush, flowers and reeds, by whether their pictures' holes are shut: places, ways, places on the sheet, linear colours, triangles."""
+    rows: dict[bool, list] = {}
+    for p in t.pieces:
+        if p.way != "leaf":
+            continue
+        tri = p.triangles
+        a, b, c = (p.place[tri[:, i]] for i in range(3))
+        twice = np.linalg.norm(np.cross(b - a, c - a), axis=1)
+        away = np.maximum(np.linalg.norm(a - t.eye, axis=1), 1)
+        good = np.isfinite(twice) & (twice > np.maximum(1e-7, .5 * (.0004 * away) ** 2)) & (np.abs(a).max(1) < 2e5)
+        shut = p.whole[tri].min(1) > .5
+        for k in (False, True):
+            if (m := good & (shut == k)).any():
+                use, i = np.unique(tri[m], return_inverse=True)
+                rows.setdefault(k, []).append((p.place[use], _unit(p.facing[use]), p.on[use], p.colour[use], i.reshape(-1, 3)))
+    out = {}
+    for k, r in rows.items():
+        at = np.cumsum([0, *(len(q[0]) for q in r)])
+        out[k] = *(np.concatenate([q[i] for q in r]).astype(np.float32) for i in range(4)), np.concatenate([q[4] + n for q, n in zip(r, at)])
     return out
 
 

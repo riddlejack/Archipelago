@@ -73,7 +73,7 @@ def link(t, a, out, b, to):
 
 def sums(t, op: str, *values, clamp=False):
     """A maths node; values are numbers or (node, output)."""
-    n = t.nodes.new("ShaderNodeMath")
+    n = t.nodes.new("CompositorNodeMath" if t.bl_idname == "CompositorNodeTree" and bpy.app.version < (5, 0, 0) else "ShaderNodeMath")
     n.operation, n.use_clamp = op, clamp
     for i, v in enumerate(values):
         if isinstance(v, tuple):
@@ -109,29 +109,44 @@ def sky_of_its_own(light, image):
 
 
 def develop(exposure: list):
-    """The viewer's own film: light and colour go in step, and only near white does it bend."""
-    v, most, knee = bpy.context.scene.view_settings, 6.0, 0.6
-    try:
-        v.view_transform = "Standard"
-        v.use_curve_mapping = True
-        m = v.curve_mapping
-        m.black_level, m.white_level = (0, 0, 0), [most / e for e in exposure]
-        m.use_clip = False
-        c = m.curves[3]
+    """The viewer's own film (viewer/src/tone.ts), in the compositor: light and colour go in step, only near white does it bend, and
+    a colour keeps its hue. The scene's exposure does the coarse part, so that the viewport is right without it too."""
+    scene, v = bpy.context.scene, bpy.context.scene.view_settings
+    v.view_transform, v.look, v.exposure, v.gamma = "Standard", "None", math.log2(exposure[1]), 1
+    if hasattr(scene, "compositing_node_group"):  # since Blender 5
+        t = bpy.data.node_groups.new("Film", "CompositorNodeTree")
+        t.interface.new_socket("Image", in_out="OUTPUT", socket_type="NodeSocketColor")
+        scene.compositing_node_group = t
+        end, to = t.nodes.new("NodeGroupOutput"), 0
+    else:
+        scene.use_nodes = True
+        t = getattr(scene, "node_tree", None)
+        if t is None:  # a Blender that keeps its compositor somewhere this script does not know
+            return
+        t.nodes.clear()
+        end, to = t.nodes.new("CompositorNodeComposite"), "Image"
+    scene.render.compositor_device = "CPU"  # a machine without a graphics card can do it too
+    knee, room, veil, pale, deep = 0.6, 0.4, 0.02, 0.7, 1.12
 
-        def seen(x):
-            p = x - (x - 12.5 * x * x if x < 0.04 else 0.02)
-            return p if p < knee else 1 - (1 - knee) ** 2 / (p + 1 - 2 * knee)
-        at = [0, 0.02, 0.04, 0.3, 0.62, 0.75, 0.95, 1.2, 1.6, 2.3, 3.5, most]
-        c.points[0].location, c.points[-1].location = (0, 0), (1, seen(most))
-        for x in at[1:-1]:
-            c.points.new(x / most, seen(x))
-        for p in c.points:
-            p.handle_type = "VECTOR"
-        m.update()
-    except (AttributeError, TypeError, RuntimeError):
-        v.view_transform = "Khronos PBR Neutral"
-        v.exposure = math.log2(exposure[1])
+    def do(op, *values):
+        return sums(t, op, *values), 0
+    came, parts, whole = (t.nodes.new(f"CompositorNode{n}") for n in ("RLayers", "SeparateColor", "CombineColor"))
+    link(t, came, "Image", parts, 0)
+    c = [do("MULTIPLY", (parts, i), exposure[i]) for i in range(3)]
+    grey = do("ADD", do("ADD", do("MULTIPLY", c[0], 0.2126), do("MULTIPLY", c[1], 0.7152)), do("MULTIPLY", c[2], 0.0722))
+    c = [do("MAXIMUM", do("ADD", do("MULTIPLY", q, deep), do("MULTIPLY", grey, 1 - deep)), 0.0) for q in c]
+    top = do("MAXIMUM", do("MAXIMUM", *c[:2]), do("MAXIMUM", c[2], 1e-6))
+    dark = do("LESS_THAN", top, 2 * veil)
+    peak = do("ADD", do("MULTIPLY", dark, do("MULTIPLY", do("MULTIPLY", top, top), 0.25 / veil)), do("MULTIPLY", do("SUBTRACT", 1.0, dark), do("SUBTRACT", top, veil)))
+    bend = do("SUBTRACT", 1.0, do("DIVIDE", room * room, do("MAXIMUM", do("ADD", peak, room - knee), 0.01)))
+    low = do("LESS_THAN", peak, knee)
+    bent = do("ADD", do("MULTIPLY", low, peak), do("MULTIPLY", do("SUBTRACT", 1.0, low), bend))
+    share = do("DIVIDE", bent, top)
+    white = do("SUBTRACT", 1.0, do("DIVIDE", 1.0, do("ADD", do("MULTIPLY", do("SUBTRACT", peak, bent), pale), 1.0)))
+    for i, q in enumerate(c):
+        q = do("ADD", do("MULTIPLY", do("MULTIPLY", q, share), do("SUBTRACT", 1.0, white)), do("MULTIPLY", bent, white))
+        link(t, *do("DIVIDE", q, exposure[1]), whole, i)
+    link(t, whole, 0, end, to)
 
 
 def plain_sky(world_extras):
@@ -221,13 +236,18 @@ def leaves(t, bsdf):
     link(t, side, 0, turn, "Scale")
     t.links.new(turn.outputs[0], bsdf.inputs["Normal"])
     through, bright, add = N("ShaderNodeBsdfTranslucent"), N("ShaderNodeHueSaturation"), N("ShaderNodeMixShader")
-    bright.inputs["Value"].default_value, bright.inputs["Saturation"].default_value = 1.5, 1.15
+    bright.inputs["Value"].default_value, bright.inputs["Saturation"].default_value = 3.0, 1.1
     if bsdf.inputs["Base Color"].links:
-        t.links.new(bsdf.inputs["Base Color"].links[0].from_socket, bright.inputs["Color"])
+        its = bsdf.inputs["Base Color"].links[0].from_socket
+        t.links.new(its, bright.inputs["Color"])
+        more = N("ShaderNodeHueSaturation")  # light that goes from leaf to leaf, which a handful of cards does not do
+        more.inputs["Value"].default_value = 1.5
+        t.links.new(its, more.inputs["Color"])
+        link(t, more, 0, bsdf, "Base Color")
     link(t, bright, 0, through, "Color")
     t.links.new(turn.outputs[0], through.inputs["Normal"])
     clear, cut = N("ShaderNodeBsdfTransparent"), N("ShaderNodeMixShader")
-    add.inputs[0].default_value = 0.35
+    add.inputs[0].default_value = 0.4
     alpha = bsdf.inputs["Alpha"].links[0].from_socket if bsdf.inputs["Alpha"].links else None
     if alpha:
         for l in list(bsdf.inputs["Alpha"].links):
@@ -240,7 +260,12 @@ def leaves(t, bsdf):
     link(t, through, 0, add, 2)
     link(t, clear, 0, cut, 1)
     link(t, add, 0, cut, 2)
-    return cut
+    # a crown here is a few hundred cards and not a hundred thousand leaves, and a card would shade the next far too hard
+    ray, thin, some = N("ShaderNodeLightPath"), N("ShaderNodeBsdfTransparent"), N("ShaderNodeMixShader")
+    link(t, sums(t, "MULTIPLY", (ray, "Is Shadow Ray"), 0.6), 0, some, 0)
+    link(t, cut, 0, some, 1)
+    link(t, thin, 0, some, 2)
+    return some
 
 
 def water(t, bsdf):
@@ -249,7 +274,9 @@ def water(t, bsdf):
     geo, last = N("ShaderNodeNewGeometry"), None
     bsdf.inputs["Roughness"].default_value = 0.04
     bsdf.inputs["IOR"].default_value = 1.333
-    for size, high, speed in ((0.09, 0.22, 0.20), (0.45, 0.07, 0.35), (2.3, 0.018, 0.6)):
+    if "Specular IOR Level" in bsdf.inputs:
+        bsdf.inputs["Specular IOR Level"].default_value = 0.3  # waves hide half of what lies along them
+    for size, high, speed in ((0.09, 0.40, 0.20), (0.45, 0.13, 0.35), (2.3, 0.03, 0.6)):
         n, b = N("ShaderNodeTexNoise"), N("ShaderNodeBump")
         n.noise_dimensions = "4D"
         n.inputs["Scale"].default_value, n.inputs["Detail"].default_value = size, 2
@@ -263,6 +290,13 @@ def water(t, bsdf):
             link(t, last, 0, b, "Normal")
         last = b
     link(t, last, 0, bsdf, "Normal")
+    # far off, the waves are too small to be seen one by one, and what is left of them is a rougher mirror; foam is rough anywhere
+    cam = N("ShaderNodeCameraData")
+    away = sums(t, "MULTIPLY", (sums(t, "DIVIDE", (cam, "View Distance"), 700.0, clamp=True), 0), 0.30)
+    dull = sums(t, "MAXIMUM", (sums(t, "ADD", (away, 0), 0.05), 0), 0.0)
+    if bsdf.inputs["Roughness"].links:
+        t.links.new(bsdf.inputs["Roughness"].links[0].from_socket, dull.inputs[1])
+    link(t, dull, 0, bsdf, "Roughness")
 
 
 def materials(light, veil):
@@ -444,6 +478,7 @@ def main():
                 v.clip_start, v.clip_end = 0.1, 200000
                 v.region_3d.view_perspective = "CAMERA"
                 v.shading.type = "MATERIAL"
+                v.shading.use_compositor = "ALWAYS"
                 v.shading.use_scene_lights = v.shading.use_scene_world = True
     print(f"{path.name}: {len(cams)} camera(s) and one for a film; press numpad 0 to look through the photo's own")
     if "save" in how:

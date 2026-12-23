@@ -52,7 +52,7 @@ export class Water {
   private readonly centre = uniform(new THREE.Vector2()).setGroup(renderGroup);
   private readonly maps: ({ t: THREE.DataTexture; cx: number; cz: number; half: number } | null)[] = [];
   private readonly owns: (THREE.DataTexture | number)[] = [];
-  private readonly meshes: { mesh: THREE.Mesh; full: THREE.Material; plain: THREE.Material }[] = [];
+  private readonly meshes: { mesh: THREE.Mesh; full: THREE.Material; plain: THREE.Material; kind: Kind }[] = [];
   private seaMesh: THREE.Mesh | null = null;
   private falls: Falls | null = null;
   private painted = { t: -1e9, sun: new THREE.Vector3() };
@@ -210,7 +210,7 @@ export class Water {
     mesh.frustumCulled = !k.sea;
     mesh.renderOrder = k.ice ? 0 : 5;
     mesh.receiveShadow = !!k.ice;
-    this.meshes.push({ mesh, full, plain });
+    this.meshes.push({ mesh, full, plain, kind: k });
     this.group.add(mesh);
     return mesh;
   }
@@ -456,9 +456,14 @@ export class Water {
     })();
   }
 
-  private material(K: Kind): THREE.NodeMaterial {
+  /** For take.ts: each water's surface with a material that says only how much foam lies on it, how bright that is, and how much air is in the water. */
+  froth(): { mesh: THREE.Mesh; sea: boolean; material: THREE.NodeMaterial }[] {
+    return this.meshes.filter((m) => !m.kind.ice).map(({ mesh, kind }) => ({ mesh, sea: kind.sea, material: this.material(kind, true) }));
+  }
+
+  private material(K: Kind, told = false): THREE.NodeMaterial {
     const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: true, side: THREE.DoubleSide });
-    if (K.sea) m.positionNode = this.seaAt(true).at;
+    if (K.sea && !told) m.positionNode = this.seaAt(true).at;
     const sky = this.sky;
     m.colorNode = Fn(() => {
       const P = positionWorld.toVar(), here = this.near(P.xz).toVar();
@@ -546,6 +551,7 @@ export class Water {
       }
       if (K.sea) white.addAssign(pow(U, 3.41).mul(3.84e-6).mul(0.8).mul(smoothstep(1.5, 6, length(dFdx(P.xz)).max(length(dFdy(P.xz))))));
       white.assign(white.clamp(0, 1));
+      if (told) return vec4(white, froth, milk, 1);
 
       // ---- what lies under: how much water is looked through, first straight, then where the light really comes from
       const straight = this.viewZ(screenUV).sub(zW).max(0).mul(dist.div(zW)).mul(V.y.abs().max(0.03)).toVar();

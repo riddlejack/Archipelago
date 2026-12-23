@@ -19,6 +19,7 @@ HOME = Path(__file__).parent
 
 def facts(doc: dict, light: dict | None) -> dict:
     """What a script needs to know of a place. `light` as gltf.add_sky has it."""
+    from ..camera import rotation
     from ..gltf import stand
     stands = []
     for i, p in enumerate(doc.get("photos") or [], 1):
@@ -31,9 +32,24 @@ def facts(doc: dict, light: dict | None) -> dict:
         s = stand(doc)
         stands.append(dict(name="Here", at=[s["position"][0], s["position"][1] if s["position"][1] is not None else 1.7, s["position"][2]], yaw=s["yaw"], pitch=s["pitch"], roll=0, vfov=50, shift=[0, 0], width=1600, height=900))
     out = dict(title=doc.get("title") or "Place", photos=len(doc.get("photos") or []), stands=stands, sun=doc["sun"], credits=[c["name"] for c in doc.get("credits") or []])
+    for s in stands:  # which way the lens looks and which way is up in the picture, for whoever counts angles another way
+        R = rotation(s["yaw"], s["pitch"], s["roll"])
+        s["ahead"], s["above"] = (-R[:, 2]).round(6).tolist(), R[:, 1].round(6).tolist()
     if light:
         out["light"] = {k: v for k, v in light.items() if k != "sky"}
     return out
+
+
+def _radiance(raw: bytes, exposure=None) -> tuple[bytes, list[float]]:
+    """A sky file, with the exposure in it where one is given, and the colour of the air low over the horizon, away from the sun."""
+    import cv2
+    import numpy as np
+    im = cv2.imdecode(np.frombuffer(raw, np.uint8), cv2.IMREAD_UNCHANGED)
+    n = len(im)
+    low = np.median(im[n // 2 - n // 40 : n // 2 - 1], (0, 1))[::-1]
+    if exposure:
+        raw = cv2.imencode(".hdr", np.ascontiguousarray(im * np.array(exposure[::-1]), np.float32))[1].tobytes()
+    return raw, [round(float(v), 5) for v in low]
 
 
 def _fill(src: Path, dst: Path, title: str, credits: list[str]):
@@ -62,10 +78,11 @@ def lay_out(which: str, g, doc: dict, files: dict[str, bytes], out: Path, assets
     at = out / assets
     at.mkdir(parents=True, exist_ok=True)
     g.write(at / "place.glb")
-    (at / "place.json").write_text(json.dumps(F, indent=1, ensure_ascii=False), encoding="utf-8")
     if "light" in world:
         v = g.doc["bufferViews"][world["light"]["sky"]]
-        (at / "sky.hdr").write_bytes(g.parts[world["light"]["sky"]][: v["byteLength"]])
+        raw, F["light"]["horizon"] = _radiance(g.parts[world["light"]["sky"]][: v["byteLength"]], world["light"]["exposure"] if which == "unity" else None)
+        (at / "sky.hdr").write_bytes(raw)
+    (at / "place.json").write_text(json.dumps(F, indent=1, ensure_ascii=False), encoding="utf-8")
     for i, p in enumerate(doc.get("photos") or [], 1):
         Image.open(io.BytesIO(files[p["file"]])).convert("RGB").save(at / f"photo-{i}.jpg", quality=93)
     return out
