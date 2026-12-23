@@ -51,7 +51,7 @@ SMALL_STONES = set("IT VA SM CZ SK PL AT DE HU LU BE DK SE LV LT EE PT".split())
 
 
 MOLES = {"breakwater", "groyne", "mole", "jetty"}  # stone in the sea
-LAID = MOLES | {"quay", "pier"}
+LAID = MOLES | {"quay", "pier", "parking"}
 
 
 def rasterize(shapes, grid: Grid, dtype=np.uint8, all_touched=False, fill=0):

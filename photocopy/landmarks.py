@@ -16,7 +16,7 @@ import shapely
 import shapely.ops
 
 from . import facades as fa
-from . import drywall, embank, quays, stairs, surface
+from . import arches, drywall, embank, gates, paifang, quays, stairs, surface
 
 
 @dataclass
@@ -106,6 +106,7 @@ HERE = {**dict.fromkeys("MV PK BD AF IR IQ SY JO SA AE QA KW BH OM YE EG LY TN D
 EAST = re.compile(r"buddh|hindu|shiva|krishna|vishnu|ganesh|mandir|pagoda|zen\b|wat |shinto|sikh|jain|guru|taoist|confuc|dharma|dhamma|lama|tibet|[\u3040-\u9fff\uac00-\ud7af]", re.I)
 ZION = re.compile(r"israel|beth\b|shalom|sholom|emanu|sinai|zion|torah|jewish|hebrew|adath|shearith|b'?nai", re.I)
 GRAND = re.compile(r"palace|palazzo|palais|palast|palacio|capitol|parliament|court ?house|city hall|town ?hall|rathaus|opera|дворец|სასახლე", re.I)
+STANDS = re.compile(r"clock ?tower|bell ?tower|beffroi|belfort|campanile|carillon|glockenturm|uhrturm|rathausturm|rathaus|town ?hall|city hall|hôtel de ville|stadhuis|ayuntamiento|\bmunicip", re.I)
 STRICT = {"lighthouse": "lighthouse", "castle": "castle", "mosque": "mosque", "synagogue": "synagogue"}
 
 
@@ -117,6 +118,21 @@ def told(name: str | None) -> str | None:
         if r.search(name):
             return None if NOT.search(name) else k
     return None
+
+
+def stately(p: dict, poly) -> bool:
+    """Slender and square, and higher than houses: with a town hall by it that is its clock tower, not a stack of offices."""
+    h, A = (p.get("height") or 0) - (p.get("min_height") or 0), poly.area
+    if not (22 < h and 14 < A < 260 and h > 2.4 * math.sqrt(A) and (p.get("min_height") or 0) < 2):
+        return False
+    box = shapely.minimum_rotated_rectangle(poly).area
+    q = np.asarray(shapely.minimum_rotated_rectangle(poly).exterior.coords)
+    a, b = sorted((np.hypot(*(q[1] - q[0])), np.hypot(*(q[2] - q[1]))))
+    return A > .72 * box and b < 1.7 * a
+
+
+def civic(p: dict) -> bool:
+    return p.get("subtype") in ("civic", "education") or p.get("class") in ("government", "townhall", "public", "civic", "courthouse", "university")
 
 
 def know(w, raw) -> dict[int, dict]:
@@ -148,8 +164,13 @@ def know(w, raw) -> dict[int, dict]:
         if len(q):
             names.setdefault(near[int(q[0])], []).append(k)
     cc = w.place.get("cc") or ""
+    halls = [i for i in near if raw[i][0].get("class") in ("townhall", "courthouse", "parliament") or STANDS.search(raw[i][0].get("name") or "")]
+    halls = (halls, shapely.STRtree([raw[i][1] for i in halls])) if halls else None
     for i in near:
         p, poly = raw[i][0], raw[i][1]
+        if stately(p, poly) and (p.get("class") in ("townhall", "clock_tower") or STANDS.search(p.get("name") or "") or halls and len(halls[1].query(poly, predicate="dwithin", distance=1.5))):
+            out[i] = dict(what="civic tower")
+            continue
         if p.get("part"):
             continue
         c, s, A = p.get("class"), p.get("subtype"), poly.area
@@ -210,6 +231,10 @@ def know(w, raw) -> dict[int, dict]:
             k = "synagogue" if ZION.search(p.get("name") or "") else "church"
         if k == "palace" and len(cols) < 6 and not GRAND.search(p.get("name") or "") and (h > 34 or A < 700 and h < 14 or c in ("library", "theatre", "theater") and cc in NEW):
             k = None  # that high, that small, or in that new a country, and it is more likely an ordinary building of its time and place
+        if arches.known(p, A, h):
+            k = "triumphal arch"
+        if paifang.known(p, A, h):
+            k = "paifang"
         if k:
             out[i] = dict(what=k)
     from . import forecourt
@@ -294,6 +319,8 @@ def things(w, raw) -> list[Thing]:
         if shape.area < 0.5:
             shape = c.buffer(r, quad_segs=3)
         out.append(Thing(what, shape, props))
+    out += [Thing("paifang", shape, props) for shape, props in paifang.find(w, raw)]
+    out += [Thing("torii", shape, props) for shape, props in gates.find(w, raw)]
     out += [Thing("steps", shape, props) for shape, props in stairs.things(w)]
     out += [Thing("sea wall", shape, {**props, "sea": -w.origin_elevation}) for shape, props in quays.things(w)]
     out += [Thing("terrace wall", shape, {**props, "earth": drywall.earth(w, props["line"])}) for shape, props in drywall.things(w)]
@@ -339,7 +366,7 @@ def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", l
         if p.get("class") == "chapel" or CHAPEL.match(p.get("name") or ""):  # the Sistine Chapel has no bell tower: at most a small bell hangs over the gable
             l = replace(l, tower="" if l.tower and area < 400 else None)
         return l, f
-    if what in ("palace", "colonnade", "column", "obelisk", "synagogue"):
+    if what in ("palace", "colonnade", "column", "obelisk", "triumphal arch", "synagogue"):
         base = fa.FAMILIES["civic"]
         warm = where in ("italy", "iberia", "latin", "greece", "levant", "arid", "france", "caucasus", "balkans")
         f = replace(base, walls=("#d9cbb0", "#cfc0a2", "#ddd2bb", "#c9b896") if warm else base.walls, trim=("#e4dac4", "#ddd1b8") if warm else ("#ddd8cb", "#cfc9bb"), sash=("#4a4640", "#5b5046"), roof=("#a4603f", "#9a5a3c", "#b0704c") if warm else ("#5a5f62", "#4b4e54", "#7fa592"),
@@ -356,6 +383,13 @@ def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", l
         grand = area > 2500 or what == "colonnade"
         palazzo = what == "palace" and where == "italy"  # a town palace there is a plain block with framed windows; temple fronts are for churches and for further north
         return Look(what, order=not palazzo, columns="doric" if palazzo else pick("corinthian", "corinthian", "ionic") if grand else pick("doric", "corinthian"), statues=grand and warm and not palazzo, portico=area > 500 and not palazzo, ribs=True, sheet=True, arch=2, tower=None, cross="latin" if p.get("subtype") == "religious" or what == "obelisk" and where == "italy" else "none"), f  # the popes set a cross on each of Rome's
+    if what == "civic tower":  # as its town hall is: brick up north, ashlar further south
+        base = look("palace", p, where, area, seed, cc, lat)[1]
+        if where in ("north", "low", "britain"):
+            base = replace(base, walls=("#8a4a38", "#9b5743", "#7d4637"), skin=fa.BRICK, trim=("#d3cbb9", "#c9c0ac"))
+        else:
+            base = replace(base, skin=fa.ASHLAR if where != "italy" else fa.BRICK, walls=base.walls if where != "italy" else ("#a8714f", "#b07a58", "#9c6a4c"))
+        return Look(what, clock=True), replace(base, accent=("#7fa592", "#86aa98", "#6f9a88"))
     if what == "mosque":
         white = where in ("greece", "balkans", "se_asia", "tropics", "s_asia")
         f = replace(F, walls=("#e9e4d8", "#e2dac8") if white else ("#dcc9a2", "#d3bd93", "#e4d6b8"), skin=fa.ASHLAR if where == "greece" else fa.STUCCO, trim=("#ece6d8", "#dfd3b8"), accent=("#8d979b",) if where in ("greece", "balkans") else pick(("#3f8f7a",), ("#c9a23a",), ("#d9cfb8",), ("#4a90a0",)), cornice=(.35, .5), roof=("#8a8f90",), roof_skin=fa.SEAM, wh=2.6)
@@ -387,6 +421,9 @@ def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", l
          "tank": replace(fa.FAMILIES["shed"], walls=("#d9dad6", "#c9cbc8", "#e2e2dc"), trim=("#c9cbc8", "#d9dad6")), "silo": replace(fa.FAMILIES["shed"], walls=("#c9c6bd", "#b9b5aa", "#a4a8ab"), skin=fa.CONCRETE, trim=("#a4a8ab",)),
          "water tower": replace(F, walls=("#b3aea5", "#c9c3b6", "#a86a52"), skin=fa.CONCRETE, trim=("#d9dad6",), accent=("#7fa592",)), "yurt": replace(F, walls=("#eee9dc",), skin=fa.STUCCO, trim=("#eee9dc",), roof=("#e4ddcc",)),
          "cooling tower": replace(F, walls=("#c2bfb7",), skin=fa.CONCRETE, trim=("#c2bfb7",)), "stadium": replace(fa.FAMILIES["shed"], walls=("#c9c6bd", "#d9d6cc"), skin=fa.CONCRETE, trim=("#dadcda",)),
+         "torii": replace(F, walls=("#b5402a", "#bb4a2e"), skin=fa.STUCCO, trim=("#e9e4d6",)) if p.get("red") else replace(F, walls=("#a5a298", "#98958c", "#b0aca0"), skin=fa.STUCCO, trim=("#ddd6c2",)) if seed % 5 < 3 else
+         replace(F, walls=("#7a6249", "#8a735a"), skin=fa.STUCCO, trim=("#ddd6c2",)),
+         "paifang": replace(F, walls=("#a62a1e", "#9c2a20", "#b03324"), skin=fa.STUCCO, trim=("#cfcac0", "#c4bfb4"), accent=("#1f6f78", "#22607a", "#2a7a5e"), roof=("#2c7a55", "#2f8060", "#c08a2c") if seed % 3 else ("#c08a2c",), roof_skin=fa.TILE),
          "statue": replace(F, trim=("#cfc6b2", "#d8d0be") if where in ("italy", "iberia", "france", "greece") else ("#5f7a6a", "#4a5a50", "#b9b2a2")), "fountain": replace(F, trim=("#cdc4b2", "#bdb5a5", "#d8d0be")), "observation": replace(F, skin=fa.CONCRETE)}.get(what)
     if f is None:  # bell towers, minarets, town walls, castle towers
         kin = "church" if what in ("bell tower", "wayside") else "mosque" if what == "minaret" else "castle"
@@ -470,6 +507,12 @@ def build(j, M, rng):
     from . import churches, classical, forecourt, towers
     if l.what == "filling station":
         return forecourt.filling_station(j, M, l, rng)
+    if l.what == "triumphal arch":
+        return arches.raise_arch(j, M, l, rng)
+    if l.what == "paifang":
+        return paifang.raise_gate(j, M, l, rng)
+    if l.what == "torii":
+        return gates.raise_torii(j, M, l, rng)
     if l.what == "steps":
         return stairs.flight(j, M, l, rng)
     if l.what == "embankment":

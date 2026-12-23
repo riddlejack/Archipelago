@@ -11,13 +11,14 @@ import numpy as np
 from scipy import ndimage
 from shapely import box
 
-from . import floor as underfoot, flora, library, surface, trees, water
+from . import floor as underfoot, flora, garden, library, surface, trees, water
 from .sources import ecoregions, natives
 from .surface import ASPHALT, BED, COBBLE, DECK, FIELD, FOREST, GRASS, GRAVEL, PAVING, PITCH, ROCK, ROOFTOP, SAND, SCRUB, SNOW, SOIL, rasterize
 
 KINDS = ("trees", "grasses", "shrubs", "flowers", "waterside")
 MOWN = 16  # the table's seventeenth row: grass that somebody cuts
-MOWN_USE = {"grass", "park", "garden", "lawn", "village_green", "cemetery", "grave_yard", "golf_course", "fairway", "recreation_ground", "playground"}
+MOWN_USE = {"grass", "park", "garden", "lawn", "village_green", "cemetery", "grave_yard", "golf_course", "fairway", "recreation_ground", "playground",
+            "university", "college", "school", "kindergarten", "hospital", "stadium", "track"}  # (and wherever somebody is paid to keep the grounds)
 
 # height m, blades (1 is a full sward), blade width mm, tussocks 0..1, bend, share in seed, share of dead straw, metres between rows
 #          hgt   full  mm   tuss  bend  seed  dry   rows
@@ -448,6 +449,8 @@ def grow(w) -> None:
     """Work out what stands here and say on the receipt how much of it is known."""
     w.data["plants"] = p = describe(w)
     p["low"], n = ground(w)
+    p["garden"] = garden.plant(w)
+    garden.clear(w, p["low"])
     tended(w, p["low"] == 254)
     golden(w)
     if (leaves := fallen(w, p["season"])) is not None:
@@ -492,6 +495,8 @@ def pack(w, out) -> dict:
     for r, c, *_ in w.data.get("trodden", {}).values():  # nothing stands on a track the photo shows
         on = ~np.isin(w.data["classes"][0][r, c], (surface.GRASS, surface.SCRUB, surface.FIELD, surface.FOREST))
         low[r[on] * n // fine, c[on] * n // fine] = 255
+    if w.data.get("paved"):  # nor on a road or between kerbs, whatever the ground's coarser map says lies there: no stone, no tuft in the gutter
+        low[surface.rasterize([(q, 1) for q in w.data["paved"]], w.grids[0]) > 0] = 255
     shown = [m["bushes"] for m in w.data.get("gone", {}).values() if m.get("bushes") is not None and len(m["bushes"])]
     if shown:  # bushes a photo shows stand where it shows them
         S, g = np.concatenate(shown), w.grids[0]
@@ -502,7 +507,11 @@ def pack(w, out) -> dict:
             for j in (-1, 0, 1):
                 low[r + i, c + j] = np.where(low[r + i, c + j] <= 250, 251, low[r + i, c + j])
         p["shown"] = [[round(float(v), 2) for v in q] for q in S]
+    if tops := [m["ceiling"] for m in w.data.get("gone", {}).values() if m.get("ceiling")]:  # and no other bush hides what a photo shows
+        p["ceiling"] = tops
     p["low"] = dict(file=out.bin("low", low), n=int(w.grids[0].n))
+    if (sown := p.pop("garden", None)) is not None:
+        p["garden"] = dict(kinds=sown["kinds"], file=out.bin("garden", sown["stand"]))
     if (leaves := w.data.get("fallen")) is not None:
         lin = np.clip(leaves[..., :3], 0, 1)
         srgb = np.where(lin <= .0031308, lin * 12.92, 1.055 * np.power(np.maximum(lin, 1e-9), 1 / 2.4) - .055)

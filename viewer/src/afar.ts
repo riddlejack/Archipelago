@@ -69,7 +69,7 @@ export class Afar {
         // (a pile of a mile is a line of four thousand: a hand's breadth of rock is not in it, and close by it is let go)
         const line = (k: number) => (texture(this.beds!, vec2(u, 0.5)) as N).depth(int(k)).grad(vec2(tall, 0), vec2(0, 0)), rock = line(0).toVar(), lean = rock.a.sub(0.502).mul(2).toVar();
         // a map of the ground rounds off its ledges: a hard bed stands bare where the slope as a whole does not, and a soft one lies back under rubble
-        const own = this.column!.lines === 3 ? select(bare.greaterThan(0.99), float(1), smoothstep(0.90, 0.70, n.y.sub(lean.mul(0.2)))).toVar() : bare;
+        const own = this.column!.lines === 3 ? select(bare.greaterThan(0.99), float(1), smoothstep(mix(float(0.90), float(0.84), away), mix(float(0.70), float(0.72), away), n.y.sub(lean.mul(away.mul(0.2).add(0.2))))).toVar() : bare;
         const q = mix(line(1), rock, own).toVar(), w = on.mul(smoothstep(0.03, 0.12, foot).mul(0.7).add(0.3)).toVar();
         tint.mulAssign(mix(vec3(1), pow(max(q.rgb.mul(255 / 128), 0.05), vec3(away.mul(0.55).add(1))), w));
         if (this.column!.lines === 3) {

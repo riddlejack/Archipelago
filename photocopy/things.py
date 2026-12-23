@@ -49,9 +49,9 @@ from . import ornament as o
 from .buildings import BLANK, TRIM, triangles
 
 STUFF = {"rock": K.ROCK, "stone": K.STONE, "concrete": K.CONCRETE, "plate": K.PLATE, "slate": K.SLATE, "metal": K.METAL, "gold": K.GOLD, "glass": K.PANE, "wood": K.WOOD, "brick": K.BRICK, "rubble": K.RUBBLE,
-         "plaster": K.PLASTER, "tile": K.TILE, "glazing": K.GLAZING, "storeys": K.STOREYS}  # painted walls, rows of roof tiles, the glass skin of an office tower, a wall of it with rows of windows (`stones` is how far one pane, tile or window is from the next)
+         "plaster": K.PLASTER, "tile": K.TILE, "glazing": K.GLAZING, "storeys": K.STOREYS, "precast": K.PRECAST}  # painted walls, rows of roof tiles, the glass skin of an office tower, a wall of it with rows of windows, smooth panels of concrete or sawn stone (`stones` is how far one pane, tile or window is from the next)
 SORTS = {"box": K.BOX, "laced": K.LACED, "open": K.OPEN, "rolled": K.ROLLED, "rope": K.ROPE, "cable": K.CABLE, "rod": K.ROD, "plank": K.PLANK, "rail": K.RAIL, "net": K.NET, "fence": K.FENCE}
-STONES = {K.ROCK: .5, K.STONE: .6, K.RUBBLE: .35, K.GLAZING: 1.5, K.STOREYS: 3.0, K.TILE: .24}
+STONES = {K.ROCK: .5, K.STONE: .6, K.RUBBLE: .35, K.GLAZING: 1.5, K.STOREYS: 3.0, K.TILE: .24, K.PRECAST: 2.4}
 PLANS = {"round": [(math.cos(a), math.sin(a)) for a in np.linspace(0, 2 * math.pi, 49)[:-1]], "square": [(-1, -1), (1, -1), (1, 1), (-1, 1)]}
 MOST, TIMES, PIECES = 160, 200, 60_000  # parts to a thing, times a part may be repeated, triangles to a thing (a member counts for twelve)
 WIDE, TALL = 400, 450  # metres: how far a thing may reach from its spot, and how high
@@ -492,21 +492,23 @@ def _flowers(M, line, foot: float, tall: float, wide: float, colours: list) -> N
     P = P[shapely.contains_xy(inner if inner.area > 0 else bed, P[:, 0], P[:, 1])][:2000]
     if not len(P):
         return
-    each = int(np.clip(11000 / len(P), 12, 64))
+    each = int(np.clip(15000 / len(P), 12, 110))
     leaf = M.wear[BLANK]
     drifts = rng.uniform((x0, z0), (x1, z1), (max(3 * len(colours), 3), 2))
     owner = np.argmin(((P[:, None] - drifts[None]) ** 2).sum(2) + rng.uniform(0, wide * wide, (len(P), len(drifts))), 1) % len(colours)
     k = np.arange(each) + .5
     turn, up = k * 2.39996, 1 - k / each * .97
     D = np.column_stack([np.sqrt(1 - up * up) * np.cos(turn), up, np.sqrt(1 - up * up) * np.sin(turn)])
-    size = 2.3 / math.sqrt(each)  # how large a tuft is on a dome of radius 1, so that some green is left between them
+    size = 2.5 / math.sqrt(each)  # how large a tuft is on a dome of radius 1, so that a little is left between them
     for (x, z), c in zip(P, owner):
         r, h = wide / 2 * rng.uniform(.88, 1.14), tall * rng.uniform(.85, 1.12)
-        M.wear = {BLANK: leaf, TRIM: leaf}
+        rgb = lambda s: np.array([int(s[i:i + 2], 16) for i in (1, 3, 5)])
+        hex_ = lambda v: "#" + "".join(f"{int(q):02x}" for q in np.clip(v, 4, 250))
+        v = rgb(colours[c]) * rng.uniform(.86, 1.06) + rng.normal(0, 5, 3)
+        deep = (leaf[0], hex_(rgb(leaf[1]) * .45 + v * .32), leaf[2])  # leaves in the shade of blossom
+        M.wear = {BLANK: deep, TRIM: deep}
         o.lathe(M, (x, z), [(r * .9, foot - .02), (r * .86, foot + h * .34), (r * .52, foot + h * .68), (0, foot + h * .8)], 9, BLANK, float(rng.uniform(0, 6)), crease=2)
-        v = np.array([int(colours[c][i:i + 2], 16) for i in (1, 3, 5)]) * rng.uniform(.86, 1.06) + rng.normal(0, 5, 3)
-        tone = (leaf[0], "#" + "".join(f"{int(q):02x}" for q in np.clip(v, 4, 250)), leaf[2])
-        M.wear = {BLANK: tone, TRIM: tone}
+        tones = [(leaf[0], hex_(v * k), leaf[2]) for k in (.72, .9, 1.06)]
         way = rng.uniform(0, o.TAU)
         for d in D @ np.array([[math.cos(way), 0, math.sin(way)], [0, 1, 0], [-math.sin(way), 0, math.cos(way)]]):
             d = d + rng.normal(0, .09, 3)
@@ -514,7 +516,8 @@ def _flowers(M, line, foot: float, tall: float, wide: float, colours: list) -> N
             a = np.cross(d, (.3, .1, 1.0))
             a /= np.linalg.norm(a)
             b, s, lift = np.cross(d, a), size * rng.uniform(.75, 1.2), rng.uniform(.98, 1.07)
-            turned = rng.uniform(0, 1.2)
+            turned, tone = rng.uniform(0, 1.2), tones[int(rng.integers(3))]
+            M.wear = {BLANK: tone, TRIM: tone}
             q = [d * lift + (a * math.cos(t) + b * math.sin(t)) * s * .5 for t in turned + np.arange(5) * 1.2566]
             o.pane(M, [(x + e[0] * r, foot + max(float(e[1]), .02) * h, z + e[2] * r) for e in q], BLANK, (x, foot, z))
     M.wear = {BLANK: leaf, TRIM: leaf}

@@ -4,7 +4,7 @@ extends Node3D
 ## From a command line: godot --path FOLDER -- --still picture.png   draws the first photo's view and leaves;
 ##                      godot --path FOLDER -- --walk 5             walks ahead for so many seconds and says where that led.
 
-const SOLID := ["Ground, at the camera", "Ground, round the camera", "Ground, near", "Ground, middle", "Buildings", "Pavement", "Rock faces", "Rocks", "Street", "Bridges", "Posts and rails"]
+const SOLID := ["Ground, at the camera", "Ground, round the camera", "Ground, near", "Ground, middle", "Buildings", "Pavement", "Rock faces", "Great wall", "Rocks", "Street", "Bridges", "Posts and rails"]
 
 @onready var walker: CharacterBody3D = $Walker
 @onready var eye: Camera3D = $Walker/Eye
@@ -115,6 +115,7 @@ func dress(n: Node) -> void:
 				r.set_shader_parameter("colour", s.albedo_texture)
 				r.set_shader_parameter("relief", s.normal_texture)
 				r.set_shader_parameter("dull", s.roughness_texture)
+				r.set_shader_parameter("rough", s.roughness)
 				var metres := Vector2.ONE
 				var most := Vector2.ZERO
 				for k in mini(facts.rock.size(), 2):

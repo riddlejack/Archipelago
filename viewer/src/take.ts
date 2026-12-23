@@ -16,7 +16,7 @@ import { EVEN } from './plant-tuft';
 import { GROWN } from './trees';
 import { BANK } from './tree-bank';
 import type { WaterDoc } from './water';
-import { float, int, ivec2, instanceIndex, mrt, normalWorld, positionWorld, textureLoad, uniform, varying, vec4, whole } from './nodes';
+import { float, int, ivec2, instanceIndex, mrt, normalWorld, positionWorld, strewn, textureLoad, uniform, varying, vec4, whole } from './nodes';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -31,6 +31,7 @@ interface Plan { pages: { cut: boolean; size: number }[]; pieces: { id: number; 
 const WIDE = 4096;
 /** small things with a pattern on them that is finer than their corners */
 const PATTERNED = /panel|heater|awning|board|windowUnit|fanUnit/;
+const HOLLOW = 0.4; // how much of the dark in the small hollows of rock goes into its colour
 const BARK = 6; // metres of trunk in one picture
 
 async function post(path: string, body: BodyInit): Promise<Response> {
@@ -112,7 +113,7 @@ export class Taker {
         if (!o.visible || seen.has(o)) return;
         seen.add(o);
         const m = o as THREE.Mesh, g = m.geometry as THREE.InstancedBufferGeometry, mat = m.material as THREE.Material;
-        if (m.isMesh && o.layers.test(this.app.camera.layers) && (g.instanceCount === undefined || g.instanceCount > 0) && mat.blending !== THREE.AdditiveBlending) {
+        if (m.isMesh && o.layers.test(this.app.camera.layers) && (g.instanceCount === undefined || g.instanceCount > 0) && mat.blending !== THREE.AdditiveBlending && !mat.userData.adds) {
           const basic = mat.type === 'MeshBasicNodeMaterial'; // glows, soft shadows and the like, which every program makes for itself
           const w: Way = g.attributes.looks && g.attributes.stands ? 'leaf' : mat.userData.tufts ? 'tuft' : mat.transparent || mat.alphaTest > 0 ? 'cut' : way === 'cut' ? 'paint' : PATTERNED.test(o.name) ? 'sheet' : way;
           if (!basic) this.add(name + (o.name ? `, ${o.name}` : ''), w, m, g);
@@ -242,7 +243,7 @@ export class Taker {
       const vertex = vec4(c.x.mul(2).sub(1), c.y.mul(2).sub(1).mul(this.flip ? 1 : -1), on.select(float(0), float(2)), 1);
       const shine = uniform(this.app.sky.exposure as number);
       // the small hollows of rock are darker than any lamp in another program would make them
-      const hollow = p.name === 'Rock faces' ? TSL.mix(float(1), (p.mesh.material as N).aoNode, 0.4) : float(1);
+      const hollow = p.name === 'Rock faces' ? TSL.mix(float(1), (p.mesh.material as N).aoNode, HOLLOW) : float(1);
       const mat = this.strip(p.mesh.material as THREE.Material, vertex, mrt({
         colour: vec4(diffuseColor.rgb.mul(hollow).max(0).pow(1 / 2.2), page.cut ? diffuseColor.a : 1), way: vec4(normalWorld.mul(0.5).add(0.5), 1), stuff: vec4(1, roughness, metalness, 1), glow: vec4(emissive.mul(shine).max(0).pow(1 / 2.2), 1),
       }), true);
@@ -260,6 +261,26 @@ export class Taker {
     for (const m of mats) m.dispose();
   }
 
+  /** A wall that was scanned from the ground, on a picture of its own as it was scanned: gltf.py has its shape from the world's files. */
+  private async great(i: number): Promise<void> {
+    const { meshes, size: [w, h] } = this.app.cliffs.great[i].whole(), names = ['colour', 'way'], t = this.target(w, h, 2, THREE.UnsignedByteType, names), mats: THREE.Material[] = [];
+    const at = TSL.attribute('onWall', 'vec2') as N, out = varying(TSL.attribute('looks', 'vec3') as N) as N, F = TSL.vec3(out.x, 0, out.y).normalize(), n = normalWorld as N;
+    const vertex = vec4(at.x.mul(2).sub(1), at.y.mul(2).sub(1).mul(this.flip ? 1 : -1), 0, 1);
+    for (const m of meshes) {
+      const own = m.material as N; // (one for all of them)
+      if (!mats.length) mats.push(this.strip(own, vertex, mrt({
+        colour: vec4(diffuseColor.rgb.mul(TSL.mix(float(1), own.aoNode, HOLLOW)).max(0).pow(1 / 2.2), 1),
+        way: vec4(TSL.vec3(n.x.mul(F.z).sub(n.z.mul(F.x)), n.y, n.dot(F)).mul(0.5).add(0.5), roughness), // along the wall, up it and out of it
+      }), true));
+      m.material = mats[0];
+      m.frustumCulled = false;
+    }
+    await this.draw(meshes, t, this.lens);
+    for (let k = 0; k < 2; k++) await post(`wall?n=${i}&part=${names[k]}&width=${w}&height=${h}`, (await this.read(t, k)) as never);
+    t.dispose();
+    for (const m of mats) m.dispose();
+  }
+
   /** The ground from straight above. */
   private async ground(g: Plan['ground'][0], i: number): Promise<void> {
     const a = this.app, names = ['colour', 'way', 'stuff', 'glow'], t = this.target(g.size, g.size, 4, THREE.UnsignedByteType, names), top = 30000;
@@ -267,24 +288,32 @@ export class Taker {
     c.position.set(g.cx, top, g.cz);
     c.rotation.set(-Math.PI / 2, 0, 0);
     c.updateMatrixWorld();
-    const mats: THREE.Material[] = [];
-    const objects = [...a.terrain.rings].reverse().concat(a.terrain.close ?? []).map((r, k) => { // the finer over the coarser
-      const own = (r.mesh.material as N).clone();
-      own.userData = { take: true, facing: TSL.vec3(0, 1, 0) };
-      own.mrtNode = mrt({ colour: vec4(diffuseColor.rgb.max(0).pow(1 / 2.2), 1), way: vec4(normalWorld.mul(0.5).add(0.5), 1), stuff: vec4(1, roughness, metalness, 1), glow: vec4(0, 0, 0, 1) });
-      own.outputNode = null;
-      own.lights = own.fog = own.depthTest = own.depthWrite = false;
-      mats.push(own);
-      const o = new THREE.Mesh(r.mesh.geometry, own);
+    // the finer over the coarser, and none that lies wholly under a finer one or beside the square
+    const rings = a.terrain.all, apart = (r: { cx: number; cz: number }) => Math.max(Math.abs(r.cx - g.cx), Math.abs(r.cz - g.cz));
+    const last = rings.findIndex(({ ring: r }) => apart(r) + g.half < r.half - 8 * r.cell), objects = rings.slice(0, last < 0 ? undefined : last + 1).filter(({ ring: r }) => apart(r) < r.half + g.half).reverse().map((r, k) => {
+      const o = this.lands.get(r.mesh) ?? new THREE.Mesh(r.mesh.geometry, this.bare(r.mesh.material as N));
+      this.lands.set(r.mesh, o);
       o.frustumCulled = false;
       o.renderOrder = k;
       return o;
     });
+    strewn.value = 0;
     await this.draw(objects, t, c);
+    strewn.value = 1;
     for (let k = 0; k < 3; k++) await post(`ground?n=${i}&part=${names[k]}&size=${g.size}`, (await this.read(t, k)) as never);
     t.dispose();
-    for (const m of mats) m.dispose();
     await this.froth(g, i, c);
+  }
+  private readonly lands = new Map<THREE.Mesh, THREE.Mesh>();
+
+  /** What the ground is made of, without light on it. */
+  private bare(m: N): THREE.Material {
+    const own = m.clone();
+    own.userData = { take: true, facing: TSL.vec3(0, 1, 0) };
+    own.mrtNode = mrt({ colour: vec4(diffuseColor.rgb.max(0).pow(1 / 2.2), 1), way: vec4(normalWorld.mul(0.5).add(0.5), 1), stuff: vec4(1, roughness, metalness, 1), glow: vec4(0, 0, 0, 1) });
+    own.outputNode = null;
+    own.lights = own.fog = own.depthTest = own.depthWrite = false;
+    return own;
   }
 
   /** The foam on the water over one square. */
@@ -368,7 +397,9 @@ const sun = s.sun, light = sun.color.toArray().map((v: number) => v * sun.intens
     for (const p of this.pieces) await this.corners(p);
     const plan = (await (await post('plan', JSON.stringify({ eye: at }))).json()) as Plan;
     for (let k = 0; k < plan.pages.length; k++) await this.sheet(k, plan.pages[k], plan);
+    for (let i = 0; i < a.cliffs.great.length; i++) await this.great(i);
     for (let i = 0; i < plan.ground.length; i++) await this.ground(plan.ground[i], i);
+    for (const o of this.lands.values()) (o.material as THREE.Material).dispose();
     await this.trees();
     await this.leaves();
     if (plan.sky) await this.sky(plan.sky);

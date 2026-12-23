@@ -104,3 +104,33 @@ def test_a_pavement_seen_in_brick_is_cut_out_of_the_run():
     assert [r[2] for r in runs] == [paving.CONCRETE, paving.BLOCKS, paving.CONCRETE] and sum(r[1] for r in runs) == len(P)
     assert [r[0] for r in runs] == [0, runs[0][1], runs[0][1] + runs[1][1]] and runs[1][3:6] == [.1, .05, .04]
     assert P[runs[1][0]].tolist() == P[runs[1][0] - 1].tolist()
+
+
+def test_an_open_place_ends_at_the_kerb():
+    # a kerb along z = 0, the pavement 4 m broad on its south side; a place lies on the middle of it
+    n = 41
+    x = np.linspace(0, 40, n)
+    points = np.column_stack([x, np.zeros(n), np.zeros(n), np.ones(n), np.full(n, 4.0), np.full(n, .14), x, np.zeros(n), np.zeros((n, 2)), np.full(n, .14)]).astype(np.float32)
+    run = [0, n, paving.CONCRETE, .2, .2, .2, .3, .3, .3, .3, .3, .3, 0, .5, 1]
+    k, runs = paving.border(None, points, [run], [(shapely.box(10.5, 0, 30.5, 20), paving.SLABS)], lambda laid, x, z: (.1, .1, .1))
+    assert [r[2] for r in runs] == [paving.CONCRETE, paving.SLABS, paving.CONCRETE]
+    assert sum(r[1] for r in runs) == len(k) and [r[0] for r in runs] == list(np.cumsum([0] + [r[1] for r in runs[:-1]]))
+    a = k[runs[1][0]:runs[1][0] + runs[1][1]]
+    assert (a[:-1, 4] <= paving.BORDER + 1e-6).all() and (a[:-1, 7] == 2).all() and (a[:, 5] > .1).all()  # it stands as high, and the place goes on behind it
+    assert k[runs[0][0] + runs[0][1] - 1, 0] == a[0, 0]  # no gap between one and the next
+    assert runs[0][-1] == runs[1][-1] == 1
+
+
+def test_tar_stops_at_a_brick_street():
+    side, drive = road([(-45, -80), (-45, 0)]), road([(45, 14), (45, 0)], "service")
+    w = town("IT", [side, drive])
+    for s in w.data["near"]["segment"][:2]:
+        s.props["road_surface"] = [{"value": "paving_stones", "between": None}]
+    paving.lay(w)
+    P, I, _ = w.data["carriage"]
+    tar = shapely.union_all([t for t in shapely.polygons(P[I][:, :, :2].astype(float)) if t.area > 1e-6])
+    for x in (-45, 45, -70):  # a side street that ends there, a drive, and no other
+        assert not tar.intersects(shapely.Point(x, 0).buffer(1.5))
+    assert tar.contains(shapely.Point(-45, -30)) and tar.contains(shapely.Point(0, 0))  # but the crossing is of tar
+    bricks = shapely.union_all([shapely.Polygon(np.concatenate([q[:, :2], (q[:, :2] + q[:, 2:4] * q[:, 4:5])[::-1]])) for r in w.data["kerb_runs"] if (q := rows(w, r))[:, 5].max() < .05])
+    assert bricks.contains(shapely.Point(-45, 0).buffer(1.5))

@@ -17,7 +17,7 @@ import numpy as np
 import shapely
 from scipy import ndimage
 
-from . import __version__, above, bigwall, bridges, cliffs, close, coast, column, dossier, drywall, embank, falls, flora, fronts, geo, infill, kerbside, library, life, net, paving, plants, quays, relief, roads, shelf, solid, spans, stairs, strata, surface, talus, touches, trees, upright, views, water
+from . import __version__, above, bigwall, bridges, cliffs, close, coast, column, dossier, drywall, embank, falls, flora, fronts, garden, geo, infill, kerbside, library, life, net, paving, plants, quays, relief, roads, shelf, ships, solid, spans, stairs, strata, surface, talus, touches, trees, upright, views, water
 from . import buildings as B
 from .almanac import nature
 from .raster import Grid, fill
@@ -492,14 +492,14 @@ def _classes(w: World):
             k[np.kron(w.data["raw"], np.ones((2, 2), bool)) & (k == surface.GRAVEL)] = surface.SOIL
         if r == 0:
             k = water.turfed(w, k)
-            k = paving.yards(w, k, grid)
+            k = garden.dig(w, paving.yards(w, k, grid), grid)
         c = water.damp(w, r, k, surface.colour(grid, k, sat, det, w.data["aerial"] if r == 0 else None))
         if r == 0 and w.data.get("terraces") is not None:  # a dry stone wall is all joints: greyer and darker than the ground it holds up
             m = walls & (k == surface.ROCK)
             c[m] = (c[m] * .3 + c[m].mean(1, keepdims=True) * .7) * .72
         c = talus.paint(w, r, surface.bare_edges(c, k, grid.cell), k)
         if r == 0:
-            c = plants.shores(w, k, plants.floor(w, k, cliffs.pale(w, c)))
+            c = garden.dig(w, k, grid, plants.shores(w, k, plants.floor(w, k, cliffs.pale(w, c))))
         K.append(k)
         C.append(c)
     w.data["classes"], w.data["colours"] = K, C
@@ -956,6 +956,38 @@ def _stubs(w: World):
             w.ground[r] = np.where(under & (h > low + 1.2), low, h).astype(np.float32)
 
 
+def _standing(w: World):
+    """A survey counts a fountain, a plinth or an obelisk's foot as ground, for they are solid: where the map has one, the ground is that round about it."""
+    g, h = w.grids[0], w.ground[0]
+    stands = []
+    for f in w.data["near"].get("infrastructure", []):
+        t = dict(f.props.get("source_tags") or [])
+        if (f.props.get("class") in ("fountain", "artwork", "monument", "obelisk", "statue") or t.get("amenity") == "fountain" or t.get("historic") in ("memorial", "monument")) and f.geom.area < 900:
+            stands.append(f.geom.buffer(2.5 if f.geom.area > 0 else 2))
+    stands += [f.geom.buffer(2) for f in w.data["near"].get("water", []) if f.props.get("class") == "fountain" and 0 < f.geom.area < 900]
+    if not stands:
+        return
+    on = surface.rasterize([(q, 1) for q in stands], g) > 0
+    if on.any() and on.mean() < .2:
+        low = fill(np.where(on, np.nan, h))
+        w.ground[0] = np.where(on & (np.abs(h - low) > .35), low, h).astype(np.float32)
+
+
+def _afloat(w: World):
+    """Ships the map keeps among its buildings are no houses while the ground is made: the water goes on beneath them. Gives back what puts them back."""
+    kept = {k: w.data[k]["building"] for k in ("near", "mid") if w.data[k].get("building")}
+    for k, all_ in kept.items():
+        hulls = [f.geom for f in all_ if f.geom.geom_type == "Polygon" and ships.afloat(f.props, f.geom)]
+        if not hulls:
+            continue
+        w.data[k]["building"] = [f for f in all_ if not any(f.geom is q for q in hulls)]
+        g, h = w.grids[k == "mid"], w.ground[k == "mid"]
+        on = surface.rasterize([(q.buffer(4), 1) for q in hulls], g) > 0
+        if on.any() and on.mean() < .3:
+            w.ground[k == "mid"] = np.where(on, np.minimum(fill(np.where(on, np.nan, h)) - 1.5, h - 1), h).astype(np.float32)
+    return lambda: [w.data[k].__setitem__("building", v) for k, v in kept.items()]
+
+
 PAVED = ("pedestrian", "plaza", "marketplace", "pitch", "track", "stadium")
 
 
@@ -1106,6 +1138,7 @@ def build(w: World, log=None) -> World:
     log = log or Log()
     fresh = pickle.dumps({k: v for k, v in w.__dict__.items() if k[0] != "_"}, 5) if not w.data.get("strand") else None
     roads.settle(w, log)
+    aboard = _afloat(w)
     for r, scope in ((0, "near"), (1, "mid")):
         surface.country(w.grids[r], w.data["covers"][r], w.data[scope])
     dossier.learn(w)
@@ -1121,6 +1154,7 @@ def build(w: World, log=None) -> World:
     coast.shape(w)
     w._fresh = fresh if w.data["sea"].get(0) is not None else None  # one photo of the shore may ask for it all again (strand.py)
     _stubs(w)
+    _standing(w)
     _squares(w)
     shelf.cut(w)
     falls.plunge(w)
@@ -1144,6 +1178,7 @@ def build(w: World, log=None) -> World:
     water.fill(w)
     quays.lay(w)
     embank.lay(w)
+    embank.afar(w)
     bridges.lay(w)
     cliffs.find(w)
     water.cut_banks(w)
@@ -1158,6 +1193,7 @@ def build(w: World, log=None) -> World:
     if strata.lay(w):
         log(f"the cliffs' stone as photographs show it: {len(w.data['walls'])} walls")
     cliffs.skin(w, log)
+    aboard()
     B.raise_all(w, log)
     spans.raise_all(w)
     if w.data.get("buildings"):

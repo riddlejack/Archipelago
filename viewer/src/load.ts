@@ -2,6 +2,7 @@
 import * as THREE from 'three/webgpu';
 import { aside } from './aside';
 import { heights } from './ground-sums';
+import { wayOf } from './squeeze-sums';
 
 export interface Ring {
   half: number; cx: number; cz: number; cell: number;
@@ -46,6 +47,8 @@ export interface PlantsDoc {
   sparse?: number;
   /** bushes a photo shows, also where nothing taller than a knee would stand before a viewpoint: x, z, how tall, how broad */
   shown?: [number, number, number, number][];
+  /** squares in which a photo says how tall a bush may be, in twentieths of a metre, 255 where it does not (unfold.py, `ceiling`) */
+  ceiling?: { x: number; z: number; cell: number; n: number; tops: string }[];
   /** leaves that lie on the ground (plant-leaves.ts) */
   fallen?: import('./plant-leaves').FallenDoc;
   /** the tufts its grass is drawn with, and which of them each row of `sward` wears (photocopy/tufts.py) */
@@ -53,6 +56,8 @@ export interface PlantsDoc {
   bushes: { form: string; leaf: Rgb; h: [number, number]; per: Record<string, number>; wide: number; bloom: Rgb | null; wet: [number, number] | null; slope: number; fed?: [number, number] | null; brush?: import('./plant-bush').BrushDoc }[];
   flowers: { form: string; colour: Rgb; eye: Rgb; size: number; h: [number, number]; per: Record<string, number>; months: [number, number] }[];
   edge: { reed: number; sedge: number; h: [number, number]; leaf: Rgb } | null;
+  /** hedges and beds, each plant where it was put (photocopy/garden.py): seven floats for each, its kind, x, z, height, turn, width and lightness. `box`: how long and how broad a piece of hedge is, metres, and how ragged */
+  garden?: { kinds: { form: string; leaf: Rgb; bloom: Rgb | null; h: [number, number]; box?: [number, number, number] }[]; file: string };
   /** a byte a metre of the near ring: 0 nothing known, 1-250 a bush's height in cm, 254 cut grass, 255 built on */
   low?: { file: string; n: number };
   /** the same squares: how well a river feeds what grows there, 0 to 255; on a bar, how far it is from bare stones to turf */
@@ -93,6 +98,10 @@ export interface WorldDoc {
     /** what stands on the roofs (photocopy/rooftops.py) */
     items?: string;
   };
+  /** lit boards on the fronts of a bright square (photocopy/screens.py) */
+  screens?: import('./screens').Board[];
+  /** the moving water of fountains (photocopy/fountains.py) */
+  fountains?: import('./fountains').FountainDoc[];
   /** what carries the bridges (photocopy/kit.py) */
   bridges?: import('./bridges').BridgesDoc;
   trees?: { file: string; count: number; library?: import('./tree-bank').BankDoc[] };
@@ -117,6 +126,8 @@ export interface WorldDoc {
   views?: ViewDoc[];
   /** where somebody stands to look: x, z, eye height, compass bearing or null */
   stands?: [number, number, number, number | null][];
+  /** car parks' bays: x, z, which way whoever stands there faces, and 1 where the laser met a car or -1 where nobody knows (photocopy/carparks.py) */
+  bays?: [number, number, number, 1 | -1][];
   ocean: { level: number } | null;
   /** c class, w width, n name, p x y z ..., o one way: 1 along the line, -1 against it */
   streets: { c: string; w: number; n: string | null; p: number[]; o?: -1 | 1; /** it runs over a bridge */ b?: 1; /** through open country, no town near */ f?: 1; /** on a campus, its wires under the ground */ u?: 1; /** its strips from left to right: photocopy/lanes.py */ x?: [number, number, StripUse, -1 | 0 | 1][] }[];
@@ -133,6 +144,8 @@ export interface WorldDoc {
   labels: { name: string; kind: string; x: number; y: number; z: number }[];
   peaks?: { name: string; x: number; y: number; z: number; elevation: number | null }[];
   photos: PhotoDoc[];
+  /** files that lie elsewhere because other worlds have the same: name, and address from the world's folder or the site's root */
+  files?: Record<string, string>;
   receipt: { part: string; how: 'surveyed' | 'mapped' | 'inferred' | 'invented'; source: string; detail: string }[];
   credits: { name: string; url: string }[];
 }
@@ -147,8 +160,12 @@ export class Source {
   onProgress: (f: number) => void = () => {};
   constructor(readonly base: string) {}
 
+  /** where files lie that several worlds share (`files` in world.json), by name: seen from the world's folder, or from the site's root */
+  private kept: Record<string, string> = {};
+
   url(name: string): string {
-    return packed[name] ?? this.base + name;
+    const at = this.kept[name];
+    return packed[name] ?? (at ? (at[0] === '/' ? at : this.base + at) : this.base + name);
   }
 
   private async track<T>(p: Promise<T>): Promise<T> {
@@ -185,11 +202,16 @@ export class Source {
   async json<T>(name: string): Promise<T> {
     const r = await fetch(this.url(name));
     if (!r.ok) throw new Error(`${name}: ${r.status}`);
-    return r.json() as Promise<T>;
+    const got = await r.json() as T;
+    // (never from another site, whoever wrote the world)
+    if (name === 'world.json') this.kept = Object.fromEntries(Object.entries((got as WorldDoc).files ?? {}).filter(([, at]) => typeof at === 'string' && /^(\/(?![\/\\])|\.\.?\/|\w)[\w./-]*$/.test(at)));
+    return got;
   }
 
   async bin(name: string): Promise<ArrayBuffer> {
-    return new Response((await this.take(name)).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+    const file = await this.take(name), way = wayOf(new Uint8Array(await file.slice(0, 22).arrayBuffer()));
+    const raw = await new Response(file.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+    return way ? aside('unturn', { raw, way }, [raw]) : raw;
   }
 
   async bitmap(name: string): Promise<ImageBitmap> {
@@ -220,7 +242,7 @@ export function files(doc: WorldDoc): Set<string> {
   const out = new Set<string>(), look = (v: unknown): void => {
     if (typeof v === 'string') { if (/^[\w-]+(\.[\w-]+)*\.(gzb|webp)$/.test(v)) out.add(v); } else if (v && typeof v === 'object') for (const x of Object.values(v)) look(x);
   };
-  for (const [k, v] of Object.entries(doc)) if (!['photos', 'receipt', 'credits', 'peaks', 'folk', 'streets', 'labels'].includes(k)) look(v);
+  for (const [k, v] of Object.entries(doc)) if (!['photos', 'files', 'receipt', 'credits', 'peaks', 'folk', 'streets', 'labels'].includes(k)) look(v);
   return out;
 }
 

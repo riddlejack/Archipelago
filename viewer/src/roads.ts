@@ -70,7 +70,7 @@ export interface Road {
 /** Where people cross a road. */
 export interface Cross { id: number; road: Road; s: number; node: Node | null; arm: Arm | null; /** walkers on it, waiting at it, cars holding it */ on: number; want: number; cars: number; patience: number; /** worked out from the streets, not drawn on the map */ made: boolean; /** nobody's crossing: where people run over between the cars, and cars owe them nothing until they are on it */ jay?: boolean; /** over the middle of a junction, between its arms: from here to there */ inner?: [x0: number, z0: number, x1: number, z1: number] }
 export type { Slot } from './parking';
-export interface Signal { nodes: Node[]; x: number; z: number; cycle: number; split: number; offset: number }
+export interface Signal { nodes: Node[]; x: number; z: number; cycle: number; split: number; offset: number; /** seconds at the end of it in which all cars wait and everybody on foot goes at once, every which way */ all?: number }
 
 
 export const hash = (a: number, b = 0): number => {
@@ -856,6 +856,7 @@ export class Roads {
       // lights along a street open one after another, at the pace of a car on it
       const wave = Math.abs(x * main.dx + z * main.dz) / 11;
       const s: Signal = { nodes: group, x, z, cycle, split: Math.max(0.42, Math.min(0.62, r0 / (r0 + r1 || 1))), offset: (wave + hash(this.signals.length) * 6) % cycle };
+      if (this.doc.folk?.crush?.some((c) => c.scramble && group.some((n) => Math.hypot(n.x - c.scramble![0], n.z - c.scramble![1]) < 40))) { s.all = 50; s.cycle += 42; }
       for (const n of group) n.signal = s;
       this.signals.push(s);
     }
@@ -893,13 +894,18 @@ export class Roads {
 
 /** What a set of lights shows an arm: 0 go, 1 amber, 2 stop. */
 export function lampsAt(g: Signal, phase: 0 | 1, time: number): 0 | 1 | 2 {
-  const t = (((time + g.offset) % g.cycle) + g.cycle) % g.cycle, half = g.cycle * g.split, u = phase ? t - half : t, len = phase ? g.cycle - half : half;
+  const t = (((time + g.offset) % g.cycle) + g.cycle) % g.cycle, cars = g.cycle - (g.all ?? 0), half = cars * g.split, u = phase ? t - half : t, len = phase ? cars - half : half;
   return u < 0 || u > len - 1.6 ? 2 : u > len - 5 ? 1 : 0;
+}
+/** How far into their time those on foot are, and how long that is. */
+export function walkTime(g: Signal, phase: 0 | 1, time: number): [number, number] {
+  const t = (((time + g.offset) % g.cycle) + g.cycle) % g.cycle, half = (g.cycle - (g.all ?? 0)) * g.split;
+  return g.all ? [t - (g.cycle - g.all), g.all] : [phase ? t : t - half, phase ? half : g.cycle - half];
 }
 /** What it shows people about to cross that arm: 0 wait, 1 walk, 2 finish crossing. They go with the other road's traffic. */
 export function walkAt(g: Signal, phase: 0 | 1, width: number, time: number): 0 | 1 | 2 {
-  const t = (((time + g.offset) % g.cycle) + g.cycle) % g.cycle, half = g.cycle * g.split, u = phase ? t : t - half, len = phase ? half : g.cycle - half;
-  return u < 1 || u > len - 5 ? 0 : u < len - 5 - width / 1.05 ? 1 : 2;
+  const [u, len] = walkTime(g, phase, time);
+  return u < (g.all ? 6 : 1) || u > len - 5 ? 0 : u < len - 5 - width / 1.05 ? 1 : 2;
 }
 
 /** How much of a town a place on a bridge belongs to: nothing is built over the water, but whoever crosses comes from the shores. */

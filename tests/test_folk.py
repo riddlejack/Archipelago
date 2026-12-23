@@ -2,6 +2,7 @@
 
 import copy
 import json
+import math
 import re
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -258,3 +259,39 @@ def test_it_never_fails_a_build():
 def test_the_valley_has_people(bundle):
     doc = json.loads((bundle / "world.json").read_text())
     assert doc["folk"]["kin"][0]["id"] == "local" and any(r["part"] == "people" and r["how"] == "invented" for r in doc["receipt"])
+
+
+def test_the_table_of_crowded_places_is_sound():
+    from photocopy import crush
+    assert len(crush.KNOWN) > 150 and len({k[5] + str(k[0]) for k in crush.KNOWN}) == len(crush.KNOWN)
+    for at, r, flow, stand, clock, name, _ in crush.KNOWN:
+        assert clock in crush.CLOCKS and 10 <= r <= 250 and 1000 <= flow <= 10000 and 0 < stand <= 1.2 and name
+        assert all(-90 < lat < 90 and -180 < lon < 180 for lat, lon in at)
+        if len(at) > 1:
+            (a, b), (c, d) = at
+            assert 60 < math.hypot((a - c) * 111e3, (b - d) * 111e3 * math.cos(math.radians(a))) < 1700, name
+    assert all(len(v) == 24 and max(v) == 1 for v in crush.CLOCKS.values())
+    assert set(crush.SCRAMBLE) <= {k[5] for k in crush.KNOWN}
+
+
+def test_a_famous_crossing_has_its_crowd_and_a_village_has_none(town):
+    from photocopy import crush
+    w = _moved(town, 35.6596, 139.7004, "JP", datetime(2026, 6, 18, 9, tzinfo=timezone.utc))
+    c = next(c for c in folk.describe(w)["crush"] if c["name"] == "Shibuya crossing")
+    assert math.hypot(*c["at"]) < 30 and 1 < c["walk"] < 2.2 and .3 < c["stand"] < .8 and len(c["scramble"]) == 2
+    assert any(r["part"] == "a crowd" and "Shibuya" in r["source"] for r in w.receipt)
+    assert "crush" not in folk.describe(town)
+    # a street: from one end to the other, and thinner when it pours
+    q = _moved(town, 48.1381, 11.5700, "DE", datetime(2026, 6, 18, 13, tzinfo=timezone.utc))
+    street = next(c for c in folk.describe(q)["crush"] if c["name"] == "Kaufingerstrasse")
+    assert len(street["at"]) == 4 and street["walk"] > 1.5
+    assert crush._far((0, 5), (-10, 0), (10, 0)) == 5 and crush._far((13, 4), (-10, 0), (10, 0)) == 5
+
+
+def test_somebody_can_say_how_many_go_by(town):
+    w = _moved(town, 41.3, 2.1, "ES", datetime(2025, 7, 2, 16, tzinfo=timezone.utc))
+    at = lambda x, z: "{:.6f},{:.6f}".format(*w.frame.latlon(x, z))
+    w.data["touches"] = [{"footfall": 4000, "at": at(0, 0), "to": at(0, 120), "standing": .1, "clock": "nights", "why": "the counter by the bridge"}, {"footfall": "many", "at": at(0, 0)}]
+    one, = folk.describe(w)["crush"]
+    assert one["r"] == 30 and one["at"][3] == pytest.approx(120, abs=1) and one["hours"][21] == 1
+    assert [r["source"] for r in w.receipt if r["part"] == "a crowd"] == ["the counter by the bridge"]

@@ -27,7 +27,7 @@ def _world(t):
 def test_a_square_is_covered_once_and_runs_with_its_longest_front():
     t = _town()
     w, plan = _world(t), SimpleNamespace(asphalt=shapely.box(-50, 17, 50, 30), houses=t.houses, box=shapely.box(-100, -100, 100, 100))
-    found = squares.find(w, plan, {}, lambda x, z: 3)
+    found = squares.find(w, plan, {}, lambda place: 3)
     squares.lay(w, t.houses, found, lambda *_: (.1, .1, .1), .14)
     p, i = w.data["squares"]
     a, b, c = (p[i[k::3], :2].astype(float) for k in range(3))
@@ -68,7 +68,7 @@ def test_footpaths_are_laid_in_what_the_map_or_somebody_says():
     assert of(paving.BLOCKS).contains(shapely.box(-29, -.9, -5, .9)) and of(paving.BLOCKS).contains(plaza["geom"].buffer(-.01)) and not of(paving.BLOCKS).intersects(plan.asphalt.buffer(-.01))
     assert of(paving.CONCRETE).intersection(of(paving.BLOCKS)).area < 1e-6 and not shapely.union_all([g for g, _ in got]).contains(shapely.Point(-25, 10))
     _, tint, _ = paving._stone(w)
-    assert tint(paving.BLOCKS, 1, 1)[0] > 1.8 * tint(paving.BLOCKS, 1, 1)[2] and tint(paving.BLOCKS, -20, 0)[0] < 1.3 * tint(paving.BLOCKS, -20, 0)[2]
+    assert tint(paving.BLOCKS, 1, 1)[0] > 1.8 * tint(paving.BLOCKS, 1, 1)[2] and tint(paving.BLOCKS, -20, 0) == paving.BRICK
 
 
 def test_a_strip_that_crosses_itself_is_still_taken_away():
