@@ -184,7 +184,7 @@ export class App {
     this.shutter = new Shutter(p.getTextureNode('output'));
     // light into colour, and the photo stuck to the world, for a pixel of the world as drawn
     const develop = (c: unknown) => {
-      const shown = renderOutput(vec4(film(this.sky.glare.over(this.finish.apply(c, screenUV), screenUV, p.getTextureNode('depth')).rgb, this.exposure), 1), THREE.NoToneMapping, THREE.SRGBColorSpace);
+      const shown = renderOutput(vec4(film(this.sky.glare.over(this.finish.apply(c, screenUV), screenUV, p.getTextureNode('depth')).rgb, this.exposure, this.opened), 1), THREE.NoToneMapping, THREE.SRGBColorSpace);
       return this.photo.over(shown.rgb, p.getTextureNode('depth').sample(screenUV).r, (d, own, lacks, bare) => this.sky.low.over(d, own, lacks, bare));
     };
     if (builtUp) {
@@ -230,6 +230,7 @@ export class App {
   /** seconds the clock is behind the page's */
   private lost = 0;
   private readonly exposure = uniform(new THREE.Vector3(1, 1, 1));
+  private readonly opened = uniform(1);
   private readonly graded = new Map<PhotoDoc, number>();
 
   /** How far the sky closes for it: rain that already fills the streets still lets one see the towers down the road. */
@@ -525,7 +526,7 @@ export class App {
   private async meter(): Promise<void> {
     const over = await this.finish.meter(this.renderer).catch(() => 0);
     const dark = this.sky.darkness.value as number;
-    this.wide = 2 ** (Math.min(3, Math.max(-0.35, -0.5 * over, -0.85 * over - 0.7)) * (1 - dark) + Math.min(0, Math.max(-1.6, -0.6 * over)) * dark);
+    this.wide = 2 ** (Math.min(3, Math.max(-0.35, -0.5 * over, -0.85 * over - 0.5)) * (1 - dark) + Math.min(0, Math.max(-1.6, -0.6 * over)) * dark);
   }
 
   /** A picture to keep, at any size: every pixel drawn in full `samples` times over, each time a part of a pixel aside, and the
@@ -600,6 +601,8 @@ export class App {
     if (!this.posing && !this.busy && !e && this.meters++ % 30 === 29 && !this.q.has('hold')) void this.meter();
     this.eye += (this.busy && !this.posing ? 1 - this.eye : (this.wide - this.eye) * (this.posing ? 1 : 0.035));
     this.exposure.value.copy(this.sky.balance).multiplyScalar(this.sky.exposure * this.eye);
+    this.finish.opened.value = Math.log2(Math.max(1, this.eye));
+    this.opened.value = Math.min(6, Math.max(1, this.eye) ** 1.5);
     // where everything stands is worked out once a frame, and not again for each shadow map and mirror
     this.scene.updateMatrixWorld();
     this.scene.matrixWorldAutoUpdate = false;
