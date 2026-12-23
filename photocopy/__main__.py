@@ -622,6 +622,22 @@ def show_dossier(a):
         print(dossier.brief(w))
 
 
+def show_review(a):
+    """Where a careful look at a built world pays most, with real photos beside it."""
+    from . import review
+    from . import still as st
+    w = load(a.world)
+    shots = []
+    if a.draw:
+        at = a.world / "review"
+        at.mkdir(exist_ok=True)
+        for i, got in enumerate(st.take(a.world, [f"view={k + 1}" for k in range(a.draw)], (960, 640), 4)):
+            if isinstance(got, bytes):
+                shots.append(at / f"view-{i + 1}.jpg")
+                shots[-1].write_bytes(got)
+    print(review.sheet(w, a.world, a.most, shots, not a.no_photos))
+
+
 def show_folk(a):
     from . import folk, folk_show
     if a.world:
@@ -806,6 +822,13 @@ def main(argv=None):
     q.add_argument("--when", type=_when, help="local time, e.g. 2025-07-15T16:30")
     q.add_argument("--json", action="store_true", help="every number, for a program")
     q.set_defaults(fn=show_dossier)
+
+    q = sub.add_parser("review", help="where a careful look at a world pays most: what fills the picture and is least sure, beside real photos from round there")
+    q.add_argument("world", type=Path)
+    q.add_argument("--most", type=int, default=8, help="how many things to ask about")
+    q.add_argument("--draw", type=int, default=0, metavar="N", help="also draw the world's N best views, to look at beside the photos")
+    q.add_argument("--no-photos", action="store_true", help="don't ask Wikimedia Commons")
+    q.set_defaults(fn=show_review)
 
     q = sub.add_parser("folk", help="who would be about in a place, what they do and where; of a built world, or of any place without building it")
     q.add_argument("world", nargs="?", type=Path)

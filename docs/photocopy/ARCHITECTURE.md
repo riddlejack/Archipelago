@@ -16,6 +16,11 @@ One command turns a photo, or a bare latitude and longitude, into a folder any s
 | `geo.py`, `raster.py` | the world's frame, the sun and moon; square rasters |
 | `sources/` | one module per open data source, each with its credit line; `net.Unavailable` means "fall back" |
 | `build.py` | `gather` downloads, `build` makes ground, water, classes, buildings and trees; every part leaves a `note` for the receipt |
+| `dossier.py` | the sheet of facts, written before anything is built: walls, roofs, floors, colours, roads by kind, rock, climate, people, plants and animals, each with how it is known, how sure it is and the runners-up. Builders ask `w.fact("house.wall")` and fall back on their own tables when it is None. `unsaid` gives streets nobody described the surface usual there. `photocopy dossier --at LAT,LON` prints it for any spot in some ten seconds |
+| `almanac/` | what the facts are read from where the map is silent: every described building (47 million) and road (96 million) in Overture Maps, the world's map of rock kinds, and 285 million sightings on iNaturalist, counted by quarter degree. `likely` weighs what is told on the spot, then the quarter degree, 40 km, 120 km, the land and the world. Baked and checked by `viewer/tools/almanac/`: `check.py` hides each quarter degree and guesses it. Numbers below |
+| `above.py` | the colour of the roofs from the satellite: roof, street and garden told apart in each half kilometre by how much of each pixel the map says they fill. Every building gets `props["roof_seen"]` |
+| `touches.py` | corrections by whoever looked, plain files in `WORLD/touches/` laid over every build: a fact, a road, a house (`houses.py`), a tree |
+| `review.py` | where a look pays most: the share of the picture each fact decides from where people stand, times how unsure it is, with openly licensed photos from round there to compare |
 | `surface.py`, `trees.py` | the ground's materials, terrace walls, and the shadows cliffs threw on the satellite picture taken out of its colour; trees from the canopy |
 | `kerbside.py` | street trees: the map's own, by their botanical names, heights and girths, and what each country plants (`STREETS`) |
 | `buildings.py` | every building's mesh and the two tables the shader reads: a row of 16 numbers a wall, a record of 52 a building (the last twelve: the frame of a tall one, its loggias, how it has weathered, what covers its roof). `roofs.py` cuts laser points into clean planes, `facades.py` holds the families of facade and which streets of the world wear them |
@@ -143,3 +148,25 @@ lamp-like follows `sky.darkness`; positions are world metres; nothing may depend
     node tools/shoot.mjs --world ../worlds/bend --out /tmp/a.jpg --step "a.pose({position:[0,1.7,0],yaw:269,pitch:-3,roll:0,vfov:50})"
 
 Software rendering takes a few seconds a frame. Its frame rate says nothing; draw calls and triangles do.
+
+## What the almanac knows, and how well
+
+Every quarter degree of the world with enough described things was hidden in turn and guessed from its surroundings
+(`python viewer/tools/almanac/check.py SCRATCH`). "Alike" is how much of the guessed mix and the counted one is the same.
+
+| | right, one guess for the world | right, one for each land | right, the almanac | alike |
+|---|---|---|---|---|
+| walls of houses | 31% | 56% | 65% | 70% |
+| walls of flats | 37% | 60% | 63% | 69% |
+| roofing of houses | 62% | 74% | 78% | 77% |
+| roof shape of houses | 68% | 69% | 70% | 81% |
+| floors of houses | 61% | 66% | 69% | 85% |
+| wall colour of houses | 38% | 42% | 43% | 62% |
+| surface of residential streets | 54% | 71% | 75% | 82% |
+| width of residential streets | 38% | 42% | 44% | 68% |
+
+What it does not know: things are described by people who find them worth describing. Turf roofs are written down eleven times more
+often than their share, glass walls fourteen; that is measured (`LOUD`) and taken off, and so is the habit of noting only the odd
+unpaved street (`unsaid`). The rock map knows sediment from granite, and not one cliff from the next; the finer map it would ask
+(Macrostrat) was out of reach when this was written, so that path is untested. Colour from above tells a red roof from a grey one but not
+iron from slate.
