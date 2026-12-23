@@ -879,7 +879,7 @@ def skin(w, log=None) -> None:
     near, wide = w.grids[0], grid(w, WIDE)
     flat = lambda r: _smooth(w, r, _own(w, r))  # the slope that the skin is grown on
     upright.measure(w, lambda x, z: np.where(near.contains(x, z, 2), near.sample(flat(0), x, z), wide.sample(flat(WIDE), x, z)), log)
-    a, back = w.ground[0], (5, 5) if w.data.get("upright") else (3, 3)
+    a, back = w.ground[0], (9, 9) if w.data.get("upright") else (3, 3)
     below = a < ndimage.maximum_filter(a, 3) - 1.2  # the brink itself stays, or there would be a slot behind the skin
     w.data["under"][0] = np.where((w.data["cliff_steep"][0] > .55) & below, ndimage.grey_erosion(a, back) - .3, a - .12 * w.data["cliff_steep"][0]).astype(np.float32)
     here = _stood(w, *w.grids[0].centres(), STOOD + 1)
@@ -994,7 +994,7 @@ def paint(w, out) -> str | None:
     from .bundle import srgb8
     if not w.data.get("cliffs"):
         return None
-    told, rock, col = dress.rocks(w.data.get("seen_rock", {}), w.data.get("seen", {})), w.data["rock"], []
+    told, rock, col = dress.rocks(w.data.get("seen_rock", {}), w.data.get("seen", {}), w.data.get("witness")), w.data["rock"], []
     for at, N, C, A, Q in w.data["cliffs"]:
         o = _order(len(at), Q)
         if told is not None:

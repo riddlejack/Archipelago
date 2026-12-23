@@ -11,7 +11,7 @@ One command turns a photo, or a bare latitude and longitude, into a folder any s
 
 | file | what it does |
 | --- | --- |
-| `__main__.py` | the commands: `make`, `add`, `album`, `plate`, `landmarks`, `view`, `export` |
+| `__main__.py` | the commands: `make`, `add`, `album`, `plate`, `landmarks`, `folk`, `view`, `export` |
 | `store.py` | keeps the built world (`build.pkl`) so more photos can be solved against it |
 | `geo.py`, `raster.py` | the world's frame, the sun and moon; square rasters |
 | `sources/` | one module per open data source, each with its credit line; `net.Unavailable` means "fall back" |
@@ -26,7 +26,8 @@ One command turns a photo, or a bare latitude and longitude, into a folder any s
 | `solid.py` | the built houses as a camera sees them: how far off the nearest triangle under each pixel is. `unfold.py` sets the depth network's reading right by it, and lays the photo on the walls themselves |
 | `fronts.py` | what a photo says about the buildings it shows: each front laid flat, its wall and trim colours, how its windows are spaced, and (for a guessed height, or with `--old`) that it was lower or was not there. The table is `w.data["fronts"]`, by photo and building |
 | `landmarks.py` | knows a landmark from its tags, name and region and hands it to `churches.py`, `classical.py` or `towers.py`, built from `masses.py` and `ornament.py` |
-| `plants.py` | what could grow here, by climate, month and the ground's class: swards, brush, flowers, the water's edge |
+| `flora.py` | which real species belong here: the ecoregion (`sources/ecoregions.py`), the height, the month and the ground's classes in, a handful of named plants, grasses and trees out. `flora_where.py` sorts the world's ecoregions into floras, `flora_plants.py` is the catalogue of brush and flowers, `flora_trees.py` the trees; what each column means is at the top of each. Every choice is checked against Kew's World Checklist of Vascular Plants (`sources/natives.py`, baked by `viewer/tools/natives.py`: run that again after adding a species): a species that Kew does not have in the state or country gives way to a native cousin or is left out |
+| `plants.py` | dresses that choice for the viewer: swards, brush, flowers, the water's edge; and how well a river feeds each metre (`feed`), with the colours of bars and forest floors |
 | `coast.py` | where the land stops: dry sand the satellite saw, stacks the map left out, mapped sand laid at the slope waves leave it |
 | `close.py` | the 256 m square round the photographer in quarter metres, kept as what a dense laser says more than the near ring |
 | `sources/national.py` | finer surveys straight from a country (Italy 1 m, Victoria 2.5 m with the sea bed), and GeoTIFFs of your own (`--ground`) |
@@ -34,11 +35,17 @@ One command turns a photo, or a bare latitude and longitude, into a folder any s
 | `relief.py` | light and colour finer than the mesh out to 16 km; whether the rock lies in beds, and each bed's colour, read by height; where the finer sheet lies, so that it takes in the great walls in view |
 | `life.py` | which animals live here: by what people have written down round the spot at that time of year (`sources/gbif.py`), else by region, height, climate, month and hour. How many and where is made up, and the receipt says so |
 | `water.py` | rivers, lakes and the sea: level, flow, depth, colour from the satellite, and what water does to its banks |
+| `falls.py` | waterfalls: where a mapped stream comes down sheer, how broad it is, and the path of the water over the measured rock with its seconds since the brink. `plunge` stands a named fall up again where the survey is too coarse to |
 | `bundle.py` | writes the world folder |
 | `camera.py`, `sight.py`, `solve.py` | the camera, what it should see, and lining the two up |
+| `parts.py`, `match.py` | what each part of a photo shows (water, sand, rock, tree, house, road, person …) by a small segmentation network, fetched once and run here; and the map under the spot held against that all round the compass, for a direction, and from spots near by (`ashore`), for where on a bank the water shows as it does in the photo |
 | `unfold.py` | how far off everything in the photo is, scaled to the survey, so that what no map knows can stand up. Also which guessed trees the photo sees past |
 | `people.py` | who is in the photo, whole, and how far off they stand |
+| `folk.py` | who would be about: `describe` writes the object in `viewer/src/folk.ts`. People and dress by country and region, clocks from the sun, the weekday, the prayers and the feasts, how busy it is. `folk_tables.py` is what it looks up; a rate in it is what is worn or done now |
+| `folk_spots.py` | where they do what they do, off the map and out of the built ground: every point is on open ground that a street or path leads to. `folk_show.py` prints a place's people and draws them on a plan: `python -m photocopy folk --at LAT,LON --when … --map plan.png` |
+| `sources/climate.py` | what a month is like anywhere, from weather stations boiled down to `climate.npz`; used when the hour's own weather is not known |
 | `dress.py` | what colour the photo saw each kind of ground and leaf in; the world is repainted to match |
+| `sources/commons.py` | openly licensed photos near a place, for `nearby`: tried one by one, kept only if they line up |
 | `views.py` | the best places round about to stand, by what can be seen from each |
 | `skies.py` | the photo's sky: which of it is cloud, how bright, what sort, and how hazy the air was. By day cloud is told by its white, at dusk by its darkness; by night only the aurora is read. The depth network's outline of the sky (`unfold.heavens`) is what makes dark photos readable. Where hardly any sky shows, `guess()` tells sun from overcast by the light on things (shade beside sun is darker and bluer), and the weather record settles only what that leaves open |
 | `weave.py` | mends the sky behind trees, posts and lamps out of pieces of the same sky |
@@ -76,17 +83,20 @@ three's shader nodes without types: add names there when you need them.
 | `relief.ts` | which way the ground faces, from pictures finer than the rings |
 | `facade.ts` | buildings: one mesh, one shader that draws windows set back in their walls, rooms behind them, doors, garages and shopfronts from the wall and building tables |
 | `trimmings.ts` | what hangs on near facades, one instanced mesh a part: `openings.ts` finds the windows the shader draws, `trimmings-lay.ts` chooses and places, `trimmings-shapes.ts` has the shapes and cut-out patterns, `signs.ts` letters the shops' names |
+| `trees.ts` | grown trees near, pictures of them far, and past a kilometre or so pictures of whole groves; each record says how far it stands from the next (`c[3]`: metres, plus 128 where snow lies under it) |
 | `rooftops.ts` | the things on roofs, one instanced mesh a kind; plainer shapes farther off, nothing where a street below cannot see it |
-| `trees.ts` | grown trees near, pictures of them far |
 | `plants.ts` | brush, flowers and reeds near the eye. `plant-grow.ts` grows them, `plant-sward.ts` is grass and stones, `plant-turf.ts` the mat under them, `plant-ground.ts` what the ground says (`freshWater` is the one place that knows where water is) |
 | `rocks.ts` | loose rock: rolls it down from the steep ground to find scree, and scatters field and shore boulders by climate. Ten broken shapes, four cuts by size on the screen, a fixed cap for each cut |
 | `life.ts` | animals: finds each a place, sixteen numbers apiece. `life-shape.ts` grows the beasts and `life-bird.ts` the birds, `life-skin.ts` moves and colours them in the shader. `life.held` stops their clock |
-| `water.ts`, `water-waves.ts` | water: one copy of the frame, seen through it and mirrored in it; swell and surf on the sea |
-| `people.ts` | the crowd: one row of numbers a person, three levels, one draw each. `person-gait.ts` bakes the walks and stances into a texture, `person-body.ts` the shapes, `person-look.ts` picks and paints what each one wears |
+| `water.ts`, `water-waves.ts`, `water-ice.ts` | water: one copy of the frame, seen through it and mirrored in it; swell and surf on the sea; ice where the satellite saw it frozen |
+| `falls.ts` | falling water and its spray, moved by the seconds `falls.py` wrote at every point |
+| `people.ts` | the crowd: one row of numbers a person, three levels, one draw each. `person-gait.ts` bakes the walks and stances into a texture, `person-body.ts` the shapes, those the place needs first and the rest as they are asked for. `person-dress.ts` makes somebody of a seed, the place's `kin` and its air, and lists the row's numbers. `person-form.ts` is the figure clothes are cut round, `person-cloth.ts` tops, bottoms and drapes by name, `person-gear.ts` hats, veils, shoes and bags. `person-hair.ts` caps of hair and the locks on them. Heads, hands and bare feet come from `public/people/people.bin` (`tools/people.py` bakes it from MakeHuman's shapes): `person-kit.ts` unpacks it and says which shapes somebody's head has, `person-face.ts` puts heads together in the shader and paints faces, hands and hair. `person-look.ts` drapes and paints it all, `person-weave.ts` the cloth |
 | `paving.ts` | kerbs, pavements and road paint near by; its `lift` says how far a pavement stands over the ground, for whatever stands on it |
-| `street.ts` | life on the street, a function of time alone: `roads.ts` and `walks.ts` make graphs of the streets and pavements, `traffic.ts` and `walkers.ts` step cars and people along them; `scooters.ts` is what is parked on two wheels |
+| `street.ts` | life on the street, a function of time alone: `roads.ts` and `walks.ts` make graphs of the streets and pavements, `traffic.ts` and `walkers.ts` step cars and people along them, people round the front steps `stoops.ts` tells of and never across what a photo looks at; `scooters.ts` is what is parked on two wheels |
+| `doings.ts` | everybody who is doing something in particular, from the `folk` the builder writes (`folk.ts`), each party a function of time alone: `doings-lay.ts` those who stay put, `doings-lines.ts` those who go along a path, over water or down a hill, `doings-games.ts` games, played out once and shown again. `doings-site.ts` says where there is room, `doings-cast.ts` who is in a party, `doings-props.ts` and `doings-gear.ts` make and draw their things. `person-acts.ts` is what bodies do, solved by `person-rig.ts` |
 | `furniture.ts` | lamps, signals, signs, wires and the rest, by country; shapes in `props.ts`, drawing in `instances.ts`, the lamps' light on everything else in `lamplight.ts` |
 | `finish.ts` | ambient occlusion, bounced light, contact shadow, local exposure |
+| `shutter.ts` | long exposures: the mean of every frame drawn while it is open, with the brightest moment of passing lamps kept as a line. `App.expose` steps the clock through the seconds |
 | `photo.ts` | the photo laid over the world, exact from its own camera and stuck to surfaces from anywhere else; `strike` marches rays through its unfolded depth |
 | `show.ts`, `controls.ts`, `ui.ts`, `marks.ts` | the opening, flying and walking, the buttons, prints and names in the air |
 | `globe.ts`, `atlas.ts` | the page of many worlds |

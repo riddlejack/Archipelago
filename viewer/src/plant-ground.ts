@@ -8,7 +8,7 @@ import type { Terrain } from './terrain';
 type N = any;
 
 /** The material classes plants care about (photocopy/surface.py's order), and one row more for cut grass. */
-export const SOIL = 0, GRASS = 1, FOREST = 2, SAND = 5, ROCK = 6, GRAVEL = 7, SCRUB = 10, BED = 11, MOWN = 16;
+export const SOIL = 0, GRASS = 1, FOREST = 2, SAND = 5, ROCK = 6, GRAVEL = 7, SNOW = 9, SCRUB = 10, BED = 11, MOWN = 16;
 const M = 1024, IN = 8, OUT = 32; // the map's side, and how far into and away from water it measures, metres
 const BUILT = 255, CUT = 254;
 /** a photo shows that no bush stands here */
@@ -44,9 +44,13 @@ export class PlantGround {
   private readonly classes: Uint8Array;
   private readonly cn: number;
   private edge!: Int32Array;
+  /** how high the sea throws its waves up a beach, metres above the origin */
+  private readonly surf: number;
   private readonly seen: Uint8Array;
+  /** the middle brightness of each class of open ground, as it was seen from above */
+  private readonly usual = new Float32Array(16);
 
-  constructor(readonly terrain: Terrain, doc: WorldDoc, colour: ImageBitmap, readonly low: Uint8Array | null, private readonly map: { wet(x: number, z: number): boolean; speed(x: number, z: number): number } | null) {
+  constructor(readonly terrain: Terrain, doc: WorldDoc, colour: ImageBitmap, readonly low: Uint8Array | null, private readonly fed: Uint8Array | null, private readonly map: { wet(x: number, z: number): boolean; speed(x: number, z: number): number } | null) {
     const r = (this.ring = terrain.rings[0]), { cx, cz, half } = r.ring;
     this.half = half;
     this.cell = (half * 2) / M;
@@ -55,6 +59,8 @@ export class PlantGround {
     this.cn = r.ring.classes.n;
     this.classes = r.classTex.image.data as Uint8Array;
     this.water = this.freshWater(doc);
+    const sea = (doc.water as { sea?: { level: number; swell: number } } | null)?.sea;
+    this.surf = sea ? sea.level + 2.2 + sea.swell * 0.9 : -1e9;
 
     const cv = new OffscreenCanvas(M, M), g = cv.getContext('2d', { willReadFrequently: true })!;
     g.imageSmoothingQuality = 'high';
@@ -63,10 +69,15 @@ export class PlantGround {
     for (let k = 0; k < M * M; k++) {
       const v = low ? low[k] : 0;
       f[k * 4] = ((Math.min(OUT, Math.max(-IN, this.water[k])) + IN) / (IN + OUT)) * 255;
-      f[k * 4 + 1] = v === BUILT ? 0 : 255;
+      const i = k % M, j = (k - i) / M;
+      f[k * 4 + 1] = v === BUILT || this.beach(this.x0 + (i + 0.5) * this.cell, this.z0 + (j + 0.5) * this.cell) ? 0 : 255;
       f[k * 4 + 2] = v === CUT ? 255 : 0;
+      f[k * 4 + 3] = fed ? fed[k] : 0;
     }
     this.seen = px;
+    const sum = new Float64Array(16), many = new Uint32Array(16), s = this.cn / M;
+    for (let j = 1; j < M; j += 3) for (let i = 1; i < M; i += 3) { const c = this.classes[Math.floor((j + 0.5) * s) * this.cn + Math.floor((i + 0.5) * s)] & 15; sum[c] += this.light(j * M + i); many[c]++; }
+    for (let c = 0; c < 16; c++) this.usual[c] = many[c] ? sum[c] / many[c] : 1;
     const tex = (d: Uint8Array) => {
       const t = new THREE.DataTexture(d, M, M);
       t.magFilter = t.minFilter = THREE.LinearFilter;
@@ -110,6 +121,14 @@ export class PlantGround {
     const k = this.at(x, z) * 4;
     return k < 0 ? 0 : Math.min(1, Math.max(0, ((this.seen[k + 1] - this.seen[k]) / Math.max(12, this.seen[k + 1]) - 0.02) / 0.09));
   }
+  private light(k: number): number { return (this.seen[k * 4] * 0.3 + this.seen[k * 4 + 1] * 0.6 + this.seen[k * 4 + 2] * 0.1) / 255; }
+  /** Leaves are darker than what they stand on: how much brush the picture from above has here, against 1 for its kind of ground. */
+  shade(x: number, z: number): number {
+    const k = this.at(x, z), c = this.classAt(x, z);
+    return k < 0 || c < 0 || c > 15 ? 1 : Math.min(2.4, Math.max(0.25, 1 + 5 * (1 - this.light(k) / this.usual[c])));
+  }
+  /** How well a river feeds what grows here, 0 to 1. */
+  feed(x: number, z: number): number { const k = this.at(x, z); return k < 0 || !this.fed ? 0 : this.fed[k] / 255; }
   /** The colour the ground was seen to have, linear. */
   seenAt(x: number, z: number, out: THREE.Color): THREE.Color {
     const k = this.at(x, z) * 4;
@@ -146,14 +165,23 @@ export class PlantGround {
     return select(c.equal(GRASS).and(this.factsNode(xz).b.greaterThan(0.5)), float(MOWN), c);
   }
 
+  /** Sand that storms still turn over, where nothing takes root. */
+  beach(x: number, z: number): boolean { return this.classAt(x, z) === SAND && this.ring.height(x, z) < this.surf; }
+
   /** x: metres from fresh water, y: 1 where nothing is built. */
   private factsNode(xz: N): N {
     return texture(this.facts, xz.sub(vec2(this.x0, this.z0)).div(this.half * 2)).level(0);
   }
 
-  siteNode(xz: N): { water: N; free: N } {
+  /** Where to ask what grows at xz: a step to one side, so that one kind of ground frays into the next; but a lawn is trimmed at its edge. */
+  frayed(xz: N, by: N): N {
+    const near = xz.add(by.mul(0.22)), far = xz.add(by.mul(0.9));
+    return select(this.classNode(xz).equal(MOWN).or(this.classNode(far).equal(MOWN)), near, far).toVar();
+  }
+
+  siteNode(xz: N): { water: N; free: N; feed: N } {
     const f = this.factsNode(xz).toVar();
-    return { water: f.r.mul(IN + OUT).sub(IN), free: f.g };
+    return { water: f.r.mul(IN + OUT).sub(IN), free: f.g, feed: f.a };
   }
 
   colourNode(xz: N): N {

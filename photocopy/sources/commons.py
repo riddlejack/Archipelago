@@ -10,6 +10,7 @@ import html
 import json
 import math
 import re
+import time
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -55,6 +56,11 @@ def _plain(s: str) -> str:
     return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", s or ""))).strip()
 
 
+def _plainly(url: str) -> str:
+    """The picture's lasting address: on the host that serves full and small ones alike, without what counts its visitors."""
+    return url.split("?")[0].replace("//thumb.wikimedia.org/", "//upload.wikimedia.org/")
+
+
 def parse(doc: dict) -> list[Found]:
     """What can be used of an answer from Commons."""
     out = []
@@ -68,7 +74,7 @@ def parse(doc: dict) -> list[Found]:
         t = str(m.get("DateTimeOriginal") or "")
         title = re.sub(r"\.\w+$", "", p["title"].split(":", 1)[-1])
         look = _num(m.get("GPSImgDirection")) if m.get("GPSImgDirectionRef") != "M" else None
-        out.append(Found(title=title, file=i.get("thumburl") or i["url"], full=i["url"], page=i.get("descriptionurl", ""), by=_plain(str(said.get("Artist", ""))) or "unknown", licence=lic,
+        out.append(Found(title=title, file=_plainly(i.get("thumburl") or i["url"]), full=_plainly(i["url"]), page=i.get("descriptionurl", ""), by=_plain(str(said.get("Artist", ""))) or "unknown", licence=lic,
                          lat=float(c["lat"]), lon=float(c["lon"]), width=int(i["width"]), height=int(i["height"]), f35=_num(m.get("FocalLengthIn35mmFilm")) or None,
                          bearing=look, when=datetime.strptime(t[:19], "%Y:%m:%d %H:%M:%S").isoformat() if re.match(r"[12]\d{3}:\d\d:\d\d \d\d:\d\d:\d\d", t) else None))
     return out
@@ -79,7 +85,21 @@ def near(lat: float, lon: float, reach: float = 400, most: int = 100) -> list[Fo
     q = dict(action="query", generator="geosearch", ggscoord=f"{lat:.5f}|{lon:.5f}", ggsradius=int(min(max(reach, 10), 10000)), ggsnamespace=6, ggslimit=most,
              prop="imageinfo|coordinates", colimit="max", coprop="type", iiprop="url|size|mime|extmetadata|commonmetadata", iiurlwidth=WIDE,
              iiextmetadatafilter="LicenseShortName|Artist", format="json", formatversion=2, maxlag=5)
-    return parse(json.loads(net.get(API, params=q, tries=6)))
+    for wait in (4, 12, 30, None):  # it says that it is busy in an ordinary answer, which is not to be kept
+        doc = json.loads(net.get(API, params=q, tries=6, keep=lambda b: b'"error"' not in b[:200]))
+        if "error" not in doc:
+            return parse(doc)
+        if wait is None:
+            raise net.Unavailable("Wikimedia Commons is busy: " + str(doc["error"].get("info", ""))[:80])
+        time.sleep(wait)
+    return []
+
+
+def glance(p: Found) -> bytes:
+    """The picture small, only to be looked at."""
+    small = re.sub(r"/\d+px-", "/960px-", p.file)
+    time.sleep(0.0 if net.kept(small) else 1.5)  # one at a time and in no hurry
+    return net.get(small, tries=6)
 
 
 def choose(found: list[Found], frame, most: int, have: list[tuple[float, float, float | None]] = ()) -> list[Found]:

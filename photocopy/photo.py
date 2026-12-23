@@ -35,6 +35,7 @@ class Shot:
     vfov: float | None = None
     fov_from: str = "assumed"  # exif35 | assumed
     camera: str | None = None
+    shutter: float | None = None  # seconds
 
     def dict(self):
         return asdict(self)
@@ -74,6 +75,7 @@ def read(path: str | Path) -> Shot:
     s.bearing = _num(G.get("GPSImgDirection"))
     if s.bearing is not None and G.get("GPSImgDirectionRef") == "M" and s.lat is not None:
         s.bearing = None  # magnetic bearings need a field model; the solver starts from every direction instead
+    s.shutter = _num(sub.get(ExifTags.Base.ExposureTime))
     s.camera = " ".join(str(v).strip("\x00 ") for v in (ex.get(ExifTags.Base.Make), ex.get(ExifTags.Base.Model)) if v) or None
 
     stamp = sub.get(ExifTags.Base.DateTimeOriginal) or ex.get(ExifTags.Base.DateTime)

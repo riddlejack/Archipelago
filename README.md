@@ -23,6 +23,7 @@ Python 3.11 or later. No accounts, no keys, no graphics card to build with; a wo
 | `make --at 48.8584,2.2945` | a world from a place alone |
 | `album FOLDER` | many photos, sorted into places, on one globe |
 | `add WORLD PHOTO` | another photo in a world you have |
+| `nearby WORLD` | what other people have photographed there: openly licensed pictures from Wikimedia Commons, each lined up and credited |
 | `plate WORLD PHOTO` | the photo over a named drawing of the view, to pin a hard one by two landmarks |
 | `view WORLD` | open one world, or a folder of them |
 | `export WORLD` | one HTML file to send to anybody, a GLB with the solved camera for Blender, or a website from a folder of worlds |
@@ -35,6 +36,8 @@ Python 3.11 or later. No accounts, no keys, no graphics card to build with; a wo
 - **Start from a place alone.** With no photo, it looks out from a hundred spots nearby, keeps the five with the best view, names what they face and opens at the first.
 - **Leave the people in.** Whoever was in the picture goes on standing there, cut out, in the real place.
 - **Move the sun.** The light is the true light for that hour, day and spot. So are the moon and the dark.
+- **Hold the shutter open.** Press L and fifteen seconds of the place go into one picture: water turns smooth and cars draw lines of light. A photo that was itself a long exposure is met with one just as long.
+- **Go back.** An old photo of a street takes down the towers built since.
 - **Read the names** of the peaks and towers in view.
 - **See what is real.** Every world carries a receipt: what was surveyed, what was mapped, what was worked out from its surroundings and what was made up.
 - **Take it away** as a side-by-side still, a short film, a link to one exact view, or a single file.
@@ -43,7 +46,11 @@ Python 3.11 or later. No accounts, no keys, no graphics card to build with; a wo
 
 A phone's compass can be 45 degrees out inside a car. So the compass is only a hint. Photocopy marches rays out from the spot over the surveyed ground, 120 km in every direction, to get the skyline that must be there. It slides that skyline over the photo's edges at every quarter of a degree, every tilt and roll, and takes the one that fits and falls apart on either side. Then the whole outline of the place, ridges, tree tops, roofs, shores and roads, is drawn onto the photo's own edges until position, direction and lens settle. On clear mountain views it ends within a pixel at 1600 across. Every result comes with a picture of the lines over the photo, so you can judge for yourself.
 
-Photos in a street or a wood often have no skyline to go by. Those need two landmarks pinned, which is what `plate` is for. Indoor photos cannot be matched to anything.
+It also reads what each part of the photo shows, water, sand, rock, trees, houses, road, with a small network that runs on your machine, and turns the map under it until the kinds agree. On a river bank or a clifftop that finds the very spot, by how much of the water shows.
+
+A street has no skyline worth the name. There it goes by the corners and roof lines of the houses, from every spot nearby and from the windows and roofs above it. It found by itself that a 1995 picture of Ludlow Street in New York was shot from fifteen metres up.
+
+A wood, a wall, a hill in cloud: some photos give it too little. Those need two landmarks pinned, which is what `plate` is for. Indoor photos cannot be matched to anything.
 
 ## Where the world comes from
 

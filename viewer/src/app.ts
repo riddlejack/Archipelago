@@ -20,6 +20,7 @@ import { Street } from './street';
 import { Trimmings } from './trimmings';
 import { Rooftops } from './rooftops';
 import { makeFinish, type Finish } from './finish';
+import { Shutter } from './shutter';
 
 export class App {
   readonly q = new URLSearchParams(location.search);
@@ -43,6 +44,7 @@ export class App {
   rooftops!: Rooftops;
   photo!: PhotoLayer;
   finish!: Finish;
+  shutter!: Shutter;
   show: Show | null = null;
   ready = false;
   /** seconds, for everything that moves; runs with the clock unless the page is held */
@@ -76,7 +78,7 @@ export class App {
     this.rocks = Rocks.load(doc, this.plants, layers);
     this.life = Life.load(doc, this.terrain, this.plants, this.trees, this.water);
     this.paving = await Paving.load(this.src, doc, this.terrain, layers);
-    this.street = await Street.load(doc, this.terrain, this.sky, this.buildings, this.trees, (x, z) => this.paving.lift(x, z));
+    this.street = await Street.load(doc, this.terrain, this.sky, this.buildings, this.trees, this.water, (x, z) => this.paving.lift(x, z));
     this.trimmings = new Trimmings(doc, this.buildings, this.terrain, (x, z) => this.street.plan?.solid(x, z) ?? false, layers, this.sky, this.q.has('hold'));
     this.rooftops = await Rooftops.load(this.src, doc, this.sky);
     this.scene.add(this.trimmings.group, this.rooftops.group, this.terrain.group, this.paving.group, this.cliffs.group, this.buildings.group, this.trees.group, this.plants.group, this.water.group, this.street.group, this.rocks.group, this.life.group);
@@ -94,7 +96,8 @@ export class App {
     const p = pass(this.scene, this.camera, { samples: 0 });
     this.finish = makeFinish(p, this.camera, { reach: [0.2, 60], middle: 0.55, sunLuminance: 1.3 });
     this.photo = new PhotoLayer(this.src);
-    const shown = renderOutput(vec4(film(this.sky.glare.over(this.finish.apply(p, screenUV), screenUV, p.getTextureNode('depth')).rgb, this.exposure), 1));
+    this.shutter = new Shutter(p.getTexture('output'));
+    const shown = renderOutput(vec4(film(this.sky.glare.over(this.finish.apply(this.shutter.over(p), screenUV), screenUV, p.getTextureNode('depth')).rgb, this.exposure), 1));
     this.pipeline.outputNode = vec4(this.photo.over(shown.rgb, p.getTextureNode('depth').sample(screenUV).r, (d, own, lacks) => this.sky.low.over(d, own, lacks)).rgb, 1);
     this.resize();
     this.light();
@@ -117,11 +120,14 @@ export class App {
     const { lat, lon } = this.doc.anchor;
     this.sky.dark.when(ms);
     this.sky.set(exact ? this.doc.sun : sun(lat, lon, ms), exact ? this.doc.moon : moon(lat, lon, ms));
+    this.street.hour(ms);
     this.light();
     const now = performance.now();
     if (now - this.baked > 90) { this.sky.bake(); this.baked = now; } else { clearTimeout(this.settle); this.settle = window.setTimeout(() => this.sky.bake(), 120); }
   }
   private settle = 0;
+  /** seconds the clock is behind the page's */
+  private lost = 0;
   private readonly exposure = uniform(1);
   private readonly graded = new Map<PhotoDoc, { gain: number; colour: number[] }>();
 
@@ -171,8 +177,9 @@ export class App {
   /** Stand exactly where a photo was taken. `fill` crops the photo to the window; otherwise all of it shows. */
   async stand(d: PhotoDoc, fill = false): Promise<void> {
     // the photo sticks to what stands still, so nothing that wanders may be there while it is measured
-    await this.photo.use(d, this.renderer, this.scene, (c) => { this.prepare(c); this.life.group.visible = false; }, (x, z) => this.terrain.height(x, z));
+    await this.photo.use(d, this.renderer, this.scene, (c) => { this.prepare(c); this.life.group.visible = false; this.street.empty(true); }, (x, z) => this.terrain.height(x, z));
     this.life.group.visible = true;
+    this.street.empty(false);
     await this.under(d);
     aim(this.camera, standing(d, this.camera.aspect, fill));
   }
@@ -208,7 +215,8 @@ export class App {
       if (over) for (let c = 0; c < 3; c++) ph[(y * W + x) * 4 + c] = above[(y * W + x) * 4 + c];
       hills[y * W + x] = t > 5000 && t < Infinity ? 1 : 0;
       // where the frame is all housefront, that is what the photo has most to say about
-      near[y * W + x] = (t < 5000 && !held) || (t === Infinity && d.skyless) ? 1 : 0;
+      const p = way.multiplyScalar(t < 5000 ? t : 0).add(this.camera.position), wet = t < 5000 && (this.water?.top(p.x, p.z) ?? -1e9) > p.y - 0.05;
+      near[y * W + x] = (t < 5000 && !held) || (t === Infinity && d.skyless) ? (wet ? 2 : 1) : 0;
     }
     // WebGL hands pictures back from the bottom row up
     const up = !!(this.renderer.backend as unknown as { isWebGLBackend?: boolean }).isWebGLBackend;
@@ -241,6 +249,25 @@ export class App {
     this.busy = false;
   }
 
+  private exposing: { from: number; seconds: number; frames: number; n: number; done: (whole: boolean) => void } | null = null;
+
+  /** Hold the shutter open: so many seconds of this place go into one picture, which stays until `shut`. False if something shut it early. */
+  expose(seconds: number, frames = Math.min(420, Math.max(60, Math.round(seconds * 24)))): Promise<boolean> {
+    this.shut();
+    this.shutter.night.value = this.sky.darkness.value as number;
+    this.shutter.white.value = 1 / this.sky.exposure;
+    this.shutter.start();
+    return new Promise((done) => { this.exposing = { from: this.clock, seconds, frames, n: 0, done }; });
+  }
+
+  shut(): void {
+    const e = this.exposing;
+    if (e) this.lost = performance.now() / 1000 - this.clock;
+    this.exposing = null;
+    this.shutter.shut();
+    e?.done(false);
+  }
+
   prepare(c: THREE.PerspectiveCamera): void {
     this.terrain.update(c);
     if (this.sky.update(c)) this.light();
@@ -262,7 +289,9 @@ export class App {
 
   draw(): void {
     this.lean();
-    if (!this.q.has('hold')) this.clock = performance.now() / 1000;
+    const e = this.exposing;
+    if (e) this.clock = e.from + (e.seconds * e.n) / e.frames;
+    else if (!this.q.has('hold')) this.clock = performance.now() / 1000 - this.lost;
     this.terrain.update(this.camera, this.photo.fade.value > 0 || !this.show || this.show.rig.mode === 'stand' ? undefined : 0.0022);
     if (this.sky.update(this.camera)) this.light();
     this.trees.update(this.camera);
@@ -276,5 +305,11 @@ export class App {
     this.photo.update(this.camera);
     this.exposure.value = this.sky.exposure;
     this.pipeline.render();
+    if (!e || e !== this.exposing) return;
+    this.shutter.add(this.renderer);
+    if (++e.n < e.frames) return;
+    this.exposing = null;
+    this.lost = performance.now() / 1000 - this.clock; // what moves goes on from where it is
+    e.done(true);
   }
 }

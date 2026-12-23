@@ -12,7 +12,7 @@ import numpy as np
 import shapely
 from PIL import Image
 
-from . import __version__, cliffs, close, dress, geo, life, paving, plants, relief, surface, water
+from . import __version__, cliffs, close, dress, folk, geo, life, paving, plants, relief, surface, water
 from .build import BUNDLE, World
 from .photo import zone
 from .raster import Grid
@@ -49,18 +49,20 @@ class Writer:
 
 def _colour(w: World, W: Writer, r: int) -> str:
     c = relief.bands(w, w.data["colours"][r], w.ground[r], w.grids[r].cell) if r == 1 else w.data["colours"][r]
-    return W.image(f"colour{r}", srgb8(dress.dress(c, w.data["classes"][r], dress.tints(w.data.get("seen", {})))), 90)
+    return W.image(f"colour{r}", srgb8(dress.dress(c, w.data["classes"][r], dress.tints(w.data.get("seen", {}), w.data.get("witness")))), 90)
 
 
 def growing(w: World, W: Writer, doc: dict) -> None:
     """Trees and low plants, without those a photo has shown are not there (unfold.py)."""
-    T, tint = w.data["trees"], dress.tints(w.data.get("seen", {}))
+    T, tint = w.data["trees"], dress.tints(w.data.get("seen", {}), w.data.get("witness"))
     if len(T):
         rng = np.random.default_rng(3)
         rec = np.zeros(len(T), dtype=[("p", "<f4", 3), ("a", "u1", 4), ("c", "u1", 4)])
         rec["p"] = T[:, :3]
         rec["a"] = np.column_stack([np.clip(T[:, 3] * 3, 1, 255), np.clip(T[:, 4] * 20, 1, 255), T[:, 5], rng.integers(0, 256, len(T))]).astype(np.uint8)
         rec["c"][:, :3] = srgb8(T[:, 6:9] * tint.get("trees", 1))
+        if T.shape[1] > 9:  # how far a far one stands from the next, metres, and 128 if snow lies under it
+            rec["c"][:, 3] = np.clip(np.rint(T[:, 9]), 0, 127) + 128 * (T[:, 10] > 0)
         for m in w.data.get("gone", {}).values():
             rec["a"][m["trees"], 0] = 0
         # nearest first, so a device with less to spend can stop early
@@ -68,6 +70,7 @@ def growing(w: World, W: Writer, doc: dict) -> None:
         o = o[rec["a"][o, 0] > 0]
         doc["trees"] = dict(file=W.bin("trees", rec[o]), count=len(o))
     doc["plants"] = plants.pack(w, W)
+    doc["flora"] = doc["plants"].pop("flora", None)  # the names, for people; the viewer grows from the rest
 
 
 def repaint(w: World, W: Writer) -> None:
@@ -192,6 +195,7 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
     doc["sun"], doc["moon"] = dict(alt=round(alt, 3), az=round(az, 3)), dict(alt=round(ma, 2), az=round(mz, 2), lit=round(lit, 3))
     doc["look"] = w.look
     doc["views"] = w.data.get("views") or []
+    doc["stands"] = w.data.get("stands") or []
     doc["weather"] = w.data.get("weather")
     doc["kp"] = w.data.get("kp")
     doc["rings"], doc["reliefs"] = rings, relief.pack(w, W)
@@ -215,6 +219,7 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
     doc["streets"], doc["things"], doc["labels"] = _streets(w), _things(w), _labels(w)
     doc["peaks"] = [dict(name=p["name"], x=round(p["x"], 1), y=round(p["y"], 1), z=round(p["z"], 1), elevation=p.get("elevation")) for p in w.data["peaks"]]
     doc["photos"] = photos or []
+    doc["folk"] = folk.describe(w)
     doc["receipt"] = w.receipt
     doc["credits"] = [dict(name=n, url=u) for n, u in w.credits.values()]
     (W.out / "world.json").write_text(json.dumps(doc, separators=(",", ":"), ensure_ascii=False))

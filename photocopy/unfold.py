@@ -167,7 +167,7 @@ def _straighten(q: np.ndarray, lab: np.ndarray, boxes, size: np.ndarray) -> np.n
     return out
 
 
-def by_houses(d: np.ndarray, Q: np.ndarray, use: np.ndarray) -> tuple[np.ndarray, float] | None:
+def by_walls(d: np.ndarray, Q: np.ndarray, use: np.ndarray) -> tuple[np.ndarray, float] | None:
     """The network's reading `d` in one over metres, going by the walls the world has (`Q`, 0 where none), and the share of them it then agrees with.
 
     It reads all of a front, but leans it: a scale that drifts evenly across the picture, and a shift, set that right."""
@@ -224,11 +224,11 @@ def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None,
         above = above | cv2.resize(sky.astype(np.uint8), (w, h), interpolation=cv2.INTER_NEAREST) > 0
     survey = floor
     surveyed = measured(world, c.x, c.z)
-    # the walls it has, where no ground hides them
-    built = solid.houses(world, replace(c, k1=0.0))
+    # the houses and rock faces it has, where no ground hides them
+    built = solid.standing(world, replace(c, k1=0.0))
     if built is not None:
         built[built < survey * (0.98 if surveyed else 0.75)] = 0
-        built = by_houses(d, built, ~above), built
+        built = by_walls(d, built, ~above), built
     got = fit(d, floor, ~above) if surveyed else None
     if got is None or got[1] < 0.11:
         # a survey with a point every thirty metres can be metres out at one's feet, and most people stand on something fairly level
@@ -255,7 +255,7 @@ def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None,
     if (got is None or got[1] < 0.11) and walls:  # out of a window, over a crowd: the houses alone measure it
         at = above | (built[1] == 0)
         got = float(np.median(built[0][0][~at] / np.maximum(d[~at], 1e-6))), 0.11
-        log(f"  measured by the houses: {built[0][1]:.0%} of their walls lie as the network reads them")
+        log(f"  measured by the walls that stand there: {built[0][1]:.0%} of them lie as the network reads them")
     if got is None or got[1] < 0.11:
         log("  the photo stays flat: too little ground in it to measure by")
         return dict(near=None, lies=None, share=0.0, free=np.where(past, 0, 1.0).astype(np.float32), above=open_, camera=c, survey=survey, land=survey, measured=surveyed)
@@ -361,6 +361,8 @@ def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None,
             q[lies | ndimage.binary_propagation(lies & level, mask=level)] = 0
     if walls:
         q[front | past_it] = kept[front | past_it]
+        hole = (q == 0) & (Q > 0) & ~above & (read > 1 / FAR)  # no thing with a foot to stand on, but there all the same
+        q[hole] = read[hole]
         log(f"  the photo lies on {front.sum() / max(1, ((Q > 0) & ~above).sum()):.0%} of the walls in sight")
     # water goes on moving: the place's own, not a picture of it
     q[_on_water(world, c, floor) & (q < 1.4 * floor)] = 0
