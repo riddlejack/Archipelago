@@ -135,7 +135,7 @@ export class Street {
       // nobody stands in a bush, or with their head in a low tree
       low.push([x, z, h < 6 ? Math.max(0.4, Math.abs(crown) * (h < 3.5 ? 0.85 : 0.5)) : 0.4]);
     }
-    const f = (s.furniture = new Furniture(doc, { height: (x, z) => s.ground(x, z, true), classAt: (x, z) => terrain.classAt(x, z) }, sky, roads, walks, plan, trunks, slots, rows, bikes)), n = f.count;
+    const f = (s.furniture = new Furniture(doc, { height: (x, z) => s.ground(x, z, true), classAt: (x, z) => terrain.classAt(x, z), lift: (x, z) => s.lift(x, z) }, sky, roads, walks, plan, trunks, slots, rows, bikes)), n = f.count;
     s.group.add(f.group);
     if (s.people) {
       s.site = new Site(doc, terrain, plan, water, [...low, ...stoops(doc, buildings, terrain)], f.benches, roads, (x, z, r) => f.clear(x, z, r), lift, s.decks);
@@ -152,7 +152,8 @@ export class Street {
     if (n.lamps + n.mapped) s.notes.push({ part: 'street furniture', how: 'mapped', source: 'OpenStreetMap contributors, via Overture Maps', detail: `where ${n.lamps + n.mapped} lamps, benches, stops, hydrants and the like stand; how they look is the usual for the country` });
     if (n.bikes) s.notes.push({ part: 'parked scooters and motorcycles', how: 'invented', source: 'Photocopy', detail: `${n.bikes}, as many as the country rides` });
     if (n.filled) s.notes.push({ part: 'street lamps', how: 'invented', source: 'Photocopy', detail: `${n.filled} at the usual spacing where the map has none` });
-    if (n.poles + n.signs + n.covers) s.notes.push({ part: 'poles, wires, signs and covers', how: 'invented', source: 'Photocopy', detail: `${n.poles} poles, ${n.signs} signs and ${n.covers} covers and drains, where such streets usually have them` });
+    if (n.poles + n.signs + n.covers) s.notes.push({ part: 'poles, wires, signs and covers', how: 'invented', source: 'Photocopy', detail: `${n.poles} poles, ${n.signs} signs and ${n.covers} covers and drains, where such streets usually have them; the names on them are the map's` });
+    if (n.markers + n.rails + n.small) s.notes.push({ part: 'what stands along the kerb and the open road', how: 'invented', source: 'Photocopy', detail: `${n.small} meters, cupboards, sacks and cones, ${n.markers} marker posts and ${Math.round(n.rails)} m of guard rail, by the custom of the country and the lie of the ground` });
     return s;
   }
 
