@@ -412,8 +412,16 @@ def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None,
             hid = m & (survey[box] > 1.04 * q[box])
             if hid.sum() > max(60, .05 * m.sum()):
                 q[box][m] *= min(float(np.percentile((survey[box][hid] / q[box][hid]), 80)), 2.0) * 1.03
+        # a bank that faces the camera is seen as squarely as a wall is: it wears the photo, brush and roots and all, which nobody could guess
+        turned = np.abs(np.gradient(np.log(np.maximum(cv2.GaussianBlur(survey, (0, 0), 3), 1e-6)), axis=0)) * c.f
+        faced = ndimage.binary_opening((survey > 1 / 15) & (turned < 2.2) & ~above & (q < 1.03 * survey), np.ones((9, 9)))
+        faced |= ndimage.binary_dilation(faced, iterations=int(0.022 * h)) & (q == 0) & (survey > 1 / 15) & ~above  # up to its very brink
+        q[faced] = 1.03 * survey[faced]
+        lies &= ~faced
+    else:
+        faced = np.zeros_like(lies)
     # a rim whose thing is gone goes too
-    q[(lab == 0) & ~lies & ~ndimage.binary_dilation((q > 0) & ((lab > 0) | lies), iterations=5)] = 0
+    q[(lab == 0) & ~lies & ~faced & ~ndimage.binary_dilation((q > 0) & ((lab > 0) | lies), iterations=5)] = 0
     # between a thing and the brink it grows on a crack may be left, through which one would see down to the river
     away, (r, i) = ndimage.distance_transform_edt(q == 0, return_indices=True)
     beside = q[r, i]

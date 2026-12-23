@@ -134,3 +134,25 @@ def test_nothing_is_seen_through_measured_ground(stood):
     if u["measured"]:
         stands = (u["near"] > 0) & ~u["lies"]
         assert (u["land"][stands] > 1.3 * u["near"][stands]).mean() < 0.05
+
+
+def test_a_bank_that_faces_the_camera_wears_the_photo(world, camera, monkeypatch):
+    """Brush on a cut bank, which the network reads as beyond it: the photo stands on the bank, not behind it or nowhere."""
+    h, w = 420, 630
+    truth = U.ground
+
+    def ground(world, c, px, *more):
+        q = truth(world, c, px, *more)
+        return np.where((px[:, 0] < 0.3 * c.width) & (px[:, 1] > 0.6 * c.height), 1 / 6, q)
+    c = camera.scaled(w)
+    c.cy, c.height = c.cy * h / c.height, h
+    Y, X = np.mgrid[0:h, 0:w] + 0.5
+    near = truth(world, c, np.column_stack([X.ravel(), Y.ravel()])).reshape(h, w)
+    bank = (X < 0.3 * w) & (Y > 0.6 * h)
+    near[bank] = 1 / 9
+    monkeypatch.setattr(U, "ground", ground)
+    monkeypatch.setattr(U, "nearness", lambda image: (near * 7.3).astype(np.float32))
+    world = replace(world, data={**world.data, "scans": [object(), None]})
+    u = U.unfold(world, camera, np.zeros((h, w, 3), np.uint8), log=lambda s: None)
+    on = u["near"][int(0.68 * h):h - 8, 8:int(0.27 * w)]
+    assert u["measured"] and (np.abs(1 / np.maximum(on, 1e-6) - 6) < 0.4).mean() > 0.95
