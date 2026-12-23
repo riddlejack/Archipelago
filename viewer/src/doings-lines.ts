@@ -267,7 +267,7 @@ function strollers(c: Ctx, spot: SpotDoc, key: number, n = Math.ceil(spot.n)): P
     const l = cast.company(seed, Math.min(4, n), { free: false }, 0.45), m = l.length, R = new Route(way, way.map((_, k) => 2 + hash(seed + k, 833) ** 2 * 22), 0.85 + hash(seed, 834) * 0.35), off = hash(seed, 835) * R.total + 100;
     n -= m;
     const acts: Role[] = l.map((p) => ({ p, seed: p.seed, calm: p.child ? ['left', 'right', 'behind'] : ['left', 'hip', 'right', 'photo', 'clasped', 'crossed'], say: ['talk', 'point'] }));
-    const me: Party = { x: 0, z: 0, r: 3, people: l, find(t) { const o = R.at(t + off, O); me.x = o[0]; me.z = o[1]; }, move(t) {
+    const me: Party = { x: 0, z: 0, r: 3, band: 0.3 + 0.34 * (Math.min(3, m) - 1), people: l, find(t) { const o = R.at(t + off, O); me.x = o[0]; me.z = o[1]; }, move(t) {
       const o = R.at(t + off, O), x = o[0], z = o[1], go = o[3], far = o[4];
       live(acts, t, 7, seed);
       l.forEach((p, k) => {

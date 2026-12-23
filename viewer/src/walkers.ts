@@ -22,7 +22,8 @@ type Cut = [from: number, to: number][];
 const CUTS = new WeakMap<Walks, { shut: Cut[]; deep: [Float32Array, Float32Array] }>();
 
 /** `room`: nothing stands there; `free`: nor is it a wall or a road */
-interface Round { room(x: number, z: number, r: number): boolean; free(x: number, z: number, r: number, steep: number): boolean }
+interface Band { x: number; z: number; r: number }
+interface Round { /** those who go about in company, where they are at a time */ bands?(time: number): Band[]; room(x: number, z: number, r: number): boolean; free(x: number, z: number, r: number, steep: number): boolean }
 
 export class Walkers {
   readonly list: Walker[] = [];
@@ -167,6 +168,8 @@ export class Walkers {
   }
 
   private steps = 0;
+  /** strolling companies near any walk, by where they are now */
+  private bands: Cells<Band> | null = null;
   private things: Round | null = null;
   /** which metres of each walk have something standing on them or beside them */
   private readonly near: (Uint8Array | undefined)[] = [];
@@ -190,6 +193,7 @@ export class Walkers {
       // cars that have waited long enough get their turn
       if (c.patience > 8 && (c.patience += DT) > 14) c.patience = 0;
     }
+    if (!half && this.things?.bands) { this.bands = new Cells(8); for (const b of this.things.bands(time)) this.bands.add(b.x, b.z, b); }
     for (let i = half; i < this.list.length; i += 2) {
       const k = this.list[i];
       k.ox = k.x; k.oz = k.z; k.oyaw = k.yaw; k.otail = k.tail;
@@ -243,6 +247,18 @@ export class Walkers {
       along(w, k.s + k.dir * 1.6, this.p);
       const at = (l: number): [number, number] => [this.p.x - this.p.dz * l * k.dir, this.p.z + this.p.dx * l * k.dir], [x, z] = at(lat);
       if (!this.things.room(x, z, 0.3)) for (const d of [0.5, -0.5, 1, -1, 1.5, -1.5, 2.1, -2.1]) { const [u, v] = at(lat + d); if (Math.abs(lat + d) < lim + 0.7 && this.things.free(u, v, 0.32, 1)) { lat += d; break; } }
+    }
+    // round a company that stands or strolls across the way, or behind it until there is room
+    if (this.bands && k.v > 0 && !k.cross) {
+      const fx = Math.sin(k.yaw), fz = Math.cos(k.yaw);
+      this.bands.near(k.x + fx * 1.6, k.z + fz * 1.6, 1.6, (b) => {
+        const u = b.x - k.x, v = b.z - k.z, on = u * fx + v * fz, side = u * fz - v * fx, room = b.r + 0.12 + 0.2 * k.size;
+        if (on < -0.2 || on > 2.4 + b.r || Math.abs(side) > room) return;
+        // `lat` counts to one hand of the way they go, `side` to the other
+        const go = k.lat + (side > 0 ? 1 : -1) * (room - Math.abs(side) + 0.1), other = k.lat - (side > 0 ? 1 : -1) * (room + Math.abs(side) + 0.1), a = this.within(k, Math.max(-lim - 0.6, Math.min(lim + 0.6, go)));
+        if (Math.abs(a - go) < 0.25) lat = a; else { const c = this.within(k, Math.max(-lim - 0.6, Math.min(lim + 0.6, other))); if (Math.abs(c - other) < 0.25) lat = c; }
+        if (on > 0 && on < b.r + 0.9 && Math.abs(side) < b.r + 0.1) want = Math.min(want, 0.45);
+      });
     }
     k.lat += Math.max(-0.7 * DT, Math.min(0.7 * DT, lat - k.lat));
     k.v += Math.max(-2.5 * DT, Math.min(1.6 * DT, want - k.v));

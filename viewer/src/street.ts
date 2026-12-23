@@ -141,7 +141,8 @@ export class Street {
   private among(): void {
     const g = this.site, w = this.walkers;
     if (!g) return;
-    w.round = g;
+    const about = this.doings?.all.filter((k) => k.party.band && k.party.find).map((k) => ({ k, x: 0, z: 0, r: k.party.band! })) ?? [];
+    w.round = { room: (x, z, r) => g.room(x, z, r), free: (x, z, r, steep) => g.free(x, z, r, steep), bands: (time) => about.filter((b) => { if (!b.k.here) return false; b.k.party.find!(time); b.x = b.k.party.x; b.z = b.k.party.z; return true; }) };
     w.standing.splice(0, w.standing.length, ...w.standing.filter((p) => g.empty(p.x, p.z, 0.3)));
   }
 

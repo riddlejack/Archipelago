@@ -26,7 +26,7 @@ export class Doings {
   /** how many there can be, in the busiest hour of each doing, and how many there are now */
   size = 0;
   here = 0;
-  private readonly all: Kept[] = [];
+  readonly all: Kept[] = [];
   private readonly near: Kept[] = [];
   /** those within reach of where the eye was when they were last gone through, and when and with how wide a view that was */
   private some: Kept[] = [];
