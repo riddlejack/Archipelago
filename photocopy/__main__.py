@@ -15,6 +15,8 @@ import numpy as np
 
 from . import __version__, store
 
+OLD = 15  # years after which a street is likely to have new houses in it
+
 
 def _place(text: str) -> tuple[float, float]:
     """'37.77602,-122.43385', a maps link with coordinates in it, or degrees with N/S/E/W."""
@@ -158,6 +160,11 @@ def _solve(w, path: Path, a):
     if math.hypot(*at) > 3500:
         sys.exit(f"{path.name} was taken {math.hypot(*at) / 1000:.1f} km from the middle of this world; make it one of its own")
     pins = _pins(w, a.pin or [], im.size, at, a.eye)
+    taken = s.utc or (json.loads((Path(a.out) / "world.json").read_text())["time"]["utc"] if a.fn is make else None)
+    year = int(taken[:4]) if taken else w.when.year
+    if not a.old and year < datetime.now().year - OLD:
+        print(f"  taken in {year}: some of what the map shows may have been built since (as --old)")
+        a = argparse.Namespace(**{**vars(a), "old": True})
     who, ignore = None, mask(a.ignore)
     if not a.no_people:
         from . import people
@@ -182,7 +189,7 @@ def _solve(w, path: Path, a):
     from . import build, bundle, close
     nearer = fit.confidence not in ("low", "none") and close.follow(w, fit.camera.x, fit.camera.z)
     Image.fromarray(solve.overlay(fit)).save(out / f"check-{ident}.jpg", quality=88)
-    d = shots.embed(out, im, fit, ident, title=a.title, when=s.utc or (json.loads((out / "world.json").read_text())["time"]["utc"] if a.fn is make else None), credit=a.credit, licence=a.licence, url=a.url, old=a.old)
+    d = shots.embed(out, im, fit, ident, title=a.title, when=taken, credit=a.credit, licence=a.licence, url=a.url, old=a.old)
     if own := corners.clear(w, fit.camera):
         d["pose"]["clear"] = own
     if who is not None and not getattr(a, "strangers", False):

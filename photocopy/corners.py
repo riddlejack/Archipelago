@@ -332,6 +332,7 @@ def score(U: Upright, V: View, yaw: np.ndarray, rise: float = 0.0) -> np.ndarray
 
 WEIGHT = np.array([1.4, 0.8, 0.7, 6.0, 8.0, 0.0])
 ROOFS = 40.0
+FINE = WEIGHT + [0, 0, 0, 0, 0, ROOFS]
 FLOORS = (4.6, 7.8, 11.0, 14.2, 17.4, 20.6)  # metres up: a window on each floor, or a low roof
 
 
@@ -491,7 +492,7 @@ def _climb(world, T: Town, level: _Levelled, start, at, reach: float, passes) ->
         y = yaw + np.linspace(-half, half, 13)
         q = score(U, V, y)
         lift = eye[1] - world.footing(eye[0], eye[2]) - eye_height
-        v = q @ WEIGHT - 0.5 * (math.hypot(eye[0] - at[0], eye[2] - at[1]) / reach) ** 2 - 0.5 * (lift / loose) ** 2 - max(own[1] - 1, 0)  # a window is in the wall, and a map a metre out
+        v = q @ (WEIGHT if size < 900 else FINE) - 0.5 * (math.hypot(eye[0] - at[0], eye[2] - at[1]) / reach) ** 2 - 0.5 * (lift / loose) ** 2 - max(own[1] - 1, 0)  # a window is in the wall, and a map a metre out
         i = int(v.argmax())
         return float(v[i]), float(y[i]), q[i]
     rng = np.random.default_rng(1)
@@ -508,4 +509,4 @@ def _climb(world, T: Town, level: _Levelled, start, at, reach: float, passes) ->
             t = best(e, own, g, top[1], size, half)
             if t[0] > top[0]:
                 eye, room, f, top = e, own, g, t
-    return top[0], (eye, room[0]), top[1], level(f, passes[-1][0]), top[2]
+    return top[0] - (0 if passes[-1][0] < 900 else ROOFS * float(top[2][5])), (eye, room[0]), top[1], level(f, passes[-1][0]), top[2]
