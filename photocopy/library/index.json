@@ -3474,12 +3474,6 @@
    "flute": 0.07,
    "stretch": 1.7,
    "broad": 1.7,
-   "upper": [
-    0.2831,
-    0.2582,
-    0.2016,
-    0.55
-   ],
    "under": [
     1.18,
     1.12,
@@ -3507,6 +3501,12 @@
     "Populus euphratica",
     "Populus x canadensis",
     "Populus *"
+   ],
+   "upper": [
+    0.2831,
+    0.2582,
+    0.2016,
+    0.55
    ]
   },
   "populus-nigra-italica": {
