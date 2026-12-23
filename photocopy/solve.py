@@ -886,7 +886,9 @@ def solve(world, image: np.ndarray, *, vfov: float | None = None, fov_known: boo
             moved = match.on_road(world, cam, likely, at, accuracy, log)
         if moved is not None:
             was, eye0 = cam, np.array([moved.x, moved.y, moved.z])
-            cam, again = refine(seen, moved, lines, angle | foc | dict(x=0.3, y=0.2, z=0.3), eye0, 4.5, P, rounds=3)
+            cam = moved
+            for reach in (12, 4.5):  # tens of metres to the side slide even a far ridge by a few pixels
+                cam, again = refine(seen, cam, lines, angle | foc | dict(x=0.3, y=0.2, z=0.3), eye0, reach, P, rounds=3)
             if horizon(seen, cam, world, old) < horizon(seen, was, world, old) - 0.08:  # (a tree of today before the ridge says nothing of then)
                 cam = was
             else:
