@@ -182,7 +182,7 @@ def kerbs(w, plan: Plan) -> tuple[np.ndarray, list]:
     empty = np.zeros((0, 8), np.float32), []
     asphalt = plan.asphalt = shapely.union_all([s.geom.buffer(surface.width_of(s) / 2, cap_style="flat") for s in plan.roads])
     if plan.knots:  # a corner is rounded for cars to turn
-        round_ = asphalt.buffer(4.5).buffer(-4.5).intersection(shapely.union_all([shapely.Point(k).buffer(20) for k in plan.knots]))
+        round_ = asphalt.buffer(4.5).buffer(-4.5).intersection(shapely.union_all([shapely.Point(k).buffer(_mouth(v)) for k, v in plan.knots.items()]))
         asphalt = asphalt.union(round_).buffer(.05)
         w.data["corners"] = round_
     asphalt = plan.asphalt = asphalt.simplify(.012)
@@ -274,6 +274,12 @@ def kerbs(w, plan: Plan) -> tuple[np.ndarray, list]:
                 runs.append([count, b - a, _pick(h.walk, (u * 3.7) % 1), *h.tint[int(u * 97) % len(h.tint)], *h.kerb, *(h.kerb2 if painted else h.kerb), h.band if painted else 0, round(u, 3)])
                 count += b - a
     return (np.concatenate(P).astype(np.float32), runs) if P else empty
+
+
+def _mouth(ways: list) -> float:
+    """How far from where streets meet their corners are round."""
+    a, b = sorted((surface.width_of(s) / 2 for s in ways), reverse=True)[:2]
+    return math.hypot(a + 4.7, b) + 2
 
 
 def _bent(ring) -> np.ndarray:
@@ -383,6 +389,16 @@ def ramps(w, plan: Plan, spots: list) -> None:
             k[m, 5] = np.minimum(k[m, 5], .018 + (k[m, 10] - .018) * np.clip((off - .85) / 1.05, 0, 1))
             if h.mat and k[i, 4] > 1.2:
                 w.data["mats"].append([*c, k[i, 2], k[i, 3], 1.5, .61, .2, h.mat, 0])
+    lots = squares.aprons(w, plan)
+    if lots:  # a way in and a way out of a filling station
+        lots = shapely.union_all(lots)
+        front = stand[shapely.dwithin(lots, shapely.points(k[stand, :2].astype(float)), 3.4)]
+        for i in np.unique(run[front]):
+            m = front[run[front] == i]
+            s = k[m, 6]
+            for a in (s.min() + 5.5, s.max() - 5.5) if np.ptp(s) > 20 else ((s.min() + s.max()) / 2,):
+                q = m[np.abs(s - a) < 4.4]
+                k[q, 5] = np.minimum(k[q, 5], .03 + (k[q, 10] - .03) * np.clip((np.abs(k[q, 6] - a) - 3.2) / 1.1, 0, 1))
     if h.guide:  # and a line of bars to follow down the middle of the broad ones
         for first, n, _, *_, u in w.data["kerb_runs"]:
             if (u * 13.7) % 1 < h.guide:
@@ -485,7 +501,7 @@ def painted(w, plan: Plan) -> None:
                     j = int(d.argmin())
                     if d[j] < 2.6 and float(luck(i + 11.3)) < share:
                         c[np.abs(s - s[j]) < reach] = KERB_PAINT.index(first)
-            c[~stands[q] | low[q]] = 0
+            c[~stands[q] | low[q] | (k[q, 5] < .05)] = 0
             code[q] = c
     code[low] = KERB_PAINT.index("brick") if any(t[1] == BRICK for t in stones(w, plan).values()) else 0
     w.data["kerbs"] = np.column_stack([k, code]).astype(np.float32)
@@ -699,6 +715,24 @@ def _stone(w):
     return lambda x, z: SETTS if small else _pick([q for q in h.foot if q[0] != TAR] or h.foot, luck(x, z)), lambda laid, x, z: h.sett if laid == SETTS and h.sett else h.tint[int(luck(x, z) * 97) % len(h.tint)], h
 
 
+def join(w, laid: list) -> None:
+    """A pavement goes on level where a square or a yard lies behind it: its last number but the slabs' says 2 there, and it reaches it."""
+    k = w.data.get("kerbs")
+    if k is None or not len(k) or not laid:
+        return
+    tree, p = shapely.STRtree(laid), np.arange(len(k))[(k[:, 7] < .5) & (k[:, 10] > .05) & (k[:, 10] < LOW - .02)]
+    if not len(p):
+        return
+    ends = k[p, :2] + k[p, 2:4] * (k[p, 4:5] - .3)
+    rays = shapely.linestrings(np.stack([ends, ends + k[p, 2:4] * 1.2], 1).astype(float))
+    a, b = tree.query(rays, predicate="intersects")
+    d = np.full(len(p), np.inf)
+    np.minimum.at(d, a, shapely.distance(shapely.points(ends[a].astype(float)), shapely.intersection(rays[a], np.asarray(laid, object)[b])))
+    near = np.isfinite(d)
+    k[p[near], 4] = np.maximum(k[p[near], 4], k[p[near], 4] - .3 + d[near] + .1)
+    k[p[near], 7] = 2
+
+
 def yards(w, k: np.ndarray, grid) -> np.ndarray:
     """Lays what the ground's classes say is paved and the map has no outline for. Gives the classes back, tidied."""
     if "paved" not in w.data:
@@ -708,6 +742,7 @@ def yards(w, k: np.ndarray, grid) -> np.ndarray:
     laid = [q for q in h.walk if q[0] != TAR] + [q for q in h.foot if q[0] == STONE] or [(CONCRETE, 1)]
     houses = [q for f in w.data["near"].get("building", []) if not f.props.get("is_underground") for q in getattr(f.geom, "geoms", [f.geom]) if q.geom_type == "Polygon" and q.area > 12]
     squares.lay(w, houses, [(g, _pick(laid, (abs(g.centroid.x) * .0173 + abs(g.centroid.y) * .0237) % 1)) for g in left], tint, h.high)
+    join(w, left)
     if w.data.get("squares"):
         w.note("squares and yards", "inferred", "Overture Maps, WorldCover", f"{len(w.data['open'])} with an outline on the map, {len(left)} traced from the ground; the stone is what such places are laid with there unless the map says, its courses set to the longest front")
     return k
@@ -723,11 +758,14 @@ def lay(w) -> None:
     points, runs = kerbs(w, plan)
     stone, tint, h = _stone(w)
     found = squares.find(w, plan, MAPPED, stone)
+    if lots := squares.aprons(w, plan):
+        found = [(g, CONCRETE) for g in lots] + [(p, k) for g, k in found for p in getattr(g.difference(shapely.union_all(lots)), "geoms", [g.difference(shapely.union_all(lots))]) if p.geom_type == "Polygon" and p.area > 6]
     more, also = lanes(w, plan, len(points), shapely.union_all([g for g, _ in found]) if found else None)
     w.data["kerb_runs"] = runs + also
     w.data["kerbs"] = joints(w, plan, np.concatenate([points, more]).astype(np.float32), runs + also)
     w.data.pop("squares", None)
     squares.lay(w, plan.houses, found, tint, h.high)
+    join(w, [g for g, _ in found])
     w.data["laid"] += [(g, surface.PAVING) for g, _ in found]
     w.data["open"], strips_ = [g for g, _ in found], []
     for first, n, *_ in w.data["kerb_runs"]:

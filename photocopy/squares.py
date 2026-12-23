@@ -57,6 +57,32 @@ def find(w, plan, kinds: dict, pick) -> list[tuple]:
     return keep
 
 
+FUEL = ("gas_station", "fueling_station", "truck_gas_station")
+
+
+def aprons(w, plan) -> list:
+    """The ground a filling station stands on: one plain slab from its shop to the kerb, square to its canopy, which the map has no
+    outline for."""
+    near, out = w.data["near"], []
+    spots = [f.geom for f in near.get("place", []) if f.geom.geom_type == "Point" and (f.props.get("basic_category") or "") in FUEL and (f.props.get("confidence") or 0) > .5]
+    roofs = [f for f in near.get("building", []) if f.geom.geom_type == "Polygon" and 40 < f.geom.area < 900]
+    if not spots or not roofs:
+        return out
+    for p in spots:
+        roof = min((f for f in roofs if f.geom.distance(p) < 24), key=lambda f: (f.props.get("class") not in ("roof", "carport"), f.geom.distance(p)), default=None)
+        if roof is None or roof.props.get("class") not in ("roof", "carport"):
+            continue
+        lot = shapely.minimum_rotated_rectangle(roof.geom).buffer(13, join_style="mitre").intersection(plan.box).difference(plan.asphalt.buffer(1.6))
+        others = [q.buffer(-.1) for q in plan.houses if q.intersects(lot) and not q.equals(roof.geom)]
+        lot = lot.difference(shapely.union_all(others + (w.data.get("beds") or [])))
+        if out:
+            lot = lot.difference(shapely.union_all(out))
+        for g in getattr(lot.buffer(-1.2).buffer(1.2), "geoms", [lot]):  # what lies beyond a street or behind a house is not its own
+            if g.geom_type == "Polygon" and g.distance(roof.geom) < .5:
+                out.append(g)
+    return out
+
+
 def heading(poly, fronts) -> tuple[float, float]:
     """Which way the courses run, and how far off the first joint is: with the longest front on its edge, or its own longest side."""
     best, line = 0.0, None

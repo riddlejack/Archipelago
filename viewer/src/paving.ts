@@ -138,7 +138,7 @@ export class Paving {
             t.v.at.push(s, off, part, surface);
             t.v.kerbA.push(cr, cg, cb, !paint ? band : P[o + 11] === BRICK ? -2 : -1);
             if (paint) t.v.kerbB.push(kr, kg, kb, seed); else t.v.kerbB.push(lr, lg, lb, seed);
-            t.v.tint.push(r, g, b, wall > 0.5 ? end - off : 9);
+            t.v.tint.push(r, g, b, wall > 0.5 && wall < 1.5 ? end - off : 9); // 2: no wall, but a yard as high
             t.v.grid.push(px * cw + pz * sw, pz * cw - px * sw - v0);
             t.n++;
           };
@@ -252,7 +252,7 @@ function stoneMaterial(layers: Layers, S: Surfaces | null, skins: (string | null
     const stone = slabs(vec2(s, float(0.5)), vec2(mix(float(0.95), float(2.4), is(0)), float(1)), float(0.004), float(0));
     // or one length of it all in one colour, and then `kerbB` is the stone
     const solid = step(ka.w, -0.5), bare = mix(ka.rgb, kb.rgb, solid);
-    const banded = step(0.01, ka.w), second = step(0.5, fract(s.div(max(ka.w, 0.01).mul(2)))), coat = smoothstep(mix(float(0.30), float(0.33), solid), mix(float(0.52), float(0.40), solid), mix(n3.mul(0.5).add(n1.mul(0.5)), texture(noiseTexture(), flat.div(vec2(1.9, 0.5))).b.mul(0.75).add(n3.mul(0.25)), solid)).mul(max(banded, solid));
+    const banded = step(0.01, ka.w), second = step(0.5, fract(s.div(max(ka.w, 0.01).mul(2)))), coat = smoothstep(mix(float(0.30), float(0.27), solid), mix(float(0.52), float(0.36), solid), mix(n3.mul(0.5).add(n1.mul(0.5)), texture(noiseTexture(), flat.div(vec2(1.9, 0.5))).b.mul(0.75).add(n3.mul(0.25)), solid)).mul(max(banded, solid));
     const paint_ = mix(mix(ka.rgb.mul(1.35), kb.rgb, second), ka.rgb, solid);
     const faced = S && S.at('pave-brick') >= 0 ? step(ka.w, -1.5) : float(0), kerb = mix(bare.mul(stone.id.sub(0.5).mul(0.24).add(1)).mul(C.tint), paint_, coat.mul(0.85)).mul(oneMinus(stone.joint.mul(0.5))).mul(n1.sub(0.5).mul(0.14).add(0.98)).toVar();
     if (S && S.at('pave-brick') >= 0) { // a low wall is faced with bricks, under a coping

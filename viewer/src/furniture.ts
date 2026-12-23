@@ -663,7 +663,13 @@ export class Furniture {
       const n = Math.max(1, Math.round((s1 - s0) / 38));
       for (let i = 0; i < n; i++) lay(s0 + ((i + 0.2 + hash(r.id * 23 + i, 78) * 0.6) / n) * (s1 - s0), (hash(r.id * 23 + i, 79) - 0.5) * Math.min(5, r.w * 0.45), false, r.id * 23 + i);
       const k = Math.max(1, Math.round((s1 - s0) / 70));
-      for (let i = 0; i <= k; i++) for (const side of [1, -1]) lay(s0 + 1.5 + ((s1 - s0 - 3) * i) / k, side * (r.w / 2 - 0.36), true, r.id * 31 + i * 2 + side);
+      // a drain lies along a straight kerb, clear of the corner's curve
+      const bends = (s: number): boolean => { const a = along(r.line, s - 2.5, this.p), dx = a.dx, dz = a.dz, b = along(r.line, s + 2.5, this.p); return dx * b.dx + dz * b.dz < 0.994; }, from = s0 + 5, room = s1 - s0 - 10;
+      if (room > 0) for (let i = 0; i <= k; i++) {
+        let s = from + (room * i) / k;
+        for (let n = 0; n < 5 && bends(s); n++) s += (i < k / 2 ? 1 : -1) * 2.5;
+        if (!bends(s) && s > s0 && s < s1) for (const side of [1, -1]) lay(s, side * (r.w / 2 - 0.36), true, r.id * 31 + i * 2 + side);
+      }
     }
   }
 
