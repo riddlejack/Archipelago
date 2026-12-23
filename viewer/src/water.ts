@@ -78,6 +78,9 @@ export class Water {
   private readonly shores: number[] = [];
   /** the water in pieces of some fifty metres: x, z, height, square metres */
   private readonly pieces: number[] = [];
+  /** how much of the picture is filled by water of each height, to the metre, and the height the mirror lies at */
+  private readonly tally = new Map<number, { much: number; sum: number }>();
+  private lies: number | null = null;
   private mirrored = false;
   /** the share of the picture that water fills, as far as it had to be counted */
   share = 0;
@@ -209,6 +212,7 @@ export class Water {
     }
     if (d.sea) {
       w.swell(d.sea, d.wind);
+      w.cutSea(d.sea.level, own);
       const parts = await Promise.all((d.sea.surf ?? []).map((m) => (m ? src.bin(m.file) : null)));
       (d.sea.surf ?? []).forEach((m, i) => w.surfs.push(m ? { t: swellMap(new Uint8Array(parts[i]!), m), waves: m.waves, cx: doc.rings[i].cx, cz: doc.rings[i].cz, half: doc.rings[i].half } : null));
       w.seaMesh = w.sea(disc(), { sea: true, back: vec3(...d.sea.back), takes: vec3(...d.sea.takes), fetch: float(Math.min(d.sea.fetch, 200)), runs: float(0), swell: d.sea.swell, ice: d.sea.ice === undefined ? undefined : float(d.sea.ice) });
@@ -740,8 +744,14 @@ out.assign(vec3(e.at, 1));
       R.y.assign(sqrt(R.y.mul(R.y).add(ease.mul(ease))));
       R.assign(normalize(R));
       const seen = this.skyOff(R, sigma).toVar(), hit = vec3(0).toVar();
-      // look along the frame only where there is a shore to find and enough of it would show
+      // look along the frame only where there is a shore to find and enough of it would show: on open water one look into the mirror tells,
+      // as low as its faces send one, whether hills, towers or ships stand there at all
       const about = (K.sea ? smoothstep(157, 120, shore).add(this.landAt(R)) : float(1)).toVar();
+      if (K.sea) If(about.lessThan(1).and(this.glass.on.greaterThan(0.5)).and(F.greaterThan(0.028)), () => {
+        const low = reflect(V.negate(), normalize(lean.sub(vec3(V.x, 0, V.z).div(max(flatV, 1e-3)).mul(sigma)))).toVar();
+        low.y.assign(sqrt(low.y.mul(low.y).add(ease.mul(ease))));
+        about.assign(about.max(this.glass.any(P, normalize(low))));
+      });
       If(F.greaterThan(0.028).and(about.greaterThan(0.002)).and(white.lessThan(0.95)), () => {
         // A smooth face mirrors one thing. A rough one has slopes too small to see that tip the mirror toward the eye and away, so a pixel holds all
         // that stands between, high and low, and a tower's image is a long shaken column. Three rays share those slopes out, turned from pixel to pixel.
@@ -831,7 +841,8 @@ out.assign(vec3(e.at, 1));
 
   /** Before anything chooses what to draw (mirror.ts). */
   plan(camera: THREE.PerspectiveCamera, ready: boolean, still: boolean, all = false): void {
-    this.glass.plan(camera, ready && this.meshes.length && (all || this.inView(camera)) ? this.level(camera.position) : null, still);
+    const seen = this.inView(camera);
+    this.glass.plan(camera, ready && this.meshes.length && (all || seen) ? this.lies ?? this.level(camera.position) : null, still);
   }
 
   /** What the mirror will look at in this frame, or null. */
@@ -865,15 +876,34 @@ out.assign(vec3(e.at, 1));
     for (const [x, z, y, m] of cells.values()) if (m > 0) this.pieces.push(x / m, z / m, y / m, m);
   }
 
+  /** The sea in the same pieces, off the builder's maps: its own sheet is a disc that runs on under the land. */
+  private cutSea(level: number, own: ({ n: number; px: Uint8Array } | null)[]): void {
+    const K = 256, BLOCK = 4;
+    this.maps.slice(0, 3).forEach((m, r) => {
+      if (!m || this.owns[r] === 0) return;
+      const inner = r ? this.maps[r - 1] ?? this.doc.rings[r - 1] : null, k = m.n / K, cell = (2 * m.half) / K, o = own[r];
+      for (let b = 0; b < K; b += BLOCK) for (let a = 0; a < K; a += BLOCK) {
+        let n = 0, x = 0, z = 0;
+        for (let j = b; j < b + BLOCK; j++) for (let i = a; i < a + BLOCK; i++) {
+          const at = Math.floor((j + 0.5) * k) * m.n + Math.floor((i + 0.5) * k), px = m.cx - m.half + (i + 0.5) * cell, pz = m.cz - m.half + (j + 0.5) * cell;
+          if (m.px[at * 4 + 2] < 2 || (o && o.px[at] < 128) || (inner && Math.max(Math.abs(px - inner.cx), Math.abs(pz - inner.cz)) < inner.half)) continue;
+          n++; x += px; z += pz;
+        }
+        if (n) this.pieces.push(x / n, z / n, level, n * cell * cell);
+      }
+    });
+  }
+
   /**
    * Does water fill enough of the picture to show what it mirrors? The mirror costs a second drawing of the world, and it used to be
    * paid for any water within four kilometres: for a thread of river far behind the trees, and for one at one's back.
    */
   private inView(camera: THREE.PerspectiveCamera): boolean {
     const s = this.pieces, e = camera.position, M = camera.matrixWorld.elements, P = camera.projectionMatrix.elements;
-    const least = this.mirrored ? 0.003 : 0.004;
+    const least = this.mirrored ? 0.003 : 0.004, tally = this.tally;
     let share = 0;
-    for (let i = 0; i < s.length && share < least; i += 4) {
+    tally.clear();
+    for (let i = 0; i < s.length; i += 4) {
       const x = s[i] - e.x, z = s[i + 1] - e.z, y = s[i + 2] - e.y, r = Math.hypot(x, y, z);
       if (y >= 0) continue;
       const ahead = -(x * M[8] + y * M[9] + z * M[10]), half = Math.sqrt(s[i + 3]) * 0.7;
@@ -882,7 +912,17 @@ out.assign(vec3(e.at, 1));
       const across = 0.5 + (ahead - Math.abs(x * M[0] + y * M[1] + z * M[2]) * P[0]) / (2 * half * Math.hypot(1, P[0]));
       const down = 0.5 + (ahead - Math.abs(x * M[4] + y * M[5] + z * M[6]) * P[5]) / (2 * half * Math.hypot(1, P[5]));
       if (across <= 0 || down <= 0) continue;
-      share += Math.min(0.25, ((s[i + 3] * -y) / Math.max(r, half) ** 3) * P[0] * P[5] * 0.25) * Math.min(1, across) * Math.min(1, down);
+      const part = Math.min(0.25, ((s[i + 3] * -y) / Math.max(r, half) ** 3) * P[0] * P[5] * 0.25) * Math.min(1, across) * Math.min(1, down), key = Math.round(s[i + 2]), q = tally.get(key);
+      share += part;
+      if (q) { q.much += part; q.sum += part * s[i + 2]; } else tally.set(key, { much: part, sum: part * s[i + 2] });
+    }
+    // The mirror lies at one height: that of the water which fills most of the picture. (The nearest water may be a pond on the hill one
+    // stands on.) It stays where it is until other water fills clearly more, or this has gone up or down by a hand's breadth.
+    let best: { much: number; sum: number } | null = null;
+    for (const q of tally.values()) if (!best || q.much > best.much) best = q;
+    if (best) {
+      const y = best.sum / best.much, held = this.lies === null ? undefined : tally.get(Math.round(this.lies));
+      if (this.lies === null || !held || (held.much * 1.3 < best.much) || (held === best && Math.abs(y - this.lies) > 0.15)) this.lies = y;
     }
     this.share = share;
     return (this.mirrored = share >= least);
