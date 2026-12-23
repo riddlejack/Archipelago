@@ -58,6 +58,7 @@ HOUSES = (
     F("half timbered", "#e9e2d0 #e3d6b8 #e6dcc4 #d9b98a #c98f6b #d3a878 #b9c0a4 #e9e2d0", skin=STUCCO, trim="#3a2c22 #4a3728", sash="#efece2", accent="#4a6a4a #6b3a24 #3f5a6a #7a2f28", fh=2.6, gh=2.7, bay=2.0, ww=.85, wh=1.15, sill=.85, panes=(2, 2), surround=NONE, reveal=.08, shutters=.35, cornice=(0, 0),
       pitched=1, pitch=1.15, eaves=.3, knee=.3, gable=.6, frame=1, jetty=.28, chimney=.6, boards=(0, 0, .15), roof="#8e5238 #7d4634 #94614b #6f4a40", roof_skin=TILE),
     # --- France and the Low Countries
+    F("old french town", "#e3dccb #d9d1bf #ece6d8 #d6cfc2 #e6d9bc #cfcabf #dfd6c6 #e8e2d6", skin=STUCCO, trim="#e3dccb #d9d1bf", sash="#eeeade #d9d4c6 #cfd2cf", accent="#d6d2c6 #b9bdb9 #8f958f #6f6a60 #e3dfd4", fh=2.95, gh=3.7, bay=2.2, ww=1.0, wh=2.0, sill=.3, panes=(2, 3), surround=NONE, reveal=.2, shutters=.6, band=.3, cornice=(.28, .3), pitched=.95, pitch=.8, kind="mansard", eaves=0, balcony=JULIET, balconies=.75, chimney=.9, sides=.15, shops=.45, thick=.1, roof="#7b838a #6d757d #8a5a48 #7a4e3e", roof_skin=SEAM),
     F("breton granite", "#9a9486 #8a8478 #a59f90 #7f7a6e #e6e3da", skin=RUBBLE, trim="#aaa496 #b5af9f", sash="#eeece2", accent="#3a5f7a #4f7a8a #7a2f28 #e6e3da", fh=2.7, gh=2.7, bay=3.3, ww=.95, wh=1.35, sill=.75, panes=(2, 3), surround=LINTEL, reveal=.2, shutters=.35, cornice=(0, 0), pitched=1, pitch=1.05, eaves=.05, knee=.3, chimney=.95, gable=0, thick=.09, roof="#4b4e54 #43464b #55575b", roof_skin=SLATE),
     F("provence", "#d0b188 #dabf9b #c59b70 #d5a77f #cbb08e #c7b490 #e1cfac", skin=STUCCO, trim="#d8c9a8 #c9b48c", sash="#e8e2d2 #8fa3a0", accent="#8fa3a0 #7f9aa8 #9aa88a #a5b0a8 #7a5a48", fh=2.9, gh=3.1, bay=2.9, ww=.95, wh=1.5, sill=.7, panes=(2, 3), surround=FRAME, reveal=.25, shutters=.95, cornice=(.18, .2), pitched=.97, pitch=.32, eaves=.3, gable=.05, chimney=.6, thick=.09, roof="#b57f5a #a87350 #c08f6a #a0694a", roof_skin=TILE),
     F("basque house", "#efece2 #ece8dc #efece2 #e6e0d0", skin=STUCCO, trim="#7a2a22 #3f5a3a #7a2a22", sash="#efece2", accent="#7a2a22 #7a2a22 #3f5a3a", fh=2.8, gh=2.9, bay=2.8, ww=1.0, wh=1.35, sill=.8, panes=(2, 2), surround=NONE, reveal=.14, shutters=.9, cornice=(0, 0), pitched=1, pitch=.45, eaves=.7, gable=.8, frame=.35, thick=.09, roof="#a8623f #9a5a3c", roof_skin=TILE),
@@ -341,7 +342,7 @@ SHINGLED = {"US", "CA"}  # where a roof written down as concrete or felt is asph
 def roofed(f: Family, known: Counted, height: float, cc: str, rng) -> Family:
     """A house of a country that has no region here, with a roof as they were counted round it. Tried on places left out of the
     count, that is right for 58 houses of 100, and the country's own mix of families for 37."""
-    if f.wall != fa.PUNCHED or f.name in ("church", "civic", "shed") or height > 24:
+    if f.wall != fa.PUNCHED or f.name in ("church", "civic", "shed") or height > 24 or f.brackets or f.cornice[0] >= .5:  # a grand front and its roof are one design
         return f
     kind = "house" if height < 10 else "flats"
     draw = lambda a, u: next((k for k, c in zip(a.shares, np.cumsum(list(a.shares.values()))) if u < c), max(a.shares, key=a.shares.get))
@@ -360,15 +361,19 @@ def roofed(f: Family, known: Counted, height: float, cc: str, rng) -> Family:
 
 
 def _toward(mix: tuple, of, shares: dict, sure: float, most: float) -> tuple:
+    """Recent kinds of building keep the share they had: what the count finds in an old street is not theirs, even where they are
+    the only ones of that stuff in the mix."""
+    new = lambda n: fa.SINCE.get(n, 0) >= 1980
     have: dict = {}
     for n, w in mix:
-        k = of(fa.FAMILIES[n])
-        have[k] = have.get(k, 0) + w
+        if not new(n):
+            k = of(fa.FAMILIES[n])
+            have[k] = have.get(k, 0) + w
     total, known = sum(have.values()), sum(shares.get(k, 0) for k in have)
     if len(have) < 2 or known < .15:  # it counted none of what is built here
         return mix
     t = min(most, max(0.0, (sure - .45) * 1.7))
-    return tuple((n, w * (1 - t + t * shares.get(k := of(fa.FAMILIES[n]), 0) / known / (have[k] / total))) for n, w in mix)
+    return tuple((n, w if new(n) else w * (1 - t + t * shares.get(k := of(fa.FAMILIES[n]), 0) / known / (have[k] / total))) for n, w in mix)
 
 
 def told(home: Local | None, fact) -> Local | None:

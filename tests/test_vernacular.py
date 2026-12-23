@@ -202,3 +202,11 @@ def test_a_wing_does_not_come_out_of_a_hipped_end():
     inner = [min(a * x + b * z + c for a, b, c in wing.planes) for x, z in ((15.95, 5), (15, 5))]
     assert inner[0] < 5.4 and inner[1] < 6.5  # low where it ends, under the main roof
     assert min(a * 10 + b * 5 + c for a, b, c in wing.planes) > 8.5  # and its full height outside
+
+
+def test_old_paris_is_not_modern():
+    known = v.Counted(48.853, 2.3469)
+    mix = dict(known.lean(fa.MIX["france+"], "flats"))
+    assert mix["modern infill"] < .08 * sum(mix.values()) and mix["old french town"] > .15 * sum(mix.values())
+    big = fa.FAMILIES["haussmann"]
+    assert v.roofed(big, known, 18, "FR", np.random.default_rng(1)) is big
