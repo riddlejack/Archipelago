@@ -1,6 +1,7 @@
 // THE STREETS OF A DRAFT, all of them from the map: the ground laid level under them, kerbs and pavements, the tar and what is painted
 // on it, squares and paved lanes, plain bridges, what stands along them, and good places to stand. The files are those of paving.ts,
 // carriage.ts and bridges.ts; the rules are the builder's (paving.py, lanes.py, carriage.py, markings.py, squares.py).
+import { hold, shelves } from './hold';
 import { stairs } from './stairs';
 import type { WorldDoc } from '../load';
 import type { PavingDoc } from '../paving';
@@ -43,13 +44,14 @@ export async function roads(plot: Plot): Promise<Roads> {
   // ---- ways, and the ground under them
   const ways = waysOf(drive, look), low = ways.filter((q) => !q.roads[0].r.up), high = ways.filter((q) => q.roads[0].r.up), knots = knotsOf(ways, HALF);
   const onFoot = waysOf(all.filter((r) => !r.up && !r.deep && !r.rail && (r.cls === 'pedestrian' || r.cls === 'steps' || r.alley)), look);
+  const was = plot.lands[0].h.slice() as Float32Array;
   level([...low, ...onFoot], plot.lands[0], plot.ground, houses.rings);
   const over = spans(high, all.filter((r) => r.up && !r.rail && !CARRIAGE.has(r.cls)), low, plot, wet), raised = new Map<Road, (s: number) => number>();
   for (const b of over) { if (b.way) { b.way.deck = b.deck; for (const { r, at } of b.way.roads) raised.set(r, (s) => b.deck(at + s)); } else raised.set(b.road, b.deck); }
 
   const stoneOf = new Map<Way, number>();
   for (const q of low) { const s = loose(q.roads[0].r) ? null : bareStone(q.roads[0].r, H); if (s !== null) stoneOf.set(q, s); }
-  const field = new Field(low, knots), sheet = field.sheet(HALF, N), solid = new Uint8Array(N * N), cells = N / (2 * HALF);
+  const field = new Field(low, knots), held = shelves(plot, low, field, houses, was), sheet = field.sheet(HALF, N), solid = new Uint8Array(N * N), cells = N / (2 * HALF);
   for (const r of houses.rings) fill(r, HALF, N, (j, a, b) => { solid.fill(1, j * N + a, j * N + b + 1); });
   const inside = (x: number, z: number): boolean => { const i = Math.floor((x + HALF) * cells), j = Math.floor((z + HALF) * cells); return i >= 0 && j >= 0 && i < N && j < N && solid[j * N + i] === 1; };
 
@@ -106,8 +108,8 @@ export async function roads(plot: Plot): Promise<Roads> {
   if (sq.index.length) { paving.squares = { points: sq.at.length / 9, at: 'p_squares.gzb', index: 'p_squares_i.gzb' }; files['p_squares.gzb'] = new Float32Array(sq.at); files['p_squares_i.gzb'] = new Uint32Array(sq.index); }
   if (tar.index.length) { paving.carriage = { points: tar.at.length / 11, at: 'p_road.gzb', index: 'p_road_i.gzb', streets: tar.streets }; files['p_road.gzb'] = new Float32Array(tar.at); files['p_road_i.gzb'] = new Uint32Array(tar.index); }
   doc.paving = paving;
-  let climbs = 0;
-  const bridges = decks(over, plot, field, (draw) => { climbs = stairs(all, plot, houses, draw, HALF); });
+  let climbs = 0, walls = 0;
+  const bridges = decks(over, plot, field, (draw) => { climbs = stairs(all, plot, houses, draw, HALF); walls = hold(held, cc, draw); });
   Object.assign(files, bridges.files); Object.assign(doc, bridges.doc);
   doc.streets = streets(all, plot, raised);
   doc.things = points.filter((s) => String(s.props.class) in POINTS && !(s.props.class === 'bollard' && inside(s.p[0][0], s.p[0][1]))).map((s) => { const [x, z] = s.p[0]; return [POINTS[String(s.props.class)], +x.toFixed(2), +plot.ground(x, z).toFixed(2), +z.toFixed(2)]; });
@@ -119,6 +121,7 @@ export async function roads(plot: Plot): Promise<Roads> {
     ...(laid.length || sq.index.length ? [{ part: 'squares and lanes', how: 'inferred' as const, source: 'Overture Maps', detail: `${laid.length} lanes paved from wall to wall and ${open.length} squares with an outline on the map; the stone is what such places are laid with there unless the map says` }] : []),
     ...(rows.length ? [{ part: 'road markings', how: 'inferred' as const, source: 'Overture Maps', detail: `${cross.length} crossings, ${crossings.length} of them mapped; lanes and lines as such roads have them in this country` }] : []),
     ...(climbs > 1 ? [{ part: 'steps', how: 'inferred' as const, source: 'Overture Maps', detail: `${Math.round(climbs)} m of climbing on streets that the map says are stairs` }] : []),
+    ...(walls > 20 ? [{ part: 'walls along the streets', how: 'inferred' as const, source: 'Overture Maps, Mapterhorn', detail: `${Math.round(walls)} m where a street crosses a slope too steep to lie on without them` }] : []),
     ...(over.length ? [{ part: 'bridges', how: 'inferred' as const, source: 'Overture Maps', detail: `${doc.decks?.length ?? 0}, plain slabs where the map has a road in the air: what they really look like is not known` }] : []),
   ];
   return { files, doc, surface: { half: HALF, n: N, of } };

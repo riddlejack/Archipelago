@@ -16,6 +16,16 @@ const BUILT: [RegExp, string, string, number][] = [
   [/^(GR|CY)$/, '#b9ae98', '#cbc3b2', STONE], [/^(TR|IL|LB|SY|JO|EG|MA|TN|DZ)$/, '#c2ae88', '#cdbd9c', STONE], [/^(IN|NP|LK)$/, '#a08a70', '#b3a288', STONE], [/^(JP|KR|CN|TW)$/, '#8f8c85', '#a8a59d', STONE],
 ];
 const tone = (hex: string): number[] => [1, 3, 5].map((i) => { const v = parseInt(hex.slice(i, i + 2), 16) / 255; return Math.round(Math.sqrt(v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4) * 255); });
+/** How such a wall looks in a country: the colours of its face and its coping, what it is of, how high its courses are. */
+export function builtOf(cc: string): { face: number[]; cap: number[]; stuff: number; course: number } {
+  const [, wall, cope, stuff] = BUILT.find(([r]) => r.test(cc)) ?? [0, '#a5a199', '#b6b2a9', CONCRETE] as const;
+  return { face: tone(wall), cap: tone(cope), stuff, course: stuff === BRICK ? 4 : 19 };
+}
+/** Draws faces that are told which way they look, whatever order their corners come in. */
+export const facing = (draw: Quad) => (look: number[], p: number[][], ...as: [number, number, number[], number]): void => {
+  const [q, r, s, t] = p, u = [s[0] - q[0], s[1] - q[1], s[2] - q[2]], v = [t[0] - r[0], t[1] - r[1], t[2] - r[2]];
+  draw((u[1] * v[2] - u[2] * v[1]) * look[0] + (u[2] * v[0] - u[0] * v[2]) * look[1] + (u[0] * v[1] - u[1] * v[0]) * look[2] < 0 ? [...p].reverse() : p, ...as);
+};
 /** What nobody walls off: sand, and what grows. */
 const SOFT = /^(beach|sand|shingle|wetland|marsh|mud|reed|wood|forest|scrub|farmland|meadow|orchard|dune|cliff|bare_rock|rock|golf_course|nature_reserve)$/;
 const WAYS = /^(motorway|trunk|primary|secondary|tertiary|residential|unclassified|living_street|pedestrian|footway|steps|service)$/;
@@ -105,13 +115,13 @@ export function embank(plot: Plot): void {
 export function quays(plot: Plot, draw: Quad, bridged: (x: number, z: number) => boolean): void {
   const S = plot.shore;
   if (!S?.walls.length) return;
-  const { h } = plot.lands[0], [, wall, cope, stuff] = BUILT.find(([cc]) => cc.test(plot.kit.cc ?? '')) ?? [0, '#a5a199', '#b6b2a9', CONCRETE] as const, face = tone(wall), cap = tone(cope), course = stuff === BRICK ? 4 : 19;
+  const { h } = plot.lands[0], { face, cap, stuff, course } = builtOf(plot.kit.cc ?? ''), turned = facing(draw);
   // (a street along the bank has smoothed the ground out over the water again)
   for (const w of S.walls) w.p.forEach(([x, z], i) => { for (let j = Math.max(0, Math.floor(z + HALF - 5)); j <= Math.min(N - 1, z + HALF + 5); j++) for (let c = Math.max(0, Math.floor(x + HALF - 5)); c <= Math.min(N - 1, x + HALF + 5); c++) if (S.wet[j * N + c]) h[j * N + c] = Math.min(h[j * N + c], w.low[i] - 1.7); });
   for (const w of S.walls) {
     // (which way a bank runs round its water is not said, so each face is told which way it looks)
     let look = [0, 1, 0];
-    const quad = (p: number[][], ...as: [number, number, number[], number]): void => { const [q, r, s, t] = p, u = [s[0] - q[0], s[1] - q[1], s[2] - q[2]], v = [t[0] - r[0], t[1] - r[1], t[2] - r[2]]; draw((u[1] * v[2] - u[2] * v[1]) * look[0] + (u[2] * v[0] - u[0] * v[2]) * look[1] + (u[0] * v[1] - u[1] * v[0]) * look[2] < 0 ? [...p].reverse() : p, ...as); };
+    const quad = (p: number[][], ...as: [number, number, number[], number]): void => turned(look, p, ...as);
     const m = w.p.length, at = (i: number, t: number, y: number): number[] => [w.p[i][0] + w.n[i][0] * t, y, w.p[i][1] + w.n[i][1] * t];
     const raw = w.p.map((_, i) => { const y = [1.8, 2.6, 3.4].map((t) => { const q = at(i, t, 0); return plot.ground(q[0], q[2]); }).sort((a, b) => a - b); return Math.max(w.low[i] + 0.5, y[1]); });
     const top = raw.map((_, i) => { let s = 0, c = 0; for (let k = -3; k <= 3; k++) if (raw[i + k] !== undefined) { const f = 4 - Math.abs(k); s += raw[i + k] * f; c += f; } return s / c; });

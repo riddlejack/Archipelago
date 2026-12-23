@@ -8,7 +8,7 @@ const ASPHALT = 3, PAVING = 4, GRAVEL = 7, SOIL = 0, COBBLE = 12;
 
 /** Streets climb along their length and hardly at all across it, whatever a survey makes of the foot of the walls. */
 export function level(ways: Way[], land: Land, ground: Plot['ground'], houses: ArrayLike<number>[][] = []): void {
-  const { n, cell, half, h } = land, sum = new Float32Array(n * n), all = new Float32Array(n * n), near = new Float32Array(n * n), soft = 2.5;
+  const { n, cell, half, h } = land, sum = new Float32Array(n * n), all = new Float32Array(n * n), near = new Float32Array(n * n), off = new Float32Array(n * n).fill(99), soft = 2.5;
   for (const q of ways) {
     const L = q.line.length, m = Math.max(3, Math.round(L / 2) + 1), reach = q.half + (q.kerbed ? 3.2 : 1.6), wide = q.town ? (q.half < 3.2 ? 6 : 3.5) : 5, y: number[] = [], p: [number, number][] = [], r: [number, number][] = [];
     for (let i = 0; i < m; i++) {
@@ -25,13 +25,13 @@ export function level(ways: Way[], land: Land, ground: Plot['ground'], houses: A
         const x = (c + 0.5) * cell - half - ax, z = (j + 0.5) * cell - half - az, f = (x * dx + z * dz) / l2, g = f < 0 ? 0 : f > 1 ? 1 : f, ox = x - dx * g, oz = z - dz * g, d2 = ox * ox + oz * oz;
         if (d2 >= far * far) continue;
         const d = Math.sqrt(d2), e = Math.max(d, 0.5), t = Math.min(1, (far - d) / soft), w = t / (e * e * e) / (1 + 4 * Math.abs(f - g)), o = j * n + c;
-        sum[o] += (up[i] * (1 - g) + up[i + 1] * g) * w; all[o] += w; if (t > near[o]) near[o] = t;
+        sum[o] += (up[i] * (1 - g) + up[i + 1] * g) * w; all[o] += w; if (t > near[o]) near[o] = t; if (d < off[o]) off[o] = d;
       }
     }
   }
   for (let o = 0; o < n * n; o++) if (all[o] > 0) {
-    const more = sum[o] / all[o] - h[o], keep = Math.min(0.15, Math.max(-0.15, more * 0.15)), t = near[o], same = Math.min(1, Math.max(0, (4 - Math.abs(more)) / 2));
-    h[o] += Math.min(1.6, Math.max(-1.6, more - keep)) * t * t * (3 - 2 * t) * same;
+    const more = sum[o] / all[o] - h[o], keep = Math.min(0.15, Math.max(-0.15, more * 0.15)), t = near[o], steep = off[o] * 1.1, most = 1.6 + steep, same = Math.min(1, Math.max(0, (4 + steep - Math.abs(more)) / 2)); // (on a hillside its edge is cut in, or built up, by as much as it is wide)
+    h[o] += Math.min(most, Math.max(-most, more - keep)) * t * t * (3 - 2 * t) * same;
   }
   if (!houses.length) return;
   // Between houses a survey is guesswork: what it saw of stoops, sunk yards and walls is left as humps. People have made it even there.

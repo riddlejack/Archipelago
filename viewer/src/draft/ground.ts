@@ -47,6 +47,8 @@ export function ground(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wet
   for (const v of roof) built += v;
   // where even the country is hardly green, bare earth lies wherever nobody waters it
   const city = plot.living === 'city', dry = !!sats[1] && usual(sats[1]) < 0.16;
+  // (a terrace or a yard lies against its house: a paved patch out on a lawn is nobody's)
+  const from = city ? null : distance((o) => roof[o] > 0, 1024, 1, 5);
 
   for (let r = 0; r < 4; r++) {
     const l = lands[r], n = r === 0 ? 2048 : l.n, cell = (2 * l.half) / n, k = new Uint8Array(n * n).fill(lat < 40 && lat > -40 ? SCRUB : GRASS), told = new Uint8Array(n * n), s = sats[r], f = n / l.n;
@@ -60,6 +62,7 @@ export function ground(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wet
       // among walls people pave the ground; round houses that stand by themselves it is a garden's
       const leafy = city ? g * 1.15 + (0.25 - t) * 0.7 + (wob - 0.5) * 0.25 - (dry ? 0.1 : 0) : g * 1.15 + (0.3 - t) * 1.1 + (wob - 0.5) * 0.5 - (dry ? 0.12 : 0);
       k[o] = leafy > (city ? 0.58 : dry ? 0.42 : 0.24) ? GRASS : leafy > (city ? 0.45 : 0.27) || t < 0.1 || (!city && t < 0.3) ? SOIL : PAVING;
+      if (k[o] === PAVING && from && r === 0 && from[(o >> 12) * 1024 + ((o & 2047) >> 1)] > 3) k[o] = dry ? SOIL : GRASS;
     }
     // ---- what the map says, the widest first
     const said: { a: number; c: number; q: Shape; w: string }[] = [];

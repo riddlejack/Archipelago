@@ -145,7 +145,7 @@ const NONE: unknown[] = [];
 
 // ------------------------------------------------------------------------------------------------ houses, as streets see them
 
-type Side = [number, number, number, number];
+export type Side = [number, number, number, number];
 export class Houses {
   readonly sides = new Files<Side>(8);
   readonly mids = new Files<[number, number]>(32);

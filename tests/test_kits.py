@@ -27,3 +27,12 @@ def test_a_tall_block_does_not_say_how_common_it_is():
     share = {f: sum(k["share"] for k in few if k["family"] == f) for f in ("old", "grand")}
     assert abs(share["old"] - 8 / 9) < 1e-6 and abs(share["grand"] - 1 / 9) < 1e-6
     assert "tall" not in few[0]
+
+
+def test_an_island_of_cubes_has_no_third_floor():
+    house = lambda floors, share, use="house": dict(where="street", use=use, family="cyclades", floors=floors, share=share)
+    held = [house(1, .1) for _ in range(4)] + [house(2, .1) for _ in range(3)] + [house(3, .1) for _ in range(2)] + [house(3, .1, "church")]
+    out = kits._low([dict(q) for q in held])
+    assert max(q["floors"] for q in out if q["use"] == "house") == 2 and len(out) == 8
+    assert abs(sum(q["share"] for q in out) - 1) < 1e-9
+    assert kits._low(held[5:]) == held[5:]  # too few would be left

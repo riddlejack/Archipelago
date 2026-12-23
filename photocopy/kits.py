@@ -268,8 +268,17 @@ ROWS = {"rowhouse brick", "tenement", "brownstone", "creole house", "sf edwardia
 def _detached(held: list[dict]) -> list[dict]:
     """A suburb's houses, without those that nobody builds with a garden all round, unless there is hardly anything else."""
     out = [q for q in held if not (q["where"] in ("street", "country") and (q["family"] in ROWS or q["use"] == "flats" or q["floors"] > 3))]
-    if sum(q["where"] == "street" for q in out) < 6:
-        return held
+    return held if sum(q["where"] == "street" for q in out) < 6 else _shared(out)
+
+
+def _low(held: list[dict]) -> list[dict]:
+    """An island's cubes: one floor or two, and the third is the neighbour's further up the hill."""
+    out = [q for q in held if q["floors"] < 3 or q["use"] not in ("house", "shop", "flats")]
+    return held if sum(q["use"] == "house" for q in out) < 6 else _shared(out)
+
+
+def _shared(out: list[dict]) -> list[dict]:
+    """With the shares of each part of a town making one again."""
     for part in {q["where"] for q in out}:
         total = sum(q["share"] for q in out if q["where"] == part)
         for q in out:
@@ -417,6 +426,8 @@ def harvest(world, name: str | None = None, kind: str | None = None) -> dict:
     eco = ecoregions.at(*at)[0]
     if kind == "suburb":
         held = _detached(held)
+    if held and _habit(doc["place"].get("cc"), doc["place"].get("rc"), *at)[0] == "cyclades":
+        held = _low(held)
     kit = dict(kit=KIT, id=name or ident(doc["place"], *at), at=list(at), cc=doc["place"].get("cc"), rc=doc["place"].get("rc"), eco=ecoregions.regions().index(eco), biome=eco.biome, kind=kind,
                place={k: doc["place"][k] for k in ("locality", "region", "country") if k in doc["place"]}, month=int(doc["time"]["utc"][5:7]), doc=said, paving=paving(w), sections=sections(w), trees=trees(w),
                rock={k: doc["cliffs"][k] for k in ("kind", "coat", "bedded", "weak") if k in doc["cliffs"]} if doc.get("cliffs") else None, houses=held, shops=[dict(k=s["k"], c=s["c"]) for s in doc.get("buildings", {}).get("shops", [])[:40]], ground=ground(w),
