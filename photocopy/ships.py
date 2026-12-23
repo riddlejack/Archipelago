@@ -2,7 +2,7 @@
 
 A ship is known by its name and its shape, long and drawn to a point. Where people have mapped it in parts, its houses, funnels, guns
 and masts are the map's; where there is only an outline it gets what a ship of that length has. Hull, deck, boot top, portholes and
-rails are made here. They go into the kit with the bridges, as painted steel."""
+rails are made here. They go into the kit with the bridges, as painted steel. Warships under steam have a yard of their own: warship.py."""
 
 from __future__ import annotations
 
@@ -13,11 +13,14 @@ import numpy as np
 import shapely
 
 from . import kit as K
+from . import warship
 from .buildings import ACCENT, BLANK, IRON, TRIM, triangles
 
 NAMED = re.compile(r"^(?:HMS|HMCS|HMAS|HMNZS|USS|USCGC|USNS|S\.?S|RMS|M\.?S|M\.?V|M/S|S/S|MY|RRS|TSS|PS|TS|SV|HNLMS|Hr\.? ?Ms\.?|ORP|ARA|BAP|INS|TCG|HDMS|HSwMS|HNoMS|LV|ROKS|KRI|BRP)\b\.? ?[A-Z]", re.U)
 KNOWN = re.compile(r"\b(?:museum ship|battleship|cutty sark|götheborg|viking \(ship\)|museumsschiff|navire|af chapman|passat|peking|gorch fock|vasa|star of india|balclutha|aurora \(cruiser\)|hikawa maru|nippon maru|queen mary|rickmer rickmers|cap san diego)\b", re.I)
 WAR = re.compile(r"^(?:HMS|HMCS|HMAS|HMNZS|USS|ORP|ARA|BAP|INS|TCG|HDMS|HSwMS|HNoMS|HNLMS|ROKS|KRI|BRP)\b")
+
+NAVAL = re.compile(r"\b(?:battleship|cruiser|destroyer|submarine)\b", re.I)
 
 
 def _sides(poly) -> tuple[np.ndarray, float, float]:
@@ -150,6 +153,8 @@ def raise_ship(s: dict) -> K.Kit:
     p, poly, at = s["p"], s["g"], s["at"]
     name = str(p.get("name") or (p.get("names") or {}).get("primary") or "")
     war = bool(WAR.search(name))
+    if (war or NAVAL.search(name)) and (H := warship.raise_warship(s, name)):
+        return H
     grey = _plain(s["colour"]) if s["colour"] else ("#8b969c" if war else "#23282d")
     house = grey if s["colour"] else ("#8b969c" if war else "#e9e7df")
     H = K.Kit({BLANK: (K.METAL, grey, 0), ACCENT: (K.METAL, house, 0), TRIM: (K.WOOD, "#9a8f7c", 0), IRON: (K.METAL, "#1d1f22", 0)})
