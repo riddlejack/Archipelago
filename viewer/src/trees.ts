@@ -29,6 +29,8 @@ type N = any;
 const VARS = 3; // specimens of each species
 const ROWS = VARS + 1; // and a grove of them, which stands for a piece of far wood
 const WIDE = 1024, FACTS = 6, MANY = 80, HEAD = FACTS * MANY; // the texture of grown wood: a row of facts per species, then the specimens
+/** how the texture of grown wood is laid out, for whoever takes it out of here (take.ts, photocopy/grove.py) */
+export const GROWN = { cards: CARDS, rings: RINGS, limbs: LIMBS, along: LRINGS, facts: FACTS, head: HEAD, rows: ROWS };
 const TILE = 160; // metres of ground looked over at once
 const MOST = 330_000; // trees, once the far records are parted
 const PER = 1023; // trees along a row of the texture of trees, three texels each
@@ -243,9 +245,9 @@ export class Trees {
   }
 
   /** Bark: rgb its colour, a how far it stands out. `run`: metres along, radius, times the pattern goes round; `y`: share of the tree's height. */
-  private barkSkin(slot: N, run: N, y: N): N {
-    const s = int(slot.add(0.5)).div(ROWS).mul(FACTS), light = varying(this.at(s.add(1))), dark = varying(this.at(s.add(2)));
-    const skin = light.w, ang = uv().x.mul(run.z), up = run.x, look = (u: number, v: number) => texture(noiseTexture(), vec2(ang.mul(u), up.mul(v)));
+  private barkSkin(slot: N, run: N, y: N, round?: N): N {
+    const s = int(slot.add(0.5)).div(ROWS).mul(FACTS), at = (k: number) => (round === undefined ? varying(this.at(s.add(k))) : this.at(s.add(k))), light = at(1), dark = at(2);
+    const skin = light.w, ang = (round ?? uv().x).mul(run.z), up = run.x, look = (u: number, v: number) => texture(noiseTexture(), vec2(ang.mul(u), up.mul(v)));
     // furrows run up the trunk, broken here and there; plates are as wide as tall; smooth bark is scarred across
     const furrow = look(1, 0.20).g.mul(0.66).add(look(1, 0.42).b.mul(0.34)), plate = look(0.5, 0.5).g.mul(0.6).add(look(1.0, 1.1).b.mul(0.4));
     const rough = smoothstep(0.30, 0.72, mix(furrow, plate, clamp(skin.sub(1), 0, 1)));

@@ -10,6 +10,7 @@ import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import type { App } from './app';
 import { aim } from './photo';
+import { GROWN } from './trees';
 import { float, int, ivec2, instanceIndex, mrt, normalWorld, positionWorld, textureLoad, uniform, varying, vec4 } from './nodes';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -18,10 +19,14 @@ const { vertexIndex, diffuseColor, roughness, metalness, emissive } = TSL as N;
 
 /** How a mesh is taken: `paint` one colour a corner, for small round things; `sheet` drawn into a picture; `cut` the same, with holes in it. */
 type Way = 'paint' | 'sheet' | 'cut';
+type V3 = [number, number, number];
 interface Piece { id: number; name: string; way: Way; mesh: THREE.Mesh; geometry: THREE.BufferGeometry; index: Uint32Array; instances: number; plan?: THREE.DataTexture }
 interface Plan { pages: { cut: boolean; size: number }[]; pieces: { id: number; pages: number[] }[]; ground: { file: string; cx: number; cz: number; half: number; size: number }[]; sky: number }
 
 const WIDE = 4096;
+/** small things with a pattern on them that is finer than their corners */
+const PATTERNED = /panel|heater|awning|board|windowUnit|fanUnit/;
+const BARK = 6; // metres of trunk in one picture
 
 async function post(path: string, body: BodyInit): Promise<Response> {
   const r = await fetch(`take/${path}`, { method: 'POST', body });
@@ -81,7 +86,7 @@ export class Taker {
         const m = o as THREE.Mesh, g = m.geometry as THREE.InstancedBufferGeometry, mat = m.material as THREE.Material;
         if (m.isMesh && o.layers.isEnabled(0) && (g.instanceCount === undefined || g.instanceCount > 0) && mat.blending !== THREE.AdditiveBlending) {
           const basic = mat.type === 'MeshBasicNodeMaterial'; // glows, soft shadows and the like, which every program makes for itself
-          const w: Way = mat.transparent || mat.alphaTest > 0 ? 'cut' : way === 'cut' ? 'paint' : way;
+          const w: Way = mat.transparent || mat.alphaTest > 0 ? 'cut' : way === 'cut' ? 'paint' : PATTERNED.test(o.name) ? 'sheet' : way;
           if (!basic) this.add(name + (o.name ? `, ${o.name}` : ''), w, m, g);
         }
         for (const c of o.children) walk(c);
@@ -105,7 +110,7 @@ export class Taker {
   private pick(g: THREE.BufferGeometry, which: Uint32Array, instances: number): THREE.BufferGeometry {
     const out = (g as THREE.InstancedBufferGeometry).isInstancedBufferGeometry ? new THREE.InstancedBufferGeometry() : new THREE.BufferGeometry();
     for (const [k, a] of Object.entries(g.attributes)) {
-      if ((a as THREE.InstancedBufferAttribute).isInstancedBufferAttribute) { out.setAttribute(k, a); continue; }
+      if ((a as THREE.InstancedBufferAttribute).isInstancedBufferAttribute || (a as N).data?.isInstancedInterleavedBuffer) { out.setAttribute(k, a); continue; }
       const b = a as THREE.BufferAttribute, n = b.itemSize, to = new (b.array.constructor as Float32ArrayConstructor)(which.length * n);
       if ((a as unknown as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute) {
         const q = a as unknown as THREE.InterleavedBufferAttribute, s = q.data.stride, src = q.data.array;
@@ -198,7 +203,6 @@ export class Taker {
       const id = int(instanceIndex).mul(corners).add(int(vertexIndex)).toVar(), c = textureLoad(p.plan, ivec2(id.mod(WIDE), id.div(WIDE)), int(0)).toVar();
       const on = c.z.sub(k).abs().lessThan(0.5);
       const vertex = vec4(c.x.mul(2).sub(1), c.y.mul(2).sub(1).mul(this.flip ? 1 : -1), on.select(float(0), float(2)), 1);
-      facing.now = c.w;
       const shine = uniform(this.app.sky.exposure as number);
       const mat = this.strip(p.mesh.material as THREE.Material, vertex, mrt({
         colour: vec4(diffuseColor.rgb.max(0).pow(1 / 2.2), page.cut ? diffuseColor.a : 1), way: vec4(normalWorld.mul(0.5).add(0.5), 1), stuff: vec4(1, roughness, metalness, 1), glow: vec4(emissive.mul(shine).max(0).pow(1 / 2.2), 1),
@@ -243,6 +247,30 @@ export class Taker {
     for (const m of mats) m.dispose();
   }
 
+  /** The trees as numbers: where each stands and its colour, how each specimen is grown, the pictures of its twigs, and its bark laid flat. */
+  private async trees(): Promise<void> {
+    const t = this.app.trees as N;
+    if (!t.count) return;
+    const S = t.sheet, kinds = t.present.length, wide = 256, tall = 1024;
+    const about = { count: t.count, kinds: t.present.map((k: number) => t.sorts[k].name ?? `tree ${k}`), sheet: [S.colour.image.width, S.colour.image.height], facts: [S.facts.image.width, S.facts.image.height], cols: S.cols, rows: S.rows, atlas: [t.atlas.width, t.atlas.height], tall: t.tall, bark: [wide, tall, BARK], grown: GROWN };
+    await post('trees?part=about', JSON.stringify(about));
+    const send = (part: string, a: ArrayBufferView) => post(`trees?part=${part}`, a as never);
+    await send('stand', (t.data as Float32Array).subarray(0, t.count * 12));
+    await send('wood', t.wood.image.data);
+    await send('sheet', S.colour.image.data);
+    await send('facts', S.facts.image.data);
+    await send('atlas', await this.read(t.atlas, 0));
+    const film = this.target(wide * kinds, tall, 1, THREE.UnsignedByteType, ['output']), m = new THREE.MeshBasicNodeMaterial({ depthTest: false, depthWrite: false, fog: false, blending: THREE.NoBlending });
+    // one strip a kind, once round the trunk and BARK metres of it
+    const at = (TSL.uv() as N).mul(TSL.vec2(kinds, 1)), skin = t.barkSkin(float(at.x.floor()).mul(4), TSL.vec3(at.y.mul(BARK), 0.2, 2), float(0.5), at.x.fract());
+    m.colorNode = vec4(skin.rgb.max(0).pow(1 / 2.2), skin.a);
+    const o = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m), c = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 2);
+    c.position.z = 1;
+    await this.draw([o], film, c);
+    await send('bark', await this.read(film, 0));
+    film.dispose();
+  }
+
   /** The whole sky as light, without the sun's own disc: twice as wide as high, north in the middle. */
   private async sky(h: number): Promise<void> {
     const s = this.app.sky, t = this.target(h * 2, h, 1, THREE.FloatType, ['output']), m = new THREE.MeshBasicNodeMaterial({ depthTest: false, depthWrite: false, fog: false }), disc = (s as N).showDisc;
@@ -253,21 +281,24 @@ export class Taker {
     if (disc) disc.value = 0;
     await this.draw([o], t, c);
     if (disc) disc.value = was;
-    await post(`sky?height=${h}&exposure=${s.exposure}&sun=${[s.key.value ?? s.key].flat().map((q: N) => (q.toArray ? q.toArray().join(',') : q))}`, (await this.read(t, 0)) as never);
+const sun = s.sun, light = sun.color.toArray().map((v) => v * sun.intensity), from = sun.position.clone().normalize().toArray();
+    await post(`sky?height=${h}&exposure=${s.exposure}&sun=${light.join()}&from=${from.join()}&air=${[(s as N).extAir, (s as N).extHaze].map((q: N) => q.value.toArray().join()).join()}`, (await this.read(t, 0)) as never);
     t.dispose();
   }
 
   async all(): Promise<string> {
-    const a = this.app, d = a.doc.photos[0], look = await (await fetch('take/ask')).json() as { eye?: [number, number, number] };
-    if (d) await a.stand(d); else aim(a.camera, { position: look.eye ?? [0, a.terrain.height(0, 0) + 1.7, 0], yaw: a.doc.look ?? 0, pitch: 0, roll: 0, vfov: 50 });
-    await a.steady(); // everything that is made on first sight is made
-    const at = look.eye ?? (a.camera.position.toArray() as [number, number, number]);
+    const a = this.app, d = a.doc.photos[0], look = await (await fetch('take/ask')).json() as { eye?: V3 };
+    const p = d?.pose.position ?? look.eye ?? [0, a.terrain.height(0, 0) + 1.7, 0];
+    aim(a.camera, { position: p, yaw: d?.pose.yaw ?? a.doc.look ?? 0, pitch: 0, roll: 0, vfov: 50 });
+    a.prepare(a.camera); // the sky and its light; a photo's own colours stay out of it, and nothing is drawn, for none of that is wanted
+    const at: V3 = look.eye ?? p;
     await this.gather(at);
     this.collect();
     for (const p of this.pieces) await this.corners(p);
     const plan = (await (await post('plan', JSON.stringify({ eye: at }))).json()) as Plan;
     for (let k = 0; k < plan.pages.length; k++) await this.sheet(k, plan.pages[k], plan);
     for (let i = 0; i < plan.ground.length; i++) await this.ground(plan.ground[i], i);
+    await this.trees();
     if (plan.sky) await this.sky(plan.sky);
     await post('done', '');
     return `${this.pieces.length} pieces, ${plan.pages.length} sheets`;
@@ -275,7 +306,6 @@ export class Taker {
 }
 
 /** A direction in one number: which of 1024 by 1024 steps it is on an octahedron laid flat. */
-const facing: { now: N } = { now: null };
 function unfold(w: N, i: number): N {
   const x = w.mod(1024).div(1023).mul(2).sub(1), y = w.div(1024).floor().div(1023).mul(2).sub(1), up = float(1).sub(x.abs()).sub(y.abs()), t = up.negate().max(0);
   const v = TSL.vec3(x.sub(x.greaterThanEqual(0).select(t, t.negate())), up, y.sub(y.greaterThanEqual(0).select(t, t.negate()))).normalize();

@@ -1,10 +1,20 @@
 """Open a Photocopy GLB in Blender, ready to render.
 
     blender --python open_in_blender.py -- place.glb
+    blender -b --python open_in_blender.py -- place.glb --save place.blend --still place.jpg --film place.mp4
 
 or open this file in Blender's Scripting tab and run it with the GLB beside it. It imports the place, puts the photo
 behind the camera that took it (look through the camera and slide its opacity: the place lies under it line for line),
-sets the render to the photo's shape, and lights the sky from where the sun stood. Needs nothing but Blender 3.6 or later.
+sets the render to the photo's shape, and lights it with the sun and the sky of that hour. It puts air between things,
+so that far hills go pale, light through the leaves, and waves on the water. A second camera, "Film", starts from
+the photo's own frame, rises and flies round: press space to play it, Ctrl+F12 to render it.
+
+    --save FILE.blend   keep the scene, everything packed inside
+    --still FILE.jpg    render the photo's view          --film FILE.mp4   render the flight
+    --seconds 10        how long the flight is           --size 1920       how wide a picture is
+    --samples 64        how clean                        --engine cycles   or eevee, which is faster and plainer
+
+Needs nothing but Blender 4.2 or later.
 """
 
 import json
@@ -14,17 +24,25 @@ import sys
 from pathlib import Path
 
 import bpy
+from mathutils import Euler, Vector
 
 
-def find() -> Path:
-    given = [a for a in (sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []) if a.lower().endswith(".glb")]
-    if given:
-        return Path(given[0]).resolve()
+def given() -> tuple[Path, dict]:
+    args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    how, files = {}, []
+    while args:
+        a = args.pop(0)
+        if a.startswith("--"):
+            how[a[2:]] = args.pop(0) if args else ""
+        else:
+            files.append(a)
+    if files:
+        return Path(files[0]).resolve(), how
     here = Path(bpy.path.abspath(bpy.context.space_data.text.filepath) if getattr(bpy.context, "space_data", None) and getattr(bpy.context.space_data, "text", None) else __file__).parent
     found = sorted(here.glob("*.glb"), key=lambda f: -f.stat().st_mtime)
     if not found:
         raise SystemExit("no .glb beside this script; pass one after --")
-    return found[0]
+    return found[0], how
 
 
 def read(path: Path):
@@ -33,19 +51,91 @@ def read(path: Path):
     return json.loads(raw[20:20 + n]), raw[28 + n:]
 
 
-def photo(doc, data, index: int):
-    """One of the GLB's pictures as a Blender image, packed into the .blend."""
-    im = doc["images"][index]
-    v = doc["bufferViews"][im["bufferView"]]
+def inside(doc, data, view: int, name: str):
+    """A picture out of the GLB as a Blender image, packed into the .blend."""
+    v = doc["bufferViews"][view]
     a = v.get("byteOffset", 0)
-    f = Path(bpy.app.tempdir) / f"{im['name']}{'.png' if 'png' in im['mimeType'] else '.jpg'}"
+    f = Path(bpy.app.tempdir) / name
     f.write_bytes(data[a:a + v["byteLength"]])
     out = bpy.data.images.load(str(f))
     out.pack()
     return out
 
 
-def sky(world_extras):
+def photo(doc, data, index: int):
+    im = doc["images"][index]
+    return inside(doc, data, im["bufferView"], f"{im['name']}{'.png' if 'png' in im['mimeType'] else '.jpg'}")
+
+
+def link(t, a, out, b, to):
+    t.links.new(a.outputs[out], b.inputs[to])
+
+
+def sums(t, op: str, *values, clamp=False):
+    """A maths node; values are numbers or (node, output)."""
+    n = t.nodes.new("ShaderNodeMath")
+    n.operation, n.use_clamp = op, clamp
+    for i, v in enumerate(values):
+        if isinstance(v, tuple):
+            t.links.new(v[0].outputs[v[1]], n.inputs[i])
+        else:
+            n.inputs[i].default_value = v
+    return n
+
+
+# ------------------------------------------------------------------------------------------------ light
+
+def sky_of_its_own(light, image):
+    """The very sky the viewer draws, and its sun, in the viewer's units, which are Blender's."""
+    w = bpy.data.worlds.new("Sky")
+    bpy.context.scene.world = w
+    w.use_nodes = True
+    t, back = w.node_tree, next(n for n in w.node_tree.nodes if n.type == "BACKGROUND")
+    e, m, c = t.nodes.new("ShaderNodeTexEnvironment"), t.nodes.new("ShaderNodeMapping"), t.nodes.new("ShaderNodeTexCoord")
+    e.image = image
+    m.inputs["Rotation"].default_value = (0, 0, math.radians(-90))  # north in the middle of the picture
+    link(t, c, "Generated", m, "Vector")
+    link(t, m, "Vector", e, "Vector")
+    link(t, e, "Color", back, "Color")
+    s = max(max(light["sun"]), 1e-6)
+    for o in bpy.context.scene.objects:
+        if o.type == "LIGHT" and o.data.type == "SUN":
+            o.data.color, o.data.energy, o.data.angle = [v / s for v in light["sun"]], s, math.radians(0.53)
+            x, y, z = light["way"]
+            o.rotation_mode = "QUATERNION"
+            o.rotation_quaternion = Vector((x, -z, y)).to_track_quat("Z", "Y")
+            o.parent = None
+    develop(light["exposure"])
+
+
+def develop(exposure: float):
+    """The viewer's own film: light and colour go in step, and only near white does it bend."""
+    v, most, knee = bpy.context.scene.view_settings, 6.0, 0.68
+    try:
+        v.view_transform = "Standard"
+        v.use_curve_mapping = True
+        m = v.curve_mapping
+        m.black_level, m.white_level = (0, 0, 0), [most / exposure] * 3
+        m.use_clip = False
+        c = m.curves[3]
+
+        def seen(x):
+            p = x - (x - 12.5 * x * x if x < 0.04 else 0.02)
+            return p if p < knee else 1 - (1 - knee) ** 2 / (p + 1 - 2 * knee)
+        at = [0, 0.02, 0.04, 0.35, 0.7, 0.8, 0.95, 1.2, 1.6, 2.3, 3.5, most]
+        c.points[0].location, c.points[-1].location = (0, 0), (1, seen(most))
+        for x in at[1:-1]:
+            c.points.new(x / most, seen(x))
+        for p in c.points:
+            p.handle_type = "VECTOR"
+        m.update()
+    except (AttributeError, TypeError, RuntimeError):
+        v.view_transform = "Khronos PBR Neutral"
+        v.exposure = math.log2(exposure)
+
+
+def plain_sky(world_extras):
+    """For a file without the viewer's sky in it: Blender's own, with the sun where it stood."""
     s = world_extras.get("sun") or {}
     if s.get("alt", -9) < -2:
         return
@@ -65,10 +155,245 @@ def sky(world_extras):
     n.sun_rotation = math.radians(s["az"])
     t.links.new(n.outputs[0], out.inputs["Color"])
     out.inputs["Strength"].default_value = 0.14
+    for look in ("AgX", "Filmic"):
+        try:
+            bpy.context.scene.view_settings.view_transform = look
+            break
+        except TypeError:
+            continue
+    bpy.context.scene.view_settings.exposure = 0.8
+
+
+def air(light, image):
+    """A node that lays the air between the camera and what it sees over a surface: far things take on the colour of the horizon."""
+    g = bpy.data.node_groups.new("Air", "ShaderNodeTree")
+    g.interface.new_socket("Shader", in_out="INPUT", socket_type="NodeSocketShader")
+    g.interface.new_socket("Shader", in_out="OUTPUT", socket_type="NodeSocketShader")
+    N = g.nodes.new
+    a, z = N("NodeGroupInput"), N("NodeGroupOutput")
+    cam, path, geo = N("ShaderNodeCameraData"), N("ShaderNodeLightPath"), N("ShaderNodeNewGeometry")
+    # the air thins as one climbs, and haze much the faster: the mean of the two ends will do
+    here, eye = N("ShaderNodeSeparateXYZ"), N("ShaderNodeSeparateXYZ")
+    link(g, geo, "Position", here, 0)
+    back = N("ShaderNodeVectorMath")
+    back.operation = "MULTIPLY_ADD"
+    link(g, geo, "Incoming", back, 0)
+    link(g, geo, "Position", back, 2)
+    g.links.new(cam.outputs["View Distance"], back.inputs[1])
+    link(g, back, 0, eye, 0)
+    whole = None
+    for much, high in ((light["air"], 8000.0), (light["haze"], 1200.0)):
+        ends = [sums(g, "EXPONENT", (sums(g, "MULTIPLY", (sums(g, "MAXIMUM", (p, "Z"), -200.0), 0), -1 / high), 0)) for p in (here, eye)]
+        m = sums(g, "MULTIPLY", (sums(g, "ADD", (ends[0], 0), (ends[1], 0)), 0), much / 2)
+        whole = m if whole is None else sums(g, "ADD", (whole, 0), (m, 0))
+    left = sums(g, "EXPONENT", (sums(g, "MULTIPLY", (sums(g, "MULTIPLY", (whole, 0), (cam, "View Distance")), 0), -1.0), 0))
+    veil = sums(g, "MULTIPLY", (sums(g, "SUBTRACT", 1.0, (left, 0)), 0), (path, "Is Camera Ray"))
+    # its colour: the sky just over the horizon, the way one looks
+    look, flat, turn, e = N("ShaderNodeSeparateXYZ"), N("ShaderNodeCombineXYZ"), N("ShaderNodeMapping"), N("ShaderNodeTexEnvironment")
+    link(g, geo, "Incoming", look, 0)
+    for axis in "XY":
+        g.links.new(sums(g, "MULTIPLY", (look, axis), -1.0).outputs[0], flat.inputs[axis])
+    flat.inputs["Z"].default_value = 0.03
+    turn.inputs["Rotation"].default_value = (0, 0, math.radians(-90))
+    e.image = image
+    link(g, flat, 0, turn, "Vector")
+    link(g, turn, "Vector", e, "Vector")
+    glow, mix = N("ShaderNodeEmission"), N("ShaderNodeMixShader")
+    link(g, e, "Color", glow, "Color")
+    link(g, veil, 0, mix, 0)
+    link(g, a, 0, mix, 1)
+    link(g, glow, 0, mix, 2)
+    link(g, mix, 0, z, 0)
+    return g
+
+
+# ------------------------------------------------------------------------------------------------ what things are made of
+
+def leaves(t, bsdf):
+    """Light comes through leaves, and their two sides are one."""
+    N = t.nodes.new
+    geo, turn = N("ShaderNodeNewGeometry"), N("ShaderNodeVectorMath")
+    turn.operation = "SCALE"
+    # which way a leaf is lit follows the crown it grows in; seen from behind Blender would turn that about
+    side = sums(t, "SUBTRACT", 1.0, (sums(t, "MULTIPLY", (geo, "Backfacing"), 2.0), 0))
+    given_ = bsdf.inputs["Normal"].links[0].from_socket if bsdf.inputs["Normal"].links else geo.outputs["Normal"]
+    t.links.new(given_, turn.inputs[0])
+    link(t, side, 0, turn, "Scale")
+    t.links.new(turn.outputs[0], bsdf.inputs["Normal"])
+    through, bright, add = N("ShaderNodeBsdfTranslucent"), N("ShaderNodeHueSaturation"), N("ShaderNodeMixShader")
+    bright.inputs["Value"].default_value, bright.inputs["Saturation"].default_value = 1.5, 1.15
+    if bsdf.inputs["Base Color"].links:
+        t.links.new(bsdf.inputs["Base Color"].links[0].from_socket, bright.inputs["Color"])
+    link(t, bright, 0, through, "Color")
+    t.links.new(turn.outputs[0], through.inputs["Normal"])
+    clear, cut = N("ShaderNodeBsdfTransparent"), N("ShaderNodeMixShader")
+    add.inputs[0].default_value = 0.35
+    alpha = bsdf.inputs["Alpha"].links[0].from_socket if bsdf.inputs["Alpha"].links else None
+    if alpha:
+        for l in list(bsdf.inputs["Alpha"].links):
+            t.links.remove(l)
+        bsdf.inputs["Alpha"].default_value = 1
+        t.links.new(alpha, cut.inputs[0])
+    else:
+        cut.inputs[0].default_value = 1
+    link(t, bsdf, 0, add, 1)
+    link(t, through, 0, add, 2)
+    link(t, clear, 0, cut, 1)
+    link(t, add, 0, cut, 2)
+    return cut
+
+
+def water(t, bsdf):
+    """Small waves that move with the frame."""
+    N = t.nodes.new
+    geo, last = N("ShaderNodeNewGeometry"), None
+    bsdf.inputs["Roughness"].default_value = 0.04
+    bsdf.inputs["IOR"].default_value = 1.333
+    for size, high, speed in ((0.09, 0.22, 0.20), (0.45, 0.07, 0.35), (2.3, 0.018, 0.6)):
+        n, b = N("ShaderNodeTexNoise"), N("ShaderNodeBump")
+        n.noise_dimensions = "4D"
+        n.inputs["Scale"].default_value, n.inputs["Detail"].default_value = size, 2
+        t.links.new(geo.outputs["Position"], n.inputs["Vector"])
+        d = n.inputs["W"].driver_add("default_value").driver
+        d.expression = f"frame/24*{speed}"
+        b.inputs["Distance"].default_value = high
+        b.inputs["Strength"].default_value = 0.6
+        link(t, n, 0, b, "Height")
+        if last:
+            link(t, last, 0, b, "Normal")
+        last = b
+    link(t, last, 0, bsdf, "Normal")
+
+
+def materials(light, veil):
+    for m in bpy.data.materials:
+        t = m.node_tree
+        if not t:
+            continue
+        out = next((n for n in t.nodes if n.type == "OUTPUT_MATERIAL"), None)
+        bsdf = next((n for n in t.nodes if n.type == "BSDF_PRINCIPLED"), None)
+        if not out or not out.inputs[0].links:
+            continue
+        end = out.inputs[0].links[0].from_socket
+        if bsdf:
+            if light and (bsdf.inputs["Emission Color"].links or max(bsdf.inputs["Emission Color"].default_value[:3]) > 0):
+                bsdf.inputs["Emission Strength"].default_value /= light["exposure"]  # lamps are as bright in the picture as in the viewer
+            if m.name.startswith(("Leaves", "Trees far off")):
+                end = leaves(t, bsdf).outputs[0]
+            if m.name.startswith("Water"):
+                water(t, bsdf)
+            if veil:
+                a = t.nodes.new("ShaderNodeGroup")
+                a.node_tree = veil
+                t.links.new(end, a.inputs[0])
+                end = a.outputs[0]
+            t.links.new(end, out.inputs[0])
+        elif light:  # a photo's own people: as bright as they are in the photo, whatever the light
+            for n in t.nodes:
+                if n.type == "EMISSION":
+                    n.inputs["Strength"].default_value = 1 / light["exposure"]
+                elif n.type == "BACKGROUND":
+                    n.inputs["Strength"].default_value = 1 / light["exposure"]
+
+
+# ------------------------------------------------------------------------------------------------ cameras
+
+def film(first, seconds: float):
+    """A flight that starts from the photo's own frame, rises, and turns round what the photo looks at."""
+    scene = bpy.context.scene
+    bpy.context.view_layer.update()
+    seen = bpy.context.evaluated_depsgraph_get()
+    c = first.data.copy()
+    c.name = "Film"
+    c.show_background_images = False
+    o = bpy.data.objects.new("Film", c)
+    scene.collection.objects.link(o)
+    start, turn = first.matrix_world.translation.copy(), first.matrix_world.to_quaternion()
+    ahead = turn @ Vector((0, 0, -1))
+    level = Vector((ahead.x, ahead.y, 0)).normalized() if abs(ahead.z) < 0.98 else Vector((0, 1, 0))
+
+    def hit(at, way, far=1e5):
+        ok, where, *_ = scene.ray_cast(seen, at, way, distance=far)
+        return where if ok else None
+    looked = hit(start + level * 0.5, (level + Vector((0, 0, -0.06))).normalized())
+    away = min(max((looked - start).length if looked else 300.0, 60.0), 450.0)
+    middle = start + level * away
+    ground = hit(Vector((middle.x, middle.y, start.z + 3000)), Vector((0, 0, -1)))
+    middle.z = ground.z + 2 if ground else start.z
+    n, last = max(int(seconds * 24), 2), None
+    scene.frame_start, scene.frame_end, scene.render.fps = 1, n, 24
+    o.rotation_mode = "QUATERNION"
+    ease = lambda t: t * t * (3 - 2 * t)  # noqa: E731
+    for f in range(0, n + 1, 6):
+        t = f / n
+        rise, round_ = ease(min(t / 0.7, 1)), ease(t) * math.radians(80)
+        arm = start - middle
+        arm.z = 0
+        arm = Euler((0, 0, round_)).to_matrix() @ arm
+        at = middle + arm * (1 - 0.15 * rise)
+        at.z = start.z + away * 0.30 * rise
+        under = hit(Vector((at.x, at.y, at.z + 3000)), Vector((0, 0, -1)))
+        if under and t > 0:
+            at.z = max(at.z, under.z + min(12.0, 12.0 * t * 6))
+        o.location = at
+        q = turn.slerp((middle - at).to_track_quat("-Z", "Y"), ease(min(t / 0.45, 1)))
+        if last:
+            q.make_compatible(last)
+        last = q.copy()
+        o.rotation_quaternion = q
+        o.keyframe_insert("location", frame=f + 1)
+        o.keyframe_insert("rotation_quaternion", frame=f + 1)
+    # a lens bent to one side for the photo comes straight as the flight begins
+    if c.shift_x or c.shift_y:
+        for f, k in ((1, 1.0), (n // 3 + 1, 0.0)):
+            c.shift_x, c.shift_y = first.data.shift_x * k, first.data.shift_y * k
+            c.keyframe_insert("shift_x", frame=f)
+            c.keyframe_insert("shift_y", frame=f)
+    scene.frame_set(1)
+    return o
+
+
+def render(how, first, flight):
+    scene, r = bpy.context.scene, bpy.context.scene.render
+    eevee = how.get("engine", "cycles").lower() == "eevee"
+    if eevee:
+        for name in ("BLENDER_EEVEE_NEXT", "BLENDER_EEVEE"):
+            try:
+                r.engine = name
+                break
+            except TypeError:
+                continue
+        scene.eevee.taa_render_samples = int(how.get("samples", 64))
+    else:
+        r.engine = "CYCLES"
+        scene.cycles.samples, scene.cycles.use_denoising = int(how.get("samples", 64)), True
+        scene.cycles.max_bounces, scene.cycles.transparent_max_bounces = 6, 24
+        r.use_persistent_data = True  # the place stands still, so a film need not load it for every frame
+    if "size" in how:
+        w = int(how["size"])
+        r.resolution_y, r.resolution_x = round(r.resolution_y * w / r.resolution_x / 2) * 2, w // 2 * 2
+    if "still" in how:
+        scene.camera = first
+        r.image_settings.file_format = "PNG" if how["still"].lower().endswith(".png") else "JPEG"
+        r.image_settings.quality = 93
+        r.filepath = str(Path(how["still"]).resolve())
+        bpy.ops.render.render(write_still=True)
+    if "film" in how:
+        scene.camera = flight
+        try:
+            if hasattr(r.image_settings, "media_type"):  # since Blender 5
+                r.image_settings.media_type = "VIDEO"
+            r.image_settings.file_format = "FFMPEG"
+            r.ffmpeg.format, r.ffmpeg.codec, r.ffmpeg.constant_rate_factor = "MPEG4", "H264", "HIGH"
+            r.filepath = str(Path(how["film"]).resolve())
+        except TypeError:  # a Blender built without ffmpeg writes the frames one by one
+            r.image_settings.file_format = "JPEG"
+            r.filepath = str(Path(how["film"]).resolve().with_suffix("")) + "/####"
+        bpy.ops.render.render(animation=True)
 
 
 def main():
-    path = find()
+    path, how = given()
     doc, data = read(path)
     for o in list(bpy.data.objects):
         bpy.data.objects.remove(o)
@@ -93,7 +418,7 @@ def main():
             first = cam
             scene.camera = cam
             k = min(1, 1920 / max(w, h))
-            scene.render.resolution_x, scene.render.resolution_y, scene.render.resolution_percentage = round(w * k), round(h * k), 100
+            scene.render.resolution_x, scene.render.resolution_y, scene.render.resolution_percentage = round(w * k / 2) * 2, round(h * k / 2) * 2, 100
     for o in scene.objects:
         if o.name.startswith("Photo card"):
             o.hide_render = True
@@ -101,14 +426,17 @@ def main():
         if o.type == "EMPTY" and o.parent and o.parent.name.startswith("Names"):
             o.show_name = True
             o.empty_display_size = 40
-    sky(next((n["extras"] for n in doc["nodes"] if n.get("extras", {}).get("photocopy") == "world"), {}))
-    for s in ("AgX", "Filmic"):
-        try:
-            scene.view_settings.view_transform = s
-            break
-        except TypeError:
-            continue
-    scene.view_settings.exposure = 0.8
+    world = next((n["extras"] for n in doc["nodes"] if n.get("extras", {}).get("photocopy") == "world"), {})
+    light = world.get("light")
+    if light:
+        image = inside(doc, data, light["sky"], "sky.hdr")
+        sky_of_its_own(light, image)
+        materials(light, air(light, image) if "air" in light else None)
+    else:
+        plain_sky(world)
+        materials(None, None)
+    flight = film(first, float(how.get("seconds", 10))) if first else None
+    scene.camera = first
     for window in bpy.context.window_manager.windows if bpy.context.window_manager else []:
         for area in window.screen.areas:
             if area.type == "VIEW_3D":
@@ -116,7 +444,11 @@ def main():
                 v.clip_start, v.clip_end = 0.1, 200000
                 v.region_3d.view_perspective = "CAMERA"
                 v.shading.type = "MATERIAL"
-    print(f"{path.name}: {len(cams)} camera(s); press numpad 0 to look through the photo's own")
+                v.shading.use_scene_lights = v.shading.use_scene_world = True
+    print(f"{path.name}: {len(cams)} camera(s) and one for a film; press numpad 0 to look through the photo's own")
+    if "save" in how:
+        bpy.ops.wm.save_as_mainfile(filepath=str(Path(how["save"]).resolve()), compress=True)
+    render(how, first, flight)
 
 
 main()
