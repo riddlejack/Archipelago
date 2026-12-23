@@ -39,7 +39,7 @@ export interface Party {
   stays?(t: number, h: Hands): void;
 }
 
-export interface Look { kin?: KinDoc; child?: boolean; female?: boolean; height?: number; wear?: SpotDoc['wear']; free?: boolean }
+export interface Look { kin?: KinDoc; child?: boolean; female?: boolean; height?: number; wear?: SpotDoc['wear']; free?: boolean; cover?: SpotDoc['cover']; clan?: number; blood?: boolean; kit?: PersonAt['kit']; age?: number }
 
 /** Picks people out of those a place has. */
 export class Cast {
@@ -53,20 +53,20 @@ export class Cast {
   /** Somebody, at rest at the origin until they are moved. */
   one(seed: number, o: Look = {}): PersonAt {
     const kin = o.kin ?? this.kin(seed), child = o.child ?? false, female = o.female ?? hash(seed, 502) < (child ? 0.5 : kin?.women ?? 0.5);
-    return { x: 0, y: 0, z: 0, yaw: 0, speed: 0, phase: 0, seed: 1000 + Math.floor(hash(seed, 503) * 1e6) + this.next++, child, female, kin: kin?.id, wear: o.wear ?? this.spot.wear, free: o.free ?? true, same: true, ...(o.height ? { height: o.height } : {}) };
+    return { x: 0, y: 0, z: 0, yaw: 0, speed: 0, phase: 0, seed: 1000 + Math.floor(hash(seed, 503) * 1e6) + this.next++, child, female, kin: kin?.id, wear: o.wear ?? this.spot.wear, cover: o.cover ?? this.spot.cover, clan: o.clan, blood: o.blood, kit: o.kit, age: o.age, free: o.free ?? true, same: true, ...(o.height ? { height: o.height } : {}) };
   }
   /** Children come with grown-ups: a few who go about together, the grown ones first. `most` is how many there is room for. */
   company(seed: number, most: number, o: Look = {}, alone = 0.35): PersonAt[] {
     const kin = this.kin(seed), young = kin?.ages[0] ?? 0.15, sum = kin ? kin.ages.reduce((a, b) => a + b, 0) || 1 : 1, r = hash(seed, 504);
     if (most < 2 || r < alone) return [this.one(seed, { kin, ...o })];
     if (most > 2 && hash(seed, 505) < Math.min(0.6, (young / sum) * 2.6)) {
-      const both = hash(seed, 506) < 0.6, n = Math.min(most - (both ? 2 : 1), 1 + Math.floor(hash(seed, 507) * 2.4)), l = [this.one(seed, { kin, ...o, female: true })];
-      if (both) l.push(this.one(seed + 1, { kin, ...o, female: false }));
-      for (let i = 0; i < n; i++) l.push(this.one(seed + 2 + i, { kin, ...o, child: true }));
+      const both = hash(seed, 506) < 0.6, n = Math.min(most - (both ? 2 : 1), 1 + Math.floor(hash(seed, 507) * 2.4)), of = { kin, clan: seed, blood: true, ...o }, l = [this.one(seed, { ...of, female: true, age: 26 + hash(seed, 510) * 16 })];
+      if (both) l.push(this.one(seed + 1, { ...of, blood: false, female: false, age: 28 + hash(seed, 510) * 18 }));
+      for (let i = 0; i < n; i++) l.push(this.one(seed + 2 + i, { ...of, child: true }));
       return l;
     }
-    if (most === 2 || r < alone + (1 - alone) * 0.55) return [this.one(seed, { kin, ...o, female: true }), this.one(seed + 1, { kin, ...o, female: hash(seed, 508) < 0.35 })];
-    return Array.from({ length: Math.min(most, 3 + Math.floor(hash(seed, 509) * 3)) }, (_, i) => this.one(seed + i, { kin, ...o }));
+    if (most === 2 || r < alone + (1 - alone) * 0.55) return [this.one(seed, { kin, clan: seed, ...o, female: true }), this.one(seed + 1, { kin, clan: seed, ...o, female: hash(seed, 508) < 0.35 })];
+    return Array.from({ length: Math.min(most, 3 + Math.floor(hash(seed, 509) * 3)) }, (_, i) => this.one(seed + i, { kin, clan: seed, ...o }));
   }
 }
 

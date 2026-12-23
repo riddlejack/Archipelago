@@ -3,10 +3,10 @@
 import * as THREE from 'three/webgpu';
 import { renderGroup, uniform } from './nodes';
 import { ARMS, BONES, FRAMES, IDLES, IDLE_FRAMES, IDLE_SECONDS, TALL, bakePoses, cycleOf, type ArmStyle, type Doable, type IdleStyle } from './person-gait';
-import { buildShapes } from './person-body';
-import { LOOK_TEXELS, person, type Person } from './person-dress';
+import { NAMES, Set as Kind, Shapes } from './person-body';
+import { LOOK_TEXELS, anyplace, person, type Person, type Place, type Wish } from './person-dress';
 import { contactMaterial, personMaterial } from './person-look';
-import type { Style } from './folk';
+import type { Cover, SpotDoc, Style } from './folk';
 import type { Sky } from './sky';
 
 export interface PersonAt {
@@ -25,7 +25,11 @@ export interface PersonAt {
   /** 'photo' is taking a picture; or one of the ways of standing: 'phone', 'pockets', 'talk' ... */
   look?: string;
   /** which of the world's kinds of people they are (folk.ts), and the way of dressing that what they do asks for */
-  kin?: string; wear?: Style;
+  kin?: string; wear?: Style; cover?: Cover;
+  /** whoever has the same number goes about together and is of one kind; of one blood they are a family, and look it */
+  clan?: number; blood?: boolean;
+  /** years, and a side's shirt (person-dress.ts), when they matter */
+  age?: number; kit?: Wish['kit'];
   /** what the whole body does instead of walking or standing about, and how far round it they are (by the clock when left out) */
   act?: Doable; turn?: number;
   /** what they are going over into, where in it, and how far they have got: 0 to 1 */
@@ -41,6 +45,8 @@ const REACH = [18, 70, 250], CAP = [48, 420, 900], SHADOW = 45, MOST = 2048;
 
 interface Level { mesh: THREE.Mesh; geo: THREE.InstancedBufferGeometry; a: Float32Array; b: Float32Array; c: Float32Array; at: THREE.InstancedBufferAttribute[]; n: number; cast: number }
 interface Known { who: Person; row: number; arm: ArmStyle; idle: IdleStyle; walk: number; key: string }
+/** Where in a row (person-dress.ts) the numbers of shapes stand, and which set each is from. */
+const SHAPES: [at: number, set: Kind][] = [[0, Kind.TOP], [3, Kind.HAT], [4, Kind.SHOE], [5, Kind.PROP], [36, Kind.BOTTOM], [37, Kind.DRAPE]];
 /** whom an unchanging person turned out to be */
 const FOUND = Symbol('known');
 type Marked = PersonAt & { [FOUND]?: Known };
@@ -66,11 +72,15 @@ export class People {
   private readonly m = new THREE.Matrix4();
   private readonly ball = new THREE.Sphere(new THREE.Vector3(), 1.3);
 
-  /** warm: 0 deep winter, 1 high summer. */
-  constructor(_sky: Sky, private readonly warm = 0.6) {
+  private readonly shapes: Shapes;
+  readonly place: Place;
+
+  /** `place`: the air and the kinds of people there are (or 0 deep winter .. 1 high summer, and anybody); `spots`: what they may be found doing. */
+  constructor(_sky: Sky, place: Place | number = 0.6, spots: readonly SpotDoc[] = []) {
+    this.place = typeof place === 'number' ? anyplace(place * 34 - 6) : place;
     this.looksTex = new THREE.DataTexture(this.looks, LOOK_TEXELS, MOST, THREE.RGBAFormat, THREE.FloatType);
     this.looksTex.needsUpdate = true;
-    const shapes = buildShapes(), T = { shapes: shapes.texture, poses: this.poses.texture, looks: this.looksTex, clock: this.clock };
+    const shapes = (this.shapes = new Shapes(this.wanted(spots))), T = { shapes: shapes.texture, poses: this.poses.texture, looks: this.looksTex, clock: this.clock };
     this.levels = shapes.levels.map((base, i) => {
       // the middle one is drawn a second time for the near ones' shadows
       const cap = CAP[i] + (i === 1 ? CAP[0] + 200 : 0), geo = new THREE.InstancedBufferGeometry();
@@ -108,13 +118,25 @@ export class People {
     this.group.add(soft);
   }
 
+  /** The shapes a crowd here is likely to have on, those of most of them first. */
+  private wanted(spots: readonly SpotDoc[]): Partial<Record<Kind, number[]>> {
+    const count = new Map<Kind, Map<number, number>>(), see = (w: Wish, n: number, from: number, much: number): void => {
+      for (let i = 0; i < n; i++) { const row = person(from + i * 7, this.place, { ...w, child: i % 8 === 7 }).row; for (const [at, set] of SHAPES) { const m = count.get(set) ?? count.set(set, new Map()).get(set)!; m.set(row[at], (m.get(row[at]) ?? 0) + much); } }
+    };
+    see({}, 240, 1, 1);
+    const seen = new Set<string>();
+    for (const s of spots) { const k = `${s.wear}|${s.cover}|${s.kin}`; if (s.wear && !seen.has(k)) { seen.add(k); see({ kin: s.kin, wear: s.wear, cover: s.cover, free: true }, 24, 5000 + seen.size * 100, 0.7); } }
+    // nothing at all comes first: the shaders know it as nought
+    return Object.fromEntries(SHAPES.map(([, set]) => { const m = count.get(set)!, l = [...m.entries()].sort((a, b) => b[1] - a[1]).map((q) => q[0]); return [set, NAMES[set][0] === 'none' ? [0, ...l.filter((q) => q)] : l]; }));
+  }
+
   /** Somebody in particular, standing. `look: 'photo'` holds a phone up to take a picture. */
   standing(o: { height: number; seed?: number; female?: boolean; look?: string; x?: number; y?: number; z?: number; yaw?: number }): PersonAt {
     return { x: o.x ?? 0, y: o.y ?? 0, z: o.z ?? 0, yaw: o.yaw ?? 0, speed: 0, phase: 0, seed: o.seed ?? 1, height: o.height, female: o.female, look: o.look ?? 'photo' };
   }
 
   /** Who a seed is, before they are placed: how tall, and whether a woman or old. */
-  who(seed: number, wish: { female?: boolean; child?: boolean; look?: string } = {}): Person {
+  who(seed: number, wish: Wish = {}): Person {
     return this.know({ x: 0, y: 0, z: 0, yaw: 0, speed: 0, phase: 0, seed, ...wish }).who;
   }
 
@@ -125,20 +147,21 @@ export class People {
   private know(p: PersonAt): Known {
     const found = (p as Marked)[FOUND];
     if (found && p.same && this.rows[found.row] === found) return found;
-    const key = `${p.seed}|${p.female ?? ''}|${p.child ?? ''}|${p.look ?? ''}|${p.free ?? ''}|${p.kin ?? ''}|${p.wear ?? ''}`;
+    const key = `${p.seed}|${p.female ?? ''}|${p.child ?? ''}|${p.look ?? ''}|${p.free ?? ''}|${p.kin ?? ''}|${p.wear ?? ''}|${p.cover ?? ''}|${p.clan ?? ''}|${p.blood ?? ''}|${p.age ?? ''}|${p.kit ?? ''}`;
     let k = this.known.get(key);
     if (k) { if (p.same) (p as Marked)[FOUND] = k; return k; }
-    const who = person(p.seed, this.warm, p);
+    const who = person(p.seed, this.place, p);
     // what hangs from a hand would be waved about with it
-    if (p.free || (p.free === false && (who.prop === 'handbag' || who.prop === 'shopping'))) { who.prop = 'none'; who.row[5] = 0; }
-    const row = this.last++ % MOST, gone = this.rows[row], r = who.r, r2 = (r * 17.31) % 1, cold = this.warm < 0.45;
+    if (p.free || (p.free === false && (who.prop === 'handbag' || who.prop === 'shopping' || who.prop === 'umbrella'))) { who.prop = 'none'; who.row[5] = who.row[61] = 0; }
+    const row = this.last++ % MOST, gone = this.rows[row], r = who.r, r2 = (r * 17.31) % 1, cold = this.place.air.feels < 12, umbrella = who.prop === 'umbrella';
     // the longest known makes room
     if (gone) this.known.delete(gone.key);
     this.looks.set(who.row, row * LOOK_TEXELS * 4);
+    for (const [at, set] of SHAPES) this.looks[row * LOOK_TEXELS * 4 + at] = this.shapes.slot(set, who.row[at]);
     this.looksTex.needsUpdate = true;
-    const carries = who.prop === 'handbag' || who.prop === 'shopping', strap = who.prop === 'backpack' || who.prop === 'tote';
-    const arm: ArmStyle = p.free ? 'swing' : carries ? 'bag' : who.prop === 'tote' ? 'strap' : strap && r < 0.35 ? 'strap' : who.child ? 'swing' : r < (cold ? 0.34 : 0.10) ? 'pockets' : r < (cold ? 0.44 : 0.20) ? 'pocket' : r > 0.86 ? 'phone' : 'swing';
-    const ways: IdleStyle[] = p.free ? ['left', 'right', 'hip', 'behind'] : carries ? ['bag'] : strap && r < 0.6 ? ['strap', 'phone'] : who.child ? ['left', 'right', 'left', 'right', 'behind', 'talk'] : ['left', 'right', 'pockets', 'phone', 'phone', 'crossed', 'clasped', 'talk', 'hip', 'behind', 'pockets'];
+    const carries = who.prop === 'handbag' || who.prop === 'shopping', strap = /pack|tote/.test(who.prop);
+    const arm: ArmStyle = umbrella ? 'strap' : p.free ? 'swing' : carries ? 'bag' : who.prop === 'tote' ? 'strap' : strap && r < 0.35 ? 'strap' : who.child ? 'swing' : r < (cold ? 0.34 : 0.10) ? 'pockets' : r < (cold ? 0.44 : 0.20) ? 'pocket' : r > 0.86 ? 'phone' : 'swing';
+    const ways: IdleStyle[] = umbrella ? ['strap'] : p.free ? ['left', 'right', 'hip', 'behind'] : carries ? ['bag'] : strap && r < 0.6 ? ['strap', 'phone'] : who.child ? ['left', 'right', 'left', 'right', 'behind', 'talk'] : ['left', 'right', 'pockets', 'phone', 'phone', 'crossed', 'clasped', 'talk', 'hip', 'behind', 'pockets'];
     const wish = p.look as IdleStyle, idle = IDLES.includes(wish) ? wish : ways[Math.floor(r2 * ways.length)];
     this.known.set(key, (k = { who, row, arm: ARMS.includes(wish as ArmStyle) ? (wish as ArmStyle) : arm, idle, walk: who.old ? 0 : -1, key }));
     this.rows[row] = k;

@@ -32,6 +32,8 @@ export class Street {
   private furniture: Furniture | null = null;
   /** everybody who is doing something other than walking down the street */
   doings: Doings | null = null;
+  /** share of children among those out and about */
+  private young = 0.1;
   private traffic!: Traffic;
   private walkers!: Walkers;
   private start: () => void = () => {};
@@ -81,7 +83,8 @@ export class Street {
       if (s.traffic.cars.length) s.notes.push({ part: 'traffic', how: 'invented', source: 'Photocopy', detail: `${s.traffic.cars.length} cars, as many as the size of each road and the hour suggest, on the ${roads.left ? 'left' : 'right'}; lights where the map has them, their timing made up` });
     }
     if (s.walkers.list.length || s.walkers.standing.length || doc.folk?.spots.length) {
-      s.people = new People(sky);
+      s.people = new People(sky, doc.folk ? { air: doc.folk.air, kin: doc.folk.kin, cc } : undefined, doc.folk?.spots);
+      s.young = doc.folk?.kin[0]?.ages[0] ?? 0.1;
       s.group.add(s.people.group);
     }
     if (s.walkers.list.length || s.walkers.standing.length) {
@@ -210,9 +213,9 @@ export class Street {
     this.walkers.standing.forEach(see);
     near.sort((p, q) => p.d - q.d);
     let n0 = 0;
-    const put = (x: number, z: number, yaw: number, speed: number, phase: number, seed: number, pace: number): void => {
-      const o = (pool[n0++] ??= { x: 0, y: 0, z: 0, yaw: 0, speed: 0, phase: 0, seed: 0 }) as PersonAt & { pace?: number };
-      o.x = x; o.y = T.height(x, z); o.z = z; o.yaw = yaw; o.speed = speed; o.phase = phase; o.seed = seed % 1000; o.pace = pace;
+    const put = (x: number, z: number, yaw: number, speed: number, phase: number, seed: number, pace: number, clan?: number, blood?: boolean, child?: boolean, female?: boolean): void => {
+      const o = (pool[n0++] ??= { x: 0, y: 0, z: 0, yaw: 0, speed: 0, phase: 0, seed: 0 }) as PersonAt;
+      o.x = x; o.y = T.height(x, z); o.z = z; o.yaw = yaw; o.speed = speed; o.phase = phase; o.seed = seed % 1000; o.pace = pace; o.clan = clan; o.blood = blood; o.child = child; o.female = female;
       out.push(o);
     };
     for (const n of near) {
@@ -221,10 +224,12 @@ export class Street {
       if (!w.walk) { const s = n.o as { x: number; z: number; yaw: number; seed: number }; put(s.x, s.z, s.yaw, 0, 0, s.seed, 1.3); continue; }
       const x = w.ox + (w.x - w.ox) * a, z = w.oz + (w.z - w.oz) * a, yaw = w.oyaw + Math.atan2(Math.sin(w.yaw - w.oyaw), Math.cos(w.yaw - w.oyaw)) * a, came = w.came - w.v * DT * (1 - a);
       const wide = w.walk.half > 0.55 ? 1 : 0.35, fx = Math.sin(yaw), fz = Math.cos(yaw);
+      // some that go together are a family, the grown ones first; the rest are of an age
+      const kids = w.size > 1 && hash(w.id, 95) < Math.min(0.55, this.young * 2.2) ? (w.size > 2 && hash(w.id, 96) < 0.6 ? 2 : 1) : 9;
       for (let i = 0; i < w.size; i++) {
         // side by side in pairs, the second pair a step behind
         const row = i >> 1, pair = w.size - row * 2 > 1, side = pair ? (i % 2 ? 0.33 : -0.33) * wide : 0, back = row * 0.95 + (pair && i % 2 ? (1 - wide) * 1.2 + hash(w.id, 93) * 0.22 : 0);
-        put(x - fz * side - fx * back, z + fx * side - fz * back, yaw, w.v, came + hash(w.id * 5 + i, 94) * 1.4, w.id * 7 + i * 131, w.pace);
+        put(x - fz * side - fx * back, z + fx * side - fz * back, yaw, w.v, came + hash(w.id * 5 + i, 94) * 1.4, w.id * 7 + i * 131, w.pace, w.size > 1 ? w.id : undefined, kids < 9, i >= kids, kids < 9 && i < kids ? (kids > 1 ? i === 0 : hash(w.id, 97) < 0.7) : undefined);
       }
     }
   }

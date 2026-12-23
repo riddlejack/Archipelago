@@ -23,6 +23,8 @@ export interface AirDoc {
 export interface KinDoc {
   /** 'local', 'visitor', or something more particular */
   id: string;
+  /** the way of dressing of a region (WAYS in photocopy/folk_tables.py): how a keffiyeh or a turban is tied there, and in what colour */
+  way?: string;
   /** share of everyone about */
   share: number;
   /** weights of nine skin tones, palest first */

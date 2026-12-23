@@ -134,10 +134,19 @@ function shown(c: Ctx, tape: Tape, at: { x: number; z: number; r: number }, ball
 
 // ------------------------------------------------------------------------------------------------------------- football
 
+/** What sides play in: shirt, trim, shorts. The two chosen are never alike; the third is a keeper's. */
+const KITS = [[0xb0242a, 0xf0eee8, 0xf0eee8], [0x24489a, 0xf0eee8, 0x24489a], [0xf0eee8, 0x1c1f2a, 0x1c1f2a], [0xe0b824, 0x1c1f2a, 0x1c1f2a], [0x1f7a45, 0xf0eee8, 0xf0eee8], [0x1c1f2a, 0xe0b824, 0x1c1f2a], [0x7a1f38, 0x9cc4e4, 0xf0eee8], [0x8cc0e8, 0xf0eee8, 0x1c1f2a], [0xd8661f, 0x1c1f2a, 0x1c1f2a]] as const, KEEPS = [[0x8fc43a, 0x1c1f2a, 0x1c1f2a], [0xd8661f, 0x1c1f2a, 0x1c1f2a]] as const;
+/** The shirt of the i-th of a side, 0 or 1; `keeper` wears another. */
+function kit(key: number, side: number, i: number, keeper = false): NonNullable<PersonAt['kit']> {
+  const a = Math.floor(hash(key, 940) * KITS.length), k = keeper ? KEEPS[side] : KITS[(a + side * (1 + Math.floor(hash(key, 941) * (KITS.length - 1)))) % KITS.length];
+  return [k[0], k[1], k[2], keeper ? 1 : 2 + ((i * 3 + Math.floor(hash(key + side, 942) * 9)) % 21)];
+}
+
 function football(c: Ctx, spot: SpotDoc, key: number): Party[] {
   const area = new Area(spot.area!), cast = new Cast(c.folk.kin, { ...spot, wear: spot.wear ?? 'sport' }), n = clamp(Math.ceil(spot.n), 2, 14), young = hash(key, 900) < 0.4, P = pitchIn(c, area, n < 7 ? [22, 16] : [30 + n * 3, 18 + n * 1.6], 7);
   if (!P) return [];
-  const one = (i: number): Player => { const p = cast.one(key * 31 + i, { child: young, female: hash(key, 901) < 0.25 }); return new Player(p, c.people.scale(p), 0.92 + hash(i, key + 902) * 0.16); };
+  const sided = n >= 6 && !(spot.wear && spot.wear !== 'sport'), first = Math.ceil(n / 2), keeps = n >= 7 && P.long > 26;
+  const one = (i: number): Player => { const p = cast.one(key * 31 + i, { child: young, female: hash(key, 901) < 0.25, ...(sided ? { kit: kit(key, i < first ? 0 : 1, i % first, keeps && (i === 0 || i === first)) } : {}) }); return new Player(p, c.people.scale(p), 0.92 + hash(i, key + 902) * 0.16); };
   const l = Array.from({ length: n }, (_, i) => one(i)), off = hash(key, 903) * 100, at = { x: P.x, z: P.z, r: P.long / 2 + 3 }, w = (u: number, v: number): [number, number] => { const [a, b] = turnBy(P.yaw, u, v); return [P.x + a, P.z + b]; };
   const loc = (x: number, z: number): [number, number] => turnBy(-P.yaw, x - P.x, z - P.z), inside = (x: number, z: number): boolean => { const [u, v] = loc(x, z); return Math.abs(u) < P.wide / 2 + 2 && Math.abs(v) < P.long / 2 + 2 && !c.site.solid(x, z, 0.3) && !c.site.wet(x, z); };
   const goals = n >= 7 && P.long > 26, game = n >= 6, tape = new Tape(l, 'ready', off), b: Ball = { x: P.x, y: 0, z: P.z, vx: 0, vy: 0, vz: 0, hold: -1, hand: 0 }, steps = 1100, home: [number, number][] = [];
@@ -212,7 +221,7 @@ function basketball(c: Ctx, spot: SpotDoc, key: number): Party[] {
   const area = new Area(spot.area!), cast = new Cast(c.folk.kin, { ...spot, wear: spot.wear ?? 'sport' }), n = clamp(Math.ceil(spot.n), 1, 8), P = pitchIn(c, area, [26, 15], 5);
   if (!P) return [];
   const w = (u: number, v: number): [number, number] => { const [a, b] = turnBy(P.yaw, u, v); return [P.x + a, P.z + b]; }, [px, pz] = w(0, P.long / 2), yaw = P.yaw + Math.PI, hoop: [number, number] = [px + Math.sin(yaw) * 1.2, pz + Math.cos(yaw) * 1.2];
-  const l = Array.from({ length: n }, (_, i) => { const p = cast.one(key * 37 + i, { child: hash(key, 910) < 0.3, female: hash(i, key + 911) < 0.25 }), a = yaw + ((i + 0.5) / n - 0.5) * 2.3, d = i === 1 ? 1.6 : 4.3 + hash(i, key + 912) * 2, q = new Player(p, c.people.scale(p), 0.95 + hash(i, key + 913) * 0.1).at(hoop[0] + Math.sin(a) * d, hoop[1] + Math.cos(a) * d); q.yaw = a + Math.PI; q.look(hoop[0], hoop[1]); return q; });
+  const l = Array.from({ length: n }, (_, i) => { const p = cast.one(key * 37 + i, { child: hash(key, 910) < 0.3, female: hash(i, key + 911) < 0.25, ...(n > 5 && hash(key, 943) < 0.5 ? { kit: kit(key, i % 2, i >> 1) } : {}) }), a = yaw + ((i + 0.5) / n - 0.5) * 2.3, d = i === 1 ? 1.6 : 4.3 + hash(i, key + 912) * 2, q = new Player(p, c.people.scale(p), 0.95 + hash(i, key + 913) * 0.1).at(hoop[0] + Math.sin(a) * d, hoop[1] + Math.cos(a) * d); q.yaw = a + Math.PI; q.look(hoop[0], hoop[1]); return q; });
   const ok = (x: number, z: number): boolean => { const [u, v] = turnBy(-P.yaw, x - P.x, z - P.z); return Math.abs(u) < P.wide / 2 + 1 && Math.abs(v) < P.long / 2 && Math.hypot(x - px, z - pz) > 0.5 && !c.site.solid(x, z, 0.3); };
   const tape = new Tape(l, 'ready', hash(key, 914) * 80), b: Ball = { x: l[0].x, y: 1, z: l[0].z, vx: 0, vy: 0, vz: 0, hold: 0, hand: 2 }, steps = 900;
   let has = 0, mode: 'hold' | 'dribble' | 'shoot' | 'fly' | 'loose' | 'pass' = 'hold', until = 1, to = 0, goes = true;

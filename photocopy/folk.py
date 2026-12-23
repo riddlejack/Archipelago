@@ -660,5 +660,5 @@ def describe(w) -> dict | None:
         n = sum(s["n"] for s in q.spots)
         w.note("what people do", "invented", "Overture Maps" if (w.data.get("near") or {}) else "", f"{len(q.spots)} places for it, where the map has benches, cafes, beaches, pitches, paths, fields, shores and temples; about {n:.0f} people there at the day's busiest")
     return dict(air=dict(feels=round(a.now, 1), wind=round(a.wind, 1), wet=round(a.wet, 2), sun=round(a.sun, 2), snow=a.snow),
-                kin=[{k: v for k, v in g.items() if k not in ("look", "way")} for g in q.kin],
+                kin=[{k: v for k, v in g.items() if k != "look"} for g in q.kin],
                 hours={k: [round(float(v), 2) for v in q.hours[k]] for k in used}, street=q.street, day=day, spots=q.spots)
