@@ -20,6 +20,9 @@ export const REACH = 26, WHOLE = 9;
 /** So much of the sun comes round into the shade of a crack from the rock about it. */
 const THROWN = 0.15;
 
+/** A photo shows the colour of a wall to the width of a hand, but says little of its shape: so much of the ledges of such rock is laid on what only photos measured. */
+const LEDGES = 0.6;
+
 /** Three numbers from 0 to 1 for a pair of whole ones, the same on every machine (bulge.ts does it too): a sine is not. */
 const chaos = (k: N): N => {
   const p = fract(vec3(k.x, k.y, k.x).mul(vec3(0.1031, 0.103, 0.0973))).toVar();
@@ -37,6 +40,7 @@ export interface Spot { p: N; n: N; g?: N; b?: N; p2?: N; n2?: N; /** which way 
   /** where it was before its big forms moved it (bulge.ts), which way it faced, and the steps to the next pixels there: the broadest size is read from
    *  there, the forms being its own. All that is finer lies on the wall as it now stands, or it would be pulled out long on their flanks */ was?: { p: N; g: N; dx: N; dy: N };
   /** it lies on the wall and is no part of it: every size goes by how the face truly stands */ loose?: boolean;
+  /** what is known of it is known from photos (`LEDGES`) */ photo?: boolean;
   /** open ground, at any slant: dressed from a side that leans back with it, or the great sizes are combed out downhill */ ground?: boolean }
 
 /** One way of looking at a wall: `T` runs along the picture, `B` up it. */
@@ -162,7 +166,7 @@ export class Grain {
       });
     }
     face = turned;
-    const last = this.steps.length - 1, fine = pick(this.sides(p, stands, true)), now = at.loose ? fine : pick(this.sides(p, face, leant)), here = [dx, dy];
+    const cut = at.photo ? 1 - LEDGES : 1, last = this.steps.length - 1, fine = pick(this.sides(p, stands, true)), now = at.loose ? fine : pick(this.sides(p, face, leant)), here = [dx, dy];
     this.steps.forEach((s, i) => If(show[i].greaterThan(0.01), () => {
       const was = i === 0 ? at.was : undefined, sides = was ? pick(this.sides(was.p, was.g)) : i === last ? fine : now, n = at.n2 ?? at.n, [dx, dy] = was ? [was.dx, was.dy] : here;
       const c = vec3(0).toVar(), g = vec3(0).toVar(), o = float(0).toVar();
@@ -179,7 +183,7 @@ export class Grain {
             If(known.greaterThan(0), () => {
               const b = S.broad(this.which(s, at), to, level);
               col.assign(col.div(max(b.tint, 0.05)));
-              slope.subAssign(b.slope.mul(over));
+              slope.subAssign(b.slope.mul(over).mul(cut));
             });
             c.addAssign(col.mul(w));
             g.addAssign(q.T.mul(slope.x).add(q.B.mul(slope.y)).mul(w));
@@ -238,7 +242,7 @@ export class Grain {
           const uv = q.uv.div(s.metres).toVar(), bay = this.bays(q.uv, s.metres);
           const one = (at: N, w: N) => If(w.greaterThan(0.02), () => {
             const over = at.zw, to = uv.mul(over).add(at.xy).toVar(), z = this.set.height(this.which(s, at), to, level).toVar();
-            If(known.greaterThan(0), () => { z.subAssign(this.set.height(this.which(s, at), to, max(coarse, level))); });
+            If(known.greaterThan(0), () => { z.subAssign(this.set.height(this.which(s, at), to, max(coarse, level)).mul(1 - LEDGES)); });
             h.addAssign(z.mul(w));
             if (lean) { const b = this.set.broad(this.which(s, at), to, max(level, 3)).slope.mul(over); g.addAssign(q.T.mul(b.x).add(q.B.mul(b.y)).mul(w)); }
           });
