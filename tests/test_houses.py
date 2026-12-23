@@ -48,7 +48,7 @@ def test_a_record_carries_it():
 
 def test_a_round_gable_stands_on_the_cornice():
     f = replace(fa.FAMILIES["tenement"], cornice=(.7, 1.0), escape=0.0)
-    edges = np.array([[buildings.FRONT, -1e9, 0, 0]] * 4, float)
+    edges = np.array([[buildings.FRONT, -1e9, 0, 0, 0]] * 4, float)
     high = [int((buildings.assemble([job(replace(f, pediment=p), edges=edges)], ["a"])["position"][:, 1] > 17.5).sum()) for p in ("", "arch")]
     assert high[1] > high[0] + 50
 
