@@ -65,7 +65,7 @@ export interface PlantsDoc {
 }
 type Rgb = [number, number, number];
 /** One surface a world holds, by docs/photocopy/MATERIALS.md's fields. */
-export interface ViewDoc { name: string; x: number; y: number; z: number; yaw: number; pitch: number }
+export interface ViewDoc { name: string; x: number; y: number; z: number; yaw: number; pitch: number; /** of a draft: how much there is to see */ score?: number }
 export interface TowardSun { az: number; km: number[]; low: number[]; mid: number[]; high: number[] }
 
 export type StripUse = 'cars' | 'turn' | 'bus' | 'cycle' | 'park' | 'angled' | 'square' | 'half' | 'edge' | 'foot' | 'rail' | 'tram' | 'verge';
@@ -205,6 +205,7 @@ export class Source {
   }
 
   async bin(name: string): Promise<ArrayBuffer> {
+    if (packed[name]?.endsWith('#raw')) return (await this.take(name)).arrayBuffer(); // (made in this browser a moment ago: draft/)
     const file = await this.take(name), way = wayOf(new Uint8Array(await file.slice(0, 22).arrayBuffer()));
     const raw = await new Response(file.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
     return way ? aside('unturn', { raw, way }, [raw]) : raw;

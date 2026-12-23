@@ -1,7 +1,7 @@
 # The review of places that anybody sends (photocopy/keeper.py, photocopy/referee.py; for people: earth/README.md).
 #
 # It runs by the clock and from main, and never because of a pull request: nothing a stranger sends can start, change or run any of it.
-# A pull request is read by GitHub's API as one file of data. Four jobs, so that a stranger's words, a secret and the power to change
+# A pull request is read by GitHub's API as one file of data. Its jobs are apart, so that a stranger's words, a secret and the power to change
 # anything never meet in one of them.
 #
 # Settings of the repository:
@@ -10,6 +10,7 @@
 #   PLACES_A_DAY       how many places are judged in a day at most (20)
 #   the environment `judge`, with the secret CLAUDE_CODE_OAUTH_TOKEN (from `claude setup-token`): the judge is Claude Code, on its owner's
 #                      own Claude plan and never at API prices. Without it every place waits for a person, with its pictures drawn
+# What came in is built by worlds.yml, in runs of its own: that takes hours, and no review should wait for it.
 name: Places
 
 on:
@@ -120,6 +121,7 @@ jobs:
       pull-requests: write
       issues: write
       statuses: write
+      actions: write # to start worlds.yml
     steps:
       - uses: actions/checkout@v4
         with: { ref: main, persist-credentials: false }
@@ -135,7 +137,8 @@ jobs:
         if: needs.judge.result == 'success' || needs.judge.result == 'failure'
         continue-on-error: true
         with: { name: verdict, path: verdict }
-      - env:
+      - id: act
+        env:
           GH_TOKEN: ${{ github.token }}
           PLACES_AUTOMERGE: ${{ vars.PLACES_AUTOMERGE }}
           JUDGE: ${{ needs.judge.result }}
@@ -144,3 +147,10 @@ jobs:
           if [ "$JUDGE" = failure ] && [ ! -f verdict/verdict.json ]; then mkdir -p verdict; echo '{"later": true}' > verdict/verdict.json; fi
           for f in drawn/drawn.json verdict/verdict.json; do if [ -f "$f" ]; then cp "$f" review/; fi; done
           python -m photocopy.keeper act --dir review
+      - name: Have the worlds of what came in built
+        if: steps.act.outputs.came != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CAME: ${{ steps.act.outputs.came }}
+          DRAWN: ${{ needs.draw.result == 'success' && github.run_id || '' }}
+        run: gh workflow run worlds.yml --repo "$GITHUB_REPOSITORY" --ref main -f "places=$CAME" -f "review=$DRAWN"

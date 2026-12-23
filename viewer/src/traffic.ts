@@ -1,6 +1,6 @@
 // Moving cars, and whoever goes among them on two wheels, stepped forward a tenth of a second at a time from a seeded start. The
 // whole near ring drives, wherever the camera is, so that what happens depends on the time alone.
-import { Cells, along, hash, lampsAt, type At, type Built, type Cross, type Lane, type Path, type Roads, type Turn, nearestOn, shores } from './roads';
+import { Cells, along, hash, lampsAt, type At, type Built, type Cross, type Lane, type Path, type Roads, type Signal, type Turn, nearestOn, shores } from './roads';
 import { BIG, PEDAL, PLAIN, SIZE, TWO } from './vehicles';
 import type { Pick } from './parking';
 
@@ -227,6 +227,7 @@ export class Traffic {
 
   private lamp(l: Lane, time: number): 0 | 1 | 2 {
     const n = l.node;
+    if (n.signal?.all && this.within(l, n.signal)) return 0; // nobody stops in the middle of where everybody crosses
     return n.signal ? lampsAt(n.signal, n.arms.find((x) => x.road === l.road && x.end === (l.dir ? 0 : 1))!.phase, time) : 0;
   }
 
@@ -274,6 +275,17 @@ export class Traffic {
     }
   }
   private size(c: Car): number { return c.two ? 0.01 : c.len + 1.9; }
+
+  /** Does this lane run from one junction of these lights to another? */
+  private within(l: Lane, g: Signal): boolean { return l.node.signal === g && g.nodes.some((n) => n !== l.node && n.arms.some((x) => x.road === l.road && x.end === (l.dir ? 1 : 0))); }
+  /** Has the last car left the junctions of these lights, and what lies between them? */
+  emptied(g: Signal): boolean {
+    for (const n of g.nodes) {
+      if (this.holds[n.id].length) return false;
+      for (const a of n.arms) for (const l of a.road.lanes.flat()) if (this.on[l.id].length && this.within(l, g)) return false;
+    }
+    return true;
+  }
 
   /** Is the way through the junction clear of other cars, and is it this one's go? */
   private free(c: Car, t: Turn, time: number, red: boolean): boolean {

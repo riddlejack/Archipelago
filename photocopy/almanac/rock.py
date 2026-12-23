@@ -28,9 +28,9 @@ READS = {
     "siliciclastic": dict(sandstone=.62, slate=.28, conglomerate=.10), "mixed sediment": dict(slate=.36, sandstone=.32, limestone=.22, conglomerate=.10), "carbonate": dict(karst=.62, limestone=.38),
     "evaporite": dict(limestone=.8, sandstone=.2), "pyroclastic": dict(tuff=.85, basalt=.15), "acid volcanic": dict(tuff=.55, basalt=.45), "intermediate volcanic": dict(basalt=.75, tuff=.25), "basic volcanic": dict(basalt=.9, tuff=.1),
     "acid plutonic": dict(granite=.95, gneiss=.05), "intermediate plutonic": dict(granite=.9, gneiss=.1), "basic plutonic": dict(basalt=.6, gneiss=.4), "metamorphic": dict(gneiss=.62, slate=.30, karst=.08), "loose": {}, "ice": {}}
-BEDS = dict(sandstone=.8, slate=.95, conglomerate=.5, limestone=.8, karst=.55, chalk=.7, tuff=.45, basalt=.35, granite=.05, gneiss=.4)
+BEDS = dict(sandstone=.8, slate=.95, turbidite=.95, conglomerate=.5, limestone=.8, karst=.55, chalk=.7, tuff=.45, basalt=.35, granite=.05, gneiss=.4)
 # words of a geological map, first match first
-WORDS = (("chalk", r"\bchalk"), ("slate", r"slate|shale|schist|phyllite|flysch|mudstone|argillite|siltstone|turbidite|greywacke|graywacke"), ("karst", r"dolomit|dolostone|marble|reef|massive limestone"), ("limestone", r"limestone|marl|calcaren|carbonate|coquina"),
+WORDS = (("chalk", r"\bchalk"), ("turbidite", r"flysch|turbidite|macigno"), ("slate", r"slate|shale|schist|phyllite|mudstone|argillite|siltstone|greywacke|graywacke"), ("karst", r"dolomit|dolostone|marble|reef|massive limestone"), ("limestone", r"limestone|marl|calcaren|carbonate|coquina"),
          ("conglomerate", r"conglomerat|breccia|molasse|fanglomerat"), ("sandstone", r"sandstone|arenite|quartzite|arkose"), ("tuff", r"tuff|ignimbrit|pumice|pyroclast|rhyolit|dacit|volcaniclastic"), ("basalt", r"basalt|gabbro|dolerite|diabase|andesit|lava|mafic|scoria|volcanic"),
          ("granite", r"granit|granodior|tonalit|monzon|diorit|syenit|plutonic|felsic|pegmatit"), ("gneiss", r"gneiss|migmatit|granulit|amphibolit|metamorphic|charnockit"))
 

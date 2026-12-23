@@ -126,3 +126,13 @@ def test_a_world_without_such_photos_has_no_stone():
     assert strata.lay(w) is None and w.data["stone"] is None
     assert not strata.hold(w, "p", None)
     assert math.isclose(strata.PX, .05)
+
+
+def test_a_stack_of_beds_is_cut_square_and_one_of_granite_is_not():
+    Y, R = np.arange(-2, 50, upright.STEP), np.full((104, 128), 9.0)
+    w = lambda kind: SimpleNamespace(origin_elevation=0., fact=lambda _: SimpleNamespace(how="told", value=kind, shares=None))
+    assert np.array_equal(upright._cut(w("granite"), Y, R, 0, 0), R)
+    got = upright._cut(w("limestone"), Y, R, 0, 0)[:-6]
+    step = np.abs(np.diff(got[:, 40]))
+    assert .25 < got[:, 40].std() < 1.2 and np.median(step) < .05 and step.max() > .5  # upright, then all at once a ledge
+    assert np.abs(got - R[:-6]).max() < 2
