@@ -331,3 +331,23 @@ def test_trees_by_guesswork_beside_the_lens_and_far_off_at_once():
         for surveyed in (False, True):
             assert unfold.gone(u, trees, surveyed, old).shape == (4,)
     assert unfold.gone(u, trees, False)[1:].all()  # the photo sees two hundred metres
+
+
+def test_from_a_bluff_the_land_below_gives_the_scale(monkeypatch):
+    from types import SimpleNamespace
+
+    from photocopy import solid, unfold
+    from photocopy.camera import Camera
+    # a lens eighty metres up over a plain, a strip of the bluff's own edge at the foot of the frame that the network reads twice too near
+    c = Camera(300, 200, 0.0, 80.0, 0.0, 0, -12, 0, 300.0)
+    height = lambda x, z, what="ground": np.where(np.asarray(z, float) > -20, 70.0, 0.0)
+    w = SimpleNamespace(height=lambda x, z, what="ground": np.atleast_1d(height(x, z)), data={}, grids=[])
+    Y, X = np.mgrid[0:200, 0:300]
+    true = unfold.ground(w, c, np.column_stack([X.ravel() + .5, Y.ravel() + .5])).reshape(200, 300)
+    d = (true * 700 * np.where(true > 1 / 60, 2.2, 1)).astype(np.float32)
+    monkeypatch.setattr(unfold, "nearness", lambda image: d)
+    monkeypatch.setattr(unfold, "measured", lambda *a: True)
+    monkeypatch.setattr(solid, "standing", lambda *a: None)
+    u = unfold.unfold(w, c, np.zeros((200, 300, 3), np.uint8), log=lambda *a: None)
+    far = (true > 1 / 800) & (true < 1 / 150)
+    assert np.quantile(np.abs(u["free"][far] / true[far] - 1), .95) < .1

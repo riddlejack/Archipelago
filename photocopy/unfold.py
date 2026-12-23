@@ -99,6 +99,12 @@ def fit(near: np.ndarray, floor: np.ndarray, ok: np.ndarray) -> tuple[float, flo
     return float(np.exp(t)), float(w[np.abs(r - t) < 0.15].sum() / w.sum())
 
 
+def _by_the_land(near: np.ndarray, floor: np.ndarray, at: np.ndarray) -> tuple[float, float]:
+    """The same, from far land: its scale, and how much of it lies as the network reads it."""
+    k = float(np.median(floor[at] / np.maximum(near[at], 1e-6)))
+    return k, float((np.abs(near[at] * k / floor[at] - 1) < 0.25).mean())
+
+
 def _crisp(q: np.ndarray) -> np.ndarray:
     """The network slurs its edges over a few pixels: give each of those to one side or the other."""
     lo, hi = ndimage.minimum_filter(q, 5), ndimage.maximum_filter(q, 5)
@@ -342,6 +348,10 @@ def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None,
         built[built < survey * (0.98 if surveyed else 0.75)] = 0
         built = by_walls(d, built, ~above), built
     got = fit(d, floor, ~above) if surveyed else None
+    # from a bluff the little ground near by says less than the land spread out below
+    below = ~above & (survey > 1 / 1500) & (survey < 1 / 40)
+    if surveyed and below.mean() > 0.15 and (~above & (survey > 1 / 60)).mean() < below.mean() / 4 and (all_of := _by_the_land(d, survey, below))[1] > 0.6:
+        got = all_of
     if got is None or got[1] < 0.11:
         # a survey with a point every thirty metres can be metres out at one's feet, and most people stand on something fairly level
         R = c.rays(np.column_stack([np.tile(np.arange(w) + 0.5, h), np.repeat(np.arange(h) + 0.5, w)]))
@@ -353,10 +363,8 @@ def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None,
             got = rough
         surveyed = False
         # from a clifftop or a tower the level at one's feet is not the ground in the picture; the land far below is, and there a few metres are nothing
-        deep = ~above & (survey > 1 / 1500) & (survey < 1 / 40)
-        if deep.mean() > 0.15:
-            k = float(np.median(survey[deep] / np.maximum(d[deep], 1e-6)))
-            fair = float((np.abs(d[deep] * k / survey[deep] - 1) < 0.25).mean())
+        if below.mean() > 0.15:
+            k, fair = _by_the_land(d, survey, below)
             if fair > 0.45:
                 got, floor = (k, fair), survey
                 log(f"  measured by the land below: {fair:.0%} of it lies as the network reads it")
