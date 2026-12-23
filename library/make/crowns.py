@@ -291,7 +291,7 @@ def broad(sp: dict, rng, open_: float) -> Tree:
         r[-1] = min(r[-1], sp.get("bud", .0035))  # it ends as a bud and not as a pipe
         if len(r) > 2:
             r[-2] *= .7
-        paths.append((np.vstack([pos[p:p + 1], pos[path]]) if p >= 0 else pos[path], np.concatenate([[min(rad[p], r[0] * 1.45)], r]) if p >= 0 else r))
+        paths.append((np.vstack([pos[p:p + 1], pos[path]]) if p >= 0 else pos[path], np.concatenate([[min(rad[p], r[0] * 1.9)], [min(r[0] * 1.18, rad[p])], r[1:]]) if p >= 0 else r))
     tree.limbs = _pieces(paths)
 
     # twigs: on everything thin, along it and at its ends
@@ -347,7 +347,12 @@ def broad(sp: dict, rng, open_: float) -> Tree:
                     p = p + d * size * .93
                     reach -= size * .93
                 continue
-            tree.twig(foot_, v, up, size, breadth, tone, sway, int(rng.random() * 2) if "flower" in sp else 0, away, rng.random() < .5)
+            tree.twig(foot_, v, up, size, breadth, tone, sway, int(rng.random() >= sp["flower"].get("twigs", .5)) if "flower" in sp else 0, away, rng.random() < .5)
+    if not strands and "needle" not in sp:  # short shoots here and there on the limbs, which are nowhere bare for long
+        for i in np.nonzero((load > sp.get("leafy", 4)) & (load < 60) & ~first & (pos[:, 1] > base))[0]:
+            if rng.random() < sp.get("shoots", .16):
+                a = across(ahead[i], _any(rng))
+                tree.twig(pos[i], unit(a + ahead[i] * .5 + [0, .3, 0]), np.array([0, 1., 0]) + _any(rng) * .3, S * rng.uniform(.35, .6), breadth, .3 * rng.random(), .4, 1 if "flower" in sp else 0, a, rng.random() < .5)
     spare = _leader(tree, heart, top, S, breadth, rng) if lead >= .9 and not many else []
     if len(tree.cards) > SPRAYS - len(spare):
         tree.cards = [tree.cards[i] for i in np.sort(rng.permutation(len(tree.cards))[:SPRAYS - len(spare)])]
@@ -433,7 +438,7 @@ def spire(sp: dict, rng, open_: float) -> Tree:
         sag, lift = b.get("sag", .25) * (1 - .6 * t), b.get("tip", .2)
         line = lambda s, o=o, d=d, L=L, el=el, sag=sag, lift=lift: o + d * (L * s * math.cos(el)) + np.array([0, L * (s * math.sin(el) - sag * s**1.6 + lift * s**3.2), 0])
         r0 = b.get("thick", .011) * L + .006
-        big.append((np.array([line(s) for s in np.linspace(0, .95, LRINGS)]), r0 * np.linspace(1, .2, LRINGS), L))
+        big.append((np.array([line(s) for s in np.linspace(0, 1, LRINGS)]), .003 + r0 * (1 - np.linspace(0, 1, LRINGS)) ** .8, L))  # it ends as a bud
         k = max(3, L / R)
         spots += [(i, line, L, t, d)]
     room = np.array([max(.12, s[2] / R) ** b.get("fill", 1.35) for s in spots])
@@ -446,7 +451,7 @@ def spire(sp: dict, rng, open_: float) -> Tree:
             p, e = line(s), line(min(1.06, s + .08))
             ax = unit(e - p)
             side = 1 if j % 2 else -1
-            size = S * rng.uniform(.75, 1.2) * (.42 + .58 * min(1, L / R + .15)) * (1.12 - .42 * s)
+            size = S * rng.uniform(.75, 1.2) * (.24 + .76 * min(1, L / R * 1.1 + .06)) * (1.12 - .42 * s)
             how = rng.random()
             if j == 0:
                 v, u = ax, np.cross([0, 1, 0], ax)
@@ -487,13 +492,13 @@ def column(sp: dict, rng, open_: float) -> Tree:
     feet, turn = [], rng.uniform(0, 6.28)
     for i in range(n):
         f = (i + rng.uniform(0, .8)) / n
-        y, turn = base + (h * .93 - base) * f, turn + 2.39996 + rng.normal(0, .3)
+        y, turn = base + (h * .93 - base) * f, turn + 2.39996 + rng.normal(0, .15)
         L = h * (.30 - .17 * f) * rng.uniform(.7, 1.25)
         L = min(L, h * .985 - y)
         s = np.linspace(0, 1, LRINGS)
         t = np.clip((y + L * s - base) / (h - base), 0, 1)
-        a = turn + rng.normal(0, .5) * s
-        q = R * .80 * np.array([float(outline(u)) * float(np.asarray(lobe(b, u))) for u, b in zip(t, a)]) * (1 - np.exp(-s * 3.2)) * math.sqrt(rng.uniform(.06, 1.1))
+        a = turn + rng.normal(0, .25) * s
+        q = R * .80 * np.array([float(outline(u)) * float(np.asarray(lobe(b, u))) for u, b in zip(t, a)]) * (1 - np.exp(-s * 3.2)) * math.sqrt(.06 + 1.04 * (i * .7548777 % 1))
         line = heart(y + L * s**1.12) + np.column_stack([np.cos(a) * q, np.zeros(LRINGS), np.sin(a) * q])
         foot = min(thick(y) * .5, .0055 * L + .010)
         tree.limbs.append((line, foot * (1 - .85 * s)))
