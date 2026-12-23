@@ -202,3 +202,15 @@ def test_a_river_between_quays_lies_level_whatever_boats_the_survey_met_and_a_br
     assert np.ptp(lev[wet]) < .01 and -1.4 < lev[wet].mean() < -.7
     lev, _, fz = water._run(wet, np.where(wet, .004 * 2 * along, 5.0) + .05 * rng.standard_normal(wet.shape), 2.0)
     assert 1.8 < lev[290, 30] - lev[10, 30] < 2.8 and np.median(fz[wet]) < 0
+
+
+def test_a_river_runs_on_to_the_edge_of_its_ring():
+    from types import SimpleNamespace
+    from photocopy.raster import closed
+    hole = np.zeros((200, 200), bool)
+    hole[80:120] = True
+    seen = SimpleNamespace(measured=~hole)
+    lab, _ = water._dark(seen, hole.astype(int), np.zeros(hole.shape, np.float32), 1.0)
+    assert (lab[85:115] > 0).all()
+    hole[90:93, 50:53] = False  # and a gap is still closed
+    assert closed(hole, 2)[80:120].all() and not closed(hole, 2)[:80].any()

@@ -18,7 +18,7 @@ from scipy import ndimage
 from scipy.special import ndtri
 
 from . import channel, falls, fountains, geo, surface
-from .raster import Grid
+from .raster import Grid, closed
 
 RUNS = ("river", "stream", "canal")
 SEA = {"ocean", "sea", "bay", "strait"}
@@ -365,7 +365,7 @@ def _piers(w, g: Grid, both: np.ndarray) -> np.ndarray:
 def _dark(scan, lab: np.ndarray, G: np.ndarray, cell: float) -> tuple[np.ndarray, np.ndarray]:
     """Water swallows the laser, so the holes in a scan draw a river's edge to the metre on the day it was flown.
     Gives the mapped bodies moved onto those holes, and the ground with each hole at the height of its nearest bank."""
-    hole = ndimage.binary_opening(ndimage.binary_closing(~scan.measured, iterations=2), iterations=2 if cell < 3 else 1)
+    hole = ndimage.binary_opening(closed(~scan.measured, 2), iterations=2 if cell < 3 else 1)
     near = ndimage.binary_dilation(lab > 0, iterations=max(1, int(12 / cell)))
     parts, k = ndimage.label(hole & near)
     if not k:
@@ -532,7 +532,7 @@ def fill(w) -> None:
         near = surface.rasterize([(q["poly"].buffer(60), 1) for q in out], g2) > 0
         inner = np.hypot(*g2.centres()) < 3800
         sea2 = np.abs(abs2) < 9 if ocean is not None else np.zeros_like(near)
-        lab, k = ndimage.label(ndimage.binary_closing((cover == 80) & ~near & ~sea2) & ~inner)
+        lab, k = ndimage.label(closed((cover == 80) & ~near & ~sea2, 1) & ~inner)
         size = ndimage.sum_labels(np.ones_like(lab), lab, np.arange(1, k + 1))
         from rasterio import features
         from rasterio.transform import Affine
