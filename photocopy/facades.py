@@ -397,7 +397,8 @@ def _choose(p: dict, height: float, area: float, where: str, rng, block: float, 
         if height > home.most * 3.3 + 2 and where + "+" in MIX:  # higher than anything of the region's own
             return FAMILIES[pick(lean(MIX[where + "+"], "flats"), r)]
         mix = low if small else high
-        if height + fall > (11 if wooden else 8.5):  # nobody builds as high as that of boards; `fall` is how far the ground drops under it
+        grand = not wooden and (area > 240 or c in ("apartments", "dormitory", "hotel", "public", "government", "school"))
+        if height + fall > (11 if wooden else 8.5) or grand:  # nobody builds as high or as wide as that of boards; `fall` is how far the ground drops under it
             mix = [q for q in mix if FAMILIES[q[0]].skin != DECK] or mix
         return FAMILIES[pick(mix, r)]
     if c in ("house", "detached", "bungalow", "cabin", "farm", "semidetached_house", "static_caravan"):

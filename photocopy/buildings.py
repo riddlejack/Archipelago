@@ -528,7 +528,7 @@ def _wall(j, M, b, p, q, d, L, pts, ts, ys, g, face, foot, k, along, style, rng,
         if style["project"] and g.floors >= 1 and L > 4.2 and g.first - g.ground > 2.2:
             mask = _bays(j, M, p, d, L, g, n, door, rng)
         dress = style["balcony"] if g.floors >= 1 or style["balcony"] == fa.TIMBER else 0
-        if low in (0,) and style["chance"][2] < f.stoop:
+        if low in (0,) and style["chance"][2] < f.stoop and j.floor is None:  # a deck needs no steps
             dress += 8
         if style["escape"] and 3 <= g.floors <= 7 and L > 4.5:
             free = [c for c in range(n) if not mask >> c & 1 and c != 0] or [0]
@@ -567,7 +567,7 @@ def _wall(j, M, b, p, q, d, L, pts, ts, ys, g, face, foot, k, along, style, rng,
         carpentry.porch(M, p, d, L, g, f, door, n, room, foot if j.floor is None else j.floor - .3, rng, _slope, TIMBER, TRIM)
     if street and n and j.near and f.gallery and not tall and not mask:
         carpentry.galleries(M, p, d, L, g, min(f.gallery, room - .4), IRON, TRIM)
-    if street and n and j.near and f.skirt and g.floors and low == 0 and not mask:
+    if street and n and j.near and f.skirt and g.floors and (low == 0 or f.gallery and shop) and not mask:
         carpentry.skirt(M, p, d, L, g.first + (-.55 if f.gallery else .12), min(f.skirt, room - .3), _slope, TRIM)
     if j.near and f.loggia and f.rail[0] == fa.OUTSIDE and n and g.floors > 1:
         _stacks(j, M, p, d, L, g, n)
