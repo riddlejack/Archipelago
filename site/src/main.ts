@@ -21,6 +21,13 @@ const TITLE = document.title;
 const places = new Places(), earth = new Earth(held);
 const stage = new Stage(window, new URLSearchParams());
 stage.page = 'view.html';
+/** The viewer's program, on its way as soon as somebody has chosen a place: it is a megabyte, and the page that needs it opens last. */
+const early = (): void => {
+  if (early.done) return;
+  early.done = true;
+  void fetch('view.html').then((r) => r.text()).then((t) => { for (const [, tag, to] of t.matchAll(/<(script|link)[^>]*?(?:src|href)="([^"]+\.(?:js|css))"/g)) document.head.append(el('link', { rel: tag === 'script' ? 'modulepreload' : 'prefetch', href: to, as: tag === 'script' ? 'script' : 'style', crossorigin: '' })); }).catch(() => {});
+};
+early.done = false;
 (window as unknown as { photocopyStage: Stage }).photocopyStage = stage;
 
 interface Going { spot: Spot; where: string; stop: AbortController; world: World | null; work: Improved | null }
@@ -155,6 +162,7 @@ const along_ = (v: number) => { far = Math.max(far, v); bar.style.transform = `s
 async function open(spot: Spot, where: string, hash: string): Promise<void> {
   now?.stop.abort();
   const stop = new AbortController(), me: Going = (now = { spot, where, stop, world: null, work: null }), gone = () => now !== me;
+  early();
   put(false);
   finder.clear();
   better.clear();

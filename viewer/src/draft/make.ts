@@ -5,7 +5,7 @@ import { sun, moon } from '../astro';
 import { Frame } from './frame';
 import { ground, type Aside } from './ground';
 import { heights } from './heights';
-import { houses } from './houses';
+import type { raise } from './helper';
 import { dice, overland, survey, told, turn, type Files, type Kit, type Plot, type Shape } from './plot';
 import { roads } from './roads';
 import { seen } from './sat';
@@ -24,12 +24,20 @@ const NEAR = ['water', 'land', 'land_use', 'land_cover', 'infrastructure'], FAR 
 const json = async <T>(url: string): Promise<T> => { const r = await fetch(url); if (!r.ok) throw new Error(`${url}: ${r.status}`); return r.json() as Promise<T>; };
 let index: Promise<{ kits: KitRow[]; cells: { step: number; north: number; west: number; rows: number[][] } }> | null = null;
 
+/** So many at a time. */
+async function few(jobs: (() => Promise<unknown>)[], n: number): Promise<void> { await Promise.all(Array.from({ length: n }, async () => { for (let j = jobs.shift(); j; j = jobs.shift()) await j(); })); }
+
 /** The kit of a spot: photocopy/kits.py's `find`. */
 async function kitOf(data: string, lat: number, lon: number): Promise<{ kit: Kit; row: KitRow }> {
   const { kits, cells: c } = await (index ??= json(`${data}kits/index.json`)), line = c.rows[Math.min(Math.floor((c.north - lat) / c.step), c.rows.length - 1)];
   let j = Math.floor(((((lon - c.west) % 360) + 360) % 360) / c.step), row = kits[line[line.length - 2]];
   for (let i = 0; i < line.length; i += 2) { j -= line[i + 1]; if (j < 0) { row = kits[line[i]]; break; } }
-  return { kit: await json<Kit>(`${data}kits/${row.id}.json`), row };
+  const r = await fetch(`${data}kits/${row.id}.json`);
+  if (!r.ok) throw new Error(`${row.id}: ${r.status}`);
+  const text = await r.text();
+  // all the pictures and shapes it names will be wanted by the page: they may as well be on their way while the rest is made
+  void few([...new Set(text.match(/[\w-]+(?:\.[\w-]+)*\.(?:gzb|webp)(?=")/g))].map((n) => () => fetch(`${data}lib/${n}`, { priority: 'low' }).then((q) => q.arrayBuffer()).catch(() => null)), 8);
+  return { kit: JSON.parse(text) as Kit, row };
 }
 
 /** Whether any of a thing lies so near the spot. */
@@ -40,7 +48,7 @@ function meets(s: Shape, r: number): boolean {
 }
 const count = (n: number, one: string, many = `${one}s`): string => `${n.toLocaleString('en')} ${n === 1 ? one : many}`;
 
-export async function make(lat: number, lon: number, o: { data: string; name?: string; /** a sum done beside the rest, and its answer as a picture */ aside: (a: Aside) => Promise<Blob> }, step: (s: Step) => void): Promise<Made> {
+export async function make(lat: number, lon: number, o: { data: string; name?: string; /** a sum done beside the rest, and its answer as a picture */ aside: (a: Aside) => Promise<Blob>; /** the houses, put up beside the rest */ raise: typeof raise }, step: (s: Step) => void): Promise<Made> {
   const frame = new Frame(lat, lon), t0 = performance.now(), took: Record<string, number> = {}, mark = (w: string) => { took[w] = Math.round(performance.now() - t0); };
   const kitting = kitOf(o.data, lat, lon);
   let maps = 0;
@@ -71,18 +79,20 @@ export async function make(lat: number, lon: number, o: { data: string; name?: s
   const way = await roads(plot);
   Object.assign(files, way.files); mark('roads');
   step({ part: 'roads', done: 1, say: laidWith(kit) });
+  step({ part: 'houses', done: 0.1 });
+  const raising = o.raise({ lat, lon, kit, seed: plot.seed, lands: H.lands, sea: plot.sea, map, reach: REACH });
+  raising.catch(() => null); // (whoever waits for it below hears of it)
   step({ part: 'ground', done: 0.1 });
   const land = ground(plot, layers, sats, wet.wet, way.surface);
   Object.assign(files, land.files); mark('ground');
   const drawing = land.asides.map(({ name, ask }) => ({ name, got: o.aside(ask) }));
   step({ part: 'ground', done: 1, say: groundOf(kit) });
-  step({ part: 'houses', done: 0.1 });
-  const built = await houses(plot);
-  Object.assign(files, built.files); mark('houses');
-  step({ part: 'houses', done: 1, say: wallsOf(kit, map.building.length) });
   const green = trees(plot, land, sats);
   Object.assign(files, green.files); mark('trees');
   step({ part: 'trees', done: 1, say: greenOf(kit, green.count) });
+  const built = await raising;
+  Object.assign(files, built.files); mark('houses');
+  step({ part: 'houses', done: 1, say: wallsOf(kit, map.building.length) });
   for (const { name, got } of drawing) files[`${name}.webp`] = await got;
   mark('pictures');
 
