@@ -7,7 +7,7 @@ import { ARM_OUT, BONE, FORE, HIP_X, UPPER, shoulder } from './person-rig';
 import { ARM_SPREAD, Part, SETS, Set, every, grid, grids, lerp, mesh, one, smooth, wristSkin, type At, type Point } from './person-form';
 import { HAIR_NAMES, doneCombing } from './person-hair';
 import { HEAD_TEXELS, type Kit } from './person-kit';
-import { BOTTOM_NAMES, DRAPE_NAMES, TOP_NAMES, doneHanging } from './person-cloth';
+import { BOTTOM_NAMES, DRAPE_NAMES, TOP_NAMES, doneHanging, LEG_ROWS } from './person-cloth';
 import { doneVeiling } from './person-veil';
 import { HAT_NAMES, PROPS, SHOES, SHOE_KINDS } from './person-gear';
 
@@ -60,7 +60,7 @@ function addKit(kit: Kit): void {
     o.s = wristSkin(UPPER + FORE + d, side);
     return true;
   };
-  mesh(Part.HAND, Set.HAND_L, kit.hands[0].n, hand, kit.handNear, { mid: kit.handMid, mirror: true, setR: Set.HAND_R });
+  mesh(Part.HAND, Set.HAND_L, kit.hands[0].n, hand, kit.handNear, { mid: kit.handMid, second: kit.handSecond, mirror: true, setR: Set.HAND_R });
   // a bare foot, on whatever sole there is under it
   mesh(Part.SHOE, Set.SHOE, kit.foot.n, (m, _w, i, _r, side, o) => {
     const K = SHOE_KINDS[SHOES[m % SHOES.length]], k = m >= SHOES.length ? 0.90 : 1, F = kit.foot, B = side > 0 ? BONE.FOOT_L : BONE.FOOT_R, z = F.at[i * 3 + 2] * k;
@@ -72,7 +72,7 @@ function addKit(kit: Kit): void {
     o.x.set(F.uv[i * 2], F.uv[i * 2 + 1], F.at[i * 3 + 2]);
     o.s = { a: B, b: B + 1, c: B, wb: smooth(0.075, 0.155, z), wc: 0 };
     return true;
-  }, kit.footNear, { mirror: true });
+  }, kit.footNear, { second: kit.footSecond, mirror: true });
 }
 
 // ------------------------------------------------------------------------------------------------ into a texture
@@ -93,11 +93,27 @@ export const TEXELS = 4;
 /** Parts that a heavy body does not change (in its place stands `x` of the point), and those it only holds a little further out. */
 const SAME = new globalThis.Set<number>([Part.HEAD, Part.EYE, Part.HAIR, Part.HAT, Part.SHOE, Part.HAND]), HELD = new globalThis.Set<number>([Part.PHONE]);
 
+/** `?people=full`: as they were before there was a light shape: the nearest 36 whole to 18 m, the next 84 with every other row and column. */
+export const PEOPLE_FULL = new URLSearchParams(globalThis.location?.search ?? '').get('people') === 'full';
+
+/** What the light shape keeps of a grid. Where two of them meet, both must keep the same rows, or there is a slit between them. */
+function lighter({ part, cols, rows }: { part: Part; cols: number; rows: number }): { cols: number[]; rows: number[] } {
+  const some = (whole: number, end: number): number[] => every(1, rows).filter((r) => r <= whole || r > rows - end || (r - whole) % 2 === 0);
+  // whole round the arm hole and at the hem; hair and straps, which would sink into what is under them, everywhere
+  if (part === Part.TOP) return { cols: every(1, cols), rows: some(10, 3) };
+  if (part === Part.SLEEVE) return { cols: every(1, cols), rows: some(6, 3) };
+  if (part === Part.COLLAR || part === Part.HAIR || part === Part.STRAP) return { cols: every(1, cols), rows: every(1, rows) };
+  // the inner side of a leg begins five rows below the outer
+  if (part === Part.PANTS && rows === LEG_ROWS) return { cols: every(2, cols), rows: [0, 2, 4, ...every(2, rows - 5).map((r) => r + 5)] };
+  return { cols: every(2, cols), rows: every(2, rows) };
+}
+
 export class Shapes {
   readonly texture: THREE.DataTexture;
   /** near, middle, far. Attribute `at`: first texel of the point, texels from one shape to the next, which set, which part. */
   readonly levels: THREE.BufferGeometry[];
-  /** between near and middle, for the second row of a throng: the near shape with every other row and column of all but tops, and no bristles */
+  /** Between near and middle, from 6 m on, where a head is fifty pixels or fewer: a third of the near one's triangles, on its own points. Heads, hands and feet have lists of their
+   *  own (tools/people_second.py), tops and sleeves are whole round the arm hole, locks of hair have fewer bends, and there are no bristles or lashes. */
   readonly close: THREE.BufferGeometry;
   private readonly data: Float32Array;
   private readonly count: number[] = new Array(SETS).fill(0);
@@ -133,7 +149,7 @@ export class Shapes {
     grids.forEach((_, gi) => { for (let m = 0; this.flips[gi] === undefined && m < NAMES[grids[gi].set].length; m++) this.make(gi, m, -1); });
     this.texture.needsUpdate = true;
     this.levels = [0, 1, 2].map((l) => this.level(l));
-    this.close = this.level(0, true);
+    this.close = this.level(0, PEOPLE_FULL ? 1 : 2);
     this.stale = false;
     doneHanging(); doneCombing(); doneVeiling();
   }
@@ -257,21 +273,21 @@ export class Shapes {
     return volume < 0;
   }
 
-  private level(level: number, sparse = false): THREE.BufferGeometry {
+  private level(level: number, sparse: 0 | 1 | 2 = 0): THREE.BufferGeometry {
     const at: number[] = [], index: number[] = [];
     // heads are not among the shapes but have a texture of their own (person-kit.ts): `at` says where in it, and whether skin, eye, lash, glasses or beard
     const { index: heads, eye, lash, glass, bristle, half } = this.kit, used = new Map<number, number>();
-    for (const i of heads[level]) { if (sparse && i % half >= bristle) continue; let v = used.get(i); if (v === undefined) { used.set(i, (v = used.size)); const k = i % half; at.push(i * HEAD_TEXELS, k < eye ? 0 : k < lash ? 1 : k < glass ? 2 : k < bristle ? 3 : 4, Set.HEAD, k < eye ? Part.HEAD : Part.EYE); } index.push(v); }
+    for (const i of heads[sparse > 1 ? 3 : level]) { if (sparse && i % half >= bristle) continue; let v = used.get(i); if (v === undefined) { used.set(i, (v = used.size)); const k = i % half; at.push(i * HEAD_TEXELS, k < eye ? 0 : k < lash ? 1 : k < glass ? 2 : k < bristle ? 3 : 4, Set.HEAD, k < eye ? Part.HEAD : Part.EYE); } index.push(v); }
     grids.forEach((g, gi) => {
       if (g.mesh) {
-        const l = g.mesh[level];
+        const l = sparse > 1 ? g.mesh[2] ?? g.mesh[0] : level < 2 ? g.mesh[level] : undefined;
         if (!l) return;
         const v0 = at.length / 4, own = new Map<number, number>(), id = (i: number): number => { let v = own.get(i); if (v === undefined) { own.set(i, (v = v0 + own.size)); at.push(this.base[g.set] + (this.first[gi] + i) * TEXELS, this.count[g.set] * TEXELS, g.set, g.part); } return v; };
         for (let i = 0; i < l.length; i += 3) { const a = id(l[i]), b = id(l[i + 1]), c = id(l[i + 2]); if (g.side < 0) index.push(a, c, b); else index.push(a, b, c); }
         return;
       }
-      // a sleeve and a chest with fewer points than this leave a slit where they meet
-      const step = sparse && g.part !== Part.TOP && g.part !== Part.SLEEVE && g.part !== Part.COLLAR ? 2 : 1, L = level === 0 ? (g.near ? { cols: every(step, g.cols), rows: every(step, g.rows) } : undefined) : level === 1 ? g.mid : g.far;
+      const step = sparse && g.part !== Part.TOP && g.part !== Part.SLEEVE && g.part !== Part.COLLAR ? 2 : 1;
+      const L = level === 1 ? g.mid : level === 2 ? g.far : !g.near ? undefined : sparse > 1 ? lighter(g) : { cols: every(step, g.cols), rows: every(step, g.rows) };
       if (!L) return;
       const v0 = at.length / 4, nc = L.cols.length;
       for (const r of L.rows) for (const c of L.cols) at.push(this.base[g.set] + (this.first[gi] + r * (g.cols + 1) + c) * TEXELS, this.count[g.set] * TEXELS, g.set, g.part);
