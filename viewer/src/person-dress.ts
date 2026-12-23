@@ -15,7 +15,7 @@ export interface Place { air: AirDoc; kin: KinDoc[]; cc: string }
 export interface Wish {
   female?: boolean; child?: boolean; look?: string; kin?: string; wear?: Style; cover?: Cover; /** hands and back are needed for something else */ free?: boolean;
   /** whoever has the same number goes about together and is of one kind; of one blood they are alike to look at too */
-  clan?: number; blood?: boolean;
+  clan?: number; blood?: boolean; /** which of those they are, so that no two put on the same colour */ nth?: number;
   /** years */ age?: number;
   /** a side's colours: shirt, trim, shorts, and the number on the back */
   kit?: readonly [shirt: number, trim: number, shorts: number, number: number];
@@ -105,6 +105,8 @@ export function person(seed: number, place: Place, wish: Wish = {}): Person {
   /** their own luck, and that of whoever they go about with */
   const r = stir(seed, 0x5bd1), g = wish.clan === undefined ? stir(seed, 0x77f3) : stir(wish.clan, 0x77f3), has = (p: number) => r() < p;
   const of = (l: Hues): number => { let s = 0; for (const q of l) s += q[1]; let x = r() * s; for (const q of l) if ((x -= q[1]) < 0) return q[0]; return l[0][0]; }, any = <T>(l: readonly T[]): T => l[Math.min(l.length - 1, Math.floor(r() * l.length))];
+  /** the colour one is seen in: friends and families who go about together are not all in the same one */
+  const lot = wish.nth === undefined || wish.clan === undefined ? -1 : (stir(wish.clan, 0x4d1b)() + wish.nth * 0.382) % 1, mine = (l: Hues): number => { const u = r(); let s = 0; for (const q of l) s += q[1]; let x = (lot < 0 ? u : lot) * s; for (const q of l) if ((x -= q[1]) < 0) return q[0]; return l[0][0]; };
   /** one of 'a:3 b:1', by weight */
   const one = (s: string): string => { const l = s.split(' '), w = l.map((q) => Number(q.split(':')[1] ?? 1)); let x = r() * w.reduce((a, b) => a + b, 0); for (let i = 0; i < l.length; i++) if ((x -= w[i]) < 0) return l[i].split(':')[0]; return l[0].split(':')[0]; };
   const weigh = (w: readonly number[], u: number): number => { let s = 0; for (const v of w) s += v; let q = u * s; for (let i = 0; i < w.length; i++) if ((q -= w[i]) < 0) return i; return 0; };
@@ -141,11 +143,11 @@ export function person(seed: number, place: Place, wish: Wish = {}): Person {
   const set = (o: Partial<typeof O>) => Object.assign(O, o);
 
   // ---- everyday clothes, by how warm it is
-  const topHue = () => (loud() ? of(LIGHT2) : of(LIGHT)), outHue = () => (has(0.04 + 0.34 * plain) ? of(OUTER2) : of(OUTER));
+  const topHue = () => (loud() ? mine(LIGHT2) : mine(LIGHT)), outHue = () => (has(0.04 + 0.34 * plain) ? mine(OUTER2) : mine(OUTER));
   const tee = (n: string) => { const p = r(); set({ top: n, A: topHue(), weave: p < 0.10 ? Weave.STRIPES : p < 0.42 ? Weave.PRINT : 0, B: 0 }); O.B = O.weave === Weave.STRIPES ? (O.A > 0x9a0000 ? of(hues('23283a 1b1b1d 8e2f2b 2f5f9a')) : 0xe2dfd6) : any([0xeae8e2, 0xeae8e2, 0x1b1b1d, 0x9a3a32, 0x2f4b7c, 0xc9a545]); if (O.weave === Weave.PRINT && Math.abs((O.A >> 16) - (O.B >> 16)) < 60) O.B = O.A >> 16 > 120 ? 0x1b1b1d : 0xe4e1d8; };
-  const shirt = (n: string) => { const p = r(); set({ top: n, A: loud(0.5) ? of(LIGHT2) : of(SHIRT), weave: p < 0.20 ? Weave.CHECK : p < 0.36 ? Weave.PIN : p < 0.36 + 0.16 * plain && F > 20 ? Weave.LEAVES : 0 }); O.B = O.weave === Weave.PIN ? 0x3a4c70 : of(hues('23283a 1b1b1d 7a2c2a 2f4b7c 33463c')); O.C = 0xe6e2d8; if (O.weave === Weave.CHECK && (O.A >> 16) < 70) O.A = 0xc8c2b4; };
-  const knit = (n: string) => { set({ top: n, A: loud(0.7) ? of(LIGHT2) : of(KNIT), weave: has(0.06) ? Weave.STRIPES : 0, inner: 0xe6e3da }); O.B = O.weave ? 0xe2dfd6 : 0xe6e3da; };
-  const outer = (n: string) => { const c = CUT[n]; set({ top: n, A: c === Cut.COAT ? (n === 'fTrench' && has(0.6) ? 0xa58b66 : of(WOOL)) : c === Cut.SUIT ? of(SUIT) : outHue(), inner: c === Cut.SUIT ? of(SHIRT) : has(0.35) ? of(KNIT) : has(0.6) ? of(LIGHT) : topHue(), weave: 0, chest: c === Cut.ZIP && has(0.10) }); O.B = O.chest ? outHue() : of(TIE); };
+  const shirt = (n: string) => { const p = r(); set({ top: n, A: loud(0.5) ? mine(LIGHT2) : mine(SHIRT), weave: p < 0.20 ? Weave.CHECK : p < 0.36 ? Weave.PIN : p < 0.36 + 0.16 * plain && F > 20 ? Weave.LEAVES : 0 }); O.B = O.weave === Weave.PIN ? 0x3a4c70 : of(hues('23283a 1b1b1d 7a2c2a 2f4b7c 33463c')); O.C = 0xe6e2d8; if (O.weave === Weave.CHECK && (O.A >> 16) < 70) O.A = 0xc8c2b4; };
+  const knit = (n: string) => { set({ top: n, A: loud(0.7) ? mine(LIGHT2) : mine(KNIT), weave: has(0.06) ? Weave.STRIPES : 0, inner: 0xe6e3da }); O.B = O.weave ? 0xe2dfd6 : 0xe6e3da; };
+  const outer = (n: string) => { const c = CUT[n]; set({ top: n, A: c === Cut.COAT ? (n === 'fTrench' && has(0.6) ? 0xa58b66 : mine(WOOL)) : c === Cut.SUIT ? mine(SUIT) : outHue(), inner: c === Cut.SUIT ? of(SHIRT) : has(0.35) ? of(KNIT) : has(0.6) ? of(LIGHT) : topHue(), weave: 0, chest: c === Cut.ZIP && has(0.10) }); O.B = O.chest ? outHue() : of(TIE); };
   const jeans = (p: number) => { if (has(p)) { O.a = of(DENIM); O.low = Low.JEANS; } else O.a = of(CHINO); };
   const trousers = (w = 0.55) => {
     if (f) { O.bottom = one(years > 58 ? 'fStraight:5 fSkinny:1 fWide:2' : 'fSkinny:30 fStraight:26 fMom:14 fWide:20 fFlare:6 fJogger:4'); if (O.bottom === 'fSkinny' && has(0.45)) O.a = of(TIGHT); else if (O.bottom === 'fJogger') O.a = of(TIGHT); else jeans(O.bottom === 'fWide' ? 0.35 : 0.68); }
@@ -153,10 +155,10 @@ export function person(seed: number, place: Place, wish: Wish = {}): Person {
   };
   const bareLegs = (modest: number): boolean => F > 23 && !(old && has(0.6)) && has(clamp((F - 21) / 9, 0, 1) * modest);
   const skirt = () => { O.bottom = one('fMidiSkirt:5 fKnee:3 fPleated:3 fMaxiSkirt:3 fPencil:2'); O.a = loud() ? of(LIGHT2) : of(DRESS); O.lowWeave = has(0.25) ? Weave.FLOWERS : 0; O.b = 0xe8e0d2; O.c = 0x4d5a3e; O.pleats = O.bottom === 'fPleated' ? 44 : 0; if (F < 15) O.tights = has(0.8) ? of(TIGHT) : -1; };
-  const dress = () => { O.top = one(F > 26 ? 'fDress:4 fSun:4 fShift:3 fMidi:1' : F > 19 ? 'fDress:4 fMidi:3 fShift:2' : 'fMidi:1'); O.bottom = 'fLegs'; O.A = loud() ? of(LIGHT2) : of(DRESS); const p = r(); O.weave = p < 0.34 ? Weave.FLOWERS : p < 0.40 ? Weave.DOTS : p < 0.46 ? Weave.LEAVES : 0; O.B = O.A >> 16 > 140 ? of(LIGHT2) : 0xe8dcc8; O.C = 0x55654a; if (F < 17) O.tights = of(TIGHT); };
+  const dress = () => { O.top = one(F > 26 ? 'fDress:4 fSun:4 fShift:3 fMidi:1' : F > 19 ? 'fDress:4 fMidi:3 fShift:2' : 'fMidi:1'); O.bottom = 'fLegs'; O.A = loud() ? mine(LIGHT2) : mine(DRESS); const p = r(); O.weave = p < 0.34 ? Weave.FLOWERS : p < 0.40 ? Weave.DOTS : p < 0.46 ? Weave.LEAVES : 0; O.B = O.A >> 16 > 140 ? of(LIGHT2) : 0xe8dcc8; O.C = 0x55654a; if (F < 17) O.tights = of(TIGHT); };
   const kid = () => {
     O.bottom = F > 22 && has(FEW_SHORTS.test(cc) ? 0.4 : 0.8) ? 'cShorts' : 'cLong'; O.a = O.bottom === 'cShorts' ? of(SHORTS) : has(0.6) ? of(DENIM) : of(TIGHT); if (O.bottom === 'cLong' && has(0.5)) O.low = Low.JEANS;
-    const c = () => (has(0.62) ? of(GIFT) : topHue());
+    const c = () => (has(0.62) ? mine(GIFT) : topHue());
     if (F > 19) { if (f && has(0.35)) { set({ top: 'cDress', bottom: 'cLegs', A: c(), weave: has(0.5) ? Weave.FLOWERS : has(0.4) ? Weave.DOTS : 0, B: 0xf0e8da, C: 0x55654a }); } else { tee('cTee'); O.A = c(); O.weave = has(0.5) ? Weave.PRINT : has(0.3) ? Weave.STRIPES : 0; O.B = O.A >> 16 > 150 ? 0x27324a : 0xeae8e2; } }
     else if (F > 10) { knit(has(0.6) ? 'cHood' : 'cKnit'); O.A = c(); O.B = 0xe6e3da; } else { set({ top: F < 1 && has(0.4) ? 'cSki' : 'cPuffer', A: has(0.6) ? of(GIFT) : outHue(), chest: has(0.2), B: outHue() }); }
   };

@@ -28,7 +28,7 @@ export interface PersonAt {
   /** which of the world's kinds of people they are (folk.ts), and the way of dressing that what they do asks for */
   kin?: string; wear?: Style; cover?: Cover;
   /** whoever has the same number goes about together and is of one kind; of one blood they are a family, and look it */
-  clan?: number; blood?: boolean;
+  clan?: number; nth?: number; blood?: boolean;
   /** years, and a side's shirt (person-dress.ts), when they matter */
   age?: number; kit?: Wish['kit'];
   /** what the whole body does instead of walking or standing about, and how far round it they are (by the clock when left out) */
@@ -152,7 +152,7 @@ export class People {
   private know(p: PersonAt): Known {
     const found = (p as Marked)[FOUND];
     if (found && p.same && this.rows[found.row] === found) return found;
-    const key = `${p.seed}|${p.female ?? ''}|${p.child ?? ''}|${p.look ?? ''}|${p.free ?? ''}|${p.kin ?? ''}|${p.wear ?? ''}|${p.cover ?? ''}|${p.clan ?? ''}|${p.blood ?? ''}|${p.age ?? ''}|${p.kit ?? ''}`;
+    const key = `${p.seed}|${p.female ?? ''}|${p.child ?? ''}|${p.look ?? ''}|${p.free ?? ''}|${p.kin ?? ''}|${p.wear ?? ''}|${p.cover ?? ''}|${p.clan ?? ''}|${p.nth ?? ''}|${p.blood ?? ''}|${p.age ?? ''}|${p.kit ?? ''}`;
     let k = this.known.get(key);
     if (k) { if (p.same) (p as Marked)[FOUND] = k; return k; }
     const who = person(p.seed, this.place, p);
