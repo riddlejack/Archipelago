@@ -95,9 +95,9 @@ export function sendOnce(renderer: THREE.WebGPURenderer): void {
 }
 
 const plain = new WeakMap<THREE.Material, THREE.Material>();
-/** Draw something of which only the depth is wanted: what is solid without its paint, what leaves no depth not at all. */
-export function depthOnly(renderer: THREE.WebGPURenderer, draw: () => void): void {
-  if (FULL) return draw();
+/** Draw something of which only the depth is wanted: what is solid without its paint, what leaves no depth not at all. `strictly` nothing but what is solid. */
+export function depthOnly(renderer: THREE.WebGPURenderer, draw: () => void, strictly = false): void {
+  if (FULL && !strictly) return draw();
   const old = renderer.getRenderObjectFunction();
   type Rest = [group: unknown, lights: unknown, clipping: unknown, pass: unknown];
   renderer.setRenderObjectFunction(((o: THREE.Object3D, scene: THREE.Scene, camera: THREE.Camera, shape: THREE.BufferGeometry, m: THREE.NodeMaterial, ...rest: Rest) => {
@@ -112,7 +112,7 @@ export function depthOnly(renderer: THREE.WebGPURenderer, draw: () => void): voi
         b.maskNode = maskOf(m);
         plain.set(m, (p = b));
       }
-    }
+    } else if (strictly) return;
     (renderer as unknown as { renderObject(...a: unknown[]): void }).renderObject(o, scene, camera, shape, p, ...rest);
   }) as never);
   try { draw(); } finally { renderer.setRenderObjectFunction(old); }

@@ -76,7 +76,8 @@ export function bracken(seed: number, leaf: C3, H: number): Grown {
     for (let j = 0; j < pairs; j++) for (const s of [-1, 1]) {
       const t = 0.02 + (j / pairs) ** 0.88 * 0.90, at = rib(t), l = L * 0.62 * (1 - t) ** 0.8 * (0.92 + r() * 0.16) + 0.02, fwd = 0.30 + t * 0.35, way = side.clone().multiplyScalar(s).addScaledVector(d, fwd).normalize(), droop = 0.10 + r() * 0.14, path = [0, 0.5, 1].map((u) => at.clone().addScaledVector(way, l * u).add(new V(0, l * (0.16 * u - (0.18 + droop) * u * u), 0))), wide = way.clone().cross(UP).addScaledVector(UP, (r() - 0.5) * 0.3).normalize();
       g.group((j / pairs) * 0.45 + i * 0.03, at);
-      g.strap(path, () => l * 0.27, wide, (u) => scale(c, 0.80 + 0.26 * u), () => 0.62 + 0.38 * r(), PINNA);
+      const lit = 0.76 + 0.46 * r(), sky = Math.min(1, 0.16 + 0.95 * (at.y / H) ** 1.6) * (0.72 + 0.28 * r()); // the top of the stand takes the light, and what is under it is in the dark
+      g.strap(path, () => l * 0.27, wide, (u) => scale(c, lit * (0.74 + 0.36 * u)), (u) => sky * (0.6 + 0.4 * u), PINNA);
     }
     const e = rib(0.86), way = rib(1).sub(e).normalize();
     g.group(0.03 + i * 0.03, e);

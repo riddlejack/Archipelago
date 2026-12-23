@@ -30,9 +30,11 @@ export interface Road {
   cls: string; sub: string; name: string | null; p: number[]; w: number; one: -1 | 0 | 1;
   /** on a bridge, under the ground */
   up: boolean; deep: boolean;
+  /** a footway with walls close on both sides, as in an old town */
+  alley?: boolean;
   /** through open country; and with no town round about either */
   country: boolean; apart: boolean;
-  said: Set<string>; seed: number; kerbed: boolean; x: Strip[] | null; rail: boolean;
+  said: Set<string>; seed: number; kerbed: boolean; /** grass comes up to its kerb */ lawn?: boolean; x: Strip[] | null; rail: boolean;
   /** places along it, in metres, where the map joins it to others */
   joins: { id: string; at: number }[];
 }
@@ -143,7 +145,7 @@ const NONE: unknown[] = [];
 
 // ------------------------------------------------------------------------------------------------ houses, as streets see them
 
-type Side = [number, number, number, number];
+export type Side = [number, number, number, number];
 export class Houses {
   readonly sides = new Files<Side>(8);
   readonly mids = new Files<[number, number]>(32);
@@ -191,9 +193,14 @@ export class Houses {
     return best;
   }
   /** how far one gets that way before a wall; Infinity if none is hit */
-  ray(x: number, z: number, dx: number, dz: number, most: number): number {
+  ray(x: number, z: number, dx: number, dz: number, most: number): number { return this.hits(this.sides, x, z, dx, dz, most); }
+  /** the edges of quays, where a pavement ends though one sees on */
+  readonly edges = new Files<Side>(8);
+  /** how far one can walk that way: to a wall, or to the edge of a quay */
+  room(x: number, z: number, dx: number, dz: number, most: number): number { return Math.min(this.ray(x, z, dx, dz, most), this.hits(this.edges, x, z, dx, dz, most)); }
+  private hits(sides: Files<Side>, x: number, z: number, dx: number, dz: number, most: number): number {
     let best = Infinity;
-    for (let s = 0; s < most + 7; s += 7) for (const [ax, az, bx, bz] of this.sides.near(x + dx * Math.min(s, most), z + dz * Math.min(s, most), 4)) {
+    for (let s = 0; s < most + 7; s += 7) for (const [ax, az, bx, bz] of sides.near(x + dx * Math.min(s, most), z + dz * Math.min(s, most), 4)) {
       const ex = bx - ax, ez = bz - az, det = dx * ez - dz * ex;
       if (Math.abs(det) < 1e-9) continue;
       const u = ((ax - x) * ez - (az - z) * ex) / det, v = ((ax - x) * dz - (az - z) * dx) / det;
@@ -248,13 +255,13 @@ export function roadsOf(plot: Plot, houses: Houses, half: number): Road[] {
         const is = (f: string): boolean => flags.some((r) => holds(r) && r.values?.includes(f)), level = Number(levels.find((r) => holds(r) && r.value)?.value ?? 0);
         const q = part(p, a, b), deep = is('is_tunnel') || (level < 0 && !is('is_bridge')), n = Math.max(1, Math.round((b - a) / 12)), line = new Line(q), close: number[] = [], wide: number[] = [];
         for (let k = 0; k < n; k++) { const [x, z] = line.at(((k + 0.5) / n) * line.length); close.push(houses.close(x, z)); wide.push(houses.wide(x, z)); }
-        const mid = (v: number[]) => v.sort((c, d) => c - d)[v.length >> 1], country = mid(close) < 0.12, apart = country && mid(wide) < 0.16;
+        const mid = (v: number[]) => v.sort((c, d) => c - d)[v.length >> 1], country = mid(close) < (/^(footway|path|steps)$/.test(cls) ? 0.3 : 0.12), apart = country && mid(wide) < 0.16;
         const r: Road = {
           cls, sub: String(s.props.subclass ?? ''), name, p: q, w: 0, one, up: !deep && (is('is_bridge') || level > 0), deep, country, apart, rail, kerbed: false, x: null,
           said: new Set(said.filter(holds).map((v) => String(v.value)).filter((v) => v !== 'unknown')), seed: 0,
           joins: s.cut && s.p.length > 1 ? [] : joins.filter((j) => j.at * L >= a - 0.1 && j.at * L <= b + 0.1).map((j) => ({ id: j.connector_id, at: Math.min(b, Math.max(a, j.at * L)) - a })),
         };
-        r.seed = seedOf(r);
+        r.seed = seedOf(name ?? `${s.id}/${i}`);
         const told_ = widths.find((v) => typeof v.value === 'number' || (v.value && typeof v.value === 'object'))?.value, own = typeof told_ === 'object' ? told_.value : Number(told_ ?? 0);
         r.w = rail ? 3.4 : fit(r, own, houses, cc, look.width_open ?? {});
         out.push(r);
@@ -283,15 +290,14 @@ function unsaid(plot: Plot, roads: Road[]): void {
   for (const r of roads) {
     const m = had.get(lot(r.cls));
     if (r.said.size || r.rail || r.up || !m || !CARRIAGE.has(r.cls)) continue;
-    let all = 5, u = dice('laid', r.name ?? `${Math.round(r.p[0] / 150)},${Math.round(r.p[1] / 150)}`); // (sealed, as far as five would tell)
+    let all = 5, u = dice('laid', r.name ?? r.seed.toFixed(6)); // (sealed, as far as five would tell)
     for (const n of m.values()) all += n;
     for (const k of ['paving_stones', 'gravel', 'dirt']) { u -= (m.get(k) ?? 0) / all; if (u < 0) { r.said.add(k); break; } }
   }
 }
 
 /** The number a street goes by: its name's, so that all pieces of it are alike. */
-function seedOf(r: Road): number {
-  const n = r.name ?? `${r.p[0].toFixed(0)}${r.p[1].toFixed(0)}`;
+function seedOf(n: string): number {
   let h = 0, i = 0;
   for (const ch of n) h += ch.codePointAt(0)! * (i++ * 7 + 3);
   return (h * 0.61803398875) % 1;

@@ -115,6 +115,20 @@ def test_a_neighbour_is_built_again_only_if_a_touch_reaches_it(lab):
     assert "Next door" in lab.built
 
 
+def test_a_towns_landmarks_are_seen_in_its_worlds(lab, monkeypatch):
+    by, far = "n35w006/town-gate", "n35w006/far-mill"
+    lab.go(BLUE)
+    put(lab.home, by, name="Town gate", at=[35.1718, -5.2612], view={"at": [35.1718, -5.2612]}, touches=[{"clear": "trees", "at": "35.1718,-5.2612", "why": "none there"}])  # 306 m off
+    put(lab.home, far, name="Far mill", at=[35.1750, -5.2612], view={"at": [35.1750, -5.2612]}, touches=[{"clear": "trees", "at": "35.1750,-5.2612", "why": "none there"}])  # 660 m off
+    assert lab.go(all_=True) == {} and set(lab.list()) == {BLUE, by, far}  # nothing says that they belong together
+    read = publish.places
+    monkeypatch.setattr(publish, "places", lambda home: {i: {**q, "world": True} if i == BLUE else q for i, q in read(home).items()})
+    assert publish.homes(publish.places(lab.home)) == {BLUE: BLUE, by: BLUE, far: far}
+    assert lab.go(by) == {} and set(lab.list()) == {BLUE, far} and not (lab.out / "worlds" / by).exists()
+    assert lab.list()[BLUE]["within"] >= 340 and {q["id"] for q in json.loads((lab.out / "earth/index.json").read_text())} == {BLUE, by, far}
+    assert lab.go(all_=True) == {} and lab.built == []
+
+
 def test_one_bad_place_does_not_stop_the_rest(lab, monkeypatch):
     lab.go(BLUE)
     had = lab.list()[BLUE]

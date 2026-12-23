@@ -222,6 +222,19 @@ def flints(r: Rock, each):
     r.dye(mix(c(.80, .79, .75), c(.13, .13, .145), step(.10, .3, t)), on)
 
 
+def pits(r: Rock, each, big, deep, rows):
+    """Holes that salt and spray have eaten into soft stone. They sit in rows along the leaves of its beds, `rows` metres apart, many in one row and none in the next."""
+    s = r.s
+    p = s.seeds(each)
+    d, i = s.near(p, 1, s.warp(big * 5, big * .3, big * .5), 1.8)  # wider than they are high
+    i = i[..., 0]
+    size = (big * np.exp(s.rng.normal(-.2, .55, len(p))))[i].astype(F)
+    row = step(.15, 1.1, s.noise(rows * 9, rows * .5, 1, 9) + .5 * s.noise(rows * 14, rows * 3, 1))
+    t = np.clip(1 - d[..., 0] / np.maximum(size * row, 1e-6), 0, 1)
+    r.lay(-deep * size / big * t ** .6)
+    r.dye(r.col * c(.62, .55, .5), step(.1, .6, t) * .8)
+
+
 def clasts(r: Rock, each, big, share):
     """Bits of other rock and of pumice, caught in ash: dark ones stand out, pale ones have weathered away."""
     s = r.s
@@ -284,9 +297,9 @@ kind("granite", "granite and its kin", ["granit", "granodiorit", "tonalit", "mon
 ), True)
 
 kind("limestone", "soft pale limestone and marl", ["limestone", "calcarenit", "marl", "coquina", "grainstone", "packstone", "wackestone", "bioclastic", "carbonate", "travertin", "calcareous"], (.47, .33, .185), .93, dict(
-    wall=(rock(flattened, "coastal_cliff_02", 5.4, (10.5, 1.2), res="8k", grey=.5), 1.7, lambda r: beds(r, .9, .45, slot=.07, fine=.03, tint=.14)),
-    other=(rock(flattened, "coastal_cliff_01", 6.5, (5, .8), res="8k", grey=.5), None, lambda r: beds(r, 1.1, .45, slot=.07, fine=.03, tint=.14)),
-    block=(rock(scan, "rock_2", grey=.3), 1.2, lambda r: beds(r, .25, .030, slot=.03, fine=.05, tint=.06)),
+    wall=(rock(flattened, "coastal_cliff_02", 5.4, (10.5, 1.2), res="8k", grey=.5), 1.7, lambda r: (quiet(r, .9, .5), beds(r, .9, .45, slot=.07, fine=.03, tint=.14))),
+    other=(rock(flattened, "coastal_cliff_01", 6.5, (5, .8), res="8k", grey=.5), None, lambda r: (quiet(r, .9, .5), beds(r, 1.1, .45, slot=.07, fine=.03, tint=.14))),
+    block=(rock(scan, "rock_2", grey=.3), 1.2, lambda r: (quiet(r, 1, .45), beds(r, .21, .055, spread=.8, slot=.06, fine=.16, tint=.09), pits(r, .06, .022, .014, .14))),
     skin=(rock(scan, "rock_2", res="8k", cut=(SKIN, .55, .55), grey=.3), 1, plain),
 ))
 

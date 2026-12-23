@@ -133,6 +133,27 @@ def sheet_onto(q: dict, s: dict, src: np.ndarray, extra: list[np.ndarray], down:
     return get(src), [get(e) for e in extra]
 
 
+def one_rock(tones: list[np.ndarray], rock: list[np.ndarray], px: list[float]) -> list[np.ndarray]:
+    """Walls (logarithms of colour) without the pink and green blotches of photos laid over one another. The colours of one rock lie along a line, from
+    grey to its rust or ochre; what lies to the side of that line, in patches smaller than some metres, is the cameras' doing. How light it is stays."""
+    import cv2
+    hues = [np.stack([t[..., 0] - t[..., 1], t[..., 2] - t[..., 1]], -1) for t in tones]
+    every = np.concatenate([h[m][::7] for h, m in zip(hues, rock)])
+    if len(every) < 500:
+        return tones
+    side = np.linalg.eigh(np.cov(every.T.astype(np.float64)))[1][:, 0].astype(np.float32)
+    light, out = np.array([.2126, .7152, .0722], np.float32), []
+    for t, h, m, cell in zip(tones, hues, rock, px):
+        step, off = max(1, round(.25 / cell)), h @ side  # wide blurs on a coarser grid
+        blur = lambda a: cv2.GaussianBlur(cv2.resize(a.astype(np.float32), (max(a.shape[1] // step, 1), max(a.shape[0] // step, 1)), interpolation=cv2.INTER_AREA), (0, 0), 3 / cell / step)
+        wide = cv2.resize(blur(np.where(m, off, 0)) / np.maximum(blur(m), 1e-3), m.shape[::-1], interpolation=cv2.INTER_LINEAR)
+        fix = np.where(m, wide - off, 0) * .75
+        new = t[..., :3] + np.stack([fix * side[0], np.zeros_like(fix), fix * side[1]], -1)
+        new += np.log(np.maximum(np.exp(t[..., :3]) @ light, 1e-6) / np.maximum(np.exp(new) @ light, 1e-6))[..., None]
+        out.append(np.concatenate([new, t[..., 3:]], -1).astype(t.dtype))
+    return out
+
+
 def _blur(a, g):
     from .strata import _broad
     return _broad(a, g)
@@ -186,7 +207,10 @@ def hang(sheets: list[dict], src: list[np.ndarray], fair: list[np.ndarray], bare
         k = 1 if q["far"] < 150 else 2
         if k > 1:
             new = cv2.resize(new, (max(W // k, 8), H // k), interpolation=cv2.INTER_AREA)
-        q.update(new=new, px=px * k, seen=float(on.mean()))
+            rock = cv2.resize(rock.astype(np.uint8), new.shape[1::-1], interpolation=cv2.INTER_NEAREST) > 0
+        q.update(new=new, px=px * k, seen=float(on.mean()), rock=rock)
+    for q, new in zip(out, one_rock([q["new"] for q in out], [q.pop("rock") for q in out], [q["px"] for q in out])):
+        q["new"] = new
     return out
 
 

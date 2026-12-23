@@ -9,6 +9,7 @@ const h = (html: string): HTMLElement => {
 const ICON: Record<string, string> = {
   walk: '<path d="M13 4.5a1.5 1.5 0 1 0 0-.01M9 21l2.2-6L9 12.5l1.2-4.7 3 .6L15 11l3 1M7 12l1-3.4 2.2-.8M14 21l-1.4-4.6-1.4-1.4"/>',
   ride: '<circle cx="5.500" cy="16" r="3.700"/><circle cx="18.500" cy="16" r="3.700"/><path d="M5.500 16l4-7.500h6l3 7.500M9.500 8.500l3.200 7.500 3-7.500M8 6h3M15.500 8.500L14.600 5.500h2.700"/>',
+  board: '<path d="M3 7.500l2-3h14l2 3zM5 7.500V17M10 7.500V17M14.500 7.500V17M19 7.500V17M4 13h10.500M4 17h16M7.500 17v2.500M16.500 17v2.500M12 4.500V3"/>',
   air: '<path d="M3 17l9 4 9-4M3 12l9 4 9-4M12 3L3 7.5l9 4 9-4z"/>',
   unfold: '<path d="M3 20h18M5 20V9l6-3v14M14 20V5l5 2.500V20"/>',
   people: '<circle cx="9" cy="8" r="3"/><path d="M3.5 20c0-3.600 2.300-6 5.500-6s5.500 2.400 5.500 6M15.500 5.300a3 3 0 0 1 0 5.400M17 14.300c2.200.700 3.500 2.900 3.500 5.700"/>',
@@ -44,6 +45,8 @@ export interface Handlers {
   hour(h: number): void;
   pass(on: boolean): void;
   rain(on: boolean): void;
+  /** the weather of a day, "2020-12-17" or "now"; null for the world's own */
+  date(day: string | null): void;
   asItWas(): void;
   link(): void;
   still(): void;
@@ -51,6 +54,7 @@ export interface Handlers {
   shutter(): void;
   film(): void;
   errand(): void;
+  board(): void;
   sound(on: boolean): void;
 }
 
@@ -65,6 +69,9 @@ export class Ui {
   private readonly toast = h('<div class="toast" role="status"></div>');
   private readonly hint = h('<div class="hint"></div>');
   private readonly speed = h('<div class="dash"><b></b><i></i><span></span></div>');
+  private readonly sky = h(`<form class="sky" onsubmit="return false" aria-label="The real weather of any day"><b></b><p></p><div><input type="date" min="1940-01-10" aria-label="Day"><button type="button" class="now">Now</button><button type="button" class="own">As made</button></div></form>`);
+  private readonly pick = this.sky.querySelector('input') as HTMLInputElement;
+  private when!: HTMLButtonElement;
   readonly miles: boolean;
   private readonly sheet: HTMLElement;
   private readonly buttons = new Map<string, HTMLButtonElement>();
@@ -102,7 +109,7 @@ export class Ui {
       this.strip.append(b);
       this.spots.set(v, b);
     }
-    const day = h(`<label class="day"><output></output><input type="range" min="0" max="24" step="0.05" aria-label="Time of day"><button type="button" class="pass" title="Let the day pass (T)" aria-label="Let the day pass" aria-pressed="false">${icon('pass')}</button><button type="button" class="was" title="The light when it was taken">as it was</button></label>`);
+    const day = h(`<label class="day"><output></output><input type="range" min="0" max="24" step="0.05" aria-label="Time of day"><button type="button" class="pass" title="Let the day pass (T)" aria-label="Let the day pass" aria-pressed="false">${icon('pass')}</button><button type="button" class="when" aria-expanded="false" title="The real weather of any day (O)" aria-label="The real weather of any day"></button><button type="button" class="was" title="The light when it was taken">as it was</button></label>`);
     this.clock = day.querySelector('input')!;
     this.time = day.querySelector('output')!;
     this.clock.addEventListener('input', () => on.hour(Number(this.clock.value)));
@@ -110,6 +117,13 @@ export class Ui {
     const pass = day.querySelector('.pass') as HTMLButtonElement;
     pass.addEventListener('click', (e) => { e.preventDefault(); on.pass(pass.getAttribute('aria-pressed') !== 'true'); });
     this.buttons.set('pass', pass);
+    const when = this.when = day.querySelector('.when') as HTMLButtonElement;
+    when.addEventListener('click', (e) => { e.preventDefault(); const open = this.sky.toggleAttribute('open'); when.setAttribute('aria-expanded', String(open)); if (open) this.pick.focus({ preventScroll: true }); });
+    this.buttons.set('when', when);
+    this.pick.max = new Date().toISOString().slice(0, 10);
+    this.pick.addEventListener('change', () => { if (this.pick.value >= this.pick.min && this.pick.value <= this.pick.max) on.date(this.pick.value); });
+    this.sky.querySelector('.now')!.addEventListener('click', () => on.date('now'));
+    this.sky.querySelector('.own')!.addEventListener('click', () => on.date(null));
     const tools = h('<div class="tools"></div>');
     const tool = (k: string, label: string, f: (b: HTMLButtonElement) => void) => {
       const b = h(`<button type="button" title="${label}" aria-label="${label}">${icon(k)}</button>`) as HTMLButtonElement;
@@ -122,6 +136,7 @@ export class Ui {
     const flip = (b: HTMLButtonElement) => { const v = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', String(v)); return v; };
     tool('walk', 'Walk (F)', () => on.mode('walk'));
     tool('ride', 'Ride (R)', () => on.mode('ride'));
+    if (doc.trams?.tracks.some((t) => t.make === 'cable')) tool('board', 'Hop on a cable car (B)', () => on.board());
     tool('air', 'Look from the air (F)', () => on.mode('air'));
     if (doc.photos.length) tool('photo', 'Keep the photo on the place (P)', (b) => on.stick(flip(b))).setAttribute('aria-pressed', 'false');
     if (doc.photos.some((p) => p.people)) tool('people', 'The people in it', (b) => on.people(flip(b))).setAttribute('aria-pressed', 'true');
@@ -138,7 +153,7 @@ export class Ui {
     tool('link', 'Copy a link to this exact view', () => on.link());
     this.dock.append(this.strip, day, tools);
     this.sheet = this.receipt();
-    this.root.append(head, this.dock, this.knob, this.speed, this.hint, this.toast, this.card, this.sheet);
+    this.root.append(head, this.dock, this.sky, this.knob, this.speed, this.hint, this.toast, this.card, this.sheet);
     if (!doc.photos.length && !doc.views?.length) this.strip.remove();
   }
 
@@ -201,6 +216,18 @@ export class Ui {
     this.time.textContent = `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
     this.dock.toggleAttribute('data-was', asItWas);
   }
+
+  /** The day it is there, "2020-12-17", and the weather that was recorded for the hour; null while the world shows the hour it was made for. */
+  weather(day: string, w: { sky: string; degrees: string; wind: string } | null): void {
+    const said = new Date(`${day}T12:00Z`).toLocaleDateString(undefined, { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' }), [head, line] = this.sky.children;
+    if (this.when.textContent !== said) this.when.textContent = said;
+    if (document.activeElement !== this.pick) this.pick.value = day;
+    this.dock.toggleAttribute('data-real', !!w);
+    head.textContent = w ? `${w.sky}, ${w.degrees}` : 'The day it was made for';
+    line.textContent = w ? `Wind ${w.wind}, as recorded.` : 'Pick any day since 1940 and see it as it was.';
+  }
+  /** While the record is fetched. */
+  reading(on: boolean): void { this.sky.toggleAttribute('data-busy', on); this.when.toggleAttribute('data-busy', on); }
 
   /** In the saddle the bar goes away until a hand moves: the phone sits just behind it. */
   private wake(): void {

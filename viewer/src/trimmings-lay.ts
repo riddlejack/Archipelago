@@ -54,7 +54,7 @@ export class Layout {
     this.cc = (doc.place.cc ?? '').toUpperCase();
     this.rails = [CUT.bars, CUT.solid, (doc.era ?? 2000) < 2000 ? CUT.bars : CUT.glass, CUT.bars, CUT.solid];
     const n = doc.buildings!.shop_row;
-    for (let r = 0; r < n; r++) if (rows[r * 16 + 9] >= 32) this.escapes.add(rows[r * 16]);
+    for (let r = 0; r < n; r++) if (Math.round(rows[r * 16 + 9]) >= 32) this.escapes.add(rows[r * 16]);
   }
   static cell(): Cell { return Object.fromEntries(PARTS.map((p) => [p, [] as number[]])) as Cell; }
 
@@ -438,9 +438,9 @@ export class Layout {
   private escape(col: number, mark: (k: number, c0: number, c1: number, v: number) => void): void {
     const { w } = this, covered = (c: number): boolean => c < 0 || c >= w.bays || (c < 24 && ((w.mask >> c) & 1) === 1), D = 1.06;
     let c0 = col, c1 = col;
-    while ((c1 - c0 + 1) * w.bw < 3) { if (!covered(c1 + 1)) c1++; else if (!covered(c0 - 1)) c0--; else break; }
+    while (w.over ? c1 - c0 + 1 < w.over : (c1 - c0 + 1) * w.bw < 3) { if (!covered(c1 + 1)) c1++; else if (!covered(c0 - 1)) c0--; else break; }
     let a = c0 * w.bw + 0.12, b = (c1 + 1) * w.bw - 0.12;
-    if (b - a > 4.6) { const m = (a + b) / 2; a = m - 2.3; b = m + 2.3; }
+    if (b - a > (w.over ? 7 : 4.6)) { const m = (a + b) / 2; const h = w.over ? 3.5 : 2.3; a = m - h; b = m + h; }
     if (b - a < 2 || !this.free(a, b, D)) return;
     const o = opening(w, false), step = Math.max(0.06, o.sill - 0.34), u = (a + b) / 2, W = b - a, s = this.house(50), R = 150;
     const paint = w.f.iron || (s < 0.45 ? 1 : s < 0.72 ? 2 : s < 0.84 ? 4 : 5);
