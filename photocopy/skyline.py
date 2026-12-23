@@ -1,0 +1,281 @@
+"""Towers as the open map has them in 3D: their steps, spires, domes and slanted glass, near by and miles off.
+
+People have drawn many of the world's tall buildings on OpenStreetMap part by part: an outline each, from what height to what height,
+and the shape of its top. `sort` takes such a building apart. Its upright parts go back to buildings.py as walls with windows, all of
+one kind. What no wall with windows can be is told in w.data["sheer"] and stood up by `stand`, among what is built by parts (kit.py):
+
+    a slope as high as a house (the Shard's faces), a spire, a dome, and a pile of round slices, which becomes one smooth skin (London's
+    City Hall, the Gherkin).
+"""
+
+from __future__ import annotations
+
+import math
+
+import numpy as np
+import shapely
+
+from . import kit as K
+from . import ornament as o
+from .buildings import BLANK, NAMED
+
+TALL = 35.0  # metres: from here up a building counts for the skyline, and its parts are asked for miles off
+STEEP = 9.0  # a roof that climbs more than this is no roof but a slanted wall
+GLASS = ("#9fb4bf", "#8ea3a8", "#a9b6b4", "#8399a8")
+
+
+def hue(v) -> str | None:
+    """A colour from the map as #rrggbb, if it is one."""
+    v = NAMED.get(str(v or "").strip().lower(), str(v or "").strip().lower())
+    return v if len(v) == 7 and v[0] == "#" and all(c in "0123456789abcdef" for c in v[1:]) else None
+
+
+def number(v) -> float:
+    return float(v or 0)
+
+
+def worth(p: dict, parts) -> bool:
+    """Is it tall enough for its parts to show from far away?"""
+    return max([number(p.get("height")) or number(p.get("num_floors")) * 3.4, *(number(q.get("height")) for q, _ in parts)]) >= TALL
+
+
+def _told(p: dict, whole: float) -> dict:
+    """A part with its heights filled in, as far as they follow from its floors."""
+    q = dict(p)
+    low = number(q.get("min_height"))
+    if not q.get("height") and q.get("num_floors"):
+        q["height"] = low + q["num_floors"] * 3.5
+    if q.get("height") and number(q.get("roof_height")) > q["height"] - low:
+        q["roof_height"] = q["height"] - low
+    return q
+
+
+def _round(g) -> bool:
+    return len(g.exterior.coords) > 12 and 4 * math.pi * g.area / g.length ** 2 > .8
+
+
+def _pile(parts: list[tuple[dict, object]]) -> list[int]:
+    """Which of the parts lie on one another as slices of one round thing, from the ground up."""
+    most = max(g.area for _, g in parts)
+    can = sorted((i for i, (p, g) in enumerate(parts) if p.get("height") and g.area > .2 * most and _round(g)), key=lambda i: number(parts[i][0].get("min_height")))
+    out: list[int] = []
+    for i in can:
+        p, g = parts[i]
+        if not out:
+            if number(p.get("min_height")) < 3:
+                out = [i]
+            continue
+        q, h = parts[out[-1]]
+        if abs(number(p.get("min_height")) - q["height"]) < .7 and .5 < g.area / h.area < 1.7 and g.centroid.distance(h.centroid) < .3 * math.sqrt(h.area):
+            out.append(i)
+    return out if len(out) >= 4 else []
+
+
+def _down(p: dict, g, whole) -> np.ndarray:
+    """The way a slanted face looks, seen from above: as the map says, or else outward."""
+    if p.get("roof_direction") is not None:
+        a = math.radians(float(p["roof_direction"]))
+        return np.array([math.sin(a), -math.cos(a)])
+    c = np.array(shapely.geometry.polygon.orient(g, 1).exterior.coords)[:, :2]
+    best, way = 0.0, np.array([0.0, 1.0])
+    edge = whole.boundary.buffer(.4)
+    for a, b in zip(c, c[1:]):
+        d = b - a
+        l = float(np.hypot(*d))
+        on = shapely.LineString([a, b]).intersection(edge).length
+        if l > .5 and on > best:
+            best, way = on, np.array([d[1], -d[0]]) / l
+    return way
+
+
+def sort(w, found: list[tuple[dict, object, bool]], marks: dict) -> tuple[list[tuple[dict, object, bool]], dict]:
+    """`found` with its tall buildings taken apart; landmarks that have a builder of their own (`marks`, by place in the list) stay whole. The list, and the marks by their places in it."""
+    out, sheer, n, kept = [], [], 0, {}
+    for i, (p, poly, near) in enumerate(found):
+        sub = p.get("parts")
+        if i in marks and not (marks[i].get("what") == "palace" and number(p.get("height")) > 70 and p.get("subtype") not in ("civic", "religious", "education") and p.get("class") not in ("civic", "public", "government")):
+            kept[len(out)] = marks[i]
+            out.append((p, poly, near))
+            continue
+        if not sub or not worth(p, sub) and not any(number(q.get("roof_height")) > STEEP for q, _ in sub):
+            out.append((p, poly, near))
+            continue
+        whole = max(number(p.get("height")), *(number(q.get("height")) for q, _ in sub))
+        parts = [(_told(q, whole), g) for q, g in sub if g.area > (1.5 if near else 5)]
+        parts = [(q, g) for q, g in parts if q.get("height") and q["height"] - number(q.get("min_height")) > .4]
+        ground = [g for q, g in parts if number(q.get("min_height")) < 3]
+        if not ground:
+            out.append((p, poly, near))
+            continue
+        cover = shapely.union_all(ground)
+        at = p.get("stands")
+        at = float(np.ravel(w.height(np.array([poly.centroid.x]), np.array([poly.centroid.y])))[0]) if at is None else at
+        if p.get("roof_shape") in ("pyramidal", "cone") and number(p.get("roof_height")) > .8 * whole > 40:  # one great pyramid, however many slices somebody has put into it
+            sheer.append(dict(is_="cap", g=shapely.make_valid(poly.simplify(.5)).convex_hull, low=0.0, high=whole, form="cone", of=K.STOREYS, colour=hue(p.get("facade_color")) or "#d8d4ca", at=at))
+            out.append(({**{k: v for k, v in p.items() if k != "parts"}, "part": True, "stands": at, "whole": whole, "height": 4.0, "roof_height": None, "roof_shape": "flat"}, poly.buffer(-3), near))
+            n += 1
+            continue
+        glass = any(q.get("facade_material") == "glass" for q, _ in parts) or p.get("facade_material") == "glass"
+        lean = [q for q, _ in parts if q.get("roof_shape") == "skillion" and number(q.get("roof_height")) > 40]
+        pile = _pile(parts)
+        glass = glass or bool(lean) or len(pile) > 3 and p.get("subtype") not in ("religious",) and p.get("facade_material") is None
+        kin = {k: p.get(k) for k in ("class", "subtype", "names", "name")} | {"part": True, "kin": p["id"], "whole": whole, "stands": at}
+        if glass:
+            kin["facade_material"] = "glass"
+        paint = next((c for q in [p, *(q for q, _ in parts)] if (c := hue(q.get("facade_color")))), None)
+        tint = paint or GLASS[sum(map(ord, p["id"])) % len(GLASS)]
+        own, n = [], n + 1
+        if pile:
+            top = parts[pile[-1]][0]
+            sheer.append(dict(is_="skin", rings=[(number(parts[k][0].get("min_height")), parts[k][0]["height"], parts[k][1]) for k in pile], dome=number(top.get("roof_height")) if top.get("roof_shape") in ("dome", "onion", "round") else 0,
+                              of=K.GLAZING if glass else K.STONE, colour=tint, at=at))
+            parts = [q for k, q in enumerate(parts) if k in pile[:1] or k not in pile and not (q[1].area < .1 * parts[pile[0]][1].area and q[1].distance(parts[pile[0]][1]) < 12)]
+        for q, g in parts:
+            low, high, up, form = number(q.get("min_height")), q["height"], number(q.get("roof_height")), q.get("roof_shape")
+            if pile and g is parts[0][1]:
+                own.append(({**q, **kin, "height": min(high, 4.0), "roof_height": None, "roof_shape": "flat"}, g.buffer(-1.2)))
+                continue
+            if form == "skillion" and up > STEEP:
+                sheer.append(dict(is_="slope", g=g, low=low, high=high, up=up, way=_down(q, g, cover), of=K.GLAZING if glass else K.STOREYS if up > 20 and g.area > 200 else K.METAL, colour=hue(q.get("facade_color")) or tint, at=at))
+                if low < 3:  # so that something stands there for the trees and the light to go round
+                    own.append(({**q, **kin, "height": 3.0, "roof_height": None, "roof_shape": "flat"}, g.buffer(-1.2)))
+                continue
+            if form in ("pyramidal", "cone", "dome", "onion", "round", "spherical", "hipped") and (up > STEEP or form in ("dome", "onion") and up > 1.5):
+                thin = high > 60 and g.area < 160
+                stuff = K.METAL if thin or form in ("dome", "onion") and not glass else K.GLAZING if glass else K.SLATE if form == "hipped" else K.METAL
+                sheer.append(dict(is_="cap", g=g, low=high - up, high=high, form=form, of=stuff, colour=hue(q.get("roof_color")) or (hue(q.get("facade_color")) if thin or glass else None) or (tint if glass else "#7f918a"), at=at))
+                if high - up - low > .5:
+                    own.append(({**q, **kin, "height": high - up, "roof_height": None, "roof_shape": "flat"}, g))
+                elif low < 3:
+                    own.append(({**q, **kin, "height": low + 3.0, "roof_height": None, "roof_shape": "flat"}, g.buffer(-1.2)))
+                continue
+            own.append(({**q, **kin}, g))
+        rest = poly.difference(cover.buffer(.3))  # what of the outline no part speaks for is a low wing
+        for g in getattr(rest, "geoms", [rest]) if not pile else ():
+            if g.geom_type == "Polygon" and g.area > max(60, .12 * poly.area) and not g.buffer(-2).is_empty:
+                flat = min(q["height"] for q, h in parts if number(q.get("min_height")) < 3)
+                own.append(({**p, **kin, "id": p["id"] + "/rest", "height": min(flat, 24.0), "num_floors": None, "roof_shape": "flat", "roof_height": None}, g))
+        for q, g in own:
+            q = {k: v for k, v in q.items() if k != "parts"}
+            if paint and not q.get("facade_color"):
+                q["facade_color"] = paint
+            out += [(q, h, near) for h in getattr(g, "geoms", [g]) if h.geom_type == "Polygon" and h.area > 3]
+    w.data["sheer"], w.data["taken apart"] = sheer, n
+    return out, kept
+
+
+# ------------------------------------------------------------------------------------------------ standing them up
+
+def _by_angle(g, n=64) -> np.ndarray:
+    """An outline as `n` points round its middle, the first due east."""
+    c, far = np.array(g.centroid.coords[0]), 2 * math.hypot(g.bounds[2] - g.bounds[0], g.bounds[3] - g.bounds[1])
+    out = []
+    for a in np.arange(n) * o.TAU / n:
+        d = np.array([math.cos(a), math.sin(a)])
+        hit = shapely.LineString([c, c + d * far]).intersection(g.exterior)
+        q = shapely.get_coordinates(hit)
+        out.append(q[np.argmax((q - c) @ d)] if len(q) else c)
+    return np.array(out)
+
+
+def _skin(M, s: dict) -> None:
+    from .things import _skin as bend
+    R = s["rings"]
+    P, Y = [_by_angle(R[0][2])], [R[0][0]]
+    for low, high, g in R[:-1] if s["dome"] else R:
+        P.append(_by_angle(g))
+        Y.append((low + high) / 2)
+    low, high, g = R[-1]
+    last = _by_angle(g)
+    if s["dome"]:
+        c, foot = last.mean(0), high - s["dome"]
+        for t in np.sin(np.linspace(0, math.pi / 2, 13)):
+            P.append(c + (last - c) * math.sqrt(max(1 - t * t, 0)))
+            Y.append(foot + s["dome"] * t)
+    else:
+        P.append(last)
+        Y.append(high)
+    keep = [0]
+    for i in range(1, len(Y)):
+        if Y[i] > Y[keep[-1]] + .05:
+            keep.append(i)
+    P, Y = np.array([P[i] for i in keep]), np.array([Y[i] for i in keep]) + s["at"]
+    P, wide = np.concatenate([P, P[:, :1]], 1), int(np.argmax([np.ptp(p[:, 0]) for p in P]))
+    along = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(P[wide], axis=0).T))])
+    X = np.stack([P[..., 0], np.repeat(Y[:, None], P.shape[1], 1), P[..., 1]], 2)
+    mid = np.stack([P.mean(1)[:, 0], Y, P.mean(1)[:, 1]], 1)[:, None]
+    bend(M, X, np.stack([np.repeat(along[None], len(P), 0), X[..., 1]], 2), mid)
+    if not s["dome"]:
+        M.level(P[-1][:-1], float(Y[-1]), BLANK)
+
+
+def _slope(M, s: dict) -> None:
+    """A part cut off aslant: upright where it is high, its long face leaning in."""
+    g = shapely.geometry.polygon.orient(s["g"].simplify(.05), -1)  # as buildings have their outlines, wall by wall with the outside on the left
+    c = np.array(g.exterior.coords)[:-1, :2]
+    if shapely.Polygon(c).exterior.is_ccw:
+        c = c[::-1]
+    t = c @ s["way"]
+    y = s["at"] + s["high"] - s["up"] * (t - t.min()) / max(float(np.ptp(t)), 1e-6)
+    foot, mid = s["at"] + s["low"], np.array(g.representative_point().coords[0])
+    u = 0.0
+    for i in range(len(c)):
+        j = (i + 1) % len(c)
+        l = float(np.hypot(*(c[j] - c[i])))
+        pts = [(c[i][0], foot, c[i][1]), (c[j][0], foot, c[j][1]), (c[j][0], y[j], c[j][1]), (c[i][0], y[i], c[i][1])]
+        pts = [p for k, p in enumerate(pts) if k < 2 or p[1] > foot + .02]
+        if l > .05 and len(pts) > 2:
+            d = (c[j] - c[i]) / l
+            n = np.array([-d[1], d[0]])
+            if shapely.contains_xy(g, *((c[i] + c[j]) / 2 + n * .02)):
+                n, pts = -n, pts[::-1]
+            a, b, e = (np.array(p) for p in pts[:3])
+            if float(np.cross(b - a, e - a) @ [n[0], 0, n[1]]) < 0:
+                pts = pts[::-1]
+            M.face(pts, (float(n[0]), 0.0, float(n[1])), BLANK, [(u + float((np.array([p[0], p[2]]) - c[i]) @ d), p[1]) for p in pts])
+        u += l
+    k = s["up"] / max(float(np.ptp(t)), 1e-6)
+    n = np.array([s["way"][0] * k, 1.0, s["way"][1] * k])
+    n /= np.linalg.norm(n)
+    side = np.array([-s["way"][1], s["way"][0]])
+    from .buildings import triangles
+    lift = lambda p: s["at"] + s["high"] - s["up"] * (float(np.dot(p, s["way"])) - t.min()) / max(float(np.ptp(t)), 1e-6)
+    for tri in triangles(shapely.Polygon(c)):
+        q = [np.array([p[0], lift(p[:2]), p[1]]) for p in np.asarray(tri)]
+        if float(np.cross(q[1] - q[0], q[2] - q[0]) @ n) < 0:
+            q = q[::-1]
+        M.face([tuple(map(float, p)) for p in q], tuple(map(float, n)), BLANK, [(float(np.dot([p[0], p[2]], side)) + 1000, float(p[1])) for p in q])
+
+
+def _cap(M, s: dict) -> None:
+    from .things import _loft
+    g = s["g"]
+    c, (x0, z0, x1, z1) = g.centroid, g.bounds
+    w, d = 2 * max(x1 - c.x, c.x - x0), 2 * max(z1 - c.y, c.y - z0)
+    plan = [((x - c.x) / w * 2, (z - c.y) / d * 2) for x, z in g.simplify(.2 if g.area > 100 else .05).exterior.coords[:-1]]
+    y0, h = s["at"] + s["low"], s["high"] - s["low"]
+    if s["form"] in ("dome", "round", "spherical"):
+        rings = [[y0 + h * t, w * k, d * k, c.x, c.y] for t, k in ((math.sin(a), math.cos(a)) for a in np.linspace(0, math.pi / 2, 11))]
+        rings[-1][1:3] = 0, 0
+    elif s["form"] == "onion":
+        rings = [[y, 2 * r * w, 2 * r * d, c.x, c.y] for r, y in o.onion_profile(.5, y0, h)]
+        rings = [r for i, r in enumerate(rings) if not i or r[0] > rings[i - 1][0] + 1e-3]
+    else:
+        rings = [[y0, w, d, c.x, c.y], [y0 + h, 0, 0, c.x, c.y]]
+    _loft(M, dict(plan=plan, rings=rings))
+
+
+def stand(w, out: K.Kit) -> int:
+    """Everything `sort` left over, into the kit. How many pieces."""
+    made = 0
+    for s in w.data.get("sheer") or []:
+        M = K.Kit({BLANK: (s["of"], s["colour"], {K.GLAZING: 1.5, K.STOREYS: 3.0}.get(s["of"], 0))})
+        try:
+            {"skin": _skin, "slope": _slope, "cap": _cap}[s["is_"]](M, s)
+        except (ValueError, shapely.errors.GEOSException):  # an outline that is no outline
+            continue
+        out.join(M)
+        made += 1
+    if n := w.data.get("taken apart"):
+        w.note("towers' steps, spires and domes", "surveyed", "OpenStreetMap's 3D parts", f"{n} tall buildings, {made} slanted, domed or pointed pieces")
+    return made
