@@ -640,7 +640,8 @@ def fill(w) -> None:
         deep = _depth(d, bank, most)
         if sea.any():
             real = sea_y - curve - G  # some surveys carry the seabed
-            deep = np.where(sea, np.maximum(_depth(d, np.clip(s * .5, .025, .5), np.clip(.35 * np.maximum(d, 1) ** .72, 1, 60)), np.where(real > 2, np.minimum(real, d * .5), 0)), deep)
+            hill = np.clip(s, 0, 1)  # a cliff goes on down under the water, and a flat shore on out
+            deep = np.where(sea, np.maximum(_depth(d, np.clip(s * .7, .025, .7), np.clip(.35 * np.maximum(d, 1) ** .72 * (1 + 2 * hill), 1, 90)), np.where(real > 2, np.minimum(real, d * .5), 0)), deep)
             sand = _strand(w, g) & ~both
             if sand.any():
                 # off a beach the bed shelves as waves lay it (Dean: depth goes with the two-thirds power of the way out), with
@@ -864,6 +865,25 @@ def canopy(w, r: int, c: np.ndarray) -> np.ndarray:
     return (c * (1 - m) + dark * n * m).astype(np.float32)
 
 
+KELP = np.array([.040, .038, .015])  # and wrack: what covers rock wherever the sea never leaves it dry
+
+
+def _sandy(w, r: int, sea: np.ndarray) -> np.ndarray:
+    """How much of the sea's floor is sand, 0 to 1: off a beach, and where the satellite sees the floor shine through pale.
+    Everywhere else, once it is shallow enough to be seen at all, it is rock and weed."""
+    g = w.grids[r]
+    sand = _strand(w, g)
+    k = np.clip(1.4 - ndimage.distance_transform_edt(~sand) * g.cell / 150, 0, 1) if sand.any() else np.zeros(sea.shape)
+    s, off = w.data["sats"][r], ndimage.distance_transform_edt(sea) * g.cell
+    if s is not None and s.shape[0] == g.n:
+        green = np.where(sea, s[..., 1], 0)
+        inner, far = off > 14, off > min(250, off.max() * .7)  # a ten-metre pixel at the edge is half land
+        if inner.any():
+            pale = np.clip((green - np.median(green[far]) - .03) / .05, 0, 1)
+            k = np.maximum(k, ndimage.gaussian_filter(_spread(np.where(inner, pale, 0), inner), 12 / g.cell))
+    return np.clip(k, 0, 1)
+
+
 def _bed(w, r: int, c: np.ndarray, both: np.ndarray) -> np.ndarray:
     """The satellite saw the water, not what lies under it: give the bed the colour of its own banks."""
     g = w.grids[r]
@@ -875,6 +895,10 @@ def _bed(w, r: int, c: np.ndarray, both: np.ndarray) -> np.ndarray:
     # stones under water wear a brown skin
     base = np.where(sea, surface.ALBEDO[surface.SAND] * .8, surface.ALBEDO[surface.GRAVEL] * .55)
     bed = (base * .6 + np.clip(bank, .05, .45) * .4).astype(np.float32)
+    if sea.any():
+        t = _sandy(w, r, both & sea[..., 0])[..., None]
+        reef = _rough(g, both.shape)[..., None]
+        bed = np.where(sea, bed * t + (KELP + (np.array([.105, .098, .072]) - KELP) * np.clip(.35 + .45 * reef, 0, 1)) * (1 - t), bed).astype(np.float32)
     # still water lets silt and weed settle: past the wash of the waves its floor is dark
     deep = np.where(both, w.data["water_level"][r] - w.ground[r], 0)
     calm = _spread(np.hypot(*w.data["water_flow"][r]) == 0, both) & ~sea[..., 0]

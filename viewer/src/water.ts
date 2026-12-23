@@ -500,7 +500,7 @@ out.assign(vec3(e.at, 1));
       // ---- the surface's shape
       const slope = vec2(0).toVar(), rough = float(0).toVar(), white = float(0).toVar(), lift = float(0).toVar(), over = float(1).toVar(), wetSand = float(0).toVar(), froth = float(0.8).toVar(), milk = float(0).toVar();
       const put = (c: N) => { const v = c.toVar(); slope.addAssign(v.xy); rough.addAssign(v.z); return v; };
-      const broad = texture(noiseTexture(), P.xz.div(310).add(W.mul(this.clock).mul(0.002))).toVar(), wide = broad.r, bend = broad.rg.sub(0.5).mul(26).toVar(), /* no tile lies quite straight, so none can be counted */ gust = wide.mul(K.sea ? 1.1 : 0.7).add(K.sea ? 0.45 : 0.65).toVar();
+      const broad = texture(noiseTexture(), P.xz.div(310).add(W.mul(this.clock).mul(0.002))).toVar(), wide = broad.r, bend = texture(noiseTexture(), P.xz.div(1270)).rg.sub(0.5).mul(44).toVar(), /* no tile lies quite straight, so none can be counted; bent any quicker, waves run like marble */ gust = wide.mul(K.sea ? 1.1 : 0.7).add(K.sea ? 0.45 : 0.65).toVar();
       const wa = (this.sky.wind.value as THREE.Vector2), dir = Math.atan2(wa.y, wa.x);
       // Seen low, a pixel covers many waves one behind another, but the near ones hide the most of them: what shows is a few crests. So it is
       // averaged over no more than the share that shows, and water keeps its light and dark all the way out.
@@ -527,14 +527,17 @@ out.assign(vec3(e.at, 1));
         put(this.chop(P.xz.sub(bend), 23, dir - 0.5, W.mul(this.clock).mul(1.9), s.mul(clamp(F.mul(0.45), 0, 0.85)), px));
         put(this.chop(P.xz.add(bend), 9.7, dir + 0.35, W.mul(this.clock).mul(1.25), s.mul(clamp(F.mul(0.8), 0, 1)), px));
         put(this.chop(P.xz.sub(bend.mul(0.6)), 3.1, dir - 1.1, W.mul(this.clock).mul(0.71), s.mul(0.8), px));
-        put(this.chop(P.xz, 1.07, dir + 0.9, W.mul(this.clock).mul(0.42), s.mul(0.55), px));
+        put(this.chop(P.xz, 1.07, dir + 0.9, W.mul(this.clock).mul(0.42), s.mul(0.5), px));
+        put(this.chop(P.xz.add(3), 0.39, dir - 0.3, W.mul(this.clock).mul(0.27), s.mul(0.42), px));
         // the waves its bed raises, which stand where they are (current.ts), shaken a little by what is carried through them
         const wide1 = max(length(gx), length(gy)).toVar(), far = smoothstep(0.35, 1.1, wide1).toVar();
         const shake = boil.sub(0.5).mul(0.5).toVar(), room = smoothstep(0.1, 1.6, shore).toVar();
         if (this.current) {
           If(v.greaterThan(0.25).or(rapid.greaterThan(0.02)).and(far.lessThan(1)), () => {
             const at = this.current!.at(P.xz, (q: N) => this.near(q).xy.sub(0.502).mul(255 / 31), gx, gy, vec2(shake, shake.mul(0.6)), rapid.mul(boil.add(0.5)).min(1), felt, this.lace, this.clock).toVar();
-            const up = room.mul(oneMinus(far)).mul(shake.mul(0.7).add(1)).mul(felt.mul(0.65).add(0.35)).toVar();
+            // what lies deep raises no wave that short: the surface feels a stone by one over cosh(g h / v^2)
+            const h = this.viewZ(screenUV).sub(zW).max(0).mul(dist.div(zW)).mul(V.y.abs().max(0.03)).toVar(), kh = h.mul(9.81).div(v.mul(v).max(0.1)).min(8).toVar();
+            const up = room.mul(oneMinus(far)).mul(shake.mul(0.7).add(1)).mul(felt.mul(0.65).add(0.35)).mul(max(float(2).div(exp(kh).add(exp(kh.negate()))), 0.12)).toVar();
             slope.addAssign(at.xy.mul(up));
             rough.addAssign(at.z.mul(up).mul(up));
             white.assign(at.w.mul(mix(up.min(1), float(1), smoothstep(0.3, 0.8, rapid))).min(0.92));
@@ -553,7 +556,8 @@ out.assign(vec3(e.at, 1));
           slope.addAssign(w.k.mul(cos(ph)).mul(a).mul(oneMinus(gone)));
           rough.addAssign(a.mul(k).pow(2).mul(0.5).mul(gone));
         });
-        const shy = smoothstep(-0.05, 2.5, m.y), s = sqrt(U.mul(0.00105).add(0.0003)).mul(gust.mul(0.6).add(0.4)).mul(shy.mul(0.7).add(0.3)).toVar();
+        // a harbour ringed by walls and roofs feels less of the wind than the open sea does
+        const shy = smoothstep(-0.05, 2.5, m.y), s = sqrt(U.mul(0.00105).add(0.0003)).mul(smoothstep(4, 40, K.fetch).mul(0.28).add(0.72)).mul(gust.mul(0.6).add(0.4)).mul(shy.mul(0.7).add(0.3)).toVar();
         const h0 = put(this.chop(P.xz.add(bend), 83, dir + 0.1, W.mul(this.clock).mul(3.6), s.mul(0.72).mul(shy), px));
         const h1 = put(this.chop(P.xz.add(bend), 29, dir - 0.45, W.mul(this.clock).mul(2.1), s.mul(0.85).mul(shy), px));
         put(this.chop(P.xz.sub(bend.mul(0.8)), 10.3, dir + 0.5, W.mul(this.clock).mul(1.27), s, px));
@@ -607,8 +611,8 @@ out.assign(vec3(e.at, 1));
       const down = sqrt(oneMinus(oneMinus(V.y.mul(V.y)).div(1.777))), sunDown = sqrt(oneMinus(oneMinus(sky.sunDir.y.mul(sky.sunDir.y)).div(1.777)));
       const path = min(deep, float(400)).toVar(), T = exp(K.takes.add(milk.mul(0.9)).negate().mul(path.div(down).add(path.div(sunDown).mul(0.75)))).toVar();
       const bed = this.frame.sample(bent).rgb.toVar();
-      // under a lake or a river everything soon wears a dark coat of algae and silt
-      if (!K.sea) bed.mulAssign(mix(float(1), 0.62, smoothstep(0.15, 1.6, deep)));
+      // what is wet is darker than it was dry, and under a lake or a river everything soon wears a coat of algae and silt
+      bed.mulAssign(K.sea ? mix(float(1), 0.8, smoothstep(0, 0.4, deep)) : mix(float(1), 0.5, smoothstep(0, 0.6, deep)));
       // light gathered by the ripples plays on a shallow bed
       const near = oneMinus(smoothstep(20, 70, dist)).toVar(), cg = { x: dFdx(P.xz).toVar(), y: dFdy(P.xz).toVar() };
       If(near.greaterThan(0).and(deep.lessThan(7)), () => {
@@ -645,7 +649,7 @@ out.assign(vec3(e.at, 1));
         Loop({ start: int(0), end: rays, type: 'int', name: 'k' }, ({ k }: N) => {
           const q = fract(j.mul(7.13).add(float(k).mul(0.618))).toVar(), u = float(k).add(j).div(float(rays)).mul(2).sub(1).toVar(); // -1..1, one ray to each third
           // the bell curve's own spread, near enough: u + 0.6 u^3 has the slopes' share of small and great
-          const d = select(loose, u.add(u.mul(u).mul(u).mul(0.6)).mul(sigma).mul(0.95), 0).toVar();
+          const d = u.add(u.mul(u).mul(u).mul(0.6)).mul(sigma).mul(0.95).toVar();
           const Rk = reflect(V.negate(), normalize(lean.add(vec3(to.x, 0, to.y).mul(d)))).toVar();
           Rk.y.assign(sqrt(Rk.y.mul(Rk.y).add(ease.mul(ease))));
           Rk.assign(normalize(Rk));
