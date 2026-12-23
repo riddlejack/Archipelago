@@ -18,7 +18,7 @@ import numpy as np
 from scipy import fft, ndimage
 from scipy.spatial import cKDTree
 
-from . import parts
+from . import panels, parts
 
 PX = .05  # metres to a pixel of a flattened face at its finest; one seen from miles off has pixels 2, 4, 8... times as big
 COLS = 4096  # pixels of wall before it repeats
@@ -57,12 +57,14 @@ def flatten(w, u: dict, image: np.ndarray, people: np.ndarray | None = None, nam
     Z = Z[tuple(at)]
     ok = ndimage.binary_erosion(gap <= 2, iterations=1, border_value=1)
     lin = (image.astype(np.float32) / 255) ** 2.2
+    green = np.zeros((H, W), np.float32)
     clear = ~cv2.resize(ndimage.binary_dilation(u["above"], iterations=2).astype(np.uint8), (W, H), interpolation=cv2.INTER_NEAREST).astype(bool)
     if people is not None:
         clear &= cv2.resize(people.astype(np.float32), (W, H)) < .1
     if named is not None:  # what each pixel shows and how sure that is (parts.kinds)
         other = np.isin(named[0], (parts.SKY, parts.WATER, parts.HOUSE, parts.SAND, parts.ROAD, parts.PERSON, parts.CAR)) | np.isin(named[0], (parts.TREE, parts.BUSH, parts.GRASS)) & (named[1] > .6)
         clear &= ~ndimage.binary_dilation(other, iterations=max(2, W // 400))
+        green = (np.isin(named[0], (parts.TREE, parts.BUSH)) & (named[1] > .5)).astype(np.float32)
     # columns of the picture that see one wall
     runs, now, last = [], [], None
     for x in range(Z.shape[1]):
@@ -103,16 +105,29 @@ def flatten(w, u: dict, image: np.ndarray, people: np.ndarray | None = None, nam
         q, d = c.project(at.reshape(-1, 3))
         X, R = (q[:, 0] * W / wd - .5).reshape(at.shape[:2]).astype(np.float32), (q[:, 1] * H / h - .5).reshape(at.shape[:2]).astype(np.float32)
         rgb = cv2.remap(lin, X, R, cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE).clip(1e-3, 1)
-        good = (cv2.remap(clear.astype(np.float32), X, R, cv2.INTER_LINEAR) > .9) & (X > 1) & (R > 1) & (X < W - 2) & (R < H - 2)
+        good = (X > 1) & (R > 1) & (X < W - 2) & (R < H - 2)
         good &= cv2.remap(ok.astype(np.float32), (X + .5) * wd / W / k - .5, (R + .5) * h / H / k - .5, cv2.INTER_LINEAR) > .5
         d = d.reshape(at.shape[:2])
-        good &= np.abs(d / cv2.remap(Z.astype(np.float32), (X + .5) * wd / W / k - .5, (R + .5) * h / H / k - .5, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE) - 1) < .06  # hidden behind a bulge
+        good &= np.abs(d / cv2.remap(Z.astype(np.float32), (X + .5) * wd / W / k - .5, (R + .5) * h / H / k - .5, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE) - 1) < .12  # hidden behind a bulge
         # how many metres of the wall a pixel of the photo covers, the way it is drawn out most
         (a, b), (e, f) = (np.gradient(ndimage.gaussian_filter(q, 4, mode="nearest")) for q in (X, R))
         far, det = a * a + b * b + e * e + f * f, np.abs(a * f - b * e)
         size = PX / np.sqrt(np.maximum(far / 2 - np.sqrt(np.maximum(far * far / 4 - det * det, 0)), 1e-8))
-        sure = good * np.clip(1.6 - size / .3, 0, 1)
-        out.append(dict(rgb=rgb, sure=sure.astype(np.float32), top=top, px=PX, path=way, face=face, stands=stands.astype(np.float16)))
+        soft = ndimage.gaussian_filter(rgb, (4, 4, 0))  # leaves, by their name or their green
+        # beside the stone's at that height: haze and shade turn all of a wall blue, its leaves no more than the rest
+        usual = np.where(good[..., None], soft, np.nan)[:, ::4]
+        some = good[:, ::4].sum(1) > 40
+        hue = np.ones_like(soft)
+        if some.any():
+            usual = np.array([np.nanmedian(q, 0) if m else (np.nan,) * 3 for q, m in zip(usual, some)])
+            hue = soft / np.maximum(ndimage.gaussian_filter1d(np.stack([np.interp(np.arange(len(some)), np.flatnonzero(some), usual[some, b]) for b in range(3)], 1), 1.5 / PX, axis=0), 1e-3)[:, None]
+        told = cv2.remap(green, X, R, cv2.INTER_LINEAR) > .5
+        bush = good & (hue[..., 1] > np.where(told, 1.03, 1.1) * hue[..., 0]) & (hue[..., 1] > np.where(told, .9, .97) * hue[..., 2]) & (hue @ LUMA < 1.15)
+        bush = ndimage.binary_opening(bush, iterations=round(.4 / PX))  # and the black between them
+        bush |= good & (_broad(bush.astype(np.float32), 1.5 / PX) > .3) & (soft @ LUMA < 1.5 * float(np.median(soft[bush] @ LUMA) if bush.any() else 0))
+        good &= cv2.remap(clear.astype(np.float32), X, R, cv2.INTER_LINEAR) > .9
+        sure = good * np.clip(1.6 - size / .45, 0, 1)
+        out.append(dict(rgb=rgb, sure=sure.astype(np.float32), top=top, px=PX, path=way, face=face, stands=stands.astype(np.float16), bush=bush))
     return out
 
 
@@ -290,7 +305,7 @@ def read(file, frame, sea: float = 0.0) -> dict:
         out = out.clip(-16 * px, 16 * px)
     out *= np.clip(ndimage.distance_transform_edt(known) * PX / .4, 0, 1)
     out = .6 * ndimage.gaussian_filter(out, (.12 / PX, .7 / PX))
-    if "error_m" in z and float(np.median(z["error_m"])) > 3 * px:
+    if "error_m" in z and float(np.nanmedian(z["error_m"])) > 3 * px:
         out *= 0  # too far off for a ledge: the light says more
     k = max(1, round(.15 / px))
     ok = (sure > .3) & (rgb.max(-1) > .01) & ~ndimage.binary_dilation(ndimage.binary_opening(plant, iterations=k), iterations=k)
@@ -301,7 +316,7 @@ def read(file, frame, sea: float = 0.0) -> dict:
         ok &= ndimage.gaussian_filter((blue > 2 * np.median(blue[ok])).astype(np.float32), 4) < .15
     seen = np.flatnonzero((known & (sure > .3)).sum(0) * px > 1)  # the ends of the line that nobody saw are only a burden
     cut = slice(max(seen[0] - 20, 0), seen[-1] + 20) if about is None and len(seen) else slice(None)
-    one = dict(leaf=plant & known & (sure > .3), rgb=rgb.astype(np.float16), sure=sure.astype(np.float16), bare=ok, out=out.astype(np.float16), px=px, error=float(np.median(z["error_m"])) if "error_m" in z else .1, top=float(z["y0"]) + len(z["sure"]) * cell - sea, path=line(path), face=line(face), stands=stands.astype(np.float16), true=True, about=about)
+    one = dict(leaf=plant & known & (sure > .3), rgb=rgb.astype(np.float16), sure=sure.astype(np.float16), bare=ok, out=out.astype(np.float16), px=px, error=float(np.nanmedian(z["error_m"])) if "error_m" in z else .1, top=float(z["y0"]) + len(z["sure"]) * cell - sea, path=line(path), face=line(face), stands=stands.astype(np.float16), true=True, about=about)
     return one if about is not None else {k: v[:, cut] if k in ("leaf", "rgb", "sure", "bare", "out", "stands") else v[cut] if k in ("path", "face") else v for k, v in one.items()}
 
 
@@ -446,6 +461,8 @@ def relay(src: np.ndarray, ok: np.ndarray, wide: int, side: int = 300, lap: int 
     last: dict = {}
     for x in range(0, wide, step):
         w = min(side, wide + lap - x)
+        if hold[:, x:x + w].min() >= 1:
+            continue
         for y in rows:
             pat, dn = np.zeros((side, side, K), np.float32), np.zeros((side, side), bool)
             pat[:, :w], dn[:, :w] = out[y:y + side, x:x + w], done[y:y + side, x:x + w]
@@ -556,43 +573,50 @@ def carve(lg: np.ndarray, px: float) -> np.ndarray:
     return (.55 * np.minimum(line, 0) + .16 * np.maximum(line, 0) + .14 * thin).astype(np.float32)
 
 
-def _grain(src: np.ndarray, fair: np.ndarray, ends: np.ndarray) -> np.ndarray:
-    """How much fine detail each of the walls shows, which lie side by side in `src`: some were seen from near by, some through haze."""
+def _grain(src: np.ndarray, fair: np.ndarray, ends: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """How much fine detail each of the walls shows, which lie side by side in `src`: some were seen from near by, some through haze. And
+    the same for every point, as a share of what the sharpest of them shows of that bed."""
     L = src[..., :3] @ LUMA
     f = fair.astype(np.float32)
     low = ndimage.gaussian_filter(L * f, 3) / np.maximum(ndimage.gaussian_filter(f, 3), 1e-3)
     deep = ndimage.binary_erosion(fair, iterations=4)
-    fine = np.abs(ndimage.gaussian_filter(L, .7) - low)
-    return np.array([float(np.mean(np.minimum(fine[:, a:b][deep[:, a:b]], .5))) if deep[:, a:b].sum() > 500 else 0 for a, b in zip(ends, ends[1:])])
+    fine = np.minimum(np.abs(ndimage.gaussian_filter(L, .7) - low), .5) * deep
+    all_ = np.array([float(fine[:, a:b][deep[:, a:b]].mean()) if deep[:, a:b].sum() > 500 else 0 for a, b in zip(ends, ends[1:])])
+    here = _broad(fine, 20) / np.maximum(_broad(deep.astype(np.float32), 20), 1e-2)
+    best = np.full(len(src), max(all_.max(), 1e-6))
+    rows = [np.array([np.median(r[k]) if (k := d).sum() * PX > 8 else 0 for r, d in zip(here[:, a:b], deep[:, a:b])]) for a, b in zip(ends, ends[1:])]
+    top = np.max(rows, 0)
+    best = ndimage.gaussian_filter1d(np.where(top > 0, top, best), 1 / PX, mode="nearest")
+    return all_, np.clip(here / best[:, None], 0, 1).astype(np.float32)
 
 
-def _sharpen(new: np.ndarray, still, dull: np.ndarray, reach: float = 5) -> np.ndarray:
+def _sharpen(new: np.ndarray, still, dull: np.ndarray, reach=(7, 14)) -> np.ndarray:
     """Walls that were seen, but not sharply, over the wall `new` that was made for them: their own stains, with the grain of the sharp one."""
     mode = ("nearest", "wrap")
     old, on = still[0], still[1] & (dull <= .6)
     deep = ndimage.distance_transform_edt(np.pad(on, 60, mode="wrap"))[60:-60, 60:-60]
     a = np.clip(deep / 24, 0, 1)[..., None].astype(np.float32)
     fine = np.stack([new[..., k] - ndimage.gaussian_filter(new[..., k], reach, mode=mode) for k in range(new.shape[2])], -1)
-    return new * (1 - a) + (old + fine * np.clip(1 - dull, 0, 1)[..., None]) * a
+    return new * (1 - a) + (old + fine * np.sqrt(np.clip(1 - dull * dull, 0, 1))[..., None]) * a
 
 
-def _stand(src: np.ndarray, fair: np.ndarray, sheets: list[dict], wide: int, down: list[int], grain: np.ndarray):
+def _stand(src: np.ndarray, fair: np.ndarray, sheets: list[dict], wide: int, down: list[int], clear: np.ndarray):
     """What was photographed, put into the picture of the stone where the walls of the world will read it: a wall that was seen is itself,
     and only the others are made up of its pieces. Also how far the picture is slid along for each direction, so that as much as can be has room."""
     import cv2
     runs, x = [], 0
     most = max(fair[:, a:a + s["rgb"].shape[1]].sum() for a, s in zip(np.r_[0, np.cumsum([s["rgb"].shape[1] + 4 for s in sheets])], sheets))
-    for s, y0, sharp in zip(sheets, down, grain):
+    for s, y0 in zip(sheets, down):
         n = s["rgb"].shape[1]
         if s.get("path") is not None and n > 8 / PX and (s.get("true") or fair[:, x:x + n].sum() > .4 * most):
             e = np.gradient(ndimage.gaussian_filter1d(s["path"], 2 / PX, axis=0, mode="nearest"), axis=0)
             f = (np.arctan2(e[:, 1], e[:, 0]) % math.pi) / (math.pi / WAYS)
             for k in range(WAYS):
-                lab, _ = ndimage.label(np.abs((f - k + WAYS / 2) % WAYS - WAYS / 2) < .66)
+                lab, _ = ndimage.label(np.abs((f - k + WAYS / 2) % WAYS - WAYS / 2) < .9)
                 for (b,) in ndimage.find_objects(lab):
                     if b.stop - b.start > 2.5 / PX and (n_ := int(fair[:, x + b.start:x + b.stop].sum())) > 10000:
                         q = np.array([math.cos(k * math.pi / WAYS), math.sin(k * math.pi / WAYS)])
-                        runs.append((n_, k, x, b, s["path"][b] @ q / s["px"], s["face"] @ q / s["px"] if s.get("stands") is not None else None, s.get("stands"), y0, n, sharp, s["path"][b]))
+                        runs.append((n_, k, x, b, s["path"][b] @ q / s["px"], s["face"] @ q / s["px"] if s.get("stands") is not None else None, s.get("stands"), y0, n, float(np.median(clear[:, x:x + n][fair[:, x:x + n]])) + (not s.get("true")), s["path"][b]))
         x += n + 4
     A, on, dull, slide = np.zeros((len(src), wide, src.shape[2]), np.float32), np.zeros((len(src), wide), bool), np.zeros((len(src), wide), np.float32), [k * 946 * sheets[0]["px"] for k in range(WAYS)]
     edge, rag = int(3 / PX), _ragged(np.random.default_rng(1), (len(src), wide))
@@ -622,7 +646,7 @@ def _stand(src: np.ndarray, fair: np.ndarray, sheets: list[dict], wide: int, dow
         if best[1] is None:
             continue
         taken, slide[k] = best[3], best[1] * sheets[0]["px"]
-        for _, _, x, b, s, turn, stands, y0, wide_, sharp, _ in best[2]:
+        for _, _, x, b, s, turn, stands, y0, wide_, rank, _ in best[2]:
             o = np.argsort(s)
             to = np.arange(math.ceil(s.min()), math.floor(s.max()))
             at = b.start + np.interp(to, s[o], o)
@@ -650,7 +674,10 @@ def _stand(src: np.ndarray, fair: np.ndarray, sheets: list[dict], wide: int, dow
                 low = np.stack([_broad(np.where(f, A[:, c, q] - new[..., q], 0), 20) / np.maximum(_broad(f.astype(np.float32), 20), 1e-3) for q in range(3)], -1)
                 new[..., :3] += low * np.clip(1 - deep / 90, 0, 1)[..., None]
                 deep = deep + np.minimum(rag[:, c], 0)
-            a = np.where(had, np.clip(deep / 16, 0, 1), here).astype(np.float32)
+            sharp = cv2.remap(clear, U, V, cv2.INTER_LINEAR)
+            # of two that saw it the clearer one shows, unless one is the picture somebody stands in; never both at once
+            better = np.clip((sharp / np.maximum(dull[:, c], .05) - (.4 if rank >= 1 else 1)) / .1 + .5, 0, 1)
+            a = np.where(had, np.clip(deep / 16, 0, 1) * better, here).astype(np.float32)
             A[:, c] = A[:, c] * (1 - a[..., None]) + new * a[..., None]
             dull[:, c] = np.where(had, dull[:, c] * (1 - a) + sharp * a, np.where(here, sharp, 0))
             on[:, c] = had | here
@@ -716,6 +743,12 @@ def lay(w, seed: int = 0) -> dict | None:
         own = s.get("leaf")
         if own is None and px < FAR:  # what one photo shows that is no bare rock, a dark cleft or what grows in it, belongs to that place alone
             own = ndimage.binary_opening((s["sure"] > .4) & ~ok, iterations=3)
+            c = s["rgb"].astype(np.float32)
+            L = np.log(np.maximum(c @ LUMA, .003))  # but a dark blur that is not even green is only shade on something else
+            fine = _broad(np.abs(ndimage.gaussian_filter(L, .7) - ndimage.gaussian_filter(L, 3)), 10)
+            green = _broad((c[..., 1] > c[..., 0]).astype(np.float32), 10)
+            blur = ndimage.binary_opening((fine < .4 * np.median(fine[ok])) & (green < .6), iterations=round(1 / PX))
+            own &= ~ndimage.binary_dilation(blur, iterations=round(.5 / PX))
         if own is not None:
             leaf[-1][y:y + n, :a.shape[1]] = own[:n]
         A[y:y + n, :a.shape[1]], O[y:y + n, :a.shape[1]] = a[:n], ok[:n]
@@ -739,9 +772,11 @@ def lay(w, seed: int = 0) -> dict | None:
         return None
     y0, y1 = known[0], known[-1] + 1
     src, fair, leaf, top = src[y0:y1], fair[y0:y1], leaf[y0:y1], top - y0 * px
-    grain = _grain(src, fair, ends)
+    grain, clear = _grain(src, fair, ends)
     crisp = grain > .6 * max(grain)
-    still, slide, dull = _stand(src, fair | leaf, [s for s, _ in got], COLS, [q - y0 for q in down], grain / max(grain))
+    far, still, slide = px >= FAR, None, [k * 946 * px for k in range(WAYS)]
+    if far:
+        still, slide, dull = _stand(src, fair | leaf, [s for s, _ in got], COLS, [q - y0 for q in down], clear)
     src = np.where((fair | leaf)[..., None], src, np.column_stack([mid, 0 * mid[:, 0]])[y0:y1, None])
     # what is too small, or was seen less sharply than the rest, is good enough for where it stands, but no source for other walls
     most = max(ok.sum() for (_, ok), c in zip(got, crisp) if c)
@@ -758,10 +793,13 @@ def lay(w, seed: int = 0) -> dict | None:
     new = relay(source, sound, COLS, seed=seed, fixed=still and (still[0], still[1] & (dull > .6)), **how)
     if still and (still[1] & (dull <= .6)).any():
         new = _sharpen(new, still, dull)
-    rgb, new, out = np.exp(new[..., :3]), new[..., :3], new[..., 3]
-    # a camera sees a crack as dark long before it can measure how deep it goes
-    out = out + (.35 if px < FAR else .06) * np.minimum(carve(new, PX), .1) * px / PX
-    w.data["stone"] = dict(rgb=rgb, out=out, top=float(top), px=px, slide=slide, true=bool(got[lead][0].get("true")), mean=np.exp(np.median(new.reshape(-1, 3), 0)))
+    def done(new):  # a camera sees a crack as dark long before it can measure how deep it goes
+        return dict(rgb=np.exp(new[..., :3]), out=new[..., 3] + (.35 if px < FAR else .06) * np.minimum(carve(new, PX), .1) * px / PX, top=float(top))
+    w.data["stone"] = done(new) | dict(px=px, slide=slide, true=bool(got[lead][0].get("true")), mean=np.exp(np.median(new[..., :3].reshape(-1, 3), 0)))
+    if not far:
+        each = lambda a: [a[:, x:y] for x, y in zip(ends, ends[1:] - 4)]
+        hung = panels.hang([s for s, _ in got], each(src), each(fair | leaf), each(fair), each(clear), [q - y0 for q in down], new, px)
+        w.data["stone"]["panels"], _ = panels.fit([{**{k: v for k, v in q.items() if k != "new"}, **done(q["new"])} for q in hung])
     return w.data["stone"]
 
 
@@ -775,9 +813,11 @@ def ways(nx: np.ndarray, nz: np.ndarray):
     return a % WAYS, (a + 1) % WAYS, np.clip((t - .5) / .3 + .5, 0, 1)
 
 
-def sample(stone: dict, a: np.ndarray, x, y, z, nx, nz) -> np.ndarray:
-    """A picture of the stone, read at points of the world by walls that face (nx, nz). The viewer does the same (cliffs.ts)."""
+def sample(stone: dict, what, x, y, z, nx, nz) -> np.ndarray:
+    """A picture of the stone, read at points of the world by walls that face (nx, nz); `what` takes it from the stone, or from one of the
+    walls that hang over it. The viewer does the same (stone.ts)."""
     k0, k1, t = ways(nx, nz)
+    a = what(stone)
     H = a.shape[0]
     r = np.abs((stone["top"] - y) / stone["px"]) % (2 * H)  # over and under the beds that were seen, the same again the other way up
     r = np.clip(np.minimum(r, 2 * H - r) - .5, 0, H - 1)
@@ -786,7 +826,17 @@ def sample(stone: dict, a: np.ndarray, x, y, z, nx, nz) -> np.ndarray:
         q = k * math.pi / WAYS
         s = x * np.cos(q) + z * np.sin(q) + np.asarray(stone["slide"])[k]
         return ndimage.map_coordinates(a, [r, s / stone["px"] % a.shape[1]], order=1, mode="grid-wrap")
-    return one(k0) * (1 - t) + one(k1) * t
+    got = one(k0) * (1 - t) + one(k1) * t
+    if hung := stone.get("panels"):
+        A, B, t = panels.who(hung, x, z, nx, nz)
+        x, y, z = (np.broadcast_to(q, got.shape) for q in (x, y, z))
+        two = [got, got.copy()]
+        for q, v in zip((A, B), two):
+            for k in np.unique(q[q != panels.NONE]):
+                m = q == k
+                v[m] = panels.read(hung[k], what(hung[k]), x[m], y[m], z[m])
+        got = two[0] * (1 - t) + two[1] * t
+    return got
 
 
 def pack(w, out) -> dict | None:
@@ -795,11 +845,17 @@ def pack(w, out) -> dict | None:
     if not s:
         return None
     from .bundle import srgb8
-    h = ndimage.gaussian_filter(s["out"], .7, mode=("nearest", "wrap"))
-    up, along = -np.gradient(h, s["px"], axis=0), np.gradient(np.pad(h, ((0, 0), (1, 1)), mode="wrap"), s["px"], axis=1)[:, 1:-1]
-    n = np.stack([-along, -up, np.ones_like(h)], -1)
-    n /= np.linalg.norm(n, axis=-1, keepdims=True)
-    deep = np.clip(1 + s["out"] / .7, 0, 1)
-    rel = (np.stack([n[..., 0] * .5 + .5, n[..., 1] * .5 + .5, deep], -1) * 255 + .5).astype(np.uint8)
-    H, W = h.shape
-    return dict(colour=out.image("c_stone", srgb8(s["rgb"]), 90), relief=out.image("c_stone_relief", rel, 90), top=round(s["top"], 2), high=round(H * s["px"], 2), wide=round(W * s["px"], 2), px=s["px"], slide=[round(q, 2) for q in s["slide"]], mean=[round(float(v), 4) for v in s["mean"]])
+
+    def relief(q, mode):
+        h = ndimage.gaussian_filter(q["out"], .7, mode=("nearest", mode))
+        up, along = -np.gradient(h, q["px"], axis=0), np.gradient(np.pad(h, ((0, 0), (1, 1)), mode="wrap" if mode == "wrap" else "edge"), q["px"], axis=1)[:, 1:-1]
+        n = np.stack([-along, -up, np.ones_like(h)], -1)
+        n /= np.linalg.norm(n, axis=-1, keepdims=True)
+        return np.stack([n[..., 0] * .5 + .5, n[..., 1] * .5 + .5, np.clip(1 + q["out"] / .7, 0, 1)], -1) * 255 + .5
+    H, W = s["out"].shape
+    doc = dict(colour=out.image("c_stone", srgb8(s["rgb"]), 90), relief=out.image("c_stone_relief", relief(s, "wrap").astype(np.uint8), 90), top=round(s["top"], 2), high=round(H * s["px"], 2), wide=round(W * s["px"], 2), px=s["px"], slide=[round(q, 2) for q in s["slide"]], mean=[round(float(v), 4) for v in s["mean"]])
+    if hung := s.get("panels"):
+        size = panels.fit(hung)[1]
+        doc["walls"] = dict(colour=out.image("c_walls", srgb8(panels.atlas(hung, size, lambda q: q["rgb"], s["mean"])), 90), relief=out.image("c_walls_relief", panels.atlas(hung, size, lambda q: relief(q, "nearest"), (128, 128, 230)).astype(np.uint8), 90),
+                            size=[size[1], size[0]], each=[dict(run=[round(float(v), 5) for v in q["run"]], start=round(q["a0"], 3), px=q["px"], at=list(q["corner"]), size=[q["rgb"].shape[1], q["rgb"].shape[0]]) for q in hung])
+    return doc

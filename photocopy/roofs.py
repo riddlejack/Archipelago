@@ -395,6 +395,8 @@ def facets(poly, planes) -> list[tuple[object, tuple]]:
         return [(poly, planes[0])]
     x0, z0, x1, z1 = poly.bounds
     cx, cz, R = (x0 + x1) / 2, (z0 + z1) / 2, math.hypot(x1 - x0, z1 - z0) + 1
+    if not poly.is_valid:  # cutting an outline that crosses itself fails
+        poly = shapely.make_valid(poly)
     out = []
     for i, (a, b, c) in enumerate(planes):
         p = poly
@@ -439,5 +441,8 @@ def triangles(poly) -> np.ndarray:
         cr = d[:, 0] * e[:, 1] - d[:, 1] * e[:, 0]
         if (cr >= -1e-9).all() or (cr <= 1e-9).all():
             return np.stack([np.stack([r[0], r[i], r[i + 1]]) for i in range(1, len(r) - 1)])
-    t = shapely.constrained_delaunay_triangles(poly)
+    try:
+        t = shapely.constrained_delaunay_triangles(poly)
+    except shapely.errors.GEOSException:  # an outline that crosses itself
+        return np.concatenate([np.zeros((0, 3, 2)), *(triangles(p) for p in _parts(shapely.make_valid(poly)))])
     return np.stack([np.asarray(g.exterior.coords)[:3, :2] for g in t.geoms]) if not t.is_empty else np.zeros((0, 3, 2))

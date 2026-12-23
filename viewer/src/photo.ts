@@ -324,7 +324,9 @@ export class PhotoLayer {
       const by = smoothstep(-9, -3, this.sun).toVar(), real = max(max(this.truth, oneMinus(this.fade)), smoothstep(0.4, 14, this.moved)).mul(by).toVar();
       // at dusk what is bright and warm is a lamp, a lit window or a car gone by, and keeps its own colour
       const lamp = (c: N) => smoothstep(0.62, 0.85, c.r).mul(smoothstep(0.14, 0.34, c.r.sub(c.b))).mul(oneMinus(smoothstep(-1, 3, this.sun)));
-      const bare = (c: N, k: N) => c.add(this.undo.sample(c.mul(SCALE).add(SHIFT)).level(0).rgb.mul(k)).clamp(0, 1), plainly = (c: N) => bare(c, real.mul(lamp(c).oneMinus()));
+      const grown = (c: N, k: N) => c.add(this.undo.sample(c.mul(SCALE).add(SHIFT)).level(0).rgb.mul(k)).clamp(0, 1);
+      // (what a photo has in its deepest shade is mostly noise and tint, a violet hollow under every bush: there only the dark itself is kept)
+      const bare = (c: N, k: N) => { const v = grown(c, k).toVar(), l = v.dot(vec3(0.3, 0.6, 0.1)); return mix(v, vec3(l), smoothstep(0.24, 0.08, l).mul(k).mul(0.85)); }, plainly = (c: N) => bare(c, real.mul(lamp(c).oneMinus()));
       const own = shown.toVar();
 
       // where the photo's camera sees this point; what lies in the sky keeps its direction however far one walks
@@ -396,12 +398,17 @@ export class PhotoLayer {
         const lies = oneMinus(smoothstep(0.05, 0.14, abs(hit.z.div(max(z, 0.1)).sub(1)))); // on our ground, not standing over it
         const edge = min(min(hit.x, oneMinus(hit.x)), low(hit.xy).sub(hit.y));
         const whole = mix(float(1), mix(wear(down, edge), smoothstep(0, 0.045, edge), steep(hit.xy)), lies);
+        // trees some way off grow in the world as well: only from about where the photo was taken is its picture of them better than they are
+        const near = smoothstep(0.82, 0.94, hit.z.mul(length(r)).div(max(length(p), 0.1))).mul(smoothstep(0.985, 0.997, dot(normalize(r), normalize(p))));
+        turn.mulAssign(mix(float(1), near, smoothstep(25, 45, length(p)).mul(oneMinus(lies))));
         // seen from above, a row of trees is no wall with trees painted on it
         turn.mulAssign(mix(oneMinus(smoothstep(0.1, 0.24, abs(this.rise).div(max(hit.z, 1)))), float(1), lies));
         const ours = texture(this.near, floor(hit.xy.mul(this.fold.xy)).add(0.5).div(this.fold.xy)).level(0).g; // ground or a house, which the world has
         // a house keeps the front the photo has of it, wherever the photo was found to lie on its wall
         const front = ours.mul(steep(hit.xy)).mul(lies).toVar(), plenty = smoothstep(BLURRED, CLEAR, fine(hit.xy)).toVar();
-        const stands = oneMinus(max(lies, ours)).mul(step(hit.z.mul(1.12), z)).mul(smoothstep(2.6, 3.4, hit.z)).mul(oneMinus(smoothstep(60, 90, hit.z)));
+        // (what grows within a few steps hides the ground it grows on, and lies as near as that does)
+        const close = oneMinus(smoothstep(6, 9, hit.z)).mul(oneMinus(ours)).toVar();
+        const stands = oneMinus(max(lies.mul(oneMinus(close)), ours)).mul(step(hit.z.mul(mix(float(1.12), float(0.8), close)), z)).mul(smoothstep(2.6, 3.4, hit.z)).mul(oneMinus(smoothstep(60, 90, hit.z)));
         const share = hit.w.mul(turn).mul(first).mul(whole).mul(mix(max(stands, front), float(1), away)).mul(mix(float(1), plenty, front)).mul(some).toVar();
         col.assign(mix(col, plainly(texture(this.picture, hit.xy).level(0).rgb).mul(this.dim), share));
         k.assign(max(k, share));
