@@ -137,7 +137,7 @@ export function person(seed: number, place: Place, wish: Wish = {}): Person {
   if (photo && !wish.wear && style === 'beach') style = 'everyday';
   if (style === 'beach' && F < 19) style = 'everyday';
   if (style === 'snow' && F > 12) style = 'hike';
-  if ((place.year ?? 9999) < 1980 && /^(street|sport)$/.test(style) && !wish.wear) style = 'everyday'; // nobody went about town in training clothes
+  if ((place.year ?? 9999) < 1980 && /^(street|sport|hike)$/.test(style) && !wish.wear) style = 'everyday'; // nobody went about town in training clothes, or in a mountain jacket
 
   const O = {
     top: 'mTee', bottom: 'mStraight', drape: 'none', hat: 'none', shoe: 'sneaker', prop: 'none' as Person['prop'], cut: undefined as Cut | undefined, low: undefined as Low | undefined,
@@ -373,6 +373,7 @@ export function person(seed: number, place: Place, wish: Wish = {}): Person {
   if (O.scarf && O.drape === 'none' && !/^(hijab|shayla|niqab|headscarf|dupatta|keffiyeh|tagelmust|hood)$/.test(O.hat)) { const c = loud(1.2) ? of(LIGHT2) : of(KNIT); set({ drape: 'scarf', da: c, db: blend(c, c >> 16 > 120 ? 0x1b1b1d : 0xe4dccb, 0.7), dc: 0xc8a878, drapeWeave: has(0.25) ? Weave.CHECK : 0 }); }
   if (F < 1 && has(F < -15 ? 0.97 : 0.75)) O.gloves = has(0.8) ? of(hues('141416:7 23283a:1 2e211a:1')) : of(KNIT);
 
+  if (first < 1962 && O.hat === 'cap') set({ hat: 'flat', ha: of(hues('3a3632:4 5b5a56:4 6b5a44:3')) });
   // ---- feet
   if (was && O.shoe === 'sneaker' && O.shoeHex < 0 && !child && !wish.kit && /^(everyday|smart|street|modest)$/.test(style) && F > -4 && !(F > 24 && has(0.2))) {
     O.shoe = style === 'street' ? 'sneaker' : one(was.shoes[f ? 0 : 1]);
