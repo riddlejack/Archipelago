@@ -261,10 +261,11 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         const mended = smoothstep(0.60, 0.63, where1.mul(0.6).add(where2.mul(0.4))), blot = texture(noiseTexture(), vec2(u.div(7.1).add(seed), p.y.div(4.3))).b;
         col.mulAssign(mix(vec3(1), mix(vec3(0.86, 0.85, 0.84), vec3(1.10, 1.07, 1.04), mended).mul(blot.mul(0.34).add(0.83)), old.mul(0.8)));
         rough.assign(q.rough);
-        const trowelled = step(abs(f0.w.sub(18)), 0.5).mul(0.68).toVar(); // plaster is flat: what tells its years is stain and worn paint, not dents
-        N0.assign(normalize(n.sub(T.mul(q.slope.x).add(vec3(0, 1, 0).mul(q.slope.y)).mul(oneMinus(trowelled)))));
-        ao.mulAssign(mix(q.open, float(1), trowelled));
-        sunny.mulAssign(mix(q.lit, float(1), trowelled));
+        // plaster is flat: what tells its years is stain and worn paint, not dents. Old lime plaster (the only one 2.2 m wide, and 14 mm deep in the pack) may be told to be flatter still
+        const lime = abs(f0.w.sub(18)).lessThan(0.5), told = select(lime.and(abs(a.y.sub(2.2)).lessThan(0.01)), a.z.div(0.0139).clamp(0, 1), float(1)), dented = select(lime, min(told, 0.32), float(1)).toVar();
+        N0.assign(normalize(n.sub(T.mul(q.slope.x).add(vec3(0, 1, 0).mul(q.slope.y)).mul(dented))));
+        ao.mulAssign(mix(float(1), q.open, dented));
+        sunny.mulAssign(mix(float(1), q.lit, dented));
       });
 
       // render on a parapet: rain gets behind it. Dark under the coping, patched with whatever was left in the bucket, cracked
