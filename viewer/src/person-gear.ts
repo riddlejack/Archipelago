@@ -260,9 +260,12 @@ const strapLine = (kind: string, side: number, heavy: number): P3[] | null => {
     const R = trunk(f, heavy, a, y) + out;
     return [sin(a) * R, y, cos(a) * R];
   };
-  if (/pack/.test(kind)) return [[side * 0.070, 1.43, -0.150], [side * 0.082, 1.498, -0.088], [side * 0.090, 1.518, -0.030], [side * 0.097, 1.492, 0.040], [side * 0.106, 1.44, 0.095], ...[1.38, 1.31, 1.24].map((y, i): P3 => g(side * (0.62 + i * 0.13), y, 0.024)), g(side * 1.45, 1.17, 0.026), g(side * 2.1, 1.12, 0.024), [side * 0.11, 1.085, -0.150]];
-  if (kind === 'tote') return side > 0 ? [[0.235 + heavy * 0.05, 1.10, 0.015], [0.205, 1.22, 0.055], [0.165, 1.36, 0.075], [0.138, 1.462, 0.045], [0.128, 1.506, -0.015], [0.135, 1.470, -0.075], [0.160, 1.36, -0.120], [0.200, 1.22, -0.125], [0.225, 1.15, -0.130], [0.232, 1.12, -0.13], [0.235 + heavy * 0.05, 1.10, -0.13]] : null;
-  if (kind === 'crossbody') return side > 0 ? [[-0.200 - heavy * 0.05, 1.03, 0.06], g(-0.85, 1.10, 0.026), g(-0.45, 1.19, 0.024), g(0.0, 1.29, 0.024), g(0.45, 1.39, 0.024), [0.115, 1.475, 0.066], [0.112, 1.514, -0.015], [0.095, 1.46, -0.118], g(PI, 1.32, 0.030), g(PI + 0.7, 1.15, 0.028), [-0.205 - heavy * 0.05, 1.03, 0.0]] : null;
+  // up the back, over the shoulder a hand's breadth from the neck, down the chest
+  const over = (x: number, y: number, out: number, front: boolean): P3 => { let a = 0; for (let k = 1; k < 40; k++) { a = (k * PI) / 80; if (sin(a) * trunk('m', heavy, front ? a : PI - a, y) >= x) break; } return g(front ? a : PI - a, y, out); };
+  const top = (x: number, out: number): P3 => { let y = 1.53; while (y > 1.42 && trunk('m', heavy, 1.5, y) < x) y -= 0.002; return [x, y + out, -0.028]; }, on = (p: P3, k: number): P3 => [p[0] * k, p[1], p[2]];
+  if (/pack/.test(kind)) return [on(over(0.080, 1.40, 0.022, false), side), on(over(0.092, 1.455, 0.018, false), side), on(top(0.098, 0.018), side), on(over(0.102, 1.445, 0.018, true), side), on(over(0.108, 1.40, 0.018, true), side), ...[1.34, 1.27].map((y, i): P3 => g(side * (0.72 + i * 0.12), y, 0.018)), g(side * 1.25, 1.19, 0.020), g(side * 1.7, 1.13, 0.020), g(side * 2.2, 1.09, 0.022), [side * 0.11, 1.075, -0.150]];
+  if (kind === 'tote') return side > 0 ? [[0.235 + heavy * 0.05, 1.10, 0.015], [0.222, 1.22, 0.045], over(0.160, 1.37, 0.026, true), over(0.142, 1.42, 0.018, true), top(0.138, 0.018), over(0.142, 1.42, 0.018, false), over(0.165, 1.36, 0.024, false), [0.222, 1.22, -0.115], [0.228, 1.15, -0.130], [0.232, 1.12, -0.13], [0.235 + heavy * 0.05, 1.10, -0.13]] : null;
+  if (kind === 'crossbody') return side > 0 ? [[-0.200 - heavy * 0.05, 1.03, 0.06], g(-0.95, 1.09, 0.018), g(-0.52, 1.17, 0.018), g(-0.08, 1.27, 0.018), g(0.38, 1.36, 0.018), over(0.090, 1.425, 0.016, true), top(0.094, 0.017), over(0.085, 1.44, 0.018, false), g(PI - 0.12, 1.33, 0.018), g(PI + 0.55, 1.17, 0.020), [-0.205 - heavy * 0.05, 1.03, 0.0]] : null;
   return null;
 };
 grid(Part.STRAP, Set.PROP, 4, 20, (m, heavy, c, r, side, o) => {
@@ -290,8 +293,11 @@ grid(Part.STRAP, Set.PROP, 4, 20, (m, heavy, c, r, side, o) => {
   if (!L) return false;
   const u = (r / 20) * (L.length - 1), at = (x: number): P3 => { const i = min(floor(x), L.length - 2), k = x - i, A = L[max(i - 1, 0)], B = L[i], C = L[i + 1], D = L[min(i + 2, L.length - 1)]; return [0, 1, 2].map((q) => 0.5 * (2 * B[q] + (C[q] - A[q]) * k + (2 * A[q] - 5 * B[q] + 4 * C[q] - D[q]) * k * k + (3 * B[q] - A[q] - 3 * C[q] + D[q]) * k ** 3)) as P3; };
   const p = at(u), q = at(min(u + 0.2, L.length - 1.001)), b = at(max(u - 0.2, 0)), dir = new THREE.Vector3(q[0] - b[0], q[1] - b[1], q[2] - b[2]).normalize();
-  const nrm = new THREE.Vector3(p[0] * 0.9, p[1] > 1.45 ? 0.35 : 0, p[2] + 0.01).addScaledVector(dir, -new THREE.Vector3(p[0] * 0.9, p[1] > 1.45 ? 0.35 : 0, p[2] + 0.01).dot(dir)).normalize(), across = new THREE.Vector3().crossVectors(dir, nrm);
-  const wide = /pack/.test(kind) ? 0.024 : kind === 'tote' ? 0.017 : 0.011, W = [-1, 1, 1, -1, -1][c] * wide, T = [1, 1, -1, -1, 1][c] * 0.005;
+  // it lies flat on the body
+  const A = Math.atan2(p[0], p[2]), Y = min(p[1], 1.50), R = (a: number, y: number) => trunk('m', heavy, a, y), dA = (R(A + 0.15, Y) - R(A - 0.15, Y)) / 0.3 / R(A, Y), dY = clamp((R(A, Y + 0.02) - R(A, Y - 0.02)) / 0.04, -4, 0.6);
+  const nrm = new THREE.Vector3(sin(A) - cos(A) * dA, -dY, cos(A) + sin(A) * dA); nrm.addScaledVector(dir, -nrm.dot(dir)).normalize();
+  const across = new THREE.Vector3().crossVectors(dir, nrm);
+  const wide = /pack/.test(kind) ? 0.021 : kind === 'tote' ? 0.017 : 0.011, W = [-1, 1, 1, -1, -1][c] * wide, T = [1, 1, -1, -1, 1][c] * 0.005;
   o.p.set(p[0], p[1], p[2]).addScaledVector(across, W).addScaledVector(nrm, T);
   o.p.x *= side; // the line is already on its own side
   o.s = p[1] > 1.15 ? one(BONE.CHEST) : { a: BONE.PELVIS, b: BONE.CHEST, c: BONE.PELVIS, wb: 0.6, wc: 0 };

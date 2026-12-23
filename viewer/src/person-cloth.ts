@@ -4,7 +4,7 @@
 // same grid holding other numbers. Cloth is let fall from whatever stands out above it. Hats, shoes and bags: person-gear.ts.
 import * as THREE from 'three/webgpu';
 import { Part, Set, along, armRing, armSkin, bell, clamp, folds, grid, hipSkin, legSkin, lerp, lobe, noise, pw, round, scalp, smooth, type Frame, type Point } from './person-form';
-import { AROUND, Fold, ROWS, leg, legX, overShoulder, swell, trunk, trunkAt, trunkRow } from './person-figure';
+import { AROUND, Fold, ROWS, leg, legX, overShoulder, shoulderDown, swell, trunk, trunkAt, trunkRow } from './person-figure';
 import { BONE, shoulder } from './person-rig';
 
 const { sin, cos, abs, max, min, PI, hypot, sign, asin, exp } = Math;
@@ -316,6 +316,7 @@ grid(Part.SLEEVE, Set.TOP, SC, SR, (m, heavy, c, r, side, o) => {
   const [up, across, aft] = O.room, w1 = smooth(0.15, 1, tt);
   let more = lerp(up * (O.quilt || !long ? 0.85 : 0.6), across, w1), back = (aft ?? across) - across;
   if (long && (O.collar === 'hood' || O.collar === 'rib' || O.collar === 'roll' || O.quilt)) more -= min(up * 0.8, across) * smooth(end - 0.045, end - 0.028, d); // a ribbed cuff
+  more *= lerp(0.40, 1, smooth(0, 0.17, d)); // it is cut close where it is sewn on
   if (O.sleeve === 0) more = 0;
   const Q = (a / PI) * 3;
   let w = 0.0060 * folds(Q, d * 21, 6, 51 + side) * bell(d, 0.30, 0.075) * (0.75 + 0.4 * cz) + 0.0050 * folds(Q, d * 24, 6, 61 + side) * bell(d, end - 0.075, 0.05) * (long ? 1 : 0.25) + 0.0030 * folds(Q, d * 9, 6, 71 + side) * smooth(0.05, 0.12, d);
@@ -333,10 +334,10 @@ grid(Part.SLEEVE, Set.TOP, SC, SR, (m, heavy, c, r, side, o) => {
     lies(O, heavy, ha, hy, _q);
     o.p.lerp(_q, 1 - j);
     if (rr) overShoulder(O.frame, heavy, more * j + O.ease * 0.6 * (1 - j) + 0.002, o.p);
-    if (rr < 2) { faces(O, heavy, ha, hy, _n); if (rr === 0) o.p.addScaledVector(_n, -0.001); o.n = _n; if (rr === 1) _n.addScaledVector(_d.set(sn, 0, cz), 0.55).normalize(); }
+    if (rr === 0) { faces(O, heavy, ha, hy, _n); o.p.addScaledVector(_n, -0.001); o.n = _n; }
   }
   const inner = smooth(0.1, -0.8, sn), A = armSkin(under > 1 ? d - 0.03 : d, side);
-  o.ao = (1 - (O.sleeve ? 0.5 : 0.35) * inner * smooth(0.55, 0.05, d) * smooth(0, 4, rr)) * (under ? 0.22 : 1) * (1 - 0.22 * clamp(-w * 140)); o.u = (a + side * 7) * 0.05; o.v = d; o.crease = O.quilt ? 0.3 : 0.14 * O.crumple;
+  o.ao = (1 - (O.sleeve ? 0.5 : 0.35) * inner * smooth(0.55, 0.05, d) * smooth(0, 4, rr)) * (under ? 0.22 : 1) * (1 - 0.22 * clamp(-w * 140)); o.u = (a + side * 7) * 0.05; o.v = rr < 5 ? shoulderDown(O.frame, o.p) : d; o.crease = O.quilt ? 0.3 : 0.14 * O.crumple;
   if (rr < 7) { const U = side > 0 ? BONE.UPPER_L : BONE.UPPER_R, S = shared(o.p.x, o.p.y); o.s = { a: U, b: BONE.CHEST, c: U, wb: 1 - lerp(S, max(S, smooth(0.02, 0.12, d)), smooth(-0.5, 6, rr)), wc: 0 }; if (d > 0.24) o.s.wb = A.wb, o.s.b = A.b; } else o.s = A;
   return true;
 }, { cols: [0, 4, 6, 9, 12, 14, 18], rows: [0, 2, 5, 9, 11, 14, 18] }, { cols: [0, 6, 12, 18], rows: [0, 4, 18] }, { mirror: true });
@@ -356,6 +357,8 @@ grid(Part.ARM, Set.TOP, AC, 9, (m, heavy, c, r, side, o) => {
 const COL = 24, CR = 6, CA = [0, 0.13, 0.30, 0.46, 0.66, 0.92, 1.22, 1.55, 1.88, 2.2, 2.52, 2.84, PI];
 const neckAt = (f: Frame, a: number, y: number, o: THREE.Vector3): THREE.Vector3 => scalp(a, y, o, f === 'm' ? 1 : f === 'f' ? 0.84 : 0.78);
 const _e = new V(), _f = new V();
+/** How high a garment is where it is this far from the middle, on the shoulders. */
+function atR(O: Hang, heavy: number, a: number, R: number): number { let y = 1.52; while (y > 1.33 && wide(O, heavy, a, y) < R) y -= 0.004; return y; }
 grid(Part.COLLAR, Set.TOP, COL, CR, (m, heavy, c, row, _s, o) => {
   // those that turn over begin at the other end, so that every one is worked round the same way
   const O = tops[m], kind = O.collar, r = kind === 'shirt' || kind === 'lapel' || kind === 'hood' ? CR - row : row, i = abs(c - COL / 2), slit = !O.open ? 0 : kind === 'lapel' ? atX(O, heavy, max(gapAt(O, 1.45) - 0.010, 0.02), 1.45) - 0.13 : asin(clamp(gapAt(O, 1.49) / 0.062, 0, 0.95)), q = r / CR;
@@ -371,7 +374,7 @@ grid(Part.COLLAR, Set.TOP, COL, CR, (m, heavy, c, row, _s, o) => {
     o.p.x *= k; o.p.z *= k; o.p.y = y + out * smooth(1.42, 1.48, y);
   };
   /** by the neck, but never inside the shoulders it rises from */
-  const stand = (y: number, out: number): void => { neckAt(O.frame, a, y, _f); lies(O, heavy, a, min(y, 1.535), _e); const R = hypot(_f.x, _f.z), k = max(R + out, y < 1.535 ? hypot(_e.x, _e.z) + 0.002 : 0) / R; o.p.set(_f.x * k, y, _f.z * k); };
+  const stand = (y: number, out: number): void => { neckAt(O.frame, a, y, _f); lies(O, heavy, a, min(y, 1.535), _e); const R = hypot(_f.x, _f.z), k = max(R + out, y < 1.535 ? hypot(_e.x, _e.z) + 0.0035 : 0) / R; o.p.set(_f.x * k, y, _f.z * k); };
   o.ao = 1; o.u = a * 0.07; o.v = q * 0.05; o.crease = 0.15; o.n = null;
   if (kind === 'rib') {
     // a band round the neck hole
@@ -385,8 +388,8 @@ grid(Part.COLLAR, Set.TOP, COL, CR, (m, heavy, c, row, _s, o) => {
     if (r === 0) stand(top - 0.056, 0.004);
   } else if (kind === 'shirt' || kind === 'lapel') {
     // stands up, turns over and falls: a shirt's to two points, a jacket's into its lapels
-    const L_ = kind === 'lapel', turn = smooth(0.35, 1.9, A), top = y0 + lerp(L_ ? 0.012 : 0.014, 0.027, turn), end = y0 - (L_ ? lerp(0.026, 0.012, turn) : lerp(0.012, -0.003, turn)) - (L_ ? 0 : 0.040 * exp(-(CA[i] - 0.13) / 0.20)), off = L_ ? 0.008 + e * 0.2 : 0.003;
-    const thick = L_ ? 0.012 : 0.0085;
+    const L_ = kind === 'lapel', turn = smooth(0.35, 1.9, A), top = y0 + lerp(L_ ? 0.012 : 0.014, 0.027, turn), end = y0 - (L_ ? lerp(0.026, 0.012, turn) : lerp(0.012, -0.003, turn)) - (L_ ? 0 : 0.040 * exp(-(CA[i] - 0.13) / 0.20)), off = L_ ? 0.005 + e * 0.12 : 0.003;
+    const thick = L_ ? 0.0065 : 0.0075;
     if (i === 0 || (L_ && i < 2)) { lay(min(y0, 1.47) - 0.012, -0.006); o.ao = 0.5; }
     else if (r === 0) stand(y0 - 0.003, 0.0005);
     else if (r === 1) stand(top - 0.003, off);
@@ -394,7 +397,8 @@ grid(Part.COLLAR, Set.TOP, COL, CR, (m, heavy, c, row, _s, o) => {
     else if (r === 3) stand(top - 0.007, off + thick);
     else if (r === 4) { const x = lerp(top, end, 0.55), g = new V(); stand(x, off + thick); g.copy(o.p); lay(x, thick * 0.9); if (hypot(o.p.x, o.p.z) < hypot(g.x, g.z)) o.p.copy(g); }
     else lay(end - (r === 6 ? -0.004 : 0), r === 6 ? -0.002 : thick * 0.8);
-    if (i > 0) o.ao = r < 2 ? 0.55 : r === 6 ? 0.6 : 1;
+    if (i > 0) o.ao = r < 2 ? 0.55 : r === 6 ? 0.7 : 1;
+    if (r > 4) o.n = faces(O, heavy, a, clamp(end, 1.30, 1.50), _n);
   } else if (kind === 'band') {
     // stands and stops: a kurta, a jacket with nothing to turn over
     const high = O.hem > 0.88 ? 0.024 : 0.030, y = min(y0 + 0.004, 1.500) - 0.004, off = 0.004 + e * 0.12, top = max(y + high, 1.494 + 0.026 * back);
@@ -407,7 +411,7 @@ grid(Part.COLLAR, Set.TOP, COL, CR, (m, heavy, c, row, _s, o) => {
     o.p.z += 0.006 * front; o.ao = lerp(1, 0.5, smooth(0.6, 1, q));
   } else {
     // a hood lying on the back: a roll that stands by the neck and falls outward, deepest behind
-    const side = smooth(0.35, 1.15, A), bk = smooth(0.35, -0.75, cos(a)), rim = lerp(y0 + 0.006, lerp(1.516, 1.524, bk), side), end = lerp(y0 - 0.020, lerp(1.474, 1.352, bk ** 1.4), side), fat = lerp(0.007, lerp(0.022, 0.046, bk), side), ru = 0.005 * folds((a / PI) * 4, q * 2.2, 8, 4) * bk;
+    const side = smooth(0.35, 1.15, A), bk = smooth(0.35, -0.75, cos(a)), reach = hypot(neckAt(O.frame, a, 1.49, _f).x, _f.z) + lerp(0.052, 0.125, bk), rim = lerp(y0 + 0.006, lerp(1.516, 1.524, bk), side), end = lerp(y0 - 0.020, max(lerp(1.474, 1.352, bk ** 1.4), atR(O, heavy, a, reach)), side), fat = lerp(0.007, lerp(0.018, 0.046, bk), side), ru = 0.005 * folds((a / PI) * 4, q * 2.2, 8, 4) * bk;
     if (r === 0) { if (side < 0.3) lay(rim - 0.012, 0.001); else stand(rim - 0.034, 0.004); }
     else if (r < 3) { if (side < 0.3) lay(rim - (r - 1) * 0.004, r === 1 ? fat * 0.8 : fat * 1.2); else stand(rim + (r - 1) * 0.004, 0.006 + e * 0.3 + (r === 1 ? 0.15 : 0.62) * fat); }
     else if (r === CR) lay(end, -0.003);

@@ -49,6 +49,8 @@ export function armRing(f: Frame, heavy: number, d: number, a: number, more: num
   const [sx, sy, sz] = shoulder(f !== 'm'), r = arm(f, heavy, d, a) + more, u = sin(a) * r, n = cos(ARM_OUT), t = sin(ARM_OUT);
   o.set(sx + t * d + n * u + heavy * ARM_SPREAD * smooth(-0.02, 0.2, d), sy - n * d + t * u, sz + cos(a) * r);
 }
+/** How far down the arm a point is. */
+export const shoulderDown = (f: Frame, p: THREE.Vector3): number => { const [sx, sy] = shoulder(f !== 'm'); return sin(ARM_OUT) * (p.x - sx) - cos(ARM_OUT) * (p.y - sy); };
 /** Out to the arm's own roundness, for what lies between it and the chest. */
 export function overShoulder(f: Frame, heavy: number, more: number, p: THREE.Vector3): void {
   const [sx, sy, sz] = shoulder(f !== 'm'), n = cos(ARM_OUT), t = sin(ARM_OUT), x = p.x - sx, y = p.y - sy, d = t * x - n * y, u = n * x + t * y, w = p.z - sz, r = hypot(u, w);
@@ -96,6 +98,7 @@ export const loadFigure = (neck: (f: Frame, heavy: number, a: number, y: number)
   for (const f of ['m', 'f', 'c'] as Frame[]) for (const h of [0, 1]) ROWS.forEach((y, i) => {
     if (y < 1.44) return;
     const row = trunkRow(f, h, i);
-    for (let k = 0; k <= AROUND; k++) { const a = (k * PI) / AROUND, fr = smooth(-0.2, 0.8, cos(a)); row[k] = lerp(row[k], neck(f, h, a, y) - 0.001, smooth(lerp(1.468, 1.447, fr), lerp(1.522, 1.494, fr), y)); }
+    // the end of the modelled neck stays inside
+    for (let k = 0; k <= AROUND; k++) { const a = (k * PI) / AROUND, fr = smooth(-0.2, 0.8, cos(a)), N = neck(f, h, a, y); row[k] = lerp(Math.max(row[k], N + 0.005), N - 0.001, smooth(lerp(1.474, 1.470, fr), lerp(1.522, 1.502, fr), y)); }
   });
 })().catch((e) => { coming = null; throw e; }));
