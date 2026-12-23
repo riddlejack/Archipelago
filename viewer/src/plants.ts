@@ -95,6 +95,9 @@ function drifts(x: number, z: number, s: number): number {
   return (lattice(i, j, s) * (1 - u) + lattice(i + 1, j, s) * u) * (1 - v) + (lattice(i, j + 1, s) * (1 - u) + lattice(i + 1, j + 1, s) * u) * v;
 }
 
+/** Flowers have their fields, thirty paces wide, and are missing from most of the ground between. */
+const fields = (x: number, z: number, s: number): number => { const t = Math.min(1, Math.max(0, (drifts(x / 43, z / 43, s + 5) - 0.45) / 0.2)); return 0.08 + 1.1 * t * t; };
+
 /** scrub of dry ground, that gives way where the picture from above is green */
 const DRY = ['sage', 'rabbitbrush', 'saltbush', 'creosote', 'cholla', 'pricklypear', 'ocotillo', 'barrel', 'saguaro'];
 /** what a laser from the air sees too little of to say where it stands or how tall: loose fronds and blades, single columns and canes. These stand as thick as the catalogue says, at their full height. */
@@ -108,6 +111,9 @@ export class Plants {
   private shared!: Shared;
   private sward!: Sward;
   private scanned = false;
+  /** the share of the low bushes that stand where nothing taller was measured */
+  private sparse = 1;
+  private dry = false;
   private stands: NonNullable<WorldDoc['stands']> = [];
   private readonly kinds: Kind[] = [];
   private readonly herbs = new Herbarium();
@@ -133,6 +139,8 @@ export class Plants {
     const cells = new Map(held.map((f, i) => [f, shelve(twigs[i])])); // before anything grows, for the sheet is drawn from what was grown
     p.ground = new PlantGround(terrain, doc, colour, low ? new Uint8Array(low) : null, feed ? new Uint8Array(feed) : null, water.near0);
     p.scanned = d.scanned;
+    p.sparse = d.sparse ?? 1;
+    p.dry = (d.straw ?? 0) > 0.6;
     p.stands = doc.stands ?? [];
     p.shared = shared(p.ground, sky, d);
     p.sward = new Sward(await TuftSheet.load(src, d.tufts ?? []), p.shared, layers);
@@ -142,8 +150,8 @@ export class Plants {
     if (d.edge) {
       const all = (v: number) => Object.fromEntries([GRASS, 0, 2, 6, 10].map((c) => [c, v]));
       // stones keep both to a few: they root where silt has settled
-      if (d.edge.sedge) p.kind('sedge', 5, d.edge.leaf, null, { per: { ...all(d.edge.sedge), [GRAVEL]: d.edge.sedge * 0.10 }, h: [0.35, 0.75], wet: [0.3, 5], drift: 0.6, reach: 60, flow: [0, 0.7] });
-      if (d.edge.reed) p.kind('reed', 6, d.edge.leaf, null, { per: { ...all(d.edge.reed), 11: d.edge.reed, [GRAVEL]: d.edge.reed * 0.25 }, h: d.edge.h, wet: [-1.6, 1.2], drift: 0.8, reach: 100, flow: [0, 0.25] });
+      if (d.edge.sedge) p.kind('sedge', 5, d.edge.leaf, null, { per: { ...all(d.edge.sedge), [GRAVEL]: d.edge.sedge * 0.02 }, h: [0.35, 0.75], wet: [0.3, 5], drift: 0.6, reach: 60, flow: [0, 0.7] });
+      if (d.edge.reed) p.kind('reed', 6, d.edge.leaf, null, { per: { ...all(d.edge.reed), 11: d.edge.reed }, h: d.edge.h, wet: [-1.6, 1.2], drift: 0.8, reach: 100, flow: [0, 0.25] });
       p.kind('driftwood', 11, [1, 1, 1], null, { per: { [GRAVEL]: 0.006 }, h: [0.7, 3.4], wet: [1.2, 30], reach: 160, slope: 24, flow: [0.3, 9] });
     }
     const leaf = d.bushes.find((b) => b.form !== 'sage')?.leaf ?? [0.04, 0.07, 0.02];
@@ -201,18 +209,22 @@ export class Plants {
       }
       out[k].push(x, g.height(x, z) + (K.form === 'litter' ? 0.035 : -0.02 * h), z, h, spin, by, 0.86 + r() * 0.28, w, g.height(x + 0.5, z) - g.height(x - 0.5, z), g.height(x, z + 0.5) - g.height(x, z - 0.5));
     };
+    const stony = (x: number, z: number) => [[4, 0], [-4, 0], [0, 4], [0, -4], [0, 0]].some(([a, b]) => g.classAt(x + a, z + b) === GRAVEL);
     this.kinds.forEach((K, k) => {
       const r = mulberry((i * 73856093) ^ (j * 19349663) ^ (K.seed * 83492791));
-      const short = this.scanned && K.seen; // the laser would have met a tall one, so what it has not met is knee high
-      if (short && K.wet) return;
+      const known = this.scanned && K.seen; // the laser would have met a tall one, so what it has not met is knee high
+      if (known && K.wet) return;
       const n = K.most * PLOT * PLOT * (K.drift ? 2.4 : 1.6), m = Math.floor(n) + (r() < n % 1 ? 1 : 0);
       for (let q = 0; q < m; q++) {
         const x = x0 + r() * PLOT, z = z0 + r() * PLOT, a = r(), s = r(), c = g.classAt(x, z);
+        const short = known && (this.sparse === 1 || c !== FOREST); // (from space nobody sees under a wood)
+        if (short && this.sparse < 1 && ((a * 977) % 1) > this.sparse) continue;
         if (c < 0 || !K.per[c] || g.built(x, z) || (c === SAND && g.beach(x, z)) || (K.bush && g.mark(x, z) === OPEN) || (short && g.mark(x, z) > 0)) continue;
         const w = g.nearWater(x, z);
+        if (K.form === 'reed' && stony(x, z)) continue; // they need mud
         if (K.wet ? w < K.wet[0] || w > K.wet[1] || (K.flow[1] < 99 && (g.runs(x, z) > K.flow[1] || g.runs(x, z) < K.flow[0])) : w < 0.6) continue;
         const d = drifts(x / (K.drift ? 8 : 13), z / (K.drift ? 8 : 13), K.seed), t = Math.min(1, Math.max(0, (d - 0.5) / 0.22));
-        const like = K.drift ? (1 - K.drift) * 0.4 + t * t * (3 - 2 * t) * K.drift : K.form === 'litter' ? 0.5 + d : 0.10 + 1.5 * t;
+        const like = K.drift ? (1 - K.drift) * 0.4 + t * t * (3 - 2 * t) * K.drift * fields(x, z, K.seed) : K.form === 'litter' ? 0.5 + d : 0.10 + 1.5 * t;
         // young willow comes in as the bar settles; brush stands thickest where the picture from above is darkest
         const more = K.fed ? Math.min(1, Math.max(0, (g.feed(x, z) - K.fed[0]) / (K.fed[1] - K.fed[0]))) * (K.per[c] === K.most ? 1 : 0.6) : K.seen || MATS.includes(K.form) ? g.shade(x, z) : K.form === 'twigs' || K.form === 'stems' ? 0.35 + 1.5 * Math.exp(-w / 12) : 1; // by a shore the wind keeps the snow thin
         if (a * K.most > K.per[c] * like * more * (K.dry ? 1 - 0.95 * g.green(x, z) : 1)) continue;
@@ -220,7 +232,7 @@ export class Plants {
       }
     });
     // something in flower a few steps before whoever stands to look, a little off the middle, where such a thing would grow
-    const blooms = this.kinds.flatMap((K, k) => (K.drift === 1 && K.form !== 'cushion' ? [k] : [])).sort((a, b) => this.kinds[b].h[1] - this.kinds[a].h[1]);
+    const blooms = this.dry ? [] : this.kinds.flatMap((K, k) => (K.drift === 1 && K.form !== 'cushion' ? [k] : [])).sort((a, b) => this.kinds[b].h[1] - this.kinds[a].h[1]);
     this.stands.forEach(([sx, sz, , yaw], n) => {
       const r = mulberry(977 + n * 131);
       for (let q = 0; q < 7 && blooms.length; q++) {

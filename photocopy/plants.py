@@ -27,7 +27,7 @@ SWARD = {
     FOREST: (.17, .30, 4.4, .55, .75, .00, .25, 0),
     SAND:   (.30, .012, 3.4, .90, .45, .10, .40, 0),
     ROCK:   (.11, .05, 3.0, .85, .50, .06, .40, 0),
-    GRAVEL: (.17, .03, 3.2, .85, .45, .10, .40, 0),
+    GRAVEL: (.17, .012, 3.2, .85, .45, .10, .40, 0),
     FIELD:  (.45, 1.0, 7.0, .10, .35, .25, .20, .18),
     SCRUB:  (.27, .34, 3.2, .80, .42, .14, .50, 0),
     PITCH:  (.050, 1.0, 10.0, .00, .75, .00, .03, 0),
@@ -40,7 +40,7 @@ def bush(form, leaf, h, per, wide=1.0, bloom=None, wet=None, slope=46, fed=None,
     return dict(form=form, leaf=leaf, h=h, per={str(k): round(v, 5) for k, v in per.items()}, wide=wide, bloom=bloom, wet=wet, slope=slope, fed=fed, **name)
 
 
-SETTLED = (.40, 1.05)  # on a bar the river has left, a stem here and there first, then thickets
+SETTLED = (.58, 1.05)  # on a bar the river has left, a stem here and there first, then thickets
 # where the catalogue knows of nothing that takes hold there, young willow does
 SPROUT = bush("wand", (.078, .104, .040), (.25, 1.0), {GRAVEL: .30, GRASS: .035, SOIL: .02}, fed=SETTLED)
 # snow a foot deep leaves the tops of things showing
@@ -142,7 +142,7 @@ def shores(w, k: np.ndarray, c: np.ndarray) -> np.ndarray:
     s = c * tone[..., None]
     s = s * (1 - silt) + np.array([.225, .190, .138]) * silt
     s = s * np.array([.97, 1., 1.06]) * (1 - .42 * np.exp(-up(over) / .16 - up(d) / 9))[..., None]
-    green = (_step(.42, .98, F + .10 * up(_noise(shape, [int(5 * m), 2], 35))) * .85)[..., None]
+    green = (_step(.62, 1.0, F + .10 * up(_noise(shape, [int(5 * m), 2], 35))) * .85)[..., None]
     s = s * (1 - green) + np.array([.084, .104, .037]) * np.clip(grit, .8, 1.25)[..., None] * green
     c = c * (1 - bar[..., None]) + s * bar[..., None]
     # and the grass behind it, wherever the river waters it, is brighter than ten-metre pixels can say
@@ -232,6 +232,9 @@ def describe(w) -> dict:
         for q, most in ((SCRUB, .92), (GRASS, .97)):
             T[q][1] += (most - T[q][1]) * lush * (T[q][1] < most)
             T[q][3] *= 1 - .4 * lush
+    if kind in ("temperate", "heath", "coast") and any(f.props.get("class") == "heath" for f in w.data.get("near", {}).get("land", [])):
+        # open heath stays open because something eats it: ponies, cattle, sheep or rabbits keep its lawns as short as a carpet
+        T[GRASS][:4], T[SCRUB][0] = [.075, max(T[GRASS][1], .95), 2.6, .22], min(T[SCRUB][0], .16)
     if shares["town"] > .25:  # between houses grass is cut unless the map says meadow
         T[GRASS] = [.11, 1.0, 8.0, .12, .70, .02, .10, 0]
     for q in (GRASS, SCRUB, SOIL, FOREST, ROCK, GRAVEL):
@@ -267,11 +270,17 @@ def describe(w) -> dict:
     wet = dict(fresh=fresh, runs=water_runs(w), sea=salt, tide=share(95) > .02)
     records = (w.data.get("records") or {}).get("plants")
     got, blooms = flora.choose(here, elev, season, there, wet, records)
+    dry = float(np.clip((straw - .55) / .35, 0, 1))  # where the grass has withered few flowers are left in it
     if snow and there[SNOW] > .5:
         blooms = []  # nothing flowers under it
     # climbing 125 m is like going a degree toward the pole
     bushes = _bushes(got, z, season, float(np.clip((abs(lat) + max(elev, 0) / 125 - 45) / 25, 0, 1)))
+    if kind not in ("tropic", "desert", "steppe"):  # a closed green sward lets few bushes and mats of them in
+        close = float(np.clip((.52 - straw) / .30, 0, 1))
+        bushes = [b | dict(per=b["per"] | {str(GRASS): round(b["per"][str(GRASS)] * (1 - .85 * close), 5)}) if str(GRASS) in b["per"] else b for b in bushes]
     flowers = _flowers(blooms, T[GRASS][0])
+    if kind != "desert":
+        flowers = [q | dict(per={a: v * (1 - .85 * dry) for a, v in q["per"].items()}) for q in flowers]
     if wet["runs"] and not any(b["fed"] for b in bushes) and kind not in ("desert", "tropic"):
         bushes.append(SPROUT)
     if snow:
@@ -311,6 +320,14 @@ def ground(w) -> tuple[np.ndarray, int]:
         low = np.where((h > .28) & (h < 2.5) & ~tall & (s.roof < .1) & ~street, h, 0)
         out = np.clip(low * 110, 0, 250).astype(np.uint8)
         n = int(((low > 0) & (low >= ndimage.maximum_filter(low, 3))).sum())
+    elif (leaf := (w.data.get("canopy") or [None])[0]) is not None:
+        # no laser: a map of heights made from pictures taken from space, in whole metres, tells open plain from thicket and where the larger bushes are
+        top, k = leaf.top, w.data["classes"][0]
+        k = k[::k.shape[0] // top.shape[0], ::k.shape[0] // top.shape[0]]
+        wood = ndimage.binary_dilation(top >= 4, iterations=2) | np.isin(k, (FOREST, ASPHALT, PAVING, COBBLE, BED))
+        h = np.where((top >= 1) & (top < 3) & ~wood, top, 0) * (.75 + .35 * np.random.default_rng(29).random(top.shape))
+        out = np.clip(h * 100, 0, 250).astype(np.uint8)
+        n = int(((out > 0) & (out >= ndimage.maximum_filter(out, 3))).sum())
     cut = [(f.geom, 1) for f in w.data.get("near", {}).get("land_use", []) + w.data.get("near", {}).get("land", [])
            if (f.props.get("class") or f.props.get("subtype")) in MOWN_USE and f.geom.geom_type in ("Polygon", "MultiPolygon")]
     if cut:
@@ -322,17 +339,24 @@ def ground(w) -> tuple[np.ndarray, int]:
 
 
 def tended(w, cut: np.ndarray) -> None:
-    """Lawns: ten metres wide, the satellite's squares take in paths, shade and trees, and town air greys them. Where grass that is cut looks green at all
-    it is given the green of a lawn, as bright as it was seen."""
-    c, k = w.data["colours"][0], w.data["classes"][0]
+    """The colour of grass. Air is blue, and grass seen through ten kilometres of it is bluer than it is: a green meadow sends back a third as much blue as
+    green. And lawns: ten metres wide, the satellite's squares take in paths, shade and trees. Where grass that is cut looks green at all it is given
+    the green of a lawn, as bright as it was seen."""
+    for c, k in zip(w.data["colours"], w.data["classes"]):
+        n = c.shape[0]
+        at = np.arange(n) * k.shape[0] // n
+        k = k[np.ix_(at, at)]
+        green = np.clip((.95 - c[..., 0] / np.maximum(c[..., 1], 1e-3)) / .2, 0, 1) * np.isin(k, (GRASS, PITCH, FIELD, SCRUB))
+        c[..., 2] += .75 * green * np.minimum(.36 * c[..., 1] - c[..., 2], 0)
     if not cut.any():
         return
-    f = lambda a, n: a[np.ix_(np.arange(n) * a.shape[0] // n, np.arange(n) * a.shape[1] // n)]
+    c, k = w.data["colours"][0], w.data["classes"][0]
     n = c.shape[0]
-    lawn = (f(k, n) == GRASS) & f(cut, n) | (f(k, n) == PITCH)
-    much = .65 * np.clip((1.02 - c[..., 0] / np.maximum(c[..., 1], 1e-3)) / .12, 0, 1) * ndimage.gaussian_filter(lawn.astype(np.float32), 1.5) * lawn
+    f = lambda a: a[np.ix_(np.arange(n) * a.shape[0] // n, np.arange(n) * a.shape[1] // n)]
+    lawn = (f(k) == GRASS) & f(cut) | (f(k) == PITCH)
+    much = .75 * np.clip((1.02 - c[..., 0] / np.maximum(c[..., 1], 1e-3)) / .12, 0, 1) * ndimage.gaussian_filter(lawn.astype(np.float32), 1.5) * lawn
     lum = np.minimum(c @ np.array([.3, .6, .1], np.float32), .11)
-    c += much[..., None] * (lum[..., None] * np.array([.66, 1.06, .34], np.float32) - c)
+    c += much[..., None] * (lum[..., None] * np.array([.66, 1.06, .33], np.float32) - c)
 
 
 def grow(w) -> None:
@@ -340,8 +364,13 @@ def grow(w) -> None:
     w.data["plants"] = p = describe(w)
     p["low"], n = ground(w)
     tended(w, p["low"] == 254)
-    p["scanned"] = bool((w.data.get("scans") or [None])[0] is not None)
-    if n:
+    laser = (w.data.get("scans") or [None])[0] is not None
+    p["scanned"] = laser or (w.data.get("canopy") or [None])[0] is not None
+    if not laser and p["scanned"]:
+        p["sparse"] = .3  # what a satellite's map of heights calls bare has few bushes even below the knee
+        if n:
+            w.note("bushes", "surveyed", "canopy height map", f"{n:,} bushes stand where a map of heights made from satellite pictures has something one or two metres tall; which species each is, is invented")
+    elif n:
         w.note("bushes", "surveyed", "USGS LiDAR", f"{n:,} low bushes stand where the laser met them, as tall as it measured; which species each is, is invented")
     f = p["flora"]
     w.credits["ecoregions"] = ecoregions.CREDIT

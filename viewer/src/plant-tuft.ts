@@ -104,7 +104,10 @@ export function tuftMaterial(ring: typeof TUFTS[number], S: Shared, sheet: TuftS
     const A = T(0), B = T(1), C = T(2), D = T(3);
     const n1 = texture(noiseTexture(), xz.div(37)).level(0).toVar(), n2 = texture(noiseTexture(), xz.div(7.3).add(0.4)).level(0).toVar();
     const fed = ground.siteNode(xz).feed.toVar();
+    const loose = step(row.toFloat().sub(GRAVEL).abs(), 0.5).toVar(); // among stones grass comes up where silt has settled
+    fed.subAssign(loose.mul(smoothstep(0.62, 0.42, n2.b)).mul(0.22));
     watered(row, A, B, C, fed);
+    A.y.mulAssign(mix(float(1), smoothstep(0.5, 0.66, n2.b).mul(2.2), loose.mul(oneMinus(smoothstep(0.8, 1, fed)))));
 
     // tussocks stand apart, each a tuft or three; a turf is closed
     const cell = mix(float(0.24), float(0.52), A.w), line = floor(xz.y.div(cell)), shift = hash2(vec2(line, 17)).x, id = vec2(floor(xz.x.div(cell).add(shift)), line).toVar(), h = hash2(id).toVar();
@@ -130,7 +133,7 @@ export function tuftMaterial(ring: typeof TUFTS[number], S: Shared, sheet: TuftS
     const patchy = mix(float(0.55), float(1.4), n1.r).mul(mix(float(0.7), float(1.25), n2.g));
     const full = A.y.mul(mix(patchy, float(1), even)).mul(lush.mul(0.5).add(1)).toVar();
     const tuft = max(step(h.z, full.mul(1.2)), young.mul(0.7)).mul(mix(float(0.7), float(1.2), h.x));
-    const close = mix(float(1.15), float(0.62), smoothstep(0.1, 0.6, A.w)).mul(ring.cards > 1 ? 1 : 1.2).div(D.w.max(0.04)).div(wide.mul(max(wide.div(ring.stretch), 0.24))).div(ring.per);
+    const close = mix(float(1.15), float(1.0), smoothstep(0.1, 0.6, A.w)).mul(ring.cards > 1 ? 1 : 1.2).div(D.w.max(0.04)).div(wide.mul(max(wide.div(ring.stretch), 0.24))).div(ring.per);
     const dens = mix(full, tuft, smoothstep(0.35, 0.75, A.w)).mul(close).mul(site.free).mul(smoothstep(0.35, 0.62, up.y)).mul(step(0.05, site.water)).mul(step(0, D.x));
     const seen = high.mul(S.px).div(dist).toVar(), keep = dens.mul(share(ring, dist)).mul(smoothstep(1.2, 4, seen));
     const shown = clamp(keep.sub(rank).div(0.08), 0, 1).toVar(), tall = high.mul(mix(float(0.5), float(1), shown)).toVar();
@@ -151,7 +154,7 @@ export function tuftMaterial(ring: typeof TUFTS[number], S: Shared, sheet: TuftS
 
     // colour: what was seen here from above is some green leaves and some straw; both in such shares that their mean is what was seen
     const under = ground.colourNode(root2).toVar(), lum = dot(under, vec3(0.3, 0.6, 0.1)).toVar();
-    const green = vec3(0.64, 1.02, 0.26).mul(min(lum, 0.12)), base = max(mix(under, green, max(C.x, lush.mul(0.55))), vec3(0.004)).toVar();
+    const green = vec3(0.65, 1.02, 0.31).mul(min(lum, 0.12)), base = max(mix(under, green, max(C.x, lush.mul(0.55))), vec3(0.004)).toVar();
     // in dry country tussock differs from tussock, straw beside grey-green
     base.assign(mix(base, vec3(0.90, 1.06, 0.62).mul(min(lum, 0.13)).mul(1.15), C.z.mul(smoothstep(0.38, 0.62, mix(n1.b, h.x, 0.45))).mul(oneMinus(lush)).mul(oneMinus(B.z)).mul(0.7)));
     base.mulAssign(mix(vec3(1), patches(n2, texture(noiseTexture(), root2.div(1.1)).level(0)), mown));
@@ -180,7 +183,9 @@ export function tuftMaterial(ring: typeof TUFTS[number], S: Shared, sheet: TuftS
     const a = texture(sheet.colour, uv).depth(layer).toVar(), f = texture(sheet.facts, uv).depth(layer).toVar();
     // what it is: a stem or a head, or a leaf that withers when its turn comes
     const leafy = smoothstep(0.14, 0.26, f.b), turn = clamp(f.b.sub(0.3).div(0.7), 0, 1), dead = smoothstep(-0.03, 0.03, vStraw.w.sub(oneMinus(turn))).toVar();
-    const col = mix(vHead, mix(vGreen, vStraw.rgb, dead), leafy).mul(a.rgb.mul(a.rgb).mul(4)).toVar();
+    // (the scan's blades were alive: of the withered ones only light and dark are theirs)
+    const own = a.rgb.mul(a.rgb).mul(4).toVar(), pale = max(dead.mul(0.85), oneMinus(leafy).mul(0.6));
+    const col = mix(vHead, mix(vGreen, vStraw.rgb, dead), leafy).mul(mix(own, vec3(dot(own, vec3(0.3, 0.6, 0.1))), pale)).toVar();
     // in the picture its own leaves shade its foot; the neighbours do the rest
     const deep = smoothstep(0.02, 0.62, uv.y).toVar();
     pAO.assign(mix(float(1), deep.mul(0.75).add(0.25), vUp.w));

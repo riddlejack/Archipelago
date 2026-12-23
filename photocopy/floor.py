@@ -21,7 +21,7 @@ PALE = re.compile(r"^(Populus|Betula|Acer|Tilia|Platanus|Liriodendron|Ulmus|Gink
 EVERGREEN = re.compile(r"^(Eucalyptus|Corymbia|Angophora|Laurus|Olea|Ceratonia|Arbutus|Ficus|Magnolia|Nothofagus|Metrosideros|Syzygium|Quercus (ilex|suber|agrifolia|wislizeni|virginiana|coccifera)|Acacia|Banksia|Citrus|Ilex|Cinnamomum|Castanopsis|Camellia|Cocos|Phoenix|Mangifera)\b")
 
 
-def soil(kind: str, region: str, seen: np.ndarray, elev: float) -> str:
+def soil(kind: str, region: str, seen: np.ndarray, elev: float, dry: bool = False) -> str:
     """The bare earth of a place: by its climate, and by the colour open ground was seen to have."""
     r, g, b = (float(v) for v in seen)
     if re.search(r"Iceland|Hawai|Azores|Canary|volcan|Galápagos|Kamchatka", region, re.I) or kind == "alpine":
@@ -29,7 +29,7 @@ def soil(kind: str, region: str, seen: np.ndarray, elev: float) -> str:
     if r > 2.0 * b and r > 1.42 * g and kind in ("tropic", "desert", "mediterranean", "steppe", "temperate"):
         return "red-earth"
     # (under a closed steppe the roots of its grasses have made a dark soil)
-    return "dry-earth" if kind in ("desert", "mediterranean") or kind == "steppe" and r + g + b > .5 else "loam"
+    return "dry-earth" if kind in ("desert", "mediterranean") or kind == "tropic" and dry or kind == "steppe" and r + g + b > .5 else "loam"
 
 
 def wood(T: list, kind: str, season: int, damp: bool) -> tuple[str, str, float]:
@@ -72,7 +72,7 @@ def lay(w) -> dict:
     bare = np.isin(k, (SOIL, SCRUB)).ravel()
     seen = np.median(c[bare], 0) if c is not None and bare.sum() > 400 else np.array([.12, .10, .07])
     damp = kind in ("heath", "boreal", "coast") or kind == "temperate" and straw < .35 or kind == "tropic" and straw < .45
-    earth = soil(kind, here.region.name, seen, elev)
+    earth = soil(kind, here.region.name, seen, elev, straw > .5)
     under = wood(flora.trees(here, elev)["land"], kind, season, damp)
     dry = straw > .5 or kind in ("desert", "steppe")
     out = {
