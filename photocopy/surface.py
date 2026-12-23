@@ -428,12 +428,31 @@ def sunlit(picture: np.ndarray, cell: float) -> np.ndarray:
     return np.clip(a * (1 - t) + raised * t, 0, 1) ** (1 / 2.2)
 
 
+def _shades(picture: np.ndarray, cell: float) -> np.ndarray:
+    """How much lighter or darker each point of a picture from the air is than what lies nine metres about it, colour by colour. A mountain's shadow
+    has an edge that is no part of the ground: what lies in it is held against its like, and what lies in the sun against the sun's."""
+    a = (picture.astype(np.float32) / 255) ** 2.2 + 0.004
+    s, soft = 9 / cell, lambda q, r: cv2.GaussianBlur(q, (0, 0), r)
+    lum = np.log(soft(a @ np.array([.3, .6, .1], np.float32), max(3 / cell, 1)))
+    q = np.clip((lum + 6) * 42.5, 0, 255).astype(np.uint8)
+    at, _ = cv2.threshold(q, 0, 255, cv2.THRESH_OTSU)
+    dark = q <= at
+    if not .01 < dark.mean() < .99 or np.exp(lum[~dark].mean() - lum[dark].mean()) < 2.8:  # nothing here is in such shade
+        return np.clip(a / soft(a, s), 0.35, 2.4)
+    out = np.ones_like(a)
+    for m in (dark, ~dark):
+        f = m.astype(np.float32)
+        near = np.stack([soft(a[..., b] * f, s) for b in range(3)], -1) / np.maximum(soft(f, s), 1e-3)[..., None]
+        out[m] = (a / np.maximum(near, 1e-3))[m]
+    # (the edge itself is half in it)
+    edge = np.clip(cv2.distanceTransform((~dark).astype(np.uint8), cv2.DIST_L2, 3) + cv2.distanceTransform(dark.astype(np.uint8), cv2.DIST_L2, 3) - 2, 0, 3) / 3
+    return np.clip(1 + (out - 1) * edge[..., None], 0.35, 2.4)
+
+
 def sharper(c: np.ndarray, picture: np.ndarray, cell: float) -> np.ndarray:
     """A ring's colours with the fields, tracks and single bushes of a finer picture of it from the air: its own colours, the picture's shades."""
     n = picture.shape[0]
-    a = (picture.astype(np.float32) / 255) ** 2.2 + 0.004
-    s = 9 / (cell * c.shape[0] / n)
-    fine = np.clip(a / cv2.GaussianBlur(a, (0, 0), s), 0.35, 2.4)
+    fine = _shades(picture, cell * c.shape[0] / n)
     return np.clip(cv2.resize(c.astype(np.float32), (n, n), interpolation=cv2.INTER_LINEAR) * fine, 0.004, 0.95)
 
 

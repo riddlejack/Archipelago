@@ -141,6 +141,13 @@ def _peaks(w: World, feats) -> list[dict]:
     return out
 
 
+def _picture_of(fr, grid: Grid, patience: float) -> np.ndarray | None:
+    try:
+        return imagery.naip(fr, grid, patience)
+    except net.Unavailable:
+        return None
+
+
 def gather(lat: float, lon: float, when: datetime, look: float | None = None, near: float = 512, mid: float = 4096, far: float = 32768, log=None,
            use_lidar: bool = True, own: list | None = None, chosen: bool = False) -> World:
     log = log or Log()
@@ -322,7 +329,13 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
     aerial = round_ = None
     if dem.in_us(lat, lon):
         try:
-            aerial = imagery.naip(fr, Grid(near, 2048, cx, cz))
+            q = w.data["sheet"]["grid"]
+            # (where the land is steep or bare each bush, wash and ledge of a slope a mile off shows; the server takes its time over it)
+            aerial, slopes = net.many(lambda a: _picture_of(fr, *a), [(Grid(near, 2048, cx, cz), 20), (Grid(q.half, 3072, q.cx, q.cz), 60)], 2)
+            if slopes is not None:
+                w.data["aerial_sheet"] = np.round(slopes * 255).astype(np.uint8)
+                w.credits["naip"] = imagery.CREDIT["naip"]
+                w.note("far ground detail", "surveyed", "NAIP aerial imagery", "1.3 m")
             if aerial is not None:
                 w.credits["naip"] = imagery.CREDIT["naip"]
                 w.note("near ground detail", "surveyed", "NAIP aerial imagery", "0.6 m")
