@@ -16,7 +16,7 @@ import shapely
 import shapely.ops
 
 from . import facades as fa
-from . import drywall, embank, gates, quays, stairs, surface
+from . import arches, drywall, embank, gates, quays, stairs, surface
 
 
 @dataclass
@@ -231,6 +231,8 @@ def know(w, raw) -> dict[int, dict]:
             k = "synagogue" if ZION.search(p.get("name") or "") else "church"
         if k == "palace" and len(cols) < 6 and not GRAND.search(p.get("name") or "") and (h > 34 or A < 700 and h < 14 or c in ("library", "theatre", "theater") and cc in NEW):
             k = None  # that high, that small, or in that new a country, and it is more likely an ordinary building of its time and place
+        if arches.known(p, A, h):
+            k = "triumphal arch"
         if k:
             out[i] = dict(what=k)
     from . import forecourt
@@ -361,7 +363,7 @@ def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", l
         if p.get("class") == "chapel" or CHAPEL.match(p.get("name") or ""):  # the Sistine Chapel has no bell tower: at most a small bell hangs over the gable
             l = replace(l, tower="" if l.tower and area < 400 else None)
         return l, f
-    if what in ("palace", "colonnade", "column", "obelisk", "synagogue"):
+    if what in ("palace", "colonnade", "column", "obelisk", "triumphal arch", "synagogue"):
         base = fa.FAMILIES["civic"]
         warm = where in ("italy", "iberia", "latin", "greece", "levant", "arid", "france", "caucasus", "balkans")
         f = replace(base, walls=("#d9cbb0", "#cfc0a2", "#ddd2bb", "#c9b896") if warm else base.walls, trim=("#e4dac4", "#ddd1b8") if warm else ("#ddd8cb", "#cfc9bb"), sash=("#4a4640", "#5b5046"), roof=("#a4603f", "#9a5a3c", "#b0704c") if warm else ("#5a5f62", "#4b4e54", "#7fa592"),
@@ -501,6 +503,8 @@ def build(j, M, rng):
     from . import churches, classical, forecourt, towers
     if l.what == "filling station":
         return forecourt.filling_station(j, M, l, rng)
+    if l.what == "triumphal arch":
+        return arches.raise_arch(j, M, l, rng)
     if l.what == "torii":
         return gates.raise_torii(j, M, l, rng)
     if l.what == "steps":
