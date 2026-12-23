@@ -47,3 +47,24 @@ def test_the_second_source_steps_in():
     assert w["cloud_cover"] == pytest.approx(75, abs=0.1) and w["temperature_2m"] == pytest.approx(280 - 8 - 273.15, abs=0.1)
     assert v["cloud_cover"] == pytest.approx(3.47, abs=0.1) and v["temperature_2m"] == pytest.approx(280 + 4.2 - 273.15, abs=0.1)
     assert v["wind_speed_10m"] == pytest.approx(5) and v["wind_direction_10m"] == pytest.approx(323.1, abs=0.1)
+
+
+def test_the_cloud_toward_a_low_sun():
+    asked = {}
+
+    def answer(url, params):
+        asked.update(params)
+        return [dict(hourly={k: [i * 10 + n] * 24 for n, k in enumerate(weather.LAYERS)}) for i in range(len(weather.AWAY))]
+
+    with mock.patch.object(net, "get_json", answer):
+        got = weather.toward(47.5, 179.0, 270.0, WHEN)
+        weather.toward(0.0, 179.0, 90.0, WHEN)
+    assert got["low"][2] == .20 and got["mid"][2] == .21 and got["high"][-1] == .62 and len(got["km"]) == len(weather.AWAY)
+    east = [float(x) for x in asked["longitude"].split(",")]
+    assert east[0] == 179 and east[-1] == pytest.approx(-180 + 560 / 111.19 - 1, abs=.01)  # over the date line
+
+    def busy(*a, **k):
+        raise net.Unavailable("429")
+
+    with mock.patch.object(net, "get_json", busy), mock.patch.object(net, "piece", lambda *a, **k: None), pytest.raises(net.Unavailable):
+        weather.toward(47.5, 13.6, 259.0, WHEN)
