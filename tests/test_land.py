@@ -478,8 +478,8 @@ def test_the_far_sheet_goes_to_where_the_peaks_are():
     behind = relief.ahead(4096, 90, peak, 32768)  # nobody looks there
     assert behind.cx > 0
 
-    # from the rim of a canyon the buttes lie below the eye, and the far rim just clears it
-    rim = np.where(np.hypot(x, z) < 1500, 0., -1200.) + 1230 / (1 + np.exp((z + 24000) / 600))
+    # from the rim of a canyon the buttes lie below the eye, and a far rim stands above it
+    rim = np.where(np.hypot(x, z) < 1500, 0., -1200.) + 2200 / (1 + np.exp((z + 25000) / 1200))
     butte = rim + 700 * np.exp(-((x + 1000) ** 2 + (z + 8000) ** 2) / 1.2e6)
     assert relief.ahead(4096, 0, butte, 32768).contains(np.array([-1000.]), np.array([-8000.]), 0).all()
 
