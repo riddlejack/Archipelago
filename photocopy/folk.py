@@ -316,7 +316,8 @@ def hours(p, a, strangers: float = 0.) -> dict[str, np.ndarray]:
     early = p.part in ("east-asia", "south-east-asia", "south-asia", "africa")
     rest = 1 - siesta * .75 * _span(noon + .8, noon + 3.2, .8) * (1 if a.feels.max() > 24 else .45)
     if p.rest:
-        go = .85 * _span(start + 2.2, stop + 1.6, 1.6) + .4 * _bump((noon + stop) / 2 + .8, 1.7) + .30 * _bump(up + 2.2, 1.0)
+        # where people are up with the sun, a day off begins early too, with the temple, the well and the market
+        go = .85 * _span(min(start + 2.2, up + 3) if early else start + 2.2, stop + 1.6, 1.6) + .4 * _bump((noon + stop) / 2 + .8, 1.7) + .30 * _bump(up + 2.2, 1.0)
     else:
         go = .95 * _bump(start - .4, .75 + .35 * town) + (.95 if early else .55) * _span(start + .4, stop, .9) + .4 * _bump(noon + .3, .8) + .95 * _bump(stop + .5, 1.0)
     # hot countries, and poor ones, are on their feet with the sun; elsewhere it is dogs and bakers

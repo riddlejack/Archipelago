@@ -12,6 +12,7 @@ import { Clouds, reach } from './clouds';
 import { Glare } from './glare';
 import { Night } from './night';
 import { Shade, ShadedSun } from './shade';
+import { SunMaps, asOne } from './sun-maps';
 import type { PhotoDoc, Source, WorldDoc } from './load';
 
 /** Brightness of the sun above the air, in scene units. Everything lit in the scene follows from it. */
@@ -114,12 +115,10 @@ export class Sky {
     this.shade = new Shade(renderer, this.low, matchMedia('(pointer: coarse)').matches ? 512 : 1024);
     (this.sun as unknown as { shade: Shade }).shade = this.shade;
 
-    const s = this.sun.shadow;
+    // four maps, the far two kept between frames (sun-maps.ts); `?farshadow=every` for three's own two, all drawn in every frame
+    if (q.get('farshadow') !== 'every') (this.sun as unknown as { shadow: SunMaps }).shadow = new SunMaps(matchMedia('(pointer: coarse)').matches ? 1536 : 2048);
+    else asOne(this.sun.shadow);
     this.sun.castShadow = true;
-    s.mapSize.set(2048, 2048);
-    s.camera.near = 0.5;
-    s.camera.far = 700;
-    s.normalBias = 0.06;
     scene.add(this.sun);
 
     const m = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false, depthTest: true, fog: false });
