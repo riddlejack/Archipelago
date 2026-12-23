@@ -159,6 +159,8 @@ def _course(wet: np.ndarray, ground: np.ndarray, cell: float, mouth: np.ndarray,
     for m, v in sure:
         for i in np.unique(part[ids[m & wet]]):
             Y[i], W[i] = v, W[i] * 40
+    if (slack := _slack(Y, size, at, [v for _, v in sure])) is not None:
+        return np.where(wet, slack, 0.0)
     # each reach's way down: the reach below that it touches most
     down = np.full(k, -1)
     p, q = part[I], part[J]
@@ -194,6 +196,24 @@ def _course(wet: np.ndarray, ground: np.ndarray, cell: float, mouth: np.ndarray,
     f = wet.astype(float)
     g = lambda a: ndimage.gaussian_filter(a, 2.0)
     return np.where(wet, g(out * f) / np.maximum(g(f), 1e-6), 0)
+
+
+def _slack(Y: np.ndarray, size: np.ndarray, at: np.ndarray, sure: list) -> float | None:
+    """The one level of water that hardly runs, or None if it falls: a river between a town's quays, a canal, a lowland reach. What a survey
+    makes of it wavers by more than it falls, for boats, decks and wet noise."""
+    if at.max() < 12 or (sure and np.ptp(sure) > .12):
+        return None
+    pick = np.argsort(np.random.default_rng(1).random(len(Y)) / size)[:400]  # the broad reaches rather than the slivers
+    y, x = Y[pick], at[pick].astype(float)
+    i, j = np.triu_indices(len(y), 1)
+    far = np.abs(x[i] - x[j]) > .25 * at.max()
+    if far.sum() < 30:
+        return None
+    falls = np.median((y[i] - y[j])[far] / (x[i] - x[j])[far]) * at.max()
+    low, mid = np.percentile(y, [15, 60])
+    if mid - low > .6 or abs(falls) > max(.25, 1.3 * (mid - low)):  # (what truly falls spreads by less than half its fall between those two)
+        return None
+    return float(np.median(sure)) if sure else float(np.median(y[y <= mid]))
 
 
 def _spread(a: np.ndarray, m: np.ndarray) -> np.ndarray:
