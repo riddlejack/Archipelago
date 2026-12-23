@@ -12,7 +12,7 @@ import { Plants } from './plants';
 import { Water } from './water';
 import { Life } from './life';
 import { Rocks } from './rocks';
-import { PhotoLayer, aim, standing } from './photo';
+import { NEAR, PhotoLayer, aim, standing } from './photo';
 import { Show } from './show';
 import { moon, sun } from './astro';
 import { Street } from './street';
@@ -23,7 +23,7 @@ export class App {
   readonly q = new URLSearchParams(location.search);
   readonly src: Source;
   readonly scene = new THREE.Scene();
-  readonly camera = new THREE.PerspectiveCamera(50, 1, 0.3, 160000);
+  readonly camera = new THREE.PerspectiveCamera(50, 1, NEAR, 160000);
   renderer!: THREE.WebGPURenderer;
   doc!: WorldDoc;
   sky!: Sky;
@@ -245,7 +245,17 @@ export class App {
     this.life.update(c, true);
   }
 
+  /** A photo out of a window stands inside a house: draw what lies beyond its walls, until the camera has left them behind. */
+  private lean(): void {
+    const own = this.photo.current?.pose, c = this.camera;
+    const near = own?.clear ? Math.max(NEAR, own.clear - Math.hypot(c.position.x - own.position[0], c.position.y - own.position[1], c.position.z - own.position[2])) : NEAR;
+    if (Math.abs(near - c.near) < 1e-3) return;
+    c.near = near;
+    c.updateProjectionMatrix();
+  }
+
   draw(): void {
+    this.lean();
     if (!this.q.has('hold')) this.clock = performance.now() / 1000;
     this.terrain.update(this.camera, this.photo.fade.value > 0 || !this.show || this.show.rig.mode === 'stand' ? undefined : 0.0022);
     if (this.sky.update(this.camera)) this.light();

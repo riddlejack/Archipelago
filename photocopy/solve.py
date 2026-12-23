@@ -24,7 +24,7 @@ WORK = 1600  # the long side, in pixels, everything is measured at
 @dataclass
 class Fit:
     camera: Camera
-    method: str  # exif | given | skyline | edges | pins
+    method: str  # exif | given | skyline | edges | corners | pins
     rms_px: float | None = None  # at WORK pixels on the long side
     median_px: float | None = None
     points: int = 0
@@ -32,6 +32,7 @@ class Fit:
     horizon: float = 0.0  # share of the world's far skyline, as seen from here, that the photo has an edge along
     cover_px: float | None = None  # how far the world's outlines and the photo's lie apart, where the spot had to be searched for
     lead_px: float = 0.0  # and how much worse the best other direction does
+    street: float | None = None  # among houses: the share of the roof lines in sight that the photo has an edge along
     margin: float = 0.0  # how much better than the best other direction, 0..1
     moved_m: float = 0.0
     survey_m: float | None = None  # how far apart the ground was measured where the camera stands
@@ -55,7 +56,7 @@ class Fit:
             return "high" if (self.rms_px or 99) < 6 and (self.points > 4 or abs(self.camera.roll) < 4) else "medium" if (self.rms_px or 99) < 15 else "low"
         if self.method == "exif":
             return "none"
-        if self.method == "given":
+        if self.method in ("given", "corners"):
             return "medium"
         if self.cover_px is not None and _covered(self.cover_px, self.lead_px):
             return "medium"  # the right place and direction; how the near ground lies is only as good as the survey
@@ -65,7 +66,7 @@ class Fit:
 
     def dict(self) -> dict:
         return dict(method=self.method, confidence=self.confidence, median_px=_r(self.median_px), rms_px=_r(self.rms_px), at_px=WORK, points=self.points,
-                    explained=round(self.explained, 3), horizon=round(self.horizon, 3), cover_px=_r(self.cover_px), lead_px=_r(self.lead_px), margin=round(self.margin, 3), moved_m=round(self.moved_m, 1), survey_m=_r(self.survey_m), notes=self.notes)
+                    explained=round(self.explained, 3), horizon=round(self.horizon, 3), street=_r(self.street), cover_px=_r(self.cover_px), lead_px=_r(self.lead_px), margin=round(self.margin, 3), moved_m=round(self.moved_m, 1), survey_m=_r(self.survey_m), notes=self.notes)
 
 
 def spacing(world, x: float, z: float) -> float | None:
@@ -696,10 +697,11 @@ def refine(seen: Seen, cam: Camera, lines, sigma: dict, eye0: np.ndarray, reach:
 
 
 def solve(world, image: np.ndarray, *, vfov: float | None = None, fov_known: bool = False, bearing: float | None = None, bearing_sigma: float = 15.0, accuracy: float = 8.0, eye: float = 1.6,
-          at: tuple[float, float] = (0.0, 0.0), centre: tuple[float, float] | None = None, sky: np.ndarray | None = None, ignore: np.ndarray | None = None, pins: list | None = None, guess: Camera | None = None, lens: bool = False, tilt: float | None = None, roll: float = 0.0, near: np.ndarray | None = None, log=print) -> Fit:
+          at: tuple[float, float] = (0.0, 0.0), centre: tuple[float, float] | None = None, sky: np.ndarray | None = None, ignore: np.ndarray | None = None, pins: list | None = None, guess: Camera | None = None, lens: bool = False, tilt: float | None = None, roll: float = 0.0, near: np.ndarray | None = None, old: bool = False, log=print) -> Fit:
     """`at` is the given spot in world metres (east, south). `pins` are dicts with `world` (x, y, z) and `px` (x, y in the photo's own pixels).
-    `near` is the depth network's reading of the photo (unfold.nearness): a second opinion on where the sky is, and a rough one on what is far."""
-    from . import unfold
+    `near` is the depth network's reading of the photo (unfold.nearness): a second opinion on where the sky is, and a rough one on what is far.
+    `old` says that some of what the map has may have been built since."""
+    from . import corners, unfold
     h, w = image.shape[:2]
     s = WORK / max(h, w)
     H, W = round(h * s), round(w * s)
@@ -768,6 +770,18 @@ def solve(world, image: np.ndarray, *, vfov: float | None = None, fov_known: boo
                 c, _ = refine(seen, c, lambda _: L, dict(yaw=2.0, pitch=2.0, roll=1.5, f=0.03 if fov_known else 0.12), c.position, reach, sky_only=False, rounds=2)
             tried.append(dict(b, camera=c, agree=agreement(seen, c, L), horizon=horizon(seen, c, world), depth=depths(world, seen, c, near), cover=cover(world, U, c)[0] if U else 0.0))
         tried.sort(key=lambda b: -b["agree"] - 0.5 * b["horizon"] - b["score"] - 0.8 * b["depth"] + b["cover"] / 40)
+        if near is not None and not P and (not tried or tried[0]["horizon"] < 0.5) and corners.street(world, at):
+            # among houses the skyline is only the nearest roofs: go by where one house ends and the next begins
+            some = corners.locate(world, seen.rgb, [f0 * k for k in ((0.97, 1.0, 1.03) if fov_known else (0.77, 0.92, 1.1, 1.32, 1.58, 1.9))], cx, cy, at, accuracy, eye,
+                                  unfold.heavens(None, near) if sky is None else sky, near, seen.hole, old, bearing)
+            if some:
+                c = some[0].camera
+                log(f"by the corners of the houses: bearing {c.yaw:.1f}, {math.hypot(c.x - at[0], c.z - at[1]):.1f} m from the spot, the photo has {some[0].parts[5]:.0%} of the roof lines in sight, {some[0].total:.0f} points, {corners.lead(some):.0f} ahead of anywhere else")
+                if corners.sure(some):
+                    fit.camera, fit.method, fit.street = c, "corners", float(some[0].parts[5])
+                    L = lines(c)
+                    fit.explained, fit.horizon, fit.moved_m = agreement(seen, c, L), horizon(seen, c, world), math.hypot(c.x - at[0], c.z - at[1])
+                    return fit
         if U and tried and tried[0]["horizon"] < 0.5 and not P:
             # far edges do not settle it: go and stand all round the spot, in each likely direction, and see what covers the photo's outlines
             off = lambda b: 0 if bearing is None else abs((b["camera"].yaw - bearing + 180) % 360 - 180)

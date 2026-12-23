@@ -12,6 +12,8 @@ export interface Pose {
   shift?: [number, number];
   /** the window slid over the picture plane, in window heights: how a cropped photo is held in the middle */
   slide?: [number, number];
+  /** shot out of a window: how many metres before the lens its own house reaches (photocopy/corners.py) */
+  clear?: number;
 }
 export interface PhotoDoc {
   /** the people in it, cut out, and how far from the camera they stood */
