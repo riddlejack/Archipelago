@@ -97,6 +97,8 @@ PART = {"US-NY": replace(US, tint=((.205, .20, .192), (.16, .158, .155), (.225, 
 
 
 def habit(w) -> Habit:
+    if w.place.get("rc") == "US-NY" and strips.year(w) < road_tables.GRIMY:
+        return replace(PART["US-NY"], tint=tuple(tuple(v * .66 for v in c) for c in PART["US-NY"].tint), kerb=tuple(v * .7 for v in PART["US-NY"].kerb))
     return PART.get(w.place.get("rc") or "") or HABITS.get(w.place.get("cc") or "", AFRICA)
 
 

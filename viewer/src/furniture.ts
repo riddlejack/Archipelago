@@ -627,7 +627,7 @@ export class Furniture {
 
   /** What else stands along the kerb of a town: something to pay for the parking with, cupboards, the morning's rubbish. */
   private pavement(): void {
-    const { side } = this, at = new Date(this.doc.time.utc), hour = (at.getUTCHours() + at.getUTCMinutes() / 60 + this.doc.time.offset_h + 24) % 24, us = side.american, ny = this.rc === 'US-NY', bags = ny && (hour > 16.5 || hour < 7);
+    const { side } = this, at = new Date(this.doc.time.utc), hour = (at.getUTCHours() + at.getUTCMinutes() / 60 + this.doc.time.offset_h + 24) % 24, us = side.american, ny = this.rc === 'US-NY', then = this.doc.traffic?.year ?? 2020, bags = ny && (hour > 16.5 || hour < 7 || then < 1999);
     for (const r of this.roads.roads) {
       const m = along(r.line, r.line.len / 2, this.p), town = this.built.density(m.x, m.z), shops = this.built.shops(m.x, m.z), [s0, s1] = this.span(r, 5);
       if (r.rank < 1 || r.rank > 5 || r.deck || town < 0.05 || s1 - s0 < 12) continue;
@@ -641,7 +641,7 @@ export class Furniture {
       };
       const paid = (r.bays[0] || r.bays[1]) && shops > 0.05 && hash(r.id, 460) < (us ? 0.75 : 0.5);
       if (paid) for (const e of [1, -1]) if (r.bays[e > 0 ? 1 : 0]) {
-        if (us && !ny) for (let s = s0 + 3; s < s1 - 2; s += 6.2) put('meter', () => S.meter(side), s, e, 0.42, 0.12, Math.PI);
+        if (us && !(ny && then > 2005)) for (let s = s0 + 3; s < s1 - 2; s += 6.2) put('meter', () => S.meter(side), s, e, 0.42, 0.12, Math.PI);
         else for (let s = s0 + 8 + hash(r.id, 461 + e) * 14; s < s1; s += us ? 44 : 65) put('meter', () => S.meter({ ...side, american: false }), s, e, 0.6, 0.35, Math.PI);
       }
       if (!us && !EAST.has(this.cc) && side.priority !== 'none') for (let s = s0 + hash(r.id, 463) * 90, i = 0; s < s1; s += 90, i++) if (hash(r.id * 7 + i, 464) < 0.4) put('cupboard', () => S.cabinet(this.cc === 'GB' || this.cc === 'IE' ? 0x2c4a38 : 0x8d9188, 0.75, 1.1, 0.32), s, hash(r.id, 465) < 0.5 ? 1 : -1, 0.7, 0.55, Math.PI);
