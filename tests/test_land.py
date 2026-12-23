@@ -9,7 +9,7 @@ import shapely
 from scipy import ndimage
 
 import place  # noqa: F401  (puts the repository on the path)
-from photocopy import build, bundle, cliffs, coast, geo, gltf, relief, surface
+from photocopy import build, bundle, cliffs, column, coast, geo, gltf, relief, surface
 from photocopy.raster import Grid
 from photocopy.sources import overture
 
@@ -165,6 +165,31 @@ def test_beds_are_told_from_folds():
     benches = (np.floor(smooth / step) + np.clip((t - .5) / .3 + .5, 0, 1)) * step
     assert relief.layered(benches, g.cell) > .8
     assert relief.layered(smooth, g.cell) < .4
+
+
+def test_the_pile_of_beds_is_read_off_the_land():
+    """Benches that dip to the east, red where they stand as cliffs and pale where they lie as slopes, seen by a satellite ten metres to a pixel."""
+    g = Grid(2048, 512)
+    x, z = g.centres()
+    rng = np.random.default_rng(5)
+    rough = lambda metres: (lambda a: a / a.std())(ndimage.gaussian_filter(rng.standard_normal(x.shape), metres / g.cell))
+    smooth = 900 * np.exp(-np.hypot(x, z) / 1100) + 70 * rough(260)
+    step, dip = 80.0, .02
+    t = ((smooth + dip * x) / step) % 1
+    h = ((np.floor((smooth + dip * x) / step) + np.clip((t - .5) / .3 + .5, 0, 1)) * step - dip * x + 3 * rough(60)).astype(np.float32)
+    c = column.learn(h, x, z, g.cell)
+    assert c["told"] > .5 and c["dip"][0] == pytest.approx(dip, abs=.004) and abs(c["dip"][1]) < .004
+    s = c["low"] + (np.arange(len(c["hard"])) + .5) * column.BIN
+    at = np.abs((s / step) % 1 - .5)
+    known = c["much"] > 100
+    assert c["hard"][known & (at < .1)].mean() > .15 > 0 > c["hard"][known & (at > .35)].mean()
+    red, pale = np.array([.40, .16, .10]), np.array([.36, .33, .27])
+    kind = column._kind(h, g.cell)[..., None]
+    light, _ = column._light(h, g.cell, 60, 2.2)
+    sat = np.stack([ndimage.gaussian_filter((red * kind + pale * (1 - kind))[..., b], 5.5 / g.cell) for b in range(3)], -1) * light[..., None]
+    cliff, slope = column.colours(c, h, g.cell, sat.astype(np.float32), 60, 2.2)
+    ratio = lambda q, m: float(np.median((q[:, 0] / q[:, 2])[m]))
+    assert ratio(cliff, known & (at < .08)) > 2.4 and ratio(slope, known & (at > .4)) < 1.6
 
 
 def test_a_road_changes_its_surface_where_the_map_says():

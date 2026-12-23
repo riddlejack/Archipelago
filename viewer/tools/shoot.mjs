@@ -30,14 +30,12 @@ await page.waitForFunction(() => window.photocopy?.ready, null, { timeout: 12000
 let i = 0;
 for (const s of steps.length ? steps : ['']) {
   const t = Date.now();
-  const r = await page.evaluate(async (s) => {
+  const r = await page.evaluate(async ({ s, w, h, n }) => {
     const a = window.photocopy;
     await new Function('a', `return (async()=>{${s}})()`)(a);
-    await a.steady();
-    const c = document.getElementById('view'), info = a.renderer.info.render;
-    a.draw();
+    const c = await a.still(w, h, n), info = a.renderer.info.render;
     return { png: c.toDataURL('image/jpeg', 0.92), calls: info.drawCalls ?? info.calls, tris: info.triangles };
-  }, s);
+  }, { s, w, h, n: Number(opt.samples ?? 2) });
   const f = steps.length > 1 ? opt.out.replace(/(\.\w+)$/, `_${i++}$1`) : opt.out;
   writeFileSync(f, Buffer.from(r.png.split(',')[1], 'base64'));
   console.log(f, `${Date.now() - t} ms, ${r.calls} draws, ${r.tris} triangles`);

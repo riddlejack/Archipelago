@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import math
+import re
+from datetime import datetime, timedelta, timezone
 
 import cv2
 import numpy as np
 import shapely
 from scipy import ndimage
 
+from . import geo
 from .raster import Grid
 
 # the viewer's material table (viewer/src/ground.ts) keeps the same order
@@ -504,6 +507,15 @@ def shadow(ground: np.ndarray, cell: float, high: float, way: float) -> np.ndarr
     if k > 1:
         dark = np.pad(np.kron(dark, np.ones((k, k), bool)), ((0, ground.shape[0] - n), (0, ground.shape[1] - n)), mode="edge")
     return dark
+
+
+def passing(passes: list[str] | None, lat: float, lon: float) -> tuple[float, float] | None:
+    """Where the sun stood when the satellite came by, going by its scenes' names: degrees up, and radians from north."""
+    days = sorted({m for m in re.findall(r"_(20\d{6})_", " ".join(passes or []))})
+    if not days:
+        return None
+    at = [geo.sun(lat, lon, datetime.strptime(d, "%Y%m%d").replace(tzinfo=timezone.utc) + timedelta(hours=10.6 - lon / 15)) for d in days]
+    return float(np.mean([a[0] for a in at])), math.atan2(sum(math.sin(math.radians(a[1])) for a in at), sum(math.cos(math.radians(a[1])) for a in at))
 
 
 def unshade(sat: np.ndarray, cover: np.ndarray | None, ground: np.ndarray, cell: float, high: float, way: float, crown=None):

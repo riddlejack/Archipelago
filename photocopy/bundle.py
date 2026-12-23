@@ -12,7 +12,7 @@ import numpy as np
 import shapely
 from PIL import Image
 
-from . import __version__, bridges, buildings, calm, cliffs, close, dress, folk, geo, library, life, paving, plants, relief, stones, surface, upright, water
+from . import __version__, bridges, buildings, calm, cliffs, close, column, dress, folk, geo, library, life, paving, plants, relief, stones, surface, upright, water
 from .build import BUNDLE, World
 from .photo import zone
 from .raster import Grid
@@ -48,10 +48,11 @@ class Writer:
 
 
 def _colour(w: World, W: Writer, r: int) -> str:
-    c = relief.bands(w, w.data["colours"][r], w.ground[r], w.grids[r].cell) if r == 1 else w.data["colours"][r]
-    c = dress.dress(c, w.data["classes"][r], dress.tints(w.data.get("seen", {}), w.data.get("witness")))
+    c = dress.dress(w.data["colours"][r], w.data["classes"][r], dress.tints(w.data.get("seen", {}), w.data.get("witness")))
     if r == 1 and w.data.get("aerial_round") is not None:
         c = surface.sharper(c, w.data["aerial_round"], w.grids[r].cell)
+    if r == 1:
+        c = column.paint(w, w.grids[1], w.ground[1], c, w.data["classes"][1])
     return W.image(f"colour{r}", srgb8(c), 90 if r != 1 else 84)
 
 
@@ -89,7 +90,8 @@ def repaint(w: World, W: Writer) -> None:
     """The ground again, once a photo has had its say."""
     for r in range(len(w.grids)):
         _colour(w, W, r)
-    relief.paint(w, W)
+    relief.paint(w, W, "near")
+    relief.paint(w, W, "far")
     cliffs.paint(w, W)
 
 

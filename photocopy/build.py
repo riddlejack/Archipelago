@@ -5,11 +5,10 @@ from __future__ import annotations
 import gzip
 import json
 import math
-import re
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from pathlib import Path
 
 import cv2
@@ -17,7 +16,7 @@ import numpy as np
 import shapely
 from scipy import ndimage
 
-from . import __version__, bridges, cliffs, close, coast, drywall, embank, falls, flora, fronts, geo, infill, kerbside, library, life, net, paving, plants, quays, relief, roads, solid, stairs, strata, surface, trees, upright, views, water
+from . import __version__, bridges, cliffs, close, coast, column, drywall, embank, falls, flora, fronts, geo, infill, kerbside, library, life, net, paving, plants, quays, relief, roads, solid, stairs, strata, surface, trees, upright, views, water
 from . import buildings as B
 from .raster import Grid, fill
 from .sources import aurora, canopy, dem, gbif, heights, imagery, lidar, overture, weather
@@ -930,13 +929,11 @@ def _houses_off(w: World):
 
 def _unshade(w: World):
     """The satellite came by in the morning, and cliffs threw their shadows over what lies at their feet. The day it came says where."""
-    days = sorted({m for m in re.findall(r"_(20\d{6})_", " ".join(w.data.get("passes") or []))})
-    if not days:
+    sun = surface.passing(w.data.get("passes"), w.frame.lat, w.frame.lon)
+    w.data["sat_mid"] = w.data["sats"][1]
+    if sun is None:
         return
-    lat, lon = w.frame.lat, w.frame.lon
-    at = [geo.sun(lat, lon, datetime.strptime(d, "%Y%m%d").replace(tzinfo=timezone.utc) + timedelta(hours=10.6 - lon / 15)) for d in days]
-    high = float(np.mean([a[0] for a in at]))
-    way = math.atan2(sum(math.sin(math.radians(a[1])) for a in at), sum(math.cos(math.radians(a[1])) for a in at))
+    high, way = sun
     if high < 8:
         return
     for r in (0, 1):
@@ -994,6 +991,7 @@ def build(w: World, log=None) -> World:
     embank.sharp(w)
     _classes(w)
     log("ground painted")
+    column.find(w, log)
     if strata.lay(w):
         log(f"the cliffs' stone as photographs show it: {len(w.data['walls'])} walls")
     cliffs.skin(w, log)
