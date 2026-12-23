@@ -12,7 +12,7 @@ NEEDLED = ("picea", "pinus", "abies", "pseudotsuga", "juniperus", "larix", "cedr
 NEAREST, FARTHEST = 25.0, 1800.0  # metres from the lens
 APART = .45  # how much darker, as a logarithm, the dark kind has to be before there are two kinds to tell
 FEWEST = .06  # of the trees in sight, the least that is a kind and not a few in the shade
-WITH = 45.0  # metres within which a hidden tree goes by those in sight
+WITH = 80.0  # metres within which a hidden tree goes by those in sight
 
 
 def of(held: list) -> np.ndarray:
@@ -57,8 +57,9 @@ def seen(u: dict, trees: np.ndarray, image: np.ndarray) -> tuple[np.ndarray, np.
     return n > np.maximum(6, .25 * np.pi * size.prod(1)), tone, n
 
 
-def tell(u: dict, trees: np.ndarray, image: np.ndarray, held: list) -> tuple[np.ndarray, np.ndarray]:
-    """The trees over again, each of a kind that is as dark as the photo has it, and which of them were changed."""
+def tell(u: dict, trees: np.ndarray, image: np.ndarray, held: list, light: bool = False) -> tuple[np.ndarray, np.ndarray]:
+    """The trees over again, each of a kind that is as dark as the photo has it, and which of them were changed. With `light`, each is
+    also a little lighter or darker than the others of its kind where the photo has it so."""
     from scipy.spatial import cKDTree
     none = np.zeros(len(trees), bool)
     if trees.shape[1] < 12 or not len(held) or len(trees) < 50:
@@ -82,7 +83,8 @@ def tell(u: dict, trees: np.ndarray, image: np.ndarray, held: list) -> tuple[np.
     near, k = cKDTree(spots).query(trees[rest][:, [0, 2]], 5, distance_upper_bound=WITH)
     much = np.isfinite(near).sum(1)
     some = much > 2
-    want[rest[some]] = want[there][k[some, (rng.random(some.sum()) * much[some]).astype(int)]]
+    like = k[some, (rng.random(some.sum()) * much[some]).astype(int)]
+    want[rest[some]] = want[there][like]
     out, new = trees.copy(), known & (want != has)
     for needled in (True, False):  # the twin of one of the right kind that grows near by and is about as tall
         to, of_ = np.flatnonzero(new & (want == needled)), np.flatnonzero(known & (has == needled))
@@ -92,4 +94,13 @@ def tell(u: dict, trees: np.ndarray, image: np.ndarray, held: list) -> tuple[np.
             twin = of_[cKDTree(at(of_)).query(at(to), q)[1].reshape(len(to), -1)[np.arange(len(to)), rng.integers(0, q, len(to))]]
             out[to, 5], out[to, 11] = trees[twin, 5], trees[twin, 11]
             out[to, 4] = trees[to, 3] * trees[twin, 4] / np.maximum(trees[twin, 3], .5)
+    if light:
+        by = np.zeros(there.sum())
+        for needled in (True, False):
+            if (m := want[there] == needled).any():
+                by[m] = tone[there][m] - np.median(tone[there][m])
+        by = np.exp(np.clip(.7 * by, -.45, .4))[:, None]
+        out[there, 6:9] *= by
+        out[rest[some], 6:9] *= by[like]
+        new[there] = new[rest[some]] = True
     return out, new

@@ -17,7 +17,7 @@ import shapely
 from scipy import ndimage
 from scipy.special import ndtri
 
-from . import falls, fountains, geo, surface
+from . import channel, falls, fountains, geo, surface
 from .raster import Grid
 
 RUNS = ("river", "stream", "canal")
@@ -628,6 +628,10 @@ def fill(w) -> None:
             low = _spread(lev, wet) - G
             hold = low + .05 - .02 * np.maximum(off - 12, 0)
             G = np.where(~wet & (off < 60) & (low < 1.5) & (hold > 0) & ~air, G + hold, G).astype(np.float32)
+        if r < 2 and (was := channel.then(w, g, wet, lev, G)) is not None:  # an old photo has it in another bed
+            now, more, G = was
+            lev, fx, fz = (np.where(more, _spread(q, wet), q) for q in (lev, fx, fz))
+            runs, wet = np.where(more, _spread(runs.astype(np.uint8), wet) > 0, runs) & now, now
         for f in over if r < 2 else []:  # a river draws down to the brink it falls over, and never stands above it
             lip = _lip(g, f, wet)
             if lip:

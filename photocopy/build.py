@@ -1115,24 +1115,25 @@ def _covers(w: World):
     w.data["covers"][0] = cov
 
 
-def again(w: World, shore: dict) -> bool:
-    """The place once more from what was gathered, with its shore as a photo has it. Only for the first photo: later ones find it as it is."""
+def again(w: World, **as_seen) -> bool:
+    """The place once more from what was gathered, with its shore (`strand`) or its river (`channel`) as a photo has it. Only for the first
+    photo: later ones find it as it is."""
     if getattr(w, "_fresh", None) is None:
         return False
     d = pickle.loads(w._fresh)
-    for k in ("wall_files", "witness"):
+    for k in ("wall_files", "witness", "strand", "channel"):
         if k in w.data:
             d["data"][k] = w.data[k]
     w.__dict__.clear()
     w.__dict__.update(d)
-    w.data["strand"] = shore
+    w.data.update(as_seen)
     build(w)
     return True
 
 
 def build(w: World, log=None) -> World:
     log = log or Log()
-    fresh = pickle.dumps({k: v for k, v in w.__dict__.items() if k[0] != "_"}, 5) if not w.data.get("strand") else None
+    fresh = pickle.dumps({k: v for k, v in w.__dict__.items() if k[0] != "_"}, 5) if not (w.data.get("strand") or w.data.get("channel")) else None
     roads.settle(w, log)
     aboard = _afloat(w)
     for r, scope in ((0, "near"), (1, "mid")):
@@ -1148,7 +1149,8 @@ def build(w: World, log=None) -> World:
     _covers(w)
     quays.stand(w)
     coast.shape(w)
-    w._fresh = fresh if w.data["sea"].get(0) is not None else None  # one photo of the shore may ask for it all again (strand.py)
+    # one photo of the shore may ask for it all again (strand.py), and one of a river as it ran long ago (channel.py)
+    w._fresh = fresh if w.data["sea"].get(0) is not None or (w.when.year < datetime.now().year - 15 and w.data["near"].get("water")) else None
     _stubs(w)
     _standing(w)
     _squares(w)
