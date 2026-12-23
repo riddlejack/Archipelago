@@ -27,7 +27,7 @@ Python 3.11 or later. No accounts, no keys, no graphics card to build with; a wo
 | `still WORLD --view "photo right=5"` | a fine picture from any spot, saved to a file with no window open |
 | `plate WORLD PHOTO` | the photo over a named drawing of the view, to pin a hard one by two landmarks |
 | `view WORLD` | open one world, or a folder of them |
-| `export WORLD` | one HTML file to send to anybody, a GLB with the solved camera for Blender, or a website from a folder of worlds |
+| `export WORLD` | the place as one HTML file, a website, a Blender scene, a rendered film, a game project, GLB or USD: [see below](#take-it-with-you) |
 
 ## What you can do in there
 
@@ -65,6 +65,24 @@ A wood, a wall, a hill in cloud: some photos give it too little. Those need two 
 | Sun, moon, sky | worked out for the minute, the air scattered in physical units |
 
 All open, all fetched for you and credited inside each world. Coverage differs: most of the United States has every tree at its measured height, while much of the world has mapped footprints on a 30 metre survey. The receipt says which you got.
+
+## Take it with you
+
+The browser is only where a place is made. The whole of it, with its finished walls, ground, trees, water and the light of that hour, goes wherever you work:
+
+| | |
+| --- | --- |
+| `export WORLD --out place.html` | one file anybody can open, with the network off |
+| `export WORLD --out place.blend` | a Blender scene with the photo behind the camera that took it, lit and ready to render |
+| `export WORLD --out place.mp4` | a film, rendered in Blender: it starts from your photo's own frame, rises and flies round |
+| `export WORLD --to godot` | a Godot project: press F5 and walk about on solid ground |
+| `export WORLD --to unity` | a folder to drag into a Unity project; it builds the scene by itself |
+| `export WORLD --to unreal` | a folder with a script that builds the level |
+| `export WORLD --out place.usdz` | USD, for Houdini, Maya, Omniverse or Quick Look (`pip install "photocopy-3d[usd]"`) |
+| `export WORLD --out place.glb` | GLB, for nearly everything else |
+| `export worlds --to site` | a folder for any web host, many worlds on one globe |
+
+Projects and films are sharpest within about a hundred metres of where the photo was taken: there every tree has its own bark, and those in reach every single leaf. `--detail 0.5` makes any of them lighter, and `--detail 2` finer and sharp for longer. Blender and Godot have been run on whole worlds. Unity's scripts were compiled against Unity's own libraries and Unreal's checked against its published interface, but neither has been opened in the program itself yet: if you try one, please say how it went. Waterfalls and the wind stay in the browser for now.
 
 ## Your photos stay yours
 
