@@ -323,7 +323,8 @@ def _tidy(cloud: np.ndarray, el: np.ndarray) -> np.ndarray:
     crumb = (stat[:, cv2.CC_STAT_AREA] < 0.0018 * H * W) & (top > 9)
     crumb[0] = False
     k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9))
-    return cloud * (1 - cv2.GaussianBlur(cv2.dilate(crumb[tag].astype(np.float32), k), (0, 0), 1.5))
+    faint = np.clip((cloud - 0.06) / 0.12, 0, 1)  # nor a pale patch that is only the shine of a pane of glass
+    return cloud * faint * (1 - cv2.GaussianBlur(cv2.dilate(crumb[tag].astype(np.float32), k), (0, 0), 1.5))
 
 
 def _sea(lum: np.ndarray, sky: np.ndarray) -> np.ndarray:

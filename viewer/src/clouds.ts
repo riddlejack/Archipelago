@@ -313,7 +313,7 @@ export class Clouds {
     const uv = this.past(at.xy).toVar(), rim = max(abs(at.x), abs(at.y));
     const near = mix(own, own.add(lacks.sample(uv).rgb), smoothstep(1.9, 1, rim).mul(at.z).mul(this.painted).mul(oneMinus(this.aged)));
     // of a fair day's sky only the clouds are taken: its blue is a smooth thing that needs no picture, and in the picture there are specks and seams on it
-    const s = this.photo.sample(uv).level(0).toVar(), what = mix(float(1), smoothstep(0.05, 0.3, s.r), this.fair);
+    const s = this.photo.sample(uv).level(0).toVar(), what = mix(float(1), smoothstep(0.1, 0.35, s.r), this.fair);
     return mix(near, bare(this.paint.sample(uv).level(0).rgb), smoothstep(0.1, 0.7, s.g).mul(what).mul(smoothstep(this.wide.mul(0.45).add(1), this.wide.mul(0.6).add(0.6), rim)).mul(at.z).mul(this.painted).mul(oneMinus(this.aged)));
   }
 
@@ -386,7 +386,8 @@ export class Clouds {
     const base = w?.cloud_base, low = (w?.cloud_cover_low ?? 0) / 100, mid = (w?.cloud_cover_mid ?? 0) / 100;
     if (!base) return;
     const stirred = w.mixed_layer === undefined || base < w.mixed_layer * 1.5 + 300;
-    this.told = !stirred && mid > low ? { floor: Math.min(6500, Math.max(2600, base)), sort: 'flock' } : { floor: Math.min(5500, Math.max(350, base)), sort: null };
+    // (a high layer that shuts the whole sky is no flock but a sheet: grey, in folds, and to the eye much nearer than it is)
+    this.told = !stirred && mid > low ? mid > 0.8 ? { floor: Math.min(1700, base), sort: 'sheet' } : { floor: Math.min(6500, Math.max(2600, base)), sort: 'flock' } : { floor: Math.min(5500, Math.max(350, base)), sort: null };
     this.sort = this.told.sort;
     this.cover = -1;
   }
