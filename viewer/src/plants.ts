@@ -14,6 +14,7 @@ import { SHEET_ROWS, shelve, sprays } from './plant-sheet';
 import { LeafLight, shaded, through } from './leaf-light';
 import { Sward, shared, thin, type Shared } from './plant-sward';
 import { TuftSheet } from './plant-tuft';
+import { usualRock } from './rocks';
 import type { Sky } from './sky';
 import { FOR_KEPT, NEARBY } from './sun-maps';
 import type { Layers, Terrain } from './terrain';
@@ -155,7 +156,7 @@ export class Plants {
     p.sparse = d.sparse ?? 1;
     p.dry = (d.straw ?? 0) > 0.6;
     p.stands = doc.stands ?? [];
-    p.shared = shared(p.ground, sky, d);
+    p.shared = shared(p.ground, sky, d, usualRock(doc));
     p.sward = new Sward(await TuftSheet.load(src, d.tufts ?? []), p.shared, layers, d.fallen ? { doc: d.fallen, bytes: new Uint8Array(await src.bin(d.fallen.file)) } : null);
     p.group.add(p.sward.group);
     d.bushes.forEach((b, i) => p.kind(b.form, 31 + i * 17, b.leaf, b.bloom, { per: b.per, h: b.h, wide: b.wide, wet: b.wet, fed: b.fed, slope: b.slope, reach: b.form === 'twigs' || b.form === 'stems' || b.form === 'broad' ? 90 : b.form === 'great' ? 160 : b.h[1] > 3 ? 520 : b.h[1] > 0.6 ? 360 : 220, clear: b.form === 'twigs' || b.form === 'stems' ? 0.6 : undefined }, undefined, b.brush && { doc: b.brush, cells: cells.get(b.brush.file)! }));
@@ -289,13 +290,13 @@ export class Plants {
     return out.map((v) => Float32Array.from(v));
   }
 
-  /** Every bush that hides a sheep within r metres of a spot: x, z, how high its top stands in the world, half its width. */
-  thickets(x: number, z: number, r: number): [number, number, number, number][] {
-    const g = this.ground, out: [number, number, number, number][] = [], at = (v: number, o: number) => Math.floor((v - o) / PLOT), side = Math.floor((g.half * 2) / PLOT);
+  /** Every bush that could hide an animal, however small, within r metres of a spot: x, z, how high its top stands in the world, half its width, its own height. */
+  thickets(x: number, z: number, r: number): [number, number, number, number, number][] {
+    const g = this.ground, out: [number, number, number, number, number][] = [], at = (v: number, o: number) => Math.floor((v - o) / PLOT), side = Math.floor((g.half * 2) / PLOT);
     for (let j = Math.max(0, at(z - r, g.z0)); j <= Math.min(side - 1, at(z + r, g.z0)); j++) for (let i = Math.max(0, at(x - r, g.x0)); i <= Math.min(side - 1, at(x + r, g.x0)); i++) {
       const key = j * side + i, plot = this.plots.get(key) ?? this.sow(i, j);
       this.plots.set(key, plot);
-      for (const p of plot) for (let k = 0; k < p.length; k += FACTS) if (p[k + 3] > 0.6) out.push([p[k], p[k + 2], p[k + 1] + p[k + 3] * 0.9, p[k + 3] * p[k + 5] * this.herbs.plants[p[k + 7]].radius * 0.85]);
+      for (const p of plot) for (let k = 0; k < p.length; k += FACTS) if (p[k + 3] > 0.12) out.push([p[k], p[k + 2], p[k + 1] + p[k + 3] * 0.9, p[k + 3] * p[k + 5] * this.herbs.plants[p[k + 7]].radius * 0.85, p[k + 3]]);
     }
     return out;
   }
