@@ -733,7 +733,7 @@ def _brooklyn_deck(M, b, ends, panel, more):
     towers, round_ = S._main(b, .22, 1300)[:2], 13.0  # at each tower the walk parts and goes round the middle shaft
     open_ = [(.5, towers[0] - round_), (towers[0] + round_, towers[1] - round_), (towers[1] + round_, L - .5)]
     for e in (1, -1):
-        stiffen(M, b, .5, L - .5, e * out, -1.5, 3.3, panel, .27, "x", chord=(.42, .36), sort=K.OPEN)
+        stiffen(M, b, .5, L - .5, e * out, -1.5, lift + .3, panel, .27, "x", chord=(.42, .36), sort=K.OPEN)
         for a, z in open_:
             stiffen(M, b, a, z, e * mid, -1.5, lift + .75, panel, .30, "x", chord=(.62, .34), sort=K.OPEN)
         for t in towers:
@@ -746,15 +746,15 @@ def _brooklyn_deck(M, b, ends, panel, more):
         if i % 2 == 0:
             M.bar((l[0], y - .95, l[1]), (r[0], y - .95, r[1]), .3, 1.1, K.ROLLED)
             M.bar((b.at(q, -mid)[0], y + lift - .25, b.at(q, -mid)[1]), (b.at(q, mid)[0], y + lift - .25, b.at(q, mid)[1]), .16, .3, K.ROLLED)
-        if i % 2 == 0 and min(abs(q - t) for t in towers) > round_ + .8:  # over the cars; none where the walk is out there, from the high truss down to the low one, with a knee at each end
+        if i % 2 == 0 and min(abs(q - t) for t in towers) > round_ + .8:  # over the cars; none where the walk is out there, nearly level, on top of either truss, some with a knee at each end
             for e in (1, -1):
                 a, c = b.at(q, e * mid), b.at(q, e * out)
-                M.bar((a[0], y + lift + .55, a[1]), (c[0], y + 3.25, c[1]), .34, .52, K.BOX)
-                for v, h, dv in ((mid, lift - 1.0, 1.5), (out, 2.0, -1.3)):
+                M.bar((a[0], y + lift + .78, a[1]), (c[0], y + lift + .38, c[1]), .34, .52, K.BOX)
+                for v, h, dv in ((mid, lift - 1.0, 1.5), (out, lift - 1.2, -1.4)):
                     p, t = b.at(q, e * v), b.at(q, e * (v + dv))
                     f = (abs(v + dv) - mid) / (out - mid)
                     if i % 4 == 0:
-                        M.bar((p[0], y + h, p[1]), (t[0], y + (lift + .55) * (1 - f) + 3.25 * f - .1, t[1]), .16, .2, K.BOX)
+                        M.bar((p[0], y + h, p[1]), (t[0], y + lift + .78 - .4 * f - .1, t[1]), .16, .2, K.BOX)
     q = S._stations(b)
     S.lie(M, b, q, lambda k: -b.wide(k), lambda k: b.wide(k), -.3, LEVEL, up=False)
     for v0, v1, _ in S.both(b, -.05, .3):
@@ -887,10 +887,16 @@ def _moulded_arch(M, at, f, l, rim):
                     for c0, c1, sg in ((a0, b0, -1), (a1, b1, 1)):
                         m = t[i] * sg
                         quad(M, [at(f * (l - .05), *c0), at(f * (l - .05), *c1), at(f * (l + stand), *c1), at(f * (l + stand), *c0)], (at.n[0] * m[0], m[1], at.n[1] * m[0]), TRIM)
+    ring(.30, 1.0, .05, ("#a39a89",))  # plain stone behind them all
     ring(-.02, .52, .10, ("#b3aa99", "#a69d8c", "#bbb2a1", "#aba292", "#b7ad9c"), 2)
     ring(.95, 1.14, .30, ("#b5ac9b",))
     ring(1.14, 1.30, .46, ("#beb5a4",))
     for e in (1, -1):  # the jambs below the springing, in long and short blocks
+        with wearing(M, TRIM=(K.STONE, "#a39a89", .68)):
+            block(M, at, *sorted((f * (l - .05), f * (l + .05))), *sorted((e * 6.58, e * 7.6)), -1.4, 2.0, TRIM)
+        for k0, k1, z in ((.95, 1.14, .30), (1.14, 1.30, .46)):  # hood and hollow come down on a block
+            with wearing(M, TRIM=(K.STONE, "#b5ac9b", 5)):
+                block(M, at, *sorted((f * (l - .05), f * (l + z + .08))), *sorted((e * (6.6 + k0 - .06), e * (6.6 + k1 + .06))), 1.55, 2.02, TRIM, foot=True)
         for i, y in enumerate(np.arange(-1.4, 2.0, .68)):
             wide = .82 if i % 2 else .52
             with wearing(M, TRIM=(K.STONE, ("#aea594", "#b8ae9d", "#a79e8d")[i % 3], 5)):

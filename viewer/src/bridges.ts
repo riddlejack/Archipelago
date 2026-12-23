@@ -422,7 +422,7 @@ function memberMaterial(shape: 0 | 1 | 2, L: Layers): THREE.MeshStandardNodeMate
         const w = sampleLayer(L, vec2(floor(seed.mul(97)).div(8).add(0.0625).add(t.div(e).mul(0.05)), s.div(1.6).add(seed.mul(17))), int(15)), g = smoothstep(0.03, 0.006, q), cut = s.sub(long.mul(floor(h1(seed.mul(29)).mul(3)).mul(0.22).add(0.28))).toVar(), butt = step(3.2, long).toVar(), piece = step(0, cut).mul(butt), id = h1(seed.mul(53).add(piece.mul(0.37))).toVar();
         const dirt = texture(noiseTexture(), p.xz.div(6.1)).r, stain = texture(noiseTexture(), p.xz.div(1.3)).g, worn = smoothstep(0.42, 0.1, abs(at.z.sub(0.5))).mul(smoothstep(0.25, 0.7, dirt)).toVar(); // trodden pale along the middle, dark by the rails
         const grey = vec3(1.05, 1.0, 0.93).mul(dot(paint, vec3(0.33)));
-        col.assign(mix(paint, grey, id.mul(0.5)).mul(h1(id.mul(91)).mul(0.5).add(0.70)).mul(worn.mul(0.24).add(0.90)).mul(oneMinus(smoothstep(0.58, 0.85, stain).mul(0.30))).mul(mix(vec3(1), w.tint, g)));
+        col.assign(mix(paint, grey, id.mul(0.5)).mul(h1(id.mul(91)).mul(0.5).add(0.70)).mul(worn.mul(0.24).add(0.90)).mul(oneMinus(smoothstep(0.58, 0.85, stain).mul(0.16))).mul(mix(vec3(1), w.tint, g)));
         const nail = max(rivet(rest.sub(0.12), abs(t).sub(e.mul(0.55)), 0.006, q).on, max(rivet(off(s, 1.7), abs(t).sub(e.mul(0.55)), 0.006, q).on, rivet(abs(cut).sub(0.05), abs(t).sub(e.mul(0.55)), 0.006, q).on.mul(butt)));
         col.mulAssign(oneMinus(line(cut, 0.0035, q).mul(butt).mul(0.75)));
         col.mulAssign(oneMinus(nail.mul(0.6))).mulAssign(smoothstep(0, 0.008, e.sub(abs(t))).mul(0.25).add(0.75));
