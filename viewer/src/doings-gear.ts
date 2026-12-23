@@ -2,7 +2,7 @@
 // whichever are in reach. Nothing is made while it runs.
 import * as THREE from 'three/webgpu';
 import { Fn, attribute, cos, cross, faceDirection, float, floor, mix, mod, normalize, positionGeometry, positionWorld, select, sin, step, transformNormalToView, varying, vec3, vec4 } from './nodes';
-import { lampLight } from './lamplight';
+import { indoors, lampLight } from './lamplight';
 import { GEAR, type Gear, type GearName } from './doings-props';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -28,12 +28,12 @@ function material(): THREE.MeshStandardNodeMaterial {
     return turn(v);
   })();
   m.normalNode = transformNormalToView(normalize(varying(n))).mul(faceDirection);
-  const paint = varying(attribute('paint', 'vec3')) as N, one = varying(unpack(more.x)) as N, two = varying(unpack(more.y)) as N, own = step(stuff.z, 0.5), second = step(1.5, stuff.z);
+  const paint = varying(attribute('paint', 'vec3')) as N, one = varying(unpack(more.x)) as N, two = varying(unpack(more.y)) as N, own = step(stuff.z, 0.5), second = step(1.5, stuff.z).mul(step(stuff.z, 2.5)), alight = step(2.5, stuff.z);
   const dye = mix(one.mul(one), two.mul(two), second) as N, col = paint.mul(mix(dye, vec3(1), own)).toVar();
   m.colorNode = vec4(col, 1);
   m.roughnessNode = stuff.x;
   m.metalnessNode = stuff.y;
-  m.emissiveNode = col.mul(float(1).sub(stuff.y)).mul(lampLight(positionWorld)).mul(0.8);
+  m.emissiveNode = col.mul(float(1).sub(stuff.y)).mul(lampLight(positionWorld)).mul(0.8).add(col.mul(alight).mul(indoors).mul(6));
   return m;
 }
 

@@ -8,6 +8,7 @@ import numpy as np
 import shapely
 
 from . import facades as fa
+from . import kit as K
 from . import ornament as o
 from .bridges import KERB, Bridge, _bay, depth
 from .buildings import ACCENT, BLANK, GILT, IRON, LEVEL, PITCHED, SHEET, TIMBER, TRIM, triangles
@@ -19,6 +20,11 @@ STONES = {
     "france": ("#b9b0a0", "#aea596", "#c2baab"), "italy": ("#b09c7e", "#a5937a"), "iberia": ("#b3a58a", "#a4977f"), "britain": ("#918c82", "#9c968a", "#857f75"), "low": ("#8a5a48", "#7d5040"),
     "germany": ("#9a8a76", "#a08d78"), "alps": ("#918b80", "#9d978c"), "east_europe": ("#8f8370", "#9b907e"), "balkans": ("#b9ad95", "#aca088"), "greece": ("#b7aa92", "#ada38f"), "levant": ("#c2ae88",),
     "caucasus": ("#94897a",), "north": ("#8b8985", "#96918b"), "nyc": ("#9c9486", "#a59d8e"), "us_east": ("#938b7e", "#a09889"),
+}
+# what those stones are, in the library's `masonry` pack: rock-faced, and dressed
+QUARRY = {
+    **dict.fromkeys(("france", "iberia", "balkans", "greece", "levant", "caucasus"), ("limestone-ashlar", "portland-stone")), "italy": ("travertine", "portland-stone"),
+    "britain": ("cornish-granite", "portland-stone"), "nyc": ("brooklyn-granite", "granite-ashlar"),
 }
 STEEL = {
     "france": ("#66736a", "#7d8682", "#5a665f"), "britain": ("#4f6f5c", "#6d7f88", "#8b3c34", "#5a6d7d"), "germany": ("#5f7a6a", "#7f8a8e", "#456a5a"), "low": ("#7d8a90", "#dfe3e2", "#4f6b60"),
@@ -127,46 +133,24 @@ def both(b, v, thick=0.0):
     yield (lambda s: -b.wide(s) + v), (lambda s: -b.wide(s) + v + thick), -1
 
 
-def bar(M, p, q, wide, high=None, kind=ACCENT, ends=False):
+def bar(M, p, q, wide, high=None, kind=ACCENT, ends=False, sort=K.BOX, up=None, size=0.0):
     """A straight member between two points in the air."""
-    p, q = np.asarray(p, float), np.asarray(q, float)
-    d = q - p
-    L = float(np.linalg.norm(d))
-    if L < .02:
-        return
-    d /= L
-    r = np.cross(d, (0.0, 1.0, 0.0))
-    r = np.array([1.0, 0, 0]) if np.linalg.norm(r) < 1e-3 else r / np.linalg.norm(r)
-    u = np.cross(r, d)
-    r, u = r * wide / 2, u * (wide if high is None else high) / 2
-    c = [(-1, -1), (1, -1), (1, 1), (-1, 1)]
-    for i in range(4):
-        (a0, a1), (b0, b1) = c[i], c[(i + 1) % 4]
-        n = r * (a0 + b0) + u * (a1 + b1)
-        n = tuple((n / np.linalg.norm(n)).tolist())
-        m = [p + r * a0 + u * a1, p + r * b0 + u * b1, q + r * b0 + u * b1, q + r * a0 + u * a1]
-        if np.dot(np.cross(m[1] - m[0], m[2] - m[1]), n) < 0:
-            m = m[::-1]
-        M.face([tuple(k.tolist()) for k in m], n, kind)
-    if ends:
-        for e, s in ((p, -1), (q, 1)):
-            m = [e - r - u, e + r - u, e + r + u, e - r + u]
-            if np.dot(np.cross(m[1] - m[0], m[2] - m[1]), d * s) < 0:
-                m = m[::-1]
-            M.face([tuple(k.tolist()) for k in m], tuple((d * s).tolist()), kind)
+    M.bar(p, q, wide, high, sort, kind, up, size=size)
 
 
-def rope(M, pts, r, kind=ACCENT, sides=6):
+def rope(M, pts, r, kind=ACCENT, sort=K.ROPE):
     """A cable through these points."""
     P = np.asarray(pts, float)
-    d = np.gradient(P, axis=0)
-    d /= np.maximum(np.linalg.norm(d, axis=1), 1e-9)[:, None]
-    a = np.cross(d, (0.0, 1.0, 0.0))
-    a /= np.maximum(np.linalg.norm(a, axis=1), 1e-9)[:, None]
-    u = np.cross(a, d)
-    k = np.linspace(0, 2 * math.pi, sides + 1)
-    N = a[:, None] * np.cos(k)[None, :, None] + u[:, None] * np.sin(k)[None, :, None]
-    o.sheet(M, P[:, None] + N * r, N, kind)
+    for p, q in zip(P, P[1:]):
+        M.bar(p, q, 2 * r, 2 * r, sort, kind)
+
+
+def panel(M, b, s, v, y0, y1, sort, kind=ACCENT, size=0.0):
+    """A railing or a net standing along the deck at an offset, y0 to y1 over it."""
+    p, y = b.at(s, _val(v, s)), b.deck(s)
+    for i in range(len(s) - 1):
+        m = (y0 + y1) / 2
+        M.bar((p[i][0], y[i] + m, p[i][1]), (p[i + 1][0], y[i + 1] + m, p[i + 1][1]), .02, y1 - y0, sort, kind, size=size)
 
 
 def plate(M, b, s, poly, thick, kind, round_=True):
@@ -285,21 +269,17 @@ def railing(M, b, style: str, base=0.0):
     elif style == "jersey":
         for v0, v1, _ in both(b, .02, .32):
             beam(M, b, s, v0, v1, base - .05, foot + .8, BLANK, under=False)
-    elif style in ("bars", "rails", "timber"):
-        kind = {"bars": ACCENT, "rails": ACCENT, "timber": TIMBER}[style]
-        t = .045 if style != "timber" else .1
-        for v0, v1, _ in both(b, .1, 2 * t if style == "timber" else .06):
-            beam(M, b, s, v0, v1, foot + 1.02, foot + 1.02 + t * 1.4, kind, ends=False)
-            for h in ((.1,) if style == "bars" else (.3, .66)):
-                beam(M, b, s, v0, v1, foot + h, foot + h + t, kind, ends=False)
-            mid = lambda q: (v0(q) + v1(q)) / 2
-            k = max(1, round(L / 2.2))
-            for q in np.linspace(.08, L - .08, k + 1):
-                _post(M, b, q, mid(q), t * .8, t * .8, foot - .1, foot + 1.02, kind, bare=True)
-            if style == "bars" and L < 190:
-                gap = .125 if L < 90 else .17
-                for q in np.arange(.2, L - .1, gap):
-                    _post(M, b, q, mid(q), .009, .009, foot + .12, foot + 1.02, kind, bare=True)
+    elif style in ("bars", "rails"):
+        for side in (1, -1):
+            panel(M, b, s, lambda q: side * (b.wide(q) - .13), foot, foot + 1.12, K.RAIL if style == "bars" else K.FENCE, size=.13)
+    elif style == "timber":
+        t = .1
+        for v0, v1, _ in both(b, .1, 2 * t):
+            beam(M, b, s, v0, v1, foot + 1.02, foot + 1.02 + t * 1.4, TIMBER, ends=False)
+            for h in (.3, .66):
+                beam(M, b, s, v0, v1, foot + h, foot + h + t, TIMBER, ends=False)
+            for q in np.linspace(.08, L - .08, max(1, round(L / 2.2)) + 1):
+                _post(M, b, q, (v0(q) + v1(q)) / 2, t * .8, t * .8, foot - .1, foot + 1.02, TIMBER, bare=True)
 
 
 def _post(M, b, s, v, l, w, y0, y1, kind, bare=False):
@@ -559,6 +539,33 @@ def girder(M, b, where, rng):
     railing(M, b, b.more.get("rail") or ("rails" if b.rail else "jersey" if fast else "bars" if b.road is None else ("rails" if rng.random() < .5 else "bars")))
 
 
+def lookout(M, b, where, rng):
+    """A platform that juts out over a drop: level, on two steel beams that struts hold from the rock, with a rail all round."""
+    s, L, e = _stations(b), b.length, b.more["juts"]
+    W = float(np.median(b.half))
+    d = float(np.clip(L / 26, .3, .9))
+    lie(M, b, s, lambda k: -b.wide(k), lambda k: b.wide(k), -.1, ACCENT, up=False)
+    P = lambda q, v, y: (*(c := b.at(q, v))[:1], float(b.deck(q)) + y, c[1])
+    for v in (-W * .7, W * .7):
+        bar(M, P(0, v, -.1 - d / 2), P(L, v, -.1 - d / 2), .2, d, sort=K.ROLLED)
+        root, tip = (0.0, L) if e else (L, 0.0)  # where it leaves the rock, and where it ends in the air
+        along = np.linspace(root, tip, 60)
+        over = np.array([float(b.deck(q) - b.ground(q)) for q in along])
+        edge = along[int(np.argmax(over > 2.0))] if (over > 2.0).any() else root
+        hang = abs(tip - edge)
+        foot = edge - np.sign(tip - root) * .3
+        for f in (.45, .8):
+            bar(M, P(foot, v, -max(hang * f * .75, 1.5)), P(edge + (tip - edge) * f, v, -.1 - d), .16, .2)
+    for q in np.arange(1, L, 2.0):
+        bar(M, P(q, -W, -.2), P(q, W, -.2), .1, .16, sort=K.ROLLED)
+    for v0, v1, _ in both(b, -.02, .1):
+        beam(M, b, s, v0, v1, -.28, .03, ACCENT)
+    railing(M, b, "bars")
+    q = L - .1 if e else .1
+    a, z = P(q, -W, .6), P(q, W, .6)
+    M.bar(a, z, .02, 1.05, K.RAIL, size=.12)
+
+
 def trestle(M, b, where, rng):
     """A road or a railway high up on steel: trusses under the deck, and braced towers of four legs that stand on blocks of concrete."""
     s = _stations(b)
@@ -807,6 +814,9 @@ def _approach(M, b, a, z, deep=1.2, rng=None):
 def suspension(M, b, where, rng):
     """Two towers, a cable each side hung between them, and the deck hung from that."""
     L = b.length
+    if L > 260:
+        from . import greats
+        return greats.suspension(M, b, where, rng)
     t0, t1, back = _main(b, .22 if L > 160 else .12, 1300)
     main, far = t1 - t0, back > .2 * (t1 - t0)
     high = b.more.get("tower") or (b.more["legs"][2] if "legs" in b.more else float(np.clip(main / 9, 6, 160)))
@@ -1155,12 +1165,42 @@ def canopy(M, b, where, rng):
                 bar(M, P[i - 1, j], P[i, j + (i % 2)], .08)
 
 
-MAKE = {"arch": arch, "ribs": ribs, "beam": girder, "truss": truss, "trestle": trestle, "anchorage": anchorage, "suspension": suspension, "rope": rope_bridge, "stayed": stayed, "through": through, "cantilever": cantilever,
+MAKE = {"arch": arch, "lookout": lookout, "ribs": ribs, "beam": girder, "truss": truss, "trestle": trestle, "anchorage": anchorage, "suspension": suspension, "rope": rope_bridge, "stayed": stayed, "through": through, "cantilever": cantilever,
         "boardwalk": boardwalk, "timber": timber, "covered": covered, "towers": towers, "canopy": canopy, "ribbon": girder}
 
 
+def feet(b) -> list:
+    """The ground its towers stand on and overhang, where a laser from above sees steel and takes it for tall trees."""
+    if b.kind not in ("suspension", "stayed", "towers") or b.length < 80:
+        return []
+    at = b.more.get("piers") if b.kind == "towers" else _main(b, .22, 1300)[:2]
+    return [shapely.Point(*b.at(s)).buffer(1.7 * float(np.median(b.half)) + 7) for s in at or []]
+
+
 def raise_bridge(j, M, look, rng):
-    b, where = j.tags["bridge"], j.where
-    floor(M, b, where)
-    MAKE[b.kind](M, b, where, rng)
+    """The deck, which goes with the streets. What carries it is `raise_all`'s."""
+    b = j.tags["bridge"]
+    floor(M, b, j.where)
     return float(max(p[1] for p in M.P)), bool(b.more.get("seen")), True
+
+
+def raise_all(w) -> None:
+    """w.data["spans"]: what carries every bridge, as arrays for the bundle."""
+    from .facades import FAMILIES, region
+    from . import greats
+    B = w.data.get("bridges") or []
+    where = region(w.place, w.frame.lat, w.frame.lon, w.origin_elevation)
+    out = K.Kit()
+    for i, b in enumerate(B):
+        M = K.Kit(K.skins(family(b, where, FAMILIES["church"])), b.more.get("water") if b.more.get("on") is not None else None)
+        if b.more.get("timber"):
+            M.wear[TIMBER] = (K.WOOD, b.more["timber"], 0)
+        rng = np.random.default_rng(int(abs(b.c[0][0] * 7 + b.c[-1][1] * 13)) + i)
+        (greats.MAKE.get(b.more.get("build")) or MAKE[b.kind])(M, b, where, rng)
+        out.join(M)
+    w.data["spans"] = K.pack(out)
+    if w.data["spans"] and any(s in (K.ROCK, K.STONE, K.RUBBLE) for s in np.unique(w.data["spans"].get("stuff", ()))):
+        w.data["quarry"] = list(QUARRY.get(where, ("cornish-granite", "granite-ashlar")))
+    known = [b.name for b in B if b.name and b.more.get("build" if b.kind == "towers" else "main")]
+    if B:
+        w.note("what carries the bridges", "invented", "photocopy", "rivets, lacing, stone courses and railings follow the kind of bridge" + (f"; the towers, spans and trusses of {', '.join(dict.fromkeys(known))} have their published sizes" if known else ""))
