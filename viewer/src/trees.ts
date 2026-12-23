@@ -73,8 +73,8 @@ const unpackDir = (v: N): N => unpack3(v).mul(2).sub(1);
 const snowed = (spin: N, up: N, open: N): N => step(6.2831, spin).mul(smoothstep(0.05, 0.75, up.add(open.sub(0.45).mul(0.9)))).mul(0.92);
 const SNOW = vec3(0.74, 0.77, 0.82);
 /** What the sun, against the blue of the sky, does to the green of a leaf. */
-const SUNNY = vec3(1.16, 1.05, 0.72);
-const hue = (tone: N): N => mix(vec3(1.20, 1.04, 0.70), vec3(0.86, 0.98, 1.0), tone);
+const SUNNY = vec3(1.05, 1.02, 0.88);
+const hue = (tone: N): N => mix(vec3(1.08, 1.02, 0.85), vec3(0.94, 0.99, 1.0), tone);
 
 /** How much of the sky a leaf keeps, by how far out along its twig it is, 0 to 1: a twig's foot is inside the crown, among its neighbours. */
 const sheltered = (out: N): N => smoothstep(-0.1, 0.85, out).mul(0.66).add(0.42);
@@ -141,13 +141,11 @@ export class Trees {
   static async load(src: Source, doc: WorldDoc, sky: Sky, renderer: THREE.WebGPURenderer): Promise<Trees> {
     const t = new Trees(), row = new URLSearchParams(globalThis.location?.search ?? '').get('treerow');
     if (!doc.trees && row === null) return t;
-    const when = new Date(doc.time.utc);
     t.packs = await openBank(src, doc.trees?.library ?? []);
     t.barks = openBarks(src, doc.trees?.library ?? []);
     kinds.length = KINDS;
-    t.packs.forEach((p, i) => (kinds[BANK + i] = kindOf(p.doc, i, flowers(p.doc, 1 + when.getUTCMonth() + when.getUTCDate() / 31, doc.anchor.lat))));
-    const from = row !== null ? specimens(row) : { raw: await src.bin(doc.trees!.file), n: doc.trees!.count };
-    t.month(doc);
+    const from = row !== null ? specimens(row) : { raw: await src.bin(doc.trees!.file), n: doc.trees!.count }, when = new Date(doc.time.utc);
+    t.month(doc, 1 + when.getUTCMonth() + when.getUTCDate() / 31);
     const at = [performance.now()], lap = () => at.push(performance.now());
     await t.plant({ from, most: MOST, kinds, sorts: t.sorts, when: t.when }); lap();
     await Promise.all([noiseReady(), t.barks.there]); // bark is drawn with both
@@ -155,22 +153,59 @@ export class Trees {
     t.stand(sky); lap();
     t.took = at.slice(1).map((v, i) => Math.round(v - at[i]));
     if (row !== null) { t.group.add(platform()); t.ground = () => {}; } // they stand on their own floor
+    else t.again = async (month) => {
+      const was = t.asNow;
+      if (t.month(doc, month) === was) return;
+      const old = [t.tex, t.wood, t.leaves, t.sheet.colour, t.sheet.facts, t.atlas], drawn = [...t.group.children] as THREE.Mesh[];
+      await t.plant({ from, most: MOST, kinds, sorts: t.sorts, when: t.when });
+      if (t.laid) t.ground(t.laid);
+      t.shoot(renderer);
+      for (const o of drawn) { t.group.remove(o); o.geometry.dispose(); (o.material as THREE.Material).dispose(); }
+      t.levels.length = 0;
+      for (const c of t.casts) c.length = 0;
+      t.close = undefined;
+      t.can = [];
+      t.stand(sky);
+      for (const o of old) o.dispose();
+      t.last.set(1e9, 0, 0); // chosen afresh in the next picture
+      t.pickedAt.e.set(1e9, 0, 0);
+    };
     return t;
+  }
+
+  private again: ((month: number) => Promise<void>) | null = null;
+  private turning: Promise<void> = Promise.resolve();
+  /**
+   * The same trees at another time of year: 1 to 13, 12.45 being the 14th of December. Leaves turn, fall and come again by latitude and
+   * height, and what flowers then does; evergreens stay as they are. A second or two of work, and none where nothing changes.
+   */
+  season(month: number): Promise<void> {
+    const next = this.turning.then(() => this.again?.(month));
+    this.turning = next.catch(() => undefined);
+    return next;
   }
 
   // -------------------------------------------------------------------------------------------- the numbers
 
-  /** Leaves by the time of year here. */
-  private month(doc: WorldDoc): void {
-    const t = new Date(doc.time.utc), day = (t.getTime() - Date.UTC(t.getUTCFullYear(), 0, 1)) / 864e5, s = season(doc.anchor.lat, doc.anchor.elevation, day);
+  /** Leaves by the time of year here, 1 to 13; what it answers is the same whenever the trees look the same. */
+  private month(doc: WorldDoc, month: number): string {
+    const m = (((month - 1) % 12) + 12) % 12, day = m * 30.42;
+    const open = this.packs.map((p) => flowers(p.doc, 1 + m, doc.anchor.lat));
+    this.packs.forEach((p, i) => (kinds[BANK + i] = kindOf(p.doc, i, open[i])));
+    const s = season(doc.anchor.lat, doc.anchor.elevation, day);
     this.when = Array.from({ length: 200 }, (_, i) => season(doc.anchor.lat, doc.anchor.elevation + (i - 100) * 40, day));
-    if (s.bare > 0.5) this.sorts = kinds.map((sp) => (sp.turns && !sp.bloom ? bared(sp) : sp));
+    this.sorts = s.bare > 0.5 ? kinds.map((sp) => (sp.turns && !sp.bloom ? bared(sp) : sp)) : kinds;
     this.sorts = this.sorts.map((sp) => (sp.id < BANK && flowering(sp.id, doc.anchor.lat, doc.anchor.elevation, day)) || sp); // those of the library carry their own flowers
+    const near = (x: number) => Math.round(x * 20);
+    return (this.asNow = JSON.stringify([open, this.sorts.map((sp) => sp?.cell), this.when.map((w) => [near(w.autumn), near(w.bare), near(w.fresh)])]));
   }
+  private asNow = '';
 
+  private laid: ((x: number, z: number) => number) | null = null;
   /** Set every tree on the ground as it is drawn: what is copied out of the survey's trees was put on a guess at the slope, and hangs over a steep one. */
   ground(height: (x: number, z: number) => number): void {
     const d = this.data, T = this.tiles;
+    this.laid = height;
     if (!d || !this.tex) return;
     for (let q = 0; q * 6 < T.length; q++) {
       let most = 0, up = 0;
@@ -460,7 +495,7 @@ export class Trees {
     const nm = f.xy.mul(2).sub(1.004), card = normalize(cross(uW, vW)), toEye = this.eye.sub(positionWorld), front = card.mul(sign(dot(card, toEye)));
     const n = near ? normalize(normalize(nW).add(uW.mul(nm.x).mul(0.4)).add(vW.mul(nm.y).mul(0.4))) : normalize(normalize(nW).mul(0.60).add(uW.mul(nm.x)).add(vW.mul(nm.y)).add(front.mul(sqrt(max(oneMinus(dot(nm, nm)), 0)).mul(0.35))));
     m.normalNode = transformNormalToView(n);
-    const soft = smoothstep(0.40, 0.54, f.z), bloom = near ? petal : smoothstep(0.78, 0.92, f.z), leaf = soft.mul(oneMinus(bloom)), paint = pow(s.rgb.mul(1.3704), vec3(3.4)).mul(lit), head = slot.div(ROWS).mul(FACTS), bits = varying(this.at(head.add(5))).rgb, petals = varying(this.at(head.add(4))).rgb; // flowers let light through as leaves do
+    const soft = smoothstep(0.40, 0.54, f.z), bloom = near ? petal : smoothstep(0.78, 0.92, f.z), leaf = soft.mul(oneMinus(bloom)), shade = pow(s.rgb, vec3(2.2)).mul(2).toVar(), paint = shade.mul(pow(max(dot(shade, vec3(0.3, 0.55, 0.15)), 0.001), 0.545)).mul(lit), head = slot.div(ROWS).mul(FACTS), bits = varying(this.at(head.add(5))).rgb, petals = varying(this.at(head.add(4))).rgb; // flowers let light through as leaves do
     // a single leaf shows its back to whoever stands under it; the pictures of twigs have theirs in them
     const back = near ? mix(vec3(1), varying(this.at(head.add(9))).rgb, step(dot(cross(vW, uW), toEye), 0)) : vec3(1);
     const col = mix(paint.mul(mix(bits, petals, bloom)), own.rgb.mul(hue(k.y)).mul(paint).mul(k.y.mul(0.40).add(0.80)).mul(mix(float(1), grain.mul(0.9).add(0.55), tiny.mul(0.7))).mul(back), leaf);
@@ -536,8 +571,9 @@ export class Trees {
         n = normalize(normalize(varying(L.n)).add(varying(L.u).mul(nm.x).mul(0.75)).add(varying(L.v).mul(nm.y).mul(0.75)));
         k = varying(vec2(L.occ, L.tone));
         bloom = smoothstep(0.78, 0.92, f.z);
-        leaf = smoothstep(0.40, 0.54, f.z).mul(oneMinus(bloom));
-        tone = mix(float(0.3), dot(pow(s.rgb, vec3(2.2)), vec3(0.3, 0.55, 0.15)).mul(k.y.mul(0.40).add(0.80)), max(leaf, bloom));
+        const share = pow(s.rgb, vec3(2.2)).toVar();
+        leaf = smoothstep(0.40, 0.54, f.z).mul(oneMinus(bloom)).mul(smoothstep(1.7, 1.3, share.r.div(max(share.g, 0.02)))); // a palm's dead leaves are the colour of its bark from afar, not of its leaves
+        tone = mix(float(0.3), dot(share, vec3(0.3, 0.55, 0.15)).mul(k.y.mul(0.40).add(0.80)), max(leaf, bloom));
         mask = s.a.greaterThan(fract(dot(screenCoordinate.xy, vec2(0.754878, 0.569840)).add(varying(positionGeometry.x).mul(0.618034))).mul(0.8).add(0.1)).and(abs(q.x).lessThan(1.05)).and(abs(q.y).lessThan(1.03));
       } else {
         const B = this.barkAt(slot, h.x, h.y), c = stage(B.p, slot, sh), q = varying(c.q);
