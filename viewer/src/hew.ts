@@ -7,6 +7,8 @@ import * as THREE from 'three/webgpu';
 export interface HewDoc {
   /** 0 one mass of rock, 1 flat beds; metres of beds before they come round again, and how they dip */
   bedded: number; kind?: string; pile: number; dip: [number, number];
+  /** how beds that do not lie nearly flat lie: no ledges and no hollows in those */
+  lie?: number[];
   /** the packs of beds that weather eats into: from, to, and how weak (0 to 1) */
   weak?: number[][];
   /** each bed's top, and how hard it is (0 to 1) */
@@ -50,7 +52,7 @@ function bay(x: number, z: number, size: number, salt: number): [number, number]
 
 /** Metres that the rock stands out of the mesh at a place, less than nothing where it is eaten back; and how deep in a hollow the place is. */
 export function carver(doc: HewDoc): (x: number, y: number, z: number, under: number, sheer: number, cell: number) => [number, number] {
-  const B = Math.max(doc.bedded, COURSES[doc.kind ?? ''] ?? 0), W = doc.weak ?? [], L = doc.layers ?? [], P = doc.pile;
+  const B = doc.lie ? 0.1 : Math.max(doc.bedded, COURSES[doc.kind ?? ''] ?? 0), W = doc.weak ?? [], L = doc.layers ?? [], P = doc.pile;
   const find = (q: number[][], k: number, s: number) => { let a = 0, b = q.length - 1; while (a < b) { const m = (a + b) >> 1; if (q[m][k] < s) a = m + 1; else b = m; } return a; };
   // deepest right under the roof, and running out to nothing over what has fallen from it
   const hollow = (t: number, roof: number) => Math.min(1, t / 0.75) ** 1.3 * clamp((1 - t) / roof);

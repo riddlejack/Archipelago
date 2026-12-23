@@ -17,7 +17,7 @@ import numpy as np
 import shapely
 from scipy import ndimage
 
-from . import __version__, above, bigwall, bridges, cliffs, close, coast, column, dossier, drywall, embank, falls, flora, fronts, geo, infill, kerbside, library, life, net, paving, plants, quays, relief, roads, shelf, solid, spans, stairs, strata, surface, touches, trees, upright, views, water
+from . import __version__, above, bigwall, bridges, cliffs, close, coast, column, dossier, drywall, embank, falls, flora, fronts, geo, infill, kerbside, library, life, net, paving, plants, quays, relief, roads, shelf, solid, spans, stairs, strata, surface, talus, touches, trees, upright, views, water
 from . import buildings as B
 from .almanac import nature
 from .raster import Grid, fill
@@ -451,6 +451,8 @@ def _classes(w: World):
                 k[brow == 1], k[brow == 2] = surface.SOIL, surface.SCRUB
         if r == 0 and (leaf := upright.leaves(w)) is not None:
             k[np.kron(leaf, np.ones((2, 2), bool)) & np.isin(k, (surface.SAND, surface.SOIL, surface.ROCK, surface.GRAVEL, surface.GRASS))] = surface.SCRUB
+        if face is not None and r < 2:
+            k = talus.lay(w, r, k, None if w.data["sats"][r] is None else surface.greenness(w.data["sats"][r], g.cell))
         wet = w.data.get("wet", {}).get(r)
         if wet is not None:
             k[np.kron(wet, np.ones((2, 2), bool)) if r == 0 else wet] = surface.BED
@@ -480,6 +482,7 @@ def _classes(w: World):
         if r == 0 and w.data.get("terraces") is not None:  # a dry stone wall is all joints: greyer and darker than the ground it holds up
             m = walls & (k == surface.ROCK)
             c[m] = (c[m] * .3 + c[m].mean(1, keepdims=True) * .7) * .5
+        c = talus.paint(w, r, c, k)
         if r == 0:
             c = plants.shores(w, k, plants.floor(w, k, c))
         K.append(k)

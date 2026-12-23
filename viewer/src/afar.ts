@@ -3,7 +3,7 @@
 // (photocopy/column.py). And rock is cut up alike at every size, so the walls of the library's stone, drawn many times larger, are the cracks and
 // corners of a mountainside: always as large as fills a few hundred pixels.
 import * as THREE from 'three/webgpu';
-import { If, abs, cos, dot, exp2, float, floor, fract, int, length, log2, max, min, mix, normalize, pow, select, sin, smoothstep, step, texture, vec2, vec3, vec4 } from './nodes';
+import { If, abs, atan, cos, dot, exp2, float, floor, fract, int, length, log2, max, min, mix, normalize, pow, select, sin, smoothstep, step, texture, vec2, vec3, vec4 } from './nodes';
 import type { Source } from './load';
 import type { Surfaces } from './materials';
 import { noiseTexture } from './noise';
@@ -101,6 +101,18 @@ export class Afar {
           else { lay_(k, w.mul(t.oneMinus())); lay_(k.add(1), w.mul(t)); }
         });
       }
+      if (this.beds) {
+        // beds break along upright joints, so a wall of them goes round a bend in flat faces with corners between, each course in its own way. A survey rounds that off
+        const w = on.mul(face).mul(smoothstep(0.62, 0.42, n.y)).mul(smoothstep(0.05, 0.16, foot)).toVar();
+        If(w.greaterThan(0.01), () => {
+          const course = floor(s.add(texture(noiseTexture(), p.xz.div(211)).r.mul(14)).div(17)).toVar(), by = fract(sin(vec2(course.mul(127.1), course.mul(311.7))).mul(43758.5)).toVar();
+          const jig = texture(noiseTexture(), p.xz.div(97).add(by)).r.sub(0.5).mul(2.2).add(texture(noiseTexture(), p.xz.div(29).add(by.yx)).g.sub(0.5).mul(1.2).mul(smoothstep(1.6, 0.4, foot))).toVar();
+          const SIDE = Math.PI / 3, k = atan(n.z, n.x).add(jig).div(SIDE).toVar(), f = fract(k).toVar(), to = floor(k).add(0.5).add(smoothstep(0.9, 1, f)).mul(SIDE).sub(jig.mul(0.75)).toVar();
+          const flat = vec2(cos(to), sin(to)).mul(length(n.xz));
+          grad.addAssign(vec3(n.x.sub(flat.x), 0, n.z.sub(flat.y)).mul(w.mul(0.8)));
+          open.mulAssign(smoothstep(0.8, 0.95, f).mul(smoothstep(1, 0.97, f)).mul(w).mul(-0.4).add(1));
+        });
+      }
       // what runs along its own normal turns nothing, and what has turned a lot is not turned as much again
       grad.subAssign(n.mul(dot(grad, n)));
       grad.divAssign(max(dot(grad, grad).mul(0.12).add(1), 1));
@@ -166,6 +178,41 @@ export function scrub(climate: string, sun: N, p: N, n: N, eye: N, foot: N, kind
     // the ground was seen from above with its bushes on it: without them it is as much lighter
     const covered = thick.mul(cover).toVar();
     tint.assign(vec3(float(1).add(covered.mul(0.8))).mul(shade.mul(0.45).oneMinus()));
+  });
+  return { tint, n: out, on };
+}
+
+/** The blocks of a slope of fallen rock (photocopy/talus.py), too far off to be stones of their own (rocks.ts): one to a square of ground, of two sizes, met by
+ *  the line of sight and by the sun's as the bushes are, but with flat faces. `much` is how much of the ground is such rock. */
+export function scree(sun: N, p: N, n: N, eye: N, foot: N, much: N): { tint: N; n: N; on: N } {
+  const tint = vec3(1).toVar(), out = vec3(n).toVar(), on = float(0).toVar();
+  If(much.greaterThan(0.02), () => {
+    const sight = normalize(p.sub(eye)).toVar(), lean = n.xz.div(max(n.y, 0.3)).negate().toVar(), shade = float(0).toVar(), tone = float(1).toVar();
+    // the great ones are few, and lie in trains below where they broke off
+    for (const [side, share, salt] of [[2.3, 0.86, 0], [7.4, 0.42, 17]] as const) {
+      const clear = smoothstep(side * 0.55, side * 0.22, foot).toVar();
+      If(clear.greaterThan(0.01), () => {
+        const q = p.xz.sub(normalize(sight.xz.add(1e-5)).mul(side * 0.28)).div(side).sub(0.5).toVar(), i0 = floor(q).toVar();
+        const thick = much.mul(share).mul(salt ? texture(noiseTexture(), p.xz.div(83)).g.mul(1.7) : float(1)).clamp(0, 1).toVar();
+        for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+          const c = i0.add(vec2(a + salt, b)).toVar(), h = fract(sin(vec4(dot(c, vec2(127.1, 311.7)), dot(c, vec2(269.5, 183.3)), dot(c, vec2(419.2, 371.9)), dot(c, vec2(57.3, 213.1)))).mul(43758.5)).toVar();
+          const r = h.w.mul(h.w).mul(0.34).add(0.2).mul(side).toVar(), at = c.sub(vec2(salt, 0)).add(0.5).add(h.xy.sub(0.5).mul(0.62)).mul(side).sub(p.xz).toVar();
+          const m = vec3(at.x, dot(at, lean).add(r.mul(0.35)), at.y).toVar(), here = step(h.z, thick).toVar(), near = m.sub(sight.mul(dot(m, sight))).toVar();
+          // no two of them have the same corners
+          const turn = h.x.mul(6.283), bent = sin(near.x.sub(near.z).add(near.y.mul(1.7)).div(r).mul(2.3).add(turn)).mul(0.16).add(0.92);
+          const seen = smoothstep(r.add(foot.mul(0.5)), max(r.sub(foot.mul(0.5)), 0), length(near).div(bent)).mul(here).mul(clear).toVar();
+          If(seen.greaterThan(on), () => {
+            on.assign(seen);
+            tone.assign(h.y.mul(0.5).add(0.86));
+            const f = near.negate().div(r).sub(sight.mul(0.6)).add(vec3(0, 0.3, 0)).add(h.xyz.sub(0.5).mul(0.5)).toVar();
+            out.assign(normalize(floor(f.mul(1.7).add(h.yzx)).add(0.5).sub(h.yzx).add(f.mul(0.5))));
+          });
+          shade.assign(max(shade, smoothstep(r.add(foot.mul(0.5)), max(r.mul(0.8).sub(foot.mul(0.5)), 0), length(m.sub(sun.mul(dot(m, sun))))).mul(here).mul(clear).mul(step(r.mul(0.25), dot(m, sun)))));
+        }
+      });
+    }
+    // the cracks between them are dark, and what is seen from above is both
+    tint.assign(vec3(mix(float(1.1).sub(shade.mul(0.62)), tone, on)));
   });
   return { tint, n: out, on };
 }

@@ -9,7 +9,7 @@ import { noiseTexture } from './noise';
 import { chance, dice } from './pick';
 import { Horizon, MOVE } from './horizon';
 import type { Relief } from './relief';
-import { bushy, patches, scrub, type Afar } from './afar';
+import { bushy, patches, scree, scrub, type Afar } from './afar';
 import { roofed, yonder } from './yonder';
 import type { Grain } from './grain';
 import { FOR_KEPT, FOR_LIVE, FOR_MIRROR, SunMaps } from './sun-maps';
@@ -334,7 +334,10 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     const stray = vec2(texture(noiseTexture(), p.xz.div(5.3)).b, texture(noiseTexture(), p.xz.div(5.3).add(0.37)).b).sub(0.5).add(vec2(texture(noiseTexture(), p.xz.div(1.1)).b, texture(noiseTexture(), p.xz.div(1.1).add(0.61)).b).sub(0.5).mul(0.14));
     const here = floor(textureLoad(g.classTex, ivec2(floor(uv.mul(cn))).clamp(ivec2(0), ivec2(cn - 1)), int(0)).r.mul(255).add(0.5)).toVar();
     const laid = max(max(step(abs(here.sub(3.5)), 0.6), step(abs(here.sub(12.5)), 0.6)), step(13.5, here));
-    const astray = stray.mul(mix(float(1.4), float(0.25), laid)).div(half * 2).toVar();
+    // (and where a square of the map is wide, as wide as that, or its steps show from miles away)
+    const step_ = (half * 2) / cn, far_ = (by: number, at: number) => { const q = p.xz.div(step_ * by).add(at); return vec2(texture(noiseTexture(), q.div(8)).r, texture(noiseTexture(), q.div(8).add(0.43)).g).sub(0.5); };
+    const loose_ = step_ > 3 ? far_(5.7, 0.2).mul(step_ * 2.2).add(far_(1.9, 0.7).mul(step_ * 1.3)).mul(oneMinus(laid)) : vec2(0);
+    const astray = stray.mul(mix(float(1.4), float(0.25), laid)).add(loose_).div(half * 2).toVar();
     const f = uv.add(astray).mul(cn).sub(0.5).toVar(), i0 = floor(f), t = fract(f).toVar();
     const id = (a: number, b: number) => floor(textureLoad(g.classTex, ivec2(i0).add(ivec2(a, b)).clamp(ivec2(0), ivec2(cn - 1)), int(0)).r.mul(255).add(0.5));
     const a = id(0, 0).toVar(), b = id(1, 0).toVar(), c = id(0, 1).toVar(), d = id(1, 1).toVar();
@@ -479,6 +482,9 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     }
     if (wild) {
       const foot = max(length(dx), length(dy)).mul(0.5).add(length(dx).min(length(dy)).mul(0.5));
+      const fell = scree(wild.sun, p, n, cameraPosition, foot, same(float(7)).mul(smoothstep(0.965, 0.92, n.y)).mul(smoothstep(40, 130, dist)));
+      col.mulAssign(fell.tint);
+      up.assign(normalize(mix(up, fell.n, fell.on)));
       const green = smoothstep(0.82, 1.08, seen.g.div(max(seen.r, 0.004)));
       const b = scrub(wild.climate, wild.sun, p, n, cameraPosition, foot, main, green, smoothstep(110, 260, dist).mul(smoothstep(5200, 3000, dist)));
       col.mulAssign(b.tint);

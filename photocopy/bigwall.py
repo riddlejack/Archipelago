@@ -55,12 +55,18 @@ def bring(w, files) -> None:
         off, full = _fill(off, ok, 5 / cell)
         full = ndimage.binary_opening(ndimage.binary_closing(np.pad(full, 40), iterations=int(2 / cell))[40:-40, 40:-40] & full, iterations=4)
         full &= ~_shown(w, one := dict(cell=cell, y=float(z["y0"]) - w.origin_elevation, off=off, path=np.column_stack([X + z["path_east_m"], Y + z["path_south_m"]]), face=np.column_stack([z["normal_east"], z["normal_south"]])), full)
-        rgb = np.nan_to_num(z["reflectance"].astype(np.float32), nan=.3).clip(.004, .95)
+        rgb = raw = np.nan_to_num(z["reflectance"].astype(np.float32), nan=.3).clip(.004, .95)
         seen = ndimage.binary_erosion(ok & (z["sure"] > 60), iterations=1)
+        rgb = _faint(rgb, ok)
         _, (i, j) = ndimage.distance_transform_edt(~seen, return_indices=True)
         rgb = rgb[i, j]
         g = z["grain_m"][seen] if "grain_m" in z else np.array([cell])
         known = ndimage.binary_closing(np.pad(ok, 9), iterations=max(1, int(1 / cell)))[9:-9, 9:-9] & full
+        if "measured" in z:  # straight lines from one far point to the next are no rock
+            known &= ndimage.distance_transform_edt(~z["measured"]) * cell < 1
+            # nor are the fins between two depths, where it saw the wall edge on and met only every other point
+            few = cv2.GaussianBlur((ok & (~z["measured"] | _none(raw, ok))).astype(np.float32), (0, 0), 2 / cell) / np.maximum(cv2.GaussianBlur(ok.astype(np.float32), (0, 0), 2 / cell), 1e-3)
+            known &= ~((few > .2) & (np.hypot(*np.gradient(cv2.GaussianBlur(off, (0, 0), 2), cell)) > 1.5))
         one.update(full=full, known=known, plant=z["plant"], rgb=rgb.astype(np.float16), grain=max(float(np.median(g)), cell), smooth=float(z["shape_grain_m"]) if "shape_grain_m" in z else cell)
         w.data["bigwalls"].append(one)
         by = {", ".join(str(c[k]) for k in ("author", "license") if c.get(k)) for c in (json.loads(str(z["credit"])) if "credit" in z else [])}
@@ -68,6 +74,27 @@ def bring(w, files) -> None:
     for one in w.data["bigwalls"]:
         _down(w, one)
         _cut(w, one)
+
+
+def _none(rgb: np.ndarray, ok: np.ndarray) -> np.ndarray:
+    """What came back too faint to have a shade, and was given the least there is."""
+    return ok & (np.abs(rgb - rgb[ok].min(0)).max(-1) < 2e-4)
+
+
+def _faint(rgb: np.ndarray, ok: np.ndarray) -> np.ndarray:
+    """Where the rock turns from the scanner, every other point of it came back too faint to have a shade, and was given the least there is:
+    a weave of black dots. Those take the shade of the points between them, a little darker the more of them there are. What is dark all over stays so."""
+    none = _none(rgb, ok)
+    if none.sum() < 1e-3 * ok.sum():
+        return rgb
+    blur = lambda a, s: cv2.GaussianBlur(a.astype(np.float32), (0, 0), s)
+    there = ok & ~none
+    share = blur(none, 3) / np.maximum(blur(ok, 3), 1e-3)
+    lit = blur(np.where(there[..., None], rgb, 0), 2) / np.maximum(blur(there, 2), 1e-3)[..., None]
+    mean = lit * (1 - .5 * share[..., None])
+    t = np.clip((share - .03) / .12, 0, 1) * np.clip((.97 - share) / .12, 0, 1)
+    out = np.where((none & (share < .97))[..., None], mean, rgb)
+    return out + (mean - out) * t[..., None]
 
 
 def _shown(w, one: dict, full: np.ndarray) -> np.ndarray:
@@ -127,7 +154,9 @@ def _of(one: dict, x: np.ndarray, z: np.ndarray, reach: float):
     v = q - p[j]
     d = (v * f[j]).sum(1)
     beside = np.abs(v[:, 0] * f[j, 1] - v[:, 1] * f[j, 0])
-    on = (beside < 3 * k * one["cell"] + .6 * np.abs(d)) & (np.abs(d) < reach)
+    # where the line bends a point far off lies beside its nearest column, but not past the line's own ends
+    last = (j < 2 * k) | (j >= len(p) - 2 * k)
+    on = (beside < 3 * k * one["cell"] + np.where(last, 0, .6 * np.abs(d))) & (np.abs(d) < reach)
     return m[on], j[on], d[on]
 
 
@@ -168,16 +197,24 @@ def _cut(w, one: dict) -> None:
 
 def zone(w, x: np.ndarray, z: np.ndarray, h: np.ndarray | None = None) -> np.ndarray:
     """Where one of these walls stands, so that nothing else is made of the slope the survey has there. With the ground `h`, what lies under the
-    wall's own foot is left out: that rock was not scanned, and is a cliff like any other."""
+    wall's own foot or in a gap of it is left out: that rock was not scanned, and is a cliff like any other."""
     x, z = np.broadcast_arrays(x, z)
     out = np.zeros(x.shape, bool)
     for one in w.data.get("bigwalls") or []:
         m, j, d = _of(one, x, z, 260)
+        # past its two ends there is no wall, though one of its columns is the nearest there
+        v, f, k = np.column_stack([x.reshape(-1)[m], z.reshape(-1)[m]]) - one["path"][j], one["face"][j], 2 * max(1, round(1 / one["cell"]))
+        there = one.get("whole", one["full"]).any(0)
+        a, b = there.argmax(), len(there) - 1 - there[::-1].argmax()
+        within = (np.abs(v[:, 0] * f[:, 1] - v[:, 1] * f[:, 0]) < 4) | (j > a + k) & (j < b - k)
         lo, hi = np.where(one["full"], one["off"], 1e9).min(0), np.where(one["full"], one["off"], -1e9).max(0)
-        on = one["full"].any(0)[j] & (d > lo[j] - 6) & (d < hi[j] + 6)
+        on = within & one["full"].any(0)[j] & (d > lo[j] - 6) & (d < hi[j] + 6)
         if h is not None:
-            shown = one.get("whole", one["full"])
-            on &= ndimage.maximum_filter(h, 5).reshape(-1)[m] > (one["y"] + shown.argmax(0) * one["cell"])[j] + 1
+            shown, k = one.get("whole", one["full"]), max(1, round(1 / one["cell"]))
+            small = ndimage.maximum_filter(shown[::k, ::k], 9)  # four metres past its rim
+            top = len(small) - 1 - small[::-1].argmax(0)
+            i, q = np.floor((ndimage.maximum_filter(h, 5).reshape(-1)[m] - one["y"]) / one["cell"] / k).astype(int), np.minimum(j // k, small.shape[1] - 1)
+            on &= (i > top[q]) | small[np.clip(i, 0, len(small) - 1), q] & (i >= 0)
         out.reshape(-1)[m[on]] = True
     return out
 
@@ -221,6 +258,8 @@ def _down(w, one: dict) -> None:
     bay = shut & ~small & ~other
     shut |= seen[None] & (rows >= foot[None] - k) & (rows <= np.where(seen, shut.argmax(0), 0)[None])
     shut &= ~ndimage.binary_erosion(other, iterations=2) | small
+    # with nothing of it further down, the land's own rock (cliffs.py) knows more than what is made up here
+    shut &= (np.cumsum(small, 0) > 0) | (ndimage.distance_transform_edt(~small) * f * c < 12)
     more = cv2.resize(shut.astype(np.uint8), (W * f, H * f), interpolation=cv2.INTER_NEAREST) > 0
     all_ = full.copy()
     all_[:H * f, :W * f] |= more
@@ -257,7 +296,9 @@ def _down(w, one: dict) -> None:
         both[:H * f, :W * f][know[:H * f, :W * f]] = cv2.GaussianBlur(cv2.resize(b, (W * f, H * f), interpolation=cv2.INTER_LINEAR), (0, 0), .6 * f)[know[:H * f, :W * f]]
         broad = _through(both, sure | know, max(1, round(2.5 / c)))
         fine = np.where(sure, a - broad, 0)[mi, mj]
-        there, fine = np.where(sure, a, a[i, j]), fine * (some * ok)
+        # what the rim itself has to say dies away within a metre, or every point of it would draw a line into the gap
+        near = _through(np.where(sure, a, 0), sure, max(1, round(.75 / c)))
+        there, fine = np.where(sure, a, near + (np.where(sure, a, 0) - near)[i, j] * np.exp(-d / .6)), fine * (some * ok)
         if over > 3:  # no step from one to the other, and none between what two points of the rim have to say
             soft = _through(np.where(d < over, there, 0), d < over, max(1, round(4 / c)))
             there = there + (soft + fine - there) * np.clip(d / 6, 0, 1)
@@ -269,7 +310,7 @@ def _down(w, one: dict) -> None:
     rgb = np.exp(np.stack([on(np.log(np.maximum(one["rgb"][..., b].astype(np.float32), .004)), np.log(np.maximum(theirs[..., b + 1], .004))) for b in range(3)], -1))
     inner = np.zeros_like(full)
     inner[:H * f, :W * f] = cv2.resize(bay.astype(np.uint8), (W * f, H * f), interpolation=cv2.INTER_NEAREST) > 0
-    one.update(whole=all_, off=off.astype(np.float32), rgb=rgb.astype(np.float16), inner=full | inner)
+    one.update(made=np.where(sure, 0, np.clip(d / 4, 0, 1)).astype(np.float16), whole=all_, off=off.astype(np.float32), rgb=rgb.astype(np.float16), inner=full | inner)
 
 
 def pack(w, out) -> list | None:
@@ -300,12 +341,15 @@ def pack(w, out) -> list | None:
         for r in (2, 6, 18, 50):
             sky *= np.clip(1 - .28 * np.maximum(cv2.GaussianBlur(off, (0, 0), r / px) - off, 0) / r * 2, .35, 1)
         rgb = fit(rgb)
+        # how much of what is fine was never measured: all that was seen from far off, and what fills the gaps
+        made = np.maximum(cv2.GaussianBlur(one["made"].astype(np.float32), (0, 0), .4 * k)[np.ix_(rows, cols)], np.clip((one["smooth"] - 1) / 4, 0, 1))
         srgb = np.where(rgb <= .0031308, rgb * 12.92, 1.055 * np.power(np.maximum(rgb, 1e-6), 1 / 2.4) - .055)
         turn = np.dstack([nx * .5 + .5, ny * .5 + .5, sky])
         docs.append(dict(
-            step=k * cell, columns=len(cols), rows=len(rows), foot=one["y"], out=[round(lo, 3), step], side=SIDE, lid=LID, px=round(max(px, one["grain"]), 3), soft=round(float(np.clip((one["smooth"] - 1) / 4, 0, 1)), 2), width=full.shape[1] * cell, height=full.shape[0] * cell,
+            step=k * cell, columns=len(cols), rows=len(rows), foot=one["y"], out=[round(lo, 3), step], side=SIDE, lid=LID, px=round(max(px, one["grain"]), 3), width=full.shape[1] * cell, height=full.shape[0] * cell,
             line=out.bin(f"g_line{n}", np.concatenate([one["path"][cols].T, one["face"][cols].T]).astype(np.float32)),
             off=out.bin(f"g_off{n}", (np.where(on, 1 + np.rint((M - lo) / step), 0)).clip(0, 65535).astype(np.uint16)),
+            made=out.bin(f"g_made{n}", np.rint(made * 255).clip(0, 255).astype(np.uint8)) if made.max() > .02 else None,
             colour=out.image(f"g_wall{n}", (srgb * 255 + .5).clip(0, 255).astype(np.uint8), 88), turn=out.image(f"g_wall_turn{n}", (turn * 255 + .5).clip(0, 255).astype(np.uint8), 90)))
     return docs or None
 

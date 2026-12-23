@@ -18,11 +18,13 @@ export interface BigWallDoc {
   /** metres before the line of what is stored as 1, and of each step from there; 0 is no wall */
   out: [number, number];
   side: number; lid: number;
-  /** the finest its pictures show, metres, and how much of its shape between that and what is seen from afar was never measured */
-  px: number; soft?: number;
+  /** the finest its pictures show, metres */
+  px: number;
   width: number; height: number;
   /** x, z and the way it faces, for every column */
   line: string;
+  /** for every corner, how much of what is finer than a house was never measured there, of 255 */
+  made?: string | null;
   off: string; colour: string; turn: string;
 }
 
@@ -36,18 +38,18 @@ export class BigWall {
   private readonly tiles: Tile[] = [];
 
   static async load(src: Source, d: BigWallDoc, grain: Grain | null, sun: N | null, afar: Afar | null): Promise<BigWall> {
-    const w = new BigWall(), [line, off, colour, turn] = await Promise.all([src.bin(d.line), src.bin(d.off), src.texture(d.colour, true), src.texture(d.turn, false)]);
+    const w = new BigWall(), [line, off, made, colour, turn] = await Promise.all([src.bin(d.line), src.bin(d.off), d.made ? src.bin(d.made) : null, src.texture(d.colour, true), src.texture(d.turn, false)]);
     for (const t of [colour, turn]) {
       t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
       t.anisotropy = 8;
       t.flipY = false;
       t.needsUpdate = true;
     }
-    w.hang(d, new Float32Array(line), new Uint16Array(off), rock(d, colour, turn, grain, sun, d.soft ? afar : null));
+    w.hang(d, new Float32Array(line), new Uint16Array(off), made ? new Uint8Array(made) : null, rock(d, colour, turn, grain, sun, made ? afar : null));
     return w;
   }
 
-  private hang(d: BigWallDoc, L: Float32Array, O: Uint16Array, mat: THREE.Material): void {
+  private hang(d: BigWallDoc, L: Float32Array, O: Uint16Array, made: Uint8Array | null, mat: THREE.Material): void {
     const { columns: C, rows: R, side } = d, out = (i: number, j: number) => d.out[0] + (O[i * C + j] - 1) * d.out[1];
     for (let i0 = 0; i0 < R - 1; i0 += side) for (let j0 = 0; j0 < C - 1; j0 += side) {
       const h = Math.min(side, R - 1 - i0), k = Math.min(side, C - 1 - j0), W = k + 1, P: number[] = [], A: number[] = [], F: number[] = [], at = new Int32Array(W * (h + 1)).fill(-1), back = new Int32Array(W * (h + 1)).fill(-1);
@@ -55,7 +57,7 @@ export class BigWall {
         const f = out(i, j) - behind;
         P.push(L[j] + L[2 * C + j] * f, d.foot + i * d.step, L[C + j] + L[3 * C + j] * f);
         A.push((j * d.step) / d.width, 1 - (i * d.step) / d.height);
-        F.push(L[2 * C + j], L[3 * C + j]);
+        F.push(L[2 * C + j], L[3 * C + j], made ? made[i * C + j] / 255 : 0);
         return P.length / 3 - 1;
       };
       for (let i = 0; i <= h; i++) for (let j = 0; j < W; j++) if (O[(i0 + i) * C + j0 + j]) at[i * W + j] = put(i0 + i, j0 + j, 0);
@@ -90,7 +92,7 @@ export class BigWall {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P), 3));
       g.setAttribute('onWall', new THREE.BufferAttribute(new Float32Array(A), 2));
-      g.setAttribute('looks', new THREE.BufferAttribute(new Float32Array(F), 2));
+      g.setAttribute('looks', new THREE.BufferAttribute(new Float32Array(F), 3));
       g.setIndex(new THREE.BufferAttribute(new Uint32Array(idx), 1));
       g.computeBoundingSphere();
       g.computeBoundingBox();
@@ -120,7 +122,7 @@ export class BigWall {
 
 function rock(d: BigWallDoc, colour: THREE.Texture, turn: THREE.Texture, G: Grain | null, sun: N | null, far: Afar | null): THREE.MeshStandardNodeMaterial {
   const mat = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide });
-  const uv = varying(attribute('onWall', 'vec2')) as N, looks = varying(attribute('looks', 'vec2')) as N;
+  const uv = varying(attribute('onWall', 'vec2')) as N, looks = varying(attribute('looks', 'vec3')) as N;
   const pN = property('vec3', 'wN'), pR = property('float', 'wR'), pA = property('float', 'wA'), pL = property('float', 'wL');
   mat.colorNode = Fn(() => {
     const p = vec3(positionWorld).toVar(), dx = dFdx(p).toVar(), dy = dFdy(p).toVar(), foot = max(length(dx), length(dy)).mul(0.5).add(length(dx).min(length(dy)).mul(0.5)).toVar();
@@ -128,7 +130,7 @@ function rock(d: BigWallDoc, colour: THREE.Texture, turn: THREE.Texture, G: Grai
     const n = normalize(T.mul(q.x).add(vec3(0, q.y, 0)).add(F.mul(max(float(1).sub(dot(q, q)), 0.02).sqrt()))).toVar();
     const col = texture(colour, uv).rgb.toVar();
     if (far) {
-      const a = far.read(p, n, float(0), dx, dy, float(1), float(d.soft!));
+      const a = far.read(p, n, float(0), dx, dy, float(1), looks.z);
       n.assign(normalize(n.sub(a.grad)));
       t.b.mulAssign(a.open);
       col.mulAssign(a.tint);
