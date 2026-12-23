@@ -210,6 +210,82 @@ def capital(P):
     return d
 
 
+def leaned(P, foot, tip, tall, turn=0.):
+    """The points as a figure `tall` high sees them that stands at foot, leaning by tip to its left and turned about itself."""
+    q = P - np.array(foot, float)
+    s, k = np.sin(tip), np.cos(tip)
+    q = np.stack([q[..., 0] * k - q[..., 1] * s, q[..., 0] * s + q[..., 1] * k, q[..., 2]], -1)
+    s, k = np.sin(turn), np.cos(turn)
+    return np.stack([q[..., 0] * k - q[..., 2] * s, q[..., 1], q[..., 0] * s + q[..., 2] * k], -1) / tall
+
+
+def tiara(P, c, k):
+    """A tall crown of three rings with a ball on it, k high."""
+    q = (P - np.array(c, float)) / k
+    r = np.hypot(q[..., 0], q[..., 2])
+    y = q[..., 1]
+    d = (r - np.interp(y, [0, .35, .7, .92], [.30, .36, .26, .05])) * .8
+    for v, w in ((.04, .34), (.32, .39), (.58, .34)):
+        d = np.minimum(d, np.hypot(np.maximum(np.abs(r - w), 0), (y - v) * .8) - .045 - .02 * np.cos(np.arctan2(q[..., 0], q[..., 2]) * 8))
+    d = np.maximum(d, np.maximum(-y, y - .92))
+    return np.minimum(d, np.linalg.norm(q - (0, .97, 0), axis=-1) - .07) * k
+
+
+def keys(P, c, k):
+    """Two keys crossed, k long, their bits up."""
+    d = np.full(P.shape[:-1], 9.)
+    for s in (-1, 1):
+        a, b = np.array(c) + (-s * .36 * k, -.36 * k, 0), np.array(c) + (s * .36 * k, .36 * k, 0)
+        d = np.minimum(d, limb(P, a, b, .030 * k, .030 * k))
+        q = P - (a - (s * .06 * k, .06 * k, 0))
+        d = np.minimum(d, np.hypot(np.hypot(q[..., 0], q[..., 1]) - .09 * k, q[..., 2]) - .028 * k)
+        d = np.minimum(d, slab(P, b + (-s * .07 * k, .05 * k, 0), (.075 * k, .055 * k, .02 * k)))
+    return d
+
+
+def swag(P, a, b, sag, r):
+    """A rope of leaves and fruit hung between two points."""
+    a, b = np.array(a, float), np.array(b, float)
+    t = np.clip((P[..., 0] - a[0]) / (b[0] - a[0]), 0, 1)
+    c = a + (b - a) * t[..., None] - np.stack([0 * t, 4 * sag * t * (1 - t), 0 * t], -1)
+    thick = r * (.55 + .9 * np.sin(np.pi * t))
+    return (np.linalg.norm(P - c, axis=-1) - thick - r * .28 * np.cos(P[..., 0] / r * 3.1) * np.cos(P[..., 1] / r * 3.3 + 1)) * .75
+
+
+def dial(P):
+    """What frames a clock on a great roof: a moulded ring on a plinth, a robed figure leaning on it from either side, crossed keys and a crown above. One high."""
+    x, y, z = P[..., 0], P[..., 1], P[..., 2]
+    d = slab(P, (0, .045, 0), (.50, .045, .13), soft=.01)
+    d = np.minimum(d, slab(P, (0, .110, 0), (.45, .030, .115), soft=.008))
+    q = np.hypot(x, y - .425)
+    d = np.minimum(d, np.maximum(np.maximum(q - .245, np.abs(z) - .075), -y))
+    d = np.minimum(d, np.hypot(q - .262, z - .062) - .030)
+    d = np.minimum(d, np.hypot(q - .218, z - .074) - .012)
+    d = np.minimum(d, slab(P, (0, .21, 0), (.20, .09, .085), soft=.02))
+    for s in (-1, 1):  # scrolls running down from the ring, and somebody on them
+        w = np.hypot(x - s * .33, y - .22)
+        d = np.minimum(d, np.maximum(w - .085 + .012 * ridge(w * 70, 1.2), np.abs(z) - .075))
+        d = blend(d, figure(leaned(P, (s * .385, .145, .045), -s * .30, .60, s * .45), side=s, right="out" if s > 0 else "breast", left="side" if s > 0 else "book", beard=False, woman=s < 0, seed=40 + s) * .60, .012)
+    d = np.minimum(d, keys(P, (0, .72, .03), .22))
+    return np.minimum(d, np.minimum(tiara(P, (0, .712, .0), .28), slab(P, (0, .70, 0), (.09, .03, .06), soft=.01)))
+
+
+def shield(P):
+    """A coat of arms: a bulging oval in a frame of scrolls, keys behind it, a crown over it, garlands to both sides. One high."""
+    x, y, z = P[..., 0], P[..., 1], P[..., 2]
+    e = np.hypot(x / .22, (y - .38) / .30)
+    d = np.maximum((e - 1) * .22, np.abs(z - .05 * np.clip(1 - e, 0, 1)) - .045)
+    d = np.minimum(d, np.hypot((e - 1.08) * .22, z - .02) - .032 - .012 * np.cos(np.arctan2(x, y - .38) * 10))
+    for s in (-1, 1):
+        for cx, cy, r in ((.215, .60, .070), (.235, .14, .060)):
+            w = np.hypot(x - s * cx, y - cy)
+            d = np.minimum(d, np.maximum(w - r + .012 * ridge(w * 75, 1.2), np.abs(z - .01) - .055))
+        d = np.minimum(d, swag(P, (s * .24, .62, .01), (s * .50, .60, .0), .16, .040))
+        d = np.minimum(d, limb(P, (s * .50, .60, 0), (s * .50, .34, 0), .036, .018) - .008 * np.cos(y * 90))
+    d = np.minimum(d, keys(P, (0, .53, -.03), .92))
+    return np.minimum(d, tiara(P, (0, .70, .01), .29))
+
+
 def net(D, lo, h):
     """The surface where a field crosses nothing, one point to every cell it passes through (surface nets)."""
     s = D < 0
@@ -290,6 +366,8 @@ def main():
     got = {}
     jobs = [(str(i), 1, lambda P, who=who: figure(P, **who), (-.30, -.02, -.19), (.24, 1.09, .23), 1 / FINE) for i, who in enumerate(CAST)]
     jobs.append(("c", .1, capital, (-2.5, -.06, -2.5), (2.5, TALL + .08, 2.5), .034, 3, 3000, 1300))
+    jobs.append(("k", 1, dial, (-.66, -.02, -.30), (.66, 1.05, .30), 1 / 150, 1, 5200, 1500))
+    jobs.append(("s", 1, shield, (-.60, .02, -.14), (.60, 1.05, .20), 1 / 150, 1, 3600, 1100))
     for i, scale, *job in jobs:
         for size, (p, n, a, f) in zip("nf", carve(*job)):
             got |= {f"{size}{i}p": np.round(p * 20000 * scale).astype(np.int16), f"{size}{i}n": np.round(n * 127).astype(np.int8), f"{size}{i}a": np.round(a * 255).astype(np.uint8), f"{size}{i}t": f.astype(np.uint16)}

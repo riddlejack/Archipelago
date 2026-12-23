@@ -172,7 +172,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         // across a street the joints of a wall hardly tell any more, only that one brick is not the next
         col.mulAssign(mix(vec3(1), q.tint, mix(float(0.55), float(1), smoothstep(42, 6, dist))));
         // years of it: cleaner where somebody pointed or mended the wall, in whole bricks; dull and uneven elsewhere
-        const old = smoothstep(0.10, 0.17, rec(12).x).mul(step(0.5, abs(f0.w.sub(18)))).toVar(), whole = vec2(floor(u.div(0.215)).mul(0.215), floor(p.y.div(0.075)).mul(0.075)).toVar(); // not on plaster
+        const block1 = step(abs(f0.w.sub(19)), 0.5), old = smoothstep(0.10, 0.17, rec(12).x).mul(step(0.5, abs(f0.w.sub(18)))).mul(oneMinus(block1.mul(0.75))).toVar(), whole = vec2(floor(u.div(0.215)).mul(0.215), floor(p.y.div(0.075)).mul(0.075)).toVar(); // not on plaster
         const where1 = texture(noiseTexture(), whole.div(vec2(23, 17)).add(seed.mul(3))).level(0).r, where2 = texture(noiseTexture(), whole.div(vec2(5.3, 7.9)).add(seed.mul(5))).level(0).g;
         const mended = smoothstep(0.60, 0.63, where1.mul(0.6).add(where2.mul(0.4))), blot = texture(noiseTexture(), vec2(u.div(7.1).add(seed), p.y.div(4.3))).b;
         col.mulAssign(mix(vec3(1), mix(vec3(0.86, 0.85, 0.84), vec3(1.10, 1.07, 1.04), mended).mul(blot.mul(0.34).add(0.83)), old.mul(0.8)));
@@ -566,7 +566,12 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
             const patch = oneMinus(length(tagC.div(mix(vec2(0.62, 0.24), vec2(1.0, 0.62), piece)))).toVar(), slant = tagC.x.add(tagC.y.mul(0.35)).toVar();
             // letters: strokes that lean one way, their feet and heads swinging
             const swing = texture(noiseTexture(), vec2(slant.div(mix(float(0.9), float(3.2), piece)).add(st.mul(7)), tagC.y.div(mix(float(2.2), float(7), piece)).add(st))).r.toVar();
-            const ink = smoothstep(0.045, 0.020, abs(swing.sub(0.5))).mul(oneMinus(piece)).mul(smoothstep(0.0, 0.12, patch)), body4 = smoothstep(0.0, 0.03, patch.mul(0.55).add(swing.sub(0.52))).mul(piece).mul(smoothstep(0, 0.05, patch)).toVar(), rim4 = body4.mul(smoothstep(0.10, 0.06, patch.mul(0.55).add(swing.sub(0.52))));
+            const ink = smoothstep(0.045, 0.020, abs(swing.sub(0.5))).mul(oneMinus(piece)).mul(smoothstep(0.0, 0.12, patch)), letter = floor(tagC.x.add(1.05).div(0.42)).toVar();
+            // or a filled piece: five fat letters leaning on one another, outlined, some with an eye in them
+            const lr = h2(letter.add(3), st.mul(57)).toVar(), lq = vec2(fract(tagC.x.add(1.05).div(0.42)).sub(0.5).mul(0.42).add(tagC.y.mul(lr.sub(0.5)).mul(0.35)), tagC.y.sub(h1(lr.add(3)).sub(0.5).mul(0.14))).toVar();
+            const fat = length(max(abs(lq).sub(vec2(0.085, 0.24)), 0)).sub(float(0.125).add(texture(noiseTexture(), tagC.div(1.7).add(st.mul(9))).g.sub(0.5).mul(0.05))).toVar(), eye = length(vec2(lq.x, lq.y.sub(lr.sub(0.5).mul(0.22))).div(vec2(0.035, 0.085))).sub(1).mul(0.05);
+            const cut4 = max(fat, eye.negate().sub(step(0.6, h1(lr.add(9))))).toVar(), inside4 = step(0, letter).mul(step(letter, 4.5)).mul(piece);
+            const body4 = smoothstep(0.012, -0.004, cut4).mul(inside4).toVar(), rim4 = body4.mul(smoothstep(-0.040, -0.028, cut4));
             const hueT = h1(st.add(63)), fill4 = mix(mix(vec3(0.60, 0.61, 0.62), vec3(0.62, 0.60, 0.20), step(0.4, hueT)), mix(vec3(0.15, 0.40, 0.50), vec3(0.60, 0.20, 0.32), step(0.8, hueT)), step(0.6, hueT)), paintC = mix(mix(vec3(0.03, 0.03, 0.05), vec3(0.45, 0.05, 0.05), step(0.7, hueT).mul(oneMinus(piece))), fill4, body4.mul(oneMinus(rim4))), painted = max(ink, body4).mul(tagged).toVar();
             const f = facing.mul(0.95).add(0.055).mul(mix(float(0.24), float(1), smoothstep(0.12, 0.62, view.y))).toVar(); // across the street stand houses, not sky
             const board = cover(yg, headY.add(0.08), zone.sub(0.08), dv).mul(cover(sx, float(0.06), w_.sub(0.06), du)).mul(oneMinus(lobby));
@@ -697,9 +702,11 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         // its cheeks, head and floor
         const J = at1.add(go1.xy.mul(t1)).toVar(), zJ = go1.z.mul(t1).toVar(), side1 = step(min(J.x, w1.sub(J.x)), min(J.y, h0.sub(J.y))).toVar();
         const grain = texture(noiseTexture(), vec2(zJ.add(J.x), J.y).div(3.1)).r;
-        col.assign(trimC.mul(grain.mul(0.35).add(0.75))); rough.assign(0.85); metal.assign(0);
+        const run1 = select(side1.greaterThan(0.5), zJ, J.x), courseJ = J.y.div(0.62), cutJ = max(line(abs(fract(courseJ).sub(0.5)).sub(0.5).mul(0.62), 0.007, dv.mul(1.5)), line(abs(fract(run1.div(0.95).add(floor(courseJ).mul(0.5))).sub(0.5)).sub(0.5).mul(0.95), 0.007, du.mul(1.5))).mul(near).mul(side1), ownJ = h2(floor(run1.div(0.95).add(floor(courseJ).mul(0.5))), floor(courseJ).add(seed.mul(31)));
+        const veins = texture(noiseTexture(), vec2(run1.div(2.3).add(ownJ.mul(7)), J.y.div(0.23))).g;
+        col.assign(trimC.mul(grain.mul(0.12).add(0.90)).mul(ownJ.mul(0.12).add(veins.mul(0.14)).add(0.84)).mul(oneMinus(cutJ.mul(0.45)))); rough.assign(0.85); metal.assign(0);
         N0.assign(normalize(mix(vec3(0, select(go1.y.greaterThan(0), float(-1), float(1)), 0), T.mul(select(go1.x.greaterThan(0), float(-1), float(1))), side1).add(n.mul(0.15))));
-        sunny.assign(lit2(vec3(J, zJ))); ao.assign(zJ.div(w1).mul(-0.55).exp().mul(0.62));
+        sunny.assign(lit2(vec3(J, zJ))); ao.assign(zJ.div(w1).mul(-0.55).exp().mul(0.8));
         If(through.greaterThan(0.5), () => {
           const C1 = at1.add(go1.xy.mul(t2)).toVar();
           If(tall.lessThan(0.5), () => { // a window: panes in a wooden frame, nothing to see behind
@@ -711,11 +718,13 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
             const back1 = step(deep1.sub(0.01), go1.z.mul(t3)).toVar(), floor1 = step(Q.y, 0.01).mul(oneMinus(back1)).toVar(), out1 = length(vec2(max(abs(Q.x.sub(w1.mul(0.5))).sub(w1.mul(0.5)), 0), zQ.sub(thick))).toVar();
             const tiles = step(0.5, abs(mod(floor(Q.x.div(0.9)).add(floor(zQ.div(0.9))), 2))), dx1 = abs(Q.x.sub(w1.mul(0.5))).toVar(), leafW = min(w1.mul(0.42), 2.1), doorway = step(dx1, leafW).mul(step(Q.y, h0.mul(0.66))).mul(back1).toVar();
             const square = max(step(0.40, abs(fract(dx1.div(leafW).mul(1.02)).sub(0.5))), step(0.42, abs(fract(Q.y.div(h0.mul(0.11))).sub(0.5)))), rim1 = step(dx1, leafW.add(0.35)).mul(step(Q.y, h0.mul(0.66).add(0.35))).mul(back1).sub(doorway).max(0);
-            col.assign(mix(wall.mul(0.9), mix(vec3(0.34, 0.31, 0.27), vec3(0.16, 0.13, 0.12), tiles), floor1));
+            // flat pilasters along its walls, a cornice over the doors; the day comes in off the floor
+            const alongB = select(back1.greaterThan(0.5), abs(Q.x.sub(w1.mul(0.5))), zQ), pier1 = step(0.72, fract(alongB.div(2.6).add(0.06))).mul(oneMinus(floor1)), sill1 = cover(Q.y, h0.mul(0.74), h0.mul(0.79), dv.mul(3)).mul(oneMinus(floor1));
+            col.assign(mix(mix(wall.mul(0.9), trimC, max(pier1.mul(0.7), sill1)), mix(vec3(0.34, 0.31, 0.27), vec3(0.16, 0.13, 0.12), tiles), floor1));
             col.assign(mix(mix(col, trimC, rim1), mix(vec3(0.085, 0.066, 0.042), vec3(0.030, 0.026, 0.020), square), doorway));
             rough.assign(mix(float(0.9), float(0.45), max(floor1, doorway)));
             N0.assign(normalize(mix(n, vec3(0, 1, 0), floor1.mul(0.8))));
-            sunny.assign(lit2(vec3(Q, zQ))); ao.assign(out1.div(w1.mul(0.9).add(1)).negate().exp().mul(0.6).add(0.09));
+            sunny.assign(lit2(vec3(Q, zQ))); ao.assign(out1.div(w1.mul(1.2).add(2)).negate().exp().mul(0.7).add(0.24));
           });
         });
       }).ElseIf(kind.greaterThan(14.5), () => { // the deck of a bridge: 15 tar, 16 its paint, 17 paving stones, 18 boards; metres along it and across it

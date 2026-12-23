@@ -206,7 +206,7 @@ def wall(M, j, s: Side, y1: float, q: Order, look, front: bool, near=True, axes=
                     o.moulding(M, [o.at(a, d, u - ww / 2), o.at(a, d, u + ww / 2)], [(0.07, yy + hw * m / 6), (0.07, yy + hw * m / 6 + 0.07)], ends=False)
                 if near:
                     for m in (-1, 0, 1):
-                        M.ledge(o.at(a, d, u + m * ww / 4 - 0.04), o.at(a, d, u + m * ww / 4 + 0.04), yy, yy + hw * 0.76, 0.08, ends=False)
+                        M.ledge(o.at(a, d, u + m * ww / 4 - 0.04), o.at(a, d, u + m * ww / 4 + 0.04), yy, yy + hw - (0.067 * ww if m else 0) - 0.02, 0.08, ends=False)
             if near:
                 if front or o.afford(M, "frames", 1, 34):
                     aedicule(M, a, d, u, ww * 1.05, yy, hw, 1 + i % 2, 0.42, rail=front and (mid or i % 2 == 0) and o.afford(M, "balconies", 1, 7), fine=front)
@@ -297,7 +297,7 @@ def grand_bay(M, a, d, u, b, kind, low, base, Ho, r, near, seed):
             o.moulding(M, [o.at(a, d, u - w / 2), o.at(a, d, u + w / 2)], [(0.07, y + h * m / 6), (0.07, y + h * m / 6 + 0.07)], ends=False)
         if near:
             for m in (-1, 0, 1):
-                M.ledge(o.at(a, d, u + m * w / 4 - 0.04), o.at(a, d, u + m * w / 4 + 0.04), y, y + h * 0.76, 0.08, ends=False)
+                M.ledge(o.at(a, d, u + m * w / 4 - 0.04), o.at(a, d, u + m * w / 4 + 0.04), y, y + h - (0.067 * w if m else 0) - 0.02, 0.08, ends=False)
             aedicule(M, a, d, u, w * 1.05, y, h, form, proud, rail=balcony and rail())
 
     def portal(w, h):  # small columns by the door, carrying a ledge
@@ -545,6 +545,16 @@ def raise_masses(j, M, A, look, rng, measured=False):
                     o.cornice(M, p, m.eave, min(0.7, H * 0.3), 0.4, closed)
             continue
         runs += [(m, S, C, any(np.dot(o.out(s.d), front) > 0.85 and s.L > 6 for s in C)) for C in chains(S)]
+    ends = [(np.array(o.at(s.a, s.d, x)), s) for m, S, C, ahead in runs if ahead and figure and m.eave > g + 0.8 * top for s in C if np.dot(o.out(s.d), front) > 0.9 and s.L > 6 for x in (0, s.L)]
+    if ends and look.grand:  # a clock at either end of the roofline, before the figures take their places
+        along = np.array([-front[1], front[0]])
+        u = np.array([p @ along for p, _ in ends])
+        if u.max() - u.min() > 60:
+            for i, way in ((int(np.argmin(u)), 1), (int(np.argmax(u)), -1)):
+                p, s = ends[i]
+                c = p + along * way * 0.06 * (u.max() - u.min()) - np.array(front) * 0.9
+                M.__dict__.setdefault("stood", []).append(tuple(c))
+                o.clock_group(M, tuple(c), min(t.eave for m, S, C, a in runs if a for t in C if t is s), figure * 1.5, tuple(front))
     runs.sort(key=lambda r: not r[3])  # the front first: what one building may cost is spent there, and the rest gets plainer
     for m, S, C, ahead in runs:
         y1 = min(s.eave for s in C)
@@ -598,8 +608,13 @@ def raise_masses(j, M, A, look, rng, measured=False):
         from .landmarks import inscribed
         if text := inscribed(j.tags):
             k = np.array(o.out(d)) * (q.r * 0.42 + 0.06)
-            o.inscribe(M, tuple(np.array(a) + k), d, float(np.hypot(*(np.array(b) - a))) / 2, y - q.high * 0.62, q.high * 0.30, text, room=0.94 * float(u[-1] - u[0]))
+            e, z = P @ d, np.array(a) @ d
+            o.inscribe(M, tuple(np.array(a) + k), d, float(np.hypot(*(np.array(b) - a))) / 2, y - q.high * 0.62, q.high * 0.30, text, room=0.97 * float(u[-1] - u[0] + 2 * q.r),
+                       back=lambda x: 0.0 if abs(x + z - mid) < 0.5 * float(np.hypot(*(np.array(b) - a))) + 0.6 else float(w.max() - w[np.argmin(np.abs(e - x - z))]))
         o.pediment(M, a, b, y, min(0.36 * x, (min(t[1] for t in temple) - y) * 0.85), q.r * 0.8, q.high * 0.22)
+        if look.grand and near:
+            rise = min(0.36 * x, (min(t[1] for t in temple) - y) * 0.85)
+            o.arms(M, tuple(d * mid + np.array(o.out(d)) * (w.max() + q.r * 0.8 + 0.1)), y + 0.05 * rise, 0.84 * rise, o.out(d))
     if j.near and not colonnade and g - j.base > 0.5:
         steps(M, j, doorstep, front, min(g - j.base, 4.5))
     return max(m.peak for m in A), measured, all(m.kind == roofs.FLAT for m in A)

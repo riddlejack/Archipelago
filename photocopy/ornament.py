@@ -233,6 +233,10 @@ def tent(M, pts, y, apex, kind=PITCHED, over=0.0, y_over=None):
 
 # ---------------------------------------------------------------------------------------------------- columns
 
+# a column's foot: a thick roll, a hollow, a thin roll; how far out, and how high in the base
+FOOT = [(1.30, .35), (1.37, .39), (1.40, .46), (1.37, .53), (1.29, .58), (1.24, .60), (1.18, .64), (1.15, .70), (1.18, .75), (1.22, .77), (1.25, .81), (1.22, .86), (1.13, .89), (1.05, .92), (1.0, 1.0)]
+
+
 def column(M, c, y0, y1, r, order="corinthian", d=(1.0, 0.0), sides=None, start=0.0, sweep=TAU, fine=True):
     """A column with its base and capital. `r` is half the thickness at the foot. With a sweep of less than a whole turn it
     is a column half sunk in a wall."""
@@ -242,7 +246,7 @@ def column(M, c, y0, y1, r, order="corinthian", d=(1.0, 0.0), sides=None, start=
     H = y1 - y0
     base = min(r, H * 0.08)
     cap = r * (2.3 if order == "corinthian" else 0.95)
-    lathe(M, c, [(r * 1.34, y0 + base * 0.35), (r * 1.38, y0 + base * 0.55), (r * 1.18, y0 + base * 0.72), (r * 1.22, y0 + base * 0.9), (r, y0 + base)] if fine else [(r * 1.3, y0 + base * 0.36), (r, y0 + base)],
+    lathe(M, c, [(r * x, y0 + base * y) for x, y in (FOOT if r > .45 else FOOT[1::3] + FOOT[-1:])] if fine else [(r * 1.3, y0 + base * 0.36), (r, y0 + base)],
           n, TRIM, start, sweep, 1.2)
     M.box(c, d, (r * 1.4, r * 1.4), y0, y0 + base * 0.37, TRIM)
     top = y1 - cap
@@ -276,7 +280,7 @@ def pilaster(M, a, d, u, w, y0, y1, o, rich=True):
     base, cap = min(w * 0.5, H * 0.07), min(w * (1.0 if rich else 0.42), H * 0.14)
     M.ledge(p, q, y0, y0 + base, o * 1.35)
     M.ledge(p, q, y0 + base, y1 - cap, o)
-    if rich and w > 1 and afford(M, "capitals", 1300, 60000):  # half a capital, pressed flat
+    if rich and w > 1 and afford(M, "flat capitals", 1300, 60000):  # half a capital, pressed flat
         n = out(d)
         k = min(w * 1.15, H * 0.14)
         carved(M, "fc", at(a, d, u, o * 0.15), y1 - k, n, (w * 0.5, k / 2.5, o * 0.85))
@@ -386,6 +390,19 @@ def opening(M, a, d, u, w, y0, y1, arch=2, kind=HOLE, frame=0.18, proud=0.10, o=
                             continue
                         nx, ny = dy / l * s, -dx / l * s
                         M.face([P(*r[i], 0), P(*r[k], 0), P(*r[k], proud), P(*r[i], proud)][::s], (d[0] * nx, ny, d[1] * nx), TRIM)
+        if fine and w > 1.1 and frame > .2 and len(g) == m:  # its outer edge steps forward again, as a mason works it
+            e, g2 = arc(w + 1.15 * frame, y0, y1 + frame * .575, arch, curve), arc(w + 2.3 * frame, y0, y1 + frame * 1.15, arch, curve)
+            for i in range(m):
+                k = (i + 1) % m
+                if i == 0 and m > 3 and q[0][1] == q[1][1]:
+                    continue
+                M.face([P(*e[i], proud * 1.5), P(*g2[i], proud * 1.5), P(*g2[k], proud * 1.5), P(*e[k], proud * 1.5)], (n[0], 0, n[1]), TRIM)
+                for r, s, low in ((e, -1, proud), (g2, 1, 0)):
+                    dx, dy = r[k][0] - r[i][0], r[k][1] - r[i][1]
+                    l = math.hypot(dx, dy)
+                    if l > 1e-4:
+                        nx, ny = dy / l * s, -dx / l * s
+                        M.face([P(*r[i], low), P(*r[k], low), P(*r[k], proud * 1.5), P(*r[i], proud * 1.5)][::s], (d[0] * nx, ny, d[1] * nx), TRIM)
         if sill:
             M.ledge(at(a, d, u - w / 2 - frame * 1.4, o), at(a, d, u + w / 2 + frame * 1.4, o), y0 - frame * 0.9, y0, proud * 1.7 + 0.03)
     for i in range(slats):
@@ -445,6 +462,19 @@ def wheel(M, a, d, u, y, r, spokes=8, fine=True, kind=IRON, o=0.0):
         M.face([P(t, r * 0.27, 0.10) for t in A[::2]], N, TRIM)
 
 
+def clock_group(M, c, y, h, way, fine=True):
+    """A clock on a great roof, h high with the figures and the crown round it, its foot at c on y, looking along `way`."""
+    carved(M, "nk" if fine and afford(M, "groups", 5200, 11000) else "fk", c, y, way, (h, h, h))
+    l = math.hypot(*way)
+    n = (way[0] / l, way[1] / l)
+    clock(M, (c[0] + n[0] * h * .076, c[1] + n[1] * h * .076), (n[1], -n[0]) if out((n[1], -n[0]))[0] * n[0] + out((n[1], -n[0]))[1] * n[1] > 0 else (-n[1], n[0]), y + h * .425, h * .195, fine=fine)
+
+
+def arms(M, c, y, h, way, fine=True):
+    """A coat of arms h high against a wall, its foot at c on y."""
+    carved(M, "ns" if fine and afford(M, "groups", 3600, 16000) else "fs", c, y, way, (h, h, h * 1.3))
+
+
 def clock(M, c, d, y, r, dark=False, fine=True):
     """A clock on a wall: c is the point of the wall it hangs on."""
     n = out(d)
@@ -476,8 +506,8 @@ STROKES = {"A": "0,0 .36,1 .72,0|.16,.36 .56,.36", "B": "0,0 0,1 .36,1 .5,.88 .5
            "T": "0,1 .64,1|.32,1 .32,0", "U": "0,1 0,.26 .18,0 .42,0 .6,.26 .6,1", "V": "0,1 .34,0 .68,1", "X": "0,0 .62,1|0,1 .62,0", "Y": "0,1 .32,.5 .64,1|.32,.5 .32,0", "Z": "0,1 .56,1 0,0 .56,0"}
 
 
-def inscribe(M, a, d, u, y, h, text, room=1e9, o=0.02, kind=IRON):
-    """Letters h high along a wall, centred u along it, their feet on y; smaller if there is not the room."""
+def inscribe(M, a, d, u, y, h, text, room=1e9, o=0.02, kind=IRON, back=None):
+    """Letters h high along a wall, centred u along it, their feet on y; smaller if there is not the room. `back` says how far the wall stands back at a place along it."""
     pen, lines = 0.0, []
     for ch in text:
         got = [np.array([[float(v) for v in q.split(",")] for q in s.split()]) for s in STROKES.get(ch, "").split("|") if s]
@@ -487,8 +517,9 @@ def inscribe(M, a, d, u, y, h, text, room=1e9, o=0.02, kind=IRON):
         return
     h = min(h, room / pen)
     n = out(d)
-    P = lambda x, v: (*(q := at(a, d, u + (x - pen / 2) * h, o))[:1], y + v * h, q[1])
     for g in lines:
+        off = o - (back(u + (float(g[:, 0].mean()) - pen / 2) * h) if back else 0.0)
+        P = lambda x, v: (*(q := at(a, d, u + (x - pen / 2) * h, off))[:1], y + v * h, q[1])
         for p, q in zip(g, g[1:]):
             t = (q - p) / max(np.hypot(*(q - p)), 1e-6)
             w = .075 if abs(t[1]) > .5 and t[0] * t[1] <= .02 else .045
@@ -502,8 +533,8 @@ def cross(M, c, y, h, d=(1.0, 0.0), form="latin", ball=True, kind=GILT):
         return finial(M, c, y, h * 0.5, kind)
     t = max(0.045, h * 0.035)
     if ball:
-        r = h * 0.12
-        lathe(M, c, [(0, y - r * 0.2), (r * 0.8, y + r * 0.2), (r, y + r * 0.8), (r * 0.7, y + r * 1.5), (0, y + r * 1.8)], 8, kind)
+        r = h * 0.17
+        lathe(M, c, [(0, y - r * 0.2), (r * 0.8, y + r * 0.2), (r, y + r * 0.8), (r * 0.7, y + r * 1.5), (0, y + r * 1.8)], 12 if h > 3 else 8, kind, crease=3)
         y += r * 1.6
     M.box(c, d, (t, t), y, y + h, kind)
     M.box(c, d, (h * 0.29, t), y + h * 0.62, y + h * 0.62 + 2 * t, kind, under=True)
