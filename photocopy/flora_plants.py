@@ -29,7 +29,7 @@ sulphur buckwheat | Eriogonum umbellatum | umbel | #c9b530/#6a6f52 | .15-.35 | 1
 sticky geranium | Geranium viscosissimum | disc | #b06aa8 | .3-.7 | 1 | G.12 F.08 S.06 | rockies nrockies:.7 sagebrush:.4 palouse:.5 | m=6-8 size=.034
 showy goldeneye | Heliomeris multiflora | aster | #d9a81a | .4-.9 | 1 | G.08 F.05 S.05 | rockies:.8 arizona sagebrush:.4 | m=7-9 size=.035
 scarlet gilia | Ipomopsis aggregata | spike | #c93a28 | .3-.9 | 1 | S.07 G.06 T.05 | sagebrush:.6 rockies:.6 arizona coplateau:.5 | m=6-8 size=.02
-mountain snowberry | Symphoricarpos oreophilus | shrub | #55664a | .5-1.2 | 1 | F.10 S.14 G.012 | rockies sagebrush:.35 arizona:.4 | aut=#8a7a3c bare e=1300-3000
+roundleaf snowberry | Symphoricarpos rotundifolius | shrub | #55664a | .5-1.2 | 1 | F.10 S.14 G.012 | rockies sagebrush:.35 arizona:.4 | aut=#8a7a3c bare e=1300-3000
 Saskatoon serviceberry | Amelanchier alnifolia | shrub | #4a6136 | 1.0-2.6 | .9 | F.035 S.05 G.004 | rockies:.8 nrockies:.7 palouse:.8 shortgrass:.4 tallgrass:.3 | bloom=#dcdcd6@5-6 aut=#b07a28 bare e=200-2600
 grouse whortleberry | Vaccinium scoparium | dwarf | #55702e | .10-.25 | 1.4 | F1.2 S.3 | rockies:.9 | aut=#9a3a20 t=-900..100
 thinleaf huckleberry | Vaccinium membranaceum | dwarf | #4c6a2c | .25-.8 | .8 | F.55 S.4 | nrockies! pnw:.7 cascade:.6 rockies:.35 | aut=#a02c1a bare e=700-2300
@@ -45,14 +45,17 @@ beargrass | Xerophyllum tenax | lily | #dcd8c2/#5c6b45 | .6-1.3 | 1 | F.10 S.08 
 glacier lily | Erythronium grandiflorum | lily | #e2bf1e | .15-.30 | 1 | G.45 F.15 S.15 | nrockies cascade rockies:.6 rockalp:.6 | m=5-7 size=.05
 Colorado blue columbine | Aquilegia coerulea | bell | #9aa6d6 | .3-.6 | 1 | F.08 G.06 R.05 S.04 | rockies:.7 rockalp:.7 | m=6-8 size=.055
 heartleaf arnica | Arnica cordifolia | disc | #ddb01c | .2-.45 | 1 | F.30 | rockies nrockies:.8 | m=6-7 size=.05 eye=#c08a10
-alpine forget-me-not | Eritrichium nanum | clover | #5a7fd0 | .03-.08 | 1 | G.35 R.15 S.2 | rockalp! alpalp:.4 altaialp:.4 | m=6-7 size=.03
+alpine forget-me-not | Eritrichium nanum | clover | #5a7fd0 | .03-.08 | 1 | G.35 R.15 S.2 | alpalp:.4 | m=6-7 size=.03
+hairy forget-me-not | Eritrichium villosum | clover | #5a7fd0 | .03-.08 | 1 | G.35 R.15 S.2 | altaialp:.4 | m=6-7 size=.03
+alpine forget-me-not | Eritrichium argenteum | clover | #5a7fd0 | .03-.08 | 1 | G.35 R.15 S.2 | rockalp! | m=6-7 size=.03
 alpine sunflower | Hymenoxys grandiflora | disc | #e0b21a/#6a7258 | .10-.28 | 1 | G.28 R.12 S.15 | rockalp! | m=6-8 size=.06
 moss campion | Silene acaulis | clover | #cf6aa6 | .03-.06 | 1 | G.30 R.28 S.2 V.1 | rockalp tundra alpalp scotalp iceland fell:.6 cascade:.4 | m=6-8 size=.045
 sky pilot | Polemonium viscosum | bell | #6a62b8 | .10-.25 | 1 | R.12 G.10 V.08 | rockalp sierralp:.6 | m=6-8 size=.03
 alpine avens | Geum rossii | disc | #dcb41e/#4d6233 | .08-.22 | 1 | G.5 S.3 R.08 | rockalp | m=6-8 size=.03 aut=#a03a1c
 planeleaf willow | Salix planifolia | dwarf | #536a38 | .3-1.0 | .8 | G.16 S.4 | rockalp rockies:.3 borealna:.3 | aut=#b08a2c bare t=-500..300
 snow willow | Salix nivalis | dwarf | #4c6430 | .03-.08 | 1.8 | G.6 S.8 R.2 | rockalp cascade:.4 | aut=#a8902c bare
-white mountain-avens | Dryas octopetala | dwarf | #4a5b36 | .04-.10 | 1.7 | S.9 G.4 R.35 V.2 | rockalp! tundra! alpalp:.8 iceland:.7 fell:.7 altaialp:.6 tianalp:.3 | bloom=#dedace@6-7 aut=#7a5230
+white mountain-avens | Dryas octopetala | dwarf | #4a5b36 | .04-.10 | 1.7 | S.9 G.4 R.35 V.2 | tundra! alpalp:.8 iceland:.7 fell:.7 altaialp:.6 tianalp:.3 | bloom=#dedace@6-7 aut=#7a5230
+Hooker's mountain-avens | Dryas hookeriana | dwarf | #4a5b36 | .04-.10 | 1.7 | S.9 G.4 R.35 V.2 | rockalp! | bloom=#dedace@6-7 aut=#7a5230
 common juniper | Juniperus communis | krummholz | #43563c | .3-.9 | 1 | F.05 S.09 R.05 G.006 | rockalp:.8 rockies:.4 taiga:.6 heath:.35 alps:.5 alpalp:.9 celtic:.25 europe:.4 cantabria:.5 england:.2 nrockies:.4 caucalp:.6 iceland:.4 medmont:.6 scotalp:.7 borealna:.3 fell:.6 balkans:.5 | slope=60
 subalpine fir krummholz | Abies lasiocarpa | krummholz | #35482f | .4-1.4 | 1 | S.06 R.02 G.006 | rockalp:.8 cascade:.8 | t=-150..250
 greenleaf manzanita | Arctostaphylos patula | sclero | #55693a | .6-1.6 | 1 | S.24 F.05 R.04 | sierra! coplateau:.4 arizona:.3 | bloom=#d8b0b4@4-6 e=700-2900 slope=58
@@ -64,7 +67,8 @@ Parry's agave | Agave parryi | rosette | #6f7a6a | .3-.6 | 1 | S.04 R.05 F.01 | 
 Engelmann's prickly pear | Opuntia engelmannii | pricklypear | #5f7048 | .4-1.2 | 1 | S.05 R.03 T.03 G.012 | arizona:.8 sonoran! chihuahua! texas:.5 mojave:.2 | bloom=#dcb428@4-6 e=0-2000
 Mexican cliffrose | Purshia stansburyana | shrub | #4c5636 | .8-2.4 | .9 | S.05 R.04 F.02 | coplateau:.8 arizona:.6 | bloom=#e0d9b8@5-6 e=1000-2500 slope=60
 fernbush | Chamaebatiaria millefolium | shrub | #5d684c | .6-1.6 | 1 | S.05 R.03 F.02 | arizona:.4 coplateau:.3 | bloom=#dedace@7-9
-orange globemallow | Sphaeralcea munroana | poppy | #cf6a35/#6e7560 | .3-.7 | 1 | S.10 T.10 G.06 | coplateau! sagebrush:.4 mojave:.7 sonoran:.6 chihuahua:.4 arizona:.3 | m=4-7 size=.03
+orange globemallow | Sphaeralcea munroana | poppy | #cf6a35/#6e7560 | .3-.7 | 1 | S.10 T.10 G.06 | coplateau! sagebrush:.4 mojave:.7 sonoran:.6 | m=4-7 size=.03
+spear globemallow | Sphaeralcea hastulata | poppy | #cf6a35/#6e7560 | .3-.7 | 1 | S.10 T.10 G.06 | chihuahua:.4 arizona:.3 | m=4-7 size=.03
 blackbrush | Coleogyne ramosissima | sage | #62634d | .3-.9 | 1 | S.22 T.08 R.03 V.01 G.03 | coplateau! mojave:.6 | e=700-2000
 fourwing saltbush | Atriplex canescens | saltbush | #767c69 | .4-1.4 | 1 | S.11 T.06 G.05 A.012 | coplateau! mojave:.5 sagebrush:.4 shortgrass:.5 chihuahua:.6 sonoran:.3 | e=0-2300
 shadscale | Atriplex confertifolia | saltbush | #7b7d69 | .25-.7 | 1 | S.16 T.09 G.03 | sagebrush:.4 coplateau:.6 mojave:.4 | e=600-2100
@@ -221,7 +225,9 @@ swamp sunflower | Helianthus angustifolius | aster | #dfa814 | .7-1.5 | 1 | G.06
 string lily | Crinum americanum | lily | #dedede | .4-.8 | 1 | G.04 F.02 | florida southeast:.3 | wet=.6-20 m=5-11 size=.10
 coontie | Zamia integrifolia | fern | #3a5228 | .4-.9 | .9 | F.06 S.04 | florida | 
 cocoplum | Chrysobalanus icaco | sclero | #4a6632 | 1-2.6 | 1 | S.08 F.05 A.03 | florida antilles:.4 restinga:.3 | 
-common yarrow | Achillea millefolium | umbel | #d8d8d0/#5d6c48 | .3-.6 | 1 | G.10 S.06 | rockies sagebrush:.6 nrockies shortgrass:.6 tallgrass:.4 palouse eastern:.4 northwoods:.5 england celtic europe alps balkans:.8 taiga caucasus:.7 pontic transcauc:.7 siberia:.6 iceland:.6 borealna:.5 pnw:.6 sierra:.5 atlheath:.7 cantabria:.7 tianshan:.6 mongolia:.3 nztussock:.3 fell:.4 anatolia:.4 hengduan:.2 | m=6-9 size=.07
+common yarrow | Achillea millefolium | umbel | #d8d8d0/#5d6c48 | .3-.6 | 1 | G.10 S.06 | england celtic europe alps balkans:.8 taiga caucasus:.7 pontic transcauc:.7 siberia:.6 iceland:.6 atlheath:.7 cantabria:.7 tianshan:.6 mongolia:.3 nztussock:.3 fell:.4 anatolia:.4 hengduan:.2 | m=6-9 size=.07
+northern yarrow | Achillea borealis | umbel | #d8d8d0/#5d6c48 | .3-.6 | 1 | G.10 S.06 | rockies sagebrush:.6 nrockies shortgrass:.6 palouse borealna:.5 pnw:.6 sierra:.5 | m=6-9 size=.07
+eastern yarrow | Achillea gracilis | umbel | #d8d8d0/#5d6c48 | .3-.6 | 1 | G.10 S.06 | tallgrass:.4 eastern:.4 northwoods:.5 | m=6-9 size=.07
 
 # ---- north: taiga, tundra
 bog Labrador tea | Rhododendron groenlandicum | heather | #4c5c34 | .3-.8 | .8 | F.45 S.5 G.04 | borealna! northwoods:.4 tundra:.1 | bloom=#dedede@6-7
@@ -248,7 +254,8 @@ globeflower | Trollius europaeus | tulip | #dcc12a | .3-.7 | 1 | G.12 | alps fel
 common cottongrass | Eriophorum angustifolium | cotton | #e0e0dc | .2-.5 | 1 | G.25 S.06 | heath! iceland! tundra! fell taiga borealna aleutian scotalp siberia:.7 celtic:.3 | m=6-8 size=.035
 nootka lupine | Lupinus nootkatensis | lupine | #6a62bb | .4-.9 | 1 | G.35 V.5 S.2 T.4 | iceland! aleutian! pnw:.2 | m=6-7 size=.016 nat
 wild thyme | Thymus praecox | clover | #a8589a | .03-.08 | 1 | G.35 R.25 V.12 S.1 | iceland! celtic:.6 scotalp heath:.4 england:.3 alps:.5 | m=6-8 size=.03
-harebell | Campanula rotundifolia | bell | #8288d2 | .15-.4 | 1 | G.16 S.08 R.08 | heath! celtic alps taiga:.8 iceland:.6 rockies:.5 nrockies:.6 fell:.6 scotalp england:.5 europe:.6 borealna:.3 atlheath:.4 siberia:.3 palouse:.3 cantabria:.4 | m=6-9 size=.022
+harebell | Campanula rotundifolia | bell | #8288d2 | .15-.4 | 1 | G.16 S.08 R.08 | heath! celtic alps taiga:.8 iceland:.6 fell:.6 scotalp england:.5 europe:.6 atlheath:.4 siberia:.3 cantabria:.4 | m=6-9 size=.022
+western harebell | Campanula petiolata | bell | #8288d2 | .15-.4 | 1 | G.16 S.08 R.08 | rockies:.5 nrockies:.6 borealna:.3 palouse:.3 | m=6-9 size=.022
 mountain harebell | Campanula lasiocarpa | bell | #7a80cc | .05-.15 | 1 | G.12 R.1 | tundra aleutian japalp:.7 | m=6-8 size=.028 lon=130..-110
 Arctic poppy | Papaver radicatum | poppy | #dfd05a | .08-.22 | 1 | V.14 R.10 T.12 G.08 | polar! tundra! iceland:.4 fell:.1 | m=6-8 size=.035
 purple saxifrage | Saxifraga oppositifolia | clover | #ae559e | .02-.05 | 1 | R.25 V.18 G.1 T.15 | polar! tundra alpalp:.7 iceland:.5 scotalp:.3 fell:.4 | m=5-7 size=.03
@@ -264,7 +271,9 @@ cross-leaved heath | Erica tetralix | heather | #55614a | .15-.4 | 1 | S.45 G.18
 bracken | Pteridium aquilinum | bracken | #56752c | .5-1.4 | 1 | S.45 F.30 G.05 | celtic! england! heath:.6 atlheath! europe:.4 cantabria iberia:.2 medwest:.15 caucasus:.3 | aut=#96602c bare e=0-650
 common gorse | Ulex europaeus | gorse | #46592a | .7-2 | 1 | S.14 G.006 F.01 | celtic! england! atlheath! heath:.35 cantabria:.7 laurel:.4 nzsouth:.25 nznorth:.3 nztussock:.2 | bloom=#ddb118@2-6 e=0-600
 western gorse | Ulex gallii | gorse | #465a2b | .3-.8 | 1.2 | S.22 G.012 | celtic! atlheath:.8 heath:.2 | bloom=#ddb118@7-10
-bramble | Rubus fruticosus | shrub | #44602a | .5-1.4 | 1.4 | S.18 F.09 G.0025 | england! europe! celtic atlheath medwest:.35 cantabria:.7 balkans:.7 iberia:.2 caucasus:.6 nznorth:.2 nzsouth:.2 transcauc:.4 | bloom=#d9cfd4@6-8 aut=#7a4030 e=0-1100
+bramble | Rubus fruticosus | shrub | #44602a | .5-1.4 | 1.4 | S.18 F.09 G.0025 | england! europe! celtic atlheath nznorth:.2 nzsouth:.2 | bloom=#d9cfd4@6-8 aut=#7a4030 e=0-1100
+holy bramble | Rubus creticus | shrub | #44602a | .5-1.4 | 1.4 | S.18 F.09 G.0025 | caucasus:.6 transcauc:.4 balkans:.7 | bloom=#d9cfd4@6-8 aut=#7a4030 e=0-1100
+elm-leaved bramble | Rubus ulmifolius | shrub | #44602a | .5-1.4 | 1.4 | S.18 F.09 G.0025 | iberia:.2 medwest:.35 cantabria:.7 | bloom=#d9cfd4@6-8 aut=#7a4030 e=0-1100
 hawthorn | Crataegus monogyna | shrub | #46622b | 1.2-3.2 | .8 | S.05 F.02 G.0012 | england! europe! celtic! atlheath:.8 balkans! medwest:.3 pontic:.6 caucasus:.7 transcauc:.7 cantabria:.6 iberia:.3 | bloom=#dedede@5-6 aut=#80502c bare e=0-1300
 blackthorn | Prunus spinosa | shrub | #44592d | .9-2.4 | 1 | S.07 F.01 G.0012 | england europe! celtic:.8 atlheath balkans pontic! caucasus:.4 transcauc:.4 medwest:.2 | bloom=#dedede@3-4 aut=#8a7434 bare e=0-1100
 hazel | Corylus avellana | broadshrub | #55742f | 1.6-3.4 | .9 | F.035 S.03 | england! europe! celtic alps:.7 taiga:.12 balkans caucasus! atlheath:.7 cantabria pontic:.4 | aut=#b89838 bare e=0-1400
@@ -283,13 +292,16 @@ heath bedstraw | Galium saxatile | clover | #dcdcd6 | .05-.15 | 1 | G.3 S.15 | h
 bog asphodel | Narthecium ossifragum | spike | #dba51e | .12-.35 | 1 | G.16 S.08 | heath! celtic:.2 england:.15 atlheath:.3 | m=7-8 size=.016
 devil's-bit scabious | Succisa pratensis | thistle | #6f62ae | .3-.7 | 1 | G.09 S.05 | heath celtic! england europe:.4 atlheath:.6 | m=7-10 size=.022
 sea thrift | Armeria maritima | clover | #cf83ab/#4a5f36 | .08-.22 | 1 | R.4 G.4 S.1 A.05 | celtic! heath! atlheath! england iceland! cantabria:.6 | sea m=4-8 size=.024
-meadow buttercup | Ranunculus acris | disc | #dfb813 | .3-.7 | 1 | G.35 | england! europe! celtic! alps! taiga caucasus:.8 balkans:.6 iceland! fell:.6 atlheath cantabria pnw:.3 nzsouth:.3 nznorth:.3 northwoods:.3 siberia:.4 | m=5-8 size=.022 eye=#c09010
+meadow buttercup | Ranunculus acris | disc | #dfb813 | .3-.7 | 1 | G.35 | england! europe! celtic! alps! taiga caucasus:.8 balkans:.6 iceland! fell:.6 atlheath cantabria pnw:.3 northwoods:.3 siberia:.4 | m=5-8 size=.022 eye=#c09010
+creeping buttercup | Ranunculus repens | disc | #dfb813 | .3-.7 | 1 | G.35 | nznorth:.3 | m=5-8 size=.022 eye=#c09010
 cow parsley | Anthriscus sylvestris | umbel | #d8d8d0 | .6-1.1 | 1 | G.12 F.05 S.06 | england! europe! celtic taiga:.7 atlheath:.6 alps:.6 | m=4-6 size=.07
 red clover | Trifolium pratense | clover | #b0607f/#4e7030 | .15-.4 | 1 | G.35 | europe england celtic alps! balkans pontic:.4 caucasus atlheath cantabria:.8 taiga:.6 siberia:.3 | m=5-9 size=.026
 common knapweed | Centaurea nigra | thistle | #9a4f9c | .3-.7 | 1 | G.13 S.06 | england celtic europe:.7 atlheath cantabria | m=6-9 size=.032
 field poppy | Papaver rhoeas | poppy | #c03018 | .3-.6 | 1 | C.22 T.16 G.012 | england europe! atlheath medwest! iberia aegean balkans! transcauc! levant:.6 anatolia espart:.6 pontic:.5 | m=5-7 size=.065 eye=#1c1814
 cornflower | Centaurea cyanus | thistle | #4c62bf | .3-.7 | 1 | C.12 T.05 | europe pontic balkans:.7 england:.3 | m=5-8 size=.032
-common ragwort | Jacobaea vulgaris | aster | #dcab16 | .4-1 | 1 | G.06 S.05 A.03 | celtic england europe:.5 atlheath:.6 nzsouth:.2 nznorth:.2 | m=6-10 size=.022 eye=#b88a14
+common ragwort | Jacobaea vulgaris | aster | #dcab16 | .4-1 | 1 | G.06 S.05 A.03 | celtic england europe:.5 atlheath:.6 | m=6-10 size=.022 eye=#b88a14
+cat's-ear | Hypochaeris radicata | aster | #dcab16 | .4-1 | 1 | G.06 S.05 A.03 | nznorth:.2 | m=6-10 size=.022 eye=#b88a14
+mouse-ear hawkweed | Pilosella officinarum | aster | #dfc53a | .08-.25 | 1 | G.06 S.05 A.03 | nzsouth:.2 | m=6-10 size=.022 eye=#b88a14
 creeping thistle | Cirsium arvense | thistle | #a27aae | .5-1.1 | 1 | G.05 C.02 S.05 T.05 | england europe celtic:.8 atlheath:.6 taiga:.3 pontic:.4 balkans:.4 | m=7-9 size=.02
 chicory | Cichorium intybus | disc | #7f95d6 | .4-1 | 1 | G.06 T.09 | europe balkans! medwest:.6 pontic transcauc! iberia:.5 aegean:.5 levant:.3 anatolia:.5 eastern:.2 | m=6-9 size=.035
 meadow sage | Salvia pratensis | spike | #5f55b2 | .3-.6 | 1 | G.12 S.04 | europe:.7 alps:.5 balkans! pontic:.6 | m=5-8 size=.022
@@ -298,7 +310,8 @@ wild garlic | Allium ursinum | clover | #dedede/#4e7a2c | .15-.35 | 1 | F.6 | eu
 marsh marigold | Caltha palustris | tulip | #dfb512 | .15-.4 | 1 | G.09 F.05 | europe england celtic alps taiga! pontic:.4 siberia fell iceland northwoods:.5 borealna:.4 eastern:.3 japan:.2 altaialp:.4 | wet=.4-10 m=3-6 size=.04
 meadowsweet | Filipendula ulmaria | umbel | #dcd9c6 | .6-1.2 | 1 | G.09 S.05 | europe england! celtic! taiga! atlheath:.6 fell iceland alps:.6 siberia pontic:.4 | wet=.5-40 m=6-9 size=.09
 purple loosestrife | Lythrum salicaria | fireweed | #a8489c | .6-1.3 | 1 | G.06 V.02 | europe england celtic:.4 atlheath balkans pontic medwest:.4 korea:.5 japan:.4 chinanorth:.4 taiga:.2 | wet=.3-8 m=6-9 size=.02
-autumn crocus | Colchicum autumnale | tulip | #b68ac4 | .08-.2 | 1 | G.2 | alps:.8 europe:.5 balkans:.7 caucasus:.3 | m=9-10 size=.05
+autumn crocus | Colchicum autumnale | tulip | #b68ac4 | .08-.2 | 1 | G.2 | alps:.8 europe:.5 balkans:.7 | m=9-10 size=.05
+showy autumn crocus | Colchicum speciosum | tulip | #b68ac4 | .08-.2 | 1 | G.2 | caucasus:.3 | m=9-10 size=.05
 marram | Ammophila arenaria | tussock | #808a66 | .5-1.0 | .8 | A.5 | celtic! england! heath! atlheath! europe! medwest! aegean iberia! cantabria! chaparral:.4 redwood:.6 pnw:.7 aucoast:.6 tasmania nzsouth! nznorth nztussock fynbos:.4 transcauc:.1 balkans espart argania:.5 | sea slope=42
 sea holly | Eryngium maritimum | thistle | #8b9cc0/#8f9d98 | .2-.5 | 1 | A.05 | celtic england atlheath medwest iberia aegean cantabria balkans espart | sea m=6-9 size=.03
 
@@ -338,7 +351,8 @@ Cape willow | Salix mucronata | wand | #64804a | .4-1.6 | 1 | V.16 G.02 T.02 | f
 brea | Tessaria absinthioides | wand | #7a8a68 | .4-1.4 | 1 | V.16 T.05 G.02 | matorral atacama monte puna:.5 andes:.5 | fed bloom=#a86a9c@5-9 e=0-3600
 purple willow | Salix purpurea | wand | #6c8358 | .3-1.4 | 1 | V.25 G.03 T.02 | alps europe balkans medwest:.6 caucasus:.7 england:.4 celtic:.4 atlheath:.5 iberia:.4 cantabria:.5 medmont:.5 pontic:.5 | fed aut=#b8a23c
 sea buckthorn | Hippophae rhamnoides | shrub | #7d8b74 | .9-2.8 | .9 | V.05 S.05 A.05 T.02 | caucasus:.7 transcauc:.5 tianshan! mongolia:.2 hengduan:.4 tibetmeadow:.5 himalp:.5 tibet:.3 chinanorth:.4 pontic:.2 | fed bare
-black false hellebore | Veratrum album | broad | #58783a | .4-1.1 | .7 | G.05 S.05 | alpalp alps:.4 caucalp! caucasus:.4 altaialp:.4 tianalp:.2 balkans:.3 siberia:.3 | aut=#a89a50 bare
+black false hellebore | Veratrum album | broad | #58783a | .4-1.1 | .7 | G.05 S.05 | alpalp alps:.4 caucalp! caucasus:.4 altaialp:.4 balkans:.3 siberia:.3 | aut=#a89a50 bare
+Lobel's false hellebore | Veratrum lobelianum | broad | #58783a | .4-1.1 | .7 | G.05 S.05 | tianalp:.2 | aut=#a89a50 bare
 smoke bush | Cotinus coggygria | shrub | #5d7446 | 1-2.6 | 1 | S.07 R.03 F.02 | balkans transcauc:.5 chinanorth:.4 | bloom=#c0a298@6-7 aut=#c0481c bare e=0-1200 slope=60
 Cornelian cherry | Cornus mas | shrub | #4f6b30 | 1.4-3.2 | .8 | F.03 S.03 | balkans:.7 caucasus:.5 transcauc:.4 | bloom=#d4bb35@2-4 aut=#964a34 bare e=0-1300
 
@@ -351,13 +365,16 @@ Montpellier cistus | Cistus monspeliensis | shrub | #4d5e34 | .4-1.1 | 1 | S.18 
 grey-leaved cistus | Cistus albidus | shrub | #77826a | .4-1 | 1 | S.09 R.05 F.03 | medwest iberia espart:.5 | bloom=#c386b4@3-6 e=0-1100 slope=58
 gum rockrose | Cistus ladanifer | shrub | #45562f | .8-2.2 | .8 | S.28 F.08 R.05 G.010 | iberia! | bloom=#dedede@4-6 e=0-1300
 Cretan rockrose | Cistus creticus | shrub | #5d6b48 | .3-.9 | 1.1 | S.18 R.08 F.06 T.05 | aegean! levant medwest:.2 | bloom=#bd6aa2@3-6 e=0-1000 slope=58
-tree heath | Erica arborea | broom | #45582f | .9-2.6 | .9 | S.09 F.05 | medwest:.8 iberia:.4 laurel! canary:.4 aegean:.3 cantabria:.4 | bloom=#dcdad2@2-5 e=0-1700
+tree heath | Erica arborea | broom | #45582f | .9-2.6 | .9 | S.09 F.05 | medwest:.8 iberia:.4 aegean:.3 cantabria:.4 | bloom=#dcdad2@2-5 e=0-1700
+Canary tree heath | Erica canariensis | broom | #45582f | .9-2.6 | .9 | S.09 F.05 | canary:.4 | bloom=#dcdad2@2-5 e=0-1700
+Azores heather | Erica azorica | broom | #45582f | .9-2.6 | .9 | S.09 F.05 | laurel! | bloom=#dcdad2@2-5 e=0-1700
 strawberry tree | Arbutus unedo | sclero | #3d5729 | 1.2-3.2 | .8 | S.04 F.04 | medwest iberia:.7 aegean:.3 cantabria:.3 celtic:.03 | e=0-900
 Mauritanian grass (càrritx) | Ampelodesmos mauritanicus | tussock | #6d7a42 | .8-1.7 | .9 | S.18 R.08 G.03 F.05 T.05 | medwest:1.3! | dry=#94875a slope=62 e=0-1000
 Mediterranean fan palm | Chamaerops humilis | fanpalm | #64794f | .5-1.5 | 1 | R.05 S.07 F.02 | medwest! espart! iberia:.5 argania:.6 | e=0-700 slope=64 lat=34..44
 Balearic St John's wort | Hypericum balearicum | shrub | #4b6330 | .4-1.2 | .9 | S.05 R.06 F.03 | medwest! | bloom=#dcaa1c@4-8 e=0-1200 slope=64 lat=38.5..40.2 lon=1.1..4.4
 tree spurge | Euphorbia dendroides | cushion | #6a8440 | .5-1.6 | 1 | R.09 S.07 | medwest! aegean:.5 | bloom=#c0bc3a@2-5 dry=#9a5a38 e=0-600 slope=66
-Phoenician juniper | Juniperus phoenicea | sclero | #42543a | .8-2.8 | .8 | R.05 S.05 F.02 A.02 | medwest:.7 aegean:.5 espart:.5 argania:.3 levant:.3 medmont:.3 | e=0-1200 slope=64
+Phoenician juniper | Juniperus phoenicea | sclero | #42543a | .8-2.8 | .8 | R.05 S.05 F.02 A.02 | medwest:.7 espart:.5 medmont:.3 | e=0-1200 slope=64
+Phoenician juniper | Juniperus turbinata | sclero | #42543a | .8-2.8 | .8 | R.05 S.05 F.02 A.02 | aegean:.5 argania:.3 levant:.3 | e=0-1200 slope=64
 Spanish broom | Spartium junceum | broom | #50682f | .9-2.4 | .9 | S.06 R.03 G.002 | medwest! aegean:.5 levant:.4 balkans:.4 iberia:.5 | bloom=#e0b416@4-7 e=0-1100
 curry plant | Helichrysum stoechas | everlasting | #cdae34/#7e8874 | .15-.4 | 1 | R.16 S.14 A.09 T.1 | medwest iberia:.7 espart aegean:.5 | m=4-7 size=.03
 French lavender | Lavandula stoechas | lavender | #6c7a62 | .3-.8 | 1 | S.16 F.05 R.05 T.04 | iberia! medwest:.7 aegean:.6 | bloom=#7a4c9c@3-6 e=0-1000
@@ -380,7 +397,9 @@ crown daisy | Glebionis coronaria | disc | #e0b01c | .3-.8 | 1 | G.22 T.25 C.1 |
 crown anemone | Anemone coronaria | poppy | #c23a48 | .1-.35 | 1 | G.2 S.12 T.12 | levant! aegean medwest:.4 | m=1-4 size=.055 eye=#20182c
 bear's breech | Acanthus mollis | foxglove | #cfc2cf/#3f5a28 | .6-1.2 | 1 | F.05 G.02 S.03 | medwest:.6 aegean:.4 canary:.3 | m=5-7 size=.05 nat
 tree mallow | Malva arborea | broadshrub | #5c7442 | .7-2 | .7 | R.02 G.01 T.02 | medwest aegean celtic:.1 | sea bloom=#b0609c@3-7
-sea squill | Drimia maritima | spike | #dcdad4 | .7-1.4 | 1 | R.05 S.06 G.05 A.02 | aegean! levant! medwest iberia | m=8-10 size=.018
+sea squill | Drimia maritima | spike | #dcdad4 | .7-1.4 | 1 | R.05 S.06 G.05 A.02 | medwest iberia | m=8-10 size=.018
+sea squill | Drimia aphylla | spike | #dcdad4 | .7-1.4 | 1 | R.05 S.06 G.05 A.02 | levant! | m=8-10 size=.018
+sea squill | Drimia numidica | spike | #dcdad4 | .7-1.4 | 1 | R.05 S.06 G.05 A.02 | aegean! | m=8-10 size=.018
 rock samphire | Crithmum maritimum | cushion | #6d8260 | .15-.4 | 1 | R.10 A.02 | medwest aegean:.8 celtic:.3 atlheath:.5 iberia:.6 espart:.7 cantabria:.7 | sea bloom=#cfcf9a@6-9 slope=75
 prickly thrift | Acantholimon echinus | cushion | #7a8468 | .1-.3 | 1.3 | S.4 R.22 T.2 G.10 | medmont anatolia! levant:.2 caucalp:.1 | bloom=#cf8fb0@6-8 e=900-3200 slope=60
 goat's thorn | Astragalus angustifolius | cushion | #6f7a5c | .15-.45 | 1.2 | S.35 R.15 G.10 T.12 | medmont aegean:.2 balkans:.1 anatolia:.5 | bloom=#cfc2cc@5-7 e=900-2600 slope=60
@@ -396,9 +415,9 @@ Canary bush houseleek | Aeonium arboreum | rosette | #66863f | .3-.8 | .8 | R.05
 Teide white broom | Spartocytisus supranubius | broom | #6d7a52 | .7-2.2 | 1.1 | S.05 T.03 R.03 V.02 | teide! canary:.1 | bloom=#dedad2@4-6 e=1800-3000
 Teide wallflower | Erysimum scoparium | aster | #b08fc0 | .3-.7 | 1 | T.05 S.05 R.05 V.04 | teide | m=4-7 size=.014
 tower of jewels | Echium wildpretii | spike | #c03a34/#8a9886 | 1.2-2.6 | 1 | T.006 R.006 S.006 V.005 | teide! | m=5-6 size=.05 e=1600-2900
-Teide marguerite | Argyranthemum teneriffae | disc | #dedede | .2-.5 | 1 | T.12 R.10 V.08 S.08 | teide | m=5-8 size=.03 eye=#c79a20
+Teide marguerite | Argyranthemum tenerifae | disc | #dedede | .2-.5 | 1 | T.12 R.10 V.08 S.08 | teide | m=5-8 size=.03 eye=#c79a20
 rough bugloss | Echium strictum | spike | #8a80c8 | .5-1.3 | 1 | S.05 R.04 F.02 | canary | m=2-6 size=.02
-Canary bellflower | Canarina canariensis | bell | #d07a35 | .4-1 | 1 | F.05 | canary:.5 laurel:.3 | m=11-4 size=.05
+Canary bellflower | Canarina canariensis | bell | #d07a35 | .4-1 | 1 | F.05 | canary:.5 | m=11-4 size=.05
 hydrangea | Hydrangea macrophylla | broadshrub | #4c6e2e | .8-1.8 | 1 | S.05 F.02 G.004 | laurel! japan:.4 | bloom=#7d90cc@6-9 bare
 ginger lily | Hedychium gardnerianum | broad | #4f7a30 | .8-1.7 | 1 | F.10 S.05 | laurel:.6 hawaiiwet:.35 nznorth:.05 | bloom=#dcc048@7-10 nat
 laurel-forest fern | Woodwardia radicans | fern | #4a6e2a | .6-1.3 | 1.1 | F.18 | laurel canary:.3 | 
@@ -409,7 +428,8 @@ Christ's thorn | Paliurus spina-christi | shrub | #52682f | .9-2.6 | 1 | S.12 R.
 oriental hornbeam | Carpinus orientalis | shrub | #4e6a2e | 1.4-3.4 | .8 | F.05 S.06 | transcauc:.8 balkans:.4 caucasus:.3 | aut=#a8823a bare e=200-1400 slope=60
 Iberian spiraea | Spiraea hypericifolia | shrub | #55693c | .4-1.1 | 1 | S.18 G.012 F.03 R.03 | transcauc! pontic! tianshan:.6 mongolia:.3 | bloom=#dedede@4-5 bare slope=58
 dwarf Russian almond | Prunus tenella | shrub | #55703a | .5-1.3 | .9 | S.08 G.006 | transcauc:.4 pontic! | bloom=#d089a8@4-5 bare
-fragrant wormwood | Artemisia lerchiana | cushion | #838a78 | .15-.4 | 1 | G.12 T.25 S.25 | transcauc! turan:.6 pontic:.5 | dry=#8f8a72
+fragrant wormwood | Artemisia lercheana | cushion | #838a78 | .15-.4 | 1 | G.12 T.25 S.25 | turan:.6 pontic:.5 | dry=#8f8a72
+fragrant wormwood | Artemisia fragrans | cushion | #838a78 | .15-.4 | 1 | G.12 T.25 S.25 | transcauc! | dry=#8f8a72
 Pallas's buckthorn | Rhamnus pallasii | shrub | #55643a | .5-1.6 | 1 | S.07 R.05 | transcauc:.7 | bare slope=62
 yellow azalea | Rhododendron luteum | broadshrub | #557430 | 1-2.6 | .9 | F.05 S.07 | caucasus! | bloom=#dfb92a@5-6 aut=#b85a28 bare e=0-2200
 Pontic rhododendron | Rhododendron ponticum | broadshrub | #35502a | 1.2-3.2 | 1 | F.10 S.06 | caucasus! celtic:.12 | bloom=#a878bc@5-6 e=0-1900
@@ -425,17 +445,20 @@ woodland sage | Salvia nemorosa | spike | #6a4fa8 | .3-.7 | 1 | G.16 S.08 | tran
 steppe mullein | Verbascum speciosum | goldenrod | #dcb732 | .8-1.7 | 1 | G.02 T.03 S.03 | transcauc balkans pontic:.4 anatolia:.7 medmont:.4 | m=6-8 size=.09
 Turkish wartycabbage | Bunias orientalis | goldenrod | #dcc02a | .5-1 | 1 | G.08 T.08 | transcauc pontic:.5 caucasus:.5 | m=5-7 size=.08
 Russian peashrub | Caragana frutex | shrub | #5a7038 | .5-1.6 | .9 | S.12 G.006 | pontic! tianshan:.5 | bloom=#dcb62c@5-6 bare
-hoary wormwood | Artemisia austriaca | cushion | #81887a | .12-.35 | 1.1 | G.16 T.16 S.1 | pontic tianshan:.5 anatolia:.4 | 
+steppe sagewort | Artemisia repens | cushion | #81887a | .12-.35 | 1.1 | G.16 T.16 S.1 | pontic | 
+steppe wormwood | Artemisia sieberi | cushion | #81887a | .12-.35 | 1.1 | G.16 T.16 S.1 | anatolia:.4 arabia:.3 | 
+Lessing's wormwood | Artemisia sublessingiana | cushion | #81887a | .12-.35 | 1.1 | G.16 T.16 S.1 | tianshan:.5 | 
 steppe tulip | Tulipa suaveolens | tulip | #c8341f | .12-.3 | 1 | G.2 T.08 S.08 | pontic! transcauc:.3 turan:.3 | m=4-5 size=.05
 pheasant's eye | Adonis vernalis | disc | #e2bc1a | .12-.35 | 1 | G.16 S.05 | pontic europe:.05 | m=3-5 size=.06
 steppe peony | Paeonia tenuifolia | poppy | #a81f2c | .2-.4 | 1 | G.08 S.05 | pontic:.6 transcauc:.3 | m=5-5 size=.08 eye=#d0a828
 blue flax | Linum perenne | disc | #7f96dc | .3-.6 | 1 | G.15 | pontic tianshan:.5 europe:.05 mongolia:.3 | m=5-7 size=.028
-Siberian statice | Limonium gmelinii | umbel | #8f82b8 | .3-.7 | 1 | G.05 T.08 | pontic turan:.6 transcauc:.4 | m=7-9 size=.09
+Siberian statice | Limonium gmelini | umbel | #8f82b8 | .3-.7 | 1 | G.05 T.08 | pontic turan:.6 transcauc:.4 | m=7-9 size=.09
 white saxaul | Haloxylon persicum | broom | #7a805f | 1-3 | 1 | A.030 S.03 T.01 | turan! | lon=48..100
 sand acacia | Ammodendron conollyi | broom | #8d9785 | 1-2.6 | .9 | A.012 S.01 | turan:.5 | bloom=#6a4a90@4-5
 calligonum | Calligonum caput-medusae | broom | #6f7648 | .8-2.2 | 1 | A.030 S.02 | turan gobi:.4 arabia:.1 | bloom=#c07a6a@4-6 bare
-white wormwood | Artemisia herba-alba | cushion | #868b7a | .15-.4 | 1 | S.30 T.20 G.12 R.06 V.03 | northsahara! levant:.6 espart:.4 argania:.3 turan:.8 anatolia:.8 medmont:.4 arabia:.3 | 
-camelthorn | Alhagi maurorum | gorse | #66773f | .3-.8 | 1 | T.08 A.06 S.06 G.03 | turan arabia:.5 nile:.5 anatolia:.2 northsahara:.3 transcauc:.3 | bare
+white wormwood | Artemisia herba-alba | cushion | #868b7a | .15-.4 | 1 | S.30 T.20 G.12 R.06 V.03 | northsahara! levant:.6 espart:.4 argania:.3 medmont:.4 | 
+camelthorn | Alhagi maurorum | gorse | #66773f | .3-.8 | 1 | T.08 A.06 S.06 G.03 | turan arabia:.5 anatolia:.2 transcauc:.3 | bare
+Greek camelthorn | Alhagi graecorum | gorse | #66773f | .3-.8 | 1 | T.08 A.06 S.06 G.03 | nile:.5 northsahara:.3 | bare
 tamarisk | Tamarix ramosissima | broom | #6a7b56 | 1-3.2 | .9 | V.05 T.02 S.02 A.02 | turan gobi! transcauc:.8 tianshan:.3 anatolia:.4 | wet=.5-80 bloom=#cd9ab0@5-8 bare
 red tulip of Turkestan | Tulipa greigii | tulip | #cb3a1c | .15-.35 | 1 | G.16 S.05 T.08 | tianshan! turan:.5 | m=3-5 size=.06
 Tatar lily | Ixiolirion tataricum | iris | #6c68bc | .2-.4 | 1 | T.12 G.10 A.05 | turan tianshan:.4 anatolia:.3 levant:.1 | m=3-5 size=.03
@@ -564,8 +587,9 @@ African wild sage | Lantana viburnoides | shrub | #546a38 | .5-1.4 | 1 | S.07 F.
 whistling thorn | Vachellia drepanolobium | gorse | #6a7548 | .9-3 | .8 | G.012 S.05 | eastafrica! horn:.6 | bare
 leleshwa | Tarchonanthus camphoratus | saltbush | #7d887a | 1-3 | .9 | S.09 G.006 | eastafrica! horn:.6 kalahari:.6 bushveld:.2 highveld:.2 karoo:.3 | 
 white raisin bush | Grewia bicolor | shrub | #5f7044 | .9-2.6 | 1 | S.09 G.008 F.05 | eastafrica! horn! bushveld! sahel:.4 kalahari:.4 miombo:.3 indiadry:.1 | bloom=#d8bb34@1-4 bare
-candelabra euphorbia | Euphorbia candelabrum | ocotillo | #56703e | 1.6-5 | 1.4 | S.004 R.005 G.001 | eastafrica:.6 horn:.4 | 
-East African wild sisal | Dracaena ehrenbergii | rosette | #61754c | .5-1.3 | .9 | S.04 F.07 R.03 T.01 | horn! eastafrica:.5 escarpment:.3 | 
+candelabra euphorbia | Euphorbia candelabrum | ocotillo | #56703e | 1.6-5 | 1.4 | S.004 R.005 G.001 | eastafrica:.6 | 
+candelabra tree | Euphorbia ingens | ocotillo | #56703e | 1.6-5 | 1.4 | S.004 R.005 G.001 | horn:.4 | 
+East African wild sisal | Dracaena hanningtonii | rosette | #61754c | .5-1.3 | .9 | S.04 F.07 R.03 T.01 | horn! eastafrica:.5 escarpment:.3 | 
 lion's ear | Leonotis nepetifolia | spike | #d4702a | .7-1.8 | 1 | G.03 S.05 T.04 | eastafrica! horn:.5 sudan:.4 miombo:.4 indiadry:.1 | m=3-8 size=.05
 fireball lily | Scadoxus multiflorus | clover | #cf3224 | .25-.5 | 1 | G.03 F.05 S.03 | eastafrica! miombo sudan:.6 horn guinea:.2 | m=10-4 size=.16
 yellow commelina | Commelina africana | clover | #dcb930 | .1-.3 | 1 | G.12 S.1 F.08 | eastafrica bushveld highveld:.6 miombo | m=3-9 size=.02
@@ -592,7 +616,8 @@ Namib pencil bush | Arthraerua leubnitziae | cushion | #7f8a6c | .25-.7 | 1 | V.
 nara melon | Acanthosicyos horridus | gorse | #6e8850 | .6-1.4 | 1.6 | A.008 V.002 | namib! | 
 dune bushman grass | Stipagrostis sabulicola | tussock | #8c8c62 | .6-1.5 | .8 | A.025 | namib! | dry=#a39c70 slope=42
 Damara milk bush | Euphorbia damarana | ocotillo | #7a8a60 | .7-2 | 1.8 | R.010 V.008 S.015 | namib! karoo:.2 kalahari:.1 | 
-Bushman's candle | Monsonia herrei | poppy | #d8a8bc | .1-.3 | 1 | V.03 R.03 T.02 | namib succkaroo:.4 karoo:.3 | m=1-6 size=.035
+Bushman's candle | Monsonia herrei | poppy | #d8a8bc | .1-.3 | 1 | V.03 R.03 T.02 | succkaroo:.4 karoo:.3 | m=1-6 size=.035
+Bushman's candle | Sarcocaulon marlothii | poppy | #d8a8bc | .1-.3 | 1 | V.03 R.03 T.02 | namib | m=1-6 size=.035
 three-thorn | Rhigozum trichotomum | gorse | #6c7650 | .4-1.2 | 1 | S.16 G.05 T.04 A.01 | karoo! kalahari:.7 | bloom=#dcdac8@3-6 bare
 ankerkaroo | Pentzia incana | cushion | #7a816c | .15-.5 | 1 | S.4 G.22 T.10 R.06 | karoo! succkaroo:.3 renoster:.2 albany:.1 | bloom=#d8b634@3-6
 bitterbos | Chrysocoma ciliata | cushion | #56693c | .2-.6 | 1 | S.16 G.10 T.05 | karoo succkaroo:.3 renoster:.3 | bloom=#dcb828@2-6
@@ -612,7 +637,8 @@ Cape thatching reed | Thamnochortus insignis | tussock | #7a8350 | .7-1.7 | .8 |
 renosterbos | Dicerothamnus rhinocerotis | saltbush | #6d7666 | .5-1.6 | .9 | S.35 G.06 R.05 T.03 | renoster! fynbos:.15 karoo:.2 succkaroo:.2 | 
 bietou | Osteospermum moniliferum | shrub | #55713a | .7-2 | 1.1 | S.08 A.05 R.02 G.006 | fynbos:.6 albany:.5 natal:.3 aucoast:.25 aueast:.4 | bloom=#dfb41e@11-6 e=0-600
 arum lily | Zantedeschia aethiopica | tulip | #dedede/#456a2a | .4-1 | 1 | G.05 S.02 | fynbos! renoster natal:.6 highveld:.3 nznorth:.05 canary:.05 laurel:.3 | wet=.4-30 m=2-7 size=.09
-African lily | Agapanthus africanus | lily | #5f78c8 | .3-.7 | 1 | R.05 S.05 G.02 | fynbos! natal:.5 highveld:.4 laurel:.3 | m=6-9 size=.09
+African lily | Agapanthus africanus | lily | #5f78c8 | .3-.7 | 1 | R.05 S.05 G.02 | fynbos! natal:.5 highveld:.4 | m=6-9 size=.09
+African lily | Agapanthus praecox | lily | #5f78c8 | .3-.7 | 1 | R.05 S.05 G.02 | laurel:.3 | m=6-9 size=.09
 Cape watsonia | Watsonia borbonica | lily | #c97a9c | .6-1.4 | 1 | S.05 G.04 R.02 | fynbos! renoster:.4 | m=3-7 size=.05
 sour fig | Carpobrotus edulis | clover | #dcc870/#66803e | .06-.15 | 1 | A.12 R.06 S.05 | fynbos renoster:.3 albany:.4 medwest:.4 iberia:.7 chaparral:.5 redwood:.4 aucoast:.1 kwongan:.2 atlheath:.2 | sea m=2-5 size=.07 eye=#d0b44a
 spekboom | Portulacaria afra | shrub | #6a8a48 | .9-2.6 | 1 | S.22 R.08 F.05 G.012 | albany! | bloom=#c89ab8@4-8 slope=64
@@ -621,7 +647,7 @@ crane flower | Strelitzia reginae | iris | #d9791a | .8-1.4 | 1 | S.04 F.02 R.02
 wild dagga | Leonotis leonurus | spike | #d56a1e | .8-1.8 | 1 | S.05 G.02 | albany highveld:.6 natal! bushveld:.2 | m=5-12 size=.05
 oldwood scrub | Leucosidea sericea | shrub | #64785a | 1-3 | .9 | S.10 G.004 F.05 | highveld! | e=1000-2700
 Drakensberg everlasting bush | Helichrysum splendidum | cushion | #7d8770 | .4-1.2 | 1 | S.12 G.012 R.04 | highveld! afmont:.2 afalp:.4 | bloom=#dcb62a@5-9 slope=60
-Drakensberg protea | Protea caffra | protea | #687a58 | 1-3 | .9 | S.025 G.004 R.01 | highveld! | bloom=#d4a4a8@5-8 e=900-2200 slope=58
+Drakensberg protea | Protea afra | protea | #687a58 | 1-3 | .9 | S.025 G.004 R.01 | highveld! | bloom=#d4a4a8@5-8 e=900-2200 slope=58
 red-hot poker | Kniphofia caulescens | spike | #d4602c | .4-1.1 | 1 | G.05 S.04 | highveld! | m=7-10 size=.06
 Drakensberg watsonia | Watsonia densiflora | lily | #cc6f92 | .5-1.1 | 1 | G.05 S.03 | highveld! natal:.6 | m=5-8 size=.045
 cosmos | Cosmos bipinnatus | disc | #cf8cb4 | .5-1.2 | 1 | G.05 C.05 T.08 | highveld! mexico! madrean zacaton:.5 | m=8-11 size=.065 eye=#d0a020
@@ -646,11 +672,12 @@ forskohlii coleus | Coleus barbatus | spike | #6a68c0 | .4-1.2 | 1 | S.06 R.05 F
 wild ginger | Aframomum angustifolium | broad | #4f7a30 | 1-2.8 | .9 | F.12 S.05 | guinea! madagwet:.5 | 
 forest arrowroot | Marantochloa purpurea | broad | #467030 | .8-2 | 1 | F.14 | guinea! | 
 elephant grass | Cenchrus purpureus | bamboo | #6b8a40 | 1.5-3.4 | 1.1 | S.12 G.02 | guinea! sudan:.3 eastafrica:.1 afmont:.2 | 
-lantana | Lantana camara | shrub | #4d6e30 | .6-2 | 1 | S.14 F.02 G.006 | guinea:.4 indiawet! indiadry! indochina:.6 seasia:.4 hawaiidry:.7 hawaiiwet:.4 natal:.4 pacific:.6 neodry! antilles! neowet:.3 madagwet madagdry:.3 topend:.2 aueast:.3 wettropics:.5 galapagos:.2 shola:.6 stormisles:.4 himwest:.3 bushveld:.2 atlantica:.5 | bloom=#d27a3a@1-12 nat
+lantana | Lantana camara | shrub | #4d6e30 | .6-2 | 1 | S.14 F.02 G.006 | guinea:.4 indiawet! indiadry! indochina:.6 seasia:.4 hawaiidry:.7 hawaiiwet:.4 pacific:.6 neodry! antilles! neowet:.3 topend:.2 aueast:.3 wettropics:.5 galapagos:.2 shola:.6 himwest:.3 atlantica:.5 | bloom=#d27a3a@1-12 nat
+lantana | Lantana x strigocamara | shrub | #4d6e30 | .6-2 | 1 | S.14 F.02 G.006 | natal:.4 madagwet madagdry:.3 stormisles:.4 bushveld:.2 | bloom=#d27a3a@1-12 nat
 Siam weed | Chromolaena odorata | shrub | #587c38 | .7-2.2 | 1 | S.18 F.02 G.006 | guinea! indochina! seasia:.7 indiawet:.6 neowet:.5 | bloom=#cfc6da@11-2
 African spiral ginger | Costus afer | lily | #ddd4da | .8-2 | 1 | F.09 | guinea! | m=1-12 size=.06
 busy lizzie | Impatiens walleriana | clover | #cf4a7c | .2-.5 | 1 | F.16 G.02 | natal:.3 eastafrica:.1 afmont:.7 neocloud! atlantica! hawaiiwet:.5 madagwet:.6 indiawet:.2 laurel:.2 | m=1-12 size=.035 nat
-coat buttons | Tridax procumbens | disc | #dedcc0 | .15-.4 | 1 | G.10 T.12 | guinea sudan:.6 indiadry! indochina! seasia indiawet neodry! antilles madagdry:.6 thar:.4 topend:.4 mitchell:.05 sahel:.3 pacific hawaiidry:.5 stormisles | m=1-12 size=.018 eye=#c9a020
+coat buttons | Tridax procumbens | disc | #dedcc0 | .15-.4 | 1 | G.10 T.12 | guinea sudan:.6 indiadry! indochina! seasia indiawet neodry! antilles madagdry:.6 thar:.4 topend:.4 mitchell:.05 sahel:.3 pacific hawaiidry:.5 | m=1-12 size=.018 eye=#c9a020
 
 # ---- Madagascar
 traveller's palm shoots | Ravenala madagascariensis | broad | #4a7332 | 1.6-4 | 1 | F.03 S.04 G.004 | madagwet! | e=0-1000
@@ -679,11 +706,13 @@ hairy smithia | Smithia hirsuta | clover | #dfb71e | .1-.35 | 1 | G.5 | indiawet
 pauciflora dayflower | Murdannia pauciflora | clover | #8c7ecc | .1-.3 | 1 | G.2 F.05 | indiawet indochina:.7 | m=7-11 size=.02
 flame of the forest scrub | Butea monosperma | broadshrub | #5c7842 | 1.2-3.2 | .8 | S.04 G.004 F.02 | indiadry! | bloom=#d65a1c@2-4 bare
 wild jujube | Ziziphus nummularia | gorse | #6f7f55 | .6-2 | 1 | S.10 G.012 T.02 R.02 | indiadry! thar! arabia:.05 | 
-karonda | Carissa spinarum | sclero | #4a6632 | .8-2.4 | 1 | S.09 F.06 R.02 | indiadry! indiawet:.3 escarpment:.5 afmont:.3 indochina:.3 eastafrica:.4 topend:.1 | bloom=#dedede@3-6
+karonda | Carissa spinarum | sclero | #4a6632 | .8-2.4 | 1 | S.09 F.06 R.02 | indiadry! indiawet:.3 escarpment:.5 afmont:.3 indochina:.3 eastafrica:.4 | bloom=#dedede@3-6
+conkerberry | Carissa lanceolata | sclero | #4a6632 | .8-2.4 | 1 | S.09 F.06 R.02 | topend:.1 | bloom=#dedede@3-6
 Indian spurge tree | Euphorbia neriifolia | ocotillo | #5f7e42 | .9-2.8 | 1.3 | R.03 S.02 | indiadry | slope=70
 Indian bamboo | Dendrocalamus strictus | bamboo | #6a7f3c | 2-4 | 1.2 | F.05 S.03 | indiadry! himwest:.05 indochina:.5 | 
 crown flower | Calotropis gigantea | broadshrub | #788a72 | .9-2.6 | .9 | S.02 T.008 G.004 | indiadry indochina:.3 | bloom=#b49ac4@1-12
-Mexican prickly poppy | Argemone mexicana | poppy | #dfc02c/#7f9484 | .3-.8 | 1 | T.10 G.03 S.05 C.03 | indiadry thar mexico! chihuahua:.2 sahel:.2 hawaiidry:.1 stormisles | m=1-5 size=.055
+Mexican prickly poppy | Argemone mexicana | poppy | #dfc02c/#7f9484 | .3-.8 | 1 | T.10 G.03 S.05 C.03 | indiadry thar mexico! sahel:.2 hawaiidry:.1 stormisles | m=1-5 size=.055
+golden prickly poppy | Argemone aenea | poppy | #dfc02c/#7f9484 | .3-.8 | 1 | T.10 G.03 S.05 C.03 | chihuahua:.2 | m=1-5 size=.055
 phog | Calligonum polygonoides | broom | #7a8058 | .7-2 | 1.1 | A.025 S.03 | thar! | bloom=#c98a7c@2-4
 desert cotton | Aerva javanica | cushion | #8c927f | .3-1 | .9 | S.10 T.04 A.03 G.02 | thar! arabia:.6 sahel:.6 sahara:.3 horn:.3 socotra:.6 | bloom=#dedace@10-4
 kair | Capparis decidua | broom | #6a7d4c | .9-2.6 | 1 | S.05 T.006 R.01 | thar! sahel:.2 arabia:.1 | bloom=#cc4a3a@2-4
@@ -701,7 +730,8 @@ wild gardenia | Gardenia obtusifolia | shrub | #56743a | .8-2.4 | .9 | F.05 S.05
 Philippine ground orchid | Spathoglottis plicata | lily | #b45aa4 | .3-.8 | 1 | G.05 S.04 F.02 | seasia! papua! pacific! hawaiiwet! malesmont:.6 wettropics:.3 | m=1-12 size=.035
 Malayan balsam | Impatiens platypetala | clover | #cf6aa0 | .2-.5 | 1 | F.12 G.03 | seasia malesmont! | m=1-12 size=.035
 Low's rhododendron | Rhododendron lowii | broadshrub | #4b6636 | 1-3 | .9 | S.08 F.04 | malesmont! malesalp:.6 | bloom=#deb24a@1-12 e=1800-3700 lat=4..8
-Javanese edelweiss | Anaphalis javanica | cushion | #8c9782 | .5-2 | .9 | S.12 G.014 T.03 V.03 | malesmont! malesalp:.6 | bloom=#dcd8c4@4-9 e=1700-3500 lat=-10..4
+Javanese edelweiss | Anaphalis javanica | cushion | #8c9782 | .5-2 | .9 | S.12 G.014 T.03 V.03 | malesmont! | bloom=#dcd8c4@4-9 e=1700-3500 lat=-10..4
+Papuan everlasting | Anaphalis hellwigii | cushion | #8c9782 | .5-2 | .9 | S.12 G.014 T.03 V.03 | malesalp:.6 | bloom=#dcd8c4@4-9 e=1700-3500 lat=-10..4
 mountain tea tree | Leptospermum recurvum | sclero | #66745a | .4-1.8 | 1 | S.18 R.05 | malesalp! malesmont:.3 | bloom=#dedede@1-12 e=2400-4000 lat=4..8
 Papuan rhododendron | Rhododendron macgregoriae | sclero | #4e6a38 | .8-2.4 | .9 | S.09 F.03 | malesalp:.5 malesmont:.5 | bloom=#db8a2c@1-12 lon=130..152 e=800-3400
 Papuan alpine tree fern | Cyathea atrox | yucca | #56743a | 1.2-3 | 1 | G.012 S.02 | malesalp! | lon=130..152 e=2700-3800
@@ -710,12 +740,15 @@ highland potentilla | Potentilla borneensis | clover | #dfbc26 | .04-.12 | 1 | G
 caracas rattlebox | Crotalaria micans | spike | #dcb422 | .6-1.6 | 1 | G.05 S.07 T.04 | papua malesmont:.4 | m=1-12 size=.024
 sea hibiscus | Talipariti tiliaceum | broadshrub | #54783a | 1.2-3.4 | 1 | S.05 F.03 A.01 | pacific! seasia:.4 papua:.5 madagwet:.2 | sea bloom=#dcc340@1-12
 beach naupaka | Scaevola taccada | shrub | #67904a | .7-2.2 | 1.2 | A.08 S.10 R.03 G.006 | pacific! hawaiidry! hawaiiwet! seasia! papua madagwet:.5 madagdry:.5 topend:.4 wettropics:.7 indiawet:.4 | sea bloom=#dedade@1-12
-beach morning glory | Ipomoea pes-caprae | clover | #b45aa4/#5e8a3c | .08-.2 | 1 | A.25 G.03 | pacific! seasia! papua! hawaiidry! hawaiiwet! indiawet! antilles! neodry! neowet! florida! topend wettropics! guinea! madagwet! madagdry! atlantica! restinga! aueast:.5 natal! eastafrica horn indochina! southeast:.5 stormisles | sea m=1-12 size=.05 lat=-35..35
-red mangrove | Rhizophora mangle | mangrove | #4a6a32 | 1.5-4 | 1 | F.12 S.12 | neowet! antilles! florida! neodry! guinea! atlantica galapagos! restinga pacific:.2 | tide
-stilt mangrove | Rhizophora stylosa | mangrove | #4c6c34 | 1.5-4 | 1 | F.12 S.12 | seasia! papua! indochina! wettropics! topend! pacific:.6 indiawet! indiadry madagwet! madagdry! eastafrica! horn! arabia:.5 natal chinasouth:.5 | tide
+beach morning glory | Ipomoea pes-caprae | clover | #b45aa4/#5e8a3c | .08-.2 | 1 | A.25 G.03 | pacific! seasia! papua! hawaiidry! hawaiiwet! indiawet! antilles! neodry! neowet! florida! topend wettropics! guinea! madagwet! madagdry! atlantica! restinga! aueast:.5 natal! eastafrica horn indochina! southeast:.5 | sea m=1-12 size=.05 lat=-35..35
+red mangrove | Rhizophora mangle | mangrove | #4a6a32 | 1.5-4 | 1 | F.12 S.12 | neowet! antilles! florida! neodry! guinea! atlantica galapagos! restinga | tide
+Samoan mangrove | Rhizophora samoensis | mangrove | #4a6a32 | 1.5-4 | 1 | F.12 S.12 | pacific:.2 | tide
+stilt mangrove | Rhizophora stylosa | mangrove | #4c6c34 | 1.5-4 | 1 | F.12 S.12 | seasia! papua! indochina! wettropics! topend! pacific:.6 indiawet! indiadry chinasouth:.5 | tide
+loop-root mangrove | Rhizophora mucronata | mangrove | #4c6c34 | 1.5-4 | 1 | F.12 S.12 | madagwet! madagdry! eastafrica! horn! arabia:.5 natal seasia! indochina! indiawet! indiadry | tide
 
 # ---- Australia
-coast beard-heath | Leucopogon parviflorus | sclero | #4e6334 | .7-2.2 | 1.1 | S.20 G.05 F.09 R.03 A.02 | aucoast! tasmania:.6 kwongan:.4 aueast:.4 | sea bloom=#dedcd2@2-6 slope=58
+coast beard-heath | Leucopogon parviflorus | sclero | #4e6334 | .7-2.2 | 1.1 | S.20 G.05 F.09 R.03 A.02 | tasmania:.6 | sea bloom=#dedcd2@2-6 slope=58
+spike beard-heath | Leucopogon australis | sclero | #4e6334 | .7-2.2 | 1.1 | S.20 G.05 F.09 R.03 A.02 | aucoast! aueast:.4 | sea bloom=#dedcd2@2-6 slope=58
 cushion bush | Leucophyta brownii | saltbush | #9ba595 | .25-.75 | 1 | R.12 S.12 G.06 T.05 | aucoast! tasmania:.6 kwongan:.3 mallee:.3 | sea bloom=#cfc88a@6-9 slope=68
 coast daisy-bush | Olearia axillaris | saltbush | #818d76 | .6-1.8 | 1 | S.14 G.045 A.03 R.03 | aucoast! kwongan! tasmania:.3 mallee:.4 aueast:.1 | sea slope=56
 coast tussock grass | Poa poiformis | tussock | #7c875e | .3-.75 | .8 | G.45 S.35 R.10 A.03 | aucoast! tasmania! | sea dry=#8f8a62 slope=60
@@ -735,16 +768,19 @@ Sydney golden wattle | Acacia longifolia | shrub | #5c7440 | 1-3.2 | .9 | S.05 F
 soft tree fern | Dicksonia antarctica | yucca | #4d7030 | 1.2-3.6 | 1.3 | F.05 | aueast:.4 tasmania! aucoast:.45 | e=0-1100
 waratah | Telopea speciosissima | protea | #4e6a36 | .9-2.6 | .8 | F.02 S.025 | aueast:.4 | bloom=#c22434@3-5 lat=-35..-31.5
 flannel flower | Actinotus helianthi | disc | #dcdccc/#8a9880 | .2-.6 | 1 | S.10 R.08 F.05 G.04 | aueast! | m=3-7 size=.055 eye=#a8b890
-blue flax-lily | Dianella caerulea | iris | #6a78c8 | .3-.7 | 1 | F.12 S.08 G.03 | aueast! aucoast:.8 tasmania:.4 | m=2-6 size=.02
+blue flax-lily | Dianella caerulea | iris | #6a78c8 | .3-.7 | 1 | F.12 S.08 G.03 | aueast! aucoast:.8 | m=2-6 size=.02
+Tasman flax-lily | Dianella tasmanica | iris | #6a78c8 | .3-.7 | 1 | F.12 S.08 G.03 | tasmania:.4 aucoast:.5 | m=2-6 size=.02
 Christmas bells | Blandfordia nobilis | bell | #d05a24 | .3-.7 | 1 | S.05 G.05 | aueast | m=6-8 size=.03
 chocolate lily | Arthropodium strictum | lily | #a88cc8 | .2-.6 | 1 | G.16 F.10 S.06 | auwoodland! aucoast tasmania:.5 | m=3-6 size=.022
 yellow buttons | Chrysocephalum apiculatum | everlasting | #ddb01f/#8a957c | .1-.4 | 1 | G.22 S.12 F.08 T.08 | auwoodland! aucoast:.7 mallee! aualp:.4 aueast:.5 mulga:.4 | m=3-8 size=.022
-billy buttons | Craspedia aurea | clover | #dfb21c | .15-.45 | 1 | G.2 S.05 | aualp! tasalp:.6 auwoodland:.4 | m=5-8 size=.028
-silver snow daisy | Celmisia astelifolia | disc | #dedede/#8f9a88 | .1-.35 | 1 | G.35 S.18 R.05 | aualp! tasalp! | m=6-8 size=.05 eye=#cfa21e
-alpine mint bush | Prostanthera cuneata | sclero | #4a6338 | .3-1.1 | 1.1 | S.22 G.012 R.03 | aualp! tasalp:.3 | bloom=#d9d2e0@6-8 
+billy buttons | Craspedia gracilis | clover | #dfb21c | .15-.45 | 1 | G.2 S.05 | aualp! tasalp:.6 | m=5-8 size=.028
+variable billy buttons | Craspedia variabilis | clover | #dfb21c | .15-.45 | 1 | G.2 S.05 | auwoodland:.4 | m=3-6 size=.026
+silver snow daisy | Celmisia asteliifolia | disc | #dedede/#8f9a88 | .1-.35 | 1 | G.35 S.18 R.05 | aualp! tasalp! | m=6-8 size=.05 eye=#cfa21e
+alpine mint bush | Prostanthera cuneata | sclero | #4a6338 | .3-1.1 | 1.1 | S.22 G.012 R.03 | aualp! | bloom=#d9d2e0@6-8
 yellow kunzea | Kunzea muelleri | sclero | #5d6f46 | .15-.7 | 1.2 | S.35 G.05 R.03 | aualp! | bloom=#dcc84a@6-8
-alpine podocarp | Podocarpus lawrencei | krummholz | #475e40 | .3-1.2 | 1.1 | R.10 S.08 | aualp! tasalp:.7 | slope=68
-alpine pepper | Tasmannia xerophila | sclero | #48633a | .8-2.4 | .9 | F.10 S.09 | aualp tasalp:.3 | 
+alpine podocarp | Podocarpus lawrencii | krummholz | #475e40 | .3-1.2 | 1.1 | R.10 S.08 | aualp! tasalp:.7 | slope=68
+alpine pepper | Tasmannia xerophila | sclero | #48633a | .8-2.4 | .9 | F.10 S.09 | aualp | 
+mountain pepper | Tasmannia lanceolata | sclero | #48633a | .8-2.4 | .9 | F.10 S.09 | tasalp:.3 | 
 candle heath | Richea continentis | spike | #dcdab8 | .3-.9 | 1 | G.05 S.05 | aualp | wet=.3-30 m=6-8 size=.03
 scoparia | Richea scoparia | gorse | #5a6f40 | .5-1.6 | 1 | S.22 G.012 F.05 | tasalp! | bloom=#c0483a@6-8
 pandani | Richea pandanifolia | yucca | #4d6a38 | 1.4-4 | 1.1 | F.04 S.05 | tasmania:.7 tasalp:.7 | e=500-1300
@@ -768,7 +804,7 @@ parrot bush | Banksia sessilis | sclero | #5c7644 | .9-2.8 | .8 | S.12 F.06 R.03
 zamia | Macrozamia riedlei | fern | #45682f | .7-1.8 | 1 | F.09 S.04 | kwongan | 
 red and green kangaroo paw | Anigozanthos manglesii | lily | #a83a2a/#5e7a40 | .5-1.1 | 1 | S.09 F.06 G.06 A.03 | kwongan! | m=2-5 size=.045
 pink everlasting | Rhodanthe chlorocephala | everlasting | #d8a4ba | .15-.4 | 1 | G.9 T.9 S.4 A.2 | kwongan! mulga! mallee:.3 | m=1-4 size=.045 eye=#5a3a24
-blue leschenaultia | Lechenaultia biloba | clover | #3f7fd0 | .2-.5 | 1 | F.12 S.14 G.06 | kwongan! | m=2-5 size=.03
+blue leschenaultia | Leschenaultia biloba | clover | #3f7fd0 | .2-.5 | 1 | F.12 S.14 G.06 | kwongan! | m=2-5 size=.03
 cowslip orchid | Caladenia flava | lily | #dfc636 | .1-.25 | 1 | F.12 S.08 | kwongan | m=1-5 size=.04
 soft spinifex | Triodia pungens | hummock | #7f8c55 | .25-.7 | 1.2 | S.30 A.22 T.24 G.24 R.14 V.10 F.10 | spinifex! topend:.15 | dry=#a09a5c lat=-27..-12 slope=58
 lobed spinifex | Triodia basedowii | hummock | #868a58 | .25-.7 | 1.1 | S.30 A.25 T.24 G.24 R.10 V.10 F.10 | spinifex! mulga:.15 | dry=#a69c62 slope=58
@@ -806,7 +842,8 @@ red tussock | Chionochloa rubra | tussock | #a0803f | .7-1.4 | 1 | G.22 S.12 | n
 golden speargrass | Aciphylla aurea | rosette | #9b9440 | .4-1 | 1 | G.03 S.03 R.03 V.01 | nztussock! nzalp! | e=300-1700 slope=60
 matagouri | Discaria toumatou | gorse | #5d5d44 | .7-2.6 | .9 | S.09 G.014 V.03 T.02 | nztussock! | e=50-1100
 harakeke flax | Phormium tenax | rosette | #5f7a48 | 1.1-2.6 | .8 | S.06 G.018 F.01 A.01 | nznorth! nzsouth! nztussock:.4 | bloom=#9a3a24@5-7 e=0-1000
-toetoe | Austroderia richardii | tussock | #86905e | 1.1-2.6 | .8 | S.05 G.015 V.015 | nzsouth! nznorth:.7 nztussock:.4 | wet=.5-80 e=0-900
+toetoe | Austroderia richardii | tussock | #86905e | 1.1-2.6 | .8 | S.05 G.015 V.015 | nzsouth! nztussock:.4 | wet=.5-80 e=0-900
+toetoe | Austroderia fulvida | tussock | #86905e | 1.1-2.6 | .8 | S.05 G.015 V.015 | nznorth:.7 | wet=.5-80 e=0-900
 mingimingi | Coprosma propinqua | shrub | #565b38 | .7-2.4 | 1 | S.10 G.008 F.03 | nzsouth! nztussock! nznorth:.5 | 
 hebe | Veronica salicifolia | sclero | #587c3e | .8-2.4 | 1 | S.09 F.03 R.03 G.005 | nzsouth! nznorth:.4 nztussock:.3 | bloom=#d6cfe0@7-9
 mountain flax | Phormium cookianum | rosette | #6a8450 | .6-1.5 | 1 | S.07 R.04 G.02 | nzalp:.7 nznorth:.5 nzsouth:.4 | bloom=#c9b548@5-7 slope=70
@@ -836,7 +873,6 @@ fountain grass | Cenchrus setaceus | tussock | #9a9468 | .5-1 | .9 | G.22 S.18 R
 white ginger | Hedychium coronarium | broad | #4f7c34 | .8-1.8 | 1 | F.08 S.04 G.003 | hawaiiwet:.6 pacific neocloud:.3 atlantica! neowet:.2 madagwet:.3 | bloom=#dedede@6-11 nat
 ti plant | Cordyline fruticosa | broad | #4a7434 | .8-2.6 | .8 | F.07 S.04 | pacific! hawaiiwet papua! seasia:.3 | 
 red hibiscus | Hibiscus rosa-sinensis | broadshrub | #446c2e | .9-2.6 | .9 | S.04 F.01 | pacific! | bloom=#c8283a@1-12
-toromiro | Sophora toromiro | shrub | #5d7448 | .8-2.4 | .9 | S.03 G.002 | rapanui:.1 | bloom=#dcb92e@3-7
 guava | Psidium guajava | shrub | #59733c | .9-2.8 | .9 | S.10 G.008 F.03 | rapanui! pacific:.4 galapagos:.4 hawaiiwet:.4 neodry:.4 stormisles! madagwet:.4 neowet:.4 atlantica:.3 | nat e=0-1500
 beach pea | Vigna marina | clover | #dfc42e | .08-.25 | 1 | A.16 S.04 | pacific hawaiidry:.7 papua:.7 seasia:.5 topend:.3 | sea m=1-12 size=.02
 
@@ -854,7 +890,7 @@ tejocote | Crataegus mexicana | shrub | #55703a | 1.2-3.2 | .8 | S.05 F.03 G.003
 willow ragwort | Barkleyanthus salicifolius | shrub | #67824a | .9-2.6 | .9 | S.10 F.04 G.012 T.03 | madrean! mexico:.7 zacaton:.4 | bloom=#dfb626@10-4 e=1200-3400
 Texas madrone | Arbutus xalapensis | sclero | #4d6636 | 1.2-3.2 | .8 | S.05 F.04 | madrean | e=1500-3000
 bracken of the Americas | Pteridium caudatum | bracken | #5a7a36 | .6-1.8 | 1 | S.22 F.09 G.015 | neocloud madrean! neowet:.3 antilles:.05 cerrado:.05 | 
-Mexican sunflower | Tithonia tubiformis | aster | #df9a1c | .8-2 | 1 | T.08 G.05 S.05 C.03 | mexico! madrean neodry:.4 | m=7-11 size=.075 eye=#b07a14
+Mexican sunflower | Tithonia tubaeformis | aster | #df9a1c | .8-2 | 1 | T.08 G.05 S.05 C.03 | mexico! madrean neodry:.4 | m=7-11 size=.075 eye=#b07a14
 pineapple sage | Salvia elegans | spike | #c62a28 | .5-1.4 | 1 | F.08 S.06 | madrean! zacaton:.3 | m=8-2 size=.028
 Mexican lupine | Lupinus montanus | lupine | #6a66b4 | .4-1 | 1 | G.14 F.09 S.08 | zacaton! madrean:.5 | m=6-11 size=.018 e=2800-4200
 snow ragwort | Senecio procumbens | disc | #dfb422 | .05-.2 | 1 | G.12 T.09 V.08 R.05 | zacaton | m=6-11 size=.035
@@ -862,12 +898,14 @@ mountain thistle | Eryngium proteiflorum | thistle | #a8b0c0 | .4-1 | 1 | G.04 R
 alpine Mexican juniper | Juniperus monticola | krummholz | #435a3c | .5-1.6 | 1 | S.12 R.04 G.008 | zacaton! | e=3000-4600 slope=60
 bullhorn acacia | Vachellia collinsii | gorse | #5f7a3c | 1.2-3 | .8 | S.06 F.04 G.005 | neodry! | lat=7..23 bare
 pinguin, wild pineapple | Bromelia pinguin | rosette | #5a7a3c | .6-1.4 | 1 | F.10 S.07 G.004 | neodry! antilles! | bloom=#c04a4a@5-8
-sage rose | Turnera ulmifolia | poppy | #dfbd2a | .3-.8 | 1 | S.08 G.05 T.05 R.03 | neodry antilles! restinga:.6 caatinga:.6 | m=1-12 size=.045
+sage rose | Turnera ulmifolia | poppy | #dfbd2a | .3-.8 | 1 | S.08 G.05 T.05 R.03 | neodry antilles! | m=1-12 size=.045
+white alder | Turnera subulata | poppy | #dfbd2a | .3-.8 | 1 | S.08 G.05 T.05 R.03 | restinga:.6 caatinga:.6 | m=1-12 size=.045
 croton scrub | Croton niveus | shrub | #6a7c4e | .8-2.4 | .9 | S.14 F.05 G.006 R.02 | neodry antilles:.6 | bare
 Turk's cap cactus | Melocactus intortus | barrel | #5a7448 | .2-.7 | .9 | R.02 S.015 T.006 | antilles! | bloom=#b83a4a@1-12 slope=66
 pipe organ cactus | Pilosocereus royenii | saguaro | #64806c | 1.2-4.5 | 1.4 | R.010 S.010 | antilles! | slope=66
 Caribbean agave | Agave karatto | rosette | #688058 | .7-1.5 | 1 | R.03 S.03 G.003 | antilles! | bloom=#dcb82c@1-5 slope=66
-sea grape scrub | Coccoloba uvifera | broadshrub | #567a3c | .9-3 | 1.1 | A.05 S.07 R.02 | antilles! neodry:.6 neowet:.4 florida! restinga:.05 | sea
+sea grape scrub | Coccoloba uvifera | broadshrub | #567a3c | .9-3 | 1.1 | A.05 S.07 R.02 | antilles! neodry:.6 neowet:.4 florida! | sea
+pau-de-estalador | Coccoloba alnifolia | broadshrub | #567a3c | .9-3 | 1.1 | A.05 S.07 R.02 | restinga:.05 | sea
 frangipani | Plumeria alba | broadshrub | #55783a | 1-3 | .7 | R.02 S.02 | antilles | bloom=#dedede@4-10 bare
 heliconia | Heliconia latispatha | broad | #4e7e34 | 1.2-3.4 | .9 | F.09 S.07 G.005 | neowet! neocloud:.5 | bloom=#d2562a@1-12 e=0-1600
 hot lips | Palicourea elata | shrub | #4c7434 | .7-2.2 | .9 | F.10 S.04 | neowet! neocloud:.6 | bloom=#c42a2c@11-6 e=0-1500
@@ -889,7 +927,8 @@ romerillo | Hypericum laricifolium | broom | #55693a | .4-1.6 | .9 | S.16 G.02 F
 páramo tussock | Calamagrostis effusa | tussock | #96905c | .4-1 | 1 | G.35 S.22 | paramo! | 
 achupalla | Puya hamata | rosette | #7f8a68 | .6-1.6 | 1 | G.012 S.018 R.008 | paramo! puna:.15 | e=2900-4400
 páramo gentian | Gentianella cerastioides | tulip | #a070bc | .04-.14 | 1 | G.16 S.06 R.04 | paramo! | m=1-12 size=.024
-Andean lupine | Lupinus alopecuroides | lupine | #7f7cb0/#8a9684 | .5-1.4 | 1 | G.03 V.02 S.03 T.03 | paramo! puna:.2 | m=1-12 size=.018 e=3600-4700
+Andean lupine | Lupinus alopecuroides | lupine | #7f7cb0/#8a9684 | .5-1.4 | 1 | G.03 V.02 S.03 T.03 | paramo! | m=1-12 size=.018 e=3600-4700
+Andean lupine | Lupinus andicola | lupine | #7f7cb0/#8a9684 | .5-1.4 | 1 | G.03 V.02 S.03 T.03 | puna:.2 | m=1-12 size=.018 e=3600-4700
 werneria | Rockhausenia pygmaea | disc | #dedede | .03-.08 | 1 | G.2 | paramo puna:.6 | m=1-12 size=.025 eye=#cfae24
 ichu grass | Jarava ichu | tussock | #a89f68 | .4-1 | .8 | G.40 S.30 R.06 T.12 | puna! | dry=#b3a66e e=2800-4900
 tola | Parastrephia lepidophylla | broom | #6a7549 | .3-1.2 | 1 | S.28 G.06 T.08 V.03 A.02 | puna! | bloom=#d0b64a@11-3 lat=-28..-14 e=3300-4900
@@ -912,7 +951,8 @@ restinga neoregelia | Neoregelia cruenta | rosette | #6a8a48 | .25-.5 | 1.1 | S.
 beach cactus | Cereus fernambucensis | cholla | #6a8548 | .4-1.4 | 1 | S.05 A.02 R.03 | restinga! atlantica:.1 | sea slope=68
 canela-de-ema | Vellozia squamata | yucca | #69784c | .5-1.8 | .9 | S.10 G.03 R.06 | cerrado! campos! | bloom=#9a78c0@5-9 slope=64
 murici | Byrsonima verbascifolia | broadshrub | #67804a | .6-2 | .9 | S.10 G.02 | cerrado! campos:.5 | bloom=#dfb42a@6-10
-little cerrado palm | Syagrus petraea | fanpalm | #687f50 | .4-1.1 | .8 | S.07 G.03 | cerrado! campos:.3 | 
+little cerrado palm | Syagrus petraea | fanpalm | #687f50 | .4-1.1 | .8 | S.07 G.03 | cerrado! | 
+acumã palm | Syagrus flexuosa | fanpalm | #687f50 | .4-1.1 | .8 | S.07 G.03 | campos:.3 | 
 lobeira, wolf apple | Solanum lycocarpum | broadshrub | #728568 | .9-2.8 | .9 | S.03 G.006 T.008 | cerrado! | bloom=#8468b8@1-12
 chaparro | Curatella americana | broadshrub | #6d7f4c | 1.2-3 | .9 | S.05 G.008 | cerrado neodry:.1 | 
 sempre-viva | Paepalanthus chiquitensis | clover | #dcdacc | .3-.9 | 1 | G.12 S.09 R.03 | cerrado! campos! | m=8-2 size=.07
@@ -1000,23 +1040,26 @@ alpine gold | Hulsea algida | disc | #dfb422 | .1-.35 | 1 | R.07 V.08 T.05 | sie
 oceanspray | Holodiscus discolor | shrub | #5d7048 | .4-1.8 | .9 | R.05 S.06 F.02 | sierralp:.6 sierra:.4 pnw:.5 arizona:.2 | bloom=#d8d2b8@6-8 bare slope=64
 brinco-de-princesa fuchsia | Fuchsia regia | shrub | #4c6c38 | .7-2.2 | .8 | F.05 S.04 | araucaria:.8 atlantica:.2 | bloom=#c02c50@8-4
 red hippeastrum | Hippeastrum petiolatum | lily | #cc4a22 | .25-.6 | 1 | G.04 S.05 | chaco! pampas:.3 araucaria:.4 | m=3-6 size=.09
-Argentine blue-eyed grass | Sisyrinchium platense | iris | #7478c4 | .1-.35 | 1 | G.14 | pampas! araucaria chaco:.4 campos:.3 | m=2-6 size=.018
-macela everlasting | Achyrocline satureioides | everlasting | #d8cc8a | .3-.8 | 1 | G.08 S.09 T.05 | pampas! araucaria campos:.6 atlantica:.3 cerrado:.2 | m=7-11 size=.04
+Argentine blue-eyed grass | Sisyrinchium platense | iris | #7478c4 | .1-.35 | 1 | G.14 | pampas! araucaria chaco:.4 | m=2-6 size=.018
+blue-eyed grass | Sisyrinchium vaginatum | iris | #7478c4 | .1-.35 | 1 | G.14 | campos:.3 | m=2-6 size=.018
+macela everlasting | Achyrocline saturejoides | everlasting | #d8cc8a | .3-.8 | 1 | G.08 S.09 T.05 | pampas! araucaria campos:.6 atlantica:.3 cerrado:.2 | m=7-11 size=.04
 blue daze | Evolvulus glomeratus | clover | #5f7fd6 | .08-.3 | 1 | S.12 T.10 G.08 R.05 | caatinga! cerrado campos chaco:.6 restinga:.6 neodry:.3 | m=1-12 size=.022
 sand melocactus | Melocactus violaceus | barrel | #64804c | .12-.35 | 1 | A.03 S.03 | restinga! | bloom=#c0405a@1-12
 bay bean | Canavalia rosea | clover | #b86aac | .08-.3 | 1 | A.12 S.05 | restinga! pacific:.6 antilles:.6 neodry:.5 guinea:.5 madagdry:.4 | sea m=1-12 size=.025
 grahamia | Grahamia bracteata | poppy | #dcc8cc | .15-.5 | 1 | T.05 S.05 V.03 | monte! | m=3-7 size=.035
 Jameson's rain lily | Habranthus jamesonii | lily | #d8b8c4 | .12-.3 | 1 | T.06 S.05 G.05 | monte! chaco:.3 | m=4-7 size=.05
-Patagonian evening primrose | Oenothera odorata | poppy | #dfcf4a | .2-.7 | 1 | V.06 T.06 G.05 S.04 | patagonia! monte valdivia:.5 matorral:.4 andes:.3 | m=4-8 size=.05
+Patagonian evening primrose | Oenothera odorata | poppy | #dfcf4a | .2-.7 | 1 | V.06 T.06 G.05 S.04 | patagonia! monte valdivia:.5 andes:.3 | m=4-8 size=.05
+Chilean evening primrose | Oenothera picensis | poppy | #dfcf4a | .2-.7 | 1 | V.06 T.06 G.05 S.04 | matorral:.4 | m=4-8 size=.05
 blue perezia | Perezia recurvata | disc | #7f98d8 | .04-.15 | 1 | G.08 R.06 V.06 S.05 | andes! patagonia:.8 | m=5-7 size=.03
 red ourisia | Ourisia ruellioides | foxglove | #cc3a2c | .1-.3 | 1 | R.05 S.03 | valdivia andes | wet=.2-20 m=5-7 size=.03
 copihue | Lapageria rosea | bell | #c4294c | .6-1.6 | 1 | F.05 | valdivia! | m=8-12 size=.045 lat=-42..-33
 lily of the Incas | Alstroemeria pelegrina | lily | #d59ab4 | .2-.5 | 1 | R.05 S.05 | matorral | sea m=3-6 size=.05
-añañuca | Rhodophiala bagnoldii | lily | #dfb62c | .2-.45 | 1 | T.05 A.05 S.05 | atacama! matorral:.2 | m=1-4 size=.06
+añañuca | Rhodophiala bagnoldii | lily | #dfb62c | .2-.45 | 1 | T.05 A.05 S.05 | matorral:.2 | m=1-4 size=.06
+añañuca | Zephyranthes ananuca | lily | #dfb62c | .2-.45 | 1 | T.05 A.05 S.05 | atacama! | m=1-4 size=.06
 stemless calandrinia | Calandrinia acaulis | clover | #dcb8d0 | .02-.06 | 1 | G.12 T.05 | paramo:.7 puna:.7 | m=1-12 size=.035
 páramo paintbrush | Castilleja fissifolia | paintbrush | #cf4a2c | .15-.5 | 1 | G.08 S.08 | paramo! | m=1-12
 Galápagos cotton | Gossypium darwinii | poppy | #dfd050 | .7-2 | 1 | S.04 T.02 R.015 | galapagos! | m=1-12 size=.07
-sea purslane | Sesuvium portulacastrum | clover | #c484ac/#6d8a44 | .05-.15 | 1 | A.10 R.04 | galapagos! antilles! pacific:.5 seasia:.4 indiawet:.4 stormisles! florida:.5 guinea:.4 | sea m=1-12 size=.014
+sea purslane | Sesuvium portulacastrum | clover | #c484ac/#6d8a44 | .05-.15 | 1 | A.10 R.04 | galapagos! antilles! pacific:.5 seasia:.4 indiawet:.4 florida:.5 guinea:.4 | sea m=1-12 size=.014
 field marigold | Calendula arvensis | disc | #e0951c | .08-.25 | 1 | G.35 T.3 S.1 | argania! medwest:.6 levant! iberia:.6 espart aegean:.6 northsahara:.5 nile:.3 | m=12-5 size=.026 eye=#c07a14
 Cupid's dart | Catananche caerulea | disc | #6f86d0 | .3-.6 | 1 | G.09 S.07 T.05 | medmont! iberia:.5 medwest:.2 | m=5-8 size=.04 eye=#3a3a78
 mountain peony | Paeonia broteri | poppy | #c04a7c | .3-.6 | 1 | F.05 S.05 G.03 | medmont! iberia:.4 | m=4-6 size=.1 lon=-10..5
@@ -1025,7 +1068,7 @@ Teide catmint | Nepeta teydea | spike | #8a7cc4 | .4-1 | 1 | T.05 V.04 S.05 | te
 Teide flixweed | Descurainia bourgaeana | cushion | #7c8a52 | .3-.9 | 1 | T.06 S.08 V.04 R.03 | teide! | bloom=#dcc22c@4-7 dry=#9a8658 e=1600-3000
 codeso | Adenocarpus viscosus | shrub | #6f7c50 | .5-1.8 | 1 | S.09 T.03 F.05 R.03 | teide! canary:.4 | bloom=#dcab22@4-7 e=1000-2700
 alpine aster | Aster alpinus | disc | #8a7cc8 | .06-.25 | 1 | G.16 R.08 | tianalp! altaialp! alpalp! caucalp:.7 mongolia | m=6-8 size=.045 eye=#d4a21c
-rock willow | Salix arctica petraea | dwarf | #5a6c40 | .1-.5 | 1.1 | G.10 S.35 | tianalp | aut=#b8982c bare
+Karelin's willow | Salix karelinii | dwarf | #5a6c40 | .1-.5 | 1.1 | G.10 S.35 | tianalp | aut=#b8982c bare
 golden sea lavender | Limonium aureum | umbel | #dcb42c | .1-.35 | 1 | V.09 T.09 G.05 | gobi! mongolia:.3 turan:.2 tibet:.1 | m=6-8 size=.05
 Gobi cancer root | Cistanche deserticola | spike | #d8cc7a | .2-.6 | 1 | A.02 T.012 | gobi | m=5-6 size=.03
 milk iris | Iris lactea | iris | #9aa4d4 | .2-.45 | 1 | G.12 T.05 V.03 | gobi mongolia! tianshan:.6 tibet:.4 chinanorth:.4 | m=5-6 size=.05
@@ -1039,7 +1082,7 @@ Arabian pavonia | Pavonia arabica | poppy | #d8a8b8 | .2-.6 | 1 | S.06 R.05 T.04
 Persian violet | Exacum affine | clover | #7a68c8 | .15-.4 | 1 | F.06 R.06 G.05 | socotra! | m=10-3 size=.02
 Socotran spurge | Euphorbia arbuscula | ocotillo | #6c7f54 | 1.2-3.5 | 1.5 | S.05 R.03 T.012 | socotra! | slope=62
 karoo dicoma | Dicoma capensis | thistle | #b48ab0 | .05-.2 | 1 | A.05 T.05 S.05 G.04 | kalahari karoo! | m=4-9 size=.03
-bi-coloured gazania | Gazania krebsiana | disc | #dd7a18 | .05-.2 | 1 | G.12 T.10 S.06 V.04 | karoo! kalahari:.6 highveld! succkaroo namib:.1 albany bushveld:.3 fynbos:.3 nztussock:.05 | m=1-6 size=.055 eye=#20140e
+bi-coloured gazania | Gazania krebsiana | disc | #dd7a18 | .05-.2 | 1 | G.12 T.10 S.06 V.04 | karoo! kalahari:.6 highveld! succkaroo namib:.1 albany bushveld:.3 fynbos:.3 | m=1-6 size=.055 eye=#20140e
 hoodia | Hoodia gordonii | barrel | #7c8464 | .3-.8 | 1 | V.012 S.015 T.008 | namib! karoo:.4 kalahari:.3 | bloom=#c89880@2-4
 Madagascar everlasting | Helichrysum cordifolium | everlasting | #dcd8c4 | .2-.7 | 1 | S.09 G.09 R.06 | madagalt! madagwet:.4 | m=1-12 size=.025
 Madagascar ground orchid | Cynorkis fastigiata | bell | #c8a0c4 | .15-.4 | 1 | G.09 F.06 R.05 | madagalt madagwet | m=5-10 size=.02
@@ -1058,12 +1101,12 @@ Tasmanian eyebright | Euphrasia collina | spike | #c9b0d4 | .1-.35 | 1 | G.16 S.
 New Zealand eyebright | Euphrasia cuneata | clover | #dedede | .1-.4 | 1 | S.09 R.07 G.05 V.05 | nzalp! nztussock:.4 nznorth:.3 | m=6-9 size=.016
 North Island edelweiss | Leucogenes leontopodium | everlasting | #dcdcc8 | .05-.15 | 1 | R.10 V.05 G.05 | nzalp | m=5-7 size=.03
 mountain foxglove | Ourisia macrophylla | foxglove | #dedede | .2-.5 | 1 | G.08 F.05 S.04 | nzalp:.8 nznorth:.4 nzsouth:.4 | wet=.3-40 m=4-7 size=.022
-Chilean evening primrose | Oenothera stricta | poppy | #dfcd42 | .2-.7 | 1 | V.06 T.06 G.05 S.05 | hawaiialp! hawaiidry:.3 stormisles:.1 | m=1-12 size=.05 nat e=900-3000
+Chilean evening primrose | Oenothera stricta | poppy | #dfcd42 | .2-.7 | 1 | V.06 T.06 G.05 S.05 | hawaiialp! hawaiidry:.3 | m=1-12 size=.05 nat e=900-3000
 hinahina | Geranium cuneatum | dwarf | #939e8c | .3-.9 | 1 | S.14 R.05 T.04 V.04 G.02 | hawaiialp! | bloom=#dcd4dc@4-9 e=1500-3200
 kukaenene | Coprosma ernodeoides | dwarf | #4a6038 | .05-.2 | 1.6 | V.10 S.2 R.08 T.08 | hawaiialp! | e=1200-2700
 Graham's rattlebox | Crotalaria grahamiana | spike | #dcb21c | .5-1.4 | 1 | S.08 G.03 T.05 | rapanui! | m=1-12 size=.022 nat
 seashore vervain | Verbena litoralis | umbel | #8f7cc4 | .3-.9 | 1 | G.08 T.05 | rapanui! hawaiiwet:.3 pacific:.2 | m=1-12 size=.02 nat
-montbretia | Crocosmia x crocosmiiflora | lily | #d96a1c | .4-.8 | 1 | G.05 S.05 | rapanui laurel:.5 celtic:.2 nznorth:.3 nzsouth:.3 | m=6-9 size=.04 nat
+montbretia | Crocosmia x crocosmiiflora | lily | #d96a1c | .4-.8 | 1 | G.05 S.05 | laurel:.5 celtic:.2 | m=6-9 size=.04 nat
 Kerguelen buttercup | Ranunculus biternatus | clover | #dcc63a | .03-.08 | 1 | G.12 V.04 | subantarctic! | m=4-7 size=.012
-sea cabbage | Senecio candidans | disc | #dfb62c/#a4aea0 | .3-.8 | 1 | A.05 G.02 R.02 | subantarctic! patagonia:.4 valdivia:.2 | sea lat=-56..-45 m=5-8 size=.03
+sea cabbage | Senecio candidans | disc | #dfb62c/#a4aea0 | .3-.8 | 1 | A.05 G.02 R.02 | patagonia:.4 valdivia:.2 | sea lat=-56..-45 m=5-8 size=.03
 """

@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 from photocopy import flora, plants, trees
-from photocopy.sources import ecoregions
+from photocopy.sources import ecoregions, natives
 from photocopy.surface import FOREST, GRASS, ROCK, SAND, SCRUB, SOIL
 
 MIXED = {GRASS: .35, SCRUB: .30, FOREST: .20, SOIL: .10, ROCK: .05}
@@ -24,8 +24,8 @@ PLACES = {
     "Joshua Tree": (33.90, -116.20, 1250, 4, DRY, "Mojave", "Yucca brevifolia; Larrea tridentata", "Carnegiea|Calluna|Picea"),
     "Arches": (38.70, -109.50, 1350, 5, DRY, "Colorado Plateau", "Coleogyne ramosissima; Juniperus osteosperma", "Carnegiea|Larrea|Calluna|Eucalyptus"),
     "Monument Valley": (36.983, -110.112, 1708, 4, DRY, "Colorado Plateau", "Juniperus osteosperma", "Carnegiea|Calluna|Eucalyptus"),
-    "Boulder": (40.00, -105.30, 1800, 7, MIXED, "", "Pinus ponderosa", "Calluna|Erica |Carnegiea|Eucalyptus"),
-    "Loveland Pass": (39.66, -105.88, 3650, 7, MIXED, "Colorado Rockies", "Dryas octopetala; Silene acaulis", "Calluna|Carnegiea|Eucalyptus|Yucca"),
+    "Boulder": (40.00, -105.30, 1800, 7, MIXED, "", "Pinus scopulorum", "Calluna|Erica |Carnegiea|Eucalyptus"),
+    "Loveland Pass": (39.66, -105.88, 3650, 7, MIXED, "Colorado Rockies", "Dryas hookeriana; Silene acaulis", "Calluna|Carnegiea|Eucalyptus|Yucca"),
     "Big Sur": (36.20, -121.70, 150, 5, SHORE, "California|Santa Lucia", "Adenostoma fasciculatum; Eschscholzia californica", "Carnegiea|Calluna|Artemisia tridentata"),
     "Mount Rainier": (46.79, -121.73, 1650, 8, MIXED, "Cascades", "Tsuga mertensiana; Vaccinium", "Eucalyptus|Carnegiea|Calluna"),
     "Smokies": (35.60, -83.50, 1300, 6, MIXED, "Appalachian", "Rhododendron catawbiense", "Eucalyptus|Carnegiea|Artemisia tridentata|Calluna"),
@@ -174,6 +174,52 @@ def test_nobody_to_ask_is_no_trouble():
     assert flora._seen(None) == ({}, {}, 0) and flora.reeds("Nowhere") == flora.reeds("Palearctic")
     out_at_sea = flora.at(0.0, -30.0)
     assert out_at_sea.homes and flora.choose(out_at_sea, 0, 6, MIXED)
+
+
+def _tables():
+    """(species, flora, common name) of every plant, wild tree and ruling grass."""
+    yield from ((q.latin, f, q.name) for q in flora.catalogue() for f in q.floras)
+    yield from ((t.latin, f, t.name) for f, w in flora.woods().items() for part in w.values() for t in part)
+    yield from ((flora.swards()[f.sward]["latin"], f.name, flora.swards()[f.sward]["name"]) for f in flora.floras().values())
+
+
+def test_every_name_is_one_the_published_flora_knows():
+    known = natives.species()
+    assert not ({latin for latin, *_ in _tables()} | {t.latin for T in flora.towns().values() for t in T}) - set(known)
+    assert known["Artemisia tridentata"][1] > {"WYO", "NEV"} and not known["Artemisia tridentata"][3]
+
+
+def test_no_species_stands_in_a_flora_that_kew_has_it_nowhere_in():
+    """Run viewer/tools/natives.py after adding one."""
+    _, grid, names, known = natives._all()
+    _, ny, nx, starts, to, regions = ecoregions._map()
+    eco = np.repeat(np.r_[np.uint16(0), to], np.diff(np.r_[0, starts, ny * nx])).reshape(ny, nx)[::2, ::2]
+    lands = {f: set() for f in flora.floras()}
+    for pair in np.unique(eco.astype(np.int64) * 1000 + grid):
+        r, v = divmod(int(pair), 1000)
+        if r and v:
+            for f, _ in flora._homes()[regions[r - 1].name]:
+                lands[f].add(names[v - 1][0])
+                lands[flora.floras()[f].high].add(names[v - 1][0])
+    wrong = {(latin, f) for latin, f, name in _tables() if not name.startswith("planted ") and not (known[latin][1] | known[latin][2]) & lands[f]}
+    assert not wrong
+
+
+def test_the_published_flora_has_the_last_word():
+    jackson, uinta = flora.at(43.6, -110.7), flora.at(40.7, -110.9)
+    assert natives.name(jackson.lands[0]) == "Wyoming" and jackson.status("Artemisia tridentata") == "native"
+    assert jackson.status("Calluna vulgaris") == "absent" and jackson.status("Bellis imaginaria") == "unlisted"
+    # where a species stops at a border, a cousin native beyond it takes its place, under its own name
+    fell = next(t for t in flora.woods()["tundra"]["land"] if t.latin == "Betula pubescens czerepanovii")
+    near = flora.at(70.0, 100.0).ours(fell)
+    assert near.latin.startswith("Betula ") and near.latin != fell.latin and near.name == "kin of mountain birch"
+    # and nothing that is chosen anywhere is something Kew has nowhere near
+    for lat, lon, elev, month, there, *_ in PLACES.values():
+        p, brush, flowers, _ = _chosen(lat, lon, elev, month, there)
+        wood = [t for part in ("land", "river") for t, _ in flora.trees(p, elev)[part] if not t.planted]
+        asked = [q for q in brush + flowers + wood if q.latin in natives.species()]
+        assert asked and not [q.latin for q in asked if p.status(q.latin) == "absent"]
+    assert uinta.lands[0] == "UTA"
 
 
 def test_a_world_says_what_grows_in_it(world, bundle):
