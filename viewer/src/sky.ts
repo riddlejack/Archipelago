@@ -179,7 +179,7 @@ export class Sky {
     // what a dark sky still holds: airglow, and the town's lamps on its haze
     const y = max(d.y, 0);
     const base = mix(vec3(0.0013, 0.0017, 0.0025), vec3(0.00035, 0.00055, 0.0011), sqrt(y));
-    const town = vec3(0.030, 0.019, 0.010).mul(exp(y.mul(-5))).mul(this.townGlow);
+    const town = vec3(0.025, 0.0185, 0.0125).mul(exp(y.mul(-5))).mul(this.townGlow);
     return base.add(town).mul(this.night);
   }
 
@@ -344,7 +344,7 @@ export class Sky {
     const pall = (mean[0] + mean[1] + mean[2]) / 3;
     for (let c = 0; c < 3; c++) mean[c] = THREE.MathUtils.lerp(mean[c], pall, over * 0.97);
     const g = this.groundColour.value;
-    [g.r, g.g, g.b].forEach((a, c) => this.groundLight.value.setComponent(c, a * (T[c] * SUN * veil * Math.max(0, d.y) / Math.PI + mean[c] * SUN) + [0.011, 0.0068, 0.0036][c] * town));
+    [g.r, g.g, g.b].forEach((a, c) => this.groundLight.value.setComponent(c, a * (T[c] * SUN * veil * Math.max(0, d.y) / Math.PI + mean[c] * SUN) + [0.0034, 0.0024, 0.0015][c] * town));
     this.day.value = Math.min(1.2, E / 17);
     // and with the sun on the horizon a camera is set for the sky, not for the ground
     const low = THREE.MathUtils.smoothstep(d.y, -0.16, -0.04) * (1 - THREE.MathUtils.smoothstep(d.y, 0.05, 0.3));

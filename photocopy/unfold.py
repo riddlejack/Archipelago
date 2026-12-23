@@ -564,13 +564,13 @@ def seen_through(u: dict, P: np.ndarray, slack: float = 1.45, before: bool = Fal
     return inside, inside & ((at > 1 / slack) if before else (at < 1 / slack))
 
 
-def gone(u: dict, trees: np.ndarray, surveyed: bool) -> np.ndarray:
+def gone(u: dict, trees: np.ndarray, surveyed: bool, old: bool = False) -> np.ndarray:
     """Which trees (x, y, z, height, crown radius, …) the photo proves are not there, or would have stood on the photographer."""
     c = u["camera"]
     out = np.zeros(len(trees), bool)
     away = np.hypot(trees[:, 0] - c.x, trees[:, 2] - c.z)
     out |= (away < np.maximum(trees[:, 4] * 0.9, 1.0)) & (trees[:, 1] + trees[:, 3] > c.y - 0.5)
-    near = np.flatnonzero(away < (70 if surveyed else 200))
+    near = np.flatnonzero(away < (1200 if old else 70 if surveyed else 200))  # (in an old photo's day today's woods were not there, however well they are measured)
     if len(near):
         a = np.linspace(0, 2 * np.pi, 9)[:-1]
         ball = np.array([(0, 0.95, 0), (0, 0.7, 0), (0, 0.45, 0)] + [(q * np.cos(t), f, q * np.sin(t)) for f, q in ((0.45, 0.8), (0.65, 0.8), (0.8, 0.6), (0.92, 0.3)) for t in a])

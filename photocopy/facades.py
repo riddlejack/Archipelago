@@ -108,6 +108,8 @@ class Family:
     blind: int = 0  # every how many windows one is bricked up; 0 none
     stripes: bool = False  # string courses of a darker brick
     told: bool = False  # its colours are to be taken as they are
+    head: float = 0.0  # how high over the pavement the top row of windows ends, where a photo shows it (fronts.py)
+    stairhead: bool = True  # boxes and tanks nobody saw may stand on its roof
     arched: int = 0  # the floor, from the top, whose windows have round heads; 0 none
 
 

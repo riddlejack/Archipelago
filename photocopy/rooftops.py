@@ -186,7 +186,7 @@ def _tank(M, c, y, top, r, rng):
 
 def _box_head(j, M, r, rng, d, half, high):
     """A stair head where nobody measured one."""
-    s = r.spot(half[0] * 2, half[1] * 2, 24, gap=.5)
+    s = r.spot(half[0] * 2, half[1] * 2, 24, gap=.5) if j.family.stairhead else None
     if s is None:
         return None
     x, z = s
