@@ -193,7 +193,8 @@ export function tuftMaterial(ring: typeof TUFTS[number], S: Shared, sheet: TuftS
     const col = mix(vHead, mix(vGreen, vStraw.rgb, dead), leafy).mul(mix(own, vec3(dot(own, vec3(0.3, 0.6, 0.1))), pale)).toVar();
     // in the picture its own leaves shade its foot; the neighbours do the rest
     const deep = smoothstep(0.02, 0.62, uv.y).toVar();
-    pAO.assign(mix(float(1), deep.mul(0.75).add(0.25), vUp.w));
+    // (the light of the sky goes in from above and round from blade to blade: under cloud, where there is no other, a sward is as light as the ground it was measured as)
+    pAO.assign(mix(float(1.5), deep.mul(1.45).add(0.45), vUp.w));
     col.mulAssign(mix(float(1), deep.mul(0.74).add(0.45), vUp.w));
     // (a turf too low to be made out is a skin again, as light as the ground it hands over to, and with as much of the sky on it)
     col.mulAssign(mix(vec3(1.38, 1.38, 1.62), vec3(1), smoothstep(1.4, 9, vUV.w)));
