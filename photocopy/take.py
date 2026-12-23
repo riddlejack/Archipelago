@@ -1,0 +1,484 @@
+"""The finished look of a place, for programs that cannot run the viewer's shaders.
+
+The viewer draws walls, windows, kerbs, railings, plants and people with shaders of its own, which no other program has. So
+it is asked what it drew (`viewer/src/take.ts`): a browser opens the world without a window, every corner of everything near
+comes back as numbers, this file says which flat piece goes where on which sheet, and the browser paints the sheets, in plain
+colour with no light on them. What comes out is ordinary: triangles, pictures, bumps, how things shine, and the sky as light.
+`gltf.py` puts it into a .glb.
+
+How fine a piece is painted follows how far it is from where the photo was taken, so the sheets go where a camera will look.
+"""
+
+from __future__ import annotations
+
+import functools
+import http.server
+import json
+import math
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import webbrowser
+from dataclasses import dataclass, field
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+
+import cv2
+import numpy as np
+
+from . import serve
+
+PAGE = 4096
+PAD = 2  # texels left round every piece, so that neighbours do not bleed into it
+SHARP = 0.00055  # radians a texel may cover, seen from the photo's spot: a little under a pixel of a 1080 line picture
+FINEST = 0.004  # metres
+STUFF = ((.85, 0), (.5, 0), (.16, 0), (.35, 1))  # roughness and metal of the plain materials painted things are sorted into
+
+
+class NoBrowser(RuntimeError):
+    pass
+
+
+@dataclass
+class Piece:
+    name: str
+    way: str
+    index: np.ndarray  # corners of one copy, three a triangle
+    corners: int
+    instances: int
+    place: np.ndarray  # by copy and corner
+    facing: np.ndarray
+    colour: np.ndarray | None = None  # linear, and how rough
+    metal: np.ndarray | None = None
+    glow: np.ndarray | None = None  # and how solid
+    keep: np.ndarray | None = None  # triangles worth having, counted through all copies
+    chart: np.ndarray | None = None  # of each of those
+    plan: np.ndarray | None = None  # x, y, sheet and facing, for every corner of every triangle
+
+    @property
+    def triangles(self) -> np.ndarray:
+        """Corner numbers of every triangle of every copy."""
+        return (self.index.reshape(1, -1, 3) + np.arange(self.instances)[:, None, None] * self.corners).reshape(-1, 3)
+
+
+@dataclass
+class Charts:
+    """Flat pieces, a rectangle each."""
+    piece: np.ndarray
+    normal: np.ndarray
+    across: np.ndarray
+    up: np.ndarray
+    low: np.ndarray  # least across and up
+    size: np.ndarray  # metres
+    far: np.ndarray  # metres from the eye
+    cut: np.ndarray
+    texel: np.ndarray = None
+    page: np.ndarray = None
+    at: np.ndarray = None  # texels, the corner of its rectangle, padding left out
+    wide: np.ndarray = None  # texels
+
+
+@dataclass
+class Taken:
+    pieces: list[Piece] = field(default_factory=list)
+    charts: Charts | None = None
+    pages: list[bool] = field(default_factory=list)  # whether each has holes in it
+    sheets: dict[tuple[int, str], np.ndarray] = field(default_factory=dict)
+    ground: list[dict] = field(default_factory=list)
+    sky: np.ndarray | None = None  # light, floats, top row first, north in the middle
+    exposure: float = 1.0
+    eye: np.ndarray = None
+
+
+# ------------------------------------------------------------------------------------------------ which flat piece goes where
+
+def _unit(v):
+    return v / np.maximum(np.linalg.norm(v, axis=-1, keepdims=True), 1e-12)
+
+
+def _groups(tri: np.ndarray, P: np.ndarray, N: np.ndarray) -> np.ndarray:
+    """Triangles that share an edge and lie in one plane, by number."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    k = np.rint(P[tri.ravel()] * 500).astype(np.int64)
+    _, v = np.unique(k[:, 0] * 73856093 ^ k[:, 1] * 19349663 * 4096 ^ k[:, 2] * 83492791 * 64, return_inverse=True)
+    v = v.reshape(-1, 3)
+    e = np.sort(np.concatenate([v[:, [0, 1]], v[:, [1, 2]], v[:, [2, 0]]]), 1)
+    t = np.tile(np.arange(len(tri)), 3)
+    o = np.lexsort((e[:, 1], e[:, 0]))
+    e, t = e[o], t[o]
+    same = (e[1:] == e[:-1]).all(1)
+    a, b = t[:-1][same], t[1:][same]
+    flat = (N[a] * N[b]).sum(1) > 0.9995
+    return connected_components(coo_matrix((np.ones(flat.sum()), (a[flat], b[flat])), (len(tri),) * 2), directed=False)[1]
+
+
+def chart(pieces: list[Piece], eye: np.ndarray, reach: float = 60.0) -> Charts:
+    """Lay every triangle that will be painted flat, joined to those in its own plane."""
+    rows = []
+    for q, p in enumerate(pieces):
+        if p.way == "paint":
+            continue
+        tri = p.triangles
+        a, b, c = (p.place[tri[:, i]] for i in range(3))
+        x = np.cross(b - a, c - a)
+        twice = np.linalg.norm(x, axis=1)
+        d = np.linalg.norm((a + b + c) / 3 - eye, axis=1)
+        good = np.isfinite(twice) & (twice > np.maximum(1e-7, .25 * (.0009 * d) ** 2)) & (np.abs(a).max(1) < 2e5)
+        if p.way == "cut":
+            good &= d < reach
+        p.keep = np.nonzero(good)[0]
+        if not len(p.keep):
+            p.chart = np.zeros(0, int)
+            continue
+        tri, N = tri[good], _unit(x[good])
+        g = _groups(tri, p.place, N)
+        n = g.max() + 1
+        first = np.unique(g, return_index=True)[1]
+        nor = N[first]
+        level = np.abs(nor[:, 1]) > .92
+        across = _unit(np.where(level[:, None], [1.0, 0, 0] - nor * nor[:, :1], np.cross([0, 1.0, 0], nor)))
+        if p.way == "cut":  # leaves and the like lie any way at all: along their own longest side they take least room
+            t = p.place[tri[first]]
+            sides = np.stack([t[:, 1] - t[:, 0], t[:, 2] - t[:, 1], t[:, 0] - t[:, 2]], 1)
+            across = _unit(sides[np.arange(n), np.linalg.norm(sides, axis=2).argmax(1)])
+        up = np.cross(nor, across)
+        u, v = ((p.place[tri] * w[g][:, None]).sum(2) for w in (across, up))
+        lo, hi = np.full((n, 2), np.inf), np.full((n, 2), -np.inf)
+        for i, w in enumerate((u, v)):
+            np.minimum.at(lo[:, i], g, w.min(1))
+            np.maximum.at(hi[:, i], g, w.max(1))
+        # the nearest point of the rectangle to the eye
+        o = (p.place[tri[first, 0]] * nor).sum(1)
+        flat = np.stack([(eye * w).sum(1) for w in (across, up)], 1)
+        off = np.maximum(np.maximum(lo - flat, flat - hi), 0)
+        side = (eye * nor).sum(1) - o
+        far = np.sqrt((off**2).sum(1) + side**2) * np.where((side < 0) & (p.way != "cut"), 2.0, 1.0)  # what faces away is only seen by going round
+        p.chart = g + sum(len(r[0]) for r in rows)
+        rows.append((np.full(n, q), nor, across, up, lo, hi - lo, far, np.full(n, p.way == "cut")))
+    return Charts(*(np.concatenate(c) for c in zip(*rows))) if rows else None
+
+
+def pack(c: Charts, sheets: int = 4, cuts: int = 1, size: int = PAGE) -> list[bool]:
+    """Give every chart its place. Those that would not fit are painted coarser, all alike."""
+    n = len(c.piece)
+    c.texel, c.page, c.at, c.wide = np.zeros(n), np.zeros(n, int), np.zeros((n, 2), int), np.zeros((n, 2), int)
+    pages: list[bool] = []
+    for cut, most in ((False, sheets), (True, cuts)):
+        i = np.nonzero(c.cut == cut)[0]
+        if not len(i):
+            continue
+        coarse = 1.0
+        while True:
+            t = np.maximum(np.maximum(c.far[i] * SHARP, FINEST) * coarse, c.size[i].max(1) / (size - 2 * PAD - 2))
+            w = np.maximum(np.ceil(c.size[i] / t[:, None]).astype(int), 1)
+            done = _shelves(w + 2 * PAD, size, most) if ((w + 2 * PAD).prod(1).sum() < .97 * most * size * size) else None
+            if done is not None:
+                break
+            coarse *= 1.12
+        c.texel[i], c.wide[i], c.at[i] = t, w, done[0] + PAD
+        c.page[i] = done[1] + len(pages)
+        pages += [cut] * (int(done[1].max()) + 1)
+    return pages
+
+
+def _shelves(w: np.ndarray, size: int, most: int):
+    order = np.lexsort((-w[:, 0], -w[:, 1]))
+    at, page = np.zeros_like(w), np.zeros(len(w), int)
+    x = y = high = p = 0
+    for i, (a, b) in zip(order.tolist(), w[order].tolist()):
+        if x + a > size:
+            x, y, high = 0, y + high, 0
+        if y + b > size:
+            x, y, high, p = 0, 0, 0, p + 1
+            if p >= most:
+                return None
+        high = max(high, b)
+        at[i], page[i] = (x, y), p
+        x += a
+    return at, page
+
+
+def _fold(n: np.ndarray) -> np.ndarray:
+    """A direction in one number: which of 1024 by 1024 steps it is on an octahedron laid flat (take.ts unfolds it)."""
+    n = n / np.abs(n).sum(1, keepdims=True)
+    x, z = n[:, 0].copy(), n[:, 2].copy()
+    under = n[:, 1] < 0
+    sx, sz = np.where(x >= 0, 1, -1), np.where(z >= 0, 1, -1)
+    x[under], z[under] = ((1 - np.abs(n[:, 2])) * sx)[under], ((1 - np.abs(n[:, 0])) * sz)[under]
+    a, b = (np.rint((v + 1) / 2 * 1023).astype(int) for v in (x, z))
+    return a + b * 1024
+
+
+def spread(p: Piece, c: Charts, size: int = PAGE) -> np.ndarray:
+    """Where each corner of each kept triangle goes on its sheet, 0 to 1, from the top left."""
+    tri, g = p.triangles[p.keep], p.chart
+    P = p.place[tri]
+    u = ((P * c.across[g][:, None]).sum(2) - c.low[g, :1]) / c.size[g, :1].clip(1e-9)
+    v = 1 - ((P * c.up[g][:, None]).sum(2) - c.low[g, 1:]) / c.size[g, 1:].clip(1e-9)
+    return np.stack([(c.at[g, :1] + u * c.wide[g, :1]) / size, (c.at[g, 1:] + v * c.wide[g, 1:]) / size], 2)
+
+
+def lay(p: Piece, c: Charts, size: int = PAGE) -> np.ndarray:
+    out = np.zeros((p.instances * len(p.index), 4), np.float32)
+    out[:, 2] = -9
+    if len(p.keep):
+        k = (p.keep[:, None] * 3 + [0, 1, 2]).ravel()
+        out[k, :2] = spread(p, c, size).reshape(-1, 2)
+        out[k, 2] = np.repeat(c.page[p.chart], 3)
+        out[k, 3] = np.repeat(_fold(c.normal)[p.chart], 3)
+    return out
+
+
+# ------------------------------------------------------------------------------------------------ what comes back
+
+def finish(t: Taken):
+    """Carry each piece's edge out over its padding, and turn the way things face into bumps on their own piece."""
+    c = t.charts
+    for k, cut in enumerate(t.pages):
+        colour, way, stuff, glow = (t.sheets[k, n] for n in ("colour", "way", "stuff", "glow"))
+        n = len(colour)
+        bump = np.empty((n, n, 3), np.uint8)
+        bump[:] = (128, 128, 255)
+        rough = (c.page == k) & (c.texel < .08) & (c.wide.min(1) > 3)
+        for i in np.nonzero(rough)[0]:
+            (x, y), (w, h) = c.at[i], c.wide[i]
+            s = np.s_[y:y + h, x:x + w]
+            v = way[s][..., :3] / 127.5 - 1
+            q = np.stack([v @ c.across[i], v @ c.up[i], v @ c.normal[i]], -1)
+            q[q[..., 2] < 0] *= -1
+            q[..., 2] = np.maximum(q[..., 2], .2)
+            bump[s] = np.rint(_unit(q) * 127.5 + 127.5)
+        bare = way[..., 3] < 128
+        bump[bare] = (128, 128, 255)
+        near, lab = cv2.distanceTransformWithLabels(bare.astype(np.uint8), cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_PIXEL)
+        src = np.nonzero(~bare)
+        if len(src[0]):
+            of = np.zeros(lab.max() + 1, np.int64)
+            of[lab[src]] = src[0] * n + src[1]
+            fill = np.nonzero(bare & (near < 24))
+            at = of[lab[fill]]
+            for a, b in ((colour, 3), (bump, 3), (stuff, 3), (glow, 3)):
+                a[..., :b][fill] = a[..., :b].reshape(-1, b)[at]
+        t.sheets[k, "bump"] = bump
+        del t.sheets[k, "way"]
+
+
+class _Server(http.server.ThreadingHTTPServer):
+    daemon_threads = True
+
+
+class _Handler(serve.Handler):
+    taken: Taken = None
+    ask: dict = {}
+    want: dict = {}
+    over: threading.Event = None
+    say = staticmethod(lambda *_: None)
+    trouble: list = []
+
+    def _reply(self, body: bytes, kind="application/octet-stream"):
+        self.send_response(200)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        p = urlsplit(self.path).path
+        if p == "/take/ask":
+            return self._reply(json.dumps(self.ask).encode(), "application/json")
+        if p.startswith("/take/plan/"):
+            q = self.taken.pieces[int(p.rsplit("/", 1)[1])]
+            return self._reply(lay(q, self.taken.charts).tobytes())
+        return super().do_GET()
+
+    def do_POST(self):
+        u = urlsplit(self.path)
+        a = {k: v[0] for k, v in parse_qs(u.query).items()}
+        raw = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+        try:
+            out = getattr(self, "take_" + u.path.rsplit("/", 1)[1])(a, raw)
+        except Exception as e:  # the page would only say 500
+            self.trouble.append(e)
+            self.over.set()
+            raise
+        self._reply(out or b"", "application/json" if out else "text/plain")
+
+    def take_trouble(self, a, raw):
+        raise RuntimeError(raw.decode()[:2000])
+
+    def take_piece(self, a, raw):
+        n, copies, tris = int(a["corners"]), int(a["instances"]), int(a["triangles"])
+        m, k = n * copies, tris * 12
+        num = np.frombuffer(raw, np.float32, offset=k).reshape(-1, m, 4)
+        p = Piece(a["name"], a["way"], np.frombuffer(raw, np.uint32, tris * 3).astype(np.int64), n, copies, num[0, :, :3].astype(float), num[1, :, :3])
+        if p.way == "paint":
+            p.metal, p.colour, p.glow = num[1, :, 3], num[2], num[3]
+        self.taken.pieces.append(p)
+        self.say(f"  {p.name}: {tris * copies:,} triangles")
+
+    def take_plan(self, a, raw):
+        t = self.taken
+        t.eye = np.array(json.loads(raw)["eye"])
+        t.charts = chart(t.pieces, t.eye, self.want["reach"])
+        t.pages = pack(t.charts, self.want["sheets"], self.want["cuts"]) if t.charts else []
+        self.say(f"  {len(t.charts.piece) if t.charts else 0:,} flat pieces on {len(t.pages)} sheets")
+        on = [dict(id=i, pages=np.unique(t.charts.page[p.chart]).tolist()) for i, p in enumerate(t.pieces) if p.chart is not None and len(p.chart)]
+        return json.dumps(dict(pages=[dict(cut=c, size=PAGE) for c in t.pages], pieces=on, ground=self.want["ground"], sky=self.want["sky"])).encode()
+
+    def take_sheet(self, a, raw):
+        n = int(a["size"])
+        self.taken.sheets[int(a["page"]), a["part"]] = np.frombuffer(raw, np.uint8).reshape(n, n, 4).copy()
+        if a["part"] == "glow":
+            self.say(f"  sheet {int(a['page']) + 1} of {len(self.taken.pages)}")
+
+    def take_ground(self, a, raw):
+        n, g = int(a["size"]), self.want["ground"][int(a["n"])]
+        if "row" not in g:
+            g["row"] = dict(half=g["half"], cx=g["cx"], cz=g["cz"])
+            self.taken.ground.append(g["row"])
+        # rows come as the page's own pictures do: from the foot up under WebGL
+        im = np.frombuffer(raw, np.uint8).reshape(n, n, 4)
+        g["row"][a["part"]] = im[::-1] if self.ask.get("webgl") else im
+
+    def take_sky(self, a, raw):
+        h = int(a["height"])
+        im = np.frombuffer(raw, np.float32).reshape(h, 2 * h, 4)[..., :3]
+        self.taken.sky, self.taken.exposure = (im[::-1] if self.ask.get("webgl") else im).copy(), float(a["exposure"])
+
+    def take_done(self, a, raw):
+        self.over.set()
+
+
+# ------------------------------------------------------------------------------------------------ a browser to ask
+
+def browser() -> str | None:
+    """A Chrome, or anything built on it, that can be run without a window."""
+    if os.environ.get("CHROME"):
+        return os.environ["CHROME"]
+    for n in ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "chrome", "microsoft-edge", "msedge", "brave-browser"):
+        if f := shutil.which(n):
+            return f
+    home = Path.home()
+    usual = ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/Applications/Chromium.app/Contents/MacOS/Chromium", "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+             "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser", home / "Applications/Google Chrome.app/Contents/MacOS/Google Chrome"]
+    for e in ("PROGRAMFILES", "PROGRAMFILES(X86)", "LOCALAPPDATA"):
+        if os.environ.get(e):
+            usual += [Path(os.environ[e]) / p for p in ("Google/Chrome/Application/chrome.exe", "Microsoft/Edge/Application/msedge.exe")]
+    for root in (os.environ.get("PLAYWRIGHT_BROWSERS_PATH"), "/opt/pw-browsers", home / ".cache/ms-playwright", home / "Library/Caches/ms-playwright"):
+        if root and Path(root).is_dir():
+            usual += sorted(Path(root).glob("chromium*/chrome-*/chrome"), reverse=True) + sorted(Path(root).glob("chromium*/chrome-mac*/*.app/Contents/MacOS/*"), reverse=True)
+    return next((str(p) for p in usual if Path(p).is_file()), None)
+
+
+def take(doc: dict, files: dict[str, bytes], eye=None, ground: list[dict] = (), sheets: int = 4, cuts: int = 1, reach: float = 60.0, sky: int = 1024, patience: float = 1500, say=print) -> Taken:
+    """Open a world (as `export.shareable` hands it over) in a browser and take what it draws."""
+    if not (serve.DIST / "index.html").is_file():
+        raise NoBrowser("the viewer is not built: cd viewer && npm ci && npm run build")
+    gpu = bool(os.environ.get("PHOTOCOPY_GPU"))
+    with tempfile.TemporaryDirectory(prefix="photocopy-") as tmp:
+        world = Path(tmp) / "world"
+        world.mkdir()
+        for n, raw in files.items():
+            (world / n).parent.mkdir(parents=True, exist_ok=True)
+            (world / n).write_bytes(raw)
+        (world / "world.json").write_text(json.dumps(doc), encoding="utf-8")
+        H = type("Handler", (_Handler,), dict(world=world, taken=Taken(), over=threading.Event(), trouble=[], say=staticmethod(say), ask=dict(eye=None if eye is None else [float(v) for v in eye], webgl=not gpu),
+                                              want=dict(ground=[dict(g) for g in ground], sheets=sheets, cuts=cuts, reach=reach, sky=sky)))
+        with _Server(("127.0.0.1", 0), H) as s:
+            threading.Thread(target=s.serve_forever, daemon=True).start()
+            url = f"http://127.0.0.1:{s.server_port}/?world=world/&hold&take{'' if gpu else '&webgl'}"
+            exe, run = browser(), None
+            try:
+                if exe:
+                    soft = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] if sys.platform == "linux" and not Path("/dev/dri").exists() else []
+                    # nothing leaves the machine: every name but this one leads nowhere
+                    run = subprocess.Popen([exe, "--headless=new", "--no-first-run", "--no-default-browser-check", "--disable-extensions", "--disable-background-networking", "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
+                                            f"--user-data-dir={Path(tmp) / 'browser'}", "--window-size=900,600", *soft, *(["--no-sandbox"] if hasattr(os, "geteuid") and os.geteuid() == 0 else []), url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                elif not webbrowser.open(url):
+                    raise NoBrowser("no browser was found to draw the place with; set CHROME to where one is")
+                else:
+                    say("  a page has opened in your browser: leave it in front until this is done")
+                for _ in range(int(patience)):
+                    if H.over.wait(1):
+                        break
+                    if run and run.poll() is not None:
+                        raise NoBrowser("the browser stopped before it was done")
+                else:
+                    raise NoBrowser("the browser took too long")
+            finally:
+                if run and run.poll() is None:
+                    run.terminate()
+                    try:
+                        run.wait(10)
+                    except subprocess.TimeoutExpired:
+                        run.kill()
+                s.shutdown()
+        if H.trouble:
+            raise H.trouble[0]
+    t = H.taken
+    if t.charts:
+        finish(t)
+    return t
+
+
+# ------------------------------------------------------------------------------------------------ painted things
+
+def painted(t: Taken, most: int = 1_500_000, reach: float = 1e9) -> dict[tuple[str, int, bool], tuple[np.ndarray, ...]]:
+    """Every painted thing by its name, what it is made of and whether it shines by itself: places, ways, linear colours, triangles."""
+    rows: dict[tuple[str, int, bool], list] = {}
+    for p in t.pieces:
+        if p.way != "paint":
+            continue
+        tri = p.triangles
+        a, b, c = (p.place[tri[:, i]] for i in range(3))
+        twice = np.linalg.norm(np.cross(b - a, c - a), axis=1)
+        d = np.linalg.norm((a + b + c) / 3 - t.eye, axis=1)
+        good = np.isfinite(twice) & (twice > 1e-9) & (np.abs(a).max(1) < 2e5) & (d < reach) & (p.glow[tri, 3].min(1) > .3)
+        if not good.any():
+            continue
+        tri = tri[good]
+        rough, metal = p.colour[tri, 3].mean(1), p.metal[tri].mean(1)
+        like = np.argmin([np.abs(rough - r) + 1.5 * np.abs(metal - m) for r, m in STUFF], 0)
+        lamp = p.glow[tri, :3].max((1, 2)) * t.exposure > .25
+        for k in np.unique(like * 2 + lamp):
+            rows.setdefault((p.name.split(",")[0], int(k) // 2, bool(k % 2)), []).append((p, tri[like * 2 + lamp == k]))
+    out = {}
+    for key, parts in rows.items():
+        P, N, C, T, n = [], [], [], [], 0
+        for p, tri in parts:
+            use, i = np.unique(tri, return_inverse=True)
+            c = p.glow[use, :3] * t.exposure if key[2] else p.colour[use, :3]
+            rec = np.column_stack([p.place[use], p.facing[use], c]).astype(np.float32)
+            _, first, back = np.unique(np.rint(rec * 2000).astype(np.int32).view(f"V{36}").ravel(), return_index=True, return_inverse=True)
+            P.append(rec[first, :3]); N.append(_unit(rec[first, 3:6]).astype(np.float32)); C.append(rec[first, 6:]); T.append(back.ravel()[i.ravel()].reshape(-1, 3) + n)
+            n += len(first)
+        out[key] = tuple(np.concatenate(v) for v in (P, N, C, T))
+    return out
+
+
+def flat(t: Taken) -> dict[tuple[str, int], tuple[np.ndarray, ...]]:
+    """Every piece painted on a sheet, by its name and the sheet: places, ways, places on the sheet, triangles."""
+    rows: dict[tuple[str, int], list] = {}
+    for p in t.pieces:
+        if p.chart is None or not len(p.chart):
+            continue
+        uv, page = spread(p, t.charts), t.charts.page[p.chart]
+        P = p.place[p.triangles[p.keep]]
+        for k in np.unique(page):
+            m = page == k
+            rows.setdefault((p.name.split(",")[0], int(k)), []).append(np.concatenate([P[m], np.repeat(t.charts.normal[p.chart[m]][:, None], 3, 1), uv[m]], 2).reshape(-1, 8))
+    out = {}
+    for key, r in rows.items():
+        r = np.concatenate(r).astype(np.float32)
+        _, first, back = np.unique(np.column_stack([np.rint(r[:, :3] * 1000), np.rint(r[:, 3:6] * 200), np.rint(r[:, 6:] * 32768)]).astype(np.int32).copy().view(f"V{32}").ravel(), return_index=True, return_inverse=True)
+        out[key] = r[first, :3], r[first, 3:6], r[first, 6:], back.reshape(-1, 3)
+    return out
+
+
+@functools.lru_cache(1)
+def able() -> bool:
+    return bool(browser())
