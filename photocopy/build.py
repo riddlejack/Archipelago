@@ -15,7 +15,7 @@ import numpy as np
 import shapely
 from scipy import ndimage
 
-from . import __version__, bridges, cliffs, close, coast, embank, falls, flora, fronts, geo, infill, kerbside, life, net, paving, plants, quays, relief, solid, stairs, surface, trees, views, water
+from . import __version__, bridges, cliffs, close, coast, embank, falls, flora, fronts, geo, infill, kerbside, life, net, paving, plants, quays, relief, roads, solid, stairs, surface, trees, views, water
 from . import buildings as B
 from .raster import Grid, fill
 from .sources import aurora, canopy, dem, gbif, heights, imagery, lidar, overture, weather
@@ -914,6 +914,7 @@ def _unshade(w: World):
 
 def build(w: World, log=None) -> World:
     log = log or Log()
+    roads.settle(w, log)
     for r, scope in ((0, "near"), (1, "mid")):
         surface.country(w.grids[r], w.data["covers"][r], w.data[scope])
     _houses_off(w)
