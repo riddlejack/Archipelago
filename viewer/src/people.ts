@@ -4,7 +4,8 @@ import * as THREE from 'three/webgpu';
 import { renderGroup, uniform } from './nodes';
 import { ARMS, BONES, FRAMES, IDLES, IDLE_FRAMES, IDLE_SECONDS, TALL, bakePoses, cycleOf, type ArmStyle, type Doable, type IdleStyle } from './person-gait';
 import { buildShapes } from './person-body';
-import { LOOK_TEXELS, contactMaterial, person, personMaterial, type Person } from './person-look';
+import { LOOK_TEXELS, person, type Person } from './person-dress';
+import { contactMaterial, personMaterial } from './person-look';
 import type { Style } from './folk';
 import type { Sky } from './sky';
 
