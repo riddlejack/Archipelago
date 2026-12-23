@@ -86,24 +86,27 @@ def gather(w, log=print) -> int:
         by[p.by] = by.get(p.by, 0) + 1
         if by[p.by] <= 3:
             pick.append(p)
-    own, said, shut = measured(w), {}, 0
+    own, said, shut, why = measured(w), {}, 0, ""
     for p in pick[: 2 * MOST]:
-        if len(said) == MOST or shut == 3:
+        if len(said) == MOST or shut >= 3:
             break
         try:
             im = np.asarray(Image.open(io.BytesIO(commons.glance(p))).convert("RGB"))
-        except (net.Unavailable, OSError):
-            shut += 1
+        except (net.Unavailable, OSError) as e:
+            shut += 3 if "left alone" in str(e) else 1  # asked to wait longer than a build should
+            why = str(e)
             continue
         a = ask(im, parts.kinds(im, close=False), own)
         if a:
             said[p.page] = a | {"by": p.by}
     w.data["witness"] = said
-    if said:
+    if shut >= 3:
+        log(f"others' photos: {why}")
+    if agree(said):
         n = len({a["by"] for a in said.values()})
         w.note("true colours", "surveyed", "Wikimedia Commons", f"what {len(said)} openly licensed photos by {n} people agree on, each with its own edit worked out and taken off")
         log(f"colours checked against {len(said)} photos by {n} people")
-    return len(said)
+    return len(said)  # fewer than three say nothing, but another day there may be more
 
 
 def _middle(v: np.ndarray, m: np.ndarray) -> np.ndarray:

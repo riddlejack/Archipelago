@@ -352,8 +352,8 @@ def _ask_others(w, a) -> None:
     if a.no_others:
         return
     try:
-        if not witness.gather(w):
-            print("  nobody else's photos to check the colours by")
+        if witness.gather(w) < 3:
+            print("  too few photos by others here to check the colours by")
     except Unavailable as e:
         print(f"  colours not checked against others' photos: {e}")
 
