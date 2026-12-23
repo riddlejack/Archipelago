@@ -168,8 +168,9 @@ def _sheet(w, lip, foot, high, kind, ring):
         vy = vy - (9.81 * dt) * (1 - np.minimum(v / 30, 1) ** 2)
         vs = vs * (1 - .25 * dt)
         S2, Y2 = S + vs * dt, Y + vy * dt
-        rock = np.array([np.interp(S2[i], s, H[i]) for i in range(cols)]) + off
-        ahead = np.array([np.interp(S2[i] + .5, s, H[i]) for i in range(cols)]) + off
+        clear = np.clip((S2 - path[0][:, 0]) / 4, .1, 1) * off  # it lies on the brink, and stands clear of the crags below
+        rock = np.array([np.interp(S2[i], s, H[i]) for i in range(cols)]) + clear
+        ahead = np.array([np.interp(S2[i] + .5, s, H[i]) for i in range(cols)]) + clear
         hit = Y2 < rock
         a = np.clip(ahead - rock, -4, .3) / .5
         speed = np.hypot(vs, vy) * (1 - .7 * dt)
@@ -199,6 +200,14 @@ def _sheet(w, lip, foot, high, kind, ring):
         base = lip + n * c[i]
         V[i, :, 0], V[i, :, 2] = base[0] + way[0] * a[:, 0], base[1] + way[1] * a[:, 0]
         V[i, :, 1], V[i, :, 4], V[i, :, 5] = a[:, 1], a[:, 2], a[:, 3]
+    # Strips that struck a ledge have been longer on their way than those beside them. Drawn so, whatever is laid across both is torn to
+    # chevrons; real water drags what falls beside it along. So the seconds go by height, and by strip only gently.
+    if wet.sum() > 2:
+        y = np.linspace(V[wet, :, 1].max(), V[wet, :, 1].min(), 200)
+        T = np.median([np.interp(-y, -np.minimum.accumulate(v[:, 1]), v[:, 4]) for v in V[wet]], 0)
+        T = np.maximum.accumulate(ndimage.gaussian_filter1d(T, 3, mode="nearest"))
+        by = np.interp(-V[..., 1], -y, T)
+        V[..., 4] = np.maximum.accumulate(by + .5 * ndimage.gaussian_filter(V[..., 4] - by, (max(1, 5 / max(wide / (cols - 1), .1)), rows / 8), mode="nearest"), 1).clip(0)
     V[:, -1, 1] -= min(1.5, .05 * drop)  # and into the pool, wherever its surface lies
     # it frays toward its sides, and where a strip has no water
     side = ndimage.distance_transform_edt(np.pad(wet, 1))[1:-1] - 1

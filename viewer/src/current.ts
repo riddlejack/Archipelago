@@ -42,8 +42,8 @@ export class Current {
 
   /** The surface at p (world x and z), where the water runs as `flow` says at any place (metres a second). xy: slope, z: the spread of slopes a pixel
    *  cannot show, w: foam. `gx`, `gy` are how far p moves from pixel to pixel; `stir` shakes it a little, as eddies do; `own` is how white the water is
-   *  of itself, and `lace` what foam is torn into, which is carried along and drawn out. */
-  at(p: N, flow: (at: N) => N, gx: N, gy: N, stir: N, own: N, lace: THREE.Texture, clock: N): N {
+   *  of itself, `felt` how far the waves it stands up into break (0 to 1), and `lace` what foam is torn into, which is carried along and drawn out. */
+  at(p: N, flow: (at: N) => N, gx: N, gy: N, stir: N, own: N, felt: N, lace: THREE.Texture, clock: N): N {
     return Fn(() => {
       // three patches meet about any place (a triangle of a skewed grid), each weighted by how near its middle is
       const q = p.div(PATCH).toVar(), s = q.add(q.x.add(q.y).mul(0.36602540378)).toVar(), i0 = floor(s).toVar(), x0 = q.sub(i0.sub(i0.x.add(i0.y).mul(0.2113248654))).toVar();
@@ -60,7 +60,7 @@ export class Current {
         const t = mix(read(k0), read(min(k0.add(1), SPEEDS.length - 1)), k.sub(k0)).toVar();
         const o = t.xy.sub(0.5).mul(2 * STEEP).toVar(), rms = t.w.mul(STEEP);
         // each patch carries its own foam straight on, so none is ever stretched
-        const f = max(t.z, own).toVar(), torn = float(0).toVar();
+        const f = max(t.z.mul(felt), own).toVar(), torn = float(0).toVar();
         If(f.greaterThan(0.01), () => {
           const out = speed.mul(0.45).add(1).min(2.6), run = at.mul(TILE).sub(vec2(clock.mul(speed).mul(0.8), 0)).toVar(), ga = a.mul(TILE), gb = b.mul(TILE);
           const shred = (size: number, by: number) => { const k = vec2(float(1).div(out.mul(size)), 1 / size); return texture(lace, run.mul(k).add(by)).grad(ga.mul(k), gb.mul(k)); };

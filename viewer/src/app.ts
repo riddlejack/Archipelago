@@ -346,6 +346,14 @@ export class App {
     t.end();
   }
 
+  /** Draw until what is gathered from frame to frame has come to rest (tools/shoot.mjs). */
+  async steady(): Promise<void> {
+    for (let n = this.temporal ? this.temporal.settle : 1; n >= 0; n--) {
+      await new Promise((r) => requestAnimationFrame(r)); // three draws the scene for its later passes once a browser frame
+      this.draw();
+    }
+  }
+
   private posing = false;
 
   /** A picture to keep, at any size: every pixel drawn in full `samples` times over, each time a part of a pixel aside, and the
@@ -382,6 +390,9 @@ export class App {
   draw(): void {
     this.lean();
     const e = this.exposing;
+    // the frame's own way of seeing materials is there once it has been drawn once
+    const way = this.temporal ? (this.world as unknown as { _contextNodeCache: { context: unknown } | null })._contextNodeCache?.context : null;
+    this.water.plan(this.camera, way !== undefined, !!e);
     if (e) this.clock = e.from + (e.seconds * e.n) / e.frames;
     else if (!this.q.has('hold') && !this.q.has('still') && !this.posing) this.clock = performance.now() / 1000 - this.lost;
     this.cliffs.update(this.camera, this.tall());
@@ -398,6 +409,7 @@ export class App {
     this.rooftops.update(this.camera);
     this.photo.update(this.camera);
     this.exposure.value.copy(this.sky.balance).multiplyScalar(this.sky.exposure);
+    this.water.reflect(this.scene, this.tall(), [this.sky.dome, this.sky.dark.stars], way);
     this.temporal ? this.built(this.temporal, !!e) : this.pipeline.render();
     if (!e || e !== this.exposing) return;
     this.shutter.add(this.renderer);

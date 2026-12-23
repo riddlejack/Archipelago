@@ -4,7 +4,7 @@
 // a cloud, marched through as the sky's clouds are, which the wind takes, and which bends the sun into a bow when the sun is behind you.
 import * as THREE from 'three/webgpu';
 import {
-  Break, Discard, Fn, If, Loop, attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, clamp, cross, dot, exp, float, fract, instanceIndex, int, interleavedGradientNoise, length, max, min, mix, normalize,
+  Break, Discard, Fn, If, Loop, attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, clamp, cross, dFdx, dFdy, dot, exp, float, fract, instanceIndex, int, interleavedGradientNoise, length, max, min, mix, normalize,
   oneMinus, positionWorld, renderGroup, screenCoordinate, screenUV, select, smoothstep, sqrt, texture, texture3D, uniform, varying, vec2, vec3, vec4,
 } from './nodes';
 import { Source } from './load';
@@ -17,6 +17,8 @@ type N = any;
 
 /** How much light a fresh fall or its spray throws back of what reaches it: nothing on Earth but snow is whiter. */
 const WHITE = 0.85;
+/** and how much more reaches it than would a wall there, from its own spray */
+const ALL = 2.1;
 /** sheets one behind another */
 const SHEETS = 2;
 
@@ -48,11 +50,11 @@ export class Falls {
 
   update(t: number): void { this.clock.value = t; }
 
-  /** What water in drops takes from the whole sky and the ground about it: paler than straight up, and never dark by day. */
-  private round(): N {
-    const up = this.sky.clear(vec3(0.01, 1, 0)).toVar(), low = this.sky.clear(normalize(vec3(0.8, 0.35, 0.5))).toVar(), all = mix(up, low, 0.5).toVar();
-    // light goes from drop to drop and to the rocks and back before it comes out, which takes the blue off it
-    return mix(all, vec3(dot(all, vec3(0.2126, 0.7152, 0.0722))).mul(vec3(1.02, 1, 0.97)), 0.45).mul(1.5);
+  /** What a cloud of drops sends back of the sky and the ground about it. Light goes from drop to drop, to the rocks and back before it comes out,
+   *  which takes the blue off it, and lets hardly less of it out below than above. `y` is how far the place looks up. */
+  private round(y: N): N {
+    const all = this.sky.around(y.mul(0.4).add(0.45)).toVar();
+    return mix(all, vec3(dot(all, vec3(0.2126, 0.7152, 0.0722))).mul(vec3(1.01, 1, 0.985)), 0.7);
   }
 
   private water(): THREE.Material {
@@ -71,15 +73,18 @@ export class Falls {
     m.colorNode = Fn(() => {
       const u = S.x.add(sheet.mul(5.31)).toVar(), t = S.y.toVar(), when = this.clock.sub(t).add(sheet.mul(1.13)).toVar();
       // the pattern, the same laid small for whoever stands near, and laid large: it comes over in pulses
-      const a = this.weave.at(u, when, t).toVar(), b = this.weave.at(u.add(3.7), when.add(0.4), t, 0.31).toVar(), c = this.weave.at(u.mul(0.93).add(9.1), when.add(1.7), t, 2.7).toVar();
+      const a = this.weave.at(u, when, t).toVar(), b = this.weave.at(u.add(3.7), when.add(0.4), t, 0.31, 0.45).toVar(), c = this.weave.at(u.mul(0.93).add(9.1), when.add(1.7), t, 2.7).toVar();
       // the lip lets more over in some places than in others, and always the same ones; lower down it has mixed
       const lip = texture(noiseTexture(), vec2(S.x.div(61).add(0.13), 0.31)).level(smoothstep(0, 3, t).mul(2.5)).r.mul(0.72).add(texture(noiseTexture(), vec2(S.x.div(19), 0.77)).level(smoothstep(0, 3, t).mul(2.5)).r.mul(0.38)).toVar();
       const ragged = texture(noiseTexture(), vec2(when.mul(0.11), t.mul(0.09).add(S.x.div(90)))).r.sub(0.5).mul(t.min(2).mul(0.30).add(0.12));
       const side = smoothstep(0, mix(float(0.16), float(0.42), t.mul(0.5).min(1)), S.w.add(ragged)).mul(smoothstep(0, 0.10, S.w)).toVar();
       const share = smoothstep(0.44, 0.60, lip).toVar(), pulse = mix(float(1), c.x.mul(1.5).add(0.12), smoothstep(0.1, 1, t).mul(0.85));
-      const much = mix(share.mul(1.05).add(0.38), share.mul(0.45).add(0.65), smoothstep(0.3, 3.6, t)).mul(pulse).mul(side).mul(select(sheet.lessThan(0.5), float(1.0), float(0.62))).toVar();
-      const fine = b.x.sub(0.5).mul(0.9).add(1).toVar();
-      const rope = oneMinus(oneMinus(a.x).max(0.004).pow(much.mul(fine).mul(1.35))).toVar(), mist = oneMinus(oneMinus(a.y).max(0.01).pow(much.mul(0.65))).toVar();
+      const much = mix(share.mul(1.05).add(0.55), share.mul(0.45).add(0.75), smoothstep(0.3, 3.6, t)).mul(pulse).mul(side).mul(select(sheet.lessThan(0.5), float(1.0), float(0.62))).toVar();
+      // each clump is tongues, and to whoever stands near each tongue is threads and drops
+      const wide = max(length(dFdx(positionWorld)), length(dFdy(positionWorld))).toVar(), close = smoothstep(0.05, 0.012, wide).toVar(), d = vec4(0.5, 0.5, 0, 0).toVar();
+      If(close.greaterThan(0), () => { d.assign(this.weave.at(u.add(1.9), when.add(2.1), t, 0.12, 0.35)); });
+      const fine = mix(float(0.40), float(1.75), smoothstep(0.12, 0.80, b.x)).mul(mix(float(1), mix(float(0.45), float(1.6), smoothstep(0.12, 0.8, d.x)), close.mul(0.8))).toVar();
+      const rope = oneMinus(oneMinus(a.x).max(0.004).pow(much.mul(fine).mul(2.1))).toVar(), mist = oneMinus(oneMinus(a.y).max(0.01).pow(much.mul(0.65))).toVar();
       const front = smoothstep(0, 0.9, this.viewZ(screenUV).sub(zv)), near = smoothstep(0.3, 2.5, zv); // it wraps whatever stands in it, and has no edge there
       const alpha = oneMinus(oneMinus(rope).mul(oneMinus(mist))).mul(front).mul(near).mul(smoothstep(0, 0.02, down)).mul(smoothstep(1.0, 0.93, down)).toVar();
       If(alpha.lessThan(0.008), () => { Discard(); });
@@ -87,15 +92,15 @@ export class Falls {
       const P = positionWorld, N0 = normalize(vec3(nor.x, nor.y.abs().mul(0.3).add(0.12), nor.z)).toVar();
       N0.assign(N0.mul(vec3(N0.x, 0, N0.z).dot(cameraPosition.sub(P)).sign()));
       N0.y.assign(N0.y.abs());
-      const A = normalize(cross(vec3(0, 1, 0), N0)), k = mix(a.zw, b.zw, 0.3).toVar(), n = normalize(N0.sub(A.mul(k.x.mul(2.6))).sub(vec3(0, 1, 0).mul(k.y.mul(2.2)))).toVar();
+      const A = normalize(cross(vec3(0, 1, 0), N0)), k = mix(a.zw, b.zw, 0.45).add(d.zw.mul(close).mul(0.35)).toVar(), n = normalize(N0.sub(A.mul(k.x.mul(2.6))).sub(vec3(0, 1, 0).mul(k.y.mul(2.2)))).toVar();
       const sunny = sky.shade ? sky.shade.at(P) : float(1), nl = dot(n, sky.sunDir).toVar(), back = clamp(dot(N0, sky.sunDir).negate(), 0, 1);
       // light goes in and is thrown about: the lit side is soft, thin water glows from behind, and hollows between clumps are dim
-      const hollow = mix(float(0.30), float(1), smoothstep(0.08, 0.95, a.x.mul(0.5).add(b.x.mul(0.2)).add(c.x.mul(0.3)).mul(share.mul(0.35).add(0.75)))).toVar();
+      const hollow = mix(float(0.24), float(1.08), smoothstep(0.16, 0.74, a.x.mul(0.38).add(mix(b.x, d.x, close.mul(0.35)).mul(0.40)).add(c.x.mul(0.22)).mul(share.mul(0.3).add(0.8)))).toVar();
       const sun = sky.key.mul(sunny).mul(max(nl.mul(0.78).add(0.22), 0).add(back.mul(oneMinus(rope).mul(0.5).add(0.12)))).mul(smoothstep(-0.02, 0.06, sky.sunDir.y));
-      const open = n.y.mul(0.35).add(0.80), white = sun.add(this.round().mul(1.55).mul(open)).div(Math.PI).mul(hollow).mul(WHITE).toVar();
+      const white = sun.div(Math.PI).add(this.round(n.y).mul(ALL)).mul(hollow).mul(WHITE).toVar();
       // whole water at the brink is dark and green, and shows the sky
       const glass = sky.clear(vec3(0.01, 1, 0)).mul(vec3(0.10, 0.17, 0.17));
-      return vec4(mix(glass, white, smoothstep(0.02, 0.38, t.add(a.x.sub(0.5).mul(0.4)))), alpha);
+      return vec4(mix(glass, white, smoothstep(-0.10, 0.22, t.add(a.x.sub(0.5).mul(0.4)))), alpha);
     })();
     return m;
   }
@@ -160,7 +165,7 @@ export class Falls {
       If(alpha.lessThan(0.003), () => { Discard(); });
       const c = dot(ray, sky.sunDir).toVar(), day = sky.key.mul(smoothstep(-0.02, 0.06, sky.sunDir.y)).toVar();
       // drops throw most light onward, so spray blazes with the sun behind it; what has gone from drop to drop comes out every way
-      const ahead1 = float(0.30).add(clamp(c, 0, 1).pow(8).mul(1.7)), col = day.mul(glow.x).mul(ahead1).add(this.round().mul(1.5).mul(glow.y).div(Math.PI)).mul(WHITE).toVar();
+      const ahead1 = float(0.30).add(clamp(c, 0, 1).pow(8).mul(1.7)), col = day.mul(glow.x).mul(ahead1).add(this.round(float(0.3)).mul(ALL).mul(glow.y)).mul(WHITE).toVar();
       // the bow: red at 42.4 degrees from the point opposite the sun, violet at 40.6, brighter inside it than out, and best in thin spray
       const deg = c.negate().clamp(-1, 1).acos().mul(180 / Math.PI).toVar(), band = (at: number, w: number) => exp(deg.sub(at).div(w).pow(2).negate());
       const bow = vec3(band(42.3, 0.55), band(41.6, 0.55), band(40.8, 0.6)).mul(0.9).add(smoothstep(42.6, 39, deg).mul(0.05));

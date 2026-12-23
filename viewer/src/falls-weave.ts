@@ -32,9 +32,10 @@ export class Weave {
   }
 
   /** Water `age` seconds out, `u` metres along the lip, let go at `when`. x: how much of the light its ropes and clumps stop, y: its spray, zw: how the
-   *  clumps lean, across and up. `size` lays the pattern smaller, and as much quicker. */
-  at(u: N, when: N, age: N, size = 1): N {
-    const s = max(age, 0).div(OLDEST).min(1).pow(EASE).mul(AGES - 1).toVar(), a = floor(s).toVar(), uv = vec2(u.div(ACROSS * size), when.div(SPAN * size)).toVar();
+   *  clumps lean, across and up. `size` lays the pattern smaller, and as much quicker; `brief` makes it
+   *  quicker still, so that what falls fast is not drawn out to threads. */
+  at(u: N, when: N, age: N, size = 1, brief = 1): N {
+    const s = max(age, 0).div(OLDEST).min(1).pow(EASE).mul(AGES - 1).toVar(), a = floor(s).toVar(), uv = vec2(u.div(ACROSS * size), when.div(SPAN * size * brief)).toVar();
     const n = mix(texture(this.t, uv).depth(a.toInt()), texture(this.t, uv).depth(a.add(1).min(AGES - 1).toInt()), s.sub(a)).toVar();
     n.zw.assign(n.zw.sub(0.5));
     return n;

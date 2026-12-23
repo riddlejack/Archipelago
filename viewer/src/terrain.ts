@@ -1,5 +1,6 @@
 // The ground: three rings of survey, near to horizon, drawn as patches that get finer toward the eye.
 import * as THREE from 'three/webgpu';
+import type { Also } from './mirror';
 import {
   Discard, Fn, If, abs, atan, attribute, cameraPosition, cos, cross, dFdx, dFdy, dot, float, floor, fract, int, ivec2, length, max, mix, mod, normalize, oneMinus, positionLocal, positionWorld,
   property, select, sin, smoothstep, step, texture, textureLoad, transformNormalToView, uniformArray, vec2, vec3, vec4,
@@ -119,12 +120,12 @@ class RingMesh {
   }
 
   /** Lay out patches so that no ground in view stands further than `slip` radians from where the survey has it. */
-  select(eye: THREE.Vector3, slip: number, view: THREE.Frustum): void {
-    for (let k = 0, q = slip; k < 8 && !this.lay(this.seen, eye, q, Math.min(0.04, this.ring.cell * 0.06), view, Infinity); k++) q *= 1.4;
+  select(eye: THREE.Vector3, slip: number, view: THREE.Frustum, also?: THREE.Frustum): void {
+    for (let k = 0, q = slip; k < 8 && !this.lay(this.seen, eye, q, Math.min(0.04, this.ring.cell * 0.06), view, Infinity, also); k++) q *= 1.4;
     if (this.cast) for (let k = 0, q = 0.004; k < 8 && !this.lay(this.shade, eye, q, 0.08, null, SHADE_REACH); k++) q *= 1.4;
   }
 
-  private lay(to: Patches, eye: THREE.Vector3, slip: number, least: number, view: THREE.Frustum | null, reach: number): boolean {
+  private lay(to: Patches, eye: THREE.Vector3, slip: number, least: number, view: THREE.Frustum | null, reach: number, also?: THREE.Frustum): boolean {
     const r = this.ring, out = to.slot.array as Float32Array, inner = this.inner, left = r.cx - r.half, top = r.cz - r.half;
     let n = 0, full = false;
     const visit = (x: number, z: number, s: number, level: number): void => {
@@ -136,7 +137,7 @@ class RingMesh {
       if (view) {
         box.min.set(x, r.height.min - 5, z);
         box.max.set(x + s, r.height.max, z + s);
-        if (!view.intersectsBox(box)) return;
+        if (!view.intersectsBox(box) && !also?.intersectsBox(box)) return;
       }
       let e = 0;
       if (level > 0 || reach < Infinity) {
@@ -419,6 +420,7 @@ export class Terrain {
     if (this.last.distanceTo(eye) < 1.5 && !turned && slip === this.slip) return;
     this.slip = slip;
     this.last.copy(eye);
+    const also = (camera.userData.also as Also | undefined)?.view;
     // a little more than is in view, so small turns need nothing new
     wide.position.copy(eye);
     wide.quaternion.copy(camera.quaternion);
@@ -429,8 +431,8 @@ export class Terrain {
     wide.updateProjectionMatrix();
     wide.updateMatrixWorld();
     this.view.setFromProjectionMatrix(this.clip.multiplyMatrices(wide.projectionMatrix, wide.matrixWorldInverse));
-    this.close?.select(eye, slip, this.view);
-    for (const r of this.rings) r.select(eye, slip, this.view);
+    this.close?.select(eye, slip, this.view, also);
+    for (const r of this.rings) r.select(eye, slip, this.view, also);
   }
 
   /** Is the way toward d open, ground only? */
