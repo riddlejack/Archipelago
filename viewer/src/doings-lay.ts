@@ -320,8 +320,10 @@ function booth(c: Ctx, cast: Cast, x: number, z: number, yaw: number, seed: numb
   for (let k = 0; k < n; k++) { const [a, b] = at(side * ((k - (n - 1) / 2) * 0.72 + (hash(seed + k, 678) - 0.5) * 0.2), 0.98 + hash(seed + k, 679) * 0.12); if (c.site.free(a, b, 0.05)) l.push(place(cast.one(seed + 1 + k, { child: false, free: false }), c.site, a, b, yaw + Math.PI + (hash(seed + k, 680) - 0.5) * 0.5)); }
   const [fx, fz] = at(0, 1.1); c.site.take(fx, fz, 0.9);
   const R = roles(l, (_, k) => (k ? (cooks ? ['left', 'crossed', 'right', 'phone'] : ['browse', 'browse', 'left', 'right']) : cooks ? ['cook', 'cook', 'cook', 'sell'] : n ? ['sell'] : ['clasped', 'phone', 'crossed', 'left', 'sell']), (_, k) => (k ? ['talk'] : undefined));
-  need(c, 'stall', goods);
-  return party(x, z, 1.8, l, (t) => { for (const r of R) live([r], t, 13, r.seed); }, { show: (_, h) => { h.put('stall', x, y, z, yaw, dye, two); h.put(goods, x, y, z, yaw); } });
+  // a bulb or two under the roof, white in some and yellow in most
+  const white = hash(seed, 683) < 0.3, [lx, lz] = at(0, 0.1), lamp = { x: lx, y: y + 1.85, z: lz, ground: y, lumen: 0.09 + hash(seed, 684) * 0.05, tone: (white ? [1, 0.93, 0.82] : [1, 0.72, 0.42]) as [number, number, number] };
+  need(c, 'stall', 'bulbs', goods);
+  return party(x, z, 1.8, l, (t) => { for (const r of R) live([r], t, 13, r.seed); }, { lamp, show: (_, h) => { h.put('stall', x, y, z, yaw, dye, two); h.put('bulbs', x, y, z, yaw, white ? 0xfff6e8 : 0xffdcae); h.put(goods, x, y, z, yaw); } });
 }
 const stall: Make = (c, cast, at, i, seed, most) => { const p = at.get(i, 3.4, (x, z) => c.site.free(x, z, 1.2, 0.25)); return p && booth(c, cast, p[0], p[1], p[2], seed, most); };
 /** Rows of stalls, back to back, with a way between the fronts. */

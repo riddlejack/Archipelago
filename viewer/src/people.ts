@@ -72,6 +72,10 @@ export class People {
   private last = 0;
   private readonly levels: Level[];
   private readonly contact: THREE.InstancedBufferGeometry;
+  /** how the ground rises to the east and to the south under each of them, which the dark under the shoes lies on */
+  private readonly lean: THREE.InstancedBufferAttribute;
+  /** how high the ground is, for those who come with one */
+  ground: ((x: number, z: number) => number) | null = null;
   private readonly clock = uniform(0).setGroup(renderGroup);
   private readonly frustum = new THREE.Frustum();
   private readonly m = new THREE.Matrix4();
@@ -115,6 +119,8 @@ export class People {
     g.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, 0, -0.5, 0.5, 0, -0.5, 0.5, 0, 0.5, -0.5, 0, 0.5], 3));
     g.setIndex([0, 2, 1, 0, 3, 2]);
     ['pa', 'pb', 'pc'].forEach((k, i) => g.setAttribute(k, mid.at[i]));
+    this.lean = new THREE.InstancedBufferAttribute(new Float32Array((mid.a.length / 4) * 2), 2).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute;
+    g.setAttribute('lean', this.lean);
     g.instanceCount = 0;
     const soft = new THREE.Mesh(g, contactMaterial(T));
     soft.name = 'people contact';
@@ -284,6 +290,17 @@ export class People {
     for (let i = 0; i < seenOnes && mid.cast < mid.a.length / 4; i++) this.put(mid, mid.cast++, later[i], time, true);
     far.cast = far.n;
     this.contact.instanceCount = mid.cast;
+    const { ground } = this, slope = this.lean.array as Float32Array;
+    if (ground && mid.cast) {
+      for (let i = 0; i < mid.cast; i++) {
+        const x = mid.a[i * 4], y = mid.a[i * 4 + 1], z = mid.a[i * 4 + 2], R = 0.4;
+        let u = 0, v = 0;
+        // far off it is too small to be seen lying askew; and who is up on something stands level
+        if (Math.hypot(x - e.x, z - e.z) < 40 * zoom && Math.abs(ground(x, z) - y) < 0.1) { u = (ground(x + R, z) - ground(x - R, z)) / (2 * R); v = (ground(x, z + R) - ground(x, z - R)) / (2 * R); if (Math.abs(u) > 0.7 || Math.abs(v) > 0.7) u = v = 0; }
+        slope[i * 2] = u; slope[i * 2 + 1] = v;
+      }
+      this.lean.clearUpdateRanges(); this.lean.addUpdateRange(0, mid.cast * 2); this.lean.needsUpdate = true;
+    }
     for (const L of this.levels) {
       const n = Math.max(L.n, L.cast);
       L.geo.instanceCount = L.n;
