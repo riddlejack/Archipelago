@@ -103,14 +103,14 @@ def outline(text: str, how) -> list:
         g = cmap.get(ord(c))
         if g is None:
             raise SystemExit(f"{path} has no {c!r}")
-        x += kern(was, g) * k
+        x += kern(was, g) * k if was and "space" not in (was, g) else 0
         whole = pathops.Path()  # strokes that lie over each other become one: a tube of neon runs round the letter, not through it
         glyphs[g].draw(TransformPen(whole.getPen(glyphSet=glyphs), Transform(k, 0, 0, -k, x, 0)))
         whole.simplify(fix_winding=True)
         pen = RecordingPen()
         whole.draw(pen)
         rec += pen.value
-        x += glyphs[g].width * k + track * EM
+        x += glyphs[g].width * k + track * EM * (2 if c == " " else 1) + (.09 * EM if c == " " else 0)  # a wide-set word needs a wider gap after it
         was = g
     b = BoundsPen(None)
     for op, a in rec:

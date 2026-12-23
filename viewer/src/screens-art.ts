@@ -45,7 +45,7 @@ const WHITE = '#ffffff', CREAM = '#fff4e2';
 const PLAY: Card[][] = [
   [
     { file: 'fire', say: 'fly', box: [0.06, 0.30, 0.42, 0.40], ink: WHITE, to: -1, small: [['meridia', 0.94, 0.80, 0.055, WHITE, 1]] },
-    { file: 'nightdrive', say: 'drive', box: [0.05, 0.27, 0.36, 0.22], ink: WHITE, to: -1, small: [['halden', 0.05, 0.14, 0.055, WHITE, -1], ['halden2', 0.05, 0.90, 0.055, WHITE, -1]] },
+    { file: 'nightdrive', say: 'drive', box: [0.05, 0.10, 0.42, 0.24], ink: WHITE, to: -1, small: [['halden', 0.95, 0.13, 0.06, WHITE, 1]] },
     { file: 'macarons', kin: 'cake' },
     { file: 'bund' },
     { file: 'ribbon' },
@@ -106,7 +106,7 @@ function put(g: G, [, , d]: Ink, x: number, y: number, k: number, color: string)
 }
 /** A line as large as its box takes: its words beside or over each other, whichever comes out larger. */
 function set(g: G, line: Ink[], [x, y, w, h]: number[], color: string, to = 0): void {
-  const tall = Math.max(...line.map((p) => p[3])), space = tall * 0.38, rows: Ink[][][] = [[line]], step = 1.3;
+  const tall = Math.max(...line.map((p) => p[3])), space = tall * 0.54, rows: Ink[][][] = [[line]], step = 1.3;
   for (let n = 2; n <= line.length; n++) { // broken so that no row is longer than it need be
     const each = line.reduce((a, p) => a + p[0] + space, 0) / n, out: Ink[][] = [[]];
     let at = 0;
