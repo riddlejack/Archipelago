@@ -5,7 +5,6 @@ import * as THREE from 'three/webgpu';
 import {
   Fn, If, abs, attribute, cameraPosition, clamp, dot, float, floor, fract, fwidth, int, ivec2, length, max, min, mix, mod, normalize, oneMinus, positionWorld, pow, property, select, sin,
   smoothstep, sqrt, step, texture, textureLoad, transformNormalToView, varying, vec2, vec3, vec4,
-  uniform,
 } from './nodes';
 import { solid } from './casters';
 import { madeOf } from './houses-seen';
@@ -196,7 +195,6 @@ function rollers(doc: WorldDoc): [number, number, number] {
   return [cc && (hour < 10 || hour >= 20) ? Math.min(0.7, share + 0.25) : share, cc === 'US' && year > 1972 && year < 2002 ? 0.75 : 'JP SG CH KR AE QA CN'.includes(cc) ? 0.04 : 0.3, shutBy(doc)];
 }
 
-const DBG = uniform(0) as N; (globalThis as any).__dbg = DBG; //DBG
 function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: Layers, sky: Sky, lent: Surfaces | null, [rollers, tags, shutAt]: [number, number, number]): THREE.MeshStandardNodeMaterial {
   const mat = solid(new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, shadowSide: THREE.BackSide })); // the sun's map holds the far walls, so the near ones never streak themselves
   const wallA = varying(attribute('wall', 'vec4')) as N, nkV = varying(attribute('nk', 'vec4')) as N;
@@ -571,7 +569,6 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
           ao.assign(mix(ao, float(0.95), over));
         });
 
-        fres.assign(mix(fres, vec3(1), step(0.5, DBG).mul(step(DBG, 1.5)))); col.assign(mix(col, vec3(1), glass.mul(step(0.5, DBG)).mul(step(DBG, 1.5)))); emit.mulAssign(oneMinus(step(0.5, DBG).mul(step(DBG, 1.5)))); col.assign(mix(col, vec3(0), glass.mul(step(1.5, DBG)))); //DBG
         // a glass wall is glass all over: bars between the panes, a darker panel at each floor's edge
         const gridded = curtain.mul(inGrid).toVar(), spandrel = gridded.mul(oneMinus(cover(fv, v0, v1, dv))).toVar();
         const bars = max(line(min(fu, bw.sub(fu)), 0.035, du), max(line(fv.sub(v0), 0.03, dv), line(min(fv, ch.sub(fv)), 0.03, dv))).mul(gridded).toVar();
@@ -787,6 +784,11 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
       const ofWall = step(389.9, wallA.x).mul(step(wallA.x, 390.1)).mul(step(wallA.y, 0.02)).add(step(390.9, wallA.x).mul(step(wallA.x, 391.1)).mul(step(wallA.y, 0.02)).mul(0.5)).add(step(599.9, wallA.x).mul(step(0.5, wallA.y))).mul(tr).toVar(); // mouldings of the wall's own stone, or half of it (buildings.OWN)
       const base = mix(mix(roof, mix(mix(trimC, wall, ofWall), f13.rgb, topped), tr), mix(mix(vec3(0.045, 0.047, 0.05), rec(4).rgb.mul(1.3).add(0.01), acc), mix(mix(vec3(0.17, 0.10, 0.055), vec3(0.24, 0.225, 0.20), clamp(rec(12).w, 0, 1)), vec3(0.33, 0.19, 0.085), clamp(rec(12).w.sub(1), 0, 1)), wood), max(iron, max(acc, wood)));
       col.assign(base.mul(tone).mul(mix(vec3(1), s.tint, amt)));
+      // the cornice of an old house is pressed iron: soot in its folds, and rust where the paint has let go
+      const iron1 = topped.mul(tr).mul(step(0.155, rec(12).x)).toVar(), at1 = vec2(p.x.add(p.z), p.y).toVar();
+      const gone1 = texture(noiseTexture(), at1.div(vec2(2.7, 0.9)).add(seed.mul(3))).r.mul(0.6).add(texture(noiseTexture(), at1.div(vec2(0.55, 0.30)).add(seed)).g.mul(0.4));
+      col.assign(mix(col, mix(vec3(0.085, 0.035, 0.016), vec3(0.24, 0.12, 0.045), smoothstep(0.60, 0.74, gone1)), smoothstep(0.545, 0.64, gone1).mul(iron1).mul(0.62)));
+      col.mulAssign(oneMinus(iron1.mul(smoothstep(0.52, 0.30, gone1)).mul(0.30)));
       // a pitched roof ages in its own way: rows of tiles from different kilns, soot washed down the fall, lichen on the damp side
       const round = vec3(0).toVar(); // the lie of round tiles: across the fall, down it, and how plainly it is seen
       If(pitched.greaterThan(0.5), () => {

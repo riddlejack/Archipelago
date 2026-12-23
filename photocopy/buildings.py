@@ -522,6 +522,7 @@ def stand(j: Job, M: Mesh, blocks: list[Block], rng):
                 g = storeys(f, ground, eave, crown, j.floors if len(main) < 3 else None)
                 open_walls[i] = (foot, ys[0], ys[-1])
                 _wall(j, M, b, p, q, d, L, pts, ts, ys, g, int(face), foot, k, t0 * E[2][k], style, rng, beside, room)
+            _crowns(M)
             eaves.append(out)
             if near and f.corners:
                 carpentry.corners(M, ring, open_walls, f.corners, TRIM)
@@ -651,16 +652,39 @@ def _wall(j, M, b, p, q, d, L, pts, ts, ys, g, face, foot, k, along, style, rng,
     out, tall = f.cornice
     if j.near and b.kind == FLAT and out and face in (FRONT, SIDE) and (street or style["chance"][4] < 0.25 and not over) and L > 1:
         top = min(ys)
-        if out > 0.3:  # as an order has it: architrave, frieze, bed mould, corona, and the gutter's curve over all
-            for a, c, o in ((0, .10, .14), (.10, .15, .22), (.15, .55, .07), (.55, .60, .26), (.60, .66, .40), (.66, .86, .86), (.86, .92, .92)):
-                M.ledge(p, q, top - tall * (1 - a), top - tall * (1 - c), out * o)
-            M.ledge(p, q, top - tall * .08, top + 0.04, out, back=0.3)
+        if out > 0.3:
+            M.__dict__.setdefault("crowned", []).append((p, q, d, top, tall, out))  # they are drawn once all the walls are known, to meet at the corners
             if street and f.pediment:
                 _pediment(M, p, d, L, top, tall, out)
         else:
             M.ledge(p, q, top - tall, top + 0.04, out, back=0.3)
     if j.near and street and f.band >= 0.7 and g.floors >= 2 and L > 2:  # the line over the ground floor
         M.ledge(p, q, g.first - 0.22, g.first, 0.16)
+
+
+# a cornice as an order has it, (how far out, how high) from its foot to the gutter: architrave, frieze, bed mould, the corona's drip, and a curve over all
+CROWN = ((0, 0), (.12, 0), (.12, .06), (.16, .08), (.16, .10), (.22, .12), (.22, .15), (.07, .15), (.07, .55), (.20, .56), (.20, .59), (.30, .62), (.33, .66), (.42, .68), (.42, .715),
+         (.80, .72), (.80, .80), (.84, .81), (.84, .835), (.87, .85), (.89, .88), (.93, .92), (.97, .935), (.97, .95), (1, .955), (1, 1))
+
+
+def _crowns(M) -> None:
+    """The cornices of one ring of walls, cut to meet where the house turns a corner."""
+    said = M.__dict__.pop("crowned", None)
+    if not said:
+        return
+    from . import ornament
+    was, turns = M.__dict__.get("turns"), []
+    for _, q, d, top, tall, out in said:
+        for p2, _, d2, top2, tall2, out2 in said:
+            if math.dist(q, p2) < .05 and abs(d[0] * d2[0] + d[1] * d2[1]) < .3 and d[0] * d2[1] - d[1] * d2[0] < 0 and abs(top - top2) < .02 and (tall, out) == (tall2, out2):
+                turns.append(q)
+    M.__dict__["turns"] = turns
+    for p, q, d, top, tall, out in said:
+        ornament.moulding(M, [p, q], [(o * out, top - tall * (1 - y)) for o, y in CROWN] + [(out, top + .04), (-.3, top + .05)])
+    if was is None:
+        del M.__dict__["turns"]
+    else:
+        M.__dict__["turns"] = was
 
 
 def loggia(f: fa.Family, seed: int, near: bool = True) -> int:

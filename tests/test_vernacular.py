@@ -232,3 +232,14 @@ def test_storeys_are_not_stretched():
         for told in (None, 2, 4):
             g = B.storeys(f, 0.0, float(H), 0.3, told)
             assert g.storey < f.fh * 1.36, (H, told, g)
+
+
+def test_cornices_meet_at_the_corners():
+    j = job("tenement", shapely.box(0, 0, 8, 20), height=16.0, cornice=(.57, 1.84), brackets=True)
+    j.edges[:, 0] = B.FRONT
+    M = B.Mesh()
+    B.stand(j, M, roofs.inferred(j.poly, 16.0, "flat", 1.0, None, 16.0), np.random.default_rng(1))
+    P = np.array(M.P)[np.array(M.K) == B.TRIM]
+    rim = P[P[:, 1] > P[:, 1].max() - .05]
+    for x, z in ((-.57, -.57), (8.57, -.57), (8.57, 20.57), (-.57, 20.57)):  # the gutter's outer corner, a whole one at each corner of the house
+        assert np.hypot(rim[:, 0] - x, rim[:, 2] - z).min() < .01
