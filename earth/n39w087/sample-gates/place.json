@@ -30,7 +30,7 @@
     {"road": "East 4th Street", "surface": "asphalt", "why": "grey, worn asphalt all along it in the state's 7.5 cm aerial photo of 2026"},
     {"road": "East 6th Street", "surface": "asphalt", "why": "grey, worn asphalt all along it in the state's 7.5 cm aerial photo of 2026"},
     {"road": "East 7th Street", "surface": "asphalt", "why": "grey, worn asphalt all along it in the state's 7.5 cm aerial photo of 2026"},
-    {"road": "East Kirkwood Avenue", "surface": "asphalt", "why": "grey, worn asphalt all along it in the state's 7.5 cm aerial photo of 2026"},
+    {"road": "East Kirkwood Avenue", "surface": "asphalt", "why": "grey, worn asphalt all along it in the state's 7.5 cm aerial photo of 2026, 15.6 m from kerb to kerb", "width": 15.6},
     {"road": "North Dunn Street", "surface": "asphalt", "why": "grey, worn asphalt all along it in the state's 7.5 cm aerial photo of 2026"},
     {"road": "North Indiana Avenue", "surface": "asphalt", "why": "grey, worn asphalt all along it in the state's 7.5 cm aerial photo of 2026"},
     {"road": "North Woodlawn Avenue", "surface": "asphalt", "why": "grey, worn asphalt all along it in the state's 7.5 cm aerial photo of 2026"},
