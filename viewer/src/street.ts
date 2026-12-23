@@ -29,7 +29,8 @@ import type { Water } from './water';
 import { wallsOf } from './vehicle-walls';
 import { Doings } from './doings';
 import { chooseGlints } from './glint';
-import { castLamps } from './lamplight';
+import { castLamps, setPanes } from './lamplight';
+import { boardPanes, shopPanes } from './spill';
 import { Site, arrival, kept } from './doings-site';
 import { Throng } from './throng';
 import { stoops } from './stoops';
@@ -37,7 +38,7 @@ import { stoops } from './stoops';
 /** steps run before anything is seen, so that queues have formed and nobody starts from a standstill */
 const WARM = 150;
 /** how far cars and people are drawn, and how many at most */
-const CAR_REACH = 420, CARS = 160, FOOT_REACH = 260, FOOT = 1000, RIDE_REACH = 240, RIDERS = 160;
+const CAR_REACH = 420, CARS = 160, FOOT_REACH = 260, FOOT = 1000, FOOT_CRUSH = 1300, RIDE_REACH = 240, RIDERS = 160;
 /** everybody nearer than this is drawn; of those farther off, fewer the farther, when there are too many */
 const ALL = 45;
 /** walkers take their steps in two halves, one after the other */
@@ -142,7 +143,7 @@ export class Street {
     s.quiets = [...doc.photos.map((p) => ({ x: p.pose.position[0], z: p.pose.position[2], r: 26 })), ...(doc.stands ?? []).map(([x, z]) => ({ x, z, r: 12 }))];
     s.quiet = s.quiets[0] ?? null; // where it opens
     const off = kept(doc), first = arrival(doc);
-    s.crew = () => { s.walkers = new Walkers(walks, roads, s.traffic, terrain, s.now, doc.folk, off, first); };
+    s.crew = () => { s.walkers = new Walkers(walks, roads, s.traffic, terrain, s.now, doc.folk, off, first, doc.folk?.crush ? 11000 : undefined); };
     s.start();
 
     if (s.traffic.cars.length || slots.length) {
@@ -184,6 +185,7 @@ export class Street {
       // nobody stands in a bush, or with their head in a low tree
       low.push([x, z, h < 6 ? Math.max(0.4, Math.abs(crown) * (h < 3.5 ? 0.85 : 0.5)) : 0.4]);
     }
+    setPanes([...boardPanes(doc.screens, (x, z) => terrain.height(x, z)), ...shopPanes(buildings, doc.buildings?.shop_row ?? 0)]);
     const f = (s.furniture = new Furniture(doc, { height: (x, z) => s.ground(x, z, true), classAt: (x, z) => terrain.classAt(x, z), lift: (x, z) => s.lift(x, z) }, sky, roads, walks, plan, trunks, slots, rows, bikes)), n = f.count;
     s.group.add(f.group);
     if (s.people) {
@@ -198,10 +200,13 @@ export class Street {
       s.lamps();
       if (l.size) s.notes.push({ part: 'people', how: 'invented', source: 'Photocopy', detail: `${l.size} at the busiest, at ${[...new Set(doc.folk.spots.map((q) => q.do))].join(', ')}: made up, where the map and the hour suggest them` });
     }
-    if (doc.folk?.throngs?.length && s.people && s.site) {
-      s.throng = new Throng(doc.folk.throngs, s.people, s.site, hour, sky.sun);
+    const crush = doc.folk?.crush ?? [], bid = doc.folk?.throngs ?? [];
+    if ((bid.length || crush.some((c) => c.stand > 0)) && s.people && s.site) {
+      s.throng = new Throng(bid, s.people, s.site, hour, sky.sun, crush, walks.walks);
+      s.among();
       s.group.add(s.throng.group);
-      if (s.throng.size) s.notes.push({ part: 'a full square', how: 'invented', source: 'Photocopy', detail: `${s.throng.size} people find room for ${doc.folk.throngs.map((q) => q.name).join(', ')}; the chairs, the barriers and who stands where are made up` });
+      if (s.throng.bidden) s.notes.push({ part: 'a full square', how: 'invented', source: 'Photocopy', detail: `${s.throng.bidden} people find room for ${bid.map((q) => q.name).join(', ')}; the chairs, the barriers and who stands where are made up` });
+      if (s.throng.loose) s.notes.push({ part: 'a crowd', how: 'invented', source: 'Photocopy', detail: `${s.throng.loose} people stand about at the busiest hour at ${crush.map((q) => q.name).join(', ')}: who they are, where and what they do is made up` });
     }
     if (n.lamps + n.mapped) s.notes.push({ part: 'street furniture', how: 'mapped', source: 'OpenStreetMap contributors, via Overture Maps', detail: `where ${n.lamps + n.mapped} lamps, benches, stops, hydrants and the like stand; how they look is the usual for the country` });
     if (n.bikes) s.notes.push({ part: 'parked scooters and motorcycles', how: 'invented', source: 'Photocopy', detail: `${n.bikes}, as many as the country rides` });
@@ -473,8 +478,11 @@ export class Street {
     for (const w of this.walkers.list) see(w, w.size, w.luck);
     for (const w of this.walkers.standing) see(w, 1, w.luck);
     let line = 0;
-    for (let n = 0; line < 512 && (n += all[line]) <= FOOT; line++);
+    for (let n = 0; line < 512 && (n += all[line]) <= (this.doc.folk?.crush ? FOOT_CRUSH : FOOT); line++);
     this.doings?.show(camera, time, (k) => rank(k.d, k.luck) < line, out);
+    // whoever stands in a crowd is there before those on their way come by and step round them
+    const alone = out.length;
+    this.throng?.show(camera, time, out);
     let used = 0;
     const put = (x: number, z: number, yaw: number, speed: number, phase: number, seed: number, pace: number, clan?: number, blood?: boolean, child?: boolean, female?: boolean, up = false): PersonAt => {
       this.high[used] = up;
@@ -506,9 +514,9 @@ export class Street {
         if (hill && !(wetness && this.people!.shelters(o))) this.climb(o, hill[Math.max(0, Math.min(hill.length - 1, Math.round(w.s)))] * w.dir);
       }
     }
-    this.apart(out, out.length - used);
+    this.apart(out, out.length - used, e, 48 * Math.max(1, Math.sqrt(reach) / FOOT_REACH));
     if (this.rider) this.dodge(out, out.length - used, this.rider.car);
-    this.throng?.show(camera, time, out);
+    this.elbow(out, alone, out.length - used, e);
   }
   private readonly order: Aside[] = [];
   /** which of those on the pavement are up on a bridge */
@@ -516,13 +524,17 @@ export class Street {
   private readonly meet: number[] = [];
   /** Nobody walks through anybody: whoever is on their way steps aside for those they meet, a little for one who does the same and
    *  more for one who stands or is busy. How far depends only on where all are, so that it grows and goes as they pass. */
-  private apart(out: PersonAt[], from: number): void {
+  private apart(out: PersonAt[], from: number, eye: THREE.Vector3, sharp: number): void {
     const l = this.order, SHOULDERS = 0.58 + 0.22 * smooth(0.05, 0.45, this.people!.rain.value as number), CLOSE = 0.46;
+    let m = 0;
     for (let i = 0; i < out.length; i++) {
-      const o = out[i], e = (l[i] ??= { o, free: false, up: false, x: 0, z: 0, mx: 0, mz: 0 });
+      const o = out[i];
+      // further off nobody can tell
+      if (Math.abs(o.x - eye.x) > sharp || Math.abs(o.z - eye.z) > sharp || Math.abs(o.y - eye.y) > sharp) continue;
+      const e = (l[m++] ??= { o, free: false, up: false, x: 0, z: 0, mx: 0, mz: 0 });
       e.o = o; e.free = i >= from; e.up = e.free && this.high[i - from]; e.x = o.x; e.z = o.z;
     }
-    l.length = out.length;
+    l.length = m;
     l.sort((p, q) => p.x - q.x);
     // those near enough to meet, found once
     const near = this.meet;
@@ -561,6 +573,16 @@ export class Street {
       if (k <= 0) continue;
       const w = r > 0 || (r === 0 && o.seed & 1) ? k : -k;
       this.aside({ o, free: true, up: this.high[i - from], x: o.x, z: o.z, mx: -fz * w, mz: fx * w }, 1.05);
+    }
+  }
+  /** In a crowd people make room for whoever looks on among them, as for anybody else who stands there. */
+  private elbow(out: PersonAt[], from: number, walking: number, e: THREE.Vector3): void {
+    const ROOM = 1.25;
+    for (let i = from; i < out.length; i++) {
+      const o = out[i], dx = o.x - e.x, dz = o.z - e.z, d = Math.hypot(dx, dz);
+      if (d >= ROOM || e.y < o.y - 0.3 || e.y > o.y + 2.6) continue;
+      const k = (ROOM - d) * smooth(2.6, 2.0, e.y - o.y), a = hash(o.seed, 99) * 6.283, ux = d > 0.05 ? dx / d : Math.sin(a), uz = d > 0.05 ? dz / d : Math.cos(a);
+      this.aside({ o, free: true, up: i >= walking && this.high[i - walking], x: o.x, z: o.z, mx: ux * k, mz: uz * k }, ROOM);
     }
   }
   /** One step to the side, no further than the wall or the kerb. */

@@ -1,5 +1,6 @@
 // Where people walk: the footways the map has, and pavements beside the streets where it has none.
 import type { WorldDoc } from './load';
+import { crushAt, type CrushDoc } from './crush';
 import { ASPHALT, PAVING, along, beside, hash, lengthOf, nearestOn, pathOf, shores, weave, Cells, type At, type Built, type Cross, type Ground, type Path, type Road, type Roads } from './roads';
 
 export interface Walk extends Path {
@@ -14,6 +15,8 @@ export interface Walk extends Path {
   room: [Float32Array, Float32Array];
   /** the metres where there is no getting by a house or a pond */
   walled: Set<number>;
+  /** people on it to 100 m at the busiest hour where there is always a crowd (crush.ts), and which one */
+  crush?: { n: number; by: CrushDoc };
   /** it runs over a bridge */
   deck: boolean;
   /** the way along it on which one sees the traffic coming, where one walks at the edge of a road */
@@ -181,6 +184,8 @@ export class Walks {
     }
     this.bridges();
     this.squares(ground, roads);
+    for (const c of doc.folk?.crush ?? []) if (c.scramble) this.scramble(c, c.scramble, ground, roads);
+    for (const w of this.walks) this.throng(w, doc.folk?.crush ?? []);
     for (const w of this.walks) { this.widen(w, ground, roads); if (w.c === 'living_street') this.mouth(w, roads); }
   }
 
@@ -245,9 +250,37 @@ export class Walks {
     }
   }
 
+  /** Over a junction where everybody goes at once: from each corner of it straight to every other. */
+  private scramble(c: CrushDoc, [x, z]: [number, number], ground: Ground, roads: Roads): void {
+    const tar = (u: number, v: number): boolean => ground.classAt(u, v) === ASPHALT, ends: number[] = [], far = (i: number): number => Math.hypot(this.corners[i].x - x, this.corners[i].z - z);
+    const all = this.corners.map((_, i) => i).filter((i) => { const q = this.corners[i]; return far(i) < 42 && q.walks.length > 0 && !tar(q.x, q.z) && !this.built.solid(q.x, q.z) && q.walks.some((w) => w.over.length); }).sort((p, q) => far(p) - far(q));
+    for (const i of all) if (ends.every((j) => Math.hypot(this.corners[i].x - this.corners[j].x, this.corners[i].z - this.corners[j].z) > 9)) ends.push(i);
+    ends.length = Math.min(ends.length, 8);
+    for (const i of ends) for (const j of ends) {
+      if (j <= i) continue;
+      const p = this.corners[i], q = this.corners[j], d = Math.hypot(q.x - p.x, q.z - p.z);
+      if (d < 9 || d > 70) continue;
+      let s0 = -1, s1 = -1, on = 0, n = 0, ok = true;
+      for (let s = 0; s <= d; s += 0.5, n++) { const u = p.x + ((q.x - p.x) * s) / d, v = p.z + ((q.z - p.z) * s) / d; if (this.built.solid(u, v)) ok = false; if (tar(u, v)) { if (s0 < 0) s0 = s; s1 = s + 0.5; on++; } }
+      if (!ok || on < n * 0.6) continue;
+      const w: Walk = { ...pathOf([p.x, p.z, q.x, q.z], 1), id: this.walks.length, a: i, b: j, c: 'footway', half: 2.6, busy: p.walks[0].busy, over: [], deck: false, room: [NONE, NONE], walled: new Set(), crush: { n: c.walk * 260, by: c } };
+      const at = (s: number): At => ({ ...along(w, s, { x: 0, z: 0, dx: 0, dz: 0 }) }), cross = roads.addInner(at(s0), at(s1));
+      if (!cross) continue;
+      w.over.push({ s0, s1, cross });
+      this.walks.push(w); p.walks.push(w); q.walks.push(w);
+    }
+  }
+
+  /** Where there is always a crowd it fills the pavement from the wall to the kerb. */
+  private throng(w: Walk, all: CrushDoc[]): void {
+    if (!all.length || w.crush || w.c === 'jay' || w.c === 'track' || w.c === 'bridleway') return;
+    const at = along(w, w.len / 2, { x: 0, z: 0, dx: 0, dz: 0 }), c = crushAt(all, at.x, at.z, 'walk');
+    if (c && c.n > 0.05) w.crush = { n: c.n * 100 * (w.c === 'steps' || w.c === 'path' ? 0.5 : w.c === 'square' ? 0.7 : 1), by: c.by };
+  }
+
   /** How much of its width there is. A street given over to walkers is used from wall to wall. */
   private widen(w: Walk, ground: Ground, roads: Roads): void {
-    const n = Math.ceil(w.len) + 1, most = w.c === 'pedestrian' || w.c === 'living_street' ? 7 : w.half + 0.3, at: At = { x: 0, z: 0, dx: 0, dz: 0 };
+    const n = Math.ceil(w.len) + 1, most = w.c === 'pedestrian' || w.c === 'living_street' ? 7 : w.crush && w.half > 0.5 ? 4.5 : w.half + 0.3, at: At = { x: 0, z: 0, dx: 0, dz: 0 };
     w.room = [new Float32Array(n), new Float32Array(n)];
     if (w.deck) {
       // what is under a bridge is in nobody's way on it; they keep to the pavement of the deck, in from its two railings
@@ -296,11 +329,13 @@ export class Walks {
       for (const k of [0, 1]) {
         const e = k ? 1 : -1;
         let o = 0;
-        while (o < most && !bad(mid + (o + 0.5) * e)) o += 0.25;
+        while (o < (road && w.crush ? Math.min(most, 2.8) : most) && !bad(mid + (o + 0.5) * e)) o += 0.25;
         w.room[k][i] = Math.min(o + mid * e, most);
       }
     }
     if (most > w.half + 1 && n > 3) { const s = [...w.room[0]].map((v, i) => Math.min(v, w.room[1][i])).sort((p, q) => p - q); w.half = Math.max(Math.min(w.half, 1), Math.min(5, s[n >> 1] - 0.3)); }
+    // not even a crowd has more than one to every two square metres on their way
+    if (w.crush && n > 1) { let wide = 0; for (let i = 0; i < n; i++) wide += (w.room[0][i] + w.room[1][i] + 0.6) / n; w.crush.n = Math.min(w.crush.n, 50 * Math.max(0.6, wide)); }
     // in and out of doorways and past corners by degrees
     for (const k of [0, 1]) for (let i = 1; i < n; i++) { w.room[k][i] = Math.min(w.room[k][i], w.room[k][i - 1] + 0.6); const j = n - 1 - i; w.room[k][j] = Math.min(w.room[k][j], w.room[k][j + 1] + 0.6); }
   }

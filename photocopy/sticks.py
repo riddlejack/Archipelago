@@ -408,6 +408,7 @@ def stand(u: dict, world, image: np.ndarray, alpha: np.ndarray, shown: dict | No
     lone = [] if flat is None or not flat.any() else _seen(_laddered([p for s in _again(mask, find(mask), image) for p in _parted(image, mask, s)]), q, flat, k)
     before = cv2.resize((q > 0).astype(np.float32), (W, H), interpolation=cv2.INTER_NEAREST) > 0
     found = _strapped(_crossed(_nailed(lone, mask), image, k * c.f), image) if lone else []
+    told = [(s, held if t["foot"] == [t["a"]] and (held := _held(s, found)) is not None else near) for (s, near), t in zip(told, said or [])]
     for s, near in [f for f in found if not any(_same(f[0], t[0]) for t in told)] + told:
         by_hand = any(s is t[0] for t in told)
         line = np.array([near[1] - near[0], near[0]])
@@ -545,6 +546,22 @@ def _told(t: dict, c: Camera, world, W: int, H: int) -> tuple[Stick, np.ndarray]
     r = t["wide"] / 2 * near * c.f * W / c.width
     P = P * W / c.width
     return Stick(P[0], P[1], np.linspace(r[0], r[1], 9).astype(np.float32)), near
+
+
+def _held(s: Stick, found: list[tuple[Stick, np.ndarray]]) -> np.ndarray | None:
+    """One over how far off its ends are where each of them meets a log that was found: a rail between two posts, a brace."""
+    near = []
+    for e in (s.a, s.b):
+        best = None
+        for o, theirs in found:
+            at = float(np.clip((e - o.a) @ (o.b - o.a) / o.long**2, 0, 1))
+            off = float(np.hypot(*(e - o.a - at * (o.b - o.a)))) - o.r.mean()
+            if off < 2 * s.r.mean() + 6 and (best is None or off < best[0]):
+                best = off, theirs[0] + at * (theirs[1] - theirs[0])
+        if best is None:
+            return None
+        near.append(best[1])
+    return np.array(near)
 
 
 def _same(s: Stick, o: Stick) -> bool:
@@ -764,6 +781,11 @@ def without(alpha: np.ndarray, taken: np.ndarray) -> np.ndarray:
     # nor scraps too small to be anything
     n, tag, stat, _ = cv2.connectedComponentsWithStats((left > 40).astype(np.uint8), connectivity=8)
     scrap = stat[:, cv2.CC_STAT_AREA] < (0.011 * W) ** 2
+    # nor a shaving of one of them, thin and beside it all the way
+    count = lambda on: np.bincount(tag[on], minlength=n)
+    thick = np.zeros(n)
+    np.maximum.at(thick, tag.ravel(), cv2.distanceTransform((left > 40).astype(np.uint8), cv2.DIST_L2, 3).ravel())
+    scrap |= (2 * thick < 0.0046 * W) & (count(cv2.dilate(of, size(11)) > 0) > 0.9 * stat[:, cv2.CC_STAT_AREA])
     scrap[0] = False
     left[cv2.dilate(scrap[tag].astype(np.uint8), np.ones((3, 3), np.uint8)) > 0] = 0
     return left

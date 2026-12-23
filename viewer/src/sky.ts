@@ -223,7 +223,7 @@ export class Sky {
     // what a dark sky still holds: airglow, and the town's lamps on its haze
     const y = max(d.y, 0);
     const base = mix(vec3(0.0013, 0.0017, 0.0025), vec3(0.00035, 0.00055, 0.0011), sqrt(y));
-    const town = vec3(0.0066, 0.0050, 0.0036).mul(this.cover.mul(0.9).add(0.7)).mul(exp(y.mul(-5))).mul(this.townGlow).mul(this.sent);
+    const town = vec3(0.0042, 0.0031, 0.0022).mul(this.cover.mul(0.9).add(0.7)).mul(exp(y.mul(-5))).mul(this.townGlow).mul(this.sent);
     return base.add(town).mul(this.night);
   }
 
@@ -414,13 +414,16 @@ export class Sky {
     const E = this.sun.intensity * Math.max(0, this.sun.position.y) * 0.8 + sky + 0.0042 + (0.0078 + 0.024 * this.townGlow.value) * night + green * 12; // (what the lamps throw counts once the sky no longer does)
     const town = this.townGlow.value * night;
     const shut = 0.85 * (1 - over * over * 0.8);
-    this.skyLight.value.set(mean[0] * SUN + 0.0014 * night + 0.0014 * town, mean[1] * SUN + green + 0.0021 * night + 0.0009 * town, mean[2] * SUN + 0.0030 * night + 0.0005 * town).multiplyScalar(shut);
+    this.skyLight.value.set(mean[0] * SUN + 0.0014 * night + 0.0006 * town, mean[1] * SUN + green + 0.0021 * night + 0.0001 * town, mean[2] * SUN + 0.0030 * night - 0.0008 * town).multiplyScalar(shut);
+    // the same lean from violet to blue for what it throws on things
+    const lean = dusk * (1 - night);
+    this.skyLight.value.multiply(new THREE.Vector3(1 - 0.18 * lean, 1 + 0.03 * lean, 1));
     this.skyLight.value.lerp(new THREE.Vector3().setScalar(this.skyLight.value.toArray().reduce((a: number, b: number) => a + b) / 3), over * 0.97);
     // cloud has no blue of its own to throw on the ground either
     const pall = (mean[0] + mean[1] + mean[2]) / 3;
     for (let c = 0; c < 3; c++) mean[c] = THREE.MathUtils.lerp(mean[c], pall, over * 0.97);
     const g = this.groundColour.value;
-    [g.r, g.g, g.b].forEach((a, c) => this.groundLight.value.setComponent(c, a * (T[c] * SUN * veil * Math.max(0, d.y) / Math.PI + mean[c] * SUN) + [0.0024, 0.0017, 0.0010][c] * town));
+    [g.r, g.g, g.b].forEach((a, c) => this.groundLight.value.setComponent(c, a * (T[c] * SUN * veil * Math.max(0, d.y) / Math.PI + mean[c] * SUN) + [0.0015, 0.0011, 0.0007][c] * town));
     this.day.value = Math.min(1.2, E / 17);
     // and with the sun on the horizon a camera is set for the sky, not for the ground
     const low = THREE.MathUtils.smoothstep(d.y, -0.16, -0.04) * (1 - THREE.MathUtils.smoothstep(d.y, 0.05, 0.3));
@@ -460,7 +463,7 @@ export class Sky {
       m.colorNode = Fn(() => {
         const d = normalize(positionWorld.sub(cameraPosition)).toVar();
         const open = this.clear(d).toVar();
-        return vec4(mix(this.groundLight, this.clouds(d, open.add(this.glow(d).mul(1.5)).add(this.dark.shine(d)), open), smoothstep(-0.02, 0.01, d.y)), 1);
+        return vec4(mix(this.groundLight, this.clouds(d, open.add(this.glow(d).mul(1.2)).add(this.dark.shine(d)), open), smoothstep(-0.02, 0.01, d.y)), 1);
       })();
       this.envScene.add(new THREE.Mesh(new THREE.SphereGeometry(50, 32, 24), m));
     }

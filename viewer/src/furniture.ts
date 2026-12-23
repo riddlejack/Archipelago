@@ -6,10 +6,9 @@ import * as P from './props';
 import * as S from './roadside-shapes';
 import { Rows, motorcycle, scooter } from './scooters';
 import { Glow, Lid, Stock, halos, plates, propMaterial, wires, type Halo, type Plate, type Wire } from './instances';
-import { castLamps, lampPower, type Light } from './lamplight';
+import { castLamps, lampPower, paned, type Light } from './lamplight';
 import { fountainLights } from './fountains';
-import { boardLights } from './screens';
-import { ASPHALT, PAVING, Cells, along, hash, lampsAt, walkAt, type Arm, type At, type Built, type Ground, type Node, type Road, type Roads, type Signal, type Slot } from './roads';
+import { ASPHALT, PAVING, Cells, along, hash, lampsAt, walkAt, walkTime, type Arm, type At, type Built, type Ground, type Node, type Road, type Roads, type Signal, type Slot } from './roads';
 import { paint, sideOf, type Side } from './roadside-look';
 import { UMBRELLA, leaves, pole, poleLook, strings, type Can, type Line } from './roadside-poles';
 import { openRoad } from './roadside-open';
@@ -35,7 +34,7 @@ const CHANGED = set('US-CA US-NY US-MA US-WA US-IL US-DC');
 const BARS = [63, 6, 91, 79, 102, 109, 125, 7, 127, 111];
 /** Seconds still to go of the time to finish crossing in, or -1. As walkAt in roads.ts has it. */
 function walkLeft(g: Signal, phase: 0 | 1, width: number, time: number): number {
-  const t = (((time + g.offset) % g.cycle) + g.cycle) % g.cycle, half = g.cycle * g.split, u = phase ? t : t - half, len = phase ? half : g.cycle - half;
+  const [u, len] = walkTime(g, phase, time);
   return walkAt(g, phase, width, time) === 2 ? Math.floor(len - 5 - u) : -1;
 }
 
@@ -107,8 +106,8 @@ export class Furniture {
     for (const [kind, s] of this.stocks) { const r = FOOT.find(([k]) => k.test(kind))?.[1]; if (r) for (let i = 0; i < s.at.length; i += 4) dirty.push({ x: s.at[i], y: s.at[i + 1], z: s.at[i + 2], r, seed: hash(i, 91) }); }
     if (dirty.length) this.group.add(feet(dirty));
     if (this.glows.length) { this.halo = halos(this.glows, this.glow); this.group.add(this.halo); }
-    this.lights.push(...boardLights(doc.screens), ...fountainLights(doc.fountains));
-    if (this.lights.length) castLamps(this.lights, doc.rings[0]);
+    this.lights.push(...fountainLights(doc.fountains));
+    if (this.lights.length || paned()) castLamps(this.lights, doc.rings[0]);
   }
 
   // ------------------------------------------------------------------------------------------------------- finding room
