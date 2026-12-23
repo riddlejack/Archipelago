@@ -18,7 +18,7 @@ const SIDE = 256, WIDE = SIDE * 3, HIGH = SIDE * 4;
 /** a little more than a right angle, so that nothing is missing where two squares meet */
 const EDGE = 1.03;
 /** metres: how high over the street the eye may be, how far it goes before the picture is taken again, and how far from it a pane still trusts it */
-const LOW = 60, STEP = 4, REACH: [number, number] = [160, 320];
+const LOW = 60, STEP = 4, REACH: [number, number] = [80, 190];
 /** milliseconds after which boards have changed enough */
 const OLD = 4000;
 /** where three leaves its sheet empty, the open sky has room, unrolled: left, top, width, height */
@@ -134,11 +134,11 @@ export class Probe {
     return still ? FACES.length : +(!wait && this.frame % 2 === 0);
   }
 
-  /** Draw the next `n` squares. `look` makes the world ready for a camera; `way` is how the frame's own pass sees materials. */
-  draw(scene: THREE.Scene, eye: THREE.Vector3, n: number, exposure: number, hide: THREE.Object3D[], look: ((c: THREE.PerspectiveCamera) => void) | null, way: unknown): void {
+  /** Draw the next `n` squares. `exposure` is the sky's, `eased` the eye's own on top of it. `look` makes the world ready for a camera; `way` is how the frame's own pass sees materials. */
+  draw(scene: THREE.Scene, eye: THREE.Vector3, n: number, exposure: number, eased: number, dark: number, hide: THREE.Object3D[], look: ((c: THREE.PerspectiveCamera) => void) | null, way: unknown): void {
     const c = this.camera, t = this.round, r = this.renderer, old = r.getRenderTarget(), context = r.contextNode, auto = r.autoClear, bg = scene.background, clear = r.getClearColor(new THREE.Color() as never), alpha = r.getClearAlpha();
     const shown = hide.map((o) => o.visible), lights: { shadow: THREE.LightShadow; auto: boolean }[] = [];
-    if (!this.next) { c.position.copy(eye); this.was.copy(eye); this.stale = false; this.open = exposure; this.cap.value = 3 / exposure; }
+    if (!this.next) { c.position.copy(eye); this.was.copy(eye); this.stale = false; this.open = exposure; this.cap.value = (0.6 + 2.4 * dark) / (exposure * eased); } // (a lit board is dimmer than a wall in the sun: by day no pane shows it glowing)
     c.coordinateSystem = r.coordinateSystem;
     (c as unknown as { _reversedDepth: boolean })._reversedDepth = r.reversedDepthBuffer;
     c.updateProjectionMatrix();

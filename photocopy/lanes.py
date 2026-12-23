@@ -13,13 +13,13 @@ The same list, with `foot`, `rail`, `tram` and `verge` besides, tells what is wh
 
 from __future__ import annotations
 
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from itertools import combinations
 
 import numpy as np
 import shapely
 
-from . import road_tables, surface, traffic_tables
+from . import dress, road_tables, surface, traffic_tables
 
 PARKS = {"primary": .35, "secondary": .6, "tertiary": .8, "residential": 1, "living_street": .8, "unclassified": .7}  # how often such a street is parked on, where the country parks at all
 WAYS = {"primary": 2, "secondary": 1.3}  # lanes one way, of such a street in a town that nobody counted
@@ -36,7 +36,13 @@ def year(w) -> int:
 
 def look(w) -> road_tables.Look:
     place = getattr(w, "place", None) or {}
-    return road_tables.dated(road_tables.look(place.get("cc"), place.get("rc")), year(w), place.get("cc"), place.get("rc"))
+    at = road_tables.dated(road_tables.look(place.get("cc"), place.get("rc")), year(w), place.get("cc"), place.get("rc"))
+    if seen := w.data.get("seen"):  # a photo that shows a road says what colour it is
+        on = w.data["classes"][0] == surface.ASPHALT
+        if on.any() and (own := dress.tarmac(seen, np.median(w.data["colours"][0][on], 0))) is not None:
+            tar = np.exp((1 - own[1]) * np.log(at.tar) + own[1] * np.log(own[0]))
+            at = replace(at, tar=tuple(round(float(v), 3) for v in tar))
+    return at
 
 
 def _city(w):

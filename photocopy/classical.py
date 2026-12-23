@@ -704,7 +704,9 @@ def raise_masses(j, M, A, look, rng, measured=False):
     q = Order(top, order if order and order < 0.95 * top else None)
     # figures along the top count in a mapped height
     figure = float(np.clip(0.105 * top, 1.8, 5.7)) if look.statues and near and top > 20 and j.tags.get("height") and not measured and not colonnade else 0.0
-    if j.tags.get("arm") and near:  # its height leaves the figures out, as the colonnade's does
+    if len(j.tags.get("saints") or ()) > 2:  # the map knows each of them (landmarks.things)
+        figure = 0.0
+    elif j.tags.get("arm") and near:  # its height leaves the figures out, as the colonnade's does
         figure = 3.2
     elif figure:
         drop, line = figure + 1.6, main.eave

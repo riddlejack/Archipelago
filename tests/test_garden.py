@@ -123,3 +123,25 @@ def test_a_clipped_hedge_a_laser_saw_too_low_is_still_a_hedge():
     n = w.grids[0].n
     w.data["scans"] = [SimpleNamespace(roof=np.zeros((n, n)), ground=np.zeros((n, n)), surface=np.full((n, n), .4))]
     assert garden.plant(w)["stand"][:, 3].mean() > .5
+
+
+def test_a_walled_bed_reaches_as_far_as_the_maps_hedge_and_nothing_hangs_over_its_edge():
+    ring = shapely.box(4, 4, 24, 14)
+    w = _place({"land_use": [Feature(ring, {"class": "garden"})], "infrastructure": [_hedge(ring.exterior.coords)], "building": [HOUSE]})
+    assert garden.outlines(w)[0].equals(ring)
+    road = SimpleNamespace(geom=shapely.LineString([(0, 0), (0, 2), (20, 2), (26, 4), (26, 16), (40, 18)]), props={"class": "residential", "width_rules": [{"value": 3.}]})
+    plan = SimpleNamespace(kerbed=[road], asphalt=road.geom.buffer(1.5), paths=[], houses=[])
+    held = paving.beds(plan, garden.outlines(w))
+    assert shapely.union_all(held).contains(ring.buffer(-.8))
+    w.data["walled"] = held
+    p = garden.plant(w)
+    wide = np.array([k["form"] != "hedge" for k in p["kinds"]])[p["stand"][:, 0].astype(int)]
+    edge = shapely.distance(shapely.points(p["stand"][wide, 1:3]), shapely.union_all(held).boundary)
+    assert wide.sum() > 20 and edge.min() > .3  # each stands back by half its own width, more or less
+    said = next(n[3] for n in w.notes if n[0] == "garden beds")
+    assert "beds lie where the map has them" in said and "nothing says so" not in said
+
+
+def test_every_hedge_has_leaves_of_its_own_length():
+    assert {k[1] for row in garden.HEDGES.values() for k in row} <= set(garden.LEAVES)
+    assert all(.005 < long < .15 and set_ in garden.TWIGS for long, set_ in garden.LEAVES.values())

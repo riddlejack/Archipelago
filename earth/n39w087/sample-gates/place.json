@@ -6,6 +6,7 @@
   "by": ["riddlejack"],
   "terms": "CC0-1.0",
   "view": {"at": [39.16654, -86.52702], "bearing": 90, "when": "2025-10-24T16:30"},
+  "world": true,
   "sources": [
     {"url": "https://www.flickr.com/photos/ben-smith/4035152001", "for": "west side in autumn, by Ben   Smith"},
     {"url": "https://www.flickr.com/photos/rolexpv/14459189014", "for": "west side, bay, dormers, by Raul Pacheco-Vega"},

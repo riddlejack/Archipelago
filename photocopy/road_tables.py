@@ -705,6 +705,7 @@ for _c in "AW BA BL BQ BY CY EH GE GF GG GP GS MC MF MQ SJ SX TZ VA YT".split():
 
 # plates that are younger than many a photograph: the first year of today's, and what was on the cars before it
 _WHITE = dict(front=("white", "blue", "us"), rear=("white", "blue", "us"))
+GRIMY = 1999  # until then New York's streets were patched rather than laid anew, and seldom washed
 PLATES_BEFORE = {"US-NY": (2010, _WHITE), "US-NJ": (1993, dict(front=("blue", "yellow", "us"), rear=("blue", "yellow", "us")))}
 BLUE_BAND = 1999  # the year most of Europe's plates had got their blue end
 STUDS = {"JP": 1970, "GB": 1992, "AU": 1996}  # when studs for the blind came to crossings, where that is known
@@ -721,6 +722,8 @@ def dated(at: Look, year: int, cc: str | None = None, rc: str | None = None) -> 
         at = _over(at, dict(plates=was))
     if year < BLUE_BAND and at.plates.get("stripe", ("",))[0] == "blue":
         at = _over(at, dict(plates=dict(stripe=("none", "none"))))
+    if rc in ("US-NY", "NY") and year < GRIMY:
+        at = _over(at, dict(tar=tuple(round(v * .66, 3) for v in at.tar), patched=max(at.patched, .95), cracked=max(at.cracked, .8)))
     return at
 
 

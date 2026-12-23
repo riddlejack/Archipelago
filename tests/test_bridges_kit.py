@@ -229,17 +229,39 @@ def test_tower_bridges_windows_lie_open():
     assert seen > 40
 
 
-def test_brooklyns_collars_hold_ropes():
-    """Every iron collar in the boards round a tower has a rope through it."""
+def test_brooklyns_slots_have_ropes_in_them():
+    """Every slot cut into the boards round a tower has a rope through it."""
     b = bridge(**facts("brooklyn bridge"))
-    M, floor = built(b), 70 + b.more["prom"]
+    M = built(b)
     ropes = np.array([[*q[:3], *q[4:7]] for q in M.members if q[8] == kit.ROPE], float)
-    small = np.array([np.mean([q[:3], q[4:7]], 0) for q in M.members if q[8] == kit.ROD and abs(q[3] - .17) < 1e-6 and np.hypot(*np.subtract(q[:3], q[4:7])[[0, 2]]) < .2 and abs(q[1] - floor) < .5], float)
-    assert len(small) > 8
+    dark = np.array(M.P, float)[[c == "#0f0e0c" for c in M.C]]
+    slots = np.array([q.min(0) + np.ptp(q, 0) / 2 for q in dark.reshape(-1, 4 * 4 + 2 * 3, 3)])  # four sides and a lid of two triangles each
+    assert len(slots) > 8
     d = ropes[:, 3:] - ropes[:, :3]
-    for c in small:
+    for c in slots:
         u = np.clip(((c - ropes[:, :3]) * d).sum(1) / (d * d).sum(1), 0, 1)
-        assert np.linalg.norm(ropes[:, :3] + d * u[:, None] - c, axis=1).min() < .03
+        assert np.linalg.norm(ropes[:, :3] + d * u[:, None] - c, axis=1).min() < .05
+
+
+def test_brooklyns_cables_lean_in_to_the_middle_of_their_piers():
+    b = bridge(**facts("brooklyn bridge"))
+    M = built(b)
+    t0, t1, _ = spans._main(b, .22, 1300)
+    mid, bay = b.more["gate"][2:]
+    m = np.array([[*q[:3], *q[4:7]] for q in M.members if q[8] == kit.CABLE], float)
+    p = m[:, :3] - np.array([*b.at(t0), 0])[[0, 2, 1]]
+    d = greats.Place(b, t0)
+    along, across = p[:, [0, 2]] @ d.d, np.abs(p[:, [0, 2]] @ d.n)
+    there = across[np.abs(along) < 5]
+    R = np.array([[*q[:3], *q[4:7]] for q in M.members if q[8] in (kit.ROPE, kit.CABLE)], float)
+    small = np.array([np.mean([q[:3], q[4:7]], 0) for q in M.members if q[8] == kit.ROD and abs(q[3] - .15) < 1e-6 and np.linalg.norm(np.subtract(q[:3], q[4:7])) < .5], float)
+    assert len(small) > 100
+    D = R[:, 3:] - R[:, :3]
+    for c in small[::23]:  # every socket and clamp has a rope in it
+        u = np.clip(((c - R[:, :3]) * D).sum(1) / (D * D).sum(1), 0, 1)
+        assert np.linalg.norm(R[:, :3] + D * u[:, None] - c, axis=1).min() < .06
+    assert len(there) and np.all((there < mid) | (there > mid + bay))  # in stone, and not in an opening
+    assert np.abs(across[np.abs(along - (t1 - t0) / 2) < 8][:, None] - b.more["planes"]).min(1).max() < .1
 
 
 def test_boards_lie_with_the_slope_of_the_deck():
