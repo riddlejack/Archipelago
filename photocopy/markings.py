@@ -8,7 +8,7 @@ import math
 import numpy as np
 import shapely
 
-from . import lanes, surface
+from . import lanes, road_tables, surface
 from .carriage import GROUND, RANK, Way
 
 COLOURS = ("white", "yellow", "red", "blue", "green", "orange", "lightblue", "turquoise", "brown", "black", "darkred", "lightgreen")
@@ -37,6 +37,7 @@ GLYPHS = {
 class Paint:
     def __init__(self):
         self.rows: list[tuple] = []
+        self.studs: list[tuple] = []  # x, z, which way the road runs, colour
 
     def put(self, q: Way, s0, t0, s1, t1, w0, colour, wear0=.3, wear1=None, w1=None, along=0.0) -> None:
         """One straight strip between two places of a street."""
@@ -107,6 +108,7 @@ def lay(w, plan, streets: list[Way], decks: list[Way]) -> np.ndarray:
     look, t = lanes.look(w), lanes.traffic(w)
     keep = -1 if t.left else 1
     P = Paint()
+    eyes = road_tables.CATS_EYES.get(w.place.get("rc") or "") or road_tables.CATS_EYES.get(w.place.get("cc") or "")
     luck = lambda q, n: (q.seed * (5.13 + 2.91 * n) + .271 * n) % 1
     home = {id(s): (q, at) for q in streets for s, at in q.parts}
     lights = np.array([f.geom.coords[0][:2] for f in w.data["near"].get("infrastructure", []) if f.props.get("class") == "traffic_signals" and f.geom.geom_type == "Point"]).reshape(-1, 2)
@@ -247,6 +249,8 @@ def lay(w, plan, streets: list[Way], decks: list[Way]) -> np.ndarray:
                         P.along(q, free, v, look.lane[2], "white", look.lane[:2], old)
                 elif striped and roadway >= look.middle_from:
                     _middle(P, q, free, v, look, old, d1 or 1)
+                    if eyes and not q.town and q.bridge is None and big:
+                        _eyes(P, q, free, v, look)
             elif pair & set(PARKED) and pair & set(DRIVEN):
                 if q.town and look.parking_marks != "none" and luck(q, 14) < {"line": .4, "box": .5, "T": .2}.get(look.parking_marks, .8) * (1 if big else .6):
                     P.along(q, free, v, .1, "white", None if look.parking_marks != "box" else (1, 1), old)
@@ -301,6 +305,7 @@ def lay(w, plan, streets: list[Way], decks: list[Way]) -> np.ndarray:
                             _word(P, q, part, s + (r[3] or 1) * 4.2 * i, mid, r[3] or 1, old, 1.9)
             elif r[2] in ("angled", "square") and look.parking_marks != "none":
                 _bays(P, q, free, r, old, keep)
+    w.data["studs"] = eyes, [s for s in P.studs if shapely.contains_xy(plan.box, s[0], s[1])]
     out = np.array(P.rows, np.float32).reshape(-1, STRIP)
     if len(out):
         out = out[shapely.contains_xy(plan.box, out[:, 0], out[:, 1]) & shapely.contains_xy(plan.box, out[:, 2], out[:, 3])]
@@ -408,6 +413,17 @@ def _middle(P: Paint, q: Way, free, v, look, old, right=1) -> None:
                     P.along(q, [(c, d)], v + o, w_, colour, dash if k == "double_dash" or k == "solid_dash" and i == 0 or k == "dash_solid" and i else None, old)
             else:
                 P.along(q, [(c, d)], v, w_, colour, dash if k == "dash" else None, old)
+
+
+def _eyes(P: Paint, q: Way, free, v, look) -> None:
+    """Studs in every second gap of the middle line, or as far apart where it is whole."""
+    _, on, off, _ = look.middle_open
+    step = 2 * ((on + off) or 9)
+    for a, b in free:
+        for s in np.arange(math.ceil(a / step) * step, b, step):
+            (x, z), (x1, z1) = _spot(q, s, v), _spot(q, min(s + .5, q.length), v)
+            if (x1 - x) ** 2 + (z1 - z) ** 2 > .01:
+                P.studs.append((round(float(x), 2), round(float(z), 2), round(math.atan2(x1 - x, z1 - z), 3), int(look.middle_colour == "yellow")))
 
 
 def big_enough(q: Way) -> bool:

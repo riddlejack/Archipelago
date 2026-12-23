@@ -128,7 +128,8 @@ def spread(rings: list, limit: int, rng) -> list[np.ndarray]:
                 # in a closed wood each is a picture of several; one that stands alone keeps the shape of a tree
                 tall = h[r, c] * rng.uniform(.74, 1.06, len(r))
                 wide = np.minimum(p * .62, np.maximum(.55 * tall, 1.2) + closed[q][r, c] * WIDEST)
-                got.append(np.column_stack([x[ok], z[ok], tall, np.minimum(wide, WIDEST), wide / .62]))
+                gap, wide = wide / .62, np.minimum(wide, 1.1 * tall)  # (scrub three metres high drawn as wide as a wood is a green dash on its slope: the ground has its colour already)
+                got.append(np.column_stack([x[ok], z[ok], tall, np.minimum(wide, WIDEST), gap]))
         out.append(np.vstack(got).astype(np.float32) if got else np.zeros((0, 5), np.float32))
     return out
 
