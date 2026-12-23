@@ -202,6 +202,8 @@ export class App {
 
   /** the moment the sky is set to, once somebody has moved the clock */
   ms = 0;
+  /** The sun alone, between one step of a passing day and the next. */
+  creep(ms: number): void { this.sky.turn(sun(this.doc.anchor.lat, this.doc.anchor.lon, ms)); }
   /** Move the clock. The sky is worked out at once; the light it throws round corners follows when the hand rests, or while the
    *  day passes by itself (`slowly`) every other second. */
   time(ms: number, exact = false, slowly = false): void {

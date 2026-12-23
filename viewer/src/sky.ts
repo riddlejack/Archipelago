@@ -315,6 +315,14 @@ export class Sky {
     return true;
   }
 
+  /** The sun goes on a little between one `glide` and the next, so that shadows creep and do not tick. Only where it stands: the light stays. */
+  turn(sun: { alt: number; az: number }): void {
+    if (!this.at || Math.abs(sun.alt - this.at[0].alt) > 1) return;
+    const byDay = this.sun.position.distanceToSquared(this.sunDir.value as THREE.Vector3) < 1e-9;
+    dirOf(sun.alt, sun.az, this.sunDir.value as THREE.Vector3);
+    if (byDay) this.sun.position.copy(this.sunDir.value as THREE.Vector3);
+  }
+
   /** Put the sun and moon somewhere and work the sky out again. */
   set(sun: { alt: number; az: number }, moon: { alt: number; az: number; lit: number }, worked: AirTables | null = null): void {
     if (!worked) this.workedFor = NaN; // (moved by hand: what was worked out belongs to another hour)
