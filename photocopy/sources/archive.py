@@ -98,8 +98,16 @@ def year(lat: float, lon: float, when: datetime) -> tuple[dict, np.ndarray]:
     when, last = when.astimezone(timezone.utc), datetime.now(timezone.utc) - timedelta(days=7)
     start = min(when - timedelta(days=183), last - timedelta(days=365)).replace(minute=0, second=0, microsecond=0) - timedelta(hours=BEFORE)
     start, hours = max(start, datetime(1940, 1, 2, tzinfo=timezone.utc)), 366 * 24 + BEFORE
+
+    def row(n: str) -> np.ndarray:
+        try:
+            return series(LAND if n == "snow_depth" else ERA5, n, lat, lon, start, hours)
+        except (ArithmeticError, IndexError, ValueError, TypeError, struct.error):
+            if n != "snow_depth":  # by the sea the land's own record has blocks that cannot be read, and a year does without its snow
+                raise
+            return np.full(hours, np.nan)
     try:
-        got = net.many(lambda n: series(LAND if n == "snow_depth" else ERA5, n, lat, lon, start, hours), ROWS)
+        got = net.many(row, ROWS)
     except (ArithmeticError, IndexError, ValueError, TypeError, struct.error) as e:  # laid out in some new way, or cut short
         raise net.Unavailable(f"the record of that year cannot be read: {e}") from e
     if np.isnan(got[0]).mean() > .1:

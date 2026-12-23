@@ -84,8 +84,9 @@ export class Choice {
     if (l) return l;
     const cc = (this.doc.place.cc ?? '').toUpperCase(), year = T(this.doc).year ?? this.doc.era ?? 2025, old = T(this.doc).old_share ?? 0.14, all = Object.entries(this.index).filter(([, d]) => !d.wheel);
     if (kind === 'taxi' && !all.some(([, d]) => d.kind === 'taxi' && (!d.where || d.where.split(' ').includes(cc)))) {
-      // nothing made for the trade there: an ordinary car with a sign on its roof
-      l = ((year < 2008 ? [['sedan', 0.95], ['minivan', 0.05]] : [['sedan', 0.6], ['suv_small', 0.33], ['minivan', 0.07]]) as [CarKind, number][]).flatMap(([k, w]) => { const own = this.designs(k).slice().sort((a, b) => b[1] - a[1]).slice(0, 1); return own.map(([n]) => [`${n}+`, w] as [string, number]); });
+      // nothing made for the trade there: an ordinary car with a sign on its roof, and of those the one that fleets bought while it was about
+      const rank = ([n, w]: [string, number]): number => (this.index[n].cab && year < 2012 ? 9 : 1) * w;
+      l = ((year < 2008 ? [['sedan', 0.95], ['minivan', 0.05]] : [['sedan', 0.6], ['suv_small', 0.33], ['minivan', 0.07]]) as [CarKind, number][]).flatMap(([k, w]) => { const own = this.designs(k).slice().sort((a, b) => rank(b) - rank(a)).slice(0, 1); return own.map(([n]) => [`${n}+`, w] as [string, number]); });
       this.by.set(kind, l);
       return l;
     }
