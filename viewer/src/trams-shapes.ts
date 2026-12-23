@@ -18,7 +18,7 @@ type P2 = [x: number, z: number];
 class Hull {
   private readonly at: number[] = [0];
   private readonly n: P2[];
-  constructor(private readonly line: P2[], private readonly lean: (y: number) => number, private readonly rake: (y: number, u: number) => number = () => 0) {
+  constructor(private readonly line: P2[], private readonly lean: (y: number) => number, private readonly rake: (y: number, u: number) => number = () => 0, /** the heights at which it bends */ private readonly bends: number[] = []) {
     for (let i = 1; i < line.length; i++) this.at.push(this.at[i - 1] + Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]));
     this.n = line.map((_, i) => { const a = line[Math.max(0, i - 1)], b = line[Math.min(line.length - 1, i + 1)], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1; return [-dz / l, dx / l]; });
   }
@@ -39,8 +39,9 @@ class Hull {
   /** A stretch of it between two heights. `inward`: as seen from the inside. */
   patch(k: Shell, u0: number, u1: number, y0: number, y1: number, into = 0, inward = false, rows = 1): Shell {
     const us = [u0, ...this.at.filter((s) => s > u0 + 0.01 && s < u1 - 0.01), u1], s = inward ? -1 : 1, look = (n: V3): V3 => [n[0] * s, n[1] * s, n[2] * s];
-    for (let r = 0; r < rows; r++) for (let i = 1; i < us.length; i++) {
-      const ya = y0 + ((y1 - y0) * r) / rows, yb = y0 + ((y1 - y0) * (r + 1)) / rows, q = [this.on(us[i - 1], ya, into), this.on(us[i], ya, into), this.on(us[i], yb, into), this.on(us[i - 1], yb, into)];
+    const ys = [...Array.from({ length: rows + 1 }, (_, r) => y0 + ((y1 - y0) * r) / rows), ...this.bends.filter((y) => y > y0 + 0.01 && y < y1 - 0.01)].sort((a, b) => a - b);
+    for (let r = 1; r < ys.length; r++) for (let i = 1; i < us.length; i++) {
+      const ya = ys[r - 1], yb = ys[r], q = [this.on(us[i - 1], ya, into), this.on(us[i], ya, into), this.on(us[i], yb, into), this.on(us[i - 1], yb, into)];
       k.face(q.map(([p]) => p), q.map(([, n]) => look(n)));
     }
     return k;
@@ -90,9 +91,9 @@ const of = (l: number[], i: number, k: number): number => l[Math.floor(luck(i, k
 function rider(k: Shell, x: number, y: number, z: number, look: 1 | -1, i: number, sits = true): void {
   k.way = sits ? luck(i, 1) : 0.4 + luck(i, 1) * 0.6;
   const h = y + (sits ? 0 : 0.86) + luck(i, 3) * 0.08;
-  k.paint(of(CLOTH, i, 2), 0.9, 0, SKIN.who).ball(0.215, 0.32, 0.135, x, h + 0.30, z, 8).paint(of(CLOTH, i, 4), 0.9, 0, SKIN.who);
+  k.paint(of(CLOTH, i, 2), 0.9, 0, SKIN.who).ball(0.215, 0.32, 0.135, x, h + 0.30, z, 12).paint(of(CLOTH, i, 4), 0.9, 0, SKIN.who);
   if (sits) k.box(0.34, 0.15, 0.44, x, y + 0.07, z + look * 0.2); else k.box(0.30, 0.86, 0.18, x, y + 0.43, z);
-  k.paint(of(FACE, i, 5), 0.7, 0, SKIN.who).ball(0.076, 0.115, 0.088, x, h + 0.74, z + look * 0.03, 8).paint(of(HAIR, i, 6), 0.9, 0, SKIN.who).ball(0.088, 0.10, 0.095, x, h + 0.78, z - look * 0.015, 7);
+  k.paint(of(FACE, i, 5), 0.7, 0, SKIN.who).ball(0.076, 0.115, 0.088, x, h + 0.74, z + look * 0.03, 12).paint(of(HAIR, i, 6), 0.9, 0, SKIN.who).ball(0.088, 0.10, 0.095, x, h + 0.78, z - look * 0.015, 11);
   k.way = 0;
 }
 /** Wheels on an axle at z, a brake beam and the frame that holds them. */
@@ -224,8 +225,8 @@ function cable(k: Shell, glass: Shell | null, c: Colours): void {
 
 function old(k: Shell, glass: Shell | null, c: Colours): void {
   const near = !!glass, { half } = SIZE.old, low = (): Shell => k.paint(c.body, 0.26) as Shell, high = (): Shell => k.paint(c.second, 0.32) as Shell;
-  const h = new Hull(rounded(1.17, -half, half, 0.42, 0.16), (y) => (y < 1.0 ? (1.0 - y) * 0.12 : 0) + Math.max(0, y - 1.5) * 0.05);
-  k.paint(DUST, 0.85, 0.2, SKIN.under).box(1.7, 0.30, 4.6, 0, 0.52, 0).box(1.9, 0.12, 8.0, 0, 0.62, 0);
+  const h = new Hull(rounded(1.17, -half, half, 0.42, 0.16), (y) => (y < 1.0 ? (1.0 - y) * 0.12 : 0) + Math.max(0, y - 1.5) * 0.05, undefined, [1.0, 1.5]);
+  k.paint(DUST, 0.85, 0.2, SKIN.under).box(1.7, 0.30, 4.6, 0, 0.52, 0).box(1.9, 0.12, 7.0, 0, 0.62, 0);
   for (const e of [1, -1]) { wheels(k, e * SIZE.old.axle, 0.38, near); if (near) k.paint(DUST, 0.85, 0.2, SKIN.under).box(0.08, 0.10, 4.4, e * 0.93, 0.36, 0).box(0.9, 0.06, 0.05, 0, 0.16, e * 2.9); }
   low(); h.patch(k, 0, h.len, 0.56, 1.36, 0, false, 2);
   high(); h.patch(k, 0, h.len, 1.36, 1.44);
@@ -240,7 +241,7 @@ function old(k: Shell, glass: Shell | null, c: Colours): void {
   }
   h.windows(k, glass, wins.sort((a, b) => a[0] - b[0]), 1.44, 2.30, high);
   high(); h.patch(k, 0, h.len, 2.30, 2.58);
-  for (const [a, b] of doors) { k.paint(GASKET, 0.7); h.patch(k, a - 0.015, a, 0.60, 2.36, -0.004, false, 8); h.patch(k, b, b + 0.015, 0.60, 2.36, -0.004, false, 8); h.patch(k, (a + b) / 2 - 0.006, (a + b) / 2 + 0.006, 0.60, 1.44, -0.003); k.paint(OAK, 0.75); const [p] = h.on((a + b) / 2, 0.4); k.box(0.26, 0.035, 0.72, p[0] - Math.sign(p[0]) * 0.02, 0.36, p[2]); }
+  for (const [a, b] of doors) { k.paint(GASKET, 0.7); h.patch(k, a - 0.015, a, 0.60, 2.36, -0.004); h.patch(k, b, b + 0.015, 0.60, 2.36, -0.004); h.patch(k, (a + b) / 2 - 0.006, (a + b) / 2 + 0.006, 0.60, 1.44, -0.003); k.paint(OAK, 0.75); const [p] = h.on((a + b) / 2, 0.4); k.box(0.26, 0.035, 0.72, p[0] - Math.sign(p[0]) * 0.02, 0.36, p[2]); }
   k.paint(0x3a3d40, 0.5, 0.2); h.patch(k, 0, h.len, 1.355, 1.375, -0.006); h.patch(k, 0, h.len, 0.56, 0.60, -0.008);
   k.paint(0x8d9093, 0.7); h.roof(k, [[-0.07, 2.56], [-0.05, 2.62], [0.10, 2.72], [0.34, 2.82], [0.62, 2.89], [0.86, 2.92]]);
   for (const d of [1, -1]) {
@@ -256,7 +257,7 @@ function old(k: Shell, glass: Shell | null, c: Colours): void {
   if (near) {
     k.box(0.05, 0.10, 0.12, 0, 5.46, -3.6);
     k.paint(WOOD, 0.6, 0, SKIN.room); h.patch(k, 0, h.len, 0.80, 1.44, 0.06, true); h.patch(k, 0, h.len, 2.30, 2.60, 0.06, true);
-    k.paint(0x6b4a30, 0.8, 0, SKIN.room).face([[-1.05, 0.82, -4.1], [1.05, 0.82, -4.1], [1.05, 0.82, 4.1], [-1.05, 0.82, 4.1]], [0, 1, 0]).paint(0xd9cfb4, 0.7, 0, SKIN.room).face([[-1.1, 2.58, -4.1], [1.1, 2.58, -4.1], [1.1, 2.58, 4.1], [-1.1, 2.58, 4.1]], [0, -1, 0]);
+    k.paint(0x6b4a30, 0.8, 0, SKIN.room).face([[-1.05, 0.82, -3.7], [1.05, 0.82, -3.7], [1.05, 0.82, 3.7], [-1.05, 0.82, 3.7]], [0, 1, 0]).face([[-0.7, 0.82, 3.7], [0.7, 0.82, 3.7], [0.7, 0.82, 4.15], [-0.7, 0.82, 4.15]], [0, 1, 0]).face([[-0.7, 0.82, -4.15], [0.7, 0.82, -4.15], [0.7, 0.82, -3.7], [-0.7, 0.82, -3.7]], [0, 1, 0]).paint(0xd9cfb4, 0.7, 0, SKIN.room).face([[-1.05, 2.58, -3.7], [1.05, 2.58, -3.7], [1.05, 2.58, 3.7], [-1.05, 2.58, 3.7]], [0, -1, 0]).face([[-0.7, 2.58, 3.7], [0.7, 2.58, 3.7], [0.7, 2.58, 4.15], [-0.7, 2.58, 4.15]], [0, -1, 0]).face([[-0.7, 2.58, -4.15], [0.7, 2.58, -4.15], [0.7, 2.58, -3.7], [-0.7, 2.58, -3.7]], [0, -1, 0]);
     let id = 0;
     for (const e of [1, -1]) for (let i = 0; i < 6; i++) { const z = -2.1 + i * 0.76; k.paint(OAK, 0.6, 0, SKIN.room).box(0.72, 0.05, 0.42, e * 0.68, 1.22, z).box(0.72, 0.50, 0.04, e * 0.68, 1.46, z - 0.21, -0.12); for (const x of [0.5, 0.88]) rider(k, e * x, 1.25, z - 0.03, 1, ++id); }
     for (let i = 0; i < 4; i++) rider(k, (i % 2 ? -1 : 1) * 0.3, 0.82, -2.9 + (i * 1.3) - (i > 1 ? 0.6 : 0), 1, 80 + i, false);
