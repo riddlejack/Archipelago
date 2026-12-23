@@ -40,9 +40,20 @@ export class Screens {
     map.needsUpdate = true;
 
     const g = new THREE.InstancedBufferGeometry(), box = new THREE.BoxGeometry(1, 1, 1), n = boards.length, at = new Float32Array(n * 4), size = new Float32Array(n * 4), show = new Float32Array(n * 4);
-    const shown = [0, 0, 0, 0, 0, 0];
+    const starts: number[] = [];
     boards.forEach((b, i) => {
-      const many = album.many[b[7]], k = shown[b[7]]++, mine = (k * (many > 4 ? 3 : 1) + Math.floor(k / many) + b[7] * 2) % many; // they lie nearest first, so no two alike hang together
+      // each begins with the picture that will meet its own likeness least on the boards round it, now and in the turns to come
+      const many = album.many[b[7]], shows = (j: number, start: number, turn: number): number => { const s = boards[j][7]; return album.of[album.first[s] + (start + (s === BLADE ? 0 : turn)) % album.many[s]]; };
+      const round: number[] = [];
+      for (let j = 0; j < i; j++) if (Math.hypot(boards[j][0] - b[0], boards[j][1] - b[1], boards[j][2] - b[2]) < 12 + (boards[j][5] + b[5]) / 2) round.push(j);
+      let mine = 0, least = Infinity;
+      for (let c = 0; c < many; c++) {
+        const start = (c + i * 3) % many;
+        let met = 0;
+        for (const j of round) for (let t = 0; t < 12; t++) if (shows(i, start, t) === shows(j, starts[j], t)) met += t ? 1 : 4;
+        if (met < least) { least = met; mine = start; }
+      }
+      starts.push(mine);
       at.set([b[0], b[1], b[2], Math.atan2(b[4], b[3])], i * 4);
       size.set([b[5], b[6], b[7] === BLADE ? 0.22 : b[8] ? 0.16 : 0.45, b[7]], i * 4);
       show.set([album.first[b[7]] + mine / 64, many, b[8], b[9] / 10000], i * 4);

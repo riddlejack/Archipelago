@@ -233,7 +233,7 @@ export const SIDE = 512;
 /** A line of running words lies in a picture as so many rows, one after the other. */
 export const ROWS = 8;
 /** Of each shape, which pictures are its own: the first, and how many. After the five shapes come the running words. */
-export interface Album { data: Uint8Array; count: number; first: number[]; many: number[] }
+export interface Album { data: Uint8Array; count: number; first: number[]; many: number[]; /** what each picture shows: the same number for the same subject in another shape */ of: number[] }
 
 /** A board that stands out: its word from top to bottom, in tubes of light on something dark, or dark on something lit. */
 function stand(g: G, w: number, h: number, i: number, k: Words): void {
@@ -274,5 +274,7 @@ export function paint(cc: string, now: Parameters<Design>[5]): Album {
   for (let i = 0; i < stands; i++) { const cv = new OffscreenCanvas(256, 1024); stand(cv.getContext('2d')!, 256, 1024, i, k); keep(cv); }
   first.push(at); many.push(2);
   for (let i = 0; i < 2; i++) keep(running(i, k, now));
-  return { data, count, first, many };
+  const subjects = [...new Set(PLAY.flat())];
+  const of = [...PLAY.flat().map((d) => subjects.indexOf(d)), ...Array.from({ length: stands + 2 }, (_, i) => 100 + i)];
+  return { data, count, first, many, of };
 }
