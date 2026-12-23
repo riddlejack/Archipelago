@@ -283,12 +283,15 @@ def _upper(G: Grove, kind: int, P: np.ndarray) -> np.ndarray | None:
 
 
 def _portraits(G: Grove, keys: list[int], mean: dict[int, np.ndarray], gain: dict[int, float]):
-    """Two sides of every specimen, in its kind's colours, on one sheet."""
+    """Two sides of every specimen, in its kind's colours, on one sheet, and on another which way each part of them faces."""
+    import cv2
     A, rows = G.t["atlas"], G.rows
     h, w = A.shape[0] // (len(G.names) * rows), A.shape[1] // (2 * WAYS)
     cells = [(k, v, q) for k in keys for v in range(rows) for q in (0, ROUND // 4)]
     across = max(2, math.ceil(math.sqrt(len(cells) * h / w)))
     out, where = np.zeros((-(-len(cells) // across) * h, across * w, 4), np.uint8), {}
+    ways = np.full((*out.shape[:2], 3), 128, np.uint8)
+    ways[..., 2] = 255
     for i, (k, v, q) in enumerate(cells):
         s, F = k // 2 * rows + v, G.facts[k // 2]
         y0 = A.shape[0] - (s + 1) * h
@@ -298,11 +301,21 @@ def _portraits(G: Grove, keys: list[int], mean: dict[int, np.ndarray], gain: dic
         lin = (F[1, :3] * tone * (1 - leaf) + mean[k] * tone * 2 * leaf) * (1 - bloom) + F[4, :3] * tone * 2 * bloom
         if k % 2:
             lin = lin * .4 + SNOW * .6
+        # what lies deeper than the leaves about it is in their shade
+        deep = b[..., 2] / al[..., 0]
+        about = cv2.GaussianBlur(b[..., 2], (0, 0), h / 24) / np.maximum(cv2.GaussianBlur(al[..., 0], (0, 0), h / 24), .02)
+        lin = lin * np.clip(1.05 + 5 * (deep - about), .4, 1.3)[..., None]
         im = np.dstack([_srgb(lin * (.45 + .55 * occ) * gain[k]), (np.clip(a[..., 3] * 1.25, 0, 1) * 255).astype(np.uint8)])
         Y, X = i // across, i % across
         out[Y * h:(Y + 1) * h, X * w:(X + 1) * w] = _spread(im)
+        n = b[..., :2] / al * 2 - 1
+        n = np.dstack([n[..., 0], np.maximum(1 - np.abs(n).sum(2), 0), n[..., 1]])
+        n = np.dstack([n[..., 0], n[..., 1], n[..., 2]] if q == 0 else [-n[..., 2], n[..., 1], n[..., 0]])  # to the right, up, and toward whoever looks
+        n[..., 2] = np.maximum(n[..., 2], .25 * np.linalg.norm(n, axis=2)) + 1e-3
+        n = np.rint(n / np.linalg.norm(n, axis=2, keepdims=True) * 127.5 + 127.5).astype(np.uint8)
+        ways[Y * h:(Y + 1) * h, X * w:(X + 1) * w] = _spread(np.dstack([n, im[..., 3]]))[..., :3]
         where[k, v, q] = (X * w / out.shape[1], Y * h / out.shape[0], w / out.shape[1], h / out.shape[0])
-    return Image.fromarray(out), where
+    return Image.fromarray(out), Image.fromarray(ways), where
 
 
 def _spread(im: np.ndarray) -> np.ndarray:
@@ -416,7 +429,7 @@ def add(g: Glb, trees: dict, root: int, eyes: np.ndarray, detail: float) -> dict
             g.node(name, under[k], mesh=made[k, v, lod, s], translation=[round(float(q), 3) for q in G.pos[i]], rotation=[0, round(math.sin(a), 5), 0, round(math.cos(a), 5)], scale=[girth, round(float(G.h[i] / h), 4), girth])
 
     if len(far):
-        im, where = _portraits(G, keys, mean, gain)
+        im, ways, where = _portraits(G, keys, mean, gain)
         W = np.array([[where[int(G.key[i]), int(G.slot[i] % G.rows), q] for q in (0, ROUND // 4)] for i in far])
         P, U, N, C = [], [], [], []
         colour = np.clip(G.own[far] / np.array([mean[int(k)] * gain[int(k)] for k in G.key[far]]), 0, 1)
@@ -435,8 +448,7 @@ def add(g: Glb, trees: dict, root: int, eyes: np.ndarray, detail: float) -> dict
             tall = (1 + (wide[i] - 1) * .5)[:, None]
             P.append(_cards(G.pos[far[i]] + [0, 1, 0] * G.h[far[i], None] * .5 * tall, right * (G.r[far[i]] * wide[i] * 1.10)[:, None], up * tall)[0])
             front = np.cross(right, [0, 1.0, 0])
-            side = np.array([-1, 1, 1, -1])[None, :, None]
-            n = front[:, None] * .75 + right[:, None] * side * .6 + np.array([0, .45, 0])
+            n = np.repeat(front[:, None], 4, 1) + np.array([0, .25, 0])
             N.append((n / np.linalg.norm(n, axis=2, keepdims=True)).reshape(-1, 3))
             x0, y0, w, h = W[i, q].T
             U.append(np.stack([np.column_stack([x0 + w * (.5 + s * .47), y0 + h * (.5 - t * .48)]) for s, t in ((-1, -1), (1, -1), (1, 1), (-1, 1))], 1).reshape(-1, 2))
@@ -444,6 +456,7 @@ def add(g: Glb, trees: dict, root: int, eyes: np.ndarray, detail: float) -> dict
         P, N, U, C = (np.vstack(v) for v in (P, N, U, C))
         o = np.arange(len(P) // 4)[:, None] * 4
         m = g.material("Trees far off", g.texture(im, "Trees far off"), rough=.9, cut=True, both=True)
+        g.doc["materials"][m]["normalTexture"] = dict(index=g.texture(ways, "Trees far off, relief", quality=88))
         g.doc["materials"][m]["alphaCutoff"] = .3  # shrunk pictures are thinner than large ones, and a wood must not thin with them
         g.node("Trees far off", root, [g.primitive(np.vstack([o + [0, 1, 2], o + [0, 2, 3]]), m, POSITION=P.astype(np.float32), NORMAL=N.astype(np.float32), TEXCOORD_0=U.astype(np.float32), COLOR_0=C)])
     return dict(near=len(near), far=len(far))

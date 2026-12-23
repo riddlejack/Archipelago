@@ -485,7 +485,9 @@ def add_finished(g: Glb, taken, root: int, most: int, patches: list[Patch], ston
             prims.setdefault(name, []).append(g.primitive(T, rock[page], POSITION=P, NORMAL=N, TEXCOORD_0=UV, TEXCOORD_1=_laid(P, N)))
             continue
         prims.setdefault(name, []).append(g.primitive(T, sheets[page], POSITION=P, NORMAL=N, TEXCOORD_0=UV))
-    if taken.leaves:
+    if (grass := take.tufts(taken, most // 2)) is not None:
+        prims.setdefault("Plants", []).append(add_grass(g, taken.leaves, *grass))
+    if "sheet" in taken.leaves:
         # light over the leaf's own colour, half of it the usual: brought up to a whole here, and the colour taken down
         im, lean = taken.leaves["sheet"], taken.leaves["lean"]
         lin = np.clip(im[..., :3] / 255 * 2 / BRIGHT, 0, 1)
@@ -516,6 +518,47 @@ def add_finished(g: Glb, taken, root: int, most: int, patches: list[Patch], ston
         prims.setdefault(name, []).append(g.primitive(T, plain[stuff], POSITION=P, NORMAL=N, COLOR_0=np.rint(C * 65535).astype(np.uint16)))
     for name, p in prims.items():
         g.node(name, root, p)
+
+
+def add_grass(g: Glb, sheets: dict, P, N, on, green, straw, T) -> dict:
+    """Tufts of grass. In the viewer every blade in a picture is still green or withered by itself; here each picture is laid out four times,
+    from green to straw, in the colours grass has in this place, and a tuft wears the one nearest to it, tinted its own way."""
+    def step(a, b, x):
+        q = np.clip((x - a) / (b - a), 0, 1)
+        return q * q * (3 - 2 * q)
+    levels = np.array([.06, .33, .62, .92])
+    px = sheets["grass-colour"].shape[1]
+    pic, facts = (np.asarray(sheets[f"grass-{k}"]).reshape(-1, px, px, 4)[:, ::-1] for k in ("colour", "facts"))
+    which, dry = np.rint(on[:, 2]).astype(int), green[:, 3:]
+    used, which = np.unique(which, return_inverse=True)
+    G, S = (np.maximum(v[:, :3].mean(0), 1e-4) for v in (green, straw))
+    full = float(np.clip(straw[:, 3].mean(), 0, 1))
+    tint = (green[:, :3] * (1 - dry) + straw[:, :3] * dry) / (G * (1 - dry) + S * dry)
+    most = float(np.percentile(tint, 98))
+    small = 2 if px > 256 else 1
+    p, across = px // small, max(4, math.ceil(math.sqrt(len(used) * 4 / 4)) * 4)
+    down = -(-len(used) * 4 // across)
+    out = np.zeros((down * p, across * p, 4), np.uint8)
+    v = 1 - (np.arange(p)[:, None, None] + .5) / p
+    for i, u in enumerate(used):
+        a, f = (np.asarray(Image.fromarray(q[u]).resize((p, p), Image.BOX), np.float32) / 255 for q in (pic, facts))
+        own, leafy, turn = (a[..., :3] * 2) ** 2, step(.14, .26, f[..., 2:3]), np.clip((f[..., 2:3] - .3) / .7, 0, 1)
+        for j, some in enumerate(levels):
+            dead = step(-.03, .03, some - (1 - turn))
+            head = G * [1.6, 1.25, 1.5] * (1 - step(0, .45, some)) + S * [1, .92, .88] * step(0, .45, some)
+            pale = np.maximum(dead * .85, (1 - leafy) * .6)
+            c = (head * (1 - leafy) + (G * (1 - dead) + S * dead) * leafy) * (own * (1 - pale) + own @ np.array([[.3], [.6], [.1]]) * pale)
+            deep = step(.02, .62, v)  # its own leaves shade its foot
+            c = c * (1 + full * (deep * .62 - .45)) * (1 + .4 * full * (deep * .75 - .75))
+            k = i * 4 + j
+            out[k // across * p:(k // across + 1) * p, k % across * p:(k % across + 1) * p] = np.dstack([_shown(c * most), np.clip(a[..., 3] * 1.5 * 255, 0, 255).astype(np.uint8)])
+    # a tuft is of one picture and one age, or its corners would lie on different ones
+    k = which * 4 + np.abs(dry - levels).argmin(1)
+    UV = np.column_stack([(k % across + .004 + on[:, 0] * .992) / across, (k // across + 1 - .004 - on[:, 1] * .992) / down])
+    m = g.material("Leaves of grass", g.texture(Image.fromarray(out), "Grass"), rough=.8, cut=True, both=True)
+    g.doc["materials"][m]["alphaCutoff"] = .4
+    C = (np.clip(np.column_stack([tint / most, np.ones(len(tint))]), 0, 1) * 255 + .5).astype(np.uint8)
+    return g.primitive(T, m, POSITION=P.astype(np.float32), NORMAL=N.astype(np.float32), TEXCOORD_0=UV.astype(np.float32), COLOR_0=C)
 
 
 # ------------------------------------------------------------------------------------------------ cliffs

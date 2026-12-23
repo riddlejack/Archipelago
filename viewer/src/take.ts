@@ -21,7 +21,7 @@ type N = any;
 const { vertexIndex, diffuseColor, roughness, metalness, emissive } = TSL as N;
 
 /** How a mesh is taken: `paint` one colour a corner, for small round things; `sheet` drawn into a picture; `cut` the same, with holes in it; `leaf` cards that show the viewer's own sheet of sprays. */
-type Way = 'paint' | 'sheet' | 'cut' | 'leaf';
+type Way = 'paint' | 'sheet' | 'cut' | 'leaf' | 'tuft';
 type V3 = [number, number, number];
 interface Piece { id: number; name: string; way: Way; mesh: THREE.Mesh; geometry: THREE.BufferGeometry; index: Uint32Array; instances: number; plan?: THREE.DataTexture }
 interface Plan { pages: { cut: boolean; size: number }[]; pieces: { id: number; pages: number[] }[]; ground: { file: string; cx: number; cz: number; half: number; size: number }[]; sky: number }
@@ -112,7 +112,7 @@ export class Taker {
         const m = o as THREE.Mesh, g = m.geometry as THREE.InstancedBufferGeometry, mat = m.material as THREE.Material;
         if (m.isMesh && o.layers.test(this.app.camera.layers) && (g.instanceCount === undefined || g.instanceCount > 0) && mat.blending !== THREE.AdditiveBlending) {
           const basic = mat.type === 'MeshBasicNodeMaterial'; // glows, soft shadows and the like, which every program makes for itself
-          const w: Way = g.attributes.looks && g.attributes.stands ? 'leaf' : mat.transparent || mat.alphaTest > 0 ? 'cut' : way === 'cut' ? 'paint' : PATTERNED.test(o.name) ? 'sheet' : way;
+          const w: Way = g.attributes.looks && g.attributes.stands ? 'leaf' : mat.userData.tufts ? 'tuft' : mat.transparent || mat.alphaTest > 0 ? 'cut' : way === 'cut' ? 'paint' : PATTERNED.test(o.name) ? 'sheet' : way;
           if (!basic) this.add(name + (o.name ? `, ${o.name}` : ''), w, m, g);
         }
         for (const c of o.children) walk(c);
@@ -193,7 +193,7 @@ export class Taker {
 
   /** Where every corner is, which way it faces, and for painted things its colour. */
   private async corners(p: Piece): Promise<void> {
-    const nv = p.geometry.attributes.position.count, n = nv * p.instances, h = Math.max(1, Math.ceil(n / WIDE)), painted = p.way === 'paint' || p.way === 'leaf';
+    const nv = p.geometry.attributes.position.count, n = nv * p.instances, h = Math.max(1, Math.ceil(n / WIDE)), painted = p.way === 'paint' || p.way === 'leaf' || p.way === 'tuft';
     const id = int(instanceIndex).mul(nv).add(int(vertexIndex)).toVar(), x = id.mod(WIDE), y = id.div(WIDE);
     const vertex = vec4(float(x).add(0.5).div(WIDE).mul(2).sub(1), float(y).add(0.5).div(h).mul(2).sub(1).mul(this.flip ? 1 : -1), 0, 1);
     const names = painted ? ['place', 'way', 'colour', 'glow'] : ['place', 'way'];
@@ -201,6 +201,11 @@ export class Taker {
     if (p.way === 'leaf') { // plants.ts works all of it out corner by corner
       const its = (kind: string, name: string) => TSL.varyingProperty(kind as 'vec3', name) as N, occ = its('vec3', 'vPlantOcc');
       Object.assign(all, { place: vec4(positionWorld, occ.z), way: vec4(its('vec3', 'vPlantNor'), occ.y), colour: vec4(its('vec3', 'vPlantCol').mul(TSL.mix(float(0.80), float(1.05), occ.x)), 1), glow: vec4(its('vec2', 'vPlantUv'), occ.x, 1) });
+    }
+    if (p.way === 'tuft') { // and plant-tuft.ts: how its living leaves look, and its withered ones, and how many of them are
+      const its = (kind: string, name: string) => TSL.varyingProperty(kind as 'vec3', name) as N, at = its('vec4', 'vTuftUV'), straw = its('vec4', 'vTuftStraw'), up = its('vec4', 'vTuftUp');
+      const out = TSL.cross(its('vec3', 'vTuftSide'), its('vec3', 'vTuftAlong')).normalize();
+      Object.assign(all, { place: vec4(positionWorld, at.z), way: vec4(up.xyz.mul(0.8).add(out.mul(0.35)).normalize(), at.x.greaterThan(0.5).select(float(10), float(0)).add(at.y)), colour: vec4(its('vec3', 'vTuftGreen'), straw.w), glow: vec4(straw.xyz, up.w) });
     }
     const mat = this.strip(p.mesh.material as THREE.Material, vertex, mrt(Object.fromEntries(names.map((k) => [k, all[k]]))), false);
     const o = new THREE.Points(p.geometry, mat as never);
@@ -323,8 +328,10 @@ export class Taker {
     film.dispose();
   }
 
-  /** The sheet that brush and flowers are cut from. */
+  /** The sheet that brush and flowers are cut from, and the pictures of grass. */
   private async leaves(): Promise<void> {
+    const grass = this.pieces.find((p) => p.way === 'tuft');
+    if (grass) for (const part of ['colour', 'facts'] as const) { const t = (grass.mesh.material as THREE.Material).userData.tufts[part]; await post(`leaves?part=grass-${part}&width=${t.image.width}`, t.image.data as never); }
     if (!this.pieces.some((p) => p.way === 'leaf')) return;
     const { sheet, lean } = sprays();
     for (const [part, t] of [['sheet', sheet], ['lean', lean]] as const) await post(`leaves?part=${part}&width=${t.image.width}`, t.image.data as never);

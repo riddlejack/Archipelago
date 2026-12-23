@@ -167,7 +167,7 @@ def chart(pieces: list[Piece], eye: np.ndarray, reach: float = 220.0) -> Charts:
     """Lay every triangle that will be painted flat, joined to those in its own plane."""
     rows = []
     for q, p in enumerate(pieces):
-        if p.way in ("paint", "leaf"):
+        if p.way in ("paint", "leaf", "tuft"):
             continue
         tri = p.triangles
         a, b, c = (p.place[tri[:, i]] for i in range(3))
@@ -389,6 +389,10 @@ class _Handler(serve.Handler):
         p = Piece(a["name"], a["way"], np.frombuffer(raw, np.uint32, tris * 3).astype(np.int64), n, copies, num[0, :, :3], np.nan_to_num(num[1, :, :3], posinf=0, neginf=0))
         if p.way == "leaf":
             p.whole, p.colour, p.on = num[0, :, 3], num[2, :, :3], num[3, :, :2]
+        if p.way == "tuft":
+            up = num[1, :, 3]
+            p.on = np.column_stack([up >= 5, np.where(up >= 5, up - 10, up), num[0, :, 3]])  # across, up, which picture
+            p.colour, p.glow = num[2], num[3]
         if p.way == "paint":
             p.metal, p.colour, p.glow = (np.nan_to_num(v, posinf=0, neginf=0) for v in (num[1, :, 3], num[2], num[3]))
         self.taken.pieces.append(p)
@@ -624,6 +628,40 @@ def sprays(t: Taken) -> dict[bool, tuple[np.ndarray, ...]]:
         at = np.cumsum([0, *(len(q[0]) for q in r)])
         out[k] = *(np.concatenate([q[i] for q in r]).astype(np.float32) for i in range(4)), np.concatenate([q[4] + n for q, n in zip(r, at)])
     return out
+
+
+def tufts(t: Taken, most: int) -> tuple[np.ndarray, ...] | None:
+    """Grass, which is pictures of tufts: places, ways, places on a picture and which, its living colour and how withered it is, its straw and how
+    close it stands, triangles. About `most` of those, all the near ones."""
+    rows = []
+    for p in t.pieces:
+        if p.way != "tuft":
+            continue
+        tri = p.triangles
+        a, b, c = (p.place[tri[:, i]] for i in range(3))
+        twice = np.linalg.norm(np.cross(b - a, c - a), axis=1)
+        good = np.isfinite(twice) & (twice > 1e-6) & (np.abs(a).max(1) < 2e5)
+        if good.any():
+            bit = np.repeat(np.arange(p.instances), len(p.index) // 3)[good] * (p.corners + 1) + np.tile(_bits(p.index), p.instances)[good]
+            rows.append((p, tri[good], np.unique(bit, return_inverse=True)[1], np.maximum(np.linalg.norm(a[good] - t.eye, axis=1), 1.5)))
+    if not rows:
+        return None
+    if (n := sum(len(r[1]) for r in rows)) > most:  # with distance they go by chance, whole tufts at a time
+        rng = np.random.default_rng(5)
+        far = np.concatenate([r[3] for r in rows])
+        lo, hi = 1e-3, 1e6
+        for _ in range(50):
+            k = math.sqrt(lo * hi)
+            lo, hi = (k, hi) if np.minimum(k / far, 1).sum() < most else (lo, k)
+        for i, (p, tri, bit, away) in enumerate(rows):
+            keep = (rng.random(bit.max() + 1) < np.minimum(lo * np.bincount(bit) / np.bincount(bit, away), 1))[bit]
+            rows[i] = p, tri[keep], bit[keep], away[keep]
+    out, n = [], 0
+    for p, tri, *_ in rows:
+        use, i = np.unique(tri, return_inverse=True)
+        out.append((p.place[use], _unit(p.facing[use]), p.on[use], p.colour[use], p.glow[use], i.reshape(-1, 3) + n))
+        n += len(use)
+    return tuple(np.concatenate(v) for v in zip(*out))
 
 
 def flat(t: Taken) -> dict[tuple[str, int], tuple[np.ndarray, ...]]:

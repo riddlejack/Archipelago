@@ -201,6 +201,7 @@ export function tuftMaterial(ring: typeof TUFTS[number], S: Shared, sheet: TuftS
     return vec4(pCol, step(edge, a.a));
   })();
   m.alphaTest = 0.5;
+  m.userData.tufts = sheet; // for take.ts
   m.normalNode = transformNormalToView(pNor);
   m.roughnessNode = mix(float(0.74), float(0.92), pDead);
   m.metalnessNode = float(0);
