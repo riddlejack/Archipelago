@@ -1,0 +1,69 @@
+"""What houses are faced with: the pack is whole, every wall finds something anywhere, and places get their own."""
+
+import json
+import re
+from pathlib import Path
+
+import numpy as np
+import pytest
+from PIL import Image
+
+from photocopy import facades as fa
+from photocopy import facing, library, rooftops
+
+PACK = library.surfaces(facing.PACK)
+
+
+def test_the_pack_is_whole_and_ours():
+    assert PACK["licence"].startswith("CC0") and len(PACK["kinds"]) > 40
+    for q in PACK["kinds"]:
+        for z in q["sizes"]:
+            for part, tall in (("colour", 1), ("relief", 3)):
+                im = Image.open(library.HOME / facing.PACK / z["files"][part])
+                assert im.size == (1024, 1024 * tall), q["id"]
+            assert .1 < z["metres"] < 5 and 0 < z["depth"] < .2 and 0 <= z["level"] <= 1, q["id"]
+
+
+def test_colours_are_shares_of_the_usual_one():
+    for q in ("brick-red-common", "roof-slate", "plaster-lime"):
+        a = np.asarray(Image.open(library.HOME / facing.PACK / f"{q}.webp").convert("RGB"), float) / 255
+        assert np.allclose((4 * a * a).mean((0, 1)), 1, atol=.06), q
+
+
+@pytest.mark.parametrize("skin", [*facing.SKINS.values(), *facing.COVERS.values()])
+@pytest.mark.parametrize("cc,year", [("", 1900), ("US", 1900), ("NP", 2005), ("FR", 1960), ("BR", 1800)])
+def test_every_wall_finds_something_anywhere(skin, cc, year):
+    assert facing.suited(skin, "nobody knows", cc, year)
+
+
+@pytest.mark.parametrize("skin,family,cc,want", [
+    ("brick", "london stock", "GB", "brick-london-stock"), ("brick", "tenement", "US", "brick-red-common"), ("brick", "postwar brick", "US", "brick-modern"), ("brick", "canal house", "NL", "brick-dutch"),
+    ("ashlar", "haussmann", "FR", "stone-paris-limestone"), ("ashlar", "brownstone", "US", "stone-brownstone"), ("stucco", "italian stucco", "IT", "plaster-lime"), ("stucco", "cycladic", "GR", "plaster-whitewash"),
+    ("tile", "italian stucco", "IT", "roof-pantile"), ("shingle", "us house", "US", "roof-asphalt-shingle"), ("shingle", "london stock", "GB", "roof-plain-tile"), ("seam", "tin roof house", "KE", "roof-corrugated")])
+def test_places_get_their_own(skin, family, cc, want):
+    assert facing.suited(skin, family, cc, fa.SINCE.get(family, facing.OLD))[0] == want
+
+
+def test_the_viewer_knows_the_length_of_a_record():
+    ts = (Path(__file__).parents[1] / "viewer/src/facade.ts").read_text(encoding="utf-8")
+    assert int(re.search(r"FACTS = (\d+)", ts)[1]) == 52 + facing.EACH
+
+
+def test_a_world_holds_what_its_houses_wear(tmp_path):
+    class W:
+        place, said = {"cc": "US"}, []
+        data = {"faces": ["tenement", "brownstone", "postwar brick"], "buildings": dict(facts=np.zeros((3, 52), np.float32), spans=[[f"b{i}", 0, 0, 20 * i, 0, 0, 20 * i + 15, 18, 12] for i in range(3)])}
+
+        def note(self, *a):
+            self.said.append(a)
+    w, doc = W(), {}
+    F = w.data["buildings"]["facts"]
+    F[:, 3], F[:, 7], F[:, 50] = [fa.BRICK, fa.ASHLAR, fa.BRICK], fa.FELT, rooftops.FELT
+    size = facing.dress(w, doc, tmp_path)
+    ids = [q["id"] for q in doc["facing"]["list"]]
+    assert {"brick-red-common", "stone-brownstone", "brick-modern", "roof-felt", "grit-clay", "grit-stone"} == set(ids)
+    T = w.data["buildings"]["facts"]
+    assert T.shape == (3, 52 + facing.EACH)
+    assert [ids[int(k) - 1] for k in T[:, 52]] == ["brick-red-common", "stone-brownstone", "brick-modern"]
+    assert size == sum(f.stat().st_size for f in tmp_path.iterdir())
+    assert json.dumps(doc) and w.said
