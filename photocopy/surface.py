@@ -341,6 +341,17 @@ def opened(cell: float, wc: np.ndarray, seen: np.ndarray, top: np.ndarray | None
     return out
 
 
+def ashore(wc: np.ndarray, wet: np.ndarray) -> np.ndarray:
+    """The land cover with its ten-metre squares of water taken off ground that stands dry: each is what the nearest land is."""
+    if wet.shape != wc.shape:
+        wet = np.kron(wet, np.ones((wc.shape[0] // wet.shape[0],) * 2, bool))
+    land = wc != 80
+    if not land.any() or wet.shape != wc.shape:
+        return wc
+    near = ndimage.distance_transform_edt(~land, return_distances=False, return_indices=True)
+    return np.where(land | wet, wc, wc[tuple(near)])
+
+
 def classify(grid: Grid, wc: np.ndarray | None, slope: np.ndarray, over: dict, sat: np.ndarray | None = None, bank: np.ndarray | None = None) -> np.ndarray:
     """The material of every cell: land cover, then land use, then roads and paths, then what is too steep to hold soil: rock,
     or bare earth where `bank` says there is no rock."""
@@ -411,15 +422,18 @@ def colour(grid: Grid, k: np.ndarray, sat: np.ndarray | None, detail: np.ndarray
                 rel = lum_s[m] / np.maximum(lum_s[m].mean(), 1e-3)
                 lift = np.where(rel < .62, .62 - (.62 - rel) * .3, rel) / np.maximum(rel, 1e-3)  # a cliff's shadow, the morning it was seen, is not the colour of the ground
                 local = (sat[m] * lift[:, None]) / np.maximum(lum_s[m].mean(), 1e-3) * (mean @ np.array([.3, .6, .1]))
-                base[m] = mean * 0.25 + local * 0.75 if not built else mean * .5 + sat[m] * .5
+                # (well inside its own kind of ground a pixel is trusted nearly whole: a wet meadow is green beside a plain gone to straw)
+                own = .75 if grid.cell >= 8 else (.6 + .34 * ndimage.uniform_filter(m.astype(np.float32), w)[m])[:, None]
+                base[m] = mean * (1 - own) + local * own if not built else mean * .5 + sat[m] * .5
     if aerial is not None:
         # aerial photographs are display-referred: undo the curve, then fit their blur to the base's
         a = np.clip(aerial, 0, 1) ** 2.2
         s = 16 / grid.cell
-        lo = np.stack([ndimage.gaussian_filter(a[..., b], s) for b in range(3)], -1)
-        blo = np.stack([ndimage.gaussian_filter(base[..., b], s) for b in range(3)], -1)
+        dry = (k != BED).astype(np.float32)  # (the river has no say in how bright its banks are)
+        far = lambda v: np.stack([ndimage.gaussian_filter(v[..., b] * dry, s) for b in range(3)], -1)
+        lo, blo = far(a) + 1e-6, far(base) + 1e-6
         g = ndimage.gaussian_filter
-        gain = np.clip(blo / np.maximum(lo, 0.01), 0.3, 3)
+        gain = np.clip(blo / lo, 0.2, 3)
         base, laid = np.clip(a * gain, 0.012, 0.9), base
         if grid.cell < 4:  # the picture has parked cars and the shadows of houses lying on every street
             for c, keep in ((ASPHALT, .2), (PAVING, .3)):

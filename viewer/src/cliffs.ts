@@ -8,7 +8,8 @@ import type { Relief } from './relief';
 import { noiseTexture } from './noise';
 import { loadStone, readStone, type StoneDoc } from './stone';
 import { chance, dice } from './pick';
-import { TILE, sampleLayer, type Layers } from './terrain';
+import { SHADE, TILE, sampleLayer, type Layers } from './terrain';
+import type { Horizon } from './horizon';
 import type { Grain, Spot } from './grain';
 import { NearFace } from './near-face';
 
@@ -39,6 +40,15 @@ export interface Skin { nk: N; paint: N; way: N | null; gk: N; at: N; p2?: N; n2
 
 export class Cliffs {
   readonly group = new THREE.Group();
+  private readonly tiles: THREE.Mesh[] = [];
+
+  /** Leave out the tiles that the land hides. They still throw their shadows. */
+  behind(land: Horizon): void {
+    for (const m of this.tiles) {
+      const b = m.geometry.boundingBox!;
+      m.layers.set(land.hides(b.min.x, b.min.z, b.max.x, b.max.z, b.max.y) ? SHADE : 0);
+    }
+  }
   /** the faces within reach of the eye, drawn with their true relief */
   near: NearFace | null = null;
 
@@ -87,12 +97,14 @@ export class Cliffs {
       if (wk) g.setAttribute('way', new THREE.BufferAttribute(wk, 4, true));
       g.setIndex(new THREE.BufferAttribute(idx, 1));
       g.computeBoundingSphere();
+      g.computeBoundingBox();
       if (grain) made.push(g);
       c.near?.add(g);
       const m = new THREE.Mesh(g, mat);
       m.castShadow = m.receiveShadow = true;
       m.matrixAutoUpdate = false;
       c.group.add(m);
+      c.tiles.push(m);
     }
     faces(made);
     if (c.near) c.group.add(c.near.group);
