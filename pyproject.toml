@@ -41,7 +41,7 @@ photocopy = "photocopy.__main__:main"
 Source = "https://github.com/riddlejack/Archipelago"
 
 [tool.setuptools]
-packages = ["photocopy", "photocopy.sources"]
+packages = ["photocopy", "photocopy.almanac", "photocopy.sources"]
 
 [tool.setuptools.dynamic]
 version = { attr = "photocopy.__version__" }
@@ -49,6 +49,7 @@ version = { attr = "photocopy.__version__" }
 [tool.setuptools.package-data]
 photocopy = ["web/**", "library/*", "library/brush/*", "library/stone/*", "library/build/*"]
 "photocopy.sources" = ["*.gz", "*.npz", "*.xz"]
+"photocopy.almanac" = ["*.xz"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
