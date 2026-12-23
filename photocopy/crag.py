@@ -312,6 +312,8 @@ def lay(rig: Rig, dots: stereo.Dots, folder: Path, line, ring: bool, low: float,
     sure = np.clip(best * 2, 0, 1) * np.clip(1.3 - apart / .5, 0, 1) * np.where(count >= 3, 1, np.where(count == 2, .7, .35))
     sure = np.where(np.isfinite(f.stand), sure, 0)
     sure = np.where(rockface.bluer(colour, sure), 0, sure)
+    if cell < .3:
+        sure = rockface.firm(sure, cell)
     grain = np.full(f.shape, np.inf, np.float32)
     for (_, w), n in zip(seen, by):
         s = rig.shots[n]
