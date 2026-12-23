@@ -31,7 +31,7 @@ export class TuftSheet {
   facts!: THREE.DataArrayTexture;
 
   static async load(src: Source, list: TuftDoc[]): Promise<TuftSheet> {
-    const s = new TuftSheet(), n = list.reduce((k, t) => k + t.pictures, 0), C = new Uint8Array(PX * PX * 4 * n), F = new Uint8Array(PX * PX * 4 * n);
+    const s = new TuftSheet(), n = list.reduce((k, t) => k + t.pictures, 0), C = new Uint8Array(PX * PX * 4 * Math.max(1, n)), F = new Uint8Array(PX * PX * 4 * Math.max(1, n));
     let first = 0;
     await Promise.all(list.map(async (t) => {
       const at = first;
