@@ -17,7 +17,7 @@ Colours are what a crown looks like from a few steps off, as sRGB: darker and gr
 
 PLANTS = """
 # ---- western North America: sage, mountains, deserts
-big sagebrush | Artemisia tridentata | sage | #646959 | .4-1.3 | 1 | S.6 G.16 T.09 R.02 | sagebrush! coplateau:.5 rockies:.35 palouse:.6 sierra:.15 | e=300-2900
+big sagebrush | Artemisia tridentata | sage | #7b8073 | .4-1.3 | 1 | S.6 G.16 T.09 R.02 | sagebrush! coplateau:.5 rockies:.35 palouse:.6 sierra:.15 | e=300-2900
 low sagebrush | Artemisia arbuscula | cushion | #666b5b | .18-.40 | 1 | S.30 T.10 R.05 G.03 | sagebrush:.5 | e=900-3000
 antelope bitterbrush | Purshia tridentata | shrub | #4a5033 | .5-1.5 | 1.1 | S.09 G.018 T.02 R.02 F.02 | sagebrush:.7 rockies:.4 palouse:.5 sierra:.35 | bloom=#cdbf5a@5-6 e=300-2700
 rubber rabbitbrush | Ericameria nauseosa | rabbitbrush | #6b7355 | .4-1.2 | 1 | S.10 G.018 T.05 V.02 | sagebrush:.85 coplateau:.7 palouse:.6 shortgrass:.6 arizona:.3 rockies:.2 | bloom=#cf9f1c@8-10 e=300-2800
@@ -70,7 +70,7 @@ fernbush | Chamaebatiaria millefolium | shrub | #5d684c | .6-1.6 | 1 | S.05 R.03
 orange globemallow | Sphaeralcea munroana | poppy | #cf6a35/#6e7560 | .3-.7 | 1 | S.10 T.10 G.06 | coplateau! sagebrush:.4 mojave:.7 sonoran:.6 | m=4-7 size=.03
 spear globemallow | Sphaeralcea hastulata | poppy | #cf6a35/#6e7560 | .3-.7 | 1 | S.10 T.10 G.06 | chihuahua:.4 arizona:.3 | m=4-7 size=.03
 blackbrush | Coleogyne ramosissima | sage | #62634d | .3-.9 | 1 | S.22 T.08 R.03 V.01 G.03 | coplateau! mojave:.6 | e=700-2000
-fourwing saltbush | Atriplex canescens | saltbush | #767c69 | .4-1.4 | 1 | S.11 T.06 G.05 A.012 | coplateau! mojave:.5 sagebrush:.4 shortgrass:.5 chihuahua:.6 sonoran:.3 | e=0-2300
+fourwing saltbush | Atriplex canescens | saltbush | #7f8574 | .4-1.4 | 1 | S.11 T.06 G.05 A.012 | coplateau! mojave:.5 sagebrush:.4 shortgrass:.5 chihuahua:.6 sonoran:.3 | e=0-2300
 shadscale | Atriplex confertifolia | saltbush | #7b7d69 | .25-.7 | 1 | S.16 T.09 G.03 | sagebrush:.4 coplateau:.6 mojave:.4 | e=600-2100
 sand sagebrush | Artemisia filifolia | rabbitbrush | #717a68 | .5-1.2 | 1 | A.07 S.05 T.03 | coplateau:.5 shortgrass:.8 chihuahua:.4 | e=600-2000
 Mormon tea | Ephedra viridis | broom | #5d6f42 | .4-1.2 | 1 | S.05 R.03 T.03 A.02 | coplateau:.8 mojave:.7 arizona:.2 | bloom=#b9a94e@4-5 slope=58
