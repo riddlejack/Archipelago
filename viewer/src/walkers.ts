@@ -275,7 +275,7 @@ export class Walkers {
     if (!k.v) {
       // whoever waits to cross looks up the street or down it, or to whoever is beside them
       along(w, k.s, this.p);
-      const to = Math.atan2(this.p.dx * k.dir, this.p.dz * k.dir) + (hash(k.id, 90) - 0.5) * (k.size > 1 ? 0.5 : hash(k.id, 91) < 0.35 ? 2.6 : 1), turn = Math.atan2(Math.sin(to - k.yaw), Math.cos(to - k.yaw));
+      const to = Math.atan2(this.p.dx * k.dir, this.p.dz * k.dir) + (hash(k.id, 90) - 0.5) * (k.size > 1 ? 0.9 : hash(k.id, 91) < 0.35 ? 3 : 1.6), turn = Math.atan2(Math.sin(to - k.yaw), Math.cos(to - k.yaw));
       if (!want && Math.abs(turn) > 0.05) k.yaw += Math.max(-0.9 * DT, Math.min(0.9 * DT, turn));
       return;
     }
