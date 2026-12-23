@@ -93,11 +93,11 @@ export async function make(lat: number, lon: number, o: { data: string; name?: s
     roofs, asked(survey(frame, 'transportation', ['segment'], REACH, 14)), asked(survey(frame, 'base', NEAR, REACH, 13)), asked(survey(frame, 'places', ['place'], 620, 14).catch(() => [])),
     asked(survey(frame, 'base', FAR, 4200, 12)), asked(survey(frame, 'base', FAR, 33000, 9)), asked(survey(frame, 'base', ['land_cover', 'water'], 131000, 7).catch(() => [])),
   ]);
-  const looking = rows.then(({ month }) => Promise.all([seen(frame, 4300, 860, month, 20, 2), seen(frame, 33000, 660, month, 160, 5)]).catch(() => [null, null])).then((s) => { mark('sat'); step({ part: 'colour', done: 1, say: s[0] ? `Sentinel-2, ${new Date(s[0].from[0]).toLocaleDateString('en', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}` : 'Colours of the region' }); return s; });
+  const looking = rows.then(({ month }) => Promise.all([seen(frame, 4300, 860, month, 20, 2), seen(frame, 33000, 660, month, 160, 5)]).catch(() => [null, null])).then((s) => { mark('sat'); step({ part: 'colour', done: 1, say: s[0] ? `Sentinel-2, ${new Date(s[0].from[0]).toLocaleDateString('en-US', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}` : 'Colors of the region' }); return s; });
   const [{ kit, row, how }, H, [buildings, segments, base, places, mid, far, hor]] = await Promise.all([
     kitting.then((k) => { mark('kit'); return k; }),
-    heights(frame, (d) => step({ part: 'heights', done: d * 0.98 })).then((h) => { mark('heights'); step({ part: 'heights', done: 1, say: h.native < 3.4 ? `Measured by laser, a point every ${h.native < 1.6 ? 'metre' : `${Math.round(h.native)} metres`}` : h.native < 15 ? `Surveyed every ${Math.round(h.native)} metres` : 'Seen from space, a point every 30 metres' }); return h; }),
-    surveys.then((all) => { const s = all.map((l, i) => (i < 3 ? l.filter((q) => meets(q, REACH)) : l)); mark('map'); step({ part: 'map', done: 1, say: s[0].length + s[1].length ? `${count(s[0].filter((b) => b.layer === 'building').length, 'house')}, ${count(s[1].length, 'street')}` : 'No house and no street on the map' }); return s; }),
+    heights(frame, (d) => step({ part: 'heights', done: d * 0.98 })).then((h) => { mark('heights'); step({ part: 'heights', done: 1, say: h.native < 3.4 ? `Measured by laser, a point every ${h.native < 1.6 ? 'meter' : `${Math.round(h.native)} meters`}` : h.native < 15 ? `Surveyed every ${Math.round(h.native)} meters` : 'Seen from space, a point every 30 meters' }); return h; }),
+    surveys.then((all) => { const s = all.map((l, i) => (i < 3 ? l.filter((q) => meets(q, REACH)) : l)); mark('map'); step({ part: 'map', done: 1, say: s[0].length + s[1].length ? `${count(s[0].filter((b) => b.layer === 'building').length, 'house')}, ${count(s[1].length, 'street')}` : 'No houses or streets on the map' }); return s; }),
   ]);
   const [sat, wide] = await looking;
   const map: Plot['map'] = {};

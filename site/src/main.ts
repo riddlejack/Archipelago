@@ -5,18 +5,21 @@ import { Stage } from '../../viewer/src/stage';
 import { about } from './about';
 import { compare, pairs } from './compare';
 import { calm, el, icon, wait } from './dom';
+import face from './fonts/libre-franklin-latin-wght-normal.woff2?url';
 import { draft, forget, type Step } from './draft';
 import { Earth } from './earth';
 import { Finder } from './finder';
 import { Better, clip } from './panel';
-import { FIRST, Places, plain, SURPRISES, type Improved, type Spot, type World } from './places';
+import { Places, plain, type Improved, type Spot, type World } from './places';
+import { print, shot, stand, type Shot } from './photo';
+import { strips, wordmark } from './sheet';
 import { land, overhead } from './world';
 
 const q = new URLSearchParams(location.search), page = document.getElementById('page')!, glass = document.getElementById('glass')!, held = document.getElementById('held')!, lamp = document.getElementById('lamp')!;
 /** metres of ground across the window's shorter side, where the globe's fall ends and the place begins */
 const across = () => (Math.min(innerWidth, innerHeight) < 600 ? 430 : 720);
-const PARTS: Record<Step['part'], string> = { heights: 'Ground', map: 'Map', colour: 'Colour', ground: 'Soil', houses: 'Houses', roads: 'Streets', trees: 'Trees', water: 'Water' };
-const TITLE = document.title;
+const PARTS: Record<Step['part'], string> = { heights: 'Ground', map: 'Map', colour: 'Color', ground: 'Soil', houses: 'Houses', roads: 'Streets', trees: 'Trees', water: 'Water' };
+const TITLE = document.title, FONT = new URL(face, import.meta.url).href;
 
 const places = new Places(), earth = new Earth(held);
 const stage = new Stage(window, new URLSearchParams());
@@ -30,7 +33,7 @@ const early = (): void => {
 early.done = false;
 (window as unknown as { photocopyStage: Stage }).photocopyStage = stage;
 
-interface Going { spot: Spot; where: string; stop: AbortController; world: World | null; work: Improved | null }
+interface Going { /** the photo it was opened from */ shot?: Shot; spot: Spot; where: string; stop: AbortController; world: World | null; work: Improved | null }
 let now: Going | null = null, app: App | null = null;
 const at5 = (v: number) => Number(v.toFixed(5));
 
@@ -43,14 +46,14 @@ const finder = new Finder({
 });
 const word = (text: string, f: () => void, more: Record<string, string> = {}) => el('button', { type: 'button', class: 'word', onclick: f, ...more }, text);
 const made = el('button', { type: 'button', class: 'word', hidden: true, onclick: () => roll() });
+const pick = el('input', { type: 'file', accept: 'image/*,.heic,.heif', hidden: true, tabindex: '-1', onchange: () => { const f = pick.files?.[0]; pick.value = ''; if (f) void lay(f); } });
 const front = el('section', { class: 'front', 'aria-label': 'Choose a place' },
-  el('h1', {}, 'Photocopy'),
   el('div', { class: 'ask' }, finder.root,
-    el('p', { class: 'near' }, `${matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click'} a spot to come closer, and a street to go there. `, word('Back to the whole Earth', () => void earth.up())),
-    el('p', { class: 'say' }, 'Your browser builds a rough 3D copy of it from open data. Anyone can make it better, and then it is better for everyone.'),
-    el('p', { class: 'first' }, el('span', {}, 'Try '), ...FIRST.flatMap((s, i) => [i ? ', ' : null, word(s.name, () => go(s))])),
-    el('p', { class: 'first' }, word('Use my location', mine), el('span', {}, ' or '), word('surprise me', () => go(SURPRISES[Math.floor(Math.random() * SURPRISES.length)])))),
-  el('footer', {}, made, el('button', { type: 'button', class: 'word', onclick: () => about(null) }, 'About', el('span', { class: 'wide' }, ' and credits')), el('a', { class: 'word', href: 'https://github.com/riddlejack/Archipelago', target: '_blank', rel: 'noopener' }, 'Source code')));
+    el('p', { class: 'near' }, `${matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click'} to come closer, then ${matchMedia('(pointer: coarse)').matches ? 'tap' : 'click'} a street to copy it. `, word('Back to the whole Earth', () => void earth.up())),
+    el('p', { class: 'say' }, 'Your browser copies it in 3D from maps and satellites, and you can walk around in it.'),
+    el('p', { class: 'say' }, 'Or ', word('put a photo on the glass', () => pick.click()), '. If it knows where it was taken, you\u2019ll stand on that spot. It never leaves your computer.'),
+    el('p', { class: 'say' }, 'The first copy is rough. Anyone can make it better, and then it\u2019s better for everyone. ', made, el('button', { type: 'button', class: 'word', onclick: () => about(null) }, 'How it works'))),
+  pick, strips({ go: (s) => go(s), look: (s) => earth.look(s), mine }));
 
 const receipt = el('ol', { class: 'receipt' }), goingName = el('h2', { tabindex: '-1' }), goingWhere = el('p', { class: 'where' }), state = el('p', { class: 'state', role: 'status' }), acts = el('p', { class: 'acts' });
 const going = el('section', { class: 'going', 'aria-label': 'On the way' }, el('div', {}, goingName, goingWhere, receipt, state, acts));
@@ -63,10 +66,11 @@ const called = (): string => { const p = app?.doc.place; return now?.spot.name |
 const better = new Better(() => app, () => ({ name: called(), where: now?.where ?? '', lat: anchor().lat, lon: anchor().lon, link: address(app).replace(/#.*$/, ''), again: !!now?.work }), (open) => { document.body.toggleAttribute('data-better', open); stage.shown?.contentDocument?.body.toggleAttribute('data-side', open); call.setAttribute('aria-expanded', String(open)); });
 const call = el('button', { type: 'button', class: 'main', 'aria-expanded': 'false', onclick: () => better.show(!better.open) }, 'Make it better');
 const share = el('button', { type: 'button', class: 'tool', title: 'A link to this exact spot, way of looking and hour', onclick: () => void send() }, icon('share'), el('span', {}, 'Share'));
-const head = el('header', { class: 'bar' },
+const head = el('header', { class: 'bar' }, el('div', { class: 'label' },
   el('button', { type: 'button', class: 'home', 'aria-label': 'Back to the globe', title: 'Back to the globe', onclick: () => home() }, icon('globe')),
-  el('div', { class: 'here' }, name, status), el('nav', { 'aria-label': 'This place' }, share, ride, call));
+  el('div', { class: 'here' }, name, status)), el('nav', { 'aria-label': 'This place' }, share, ride, call));
 const said = el('div', { class: 'said', role: 'status' });
+document.getElementById('name')!.append(wordmark());
 page.append(front, going, maps, rule, better.flags.root, head, better.root, said);
 let hush = 0;
 function say(text: string): void { said.textContent = text; said.setAttribute('data-on', ''); clearTimeout(hush); hush = window.setTimeout(() => said.removeAttribute('data-on'), 2600); }
@@ -82,8 +86,9 @@ void places.ready.then(() => {
   for (const w of places.worlds) lights.set(w.id, { name: plain(w.name), lat: w.at[0], lon: w.at[1], by: [] });
   for (const p of places.improved) lights.set(p.id, { name: plain(p.name), lat: p.at[0], lon: p.at[1], by: (p.by ?? []).map((b) => plain(b, 39)) });
   earth.shine([...lights.values()]);
+  setTimeout(() => earth.scan(), 900);
   const n = places.improved.length;
-  if (n) { made.hidden = false; made.textContent = `${n} place${n > 1 ? 's' : ''} made better`; }
+  if (n) { made.hidden = false; made.textContent = n > 1 ? `The ${n} so far` : 'The first one'; made.after(n > 1 ? ' are in color. ' : ' is in color. '); }
 });
 void finder.search.famous().then((l) => earth.write(l.filter((p) => !/^(country|region|river|wetland|sea|ocean|desert|mountains|archipelago)$/.test(p.kind)).map((p) => ({ ...p, name: p.name })))).catch(() => {});
 earth.onPick = (s) => go({ name: s.light?.name ?? '', lat: s.lat, lon: s.lon });
@@ -99,10 +104,24 @@ function roll(): void {
   dialog.showModal();
 }
 
+/** A photo on the glass: off to where it was taken. */
+async function lay(f: File): Promise<void> {
+  const s = await shot(f).catch(() => null);
+  if (!s) return say('This photo doesn\u2019t say where it was taken. Type the place instead.');
+  go({ name: '', lat: s.lat, lon: s.lon }, '', s);
+}
+for (const k of ['dragenter', 'dragover', 'dragleave', 'drop'] as const) addEventListener(k, (e) => {
+  if (!e.dataTransfer?.types.includes('Files')) return;
+  e.preventDefault();
+  document.body.toggleAttribute('data-lid', k === 'dragenter' || k === 'dragover');
+  const f = k === 'drop' ? e.dataTransfer.files[0] : null;
+  if (f) void lay(f);
+});
+
 function mine(): void {
-  if (!navigator.geolocation) return say('This browser cannot tell where you are. Type your street in place of it.');
+  if (!navigator.geolocation) return say('This browser can\u2019t tell where you are. Type your street instead.');
   say('Asking your browser where you are');
-  navigator.geolocation.getCurrentPosition((p) => go({ name: '', lat: p.coords.latitude, lon: p.coords.longitude }), () => say('Your browser would not say where you are. Type your street in place of it.'), { timeout: 12000, maximumAge: 600000 });
+  navigator.geolocation.getCurrentPosition((p) => go({ name: '', lat: p.coords.latitude, lon: p.coords.longitude }), () => say('Your browser wouldn\u2019t say where you are. Type your street instead.'), { timeout: 12000, maximumAge: 600000 });
 }
 
 // ---------------------------------------------------------------- addresses
@@ -130,14 +149,14 @@ function route(): void {
 }
 addEventListener('popstate', route);
 
-function go(s: Spot, where = ''): void {
-  if (Math.abs(s.lat) > 85) return say('Too near the pole: the maps end before it.');
+function go(s: Spot, where = '', photo?: Shot): void {
+  if (Math.abs(s.lat) > 85) return say('Too close to the pole. The maps end before it.');
   const spot = { name: plain(s.name), lat: at5(s.lat), lon: at5(s.lon) }, was = now;
   now = { spot } as Going;
   const to = address(null);
   now = was;
   history.pushState(null, '', to);
-  void open(spot, where, '');
+  void open(spot, where, '', photo);
 }
 function home(): void {
   const u = new URL(location.href);
@@ -155,13 +174,16 @@ const row = (part: string, text: string, done: boolean): void => {
   if (text) li.lastElementChild!.textContent = text;
   li.toggleAttribute('data-done', done);
 };
-let far = 0;
+let far = 0, original: HTMLElement | null = null;
 /** How far along, 0 to 1: it only ever goes on. */
 const along_ = (v: number) => { far = Math.max(far, v); bar.style.transform = `scaleX(${far.toFixed(4)})`; };
 
-async function open(spot: Spot, where: string, hash: string): Promise<void> {
+async function open(spot: Spot, where: string, hash: string, photo?: Shot): Promise<void> {
   now?.stop.abort();
-  const stop = new AbortController(), me: Going = (now = { spot, where, stop, world: null, work: null }), gone = () => now !== me;
+  if (now?.shot && now.shot !== photo) URL.revokeObjectURL(now.shot.url);
+  original?.remove();
+  original = null;
+  const stop = new AbortController(), me: Going = (now = { spot, where, stop, world: null, work: null, shot: photo }), gone = () => now !== me;
   early();
   put(false);
   finder.clear();
@@ -187,7 +209,7 @@ async function open(spot: Spot, where: string, hash: string): Promise<void> {
     const files = me.world ? me.world.path : await making(me);
     if (gone()) return;
     along_(0.72);
-    state.textContent = me.world ? 'Built in full already. Opening it' : 'Putting it together';
+    state.textContent = me.world ? 'Already built in full. Opening it.' : 'Putting it together';
     const next = stage.first(files, `${spot.lat},${spot.lon}`);
     next.frame.title = `${goingName.textContent} in 3D`;
     next.frame.tabIndex = 0;
@@ -217,7 +239,8 @@ async function open(spot: Spot, where: string, hash: string): Promise<void> {
     next.frame.style.pointerEvents = 'auto';
     next.frame.contentWindow?.focus();
     const led = new URLSearchParams(location.search).get('ride');
-    await land(a, hash, me.work);
+    if (photo) page.append(original = print(photo));
+    await land(a, hash, me.work, photo ? { pose: stand(a, photo), ms: photo.ms } : null);
     if (gone()) return;
     better.reach();
     if (led !== null) await a.show.mountUp(led === 'led');
@@ -229,7 +252,7 @@ async function open(spot: Spot, where: string, hash: string): Promise<void> {
 /** Have the draft made, and say what is found as it is found. */
 async function making(me: Going): Promise<Record<string, string>> {
   const did = new Map<string, number>(), all = Object.keys(PARTS).length;
-  state.textContent = 'Making a rough draft from open data';
+  state.textContent = 'Making a rough copy';
   return draft(me.spot.lat, me.spot.lon, {
     name: me.spot.name || undefined, signal: me.stop.signal,
     onStep: (s) => {
@@ -247,6 +270,8 @@ stage.draft = async (lat, lon) => {
 stage.onDone = (f) => void forget(f);
 stage.onOver = (a) => {
   app = a;
+  original?.remove();
+  original = null;
   const s = a.doc.anchor;
   if (stage.shown) dress(stage.shown);
   now = { spot: { name: '', lat: s.lat, lon: s.lon }, where: [a.doc.place.locality ?? a.doc.place.county, a.doc.place.country].filter(Boolean).join(', '), stop: new AbortController(), world: places.world(s), work: places.work(s) };
@@ -267,7 +292,7 @@ function trouble(e: unknown, me: Going): void {
     : /memory|device|lost|allocation/i.test(why) ? 'The graphics card ran out of room for this place. Closing other tabs often helps.'
     : `This place could not be made. ${why.slice(0, 160)}`;
   bar.style.transform = 'scaleX(0)';
-  acts.replaceChildren(...(shows ? [word('Try again', () => { now = null; void open(me.spot, me.where, location.hash); })] : []), word('Choose another place', () => home()));
+  acts.replaceChildren(...(shows ? [word('Try again', () => { now = null; void open(me.spot, me.where, location.hash, me.shot); })] : []), word('Choose another place', () => home()));
 }
 
 // ---------------------------------------------------------------- the lamp
@@ -287,6 +312,8 @@ async function cross(): Promise<void> {
 function put(away: boolean): void { glass.style.visibility = away ? 'hidden' : ''; earth.asleep = away; if (!away) dispatchEvent(new Event('resize')); }
 
 async function leave(): Promise<void> {
+  original?.remove();
+  original = null;
   const was = app?.doc.anchor ?? now?.spot;
   now?.stop.abort();
   now = null;
@@ -311,9 +338,23 @@ function dress(f: HTMLIFrameElement): void {
   if (!d || d.getElementById('framed')) return;
   const s = d.createElement('style');
   s.id = 'framed';
-  s.textContent = `header{display:none}[data-k="link"]{display:none!important}.sheet{top:78px}@media(max-width:860px){.dash{top:76px}}
+  s.textContent = `@font-face{font-family:Franklin;src:url(${FONT}) format("woff2");font-weight:100 900}
+:root{color-scheme:light;--ink:#131313;--dim:#585856;--pane:#f4f4f2;--line:#0000;--lamp:#087a3c}
+body{font-family:Franklin,"Helvetica Neue",Arial,sans-serif;font-weight:450}
+header{display:none}[data-k="link"]{display:none!important}
+.dock,.sheet,.toast{background:#f4f4f2;color:#131313;backdrop-filter:none;border:0;border-radius:0}
+.dock{padding:0;gap:0;align-items:stretch}.strip{gap:0;padding:0 6px}.day{padding:0 14px;border-left:1px solid #c9c9c5}.tools{gap:0;border-left:1px solid #c9c9c5}
+.day output{font-weight:650;font-size:15px}.day input{accent-color:#131313}.day input:focus-visible{accent-color:#087a3c}
+.pass,.spot,.tools button{border-radius:0;opacity:1}.tools button{width:44px;height:50px}.spot{height:50px}.pass{align-self:center}
+.tools button[aria-pressed="false"]{opacity:1}.tools button[aria-pressed="true"],.pass[aria-pressed="true"],.spot[data-on]{background:#131313;color:#f4f4f2}
+.spot path{opacity:.5}.spot[data-on]{opacity:1}.spot[data-on] path{opacity:.7}
+.hint{background:#131313;color:#f4f4f2;padding:8px 14px 9px;text-shadow:none;font-size:15px;bottom:88px}.toast{font-size:15px;padding:10px 16px;bottom:88px}
+.sheet{top:78px;border:0;padding:24px 26px}.sheet h2{font:800 28px/1 Franklin,sans-serif;letter-spacing:-.035em}.sheet h3::before{border-radius:0}
+.surveyed{--c:#131313}.mapped{--c:#585856}.inferred{--c:#8c8c88}.invented{--c:#c9c9c5}
+@media(hover:hover){.tools button:hover,.pass:hover,.spot:hover{background:#131313;color:#f4f4f2}}
+@media(max-width:860px){.dash{top:76px}.dock{width:auto;max-width:calc(100vw - 16px);bottom:8px}.tools{border-left:0;overflow-x:auto}.hint,.toast{bottom:124px}}
 .marks{mask-image:linear-gradient(#0000 76px,#000 104px)}
-[data-side] .dock,[data-side] .hint,[data-side] .toast{left:calc(50% - 215px)}[data-side] .dock{flex-wrap:wrap;justify-content:center;gap:4px 12px;max-width:calc(100vw - 460px)}
+[data-side] .dock,[data-side] .hint,[data-side] .toast{left:calc(50% - 215px)}[data-side] .dock{flex-wrap:wrap;justify-content:center;max-width:calc(100vw - 460px)}
 @media(max-width:1000px){[data-side] .dock,[data-side] .hint{visibility:hidden}}`;
   d.head.append(s);
   d.addEventListener('keydown', (e) => { if (e.key === 'Escape' && better.open) better.show(false); if (e.key === 'h' || e.key === 'H') setTimeout(() => document.body.toggleAttribute('data-bare', !d.body.hasAttribute('data-ui'))); });
@@ -326,7 +367,7 @@ function title(): void {
   name.textContent = called() || n.where || goingName.textContent;
   document.title = `${name.textContent} · Photocopy`;
   // a draft that has corrections near it has them laid on only once it is rebuilt: who made them is said of finished worlds
-  status.replaceChildren(...(n.world ? [by.length ? `Made better by ${by.join(', ')}` : 'Built in full'] : ['Rough draft', el('span', { class: 'wide' }, ', made just now from open data')]));
+  status.replaceChildren(...(n.world ? [by.length ? `Made better by ${by.join(', ')}` : 'Built in full'] : ['Rough copy', el('span', { class: 'wide' }, ', made just now in your browser')]));
   if (n.world && n.work) {
     const id = n.work.id;
     void pairs(id).then((p) => { if (p.length && now === n) status.append(' ', el('button', { type: 'button', class: 'word', onclick: () => compare(name.textContent ?? '', by, p) }, 'Before and after')); });

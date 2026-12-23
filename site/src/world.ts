@@ -22,8 +22,8 @@ export function told(hash: string): { pose: Pose; ms: number | null } | null {
 }
 
 /** Down out of the air to where one stands. */
-export async function land(app: App, hash: string, work: Improved | null): Promise<void> {
-  const show = app.show!, link = told(hash), touch = matchMedia('(pointer: coarse)').matches;
+export async function land(app: App, hash: string, work: Improved | null, photo: { pose: Pose; ms: number | null } | null = null): Promise<void> {
+  const show = app.show!, link = photo ?? told(hash), touch = matchMedia('(pointer: coarse)').matches;
   show.ui.show(true);
   if (link) {
     if (link.ms) show.time(link.ms);
