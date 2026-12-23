@@ -63,7 +63,7 @@ grains and lichen, and all of the conglomerate, is ours, grown from numbers by `
 | Roofs, trees and ground, United States | USGS 3D Elevation Program LiDAR point clouds | [public domain](https://registry.opendata.aws/usgs-lidar/) |
 | Colour of the ground, 10 m | Contains modified Copernicus Sentinel-2 data | [free, with the credit](https://registry.opendata.aws/sentinel-2-l2a-cogs/) |
 | How the world builds, counted (`photocopy/almanac`: walls, roofs, floors, colours, road surfaces and widths) | Overture Maps Foundation, © OpenStreetMap contributors | [ODbL](https://opendatacommons.org/licenses/odbl/1-0/): the tables are a derived database and stay under it |
-| Kinds of rock (`photocopy/almanac/rock.xz`) | USGS and Esri, Global Ecological Land Units 2015, after GLiM, Hartmann and Moosdorf 2012 | [CC BY 3.0](https://doi.pangaea.de/10.1594/PANGAEA.788537) |
+| Kinds of rock (`photocopy/almanac/rock.xz`) | USGS and Esri, Global Ecological Land Units 2015, after GLiM, Hartmann and Moosdorf 2012 | [Public domain](https://www.sciencebase.gov/catalog/item/63c9d475d34e06fef14f3b22) |
 | Species met round a place (`photocopy/almanac/nature.xz`) | iNaturalist Open Dataset and its observers; counts only, no pictures | [Open Data on AWS](https://registry.opendata.aws/inaturalist-open-data) |
 | People to the square kilometre | Meta and CIESIN, Columbia University, High Resolution Settlement Layer; source imagery © 2016 DigitalGlobe | [CC BY 4.0](https://registry.opendata.aws/dataforgood-fb-hrsl/) |
 | Kind of land, 10 m | © ESA WorldCover project 2021, contains modified Copernicus Sentinel data | [CC BY 4.0](https://esa-worldcover.org/) |

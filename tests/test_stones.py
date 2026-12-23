@@ -37,7 +37,7 @@ def test_colour_and_beds_tell_the_great_kinds_apart():
 
 def test_a_world_with_cliffs_is_lent_its_rock(tmp_path):
     notes = []
-    w = SimpleNamespace(data=dict(cliffs=[(None, None, np.full((50, 3), (.06, .06, .055), np.float32), None, None)], rock=SimpleNamespace(bedded=.2)), note=lambda *a: notes.append(a))
+    w = SimpleNamespace(data=dict(cliffs=[(None, None, np.full((50, 3), (.06, .06, .055), np.float32), None, None)], rock=SimpleNamespace(bedded=.2)), fact=lambda name: None, note=lambda *a: notes.append(a))
     doc = dict(cliffs=dict(tiles=[]))
     size = stones.lend(w, doc, tmp_path)
     assert doc["cliffs"]["kind"] == "basalt" == doc["materials"]["list"][0]["id"]
