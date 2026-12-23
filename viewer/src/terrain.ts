@@ -384,7 +384,7 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
       col.assign(mix(col, vec3(0.60, 0.36, 0.05), m.g.mul(worn).mul(0.85)));
     }
     const up = n.toVar();
-    if (g.index > 0) {
+    if (g.index > 0 && !(stone && grain)) { // (the photographed stone takes its place among sixteen textures)
       // the survey has a point every 8 to 30 metres; between them, steep ground is cut by gullies that run the way it falls
       const cut = smoothstep(0.97, 0.80, n.y).mul(select(same(float(2)).greaterThan(0.5), float(0.3), float(1))).mul(known.mul(-0.75).add(1)).toVar(); // woods hide most of it
       const c = crags(L.crag, p.xz, n).toVar();
