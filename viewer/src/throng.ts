@@ -6,10 +6,12 @@
 import { solid } from './casters';
 import { CROWD_WHOLE, FOR_FIRST, FOR_SECOND, FOR_THIRD, MOVE_THIRD, NEARBY, SunMaps } from './sun-maps';
 import * as THREE from 'three/webgpu';
-import { Fn, attribute, cos, faceDirection, float, fract, int, ivec2, length, mix, normalize, positionWorld, renderGroup, select, sin, smoothstep, step, textureLoad, transformNormalToView, uniform, varying, vec2, vec3, vec4 } from './nodes';
+import { Fn, If, attribute, cos, faceDirection, float, floor, fract, int, ivec2, length, mix, normalize, positionWorld, renderGroup, select, sin, smoothstep, step, textureLoad, transformNormalToView, uniform, varying, vec2, vec3, vec4 } from './nodes';
 import { lampLight } from './lamplight';
 import { Area, type Site } from './doings-site';
 import { hash } from './roads';
+import { TOP } from './brolly';
+import { opens } from './person-dress';
 import type { Style, ThrongDoc } from './folk';
 import type { People, PersonAt, Crowd } from './people';
 import { PEOPLE_FULL } from './person-body';
@@ -43,12 +45,12 @@ interface Cell {
   a?: Float32Array; b?: Float32Array; c?: Float32Array; t: number;
   /** what their shadows are drawn from: where, which way, and whether they sit */
   ta?: Float32Array; tb?: Float32Array;
-  /** themselves, once somebody has come close */
-  people?: PersonAt[];
+  /** themselves, once somebody has come close; and as they are under umbrellas */
+  people?: PersonAt[]; under?: (PersonAt | undefined)[];
 }
 interface Held { doc: ThrongDoc; area: Area; cells: Cell[]; chairs: THREE.InstancedMesh | null; seats: Float32Array; fence: THREE.InstancedMesh | null; flags: THREE.Mesh | null; share: number }
 
-interface Part { mesh: THREE.Mesh; geo: THREE.InstancedBufferGeometry; at: THREE.InstancedBufferAttribute[]; most: number }
+interface Part { mesh: THREE.Mesh; geo: THREE.InstancedBufferGeometry; at: THREE.InstancedBufferAttribute[]; most: number; /** how much of the shape there is before its umbrella */ dry: number }
 
 const WHO = 7;
 
@@ -76,7 +78,23 @@ function figure(plain: boolean): THREE.BufferGeometry {
   tube(6, 0, [[0.80, 0.19, 0.125, 0, 0.50, 0.0, 1], [1.12, 0.205, 0.125, 0, 0.72, -0.02, 1], [1.36, 0.245, 0.125, 0, 0.96, -0.03, 1], [1.46, 0.155, 0.09, -0.01, 1.06, -0.03, 1], [1.50, 0.06, 0.06, 0, 1.10, -0.02, 2]]);
   tube(6, 0, [[1.50, 0.055, 0.06, 0.0, 1.10, -0.01, 2], [1.58, 0.066, 0.082, 0.012, 1.18, 0.002, 2], [1.66, 0.078, 0.097, 0.0, 1.26, -0.01, 2.5], [1.725, 0.066, 0.082, -0.01, 1.325, -0.02, 3], [1.755, 0.02, 0.025, -0.01, 1.355, -0.02, 3]]);
   }
+  // last of all an umbrella, from above and from below, which is left out while it is dry
+  const dry = I.length, n = plain ? 6 : 8, low = (p: readonly number[]): number[] => [p[0], p[1] - 0.40, p[2] - 0.02];
+  for (const below of [false, true]) {
+    const v = P.length / 3, rings = plain || below ? 1 : 2, up = below ? -1 : 1;
+    P.push(...TOP); S.push(...low(TOP)); M.push(0, up, 0); O.push(below ? 7 : 6);
+    for (let r = 1; r <= rings; r++) for (let i = 0; i < n; i++) {
+      const q = r / rings, a = (i / n) * Math.PI * 2, s = Math.sin(a), c = Math.cos(a), R = 0.49 * Math.sin(q * 1.22) / Math.sin(1.22), p = [TOP[0] + s * R, TOP[1] + 0.235 * (Math.cos(q * 1.22) - 1) / (1 - Math.cos(1.22)), TOP[2] + c * R];
+      P.push(...p); S.push(...low(p)); M.push(s * 0.8 * q * up, 1.05 * up - q * 0.35 * up, c * 0.8 * q * up); O.push(below ? 7 : 6);
+    }
+    for (let i = 0; i < n; i++) {
+      const a = v + 1 + i, b = v + 1 + ((i + 1) % n);
+      if (below) I.push(v, b, a); else I.push(v, a, b);
+      if (rings > 1) I.push(a, a + n, b, b, a + n, b + n);
+    }
+  }
   const g = new THREE.BufferGeometry();
+  g.userData.dry = dry;
   g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('sat', new THREE.Float32BufferAttribute(S, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(M, 3)); g.setAttribute('what', new THREE.Float32BufferAttribute(O, 1));
   g.setIndex(I);
   return g;
@@ -162,7 +180,8 @@ export class Throng {
   private frame = 0;
   private stale = true;
   /** The rows of the faces in this crowd, which are never given to anybody else. */
-  private readonly faces: { as: PersonAt[]; row: number; full: boolean }[] = [];
+  private readonly faces: { as: PersonAt[]; row: number; full: boolean; /** the same in the rain, how hard it has to fall for that, and whether under an umbrella */ wet: number; opens: number; brolly: boolean; /** standing and sitting under it */ under?: [PersonAt, PersonAt] }[] = [];
+  private hard = 0;
   /** which of them are dressed for a place of their own, and from where on */
   private readonly cast = new Map<Style, number>();
 
@@ -187,12 +206,13 @@ export class Throng {
       for (const k of ['position', 'sat', 'normal', 'what']) geo.setAttribute(k, base.getAttribute(k));
       const at = ['ta', 'tb'].map((k) => { const q = new THREE.InstancedBufferAttribute(new Float32Array(most * 4), 4).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute; geo.setAttribute(k, q); return q; });
       geo.instanceCount = 0;
+      geo.setDrawRange(0, base.userData.dry);
       const mesh = new THREE.Mesh(geo, mat);
       mesh.name = ['a crowd, far off', 'a crowd, farthest'][i] ?? `a crowd, shadow ${i - 1}`; mesh.frustumCulled = mesh.visible = false; mesh.receiveShadow = i < 2; mesh.castShadow = i > 1 || (CROWD_WHOLE && !i);
       if (i > 1) mesh.layers.set([FOR_FIRST, FOR_SECOND, FOR_THIRD][i - 2]);
       if (i > 1 && !this.maps) mesh.layers.enable(MOVE_THIRD);
       this.group.add(mesh);
-      return { mesh, geo, at, most };
+      return { mesh, geo, at, most, dry: base.userData.dry };
     });
     [this.far, this.last] = parts;
     this.casts = parts.slice(2);
@@ -203,27 +223,33 @@ export class Throng {
   /** Those far off: cloth, skin and hair from the same row that the near ones are painted from. */
   private paint(): THREE.Material {
     const m = solid(new THREE.MeshStandardNodeMaterial({ metalness: 0, roughness: 0.88 })), A = attribute('ta', 'vec4') as N, B = attribute('tb', 'vec4') as N, of = attribute('what', 'float') as N, turn = (v: N): N => vec3(v.x.mul(cos(A.w)).add(v.z.mul(sin(A.w))), v.y, v.z.mul(cos(A.w)).sub(v.x.mul(sin(A.w))));
-    const p = mix(attribute('position', 'vec3'), attribute('sat', 'vec3'), B.y) as N;
-    m.positionNode = turn(p.mul(B.z)).add(A.xyz);
+    // an umbrella goes up when it rains hard enough for the one who has it
+    const code = textureLoad(this.people.faces, ivec2(int(15), int(B.x.add(0.5))), int(0)).y as N, has = select(floor(code).mod(10).equal(7), smoothstep(fract(code), fract(code).add(0.07), this.people.rain), float(0)) as N, on = select(of.greaterThan(5.5), has, float(1)) as N;
+    const p = mix(attribute('position', 'vec3'), attribute('sat', 'vec3'), B.y) as N, top = vec3(...TOP);
+    m.positionNode = turn(mix(top, p, on).mul(B.z)).add(A.xyz);
     m.normalNode = transformNormalToView(normalize(varying(turn(attribute('normal', 'vec3').add(vec3(0, 0.25, 0)))))) as N;
     const look = (k: number): N => textureLoad(this.people.faces, ivec2(int(k), int(B.x.add(0.5))), int(0)), un = (h: N): N => vec3(h.mod(256), h.div(256).floor().mod(256), h.div(65536).floor()).div(255), sq = (v: N): N => v.mul(v);
     const c = varying(Fn(() => {
       const l2 = look(2).toVar(), l3 = look(3).toVar(), l4 = look(4).toVar(), hat = step(0.5, look(0).w).toVar();
       const legs = sq(un(l3.y)).toVar(), top = sq(un(l2.z)).toVar(), skin = sq(un(l2.x)).toVar(), hair = mix(sq(un(l2.y)), sq(un(l4.y)), hat).toVar(), shoe = sq(un(l3.z)).toVar();
-      const q = select(of.lessThan(0.5), legs, select(of.lessThan(1.5), top, select(of.lessThan(2.25), skin, select(of.lessThan(2.75), mix(skin, hair, 0.6), select(of.lessThan(3.5), hair, shoe)))));
+      If(of.greaterThan(5.5), () => { top.assign(sq(un(l4.x)).mul(select(of.lessThan(6.5), float(1), float(0.45)))); });
+      const q = select(of.lessThan(0.5).or(of.greaterThan(5.5)), select(of.lessThan(0.5), legs, top), select(of.lessThan(1.5), top, select(of.lessThan(2.25), skin, select(of.lessThan(2.75), mix(skin, hair, 0.6), select(of.lessThan(3.5), hair, shoe)))));
       // among so many little light comes down to their feet
-      return q.mul(mix(float(0.30), float(1), smoothstep(0.15, 1.35, p.y.add(B.y.mul(0.35)))));
+      return q.mul(mix(float(0.30), float(1), smoothstep(0.15, 1.35, p.y.add(B.y.mul(0.35))))).mul(this.under(of, has));
     })()) as N;
     m.colorNode = vec4(c, 1);
     m.emissiveNode = c.mul(lampLight(positionWorld)).mul(0.8);
     return m;
   }
 
+  /** It is darker under an umbrella. */
+  private under(of: N, has: N): N { return select(of.lessThan(5.5), mix(float(1), float(0.72), has), float(1)) as N; }
+
   /** Somebody who is here many times over, in everything they might be doing. */
   private face(wish: Partial<PersonAt> & { seed: number }): void {
     const as = WAYS.map((act, w): PersonAt => ({ x: 0, y: 0, z: 0, yaw: 0, speed: 0, phase: 0, ...wish, act, free: sits(w) || wish.free, same: true })), who = this.people.who(wish.seed, wish);
     this.people.keep(as[way('sit')]);
-    this.faces.push({ as, row: this.people.keep(as[0]), full: /handbag|shopping|umbrella|tote/.test(who.prop) });
+    this.faces.push({ as, row: this.people.keep(as[0]), full: /handbag|shopping|umbrella|tote/.test(who.prop), wet: -1, opens: opens(wish.seed), brolly: false });
   }
 
   /** Find each one a place: sectors with barriers round them and ways between, chairs in rows toward the front, and behind them whoever stands. */
@@ -335,6 +361,22 @@ export class Throng {
     this.all.push({ doc, area, cells, chairs, seats: new Float32Array(sat), fence, flags: waved, share: 0 });
   }
 
+  /** It rains so hard now. Umbrellas go up one after another, each when whoever has it has had enough of getting wet; what else they were at has to wait. */
+  rain(): void {
+    const hard = this.people.rain.value as number;
+    if (hard === this.hard) return;
+    if (!this.hard !== !hard) for (const p of [this.far, this.last]) p.geo.setDrawRange(0, hard ? Infinity : p.dry);
+    this.hard = hard;
+    if (hard && this.faces.length && this.faces[0].wet < 0) for (const f of this.faces) {
+      const up: PersonAt = { ...f.as[0], free: undefined };
+      f.wet = this.people.keep(up, true);
+      if ((f.brolly = this.people.holds(f.wet))) f.under = [up, { ...up, act: 'sitBrolly' }];
+    }
+    this.stale = true;
+  }
+  /** Whether a face is under an umbrella by now. */
+  private wet(f: number): boolean { const q = this.faces[f]; return q.brolly && this.hard > q.opens; }
+
   /** Move the clock: they come before it begins and are gone soon after it ends. */
   hour(h: number): void {
     this.here = 0;
@@ -361,11 +403,17 @@ export class Throng {
   private pose(c: Cell, time: number): void {
     c.a ??= new Float32Array(c.n * 4); c.b ??= new Float32Array(c.n * 4); c.c ??= new Float32Array(c.n * 4);
     for (let i = 0; i < c.n; i++) {
-      const o = i * WHO, w = c.who, p = this.faces[w[o + 4]].as[w[o + 5]];
+      const o = i * WHO, w = c.who, f = this.faces[w[o + 4]], p = this.wet(w[o + 4]) ? f.under![sits(w[o + 5]) ? 1 : 0] : f.as[w[o + 5]];
       p.x = w[o]; p.y = w[o + 1]; p.z = w[o + 2]; p.yaw = w[o + 3];
       this.people.write(c.a, c.b, c.c, i, p, time + w[o + 6] * 40);
     }
     c.t = time;
+  }
+
+  /** One of a square's people under their umbrella. */
+  private raised(c: Cell, i: number): PersonAt {
+    const o = i * WHO, w = c.who;
+    return ((c.under ??= [])[i] ??= { ...this.faces[w[o + 4]].under![sits(w[o + 5]) ? 1 : 0], x: w[o], y: w[o + 1], z: w[o + 2], yaw: w[o + 3] });
   }
 
   /** Choose who throws a shadow into which of the sun's maps; whoever is in `close` has one of their own there (people.ts). */
@@ -416,7 +464,7 @@ export class Throng {
     const close = new Map<Cell, Set<number>>();
     for (const { c, i } of near) {
       const l = (c.people ??= Array.from({ length: c.n }, (_, i): PersonAt => { const o = i * WHO, w = c.who, p = this.faces[w[o + 4]].as[w[o + 5]]; return { ...p, x: w[o], y: w[o + 1], z: w[o + 2], yaw: w[o + 3] }; }));
-      out.push(l[i]);
+      out.push(this.wet(c.who[i * WHO + 4]) ? this.raised(c, i) : l[i]);
       (close.get(c) ?? close.set(c, new Set()).get(c)!).add(i);
     }
     // the rest stay as they are for as long as nothing has moved; now and then they shift their weight
@@ -435,8 +483,9 @@ export class Throng {
         const k = d < LAST * zoom && n2[0] + n <= FARS ? 0 : 1, [A, B] = into[k];
         for (let i = 0; i < n && n2[k] < (k ? LASTS : FARS); i++) {
           const o = i * WHO, w = c.who, t = n2[k]++ * 4;
+          const f = this.faces[w[o + 4]], down = sits(w[o + 5]), wet = this.hard > 0 && this.wet(w[o + 4]);
           A[t] = w[o]; A[t + 1] = w[o + 1]; A[t + 2] = w[o + 2]; A[t + 3] = w[o + 3];
-          B[t] = this.faces[w[o + 4]].row; B[t + 1] = sits(w[o + 5]) ? 1 : 0; B[t + 2] = 0.97 + (((w[o + 6] * 91.7) % 1) - 0.5) * 0.12;
+          B[t] = wet ? f.wet : f.row; B[t + 1] = down ? 1 : 0; B[t + 2] = 0.97 + (((w[o + 6] * 91.7) % 1) - 0.5) * 0.12;
         }
       }
     }

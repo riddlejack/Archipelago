@@ -18,6 +18,7 @@ export interface Wish {
   /** whoever has the same number goes about together and is of one kind; of one blood they are alike to look at too */
   clan?: number; blood?: boolean; /** which of those they are, so that no two put on the same colour */ nth?: number;
   /** years */ age?: number; /** a motorcyclist's helmet */ crash?: boolean;
+  /** it rains on them; and whether they have an umbrella over them, where that is not left to them */ rain?: boolean; brolly?: boolean;
   /** a side's colours: shirt, trim, shorts, and the number on the back */
   kit?: readonly [shirt: number, trim: number, shorts: number, number: number];
 }
@@ -100,8 +101,13 @@ export const UNDER: Record<string, string> = { hijab: 'none', shayla: 'none', ni
 
 /** Usual people for a world whose builder said nothing of them. */
 const ANYONE: KinDoc = { id: 'local', share: 1, skin: [2, 3, 3, 2, 2, 2, 2, 1, 1], hair: [40, 25, 18, 9, 6, 2], curl: [5, 3, 1, 1], face: [0.2, 0.25, 0.55], tall: [1.755, 1.625], heavy: 0.4, ages: [0.12, 0.3, 0.4, 0.18], women: 0.5, wear: { f: { everyday: 1 }, m: { everyday: 1 }, c: { everyday: 1 } }, cover: { f: { none: 1 }, m: { none: 1 } }, bright: 0.45 };
+/** How hard it has to rain, 0 to 1, before somebody puts up what they have: one after another they do. */
+export const opens = (seed: number): number => { const v = Math.sin(seed * 12.9898 + 4.1) * 43758.5453; return 0.05 + 0.40 * (v - Math.floor(v)); };
 export const anyplace = (feels = 17): Place => ({ cc: '', air: { feels, wind: 2, wet: 0, sun: 0.6, snow: false }, kin: [ANYONE] });
 const FEW_SHORTS = /^(IN|PK|BD|NP|LK|BT|AF|IR|IQ|SA|YE|OM|AE|QA|KW|BH|EG|SD|LY|DZ|MA|TN|MR|ML|NE|TD|ER|ET|SO|DJ|KE|TZ|UG|RW|NG|GH|SN|GM|GN|ZM|MW|BO|PE|EC|GT|MM|TJ|UZ|TM)$/, UMBRELLA = /^(JP|KR|CN|TW|HK|MO|SG|MY|TH|VN|PH|ID|IN|BD|LK|NP)$/;
+/** How many of those on foot put one up, elsewhere: few where it blows and everybody has a hood. Our own estimates, as the colours are. */
+const UMBRELLAS: Record<string, number> = { GB: 0.46, IE: 0.38, IS: 0.05, NO: 0.32, SE: 0.38, DK: 0.32, FI: 0.40, NL: 0.40, BE: 0.50, DE: 0.52, AT: 0.55, CH: 0.55, FR: 0.60, IT: 0.70, ES: 0.68, PT: 0.65, GR: 0.60, US: 0.52, CA: 0.45, AU: 0.48, NZ: 0.30, RU: 0.62, UA: 0.60, PL: 0.58, CZ: 0.56 };
+const SOBER = [0x141416, 0x141416, 0x141416, 0x141416, 0x17181d, 0x1c2438, 0x1c2438, 0x3c4046, 0x4a1a20, 0x1f3328], BRIGHT = [0xb3202c, 0x2c5f9a, 0xd8a82a, 0x2f7a5a, 0xc8708a, 0x6a4a8a, 0xc25a34, 0xe4dcc8, 0x6fa8c0, 0x8a2a4a, 0x6f7f45];
 
 export function person(seed: number, place: Place, wish: Wish = {}): Person {
   const stir = (s: number, k: number) => { const q = mulberry(Math.imul(Math.floor(s) ^ Math.floor((s % 1) * 65536), 2654435761) ^ k); for (let i = 0; i < 3; i++) q(); return q; };
@@ -131,7 +137,7 @@ export function person(seed: number, place: Place, wish: Wish = {}): Person {
   const heavy = child ? clamp(kin.heavy * 0.5 - 0.1 + bellish(r) * 0.25, -0.05, 0.6) : clamp(kin.heavy * 0.60 - 0.12 + bellish(r) * 0.34 + smooth(22, 55, years) * 0.13 - (years < 25 ? 0.08 : 0) - smooth(70, 88, years) * 0.10, -0.14, 0.95);
 
   // ---- the weather as they feel it
-  const air = place.air, F = air.feels + bellish(r) * 5 - (old ? 2.5 : 0) - (f ? 0.8 : 0), rain = !air.snow && air.wet > 0.2, falls = air.snow && air.wet > 0.05, bright = air.sun > 0.45, photo = wish.look === 'photo';
+  const air = place.air, F = air.feels + bellish(r) * 5 - (old ? 2.5 : 0) - (f ? 0.8 : 0), damp = !air.snow && air.wet > 0.2, falls = air.snow && air.wet > 0.05, bright = air.sun > 0.45, photo = wish.look === 'photo';
   const plain = kin.bright, loud = (k = 1) => has((0.10 + 0.50 * plain) * k);
   let style: Style = wish.wear ?? likely(child ? kin.wear.c : f ? kin.wear.f : kin.wear.m, 'everyday');
   if (!wish.wear && style === 'beach') style = 'everyday'; // bathing things are for where people bathe, which says so
@@ -372,9 +378,8 @@ export function person(seed: number, place: Place, wish: Wish = {}): Person {
     else if (F > 21 && bright) { if (u < 0.09 + (style === 'hike' ? 0.4 : 0) + (style === 'beach' ? 0.08 : 0)) put.cap!(); else if (f && u < 0.16 + (style === 'beach' ? 0.1 : 0) || style === 'hike' && u < 0.6) put.sunhat!(); }
     else if (years < 28 && u < 0.05) put.cap!();
   }
-  // ---- wet: under an umbrella where that is usual, or a hood
-  if (rain && !wish.free && !photo && !child && O.prop === 'none' && O.hat !== 'conical' && has(UMBRELLA.test(cc) ? 0.86 : clamp(0.42 + air.wet * 0.12 - air.wind * 0.03, 0.15, 0.75))) O.prop = 'umbrella';
-  else if (rain && O.hat === 'none' && F < 27 && !wish.kit && !child) { if (!hooded && CUT[O.top] === Cut.ZIP || CUT[O.top] === Cut.TEE && F < 22) { const c = outHue(); set({ top: f ? 'fRain' : 'mRain', cut: undefined, weave: 0, A: c }); } if (TOPS[O.top].collar === 'hood' && has(0.8)) O.hat = 'hood'; }
+  // ---- a day of rain: many came out in something for it
+  if (damp && O.hat === 'none' && F < 27 && !wish.kit && !child && (!hooded && CUT[O.top] === Cut.ZIP || CUT[O.top] === Cut.TEE && F < 22) && has(0.6)) { const c = outHue(); set({ top: f ? 'fRain' : 'mRain', cut: undefined, weave: 0, A: c }); }
   if (O.hat === 'hood' || O.hat === 'pointed') set({ ha: O.A, hatWeave: O.hat === 'pointed' ? O.weave % 1 ? 0 : O.weave : 0, hb: O.B });
   if (O.scarf && O.drape === 'none' && !/^(hijab|shayla|niqab|headscarf|dupatta|keffiyeh|tagelmust|hood)$/.test(O.hat)) { const c = loud(1.2) ? of(LIGHT2) : of(KNIT); set({ drape: 'scarf', da: c, db: blend(c, c >> 16 > 120 ? 0x1b1b1d : 0xe4dccb, 0.7), dc: 0xc8a878, drapeWeave: has(0.25) ? Weave.CHECK : 0 }); }
   if (F < 1 && has(F < -15 ? 0.97 : 0.75)) O.gloves = has(0.8) ? of(hues('141416:7 23283a:1 2e211a:1')) : of(KNIT);
@@ -389,7 +394,7 @@ export function person(seed: number, place: Place, wish: Wish = {}): Person {
     const k = r(), dressy = O.top === 'mBlazer' || /Coat/.test(O.top);
     if (air.snow && F < 3 && k < 0.34 || F < -15 && k < 0.7) O.shoe = 'snow'; else if (F < -4 || air.snow && F < 5) O.shoe = k < 0.62 ? 'boot' : k < 0.88 ? 'hiker' : 'sneaker'; else if (F > 24 && k < (FEW_SHORTS.test(cc) ? 0.5 : 0.24)) O.shoe = any(['sandal', 'sandal', 'flipflop']); else if (f && (O.bottom === 'fLegs' || /Skirt|Knee|Pencil|Pleat/.test(O.bottom))) O.shoe = k < 0.5 ? 'flat' : F < 14 ? 'tall' : 'sneaker'; else if (F < 12 && k < (f ? 0.42 : 0.24) && !/Shorts|Kit/.test(O.bottom)) O.shoe = 'boot'; else if (dressy && k < 0.75 || !f && years > 50 && k < 0.45) O.shoe = 'leather'; else if (f && k > 0.80) O.shoe = 'flat';
   }
-  if (rain && air.wet > 3 && has(0.08)) O.shoe = 'rubber';
+  if (damp && air.wet > 3 && has(0.08)) O.shoe = 'rubber';
   if (child && (air.snow && F < 3 || F < -5)) O.shoe = 'snow';
   const canvas = O.shoe === 'sneaker', slim = /Skinny|Churi|Slim|Jogger/.test(O.bottom) || O.bottom.startsWith('fL');
   const tuck = O.tuck || (O.shoe === 'snow' ? 0.27 : O.shoe === 'rubber' ? 0.34 : O.shoe === 'tall' && slim ? 0.39 : O.shoe === 'boot' && slim && O.bottom !== 'mSlim' ? 0.20 : 0);
@@ -408,6 +413,21 @@ export function person(seed: number, place: Place, wish: Wish = {}): Person {
   }
   if (first < 1980 && /backpack|tote/.test(O.prop) && style !== 'hike') O.prop = f ? 'handbag' : 'none';
   if (/bundle|agbada|chasuble|poncho|blanket|shawl|gilet/.test(O.drape) && O.prop !== 'umbrella' && O.prop !== 'none') O.prop = O.drape === 'gilet' ? O.prop : 'none';
+
+  // ---- it rains now: up goes an umbrella, where that is usual, or a hood. Drawn from a stream of its own, so that they are who they were
+  let cloth = -1, sort = 0;
+  if (wish.rain) {
+    const w = stir(seed, 0x5a1d), u = w(), v = w(), k = w();
+    const usual = (UMBRELLA.test(cc) ? 0.88 : UMBRELLAS[cc] ?? 0.55) + (f ? 0.10 : 0) - (years < 26 ? 0.12 : 0) - clamp((air.wind - 5) * 0.035, 0, 0.35) - (/pack/.test(O.prop) ? 0.15 : 0);
+    const takes = wish.brolly ?? (!child && !wish.kit && !photo && !/conical|helmet|bike|hard/.test(O.hat) && !/sport|snow|hivis|swim/.test(style) && u < (style === 'vestment' ? 0.85 : usual));
+    if (takes && !wish.free) {
+      O.prop = 'umbrella';
+      const own = cc === 'JP' ? 0.42 : cc === 'KR' ? 0.30 : /^(CN|TW|HK)$/.test(cc) ? 0.12 : 0.04, gay = (f ? 0.42 : 0.10) + (/^(CN|TH|VN|ID|MY|PH|LK|TW|KH|MM|LA|GH|NG|CO|EC|PE)$/.test(cc) ? 0.25 : 0);
+      if (v < own) { cloth = 0xc9d0d2; sort = 1; } else { const l = k < gay ? BRIGHT : SOBER; cloth = l[Math.floor(w() * l.length)]; if (w() < (f ? 0.03 : 0.08)) sort = 2; }
+      // those at an altar are handed white ones, and a miter does not go under it
+      if (style === 'vestment') { cloth = k < 0.8 ? 0xdedcd4 : 0x141416; sort = 0; if (O.hat === 'mitre') set({ hat: 'kippah', ha: 0x701c58 }); }
+    } else if (wish.brolly === undefined && O.hat === 'none' && !wish.kit && hooded && O.drape !== 'scarf' && u < 0.9 + (child ? 0.1 : 0)) set({ hat: 'hood', ha: O.A, hatWeave: 0, hb: O.B });
+  }
 
   // ---- hair, beard, glasses
   const rh = r(), coily = curl > 0.72, curly = curl > 0.44;
@@ -435,7 +455,7 @@ export function person(seed: number, place: Place, wish: Wish = {}): Person {
   // of those with a beard some let it grow; a moustache, or that and a chin, where they are worn
   const trims = stir(seed, 0x1f35), tash = /^(IN|PK|BD|NP|LK|TR|IQ|SY|JO|EG|IR|AZ|MX|GT|HN|SV|BO|PE)$/.test(cc) ? 0.30 : 0.05, u = trims(), beard = shaven ? 0 : whole === 2 ? (beardy === 1 ? 2.35 + 0.6 * u : beardy > 0.5 ? 2 + 0.6 * u * u : u < 0.16 ? 4 : 2 + 0.3 * u * u) : u < tash * (0.5 + smooth(24, 50, years)) ? 3 : whole;
   const rings = f ? (trims() < (/^(IN|PK|BD|NP|LK|NG|GH|SN|ML|ET|KE|BR|CO|MX|GT|PE|BO)$/.test(cc) ? 0.85 : child ? 0.16 : 0.5) ? (trims() < (child ? 0.05 : 0.45) ? 2 : 1) : 0) : !child && years < 45 && trims() < 0.05 ? 1 : 0;
-  const dim = !bright || F < -20, shades = dim || child || hat === 'niqab' ? 0 : style === 'snow' ? 0 : style === 'vestment' ? 0.04 : [0.12, 0.09, 0.26][family] * (F > 18 ? 1 : 0.5), glasses = child ? (has(0.08) ? 1 : 0) : has(shades) ? 2 : has((old ? 0.45 : family === 1 ? 0.36 : 0.17) * (kin.bright > 0.6 ? 0.6 : 1)) ? 1 : 0;
+  const dim = !bright || F < -20 || wish.rain, shades = dim || child || hat === 'niqab' ? 0 : style === 'snow' ? 0 : style === 'vestment' ? 0.04 : [0.12, 0.09, 0.26][family] * (F > 18 ? 1 : 0.5), glasses = child ? (has(0.08) ? 1 : 0) : has(shades) ? 2 : has((old ? 0.45 : family === 1 ? 0.36 : 0.17) * (kin.bright > 0.6 ? 0.6 : 1)) ? 1 : 0;
 
   // a young child's head is nearly as big as a grown-up's
   const headScale = child ? 1 + (1.75 / height - 1) * 0.62 : f ? 1.02 + (1.63 / height - 1) * 0.4 : 1 + (1.76 / height - 1) * 0.4;
@@ -446,7 +466,7 @@ export function person(seed: number, place: Place, wish: Wish = {}): Person {
     SHOES.indexOf(O.shoe) + (f || child ? SHOES.length : 0), bag, heavy, headScale,
     pack(skin), pack(hairHex), pack(O.A), pack(O.inner),
     pack(O.a), pack(O.B), pack(O.shoeHex), pack(O.sole),
-    pack(of(BAG)), pack(O.ha), O.tights < 0 ? -1 : pack(O.tights), pack(O.sock),
+    pack(((c) => (cloth < 0 ? c : cloth))(of(BAG))), pack(O.ha), O.tights < 0 ? -1 : pack(O.tights), pack(O.sock),
     cut, low, O.weave, r() * 100,
     beard, glasses, smooth(48, 72, years), f ? 1 : 0,
     SHORT[tops] ?? G.hem, collar, bare === 'none' ? 0.2 : bare === 'thin' ? 0.45 : bare === 'buzz' || hat !== 'none' ? 0.82 : 0.93, dark || born < 1 ? 1 : 0,
@@ -457,7 +477,7 @@ export function person(seed: number, place: Place, wish: Wish = {}): Person {
     pack(O.b), pack(O.c), O.lowWeave, pack(O.C),
     pack(O.da), pack(O.db), pack(O.dc), O.drapeWeave,
     pack(O.hb), pack(O.hc), O.hatWeave, fold,
-    O.number, bag, O.ribbon, O.gloves < 0 ? -1 : pack(O.gloves),
+    O.number, O.prop === 'umbrella' ? 7 + sort * 10 + opens(seed) : bag, O.ribbon, O.gloves < 0 ? -1 : pack(O.gloves),
     tuck, O.under ? 1 : 0, /^(hood|pointed|hijab|shayla|niqab|habit|tagelmust)$/.test(hat) ? 1 : hat === 'headscarf' ? 0.4 : 0, Math.round(kin.face[0] * 63) * 64 + Math.round(kin.face[1] * 63),
     ...faceOf({ build: kin.face.map((v, i) => v * 0.35 + (i === family ? 0.65 : 0)), female: f, years, heavy, luck }), 0.12 + own() ** 1.6 * (child ? 0.8 : 0.55), hair === 'cornrows' ? 1 : 0,
   ];
