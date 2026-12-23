@@ -348,7 +348,7 @@ export class Trees {
     const plate = trunk.mul(floor(look.w)).mul(foot).mul(0.1).mul(exp(y.div(foot.mul(2.4)).negate())).div(max(t0.w.mul(scale), 0.01)).toVar(), pq = q.mul(5).add(0.4).add(sin(q.mul(2)).mul(0.5)), pc = max(cos(pq), 0).toVar();
     slope = slope.mul(deep).sub(pow(pc, 5).mul(sin(pq)).mul(cos(q.mul(2)).add(5)).mul(6).mul(plate));
     const swell = sum.mul(deep).add(1).add(pow(pc, 6).mul(plate)), r = t0.w.mul(scale).mul(there), turned = normalize(n.sub(cross(t, n).mul(slope.div(max(swell, 0.4)))));
-    return { p: vec3(t0.x.mul(R), t0.y.mul(H).sub(step(g.x, 0.5).mul(foot.mul(1.5))), t0.z.mul(R)).add(n.mul(r.mul(swell))), n: turned, way: t, run: vec3(t1.z.mul(scale), t0.w.mul(scale), mix(trunk.add(1), k.y.mul(255 / 16), step(-0.5, look.x))), occ: this.airy(slot, k.x), sway: k.z };
+    return { p: vec3(t0.x.mul(R), t0.y.mul(H).sub(step(g.x, 0.5).mul(foot.mul(2.4))), t0.z.mul(R)).add(n.mul(r.mul(swell))), n: turned, way: t, run: vec3(t1.z.mul(scale), t0.w.mul(scale), mix(trunk.add(1), k.y.mul(255 / 16), step(-0.5, look.x))), occ: this.airy(slot, k.x), sway: k.z };
   }
 
   /**
@@ -362,7 +362,7 @@ export class Trees {
       const out = vec4(0).toVar();
       If(layer.greaterThan(-0.5), () => {
         // a young limb's bark has not cracked yet
-        const c = mix(vec4(0.73, 0.73, 0.73, 0.6), this.tile(at, layer, gx, gy), smoothstep(0.02, 0.11, run.y).mul(0.65).add(0.35)).toVar(), k = pow(clamp(c.a.mul(1.25).sub(0.05), 0, 1), 0.8);
+        const c = mix(vec4(0.73, 0.73, 0.73, 0.6), this.tile(at, layer, gx, gy), smoothstep(0.012, 0.07, run.y).mul(0.55).add(0.45)).toVar(), k = pow(clamp(c.a.mul(1.25).sub(0.05), 0, 1), 0.8);
         // broad stains, so that no tile is seen to come again up a trunk
         const stain = look(0.41, 0.13).g.mul(0.55).add(0.72);
         out.assign(vec4(pow(c.rgb, vec3(2.2)).mul(2).mul(this.higher(upper, y, look(0.5, 0.4).g.sub(0.5).mul(0.16), mix(dark.rgb, light.rgb, k.mul(0.65).add(0.35)), k)).mul(stain), c.a));

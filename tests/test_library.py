@@ -153,7 +153,7 @@ def test_every_shrub_is_whole_and_small():
 
 @pytest.mark.parametrize("latin, form, ident", [("Corylus avellana", "broadshrub", "corylus-avellana"), ("Rosa rugosa", "shrub", "rosa-canina"), ("Rhododendron simsii", "shrub", "rhododendron-kaempferi"),
                                                 ("Rhododendron maximum", "broadshrub", "rhododendron-ponticum"), ("Musa balbisiana", "broad", "musa-acuminata"), ("Rhus glabra", "broad", "rhus-typhina"),
-                                                ("Artemisia tridentata", "sage", None), ("Rubus fruticosus", "twigs", None), ("Nobody knowsii", "shrub", None)])
+                                                ("Artemisia tridentata", "sage", "artemisia-tridentata"), ("Artemisia filifolia", "rabbitbrush", "ericameria-nauseosa"), ("Salix phylicifolia", "shrub", "salix-boothii"), ("Rubus fruticosus", "twigs", None), ("Nobody knowsii", "shrub", None)])
 def test_a_shrub_wears_its_own_twigs_or_its_kins(latin, form, ident):
     assert library.twigs(latin, form) == ident
 
