@@ -17,7 +17,8 @@ export interface Pose {
 }
 export interface PhotoDoc {
   /** the people in it, cut out, and how far from the camera they stood */
-  people?: { file: string; distance: number };
+  /** `apart`: a picture whose shade says which lot of people each pixel is nearest to, counted from 1, and how far off each lot stands */
+  people?: { file: string; distance: number; apart?: { file: string; distances: number[] } };
   /** one over the distance of each of its pixels (photocopy/unfold.py) */
   unfold?: { file: string; width: number; height: number; top: number };
   id?: string; file: string; thumb?: string; width: number; height: number; title?: string; pose: Pose; when?: string; credit?: string; licence?: string; url?: string;
@@ -51,6 +52,8 @@ export interface WorldDoc {
   sun: { alt: number; az: number }; moon: { alt: number; az: number; lit: number };
   weather: Record<string, number> | null;
   /** who is about here and what they do */
+  /** the year it is to look like, where that is before 2000 */
+  era?: number;
   folk?: import('./folk').FolkDoc;
   /** how disturbed the Earth's magnetic field was, 0 to 9; what aurora follows */
   kp?: number | null;
@@ -65,7 +68,7 @@ export interface WorldDoc {
     /** what stands on the roofs (photocopy/rooftops.py) */
     items?: string;
   };
-  trees?: { file: string; count: number };
+  trees?: { file: string; count: number; library?: import('./tree-bank').BankDoc[] };
   cliffs?: import('./cliffs').CliffsDoc;
   reliefs?: import('./relief').ReliefDoc[];
   plants?: PlantsDoc;

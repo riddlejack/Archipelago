@@ -42,6 +42,7 @@ export const faceOf = (kind: number, shop: number): number => pick(FACE_OF[kind]
 
 export class Layout {
   private readonly cc: string;
+  private readonly rails: number[];
   private readonly escapes = new Set<number>();
   private readonly facts = new Map<number, Facts>();
   private w!: Wall;
@@ -51,6 +52,7 @@ export class Layout {
 
   constructor(private readonly doc: WorldDoc, private readonly rows: Float32Array, private readonly F: Float32Array, private readonly stride: number, private readonly ground: Place, private readonly solid: (x: number, z: number) => boolean) {
     this.cc = (doc.place.cc ?? '').toUpperCase();
+    this.rails = [CUT.bars, CUT.solid, (doc.era ?? 2000) < 2000 ? CUT.bars : CUT.glass, CUT.bars, CUT.solid];
     const n = doc.buildings!.shop_row;
     for (let r = 0; r < n; r++) if (rows[r * 16 + 9] >= 32) this.escapes.add(rows[r * 16]);
   }
@@ -470,7 +472,7 @@ export class Layout {
       return;
     }
     const lace = IRON_LACE.has(this.cc) && w.balcony === 3;
-    const depth = lace ? 1.5 : w.balcony === 5 ? 1.15 : 1.25, kind = lace ? CUT.filigree : pick([CUT.bars, CUT.solid, CUT.glass, CUT.bars, CUT.solid], s);
+    const depth = lace ? 1.5 : w.balcony === 5 ? 1.15 : 1.25, kind = lace ? CUT.filigree : pick(this.rails, s);
     const c: Rgb = lace ? pick([f.trim, [0.02, 0.04, 0.03], f.trim], this.house(61)) : kind === CUT.solid ? mix(f.wall, f.trim, this.house(61) < 0.5 ? 0 : 0.8) : kind === CUT.glass ? [0.5, 0.52, 0.53] : pick([IRON, STEEL, [0.45, 0.44, 0.42]], this.house(61));
     // whole floors, or a stack of them up the front
     const runs: [number, number][] = [];

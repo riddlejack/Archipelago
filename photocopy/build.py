@@ -15,7 +15,7 @@ import numpy as np
 import shapely
 from scipy import ndimage
 
-from . import __version__, bridges, cliffs, close, coast, drywall, embank, falls, flora, fronts, geo, infill, kerbside, life, net, paving, plants, quays, relief, roads, solid, stairs, strata, surface, trees, upright, views, water
+from . import __version__, bridges, cliffs, close, coast, drywall, embank, falls, flora, fronts, geo, infill, kerbside, library, life, net, paving, plants, quays, relief, roads, solid, stairs, strata, surface, trees, upright, views, water
 from . import buildings as B
 from .raster import Grid, fill
 from .sources import aurora, canopy, dem, gbif, heights, imagery, lidar, overture, weather
@@ -408,6 +408,7 @@ def _classes(w: World):
         if wet is not None:
             k[np.kron(wet, np.ones((2, 2), bool)) if r == 0 else wet] = surface.BED
         if r == 0:
+            k[(k == surface.PAVING) & (slope > 1.1)] = surface.ROCK if bank is None else surface.SOIL  # nobody lays flagstones up a bank
             k = plants.openings(w, k)
         if sat is not None:  # snow lies where the satellite saw it in the photo's month
             s = sat
@@ -552,6 +553,9 @@ def _trees(w: World):
             continue
         h = s.surface - s.ground
         mask = (h > 2.4) & ~built[r] & (s.veg > (0.12 if r == 0 else 0.0))
+        pool = w.data.get("wet", {}).get(r)
+        if pool is not None:  # a bridge sends the laser back from as high as a wood does, and only mangroves (95) stand in the water
+            mask &= ~ndimage.binary_erosion(pool, iterations=max(1, int(9 / g.cell))) | (covers[r] == 95 if covers[r] is not None else False)
         if r == 0:
             mask = ndimage.binary_opening(mask, iterations=1)
         else:
@@ -655,7 +659,7 @@ def _trees(w: World):
     if invented:
         w.note("woodland", "inferred", "ESA WorldCover", f"{invented:,} trees scattered where the satellite saw forest; species and heights are inferred")
     if not out:
-        w.data["trees"] = np.zeros((0, 11), np.float32)
+        w.data["trees"] = np.zeros((0, 12), np.float32)
         return
     T = np.vstack(out).astype(np.float32)
     near = g0.contains(T[:, 0], T[:, 1])
@@ -671,7 +675,7 @@ def _trees(w: World):
     lined = lined[~built[0][r, c]]
     T = np.vstack([T[~near], np.column_stack([lined, np.zeros(len(lined))])]).astype(np.float32)
     if not len(T):
-        w.data["trees"] = np.zeros((0, 11), np.float32)
+        w.data["trees"] = np.zeros((0, 12), np.float32)
         return
     N = T[g0.contains(T[:, 0], T[:, 1])]
     if len(N):
@@ -704,7 +708,19 @@ def _trees(w: World):
         green = np.clip((q[:, 1] - np.maximum(q[:, 0], q[:, 2])) / 0.02, 0, 1)[:, None]
         q = np.clip(q, 0.01, 0.14)
         col[m] = col[m] * (1 - 0.65 * green) + q * 0.65 * green
-    w.data["trees"] = np.column_stack([T[:, 0], y, T[:, 1], T[:, 2:5], col, T[:, 5], snow]).astype(np.float32)
+    cast, held, tally = library.cast(T[:, :4], T[:, 4].astype(int), here, w.origin_elevation + y, watered(T), np.clip(g1.sample(houses, T[:, 0], T[:, 1], 0) * 6, 0, 1), rng)
+    w.data["library"], w.data["tree_names"] = held, tally
+    if tally:
+        few = [f"{n} {s:.0%}" for n, s in list(tally.items())[:8] if s >= .02]
+        lone = [n for n, s in tally.items() if s >= .02 and not library.stand_in(n)]
+        w.note("species", "inferred", "RESOLVE ecoregions, Kew's checklist", "most of what is in sight: " + ", ".join(few) + (f"; no finished model yet, so drawn by outline: {', '.join(lone)}" if lone else ""))
+    P, i = library.grown(T[:, :4], cast, held, T[:, 5] == 0, rng)
+    r, c = (np.clip(np.rint(v).astype(int), 0, g0.n - 1) for v in g0.rc(P[:, 0], P[:, 1]))
+    free = ~built[0][r, c] & ~np.isin(w.data["classes"][0][::2, ::2][r, c], (surface.ASPHALT, surface.PAVING, surface.BED, surface.PITCH))
+    keep = free | (np.arange(len(P)) < len(T)) | ~g0.contains(P[:, 0], P[:, 1])
+    P, i = P[keep], i[keep]
+    lift = np.where(np.arange(len(P)) < len(T), 0, w.height(P[:, 0], P[:, 1]) - w.height(T[i, 0], T[i, 1]))
+    w.data["trees"] = np.column_stack([P[:, 0], y[i] + lift, P[:, 1:], T[i, 4], col[i], T[i, 5], snow[i], cast[i]]).astype(np.float32)
 
 
 def _stands(w: World) -> list[list]:

@@ -7,7 +7,7 @@ import { mulberry } from './noise';
 type R = () => number;
 type V3 = [number, number, number];
 
-export const CARDS = 2800, RINGS = 14, SIDES = 9, LIMBS = 62, LRINGS = 5;
+export const CARDS = 2800, RINGS = 14, SIDES = 9, LIMBS = 110, LRINGS = 5;
 export const CARD_TEXELS = 3, RING_TEXELS = 2;
 export const TRUNK_AT = CARDS * CARD_TEXELS, LIMB_AT = TRUNK_AT + RINGS * RING_TEXELS;
 export const TEXELS = LIMB_AT + LIMBS * LRINGS * RING_TEXELS;
@@ -48,6 +48,10 @@ export interface Species {
   bark: [Rgb, Rgb];
   /** 0 furrowed, 1 smooth and pale with dark marks, 2 plated, 3 ringed, 4 smooth and peeling in patches */
   skin: number;
+  /** what its leaves turn before they fall; a kind without keeps them */
+  turns?: Rgb[];
+  /** what colour its twigs are, and its flowers */
+  twig?: Rgb; bloom?: Rgb;
 }
 
 const D = { uneven: 0.35, flat: 0.75, stems: 1, lean: 0.03, lift: 0.25, through: 0.5, gloss: 0.35, skin: 0 };
@@ -319,7 +323,7 @@ export function grow(kind: Species, seed: number, out: Float32Array, at: number)
     cards.forEach((c, i) => {
       const k = (at + i * CARD_TEXELS) * 4, q = open(c.c), face = c.n ?? (c.out ? norm(add(q.n, c.out, 0.9)) : q.n);
       out.set([c.c[0] / RR, c.c[1] / H, c.c[2] / RR, pack3(q.o, c.tone, c.sway),
-        c.u[0] / scale, c.u[1] / scale, c.u[2] / scale, c.cell + 32 * c.slice, c.v[0] / scale, c.v[1] / scale, c.v[2] / scale, packDir(face)], k);
+        c.u[0] / scale, c.u[1] / scale, c.u[2] / scale, c.cell + 64 * c.slice, c.v[0] / scale, c.v[1] / scale, c.v[2] / scale, packDir(face)], k);
     });
     const tube = (p: V3[], rr: number[], o: number, sway: number) => { let side = dir(r), run = 0; p.forEach((q, i) => {
       const t = norm(sub(p[Math.min(i + 1, p.length - 1)], p[Math.max(i - 1, 0)])), k = (at + o + i * RING_TEXELS) * 4;
@@ -375,7 +379,8 @@ const TURNS: Record<number, Rgb[]> = {
   15: [[0.29, 0.195, 0.045], [0.24, 0.135, 0.040], [0.20, 0.170, 0.045]], 16: [[0.40, 0.290, 0.030], [0.33, 0.220, 0.030]], 17: [[0.44, 0.320, 0.028]], 18: [[0.30, 0.085, 0.022], [0.33, 0.140, 0.022], [0.20, 0.035, 0.020]],
   22: [[0.52, 0.370, 0.018], [0.48, 0.350, 0.024]], 23: [[0.30, 0.150, 0.026], [0.26, 0.085, 0.022], [0.33, 0.215, 0.030]],
 };
-export const turning = (id: number, k: number): Rgb | null => { const t = TURNS[id]; return t ? t[Math.floor(k * t.length) % t.length] : null; };
+for (const [id, t] of Object.entries(TURNS)) SPECIES[+id].turns = t;
+export const turning = (sp: Species, k: number): Rgb | null => sp.turns?.[Math.floor(k * sp.turns.length) % sp.turns.length] ?? null;
 /** The same kind with its leaves down: a haze of twigs, grey-brown, that lets most of the sky through. */
 export const bared = (sp: Species): Species => ({ ...sp, cell: CELL.bare, leaf: sp.id === 12 ? [0.185, 0.130, 0.080] : [0.165, 0.145, 0.125], through: 0.04, gloss: 0.12, size: sp.size * 1.25, wide: sp.wide * 1.2, cards: Math.round(sp.cards * 0.23) });
 /**
