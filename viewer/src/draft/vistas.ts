@@ -23,16 +23,18 @@ export function vista(plot: Plot, on: Grounds, wet: (Uint8Array | null)[], sun: 
     const y = plot.ground(x, z) + EYE, worth = new Float32Array(TURNS), mid = new Float32Array(TURNS), skip = coarse ? 2 : 1;
     for (let k = 0; k < TURNS; k += skip) {
       const a = (k / TURNS) * 2 * Math.PI, u = Math.sin(a), v = -Math.cos(a);
-      let top = -40, gain = 0, sum = 0, far = 0, blue = 0;
+      let top = -40, gain = 0, sum = 0, far = 0, blue = 0, home = 0;
       for (const d of steps) {
-        const px = x + u * d, pz = z + v * d, c = cls(px, pz), on_ = roof(px, pz), e = Math.atan2(plot.ground(px, pz) + (on_ ? tall : c === FOREST ? 11 : 0) - y - (d * d) / 14.7e6, d) * D;
+        const px = x + u * d, pz = z + v * d, c = cls(px, pz), on_ = roof(px, pz), sea = !on_ && water(px, pz), e = Math.atan2(plot.ground(px, pz) + (on_ ? tall : c === FOREST ? 11 : 0) - y - (d * d) / 14.7e6, d) * D;
         if (e <= top) continue;
-        const w = (on_ || (c === FOREST && d < 150) ? 0.1 : 1) * Math.min(1, Math.max(0, (d - 40) / 420)), g = (e - top) * w;
+        // (a wall close by hides things, a village across the bay is what one came for; open water is wide, but one glance has it all)
+        const w = (on_ ? (d < 90 || kind === 'city' ? 0.1 : 1) : c === FOREST && d < 150 ? 0.1 : sea ? 0.2 : 1) * Math.min(1, Math.max(0, (d - 40) / 420)), g = (e - top) * w;
         gain += g; sum += g * (e + top) * 0.5; far = d;
-        if (d > 90 && water(px, pz)) blue = Math.min(1, blue + 0.34);
+        if (d > 90 && sea) blue = Math.min(1, blue + 0.34);
+        if (d > 70 && d < 520 && on_) home = Math.min(1, home + 0.34);
         top = e;
       }
-      worth[k] = Math.min(34, gain) + blue * 4.5 + Math.max(0, Math.log10(Math.max(far, 1) / 400)) * 2.2 - (top > 35 ? 4 : 0) - (far < 120 ? 8 : 0);
+      worth[k] = Math.min(34, gain) + blue * 4.5 + home * (kind === 'city' ? 2 : 9) + Math.max(0, Math.log10(Math.max(far, 1) / 400)) * 2.2 - (top > 35 ? 4 : 0) - (far < 120 ? 8 : 0);
       mid[k] = gain > 0.5 ? sum / gain : 0;
       if (coarse) { worth[k + 1] = worth[k]; mid[k + 1] = mid[k]; }
     }
