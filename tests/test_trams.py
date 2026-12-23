@@ -53,3 +53,10 @@ def test_only_san_francisco_has_cable_cars():
     line = [_tram(1, (0, -300), (0, 300)), hyde]
     assert trams.find(_world(line, cc="US", county="San Francisco")[0])["tracks"][0]["make"] == "cable"
     assert trams.find(_world(line, cc="US", locality="Boston")[0])["tracks"][0]["make"] == "modern"
+
+
+def test_rails_have_no_corners_and_keep_their_ends():
+    c = trams.bent(np.array([[0, 0], [40, 0], [70, 30]], float))  # the map's sharpest real bends are about half a right angle
+    way = np.degrees(np.arctan2(*np.diff(c, axis=0).T[::-1]))
+    assert np.abs(np.diff(way)).max() < 10 and np.allclose(c[[0, -1]], [[0, 0], [70, 30]])
+    assert shapely.LineString([[0, 0], [40, 0], [70, 30]]).hausdorff_distance(shapely.LineString(c)) < 1

@@ -1242,6 +1242,24 @@ def _grown(q: np.ndarray, stands: np.ndarray, by: int = 3) -> tuple[np.ndarray, 
     return q, on
 
 
+def _of_the_wood(q: np.ndarray, on: np.ndarray, reach: float = 90.0) -> np.ndarray:
+    """A few leaves of a far wood that were read as much nearer than the rest of it lie as far off as the rest: the photo's own trees are shown
+    only within `reach` metres, and a scrap of a crown would hang there by itself over the ones the world grows."""
+    q, near = q.copy(), on & (q > 1 / reach)
+    far = on & ~near
+    lab, n = ndimage.label(near)
+    size = np.bincount(lab.ravel(), minlength=n + 1)
+    for i, box in enumerate(ndimage.find_objects(lab), 1):
+        if size[i] > (.02 * q.shape[1]) ** 2:
+            continue
+        box = tuple(slice(max(v.start - 2, 0), v.stop + 2) for v in box)
+        own = lab[box] == i
+        rim = ndimage.binary_dilation(own, iterations=2) & ~own
+        if (rim & far[box]).sum() > .25 * rim.sum() and (d := np.median(q[box][rim & far[box]])) < .67 * np.median(q[box][own]):
+            q[box][own] = d
+    return q
+
+
 def write(path, u: dict, world, image: np.ndarray | None = None, shown: dict | None = None, sun: tuple[float, float] | None = None, logs: list[dict] | None = None) -> dict:
     """16-bit inverse depth in rows of differences; the lowest bit says that nothing is to stand up from the pixel: the world has it already, as ground or as a house, or it is the rim of something at the lens.
     After them a byte a pixel: 1 on the fronts that keep the photo when it is put away (fronts.whole_fronts), which lie flat on their walls, and
@@ -1272,6 +1290,7 @@ def write(path, u: dict, world, image: np.ndarray | None = None, shown: dict | N
         a = (a * (1 - cv2.resize(sprawl(q, u["camera"], stands & (cv2.resize(a, stands.shape[::-1], interpolation=cv2.INTER_AREA) > 60)), a.shape[::-1], interpolation=cv2.INTER_LINEAR))).astype(np.uint8)
         a = _swept(a, hand | ((q <= 0) & ~u["above"] & (u["survey"] > 1 / 12)), q, u["camera"].f)
         a = _browsed(a, u, q, world, image)
+        q = _of_the_wood(q, (q > 0) & ~known & (cv2.resize(a, (q.shape[1], q.shape[0]), interpolation=cv2.INTER_AREA) > 60))
         Image.fromarray(np.dstack([a, broken, level(u, image, a.shape)])).save(path.with_name(name), quality=88, method=5)
         more["cut"] = name
     v = (np.round(q / max(top, 1e-6) * 32767).astype(np.uint16) << 1) | known.astype(np.uint16)
