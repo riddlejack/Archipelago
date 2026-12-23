@@ -269,11 +269,13 @@ function chooser(plot: Plot) {
   const K = plot.kit.houses.filter((k) => k.facts.length > 60), fam = K.map((k) => dice(k.family) * 4294967296 | 0), wall = K.map((k) => bodyOf(k)), any = new Set(K.map((k) => k.use));
   const at = K.map((k) => PLACES.indexOf(k.where)), many = new Map<string, number>(), size = K.map((k) => Math.log(Math.max(k.area, 4)));
   // how common a house is there, and how common its family: a few new blocks do not make an old town a new one
-  for (const k of K) if (!many.has(`${k.family}/${k.use}/${k.where}`)) { many.set(`${k.family}/${k.use}/${k.where}`, k.share); const q = `${k.family}/${k.where}`; many.set(q, (many.get(q) ?? 0) + k.share); }
+  // (and what is common among the houses of two floors says nothing of the tall ones: each has a count of its own)
+  const TALL = 12, kin = (k: KitHouse, i: number): string => `${k.family}/${k.where}/${wall[i] > TALL}`, sort = (k: KitHouse, i: number): string => `${k.where}/${wall[i] > TALL}`;
+  K.forEach((k, i) => { for (const w of [kin(k, i), sort(k, i)]) many.set(w, (many.get(w) ?? 0) + k.share); });
   // how high people go on building in each manner: bare brick and mud end after a few floors, and what is taller is something else
   const most = new Map<string, number>();
   K.forEach((k, i) => most.set(k.family, Math.max(most.get(k.family) ?? 0, wall[i])));
-  const [ex, ez] = plot.frame.corner, like = K.map((k) => -0.3 * Math.log(k.share + 0.004) - 0.45 * Math.log(many.get(`${k.family}/${k.where}`)! + 0.004));
+  const [ex, ez] = plot.frame.corner, like = K.map((k, i) => { const all = many.get(sort(k, i))!; return -0.3 * Math.log(k.share / all + 0.004) - 0.45 * Math.log(many.get(kin(k, i))! / all + 0.004); });
   return (l: Lot, c: Company, flat: boolean, party: number): KitHouse => {
     const la = Math.log(l.area), block = (Math.floor((l.x - ex) / 70) * 7919 + Math.floor((l.z - ez) / 70)) | 0, h = l.told || (l.floors ? l.floors * 3.2 : 0), guess = h || c.high, sure = h ? 1 : 0.35 * c.sure;
     const want = l.use === 'office' ? (h > 34 ? 'tower' : 'flats') : l.use === 'mosque' ? 'church' : l.use === 'temple' ? (EAST.test(plot.kit.cc) ? 'house' : 'church') : l.use, pitched = l.roof ? l.roof !== 'flat' : l.use === 'temple';

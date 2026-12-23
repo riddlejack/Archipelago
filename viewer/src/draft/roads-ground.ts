@@ -45,6 +45,26 @@ export function level(ways: Way[], land: Land, ground: Plot['ground'], houses: A
   }
 }
 
+/** The ground under lanes that are paved from wall to wall, level across all their breadth: the stones lie on it, and a hump would come through.
+ *  `lanes`: along each, a point of its left edge, the way across and how broad it is. */
+export function even(lanes: number[][][], land: Land, ground: Plot['ground']): void {
+  const { n, cell, half, h } = land, sum = new Map<number, [number, number, number]>(), rim = 0.8, soft = 1.6;
+  for (const p of lanes) {
+    const raw = p.map(([x, z, ox, oz, w]) => { const y = [0.12, 0.3, 0.5, 0.7, 0.88].map((t) => ground(x + ox * w * t, z + oz * w * t)).sort((a, b) => a - b); return (y[1] + y[2] + y[3]) / 3; });
+    const up = raw.map((_, i) => { let a = 0, b = 0; for (let d = -2; d <= 2; d++) if (raw[i + d] !== undefined) { const f = 3 - Math.abs(d); a += raw[i + d] * f; b += f; } return a / b; });
+    for (let i = 0; i + 1 < p.length; i++) {
+      const [q, r] = [p[i], p[i + 1]], ax = q[0] + (q[2] * q[4]) / 2, az = q[1] + (q[3] * q[4]) / 2, bx = r[0] + (r[2] * r[4]) / 2, bz = r[1] + (r[3] * r[4]) / 2, dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1, far = Math.max(q[4], r[4]) / 2 + rim + soft;
+      for (let j = Math.max(0, Math.floor((Math.min(az, bz) - far + half) / cell)); j <= Math.min(n - 1, (Math.max(az, bz) + far + half) / cell); j++) for (let c = Math.max(0, Math.floor((Math.min(ax, bx) - far + half) / cell)); c <= Math.min(n - 1, (Math.max(ax, bx) + far + half) / cell); c++) {
+        const x = (c + 0.5) * cell - half - ax, z = (j + 0.5) * cell - half - az, g = Math.min(1, Math.max(0, (x * dx + z * dz) / l2)), d = Math.hypot(x - dx * g, z - dz * g), wide = (q[4] * (1 - g) + r[4] * g) / 2, t = Math.min(1, (wide + rim + soft - d) / soft);
+        if (t <= 0) continue;
+        const o = j * n + c, w = t / (0.5 + d) ** 2, e = sum.get(o), y = up[i] * (1 - g) + up[i + 1] * g;
+        if (e) { e[0] += y * w; e[1] += w; if (t > e[2]) e[2] = t; } else sum.set(o, [y * w, w, t]);
+      }
+    }
+  }
+  for (const [o, [y, w, t]] of sum) { const more = y / w - h[o]; h[o] += more * t * t * (3 - 2 * t) * Math.min(1, Math.max(0, (5 - Math.abs(more)) / 2)); }
+}
+
 /** What a road is made of, where the map says or by what such roads are. */
 export function madeOf(r: Road): number {
   const said = [...r.said], loose = said.find((v) => LOOSE.has(v)), stone = said.find((v) => /sett|cobble|pebble/.test(v)), hard = said.some((v) => v === 'paved' || v === 'asphalt' || v === 'concrete');

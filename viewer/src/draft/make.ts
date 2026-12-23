@@ -160,13 +160,15 @@ export async function make(lat: number, lon: number, o: { data: string; name?: s
   // a canyon or a coast is first seen from where its view is, a town from its street
   const best = vista(plot, land, wet.wet, s.az), views = [...(best ? [best] : []), ...(way.doc.views ?? [])].slice(0, 5);
   mark('views');
+  if (land.column) files['column.gzb'] = land.column.file;
+  const cliffs = stoneOf(kit, files);
   const { part, town } = await called;
   const { flora: _, ...own } = kit.doc, doc = {
     photocopy: 1, builder: 'draft', id: 'draft', title: o.name ?? null, place: { ...(town || o.name ? { locality: town ?? o.name } : {}), ...(part ? { neighborhood: part } : {}), country: kit.place.country ?? '', cc: kit.cc },
     anchor: { lat, lon, elevation: +H.up.toFixed(1), precise: true }, time: { utc: new Date(ms).toISOString(), offset_h: offset(row.tz, ms, lon) },
     sun: { alt: +s.alt.toFixed(3), az: +s.az.toFixed(3) }, moon: { alt: +m.alt.toFixed(2), az: +m.az.toFixed(2), lit: +m.lit.toFixed(3) }, look: null,
     weather: { temperature_2m: T, cloud_cover: 30, relative_humidity_2m: 48, dew_point_2m: T - 11, cloud_cover_low: 14, cloud_cover_mid: 6, cloud_cover_high: 22, precipitation: 0, snowfall: 0, snow_depth: 0, wind_speed_10m: air?.wind ?? 3, wind_direction_10m: 250, cloud_base: 1500, mixed_layer: 1500 },
-    air: null, toward_sun: null, kp: null, rings: land.rings, reliefs: [], ...own, column: null, snow: null, close: null,
+    air: null, toward_sun: null, kp: null, rings: land.rings, reliefs: [], ...own, cliffs, column: land.column ? { beds: 'column.gzb', ...land.column.doc } : null, snow: null, close: null,
     ...(kit.doc.plants ? { plants: { ...kit.doc.plants, low: { file: 'low.gzb', n: 1024 }, feed: undefined, shown: undefined } } : {}),
     streets: [], things: [], labels: [], photos: [], ocean: null,
     ...wet.doc, ...way.doc, ...built.doc, ...green.doc, views,
@@ -175,6 +177,7 @@ export async function make(lat: number, lon: number, o: { data: string; name?: s
     receipt: [
       { part: 'terrain', how: 'surveyed', source: 'Mapterhorn terrain tiles, from open national elevation surveys', detail: `a point every ${H.native < 2 ? H.native.toFixed(1) : Math.round(H.native)} m here` },
       ...(sat ? [{ part: 'ground colour', how: 'surveyed', source: 'Contains modified Copernicus Sentinel-2 data', detail: sat.from.join(', ') }] : []),
+      ...(land.column ? [{ part: 'layers of the rock', how: 'surveyed', source: 'Mapterhorn terrain tiles and Copernicus Sentinel-2', detail: `${Math.round(land.column.tall)} m of beds laid back to where they formed; height alone tells ${Math.round(land.column.told * 100)}% of where cliffs stand` }] : []),
       { part: 'the draft', how: 'invented', source: 'Photocopy', detail: `made in this browser from the map; walls, windows, trees and people follow what is usual round ${kit.place.locality || kit.id}, and not what really stands here` },
       ...(unseen ? [{ part: 'houses nobody has mapped', how: 'invented', source: 'Photocopy', detail: `${unseen} of them, along lanes where the map has only some of the houses` }] : []),
       ...(way.doc.receipt ?? []), ...(built.doc.receipt ?? []), ...kit.receipt.filter((r) => r.part !== 'kit'),
@@ -183,6 +186,14 @@ export async function make(lat: number, lon: number, o: { data: string; name?: s
   } as unknown as WorldDoc;
   mark('all');
   return { files, doc, took };
+}
+
+/** What the rock is, for wherever the ground stands bare: a wall has its cracks and its grain, near and miles off. No cliff is built of its own here. */
+function stoneOf(kit: Kit, files: Files): WorldDoc['cliffs'] {
+  const { kind, bedded, weak } = (kit.rock ?? {}) as { kind?: string; bedded?: number; weak?: number[][] }, stones = kit.doc.materials as { list?: { id: string }[] } | undefined;
+  if (!kind || !stones?.list?.some((q) => q.id === kind)) return undefined;
+  files['no_cliffs.gzb'] = new Uint8Array(0); files['no_beds.gzb'] = new Uint8Array(64).fill(128);
+  return { kind, bedded: bedded ?? 0, ...(weak ? { weak } : {}), beds: 'no_beds.gzb', pile: 120, dip: [0, 0], tiles: [], position: 'no_cliffs.gzb', normal: 'no_cliffs.gzb', colour: 'no_cliffs.gzb', quads: 'no_cliffs.gzb' };
 }
 
 /** Hours ahead of Greenwich then and there. */

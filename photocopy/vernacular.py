@@ -203,6 +203,7 @@ LOCALS = (
     L("the Weald and the east", "GB", ((50.7, 53.0, -.9, 1.8),), "forest cottage 3; village villa 3; british semi 3; half timbered .8; thatched cottage .4", "london stock 5; village villa 2; half timbered .6", "forest cottage 4; thatched cottage 1; half timbered 1", 0.2, 8.0),
     L("Ireland", "IE", (), "whitewashed cottage 4; harled house 3; british semi 1", "harled house 3; london stock 2; whitewashed cottage 1", "whitewashed cottage 3; harled house 1", 0.2, 6.0),
     # --- France
+    L("Paris inside its boulevards", "FR", (48.814, 48.903, 2.252, 2.416), "old french town 3; haussmann 2", "haussmann 7; old french town 4; modern infill .3", "haussmann 1", 0, 14.0, 9),
     L("Brittany", "FR", (47.2, 48.95, -5.2, -1.6), "breton granite 6; harled house 2", "breton granite 5; harled house 1", "breton granite 1", 0.6, 6.5),
     L("Normandy and Alsace", "FR", ((48.6, 50.1, -1.0, 1.7), (47.5, 49.1, 6.9, 8.3)), "half timbered 5; german house 2", "half timbered 4; town of the middle 3", "half timbered 2; german house 1", 0.4, 6.5, 4),
     L("the Basque country", "FR ES", (42.9, 43.55, -2.6, -1.0), "basque house 1", "basque house 3; spanish town 2", "basque house 1", 0, 8.0, 4),

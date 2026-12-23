@@ -11,14 +11,15 @@ export interface Hold { p: [number, number][]; out: [number, number][]; road: nu
 
 const STEP = 2.5, STONE = 1, CONCRETE = 2, MOST = 5.5;
 
-/** Finds them, once the streets lie level, and makes the ground stand up behind them and fall away below. `was`: the ground before. */
-export function shelves(plot: Plot, ways: readonly Way[], field: Field, houses: Houses, was: Float32Array): Hold[] {
+/** Finds them, once the streets lie level, and makes the ground stand up behind them and fall away below. `was`: the ground before; `driven`: whether
+ *  these are the ways of `field`, and no walks. */
+export function shelves(plot: Plot, ways: readonly Way[], field: Field, houses: Houses, was: Float32Array, driven: boolean): Hold[] {
   const land = plot.lands[0], { h, n, cell, half } = land, out: Hold[] = [], wet = plot.shore?.wet, old: Land = { ...land, h: was };
   const cellOf = (x: number, z: number): number => { const i = Math.floor((x + half) / cell), j = Math.floor((z + half) / cell); return i < 0 || j < 0 || i >= n || j >= n ? -1 : j * n + i; };
   const read = (l: Land, x: number, z: number): number => { const u = Math.min(n - 1.001, Math.max(0, (x + half) / cell - 0.5)), v = Math.min(n - 1.001, Math.max(0, (z + half) / cell - 0.5)), i = Math.floor(u), j = Math.floor(v), f = u - i, g = v - j, o = j * n + i; return (l.h[o] * (1 - f) + l.h[o + 1] * f) * (1 - g) + (l.h[o + n] * (1 - f) + l.h[o + n + 1] * f) * g; };
   const strips: { w: Hold; edge: number[] }[] = [];
   ways.forEach((q, me) => {
-    const L = q.line.length, m = Math.max(1, Math.round(L / STEP)), least = q.town ? 1 : 1.7, e = q.half + (q.kerbed ? 1.7 : 0.45);
+    const L = q.line.length, m = Math.max(1, Math.round(L / STEP)), least = q.town ? 1 : 1.7, e = q.half + (q.kerbed ? 1.7 : driven ? 0.45 : 0.3);
     if (L < 8) return;
     for (const side of [-1, 1]) {
       const got: ({ x: number; z: number; ox: number; oz: number; road: number; far: number } | null)[] = [];
@@ -28,7 +29,7 @@ export function shelves(plot: Plot, ways: readonly Way[], field: Field, houses: 
         if (Math.max(Math.abs(x), Math.abs(z)) > half - 12 || houses.ray(cx, cz, ox, oz, e + 3.5) < Infinity) continue;
         // (another street is there, or this one coming round a bend)
         const d = field.read(cx + ox * (e + 2.2), cz + oz * (e + 2.2));
-        if (d < 1.2 || (field.who >= 0 && field.who !== me && d < 2.4)) continue;
+        if (d < 1.2 || (field.who >= 0 && !(driven && field.who === me) && d < 2.4)) continue;
         const beyond = cellOf(cx + ox * (e + 2), cz + oz * (e + 2));
         if (beyond < 0 || wet?.[beyond]) continue;
         const road = read(land, cx + ox * (e - 0.3), cz + oz * (e - 0.3)), far = read(old, cx + ox * (e + 1.6), cz + oz * (e + 1.6));
