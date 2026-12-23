@@ -248,7 +248,7 @@ def broad(sp: dict, rng, open_: float) -> Tree:
                 stout = max(beside, key=lambda k: load[k])
                 away = go_[i] - go_[stout]
                 kick[i] += away * elbow * min(1, load[stout] / load[i]) ** .5
-            kick[i] += rng.normal(0, .28, 3) * elbow
+            kick[i] += rng.normal(0, .40, 3) * elbow
     # bends are eased, for wood has no corners
     for _ in range(sp.get("ease", 3)):
         q = pos.copy()
@@ -632,7 +632,7 @@ def palm(sp: dict, rng, open_: float) -> Tree:
             v = d * math.cos(el) + np.array([0, math.sin(el), 0])
             v = unit(v + _any(rng) * .08)
             u = across(v, np.cross([0, 1, 0], d) + _any(rng) * .25)
-            o = crown - [0, (f * k.get("deep", 4) / 4 if not old else ((f - 1) / k["dead"] + 1 + rng.normal(0, .04)) * k.get("skirt", .1)) * sp["trunk"] * 4, 0]
+            o = crown - [0, (f * k.get("deep", 4) / 4 if not old else ((f - 1) / k["dead"] + 1 + rng.normal(0, .09)) * k.get("skirt", .1)) * sp["trunk"] * 4, 0]
             fall = unit(v + np.array([0, -.16, 0]))
             tree.twig(o, fall, np.cross(u, v) * (1 if np.cross(u, v)[1] > 0 else -1) + _any(rng) * .15, L, .5, .1 if old else .3 + .5 * rng.random(), .5, 1 if old else 0, unit(d * .4 + [0, .8, 0]), rng.random() < .5)
             continue
@@ -657,6 +657,8 @@ def palm(sp: dict, rng, open_: float) -> Tree:
             t = (y - bare) / (1 - bare)
             leaf = k["leaflet"] * L * max(.3, math.sin(math.pi * min(1, ends[0] + ends[1] * t)) ** k.get("swell", .6))
             size, part = leaf / q, leaf / q * run / L
+            if y + part > 1.004:  # the midrib ends where its last leaflets do
+                size, part = size * (1.004 - y) / part, 1.004 - y
             foot, i = [np.interp(y * steps, np.arange(steps + 1), line[:, c]) for c in range(3)], min(steps, int((y + part / 2) * steps))
             v = ways[i]
             nn = np.cross(u0, v) * (1 if np.cross(u0, v)[1] > 0 or v[1] < -.9 else -1)
