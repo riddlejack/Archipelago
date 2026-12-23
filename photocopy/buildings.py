@@ -442,7 +442,8 @@ def stand(j: Job, M: Mesh, blocks: list[Block], rng):
         E.append((r, d / np.maximum(L, 1e-9)[:, None], L))
     E = tuple(np.concatenate([e[i] for e in E]) for i in range(3))
     info = j.edges if j.edges is not None and len(j.edges) == len(E[2]) else np.column_stack([np.full(len(E[2]), SIDE), np.full(len(E[2]), -1e9), np.full(len(E[2]), j.ground), np.full(len(E[2]), j.ground), np.zeros(len(E[2]))])
-    foot = j.base - 0.4 if not j.min_height else j.ground + j.min_height
+    # (on a slope as steep as a cliff the rock is drawn finer, and further back, than the ground that was measured under the house)
+    foot = j.base - 0.4 - min(max(j.ground - j.base - 2.0, 0.0), 6.0) if not j.min_height else j.ground + j.min_height
     if j.floor is not None and near:
         foot = j.floor - 0.32
     main = [b for b in blocks if not b.extra]
