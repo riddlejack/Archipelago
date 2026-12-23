@@ -27,7 +27,6 @@ import type { Water } from './water';
 import { wallsOf } from './vehicle-walls';
 import { Doings } from './doings';
 import { castLamps } from './lamplight';
-import { CROWN } from './carriage';
 import { Site, kept } from './doings-site';
 import { stoops } from './stoops';
 
@@ -80,6 +79,8 @@ export class Street {
   private terrain!: Terrain;
   /** how far a pavement stands over the ground */
   private lift: (x: number, z: number) => number = () => 0;
+  /** how far the road does */
+  private crown: (x: number, z: number) => number = () => 0;
   private decks: Decks | null = null;
   /** the buildings from above */
   plan: Plan | null = null;
@@ -92,10 +93,11 @@ export class Street {
   private readonly shownPeople: PersonAt[] = [];
 
   /** `buildings` keeps people out of walls and says where a place is busy; without it everywhere is open country. Nothing is put where `trees` has a trunk. */
-  static async load(doc: WorldDoc, terrain: Terrain, sky: Sky, buildings: Buildings | null = null, trees: Trees | null = null, water: Water | null = null, lift: (x: number, z: number) => number = () => 0): Promise<Street> {
+  static async load(doc: WorldDoc, terrain: Terrain, sky: Sky, buildings: Buildings | null = null, trees: Trees | null = null, water: Water | null = null, lift: (x: number, z: number) => number = () => 0, crown: (x: number, z: number) => number = () => 0): Promise<Street> {
     const s = new Street();
     s.terrain = terrain;
     s.lift = lift;
+    s.crown = crown;
     s.offset = doc.time.offset_h;
     if (!doc.streets.length && !doc.things.length && !doc.folk?.spots.length) return s;
     const heads = loadKit().catch((e: unknown) => { console.warn('nobody can be drawn:', e); return null; });
@@ -174,7 +176,7 @@ export class Street {
   }
 
   /** How far what one stands on lies over the ground: the road as it rises to its middle, and for those on foot the pavement. */
-  private stand(x: number, z: number, foot: boolean): number { const h = this.lift(x, z); return foot || h <= CROWN ? h : 0; }
+  private stand(x: number, z: number, foot: boolean): number { const h = this.lift(x, z); return h ? (foot ? h : 0) : this.crown(x, z); }
   /** How high one stands here: on the bridge for those who are `up` on it, and for all where it has come down to the street; else on the ground, or its pavement. */
   private ground(x: number, z: number, up: boolean, foot = true, by?: number): number {
     const g = this.terrain.height(x, z), d = this.decks?.any ? this.decks.height(x, z, foot, by) : null;

@@ -9,7 +9,7 @@ import {
 import { lampLight } from './lamplight';
 import { noiseTexture } from './noise';
 import { sampleLayer, type Layers, type Terrain } from './terrain';
-import { CROWN, clear, layPaint, layRoad, smear, type CarriageDoc } from './carriage';
+import { clear, layPaint, layRoad, smear, type Bed, type CarriageDoc } from './carriage';
 import { Surfaces, type Surface } from './materials';
 import type { Ground } from './roads';
 import type { Ring, Source, WorldDoc } from './load';
@@ -51,13 +51,15 @@ class Tiles {
 export class Paving {
   readonly group = new THREE.Group();
   private up: Uint8Array | null = null;
-  private road: Float32Array | null = null;
+  private road: Bed | null = null;
   private readonly n = 2048;
   private ring!: Ring;
+  private ground!: Ground;
 
   static async load(src: Source, doc: WorldDoc, terrain: Terrain, layers: Layers): Promise<Paving> {
     const p = new Paving(), d = doc.paving;
     p.ring = doc.rings[0];
+    p.ground = terrain;
     if (!d) return p;
     const c = doc.roads ? d.carriage : undefined;
     const [kerbs, paint, road, index, S] = await Promise.all([src.bin(d.kerbs), src.bin(d.paint), c && src.bin(c.at), c && src.bin(c.index), d.skins && Surfaces.load(src, d.skins.list, d.skins.steep)]);
@@ -65,19 +67,19 @@ export class Paving {
     if (c && S) {
       const r = layRoad(new Float32Array(road!), new Uint32Array(index!), c, terrain, doc.roads!, S, layers);
       p.group.add(...r.meshes);
-      p.rise(r.rise, r.index);
+      p.road = r.bed;
       terrain.sink((x, z) => p.under(x, z), 0.14);
     }
     if (d.points) p.lay(new Float32Array(kerbs), d.runs, terrain, layers, S ?? null, d.laid ?? []);
-    if (d.strips && S) p.group.add(...layPaint(new Float32Array(paint), (x, z) => terrain.height(x, z) + p.crown(x, z), S));
+    if (d.strips && S) p.group.add(...layPaint(new Float32Array(paint), (x, z) => p.road?.height(x, z) ?? terrain.height(x, z) + 0.004, S));
     return p;
   }
 
-  /** How far the pavement stands over the ground here, or the road, which is never more than CROWN. */
+  /** How far the pavement stands over the ground here. */
   lift(x: number, z: number): number {
     if (!this.up) return 0;
     const { cx, cz, half } = this.ring, s = this.n / (half * 2), i = Math.floor((x - cx + half) * s), j = Math.floor((z - cz + half) * s);
-    return i < 0 || j < 0 || i >= this.n || j >= this.n ? 0 : this.up[j * this.n + i] / 500 || this.crown(x, z);
+    return i < 0 || j < 0 || i >= this.n || j >= this.n ? 0 : this.up[j * this.n + i] / 500;
   }
 
   private lay(P: Float32Array, runs: number[][], ground: Ground, layers: Layers, S: Surfaces | null, skins: (string | null)[]): void {
@@ -124,36 +126,16 @@ export class Paving {
     this.group.add(...tiles.meshes(stoneMaterial(layers, S, skins)));
   }
 
-  /** How high the road rises toward its middle, for all who drive on it. */
-  private rise(R: Float32Array, index: Uint32Array): void {
-    const { cx, cz, half } = this.ring, n = this.n, k = n / (half * 2), road = (this.road = new Float32Array(n * n));
-    for (let i = 0; i < index.length; i += 3) {
-      const [a, b, c] = [index[i] * 3, index[i + 1] * 3, index[i + 2] * 3];
-      const ax = (R[a] - cx + half) * k - 0.5, az = (R[a + 1] - cz + half) * k - 0.5, bx = (R[b] - cx + half) * k - 0.5, bz = (R[b + 1] - cz + half) * k - 0.5, qx = (R[c] - cx + half) * k - 0.5, qz = (R[c + 1] - cz + half) * k - 0.5;
-      const det = (bx - ax) * (qz - az) - (qx - ax) * (bz - az);
-      if (Math.abs(det) < 1e-6) continue;
-      for (let j = Math.max(0, Math.ceil(Math.min(az, bz, qz))); j <= Math.min(n - 1, Math.max(az, bz, qz)); j++) for (let m = Math.max(0, Math.ceil(Math.min(ax, bx, qx))); m <= Math.min(n - 1, Math.max(ax, bx, qx)); m++) {
-        const u = ((m - ax) * (qz - az) - (qx - ax) * (j - az)) / det, v = ((bx - ax) * (j - az) - (m - ax) * (bz - az)) / det;
-        if (u >= -1e-6 && v >= -1e-6 && u + v <= 1 + 1e-6) road[j * n + m] = R[a + 2] + (R[b + 2] - R[a + 2]) * u + (R[c + 2] - R[a + 2]) * v;
-      }
-    }
-  }
-
   /** Does the road lie over the ground here, and all round? */
   private under(x: number, z: number): boolean {
-    if (!this.road) return false;
-    const { cx, cz, half } = this.ring, n = this.n, k = n / (half * 2), i = Math.floor((x - cx + half) * k), j = Math.floor((z - cz + half) * k), r = this.road;
-    if (i < 2 || j < 2 || i >= n - 2 || j >= n - 2) return false;
-    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (!(r[(j + a) * n + i + b] > 0)) return false;
+    for (const [a, b] of [[0, 0], [0.8, 0], [-0.8, 0], [0, 0.8], [0, -0.8]]) if (this.road!.height(x + a, z + b) === null) return false;
     return true;
   }
 
-  /** How far the road stands over the ground here, between the kerbs. */
+  /** How far the road lies over the ground here, or under it: risen to its middle for the rain, and evener than the ground. */
   crown(x: number, z: number): number {
-    if (!this.road) return 0;
-    const { cx, cz, half } = this.ring, n = this.n, k = n / (half * 2), u = (x - cx + half) * k - 0.5, v = (z - cz + half) * k - 0.5, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, r = this.road;
-    if (i < 0 || j < 0 || i >= n - 1 || j >= n - 1) return 0;
-    return Math.min(CROWN, (r[j * n + i] * (1 - a) + r[j * n + i + 1] * a) * (1 - b) + (r[(j + 1) * n + i] * (1 - a) + r[(j + 1) * n + i + 1] * a) * b);
+    const h = this.road?.height(x, z) ?? null;
+    return h === null ? 0 : h - this.ground.height(x, z);
   }
 }
 
