@@ -14,9 +14,8 @@ KINDS = {"prewar tower", "deco tower"}
 LEAST = 26.0  # metres high
 
 
-def _lines(ground: float, g) -> tuple[float, float]:
-    """Where the base ends and where the head begins, both at a floor."""
-    tall = g.top - ground
+def _lines(tall: float, g) -> tuple[float, float]:
+    """Where the base ends and where the head begins, both at a floor, on a tower that is `tall`."""
     foot = g.first + (0 if tall < 34 else 1 if tall < 55 else 2) * g.storey
     head = g.first + (g.floors - (1 if tall < 34 else 2 if tall < 80 else 3)) * g.storey
     return foot, head
@@ -31,7 +30,7 @@ def suit(j) -> None:
     if g.floors < 6:
         return
     deco = f.name == "deco tower"
-    foot, _ = _lines(j.ground, g)
+    foot, _ = _lines(j.height, g)
     j.family = replace(f, dado=(round(foot - j.ground - .1, 1),), arched=0 if deco or j.seed % 3 == 0 else 1)
 
 
@@ -39,23 +38,25 @@ def front(M, p, d, L: float, g, n: int, j, street: bool, whole: bool = True) -> 
     """One wall. `whole`: it stands on the ground, and has a base."""
     from .buildings import BLANK, TRIM
     f = j.family
-    if f.name not in KINDS or f.told or g.floors < 5 or n < 2 or L < 5 or g.top - j.ground < LEAST:
+    if f.name not in KINDS or f.told or not f.dado or g.floors < 2 or n < 2 or L < 5:
         return
     deco, nx, nz, bw = f.name == "deco tower", -d[1], d[0], L / n
     at = lambda u, o: (p[0] + d[0] * u + nx * o, p[1] + d[1] * u + nz * o)
     q = at(L, 0)
-    foot, head = _lines(j.ground, g)
+    foot, head = j.ground + f.dado[0] + .1, _lines(j.height, g)[1]  # every wall has its base as high, whatever step of the tower it climbs to
     top = g.top + max(f.cornice[1], .2)
 
     def post(u, w, o, y0, y1, kind=BLANK):
         M.box(at(u, o / 2 - .1), d, (w / 2, o / 2 + .1), y0, y1, kind)
 
-    if whole:  # architrave, frieze and corona over the base
+    if whole and foot + 1 < top:  # architrave, frieze and corona over the base
         for a, b, o in ((-.62, -.44, .12), (-.44, -.12, .20), (-.12, .12, .46), (.12, .20, .52)):
             M.ledge(p, q, foot + a, foot + b, o)
         if street and bw > 1.7:  # the base's own piers
             for i in range(n + 1):
                 post(min(max(i * bw, .32), L - .32), .5, .16, j.ground + .2, foot - .62, TRIM)
+    if whole and head < foot + g.storey:
+        return
     if deco:
         every = max(1, f.every[j.seed % len(f.every)])
         for i in range(n + 1):
