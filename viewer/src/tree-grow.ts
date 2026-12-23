@@ -393,7 +393,7 @@ export function flowering(id: number, lat: number, elevation: number, day: numbe
   const sp = SPECIES[id], south = (((lat < 0 ? day + 182.5 : day) % 365) + 365) % 365, a = Math.abs(lat) + Math.max(0, elevation) / 125, leafing = 84 + 2 * (a - 35);
   if (id === 18 && a > 28 && south > leafing - 19 && south < leafing + 5) return { ...sp, cell: CELL.blossom, leaf: [0.62, 0.47, 0.50], through: 0.5, gloss: 0.1 };
   const late = lat < 0 ? [108, 162] : lat < 24 ? [45, 105] : [122, 178];
-  if (id === 19 && Math.abs(lat) > 14 && Math.abs(lat) < 42 && south > late[0] && south < late[1]) return { ...sp, cell: CELL.blossom, leaf: [0.255, 0.180, 0.50], through: 0.5, gloss: 0.1, cards: Math.round(sp.cards * 0.85) };
+  if (id === 19 && Math.abs(lat) > 14 && Math.abs(lat) < 42 && south > late[0] && south < late[1]) return { ...sp, cell: CELL.blossom, leaf: [0.215, 0.160, 0.335], through: 0.5, gloss: 0.1, cards: Math.round(sp.cards * 0.85) };
   return null;
 }
 /**

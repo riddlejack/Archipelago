@@ -75,4 +75,4 @@ def _even(q: np.ndarray) -> np.ndarray:
     if d[-1] < APART:
         return q[:1]
     at = np.arange(0, d[-1], APART)
-    return np.column_stack([ndimage.gaussian_filter1d(np.interp(at, d, q[:, i]), 1.2, mode="nearest") for i in (0, 1)])
+    return np.column_stack([ndimage.gaussian_filter1d(np.interp(at, d, q[:, i]), 2.2, mode="nearest") for i in (0, 1)])

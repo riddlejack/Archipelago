@@ -30,20 +30,21 @@ export function coat(d: CoatDoc, G: Grain, p: N, n: N, face: N, moved: Pick<Spot
   const laid = (q: N): N => select(top, q.xz, select(over, q.xy, q.zy)).toVar(), uv = laid(p), gx = laid(dx), gy = laid(dy);
   const read = (uv: N, m: number, s = 0): N => texture(noiseTexture(), uv.div(m).add(s)).grad(gx.div(m), gy.div(m)), at = (m: number, s = 0): N => read(uv, m, s);
   const field = at(83), mid = at(17, 0.31), low = at(3.1, 0.67), fine = at(0.43, 0.13);
-  const small = (l: N, f: N) => l.sub(0.5).mul(0.3).add(f.sub(0.5).mul(0.16));
+  // (its edge is frayed as finely as a pixel can show: tufts, not scraps cut out with scissors)
+  const fray = at(0.087, 0.41).r.sub(0.5).mul(0.22).toVar(), small = (l: N, f: N) => l.sub(0.5).mul(0.22).add(f.sub(0.5).mul(0.16)).add(fray);
   const sits = n.y.sub(face.y).mul(0.75).add(face.y.mul(0.8)).toVar(), seam = smoothstep(0.75, 0.25, open).mul(0.14);
   // (where little grows it keeps to the ledges, and leaves a steep face bare)
   const s = float(Math.min(d.much * 0.4 + 0.28, d.much * 1.3 - 0.27)).add(sits.mul(0.85)).add(seam).add(field.r.sub(0.5).mul(0.6)).add(mid.g.sub(0.5).mul(0.7)).toVar();
   // (in patches metres wide, as slope and shelter have it: smaller ones alone look like confetti)
-  const soft = max(foot.mul(0.25), 0.03).min(0.2).toVar(), holds = smoothstep(-0.5, -0.12, n.y).toVar(), there = (q: N) => smoothstep(float(0.5).sub(soft), float(0.5).add(soft), q).mul(holds), on = there(s.add(small(low.r, fine.g))).toVar();
+  const soft = max(foot.mul(0.25), 0.03).min(0.2).toVar(), holds = smoothstep(-0.36, -0.24, n.y.add(fray)).toVar(), there = (q: N) => smoothstep(float(0.5).sub(soft), float(0.5).add(soft), q).mul(holds), on = there(s.add(small(low.r, fine.g))).toVar();
   // it is a hand thick and hangs over the rock below: its edge has a lit top and a dark underside
   const reach = max(foot.mul(1.5), 0.05).toVar(), beside = (by: number) => { const up = uv.add(vec2(0, reach.mul(by))); return there(s.add(small(read(up, 3.1, 0.67).r, read(up, 0.43, 0.13).g))); };
   const above = beside(1).toVar(), edge = above.sub(beside(-1)).mul(flat.oneMinus()).mul(smoothstep(0.2, 0.05, foot)).toVar();
-  const dry = smoothstep(0.32, 0.82, field.g.mul(0.5).add(mid.r.mul(0.5)).add(sits.mul(0.25)));
-  const colour = mix(vec3(...d.colours[0]), vec3(...d.colours[1]), dry).mul(low.g.mul(0.5).add(0.75)).mul(at(9.7, 0.53).b.mul(0.7).add(0.65)).toVar(), grad = vec3(0).toVar(), lies = float(1).toVar();
+  const dry = smoothstep(0.2, 1,  field.g.mul(0.5).add(mid.r.mul(0.5)).add(sits.mul(0.25)));
+  const colour = mix(vec3(...d.colours[0]), vec3(...d.colours[1]), dry).mul(low.g.mul(0.24).add(0.88)).mul(at(9.7, 0.53).b.mul(0.36).add(0.82)).mul(fine.b.mul(0.3).add(0.85)).toVar(), grad = vec3(0).toVar(), lies = float(1).toVar();
   If(on.greaterThan(0.01), () => {
     const m = G.lay({ p, n: face, loose: true, ...moved }, dx, dy, foot, float(0), null);
-    colour.mulAssign(m.tint);
+    colour.mulAssign(mix(m.tint, m.tint.sqrt(), smoothstep(0.006, 0.03, foot)));
     grad.assign(m.grad.sub(face.mul(dot(m.grad, face))).add(vec3(0, edge.mul(0.9), 0)));
     lies.assign(m.open);
   });
