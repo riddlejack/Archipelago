@@ -80,7 +80,8 @@ export class Show {
     addEventListener('keydown', (e) => {
       if (e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement).tagName === 'INPUT') return;
       const n = Number(e.key);
-      if (e.code === 'KeyR') { if (this.ride.on) this.go('walk'); else void this.mountUp(); }
+      if (e.code === 'KeyJ') void this.film();
+      else if (e.code === 'KeyR') { if (this.ride.on) this.go('walk'); else void this.mountUp(); }
       else if (this.ride.on && this.riding(e.code)) e.preventDefault();
       else if (e.code === 'KeyF') this.go(this.rig.mode === 'air' ? 'walk' : 'air');
       else if (e.code === 'KeyP') this.ui.pressed('photo');
@@ -142,7 +143,7 @@ export class Show {
   private elapse(dt: number): void {
     if (!this.passing || this.comparing || this.rig.flying) return;
     this.due += dt;
-    if (this.due < 0.5) return;
+    if (this.due < 0.5) return this.app.creep(this.ms + this.due * (1440 / Show.DAY) * 1000);
     this.time(this.ms + this.due * (1440 / Show.DAY) * 1000, true);
     this.due = 0;
   }
@@ -345,7 +346,7 @@ export class Show {
     this.ui.tip(matchMedia('(pointer: coarse)').matches ? 'Hold a finger down to go, slide it to steer, pull it back to brake.' : 'W to go, A and D to steer, S to brake, Shift for all you have. V to see yourself, G to be taken along, B for the bell, R to get off.');
     setTimeout(() => this.ui.tip(null), 9000);
   }
-  private dismount(): void { this.ride.stop(); this.ui.dash(null); this.sound.ride = null; }
+  private dismount(): void { this.cut?.(); this.ride.stop(); this.ui.dash(null); this.sound.ride = null; }
   /** Keys that mean something else in the saddle. */
   private riding(code: string): boolean {
     const r = this.ride;
@@ -521,14 +522,33 @@ export class Show {
     return (this.app.doc.title ?? 'photocopy').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'photocopy';
   }
 
-  /** Twelve seconds: the photo, the lamp, the place, and a slow turn round it. */
+  /** ends the clip that is being taken of a ride */
+  private cut: (() => void) | null = null;
+
+  /** Twelve seconds: the photo, the lamp, the place, and a slow turn round it. While riding: the ride itself with its sound, until asked again. */
   private async film(): Promise<void> {
-    const a = this.app, d = a.photo.current ?? a.doc.photos[0];
-    const type = ['video/mp4;codecs=avc1.640028', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find((t) => MediaRecorder.isTypeSupported(t));
+    if (this.cut) return this.cut();
+    const a = this.app, d = a.photo.current ?? a.doc.photos[0], heard = this.ride.on ? this.sound.track() : null;
+    const type = [...(heard ? ['video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/webm;codecs=vp9,opus'] : ['video/mp4;codecs=avc1.640028']), 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find((t) => MediaRecorder.isTypeSupported(t));
     if (!type) return this.ui.say('This browser cannot record');
-    const s = a.renderer.domElement.captureStream(60), rec = new MediaRecorder(s, { mimeType: type, videoBitsPerSecond: 18_000_000 }), got: Blob[] = [];
+    const s = a.renderer.domElement.captureStream(60);
+    if (heard) s.addTrack(heard);
+    const rec = new MediaRecorder(s, { mimeType: type, videoBitsPerSecond: 18_000_000 }), got: Blob[] = [];
     rec.ondataavailable = (e) => got.push(e.data);
     const end = new Promise<void>((r) => { rec.onstop = () => r(); });
+    const keep = (): void => { this.save(new Blob(got, { type }), `${this.slug()}.${type.includes('mp4') ? 'mp4' : 'webm'}`); this.ui.say('Clip saved'); };
+    if (this.ride.on) {
+      this.ui.say(matchMedia('(pointer: coarse)').matches ? 'Filming the ride. Touch the camera again to stop' : 'Filming the ride. J again to stop');
+      const stop = new Promise<void>((r) => { this.cut = r; }), most = setTimeout(() => this.cut?.(), 90_000);
+      rec.start(250);
+      await stop;
+      clearTimeout(most);
+      this.cut = null;
+      rec.stop();
+      await end;
+      heard?.stop();
+      return keep();
+    }
     this.ui.show(false);
     if (d) { await this.open(d, true); a.photo.fade.value = 1; this.lampTo(1, 0); this.ui.lamp(null); }
     await this.animate(0.6, () => {});
@@ -547,7 +567,6 @@ export class Show {
     rec.stop();
     await end;
     this.ui.show(true);
-    this.save(new Blob(got, { type }), `${this.slug()}.${type.includes('mp4') ? 'mp4' : 'webm'}`);
-    this.ui.say('Clip saved');
+    keep();
   }
 }
