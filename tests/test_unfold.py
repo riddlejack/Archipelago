@@ -451,3 +451,19 @@ def test_the_grass_cut_out_with_a_fence_stays_behind_and_the_rail_stands():
     image[380:460, 100:800] = (120, 128, 70)
     got = unfold._browsed(alpha, dict(camera=c, leafy=leafy * 0, flat=np.zeros(q.shape, bool)), q, world, image)
     assert (got[340:344, 100:800] > 0).all() and not got[384:456, 110:790].any()
+
+
+def test_a_bush_cut_out_with_the_gate_it_stands_at_is_still_a_bush_and_says_how_green_it_is():
+    from types import SimpleNamespace
+
+    c = Camera(width=1000, height=750, x=0, y=1.6, z=0, yaw=0, pitch=0, f=700.0)
+    world, near, leafy = SimpleNamespace(height=lambda x, z, *a: np.zeros(np.broadcast(x, z).shape)), np.zeros((750, 1000), np.float32), np.zeros((750, 1000), np.float32)
+    image = np.full((750, 1000, 3), (150, 170, 190), np.uint8)
+    for x, colour in ((-3, (110, 118, 95)), (0, (110, 118, 95)), (3, (60, 105, 45))):  # sage, sage, a rose, a metre high and ten off
+        (a, top), (b, low) = (c.project(np.array([[x + s * .8, h, -10.]]))[0][0].astype(int) for s, h in ((-1, 1), (1, 0)))
+        near[top:low, a:b], leafy[top:low, a:b], image[top:low, a:b] = .1, 1, colour
+    B = U.bushes(dict(near=near, leafy=leafy, flat=near > 0, land=np.where(near > 0, .1, 0), camera=c), world, image=image)
+    B = B[np.abs(B[:, 1] + 10) < 1]
+    rose = B[:, 0] > 1.5
+    assert rose.any() and (B[:, 0] < -1.5).any() and B[:, 2].max() > .9
+    assert B[rose, 4].min() > .2 and np.abs(B[~rose, 4]).max() < .1

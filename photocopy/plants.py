@@ -580,7 +580,7 @@ def pack(w, out) -> dict:
         low[surface.rasterize([(q, 1) for q in w.data["paved"]], w.grids[0]) > 0] = 255
     shown = [m["bushes"] for m in w.data.get("gone", {}).values() if m.get("bushes") is not None and len(m["bushes"])]
     if shown:  # bushes a photo shows stand where it shows them
-        S, g = np.concatenate(shown), w.grids[0]
+        S, g = np.concatenate([np.column_stack([q, np.zeros((len(q), 5 - q.shape[1]))]) for q in shown]), w.grids[0]
         r, c = g.rc(S[:, 0], S[:, 1])
         r, c = np.round(r).astype(int), np.round(c).astype(int)
         S, r, c = (v[(r > 0) & (c > 0) & (r < n - 1) & (c < n - 1)] for v in (S, r, c))

@@ -42,7 +42,7 @@ const FEW = 5; // pieces to one instance of the far draw
 const kept = (far: number, solid: boolean) => { const k = Math.min(1, (far / WHOLE) ** -FALL); return Math.max(LEAST, solid ? k * Math.min(1, k / 0.05) : k); };
 
 interface Kind {
-  form: string; plants: number[]; per: Float32Array; most: number; h: readonly [number, number]; wide: number; bush: boolean; wet: readonly [number, number] | null; fed: readonly [number, number] | null; slope: number;
+  form: string; leaf: readonly [number, number, number]; plants: number[]; per: Float32Array; most: number; h: readonly [number, number]; wide: number; bush: boolean; wet: readonly [number, number] | null; fed: readonly [number, number] | null; slope: number;
   drift: number; reach: number; clear: number;
   /** the slowest and quickest water it stands beside, metres a second */
   flow: readonly [number, number];
@@ -135,7 +135,7 @@ export class Plants {
   private sparse = 1;
   private tops: { x: number; z: number; cell: number; n: number; on: Uint8Array }[] = [];
   private byHand: readonly (readonly number[])[] = [];
-  private shown: readonly (readonly [number, number, number, number])[] = [];
+  private shown: readonly (readonly [number, number, number, number, number?])[] = [];
   private dry = false;
   private stands: NonNullable<WorldDoc['stands']> = [];
   /** what people planted, by the square it stands in: the numbers of its rows in `planted` */
@@ -297,7 +297,7 @@ export class Plants {
     for (const k of Object.keys(o.per)) per[+k] = o.per[k];
     const most = per.reduce((s, v) => Math.max(s, v), 0);
     if (!most && !given) return;
-    this.kinds.push({ form, plants: growPlants(form, seed, leaf, extra, b, o.h, own, o.box).map((v) => { v.plant.clings ||= MATS.includes(form); return this.herbs.add(v.plant, v.radius, v.tall); }), per, most, h: o.h, wide: o.wide ?? 1, bush: !!o.wide, wet: o.wet ?? null, fed: o.fed ?? null, slope: Math.tan(((o.slope ?? 38) * Math.PI) / 180),
+    this.kinds.push({ form, leaf, plants: growPlants(form, seed, leaf, extra, b, o.h, own, o.box).map((v) => { v.plant.clings ||= MATS.includes(form); return this.herbs.add(v.plant, v.radius, v.tall); }), per, most, h: o.h, wide: o.wide ?? 1, bush: !!o.wide, wet: o.wet ?? null, fed: o.fed ?? null, slope: Math.tan(((o.slope ?? 38) * Math.PI) / 180),
       drift: o.drift ?? 0, flow: o.flow ?? [0, 99], reach: o.reach, clear: o.clear ?? CLEAR, dry: DRY.includes(form), mat: ['heather', 'dwarf', 'cushion'].includes(form), closed: !!o.closed, seen: !given && !!o.wide && o.h[1] > 0.6 && !UNSEEN.includes(form), seed: this.kinds.length * 101 + 7, drawn: 0 });
     this.reach = Math.max(this.reach, o.reach);
   }
@@ -349,7 +349,7 @@ export class Plants {
       const by = as ? Math.min(1.35, Math.max(0.85, as / wide(w))) : K.wide * (0.88 + r() * 0.3);
       if (Math.hypot(x, z) < K.clear + (h > 0.4 && K.form !== 'thistle' ? h * wide(w) * by * 0.9 : 0)) return;
       // a verge is cut back before it hangs over the road
-      if (h > 0.5) for (let q = 0; q < 8; q++) { const a = q * 0.785, l = Math.max(0.5, h * wide(w) * by * 0.8); if (g.classAt(x + Math.cos(a) * l, z + Math.sin(a) * l) === ASPHALT) return; }
+      if (h > 0.5 && !shown) for (let q = 0; q < 8; q++) { const a = q * 0.785, l = Math.max(0.5, h * wide(w) * by * 0.8); if (g.classAt(x + Math.cos(a) * l, z + Math.sin(a) * l) === ASPHALT) return; }
       if (h > 0.5 && !shown) {
         const y = g.height(x, z), most = this.most(x, y, z, h * wide(w) * by);
         if (h > most * 2.4) return;
@@ -392,19 +392,17 @@ export class Plants {
         if (k !== undefined) put(k, x, z, this.kinds[k].h[0] + (this.kinds[k].h[1] - this.kinds[k].h[0]) * (0.4 + 0.5 * t), r);
       }
     });
-    /** the species whose height this is, on the ground it likes */
-    const which = (v: number, c: number, x: number, z: number, roll: number): number => {
+    /** the species whose height this is, on the ground it likes; `lush`: and that much greener than most here, where a photo has it so */
+    const which = (v: number, c: number, x: number, z: number, roll: number, lush?: number): number => {
       const water = g.nearWater(x, z), green = g.green(x, z);
-      let sum = 0, pick = -1;
-      for (const pass of [0, 1]) {
-        let s = 0;
-        for (let k = 0; k < this.kinds.length; k++) {
-          const K = this.kinds[k];
-          if (!K.seen || (c === BED && !K.per[c]) || (K.wet && (water < K.wet[0] || water > K.wet[1] * (2.5 + 5 * green)))) continue;
-          const w = (K.per[c] + 0.004) * (K.wet ? 3 : 1) * (K.dry ? 1 - 0.97 * green : K.wet || K.fed ? 1 : 0.15 + this.holds(k, x, z, c)) * Math.exp(-9 * Math.max(0, v - K.h[1]) ** 2);
-          if (pass === 0) sum += w; else if (pick < 0 && (s += w) >= roll * sum) pick = k;
-        }
+      const much = this.kinds.map((K, k) => !K.seen || (c === BED && !K.per[c]) || (K.wet && (water < K.wet[0] || water > K.wet[1] * (2.5 + 5 * green))) ? 0
+        : (K.per[c] + 0.004) * (K.wet ? 3 : 1) * (K.dry ? 1 - 0.97 * green : K.wet || K.fed ? 1 : 0.15 + this.holds(k, x, z, c)) * Math.exp(-9 * Math.max(0, v - K.h[1]) ** 2));
+      if (lush !== undefined) {
+        const own = this.kinds.map((K) => Math.log(K.leaf[1] / Math.sqrt(K.leaf[0] * K.leaf[2]))), most = own[much.indexOf(Math.max(...much))];
+        own.forEach((q, k) => { much[k] *= 0.02 + Math.exp(-(((q - most - lush) / 0.12) ** 2)); });
       }
+      let s = roll * much.reduce((a, b) => a + b, 0), pick = -1;
+      much.forEach((w, k) => { if (pick < 0 && w && (s -= w) <= 0) pick = k; });
       return pick;
     };
     // what people planted stands where they put it
@@ -416,7 +414,7 @@ export class Plants {
       out[k].push(x, g.height(x, z) - 0.02 * h, z, h, spin, by, light, fit[Math.floor(Math.abs(spin) * 97) % fit.length], g.height(x + 0.5, z) - g.height(x - 0.5, z), g.height(x, z + 0.5) - g.height(x, z - 0.5));
     }
     for (const q of this.shown) {
-      const [, , h, broad] = q;
+      const [, , h, broad, lush] = q;
       let [x, z] = q;
       if (Math.floor((x - g.x0) / PLOT) !== i || Math.floor((z - g.z0) / PLOT) !== j) continue;
       // one that hangs over a drop has its foot in the turf behind the edge
@@ -425,7 +423,7 @@ export class Plants {
         x += (a / l) * 0.2; z += (b / l) * 0.2;
       }
       if (g.classAt(x, z) < 0 || g.built(x, z) || g.nearWater(x, z) < 0.2) continue;
-      const r = mulberry(Math.round(x * 100) * 7919 + Math.round(z * 100)), k = which(h, g.classAt(x, z), x, z, r());
+      const r = mulberry(Math.round(x * 100) * 7919 + Math.round(z * 100)), k = which(h, g.classAt(x, z), x, z, r(), lush);
       if (k >= 0) put(k, x, z, Math.min(h, this.kinds[k].h[1] * 1.45), r, broad, true);
     }
     for (const [k, x, z, h] of this.byHand) {
