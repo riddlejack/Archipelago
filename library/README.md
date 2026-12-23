@@ -52,3 +52,17 @@ beside the shape it takes the place of.
 
 The viewer draws a twig as one flat card while it is a few metres off. Closer than that every leaf on it is its own small card, standing
 where it stood when the picture was taken, so nothing moves when one gives way to the other.
+
+## Shrubs and great-leaved herbs
+
+`photocopy/library/brush/` holds what tells one bush from the next at arm's length: two twigs in leaf, or two single leaves of a banana or a taro,
+and a truss of its flowers. The viewer grows the body itself (`viewer/src/plant-bush.ts`, `plant-great.ts`), so a bush costs the same
+triangles with them as without, and a file is about 60 KB. Recipes are in [`make/brush.py`](make/brush.py): one line a species.
+
+```
+python library/make/brush.py rosa-canina      # a few seconds; without a name, all of them
+```
+
+`brush.json` says for each which body it goes on, how long its twigs are, how much it flowers, and `for`, its kin. The pictures lie side by side.
+Upper half: light, half grey being as usual, and the outline. Leaves have no hue of their own, because `photocopy/flora_plants.py` says what
+colour a species is in each month. Lower half: which way each point leans (red right, green up) and how it shines (blue).

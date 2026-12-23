@@ -2,6 +2,7 @@
 // them, and light worked out from how much leaf lies between a tuft and the sky. All in metres, then brought to its own height.
 import * as THREE from 'three/webgpu';
 import { mulberry } from './noise';
+import type { Great } from './plant-great';
 import { GOLDEN, Plant, UP, V, dirOn, mixed, scale, type C3, type R } from './plant-body';
 import { BARK, BELLS, BIGLEAF, BROAD, BROOM, CORYMB, CREO, GORSE, HEADS, HEATH, HEATHER, LANCE, LAVENDER, NARROW, NEEDLE, PANICLE, PEASTEM, PETALS, ROUND, SAGE, SAGE2, SMALL, SOLID, TWIG, WHORL } from './plant-sheet';
 
@@ -92,7 +93,7 @@ export interface Look {
   feet: number; spread: number; crook: number; tip: number; swell: number; most: number; wood: C3; grey?: C3; twigs: number;
   /** light: foot of a spray against its tip */
   foot: number; warm?: number; old?: readonly [number, C3];
-  bloom?: { cell: number; share: number; len: number; aspect: number; up: number; above: number; tuft?: boolean; /** a great cup of stiff bracts round a pale cone */ cup?: boolean };
+  bloom?: { cell: number; share: number; len: number; aspect: number; up: number; above: number; tuft?: boolean; /** a picture of it from in front: it looks the way its twig grows */ face?: boolean; /** and it is a round head of many, seen as well from the side */ dome?: boolean; /** a great cup of stiff bracts round a pale cone */ cup?: boolean };
   /** wands that stand above the crown, a square metre of it */
   wands?: { cell: number; n: number; len: readonly [number, number]; aspect: number; colours: readonly C3[]; /** they are its flowers, and stand out all round as far as this */ splay?: number };
   /** its stems lean out from one foot, and its crown widens upward */
@@ -136,10 +137,20 @@ export const LOOKS: Record<string, Look> = {
     bloom: { cell: CORYMB, share: .30, len: .16, aspect: .52, up: .9, above: .25, tuft: true } },
 };
 
+/** What the library has for a species (photocopy/library/brush): how its bush differs from the usual of its form, and its flowers. */
+export interface BrushDoc { file: string; look: Partial<Look> | Great; bloom?: { share: number; len: number; spike?: boolean; dome?: boolean } }
+/** That, with `cells` its pictures' places: two twigs, and a truss if it has one. */
+export function dressed(form: string, d: BrushDoc, cells: number[], H: number): Look {
+  // a low bush has shorter twigs, and they are not all leaf
+  const o = LOOKS[form] ?? PLAIN, look: Look = { ...o, ...(d.look as Partial<Look>) }, k = Math.min(1, Math.max(0.45, (H / 1.1) ** 0.5));
+  return { ...look, len: [look.len[0] * k, look.len[1] * k], gap: look.gap * k, cells: cells.slice(0, 2),
+    bloom: d.bloom && cells[2] ? { cell: cells[2], share: d.bloom.share, len: d.bloom.len, aspect: 0.5, up: 0.5, above: 0.2, tuft: true, face: !d.bloom.spike, dome: d.bloom.dome } : undefined };
+}
+
 /** One shrub, H metres tall and R of its own heights from its middle to its edge. */
-export function shrubby(form: string, seed: number, leaf: C3, petal: C3 | null, H: number, R: number): Grown {
+export function shrubby(form: string, seed: number, leaf: C3, petal: C3 | null, H: number, R: number, own?: Look): Grown {
   const bloom = petal && scale(petal, Math.max(...petal) - Math.min(...petal) > 0.25 ? 0.6 : 0.85); // a petal lit through and through comes out paler than it is
-  const o = LOOKS[form] ?? LOOKS.shrub ?? PLAIN, r = mulberry(seed), g = new Plant(), rad = R * H, L: { c: P3; r: P3 }[] = [];
+  const o = own ?? LOOKS[form] ?? LOOKS.shrub ?? PLAIN, r = mulberry(seed), g = new Plant(), rad = R * H, L: { c: P3; r: P3 }[] = [];
   // its masses: one in the middle, the rest round it, each as high as it likes
   const K = o.lobes || Math.round(4 + rad * 3), a0 = r() * 6.283, bald = r() * 6.283;
   for (let i = 0; i < K; i++) {
@@ -213,6 +224,17 @@ export function shrubby(form: string, seed: number, leaf: C3, petal: C3 | null, 
           const ring = q < 12 ? 0 : q < 20 ? 1 : 2, a = q * GOLDEN, d = x.clone().multiplyScalar(Math.cos(a)).addScaledVector(z, Math.sin(a)), l = len * [1, 1.02, 0.80][ring], way = dir.clone().addScaledVector(d, [open + 0.25, open, 0.12][ring]).normalize(), foot = at.clone().addScaledVector(d, len * [0.16, 0.12, 0.07][ring]), side = d.clone().cross(dir).normalize(), hue = ring === 2 ? [.62, .56, .46] as C3 : c;
           g.group(rank, at);
           g.card(foot, way.multiplyScalar(l), side.multiplyScalar(l * [0.24, 0.20, 0.13][ring]), LANCE, d.clone().multiplyScalar(0.8).addScaledVector(dir, 0.5).normalize(), scale(ring ? hue : mixed(leaf, hue, 0.6), 0.75), 0.7, scale(hue, 1.15), 0.7);
+        }
+        return;
+      }
+      if (o.bloom.face) {
+        const see = dir.clone().addScaledVector(N[ti], 0.6).normalize(), y = UP.clone().addScaledVector(see, -see.y).normalize().multiplyScalar(len), x = y.clone().cross(see).multiplyScalar(0.5);
+        f.copy(t.p).addScaledVector(t.way, t.len * 0.42).addScaledVector(y, -0.5);
+        g.group(0.02 + r() * 0.75, f);
+        g.card(f, y, x, o.bloom.cell, see, c, 0.45 + 0.55 * sky, c, 1);
+        if (o.bloom.dome) for (let q = 0; q < 2; q++) { // halves of it, standing on the twig
+          const a = q * 1.571 + 0.7, w = y.clone().multiplyScalar(Math.sin(a) / len).addScaledVector(x, (2 * Math.cos(a)) / len), up = see.clone().multiplyScalar(len);
+          g.card(f.clone().addScaledVector(y, 0.5).addScaledVector(up, -0.62), up, w.multiplyScalar(len * 0.5), o.bloom.cell, see, c, 0.45 + 0.55 * sky, c, 1);
         }
         return;
       }
