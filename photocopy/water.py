@@ -850,18 +850,19 @@ def _pieces(lr: np.ndarray, G: np.ndarray, above: np.ndarray | None, g: Grid):
     for i, box in enumerate(ndimage.find_objects(lr)):
         if box is None or (m := lr[box] == i + 1).sum() < 12:
             continue
-        pad = lambda a: np.pad(a[box], 1, mode="edge")
+        n = 16  # a long river is worked out at half its size, or a quarter (_run): a thin margin would melt into the water, and its bank become a mouth
+        pad = lambda a: np.pad(a[box], n, mode="edge")
         # the piece's box is only an end where the ring itself ends
         keep = [box[0].start == 0, box[0].stop == g.n, box[1].start == 0, box[1].stop == g.n]
-        L, u, v = (a[1:-1, 1:-1] for a in _run_open(np.pad(m, 1), pad(G), g.cell, None if above is None else pad(above), keep))
+        L, u, v = (a[n:-n, n:-n] for a in _run_open(np.pad(m, n), pad(G), g.cell, None if above is None else pad(above), keep, n))
         yield box, m & np.isfinite(L + u + v), L, u, v
 
 
-def _run_open(m, G, cell, head, keep):
+def _run_open(m, G, cell, head, keep, n=1):
     """_run, told which sides of the piece's box are the world's own edge (only there does the water go on)."""
     q = [slice(None), slice(None)]
     # drop the padding on sides where the water really ends at the box, so that _run sees an open end there and nowhere else
-    a = [1 if keep[0] else 0, m.shape[0] - (1 if keep[1] else 0), 1 if keep[2] else 0, m.shape[1] - (1 if keep[3] else 0)]
+    a = [n if keep[0] else 0, m.shape[0] - (n if keep[1] else 0), n if keep[2] else 0, m.shape[1] - (n if keep[3] else 0)]
     q = (slice(a[0], a[1]), slice(a[2], a[3]))
     L, u, v = _run(m[q], G[q], cell, None if head is None else head[q])
     out = []
