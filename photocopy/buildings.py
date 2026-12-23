@@ -27,7 +27,7 @@ from .roofs import FLAT, Block, facets, rings, triangles
 from .sources import heights
 
 # what a triangle is made of; the viewer's shader and photocopy/gltf.py keep this order
-WALL, PITCHED, LEVEL, BLANK, TRIM, IRON, ACCENT, TIMBER, SHEET, GILT, LAMP, GLASS, BRICKS, RAIL, LOUVRE = range(15)  # from SHEET on: domes, crosses, lit and plain glass, chimneys, balcony fronts, louvres
+WALL, PITCHED, LEVEL, BLANK, TRIM, IRON, ACCENT, TIMBER, SHEET, GILT, LAMP, GLASS, BRICKS, RAIL, LOUVRE = range(15)  # 15 to 18 are a bridge's deck (bridges.py), 19 the dark of an opening (ornament.HOLE); from SHEET on: domes, crosses, lit and plain glass, chimneys, balcony fronts, louvres
 BACK, SIDE, FRONT = 1, 2, 3
 SHOP = 1
 

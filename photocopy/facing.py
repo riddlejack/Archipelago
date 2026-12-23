@@ -24,7 +24,7 @@ COLOURED = ("brick",)  # what is never painted another colour than it was fired
 MOST, LEAST = 9, .004  # materials a world may hold, and the least share of what is in sight that earns one its place
 OLD = 1900  # the age of a kind of house that is of no known one
 BUILT = 56  # numbers the builder has given it already (buildings.FACTS)
-EACH = 12  # numbers a building is given: for its wall, then its roof, the picture (from 1; 0 is none; and .9 x how rough), metres a tile, depth, level, the picture of its grit, its tile (below 0: turned)
+EACH = 16  # numbers a building is given: for its wall, then its roof, then (the first four of these) for its columns and mouldings, the picture (from 1; 0 is none; and .9 x how rough), metres a tile, depth, level, the picture of its grit, its tile (below 0: turned)
 
 
 @functools.lru_cache(None)
@@ -35,11 +35,13 @@ def suited(skin: str, family: str, cc: str, year: int, colour: tuple | None = No
         f = q["for"]
         if f["skin"] != skin or f.get("painted") or f.get("places") or not f.get("since", 0) <= year <= f.get("to", 9999):
             continue
+        if f.get("by") == "colour" and colour is None:
+            continue
         kin, home = family in f.get("families", ()), cc in f.get("regions", ())
         if ("families" in f or "regions" in f) and not kin and not home or f.get("both") and not (kin and home):
             continue
         off = 0.0 if colour is None or skin not in COLOURED else 9 * abs(math.log(colour[1] / colour[0]) - math.log(q["colour"][1] / q["colour"][0])) + 1.5 * abs(math.log(sum(colour) / sum(q["colour"])))
-        out.append((off - (4 * kin + 2 * home + ("since" in f) + ("to" in f)), q["id"]))
+        out.append((off - (f.get("by") != "colour") * (4 * kin + 2 * home + ("since" in f) + ("to" in f)), q["id"]))
     return tuple(k for _, k in sorted(out))
 
 
@@ -90,6 +92,10 @@ def dress(w, doc: dict, out) -> int:
             layer, z = at[k]
             g = at.get(GRIT.get(skin, "grit-stone") or "")
             T[i, col:col + 6] = [layer, z["metres"], z["depth"], z["level"], *((g[0], g[1]["metres"] * (-1 if skin == "clapboard" else 1)) if g else (0, 1))]
+    # dressed stone is one quarry's: a landmark's columns are of what its walls are; other trim has the grain of stone or paint, near by
+    grain = at.get("grit-stone")
+    for i in range(len(F)):
+        T[i, 12:16] = T[i, :4] if F[i, 15] >= 3 and SKINS.get(int(F[i, 3])) == "ashlar" and T[i, 0] else [grain[0], *(grain[1][k] for k in ("metres", "depth", "level"))] if grain else 0
     m["facts"] = np.hstack([F, T])
     doc["facing"] = lent
     w.note("what walls and roofs are made of", "inferred", "", "by country, kind of building and its age: " + ", ".join(kinds[k]["name"].split(",")[0].lower() for k in held))

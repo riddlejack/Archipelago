@@ -75,7 +75,8 @@
      "US",
      "CA"
     ],
-    "to": 1935
+    "to": 1935,
+    "by": "colour"
    },
    "colour": [
     0.524,
@@ -110,7 +111,8 @@
     "regions": [
      "US",
      "CA"
-    ]
+    ],
+    "by": "colour"
    },
    "colour": [
     0.4379,

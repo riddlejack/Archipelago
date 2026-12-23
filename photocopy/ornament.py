@@ -12,6 +12,7 @@ import numpy as np
 
 # what a triangle is made of, as in buildings.py, and more that few but landmarks have
 WALL, PITCHED, LEVEL, BLANK, TRIM, IRON, ACCENT, TIMBER, SHEET, GILT, LAMP, GLASS, BRICKS = range(13)
+HOLE = 19  # the dark inside, seen through an opening with nothing in it
 TAU = 2 * math.pi
 
 
@@ -345,7 +346,7 @@ def arc(w, y0, y1, arch, n=8):
     return [(-h, y0), (h, y0), (h, y1), (-h, y1)]
 
 
-def opening(M, a, d, u, w, y0, y1, arch=2, kind=IRON, frame=0.18, proud=0.10, o=0.0, fine=True, sill=True, slats=0):
+def opening(M, a, d, u, w, y0, y1, arch=2, kind=HOLE, frame=0.18, proud=0.10, o=0.0, fine=True, sill=True, slats=0):
     """A dark opening in a wall with a moulding round it, centred u along from a. It is laid on the wall, not cut in it: the
     frame stands out and the opening is a pane just clear of the wall, which from a few metres reads as depth."""
     n = out(d)

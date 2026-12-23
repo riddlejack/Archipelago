@@ -97,11 +97,11 @@ def _(t):
     return bricks(t, common(t, .216, 24), .010, [("#97503c", .36), ("#8a4433", .26), ("#a65d45", .16), ("#7a3b2e", .12), ("#b06a4e", .06), ("#6a3630", .04)], "#a89c8a", slop=.02, wear=1.0, soot=.65, grit=.6, burnt=.03)
 
 
-@material("brick-buff-face", "Buff face brick with thin tight joints, as on New York fronts from 1890 to 1930", 1.728, "#c39a5e", .82, dict(skin="brick", families=["tenement", "prewar apartments"], regions=["US", "CA"], to=1935))
+@material("brick-buff-face", "Buff face brick with thin tight joints, as on New York fronts from 1890 to 1930", 1.728, "#c39a5e", .82, dict(skin="brick", families=["tenement", "prewar apartments"], regions=["US", "CA"], to=1935, by="colour"))
 def _(t):
     return bricks(t, common(t, .216, 26), .0055, [("#cda367", .30), ("#c4985a", .24), ("#d6b07a", .18), ("#bd8f55", .14), ("#c78a50", .08), ("#b5834c", .06)], "#a1937c", slop=.008, wear=.45, cut=True, recess=.0022, soot=.5, grit=.3, burnt=0, corner=.002, wander=.0006, own=.55)
 
 
-@material("brick-white-face", "White and grey face brick, half glazed, sooted", 1.728, "#b9b2a4", .55, dict(skin="brick", families=["tenement", "prewar apartments", "postwar brick"], regions=["US", "CA"]))
+@material("brick-white-face", "White and grey face brick, half glazed, sooted", 1.728, "#b9b2a4", .55, dict(skin="brick", families=["tenement", "prewar apartments", "postwar brick"], regions=["US", "CA"], by="colour"))
 def _(t):
     return bricks(t, common(t, .216, 26), .0055, [("#c2bbac", .40), ("#b5ad9d", .28), ("#cbc5b8", .18), ("#a69c8b", .14)], "#7d7466", slop=.008, wear=.4, cut=True, recess=.0022, soot=.75, grit=.25, burnt=0, corner=.002, wander=.0006, own=.55)

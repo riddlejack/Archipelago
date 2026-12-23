@@ -27,7 +27,7 @@ const cover = (x: N, a: N, b: N, w: N): N => clamp(min(x.add(w.mul(0.5)), b).sub
 const line = (x: N, h: number, w: N): N => clamp(min(x.add(w.mul(0.5)), h).sub(max(x.sub(w.mul(0.5)), -h)).div(w), 0, 1);
 
 /** numbers in a wall's row, in a building's record, and how many of each go side by side in their textures */
-export const ROW = 16, FACTS = 68;
+export const ROW = 16, FACTS = 72;
 const ROWS_WIDE = 256, FACTS_WIDE = 100;
 
 /** Records as they came, each filled up with noughts to the length the shader reads: older worlds have shorter ones. */
@@ -603,8 +603,23 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         ao.mulAssign(q.open);
         sunny.mulAssign(q.lit);
       });
+      // columns and mouldings, in the stone of the walls or with a grain of their own; laid from three sides, as they have no place of their own
+      if (lent) If(tr.mul(step(0.5, rec(17).x)).greaterThan(0.5), () => {
+        const c = rec(17).toVar(), a = abs(n).toVar(), top1 = step(0.75, a.y).toVar(), sideX = step(a.z, a.x).mul(oneMinus(top1)).toVar(), sun = sky.sunDir;
+        const X = mix(vec3(1, 0, 0), vec3(0, 0, 1), sideX).toVar(), Y = mix(vec3(0, 1, 0), vec3(0, 0, 1), top1).toVar();
+        const X1 = normalize(X.sub(n.mul(dot(X, n)))).toVar(), Y1 = normalize(Y.sub(n.mul(dot(Y, n)))).toVar();
+        const q = facing(lent, { layer: c.x, metres: c.y, depth: c.z, level: c.w, grit: float(0), gritMetres: float(1) }, vec2(dot(p, X).add(floor(seed.mul(64)).mul(0.731)), dot(p, Y).negate()), vec3(dot(sun, X1), dot(sun, Y1), dot(sun, n)));
+        col.mulAssign(q.tint);
+        rough.assign(q.rough);
+        N0.assign(normalize(n.sub(X1.mul(q.slope.x)).sub(Y1.mul(q.slope.y))));
+        ao.mulAssign(q.open);
+        sunny.mulAssign(q.lit);
+      });
       // what landmarks add: 8 domes and spires in sheet metal, 9 gilding, 10 a lighthouse's lit glass, 11 glass, 12 brick chimneys
-      If(kind.greaterThan(14.5), () => { // the deck of a bridge: 15 tar, 16 its paint, 17 paving stones, 18 boards; metres along it and across it
+      If(kind.greaterThan(18.5), () => { // an opening with nothing in it: some of the day finds its way in
+        col.assign(vec3(0.012, 0.011, 0.010)); rough.assign(1); metal.assign(0); ao.assign(1); N0.assign(n);
+        emit.assign(vec3(0.030, 0.027, 0.023).mul(float(sky.day)));
+      }).ElseIf(kind.greaterThan(14.5), () => { // the deck of a bridge: 15 tar, 16 its paint, 17 paving stones, 18 boards; metres along it and across it
         const is = (k: number): N => step(abs(kind.sub(k)), 0.5), q = wallA.xy, qx = fwidth(q.x).max(1e-3).toVar(), qy = fwidth(q.y).max(1e-3).toVar(), wide1 = texture(noiseTexture(), p.xz.div(13)).b.toVar(), mid1 = texture(noiseTexture(), p.xz.div(2.9)).b.toVar(), chip1 = texture(noiseTexture(), p.xz.div(0.31)).b;
         const rock1 = sampleLayer(L, q.div(1.1), int(3)), fine1 = sampleLayer(L, q.div(1.7), int(23)), wood1 = sampleLayer(L, vec2(q.y, q.x).div(1.6), int(15));
         const each = (x: N, size: number, gap: number, w: N): N => line(abs(fract(x.div(size)).sub(0.5)).sub(0.5).mul(size), gap, w);
