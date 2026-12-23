@@ -4,7 +4,7 @@ import * as THREE from 'three/webgpu';
 import { mulberry } from './noise';
 import type { Great } from './plant-great';
 import { GOLDEN, Plant, UP, V, dirOn, mixed, petal, scale, type C3, type R } from './plant-body';
-import { BARK, BELLS, BIGLEAF, BLOT, BODY, BROAD, BROOM, CORYMB, CREO, GORSE, HEADS, HEATH, HEATHER, LANCE, LAVENDER, NARROW, NEEDLE, NET, PANICLE, PEAS, PEASTEM, PETALS, ROSE, ROUND, SAGE, SAGE2, SALT, SMALL, SOLID, TWIG, WHORL, onSheet } from './plant-sheet';
+import { BARK, BELLS, BIGLEAF, BLOT, BODY, BROAD, BROOM, BRUSH, CORYMB, CREO, GORSE, HEADS, HEATH, HEATHER, LANCE, LAVENDER, NARROW, NEEDLE, NET, PANICLE, PEAS, PEASTEM, PETALS, ROSE, ROUND, SAGE, SAGE2, SALT, SMALL, SOLID, TWIG, WHORL, onSheet } from './plant-sheet';
 
 export interface Grown { plant: Plant; radius: number; tall: number }
 type P3 = THREE.Vector3;
@@ -136,6 +136,9 @@ export const LOOKS: Record<string, Look> = {
   mangrove: { ...PLAIN, broad: [.62, .55], lobes: 9, low: [.34, .46], even: .66, rough: .08, gap: .125, cards: 4, len: [.15, .23], aspect: .48, cells: [WHORL, WHORL, BROAD], up: .6, out: .7, stray: .35, gaps: .10, inner: .35, feet: 3, spread: .05, crook: .34, tip: .0036, most: .05, wood: [.125, .10, .080], twigs: 100, foot: .55, lead: .10, stilts: 18 },
   protea: { ...PLAIN, lobes: 7, low: [-.4, .05], even: .60, rough: .05, gap: .125, cards: 3, len: [.17, .24], aspect: .48, cells: [WHORL], up: .85, out: .5, stray: .22, gaps: .14, inner: .2, feet: 4, crook: .22, tip: .0036, wood: [.16, .125, .095], twigs: 90, foot: .60, vase: .3, lead: .12,
     bloom: { cell: LANCE, share: .20, len: .105, aspect: .5, up: .9, above: .35, tuft: true, cup: true } },
+  // finger-long leaves in whorls, and brushes standing up among them, last year's grey beside this year's
+  banksia: { ...PLAIN, lobes: 7, low: [-.4, .05], even: .60, rough: .06, gap: .095, cards: 4, len: [.10, .16], aspect: .48, cells: [WHORL, BROAD], up: .75, out: .6, stray: .30, gaps: .14, inner: .2, feet: 4, crook: .26, tip: .0036, wood: [.16, .125, .095], twigs: 90, foot: .60, vase: .3, lead: .12,
+    bloom: { cell: BRUSH, share: .085, len: .135, aspect: .5, up: 1.6, above: .3, tuft: true } },
   broadshrub: { ...PLAIN, lobes: 8, low: [-.12, .20], even: .56, rough: .08, gap: .145, cards: 3, len: [.22, .34], aspect: .48, cells: [BIGLEAF, BIGLEAF, BROAD], up: .42, out: .75, stray: .44, gaps: .18, inner: .35, feet: 7, spread: .09, crook: .24, wood: [.125, .105, .082], twigs: 110, foot: .55, lead: .16,
     bloom: { cell: CORYMB, share: .30, len: .16, aspect: .52, up: .9, above: .25, tuft: true } },
 };
@@ -220,7 +223,7 @@ export function shrubby(form: string, seed: number, leaf: C3, flower: C3 | null,
     }
     if (bloom && o.bloom?.tuft && !t.inner && t.p.y > o.bloom.above * H && r() < o.bloom.share) {
       const dir = t.way.clone().addScaledVector(UP, o.bloom.up).normalize(), len = o.bloom.len * (0.75 + r() * 0.5) * Math.min(1.4, big);
-      const c = o.bloom.cell === HEADS && r() < 0.3 ? mixed(leaf, bloom, 0.35 + r() * 0.3) : scale(bloom, 0.75 + r() * 0.5, (r() - 0.5) * 0.10); // (a head in three is still in bud)
+      const c = o.bloom.cell === BRUSH && r() < 0.35 ? scale([.150, .125, .100], 0.8 + r() * 0.4) : o.bloom.cell === HEADS && r() < 0.3 ? mixed(leaf, bloom, 0.35 + r() * 0.3) : scale(bloom, 0.75 + r() * 0.5, (r() - 0.5) * 0.10); // (a head in three is still in bud)
       if (o.bloom.cup) {
         const x = new V(1, 0, 0).cross(dir).normalize(), z = dir.clone().cross(x), at = t.p.clone().addScaledVector(t.way, t.len * 0.30), open = 0.25 + r() * 0.45, rank = 0.02 + r() * 0.1;
         for (let q = 0; q < 26; q++) {

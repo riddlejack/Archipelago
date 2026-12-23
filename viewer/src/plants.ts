@@ -6,7 +6,7 @@ import {
 } from './nodes';
 import type { PlantsDoc, Source, WorldDoc } from './load';
 import { mulberry } from './noise';
-import { ASPHALT, BED, FOREST, GRAVEL, GRASS, MOWN, OPEN, PlantGround, SAND } from './plant-ground';
+import { ASPHALT, BED, FOREST, GRAVEL, GRASS, MOWN, OPEN, PlantGround, SAND, SCRUB, SOIL } from './plant-ground';
 import { Herbarium, CORE, PIECES, SHELL, SHELL_IN } from './plant-body';
 import type { BrushDoc } from './plant-bush';
 import { FLOWERS } from './plant-bloom';
@@ -177,7 +177,7 @@ export class Plants {
     const [colour, low, feed, garden, blown, ...twigs] = await Promise.all([src.bitmap(doc.rings[0].colour), d.low ? src.bin(d.low.file) : null, d.feed ? src.bin(d.feed.file) : null, d.garden ? src.bin(d.garden.file) : null, d.blown ? src.bin(d.blown.file) : null, ...held.map((f) => src.bitmap(f))]);
     held.forEach((f, i) => p.cells.set(f, shelve(twigs[i]))); // before anything grows, for the sheet is drawn from what was grown
     p.ground = new PlantGround(terrain, doc, colour, low ? new Uint8Array(low) : null, feed ? new Uint8Array(feed) : null, water.near0);
-    if (blown) p.ground.wind = { cut: new Uint8Array(blown), n: d.blown!.n, cell: d.blown!.cell };
+    if (blown) p.ground.wind = { cut: new Uint8Array(blown), n: d.blown!.n, cell: d.blown!.cell, scrub: d.blown!.scrub };
     const stones = cutStones(p.ground);
     p.scanned = d.scanned;
     p.sparse = d.sparse ?? 1;
@@ -368,7 +368,8 @@ export class Plants {
         const x = x0 + r() * PLOT, z = z0 + r() * PLOT, a = r(), s = r(), c = g.classAt(x, z);
         const short = known && (this.sparse === 1 || c !== FOREST); // (from space nobody sees under a wood)
         if (short && this.sparse < 1 && ((a * 977) % 1) > this.sparse) continue;
-        if (c < 0 || !K.per[c] || g.built(x, z) || (c === SAND && g.beach(x, z)) || (K.bush && g.mark(x, z) === OPEN) || (short && g.mark(x, z) > 0)) continue;
+        const gale = K.bush ? g.blown(x, z) : 0, per = c < 0 ? 0 : gale && g.wind!.scrub && (c === GRASS || c === SOIL) ? Math.max(K.per[c], K.per[SCRUB] * Math.min(1, 1.5 * gale)) : K.per[c];
+        if (c < 0 || !per || g.built(x, z) || (c === SAND && g.beach(x, z)) || (K.bush && g.mark(x, z) === OPEN) || (short && g.mark(x, z) > 0)) continue;
         const w = g.nearWater(x, z);
         if (K.form === 'reed' && stony(x, z)) continue; // they need mud
         if (K.wet ? w < K.wet[0] || w > K.wet[1] || (K.flow[1] < 99 && (g.runs(x, z) > K.flow[1] || g.runs(x, z) < K.flow[0])) : w < 0.6) continue;
@@ -377,7 +378,7 @@ export class Plants {
         // young willow comes in as the bar settles; brush stands thickest where the picture from above is darkest
         const more = K.fed ? Math.min(1, Math.max(0, (g.feed(x, z) - K.fed[0]) / (K.fed[1] - K.fed[0]))) ** 0.7 * (K.per[c] === K.most ? 1 : 0.6) : c === GRAVEL && K.bush && !K.wet ? Math.min(1, Math.max(0, (g.feed(x, z) - 0.7) * 3)) : K.seen || MATS.includes(K.form) ? g.shade(x, z) : K.form === 'twigs' || K.form === 'stems' ? 0.35 + 1.5 * Math.exp(-w / 12) : 1; // by a shore the wind keeps the snow thin
         const held = K.bush && !K.dry && !K.wet && !K.fed ? this.holds(k, x, z, c) : 1;
-        if (a * K.most > K.per[c] * like * more * held * (K.bush ? 1 + 1.5 * g.blown(x, z) : 1) * (K.dry ? 1 - 0.95 * g.green(x, z) : 1)) continue;
+        if (a * K.most > per * like * more * held * (1 + 1.5 * gale) * (K.dry ? 1 - 0.95 * g.green(x, z) : 1)) continue;
         put(k, x, z, short ? (K.dry ? 0.32 + 0.48 * s : 0.2 + 0.24 * s) : // (a laser goes through a sagebrush more often than not)
           (K.h[0] + (K.h[1] - K.h[0]) * Math.min(1, s * s * 0.65 + Math.max(0, d - 0.2) * 0.5)) * (K.fed && c === GRAVEL ? 0.3 + 0.7 * more * more : 1), r); // (on bare stones they are this year's seedlings)
       }

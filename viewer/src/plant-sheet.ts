@@ -5,7 +5,7 @@ import { mulberry } from './random';
 
 export const SAGE = 0, SMALL = 1, BROAD = 2, HEATH = 3, FROND = 4, STALK = 5, SOLID = 6, LITTER = 7, BODY = 8, NET = 9, TWIG = 10, BLOT = 11, SAGE2 = 12, PANICLE = 13, HEATHER = 14, BELLS = 15,
   NEEDLE = 16, GORSE = 17, PEAS = 18, BRACKEN = 19, ROUND = 20, NARROW = 21, BROOM = 22, CREO = 23, SWORD = 24, PAD = 25, SPINES = 26, RIB = 27, FAN = 28, PALMATE = 29, PLUME = 30, WOOL = 31,
-  BARK = 32, CORYMB = 33, CANE = 34, ARROW = 35, WHORL = 36, BIGLEAF = 37, PETALS = 38, LANCE = 39, TREFOIL = 40, BRACTS = 41, PINNA = 42, SPIKELET = 43, PEASTEM = 44, HEADS = 45, LAVENDER = 46, TUFT = 47, SPIKES = 48, JOINT = 49, DAISY = 50, LUPINE = 51, RACEME = 52, PADDLE = 53, PEA = 54, SALT = 55, MOPHEAD = 56, ROSE = 57, FLORETS = 58, OVATE = 59, SPIRE = 60;
+  BARK = 32, CORYMB = 33, CANE = 34, ARROW = 35, WHORL = 36, BIGLEAF = 37, PETALS = 38, LANCE = 39, TREFOIL = 40, BRACTS = 41, PINNA = 42, SPIKELET = 43, PEASTEM = 44, HEADS = 45, LAVENDER = 46, TUFT = 47, SPIKES = 48, JOINT = 49, DAISY = 50, LUPINE = 51, RACEME = 52, PADDLE = 53, PEA = 54, SALT = 55, MOPHEAD = 56, ROSE = 57, FLORETS = 58, OVATE = 59, SPIRE = 60, BRUSH = 61;
 
 const COLS = 8, CELL = 256;
 /** rows a corner's v is counted in; the sheet has as many as it needs */
@@ -14,7 +14,7 @@ const WHOLE = [SOLID, BODY, BARK, SWORD, RIB];
 /** feathers, whose leaflets run together into one leaf once they are finer than the screen: left as they are they would glitter with every step */
 const FEATHERS = [FROND, PINNA, BRACKEN];
 /** Sprays with a second picture right beside the first, of many small ones: what a spray wears once it has grown to stand for the others that went, so that no leaf is ever larger than it is. */
-const CROWDS = [SAGE, SAGE2, SALT, HEATHER, GORSE, PINNA, BRACKEN, SMALL, HEATH, PALMATE, ROUND, BROAD, NARROW, CREO, NEEDLE, BIGLEAF], CROWD = 100;
+const CROWDS = [SAGE, SAGE2, SALT, HEATHER, GORSE, PINNA, BRACKEN, SMALL, HEATH, PALMATE, ROUND, BROAD, NARROW, CREO, NEEDLE, BIGLEAF, TUFT], CROWD = 100;
 /** Single flowers. One that stayed to stand for many would be a flower as large as a plate. */
 const SINGLE = [PETALS, WOOL, DAISY, BELLS, MOPHEAD, ROSE, FLORETS];
 let slots = new Map<number, number>();
@@ -159,7 +159,15 @@ function draw(g: G, cell: number, r: () => number, shelf: SheetAsk['shelf']): vo
     g.fillRect(x - rad, y - rad, rad * 2, rad * 2);
     g.restore();
   };
-  if (cell >= CROWD) { 
+  if (cell === TUFT + CROWD) { // a whole tussock from a few steps off: hundreds of blades, each a hair, dark at the heart
+    for (let k = 0; k < 330; k++) {
+      const q = k / 330, a = (r() - 0.5) * (2.3 - q * 1.1), L = (150 + r() * 96) * (1 - Math.abs(a) * 0.12), x0 = (r() - 0.5) * 60 + a * 14, sag = Math.abs(a) * (34 + r() * 60), ex = x0 + Math.sin(a) * L * 0.62, ey = -Math.cos(a * 0.8) * L + sag;
+      g.strokeStyle = grey((44 + r() * 70) * (0.62 + 0.75 * q), r() < 0.3 ? 0.14 : 0.03); g.lineWidth = 1.1 + r() * 0.7;
+      g.beginPath(); g.moveTo(x0 * 0.6, 0); g.quadraticCurveTo(x0 + Math.sin(a) * L * 0.34, -L * 0.72, Math.max(-122, Math.min(122, ex)), Math.min(-4, ey)); g.stroke();
+    }
+    return;
+  }
+  if (cell >= CROWD) {
     // (unlike in size and out of line, or they close to one smooth fan)
     const at = [[-14, -136], [24, -122], [-56, -100], [58, -84], [-22, -100], [16, -88], [-74, -52], [72, -40], [-38, -62], [40, -54], [0, -62], [-46, -18], [38, -14], [-4, -24]].map(([x, y]) => [x + (r() - 0.5) * 22, y + (r() - 0.5) * 26, x / 95 + (r() - 0.5) * 0.4, 0.24 + r() * 0.19]).reverse(); // the tips last, for they stand in the light
     g.strokeStyle = grey(52, 0.12); g.lineWidth = 2; // the twigs that hold them
@@ -397,6 +405,16 @@ function draw(g: G, cell: number, r: () => number, shelf: SheetAsk['shelf']): vo
         }
       }
       break;
+    case BRUSH: { // a banksia's flower spike: a thousand wiry styles set square to a stout axis, like a bottle brush
+      g.strokeStyle = grey(74, 0.1); g.lineWidth = 9; g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -34); g.stroke();
+      for (let k = 0; k < 760; k++) {
+        const t = k / 760, y = -26 - t * 206, s = r() * 2 - 1, w = 40 * Math.min(1, (1.03 - t) * 9, t * 14 + 0.45) * (0.86 + r() * 0.22), x = s * w, face = 1 - 0.45 * s * s;
+        g.strokeStyle = grey((86 + r() * 74) * face, 0.03); g.lineWidth = 1.5;
+        g.beginPath(); g.moveTo(x * 0.35, y + 3); g.quadraticCurveTo(x * 0.8, y + 1, x, y - 5 - r() * 4); g.stroke();
+        if (Math.abs(s) > 0.8) { g.fillStyle = grey(150 + r() * 40); g.fillRect(x - 1, y - 8, 2, 2); }
+      }
+      break;
+    }
     case SPIRE: { // the same from a few steps off, in its two colours over a pale tint: ring over ring on a dark stem, a pale banner over deep blue wings, daylight between the rings, grey-green buds at the tip
       twig(0, 0, 0, 236, 9, 0); g.strokeStyle = 'rgb(46,26,36)'; g.lineWidth = 9; g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -236); g.stroke();
       for (let y = 12 + r() * 4, q = 0; y < 196; y += 20 + r() * 7, q++) {

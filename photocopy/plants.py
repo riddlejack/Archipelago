@@ -642,7 +642,7 @@ def pack(w, out) -> dict:
     if water_runs(w):
         p["feed"] = dict(file=out.bin("feed", (np.clip(w.data["feed"], 0, 1) * 255).astype(np.uint8)), n=int(w.grids[0].n))
     if (cut := blown(w)) is not None:
-        p["blown"] = dict(file=out.bin("blown", (np.clip(cut, 0, 1) * 255 + .5).astype(np.uint8)), n=len(cut), cell=w.grids[0].cell * max(1, round(4 / w.grids[0].cell)))
+        p["blown"] = dict(file=out.bin("blown", (np.clip(cut, 0, 1) * 255 + .5).astype(np.uint8)), n=len(cut), cell=w.grids[0].cell * max(1, round(4 / w.grids[0].cell)), scrub=p["kind"] == "coast")
     rows, size = library.lend_twigs([*dict.fromkeys([b["brush"] for b in p["bushes"] if b.get("brush")] + [b[3] for m in p["year"]["months"] for b in m["bushes"] if b and b[3]])], out.out)
     out.bytes += size
     p["bushes"] = [b | dict(brush=rows[b["brush"]]) if b.get("brush") else b for b in p["bushes"]]

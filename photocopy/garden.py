@@ -71,6 +71,7 @@ BEDS = {
 HEDGES = {
     "cool": (("box", "Buxus sempervirens", "#4f6a2c"), ("privet", "Ligustrum ovalifolium", "#526f30"), ("hawthorn", "Crataegus monogyna", "#4c6c30")),
     "cold": (("box", "Buxus sempervirens", "#4f6a2c"), ("yew", "Taxus baccata", "#30502a"), ("hawthorn", "Crataegus monogyna", "#4c6c30")),
+    "north": (("alpine currant", "Ribes alpinum", "#4d7030"), ("alpine currant", "Ribes alpinum", "#4d7030"), ("tea-leaved willow", "Salix phylicifolia", "#56733a")),
     "warm": (("box", "Buxus sempervirens", "#4f6a2c"), ("cherry laurel", "Prunus laurocerasus", "#42682a"), ("Italian cypress", "Cupressus sempervirens", "#3a5630")),
     "tropic": (("jungle geranium", "Ixora coccinea", "#3c6a28"), ("weeping fig", "Ficus benjamina", "#3c6828"), ("Chinese hibiscus", "Hibiscus × rosa-sinensis", "#3d6b27")),
     "dry": (("oleander", "Nerium oleander", "#51703c"), ("oleander", "Nerium oleander", "#51703c"), ("oleander", "Nerium oleander", "#51703c")),
@@ -79,7 +80,7 @@ HEDGES = {
 TWIGS = ("small", "round", "broad", "needle")  # (in this order in the viewer: `hedge` in plant-bush.ts)
 LEAVES = {"Buxus sempervirens": (.019, "round"), "Ligustrum ovalifolium": (.034, "broad"), "Crataegus monogyna": (.032, "small"), "Taxus baccata": (.022, "needle"),
           "Prunus laurocerasus": (.09, "broad"), "Cupressus sempervirens": (.012, "needle"), "Ixora coccinea": (.07, "broad"), "Ficus benjamina": (.06, "broad"),
-          "Hibiscus × rosa-sinensis": (.075, "broad"), "Nerium oleander": (.10, "small")}
+          "Hibiscus × rosa-sinensis": (.075, "broad"), "Nerium oleander": (.10, "small"), "Ribes alpinum": (.035, "broad"), "Salix phylicifolia": (.05, "small")}
 # mild and moist all summer though the hills behind are parched: here hydrangeas are what one remembers. South, north, west, east.
 FOG = [(36.4, 42, -124.6, -122.2), (42.3, 44, -9.6, -1.5), (36.8, 42.3, -9.6, -8.2), (36.7, 39.9, -31.5, -24.9), (32.3, 33.2, -17.4, -16.2)]
 
@@ -275,7 +276,8 @@ def plant(w) -> dict | None:
                 h = .5  # round shrubs that come to the hip
             h = float(np.clip(h or (1.0 if urban else 1.7), .2, 5))
             h = min((.25, .4, .6, .8, 1.0, 1.3, 1.6, 2.0, 2.6, 3.4, 4.5), key=lambda v: abs(math.log(v / h)))
-            kind = HEDGES[which][0 if h < .9 else 1] if urban else HEDGES[which][2 if h > .9 else 0]
+            row = HEDGES["north" if abs(w.frame.lat) > 61 else which]  # neither box nor hawthorn is much planted in Iceland or Lapland
+            kind = row[0 if h < .9 else 1] if urban else row[2 if h > .9 else 0]
             broad, long = round(.26 + .30 * h, 2) if urban else round(.5 + .42 * h, 2), round(min(1.5, .36 + .62 * h), 2)
             if (key := (kind[1], h, urban)) not in by:
                 by[key] = len(kinds)
