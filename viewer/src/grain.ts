@@ -17,7 +17,7 @@ const GREAT = 5.3, FAR = 70; // from afar the greatest square is drawn so many t
 
 /** Where a point is and which way it looks, on the wall as it was measured, which way the mesh faces there (`g`, else `n`), and where it is and looks once
  *  the greater relief has moved it (`p2`, `n2`). */
-export interface Spot { p: N; n: N; g?: N; p2?: N; n2?: N }
+export interface Spot { p: N; n: N; g?: N; p2?: N; n2?: N; /** steps of `p2` to the next pixels, which cannot be asked for inside a branch */ d2?: [N, N] }
 
 /** One way of looking at a wall: `T` runs along the picture, `B` up it. */
 interface Side { w: N; T: N; B: N; uv: N }
@@ -82,8 +82,7 @@ export class Grain {
       // where its own relief has turned it right round, on a ledge or in a crack, it is dressed as it stands now: drawn on from the wall as it was, it would
       // be a few pixels pulled out long
       p = at.p2;
-      dx = dFdx(p).toVar();
-      dy = dFdy(p).toVar();
+      [dx, dy] = at.d2 ?? [dFdx(p).toVar(), dFdy(p).toVar()];
       const own = cross(dx, dy).toVar();
       own.divAssign(max(length(own), 1e-12).mul(sign(dot(own, at.n2))));
       stands = normalize(at.n2.mul(0.35).add(own).add(1e-5)).toVar();

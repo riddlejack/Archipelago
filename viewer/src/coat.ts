@@ -1,7 +1,7 @@
 // What grows on rock: moss where it rains most days, on ledges and in seams first, thinning out over the open face. photocopy/stones.py says how much;
 // the moss itself is a surface of the library like any stone (library/make/growth.py).
 import { If, abs, dot, float, max, mix, smoothstep, texture, vec2, vec3 } from './nodes';
-import type { Grain } from './grain';
+import type { Grain, Spot } from './grain';
 import { noiseTexture } from './noise';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -18,9 +18,10 @@ export interface CoatDoc {
 
 export interface Coat { on: N; colour: N; grad: N; open: N }
 
-/** The coat at `p` on a face that looks towards `n` once all its relief is in it, `face` being the wall as a whole, where the stone lies as `open` as this.
+/** The coat at `p` on a face that looks towards `n` once all its relief is in it, `face` being the wall as a whole, where the stone lies as `open` as this,
+ *  and `moved` where its relief has put it (grain.ts).
  *  `foot` is the metres a pixel covers, `dx` and `dy` the steps to the next pixels. */
-export function coat(d: CoatDoc, G: Grain, p: N, n: N, face: N, open: N, dx: N, dy: N, foot: N): Coat {
+export function coat(d: CoatDoc, G: Grain, p: N, n: N, face: N, moved: Pick<Spot, 'p2' | 'n2' | 'd2'>, open: N, dx: N, dy: N, foot: N): Coat {
   // where it grows is read along the wall and up it, or from above, whichever it is
   const flat = smoothstep(0.55, 0.8, abs(face.y)), side = max(abs(face.x), abs(face.z)), uv = mix(vec2(mix(p.z, p.x, smoothstep(0.35, 0.65, abs(face.z).div(max(side.add(0.001).mul(1.4), 0.1)))), p.y), p.xz, flat).toVar();
   const at = (m: number, s = 0) => texture(noiseTexture(), uv.div(m).add(s));
@@ -31,7 +32,7 @@ export function coat(d: CoatDoc, G: Grain, p: N, n: N, face: N, open: N, dx: N, 
   const dry = smoothstep(0.3, 0.75, field.g.mul(0.5).add(mid.r.mul(0.5)).add(sits.mul(0.25)));
   const colour = mix(vec3(...d.colours[0]), vec3(...d.colours[1]), dry).mul(low.g.mul(0.4).add(0.8)).toVar(), grad = vec3(0).toVar(), lies = float(1).toVar();
   If(on.greaterThan(0.01), () => {
-    const m = G.lay({ p, n: face }, dx, dy, foot, float(0), null);
+    const m = G.lay({ p, n: face, ...moved }, dx, dy, foot, float(0), null);
     colour.mulAssign(m.tint);
     grad.assign(m.grad.sub(face.mul(dot(m.grad, face))));
     lies.assign(m.open);

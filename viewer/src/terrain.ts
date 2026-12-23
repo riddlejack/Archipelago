@@ -357,9 +357,10 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     const rim = g.index === 0 ? smoothstep(110, 10, float(half).sub(max(abs(p.x.sub(g.skin.cx)), abs(p.z.sub(g.skin.cz)))).add(texture(noiseTexture(), p.xz.div(61)).b.sub(0.5).mul(130))) : float(0);
     const seen = texture(colour, uv.add(astray)).bias(rim.mul(2.4)).rgb.toVar(); // the colour goes with its kind of ground, whichever way that has crept
     if (grain) {
-      // bare rock, and whatever is too steep to be anything else, is the stone of the place
+      // bare rock, and whatever is too steep to be anything else, is the stone of the place, but for what was seen to be green
       const is = (q: number) => step(abs(main.sub(q)), 0.5), wood = max(is(2), is(9));
-      const at = texture(noiseTexture(), p.xz.div(9)).g.sub(0.5).mul(0.1), on = max(is(6), smoothstep(0.80, 0.68, n.y.add(at)).mul(oneMinus(wood)).mul(smoothstep(1.10, 1.02, seen.g.div(max(seen.r, 0.004))))).mul(oneMinus(laid)).toVar();
+      const at = texture(noiseTexture(), p.xz.div(9)).g.sub(0.5).mul(0.1), grown = smoothstep(1.02, 1.12, seen.g.div(max(seen.r, 0.004)));
+      const on = max(is(6), smoothstep(0.80, 0.68, n.y.add(at)).mul(oneMinus(wood))).mul(oneMinus(grown)).mul(oneMinus(laid)).toVar();
       If(on.greaterThan(0.02), () => {
         const foot = max(length(dx), length(dy)).mul(0.5).add(length(dx).min(length(dy)).mul(0.5)).toVar();
         const r = grain.lay({ p, n }, dx, dy, foot, float(0), null);
