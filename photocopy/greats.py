@@ -804,8 +804,15 @@ def _brooklyn_deck(M, b, ends, panel, more):
     n = round((L - .4) / .2)
     k = np.linspace(.2, L - .2, n)
     l, r, y = b.at(k, -w), b.at(k, w), b.deck(k) + lift - .035
+
+    def lean(q):
+        """Upright from the deck: boards laid level where it climbs would each be a step."""
+        q0, q1 = max(q - .5, 0.0), min(q + .5, L)
+        g, d = float(b.deck(q1) - b.deck(q0)) / (q1 - q0), Place(b, q).d
+        return (-g * d[0], 1.0, -g * d[1])
+
     for i in range(n):  # boards laid across
-        M.bar((l[i][0], y[i], l[i][1]), (r[i][0], y[i], r[i][1]), .195, .07, K.PLANK, TIMBER)
+        M.bar((l[i][0], y[i], l[i][1]), (r[i][0], y[i], r[i][1]), .195, .07, K.PLANK, TIMBER, up=lean(k[i]))
     for e in (1, -1):
         for a, z in open_:
             S.panel(M, b, np.unique(np.r_[a, q[(q > a) & (q < z)], z]), e * (w + .02), lift, lift + 1.15, K.RAIL, size=.13)
@@ -817,7 +824,7 @@ def _brooklyn_deck(M, b, ends, panel, more):
                 block(M, Place(b, k), 0, min(2.0, t + round_ - k), *sorted((e * w, e * wide)), lift - .14, lift - .07, TIMBER, foot=True)
             for k in np.arange(t - round_, t + round_, .2):
                 at = Place(b, k)
-                M.bar(at(0, e * (w + .02), lift - .035), at(0, e * wide, lift - .035), .195, .07, K.PLANK, TIMBER)
+                M.bar(at(0, e * (w + .02), lift - .035), at(0, e * wide, lift - .035), .195, .07, K.PLANK, TIMBER, up=lean(k))
             for k in np.arange(t - round_, t + round_ + .1, 2 * round_ / 10):
                 at = Place(b, k)
                 M.bar(at(0, e * mid, lift - .25), at(0, e * wide, lift - .25), .16, .3, K.ROLLED)

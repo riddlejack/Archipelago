@@ -399,8 +399,7 @@ function memberCaster(): THREE.MeshBasicNodeMaterial {
   const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide, shadowSide: THREE.BackSide }), { a, b, c, lay } = member(), nor = attribute('normal', 'vec3') as N;
   mat.positionNode = Fn(() => {
     const f = lay(), g = positionGeometry;
-    const there = oneMinus(flag(floor(c.x.add(0.5)), PLANK)); // boards throw none: what they lie on does, and the far edge of each, level with its top, would draw stripes on it
-    return mix(a.xyz, b.xyz, g.z).add(f.r.mul(g.x.mul(a.w).mul(there))).add(f.u.mul(g.y.mul(b.w).mul(there)));
+    return mix(a.xyz, b.xyz, g.z).add(f.r.mul(g.x.mul(a.w))).add(f.u.mul(g.y.mul(b.w)));
   })();
   const wide = varying(vec4(lay().long, a.w, b.w, c.x)) as N, at = varying(positionGeometry) as N, face = varying(nor) as N, apart = varying(c.w) as N, over = varying(abs(b.y.sub(a.y)).mul(select(a.y.lessThan(b.y), positionGeometry.z, oneMinus(positionGeometry.z)))) as N;
   mat.maskShadowNode = Fn(() => {
@@ -451,7 +450,7 @@ function memberMaterial(shape: 0 | 1 | 2, L: Layers): THREE.MeshStandardNodeMate
     if (shape === 0) {
       const side = step(0.5, abs(face.x)).toVar(), end = step(0.5, abs(face.z)).toVar(); // the sides stand along its height
       const e = select(side.greaterThan(0.5), wide.z, wide.y).mul(0.5).toVar(), t = select(side.greaterThan(0.5), at.y.mul(wide.z), at.x.mul(wide.y)).toVar(), across = select(side.greaterThan(0.5), Un, Rn).toVar();
-      const pt = max(fwidth(t), 1e-4).toVar(), q = max(px, pt).toVar(), rest = min(s, long.sub(s)).toVar();
+      const pt = max(select(sort.equal(PLANK), fwidth(dot(p, across)), fwidth(t)), 1e-4).toVar(), q = max(px, pt).toVar(), rest = min(s, long.sub(s)).toVar(); // (t starts anew on every board: where a pixel is as wide as one, its own change says nothing)
       const open = max(flag(sort, OPEN), flag(sort, LACED).mul(oneMinus(side))).mul(oneMinus(end)).toVar();
       If(open.greaterThan(0.5), () => {
         const { there, plate } = lacing(s, t, e, rest, pt, q);

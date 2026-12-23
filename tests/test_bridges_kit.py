@@ -207,3 +207,19 @@ def test_brooklyns_collars_hold_ropes():
     for c in small:
         u = np.clip(((c - ropes[:, :3]) * d).sum(1) / (d * d).sum(1), 0, 1)
         assert np.linalg.norm(ropes[:, :3] + d * u[:, None] - c, axis=1).min() < .03
+
+
+def test_boards_lie_with_the_slope_of_the_deck():
+    """Where a deck climbs, the tops of the boards make one surface and no stair."""
+    b = bridge(**facts("brooklyn bridge"))
+    b.y = 70 + b.s * .03
+    m = [q for q in built(b).members if q[8] == kit.PLANK]
+    only = kit.Kit({})
+    only.members = m
+    P, _, _ = kit.solid(kit.pack(only), .05)
+    P = P.reshape(-1, 8, 3)
+    s = P[..., 0] * .6 + P[..., 2] * .8
+    over = P[..., 1] - b.deck(s.ravel()).reshape(s.shape)  # how high each corner is over the deck
+    assert len(P) > 5000
+    assert np.abs(np.sort(over, 1)[:, 4:] - np.sort(over, 1)[:, 7:]).max() < 1e-3  # four corners of each on it, from edge to edge
+    assert np.ptp(over.max(1)) < 5e-3
