@@ -443,7 +443,7 @@ def facets(poly, planes) -> list[tuple[object, tuple]]:
 def triangles(poly) -> np.ndarray:
     """n x 3 x 2 corners covering an outline."""
     r = np.asarray(poly.exterior.coords)[:-1, :2]
-    if len(r) == 3:
+    if len(r) == 3 and not poly.interiors:
         return r[None]
     if not poly.interiors and len(r) <= 8:
         d = np.roll(r, -1, 0) - r

@@ -3,6 +3,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
+import shapely
 
 from photocopy import bridges, greats, kit, spans
 from photocopy.bridges import FAMOUS, Bridge
@@ -351,3 +352,31 @@ def test_tower_bridges_high_walks_are_a_close_lattice():
     h0, h1 = ends[:, 1] - 70, ends[:, 4] - 70
     leaning = (np.minimum(h0, h1) > 30.4) & (np.maximum(h0, h1) < 34.3) & (np.abs(h1 - h0) > 3)
     assert leaning.sum() > 4 * 2 * 50  # four sides, two ways, more than fifty of each
+
+
+def test_openings_cut_in_a_gable_let_light_through():
+    """Even an outline of three corners keeps its hole, and the sides of the hole look into it."""
+    M = kit.Kit({greats.TRIM: (kit.STONE, "#aaaaaa", 0)})
+    gable = shapely.Polygon([(-1, 0), (1, 0), (0, 2)])
+    hole = greats.foils(0, .7, .3, 3, np.pi / 2)
+    greats.pierced(M, lambda x, y, z: (x, y, z), (0, 0, 1), gable.difference(hole), .5, .2)
+    P, T, N = np.array(M.P), np.array(M.T), np.array(M.N)
+    front = np.abs(N[T[:, 0], 2]) > .9
+    a = P[T[front]]
+    area = np.linalg.norm(np.cross(a[:, 1] - a[:, 0], a[:, 2] - a[:, 0]), axis=1).sum() / 2
+    assert abs(area - (gable.area - hole.area)) < 1e-3
+    side = P[T[~front]].mean(1)
+    near = np.hypot(side[:, 0], side[:, 1] - .7) < .35
+    into = -(side[:, 0] * N[T[~front]][:, 0, 0] + (side[:, 1] - .7) * N[T[~front]][:, 0, 1])
+    assert near.any() and into[near].mean() > 0
+
+
+def test_tower_bridges_hangers_land_behind_the_parapet():
+    b = bridge(L=326.0, half=9.0, piers=[125.0, 213.0], **facts("tower bridge"))
+    M = built(b, greats.tower_bridge)
+    m = np.array([[*q[:3], *q[4:7], q[3], q[8]] for q in M.members], float)
+    v = m[:, 0] * -.8 + m[:, 2] * .6
+    high, up = np.abs(m[:, 4] - m[:, 1]), np.hypot(m[:, 0] - m[:, 3], m[:, 2] - m[:, 5]) < .01
+    rods = (m[:, 7] == kit.ROD) & up & (high > 3) & (np.abs(m[:, 6] - .15) < .01)
+    assert rods.sum() > 30 and np.abs(v[rods]).max() < 8.7  # the parapet stands at 9
+    assert m[rods][:, [1, 4]].min() >= 70  # and none hangs down over the edge
