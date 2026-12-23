@@ -398,6 +398,8 @@ def _cut(poly, plot: float, rng, alone: float) -> list:
 
 def settle(f: fa.Family, r) -> fa.Family:
     """What houses of one family differ in, beyond the numbers in the building's record."""
+    if f.told:  # somebody has seen it
+        return f
     if f.name == "salzkammergut":  # plaster to the eaves, a boarded gable, or boards from the first or second floor up
         return replace(f, band=float(r.choice([0, 2, 3, 3, 4, 4])))
     if f.name == "male block":  # no two owners bought the same windows, and the newer the house the more of it is glass
@@ -426,6 +428,9 @@ def repaint(jobs: list, pairs, hood) -> None:
     for i, j in enumerate(jobs):
         f = j.family
         if j.tags.get("look") or j.tags.get("thing") or f.name not in OWN and f.trim:
+            continue
+        if len(f.walls) == 1:  # a photo or a person has said which
+            done[i] = _rgb(f.walls[0]) if f.walls[0].startswith("#") and len(f.walls[0]) == 7 else np.zeros(3)
             continue
         taken = [done[k] for k in near[i] if k in done]
         r = np.random.default_rng(j.seed + 8)

@@ -1,0 +1,59 @@
+"""What somebody tells of a house goes before what the region's habits say of it."""
+
+import json
+from dataclasses import replace
+from pathlib import Path
+
+import numpy as np
+import shapely
+
+from photocopy import buildings, facades as fa, facing, houses, library
+
+
+class W:
+    def __init__(self):
+        self.data = {"footprint_keys": ["1d38e925-aa", "075137a2-bb"], "footprints": [(shapely.box(0, 0, 8, 20), 17.0, True), (shapely.box(8, 0, 16, 20), 20.0, True)]}
+
+
+def job(f, **k):
+    return buildings.Job(shapely.box(0, 0, 8, 20), 0, 0, 16.5, 0, None, None, f, 7, True, {}, **k)
+
+
+def test_words_become_a_house():
+    w = W()
+    assert houses.tell(w, [{"house": "1d38e925", "family": "tenement", "height": 17.4, "floor": 3.5, "window": [.9, 2.0, .8], "wall": "#c79c60", "laid": "brick-buff-face", "cornice": [.8, 2.0], "top": "#241d18", "blind": 2}]) == []
+    t = w.data["fronts"]["told"]["1d38e925-aa"]
+    f = houses.dressed(t, fa.FAMILIES["cast iron loft"])
+    assert (f.name, f.fh, f.ww, f.wh, f.sill, f.skin, f.cornice, f.blind, f.told) == ("tenement", 3.5, .9, 2.0, .8, fa.BRICK, (.8, 2.0), 2, True)
+    assert t["height"] == 17.4 and t["laid"] == "brick-buff-face"
+
+
+def test_what_is_not_understood_is_said():
+    wrong = houses.tell(W(), [{"house": "nowhere"}, {"house": "075137a2", "colour": "red", "family": "castle in the air"}])
+    assert len(wrong) == 3 and "nowhere" in wrong[0] and "colour" in wrong[1] and "castle in the air" in wrong[2]
+
+
+def test_a_house_nobody_told_of_is_left_alone():
+    f = fa.FAMILIES["tenement"]
+    assert houses.dressed(None, f) is f and houses.dressed({"wall": [.1, .1, .1]}, f) is f
+
+
+def test_a_record_carries_it():
+    f = replace(fa.FAMILIES["tenement"], crown="#ffffff", blind=2, stripes=True, arched=1, told=True)
+    mesh = buildings.assemble([job(f)], ["a"])
+    assert mesh["facts"].shape[1] == buildings.FACTS == facing.BUILT
+    assert np.allclose(mesh["facts"][0, 52:56], [1, 1, 1, 2 + 8 + 16])
+    assert buildings.assemble([job(fa.FAMILIES["tenement"])], ["a"])["facts"][0, 52] == -1
+
+
+def test_a_round_gable_stands_on_the_cornice():
+    f = replace(fa.FAMILIES["tenement"], cornice=(.7, 1.0), escape=0.0)
+    edges = np.array([[buildings.FRONT, -1e9, 0, 0]] * 4, float)
+    high = [int((buildings.assemble([job(replace(f, pediment=p), edges=edges)], ["a"])["position"][:, 1] > 17.5).sum()) for p in ("", "arch")]
+    assert high[1] > high[0] + 50
+
+
+def test_the_example_is_understood():
+    words = json.loads((Path(__file__).parents[1] / "docs/photocopy/examples/ludlow-1995-houses.json").read_text())
+    known = {q["id"] for q in library.surfaces(facing.PACK)["kinds"]}
+    assert len(words) == 9 and all(set(q) <= set(houses.WORDS) and q["laid"] in known and q["family"] in fa.FAMILIES for q in words)
