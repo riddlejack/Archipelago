@@ -98,6 +98,7 @@ class Family:
     flight: float = 0.0  # chance of steps up the front to a door on the floor above
     legs: float = 0.0  # it stands on posts this high, on level ground too
     shore: float = 0.0  # chance that it stands on posts where the ground falls away or lies under water
+    dado: tuple = ()  # metres of wall painted in the trim's colour from the ground up; a building draws one
     boards: tuple = ()  # how its bare timber has weathered: 0 brown, 1 grey, over 1 new
     # what somebody who has seen the house says of it (houses.py)
     crown: str = ""  # the colour of the cornice, or of a bare top with no cornice, where it is not that of the trim
@@ -390,8 +391,11 @@ def _choose(p: dict, height: float, area: float, where: str, rng, block: float, 
         return FAMILIES[pick((("office ribbon", 2), ("office grid", 2), ("curtain wall", 1)), r)]
     if home:
         plain = c in ("house", "detached", "bungalow", "cabin", "farm", "semidetached_house", "static_caravan", "boathouse")
-        small = plain or lone and height < 12 or area < 180 and height < home.most * 3.1 or not town and area < 700 and height < 10.5
-        return FAMILIES[pick(low if small else high, r)]
+        small = plain or lone and height < 12 or area < 180 and height < 10.5 or not town and area < 700 and height < 10.5
+        mix = low if small else high
+        if height > 10:  # nobody builds as high as that of boards
+            mix = [q for q in mix if FAMILIES[q[0]].skin != DECK] or mix
+        return FAMILIES[pick(mix, r)]
     if c in ("house", "detached", "bungalow", "cabin", "farm", "semidetached_house", "static_caravan"):
         return FAMILIES[pick(lean(MIX[where], "house"), r)]
     small = lone and height < 12 or area < 180 and height < 9.5 if where not in ("sf", "nyc") else height < 13.5

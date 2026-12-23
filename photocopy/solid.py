@@ -106,7 +106,21 @@ def cliffs(w, cam: Camera, reach: float = 400.0) -> np.ndarray | None:
     return out if out.any() else None
 
 
+def bridges(w, cam: Camera, reach: float = 2500.0) -> np.ndarray | None:
+    """`draw` for what carries the bridges, but for ropes and rails."""
+    from . import kit
+    if not w.data.get("spans"):
+        return None
+    P, T, _ = kit.solid(w.data["spans"], .3)
+    near = np.hypot(*(P[:, [0, 2]] - cam.position[[0, 2]]).T) < reach
+    T = T[near[T].any(1)]
+    if not len(T):
+        return None
+    out = draw(P, T, cam)
+    return out if out.any() else None
+
+
 def standing(w, cam: Camera) -> np.ndarray | None:
-    """Houses and rock faces, whichever is nearer."""
-    some = [v for v in (houses(w, cam), cliffs(w, cam)) if v is not None]
+    """Houses, bridges and rock faces, whichever is nearer."""
+    some = [v for v in (houses(w, cam), bridges(w, cam), cliffs(w, cam)) if v is not None]
     return np.maximum.reduce(some) if some else None

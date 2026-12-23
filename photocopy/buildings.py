@@ -105,7 +105,11 @@ class Mesh:
         self.U += uv if uv is not None else [(0.0, 0.0)] * len(pts)
         self.K += [kind] * len(pts)
         self.R += [row] * len(pts)
+        self.dress(kind, len(pts))
         self.T += [(o, o + i, o + i + 1) for i in range(1, len(pts) - 1)]
+
+    def dress(self, kind, k):
+        """Told of every k corners as they come, by whoever adds them: kit.Kit keeps what they are made of."""
 
     def upright(self, a, b, y0, y1a, y1b, kind=BLANK, row=0, u0=0.0, y0b=None):
         """A wall from a to b, left to right seen from outside."""
@@ -282,6 +286,8 @@ def _offset(ring, out):
 
 def build_one(j: Job):
     poly = j.poly
+    if not poly.is_valid:  # walls that touch or cross: its largest sound part stands, and the town with it
+        j.poly = poly = max(roofs._parts(poly.buffer(0)), key=lambda q: q.area, default=shapely.Polygon())
     if poly.is_empty or poly.area < 4 and not j.tags.get("look"):
         return None
     rng = np.random.default_rng(j.seed)
@@ -812,7 +818,7 @@ def record(f: fa.Family, j: Job, colour: dict, top: float, measured: bool, flat:
         band = float(rng.choice([0, 0, 2, 3, 3, 4]))
     return [*colour["wall"], colour["skin"], *colour["roof"], colour["roof_skin"], *colour["trim"], 1.0 if shop else 0.0, *colour["sash"], f.wall,
             *colour["accent"], shutters, f.ww * rng.uniform(.94, 1.06), f.wh * rng.uniform(.95, 1.04), f.sill, f.arch, *f.panes, f.reveal, f.surround,
-            cornice, band, f.base, f.gh, j.ground, top, j.base, 1.0 if j.near else 0.0, 1.0 if measured else (0.5 if j.tags.get("height") else 0.0), 1.0 if flat else 0.0, f.balcony, (j.seed % 997) / 997,
+            cornice, band, f.base + 10 * round(10 * (f.dado[j.seed % len(f.dado)] if f.dado else 0)), f.gh, j.ground, top, j.base, 1.0 if j.near else 0.0, 1.0 if measured else (0.5 if j.tags.get("height") else 0.0), 1.0 if flat else 0.0, f.balcony, (j.seed % 997) / 997,
             f.rhythm[0], f.proud, f.slab, f.pier, *colour["infill"], f.every[0], max(f.stain, .16 if fa.SINCE.get(f.name, 1900) < 1950 else .08), loggia(f, j.seed, j.near), colour["cover"], colour["boards"],
             *(linear(f.crown) if f.crown else (-1.0, 0.0, 0.0)), f.blind % 8 + 8 * f.stripes + 16 * f.arched]
 
@@ -829,6 +835,7 @@ def weathered(clay, rng):
 def colours(j: Job, rng, pitched: bool) -> dict:
     f, p = j.family, j.tags
     wall, skin = tag_colour(p.get("facade_color")), f.skin
+    wall_told = wall is not None or p.get("facade_material") in MATERIAL
     if p.get("facade_material") in MATERIAL and f.wall != fa.CURTAIN:
         h, skin = MATERIAL[p["facade_material"]]
         if wall is None and skin != f.skin:
@@ -845,7 +852,7 @@ def colours(j: Job, rng, pitched: bool) -> dict:
     if roof_skin == fa.TILE and told is None:
         roof = weathered(roof, np.random.default_rng(j.seed + 5))
     wall = fa.paint(f.walls, rng) if wall is None else wall
-    if skin == fa.RUBBLE:  # a mapper's name for fieldstone is always too warm and too bright
+    if skin == fa.RUBBLE and (wall_told or f.name not in vernacular.OWN):  # a mapper's name for fieldstone is always too warm and too bright
         wall = (wall * .4 + float(wall @ (.21, .72, .07)) * np.array([1.03, 1.0, .94]) * .6) * (.58 if wall.mean() > .5 else 1.0)
     if roof_skin == fa.SLATE and told is not None and roof.mean() > .065:
         roof = roof * (.065 / roof.mean()) ** .8
@@ -1086,7 +1093,7 @@ def raise_all(w, log) -> None:
     """Every building of a world: w.data gets `buildings` (the mesh), `footprints` and `footprint_keys`."""
     lat, lon = w.frame.lat, w.frame.lon
     where = fa.region(w.place, lat, lon, w.origin_elevation)
-    known = vernacular.Counted(lat, lon)
+    known = vernacular.Counted(lat, lon, getattr(w, "fact", lambda name: None))
     if home := vernacular.local(w.place, lat, lon):
         home = vernacular.counted(home, known)
     from . import landmarks
@@ -1097,6 +1104,7 @@ def raise_all(w, log) -> None:
     if towers:
         from .bridges import supports
         towers = [shapely.union_all([b, *(p for p in supports(w) if p.intersects(b))]) for b in towers]
+    decks = [b for b in w.data.get("bridges") or [] if b.outline is not None]
     found = [q for q in _footprints(w) if q[0].get("class") != "bridge_structure" and not said.get(q[0]["id"], {}).get("gone")]
     for p, poly, near in _apart(w, found, landmarks.know(w, found)):
         poly = shapely.make_valid(poly.simplify(0.06 if p.get("what") else 0.25 if near else 0.8))
@@ -1149,6 +1157,11 @@ def raise_all(w, log) -> None:
         else:
             laser, height = _laser(w, poly, mean, h if (h := p.get("height")) and h > (0 if what else 1.9) else None, near, bool(what))
         grounds.append(mean)
+        over = next((b for b in decks if b.outline.intersection(poly).area > .08 * poly.area), None)
+        if over is not None and height:  # what was measured is the bridge that passes over it
+            clear = float(over.deck(shapely.LineString(over.c).project(poly.centroid))) - mean
+            if clear > 7 and height > .55 * clear:
+                laser, height = None, float(np.clip(.25 * clear, 3.5, 14))
         slender = (height or 0) > 2.2 * math.sqrt(poly.area)
         if slender and not what and p.get("class") not in SLENDER and not p.get("num_floors") and not p.get("part"):
             laser, height = None, 4.0  # what was measured is the tree over a hut
@@ -1165,7 +1178,9 @@ def raise_all(w, log) -> None:
             fam = fronts.painted(said.get(key), fam)
             guess = guess or float(np.clip(0.26 * math.sqrt(poly.area) + 6, 7, 21))
         else:
-            fam = fa.choose(p, guess or seen or 8, poly.area, where, rng, block, bool(lone), bool(count > 160), year, quay if near and shore and shore(xy[:, 0], xy[:, 1])[0].min() < 9 else home, known.lean)
+            if guess is None and not seen:  # its floors come first: a house of four is not of a kind that has two
+                floors = known.storeys(home, poly.area, count > 70 and beside > 1, np.random.default_rng(seed + 9))
+            fam = fa.choose(p, guess or seen or (floors * 2.9 + .5 if home else 8), poly.area, where, rng, block, bool(lone), bool(count > 160), year, quay if near and shore and shore(xy[:, 0], xy[:, 1])[0].min() < 9 else home, known.lean)
             read = said.get(key) or {}
             fam = fronts.told(said.get(key), fam, where, (guess or seen or 8) >= 13.5, year)
             fam = told_of.dressed(read, fam)
@@ -1183,7 +1198,6 @@ def raise_all(w, log) -> None:
         elif seen:
             guess = max(seen, 2.6)
         elif guess is None:
-            floors = known.storeys(home, poly.area, count > 70 and beside > 1, rng)
             slope = max(fam.knee, .42 * fam.fh) if floors % 1 else fam.knee
             guess = {"church": 9.0, "civic": 11.0, "shed": 4.2 if poly.area < 300 else 6.5, "log cabin": 2.7 if poly.area < 90 else 3.4}.get(fam.name, fam.gh + (int(floors) - 1) * fam.fh + .3 + slope)
         elif what and what != "palace":

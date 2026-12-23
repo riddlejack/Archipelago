@@ -276,10 +276,13 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         col.assign(mix(col, larch.mul(plank.mul(0.5).add(0.75)).mul(mix(float(0.8), float(1.15), grime)).mul(oneMinus(gapB.mul(0.65))), boards));
         rough.assign(mix(rough, float(0.8), boards));
         // a dressed ground floor: courses cut deep, a paler stone
-        const course = fract(yg.div(0.46)), groove = under.mul(f7.z).mul(step(0.5, face)).mul(oneMinus(shopZone));
+        const dressed = mod(f7.z, 10), dado = floor(f7.z.div(10)).mul(0.1).toVar(); // tens: how high the wall is painted in the trim's colour, in tenths of a metre
+        const course = fract(yg.div(0.46)), groove = under.mul(dressed).mul(step(0.5, face)).mul(oneMinus(shopZone));
         const cut = line(course.sub(0.5).abs().sub(0.5), 0.045, fwidth(yg).div(0.46).max(1e-4)).mul(groove).mul(near);
         col.assign(mix(col, mix(wall, trimC, 0.6).mul(mix(float(0.9), float(1.05), grime)), groove.mul(0.55)));
         col.mulAssign(oneMinus(cut.mul(0.45)));
+        const brushed = dado.add(sin(u.mul(1.7).add(seed)).mul(0.03)).add(sin(u.mul(7.3)).mul(0.012)); // by hand
+        col.assign(mix(col, trimC.mul(mix(float(0.84), float(1.04), grime)), oneMinus(step(brushed, yg)).mul(step(0.05, dado)).mul(oneMinus(shopZone))));
         // half columns between the bays of a grand front
         const pil = classical.mul(oneMinus(own)).mul(step(1.5, face)).mul(step(1.5, bays)).toVar(), pu = min(fu, bw.sub(fu)).toVar(), shaft = cover(pu, float(-1), float(0.36), du).mul(pil).toVar();
         col.assign(mix(col, trimC.mul(mix(float(0.88), float(1.04), grime)), max(outer.sub(win).max(0).mul(oneMinus(shed)), max(lines, shaft)).mul(0.94)));
@@ -287,7 +290,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         const bulge = select(fu.lessThan(bw.mul(0.5)), fu, fu.sub(bw)).div(0.36).clamp(-1, 1);
         N0.assign(normalize(mix(N0, n.add(T.mul(bulge.mul(0.9))), shaft)));
         // shutters folded back against the wall
-        const sh = f4.w.mul(oneMinus(under.mul(step(0.5, f7.z)))).toVar(), sw = min(ww.mul(0.5), bw.sub(ww).mul(0.5).sub(0.05)).max(0).toVar();
+        const sh = f4.w.mul(oneMinus(under.mul(step(0.5, dressed)))).toVar(), sw = min(ww.mul(0.5), bw.sub(ww).mul(0.5).sub(0.05)).max(0).toVar();
         const edge = max(x0.sub(fu), fu.sub(x1)).toVar(), leaf = cover(edge, float(0.02), sw, du).mul(cover(fv, v0.sub(0.03), v1.add(0.03), dv)).mul(inGrid).mul(keep).mul(sh).mul(step(0.22, sw)).toVar();
         const slat = fract(fv.div(0.075)), rail = max(line(fv.sub(v0.add(v1).mul(0.5)), 0.05, dv), max(cover(edge, float(0), float(0.07), du), cover(edge, sw.sub(0.05), float(9), du)));
         col.assign(mix(col, accent.mul(mix(slat.mul(0.55).add(0.55), float(1), max(rail, oneMinus(near)))), leaf));

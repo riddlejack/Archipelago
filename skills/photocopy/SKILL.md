@@ -70,6 +70,24 @@ If you have a browser, open it and step through: the opening, a view from the ai
 
 Compare the still with the photo. Things worth telling the person: what was measured and what was made up (the button that looks like a receipt lists every part), and anything in the photo that is not in the survey, such as a new building.
 
+### Make it feel right
+
+The program guesses what no map says, from what is usual round there, and it keeps account of how sure it is. Spend your eyes where that is thin:
+
+    python -m photocopy dossier --at 41.143,-8.612       # before building: what is known of any place, in ten seconds
+    python -m photocopy review WORLD --draw 3             # after: what fills the view and is least sure, best first
+
+`review` puts openly licensed photos from round the spot beside pictures of the world, in one image (`WORLD/review/side-by-side.jpg`). Look at it, and write what differs into `WORLD/touches/anything.json`:
+
+    [{"fact": "house.wall_colour", "value": {"white": 0.6, "yellow": 0.3, "pink": 0.1}, "why": "seven of ten fronts"},
+     {"road": "Rua das Flores", "surface": "stones", "width": 5},
+     {"house": "41.14313,-8.61260", "floor": 3.6, "wall": "#c9d2cf", "hoods": "frame"},
+     {"plant": "Platanus × hispanica", "at": "41.1433,-8.6128", "height": 16}]
+
+Then run the same `make` again: the downloads are kept, and the touches are laid over the new build. Correct a fact before single houses, since everything of its kind follows. Say only what you saw in a photo or know from a source, and put that under `why`. Two rounds are usually enough; stop when the list no longer names anything you can see is wrong. If a guess is wrong the same way in many places, the table behind it is wrong: fix that.
+
+The spot is sent to Wikimedia for the photos; `--no-photos` leaves that out.
+
 ### Houses you can see and the tool cannot
 
 The map knows where a house stands; often only your eyes know that it has a white cornice and every other window bricked up. Say so:

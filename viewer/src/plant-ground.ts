@@ -109,6 +109,16 @@ export class PlantGround {
   holds(x: number, z: number): boolean { return this.at(x, z) >= 0; }
   height(x: number, z: number): number { return this.ring.height(x, z); }
   nearWater(x: number, z: number): number { const k = this.at(x, z); return k < 0 ? 1e6 : this.water[k]; }
+  /** Whether gravel here is a bar that a river has built, and not the shoulder of a road, which has one all along it, crushed fine, nor a path on the bank high over the water. */
+  bar(x: number, z: number): boolean {
+    const c = this.classAt(x, z);
+    if ((c !== GRAVEL && c !== BED) || this.nearWater(x, z) > 90 || this.runs(x, z) <= 0.12) return false;
+    if (c === BED) return true;
+    for (let i = 0; i < 8; i++) { const r = 2.5 + 3 * (i % 2), a = i * 0.785, k = this.classAt(x + Math.cos(a) * r, z + Math.sin(a) * r); if (k === 3 || k === 4) return false; }
+    const e = this.edge[this.at(x, z)];
+    return this.height(x, z) < this.ring.height(this.x0 + ((e % M) + 0.5) * this.cell, this.z0 + (Math.floor(e / M) + 0.5) * this.cell) + 3.6;
+  }
+
   /** How fast the water nearest here runs, metres a second. */
   runs(x: number, z: number): number {
     const k = this.at(x, z);

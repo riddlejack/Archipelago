@@ -267,6 +267,52 @@ def _paint(c: np.ndarray, rgb: np.ndarray) -> bool:
     return not (strong > 14 and 98 < hue < 200 or strong > 26 and 200 <= hue < 320) and (np.linalg.norm(_lab(rgb) - L, axis=1) < 16).mean() > 0.35
 
 
+def whole_fronts(W: list[Wall], cam: Camera, image: np.ndarray, u: dict, who: np.ndarray) -> tuple[set, np.ndarray]:
+    """The buildings whose real fronts the photo shows clean and whole, and which pixels of the photo's distances those are.
+
+    A wall has one source. Half a photo on it, with a tree printed across and a torn edge where a neighbour stood in the way, is
+    worse than none. So nearly all of a wall has to be in sight and found to lie where the map has the wall, with no leaves before
+    it, for all but a little of what is seen of the building. Such a wall then gets the photo from edge to edge."""
+    Q, c = u.get("built"), u["camera"]
+    on = np.zeros(u["near"].shape if u.get("near") is not None else u["above"].shape, bool)
+    if Q is None or u.get("walls") is None or u.get("near") is None:
+        return set(), on
+    ids, small = shown(W, cam)
+    s, h, wide, by = small.width / cam.width, *image.shape[:2], {}
+    for i in np.flatnonzero(np.bincount(ids[ids >= 0], minlength=len(W)) >= 250):
+        a = W[i]
+        away = float(np.hypot(*((a.p + a.q) / 2 - (cam.x, cam.z))))
+        grain = cam.f / away * abs(np.dot((a.p + a.q) / 2 - (cam.x, cam.z), a.n)) / away
+        if a.long < 2.5 or a.h < 5:  # of a shed there is little over the hedge and the parked cars
+            continue
+        f, at, ok = flat(image, cam, a)
+        j = np.clip((at * s).astype(int), 0, (ids.shape[1] - 1, ids.shape[0] - 1))
+        k = np.clip(at.astype(int), 0, (wide - 1, h - 1))
+        mine = ok & (ids[j[..., 1], j[..., 0]] == i)
+        X, Y = np.meshgrid((np.arange(f.shape[1]) + 0.5) / FINE, a.h + 2.5 - (np.arange(f.shape[0]) + 0.5) / FINE)
+        px, d = c.project(a.points(X.ravel(), Y.ravel()))
+        q = np.clip(px.astype(int), 0, (Q.shape[1] - 1, Q.shape[0] - 1))
+        hold = (u["walls"][q[:, 1], q[:, 0]] & (np.abs(Q[q[:, 1], q[:, 0]] * d - 1) < 0.1)).reshape(mine.shape)
+        L = _lab(f.reshape(-1, 3)).reshape(f.shape)
+        hue = np.degrees(np.arctan2(L[..., 2], L[..., 1])) % 360
+        leaf = cv2.blur(((hue > 98) & (hue < 200) & (np.hypot(L[..., 1], L[..., 2]) > 7)).astype(np.float32), (9, 9)) > 0.5
+        b = slice(3 * FINE, max(f.shape[0] - 3 * FINE, round(4.5 * FINE)))  # not the eaves, nor the cars and hedges along its foot
+        m = mine[b]
+        n = int(m.sum())
+        if n < FINE**2 or m.mean() < 0.65:  # one that a neighbour half hides has no say
+            continue
+        good = grain > KEPT and hold[b][m].mean() > 0.8 and leaf[b][m].mean() < 0.12 and (who[k[..., 1], k[..., 0]][b][m] > 0).mean() < 0.1
+        by.setdefault(a.key, []).append((i, n * d.reshape(mine.shape)[b][m].mean() ** -2, good))
+    whole = {key for key, some in by.items() if sum(v for _, v, good in some if good) > 0.7 * sum(v for _, v, _ in some)}
+    ids, _ = shown(W, c, Q.shape[1])
+    ids = np.pad(ids, ((0, max(0, Q.shape[0] - ids.shape[0])), (0, max(0, Q.shape[1] - ids.shape[1]))), constant_values=-1)[:Q.shape[0], :Q.shape[1]]
+    keep = [i for key in whole for i, _, good in by[key] if good]
+    on = np.isin(ids, keep) & (Q > 0) & (cv2.resize(who, Q.shape[::-1], interpolation=cv2.INTER_NEAREST) == 0)
+    if u.get("above") is not None:
+        on &= ~u["above"]
+    return whole, on
+
+
 def _cap(f: np.ndarray, ok: np.ndarray, sky: np.ndarray, wall: np.ndarray, head: int | None, top: int) -> np.ndarray | None:
     """The colour of the wall above its highest windows (from row `head` up; else just under its `top`), if it is clearly another
     than the wall's: a cornice, a parapet, a painted frieze."""
@@ -285,7 +331,7 @@ def _cap(f: np.ndarray, ok: np.ndarray, sky: np.ndarray, wall: np.ndarray, head:
 
 def read(w, cam: Camera, image: np.ndarray, u: dict | None = None, people: np.ndarray | None = None, sun: tuple[float, float] | None = None, old: bool = False, chart: dict | None = None) -> dict:
     """By building: `wall` and `trim` colours (linear, in plain light), its windows (_counted), a new `height`, `gone`, or `kept` where the
-    photo itself is the front for most of a wall, fire escapes and all, and nothing is to be hung before it.
+    photo itself is the front, fire escapes and all, and nothing is to be hung before it (whole_fronts, which also leaves its pixels in `u`).
     `image` is the photo with its lens's bending taken out, `cam` its camera, `u` what unfold.py made of it, `chart` how it has the colours of the ground against what they measure (dress.learn):
     a photo whose oranges were pushed pushes the oranges of its walls as well, and that much is taken off again."""
     cam = replace(cam.scaled(image.shape[1]), k1=0.0)
@@ -305,6 +351,10 @@ def read(w, cam: Camera, image: np.ndarray, u: dict | None = None, people: np.nd
         W = [replace(a, h=low, top=low) if (low := more.get(a.key, {}).get("height")) else a for a in W if not more.get(a.key, {}).get("gone")]
         if not more or not W:
             break
+    if _trusted(u) or u is not None and u.get("walls") is not None:
+        whole, u["fronts"] = whole_fronts(W, cam, image, u, who)
+    else:
+        whole = set()
     ids, small = shown(W, cam)
     seen, dark, s = [], [], small.width / wide
     light = None if sun is None or sun[0] < 3 else np.array([math.sin(math.radians(sun[1])), -math.cos(math.radians(sun[1]))]) * math.cos(math.radians(sun[0]))
@@ -357,7 +407,7 @@ def read(w, cam: Camera, image: np.ndarray, u: dict | None = None, people: np.nd
             continue
         dark.append(np.percentile(_linear(f[body]), 1, axis=0))
         facing = 0.0 if light is None else max(0.0, float(np.dot(light, a.n)))
-        seen.append(dict(key=a.key, far=grain < 7, area=float(body.sum()) / FINE**2, kept=grain > KEPT and body.sum() > .4 * FINE**2 * a.long * max(a.h - 4, 2), wall=wall, trim=_cap(f[:, c], mine[:, c], sky[:, c], wall, int(np.flatnonzero(g["mask"].any(1))[0]) if sure else None, over), facing=facing, grid=_counted(g, a) if sure else None))
+        seen.append(dict(key=a.key, far=grain < 7, area=float(body.sum()) / FINE**2, kept=a.key in whole, wall=wall, trim=_cap(f[:, c], mine[:, c], sky[:, c], wall, int(np.flatnonzero(g["mask"].any(1))[0]) if sure else None, over), facing=facing, grid=_counted(g, a) if sure else None))
     tall = {k: float(h) for (_, h, _), k in zip(w.data["footprints"], w.data["footprint_keys"])}
     for key, over in tops(w, W, cam, u).items():
         t = out.setdefault(key, {})

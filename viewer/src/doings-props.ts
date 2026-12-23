@@ -6,7 +6,7 @@ import { Kit } from './props';
 
 type V3 = [number, number, number];
 /** Whose colour a painted piece takes: its own, or the first or second colour of the one drawn, darkened by its own. */
-const OWN = 0, A = 1, B = 2;
+const OWN = 0, A = 1, B = 2, LIT = 3;
 export interface Gear { near: THREE.BufferGeometry; far: THREE.BufferGeometry; /** how far the near one reaches, and any of it at all */ reach: [number, number]; /** a ball round it, for telling whether it is in view */ mid: number; r: number; /** how far off it still throws a shadow */ cast: number }
 
 /** The kit for street furniture, with rounded edges, cloth, and parts that turn as the thing rolls along. */
@@ -24,6 +24,8 @@ class Soft extends Kit {
   dye(hex: number, rough = 0.8, metal = 0): this { return this.paint(hex, rough, metal, A); }
   dye2(hex: number, rough = 0.8, metal = 0): this { return this.paint(hex, rough, metal, B); }
   own(hex: number, rough = 0.7, metal = 0): this { return this.paint(hex, rough, metal, OWN); }
+  /** in the first colour, and alight after dark */
+  shine(hex: number): this { return this.paint(hex, 0.3, 0, LIT); }
 
   /** A box with its edges taken off. */
   soft(w: number, h: number, d: number, x: number, y: number, z: number, r = 0.01, rx = 0, ry = 0, rz = 0): this {
@@ -395,6 +397,11 @@ const stalls = {
     k.dye2(0xc8c8c8, 0.95).skin(near ? 28 : 4, 1, (u, v) => [(u - 0.5) * 2.32, 0.815 - v * 0.66, 0.622 + 0.018 * Math.sin(u * 44) * v]);
     if (near) k.own(0xd9d6cc, 0.5).box(0.26, 0.02, 0.2, 0.92, 0.83, -0.16).own(STEEL, 0.3, 0.7).turned([[0, 0.86], [0.13, 0.875], [0.13, 0.88]], 0.92, -0.16, 14).own(0xcfd2d2, 0.4).box(0.2, 0.09, 0.14, 0.92, 0.84, -0.16);
   }, 32, 260, 1.2, 1.8, 80),
+  /** hung on a cord under the roof of a stall; they shine once it is dark */
+  bulbs: () => gear((k, near) => {
+    k.own(0x1c1d1f, 0.8).bar([[-1.1, 2.24, 0.1], [-0.55, 2.17, 0.1], [0, 2.20, 0.1], [0.55, 2.17, 0.1], [1.1, 2.24, 0.1]], 0.004, 0.004, near ? 5 : 3);
+    for (const x of [-0.55, 0.55]) { k.own(0x1c1d1f, 0.6).bar([[x, 2.17, 0.1], [x, 1.97, 0.1]], 0.004, 0.004, near ? 5 : 3).turned([[0.018, 1.93], [0.018, 1.98], [0, 1.985]], x, 0.1, near ? 10 : 5); k.shine(WHITE).turned([[0, 1.852], [0.022, 1.86], [0.034, 1.885], [0.030, 1.91], [0.018, 1.935]], x, 0.1, near ? 14 : 6); }
+  }, 24, 200, 1.9, 1.3, 0),
   fruit: () => gear((k, near) => { for (let i = 0; i < 5; i++) for (const j of [0, 1]) { const [r, h] = FRUIT[(i * 3 + j * 5) % 8]; crate(k, near, (i - 2) * 0.44 - (i === 4 ? 0.02 : 0), 0.82 + (1 - j) * 0.10, -0.03 + j * 0.40, 0.42, 0.37, 0.22, i * 2 + j, r, h); } }, 17, 110, 0.95, 1.3, 17),
   greens: () => gear((k, near) => { for (let i = 0; i < 4; i++) for (const j of [0, 1]) { const x = (i - 1.5) * 0.55, z = -0.02 + j * 0.42; if ((i + j) % 2) crate(k, near, x, 0.82 + (1 - j) * 0.08, z, 0.5, 0.38, 0.2, i + j * 9, 0.055, [[0x3f7a28, 0x5a9a3a], [0xc4501e, 0xd9601f], [0x5a2a52, 0x3f1d3c]][(i + j) % 3]); else { k.own(0xa9864e, 0.95); weave(k, 0.15, 0.21, 0.10, near, 0.82, x, z); heap(k, near, 0.34, 0.34, 0.88, x, z, 0.05, i * 5 + j, [[0x6a9a35, 0x83b045], [0xe3d9b0, 0xcdbf8e], [0x9a1f1a, 0xb52b20]][(i * 2 + j) % 3], 0.07); } } }, 17, 110, 0.95, 1.3, 17),
   /** folded cloth in piles, and some hung up behind */

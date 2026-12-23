@@ -1,0 +1,154 @@
+"""Small corrections by somebody who has looked: plain files in WORLD/touches/ that are laid over every build of the world.
+
+The program guesses a whole place in minutes, and most of it holds. What it gets wrong an agent sees at a glance: the lane is cobbled,
+the houses are lime-washed, that tree fell years ago. Each such thing is a line in a JSON file, a list of any of these:
+
+    {"fact": "house.wall", "value": {"plaster": 0.8, "brick": 0.2}, "why": "six of eight fronts in the photo"}
+    {"road": "Rua das Flores", "surface": "stones", "width": 5.5}      a street by its name, or "LAT,LON" for the one nearest
+    {"house": "LAT,LON", "wall": "#c99c58", "floor": 3.2}              one house; the words are those of houses.py
+    {"plant": "Quercus robur", "at": "LAT,LON", "height": 14}          a tree
+    {"clear": "trees", "at": "LAT,LON", "within": 12}                  what grows there is taken away
+
+A correction to a fact (dossier.py lists their names) reaches everything built from it: say it there rather than house by house.
+"why" is kept for whoever comes after. What could not be understood is said back in words and does no harm.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import numpy as np
+import shapely
+
+from . import almanac, dossier
+
+KINDS = ("fact", "road", "house", "plant", "clear")
+ROAD = {**{k: k for k in ("paved", "gravel")}, "stones": "paving_stones", "earth": "dirt", "unpaved": "unpaved"}
+
+
+def read(folder: Path) -> tuple[list[dict], list[str]]:
+    """Every touch in a folder, by the name of its file; and what could not be read."""
+    out, wrong = [], []
+    for p in sorted(Path(folder).glob("*.json")):
+        try:
+            q = json.loads(p.read_text())
+        except (OSError, ValueError) as e:
+            wrong.append(f"{p.name}: {e}")
+            continue
+        for t in q if isinstance(q, list) else [q]:
+            if isinstance(t, dict) and sum(k in t for k in KINDS) == 1:
+                out.append(t)
+            else:
+                wrong.append(f"{p.name}: a touch has one of {', '.join(KINDS)}: {json.dumps(t)[:80]}")
+    return out, wrong
+
+
+def _at(w, said) -> tuple[float, float]:
+    lat, lon = (float(v) for v in (said.split(",") if isinstance(said, str) else said))
+    x, z = w.frame.xz(lat, lon)
+    return float(x), float(z)
+
+
+def _complain(w, text: str) -> None:
+    w.data.setdefault("touches_wrong", []).append(text)
+
+
+def _known(name: str) -> tuple | None:
+    """The choices a fact is told in, or none where any will do."""
+    part, _, rest = name.partition(".")
+    if part in almanac.HOMES:
+        return almanac.TABLES.get(rest, ((), None))[1]
+    if part == "road":
+        return almanac.TABLES.get(rest.partition(".")[2], ((), None))[1]
+    return None
+
+
+def correct(w) -> None:
+    """Before anything is built: facts and roads."""
+    told = {}
+    for t in w.data.get("touches") or []:
+        if name := t.get("fact"):
+            v = t.get("value")
+            choices, given = _known(name), list(v) if isinstance(v, dict) else [v]
+            if name not in w.data["dossier"] and choices is None:
+                _complain(w, f"no fact is called {name!r}")
+            elif choices and (odd := [k for k in given if k not in choices]):
+                _complain(w, f"{name}: not {', '.join(map(str, odd))}; it is one of {', '.join(choices)}")
+            else:
+                told[name] = dict(value=v, why=t.get("why", ""))
+        elif name := t.get("road"):
+            _road(w, name, t)
+    w.data["told"] = told
+    if told:
+        w.note("facts corrected", "surveyed", "whoever looked", "; ".join(f"{k}: {dossier.fact(w, k).value}" + (f" ({v['why']})" if v["why"] else "") for k, v in told.items()))
+
+
+def _road(w, name: str, t: dict) -> None:
+    done = 0
+    for scope in ("near", "mid"):
+        roads = [f for f in (w.data.get(scope) or {}).get("segment", []) if f.props.get("subtype") == "road"]
+        mine = [f for f in roads if f.name and f.name.lower() == name.lower()]
+        if not mine and roads:
+            try:
+                p = shapely.Point(*_at(w, name))
+            except ValueError:
+                p = None
+            if p is not None:
+                best = min(roads, key=lambda f: f.geom.distance(p))
+                mine = [f for f in roads if f is best or best.name and f.name == best.name] if best.geom.distance(p) < 15 else []
+        for f in mine:
+            if s := t.get("surface"):
+                if s not in ROAD:
+                    return _complain(w, f"{name}: no surface {s!r}; there are {', '.join(ROAD)}")
+                f.props["road_surface"] = [dict(value=ROAD[s], between=None)]
+            if t.get("width"):
+                f.props["width_rules"] = [dict(value=float(t["width"]), between=None)]
+            done += 1
+    if not done:
+        _complain(w, f"no road {name!r} here")
+
+
+def houses(w) -> bool:
+    """Once the houses stand: those somebody described. True if any were, and they have to be raised again."""
+    from . import houses as H
+    said = [t for t in w.data.get("touches") or [] if "house" in t]
+    if not said or not w.data.get("footprints"):
+        return False
+    for line in H.tell(w, [{k: v for k, v in t.items() if k != "why"} for t in said], "touches"):
+        _complain(w, line)
+    return bool(w.data["fronts"]["touches"])
+
+
+def green(w) -> None:
+    """Once the trees stand: what is planted and what is cleared."""
+    from . import library
+    T, held, rows = w.data["trees"], w.data.setdefault("library", []), []
+    keep = np.ones(len(T), bool)
+    for t in w.data.get("touches") or []:
+        if not ("plant" in t or "clear" in t):
+            continue
+        try:
+            x, z = _at(w, t["at"])
+        except (KeyError, ValueError):
+            _complain(w, f"where? {json.dumps(t)[:80]}")
+            continue
+        if "clear" in t:
+            keep &= np.hypot(T[:, 0] - x, T[:, 2] - z) > float(t.get("within", 5))
+            continue
+        found = library.stand_in(t["plant"])
+        if found is None:
+            _complain(w, f"no tree {t['plant']!r} in the library")
+            continue
+        ident = found[0]
+        if ident not in held:
+            held.append(ident)
+        h = float(t.get("height", 9))
+        like = T[T[:, 11] == held.index(ident)] if T.shape[1] > 11 else T[:0]
+        leaf = np.median(like[:, 6:9], 0) if len(like) else np.median(T[:, 6:9], 0) if len(T) else np.array([.06, .09, .035])
+        rows.append([x, float(w.height(x, z)[0]), z, h, float(t.get("crown", h * .6)) / 2, 0, *leaf, 0, 0, held.index(ident)])
+    n = len(T) - int(keep.sum())
+    T = T[keep]
+    w.data["trees"] = np.vstack([T, np.array(rows, np.float32)]) if rows else T
+    if n or rows:
+        w.note("trees by hand", "surveyed", "whoever looked", f"{len(rows)} planted, {n} taken away")

@@ -6,7 +6,7 @@ import { People, type PersonAt } from './people';
 import { loadKit } from './person-kit';
 import { Furniture } from './furniture';
 import { Plan } from './buildings-plan';
-import { PAVING, Roads, along, hash, type At } from './roads';
+import { ASPHALT, PAVING, Roads, along, hash, type At } from './roads';
 import { Decks } from './decks';
 import { cycleOf } from './person-gait';
 import { smooth } from './doings-cast';
@@ -22,6 +22,7 @@ import type { Trees } from './trees';
 import { BED } from './plant-ground';
 import type { Water } from './water';
 import { Doings } from './doings';
+import { castLamps } from './lamplight';
 import { Site, kept } from './doings-site';
 import { stoops } from './stoops';
 
@@ -33,6 +34,9 @@ const CAR_REACH = 420, CARS = 120, FOOT_REACH = 260, FOOT = 1000;
 const ALL = 45;
 /** walkers take their steps in two halves, one after the other */
 const HALF = DT / 2;
+
+/** Somebody who may have to make way: whether they can, and how far they are about to. */
+interface Aside { o: PersonAt; free: boolean; up: boolean; x: number; z: number; mx: number; mz: number }
 
 export class Street {
   readonly group = new THREE.Group();
@@ -116,6 +120,7 @@ export class Street {
     const kit = s.walkers.list.length || s.walkers.standing.length || doc.folk?.spots.length ? await heads : null;
     if (kit) {
       s.people = new People(sky, kit, doc.folk ? { air: doc.folk.air, kin: doc.folk.kin, cc } : undefined, doc.folk?.spots);
+      s.people.ground = (x, z) => s.ground(x, z, false);
       s.young = doc.folk?.kin[0]?.ages[0] ?? 0.1;
       s.group.add(s.people.group);
     }
@@ -140,6 +145,8 @@ export class Street {
       const l = (s.doings = new Doings(doc.folk, s.people, s.site, cc, Math.PI - (doc.sun.az * Math.PI) / 180, hour));
       s.among();
       s.group.add(l.group);
+      s.ring = doc.rings[0];
+      s.lamps();
       if (l.size) s.notes.push({ part: 'people', how: 'invented', source: 'Photocopy', detail: `${l.size} at the busiest, at ${[...new Set(doc.folk.spots.map((q) => q.do))].join(', ')}: made up, where the map and the hour suggest them` });
     }
     if (n.lamps + n.mapped) s.notes.push({ part: 'street furniture', how: 'mapped', source: 'OpenStreetMap contributors, via Overture Maps', detail: `where ${n.lamps + n.mapped} lamps, benches, stops, hydrants and the like stand; how they look is the usual for the country` });
@@ -210,8 +217,19 @@ export class Street {
   hour(ms: number): void {
     const at = new Date(ms), h = (at.getUTCHours() + at.getUTCMinutes() / 60 + this.offset + 24) % 24;
     this.doings?.hour(h);
+    this.lamps();
     // the street is begun again for every quarter of an hour the clock is moved
     if (Math.abs(((h - this.now + 36) % 24) - 12) >= 0.24) { this.now = h; this.stale = true; }
+  }
+  private ring: WorldDoc['rings'][0] | null = null;
+  private lit = 0;
+  /** The light of the lamps people have hung up over what they sell joins that of the street's, for as long as they are there. */
+  private lamps(): void {
+    if (!this.ring || !this.doings) return;
+    const own = this.doings.all.flatMap((k) => (k.here && k.party.lamp ? [k.party.lamp] : []));
+    // who is there comes and goes in one order, so that as many are the same
+    if (own.length !== this.lit) castLamps([...(this.furniture?.lights ?? []), ...own], this.ring);
+    this.lit = own.length;
   }
   private at = NaN;
   private offset = 0;
@@ -316,6 +334,7 @@ export class Street {
     this.doings?.show(camera, time, (k) => rank(k.d, k.luck) < line, out);
     let used = 0;
     const put = (x: number, z: number, yaw: number, speed: number, phase: number, seed: number, pace: number, clan?: number, blood?: boolean, child?: boolean, female?: boolean, up = false): PersonAt => {
+      this.high[used] = up;
       const o = (pool[used++] ??= { x: 0, y: 0, z: 0, yaw: 0, speed: 0, phase: 0, seed: 0 }) as PersonAt;
       o.act = undefined; o.over = 0;
       o.x = x; o.y = this.ground(x, z, up); o.z = z; o.yaw = yaw; o.speed = speed; o.phase = phase; o.seed = seed; o.pace = pace; o.clan = clan; o.nth = undefined; o.blood = blood; o.child = child; o.female = female;
@@ -332,8 +351,8 @@ export class Street {
       // some that go together are a family, the grown ones first; the rest are of an age
       const kids = w.size > 1 && hash(w.id, 95) < Math.min(0.55, this.young * 2.2) ? (w.size > 2 && hash(w.id, 96) < 0.6 ? 2 : 1) : 9;
       for (let i = 0; i < w.size; i++) {
-        // side by side in pairs, the second pair a step behind
-        const row = i >> 1, pair = w.size - row * 2 > 1, side = pair ? (i % 2 ? 0.33 : -0.33) * wide : 0, back = row * 0.95 + (pair && i % 2 ? (1 - wide) * 1.2 + hash(w.id, 93) * 0.22 : 0);
+        // side by side in pairs, the second pair a step behind; on a narrow pavement one behind the other
+        const row = i >> 1, pair = w.size - row * 2 > 1, side = pair ? (i % 2 ? 0.33 : -0.33) * wide : 0, back = wide < 1 ? i * 0.92 + hash(w.id * 5 + i, 93) * 0.16 : row * 0.95 + (pair && i % 2 ? hash(w.id, 93) * 0.22 : 0);
         const X = x - fz * side - fx * back, Z = z + fx * side - fz * back;
         if (!w.walk.deck && this.astray(X, Z)) continue;
         const o = put(X, Z, yaw, w.v, came + hash(w.id * 5 + i, 94) * 1.4, w.id * 7 + i * 131, w.pace, w.size > 1 ? w.id : undefined, kids < 9, i >= kids, kids < 9 && i < kids ? (kids > 1 ? i === 0 : hash(w.id, 97) < 0.7) : undefined, w.walk.deck);
@@ -341,5 +360,58 @@ export class Street {
         if (hill) this.climb(o, hill[Math.max(0, Math.min(hill.length - 1, Math.round(w.s)))] * w.dir);
       }
     }
+    this.apart(out, out.length - used);
+  }
+  private readonly order: Aside[] = [];
+  /** which of those on the pavement are up on a bridge */
+  private readonly high: boolean[] = [];
+  private readonly meet: number[] = [];
+  /** Nobody walks through anybody: whoever is on their way steps aside for those they meet, a little for one who does the same and
+   *  more for one who stands or is busy. How far depends only on where all are, so that it grows and goes as they pass. */
+  private apart(out: PersonAt[], from: number): void {
+    const l = this.order, SHOULDERS = 0.58, CLOSE = 0.46;
+    for (let i = 0; i < out.length; i++) {
+      const o = out[i], e = (l[i] ??= { o, free: false, up: false, x: 0, z: 0, mx: 0, mz: 0 });
+      e.o = o; e.free = i >= from; e.up = e.free && this.high[i - from]; e.x = o.x; e.z = o.z;
+    }
+    l.length = out.length;
+    l.sort((p, q) => p.x - q.x);
+    // those near enough to meet, found once
+    const near = this.meet;
+    let n = 0;
+    for (let i = 0; i < l.length; i++) for (let j = i + 1; j < l.length && l[j].x - l[i].x < 1.9; j++) {
+      const p = l[i], q = l[j];
+      if ((p.free || q.free) && Math.abs(q.z - p.z) < 1.9 && Math.abs(q.o.y - p.o.y) < 1.2) { near[n++] = i; near[n++] = j; }
+    }
+    const give = (p: Aside, q: Aside, turn: number): void => {
+      if (!p.free) return;
+      const { o } = p, dx = q.o.x - o.x, dz = q.o.z - o.z, goes = o.speed > 0.05, moves = q.o.speed > 0.05, both = q.free && goes === moves ? 0.5 : 1;
+      if (turn === 0 && goes) {
+        if (o.clan !== undefined && o.clan === q.o.clan) return;
+        // on whichever side is nearer already
+        const fx = Math.sin(o.yaw), fz = Math.cos(o.yaw), f = dx * fx + dz * fz, r = dx * fz - dz * fx, k = (SHOULDERS - Math.abs(r)) * smooth(1.45, 0.45, Math.abs(f)) * both;
+        if (k > 0) { const w = r > 0 || (r === 0 && o.seed > q.o.seed) ? -k : k; p.mx += fz * w; p.mz -= fx * w; }
+      } else if (goes || !q.free || !moves) {
+        const d = Math.hypot(dx, dz) || 1e-3, k = (CLOSE - d) * both;
+        if (k > 0) { p.mx -= (dx / d) * k; p.mz -= (dz / d) * k; }
+      }
+    };
+    // first past each other's shoulders; then whoever came too near to somebody else by it, their own company too, makes room again
+    for (let turn = 0; turn < 3; turn++) {
+      for (const p of l) p.mx = p.mz = 0;
+      for (let k = 0; k < n; k += 2) { const p = l[near[k]], q = l[near[k + 1]]; give(p, q, turn); give(q, p, turn); }
+      for (const p of l) this.aside(p, turn ? 0.25 : 0.5);
+    }
+  }
+  /** One step to the side, no further than the wall or the kerb. */
+  private aside(p: Aside, most: number): void {
+    const { o, mx, mz } = p, m = Math.hypot(mx, mz);
+    if (m < 1e-3) return;
+    const x = o.x, z = o.z, ux = mx / m, uz = mz / m, T = this.terrain, road = p.up || T.classAt(x, z) === ASPHALT;
+    const shut = (d: number): boolean => !!this.plan?.solid(x + ux * (d + 0.25), z + uz * (d + 0.25)) || (!road && T.classAt(x + ux * d, z + uz * d) === ASPHALT);
+    let far = Math.min(most, m);
+    if (shut(far)) { let h = far / 2; for (far = 0; h > 0.02; h /= 2) if (!shut(far + h)) far += h; }
+    o.x += ux * far; o.z += uz * far;
+    o.y += this.ground(o.x, o.z, p.up) - this.ground(x, z, p.up);
   }
 }

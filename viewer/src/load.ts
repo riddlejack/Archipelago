@@ -76,6 +76,8 @@ export interface WorldDoc {
     /** what stands on the roofs (photocopy/rooftops.py) */
     items?: string;
   };
+  /** what carries the bridges (photocopy/kit.py) */
+  bridges?: import('./bridges').BridgesDoc;
   trees?: { file: string; count: number; library?: import('./tree-bank').BankDoc[] };
   cliffs?: import('./cliffs').CliffsDoc;
   /** surfaces lent by the library (materials.ts): `steep` is the slope that the full swing of a tilt stands for */
