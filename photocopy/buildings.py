@@ -1024,6 +1024,21 @@ def _footprints(w) -> list[tuple[dict, object, bool]]:
     return jobs
 
 
+def _without(found: list, said: dict) -> tuple[list, list]:
+    """The buildings without those that somebody says are not there, and the ones of these that a thing stands in the place of. The map draws some
+    buildings in parts, and then it is the parts that are named: they go, and the whole of it with them if they were the better half of its ground."""
+    out, under = [], []
+    for p, poly, *rest in found:
+        own, parts = said.get(p["id"], {}), p.get("parts") or []
+        lost = [(said[q["id"]], g.area) for q, g in parts if said.get(q.get("id"), {}).get("gone")]
+        if own.get("gone") or lost and sum(a for _, a in lost) > .5 * sum(g.area for _, g in parts):
+            if own.get("thing") or any(t.get("thing") for t, _ in lost):
+                under.append((p, poly, *rest))
+        else:
+            out.append(({**p, "parts": [(q, g) for q, g in parts if not said.get(q.get("id"), {}).get("gone")]} if lost else p, poly, *rest))
+    return out, under
+
+
 def _apart(w, raw, marks) -> list[tuple[dict, object, bool]]:
     """Buildings the map draws in parts, taken apart. Landmarks stay whole, and so does all that the laser has measured."""
     from . import landmarks
@@ -1209,8 +1224,8 @@ def raise_all(w, log) -> None:
     # a map is right to half a metre, and a photo shows better how a house stands to its neighbours
     found = told_of.placed(found, said)
     before = once.rows(w, found, said)
-    under = [q for q in found if said.get(q[0]["id"], {}).get("thing")]
-    found = [q for q in found if not said.get(q[0]["id"], {}).get("gone")] + before
+    found, under = _without(found, said)
+    found += before
     if before:
         w.note("houses before the towers", "invented", "", f"{len(before)} old houses on the lots of what was built after the photo, as high as the row they stand in")
     for p, poly, near in _apart(w, *skyline.sort(w, found, landmarks.know(w, found))):
