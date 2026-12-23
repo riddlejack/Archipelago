@@ -144,6 +144,12 @@ def obelisk(j, M, look, rng):
     o.moulding(M, q, [(0.0, g + p * 0.20), (s * 0.18, g + p * 0.20), (s * 0.18, g + p * 0.26), (0, g + p * 0.31)], True)
     o.moulding(M, q, [(0, g + p * 0.78), (s * 0.12, g + p * 0.80), (s * 0.3, g + p * 0.86), (s * 0.3, g + p * 0.92), (-b * 0.5, g + p * 0.94)], True)
     o.slab(M, o.square(c, d, s * 1.15), g + p * 0.9, g + p, TRIM)
+    lift = s * 0.45 if j.near and H > 12 else 0.0  # a great one does not touch its plinth: it rests on four bronze feet
+    if lift:
+        for q in o.square(c, d, s * 0.82):
+            o.lathe(M, tuple(q), [(0, g + p), (s * 0.24, g + p), (s * 0.3, g + p + lift * 0.4), (s * 0.24, g + p + lift), (0, g + p + lift)], 10, GILT, crease=0.9)
+        M.box(c, d, (s * 0.5, s * 0.5), g + p, g + p + lift, IRON)
+        p += lift
     top, tip = g + H * 0.915, g + H * 0.985
     lo, hi = o.square(c, d, s), o.square(c, d, s * 0.68)
     for i in range(4):
