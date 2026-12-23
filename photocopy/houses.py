@@ -23,15 +23,16 @@ import shapely
 from . import facades as fa
 
 ROUND = {"plain": fa.NONE, "frame": fa.FRAME, "lintel": fa.LINTEL, "hood": fa.HOOD, "peak": fa.HOOD}
+PAINT = {"black": 1, "rust": 2, "trim": 3}
 HEADS = {"flat": 0, "curved": 1, "round": 2}
 WORDS = {
     "house": "which: the start of its key, or LAT,LON", "family": "its kind, one of facades.FAMILIES", "height": "metres from the pavement to the top of the wall, cornice and all",
     "floor": "metres from one floor to the next", "ground": "metres from the pavement to the first floor above it", "bay": "metres from the middle of one window to the next",
     "window": "[width, height, foot above the floor], metres", "heads": "flat, curved or round", "panes": "[across, up]", "hoods": "what is round a window: plain, frame, lintel, hood or peak",
     "wall": "colour, #rrggbb, as it is in plain daylight", "trim": "of the stone or iron round windows and doors", "sash": "of the window frames", "door": "of doors and shutters", "laid": "a wall material of the library, e.g. brick-buff-face",
-    "cornice": "[how far it stands out, how tall], metres; 0 out: a bare strip of wall over the windows", "top": "colour of the cornice or that strip", "brackets": "true or false", "pediment": "arch: a round gable on the cornice",
+    "cornice": "[how far it stands out, how tall], metres; 0 out: a bare strip of wall over the windows", "top": "colour of the cornice or that strip; a strip is brick where the colour is a brick's, render where it is a gray", "brackets": "true or false", "pediment": "arch: a round gable on the cornice",
     "blind": "every how many windows one is bricked up", "stripes": "string courses of darker brick: true", "belts": "darker courses at the feet and heads of the windows: true", "frieze": "metres of smooth band right over the top windows, in the trim's colour", "arched": "which floor has round heads, counted from the top", "band": "0 to 1, how strong the line between floors is",
-    "stairhead": "false: no box or tank stands on the roof", "escape": "a fire escape on the front: true or false", "shop": "true or false", "stoop": "steps up to the door: true or false", "units": "0 to 1, windows with an air conditioner", "gone": "true: it does not stand there",
+    "stairhead": "false: no box or tank stands on the roof", "escape": "a fire escape on the front: true or false, or true with its paint: black, rust or trim", "shop": "true or false", "stoop": "steps up to the door: true or false", "units": "0 to 1, windows with an air conditioner", "gone": "true: it does not stand there",
 }
 
 
@@ -39,7 +40,7 @@ def find(w, name: str) -> str | None:
     """The key of the house somebody means."""
     keys = w.data["footprint_keys"] + list(w.data.get("lots") or {})
     if some := [k for k in keys if k.startswith(name)]:
-        return some[0]
+        return some[0] if "/" in name else some[0].split("/")[0]  # not one of the row that once.py stood on its lot, but the lot
     try:
         lat, lon = (float(v) for v in str(name).split(","))
     except ValueError:
@@ -90,7 +91,8 @@ def dressed(t: dict | None, f: fa.Family) -> fa.Family:
             n[field] = q[word]
     for word, field in (("escape", "escape"), ("shop", "shops"), ("stoop", "stoop")):
         if word in q:
-            n[field] = float(q[word])
+            n[field] = float(bool(q[word]))
+    n["iron"] = PAINT.get(q.get("escape"), 0)
     if "window" in q:
         n.update(zip(("ww", "wh", "sill"), q["window"]))
     if "panes" in q:

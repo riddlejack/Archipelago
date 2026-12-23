@@ -27,6 +27,8 @@ export interface Facts {
   crown: number[]; blind: number; arched: number;
   /** hoods cut to a low peak; dark courses at the feet and heads of the windows; the metres of smooth band over the top row */
   peaked: boolean; belts: boolean; frieze: number;
+  /** the paint of its fire escape: 1 black, 2 rust, 3 as the trim; string courses and arches of darker brick */
+  iron: number; striped: boolean;
 }
 
 export function readFacts(F: Float32Array, stride: number, b: number): Facts {
@@ -38,7 +40,7 @@ export function readFacts(F: Float32Array, stride: number, b: number): Facts {
     out, tall: (Math.floor(c / 100) % 1000) / 100, brackets: c >= 100000,
     rhythm: stride > 40 ? at(40) % 8 : 0, proud: stride > 40 ? at(41) : 0, slab: stride > 40 ? at(42) : 0, balconies: stride > 40 ? Math.round(at(49)) : 0,
     crown: told && at(52) >= 0 ? [at(52), at(53), at(54)] : [at(8), at(9), at(10)], blind: say % 8, arched: (say >> 4) & 7,
-    peaked: ((say >> 7) & 1) > 0, belts: ((say >> 8) & 1) > 0, frieze: (say >> 9) / 10,
+    peaked: ((say >> 7) & 1) > 0, belts: ((say >> 8) & 1) > 0, frieze: ((say >> 9) & 15) / 10, iron: (say >> 13) & 3, striped: ((say >> 3) & 1) > 0,
   };
 }
 

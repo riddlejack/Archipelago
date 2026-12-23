@@ -11,6 +11,7 @@ import math
 
 import numpy as np
 import shapely
+from scipy import ndimage
 
 from . import buildings as B
 from . import classical
@@ -223,17 +224,18 @@ def from_laser(j, look, rng) -> list[Mass]:
     side0 = math.sqrt(j.poly.area)
     body = np.percentile(y, 70)
     out, keep = [], np.ones(len(y), bool)
-    hi = y > max(np.percentile(y, 60) + 4.0, j.ground + 9)
-    if 4 <= hi.sum() < 0.4 * len(y) and look.tower:
-        from scipy import ndimage
-        iu, iz = np.floor((x - x.min()) / cell).astype(int), np.floor((z - z.min()) / cell).astype(int)
+    c, s = math.cos(ang), math.sin(ang)
+    u, v = x * c + z * s, -x * s + z * c
+    iu, iz = np.floor((x - x.min()) / cell).astype(int), np.floor((z - z.min()) / cell).astype(int)
+    found, over = [], max(np.percentile(y, 60) + 4.0, j.ground + 9)
+    for over in (over, over + 0.35 * max(y.max() - over, 0)) if look.tower else ():  # the second where a steep nave reaches as high as the first
+        hi = y > over
+        if found or not 4 <= hi.sum() < 0.4 * len(y):
+            continue
         g = np.zeros((iz.max() + 1, iu.max() + 1), bool)
         g[iz[hi], iu[hi]] = True
         lab, n = ndimage.label(g, np.ones((3, 3)))
         at = lab[iz, iu]
-        c, s = math.cos(ang), math.sin(ang)
-        u, v = x * c + z * s, -x * s + z * c
-        found = []
         for i in range(1, n + 1):
             m = hi & (at == i)
             a = m.sum() * cell * cell
@@ -246,6 +248,7 @@ def from_laser(j, look, rng) -> list[Mass]:
             if max(du, dv) > 14 or max(du, dv) / min(du, dv) > 2.0 or tall < 0.7 * min(du, dv) or tall < 4.5:
                 continue
             found.append((tall, m, (u0, v0, u1, v1)))
+    if found:
         for tall, m, (u0, v0, u1, v1) in sorted(found, key=lambda t: -t[0])[:2]:
             q = y[m]
             size = max(math.sqrt((u1 - u0) * (v1 - v0)), 2.6)
@@ -294,7 +297,8 @@ def from_laser(j, look, rng) -> list[Mass]:
 
 def raise_church(j, M, look, rng):
     parts = j.tags.get("parts")
-    if j.laser is not None and len(j.laser[2]) >= 10:
+    drawn = sum(q.get("roof_shape") not in (None, "flat", "gabled", "hipped", "skillion") for q, _ in parts or [])  # somebody has mapped its domes and spires one by one
+    if j.laser is not None and len(j.laser[2]) >= 10 and drawn < 2:
         A, measured = from_laser(j, look, rng), True
     elif parts:
         A, measured = ms.from_parts(j, parts, j.height), False

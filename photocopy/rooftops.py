@@ -142,7 +142,7 @@ def _head(j, M, poly, under, top, rng, work, d):
     f, side, high = j.family, math.sqrt(poly.area), top - under
     c = poly.centroid
     old = j.where in ("nyc", "us_east", "sf")
-    if (f.tank or old and j.height > 15) and 1.9 < side < 6.0 and high > 3.2 and rng.random() < (.85 if side < 4.4 else .5):
+    if (f.tank or old and j.height > 20) and 1.9 < side < 6.0 and high > 3.2 and rng.random() < (.85 if side < 4.4 else .5):
         _tank(M, (c.x, c.y), under, max(top, under + 5.4), float(np.clip(side / 2, 1.5, 2.1)), rng)
         return
     if side < 2.2 and high > 3.5:  # a flue

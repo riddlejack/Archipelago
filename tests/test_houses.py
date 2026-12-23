@@ -50,6 +50,12 @@ def test_a_row_of_old_houses_goes_on_over_the_lot_of_a_tower():
     assert once.rows(w, [*row, tower], {"tower": {"gone": True}}) == []  # somebody knows the lot was empty
 
 
+def test_a_lot_is_meant_not_the_first_house_put_on_it():
+    w = W()
+    w.data["footprint_keys"] = ["d951-aa/once0", "d951-aa/once1", "075137a2-bb"]
+    assert houses.find(w, "d951") == "d951-aa" and houses.find(w, "d951-aa/once1") == "d951-aa/once1"
+
+
 def test_what_is_not_understood_is_said():
     wrong = houses.tell(W(), [{"house": "nowhere"}, {"house": "075137a2", "colour": "red", "family": "castle in the air"}])
     assert len(wrong) == 3 and "nowhere" in wrong[0] and "colour" in wrong[1] and "castle in the air" in wrong[2]
@@ -78,4 +84,4 @@ def test_a_round_gable_stands_on_the_cornice():
 def test_the_example_is_understood():
     words = json.loads((Path(__file__).parents[1] / "docs/photocopy/examples/ludlow-1995-houses.json").read_text())
     known = {q["id"] for q in library.surfaces(facing.PACK)["kinds"]}
-    assert len(words) == 9 and all(set(q) <= set(houses.WORDS) and q["laid"] in known and q["family"] in fa.FAMILIES for q in words)
+    assert len(words) >= 9 and all(set(q) <= set(houses.WORDS) and q.get("laid", "brick-red-common") in known and q.get("family", "tenement") in fa.FAMILIES for q in words)

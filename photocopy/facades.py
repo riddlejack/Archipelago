@@ -67,6 +67,7 @@ class Family:
     balconies: float = 0.0  # chance
     stoop: float = 0.0
     escape: float = 0.0  # fire escapes
+    iron: int = 0  # and their paint, where somebody has seen it: 1 black, 2 rust, 3 as the trim
     ac: float = 0.0  # window units, by window
     garage: float = 0.0
     chimney: float = 0.0
