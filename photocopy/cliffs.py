@@ -516,7 +516,7 @@ def _unit(a: np.ndarray) -> np.ndarray:
 
 
 # how much of a wall of each kind stands in courses, whatever the land behind it says: lava lies in flows, and lime and sand were laid down in beds
-COURSES = dict(basalt=.55, sandstone=.55, limestone=.5, karst=.3, tuff=.4, conglomerate=.35, chalk=.3)
+COURSES = dict(turbidite=.5, basalt=.55, sandstone=.55, limestone=.5, karst=.3, tuff=.4, conglomerate=.35, chalk=.3)
 
 
 class Rock:
@@ -1157,6 +1157,9 @@ def _steps(w, first: np.ndarray, x: np.ndarray, z: np.ndarray, far: np.ndarray, 
         if (area / v**2).sum() * 1.9 < MOST:
             break
         k *= 1.1
+    for q in w.data.get("rounds") or []:  # a stack stands against the sky, and each ledge of it is a step in its outline
+        near = np.hypot(x - q["x"], z - q["z"]) < q["reach"] + np.where(first, 24, 64) * 1.42
+        v = np.where(near, np.minimum(v, np.maximum(far * .0012, .5)), v)
     return v
 
 
