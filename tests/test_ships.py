@@ -94,3 +94,13 @@ def test_parts_the_map_has_become_guns_funnels_and_masts():
     assert len(muzzles) > 60  # three barrels reach out before the turret
     assert P[:, 1].max() > 33 and warship.SOOT in M.C  # a mast with its pole, and a funnel black at the top
     assert len(M.T) + 12 * len(M.members) < 130000
+
+
+def test_what_stands_in_for_a_ship_does_not_show_through_her_sides():
+    for name, long, broad in (("HMS Belfast", 187, 21), ("HMS Cavalier", 111, 10.9), ("USS Iowa", 270, 33)):
+        M, g = raised(name, long, broad, False, 0.0)
+        low = ships.core(dict(name=name), g)
+        P, T = np.array(M.P), np.array(M.T)
+        hull = P[(P[:, 1] > .7) & (P[:, 1] < 1.1)][:, [0, 2]]  # the top of the black band, all round her
+        assert low.area > .3 * g.area and not shapely.contains_xy(low, hull[:, 0], hull[:, 1]).any(), name
+    assert ships.core(dict(name="MV Example"), outline(80, 12)).equals(outline(80, 12).buffer(-2.5))

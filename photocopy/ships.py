@@ -54,6 +54,13 @@ def water_at(w, poly) -> float:
     return float(np.ravel(w.height(np.array([c.x]), np.array([c.y])))[0])
 
 
+def core(p: dict, poly):
+    """The part of a ship's outline that a low block may fill, as something for trees and traffic to keep away from, and not show through her sides."""
+    name = str(p.get("name") or (p.get("names") or {}).get("primary") or "")
+    within = warship.core(name, poly) if WAR.search(name) or NAVAL.search(name) else None
+    return poly.buffer(-2.5) if within is None else within
+
+
 def _plain(colour: str) -> str:
     """Ship's paint is hardly a colour at all. What a map says of it is often one picked by eye against a blue sky."""
     c = np.array([int(colour[k:k + 2], 16) for k in (1, 3, 5)], float)

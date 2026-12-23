@@ -318,7 +318,7 @@ class Ship:
         hue = blend(self.paint.at(*c), DARK, .12)
         t = np.arange(9) * TAU / 8 + TAU / 16
         inner, outer = ([c + a * math.cos(v) * q + b * math.sin(v) * q for v in t] for q in (r, r * 1.35))
-        self.put([p + n * .012 for p in inner[:-1]], n, GLASS, K.PANE)
+        self.put([p + n * .012 for p in inner[:-1]], n, GLASS, K.PANE, 5.0)
         for i in range(8):
             self.put([inner[i] + n * .035, inner[i + 1] + n * .035, outer[i + 1] + n * .012, outer[i] + n * .012], n, hue)
         brow = [c + a * math.cos(v) * r * 1.6 + b * math.sin(v) * r * 1.6 for v in np.linspace(.18 * math.pi, .82 * math.pi, 4)]
@@ -475,7 +475,7 @@ class Ship:
             q = [(x - l * .02, z - w * .32), (x + l * .24, z - w * .26), (x + l * .24, z + w * .26), (x - l * .02, z + w * .32)]
             self.block(q, y + h * .9, y + h * 1.62, "#a9b0b0", "#8d9494")
             for s in (-1, 1):
-                self.put([(x + l * .01, y + h * 1.2, z + s * (w * .318 + .02)), (x + l * .21, y + h * 1.2, z + s * (w * .27 + .02)), (x + l * .21, y + h * 1.5, z + s * (w * .27 + .02)), (x + l * .01, y + h * 1.5, z + s * (w * .318 + .02))], (0, 0, s), GLASS, K.PANE)
+                self.put([(x + l * .01, y + h * 1.2, z + s * (w * .318 + .02)), (x + l * .21, y + h * 1.2, z + s * (w * .27 + .02)), (x + l * .21, y + h * 1.5, z + s * (w * .27 + .02)), (x + l * .01, y + h * 1.5, z + s * (w * .318 + .02))], (0, 0, s), GLASS, K.PANE, 5.0)
             self.block([(x - l * .42, z - w * .3), (x - l * .1, z - w * .4), (x - l * .1, z + w * .4), (x - l * .42, z + w * .3)], y + h * .85, y + h * 1.18, CANVAS, CANVAS)
         if davits and self.near:
             for t in (-.33, .33):
@@ -836,7 +836,7 @@ class Ship:
                         self.bar((X + .4, v + u - .3, s), (X + .4, v + u + .3, s), .035, None, K.ROD, hue)
                 self.box((x + .1, v - .1, 0), (.4, .9, .35), hue, None)
 
-    def chain(self, p, q, w=.3, sag=0.0, colour="#8d8f8c"):
+    def chain(self, p, q, w=.3, sag=0.0, colour="#747673"):
         """A mooring cable, link by link: one flat, the next upright."""
         p, q = np.asarray(p, float), np.asarray(q, float)
         l = float(np.linalg.norm(q - p))
@@ -933,7 +933,7 @@ class Ship:
             k = max(1, round((u1 - u0) / .95))
             for j in range(k):
                 v0, v1 = u0 + (u1 - u0) * j / k + .05, u0 + (u1 - u0) * (j + 1) / k - .05
-                self.put([P(v0, lo, .025), P(v1, lo, .025), P(v1, hi, .025), P(v0, hi, .025)], n, GLASS, K.PANE)
+                self.put([P(v0, lo, .025), P(v1, lo, .025), P(v1, hi, .025), P(v0, hi, .025)], n, GLASS, K.PANE, 5.0)
             if self.near:
                 self.put([P(u0 - .1, hi + .1, 0), P(u1 + .1, hi + .1, 0), P(u1 + .1, hi + .06, .22), P(u0 - .1, hi + .06, .22)], (0, 1, 0), hue)
 
@@ -1334,6 +1334,24 @@ def _brow(S: Ship, h: Hull, x: float, side: int, out: float, y1: float) -> None:
             S.bar(P(0, s * w, .6), P(1, s * w, .6), .03, None, K.ROD, f)
 
 
+def _dolphin(S: Ship, x: float, z: float, l=6.4, w=5.6, top=6.6) -> None:
+    """A stage of black piles in the river, braced, for a ship to lie against."""
+    tar = "#2a2724"
+    legs = [(x + l / 2 * a, z + w / 2 * b) for a in (-1, -.33, .33, 1) for b in (-1, 1)]
+    for a, b in legs:
+        S.bar((a, -4.0, b), (a, top, b), .42, .42, K.BAR, tar)
+    for v in (1.4, 3.9, top) if S.near else ():
+        for b in (-1, 1):
+            S.bar((x - l / 2 - .3, v, z + b * (w / 2 + .3)), (x + l / 2 + .3, v, z + b * (w / 2 + .3)), .2, .36, K.BAR, tar)
+        for a in (-1, -.33, .33, 1):
+            S.bar((x + a * l / 2, v, z - w / 2 - .3), (x + a * l / 2, v, z + w / 2 + .3), .2, .36, K.BAR, tar)
+    for b in (-1, 1):
+        for a, c in ((-1, 1), (1, -1)) if S.near else ():
+            S.bar((x + a * l / 2, 1.4, z + b * (w / 2 + .42)), (x + c * l / 2, top - .3, z + b * (w / 2 + .42)), .14, .3, K.BAR, tar)
+    for k in range(int(w / .3) if S.near else 0):
+        S.bar((x - l / 2 - .3, top + .22, z - w / 2 + .15 + k * .3), (x + l / 2 + .3, top + .22, z - w / 2 + .15 + k * .3), .27, .07, K.PLANK, "#5b5348")
+
+
 def belfast(S: Ship, h: Hull) -> None:
     """HMS Belfast as she lies above Tower Bridge. Distances from her stern after the open map's outline of each part; decks, guns and masts after photographs."""
     f = h.L / 187.0
@@ -1431,11 +1449,13 @@ def belfast(S: Ship, h: Hull) -> None:
         for k, c in enumerate("BELFAST"):
             q, n = h.where(X(11.0) + s * .56 * (k - 3), 4.5, s)
             _figure(S, q + n * .04, n, c, .60, "#a5303a")
-        S.chain((X(184.2), y(X(184)) - .5, s * 1.5), (X(193 if s > 0 else 190), -.4, s * 13), .34, .5)
-        S.chain((X(178.0), y(X(178)) - .6, s * (h.edge(X(178)) + .1)), (X(186), -.4, s * 17), .30, .5)
-        S.chain((X(3.0), y(3) + .2, s * (h.edge(3.0) + .05)), (X(-9), -.4, s * 9), .34, .4)
-        S.chain((X(17.0), y(17) + .2, s * (h.edge(X(17.0)) + .05)), (X(8), -.4, s * 16.0), .30, .4)
-    _brow(S, h, X(85), -1, 24.0, 6.4)
+        S.chain((X(184.2), y(X(184)) - .5, s * 1.5), (X(193 if s > 0 else 190), -.4, s * 13), .25, .5)
+        S.chain((X(178.0), y(X(178)) - .6, s * (h.edge(X(178)) + .1)), (X(186), -.4, s * 17), .23, .5)
+        S.chain((X(3.0), y(3) + .2, s * (h.edge(3.0) + .05)), (X(-9), -.4, s * 9), .25, .4)
+        S.chain((X(24.0), y(24) + .2, s * (h.edge(X(24.0)) + .05)), (X(16 if s > 0 else 30), -.4, s * 17.0), .23, .4)
+    _brow(S, h, X(15.0), -1, 24.0, .75)  # down to the footbridge from the south bank, which the map has
+    for x in (66.6, 134.8):  # and the two timber dolphins that hold her off it
+        _dolphin(S, X(x), -14.3)
 
 
 def gunship(S: Ship, h: Hull, sort: str, stars: bool) -> None:
@@ -1707,7 +1727,7 @@ def mapped(S: Ship, h: Hull, parts) -> None:
 # -------------------------------------------------------------------------------------------------- which ship, and where
 
 # HMS Belfast's paint, by eye from photographs: Admiralty disruptive camouflage, as she wore it in 1944 and wears it again
-LIGHT, SEA, STEEL, DEEP, WARM, MID = "#a8abaf", "#9db2ab", "#576d7b", "#4c5461", "#68686d", "#828d9a"
+LIGHT, SEA, STEEL, DEEP, WARM, MID = "#a0a3a7", "#a1aca7", "#5b6872", "#4c535e", "#68686c", "#828b95"
 # its fields, on either side: metres forward from the stern and over the water, one laid over another
 STARBOARD = [
     (MID, [(50, 5.7), (57, 5.6), (62, 2.0), (54, 3.4)]), (SEA, [(41, .9), (52, 3.4), (58, .9)]),
@@ -1718,19 +1738,22 @@ STARBOARD = [
     (STEEL, [(155, -2), (158.5, 2), (161, 5), (161, 6.6), (165, 13), (192, 13), (192, -2)]), (LIGHT, [(152.8, 9.4), (164.5, 9.4), (164.5, 14), (142, 14), (142, 11.1), (152.8, 11.1)]),
     (SEA, [(112.5, 8.2), (112.5, 34), (142, 34), (142, 12), (136, 8.2)]), (LIGHT, [(112.5, 8.2), (120, 8.2), (125, 13.6), (119.4, 19.4), (112.5, 19.4)]),
     (DEEP, [(100, 8.0), (112.5, 8.0), (108, 12.4), (101.6, 12.4)]), (DEEP, [(90, 12.2), (103, 12.2), (103, 27), (90, 27)]), (MID, [(76, 7.8), (90, 7.8), (87, 12.4), (74, 12.4)]),
-    (DEEP, [(36, 5.0), (61, 5.0), (61, 10.4), (50, 10.4), (46.8, 8), (36, 8)]), (SEA, [(47, 10.4), (63, 10.4), (63, 20), (47, 20)]),
+    (DEEP, [(36, 5.45), (61, 5.45), (61, 10.4), (50, 10.4), (46.8, 8), (36, 8)]), (SEA, [(47, 10.4), (63, 10.4), (63, 20), (47, 20)]),
     (SEA, [(36, 8), (41.6, 8), (40.4, 12.6), (36, 12.6)]), (DEEP, [(41.6, 8), (47.5, 8), (47.5, 12.6), (40.4, 12.6)]),
 ]
 PORT = [
     (MID, [(-2, -2), (-2, 6), (57, 6), (66, -2)]), (LIGHT, [(56, 8.4), (64, -2), (100, -2), (104, 8.4)]),
     (WARM, [(100, 3.0), (118, 5.2), (128, 6.2), (136, 4.8), (146, 2.9), (150, 3.5), (143, 6.6), (134, 9.6), (118, 9.6), (104, 8.4)]), (LIGHT, [(100, 9.4), (124, 9.4), (130, 6.4), (112, 5.2)]),
-    ("#a4b1a9", [(141, -2), (143, 5.0), (150, 7.4), (166, 7.2), (171, 6), (174, 3), (172, -2)]),
+    ("#a5aea8", [(141, -2), (143, 5.0), (150, 7.4), (166, 7.2), (171, 6), (174, 3), (172, -2)]),
     (WARM, [(112, 1.15), (163, 1.15), (160, 1.65), (112, 1.7)]), (MID, [(120, 2.2), (157, 2.25), (154, 2.85), (120, 2.8)]),
     (STEEL, [(171, -2), (173.5, 3), (171, 6), (166, 7.2), (150, 7.5), (139, 8.6), (137, 13), (192, 13), (192, -2)]), (LIGHT, [(152.8, 9.4), (164.5, 9.4), (164.5, 14), (142, 14), (142, 11.1), (152.8, 11.1)]),
     (DEEP, [(112, 8.0), (152.6, 8.0), (152.6, 11), (146, 13.8), (112, 13.8)]), (SEA, [(112, 13.8), (112, 34), (143.6, 34), (143.6, 13.8)]), (LIGHT, [(112, 13.8), (123, 13.8), (119, 19.4), (112, 19.4)]),
-    (DEEP, [(143.4, 11), (149, 11), (147, 15.6), (143.4, 15.6)]), (DEEP, [(76, 7.6), (93, 7.6), (90, 10.4), (79, 10.4)]), ("#5b8296", [(63, 12.2), (77, 12.2), (77, 26), (63, 26)]),
-    (SEA, [(47, 10.4), (63, 10.4), (63, 20), (47, 20)]), (DEEP, [(36, 5.0), (46.8, 5.0), (46.8, 8), (36, 8)]),
+    (DEEP, [(143.4, 11), (149, 11), (147, 15.6), (143.4, 15.6)]), (DEEP, [(76, 7.6), (93, 7.6), (90, 10.4), (79, 10.4)]), ("#637c89", [(63, 12.2), (77, 12.2), (77, 26), (63, 26)]),
+    (SEA, [(47, 10.4), (63, 10.4), (63, 20), (47, 20)]), (DEEP, [(36, 5.45), (46.8, 5.45), (46.8, 8), (36, 8)]),
 ]
+
+
+BEAM = dict(destroyer=8.8, cruiser=8.6, battleship=6.4, carrier=7.4)  # how many times as long as broad on the water
 
 
 def kind(name: str, long: float, wide: float) -> str | None:
@@ -1788,6 +1811,22 @@ def lie(poly, parts=()) -> tuple[np.ndarray, np.ndarray, float, float]:
     return o + a * s.min(), a, float(np.ptp(s)), float(np.quantile(W, .95))
 
 
+def core(name: str, poly):
+    """What of an outline the hull is sure to cover from the water to a man's height over it, or none if this is no ship for this file."""
+    stern, a, L, B = lie(poly)
+    if (what := kind(name, L, B)) is None:
+        return None
+    if what == "submarine":
+        half = lambda t: min(B, L / 9) * .28 * max(1 - (2 * t - 1) ** 2, 0)
+    else:
+        h = Hull(L, 19.3 if what == "belfast" else min(B, L / BEAM[what]), [(0, .04 * L), (1, .05 * L)])
+        half = lambda t: float(h._line(t)) * h.B / 2 - .7
+    T = np.linspace(.04, .94, 30)
+    d = np.array([-a[1], a[0]])
+    e = [(stern + a * (.012 + .943 * t) * L, max(half(t), .15)) for t in T]  # the water line is shorter than the deck by what hangs over at either end
+    return shapely.Polygon([c + d * w for c, w in e] + [c - d * w for c, w in e[::-1]])
+
+
 def raise_warship(s: dict, name: str, near: bool | None = None) -> K.Kit | None:
     """One warship in a kit of its own, or none if this is no ship for this file. `s`: as ships.raise_ship has it."""
     poly = s["g"]
@@ -1806,7 +1845,7 @@ def raise_warship(s: dict, name: str, near: bool | None = None) -> K.Kit | None:
         S = Ship(H, stern, a, s["at"], Paint(LIGHT, fit(PORT), fit(STARBOARD)), near)
         h = Hull(L, 19.3, [(0, 7.5), (.33, 7.7), (.6, 7.9), (.8, 8.6), (.92, 9.6), (1, 10.5)], 61.0 * f, [(0, 5.7), (.15, 5.35), (.33, 5.25), (.6, 5.35), (.8, 6.1), (1, 7.8)], rake=4.6, bulge=.85, knuckle=True)
         S.deck = "#59625f"
-        skin(S, h, "#8f8370")
+        skin(S, h, "#847863")
         belfast(S, h)
         return H
     from .ships import _plain
@@ -1820,7 +1859,7 @@ def raise_warship(s: dict, name: str, near: bool | None = None) -> K.Kit | None:
     S = Ship(H, stern, a, s["at"], Paint(paint), near, seed)
     d = np.array([-a[1], a[0]])
     own = lambda g: shapely.Polygon([((np.asarray(p[:2]) - stern) @ a, (np.asarray(p[:2]) - stern) @ d) for p in g.exterior.coords])
-    beam = min(B, L / {"destroyer": 8.8, "cruiser": 8.6, "battleship": 6.4, "carrier": 7.4}[what])
+    beam = min(B, L / BEAM[what])
     free = {"destroyer": .042, "cruiser": .038, "battleship": .031, "carrier": .036}[what] * L
     sheer = [(0, free * .85), (.3, free * .84), (.55, free * .95), (.8, free * 1.18), (1, free * 1.55)]
     step = None
