@@ -3,7 +3,7 @@
 // worked out per pixel. photocopy/buildings.py writes the tables and says what each number is.
 import * as THREE from 'three/webgpu';
 import {
-  Fn, If, abs, attribute, cameraPosition, clamp, dot, float, floor, fract, fwidth, int, ivec2, length, max, min, mix, mod, normalize, oneMinus, positionWorld, property, select, sin,
+  Fn, If, abs, attribute, cameraPosition, clamp, dot, float, floor, fract, fwidth, int, ivec2, length, max, min, mix, mod, normalize, oneMinus, positionWorld, pow, property, select, sin,
   smoothstep, sqrt, step, texture, textureLoad, transformNormalToView, varying, vec2, vec3, vec4,
 } from './nodes';
 import { solid } from './casters';
@@ -773,7 +773,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
       if (lent) If(laid.greaterThan(0.5).and(kind.lessThan(2.5)), () => {
         const a = rec(15).toVar(), b = rec(16).toVar(), sun = sky.sunDir, w = ways(p, n, wallA.xy);
         const q = facing(lent, { layer: a.z, metres: a.w, depth: b.x, level: b.y, grit: b.z, gritMetres: b.w }, wallA.xy.add(vec2(floor(seed.mul(64)).mul(0.731), 0)), vec3(dot(sun, w.along), dot(sun, w.down).negate(), dot(sun, n)));
-        col.mulAssign(q.tint);
+        col.mulAssign(pow(max(q.tint, vec3(0.02)), vec3(mix(float(1), float(1.75), step(rec(17).y, -0.01))))); // the great old fronts were faced from many quarries, and patched
         rough.assign(min(q.rough, shine));
         N0.assign(normalize(mix(n, N0, flat.mul(0.5)).sub(w.along.mul(q.slope.x)).add(w.down.mul(q.slope.y))));
         ao.mulAssign(q.open);
