@@ -21,7 +21,8 @@ export interface Surface {
   sizes: { metres: number; depth: number; level?: number; files: { colour: string; relief: string } }[];
 }
 
-const SIDE = 1024;
+/** pixels along one */
+export const SIDE = 1024;
 
 /** The two arrays, and what each layer is. A layer is one size of one surface; `at(surface)` says which is its first. */
 export class Surfaces {

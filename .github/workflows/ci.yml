@@ -30,13 +30,13 @@ jobs:
           python-version: ${{ matrix.python }}
           cache: pip
           cache-dependency-path: pyproject.toml
-      - run: pip install -e ".[test]"
+      - run: pip install -e ".[test,usd]"
       - run: python -m pytest -q --durations=5 ${{ matrix.what }}
 
   visitor:
     name: Robot visitor
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

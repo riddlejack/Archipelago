@@ -67,7 +67,8 @@ def beds(r: Rock, each, deep, spread=.6, wave=.25, slot=.05, fine=.0, tint=.08, 
     part = (1 - step(0, 1, near / np.maximum(slot * thick * step(-.4, 1.4, s.noise(3 * each, each * .15, 1, 2)), 1e-6))) * gone
     shown = step(.2, 1.3, s.noise(2.5 * each, each * .06, 1.15, 3) - .8 * hard) * gone  # its leaves have come out of a soft one only here and there
     leaf = s.ring(y, each * .5, each * .05, 1.1)
-    r.lay(deep * gone * (.5 * out + fine * leaf * shown) - .35 * deep * part)
+    # (a slot is no deeper than half as much again as it is wide, or it is a black hole in the wall)
+    r.lay(deep * gone * (.5 * out + fine * leaf * shown) - min(.35 * deep, 1.5 * slot * each) * part)
     r.col *= (1 + tint * out + .3 * tint * leaf * shown)[..., None]
     under = np.clip(s.hollow(s.blur(deep * out, each * .02), each * .25) * 3, 0, 1) * gone  # damp and dust under a brow
     r.dye(c(dark, dark, dark), np.maximum(part * .7, under * .35))

@@ -1,8 +1,10 @@
 """What bridges are put together from: members and solids, packed for the page and taken apart again for exports."""
+from types import SimpleNamespace
+
 import numpy as np
 import pytest
 
-from photocopy import greats, kit, spans
+from photocopy import bridges, greats, kit, spans
 from photocopy.bridges import FAMOUS, Bridge
 from photocopy.buildings import ACCENT, BLANK, TRIM
 from photocopy.facades import FAMILIES
@@ -83,6 +85,36 @@ def test_known_decks_lie_the_right_way_round():
     east = [q for q in b.strips if (b.at(500, (q[0] + q[1]) / 2) - b.at(500))[0] > 0]
     assert any(q[3] == "foot" for q in east)
     assert [q[0] for q in b.strips] == sorted(q[0] for q in b.strips)
+
+
+def test_people_walk_over_the_cars_on_brooklyns_boards():
+    f = facts("brooklyn bridge")
+    b = bridge(L=f["main"] + 2 * f["side"] + 60, **f)
+    w = SimpleNamespace(data={"bridges": [b]})
+    cars, boards, *towers = bridges.pack(w)
+    assert cars["road"] and "walk" not in cars and len(towers) == 2 and all(d["walk"] and d["road"] is None for d in [boards, *towers])
+    p, q = (np.reshape(d["p"], (-1, 4)) for d in (cars, boards))
+    assert np.allclose(q[:, 1] - p[:, 1], f["prom"], atol=.011) and q[:, 3].max() < 3 < p[:, 3].min()
+    for d in towers:
+        r = np.reshape(d["p"], (-1, 4))
+        s = (r[:, 0] * .6 + r[:, 2] * .8)
+        assert np.allclose(r[:, 1], 70 + f["prom"], atol=.02) and 0 < s.min() and s.max() < b.length
+        assert np.abs(r[:, 0] * -.8 + r[:, 2] * .6).max() < .02 and r[0, 3] > 5
+
+
+def test_one_can_walk_round_the_towers_of_tower_bridge():
+    b = bridge(L=320.0, half=9.2, build="tower bridge", piers=[205.0, 122.0])
+    _, *lids = bridges.pack(SimpleNamespace(data={"bridges": [b]}))
+    for d, at in zip(lids, (122, 205), strict=True):
+        r = np.reshape(d["p"], (-1, 4))
+        assert d["walk"] and np.allclose(r[1, [0, 2]], b.at(at), atol=.01) and (r[:, 1] < 70 - .3).all() and r[0, 3] == pytest.approx(20.2)
+
+
+def test_the_golden_gate_is_walked_on_the_bays_side():
+    b = bridge(**facts("golden gate bridge"))
+    greats.layout(b)
+    d, = bridges.pack(SimpleNamespace(data={"bridges": [b]}))
+    assert 2.5 < d["foot"][1] - d["foot"][0] < 4 and (b.at(500, sum(d["foot"]) / 2) - b.at(500))[0] > 0
 
 
 def test_a_lookout_is_level_and_hangs_from_the_rock():

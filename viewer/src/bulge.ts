@@ -1,0 +1,181 @@
+// A wall's big forms as true shape. The survey looked down on it and saw little of what stands out from a face, so the broadest step of the
+// rock (grain.ts) is worked out here once for every corner, and moves it: outlines break up, and shoulders throw shadows on what is beside them.
+// Outward only, or the land behind would show. What a photograph or a scan has shown stays where it was measured.
+import * as THREE from 'three/webgpu';
+import { PATCH, PIECE } from './grain';
+import { noiseTexture } from './noise';
+
+/** The broadest step as numbers: its heights, 0 to 1, and how it is laid (see `sides` and `bays` in grain.ts, which this must follow). */
+export interface Broad { heights: Float32Array; side: number; metres: number; depth: number; turns: boolean; ways: number; lie?: readonly [number, number, number] }
+
+const HOPS = 12; // corners from an open edge that still feel it
+
+const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const fract = (x: number) => x - Math.floor(x);
+
+/** Numbers the corners that tiles share. Each tile rounds its corners in its own way, a fraction of a millimetre apart, so one that lies near the edge
+ *  between two names is looked for under both: else the two sides of a seam part. */
+export function namer(): { of(x: number, y: number, z: number): number; count(): number } {
+  const names = new Map<string, number>(), both = (q: number) => { const r = q * 100, i = Math.round(r), d = r - i; return Math.abs(d) > 0.4 ? [i, i + Math.sign(d)] : [i]; };
+  return {
+    of(x, y, z) {
+      const X = both(x), Y = both(y), Z = both(z);
+      for (const i of X) for (const j of Y) for (const k of Z) { const n = names.get(`${i},${j},${k}`); if (n !== undefined) return n; }
+      names.set(`${X[0]},${Y[0]},${Z[0]}`, names.size);
+      return names.size - 1;
+    },
+    count: () => names.size,
+  };
+}
+
+/** `chaos` in grain.ts. */
+function chaos(i: number, j: number): [number, number, number] {
+  let a = fract(i * 0.1031), b = fract(j * 0.103), c = fract(i * 0.0973);
+  const d = a * (b + 33.33) + b * (a + 33.33) + c * (c + 33.33);
+  a += d; b += d; c += d;
+  return [fract((a + b) * c), fract((a + c) * b), fract((b + c) * a)];
+}
+
+/** A square that repeats, read between its points. */
+function reader(d: Float32Array, n: number): (u: number, v: number) => number {
+  return (u, v) => {
+    const x = fract(u) * n - 0.5, y = fract(v) * n - 0.5, i = Math.floor(x), j = Math.floor(y), a = x - i, b = y - j;
+    const i0 = (i + n) % n, i1 = (i + 1) % n, j0 = ((j + n) % n) * n, j1 = ((j + 1) % n) * n;
+    return (d[j0 + i0] * (1 - a) + d[j0 + i1] * a) * (1 - b) + (d[j1 + i0] * (1 - a) + d[j1 + i1] * a) * b;
+  };
+}
+
+function halve(d: Float32Array, n: number): Float32Array {
+  const m = n >> 1, out = new Float32Array(m * m);
+  for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) out[j * m + i] = (d[2 * j * n + 2 * i] + d[2 * j * n + 2 * i + 1] + d[(2 * j + 1) * n + 2 * i] + d[(2 * j + 1) * n + 2 * i + 1]) / 4;
+  return out;
+}
+
+let grey: { wave: (u: number, v: number) => number; billow: (u: number, v: number) => number; rag: (u: number, v: number) => number } | null = null;
+function noise(): NonNullable<typeof grey> {
+  if (grey) return grey;
+  const t = noiseTexture(), n = t.image.width as number, d = t.image.data as unknown as Uint16Array, one = (c: number) => Float32Array.from({ length: n * n }, (_, k) => THREE.DataUtils.fromHalfFloat(d[k * 4 + c]));
+  return (grey = { wave: reader(one(0), n), billow: reader(one(1), n), rag: reader(halve(one(2), n), n >> 1) });
+}
+
+/** How high the step stands at a point that faces `n`, 0 to 1, read from squares `level` times halved. */
+function stands(b: Broad): (x: number, y: number, z: number, nx: number, ny: number, nz: number, level: number) => number {
+  const { wave, billow, rag } = noise(), at: ((u: number, v: number) => number)[] = [];
+  for (let d = b.heights, n = b.side; n >= 2; d = halve(d, n), n >>= 1) at.push(reader(d, n));
+  const L = b.turns ? undefined : b.lie, M = b.metres;
+  const face = (x: number, y: number, z: number, T: number[], B: number[], over: number, h: (u: number, v: number) => number) => {
+    if (L) {
+      const p = L[0] * T[0] + L[1] * T[1] + L[2] * T[2], q = L[0] * B[0] + L[1] * B[1] + L[2] * B[2], long = Math.hypot(p, q), k = smooth(0.05, 0.25, long), e = Math.max(long, 0.02);
+      let u = (p / e) * k, v = (q / e) * k + 1 - k;
+      const s = Math.hypot(u, v) || 1;
+      u /= s; v /= s;
+      [T, B] = [T.map((t, i) => t * v - B[i] * u), T.map((t, i) => t * u + B[i] * v)];
+    }
+    const U = x * T[0] + y * T[1] + z * T[2] + over, V = -(x * B[0] + y * B[1] + z * B[2]);
+    const u = U / M, v = V / M;
+    if (b.turns) {
+      const X = u / PATCH + (wave(u / 5.2, v / 5.2) - 0.5) * 1.6, Y = v / PATCH + (billow(u / 5.2, v / 5.2) - 0.5) * 1.6, I = Math.floor(X), J = Math.floor(Y);
+      let d1 = 9, d2 = 9, i1 = 0, j1 = 0, i2 = 0, j2 = 0;
+      for (let j = J - 1; j <= J + 1; j++) for (let i = I - 1; i <= I + 1; i++) {
+        const [p, q] = chaos(i, j), d = Math.hypot(i + p * 0.7 + 0.15 - X, j + q * 0.7 + 0.15 - Y);
+        if (d < d1) { d2 = d1; i2 = i1; j2 = j1; d1 = d; i1 = i; j1 = j; } else if (d < d2) { d2 = d; i2 = i; j2 = j; }
+      }
+      const patch = (i: number, j: number) => { const [p, q, r] = chaos(i + 71.5, j + 71.5); return h(u * (fract(r * 7) >= 0.5 ? 1 : -1) + p, v * (r >= 0.5 ? 1 : -1) + q); };
+      const t = (1 - smooth(0, 0.09, d2 - d1)) * 0.5;
+      return t > 0 ? patch(i1, j1) * (1 - t) + patch(i2, j2) * t : patch(i1, j1);
+    }
+    const q = v / 0.83 + wave(u / 9, v / 5.2) * 5, i = Math.floor(q), f = q - i, shift = billow(u / 9, v / 5.2) * 3, r = (k: number) => u / PIECE + shift + k * 0.381966;
+    const X = r(i), j = Math.floor(X), g = X - j, up = Math.min(f, 1 - f) * 0.83, along = Math.min(g, 1 - g) * PIECE;
+    const piece = (k: number, l: number) => { const [p, , c] = chaos(k, l); return h(u * (c >= 0.5 ? 1 : -1) + p, v + fract(k * 0.56984)); };
+    const t = (1 - smooth(0, 0.05, Math.min(up, along))) * 0.5;
+    if (t <= 0) return piece(i, j);
+    const k = i + (f >= 0.5 ? 1 : -1);
+    return piece(i, j) * (1 - t) + (up > along ? piece(i, j + (g >= 0.5 ? 1 : -1)) : piece(k, Math.floor(r(k)))) * t;
+  };
+  return (x, y, z, nx, ny, nz, level) => {
+    const h = at[Math.min(level, at.length - 1)], r = rag((x + y * 0.6) / 7.3, (z - y * 0.8) / 7.3) - 0.5, top = smooth(0.66, 0.72, Math.abs(ny) + r * 0.25);
+    let s = 0;
+    if (top < 1) {
+      const f = fract(Math.atan2(nz, nx + 1e-5) / Math.PI + 1.5) * b.ways + r * 0.5, k = Math.floor(f), t = smooth(0.46, 0.54, f - k);
+      for (const i of [0, 1]) {
+        const w = i ? t : 1 - t;
+        if (w <= 0) continue;
+        const m = (((k + i) % b.ways) + b.ways) % b.ways, a = (m * Math.PI) / b.ways;
+        s += w * (1 - top) * face(x, y, z, [Math.cos(a), 0, Math.sin(a)], [0, 1, 0], m * 17.3, h);
+      }
+    }
+    return top > 0 ? s + top * face(x, y, z, [1, 0, 0], [0, 0, -1], 0, h) : s;
+  };
+}
+
+/** Moves every corner of a cliff's mesh out by the rock's big forms, along the way the mesh faces (`gk`), and keeps by how many metres in `big`.
+ *  `free` says how much of it a place may have at most, in metres. Returns the most that any corner has moved. */
+export function bulge(tiles: THREE.BufferGeometry[], b: Broad, free: (x: number, y: number, z: number) => number): number {
+  const high = stands(b), sorted = Float32Array.from(b.heights).sort(), foot = sorted[Math.floor(sorted.length * 0.1)];
+  // corners on the rim of a tile are its neighbours' too: they get a number of their own
+  const names = namer(), all = tiles.map((g) => {
+    const P = g.getAttribute('position').array as Float32Array, I = g.index!.array as Uint32Array, n = P.length / 3, uses = new Uint8Array(n), who = new Int32Array(n).fill(-1);
+    for (let i = 0; i < I.length; i += 6) for (const k of [I[i], I[i + 1], I[i + 2], I[i + 5]]) uses[k]++;
+    for (let k = 0; k < n; k++) if (uses[k] < 4) {
+      who[k] = names.of(P[k * 3], P[k * 3 + 1], P[k * 3 + 2]);
+    }
+    return { g, P, I, n, who, far: new Float32Array(n).fill(1e9), out: new Float32Array(n) };
+  });
+  // an edge that only one square has is where the rock ends: there it stays on the ground it stands on
+  const S = names.count(), edges = new Map<number, number>(), shared = new Float32Array(S).fill(1e9);
+  const round = (I: Uint32Array, i: number) => [I[i], I[i + 1], I[i + 2], I[i + 5]];
+  for (const { I, who } of all) for (let i = 0; i < I.length; i += 6) {
+    const v = round(I, i);
+    for (let e = 0; e < 4; e++) {
+      const p = who[v[e]], q = who[v[(e + 1) % 4]];
+      if (p < 0 || q < 0) continue;
+      const k = Math.min(p, q) * S + Math.max(p, q);
+      edges.set(k, (edges.get(k) ?? 0) + 1);
+    }
+  }
+  for (const [k, n] of edges) if (n === 1) shared[Math.floor(k / S)] = shared[k % S] = 0;
+  for (let hop = 0; hop < HOPS; hop++) {
+    for (const { P, I, who, far } of all) {
+      for (let k = 0; k < far.length; k++) if (who[k] >= 0) far[k] = Math.min(far[k], shared[who[k]]);
+      for (let i = 0; i < I.length; i += 6) {
+        const v = round(I, i);
+        for (let e = 0; e < 4; e++) {
+          const p = v[e], q = v[(e + 1) % 4];
+          if (Math.min(far[p], far[q]) > 1e8) continue;
+          const d = Math.hypot(P[p * 3] - P[q * 3], P[p * 3 + 1] - P[q * 3 + 1], P[p * 3 + 2] - P[q * 3 + 2]);
+          far[p] = Math.min(far[p], far[q] + d);
+          far[q] = Math.min(far[q], far[p] + d);
+        }
+      }
+      for (let k = 0; k < far.length; k++) if (who[k] >= 0) shared[who[k]] = Math.min(shared[who[k]], far[k]);
+    }
+  }
+  shared.fill(1e9);
+  let most = 0;
+  for (const { g, P, I, n, who, far, out } of all) {
+    let long = 0;
+    const m = Math.min(I.length / 6, 400), by = Math.floor(I.length / 6 / m) * 6;
+    for (let i = 0; i < m; i++) { const p = I[i * by] * 3, q = I[i * by + 1] * 3; long += Math.hypot(P[p] - P[q], P[p + 1] - P[q + 1], P[p + 2] - P[q + 2]) / m; }
+    const level = Math.max(0, Math.round(Math.log2((long * b.side) / b.metres))), G = g.getAttribute('gk').array as Int8Array, W = g.getAttribute('way')?.array as Int8Array | undefined;
+    for (let k = 0; k < n; k++) {
+      const x = P[k * 3], y = P[k * 3 + 1], z = P[k * 3 + 2], nx = G[k * 4] / 127, ny = G[k * 4 + 1] / 127, nz = G[k * 4 + 2] / 127;
+      // ledges stay level: things stand on them. A photographed face is where it is
+      const much = smooth(0.85, 0.6, ny) * (W ? 1 - Math.max(0, W[k * 4 + 2] / 127) : 1), room = Math.min(far[k] * 0.6, free(x, y, z));
+      if (much <= 0 || room <= 0) continue;
+      out[k] = Math.min(Math.max(0, high(x, y, z, nx, ny, nz, level) - foot) * b.depth * 0.8 * much, room);
+    }
+    for (let k = 0; k < n; k++) if (who[k] >= 0) shared[who[k]] = Math.min(shared[who[k]], out[k]);
+  }
+  for (const { g, P, n, who, out } of all) {
+    const G = g.getAttribute('gk').array as Int8Array;
+    for (let k = 0; k < n; k++) {
+      if (who[k] >= 0) out[k] = shared[who[k]];
+      for (let a = 0; a < 3; a++) P[k * 3 + a] += (G[k * 4 + a] / 127) * out[k];
+      most = Math.max(most, out[k]);
+    }
+    g.setAttribute('big', new THREE.BufferAttribute(out, 1));
+    g.computeBoundingSphere();
+    g.computeBoundingBox();
+  }
+  return most;
+}

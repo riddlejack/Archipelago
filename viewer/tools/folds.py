@@ -90,7 +90,7 @@ def curves(action):
         return [c for l in action.layers for s in l.strips for b in s.channelbags for c in b.fcurves]
 
 
-def hang(cloth, hold, solids, frames, span=None, keep=(), mass=0.25, stiff=12.0, bend=0.6, shrink=0.0, gap=0.005, own=False, faces=None):
+def hang(cloth, hold, solids, frames, span=None, keep=(), mass=0.25, stiff=12.0, bend=0.6, shrink=0.0, gap=0.005, own=False, faces=None, weight=1.0):
     """The cloth's points after each frame of `keep`. `hold`: how fast each is held, 0 to 1. `solids`: keys and faces."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
     shape = np.asarray(cloth[0]).shape
@@ -113,6 +113,7 @@ def hang(cloth, hold, solids, frames, span=None, keep=(), mass=0.25, stiff=12.0,
         b.modifiers.new("hit", "COLLISION")
         b.collision.thickness_outer, b.collision.thickness_inner, b.collision.cloth_friction, b.collision.damping = gap, 0.03, 6, 0.6
     scn, out = bpy.context.scene, []
+    scn.gravity = (0, 0, -9.81 * weight)
     scn.frame_start, scn.frame_end = 1, frames
     m.point_cache.frame_start, m.point_cache.frame_end = 1, frames
     for f in range(1, frames + 1):
@@ -249,12 +250,47 @@ def veil(f, long_, slope, nr=110, nc=180, **how):
     return P, hang([P], hold, solids, 70, **how)[-1]
 
 
+def slouch(f, top, hem, ease, long_, band, twist, bow, lean, nr=110, nc=176, **how):
+    """What is worn on the upper body of somebody who stands easy: the chest turned a little against the hips, bent forward and to a
+    side. The cloth is `long_` longer than what it covers, held at the shoulders and, with `band`, round the hips too."""
+    waist = np.array([0, 1.02, 0.0])
+
+    def pose(P, y, q):
+        w = smooth(0.96, 1.36, y)
+        for axis, angle in (([0, 1.0, 0], twist), ([1.0, 0, 0], bow), ([0, 0, 1.0], lean)):
+            P = turned(P, w, waist, np.array(axis), angle * q)
+        return P
+
+    a, y = np.meshgrid(np.arange(nc) / nc * 2 * PI, np.linspace(top, hem, nr))
+    R = trunk(f, a, y) + ease
+    for i in range(1, nr):
+        R[i] = np.maximum(R[i], R[i - 1] - 0.25 * (y[i - 1, 0] - y[i, 0]))
+    C = about(a, R, y)
+    hold = np.zeros_like(a)
+    hold[:2] = 1
+    if band:
+        k = np.arange(nr) >= nr - 4
+        hold[k] = 1
+        C[k] = about(a, trunk(f, a, y) + 0.007, y)[k]
+    a2, y2 = np.meshgrid(np.arange(72) / 72 * 2 * PI, np.arange(1.50, 0.70, -0.015))
+    S, steps = about(a2, trunk(f, a2, y2), y2), np.linspace(0, 1, 9)
+    up = np.array([0, long_, 0]) * smooth(top, hem, y)[..., None]
+    got = hang([C] + [pose(C + up * q, y, q) for q in steps], hold, [([S] + [pose(S, y2, q) for q in steps], tube(S))], 64, span=(1, 34), **how)[-1]
+    # stood up straight again, for the folds alone are wanted
+    w = smooth(0.96, 1.36, y)
+    for axis, angle in (([0, 0, 1.0], -lean), ([1.0, 0, 0], -bow), ([0, 1.0, 0], -twist)):
+        got = turned(got, w, waist, np.array(axis), angle)
+    return C, got
+
+
 JOBS = {
+    "jumper": lambda: slouch("m", 1.43, 0.91, 0.022, 0.050, True, 0.17, 0.20, 0.09, mass=0.3, bend=1.6, stiff=12, gap=0.008, weight=0.12),
+    "blouse": lambda: slouch("m", 1.43, 0.88, 0.017, 0.045, True, -0.19, 0.20, 0.10, mass=0.2, bend=0.5, stiff=16, gap=0.005, weight=0.12),
+    "jacket": lambda: slouch("m", 1.43, 0.86, 0.024, 0.030, True, 0.15, 0.20, 0.09, mass=0.3, bend=3.0, stiff=20, gap=0.010, weight=0.2),
     "veil": lambda: veil("f", 0.46, 0.80, mass=0.18, bend=0.25, stiff=22, gap=0.006),
     "robe": lambda: falls("m", 1.36, 0.08, 0.020, 0.095, 130, mass=0.22, bend=0.3, stiff=25, gap=0.010),
     "coat": lambda: falls("m", 1.36, 0.50, 0.024, 0.050, 100, mass=0.35, bend=2.5, stiff=25, gap=0.014),
     "skirt": lambda: falls("f", 1.00, 0.30, 0.004, 0.110, 90, mass=0.2, bend=0.2, stiff=20, gap=0.007),
-    "knit": lambda: falls("m", 1.40, 0.91, 0.022, 0.0, 100, tight=0.035, mass=0.3, bend=1.2, stiff=10, gap=0.010),
     "sleeve": lambda: sleeve("m", (0.014, 0.012), 0.05, 1.45, mass=0.2, bend=0.35, stiff=12, gap=0.004),
     "trouser": lambda: trouser("m", (0.012, 0.016, 0.026), 0.030, 1.45, mass=0.3, bend=0.7, stiff=14, gap=0.004),
 }

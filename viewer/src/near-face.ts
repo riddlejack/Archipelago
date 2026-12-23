@@ -14,7 +14,7 @@ type N = any;
 const CUTS = [2, 4, 8, 16, 32, 64]; // a square cut into so many each way
 const MOST = 4096; // squares drawn at once
 const TRIANGLES = 300_000;
-const ROW = 16; // texels a square: for each corner its place (w: which way the mesh faces), its normal, its colour and which way the wall looks
+const ROW = 17; // texels a square: for each corner its place (w: which way the mesh faces), its normal, its colour and which way the wall looks; then how far each stands out (bulge.ts)
 
 export class NearFace {
   readonly group = new THREE.Group();
@@ -96,16 +96,19 @@ export class NearFace {
       const w = lay(four(3)).toVar();
       way.assign(w);
       who.assign(slot.zw);
-      const face = normalize(lay(P.map((q) => vec3(q.w.div(65536).floor(), q.w.div(256).floor().mod(256), q.w.mod(256)).sub(127)))).toVar();
+      const G = P.map((q) => vec3(q.w.div(65536).floor(), q.w.div(256).floor().mod(256), q.w.mod(256)).sub(127).toVar()), face = normalize(lay(G)).toVar();
+      // the stone is read where the wall stood before its big forms were given it
+      const b = get(16).toVar(), big = lay([b.x, b.y, b.z, b.w].map((q, i) => G[i].div(127).mul(q))).toVar();
       gk.assign(face);
-      at.assign(p);
       const dist = length(p.sub(this.grain.eye)).toVar();
+      p.subAssign(big);
+      at.assign(p);
       const gap = max(length(P[1].xyz.sub(P[0].xyz)), length(P[3].xyz.sub(P[0].xyz))).div(own).toVar();
       const to = this.grain.lift(p, n, face, dist.mul(this.pixel), gap, this.px ? select(w.z.greaterThan(0.5), float(this.px), float(0)) : float(0), much);
       p2.assign(to.p2);
       n2.assign(to.n2);
       s2.assign(to.s2);
-      return to.p2.add(to.n2.mul(to.skin));
+      return to.p2.add(to.n2.mul(to.skin)).add(big);
     })();
   }
 
@@ -176,11 +179,12 @@ export class NearFace {
     }
     const count = CUTS.map(() => 0), R = this.rows;
     found.forEach((f, s) => {
-      const g = this.tiles[f.t].g, P = g.getAttribute('position').array as Float32Array, M = g.getAttribute('nk').array as Int8Array, C = g.getAttribute('paint').array as Uint8Array, G = g.getAttribute('gk').array as Int8Array;
+      const g = this.tiles[f.t].g, P = g.getAttribute('position').array as Float32Array, M = g.getAttribute('nk').array as Int8Array, C = g.getAttribute('paint').array as Uint8Array, G = g.getAttribute('gk').array as Int8Array, B = g.getAttribute('big').array as Float32Array;
       const W = g.getAttribute('way')?.array as Int8Array | undefined;
       f.v.forEach((v, c) => {
         const o = (s * ROW + c * 4) * 4;
         for (let a = 0; a < 3; a++) R[o + a] = P[v * 3 + a];
+        R[(s * ROW + 16) * 4 + c] = B[v];
         R[o + 3] = (G[v * 4] + 127) * 65536 + (G[v * 4 + 1] + 127) * 256 + G[v * 4 + 2] + 127;
         for (let a = 0; a < 4; a++) { R[o + 4 + a] = M[v * 4 + a] / 127; R[o + 8 + a] = C[v * 4 + a] / 255; R[o + 12 + a] = W ? W[v * 4 + a] / 127 : 0; }
       });

@@ -115,6 +115,17 @@ export const moulding = (): THREE.BufferGeometry => new Shape().moulding(CORNICE
 /** The same bent over an arched window. */
 export const arch = (): THREE.BufferGeometry => new Shape().moulding([[0, 0], [0.62, 0.04], [0.68, 0.52], [1, 0.66], [1, 0.95], [0, 1]], 8).done();
 
+/** A hood cut from one stone: low peak, square shoulders, and an ear hanging down at either end. */
+export function peak(): THREE.BufferGeometry {
+  const s = new Shape(), o: V3 = [0, 0, 0], ear = 0.15, drop = 0.24;
+  const top = (z: number, x: number): [V3, V3] => [[x, x ? 0.6 : 1, z], o];
+  s.face([[[-0.5, 0, 1], o], [[0.5, 0, 1], o], top(1, 0.5), top(1, 0), top(1, -0.5)], [0, 0, 1]);
+  s.face([top(1, -0.5), top(1, 0), top(0, 0), top(0, -0.5)]).face([top(1, 0), top(1, 0.5), top(0, 0.5), top(0, 0)]);
+  s.face([[[0.5, 0, 1], [0, -drop, 0]], [[0.5, 0, 0], [0, -drop, 0]], top(0, 0.5), top(1, 0.5)], [1, 0, 0]).face([[[-0.5, 0, 0], [0, -drop, 0]], [[-0.5, 0, 1], [0, -drop, 0]], top(1, -0.5), top(0, -0.5)], [-1, 0, 0]);
+  s.box([-0.5, 0, 0], [0.5, 0, 1], [ear, 0, 0], [-ear, 0, 0], false);
+  return s.box([-0.5, 0, 0], [-0.5, 0, 1], [0, -drop, 0], [ear, 0, 0], false).box([0.5, 0, 0], [0.5, 0, 1], [-ear, -drop, 0], [0, 0, 0], false).done();
+}
+
 /** A scrolled bracket, under a cornice, a hood or a balcony. */
 export function bracket(): THREE.BufferGeometry {
   const line: [number, number][] = [[0, 0], [0.26, 0.03], [0.36, 0.16], [0.34, 0.34], [0.52, 0.55], [0.86, 0.66], [1, 0.80], [1, 1]];

@@ -14,6 +14,7 @@ import { SHADE, TILE, sampleLayer, type Layers } from './terrain';
 import type { Horizon } from './horizon';
 import type { Grain, Spot } from './grain';
 import { coat, type CoatDoc } from './coat';
+import { bulge, namer } from './bulge';
 import { NearFace } from './near-face';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -74,7 +75,7 @@ export class Cliffs {
     const [photo, whose] = S?.walls ? await Promise.all([loadWalls(src, S.walls), src.bin(S.walls.who)]) : [null, null];
     const O = whose && new Uint8Array(whose);
     const n = d.tiles.reduce((s, t) => s + t.points, 0), pile = new Uint8Array(beds), finer = reliefs.find((q) => q.doc.ring === 1 && q.fine && q.doc.native < 4) ?? null;
-    const own: Skin = { nk: varying(attribute('nk', 'vec4')), paint: varying(attribute('paint', 'vec4')), way: seen ? varying(attribute('way', 'vec4')) : null, who: photo ? (varying(attribute('who', 'vec2')) as N).setInterpolation('flat') : null, gk: grain || afar ? varying(attribute('gk', 'vec4')) : null, at: positionWorld };
+    const own: Skin = { nk: varying(attribute('nk', 'vec4')), paint: varying(attribute('paint', 'vec4')), way: seen ? varying(attribute('way', 'vec4')) : null, who: photo ? (varying(attribute('who', 'vec2')) as N).setInterpolation('flat') : null, gk: grain || afar ? varying(attribute('gk', 'vec4')) : null, at: grain ? positionWorld.sub(varying((attribute('gk', 'vec4') as N).xyz.mul(attribute('big', 'float')))) : positionWorld };
     if (grain) c.near = new NearFace(grain, seen ? (d.stone!.px ?? 0.05) : 0, (s) => rock(layers, d, seen, photo, pile, finer, s, grain, sun, null, moss));
     const mat = rock(layers, d, seen, photo, pile, finer, own, grain, sun, afar, moss);
     if (c.near) mat.positionNode = c.near.sunk(attribute('nk', 'vec4'));
@@ -123,6 +124,7 @@ export class Cliffs {
       c.tiles.push(m);
     }
     faces(made, afar);
+    if (grain) bulge(made, grain.broad(), room(doc.water?.falls ? new Float32Array(await src.bin(doc.water.falls.verts)) : null));
     if (c.near) c.group.add(c.near.group);
     return c;
   }
@@ -133,10 +135,17 @@ export class Cliffs {
   }
 }
 
+/** How far a wall may stand out at a place, metres: nothing where water falls down it, or at the photographer's elbow. `falls` has eight numbers a corner. */
+function room(falls: Float32Array | null): (x: number, y: number, z: number) => number {
+  const off = new URLSearchParams(location.search).get('bulge') === '0', wet = new Set<number>(), key = (x: number, z: number) => Math.round(x / 3) * 65536 + Math.round(z / 3);
+  if (falls) for (let i = 0; i < falls.length; i += 8) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) wet.add(key(falls[i] + a * 3, falls[i + 2] + b * 3));
+  return (x, _y, z) => (off || wet.has(key(x, z)) ? 0 : Math.max(0, Math.hypot(x, z) - 9) * 0.4);
+}
+
 /** Gives every corner the way the mesh itself faces there, `gk`. The survey's `nk` is finer, and says how the light falls; but stone laid on by it
  *  is drawn out wherever the two part. Corners on a tile's rim count the faces of its neighbours too. */
 function faces(tiles: THREE.BufferGeometry[], afar: Afar | null): void {
-  const rim = new Map<string, number[]>(), sums = tiles.map((g) => {
+  const rim: number[][] = [], names = namer(), sums = tiles.map((g) => {
     const P = g.getAttribute('position').array as Float32Array, I = g.index!.array as Uint32Array, sum = new Float32Array(P.length), uses = new Uint8Array(P.length / 3);
     for (let i = 0; i < I.length; i += 3) {
       const a = I[i] * 3, b = I[i + 1] * 3, c = I[i + 2] * 3;
@@ -147,16 +156,16 @@ function faces(tiles: THREE.BufferGeometry[], afar: Afar | null): void {
     for (let i = 0; i < I.length; i += 6) for (const k of [I[i], I[i + 1], I[i + 2], I[i + 5]]) uses[k]++;
     return { P, sum, uses };
   });
-  const key = (P: Float32Array, i: number) => `${Math.round(P[i] * 100)},${Math.round(P[i + 1] * 100)},${Math.round(P[i + 2] * 100)}`;
-  for (const { P, sum, uses } of sums) for (let k = 0; k < uses.length; k++) if (uses[k] < 4) {
-    const id = key(P, k * 3), t = rim.get(id) ?? [0, 0, 0];
+  const who = sums.map(({ P, sum, uses }) => uses.reduce((of, u, k) => {
+    if (u >= 4) return of;
+    const id = names.of(P[k * 3], P[k * 3 + 1], P[k * 3 + 2]), t = (rim[id] ??= [0, 0, 0]);
     for (let e = 0; e < 3; e++) t[e] += sum[k * 3 + e];
-    rim.set(id, t);
-  }
+    return of.set(k, id);
+  }, new Map<number, number>()));
   tiles.forEach((g, m) => {
     const { P, sum, uses } = sums[m], M = g.getAttribute('nk').array as Int8Array, out = new Int8Array(uses.length * 4);
     for (let k = 0; k < uses.length; k++) {
-      const s = uses[k] < 4 ? rim.get(key(P, k * 3))! : [sum[k * 3], sum[k * 3 + 1], sum[k * 3 + 2]], o = k * 4, long = Math.hypot(s[0], s[1], s[2]); // not turned to the survey's side corner by corner, or it would swing right round between two of them
+      const s = uses[k] < 4 ? rim[who[m].get(k)!] : [sum[k * 3], sum[k * 3 + 1], sum[k * 3 + 2]], o = k * 4, long = Math.hypot(s[0], s[1], s[2]); // not turned to the survey's side corner by corner, or it would swing right round between two of them
       for (let e = 0; e < 3; e++) out[o + e] = long ? Math.round((s[e] / long) * 127) : M[o + e];
       if (afar?.column) out[o + 3] = Math.round(afar.lay(P[k * 3], P[k * 3 + 2]) * 2);
     }
