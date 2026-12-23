@@ -27,7 +27,9 @@ export class Atlas {
   R = 300;
   protected readonly cv = document.createElement('canvas');
   protected readonly g = this.cv.getContext('2d')!;
-  private readonly globe = new Globe(() => { this.dirty = true; });
+  protected readonly globe: Globe;
+  /** nothing yet, sea, land, lakes and borders where they are drawn and not photographed */
+  protected paint = ['#0c0e11', '#0d2238', '#4c5a45', '#0d2238', '#ffffff30'];
   protected readonly root = document.createElement('div');
   private readonly spots: Spot[] = [];
   private land: { land: Shape[]; lakes: Shape[]; borders: Shape[] } | null = null;
@@ -45,6 +47,8 @@ export class Atlas {
 
   /** `own`: whoever asks brings a page of their own round the globe (site/), so no title, no keys and no opening flight. */
   constructor(readonly doc: AtlasDoc, private readonly enter: (w: AtlasWorld, p: AtlasPhoto | null) => void, own = false) {
+    this.globe = new Globe(() => { this.dirty = true; }, own);
+    if (own) this.paint = ['#f4f4f2', '#b4b4b0', '#f4f4f2', '#b4b4b0', '#0000'];
     this.root.className = 'atlas';
     this.root.append(this.globe.cv, this.cv);
     this.cv.tabIndex = 0;
@@ -235,26 +239,26 @@ export class Atlas {
     this.globe.draw(this.lat * D, this.lon * D, R * r, [Math.sin(s.az * D) * up, Math.cos(s.az * D) * up, Math.sin(s.alt * D)], far, [this.shift[0] * r, this.shift[1] * r]);
     g.setTransform(r, 0, 0, r, 0, 0);
     g.clearRect(0, 0, w, h);
-    if (!face) { g.fillStyle = '#0c0e11'; g.fillRect(0, 0, w, h); }
+    if (!face) { g.fillStyle = this.paint[0]; g.fillRect(0, 0, w, h); }
     g.save();
     g.beginPath(); g.arc(X, Y, R, 0, 7); g.clip();
-    if (!face) { g.fillStyle = '#152a38'; g.fillRect(0, 0, w, h); }
+    if (!face) { g.fillStyle = this.paint[1]; g.fillRect(0, 0, w, h); }
     const near = (q: Shape) => Math.acos(clamp(q.c[0] * eye[0] + q.c[1] * eye[1] + q.c[2] * eye[2], -1, 1)) < q.r + reach;
     if (this.land) {
       const fill = (l: Shape[], c: string) => { g.fillStyle = c; g.beginPath(); for (const q of l) if (near(q)) this.path(q); g.fill('evenodd'); };
-      if (!face) fill(this.land.land, '#4c5a45');
+      if (!face) fill(this.land.land, this.paint[2]);
       else if (far < 1) { // nearer than the picture of the Earth is sharp, the coast is drawn: sea over all, the land let through
         g.globalAlpha = 1 - far;
-        g.fillStyle = '#0d2238'; g.fillRect(0, 0, w, h);
+        g.fillStyle = this.paint[1]; g.fillRect(0, 0, w, h);
         g.globalAlpha = 1;
         g.globalCompositeOperation = 'destination-out';
         fill(this.land.land, '#000');
         g.globalCompositeOperation = 'source-over';
         g.globalAlpha = 1 - far;
       }
-      if (!face || far < 1) fill(this.land.lakes, '#0d2238');
+      if (!face || far < 1) fill(this.land.lakes, this.paint[3]);
       g.globalAlpha = 1;
-      g.strokeStyle = '#ffffff30'; g.lineWidth = 0.7; g.beginPath();
+      g.strokeStyle = this.paint[4]; g.lineWidth = 0.7; g.beginPath();
       for (const q of this.land.borders) if (near(q)) this.path(q, true);
       g.stroke();
     }

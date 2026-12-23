@@ -1,0 +1,9 @@
+// The private preview: gate.js stands before every file. `KEY` is a secret (wrangler secret put KEY), never written here.
+{
+  "name": "photocopy-preview",
+  "main": "gate.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "assets": { "directory": "../out/site", "binding": "ASSETS", "run_worker_first": true, "not_found_handling": "none" }
+}

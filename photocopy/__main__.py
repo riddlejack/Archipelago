@@ -317,7 +317,10 @@ def _solve(w, path: Path, a):
             named = parts.kinds(pixels)
         except Unavailable:
             named = None
-        from . import tread
+        from . import flats, tread
+        if a.old and fit.confidence not in ("low", "none") and flats.lay(w, ident, up, pixels):
+            doc = bundle.write(w, out, doc["title"], doc["id"], doc["photos"], precise=doc["anchor"]["precise"])
+            save(w, out)
         if fit.confidence not in ("low", "none") and tread.lay(w, ident, up, pixels, named, who):
             doc = bundle.write(w, out, doc["title"], doc["id"], doc["photos"], precise=doc["anchor"]["precise"])
             save(w, out)
@@ -465,6 +468,9 @@ def _clear(w, ident: str, up: dict | None, old: bool = False, image=None) -> boo
         if image is not None and len(low := stipple.grown(up, w, T, image)):
             gone[ident]["stood"] = np.concatenate([gone[ident]["stood"], low])
             print(f"  {len(low)} bushes on open ground, each where the photo has it")
+        if len(edge := unfold.along_the_edge(up, w, np.concatenate([T[~lost], gone[ident]["stood"]]) if image is not None else T[~lost])) and image is not None:
+            gone[ident]["stood"] = np.concatenate([gone[ident]["stood"], edge])
+            print(f"  {len(edge)} trees on the near bank, as tall as their line across the water")
         if (n := int((share < .97).sum())):
             print(f"  {n} trees no taller than they were then, {share[share < .97].mean():.0%} of today on average")
     print(f"  {int(lost.sum())} trees taken away where the photo sees past them")

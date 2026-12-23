@@ -16,9 +16,9 @@ const STEPS: Record<Theme, [number, number][]> = {
   houses: [[14, 0.2]],
 };
 const ORDER: Theme[] = ['land', 'streets', 'houses'];
-const INK = '#f1f0ea';
+const INK = '#131313', PAPER = '#f4f4f2';
 /** by sort: least width in pixels, width in metres, and a colour that lets nothing through, so that crossings and the tiles' seams don't show */
-const LINE: Record<string, [number, number, string]> = { path: [0.5, 1.6, '#3a4041'], road1: [0.5, 3.6, '#43494a'], road2: [0.7, 6.5, '#5d6362'], road3: [0.9, 8.5, '#757b78'], road4: [1.1, 11, '#90958f'], rail: [0.7, 2.2, '#4c5558'] };
+const LINE: Record<string, [number, number, string]> = { path: [0.5, 1.6, '#c4c4c0'], road1: [0.6, 3.6, '#a9a9a5'], road2: [0.8, 6.5, '#8c8c88'], road3: [1, 8.5, '#6f6f6c'], road4: [1.3, 11, '#4f4f4d'], rail: [0.8, 2.2, '#7d7d7a'] };
 
 export class Streets {
   private readonly worker = new MapWorker();
@@ -115,13 +115,13 @@ export class Streets {
         const line = (n: string, w: number, c: string, al: number) => { const p = t.paths.get(n); if (p) { g.globalAlpha = al * k; g.strokeStyle = c; g.lineWidth = w / wide; g.stroke(p); } };
         g.lineCap = g.lineJoin = 'round';
         if (theme === 'land') {
-          fill('wood', '#1f3a2c', 0.42); fill('park', '#264535', 0.4); fill('snow', '#dfe9ec', 0.35);
-          fill('water', '#0b2236', 1); line('stream', 1, '#2b5672', 0.7);
+          fill('wood', '#dededa', 1); fill('park', '#e6e6e2', 1);
+          fill('water', '#b4b4b0', 1); line('stream', 1, '#b4b4b0', 1);
         } else if (theme === 'streets') {
           for (const n of ['path', 'road1', 'road2', 'road3', 'road4', 'rail']) { const [least, m2, c] = LINE[n]; line(n, Math.max(least, (m2 / metres) * wide), c, n === 'path' || n === 'road1' ? Math.min(1, v.px / 0.25) : 1); }
           if (t.z === 14 && v.px > 0.55) for (const n of t.names) names.push({ n, at: m, t, k });
         } else {
-          fill('house', '#0b0e12', 0.6); fill('house', INK, 0.2); line('house', 0.8, INK, 0.62);
+          fill('house', INK, 1); line('house', 0.7, PAPER, 1); // (a hair of paper between neighbors)
         }
         g.restore();
       }
@@ -129,7 +129,7 @@ export class Streets {
     // the streets' names, along them, where there is room
     g.save();
     g.setTransform(r, 0, 0, r, 0, 0);
-    g.font = '500 11px ui-sans-serif, -apple-system, "Segoe UI", "Helvetica Neue", Arial, sans-serif';
+    g.font = '650 13px Franklin, "Helvetica Neue", Arial, sans-serif';
     g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
     const taken: [number, number, number][] = [];
     names.sort((a, b) => b.n.rank - a.n.rank || b.n.long - a.n.long);
@@ -142,7 +142,7 @@ export class Streets {
       let turn = n.turn + Math.atan2(at.b, at.a);
       if (Math.cos(turn) < 0) turn += Math.PI;
       g.save(); g.translate(x, y); g.rotate(turn);
-      g.globalAlpha = k; g.strokeStyle = '#0a0d11d0'; g.lineWidth = 3.5; g.strokeText(n.text, 0, 0); g.fillStyle = INK; g.fillText(n.text, 0, 0);
+      g.globalAlpha = k; g.strokeStyle = PAPER; g.lineWidth = 5; g.strokeText(n.text, 0, 0); g.fillStyle = INK; g.fillText(n.text, 0, 0);
       g.restore();
     }
     g.restore();
