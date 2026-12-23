@@ -542,11 +542,12 @@ def agreement(seen: Seen, cam: Camera, L, within: float = 2.5) -> float:
     return float(np.clip((here - luck) / max(1 - luck, 0.2), 0, 1))
 
 
-def _along(seen: Seen, cam: Camera, world, start: float = 90) -> tuple[np.ndarray, np.ndarray, np.ndarray, sight.Fan]:
-    """The far skyline over whatever is near: its pixels, which of them the photo could show, and each one's edge there."""
+def _along(seen: Seen, cam: Camera, world, start: float = 90, bare: bool = False) -> tuple[np.ndarray, np.ndarray, np.ndarray, sight.Fan]:
+    """The far skyline over whatever is near: its pixels, which of them the photo could show, and each one's edge there. `bare`: without
+    the woods and houses of today."""
     H, W = seen.rgb.shape[:2]
     half = math.degrees(math.atan(W / 2 / cam.f)) + 1
-    F = sight.fan(world, cam.position, cam.yaw - half, cam.yaw + half, max(0.03, 2 * half / 700), start=start)
+    F = sight.fan(world, cam.position, cam.yaw - half, cam.yaw + half, max(0.03, 2 * half / 700), start=start, what="ground" if bare else "top")
     a, e = np.radians(F.az), np.radians(F.skyline)
     uv, d = cam.project(cam.position + np.column_stack([np.sin(a) * np.cos(e), np.sin(e), -np.cos(a) * np.cos(e)]) * 1e5)
     ok = (d > 0) & (uv[:, 0] > 3) & (uv[:, 0] < W - 4) & (uv[:, 1] > 3) & (uv[:, 1] < H - 4)
@@ -554,11 +555,11 @@ def _along(seen: Seen, cam: Camera, world, start: float = 90) -> tuple[np.ndarra
     return uv, ok & ~seen.hole[q[:, 1], q[:, 0]], F.skyline, F
 
 
-def horizon(seen: Seen, cam: Camera, world) -> float:
+def horizon(seen: Seen, cam: Camera, world, bare: bool = False) -> float:
     """How much of the far skyline the photo has an edge along, less what a wrong one would find, 0 to 1. Its columns
     all count alike, so one long ridge says as much as it should beside a face full of texture."""
     H, W = seen.rgb.shape[:2]
-    uv, ok, _, _ = _along(seen, cam, world)
+    uv, ok, _, _ = _along(seen, cam, world, bare=bare)
     if ok.sum() < 0.25 * W * len(uv) / W:
         return 0.0
     uv = uv[ok]
@@ -886,7 +887,7 @@ def solve(world, image: np.ndarray, *, vfov: float | None = None, fov_known: boo
         if moved is not None:
             was, eye0 = cam, np.array([moved.x, moved.y, moved.z])
             cam, again = refine(seen, moved, lines, angle | foc | dict(x=0.3, y=0.2, z=0.3), eye0, 4.5, P, rounds=3)
-            if horizon(seen, cam, world) < horizon(seen, was, world) - 0.08:
+            if horizon(seen, cam, world, old) < horizon(seen, was, world, old) - 0.08:  # (a tree of today before the ridge says nothing of then)
                 cam = was
             else:
                 info = again
@@ -905,7 +906,7 @@ def solve(world, image: np.ndarray, *, vfov: float | None = None, fov_known: boo
     fit.points = int(len(r))
     fit.median_px = float(np.median(np.abs(r))) if len(r) else None
     fit.rms_px = float(np.sqrt(np.average(np.minimum(r**2, 144), weights=ww))) if len(r) else None
-    fit.explained, fit.horizon = agreement(drawn, cam, lines(cam)), horizon(drawn, cam, world)
+    fit.explained, fit.horizon = agreement(drawn, cam, lines(cam)), max(horizon(drawn, cam, world, b) for b in {False, old})
     if fit.method == "skyline":
         fit.method = "edges"
     if P:
