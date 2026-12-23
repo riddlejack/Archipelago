@@ -28,16 +28,16 @@ async function world(path: string, back: string | null): Promise<void> {
   await Promise.all([early, app.start()]);
   addEventListener('resize', () => app.resize());
   if (q.has('still')) { cover.remove(); return stills(app, q); }
+  if (q.has('joined')) { // the next place, opened out of sight by the one before (stage.ts)
+    app.show = new Show(app, null);
+    cover.remove();
+    return Stage.of(q)?.arrived(app);
+  }
   if (q.has('hold')) { // a script is driving: nothing moves unless it says so
     cover.remove();
     if (q.has('take')) return new Taker(app).all().then((s) => console.log(s)).catch(async (e) => { await fetch('take/trouble', { method: 'POST', body: `${e instanceof Error ? e.stack : e}` }); });
     if (q.has('show')) app.show = new Show(app, back);
     return;
-  }
-  if (q.has('joined')) { // the next place, opened out of sight by the one before (stage.ts)
-    app.show = new Show(app, null);
-    cover.remove();
-    return Stage.of(q)?.arrived(app);
   }
   app.show = new Show(app, back);
   app.run();

@@ -6,7 +6,8 @@ import {
 } from './nodes';
 import { SunLight } from 'three/addons/lights/SunLight.js';
 import { reaches, recorded, supposed } from './afterglow';
-import { Atmosphere, PLAIN } from './atmosphere';
+import { aside } from './aside';
+import { Atmosphere, PLAIN, type AirTables } from './atmosphere';
 import { mulberry, noiseTexture, strandTexture } from './noise';
 import { Clouds, reach } from './clouds';
 import { Glare } from './glare';
@@ -267,8 +268,32 @@ export class Sky {
     })();
   }
 
+  private air(): ConstructorParameters<typeof Atmosphere>[0] { return { ...PLAIN, ...this.doc.air, near: this.haze, altitude: Math.max(0, this.doc.anchor.elevation) }; }
+  private kept: Atmosphere | null = null;
+  private atmosphere(): Atmosphere {
+    const a = this.air();
+    return this.kept && JSON.stringify(this.kept.air) === JSON.stringify(a) ? this.kept : (this.kept = new Atmosphere(a));
+  }
+  /** the sky's colours, worked out aside for a sun about as high as it is */
+  private worked: AirTables | null = null;
+  private workedFor = NaN;
+  private working = false;
+  /** The same as `set` for a sun that goes its way by itself: the long sums, which hang on how high it stands and change slowly, are done aside
+   *  and come a moment late, while the sun and the light it throws are where they are to be. False until the first of them are there. */
+  glide(sun: { alt: number; az: number }, moon: { alt: number; az: number; lit: number }): boolean {
+    if (!this.working && !(Math.abs(sun.alt - this.workedFor) < (Math.abs(sun.alt) < 12 ? 0.12 : 0.5))) {
+      const d = dirOf(sun.alt, sun.az);
+      this.working = true;
+      aside('airTables', { air: this.air(), sun: [d.x, d.y, d.z], w: W, h: H, a: A, far: FAR }).then((t) => { this.worked = t; this.workedFor = sun.alt; }, () => undefined).finally(() => { this.working = false; });
+    }
+    if (!this.worked) return false;
+    this.set(sun, moon, this.worked);
+    return true;
+  }
+
   /** Put the sun and moon somewhere and work the sky out again. */
-  set(sun: { alt: number; az: number }, moon: { alt: number; az: number; lit: number }): void {
+  set(sun: { alt: number; az: number }, moon: { alt: number; az: number; lit: number }, worked: AirTables | null = null): void {
+    if (!worked) this.workedFor = NaN; // (moved by hand: what was worked out belongs to another hour)
     const d = dirOf(sun.alt, sun.az), md = dirOf(moon.alt, moon.az);
     this.at = [{ ...sun }, { ...moon }];
     this.setFor = this.cover.value;
@@ -276,8 +301,8 @@ export class Sky {
     this.moonDir.value.copy(md);
     this.moonLit.value = moon.lit;
     const over = THREE.MathUtils.smoothstep(this.cover.value, 0.72, 1);
-    const air = new Atmosphere({ ...PLAIN, ...this.doc.air, near: this.haze, altitude: Math.max(0, this.doc.anchor.elevation) });
-    const t = air.table([d.x, d.y, d.z], W, H);
+    const air = this.atmosphere();
+    const t = worked ? worked.sky.slice() : air.table([d.x, d.y, d.z], W, H);
     // three colours cannot tell the blue that ozone leaves overhead after sunset from violet, so lean it back
     const dusk = THREE.MathUtils.smoothstep(-d.y, 0.0, 0.06);
     if (dusk > 0) for (let j = H / 2; j < H; j++) {
@@ -296,7 +321,7 @@ export class Sky {
     for (let i = (H / 2) * W * 4; i < t.length; i += 4) { mr += t[i]; mg += t[i + 1]; mb += t[i + 2]; }
     const n = (H / 2) * W, grey = ((mr + mg + mb) / 3 / n) * 0.95;
     for (let i = 0; i < t.length; i += 4) for (let c = 0; c < 3; c++) px[i + c] = THREE.DataUtils.toHalfFloat(t[i + c] * (1 - over * 0.96) + grey * [1, 1, 1.01][c] * over * 0.96);
-    const near = air.between([d.x, d.y, d.z], W, A, FAR);
+    const near = worked ? worked.near : air.between([d.x, d.y, d.z], W, A, FAR);
     for (let i = 0; i < near.length; i += 4) for (let c = 0; c < 3; c++) px[W * H * 4 + i + c] = THREE.DataUtils.toHalfFloat(near[i + c] * (1 - over * 0.96) + grey * [1, 1, 1.01][c] * over * 0.96 * (1 - near[i + 3]));
     this.table.needsUpdate = true;
     const T = air.sunlight([d.x, d.y, d.z]);

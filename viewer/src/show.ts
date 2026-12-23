@@ -44,6 +44,7 @@ export class Show {
     this.rig.driver = (dt, y, p) => { this.ride.glance(y, p); this.ride.update(dt); };
     this.rig.claim = (_x, _y, e) => this.ride.press(e);
     this.ride.onBump = () => this.sound.step('stone');
+    doc.receipt.push({ part: 'sounds', how: 'invented', source: 'Photocopy', detail: 'worked out from what is there, the country, the month and the hour; none of them was recorded here' });
     this.ui = new Ui(doc, {
       photo: (d) => void this.open(d),
       view: (v) => void this.visit(v),
@@ -188,14 +189,15 @@ export class Show {
     this.chosen = b.chosen;
     this.pass(b.passing);
     if (b.ride) {
-      const p = this.rig.pos;
-      await this.ride.resume({ ...b.ride, x: p.x, z: p.z, y: b.ride.y + b.up - this.app.doc.anchor.elevation });
+      const p = this.rig.pos.clone();
       this.rig.setMode('ride');
+      await this.ride.resume({ ...b.ride, x: p.x, z: p.z, y: b.ride.y + b.up - this.app.doc.anchor.elevation });
     } else this.rig.setMode('walk');
     this.rig.hold(b.keys);
     this.ui.show(!b.bare);
     this.app.carry(b.clock, b.eye);
     if (b.sound) this.ui.pressed('sound');
+    if (this.app.q.has('hold')) return this.app.draw();
     this.app.run();
     for (let i = 0; i < 3; i++) await new Promise((r) => requestAnimationFrame(r));
   }

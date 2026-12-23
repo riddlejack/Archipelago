@@ -96,16 +96,19 @@ export class Ride {
     return { position: this.rig.pos.toArray() as [number, number, number], yaw: this.rig.yaw, pitch: this.rig.pitch, roll: 0, vfov: this.rig.fov };
   }
 
-  /** Where it is, how it goes and which way, so that another world can take it up from here. */
-  get state(): { x: number; y: number; z: number; yaw: number; v: number; kind: Kind; led: boolean; own: boolean; lean: number; came: number } {
-    const { x, y, z, yaw, v, kind, led, own, lean, came } = this;
-    return { x, y, z, yaw, v, kind, led, own, lean, came };
+  /** Where it is, how it goes and which way, so that another world can take it up from here. `aside`: metres to the right of the middle of
+   *  the lane it is on, for no two worlds have a street in the same place to the metre; null off the road. */
+  get state(): { x: number; y: number; z: number; yaw: number; v: number; kind: Kind; led: boolean; own: boolean; lean: number; came: number; aside: number | null } {
+    const { x, y, z, yaw, v, kind, led, own, lean, came } = this, l = this.nearestLane(x, z, 6, yaw), a = l && this.at(l.lane, l.s, 0);
+    return { x, y, z, yaw, v, kind, led, own, lean, came, aside: a ? (z - a.z) * a.dx - (x - a.x) * a.dz : null };
   }
   async resume(s: Ride['state']): Promise<void> {
     this.kind = s.kind;
     this.mount = await this.app.street.mount(s.kind).catch(() => null);
     Object.assign(this, { x: s.x, z: s.z, yaw: s.yaw, v: s.v, led: s.led, own: s.own, lean: s.lean, came: s.came });
-    this.y = this.app.street.footing(s.x, s.z, s.y);
+    const l = s.aside === null ? null : this.nearestLane(s.x, s.z, 16, s.yaw), a = l && this.at(l.lane, l.s, s.aside!);
+    if (a) { this.x = a.x; this.z = a.z; this.yaw += turnOf(Math.atan2(a.dx, a.dz) - s.yaw) * 0.5; }
+    this.y = this.app.street.footing(this.x, this.z, s.y);
     this.way = null;
     this.back.set(NaN, 0, 0);
     this.on = true;
@@ -285,14 +288,14 @@ export class Ride {
   private eye(dt: number): void {
     const K = KINDS[this.kind], r = this.rig, fx = Math.sin(this.yaw), fz = Math.cos(this.yaw), yaw = 180 - this.yaw / D, tilt = Math.atan(this.slope) / D, s = Math.abs(this.v);
     const fov = 66 + 8 * clamp((s - 5) / 14, 0, 1);
-    this.app.saddle = this.own && r.mode === 'ride' ? 0.5 : 0; // hands and bars are farther than that, the head nearer
+    this.app.saddle = this.own && r.mode === 'ride' ? 1 : 0; // of oneself one sees arms and legs
     r.fov += (fov - r.fov) * (dt ? 1 - Math.exp(-dt * 2) : 1);
     if (this.own) {
       // the head stays more upright than the wheels, looks into the bend, and is carried along by the slope
       const out = Math.sin(this.lean) * K.eye * 0.85;
       r.pos.set(this.x + fx * K.ahead - fz * out, this.y + K.eye * Math.cos(this.lean) + this.slope * K.ahead + (this.kind === 'bicycle' || this.kind === 'ebike' ? 0.006 * Math.sin((this.came / 4.6) * 4 * Math.PI) * clamp(this.pushed, 0, 1) : 0), this.z + fz * K.ahead + fx * out);
       r.yaw = yaw + this.look.yaw + this.steer * clamp(s / 3, 0, 1) * 9;
-      r.pitch = clamp(tilt * 0.72 - 15 + this.look.pitch, -80, 75);
+      r.pitch = clamp(tilt * (tilt < 0 ? 0.5 : 0.8) - 12 + this.look.pitch, -80, 75);
       r.roll = (this.lean / D) * 0.42;
       return;
     }

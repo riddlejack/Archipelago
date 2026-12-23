@@ -25,6 +25,7 @@ import { Show } from './show';
 import { moon, sun } from './astro';
 import { Paving } from './paving';
 import { posesAhead } from './people';
+import { blind } from './person-look';
 import { Street } from './street';
 import { Trimmings } from './trimmings';
 import { Rooftops } from './rooftops';
@@ -203,7 +204,8 @@ export class App {
     const { lat, lon } = this.doc.anchor;
     this.ms = ms;
     this.sky.dark.when(ms);
-    this.sky.set(exact ? this.doc.sun : sun(lat, lon, ms), exact ? this.doc.moon : moon(lat, lon, ms));
+    if (!slowly) this.sky.set(exact ? this.doc.sun : sun(lat, lon, ms), exact ? this.doc.moon : moon(lat, lon, ms));
+    else if (!this.sky.glide(sun(lat, lon, ms), moon(lat, lon, ms))) return;
     this.street.hour(ms);
     this.light();
     const now = performance.now();
@@ -404,15 +406,15 @@ export class App {
     this.life.update(c, true);
   }
 
-  /** metres before the eye where nothing is drawn: in the saddle, one's own head and shoulders */
-  saddle = 0;
+  /** metres round the eye where people have no head and chest: in the saddle, for one's own */
+  set saddle(m: number) { blind.value = m; }
 
   /** A photo out of a window stands inside a house: draw what lies beyond its walls, until the camera has left them behind. */
   private lean(): void {
     const own = this.photo.current?.pose, c = this.camera;
     // with the nose against a cliff its blocks stand nearer than anything else may; a depth kept the other way round loses nothing by it
     const least = this.cliffs.near?.squares && this.renderer.reversedDepthBuffer ? NEAR / 5 : NEAR;
-    const near = this.saddle || own?.clear ? Math.max(least, this.saddle, !own?.clear ? 0 : own.clear - Math.hypot(c.position.x - own.position[0], c.position.y - own.position[1], c.position.z - own.position[2])) : least;
+    const near = own?.clear ? Math.max(least, own.clear - Math.hypot(c.position.x - own.position[0], c.position.y - own.position[1], c.position.z - own.position[2])) : least;
     if (Math.abs(near - c.near) < 1e-3) return;
     c.near = near;
     c.updateProjectionMatrix();
