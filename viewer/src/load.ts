@@ -1,5 +1,6 @@
 // Reads a world bundle: one JSON and a few gzipped arrays.
 import * as THREE from 'three/webgpu';
+import { aside } from './aside';
 import { heights } from './ground-sums';
 
 export interface Ring {
@@ -209,12 +210,7 @@ export function files(doc: WorldDoc): Set<string> {
 export async function detailLayers(src: Source): Promise<{ albedo: THREE.DataArrayTexture; relief: THREE.DataArrayTexture; crag: THREE.Texture }> {
   const cut = async (name: string) => {
     const bmp = await src.bitmap(name);
-    const N = 512, cols = bmp.width / N, rows = bmp.height / N, layers = Math.min(cols * rows, 26); // the last row is not full
-    const cv = new OffscreenCanvas(bmp.width, bmp.height);
-    const g = cv.getContext('2d', { willReadFrequently: true })!;
-    g.drawImage(bmp, 0, 0);
-    const data = new Uint8Array(N * N * 4 * layers);
-    for (let i = 0; i < layers; i++) data.set(g.getImageData((i % cols) * N, Math.floor(i / cols) * N, N, N).data, i * N * N * 4);
+    const N = 512, { data, layers } = await aside('cutLayers', { image: bmp, N, most: 26 }, [bmp]); // (the last row is not full)
     const t = new THREE.DataArrayTexture(data, N, N, layers);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.magFilter = THREE.LinearFilter;

@@ -10,9 +10,10 @@ import { BED, FOREST, GRAVEL, GRASS, MOWN, OPEN, PlantGround, SAND } from './pla
 import { Herbarium, CORE, PIECES, SHELL, SHELL_IN } from './plant-body';
 import type { BrushDoc } from './plant-bush';
 import { growPlants, type Bloom } from './plant-grow';
-import { SHEET_ROWS, shelve, sprays } from './plant-sheet';
+import { SHEET_ROWS, shelve } from './plant-sheet';
+import { sprays } from './plant-sprays';
 import { LeafLight, shaded, through } from './leaf-light';
-import { Sward, shared, thin, type Shared } from './plant-sward';
+import { Sward, cutStones, shared, thin, type Shared } from './plant-sward';
 import { Brink } from './plant-brink';
 import { TuftSheet } from './plant-tuft';
 import { usualRock } from './rocks';
@@ -154,13 +155,14 @@ export class Plants {
     const [colour, low, feed, ...twigs] = await Promise.all([src.bitmap(doc.rings[0].colour), d.low ? src.bin(d.low.file) : null, d.feed ? src.bin(d.feed.file) : null, ...held.map((f) => src.bitmap(f))]);
     const cells = new Map(held.map((f, i) => [f, shelve(twigs[i])])); // before anything grows, for the sheet is drawn from what was grown
     p.ground = new PlantGround(terrain, doc, colour, low ? new Uint8Array(low) : null, feed ? new Uint8Array(feed) : null, water.near0);
+    const stones = cutStones(p.ground);
     p.scanned = d.scanned;
     p.sparse = d.sparse ?? 1;
     p.dry = (d.straw ?? 0) > 0.6;
     p.stands = doc.stands ?? [];
     p.shared = shared(p.ground, sky, d, usualRock(doc));
     const tufts = await TuftSheet.load(src, d.tufts ?? []);
-    p.sward = new Sward(tufts, p.shared, layers, d.fallen ? { doc: d.fallen, bytes: new Uint8Array(await src.bin(d.fallen.file)) } : null);
+    p.sward = new Sward(tufts, p.shared, layers, await stones, d.fallen ? { doc: d.fallen, bytes: new Uint8Array(await src.bin(d.fallen.file)) } : null);
     p.brink = new Brink(p.shared, tufts);
     p.group.add(p.sward.group, p.brink.group);
     d.bushes.forEach((b, i) => p.kind(b.form, 31 + i * 17, b.leaf, b.bloom, { per: b.per, h: b.h, wide: b.wide, wet: b.wet, fed: b.fed, slope: b.slope, reach: b.form === 'twigs' || b.form === 'stems' || b.form === 'broad' ? 90 : b.form === 'great' ? 160 : b.h[1] > 3 ? 520 : b.h[1] > 0.6 ? 360 : 220, clear: b.form === 'twigs' || b.form === 'stems' ? 0.6 : undefined }, undefined, b.brush && { doc: b.brush, cells: cells.get(b.brush.file)! }));

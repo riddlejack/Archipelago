@@ -10,7 +10,8 @@ import {
   texture, transformNormalToView, uniform, varying, vec2, vec3, vec4, renderGroup,
 } from './nodes';
 import { PART, type Level, type Shape } from './cars-body';
-import { SHEET, TRIM_SHEET, wheelsFor, type PlateStyle, type Region, type Sheet } from './cars-paint';
+import { SHEET, TRIM_SHEET, wheelsFor, type PlateStyle, type Region } from './cars-paint';
+import type { Sheet } from './cars-sheet';
 import { noiseTexture } from './noise';
 import type { Sky } from './sky';
 import { lampLight } from './lamplight';

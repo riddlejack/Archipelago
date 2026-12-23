@@ -119,6 +119,9 @@ export class PlantGround {
     return this.height(x, z) < this.ring.height(this.x0 + ((e % M) + 0.5) * this.cell, this.z0 + (Math.floor(e / M) + 0.5) * this.cell) + 3.6;
   }
 
+  /** Is there any ground here that a river's bar could be of? */
+  get gravelly(): boolean { return !!this.map && (this.classes.includes(GRAVEL) || this.classes.includes(BED)); }
+
   /** How fast the water nearest here runs, metres a second. */
   runs(x: number, z: number): number {
     const k = this.at(x, z);

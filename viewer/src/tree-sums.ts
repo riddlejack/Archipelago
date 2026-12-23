@@ -144,3 +144,12 @@ function smaller(base: Uint8Array<ArrayBuffer>, cols: number, rows: number, P: n
   for (let w = cols, h = rows; w > 1 || h > 1;) { w = Math.max(1, w >> 1); h = Math.max(1, h >> 1); mips.push({ data: new Uint8Array(w * h * 4).fill(118), width: w, height: h }); }
   return mips;
 }
+
+/** One photographed bark, `N` a side: its colour from the upper half of the picture, how high each point stands from the lower. */
+export function barkPixels({ image, N }: { image: ImageBitmap; N: number }): Uint8Array<ArrayBuffer> {
+  const h = image.height / 2, g = new OffscreenCanvas(N, N).getContext('2d', { willReadFrequently: true })!, out = new Uint8Array(N * N * 4);
+  g.imageSmoothingQuality = 'high';
+  const half = (y: number) => { g.drawImage(image, 0, y, image.width, h, 0, 0, N, N); return g.getImageData(0, 0, N, N).data; }, c = half(0), up = half(h);
+  for (let k = 0; k < N * N * 4; k += 4) { out[k] = c[k]; out[k + 1] = c[k + 1]; out[k + 2] = c[k + 2]; out[k + 3] = up[k]; }
+  return out;
+}

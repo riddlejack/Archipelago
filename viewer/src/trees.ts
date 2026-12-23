@@ -109,7 +109,7 @@ export class Trees {
   private sheet!: Sheet;
   private leaves!: THREE.DataTexture;
   private packs: Pack[] = [];
-  private barks!: { texture: THREE.DataArrayTexture; layer: Map<string, number> };
+  private barks!: ReturnType<typeof openBarks>;
   private atlas!: THREE.RenderTarget;
   private present: number[] = [];
   /** the species as they stand this month */
@@ -138,14 +138,14 @@ export class Trees {
     if (!doc.trees && row === null) return t;
     const when = new Date(doc.time.utc);
     t.packs = await openBank(src, doc.trees?.library ?? []);
-    t.barks = await openBarks(src, doc.trees?.library ?? []);
+    t.barks = openBarks(src, doc.trees?.library ?? []);
     kinds.length = KINDS;
     t.packs.forEach((p, i) => (kinds[BANK + i] = kindOf(p.doc, i, flowers(p.doc, 1 + when.getUTCMonth() + when.getUTCDate() / 31, doc.anchor.lat))));
     const rec = row !== null ? specimens(row) : part(read(await src.bin(doc.trees!.file), doc.trees!.count), MOST);
     t.month(doc);
     const at = [performance.now()], lap = () => at.push(performance.now());
     await t.plant(rec); lap();
-    await noiseReady(); // bark is drawn with it
+    await Promise.all([noiseReady(), t.barks.there]); // bark is drawn with both
     t.shoot(renderer); lap();
     t.stand(sky); lap();
     t.took = at.slice(1).map((v, i) => Math.round(v - at[i]));

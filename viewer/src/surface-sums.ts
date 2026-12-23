@@ -47,3 +47,12 @@ function hollows(p: Uint8Array, tall: number): void {
     }
   }
 }
+
+/** Pictures `N` a side cut out of a sheet of them, one after another, `most` at most. */
+export function cutLayers({ image, N, most }: { image: ImageBitmap; N: number; most: number }): { data: Uint8Array<ArrayBuffer>; layers: number } {
+  const cols = image.width / N, rows = image.height / N, layers = Math.min(cols * rows, most), g = new OffscreenCanvas(image.width, image.height).getContext('2d', { willReadFrequently: true })!;
+  g.drawImage(image, 0, 0);
+  const data = new Uint8Array(N * N * 4 * layers);
+  for (let i = 0; i < layers; i++) data.set(g.getImageData((i % cols) * N, Math.floor(i / cols) * N, N, N).data, i * N * N * 4);
+  return { data, layers };
+}
