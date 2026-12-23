@@ -350,25 +350,71 @@ def gates(M, a, d, u, w, y0, h):
 
 
 def relief(M, a, d, u, w, y0, y1):
-    """A panel with a scene of figures carved on it."""
+    """A panel with a scene carved on it, crowded to its edges: whoever it is about, those who turn to them, and the heads of more behind."""
     o.opening(M, a, d, u, w, y0, y1, 0, TRIM, frame=0.24, proud=0.24)
-    h = (y1 - y0) * 0.94
-    n = max(3, round(w / (h * 0.42)))
-    if o.afford(M, "relief", 700 * n, 14000):
-        k = M.__dict__["scenes"] = M.__dict__.get("scenes", -1) + 1  # no two panels tell the same story
-        rng = np.random.default_rng(k + 11)
-        q, who, chief = np.array(o.out(d)), rng.permutation(6), int(rng.integers(0, n))
-        x = np.cumsum(rng.uniform(0.7, 1.3, n))
-        x = (x - x[0]) / (x[-1] - x[0]) * (1 - 0.62 / n) - 0.5 + 0.31 / n
-        for i in range(n):
-            t = np.clip((chief - i) * 0.45, -0.8, 0.8) if i != chief else rng.uniform(-0.3, 0.3)  # they turn to the one it is about
-            tall = 0.97 if i == chief else (0.62 if abs(i - chief) == 1 and rng.random() < 0.6 else rng.uniform(0.82, 0.92))  # some kneel
-            o.carved(M, f"f{who[i % 6]}", o.at(a, d, u + w * x[i], 0.06), y0 + 0.02 * h, tuple(q + np.array(d) * t), (h * (1.1 if tall > 0.7 else 0.95), h * tall, h * 0.75))
-        side = -1 if chief >= n / 2 else 1
-        if k % 3 == 0:  # a doorway behind them
-            for v in (-0.13, 0.13):
-                M.box(o.at(a, d, u + w * (side * 0.3 + v), 0.05), d, (h * 0.045, 0.05), y0, y0 + h * 0.8, TRIM)
-            M.box(o.at(a, d, u + w * side * 0.3, 0.05), d, (w * 0.17, 0.07), y0 + h * 0.8, y0 + h * 0.9, TRIM, under=True)
+    h = (y1 - y0) * 0.96
+    n = max(4, round(w / (h * 0.33)))
+    if not o.afford(M, "relief", 700 * (2 * n + 1), 30000):
+        return
+    k = M.__dict__["scenes"] = M.__dict__.get("scenes", -1) + 1  # no two panels tell the same story
+    rng = np.random.default_rng(k + 11)
+    q, chief = np.array(o.out(d)), int(rng.integers(n // 3, n - n // 3))
+    for back in (True, False):
+        m = n + back
+        x = np.cumsum(rng.uniform(0.75, 1.25, m))
+        x = (x - x[0]) / (x[-1] - x[0]) * (1 - 0.40 / n) - 0.5 + 0.20 / n
+        who = np.concatenate([rng.permutation(6) for _ in range(m // 6 + 1)])
+        for i in range(m):
+            t = np.clip((chief + 0.5 * back - i) * 0.4, -0.9, 0.9) + rng.uniform(-0.25, 0.25)  # they turn to the one it is about
+            if back:
+                tall, deep, foot = rng.uniform(0.76, 0.84), 0.45, 0.16
+            else:
+                near = abs(i - chief)
+                tall, deep, foot = 0.95 if not near else 0.60 if near == 1 and rng.random() < 0.7 else rng.uniform(0.74, 0.88), 0.8, 0.02  # some kneel
+            o.carved(M, f"f{who[i]}", o.at(a, d, u + w * x[i], 0.03 if back else 0.07), y0 + foot * h, tuple(q + np.array(d) * t), (h * (1.0 if tall > 0.7 else 0.95), h * tall, h * deep))
+
+
+def scrolls(M, a, d, u, w, y0, y1):
+    """A panel of running scrolls: one stem that waves from end to end, and in each of its bends a tendril rolled up round a flower."""
+    o.opening(M, a, d, u, w, y0, y1, 0, TRIM, frame=0.20, proud=0.2)
+    h, q = y1 - y0, np.array(o.out(d))
+    n = max(2, round(w / (h * 0.95)))
+    if not o.afford(M, "relief", 420 * n, 30000):
+        return
+    step, mid = w * 0.97 / n, (y0 + y1) / 2
+
+    def stem(x, y, r):
+        """Half a round stem laid on the wall along (x, y), r thick at each point."""
+        X, Y, r = (np.asarray(v, float) for v in (x, y, r))
+        tx, ty = np.gradient(X), np.gradient(Y)
+        l = np.maximum(np.hypot(tx, ty), 1e-9)
+        c = np.linspace(-1, 1, 5) * np.pi / 2
+        side, up = np.sin(c), np.cos(c)
+        px, py = X[:, None] - (ty / l * r)[:, None] * side, Y[:, None] + (tx / l * r)[:, None] * side
+        z = 0.01 + r[:, None] * 1.5 * up
+        nx, ny = -(ty / l)[:, None] * side, (tx / l)[:, None] * side
+        P = np.stack([a[0] + d[0] * px + q[0] * z, py, a[1] + d[1] * px + q[1] * z], 2)
+        N = np.stack([d[0] * nx + q[0] * up, ny, d[1] * nx + q[1] * up], 2)
+        o.sheet(M, P, N, TRIM)
+
+    x = np.linspace(-0.5, 0.5, 10 * n + 1)
+    way = 1 if u > 0 else -1
+    stem(u + x * w * 0.97 * way, mid - 0.37 * h * np.sin(x * n * math.pi + n * math.pi / 2), np.full(len(x), h * 0.042))
+    for i in range(n):
+        up = -1 if i % 2 else 1
+        cx = u + way * (-0.5 * w * 0.97 + (i + 0.5) * step)
+        s = np.linspace(0, 1, 26)
+        t, r = 1.05 * math.pi + s * 3.1 * math.pi, h * (0.37 - 0.25 * s ** 0.8)
+        stem(cx + way * r * np.cos(t) * min(1.15, step / h), mid + up * r * np.sin(t) + up * 0.05 * h, h * (0.040 - 0.014 * s))
+        for g, j in ((0.10, 7), (0.05, 5)):  # the flower
+            for e in range(j):
+                f = e * 2 * math.pi / j + g * 9
+                k = np.linspace(0, 1, 4)
+                stem(cx + h * g * (0.2 + k) * np.cos(f), mid + up * 0.05 * h + h * g * (0.2 + k) * np.sin(f), h * 0.030 * np.sin(0.5 + 2.2 * k))
+        for f in (0.75, 1.3, 1.9, 2.5, 3.3, 6.0):  # leaves that fill the corners
+            k = np.linspace(0, 1, 6)
+            ox, oy = cx + way * 0.33 * h * np.cos(f), mid + up * 0.35 * h * np.sin(f)
+            stem(ox + way * h * 0.22 * k * np.cos(f - 0.9 * k), np.clip(oy + up * h * 0.22 * k * np.sin(f - 0.9 * k), y0 + 0.05 * h, y1 - 0.05 * h), h * 0.055 * np.sin(0.3 + 2.8 * k))
 
 
 def grand_bay(M, a, d, u, b, kind, low, base, Ho, r, near, seed):
@@ -429,7 +475,7 @@ def grand_bay(M, a, d, u, b, kind, low, base, Ho, r, near, seed):
             o.opening(M, a, d, u, w * 1.1, base + Ho * 0.468, base + Ho * 0.53, 0, HOLE, frame=0.30, proud=0.18, fine=near)
             door(min(clear * 0.62, 3.0), Ho * 0.26, 2)
             if near:  # over the arch a carved panel, and a mask on the keystone
-                relief(M, a, d, u, w * 1.15, base + Ho * 0.325, base + Ho * 0.385)
+                scrolls(M, a, d, u, w * 1.15, base + Ho * 0.325, base + Ho * 0.385)
                 if o.afford(M, "festoons", 1, 6):
                     o.carved(M, "fs", o.at(a, d, u, 0.3), low + Ho * 0.246, o.out(d), (Ho * 0.045,) * 3)
         elif kind == "niche":
@@ -564,7 +610,7 @@ def finish(M, j, C, y1: float, q: Order, look, front_, near=True, rail=True, sta
                     if any(math.hypot(c[0] - x, c[1] - z) < (0.4 if own else 0.6) * q.bay for x, z in stood):
                         continue
                     stood.append(c)
-                    o.statue(M, c, y1 + h, statues, math.atan2(nn[0], nn[1]), seed + i)
+                    o.statue(M, c, y1 + h, statues, math.atan2(nn[0], nn[1]), seed + M.spent["statues"])
 
 
 def portico(M, j, a, d, L, g, h, look, k=None, deep=2.8, u=None):
