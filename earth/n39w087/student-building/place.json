@@ -14,7 +14,7 @@
     {"url": "https://www.flickr.com/photos/wfiupublicradio/5163274114", "for": "gable, chimneys, corner pier, dormers, lucarnes"}
   ],
   "touches": [
-    {"thing": "Student Building", "at": "39.166868,-86.525511", "turn": 0, "instead": true, "why": "Limestone building of 1906: plan, roofs, stepped gables with chimneys, rear hall and stair block from Indiana's 2026 laser survey and 7.5 cm aerial photo; fronts from Flickr photos. The rear is seen from above only.", "parts": [
+    {"thing": "Student Building", "at": "39.166868,-86.525511", "turn": 0, "instead": true, "why": "Limestone building: plan, roofs, stepped gables with chimneys, rear hall and stair block from Indiana's 2026 laser survey and 7.5 cm aerial photo; fronts from Flickr photos. The rear is seen from above only.", "parts": [
       {"is": "roof", "of": "slate", "colour": "#8f5440", "stones": 0.3, "size": [23.9, 17.7], "at": [0.03, 12.55, -18.6], "tall": 7.08},
       {"is": "block", "of": "concrete", "colour": "#8f3d29", "stones": 0.6, "size": [23.6, 0.14, 0.3], "at": [0.03, 19.56, -18.6]},
       {"is": "block", "of": "metal", "colour": "#8c9296", "stones": 0.6, "size": [23.6, 0.3, 0.3], "at": [0.03, 12.3, -9.95]},

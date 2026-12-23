@@ -84,7 +84,7 @@
     {"road": "39.168044,-86.525653", "surface": "concrete", "width": 2.3, "why": "pale concrete in the state's 7.5 cm aerial photos of 2025 and 2026"},
     {"road": "39.168197,-86.525534", "surface": "concrete", "width": 2.0, "why": "pale concrete in the state's 7.5 cm aerial photos of 2025 and 2026"},
     {"road": "39.168245,-86.524065", "surface": "concrete", "width": 3.2, "why": "pale concrete in the state's 7.5 cm aerial photos of 2025 and 2026"},
-    {"thing": "Kirkwood Observatory", "at": "39.165666,-86.526032", "turn": 0, "instead": true, "why": "Small rock-faced limestone observatory of 1901: octagon 7.9 m across under a white dome to 13.8 m, balcony at 5.6 m, two-storey block and low rooms, all measured in Indiana's 2026 laser survey; look from Flickr photos.", "parts": [
+    {"thing": "Kirkwood Observatory", "at": "39.165666,-86.526032", "turn": 0, "instead": true, "why": "Small rock-faced limestone observatory: octagon 7.9 m across under a white dome to 13.8 m, balcony at 5.6 m, two-storey block and low rooms, all measured in Indiana's 2026 laser survey; look from Flickr photos.", "parts": [
       {"is": "wall", "of": "rock", "colour": "#bfb5a1", "stones": 0.36, "from": [2.929, -8.585], "to": [5.285, -10.941], "foot": -1, "tall": 2, "thick": 0.42, "times": {"n": 8, "round": [1.42, -12.45], "through": 360}},
       {"is": "prism", "of": "stone", "colour": "#cdc5b4", "line": [[3.114, -8.36], [5.51, -10.756], [5.51, -14.144], [3.114, -16.54], [-0.274, -16.54], [-2.67, -14.144], [-2.67, -10.756], [-0.274, -8.36]], "foot": 1, "tall": 0.16, "top": 0.985},
       {"is": "wall", "of": "rock", "colour": "#bfb5a1", "stones": 0.36, "from": [2.896, -8.665], "to": [5.205, -10.974], "foot": 1.1, "tall": 4.4, "thick": 0.42, "holes": {"wide": 1.15, "tall": 1.75, "foot": 0.6, "head": "flat", "panes": [1, 2], "bar": 0.07, "bars": "#6f7476", "set": 0.2}, "times": {"n": 3, "round": [1.42, -12.45], "through": -90}, "turn": 180},
@@ -221,7 +221,7 @@
       {"is": "block", "of": "stone", "colour": "#b9b0a0", "stones": 1.4, "size": [2.2, 0.15, 0.34], "at": [1.42, 0, -18.5], "times": {"n": 6, "step": [0, 0.145, 0.3]}},
       {"is": "block", "of": "stone", "colour": "#aaa191", "stones": 1.4, "size": [2.18, 0.82, 0.3], "at": [1.42, -0.8, -18.48], "times": {"n": 6, "step": [0, 0.145, 0.3]}}
     ]},
-    {"thing": "Rose Well House", "at": "39.166430,-86.524366", "turn": 0, "instead": false, "why": "Open limestone well house of 1908 with the old college's Gothic portals: plan 5.2 by 7.7 m, piers, gables 5.1 m and tile roof 5.8 m from Indiana's 2026 laser survey; arches, bays and pump from a Flickr photo.", "parts": [
+    {"thing": "Rose Well House", "at": "39.166430,-86.524366", "turn": 0, "instead": false, "why": "Open limestone well house with the old college's Gothic portals: plan 5.2 by 7.7 m, piers, gables 5.1 m and tile roof 5.8 m from Indiana's 2026 laser survey; arches, bays and pump from a Flickr photo.", "parts": [
       {"is": "block", "of": "stone", "colour": "#aaa292", "stones": 0.8, "size": [4.5, 1.07, 4.5], "at": [0, -0.96, 0]},
       {"is": "prism", "of": "stone", "colour": "#aaa292", "stones": 0.8, "line": [[-1.95, -2.5], [-0.95, -3.5], [0.95, -3.5], [1.95, -2.5], [1.95, 2.5], [0.95, 3.5], [-0.95, 3.5], [-1.95, 2.5]], "foot": -0.96, "tall": 1.06},
       {"is": "block", "of": "stone", "colour": "#c8bea9", "stones": 1.2, "size": [0.5, 0.87, 2.6], "at": [-2.65, -0.96, 0]},

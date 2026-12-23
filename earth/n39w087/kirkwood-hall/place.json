@@ -17,7 +17,7 @@
     {"url": "https://www.flickr.com/photos/helloeveryone123/3948970469", "for": "portal at night, by StevenW."}
   ],
   "touches": [
-    {"thing": "Kirkwood Hall", "at": "39.165972,-86.523584", "turn": 0.5, "instead": true, "why": "Rock-faced limestone hall of 1894: walls, sills, transoms, eaves and ridges measured in Indiana's 2026 laser survey (27 points/m2), openings counted in Flickr photos from W and SE and in the state's 7.5 cm aerial photo.", "parts": [
+    {"thing": "Kirkwood Hall", "at": "39.165972,-86.523584", "turn": 0.5, "instead": true, "why": "Rock-faced limestone hall: walls, sills, transoms, eaves and ridges measured in Indiana's 2026 laser survey (27 points/m2), openings counted in Flickr photos from W and SE and in the state's 7.5 cm aerial photo.", "parts": [
       {"is": "wall", "of": "rock", "colour": "#bdb29e", "from": [-11.03, 12.81], "to": [-11.03, 18.89], "foot": -1.57, "tall": 4.32, "thick": 0.45, "holes": {"wide": 1.1, "tall": 2.55, "foot": 1.6, "panes": [1, 2], "bars": "#8a8375", "set": 0.28, "every": 1.72}, "times": {"n": 2, "step": [0, 0, -31.75]}},
       {"is": "wall", "of": "rock", "colour": "#bdb29e", "from": [-11.03, 11.13], "to": [-11.03, 12.81], "foot": -1.57, "tall": 4.32, "thick": 0.45, "times": {"n": 2, "step": [0, 0, -31.75]}},
       {"is": "wall", "of": "rock", "colour": "#bdb29e", "from": [-11.03, 18.89], "to": [-11.03, 20.59], "foot": -1.57, "tall": 4.32, "thick": 0.45, "times": {"n": 2, "step": [0, 0, -31.75]}},

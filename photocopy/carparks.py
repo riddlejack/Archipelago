@@ -32,7 +32,7 @@ def find(w, plan, taken: list) -> list:
     if not out:
         return []
     grass = [shapely.make_valid(f.geom) for k in ("land_use", "land") for f in w.data["near"].get(k, []) if (f.props.get("class") or "") in ("grass", "garden", "flowerbed", "scrub", "wood") and f.geom.geom_type in ("Polygon", "MultiPolygon")]
-    held = np.asarray([*plan.houses, *taken, *grass], object)
+    held = np.asarray([q if q.is_valid else q.buffer(0) for q in (*plan.houses, *taken, *grass)], object)  # (a pavement round a tight bend crosses itself)
     tree, keep, area = shapely.STRtree(held) if len(held) else None, [], 0.0
     for g, tags in sorted(out, key=lambda t: t[0].distance(shapely.Point(0, 0))):
         if area > MOST:

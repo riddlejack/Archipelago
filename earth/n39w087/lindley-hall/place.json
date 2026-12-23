@@ -14,7 +14,7 @@
     {"url": "https://www.flickr.com/photos/jpverkamp/8433335709", "for": "whole west front at night, by jpverkamp"}
   ],
   "touches": [
-    {"thing": "Lindley Hall", "at": "39.165342,-86.523591", "turn": 0.6, "instead": true, "why": "Rock-faced limestone hall of 1903 with four broad end gables: walls, sills, ledges and copings measured in Indiana's 2026 laser survey; windows counted in two Flickr photos and the 7.5 cm aerial photo of 2025.", "parts": [
+    {"thing": "Lindley Hall", "at": "39.165342,-86.523591", "turn": 0.6, "instead": true, "why": "Rock-faced limestone hall with four broad end gables: walls, sills, ledges and copings measured in Indiana's 2026 laser survey; windows counted in two Flickr photos and the 7.5 cm aerial photo of 2025.", "parts": [
       {"is": "wall", "of": "rock", "colour": "#c4baa3", "from": [-11.34, -24.18], "to": [-11.34, -19.47], "foot": -2.69, "tall": 5.05, "thick": 0.45, "holes": {"wide": 1, "tall": 1.05, "foot": 3.47, "panes": [1, 1], "bar": 0.08, "bars": "#dad8cf", "set": 0.28, "every": 1.95}, "times": {"n": 2, "step": [0, 0, 37.95]}},
       {"is": "wall", "of": "rock", "colour": "#c4baa3", "from": [-11.34, -24.3], "to": [-11.34, -24.18], "foot": -2.69, "tall": 5.05, "thick": 0.45, "times": {"n": 2, "step": [0, 0, 37.95]}},
       {"is": "wall", "of": "rock", "colour": "#c4baa3", "from": [-11.34, -19.47], "to": [-11.34, -19.35], "foot": -2.69, "tall": 5.05, "thick": 0.45, "times": {"n": 2, "step": [0, 0, 37.95]}},

@@ -11,7 +11,7 @@
     {"url": "https://www.flickr.com/photos/jsrcyclist/2836002081", "for": "south-west corner: arches, lintels, bands"}
   ],
   "touches": [
-    {"thing": "Owen Hall", "at": "39.166963,-86.523828", "turn": 0.5, "instead": true, "why": "Red brick hall of 1884: walls, sills, shaped gables, chimneys, dormers and roofs measured in Indiana's 2026 laser survey; windows counted in three state aerial photos that show its south, west and east walls. No street photo found.", "parts": [
+    {"thing": "Owen Hall", "at": "39.166963,-86.523828", "turn": 0.5, "instead": true, "why": "Red brick hall: walls, sills, shaped gables, chimneys, dormers and roofs measured in Indiana's 2026 laser survey; windows counted in three state aerial photos that show its south, west and east walls. No street photo found.", "parts": [
       {"is": "wall", "of": "rock", "colour": "#bfb6a4", "from": [-10.53, -11.55], "to": [-10.53, -8.35], "foot": -2.12, "tall": 4.72, "thick": 0.45, "holes": {"wide": 1.75, "tall": 1.5, "foot": 2.55, "panes": [2, 1], "bar": 0.1, "bars": "#c9c7bd", "set": 0.3, "every": 3.2}, "times": {"n": 2, "round": [0.025, -2.6], "through": 180}},
       {"is": "wall", "of": "rock", "colour": "#bfb6a4", "from": [-10.53, -12.07], "to": [-10.53, -11.55], "foot": -2.12, "tall": 4.72, "thick": 0.45, "times": {"n": 2, "round": [0.025, -2.6], "through": 180}},
       {"is": "wall", "of": "brick", "colour": "#7f4a3b", "from": [-10.43, -11.55], "to": [-10.43, -8.35], "foot": 2.58, "tall": 4.9, "thick": 0.45, "holes": {"wide": 1.75, "tall": 3.22, "foot": 1.06, "panes": [2, 2], "bar": 0.11, "bars": "#c9c7bd", "set": 0.32, "every": 3.2}, "times": {"n": 2, "round": [0.025, -2.6], "through": 180}},
@@ -370,7 +370,7 @@
       {"is": "bar", "of": "metal", "colour": "#2a2c2d", "from": [1.25, 1.78, 15.8], "to": [1.25, 3.68, 12.6], "wide": 0.04, "sort": "rod"},
       {"is": "bar", "of": "metal", "colour": "#2a2c2d", "from": [1.25, 0.78, 15.8], "to": [1.25, 1.78, 15.8], "wide": 0.04, "sort": "rod", "times": {"n": 3, "step": [0, 0.95, -1.6]}}
     ]},
-    {"thing": "Wylie Hall", "at": "39.166490,-86.523562", "turn": 0.4, "instead": true, "why": "Red brick hall of 1884 on a rock-faced basement: walls, sills, bands, eaves and chimneys measured in Indiana's 2026 laser survey (27 points/m2), windows counted in Flickr photos from SW and NE and the 7.5 cm aerial photo.", "parts": [
+    {"thing": "Wylie Hall", "at": "39.166490,-86.523562", "turn": 0.4, "instead": true, "why": "Red brick hall on a rock-faced basement: walls, sills, bands, eaves and chimneys measured in Indiana's 2026 laser survey (27 points/m2), windows counted in Flickr photos from SW and NE and the 7.5 cm aerial photo.", "parts": [
       {"is": "wall", "of": "brick", "colour": "#7c483a", "from": [-12.18, 16.95], "to": [-12.18, 17], "foot": 2.74, "tall": 13.8, "thick": 0.45, "times": {"n": 2, "step": [0, 0, -24]}},
       {"is": "wall", "of": "rock", "colour": "#bfb6a4", "from": [-12.28, 7.45], "to": [-12.28, 16.95], "foot": -2.06, "tall": 4.75, "thick": 0.45, "holes": {"wide": 1.75, "tall": 1.6, "foot": 2.65, "panes": [2, 2], "bar": 0.09, "bars": "#96917f", "set": 0.28, "every": 2.87}, "times": {"n": 2, "step": [0, 0, -24]}},
       {"is": "wall", "of": "rock", "colour": "#bfb6a4", "from": [-12.28, 7.35], "to": [-12.28, 7.45], "foot": -2.06, "tall": 4.75, "thick": 0.45, "times": {"n": 2, "step": [0, 0, -24]}},
