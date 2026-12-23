@@ -234,6 +234,10 @@ def lay(w, plan, streets: list[Way], decks: list[Way]) -> np.ndarray:
                 _word(P, q, word, at + away * (6.8 if word == "止まれ" else 3.9), (r[0] + r[1]) / 2, toward, .3 + .3 * q.age, min(2.0, (r[1] - r[0]) * .62))
 
     # ---- lines along the road
+    for q, a, b in _over(streets):
+        shut[id(q)].append((a, b))
+    for q in streets:  # nor is there any line on the few metres from one mouth to the next, where three streets meet
+        shut[id(q)] += [(a, b) for a, b in _free(q, shut[id(q)]) if b - a < 12 and a > .5 and b < q.length - .5]
     for q in [*streets, *decks]:
         if q.cls in ("service", "unknown", "living_street") or q.cls in ("residential", "unclassified") and not q.town and 2 * q.half < look.middle_from:
             if not any(r[2] in PARKED for r in q.x):
@@ -335,6 +339,27 @@ def cc_stops(w) -> bool:
 def _way(q: Way, s, away) -> np.ndarray:
     e = q.at(min(max(s + away * 3, 0), q.length)) - q.at(min(max(s, 0), q.length))
     return e / max(np.hypot(*e), 1e-6)
+
+
+def _over(streets: list[Way]):
+    """Where another street runs across one, whatever points the map has them meet at: (way, from, to). Two that run side by side do not count."""
+    some = [q for q in streets if q.cls not in ("service", "unknown", "living_street") and q.length > 3]
+    if len(some) < 2:
+        return
+    lines = [shapely.LineString(q.c) for q in some]
+    band = [g.buffer(q.half, cap_style="flat") for g, q in zip(lines, some)]
+    for i, j in np.stack(shapely.STRtree(band).query(band, predicate="intersects"), 1):
+        if i == j:
+            continue
+        both = band[i].intersection(band[j])
+        for g in getattr(both, "geoms", [both]):
+            if g.geom_type != "Polygon" or g.area < 6:
+                continue
+            c = g.representative_point()
+            if abs(np.dot(*(_way(some[k], min(lines[k].project(c), some[k].length - 3.1), 1) for k in (i, j)))) > .94:
+                continue
+            s = shapely.line_locate_point(lines[i], shapely.points(shapely.get_coordinates(g)))
+            yield some[i], float(s.min()), float(s.max())
 
 
 def _leg(q: Way, s, away, plan) -> float:
