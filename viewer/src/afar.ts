@@ -3,7 +3,7 @@
 // (photocopy/column.py). And rock is cut up alike at every size, so the walls of the library's stone, drawn many times larger, are the cracks and
 // corners of a mountainside: always as large as fills a few hundred pixels.
 import * as THREE from 'three/webgpu';
-import { If, abs, dot, exp2, float, floor, fract, int, length, log2, max, min, mix, normalize, pow, select, sin, smoothstep, step, texture, vec2, vec3, vec4 } from './nodes';
+import { If, abs, cos, dot, exp2, float, floor, fract, int, length, log2, max, min, mix, normalize, pow, select, sin, smoothstep, step, texture, vec2, vec3, vec4 } from './nodes';
 import type { Source } from './load';
 import type { Surfaces } from './materials';
 import { noiseTexture } from './noise';
@@ -31,9 +31,9 @@ const LEAST = 40; // metres a square of the stone covers at the least: smaller i
 const PIXELS = 330; // that it is wide on the screen
 
 export class Afar {
-  private constructor(private readonly stone: Surfaces | null, private readonly layer: number, private readonly beds: THREE.Texture | null, readonly column: ColumnDoc | null, readonly climate: string, readonly sun: N, readonly snow: SnowDoc | null) {}
+  private constructor(private readonly stone: Surfaces | null, private readonly layer: number, private readonly beds: THREE.Texture | null, readonly column: ColumnDoc | null, readonly climate: string, readonly sun: N, readonly snow: SnowDoc | null, private readonly massive: boolean) {}
 
-  static async load(src: Source, column: ColumnDoc | null | undefined, stone: Surfaces | null, kind: string | undefined, climate: string, sun: N, snow?: SnowDoc | null): Promise<Afar> {
+  static async load(src: Source, column: ColumnDoc | null | undefined, stone: Surfaces | null, kind: string | undefined, climate: string, sun: N, snow?: SnowDoc | null, bedded = 1): Promise<Afar> {
     const layer = stone && kind ? stone.at(kind) : -1;
     let t: THREE.DataArrayTexture | null = null;
     if (column) {
@@ -45,7 +45,7 @@ export class Afar {
       t.anisotropy = 8;
       t.needsUpdate = true;
     }
-    return new Afar(layer < 0 ? null : stone, layer, t, column ?? null, climate, sun, snow ?? null);
+    return new Afar(layer < 0 ? null : stone, layer, t, column ?? null, climate, sun, snow ?? null, !column && bedded < 0.5);
   }
 
   /** What to add to the height of a point at xz to have its height in the pile. */
@@ -85,11 +85,15 @@ export class Afar {
           const T = mix(vec3(1, 0, 0), vec3(0, 0, 1), east).toVar(), flat = (d: N, y: N) => vec2(dot(d, T), y.negate());
           const size = max(log2(foot.mul(PIXELS / LEAST)).div(2), 0).toVar(), k = floor(size), t = smoothstep(0.3, 0.7, fract(size)).toVar();
           const lay_ = (k: N, w: N) => {
-            const m = exp2(k.mul(2)).mul(LEAST).toVar(), uv = flat(p, s).div(m).toVar();
+            const m = exp2(k.mul(2)).mul(LEAST).toVar();
+            // rock without beds is jointed every which way: its square stands askew, and otherwise at every other size
+            const lean = this.massive ? mix(float(0.62), float(-0.85), k.mod(2)).toVar() : null, co = lean ? cos(lean).toVar() : null, si = lean ? sin(lean).toVar() : null;
+            const turn = (q: N): N => (co ? vec2(q.x.mul(co).sub(q.y.mul(si)), q.x.mul(si).add(q.y.mul(co))) : q); // (for its slopes, which are told upward and not down, the way there is the way back)
+            const uv = turn(flat(p, s)).div(m).toVar();
             // no two bays of a wall are alike: every so often the square is laid from somewhere else
             const q = texture(noiseTexture(), uv.div(4.3).add(k.mul(0.37))).level(0).r.mul(9).toVar(), bay = floor(q.add(chance.on ? dice(3).sub(0.5).mul(0.3) : 0));
-            const r = S.read(this.layer, uv.add(vec2(fract(sin(bay.add(k.mul(3.1)).mul(127.1)).mul(43758.5)), 0)), flat(dx, dx.y).div(m), flat(dy, dy.y).div(m));
-            grad.addAssign(T.mul(r.slope.x).add(vec3(0, r.slope.y, 0)).mul(w.mul(this.beds ? 0.9 : 1.5)));
+            const r = S.read(this.layer, uv.add(vec2(fract(sin(bay.add(k.mul(3.1)).mul(127.1)).mul(43758.5)), 0)), turn(flat(dx, dx.y)).div(m), turn(flat(dy, dy.y)).div(m)), slope = turn(r.slope).toVar();
+            grad.addAssign(T.mul(slope.x).add(vec3(0, slope.y, 0)).mul(w.mul(this.beds ? 0.9 : 1.5)));
             open.addAssign(r.open.sub(0.5).clamp(-0.4, 0.2).mul(w.mul(1.1)));
             tint.mulAssign(mix(float(1), r.tint.g.clamp(0.4, 1.5), w.mul(this.beds ? 0.55 : 0.8)));
           };
