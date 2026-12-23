@@ -451,6 +451,8 @@ def _classes(w: World):
                 k[brow == 1], k[brow == 2] = surface.SOIL, surface.SCRUB
         if r == 0 and (leaf := upright.leaves(w)) is not None:
             k[np.kron(leaf, np.ones((2, 2), bool)) & np.isin(k, (surface.SAND, surface.SOIL, surface.ROCK, surface.GRAVEL, surface.GRASS))] = surface.SCRUB
+        if (gone := w.data.get("behind", {}).get(r)) is not None:
+            k[np.kron(gone, np.ones((k.shape[0] // gone.shape[0],) * 2, bool))] = surface.ROCK
         if face is not None and r < 2:
             k = talus.lay(w, r, k, None if w.data["sats"][r] is None else surface.greenness(w.data["sats"][r], g.cell))
         wet = w.data.get("wet", {}).get(r)
