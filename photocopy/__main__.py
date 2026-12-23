@@ -165,11 +165,14 @@ def _solve(w, path: Path, a):
             print(f"  people not looked for: {e}")
     fit = solve.solve(w, arr, near=_depth(arr), at=at, vfov=vfov, fov_known=known, bearing=a.bearing if a.bearing is not None else s.bearing, accuracy=a.accuracy or min(max(s.accuracy_m or 8, 3), 60),
                       eye=a.eye, sky=mask(a.sky), ignore=ignore, pins=pins, lens=a.lens, tilt=a.tilt, roll=a.roll)
+    if getattr(a, "strict", False) and fit.confidence in ("low", "none"):
+        print(f"{path.name}: does not line up, left out")
+        return fit
     ident = _ident(path)
     out = Path(a.out)
     Image.fromarray(solve.overlay(fit)).save(out / f"check-{ident}.jpg", quality=88)
     d = shots.embed(out, im, fit, ident, title=a.title, when=s.utc or (json.loads((out / "world.json").read_text())["time"]["utc"] if a.fn is make else None), credit=a.credit, licence=a.licence, url=a.url, old=a.old)
-    if who is not None:
+    if who is not None and not getattr(a, "strangers", False):
         c = fit.camera
         people.cut(im, who).save(out / f"photo-{ident}-people.webp", quality=88, method=5)
         d["people"] = dict(file=f"photo-{ident}-people.webp", distance=a.people_at or people.distance(who, people.focal(c.vfov, arr.shape[0])))
@@ -341,6 +344,39 @@ def add(a):
         _solve(w, Path(p), a)
 
 
+def nearby(a):
+    """Photos others took here and gave away, each lined up from its own spot, with its credit. Only those that lock are kept."""
+    import copy
+
+    from .net import Unavailable
+    from .sources import commons
+    w = load(a.out)
+    doc = json.loads((a.out / "world.json").read_text())
+    found = commons.near(w.frame.lat, w.frame.lon, a.reach)
+    have = {p.get("url") for p in doc["photos"]}
+    took = [(p["pose"]["position"][0], p["pose"]["position"][2], p["pose"]["yaw"] % 360) for p in doc["photos"]]
+    pick = commons.choose([p for p in found if p.page not in have], w.frame, a.most * 3, took)
+    print(f"{len(found)} photos on Wikimedia Commons within {a.reach:.0f} m that anybody may use; trying up to {len(pick)}")
+    good, shut = 0, 0
+    for p in pick:
+        if good == a.most or shut == 2:
+            break
+        b = copy.copy(a)
+        b.title, b.credit, b.licence, b.url, b.strict, b.strangers = p.title, p.credit, p.licence, p.page, True, True
+        b.accuracy = 12 if p.bearing is not None else 40
+        try:
+            file = commons.fetch(p, a.out / "commons")
+        except (Unavailable, OSError) as e:
+            print(f"  {p.title}: {e}")
+            shut += 1
+            continue
+        try:
+            good += _solve(w, file, b).confidence not in ("low", "none")
+        except Exception as e:  # one bad picture should not cost the rest
+            print(f"  {p.title}: {type(e).__name__}: {e}")
+    print(f"\n{good} lined up. Their makers are named on each")
+
+
 def album(a):
     """A folder of photos into as few worlds as will hold them, each lined up from its own spot."""
     import copy
@@ -461,6 +497,13 @@ def main(argv=None):
     q.add_argument("--at", type=_place, metavar="LAT,LON", help="where it was taken, if the photo does not say")
     camera_options(q)
     q.set_defaults(fn=add)
+
+    q = sub.add_parser("nearby", help="line up openly licensed photos others took here, from Wikimedia Commons")
+    q.add_argument("out", type=Path, metavar="WORLD")
+    q.add_argument("--most", type=int, default=4, help="how many to keep")
+    q.add_argument("--reach", type=float, default=400, help="how far from the middle of the world to look, metres")
+    camera_options(q)
+    q.set_defaults(fn=nearby)
 
     q = sub.add_parser("album", help="a folder of photos into a map of places to jump between")
     q.add_argument("photo", nargs="+", type=Path, help="photos, or folders of them")
