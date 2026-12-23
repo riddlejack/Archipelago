@@ -213,7 +213,12 @@ export class Trams {
   /** The place s metres along whatever it is on, back over the joint behind it. */
   private on(c: Tram, s: number): At { return s < 0 && c.was ? along(c.was.path, s + c.join, this.at) : along(c.t.path, s, this.at); }
 
+  /** the moment of the last step */
+  private last = -Infinity;
+  /** Begin again, as the street does; but not from under the feet of a visitor who rides along. */
   reset(): void {
+    if (this.guest) return;
+    this.last = -Infinity;
     this.list = [];
     let id = 0;
     const put = (t: Track, s: number): void => {
@@ -238,6 +243,8 @@ export class Trams {
 
   /** One step of all of them, after the cars' (traffic.ts). `eye` is where one looks from: nothing comes or goes near it. */
   step(time: number, cars: readonly Car[], riders: readonly Car[], feet: Cells<{ x: number; z: number; v: number }>, eye: { x: number; z: number }): void {
+    if (time <= this.last) return;
+    this.last = time;
     for (const c of this.list) {
       c.os = c.s; c.otable = c.table;
       if (c.away > 0) { this.enter(c, eye); continue; }
