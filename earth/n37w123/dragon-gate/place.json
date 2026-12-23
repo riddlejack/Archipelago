@@ -8,7 +8,8 @@
   "view": {"at": [37.79049, -122.40557], "bearing": 351, "when": "2026-05-14T11:00"},
   "sources": [
     {"url": "https://commons.wikimedia.org/wiki/Category:Dragon_Gate,_San_Francisco", "for": "its shape and colours"},
-    {"url": "https://www.openstreetmap.org/copyright", "for": "where it stands, how it is turned and how high it is"}
+    {"url": "https://www.openstreetmap.org/copyright", "for": "where it stands, how it is turned and how high it is"},
+    {"url": "https://en.wikipedia.org/wiki/Dragon_Gate_(San_Francisco)", "for": "the story"}
   ],
   "touches": [
     {"thing": "Dragon Gate", "at": "37.790717,-122.405602", "turn": -9, "why": "three passages over Grant Avenue between stone pillars, green tiled roofs with turned up corners, two gilded dragons on the ridge; heights by the people beside it", "parts": [
@@ -58,6 +59,7 @@
       {"is": "bar", "of": "gold", "colour": "#b9752f", "from": [1.6, 10.32, 0], "to": [2.05, 10.0, 0], "wide": 0.2, "deep": 0.2, "sort": "rod"},
       {"is": "bar", "of": "gold", "colour": "#b9752f", "from": [2.05, 10.0, 0], "to": [2.4, 10.25, 0], "wide": 0.2, "deep": 0.2, "sort": "rod"},
       {"is": "loft", "of": "gold", "colour": "#b9752f", "rings": [[9.7, 0.3, 0.3, 0, 0], [10.1, 0.42, 0.42, 0, 0], [10.5, 0.2, 0.2, 0, 0], [10.8, 0.05, 0.05, 0, 0]]}
-    ]}
+    ]},
+    {"story": "The words over the middle passage are often given as: all under heaven is for the good of the people. The gate was won in a contest in 1967. The lions came from Taiwan; the male guards what is built, the female those who live in it.", "title": "All under heaven", "at": "37.79060,-122.40558", "why": "told on Wikipedia's page about the gate"}
   ]
 }

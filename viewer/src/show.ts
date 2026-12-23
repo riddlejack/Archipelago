@@ -6,6 +6,7 @@ import type { PhotoDoc, Pose, ViewDoc } from './load';
 import { Marks } from './marks';
 import { standing } from './photo';
 import { Errands } from './errands';
+import { Stories } from './stories';
 import { Ride } from './ride';
 import { Sound } from './sound';
 import { inside, plan, spot, Stage, type Baton } from './stage';
@@ -23,6 +24,7 @@ export class Show {
   readonly sound: Sound;
   readonly ride: Ride;
   private readonly errands: Errands;
+  readonly stories: Stories;
   private readonly taken: number;
   private ms: number;
   private stick = false;
@@ -45,6 +47,8 @@ export class Show {
     this.ride = new Ride(app, this.rig);
     this.ride.hour = () => this.localHour();
     const errands = (this.errands = this.ride.errands = new Errands(app, this.ride));
+    this.stories = this.ride.stories = new Stories(doc);
+    this.stories.onTell = (s, n, of, fresh) => { if (fresh) this.sound.found(); this.ui.story(s.title, s.text, of > 1 ? `${n} of ${of} found here` : ''); };
     errands.onSay = (t, ms) => this.ui.say(t, ms);
     errands.onDone = () => { this.sound.bell(); this.ride.reroute(); };
     this.rig.driver = (dt, y, p) => { this.ride.glance(y, p); this.ride.update(dt); };
@@ -404,9 +408,10 @@ export class Show {
     this.elapse(dt);
     this.app.rain.step(dt, this.app.clock);
     this.onward(dt);
+    if (!this.comparing) { const p = this.rig.pos; this.stories.update(dt, p.x, p.z, this.rig.mode === 'air' ? 99 : p.y - this.app.terrain.height(p.x, p.z)); }
     if (this.ride.on && this.rig.mode === 'ride') {
       const r = this.ride;
-      this.ui.dash(r.v, r.street);
+      this.ui.dash(r.phone ? null : r.v, r.street);
       this.errands.update(dt, this.ui.miles);
       this.sound.ride = { v: Math.abs(r.v), pedalling: r.pushed, kind: r.kind, brake: r.brake, surface: r.surface };
     }
