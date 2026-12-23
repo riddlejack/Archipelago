@@ -266,9 +266,14 @@ def scales(sp: dict, rng) -> Mesh:
 
 
 def petals(sp: dict, rng) -> Mesh:
-    """A truss of flowers: `flower` has colour, petals, size (of the unit), many, and whether they hang."""
+    """A truss of flowers: `flower` has colour, petals, size (of the unit), many, and whether they hang. Or with `ball`, a fruit."""
     k = sp["flower"]
     c, parts = linear(k["colour"]), []
+    if k.get("ball"):
+        v = np.linspace(0, math.pi, 7)
+        m = rod([(.12 + k["size"] * (1 - math.cos(q)), 0, k["size"] * .9) for q in v], (k["size"] * np.sin(v).clip(.05)).tolist(), c, 9)
+        m.what[:] = FLOWER
+        return join([m, rod([(0, 0, 0), (.14, 0, k["size"] * .9)], .02, sp["twig"], 3)])
     for i in range(k["many"]):
         t = (i + .5) / k["many"]
         a = i * 2.39996

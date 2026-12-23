@@ -76,6 +76,10 @@ tree("weeping willow", "Salix babylonica", "willow", 13, 6.2, .36, "#86a045", "#
      twigs=T(7, .34, .34, angle=.35, up=.5, main=.92, bare=.05), autumn=YELLOW)
 tree("zelkova", "Zelkova serrata", "oak", 18, 7.2, .34, "#577a38", "#6e5c4a", ("#98907f", "#5a5244"), ("Zelkova *", "Ulmus *", "Celtis *", "Aphananthe *", "Trema *"),
      base=.20, leader=.08, uneven=.4, climb=.42, crown=[(0, .2), (.2, .55), (.5, .9), (.72, 1), (.9, .72), (1, .1)], shape="~oval", wide=.92, teeth=10, bite=.02, long=.075, open=1.0, hang=.2, stalk=.05, twigs=T(10, .42, .45), autumn=("#b06a2c", "#c08a34", "#9c4a28"))
+tree("American elm", "Ulmus americana", "oak", 24, 8.6, .50, "#55772f", "#6b5844", ("#8c8474", "#423b31"), ("Ulmus glabra", "Ulmus minor*", "Ulmus laevis", "Ulmus pumila", "Celtis occidentalis"),
+     base=.26, leader=.06, uneven=.45, climb=.55, wild=.18, droop=.10, crown=[(0, .15), (.2, .45), (.5, .85), (.75, 1), (.9, .8), (1, .15)], shape="~oval", wide=1.05, teeth=11, bite=.02, long=.10, open=1.0, hang=.3, stalk=.05, twigs=T(10, .42, .45), autumn=YELLOW)
+tree("honey locust", "Gleditsia triacanthos", "oak", 17, 5.8, .27, "#7da043", "#7a6a50", ("#7d756a", "#38322b"), ("Gleditsia *", "Styphnolobium japonicum", "Sophora *", "Koelreuteria *", "Albizia julibrissin"),
+     base=.24, leader=.35, uneven=.7, climb=.35, wild=.24, layer=.3, loose=.6, crown=[(0, .3), (.2, .7), (.5, 1), (.75, .92), (.92, .5), (1, .08)], sprays=2300, spray=.95, shape="~oval", wide=.62, long=.17, open=1.0, hang=.25, compound=dict(pairs=11, size=.13), twigs=T(6, .42, .5), through=.6, autumn=("#d9b638", "#cfa62c"))
 tree("tulip tree", "Liriodendron tulipifera", "oak", 28, 5.8, .42, "#6b8d3c", "#7a624c", ("#958d7e", "#4a4438"), ("Liriodendron *", "Magnolia acuminata", "Magnolia obovata", "Nyssa *"),
      base=.24, leader=.84, uneven=.45, climb=.25, crown=TALL, spray=1.05, shape="tulip", wide=.95, long=.135, open=1.0, hang=.5, stalk=.42, twigs=T(6, .42, .55), autumn=("#d2ab33", "#c0932b"))
 tree("ginkgo", "Ginkgo biloba", "cottonwood", 18, 4.4, .28, "#7e9c42", "#83735c", ("#968c78", "#4b4335"), (),
@@ -83,7 +87,7 @@ tree("ginkgo", "Ginkgo biloba", "cottonwood", 18, 4.4, .28, "#7e9c42", "#83735c"
 tree("Yoshino cherry", "Prunus x yedoensis", "oak", 9, 5.4, .24, "#5f8038", "#6a4f44", ("#8a7468", "#40332c"), ("Prunus serrulata", "Prunus jamasakura", "Prunus avium", "Prunus *", "Malus *", "Pyrus *", "Sorbus *", "Crataegus *"),
      base=.18, leader=.10, uneven=.5, climb=.12, wild=.2, layer=.25, crown=DOME, sprays=2700, spray=.85, shape="~oval", wide=.95, teeth=13, long=.095, open=.95, hang=.4, stalk=.15, twigs=T(8, .44, .5), skin=3, autumn=("#b5552b", "#c27a30", "#a63e28"),
      flower=dict(colour="#f3d9de", petals=5, size=.17, many=9, share=.85, grow=1.15, all=True, months=[3.4, 4.5]))
-tree("black locust", "Robinia pseudoacacia", "oak", 18, 5.0, .28, "#6b8f45", "#75624c", ("#80735f", "#372f25"), ("Robinia *", "Gleditsia *", "Sophora *", "Gliricidia *"),
+tree("black locust", "Robinia pseudoacacia", "oak", 18, 5.0, .28, "#6b8f45", "#75624c", ("#80735f", "#372f25"), ("Robinia *", "Gliricidia *"),
      leader=.5, uneven=.75, climb=.3, wild=.24, crown=TALL, sprays=2300, spray=.95, shape="~oval", wide=.95, long=.23, hang=.35, compound=dict(pairs=8, size=.20), twigs=T(4, .4, .55), autumn=YELLOW)
 
 # ------------------------------------------------------------------------------------------------------------ evergreen broad leaves, and the tropics
@@ -92,6 +96,9 @@ tree("holm oak", "Quercus ilex", "oak", 13, 5.8, .32, "#4c5f36", "#6b6252", ("#6
      base=.16, leader=.25, uneven=.55, climb=.12, crown=DOME, sprays=2800, spray=.8, shape="~oval", wide=.82, long=.055, open=.9, hang=.05, stalk=.1, twigs=T(10, .42, .38), gloss=.5, through=.25)
 tree("southern live oak", "Quercus virginiana", "oak", 15, 10.5, .62, "#56693a", "#6b6252", ("#7a7062", "#3a332b"), ("Quercus geminata", "Quercus fusiformis", "Quercus oleoides", "Quercus oblongifolia"),
      base=.16, leader=.10, uneven=.65, climb=-.02, wild=.3, crook=.03, droop=.10, crown=[(0, .7), (.2, .98), (.45, 1), (.7, .82), (.88, .48), (1, .05)], sprays=2800, spray=1.05, shape="~obovate", wide=.8, long=.075, hang=.05, stalk=.06, twigs=T(11, .42, .36), gloss=.45, through=.3)
+tree("bitter orange", "Citrus x aurantium", "olive", 5.0, 1.9, .10, "#456a2c", "#6f7a44", ("#8d8472", "#4c463b"), ("Citrus *", "Ligustrum *", "Photinia *", "Arbutus *", "Punica *", "Osmanthus *"),
+     base=.34, leader=.2, uneven=.18, climb=.35, wild=.14, sprays=2300, spray=.46, crown=DOME, shape="~oval", wide=.95, long=.13, open=.85, hang=.15, stalk=.12, twigs=T(8, .42, .42), gloss=.5, through=.25,
+     flower=dict(ball=True, colour="#d8640a", size=.44, many=1, share=.035, grow=1.0, months=[11, 4.5]))
 tree("southern magnolia", "Magnolia grandiflora", "oak", 17, 5.0, .34, "#456333", "#7d6a4c", ("#8f8b82", "#55524b"), ("Magnolia *", "Michelia *"),
      base=.08, leader=.86, uneven=.4, climb=.1, crown=TALL, sprays=2400, spray=.9, shape="~oval", wide=.86, long=.19, open=.75, hang=-.1, stalk=.12, twigs=T(5, .42, .34, small=.7), skin=1, gloss=.75, through=.15,
      flower=dict(colour="#f1ecd9", petals=8, size=.62, many=1, share=.05, grow=1.0, months=[5, 7.5]))

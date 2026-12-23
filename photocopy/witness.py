@@ -96,7 +96,7 @@ def _commons(w, most: int):
         except (net.Unavailable, OSError) as e:
             lost += 3 if "left alone" in str(e) else 1  # asked to wait longer than a build should
             if lost >= 3:
-                raise net.Unavailable(str(e)) from e
+                raise net.Unavailable("Wikimedia Commons is busy; run `make` again another time to have them asked" if "429" in str(e) or "left alone" in str(e) else str(e)[:120]) from e
 
 
 def _folder(at: Path, most: int):

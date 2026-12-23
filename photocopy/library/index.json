@@ -850,6 +850,65 @@
     "Ochroma *"
    ]
   },
+  "citrus-aurantium": {
+   "name": "bitter orange",
+   "latin": "Citrus x aurantium",
+   "kind": "tree",
+   "look": "olive",
+   "h": 5.0,
+   "r": 1.9,
+   "sprays": 2300,
+   "leaf": [
+    0.0579,
+    0.14,
+    0.0245
+   ],
+   "twig": [
+    0.1239,
+    0.1657,
+    0.0458
+   ],
+   "gloss": 0.5,
+   "through": 0.25,
+   "base": 0.34,
+   "frond": false,
+   "bark": [
+    [
+     0.2664,
+     0.2307,
+     0.1683
+    ],
+    [
+     0.0723,
+     0.0612,
+     0.0437
+    ]
+   ],
+   "skin": 0,
+   "size": 264307,
+   "cover": [
+    0.49,
+    0.505,
+    0.577
+   ],
+   "flower": [
+    0.6056,
+    0.113,
+    0.0027
+   ],
+   "months": [
+    11,
+    4.5
+   ],
+   "for": [
+    "Citrus *",
+    "Ligustrum *",
+    "Photinia *",
+    "Arbutus *",
+    "Punica *",
+    "Osmanthus *"
+   ]
+  },
   "cocos-nucifera": {
    "name": "coconut palm",
    "latin": "Cocos nucifera",
@@ -1666,6 +1725,67 @@
     ]
    ],
    "for": []
+  },
+  "gleditsia-triacanthos": {
+   "name": "honey locust",
+   "latin": "Gleditsia triacanthos",
+   "kind": "tree",
+   "look": "oak",
+   "h": 17,
+   "r": 5.8,
+   "sprays": 2300,
+   "leaf": [
+    0.179,
+    0.3065,
+    0.049
+   ],
+   "twig": [
+    0.1554,
+    0.2299,
+    0.0476
+   ],
+   "gloss": 0.4,
+   "through": 0.6,
+   "base": 0.24,
+   "frond": false,
+   "bark": [
+    [
+     0.2051,
+     0.1779,
+     0.1441
+    ],
+    [
+     0.0395,
+     0.0319,
+     0.0242
+    ]
+   ],
+   "skin": 0,
+   "size": 442975,
+   "cover": [
+    0.417,
+    0.439,
+    0.315
+   ],
+   "autumn": [
+    [
+     0.6939,
+     0.4678,
+     0.0395
+    ],
+    [
+     0.624,
+     0.3813,
+     0.0252
+    ]
+   ],
+   "for": [
+    "Gleditsia *",
+    "Styphnolobium japonicum",
+    "Sophora *",
+    "Koelreuteria *",
+    "Albizia julibrissin"
+   ]
   },
   "handroanthus-heptaphyllus": {
    "name": "pink trumpet tree",
@@ -3629,8 +3749,6 @@
    ],
    "for": [
     "Robinia *",
-    "Gleditsia *",
-    "Sophora *",
     "Gliricidia *"
    ]
   },
@@ -4295,6 +4413,67 @@
     "Davidia *",
     "Catalpa *",
     "Paulownia *"
+   ]
+  },
+  "ulmus-americana": {
+   "name": "American elm",
+   "latin": "Ulmus americana",
+   "kind": "tree",
+   "look": "oak",
+   "h": 24,
+   "r": 8.6,
+   "sprays": 2700,
+   "leaf": [
+    0.0814,
+    0.165,
+    0.0255
+   ],
+   "twig": [
+    0.123,
+    0.0879,
+    0.0479
+   ],
+   "gloss": 0.4,
+   "through": 0.5,
+   "base": 0.26,
+   "frond": false,
+   "bark": [
+    [
+     0.2623,
+     0.2307,
+     0.1746
+    ],
+    [
+     0.0545,
+     0.0437,
+     0.0307
+    ]
+   ],
+   "skin": 0,
+   "size": 310872,
+   "cover": [
+    0.446,
+    0.459,
+    0.6
+   ],
+   "autumn": [
+    [
+     0.6308,
+     0.4233,
+     0.0356
+    ],
+    [
+     0.5395,
+     0.3231,
+     0.0273
+    ]
+   ],
+   "for": [
+    "Ulmus glabra",
+    "Ulmus minor*",
+    "Ulmus laevis",
+    "Ulmus pumila",
+    "Celtis occidentalis"
    ]
   },
   "vachellia-tortilis": {

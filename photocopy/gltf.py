@@ -502,7 +502,7 @@ def add_buildings(g: Glb, b: Bundle, root: int):
 
 BROAD, CONIFER, PALM, CYPRESS, SHRUB, BARE = range(6)
 # trees.NAMES as the nearest of these
-LIKE = np.array([BROAD, CONIFER, PALM, CYPRESS, SHRUB, BROAD, BROAD, CONIFER, BROAD, BROAD, BROAD, BROAD, SHRUB, SHRUB, SHRUB])
+LIKE = np.array([BROAD, CONIFER, PALM, CYPRESS, SHRUB, BROAD, BROAD, CONIFER, BROAD, BROAD, BROAD, BROAD, SHRUB, SHRUB, SHRUB, *[BROAD] * 9])
 
 
 def _leaves(kind: int, seed: int, n: int = 256) -> Image.Image:

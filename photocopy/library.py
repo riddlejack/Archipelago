@@ -24,6 +24,37 @@ MOST, LEAST = 12, .012  # species a world may hold, and the least share of what 
 SAPLING = 4.0  # what is lower keeps the outline it has: a grown tree made that small would have leaves like a moss
 
 
+# What people plant where nothing by that outline grows of itself: along streets above all (kerbside.py says which outline, by
+# country), in parks and gardens too. An outline's species with their shares, and the latitudes and longitudes each is planted at.
+WORLD, AMERICAS, EAST, INDIA = (-180, 180), (-170, -30), (95, 150), (60, 95)
+PLANTED = dict(
+    plane=[("Platanus x hispanica", 1, 0, 60, WORLD)],
+    lime=[("Tilia x europaea", 1, 0, 70, WORLD)],
+    locust=[("Gleditsia triacanthos", .9, 28, 60, WORLD), ("Robinia pseudoacacia", .4, 28, 60, WORLD), ("Fraxinus pennsylvanica", .3, 30, 60, AMERICAS), ("Fraxinus excelsior", .3, 36, 65, (-12, 60)), ("Azadirachta indica", 1, 0, 28, WORLD), ("Vachellia tortilis", .3, 0, 32, (-20, 60))],
+    cherry=[("Prunus x yedoensis", 1, 24, 70, WORLD), ("Handroanthus heptaphyllus", 1, 0, 24, WORLD)],
+    jacaranda=[("Jacaranda mimosifolia", 1, 14, 45, WORLD), ("Jacaranda mimosifolia", .2, 0, 14, WORLD), ("Samanea saman", .6, 0, 21, WORLD), ("Delonix regia", .5, 0, 27, WORLD)],
+    fig=[("Ficus microcarpa", 1, 0, 38, WORLD), ("Camphora officinarum", 2.5, 22, 38, EAST), ("Magnolia grandiflora", 1.2, 27, 40, AMERICAS), ("Quercus ilex", 1, 36, 60, (-12, 45)), ("Ficus religiosa", 1.2, 0, 30, INDIA), ("Mangifera indica", .5, 0, 24, WORLD)],
+    orange=[("Citrus x aurantium", 1, 0, 45, WORLD)],
+    ginkgo=[("Ginkgo biloba", 1, 0, 60, WORLD)],
+    elm=[("Zelkova serrata", 1, 24, 60, EAST), ("Zelkova serrata", .4, 24, 60, WORLD), ("Ulmus americana", .8, 28, 60, AMERICAS), ("Ulmus minor", .8, 28, 65, (-12, 60)), ("Ulmus parvifolia", .4, 0, 60, WORLD)],
+    oak=[("Acer platanoides", 1, 38, 70, WORLD), ("Quercus robur", .5, 42, 70, (-12, 60)), ("Quercus rubra", .8, 34, 55, AMERICAS), ("Quercus virginiana", 2, 0, 34, AMERICAS)],
+    cottonwood=[("Populus nigra", 1, 0, 70, WORLD)], aspen=[("Betula pendula", 1, 30, 75, WORLD)], cypress=[("Cupressus sempervirens", 1, 0, 60, WORLD)],
+    spruce=[("Picea abies", 1, 38, 75, WORLD), ("Cedrus deodara", 1, 0, 44, WORLD)], pine=[("Pinus sylvestris", 1, 40, 75, WORLD), ("Pinus halepensis", 1, 0, 40, WORLD)], umbrella=[("Pinus pinea", 1, 0, 60, WORLD)],
+    olive=[("Olea europaea", 1, 0, 60, WORLD)], eucalyptus=[("Eucalyptus globulus", 1, 0, 60, WORLD), ("Eucalyptus camaldulensis", 1, 0, 40, WORLD)], tropical=[("Terminalia catappa", 1, 0, 35, WORLD), ("Mangifera indica", .7, 0, 30, WORLD)],
+    palm=[("Phoenix canariensis", .6, 25, 50, WORLD), ("Washingtonia robusta", .8, 22, 42, WORLD), ("Phoenix dactylifera", 1, 15, 36, (-20, 75)), ("Sabal palmetto", 1.5, 24, 34, (-98, -60)), ("Cocos nucifera", 1.2, 0, 22, WORLD), ("Roystonea regia", .8, 0, 27, WORLD)],
+)
+
+
+def planted(look: str, lat: float, lon: float) -> dict[str, float]:
+    """The species people plant of an outline at a place, in shares."""
+    rows = PLANTED.get(look, [])
+    here = [(n, s) for n, s, lo, hi, (west, east) in rows if lo <= abs(lat) < hi and west <= lon <= east] or [r[:2] for r in rows]
+    out: dict[str, float] = {}
+    for n, s in here:
+        out[n] = out.get(n, 0) + s / sum(s for _, s in here)
+    return out
+
+
 @functools.lru_cache(1)
 def assets() -> dict[str, dict]:
     f = HOME / "index.json"
@@ -70,7 +101,13 @@ def cast(T: np.ndarray, kind: np.ndarray, place: flora.Place, elev: np.ndarray, 
         F = flora.trees(place, b * 100.0)
         for look in np.unique(kind[band == b]):
             i = np.nonzero((band == b) & (kind == look) & (T[:, 2] >= SAPLING))[0]
-            here = {t: [dict(F[p]).get(t, 0) for p in ("land", "river", "town")] for p in ("land", "river", "town") for t, _ in F[p] if trees.NAMES.index(t.look) == look}
+            here = {}
+            for q, p in enumerate(("land", "river", "town")):
+                for t, share in F[p]:
+                    if trees.NAMES.index(t.look) == look:
+                        here.setdefault(t.latin, [0, 0, 0])[q] += share
+            if not here:
+                here = {n: [share] * 3 for n, share in planted(trees.NAMES[look], place.lat, place.lon).items()}
             if not len(i) or not here:
                 continue
             S = np.array(list(here.values()))
@@ -78,15 +115,15 @@ def cast(T: np.ndarray, kind: np.ndarray, place: flora.Place, elev: np.ndarray, 
             w = S[:, 0] * (1 - r) * (1 - c) + S[:, 1] * r * (1 - .5 * c) + S[:, 2] * c * (1 - .5 * r) + 1e-6 * S.max(1)
             slim = np.log(np.maximum(T[i, 3], .1) / T[i, 2]) if T.shape[1] > 3 else None
             for q, t in enumerate(here):
-                w[:, q] *= np.exp(1.6 * _patch(T[i, 0], T[i, 1], t.latin))
-                got = stand_in(t.latin)
+                w[:, q] *= np.exp(1.6 * _patch(T[i, 0], T[i, 1], t))
+                got = stand_in(t)
                 if got and slim is not None:  # the slender ones where slender crowns were measured, and no species more of all than its share
                     fit = np.exp(-.5 * ((slim - np.log(_slim(got[0]))) / .5) ** 2) + .05
                     w[:, q] *= fit / fit.mean()
             c = np.cumsum(w, 1)
             pick = np.argmax(c > rng.random((len(i), 1)) * c[:, -1:], 1)
             for q, t in enumerate(here):
-                every[i[pick == q]] = number.setdefault(t.latin, len(number))
+                every[i[pick == q]] = number.setdefault(t, len(number))
     names = list(number)
     # what is near counts for more: it is what will be looked at
     sight = 1 / (1 + (np.hypot(T[:, 0], T[:, 1]) / 150) ** 1.5)

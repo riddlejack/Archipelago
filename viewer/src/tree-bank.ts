@@ -37,11 +37,12 @@ export async function openBank(src: Source, docs: BankDoc[]): Promise<Pack[]> {
   }));
 }
 
-/** Whether a species is in flower: `month` from 1 to 13 in the north, half a year on in the south. */
+/** Whether a species is in flower, or in fruit (oranges hang from November to April): `month` from 1 to 13 in the north, half a year on in the south. */
 export function flowers(d: BankDoc, month: number, lat: number): boolean {
   if (!d.flower || !d.months) return !!d.flower;
   const m = lat < 0 ? ((month + 5) % 12) + 1 : month;
-  return m >= d.months[0] && m <= d.months[1];
+  const [from, to] = d.months;
+  return from <= to ? m >= from && m <= to : m >= from || m <= to;
 }
 
 /** What the rest of the viewer wants to know of a species, for one out of the library. */
