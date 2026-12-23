@@ -271,7 +271,7 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
     try:
         idx = overture.index()
         near_types = ["building", "building_part", "infrastructure", "land", "land_use", "water", "place", "segment"]
-        far_types = ["building", "water", "land_use", "segment"]
+        far_types = ["building", "building_part", "water", "land_use", "segment"]
         reach = max(near + math.hypot(cx, cz), near)
         jobs = [("near", t, reach) for t in near_types] + [("mid", t, mid) for t in far_types]
         got = net.many(lambda j: overture.query(j[1], fr, j[2], idx), jobs, 6)

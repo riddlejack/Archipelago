@@ -48,7 +48,7 @@ const off = (x: N, each: N | number): N => fract(x.div(each).add(0.5)).sub(0.5).
 const flag = (x: N, k: number): N => step(abs(x.sub(k)), 0.5);
 
 // as in kit.py
-const ROCK = 0, STONE = 1, CONCRETE = 2, PLATE = 3, SLATE = 4, METAL = 5, GOLD = 6, PANE = 7, WOOD = 8, BRICK = 9, RUBBLE = 10;
+const ROCK = 0, STONE = 1, CONCRETE = 2, PLATE = 3, SLATE = 4, METAL = 5, GOLD = 6, PANE = 7, WOOD = 8, BRICK = 9, RUBBLE = 10, PLASTER = 11, TILE = 12, GLAZING = 13, STOREYS = 14;
 const BOX = 0, LACED = 1, OPEN = 2, ROLLED = 3, ROPE = 5, CABLE = 6, RAIL = 7, NET = 8, FENCE = 9, PLANK = 10, ROD = 11, PIERCED = 12;
 
 /** metres to a square of what throws shadows into the near maps */
@@ -343,6 +343,44 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null): THREE.MeshS
       col.assign(mix(vec3(0.035, 0.042, 0.048), vec3(0.03), lead));
       tilt.assign(vec2(id.sub(0.5), h1(id.mul(37)).sub(0.5)).mul(select(size.greaterThan(0.1), float(0.012), float(0.07))).mul(s1));
       rough.assign(mix(float(0.09), float(0.6), lead));
+    }).ElseIf(stuff.equal(PLASTER), () => { // a painted wall: next to flat, a little uneven, dirty where the rain runs
+      col.mulAssign(cloud.sub(0.5).mul(0.10).add(1)).mulAssign(oneMinus(smoothstep(0.5, 0.9, run).mul(0.16))).mulAssign(oneMinus(smoothstep(0.6, 0.9, blot).mul(0.08)));
+      const f = sampleLayer(L, vec2(u, v).div(0.9), int(14)), g = smoothstep(0.03, 0.005, px);
+      tilt.assign(f.relief.xy.mul(g).mul(0.18)); col.mulAssign(mix(vec3(1), f.tint, g.mul(0.25)));
+      rough.assign(0.86);
+    }).ElseIf(stuff.equal(TILE), () => { // rows of half round tiles, running down the slope; `size` from one row to the next
+      const each = max(size, 0.08).toVar(), w = max(abs(dFdx(arc)), abs(dFdy(arc))).max(1e-4).toVar(), x = arc.div(each).toVar(), s = fract(x).sub(0.5).mul(2).toVar(), seen = smoothstep(each.mul(0.7), each.mul(0.15), w).toVar();
+      const down = p.y.div(each.mul(0.62)).toVar(), row = floor(down), lap = fract(down), id = h2(floor(x), row), rows = smoothstep(each.mul(0.5), each.mul(0.1), px).mul(seen).toVar();
+      const slope = vec3(n.z, 0, n.x.negate()).toVar(), bow = smoothstep(0.62, 0.55, abs(s)).toVar(); // over the round of a tile, and the flat channel between two
+      col.mulAssign(id.sub(0.5).mul(0.42).mul(rows).add(1)).mulAssign(oneMinus(oneMinus(bow).mul(0.62).mul(seen))).mulAssign(oneMinus(smoothstep(0.14, 0.0, lap).mul(rows).mul(0.55))).mulAssign(cloud.sub(0.5).mul(0.3).add(1)).mulAssign(mix(float(0.8), float(1), seen));
+      tilt.assign(vec2(0));
+      n.assign(normalize(n.add(normalize(slope.add(vec3(1e-4, 0, 0))).mul(s.div(0.62).mul(0.85).mul(bow).mul(seen)))));
+      ao.mulAssign(mix(float(1), mix(float(0.45), float(1), bow), seen));
+      rough.assign(mix(float(0.34), float(0.62), smoothstep(0.35, 0.75, blot)));
+    }).ElseIf(stuff.equal(GLAZING), () => { // the skin of an office tower: tall sheets of glass between thin bars, a floor to a row, blinds down behind some of them
+      const each = max(size, 0.4).toVar(), w = max(abs(dFdx(arc)), abs(dFdy(arc))).max(1e-4).toVar(), wy = max(abs(dFdx(p.y)), abs(dFdy(p.y))).max(1e-4).toVar(), x = arc.div(each).toVar(), storey = 3.8, y = p.y.div(storey).toVar();
+      const id = h2(floor(x), floor(y)).toVar(), id2 = h1(id.mul(71.3)).toVar(), s1 = smoothstep(each.mul(0.9), each.mul(0.2), w).toVar(), s2 = smoothstep(storey * 0.9, storey * 0.2, wy).toVar();
+      const bars = max(line(off(arc, each), 0.035, w).mul(s1), line(off(p.y, storey), 0.06, wy).mul(s2)).clamp(0, 1).toVar(), slab = smoothstep(0.80, 0.84, fract(y)).mul(s2).toVar();
+      const look = normalize(cameraPosition.sub(p)), facing = abs(dot(look, n)).clamp(0, 1), glance = oneMinus(facing).pow(5).toVar();
+      const blind = step(0.72, id2).mul(step(fract(y).oneMinus(), id.mul(0.7).add(0.2))).mul(s1).toVar();
+      // it is a mirror first: what it gives back of the sky, tinted, and a little of the rooms
+      col.assign(mix(tone.mul(0.62), vec3(1), glance)); metal.assign(1);
+      const room = max(blind, slab.mul(0.55)).mul(0.5).mul(oneMinus(glance)).toVar();
+      col.assign(mix(col, tone.mul(0.55), room)); metal.assign(oneMinus(room.mul(0.7)));
+      rough.assign(mix(float(0.05), float(0.35), room));
+      tilt.assign(vec2(id.sub(0.5), id2.sub(0.5)).mul(0.016).mul(s1).mul(s2)); // no two sheets hang quite alike
+      col.assign(mix(col, vec3(0.30, 0.32, 0.34), bars.mul(0.8))); metal.assign(mix(metal, float(0.6), bars)); rough.assign(mix(rough, float(0.45), bars));
+    }).ElseIf(stuff.equal(STOREYS), () => { // a pale skin with a row of windows to every floor, on walls that lean or bend
+      const each = max(size, 1).toVar(), w = max(abs(dFdx(arc)), abs(dFdy(arc))).max(1e-4).toVar(), wy = max(abs(dFdx(p.y)), abs(dFdy(p.y))).max(1e-4).toVar(), storey = 3.7;
+      const dx = off(arc, each).toVar(), dy = off(p.y, storey).toVar(), id = h2(floor(arc.div(each).add(0.5)), floor(p.y.div(storey).add(0.5))).toVar(), upright = oneMinus(flat).toVar();
+      const inX = clamp(each.mul(0.33).sub(abs(dx)).div(w).add(0.5), 0, 1), inY = clamp(float(storey * 0.25).sub(abs(dy)).div(wy).add(0.5), 0, 1), far = smoothstep(each.mul(0.3), each.mul(0.9), max(w, wy)).toVar();
+      const pane = mix(inX.mul(inY), float(0.33), far).mul(upright).toVar(), look = normalize(cameraPosition.sub(p)), glance = oneMinus(abs(dot(look, n)).clamp(0, 1)).pow(5).toVar(), blind = step(0.66, id).toVar();
+      const joint = max(line(off(arc.add(each.mul(0.5)), each), 0.02, w), line(off(p.y.add(storey * 0.5), storey), 0.02, wy)).mul(oneMinus(far)).toVar();
+      col.mulAssign(cloud.sub(0.5).mul(0.12).add(1)).mulAssign(oneMinus(smoothstep(0.5, 0.9, run).mul(0.14))).mulAssign(oneMinus(joint.mul(0.35)));
+      const lit = mix(vec3(0.05, 0.06, 0.07), vec3(0.24, 0.23, 0.21), blind.mul(oneMinus(far))).toVar();
+      col.assign(mix(col, mix(lit, vec3(0.6), glance), pane));
+      metal.assign(pane.mul(glance.mul(0.7).add(0.12))); rough.assign(mix(float(0.85), float(0.12), pane.mul(oneMinus(far))));
+      ao.mulAssign(oneMinus(clamp(dy.div(storey * 0.25), 0, 1).mul(inX).mul(inY).mul(0.4).mul(oneMinus(far)))); // the shade under a lintel
     }).ElseIf(stuff.equal(GOLD), () => {
       rough.assign(0.3); metal.assign(1); col.mulAssign(cloud.mul(0.3).add(0.85));
     }).ElseIf(stuff.equal(WOOD), () => {

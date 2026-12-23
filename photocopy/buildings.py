@@ -946,9 +946,16 @@ def assemble(jobs: list[Job], keys: list[str], workers: int | None = None) -> di
 
 def _footprints(w) -> list[tuple[dict, object, bool]]:
     """(tags, outline, near) of every building worth drawing."""
+    from . import skyline
     g0, parts, seen, jobs, far = w.grids[0], {}, set(), [], []
-    for p in w.data["near"].get("building_part", []):
-        parts.setdefault(p.props.get("building_id"), []).append(p)
+    told = set()
+    for p in w.data["near"].get("building_part", []) + w.data["mid"].get("building_part", []):
+        if p.props.get("id") not in told and not p.props.get("is_underground"):
+            told.add(p.props.get("id"))
+            parts.setdefault(p.props.get("building_id"), []).append(p)
+
+    def split(p):
+        return [(q.props, pp) for q in parts.get(p["id"], []) for pp in getattr(q.geom, "geoms", [q.geom]) if pp.geom_type == "Polygon" and pp.area > 0.04] if p.get("has_parts") else []
     for f in w.data["near"].get("building", []) + w.data["mid"].get("building", []):
         p = f.props
         if p["id"] in seen or p.get("is_underground"):
@@ -964,15 +971,14 @@ def _footprints(w) -> list[tuple[dict, object, bool]]:
                 continue
             seen.add(p["id"])
             tags = p | {"names": p.get("names"), "name": f.name}
-            sub = [q for q in parts.get(p["id"], []) if not q.props.get("is_underground")] if p.get("has_parts") else []
-            if sub:
-                tags["parts"] = [(q.props, pp) for q in sub for pp in getattr(q.geom, "geoms", [q.geom]) if pp.geom_type == "Polygon" and pp.area > 0.04]
+            if sub := split(p):
+                tags["parts"] = sub
             jobs.append((tags, poly, True))
     far.sort(key=lambda t: -t[0])
     for _, p, poly in far[:9000]:
         if p["id"] not in seen:
             seen.add(p["id"])
-            jobs.append((p, poly, False))
+            jobs.append((p | {"parts": sub} if (sub := split(p)) and skyline.worth(p, sub) else p, poly, False))
     return jobs
 
 
@@ -1135,7 +1141,7 @@ def raise_all(w, log) -> None:
     if home := vernacular.local(w.place, lat, lon):
         home = vernacular.counted(home, known)
     home = vernacular.told(home, getattr(w, "fact", lambda name: None))
-    from . import landmarks
+    from . import landmarks, skyline
     raw = []
     said, year = fronts.merge(w), era(w)
     # the foot of a hung bridge's tower is on the map as a house; the bridge brings its own
@@ -1151,7 +1157,7 @@ def raise_all(w, log) -> None:
     found = [q for q in found if not said.get(q[0]["id"], {}).get("gone")] + before
     if before:
         w.note("houses before the towers", "invented", "", f"{len(before)} old houses on the lots of what was built after the photo, as high as the row they stand in")
-    for p, poly, near in _apart(w, found, landmarks.know(w, found)):
+    for p, poly, near in _apart(w, *skyline.sort(w, found, landmarks.know(w, found))):
         poly = shapely.make_valid(poly.simplify(0.06 if p.get("what") else 0.25 if near else 0.8))
         if poly.geom_type != "Polygon":
             poly = max((q for q in getattr(poly, "geoms", []) if q.geom_type == "Polygon"), key=lambda q: q.area, default=None)
@@ -1189,7 +1195,7 @@ def raise_all(w, log) -> None:
         g = gh[o:o + len(xy)]
         o += len(xy)
         key = p["id"]
-        seed = int(hashlib.sha1(key.encode()).hexdigest()[:8], 16)
+        seed = int(hashlib.sha1((p.get("kin") or key).encode()).hexdigest()[:8], 16)  # the steps of a tower are all of one kind
         rng = np.random.default_rng(seed)
         base, mean, c = float(g.min()), float(np.median(g)), poly.centroid
         what = p.get("what")
@@ -1202,6 +1208,8 @@ def raise_all(w, log) -> None:
             laser, height = None, p.get("height")
         elif p.get("once"):
             laser, height = None, p["height"]  # the laser came after it, and saw what stands there now
+        elif p.get("stands") is not None:  # a part of a tall building stands on the ground of the whole of it
+            laser, height, mean = None, p["height"], p["stands"]
         else:
             laser, height = _laser(w, poly, mean, h if (h := p.get("height")) and h > (0 if what else 1.9) else None, near, bool(what))
         grounds.append(mean)
@@ -1230,7 +1238,7 @@ def raise_all(w, log) -> None:
             if guess is None and not seen:  # its floors come first: a house of four is not of a kind that has two
                 floors = known.storeys(home, poly.area, count > 70 and beside > 1, np.random.default_rng(seed + 9))
                 floors = min(floors, 3) if lone or apart else floors
-            fam = fa.choose(p, guess or seen or (floors * 2.9 + .5 if home else 8), poly.area, where, rng, block, bool(lone), bool(count > 160), year, quay if near and shore and shore(xy[:, 0], xy[:, 1])[0].min() < 9 else home, known.lean, max(0.0, mean - base))
+            fam = fa.choose(p, p.get("whole") or guess or seen or (floors * 2.9 + .5 if home else 8), poly.area, where, rng, block, bool(lone), bool(count > 160), year, quay if near and shore and shore(xy[:, 0], xy[:, 1])[0].min() < 9 else home, known.lean, max(0.0, mean - base))
             if not home:
                 fam = vernacular.roofed(fam, known, guess or seen or 8, w.place.get("cc") or "", np.random.default_rng(seed + 11))
             fam = known.painted(fam, "flats" if poly.area > 420 else "house", seed)
