@@ -1,9 +1,14 @@
 // A wall's big forms as true shape. The survey looked down on it and saw little of what stands out from a face, so the broadest step of the
 // rock (grain.ts) is worked out here once for every corner, and moves it: outlines break up, and shoulders throw shadows on what is beside them.
 // Outward only, or the land behind would show. What a photograph or a scan has shown stays where it was measured.
-import * as THREE from 'three/webgpu';
-import { PATCH, PIECE } from './grain';
-import { noiseTexture } from './noise';
+// Worked out aside (aside.ts) for cliffs.ts.
+import { faces, type CliffTile } from './cliff-sums';
+import { DataUtils } from './three-sums';
+
+/** How wide a patch of a rock without beds is, in squares. */
+export const PATCH = 0.8;
+/** and how long a piece of a band is, of one with beds */
+export const PIECE = 0.9;
 
 /** The broadest step as numbers: its heights, 0 to 1, and how it is laid (see `sides` and `bays` in grain.ts, which this must follow). */
 export interface Broad { heights: Float32Array; side: number; metres: number; depth: number; turns: boolean; ways: number; lie?: readonly [number, number, number] }
@@ -44,8 +49,9 @@ function chaos(i: number, j: number): [number, number, number] {
   return [fract((a + b) * c), fract((a + c) * b), fract((b + c) * a)];
 }
 
+type Read = (u: number, v: number) => number;
 /** A square that repeats, read between its points. */
-function reader(d: Float32Array, n: number): (u: number, v: number) => number {
+function reader(d: Float32Array, n: number): Read {
   return (u, v) => {
     const x = fract(u) * n - 0.5, y = fract(v) * n - 0.5, i = Math.floor(x), j = Math.floor(y), a = x - i, b = y - j;
     const i0 = (i + n) % n, i1 = (i + 1) % n, j0 = ((j + n) % n) * n, j1 = ((j + 1) % n) * n;
@@ -59,16 +65,15 @@ function halve(d: Float32Array, n: number): Float32Array {
   return out;
 }
 
-let grey: { wave: (u: number, v: number) => number; billow: (u: number, v: number) => number; rag: (u: number, v: number) => number } | null = null;
-function noise(): NonNullable<typeof grey> {
-  if (grey) return grey;
-  const t = noiseTexture(), n = t.image.width as number, d = t.image.data as unknown as Uint16Array, one = (c: number) => Float32Array.from({ length: n * n }, (_, k) => THREE.DataUtils.fromHalfFloat(d[k * 4 + c]));
-  return (grey = { wave: reader(one(0), n), billow: reader(one(1), n), rag: reader(halve(one(2), n), n >> 1) });
+/** The noise of noise.ts, `n` a side in half floats, read three ways. */
+function greys(d: Uint16Array, n: number): { wave: Read; billow: Read; rag: Read } {
+  const one = (c: number) => Float32Array.from({ length: n * n }, (_, k) => DataUtils.fromHalfFloat(d[k * 4 + c]));
+  return { wave: reader(one(0), n), billow: reader(one(1), n), rag: reader(halve(one(2), n), n >> 1) };
 }
 
 /** How high the step stands at a point that faces `n`, 0 to 1, read from squares `level` times halved. */
-function stands(b: Broad): (x: number, y: number, z: number, nx: number, ny: number, nz: number, level: number) => number {
-  const { wave, billow, rag } = noise(), at: ((u: number, v: number) => number)[] = [];
+function stands(b: Broad, { wave, billow, rag }: ReturnType<typeof greys>): (x: number, y: number, z: number, nx: number, ny: number, nz: number, level: number) => number {
+  const at: Read[] = [];
   for (let d = b.heights, n = b.side; n >= 2; d = halve(d, n), n >>= 1) at.push(reader(d, n));
   const L = b.turns ? undefined : b.lie, M = b.metres;
   const face = (x: number, y: number, z: number, T: number[], B: number[], over: number, h: (u: number, v: number) => number) => {
@@ -116,13 +121,29 @@ function stands(b: Broad): (x: number, y: number, z: number, nx: number, ny: num
   };
 }
 
-/** Moves every corner of a cliff's mesh out by the rock's big forms, along the way the mesh faces (`gk`), and keeps by how many metres in `big`.
- *  `free` says how much of it a place may have at most, in metres. Returns the most that any corner has moved. */
-export function bulge(tiles: THREE.BufferGeometry[], b: Broad, free: (x: number, y: number, z: number) => number): number {
-  const high = stands(b), sorted = Float32Array.from(b.heights).sort(), foot = sorted[Math.floor(sorted.length * 0.1)];
+export interface BulgeAsk {
+  tiles: CliffTile[]; broad: Broad;
+  /** the noise's half floats, `side` a side */
+  noise: { data: Uint16Array; side: number };
+  /** the corners of the falls of water, eight numbers each */
+  falls: ArrayBuffer | null;
+}
+
+/** How far a wall may stand out at a place, metres: nothing where water falls down it, or at the photographer's elbow. */
+function room(falls: Float32Array | null): (x: number, y: number, z: number) => number {
+  const off = new URLSearchParams(location.search).get('bulge') === '0', wet = new Set<number>(), key = (x: number, z: number) => Math.round(x / 3) * 65536 + Math.round(z / 3);
+  if (falls) for (let i = 0; i < falls.length; i += 8) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) wet.add(key(falls[i] + a * 3, falls[i + 2] + b * 3));
+  return (x, _y, z) => (off || wet.has(key(x, z)) ? 0 : Math.max(0, Math.hypot(x, z) - 9) * 0.4);
+}
+
+/** Moves every corner of a cliff's mesh out by the rock's big forms, along the way the mesh faces (`gk`), and gives the tiles back, each with
+ *  how many metres that was in `big`, and the way it faces since in `bk`. */
+export function bulge({ tiles, broad: b, noise, falls }: BulgeAsk): (CliffTile & { big: Float32Array; bk: Int8Array })[] {
+  const free = room(falls && new Float32Array(falls));
+  const high = stands(b, greys(noise.data, noise.side)), sorted = Float32Array.from(b.heights).sort(), foot = sorted[Math.floor(sorted.length * 0.1)];
   // corners on the rim of a tile are its neighbours' too: they get a number of their own
   const names = namer(), all = tiles.map((g) => {
-    const P = g.getAttribute('position').array as Float32Array, I = g.index!.array as Uint32Array, n = P.length / 3, uses = new Uint8Array(n), who = new Int32Array(n).fill(-1);
+    const P = g.xyz, I = g.idx, n = P.length / 3, uses = new Uint8Array(n), who = new Int32Array(n).fill(-1);
     for (let i = 0; i < I.length; i += 6) for (const k of [I[i], I[i + 1], I[i + 2], I[i + 5]]) uses[k]++;
     for (let k = 0; k < n; k++) if (uses[k] < 4) {
       who[k] = names.of(P[k * 3], P[k * 3 + 1], P[k * 3 + 2]);
@@ -160,12 +181,11 @@ export function bulge(tiles: THREE.BufferGeometry[], b: Broad, free: (x: number,
     }
   }
   shared.fill(1e9);
-  let most = 0;
   for (const { g, P, I, n, who, far, out } of all) {
     let long = 0;
     const m = Math.min(I.length / 6, 400), by = Math.floor(I.length / 6 / m) * 6;
     for (let i = 0; i < m; i++) { const p = I[i * by] * 3, q = I[i * by + 1] * 3; long += Math.hypot(P[p] - P[q], P[p + 1] - P[q + 1], P[p + 2] - P[q + 2]) / m; }
-    const level = Math.max(0, Math.round(Math.log2((long * b.side) / b.metres))), G = g.getAttribute('gk').array as Int8Array, W = g.getAttribute('way')?.array as Int8Array | undefined;
+    const level = Math.max(0, Math.round(Math.log2((long * b.side) / b.metres))), G = g.gk!, W = g.wk;
     for (let k = 0; k < n; k++) {
       const x = P[k * 3], y = P[k * 3 + 1], z = P[k * 3 + 2], nx = G[k * 4] / 127, ny = G[k * 4 + 1] / 127, nz = G[k * 4 + 2] / 127;
       // ledges stay level: things stand on them. A photographed face is where it is
@@ -175,16 +195,14 @@ export function bulge(tiles: THREE.BufferGeometry[], b: Broad, free: (x: number,
     }
     for (let k = 0; k < n; k++) if (who[k] >= 0) shared[who[k]] = Math.min(shared[who[k]], out[k]);
   }
-  for (const { g, P, n, who, out } of all) {
-    const G = g.getAttribute('gk').array as Int8Array;
+  const done = all.map(({ g, P, n, who, out }) => {
+    const G = g.gk!;
     for (let k = 0; k < n; k++) {
       if (who[k] >= 0) out[k] = shared[who[k]];
       for (let a = 0; a < 3; a++) P[k * 3 + a] += (G[k * 4 + a] / 127) * out[k];
-      most = Math.max(most, out[k]);
     }
-    g.setAttribute('big', new THREE.BufferAttribute(out, 1));
-    g.computeBoundingSphere();
-    g.computeBoundingBox();
-  }
-  return most;
+    return { ...g, big: out };
+  });
+  const now = faces(done, null);
+  return done.map((g, i) => ({ ...g, bk: now[i] }));
 }

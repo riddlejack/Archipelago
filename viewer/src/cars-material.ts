@@ -6,6 +6,7 @@ import {
   Fn, If, abs, attribute, cameraPosition, clamp, cos, dot, float, floor, fract, int, length, max, mix, normalize, oneMinus, positionWorld, property, reflect, renderGroup, select, sin, smoothstep, step,
   texture, transformNormalToView, uniform, uniformArray, varying, vec2, vec3, vec4,
 } from './nodes';
+import { solid } from './casters';
 import { MAT } from './vehicle-kit';
 import { SHEET, plateSheet, type PlateStyle } from './vehicle-plates';
 import { drop, heaven, street, streetLight, type Setting } from './vehicle-street';
@@ -84,7 +85,7 @@ function setting(k: Shared, f: ReturnType<typeof frame>, wheel: boolean): Settin
 }
 
 export function carMaterial(k: Shared, wheel = false, far = false): THREE.MeshPhysicalNodeMaterial {
-  const m = new THREE.MeshPhysicalNodeMaterial(), f = frame(k, wheel), { B, C, D, part, one, two, is } = f, s = setting(k, f, wheel), sky = k.sky;
+  const m = solid(new THREE.MeshPhysicalNodeMaterial()), f = frame(k, wheel), { B, C, D, part, one, two, is } = f, s = setting(k, f, wheel), sky = k.sky;
   m.positionNode = f.position;
   // what throws the shadow is the middle level, whose skin lies now over and now under the near one's: let in a little, it cannot mottle it
   m.castShadowPositionNode = f.position.sub(f.normal.mul(wheel ? 0.004 : 0.03));

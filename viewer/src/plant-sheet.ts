@@ -1,8 +1,7 @@
 // The sheet that brush, flowers and cacti are cut from: drawings of real sprays, leaves and skins, one to a cell, foot at
 // the bottom. Only what grows in this place is drawn. Smaller copies are made cell by cell, and each keeps as much leaf as
 // the full one, so that a spray far off is a solid small thing and not a flicker.
-import * as THREE from 'three/webgpu';
-import { mulberry } from './noise';
+import { mulberry } from './random';
 
 export const SAGE = 0, SMALL = 1, BROAD = 2, HEATH = 3, FROND = 4, STALK = 5, SOLID = 6, LITTER = 7, BODY = 8, NET = 9, TWIG = 10, BLOT = 11, SAGE2 = 12, PANICLE = 13, HEATHER = 14, BELLS = 15,
   NEEDLE = 16, GORSE = 17, PEAS = 18, BRACKEN = 19, ROUND = 20, NARROW = 21, BROOM = 22, CREO = 23, SWORD = 24, PAD = 25, SPINES = 26, RIB = 27, FAN = 28, PALMATE = 29, PLUME = 30, WOOL = 31,
@@ -36,16 +35,19 @@ export function unbroken(u: number, v: number): boolean {
   return false;
 }
 
-type G = CanvasRenderingContext2D;
+type G = OffscreenCanvasRenderingContext2D;
 const grey = (v: number, warm = 0) => `rgb(${v * (1 + warm)},${v},${v * (1 - warm)})`;
 
-/** rgb = light and hue over the leaf's own colour (half is 1), a = leaf. And `lean`: how each leaf of a library picture lies on its card, right
- *  and up, and how it shines; what is drawn here lies flat. */
-export function sprays(): { sheet: THREE.DataTexture; lean: THREE.DataTexture; rows: number } {
-  const rows = Math.max(1, Math.ceil(slots.size / COLS)), W = COLS * CELL, H = rows * CELL, cv = document.createElement('canvas');
-  cv.width = W;
-  cv.height = H;
-  const g = cv.getContext('2d', { willReadFrequently: true })!;
+/** What is to be drawn: which cell where, and the pictures at hand. */
+export interface SheetAsk { slots: Map<number, number>; shelf: [ImageBitmap, number][] }
+export const sheetAsk = (): SheetAsk => ({ slots, shelf });
+/** how many rows of cells it has, and its size */
+export const sheetSize = (cells = slots.size) => { const rows = Math.max(1, Math.ceil(cells / COLS)); return { rows, W: COLS * CELL, H: rows * CELL }; };
+
+/** The sheet as pixels, each smaller copy after it: rgb = light and hue over the leaf's own colour (half is 1), a = leaf. And `lean`: how each leaf
+ *  of a library picture lies on its card, right and up, and how it shines; what is drawn here lies flat. A worker does it (aside-jobs.ts). */
+export function sprayPixels({ slots, shelf }: SheetAsk): { sheet: ReturnType<typeof copies>; lean: Uint8Array<ArrayBuffer> } {
+  const { W, H } = sheetSize(slots.size), g = new OffscreenCanvas(W, H).getContext('2d', { willReadFrequently: true })!;
   g.lineCap = 'round';
   g.lineJoin = 'round';
   for (const [cell, k] of slots) {
@@ -53,35 +55,23 @@ export function sprays(): { sheet: THREE.DataTexture; lean: THREE.DataTexture; r
     const inset = WHOLE.includes(cell) ? 0 : 2; // a cut-out keeps clear of its neighbours; a skin goes to its very edge
     g.beginPath(); g.rect((k % COLS) * CELL + inset, Math.floor(k / COLS) * CELL + inset, CELL - inset * 2, CELL - inset * 2); g.clip();
     g.translate((k % COLS) * CELL + CELL / 2, Math.floor(k / COLS) * CELL + CELL - 4);
-    draw(g, cell, mulberry(21 + cell * 31));
+    draw(g, cell, mulberry(21 + cell * 31), shelf);
     g.restore();
   }
-  const base = new Uint8Array(g.getImageData(0, 0, W, H).data.buffer), t = new THREE.DataTexture(base, W, H);
-  t.mipmaps = copies(base, W, H, slots.size) as never;
-  t.magFilter = THREE.LinearFilter;
-  t.minFilter = THREE.LinearMipmapLinearFilter;
-  t.generateMipmaps = false;
-  t.anisotropy = 4;
-  t.needsUpdate = true;
-  const g2 = Object.assign(document.createElement('canvas'), { width: W, height: H }).getContext('2d', { willReadFrequently: true })!;
+  const sheet = copies(new Uint8Array(g.getImageData(0, 0, W, H).data.buffer), W, H, slots);
+  const g2 = new OffscreenCanvas(W, H).getContext('2d', { willReadFrequently: true })!;
   g2.fillStyle = 'rgb(128,128,0)';
   g2.fillRect(0, 0, W, H);
   for (const [cell, k] of slots) if (cell >= LIBRARY) {
     const [b, i] = shelf[cell - LIBRARY], n = b.height / 2;
     g2.drawImage(b, i * n, n, n, n, (k % COLS) * CELL, Math.floor(k / COLS) * CELL, CELL, CELL);
   }
-  const lean = new THREE.DataTexture(new Uint8Array(g2.getImageData(0, 0, W, H).data.buffer), W, H);
-  lean.magFilter = THREE.LinearFilter;
-  lean.minFilter = THREE.LinearMipmapLinearFilter;
-  lean.generateMipmaps = true;
-  lean.anisotropy = 4;
-  lean.needsUpdate = true;
-  return { sheet: t, lean, rows };
+  return { sheet, lean: new Uint8Array(g2.getImageData(0, 0, W, H).data.buffer) };
 }
 
 /** Half as large each time, no cell bleeding into the next, and each with the share of leaf that the drawing has. */
-function copies(base: Uint8Array, W: number, H: number, cells: number): { data: Uint8Array; width: number; height: number }[] {
-  const out = [{ data: base, width: W, height: H }], CUT = 0.34 * 255, whole: number[] = [], feathers = FEATHERS.map((c) => slots.get(c));
+function copies(base: Uint8Array<ArrayBuffer>, W: number, H: number, slots: Map<number, number>): { data: Uint8Array<ArrayBuffer>; width: number; height: number }[] {
+  const cells = slots.size, out = [{ data: base, width: W, height: H }], CUT = 0.34 * 255, whole: number[] = [], feathers = FEATHERS.map((c) => slots.get(c));
   for (let k = 0; k < cells; k++) { // the gaps take the leaves' mean colour, so that edges don't darken
     const x0 = (k % COLS) * CELL, y0 = Math.floor(k / COLS) * CELL, sum = [0, 0, 0, 0];
     let on = 0;
@@ -130,7 +120,7 @@ function copies(base: Uint8Array, W: number, H: number, cells: number): { data: 
   return out;
 }
 
-function draw(g: G, cell: number, r: () => number): void {
+function draw(g: G, cell: number, r: () => number, shelf: SheetAsk['shelf']): void {
   if (cell >= LIBRARY) {
     const [b, i] = shelf[cell - LIBRARY], n = b.height / 2;
     g.drawImage(b, i * n, 0, n, n, -CELL / 2, 4 - CELL, CELL, CELL);

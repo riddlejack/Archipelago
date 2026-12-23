@@ -10,7 +10,8 @@ import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import type { App } from './app';
 import { aim } from './photo';
-import { sprays } from './plant-sheet';
+import { settled } from './aside';
+import { sprays } from './plant-sprays';
 import { GROWN } from './trees';
 import { BANK } from './tree-bank';
 import type { WaterDoc } from './water';
@@ -93,7 +94,7 @@ export class Taker {
   /** What is worth taking, and how. Ground, water and trees are built from the world's own files (gltf.py). */
   private list(): [string, Way, THREE.Object3D][] {
     const a = this.app, out: [string, Way, THREE.Object3D][] = [['Buildings', 'sheet', a.buildings.group], ['On the walls', 'paint', a.trimmings.group], ['On the roofs', 'paint', a.rooftops.group],
-      ['Pavement', 'sheet', a.paving.group], ['Rocks', 'paint', a.rocks.group], ['Plants', 'cut', a.plants.group], ['Animals', 'paint', a.life.group]];
+      ['Pavement', 'sheet', a.paving.group], ['Rocks', 'paint', a.rocks.group], ['Plants', 'cut', a.plants.group], ['Animals', 'paint', a.life.group], ['Posts and rails', 'paint', a.sticks.group]];
     // the masonry of bridges; their steel, cables and rails are plain members (gltf.py), which the viewer draws a pixel wide from afar
     for (const o of a.bridges.group.children) if (!((o as THREE.Mesh).geometry as THREE.InstancedBufferGeometry).isInstancedBufferGeometry) out.push(['Bridges', 'sheet', o]);
     const rock = this.rock();
@@ -334,6 +335,7 @@ export class Taker {
     if (grass) for (const part of ['colour', 'facts'] as const) { const t = (grass.mesh.material as THREE.Material).userData.tufts[part]; await post(`leaves?part=grass-${part}&width=${t.image.width}`, t.image.data as never); }
     if (!this.pieces.some((p) => p.way === 'leaf')) return;
     const { sheet, lean } = sprays();
+    await settled();
     for (const [part, t] of [['sheet', sheet], ['lean', lean]] as const) await post(`leaves?part=${part}&width=${t.image.width}`, t.image.data as never);
   }
 

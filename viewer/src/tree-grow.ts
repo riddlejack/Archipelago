@@ -2,7 +2,7 @@
 // DOM. Every species shares one layout (so many sprays, so many limbs), which is what lets a whole forest be one draw call:
 // the shader looks each tree's parts up in a texture. Sprays come in a shuffled order, so the first n of them are always a
 // fair thinning of the tree: seen from further off a tree is the same tree with fewer, larger sprays.
-import { mulberry } from './noise';
+import { mulberry } from './random';
 
 type R = () => number;
 type V3 = [number, number, number];
@@ -358,7 +358,7 @@ export function grove(sp: Species, from: number[], out: Float32Array, at: number
     const spin = (x: number, y: number, z: number): V3 => [x * cs - z * sn, y, x * sn + z * cs];
     const dirOf = (v: number) => { const d = open(v); return packDir(spin(d[0] * 2 - 1, d[1] * 2 - 1, d[2] * 2 - 1)); };
     const foot = (o: number): V3 => { const p = spin(out[o] * sp.r * wide, out[o + 1] * tall, out[o + 2] * sp.r * wide); return [(p[0] + ox) / (sp.r * GROVE), p[1], (p[2] + oz) / (sp.r * GROVE)]; };
-    const shade = (v: number, y: number) => { const o = open(v); return pack3(o[0] * (j ? 0.62 : 0.40) + o[0] * (j ? 0.38 : 0.60) * Math.min(1, y * 1.15) ** 1.5, o[1], o[2]); };
+    const shade = (v: number, y: number) => { const o = open(v); return pack3(o[0] * (j ? 0.62 : 0.40) + o[0] * (j ? 0.38 : 0.60) * Math.min(1, Math.max(0, y) * 1.15) ** 1.5, o[1], o[2]); };
     for (let i = 0; i < n; i++) {
       const o = (src + i * CARD_TEXELS) * 4, w = (at + (i * STAND + j) * CARD_TEXELS) * 4, p = foot(o), m = k * big;
       const u = spin(out[o + 4], out[o + 5], out[o + 6]), v = spin(out[o + 8], out[o + 9], out[o + 10]);

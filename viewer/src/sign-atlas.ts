@@ -4,7 +4,7 @@ import * as THREE from 'three/webgpu';
 import { faceOf, type Face, type Outline } from './sign-faces';
 import type { Side } from './roadside-look';
 import { measure, write, type Hand } from './sign-letters';
-import { distances } from './signs';
+import { distances } from './edge-sums';
 
 /** pixels tall a capital is in the words, and pixels round each that hold the way to its edge */
 export const CAP = 36, PAD = 9;

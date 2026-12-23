@@ -5,6 +5,7 @@ import {
   Fn, If, abs, attribute, clamp, cos, dFdx, dFdy, dot, float, floor, int, ivec2, length, max, mix, normalize, oneMinus, positionWorld, property, select, sin, smoothstep, step, texture, textureLoad,
   transformNormalToView, varyingProperty, vec3, vec4,
 } from './nodes';
+import { solid } from './casters';
 import { coat, type Coat } from './coat';
 import type { Grain } from './grain';
 import type { WorldDoc } from './load';
@@ -317,7 +318,7 @@ export class Rocks {
   }
 
   private skin(shapes: THREE.DataTexture, L: Layers, moss: number, grain: Grain | null, grows: { low: [number, number, number]; at: (p: N, n: N, face: N, open: N, dx: N, dy: N, foot: N) => Coat } | null): THREE.MeshStandardNodeMaterial {
-    const m = new THREE.MeshStandardNodeMaterial(), own = property('vec3', 'rockN'), rough = property('float', 'rockR'), shut = property('float', 'rockAo');
+    const m = solid(new THREE.MeshStandardNodeMaterial()), own = property('vec3', 'rockN'), rough = property('float', 'rockR'), shut = property('float', 'rockAo');
     const vNor = varyingProperty('vec3', 'vLooseNor') as N, vCol = varyingProperty('vec4', 'vLooseCol') as N, vFoot = varyingProperty('vec3', 'vLooseFoot') as N, vAt = varyingProperty('vec3', 'vLooseAt') as N, vWorn = varyingProperty('float', 'vLooseWorn') as N;
     m.positionNode = Fn(() => {
       const A = attribute('rockA', 'vec4') as N, B = attribute('rockB', 'vec4') as N, C = attribute('rockC', 'vec4') as N;

@@ -2,7 +2,6 @@
 // How people move: the walk of its PersonRig (planted feet, two-bone legs, hips that ride over the standing leg), worked
 // out once over one steady cycle and kept as a picture of bone transforms. Nobody has a rig of their own: a walker is a
 // place in that picture, found from the distance walked, so a planted foot stays where it was put.
-import * as THREE from 'three/webgpu';
 import { ANKLE, BONE, BONES, Body, HIP_Y, PELVIS_Y, SHIN, SIDES, THIGH, V, clamp, handTurn, lag, lerp, qx, qy, qz, smin, smooth, type Reach, type V3 } from './person-rig';
 import { ACTS, bakeAct, type Act, type ActDef } from './person-acts';
 
@@ -256,23 +255,30 @@ function idle(female: boolean, style: IdleStyle, out: Float32Array, row: number)
 export type Doable = Act | Way | Run | IdleStyle;
 export interface Loop { /** its first row for a man, and for a woman or a child */ row: [number, number]; frames: number; /** seconds once round, or metres for someone 1.75 m tall */ length: number; metres: boolean; /** what each hand holds */ hands: [number, number] }
 export interface Poses {
-  texture: THREE.DataTexture; data: Float32Array;
+  rows: number;
   walkRow(female: boolean, walk: number, arm: ArmStyle): number; idleRow(female: boolean, idle: IdleStyle): number;
   loops: Record<Doable, Loop>;
 }
 
-/** Every walk, stance and act, one frame a row, two texels a bone: a turn, then where that turn leaves the bone. */
-export function bakePoses(): Poses {
+/** Which rows every walk, stance and act has. */
+export function layPoses(): Poses {
   const nW = WALKS.length * ARMS.length, first = 2 * (nW * FRAMES + IDLES.length * IDLE_FRAMES), loops = {} as Record<Doable, Loop>;
   let rows = first;
   const add = (k: Doable, l: Omit<Loop, 'row'>) => { loops[k] = { ...l, row: [rows, rows + l.frames] }; rows += l.frames * 2; };
   for (const k of Object.keys(WAYS) as Way[]) { const w: { walk: number; arm: Load; grade?: number } = WAYS[k], fist = w.arm === 'poles' || w.arm === 'push'; add(k, { frames: WAY_FRAMES, length: cycleOf(w.walk) * (1 - Math.abs(w.grade ?? 0) * 0.75), metres: true, hands: fist ? [2, 2] : [0, 0] }); }
   for (const k of Object.keys(RUNS) as Run[]) add(k, { frames: WAY_FRAMES, length: RUNS[k].cycle, metres: true, hands: [2, 2] });
   for (const k of Object.keys(ACTS) as Act[]) { const a: ActDef = ACTS[k]; add(k, { frames: a.frames, length: a.seconds, metres: !!a.metres, hands: a.hands ?? [0, 0] }); }
-  const data = new Float32Array(rows * BONES * 8);
   const walkRow = (female: boolean, w: number, arm: ArmStyle) => ((female ? nW : 0) + w * ARMS.length + ARMS.indexOf(arm)) * FRAMES;
   const idleRow = (female: boolean, s: IdleStyle) => 2 * nW * FRAMES + ((female ? IDLES.length : 0) + IDLES.indexOf(s)) * IDLE_FRAMES;
   for (const s of IDLES) loops[s] = { row: [idleRow(false, s), idleRow(true, s)], frames: IDLE_FRAMES, length: IDLE_SECONDS, metres: false, hands: s === 'phone' || s === 'photo' ? [0, 1] : s === 'strap' ? [2, 0] : [0, 0] };
+  // what every graphics card is sure to take: over it nobody at all is drawn
+  if (rows > 8192) throw new Error(`${rows} rows of poses are too many`);
+  return { rows, walkRow, idleRow, loops };
+}
+
+/** All of them, one frame a row, two texels a bone: a turn, then where that turn leaves the bone. It is the same for every world. */
+export function bakePoses(): Float32Array<ArrayBuffer> {
+  const { rows, walkRow, idleRow, loops } = layPoses(), data = new Float32Array(rows * BONES * 8);
   for (const female of [false, true]) {
     const at = (k: Doable) => loops[k].row[female ? 1 : 0];
     WALKS.forEach((_, w) => ARMS.forEach((a) => walk(female, w, a, data, walkRow(female, w, a))));
@@ -281,9 +287,5 @@ export function bakePoses(): Poses {
     for (const k of Object.keys(RUNS) as Run[]) run(female, k, data, at(k));
     for (const k of Object.keys(ACTS) as Act[]) bakeAct(k, female, data, at(k), BONES * 8);
   }
-  // what every graphics card is sure to take: over it nobody at all is drawn
-  if (rows > 8192) throw new Error(`${rows} rows of poses are too many`);
-  const texture = new THREE.DataTexture(data, BONES * 2, rows, THREE.RGBAFormat, THREE.FloatType);
-  texture.needsUpdate = true;
-  return { texture, data, walkRow, idleRow, loops };
+  return data;
 }

@@ -470,6 +470,7 @@ def raise_masses(j, M, A, look, rng, measured=False):
     near, g = j.near, j.ground
     E = ms.outline_edges(j)
     cols = [m for m in A if m.role == "column"]
+    cols = cols if len(cols) > 3 else []  # a stray one or two say nothing of where the front is, or how high its order
     spots = np.array([(m.poly.centroid.x, m.poly.centroid.y) for m in cols]) if cols else np.zeros((0, 2))
     solid = [m for m in A if m.role in ("body", "deck")]
     if not solid:
