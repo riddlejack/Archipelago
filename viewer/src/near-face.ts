@@ -14,7 +14,8 @@ type N = any;
 const CUTS = [2, 4, 8, 16, 32, 64]; // a square cut into so many each way
 const MOST = 4096; // squares drawn at once
 const TRIANGLES = 300_000;
-const ROW = 17; // texels a square: for each corner its place (w: which way the mesh faces), its normal, its colour and which way the wall looks; then how far each stands out (bulge.ts)
+const ROW = 18; // texels a square: for each corner its place (w: which way the mesh faces), its normal, its colour and which way the wall looks; then how far each stands out (bulge.ts), and which way the mesh faces with that
+const pack = (G: Int8Array, v: number) => (G[v * 4] + 127) * 65536 + (G[v * 4 + 1] + 127) * 256 + G[v * 4 + 2] + 127;
 
 export class NearFace {
   readonly group = new THREE.Group();
@@ -33,9 +34,9 @@ export class NearFace {
   constructor(private readonly grain: Grain, private readonly px: number, make: (s: Skin) => THREE.MeshStandardNodeMaterial) {
     this.tex = new THREE.DataTexture(this.rows, ROW * 16, MOST / 16, THREE.RGBAFormat, THREE.FloatType);
     this.tex.needsUpdate = true;
-    const nk = varyingProperty('vec4', 'nfN'), paint = varyingProperty('vec4', 'nfP'), way = varyingProperty('vec4', 'nfW'), who = varyingProperty('vec2', 'nfO'), at = varyingProperty('vec3', 'nfA'), p2 = varyingProperty('vec3', 'nfB'), n2 = varyingProperty('vec3', 'nfC'), s2 = varyingProperty('vec3', 'nfS'), gk = varyingProperty('vec3', 'nfG');
-    const mat = make({ nk, paint, way: px ? way : null, who: px ? who : null, gk: vec4(gk, 0), at, p2, n2: normalize(n2), s2: normalize(s2) });
-    mat.positionNode = this.place(nk, paint, way, who, gk, at, p2, n2, s2);
+    const nk = varyingProperty('vec4', 'nfN'), paint = varyingProperty('vec4', 'nfP'), way = varyingProperty('vec4', 'nfW'), who = varyingProperty('vec2', 'nfO'), at = varyingProperty('vec3', 'nfA'), p2 = varyingProperty('vec3', 'nfB'), n2 = varyingProperty('vec3', 'nfC'), s2 = varyingProperty('vec3', 'nfS'), gk = varyingProperty('vec3', 'nfG'), bk = varyingProperty('vec3', 'nfH');
+    const mat = make({ nk, paint, way: px ? way : null, who: px ? who : null, gk: vec4(gk, 0), bk, at, now: p2, p2, n2: normalize(n2), s2: normalize(s2) });
+    mat.positionNode = this.place(nk, paint, way, who, gk, bk, at, p2, n2, s2);
     for (const n of CUTS) {
       const p: number[] = [], idx: number[] = [], m = n + 1;
       for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) p.push(i / n, j / n, 0);
@@ -73,7 +74,7 @@ export class NearFace {
     })();
   }
 
-  private place(nk: N, paint: N, way: N, who: N, gk: N, at: N, p2: N, n2: N, s2: N): N {
+  private place(nk: N, paint: N, way: N, who: N, gk: N, bk: N, at: N, p2: N, n2: N, s2: N): N {
     const slot = attribute('nfSlot', 'vec4') as N, ends = attribute('nfEnds', 'vec4') as N;
     return Fn(() => {
       const uv = vec2(positionGeometry.xy).toVar(), own = slot.y;
@@ -96,19 +97,19 @@ export class NearFace {
       const w = lay(four(3)).toVar();
       way.assign(w);
       who.assign(slot.zw);
-      const G = P.map((q) => vec3(q.w.div(65536).floor(), q.w.div(256).floor().mod(256), q.w.mod(256)).sub(127).toVar()), face = normalize(lay(G)).toVar();
-      // the stone is read where the wall stood before its big forms were given it
-      const b = get(16).toVar(), big = lay([b.x, b.y, b.z, b.w].map((q, i) => G[i].div(127).mul(q))).toVar();
+      const open = (w: N) => vec3(w.div(65536).floor(), w.div(256).floor().mod(256), w.mod(256)).sub(127).toVar(), G = P.map((q) => open(q.w)), b = get(16).toVar(), h = get(17).toVar();
+      const face = normalize(lay(G)).toVar(), bent = normalize(lay([h.x, h.y, h.z, h.w].map(open))).toVar(), big = lay([b.x, b.y, b.z, b.w].map((q, i) => G[i].div(127).mul(q))).toVar();
       gk.assign(face);
+      bk.assign(bent);
       const dist = length(p.sub(this.grain.eye)).toVar();
-      p.subAssign(big);
-      at.assign(p);
+      at.assign(p.sub(big)); // where it stood before its big forms were given it
       const gap = max(length(P[1].xyz.sub(P[0].xyz)), length(P[3].xyz.sub(P[0].xyz))).div(own).toVar();
-      const to = this.grain.lift(p, n, face, dist.mul(this.pixel), gap, this.px ? select(w.z.greaterThan(0.5), float(this.px), float(0)) : float(0), much);
+      const to = this.grain.lift(p, n, face, dist.mul(this.pixel), gap, this.px ? select(w.z.greaterThan(0.5), float(this.px), float(0)) : float(0), much.mul(smoothstep(0.5, 0.88, dot(bent, face)))); // on the flank of a big form, relief pushed out the wall's way would fold into blades
       p2.assign(to.p2);
-      n2.assign(to.n2);
-      s2.assign(to.s2);
-      return to.p2.add(to.n2.mul(to.skin)).add(big);
+      // (its own relief was worked out for the wall as it was: the big forms turn it by as much as they turned that)
+      n2.assign(normalize(to.n2.add(bent.sub(face))));
+      s2.assign(normalize(to.s2.add(bent.sub(face))));
+      return to.p2.add(to.n2.mul(to.skin));
     })();
   }
 
@@ -179,13 +180,14 @@ export class NearFace {
     }
     const count = CUTS.map(() => 0), R = this.rows;
     found.forEach((f, s) => {
-      const g = this.tiles[f.t].g, P = g.getAttribute('position').array as Float32Array, M = g.getAttribute('nk').array as Int8Array, C = g.getAttribute('paint').array as Uint8Array, G = g.getAttribute('gk').array as Int8Array, B = g.getAttribute('big').array as Float32Array;
+      const g = this.tiles[f.t].g, P = g.getAttribute('position').array as Float32Array, M = g.getAttribute('nk').array as Int8Array, C = g.getAttribute('paint').array as Uint8Array, G = g.getAttribute('gk').array as Int8Array, B = g.getAttribute('big').array as Float32Array, H = g.getAttribute('bk').array as Int8Array;
       const W = g.getAttribute('way')?.array as Int8Array | undefined;
       f.v.forEach((v, c) => {
         const o = (s * ROW + c * 4) * 4;
         for (let a = 0; a < 3; a++) R[o + a] = P[v * 3 + a];
         R[(s * ROW + 16) * 4 + c] = B[v];
-        R[o + 3] = (G[v * 4] + 127) * 65536 + (G[v * 4 + 1] + 127) * 256 + G[v * 4 + 2] + 127;
+        R[o + 3] = pack(G, v);
+        R[(s * ROW + 17) * 4 + c] = pack(H, v);
         for (let a = 0; a < 4; a++) { R[o + 4 + a] = M[v * 4 + a] / 127; R[o + 8 + a] = C[v * 4 + a] / 255; R[o + 12 + a] = W ? W[v * 4 + a] / 127 : 0; }
       });
       const m = this.meshes[f.cut], n = count[f.cut]++;
