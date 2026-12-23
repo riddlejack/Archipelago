@@ -47,7 +47,7 @@ packages = ["photocopy", "photocopy.sources"]
 version = { attr = "photocopy.__version__" }
 
 [tool.setuptools.package-data]
-photocopy = ["web/**", "library/*", "library/brush/*"]
+photocopy = ["web/**", "library/*", "library/brush/*", "library/stone/*"]
 "photocopy.sources" = ["*.gz", "*.npz", "*.xz"]
 
 [tool.pytest.ini_options]
