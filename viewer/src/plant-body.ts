@@ -1,7 +1,7 @@
 // What a grown plant is made of: four-cornered pieces with ranks, in metres or in its own heights; its wood, its leaves, its
 // far shape; and the one picture of numbers all plants of a place are drawn from.
 import * as THREE from 'three/webgpu';
-import { BARK, BLOT, BODY, NET, SOLID, onSheet, unbroken } from './plant-sheet';
+import { BARK, BLOT, BODY, NET, SOLID, crowded, single, onSheet, unbroken } from './plant-sheet';
 
 export type R = () => number;
 export type C3 = readonly [number, number, number];
@@ -19,6 +19,8 @@ export class Plant {
   stiff = false;
   /** it creeps, and lies along a slope */
   clings = false;
+  /** how tall it was grown to be, metres; 0 if it is the same at any height */
+  meant = 0;
   private groups: { rank: number; idx: number[] }[] = [];
   private cur!: { rank: number; idx: number[] };
   private at = new V();
@@ -163,7 +165,7 @@ export class Plant {
       const way = byte(this.n[v * 3] * 0.5 + 0.5, 255) + byte(this.n[v * 3 + 1] * 0.5 + 0.5, 255) * 256 + byte(this.n[v * 3 + 2] * 0.5 + 0.5, 255) * 65536;
       const hue = byte(Math.sqrt(c[k]), 255) + byte(Math.sqrt(c[k + 1]), 255) * 256 + byte(Math.sqrt(c[k + 2]), 255) * 65536;
       const occ = c[k + 3], seen = unbroken(this.u[v * 2], this.u[v * 2 + 1]) ? occ + (occ < 0 ? -2 : 2) : occ; // past 1 it says that there are no gaps to cut
-      o.set([this.p[v * 3], this.p[v * 3 + 1], this.p[v * 3 + 2], way, hue, byte(this.u[v * 2], 4095) + byte(this.u[v * 2 + 1], 4095) * 4096, seen, this.hub[k + 3], this.hub[k], this.hub[k + 1], this.hub[k + 2], (this.solid ? 1 : 0) + (this.stiff ? 2 : 0) + (this.clings ? 4 : 0)], i * 12);
+      o.set([this.p[v * 3], this.p[v * 3 + 1], this.p[v * 3 + 2], way, hue, byte(this.u[v * 2], 4095) + byte(this.u[v * 2 + 1], 4095) * 4096, seen, this.hub[k + 3], this.hub[k], this.hub[k + 1], this.hub[k + 2], (this.solid ? 1 : 0) + (this.stiff ? 2 : 0) + (this.clings ? 4 : 0) + (crowded(this.u[v * 2], this.u[v * 2 + 1]) ? 8 : 0) + (single(this.u[v * 2], this.u[v * 2 + 1]) ? 16 : 0) + Math.round(this.meant * 100) * 32], i * 12);
     });
     return { corners: o, ranks: Float32Array.from(ranks) };
   }
@@ -177,6 +179,7 @@ export class Herbarium {
 
   /** radius: how far it spreads, in its own heights; tall: the height it was grown for, metres, or 0 for any */
   add(p: Plant, radius: number, tall = 0): number {
+    p.meant = tall;
     const { corners, ranks } = p.quads(), whole = Math.ceil(ranks.length / PIECES) * PIECES, d = new Float32Array(whole * 48);
     d.set(corners);
     this.parts.push(d);

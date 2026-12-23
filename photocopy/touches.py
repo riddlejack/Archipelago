@@ -125,7 +125,7 @@ def houses(w) -> bool:
     from . import houses as H, things
     said = [t for t in w.data.get("touches") or [] if "house" in t]
     if w.data.get("footprints"):
-        said += [{"house": k, "gone": True} for k in things.instead(w)]
+        said += [{"house": k, "gone": True, "_thing": True} for k in things.instead(w)]
     if not said or not w.data.get("footprints"):
         return False
     for line in H.tell(w, [{k: v for k, v in t.items() if k != "why"} for t in said], "touches"):

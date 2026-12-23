@@ -6,10 +6,11 @@ import {
   Discard, Fn, abs, attribute, cameraPosition, dFdx, dFdy, dot, float, floor, fract, fwidth, int, length, max, min, mix, normalize, oneMinus, positionWorld, property, select, sign, sin, smoothstep, step, texture, uniformArray,
   transformNormalToView, vec2, vec3, vec4,
 } from './nodes';
+import { glints } from './glint';
 import { lampLight, thrownLight } from './lamplight';
 import { noiseTexture } from './noise';
 import { sampleLayer, type Layers, type Terrain } from './terrain';
-import { Bed, clear, layPaint, layRoad, smear, type CarriageDoc } from './carriage';
+import { Bed, clear, layPaint, layRoad, type CarriageDoc } from './carriage';
 import { Surfaces, type Surface } from './materials';
 import type { Horizon } from './horizon';
 import type { Ground } from './roads';
@@ -260,7 +261,7 @@ function stoneMaterial(layers: Layers, S: Surfaces | null, skins: (string | null
     pN.assign(normalize(n.add(mix(vec3(rel.x, 0, rel.y), lean, foot))));
     pR.assign(select(part.lessThan(0.5), float(0.9), select(part.greaterThan(2.5), T.on ? T.rough : float(0.86).sub(is(6).mul(0.22)).sub(is(2).mul(0.06)), float(0.82))));
     Discard(part.lessThan(0.5).and(kind.greaterThan(0.5)).and(float(T.on).greaterThan(0.5))); // only beside poured kerbs is the channel poured too; elsewhere the tar runs up to the stone
-    pE.assign(smear(p, oneMinus(pR).mul(1.4)));
+    pE.assign(glints(p, pN, oneMinus(pR).mul(1.4)));
     pC.assign(col);
     return vec4(col, 1);
   })();

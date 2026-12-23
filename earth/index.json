@@ -1,2 +1,6 @@
 [
+{"id": "n35w006/chefchaouen", "name": "Chefchaouen", "at": [35.16905, -5.2612], "within": 600, "by": ["riddlejack"], "touches": 4, "things": ["Grand Mosque of Chefchaouen"], "view": {"at": [35.16874, -5.26265], "bearing": 150, "when": "2026-05-14T11:00"}},
+{"id": "n37w123/coit-tower", "name": "Coit Tower", "at": [37.802374, -122.405836], "within": 120, "by": ["riddlejack"], "touches": 1, "things": ["Coit Tower"], "view": {"at": [37.80262, -122.40585], "bearing": 176, "when": "2026-05-14T16:00"}},
+{"id": "n37w123/dragon-gate", "name": "Dragon Gate", "at": [37.790717, -122.405602], "within": 80, "by": ["riddlejack"], "touches": 1, "things": ["Dragon Gate"], "view": {"at": [37.79049, -122.40557], "bearing": 351, "when": "2026-05-14T11:00"}},
+{"id": "n37w123/palace-of-fine-arts", "name": "Palace of Fine Arts", "at": [37.802918, -122.448403], "within": 150, "by": ["riddlejack"], "touches": 1, "things": ["The rotunda of the Palace of Fine Arts"], "view": {"at": [37.80268, -122.44685], "bearing": 283, "when": "2026-05-14T09:30"}}
 ]

@@ -34,7 +34,7 @@ WORDS = {
     "roof": "colour of what covers it, as it is in plain daylight", "covered": "what covers its slopes: a roof material of the library, e.g. roof-slate",
     "cornice": "[how far it stands out, how tall], metres; 0 out: a bare strip of wall over the windows", "top": "colour of the cornice or that strip; a strip is brick where the colour is a brick's, render where it is a gray", "brackets": "true or false", "pediment": "arch: a round gable on the cornice",
     "blind": "every how many windows one is bricked up", "stripes": "string courses of darker brick: true", "belts": "darker courses at the feet and heads of the windows: true", "frieze": "metres of smooth band right over the top windows, in the trim's colour", "arched": "which floor has round heads, counted from the top", "band": "0 to 1, how strong the line between floors is",
-    "stairhead": "false: no box or tank stands on the roof", "escape": "a fire escape on the front: true or false, or true with its paint: black, rust or trim", "shop": "true or false", "stoop": "steps up to the door: true or false", "units": "0 to 1, windows with an air conditioner", "with": "the start of the key of the house next to it, when both are one building behind one front", "cross": "false: no cross on a church's spire", "moved": "[metres east, metres north] from where the map has it, half a metre or so",
+    "stairhead": "false: no box or tank stands on the roof", "escape": "a fire escape on the front: true or false, or true with its paint: black, rust or trim", "landing": "which window, counted from 0 at the left, the fire escape's landings begin at", "shop": "true or false", "shops": "what the shops are, from left to right, each by its trade (DELI GROCERY, PHARMACY, BAR, SHOES ...) or as [trade, name on the sign]; for a corner house {\"north\": [...], \"west\": [...]}, by where each front looks", "stoop": "steps up to the door: true or false", "units": "0 to 1, windows with an air conditioner", "with": "the start of the key of the house next to it, when both are one building behind one front", "cross": "false: no cross on a church's spire", "moved": "[metres east, metres north] from where the map has it, half a metre or so",
     "gone": "true: it does not stand there",
 }
 
@@ -54,6 +54,11 @@ def find(w, name: str) -> str | None:
     return w.data["footprint_keys"][i] if far and far[i] < 6 else None
 
 
+def trade(word: str) -> int | None:
+    """Which kind of shop follows this trade."""
+    return next((k for k, v in fa.TRADES.items() if word.upper() in v), None)
+
+
 def tell(w, said: list[dict], who: str = "told") -> list[str]:
     """Keep what is said of some houses, to go before what photo, map and region have. What could not be understood comes back, in words."""
     out, wrong = {}, []
@@ -66,9 +71,17 @@ def tell(w, said: list[dict], who: str = "told") -> list[str]:
         if (f := q.get("family")) and f not in fa.FAMILIES:
             wrong.append(f"{q['house']}: no family {f!r}; there are {', '.join(fa.FAMILIES)}")
             q = {k: v for k, v in q.items() if k != "family"}
+        rows = q["shops"] if isinstance(q.get("shops"), dict) else {"": q.get("shops") or []}
+        if odd := [s for row in rows.values() for s in row if trade(s if isinstance(s, str) else s[0]) is None]:
+            wrong.append(f"{q['house']}: no trade {odd[0]!r}; there are {', '.join(t for v in fa.TRADES.values() for t in v)}")
+            rows = {k: [s for s in row if s not in odd] for k, row in rows.items()}
+        if any(rows.values()):
+            q = {**q, "shops": rows}
         t = dict(told={k: v for k, v in q.items() if k in WORDS and k != "house"}, area=1e9)
         if q.get("gone"):
             t["gone"] = True
+            if q.get("_thing"):  # what stands there in its place takes the same ground: no tree, path or person belongs on it
+                t["thing"] = True
         if q.get("height"):
             t["height"] = float(q["height"])
         if q.get("laid"):
@@ -122,6 +135,8 @@ def dressed(t: dict | None, f: fa.Family) -> fa.Family:
     for word, field in (("escape", "escape"), ("shop", "shops"), ("stoop", "stoop")):
         if word in q:
             n[field] = float(bool(q[word]))
+    if q.get("shops"):
+        n["shops"] = 1.0
     n["iron"] = PAINT.get(q.get("escape"), 0)
     if "window" in q:
         n.update(zip(("ww", "wh", "sill"), q["window"]))

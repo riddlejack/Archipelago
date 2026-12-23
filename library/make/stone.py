@@ -122,7 +122,7 @@ def cracks(r: Rock, wide, slants=((0, 1), (0, 1), (1, 3), (3, 1))):
     s, big = r.s, r.metres
     for a, b in slants:
         long = np.hypot(a, b)
-        off = (b * s.x - a * s.y + b * .012 * big * s.noise(big / 2, big / 400, 1.0)) / big + s.rng.random()
+        off = (b * s.x - a * s.y + b * (.004 * big * s.noise(big / 2, big / 12, 1.0) + .0008 * big * s.noise(big / 30, big / 400, .8))) / big + s.rng.random()
         far = np.abs(off - np.round(off)) * big / long
         open_ = wide * step(-.3, .9, s.noise(big / 1.5, big / 12, .9, 3, 90 if a < b else 0))
         slot = 1 - step(.35, 1, far / np.maximum(open_, 1e-6))
@@ -218,9 +218,9 @@ SKIN = .32  # metres: a pixel is a third of a millimetre, as fine as the scans a
 plain = lambda r: None
 
 kind("granite", "granite and its kin", ["granit", "granodiorit", "tonalit", "monzonit", "quartz diorit", "syenit", "plutonic", "intrusive", "diorit", "batholith", "leucogranit", "aplit", "pegmatit", "gabbro"], (.36, .33, .29), .88, dict(
-    wall=(rock(scan, "marble_cliff_05", grey=.9), 1, lambda r: (quiet(r, .55, .55), sheets(r, 5.5, .08), cracks(r, .022), streaks(r, .6, .5))),
-    other=(rock(scan, "marble_cliff_04", grey=.9), None, lambda r: (quiet(r, .4, .45), sheets(r, 7, .10), cracks(r, .026, ((0, 1), (2, 3), (3, 1))), streaks(r, .5, .5))),
-    block=(rock(scan, "rock_face_03", grey=.9), 1, lambda r: (quiet(r, .6, .5), sheets(r, .9, .012, .3), cracks(r, .004, ((0, 1), (2, 1))), crystals(r, True))),
+    wall=(rock(scan, "marble_cliff_05", grey=.9), 1, lambda r: (quiet(r, .4, .4), sheets(r, 5.5, .08), cracks(r, .016, ((0, 1),)), streaks(r, .6, .5))),
+    other=(rock(scan, "marble_cliff_04", grey=.9), None, lambda r: (quiet(r, .3, .35), sheets(r, 7, .10), cracks(r, .016, ((1, 3),)), streaks(r, .5, .5))),
+    block=(rock(scan, "rock_face_03", grey=.9), 1, lambda r: (quiet(r, .2, .3), crystals(r, True))),
     skin=(rock(scan, "dry_riverbed_rock", res="8k", cut=(SKIN, .345, .38), grey=.9), 1, crystals),
 ), True)
 
@@ -239,8 +239,8 @@ kind("karst", "hard grey limestone and dolomite", ["dolomit", "dolostone", "dach
 ))
 
 kind("sandstone", "sandstone", ["sandstone", "arenit", "arkos", "quartzit", "greywacke", "graywacke", "molasse", "clastic", "siliciclastic", "red beds", "eolian", "sedimentary"], (.42, .255, .145), .94, dict(
-    wall=(rock(scan, "marble_cliff_03", grey=.3), 1.6, lambda r: beds(r, 1.4, .45, slot=.03, fine=.03, tint=.14)),
-    other=(rock(scan, "marble_cliff_06", grey=.3), None, lambda r: beds(r, 1.4, .45, slot=.03, fine=.03, tint=.14)),
+    wall=(rock(scan, "marble_cliff_03", grey=.3), 1.6, lambda r: (quiet(r, .75, .8), beds(r, .9, .42, slot=.015, fine=.05, tint=.2, dark=.4))),
+    other=(rock(scan, "marble_cliff_03", turn=2, grey=.3), None, lambda r: (quiet(r, .75, .8), beds(r, .9, .42, slot=.015, fine=.05, tint=.2, dark=.4))),
     block=(rock(scan, "cliff_side", grey=.3), 1, plain),
     skin=(rock(scan, "sandstone_cracks", res="8k", cut=(SKIN, .3, .3), grey=.3), 1, lambda r: beds(r, .03, .002, slot=.0, fine=.12, tint=.14)),
 ))

@@ -433,6 +433,8 @@ def same(a: dict, b: dict) -> bool:
         return not p and not q and a["road"].casefold() == b["road"].casefold()
     if k == "gathering" and a["on"] != b["on"]:
         return False
+    if k == "thing" and (one := a[k].casefold()) != (two := b[k].casefold()) and one.split(",")[0] == two.split(",")[0]:
+        return False  # "City Hall" and "City Hall, dome": pieces of one that is too large to be told at once
     return apart(p[0], q[0]) < NEAR[k]
 
 

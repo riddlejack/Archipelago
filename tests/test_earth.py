@@ -113,9 +113,11 @@ def test_a_thing_is_drawn_the_right_way_out():
     import numpy as np
     parts = [{"is": "block", "of": "stone", "size": [3, 2, 4]}, {"is": "dome", "of": "metal", "wide": 4, "tall": 3, "at": [0, 5, 0]}, {"is": "roof", "of": "slate", "size": [8, 5], "tall": 2, "at": [0, 9, 0]},
              {"is": "prism", "of": "brick", "line": [[0, 0], [4, 0], [4, 1], [1, 1], [1, 4], [0, 4]], "tall": 3}, {"is": "round", "of": "stone", "line": [[3, 0], [2, 6], [0, 7]]},
-             {"is": "wall", "of": "stone", "from": [-4, 6], "to": [4, 6], "tall": 5, "thick": 0.5, "holes": {"wide": 1, "tall": 3, "every": 2, "head": "round"}}]
+             {"is": "wall", "of": "stone", "from": [-4, 6], "to": [4, 6], "tall": 5, "thick": 0.5, "holes": {"wide": 1, "tall": 3, "every": 2, "head": "round"}},
+             {"is": "loft", "of": "glazing", "rings": [[0, 20, 16, 0, 0], [10, 24, 20, -2, 0], [30, 0, 0, -9, 0]]}, {"is": "loft", "of": "glazing", "plan": "square", "rings": [[0, 30, 30], [90, 4, 4, 0, 0, 30]]},
+             {"is": "seats", "of": "metal", "inner": [40, 60], "outer": [70, 90], "tall": 12, "rows": 9, "sweep": 200}, {"is": "roof", "of": "tile", "size": [9, 5], "tall": 2, "hip": 0.6, "eave": 1, "sag": 0.5, "lift": 0.6}]
     parts += [{"is": "wall", "of": "stone", "from": [-4, 6], "to": [4, 6], "tall": 5, "thick": 0.6,
-               "holes": {"wide": 1.4, "tall": 3, "foot": .5, "every": 2.6, "head": "pointed", "rise": .8, "panes": [2, 3], "bar": .06, "bars": "#3a4038", "set": .3, "ring": [.15, .06], "sides": True}},
+               "holes": {"wide": 1.4, "tall": 3, "foot": .5, "every": 2.6, "head": "pointed", "rise": .8, "panes": [2, 3], "bar": .06, "bars": "#3a4038", "set": .3, "ring": [.15, .06], "sides": True}, "bend": 7},
               {"is": "clock", "of": "stone", "at": [0, 9, 2], "wide": 2.4, "time": [4, 30]}]
     for p in parts:
         M = things.make(things.check([dict(p, colour="#cfc8b8")]))

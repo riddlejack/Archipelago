@@ -21,7 +21,7 @@ import numpy as np
 from scipy import ndimage
 
 sys.path.insert(0, str(Path(__file__).parent))
-from stone import STEEP, lichens, pack  # noqa: E402
+from stone import STEEP, pack  # noqa: E402
 from stone_kit import F, Slab, lit, mix, step  # noqa: E402
 from stone_scan import fetch, picture  # noqa: E402
 
@@ -29,6 +29,29 @@ OUT = Path(__file__).resolve().parents[2] / "photocopy" / "library" / "masonry"
 N = 2048
 c = lambda *q: np.array(q, F)
 KINDS: dict = {}
+
+
+def lichens(s: Slab, h, col, kinds, where=None):
+    """Lichen on what stands out and gets light. `kinds`: colour, radius, metres between them, share, how thick, how it grows."""
+    for tint, radius, each, share, thick, look in kinds:
+        t, who = s.discs(each, radius, share, .55, .3, where)
+        on = step(0, .06, t)
+        n = s.noise(radius * .5, s.px * 2, 1.4)
+        if look == "rim":     # grey middle, pale edge, black fruit dots
+            _, dots = s.pits(max(radius * .13, s.px * 5), max(radius * .035, s.px * 1.6), .3, .3, .75)
+            q = mix(np.array(tint, F), np.array(tint, F) * 1.5, step(.22, .05, t))
+            q = mix(q, c(.03, .03, .03), dots * step(.2, .4, t) * .9)
+        elif look == "leaf":  # lobes at the edge, worn out in the middle
+            q = np.array(tint, F) * (1 + .22 * n[..., None])
+            on = on * (1 - step(.55, .8, t + .12 * n) * .8)
+        else:                 # a thin crust that breaks up into specks
+            m = s.noise(radius * .55, radius * .06, 1.2)
+            q = np.array(tint, F) * (1 + .12 * m[..., None])
+            on = on * step(-.05, .12, m * .5 + 2.4 * t - .45)
+        q = q * s.each(who, .8, 1.2)[..., None]
+        col = mix(col, q, on)
+        h = h + on * thick * (.7 + .3 * n)
+    return h, col
 
 
 def kind(name, title, of, colour, rough=.9, metres=4.0):
@@ -544,6 +567,52 @@ def ashlar(s: Slab, size: str):
     h = face * step(0, .012, d) + w.lean() + w.of(s.rng.normal(0, .002, len(w.box))) + arris(d, .008)
     col = tinted(w, usual * own ** .7, .15, .10)
     return w.pointed(h, col, d, .007, c(.47, .41, .32), gone=.10), w
+
+
+# Indiana's own: the grey and buff oolite of Bedford and Bloomington, of which half the nation's public buildings are. Sawn smooth it is as even
+# as a stone can be; broken with a pitching tool it stands out in the middle of each block and falls back to a drawn edge.
+
+@kind("indiana-rock-face", "quarry-faced Indiana limestone in courses of many heights, pitched to a line", ["indiana limestone", "bedford limestone", "bedford stone", "rock-faced limestone", "quarry-faced limestone", "collegiate gothic", "romanesque revival", "bloomington"], (.430, .385, .300), .92)
+def rockface(s: Slab, size: str):
+    n, usual = s.noise, c(.430, .385, .300)
+    if size == "block":
+        h, own = quarry_faced(s, 1.5)
+        h = h + .00035 * n(.0022, 0, 1.6) + .0009 * n(.03, .003, 1.2)
+        col = usual * plain(s, own, .30) * (1 + .05 * n(.0022, 0, 1.6) + .06 * n(.12, .01, 1.2))[..., None]
+        return h, mix(col, col * c(.62, .60, .58), step(.5, 2.0, n(.28, .008, 1.1)) * .55)
+    w = Wall(s, [.21, .32, .17, .40, .24, .30, .16, .36, .26, .20, .42, .22, .34, .18, .22], .62, .010, .003, .42, .0025)
+    face, own = w.faces(["rough_block_wall", "sandstone_blocks_05"], (.011, .021), 1.6)
+    d = w.chipped(.45, .012, .004)
+    broken = step(0, 1, (d + .006 * n(.12, .01, 1.1)) / (.012 + .045 * step(-.6, 1.6, n(.4, .05, .9))))
+    h = w.of(s.rng.uniform(.010, .026, len(w.box))) * broken + face * broken + w.rubbed("rock_06", .03, .7) + arris(d, .008)
+    col = usual * plain(s, own, .75) * (1 + .03 * n(.006, 0, 1.6))[..., None]
+    grey = w.of(s.rng.uniform(0, 1, len(w.box)) ** 1.6)  # some blocks came from the grey beds under the water line of the quarry
+    col = mix(col, np.broadcast_to(c(.93, .97, 1.06), col.shape) * col, grey)
+    col = tinted(w, col, .13, .06)
+    col = mix(col, col * c(.55, .535, .52), w.own(step(.4, 2.0, n(.5, .012, 1.15))) * .7)  # soot and algae, where the rain lies on the rough
+    return w.pointed(h, col, d, .006, c(.44, .40, .325), .0015, .05), w
+
+
+@kind("indiana-limestone", "smooth sawn Indiana limestone, large blocks and joints like a drawn line", ["indiana limestone", "bedford limestone", "smooth limestone", "sawn limestone", "limestone panels", "art deco limestone", "modern limestone", "university", "courthouse"], (.520, .470, .378), .88)
+def sawn(s: Slab, size: str):
+    n, usual = s.noise, c(.520, .470, .378)
+    if size == "block":
+        on, tone = shells(s, .0065, .0016, .65)  # all of it is shells, few of them as large as a grain of rice
+        hole = step(2.1, 2.6, n(.004, .0005, .8) + .5 * step(0, 1.4, n(.2, .02)))  # here and there a shell has fallen out
+        saw = np.sin(2 * np.pi * (s.y * 210 + .4 * n(.2, .03))) * step(-.4, 1.2, n(.5, .06))
+        h = .0008 * n(.3, .03, .8) + .00020 * n(.0016, 0, 1.6) + .0004 * on - .0007 * hole + .00006 * saw
+        col = usual * (1 + .035 * n(.0018, 0, 1.6) + .035 * n(.10, .01, 1.1))[..., None]
+        col = mix(col, np.where((tone > .6)[..., None], usual * .80, usual * 1.16), on * .55)
+        return h, mix(col, col * c(.55, .52, .46), hole * .8)
+    w = Wall(s, [.62, .60, .64, .60, .62, .60, .32], 1.22, .0055, .0010, .20, .0004, .002)
+    d = w.chipped(-.25, .009, .003)
+    h = w.lean(.0008) + w.of(s.rng.normal(0, .0008, len(w.box))) + .0006 * w.own(n(.4, .05, .9)) + .0002 * n(.02, 0, 1.4) + arris(d, .003)
+    beds = w.own(n(.10, .012, 1.0, 7), True)
+    col = usual * (1 + .022 * n(.006, 0, 1.6) + .030 * beds + .035 * w.own(n(.35, .02, 1.1)))[..., None]
+    col = mix(col, col * c(.93, .97, 1.05), w.of(s.rng.uniform(0, 1, len(w.box)) ** 1.8))
+    col = tinted(w, col, .085, .05)
+    col = mix(col, col * c(.70, .69, .68), w.own(step(.8, 2.4, n(.9, .06, 1.0))) * .35)
+    return w.pointed(h, col, d, .004, c(.47, .44, .37), .001, .03), w
 
 
 # ------------------------------------------------------------------------------------------------------- plaster and stucco

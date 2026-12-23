@@ -21,6 +21,8 @@ CUT = {
     "travertine": dict(skin="ashlar", families=["church", "civic"], regions=["IT", "VA"], both=True),
     "portland-stone": dict(skin="ashlar", families=["church", "civic", "office grid", "stone pier tower"], regions=["GB", "IE"], both=True),
     "limestone-ashlar": dict(skin="ashlar"),
+    "indiana-rock-face": dict(skin="ashlar", places=["US-IN"]),
+    "indiana-limestone": dict(skin="ashlar", places=["US-IN"]),
     "granite-ashlar": dict(skin="ashlar", families=["church", "civic", "stone pier tower"], regions=["US", "CA", "NO", "SE", "FI"], both=True),
     "rubble": dict(skin="rubble"),
     "dry-stone": dict(skin="drystone", regions=["GB", "IE", "NO"]),

@@ -6,7 +6,7 @@ from vehicles_cars import _bed, box, car, face_plain, face_round, face_square, r
 
 # noses and tails that stand upright, with bumpers proud of them
 PLAN = dict(plan=(.07, .13, 6), rplan=(.06, .11, 6))
-OLD = dict(modern=False, k_end=.03, crown=.03, trim=None)
+OLD = dict(modern=False, k_end=.025, k_corner=.08, soft=.4, crown=.03, trim=None)
 
 
 def _nose(zf, n0):
