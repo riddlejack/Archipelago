@@ -11,7 +11,7 @@ import { TOPS } from './person-cloth';
 import type { Doable } from './person-gait';
 import type { People, PersonAt } from './people';
 import { hash } from './roads';
-import { TINTS } from './scooters';
+import { FRAMES, TINTS } from './scooters';
 import type { Car } from './traffic';
 import { PEDAL } from './vehicles';
 
@@ -27,8 +27,6 @@ const BEHIND: readonly Row[] = [['KE UG TZ RW BI CD CM BJ TG NG GH BF ML', 0.45]
 const SHE: readonly Row[] = [['VN TW TH KH LA ID MY', 0.42], ['ES IT GR PT FR', 0.25], ['KE UG TZ RW BI CD CM BJ TG NG GH BF ML IN BD PK NP EG', 0.06]], SHE_PEDALS: readonly Row[] = [['NL DK DE BE SE FI NO CH AT JP CN', 0.48], ['KE UG TZ RW BI CD CM BJ TG NG GH BF ML IN BD PK NP EG MA', 0.06]];
 /** a bright vest: who carries people for money has to wear one there */
 const VEST: readonly Row[] = [['RW', 0.7], ['KE UG TZ', 0.16], ['BJ TG CO', 0.3]];
-/** what bicycles are painted: most are black where everybody has one to get about on */
-const FRAMES = [0x17181a, 0x17181a, 0x1c1d1f, 0x2b2d30, 0x7d8386, 0x2b4f86, 0x9b2420, 0xd9d9d4, 0x2f5b4a, 0x5d3a2a, 0xc79a3a, 0x3c4a6a];
 /** trousers, or something else one can sit astride in */
 const ASTRIDE = /Straight|Slim|Skinny|Wide|mDress|Jogger|Cargo|Shorts|Long|Salwar|Churi|SkiPants|Chino|Jean/;
 

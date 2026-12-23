@@ -1188,6 +1188,11 @@ def _laser(w, poly, mean, height, near, tall=False):
     return (X[ok].astype(np.float64), Z[ok].astype(np.float64), y[ok].astype(np.float64), g.cell), med
 
 
+def _too_high(height, area) -> bool:
+    """Whether a small shelter was given the height of the tall building it stands at the foot of."""
+    return bool(height) and area < 400 and height > 6 + .3 * math.sqrt(area)
+
+
 def _steep(laser) -> bool:
     """Whether most of the roof the laser saw slopes as a gable does, more than one in two."""
     x, z, y, cell = laser
@@ -1380,6 +1385,8 @@ def raise_all(w, log) -> None:
             laser, height, mean = None, p["height"], p["stands"]
         else:
             laser, height = _laser(w, poly, mean, h if (h := p.get("height")) and h > (0 if what else 1.9) else None, near, bool(what))
+            if what == "canopy" and _too_high(height, poly.area):
+                laser, height = None, None
         grounds.append(mean)
         over = next((b for b in decks if b.outline.intersection(poly).area > .08 * poly.area), None)
         if over is not None and height:  # what was measured is the bridge that passes over it

@@ -235,7 +235,7 @@
       {"is": "block", "of": "metal", "colour": "#1b1b1c", "size": [0.6, 0.82, 0.5], "at": [44.6, -0.4, -29.35], "times": {"n": 5, "step": [0, 0, 11.5]}},
       {"is": "block", "of": "metal", "colour": "#1b1b1c", "size": [0.6, 0.82, 0.5], "at": [44.6, -0.4, -26.45], "times": {"n": 5, "step": [0, 0, 11.5]}}
     ]},
-    {"thing": "Willis Tower", "at": "41.8788845,-87.6359055", "turn": -1.4, "instead": true, "why": "nine tubes of 22.9 m, five bays of three windows a side; roofs at 200, 260, 355, 442 m by the map; black belts two floors high, 33 rows of windows between them counted in a photo. The two white antennas are the map's own: over 450 m", "parts": [
+    {"thing": "Willis Tower", "at": "41.8788845,-87.6359055", "turn": -1.4, "instead": true, "why": "nine tubes of 22.9 m, five bays of three windows a side; roofs at 200, 260, 355, 442 m by the map; black belts two floors high, 33 rows of windows between them counted in a photo. Two white antennas, stepped, to 527 and 520 m", "parts": [
       {"is": "block", "of": "storeys", "colour": "#403e3b", "size": [68.58, 111.95, 68.58], "at": [0, -2, 0], "front": {"bay": 4.572, "pier": 0.36, "storey": 3.95, "band": 1.75, "foot": 3.3, "deep": 0.18, "sunk": 0.35, "bars": 3, "glass": "#6b5e4e", "bands": "#383634"}},
       {"is": "block", "of": "metal", "colour": "#131314", "size": [68.22, 7.9, 68.22], "at": [0, 109.95, 0]},
       {"is": "prism", "of": "storeys", "colour": "#403e3b", "line": [[-11.43, -34.29], [34.29, -34.29], [34.29, 11.43], [11.43, 11.43], [11.43, 34.29], [-34.29, 34.29], [-34.29, -11.43], [-11.43, -11.43]], "foot": 117.85, "tall": 130.35, "front": {"bay": 4.572, "pier": 0.36, "storey": 3.95, "band": 1.75, "foot": 3.3, "deep": 0.18, "sunk": 0.35, "bars": 3, "glass": "#6b5e4e", "bands": "#383634"}},
@@ -341,12 +341,12 @@
       {"is": "block", "of": "metal", "colour": "#6b6a66", "size": [12, 3, 10], "at": [0, 355, -23]},
       {"is": "block", "of": "metal", "colour": "#6b6a66", "size": [13, 3, 10], "at": [23.5, 355, 0]},
       {"is": "block", "of": "metal", "colour": "#6b6a66", "size": [12, 3, 10], "at": [0, 355, 23]},
-      {"is": "round", "of": "metal", "colour": "#dcdcd8", "line": [[2.5, 442], [2.5, 449.9]], "at": [-24.35, -0.1]},
-      {"is": "round", "of": "metal", "colour": "#dcdcd8", "line": [[2.5, 442], [2.5, 449.9]], "at": [2.45, -0.1]},
-      {"is": "bar", "of": "metal", "colour": "#dcdcd8", "from": [-28.6, 442, -0.1], "to": [-28.6, 449.9, -0.1], "wide": 0.7, "sort": "rod"},
-      {"is": "bar", "of": "metal", "colour": "#dcdcd8", "from": [-20.1, 442, -0.1], "to": [-20.1, 449.9, -0.1], "wide": 0.7, "sort": "rod"},
-      {"is": "bar", "of": "metal", "colour": "#dcdcd8", "from": [-1.8, 442, -0.1], "to": [-1.8, 449.9, -0.1], "wide": 0.7, "sort": "rod"},
-      {"is": "bar", "of": "metal", "colour": "#dcdcd8", "from": [6.7, 442, -0.1], "to": [6.7, 449.9, -0.1], "wide": 0.7, "sort": "rod"},
+      {"is": "round", "of": "metal", "colour": "#dcdcd8", "line": [[2.5, 442], [2.5, 452], [2.1, 452.6], [2.1, 470], [1.7, 470.6], [1.7, 491], [2.3, 491.5], [2.3, 494], [0.7, 494.5], [0.6, 511], [0.95, 511.4], [0.95, 512.4], [0.3, 512.8], [0.2, 527]], "at": [-24.35, -0.1]},
+      {"is": "round", "of": "metal", "colour": "#dcdcd8", "line": [[2.5, 442], [2.5, 452], [2.1, 452.6], [2.1, 470], [1.7, 470.6], [1.7, 491], [2.3, 491.5], [2.3, 494], [0.7, 494.5], [0.6, 511], [0.95, 511.4], [0.95, 512.4], [0.3, 512.8], [0.2, 520]], "at": [2.45, -0.1]},
+      {"is": "bar", "of": "metal", "colour": "#dcdcd8", "from": [-28.6, 442, -0.1], "to": [-28.6, 452, -0.1], "wide": 0.7, "sort": "rod"},
+      {"is": "bar", "of": "metal", "colour": "#dcdcd8", "from": [-20.1, 442, -0.1], "to": [-20.1, 452, -0.1], "wide": 0.7, "sort": "rod"},
+      {"is": "bar", "of": "metal", "colour": "#dcdcd8", "from": [-1.8, 442, -0.1], "to": [-1.8, 452, -0.1], "wide": 0.7, "sort": "rod"},
+      {"is": "bar", "of": "metal", "colour": "#dcdcd8", "from": [6.7, 442, -0.1], "to": [6.7, 452, -0.1], "wide": 0.7, "sort": "rod"},
       {"is": "block", "of": "metal", "colour": "#6b6a66", "size": [12, 2.8, 9], "at": [-23.9, 200, -22.4]},
       {"is": "block", "of": "metal", "colour": "#6b6a66", "size": [12, 2.8, 9], "at": [21.9, 200, 23.4]},
       {"is": "block", "of": "metal", "colour": "#6b6a66", "size": [12, 2.8, 9], "at": [21.9, 260, -22.4]},
