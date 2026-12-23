@@ -60,6 +60,7 @@ export function castLamps(lights: Light[], ring: Ring): void {
   const t = new THREE.DataTexture(px, SIZE, SIZE);
   t.magFilter = t.minFilter = THREE.LinearFilter;
   t.needsUpdate = true;
+  if (map.value !== blank) map.value.dispose();
   map.value = t;
   frame.value.set(x0, z0, 1 / (ring.half * 2));
 }
