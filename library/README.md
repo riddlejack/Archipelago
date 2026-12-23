@@ -89,6 +89,19 @@ python library/make/brush.py rosa-canina      # a few seconds; without a name, a
 Upper half: light, half grey being as usual, and the outline. Leaves have no hue of their own, because `photocopy/flora_plants.py` says what
 colour a species is in each month. Lower half: which way each point leans (red right, green up) and how it shines (blue).
 
+## Carved figures and capitals
+
+`photocopy/library/carved.npz` holds six robed figures, as they stand along the tops and in the niches of churches and palaces, what holds up a clock on a roofline, a coat of arms, and a leafy
+(Corinthian) capital, each twice: about 2,400 triangles for near, 700 for far. Every corner also knows how much daylight reaches it, which is what
+keeps the folds dark. They are modelled in [`make/carved.py`](make/carved.py) as solids that melt into one another, copied from nobody:
+
+```
+pip install numpy scipy fast-simplification
+python library/make/carved.py        # half a minute
+```
+
+A new figure is one line in `CAST`: the leg it stands on, what either hand does, a beard or a veil. `ornament.carved` puts them on a building.
+
 ## Ground and grass
 
 `photocopy/library/ground/` is soil, turf, needles, moss and fallen leaves, out of CC0 scans: one line each in [`make/ground.py`](make/ground.py).

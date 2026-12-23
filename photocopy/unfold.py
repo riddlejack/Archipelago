@@ -168,10 +168,10 @@ def _straighten(q: np.ndarray, lab: np.ndarray, boxes, size: np.ndarray) -> np.n
     return out
 
 
-def _upright(q: np.ndarray, lab: np.ndarray, boxes, size: np.ndarray, c: Camera) -> int:
+def _upright(q: np.ndarray, lab: np.ndarray, boxes, size: np.ndarray, c: Camera) -> tuple[int, np.ndarray]:
     """A gate, a fence, a signpost: things one sees past are built upright and flat, and the network bends them. Whatever hangs together, is thin all
-    over and reads as nearly one upright plane (or two or three) is put on it, in place. How many planes were laid."""
-    F, made = -c.rotation()[:, 2], 0
+    over and reads as nearly one upright plane (or two or three) is put on it, in place. How many planes were laid, and where."""
+    F, made, laid = -c.rotation()[:, 2], 0, np.zeros(q.shape, bool)
     side = np.array([-F[2], 0, F[0]]) / max(np.hypot(F[0], F[2]), 1e-6)
     ahead = np.array([F[0], 0, F[2]]) / max(np.hypot(F[0], F[2]), 1e-6)
     rng = np.random.default_rng(0)
@@ -214,7 +214,8 @@ def _upright(q: np.ndarray, lab: np.ndarray, boxes, size: np.ndarray, c: Camera)
             left &= ~on
             made += 1
         q[box][m] = out
-    return made
+        laid[box][m] = ~left
+    return made, laid
 
 
 def by_walls(d: np.ndarray, Q: np.ndarray, use: np.ndarray) -> tuple[np.ndarray, float] | None:
@@ -419,7 +420,7 @@ def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None,
         if surveyed and s < 1.7:
             by[i] = s
     q = _straighten(q, lab, boxes, size)
-    planes = _upright(q, lab, boxes, size, c)
+    planes, laid = _upright(q, lab, boxes, size, c)
     if planes:
         log(f"  {planes} thin things stood up straight")
     # the rims between things go with the neighbour they are most like
@@ -433,8 +434,11 @@ def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None,
             off = np.where(l2 > 0, np.abs(np.log((r2 + 1e-5) / (raw + 1e-5))), np.inf)
             take = rim & (off < best)
             best[take] = off[take]
-            q[take] = (np.maximum(raw, r2) * by[l2])[take]  # as near as the thing itself, not half way to what is behind it
+            # as near as the thing itself, not half way to what is behind it; and the rim of a post is as straight as the post
+            q[take] = (np.where(np.roll(laid, (dy, dx), (0, 1)), r2, np.maximum(raw, r2)) * by[l2])[take]
     if surveyed:
+        rim &= q < floor  # nothing is behind the ground it hides
+        q[rim] = np.maximum(raw[rim], floor[rim])
         q[lies] = floor[lies]
         if (world.data.get("scans") or [None])[0] is not None:
             q, crowns = by_crowns(world, c, q, stands)
@@ -453,9 +457,11 @@ def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None,
         past = past & ~front
         kept = q.copy()
     free = np.where(past, np.minimum(q, 1 / 600), q)
+    sure = None
     if surveyed and open_ground is not None:  # water, road and bare earth lie flat: one sees as far as the place has them, whatever the network reads there
         seen = cv2.resize(open_ground.astype(np.float32), (w, h), interpolation=cv2.INTER_LINEAR) > 0.5
         seen &= survey > 0
+        sure = ndimage.binary_erosion(seen, iterations=1)
         # and what stands beside it is out by as much as it is: woods beyond a river are not nearer than the river
         out_by = np.where(seen, np.clip(survey / np.maximum(q, 1e-5), 1e-3, 1), 0).astype(np.float32)
         small = lambda v: cv2.resize(v.astype(np.float32), (w // 4, h // 4), interpolation=cv2.INTER_AREA)
@@ -564,7 +570,7 @@ def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None,
     body = ndimage.binary_opening(q > 0, np.ones((5, 5)))
     q[body & ~ndimage.binary_erosion(q > 0, border_value=1)] = 0
     log(f"  unfolded: {share:.0%} of what could be ground fits the network's reading, {(stands & (q > 0)).mean():.0%} of the frame stands up from it")
-    return dict(near=q, lies=lies & (q > 0), earth=earth, share=share, free=free, above=open_, camera=c, survey=floor, land=survey, measured=surveyed, walls=front & (q > 0) if walls else None, built=Q if walls else None, read=read if walls else None)
+    return dict(near=q, lies=lies & (q > 0), earth=earth, share=share, free=free, above=open_, camera=c, survey=floor, land=survey, measured=surveyed, walls=front & (q > 0) if walls else None, built=Q if walls else None, read=read if walls else None, sure=sure, wet=None if water is None else cv2.resize(water.astype(np.float32), (w, h), interpolation=cv2.INTER_LINEAR) > 0.5)
 
 
 def seen_through(u: dict, P: np.ndarray, slack: float = 1.45, before: bool = False) -> tuple[np.ndarray, np.ndarray]:
@@ -628,6 +634,58 @@ def gone(u: dict, trees: np.ndarray, surveyed: bool, old: bool = False) -> np.nd
         inside, through = (v.reshape(-1, 5).sum(1) for v in seen_through(u, P.reshape(-1, 3), 1.25))
         out[near] |= (inside >= 3) & (through > 0.7 * inside)
     return out
+
+
+def as_they_were(u: dict, trees: np.ndarray, lost: np.ndarray, reach: float = 2500.0) -> tuple[np.ndarray, np.ndarray]:
+    """How tall the trees of today stood in an old photo, as a share of what they have now, and which were not there at all. Where the photo shows
+    the river, a road or bare ground behind the top of one, it was no taller than that; a wood hides most of its own trees, and those go by
+    the ones around them that can be told."""
+    c = u["camera"]
+    share, lost = np.ones(len(trees), np.float32), lost.copy()
+    if u.get("sure") is None or u.get("wet") is None or not len(trees):
+        return share, lost
+    away = np.hypot(trees[:, 0] - c.x, trees[:, 2] - c.z)
+    far = np.flatnonzero((away > 60) & (away < reach))
+    T = trees[far]
+    up = np.linspace(.08, 1, 24)
+    h, w = u["free"].shape
+    across = np.stack([-(T[:, 2] - c.z), T[:, 0] - c.x], -1) / away[far][:, None]
+    tops, bare = [], np.ones(len(T), bool)
+    for way in (0, -.4, .4):
+        k = way * T[:, 4]
+        P = np.stack([np.repeat((T[:, 0] + k * across[:, 0])[:, None], 24, 1), T[:, 1:2] + up * T[:, 3:4], np.repeat((T[:, 2] + k * across[:, 1])[:, None], 24, 1)], -1).reshape(-1, 3)
+        px, d = c.project(P)
+        inside = (d > 1) & (px[:, 0] >= 0) & (px[:, 0] < w) & (px[:, 1] >= 0) & (px[:, 1] < h)
+        x, y = np.clip(px, 0, (w - 1, h - 1)).astype(int).T
+        at = u["free"][y, x] * d
+        # (flat ground is as far off as the survey has it, to a few hundredths; the rest is a network's guess)
+        past = (inside & (at < np.where(u["sure"][y, x], 1 / 1.08, 1 / 1.6))).reshape(-1, 24)
+        inside = inside.reshape(-1, 24)
+        bare &= inside[:, :8].all(1) & u["wet"][y, x].reshape(-1, 24)[:, :8].all(1)  # open water where it would stand
+        first = 24 - np.minimum.accumulate(past[:, ::-1], 1).sum(1)  # everything from here up is seen past
+        tops.append(np.where(inside.all(1), np.where(first >= 24, 1, up[np.minimum(first, 23)]), np.nan))
+    tops = np.array(tops)
+    known = np.isfinite(tops).all(0)
+    top = np.where(known, np.median(np.nan_to_num(tops, nan=1), 0), 1)
+    told = known & (top < .97)
+    # what is told of some goes for the stand they are of
+    if told.any():
+        from scipy.spatial import cKDTree
+        near, n = cKDTree(T[told][:, [0, 2]]).query(T[:, [0, 2]], min(40, int(told.sum())), distance_upper_bound=300)
+        near, n = near.reshape(len(T), -1), n.reshape(len(T), -1)
+        v = np.append(top[told], 0)[np.minimum(n, told.sum())]
+        k = np.where(np.isfinite(near), np.exp(-(np.where(np.isfinite(near), near, 0) / 110) ** 2), 0)
+        sum_ = k.sum(1)
+        round_ = (k * v).sum(1) / np.maximum(sum_, 1e-6)
+        trust = np.clip(sum_ / 3, 0, 1)
+        guess = 1 - (1 - round_) * trust
+        top = np.where(told, top, np.minimum(top, np.maximum(guess, .3)))
+    share[far] = np.clip(top, 0, 1)
+    none = share < .22
+    none[far] |= bare
+    lost[far] = none[far]  # small, not gone
+    share[none] = 1
+    return share, lost
 
 
 def in_the_way(u: dict, world, reach: float = 90.0) -> np.ndarray | None:

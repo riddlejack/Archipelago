@@ -142,7 +142,7 @@ def _head(j, M, poly, under, top, rng, work, d):
     f, side, high = j.family, math.sqrt(poly.area), top - under
     c = poly.centroid
     old = j.where in ("nyc", "us_east", "sf")
-    if (f.tank or old and j.height > 15) and 1.9 < side < 6.0 and high > 3.2 and rng.random() < (.85 if side < 4.4 else .5):
+    if (f.tank or old and j.height > 20) and 1.9 < side < 6.0 and high > 3.2 and rng.random() < (.85 if side < 4.4 else .5):
         _tank(M, (c.x, c.y), under, max(top, under + 5.4), float(np.clip(side / 2, 1.5, 2.1)), rng)
         return
     if side < 2.2 and high > 3.5:  # a flue
@@ -223,7 +223,7 @@ def _dress(j, M, r, crown, heads, rng, work):
                 _tank(M, s, r.y(*s), r.y(*s) + rng.uniform(5.2, 7.6), w, rng)
     # somebody lives up here: boards, plants, somewhere to sit
     flat_homes = not work and f.wall == fa.PUNCHED
-    if flat_homes and crown and area > 70 and chance({"nyc": .17, "sf": .16, "us_east": .1, "us_west": .1, "italy": .22, "iberia": .2, "greece": .16, "levant": .12, "cyclades": .3, "latin": .12, "france": .06, "australia": .1, "se_asia": .1, "tropics": .1, "arid": .1, "britain": .06, "low": .08, "germany": .08}):
+    if j.family.stairhead and (flat_homes and crown and area > 70 and chance({"nyc": .17, "sf": .16, "us_east": .1, "us_west": .1, "italy": .22, "iberia": .2, "greece": .16, "levant": .12, "cyclades": .3, "latin": .12, "france": .06, "australia": .1, "se_asia": .1, "tropics": .1, "arid": .1, "britain": .06, "low": .08, "germany": .08})):
         _terrace(j, r, rng, near=head)
     # machines
     shop = bool(j.shops)
