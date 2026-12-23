@@ -30,9 +30,10 @@ class Writer:
         self.bytes += len(raw)
         return f"{name}.gzb"
 
-    def u16(self, name: str, a: np.ndarray) -> dict:
-        """Heights as 16-bit steps, each row stored as differences, which gzip then halves."""
+    def u16(self, name: str, a: np.ndarray, step: float = 0) -> dict:
+        """Heights as 16-bit steps, of `step` metres or as fine as sixteen bits go, each row stored as differences, which gzip then halves."""
         lo, hi = float(a.min()), float(a.max())
+        hi = max(hi, lo + 65535 * step)
         q = np.round((a - lo) / max(hi - lo, 1e-6) * 65535).astype(np.uint16)
         d = q.copy()
         d[:, 1:] = q[:, 1:] - q[:, :-1]
@@ -205,7 +206,7 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
     for r, g in enumerate(w.grids):
         c, k = w.data["colours"][r], w.data["classes"][r]
         sky = surface.sky_view(w.top[r], g.cell, 80 if r == 0 else 40 * g.cell) if r < 2 else np.ones((g.n, g.n))
-        rings.append(dict(half=g.half, cx=round(g.cx, 3), cz=round(g.cz, 3), cell=g.cell, height=W.u16(f"height{r}", w.data.get("under", {}).get(r, w.ground[r])),
+        rings.append(dict(half=g.half, cx=round(g.cx, 3), cz=round(g.cz, 3), cell=g.cell, height=W.u16(f"height{r}", w.data.get("under", {}).get(r, w.ground[r]), g.cell / 100 if r else 0),
                           colour=_colour(w, W, r), classes=dict(file=W.bin(f"class{r}", k), n=k.shape[0]),
                           sky=W.image(f"sky{r}", (np.clip(sky, 0, 1) * 255).astype(np.uint8), 80) if r < 2 else None))
     w.data.setdefault("peaks", [])
@@ -226,6 +227,7 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
     doc["toward_sun"] = w.data.get("toward_sun")
     doc["kp"] = w.data.get("kp")
     doc["rings"], doc["reliefs"] = rings, relief.pack(w, W)
+    doc["column"] = column.pack(w, W)
     doc["close"] = close.pack(w, W)
     if w.data["near"].get("segment"):
         doc["marks"] = W.image("marks", _marks(w), 85)

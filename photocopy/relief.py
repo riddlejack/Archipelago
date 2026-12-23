@@ -60,6 +60,44 @@ def seat(g: Grid, dem, sat, e0: float) -> dict:
     return dict(grid=g, ground=(dem.height - e0 - geo.drop(x * x + z * z)).astype(np.float32), native=dem.native, sat=sat)
 
 
+OVER = {"near": (1, "sheet"), "far": (2, "ahead")}  # each finer sheet, by the ring that it lies over
+RIM = .06  # of its half, over which it settles into that ring
+
+
+def settle(w) -> None:
+    """Which of the finer sheets are to be drawn as ground of their own, `w.data["lands"]`: those of a survey that knows ridges and ledges which the
+    ring under them is a pixel or more off. What the build has since done to the ring (a road laid, a bed cut) goes for them too."""
+    w.data["lands"] = {}
+    for name, (r, key) in OVER.items():
+        a, was = w.data.get(key), (w.data.get("lay") or {}).get(r)
+        if a is None or was is None or np.median(a["native"]) > .5 * w.grids[r].cell:
+            continue
+        g, ring = a["grid"], w.grids[r]
+        x, z = g.centres()
+        now = ring.sample(w.ground[r], x, z).astype(np.float32)
+        off = np.percentile(np.abs(a["ground"] - now)[::3, ::3], 95)
+        if off < .0006 * (.45 * g.half):
+            continue
+        done = ring.sample(w.ground[r] - was, x, z).astype(np.float32)
+        kept = np.clip((.6 - np.abs(done)) / .3, 0, 1)  # a road or a river's bed is as the ring has it
+        edge = np.maximum(np.abs(x - g.cx), np.abs(z - g.cz)) / g.half
+        kept *= np.clip((1 - edge) / RIM, 0, 1)
+        w.data["lands"][name] = dict(ring=r, grid=g, ground=(now + (a["ground"] + done - now) * kept).astype(np.float32))
+
+
+def more(w, x: np.ndarray, z: np.ndarray) -> np.ndarray:
+    """What the finer sheets say beyond the rings at these points."""
+    out, free = np.zeros(np.shape(x)), np.ones(np.shape(x), bool)
+    lands = w.data.get("lands") or {}
+    for r, ring in enumerate(w.grids):
+        for a in lands.values():
+            if a["ring"] == r and (m := free & a["grid"].contains(x, z, a["grid"].cell)).any():
+                m &= ring.contains(x, z, ring.cell)
+                out[m] = a["grid"].sample(a["ground"], x[m], z[m]) - ring.sample(w.ground[r], x[m], z[m])
+        free &= ~ring.contains(x, z, ring.cell)
+    return out
+
+
 def slopes(h: np.ndarray, cell: float) -> tuple[np.ndarray, np.ndarray]:
     """How steep the ground is next to its surroundings, and where it is a mountainside at all."""
     gy, gx = np.gradient(ndimage.gaussian_filter(h, 1), cell)
@@ -138,9 +176,13 @@ def pack(w, out) -> list[dict]:
         if a is None:
             continue
         g, native = a["grid"], float(np.median(a["native"]))
-        fine = native < .75 * w.grids[ring].cell
+        fine, land = native < .75 * w.grids[ring].cell, (w.data.get("lands") or {}).get(name)
         c = paint(w, out, name)
-        if fine or c:
+        if land:  # drawn as ground of its own, whose shape says how light falls on it
+            h = w.data.get("under", {}).get(name, land["ground"])
+            sky = out.image(f"sky_{name}", np.clip(surface.sky_view(land["ground"], g.cell, 40 * g.cell) * 255 + .5, 0, 255).astype(np.uint8), 72)
+            got.append(dict(ring=ring, half=g.half, cx=g.cx, cz=g.cz, cell=g.cell, native=round(native, 1), lie=None, colour=c, height=out.u16(f"height_{name}", h, g.cell / 100), sky=sky))
+        elif fine or c:
             got.append(dict(ring=ring, half=g.half, cx=g.cx, cz=g.cz, cell=g.cell, native=round(native, 1), lie=out.image(f"lie_{name}", _picture(a["ground"], g.cell), 72) if fine else None,
                             colour=c))
     return got

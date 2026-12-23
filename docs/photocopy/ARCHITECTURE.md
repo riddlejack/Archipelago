@@ -43,7 +43,7 @@ One command turns a photo, or a bare latitude and longitude, into a folder any s
 | `upright.py` | where a wall really stands. A survey from the air draws a slope from brink to foot; walls measured from the side say how far off it is at each height, for themselves and for their neighbours (`shift`). Stacks seen from the side replace the survey's cones (`rounds`) |
 | `drywall.py` | terrace walls stood up from a fine survey's own steps, in dry stone |
 | `column.py` | layered land's pile of beds, read off the survey: every slope laid back to the height it formed at (dip and warp are solved for), how hard each 2 m of the pile stands and its colour as cliff and as slope, the satellite's blur undone; then painted back on, sharp, on every wall |
-| `relief.py` | light and colour finer than the mesh out to 16 km; whether the rock lies in beds; where the finer sheet lies, so that it takes in the great walls in view |
+| `relief.py` | light and colour finer than the mesh out to 16 km; whether the rock lies in beds; where the finer sheet lies, so that it takes in the great walls in view. Where the survey knows ridges that the rings are a pixel or more off, those sheets are drawn as ground of their own, between the rings (`settle`): 2 m to 2 km and 8 m to 8 km about the view |
 | `life.py` | which animals live here: by what people have written down round the spot at that time of year (`sources/gbif.py`), else by region, height, climate, month and hour. How many and where is made up, and the receipt says so |
 | `water.py` | rivers, lakes and the sea: level, flow, depth, colour from the satellite, and what water does to its banks |
 | `falls.py` | waterfalls: where a mapped stream comes down sheer, how broad it is, and the path of the water over the measured rock with its seconds since the brink. `plunge` stands a named fall up again where the survey is too coarse to |
@@ -98,6 +98,7 @@ three's shader nodes without types: add names there when you need them.
 | `terrain.ts` | ground rings, the finer square laid into the first of them, and their material |
 | `cliffs.ts` | the rock faces and their material: broken alike at every size, beds from a strip a few centimetres fine |
 | `relief.ts` | which way the ground faces, from pictures finer than the rings |
+| `afar.ts` | rock and scrub too far off for a mesh of their own, worked out for every pixel: the pile of beds by height (`column.py`), the library's stone drawn as large as fills a few hundred pixels, and bushes as balls that the line of sight and the sun's meet |
 | `facade.ts` | buildings: one mesh, one shader that draws windows set back in their walls, rooms behind them, doors, garages and shopfronts from the wall and building tables |
 | `trimmings.ts` | what hangs on near facades, one instanced mesh a part: `openings.ts` finds the windows the shader draws, `trimmings-lay.ts` chooses and places, `trimmings-shapes.ts` has the shapes and cut-out patterns, `signs.ts` letters the shops' names |
 | `trees.ts` | grown trees near, pictures of them far, and past a kilometre or so pictures of whole groves; each record says how far it stands from the next (`c[3]`: metres, plus 128 where snow lies under it) |

@@ -419,3 +419,27 @@ def test_snow_lies_where_the_weather_record_says_so():
     assert at(68.35, 3, 380.0, snow_depth=0.0, temperature_2m=-6.0) == [False, False]
     assert at(47.6, 4, 380.0, snow_depth=0.4, temperature_2m=7.0) == [False, True]  # spring by the lake, winter above it
     assert at(47.6, 7, 380.0, snow_depth=0.4, temperature_2m=7.0) == [False, False]
+
+
+def test_the_newest_american_survey_lies_on_top(monkeypatch):
+    from photocopy.sources import dem, national
+    held = {"AZ_Rim_2019_B19": ["USGS_1M_12_x40y400_AZ_Rim_2019_B19.tif", "USGS_1M_12_x40y410_AZ_Rim_2019_B19.tif"], "AZ_NWRim_D25": ["USGS_1M_12_x40y400_AZ_NWRim_D25.tif"],
+            "OR_Coast_2020_D20": ["USGS_1M_12_x40y400_OR_Coast_2020_D20.tif"]}
+    asked = []
+
+    def listed(prefix, folders=False):
+        if folders:
+            return [f"{national.PROJECTS}{p}/" for p in held]
+        return [k for p, l in held.items() for k in (f"{national.PROJECTS}{p}/TIFF/{t}" for t in l) if k.startswith(prefix)]
+
+    def read(urls, frame, grid):
+        asked.append(urls[0].rsplit("/", 1)[1])
+        a = np.full((1, grid.n, grid.n), 2025.0 if "D25" in urls[0] else 2019.0)
+        a[0, :, : grid.n // 2] = np.nan if "D25" in urls[0] else 2019
+        return a
+    monkeypatch.setattr(national, "_listed", listed)
+    monkeypatch.setattr(dem, "read_cog", read)
+    a = national.america(geo.Frame(36.0591, -112.0593), Grid(512, 64))  # in the tile whose corner is 400, 4000 km
+    assert asked == ["USGS_1M_12_x40y400_AZ_NWRim_D25.tif", "USGS_1M_12_x40y400_AZ_Rim_2019_B19.tif"]
+    assert (a[:, :32] == 2019).all() and (a[:, 32:] == 2025).all()
+    assert national.america(geo.Frame(47, 8), Grid(512, 64)) is None

@@ -78,6 +78,7 @@ export interface WorldDoc {
   cliffs?: import('./cliffs').CliffsDoc;
   /** surfaces lent by the library (materials.ts): `steep` is the slope that the full swing of a tilt stands for */
   materials?: { steep: number; list: import('./materials').Surface[] };
+  column?: import('./afar').ColumnDoc | null;
   reliefs?: import('./relief').ReliefDoc[];
   plants?: PlantsDoc;
   /** which animals live here, and how they look (photocopy/life.py) */

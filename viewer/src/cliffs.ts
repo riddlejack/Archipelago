@@ -4,6 +4,7 @@ import {
   Fn, abs, attribute, cameraPosition, dFdx, dFdy, dot, exp2, float, floor, fract, int, length, log2, max, mix, normalize, oneMinus, positionWorld, property, select, smoothstep, step, texture, transformNormalToView, varying, vec2, vec3, vec4,
 } from './nodes';
 import type { Source, WorldDoc } from './load';
+import type { Afar } from './afar';
 import type { Relief } from './relief';
 import { noiseTexture } from './noise';
 import { loadStone, loadWalls, readStone, readWalls, type StoneDoc } from './stone';
@@ -42,7 +43,7 @@ export class Cliffs {
   /** the faces within reach of the eye, drawn with their true relief */
   near: NearFace | null = null;
 
-  static async load(src: Source, doc: WorldDoc, layers: Layers, reliefs: Relief[] = [], grain: Grain | null = null, sun: N | null = null): Promise<Cliffs> {
+  static async load(src: Source, doc: WorldDoc, layers: Layers, reliefs: Relief[] = [], grain: Grain | null = null, sun: N | null = null, afar: Afar | null = null): Promise<Cliffs> {
     const c = new Cliffs(), d = doc.cliffs;
     if (!d) return c;
     const [pos, nor, col, quads, beds] = await Promise.all([d.position, d.normal, d.colour, d.quads, d.beds].map((f) => src.bin(f)));
@@ -53,9 +54,9 @@ export class Cliffs {
     const [photo, whose] = S?.walls ? await Promise.all([loadWalls(src, S.walls), src.bin(S.walls.who)]) : [null, null];
     const O = whose && new Uint8Array(whose);
     const n = d.tiles.reduce((s, t) => s + t.points, 0), pile = new Uint8Array(beds), finer = reliefs.find((q) => q.doc.ring === 1 && q.fine && q.doc.native < 4) ?? null;
-    const own: Skin = { nk: varying(attribute('nk', 'vec4')), paint: varying(attribute('paint', 'vec4')), way: seen ? varying(attribute('way', 'vec4')) : null, who: photo ? (varying(attribute('who', 'vec2')) as N).setInterpolation('flat') : null, gk: grain ? varying(attribute('gk', 'vec4')) : null, at: positionWorld };
-    if (grain) c.near = new NearFace(grain, seen ? (d.stone!.px ?? 0.05) : 0, (s) => rock(layers, d, seen, photo, pile, finer, s, grain, sun));
-    const mat = rock(layers, d, seen, photo, pile, finer, own, grain, sun);
+    const own: Skin = { nk: varying(attribute('nk', 'vec4')), paint: varying(attribute('paint', 'vec4')), way: seen ? varying(attribute('way', 'vec4')) : null, who: photo ? (varying(attribute('who', 'vec2')) as N).setInterpolation('flat') : null, gk: grain || afar ? varying(attribute('gk', 'vec4')) : null, at: positionWorld };
+    if (grain) c.near = new NearFace(grain, seen ? (d.stone!.px ?? 0.05) : 0, (s) => rock(layers, d, seen, photo, pile, finer, s, grain, sun, null));
+    const mat = rock(layers, d, seen, photo, pile, finer, own, grain, sun, afar);
     if (c.near) mat.positionNode = c.near.sunk(attribute('nk', 'vec4'));
     let v = 0, q = 0;
     const made: THREE.BufferGeometry[] = [];
@@ -99,7 +100,7 @@ export class Cliffs {
       m.matrixAutoUpdate = false;
       c.group.add(m);
     }
-    faces(made);
+    faces(made, afar);
     if (c.near) c.group.add(c.near.group);
     return c;
   }
@@ -109,7 +110,7 @@ export class Cliffs {
 
 /** Gives every corner the way the mesh itself faces there, `gk`. The survey's `nk` is finer, and says how the light falls; but stone laid on by it
  *  is drawn out wherever the two part. Corners on a tile's rim count the faces of its neighbours too. */
-function faces(tiles: THREE.BufferGeometry[]): void {
+function faces(tiles: THREE.BufferGeometry[], afar: Afar | null): void {
   const rim = new Map<string, number[]>(), sums = tiles.map((g) => {
     const P = g.getAttribute('position').array as Float32Array, I = g.index!.array as Uint32Array, sum = new Float32Array(P.length), uses = new Uint8Array(P.length / 3);
     for (let i = 0; i < I.length; i += 3) {
@@ -132,12 +133,13 @@ function faces(tiles: THREE.BufferGeometry[]): void {
     for (let k = 0; k < uses.length; k++) {
       const s = uses[k] < 4 ? rim.get(key(P, k * 3))! : [sum[k * 3], sum[k * 3 + 1], sum[k * 3 + 2]], o = k * 4, long = Math.hypot(s[0], s[1], s[2]); // not turned to the survey's side corner by corner, or it would swing right round between two of them
       for (let e = 0; e < 3; e++) out[o + e] = long ? Math.round((s[e] / long) * 127) : M[o + e];
+      if (afar?.column) out[o + 3] = Math.round(afar.lay(P[k * 3], P[k * 3 + 2]) * 2);
     }
     g.setAttribute('gk', new THREE.BufferAttribute(out, 4, true));
   });
 }
 
-function rock(L: Layers, d: CliffsDoc, seen: THREE.Texture[] | null, own: THREE.Texture[] | null, pile: Uint8Array, finer: Relief | null, skin: Skin, G: Grain | null, sun: N | null): THREE.MeshStandardNodeMaterial {
+function rock(L: Layers, d: CliffsDoc, seen: THREE.Texture[] | null, own: THREE.Texture[] | null, pile: Uint8Array, finer: Relief | null, skin: Skin, G: Grain | null, sun: N | null, afar: Afar | null): THREE.MeshStandardNodeMaterial {
   const strata = new THREE.DataTexture(pile, pile.length / 4, 1, THREE.RGBAFormat);
   strata.wrapS = THREE.RepeatWrapping;
   strata.magFilter = THREE.LinearFilter;
@@ -177,11 +179,12 @@ function rock(L: Layers, d: CliffsDoc, seen: THREE.Texture[] | null, own: THREE.
     const bed = texture(strata, vec2(p.y.add(dot(p.xz, vec2(...d.dip))).add(nk.w.mul(1.1)).div(d.pile), 0.5)).toVar();
     n.y.addAssign(bed.a.sub(0.502).mul(2.6).mul(plain).mul(G ? smoothstep(4, 60, dist).mul(0.7).add(0.3) : 1).mul(mid.mul(0.7).add(0.3)).mul(smoothstep(0.85, 0.5, abs(n.y))));
     n.assign(normalize(S ? n.add(real.tilt.mul(real.on)) : n));
-    pN.assign(normalize(n.add(laid.lean)));
+    const far = afar?.read(p, n, skin.gk.w.mul(63.5), dx, dy, float(1), S ? real.on.oneMinus() : float(1));
+    pN.assign(normalize(far ? n.add(laid.lean).sub(far.grad) : n.add(laid.lean)));
     pR.assign(laid.rough);
     pL.assign(laid.lit);
-    pA.assign(paint.a.mul(open.mul(0.6).add(0.4)).mul(S ? mix(float(1), real.open, real.on.mul(0.8)) : 1).mul(laid.open));
-    return vec4(paint.rgb.mul(paint.rgb).mul(S ? mix(vec3(1), real.col, real.on) : vec3(1)).mul(laid.tint).mul(mix(vec3(1), bed.rgb.mul(255 / 128), plain)), 1);
+    pA.assign(paint.a.mul(open.mul(0.6).add(0.4)).mul(S ? mix(float(1), real.open, real.on.mul(0.8)) : 1).mul(laid.open).mul(far ? far.open : 1));
+    return vec4(paint.rgb.mul(paint.rgb).mul(far ? far.tint : vec3(1)).mul(S ? mix(vec3(1), real.col, real.on) : vec3(1)).mul(laid.tint).mul(mix(vec3(1), bed.rgb.mul(255 / 128), plain)), 1);
   })();
   // a shadow map's cells grow with distance, as the steps of the rock do: ask a little way out from the face
   const off = length(positionWorld.sub(cameraPosition)).mul(0.006).add(0.12);

@@ -917,7 +917,11 @@ def skin(w, log=None) -> None:
     # where that leaves the ground short of what it was, the skin runs on over it
     q, g1 = w.data["sheet"], w.grids[1]
     x, z = q["grid"].centres()
-    bare = ndimage.binary_dilation(q["ground"] - g1.sample(w.data["under"][1], x, z) > .12, iterations=2) & ndimage.binary_dilation(face[WIDE], iterations=12)
+    shown = g1.sample(w.data["under"][1], x, z)
+    if land := (w.data.get("lands") or {}).get("near"):
+        behind = ndimage.binary_dilation(w.data["cliff_steep"][WIDE] > .4, iterations=2)
+        shown = w.data["under"]["near"] = np.where(behind, np.minimum(land["ground"], ndimage.minimum_filter(land["ground"], 5) - .5), land["ground"]).astype(np.float32)
+    bare = ndimage.binary_dilation(q["ground"] - shown > .12, iterations=2) & ndimage.binary_dilation(face[WIDE], iterations=12)
     jobs = []
     g0 = w.grids[0]
     for r, side in ((0, 48.0), (WIDE, 128.0)):
