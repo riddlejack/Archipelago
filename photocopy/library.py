@@ -120,6 +120,9 @@ def cast(T: np.ndarray, kind: np.ndarray, place: flora.Place, elev: np.ndarray, 
                 if got and slim is not None:  # the slender ones where slender crowns were measured, and no species more of all than its share
                     fit = np.exp(-.5 * ((slim - np.log(_slim(got[0]))) / .5) ** 2) + .05
                     w[:, q] *= fit / fit.mean()
+                if got:  # and the tallest are those that grow so tall: a sequoia stands over the firs
+                    up = np.log(T[i, 2] / assets()[got[0]]["h"])
+                    w[:, q] *= np.exp(-.5 * np.where(up > 0, up / .3, up / .9) ** 2) + 1e-4
             c = np.cumsum(w, 1)
             pick = np.argmax(c > rng.random((len(i), 1)) * c[:, -1:], 1)
             for q, t in enumerate(here):
@@ -144,6 +147,16 @@ def cast(T: np.ndarray, kind: np.ndarray, place: flora.Place, elev: np.ndarray, 
             if like:
                 out[every == q] = held.index(like[0])
     return out, held, tally
+
+
+def giants(place: flora.Place, elev: float) -> np.ndarray:
+    """How tall the tallest wild tree of each look gets at a place, as far as the entries here know."""
+    out, F = np.zeros(len(trees.NAMES)), flora.trees(place, elev)
+    for t, _ in (*F["land"], *F["river"]):
+        if got := stand_in(t.latin):
+            k = trees.NAMES.index(t.look)
+            out[k] = max(out[k], assets()[got[0]]["h"])
+    return out
 
 
 def _slim(ident: str) -> float:
@@ -180,7 +193,7 @@ def _patch(x: np.ndarray, z: np.ndarray, name: str) -> np.ndarray:
     return out
 
 
-LEAFY = ("shrub", "broadshrub", "sclero", "broad")  # the outlines of low plants (flora_plants.py) that twigs can be put on; the rest are drawn as what they are
+LEAFY = ("shrub", "broadshrub", "sclero", "broad", "sage", "rabbitbrush")  # the outlines of low plants (flora_plants.py) that twigs can be put on; the rest are drawn as what they are
 
 
 @functools.lru_cache(1)
@@ -346,7 +359,7 @@ def relief(ident: str):
     return Image.fromarray(np.dstack([xy * 127.5 + 128, z * 127.5 + 128]).clip(0, 255).astype(np.uint8))
 
 
-YOUNG = .06  # metres: the radius below which a limb's bark is still smooth
+YOUNG = .035  # metres: the radius below which a limb's bark is still smooth
 
 
 @functools.lru_cache(1)
@@ -586,9 +599,9 @@ def glb(ident: str, out: Path, which: int = 0, sprays: int | None = None, leaves
     young = [t for t in s["tubes"][1:] if t[1].max() < YOUNG]  # these have not cracked yet: the same bark, all but smooth
     meshes.append((_wood([s["tubes"][0], *(t for t in s["tubes"][1:] if t[1].max() >= YOUNG)], metres, flute, foot, tone), skin))
     if young:
-        even = Image.blend(colour, Image.new("RGB", colour.size, tuple(np.asarray(colour).reshape(-1, 3).mean(0).astype(int).tolist())), .6).resize((256, max(1, 256 * colour.height // colour.width)))
+        even = Image.blend(colour, Image.new("RGB", colour.size, tuple(np.asarray(colour).reshape(-1, 3).mean(0).astype(int).tolist())), .45).resize((256, max(1, 256 * colour.height // colour.width)))
         smooth = g.material("Young bark", g.texture(even, "Young bark", repeat=True), rough=.85)
-        g.doc["materials"][smooth]["normalTexture"] = dict(index=g.doc["materials"][skin]["normalTexture"]["index"], scale=.25)
+        g.doc["materials"][smooth]["normalTexture"] = dict(index=g.doc["materials"][skin]["normalTexture"]["index"], scale=.5)
         meshes.append((_wood(young, metres, flute, foot, tone, trunk=False), smooth))
     g.node(f"{a['name']} ({a['latin']})", None, [g.primitive(m.pop("tri"), w, **m) for m, w in meshes if len(m["POSITION"])])
     g.doc["asset"]["copyright"] = "CC0 1.0. Bark from photographs by Poly Haven (CC0)"

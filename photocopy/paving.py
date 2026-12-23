@@ -97,6 +97,8 @@ PART = {"US-NY": replace(US, tint=((.205, .20, .192), (.16, .158, .155), (.225, 
 
 
 def habit(w) -> Habit:
+    if w.place.get("rc") == "US-NY" and strips.year(w) < road_tables.GRIMY:
+        return replace(PART["US-NY"], tint=tuple(tuple(v * .66 for v in c) for c in PART["US-NY"].tint), kerb=tuple(v * .7 for v in PART["US-NY"].kerb))
     return PART.get(w.place.get("rc") or "") or HABITS.get(w.place.get("cc") or "", AFRICA)
 
 
@@ -441,8 +443,13 @@ def ramps(w, plan: Plan, spots: list) -> None:
 
 def _seen(w, at: np.ndarray) -> np.ndarray:
     """The light that comes off the ground at these points in the picture from the air."""
+    from . import elevated
     g, picture = w.grids[0], w.data["aerial"]
     n = picture.shape[0]
+    if len(at) and (roof := elevated.over(w)):  # under an elevated railway it is ties and rust that one sees
+        roof = shapely.union_all(roof)
+        shapely.prepare(roof)
+        at = at[~shapely.contains_xy(roof, at[:, 0], at[:, 1])]
     i = ((at - [g.cx - g.half, g.cz - g.half]) / (2 * g.half) * n).astype(int)
     i = i[((i >= 0) & (i < n)).all(1)]
     return np.maximum(picture[i[:, 1], i[:, 0]].astype(float), .02) ** 2.2
@@ -726,15 +733,23 @@ def _grade(w, streets: list[tuple], soft: float = 2.5, long: float = 2.5, own: f
     at, up, broad = [], [], []
     for s, reach, *beside in streets:
         n = max(3, round(s.geom.length / 1.5) + 1)
+        brink = np.zeros(n, bool)
         p = shapely.get_coordinates(shapely.line_interpolate_point(s.geom, np.linspace(0, s.geom.length, n)))[:, :2]
         t = np.gradient(p, axis=0)
         t /= np.maximum(np.hypot(*t.T), 1e-6)[:, None]
         side = np.stack([-t[:, 1], t[:, 0]], 1)
-        y = np.median([w.height(*(p + side * o).T) for o in (-1, 0, 1)], axis=0) if not beside else \
-            w.height(*shapely.get_coordinates(shapely.line_interpolate_point(beside[0], shapely.line_locate_point(beside[0], shapely.points(p)))).T)
+        if beside:
+            y = w.height(*shapely.get_coordinates(shapely.line_interpolate_point(beside[0], shapely.line_locate_point(beside[0], shapely.points(p)))).T)
+        else:
+            y = np.array([w.height(*(p + side * o).T) for o in (-1, 0, 1)])
+            brink, y = np.ptp(y, axis=0) > 1.8, np.median(y, axis=0)  # drawn along the top of a wall by a map that is a step off: the street above or the quay below?
+            if brink.all():
+                continue
+            if brink.any():
+                y = np.interp(np.arange(n), np.flatnonzero(~brink), y[~brink])
         m = min(n - 1, round(long * 3.2))
         y = ndimage.gaussian_filter1d(np.pad(y, m, mode="reflect", reflect_type="odd"), long)[m:-m]  # its ends stay where the next street begins
-        at.append(p), up.append(y), broad.append(np.full(n, reach))
+        at.append(p), up.append(y), broad.append(np.where(brink, -9, reach))
     if not at:
         return
     at, up, broad = np.concatenate(at), np.concatenate(up), np.concatenate(broad)

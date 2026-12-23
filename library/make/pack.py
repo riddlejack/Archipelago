@@ -179,7 +179,7 @@ def standing(ident: str, sp: dict) -> tuple[bytes, list[int]]:
 def make(ident: str, sp: dict, tmp: Path) -> dict:
     import bake
     rng = np.random.default_rng(seeded(ident))
-    dry = sp["form"] == "palm"  # its second kind of twig is a withered one
+    dry = sp.get("form") == "palm"  # its second kind of twig is a withered one
     twigs, boxes = [], []
     bake.begin(20)
     # how long one blade is in its unit's picture, and so how high it is pleated there, and in the whole twig's
@@ -345,7 +345,7 @@ def reshape(ident: str, sp: dict) -> dict:
 
 def pitched(ident: str, sp: dict) -> dict:
     """How steep its twigs stand on the tree, as the sine of the angle: what hangs, hangs to the ground, not to the back of its twig."""
-    if "strands" in sp or sp["form"] == "palm":
+    if "strands" in sp or sp.get("form") == "palm":
         return sp
     t = FORMS[sp["form"]](sp, np.random.default_rng(seeded(ident)), 1.0)
     v = np.array([c[2] for c in t.cards])
