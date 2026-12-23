@@ -36,7 +36,7 @@ jobs:
   visitor:
     name: Robot visitor
     runs-on: ubuntu-latest
-    timeout-minutes: 14 # (the machines differ by twice: 4 minutes on the quick ones)
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
