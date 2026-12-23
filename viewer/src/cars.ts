@@ -10,6 +10,7 @@ import { Kit, MAT, add, geometries, type Design, type Model, type Mould } from '
 import { Choice, type CarKind, type Look } from './vehicle-choice';
 import { plateStyle, type PlateStyle } from './vehicle-plates';
 import { carMaterial, glassMaterial, shared, toCar, toWorld, wall, type Shared } from './cars-material';
+import { drop } from './vehicle-street';
 import { metres } from './photo';
 import type { WorldDoc } from './load';
 import type { Sky } from './sky';
@@ -377,8 +378,8 @@ function patchMaterial(open: N): THREE.MeshBasicNodeMaterial {
     const beside = hidden(d, float(0.75)).mul(open.x), body = mix(max(hidden(d.add(0.06), float(0.16)), beside), beside, smoothstep(0, 0.12, d));
     const tyre = (a: N): N => hidden(from(vec2(q.x.sub(box.w), q.y.sub(a)), vec2(0.10, 0.10), 0.04).mul(2.1), float(0.09)).mul(1.15);
     const shut = oneMinus(oneMinus(body).mul(oneMinus(tyre(axles.x))).mul(oneMinus(tyre(axles.y))));
-    const edge = smoothstep(pad, pad * 0.55, d);
-    return vec4(0, 0, 0, shut.mul(edge).min(0.97).mul(smoothstep(300, 180, length(positionWorld.sub(cameraPosition)))));
+    const edge = drop(pad, pad * 0.55, d);
+    return vec4(0, 0, 0, shut.mul(edge).min(0.97).mul(drop(300, 180, length(positionWorld.sub(cameraPosition)))));
   })();
   return m;
 }
@@ -407,11 +408,11 @@ function beamMaterial(k: Shared): THREE.MeshBasicNodeMaterial {
     const z = p.z.sub(f.x).toVar(), lobe = (s: number) => {
       const from = vec3(f.z.mul(s), more.y, 0), to = vec3(p.xy, z).sub(from), L = max(length(to), 0.5), e = to.x.div(z.mul(0.42).add(0.35));
       // dipped: nothing goes above the lamp, and what meets the road square on is lit most
-      const cut = smoothstep(0.012, -0.03, to.y.div(max(z, 0.5)));
+      const cut = drop(0.012, -0.03, to.y.div(max(z, 0.5)));
       return exp(e.mul(e).negate()).mul(cut).mul(max(dot(n, to.div(L).negate()), 0).mul(0.75).add(0.05)).div(L.mul(L).mul(0.035).add(1));
     };
-    const head = lobe(-1).add(lobe(1)).mul(smoothstep(0.05, 1.5, z)).mul(smoothstep(32, 20, z));
-    const b = f.y.sub(p.z), e = p.x.div(1.4), tail = exp(e.mul(e).negate()).mul(smoothstep(-0.1, 0.4, b)).mul(exp(b.max(0).div(-1.3))).mul(smoothstep(1.4, 0.5, p.y));
+    const head = lobe(-1).add(lobe(1)).mul(smoothstep(0.05, 1.5, z)).mul(drop(32, 20, z));
+    const b = f.y.sub(p.z), e = p.x.div(1.4), tail = exp(e.mul(e).negate()).mul(smoothstep(-0.1, 0.4, b)).mul(exp(b.max(0).div(-1.3))).mul(drop(1.4, 0.5, p.y));
     const inside = step(abs(p.x), 9).mul(step(abs(p.y), 3)).mul(step(far, 1000));
     return vec4(vec3(1, 0.90, 0.74).mul(head).mul(11).add(vec3(1, 0.04, 0.03).mul(tail).mul(f.w.mul(3).add(1.2))).mul(inside).mul(k.sky.darkness), 1);
   })();

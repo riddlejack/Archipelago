@@ -39,8 +39,10 @@ class Bench {
     await this.sky.dark.load(new Source(''));
     this.sky.dark.when(Date.parse(doc.time.utc));
     this.sky.set(doc.sun, doc.moon);
+    if (this.q.has('cover')) this.sky.cover.value = Number(this.q.get('cover'));
     await this.sky.ready();
     this.sky.bake();
+    (this.sky.sun as unknown as { shade?: unknown }).shade = undefined; // no hills here, and no clouds to wait for
     const D = Number(this.q.get('far') ?? 9), H = Number(this.q.get('high') ?? 10), add = (g: THREE.BufferGeometry, c: number[], x = 0, y = 0, z = 0) => {
       const m = new THREE.Mesh(g, new THREE.MeshStandardNodeMaterial({ color: new THREE.Color(c[0], c[1], c[2]), roughness: 0.92 }));
       m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; this.scene.add(m); return m;

@@ -8,7 +8,7 @@ import {
 } from './nodes';
 import { MAT } from './vehicle-kit';
 import { SHEET, plateSheet, type PlateStyle } from './vehicle-plates';
-import { heaven, street, streetLight, type Setting } from './vehicle-street';
+import { drop, heaven, street, streetLight, type Setting } from './vehicle-street';
 import { noiseTexture } from './noise';
 import { lampLight } from './lamplight';
 import type { Sky } from './sky';
@@ -90,7 +90,7 @@ export function carMaterial(k: Shared, wheel = false, far = false): THREE.MeshPh
   m.normalNode = transformNormalToView(normalize(nW));
   const plain = one, painted = is('paint'), second = is('paint2');
   // some paint is plain, some has metal flake in it; black and white mostly plain
-  const seed = wheel ? B.w : fract(B.w.mul(53.7)), bright = wheel ? float(0) : dot(C.xyz, vec3(0.33)), flaked = wheel ? float(0) : painted.mul(step(0.30, seed)).mul(smoothstep(0.62, 0.55, bright)).mul(smoothstep(0.004, 0.02, bright));
+  const seed = wheel ? B.w : fract(B.w.mul(53.7)), bright = wheel ? float(0) : dot(C.xyz, vec3(0.33)), flaked = wheel ? float(0) : painted.mul(step(0.30, seed)).mul(drop(0.62, 0.55, bright)).mul(smoothstep(0.004, 0.02, bright));
   const base = varying(vec4(wheel ? plain.rgb : mix(mix(plain.rgb, C.xyz, painted), select(D.x.lessThan(0), C.xyz, unpacked(D.x)), second), plain.a)) as N;
   const more = varying(vec4(mix(two.x, float(0.62), flaked), two.y, two.z, f.nor.w)) as N;
   const lamps = wheel ? float(0) : fract(B.z.mul(0.5)).mul(2), brake = wheel ? float(0) : floor(B.z.mul(0.5).add(0.01));
@@ -120,16 +120,16 @@ export function carMaterial(k: Shared, wheel = false, far = false): THREE.MeshPh
     }
     if (!far) {
       // flakes: each its own small mirror, seen only from close by
-      If(flake.mul(smoothstep(7, 3, L)).greaterThan(0.01), () => {
+      If(flake.mul(drop(7, 3, L)).greaterThan(0.01), () => {
         const g = texture(noiseTexture(), vec2(p.x.add(p.z), p.y.add(p.z.mul(0.7))).mul(9)).r;
-        rough.addAssign(g.sub(0.5).mul(0.16).mul(smoothstep(7, 2, L)));
-        col.mulAssign(g.sub(0.5).mul(0.35).mul(smoothstep(7, 2, L)).add(1));
+        rough.addAssign(g.sub(0.5).mul(0.16).mul(drop(7, 2, L)));
+        col.mulAssign(g.sub(0.5).mul(0.35).mul(drop(7, 2, L)).add(1));
       });
       // road dirt: low down, behind the wheels and up the tail, more on some cars than others
       const take = more.z.mul(k.dirt).mul(dusty.x.mul(1.5).add(0.25)), y = wheel ? p.y.mul(0.6) : p.y;
       const grit = texture(noiseTexture(), vec2(p.z.add(p.x.mul(0.7)).mul(0.45).add(dusty.y.mul(9)), p.y.mul(0.22))).b.mul(0.7).add(texture(noiseTexture(), vec2(p.z.mul(0.9), p.y.sub(p.x)).mul(0.13).add(dusty.y)).g.mul(0.6)).sub(0.1);
       // a film over all of it, thickest on what faces up, and splashes along the foot
-      const film = max(nW.y, 0).mul(0.10).add(0.05), splash = smoothstep(0.85, 0.2, y).mul(grit).mul(1.3);
+      const film = max(nW.y, 0).mul(0.10).add(0.05), splash = drop(0.85, 0.2, y).mul(grit).mul(1.3);
       const dirt = clamp(film.mul(grit.add(0.5)).add(splash).mul(take).mul(1.6), 0, 0.8).toVar();
       col.assign(mix(col, vec3(0.16, 0.143, 0.118), dirt));
       rough.assign(mix(rough, float(0.9), dirt));

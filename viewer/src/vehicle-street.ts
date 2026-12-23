@@ -15,6 +15,8 @@ type N = any;
 /** Where the walls stand, by the car: across it, along it, metres to each side and how high; and the point's own place in the car. */
 export interface Setting { left: N; ahead: N; /** left distance, left height, right distance, right height */ walls: N; at: N; tar: N }
 
+/** One up to `lo`, nothing from `hi` on. A smoothstep with its ends swapped does that on some machines only. */
+export const drop = (hi: N, lo: N, v: N): N => oneMinus(smoothstep(lo, hi, v));
 const hash = (v: N): N => fract(sin(v.mul(127.1)).mul(43758.5453));
 
 /** The light that comes from direction d onto the point being shaded, as seen in something this rough. */
@@ -36,26 +38,26 @@ export function street(sky: Sky, s: Setting, d: N, rough: N, heaven: N): N {
   // the fronts over the way: each house its own colour, windows in rows, shops along the foot of them
   const fuzz = clamp(fwidth(along).mul(0.9).add(tw.mul(soft)), 0.02, 40).toVar(), lot = along.div(7.6).add(on.mul(13)).toVar(), house = hash(floor(lot)).toVar();
   const wall = mix(mix(vec3(0.42, 0.37, 0.30), vec3(0.24, 0.13, 0.09), step(0.45, house)), vec3(0.50, 0.49, 0.46), step(0.72, house)).toVar();
-  const crisp = smoothstep(1.6, 0.25, fuzz).toVar();
+  const crisp = drop(1.6, 0.25, fuzz).toVar();
   const bay = fract(along.div(2.5)).toVar(), storey = fract(rise.div(3.3)).toVar(), e = min(fuzz.mul(0.4), 0.3).add(0.02);
-  const box = (v: N, a: number, b: number): N => smoothstep(float(a).sub(e), float(a).add(e), v).mul(smoothstep(float(b).add(e), float(b).sub(e), v));
+  const box = (v: N, a: number, b: number): N => smoothstep(float(a).sub(e), float(a).add(e), v).mul(drop(float(b).add(e), float(b).sub(e), v));
   const pane = mix(float(0.22), box(bay, 0.28, 0.72).mul(box(storey, 0.30, 0.78)), crisp).toVar();
-  const room = hash(floor(along.div(2.5)).add(floor(rise.div(3.3)).mul(17)).add(on.mul(3))), shop = smoothstep(3.7, 3.3, rise).toVar(), lit = hash(floor(along.div(5)).add(on.mul(7)));
+  const room = hash(floor(along.div(2.5)).add(floor(rise.div(3.3)).mul(17)).add(on.mul(3))), shop = drop(3.7, 3.3, rise).toVar(), lit = hash(floor(along.div(5)).add(on.mul(7)));
   const facing = max(dot(sky.sunDir, s.left).mul(on.negate()), 0), light = key.mul(facing).mul(0.55).add(sky.around(float(0)).mul(0.8)).toVar();
   const at = positionWorld.add(d.mul(tw));
   const front = mix(wall.mul(light.add(lampLight(at, rise))), sky.around(float(0.6)).mul(0.10).add(vec3(1, 0.72, 0.42).mul(step(0.62, room)).mul(indoors).mul(0.35)), pane.mul(oneMinus(shop))).toVar();
-  const window = box(fract(along.div(5)), 0.08, 0.92).mul(smoothstep(0.35, 0.6, rise)).mul(smoothstep(3.1, 2.8, rise));
+  const window = box(fract(along.div(5)), 0.08, 0.92).mul(smoothstep(0.35, 0.6, rise)).mul(drop(3.1, 2.8, rise));
   front.assign(mix(front, mix(wall.mul(light).mul(0.5), sky.around(float(0.4)).mul(0.13).add(mix(vec3(1, 0.80, 0.55), vec3(0.85, 0.93, 1), step(0.7, lit)).mul(step(0.35, lit)).mul(indoors).mul(0.75)), window.mul(mix(float(0.7), float(1), crisp))), shop));
 
   // cars at the kerb over there
   const tc = max(D.sub(3.4), 0.5).div(max(abs(side), 1e-3)), ac = dot(positionWorld, s.ahead).add(run.mul(tc)), yc = y.add(d.y.mul(tc)), car = fract(ac.div(5.9)), who = hash(floor(ac.div(5.9)).add(on.mul(5)));
-  const top = mix(float(0.92), float(1.42), smoothstep(0.16, 0.36, car).mul(smoothstep(0.86, 0.66, car))), fc = clamp(fwidth(ac).mul(0.5).add(tc.mul(soft)), 0.02, 3);
-  const body = smoothstep(0.04, 0.10, car).mul(smoothstep(0.97, 0.90, car)).mul(smoothstep(top.add(fc), top.sub(fc), yc)).mul(step(9, D)).mul(step(D, 26)).mul(step(0.18, who)).toVar();
+  const top = mix(float(0.92), float(1.42), smoothstep(0.16, 0.36, car).mul(drop(0.86, 0.66, car))), fc = clamp(fwidth(ac).mul(0.5).add(tc.mul(soft)), 0.02, 3);
+  const body = smoothstep(0.04, 0.10, car).mul(drop(0.97, 0.90, car)).mul(drop(top.add(fc), top.sub(fc), yc)).mul(step(9, D)).mul(step(D, 26)).mul(step(0.18, who)).toVar();
   const coach = mix(vec3(who.mul(who).mul(0.4)), sky.around(float(0.7)).mul(0.12), smoothstep(0.86, 0.98, yc)).mul(light.add(sky.around(float(0.5)).mul(0.4)).add(lampLight(at, float(1)))).mul(smoothstep(0.0, 0.5, yc));
 
   const skyline = H.mul(house.mul(0.3).add(0.8)).toVar(), blur = max(fuzz.mul(0.8), 0.08);
-  const standing = mix(front, coach, body), built = smoothstep(skyline.add(blur), skyline.sub(blur), rise).mul(step(0.5, H));
-  const over = mix(heaven, standing, built), low = smoothstep(soft.mul(1.2).add(0.002), soft.mul(-1.2).sub(0.002), rise.div(max(tw, 1)));
+  const standing = mix(front, coach, body), built = drop(skyline.add(blur), skyline.sub(blur), rise).mul(step(0.5, H));
+  const over = mix(heaven, standing, built), low = drop(soft.mul(1.2).add(0.002), soft.mul(-1.2).sub(0.002), rise.div(max(tw, 1)));
   return mix(over, mix(road, coach, body.mul(step(0, yc))), low);
 }
 
