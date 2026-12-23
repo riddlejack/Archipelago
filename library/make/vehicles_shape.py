@@ -100,6 +100,7 @@ class Body:
     more: object = None  # anything else: f(x, y, z, d) to d
     power: float = 2.6
     soft: float = 1.0  # how far the long curves are rubbed down: less for one drawn with a ruler
+    behind: tuple | None = None  # the glasshouse ends in a flat wall, as a cab does: (z, y) of its head and of its foot
     trail: float = .10  # how far inside the ends the glasshouse stops; at 0 it runs right to the tail
 
     def __post_init__(self):
@@ -142,6 +143,10 @@ class Body:
             bow = np.where(z > self.mid, self.screen_bow, -self.back_bow) * x * x
             rf = y - (self.roof(z + bow) - self.crown * (ax / 0.6) ** 2)
             g = rmax(s2, rf, self.k_rail(z))
+            if self.behind:  # a plane, as a line that falls so steeply cannot be read off the roof's curve
+                (z1, y1), (z0, y0) = self.behind
+                n = np.hypot(z1 - z0, y1 - y0)
+                g = rmax(g, ((z0 - z) * (y1 - y0) + (z1 - z0) * (y - y0)) / n, .045)
             g = np.maximum(g, self.sill(z) + 0.3 - y)
             g = np.maximum(g, ends + self.trail) if self.trail else rmax(g, ends, min(0.12, self.k_corner))
             d = rmin(d, g, self.k_cab)
@@ -225,7 +230,7 @@ class Skin:
             v, t = np.asarray(q.vert_properties, float)[:, :3], np.asarray(q.tri_verts)
             v, n = self._dressed(v, level)
         else:
-            u, t = thin(v, n, t, tris, .1 if tris > 800 else .05)
+            u, t = thin(v, n, t, tris, .2 if tris > 800 else .05)
             v, n = v[u], n[u]
         self.cache[key] = v, n, np.asarray(t, np.uint32)
         return self.cache[key]

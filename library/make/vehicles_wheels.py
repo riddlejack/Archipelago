@@ -16,20 +16,21 @@ WHEELS = {
     "w_dark": dict(rim=.70, n=7, a=.060, b=.040, dish=.026, tint="gloss", twin=0),
     "w_cover": dict(rim=.62, n=9, a=.070, b=.105, dish=.012, tint="alloy", twin=0, cover=True),
     "w_steel": dict(rim=.62, n=0, dish=.055, tint="steel", twin=0),
+    "w_hub": dict(rim=.575, n=0, dish=.045, tint="alloy", twin=0),
     "w_truck": dict(rim=.60, n=0, dish=-.09, tint="white", twin=0, truck=True, wide=.80),
 }
 
 
 def tyre(rim, w, seg, near):
     r0, h = rim * R, R
-    prof = [(r0 - .004, -.018), (r0 + .006, -.008), (r0 + .012, -.004), ((r0 + h) / 2, .004), (h - .030, .001), (h - .016, -.006), (h - .006, -.017), (h, -.034)]
+    prof = [(r0 - .004, -.018), (r0 + .006, -.008), (r0 + .012, -.004), ((r0 + h) / 2, .004), (h - .040, .002), (h - .024, -.004), (h - .010, -.016), (h - .002, -.032), (h, -.046)]
     if near:
-        prof = [(r0 - .004, -.018), (r0 + .004, -.010), (r0 + .012, -.003), ((r0 + h) / 2, .004), (h - .034, .0040), (h - .027, .0035), (h - .016, -.005), (h - .007, -.015), (h - .001, -.028)]
+        prof = [(r0 - .004, -.018), (r0 + .004, -.010), (r0 + .012, -.003), ((r0 + h) / 2, .004), (h - .042, .0040), (h - .032, .0015), (h - .020, -.006), (h - .010, -.0165), (h - .003, -.031), (h - .0005, -.046)]
         for c in (.33, .67):  # grooves round the tread
             x = -w * c
             prof += [(h, x + .007), (h - .007, x + .0045), (h - .007, x - .0045), (h, x - .007)]
-        prof += [(h - .001, -w + .028)]
-    back = [(h - .008, -w + .012), ((r0 + h) / 2, -w - .003), (r0, -w + .015)]
+        prof += [(h - .0005, -w + .046), (h - .006, -w + .024)]
+    back = [(h - .020, -w + .006), ((r0 + h) / 2, -w - .003), (r0, -w + .015)]
     return lathe([(r, x) for r, x in prof + back] + [(r0 - .006, -w + .02), (r0 - .006, -.02)], seg)
 
 
@@ -37,18 +38,18 @@ def make(name):
     import vehicles as V
     s = WHEELS[name]; w = .215 * s.get("wide", 1); levels = []
     for lod in (2, 1):
-        near = lod == 2; seg = 40 if near else 16; rr = s["rim"] * R
+        near = lod == 2; seg = 48 if near else 28; fine = 36 if near else 16; rr = s["rim"] * R
         parts = [(tyre(s["rim"], w, seg, near), "rubber")]
         lip = [(rr + .003, -.006), (rr + .004, -.001), (rr - .006, -.002), (rr - .012, -.010)]
         barrel = lip + [(rr - .016, -.05), (rr - .030, -.10), (rr - .022, -w + .02), (rr - .016, -w + .015), (rr - .004, -w + .015), (rr - .004, -.02)] if near else \
             [(rr + .003, -.004), (rr - .012, -.006), (rr - .024, -.10), (rr - .012, -w + .02), (rr - .002, -w + .02), (rr - .002, -.02)]
-        parts.append((lathe(barrel, seg), s["tint"]))
+        parts.append((lathe(barrel, seg if near else fine), s["tint"]))
         inner = rr - .010
         if s["n"]:
             d = s["dish"]
             face = [(0, -.012 - d * .1), (.03, -.012 - d * .1), (.055, -.010 - d), (inner * .55, -.008 - d * .9), (inner * .85, -.006 - d * .35), (inner + .004, -.008)]
             thick = .024 if not s.get("cover") else .010
-            solid = lathe(face + [(r, x - thick - (.020 if r < .06 else 0)) for r, x in face[::-1]], seg)
+            solid = lathe(face + [(r, x - thick - (.020 if r < .06 else 0)) for r, x in face[::-1]], fine)
             cut = [CS.circle(.052, 24)]
             for i in range(s["n"]):
                 a = 2 * np.pi * i / s["n"] + .3
@@ -76,7 +77,7 @@ def make(name):
                 face = [(0, -.03), (.05, -.03), (.052, -.06), (.085, -.075), (.115, -.075), (.125, -.10), (inner + .006, -.115)]
             else:
                 face = [(0, deep + .03), (.034, deep + .03), (.040, deep + .012), (.075, deep + .006), (.105, deep + .022), (.135, deep + .016), (inner - .02, deep - .02), (inner + .006, deep - .03)]
-            m = lathe(face + [(r, x - .008) for r, x in face[::-1]], seg)
+            m = lathe(face + [(r, x - .008) for r, x in face[::-1]], fine)
             if near:
                 holes = M.batch_boolean([M.cylinder(.2, .011, .011, 14).rotate((0, 90, 0)).translate((-.2, np.cos(t) * .148, np.sin(t) * .148)) for t in np.arange(10) * np.pi / 5], mf.OpType.Add)
                 m = m - holes
@@ -84,8 +85,8 @@ def make(name):
             parts.append((m, s["tint"]))
         # what is behind: the disc and its caliper, and the dark
         if near:
-            parts.append((lathe([(.05, -.095), (rr * .80, -.095), (rr * .80, -.115), (.05, -.115)], 36), "disc"))
-            c = lathe([(rr * .55, -.078), (rr * .86, -.078), (rr * .86, -.13), (rr * .55, -.13)], 36) ^ box(.4, .14, .5, at=(0, 0, .25)).rotate((20, 0, 0))
+            parts.append((lathe([(.05, -.095), (rr * .80, -.095), (rr * .80, -.115), (.05, -.115)], 24), "disc"))
+            c = lathe([(rr * .55, -.078), (rr * .86, -.078), (rr * .86, -.13), (rr * .55, -.13)], 24) ^ box(.4, .14, .5, at=(0, 0, .25)).rotate((20, 0, 0))
             parts.append((c, "steel"))
         parts.append((lathe([(0, -.14), (rr - .02, -.14), (rr - .02, -.15), (0, -.15)], 18), "under"))
         P, N, K = [], [], []
