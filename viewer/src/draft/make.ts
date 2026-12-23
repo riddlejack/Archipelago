@@ -1,6 +1,7 @@
 // THE DRAFT, from a latitude and longitude to a whole world: what is fetched, in which order the parts are made, and the world.json that holds
 // them together. Runs in a worker (maker.ts) and gives back files, which index.ts turns into addresses for the page.
 import type { WorldDoc } from '../load';
+import { measured, risen } from './rise';
 import { sun, moon } from '../astro';
 import { Frame } from './frame';
 import { EARTHEN, ground, join, type Aside } from './ground';
@@ -135,6 +136,8 @@ export async function make(lat: number, lon: number, o: { data: string; name?: s
   let maps = 0;
   const asked = (p: Promise<Shape[]>): Promise<Shape[]> => p.then((v) => { step({ part: 'map', done: ++maps / 8 }); return v; });
   const roofs = asked(survey(frame, 'buildings', ['building', 'building_part'], REACH, 14)), kitting = rows.then((row) => kitOf(o.data, lat, lon, row, roofs));
+  // (a slow line is not waited for: the heights are then guessed, as elsewhere)
+  const rising = Promise.race([risen(o.data, frame, REACH), new Promise<null>((f) => setTimeout(f, 12000, null))]).catch((e) => { console.warn('draft: no measured heights', e); return null; });
   const beyond = towers(o.data, frame, REACH).catch(() => []);
   const surveys = Promise.all([
     roofs, asked(survey(frame, 'transportation', ['segment'], REACH, 14)), asked(survey(frame, 'base', NEAR, REACH, 13)), asked(survey(frame, 'places', ['place'], 620, 14).catch(() => [])),
@@ -153,6 +156,9 @@ export async function make(lat: number, lon: number, o: { data: string; name?: s
   for (const s of [...buildings, ...segments, ...base, ...places]) (map[s.layer] ??= []).push(s);
   // (what cooks underground gets no roof, and nobody walks on a tunnel)
   map.building = (map.building ?? []).filter((b) => b.props.is_underground !== true);
+  const seenHigh = await rising;
+  if (seenHigh) measured(map.building, seenHigh);
+  mark('rise');
   const roofed = H.native > 12 ? bare(H.lands, map.building, REACH) : 0;
   const plot: Plot = { frame, kit, living: how, yards: null, shore: null, seed: Math.floor(dice(lat.toFixed(4), lon.toFixed(4)) * 1e6), lands: H.lands, sea: -H.up, map, reach: REACH, ground: overland(H.lands) }, sats = [sat, sat, wide, wide], files: Files = {}, air = (kit.doc.folk as { air?: { feels: number; wind: number } } | undefined)?.air;
   // the coarser maps say the least where the finer ones begin: each ring its own, the near one with the middle's under it

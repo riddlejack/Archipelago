@@ -67,10 +67,10 @@ export function ground(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wet
     if (r < 2) for (let j = 0, o = 0; j < n; j++) for (let i = 0; i < n; i++, o++) {
       if (k[o] !== PAVING) continue;
       const x = (i + 0.5) * cell - l.half, z = (j + 0.5) * cell - l.half, t = Math.max(Math.abs(x), Math.abs(z)) < H - 1 ? at(thick, 1024, H, x, z) : 0.3, g = s ? green(s, x, z) : 0.35, wob = lumps(x - ex, z - ez, 9) * 0.6 + lumps(x - ex, z - ez, city ? 5 : 2.7, 2) * 0.4;
-      if (t > 0.42 - (g > 0.55 ? 0 : 0.06)) continue;
+      if (t > (city && earthen ? 0.62 : 0.42 - (g > 0.55 ? 0 : 0.06))) continue;
       // among walls people pave the ground; round houses that stand by themselves it is a garden's
       const leafy = city ? g * 1.15 + (0.25 - t) * 0.7 + (wob - 0.5) * 0.25 - (dry ? 0.1 : 0) : g * 1.15 + (0.3 - t) * 1.1 + (wob - 0.5) * 0.5 - (dry ? 0.12 : 0);
-      k[o] = leafy > (city ? 0.58 : dry ? 0.42 : 0.24) ? GRASS : (leafy > (city ? 0.45 : 0.27) || t < 0.1 || (!city && t < 0.3)) && !(city && !earthen) ? SOIL : city && earthen && t < 0.36 && wob > 0.36 ? SOIL : PAVING;
+      k[o] = leafy > (city ? 0.58 : dry ? 0.42 : 0.24) ? GRASS : (leafy > (city ? 0.45 : 0.27) || t < 0.1 || (!city && t < 0.3)) && !(city && !earthen) ? SOIL : city && earthen && wob > 0.2 + t * 0.45 ? SOIL : PAVING;
       if (k[o] === PAVING && from && r === 0 && from[(o >> 12) * 1024 + ((o & 2047) >> 1)] > 3) k[o] = dry ? SOIL : GRASS;
     }
     // ---- what the map says, the widest first
