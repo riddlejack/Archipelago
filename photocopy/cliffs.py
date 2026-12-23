@@ -464,6 +464,7 @@ class Rock:
         self.dip = (dip * math.cos(a), dip * math.sin(a))
         a = rng.uniform(0, np.pi)
         self.turn = math.cos(a), math.sin(a)
+        self.lie = None  # which way the top of a bed looks, where somebody has seen them stand on end
         thick = np.exp(rng.normal(.15, .75, 400)).clip(.25, 6)
         n = np.searchsorted(np.cumsum(thick), PILE)
         thick = thick[:n] * PILE / thick[:n].sum()
@@ -478,7 +479,22 @@ class Rock:
         """How far beds stray from the plane they were laid in, up to about a metre."""
         return .9 * self.n[0](x / 37, y / 60, z / 37) + .12 * self.n[1](x / 4, y / 9, z / 4)
 
+    def stand(self, dip: float, toward: float) -> None:
+        """Beds that dip so many degrees toward a compass bearing."""
+        d, t = math.radians(dip), math.radians(toward)
+        self.lie, self.dip = (math.sin(d) * math.sin(t), math.cos(d), -math.sin(d) * math.cos(t)), (0., 0.)
+
+    def laid(self, x, y, z):
+        """A place as it was when the beds still lay flat."""
+        if self.lie is None:
+            return x, y, z
+        b = np.array(self.lie)
+        u = np.cross(b, (0., 0., 1.)) if abs(b[2]) < .9 else np.cross(b, (1., 0., 0.))
+        u /= np.linalg.norm(u)
+        return tuple(x * q[0] + y * q[1] + z * q[2] for q in (u, b, np.cross(u, b)))
+
     def bed(self, x, y, z):
+        """The bed at a place that `laid` gave."""
         s = (y + self.dip[0] * x + self.dip[1] * z + self.sway(x, y, z)) % PILE
         i = np.minimum(np.searchsorted(self.top, s), len(self.top) - 1)
         return i, self.top[i] - s
@@ -520,6 +536,9 @@ class Rock:
             if self.stone["px"] < strata.FAR:
                 return np.broadcast_to(size, x.shape) * .5 * (1 - sure) * big + real, np.clip(-1.6 * real, 0, 1), np.zeros(len(x), int)
             # seen from miles off: its great corners are known, and not what is on them
+        if self.lie is not None:
+            x, y, z = self.laid(x, y, z)
+            X, Z = x * c - z * s, x * s + z * c
         fine = lambda metres: float(np.clip((metres / v - 1) / 1.5, 0, 1))
         i, down = self.bed(x, y, z)
         th = self.thick[i]
@@ -596,15 +615,26 @@ def _tint(w, r: int, bedded: float) -> np.ndarray:
         q = c[bare][(L >= np.percentile(L, 55)) & (L <= np.percentile(L, 95))].mean(0)
         l = q @ [.3, .6, .1]
         # dry grass and soil on the ledges are browner than the stone: only a strong colour is the rock's, or any in a desert
-        cov = w.data["covers"][r]
-        desert = 0 if cov is None else float(np.isin(cov[ndimage.binary_dilation(face, iterations=2)], (20, 60)).mean())
-        q = l + (q - l) * max(np.interp(q[0] / max(q[2], 1e-3), [1.35, 1.9], [.35, 1]), min(1, 1.6 * desert))
+        cov, wet = w.data["covers"][r], w.fact("climate.wet")
+        dry = float(np.clip((.2 - wet.value) / .08, 0, 1)) if wet else 0.  # a desert, not a dry summer
+        desert = 0 if cov is None else min(1, 1.6 * float(np.isin(cov[ndimage.binary_dilation(face, iterations=2)], (20, 60)).mean()))
+        if dry > 0:
+            # where it hardly rains nothing hides the ground, and what lies beside a wall came off it. A wall seen from above is blue with
+            # sky and shadow: its hue is that of the open ground around it
+            beside = ndimage.binary_dilation(face, iterations=max(3, int(60 / g.cell))) & ~ndimage.binary_dilation(face, iterations=2) & fair
+            if beside.sum() > 200:
+                hue = np.median(c[beside], 0)
+                q = q * (1 - dry) + dry * hue * l / max(hue @ [.3, .6, .1], 1e-3)
+                l = q @ [.3, .6, .1]
+        q = l + (q - l) * max(np.interp(q[0] / max(q[2], 1e-3), [1.35, 1.9], [.35, 1]), desert, dry)
         seen = q / max(l, 1e-3) * np.clip(1.05 * l, .05, .5) * (.84 + .16 * bedded)
         # a wide face was seen itself; of any other the kind of rock knows more than the grass and gravel round it
         w.data["rock_seen"] = seen
         much = .3 if (broad & fair).sum() * g.cell**2 > 2e4 else .65
+        much *= 1 - .8 * dry
         out = np.exp(np.log(np.maximum(seen, 1e-3)) * (1 - much) + np.log(stones.usual(w, seen, bedded)) * much)
-    return np.clip(out, .06, .62)
+    out = out * (1 - .4 * stones.grown(w))  # a wall that is seldom dry is dark, and darker for what grows in its pores
+    return np.clip(out, .04, .62)
 
 
 def _mountain(w, r: int) -> np.ndarray | None:
@@ -957,6 +987,9 @@ def skin(w, log=None) -> None:
     rock.stone = w.data.get("stone")
     if w.data.get("column"):
         rock.dip = w.data["column"]["dip"]
+    if stands := w.fact("beds"):
+        rock.stand(*stands.value)
+        rock.bedded = b = max(b, .75)
     near, wide = w.grids[0], grid(w, WIDE)
     flat = lambda r: _smooth(w, r, _own(w, r))  # the slope that the skin is grown on
     upright.measure(w, lambda x, z: np.where(near.contains(x, z, 2), near.sample(flat(0), x, z), wide.sample(flat(WIDE), x, z)), log)
@@ -1123,4 +1156,4 @@ def pack(w, out) -> dict | None:
         stone["way"] = out.bin("c_way", np.vstack(way).T)
         if "walls" in stone:
             stone["walls"]["who"] = out.bin("c_who", np.vstack(who).T)
-    return dict(bedded=round(rock.bedded, 2), beds=out.bin("c_bed", rock.strip()), pile=PILE, dip=[round(q, 4) for q in rock.dip], tiles=meta, position=out.bin("c_pos", split(P)), normal=out.bin("c_nor", np.vstack(nor).T), colour=paint(w, out), quads=out.bin("c_quad", I), **(dict(stone=stone) if stone else {}))
+    return dict(bedded=round(rock.bedded, 2), beds=out.bin("c_bed", rock.strip()), pile=PILE, dip=[round(q, 4) for q in rock.dip], **(dict(lie=[round(q, 4) for q in rock.lie]) if rock.lie else {}), tiles=meta, position=out.bin("c_pos", split(P)), normal=out.bin("c_nor", np.vstack(nor).T), colour=paint(w, out), quads=out.bin("c_quad", I), **(dict(stone=stone) if stone else {}))
