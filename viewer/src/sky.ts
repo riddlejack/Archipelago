@@ -472,7 +472,7 @@ export class Sky {
     const pall = (mean[0] + mean[1] + mean[2]) / 3;
     for (let c = 0; c < 3; c++) mean[c] = THREE.MathUtils.lerp(mean[c], pall, over * 0.97);
     // white ground lights the clouds from below; a town keeps its streets dark
-    const g = this.groundColour.value.clone().lerp(new THREE.Color(0.72, 0.74, 0.77), THREE.MathUtils.smoothstep(this.told?.deep ?? 0, 0.002, 0.06) * (0.8 - 0.45 * this.townGlow.value));
+    const snow = THREE.MathUtils.smoothstep(this.told?.deep ?? 0, 0.002, 0.06) * (1 - 0.35 * this.townGlow.value), g = this.groundColour.value.clone().lerp(new THREE.Color(0.72, 0.74, 0.77), snow * 0.8);
     [g.r, g.g, g.b].forEach((a, c) => this.groundLight.value.setComponent(c, a * (T[c] * SUN * veil * Math.max(0, d.y) / Math.PI + mean[c] * SUN) + [0.0015, 0.0011, 0.0007][c] * town));
     this.day.value = Math.min(1.2, E / 17);
     // and with the sun on the horizon a camera is set for the sky, not for the ground
@@ -480,7 +480,7 @@ export class Sky {
     // A white card that faces the sun should come out just under white, and rock of middling grey in the middle: so the meter
     // reads what faces the sun as well as what lies flat, or a low sun would bleach every wall it strikes.
     const facing = E + this.sun.intensity * (1 - Math.max(0, this.sun.position.y) * 0.8), meter = Math.sqrt(E * facing);
-    const open = 0.128 * Math.pow(17 / meter, 0.95) * (1 - 0.34 * low);
+    const open = 0.128 * Math.pow(17 / meter, 0.95) * (1 - 0.34 * low) * (1 + snow * over * (1 - night)); // (left to itself a camera makes snow under cloud grey, and whoever holds it opens it up)
     this.exposure = open * this.gain;
     // sunlight has lost blue on its way down, and an eye or a camera takes what it falls on for white all the same; the gold of a low sun it lets stand
     const lit = [0, 1, 2].map((c) => T[c] * veil + mean[c] * Math.PI * 0.5), grey1 = 0.2126 * lit[0] + 0.7152 * lit[1] + 0.0722 * lit[2], trust = 0.6 * THREE.MathUtils.smoothstep(d.y, 0.02, 0.6);

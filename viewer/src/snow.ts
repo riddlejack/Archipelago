@@ -42,7 +42,7 @@ const over = (p: N): N => {
 };
 
 let on = false;
-const WHITE = vec3(0.83, 0.85, 0.88), SLUSH = vec3(0.30, 0.29, 0.28);
+const WHITE = vec3(0.87, 0.89, 0.915), SLUSH = vec3(0.30, 0.29, 0.28);
 
 /** Soles pressed into it: which way the snow leans at p (x, y) and how deep in one it is (z). */
 const footprints = (p: N, near: N): N => Fn(() => {

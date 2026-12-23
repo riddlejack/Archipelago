@@ -221,7 +221,7 @@ export class Ui {
     if (document.activeElement !== this.pick) this.pick.value = day;
     this.dock.toggleAttribute('data-real', !!w);
     head.textContent = w ? `${w.sky}, ${w.degrees}` : 'The day it was made for';
-    line.textContent = w ? `Wind ${w.wind}. As it was recorded.` : 'Pick any day since 1940 and see it as it was.';
+    line.textContent = w ? `Wind ${w.wind}, as recorded.` : 'Pick any day since 1940 and see it as it was.';
   }
   /** While the record is fetched. */
   reading(on: boolean): void { this.sky.toggleAttribute('data-busy', on); this.when.toggleAttribute('data-busy', on); }
