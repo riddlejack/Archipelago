@@ -91,6 +91,8 @@ Then run the same `make` again: the downloads are kept, and the touches are laid
 
 The spot is sent to Wikimedia for the photos; `--no-photos` leaves that out.
 
+A landmark that the program does not know (a tower, a gate, a petrol station) can be told in parts, as a `thing`; and what you have put right can go to everybody who ever opens this place. [PLACES.md](PLACES.md) has both. Offer it once the world is good, and send nothing without asking.
+
 ### Houses you can see and the tool cannot
 
 The map knows where a house stands; often only your eyes know that it has a white cornice and every other window bricked up. Say so:

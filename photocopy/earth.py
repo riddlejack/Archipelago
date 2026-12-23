@@ -506,5 +506,5 @@ def keep_index(home: Path | None = None) -> int:
     home = home or HOME
     out = index(home)
     home.mkdir(exist_ok=True)
-    (home / "index.json").write_text("[\n" + ",\n".join(json.dumps(q, ensure_ascii=False) for q in out) + "\n]\n", encoding="utf-8")
+    (home / "index.json").write_text("[" + ",".join("\n" + json.dumps(q, ensure_ascii=False) for q in out) + "\n]\n", encoding="utf-8")
     return len(out)

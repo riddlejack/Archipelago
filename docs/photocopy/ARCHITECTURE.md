@@ -21,6 +21,11 @@ One command turns a photo, or a bare latitude and longitude, into a folder any s
 | `almanac/` | what the facts are read from where the map is silent: every described building (47 million) and road (96 million) in Overture Maps, the world's map of rock kinds, and 285 million sightings on iNaturalist, counted by quarter degree. `likely` weighs what is told on the spot, then the quarter degree, 40 km, 120 km, the land and the world. Baked and checked by `viewer/tools/almanac/`: `check.py` hides each quarter degree and guesses it. Numbers below |
 | `above.py` | the colour of the roofs from the satellite: roof, street and garden told apart in each half kilometre by how much of each pixel the map says they fill. Every building gets `props["roof_seen"]` |
 | `touches.py` | corrections by whoever looked, plain files in `WORLD/touches/` laid over every build: a fact, a road, a house (`houses.py`), a tree |
+| `earth.py` | the shared world: improved places as plain words in `earth/`, laid over every world built near them. Reads a stranger's file and says no to every word it doesn't know; lays two people's work on one place together |
+| `things.py` | a landmark nobody has programmed, told in parts in a touch (`thing`): blocks, turned shapes, domes, columns, roofs, walls with openings, bars. Drawn with what bridges are drawn with (`kit.py`) |
+| `place.py` | the maker's side of the shared world: begin a place, check it, see it as the review will, send it (`skills/photocopy/PLACES.md`) |
+| `referee.py` | the review of a place: looks at the file, builds and draws without it and with it, asks blind judges which is closer to photos, and the rules for what comes of it |
+| `keeper.py` | the shared world's side on GitHub: picks what to review, answers, merges what may be merged (`.github/workflows/places.yml`, `earth/README.md`) |
 | `review.py` | where a look pays most: the share of the picture each fact decides from where people stand, times how unsure it is, with openly licensed photos from round there to compare |
 | `surface.py`, `trees.py` | the ground's materials, terrace walls, and the shadows cliffs threw on the satellite picture taken out of its colour; trees from the canopy |
 | `kerbside.py` | street trees: the map's own, by their botanical names, heights and girths, and what each country plants (`STREETS`) |
