@@ -325,8 +325,15 @@ def inferred(poly, eave: float, kind: str, pitch: float, along: bool = True, mos
     if kind == "flat" or poly.area < 9:
         return [Block(poly, [(0, 0, eave)], FLAT)]
     ang, rects = wings(poly)
-    if poly.area < 0.6 * sum((b[2] - b[0]) * (b[3] - b[1]) for b in rects):
-        return [Block(poly, [(0, 0, eave)], FLAT)]
+    if poly.area < 0.6 * sum((b[2] - b[0]) * (b[3] - b[1]) for b in rects):  # no rectangles in its own frame: one roof over all of it
+        q = np.asarray(poly.minimum_rotated_rectangle.exterior.coords)[:, :2]
+        e = q[1:3] - q[:2]
+        d = e[int(np.hypot(*e.T).argmax())]
+        ang = math.atan2(d[1], d[0])
+        box = shapely.transform(poly, lambda p: np.column_stack(_uv(p, ang))).bounds
+        if poly.area < .45 * (box[2] - box[0]) * (box[3] - box[1]) or poly.area > 400:
+            return [Block(poly, [(0, 0, eave)], FLAT)]
+        rects = [box]
     out, main = [], rects[0]
     for i, (u0, v0, u1, v1) in enumerate(rects):
         L, W = u1 - u0, v1 - v0

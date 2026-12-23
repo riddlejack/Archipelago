@@ -47,7 +47,7 @@ HOUSES = (
     # --- Britain and Ireland
     F("forest cottage", "#8f5a47 #96604b #864f3e #a06a54 #9a6650 #e3ddcc #ddd5c0", skin=BRICK, trim="#efeadd", sash="#f2efe7", accent=_COTTAGE, fh=2.45, gh=2.5, bay=2.7, ww=1.05, wh=1.1, sill=.8, panes=(2, 3), arch=1, surround=LINTEL, reveal=.08, cornice=(0, 0),
       pitched=1, kind="hipped", pitch=.95, eaves=.3, knee=.3, chimney=.95, porch=.45, full=.05, roof=_CLAY + " #4f5256", roof_skin=SLATE),
-    F("thatched cottage", "#e9e4d6 #ece8dc #e6dfcc #e3d8bd #96604b #efe6d0", skin=STUCCO, trim="#3a2c22 #efeadd", sash="#f2efe7 #3a2c22", accent=_COTTAGE, fh=2.35, gh=2.3, bay=2.9, ww=.95, wh=.95, sill=.8, panes=(2, 3), surround=NONE, reveal=.14, cornice=(0, 0),
+    F("thatched cottage", "#e9e4d6 #ece8dc #e6dfcc #e3d8bd #e9e4d6 #efe6d0", skin=STUCCO, trim="#3a2c22 #efeadd", sash="#f2efe7 #3a2c22", accent=_COTTAGE, fh=2.35, gh=2.3, bay=2.9, ww=.95, wh=.95, sill=.8, panes=(2, 3), surround=NONE, reveal=.14, cornice=(0, 0),
       pitched=1, kind="hipped", pitch=1.15, eaves=.55, knee=.2, thick=.42, thatch=True, chimney=.95, frame=.4, boards=(0, 0, .1), roof=_THATCH, roof_skin=THATCH),
     F("village villa", "#8f5a47 #96604b #864f3e #a06a54 #d9cdb2 #e3ddcc", skin=BRICK, trim="#efeadd", sash="#f2efe7", accent=_COTTAGE, fh=2.7, gh=2.8, bay=2.8, ww=1.15, wh=1.5, sill=.75, panes=(2, 2), arch=1, surround=LINTEL, reveal=.1, cornice=(0, 0), pitched=1, pitch=.85, eaves=.35, projecting=.4, chimney=.95, porch=.4, full=.05, gable=.4, roof="#4b4e54 #55575b #7d4a3a #8a5a48", roof_skin=SLATE),
     F("cotswold", "#c3ab7c #b89f70 #cbb489 #ad9569 #bfa87c", skin=RUBBLE, trim="#d3c096 #c6b083", sash="#efeae0 #cfc8b4 #6f7f6a", accent="#4f5f4a #3a4a52 #6f7f6a #e9e6dc", fh=2.6, gh=2.6, bay=3.0, ww=1.2, wh=1.15, sill=.8, panes=(3, 2), surround=HOOD, reveal=.18, cornice=(0, 0), pitched=1, pitch=1.15, eaves=.12, knee=.3, chimney=.95, gable=.1, thick=.09, roof="#8f8469 #7d735c #9a8f76 #6f6a58", roof_skin=SLABS),
@@ -432,7 +432,8 @@ def repaint(jobs: list, pairs, hood) -> None:
         order = [f.walls[k] for k in r.permutation(len(f.walls))]
         best = next((c for c in order if all(np.abs(_rgb(c) - t).sum() > 34 for t in taken)), order[0])
         done[i] = _rgb(best)
-        j.family = replace(f, walls=(best,), trim=f.trim or (best,))
+        pale = f.skin == BRICK and done[i] @ (.3, .59, .11) > 172  # brick that has been painted: no brick keeps its own shade
+        j.family = replace(f, walls=(best,), trim=f.trim or (best,), skin=STUCCO if pale else f.skin)
 
 
 OWN = {f.name for f in HOUSES}

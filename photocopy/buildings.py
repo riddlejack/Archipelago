@@ -686,7 +686,7 @@ def _slope(M, t, plane):
     if s < 0.05:
         uv = [M.lay(x, z) for x, z in t]
     else:
-        uv = [((-x * dz + z * dx) % 640, (x * dx + z * dz) * l % 640) for x, z in t]
+        uv = [(-x * dz + z * dx, (x * dx + z * dz) * l) for x, z in t]
         uv = [(u - uv[0][0] // 8 * 8 + 80, v - uv[0][1] // 8 * 8 + 80) for u, v in uv]  # keep a triangle's own numbers together
     M.face([(x, a * x + b * z + c, z) for x, z in t], n, LEVEL if s < 0.05 else PITCHED, uv)
 
@@ -1133,7 +1133,7 @@ def raise_all(w, log) -> None:
         elif seen:
             guess = max(seen, 2.6)
         elif guess is None:
-            floors = known.storeys(home, poly.area, count > 160 and beside > 1, rng)
+            floors = known.storeys(home, poly.area, count > 70 and beside > 1, rng)
             slope = max(fam.knee, .42 * fam.fh) if floors % 1 else fam.knee
             guess = {"church": 9.0, "civic": 11.0, "shed": 4.2 if poly.area < 300 else 6.5, "log cabin": 2.7 if poly.area < 90 else 3.4}.get(fam.name, fam.gh + (int(floors) - 1) * fam.fh + .3 + slope)
         elif what and what != "palace":
