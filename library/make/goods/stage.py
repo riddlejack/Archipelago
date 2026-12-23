@@ -35,6 +35,7 @@ class Set:
     """One picture being laid out."""
 
     def __init__(self, what: str, seed: int):
+        what = what.rstrip("2")  # (a second front row is set out like the first)
         self.what, self.wide, self.high = what, WALL_W if what == "wall" else FRONT_W, HIGH[what]
         self.rng = np.random.default_rng(seed)
         kit.THREADS = int(os.environ.get("THREADS", 4))

@@ -224,8 +224,9 @@ def lay(w, plan, streets: list[Way], decks: list[Way]) -> None:
     """w.data gets `carriage`: the points, the triangles, and a row for every street."""
     bed = Bed()
     asphalt = plan.asphalt
-    if getattr(plan, "brick", None):  # the drives and side streets of a brick street stop at its bricks
-        asphalt = asphalt.difference(shapely.union_all(plan.brick))
+    brick = shapely.union_all(plan.brick) if getattr(plan, "brick", None) else None
+    if brick is not None:  # the drives and side streets of a brick street stop at its bricks
+        asphalt = asphalt.difference(brick)
     look = lanes.look(w)
     if streets and not asphalt.is_empty:
         own = [shapely.LineString(q.c).buffer(q.half + .02, cap_style="flat", join_style="mitre") for q in streets]
@@ -233,6 +234,9 @@ def lay(w, plan, streets: list[Way], decks: list[Way]) -> None:
         tree = shapely.STRtree(own)
         rims = [r for g in getattr(asphalt, "geoms", [asphalt]) for r in (g.exterior, *g.interiors)]
         sides = shapely.linestrings(np.concatenate([np.stack([np.asarray(r.coords)[:-1, :2], np.asarray(r.coords)[1:, :2]], 1) for r in rims]))
+        if brick is not None:  # no gutter where tar and bricks meet: one runs on into the other
+            by = shapely.distance(shapely.line_interpolate_point(sides, .5, normalized=True), brick) > .05
+            sides = sides[by] if by.any() else sides
         rim = shapely.STRtree(sides)
         kerbed = {id(s) for s in plan.kerbed}
         box = plan.box
@@ -317,40 +321,41 @@ def _fill(bed: Bed, q: Way, k: int, free, rim) -> None:
 
 
 def _solve(st, xy, p):
-    """(s, t) of points in a quad, from its corners."""
-    a, e, f = xy[0], xy[3] - xy[0], xy[1] - xy[0]
-    det = e[0] * f[1] - e[1] * f[0]
-    if abs(det) < 1e-9:
-        return np.repeat(st[:1], len(p), 0)
+    """(s, t) of points, each in a quad of its own, from that quad's corners."""
+    a, e, f = xy[:, 0], xy[:, 3] - xy[:, 0], xy[:, 1] - xy[:, 0]
+    det = e[:, 0] * f[:, 1] - e[:, 1] * f[:, 0]
+    flat = np.abs(det) < 1e-9
+    det = np.where(flat, 1, det)
+    twist = xy[:, 2] - xy[:, 3] - xy[:, 1] + xy[:, 0]
     d = p - a
-    u, v = (d[:, 0] * f[1] - d[:, 1] * f[0]) / det, (e[0] * d[:, 1] - e[1] * d[:, 0]) / det
+    u, v = (d[:, 0] * f[:, 1] - d[:, 1] * f[:, 0]) / det, (e[:, 0] * d[:, 1] - e[:, 1] * d[:, 0]) / det
     for _ in range(3):  # it is not quite a parallelogram
-        g = a + e * u[:, None] + f * v[:, None] + (xy[2] - xy[3] - xy[1] + xy[0]) * (u * v)[:, None]
-        r = p - g
-        u, v = u + (r[:, 0] * f[1] - r[:, 1] * f[0]) / det, v + (e[0] * r[:, 1] - e[1] * r[:, 0]) / det
-    return np.column_stack([st[0, 0] + (st[3, 0] - st[0, 0]) * u, st[0, 1] + (st[1, 1] - st[0, 1]) * v])
+        r = p - (a + e * u[:, None] + f * v[:, None] + twist * (u * v)[:, None])
+        u, v = u + (r[:, 0] * f[:, 1] - r[:, 1] * f[:, 0]) / det, v + (e[:, 0] * r[:, 1] - e[:, 1] * r[:, 0]) / det
+    out = np.column_stack([st[:, 0, 0] + (st[:, 3, 0] - st[:, 0, 0]) * u, st[:, 0, 1] + (st[:, 1, 1] - st[:, 0, 1]) * v])
+    out[flat] = st[flat, 0]
+    return out
 
 
 def _pieces(bed, q, k, parts, where, j, rim) -> None:
-    P, T, S, J, n = [], [], [], [], 0
-    for i, g in enumerate(parts):
-        for h in getattr(g, "geoms", [g]):
-            if h.geom_type != "Polygon" or h.area < 1e-4:
-                continue
-            for tri in shapely.constrained_delaunay_triangles(h).geoms:
-                c = np.asarray(tri.exterior.coords)[:3, :2]
-                u, v = c[1] - c[0], c[2] - c[0]
-                turn = u[0] * v[1] - u[1] * v[0]
-                if abs(turn) < 1e-5:
-                    continue
-                P.append(c if turn < 0 else c[::-1])
-                T.append([n, n + 1, n + 2])
-                S.append(where(i, P[-1]))
-                J += [j[i]] * 3
-                n += 3
-    if P:
-        xy, st = np.concatenate(P), np.concatenate(S)
-        bed.put(_rows(q, k, st[:, 0], st[:, 1], xy, np.array(J), rim), np.array(T))
+    """Lay odd-shaped scraps of a street, cut into triangles. All at once: a great square leaves tens of thousands of them. `where`
+    says (s, t) of points, given which of the `parts` each belongs to."""
+    g, i = shapely.get_parts(parts, return_index=True)
+    ok = (shapely.get_type_id(g) == 3) & (shapely.area(g) >= 1e-4)
+    g, i = g[ok], i[ok]
+    if not len(g):
+        return
+    tris, of = shapely.get_parts(shapely.constrained_delaunay_triangles(g), return_index=True)
+    c, i = shapely.get_coordinates(tris).reshape(-1, 4, 2)[:, :3], i[of]
+    u, v = c[:, 1] - c[:, 0], c[:, 2] - c[:, 0]
+    turn = u[:, 0] * v[:, 1] - u[:, 1] * v[:, 0]
+    ok = np.abs(turn) >= 1e-5
+    if not ok.any():
+        return
+    c = np.where((turn < 0)[:, None, None], c, c[:, ::-1])[ok]
+    i, xy = np.repeat(i[ok], 3), c.reshape(-1, 2)
+    st = where(i, xy)
+    bed.put(_rows(q, k, st[:, 0], st[:, 1], xy, np.asarray(j)[i], rim), np.arange(len(xy)).reshape(-1, 3))
 
 
 def _corners(bed, streets, own, gap, rim) -> None:

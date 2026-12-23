@@ -34,3 +34,23 @@ def test_the_arms_of_a_colonnade_carry_its_figures_on():
     landmarks._arms([row, arm, house, opposite], [0, 1, 2, 3], out)
     assert sorted(out) == [0, 1, 3] and np.allclose(out[1]["arm"], (0, 1), atol=.01)
     assert landmarks.look("palace", {**arm[0], **out[1]}, "italy", 1900, 3, "IT", 41.9)[0].statues
+
+
+def test_saints_the_map_knows_stand_on_the_parapet_in_one_stone(monkeypatch):
+    from photocopy import landmarks, spans, things
+    from photocopy.raster import Grid
+    from photocopy.sources.overture import Feature
+    for m in ("paifang", "gates"):
+        monkeypatch.setattr(getattr(landmarks, m), "find", lambda *a: [])
+    for m in (*(getattr(landmarks, m) for m in ("stairs", "quays", "drywall", "fences", "embank")), spans):
+        monkeypatch.setattr(m, "things", lambda *a: [])
+    monkeypatch.setattr(things, "over", lambda w: [])
+    roof = shapely.box(-20, -4, 20, 4)
+    saint = lambda x: Feature(shapely.Point(x, 3.9), {"class": "artwork", "id": str(x), "source_tags": {"artwork_type": "statue", "height": "22", "min_height": "17", "direction": "180"}})
+    w = NS(grids=[Grid(128., 256)], origin_elevation=0., data=dict(near=dict(infrastructure=[saint(x) for x in (-15, -5, 5, 15)], segment=[], building=[])))
+    raw = [({"id": "arm"}, roof, True, None)]
+    for _ in range(2):  # and again when the houses are stood up anew
+        out = landmarks.things(w, raw)
+        assert len(out) == 4 and len(raw[0][0]["saints"]) == 4
+        for t in out:
+            assert roof.contains(t.poly) and t.props["company"] == 4 and "row" not in t.props and "host" not in t.props

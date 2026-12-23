@@ -237,12 +237,21 @@ export class Trimmings {
         });
         const ax = abs(nl), at = select(ax.z.greaterThan(0.5), local.xy, select(ax.x.greaterThan(0.5), local.zy, local.xz)).add(vec2(seed.mul(7), seed.mul(13)));
         const wood = is(SKIN.timber), lay = select(wood, float(15), select(is(SKIN.stucco), float(18), select(is(SKIN.brick), float(16), float(23))));
-        const s = sampleLayer(L, select(wood, select(size.x.greaterThan(size.y), at.yx, at), at).div(select(wood, float(1.1), float(1.7))), int(lay.add(0.5))), amt = select(skin.greaterThan(0.5).and(skin.lessThan(2.5)).or(skin.greaterThan(4.5)), float(0.9), float(0)).mul(smoothstep(60, 15, dist)).toVar();
+        const s = sampleLayer(L, select(wood, select(size.x.greaterThan(size.y), at.yx, at), at).div(select(wood, float(1.1), float(1.7))), int(lay.add(0.5))), amt = select(skin.greaterThan(0.5).and(skin.lessThan(2.5)).or(skin.greaterThan(4.5).and(skin.lessThan(9.5))), float(0.9), float(0)).mul(smoothstep(60, 15, dist)).toVar();
         col.mulAssign(mix(vec3(1), s.tint, amt));
         rough.assign(mix(rough, s.relief.z, amt));
         const deep = amt.mul(select(wood.or(is(SKIN.brick)), float(0.6), float(0.14))); // sills and bands are of rubbed stone or smooth render
         n.assign(normalize(n.add(T.mul(s.relief.x.mul(deep))).sub(B.mul(s.relief.y.mul(deep)))));
         If(is(SKIN.iron), () => { rough.assign(0.48); });
+        // a shutter: slats in a frame, each with its lower edge out, and the dark between them
+        If(is(SKIN.slats).and(ax.z.greaterThan(0.5)), () => {
+          const v = local.y.toVar(), wv = max(fwidth(v), 1e-4).toVar(), edge = min(min(size.x.mul(0.5).sub(abs(local.x)), min(v, size.y.sub(v))), abs(v.sub(size.y.mul(0.48))).add(0.02)).toVar();
+          const inset = smoothstep(0.045, 0.055, edge).toVar(), s1 = fract(v.div(0.058)).toVar(), fine = smoothstep(0.030, 0.008, wv).toVar();
+          const gap = smoothstep(0.80, 0.97, s1).mul(fine).add(oneMinus(fine).mul(0.17)).mul(inset);
+          col.mulAssign(oneMinus(gap.mul(0.82)).mul(mix(float(0.93), float(1.06), grime)));
+          n.assign(normalize(n.add(B.mul(mix(float(0.18), s1.mul(0.25).add(0.45), fine)).mul(inset))));
+          rough.assign(0.58);
+        });
         // a glazed gallery: boards to the elbow, small panes over them, a row of coloured ones at the top
         If(is(SKIN.gallery).and(ax.y.lessThan(0.5)), () => {
           const front = ax.z.greaterThan(0.5), u = select(front, local.x.add(size.x.mul(0.5)), local.z).toVar(), wide = select(front, size.x, size.z), v = local.y.toVar(), w = max(fwidth(u), fwidth(v)).max(1e-4).toVar();

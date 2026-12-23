@@ -1,0 +1,35 @@
+{
+  "photocopy": 1,
+  "name": "Aon Center",
+  "at": [41.885282, -87.621548],
+  "within": 260,
+  "by": ["riddlejack"],
+  "terms": "CC0-1.0",
+  "view": {"at": [41.883135, -87.6217], "bearing": 3, "when": "2025-09-20T11:00"},
+  "sources": [
+    {"url": "https://en.wikipedia.org/wiki/Aon_Center_(Chicago)", "for": "346 m, 83 floors, white granite over V-shaped columns"},
+    {"url": "https://www.flickr.com/search/?text=aon%20center%20chicago&license=1%2C2%2C4%2C5%2C9%2C10", "for": "slots and piers counted on one side, the notched corners, the dark slots under the top"},
+    {"url": "https://www.openstreetmap.org/copyright", "for": "where it stands, its outline and how it is turned"}
+  ],
+  "touches": [
+    {"thing": "Aon Center", "at": "41.885282,-87.621548", "turn": -1.1, "instead": true, "why": "346 m high; outline and notched corners from the map; fifteen slots between sixteen piers a side, counted in a photo of the top. The lobby and how far the piers stand out are guesses", "parts": [
+      {"is": "prism", "of": "stone", "colour": "#d3d1cb", "line": [[21.4, 29.3], [23.2, 27.5], [23.2, 24], [26.7, 24], [29.3, 21.6], [29.3, -21.6], [26.7, -24], [23.2, -24], [23.2, -27.5], [21.4, -29.3], [-21.4, -29.3], [-23.2, -27.5], [-23.2, -24], [-26.7, -24], [-29.3, -21.6], [-29.3, 21.6], [-26.7, 24], [-23.2, 24], [-23.2, 27.5], [-21.4, 29.3]], "foot": -6, "tall": 350.8, "stones": 1.1},
+      {"is": "block", "of": "storeys", "colour": "#6f7072", "size": [43.2, 331, 59.5], "at": [0, -6, 0], "front": {"bay": 2.88, "pier": 1.2, "storey": 3.86, "band": 1.25, "foot": 9.5, "deep": 0.35, "sunk": 1, "bars": 1, "glass": "#24272c", "bands": "#3a3d41"}},
+      {"is": "block", "of": "storeys", "colour": "#6f7072", "size": [59.5, 331, 43.2], "at": [0, -6, 0], "front": {"bay": 2.88, "pier": 1.2, "storey": 3.86, "band": 1.25, "foot": 9.5, "deep": 0.35, "sunk": 1, "bars": 1, "glass": "#24272c", "bands": "#3a3d41"}},
+      {"is": "block", "of": "metal", "colour": "#26282b", "size": [43.2, 17.5, 59.44], "at": [0, 325, 0]},
+      {"is": "block", "of": "metal", "colour": "#26282b", "size": [59.44, 17.5, 43.2], "at": [0, 325, 0]},
+      {"is": "prism", "of": "stone", "colour": "#d3d1cb", "line": [[-22.58, 29.6], [-22.1, 30.25], [-21.1, 30.25], [-20.62, 29.6]], "foot": -6, "tall": 348.6, "stones": 1.1, "times": {"n": 16, "step": [2.88, 0, 0]}},
+      {"is": "prism", "of": "stone", "colour": "#d3d1cb", "line": [[-22.58, -29.6], [-22.1, -30.25], [-21.1, -30.25], [-20.62, -29.6]], "foot": -6, "tall": 348.6, "stones": 1.1, "times": {"n": 16, "step": [2.88, 0, 0]}},
+      {"is": "prism", "of": "stone", "colour": "#d3d1cb", "line": [[29.6, -22.58], [30.25, -22.1], [30.25, -21.1], [29.6, -20.62]], "foot": -6, "tall": 348.6, "stones": 1.1, "times": {"n": 16, "step": [0, 0, 2.88]}},
+      {"is": "prism", "of": "stone", "colour": "#d3d1cb", "line": [[-29.6, -22.58], [-30.25, -22.1], [-30.25, -21.1], [-29.6, -20.62]], "foot": -6, "tall": 348.6, "stones": 1.1, "times": {"n": 16, "step": [0, 0, 2.88]}},
+      {"is": "block", "of": "stone", "colour": "#d3d1cb", "size": [45.1, 4, 60.7], "at": [0, 342.2, 0], "stones": 1.1},
+      {"is": "block", "of": "stone", "colour": "#d3d1cb", "size": [60.7, 4, 45.1], "at": [0, 342.2, 0], "stones": 1.1},
+      {"is": "block", "of": "concrete", "colour": "#8c8c88", "size": [44, 0.4, 52], "at": [0, 346, 0]},
+      {"is": "block", "of": "metal", "colour": "#94979a", "size": [22, 3.2, 16], "at": [0, 346.2, 0]},
+      {"is": "block", "of": "metal", "colour": "#85888b", "size": [9, 2.2, 6], "at": [13, 346.2, 16]},
+      {"is": "bar", "of": "metal", "colour": "#c9cbcc", "from": [-6, 349, 5], "to": [-6, 362, 5], "wide": 0.35, "sort": "rod"},
+      {"is": "bar", "of": "metal", "colour": "#c9cbcc", "from": [7, 349, -4], "to": [7, 359, -4], "wide": 0.35, "sort": "rod"},
+      {"is": "block", "of": "stone", "colour": "#c9c6bf", "size": [74, 0.5, 72], "at": [0, -0.9, -2], "stones": 1.2}
+    ]}
+  ]
+}

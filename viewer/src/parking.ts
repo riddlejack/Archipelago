@@ -18,7 +18,7 @@ const KERB = 0.12;
 export function parking(roads: Roads, ground: Ground, pick: Pick): Slot[] {
   const look = { ...PLAIN, ...roads.doc.traffic }, rules = { junction: 5, crossing: 5, hydrant: 4, stop: 12, driveway: 1, hill: false, ...look.rules }, out: Slot[] = [];
   const keepOff = new Cells<{ x: number; z: number; r: number }>(32), track = new Cells<[number, number, number, number, number]>(8), steps = new Map<Road, number[]>();
-  for (const [k, x, , z] of roads.doc.things) if (k === 'hydrant' || k === 'stop') keepOff.add(x, z, { x, z, r: k === 'stop' ? rules.stop : rules.hydrant });
+  for (const [k, x, , z] of roads.doc.things) if (k === 'hydrant' || k === 'stop' || k === 'column') keepOff.add(x, z, { x, z, r: k === 'stop' ? rules.stop : k === 'column' ? 0.6 : rules.hydrant });
   for (const [x, z] of roads.doc.drives?.mouths ?? []) keepOff.add(x, z, { x, z, r: 2.6 });
   for (const p of [...roads.lanes, ...roads.turns]) for (let i = 0; i < p.n; i++) {
     const j = Math.min(i, p.n - 2), thin = ('use' in p ? p.use === 'cycle' : p.two) ? 0.6 : 0;
@@ -64,7 +64,7 @@ export function parking(roads: Roads, ground: Ground, pick: Pick): Slot[] {
       }
       if (ok) keepOff.near(x, z, 16, (k) => {
         const f = Math.abs((k.x - x) * p.dx + (k.z - z) * p.dz), h = (-(k.x - x) * p.dz + (k.z - z) * p.dx) * sign;
-        if (h > -1 && h < 8 && f < half + k.r) ok = false;
+        if (h > (k.r < 1 ? -2 : -1) && h < 8 && f < half + k.r) ok = false; // a column may stand out in the parking lane
       });
       // a bay has a kerb: where another carriageway goes on beside it there is none
       if (ok) { const o = roads.beside(p.x - p.dz * (edge + 1) * sign, p.z + p.dx * (edge + 1) * sign, 12); if (o && o.road !== r && o.road.rank > 0 && o.d < o.road.w / 2 - 0.4 && Math.abs(roads.level(o.road, o.s) - roads.level(r, m)) < 2.5) ok = false; }
@@ -76,6 +76,7 @@ export function parking(roads: Roads, ground: Ground, pick: Pick): Slot[] {
         const a = x + fx * u * (len / 2 - 0.3) - fz * v * (wid / 2 - 0.2), b = z + fz * u * (len / 2 - 0.3) + fx * v * (wid / 2 - 0.2);
         if (roads.built.solid(a, b) || (how !== 'half' && ground.classAt(a, b) !== ASPHALT)) ok = false;
       }
+      if (ok && Math.abs(ground.height(x, z) - roads.level(r, m)) > 1.2) ok = false; // the street runs along the top of a wall, and this is the foot of it
       if (ok) track.near(x, z, 6, (t) => {
         // room for whoever drives by
         const ex = t[0] - x, ez = t[1] - z, f = Math.abs(ex * fx + ez * fz), h = Math.abs(-ex * fz + ez * fx), w = Math.hypot(t[2], t[3]) || 1, same = Math.abs(fx * t[2] + fz * t[3]) / w, bend = same > 0.98 ? 1 : 1.32;

@@ -236,4 +236,4 @@ dialog::backdrop { background: #131313a6; }
   dialog { padding: 24px 20px 28px; }
 }
 @media (max-height: 640px) and (min-width: 761px) { .receipt li { padding: 3px 0; } .say + .say { display: none; } :root { --tabs: 92px; } }
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: .01s !important; animation-duration: .01s !important; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation-duration: .01s !important; } }

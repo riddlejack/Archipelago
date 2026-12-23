@@ -12,6 +12,7 @@ type Shop = NonNullable<WorldDoc['buildings']>['shops'][number];
 export const GOODS: Record<string, { full?: true; rack: number }> = {
   grocer: { rack: 1.17 }, clothes: { full: true, rack: 1.12 }, shoes: { rack: 1.02 }, chemist: { rack: 1.05 }, books: { rack: 1.06 }, bakery: { rack: 0.90 },
   jewels: { rack: 0 }, electric: { rack: 1.14 }, bar: { rack: 0 }, hardware: { rack: 1.08 }, fabrics: { rack: 0.96 }, general: { rack: 1.28 }, luggage: { rack: 0.80 },
+  florist: { rack: 1.22 }, butcher: { rack: 0.94 }, toys: { rack: 1.28 },
 };
 
 /** Words in a shop's name, or in what the map calls it, that say what it sells: English, then as it is painted over doors elsewhere. */
@@ -27,12 +28,16 @@ const SELLS: [string, RegExp][] = [
   ['bakery', /baker|boulanger|patisser|pâtisser|panader|panificio|pasticcer|padaria|konditor|bäcker|bagel|donut|doughnut|\bcakes?\b|cupcake|пекарн|булочн|ベーカリー|面包/],
   ['hardware', /hardware|\btools?\b|\bpaints?\b|quincaill|ferrament|ferreter|eisenwaren|baumarkt|electrical|plumb|locksmith|bicycle|ferragens|金物|五金/],
   ['bar', /liquor|\bwines?\b|spirits|\bvins?\b|cave à|vinoteca|enoteca|bodega de vino|\bpub\b|\bbar\b|tavern|brewery|weinhand|酒/],
-  ['grocer', /grocer|market|\bdeli\b|bodega|fruit|vegetable|butcher|fishmonger|pickle|convenience|épicerie|alimenta|frutería|frutta|abarrotes|lebensmittel|mercearia|продукт|八百屋|食品/],
+  ['florist', /florist|\bflowers?\b|\bfleurs?\b|fleuriste|\bfior[ai]|florer[ií]a|floricultura|blumen|цвет|花屋|花店|garden cent/],
+  ['toys', /\btoys?\b|jouets?\b|giocattol|jugueter|spielwaren|spielzeug|brinquedo|игруш|玩具|おもちゃ|model shop|hobby/],
+  ['butcher', /butcher|\bmeats?\b|boucher|charcut|macell|salumer|carnicer|metzger|fleischer|açougue|talho|мяс|肉/],
+  ['grocer', /grocer|market|\bdeli\b|bodega|fruit|vegetable|fishmonger|pickle|convenience|épicerie|alimenta|frutería|frutta|abarrotes|lebensmittel|mercearia|продукт|八百屋|食品/],
   ['clothes', /cloth|fashion|boutique|apparel|\bwear|hosiery|tailor|dress|menswear|\bmode\b|moda\b|\bropa\b|abbigliamento|vestid|bekleidung|одежд|服/],
-  ['general', /gift|souvenir|\btoys?\b|antique|furniture|\blamps?\b|\bhome\b|houseware|variety|bazar|novelt|regalos|geschenk|cadeaux|flea|thrift/],
+  ['general', /gift|souvenir|antique|furniture|\blamps?\b|\bhome\b|houseware|variety|bazar|novelt|regalos|geschenk|cadeaux|flea|thrift/],
 ];
 /** and what one of each kind (facades.py, SHOP_WORDS) sells whose name says nothing, a few so many to one */
-const USUAL: string[][] = [[], ['bakery'], ['bar'], ['grocer'], ['clothes', 'clothes', 'clothes', 'clothes', 'fabrics', 'shoes'], ['chemist', '', ''], ['chemist', '', ''], ['books', 'hardware', 'general', 'shoes', 'general', 'fabrics', 'luggage', 'clothes', 'jewels', 'electric'], []];
+const USUAL: string[][] = [[], ['bakery'], ['bar'], ['grocer', 'grocer', 'grocer', 'butcher'], ['clothes', 'clothes', 'clothes', 'clothes', 'fabrics', 'shoes'], ['chemist', '', ''], ['chemist', '', ''],
+  ['books', 'hardware', 'general', 'shoes', 'general', 'fabrics', 'luggage', 'clothes', 'jewels', 'electric', 'florist', 'toys'], []];
 /** ... and one whose name is on the map, but says nothing to these tables: what it may well be, and nothing that would look a mistake */
 const NAMED: string[][] = [[], ['bakery'], ['bar'], ['grocer'], ['clothes'], ['chemist', ''], [''], ['general', 'general', 'clothes'], []];
 
@@ -57,9 +62,10 @@ export function sells(shop: Shop, nth: number): string {
 }
 
 export interface Goods {
-  /** two layers for each kind there is: its front row, its outline in alpha; and its wall, alpha 1 at the front of the shelves and 0 half a metre behind */
+  /** two layers for each kind there is: its front row, its outline in alpha; and its wall, alpha 1 at the front of the shelves and 0 half a metre behind.
+   *  After them a second front row for each kind of which there are two shops or more. */
   sheet: THREE.DataArrayTexture;
-  /** the pair of layers a shop has, counted from 1, 0 for none; how high its racks are, below zero where it shows figures; and whether goods stand in its window */
+  /** the layer of its shelves, counted from 1, 0 for none; how high its racks are, below zero where it shows figures; and the layer of what stands in its window, from 1 too */
   of(shop: Shop, nth: number): [number, number, number];
 }
 
@@ -68,7 +74,15 @@ export function goodsFor(shops: Shop[], year: number): Goods | null {
   // (flat screens and telephones to touch would be wrong in an old street)
   const what = shops.map(sells).map((k) => (k === 'electric' && year < 2008 ? 'general' : k)), kinds = Object.keys(GOODS).filter((k) => what.includes(k));
   if (!kinds.length) return null;
-  const each = GOODS_W * GOODS_H * 8, data = new Uint8Array(each * kinds.length), t = new THREE.DataArrayTexture(data, GOODS_W, GOODS_H, kinds.length * 2);
+  // a café shows its cakes more often than not, a bar its bottles now and then; every other shop its goods. Of two alike every other one has the second row
+  const seen: Record<string, number> = {}, turn = shops.map((s, i) => {
+    const k = what[i], share = s.k === 1 ? 0.7 : s.k === 2 ? 0.45 : 1;
+    if (!GOODS[k] || lot(`${s.n}${s.c}${i}window`) >= share) return -1;
+    seen[k] = (seen[k] ?? -1) + 1;
+    return seen[k] % 2;
+  });
+  const again = kinds.filter((k) => seen[k] > 0), one = GOODS_W * GOODS_H * 4, layers = kinds.length * 2 + again.length;
+  const data = new Uint8Array(one * layers), t = new THREE.DataArrayTexture(data, GOODS_W, GOODS_H, layers);
   t.wrapS = THREE.RepeatWrapping;
   t.wrapT = THREE.ClampToEdgeWrapping;
   t.magFilter = THREE.LinearFilter;
@@ -76,20 +90,20 @@ export function goodsFor(shops: Shop[], year: number): Goods | null {
   t.generateMipmaps = true;
   t.anisotropy = 4;
   const src = new Source(''); // (they lie beside the page, not in the world's folder)
-  later(Promise.all(kinds.map(async (k, i) => {
-    const image = await src.bitmap(`goods/${k}.webp`).catch(() => null);
+  const bring = async (name: string, layer: number, many: number) => {
+    const image = await src.bitmap(`goods/${name}.webp`).catch(() => null);
     // (without its picture a shop has bare shelves)
-    if (image) data.set(await aside('goodsPixels', { image }, [image]), i * each);
-    else for (let q = i * each; q < (i + 1) * each; q += 4) data.set([150, 143, 130, 0], q);
-  })).then(() => { t.needsUpdate = true; }));
+    if (image) data.set(await aside('goodsPixels', { image }, [image]), layer * one);
+    else for (let q = layer * one; q < (layer + many) * one; q += 4) data.set([150, 143, 130, 0], q);
+  };
+  later(Promise.all([...kinds.map((k, i) => bring(k, i * 2, 2)), ...again.map((k, i) => bring(`${k}-2`, kinds.length * 2 + i, 1))]).then(() => { t.needsUpdate = true; }));
   return {
     sheet: t,
-    of(shop, nth) {
+    of(_, nth) {
       const k = what[nth], g = GOODS[k];
       if (!g) return [0, 0, 0];
-      // a café shows its cakes more often than not, a bar its bottles now and then; every other shop its goods
-      const share = shop.k === 1 ? 0.7 : shop.k === 2 ? 0.45 : 1;
-      return [kinds.indexOf(k) + 1, g.full ? -g.rack : g.rack, lot(`${shop.n}${shop.c}${nth}window`) < share ? 1 : 0];
+      const i = kinds.indexOf(k) * 2;
+      return [i + 2, g.full ? -g.rack : g.rack, turn[nth] < 0 ? 0 : turn[nth] ? kinds.length * 2 + again.indexOf(k) + 1 : i + 1];
     },
   };
 }
