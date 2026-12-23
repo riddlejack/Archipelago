@@ -253,7 +253,8 @@ export class Rocks {
     if (c === ROCK || c === GRAVEL || c === SOIL || c === SCRUB || c === GRASS || c === FOREST || c === SAND || c === SNOW || c === BED) much = c === SAND ? fell * smooth(0.35, 0.9, fell) * 0.5 : fell * (c === FOREST || c === GRASS ? 0.6 : 1);
     if (c === SAND && salt < 9) much *= 0.02 + 0.4 * smooth(0.88, 1, fell); // the sea clears a beach, or buries what fell on it, but for the foot of the cliff
     const byFall = much;
-    if (slope < 1.5) {
+    // nothing breaks through a wall, whose own rock stands before the ground here
+    if (slope < 1.1 && Math.max(g.slope(x + 2.5, z), g.slope(x - 2.5, z), g.slope(x, z + 2.5), g.slope(x, z - 2.5)) < 1.6) {
       // country rock shows in clusters: a ledge here, clean ground there
       const own = c === ROCK ? this.bare[0] : c === SCRUB ? this.bare[1] : c === GRASS ? this.bare[2] : c === FOREST ? this.bare[3] : 0;
       const d = drifts(x / 27, z / 27, 5) * 0.6 + drifts(x / 9, z / 9, 9) * 0.4;

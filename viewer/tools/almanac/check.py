@@ -3,8 +3,10 @@
 guessed from what lies round it, and held against what was counted there.
 
   python viewer/tools/almanac/check.py SCRATCH [tune]
+  python viewer/tools/almanac/check.py SCRATCH loud
 
 `right`: how often a thing drawn there is what was called likeliest. `alike`: how much of the two mixes is the same, 1 for all of it.
+What was counted there leans to the odd (almanac.LOUD, which `loud` measures), and the guess here is made without mending that.
 Beside it stand what one mix for the whole world and one for each land would have scored.
 """
 import sys
@@ -25,7 +27,35 @@ def score(P, T):
     return float(w @ q[np.arange(len(q)), P.argmax(-1)]), float(w @ np.minimum(P, q).sum(-1)), float(-w @ (q * np.log(np.maximum(P, 1e-4))).sum(-1))
 
 
+def loud(scratch: Path):
+    """How many times more often than its share each choice is told where hardly anything is, against where nearly all is."""
+    import pyarrow.parquet as pq
+    from overture import cells, codes
+    land = grid.lands()[0].ravel()
+    of = {"facade_material": ("wall", al.OF_WALL), "roof_material": ("roof", al.OF_ROOF), "roof_shape": ("roof_shape", al.OF_SHAPE)}
+    got = {c: [] for c in of}
+    for p in sorted((scratch / "buildings").glob("*.parquet")):
+        if not p.stat().st_size:
+            continue
+        t = pq.read_table(p, columns=["lat", "lon", *of])
+        box = np.floor(t["lat"].to_numpy() * 100).astype(np.int64) * 40000 + np.floor(t["lon"].to_numpy() * 100).astype(np.int64)
+        for c, (_, words) in of.items():
+            v = codes(t, c, lambda s: words.get(s, -1))
+            got[c].append(np.stack([box, land[cells(t)], v])[:, v >= 0])
+    for c, (name, _) in of.items():
+        (box, where, v), choices = np.concatenate(got[c], 1), al.TABLES[name][1]
+        _, i, n = np.unique(box, return_inverse=True, return_counts=True)
+        # each hundredth of a degree has one vote
+        vote = lambda m: np.bincount(where[m] * len(choices) + v[m], 1 / n[i][m], (land.max() + 1) * len(choices)).reshape(-1, len(choices))
+        thin, thick = vote(n[i] <= 5), vote(n[i] >= 100)
+        weigh = np.sqrt(np.minimum(thin.sum(1), 5 * thick.sum(1))) * (thin.sum(1) >= 30) * (thick.sum(1) >= 5)
+        a, b = (weigh @ (x / np.maximum(x.sum(1, keepdims=True), 1e-9)) / weigh.sum() for x in (thin, thick))
+        print(name, f"({(weigh > 0).sum()} lands)", ", ".join(f"{q} {x / max(y, 1e-4):.1f}" for q, x, y in zip(choices, a, b)))
+
+
 def main():
+    if sys.argv[2:] == ["loud"]:
+        return loud(Path(sys.argv[1]))
     land, _ = grid.lands()
     scratch, tune = Path(sys.argv[1]), len(sys.argv) > 2
     print(f"{'':34}{'cells':>7}   the world      its land       the almanac")

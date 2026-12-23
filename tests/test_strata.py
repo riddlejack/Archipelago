@@ -60,7 +60,7 @@ def test_beds_keep_their_height_and_a_wall_that_was_seen_is_itself(tmp_path):
     # the viewer reads the picture at the wall's own place and finds that very wall
     x, high = np.linspace(-30, 30, 1500), np.full(1500, 12.0)
     n = np.ones(1500)
-    seen = strata.sample(s, s["rgb"][..., 0], x, high, -60 * n, 0 * n, n)
+    seen = strata.sample(s, lambda q: q["rgb"][..., 0], x, high, -60 * n, 0 * n, n)
     truth = _picture(32, 90, .1)[120][np.floor((x + 45) / .1).astype(int), 0]
     like = lambda q: np.corrcoef(np.log(seen), np.log(q))[0, 1]
     assert like(truth) > .6 and abs(like(np.roll(truth, 200))) < .3
