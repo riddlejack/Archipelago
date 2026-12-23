@@ -790,6 +790,50 @@ def _run_open(m, G, cell, head, keep):
     return out
 
 
+def cut_banks(w) -> None:
+    """The bank a river eats into, as it stands: a sheer step of bare earth under the turf, as high as roots can hold, a low bank from top to bottom,
+    and under it what has come down, as steep as it will lie. A laser that saw it a metre at a time has rounded the step into a mound. Only the near
+    ring, where one can walk up to it."""
+    g, both, bank, lev = w.grids[0], _open_water(w, 0), w.data.get("bank", {}).get(0), w.data["water_level"][0]
+    if both is None or bank is None or w.data["water_flow"][0] is None or g.cell > 2:
+        return
+    # (up a slope one stands in a wood, on a lawn or in a town: those are not eaten into)
+    fx, fz = w.data["water_flow"][0]
+    run = both & (np.hypot(fx, fz) > 0)
+    if run.sum() < 40:
+        return
+    far = lambda m: max(3, int(m / g.cell) | 1)
+    dist, (i, j) = ndimage.distance_transform_edt(~run, return_indices=True)
+    dist *= g.cell
+    h = w.ground[0]
+    over = np.where(both, 0, h - lev[i, j])
+    T = ndimage.gaussian_filter(ndimage.maximum_filter(np.where(dist < 40, over, 0), far(31)), 3 / g.cell)
+    beyond = ndimage.maximum_filter(over, far(61))
+    gy, gx = np.gradient(ndimage.gaussian_filter(over, .7 / g.cell), g.cell)
+    lean = ndimage.gaussian_filter(ndimage.maximum_filter(np.where(both, 0, np.hypot(gx, gy)), far(9)), 2 / g.cell)
+    ramp = lambda v, a, b: np.clip((v - a) / (b - a), 0, 1)
+    k = ramp(T, 1.0, 1.6) * ramp(T, 17, 13) * ramp(lean, .42, .6) * ramp(beyond / np.maximum(T, .1), 2.0, 1.5) * ramp(dist, 2.6 * T + 7, 2 * T + 3)
+    k *= ndimage.uniform_filter(bank.astype(np.float32), far(5)) * ~both
+    made = np.isin(w.data["covers"][0], (40, 50)) if w.data["covers"][0] is not None else np.zeros_like(both)
+    if w.data.get("embanked") and w.data["embanked"][0] is not None:
+        made |= w.data["embanked"][0] > 0
+    k *= 1 - np.clip(ndimage.uniform_filter(made.astype(np.float32), far(7)) * 3, 0, 1)
+    if (k > .3).sum() * g.cell ** 2 < 25:
+        return
+    rng = np.random.default_rng(int(abs(w.place.get("lat", 0)) * 1e4) if hasattr(w, "place") else 5)
+    # where it last came down, a few metres at a time, is not the same height all along
+    rough = sum(a * (v := ndimage.gaussian_filter(rng.standard_normal(h.shape), m / g.cell)) / v.std() for a, m in ((.06, 1.3), (.07, 4)))
+    T = np.maximum(T, .1)
+    step = np.minimum(.75 * T, 2.4) * np.clip(1 + 4 * rough, .5, 1.5)
+    q, lip = over / T, 1 - .6 * step / T
+    half = np.clip(.65 * np.maximum(g.cell, .8) * lean / T, .02, .2)  # a cell or two from its foot to its lip
+    face = ramp(q, lip - half, lip + half)
+    face = face * face * (3 - 2 * face)
+    now = T * (np.minimum(q / lip, 1) * (1 - step / T) * (1 - face) + face * np.maximum(q, .97))
+    w.ground[0] = np.where(both, h, h + (now - over) * k).astype(h.dtype)
+    w.data["bank_cut"] = k * (abs(now - over) > .15) > .3
+
+
 def banks(w, r: int, k: np.ndarray) -> np.ndarray:
     """What running water and the sea leave beside them: bare bars and shingle where the photograph from above shows no green."""
     if r > 1 or w.data["water_wet"][r] is None or _open_water(w, r) is None:
