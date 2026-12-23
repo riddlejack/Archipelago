@@ -169,6 +169,8 @@ export class App {
     if (this.q.get('hollow') !== 'off') this.hollow = new Hollow();
     this.finish = makeFinish(p, this.camera, { reach: [0.2, 60], local: 0.24, middle: 0.55, sunLuminance: 1.3, hollow: this.hollow });
     this.rain = new Rain(p, this.renderer, this.camera, this.sky, this.terrain, this.street, doc.rings[0]);
+    this.street.hard = () => this.rain.falling.value;
+    this.street.awnings = (x, z, r, each) => this.trimmings.awnings(x, z, r, each);
     this.photo = new PhotoLayer(this.src);
     this.photo.sun.value = this.sunAt(doc.photos[0]).alt;
     this.shutter = new Shutter(p.getTextureNode('output'));
