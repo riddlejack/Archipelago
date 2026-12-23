@@ -66,3 +66,25 @@ def test_shops_and_the_first_landing_are_words():
     w.data.update(footprint_keys=["1d38e925-aa"], footprints=[(shapely.box(0, 0, 8, 20), 17.0, True)])
     assert houses.tell(w, [{"house": "1d38e925", "shops": {"south": ["pharmacy", ["bar", "MAX FISH"]]}, "landing": 0}]) == []
     assert houses.tell(w, [{"house": "1d38e925", "shops": ["rocket yard"]}])  # a trade nobody knows is said back
+
+
+def test_boards_hang_on_the_fronts_of_bright_places_only():
+    from photocopy import geo, screens
+
+    class Here(W):
+        def __init__(self, lat, lon):
+            super().__init__()
+            self.frame = geo.Frame(lat, lon)
+
+    def street(w):
+        jobs = [buildings.Job(shapely.box(x, z, x + 28, z + 30), 0, 0, 50.0, 0, None, None, fa.FAMILIES["tenement"], x + z, True, {}) for x in range(-120, 121, 30) for z in (-45, 15)]
+        return screens.hang(w, jobs)
+    assert street(Here(48.0, 2.0)) == []
+    made = street(Here(40.7577, -73.9857))
+    assert len(made) > 20
+    for x, y, z, dx, dz, wide, high, shape, lit, seed in made:
+        assert abs(dx * dx + dz * dz - 1) < 1e-6 and y - high / 2 > 3 and wide / high < 6
+        if shape < screens.BLADE:  # it faces the street between the two rows, or an end of them
+            n = np.array([-dz, dx])
+            assert not any(shapely.box(a, b, a + 28, b + 30).contains(shapely.Point(*(np.array([x, z]) + n * 3))) for a in range(-120, 121, 30) for b in (-45, 15))
+    assert not list(screens.spots(40.7577, -73.9857, geo.Frame(40.7577, -73.9857), 1890))

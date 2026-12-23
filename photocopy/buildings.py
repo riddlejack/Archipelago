@@ -1298,6 +1298,8 @@ def raise_all(w, log) -> None:
         for i, e in zip(close, _surroundings(w, [(jobs[i].poly, jobs[i].ground + jobs[i].height) for i in close])):
             jobs[i].edges = e
     shops = _shops(w, jobs, close)
+    from . import screens
+    w.data["screens"] = screens.hang(w, jobs, year)
     log(f"raising {len(jobs)} buildings ({where})")
     mesh = assemble(jobs, keys)
     if mesh:

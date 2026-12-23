@@ -341,5 +341,7 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
     doc["credits"] = [dict(name=n, url=u) for n, u in w.credits.values()]
     (W.out / "world.json").write_text(json.dumps(doc, separators=(",", ":"), ensure_ascii=False))
     W.bytes += (W.out / "world.json").stat().st_size
+    if w.data.get("screens"):
+        doc["screens"] = [[round(float(v), 2) for v in q] for q in w.data["screens"]]
     doc["bytes"] = W.bytes
     return doc
