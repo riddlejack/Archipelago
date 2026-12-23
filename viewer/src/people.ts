@@ -456,8 +456,8 @@ export class People {
       const plain = this.shades.length > 3 && Math.hypot(p.x - e.x, p.z - e.z) > CAST_WELL * zoom;
       this.shades.forEach((s, i) => { if ((i === 3 ? plain && on & 1 : !(plain && i === 0) && on & (1 << i)) && s.n < s.a.length / 4) this.put(s, s.n++, p, time, inside); });
     };
-    // of more than can be drawn at their best, the nearest are; and a face counts for more than the back of a head
-    const rank = (p: PersonAt, d: number): number => { const to = (Math.sin(p.yaw) * (e.x - p.x) + Math.cos(p.yaw) * (e.z - p.z)) / (d || 1); return d < 2.5 ? d : d * (to > 0.15 ? 0.6 : 1.1); };
+    // of more than can be drawn at their best, the nearest are; and a face, or whoever stands up among those who sit, counts for more than the back of a head
+    const rank = (p: PersonAt, d: number): number => { const to = (Math.sin(p.yaw) * (e.x - p.x) + Math.cos(p.yaw) * (e.z - p.z)) / (d || 1); return d < 2.5 ? d : d * (to > 0.15 ? 0.6 : p.thick && !p.act?.startsWith('sit') ? 0.65 : 1.1); };
     const close = this.close;
     close.length = 0;
     for (const p of this.list) { const d = Math.hypot(p.x - e.x, p.y + 0.9 - e.y, p.z - e.z); this.ball.center.set(p.x, p.y + 0.9, p.z); if (d < REACH[0] * zoom && this.frustum.intersectsSphere(this.ball)) close.push(rank(p, d)); }

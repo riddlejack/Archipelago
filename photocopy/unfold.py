@@ -709,6 +709,7 @@ def as_they_were(u: dict, trees: np.ndarray, lost: np.ndarray, reach: float = 25
     known = np.isfinite(tops).all(0)
     top = np.where(known, np.median(np.nan_to_num(tops, nan=1), 0), 1)
     told = known & (top < .97)
+    fair = _before(u, T)  # with the river behind all of it a tree is seen whole, tall or low; deeper in the wood only one that overtops the rest shows
     # what is told of some goes for the stand they are of
     if told.any():
         from scipy.spatial import cKDTree
@@ -722,6 +723,14 @@ def as_they_were(u: dict, trees: np.ndarray, lost: np.ndarray, reach: float = 25
         trust = np.clip(sum_ / 3, 0, 1)
         whole = float(np.median(top[told & plain])) if (told & plain).sum() > 30 else 1.0  # too far from those, the woods as a whole
         guess = whole + (round_ - whole) * trust
+        fair &= plain & (top > .2)  # (lower than that it had not come up yet)
+        if fair.sum() > 30:
+            near, n = cKDTree(T[fair][:, [0, 2]]).query(T[:, [0, 2]], 60 if fair.sum() >= 60 else 30)
+            k = np.exp(-(near / 260) ** 2) + 1e-3
+            v = top[fair][n]  # how tall a wood looks is up to its taller ones: four in five stand no higher
+            order = np.argsort(v, 1)
+            v, k = np.take_along_axis(v, order, 1), np.take_along_axis(k, order, 1)
+            guess = np.take_along_axis(v, (np.cumsum(k, 1) >= .8 * k.sum(1, keepdims=True)).argmax(1)[:, None], 1)[:, 0]
         top = np.where(told, top, np.minimum(top, np.maximum(guess, .3)))
     share[far] = np.clip(top, 0, 1)
     if image is not None:  # where today's trees stand on what was open then, a few saplings are all there was
@@ -747,6 +756,19 @@ def as_they_were(u: dict, trees: np.ndarray, lost: np.ndarray, reach: float = 25
     lost[far] = np.where(known | (away[far] > 60), none[far], lost[far])  # small, not gone
     share[none] = 1
     return share, lost
+
+
+def _before(u: dict, T: np.ndarray) -> np.ndarray:
+    """Which trees of at least 6 m have the river behind them from a quarter of their height up."""
+    out, bed = np.zeros(len(T), bool), u.get("bed")
+    if bed is None or not len(T):
+        return out
+    c = u["camera"].scaled(bed.shape[1])
+    up = np.linspace(.25, 1, 8)
+    px, d = c.project(np.stack([np.repeat(T[:, :1], 8, 1), T[:, 1:2] + up * T[:, 3:4], np.repeat(T[:, 2:3], 8, 1)], -1).reshape(-1, 3))
+    x, y = np.clip(px, 0, (bed.shape[1] - 1, bed.shape[0] - 1)).astype(int).T
+    on = (d > 1) & (px >= 0).all(1) & (px[:, 0] < bed.shape[1]) & (px[:, 1] < bed.shape[0]) & bed[y, x]
+    return on.reshape(-1, 8).all(1) & (T[:, 3] > 6)
 
 
 def as_they_stood(u: dict, world, trees: np.ndarray, image: np.ndarray, reach: float = 2500.0) -> np.ndarray:
