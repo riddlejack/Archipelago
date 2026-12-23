@@ -168,9 +168,10 @@ export class Clouds {
     return vec3(q.xy.div(max(q.w, 1e-3)), select(q.w.greaterThan(1e-3), 1, 0));
   }
 
-  /** The picture's own coordinates for a place in or past the photo: past its edges it goes on mirrored, stretched and askew, so that nobody sees the mirror. */
+  /** The picture's own coordinates for a place in or past the photo. A little past its edges what stands at the edge is drawn out, until made-up cloud
+   *  has taken over; at dusk, when none can, the picture goes on mirrored, stretched and askew, so that nobody sees the mirror. */
   private past(at: N): N {
-    const e = max(abs(at).sub(1), 0).toVar(), q = at.sub(sign(at).mul(e.mul(mix(float(1.6), float(1.12), this.wide)))).add(vec2(e.y.mul(0.5), e.x.mul(0.35)).mul(this.wide.oneMinus())).toVar();
+    const e = max(abs(at).sub(1), 0).toVar(), q = at.sub(sign(at).mul(e.mul(mix(float(1.1), float(1.12), this.wide)))).toVar();
     const back = oneMinus(abs(oneMinus(abs(q)))).mul(sign(q));
     return vec2(back.x.mul(0.5).add(0.5), float(0.5).sub(back.y.mul(0.5)));
   }
@@ -178,9 +179,9 @@ export class Clouds {
   /** What the photo saw there: how much cloud, how bright, how sure. */
   private saw(p: N, h: N): N {
     const at = this.onto(p, h).toVar();
-    // past its edges the picture goes on mirrored while it fades, so there is no seam where the photo ends; and soon, or a cloud and its mirror meet like the two sides of a roof
+    // past its edges the picture goes on mirrored while it fades, so there is no seam where the photo ends
     const rim = max(abs(at.x), abs(at.y)), s = this.photo.sample(this.past(at.xy)).level(0).toVar();
-    return vec3(s.r, s.b, s.g.mul(smoothstep(mix(float(1.2), float(1.7), this.wide), 1, rim)).mul(at.z).mul(this.has));
+    return vec3(s.r, s.b, s.g.mul(smoothstep(mix(float(1.18), float(1.7), this.wide), 1, rim)).mul(at.z).mul(this.has));
   }
 
   /** The heap a place belongs to, before anything has bitten into it: its shape from the ground plan and the height alone. */
