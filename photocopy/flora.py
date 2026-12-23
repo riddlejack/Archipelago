@@ -246,8 +246,11 @@ SHORE = {"aucoast", "tasmania", "nzsouth", "nznorth", "nztussock", "patagonia", 
 def climate(lat: float, lon: float, elev: float, shares: dict) -> str:
     """One word for what could grow here, for the parts that need no more: animals and loose rock. From the ecoregion, the height
     and what the satellite says covers the land."""
-    top = next(iter(zones(at(lat, lon), elev)), "sahara")
+    z = zones(at(lat, lon), elev)
+    top = next(iter(z), "sahara")
     kind = floras()[top].kind
+    if z.get("patagonia", 0) > .5 and shares.get("scrub", 0) + shares.get("grass", 0) > .4:  # the open side of the beechwoods
+        return "steppe"
     if kind == "steppe" and shares.get("bare", 0) > .6:
         return "desert"
     if kind == "heath" and shares.get("scrub", 0) + shares.get("grass", 0) < .5:
@@ -350,7 +353,8 @@ def choose(p: Place, elev: float, season: int, there: dict, water: dict | None =
     pool = likely(p, elev, season, there, water, seen)
     brush = [t for t in pool if not t[2].flowers]
     dry, wet = [t for t in brush if not t[2].known.get("fed") and "wet" not in t[2].known], [t for t in brush if "wet" in t[2].known]
-    got = _pick(dry, bushes - bool(wet), there, 3) + [q for _, _, q in wet[:1]]
+    wet = [q for w, _, q in wet[:1] if w > .35]
+    got = _pick(dry, bushes - len(wet), there, 3) + wet
     return got + [q for _, _, q in brush if q.known.get("fed")][:1], _pick([t for t in pool if t[2].flowers], flowers, there, 2)
 
 

@@ -343,7 +343,7 @@ smoke bush | Cotinus coggygria | shrub | #5d7446 | 1-2.6 | 1 | S.07 R.03 F.02 | 
 Cornelian cherry | Cornus mas | shrub | #4f6b30 | 1.4-3.2 | .8 | F.03 S.03 | balkans:.7 caucasus:.5 transcauc:.4 | bloom=#d4bb35@2-4 aut=#964a34 bare e=0-1300
 
 # ---- round the Mediterranean, the Canaries
-mastic | Pistacia lentiscus | sclero | #41562a | .6-2.0 | 1.1 | S.15 R.10 F.05 T.03 G.014 A.02 | medwest! aegean! iberia:.7 levant:.7 espart:.6 argania:.4 | e=0-700 slope=62
+mastic | Pistacia lentiscus | sclero | #41562a | .6-2.0 | 1.1 | S.15 R.10 F.05 T.03 G.014 A.02 | medwest:1.3! aegean:1.2! iberia:.7 levant:.7 espart:.6 argania:.4 | e=0-700 slope=62
 kermes oak | Quercus coccifera | sclero | #42532e | .6-1.8 | 1 | S.12 R.08 F.03 G.004 | aegean! medwest:.7 espart:.8 iberia:.4 | e=0-1200 slope=62
 wild olive | Olea europaea sylvestris | sclero | #5f6e50 | .8-2.6 | .9 | S.05 R.05 F.01 G.004 | medwest! aegean:.5 iberia:.7 espart:.3 argania:.3 | e=0-600 slope=62
 rosemary | Salvia rosmarinus | lavender | #55624c | .5-1.3 | .9 | S.18 R.12 T.05 F.03 | medwest! espart! iberia:.5 | bloom=#9aa3cf@1-5 e=0-1000 slope=60
@@ -353,7 +353,7 @@ gum rockrose | Cistus ladanifer | shrub | #45562f | .8-2.2 | .8 | S.28 F.08 R.05
 Cretan rockrose | Cistus creticus | shrub | #5d6b48 | .3-.9 | 1.1 | S.18 R.08 F.06 T.05 | aegean! levant medwest:.2 | bloom=#bd6aa2@3-6 e=0-1000 slope=58
 tree heath | Erica arborea | broom | #45582f | .9-2.6 | .9 | S.09 F.05 | medwest:.8 iberia:.4 laurel! canary:.4 aegean:.3 cantabria:.4 | bloom=#dcdad2@2-5 e=0-1700
 strawberry tree | Arbutus unedo | sclero | #3d5729 | 1.2-3.2 | .8 | S.04 F.04 | medwest iberia:.7 aegean:.3 cantabria:.3 celtic:.03 | e=0-900
-Mauritanian grass (càrritx) | Ampelodesmos mauritanicus | tussock | #6d7a42 | .8-1.7 | .9 | S.18 R.08 G.03 F.05 T.05 | medwest! | dry=#94875a slope=62 e=0-1000
+Mauritanian grass (càrritx) | Ampelodesmos mauritanicus | tussock | #6d7a42 | .8-1.7 | .9 | S.18 R.08 G.03 F.05 T.05 | medwest:1.3! | dry=#94875a slope=62 e=0-1000
 Mediterranean fan palm | Chamaerops humilis | fanpalm | #64794f | .5-1.5 | 1 | R.05 S.07 F.02 | medwest! espart! iberia:.5 argania:.6 | e=0-700 slope=64 lat=34..44
 Balearic St John's wort | Hypericum balearicum | shrub | #4b6330 | .4-1.2 | .9 | S.05 R.06 F.03 | medwest! | bloom=#dcaa1c@4-8 e=0-1200 slope=64 lat=38.5..40.2 lon=1.1..4.4
 tree spurge | Euphorbia dendroides | cushion | #6a8440 | .5-1.6 | 1 | R.09 S.07 | medwest! aegean:.5 | bloom=#c0bc3a@2-5 dry=#9a5a38 e=0-600 slope=66
@@ -431,7 +431,7 @@ pheasant's eye | Adonis vernalis | disc | #e2bc1a | .12-.35 | 1 | G.16 S.05 | po
 steppe peony | Paeonia tenuifolia | poppy | #a81f2c | .2-.4 | 1 | G.08 S.05 | pontic:.6 transcauc:.3 | m=5-5 size=.08 eye=#d0a828
 blue flax | Linum perenne | disc | #7f96dc | .3-.6 | 1 | G.15 | pontic tianshan:.5 europe:.05 mongolia:.3 | m=5-7 size=.028
 Siberian statice | Limonium gmelinii | umbel | #8f82b8 | .3-.7 | 1 | G.05 T.08 | pontic turan:.6 transcauc:.4 | m=7-9 size=.09
-white saxaul | Haloxylon persicum | broom | #7a805f | 1-3 | 1 | A.030 S.03 T.01 | turan! | 
+white saxaul | Haloxylon persicum | broom | #7a805f | 1-3 | 1 | A.030 S.03 T.01 | turan! | lon=48..100
 sand acacia | Ammodendron conollyi | broom | #8d9785 | 1-2.6 | .9 | A.012 S.01 | turan:.5 | bloom=#6a4a90@4-5
 calligonum | Calligonum caput-medusae | broom | #6f7648 | .8-2.2 | 1 | A.030 S.02 | turan gobi:.4 arabia:.1 | bloom=#c07a6a@4-6 bare
 white wormwood | Artemisia herba-alba | cushion | #868b7a | .15-.4 | 1 | S.30 T.20 G.12 R.06 V.03 | northsahara! levant:.6 espart:.4 argania:.3 turan:.8 anatolia:.8 medmont:.4 arabia:.3 | 
@@ -457,7 +457,7 @@ Siberian dwarf pine | Pinus pumila | krummholz | #42592f | .7-2.2 | 1 | S.22 R.0
 small-leaved peashrub | Caragana microphylla | gorse | #64744a | .4-1.2 | 1 | S.12 G.018 T.05 A.03 | mongolia! gobi:.4 chinanorth:.3 | bloom=#d9b82e@5-6 bare
 Gobi peashrub | Caragana leucophloea | gorse | #6a744c | .4-1.2 | 1 | S.07 T.03 V.03 G.012 | gobi! turan:.15 | bloom=#d9b62e@5-6 bare
 short-leaved anabasis | Anabasis brevifolia | cushion | #6b7a54 | .06-.2 | 1.1 | S.3 T.16 V.12 G.08 | gobi! | aut=#a04a34
-saxaul bush | Haloxylon ammodendron | broom | #6a7a4c | .9-3 | 1 | A.016 S.02 T.008 V.005 | gobi! turan:.8 | 
+saxaul bush | Haloxylon ammodendron | broom | #6a7a4c | .9-3 | 1 | A.016 S.02 T.008 V.005 | gobi! turan:.8 | lon=48..115
 nitre bush | Nitraria sibirica | saltbush | #76836a | .3-1 | 1.2 | T.03 A.03 S.05 | gobi turan:.3 | 
 Siberian ephedra | Ephedra przewalskii | broom | #7a8450 | .3-1 | 1 | S.05 V.04 T.02 A.02 | gobi tibet:.3 | 
 purple steppe onion | Allium polyrhizum | clover | #b390b8 | .1-.25 | 1 | T.12 G.14 S.08 V.05 | gobi! mongolia:.5 | m=6-8 size=.022
@@ -629,7 +629,9 @@ Natal wild banana | Strelitzia nicolai | broad | #4c7634 | 1.6-4 | 1 | F.05 S.05
 large num-num | Carissa macrocarpa | sclero | #41652c | .8-2.4 | 1 | S.12 F.04 A.03 | natal | sea bloom=#dedede@3-9
 African sagewood | Buddleja salviifolia | shrub | #6b7d62 | 1-3 | .9 | S.06 F.03 G.002 | afmont:.5 highveld:.6 natal:.2 | bloom=#b8a0c8@2-4 e=600-3000
 giant lobelia | Lobelia deckenii | spike | #7a86b0/#6c8258 | .8-2.6 | 1 | G.03 S.03 | afalp! | m=1-12 size=.06 lat=-5..5
-giant groundsel | Dendrosenecio keniodendron | yucca | #6f8060 | 1.5-5 | 1 | S.03 G.012 R.01 | afalp! | lat=-5..3 e=3000-4700
+giant groundsel | Dendrosenecio keniodendron | yucca | #6f8060 | 1.5-5 | 1 | S.03 G.012 R.01 | afalp! | lat=-1..1 lon=36.4..38 e=3000-4700
+giant groundsel | Dendrosenecio kilimanjari | yucca | #6f8060 | 1.5-5 | 1 | S.03 G.012 R.01 | afalp! | lat=-4..-2 lon=36..38.5 e=3000-4700
+giant groundsel | Dendrosenecio adnivalis | yucca | #6f8060 | 1.5-5 | 1 | S.03 G.012 R.01 | afalp! | lat=-3..2 lon=28..35 e=3000-4700
 giant heather | Erica arborea | broom | #55664a | .9-3 | 1 | S.18 F.10 G.018 | afalp! afmont:.6 | t=-600..700
 alchemilla scrub | Alchemilla argyrophylla | dwarf | #75857a | .15-.45 | 1.2 | S.7 G.30 | afalp! | 
 moorland everlasting | Helichrysum newii | everlasting | #dcd4c8 | .1-.4 | 1 | G.14 R.12 S.12 V.06 | afalp! | m=1-12 size=.03

@@ -14,7 +14,7 @@ import numpy as np
 import shapely
 from scipy import ndimage
 
-from . import __version__, cliffs, coast, geo, life, net, plants, surface, trees, views, water
+from . import __version__, cliffs, coast, flora, geo, life, net, plants, surface, trees, views, water
 from . import buildings as B
 from .raster import Grid
 from .sources import aurora, canopy, dem, imagery, lidar, overture, weather
@@ -278,6 +278,7 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
     except net.Unavailable as e:
         w.data["weather"] = None
         w.note("sky and wind", "invented", "", "fair weather assumed: " + str(e))
+    w.data["records"] = flora.records(lat, lon, when.month)
     if aurora.latitude(lat, lon) > 45:  # nearer the equator it is hardly ever seen
         try:
             w.data["kp"] = aurora.kp(when)
@@ -403,9 +404,8 @@ def _trees(w: World):
     rng = np.random.default_rng(7)
     g0, g1 = w.grids[0], w.grids[1]
     scans, covers = w.data["scans"], w.data["covers"]
-    land = np.isin(covers[1], (10, 20, 30, 60)) if covers[1] is not None else None
-    wooded = float((covers[1][land] == 10).mean()) if land is not None and land.sum() > 1000 else 0.4
-    fl = trees.flora(w.frame.lat, w.frame.lon, w.origin_elevation, w.place.get("cc"), wooded)
+    here = flora.at(w.frame.lat, w.frame.lon)
+    fl = trees.growing(here, w.origin_elevation)
     foot = [(p, 1) for p, _, _ in w.data.get("footprints", [])]
     built = [surface.rasterize([(p.buffer(0.8 if r == 0 else 0), v) for p, v in foot], g, all_touched=r == 0) > 0 for r, g in enumerate(w.grids[:2])]
     out = []  # x, z, height, crown, kind, and for far ones how far they stand from the next
@@ -435,7 +435,7 @@ def _trees(w: World):
 
     def kinds(T, sat, g, seen):
         dark = None if sat is None else np.clip(1.5 - np.stack([g.sample(sat[..., b], T[:, 0], T[:, 1]) for b in range(3)], -1).sum(-1) / 0.16, 0, 1)
-        up = trees.floras(w.frame.lat, w.frame.lon, w.origin_elevation + w.height(T[:, 0], T[:, 1]), w.place.get("cc"), wooded)
+        up = trees.by_height(here, w.origin_elevation + w.height(T[:, 0], T[:, 1]))
         return trees.species(T, up, watered(T), np.clip(g1.sample(houses, T[:, 0], T[:, 1], 0) * 6, 0, 1), dark, rng, seen)
 
     measured, far = 0, {}
