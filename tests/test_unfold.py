@@ -215,3 +215,13 @@ def test_what_the_frame_saws_through_is_known():
     q[60:90, 240:] = 1 / 90  # a wood far off, that runs out of the frame
     sawn = unfold.by_the_frame(q, q > 0)
     assert sawn[150:190, 10:50].all() and not sawn[:, 140:].any()
+
+
+def test_a_gate_with_one_rail_out_of_the_picture_is_still_whole():
+    from photocopy import unfold
+    q = np.zeros((200, 300), np.float32)
+    q[40:160, 60:72] = q[40:160, 220:232] = q[40:52, 60:232] = 1 / 9  # two posts and a beam
+    q[120:128, 220:] = 1 / 9  # a rail that runs on past the right edge
+    q[150:, 130:134] = q[150:156, 110:150] = 1 / 5  # a thistle with its foot below the picture
+    sawn = unfold.by_the_frame(q, q > 0)
+    assert not sawn[:145, :].any() and sawn[152, 115:145].all()

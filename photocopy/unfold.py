@@ -603,17 +603,22 @@ def gone(u: dict, trees: np.ndarray, surveyed: bool, old: bool = False) -> np.nd
             if old:  # nobody sets a tripod up inside a thicket
                 out[near[beside]] = True
         # a tall one a few steps off fills the frame with a short length of itself, and every point above falls outside: look all the way up it
-        tall = np.flatnonzero(away[near] < 25)
+        tall = np.flatnonzero(away[near] < (60 if old else 25))
         if len(tall):
             t, up = T[tall], np.linspace(0.04, 0.96, 45)
             across = np.stack([-(t[:, 2] - c.z), t[:, 0] - c.x], -1) / np.maximum(away[near[tall]], 0.1)[:, None]
-            for way in (0, -0.6, 0.6):  # its stem, and its boughs to either side
+            for way in (0, -0.6, 0.6, *((-1, 1) if old else ())):  # its stem, and its boughs to either side
                 r = way * t[:, 4]
                 P = np.stack([np.repeat((t[:, 0] + r * across[:, 0])[:, None], 45, 1), t[:, 1:2] + up * t[:, 3:4], np.repeat((t[:, 2] + r * across[:, 1])[:, None], 45, 1)], -1)
                 if way:
-                    P = P[:, 12:]
-                reach, over = (v.reshape(P.shape[:2]).sum(1) for v in seen_through(u, P.reshape(-1, 3)))
+                    P = P[:, 3:]  # (a spruce has boughs down to its foot)
+                into, past_ = (v.reshape(P.shape[:2]) for v in seen_through(u, P.reshape(-1, 3)))
+                reach, over = into.sum(1), past_.sum(1)
                 out[near[tall]] |= (reach >= 4) & (over > 0.75 * reach)
+                if old:  # it may have been there and small, but where the photo has sky and hills behind its upper half it was not yet so tall
+                    rank = np.cumsum(into[:, ::-1], 1)[:, ::-1]  # 1 for the highest point in the frame
+                    upper = into & (rank <= np.maximum(reach, 1)[:, None] * 0.4 + 1)
+                    out[near[tall]] |= (reach >= 4) & ((past_ & upper).sum(1) >= 0.85 * upper.sum(1))
         if not surveyed:  # a tree thrown in by guesswork, where the photo has a real one to stand up
             inside, past = (v.reshape(P.shape[:2])[:, :3] for v in seen_through(u, P.reshape(-1, 3), 0.62))
             out[near] |= (inside.sum(1) >= 2) & (past.sum(1) >= 2)
@@ -737,11 +742,13 @@ def by_the_frame(q: np.ndarray, stands: np.ndarray, far: float = 45.0) -> np.nda
     lab, n = ndimage.label(ndimage.binary_dilation(near & ~leap, iterations=9) & (near | ~stands))  # a thistle's heads belong to it, however thin the stalk
     lab[~near] = 0
     h = 3
-    met = np.zeros(n + 1, int)
-    for side in (lab[:, :h], lab[:, -h:], lab[-h:]):
-        met += np.bincount(side.ravel(), minlength=n + 1)
-    met[0] = 0
-    return ndimage.binary_dilation((met > 6)[lab], iterations=2) & near
+    count = lambda part: np.bincount(part.ravel(), minlength=n + 1)
+    foot = count(lab[-h:]) > 6  # without its foot it hangs, however little is missing
+    # a bush cut down its middle is spoiled; a gate with one brace or a fence running out of the picture is still a gate
+    size, met = np.sqrt(count(lab)), np.maximum(count(lab[:, :h]), count(lab[:, -h:])) / h
+    met = foot | ((met > 2) & (met > 0.4 * size))
+    met[0] = False
+    return ndimage.binary_dilation(met[lab], iterations=2) & near
 
 
 def _grown(q: np.ndarray, stands: np.ndarray, by: int = 3) -> tuple[np.ndarray, np.ndarray]:

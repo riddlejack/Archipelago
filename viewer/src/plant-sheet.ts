@@ -6,7 +6,7 @@ import { mulberry } from './noise';
 
 export const SAGE = 0, SMALL = 1, BROAD = 2, HEATH = 3, FROND = 4, STALK = 5, SOLID = 6, LITTER = 7, BODY = 8, NET = 9, TWIG = 10, BLOT = 11, SAGE2 = 12, PANICLE = 13, HEATHER = 14, BELLS = 15,
   NEEDLE = 16, GORSE = 17, PEAS = 18, BRACKEN = 19, ROUND = 20, NARROW = 21, BROOM = 22, CREO = 23, SWORD = 24, PAD = 25, SPINES = 26, RIB = 27, FAN = 28, PALMATE = 29, PLUME = 30, WOOL = 31,
-  BARK = 32, CORYMB = 33, CANE = 34, ARROW = 35, WHORL = 36, BIGLEAF = 37, PETALS = 38, LANCE = 39, TREFOIL = 40, BRACTS = 41, PINNA = 42, SPIKELET = 43, PEASTEM = 44, HEADS = 45, LAVENDER = 46, TUFT = 47, SPIKES = 48, JOINT = 49, DAISY = 50, LUPINE = 51, RACEME = 52, PADDLE = 53;
+  BARK = 32, CORYMB = 33, CANE = 34, ARROW = 35, WHORL = 36, BIGLEAF = 37, PETALS = 38, LANCE = 39, TREFOIL = 40, BRACTS = 41, PINNA = 42, SPIKELET = 43, PEASTEM = 44, HEADS = 45, LAVENDER = 46, TUFT = 47, SPIKES = 48, JOINT = 49, DAISY = 50, LUPINE = 51, RACEME = 52, PADDLE = 53, PEA = 54;
 
 const COLS = 8, CELL = 256;
 /** rows a corner's v is counted in; the sheet has as many as it needs */
@@ -373,6 +373,15 @@ function draw(g: G, cell: number, r: () => number): void {
           g.fillStyle = grey(v * 0.70); g.beginPath(); g.ellipse(x + s * 6 * q, py + 3 * q, 8.5 * q, 5.4 * q, s * 0.4, 0, 7); g.fill();
         }
       }
+      break;
+    case PEA: // one flower of it, from a little above: a hood folded back, two swollen wings, a pale mark that says where the nectar is
+      g.fillStyle = 'rgb(52,64,46)'; g.beginPath(); g.ellipse(0, -16, 15, 20, 0, 0, 7); g.fill();
+      for (const e of [-1, 1]) { g.fillStyle = grey(118 + r() * 10); g.beginPath(); g.ellipse(e * 24, -176, 34, 62, e * 0.28, 0, 7); g.fill(); g.fillStyle = 'rgba(0,0,0,0.13)'; g.beginPath(); g.ellipse(e * 44, -170, 12, 52, e * 0.34, 0, 7); g.fill(); }
+      g.fillStyle = 'rgba(255,255,255,0.62)'; g.beginPath(); g.ellipse(0, -158, 11, 34, 0, 0, 7); g.fill();
+      for (let i = 0; i < 9; i++) { g.strokeStyle = 'rgba(0,0,0,0.14)'; g.lineWidth = 2; g.beginPath(); g.moveTo((i - 4) * 3, -130); g.quadraticCurveTo((i - 4) * 9, -180, (i - 4) * 12, -226); g.stroke(); }
+      over(0, -92, 46, 0.42);
+      for (const e of [-1, 1]) { g.fillStyle = grey(e < 0 ? 150 : 138); g.beginPath(); g.ellipse(e * 15, -82, 25, 54, e * -0.16, 0, 7); g.fill(); g.fillStyle = 'rgba(255,255,255,0.16)'; g.beginPath(); g.ellipse(e * 14, -98, 11, 26, e * -0.16, 0, 7); g.fill(); }
+      g.fillStyle = 'rgba(0,0,0,0.38)'; g.beginPath(); g.ellipse(0, -80, 3, 46, 0, 0, 7); g.fill();
       break;
     case RACEME: // fireweed: four-petalled flowers held well apart, drooping buds above them, thin pods below
       twig(0, 0, 0, 238, 4, 100);

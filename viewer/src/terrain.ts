@@ -460,11 +460,13 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
       up.assign(normalize(mix(up, b.n, b.on)));
     }
     // and all grass, seen from too far for its tufts, is mottled by what grows in it: here clover, there bents, there last year's
+    // (dry ground keeps the hue it was seen to have)
+    const fresh = smoothstep(0.95, 1.12, seen.g.div(max(seen.r, 0.004))).toVar();
     const grassy = same(float(1)).add(same(float(10)).mul(0.7)).add(same(float(13)).mul(0.4)).min(1).mul(smoothstep(18, 60, dist)).toVar();
     If(grassy.greaterThan(0.01), () => {
       const a = texture(noiseTexture(), p.xz.div(7.7)).rgb, b = texture(noiseTexture(), p.xz.div(31).add(0.3)).rgb, c = texture(noiseTexture(), p.xz.div(1.9).add(0.6)).g;
       col.mulAssign(a.r.sub(0.5).mul(0.5).add(c.sub(0.5).mul(0.6)).add(b.g.sub(0.5).mul(0.4)).mul(grassy).add(1).max(0.4));
-      col.mulAssign(mix(vec3(1), vec3(1.16, 1.02, 0.86), b.r.sub(0.45).mul(2.4).clamp(-0.6, 1).mul(grassy).mul(0.7)));
+      col.mulAssign(mix(vec3(1), vec3(1.16, 1.02, 0.86), b.r.sub(0.45).mul(2.4).clamp(-0.6, 1).mul(grassy).mul(fresh).mul(0.7)));
     });
     // a steep pasture is all steps a foot or two high, trodden level by sheep or slipped so of itself, and between them it is mossy or worn
     const turfy = same(float(1)).add(same(float(10)).mul(0.6)).min(1).mul(smoothstep(0.95, 0.84, n.y)).mul(smoothstep(0.42, 0.6, n.y)).toVar();
@@ -473,7 +475,7 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
       const f = fract(at), tread = smoothstep(0.0, 0.25, f).mul(smoothstep(1.0, 0.6, f)).sub(0.5).mul(fine).mul(smoothstep(0.35, 0.6, n3.b)).mul(turfy).toVar();
       col.mulAssign(tread.mul(0.34).add(1));
       up.assign(normalize(up.add(vec3(0, tread.mul(0.5), 0))));
-      col.assign(mix(col, col.mul(vec3(1.34, 1.02, 0.80)), smoothstep(0.48, 0.66, texture(noiseTexture(), p.xz.add(p.y).div(71)).g.mul(0.6).add(n3.b.mul(0.4))).mul(turfy).mul(0.75)));
+      col.assign(mix(col, col.mul(vec3(1.34, 1.02, 0.80)), smoothstep(0.48, 0.66, texture(noiseTexture(), p.xz.add(p.y).div(71)).g.mul(0.6).add(n3.b.mul(0.4))).mul(turfy).mul(fresh).mul(0.75)));
     });
     const nn = normalize(up.add(vec3(rel.x, 0, rel.y)).add(mix(vec3(1, 0, 0), vec3(0, 0, 1), east).mul(rel.z)).sub(vec3(0, rel.w, 0)).sub(turns));
     pN.assign(nn);
