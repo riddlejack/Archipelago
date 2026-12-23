@@ -253,7 +253,8 @@ def car(kind, year, *, zf, zr, axle, r=.335, tw=.225, half=.92, sill=.19, bonnet
     if not more.pop("bonnet_seam", None):
         hh = more.pop("lamp_u", .62) * s
         gaps.append(("top", [(cz + .06, hw - .09), (cz + .6, hw - .11), (zf - .34, hw - .20), (zf - .13, hh * .66), (zf - .085, 0), (zf - .085, -.2)], .12))
-    patches = [("top", [(cz - .01, -hw + .06), (cz + .13, -hw + .07), (cz + .165, 0), (cz + .13, hw - .07), (cz - .01, hw - .06), (cz + .03, 0)], .02, "plastic", .006)]
+    ec = .06 if shelf > .05 else .11
+    patches = [("top", [(cz - .01, -hw + ec), (cz + .13, -hw + ec + .01), (cz + .165, 0), (cz + .13, hw - ec - .01), (cz - .01, hw - ec), (cz + .03, 0)], .02, "plastic", .006)]
     f = face[0](s, face[1], sill + .065, **(face[2] if len(face) > 2 else {}))
     t = [tail[0](s, tail[1], **(tail[2] if len(tail) > 2 else {}))] if tail else []
     patches.append(("side", [(hind + .5, .05), (front - .46, .05), (front - .46, sill + .04), (hind + .5, sill + .04)], .01, "plastic", 0))
@@ -286,7 +287,8 @@ def car(kind, year, *, zf, zr, axle, r=.335, tw=.225, half=.92, sill=.19, bonnet
         w0, w1 = hw - .22, hw - .15
         screens_b = ("top", [(gz - .035, -w0), (gz - .02, 0), (gz - .035, w0), ((gz + fz) / 2, w0 + .05), (fz + .05, w1), (fz + .01, w1 * .5), (fz, 0), (fz + .01, -w1 * .5), (fz + .05, -w1), ((gz + fz) / 2, -w0 - .05)], .06)
         gaps += [("top", [(fz - .05, hw - .13), (zr + .22, hw - .13), (zr - .1, hw - .15)], .02), ("tail", [(-.1, boot - .37), (.50 * s, boot - .37), (.58 * s, boot - .32), (tail_x * s, boot - .20), (tail_x * s, boot + .06)], .05)]
-    screen_ = [(cz - .06, -hw + .02), (cz, -hw * .55), (cz + .018, 0), (cz, hw * .55), (cz - .06, hw - .02), (cz - (cz - sz) * .34, hw - .085), (sz + .03, hw - .225), (sz + .005, .3), (sz, 0), (sz + .005, -.3), (sz + .03, -hw + .225), (cz - (cz - sz) * .34, -hw + .085)]
+    e = .02 if shelf > .05 else .085  # where the wings run straight up into the pillars it must not run down their sides
+    screen_ = [(cz - .06, -hw + e), (cz, -hw * .55), (cz + .018, 0), (cz, hw * .55), (cz - .06, hw - e), (cz - (cz - sz) * .34, hw - .085), (sz + .03, hw - .225), (sz + .005, .3), (sz, 0), (sz + .005, -.3), (sz + .03, -hw + .225), (cz - (cz - sz) * .34, -hw + .085)]
     # ------------------------------------------------ inside
     hy = hip or sill + .33
     hz = cz - .95
@@ -417,7 +419,7 @@ def _bed(z0, z1, half, floor, rail, wall=.075):
 
 
 def pickup_big():
-    zb, zt = -.95, -2.98  # behind the cab, and at the tailgate
+    zb, zt = -.86, -2.98  # behind the cab, and at the tailgate
     return car("pickup_big", 2018, zf=2.83, zr=-3.05, axle=(1.84, -1.84), r=.405, tw=.275, half=1.015, sill=.36, bonnet=(1.16, 1.27, 1.30), cowl=(1.52, 1.315), screen=(.98, 1.81), peak=(.10, 1.905), glass=((-.62, 1.865), (-.80, 1.40)), boot=1.325,
                belt=((1.2, 1.285), (-.7, 1.30)), face=(face_truck, 1.01, dict(h=.175)), tail=(tail_strip, 1.10, dict(h=.42, u=.90, w=.15)), pillars=(.22, -.72), tuck=(.17, .16), crown=.03, plan=(.10, .16, 6), rplan=(.025, .06, 6), clad=0, tail_x=.86, handle="paint",
                nose=[(.30, 2.62), (.37, 2.76), (.48, 2.83), (.80, 2.82), (1.05, 2.805), (1.13, 2.77), (1.21, 2.68), (1.29, 2.50)], rump=[(.38, -2.98), (.46, -3.04), (.70, -3.05), (1.0, -3.045), (1.25, -3.05), (1.33, -3.04)],
@@ -432,7 +434,7 @@ def pickup():
     zb, zt = -.98, -2.52
     return car("pickup", 2014, zf=2.42, zr=-2.60, axle=(1.55, -1.54), r=.375, tw=.25, half=.92, sill=.33, bonnet=(1.0, 1.11, 1.15), cowl=(1.16, 1.165), screen=(.55, 1.68), peak=(-.15, 1.775), glass=((-.78, 1.735), (-.94, 1.28)), boot=1.17,
                belt=((.9, 1.13), (-.8, 1.155)), face=(face_shield, .90, dict(g=(.40, .36, .24), n=4, plate=.56)), tail=(tail_strip, .95, dict(h=.34, u=.90, w=.14)), pillars=(.0, -.84), tuck=(.20, .22), crown=.03, plan=(.12, .18, 6), rplan=(.025, .06, 6), tail_x=.86,
-               first=_bed(zb - .06, zt, .92, .74, 1.17), rump=[(.35, -2.54), (.43, -2.59), (.65, -2.60), (.90, -2.595), (1.10, -2.60), (1.175, -2.59)],
+               first=_bed(zb + .02, zt, .92, .74, 1.17), rump=[(.35, -2.54), (.43, -2.59), (.65, -2.60), (.90, -2.595), (1.10, -2.60), (1.175, -2.59)],
                rear=lambda b, hw: (("rear", [(-hw + .18, 1.26), (hw - .18, 1.26), (hw - .26, 1.65), (-hw + .26, 1.65)], .05), [("side", [(-1.0, .42), (-1.0, 1.21)], .02), ("tail", [(-.1, .62), (.78, .62), (.78, 1.25)], .03)]),
                rear_plate=.50, flare=(.03, .22), clad=.05, clad_y=.40, wheels=("w_five", "w_steel", "w_dark"), extras=lambda k, b: [(box(1.66, .09, .12, .02, at=(0, .47, -2.63)), "plastic", True, 1)])
 

@@ -73,7 +73,7 @@ class Bench {
     const c = this.cars.choice, kit = (this.cars as unknown as { kit: { index: Record<string, { kind: CarKind }> } }).kit.index, all: CarAt[] = [], drive: CarAt[] = [];
     (c as unknown as { seen: Map<number, unknown> }).seen.clear();
     list.forEach((a, i) => {
-      const kind = a.name ? kit[a.name].kind : a.kind ?? 'sedan';
+      const kind = a.name ? (a.kind ?? kit[a.name.replace('+', '')].kind) : a.kind ?? 'sedan';
       let seed = a.seed ?? 1 + i * 17;
       if (a.name) { const force = c as unknown as { by: Map<string, [string, number][]>; seen: Map<number, unknown> }; force.by.set(kind, [[a.name, 1]]); seed += i * 1000; c.look(kind, seed); }
       if (a.second !== undefined) c.look(kind, seed).second = a.second;

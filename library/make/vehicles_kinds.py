@@ -28,6 +28,8 @@ def arc(z, y, r, a0, a1, n=12):
 
 def arches(k: Build, d):
     b = k.b; w = b.w0
+    if max(b.axles) > b.zf:  # it runs on rails, its wheels under its skirts
+        return
     seg = {NEAR: 48, MID: 24, FAR: 10}[k.lod]
     for z in b.axles:
         y = b.wheel[0] - b.arch_drop
@@ -67,7 +69,7 @@ def windows(k: Build, d):
         k.hole(side(c, d.wall), "rubber"); k.cover(side(c, d.wall), tint, .007)
     for frame, p, r, *t in d.screens:
         c = poly(p, r)
-        cut = dict(top=lambda c: above(c, d.belt_y), nose=lambda c: k.nose(c, .3), tail=lambda c: k.back(c, .3), front=lambda c: ahead(c, .5, 9), rear=lambda c: ahead(c, -9, -.5), side=lambda c: side(c, d.wall))[frame]
+        cut = dict(top=lambda c: above(c, d.belt_y), nose=lambda c: k.nose(c, .3), tail=lambda c: k.back(c, .3), front=lambda c: ahead(c, max(.5, k.b.zf - 2.5), k.b.zf + 1), rear=lambda c: ahead(c, k.b.zr - 1, min(-.5, k.b.zr + 2.5)), side=lambda c: side(c, d.wall))[frame]
         tint = t[0] if t else "glass"
         if k.lod == FAR:
             k.flush(cut(c), tint); continue
@@ -257,7 +259,8 @@ def cabin(k: Build, d):
                 k.add(box(.25, .17, .09, .04 if near else 0, (hx, top, zz), seg), "seat", not x)
     if d.dash:
         z, y, w = d.dash  # rear edge of its top, height, half width
-        prof = [(z + .55, y - .05), (z + .02, y), (z - .06, y - .06), (z - .02, y - .30), (z + .55, y - .30)]
+        L = min(.55, k.b.zf - .28 - z)
+        prof = [(z + L, y - .05), (z + .02, y), (z - .06, y - .06), (z - .02, y - .30), (z + L, y - .30)]
         k.add(side(poly(prof, .02 if near else 0), -w, w), "dash", True)
         k.add(box(.24, .15, .02, .006 if near else 0, (0, y + .02, z - .03), 6).rotate((0, 0, 0)), "screen", True) if d.modern and near else None
         k.add(box(.22, .16, .62, .03 if near else 0, (0, y - .43, z - .38), seg), "dash", True)
@@ -291,7 +294,7 @@ def dress(d, name):
     skin = Skin(b, d.grid)
     levels = []
     for lod in (NEAR, MID, FAR):
-        k = Build(b, skin, lod, d.tris)
+        k = Build(b, skin, lod, d.tris, d.most)
         k.nose, k.back = Wrap(b, d.nose_y, True), Wrap(b, d.tail_y, False)
         arches(k, d)
         if d.first:
@@ -315,6 +318,13 @@ def dress(d, name):
                 head=lamp(k.nose, *d.head), tail=lamp(k.back, *d.taillight), plates=[plate(k.nose, d.plates[0]), plate(k.back, d.plates[1])], seat=[round(float(v), 3) for v in (d.driver or (0, 0, 0))], roof=d.sign, floor=round(float(b.sill(np.zeros(1))[0]), 3), share=d.share)
     if d.where:
         info["where"] = d.where
+    if getattr(d, "zr_all", None):  # there is more of it behind the body
+        x, y, z = d.tail_at
+        info.update(zr=d.zr_all, tail=[x, y, z], plates=[info["plates"][0], [.70, z - .03, 0]], half=1.2 if d.kind == "box_truck" else 1.27)
+    if getattr(d, "route", None):
+        info["route"] = d.route
+    if getattr(d, "three", False):
+        info["three"] = True
     return info, levels
 
 
@@ -351,7 +361,7 @@ def seen_wheels(b, d):
 
 
 def design(**k):
-    d = NS(kind="sedan", year=2018, where=None, share=1, grid=.011, tris=(420, 1150, 5600), first=None, band=[], panes=[], screens=[], gaps=[], patches=[], grilles=[], lamps=[], handles=[], mirror=None, seats=[], dash=None, wheel=None, inner_mirror=None, extras=None,
+    d = NS(most=.2, kind="sedan", year=2018, where=None, share=1, grid=.011, tris=(420, 1150, 5600), first=None, band=[], panes=[], screens=[], gaps=[], patches=[], grilles=[], lamps=[], handles=[], mirror=None, seats=[], dash=None, wheel=None, inner_mirror=None, extras=None,
            modern=True, trimmed=None, belt_y=.8, wall=.3, nose_y=.5, tail_y=.6, plates=(.42, .7), sign=None, driver=None, wheels=["w_five"], high=1.45, liner=1.15)
     d.__dict__.update(k)
     return d

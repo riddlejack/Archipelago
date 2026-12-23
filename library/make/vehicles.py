@@ -35,7 +35,8 @@ SHINY = {"paint", "paint2", "gloss", "white", "box"}
 class Build:
     """One car at one level of detail, being cut and put together."""
 
-    def __init__(self, body: Body, skin: Skin, lod: int, tris=(420, 1150, 5600)):
+    def __init__(self, body: Body, skin: Skin, lod: int, tris=(420, 1150, 5600), most=.2):
+        self.most = most  # the longest edge left in paint
         self.b, self.skin, self.lod, self.n = body, skin, lod, tris[lod]
         self.tags: dict[int, tuple[str, bool]] = {}
         self.pieces = [[self.tag(skin.solid(self.n), "paint", True), None]]
@@ -137,10 +138,12 @@ class Build:
                     n = np.where((np.einsum("ij,ikj->ik", f, n) < 0.1)[..., None], f[:, None], n)
                 else:
                     n = creased(p, f, a, half)
+                    if mat in ("box", "white", "trim"):  # a big flat sheet still darkens toward its edges
+                        p, n = fuller(p, n, lambda q: (np.zeros_like(q),), 0, .05, (2.0, 1.0, .5)[self.lod], 3)
                 l = np.linalg.norm(n, axis=2, keepdims=True)
-                n = np.where(np.isfinite(l) & (l > 1e-6), n / np.maximum(l, 1e-9), f[:, None])
+                n = np.where(np.isfinite(l) & (l > 1e-6), n / np.maximum(l, 1e-9), f[:, None]) if len(n) == len(f) else n / np.maximum(l, 1e-9)
                 if skin and self.lod and mat in SHINY:
-                    p, n = fuller(p, n, self.b.grad, *((3.5, .03, .20, 3) if self.lod == NEAR else (7, .08, .5, 1)))
+                    p, n = fuller(p, n, self.b.grad, *((3.5, .03, self.most, 3) if self.lod == NEAR else (7, .08, self.most * 2.5, 1)))
                 P.append(p); N.append(n); K.append(np.full(len(p), ID[mat]))
         if not P:
             return np.zeros((0, 3, 3)), np.zeros((0, 3, 3)), np.zeros(0, int)
@@ -157,7 +160,8 @@ def fuller(p, n, grad, limit, least, most, times):
         mid, m = (a + b) / 2, na + nb
         m /= np.maximum(np.linalg.norm(m, axis=1, keepdims=True), 1e-9)
         g = m.copy()
-        g[long] = grad(mid[long])[0]
+        if limit:
+            g[long] = grad(mid[long])[0]
         dot = np.einsum("ij,ij->i", g, m)
         cut = long & ((dot < np.cos(np.radians(limit))) & (dot > .5) | (l > most)) & (np.abs(mid[:, 0]) > 1e-4)
         if not cut.any():
@@ -243,9 +247,9 @@ def occlusion(p, n, sc, rays=48, foot=None):
 
 # ------------------------------------------------------------------------------------------------ keeping them
 
-def weld(p, n, k, ao):
+def weld(p, n, k, ao, unit=4096):
     """Triangles into shared vertices: whole numbers, position to a quarter of a millimetre."""
-    q = np.concatenate([np.round(p.reshape(-1, 3) * 4096), np.round(n.reshape(-1, 3) * 1000)], 1).astype(np.int64)
+    q = np.concatenate([np.round(p.reshape(-1, 3) * unit), np.round(n.reshape(-1, 3) * 1000)], 1).astype(np.int64)
     key = np.concatenate([q, np.repeat(k, 3)[:, None]], 1)
     _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True)
     A = np.zeros(len(first)); c = np.zeros(len(first))
@@ -270,7 +274,9 @@ def near_order(p, k, mats_last):
 
 def write(name, info, levels):
     """name.bin: length of the header, the header, then for each block its vertices and triangles, all gzipped."""
-    head, body, at = dict(info, blocks=[]), [], 0
+    # sixteen bits have to do from one end of it to the other
+    unit = next(u for u in (4096, 2048, 1024) if max(np.ptp(v[0], axis=0).max() for _, _, v in levels) * u < 32700)
+    head, body, at = dict(info, unit=unit, blocks=[]), [], 0
 
     def put(a):
         nonlocal at
@@ -279,7 +285,7 @@ def write(name, info, levels):
     for lod, half, (p, n, k, ao, t) in levels:
         # differences between neighbours pack better than places
         d = lambda a: np.diff(a, axis=0, prepend=0)
-        v = d(np.round(p * 4096).astype(np.int32)).astype("<i2")
+        v = d(np.round(p * unit).astype(np.int32)).astype("<i2")
         o = octa(n)
         head["blocks"].append(dict(lod=lod, half=half, verts=len(p), tris=len(t), pos=put(v.T.copy()), nor=put(d(o).astype("<i2").T.copy()), mat=put(np.stack([k, np.round(ao * 255)], 0).astype(np.uint8)),
                                    idx=put(np.diff(t.reshape(-1).astype(np.int32), prepend=0).astype("<i2" if len(p) < 32000 else "<i4")), wide=len(p) >= 32000))
@@ -317,6 +323,8 @@ def finish(b: Build, rays=48, seen=None):
         o = near_order(a, g, [ID["glass"], ID["tinted"], ID["lens"]])
         a, c, g = a[o], c[o], g[o]
         ao = occlusion(a.reshape(-1, 3), c.reshape(-1, 3), sc, rays, foot)
+        # a corner that lies under a rail would darken the whole sheet
+        ao = np.maximum(ao, np.where(np.repeat(np.isin(g, [ID["box"], ID["white"]]), 3), .45, 0))
         out.append((b.lod, half, weld(a, c, g, ao)))
     return out
 
@@ -328,6 +336,8 @@ def main(argv):
     import vehicles_cars as K
     import vehicles_kinds as D
     import vehicles_wheels as W
+    import vehicles_work
+    K.KINDS.update(vehicles_work.KINDS)
     names = argv or [*K.KINDS, *W.WHEELS]
     for name in names:
         t0 = time.time()

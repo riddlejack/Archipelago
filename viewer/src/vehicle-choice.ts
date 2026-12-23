@@ -19,7 +19,7 @@ const ANY: Record<string, number> = { sedan: 0.28, hatch: 0.2, suv_small: 0.22, 
 const COLOURS: Record<string, number> = { white: 0.28, black: 0.2, grey: 0.18, silver: 0.12, blue: 0.09, red: 0.07, green: 0.02, beige: 0.02, brown: 0.02 };
 /** What still counts as the same thing where a design is missing. */
 const KIN: Partial<Record<CarKind, CarKind[]>> = {
-  city: ['hatch', 'kei'], wagon: ['hatch', 'sedan'], suv: ['suv_small'], suv_small: ['suv'], minivan: ['suv', 'van'], pickup: ['pickup_big'], pickup_big: ['pickup'], box_truck: ['van'], truck: ['box_truck', 'van'], minibus: ['van', 'bus'], taxi: ['sedan'], kei: ['city', 'hatch'], keivan: ['van', 'kei'], hatch: ['suv_small', 'sedan'],
+  city: ['hatch', 'kei'], wagon: ['hatch', 'sedan'], suv: ['suv_small'], suv_small: ['suv'], minivan: ['suv', 'van'], pickup: ['pickup_big'], pickup_big: ['pickup'], box_truck: ['van'], truck: ['box_truck', 'van'], minibus: ['van', 'bus'], kei: ['city', 'hatch'], keivan: ['van', 'kei'], hatch: ['suv_small', 'sedan'],
 };
 
 /** Paint as it leaves the works: a few of each. */
@@ -76,6 +76,12 @@ export class Choice {
     let l = this.by.get(kind);
     if (l) return l;
     const cc = (this.doc.place.cc ?? '').toUpperCase(), year = (this.doc as { era?: number }).era ?? 2025, old = T(this.doc).old_share ?? 0.14, all = Object.entries(this.index).filter(([, d]) => !d.wheel);
+    if (kind === 'taxi' && !all.some(([, d]) => d.kind === 'taxi' && (!d.where || d.where.split(' ').includes(cc)))) {
+      // nothing made for the trade there: an ordinary car with a sign on its roof
+      l = ([['sedan', 0.6], ['suv_small', 0.33], ['minivan', 0.07]] as [CarKind, number][]).flatMap(([k, w]) => { const own = this.designs(k).slice().sort((a, b) => b[1] - a[1]).slice(0, 1); return own.map(([n]) => [`${n}+`, w] as [string, number]); });
+      this.by.set(kind, l);
+      return l;
+    }
     for (const k of [kind, ...(KIN[kind] ?? []), 'sedan' as CarKind]) {
       const own = all.filter(([, d]) => d.kind === k && (!d.where || d.where.split(' ').includes(cc)));
       // a design made for that country is the one it uses

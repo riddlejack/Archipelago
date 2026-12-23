@@ -160,7 +160,9 @@ export class Cars {
   private fetch(name: string): Promise<void> {
     let p = this.asked.get(name);
     if (!p) this.asked.set(name, (p = (async () => {
-      const m = await this.kit.get(name, this.choice.other), had = [...new Set(m.info.wheels)].filter((w) => !this.rims.has(w));
+      // a name that ends in a plus is that design with a taxi's sign on its roof
+      const own = await this.kit.get(name.replace('+', ''), this.choice.other), m = { ...own, name };
+      const had = [...new Set(m.info.wheels)].filter((w) => !this.rims.has(w));
       for (const w of await Promise.all(had.map((v) => this.kit.get(v)))) if (!this.rims.has(w.name)) this.rims.set(w.name, this.build(w, true));
       this.fleets.set(name, { info: m.info, wheels: m.info.wheels, levels: this.build(m, false) });
       this.stale = true;
@@ -171,7 +173,7 @@ export class Cars {
   private build(m: Model, wheel: boolean): Slots[] {
     const levels = m.levels.map((mo, level) => {
       if (wheel && !level) return null as unknown as Slots;
-      const full = wheel ? mo : this.fitted(m.info, mo, level), [solid, clear] = geometries(full);
+      const full = wheel ? mo : this.fitted(m, mo, level), [solid, clear] = geometries(full);
       const mesh = new THREE.Mesh(solid, wheel ? this.rubber : this.paint[level ? 1 : 0]);
       mesh.castShadow = level === 1;
       mesh.receiveShadow = true;
@@ -191,9 +193,20 @@ export class Cars {
   }
 
   /** What the page adds to a design: plates as the country has them, somebody to drive, and to the far one its wheels. */
-  private fitted(d: Design, m: Mould, level: number): Mould {
+  private fitted({ info: d, name }: Model, m: Mould, level: number): Mould {
     const { front, rear } = this.plate;
     let out = m;
+    if (d.roof && (name.endsWith('+') || d.kind === 'taxi')) {
+      const [z, y] = d.roof;
+      out = add(out, new THREE.BoxGeometry(0.62, 0.035, 0.17).translate(0, y + 0.005, z), MAT.plastic, 0.8);
+      for (const s of [1, -1]) out = add(out, new THREE.PlaneGeometry(0.58, 0.15).rotateY(s > 0 ? 0 : Math.PI).rotateX(s * -0.12).translate(0, y + 0.095, z + s * 0.075), MAT.sign, 0.9, true);
+      out = add(out, new THREE.BoxGeometry(0.58, 0.146, 0.14).translate(0, y + 0.092, z), MAT.white, 0.85);
+    }
+    if (d.route) {
+      const [y, z, w, h] = d.route;
+      out = add(out, new THREE.PlaneGeometry(w, h * 1.1).translate(0, y, z - 0.01), MAT.gloss, 0.8);
+      out = add(out, new THREE.PlaneGeometry(h * 3.4, h).translate(0, y, z), MAT.sign, 0.9, true, true);
+    }
     if (level) {
       [front, rear].forEach((f, i) => {
         const at = d.plates[i];
@@ -204,7 +217,8 @@ export class Cars {
       });
       if (d.seat[1]) for (const [g, mat] of driver(level)) out = add(out, g.translate(d.seat[0] * (this.choice.other ? -1 : 1), d.seat[1], d.seat[2]), mat, 0.45);
     } else for (const z of d.axles) for (const s of [-1, 1]) {
-      const r = d.wheelR, x = s * d.wheelX;
+      const r = d.wheelR, x = d.three && z > 0 ? (s * d.wheelW) / 2 : s * d.wheelX;
+      if (z > d.zf) break; // on rails
       out = add(out, new THREE.CylinderGeometry(r, r, d.wheelW, 12, 1, true).rotateZ(Math.PI / 2).translate(x - (s * d.wheelW) / 2, r, z), MAT.rubber, 0.5);
       out = add(out, new THREE.RingGeometry(r * 0.64, r, 12, 1).rotateY((s * Math.PI) / 2).translate(x, r, z), MAT.rubber, 0.6);
       out = add(out, new THREE.CircleGeometry(r * 0.64, 10).rotateY((s * Math.PI) / 2).translate(x - s * 0.02, r, z), MAT.steel, 0.7);
@@ -231,12 +245,14 @@ export class Cars {
   /** The four wheels of a car in `level`, turned as far as it has come. */
   private roll(f: Fleet, look: Look, level: number, a: Float32Array, o: number, turn: number, steer: number): void {
     const s = this.rims.get(f.wheels[look.wheel % f.wheels.length])![level], d = f.info;
+    if (d.axles[0] > d.zf) return; // on rails
     d.axles.forEach((z, i) => {
-      for (const e of [1, -1]) {
+      const lone = d.three && !i;
+      for (const e of lone ? [1] : [1, -1]) {
         if ((s.n + 1) * F > s.data.length) { this.more.add(s); return; }
         const q = s.n++ * F, t = s.data;
         for (let j = 0; j < 8; j++) t[q + j] = a[o + j];
-        t[q + 8] = d.wheelX * e; t[q + 9] = d.wheelR; t[q + 10] = z; t[q + 11] = d.wheelR / 0.33;
+        t[q + 8] = lone ? d.wheelW / 2 : d.wheelX * e; t[q + 9] = d.wheelR; t[q + 10] = z; t[q + 11] = d.wheelR / 0.33;
         t[q + 12] = turn * e + look.wheel + i * 2 + e; t[q + 13] = i ? 0 : steer; t[q + 14] = d.wheelW / 0.215; t[q + 15] = 0;
       }
     });

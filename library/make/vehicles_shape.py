@@ -303,7 +303,7 @@ class Wrap:
     def __init__(self, b: Body, y: float, front=True):
         s = 1 if front else -1
         # follow the outline: from the middle out, at one height
-        pts, zc = [], (b.axles[0] + 0.2 if front else b.axles[1] - 0.2)
+        pts, zc = [], (min(b.axles[0] + 0.2, b.zf - 0.6) if front else max(b.axles[1] - 0.2, b.zr + 0.6))
         for a in np.linspace(0, np.pi / 2 * 1.35, 400):
             d = np.array([np.sin(a), s * np.cos(a)])
             lo, hi = 0.0, 3.5

@@ -21,6 +21,7 @@ export interface Design {
   plates: number[][];
   /** the driver's hip; where a roof sign stands [z, y] */
   seat: number[]; roof: number[] | null;
+  /** height, place, width and height of the lit number a bus shows ahead */ route?: number[]; /** one wheel ahead and two behind */ three?: boolean;
 }
 interface Block { lod: 0 | 1 | 2; half: boolean; verts: number; tris: number; pos: number; nor: number; mat: number; idx: number; wide: boolean }
 
@@ -52,22 +53,22 @@ export class Kit {
     let b = await r.arrayBuffer();
     // some servers unpack it on the way
     if (new Uint8Array(b, 0, 2)[0] === 0x1f && new Uint8Array(b, 0, 2)[1] === 0x8b) b = await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
-    const n = new DataView(b).getUint32(0, true), info = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))) as Design & { blocks: Block[] };
+    const n = new DataView(b).getUint32(0, true), info = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))) as Design & { blocks: Block[]; unit: number };
     const levels = [0, 1, 2].map((lod) => {
       const own = info.blocks.filter((k) => k.lod === lod), out = mould(own.reduce((s, k) => s + k.verts * (k.half ? 2 : 1), 0));
       let v = 0;
-      for (const k of own) for (const side of k.half ? [1, -1] : [other ? -1 : 1]) { this.lay(b, 4 + n, k, side, out, v); v += k.verts; }
+      for (const k of own) for (const side of k.half ? [1, -1] : [other ? -1 : 1]) { this.lay(b, 4 + n, k, info.unit, side, out, v); v += k.verts; }
       return out;
     });
     return { name, info, levels: levels as Model['levels'] };
   }
 
-  private lay(b: ArrayBuffer, o: number, k: Block, side: number, out: Mould, v: number): void {
+  private lay(b: ArrayBuffer, o: number, k: Block, unit: number, side: number, out: Mould, v: number): void {
     const n = k.verts, P = new Int16Array(b, o + k.pos, n * 3), O = new Int16Array(b, o + k.nor, n * 2), M = new Uint8Array(b, o + k.mat, n * 2), I = k.wide ? new Int32Array(b, o + k.idx, k.tris * 3) : new Int16Array(b, o + k.idx, k.tris * 3);
     for (let i = 0, x = 0, y = 0, z = 0, s = 0, t = 0; i < n; i++) {
       x += P[i]; y += P[n + i]; z += P[2 * n + i]; s += O[i]; t += O[n + i];
       const j = v + i, u = s / 2047, w = t / 2047, q = 1 - Math.abs(u) - Math.abs(w), f = Math.max(-q, 0), a = u - (u >= 0 ? f : -f), c = w - (w >= 0 ? f : -f), l = Math.hypot(a, c, q) || 1;
-      out.at[j * 3] = (x / 4096) * side; out.at[j * 3 + 1] = y / 4096; out.at[j * 3 + 2] = z / 4096;
+      out.at[j * 3] = (x / unit) * side; out.at[j * 3 + 1] = y / unit; out.at[j * 3 + 2] = z / unit;
       out.nor[j * 4] = (a / l) * side * 32767; out.nor[j * 4 + 1] = (c / l) * 32767; out.nor[j * 4 + 2] = (q / l) * 32767; out.nor[j * 4 + 3] = M[n + i] * 128;
       out.part[j * 4] = M[i];
     }
@@ -80,14 +81,14 @@ export class Kit {
 
 // ------------------------------------------------------------------------------------------------ what the page adds to them
 
-/** A three.js shape as part of a mould: `uv` keeps its own, for a picture. */
-export function add(m: Mould, g: THREE.BufferGeometry, mat: number, ao = 0.7, uv = false): Mould {
+/** A three.js shape as part of a mould: `uv` keeps its own, for a picture, and `second` takes the next one along. */
+export function add(m: Mould, g: THREE.BufferGeometry, mat: number, ao = 0.7, uv = false, second = false): Mould {
   const P = g.attributes.position, N = g.attributes.normal, U = g.attributes.uv, n0 = m.at.length / 3, n = P.count, out = mould(n0 + n);
   out.at.set(m.at); out.nor.set(m.nor); out.part.set(m.part); out.solid = m.solid; out.clear = m.clear;
   for (let i = 0; i < n; i++) {
     out.at.set([P.getX(i), P.getY(i), P.getZ(i)], (n0 + i) * 3);
     out.nor.set([N.getX(i) * 32767, N.getY(i) * 32767, N.getZ(i) * 32767, ao * 32767], (n0 + i) * 4);
-    out.part.set([mat, uv ? U.getX(i) * 255 : 0, uv ? U.getY(i) * 255 : 0, 0], (n0 + i) * 4);
+    out.part.set([mat, uv ? U.getX(i) * 255 : 0, uv ? U.getY(i) * 255 : 0, second ? 255 : 0], (n0 + i) * 4);
   }
   const I = g.index;
   for (let i = 0; i < (I ? I.count : n); i++) out.solid.push(n0 + (I ? I.getX(i) : i));
