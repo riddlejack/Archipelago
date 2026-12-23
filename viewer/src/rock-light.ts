@@ -4,7 +4,7 @@
 // wall sees wall over half its view. Without that light every crack and every shaded side goes black, and rock looks from the middle distance as if somebody had turned its
 // sharpness all the way up. In photographs of canyon and sea cliffs the darkest tenth of the rock is a sixth to a third as bright as the middle of it.
 import * as THREE from 'three/webgpu';
-import { clamp, dot, float, max, mix, normalView, normalize, positionViewDirection, select, transformNormalToView, vec3 } from './nodes';
+import { clamp, dot, float, max, mix, normalView, normalize, positionViewDirection, select, smoothstep, transformNormalToView, uniform, vec3 } from './nodes';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -18,6 +18,10 @@ const TINT = 0.25;
 /** How rough broken stone is, 0 to 1. A rough thing is not shaded as plaster is: what turns away from the sun still shows the eye grains that face it, so it looks flatter, as the full moon
  *  does. (Oren and Nayar 1994, in the form Fujii gave it.) */
 const ROUGH = 0.6, A = 1 / (1 + (0.5 - 2 / (3 * Math.PI)) * ROUGH), B = ROUGH * A;
+
+/** The colour of the land about, which is what the sky's light holds for whatever looks down. Under a lip in a wall it is the wall's own foot that lies there, not the wood or the soil of
+ *  the whole valley: grey granite was stained brown under every overhang. */
+export const landAbout = uniform(new THREE.Color(0.16, 0.15, 0.12));
 
 export interface Thrown {
   /** which way the wall as a whole faces, in the world */
@@ -43,6 +47,11 @@ export class RockLight extends THREE.PhysicalLightingModel {
     const there = max(dot(out, lightDirection), 0).mul(0.7).add(0.1).mul(mix(float(ABOUT), float(1), shade)); // some of the wall about has its own shadows on it
     const about = mix(vec3(dot(rock, vec3(0.2126, 0.7152, 0.0722))), rock, TINT);
     reflectedLight.directDiffuse.addAssign(sun.mul(there).mul(sees).mul(about).mul(own).div(Math.PI));
+  }
+  override indirect(builder: N): void {
+    super.indirect(builder);
+    const down = smoothstep(0.1, -0.5, dot(normalView, transformNormalToView(vec3(0, 1, 0)))).mul(1 - TINT), land = vec3(landAbout);
+    builder.context.reflectedLight.indirectDiffuse.mulAssign(mix(vec3(1), vec3(dot(land, vec3(0.2126, 0.7152, 0.0722))).div(max(land, 0.01)), down));
   }
 }
 
