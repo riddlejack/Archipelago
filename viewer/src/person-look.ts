@@ -290,7 +290,7 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
     If(T.snow.greaterThan(0.001), () => {
       const roof = is(Part.BAG).toVar(), cover = step(6.5, l(15).y).toVar(), high = smoothstep(1.02, 1.30, y).mul(0.75).add(0.25);
       const on = select(is(Part.HAT).or(is(Part.VEIL).and(uv.y.greaterThan(0.006))).or(roof), float(1), select(is(Part.HAIR), select(l(0).w.greaterThan(0.5), float(0), float(0.8)), select(part.lessThan(Part.SLEEVE + 0.5).or(is(Part.DRAPE)).or(is(Part.STRAP)), high, select(is(Part.SHOE), float(0.5), float(0))))).mul(select(roof, float(1), oneMinus(cover))).toVar();
-      const much = T.snow.mul(fract(seed.mul(3.7)).mul(0.6).add(0.4)).mul(on).toVar(), grain = near ? texture(noiseTexture(), q.xz.add(q.y.mul(0.7)).mul(17).add(seed)).b.sub(0.5).mul(0.55).add(texture(noiseTexture(), q.xz.mul(4.1).sub(seed)).b.sub(0.5).mul(0.35)) : float(0);
+      const much = T.snow.mul(fract(seed.mul(3.7)).mul(0.6).add(0.4)).mul(on).toVar(), grain = near ? texture(noiseTexture(), q.xz.add(q.y.mul(0.7)).mul(17).add(seed)).b.sub(0.5).mul(0.55).add(texture(noiseTexture(), q.xz.mul(4.1).sub(seed)).b.sub(0.5).mul(0.35)) : level === 1 ? fract(sin(dot(floor(q.mul(70)), vec3(12.99, 41.7, 78.23))).mul(4375.85)).sub(0.5).mul(0.62) : float(0);
       const white = smoothstep(float(0.98).sub(much.mul(0.46)), float(1.30).sub(much.mul(0.42)), normalize(vN).y.add(grain)).mul(much.mul(3).min(1)).mul(0.92).toVar();
       c.assign(mix(c, vec3(0.78, 0.82, 0.88), white));
       rough.assign(mix(rough, float(0.95), white));
