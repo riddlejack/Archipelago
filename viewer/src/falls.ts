@@ -99,9 +99,14 @@ export class Falls {
       const much = column.sub(0.45).mul(4.2).add(rope.mul(mix(float(2.1), float(2.8), young))).add(pulse.mul(smoothstep(0.3, 1.8, t))).add(lump.mul(mix(float(1.5), float(0.5), young))).add(0.25).toVar();
       much.addAssign(S.w.mul(13).add(lump.mul(2.4).mul(smoothstep(0.5, 2, t))).sub(1).min(0).mul(1.4)); // frayed at its sides
       const body = smoothstep(-0.35, 0.65, much).mul(smoothstep(0, 0.05, S.w)).mul(fore.select(float(1), float(0.7))).toVar();
+      body.assign(body.max(smoothstep(0.95, 0.35, t).mul(smoothstep(0, 0.12, S.w)).mul(0.98))); // whole where it bends over: no sky shows through a river
       const mist = fore.select(smoothstep(0.4, 3.6, t).mul(smoothstep(-2.2, 0.8, much)).mul(a.y.mul(0.6).add(0.4)).mul(0.5), float(0)).mul(smoothstep(0, 0.12, S.w)).toVar();
       const front = smoothstep(0, 0.9, this.viewZ(screenUV).sub(zv)).max(this.mirrored), near = smoothstep(0.3, 2.5, zv); // it wraps whatever stands in it, and has no edge there
-      const there = front.mul(near).mul(smoothstep(0, 0.02, down)).mul(smoothstep(1.0, 0.985, down)).toVar(), thick = oneMinus(oneMinus(body).mul(oneMinus(mist))).mul(there).toVar();
+      const there = front.mul(near).mul(smoothstep(0, 0.02, down)).mul(smoothstep(1.0, 0.985, down)).toVar();
+      // from below, the water still running level toward the brink lies behind what bends over it, and is not seen through it
+      const top = normalize(nor).mul(nor.y.sign()).toVar();
+      there.mulAssign(mix(float(1), smoothstep(-0.02, 0.08, dot(top, normalize(cameraPosition.sub(positionWorld)))), smoothstep(0.35, 0.6, top.y)));
+      const thick = oneMinus(oneMinus(body).mul(oneMinus(mist))).mul(there).toVar();
       // rock behind a fall is wet and in its shade, whatever grows beside it
       const wet = fore.not().select(smoothstep(0.02, 0.5, S.w).mul(mix(float(0.72), float(0.92), young)).mul(there), float(0)), alpha = oneMinus(oneMinus(thick).mul(oneMinus(wet))).toVar();
       If(alpha.lessThan(0.008), () => { Discard(); });
@@ -193,7 +198,7 @@ export class Falls {
       // the bow: red at 42.4 degrees from the point opposite the sun, violet at 40.6, brighter inside it than out, and best in thin spray
       const deg = c.negate().clamp(-1, 1).acos().mul(180 / Math.PI).toVar(), band = (at: number, w: number) => exp(deg.sub(at).div(w).pow(2).negate());
       const bow = vec3(band(42.3, 0.55), band(41.6, 0.55), band(40.8, 0.6)).mul(0.9).add(smoothstep(42.6, 39, deg).mul(0.05));
-      col.addAssign(day.mul(bow).mul(0.20).mul(glow.x));
+      col.addAssign(day.mul(bow).mul(0.20).mul(glow.x).mul(oneMinus(smoothstep(0.7, 0.97, sky.cover)))); // and none under a closed deck
       return vec4(col.div(alpha), alpha);
     })();
     this.cloudy = m;

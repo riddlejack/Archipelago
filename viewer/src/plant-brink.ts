@@ -179,7 +179,10 @@ export class Brink {
   }
 
   /** How well the grass of this kind of ground holds together as turf, 0 to 1: a meadow's does, and bunches of dry grass with bare earth between them hardly. */
-  private turf(c: number): number { const t = this.S.table.image.data as unknown as Float32Array; return Math.min(1, t[c * 4 + 1] * Math.max(0, 1 - 1.25 * t[c * 4 + 3]) * 1.7); }
+  private turf(c: number): number {
+    const t = this.S.table.image.data as unknown as Float32Array, thick = t[c * 4 + 1];
+    return Math.min(1, Math.max(thick * Math.max(0, 1 - 1.25 * t[c * 4 + 3]) * 1.7, thick > 0.5 ? 0.45 : 0)); // (dry turf holds on too, in pieces)
+  }
 
   /** The first picture of the tufts that grow on this kind of ground, or on grass. */
   private picture(c: number): number {

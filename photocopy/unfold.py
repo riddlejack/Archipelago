@@ -829,6 +829,58 @@ def bare(u: dict, world, reach: float = 40.0) -> np.ndarray:
     return out | (away < 3.0)
 
 
+def bushes(u: dict, world, reach: float = 32.0) -> np.ndarray:
+    """What the photo shows standing on open ground, knee-high to head-high: x, z, height and breadth of each, for the world to grow a bush of its
+    own there. By its outline alone: where the ground lies is measured, and how far up from there the photo shows leaves before it shows what is
+    behind them. (How far off a mass of twigs is, a network says badly.)"""
+    q, c, cell = u["near"], u["camera"], .5
+    none = np.zeros((0, 4), np.float32)
+    if q is None or u.get("leafy") is None:
+        return none
+    on = (q > 0) & (u["leafy"] > .5) & ~u["flat"]
+    h, w = q.shape
+    # (only a broad mass: a stalk or a post has an outline too)
+    broad = max(3, round(.02 * w)) | 1
+    on &= cv2.dilate(cv2.morphologyEx(on.astype(np.uint8), cv2.MORPH_OPEN, np.ones((broad, broad), np.uint8)), np.ones((broad, broad), np.uint8)) > 0
+    n = int(2 * reach / cell)
+    X, Z = np.meshgrid(c.x - reach + (np.arange(n) + .5) * cell, c.z - reach + (np.arange(n) + .5) * cell)
+    away = np.hypot(X - c.x, Z - c.z)
+    i, j = np.nonzero((away < reach) & (away > 2.5))
+    x, z = X[i, j], Z[i, j]
+    # each roots in the highest firm ground within a step: over the sheer of a bank hangs what stands on its lip
+    e, y, X0, Z0 = .3, np.full(len(x), -1e9), x.copy(), z.copy()
+    G = lambda a, b: np.asarray(world.height(x + a, z + b, "ground"))
+    for a, b in ((0, 0), (.7, 0), (-.7, 0), (0, .7), (0, -.7)):
+        v = G(a, b)
+        firm = (np.hypot(G(a + e, b) - G(a - e, b), G(a, b + e) - G(a, b - e)) / (2 * e) < .7) & (v > y + .15)
+        y, X0, Z0 = np.where(firm, v, y), np.where(firm, x + a, X0), np.where(firm, z + b, Z0)
+    firm = y > -1e8
+    i, j, x, z, y, X0, Z0 = (v[firm] for v in (i, j, x, z, y, X0, Z0))
+    if not len(x):
+        return none
+    tall, go = np.zeros(len(x), np.float32), np.ones(len(x), bool)
+    for up in np.arange(.1, 2.6, .1):
+        px, d = c.project(np.column_stack([x, y + up, z]))
+        inside = (d > .3) & (px[:, 0] >= 0) & (px[:, 0] < w) & (px[:, 1] >= 0) & (px[:, 1] < h)
+        a = np.clip(px, 0, (w - 1, h - 1)).astype(int)
+        go &= inside & on[a[:, 1], a[:, 0]]
+        tall = np.where(go, up, tall)
+    H = np.zeros((n, n), np.float32)
+    H[i, j] = np.where(tall < 2.45, np.minimum(tall, 1.35 * np.random.default_rng(7).uniform(.7, 1, len(tall))), 0)  # further up it is a tree, or something in front
+    at = np.zeros((n, n), int)
+    at[i, j] = np.arange(len(x))
+    out = []
+    while len(out) < 400:
+        i, j = np.unravel_index(H.argmax(), H.shape)
+        if (v := float(H[i, j])) < .3:
+            break
+        wide = float(np.clip(1.15 * v, .5, 1.6))
+        k = at[i, j]
+        out.append((X0[k], Z0[k], v, wide))
+        H[np.hypot(X - X[i, j], Z - Z[i, j]) < wide * .7] = 0
+    return np.array(out, np.float32).reshape(-1, 4)
+
+
 def overlooked(u: dict, world, reach: float = 160.0, cell: float = 2.5) -> dict | None:
     """Where the photo looks out over whatever would stand seven metres tall: no lamp and no pole is made up there. A square of `n` cells
     whose corner is (`x`, `z`), a bit a cell, row by row toward the south."""

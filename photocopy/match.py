@@ -11,6 +11,7 @@ import math
 
 import cv2
 import numpy as np
+from scipy import ndimage
 
 from . import parts, sight, surface
 from .camera import Camera
@@ -202,14 +203,30 @@ def wet(image: np.ndarray, likely: np.ndarray) -> np.ndarray:
     return v
 
 
-def brow(w, c: Camera, likely: np.ndarray, across: int = 96, far: float = 25.0) -> float:
+def _mass(likely: np.ndarray, size: tuple[int, int]) -> np.ndarray:
+    """What stands at the photographer's feet: whatever reaches down to the lower edge of the frame and is neither water, sky nor a far hill,
+    as far up as there is water behind it."""
+    far = cv2.resize(likely[..., [parts.WATER, parts.SKY, parts.HILL]].sum(-1), size, interpolation=cv2.INTER_AREA) > .5
+    wet = cv2.resize(likely[..., parts.WATER], size, interpolation=cv2.INTER_AREA) > .5
+    lab, _ = ndimage.label(~far)
+    foot = np.isin(lab, np.unique(lab[-1])) & ~far
+    foot &= np.cumsum(wet, 0) > 0
+    foot[1:] &= np.cumsum(~foot[::-1], 0)[::-1][1:] == 0  # from the lower edge up without a gap
+    return foot
+
+
+def brow(w, c: Camera, likely: np.ndarray, across: int = 96, far: float = 25.0, old: bool = False) -> float:
     """How much of the frame bare ground close by would cover where the photo looks out over it, at the tops of trees, the water or the sky:
-    whoever took it stood nearer the edge than that, or higher."""
+    whoever took it stood nearer the edge than that, or higher. And how much of it the photo has covered with ground and brush close by where
+    there would be water: then they stood further back. (In an old photo that may have been a wood on the flat below.)"""
     size = (across, max(4, round(across * likely.shape[0] / likely.shape[1])))
     out = cv2.resize(likely[..., [parts.TREE, parts.WATER, parts.SKY, parts.HILL]].sum(-1), size, interpolation=cv2.INTER_AREA) > .5
     a, e = _rays(size, c.f / c.width, c.cx / c.width, c.cy / c.width, c.pitch, c.roll)
-    f = sight.fan(w, c.position, float(a.min()) + c.yaw, float(a.max()) + c.yaw + 1, 1.0, far=far, what="ground")
-    return float(((np.interp(a + c.yaw, f.az, f.skyline) > e) & out.ravel()).mean())
+    look = lambda up: np.interp(a + c.yaw, (f := sight.fan(w, c.position - np.array([0, up, 0]), float(a.min()) + c.yaw, float(a.max()) + c.yaw + 1, 1.0, far=far, what="ground")).az, f.skyline)
+    if old:
+        return float(((look(0) > e) & out.ravel()).mean())
+    foot = _mass(likely, size)
+    return float(((look(0) > e) & (out & ~foot).ravel()).mean() + ((look(1.0) < e) & foot.ravel()).mean())
 
 
 def ashore(w, c: Camera, likely: np.ndarray, at: tuple[float, float], accuracy: float, log=print, old: bool = False) -> Camera | None:
@@ -223,7 +240,7 @@ def ashore(w, c: Camera, likely: np.ndarray, at: tuple[float, float], accuracy: 
     from dataclasses import replace
     up = c.y - w.footing(c.x, c.z)
     put = lambda x, z: replace(c, x=x, z=z, y=w.footing(x, z) + up)
-    worth = lambda q: shores(w, q, likely, old=old) - brow(w, q, likely)
+    worth = lambda q: shores(w, q, likely, old=old) - brow(w, q, likely, old=old)
     first = worth(c)
     reach = min(max(accuracy, 5.0), 60.0 if old else 14.0)
     wide = reach > 14
