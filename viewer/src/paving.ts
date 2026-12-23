@@ -23,7 +23,7 @@ export interface PavingDoc { carriage?: CarriageDoc; /** squares and terraces: p
 
 /** x, z, the way in, how broad, how high, metres along, a wall at its end, which way the slabs lie, how far off their first joint is, how high it is behind the kerb */
 const TILE = 128;
-/** what a kerb may be painted: photocopy/paving.py KERB_PAINT */
+/** what a kerb may be painted (the last is a wall faced with bricks): photocopy/paving.py KERB_PAINT */
 const PAINTED = [null, [0.36, 0.030, 0.026], [0.58, 0.36, 0.035], [0.035, 0.12, 0.33], [0.045, 0.21, 0.085], [0.56, 0.55, 0.52], [0.185, 0.092, 0.068]] as const, BRICK = 6;
 /** the kerb stone's width, and the channel water runs in before it */
 const STONE = 0.15, CHANNEL = 0.32;
@@ -140,7 +140,7 @@ export class Paving {
             t.v.kerbA.push(cr, cg, cb, !paint ? band : P[o + 11] === BRICK ? -2 : -1);
             if (paint) t.v.kerbB.push(kr, kg, kb, own); else t.v.kerbB.push(lr, lg, lb, own);
             t.v.tint.push(r, g, b, wall > 0.5 && wall < 1.5 ? end - off : 9); // 2: no wall, but a yard as high
-            t.v.grid.push(px * cw + pz * sw, pz * cw - px * sw - v0);
+            if (P[o + 8] > 7) t.v.grid.push(off, s); else t.v.grid.push(px * cw + pz * sw, pz * cw - px * sw - v0);
             t.n++;
           };
           const top = (off: number): number => rise(high, full, off, end);

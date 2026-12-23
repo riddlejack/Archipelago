@@ -170,3 +170,10 @@ def test_a_block_that_somebody_looked_at_has_the_lanes_and_the_parking_they_saw(
     assert [q[2] for q in x] == ["angled", "cars", "turn", "cars", "park"] and x[0][0] == -10 and x[-1][1] == 10  # it runs north, so west is on its left
     touches._road(w, "Main Street", {"road": "Main Street", "parking": "none"})
     assert not {"park", "angled"} & {q[2] for s in (square, on) for q in lanes.section(s, traffic_tables.traffic("US"), True, lambda n: .5)}
+
+
+def test_breadth_that_no_lane_needs_is_parked_on():
+    t = traffic_tables.traffic("US", "US-CA", "San Francisco")
+    for c, wide in (("secondary", 13), ("tertiary", 13), ("tertiary", 17), ("secondary", 18)):
+        x = lanes.section(street(c, wide), t, True, lambda n: .9 if n == 1 else .5)
+        assert [x[0][2], x[-1][2]] == ["park", "park"] and sum(q[2] == "cars" for q in x) <= 4

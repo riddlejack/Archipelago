@@ -87,7 +87,7 @@ BIG = ("motorway", "trunk", "primary", "secondary", "tertiary")
 
 
 # what a street of stones between kerbs is laid with, where a part of a country has its own
-BRICK = (.185, .092, .068)
+BRICK = (.128, .080, .076)  # wine red to blue grey, and dark with a century of tyres
 STREET = {"US": (BLOCKS, BRICK), **dict.fromkeys(("US-NY", "US-NJ", "US-MA", "US-ME", "US-RI"), (SETTS, GREY))}
 
 
@@ -158,6 +158,7 @@ def _seed(s) -> float:
 
 BORDER = 1.6  # how broad a place's own edge along a kerb is
 LOW = .42  # a wall that holds a bed
+ACROSS = 9.0  # instead of an angle: the courses run square to the way
 
 
 def beds(plan: Plan) -> list:
@@ -347,6 +348,9 @@ def joints(w, plan: Plan, points: np.ndarray, runs: list) -> np.ndarray:
     mids = spatial.cKDTree(a + d / 2) if len(a) else None
     for first, n, *_ in runs:
         q = slice(first, first + n)
+        if first in getattr(plan, "rows", ()):  # a carriageway of stones is laid in rows from kerb to kerb, which turn as it turns
+            out[q, 8] = ACROSS
+            continue
         p, o = points[q, :2].astype(float), points[q, 2:4].astype(float)
         way = np.unwrap(np.arctan2(-o[:, 0], o[:, 1]))  # along the line, its right hand being the way out
         loose = points[q, 5].max() < .05
@@ -491,8 +495,7 @@ def stones(w, plan: Plan) -> dict[int, tuple]:
         if s.props["class"] in ("motorway", "trunk") or said(s) - {"paving_stones", "unknown"}:
             continue
         if name(s) in bricks:
-            fall = np.abs(np.diff(w.height(*shapely.get_coordinates(shapely.line_interpolate_point(s.geom, np.arange(0, s.geom.length, 6.0)))[:, :2].T))).mean() / 6 if s.geom.length > 12 else 0
-            told[id(s)] = (HERRING if fall > .1 or _turned(s.geom) > .04 else BLOCKS), BRICK  # where a wheel pushes, they lock into each other
+            told[id(s)] = BLOCKS, BRICK
         elif "paving_stones" in said(s):
             told[id(s)] = (SETTS, GREY) if redder else usual
     plan.stones = told
@@ -542,7 +545,7 @@ def painted(w, plan: Plan) -> None:
                         c[np.abs(s - s[j]) < reach] = KERB_PAINT.index(first)
             c[~stands[q] | low[q] | (k[q, 5] < .05)] = 0
             code[q] = c
-    code[low] = KERB_PAINT.index("brick") if any(t[1] == BRICK for t in stones(w, plan).values()) else 0
+    code[low] = 0
     w.data["kerbs"] = np.column_stack([k, code]).astype(np.float32)
 
 
@@ -579,7 +582,7 @@ def lanes(w, plan: Plan, first: int = 0, open_=None) -> tuple[np.ndarray, list]:
     setts = [s for s in plan.kerbed if id(s) in told]
     if not pick and not setts or not plan.houses:
         return np.zeros((0, 8), np.float32), []
-    houses, solid, plan.brick = shapely.STRtree(plan.houses), np.asarray(plan.houses, object), []
+    houses, solid, plan.brick, plan.rows = shapely.STRtree(plan.houses), np.asarray(plan.houses, object), [], set()
     mine = {id(s) for s, _ in pick}
     road = shapely.union_all([s.geom.buffer(surface.width_of(s) / 2 + .2, cap_style="flat") for s in plan.main if id(s) not in mine] or [shapely.Polygon()])
     if open_ is not None:
@@ -654,6 +657,7 @@ def lanes(w, plan: Plan, first: int = 0, open_=None) -> tuple[np.ndarray, list]:
                 half_ += 2.2 * np.clip((d.min() + 5 - d) / 5, 0, 1) ** 2 * (d.min() < 14)
             P.append(np.column_stack([at - out * half_[:, None], out, 2 * half_, np.full(n, .02 + k % 4 * .003), np.linspace(0, piece.length, n), np.zeros(n)]))
             runs.append([count, n, laid[0], *laid[1], *h.kerb, *h.kerb, 0.0, round(u, 3)])
+            plan.rows.add(count)
             plan.brick.append(shapely.Polygon(np.concatenate([at - out * half_[:, None], (at + out * half_[:, None])[::-1]])).buffer(0))
             w.data["laid"].append((plan.brick[-1], surface.ASPHALT))
             count += n

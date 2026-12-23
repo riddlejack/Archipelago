@@ -22,6 +22,7 @@ import shapely
 from . import road_tables, surface, traffic_tables
 
 PARKS = {"primary": .35, "secondary": .6, "tertiary": .8, "residential": 1, "living_street": .8, "unclassified": .7}  # how often such a street is parked on, where the country parks at all
+WAYS = {"primary": 2, "secondary": 1.3}  # lanes one way, of such a street in a town that nobody counted
 DEEP = {"park": 2.15, "angled": 4.7, "square": 4.9, "half": 1.15}
 KIND = {"parallel": "park", "angled": "angled", "perpendicular": "square", "half_on_pavement": "half", "none": None}
 LEAST, USUAL = 2.6, 3.15
@@ -70,6 +71,7 @@ def section(s, t: traffic_tables.Traffic, town: bool, luck) -> list[list]:
     left, right = [], []  # strips from either kerb inwards: (width, use, way)
     room = wide
     one = LEAST if c not in BUSY else 2.9
+    told = s.props.get("lanes_told")
     need = one if way else one + .5 if c in ("residential", "living_street", "service", "unclassified", "unknown") else 2 * one
 
     def put(side, width, use, d=0):
@@ -86,7 +88,7 @@ def section(s, t: traffic_tables.Traffic, town: bool, luck) -> list[list]:
         for side, k in zip((left, right), s.props["kerbs"]):
             if k and room - DEEP[k] >= (LEAST if way else 2 * LEAST - .25):
                 put(side, DEEP[k], k)
-    elif c in PARKS and luck(1) < PARKS[c]:
+    elif c in PARKS and luck(1) < (.94 if wide - USUAL * (told or (1 if way else 2) * WAYS.get(c, 1)) > (4.3 if wide > 9 else 2.2) else PARKS[c]):  # breadth that no lane needs is where cars stand
         # the street's own habit, and what of it there is room for; the near side of a street too narrow for both goes first
         kind = KIND[_pick(t.park, luck(2))]
         order = [left, right] if luck(3) < .5 else [right, left]
@@ -96,7 +98,7 @@ def section(s, t: traffic_tables.Traffic, town: bool, luck) -> list[list]:
                 if room - DEEP[q] >= (need if q in ("park", "half") else 3.6 if way else 5.8) and (q in ("park", "half") or wide >= (10 if way else 13)):
                     put(side, DEEP[q], q)
                     break
-    lane, told = t.cycle.get("lane", 0) + t.cycle.get("track", 0) * .5, s.props.get("lanes_told")
+    lane = t.cycle.get("lane", 0) + t.cycle.get("track", 0) * .5
     if town and not told and c in ("primary", "secondary", "tertiary", "residential") and luck(4) < lane * (1.6 if c != "residential" else .4):
         for side, d in ((right, 1), (left, -1)):
             d *= keep
