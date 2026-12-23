@@ -2,14 +2,15 @@
 // squares of ground sown once each, always the same way, from the builder's list of what grows here.
 import * as THREE from 'three/webgpu';
 import {
-  Fn, attribute, clamp, cos, dot, float, floor, int, ivec2, length, mix, mod, oneMinus, pow, renderGroup, sin, smoothstep, step, texture, textureLoad, time, transformNormalToView, uniform, varyingProperty, vec2, vec3, vec4,
+  Fn, attribute, clamp, cos, cross, dFdx, dFdy, dot, float, floor, int, ivec2, length, mix, mod, normalize, oneMinus, positionWorld, pow, renderGroup, sign, sin, smoothstep, step, texture, textureLoad, time, transformNormalToView, uniform, varyingProperty, vec2, vec3, vec4,
 } from './nodes';
 import type { Source, WorldDoc } from './load';
 import { mulberry } from './noise';
 import { FOREST, GRAVEL, GRASS, MOWN, OPEN, PlantGround, SAND } from './plant-ground';
 import { Herbarium, CORE, PIECES, SHELL, SHELL_IN } from './plant-body';
+import type { BrushDoc } from './plant-bush';
 import { growPlants, type Bloom } from './plant-grow';
-import { SHEET_ROWS, sprays } from './plant-sheet';
+import { SHEET_ROWS, shelve, sprays } from './plant-sheet';
 import { LeafLight, shaded, through } from './leaf-light';
 import { Sward, shared, thin, type Shared } from './plant-sward';
 import type { Sky } from './sky';
@@ -96,7 +97,7 @@ function drifts(x: number, z: number, s: number): number {
 /** scrub of dry ground, that gives way where the picture from above is green */
 const DRY = ['sage', 'rabbitbrush', 'saltbush', 'creosote', 'cholla', 'pricklypear', 'ocotillo', 'barrel', 'saguaro'];
 /** what a laser from the air sees too little of to say where it stands or how tall: loose fronds and blades, single columns and canes. These stand as thick as the catalogue says, at their full height. */
-const UNSEEN = ['fern', 'wand', 'twigs', 'stems', 'broad', 'bracken', 'tussock', 'hummock', 'ocotillo', 'bamboo', 'saguaro', 'barrel', 'yucca', 'cholla', 'rosette'];
+const UNSEEN = ['fern', 'wand', 'twigs', 'stems', 'broad', 'great', 'bracken', 'tussock', 'hummock', 'ocotillo', 'bamboo', 'saguaro', 'barrel', 'yucca', 'cholla', 'rosette'];
 /** low mats, that show from above only as darker ground */
 const MATS = ['cushion', 'heather', 'dwarf', 'krummholz', 'lavender', 'hummock', 'pricklypear'];
 
@@ -126,14 +127,16 @@ export class Plants {
   static async load(src: Source, doc: WorldDoc, sky: Sky, terrain: Terrain, layers: Layers, water: Water): Promise<Plants> {
     const p = new Plants(), d = doc.plants;
     if (!d) return p;
-    const [colour, low, feed] = await Promise.all([src.bitmap(doc.rings[0].colour), d.low ? src.bin(d.low.file) : null, d.feed ? src.bin(d.feed.file) : null]);
+    const held = [...new Set(d.bushes.flatMap((b) => (b.brush ? [b.brush.file] : [])))];
+    const [colour, low, feed, ...twigs] = await Promise.all([src.bitmap(doc.rings[0].colour), d.low ? src.bin(d.low.file) : null, d.feed ? src.bin(d.feed.file) : null, ...held.map((f) => src.bitmap(f))]);
+    const cells = new Map(held.map((f, i) => [f, shelve(twigs[i])])); // before anything grows, for the sheet is drawn from what was grown
     p.ground = new PlantGround(terrain, doc, colour, low ? new Uint8Array(low) : null, feed ? new Uint8Array(feed) : null, water.near0);
     p.scanned = d.scanned;
     p.stands = doc.stands ?? [];
     p.shared = shared(p.ground, sky, d);
     p.sward = new Sward(d, p.shared, layers);
     p.group.add(p.sward.group);
-    d.bushes.forEach((b, i) => p.kind(b.form, 31 + i * 17, b.leaf, b.bloom, { per: b.per, h: b.h, wide: b.wide, wet: b.wet, fed: b.fed, slope: b.slope, reach: b.form === 'twigs' || b.form === 'stems' || b.form === 'broad' ? 90 : b.h[1] > 3 ? 520 : b.h[1] > 0.6 ? 360 : 220, clear: b.form === 'twigs' || b.form === 'stems' ? 0.6 : undefined }));
+    d.bushes.forEach((b, i) => p.kind(b.form, 31 + i * 17, b.leaf, b.bloom, { per: b.per, h: b.h, wide: b.wide, wet: b.wet, fed: b.fed, slope: b.slope, reach: b.form === 'twigs' || b.form === 'stems' || b.form === 'broad' ? 90 : b.form === 'great' ? 160 : b.h[1] > 3 ? 520 : b.h[1] > 0.6 ? 360 : 220, clear: b.form === 'twigs' || b.form === 'stems' ? 0.6 : undefined }, undefined, b.brush && { doc: b.brush, cells: cells.get(b.brush.file)! }));
     d.flowers.forEach((f, i) => p.kind(f.form, 91 + i * 13, f.colour, null, { per: f.per, h: f.h, drift: 1, reach: f.form === 'thistle' ? 50 : Math.min(70, Math.max(32, f.h[1] * 75)), clear: 0.9 }, f as Bloom));
     if (d.edge) {
       const all = (v: number) => Object.fromEntries([GRASS, 0, 2, 6, 10].map((c) => [c, v]));
@@ -154,12 +157,12 @@ export class Plants {
   }
 
   private kind(form: string, seed: number, leaf: readonly [number, number, number], extra: readonly [number, number, number] | null,
-    o: { per: Record<string, number>; h: readonly [number, number]; wide?: number; wet?: readonly [number, number] | null; fed?: readonly [number, number] | null; slope?: number; drift?: number; reach: number; clear?: number; flow?: readonly [number, number] }, b?: Bloom): void {
+    o: { per: Record<string, number>; h: readonly [number, number]; wide?: number; wet?: readonly [number, number] | null; fed?: readonly [number, number] | null; slope?: number; drift?: number; reach: number; clear?: number; flow?: readonly [number, number] }, b?: Bloom, own?: { doc: BrushDoc; cells: number[] }): void {
     const per = new Float32Array(17);
     for (const k of Object.keys(o.per)) per[+k] = o.per[k];
     const most = per.reduce((s, v) => Math.max(s, v), 0);
     if (!most) return;
-    this.kinds.push({ form, plants: growPlants(form, seed, leaf, extra, b, o.h).map((v) => this.herbs.add(v.plant, v.radius, v.tall)), per, most, h: o.h, wide: o.wide ?? 1, bush: !!o.wide, wet: o.wet ?? null, fed: o.fed ?? null, slope: Math.tan(((o.slope ?? 38) * Math.PI) / 180),
+    this.kinds.push({ form, plants: growPlants(form, seed, leaf, extra, b, o.h, own).map((v) => this.herbs.add(v.plant, v.radius, v.tall)), per, most, h: o.h, wide: o.wide ?? 1, bush: !!o.wide, wet: o.wet ?? null, fed: o.fed ?? null, slope: Math.tan(((o.slope ?? 38) * Math.PI) / 180),
       drift: o.drift ?? 0, flow: o.flow ?? [0, 99], reach: o.reach, clear: o.clear ?? CLEAR, dry: DRY.includes(form), mat: ['heather', 'dwarf', 'cushion'].includes(form), seen: !!o.wide && o.h[1] > 0.6 && !UNSEEN.includes(form), seed: this.kinds.length * 101 + 7, drawn: 0 });
     this.reach = Math.max(this.reach, o.reach);
   }
@@ -287,7 +290,7 @@ export class Plants {
   }
 
   private material(sky: Sky): THREE.MeshStandardNodeMaterial {
-    const m = new THREE.MeshPhysicalNodeMaterial({ side: THREE.DoubleSide }), S = this.shared, { sheet, rows } = sprays();
+    const m = new THREE.MeshPhysicalNodeMaterial({ side: THREE.DoubleSide }), S = this.shared, { sheet, lean, rows } = sprays();
     const vCol = varyingProperty('vec3', 'vPlantCol') as N, vNor = varyingProperty('vec3', 'vPlantNor') as N, vOcc = varyingProperty('vec3', 'vPlantOcc') as N, vUv = varyingProperty('vec2', 'vPlantUv') as N, vLit = varyingProperty('vec3', 'vPlantLit') as N;
     m.positionNode = Fn(() => {
       const { p, n, at, h, col, uv, occ, whole, shade, leafy, lit } = this.place();
@@ -302,12 +305,18 @@ export class Plants {
       return at.xyz.add(p).add(vec3(w.x, 0, w.y));
     })();
     const s = texture(sheet, vUv).bias(-0.7), base = vCol.mul(s.rgb.mul(2)).mul(mix(float(0.80), float(1.05), vOcc.x));
-    const f = thin(sky, S.eye, vNor, vec3(0, 1, 0), base, vOcc.y.mul(vOcc.x.mul(0.6).add(0.4)), float(0.5), vOcc.y.mul(0.8), 0.45);
+    // a leaf of a library picture turns from its card the way it did when it was made
+    const l = texture(lean, vUv), px = dFdx(positionWorld), py = dFdy(positionWorld), ux = dFdx(vUv), uy = dFdy(vUv), side = sign(ux.x.mul(uy.y).sub(uy.x.mul(ux.y)));
+    const right = normalize(px.mul(uy.y).sub(py.mul(ux.y)).mul(side).add(1e-9)), up = normalize(px.mul(uy.x).sub(py.mul(ux.x)).mul(side).add(1e-9)), tilt = l.xy.mul(2).sub(1.004);
+    const leaning = normalize(normalize(vNor).add(right.mul(tilt.x).add(up.mul(tilt.y)).mul(sign(dot(cross(right, up), vNor))).mul(1.15).mul(step(1e-4, l.z)))).toVar();
+    // many leaves to a dot, and each hides the bright sky from the next: only a near one shines
+    const shine = l.z.mul(oneMinus(smoothstep(0.6, 2.5, length(ux).mul(2048)))).toVar();
+    const f = thin(sky, S.eye, leaning, vec3(0, 1, 0), base, vOcc.y.mul(vOcc.x.mul(0.6).add(0.4)), float(0.5), vOcc.y.mul(0.8), 0.45);
     m.colorNode = vec4(f.col, s.a.mul(1.2).max(vOcc.z));
     m.alphaTest = 0.4;
     m.normalNode = transformNormalToView(f.normal);
-    m.roughnessNode = float(0.85);
-    m.specularIntensityNode = float(0.25); // felted and matt: a plain surface this rough turns white against the sun
+    m.roughnessNode = mix(float(0.85), float(0.42), shine);
+    m.specularIntensityNode = mix(float(0.25), float(0.9), shine); // felted and matt: a plain surface this rough turns white against the sun
     m.metalnessNode = float(0);
     m.setupLightingModel = () => new LeafLight(sky, through(f.col).mul(vOcc.y).mul(0.6)) as never;
     m.aoNode = shaded(vOcc.x, vOcc.y);

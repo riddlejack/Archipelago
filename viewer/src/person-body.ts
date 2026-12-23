@@ -1,6 +1,6 @@
 // Adapted from slop-newyork (https://github.com/mrdoob/slop-newyork), MIT License, Copyright (c) 2026 Mr.doob
 // What people are made of: every part is a grid of points worked out by a function. Hair is in
-// person-hair.ts, clothes in person-cloth.ts, hats, shoes and bags in person-gear.ts; heads, hands and bare feet are modelled (person-kit.ts). The shapes a world needs go into one texture and one
+// person-hair.ts, clothes in person-cloth.ts, cloth over the head in person-veil.ts, hats, shoes and bags in person-gear.ts; heads, hands and bare feet are modelled (person-kit.ts). The shapes a world needs go into one texture and one
 // draw can hold a whole crowd; the rest are made when somebody turns up in them. Simpler levels are the same points with most left out.
 import * as THREE from 'three/webgpu';
 import { ARM_OUT, BONE, FORE, HIP_X, UPPER, shoulder } from './person-rig';
@@ -8,6 +8,7 @@ import { ARM_SPREAD, Part, SETS, Set, every, grid, grids, lerp, mesh, one, smoot
 import { HAIR_NAMES, doneCombing } from './person-hair';
 import { HEAD_TEXELS, type Kit } from './person-kit';
 import { BOTTOM_NAMES, DRAPE_NAMES, TOP_NAMES, doneHanging } from './person-cloth';
+import { doneVeiling } from './person-veil';
 import { HAT_NAMES, PROPS, SHOES, SHOE_KINDS } from './person-gear';
 
 export { Part, Set } from './person-form';
@@ -83,7 +84,7 @@ export const NAMES: Record<Set, readonly string[]> = {
   [Set.HAND_L]: both(HANDS), [Set.HAND_R]: both(HANDS), [Set.BOTTOM]: BOTTOM_NAMES, [Set.DRAPE]: DRAPE_NAMES,
 };
 /** Room kept for shapes that nobody was expected to need. */
-const SPARE: Partial<Record<Set, number>> = { [Set.TOP]: 10, [Set.BOTTOM]: 6, [Set.DRAPE]: 3, [Set.HAT]: 5, [Set.SHOE]: 5, [Set.PROP]: 2 };
+const SPARE: Partial<Record<Set, number>> = { [Set.TOP]: 10, [Set.BOTTOM]: 6, [Set.DRAPE]: 3, [Set.HAIR]: 4, [Set.HAT]: 5, [Set.SHOE]: 5, [Set.PROP]: 2 };
 export const TEX_W = 2048;
 /** Texels a point takes in the shape texture. */
 export const TEXELS = 4;
@@ -131,14 +132,14 @@ export class Shapes {
     this.texture.needsUpdate = true;
     this.levels = [0, 1, 2].map((l) => this.level(l));
     this.stale = false;
-    doneHanging(); doneCombing();
+    doneHanging(); doneCombing(); doneVeiling();
   }
 
   /** Makes what is still likely to be needed, for about `ms`. The texture goes to the card once, at the end. */
   more(ms = 3): void {
     if (!this.queue.length) return;
     for (const t0 = performance.now(); this.queue.length && performance.now() - t0 < ms; ) { const [s, m] = this.queue.shift()!; if (!this.slots[s].has(m) && this.slots[s].size < this.room[s]) this.put(s, m); }
-    if (!this.queue.length) { if (this.stale) this.texture.needsUpdate = true; this.stale = false; doneHanging(); doneCombing(); }
+    if (!this.queue.length) { if (this.stale) this.texture.needsUpdate = true; this.stale = false; doneHanging(); doneCombing(); doneVeiling(); }
   }
 
   /** Where in the texture a shape is, made now if it has not been. When there is no room left the nearest thing that is there does. */
@@ -167,14 +168,14 @@ export class Shapes {
     for (let pass = 0; pass < 2; pass++) {
       for (let r = 0; r < nr; r++) for (let c = 0; c < nc; c++) {
         const i = r * nc + c, k = at + i * TEXELS * 4, cc = turned ? nc - 1 - c : c;
-        o.n = null; o.loose = 0; o.x.set(0, 0, 0);
+        o.n = null; o.loose = 0; o.fold = 0; o.deep = 0; o.x.set(0, 0, 0);
         if (!g.at(m, 0, cc, r, g.side, o)) return; // left at nought: every triangle folds up to nothing
         P[i * 3] = o.p.x * g.side; P[i * 3 + 1] = o.p.y; P[i * 3 + 2] = o.p.z;
         own[i] = 0;
         if (o.n) { own[i] = 1; const n = o.n as THREE.Vector3; N[i * 3] = n.x * g.side; N[i * 3 + 1] = n.y; N[i * 3 + 2] = n.z; }
         if (at < 0) continue;
         D[k] = P[i * 3]; D[k + 1] = P[i * 3 + 1]; D[k + 2] = P[i * 3 + 2]; D[k + 3] = o.ao;
-        D[k + 7] = o.s.a + o.s.b * 32 + o.s.c * 1024;
+        D[k + 7] = o.s.a + o.s.b * 32 + o.s.c * 1024 + 32768 * (o.fold + 16 * min(Math.round(o.deep * 8), 15));
         D[k + 11] = o.s.wb;
         D[k + 12] = min(o.s.wc, 0.998) + floor(max(o.loose, 0) * 1000); D[k + 13] = o.u; D[k + 14] = o.v; D[k + 15] = o.crease;
         if (SAME.has(g.part)) { D[k + 8] = o.x.x * (g.part === Part.HAIR ? g.side : 1); D[k + 9] = o.x.y; D[k + 10] = o.x.z; continue; }
@@ -255,9 +256,9 @@ export class Shapes {
 
   private level(level: number): THREE.BufferGeometry {
     const at: number[] = [], index: number[] = [];
-    // heads are not among the shapes but have a texture of their own (person-kit.ts): `at` says where in it, and whether skin, eye, lash or glasses
-    const { index: heads, eye, lash, glass, half } = this.kit, used = new Map<number, number>();
-    for (const i of heads[level]) { let v = used.get(i); if (v === undefined) { used.set(i, (v = used.size)); const k = i % half; at.push(i * HEAD_TEXELS, k < eye ? 0 : k < lash ? 1 : k < glass ? 2 : 3, Set.HEAD, k < eye ? Part.HEAD : Part.EYE); } index.push(v); }
+    // heads are not among the shapes but have a texture of their own (person-kit.ts): `at` says where in it, and whether skin, eye, lash, glasses or beard
+    const { index: heads, eye, lash, glass, bristle, half } = this.kit, used = new Map<number, number>();
+    for (const i of heads[level]) { let v = used.get(i); if (v === undefined) { used.set(i, (v = used.size)); const k = i % half; at.push(i * HEAD_TEXELS, k < eye ? 0 : k < lash ? 1 : k < glass ? 2 : k < bristle ? 3 : 4, Set.HEAD, k < eye ? Part.HEAD : Part.EYE); } index.push(v); }
     grids.forEach((g, gi) => {
       if (g.mesh) {
         const l = g.mesh[level];
@@ -283,4 +284,4 @@ export class Shapes {
     return geo;
   }
 }
-const o: Point = { p: new THREE.Vector3(), ao: 1, u: 0, v: 0, crease: 0, s: one(0), n: null, loose: 0, x: new THREE.Vector3() }, e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), nn = new THREE.Vector3();
+const o: Point = { p: new THREE.Vector3(), ao: 1, u: 0, v: 0, crease: 0, s: one(0), fold: 0, deep: 0, n: null, loose: 0, x: new THREE.Vector3() }, e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), nn = new THREE.Vector3();

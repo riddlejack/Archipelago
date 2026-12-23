@@ -175,3 +175,11 @@ def test_a_landmark_takes_the_warmth_of_its_stone_but_no_pink():
     r, g, b = fa.linear(f.walls[0])
     assert r > g > b and r / b == pytest.approx(0.52 / 0.34, rel=0.05)
     assert r * b < g * g  # neither purple nor pink
+
+
+def test_a_pale_house_in_the_alps_is_plastered():
+    """The inn at Hallstatt, read off the photo from 170 m, stood there in brown boards."""
+    for before in ("alpine", "alpine timber"):
+        got = fronts.told(dict(wall=[0.478, 0.438, 0.38]), fa.FAMILIES[before], "alps", False)
+        assert got.skin == fa.STUCCO, before
+    assert fronts.told(dict(wall=[0.16, 0.11, 0.07]), fa.FAMILIES["alpine timber"], "alps", False).skin == fa.DECK

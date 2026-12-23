@@ -20,14 +20,15 @@ NIGHT = -9.0  # how high the sun is when nothing in the sky is lit by it any mor
 
 @dataclass
 class Sky:
-    kind: str  # heap: fair-weather cumulus | sheet: a layer | flock: small high dapples | veil: thin ice only | night: not told
-    cover: float  # share of the sky under cloud one cannot see through, 0..1
-    high: float  # share under thin high cloud
+    kind: str  # heap: fair-weather cumulus | sheet: a layer | flock: small high dapples | veil: thin ice only | night: not told | dusk: only a scrap of it was seen
+    cover: float | None  # share of the sky under cloud one cannot see through, 0..1; None for dusk
+    high: float | None  # share under thin high cloud
     cloud: np.ndarray | None  # how much of what lies behind is hidden, 0..1; None when only the light on the ground told of it
     light: np.ndarray | None  # how bright the cloud is among its own kind, 0..1
     known: np.ndarray | None  # 1 where the photo shows sky, less the further what is there was carried in from beside
     paint: np.ndarray | None = None  # the photo with nothing but sky in it
     glow: float | None = None  # by night only: how strong its aurora is, 0..1
+    ember: tuple[float, float] | None = None  # at dusk only: the reddest of its cloud, red and blue beside green, as logs
     air: float | None = None  # share of green light a metre of the air took, by how far mountains had faded
 
     def picture(self) -> np.ndarray:
@@ -37,7 +38,22 @@ class Sky:
     def doc(self) -> dict:
         if self.glow is not None:
             return dict(kind=self.kind, glow=round(self.glow, 3))
+        if self.cover is None:
+            return dict(kind=self.kind)
         return dict(kind=self.kind, cover=round(self.cover, 3), high=round(self.high, 3)) | ({} if self.air is None else dict(air=round(self.air, 8)))
+
+
+def blush(sky: Sky, chart: dict | None = None) -> float | None:
+    """How red the clouds burned, 0 for not at all to 1 for all the last light can do. `chart` is how the photo has the colours of
+    the ground against what they measure (dress.learn): a warm edit is no sunset, and a cool one hides none."""
+    if sky.ember is None:
+        return None
+    red = sky.ember[0]
+    if chart:
+        from . import dress
+        off, sure = dress.edit(chart, sky.ember, "trees")
+        red -= float(np.clip(off[0] * sure, -0.4, 0.4))
+    return round(float(np.clip((red - 0.15) / 0.5, 0, 1)), 3)
 
 
 def _smooth(a: np.ndarray, w: np.ndarray, s: float) -> np.ndarray:
@@ -234,6 +250,22 @@ def grey(rgb: np.ndarray, above: np.ndarray | None = None) -> float | None:
     return g
 
 
+def scrap(rgb: np.ndarray, sun: float, above: np.ndarray | None) -> Sky | None:
+    """What a scrap of sky at dusk or dawn still tells: that nothing in it burned. Red in it may as well be the horizon's glow."""
+    if above is None or not -8 < sun < 6:
+        return None
+    H0, W0 = rgb.shape[:2]
+    H = round(H0 * WIDE / W0)
+    P = ((cv2.resize(rgb, (WIDE, H), interpolation=cv2.INTER_AREA if W0 > WIDE else cv2.INTER_LINEAR).astype(np.float32) + 0.5) / 255.5) ** 2.2
+    m = cv2.erode(cv2.resize(above.astype(np.uint8), (WIDE, H), interpolation=cv2.INTER_NEAREST), np.ones((7, 7), np.uint8), borderValue=1) > 0
+    if m.mean() < 0.004:
+        return None
+    red, blue = np.log((P[..., 0] + 0.002) / (P[..., 1] + 0.002))[m], np.log((P[..., 2] + 0.002) / (P[..., 1] + 0.002))[m]
+    if np.percentile(red, 90) > 0.1:
+        return None
+    return Sky("dusk", None, None, None, None, None, ember=(float(np.percentile(red, 90)), float(np.median(blue))))
+
+
 def guess(rgb: np.ndarray, sun: float, weather: dict | None, above: np.ndarray | None = None) -> Sky | None:
     """The sky over a photo that shows too little of it to read: by the light on the ground, and where that leaves it open, by
     the weather record, which knows the day but may miss the hour or the valley. None where the record can stand as it is."""
@@ -341,6 +373,22 @@ def _embers(P: np.ndarray, lum: np.ndarray, sky: np.ndarray, el: np.ndarray, sid
     return (np.clip((fall - 0.3 * full) / (0.6 * full), 0, 1) * low).astype(np.float32)
 
 
+def _ember(P: np.ndarray, sky: np.ndarray, el: np.ndarray, cloud: np.ndarray) -> tuple[float, float] | None:
+    """The colour of the reddest fifth of the cloud. The glow along the horizon is not cloud, so where little of the sky is known to
+    be cloud, red says nothing; but a sky with no red in it at all says that no cloud in it burned."""
+    m = sky & (el > 6)
+    if m.mean() < 0.02:
+        return None
+    soft = cv2.GaussianBlur(P, (0, 0), 3) + 0.002
+    red, blue = np.log(soft[..., 0] / soft[..., 1]), np.log(soft[..., 2] / soft[..., 1])
+    if np.percentile(red[m], 90) > 0.1:
+        m &= cv2.erode((cloud > 0.7).astype(np.uint8), np.ones((9, 9), np.uint8)) > 0  # what glows through its thin rims is the sky
+        if m.mean() < 0.02:
+            return None
+    top = m & (red >= np.percentile(red[m], 80))
+    return float(np.median(red[top])), float(np.median(blue[top]))
+
+
 def _night(rgb: np.ndarray, P: np.ndarray, sky: np.ndarray, mend=None) -> Sky:
     """By night cloud can't be told from the dark; aurora can, by a green that nothing else up there has."""
     soft = cv2.GaussianBlur(P, (0, 0), 3)[sky]
@@ -414,6 +462,7 @@ def read(rgb: np.ndarray, line: np.ndarray, cam: Camera, far: tuple[np.ndarray, 
     open_ = None if dusk else _clear(blue, sky, el, side)
     if dusk:
         cloud = _embers(P, lum, sky, el, side, sun)
+        ember = _ember(P, sky, el, cloud)
         shut = False
     elif open_ is None or np.median(open_[sky]) < 0.035:
         cloud = np.ones_like(lum)
@@ -456,4 +505,4 @@ def read(rgb: np.ndarray, line: np.ndarray, cam: Camera, far: tuple[np.ndarray, 
         kind = "heap"
     else:
         kind = _sort(cloud * lum, sky, el, side)
-    return Sky(kind, cover, high, cloud, light, known, _paint(rgb, sky, mend))
+    return Sky(kind, cover, high, cloud, light, known, _paint(rgb, sky, mend), ember=ember if dusk else None)

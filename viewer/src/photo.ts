@@ -1,7 +1,7 @@
 // The photo itself, laid over the world: exact from where it was taken, and stuck to what it saw from anywhere else.
 import { palette } from './palette';
 import * as THREE from 'three/webgpu';
-import { Break, Fn, If, Loop, abs, dot, float, floor, normalize, max, min, mix, oneMinus, screenUV, smoothstep, step, texture, texture3D, uniform, vec2, vec3, vec4 } from './nodes';
+import { Break, Fn, If, Loop, abs, clamp, dot, exp2, float, floor, int, ivec2, normalize, max, min, mix, oneMinus, screenUV, smoothstep, step, texture, texture3D, textureLoad, uniform, vec2, vec3, vec4 } from './nodes';
 import { noiseTexture } from './noise';
 import { SCALE, SHIFT, UNTOUCHED, swatches } from './swatches';
 import type { PhotoDoc, Pose, Source } from './load';
@@ -11,7 +11,7 @@ type N = any;
 const NOTHING = 1e8;
 /** Nothing closer to the lens than this many metres is drawn. */
 export const NEAR = 0.3;
-const STEPS = 88;
+const STEPS = 110, LEVELS = 6; // of the search along a line of sight, and of the squares it goes by: 1, 2, 4 … 32 pixels wide
 const BRIGHT = [0.2126, 0.7152, 0.0722];
 /** How much of its lead over red and blue a green keeps, whatever the photo's palette. */
 const LEAF = 0.75;
@@ -34,6 +34,43 @@ export function slide(camera: THREE.PerspectiveCamera, by: [number, number] | un
   const h = 1000, w = h * camera.aspect;
   if (by && (Math.abs(by[0]) > 1e-4 || Math.abs(by[1]) > 1e-4)) camera.setViewOffset(w, h, by[0] * h, by[1] * h, w, h);
   else if (camera.view?.enabled) camera.clearViewOffset();
+}
+
+/**
+ * Between which distances (one over them) the photo's surface lies in every square of 1, 2, 4 … 32 pixels: single pixels on the left, the
+ * wider squares in a column beside them. A pixel reaches half way to those beside it that belong to the same surface, so that
+ * no line of sight slips through between two of them; and 1.5 % beyond itself, so that a post is not as thin as paper.
+ */
+function squares(q: Float32Array, w: number, h: number): THREE.DataTexture {
+  const top = 2 ** (LEVELS - 1), W = Math.ceil(w / top) * top, H = Math.ceil(h / top) * top, S = W * 1.5, NONE = 60000;
+  const out = new Uint16Array(S * H * 2).fill(0), half = THREE.DataUtils.toHalfFloat;
+  let hi = new Float32Array(W * H), lo = new Float32Array(W * H).fill(NONE);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const v = q[y * w + x];
+    if (!v) continue;
+    let a = v, b = v;
+    const beside = (n: number) => { if (Math.abs(n / v - 1) < 0.06) { a = Math.max(a, (v + n) / 2); b = Math.min(b, (v + n) / 2); } };
+    if (x) beside(q[y * w + x - 1]);
+    if (x < w - 1) beside(q[y * w + x + 1]);
+    if (y) beside(q[(y - 1) * w + x]);
+    if (y < h - 1) beside(q[(y + 1) * w + x]);
+    hi[y * W + x] = a;
+    lo[y * W + x] = b * 0.985;
+  }
+  for (let l = 0, cw = W, ch = H, x0 = 0, y0 = 0; l < LEVELS; l++) {
+    for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) { const o = ((y0 + y) * S + x0 + x) * 2; out[o] = half(hi[y * cw + x]); out[o + 1] = half(lo[y * cw + x]); }
+    if (l) y0 += ch; else x0 = W;
+    const nw = cw / 2, nh = ch / 2, a = new Float32Array(nw * nh), b = new Float32Array(nw * nh);
+    for (let y = 0; y < nh; y++) for (let x = 0; x < nw; x++) {
+      const i = y * 2 * cw + x * 2;
+      a[y * nw + x] = Math.max(hi[i], hi[i + 1], hi[i + cw], hi[i + cw + 1]);
+      b[y * nw + x] = Math.min(lo[i], lo[i + 1], lo[i + cw], lo[i + cw + 1]);
+    }
+    hi = a; lo = b; cw = nw; ch = nh;
+  }
+  const t = new THREE.DataTexture(out, S, H, THREE.RGFormat, THREE.HalfFloatType);
+  t.needsUpdate = true;
+  return t;
 }
 
 /** Where to stand to see a photo whole in a window of this shape. */
@@ -92,6 +129,11 @@ export class PhotoLayer {
   private readonly depth: THREE.RenderTarget;
   private readonly picture: N;
   private readonly who: N;
+  /** how far over the photo's own spot the eye is */
+  private readonly rise = uniform(0);
+  /** the photo's distances once more, for `strike`: the nearest and the farthest in every square, for squares of 1, 2, 4 … pixels */
+  private readonly steps: N;
+  private readonly sheet = uniform(new THREE.Vector2(1, 1));
   /** for each lot of people, from the back: how far off they stand, how far down the frame the ground is there, whether there are any, and their number in the near texture, 0 for everybody */
   private readonly stand = [0, 1, 2, 3].map(() => uniform(new THREE.Vector4(2, 1, 0, 0)));
   /** one over the distance of every pixel of the photo, and whether it is ground; its size, and whether there is one */
@@ -132,6 +174,7 @@ export class PhotoLayer {
     this.picture = texture(this.blank);
     this.who = texture(this.blank);
     this.near = texture(this.flat);
+    this.steps = texture(this.flat);
     this.blank.needsUpdate = this.flat.needsUpdate = true;
   }
 
@@ -142,11 +185,11 @@ export class PhotoLayer {
   }
 
   private async unfolded(u: NonNullable<PhotoDoc['unfold']>, apart?: string): Promise<THREE.DataTexture> {
-    const b = new Uint8Array(await this.src.bin(u.file)), k = u.width * u.height, out = new Uint16Array(k * 4), one = THREE.DataUtils.toHalfFloat(1);
+    const b = new Uint8Array(await this.src.bin(u.file)), k = u.width * u.height, out = new Uint16Array(k * 4), q = new Float32Array(k), one = THREE.DataUtils.toHalfFloat(1);
     for (let r = 0; r < u.height; r++) for (let c = 0, v = 0; c < u.width; c++) {
       const i = r * u.width + c;
       v = (v + (b[i] << 8) + b[k + i]) & 65535;
-      out[i * 4] = THREE.DataUtils.toHalfFloat(((v >> 1) / 32767) * u.top);
+      out[i * 4] = THREE.DataUtils.toHalfFloat((q[i] = ((v >> 1) / 32767) * u.top));
       out[i * 4 + 1] = v & 1 ? one : 0;
     }
     // a dashboard, a wall or somebody's sleeve cut off the bottom of the frame: how far down each column the photo goes
@@ -167,6 +210,7 @@ export class PhotoLayer {
       for (let i = 0; i < k; i++) out[i * 4 + 3] = THREE.DataUtils.toHalfFloat(p[i * 4]);
     }
     const t = new THREE.DataTexture(out, u.width, u.height, THREE.RGBAFormat, THREE.HalfFloatType);
+    t.userData.q = q;
     t.needsUpdate = true;
     return t;
   }
@@ -177,6 +221,10 @@ export class PhotoLayer {
     const [pic, who, near] = await Promise.all([this.load(d), d.people ? this.src.texture(d.people.file, false) : null, u ? this.unfolded(u, d.people?.apart?.file).catch(() => null) : null]);
     if (this.near.value !== this.flat) this.near.value.dispose();
     this.near.value = near ?? this.flat;
+    if (this.steps.value !== this.flat) this.steps.value.dispose();
+    this.steps.value = near ? squares(near.userData.q as Float32Array, u!.width, u!.height) : this.flat;
+    this.sheet.value.set(near ? this.steps.value.image.width / 1.5 : 1, near ? this.steps.value.image.height : 1);
+    if (near) near.userData.q = null;
     this.fold.value.set(u?.width ?? 1, u?.height ?? 1, near ? 1 : 0);
     this.picture.value = pic;
     this.who.value = who ?? this.blank;
@@ -215,6 +263,7 @@ export class PhotoLayer {
     this.world.value.copy(camera.matrixWorld);
     this.nf.value.set(camera.near, camera.far);
     this.moved.value = camera.position.distanceTo(this.shot.position);
+    this.rise.value = camera.position.y - this.shot.position.y;
     this.exact.value = this.truth.value > 0 ? 0 : 1 - THREE.MathUtils.smoothstep(this.moved.value, 0, 0.03);
   }
 
@@ -230,7 +279,6 @@ export class PhotoLayer {
 
   /** Where a line of sight, given in the photo camera's own axes, first meets something the photo shows: its place on the photo, how far along, and 1 if at all. */
   private strike(o: N, r: N): N {
-    const read = (p: N) => texture(this.near, floor(p.mul(this.fold.xy)).add(0.5).div(this.fold.xy)).level(0).r;
     const lo = float(1.4), hi = float(310);
     const rz = r.z.abs().lessThan(1e-4).select(float(-1e-4), r.z).toVar();
     const ta = lo.add(o.z).div(rz.negate()).toVar(), tb = hi.add(o.z).div(rz.negate()).toVar();
@@ -243,28 +291,29 @@ export class PhotoLayer {
     const s0 = max(0, max(min(e0.x, e1.x), min(e0.y, e1.y))).toVar(), s1 = min(1, min(max(e0.x, e1.x), max(e0.y, e1.y))).toVar();
     const hit = vec4(0).toVar(), ok = t1.greaterThan(t0).and(s1.greaterThan(s0)).toVar();
     If(ok, () => {
-      // `gap` is how far behind the photo's surface the line of sight is, as a share of its distance
-      const gap = (at: N) => { const k = max(a.z.add(run.z.mul(at)), 1e-5), q = read(a.xy.add(run.xy.mul(at))); return q.div(k).sub(1); };
-      const stride = s1.sub(s0).div(STEPS).toVar(), s = s0.add(stride.mul(0.02)).toVar(), was = gap(s).toVar(), now = float(0).toVar();
+      // from square to square of the photo, by great strides where nothing in a large square is as far off as the line of sight is there,
+      // down to the single pixel where something is: a post twelve pixels wide is met as surely as a mountain
+      const from = a.xy.mul(this.fold.xy).toVar(), way = run.xy.mul(this.fold.xy).toVar(), over = vec2(safe(way.x), safe(way.y)).toVar();
+      const nudge = float(0.02).div(max(max(way.x.abs(), way.y.abs()), 1e-3)).toVar(), s = s0.add(nudge).toVar(), level = float(3).toVar();
       Loop(STEPS, () => {
-        s.addAssign(stride);
-        now.assign(gap(s));
-        If(was.mul(now).lessThan(0), () => {
-          // it went through, or something else began: close in on the place and see which
-          const l = s.sub(stride).toVar(), h = s.toVar(), m = float(0).toVar(), g = float(0).toVar(), gl = was.toVar(), gh = now.toVar();
-          Loop(6, () => {
-            m.assign(l.add(h).mul(0.5));
-            g.assign(gap(m));
-            If(g.mul(was).greaterThan(0), () => { l.assign(m); gl.assign(g); }).Else(() => { h.assign(m); gh.assign(g); });
-          });
-          If(abs(gl.sub(gh)).lessThan(0.06), () => {
-            m.assign(mix(l, h, gl.div(gl.sub(gh))));
-            const w = a.add(run.mul(m)).toVar();
+        If(s.greaterThanEqual(s1), () => { Break(); });
+        const size = exp2(level).toVar(), cell = floor(from.add(way.mul(s)).div(size)).toVar();
+        const edge = cell.add(step(vec2(0), way)).mul(size).sub(from).div(over).toVar(), next = clamp(min(edge.x, edge.y), s.add(nudge.mul(0.01)), s1).toVar();
+        const k0 = a.z.add(run.z.mul(s)).toVar(), k1 = a.z.add(run.z.mul(next)).toVar();
+        // the first level fills the left of the sheet, the others stand in a column beside it
+        const at = cell.add(vec2(step(0.5, level).mul(this.sheet.x), step(0.5, level).mul(this.sheet.y).mul(oneMinus(exp2(level.negate().add(1))))));
+        const v = textureLoad(this.steps, ivec2(int(at.x), int(at.y)), int(0)).rg.toVar();
+        If(v.x.greaterThanEqual(min(k0, k1)).and(v.y.lessThanEqual(max(k0, k1))), () => {
+          If(level.lessThan(0.5), () => {
+            const m = mix(s, next, clamp(v.x.add(v.y).mul(0.5).sub(k0).div(safe(k1.sub(k0))), 0, 1)).toVar(), w = a.add(run.mul(m)).toVar();
             hit.assign(vec4(w.xy, w.w.div(max(w.z, 1e-6)), 1));
             Break();
           });
+          level.subAssign(1);
+        }).Else(() => {
+          s.assign(next.add(nudge));
+          level.assign(min(level.add(1), LEVELS - 1));
         });
-        was.assign(now);
       });
     });
     return hit;
@@ -337,8 +386,9 @@ export class PhotoLayer {
       const stays = mix(float(1), oneMinus(smoothstep(0.5, 4, this.moved)), sky);
       const side = smoothstep(-0.0015, 0.0015, at.x.sub(this.lamp.x));
       // the people: a print of them, cut out and stood up at their own distance, its margin showing once one steps aside
-      const ray = view.div(far), o = this.toShot.mul(vec4(this.world.mul(vec4(0, 0, 0, 1)).xyz, 1)).xyz, r = this.toShot.mul(vec4(this.world.mul(vec4(ray, 0)).xyz, 0)).xyz;
-      const off = smoothstep(0.15, 0.8, this.moved), back = step(0, r.z); // from behind, the bare side of the paper
+      // (all of these are read in more than one If, so they have to be worked out before the first)
+      const ray = view.div(far).toVar(), o = this.toShot.mul(vec4(this.world.mul(vec4(0, 0, 0, 1)).xyz, 1)).xyz.toVar(), r = this.toShot.mul(vec4(this.world.mul(vec4(ray, 0)).xyz, 0)).xyz.toVar();
+      const off = smoothstep(0.15, 0.8, this.moved).toVar(), back = step(0, r.z).toVar(); // from behind, the bare side of the paper
       for (const lot of this.stand) If(lot.z.mul(this.people).greaterThan(0), () => {
         const t = lot.x.negate().sub(o.z).div(r.z.abs().lessThan(1e-5).select(float(1e-5), r.z)).toVar();
         const h = o.add(r.mul(t)), pu = this.centre.x.add(h.x.div(lot.x).mul(this.focal.x)).toVar(), pv = this.centre.y.sub(h.y.div(lot.x).mul(this.focal.y)).toVar();
@@ -356,7 +406,7 @@ export class PhotoLayer {
       If(some.greaterThan(0.001), () => {
         const hit = this.strike(o, r).toVar();
         const p = o.add(r.mul(hit.z)).toVar();
-        const turn = smoothstep(0.56, 0.8, dot(normalize(r), normalize(p))).toVar();
+        const turn = smoothstep(0.42, 0.62, dot(normalize(r), normalize(p))).toVar();
         // a guess of the world's that stands where the photo saw nothing gives way
         const clear = inside.mul(step(qz.mul(q0), 0.9)).mul(sky.oneMinus());
         const first = max(step(hit.z, z.mul(1.03).add(0.4)), clear);
@@ -365,7 +415,7 @@ export class PhotoLayer {
         const edge = min(min(hit.x, oneMinus(hit.x)), low(hit.xy).sub(hit.y));
         const whole = mix(float(1), mix(wear(down, edge), smoothstep(0, 0.045, edge), steep(hit.xy)), lies);
         // seen from above, a row of trees is no wall with trees painted on it
-        turn.mulAssign(mix(oneMinus(smoothstep(0.07, 0.16, abs(normalize(r).y.sub(normalize(p).y)))), float(1), lies));
+        turn.mulAssign(mix(oneMinus(smoothstep(0.1, 0.24, abs(this.rise).div(max(hit.z, 1)))), float(1), lies));
         const ours = texture(this.near, floor(hit.xy.mul(this.fold.xy)).add(0.5).div(this.fold.xy)).level(0).g; // ground or a house, which the world has
         const stands = oneMinus(max(lies, ours)).mul(step(hit.z.mul(1.12), z)).mul(smoothstep(2.6, 3.4, hit.z)).mul(oneMinus(smoothstep(60, 90, hit.z)));
         const share = hit.w.mul(turn).mul(first).mul(whole).mul(mix(stands, float(1), away)).mul(some).toVar();
@@ -462,8 +512,9 @@ export class PhotoLayer {
       this.gain[s].value.set(...([0, 1, 2].map((c) => g * hold((b[c] + 0.02) / (a[c] + 0.02), 0.06)) as [number, number, number]));
       this.lift[s].value.set(l, l, l);
     }
-    if (!this.current?.sky || this.current.sky.glow !== undefined || !this.develop(this.film, world, isSky, photo)) this.lean(this.film, 1);
-    if (this.current?.sky) this.leave(world, isSky, photo);
+    const told = this.current?.sky?.kind === 'dusk' ? undefined : this.current?.sky; // a scrap is too little to learn colours from
+    if (!told || told.glow !== undefined || !this.develop(this.film, world, isSky, photo)) this.lean(this.film, 1);
+    if (told) this.leave(world, isSky, photo);
     const [k, g] = this.punch.value.toArray(), e = this.bend.value, curve = (x: number) => { const y = Math.min(1, Math.max(0, x)) ** e; return y < g ? g * (y / g) ** k : 1 - (1 - g) * ((1 - y) / (1 - g)) ** k; };
     const ground = (im: ArrayLike<number>, tone: (x: number) => number) => { const out: number[][] = []; for (let i = 0; i < isSky.length; i++) if (!isSky[i]) out.push([0, 1, 2].map((c) => tone(im[i * 4 + c] / 255))); return out; };
     const mine = ground(world, curve);

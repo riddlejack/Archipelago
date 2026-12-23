@@ -327,6 +327,7 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
     try:
         w.data["weather"], w.credits["weather"] = weather.at(lat, lon, when)
         w.note("sky and wind", "surveyed", "ERA5 reanalysis" if w.credits["weather"] is weather.ERA5_CREDIT else "Open-Meteo reanalysis", "the hour of the photo")
+        w.data["toward_sun"] = _toward_sun(lat, lon, when)
     except net.Unavailable as e:
         w.data["weather"] = None
         w.note("sky and wind", "invented", "", "fair weather assumed: " + str(e))
@@ -349,6 +350,17 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
 
 
 # ---------------------------------------------------------------------------------------------------------------------
+
+def _toward_sun(lat: float, lon: float, when: datetime) -> dict | None:
+    """The cloud between here and a sun near the horizon, for whether the last light can get in under it. None by day and by night."""
+    alt, az = geo.sun(lat, lon, when)[:2]
+    if not -6 < alt < 10:
+        return None
+    try:
+        return weather.toward(lat, lon, az, when)
+    except net.Unavailable:
+        return None
+
 
 def _lying(w: World, up: np.ndarray) -> np.ndarray:
     """Where snow lay at that hour by the weather record, at so many metres above the sea. The satellite came another day, and sees

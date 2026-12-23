@@ -128,12 +128,12 @@ def _depth(arr):
         print(f"  the depth network could not be fetched, so the solver goes by edges alone: {e}")
 
 
-def _likely(arr):
+def _likely(arr, close=False):
     """What each part of the photo shows, or None without that network."""
     from . import parts
     try:
-        v = parts.likely(arr, close=False)
-        return parts.likely(arr) if .04 < (v.argmax(-1) == parts.WATER).mean() else v  # a shore to go by is worth a closer look
+        v = None if close else parts.likely(arr, close=False)
+        return parts.likely(arr) if close or .04 < (v.argmax(-1) == parts.WATER).mean() else v  # a shore to go by is worth a closer look
     except Unavailable as e:
         print(f"  the network that names a photo's parts could not be fetched, so the solver goes without: {e}")
 
@@ -166,7 +166,7 @@ def _solve(w, path: Path, a):
     if not a.old and year < datetime.now().year - OLD:
         print(f"  taken in {year}: some of what the map shows may have been built since (as --old)")
         a = argparse.Namespace(**{**vars(a), "old": True})
-    who, ignore = None, mask(a.ignore)
+    who, ignore, likely = None, mask(a.ignore), None
     if not a.no_people:
         from . import people
         from .net import Unavailable
@@ -174,14 +174,16 @@ def _solve(w, path: Path, a):
             busy, who = people.find(arr)
             if who is not None and not a.people:
                 from . import unfold
-                who = people.whole(who, unfold.nearness(arr))
+                from .parts import PERSON
+                likely = _likely(arr, close=True)
+                who = people.whole(who, unfold.nearness(arr), None if likely is None else likely[..., PERSON])
             if a.people:
                 who = np.asarray(Image.open(a.people).convert("L").resize(im.size), np.float32) / 255
             ignore = (busy > 0.5) | (0 if ignore is None else ignore) | (0 if who is None else who > 0.5)
         except Unavailable as e:
             print(f"  people not looked for: {e}")
-    fit = solve.solve(w, arr, near=_depth(arr), likely=_likely(arr), at=at, vfov=vfov, fov_known=known, bearing=a.bearing if a.bearing is not None else s.bearing, accuracy=a.accuracy or min(max(s.accuracy_m or 8, 3), 60),
-                      eye=a.eye, sky=mask(a.sky), ignore=ignore, pins=pins, lens=a.lens, tilt=a.tilt, roll=a.roll, old=a.old)
+    fit = solve.solve(w, arr, near=_depth(arr), likely=_likely(arr) if likely is None else likely, at=at, vfov=vfov, fov_known=known, bearing=a.bearing if a.bearing is not None else s.bearing, accuracy=a.accuracy or min(max(s.accuracy_m or 8, 3), 60),
+                      eye=a.eye, sky=mask(a.sky), ignore=ignore, pins=pins, lens=a.lens, tilt=a.tilt, roll=a.roll, old=a.old, straightened=a.straightened)
     if getattr(a, "strict", False) and fit.confidence in ("low", "none"):
         print(f"{path.name}: does not line up, left out")
         return fit
@@ -190,6 +192,12 @@ def _solve(w, path: Path, a):
     from . import build, bundle, close
     nearer = fit.confidence not in ("low", "none") and close.follow(w, fit.camera.x, fit.camera.z)
     Image.fromarray(solve.overlay(fit)).save(out / f"check-{ident}.jpg", quality=88)
+    if fit.camera.kx or fit.camera.ky:  # from here on, what the lens saw
+        from .camera import unstraighten
+        fit.camera, turn = unstraighten(fit.camera)
+        arr, who, ignore, likely = turn(arr), *(None if v is None else turn(np.ascontiguousarray(v, np.float32), 1) for v in (who, ignore, likely))
+        ignore, im = None if ignore is None else ignore > .5, Image.fromarray(arr)
+        print("  the photo is shown as the lens saw it, with the straightening taken back")
     d = shots.embed(out, im, fit, ident, title=a.title, when=taken, credit=a.credit, licence=a.licence, url=a.url, old=a.old, shutter=a.shutter or s.shutter)
     if own := corners.clear(w, fit.camera):
         d["pose"]["clear"] = own
@@ -229,6 +237,9 @@ def _solve(w, path: Path, a):
         sky.kind = a.clouds or sky.kind
         d["sky"] = sky.doc()
         print("  sky: too little of it to read, but the light is " + ("that of an overcast day" if sky.cover > 0.9 else "plain sun"))
+    elif sky is None and (sky := skies.scrap(straight, alt, above)) is not None:
+        d["sky"] = sky.doc()
+        print("  sky: a scrap of it, at dusk")
     elif sky is not None:
         night = sky.glow is not None
         sky.kind = a.clouds or sky.kind
@@ -262,6 +273,9 @@ def _solve(w, path: Path, a):
             doc = bundle.write(w, out, doc["title"], doc["id"], doc["photos"], precise=doc["anchor"]["precise"])
             save(w, out)
         chart = dress.learn(w, up, pixels, who, named, geo.sun(w.frame.lat, w.frame.lon, then))
+    if sky is not None and (red := skies.blush(sky, chart)) is not None:
+        d["sky"]["blush"] = red
+        print(f"  its clouds " + ("do not burn" if red < 0.15 else f"burn {100 * red:.0f}% as red as the last light can make them"))
     if fit.confidence not in ("low", "none") and _fronts(w, ident, fit, straight, up, above, who, then, a.old, chart):
         from . import bundle
         doc = bundle.write(w, out, doc["title"], doc["id"], doc["photos"], precise=doc["anchor"]["precise"])
@@ -295,6 +309,9 @@ def _solve(w, path: Path, a):
     if sky is not None and night:
         doc["receipt"] = [r for r in doc["receipt"] if r["part"] != "aurora"] + [dict(part="aurora", how="inferred", source="your photo",
                           detail="the sky in the frame is its own; " + ("aurora as strong as in it is made up all round" if sky.glow else "it shows none, so there is none"))]
+    elif sky is not None and sky.cover is None:
+        doc["receipt"] = [r for r in doc["receipt"] if r["part"] != "afterglow"] + [dict(part="afterglow", how="inferred", source="your photo",
+                          detail="the scrap of sky in the frame has no red in it, so no cloud burns" if d["sky"]["blush"] < 0.15 else "as red as the scrap of sky in the frame")]
     elif sky is not None and sky.cloud is None:
         doc["receipt"] = [r for r in doc["receipt"] if r["part"] != "clouds"] + [dict(part="clouds", how="inferred", source="your photo",
                           detail="hardly any sky in the frame; " + ("no sun and shade on anything, so overcast" if sky.cover > 0.9 else "sun and shade on things, so the sun was out") + "; the clouds are made up")]
@@ -580,6 +597,7 @@ def main(argv=None):
         g.add_argument("--pin", action="append", help="'Name=x,y' or 'lat,lon[,height]=x,y' or 'skyline BEARING=x,y': a landmark and its pixel in the photo; repeat")
         g.add_argument("--sky", help="mask image, white where the photo is sky")
         g.add_argument("--ignore", help="mask image, white over people and other things that are not the place")
+        g.add_argument("--straightened", action="store_true", help="its perspective was straightened while editing (uprights made upright, a side pulled out): find by how much, and take it back")
         g.add_argument("--lens", action="store_true", help="also work out the lens's distortion")
         g.add_argument("--shutter", type=float, metavar="SECONDS", help="how long the shutter stood open, if the photo does not say: half a second or more is shown as it was, with streaks and smooth water")
         g.add_argument("--old", action="store_true", help="a historical photo: things may have changed")

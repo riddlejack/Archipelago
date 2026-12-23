@@ -168,6 +168,55 @@ def _straighten(q: np.ndarray, lab: np.ndarray, boxes, size: np.ndarray) -> np.n
     return out
 
 
+def _upright(q: np.ndarray, lab: np.ndarray, boxes, size: np.ndarray, c: Camera) -> int:
+    """A gate, a fence, a signpost: things one sees past are built upright and flat, and the network bends them. Whatever hangs together, is thin all
+    over and reads as nearly one upright plane (or two or three) is put on it, in place. How many planes were laid."""
+    F, made = -c.rotation()[:, 2], 0
+    side = np.array([-F[2], 0, F[0]]) / max(np.hypot(F[0], F[2]), 1e-6)
+    ahead = np.array([F[0], 0, F[2]]) / max(np.hypot(F[0], F[2]), 1e-6)
+    rng = np.random.default_rng(0)
+    for i in np.argsort(-size)[:60]:
+        if i == 0 or size[i] < 400:
+            continue
+        box = boxes[i - 1]
+        m = np.pad(lab[box] == i, 1)
+        thick = cv2.distanceTransform(m.astype(np.uint8), cv2.DIST_L2, 3)[1:-1, 1:-1]
+        m = m[1:-1, 1:-1]
+        if np.percentile(thick[m], 90) > max(4.0, 0.045 * np.hypot(*m.shape)) or m.shape[0] < 24:
+            continue
+        r, k = np.nonzero(m)
+        v = q[box][m].astype(float)
+        R = c.rays(np.column_stack([k + box[1].start + 0.5, r + box[0].start + 0.5]))
+        R /= (R @ F)[:, None]
+        A = np.column_stack([R @ ahead, R @ side])
+        left, out = np.ones(len(v), bool), v.copy()
+        for _ in range(3):
+            at = np.flatnonzero(left)
+            if len(at) < max(300, 0.15 * len(v)):
+                break
+            best, on = 0, None
+            for pair in rng.choice(at, (60, 2)):
+                if abs(A[pair[0], 1] - A[pair[1], 1]) < 0.02:  # one post alone: square to whoever looks at it
+                    n = np.array([v[pair].mean() / A[pair, 0].mean(), 0])
+                else:
+                    n = np.linalg.solve(A[pair], v[pair])
+                if abs(n[1]) > 2.5 * n[0]:  # all but edge on, which no one plane is seen as
+                    continue
+                near = left & (np.abs(A @ n / v - 1) < 0.1)
+                if near.sum() > best:
+                    best, on = near.sum(), near
+            if on is None or best < 0.35 * len(at):
+                break
+            for _ in range(3):
+                n = np.linalg.solve(A[on].T @ A[on] + np.diag([0, 1e-3 * on.sum()]), A[on].T @ v[on])
+                on = left & (np.abs(A @ n / v - 1) < 0.22)
+            out[on] = A[on] @ n
+            left &= ~on
+            made += 1
+        q[box][m] = out
+    return made
+
+
 def by_walls(d: np.ndarray, Q: np.ndarray, use: np.ndarray) -> tuple[np.ndarray, float] | None:
     """The network's reading `d` in one over metres, going by the walls the world has (`Q`, 0 where none), and the share of them it then agrees with.
 
@@ -335,6 +384,9 @@ def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None,
         if surveyed and s < 1.7:
             by[i] = s
     q = _straighten(q, lab, boxes, size)
+    planes = _upright(q, lab, boxes, size, c)
+    if planes:
+        log(f"  {planes} thin things stood up straight")
     # the rims between things go with the neighbour they are most like
     raw = q.copy()
     q *= by[lab]
@@ -346,7 +398,7 @@ def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None,
             off = np.where(l2 > 0, np.abs(np.log((r2 + 1e-5) / (raw + 1e-5))), np.inf)
             take = rim & (off < best)
             best[take] = off[take]
-            q[take] = (raw * by[l2])[take]
+            q[take] = (r2 * by[l2])[take]  # as far off as the thing itself, not half way to what is behind it
     if surveyed:
         q[lies] = floor[lies]
         if (world.data.get("scans") or [None])[0] is not None:
@@ -366,6 +418,7 @@ def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None,
         past = past & ~front
         kept = q.copy()
     free = np.where(past, np.minimum(q, 1 / 600), q)
+    hung = np.zeros_like(lies)
     # a dashboard, a window frame, a thumb: whatever hangs before the lens and stands on nothing
     for i in np.flatnonzero(size > 0):
         if i == 0:
@@ -373,10 +426,11 @@ def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None,
         box = boxes[i - 1]
         m = lab[box] == i
         near = np.median(q[box][m])
-        if near > 1 / 4.2 and not (m & foot[box]).sum() > 0.2 * m.any(0).sum() and (near > 1 / 2.5 and (box[0].start < 4 or m.sum() > 0.04 * h * w) or box[0].stop < h - 4 and near < 1 / 2.5):
+        if near > 1 / 4.2 and not (m & foot[box]).sum() > 0.2 * m.any(0).sum() and (near > 1 / 2.5 and (box[0].start < 4 or m.sum() > 0.04 * h * w) or box[0].stop < h - 4 or m.shape[0] < 0.1 * h):
             wide = tuple(slice(max(v.start - 4, 0), v.stop + 4) for v in box)
             rim = ndimage.binary_dilation(lab[wide] == i, iterations=4) & ((lab[wide] == 0) | (lab[wide] == i)) & ~lies[wide]
             q[wide][rim] = 0
+            hung[wide] |= rim
     if surveyed:
         # here the place knows its ground, so whatever neither lies on it, stands on it nor is cut off by the frame's edge was misread
         lost = np.ones(n + 1, bool)
@@ -415,8 +469,8 @@ def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None,
                 q[box][m] *= min(float(np.percentile((survey[box][hid] / q[box][hid]), 80)), 2.0) * 1.03
         # a bank that faces the camera is seen as squarely as a wall is: it wears the photo, brush and roots and all, which nobody could guess
         turned = np.abs(np.gradient(np.log(np.maximum(cv2.GaussianBlur(survey, (0, 0), 3), 1e-6)), axis=0)) * c.f
-        faced = ndimage.binary_opening((survey > 1 / 15) & (turned < 2.2) & ~above & (q < 1.03 * survey), np.ones((9, 9)))
-        faced |= ndimage.binary_dilation(faced, iterations=int(0.022 * h)) & (q == 0) & (survey > 1 / 15) & ~above  # up to its very brink
+        faced = ndimage.binary_opening((survey > 1 / 15) & (turned < 2.2) & ~above & ~hung & (q < 1.03 * survey), np.ones((9, 9)))
+        faced |= ndimage.binary_dilation(faced, iterations=int(0.022 * h)) & (q == 0) & (survey > 1 / 15) & ~above & ~hung  # up to its very brink
         q[faced] = 1.03 * survey[faced]
         lies &= ~faced
     else:
@@ -427,6 +481,15 @@ def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None,
     away, (r, i) = ndimage.distance_transform_edt(q == 0, return_indices=True)
     beside = q[r, i]
     q = np.where((q == 0) & (away < 0.022 * h) & ~above & (floor < 0.6 * beside) & (free > 0.6 * beside) & (free < 1.7 * beside), beside, q)
+    # a seam between two pieces of one thing, where the ground's own brink runs behind it
+    whole = q.copy()
+    for dy, dx in ((0, 1), (1, 0), (1, 1), (1, -1)):
+        for k in (2, 4):
+            one, two = (np.roll(q, (k * o * dy, k * o * dx), (0, 1)) for o in (1, -1))
+            both = (np.minimum(one, two) > 0) & (np.maximum(one, two) < 1.25 * np.minimum(one, two)) & ~above & (free > 0.6 * one)
+            seam = both & (q < 0.8 * np.minimum(one, two))
+            whole[seam] = np.maximum(whole, np.maximum(one, two))[seam]
+    q = whole
     if people is not None:
         q[cv2.resize(ndimage.maximum_filter(people, 9).astype(np.float32), (w, h)) > 0.3] = 0  # they have a print of their own
     q[(q > 1 / NEAR) | (q < 1 / FAR)] = 0
