@@ -333,9 +333,13 @@ def _roads(grid: Grid, k: np.ndarray, wc: np.ndarray | None, over: dict) -> np.n
     return np.where(r > 0, r - 1, k).astype(np.uint8)
 
 
+FULL = .3558  # the most light that the satellite's pictures have a number for
+
+
 def beach(sat: np.ndarray, sand: np.ndarray) -> np.ndarray:
     """Sand by the sea in one colour, its own. A satellite takes red, green and blue a moment apart, and waves move in between:
-    where surf came near, the beach is left with the fringes of a rainbow."""
+    where surf came near, the beach is left with the fringes of a rainbow. And its scale ends below what bright sand sends back: red runs into the end
+    first, and then a peach-coloured beach reads as a yellow one. So its hue is told by what is a little darker, and its brightness by its green."""
     lum = sat.mean(-1)
     dry = sand & (sat[..., 0] > 1.1 * sat[..., 1]) & (sat[..., 1] > 1.1 * sat[..., 2])
     if dry.sum() < 40:
@@ -343,6 +347,14 @@ def beach(sat: np.ndarray, sand: np.ndarray) -> np.ndarray:
     if dry.sum() < 40:
         return sat
     own = np.median(sat[dry & (lum >= np.percentile(lum[dry], 70))], 0)  # the darker of it is wet, or lay in a cliff's shade
+    full = dry & (sat[..., 0] > .97 * FULL)
+    if full.sum() > .05 * dry.sum():
+        true = dry & (sat[..., 0] < .9 * FULL) & (sat[..., 0] > .5 * FULL)
+        if true.sum() > 40:
+            red = sat[..., 0] / np.maximum(sat[..., 2], 1e-3)
+            hue = np.median(sat[true & (red >= np.median(red[true]))], 0)  # (the less red of it has foam and water in its squares)
+            own = np.maximum(own, hue * own[1] / hue[1])
+            lum = np.where(full, sat[..., 1] * own.mean() / own[1], lum)
     k = np.clip(lum / own.mean(), 0.8, 1.2)[..., None] ** 0.6
     return np.where(sand[..., None], own * k, sat).astype(np.float32)
 
@@ -416,12 +428,34 @@ def sunlit(picture: np.ndarray, cell: float) -> np.ndarray:
     return np.clip(a * (1 - t) + raised * t, 0, 1) ** (1 / 2.2)
 
 
+def _shades(picture: np.ndarray, cell: float) -> np.ndarray:
+    """How much lighter or darker each point of a picture from the air is than what lies nine metres about it, colour by colour. A mountain's shadow
+    has an edge that is no part of the ground: what lies in it is held against its like, and what lies in the sun against the sun's."""
+    a = (picture.astype(np.float32) / 255) ** 2.2 + 0.004
+    s, soft = 9 / cell, lambda q, r: cv2.GaussianBlur(q, (0, 0), r)
+    lum = np.log(soft(a @ np.array([.3, .6, .1], np.float32), max(3 / cell, 1)))
+    q = np.clip((lum + 6) * 42.5, 0, 255).astype(np.uint8)
+    at, _ = cv2.threshold(q, 0, 255, cv2.THRESH_OTSU)
+    dark = q <= at
+    if not .01 < dark.mean() < .99 or np.exp(lum[~dark].mean() - lum[dark].mean()) < 2.8:  # nothing here is in such shade
+        return np.clip(a / soft(a, s), 0.35, 2.4)
+    out = np.ones_like(a)
+    for m in (dark, ~dark):
+        f = m.astype(np.float32)
+        near = np.stack([soft(a[..., b] * f, s) for b in range(3)], -1) / np.maximum(soft(f, s), 1e-3)[..., None]
+        out[m] = (a / np.maximum(near, 1e-3))[m]
+    # (blue light alone falls into a shadow, unevenly: there only light and dark are of the ground)
+    grey = (out @ np.array([.3, .6, .1], np.float32))[..., None]
+    out = grey * np.clip(out / np.maximum(grey, 1e-3), .5, 2) ** np.where(dark, .1, .6)[..., None]
+    # (the edge itself is half in it)
+    edge = np.clip(cv2.distanceTransform((~dark).astype(np.uint8), cv2.DIST_L2, 3) + cv2.distanceTransform(dark.astype(np.uint8), cv2.DIST_L2, 3) - 2, 0, 3) / 3
+    return np.clip(1 + (out - 1) * edge[..., None], 0.35, 1.8)
+
+
 def sharper(c: np.ndarray, picture: np.ndarray, cell: float) -> np.ndarray:
     """A ring's colours with the fields, tracks and single bushes of a finer picture of it from the air: its own colours, the picture's shades."""
     n = picture.shape[0]
-    a = (picture.astype(np.float32) / 255) ** 2.2 + 0.004
-    s = 9 / (cell * c.shape[0] / n)
-    fine = np.clip(a / cv2.GaussianBlur(a, (0, 0), s), 0.35, 2.4)
+    fine = _shades(picture, cell * c.shape[0] / n)
     return np.clip(cv2.resize(c.astype(np.float32), (n, n), interpolation=cv2.INTER_LINEAR) * fine, 0.004, 0.95)
 
 

@@ -141,6 +141,13 @@ def _peaks(w: World, feats) -> list[dict]:
     return out
 
 
+def _picture_of(fr, grid: Grid, patience: float) -> np.ndarray | None:
+    try:
+        return imagery.naip(fr, grid, patience)
+    except net.Unavailable:
+        return None
+
+
 def gather(lat: float, lon: float, when: datetime, look: float | None = None, near: float = 512, mid: float = 4096, far: float = 32768, log=None,
            use_lidar: bool = True, own: list | None = None, chosen: bool = False) -> World:
     log = log or Log()
@@ -277,6 +284,8 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
         got = net.many(lambda j: overture.query(j[1], fr, j[2], idx), jobs, 6)
         w.data["near"] = {j[1]: g for j, g in zip(jobs, got) if j[0] == "near"}
         w.data["mid"] = {j[1]: g for j, g in zip(jobs, got) if j[0] == "mid"}
+        for scope in ("near", "mid"):
+            w.data[scope]["water"] = [f for f in w.data[scope]["water"] if water.seen(f)]
         w.credits["overture"] = overture.CREDIT
         w.data["peaks"] = _peaks(w, overture.query("land", fr, far, idx, ("peak", "volcano")))
         log(f"map: {len(w.data['near']['building'])} buildings near, {len(w.data['mid']['building'])} within {mid / 1000:.0f} km, {len(w.data['near']['segment'])} road pieces")
@@ -322,11 +331,17 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
     aerial = round_ = None
     if dem.in_us(lat, lon):
         try:
-            aerial = imagery.naip(fr, Grid(near, 2048, cx, cz))
+            q = w.data["sheet"]["grid"]
+            # (where the land is steep or bare each bush, wash and ledge of a slope a mile off shows; the server takes its time over it)
+            aerial, slopes = net.many(lambda a: _picture_of(fr, *a), [(Grid(near, 2048, cx, cz), 20), (Grid(q.half, 3072, q.cx, q.cz), 60)], 2)
+            if slopes is not None:
+                w.data["aerial_sheet"] = np.round(slopes * 255).astype(np.uint8)
+                w.credits["naip"] = imagery.CREDIT["naip"]
+                w.note("far ground detail", "surveyed", "NAIP aerial imagery", "1.3 m")
             if aerial is not None:
                 w.credits["naip"] = imagery.CREDIT["naip"]
                 w.note("near ground detail", "surveyed", "NAIP aerial imagery", "0.6 m")
-            round_ = imagery.naip(fr, Grid(mid, 3072))
+            round_ = _picture_of(fr, Grid(mid, 3072), 40)
         except net.Unavailable:
             pass
     # a map draws a river between its banks; how much of that is stones at low water the infrared can tell, where no laser has. And
@@ -403,7 +418,7 @@ def _thawed(w: World, up: np.ndarray) -> np.ndarray:
 
 
 def _classes(w: World):
-    fine = Grid(w.grids[0].half, 2048, w.grids[0].cx, w.grids[0].cz)
+    fine = Grid(w.grids[0].half, 2 * w.grids[0].n, w.grids[0].cx, w.grids[0].cz)
     w.data["fine"] = fine
     K, C = [], []
     for r, g in enumerate(w.grids):
@@ -1115,24 +1130,25 @@ def _covers(w: World):
     w.data["covers"][0] = cov
 
 
-def again(w: World, shore: dict) -> bool:
-    """The place once more from what was gathered, with its shore as a photo has it. Only for the first photo: later ones find it as it is."""
+def again(w: World, **as_seen) -> bool:
+    """The place once more from what was gathered, with its shore (`strand`) or its river (`channel`) as a photo has it. Only for the first
+    photo: later ones find it as it is."""
     if getattr(w, "_fresh", None) is None:
         return False
     d = pickle.loads(w._fresh)
-    for k in ("wall_files", "witness"):
+    for k in ("wall_files", "witness", "strand", "channel"):
         if k in w.data:
             d["data"][k] = w.data[k]
     w.__dict__.clear()
     w.__dict__.update(d)
-    w.data["strand"] = shore
+    w.data.update(as_seen)
     build(w)
     return True
 
 
 def build(w: World, log=None) -> World:
     log = log or Log()
-    fresh = pickle.dumps({k: v for k, v in w.__dict__.items() if k[0] != "_"}, 5) if not w.data.get("strand") else None
+    fresh = pickle.dumps({k: v for k, v in w.__dict__.items() if k[0] != "_"}, 5) if not (w.data.get("strand") or w.data.get("channel")) else None
     roads.settle(w, log)
     aboard = _afloat(w)
     for r, scope in ((0, "near"), (1, "mid")):
@@ -1148,7 +1164,8 @@ def build(w: World, log=None) -> World:
     _covers(w)
     quays.stand(w)
     coast.shape(w)
-    w._fresh = fresh if w.data["sea"].get(0) is not None else None  # one photo of the shore may ask for it all again (strand.py)
+    # one photo of the shore may ask for it all again (strand.py), and one of a river as it ran long ago (channel.py)
+    w._fresh = fresh if w.data["sea"].get(0) is not None or (w.when.year < datetime.now().year - 15 and w.data["near"].get("water")) else None
     _stubs(w)
     _standing(w)
     _squares(w)
@@ -1178,6 +1195,7 @@ def build(w: World, log=None) -> World:
     bridges.lay(w)
     cliffs.find(w)
     water.cut_banks(w)
+    w._fences = None  # (they stand on ground that is only now what it will be)
     drywall.lay(w)
     paving.lay(w)
     embank.sharp(w)

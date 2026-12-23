@@ -11,7 +11,7 @@ export interface AtlasWorld {
   ground: { file: string; half: number; cx: number; cz: number }[];
 }
 export interface AtlasDoc { atlas: 1; title?: string; worlds: AtlasWorld[] }
-interface Land { k: number; land: number[][]; lakes: number[][]; borders: number[][] }
+export interface Land { k: number; land: number[][]; lakes: number[][]; borders: number[][] }
 interface Shape { pts: Float32Array; c: [number, number, number]; r: number }
 interface Spot { world: AtlasWorld; photo: AtlasPhoto | null; lat: number; lon: number; el: HTMLButtonElement; n: HTMLElement; x: number; y: number; on: boolean; px: number; py: number }
 
@@ -25,23 +25,26 @@ export class Atlas {
   lon = 0;
   /** Earth's radius on the page, pixels */
   R = 300;
-  private readonly cv = document.createElement('canvas');
-  private readonly g = this.cv.getContext('2d')!;
+  protected readonly cv = document.createElement('canvas');
+  protected readonly g = this.cv.getContext('2d')!;
   private readonly globe = new Globe(() => { this.dirty = true; });
-  private readonly root = document.createElement('div');
+  protected readonly root = document.createElement('div');
   private readonly spots: Spot[] = [];
   private land: { land: Shape[]; lakes: Shape[]; borders: Shape[] } | null = null;
   private readonly grounds = new Map<string, HTMLCanvasElement | null>();
-  private w = 1;
-  private h = 1;
-  private dirty = true;
-  private flight: { t: number; s: number; a: number[]; b: number[]; dip: number; done: () => void } | null = null;
+  protected w = 1;
+  protected h = 1;
+  /** how far right of the window's middle, and below it, the point looked at is, pixels */
+  shift: [number, number] = [0, 0];
+  protected dirty = true;
+  protected flight: { t: number; s: number; a: number[]; b: number[]; dip: number; done: () => void } | null = null;
   private spin = 0;
   private at = -1;
   private readonly trip: Spot[];
   private readonly caption = document.createElement('div');
 
-  constructor(readonly doc: AtlasDoc, private readonly enter: (w: AtlasWorld, p: AtlasPhoto | null) => void) {
+  /** `own`: whoever asks brings a page of their own round the globe (site/), so no title, no keys and no opening flight. */
+  constructor(readonly doc: AtlasDoc, private readonly enter: (w: AtlasWorld, p: AtlasPhoto | null) => void, own = false) {
     this.root.className = 'atlas';
     this.root.append(this.globe.cv, this.cv);
     this.cv.tabIndex = 0;
@@ -49,12 +52,12 @@ export class Atlas {
     document.body.append(this.root);
     for (const w of doc.worlds) for (const p of w.photos.length ? w.photos : [null]) this.spots.push(this.spot(w, p));
     this.trip = this.spots.filter((s) => s.photo?.when).sort((a, b) => Date.parse(a.photo!.when!) - Date.parse(b.photo!.when!));
-    this.head();
+    if (!own) this.head();
     this.hands();
     addEventListener('resize', () => this.size());
     this.size();
     void fetch('./atlas/land.json').then((r) => r.json()).then((d: Land) => { this.land = { land: d.land.map((l) => shapeOf(l, d.k)), lakes: d.lakes.map((l) => shapeOf(l, d.k)), borders: d.borders.map((l) => shapeOf(l, d.k)) }; this.dirty = true; });
-    this.home(true);
+    if (!own) this.home(true);
     let last = performance.now();
     const loop = (now: number) => { const dt = Math.min(0.1, (now - last) / 1000); last = now; this.step(dt); requestAnimationFrame(loop); };
     requestAnimationFrame(loop);
@@ -107,7 +110,7 @@ export class Atlas {
   }
 
   /** Pixels of radius at which the window's short side spans so many metres. */
-  private scale(m: number): number {
+  protected scale(m: number): number {
     return (EARTH * Math.min(this.w, this.h)) / m;
   }
 
@@ -145,7 +148,7 @@ export class Atlas {
     this.root.setAttribute('data-going', '');
   }
 
-  private hands(): void {
+  protected hands(): void {
     const c = this.root, down = new Map<number, [number, number]>();
     let gap = 0;
     c.addEventListener('pointerdown', (e) => { if ((e.target as HTMLElement).closest('button')) return; this.stop(); down.set(e.pointerId, [e.clientX, e.clientY]); c.setPointerCapture(e.pointerId); gap = 0; });
@@ -165,22 +168,22 @@ export class Atlas {
     c.addEventListener('dblclick', (e) => { if (!(e.target as HTMLElement).closest('button')) this.zoom(2.5, e.clientX, e.clientY); });
   }
 
-  private stop(): void {
+  protected stop(): void {
     this.flight?.done();
     this.flight = null;
     this.spin = 0;
   }
 
   /** Closer or farther, holding still what is under the pointer. */
-  private zoom(by: number, x: number, y: number): void {
+  protected zoom(by: number, x: number, y: number): void {
     const R = clamp(this.R * by, this.scale(EARTH * 4), this.scale(300)), k = 1 / this.R - 1 / R;
-    this.lon += ((x - this.w / 2) * k) / D / Math.max(0.2, Math.cos(this.lat * D));
-    this.lat = clamp(this.lat - ((y - this.h / 2) * k) / D, -88, 88);
+    this.lon += ((x - this.w / 2 - this.shift[0]) * k) / D / Math.max(0.2, Math.cos(this.lat * D));
+    this.lat = clamp(this.lat - ((y - this.h / 2 - this.shift[1]) * k) / D, -88, 88);
     this.R = R;
     this.dirty = true;
   }
 
-  private size(): void {
+  protected size(): void {
     this.w = innerWidth; this.h = innerHeight;
     const r = Math.min(devicePixelRatio, 2);
     this.cv.width = this.w * r; this.cv.height = this.h * r;
@@ -190,7 +193,7 @@ export class Atlas {
 
   // ---------------------------------------------------------------- drawing
 
-  private step(dt: number): void {
+  protected step(dt: number): void {
     const f = this.flight;
     if (f) {
       f.t = Math.min(1, f.t + dt / f.s);
@@ -209,11 +212,11 @@ export class Atlas {
     const s0 = Math.sin(this.lat * D), c0 = Math.cos(this.lat * D), s = Math.sin(lat * D), c = Math.cos(lat * D), dl = (lon - this.lon) * D, cl = Math.cos(dl);
     // 1 - cos, said so that it keeps its digits when the two are close
     const hl = Math.sin(dl / 2) ** 2, dp = Math.sin((lat - this.lat) * D);
-    return [this.w / 2 + this.R * c * Math.sin(dl), this.h / 2 - this.R * (dp + 2 * s0 * c * hl), s0 * s + c0 * c * cl];
+    return [this.w / 2 + this.shift[0] + this.R * c * Math.sin(dl), this.h / 2 + this.shift[1] - this.R * (dp + 2 * s0 * c * hl), s0 * s + c0 * c * cl];
   }
 
   private path(q: Shape, open = false): void {
-    const s0 = Math.sin(this.lat * D), c0 = Math.cos(this.lat * D), l0 = this.lon * D, { g, R } = this, X = this.w / 2, Y = this.h / 2, p = q.pts;
+    const s0 = Math.sin(this.lat * D), c0 = Math.cos(this.lat * D), l0 = this.lon * D, { g, R } = this, X = this.w / 2 + this.shift[0], Y = this.h / 2 + this.shift[1], p = q.pts;
     let pen = false;
     for (let i = 0; i < p.length; i += 3) {
       const dl = p[i] - l0, s = p[i + 1], c = p[i + 2], cl = Math.cos(dl);
@@ -224,12 +227,12 @@ export class Atlas {
     }
   }
 
-  private draw(): void {
-    const { g, w, h, R } = this, X = w / 2, Y = h / 2, r = this.cv.width / w, eye = vec(this.lat, this.lon);
-    const half = Math.hypot(w, h) / 2, reach = R > half ? Math.asin(half / R) : Math.PI / 2;
+  protected draw(): void {
+    const { g, w, h, R } = this, X = w / 2 + this.shift[0], Y = h / 2 + this.shift[1], r = this.cv.width / w, eye = vec(this.lat, this.lon);
+    const half = Math.hypot(w / 2 + Math.abs(this.shift[0]), h / 2 + Math.abs(this.shift[1])), reach = R > half ? Math.asin(half / R) : Math.PI / 2;
     // the sun as it stands this minute; close in it is always day
     const s = sun(this.lat, this.lon, Date.now()), up = Math.cos(s.alt * D), far = 1 - clamp((R / half - 1.6) / 3, 0, 1), face = this.globe.ready;
-    this.globe.draw(this.lat * D, this.lon * D, R * r, [Math.sin(s.az * D) * up, Math.cos(s.az * D) * up, Math.sin(s.alt * D)], far);
+    this.globe.draw(this.lat * D, this.lon * D, R * r, [Math.sin(s.az * D) * up, Math.cos(s.az * D) * up, Math.sin(s.alt * D)], far, [this.shift[0] * r, this.shift[1] * r]);
     g.setTransform(r, 0, 0, r, 0, 0);
     g.clearRect(0, 0, w, h);
     if (!face) { g.fillStyle = '#0c0e11'; g.fillRect(0, 0, w, h); }
@@ -256,10 +259,14 @@ export class Atlas {
       g.stroke();
     }
     this.ground(reach, eye);
+    this.over(far);
     g.restore();
     this.route();
     this.pins();
   }
+
+  /** For more to be drawn on the ground, inside the Earth's rim: `far` is 1 for the whole Earth and 0 close in. */
+  protected over(_far: number): void { /* nothing of its own */ }
 
   private ground(reach: number, eye: [number, number, number]): void {
     const { g } = this, m = this.R / EARTH;

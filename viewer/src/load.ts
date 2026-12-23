@@ -47,6 +47,8 @@ export interface PlantsDoc {
   sparse?: number;
   /** bushes a photo shows, also where nothing taller than a knee would stand before a viewpoint: x, z, how tall, how broad */
   shown?: [number, number, number, number][];
+  /** flowers and bushes put by hand (touches.py): which of the kinds each is, x, z and how tall */
+  set?: { kinds: (PlantsDoc['bushes'][number] & Partial<PlantsDoc['flowers'][number]>)[]; at: [number, number, number, number][] };
   /** squares in which a photo says how tall a bush may be, in twentieths of a metre, 255 where it does not (unfold.py, `ceiling`) */
   ceiling?: { x: number; z: number; cell: number; n: number; tops: string }[];
   /** leaves that lie on the ground (plant-leaves.ts) */
@@ -65,7 +67,7 @@ export interface PlantsDoc {
 }
 type Rgb = [number, number, number];
 /** One surface a world holds, by docs/photocopy/MATERIALS.md's fields. */
-export interface ViewDoc { name: string; x: number; y: number; z: number; yaw: number; pitch: number }
+export interface ViewDoc { name: string; x: number; y: number; z: number; yaw: number; pitch: number; /** of a draft: how much there is to see */ score?: number }
 export interface TowardSun { az: number; km: number[]; low: number[]; mid: number[]; high: number[] }
 
 export type StripUse = 'cars' | 'turn' | 'bus' | 'cycle' | 'park' | 'angled' | 'square' | 'half' | 'edge' | 'foot' | 'rail' | 'tram' | 'verge';
@@ -205,6 +207,7 @@ export class Source {
   }
 
   async bin(name: string): Promise<ArrayBuffer> {
+    if (packed[name]?.endsWith('#raw')) return (await this.take(name)).arrayBuffer(); // (made in this browser a moment ago: draft/)
     const file = await this.take(name), way = wayOf(new Uint8Array(await file.slice(0, 22).arrayBuffer()));
     const raw = await new Response(file.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
     return way ? aside('unturn', { raw, way }, [raw]) : raw;

@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 import shapely
 
-from photocopy import paving, stairs
+from photocopy import surface, paving, stairs
 from photocopy.raster import Grid
 from photocopy.sources.overture import Feature
 
@@ -96,6 +96,21 @@ def test_slabs_lie_straight_and_turn_only_at_corners():
     assert len(set(own)) == 2 and own[0] == own[17] and own[-1] == own[-18] and (np.diff(own) >= 0).all()
 
 
+def test_a_path_across_a_cliff_is_a_narrow_shelf():
+    path = road([(-80, -60), (-30, -60)], "pedestrian")
+    w = town("IT", [path])
+    x, z = w.grids[0].centres()
+    x, z = np.broadcast_arrays(x, z)
+    w.ground[0] = np.where((x < -15) & (z < -30), (-60 - z) * 1.0, 0).astype(np.float32)
+    paving.lay(w)
+    assert 1.6 <= surface.width_of(path) <= 2.8
+    e = np.linspace(-1, 1, 9)
+    h = np.stack([w.height(np.full(9, q), -60 + e) for q in (-65, -55, -45)])
+    assert np.ptp(h, axis=1).max() < .9  # where the slope had two metres
+
+
+
+
 def test_an_open_place_ends_at_the_kerb():
     # a kerb along z = 0, the pavement 4 m broad on its south side; a place lies on the middle of it
     n = 41
@@ -153,3 +168,14 @@ def test_a_street_is_cut_by_an_area_with_bits_hanging_on_it(monkeypatch):
     square = shapely.GeometryCollection([shapely.box(0, 0, 4, 4), shapely.LineString([(6, 0), (6, 4)])])
     line = shapely.LineString([(-2, 2), (9, 2)])
     assert paving._less(line, square).length == pytest.approx(7)
+
+
+
+
+def test_a_word_on_the_road_stands_clear_of_the_stop_line():
+    from photocopy import carriage, markings
+    P, q = markings.Paint(), carriage.Way(np.array([[0., 0], [40, 0]]), [[-3, 3, "cars", 0]], "residential", 0, True, .3, 3.0, "", [])
+    markings._word(P, q, "STOP", 10, 1.5, 1, .3, 2.0)
+    r = np.array([row[:4] for row in P.rows], float)
+    assert 9.9 < r[:, [0, 2]].min() and r[:, [0, 2]].max() < 12.5
+    assert np.hypot(r[:, 2] - r[:, 0], r[:, 3] - r[:, 1]).max() < .6
