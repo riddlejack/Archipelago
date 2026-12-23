@@ -106,7 +106,7 @@ async function unpack(raw: ArrayBuffer): Promise<Kit> {
     }
   }
   const heads = new THREE.DataTexture(data, HEAD_W, H, THREE.RGBAIntegerFormat, THREE.UnsignedIntType);
-  heads.internalFormat = 'RGBA32UI';
+
   heads.needsUpdate = true;
 
   const both = (t: ArrayLike<number>): Uint32Array => { const o = new Uint32Array(t.length * 2); for (let i = 0; i < t.length; i += 3) { o[i] = t[i]; o[i + 1] = t[i + 1]; o[i + 2] = t[i + 2]; o[t.length + i] = t[i] + n; o[t.length + i + 1] = t[i + 2] + n; o[t.length + i + 2] = t[i + 1] + n; } return o; };
