@@ -151,7 +151,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
       rough.assign(mix(float(0.88), s.relief.z, near));
       // rain and years: darker under edges and near the pavement, streaks between
       const streak = texture(noiseTexture(), vec2(u.div(2.3).add(seed), p.y.div(40))).b;
-      col.mulAssign(mix(float(0.86), float(1.07), grime).mul(mix(float(1), streak.mul(0.3).add(0.82), laid.mul(-0.38).add(0.5))));
+      col.mulAssign(mix(float(0.86), float(1.07), grime).mul(mix(float(1), streak.mul(0.3).add(0.82), laid.mul(-0.38).add(0.5).add(step(2.5, rec(3).w).mul(0.5)))));
       col.mulAssign(mix(float(0.72), float(1), smoothstep(-0.1, 1.4, y)));
       const flatN = normalize(n.add(T.mul(rel.x)).sub(vec3(0, 1, 0).mul(rel.y))).toVar();
       N0.assign(flatN);
@@ -159,7 +159,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
       if (lent) If(laid.greaterThan(0.5), () => {
         const a = rec(14).toVar(), b = rec(15).toVar(), sun = sky.sunDir;
         const q = facing(lent, { layer: a.x, metres: a.y, depth: a.z, level: a.w, grit: b.x, gritMetres: b.y }, vec2(u.add(floor(seed.mul(64)).mul(0.731)), p.y.negate()), vec3(dot(sun, T), sun.y, dot(sun, n)));
-        col.mulAssign(q.tint);
+        col.mulAssign(mix(vec3(1), q.tint, mix(float(0.75), float(1), near)));
         rough.assign(q.rough);
         N0.assign(normalize(n.sub(T.mul(q.slope.x)).sub(vec3(0, 1, 0).mul(q.slope.y))));
         ao.mulAssign(q.open);
@@ -263,7 +263,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         const win = open(fu, fv, float(0), du, dv).mul(inGrid).mul(keep).toVar();
 
         // --- what is drawn round it, on the face of the wall
-        const sur = f6.w, framed = step(0.5, sur).mul(oneMinus(step(1.5, sur).mul(step(sur, 2.5)))), hooded = step(1.5, sur);
+        const sur = f6.w, framed = step(0.5, sur).mul(oneMinus(step(1.5, sur).mul(max(step(sur, 2.5), step(abs(f0.w.sub(16)), 0.5))))), hooded = step(1.5, sur);
         const ring = open(fu, fv, float(0.12), du, dv).mul(framed);
         const lintel = cover(fu, x0.sub(0.14), x1.add(0.14), du).mul(cover(fv, v1.sub(crown(fu)), v1.add(0.24).sub(crown(fu).mul(0.6)), dv)).mul(hooded);
         const shelf = cover(fu, x0.sub(0.12), x1.add(0.12), du).mul(cover(fv, v0.sub(0.12), v0, dv)).mul(step(0.5, sur));
@@ -612,7 +612,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         const X = mix(vec3(1, 0, 0), vec3(0, 0, 1), sideX).toVar(), Y = mix(vec3(0, 1, 0), vec3(0, 0, 1), top1).toVar();
         const X1 = normalize(X.sub(n.mul(dot(X, n)))).toVar(), Y1 = normalize(Y.sub(n.mul(dot(Y, n)))).toVar();
         const q = facing(lent, { layer: c.x, metres: c.y, depth: c.z, level: c.w, grit: float(0), gritMetres: float(1) }, vec2(dot(p, X).add(floor(seed.mul(64)).mul(0.731)), dot(p, Y).negate()), vec3(dot(sun, X1), dot(sun, Y1), dot(sun, n)));
-        col.mulAssign(q.tint);
+        col.mulAssign(mix(vec3(1), q.tint, mix(float(0.6), float(1), near)));
         rough.assign(q.rough);
         N0.assign(normalize(n.sub(X1.mul(q.slope.x)).sub(Y1.mul(q.slope.y))));
         ao.mulAssign(q.open);
@@ -621,7 +621,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
       // what landmarks add: 8 domes and spires in sheet metal, 9 gilding, 10 a lighthouse's lit glass, 11 glass, 12 brick chimneys
       If(kind.greaterThan(18.5), () => { // an opening with nothing in it: some of the day finds its way in
         col.assign(vec3(0.012, 0.011, 0.010)); rough.assign(1); metal.assign(0); ao.assign(1); N0.assign(n);
-        emit.assign(vec3(0.030, 0.027, 0.023).mul(float(sky.day)));
+        emit.assign(vec3(0.009, 0.008, 0.007).mul(float(sky.day)));
       }).ElseIf(kind.greaterThan(14.5), () => { // the deck of a bridge: 15 tar, 16 its paint, 17 paving stones, 18 boards; metres along it and across it
         const is = (k: number): N => step(abs(kind.sub(k)), 0.5), q = wallA.xy, qx = fwidth(q.x).max(1e-3).toVar(), qy = fwidth(q.y).max(1e-3).toVar(), wide1 = texture(noiseTexture(), p.xz.div(13)).b.toVar(), mid1 = texture(noiseTexture(), p.xz.div(2.9)).b.toVar(), chip1 = texture(noiseTexture(), p.xz.div(0.31)).b;
         const rock1 = sampleLayer(L, q.div(1.1), int(3)), fine1 = sampleLayer(L, q.div(1.7), int(23)), wood1 = sampleLayer(L, vec2(q.y, q.x).div(1.6), int(15));

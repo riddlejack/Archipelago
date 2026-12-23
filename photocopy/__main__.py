@@ -310,7 +310,7 @@ def _solve(w, path: Path, a):
         print("  colours from the photo: " + (", ".join(k if k == "trees" else surface.NAMES[k] for k in t) or "none") + (", the cliffs' rock" if stone else ""))
     if had or seen.get(ident):
         bundle.repaint(w, bundle.Writer(out))
-    if _clear(w, ident, up):
+    if _clear(w, ident, up, a.old):
         bundle.growing(w, bundle.Writer(out), doc)
         save(w, out)
     if up and up["near"] is not None and "people" in d and (lots := people.apart(who, up["free"], up["camera"], w.height, d["people"]["distance"])):
@@ -344,6 +344,7 @@ def _solve(w, path: Path, a):
         calm.lay(w, doc)
     if still or had:
         save(w, out)
+    bundle.lends(w, doc["photos"])
     (out / "world.json").write_text(json.dumps(doc, separators=(",", ":"), ensure_ascii=False, default=float))
     c = fit.camera
     how = f"{fit.street:.0%} of the roof lines found" if fit.street is not None else f"median {fit.median_px or 0:.1f} px of {solve.WORK}"
@@ -390,7 +391,7 @@ def _fronts(w, ident: str, fit, image, up: dict | None, above, people, then, old
     return True
 
 
-def _clear(w, ident: str, up: dict | None) -> bool:
+def _clear(w, ident: str, up: dict | None, old: bool = False) -> bool:
     """Take away what grows only by guesswork where this photo sees past it. True if that changes the world."""
     gone = w.data.setdefault("gone", {})
     had = gone.pop(ident, None)
@@ -398,7 +399,7 @@ def _clear(w, ident: str, up: dict | None) -> bool:
         return had is not None
     from . import unfold
     T = w.data["trees"]
-    lost = unfold.gone(up, T, (w.data.get("scans") or [None])[0] is not None) if len(T) else np.zeros(0, bool)
+    lost = unfold.gone(up, T, (w.data.get("scans") or [None])[0] is not None, old) if len(T) else np.zeros(0, bool)
     gone[ident] = dict(trees=lost, low=unfold.bare(up, w))
     print(f"  {int(lost.sum())} trees taken away where the photo sees past them")
     return True
