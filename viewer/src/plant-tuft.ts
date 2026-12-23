@@ -169,7 +169,7 @@ export function tuftMaterial(ring: typeof TUFTS[number], S: Shared, sheet: TuftS
     // (part of the red seen from above was the earth's: withered grass is straw wherever it grows)
     const straw = mix(leaf.mul(ratio), vec3(...(STRAW as [number, number, number])).mul(0.8), dry.mul(0.6)).toVar();
     vStraw.assign(vec4(straw.mul(tone), some));
-    vHead.assign(mix(leaf.mul(vec3(1.6, 1.25, 1.5)), straw.mul(vec3(1.0, 0.92, 0.88)), smoothstep(0, 0.45, some)).mul(tone));
+    vHead.assign(mix(leaf.mul(vec3(1.6, 1.25, 1.5)), straw.mul(vec3(1.02, 0.96, 0.74)), smoothstep(0, 0.45, some)).mul(tone));
     const picture = D.x.add(seeded.mul(2)).add(step(0.5, fract(r.z.mul(7.7).add(card.mul(0.5)))));
     vUV.assign(vec4(select(r.x.greaterThan(0.5), across, across.negate()).add(0.5), t, picture, seen));
     vSide.assign(side.mul(select(r.x.greaterThan(0.5), float(1), float(-1))));
@@ -185,8 +185,8 @@ export function tuftMaterial(ring: typeof TUFTS[number], S: Shared, sheet: TuftS
     const a = texture(sheet.colour, uv).depth(layer).bias(chance.on ? -1.1 : -0.4).toVar(), f = texture(sheet.facts, uv).depth(layer).bias(chance.on ? -1.1 : -0.4).toVar(); // (blades are finer than a dot: the frames of a view, not the picture's small sizes, take their mean)
     // what it is: a stem or a head, or a leaf that withers when its turn comes
     const leafy = smoothstep(0.14, 0.26, f.b), turn = clamp(f.b.sub(0.3).div(0.7), 0, 1), dead = smoothstep(-0.03, 0.03, vStraw.w.sub(oneMinus(turn))).toVar();
-    // (the scan's blades were alive: of the withered ones only light and dark are theirs)
-    const own = a.rgb.mul(a.rgb).mul(4).mul(vec3(...EVEN)).toVar(), pale = max(dead.mul(0.85), oneMinus(leafy).mul(0.6));
+    // (the scan's blades were alive: of the withered ones, and of stems and heads, only light and dark are theirs)
+    const own = a.rgb.mul(a.rgb).mul(4).mul(vec3(...EVEN)).toVar(), pale = max(dead, oneMinus(leafy));
     const col = mix(vHead, mix(vGreen, vStraw.rgb, dead), leafy).mul(mix(own, vec3(dot(own, vec3(0.3, 0.6, 0.1))), pale)).toVar();
     // in the picture its own leaves shade its foot; the neighbours do the rest
     const deep = smoothstep(0.02, 0.62, uv.y).toVar();
