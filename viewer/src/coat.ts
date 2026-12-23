@@ -32,7 +32,7 @@ export function coat(d: CoatDoc, G: Grain, p: N, n: N, face: N, moved: Pick<Spot
   const dry = smoothstep(0.32, 0.82, field.g.mul(0.5).add(mid.r.mul(0.5)).add(sits.mul(0.25)));
   const colour = mix(vec3(...d.colours[0]), vec3(...d.colours[1]), dry).mul(low.g.mul(0.5).add(0.75)).mul(at(9.7, 0.53).b.mul(0.7).add(0.65)).toVar(), grad = vec3(0).toVar(), lies = float(1).toVar();
   If(on.greaterThan(0.01), () => {
-    const m = G.lay({ p, n: face, ...moved }, dx, dy, foot, float(0), null);
+    const m = G.lay({ p, n: face, loose: true, ...moved }, dx, dy, foot, float(0), null);
     colour.mulAssign(m.tint);
     grad.assign(m.grad.sub(face.mul(dot(m.grad, face))));
     lies.assign(m.open);
