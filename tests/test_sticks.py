@@ -134,6 +134,11 @@ def test_a_short_post_strapped_beside_a_tall_one_is_a_log_of_its_own():
     assert abs(a[1] - 330) < 20 and abs(b[1] - 519) < 12 and abs(a[0] - 241) < 5
     assert abs(found[1][0].r.mean() - 20) < 4 and np.allclose(found[1][1], .1)
     assert len(sticks._strapped([(tall, np.array([.1, .1]))], scene(False))) == 1
+    # the short one turned from the sun, and patchy: brown all the same, before green
+    dim = scene(True).astype(float)
+    dim[330:520, 222:262] *= np.where(np.arange(190) // 14 % 2, .42, .75)[:, None, None]
+    found = sticks._strapped([(tall, np.array([.1, .1]))], dim.astype(np.uint8))
+    assert len(found) == 2 and abs(found[1][0].r.mean() - 20) < 5 and abs(min(found[1][0].a[1], found[1][0].b[1]) - 330) < 25
 
 
 def test_brown_posts_stay_brown_beside_grey_rails():
