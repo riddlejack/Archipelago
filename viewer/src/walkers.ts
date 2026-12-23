@@ -191,7 +191,7 @@ export class Walkers {
     if (!half) for (const c of this.roads.crosses) {
       c.want = 0;
       // cars that have waited long enough get their turn
-      if (c.patience > 8 && (c.patience += DT) > 14) c.patience = 0;
+      if (c.patience > 8 && (c.patience += DT) > (c.on ? 40 : 14)) c.patience = 0;
     }
     if (!half && this.things?.bands) { this.bands = new Cells(8); for (const b of this.things.bands(time)) this.bands.add(b.x, b.z, b); }
     for (let i = half; i < this.list.length; i += 2) {

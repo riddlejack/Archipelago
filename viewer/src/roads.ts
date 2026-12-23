@@ -41,7 +41,7 @@ export interface Lane extends Path {
   driven: boolean; /** part of a round trip wide enough for a truck, and for a bus */ big: boolean; bus: boolean; /** and of one that bicycles may make */ ridden: boolean;
   /** where the first car waits, front bumper */ stop: number;
 }
-export interface Turn extends Path { id: number; node: Node; from: Lane; to: Lane; /** -1 toward the kerb side, 0 on, 1 across the other side's traffic */ hand: -1 | 0 | 1; clash: Set<number>; /** turns that come into the same lane beside it, so that cars go in one after the other without stopping */ zip: Set<number>; v: number; /** for those on two wheels only */ two: boolean; /** crossings in the middle of the junction that it goes over */ inner: Cross[] }
+export interface Turn extends Path { id: number; node: Node; from: Lane; to: Lane; /** -1 toward the kerb side, 0 on, 1 across the other side's traffic */ hand: -1 | 0 | 1; /** those it may not share the junction with, and from where to where along this one it is in the way of each */ clash: Map<number, [number, number]>; /** turns that come into the same lane beside it, so that cars go in one after the other without stopping */ zip: Set<number>; v: number; /** for those on two wheels only */ two: boolean; /** crossings in the middle of the junction that it goes over */ inner: Cross[] }
 export interface Arm { road: Road; end: 0 | 1; /** unit vector away from the node */ dx: number; dz: number; cut: number; cross: Cross | null; phase: 0 | 1 }
 export interface Node { id: number; x: number; z: number; arms: Arm[]; gate: boolean; signal: Signal | null; turns: Turn[]; into: Lane[]; /** the strips for bicycles that end here */ rides: Lane[]; /** who goes first where there are no lights */ rule: Rule; y: number }
 export type Rule = 'main' | 'stop' | 'right' | 'none';
@@ -553,10 +553,10 @@ export class Roads {
         along(l, s, p);
         const y = high(l, s);
         let hit = false;
-        by.near(p.x, p.z, 4, (o) => { if (o.l.road !== l.road && !this.closed.has(o.l) && Math.abs(o.y - y) < OVER && Math.abs(o.dx * p.dx + o.dz * p.dz) > 0.85 && Math.abs((o.x - p.x) * p.dx + (o.z - p.z) * p.dz) < 2 && Math.abs(-(o.x - p.x) * p.dz + (o.z - p.z) * p.dx) < 2 - thin - (o.l.use === 'cycle' ? 0.7 : 0)) hit = true; });
+        by.near(p.x, p.z, 4, (o) => { if (o.l.road !== l.road && !this.closed.has(o.l) && Math.abs(o.y - y) < OVER && Math.abs(o.dx * p.dx + o.dz * p.dz) > 0.85 && Math.abs((o.x - p.x) * p.dx + (o.z - p.z) * p.dz) < 2 && Math.abs(-(o.x - p.x) * p.dz + (o.z - p.z) * p.dx) < 2.4 - thin - (o.l.use === 'cycle' ? 0.7 : 0)) hit = true; });
         if (hit) on++;
       }
-      if (on * 3 > Math.max(6, l.len * 0.06)) this.close(l);
+      if (on * 3 > Math.max(4, l.len * 0.04)) this.close(l);
     }
   }
 
@@ -630,16 +630,17 @@ export class Roads {
       const p = pathOf(q, 0.7);
       if (!from.road.deck && !to.road.deck) { let hit = 0; for (let i = 2; i < p.n - 2; i++) if (this.built.solid(p.x[i], p.z[i])) hit++; if (hit) return; } // through the corner of a house
       const turn = Math.abs(Math.atan2(D, a.dx * b.dx + a.dz * b.dz));
-      const t: Turn = { ...p, id: this.turns.length, node: n, from, to, hand, inner: middle.filter((c) => p.x.some((x, i) => off(paths[c.id], x, p.z[i]) < 1.7)), clash: new Set(), zip: new Set(), v: turn < 0.2 ? 26 : Math.max(2.6, Math.sqrt(2.4 * (round || p.len / turn))), two };
+      const t: Turn = { ...p, id: this.turns.length, node: n, from, to, hand, inner: middle.filter((c) => p.x.some((x, i) => off(paths[c.id], x, p.z[i]) < 1.7)), clash: new Map(), zip: new Set(), v: turn < 0.2 ? 26 : Math.max(2.6, Math.sqrt(2.4 * (round || p.len / turn))), two };
       this.turns.push(t); n.turns.push(t); from.turns.push(t);
     };
+    const mesh = this.mesh(n);
     for (const from of [...n.into, ...n.rides]) {
       // which way each arm lies for whoever comes along here
       along(from, from.len, a);
       const ways = n.arms.map((arm) => {
         const sin = a.dx * arm.dz - a.dz * arm.dx, cos = a.dx * arm.dx + a.dz * arm.dz, bend = Math.atan2(sin, cos) * keep; // positive toward the kerb
         const back = n.arms.length === 1 && !n.gate && this.ends(arm.road, n); // where a road just ends, one turns round and drives back
-        const outs = arm.road.lanes[arm.end ? 1 : 0], no = (!back && arm.road === from.road && arm.end === (from.dir ? 0 : 1)) || (cos < -0.85 && !back);
+        const outs = arm.road.lanes[arm.end ? 1 : 0], no = (!back && arm.road === from.road && arm.end === (from.dir ? 0 : 1)) || (cos < -0.85 && !back) || (arm.road === from.road && arm.road.a === arm.road.b);
         return { arm, outs, back, no: no || (!outs.length && !arm.road.cycles[arm.end ? 1 : 0]), hand: (Math.abs(bend) < 0.6 ? 0 : bend > 0 ? -1 : 1) as -1 | 0 | 1 };
       }).filter((w) => !w.no);
       const on = ways.some((w) => !w.hand && w.outs.some((l) => l.use === 'cars')), own = from.road.lanes[from.dir].filter((l) => l.use === 'cars'), M = own.length, k = own.indexOf(from), pocket = from.road.pockets[from.dir];
@@ -659,8 +660,16 @@ export class Roads {
           continue;
         }
         if (hand) { if (!(hand > 0 && pocket)) make(from, cars[hand < 0 ? N - 1 : 0], hand, back, false); continue; }
+        if (mesh.has(from) && mesh.get(from)!.some((l) => cars.includes(l))) { for (const l of mesh.get(from)!) if (cars.includes(l)) make(from, l, 0, false, false); continue; }
+        if (own.some((o) => mesh.get(o)?.some((l) => cars.includes(l)))) continue;
         // straight on: into the lane that lies ahead, and into those ahead of nobody
         const at = (l: Lane): number => { along(l, 0, b); return -(b.x - a.x) * a.dz + (b.z - a.z) * a.dx; }, off = (l: Lane): number => { const e = along(l, l.len, b); return -(e.x - a.x) * a.dz + (e.z - a.z) * a.dx; };
+        if (n.arms.length > 2 && M + N > 2 && !own.some((l) => l.shared) && Math.hypot((along(cars[0], 0, b), b.x - a.x), b.z - a.z) > 26) {
+          // too far over to see which lies ahead: each into the one in its place
+          const m = Math.max(M, N);
+          for (let i = 0, was = -1; i < m; i++) { const j = Math.floor((i * N) / m); if (Math.floor((i * M) / m) === k && j !== was) make(from, cars[(was = j)], 0, back, false); }
+          continue;
+        }
         const side = cars.map(at), mine = own.map(off), near = (v: number, of: number[]): number => of.reduce((q, o, i) => (Math.abs(o - v) < Math.abs(of[q] - v) - 0.01 ? i : q), 0);
         const j0 = near(0, side);
         cars.forEach((to, j) => { if (j === j0 || (near(side[j], mine) === k && !mine.some((o, i) => i !== k && near(o, side) === j))) make(from, to, 0, back, false); });
@@ -668,9 +677,22 @@ export class Roads {
     }
     const swing = (t: Turn): number => { along(t.from, t.from.len, a); along(t.to, 0, b); return a.dx * b.dx + a.dz * b.dz; };
     for (const p of n.turns) for (const q of n.turns) if (p.id < q.id && p.from !== q.from) {
-      if (p.to === q.to && !p.two && !q.two && swing(p) > 0.9 && swing(q) > 0.9 && p.len > 8 && q.len > 8) { p.zip.add(q.id); q.zip.add(p.id); } else if (p.to === q.to || this.meet(p, q)) { p.clash.add(q.id); q.clash.add(p.id); }
+      if (p.to === q.to && !p.two && !q.two && swing(p) > 0.9 && swing(q) > 0.9 && p.len > 8 && q.len > 8) { p.zip.add(q.id); q.zip.add(p.id); } else { const m = this.meet(p, q), one = p.to === q.to; if (m || one) { p.clash.set(q.id, [m ? m[0] : p.len - 4, one ? 1e9 : m![1]]); q.clash.set(p.id, [m ? m[2] : q.len - 4, one ? 1e9 : m![3]]); } }
     }
     this.hang(n);
+  }
+
+  /** Where two roads run into one, or one parts into two, their lanes lie side by side in order: each goes on into the one in its place,
+   *  and nobody crosses over. From each lane that is told of here, where it leads. */
+  private mesh(n: Node): Map<Lane, Lane[]> {
+    const out = new Map<Lane, Lane[]>(), p: At = { x: 0, z: 0, dx: 0, dz: 0 }, cars = (l: Lane[]): Lane[] => l.filter((o) => o.use === 'cars' && !o.shared);
+    const ins = n.arms.map((a) => ({ a, l: cars(a.road.lanes[a.end ? 0 : 1]) })).filter((q) => q.l.length), outs = n.arms.map((a) => ({ a, l: cars(a.road.lanes[a.end ? 1 : 0]) })).filter((q) => q.l.length);
+    const on = (i: (typeof ins)[0], o: (typeof ins)[0]): boolean => { along(i.l[0], i.l[0].len, p); return i.a !== o.a && p.dx * o.a.dx + p.dz * o.a.dz > 0.83; };
+    const lie = (l: Lane[], a: Arm, s: (o: Lane) => number, way: 1 | -1): Lane[] => { const v = (o: Lane): number => { along(o, s(o), p); return (-(p.x - n.x) * a.dz + (p.z - n.z) * a.dx) * way; }; return [...l].sort((q, r) => v(q) - v(r)); };
+    const deal = (f: Lane[], t: Lane[]): void => { const k = Math.max(f.length, t.length); for (let i = 0; i < k; i++) { const a = f[Math.floor((i * f.length) / k)], b = t[Math.floor((i * t.length) / k)], l = out.get(a); if (!l) out.set(a, [b]); else if (!l.includes(b)) l.push(b); } };
+    for (const o of outs) { const from = ins.filter((i) => on(i, o)); if (from.length > 1 && from.every((i) => outs.filter((q) => on(i, q)).length === 1)) deal(lie(from.flatMap((i) => i.l), o.a, (l) => l.len, 1), lie(o.l, o.a, () => 0, 1)); }
+    for (const i of ins) { const to = outs.filter((o) => on(i, o)); if (to.length > 1 && to.every((o) => ins.filter((q) => on(q, o)).length === 1)) deal(lie(i.l, i.a, (l) => l.len, -1), lie(to.flatMap((o) => o.l), i.a, () => 0, -1)); }
+    return out;
   }
 
   /** A car waiting at its line keeps back from the ways others turn past it. */
@@ -691,19 +713,20 @@ export class Roads {
     }
   }
 
-  /** Would cars on these two ways through a junction touch? */
-  private meet(a: Turn, b: Turn): boolean {
+  /** Would cars on these two ways through a junction touch, and from where to where on each? */
+  private meet(a: Turn, b: Turn): [number, number, number, number] | null {
     const p: At = { x: 0, z: 0, dx: 0, dz: 0 }, slim = (a.two ? 0.65 : 0) + (b.two ? 0.65 : 0);
+    let a0 = -1, a1 = -1, b0 = 1e9, b1 = -1;
     for (let i = 0; i < a.n; i++) {
       along(a, i * a.step, p);
       for (let j = 0; j < b.n; j++) {
         const d = (p.x - b.x[j]) ** 2 + (p.z - b.z[j]) ** 2;
         if (d > 9) continue;
         const k = Math.min(j, b.n - 2), bx = b.x[k + 1] - b.x[k], bz = b.z[k + 1] - b.z[k], s = Math.abs(p.dx * bz - p.dz * bx) / (b.step || 1);
-        if (d < ((s < 0.12 ? 1.96 : 2.9) - slim * 0.7) ** 2) return true;
+        if (d < ((s < 0.12 ? 1.96 : 2.9) - slim * 0.7) ** 2) { if (a0 < 0) a0 = i; a1 = i; b0 = Math.min(b0, j); b1 = Math.max(b1, j); }
       }
     }
-    return false;
+    return a0 < 0 ? null : [a0 * a.step, a1 * a.step, b0 * b.step, b1 * b.step];
   }
 
   /** The lanes one may change to from here. */
@@ -716,9 +739,21 @@ export class Roads {
 
   /** Traffic keeps to lanes from which it can go round for ever: the largest set of them that all reach each other, off the map's edge counting as a way back in. */
   private drive(fit: (l: Lane) => boolean, two: boolean, mark: (l: Lane) => void): void {
+    // a lane that ends in nothing for those who stay in it is none to be in
+    const dead = new Set<Lane>();
+    let found: Lane[] = [];
+    for (let more = true; more;) {
+      more = false;
+      found = this.round((l) => fit(l) && !dead.has(l), two);
+      const in_ = new Set(found);
+      for (const l of found) if (!l.node.gate && !l.turns.some((t) => in_.has(t.to) && (two || !t.two))) { dead.add(l); more = true; }
+    }
+    for (const l of found) mark(l);
+  }
+  private round(fit: (l: Lane) => boolean, two: boolean): Lane[] {
     const N = this.lanes.length, seen = new Int32Array(N + 1).fill(-1), low = new Int32Array(N + 1), on = new Uint8Array(N + 1), st: number[] = [], ok = this.lanes.map((l) => !this.closed.has(l) && fit(l));
     const gatesIn = this.lanes.filter((l) => ok[l.id] && !l.pocket && this.nodes[l.dir ? l.road.b : l.road.a].gate).map((l) => l.id);
-    const next = (i: number): number[] => (i === N ? gatesIn : this.lanes[i].node.gate ? [N] : [...this.lanes[i].turns.filter((t) => ok[t.to.id] && (two || !t.two)).map((t) => t.to.id), ...(this.lanes[i].len > 45 ? this.sides(this.lanes[i]).filter((o) => ok[o.id]).map((o) => o.id) : [])]);
+    const next = (i: number): number[] => (i === N ? gatesIn : this.lanes[i].node.gate ? [N] : [...this.lanes[i].turns.filter((t) => ok[t.to.id] && (two || !t.two)).map((t) => t.to.id), ...(!two && this.lanes[i].len > 45 ? this.sides(this.lanes[i]).filter((o) => ok[o.id]).map((o) => o.id) : [])]);
     let k = 0, best: number[] = [], most = 0;
     for (let s = 0; s <= N; s++) {
       if (seen[s] >= 0 || (s < N && !ok[s])) continue;
@@ -740,7 +775,7 @@ export class Roads {
         if (len > most) { most = len; best = c; }
       }
     }
-    if (best.length > 3) for (const i of best) if (i < N) mark(this.lanes[i]);
+    return best.length > 3 ? best.filter((i) => i < N).map((i) => this.lanes[i]) : [];
   }
 
   /** A junction has lights where the map says so; junctions close together share a clock. */

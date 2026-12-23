@@ -25,7 +25,7 @@ export interface Car {
   lat: number; skew: number; bias: number;
   /** the lane it is leaving, while part of it is still there */ tail: Lane | null;
   /** seconds at the line, and whether it is something other than cross traffic that keeps it there */
-  wait: number; stuck: boolean; /** seconds given to someone in the road */ patience: number; why: Why;
+  wait: number; stuck: boolean; /** seconds given to someone in the road */ patience: number; why: Why; /** whom it waits for, as far as it is anybody */ foe: number;
   /** now and a step ago: middle of the car, the way it points */
   x: number; z: number; yaw: number; ox: number; oz: number; oyaw: number;
   /** how high the road lies there: which of two that cross one over the other it is on */ y: number;
@@ -89,11 +89,12 @@ export class Traffic {
       if (TWO.has(k.kind) !== two || !this.may(k.kind, l)) continue;
       if ([...this.on[l.id], ...(two ? this.by[l.id] : [])].some((c) => Math.abs(c.s - s) < (c.len + len) / 2 + (two ? 1.5 : 5)) || (l.shared === 2 && this.meets(l))) continue;
       const c: Car = { id: i + salt, kind: k.kind, colour: k.colour, len, wid, seed: seed - 1, keen: 0.88 + hash(i + salt, 79) * 0.24, two, lane: l, turn: null, prev: [], plan: [], sure: 0, held: [], s, v: 0, brake: 0, came: 0, lat: 0, skew: 0,
-        bias: (hash(i + salt, 81) - 0.5) * (1.15 - this.look.lane_discipline), tail: null, wait: 0, stuck: false, patience: 0, why: '', x: 0, z: 0, yaw: 0, ox: 0, oz: 0, oyaw: 0, y: 0 };
+        bias: (hash(i + salt, 81) - 0.5) * (1.15 - this.look.lane_discipline), tail: null, wait: 0, stuck: false, patience: 0, why: '', foe: -1, x: 0, z: 0, yaw: 0, ox: 0, oz: 0, oyaw: 0, y: 0 };
       c.v = this.pace(c, l, s) * 0.6;
       c.lat = this.rest(c, l);
       if (two) this.by[l.id].push(c); else { this.on[l.id].push(c); this.on[l.id].sort((a, b) => b.s - a.s); }
       list.push(c);
+      this.all.set(c.id, c);
       this.place(c);
       c.ox = c.x; c.oz = c.z; c.oyaw = c.yaw;
       i++;
@@ -137,7 +138,8 @@ export class Traffic {
     const w = (t: Turn, k: number): number => {
       if (t.two && !c.two) return 0;
       if (c.two ? !t.to.ridden && t.to.use !== 'cars' : !(c.kind === 'bus' ? t.to.driven || t.to.bus : t.to.driven)) return 0;
-      const fit = this.may(c.kind, t.to) && !(c.two && !t.to.ridden) ? 1 : 0.0001, strip = c.two && t.to.use === 'cycle' ? 5 : 1;
+      const fit = (this.may(c.kind, t.to) && !(c.two && !t.to.ridden) ? 1 : 0.0001) * (t.from.road.rank > 4 && !t.node.signal ? 1 / (1 + t.clash.size) : 1), // nobody weaves over a motorway for the fun of it
+        strip = c.two && t.to.use === 'cycle' ? 5 : 1;
       return k * ((FLOW[t.to.road.c] ?? 1) * (t.hand === 0 ? 2.2 : t.hand < 0 ? 1 : 0.7) * fit * strip * (!c.two && this.room(t.to) < c.len + 3 && t.to.stop > c.len + 1.4 ? 0.1 : 1) + 1e-6);
     };
     for (const [o, k] of from) for (const t of o.turns) sum += w(t, k);
@@ -145,6 +147,9 @@ export class Traffic {
     for (const [o, k] of from) for (const t of o.turns) { const q = w(t, k); r -= q; if (q > 0 && r <= 0) return t; }
     return null;
   }
+
+  /** Does a car get on from this very lane? */
+  private leads(c: Car, l: Lane): boolean { return l.turns.some((t) => !t.two && (t.to.driven || (c.kind === 'bus' && t.to.bus))); }
 
   /** Think at least n turns ahead, as far as the map goes. */
   private think(c: Car, n: number): void {
@@ -204,12 +209,12 @@ export class Traffic {
       n++;
       if (t.to.shared === 2 && this.meets(t.to)) { c.stuck = true; c.why = 'oncoming'; return; }
       if (t.to.stop > c.len + 1.4 || t.to.node.gate) {
-        if (!c.two && this.room(t.to) < c.len + 2.9) { c.stuck = true; c.why = 'queue'; return; }
+        if (!c.two && this.room(t.to) < c.len + 2.9) { c.foe = this.on[t.to.id][this.on[t.to.id].length - 1]?.id ?? -1; c.stuck = true; c.why = 'queue'; return; }
         break;
       }
       // whoever stands in that short piece needs the next junction before this car may have it
       const q = this.on[t.to.id], o = q[q.length - 1];
-      if (o && !o.sure) { c.stuck = true; c.why = 'queue'; return; }
+      if (o && !o.sure) { c.foe = o.id; c.stuck = true; c.why = 'queue'; return; }
       if (n > c.sure + 4) break;
     }
     for (; c.sure < n; c.sure++) {
@@ -225,29 +230,52 @@ export class Traffic {
   /** Is the way through the junction clear of other cars, and is it this one's go? */
   private free(c: Car, t: Turn, time: number, red: boolean): boolean {
     const n = t.node;
-    for (const h of this.holds[n.id]) if (h.car !== c && h.turn.from !== t.from && t.clash.has(h.turn.id)) return false;
+    const to = Math.max(0, (c.turn ? c.turn.to : c.lane).len - c.s), left = t.len + to;
+    for (const h of this.holds[n.id]) if (h.car !== c && h.turn.from !== t.from) {
+      const by = h.turn.clash.get(t.id);
+      if (!by || (h.car.turn !== h.turn && this.ring(c, h.car))) continue;
+      // once its tail is past where the two ways part it is in nobody's way; and where it is still far off, neither
+      const at = h.turn.len - this.togo(h), half = h.car.len / 2;
+      if (this.gone(h) - half - 0.8 > by[1] && !BIG.has(h.car.kind)) continue;
+      if (t.len > 20 && at + half < by[0] && (by[0] - at - half) / Math.max(3, Math.min(h.turn.v, h.car.v + 5)) > this.takes(c, to + t.clash.get(h.turn.id)![1] + c.len, t.v) + 2) continue;
+      return this.yields(c, h.car);
+    }
     // into one lane from two: not beside each other
-    const left = t.len + Math.max(0, (c.turn ? c.turn.to : c.lane).len - c.s);
-    for (const h of this.holds[n.id]) if (t.zip.has(h.turn.id) && Math.abs(this.togo(h) - left) < (h.car.len + c.len) / 2 + 3 + c.v * 0.5) return false;
+    for (const h of this.holds[n.id]) if (t.zip.has(h.turn.id) && Math.abs(this.togo(h) - left) < (h.car.len + c.len) / 2 + 3 + c.v * 0.5) return this.yields(c, h.car);
     // whoever has waited longest at the line goes next; failing that, whoever has the right of way
     const mine = red ? -1 : this.weight(t), nose = n.rule === 'none';
     for (const l of [...n.into, ...n.rides]) {
       if (l === t.from) continue;
       const f = l.use === 'cycle' ? this.by[l.id].reduce<Car | undefined>((a, b) => (!a || b.s > a.s ? b : a), undefined) : this.on[l.id][0];
-      if (!f || f === c || f.sure || !f.plan.length || f.stuck || !(t.clash.has(f.plan[0].id) || t.zip.has(f.plan[0].id)) || this.lamp(l, time)) continue;
-      if (f.wait > 7 && f.wait > c.wait + 1) return false;
+      if (!f || f === c || f.sure || !f.plan.length || f.stuck || !(t.clash.has(f.plan[0].id) || t.zip.has(f.plan[0].id)) || this.lamp(l, time) || this.ring(c, f)) continue;
+      if (f.wait > 7 && f.wait > c.wait + 1) return this.yields(c, f);
       const due = (l.stop - f.s - f.len / 2) / Math.max(f.v, 1.5);
       if (l.gives === 2 && t.from.gives === 2) {
         // one at a time, in the order they came to a stop
-        if (f.wait > c.wait + 0.05 || (f.wait > 0 && f.wait >= c.wait - 0.05 && f.id < c.id)) return false;
+        if (f.wait > c.wait + 0.05 || (f.wait > 0 && f.wait >= c.wait - 0.05 && f.id < c.id)) return this.yields(c, f);
       } else if (n.rule === 'right') {
         // from the right goes first; when all wait for each other, somebody waves
         const a = along(t.from, t.from.len, this.f), ax = a.dx, az = a.dz, b = along(l, l.len, this.r), right = ax * b.dz - az * b.dx; // they come from the right when they head to the left of where one looks
-        if (c.wait < 3 + hash(c.id, 82) * 3 && due < 3.2 && (right < -0.4 || (t.hand > 0 && right > -0.4 && right < 0.4 && f.plan[0].hand <= 0))) return false;
-      } else if (c.wait < 11 && this.weight(f.plan[0]) > mine && due < (nose ? 1.6 : red ? 5 : 3.6)) return false;
+        if (c.wait < 3 + hash(c.id, 82) * 3 && due < 3.2 && (right < -0.4 || (t.hand > 0 && right > -0.4 && right < 0.4 && f.plan[0].hand <= 0))) return this.yields(c, f);
+      } else if (c.wait < 11 && this.weight(f.plan[0]) > mine && due < (nose ? 1.6 : red ? 5 : 3.6)) return this.yields(c, f);
     }
     return true;
   }
+
+  /** Does somebody who has the right to go wait, by way of others, for this very car? Then it goes first, or nobody ever does. */
+  private ring(c: Car, of: Car): boolean {
+    for (let o: Car | undefined = of, k = 0; o && k < 7 && o.v < 0.3 && o.foe >= 0; k++) { if (o.foe === c.id) return true; o = this.all.get(o.foe); }
+    return false;
+  }
+  private readonly all = new Map<number, Car>();
+
+  /** Seconds to get d metres on, up to a speed. */
+  private takes(c: Car, d: number, most: number): number {
+    const a = 1.4, up = Math.max(0, (most * most - c.v * c.v) / (2 * a));
+    return d < up ? (Math.sqrt(c.v * c.v + 2 * a * d) - c.v) / a : Math.max(0, (most - c.v) / a) + (d - up) / most;
+  }
+
+  private yields(c: Car, to: Car): false { c.foe = to.id; return false; }
 
   /** Speed after a step: free road, a leader `gap` metres off at speed u, never harder than a driver would. */
   private follow(c: Car, want: number, gap: number, u: number): number {
@@ -331,18 +359,18 @@ export class Traffic {
 
   private drive(c: Car, time: number): void {
     const p: Path = c.turn ?? c.lane, half = c.len / 2;
-    let want = c.turn ? Math.min(c.turn.v * c.keen, this.pace(c, c.turn.to, 0) + 1) : this.pace(c, c.lane, c.s), gap = 1e9, u = 0, line = 1e9, why: Why = '';
+    let want = c.turn ? Math.min(c.turn.v * c.keen, this.pace(c, c.turn.to, 0) + 1) : this.pace(c, c.lane, c.s), gap = 1e9, u = 0, line = 1e9, why: Why = '', foe = -1;
     if (PEDAL.has(c.kind)) want = Math.min(want, 7);
-    const see = (g: number, v: number, w: Why = 'queue'): void => { if (g < gap) { gap = g; u = v; why = w; } };
+    const see = (g: number, v: number, w: Why = 'queue', who = -1): void => { if (g < gap) { gap = g; u = v; why = w; foe = who; } };
     const reach = 14 + half + c.v * 1.6 + (c.v * c.v) / (2 * COMFORT);
     this.think(c, c.sure + 1);
     // whoever is in front on a lane that begins `base` metres on, if they are in the way: two cars always are
     const beside = (o: Car, lat: number): boolean => (!c.two && !o.two) || Math.abs(lat - c.lat) < (c.wid + o.wid) / 2 + (c.two && o.two ? 0.12 : 0.28);
     const scan = (l: Lane, base: number): boolean => {
       let near = false;
-      for (const o of this.on[l.id]) { const d = base + o.s; if (o !== c && d > 0 && beside(o, o.lat)) { see(d - (o.len + c.len) / 2, o.v); near = true; } }
-      for (const o of this.by[l.id]) { const d = base + o.s; if (o !== c && (d > 0 || (d === 0 && o.id < c.id)) && beside(o, o.lat)) see(d - (o.len + c.len) / 2, o.v); }
-      for (const o of this.ghosts[l.id]) { const d = base + this.across(o, l); if (o !== c && d > 0 && (!c.two || beside(o, this.aside(o, l)))) see(d - (o.len + c.len) / 2, o.v); }
+      for (const o of this.on[l.id]) { const d = base + o.s; if (o !== c && d > 0 && beside(o, o.lat)) { see(d - (o.len + c.len) / 2, o.v, 'queue', o.id); near = true; } }
+      for (const o of this.by[l.id]) { const d = base + o.s; if (o !== c && !c.two && !o.sure && d > 0 && beside(o, o.lat)) near = true; if (o !== c && (d > 0 || (d === 0 && o.id < c.id)) && beside(o, o.lat)) see(d - (o.len + c.len) / 2, o.v, 'queue', o.id); }
+      for (const o of this.ghosts[l.id]) { const d = base + this.across(o, l); if (o !== c && d > 0 && (!c.two || beside(o, this.aside(o, l)))) see(d - (o.len + c.len) / 2, o.v, 'queue', o.id); }
       return near;
     };
     // the first crossing on a lane where somebody is, or wants to be
@@ -357,12 +385,24 @@ export class Traffic {
       return false;
     };
     let first = c.turn ? true : !scan(c.lane, -c.s), shown = !c.turn && zebra(c.lane, -c.s);
-    if (c.tail) for (const o of this.on[c.tail.id]) { const d = o.s - this.across(c, c.tail); if (d > 0) see(d - (o.len + c.len) / 2, o.v); }
+    if (c.tail) for (const o of this.on[c.tail.id]) { const d = o.s - this.across(c, c.tail); if (d > 0) see(d - (o.len + c.len) / 2, o.v, 'queue', o.id); }
     if (c.turn) for (const h of this.holds[c.turn.node.id]) if (h.car !== c && h.turn.from === c.turn.from) {
       const o = this.gone(h);
-      if ((o > c.s || (o === c.s && h.car.id < c.id)) && (h.car.turn !== h.turn || beside(h.car, h.car.lat))) see(o - c.s - (h.car.len + c.len) / 2, h.car.v);
+      if ((o > c.s || (o === c.s && h.car.id < c.id)) && (h.car.turn !== h.turn || beside(h.car, h.car.lat))) see(o - c.s - (h.car.len + c.len) / 2, h.car.v, 'queue', h.car.id);
     }
-    if (c.turn) for (const h of this.holds[c.turn.node.id]) if (c.turn.zip.has(h.turn.id)) { const d = c.turn.len - c.s - this.togo(h); if (d > 0 || (d === 0 && h.car.id < c.id)) see(d - (h.car.len + c.len) / 2, h.car.v); }
+    if (c.turn) for (const h of this.holds[c.turn.node.id]) if (c.turn.zip.has(h.turn.id)) { const d = c.turn.len - c.s - this.togo(h); if (d > 0 || (d === 0 && h.car.id < c.id)) see(d - (h.car.len + c.len) / 2, h.car.v, 'queue', h.car.id); }
+    // who had the right to come first is let through where the two ways meet, and whoever is there already is not driven into
+    if (c.turn && c.turn.clash.size) {
+      let after = true;
+      for (const h of this.holds[c.turn.node.id]) {
+        if (h.car === c) { after = false; continue; }
+        const own = c.turn.clash.get(h.turn.id), its = own && h.turn.clash.get(c.turn.id);
+        if (!own || !its || c.s + half > own[0] + 0.3) continue;
+        const g = this.gone(h), hl = h.car.len / 2;
+        if (g < 0 || g - hl > its[1] || this.ring(c, h.car)) continue;
+        if (g + hl > its[0] || (after && its[0] - g - hl < h.car.v * 2 + 1)) see(own[0] - c.s - half + 0.6, 0, 'junction', h.car.id);
+      }
+    }
     // look along the way it will go: whoever is in front, the next bend, the next line it may not cross yet
     let far = p.len - c.s, l: Lane = c.turn ? c.turn.to : c.lane, i = 0;
     if (c.turn) {
@@ -376,7 +416,7 @@ export class Traffic {
       if (!t) { if (!l.node.gate) see(far - l.len + l.stop - half + 1.4, 0, 'no way'); break; }
       want = Math.min(want, Math.sqrt(t.v ** 2 + 3.6 * Math.max(0, far)));
       // whoever left this lane last is still in front, tail and all
-      for (const h of this.holds[t.node.id]) if (h.car !== c && h.turn.from === l && l === t.from) { const o = this.gone(h); if (o >= 0 && beside(h.car, h.car.lat)) see(far + o - (h.car.len + c.len) / 2, h.car.v); }
+      for (const h of this.holds[t.node.id]) if (h.car !== c && h.turn.from === l && l === t.from) { const o = this.gone(h); if (o >= 0 && beside(h.car, h.car.lat)) see(far + o - (h.car.len + c.len) / 2, h.car.v, 'queue', h.car.id); }
       if (i >= c.sure || t.from !== l) {
         line = far - l.len + l.stop - half;
         const gives = l.gives, pace = t.node.signal || t.node.arms.length < 3 ? 1e9 : gives === 2 ? 3 : gives === 1 ? (t.node.rule === 'right' ? 7 : 5) + c.v * 0.5 : t.clash.size ? 9 + c.v * 0.6 : 1e9;
@@ -384,10 +424,10 @@ export class Traffic {
         const q = this.on[l.id], mine = c.two ? !(l.shared === 2 && !first) : first || (l === c.lane && t.node.signal !== null && q[0] !== c && q[0]?.sure > 0 && q[1] === c);
         let after: Why = l === c.lane && !first ? 'queue' : t.node.signal ? 'lights' : 'junction';
         if (mine && t.from === l && line < Math.min(pace, (c.v * c.v) / (2 * COMFORT) + 7 + c.v * 0.6)) { const was: Why = why; c.why = after; this.ask(c, line, time); after = c.why; why = was; }
-        if (i >= c.sure) { see(line + 1.4, 0, after); break; } // drivers pull right up to a line, unlike to a bumper
+        if (i >= c.sure) { see(line + 1.4, 0, after, c.foe); break; } // drivers pull right up to a line, unlike to a bumper
       }
       for (const h of this.holds[t.node.id]) if (h.car !== c) {
-        if (t.zip.has(h.turn.id)) { const d = far + t.len - this.togo(h); if (d > 0) see(d - (h.car.len + c.len) / 2, h.car.v); } else if (h.turn.from !== t.from && h.car.turn === h.turn && h.turn.to === t.to && !h.turn.clash.has(t.id)) see(far + t.len - (h.turn.len - h.car.s) - (h.car.len + c.len) / 2, h.car.v);
+        if (t.zip.has(h.turn.id)) { const d = far + t.len - this.togo(h); if (d > 0) see(d - (h.car.len + c.len) / 2, h.car.v, 'queue', h.car.id); } else if (h.turn.from !== t.from && h.car.turn === h.turn && h.turn.to === t.to && !h.turn.clash.has(t.id)) see(far + t.len - (h.turn.len - h.car.s) - (h.car.len + c.len) / 2, h.car.v, 'queue', h.car.id);
       }
       far += t.len;
       l = t.to;
@@ -399,7 +439,7 @@ export class Traffic {
     c.wait = line < 5 && c.v < 0.6 ? c.wait + DT : 0;
     // nobody sits behind a jam for ever when there is another way
     if (c.stuck && c.wait > 0 && Math.floor(c.wait / 6) !== Math.floor((c.wait - DT) / 6)) c.plan.length = c.sure;
-    if (!c.turn && c.plan[0] && c.plan[0].from !== c.lane && c.lane.len - c.s < 16 && c.lane.turns.length) c.plan.length = 0; // too late to change lanes
+    if (!c.turn && c.plan[0] && c.plan[0].from !== c.lane && c.lane.len - c.s < 16 && this.leads(c, c.lane)) c.plan.length = 0; // too late to change lanes
     if (c.wait && c.plan[c.sure]) for (const x of this.over(c.plan[c.sure])) if (x) x.patience = Math.max(x.patience, c.wait);
     // where in the lane: its own place, but round whoever goes along the edge
     let lat = this.rest(c, c.turn ? c.turn.to : c.lane);
@@ -435,9 +475,11 @@ export class Traffic {
     else if (foot && c.v < 0.5 && (c.patience += DT) > 3) c.patience = -5;
     else if (!foot) c.patience = Math.max(0, c.patience - DT);
     c.v = this.follow(c, want, gap, u);
-    c.why = c.v < 0.6 ? why : '';
     // nobody rolls over a line that is not theirs
     const d = Math.min(c.v * DT, Math.max(0, line));
+    if (d < c.v * DT - 1e-6) c.v = d / DT;
+    c.why = c.v < 0.6 ? why : '';
+    c.foe = foe;
     c.s += d;
     c.came += d;
     const over = Math.max(-1, Math.min(1, (lat - c.lat) * 1.6)) * Math.min(1, 0.24 * c.v) * DT;
@@ -481,12 +523,12 @@ export class Traffic {
       if (!f || f.v > this.pace(c, l, c.s) - 2.5 || f.s - c.s > 25 + c.v) return;
       o = this.roads.sides(l).find((n) => !n.pocket && this.may(c.kind, n) && n.driven && !this.on[n.id].some((e) => { const d = this.across(c, n) - e.s; return d < 0 && d > -45 && e.v < f.v + 2; }));
     }
-    if (!o || !this.may(c.kind, o) || (left < 14 && !o.pocket && l.turns.length)) return;
+    if (!o || !this.may(c.kind, o) || (left < 14 && !o.pocket && this.leads(c, l))) return;
     const s = this.across(c, o);
     if (s < c.len / 2 + (o.pocket ? 3 : 1) || s > o.stop - c.len / 2) return;
     for (const e of [...this.on[o.id], ...this.by[o.id], ...this.ghosts[o.id]]) {
       const d = (e.lane === o ? e.s : this.across(e, o)) - s, long = (e.len + c.len) / 2;
-      if (d >= 0 ? d - long < (l.turns.length ? 1.8 : 0.8) + c.v * 0.35 + Math.max(0, c.v - e.v) * 1.6 : -d - long < 1.6 + e.v * 0.45 + Math.max(0, e.v - c.v) * 1.8) return;
+      if (d >= 0 ? d - long < (left > 14 ? 1.8 : 0.8) + c.v * 0.35 + Math.max(0, c.v - e.v) * 1.6 : -d - long < 1.6 + e.v * 0.45 + Math.max(0, e.v - c.v) * 1.8) return;
     }
     const lat = this.aside(c, o);
     this.out(c);

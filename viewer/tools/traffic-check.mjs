@@ -101,7 +101,8 @@ for (let k = 0; k < seconds / M.DT; k++) {
     const q = corners(c.x, c.z, c.yaw, c.len, c.wid), step = Math.hypot(c.x - c.ox, c.z - c.oz), y = tally.get(c);
     y.n++; y.way += c.v * M.DT; y.top = Math.max(y.top, c.v);
     if (c.v < 0.2) { y.still++; y.quiet += M.DT; y.why[c.why || 'nothing'] = (y.why[c.why || 'nothing'] ?? 0) + 1; if (y.quiet > y.most) y.most = y.quiet; } else y.quiet = 0;
-    if (c.v < 0.05 && !c.why && y.quiet > 3) note('stands for nothing', c.id, y.quiet, [t, c.x, c.z, c.lane.road.c]);
+    y.idle = c.v < 0.05 && !c.why ? (y.idle ?? 0) + M.DT : 0;
+    if (y.idle > 1.5) note('stands for nothing', c.id, y.idle, [t, c.x, c.z, c.lane.road.c]);
     if (step > c.v * M.DT * 1.5 + 0.14) note('jump', c.id, step, [t, c.x, c.z, c.kind]);
     if (edgy(c)) continue;
     boxes.set(c, q); cells.add(c.x, c.z, c); samples++;
