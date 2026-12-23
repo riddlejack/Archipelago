@@ -399,6 +399,18 @@ def test_a_bush_the_photo_shows_is_planted_and_a_wall_is_not():
     assert len(U.bushes(u | dict(land=near * 2), world)) == len(B)  # (a network that takes a near bank for a far one is no reason to clear it)
 
 
+def test_what_stands_on_a_lip_is_not_planted_on_the_slope_behind_it():
+    from types import SimpleNamespace
+
+    c = Camera(width=1000, height=750, pitch=-12, f=800)
+    ground = lambda x, z, what="top": np.where(np.asarray(z, float) > -7, 0.0, np.maximum(-3.0, (np.asarray(z, float) + 7) * .8))
+    near = np.zeros((750, 1000), np.float32)
+    (a, b), _ = c.project(np.array([[0, 0, -5.], [0, .8, -6.6]]))
+    near[int(b[1]):int(a[1]), 300:700] = .2  # a clump, from its foot to its twigs
+    B = U.bushes(dict(near=near, leafy=np.ones((750, 1000), np.float32), flat=np.zeros((750, 1000), bool), camera=c), SimpleNamespace(height=ground))
+    assert len(B) and B[:, 1].min() > -7.6
+
+
 def test_nothing_is_planted_that_hides_what_the_photo_shows():
     import base64
     from types import SimpleNamespace
