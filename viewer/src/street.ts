@@ -106,6 +106,7 @@ export class Street {
     if (s.traffic.cars.length || slots.length) {
       s.cars = new Cars(sky, cc);
       s.group.add(s.cars.group);
+      s.cars.expect(s.traffic.cars.map((c) => c.kind));
       const home = byHour([1, 1, 1, 1, 1, 1, 0.95, 0.88, 0.8, 0.8, 0.82, 0.85, 0.85, 0.85, 0.85, 0.85, 0.85, 0.88, 0.92, 0.95, 1, 1, 1, 1], hour), parked: CarAt[] = [];
       slots.forEach((p, i) => {
         if (bikes.has(i)) return;

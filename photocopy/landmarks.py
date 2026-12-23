@@ -341,12 +341,12 @@ def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", l
         elif what in ("palace", "colonnade") and where == "italy" and p.get("facade_material") != "brick":
             f = replace(f, walls=("#d0c0ac", "#d3c4b1", "#cbbba6"), trim=("#dcd4c5", "#d8cfbf"))  # travertine, as the great churches
         if what == "obelisk":
-            f = replace(f, walls=("#a98a7a", "#b59a8b", "#c2b5a5"), trim=("#cfc6b6",), skin=fa.CONCRETE)
+            f = replace(f, walls=("#a98a7a", "#b59a8b", "#c2b5a5"), trim=("#cfc6b6",), skin=fa.STUCCO)  # one smooth stone, without a joint
         if what == "synagogue":
             f = replace(f, walls=("#b98d68", "#c9ab84", "#a8755a"), skin=fa.BRICK, arch=2)
             return Look("church", tower=None, cap="dome", dome="dome" if area > 350 else "", sheet=True, rose=True, order=False, strips=True, quoins=False, cote=False, cross="none", pitch=.5, old=False, clock=False), f
         grand = area > 2500 or what == "colonnade"
-        return Look(what, order=True, columns=pick("corinthian", "corinthian", "ionic") if grand else pick("doric", "corinthian"), statues=grand and warm, portico=area > 500, ribs=True, sheet=True, arch=2, tower=None, cross="latin" if p.get("subtype") == "religious" else "none"), f
+        return Look(what, order=True, columns=pick("corinthian", "corinthian", "ionic") if grand else pick("doric", "corinthian"), statues=grand and warm, portico=area > 500, ribs=True, sheet=True, arch=2, tower=None, cross="latin" if p.get("subtype") == "religious" or what == "obelisk" and where == "italy" else "none"), f  # the popes set a cross on each of Rome's
     if what == "mosque":
         white = where in ("greece", "balkans", "se_asia", "tropics", "s_asia")
         f = replace(F, walls=("#e9e4d8", "#e2dac8") if white else ("#dcc9a2", "#d3bd93", "#e4d6b8"), skin=fa.ASHLAR if where == "greece" else fa.STUCCO, trim=("#ece6d8", "#dfd3b8"), accent=("#8d979b",) if where in ("greece", "balkans") else pick(("#3f8f7a",), ("#c9a23a",), ("#d9cfb8",), ("#4a90a0",)), cornice=(.35, .5), roof=("#8a8f90",), roof_skin=fa.SEAM, wh=2.6)

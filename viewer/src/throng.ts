@@ -3,6 +3,7 @@
 // they are laid out once, in squares of ground, and what one of these needs to be drawn is kept until the eye comes
 // nearer or goes away. The nearest are drawn like everybody else in the street, those behind them in their far shape,
 // and the rest as a few faces each in the colours of their clothes.
+import { solid } from './casters';
 import * as THREE from 'three/webgpu';
 import { Fn, attribute, cos, faceDirection, float, int, ivec2, mix, normalize, positionWorld, renderGroup, select, sin, smoothstep, step, textureLoad, transformNormalToView, uniform, varying, vec2, vec3, vec4 } from './nodes';
 import { lampLight } from './lamplight';
@@ -102,7 +103,7 @@ function flags(l: number[][], which: string[], clock: N): THREE.Mesh {
   const buf = new THREE.InstancedInterleavedBuffer(G, 12, 1);
   ['fa', 'fb', 'fc'].forEach((k, j) => geo.setAttribute(k, new THREE.InterleavedBufferAttribute(buf, 4, j * 4)));
   geo.instanceCount = l.length;
-  const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.8, metalness: 0, side: THREE.DoubleSide }), A = attribute('ta', 'vec4') as N, a = attribute('fa', 'vec4') as N, b = attribute('fb', 'vec4') as N, c = attribute('fc', 'vec4') as N, of = attribute('what', 'vec2') as N, on = step(-0.5, of.x);
+  const m = solid(new THREE.MeshStandardNodeMaterial({ roughness: 0.8, metalness: 0, side: THREE.DoubleSide })), A = attribute('ta', 'vec4') as N, a = attribute('fa', 'vec4') as N, b = attribute('fb', 'vec4') as N, c = attribute('fc', 'vec4') as N, of = attribute('what', 'vec2') as N, on = step(-0.5, of.x);
   const t = clock.mul(5.2).add(c.w.mul(40)), wave = (u: N): N => sin(u.mul(7).sub(t)).mul(u).mul(0.11), slope = cos(of.x.mul(7).sub(t)).mul(of.x).mul(0.5) as N;
   const lean = sin(clock.mul(1.1).add(c.w.mul(30))).mul(0.10), p = attribute('position', 'vec3') as N, q = mix(p, vec3(of.x.mul(1.25), float(2.88).sub(of.y.mul(0.82)).sub(of.x.mul(of.x).mul(0.22)), wave(of.x)), on) as N;
   const turn = (v: N): N => vec3(v.x.mul(cos(A.w)).add(v.z.mul(sin(A.w))), v.y, v.z.mul(cos(A.w)).sub(v.x.mul(sin(A.w))));
@@ -163,7 +164,7 @@ export class Throng {
 
   /** Those far off: cloth, skin and hair from the same row that the near ones are painted from. */
   private paint(): THREE.Material {
-    const m = new THREE.MeshStandardNodeMaterial({ metalness: 0, roughness: 0.88 }), A = attribute('ta', 'vec4') as N, B = attribute('tb', 'vec4') as N, of = attribute('what', 'float') as N, turn = (v: N): N => vec3(v.x.mul(cos(A.w)).add(v.z.mul(sin(A.w))), v.y, v.z.mul(cos(A.w)).sub(v.x.mul(sin(A.w))));
+    const m = solid(new THREE.MeshStandardNodeMaterial({ metalness: 0, roughness: 0.88 })), A = attribute('ta', 'vec4') as N, B = attribute('tb', 'vec4') as N, of = attribute('what', 'float') as N, turn = (v: N): N => vec3(v.x.mul(cos(A.w)).add(v.z.mul(sin(A.w))), v.y, v.z.mul(cos(A.w)).sub(v.x.mul(sin(A.w))));
     const p = mix(attribute('position', 'vec3'), attribute('sat', 'vec3'), B.y) as N;
     m.positionNode = turn(p.mul(B.z)).add(A.xyz);
     m.normalNode = transformNormalToView(normalize(varying(turn(attribute('normal', 'vec3').add(vec3(0, 0.25, 0)))))) as N;
@@ -226,13 +227,13 @@ export class Throng {
       order.forEach((i, j) => { for (let q = 0; q < WHO; q++) who[j * WHO + q] = l[i * WHO + q]; x += l[i * WHO] / n; y += l[i * WHO + 1] / n; z += l[i * WHO + 2] / n; });
       cells.push({ x, y, z, n, who, t: -1 });
     }
-    const steel = new THREE.MeshStandardNodeMaterial({ color: 0x9ba1a4, roughness: 0.42, metalness: 0.75 }), fence = posts.length ? new THREE.InstancedMesh(barrier(), steel, posts.length / 4) : null, turn = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1), v = new THREE.Vector3();
+    const steel = solid(new THREE.MeshStandardNodeMaterial({ color: 0x9ba1a4, roughness: 0.42, metalness: 0.75 })), fence = posts.length ? new THREE.InstancedMesh(barrier(), steel, posts.length / 4) : null, turn = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1), v = new THREE.Vector3();
     if (fence) {
       for (let i = 0; i < posts.length / 4; i++) fence.setMatrixAt(i, this.m.compose(v.set(posts[i * 4], posts[i * 4 + 1], posts[i * 4 + 2]), turn.setFromAxisAngle(up, posts[i * 4 + 3]), one));
       fence.name = 'barriers'; fence.castShadow = fence.receiveShadow = true; fence.frustumCulled = false;
       this.group.add(fence);
     }
-    const chairs = sat.length ? new THREE.InstancedMesh(seat(), new THREE.MeshStandardNodeMaterial({ color: 0x6d7880, roughness: 0.55 }), Math.min(sat.length / 4, 3000)) : null;
+    const chairs = sat.length ? new THREE.InstancedMesh(seat(), solid(new THREE.MeshStandardNodeMaterial({ color: 0x6d7880, roughness: 0.55 })), Math.min(sat.length / 4, 3000)) : null;
     if (chairs) { chairs.name = 'rows of chairs'; chairs.castShadow = chairs.receiveShadow = true; chairs.frustumCulled = false; chairs.count = 0; this.group.add(chairs); }
     this.size += n;
     // whoever has a flag holds it up

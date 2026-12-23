@@ -310,7 +310,7 @@ def _solve(w, path: Path, a):
         from . import cliffs, strata, surface, verge
         seen[ident] = chart
         w.data.setdefault("seen_rock", {})[ident] = stone = dress.rock(w, up, pixels, who, geo.sun(w.frame.lat, w.frame.lon, then))
-        stood, grown = strata.hold(w, ident, up, pixels, who, named), verge.lay(w, ident, up, pixels, sun=geo.sun(w.frame.lat, w.frame.lon, then))
+        stood, grown = strata.hold(w, ident, up, pixels, who, named, geo.sun(w.frame.lat, w.frame.lon, then)[0]), verge.lay(w, ident, up, pixels, sun=geo.sun(w.frame.lat, w.frame.lon, then))
         if stood or grown:
             if stood:
                 cliffs.skin(w)
@@ -322,7 +322,7 @@ def _solve(w, path: Path, a):
         print("  colours from the photo: " + (", ".join(k if k == "trees" else surface.NAMES[k] for k in t) or "none") + (", the cliffs' rock" if stone else ""))
     if had or seen.get(ident):
         bundle.repaint(w, bundle.Writer(out))
-    if _clear(w, ident, up, a.old):
+    if _clear(w, ident, up, a.old, pixels):
         bundle.growing(w, bundle.Writer(out), doc)
         save(w, out)
     if up and up["near"] is not None and "people" in d and (lots := people.apart(who, up["free"], up["camera"], w.height, d["people"]["distance"])):
@@ -403,7 +403,7 @@ def _fronts(w, ident: str, fit, image, up: dict | None, above, people, then, old
     return True
 
 
-def _clear(w, ident: str, up: dict | None, old: bool = False) -> bool:
+def _clear(w, ident: str, up: dict | None, old: bool = False, image=None) -> bool:
     """Take away what grows only by guesswork where this photo sees past it. True if that changes the world."""
     gone = w.data.setdefault("gone", {})
     had = gone.pop(ident, None)
@@ -414,7 +414,7 @@ def _clear(w, ident: str, up: dict | None, old: bool = False) -> bool:
     lost = unfold.gone(up, T, (w.data.get("scans") or [None])[0] is not None, old) if len(T) else np.zeros(0, bool)
     gone[ident] = dict(trees=lost, low=unfold.bare(up, w))
     if old and len(T):  # the woods of its own day
-        share, lost = unfold.as_they_were(up, T, lost)
+        share, lost = unfold.as_they_were(up, T, lost, image=image)
         gone[ident].update(trees=lost, share=share)
         if (n := int((share < .97).sum())):
             print(f"  {n} trees no taller than they were then, {share[share < .97].mean():.0%} of today on average")

@@ -6,6 +6,7 @@ import {
   Fn, If, abs, attribute, cameraPosition, cos, dot, float, floor, fract, fwidth, length, max, mix, mod, normalize, oneMinus, positionGeometry, positionWorld, property, renderGroup, select, sin, smoothstep, step, texture,
   transformNormalToView, uniform, varying, vec2, vec3, vec4,
 } from './nodes';
+import { solid } from './casters';
 import { GLOW, Shape, dish, leaves, type V3 } from './trimmings-shapes';
 import { noiseTexture } from './noise';
 import { indoors } from './lamplight';
@@ -248,7 +249,7 @@ export class Rooftops {
   }
 
   private material(sky: Sky, reach: number): THREE.MeshStandardNodeMaterial {
-    const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide }), at = attribute('at', 'vec4') as N, size = attribute('size', 'vec4') as N, anchor = attribute('anchor', 'vec3') as N;
+    const m = solid(new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide })), at = attribute('at', 'vec4') as N, size = attribute('size', 'vec4') as N, anchor = attribute('anchor', 'vec3') as N;
     const cs = cos(at.w), sn = sin(at.w), ct = cos(size.w), st = sin(size.w);
     const turn = (v: N): N => vec3(v.x.mul(cs).add(v.z.mul(sn)), v.y, v.z.mul(cs).sub(v.x.mul(sn))), lean = (v: N): N => vec3(v.x, v.y.mul(ct).sub(v.z.mul(st)), v.y.mul(st).add(v.z.mul(ct)));
     const local = anchor.mul(size.xyz).add(positionGeometry), seen = oneMinus(smoothstep(reach * 0.86, reach, length(at.xyz.sub(this.eye))));

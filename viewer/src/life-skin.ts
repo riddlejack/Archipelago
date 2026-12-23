@@ -5,6 +5,7 @@ import {
   Fn, If, abs, atan, attribute, cameraPosition, clamp, cos, cross, dFdx, dFdy, dot, float, floor, fract, int, ivec2, length, max, min, mix, normalize, oneMinus, positionWorld, property, select, sign, sin, smoothstep, sqrt, step, texture, textureLoad,
   transformNormalToView, varyingProperty, vec2, vec3, vec4,
 } from './nodes';
+import { solid } from './casters';
 import { noiseTexture } from './noise';
 import { EAR, EYE, HEAD, HORN, LEG, NECK, TAIL, type Body } from './life-shape';
 import { BEAD, NAPE, SHANK, WINGL, WINGR } from './life-bird';
@@ -273,7 +274,7 @@ function birdSkin(tex: THREE.DataTexture, clock: N, pixel: N): THREE.MeshStandar
 
 /** Coat or plumage: the painted colour, broken up as hair and feathers break it, and matt. */
 function dress(place: N, v: ReturnType<typeof varyings>, fur: boolean): THREE.MeshStandardNodeMaterial {
-  const m = new THREE.MeshPhysicalNodeMaterial({ side: THREE.DoubleSide });
+  const m = solid(new THREE.MeshPhysicalNodeMaterial({ side: THREE.DoubleSide }));
   m.positionNode = place;
   m.shadowSide = THREE.DoubleSide;
   const kind = floor(v.occ.div(2).add(0.01)), occ = v.occ.sub(kind.mul(2)), P = v.pos.xyz, noise = (q: N) => texture(noiseTexture(), q);

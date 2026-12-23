@@ -13,6 +13,7 @@
 //
 // Shadows are cast by a thinner copy of the near trees, and by the cards of the far ones turned to face the sun.
 import * as THREE from 'three/webgpu';
+import { solid } from './casters';
 import { alsoSeen, type Also } from './mirror';
 import {
   Fn, If, abs, atan, attribute, clamp, cos, cross, dFdx, dFdy, dot, exp, exp2, float, floor, fract, fwidth, int, ivec2, length, log2, max, min, mix, mod,
@@ -20,20 +21,20 @@ import {
   time, transformNormalToView, uniform, uv, varying, vec2, vec3, vec4,
 } from './nodes';
 import type { Source, WorldDoc } from './load';
-import { mulberry, noiseTexture } from './noise';
+import { mulberry, noiseReady, noiseTexture } from './noise';
 import type { Sky } from './sky';
 import { lampLight } from './lamplight';
 import { CrownLight, shaded, through as seen } from './leaf-light';
-import { CARDS, CELL, CARD_TEXELS, KINDS, LIMBS, LIMB_AT, LRINGS, RINGS, RING_TEXELS, SPECIES, TEXELS, TRUNK_AT, bared, flowering, grove, grow, season, stand, turning, type Species } from './tree-grow';
+import { CARDS, CELL, CARD_TEXELS, KINDS, LIMBS, LIMB_AT, LRINGS, RINGS, RING_TEXELS, SPECIES, TEXELS, TRUNK_AT, bared, flowering, season, stand, turning, type Species } from './tree-grow';
 import { Horizon } from './horizon';
-import { BANK, LEAVES, MIRROR, SIDES_AT, SLICE, WIDE_AT, flowers, kindOf, leafTable, openBank, openBarks, sheetOf, unpack, type Pack, type Sheet } from './tree-bank';
+import { aside } from './aside';
+import { ROWS, VARS } from './tree-sums';
+import { BANK, LEAVES, MIRROR, SIDES_AT, SLICE, WIDE_AT, flowers, kindOf, leafTable, openBank, openBarks, sheetOf, type Pack, type Sheet } from './tree-bank';
 import { FOR_FIRST, FOR_SECOND, FOR_THIRD, SunMaps } from './sun-maps';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
 
-const VARS = 3; // specimens of each species
-const ROWS = VARS + 1; // and a grove of them, which stands for a piece of far wood
 const WIDE = 1024, FACTS = 10, MANY = 80, HEAD = FACTS * MANY; // the texture of grown wood: a row of facts per species, then the specimens
 /** how the texture of grown wood is laid out, for whoever takes it out of here (take.ts, photocopy/grove.py) */
 export const GROWN = { cards: CARDS, rings: RINGS, limbs: LIMBS, along: LRINGS, facts: FACTS, head: HEAD, rows: ROWS };
@@ -111,7 +112,7 @@ export class Trees {
   private sheet!: Sheet;
   private leaves!: THREE.DataTexture;
   private packs: Pack[] = [];
-  private barks!: { texture: THREE.DataArrayTexture; layer: Map<string, number> };
+  private barks!: ReturnType<typeof openBarks>;
   private atlas!: THREE.RenderTarget;
   private present: number[] = [];
   /** the species as they stand this month */
@@ -140,13 +141,14 @@ export class Trees {
     if (!doc.trees && row === null) return t;
     const when = new Date(doc.time.utc);
     t.packs = await openBank(src, doc.trees?.library ?? []);
-    t.barks = await openBarks(src, doc.trees?.library ?? []);
+    t.barks = openBarks(src, doc.trees?.library ?? []);
     kinds.length = KINDS;
     t.packs.forEach((p, i) => (kinds[BANK + i] = kindOf(p.doc, i, flowers(p.doc, 1 + when.getUTCMonth() + when.getUTCDate() / 31, doc.anchor.lat))));
     const rec = row !== null ? specimens(row) : part(read(await src.bin(doc.trees!.file), doc.trees!.count), MOST);
     t.month(doc);
     const at = [performance.now()], lap = () => at.push(performance.now());
-    t.plant(rec); lap();
+    await t.plant(rec); lap();
+    await Promise.all([noiseReady(), t.barks.there]); // bark is drawn with both
     t.shoot(renderer); lap();
     t.stand(sky); lap();
     t.took = at.slice(1).map((v, i) => Math.round(v - at[i]));
@@ -164,7 +166,7 @@ export class Trees {
     this.sorts = this.sorts.map((sp) => (sp.id < BANK && flowering(sp.id, doc.anchor.lat, doc.anchor.elevation, day)) || sp); // those of the library carry their own flowers
   }
 
-  private plant(rec: Records): void {
+  private async plant(rec: Records): Promise<void> {
     const n = (this.count = rec.n), rows = Math.ceil(n / PER), d = (this.data = new Float32Array(PER * 3 * rows * 4)), f = (this.facing = new Float32Array(n * 3));
     const seen = new Uint8Array(256);
     for (let i = 0; i < n; i++) seen[rec.kind[i]] = 1;
@@ -206,24 +208,20 @@ export class Trees {
     const total = HEAD + this.present.length * ROWS * TEXELS, w = new Float32Array(WIDE * Math.ceil(total / WIDE) * 4);
     const drawn = new Set<number>(), packs = this.present.filter((id) => id >= BANK).map((id) => this.packs[id - BANK]);
     for (const id of this.present) if (id < BANK || this.sorts[id] !== kinds[id]) drawn.add(this.sorts[id].cell);
-    this.sheet = sheetOf([...drawn], packs, packs.map((p) => !!this.sorts[BANK + this.packs.indexOf(p)].bloom));
+    const { sheet, painted } = sheetOf([...drawn], packs, packs.map((p) => !!this.sorts[BANK + this.packs.indexOf(p)].bloom));
+    this.sheet = sheet;
     this.leaves = leafTable(this.sheet);
-    this.present.forEach((id, i) => {
+    await Promise.all(this.present.map(async (id, i) => {
       const sp = this.sorts[id], bare = sp.cell === CELL.bare, pack = id < BANK ? null : this.packs[id - BANK], twig = this.sheet.drawn.get(sp.cell) ?? 0, tile = pack?.doc.tile;
       this.woody[i] = kinds[id].cards / sp.cards;
       w.set([sp.r, sp.h, sp.cards, sp.form === 'palm' ? 1 : 0, ...sp.bark[0], sp.skin, ...sp.bark[1], sp.through, sp.gloss, sp.base, bare ? 1 : 0, stand(sp).wide, ...(sp.bloom ?? sp.twig ?? [0.070, 0.052, 0.036]), 0, ...(sp.twig ?? [0.070, 0.052, 0.036]), pack?.units[0]?.n && !bare ? 1 : 0,
         tile ? this.barks.layer.get(tile.file)! : -1, tile ? tile.metres[1] / tile.metres[0] : 1, tile?.depth ?? 0, tile ? pack.doc.flute ?? 0.03 : 0, pack && !pack.doc.frond && !bare ? 1 : 0, 0, 0, 0,
         ...(pack?.doc.upper ?? [0, 0, 0, 0]), ...(pack?.doc.under ?? [1.18, 1.12, 1.35]), 0], i * FACTS * 4);
-      for (let v = 0; v < VARS; v++) {
-        const at = HEAD + (i * ROWS + v) * TEXELS;
-        if (pack) unpack(pack, v, w, at, this.sheet.packs[packs.indexOf(pack)], bare ? { cards: sp.cards, cell: twig, grow: 1.2 } : undefined);
-        else { grow(sp, v, w, at); for (let c = 0; c < CARDS; c++) { const k = (at + c * CARD_TEXELS + 1) * 4 + 3; w[k] = twig + SLICE * Math.floor(w[k] / 64); } }
-      }
-      // how stout the trunk is, for its folds
-      const girth = Array.from({ length: RINGS }, (_, k) => w[(HEAD + i * ROWS * TEXELS + TRUNK_AT + k * RING_TEXELS) * 4 + 3]).sort((a, b) => a - b)[RINGS >> 1];
-      w[(i * FACTS + 7) * 4 + 1] = girth;
-      if (groves(sp)) grove(sp, [0, 1, 2].map((v) => HEAD + (i * ROWS + v) * TEXELS), w, HEAD + (i * ROWS + VARS) * TEXELS);
-    });
+      const wood = await aside('treeWood', { sp, pack: pack && { doc: pack.doc, raw: pack.raw, at: pack.at }, wear: pack ? this.sheet.packs[packs.indexOf(pack)] : [0, 0], twig, bare, grove: groves(sp) });
+      w.set(wood.w, (HEAD + i * ROWS * TEXELS) * 4);
+      w[(i * FACTS + 7) * 4 + 1] = wood.girth; // how stout the trunk is, for its folds
+    }));
+    await painted;
     this.wood = new THREE.DataTexture(w, WIDE, w.length / WIDE / 4, THREE.RGBAFormat, THREE.FloatType);
     this.wood.needsUpdate = true;
   }
@@ -434,7 +432,7 @@ export class Trees {
 
   /** `share`: of the sprays; under 1 only shadows are cast. `near`: the leaves of twigs close by, one by one. */
   private leafMaterial(sky: Sky, share: number, near = false): THREE.MeshStandardNodeMaterial {
-    const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide });
+    const m = solid(new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide }));
     const { a, b, c } = this.facts(), slot = int(b.y.add(0.5)), R = abs(b.x), H = a.w;
     const d = length(this.eye.sub(vec3(a.x, a.y.add(H.mul(0.5)), a.z))), all = this.at(slot.div(ROWS).mul(FACTS)).toVar();
     const want = mix(this.want(all.z, H, R, d).mul(share), all.z.mul(1.2), all.w), there = share < 1 ? this.clear(a, b) : this.clear(a, b).mul(this.dissolve(a, b));
@@ -474,7 +472,7 @@ export class Trees {
   }
 
   private barkMaterial(sky: Sky, caster: boolean): THREE.MeshStandardNodeMaterial {
-    const m = new THREE.MeshStandardNodeMaterial({ side: caster ? THREE.DoubleSide : THREE.DoubleSide });
+    const m = solid(new THREE.MeshStandardNodeMaterial({ side: caster ? THREE.DoubleSide : THREE.DoubleSide }));
     const { a, b, c } = this.facts(), slot = int(b.y.add(0.5)), B = this.barkAt(slot, abs(b.x), a.w, smoothstep(0.10, 0.22, caster ? this.clear(a, b) : min(this.clear(a, b), this.dissolve(a, b))));
     m.positionNode = this.place(sky, a, b, B.p, B.sway);
     if (caster) { m.colorNode = vec4(0, 0, 0, 1); return m; }
@@ -618,7 +616,7 @@ export class Trees {
   }
 
   private farMaterial(sky: Sky): THREE.MeshStandardNodeMaterial {
-    const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide });
+    const m = solid(new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide }));
     const { a, b, c } = this.facts(), slot = int(b.y.add(0.5)), head = slot.div(ROWS).mul(FACTS), mid = vec3(a.x, a.y.add(a.w.mul(0.5)), a.z);
     const see = this.card(a, b, normalize(this.eye.sub(mid)), vec3(sky.sunDir)), cast = this.card(a, b, normalize(vec3(sky.sunDir)));
     m.positionNode = see.p;
