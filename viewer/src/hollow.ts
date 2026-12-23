@@ -106,9 +106,10 @@ export class Hollow {
   /** What it drew had things missing: all of it is wanted anew before the next picture. */
   forget(): void { this.again(); this.drawn = 0; }
 
-  /** Draw what is out of date; called while the sun's own maps are drawn, when every material is set to say only how deep it lies. `clear` is a sheet at the greatest depth. */
-  draw(renderer: THREE.WebGPURenderer, scene: THREE.Scene, clear: THREE.Scene, flat: THREE.Camera): void {
-    if (!this.stale.size || !this.amount.value) return;
+  /** Draw what is out of date; called while the sun's own maps are drawn, when every material is set to say only how deep it lies. `clear` is a sheet at the greatest depth. `busy`: this frame has enough to
+   *  do, and it can wait, but for the first time and for a still. */
+  draw(renderer: THREE.WebGPURenderer, scene: THREE.Scene, clear: THREE.Scene, flat: THREE.Camera, busy = false): void {
+    if (!this.stale.size || !this.amount.value || (busy && !this.whole && this.drawn >= COUNT * LEVELS.length)) return;
     const { cam, to, size } = this, back = renderer.getRenderTarget(), how = renderer.getRenderObjectFunction(), reversed = !!renderer.reversedDepthBuffer;
     this.reversed.value = reversed ? 1 : 0;
     cam.layers.set(0);
