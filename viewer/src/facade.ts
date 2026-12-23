@@ -847,8 +847,8 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         const high1 = p.y.add(wallA.y).toVar(), whole = round1.mul(step(c.y, 0)).toVar(), drum = floor(high1.div(2.3)).toVar(), own1 = h2(drum, floor(seed.mul(64)).add(floor(wallA.x.sub(400).div(40)))).toVar();
         const cutAt = mix(vec2(dot(p, X), dot(p, Y).negate()), vec2(wallA.x, high1.negate()), round1).add(vec2(floor(seed.mul(64)).mul(0.731), 0)).toVar();
         const q = facing(lent, { layer: c.x.add(whole), metres: mix(abs(c.y), float(1.7), whole), depth: mix(c.z, c.z.mul(0.5), whole), level: c.w, grit: float(0), gritMetres: float(1) }, cutAt.add(vec2(own1.mul(1.31), own1.mul(3.7)).mul(whole)), vec3(dot(sun, X1), dot(sun, Y1), dot(sun, n)));
-        const seamD = line(abs(fract(high1.div(2.3)).sub(0.5)).sub(0.5).mul(2.3), 0.009, dv).mul(whole).toVar();
-        col.mulAssign(mix(float(1), own1.mul(0.24).add(0.87), whole).mul(oneMinus(seamD.mul(0.6))));
+        const seamD = line(abs(fract(high1.div(2.3)).sub(0.5)).sub(0.5).mul(2.3), 0.005, dv).mul(smoothstep(0.36, 0.60, texture(noiseTexture(), vec2(wallA.x.div(3.1), drum.mul(0.37))).b)).mul(whole).toVar(); // filled for most of its length
+        col.mulAssign(mix(float(1), own1.mul(0.24).add(0.87), whole).mul(oneMinus(seamD.mul(0.5))));
         // the blocks of a column hardly tell apart across a square; what is carved is of one piece, dark where rain never washes it
         const great1 = step(c.y, -0.01).mul(ofWall).toVar(); // but the wall's own blocks do, and in a great old front they come from many quarries
         col.mulAssign(mix(vec3(1), pow(max(q.tint, vec3(0.02)), vec3(great1.mul(0.25).add(1))), mix(mix(float(0.42), float(0.9), smoothstep(70, 8, dist)).mul(oneMinus(carved.mul(0.75))).mul(oneMinus(ofWall.mul(0.45))), float(0.72), great1)));
