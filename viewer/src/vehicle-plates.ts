@@ -7,8 +7,8 @@ import { mulberry } from './noise';
 export interface PlateStyle { front: Face | null; rear: Face; text: string; head?: string; foot?: string }
 interface Face { w: number; h: number; ground: string; ink: string; stripe?: [colour: string, where: string] }
 
-/** Six pairs of plates, four across, then a sign and a route number. */
-export const SHEET = { w: 1024, h: 512, pairs: 6 };
+/** Pairs of plates, four across, then a sign and a route number at `foot`. */
+export const SHEET = { w: 1024, h: 1024, pairs: 14, foot: 896 };
 const HUE: Record<string, string> = { white: '#e9ebea', yellow: '#f0bd14', gold: '#f2b62a', black: '#15171a', blue: '#1b3f94', red: '#a51e22', green: '#1c5a36', darkred: '#6d1418', orange: '#d8641c', turquoise: '#3fb7b0', lightblue: '#79b5dd', silver: '#c7cbce' };
 const hue = (n: string): string => HUE[n] ?? (/^#/.test(n) ? n : '#e9ebea');
 const TEXT: Record<string, string> = {
@@ -30,26 +30,26 @@ export function plateStyle(cc: string, rc: string | undefined, place: string | u
 }
 
 export function plateSheet(style: PlateStyle): THREE.DataTexture {
-  const { w: W, h: H, pairs } = SHEET, g = new OffscreenCanvas(W, H).getContext('2d', { willReadFrequently: true })!, r = mulberry(5);
+  const { w: W, h: H, pairs, foot } = SHEET, g = new OffscreenCanvas(W, H).getContext('2d', { willReadFrequently: true })!, r = mulberry(5);
   g.fillStyle = '#0b0c0e';
   g.fillRect(0, 0, W, H);
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   for (let i = 0; i < pairs * 2; i++) { const f = i % 2 ? style.rear : style.front; if (f) draw(g, (i % 4) * 256, Math.floor(i / 4) * 128, style, f, Math.floor(i / 2)); }
   g.fillStyle = '#fff2c8';
-  g.fillRect(0, 384, 256, 64);
+  g.fillRect(0, foot, 256, 64);
   g.fillStyle = '#14161a';
   g.font = 'bold 52px sans-serif';
-  g.fillText('TAXI', 128, 418);
+  g.fillText('TAXI', 128, foot + 34);
   // a bus's route number, in amber lamps
   g.fillStyle = '#0a0907';
-  g.fillRect(256, 384, 256, 64);
+  g.fillRect(256, foot, 256, 64);
   g.fillStyle = '#ffa61e';
   g.font = 'bold 60px monospace';
-  g.fillText(String(12 + Math.floor(r() * 80)), 384, 419);
+  g.fillText(String(12 + Math.floor(r() * 80)), 384, foot + 35);
   g.fillStyle = 'rgba(10,9,7,0.55)';
-  for (let i = 0; i < 256; i += 4) g.fillRect(256 + i, 384, 1, 64);
-  for (let i = 0; i < 64; i += 4) g.fillRect(256, 384 + i, 256, 1);
+  for (let i = 0; i < 256; i += 4) g.fillRect(256 + i, foot, 1, 64);
+  for (let i = 0; i < 64; i += 4) g.fillRect(256, foot + i, 256, 1);
   const t = new THREE.DataTexture(new Uint8Array(g.getImageData(0, 0, W, H).data), W, H, THREE.RGBAFormat, THREE.UnsignedByteType);
   t.colorSpace = THREE.SRGBColorSpace;
   t.magFilter = THREE.LinearFilter;

@@ -114,7 +114,7 @@ export function carMaterial(k: Shared, wheel = false, far = false): THREE.MeshPh
       // the picture on a plate
       If(kind.x.greaterThan(0.5), () => {
         const sign = step(2.5, kind.x), pair = floor(kind.w.mul(SHEET.pairs)).mul(2).add(step(1.5, kind.x)), cell = vec2(pair.mod(4), floor(pair.div(4))).mul(vec2(256, 128)), in01 = vec2(kind.y, oneMinus(kind.z));
-        const at = mix(cell.add(in01.mul(vec2(252, 124)).add(2)), in01.mul(vec2(252, 60)).add(vec2(step(3.5, kind.x).mul(256).add(2), 386)), sign).div(vec2(SHEET.w, SHEET.h));
+        const at = mix(cell.add(in01.mul(vec2(252, 124)).add(2)), in01.mul(vec2(252, 60)).add(vec2(step(3.5, kind.x).mul(256).add(2), SHEET.foot + 2)), sign).div(vec2(SHEET.w, SHEET.h));
         const px = texture(k.sheet, at).level(clamp(L.mul(0.62).log2(), 0, 6)).rgb;
         col.assign(px);
         glowing.mulAssign(mix(vec3(1), px, sign));
@@ -135,17 +135,19 @@ export function carMaterial(k: Shared, wheel = false, far = false): THREE.MeshPh
         col.mulAssign(mix(float(1), max(c.x, c.y).mul(1.5).add(0.45), drop(float(5), float(2.5), L)));
       });
       // road dirt: low down, behind the wheels and up the tail, more on some cars than others
-      const take = more.z.mul(k.dirt).mul(dusty.x.mul(dusty.x).mul(1.5).add(0.2)), y = wheel ? p.y.mul(0.6) : p.y, u = vec2(p.z.add(p.x.mul(0.6)), p.y.add(p.x.mul(0.35)));
+      const take = more.z.mul(k.dirt).mul(dusty.x.pow(3).mul(1.6).add(0.15)), y = wheel ? p.y.mul(0.6) : p.y, u = vec2(p.z.add(p.x.mul(0.6)), p.y.add(p.x.mul(0.35)));
       const grit = texture(noiseTexture(), u.mul(vec2(0.33, 0.24)).add(dusty.y.mul(9))).b.mul(0.6).add(texture(noiseTexture(), u.mul(1.7).add(dusty.y)).g.mul(0.4)).toVar();
       // a film over all of it, thickest on what faces up, and splashes along the foot
-      const film = max(nW.y, 0).mul(0.10).add(0.05), splash = drop(float(0.80), float(0.18), y.add(grit.sub(0.5).mul(0.35))).mul(grit.mul(0.7).add(0.25)).mul(0.75);
-      const dirt = clamp(film.mul(grit.add(0.5)).add(splash).mul(take).mul(1.6), 0, 0.8).toVar();
+      const film = max(nW.y, 0).mul(0.10).add(0.05), splash = drop(float(0.58), float(0.14), y.add(grit.sub(0.5).mul(0.25))).mul(grit.mul(0.4).add(0.4)).mul(0.75);
+      const dirt = clamp(film.mul(grit.add(0.5)).add(splash).mul(take).mul(0.95), 0, 0.7).toVar();
       col.assign(mix(col, vec3(0.16, 0.143, 0.118), dirt));
       rough.assign(mix(rough, float(0.9), dirt));
-      coat.mulAssign(oneMinus(dirt.mul(1.25)).max(0));
+      coat.mulAssign(oneMinus(dirt.mul(1.1)).max(0));
       metal.mulAssign(oneMinus(dirt));
     }
-    pE.assign(glowing.mul(k.unit).add(col.mul(oneMinus(metal.mul(0.5))).mul(lampLight(positionWorld, p.y)).mul(nW.y.mul(0.35).add(0.65)).mul(more.w)));
+    // lamps stand overhead, and what comes in from the shops lies along a flank in patches
+    const pools = max(nW.y.mul(0.5).add(0.5), 0.06).mul(mix(texture(noiseTexture(), vec2(positionWorld.x.add(positionWorld.z).mul(0.055), positionWorld.y.mul(0.11).add(positionWorld.x.sub(positionWorld.z).mul(0.03)))).b.mul(0.8).add(0.6), float(1.1), max(nW.y, 0)));
+    pE.assign(glowing.mul(k.unit).add(col.mul(oneMinus(metal.mul(0.5))).mul(lampLight(positionWorld, p.y)).mul(pools).mul(more.w)));
     pR.assign(clamp(rough, 0.03, 1));
     pM.assign(metal);
     pK.assign(coat);
@@ -178,7 +180,7 @@ export function glassMaterial(k: Shared): THREE.MeshBasicNodeMaterial {
     // the sun itself
     const glint = max(dot(r, sky.sunDir), 0).pow(1800).mul(90).add(max(dot(r, sky.sunDir), 0).pow(60).mul(0.08));
     // dust on it catches the light
-    const film = k.dirt.mul(dusty.x.mul(0.9).add(0.1)).mul(texture(noiseTexture(), vec2(s.at.z.mul(0.6).add(dusty.y), s.at.y.mul(0.8))).b.mul(0.9).add(0.2)).mul(0.13);
+    const film = k.dirt.mul(dusty.x.mul(0.9).add(0.1)).mul(texture(noiseTexture(), vec2(s.at.z.mul(0.6).add(dusty.y), s.at.y.mul(0.8))).b.mul(0.35).add(0.45)).mul(0.07);
     const haze = sky.around(n.y).add(sky.key.mul(max(dot(n, sky.sunDir), 0)).div(Math.PI).mul(0.5)).add(lampLight(positionWorld, s.at.y)).mul(vec3(0.30, 0.29, 0.27));
     const shut = clamp(tint.add(F).add(film), 0, 1);
     return vec4(env.mul(F).mul(dusty.z.mul(0.5).add(0.5)).add(sky.key.mul(glint).mul(F).mul(0.35)).add(haze.mul(film)), shut);

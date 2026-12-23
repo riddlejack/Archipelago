@@ -24,7 +24,7 @@ const KIN: Partial<Record<CarKind, CarKind[]>> = {
 
 /** Paint as it leaves the works: a few of each. */
 const PAINTS: Record<string, number[]> = {
-  white: [0xe9eae8, 0xe2e2dc, 0xefefec, 0xdcdedc], black: [0x0b0c0e, 0x101215, 0x14151a], grey: [0x474b50, 0x32363b, 0x5a5e63, 0x3c4148, 0x6b7074], silver: [0x9fa3a6, 0xa9adb0, 0x8d9195, 0xb4b7b8], blue: [0x1c3660, 0x27497d, 0x17233d, 0x3d6290, 0x5f86a8], red: [0x8c1218, 0x6d0f16, 0xa5201c, 0x7a1a20],
+  white: [0xdedfdd, 0xd9d9d3, 0xe2e2df, 0xd3d5d4], black: [0x0b0c0e, 0x101215, 0x14151a], grey: [0x474b50, 0x32363b, 0x5a5e63, 0x3c4148, 0x6b7074], silver: [0x9fa3a6, 0xa9adb0, 0x8d9195, 0xb4b7b8], blue: [0x1c3660, 0x27497d, 0x17233d, 0x3d6290, 0x5f86a8], red: [0x8c1218, 0x6d0f16, 0xa5201c, 0x7a1a20],
   green: [0x2b3a30, 0x3f5244, 0x5d6b58, 0x1f3a2c], brown: [0x4e3a2c, 0x5e4a3a, 0x3c2a24], beige: [0xb5a88f, 0xc7bca4, 0x9d8f76], yellow: [0xd8a21c, 0xe0b52a], orange: [0xb4551c, 0xc9641a],
 };
 /** What the colour words of a livery mean; HEX in traffic_tables.py. */
@@ -88,8 +88,8 @@ export class Choice {
     }
     for (const k of [kind, ...(KIN[kind] ?? []), 'sedan' as CarKind]) {
       const own = all.filter(([, d]) => d.kind === k && (!d.where || d.where.split(' ').includes(cc)));
-      // a design made for that country is the one it uses
-      const local = own.filter(([, d]) => d.where), from = local.length ? local : own;
+      // a cab made for that country is the one it uses
+      const local = kind === 'taxi' ? own.filter(([, d]) => d.where) : [], from = local.length ? local : own;
       if (!from.length) continue;
       l = from.map(([n, d]) => {
         const age = year - d.year;

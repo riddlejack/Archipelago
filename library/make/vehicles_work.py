@@ -99,6 +99,13 @@ def bus():
             out.append((box(.03, head - .30, w, .008 if near else 0, at=(-x + .006, .33 + (head - .30) / 2, z)), "gloss", True, FAR))
             for s in (-1, 1):
                 out.append((box(.012, head - .46, w / 2 - .075, .02 if near else 0, at=(-x - .012, .33 + (head - .30) / 2, z + s * w / 4)), "gloss", True, MID))
+            # the frames of its leaves, and a rail to pull oneself in by
+            for s in (-1, 1):
+                for t in (-1, 1):
+                    out.append((box(.012, head - .40, .028, 0, at=(-x - .016, .33 + (head - .30) / 2, z + s * w / 4 + t * (w / 4 - .035))), "steel", True, MID))
+                for y in (.40, .33 + head - .36):
+                    out.append((box(.012, .035, w / 2 - .07, 0, at=(-x - .016, y, z + s * w / 4)), "steel", True, MID))
+                out.append((box(.010, .75, .022, 0, at=(-x - .024, 1.35, z + s * .085)), "amber", True, NEAR))
             out.append((box(.02, .05, w, 0, at=(-x - .004, .33, z)), "amber", True, NEAR))
         # what stands on the roof
         out.append((M.batch_hull([box(1.7, .02, 2.6, 0, at=(0, H - .03, -3.6)), box(1.45, .20, 2.3, .05 if near else 0, at=(0, H + .10, -3.6))]), "white", True, MID))

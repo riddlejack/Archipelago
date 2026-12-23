@@ -31,7 +31,7 @@ export function street(sky: Sky, s: Setting, d: N, rough: N, heaven: N): N {
   // the road, darker under the car itself, and paler past the kerb
   const tg = y.div(max(d.y.negate(), 1e-3)).toVar(), reach = abs(side).mul(tg).toVar(), g = positionWorld.add(d.mul(min(tg, 60))).toVar();
   const out = max(max(reach.add(s.at.x.mul(on)).sub(s.at.w), abs(s.at.z.add(run.mul(tg))).sub(2.3)), 0);
-  const near = oneMinus(exp(out.mul(-1.7))).mul(0.93).add(0.07);
+  const near = oneMinus(exp(out.mul(-3.5))).mul(0.93).add(0.07);
   const kerb = smoothstep(-0.15, 0.15, reach.sub(D.sub(2.6))).mul(step(D, 40));
   const road = mix(s.tar, vec3(0.27, 0.262, 0.25), kerb).mul(key.mul(sun).mul(0.55).add(sky.around(float(1)).mul(0.85)).mul(near).add(lampLight(g, float(0)))).toVar();
 
@@ -47,7 +47,7 @@ export function street(sky: Sky, s: Setting, d: N, rough: N, heaven: N): N {
   const at = positionWorld.add(d.mul(tw));
   const front = mix(wall.mul(light.add(lampLight(at, rise))), sky.around(float(0.6)).mul(0.10).add(vec3(1, 0.72, 0.42).mul(step(0.62, room)).mul(indoors).mul(0.35)), pane.mul(oneMinus(shop))).toVar();
   const window = box(fract(along.div(5)), 0.08, 0.92).mul(smoothstep(0.35, 0.6, rise)).mul(drop(3.1, 2.8, rise));
-  front.assign(mix(front, mix(wall.mul(light).mul(0.5), sky.around(float(0.4)).mul(0.13).add(mix(vec3(1, 0.80, 0.55), vec3(0.85, 0.93, 1), step(0.7, lit)).mul(step(0.35, lit)).mul(indoors).mul(0.75)), window.mul(mix(float(0.7), float(1), crisp))), shop));
+  front.assign(mix(front, mix(wall.mul(light).mul(0.5), sky.around(float(0.4)).mul(0.13).add(mix(vec3(1, 0.80, 0.55), vec3(0.85, 0.93, 1), step(0.7, lit)).mul(step(0.35, lit)).mul(indoors).mul(1.4)), window.mul(mix(float(0.7), float(1), crisp))), shop));
 
   // cars at the kerb over there
   const tc = max(D.sub(3.4), 0.5).div(max(abs(side), 1e-3)), ac = dot(positionWorld, s.ahead).add(run.mul(tc)), yc = y.add(d.y.mul(tc)), car = fract(ac.div(5.9)), who = hash(floor(ac.div(5.9)).add(on.mul(5)));

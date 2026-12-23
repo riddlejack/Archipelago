@@ -446,7 +446,7 @@ function beamMaterial(k: Shared): THREE.MeshBasicNodeMaterial {
     const w = cameraPosition.add(positionWorld.sub(cameraPosition).mul(far.div(positionView.z.negate()))).toVar();
     const nW = normalize(cross(dFdx(w), dFdy(w))), n = toCar(nW.mul(dot(nW, cameraPosition.sub(w)).sign()), at.w, more.x), p = toCar(w.sub(at.xyz), at.w, more.x).toVar();
     const z = p.z.sub(f.x).toVar(), lobe = (s: number) => {
-      const from = vec3(f.z.mul(s), more.y, 0), to = vec3(p.xy, z).sub(from), L = max(length(to), 0.5), e = to.x.div(z.mul(0.42).add(0.35));
+      const from = vec3(f.z.mul(s), more.y, 0), to = vec3(p.xy, z).sub(from), L = max(length(to), 0.5), e = to.x.div(z.mul(0.34).add(0.4));
       // dipped: nothing goes above the lamp, and what meets the road square on is lit most
       const cut = drop(0.012, -0.03, to.y.div(max(z, 0.5)));
       return exp(e.mul(e).negate()).mul(cut).mul(max(dot(n, to.div(L).negate()), 0).mul(0.79).add(0.015)).div(L.mul(L).mul(0.035).add(1));
@@ -454,7 +454,7 @@ function beamMaterial(k: Shared): THREE.MeshBasicNodeMaterial {
     const head = lobe(-1).add(lobe(1)).mul(smoothstep(0.3, 1.8, z)).mul(drop(32, 20, z)); // not on its own nose
     const b = f.y.sub(p.z), e = p.x.div(1.4), tail = exp(e.mul(e).negate()).mul(smoothstep(0.12, 0.7, b)).mul(exp(b.max(0).div(-1.3))).mul(drop(1.4, 0.5, p.y));
     const inside = step(abs(p.x), 9).mul(step(abs(p.y), 3)).mul(step(far, 1000));
-    return vec4(vec3(1, 0.90, 0.74).mul(head).mul(11).add(vec3(1, 0.04, 0.03).mul(tail).mul(f.w.mul(3).add(1.2))).mul(inside).mul(k.sky.darkness), 1);
+    return vec4(vec3(1, 0.90, 0.74).mul(head).mul(5.5).add(vec3(1, 0.04, 0.03).mul(tail).mul(f.w.mul(3).add(1.2))).mul(inside).mul(k.sky.darkness), 1);
   })();
   return m;
 }
