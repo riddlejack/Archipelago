@@ -130,3 +130,19 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 .trip button { width: 46px; height: 44px; font-size: 24px; line-height: 1; border-radius: 12px; }
 .trip button:hover { background: #ffffff14; }
 .atlas[data-going] .pin, .atlas[data-going] header, .atlas[data-going] .trip { opacity: 0; transition: opacity .5s .5s; }
+
+/* the weather of any day */
+.when { padding: 4px 8px; border-radius: 7px; white-space: nowrap; opacity: .74; }
+.when:hover, .when[aria-expanded="true"] { opacity: 1; background: #ffffff14; }
+.dock[data-real] .when { opacity: 1; box-shadow: inset 0 0 0 1px var(--line); }
+.sky { position: absolute; left: 50%; bottom: calc(max(18px, env(safe-area-inset-bottom)) + 66px); translate: -50% 0; width: 290px; padding: 14px 16px; display: none; background: var(--pane); backdrop-filter: blur(18px) saturate(1.3); border: 1px solid var(--line); border-radius: 13px; pointer-events: auto; }
+.sky[open] { display: block; }
+.sky b { font-weight: 500; font-size: 17px; }
+.sky p { margin: 2px 0 12px; color: var(--dim); font-size: 13px; }
+.sky div { display: flex; align-items: center; gap: 6px; }
+.sky input { flex: 1; min-width: 0; height: 32px; padding: 0 8px; color: inherit; font: inherit; background: #ffffff12; border: 0; border-radius: 7px; }
+.sky button { height: 32px; padding: 0 9px; border-radius: 7px; white-space: nowrap; }
+.sky button:hover { background: #ffffff14; }
+[data-busy] { animation: reading 1.1s ease-in-out infinite alternate; }
+@keyframes reading { to { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) { [data-busy] { animation: none; opacity: .6; } }

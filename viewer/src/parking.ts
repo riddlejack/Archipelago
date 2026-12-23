@@ -19,6 +19,7 @@ export function parking(roads: Roads, ground: Ground, pick: Pick): Slot[] {
   const look = { ...PLAIN, ...roads.doc.traffic }, rules = { junction: 5, crossing: 5, hydrant: 4, stop: 12, driveway: 1, hill: false, ...look.rules }, out: Slot[] = [];
   const keepOff = new Cells<{ x: number; z: number; r: number }>(32), track = new Cells<[number, number, number, number, number]>(8), steps = new Map<Road, number[]>();
   for (const [k, x, , z] of roads.doc.things) if (k === 'hydrant' || k === 'stop') keepOff.add(x, z, { x, z, r: k === 'stop' ? rules.stop : rules.hydrant });
+  for (const [x, z] of roads.doc.drives?.mouths ?? []) keepOff.add(x, z, { x, z, r: 2.6 });
   for (const p of [...roads.lanes, ...roads.turns]) for (let i = 0; i < p.n; i++) {
     const j = Math.min(i, p.n - 2), thin = ('use' in p ? p.use === 'cycle' : p.two) ? 0.6 : 0;
     track.add(p.x[i], p.z[i], [p.x[i], p.z[i], p.x[j + 1] - p.x[j], p.z[j + 1] - p.z[j], thin]);
@@ -93,6 +94,11 @@ export function parking(roads: Roads, ground: Ground, pick: Pick): Slot[] {
     }
   };
   for (const r of roads.roads) if (!r.deck) for (const q of r.strips) if (STAND.has(q[2])) row(r, q);
+  // and on their own drives, before the house
+  (roads.doc.drives?.cars ?? []).forEach(([x, z, yaw], i) => {
+    const by = roads.beside(x, z, 60), id = 700001 + i * 7, { kind, colour } = pick(id, (k) => !BIG.has(k) && !TWO.has(k) && k !== 'taxi' && !k.includes('rickshaw') && SIZE[k][0] < 5.6, true), [len, wid] = SIZE[kind] ?? SIZE.sedan;
+    if (by) out.push({ x, z, yaw: yaw + (hash(id, 92) - 0.5) * 0.06, road: by.road, side: 0, kind, colour, seed: id, len, wid, how: 'square', steer: 0, roll: 0, luck: 0.7 * hash(id, 90) });
+  });
   return out;
 }
 

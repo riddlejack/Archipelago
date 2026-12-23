@@ -549,6 +549,16 @@ def laid(lat: float, lon: float, when: datetime | None = None, reach: float = 40
     return out, used
 
 
+def _told(q: dict) -> list[dict]:
+    """A place's stories, so that a rough draft made in a browser can tell them too."""
+    out = []
+    for t in q["touches"]:
+        if "story" in t:
+            lat, lon = map(float, t["at"].split(","))
+            out.append({"title": t.get("title", ""), "text": t["story"], "at": [lat, lon]})
+    return out
+
+
 def index(home: Path | None = None) -> list[dict]:
     """The list of places for a map of them all, kept as earth/index.json."""
     out = []
@@ -558,7 +568,7 @@ def index(home: Path | None = None) -> list[dict]:
         except Refused:
             continue
         out.append(dict(id=f"{p.parent.parent.name}/{p.parent.name}", name=q["name"], at=q["at"], within=q["within"], by=q["by"], touches=len(q["touches"]), things=[t["thing"] for t in q["touches"] if "thing" in t],
-                        **({"view": q["view"]} if "view" in q else {})))
+                        **({"view": q["view"]} if "view" in q else {}), **({"stories": told} if (told := _told(q)) else {})))
     return out
 
 

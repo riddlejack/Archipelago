@@ -255,7 +255,7 @@ tree("white spruce", "Picea glauca", "spruce", 20, 4.3, .26, "#567050", "#8c7758
      bough=dict(many=210, low=-.12, high=.5, sag=.12, tip=.24, hang=.1, up=.2, dish=.04, bare=.04, tipward=.95, lost=.03, thick=.006), long=.13, open=.42, hang=-.05, thick=.0032,
      needle=dict(many=150, long=.135, wide=.011, open=1.05, twig=.012, bare=0), twigs=T(13, .38, .62, sub=1, bare=.05, clear=0, shape=.4, deep=.2, angle=.8, droop=.2, up=.3),
      through=.2, crown=[(0, .8), (.06, 1), (.2, .92), (.4, .74), (.65, .48), (.85, .24), (.95, .11), (1, .02)], scan="plane", uneven=.2)
-tree("Colorado blue spruce", "Picea pungens", "spruce", 18, 4.4, .26, "#7c9496", "#94704c", ("#8d8581", "#4c4340"), ("Abies concolor", "Picea pungens*"),
+tree("Colorado blue spruce", "Picea pungens", "spruce", 18, 4.4, .26, "#50665a", "#94704c", ("#8d8581", "#4c4340"), ("Abies concolor", "Picea pungens*"),
      form="spire", base=.02, sprays=2800, spray=1.15, breadth=.48,
      bough=dict(many=200, low=-.1, high=.6, sag=.1, tip=.2, hang=.06, up=.12, dish=.03, whorl=30, crowd=.8, bare=.05, tipward=.8, lost=.03, thick=.008), long=.15, open=.45, hang=-.15,
      thick=.004, needle=dict(many=130, long=.19, wide=.012, open=1.3, twig=.014, bare=0, young=.45),

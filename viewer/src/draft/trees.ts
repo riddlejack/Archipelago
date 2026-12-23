@@ -13,12 +13,15 @@ export function trees(plot: Plot, on: Grounds, sats: (Seen | null)[]): Part & { 
   const wood = by('wood'), street = by('street').length ? by('street') : wood, garden = by('garden').length ? by('garden') : street, scrub = by('scrub').length ? by('scrub') : wood;
   if (!kit.trees.kinds.length) return { files: {}, doc: {}, count: 0 };
   const T: { x: number; z: number; k: Kind; h: number; r: number; s: number; d: number; c: number }[] = [];
-  let seed = plot.seed * 7919 + 17;
+  // every tree is drawn by lot from where on Earth it stands, so that the drafts next to this one have the same
+  const [ex, ez] = frame.corner;
+  let seed = 0;
+  const from = (a: number, b: number, c = 0): void => { seed = (Math.imul(a, 374761393) + Math.imul(b, 668265263) + Math.imul(c, 1442695041)) | 0; seed = Math.imul(seed ^ (seed >>> 13), 1274126177); }, here = (x: number, z: number): void => from(Math.round((x - ex) / 3), Math.round((z - ez) / 3), 1);
   const rnd = () => { seed = (Math.imul(seed ^ (seed >>> 15), 2246822519) + 0x9e3779b9) | 0; const t = Math.imul(seed ^ (seed >>> 13), 3266489917); return ((t ^ (t >>> 16)) >>> 0) / 4294967296; };
   // woods are not mixed evenly: one kind leads in each part of them
   const pick = (l: Kind[], x: number, z: number, size: number): Kind => {
     let all = 0;
-    const w = l.map((k, i) => { const v = k.share * (0.25 + 2 * lumps(x, z, size, i + 5) ** 2); all += v; return v; });
+    const w = l.map((k, i) => { const v = k.share * (0.25 + 2 * lumps(x - ex, z - ez, size, i + 5) ** 2); all += v; return v; });
     let t = rnd() * all;
     for (let i = 0; i < l.length; i++) { t -= w[i]; if (t <= 0) return l[i]; }
     return l[l.length - 1];
@@ -40,12 +43,13 @@ export function trees(plot: Plot, on: Grounds, sats: (Seen | null)[]): Part & { 
     if (s.kind === 1 && c === 'tree') {
       const [x, z] = s.p[0];
       if (Math.max(Math.abs(x), Math.abs(z)) > plot.reach || built(x, z)) continue;
-      const told = Number((/"height":\s*"?([\d.]+)/.exec(String(s.props.source_tags ?? '')) ?? [])[1]) || Number(s.props.height) || 0, k = pick(leaf(s), x, z, 60), open = clear(x, z, 2.2);
+      const told = Number((/"height":\s*"?([\d.]+)/.exec(String(s.props.source_tags ?? '')) ?? [])[1]) || Number(s.props.height) || 0, k = (here(x, z), pick(leaf(s), x, z, 60)), open = clear(x, z, 2.2);
       put(x, z, k, open ? 1 : 0.75, 0, open ? 1 : 0.7);
       if (told > 1.5 && told < 60) { const t = T[T.length - 1]; t.r *= told / t.h; t.h = told; }
       taken.add(cell(x, z));
     } else if (s.kind === 2 && c === 'tree_row') {
-      const k = pick(leaf(s), s.p[0][0], s.p[0][1], 200);
+      from(Math.floor(dice(s.id) * 1e9), 2);
+      const k = pick(leaf(s), 0, 0, 200);
       for (const p of s.p) for (let i = 0; i + 3 < p.length; i += 2) { const d = Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]), step = Math.max(4.5, k.h[1] * k.r * 1.3); for (let t = step / 2; t < d; t += step * (0.92 + 0.16 * rnd())) { const x = p[i] + ((p[i + 2] - p[i]) * t) / d, z = p[i + 1] + ((p[i + 3] - p[i + 1]) * t) / d; if (!built(x, z) && !taken.has(cell(x, z))) { put(x, z, k, 0.85, 0); taken.add(cell(x, z)); } } }
     }
   }
@@ -65,11 +69,13 @@ export function trees(plot: Plot, on: Grounds, sats: (Seen | null)[]): Part & { 
     if (s.kind !== 2 || !['primary', 'secondary', 'tertiary', 'residential', 'unclassified', 'living_street'].includes(c)) continue;
     const w = (kit.sections[c]?.w ?? 7) / 2 + 1.6, luck = dice(s.id, 'trees'), gap = 9 + 7 * dice(s.id, 'gap');
     if (luck > shy * (c === 'residential' ? 1.2 : 1.35)) continue;
-    const k = pick(street, s.p[0][0], s.p[0][1], 300);
+    from(Math.floor(dice(s.id) * 1e9), 3);
+    const k = pick(street, 0, 0, 300);
     for (const p of s.p) if (!told(p)) for (let i = 0; i + 3 < p.length; i += 2) {
       const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], d = Math.hypot(dx, dz);
       for (let t = gap / 2; t < d; t += gap) for (const e of [-1, 1]) {
         const x = p[i] + (dx * t) / d - (dz / d) * w * e, z = p[i + 1] + (dz * t) / d + (dx / d) * w * e, q = cls(x, z);
+        here(x, z);
         if (Math.max(Math.abs(x), Math.abs(z)) > plot.reach || rnd() < 0.18 || ![PAVING, GRASS, SOIL, 12].includes(q) || !clear(x, z, 2) || taken.has(cell(x, z))) continue;
         put(x, z, k, 0.8, 0); taken.add(cell(x, z));
       }
@@ -82,35 +88,38 @@ export function trees(plot: Plot, on: Grounds, sats: (Seen | null)[]): Part & { 
   for (let o = 0; o < mid.length; o += 97) if (mid[o] === FOREST) share++;
   share /= mid.length / 97;
   const far = Math.max(13, Math.sqrt((share * 6.7e7) / 90_000));
-  for (const [from, to, gap] of [[0, 420, 5.2], [420, 1100, 7.5], [1100, M - 20, far]]) {
-    for (let z = -to; z < to; z += gap) for (let x = -to; x < to; x += gap) {
-      const X = x + rnd() * gap * 0.94, Z = z + rnd() * gap * 0.94;
-      if (Math.max(Math.abs(X), Math.abs(Z)) < from || Math.max(Math.abs(X), Math.abs(Z)) >= to) continue;
-      const c = cls(X, Z);
-      if (c !== FOREST && c !== SCRUB && c !== GRASS && c !== SOIL) continue;
-      const g = s0 ? green(s0, X, Z) : 0.5;
-      let l: Kind[], keep: number, size = 1, wide = 1;
-      if (c === FOREST) { l = wood; keep = 0.93; wide = gap > 9 ? Math.min(1.7, gap / 8) : 1; size = 0.72 + 0.45 * lumps(X, Z, 70); }
-      else if (c === SCRUB) { l = scrub; keep = (cold ? 0.05 : 0.13) * (0.3 + 1.6 * g) * (gap / 6); size = 0.8; }
-      else {
-        // gardens: where houses are near; open grass has a tree here and there, in clumps
-        const lawn = plot.map.building?.length ? around(on, X, Z) : 0;
-        l = lawn > 0.04 ? garden : wood; keep = lawn > 0.04 ? 0.05 + 0.3 * g : 0.012 + 0.06 * Math.max(0, lumps(X, Z, 130, 9) - 0.6) * g * 4;
-        if (c === SOIL) keep *= 0.4;
-        keep *= Math.min(3, (gap / 6) ** 2); size = 0.8;
-      }
-      if (!l.length || rnd() > keep || taken.has(cell(X, Z))) continue;
-      const k = pick(l, X, Z, 90), r = k.h[1] * k.r * size;
-      if (c !== FOREST && !clear(X, Z, Math.min(3, r * 0.6))) continue;
-      if (c === FOREST && !clear(X, Z, 1.6)) continue;
-      put(X, Z, k, size, c === FOREST ? gap : 0, wide);
+  // one net of squares for all of them: farther off, only some of its squares count, always the same ones
+  const NET = 5.2, i0 = Math.floor((-M - ex) / NET), i1 = Math.ceil((M - ex) / NET), j0 = Math.floor((-M - ez) / NET), j1 = Math.ceil((M - ez) / NET), thin = [1, (NET / 7.5) ** 2, (NET / far) ** 2];
+  for (let j = j0; j < j1; j++) for (let i = i0; i < i1; i++) {
+    from(i, j);
+    const rare = rnd(), mx = Math.max(Math.abs((i + 0.5) * NET + ex), Math.abs((j + 0.5) * NET + ez)), ring = mx < 420 ? 0 : mx < 1100 ? 1 : 2, gap = [NET, 7.5, far][ring];
+    if (rare > thin[ring] || mx > M - 24) continue;
+    const X = (i + rnd() * 0.94) * NET + ex, Z = (j + rnd() * 0.94) * NET + ez;
+    const c = cls(X, Z);
+    if (c !== FOREST && c !== SCRUB && c !== GRASS && c !== SOIL) continue;
+    const g = s0 ? green(s0, X, Z) : 0.5;
+    let l: Kind[], keep: number, size = 1, wide = 1;
+    if (c === FOREST) { l = wood; keep = 0.93; wide = gap > 9 ? Math.min(1.7, gap / 8) : 1; size = 0.72 + 0.45 * lumps(X - ex, Z - ez, 70); }
+    else if (c === SCRUB) { l = scrub; keep = (cold ? 0.05 : 0.13) * (0.3 + 1.6 * g) * (gap / 6); size = 0.8; }
+    else {
+      // gardens: where houses are near; open grass has a tree here and there, in clumps
+      const lawn = plot.map.building?.length ? around(on, X, Z) : 0;
+      l = lawn > 0.04 ? garden : wood; keep = lawn > 0.04 ? 0.05 + 0.3 * g : 0.012 + 0.06 * Math.max(0, lumps(X - ex, Z - ez, 130, 9) - 0.6) * g * 4;
+      if (c === SOIL) keep *= 0.4;
+      keep *= Math.min(3, (gap / 6) ** 2); size = 0.8;
     }
+    if (!l.length || rnd() > keep || taken.has(cell(X, Z))) continue;
+    const k = pick(l, X, Z, 90), r = k.h[1] * k.r * size;
+    if (c !== FOREST && !clear(X, Z, Math.min(3, r * 0.6))) continue;
+    if (c === FOREST && !clear(X, Z, 1.6)) continue;
+    put(X, Z, k, size, c === FOREST ? gap : 0, wide);
   }
   void PITCH;
   T.sort((a, b) => a.d - b.d);
   const n = Math.min(MOST, T.length), raw = new ArrayBuffer(n * 20), f = new DataView(raw);
   for (let i = 0; i < n; i++) {
     const t = T[i], o = i * 20;
+    here(t.x, t.z);
     f.setFloat32(o, t.x, true); f.setFloat32(o + 4, plot.ground(t.x, t.z) - 0.05, true); f.setFloat32(o + 8, t.z, true);
     f.setUint8(o + 12, Math.min(255, Math.round(t.h * 3))); f.setUint8(o + 13, Math.min(255, Math.max(2, Math.round(t.r * 20)))); f.setUint8(o + 14, t.k.kind); f.setUint8(o + 15, Math.floor(rnd() * 256));
     for (let c = 0; c < 3; c++) f.setUint8(o + 16 + c, Math.min(255, Math.round(t.k.colour[c] * t.c)));

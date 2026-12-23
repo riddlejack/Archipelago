@@ -11,7 +11,9 @@ if ((await readdir(out).catch(() => [])).length) { console.error(`${out} is not 
 const site = join(resolve(out), 'site');
 await mkdir(site, { recursive: true });
 await cp(join(here, 'dist'), site, { recursive: true });
+await cp(join(here, 'host/_headers'), join(site, '_headers'));
 for (const d of ['kits', 'lib', 'places']) await cp(join(arg('data'), d), join(site, 'data', d), { recursive: true });
+if (await stat(join(arg('data'), 'tall')).catch(() => null)) await cp(join(arg('data'), 'tall'), join(site, 'data', 'tall'), { recursive: true }); // the towers behind the drafts
 for (const d of ['worlds', 'earth']) if (arg(d) && await stat(arg(d)).catch(() => null)) await cp(arg(d), join(site, d), { recursive: true });
 await writeFile(join(out, 'serve.mjs'), `// Serves the folder "site" to this computer only, and opens the browser on it.
 import { createReadStream } from 'node:fs';
