@@ -12,6 +12,8 @@ export interface Walk extends Path {
   over: { s0: number; s1: number; cross: Cross }[];
   /** it runs over a bridge */
   deck: boolean;
+  /** how far to its two sides one can go before a wall, less a shoulder: two numbers for every metre along it, the first below the second */
+  free: Float32Array;
 }
 export interface Corner { x: number; z: number; walks: Walk[] }
 
@@ -123,12 +125,13 @@ export class Walks {
     this.corners = nodes.map((n) => ({ x: n.x, z: n.z, walks: [] }));
     for (const s of strands) {
       if (lengthOf(s.p) < 0.3) continue;
-      const c = names[s.from], path = pathOf(s.p, 1), w: Walk = { ...path, id: this.walks.length, a: s.a, b: s.b, c, half: halves.get(s.from) ?? HALF[c] ?? 0.7, busy: 0, over: [], deck: !!up[s.from] };
+      const c = names[s.from], path = pathOf(s.p, 1), w: Walk = { ...path, id: this.walks.length, a: s.a, b: s.b, c, half: halves.get(s.from) ?? HALF[c] ?? 0.7, busy: 0, over: [], deck: !!up[s.from], free: new Float32Array(0) };
       this.walks.push(w);
       this.corners[s.a].walks.push(w);
       this.corners[s.b].walks.push(w);
       this.across(w, roads);
       this.life(w);
+      this.between(w);
     }
   }
 
@@ -153,6 +156,27 @@ export class Walks {
       if (s >= w.len) break;
     }
     close(w.len);
+  }
+
+  /** The map draws many a pavement hard against the houses: people keep to the side of it that is free. */
+  private between(w: Walk): void {
+    const n = Math.ceil(w.len) + 1, f = (w.free = new Float32Array(n * 2)), at: At = { x: 0, z: 0, dx: 0, dz: 0 }, most = w.half + 0.9, STEP = 0.25, K = Math.ceil(most / STEP);
+    for (let i = 0; i < n; i++) {
+      f[i * 2] = -99; f[i * 2 + 1] = 99;
+      if (w.deck) continue;
+      along(w, Math.min(i, w.len), at);
+      const open = (k: number): boolean => !this.built.solid(at.x - at.dz * k * STEP, at.z + at.dx * k * STEP);
+      // from the free spot nearest its middle outward both ways
+      let m = 0;
+      while (m <= K && !open(m) && !open(-m)) m++;
+      if (m > K) continue;
+      if (!open(m)) m = -m;
+      let a = m, b = m;
+      while (a > -K && open(a - 1)) a--;
+      while (b < K && open(b + 1)) b++;
+      const lo = a > -K ? a * STEP + 0.2 : -99, hi = b < K ? b * STEP - 0.2 : 99;
+      if (lo > hi) f[i * 2] = f[i * 2 + 1] = (lo + hi) / 2; else { f[i * 2] = lo; f[i * 2 + 1] = hi; }
+    }
   }
 
   /** How many people use it: by what it is, what stands round it and what there is to buy. */

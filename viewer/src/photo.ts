@@ -337,8 +337,9 @@ export class PhotoLayer {
       const stays = mix(float(1), oneMinus(smoothstep(0.5, 4, this.moved)), sky);
       const side = smoothstep(-0.0015, 0.0015, at.x.sub(this.lamp.x));
       // the people: a print of them, cut out and stood up at their own distance, its margin showing once one steps aside
-      const ray = view.div(far), o = this.toShot.mul(vec4(this.world.mul(vec4(0, 0, 0, 1)).xyz, 1)).xyz, r = this.toShot.mul(vec4(this.world.mul(vec4(ray, 0)).xyz, 0)).xyz;
-      const off = smoothstep(0.15, 0.8, this.moved), back = step(0, r.z); // from behind, the bare side of the paper
+      // (all of these are read in more than one If, so they have to be worked out before the first)
+      const ray = view.div(far).toVar(), o = this.toShot.mul(vec4(this.world.mul(vec4(0, 0, 0, 1)).xyz, 1)).xyz.toVar(), r = this.toShot.mul(vec4(this.world.mul(vec4(ray, 0)).xyz, 0)).xyz.toVar();
+      const off = smoothstep(0.15, 0.8, this.moved).toVar(), back = step(0, r.z).toVar(); // from behind, the bare side of the paper
       for (const lot of this.stand) If(lot.z.mul(this.people).greaterThan(0), () => {
         const t = lot.x.negate().sub(o.z).div(r.z.abs().lessThan(1e-5).select(float(1e-5), r.z)).toVar();
         const h = o.add(r.mul(t)), pu = this.centre.x.add(h.x.div(lot.x).mul(this.focal.x)).toVar(), pv = this.centre.y.sub(h.y.div(lot.x).mul(this.focal.y)).toVar();

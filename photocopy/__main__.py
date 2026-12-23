@@ -128,12 +128,12 @@ def _depth(arr):
         print(f"  the depth network could not be fetched, so the solver goes by edges alone: {e}")
 
 
-def _likely(arr):
+def _likely(arr, close=False):
     """What each part of the photo shows, or None without that network."""
     from . import parts
     try:
-        v = parts.likely(arr, close=False)
-        return parts.likely(arr) if .04 < (v.argmax(-1) == parts.WATER).mean() else v  # a shore to go by is worth a closer look
+        v = None if close else parts.likely(arr, close=False)
+        return parts.likely(arr) if close or .04 < (v.argmax(-1) == parts.WATER).mean() else v  # a shore to go by is worth a closer look
     except Unavailable as e:
         print(f"  the network that names a photo's parts could not be fetched, so the solver goes without: {e}")
 
@@ -166,7 +166,7 @@ def _solve(w, path: Path, a):
     if not a.old and year < datetime.now().year - OLD:
         print(f"  taken in {year}: some of what the map shows may have been built since (as --old)")
         a = argparse.Namespace(**{**vars(a), "old": True})
-    who, ignore = None, mask(a.ignore)
+    who, ignore, likely = None, mask(a.ignore), None
     if not a.no_people:
         from . import people
         from .net import Unavailable
@@ -174,13 +174,15 @@ def _solve(w, path: Path, a):
             busy, who = people.find(arr)
             if who is not None and not a.people:
                 from . import unfold
-                who = people.whole(who, unfold.nearness(arr))
+                from .parts import PERSON
+                likely = _likely(arr, close=True)
+                who = people.whole(who, unfold.nearness(arr), None if likely is None else likely[..., PERSON])
             if a.people:
                 who = np.asarray(Image.open(a.people).convert("L").resize(im.size), np.float32) / 255
             ignore = (busy > 0.5) | (0 if ignore is None else ignore) | (0 if who is None else who > 0.5)
         except Unavailable as e:
             print(f"  people not looked for: {e}")
-    fit = solve.solve(w, arr, near=_depth(arr), likely=_likely(arr), at=at, vfov=vfov, fov_known=known, bearing=a.bearing if a.bearing is not None else s.bearing, accuracy=a.accuracy or min(max(s.accuracy_m or 8, 3), 60),
+    fit = solve.solve(w, arr, near=_depth(arr), likely=_likely(arr) if likely is None else likely, at=at, vfov=vfov, fov_known=known, bearing=a.bearing if a.bearing is not None else s.bearing, accuracy=a.accuracy or min(max(s.accuracy_m or 8, 3), 60),
                       eye=a.eye, sky=mask(a.sky), ignore=ignore, pins=pins, lens=a.lens, tilt=a.tilt, roll=a.roll, old=a.old)
     if getattr(a, "strict", False) and fit.confidence in ("low", "none"):
         print(f"{path.name}: does not line up, left out")
@@ -346,7 +348,10 @@ def _fronts(w, ident: str, fit, image, up: dict | None, above, people, then, old
     t = fronts.read(w, fit.camera, image, u, people, geo.sun(w.frame.lat, w.frame.lon, then)[:2], old, chart)
     for key, some in fronts.towers(w, u).items():
         t.setdefault(key, {})["towers"] = some
-    if not t and not had:
+    from . import buildings
+    eras, was = w.data.setdefault("eras", {}), buildings.era(w)
+    eras[ident] = then.year if old else 9999
+    if not t and not had and was == buildings.era(w):
         return False
     if t:
         every[ident] = t

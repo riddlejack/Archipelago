@@ -48,7 +48,7 @@ export class Walkers {
       const k: Walker = { id: i, size, walk: w, dir: u < 0.5 ? 1 : -1, s, lat: 0, keep: side * (hash(i, 35) * 1.3 - 0.3), pace: (1.05 + hash(i, 36) * 0.5 - (size - 1) * 0.06) * slow, v: 0, came: hash(i, 37) * 40, cross: null, stand: 1 + hash(i, 38) * 1.3,
         x: 0, z: 0, yaw: 0, ox: 0, oz: 0, oyaw: 0 };
       k.v = k.pace;
-      k.lat = k.keep * w.half;
+      k.lat = this.fit(w, s, k.keep * w.half, k.dir);
       along(w, s, this.p);
       k.x = k.ox = this.p.x - this.p.dz * k.lat * k.dir;
       k.z = k.oz = this.p.z + this.p.dx * k.lat * k.dir;
@@ -89,6 +89,12 @@ export class Walkers {
         if (two) put(x + Math.sin(a) * 2 * q, z + Math.cos(a) * 2 * q, a + Math.PI + 0.2, 9500 + w.id * 31 + i, w.deck);
       }
     }
+  }
+
+  /** How far out to walk, kept off the walls on either side. */
+  private fit(w: Walk, s: number, lat: number, dir: number): number {
+    const i = Math.max(0, Math.min(w.free.length / 2 - 1, Math.round(s))) * 2;
+    return Math.max(w.free[i], Math.min(w.free[i + 1], lat * dir)) * dir;
   }
 
   private may(c: Cross, width: number, time: number): boolean {
@@ -155,6 +161,7 @@ export class Walkers {
       const at = (l: number): [number, number] => [this.p.x - this.p.dz * l * k.dir, this.p.z + this.p.dx * l * k.dir], [x, z] = at(lat);
       if (!this.round.empty(x, z, 0.3)) for (const d of [0.5, -0.5, 1, -1, 1.5, -1.5, 2.1, -2.1]) { const [u, v] = at(lat + d); if (Math.abs(lat + d) < lim + 0.7 && this.round.free(u, v, 0.32, 1)) { lat += d; break; } }
     }
+    lat = this.fit(w, k.s + k.dir * 1.1, lat, k.dir);
     k.lat += Math.max(-0.7 * DT, Math.min(0.7 * DT, lat - k.lat));
     k.v += Math.max(-2.5 * DT, Math.min(1.6 * DT, want - k.v));
     if (k.v < 0.02) k.v = 0;
