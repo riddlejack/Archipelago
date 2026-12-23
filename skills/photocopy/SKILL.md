@@ -87,6 +87,12 @@ The program guesses what no map says, from what is usual round there, and it kee
 
 People are guessed from the season, the weekday, the weather and the hour. What nobody can guess is what else went on: search the web for the place and the date (a match, a Mass, a concert, a market, a protest) and write it down as a `gathering`; the square fills up for those hours, and the steps up to what all look at stay free. `"seated": 0.3` gives three in ten a chair, `"front": "smart"` puts guests dressed that way at the head of the steps. A few great ones, such as the Pope's Wednesday audience, are known already (photocopy/gatherings.py).
 
+Rails and posts in the photo become real round wood where the program finds them. An old fence half lost in the grass it may not find: point at each log and it stands, with the photo's own grain. Ends are across and down `WORLD/photo-ID.webp`, from 0 to 1; `foot` is where the fence meets the ground:
+
+    [{"logs": [[[0.31, 0.62], [0.18, 0.63]], [[0.10, 0.63], [0.09, 0.67], 0.15]], "photo": "ID", "foot": [[0.31, 0.70], [0.06, 0.76]], "wide": 0.12}]
+
+A street or square that is crowded on every ordinary day is a `footfall`: `{"footfall": 6000, "at": "41.1483,-8.6063", "to": "41.1508,-8.6046", "within": 25, "standing": 0.05, "clock": "shops", "why": "the city's counter there"}`, people past a line across one pavement in the busiest hour (`to` is the other end of a street, `standing` people to a square metre, `clock` one of bright, station, shops, sights, nights, market). Cities and trade bodies publish such counts. Some 150 of the world's busiest places are known already (photocopy/crush.py).
+
 Then run the same `make` again: the downloads are kept, and the touches are laid over the new build. Correct a fact before single houses, since everything of its kind follows. Say only what you saw in a photo or know from a source, and put that under `why`. Two rounds are usually enough; stop when the list no longer names anything you can see is wrong. If a guess is wrong the same way in many places, the table behind it is wrong: fix that.
 
 The spot is sent to Wikimedia for the photos; `--no-photos` leaves that out.

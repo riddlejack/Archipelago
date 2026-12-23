@@ -28,9 +28,9 @@ def facts(doc: dict, light: dict | None) -> dict:
                            width=p["width"], height=p["height"], photo=f"photo-{i}.jpg"))
     for v in doc.get("views") or []:
         stands.append(dict(name=v["name"], at=[v["x"], v["y"], v["z"]], yaw=v["yaw"], pitch=v["pitch"], roll=0, vfov=50, shift=[0, 0], width=1600, height=900))
-    if not stands:
+    if doc.get("here") or not stands:
         s = stand(doc)
-        stands.append(dict(name="Here", at=[s["position"][0], s["position"][1] if s["position"][1] is not None else 1.7, s["position"][2]], yaw=s["yaw"], pitch=s["pitch"], roll=0, vfov=50, shift=[0, 0], width=1600, height=900))
+        stands.insert(0, dict(name="Here", at=[s["position"][0], s["position"][1] if s["position"][1] is not None else 1.7, s["position"][2]], yaw=s["yaw"], pitch=s["pitch"], roll=0, vfov=s.get("vfov", 50), shift=[0, 0], width=1600, height=900))
     out = dict(title=doc.get("title") or "Place", photos=len(doc.get("photos") or []), stands=stands, sun=doc["sun"], credits=[c["name"] for c in doc.get("credits") or []])
     for s in stands:  # which way the lens looks and which way is up in the picture, for whoever counts angles another way
         R = rotation(s["yaw"], s["pitch"], s["roll"])

@@ -127,7 +127,11 @@ def _shown(w, one: dict, full: np.ndarray) -> np.ndarray:
         on = q["full"][r, c] & (np.abs(q["off"][r, c] - d) < 80)
         out[i[m[on]], j[m[on]]] = True
     k = max(1, int(3 / one["cell"]))
-    return ndimage.binary_erosion(ndimage.binary_closing(np.pad(out, 3 * k), iterations=2 * k)[3 * k:-3 * k, 3 * k:-3 * k] & (out | full), iterations=k)
+    whole = ndimage.binary_closing(np.pad(out, 3 * k), iterations=2 * k)[3 * k:-3 * k, 3 * k:-3 * k]
+    # a small gap in the other one is not for this one to fill: it lies deeper or shallower there, and has seen it from elsewhere. It would sit in it like a tile
+    lab, n = ndimage.label(ndimage.binary_fill_holes(whole) & ~whole)
+    whole |= (np.bincount(lab.ravel(), minlength=n + 1) * one["cell"] ** 2 < 2500)[lab] & (lab > 0)
+    return ndimage.binary_erosion(whole & (out | full), iterations=k)
 
 
 def _others(w, one: dict, f: int) -> tuple[np.ndarray, np.ndarray]:

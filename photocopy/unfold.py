@@ -655,6 +655,12 @@ def woods(image: np.ndarray, size: tuple[int, int]) -> np.ndarray:
     return np.clip((x / np.maximum(x + y, 1e-9) - .25) / .25, 0, 1)
 
 
+def slim(share: np.ndarray) -> np.ndarray:
+    """How broad a tree was when it had this share of its height, as a share of what it is now: young trees of a wood race for the light, and
+    are slender."""
+    return share * (.55 + .45 * share)
+
+
 def as_they_were(u: dict, trees: np.ndarray, lost: np.ndarray, reach: float = 2500.0, image: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray]:
     """How tall the trees of today stood in an old photo, as a share of what they have now, and which were not there at all. Where the photo shows
     the river, a road or bare ground behind the top of one, it was no taller than that; a wood hides most of its own trees, and those go by
@@ -710,13 +716,11 @@ def as_they_were(u: dict, trees: np.ndarray, lost: np.ndarray, reach: float = 25
         pic = woods(image, (h, w))
         thick = np.where(on, pic[y, x], 1)
         luck = np.random.default_rng(5).random(len(far))
-        foot = np.clip(c.project(T[:, :3])[0], 0, (w - 1, h - 1)).astype(int).T
-        dry = ~u["wet"][foot[1], foot[0]]
-        # On open ground grew what grows on open ground: every other one is a thicket of saplings, as high as a man or two. A few upright
+        # What grew on open ground is picked out one by one (stipple.py). A few upright
         # streaks by themselves on it are a clump of young ones.
         wide = np.where(on, cv2.GaussianBlur(pic, (0, 0), w / 28)[y, x], 1)
-        low, young = (1.5 + 4 * luck) / np.maximum(T[:, 3], 1), (3 + 3 * luck) / np.maximum(T[:, 3], 1)
-        share[far] = np.where(thick < .35, np.where((luck < .5) & dry, np.maximum(low, .23), 0), np.where(wide < .45, np.maximum(np.minimum(share[far], young), .23), share[far] * np.clip(.4 + thick, 0, 1)))
+        young = (3 + 3 * luck) / np.maximum(T[:, 3], 1)
+        share[far] = np.where(thick < .35, 0, np.where(wide < .45, np.maximum(np.minimum(share[far], young), .23), share[far] * np.clip(.4 + thick, 0, 1)))
         share[far] = np.minimum(share[far], 1)
     none = share < .22
     none[far] |= bare
@@ -776,7 +780,7 @@ def as_they_stood(u: dict, world, trees: np.ndarray, image: np.ndarray, reach: f
     new = new[thick]
     share, lost = as_they_were(u, new, np.zeros(len(new), bool))
     new[:, 3] *= share
-    new[:, 4] *= share ** .7
+    new[:, 4] *= slim(share)
     return new[~lost & (new[:, 3] > 2)]
 
 
@@ -838,8 +842,8 @@ def bushes(u: dict, world, reach: float = 32.0) -> np.ndarray:
     if q is None or u.get("leafy") is None:
         return none
     on = (q > 0) & (u["leafy"] > .5) & ~u["flat"]
-    if u.get("land") is not None:  # (and nearer than the bare ground behind it: a meadow seen low is leaves all the way up too)
-        on &= q > 1.1 * u["land"]
+    if u.get("land") is not None:  # (and what is as far off as the bare ground is that ground: a meadow seen low is leaves all the way up too)
+        on &= np.abs(q - u["land"]) > .07 * u["land"]
     h, w = q.shape
     # (only a broad mass: a stalk or a post has an outline too)
     broad = max(3, round(.02 * w)) | 1
@@ -856,6 +860,9 @@ def bushes(u: dict, world, reach: float = 32.0) -> np.ndarray:
         v = G(a, b)
         firm = (np.hypot(G(a + e, b) - G(a - e, b), G(a, b + e) - G(a, b - e)) / (2 * e) < .7) & (v > y + .15)
         y, X0, Z0 = np.where(firm, v, y), np.where(firm, x + a, X0), np.where(firm, z + b, Z0)
+    # (where a bank has slumped it is all steep: they hold on there as well as they can)
+    own, held = G(0, 0), np.hypot(G(e, 0) - G(-e, 0), G(0, e) - G(0, -e)) / (2 * e) < 2
+    y = np.where((y < -1e8) & held, own, y)
     firm = y > -1e8
     i, j, x, z, y, X0, Z0 = (v[firm] for v in (i, j, x, z, y, X0, Z0))
     if not len(x):
@@ -867,6 +874,13 @@ def bushes(u: dict, world, reach: float = 32.0) -> np.ndarray:
         a = np.clip(px, 0, (w - 1, h - 1)).astype(int)
         go &= inside & on[a[:, 1], a[:, 0]]
         tall = np.where(go, up, tall)
+    # and the photo has leaves about its middle where it will really stand: close by, a step aside is half the frame
+    side = np.column_stack([-(Z0 - c.z), X0 - c.x]) / np.maximum(np.hypot(X0 - c.x, Z0 - c.z), .1)[:, None]
+    for way in (-.3, 0, .3):
+        px, d = c.project(np.column_stack([X0 + side[:, 0] * way * tall, y + .55 * tall, Z0 + side[:, 1] * way * tall]))
+        inside = (d > .3) & (px[:, 0] >= 0) & (px[:, 0] < w) & (px[:, 1] >= 0) & (px[:, 1] < h)
+        a = np.clip(px, 0, (w - 1, h - 1)).astype(int)
+        tall = np.where(inside & ~on[a[:, 1], a[:, 0]], 0, tall)
     H = np.zeros((n, n), np.float32)
     H[i, j] = np.where(tall < 2.45, np.minimum(tall, 1.35 * np.random.default_rng(7).uniform(.7, 1, len(tall))), 0)  # further up it is a tree, or something in front
     at = np.zeros((n, n), int)
@@ -1107,7 +1121,7 @@ def _grown(q: np.ndarray, stands: np.ndarray, by: int = 3) -> tuple[np.ndarray, 
     return q, on
 
 
-def write(path, u: dict, world, image: np.ndarray | None = None, shown: dict | None = None, sun: tuple[float, float] | None = None) -> dict:
+def write(path, u: dict, world, image: np.ndarray | None = None, shown: dict | None = None, sun: tuple[float, float] | None = None, logs: list[dict] | None = None) -> dict:
     """16-bit inverse depth in rows of differences; the lowest bit says that nothing is to stand up from the pixel: the world has it already, as ground or as a house, or it is the rim of something at the lens.
     After them a byte a pixel: 1 on the fronts that keep the photo when it is put away (fronts.whole_fronts), which lie flat on their walls, and
     2 where a post or a rail is that stands in the world as itself (sticks.py)."""
@@ -1127,7 +1141,7 @@ def write(path, u: dict, world, image: np.ndarray | None = None, shown: dict | N
         known = known & ~(on & ~rim)
         a = cut_out(image, stands)
         broken = cv2.resize(cv2.dilate(by_the_frame(q, stands), np.ones((11, 11), np.uint8)) * 127, (a.shape[1], a.shape[0]), interpolation=cv2.INTER_NEAREST)
-        if u.get("flat") is not None and (got := sticks.stand(u, world, image, a, shown, sun)):
+        if (logs or u.get("flat") is not None) and (got := sticks.stand(u, world, image, a, shown, sun, logs)):
             more["sticks"] = dict(file=path.stem + "-wood.webp", height=len(got[1]), each=got[0])
             sticks.save(path.with_name(more["sticks"]["file"]), got[1])
             round_ = got[2]
