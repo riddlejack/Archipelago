@@ -3,15 +3,22 @@
 // for the sun's true height, since in a photograph's world the sun stands still.
 
 const Rg = 6360e3, Rt = 6460e3;
-const RAY = [5.802e-6, 13.558e-6, 33.1e-6], HR = 8000, HM = 1200;
+// red, green and blue as a screen has them, which no single wavelength is: blue is set so that a clean sky comes out as measured skies do
+const RAY = [5.802e-6, 13.558e-6, 29.5e-6], HR = 8000;
 const OZ = [0.65e-6, 1.881e-6, 0.085e-6];
-
-/** Fine haze takes and sends more blue than red, though far less so than the air itself. */
-const TINT = [0.76, 1, 1.32];
 
 type V3 = [number, number, number];
 
-export interface Air { /** aerosol amount, 1 = clear day; 6 = hazy */ haze: number; altitude: number }
+/** The haze over a place: what it takes from green light in a metre at the ground, and on the whole way up. */
+export interface Air {
+  near: number; depth: number; altitude: number;
+  /** what it takes of red, green and blue, as shares of green: smoke and town haze take blue first, desert dust and sea salt all alike */
+  tint: V3;
+  /** the share of what it takes that it sends on again */
+  white: V3;
+}
+/** Good clean country air, where nobody has kept a record. */
+export const PLAIN: Pick<Air, 'depth' | 'tint' | 'white'> = { depth: 0.1, tint: [0.79, 1, 1.29], white: [0.95, 0.95, 0.95] };
 
 function top(r: number, mu: number, R: number): number {
   const d = r * r * (mu * mu - 1) + R * R;
@@ -24,38 +31,41 @@ function hitsGround(r: number, mu: number): boolean {
 export class Atmosphere {
   private T: Float32Array;
   private M: Float32Array;
-  private mieS: number;
-  private mieE: number;
-  /** haze lies on the land, so over high country it starts high */
+  private mieS: V3;
+  private mieE: V3;
+  /** haze lies on the land, so over high country it starts high; and how many metres up it takes to thin to a third */
   private base: number;
+  readonly thin: number;
 
   constructor(readonly air: Air) {
-    this.mieS = 3.996e-6 * air.haze;
-    this.mieE = 4.44e-6 * air.haze;
     this.base = air.altitude * 0.75;
+    // thin haze over a clear floor stands high, and a thick one with little above it lies low
+    this.thin = Math.min(5000, Math.max(600, air.depth / air.near));
+    const k = air.near * Math.exp((air.altitude - this.base) / this.thin);
+    this.mieE = air.tint.map((t) => k * t) as V3;
+    this.mieS = this.mieE.map((e, i) => e * air.white[i]) as V3;
     this.T = this.transmittanceTable();
     this.M = this.multipleTable();
   }
 
   private dust(h: number): number {
-    return Math.exp(-Math.max(0, h - this.base) / HM);
+    return Math.exp(-Math.max(0, h - this.base) / this.thin);
   }
 
   /** What a metre of the air at the ground here takes from light: the air itself, and the haze in it. */
   near(): { air: V3; haze: V3 } {
     const r = Math.exp(-this.air.altitude / HR);
-    return { air: [RAY[0] * r, RAY[1] * r, RAY[2] * r], haze: TINT.map((t) => t * this.mieE * this.dust(this.air.altitude)) as V3 };
+    return { air: [RAY[0] * r, RAY[1] * r, RAY[2] * r], haze: this.mieE.map((e) => e * this.dust(this.air.altitude)) as V3 };
   }
 
-  /** The haze that makes a metre of air take `much` of green light, on the way to a mountain at this altitude. */
+  /** What haze takes in a metre at the ground, if air and haze together take `much` of green light on the way to a mountain at this altitude. */
   static hazeFor(much: number, altitude: number): number {
-    const dust = Math.exp(-(altitude * 0.25) / HM);
-    return Math.min(16, Math.max(0.6, (much - RAY[1] * Math.exp(-altitude / HR) * 0.94) / 0.7 / (4.44e-6 * dust)));
+    return Math.min(1.5e-4, Math.max(2.5e-6, (much - RAY[1] * Math.exp(-altitude / HR) * 0.94) / 0.7));
   }
 
   private ext(h: number, out: V3): void {
     const r = Math.exp(-h / HR), m = this.dust(h), o = Math.max(0, 1 - Math.abs(h - 25000) / 15000);
-    for (let i = 0; i < 3; i++) out[i] = RAY[i] * r + this.mieE * TINT[i] * m + OZ[i] * o;
+    for (let i = 0; i < 3; i++) out[i] = RAY[i] * r + this.mieE[i] * m + OZ[i] * o;
   }
 
   private static NT = 64;
@@ -112,7 +122,7 @@ export class Atmosphere {
           if (hitsGround(rr, m2)) T[0] = T[1] = T[2] = 0; else this.transmittance(rr, m2, T);
           const dr = Math.exp(-h / HR), dm = this.dust(h);
           for (let c = 0; c < 3; c++) {
-            const sc = RAY[c] * dr + this.mieS * TINT[c] * dm, a = Math.exp(-e[c] * dt), w = (th[c] * (1 - a)) / e[c];
+            const sc = RAY[c] * dr + this.mieS[c] * dm, a = Math.exp(-e[c] * dt), w = (th[c] * (1 - a)) / e[c];
             L2[c] += (w * sc * T[c]) / (4 * Math.PI) / dirs;
             F[c] += (w * sc) / dirs;
             th[c] *= a;
@@ -144,7 +154,7 @@ export class Atmosphere {
   radiance(dir: V3, sun: V3, out: V3, on?: (x: number, light: V3, left: V3) => void): V3 {
     const r = Rg + Math.max(10, this.air.altitude), mu = dir[1], steps = 32;
     const L = hitsGround(r, mu) ? -r * mu - Math.sqrt(Math.max(0, r * r * (mu * mu - 1) + Rg * Rg)) : top(r, mu, Rt);
-    const c0 = dir[0] * sun[0] + dir[1] * sun[1] + dir[2] * sun[2], g = 0.78;
+    const c0 = dir[0] * sun[0] + dir[1] * sun[1] + dir[2] * sun[2], g = 0.72;
     const pr = (3 / (16 * Math.PI)) * (1 + c0 * c0);
     const pm = ((3 / (8 * Math.PI)) * (1 - g * g) * (1 + c0 * c0)) / ((2 + g * g) * Math.pow(1 + g * g - 2 * g * c0, 1.5));
     const e: V3 = [0, 0, 0], T: V3 = [0, 0, 0], M: V3 = [0, 0, 0], th: V3 = [1, 1, 1];
@@ -160,7 +170,7 @@ export class Atmosphere {
       this.multiple(rr, mus, M);
       const dr = Math.exp(-h / HR), dm = this.dust(h);
       for (let c = 0; c < 3; c++) {
-        const sr = RAY[c] * dr, sm = this.mieS * TINT[c] * dm, a = Math.exp(-e[c] * dt);
+        const sr = RAY[c] * dr, sm = this.mieS[c] * dm, a = Math.exp(-e[c] * dt);
         const S = (sr * pr + sm * pm) * T[c] + (sr + sm) * M[c];
         out[c] += (th[c] * S * (1 - a)) / e[c];
         th[c] *= a;

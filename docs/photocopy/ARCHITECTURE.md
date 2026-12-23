@@ -46,7 +46,7 @@ One command turns a photo, or a bare latitude and longitude, into a folder any s
 | `falls.py` | waterfalls: where a mapped stream comes down sheer, how broad it is, and the path of the water over the measured rock with its seconds since the brink. `plunge` stands a named fall up again where the survey is too coarse to |
 | `bundle.py` | writes the world folder |
 | `camera.py`, `sight.py`, `solve.py` | the camera, what it should see, and lining the two up |
-| `library.py` | the finished trees in `photocopy/library/` (made by `library/make`, see `library/README.md`): which entry each real species is planted as, and `cast`, which gives every tree of a world its species. A world carries only the entries it wears, twelve at the most; column 11 of `w.data["trees"]` is the number of the entry, -1 for none, and a record's kind is that plus 64. A species with no entry and no kin is grown from its outline by `tree-grow.ts` |
+| `library.py` | the finished trees and shrubs in `photocopy/library/` (made by `library/make`, see `library/README.md`): which entry each real species is planted as, and `cast`, which gives every tree of a world its species. A world carries only the entries it wears, twelve at the most; column 11 of `w.data["trees"]` is the number of the entry, -1 for none, and a record's kind is that plus 64. A species with no entry and no kin is grown from its outline by `tree-grow.ts` |
 | `parts.py`, `match.py` | what each part of a photo shows (water, sand, rock, tree, house, road, person …) by a small segmentation network, fetched once and run here; and the map under the spot held against that all round the compass, for a direction, and from spots near by (`ashore`), for where on a bank the water shows as it does in the photo |
 | `unfold.py` | how far off everything in the photo is, scaled to the survey, so that what no map knows can stand up. Also which guessed trees the photo sees past |
 | `people.py` | who is in the photo, whole, and how far off they stand: together, or in up to four lots by the ground at their shoes and what the depth network says (`apart`) |
@@ -85,6 +85,7 @@ three's shader nodes without types: add names there when you need them.
 | `load.ts` | the bundle's types and file reading |
 | `sky.ts`, `atmosphere.ts` | sun, sky, air, exposure. Light is in scene units with the sun above the air at 20. The air between here and things comes from the same sums as the sky, so far land fades into it without a seam |
 | `clouds.ts` | clouds marched into a picture of the whole sky; the photo's own hang where its camera saw them |
+| `afterglow.ts` | whether a low sun's light gets in under the cloud: followed back through the cloud the weather record had toward the sun (`toward_sun` in world.json), and at the photo's own hour overruled by how red its clouds are (`sky.blush`) |
 | `shade.ts` | what far mountains and clouds keep the sun from. All standard materials have it already; for light worked out by hand, multiply the sun by `sky.shade.at(positionWorld)` |
 | `leaf-light.ts` | how light falls on anything thin: the sun and the sky come through leaves as well as off them, so shade and backlight stay green. Trees, bushes, undergrowth and grass all use it |
 | `night.ts` | stars, Milky Way, aurora (`tools/night.py` bakes the first two) |
@@ -99,7 +100,7 @@ three's shader nodes without types: add names there when you need them.
 | `trees.ts` | grown trees near, pictures of them far, and past a kilometre or so pictures of whole groves; each record says how far it stands from the next (`c[3]`: metres, plus 128 where snow lies under it) |
 | `tree-bank.ts` | library trees: unpacks them into the same texture `tree-grow.ts` writes, so a tree costs the same whichever it came from; lays the world's twigs out on one sheet; and keeps where each leaf of a twig is, for the twigs within some metres of the eye, which `trees.ts` draws leaf by leaf (`pick`) |
 | `rooftops.ts` | the things on roofs, one instanced mesh a kind; plainer shapes farther off, nothing where a street below cannot see it |
-| `plants.ts` | brush, flowers and reeds near the eye. `plant-grow.ts` grows them, `plant-sward.ts` is grass and stones, `plant-turf.ts` the mat under them, `plant-ground.ts` what the ground says (`freshWater` is the one place that knows where water is) |
+| `plants.ts` | brush, flowers and reeds near the eye. `plant-grow.ts` grows them (`plant-bush.ts` shrubs, `plant-great.ts` bananas and their like), with twigs and flowers out of the library where it has them (`brush` on a bush of the world; `shelve` in `plant-sheet.ts` lays them on the sheet), `plant-sward.ts` is grass and stones, `plant-turf.ts` the mat under them, `plant-ground.ts` what the ground says (`freshWater` is the one place that knows where water is) |
 | `rocks.ts` | loose rock: rolls it down from the steep ground to find scree, and scatters field and shore boulders by climate. Ten broken shapes, four cuts by size on the screen, a fixed cap for each cut |
 | `life.ts` | animals: finds each a place, sixteen numbers apiece. `life-shape.ts` grows the beasts and `life-bird.ts` the birds, `life-skin.ts` moves and colours them in the shader. `life.held` stops their clock |
 | `water.ts`, `water-waves.ts`, `water-ice.ts` | water: one copy of the frame, seen through it and mirrored in it; swell and surf on the sea; ice where the satellite saw it frozen |
@@ -112,8 +113,10 @@ three's shader nodes without types: add names there when you need them.
 | `furniture.ts` | lamps, signals, signs, wires and the rest, by country; shapes in `props.ts`, drawing in `instances.ts`, the lamps' light on everything else in `lamplight.ts` |
 | `finish.ts` | ambient occlusion, bounced light, contact shadow, local exposure |
 | `temporal.ts` | the picture built up over frames: each frame draws the world with the camera a part of a pixel aside, at as little as half the window's size, and adds it to what earlier frames saw. That smooths every edge and is where the governor in `app.ts` saves. `App.steady()` draws until a still has settled: use it before taking one. `?temporal=off` draws each frame by itself. The photo on its own spot is laid on afterwards at full sharpness (`PhotoLayer.print`); from beside it, it is built up with the world. Something that goes by fast marks its material (`markMoving`) |
+| `pick.ts` | one texture read where a blend would take many: each pixel throws dice every frame for its side, size and kind, and temporal.ts averages. Use it for any new blend of surfaces |
 | `shutter.ts` | long exposures: the mean of every frame drawn while it is open, with the brightest moment of passing lamps kept as a line. `App.expose` steps the clock through the seconds |
 | `photo.ts` | the photo laid over the world, exact from its own camera and stuck to surfaces from anywhere else; `strike` marches rays through its unfolded depth |
+| `still.ts` | pictures to keep: each view drawn many times over, every time part of a pixel aside, and the mean of them (`App.still`; the button in the page uses it too). `photocopy/still.py` opens the page out of sight and saves what it hands back |
 | `show.ts`, `controls.ts`, `ui.ts`, `marks.ts` | the opening, flying and walking, the buttons, prints and names in the air |
 | `globe.ts`, `atlas.ts` | the page of many worlds |
 

@@ -180,6 +180,36 @@ def _patch(x: np.ndarray, z: np.ndarray, name: str) -> np.ndarray:
     return out
 
 
+LEAFY = ("shrub", "broadshrub", "sclero", "broad")  # the outlines of low plants (flora_plants.py) that twigs can be put on; the rest are drawn as what they are
+
+
+@functools.lru_cache(1)
+def brush() -> dict[str, dict]:
+    """The shrubs: made by library/make/brush.py."""
+    f = HOME / "brush" / "brush.json"
+    return json.loads(f.read_text(encoding="utf-8"))["assets"] if f.is_file() else {}
+
+
+@functools.lru_cache(None)
+def twigs(latin: str, form: str) -> str | None:
+    """Whose twigs a low plant wears: its own, its nearest kin's, or None if its outline isn't a leafy bush's or nothing here is like it."""
+    if form not in LEAFY:
+        return None
+    kin = [(99 if a["latin"] == latin else len(p.replace("*", "")), k) for k, a in brush().items() for p in (a["latin"], *a["for"]) if fnmatchcase(latin, p)]
+    return max(kin)[1] if kin else None
+
+
+def lend_twigs(held: list[str], out: Path) -> tuple[dict[str, dict], int]:
+    """The same for shrubs as `lend` does for trees: what the viewer is to know of each entry by its name, and how many bytes were copied."""
+    rows, size = {}, 0
+    for ident in dict.fromkeys(held):
+        a, raw = brush()[ident], (HOME / "brush" / f"{ident}.webp").read_bytes()
+        (Path(out) / f"brush_{ident}.webp").write_bytes(raw)
+        size += len(raw)
+        rows[ident] = dict(file=f"brush_{ident}.webp", look=a["look"], **(dict(bloom=a["bloom"]) if "bloom" in a else {}))
+    return rows, size
+
+
 def lend(held: list[str], out: Path) -> tuple[list[dict], int]:
     """Copy entries into a world's own folder, so that it stands by itself. What the viewer is to know of each, and how many bytes they are."""
     rows, size = [], 0
@@ -194,6 +224,30 @@ def lend(held: list[str], out: Path) -> tuple[list[dict], int]:
         a = assets()[ident]
         rows.append(dict(id=ident, **{k: a[k] for k in a if k not in ("for", "size", "cover", "kind")}, files=named))
     return rows, size
+
+
+def surfaces(kind: str) -> dict:
+    """A pack of surfaces (docs/photocopy/MATERIALS.md): its `kinds`, and `steep`, the slope that the full swing of a tilt stands for."""
+    return json.loads((HOME / kind / f"{kind}.json").read_text())
+
+
+def lend_surfaces(kind: str, held: list[str], out: Path) -> tuple[dict, int]:
+    """Copy surfaces of a pack into a world's own folder: the world's `materials`, and how many bytes they are."""
+    pack, rows, size = surfaces(kind), [], 0
+    for q in pack["kinds"]:
+        if q["id"] not in held:
+            continue
+        sizes = []
+        for z in q["sizes"]:
+            named = {}
+            for part, f in z["files"].items():
+                raw = (HOME / kind / f).read_bytes()
+                (Path(out) / f"{kind}_{f}").write_bytes(raw)
+                named[part] = f"{kind}_{f}"
+                size += len(raw)
+            sizes.append({k: z[k] for k in ("metres", "depth", "level")} | dict(files=named))
+        rows.append({k: q[k] for k in ("id", "name", "colour", "rough", "turns")} | dict(sizes=sizes))
+    return dict(steep=pack["steep"], list=rows), size
 
 
 # ---------------------------------------------------------------------------------------------------- for use elsewhere

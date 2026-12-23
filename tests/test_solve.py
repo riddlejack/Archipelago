@@ -93,3 +93,21 @@ def test_mountains_alone_do_not_settle_a_coarse_survey(world, camera):
     assert replace(fit, settled=True).confidence == "high"  # something near by was pinned
     assert replace(fit, survey_m=1.0).confidence == "high"
     assert replace(fit, horizon=0.1, margin=0.0).confidence == "low"
+
+
+def test_a_straightened_photo_is_shown_as_the_lens_saw_it(camera, picture):
+    """Pulled out toward one side by hand: what comes back is the lens's picture, whole at its edges, and each thing where that camera sees it."""
+    from dataclasses import replace
+    bent = replace(camera, kx=-.4, ky=.1)
+    plain, turn = __import__("photocopy.camera", fromlist=["unstraighten"]).unstraighten(bent)
+    assert plain.kx == plain.ky == 0
+    corners = bent.project(plain.position + plain.rays(np.array([[0, 0], [plain.width, 0], [plain.width, plain.height], [0, plain.height]], float)))[0]
+    assert (corners > -.01).all() and (corners < [plain.width + .01, plain.height + .01]).all()
+    ways = plain.rays(np.random.default_rng(1).uniform(50, 1000, (40, 2)))
+    assert np.allclose(bent.rays(bent.project(bent.position + ways * 80)[0]), ways)
+    at = np.zeros((round(bent.height), round(bent.width)), np.float32)
+    x, y = bent.project(bent.position + plain.rays([[700.5, 500.5]]) * 50)[0][0]
+    yy, xx = np.mgrid[:at.shape[0], :at.shape[1]]
+    at[(xx - x) ** 2 + (yy - y) ** 2 < 36] = 1
+    r, c = np.nonzero(turn(at, 1) > .5)
+    assert abs(r.mean() - 500) < 1.5 and abs(c.mean() - 700) < 1.5

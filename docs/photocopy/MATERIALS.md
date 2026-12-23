@@ -55,6 +55,8 @@ world lists what it holds under `materials`, by the same fields.
 - At most 16 textures reach one material under WebGPU, and the ground's outer rings are at 16. New surfaces are further layers of
   the arrays in `load.ts` (`Layers`), not further textures.
 - Shape near the eye comes from the finer square and from instances (`rocks.ts`), not from a finer mesh everywhere.
+- Never read every side and every size and blend them: choose one by its weight with `dice()` (`viewer/src/pick.ts`), and the picture
+  built up over frames is the blend. Rock went from six pairs of reads to one, and looks the same standing still and moving.
 - Say what the memory comes to. A world should lend no more than about 4 MB for each kind of thing, and unpack to under 200 MB.
 
 ## How it is judged

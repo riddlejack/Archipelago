@@ -176,3 +176,30 @@ def test_sun_or_cloud_is_told_by_the_light_on_things():
     assert skies.guess(street(True), 40, closed).cover < 0.5  # the record missed the sun
     assert skies.guess(street(True), 40, clear) is None
     assert skies.guess(street(False), -3, closed) is None  # by night there is neither
+
+
+def test_how_red_the_clouds_burned_at_dusk():
+    c = puffs()
+    y = np.arange(H)[:, None, None] / 470
+    glow = np.array([.10, .16, .34]) * (1 - y) + np.array([.55, .32, .22]) * y  # red along the horizon either way
+    def dusk(cloud):
+        im = glow * (1 - c[..., None]) + np.array(cloud) * c[..., None]
+        im[470:] = .01
+        return (np.clip(im, 0, 1) ** (1 / 2.2) * 255).round().astype(np.uint8)
+    there = np.arange(H)[:, None] * np.ones((1, W)) < 466
+    burn = lambda cloud, chart=None: skies.blush(skies.read(dusk(cloud), LINE, CAM, sun=-1.5, above=there), chart)
+    assert burn((.75, .30, .28)) > 0.9
+    assert burn((.05, .065, .09)) < 0.1
+    # what an edit made of grey is not taken for a sunset: here is ground whose colour is known, and it came out as red
+    warm = {1: (0., .35, -.2, 9000, 0., 0.), 2: (0., .35, -.2, 9000, .1, -.1)}
+    assert burn((.20, .13, .11), warm) < burn((.20, .13, .11)) - 0.4
+
+
+def test_a_scrap_of_dusk_can_only_say_that_nothing_burned():
+    im, there = np.full((H, W, 3), 20, np.uint8), np.zeros((H, W), bool)
+    there[:40, 200:600] = True
+    im[there] = (120, 150, 185)
+    assert skies.blush(skies.scrap(im, -1.8, there)) == 0
+    assert "cover" not in skies.scrap(im, -1.8, there).doc()
+    im[there] = (230, 150, 120)
+    assert skies.scrap(im, -1.8, there) is None and skies.scrap(im, 30, there) is None

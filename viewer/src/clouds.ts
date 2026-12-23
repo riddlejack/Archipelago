@@ -340,6 +340,9 @@ export class Clouds {
     return this.has.greaterThan(0).select(this.shot(d, this.now).z, 0);
   }
 
+  /** The way to the sun the photo was taken by. */
+  get sunThen(): THREE.Vector3 { return this.then.value; }
+
   /** Put back the clouds a photo saw, or with null forget them. `sun` is the way to the sun it was taken by. */
   async like(d: PhotoDoc | null, src: Source, sun: THREE.Vector3): Promise<void> {
     const s = d?.sky;
