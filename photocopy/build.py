@@ -213,11 +213,13 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
     survey = None
     if use_lidar and dem.in_us(lat, lon) and "own" not in dems[0].used:
         try:
-            for survey in lidar.surveys(fr)[:3]:
+            flown = lidar.surveys(fr)
+            for survey in flown[:3]:
+                broad = lidar.wide(flown, survey)
                 try:
                     with ThreadPoolExecutor(2) as ex:
                         a = ex.submit(lidar.fetch, survey, fr, near, 0.6, cx, cz)
-                        b = ex.submit(lidar.fetch, survey, fr, mid, 4.5, 0, 0, 14_000_000)
+                        b = ex.submit(lidar.fetch, broad, fr, mid, 4.5, 0, 0, 14_000_000)
                         P, Q = a.result(), b.result()
                 except net.Unavailable:
                     continue
@@ -228,8 +230,10 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
         except net.Unavailable as e:
             log(f"no LiDAR ({e})")
     if scans[0] is not None:
-        w.credits["lidar"] = lidar.CREDIT
-        w.note("near terrain, roofs and trees", "surveyed", f"USGS LiDAR {survey.name}", f"{len(P):,} laser returns within {near:.0f} m, flown about {survey.year}")
+        w.credits["lidar"] = survey.credit
+        if broad is not survey:
+            w.credits["lidar round about"] = broad.credit
+        w.note("near terrain, roofs and trees", "surveyed", f"{'' if survey.held else 'USGS '}LiDAR {survey.name}", f"{len(P):,} laser returns within {near:.0f} m, flown about {survey.year}")
         for r, (g, s) in enumerate(zip(w.grids, scans)):
             # follow the scan where it measured, and settle its datum against the DEM
             off = np.median((s.ground - G[r])[s.measured]) if s.measured.any() else 0
