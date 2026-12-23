@@ -67,7 +67,7 @@ const plan = (half: number, from: number, sharp = 2.2) => (t: number): number =>
 /** A strip of a hull's two sides between two heights, leaning out as it rises. */
 function side(k: Soft, near: boolean, long: number, w: (t: number) => number, lo: (t: number) => number, hi: (t: number) => number, out = 0, flare = 0): void {
   const nv = near ? 34 : 12;
-  for (const s of [-1, 1]) k.skin(1, nv, (u, v) => [s * Math.max(0, w(v) + out - (1 - u) * flare * (1 + v * 2)), lo(v) + (hi(v) - lo(v)) * u, (v - 0.5) * long + (v > 0.9 ? out : 0)]);
+  for (const s of [-1, 1]) k.skin(1, nv, (u, v) => [v === 1 ? 0 : s * Math.max(0, w(v) + out - (1 - u) * flare * (1 + v * 2)), lo(v) + (hi(v) - lo(v)) * u, (v - 0.5) * long + (v > 0.9 ? out : 0)]);
   k.skin(1, 1, (u, v) => [(v * 2 - 1) * (w(0) + out - (1 - u) * flare), lo(0) + (hi(0) - lo(0)) * u, -long / 2 - out]);
 }
 /** What lies flat between them. */

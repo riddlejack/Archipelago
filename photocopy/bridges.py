@@ -612,8 +612,11 @@ def lay(w) -> None:
 def _stacked(B, free) -> None:
     """Where a town has built its streets one over another, the survey takes the upper one for the ground, and what the laser saw on it is the deck
     all the same: if either end comes to the ground or to a deck that was seen as high as this, no other height fits. (A bridge newer than the
-    flight has the ground seen in its place as well, but leads to something higher.)"""
-    left = [i for i, b in enumerate(B) if b.more.pop("flat", None) and not any(q[2] in ("motorway", "trunk") or q[2] in RAILS for q in b.lines)]
+    flight has the ground seen in its place as well, but leads to something higher: where only the ground was seen, a deck must meet it there.)"""
+    lain = {i: b.more.pop("lain") for i, b in enumerate(B) if "lain" in b.more and b.more.get("rest")}
+    for i in lain:
+        B[i].y = lain[i]
+    left = [i for i, b in enumerate(B) if (b.more.pop("flat", None) or i in lain) and not any(q[2] in ("motorway", "trunk") or q[2] in RAILS for q in b.lines)]
     for turn in range(4):  # one after another, along a street that the map cuts into pieces
         for i in list(left):
             b, good, bad = B[i], 0, 0
@@ -623,7 +626,7 @@ def _stacked(B, free) -> None:
                     if B[o].more.get("seen"):
                         near = abs(float(B[o].y[-int(-1 - at)] if at < 0 else B[o].deck(at)) - b.y[-e]) < 2.5
                         good, bad = good + near, bad + (not near)
-                else:
+                elif i not in lain:
                     good += 1
             if good and not bad:
                 b.more["seen"] = True
@@ -730,7 +733,8 @@ def _scanned(w, scans, b) -> bool:
     k = np.arange(len(h))
     ok = np.isfinite(h)
     h = np.interp(k, k[ok], h[ok])
-    if (h - b.low).max() < 1.5:  # it was flown when there was no bridge, or the bridge was cut out of it
+    if (h - b.low).max() < 1.5 or b.more.get("rest") and np.quantile(h - b.low, .8) < .5:  # it was flown when there was no bridge, or the bridge was cut out of it, or it is what the survey took for the ground (_stacked)
+        b.more["lain"] = np.maximum(ndimage.gaussian_filter1d(ndimage.median_filter(h, max(min(len(h) // 2 * 2 - 1, 15), 1), mode="nearest"), 4, mode="nearest"), b.low)
         return False
     # a deck has no steps in it: what rises or falls faster than any road is a tower, a cable, or the water seen beside it
     size = min(len(h) // 2 * 2 - 1, 31 if b.length > 300 else 15)
