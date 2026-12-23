@@ -217,7 +217,7 @@ def _spans(w: World, W: Writer) -> dict | None:
     if not m:
         return None
     if "index" in m:
-        out["mesh"] = dict(vertices=len(m["position"]), **{k: W.bin(f"br_{k}", m[k]) for k in ("position", "normal", "stuff", "colour", "size", "water", "index", "spans")})
+        out["mesh"] = dict(vertices=len(m["position"]), **{k: W.bin(f"br_{k}", m[k]) for k in ("position", "normal", "stuff", "colour", "size", "water", "arc", "index", "spans")})
     if "members" in m:
         out["members"] = dict(count=len(m["members"]), file=W.bin("br_members", m["members"].T.astype(np.float32).T), groups=W.bin("br_groups", m["groups"]))
     if held := w.data.get("quarry"):  # the faces of its stones, rough and dressed

@@ -98,11 +98,16 @@ def pack(kit: Kit) -> dict | None:
         for a, b in zip(first, [*first[1:], len(T)]):
             q = P[T[a:b].ravel()]
             spans.append([a * 3, (b - a) * 3, *q.min(0), *q.max(0)])
+        # round shafts tell the shader how far round they each corner is, so that courses and blocks run on from one flat to the next
+        N, arc = np.asarray(kit.N, np.float32), np.full(len(P), -1e6, np.float32)
+        bend = np.minimum.reduce([(N[T[:, i]] * N[T[:, (i + 1) % 3]]).sum(1) for i in range(3)])
+        turns = T[(bend < .9995) & (bend > .85) & (np.abs(N[T][:, :, 1]).max(1) < .5)].ravel()
+        arc[turns] = -np.asarray(kit.U, np.float32)[turns, 0]
         C = {c: linear(c) for c in set(kit.C)}
         col = np.array([C[c] for c in kit.C])
         out |= dict(position=P, normal=np.round(np.asarray(kit.N, float) * 127).astype(np.int8), stuff=np.asarray(kit.S, np.uint8),
                     colour=np.round(np.sqrt(np.clip(col, 0, 1)) * 255).astype(np.uint8), size=np.round(np.asarray(kit.G, float) * 50).clip(0, 255).astype(np.uint8),
-                    water=np.asarray(kit.F, np.float32), index=T.astype(np.uint32), spans=np.asarray(spans, np.float32))
+                    water=np.asarray(kit.F, np.float32), arc=arc, index=T.astype(np.uint32), spans=np.asarray(spans, np.float32))
     if kit.members:
         M = np.zeros((len(kit.members), MEMBER), np.float32)
         for i, m in enumerate(kit.members):
