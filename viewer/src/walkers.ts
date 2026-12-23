@@ -7,48 +7,62 @@ import type { FolkDoc } from './folk';
 export interface Walker {
   id: number; /** how many go together */ size: number; walk: Walk; dir: 1 | -1; s: number; lat: number; keep: number; pace: number; v: number; came: number;
   /** the crossing it is on */ cross: Cross | null; stand: number;
+  /** corners it has gone round: each turn it takes is its own luck, whoever else is about */ turns: number;
+  /** till when it has stopped at the end of its way, looking about, before it goes back */ rest: number;
+  /** which half of a step it moves in, and its luck when a crowd is too large to draw */ half: 0 | 1; luck: number;
   x: number; z: number; yaw: number; ox: number; oz: number; oyaw: number;
 }
-export interface Stander { x: number; z: number; yaw: number; seed: number }
+export interface Stander { x: number; z: number; yaw: number; seed: number; luck: number }
 
 const HOURS = [0.12, 0.07, 0.04, 0.02, 0.02, 0.05, 0.15, 0.4, 0.7, 0.7, 0.7, 0.8, 1, 0.95, 0.85, 0.85, 0.9, 1, 1, 0.85, 0.7, 0.5, 0.35, 0.2];
+/** what a walk's ways are cut by, worked out once for a world */
+type Cut = [from: number, to: number][];
+const CUTS = new WeakMap<Walks, { shut: Cut[]; deep: [Float32Array, Float32Array] }>();
+
+/** `room`: nothing stands there; `free`: nor is it a wall or a road */
+interface Round { room(x: number, z: number, r: number): boolean; free(x: number, z: number, r: number, steep: number): boolean }
 
 export class Walkers {
   readonly list: Walker[] = [];
   readonly standing: Stander[] = [];
   private readonly on: Walker[][];
-  /** stretches of each walk nobody goes along, because a photo was taken across them */
-  private readonly shut: [number, number][][];
-  private rolls = 0;
+  /** stretches of each walk nobody goes along: a photo was taken across them, or a house stands on them */
+  private readonly shut: Cut[];
+  /** how far one gets into each walk from its end and from its start, on and on, before there is nothing but the way back */
+  private readonly deep: [Float32Array, Float32Array];
   private readonly p: At = { x: 0, z: 0, dx: 0, dz: 0 };
 
-  constructor(readonly walks: Walks, readonly roads: Roads, private readonly traffic: Traffic, ground: Ground, hour: number, folk?: FolkDoc, kept: (x: number, z: number, r?: number) => boolean = () => false, most = 3000) {
-    const all = walks.walks, sum: number[] = [], h = byHour(folk?.hours.street ?? HOURS, hour) * (folk?.street ?? 1);
+  /** `most`: how many people a world can have on foot. Where more would be about, those far from its middle are the ones left out. */
+  constructor(readonly walks: Walks, readonly roads: Roads, private readonly traffic: Traffic, ground: Ground, hour: number, folk?: FolkDoc, kept: (x: number, z: number, r?: number) => boolean = () => false, most = 4200) {
+    const all = walks.walks, sum: number[] = [], full = folk?.street ?? 1, h = byHour(folk?.hours.street ?? HOURS, hour) * full;
     this.on = all.map(() => []);
-    this.shut = all.map((w) => {
-      const l: [number, number][] = [];
-      for (let s = 0; ; s = Math.min(w.len, s + 1)) {
-        along(w, s, this.p);
-        if (kept(this.p.x, this.p.z, w.half + 0.4)) { const e = l[l.length - 1]; if (e && e[1] >= s - 1.01) e[1] = s; else l.push([s, s]); }
-        if (s >= w.len) return l;
-      }
-    });
+    let cut = CUTS.get(walks);
+    if (!cut) { const shut = all.map((w) => this.cuts(w, kept)); CUTS.set(walks, (cut = { shut, deep: this.ends(shut) })); }
+    this.shut = cut.shut;
+    this.deep = cut.deep;
+    // few set out where there is no going on
+    const ask = all.map((w) => Math.min(1, (this.deep[0][w.id] + this.deep[1][w.id]) / 160) ** 2 * ((w.len - this.shut[w.id].reduce((q, [a, b]) => q + b - a, 0)) / 100) * w.busy * full), far = all.map((w) => Math.hypot(w.x[w.n >> 1], w.z[w.n >> 1]));
+    // as many as there would be for as far out as they last, and ever fewer beyond; by the busiest hour, so that whoever is about at a quiet one is there at a busy one too
+    let r = 1e5;
+    const thin = (i: number): number => ask[i] * Math.min(1, (r / Math.max(1, far[i])) ** 2);
+    if (ask.reduce((a, b) => a + b, 0) > most) for (let lo = 0, hi = 4000, k = 0; k < 24; k++) { r = (lo + hi) / 2; let q = 0; for (let i = 0; i < ask.length; i++) q += thin(i); if (q > most) hi = r; else lo = r; }
     let total = 0;
-    for (const w of all) sum.push((total += (w.len / 100) * w.busy));
+    for (let i = 0; i < all.length; i++) sum.push((total += thin(i)));
     // most go alone, so 1.45 people to a party
-    const n = Math.round(Math.min(most, total * h) / 1.45);
+    const n = Math.round((total * h) / full / 1.45);
     for (let i = 0; i < n; i++) {
-      const r = hash(i, 31) * total;
+      const at = hash(i, 31) * total;
       let lo = 0, hi = sum.length - 1;
-      while (lo < hi) { const m = (lo + hi) >> 1; if (sum[m] < r) lo = m + 1; else hi = m; }
+      while (lo < hi) { const m = (lo + hi) >> 1; if (sum[m] < at) lo = m + 1; else hi = m; }
       const w = all[lo], u = hash(i, 32), s = hash(i, 33) * w.len, g = hash(i, 34);
       if (w.over.some((o) => s > o.s0 - 0.5 && s < o.s1 + 0.5) || this.shut[w.id].some(([a, b]) => s > a - 1.5 && s < b + 1.5)) continue;
       const size = g < 0.68 ? 1 : g < 0.92 ? 2 : g < 0.98 ? 3 : 4;
-      const side = this.roads.left ? -1 : 1, slow = w.c === 'path' || w.busy < 0.6 ? 0.9 : 1;
-      const k: Walker = { id: i, size, walk: w, dir: u < 0.5 ? 1 : -1, s, lat: 0, keep: side * (hash(i, 35) * 1.3 - 0.3), pace: (1.05 + hash(i, 36) * 0.5 - (size - 1) * 0.06) * slow, v: 0, came: hash(i, 37) * 40, cross: null, stand: 1 + hash(i, 38) * 1.3,
+      // to their own side where it is narrow, anywhere where it is wide
+      const side = this.roads.left ? -1 : 1, slow = w.c === 'path' || w.busy < 0.6 ? 0.9 : 1, keep = side * (hash(i, 35) * 1.3 - 0.3);
+      const k: Walker = { id: i, size, walk: w, dir: u < 0.5 ? 1 : -1, s, lat: 0, keep: hash(i, 39) < 0.3 ? -keep : keep, pace: (1.05 + hash(i, 36) * 0.5 - (size - 1) * 0.06) * slow, v: 0, came: hash(i, 37) * 40, cross: null, stand: 0.8 + hash(i, 38) * 2.6, turns: 0, rest: 0, half: (this.list.length & 1) as 0 | 1, luck: Math.sqrt(hash(i, 51)),
         x: 0, z: 0, yaw: 0, ox: 0, oz: 0, oyaw: 0 };
       k.v = k.pace;
-      k.lat = k.keep * w.half;
+      k.lat = this.within(k, k.keep * w.half);
       along(w, s, this.p);
       k.x = k.ox = this.p.x - this.p.dz * k.lat * k.dir;
       k.z = k.oz = this.p.z + this.p.dx * k.lat * k.dir;
@@ -59,10 +73,59 @@ export class Walkers {
     this.idle(ground, h, new Set(folk?.spots.map((s) => s.do)), kept);
   }
 
+  /** Take over from those of another hour: whoever is here too is where they had got to. */
+  follow(was: Walkers): void {
+    const old = new Map(was.list.map((k) => [k.id, k]));
+    this.steps = was.steps;
+    this.list.forEach((k, i) => {
+      const o = old.get(k.id);
+      if (!o) return;
+      old.delete(k.id);
+      const l = this.on[k.walk.id]; l.splice(l.indexOf(k), 1);
+      this.on[o.walk.id].push(o);
+      this.list[i] = o;
+      o.half = (i & 1) as 0 | 1;
+    });
+    for (const o of old.values()) if (o.cross) o.cross.on--;
+  }
+
+  private ends(shut: Cut[]): [Float32Array, Float32Array] {
+    const all = this.walks.walks, C = this.walks.corners, deep: [Float32Array, Float32Array] = [new Float32Array(all.length), new Float32Array(all.length)];
+    for (const w of all) { const l = shut[w.id]; deep[1][w.id] = l.length ? l[0][0] : 1e4; deep[0][w.id] = l.length ? w.len - l[l.length - 1][1] : 1e4; }
+    for (let k = 0; k < 14; k++) for (const w of all) if (!shut[w.id].length) for (const f of [1, 0]) {
+      const at = f ? w.b : w.a;
+      let on = 0;
+      for (const o of C[at].walks) if (o !== w) on = Math.max(on, deep[o.a === at ? 1 : 0][o.id]);
+      deep[f][w.id] = Math.min(1e4, w.len + on);
+    }
+    return deep;
+  }
+
+  private cuts(w: Walk, kept: (x: number, z: number, r?: number) => boolean): Cut {
+    const l: Cut = [];
+    for (let s = 0; ; s = Math.min(w.len, s + 1)) {
+      along(w, s, this.p);
+      // what is left between two of them is too short to walk in
+      if (kept(this.p.x, this.p.z, w.half + 0.4) || w.walled.has(Math.round(s))) { const e = l[l.length - 1]; if (e && e[1] >= s - 16) e[1] = s; else l.push([s < 9 ? 0 : s, s]); }
+      if (s >= w.len) break;
+    }
+    const e = l[l.length - 1];
+    if (e && w.len - e[1] < 9) e[1] = w.len;
+    return l;
+  }
+  /** As far to one side as there is room for, going the way it goes. */
+  private within(k: Walker, lat: number): number {
+    const R = k.walk.room, i = Math.max(0, Math.min(R[0].length - 1, Math.round(k.s))), right = k.dir > 0 ? 1 : 0;
+    return Math.max(-R[1 - right][i], Math.min(R[right][i], lat));
+  }
+
   /** People who are not going anywhere: at bus stops, by benches, talking outside shops. */
   private idle(ground: Ground, h: number, told: Set<string>, kept: (x: number, z: number, r?: number) => boolean): void {
-    const put = (x: number, z: number, yaw: number, seed: number): void => {
-      if (!kept(x, z, 0.4) && ground.classAt(x, z) !== ASPHALT && !this.walks.built.solid(x, z)) this.standing.push({ x, z, yaw, seed });
+    const B = this.walks.built, put = (x: number, z: number, yaw: number, seed: number): void => {
+      if (kept(x, z, 0.4) || ground.classAt(x, z) === ASPHALT || [0, 1.57, 3.14, 4.71].some((a) => B.solid(x + Math.sin(a) * 0.3, z + Math.cos(a) * 0.3))) return;
+      // nobody talks to a wall
+      for (let i = 0; i < 4 && B.solid(x + Math.sin(yaw) * 0.9, z + Math.cos(yaw) * 0.9); i++) yaw += 1.57;
+      this.standing.push({ x, z, yaw, seed, luck: Math.sqrt(hash(seed, 52)) });
     };
     this.roads.doc.things.forEach(([k, x, , z], i) => {
       // where the world itself says who waits and who sits, nobody is guessed
@@ -102,17 +165,31 @@ export class Walkers {
   }
 
   private steps = 0;
-  /** what else stands about: tables, stalls, people in company. `empty` is quick, `free` looks at walls and roads too */
-  round: { empty(x: number, z: number, r: number): boolean; free(x: number, z: number, r: number, steep: number): boolean } | null = null;
+  private things: Round | null = null;
+  /** which metres of each walk have something standing on them or beside them */
+  private readonly near: (Uint8Array | undefined)[] = [];
+  /** what else stands about: lamps, tables, stalls, people in company */
+  set round(r: Round | null) { this.things = r; this.near.length = 0; }
+  private by(w: Walk, s: number): boolean {
+    let m = this.near[w.id];
+    if (!m) {
+      m = this.near[w.id] = new Uint8Array(Math.ceil(w.len) + 1);
+      for (let i = 0; i < m.length; i++) { along(w, Math.min(i, w.len), this.q); if (!this.things!.room(this.q.x, this.q.z, w.half + 1)) m[i] = 1; }
+    }
+    return m[Math.max(0, Math.min(m.length - 1, Math.round(s)))] === 1;
+  }
+  private readonly q: At = { x: 0, z: 0, dx: 0, dz: 0 };
 
-  step(time: number): void {
-    if (this.steps++ % 3 === 0) { this.traffic.feet = new Cells(12); for (const k of this.list) this.traffic.feet.add(k.x, k.z, k); }
-    for (const c of this.roads.crosses) {
+  /** A tenth of a second on, for one half of them: the other half goes a twentieth later, so that no one frame has all the work. */
+  step(time: number, half: 0 | 1): void {
+    if (!half && this.steps++ % 3 === 0) { this.traffic.feet = new Cells(12); for (const k of this.list) this.traffic.feet.add(k.x, k.z, k); }
+    if (!half) for (const c of this.roads.crosses) {
       c.want = 0;
       // cars that have waited long enough get their turn
       if (c.patience > 8 && (c.patience += DT) > 14) c.patience = 0;
     }
-    for (const k of this.list) {
+    for (let i = half; i < this.list.length; i += 2) {
+      const k = this.list[i];
       k.ox = k.x; k.oz = k.z; k.oyaw = k.yaw;
       this.one(k, time);
     }
@@ -120,6 +197,7 @@ export class Walkers {
 
   private one(k: Walker, time: number): void {
     const w = k.walk;
+    if (time < k.rest) { this.stay(k, time); return; }
     let want = w.c === 'steps' ? k.pace * 0.55 : k.pace;
     for (const o of w.over) {
       const near = k.dir > 0 ? o.s0 : o.s1, far = k.dir > 0 ? o.s1 : o.s0, d = (near - k.s) * k.dir, past = (k.s - far) * k.dir, m = o.cross.arm?.cross ?? o.cross;
@@ -131,29 +209,37 @@ export class Walkers {
         if (k.cross || this.may(o.cross, o.s1 - o.s0, time)) { if (k.cross) k.cross.on--; k.cross = m; m.on++; } else want = 0;
       }
     }
-    // where a photo looks, people turn back
+    // where a photo looks, and where a house stands on the way, people stop a while and turn back
     for (const [a, b] of this.shut[w.id]) {
       const d = k.dir > 0 ? a - k.s : k.s - b;
-      if (d < 1 && d >= 0 && !k.cross) { k.dir = -k.dir as 1 | -1; k.lat = -k.lat; break; }
+      if (d < 1 && d > -0.6 && ((a + b) / 2 - k.s) * k.dir > 0 && !k.cross) { if (this.stay(k, time)) return; k.dir = -k.dir as 1 | -1; k.lat = -k.lat; break; }
     }
     // keep off whoever is coming, and off the heels of whoever is slower
     let lat = k.keep * w.half;
     for (const o of this.on[w.id]) {
       if (o === k) continue;
       const d = (o.s - k.s) * k.dir;
-      if (d < 0 || d > 2.6) continue;
+      if (d < 0 || d > 2.6 || (d < 0.4 && k.id < o.id && o.dir === k.dir)) continue;
       const side = o.lat * o.dir * k.dir - k.lat, room = 0.3 + 0.18 * (k.size + o.size);
       if (Math.abs(side) > room || (o.dir === k.dir && o.v >= k.v)) continue;
       lat = k.lat + (side > 0 ? -1 : 1) * room;
       if (o.dir === k.dir && d < 1.1) want = Math.min(want, o.v);
     }
+    // at a corner, let whoever is right ahead go first
+    const ends = k.s < 3 ? w.a : k.s > w.len - 3 ? w.b : -1;
+    if (ends >= 0) for (const q of this.walks.corners[ends].walks) if (q !== w && this.on[q.id].length) for (const o of this.on[q.id]) {
+      const u = o.x - k.x, v = o.z - k.z, d = u * u + v * v;
+      if (d > 2.2 || u * Math.sin(k.yaw) + v * Math.cos(k.yaw) < 0.25 * Math.sqrt(d) || (d < 0.5 && k.id < o.id)) continue;
+      want = Math.min(want, o.v < 0.3 && k.id < o.id ? want : 0.35);
+      if (o.v < 0.3) lat = k.lat + (k.id & 1 ? 0.6 : -0.6);
+    }
     const lim = w.half + (w.half > 0.5 ? 0.2 : 0);
-    lat = Math.max(-lim, Math.min(lim, lat));
-    if (this.round && k.v > 0 && !k.cross) {
-      // round a table or a party in the way, on whichever side is nearer
+    lat = this.within(k, Math.max(-lim, Math.min(lim, lat)));
+    if (this.things && k.v > 0 && !k.cross && this.by(w, k.s + k.dir * 1.6)) {
+      // round a lamp, a table or a party in the way, on whichever side is nearer
       along(w, k.s + k.dir * 1.6, this.p);
       const at = (l: number): [number, number] => [this.p.x - this.p.dz * l * k.dir, this.p.z + this.p.dx * l * k.dir], [x, z] = at(lat);
-      if (!this.round.empty(x, z, 0.3)) for (const d of [0.5, -0.5, 1, -1, 1.5, -1.5, 2.1, -2.1]) { const [u, v] = at(lat + d); if (Math.abs(lat + d) < lim + 0.7 && this.round.free(u, v, 0.32, 1)) { lat += d; break; } }
+      if (!this.things.room(x, z, 0.3)) for (const d of [0.5, -0.5, 1, -1, 1.5, -1.5, 2.1, -2.1]) { const [u, v] = at(lat + d); if (Math.abs(lat + d) < lim + 0.7 && this.things.free(u, v, 0.32, 1)) { lat += d; break; } }
     }
     k.lat += Math.max(-0.7 * DT, Math.min(0.7 * DT, lat - k.lat));
     k.v += Math.max(-2.5 * DT, Math.min(1.6 * DT, want - k.v));
@@ -168,14 +254,26 @@ export class Walkers {
     const ex = tx - k.x, ez = tz - k.z, d = Math.hypot(ex, ez) || 1, go = k.v * DT;
     const yaw = Math.atan2(ex, ez), turn = Math.atan2(Math.sin(yaw - k.yaw), Math.cos(yaw - k.yaw));
     if (d > 0.15) k.yaw += Math.max(-4 * DT, Math.min(4 * DT, turn));
+    // whoever goes back turns on the spot first
+    if (Math.abs(turn) > 1.4) { k.v = Math.min(k.v, 0.25); return; }
     k.x += (ex / d) * Math.min(go, d);
     k.z += (ez / d) * Math.min(go, d);
     k.came += go;
     k.s += k.dir * go * (d > 2 ? 0.4 : 1);
-    if (k.dir > 0 ? k.s >= w.len : k.s <= 0) this.turn(k);
+    if (k.dir > 0 ? k.s >= w.len : k.s <= 0) this.turn(k, time);
   }
 
-  private turn(k: Walker): void {
+  /** Stopping at the end of one's way: true while it lasts. */
+  private stay(k: Walker, time: number): boolean {
+    if (!k.rest) k.rest = time + 2 + hash(k.id * 7 + k.turns++, 89) * 14;
+    k.v = Math.max(0, k.v - 2.5 * DT);
+    if (k.v) { const go = k.v * DT; k.x += Math.sin(k.yaw) * go; k.z += Math.cos(k.yaw) * go; k.came += go; k.s += k.dir * go; }
+    if (time < k.rest) return true;
+    k.rest = 0;
+    return false;
+  }
+
+  private turn(k: Walker, time: number): void {
     const w = k.walk, c = this.walks.corners[k.dir > 0 ? w.b : w.a], from = k.dir > 0 ? w.b : w.a;
     along(w, k.dir > 0 ? w.len : 0, this.p);
     const hx = this.p.dx * k.dir, hz = this.p.dz * k.dir;
@@ -184,13 +282,15 @@ export class Walkers {
       const fwd = o.a === from;
       along(o, fwd ? 0 : o.len, this.p);
       const cos = (this.p.dx * hx + this.p.dz * hz) * (fwd ? 1 : -1), v = o === w && c.walks.length > 1 ? 0 : (o.busy + 0.03) * (1.25 + cos) + 1e-4;
-      if (this.shut[o.id].some(([a, b]) => (fwd ? a < 1.5 : b > o.len - 1.5))) return 0;
-      sum += v;
-      return v;
+      // hardly anybody goes where they cannot get through
+      const end = this.deep[fwd ? 1 : 0][o.id], q = end < 9 ? 0 : end < 120 ? v * end * 0.002 : v;
+      sum += q;
+      return q;
     });
-    let r = hash(this.rolls++, 88) * sum, i = sum ? 0 : c.walks.indexOf(w);
+    let r = hash(k.id * 131 + k.turns++, 88) * sum, i = sum ? 0 : c.walks.indexOf(w);
     while (sum && i < out.length - 1 && (r -= out[i]) > 0) i++;
     const o = c.walks[i], dir: 1 | -1 = o === w ? (-k.dir as 1 | -1) : o.a === from ? 1 : -1;
+    if (o === w && !k.cross && this.stay(k, time)) return;
     const l = this.on[w.id];
     l.splice(l.indexOf(k), 1);
     this.on[o.id].push(k);

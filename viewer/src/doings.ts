@@ -13,10 +13,10 @@ import type { People, PersonAt } from './people';
 import { hash } from './roads';
 import { byHour } from './traffic';
 
-/** how far parties are drawn, how many people of them at most, and how far their things show without them */
-const REACH = 250, MOST = 480;
+/** how far parties are drawn */
+const REACH = 250;
 
-interface Kept { party: Party; /** they are there once so many of their spot's people are, 0 to 1 of the busiest hour */ from: number; table: number[]; here: boolean; d: number }
+export interface Kept { party: Party; /** they are there once so many of their spot's people are, 0 to 1 of the busiest hour */ from: number; table: number[]; here: boolean; /** how far off they are, less how far they spread */ d: number; /** a luck of their own, for who is drawn of a crowd too large for it */ luck: number }
 
 export class Doings {
   readonly group: THREE.Group;
@@ -42,7 +42,7 @@ export class Doings {
       const table = folk.hours[spot.hours] ?? folk.hours.street, key = i * 7919 + 17, parties = [...settle(c, spot, key), ...games(c, spot, key), ...travel(c, spot, key)];
       if (!table) return;
       let n = 0;
-      parties.forEach((party, k) => { const m = party.people.length; this.all.push({ party, from: (n + m * hash(k, key)) / spot.n, table, here: false, d: 0 }); n += m; });
+      parties.forEach((party, k) => { const m = party.people.length; this.all.push({ party, from: (n + m * hash(k, key)) / spot.n, table, here: false, d: 0, luck: Math.sqrt(hash(k, key + 2)) }); n += m; });
       this.size += n;
     });
     this.hour(hour);
@@ -54,9 +54,9 @@ export class Doings {
     for (const k of this.all) if ((k.here = k.from < byHour(k.table, h))) this.here += k.party.people.length;
   }
 
-  /** Put everybody near enough where they are, add them to `out`, and draw what they have with them. */
-  update(camera: THREE.PerspectiveCamera, time: number, out: PersonAt[]): void {
-    const { near, things, hands } = this, e = camera.position, zoom = Math.tan((25 * Math.PI) / 180) / Math.tan((camera.fov * Math.PI) / 360), far = REACH * Math.max(1, zoom);
+  /** Those near enough to be seen, by now. Which of them are drawn is for the street to say, which has its walkers to draw too. */
+  about(camera: THREE.PerspectiveCamera, time: number): Kept[] {
+    const { near } = this, e = camera.position, zoom = Math.tan((25 * Math.PI) / 180) / Math.tan((camera.fov * Math.PI) / 360), far = REACH * Math.max(1, zoom);
     camera.updateMatrixWorld();
     this.frustum.setFromProjectionMatrix(this.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
     near.length = 0;
@@ -64,29 +64,31 @@ export class Doings {
       const p = k.party;
       if (!k.here && !p.stays) continue;
       p.find?.(time);
-      const d = Math.hypot(p.x - e.x, p.z - e.z) - p.r;
-      if (d > far) continue;
+      const dx = p.x - e.x, dz = p.z - e.z, most = far + p.r, q = dx * dx + dz * dz;
+      if (q > most * most) continue;
+      const d = Math.sqrt(q) - p.r;
       // out of view and too far off for a shadow to reach in
       this.ball.center.set(p.x, this.level(p), p.z); this.ball.radius = p.r + 3;
       if (d > 40 && !this.frustum.intersectsSphere(this.ball)) continue;
       k.d = d;
       near.push(k);
     }
-    near.sort(NEARER);
+    return near;
+  }
+  /** Put these where they are, add them to `out`, and draw what they have with them, and what stays there when nobody is. */
+  show(camera: THREE.PerspectiveCamera, time: number, drawn: (k: Kept) => boolean, out: PersonAt[]): void {
+    const { near, things, hands } = this;
     things.begin(camera);
     hands.time = time;
-    let n = 0;
     for (const k of near) {
       const p = k.party;
       p.stays?.(time, hands);
-      if (!k.here || n + p.people.length > MOST) continue;
+      if (!k.here || !drawn(k)) continue;
       p.move(time);
       p.show?.(time, hands);
-      n += p.people.length;
       for (const q of p.people) out.push(q);
     }
     things.end();
   }
   private level(p: Party): number { return this.site.height(p.x, p.z); }
 }
-const NEARER = (a: Kept, b: Kept): number => a.d - b.d;

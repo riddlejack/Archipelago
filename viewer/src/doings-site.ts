@@ -41,6 +41,8 @@ export class Site {
     this.taken.near(x, z, r + 3, (t) => { if ((t.x - x) ** 2 + (t.z - z) ** 2 < (r + t.r) ** 2) ok = false; });
     return ok;
   }
+  /** Room for somebody on their way: nothing put here, and no lamp or bench either. */
+  room(x: number, z: number, r: number): boolean { return this.empty(x, z, r) && this.clear(x, z, r); }
   /** What feet stand on: the ground, or the pavement over it. */
   height(x: number, z: number): number { return this.terrain.height(x, z) + this.kerb(x, z); }
   /** How deep the water is, 0 on land. */

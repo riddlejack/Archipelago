@@ -250,6 +250,7 @@ export class People {
     L.c[o] = k.row; L.c[o + 1] = sex + left + (sex + right) * 32 + (talks ? 1024 : 0) + (shade ? 2048 : 0); L.c[o + 2] = at[3]; L.c[o + 3] = at[4];
   }
 
+  private readonly close: number[] = [];
   update(camera: THREE.PerspectiveCamera, time: number): void {
     this.clock.value = time;
     this.shapes.more();
@@ -258,11 +259,16 @@ export class People {
     this.frustum.setFromProjectionMatrix(this.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
     const [near, mid, far] = this.levels, later: PersonAt[] = [];
     near.n = mid.n = far.n = 0;
+    // of more than can be drawn at their best, the nearest are
+    const close = this.close;
+    close.length = 0;
+    for (const p of this.list) { const d = Math.hypot(p.x - e.x, p.y + 0.9 - e.y, p.z - e.z); if (d < REACH[0] * zoom) close.push(d); }
+    const best = close.length > CAP[0] ? close.sort((a, b) => a - b)[CAP[0]] : Infinity;
     for (const p of this.list) {
       const d = Math.hypot(p.x - e.x, p.y + 0.9 - e.y, p.z - e.z);
       if (d > REACH[2] * zoom) continue;
       this.ball.center.set(p.x, p.y + 0.9, p.z);
-      const seen = this.frustum.intersectsSphere(this.ball), level = !seen ? -1 : d < REACH[0] * zoom && near.n < CAP[0] ? 0 : d < REACH[1] * zoom && mid.n < CAP[1] ? 1 : 2;
+      const seen = this.frustum.intersectsSphere(this.ball), level = !seen ? -1 : d < REACH[0] * zoom && d < best && near.n < CAP[0] ? 0 : d < REACH[1] * zoom && mid.n < CAP[1] ? 1 : 2;
       if (level === 2) { if (far.n < CAP[2]) this.put(far, far.n++, p, time); }
       else if (level === 1) this.put(mid, mid.n++, p, time);
       else {
