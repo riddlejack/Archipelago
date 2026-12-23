@@ -95,11 +95,12 @@ class Build:
             (self.whole if whole else self.half).append(self.tag(m, mat))
 
     # ---------------------------------------------------------------- into triangles
-    def _tris(self, m, over=None, half=True):
+    def _tris(self, m, over=None, half=True, skin=True):
         if half:
             m = m.trim_by_plane((1, 0, 0), 0)
         # a cut leaves many needles, and the light comes from the field anyway
-        m = m.simplify(.025 if self.speck else (.010, .0045, .0008)[self.lod])
+        # and the skin's points are where they are for the light's sake
+        m = m.simplify(.025 if self.speck else (.010, .0018 if skin else .0045, .00018 if skin else .0008)[self.lod])
         if m.is_empty():
             return []
         q = m.to_mesh()
@@ -123,7 +124,7 @@ class Build:
         for m, over in todo:
             if m.is_empty():
                 continue
-            for v, t, mat, skin in self._tris(m, over, half):
+            for v, t, mat, skin in self._tris(m, over, half, any(self.tags.get(int(i), ('', False))[1] for i in m.to_mesh().run_original_id)):
                 p = v[t]
                 e = np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0])
                 a = np.linalg.norm(e, axis=1)
@@ -134,7 +135,10 @@ class Build:
                 f = e / a[:, None]
                 if skin:
                     u, inv = np.unique(t, return_inverse=True)
-                    g = self.b.grad(v[u])[0]
+                    # a cut runs along flat triangles, a little inside the skin: the light is the skin's
+                    f0 = np.abs(self.b(*v[u].T)) < .003
+                    w = v[u].copy(); w[f0] = self.b.onto(w[f0], times=2)
+                    g = self.b.grad(w)[0]
                     g[np.abs(v[u, 0]) < 2e-5, 0] = 0
                     n = g[inv.reshape(t.shape)]
                     # what faces the other way was never skin

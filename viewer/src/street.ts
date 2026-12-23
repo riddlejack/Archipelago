@@ -27,6 +27,7 @@ import { BED } from './plant-ground';
 import type { Water } from './water';
 import { wallsOf } from './vehicle-walls';
 import { Doings } from './doings';
+import { chooseGlints } from './glint';
 import { castLamps } from './lamplight';
 import { Site, arrival, kept } from './doings-site';
 import { Throng } from './throng';
@@ -303,6 +304,7 @@ export class Street {
   update(camera: THREE.PerspectiveCamera, time: number, height = innerHeight): void {
     if (!this.furniture) return;
     this.furniture.update(camera, time, height);
+    chooseGlints(camera, this.furniture.lights, this.shownCars, this.furniture.night);
     if (!this.cars && !this.people) return;
     const e = camera.position;
     this.hush(e);

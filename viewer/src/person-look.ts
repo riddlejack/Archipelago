@@ -159,7 +159,9 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
     // a bare waist goes into whatever begins there
     If(isV(Part.TOP).and(look(T, 5, row).x.equal(Cut.SWIM)), () => { p.xz.mulAssign(oneMinus(smoothstep(1.018, 0.985, y0).mul(0.08))); });
     // and a shirt inside a cloak
-    If(isV(Part.TOP).and(l9.y.greaterThan(0.5)), () => { const lay = look(T, 14, row).w; p.xz.mulAssign(oneMinus(smoothstep(1.40, 1.15, y0).mul(select(abs(lay.sub(0.3)).lessThan(0.05), float(0.26), select(abs(lay.sub(0.4)).lessThan(0.05), float(0.07), float(0)))))); });
+    If(isV(Part.TOP).and(l9.y.greaterThan(0.5)), () => { const lay = look(T, 14, row).w; p.xz.mulAssign(oneMinus(smoothstep(1.40, 1.15, y0).mul(select(abs(lay.sub(0.3)).lessThan(0.05), float(0.26), select(abs(lay.sub(0.4)).lessThan(0.05), float(0.07), select(abs(lay.sub(0.5)).lessThan(0.05), smoothstep(0.26, 0.42, y0).mul(0.24), float(0))))))); });
+    // its shoulders and upper sleeves keep under the wide gown over them
+    If(isV(Part.TOP).or(isV(Part.SLEEVE)).and(y0.greaterThan(1.15)), () => { const lay = look(T, 14, row).w; p.subAssign(n.mul(smoothstep(1.15, 1.25, y0).mul(smoothstep(0.055, 0.095, abs(p.x))).mul(select(abs(lay.sub(0.4)).greaterThan(0.05).and(abs(lay.sub(0.4)).lessThan(0.15)), float(0.026), float(0))))); });
     // a strap or a shawl lies on whatever is worn under it, and over a woman's chest; a hood that is up is not also down
     If(isV(Part.STRAP).or(isV(Part.BAG)).or(isV(Part.DRAPE)), () => { p.xz.addAssign(normalize(p.xz).mul(ease.sub(0.013).max(0).add(isV(Part.STRAP).select(l16.z.mul(0.022).mul(smoothstep(1.20, 1.27, p.y)).add(look(T, 6, row).w.mul(smoothstep(1.13, 1.20, p.y)).mul(smoothstep(1.37, 1.29, p.y)).mul(smoothstep(0.0, 0.05, p.z)).mul(0.020)), 0)).mul(step(1.05, p.y)).mul(isV(Part.DRAPE).select(oneMinus(smoothstep(1.44, 1.50, p.y).mul(0.5)), 1)))); });
     If(isV(Part.VEIL), () => { p.xz.addAssign(normalize(p.xz).mul(ease.sub(0.010).max(0).mul(smoothstep(1.54, 1.46, p.y)))); });

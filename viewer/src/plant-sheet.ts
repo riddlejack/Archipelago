@@ -13,6 +13,10 @@ export const SHEET_ROWS = 10;
 const WHOLE = [SOLID, BODY, BARK, SWORD, RIB];
 /** feathers, whose leaflets run together into one leaf once they are finer than the screen: left as they are they would glitter with every step */
 const FEATHERS = [FROND, PINNA, BRACKEN];
+/** Sprays with a second picture right beside the first, of many small ones: what a spray wears once it has grown to stand for the others that went, so that no leaf is ever larger than it is. */
+const CROWDS = [SAGE, SAGE2, SALT, HEATHER, GORSE, PINNA, BRACKEN, SMALL, HEATH, PALMATE], CROWD = 100;
+/** Single flowers. One that stayed to stand for many would be a flower as large as a plate. */
+const SINGLE = [PETALS, WOOL, DAISY, BELLS];
 const slots = new Map<number, number>();
 /** Cells from here on are pictures out of the library (library/make/brush.py), and not drawn here. */
 const LIBRARY = 1000;
@@ -24,16 +28,29 @@ export function shelve(b: ImageBitmap): number[] {
 /** Where on the sheet a cell's (s, t) lies: s across from -1 to 1, t up from 0 to 1. */
 export function onSheet(cell: number, s: number, t: number): [number, number] {
   let k = slots.get(cell);
-  if (k === undefined) slots.set(cell, (k = slots.size));
+  if (k === undefined) {
+    if (CROWDS.includes(cell)) {
+      if (slots.size % COLS === COLS - 1) slots.set(-slots.size, slots.size); // the two stand in one row
+      slots.set(cell + CROWD, slots.size + 1);
+      slots.set(cell, (k = slots.size - 1));
+    } else slots.set(cell, (k = slots.size));
+  }
   return [((k % COLS) + 0.5 + s * 0.475) / COLS, (Math.floor(k / COLS) + 0.985 - t * 0.97) / SHEET_ROWS];
 }
 
 /** Is there no gap in the drawing at this place? Then it is drawn whole, however far off: a small copy of the sheet has the next drawing's gaps in it. */
-export function unbroken(u: number, v: number): boolean {
+export const unbroken = (u: number, v: number) => isOne(WHOLE, u, v);
+function isOne(cells: number[], u: number, v: number): boolean {
   const k = Math.floor(v * SHEET_ROWS) * COLS + Math.floor(u * COLS);
-  for (const c of WHOLE) if (slots.get(c) === k) return true;
+  for (const c of cells) if (slots.get(c) === k) return true;
   return false;
 }
+
+/** Does a picture of many stand beside the one at this place? */
+export const crowded = (u: number, v: number) => isOne(CROWDS, u, v);
+export const single = (u: number, v: number) => isOne(SINGLE, u, v);
+/** how far across the sheet that is */
+export const BESIDE = 1 / COLS;
 
 type G = OffscreenCanvasRenderingContext2D;
 const grey = (v: number, warm = 0) => `rgb(${v * (1 + warm)},${v},${v * (1 - warm)})`;
@@ -124,6 +141,17 @@ function draw(g: G, cell: number, r: () => number, shelf: SheetAsk['shelf']): vo
   if (cell >= LIBRARY) {
     const [b, i] = shelf[cell - LIBRARY], n = b.height / 2;
     g.drawImage(b, i * n, 0, n, n, -CELL / 2, 4 - CELL, CELL, CELL);
+    return;
+  }
+  if (cell >= CROWD) { // the hind ones first, and darker
+    const at: [number, number, number][] = [[-40, -118, -0.30], [40, -114, 0.32], [2, -134, 0.04], [-52, -66, -0.52], [52, -62, 0.54], [-24, -76, -0.16], [26, -70, 0.18], [-36, -16, -0.44], [36, -14, 0.46], [2, -10, 0.05]];
+    g.strokeStyle = grey(52, 0.12); g.lineWidth = 2; // the twigs that hold them
+    for (const [x, y] of at) { g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(x * 0.25, y * 0.7, x, y); g.stroke(); }
+    for (const [x, y, a] of at) {
+      g.save(); g.translate(x, y); g.rotate(a + (r() - 0.5) * 0.2); g.scale(0.46 * (r() < 0.5 ? -1 : 1), 0.46);
+      draw(g, cell - CROWD, r, shelf);
+      g.restore();
+    }
     return;
   }
   const twig = (x: number, y: number, a: number, len: number, w: number, v = 62, warm = 0.14): [number, number] => {

@@ -153,7 +153,7 @@ def kerbs(w, plan: Plan) -> tuple[np.ndarray, list]:
         round_ = asphalt.buffer(4.5).buffer(-4.5).intersection(shapely.union_all([shapely.Point(k).buffer(20) for k in plan.knots]))
         asphalt = asphalt.union(round_).buffer(.05)
         w.data["corners"] = round_
-    asphalt = plan.asphalt = asphalt.simplify(.06)
+    asphalt = plan.asphalt = asphalt.simplify(.012)
     if not plan.kerbed:
         return empty
     h = habit(w.place.get("cc"))
@@ -176,8 +176,8 @@ def kerbs(w, plan: Plan) -> tuple[np.ndarray, list]:
         for ring in (poly.exterior, *poly.interiors):
             if ring.length < 14:
                 continue
-            n = max(8, round(ring.length / STEP))
-            s = np.arange(n) * ring.length / n
+            s = _bent(ring)
+            n = len(s)
             at = shapely.get_coordinates(shapely.line_interpolate_point(ring, s))
             t = np.roll(at, -1, 0) - np.roll(at, 1, 0)
             t /= np.maximum(np.hypot(*t.T), 1e-6)[:, None]
@@ -217,7 +217,8 @@ def kerbs(w, plan: Plan) -> tuple[np.ndarray, list]:
                 cut = [(a + j, b + j) for a, b in zip(e[::2], e[1::2]) if b - a >= 4]
             for a, b in cut:
                 q = np.arange(a, b) % n
-                along = np.arange(b - a) * ring.length / n
+                along = np.unwrap(s[q], period=ring.length)
+                along -= along[0]
                 hi = high[q]
                 if not good.all():  # it runs out into the ground at its ends
                     hi = hi * np.clip(np.minimum(along, along[::-1]) / 2 + .1, 0, 1)
@@ -228,6 +229,18 @@ def kerbs(w, plan: Plan) -> tuple[np.ndarray, list]:
                 runs.append([count, b - a, _pick(h.walk, (u * 3.7) % 1), *h.tint[int(u * 97) % len(h.tint)], *h.kerb, *(h.kerb2 if painted else h.kerb), h.band if painted else 0, round(u, 3)])
                 count += b - a
     return (np.concatenate(P).astype(np.float32), runs) if P else empty
+
+
+def _bent(ring) -> np.ndarray:
+    """How far along a ring its points are: a step apart where it runs straight, three to a step round a corner, that no kerb is seen
+    to be made of pieces."""
+    n = max(8, round(ring.length / STEP)) * 3
+    s = np.arange(n) * ring.length / n
+    at = shapely.get_coordinates(shapely.line_interpolate_point(ring, s))
+    way = np.unwrap(np.arctan2(*(np.roll(at, -1, 0) - at).T))
+    turn = np.abs(np.roll(way, -2) - np.roll(way, 2))
+    turn = np.minimum(turn, np.abs(2 * np.pi - turn))
+    return s[(np.arange(n) % 3 == 0) | (ndimage.maximum_filter1d(turn, 5, mode="wrap") > .1)]
 
 
 def _straights(at: np.ndarray, way: np.ndarray, lean: float = .24, least: float = 5.0) -> np.ndarray:
