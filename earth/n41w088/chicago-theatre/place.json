@@ -133,7 +133,7 @@
       {"is": "block", "of": "brick", "colour": "#94877a", "size": [5.3, 4.45, 5], "at": [20.15, 27.05, -11.5]},
       {"is": "block", "of": "metal", "colour": "#7e8583", "size": [3.5, 2.5, 5], "at": [-20.25, 27.1, -5.5], "times": {"n": 3, "step": [8, 0, 0]}}
     ]},
-    {"thing": "Marquee and sign of the Chicago Theatre", "at": "41.8852656,-87.6277557", "turn": 89, "why": "Marquee about 20 m long, 4.5 to 7 m up, and the upright sign from 9.7 to 31 m, measured in a head-on photo and corrected for standing nearer; colours from photos. How far they stand out (5 and 4.6 m) is guessed. Blank boards.", "parts": [
+    {"thing": "Marquee and sign of the Chicago Theatre", "at": "41.8852656,-87.6277557", "turn": 89, "why": "Marquee 20 m long, 4.5 to 7 m up; upright sign from 9.7 to 31 m, measured in a head-on photo; colours from photos. How far they stand out (5 and 4.6 m) is guessed. Boards left blank, letters simplified.", "instead": true, "parts": [
       {"is": "block", "of": "metal", "colour": "#c9bd97", "size": [19.6, 0.42, 4.85], "at": [0, 4.38, -0.525]},
       {"is": "block", "of": "metal", "colour": "#62242a", "size": [20, 2.2, 5.03], "at": [0, 4.8, -0.435]},
       {"is": "block", "of": "metal", "colour": "#e6e3d8", "size": [0.15, 0.12, 0.15], "at": [-9.225, 4.28, 1.275], "times": {"n": 37, "step": [0.5, 0, 0]}},
@@ -203,7 +203,10 @@
       {"is": "bar", "of": "metal", "colour": "#7a2b2c", "from": [-6, 27.2, -4], "to": [-2.6, 26.7, -5.4], "wide": 0.16},
       {"is": "bar", "of": "metal", "colour": "#7a2b2c", "from": [-6, 11.3, -1.7], "to": [-6, 11.3, -3.1], "wide": 0.2},
       {"is": "bar", "of": "metal", "colour": "#7a2b2c", "from": [-6, 17.2, -1.7], "to": [-6, 17.2, -3.1], "wide": 0.2},
-      {"is": "bar", "of": "metal", "colour": "#7a2b2c", "from": [-6, 20.9, -1.7], "to": [-6, 20.9, -3.1], "wide": 0.2}
+      {"is": "bar", "of": "metal", "colour": "#7a2b2c", "from": [-6, 20.9, -1.7], "to": [-6, 20.9, -3.1], "wide": 0.2},
+      {"is": "letters", "of": "metal", "says": "CHICAGO", "colour": "#f4ecd6", "tall": 1.95, "down": true, "at": [-5.24, 12.1, -0.1], "turn": -90, "wide": 0.3, "deep": 0.12},
+      {"is": "letters", "of": "metal", "says": "CHICAGO", "colour": "#f4ecd6", "tall": 1.95, "down": true, "at": [-6.76, 12.1, -0.1], "turn": 90, "wide": 0.3, "deep": 0.12},
+      {"is": "letters", "of": "metal", "says": "CHICAGO", "colour": "#f6f1e2", "tall": 1.7, "at": [0, 7.85, 2.62], "wide": 0.3, "deep": 0.14}
     ]}
   ]
 }

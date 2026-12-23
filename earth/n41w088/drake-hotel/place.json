@@ -130,7 +130,10 @@
       {"is": "block", "of": "concrete", "colour": "#8a8478", "size": [9, 3.2, 8], "at": [35, 42.3, 10]},
       {"is": "block", "of": "concrete", "colour": "#8a8478", "size": [6, 2.4, 10], "at": [34, 42.3, -15]},
       {"is": "block", "of": "stone", "colour": "#b8a98c", "size": [3.2, 4.2, 3.2], "at": [27.5, 42.3, 4]},
-      {"is": "roof", "of": "slate", "colour": "#5c4a40", "size": [3.8, 3.8], "at": [27.5, 46.5, 4], "tall": 2.2, "hip": 1}
+      {"is": "roof", "of": "slate", "colour": "#5c4a40", "size": [3.8, 3.8], "at": [27.5, 46.5, 4], "tall": 2.2, "hip": 1},
+      {"is": "letters", "of": "metal", "colour": "#dcc3bf", "says": "THE DRAKE", "tall": 3.4, "at": [0, 48.4, -8.6], "turn": 180, "wide": 0.34, "deep": 0.2},
+      {"is": "bar", "of": "metal", "colour": "#4b4a47", "from": [-12, 48.1, -8.4], "to": [12, 48.1, -8.4], "wide": 0.16},
+      {"is": "bar", "of": "metal", "colour": "#4b4a47", "from": [-10, 47.7, -8.2], "to": [-10, 51.6, -8.2], "wide": 0.12, "times": {"n": 6, "step": [4, 0, 0]}}
     ]}
   ]
 }

@@ -363,6 +363,9 @@ def read(raw: bytes, path: str | None = None) -> dict:
                 heavy += things.measured(t["parts"])[0]
                 if heavy > HEAVY:
                     raise No(f"with it, the things of this place come to more than {HEAVY:,} triangles")
+                called = set(re.findall(r"[A-Z0-9]+", str(q.get("name", "")).upper()))
+                if other := [v for part in t["parts"] if part["is"] == "letters" for v in re.findall(r"[A-Z0-9]+", part["says"]) if v not in called]:
+                    raise No(f"writes {other[0]!r}, and a sign may say only words of the place's name")
             if at and reach and any(apart(at, s) > reach for s in spots(t)):
                 raise No("points to a spot outside the place")
             if any(same(t, o) for o in good):

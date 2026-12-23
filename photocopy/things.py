@@ -30,7 +30,10 @@ point. A part `of` storeys may say how its windows are laid out: "front": {"bay"
 "bars": 2, "glass": "#5b5046", "bands": "#3a3632"}, metres all but `sunk`: from pier to pier and how wide one is, from floor to floor and how much of that is wall,
 how high up the rows begin (below is a lobby, all glass), how far back the glass stands and what share of that the bands do, sheets of glass between two piers, and
 the colours of the glass and of the bands. Stone towers of the twenties have piers and sunk bands; `pier` 0 gives ribbon windows, `band` 0 glass from top to bottom.
-`of` is one of STUFF, `colour` its colour in plain daylight, `stones` how large its blocks are. There are no letters: what a sign says is left out.
+`of` is one of STUFF, `colour` its colour in plain daylight, `stones` how large its blocks are.
+
+    letters the name on a sign: `says` in capitals, `tall`, `at` [x, y, z] the middle of its foot, `wide` and `deep` a stroke; "down": true writes it downward.
+            It may say only words of the place's own name; whatever else a sign says is left out.
 """
 
 from __future__ import annotations
@@ -54,6 +57,18 @@ STONES = {K.ROCK: .5, K.STONE: .6, K.RUBBLE: .35, K.GLAZING: 1.5, K.STOREYS: 3.0
 PLANS = {"round": [(math.cos(a), math.sin(a)) for a in np.linspace(0, 2 * math.pi, 49)[:-1]], "square": [(-1, -1), (1, -1), (1, 1), (-1, 1)]}
 MOST, TIMES, PIECES = 160, 200, 60_000  # parts to a thing, times a part may be repeated, triangles to a thing (a member counts for twelve)
 WIDE, TALL = 400, 450  # metres: how far a thing may reach from its spot, and how high
+
+
+# How each letter is written, in single strokes, on a sheet 4 wide and 6 high: right and up of its lower left corner.
+STROKES = {c: [[(int(p[0]) / 4, int(p[1]) / 6) for p in line.split()] for line in t.split("|")] for c, t in {
+    "A": "00 26 40|12 32", "B": "00 06 36 45 44 33 03|33 42 41 30 00", "C": "45 36 16 05 01 10 30 41", "D": "00 06 26 44 42 20 00", "E": "46 06 00 40|03 33",
+    "F": "46 06 00|03 33", "G": "45 36 16 05 01 10 30 41 43 23", "H": "00 06|40 46|03 43", "I": "20 26", "J": "46 41 30 10 01", "K": "00 06|46 03 40",
+    "L": "06 00 40", "M": "00 06 22 46 40", "N": "00 06 40 46", "O": "10 01 05 16 36 45 41 30 10", "P": "00 06 36 45 44 33 03", "Q": "10 01 05 16 36 45 41 30 10|22 40",
+    "R": "00 06 36 45 44 33 03|23 40", "S": "45 36 16 05 04 13 33 42 41 30 10 01", "T": "06 46|26 20", "U": "06 01 10 30 41 46", "V": "06 20 46", "W": "06 10 24 30 46",
+    "X": "00 46|06 40", "Y": "06 23 46|23 20", "Z": "06 46 00 40", "0": "10 01 05 16 36 45 41 30 10", "1": "15 26 20", "2": "05 16 36 45 44 00 40", "3": "05 16 36 45 44 33 42 41 30 10 01|33 13",
+    "4": "30 36 02 42", "5": "46 06 03 33 42 41 30 10 01", "6": "45 36 16 05 01 10 30 41 42 33 03", "7": "06 46 10", "8": "13 04 05 16 36 45 44 33 13 02 01 10 30 41 42 33",
+    "9": "01 10 30 41 45 36 16 05 04 13 43", "&": "40 05 16 26 35 01 10 20 42", "-": "13 33"}.items()}
+NARROW = {"I": .3, "1": .6, " ": .6, "-": .7}  # of a common letter's breadth
 
 
 def words() -> tuple[dict, dict[str, tuple[dict, dict]]]:
@@ -130,6 +145,11 @@ def words() -> tuple[dict, dict[str, tuple[dict, dict]]]:
         if not isinstance(v, bool):
             raise No("is true or false")
         return v
+
+    def says(v):
+        if not isinstance(v, str) or not 1 <= len(v) <= 24 or v.strip() != v or any(c != " " and c not in STROKES for c in v):
+            raise No("is 1 to 24 capital letters, numbers and spaces")
+        return v
     up, tall = number(-30, TALL), size(TALL)
     anywhere = {"of": among(*STUFF), "colour": colour}, {"stones": number(.05, 5), "turn": number(-360, 360), "times": times, "front": front}
     return anywhere, {
@@ -144,6 +164,7 @@ def words() -> tuple[dict, dict[str, tuple[dict, dict]]]:
         "seats": ({"inner": several(size(), size()), "outer": several(size(), size()), "tall": tall, "rows": number(1, 60, True)}, {"foot": up, "at": at2, "corner": number(0, 1), "start": number(-360, 360), "sweep": number(5, 360)}),
         "wall": ({"from": at2, "to": at2, "tall": tall}, {"foot": up, "thick": size(30), "holes": holes, "bend": number(.5, WIDE)}),
         "bar": ({"from": at3, "to": at3, "wide": size(30)}, {"deep": size(30), "sort": among(*SORTS)}),
+        "letters": ({"says": says, "tall": size(30)}, {"at": at3, "wide": size(5), "deep": size(5), "down": yes}),
     }
 
 
@@ -491,6 +512,9 @@ def _part(p: dict) -> K.Kit:
     elif s == "wall":
         own = tuple((np.array(p["from"], float) + p["to"]) / 2)
         _wall(M, p)
+    elif s == "letters":
+        own = tuple(float(v) for v in np.array(p.get("at", (0, 0, 0)), float)[[0, 2]])
+        _letters(M, p)
     else:
         a, b = (np.array(p[k], float) for k in ("from", "to"))
         own = tuple(((a + b) / 2)[[0, 2]])
@@ -498,6 +522,27 @@ def _part(p: dict) -> K.Kit:
     if isinstance(stuff, K.Front) and M.T:
         _whole_bays(M, stuff.bay)
     return moved(M, float(p["turn"]), about=own) if p.get("turn") else M
+
+
+def _letters(M: K.Kit, p: dict) -> None:
+    """A line of letters whose middle and foot stand at `at`, to be read from the front; or one under the other, `at` the foot of the lowest."""
+    x0, y0, z0 = (float(v) for v in p.get("at", (0, 0, 0)))
+    h, b = float(p["tall"]), .62 * float(p["tall"])
+    w = float(p.get("wide", .16 * h))
+    deep, gap = float(p.get("deep", .6 * w)), w + .16 * h
+    b, h_ = b - w, h - w  # a stroke has its breadth on both sides of its line
+    if p.get("down"):
+        spots = [(c, 0.0, (len(p["says"]) - 1 - i) * 1.14 * h) for i, c in enumerate(p["says"])]
+    else:
+        wide = [b * NARROW.get(c, 1) + gap for c in p["says"]]
+        left = np.cumsum([0, *wide])[:-1] - (sum(wide) - gap) / 2
+        spots = [(c, float(x) + b * NARROW.get(c, 1) / 2, 0.0) for c, x in zip(p["says"], left)]
+    for c, x, y in spots:
+        for line in STROKES.get(c, []):
+            q = [np.array([x0 + x + (u - .5) * b, y0 + y + w / 2 + v * h_, z0]) for u, v in line]
+            for i, (a, e) in enumerate(zip(q, q[1:])):
+                d = (e - a) / max(np.linalg.norm(e - a), 1e-6)
+                M.bar(a - d * w * .42, e + d * w * .42, w, deep * (1 + .02 * (i % 2)), kind=BLANK, up=(0, 0, 1))  # where two meet neither flickers through the other
 
 
 def _whole_bays(M: K.Kit, bay: float) -> None:
