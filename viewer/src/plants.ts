@@ -6,7 +6,7 @@ import {
 } from './nodes';
 import type { Source, WorldDoc } from './load';
 import { mulberry } from './noise';
-import { FOREST, GRAVEL, GRASS, MOWN, OPEN, PlantGround, SAND } from './plant-ground';
+import { BED, FOREST, GRAVEL, GRASS, MOWN, OPEN, PlantGround, SAND } from './plant-ground';
 import { Herbarium, CORE, PIECES, SHELL, SHELL_IN } from './plant-body';
 import type { BrushDoc } from './plant-bush';
 import { growPlants, type Bloom } from './plant-grow';
@@ -277,7 +277,7 @@ export class Plants {
           let s = 0;
           for (let k = 0; k < this.kinds.length; k++) {
             const K = this.kinds[k];
-            if (!K.seen || (K.wet && (water < K.wet[0] || water > K.wet[1] * (2.5 + 5 * green)))) continue;
+            if (!K.seen || (c === BED && !K.per[c]) || (K.wet && (water < K.wet[0] || water > K.wet[1] * (2.5 + 5 * green)))) continue;
             // the species whose height this is, on the ground it likes
             const w = (K.per[c] + 0.004) * (K.wet ? 3 : 1) * (K.dry ? 1 - 0.97 * green : 1) * Math.exp(-9 * Math.max(0, v / 100 - K.h[1]) ** 2);
             if (pass === 0) sum += w; else if (pick < 0 && (s += w) >= roll * sum) pick = k;

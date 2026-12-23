@@ -54,7 +54,9 @@ def stand(w) -> None:
             ring = ndimage.binary_dilation(m, iterations=q) & ~m & ~water_[box] & (lab[box] == 0)
             low = float(np.percentile(h[box][water_[box]], 20)) if water_[box].any() else -1e9
             lie = float(np.percentile(h[box][ring], 60)) if ring.sum() > 4 else low + TOP + 1
-            h[box] = np.where(m, np.maximum(h[box], max(lie, low + TOP)), h[box])
+            sea = -w.origin_elevation
+            up = sea + TOP if ring.sum() > 4 and float(np.percentile(h[box][ring], 80)) > sea else -1e9  # (a survey with a sea bed in it has no water level; behind a dyke land lies lower)
+            h[box] = np.where(m, np.maximum(h[box], max(lie, low + TOP, up)), h[box])
     for r in ("near", "mid"):
         for f in waters[r]:
             if f.geom.intersects(deck):

@@ -79,7 +79,7 @@ def grown(w) -> float:
     if not wet or not warm:
         return 0.
     can = float(np.clip((wet.value - .34) / .26, 0, 1) * np.interp(warm.value, [-6, 0, 14, 20], [0, 1, 1, .5]))
-    return round(min(can, max(w.data.get("rock_grown", 1.), .15)), 2)  # (what sits in the seams is not seen from above)
+    return round(min(can, max(getattr(w, "data", {}).get("rock_grown", 1.), .15)), 2)  # (what sits in the seams is not seen from above)
 
 
 def lend(w, doc: dict, out) -> int:
