@@ -24,7 +24,7 @@ WORK = 1600  # the long side, in pixels, everything is measured at
 @dataclass
 class Fit:
     camera: Camera
-    method: str  # exif | given | skyline | edges | corners | pins
+    method: str  # exif | given | skyline | edges | corners | coast | pins
     rms_px: float | None = None  # at WORK pixels on the long side
     median_px: float | None = None
     points: int = 0
@@ -58,6 +58,8 @@ class Fit:
             return "none"
         if self.method in ("given", "corners"):
             return "medium"
+        if self.method == "coast":
+            return "high" if self.median_px < 8 and self.margin > 0.2 else "medium"
         if self.cover_px is not None and _covered(self.cover_px, self.lead_px):
             return "medium"  # the right place and direction; how the near ground lies is only as good as the survey
         if self.horizon > 0.62 and self.margin > 0.03 or self.explained > 0.30 and self.margin > 0.08:
@@ -702,7 +704,7 @@ def solve(world, image: np.ndarray, *, vfov: float | None = None, fov_known: boo
     `near` is the depth network's reading of the photo (unfold.nearness): a second opinion on where the sky is, and a rough one on what is far.
     `likely` is what each part of it shows (parts.likely), which is compared with what the map has all round.
     `old` says that some of what the map has may have been built since."""
-    from . import corners, unfold
+    from . import corners, seaside, unfold
     h, w = image.shape[:2]
     s = WORK / max(h, w)
     H, W = round(h * s), round(w * s)
@@ -742,6 +744,15 @@ def solve(world, image: np.ndarray, *, vfov: float | None = None, fov_known: boo
             fit.camera, there = cam, nudged
         fit.explained, fit.horizon = there, horizon(seen, fit.camera, world)
         return fit
+
+    if guess is None and not P and (shore := seaside.shoreline(seen.rgb, ignore)):
+        k = shore.width / W
+        some = seaside.find(world, shore, f0 * k, fov_known, at, accuracy, eye, (cx * k, cy * k), bearing, bearing_sigma, log)
+        if some and seaside.sure(*some[1:]):
+            fit.camera, fit.method, fit.median_px, fit.points = some[0].scaled(W), "coast", some[1] / k, len(shore.x)
+            fit.margin, fit.moved_m = some[2] / seaside.OUT, math.hypot(some[0].x - at[0], some[0].z - at[1])
+            fit.explained, fit.horizon = agreement(seen, fit.camera, lines(fit.camera)), horizon(seen, fit.camera, world)
+            return fit
 
     # --- which way
     if guess is None and len(P) < 2:

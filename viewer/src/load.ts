@@ -67,7 +67,7 @@ export interface WorldDoc {
     /** what stands on the roofs (photocopy/rooftops.py) */
     items?: string;
   };
-  trees?: { file: string; count: number };
+  trees?: { file: string; count: number; library?: import('./tree-bank').BankDoc[] };
   cliffs?: import('./cliffs').CliffsDoc;
   reliefs?: import('./relief').ReliefDoc[];
   plants?: PlantsDoc;

@@ -28,7 +28,7 @@ def lay(w) -> None:
     w.data["quays"], w.data["made_ground"] = [], {}
     if facades.region(w.place, w.frame.lat, w.frame.lon, w.origin_elevation) not in WALLED:
         return
-    _, ocean = water._bodies(w)
+    ocean = w.data.get("shore")
     if ocean is None or not w.data["near"].get("building"):
         return
     curbs = None

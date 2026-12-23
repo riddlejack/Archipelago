@@ -1,0 +1,68 @@
+"""Where a river ends and the sea begins, on a coast made up for the purpose."""
+import numpy as np
+import shapely
+
+from photocopy import flora, water
+from photocopy.raster import Grid
+
+
+class Coast:
+    """Sea south of z = 0. North of it a river 200 m wide, and the ground it lies in."""
+    origin_elevation = 5.0
+
+    def __init__(self, bed):
+        self.grids = [Grid(512, 512, 0, 0), Grid(2048, 512, 0, 0), Grid(8192, 512, 0, 0)]
+        self.data, self.ground = {}, []
+        for g in self.grids:
+            x, z = np.broadcast_arrays(*g.centres())
+            self.ground.append(np.where((np.abs(x) < 100) | (z > 0), bed(-z), 4.0).astype(np.float32) - self.origin_elevation - water._curve(g).astype(np.float32))
+
+    def height(self, x, z):
+        return self.grids[2].sample(self.ground[2], x, z)
+
+
+SEA = shapely.box(-8000, 0, 8000, 8000)
+
+
+def _river(**more):
+    return dict(poly=shapely.box(-100, -4000, 100, 0), kind="river", cls="river", name="Test River") | more
+
+
+def test_a_tidal_river_is_sea_at_whatever_tide_it_was_measured():
+    for low in (-1.8, -.7, 0., 1.5):
+        w, out = Coast(lambda up: low + 0 * up), [_river()]
+        sea = water._tidal(w, out, SEA)
+        assert not out and sea.contains(shapely.Point(0, -3000)) and w.data["tidal"] == ["Test River"]
+
+
+def test_a_river_that_comes_down_to_the_sea_stays_a_river():
+    w, out = Coast(lambda up: np.maximum(up, 0) * .004), [_river()]
+    assert water._tidal(w, out, SEA) is SEA and len(out) == 1
+
+
+def test_a_pond_behind_the_beach_and_a_pool_are_not_sea():
+    w = Coast(lambda up: -.5 + 0 * up)
+    out = [dict(poly=shapely.box(-40, -90, 40, -10), kind="pond", cls="pond", name=None), dict(poly=shapely.box(-10, -8, 10, -1), kind="human_made", cls="swimming_pool", name=None)]
+    assert water._tidal(w, out, SEA) is SEA and len(out) == 2
+
+
+def test_the_foot_of_a_bridge_has_no_beach():
+    g = Grid(256, 512, 0, 0)
+    x, z = np.broadcast_arrays(*g.centres())
+    both = ~((np.abs(x) < 20) & (np.abs(z) < 10)) & ~((np.abs(x - 150) < 20) & (np.abs(z) < 10))
+    foot = type("F", (), dict(geom=shapely.box(-20, -10, 20, 10), props={}, name=None))()
+    w = type("W", (), dict(data=dict(near=dict(building=[foot]), mid={})))()
+    got = water._piers(w, g, both)
+    assert got[256, 256] and not got[256, 406]  # the island beside it was not built
+
+
+def test_nobody_sees_far_into_an_estuary():
+    seen = np.array([.05, .06, .045])
+    clear, murky = water.ocean(seen)[1], water.ocean(seen, estuary=True)[1]
+    assert min(murky) > .7 and max(clear) < .6
+
+
+def test_a_town_plants_what_its_own_register_counts():
+    top = lambda lat, lon, up: [t.latin for t, _ in flora.trees(flora.at(lat, lon), up)["town"][:4]]
+    assert "Platanus x hispanica" in top(40.7756, -73.9707, 30) and "Quercus palustris" in top(40.7756, -73.9707, 30)
+    assert "Acer saccharinum" in top(41.88, -87.63, 180) and "Gleditsia triacanthos" in top(39.74, -104.99, 1600)

@@ -247,7 +247,7 @@ def _solve(w, path: Path, a):
         build.carve(w, low, (up["camera"].x, up["camera"].z))
         doc = bundle.write(w, out, doc["title"], doc["id"], doc["photos"], precise=doc["anchor"]["precise"])
         save(w, out)
-    chart = None
+    chart = named = None
     if up and geo.sun(w.frame.lat, w.frame.lon, then)[0] > -2:  # later the lamps have coloured it
         from . import dress
         from .net import Unavailable
@@ -285,6 +285,10 @@ def _solve(w, path: Path, a):
     if _clear(w, ident, up):
         bundle.growing(w, bundle.Writer(out), doc)
         save(w, out)
+    if up and up["near"] is not None and "people" in d and (lots := people.apart(who, up["free"], up["camera"], w.height, d["people"]["distance"])):
+        Image.fromarray(lots[0]).save(out / f"photo-{ident}-apart.png")
+        d["people"]["apart"] = dict(file=f"photo-{ident}-apart.png", distances=lots[1])
+        print("  they stand " + ", ".join(f"{v:g}" for v in lots[1]) + " m off")
     if up and up["near"] is not None:
         d["unfold"] = unfold.write(out / f"unfold-{ident}.gzb", up, w)
     if sky is not None and night:
@@ -297,6 +301,18 @@ def _solve(w, path: Path, a):
         name = dict(heap="heaped", sheet="layered", flock="small high", veil="thin high")[sky.kind]
         doc["receipt"] = [r for r in doc["receipt"] if r["part"] != "clouds"] + [dict(part="clouds", how="inferred", source="your photo",
                           detail=f"those in the frame are its own, {100 * sky.cover:.0f}% of its sky; {name} cloud like them is made up all round")]
+    from . import calm
+    still = w.data.setdefault("calm", {})
+    had = still.pop(ident, None)
+    if fit.confidence not in ("low", "none") and above is not None and named is not None:
+        got = calm.read(w, replace(fit.camera, k1=0.0), straight, above, people=who, named=named)
+        if got:
+            still[ident] = got
+            print(f"  the water mirrors as it does in the photo: ripples lean {math.degrees(math.atan(got['slope'])):.1f}°")
+    if still:
+        calm.lay(w, doc)
+    if still or had:
+        save(w, out)
     (out / "world.json").write_text(json.dumps(doc, separators=(",", ":"), ensure_ascii=False, default=float))
     c = fit.camera
     how = f"{fit.street:.0%} of the roof lines found" if fit.street is not None else f"median {fit.median_px or 0:.1f} px of {solve.WORK}"
@@ -526,6 +542,25 @@ def show_folk(a):
         folk_show.picture(w, q).save(a.map)
 
 
+def show_library(a):
+    from . import library
+    rows = library.belongs(*a.at, a.elevation) if a.at else [dict(asset=k, exact=True, **{q: v[q] for q in ("name", "latin", "look", "h", "r", "size")}) for k, v in library.assets().items()]
+    if a.find:
+        like = a.find.lower()
+        rows = [r for r in rows if like in f"{r['name']} {r['latin']} {r['asset']} {' '.join(library.assets().get(r['asset'], {}).get('for', []))}".lower()]
+    if a.json:
+        print(json.dumps(rows, ensure_ascii=False, indent=1))
+    else:
+        for r in rows:
+            shares = "  ".join(f"{k} {r[k]:4.0%}" for k in ("land", "river", "town")) + "   " if a.at else f"{r['h']:3} m   "
+            print(f"{shares}{r['name']} ({r['latin']})" + ("" if r["exact"] else f", planted as {library.assets()[r['asset']]['name']}" if r["asset"] else ", grown from its outline"))
+    if a.glb:
+        a.glb.mkdir(parents=True, exist_ok=True)
+        for k in dict.fromkeys(r["asset"] for r in rows if r["asset"]):
+            n = library.glb(k, a.glb / f"{k}.glb", sprays=a.sprays)
+            print(f"{a.glb / k}.glb: {n:,} triangles", file=sys.stderr)
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog="photocopy", description="Turn any photo into the real place in 3D.")
     p.add_argument("--version", action="version", version=__version__)
@@ -614,6 +649,15 @@ def main(argv=None):
     q.add_argument("--when", type=_when, help="local time, e.g. 2025-07-15T16:30")
     q.add_argument("--map", type=Path, metavar="PNG", help="also draw them on a plan of the place")
     q.set_defaults(fn=show_folk)
+
+    q = sub.add_parser("library", help="the finished trees that come with Photocopy: list them, ask what belongs in a place, or take one out for another program")
+    q.add_argument("at", nargs="?", type=_place, metavar="LAT,LON", help="what grows here, and what each is planted as")
+    q.add_argument("--elevation", type=float, default=0.0, metavar="M", help="how high the place lies; the woods change with height")
+    q.add_argument("--find", metavar="WORDS", help="only those whose name, Latin name or kin match")
+    q.add_argument("--json", action="store_true", help="for programs")
+    q.add_argument("--glb", type=Path, metavar="FOLDER", help="also write them there as .glb files, for Blender, Unity, Unreal, Godot or three.js")
+    q.add_argument("--sprays", type=int, help="thin the leaves of those files to so many cards a tree (at most 2800)")
+    q.set_defaults(fn=show_library)
 
     from . import export
     export.register(sub)

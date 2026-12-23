@@ -42,6 +42,8 @@ export class Street {
   private traffic!: Traffic;
   private walkers!: Walkers;
   private start: () => void = () => {};
+  /** what of it goes by too fast to be built up over frames; people stand about too much to be left as rough as that leaves them */
+  get movers(): THREE.Object3D[] { return this.cars ? [this.cars.group] : []; }
   private terrain!: Terrain;
   /** how far a pavement stands over the ground */
   private lift: (x: number, z: number) => number = () => 0;

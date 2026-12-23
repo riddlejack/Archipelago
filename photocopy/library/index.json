@@ -1,0 +1,4647 @@
+{
+ "photocopy_library": 1,
+ "licence": "CC0-1.0",
+ "assets": {
+  "abies-alba": {
+   "name": "silver fir",
+   "latin": "Abies alba",
+   "kind": "tree",
+   "look": "spruce",
+   "h": 26,
+   "r": 3.5,
+   "sprays": 2716,
+   "leaf": [
+    0.0457,
+    0.0996,
+    0.0351
+   ],
+   "twig": [
+    0.1417,
+    0.1096,
+    0.0619
+   ],
+   "gloss": 0.4,
+   "through": 0.2,
+   "base": 0.06,
+   "frond": false,
+   "bark": [
+    [
+     0.3613,
+     0.3325,
+     0.2789
+    ],
+    [
+     0.1022,
+     0.0908,
+     0.0704
+    ]
+   ],
+   "skin": 0,
+   "size": 492978,
+   "cover": [
+    0.368,
+    0.423,
+    0.456
+   ],
+   "for": [
+    "Abies balsamea",
+    "Abies nordmanniana*",
+    "Abies *",
+    "Tsuga *"
+   ]
+  },
+  "acer-palmatum": {
+   "name": "Japanese maple",
+   "latin": "Acer palmatum",
+   "kind": "tree",
+   "look": "oak",
+   "h": 6.5,
+   "r": 3.6,
+   "sprays": 2300,
+   "leaf": [
+    0.1304,
+    0.2294,
+    0.0383
+   ],
+   "twig": [
+    0.1295,
+    0.087,
+    0.0371
+   ],
+   "gloss": 0.4,
+   "through": 0.5,
+   "base": 0.16,
+   "frond": false,
+   "bark": [
+    [
+     0.2582,
+     0.2051,
+     0.1441
+    ],
+    [
+     0.0685,
+     0.0513,
+     0.0343
+    ]
+   ],
+   "skin": 0,
+   "size": 341791,
+   "cover": [
+    0.509,
+    0.47,
+    0.262
+   ],
+   "autumn": [
+    [
+     0.4342,
+     0.0331,
+     0.0144
+    ],
+    [
+     0.552,
+     0.0931,
+     0.0232
+    ],
+    [
+     0.305,
+     0.0194,
+     0.0137
+    ]
+   ],
+   "for": [
+    "Acer japonicum",
+    "Acer amoenum",
+    "Acer sieboldianum",
+    "Acer circinatum"
+   ]
+  },
+  "acer-platanoides": {
+   "name": "Norway maple",
+   "latin": "Acer platanoides",
+   "kind": "tree",
+   "look": "oak",
+   "h": 17,
+   "r": 5.8,
+   "sprays": 2700,
+   "leaf": [
+    0.0746,
+    0.1592,
+    0.0286
+   ],
+   "twig": [
+    0.1014,
+    0.1056,
+    0.0421
+   ],
+   "gloss": 0.4,
+   "through": 0.5,
+   "base": 0.18,
+   "frond": false,
+   "bark": [
+    [
+     0.2016,
+     0.1746,
+     0.1384
+    ],
+    [
+     0.0437,
+     0.0356,
+     0.0273
+    ]
+   ],
+   "skin": 0,
+   "size": 326979,
+   "cover": [
+    0.489,
+    0.422,
+    0.316
+   ],
+   "autumn": [
+    [
+     0.6308,
+     0.4233,
+     0.0356
+    ],
+    [
+     0.5395,
+     0.3231,
+     0.0273
+    ],
+    [
+     0.4851,
+     0.162,
+     0.0252
+    ]
+   ],
+   "for": [
+    "Acer pseudoplatanus",
+    "Acer saccharum*",
+    "Acer macrophyllum",
+    "Acer campestre",
+    "Acer *"
+   ]
+  },
+  "acer-rubrum": {
+   "name": "red maple",
+   "latin": "Acer rubrum",
+   "kind": "tree",
+   "look": "oak",
+   "h": 19,
+   "r": 5.2,
+   "sprays": 2700,
+   "leaf": [
+    0.0875,
+    0.1738,
+    0.0379
+   ],
+   "twig": [
+    0.1275,
+    0.1052,
+    0.0456
+   ],
+   "gloss": 0.4,
+   "through": 0.5,
+   "base": 0.2,
+   "frond": false,
+   "bark": [
+    [
+     0.3231,
+     0.2961,
+     0.2542
+    ],
+    [
+     0.0685,
+     0.0595,
+     0.0482
+    ]
+   ],
+   "skin": 0,
+   "size": 371831,
+   "cover": [
+    0.476,
+    0.441,
+    0.232
+   ],
+   "autumn": [
+    [
+     0.3916,
+     0.0513,
+     0.0232
+    ],
+    [
+     0.4851,
+     0.1248,
+     0.0242
+    ],
+    [
+     0.2747,
+     0.0284,
+     0.0194
+    ]
+   ],
+   "for": [
+    "Acer saccharinum",
+    "Acer freemanii",
+    "Acer pictum*",
+    "Acer mono"
+   ]
+  },
+  "adansonia-digitata": {
+   "name": "baobab",
+   "latin": "Adansonia digitata",
+   "kind": "tree",
+   "look": "tropical",
+   "h": 17,
+   "r": 8.6,
+   "sprays": 1700,
+   "leaf": [
+    0.112,
+    0.206,
+    0.0398
+   ],
+   "twig": [
+    0.1861,
+    0.2041,
+    0.1145
+   ],
+   "gloss": 0.4,
+   "through": 0.5,
+   "base": 0.42,
+   "frond": false,
+   "bark": [
+    [
+     0.3712,
+     0.3231,
+     0.2542
+    ],
+    [
+     0.147,
+     0.1221,
+     0.0908
+    ]
+   ],
+   "skin": 1,
+   "size": 243905,
+   "cover": [
+    0.343,
+    0.405,
+    0.352
+   ],
+   "for": [
+    "Adansonia *",
+    "Brachychiton *"
+   ]
+  },
+  "alnus-glutinosa": {
+   "name": "alder",
+   "latin": "Alnus glutinosa",
+   "kind": "tree",
+   "look": "oak",
+   "h": 17,
+   "r": 3.9,
+   "sprays": 2700,
+   "leaf": [
+    0.063,
+    0.134,
+    0.0296
+   ],
+   "twig": [
+    0.0803,
+    0.0685,
+    0.0358
+   ],
+   "gloss": 0.4,
+   "through": 0.5,
+   "base": 0.16,
+   "frond": false,
+   "bark": [
+    [
+     0.1779,
+     0.1413,
+     0.1022
+    ],
+    [
+     0.0331,
+     0.0252,
+     0.0176
+    ]
+   ],
+   "skin": 0,
+   "size": 302519,
+   "cover": [
+    0.371,
+    0.448,
+    0.54
+   ],
+   "for": [
+    "Alnus *",
+    "Betula alleghaniensis",
+    "Betula lenta"
+   ]
+  },
+  "araucaria-angustifolia": {
+   "name": "Paraná pine",
+   "latin": "Araucaria angustifolia",
+   "kind": "tree",
+   "look": "umbrella",
+   "h": 26,
+   "r": 6.6,
+   "sprays": 1500,
+   "leaf": [
+    0.0403,
+    0.0848,
+    0.0274
+   ],
+   "twig": [
+    0.1165,
+    0.0838,
+    0.0426
+   ],
+   "gloss": 0.4,
+   "through": 0.12,
+   "base": 0.72,
+   "frond": false,
+   "bark": [
+    [
+     0.2051,
+     0.159,
+     0.1195
+    ],
+    [
+     0.0409,
+     0.0284,
+     0.0203
+    ]
+   ],
+   "skin": 0,
+   "size": 242238,
+   "cover": [
+    0.21,
+    0.264,
+    0.436
+   ],
+   "for": [
+    "Araucaria *"
+   ]
+  },
+  "araucaria-heterophylla": {
+   "name": "Norfolk Island pine",
+   "latin": "Araucaria heterophylla",
+   "kind": "tree",
+   "look": "spruce",
+   "h": 26,
+   "r": 4.4,
+   "sprays": 2406,
+   "leaf": [
+    0.0705,
+    0.1414,
+    0.0352
+   ],
+   "twig": [
+    0.0977,
+    0.1363,
+    0.0373
+   ],
+   "gloss": 0.4,
+   "through": 0.2,
+   "base": 0.07,
+   "frond": false,
+   "bark": [
+    [
+     0.2016,
+     0.1683,
+     0.1301
+    ],
+    [
+     0.0423,
+     0.0331,
+     0.0242
+    ]
+   ],
+   "skin": 0,
+   "size": 368820,
+   "cover": [
+    0.169,
+    0.159,
+    0.315
+   ],
+   "for": [
+    "Araucaria cunninghamii",
+    "Araucaria columnaris",
+    "Wollemia *"
+   ]
+  },
+  "azadirachta-indica": {
+   "name": "neem",
+   "latin": "Azadirachta indica",
+   "kind": "tree",
+   "look": "oak",
+   "h": 14,
+   "r": 6.2,
+   "sprays": 2500,
+   "leaf": [
+    0.0987,
+    0.2197,
+    0.0365
+   ],
+   "twig": [
+    0.1111,
+    0.1675,
+    0.0443
+   ],
+   "gloss": 0.4,
+   "through": 0.5,
+   "base": 0.2,
+   "frond": false,
+   "bark": [
+    [
+     0.2122,
+     0.1779,
+     0.1301
+    ],
+    [
+     0.0395,
+     0.0307,
+     0.0232
+    ]
+   ],
+   "skin": 0,
+   "size": 363356,
+   "cover": [
+    0.294,
+    0.343,
+    0.322
+   ],
+   "for": [
+    "Melia *",
+    "Khaya *",
+    "Swietenia *",
+    "Cedrela odorata",
+    "Spondias *",
+    "Milicia *",
+    "Bursera *",
+    "Schinopsis *",
+    "Senna *"
+   ]
+  },
+  "betula-pendula": {
+   "name": "silver birch",
+   "latin": "Betula pendula",
+   "kind": "tree",
+   "look": "aspen",
+   "h": 18,
+   "r": 3.9,
+   "sprays": 2700,
+   "leaf": [
+    0.1166,
+    0.2228,
+    0.0371
+   ],
+   "twig": [
+    0.0912,
+    0.0838,
+    0.0335
+   ],
+   "gloss": 0.4,
+   "through": 0.5,
+   "base": 0.16,
+   "frond": false,
+   "bark": [
+    [
+     0.6939,
+     0.6724,
+     0.6105
+    ],
+    [
+     0.0356,
+     0.0296,
+     0.0242
+    ]
+   ],
+   "skin": 1,
+   "size": 366205,
+   "cover": [
+    0.365,
+    0.337,
+    0.391
+   ],
+   "autumn": [
+    [
+     0.6308,
+     0.4233,
+     0.0356
+    ],
+    [
+     0.5395,
+     0.3231,
+     0.0273
+    ]
+   ],
+   "for": [
+    "Betula papyrifera",
+    "Betula platyphylla",
+    "Betula utilis*",
+    "Betula *",
+    "Cercidiphyllum *"
+   ]
+  },
+  "camphora-officinarum": {
+   "name": "camphor tree",
+   "latin": "Camphora officinarum",
+   "kind": "tree",
+   "look": "oak",
+   "h": 19,
+   "r": 8.6,
+   "sprays": 2700,
+   "leaf": [
+    0.1197,
+    0.2196,
+    0.0391
+   ],
+   "twig": [
+    0.1539,
+    0.2084,
+    0.052
+   ],
+   "gloss": 0.6,
+   "through": 0.4,
+   "base": 0.18,
+   "frond": false,
+   "bark": [
+    [
+     0.2346,
+     0.1981,
+     0.1384
+    ],
+    [
+     0.0452,
+     0.0356,
+     0.0232
+    ]
+   ],
+   "skin": 0,
+   "size": 325214,
+   "cover": [
+    0.372,
+    0.395,
+    0.518
+   ],
+   "for": [
+    "Camphora *",
+    "Cinnamomum *",
+    "Laurus *",
+    "Persea *",
+    "Ocotea *",
+    "Machilus *",
+    "Schima *",
+    "Apollonias *",
+    "Nectandra *",
+    "Phoebe *",
+    "Tristaniopsis *"
+   ]
+  },
+  "carpinus-betulus": {
+   "name": "hornbeam",
+   "latin": "Carpinus betulus",
+   "kind": "tree",
+   "look": "oak",
+   "h": 17,
+   "r": 5.4,
+   "sprays": 2700,
+   "leaf": [
+    0.0942,
+    0.1897,
+    0.0348
+   ],
+   "twig": [
+    0.12,
+    0.0898,
+    0.0534
+   ],
+   "gloss": 0.4,
+   "through": 0.5,
+   "base": 0.12,
+   "frond": false,
+   "bark": [
+    [
+     0.305,
+     0.2918,
+     0.2542
+    ],
+    [
+     0.0887,
+     0.0823,
+     0.0685
+    ]
+   ],
+   "skin": 1,
+   "size": 318108,
+   "cover": [
+    0.409,
+    0.412,
+    0.587
+   ],
+   "autumn": [
+    [
+     0.6308,
+     0.4233,
+     0.0356
+    ],
+    [
+     0.5395,
+     0.3231,
+     0.0273
+    ]
+   ],
+   "for": [
+    "Carpinus *",
+    "Ostrya *",
+    "Corylus *"
+   ]
+  },
+  "casuarina-equisetifolia": {
+   "name": "coast sheoak",
+   "latin": "Casuarina equisetifolia",
+   "kind": "tree",
+   "look": "pine",
+   "h": 17,
+   "r": 4.2,
+   "sprays": 2500,
+   "leaf": [
+    0.1462,
+    0.1924,
+    0.0868
+   ],
+   "twig": [
+    0.1502,
+    0.1182,
+    0.0763
+   ],
+   "gloss": 0.4,
+   "through": 0.3,
+   "base": 0.18,
+   "frond": false,
+   "bark": [
+    [
+     0.2016,
+     0.162,
+     0.117
+    ],
+    [
+     0.0382,
+     0.0284,
+     0.0194
+    ]
+   ],
+   "skin": 0,
+   "size": 380143,
+   "cover": [
+    0.177,
+    0.158,
+    0.091
+   ],
+   "for": [
+    "Casuarina *",
+    "Allocasuarina *",
+    "Tamarix *",
+    "Exocarpos *"
+   ]
+  },
+  "cecropia-peltata": {
+   "name": "trumpet tree",
+   "latin": "Cecropia peltata",
+   "kind": "tree",
+   "look": "tropical",
+   "h": 14,
+   "r": 4.4,
+   "sprays": 1300,
+   "leaf": [
+    0.1565,
+    0.2746,
+    0.0638
+   ],
+   "twig": [
+    0.1574,
+    0.2203,
+    0.079
+   ],
+   "gloss": 0.4,
+   "through": 0.5,
+   "base": 0.48,
+   "frond": false,
+   "bark": [
+    [
+     0.4508,
+     0.4179,
+     0.3372
+    ],
+    [
+     0.1946,
+     0.1779,
+     0.1329
+    ]
+   ],
+   "skin": 3,
+   "size": 182892,
+   "cover": [
+    0.507,
+    0.462,
+    0.38
+   ],
+   "for": [
+    "Cecropia *",
+    "Musanga *",
+    "Schefflera *",
+    "Carica *"
+   ]
+  },
+  "cedrus-deodara": {
+   "name": "deodar cedar",
+   "latin": "Cedrus deodara",
+   "kind": "tree",
+   "look": "spruce",
+   "h": 24,
+   "r": 6.0,
+   "sprays": 2800,
+   "leaf": [
+    0.0988,
+    0.1644,
+    0.0913
+   ],
+   "twig": [
+    0.2129,
+    0.1675,
+    0.0922
+   ],
+   "gloss": 0.4,
+   "through": 0.25,
+   "base": 0.05,
+   "frond": false,
+   "bark": [
+    [
+     0.2542,
+     0.2122,
+     0.1683
+    ],
+    [
+     0.0513,
+     0.0382,
+     0.0284
+    ]
+   ],
+   "skin": 0,
+   "size": 485734,
+   "cover": [
+    0.235,
+    0.241,
+    0.21
+   ],
+   "for": [
+    "Cedrus *"
+   ]
+  },
+  "ceiba-pentandra": {
+   "name": "kapok",
+   "latin": "Ceiba pentandra",
+   "kind": "tree",
+   "look": "tropical",
+   "h": 34,
+   "r": 11,
+   "sprays": 2600,
+   "leaf": [
+    0.1137,
+    0.216,
+    0.0404
+   ],
+   "twig": [
+    0.1764,
+    0.2011,
+    0.1
+   ],
+   "gloss": 0.4,
+   "through": 0.5,
+   "base": 0.46,
+   "frond": false,
+   "bark": [
+    [
+     0.402,
+     0.3763,
+     0.3005
+    ],
+    [
+     0.15,
+     0.1356,
+     0.0953
+    ]
+   ],
+   "skin": 1,
+   "size": 337232,
+   "cover": [
+    0.418,
+    0.444,
+    0.312
+   ],
+   "for": [
+    "Ceiba *",
+    "Bombax *",
+    "Sterculia *",
+    "Pachira *",
+    "Hura *",
+    "Ochroma *"
+   ]
+  },
+  "citrus-aurantium": {
+   "name": "bitter orange",
+   "latin": "Citrus x aurantium",
+   "kind": "tree",
+   "look": "olive",
+   "h": 5.0,
+   "r": 1.9,
+   "sprays": 2300,
+   "leaf": [
+    0.0579,
+    0.14,
+    0.0245
+   ],
+   "twig": [
+    0.1239,
+    0.1657,
+    0.0458
+   ],
+   "gloss": 0.5,
+   "through": 0.25,
+   "base": 0.34,
+   "frond": false,
+   "bark": [
+    [
+     0.2664,
+     0.2307,
+     0.1683
+    ],
+    [
+     0.0723,
+     0.0612,
+     0.0437
+    ]
+   ],
+   "skin": 0,
+   "size": 264307,
+   "cover": [
+    0.49,
+    0.505,
+    0.577
+   ],
+   "flower": [
+    0.6056,
+    0.113,
+    0.0027
+   ],
+   "months": [
+    11,
+    4.5
+   ],
+   "for": [
+    "Citrus *",
+    "Ligustrum *",
+    "Photinia *",
+    "Arbutus *",
+    "Punica *",
+    "Osmanthus *"
+   ]
+  },
+  "cocos-nucifera": {
+   "name": "coconut palm",
+   "latin": "Cocos nucifera",
+   "kind": "tree",
+   "look": "palm",
+   "h": 15,
+   "r": 4.2,
+   "sprays": 260,
+   "leaf": [
+    0.1787,
+    0.202,
+    0.0526
+   ],
+   "twig": [
+    0.2462,
+    0.2096,
+    0.0731
+   ],
+   "gloss": 0.4,
+   "through": 0.5,
+   "base": 0.72,
+   "frond": true,
+   "bark": [
+    [
+     0.3864,
+     0.3467,
+     0.2789
+    ],
+    [
+     0.1441,
+     0.1221,
+     0.0931
+    ]
+   ],
+   "skin": 3,
+   "size": 141803,
+   "cover": [
+    0.407,
+    0.363,
+    0.628
+   ],
+   "for": [
+    "Metroxylon *",
+    "Elaeis *",
+    "Attalea *",
+    "Bactris *"
+   ]
+  },
+  "cryptomeria-japonica": {
+   "name": "Japanese cedar",
+   "latin": "Cryptomeria japonica",
+   "kind": "tree",
+   "look": "spruce",
+   "h": 30,
+   "r": 3.6,
+   "sprays": 2800,
+   "leaf": [
+    0.0674,
+    0.1239,
+    0.0372
+   ],
+   "twig": [
+    0.1517,
+    0.1223,
+    0.0475
+   ],
+   "gloss": 0.4,
+   "through": 0.2,
+   "base": 0.16,
+   "frond": false,
+   "bark": [
+    [
+     0.2664,
+     0.1301,
+     0.0844
+    ],
+    [
+     0.0648,
+     0.0331,
+     0.0232
+    ]
+   ],
+   "skin": 0,
+   "size": 441508,
+   "cover": [
+    0.257,
+    0.255,
+    0.339
+   ],
+   "for": [
+    "Cryptomeria *",
+    "Cunninghamia *",
+    "Chamaecyparis *",
+    "Sequoia *",
+    "Thuja *",
+    "Calocedrus *",
+    "Sciadopitys *",
+    "Fitzroya *"
+   ]
+  },
+  "cupressus-macrocarpa": {
+   "name": "Monterey cypress",
+   "latin": "Cupressus macrocarpa",
+   "kind": "tree",
+   "look": "cypress",
+   "h": 17,
+   "r": 7.0,
+   "sprays": 2700,
+   "leaf": [
+    0.0647,
+    0.1185,
+    0.0307
+   ],
+   "twig": [
+    0.1536,
+    0.0902,
+    0.0416
+   ],
+   "gloss": 0.4,
+   "through": 0.15,
+   "base": 0.14,
+   "frond": false,
+   "bark": [
+    [
+     0.3663,
+     0.305,
+     0.2542
+    ],
+    [
+     0.1095,
+     0.0823,
+     0.0648
+    ]
+   ],
+   "skin": 0,
+   "size": 495381,
+   "cover": [
+    0.419,
+    0.383,
+    0.17
+   ],
+   "for": [
+    "Cupressus lusitanica",
+    "Cupressus arizonica*",
+    "Cupressus *",
+    "Austrocedrus *",
+    "Widdringtonia *",
+    "Dacrydium *",
+    "Taxus *",
+    "Torreya *"
+   ]
+  },
+  "cupressus-sempervirens": {
+   "name": "Italian cypress",
+   "latin": "Cupressus sempervirens",
+   "kind": "tree",
+   "look": "cypress",
+   "h": 15,
+   "r": 1.25,
+   "sprays": 2700,
+   "leaf": [
+    0.0473,
+    0.0942,
+    0.0333
+   ],
+   "twig": [
+    0.1142,
+    0.0579,
+    0.0212
+   ],
+   "gloss": 0.4,
+   "through": 0.15,
+   "base": 0.03,
+   "frond": false,
+   "bark": [
+    [
+     0.227,
+     0.162,
+     0.1095
+    ],
+    [
+     0.0513,
+     0.0356,
+     0.0252
+    ]
+   ],
+   "skin": 0,
+   "size": 380685,
+   "cover": [
+    0.392,
+    0.357,
+    0.184
+   ],
+   "for": [
+    "Cupressus sempervirens*",
+    "Callitris *",
+    "Juniperus chinensis*"
+   ]
+  },
+  "delonix-regia": {
+   "name": "royal poinciana",
+   "latin": "Delonix regia",
+   "kind": "tree",
+   "look": "umbrella",
+   "h": 10,
+   "r": 8.0,
+   "sprays": 2300,
+   "leaf": [
+    0.1622,
+    0.3249,
+    0.0584
+   ],
+   "twig": [
+    0.175,
+    0.2345,
+    0.0908
+   ],
+   "gloss": 0.4,
+   "through": 0.5,
+   "base": 0.34,
+   "frond": false,
+   "bark": [
+    [
+     0.3916,
+     0.3564,
+     0.2918
+    ],
+    [
+     0.1329,
+     0.117,
+     0.0782
+    ]
+   ],
+   "skin": 1,
+   "size": 408968,
+   "cover": [
+    0.352,
+    0.4,
+    0.469
+   ],
+   "flower": [
+    0.4594,
+    0.0255,
+    0.0082
+   ],
+   "months": [
+    4.5,
+    8
+   ],
+   "for": [
+    "Butea *",
+    "Erythrina *",
+    "Peltophorum *",
+    "Caesalpinia *",
+    "Libidibia *",
+    "Brachystegia *",
+    "Julbernardia *",
+    "Isoberlinia *"
+   ]
+  },
+  "dicksonia-antarctica": {
+   "name": "tree fern",
+   "latin": "Dicksonia antarctica",
+   "kind": "tree",
+   "look": "palm",
+   "h": 5,
+   "r": 2.5,
+   "sprays": 260,
+   "leaf": [
+    0.1841,
+    0.2175,
+    0.0588
+   ],
+   "twig": [
+    0.2418,
+    0.2064,
+    0.0719
+   ],
+   "gloss": 0.4,
+   "through": 0.5,
+   "base": 0.6,
+   "frond": true,
+   "bark": [
+    [
+     0.107,
+     0.0685,
+     0.0395
+    ],
+    [
+     0.0252,
+     0.016,
+     0.0103
+    ]
+   ],
+   "skin": 0,
+   "size": 110419,
+   "cover": [
+    0.614,
+    0.556,
+    0.628
+   ],
+   "for": [
+    "Cyathea *",
+    "Dicksonia *",
+    "Sphaeropteris *",
+    "Alsophila *",
+    "Cibotium *"
+   ]
+  },
+  "eucalyptus-camaldulensis": {
+   "name": "river red gum",
+   "latin": "Eucalyptus camaldulensis",
+   "kind": "tree",
+   "look": "eucalyptus",
+   "h": 26,
+   "r": 8.0,
+   "sprays": 2500,
+   "leaf": [
+    0.1735,
+    0.2262,
+    0.0953
+   ],
+   "twig": [
+    0.2376,
+    0.1601,
+    0.0892
+   ],
+   "gloss": 0.45,
+   "through": 0.25,
+   "base": 0.32,
+   "frond": false,
+   "bark": [
+    [
+     0.6514,
+     0.5972,
+     0.4793
+    ],
+    [
+     0.2961,
+     0.2307,
+     0.15
+    ]
+   ],
+   "skin": 4,
+   "size": 342944,
+   "cover": [
+    0.329,
+    0.428,
+    0.184
+   ],
+   "for": [
+    "Eucalyptus globulus*",
+    "Eucalyptus viminalis",
+    "Eucalyptus *",
+    "Corymbia *",
+    "Angophora *",
+    "Melaleuca *",
+    "Grevillea *",
+    "Syncarpia *",
+    "Banksia *"
+   ]
+  },
+  "eucalyptus-globulus": {
+   "name": "blue gum",
+   "latin": "Eucalyptus globulus",
+   "kind": "tree",
+   "look": "eucalyptus",
+   "h": 38,
+   "r": 8.0,
+   "sprays": 2600,
+   "leaf": [
+    0.1269,
+    0.1896,
+    0.1028
+   ],
+   "twig": [
+    0.2268,
+    0.1539,
+    0.0926
+   ],
+   "gloss": 0.5,
+   "through": 0.22,
+   "base": 0.42,
+   "frond": false,
+   "bark": [
+    [
+     0.624,
+     0.5776,
+     0.4564
+    ],
+    [
+     0.2623,
+     0.2232,
+     0.162
+    ]
+   ],
+   "skin": 4,
+   "size": 352893,
+   "cover": [
+    0.379,
+    0.379,
+    0.185
+   ],
+   "for": [
+    "Eucalyptus regnans",
+    "Eucalyptus grandis",
+    "Eucalyptus saligna",
+    "Eucalyptus obliqua",
+    "Eucalyptus pilularis",
+    "Eucalyptus delegatensis",
+    "Eucalyptus diversicolor",
+    "Corymbia maculata",
+    "Corymbia citriodora"
+   ]
+  },
+  "eucalyptus-pauciflora": {
+   "name": "snow gum",
+   "latin": "Eucalyptus pauciflora",
+   "kind": "tree",
+   "look": "eucalyptus",
+   "h": 9,
+   "r": 4.6,
+   "sprays": 2100,
+   "leaf": [
+    0.1475,
+    0.2118,
+    0.0894
+   ],
+   "twig": [
+    0.2697,
+    0.1413,
+    0.0693
+   ],
+   "gloss": 0.5,
+   "through": 0.22,
+   "base": 0.22,
+   "frond": false,
+   "bark": [
+    [
+     0.7157,
+     0.6724,
+     0.552
+    ],
+    [
+     0.3515,
+     0.3231,
+     0.2384
+    ]
+   ],
+   "skin": 4,
+   "size": 292977,
+   "cover": [
+    0.371,
+    0.419,
+    0.295
+   ],
+   "for": [
+    "Eucalyptus socialis",
+    "Eucalyptus dumosa",
+    "Eucalyptus gracilis",
+    "Eucalyptus oleosa",
+    "Eucalyptus coccifera",
+    "Eucalyptus gunnii*",
+    "Eucalyptus incrassata",
+    "Eucalyptus albens"
+   ]
+  },
+  "fagus-sylvatica": {
+   "name": "European beech",
+   "latin": "Fagus sylvatica",
+   "kind": "tree",
+   "look": "oak",
+   "h": 25,
+   "r": 7.4,
+   "sprays": 2800,
+   "leaf": [
+    0.0803,
+    0.1697,
+    0.0383
+   ],
+   "twig": [
+    0.1188,
+    0.0834,
+    0.0508
+   ],
+   "gloss": 0.4,
+   "through": 0.5,
+   "base": 0.14,
+   "frond": false,
+   "bark": [
+    [
+     0.3968,
+     0.3813,
+     0.3325
+    ],
+    [
+     0.159,
+     0.15,
+     0.1274
+    ]
+   ],
+   "skin": 1,
+   "size": 313509,
+   "cover": [
+    0.431,
+    0.402,
+    0.601
+   ],
+   "autumn": [
+    [
+     0.4621,
+     0.1946,
+     0.0296
+    ],
+    [
+     0.3712,
+     0.1144,
+     0.0232
+    ],
+    [
+     0.5711,
+     0.3231,
+     0.0452
+    ]
+   ],
+   "for": [
+    "Fagus *",
+    "Nothofagus dombeyi",
+    "Nothofagus *",
+    "Fuscospora *",
+    "Lophozonia *"
+   ]
+  },
+  "ficus-microcarpa": {
+   "name": "Indian laurel",
+   "latin": "Ficus microcarpa",
+   "kind": "tree",
+   "look": "oak",
+   "h": 15,
+   "r": 8.2,
+   "sprays": 2800,
+   "leaf": [
+    0.064,
+    0.1433,
+    0.0262
+   ],
+   "twig": [
+    0.1603,
+    0.1568,
+    0.1025
+   ],
+   "gloss": 0.65,
+   "through": 0.3,
+   "base": 0.18,
+   "frond": false,
+   "bark": [
+    [
+     0.3515,
+     0.3231,
+     0.2623
+    ],
+    [
+     0.1095,
+     0.0976,
+     0.0742
+    ]
+   ],
+   "skin": 1,
+   "size": 327166,
+   "cover": [
+    0.445,
+    0.426,
+    0.577
+   ],
+   "for": [
+    "Ficus benjamina",
+    "Ficus altissima",
+    "Ficus benghalensis",
+    "Ficus *",
+    "Lophostemon *",
+    "Artocarpus *",
+    "Calophyllum *",
+    "Garcinia *",
+    "Mimusops *",
+    "Manilkara *",
+    "Minquartia *"
+   ]
+  },
+  "ficus-religiosa": {
+   "name": "sacred fig",
+   "latin": "Ficus religiosa",
+   "kind": "tree",
+   "look": "tropical",
+   "h": 20,
+   "r": 8.6,
+   "sprays": 2600,
+   "leaf": [
+    0.1297,
+    0.2545,
+    0.0448
+   ],
+   "twig": [
+    0.1594,
+    0.2162,
+    0.0801
+   ],
+   "gloss": 0.5,
+   "through": 0.5,
+   "base": 0.2,
+   "frond": false,
+   "bark": [
+    [
+     0.3763,
+     0.3372,
+     0.2582
+    ],
+    [
+     0.1195,
+     0.1022,
+     0.0704
+    ]
+   ],
+   "skin": 1,
+   "size": 323275,
+   "cover": [
+    0.372,
+    0.438,
+    0.316
+   ],
+   "for": [
+    "Ficus rumphii"
+   ]
+  },
+  "fraxinus-excelsior": {
+   "name": "ash",
+   "latin": "Fraxinus excelsior",
+   "kind": "tree",
+   "look": "oak",
+   "h": 22,
+   "r": 6.4,
+   "sprays": 2500,
+   "leaf": [
+    0.0914,
+    0.181,
+    0.0387
+   ],
+   "twig": [
+    0.1171,
+    0.1598,
+    0.0665
+   ],
+   "gloss": 0.4,
+   "through": 0.5,
+   "base": 0.22,
+   "frond": false,
+   "bark": [
+    [
+     0.3515,
+     0.3231,
+     0.2542
+    ],
+    [
+     0.0685,
+     0.0595,
+     0.0409
+    ]
+   ],
+   "skin": 0,
+   "size": 362074,
+   "cover": [
+    0.408,
+    0.373,
+    0.352
+   ],
+   "autumn": [
+    [
+     0.552,
+     0.3916,
+     0.0423
+    ],
+    [
+     0.3968,
+     0.2747,
+     0.0356
+    ]
+   ],
+   "for": [
+    "Fraxinus angustifolia*",
+    "Fraxinus *",
+    "Sorbus aucuparia",
+    "Rhus *",
+    "Phellodendron *"
+   ]
+  },
+  "fraxinus-pennsylvanica": {
+   "name": "green ash",
+   "latin": "Fraxinus pennsylvanica",
+   "kind": "tree",
+   "look": "oak",
+   "h": 19,
+   "r": 6.2,
+   "sprays": 2400,
+   "leaf": [
+    0.0817,
+    0.1698,
+    0.0352
+   ],
+   "twig": [
+    0.1299,
+    0.1557,
+    0.0726
+   ],
+   "gloss": 0.4,
+   "through": 0.5,
+   "base": 0.2,
+   "frond": false,
+   "bark": [
+    [
+     0.2874,
+     0.2542,
+     0.1912
+    ],
+    [
+     0.0595,
+     0.0497,
+     0.0343
+    ]
+   ],
+   "skin": 0,
+   "size": 303633,
+   "cover": [
+    0.465,
+    0.424,
+    0.416
+   ],
+   "autumn": [
+    [
+     0.6308,
+     0.4233,
+     0.0356
+    ],
+    [
+     0.5395,
+     0.3231,
+     0.0273
+    ]
+   ],
+   "for": [
+    "Fraxinus americana",
+    "Fraxinus uhdei",
+    "Fraxinus velutina",
+    "Fraxinus latifolia",
+    "Fraxinus nigra",
+    "Carya *",
+    "Juglans *",
+    "Pterocarya *",
+    "Styphnolobium *",
+    "Cedrela *",
+    "Toona *",
+    "Ailanthus *"
+   ]
+  },
+  "ginkgo-biloba": {
+   "name": "ginkgo",
+   "latin": "Ginkgo biloba",
+   "kind": "tree",
+   "look": "cottonwood",
+   "h": 18,
+   "r": 4.4,
+   "sprays": 2500,
+   "leaf": [
+    0.1851,
+    0.2947,
+    0.0484
+   ],
+   "twig": [
+    0.1819,
+    0.1928,
+    0.0716
+   ],
+   "gloss": 0.4,
+   "through": 0.5,
+   "base": 0.18,
+   "frond": false,
+   "bark": [
+    [
+     0.305,
+     0.2623,
+     0.1878
+    ],
+    [
+     0.0704,
+     0.0561,
+     0.0356
+    ]
+   ],
+   "skin": 0,
+   "size": 317629,
+   "cover": [
+    0.353,
+    0.38,
+    0.299
+   ],
+   "autumn": [
+    [
+     0.7454,
+     0.4851,
+     0.0252
+    ],
+    [
+     0.7157,
+     0.4233,
+     0.0176
+    ]
+   ],
+   "for": []
+  },
+  "gleditsia-triacanthos": {
+   "name": "honey locust",
+   "latin": "Gleditsia triacanthos",
+   "kind": "tree",
+   "look": "oak",
+   "h": 17,
+   "r": 5.8,
+   "sprays": 2300,
+   "leaf": [
+    0.179,
+    0.3065,
+    0.049
+   ],
+   "twig": [
+    0.1554,
+    0.2299,
+    0.0476
+   ],
+   "gloss": 0.4,
+   "through": 0.6,
+   "base": 0.24,
+   "frond": false,
+   "bark": [
+    [
+     0.2051,
+     0.1779,
+     0.1441
+    ],
+    [
+     0.0395,
+     0.0319,
+     0.0242
+    ]
+   ],
+   "skin": 0,
+   "size": 442975,
+   "cover": [
+    0.417,
+    0.439,
+    0.315
+   ],
+   "autumn": [
+    [
+     0.6939,
+     0.4678,
+     0.0395
+    ],
+    [
+     0.624,
+     0.3813,
+     0.0252
+    ]
+   ],
+   "for": [
+    "Gleditsia *",
+    "Styphnolobium japonicum",
+    "Sophora *",
+    "Koelreuteria *",
+    "Albizia julibrissin"
+   ]
+  },
+  "handroanthus-heptaphyllus": {
+   "name": "pink trumpet tree",
+   "latin": "Handroanthus heptaphyllus",
+   "kind": "tree",
+   "look": "tropical",
+   "h": 15,
+   "r": 5.4,
+   "sprays": 2300,
+   "leaf": [
+    0.1015,
+    0.1947,
+    0.0374
+   ],
+   "twig": [
+    0.1424,
+    0.1375,
+    0.0669
+   ],
+   "gloss": 0.4,
+   "through": 0.5,
+   "base": 0.26,
+   "frond": false,
+   "bark": [
+    [
+     0.2623,
+     0.2232,
+     0.1683
+    ],
+    [
+     0.0545,
+     0.0423,
+     0.0296
+    ]
+   ],
+   "skin": 0,
+   "size": 294733,
+   "cover": [
+    0.433,
+    0.521,
+    0.379
+   ],
+   "flower": [
+    0.3562,
+    0.0847,
+    0.2324
+   ],
+   "months": [
+    1.5,
+    3.5
+   ],
+   "for": [
+    "Handroanthus *",
+    "Tabebuia *",
+    "Lagerstroemia *",
+    "Pleroma *",
+    "Bauhinia *",
+    "Tecomella *",
+    "Cassia *"
+   ]
+  },
+  "jacaranda-mimosifolia": {
+   "name": "jacaranda",
+   "latin": "Jacaranda mimosifolia",
+   "kind": "tree",
+   "look": "oak",
+   "h": 12,
+   "r": 6.5,
+   "sprays": 2200,
+   "leaf": [
+    0.1162,
+    0.2543,
+    0.0482
+   ],
+   "twig": [
+    0.1232,
+    0.1641,
+    0.0616
+   ],
+   "gloss": 0.4,
+   "through": 0.5,
+   "base": 0.24,
+   "frond": false,
+   "bark": [
+    [
+     0.2582,
+     0.2159,
+     0.1746
+    ],
+    [
+     0.0612,
+     0.0467,
+     0.0356
+    ]
+   ],
+   "skin": 0,
+   "size": 402630,
+   "cover": [
+    0.562,
+    0.46,
+    0.473
+   ],
+   "flower": [
+    0.1806,
+    0.134,
+    0.3809
+   ],
+   "months": [
+    4.2,
+    6.2
+   ],
+   "for": [
+    "Jacaranda *"
+   ]
+  },
+  "juniperus-osteosperma": {
+   "name": "Utah juniper",
+   "latin": "Juniperus osteosperma",
+   "kind": "tree",
+   "look": "juniper",
+   "h": 5,
+   "r": 2.5,
+   "sprays": 2300,
+   "leaf": [
+    0.1228,
+    0.1571,
+    0.0492
+   ],
+   "twig": [
+    0.1644,
+    0.0951,
+    0.0469
+   ],
+   "gloss": 0.4,
+   "through": 0.15,
+   "base": 0.08,
+   "frond": false,
+   "bark": [
+    [
+     0.3663,
+     0.305,
+     0.2307
+    ],
+    [
+     0.0976,
+     0.0685,
+     0.0452
+    ]
+   ],
+   "skin": 0,
+   "size": 398368,
+   "cover": [
+    0.571,
+    0.53,
+    0.222
+   ],
+   "for": [
+    "Juniperus monosperma",
+    "Juniperus occidentalis",
+    "Juniperus ashei",
+    "Juniperus pinchotii",
+    "Juniperus deppeana",
+    "Juniperus excelsa",
+    "Juniperus californica",
+    "Juniperus phoenicea",
+    "Juniperus turbinata",
+    "Juniperus thurifera",
+    "Juniperus oxycedrus",
+    "Pinus edulis",
+    "Pinus monophylla",
+    "Pinus cembroides"
+   ]
+  },
+  "juniperus-virginiana": {
+   "name": "eastern redcedar",
+   "latin": "Juniperus virginiana",
+   "kind": "tree",
+   "look": "juniper",
+   "h": 9,
+   "r": 2.3,
+   "sprays": 2600,
+   "leaf": [
+    0.0684,
+    0.1131,
+    0.0385
+   ],
+   "twig": [
+    0.1321,
+    0.0714,
+    0.0319
+   ],
+   "gloss": 0.4,
+   "through": 0.15,
+   "base": 0.04,
+   "frond": false,
+   "bark": [
+    [
+     0.2918,
+     0.2159,
+     0.1529
+    ],
+    [
+     0.0685,
+     0.0452,
+     0.0307
+    ]
+   ],
+   "skin": 0,
+   "size": 387698,
+   "cover": [
+    0.444,
+    0.449,
+    0.197
+   ],
+   "for": [
+    "Juniperus scopulorum",
+    "Juniperus *",
+    "Thuja occidentalis",
+    "Platycladus *"
+   ]
+  },
+  "larix-decidua": {
+   "name": "European larch",
+   "latin": "Larix decidua",
+   "kind": "tree",
+   "look": "spruce",
+   "h": 26,
+   "r": 3.6,
+   "sprays": 2419,
+   "leaf": [
+    0.185,
+    0.2784,
+    0.0692
+   ],
+   "twig": [
+    0.2965,
+    0.229,
+    0.0956
+   ],
+   "gloss": 0.4,
+   "through": 0.55,
+   "base": 0.12,
+   "frond": false,
+   "bark": [
+    [
+     0.2623,
+     0.1746,
+     0.1221
+    ],
+    [
+     0.0578,
+     0.0343,
+     0.0222
+    ]
+   ],
+   "skin": 0,
+   "size": 444317,
+   "cover": [
+    0.166,
+    0.243,
+    0.2
+   ],
+   "autumn": [
+    [
+     0.5841,
+     0.3005,
+     0.0284
+    ],
+    [
+     0.5841,
+     0.2542,
+     0.0212
+    ],
+    [
+     0.6514,
+     0.3813,
+     0.0513
+    ]
+   ],
+   "for": [
+    "Larix *",
+    "Pseudolarix *"
+   ]
+  },
+  "liriodendron-tulipifera": {
+   "name": "tulip tree",
+   "latin": "Liriodendron tulipifera",
+   "kind": "tree",
+   "look": "oak",
+   "h": 28,
+   "r": 5.8,
+   "sprays": 2700,
+   "leaf": [
+    0.1317,
+    0.2384,
+    0.0405
+   ],
+   "twig": [
+    0.1334,
+    0.1535,
+    0.0457
+   ],
+   "gloss": 0.4,
+   "through": 0.5,
+   "base": 0.24,
+   "frond": false,
+   "bark": [
+    [
+     0.3005,
+     0.2664,
+     0.2086
+    ],
+    [
+     0.0685,
+     0.0578,
+     0.0395
+    ]
+   ],
+   "skin": 0,
+   "size": 314676,
+   "cover": [
+    0.389,
+    0.372,
+    0.353
+   ],
+   "autumn": [
+    [
+     0.6445,
+     0.4072,
+     0.0331
+    ],
+    [
+     0.5271,
+     0.2918,
+     0.0242
+    ]
+   ],
+   "for": [
+    "Liriodendron *",
+    "Magnolia acuminata",
+    "Magnolia obovata",
+    "Nyssa *"
+   ]
+  },
+  "magnolia-grandiflora": {
+   "name": "southern magnolia",
+   "latin": "Magnolia grandiflora",
+   "kind": "tree",
+   "look": "oak",
+   "h": 17,
+   "r": 5.0,
+   "sprays": 2400,
+   "leaf": [
+    0.0569,
+    0.119,
+    0.0316
+   ],
+   "twig": [
+    0.1491,
+    0.1191,
+    0.0547
+   ],
+   "gloss": 0.75,
+   "through": 0.15,
+   "base": 0.08,
+   "frond": false,
+   "bark": [
+    [
+     0.2747,
+     0.2582,
+     0.2232
+    ],
+    [
+     0.0908,
+     0.0844,
+     0.0704
+    ]
+   ],
+   "skin": 1,
+   "size": 272785,
+   "cover": [
+    0.386,
+    0.375,
+    0.577
+   ],
+   "flower": [
+    0.7639,
+    0.7304,
+    0.6043
+   ],
+   "months": [
+    5,
+    7.5
+   ],
+   "for": [
+    "Magnolia *",
+    "Michelia *"
+   ]
+  },
+  "mangifera-indica": {
+   "name": "mango",
+   "latin": "Mangifera indica",
+   "kind": "tree",
+   "look": "tropical",
+   "h": 16,
+   "r": 7.4,
+   "sprays": 2700,
+   "leaf": [
+    0.0527,
+    0.1311,
+    0.0269
+   ],
+   "twig": [
+    0.1247,
+    0.1223,
+    0.0383
+   ],
+   "gloss": 0.6,
+   "through": 0.3,
+   "base": 0.14,
+   "frond": false,
+   "bark": [
+    [
+     0.2051,
+     0.1714,
+     0.1248
+    ],
+    [
+     0.0423,
+     0.0331,
+     0.0232
+    ]
+   ],
+   "skin": 0,
+   "size": 316221,
+   "cover": [
+    0.401,
+    0.414,
+    0.56
+   ],
+   "for": [
+    "Mangifera *",
+    "Litchi *",
+    "Dimocarpus *",
+    "Syzygium *",
+    "Pometia *",
+    "Madhuca *",
+    "Mesua *",
+    "Vateria *",
+    "Anacardium *",
+    "Vitellaria *",
+    "Durio *",
+    "Dipteryx *",
+    "Virola *",
+    "Caryocar *"
+   ]
+  },
+  "olea-europaea": {
+   "name": "olive",
+   "latin": "Olea europaea",
+   "kind": "tree",
+   "look": "olive",
+   "h": 6.5,
+   "r": 3.0,
+   "sprays": 2000,
+   "leaf": [
+    0.1777,
+    0.22,
+    0.1199
+   ],
+   "twig": [
+    0.215,
+    0.2001,
+    0.1323
+   ],
+   "gloss": 0.45,
+   "through": 0.2,
+   "base": 0.2,
+   "frond": false,
+   "bark": [
+    [
+     0.2747,
+     0.2462,
+     0.1845
+    ],
+    [
+     0.0685,
+     0.0578,
+     0.0423
+    ]
+   ],
+   "skin": 0,
+   "size": 294028,
+   "cover": [
+    0.352,
+    0.387,
+    0.547
+   ],
+   "for": [
+    "Olea *",
+    "Elaeagnus *",
+    "Phillyrea *",
+    "Ziziphus *",
+    "Argania *",
+    "Polylepis *",
+    "Buxus *"
+   ]
+  },
+  "phoenix-canariensis": {
+   "name": "Canary Island date palm",
+   "latin": "Phoenix canariensis",
+   "kind": "tree",
+   "look": "palm",
+   "h": 12,
+   "r": 4.6,
+   "sprays": 840,
+   "leaf": [
+    0.1613,
+    0.1765,
+    0.0513
+   ],
+   "twig": [
+    0.2493,
+    0.2181,
+    0.0735
+   ],
+   "gloss": 0.4,
+   "through": 0.5,
+   "base": 0.66,
+   "frond": true,
+   "bark": [
+    [
+     0.2623,
+     0.1946,
+     0.1221
+    ],
+    [
+     0.0612,
+     0.0423,
+     0.0252
+    ]
+   ],
+   "skin": 2,
+   "size": 189168,
+   "cover": [
+    0.422,
+    0.338,
+    0.628
+   ],
+   "for": [
+    "Phoenix canariensis*"
+   ]
+  },
+  "phoenix-dactylifera": {
+   "name": "date palm",
+   "latin": "Phoenix dactylifera",
+   "kind": "tree",
+   "look": "palm",
+   "h": 14,
+   "r": 3.6,
+   "sprays": 520,
+   "leaf": [
+    0.1973,
+    0.1932,
+    0.0976
+   ],
+   "twig": [
+    0.2481,
+    0.2168,
+    0.0735
+   ],
+   "gloss": 0.4,
+   "through": 0.5,
+   "base": 0.74,
+   "frond": true,
+   "bark": [
+    [
+     0.2623,
+     0.1946,
+     0.1221
+    ],
+    [
+     0.0612,
+     0.0423,
+     0.0252
+    ]
+   ],
+   "skin": 2,
+   "size": 163572,
+   "cover": [
+    0.361,
+    0.326,
+    0.628
+   ],
+   "for": [
+    "Phoenix sylvestris",
+    "Phoenix *",
+    "Butia *",
+    "Jubaea *"
+   ]
+  },
+  "picea-abies": {
+   "name": "Norway spruce",
+   "latin": "Picea abies",
+   "kind": "tree",
+   "look": "spruce",
+   "h": 28,
+   "r": 3.9,
+   "sprays": 2800,
+   "leaf": [
+    0.0432,
+    0.0839,
+    0.0271
+   ],
+   "twig": [
+    0.1044,
+    0.0598,
+    0.0214
+   ],
+   "gloss": 0.4,
+   "through": 0.2,
+   "base": 0.05,
+   "frond": false,
+   "bark": [
+    [
+     0.2051,
+     0.1301,
+     0.0865
+    ],
+    [
+     0.0437,
+     0.0252,
+     0.016
+    ]
+   ],
+   "skin": 0,
+   "size": 516356,
+   "cover": [
+    0.303,
+    0.316,
+    0.298
+   ],
+   "for": [
+    "Picea orientalis",
+    "Picea obovata",
+    "Picea omorika",
+    "Picea sitchensis",
+    "Picea rubens",
+    "Picea *"
+   ]
+  },
+  "picea-glauca": {
+   "name": "white spruce",
+   "latin": "Picea glauca",
+   "kind": "tree",
+   "look": "spruce",
+   "h": 20,
+   "r": 2.5,
+   "sprays": 2731,
+   "leaf": [
+    0.0698,
+    0.1113,
+    0.0555
+   ],
+   "twig": [
+    0.1457,
+    0.115,
+    0.0629
+   ],
+   "gloss": 0.4,
+   "through": 0.2,
+   "base": 0.04,
+   "frond": false,
+   "bark": [
+    [
+     0.2542,
+     0.2122,
+     0.1683
+    ],
+    [
+     0.0578,
+     0.0437,
+     0.0319
+    ]
+   ],
+   "skin": 0,
+   "size": 517291,
+   "cover": [
+    0.338,
+    0.323,
+    0.298
+   ],
+   "for": [
+    "Picea mariana",
+    "Picea engelmannii*",
+    "Picea schrenkiana*",
+    "Abies lasiocarpa*",
+    "Abies sibirica"
+   ]
+  },
+  "picea-pungens": {
+   "name": "Colorado blue spruce",
+   "latin": "Picea pungens",
+   "kind": "tree",
+   "look": "spruce",
+   "h": 18,
+   "r": 3.4,
+   "sprays": 2800,
+   "leaf": [
+    0.1394,
+    0.2096,
+    0.1933
+   ],
+   "twig": [
+    0.2051,
+    0.1473,
+    0.078
+   ],
+   "gloss": 0.4,
+   "through": 0.15,
+   "base": 0.02,
+   "frond": false,
+   "bark": [
+    [
+     0.2346,
+     0.1946,
+     0.1559
+    ],
+    [
+     0.0513,
+     0.0382,
+     0.0284
+    ]
+   ],
+   "skin": 0,
+   "size": 522009,
+   "cover": [
+    0.355,
+    0.333,
+    0.299
+   ],
+   "for": [
+    "Abies concolor",
+    "Picea pungens*"
+   ]
+  },
+  "pinus-contorta": {
+   "name": "lodgepole pine",
+   "latin": "Pinus contorta",
+   "kind": "tree",
+   "look": "pine",
+   "h": 20,
+   "r": 1.9,
+   "sprays": 1900,
+   "leaf": [
+    0.0658,
+    0.12,
+    0.0346
+   ],
+   "twig": [
+    0.2157,
+    0.133,
+    0.0626
+   ],
+   "gloss": 0.4,
+   "through": 0.2,
+   "base": 0.3,
+   "frond": false,
+   "bark": [
+    [
+     0.3278,
+     0.2195,
+     0.1384
+    ],
+    [
+     0.0742,
+     0.0497,
+     0.0331
+    ]
+   ],
+   "skin": 0,
+   "size": 366167,
+   "cover": [
+    0.26,
+    0.238,
+    0.251
+   ],
+   "for": [
+    "Pinus contorta*",
+    "Pinus clausa",
+    "Pinus attenuata"
+   ]
+  },
+  "pinus-halepensis": {
+   "name": "Aleppo pine",
+   "latin": "Pinus halepensis",
+   "kind": "tree",
+   "look": "pine",
+   "h": 15,
+   "r": 5.2,
+   "sprays": 2400,
+   "leaf": [
+    0.134,
+    0.2159,
+    0.0515
+   ],
+   "twig": [
+    0.2315,
+    0.1908,
+    0.115
+   ],
+   "gloss": 0.4,
+   "through": 0.25,
+   "base": 0.28,
+   "frond": false,
+   "bark": [
+    [
+     0.3231,
+     0.2623,
+     0.2016
+    ],
+    [
+     0.0887,
+     0.0612,
+     0.0423
+    ]
+   ],
+   "skin": 0,
+   "size": 441427,
+   "cover": [
+    0.343,
+    0.339,
+    0.18
+   ],
+   "for": [
+    "Pinus brutia*",
+    "Pinus pinaster",
+    "Pinus radiata",
+    "Pinus canariensis",
+    "Pinus sabiniana",
+    "Pinus roxburghii"
+   ]
+  },
+  "pinus-pinea": {
+   "name": "stone pine",
+   "latin": "Pinus pinea",
+   "kind": "tree",
+   "look": "umbrella",
+   "h": 17,
+   "r": 6.6,
+   "sprays": 2500,
+   "leaf": [
+    0.083,
+    0.1542,
+    0.0382
+   ],
+   "twig": [
+    0.2197,
+    0.1395,
+    0.0707
+   ],
+   "gloss": 0.4,
+   "through": 0.2,
+   "base": 0.68,
+   "frond": false,
+   "bark": [
+    [
+     0.3515,
+     0.1946,
+     0.117
+    ],
+    [
+     0.0762,
+     0.0423,
+     0.0262
+    ]
+   ],
+   "skin": 2,
+   "size": 441417,
+   "cover": [
+    0.363,
+    0.355,
+    0.214
+   ],
+   "for": [
+    "Pinus pinea*",
+    "Pinus nigra pallasiana",
+    "Pinus heldreichii"
+   ]
+  },
+  "pinus-ponderosa": {
+   "name": "ponderosa pine",
+   "latin": "Pinus ponderosa",
+   "kind": "tree",
+   "look": "pine",
+   "h": 30,
+   "r": 4.6,
+   "sprays": 2000,
+   "leaf": [
+    0.0946,
+    0.1558,
+    0.0458
+   ],
+   "twig": [
+    0.2718,
+    0.1282,
+    0.0457
+   ],
+   "gloss": 0.4,
+   "through": 0.2,
+   "base": 0.34,
+   "frond": false,
+   "bark": [
+    [
+     0.5271,
+     0.2542,
+     0.107
+    ],
+    [
+     0.0742,
+     0.0356,
+     0.0203
+    ]
+   ],
+   "skin": 2,
+   "size": 382660,
+   "cover": [
+    0.291,
+    0.237,
+    0.164
+   ],
+   "for": [
+    "Pinus jeffreyi",
+    "Pinus nigra*",
+    "Pinus taeda",
+    "Pinus palustris",
+    "Pinus elliottii*",
+    "Pinus massoniana",
+    "Pinus kesiya*",
+    "Pinus merkusii",
+    "Pinus caribaea*",
+    "Pinus oocarpa",
+    "Pinus *"
+   ]
+  },
+  "pinus-rigida": {
+   "name": "pitch pine",
+   "latin": "Pinus rigida",
+   "kind": "tree",
+   "look": "pine",
+   "h": 16,
+   "r": 3.3,
+   "sprays": 2000,
+   "leaf": [
+    0.0623,
+    0.1032,
+    0.0314
+   ],
+   "twig": [
+    0.1678,
+    0.11,
+    0.0542
+   ],
+   "gloss": 0.4,
+   "through": 0.2,
+   "base": 0.3,
+   "frond": false,
+   "bark": [
+    [
+     0.1845,
+     0.1413,
+     0.107
+    ],
+    [
+     0.0296,
+     0.0212,
+     0.016
+    ]
+   ],
+   "skin": 0,
+   "size": 410920,
+   "cover": [
+    0.34,
+    0.371,
+    0.214
+   ],
+   "for": [
+    "Pinus serotina",
+    "Pinus pungens",
+    "Pinus echinata",
+    "Pinus virginiana"
+   ]
+  },
+  "pinus-strobus": {
+   "name": "eastern white pine",
+   "latin": "Pinus strobus",
+   "kind": "tree",
+   "look": "pine",
+   "h": 30,
+   "r": 5.0,
+   "sprays": 2300,
+   "leaf": [
+    0.0916,
+    0.1725,
+    0.0824
+   ],
+   "twig": [
+    0.1772,
+    0.1445,
+    0.0888
+   ],
+   "gloss": 0.4,
+   "through": 0.25,
+   "base": 0.24,
+   "frond": false,
+   "bark": [
+    [
+     0.2051,
+     0.1812,
+     0.1441
+    ],
+    [
+     0.0395,
+     0.0331,
+     0.0252
+    ]
+   ],
+   "skin": 0,
+   "size": 412642,
+   "cover": [
+    0.271,
+    0.311,
+    0.162
+   ],
+   "for": [
+    "Pinus wallichiana",
+    "Pinus monticola",
+    "Pinus lambertiana",
+    "Pinus koraiensis",
+    "Pinus armandii",
+    "Pinus cembra*",
+    "Pinus sibirica",
+    "Pinus parviflora",
+    "Pinus flexilis",
+    "Pinus albicaulis"
+   ]
+  },
+  "pinus-sylvestris": {
+   "name": "Scots pine",
+   "latin": "Pinus sylvestris",
+   "kind": "tree",
+   "look": "pine",
+   "h": 22,
+   "r": 4.0,
+   "sprays": 1900,
+   "leaf": [
+    0.0664,
+    0.1215,
+    0.0612
+   ],
+   "twig": [
+    0.208,
+    0.1073,
+    0.0483
+   ],
+   "gloss": 0.4,
+   "through": 0.2,
+   "base": 0.42,
+   "frond": false,
+   "bark": [
+    [
+     0.4793,
+     0.1651,
+     0.0685
+    ],
+    [
+     0.1022,
+     0.0423,
+     0.0232
+    ]
+   ],
+   "skin": 0,
+   "size": 371905,
+   "cover": [
+    0.305,
+    0.261,
+    0.219
+   ],
+   "for": [
+    "Pinus densiflora",
+    "Pinus resinosa",
+    "Pinus thunbergii",
+    "Pinus tabuliformis",
+    "Pinus mugo*",
+    "Pinus uncinata",
+    "Pinus banksiana",
+    "Pinus luchuensis"
+   ]
+  },
+  "platanus-hispanica": {
+   "name": "London plane",
+   "latin": "Platanus x hispanica",
+   "kind": "tree",
+   "look": "cottonwood",
+   "h": 24,
+   "r": 8.0,
+   "sprays": 2700,
+   "leaf": [
+    0.1119,
+    0.2077,
+    0.035
+   ],
+   "twig": [
+    0.1547,
+    0.1533,
+    0.0689
+   ],
+   "gloss": 0.4,
+   "through": 0.5,
+   "base": 0.22,
+   "frond": false,
+   "bark": [
+    [
+     0.552,
+     0.4969,
+     0.3231
+    ],
+    [
+     0.1746,
+     0.1413,
+     0.0782
+    ]
+   ],
+   "skin": 4,
+   "size": 292089,
+   "cover": [
+    0.436,
+    0.432,
+    0.396
+   ],
+   "autumn": [
+    [
+     0.305,
+     0.1221,
+     0.0284
+    ],
+    [
+     0.2122,
+     0.0844,
+     0.0296
+    ],
+    [
+     0.3813,
+     0.1946,
+     0.0356
+    ],
+    [
+     0.4851,
+     0.2747,
+     0.0356
+    ]
+   ],
+   "for": [
+    "Platanus *",
+    "Liquidambar *"
+   ]
+  },
+  "populus-alba": {
+   "name": "white poplar",
+   "latin": "Populus alba",
+   "kind": "tree",
+   "look": "cottonwood",
+   "h": 20,
+   "r": 6.2,
+   "sprays": 2700,
+   "leaf": [
+    0.1901,
+    0.2651,
+    0.124
+   ],
+   "twig": [
+    0.2315,
+    0.244,
+    0.1611
+   ],
+   "gloss": 0.4,
+   "through": 0.5,
+   "base": 0.2,
+   "frond": false,
+   "bark": [
+    [
+     0.5841,
+     0.5647,
+     0.4793
+    ],
+    [
+     0.0685,
+     0.0612,
+     0.0452
+    ]
+   ],
+   "skin": 1,
+   "size": 386398,
+   "cover": [
+    0.39,
+    0.319,
+    0.237
+   ],
+   "autumn": [
+    [
+     0.6308,
+     0.4233,
+     0.0356
+    ],
+    [
+     0.5395,
+     0.3231,
+     0.0273
+    ]
+   ],
+   "for": [
+    "Populus x canescens",
+    "Populus tomentosa"
+   ]
+  },
+  "populus-angustifolia": {
+   "name": "narrowleaf cottonwood",
+   "latin": "Populus angustifolia",
+   "kind": "tree",
+   "look": "cottonwood",
+   "h": 15,
+   "r": 2.9,
+   "sprays": 2400,
+   "leaf": [
+    0.1308,
+    0.2329,
+    0.0456
+   ],
+   "twig": [
+    0.2169,
+    0.2136,
+    0.0897
+   ],
+   "gloss": 0.4,
+   "through": 0.5,
+   "base": 0.16,
+   "frond": false,
+   "bark": [
+    [
+     0.3325,
+     0.305,
+     0.2307
+    ],
+    [
+     0.0685,
+     0.0595,
+     0.0423
+    ]
+   ],
+   "skin": 0,
+   "size": 321156,
+   "cover": [
+    0.391,
+    0.412,
+    0.566
+   ],
+   "autumn": [
+    [
+     0.6867,
+     0.3968,
+     0.0252
+    ],
+    [
+     0.624,
+     0.3231,
+     0.0176
+    ],
+    [
+     0.7157,
+     0.4621,
+     0.0578
+    ]
+   ],
+   "for": [
+    "Populus laurifolia",
+    "Populus balsamifera*"
+   ]
+  },
+  "populus-deltoides": {
+   "name": "eastern cottonwood",
+   "latin": "Populus deltoides",
+   "kind": "tree",
+   "look": "cottonwood",
+   "h": 24,
+   "r": 7.6,
+   "sprays": 2700,
+   "leaf": [
+    0.1115,
+    0.2221,
+    0.0396
+   ],
+   "twig": [
+    0.1547,
+    0.1756,
+    0.062
+   ],
+   "gloss": 0.4,
+   "through": 0.5,
+   "base": 0.2,
+   "frond": false,
+   "bark": [
+    [
+     0.2747,
+     0.2462,
+     0.1946
+    ],
+    [
+     0.0497,
+     0.0423,
+     0.0319
+    ]
+   ],
+   "skin": 0,
+   "size": 323740,
+   "cover": [
+    0.356,
+    0.314,
+    0.32
+   ],
+   "autumn": [
+    [
+     0.6514,
+     0.3968,
+     0.0273
+    ],
+    [
+     0.5271,
+     0.2747,
+     0.0212
+    ]
+   ],
+   "for": [
+    "Populus fremontii*",
+    "Populus nigra",
+    "Populus trichocarpa*",
+    "Populus angustifolia",
+    "Populus euphratica",
+    "Populus x canadensis",
+    "Populus *"
+   ]
+  },
+  "populus-nigra-italica": {
+   "name": "Lombardy poplar",
+   "latin": "Populus nigra 'Italica'",
+   "kind": "tree",
+   "look": "cypress",
+   "h": 25,
+   "r": 2.0,
+   "sprays": 2800,
+   "leaf": [
+    0.0835,
+    0.1793,
+    0.0346
+   ],
+   "twig": [
+    0.1597,
+    0.1603,
+    0.0671
+   ],
+   "gloss": 0.4,
+   "through": 0.5,
+   "base": 0.05,
+   "frond": false,
+   "bark": [
+    [
+     0.2747,
+     0.2462,
+     0.1946
+    ],
+    [
+     0.0497,
+     0.0423,
+     0.0319
+    ]
+   ],
+   "skin": 0,
+   "size": 326676,
+   "cover": [
+    0.357,
+    0.317,
+    0.325
+   ],
+   "autumn": [
+    [
+     0.6308,
+     0.4233,
+     0.0356
+    ],
+    [
+     0.5395,
+     0.3231,
+     0.0273
+    ]
+   ],
+   "for": [
+    "Populus simonii*",
+    "Populus afghanica*",
+    "Populus alba 'Pyramidalis'"
+   ]
+  },
+  "populus-tremuloides": {
+   "name": "quaking aspen",
+   "latin": "Populus tremuloides",
+   "kind": "tree",
+   "look": "aspen",
+   "h": 16,
+   "r": 2.7,
+   "sprays": 2500,
+   "leaf": [
+    0.1388,
+    0.2584,
+    0.0448
+   ],
+   "twig": [
+    0.1295,
+    0.1498,
+    0.0634
+   ],
+   "gloss": 0.4,
+   "through": 0.5,
+   "base": 0.36,
+   "frond": false,
+   "bark": [
+    [
+     0.624,
+     0.6105,
+     0.4793
+    ],
+    [
+     0.0437,
+     0.0423,
+     0.0331
+    ]
+   ],
+   "skin": 1,
+   "size": 317896,
+   "cover": [
+    0.367,
+    0.356,
+    0.412
+   ],
+   "autumn": [
+    [
+     0.6939,
+     0.4233,
+     0.0232
+    ],
+    [
+     0.624,
+     0.314,
+     0.0194
+    ],
+    [
+     0.7157,
+     0.5029,
+     0.0648
+    ]
+   ],
+   "for": [
+    "Populus tremula*",
+    "Populus grandidentata",
+    "Populus davidiana",
+    "Betula ermanii"
+   ]
+  },
+  "prosopis-glandulosa": {
+   "name": "mesquite",
+   "latin": "Prosopis glandulosa",
+   "kind": "tree",
+   "look": "olive",
+   "h": 7,
+   "r": 4.4,
+   "sprays": 2200,
+   "leaf": [
+    0.1487,
+    0.2203,
+    0.0562
+   ],
+   "twig": [
+    0.1507,
+    0.1689,
+    0.064
+   ],
+   "gloss": 0.4,
+   "through": 0.5,
+   "base": 0.16,
+   "frond": false,
+   "bark": [
+    [
+     0.15,
+     0.117,
+     0.0802
+    ],
+    [
+     0.0284,
+     0.0212,
+     0.0144
+    ]
+   ],
+   "skin": 0,
+   "size": 399508,
+   "cover": [
+    0.404,
+    0.461,
+    0.311
+   ],
+   "for": [
+    "Prosopis *",
+    "Neltuma *",
+    "Parkinsonia *",
+    "Cenostigma *",
+    "Haloxylon *",
+    "Olneya *",
+    "Acacia *"
+   ]
+  },
+  "prunus-yedoensis": {
+   "name": "Yoshino cherry",
+   "latin": "Prunus x yedoensis",
+   "kind": "tree",
+   "look": "oak",
+   "h": 9,
+   "r": 5.4,
+   "sprays": 2700,
+   "leaf": [
+    0.1137,
+    0.1954,
+    0.0448
+   ],
+   "twig": [
+    0.1217,
+    0.0804,
+    0.0506
+   ],
+   "gloss": 0.4,
+   "through": 0.5,
+   "base": 0.18,
+   "frond": false,
+   "bark": [
+    [
+     0.2542,
+     0.1746,
+     0.1384
+    ],
+    [
+     0.0513,
+     0.0331,
+     0.0252
+    ]
+   ],
+   "skin": 3,
+   "size": 355928,
+   "cover": [
+    0.482,
+    0.461,
+    0.549
+   ],
+   "autumn": [
+    [
+     0.4621,
+     0.0908,
+     0.0242
+    ],
+    [
+     0.5395,
+     0.1946,
+     0.0296
+    ],
+    [
+     0.3813,
+     0.0482,
+     0.0212
+    ]
+   ],
+   "flower": [
+    0.5631,
+    0.4364,
+    0.4581
+   ],
+   "months": [
+    3.4,
+    4.5
+   ],
+   "for": [
+    "Prunus serrulata",
+    "Prunus jamasakura",
+    "Prunus avium",
+    "Prunus *",
+    "Malus *",
+    "Pyrus *",
+    "Sorbus *",
+    "Crataegus *"
+   ]
+  },
+  "pseudotsuga-menziesii": {
+   "name": "Douglas fir",
+   "latin": "Pseudotsuga menziesii",
+   "kind": "tree",
+   "look": "spruce",
+   "h": 38,
+   "r": 4.9,
+   "sprays": 2800,
+   "leaf": [
+    0.061,
+    0.1065,
+    0.0327
+   ],
+   "twig": [
+    0.1463,
+    0.0956,
+    0.0424
+   ],
+   "gloss": 0.4,
+   "through": 0.2,
+   "base": 0.14,
+   "frond": false,
+   "bark": [
+    [
+     0.2016,
+     0.1441,
+     0.1022
+    ],
+    [
+     0.0356,
+     0.0242,
+     0.0168
+    ]
+   ],
+   "skin": 0,
+   "size": 501857,
+   "cover": [
+    0.288,
+    0.306,
+    0.287
+   ],
+   "for": [
+    "Pseudotsuga *",
+    "Tsuga heterophylla",
+    "Tsuga mertensiana",
+    "Abies grandis",
+    "Abies amabilis",
+    "Abies procera",
+    "Keteleeria *"
+   ]
+  },
+  "quercus-ilex": {
+   "name": "holm oak",
+   "latin": "Quercus ilex",
+   "kind": "tree",
+   "look": "oak",
+   "h": 13,
+   "r": 5.8,
+   "sprays": 2800,
+   "leaf": [
+    0.0635,
+    0.1004,
+    0.0324
+   ],
+   "twig": [
+    0.1195,
+    0.1035,
+    0.0682
+   ],
+   "gloss": 0.5,
+   "through": 0.25,
+   "base": 0.16,
+   "frond": false,
+   "bark": [
+    [
+     0.159,
+     0.1356,
+     0.1022
+    ],
+    [
+     0.0331,
+     0.0273,
+     0.0203
+    ]
+   ],
+   "skin": 0,
+   "size": 325992,
+   "cover": [
+    0.361,
+    0.346,
+    0.59
+   ],
+   "for": [
+    "Quercus rotundifolia",
+    "Quercus suber",
+    "Quercus coccifera*",
+    "Quercus agrifolia*",
+    "Quercus wislizeni*",
+    "Quercus chrysolepis",
+    "Quercus calliprinos",
+    "Quercus glauca",
+    "Quercus acuta",
+    "Quercus myrsinifolia",
+    "Castanopsis *",
+    "Lithocarpus *",
+    "Metrosideros *",
+    "Podocarpus *",
+    "Diospyros *",
+    "Sideroxylon *",
+    "Arbutus *",
+    "Ceratonia *",
+    "Pistacia *"
+   ]
+  },
+  "quercus-robur": {
+   "name": "English oak",
+   "latin": "Quercus robur",
+   "kind": "tree",
+   "look": "oak",
+   "h": 20,
+   "r": 8.2,
+   "sprays": 2800,
+   "leaf": [
+    0.0934,
+    0.1623,
+    0.0314
+   ],
+   "twig": [
+    0.1215,
+    0.091,
+    0.0487
+   ],
+   "gloss": 0.4,
+   "through": 0.5,
+   "base": 0.2,
+   "frond": false,
+   "bark": [
+    [
+     0.2542,
+     0.2122,
+     0.162
+    ],
+    [
+     0.0467,
+     0.0343,
+     0.0222
+    ]
+   ],
+   "skin": 0,
+   "size": 317991,
+   "cover": [
+    0.406,
+    0.417,
+    0.507
+   ],
+   "autumn": [
+    [
+     0.305,
+     0.1221,
+     0.0284
+    ],
+    [
+     0.2122,
+     0.0844,
+     0.0296
+    ],
+    [
+     0.3813,
+     0.1946,
+     0.0356
+    ]
+   ],
+   "for": [
+    "Quercus petraea*",
+    "Quercus pubescens*",
+    "Quercus alba",
+    "Quercus macrocarpa",
+    "Quercus cerris*",
+    "Quercus garryana",
+    "Quercus lobata",
+    "Quercus faginea*",
+    "Quercus pyrenaica",
+    "Quercus *",
+    "Castanea *"
+   ]
+  },
+  "quercus-rubra": {
+   "name": "red oak",
+   "latin": "Quercus rubra",
+   "kind": "tree",
+   "look": "oak",
+   "h": 21,
+   "r": 7.0,
+   "sprays": 2700,
+   "leaf": [
+    0.0711,
+    0.1529,
+    0.0269
+   ],
+   "twig": [
+    0.0993,
+    0.099,
+    0.0375
+   ],
+   "gloss": 0.4,
+   "through": 0.5,
+   "base": 0.2,
+   "frond": false,
+   "bark": [
+    [
+     0.2542,
+     0.2346,
+     0.2016
+    ],
+    [
+     0.0423,
+     0.0369,
+     0.0307
+    ]
+   ],
+   "skin": 0,
+   "size": 345551,
+   "cover": [
+    0.435,
+    0.471,
+    0.289
+   ],
+   "autumn": [
+    [
+     0.3916,
+     0.0513,
+     0.0232
+    ],
+    [
+     0.4851,
+     0.1248,
+     0.0242
+    ],
+    [
+     0.2747,
+     0.0284,
+     0.0194
+    ]
+   ],
+   "for": [
+    "Quercus coccinea",
+    "Quercus palustris",
+    "Quercus velutina",
+    "Quercus falcata",
+    "Quercus texana",
+    "Quercus shumardii",
+    "Quercus buckleyi",
+    "Quercus nigra",
+    "Quercus phellos"
+   ]
+  },
+  "quercus-virginiana": {
+   "name": "southern live oak",
+   "latin": "Quercus virginiana",
+   "kind": "tree",
+   "look": "oak",
+   "h": 15,
+   "r": 10.5,
+   "sprays": 2800,
+   "leaf": [
+    0.0808,
+    0.1225,
+    0.0368
+   ],
+   "twig": [
+    0.1221,
+    0.1045,
+    0.0694
+   ],
+   "gloss": 0.45,
+   "through": 0.3,
+   "base": 0.16,
+   "frond": false,
+   "bark": [
+    [
+     0.1946,
+     0.162,
+     0.1221
+    ],
+    [
+     0.0423,
+     0.0331,
+     0.0242
+    ]
+   ],
+   "skin": 0,
+   "size": 339276,
+   "cover": [
+    0.4,
+    0.424,
+    0.576
+   ],
+   "for": [
+    "Quercus geminata",
+    "Quercus fusiformis",
+    "Quercus oleoides",
+    "Quercus oblongifolia"
+   ]
+  },
+  "robinia-pseudoacacia": {
+   "name": "black locust",
+   "latin": "Robinia pseudoacacia",
+   "kind": "tree",
+   "look": "oak",
+   "h": 18,
+   "r": 5.0,
+   "sprays": 2300,
+   "leaf": [
+    0.1332,
+    0.2488,
+    0.0539
+   ],
+   "twig": [
+    0.1325,
+    0.1718,
+    0.0537
+   ],
+   "gloss": 0.4,
+   "through": 0.5,
+   "base": 0.2,
+   "frond": false,
+   "bark": [
+    [
+     0.2159,
+     0.1714,
+     0.1144
+    ],
+    [
+     0.0382,
+     0.0284,
+     0.0185
+    ]
+   ],
+   "skin": 0,
+   "size": 326314,
+   "cover": [
+    0.383,
+    0.346,
+    0.496
+   ],
+   "autumn": [
+    [
+     0.6308,
+     0.4233,
+     0.0356
+    ],
+    [
+     0.5395,
+     0.3231,
+     0.0273
+    ]
+   ],
+   "for": [
+    "Robinia *",
+    "Gliricidia *"
+   ]
+  },
+  "roystonea-regia": {
+   "name": "royal palm",
+   "latin": "Roystonea regia",
+   "kind": "tree",
+   "look": "palm",
+   "h": 20,
+   "r": 3.8,
+   "sprays": 200,
+   "leaf": [
+    0.1526,
+    0.1875,
+    0.0494
+   ],
+   "twig": [
+    0.2521,
+    0.224,
+    0.074
+   ],
+   "gloss": 0.4,
+   "through": 0.5,
+   "base": 0.78,
+   "frond": true,
+   "bark": [
+    [
+     0.5395,
+     0.5089,
+     0.4342
+    ],
+    [
+     0.2874,
+     0.2623,
+     0.2122
+    ]
+   ],
+   "skin": 3,
+   "size": 116519,
+   "cover": [
+    0.291,
+    0.204,
+    0.628
+   ],
+   "for": [
+    "Roystonea *",
+    "Archontophoenix *",
+    "Syagrus *",
+    "Euterpe *",
+    "Socratea *",
+    "Iriartea *",
+    "Dypsis *",
+    "Areca *",
+    "Caryota *",
+    "Oenocarpus *",
+    "Wodyetia *",
+    "Ceroxylon *",
+    "Rhopalostylis *"
+   ]
+  },
+  "sabal-palmetto": {
+   "name": "cabbage palm",
+   "latin": "Sabal palmetto",
+   "kind": "tree",
+   "look": "palm",
+   "h": 12,
+   "r": 2.3,
+   "sprays": 46,
+   "leaf": [
+    0.1883,
+    0.1996,
+    0.0663
+   ],
+   "twig": [
+    0.2512,
+    0.2513,
+    0.0677
+   ],
+   "gloss": 0.4,
+   "through": 0.5,
+   "base": 0.7,
+   "frond": true,
+   "bark": [
+    [
+     0.3515,
+     0.314,
+     0.2542
+    ],
+    [
+     0.1119,
+     0.0953,
+     0.0704
+    ]
+   ],
+   "skin": 0,
+   "size": 71628,
+   "cover": [
+    0.374,
+    0.361,
+    0.628
+   ],
+   "for": [
+    "Sabal *",
+    "Borassus *",
+    "Corypha *",
+    "Mauritia *",
+    "Hyphaene *",
+    "Bismarckia *",
+    "Cordyline *",
+    "Yucca *",
+    "Pandanus *",
+    "Dracaena *"
+   ]
+  },
+  "salix-alba": {
+   "name": "white willow",
+   "latin": "Salix alba",
+   "kind": "tree",
+   "look": "willow",
+   "h": 18,
+   "r": 6.6,
+   "sprays": 2700,
+   "leaf": [
+    0.2248,
+    0.2938,
+    0.1079
+   ],
+   "twig": [
+    0.2537,
+    0.2129,
+    0.0643
+   ],
+   "gloss": 0.4,
+   "through": 0.5,
+   "base": 0.14,
+   "frond": false,
+   "bark": [
+    [
+     0.2051,
+     0.1746,
+     0.1248
+    ],
+    [
+     0.0395,
+     0.0319,
+     0.0232
+    ]
+   ],
+   "skin": 0,
+   "size": 355530,
+   "cover": [
+    0.299,
+    0.388,
+    0.597
+   ],
+   "autumn": [
+    [
+     0.4735,
+     0.4072,
+     0.0648
+    ],
+    [
+     0.3968,
+     0.3231,
+     0.0513
+    ]
+   ],
+   "for": [
+    "Salix fragilis*",
+    "Salix nigra",
+    "Salix humboldtiana",
+    "Salix pentandra",
+    "Salix euxina",
+    "Salix gooddingii",
+    "Salix *"
+   ]
+  },
+  "salix-babylonica": {
+   "name": "weeping willow",
+   "latin": "Salix babylonica",
+   "kind": "tree",
+   "look": "willow",
+   "h": 13,
+   "r": 6.2,
+   "sprays": 2800,
+   "leaf": [
+    0.2001,
+    0.294,
+    0.0498
+   ],
+   "twig": [
+    0.2795,
+    0.2429,
+    0.0514
+   ],
+   "gloss": 0.4,
+   "through": 0.5,
+   "base": 0.2,
+   "frond": false,
+   "bark": [
+    [
+     0.2051,
+     0.1746,
+     0.1248
+    ],
+    [
+     0.0395,
+     0.0319,
+     0.0232
+    ]
+   ],
+   "skin": 0,
+   "size": 292587,
+   "cover": [
+    0.153,
+    0.147,
+    0.603
+   ],
+   "autumn": [
+    [
+     0.6308,
+     0.4233,
+     0.0356
+    ],
+    [
+     0.5395,
+     0.3231,
+     0.0273
+    ]
+   ],
+   "for": [
+    "Salix x sepulcralis*",
+    "Salix matsudana*"
+   ]
+  },
+  "samanea-saman": {
+   "name": "rain tree",
+   "latin": "Samanea saman",
+   "kind": "tree",
+   "look": "tropical",
+   "h": 20,
+   "r": 13.5,
+   "sprays": 2800,
+   "leaf": [
+    0.0981,
+    0.2071,
+    0.0435
+   ],
+   "twig": [
+    0.1097,
+    0.1272,
+    0.0496
+   ],
+   "gloss": 0.4,
+   "through": 0.5,
+   "base": 0.26,
+   "frond": false,
+   "bark": [
+    [
+     0.1529,
+     0.1274,
+     0.0908
+    ],
+    [
+     0.0319,
+     0.0252,
+     0.0176
+    ]
+   ],
+   "skin": 0,
+   "size": 418594,
+   "cover": [
+    0.433,
+    0.463,
+    0.446
+   ],
+   "for": [
+    "Enterolobium *",
+    "Albizia *",
+    "Inga *",
+    "Pongamia *",
+    "Tamarindus *",
+    "Parkia *",
+    "Falcataria *",
+    "Pterodon *",
+    "Milletia *",
+    "Koompassia *"
+   ]
+  },
+  "schinus-molle": {
+   "name": "pepper tree",
+   "latin": "Schinus molle",
+   "kind": "tree",
+   "look": "olive",
+   "h": 9,
+   "r": 4.8,
+   "sprays": 2700,
+   "leaf": [
+    0.1776,
+    0.27,
+    0.0672
+   ],
+   "twig": [
+    0.1691,
+    0.2168,
+    0.0684
+   ],
+   "gloss": 0.4,
+   "through": 0.5,
+   "base": 0.18,
+   "frond": false,
+   "bark": [
+    [
+     0.2542,
+     0.1946,
+     0.1274
+    ],
+    [
+     0.0529,
+     0.0382,
+     0.0212
+    ]
+   ],
+   "skin": 0,
+   "size": 397779,
+   "cover": [
+    0.318,
+    0.297,
+    0.232
+   ],
+   "for": [
+    "Schinus *",
+    "Searsia *",
+    "Peumus *"
+   ]
+  },
+  "sequoiadendron-giganteum": {
+   "name": "giant sequoia",
+   "latin": "Sequoiadendron giganteum",
+   "kind": "tree",
+   "look": "spruce",
+   "h": 62,
+   "r": 7.4,
+   "sprays": 2800,
+   "leaf": [
+    0.0918,
+    0.1643,
+    0.0578
+   ],
+   "twig": [
+    0.1706,
+    0.1268,
+    0.059
+   ],
+   "gloss": 0.4,
+   "through": 0.15,
+   "base": 0.34,
+   "frond": false,
+   "bark": [
+    [
+     0.3916,
+     0.1356,
+     0.0685
+    ],
+    [
+     0.0908,
+     0.0284,
+     0.016
+    ]
+   ],
+   "skin": 0,
+   "size": 486774,
+   "cover": [
+    0.313,
+    0.298,
+    0.17
+   ],
+   "for": [
+    "Sequoiadendron *",
+    "Sequoia sempervirens"
+   ]
+  },
+  "shorea-robusta": {
+   "name": "sal",
+   "latin": "Shorea robusta",
+   "kind": "tree",
+   "look": "tropical",
+   "h": 30,
+   "r": 6.6,
+   "sprays": 2600,
+   "leaf": [
+    0.0719,
+    0.1604,
+    0.0316
+   ],
+   "twig": [
+    0.1499,
+    0.1278,
+    0.0696
+   ],
+   "gloss": 0.5,
+   "through": 0.5,
+   "base": 0.46,
+   "frond": false,
+   "bark": [
+    [
+     0.2542,
+     0.2122,
+     0.1529
+    ],
+    [
+     0.0513,
+     0.0395,
+     0.0222
+    ]
+   ],
+   "skin": 0,
+   "size": 308540,
+   "cover": [
+    0.534,
+    0.495,
+    0.577
+   ],
+   "for": [
+    "Shorea *",
+    "Rubroshorea *",
+    "Anthoshorea *",
+    "Hopea *",
+    "Parashorea *",
+    "Cariniana *",
+    "Dipterocarpaceae *",
+    "Pterocarpus *",
+    "Agathis *",
+    "Eperua *",
+    "Mora *",
+    "Goupia *",
+    "Lecythis *",
+    "Bertholletia *",
+    "Aspidosperma *",
+    "Celtis africana"
+   ]
+  },
+  "taxodium-distichum": {
+   "name": "bald cypress",
+   "latin": "Taxodium distichum",
+   "kind": "tree",
+   "look": "spruce",
+   "h": 26,
+   "r": 4.4,
+   "sprays": 2612,
+   "leaf": [
+    0.1781,
+    0.2844,
+    0.0656
+   ],
+   "twig": [
+    0.2159,
+    0.1509,
+    0.0696
+   ],
+   "gloss": 0.4,
+   "through": 0.5,
+   "base": 0.14,
+   "frond": false,
+   "bark": [
+    [
+     0.3278,
+     0.2307,
+     0.1651
+    ],
+    [
+     0.1046,
+     0.0685,
+     0.0452
+    ]
+   ],
+   "skin": 0,
+   "size": 465018,
+   "cover": [
+    0.229,
+    0.261,
+    0.329
+   ],
+   "autumn": [
+    [
+     0.3916,
+     0.1221,
+     0.0284
+    ],
+    [
+     0.305,
+     0.0802,
+     0.0232
+    ],
+    [
+     0.4621,
+     0.1878,
+     0.0423
+    ]
+   ],
+   "for": [
+    "Taxodium *",
+    "Metasequoia *",
+    "Glyptostrobus *"
+   ]
+  },
+  "tectona-grandis": {
+   "name": "teak",
+   "latin": "Tectona grandis",
+   "kind": "tree",
+   "look": "tropical",
+   "h": 22,
+   "r": 5.4,
+   "sprays": 1900,
+   "leaf": [
+    0.1418,
+    0.2402,
+    0.0515
+   ],
+   "twig": [
+    0.2147,
+    0.1878,
+    0.0996
+   ],
+   "gloss": 0.4,
+   "through": 0.5,
+   "base": 0.34,
+   "frond": false,
+   "bark": [
+    [
+     0.3515,
+     0.3005,
+     0.2122
+    ],
+    [
+     0.107,
+     0.0865,
+     0.0545
+    ]
+   ],
+   "skin": 0,
+   "size": 223591,
+   "cover": [
+    0.629,
+    0.539,
+    0.614
+   ],
+   "for": [
+    "Tectona *",
+    "Dipterocarpus *",
+    "Gmelina *",
+    "Mitragyna *",
+    "Vitex *",
+    "Macaranga *",
+    "Curatella *",
+    "Neolamarckia *"
+   ]
+  },
+  "terminalia-catappa": {
+   "name": "Indian almond",
+   "latin": "Terminalia catappa",
+   "kind": "tree",
+   "look": "tropical",
+   "h": 14,
+   "r": 6.2,
+   "sprays": 2200,
+   "leaf": [
+    0.0837,
+    0.1858,
+    0.0294
+   ],
+   "twig": [
+    0.1719,
+    0.1404,
+    0.0831
+   ],
+   "gloss": 0.5,
+   "through": 0.5,
+   "base": 0.24,
+   "frond": false,
+   "bark": [
+    [
+     0.2623,
+     0.2307,
+     0.1779
+    ],
+    [
+     0.0595,
+     0.0513,
+     0.0369
+    ]
+   ],
+   "skin": 0,
+   "size": 242944,
+   "cover": [
+    0.482,
+    0.535,
+    0.581
+   ],
+   "for": [
+    "Terminalia *",
+    "Barringtonia *",
+    "Hernandia *",
+    "Coccoloba *"
+   ]
+  },
+  "tilia-europaea": {
+   "name": "lime",
+   "latin": "Tilia x europaea",
+   "kind": "tree",
+   "look": "oak",
+   "h": 22,
+   "r": 5.8,
+   "sprays": 2800,
+   "leaf": [
+    0.0966,
+    0.2033,
+    0.0349
+   ],
+   "twig": [
+    0.1176,
+    0.1056,
+    0.0451
+   ],
+   "gloss": 0.4,
+   "through": 0.5,
+   "base": 0.1,
+   "frond": false,
+   "bark": [
+    [
+     0.2346,
+     0.2159,
+     0.159
+    ],
+    [
+     0.0482,
+     0.0423,
+     0.0296
+    ]
+   ],
+   "skin": 0,
+   "size": 328902,
+   "cover": [
+    0.388,
+    0.406,
+    0.467
+   ],
+   "autumn": [
+    [
+     0.6308,
+     0.4233,
+     0.0356
+    ],
+    [
+     0.5395,
+     0.3231,
+     0.0273
+    ]
+   ],
+   "for": [
+    "Tilia *",
+    "Davidia *",
+    "Catalpa *",
+    "Paulownia *"
+   ]
+  },
+  "ulmus-americana": {
+   "name": "American elm",
+   "latin": "Ulmus americana",
+   "kind": "tree",
+   "look": "oak",
+   "h": 24,
+   "r": 8.6,
+   "sprays": 2700,
+   "leaf": [
+    0.0814,
+    0.165,
+    0.0255
+   ],
+   "twig": [
+    0.123,
+    0.0879,
+    0.0479
+   ],
+   "gloss": 0.4,
+   "through": 0.5,
+   "base": 0.26,
+   "frond": false,
+   "bark": [
+    [
+     0.2623,
+     0.2307,
+     0.1746
+    ],
+    [
+     0.0545,
+     0.0437,
+     0.0307
+    ]
+   ],
+   "skin": 0,
+   "size": 310872,
+   "cover": [
+    0.446,
+    0.459,
+    0.6
+   ],
+   "autumn": [
+    [
+     0.6308,
+     0.4233,
+     0.0356
+    ],
+    [
+     0.5395,
+     0.3231,
+     0.0273
+    ]
+   ],
+   "for": [
+    "Ulmus glabra",
+    "Ulmus minor*",
+    "Ulmus laevis",
+    "Ulmus pumila",
+    "Celtis occidentalis"
+   ]
+  },
+  "vachellia-tortilis": {
+   "name": "umbrella thorn",
+   "latin": "Vachellia tortilis",
+   "kind": "tree",
+   "look": "umbrella",
+   "h": 9,
+   "r": 6.4,
+   "sprays": 2300,
+   "leaf": [
+    0.1481,
+    0.2159,
+    0.0594
+   ],
+   "twig": [
+    0.1968,
+    0.1917,
+    0.1105
+   ],
+   "gloss": 0.4,
+   "through": 0.5,
+   "base": 0.52,
+   "frond": false,
+   "bark": [
+    [
+     0.1529,
+     0.1221,
+     0.0844
+    ],
+    [
+     0.0296,
+     0.0222,
+     0.016
+    ]
+   ],
+   "skin": 0,
+   "size": 403403,
+   "cover": [
+    0.459,
+    0.481,
+    0.451
+   ],
+   "for": [
+    "Vachellia *",
+    "Senegalia *",
+    "Acacia raddiana",
+    "Faidherbia *",
+    "Stryphnodendron *",
+    "Mimosa *"
+   ]
+  },
+  "washingtonia-robusta": {
+   "name": "Mexican fan palm",
+   "latin": "Washingtonia robusta",
+   "kind": "tree",
+   "look": "palm",
+   "h": 21,
+   "r": 1.9,
+   "sprays": 62,
+   "leaf": [
+    0.1886,
+    0.2006,
+    0.0594
+   ],
+   "twig": [
+    0.2509,
+    0.251,
+    0.0676
+   ],
+   "gloss": 0.4,
+   "through": 0.5,
+   "base": 0.82,
+   "frond": true,
+   "bark": [
+    [
+     0.3663,
+     0.2918,
+     0.2122
+    ],
+    [
+     0.1144,
+     0.0844,
+     0.0561
+    ]
+   ],
+   "skin": 3,
+   "size": 69070,
+   "cover": [
+    0.384,
+    0.382,
+    0.628
+   ],
+   "for": [
+    "Washingtonia *",
+    "Livistona *",
+    "Copernicia *",
+    "Trachycarpus *",
+    "Chamaerops *",
+    "Brahea *",
+    "Pritchardia *"
+   ]
+  },
+  "zelkova-serrata": {
+   "name": "zelkova",
+   "latin": "Zelkova serrata",
+   "kind": "tree",
+   "look": "oak",
+   "h": 18,
+   "r": 7.2,
+   "sprays": 2700,
+   "leaf": [
+    0.0831,
+    0.1694,
+    0.0345
+   ],
+   "twig": [
+    0.1284,
+    0.094,
+    0.0563
+   ],
+   "gloss": 0.4,
+   "through": 0.5,
+   "base": 0.2,
+   "frond": false,
+   "bark": [
+    [
+     0.314,
+     0.2789,
+     0.2122
+    ],
+    [
+     0.1022,
+     0.0844,
+     0.0578
+    ]
+   ],
+   "skin": 0,
+   "size": 318064,
+   "cover": [
+    0.378,
+    0.384,
+    0.595
+   ],
+   "autumn": [
+    [
+     0.4342,
+     0.1441,
+     0.0252
+    ],
+    [
+     0.5271,
+     0.2542,
+     0.0343
+    ],
+    [
+     0.3325,
+     0.0685,
+     0.0212
+    ]
+   ],
+   "for": [
+    "Zelkova *",
+    "Ulmus *",
+    "Celtis *",
+    "Aphananthe *",
+    "Trema *"
+   ]
+  }
+ }
+}

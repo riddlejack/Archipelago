@@ -11,8 +11,9 @@ from dataclasses import replace
 import numpy as np
 from scipy import ndimage
 
+from . import parts
 from .camera import Camera
-from .unfold import FAR, _on_water, ground
+from .unfold import ground
 
 GRID = 560
 SLOPES = [.0006, .0012, .0022, .004, .007, .012, .02, .032]  # how far the ripples lean, as a standard deviation
@@ -22,7 +23,7 @@ SURE = .33  # how alike the two have to be before the photo is believed
 def _mirrored(world, c: Camera, near: np.ndarray, above: np.ndarray, level: float) -> np.ndarray:
     """For every pixel, where in the photo the thing stands that still water at this height would show there; NaN where nothing does."""
     h, w = near.shape
-    r, k = np.nonzero(above | ((near > 1 / FAR) & (near < 1 / 25)))
+    r, k = np.nonzero(above | ((near > 1 / 24000) & (near < 1 / 25)))
     px = np.column_stack([k + .5, r + .5])
     R = c.rays(px)
     away = np.where(above[r, k], 60000.0, 1 / np.maximum(near[r, k], 1 / 60000)) / (R @ -c.rotation()[:, 2])
@@ -39,14 +40,16 @@ def _mirrored(world, c: Camera, near: np.ndarray, above: np.ndarray, level: floa
     order = np.argsort(-d[ok])
     a, b = to[ok][order], px[ok][order]
     hit = (a[:, 0] >= 0) & (a[:, 0] < w) & (a[:, 1] >= 0) & (a[:, 1] < h)
-    out[a[hit, 1].astype(int), a[hit, 0].astype(int)] = b[hit]
+    a, b = a[hit], b[hit]
+    r, k = a[:, 1].astype(int), a[:, 0].astype(int)
+    out[r, k] = b + np.column_stack([k + .5 - a[:, 0], a[:, 1] - r - .5])
     gap, at = ndimage.distance_transform_edt(np.isnan(out[..., 0]), return_indices=True)
     out = out[at[0], at[1]] + np.stack([np.arange(w)[None] - at[1], at[0] - np.arange(h)[:, None]], -1)  # turned over, so up is down
     out[gap > 3] = np.nan
     return out
 
 
-def read(world, cam: Camera, image: np.ndarray, above: np.ndarray, near: np.ndarray | None = None, people: np.ndarray | None = None) -> dict | None:
+def read(world, cam: Camera, image: np.ndarray, above: np.ndarray, near: np.ndarray | None = None, people: np.ndarray | None = None, named=None) -> dict | None:
     """dict(level, slope, sure) of the largest still water in the frame, or None when it mirrors nothing that can be told."""
     import cv2
     levels = [v for v in (world.data.get("water_level") or [])[:2]]
@@ -60,23 +63,44 @@ def read(world, cam: Camera, image: np.ndarray, above: np.ndarray, near: np.ndar
     floor = ground(world, c, np.column_stack([X.ravel() + .5, Y.ravel() + .5])).reshape(h, w).astype(np.float32)
     small = lambda m: cv2.resize(np.asarray(m, np.float32), (w, h), interpolation=cv2.INTER_AREA)
     sky = small(above) > .5
-    wet = _on_water(world, c, floor) & ~sky
+    # the water's height, where most of it is seen
+    r, k = np.nonzero((floor > 1 / 20000) & ~sky)
+    R = c.rays(np.column_stack([k + .5, r + .5]))
+    P = c.position + R * (1 / floor[r, k] / (R @ -c.rotation()[:, 2]))[:, None]
+    y = np.full(len(r), np.nan)
+    for g, lie, m in zip(world.grids[:2], levels, world.data["water_wet"]):
+        if lie is not None and m is not None:
+            inside = np.isnan(y) & (np.abs(P[:, 0] - g.cx) < g.half) & (np.abs(P[:, 2] - g.cz) < g.half)
+            on = g.sample(np.asarray(m, np.float32), P[inside, 0], P[inside, 2]) > .5
+            y[inside] = np.where(on, g.sample(np.asarray(lie, np.float32), P[inside, 0], P[inside, 2]), np.nan)
+    if np.isfinite(y).sum() < 400:
+        return None
+    level = float(np.nanmedian(y))
+    if (np.abs(y[np.isfinite(y)] - level) < .5).mean() < .6:  # a river running downhill mirrors in pieces
+        return None
+    # what is seen of its face: a low look meets the bed a long way further on, or not at all
+    r, k = np.nonzero(~sky)
+    R = c.rays(np.column_stack([k + .5, r + .5]))
+    down = R[:, 1] < -1e-3
+    r, k, R = r[down], k[down], R[down]
+    t = (level - c.position[1]) / R[:, 1]
+    P = c.position + R * t[:, None]
+    on, done = np.zeros(len(r), bool), np.zeros(len(r), bool)
+    for g, m in zip(world.grids, world.data.get("water_wet") or []):
+        if m is not None:
+            inside = ~done & (np.abs(P[:, 0] - g.cx) < g.half) & (np.abs(P[:, 2] - g.cz) < g.half)
+            on[inside] = g.sample(np.asarray(m, np.float32), P[inside, 0], P[inside, 2]) > .5
+            done |= inside
+    on &= (t > 0) & (1 / np.maximum(t * (R @ -c.rotation()[:, 2]), 1e-3) > .97 * floor[r, k])  # nothing of the land before it
+    wet = np.zeros((h, w), bool)
+    wet[r, k] = on
+    if named is not None:
+        wet &= cv2.resize((np.asarray(named[0]) == parts.WATER).astype(np.float32), (w, h), interpolation=cv2.INTER_AREA) > .9
     if people is not None:
         wet &= small(ndimage.maximum_filter(people, 9)) < .1
     if near is not None:  # what stands before it
-        wet &= small(near) < 1.4 * floor
-    wet = ndimage.binary_erosion(wet, iterations=2)
-    if wet.mean() < .02:
-        return None
-    # the water's own height, where most of it is seen
-    r, k = np.nonzero(wet)
-    R = c.rays(np.column_stack([k + .5, r + .5]))
-    y = (c.position + R * (1 / floor[r, k] / (R @ -c.rotation()[:, 2]))[:, None])[:, 1]
-    level = float(np.median(y))
-    flat = np.abs(y - level) < 1.5
-    if flat.mean() < .6:  # a river running downhill mirrors in pieces
-        return None
-    wet[r[~flat], k[~flat]] = False
+        wet &= small(near) < 1.4 * np.maximum(floor, 1e-6)
+    wet = ndimage.binary_erosion(wet, iterations=1)
     to = _mirrored(world, c, floor, sky, level)
     light = np.log(small(image[..., :3].mean(2)) + 6)
     twin = ndimage.map_coordinates(light, [np.nan_to_num(to[..., 1], nan=0) - .5, np.nan_to_num(to[..., 0], nan=0) - .5], order=1, mode="nearest")
