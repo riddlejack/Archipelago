@@ -9,10 +9,13 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import requests
 
 USER_AGENT = "photocopy/1.0 (open-data world builder)"
+# Wikimedia asks every program to say where its makers can be found, and turns away those that do not. Nobody else is told.
+WIKIMEDIA_AGENT = "photocopy/1.0 (https://github.com/riddlejack/archipelago)"
 CACHE = Path(os.environ.get("PHOTOCOPY_CACHE", Path.home() / ".cache" / "photocopy"))
 
 _local = threading.local()
@@ -27,6 +30,11 @@ def session() -> requests.Session:
         _local.s = requests.Session()
         _local.s.headers["User-Agent"] = USER_AGENT
     return _local.s
+
+
+def agent(url: str) -> str:
+    host = urlsplit(url).hostname or ""
+    return WIKIMEDIA_AGENT if host == "wikimedia.org" or host.endswith(".wikimedia.org") else USER_AGENT
 
 
 def cache_path(url: str, suffix: str = "") -> Path:
@@ -48,7 +56,7 @@ def get(url: str, *, params: dict | None = None, cache: bool = True, timeout: fl
     last: Exception | None = None
     for attempt in range(tries):
         try:
-            r = session().get(full, timeout=timeout)
+            r = session().get(full, timeout=timeout, headers={"User-Agent": agent(full)})
             if r.status_code in (403, 404):
                 if missing_ok:
                     return None

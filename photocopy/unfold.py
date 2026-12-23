@@ -350,6 +350,7 @@ def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None,
         q[lies] = floor[lies]
         if (world.data.get("scans") or [None])[0] is not None:
             q, crowns = by_crowns(world, c, q, stands)
+            q = np.where(crowns, np.maximum(q, floor), q)  # nothing is behind the ground it hides
             if crowns.any():
                 log(f"  {crowns.sum() / stands.sum():.0%} of what stands is as far off as the laser has it")
     if walls:
@@ -403,6 +404,14 @@ def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None,
         small[np.unique(bits[ndimage.binary_dilation(lies, iterations=3)])] = False  # what stands on the ground may be a person or a post
         small[0] = False
         q[small[bits]] = 0
+    if surveyed:  # nothing is seen through measured ground: a bush read as beyond the bank it grows on stands on the bank
+        for i, box in enumerate(ndimage.find_objects(lab), 1):
+            if box is None:
+                continue
+            m = (lab[box] == i) & (q[box] > 0) & ~lies[box]
+            hid = m & (survey[box] > 1.04 * q[box])
+            if hid.sum() > max(60, .05 * m.sum()):
+                q[box][m] *= min(float(np.percentile((survey[box][hid] / q[box][hid]), 80)), 2.0) * 1.03
     # a rim whose thing is gone goes too
     q[(lab == 0) & ~lies & ~ndimage.binary_dilation((q > 0) & ((lab > 0) | lies), iterations=5)] = 0
     if people is not None:

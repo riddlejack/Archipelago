@@ -127,3 +127,10 @@ def test_a_wood_across_the_river_stands_upright():
     P = c.rays(np.column_stack([X[on] + .5, Y[on] + .5]))
     z = P[:, 2] / (P @ -c.rotation()[:, 2]) / out[on]
     assert np.abs(z + 100).max() < 4
+
+
+def test_nothing_is_seen_through_measured_ground(stood):
+    u = stood["u"]
+    if u["measured"]:
+        stands = (u["near"] > 0) & ~u["lies"]
+        assert (u["land"][stands] > 1.3 * u["near"][stands]).mean() < 0.05

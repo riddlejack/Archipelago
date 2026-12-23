@@ -335,3 +335,16 @@ def test_a_town_seen_from_orbit_gives_its_roofs_back():
     build._houses_off(w)
     inner = (abs(x) < 60) & (abs(z) < 60)
     assert abs(np.median(w.ground[0][inner]) - ground) < 1 < np.median(seen[inner]) - ground
+
+
+def test_snow_lies_where_the_weather_record_says_so():
+    from datetime import datetime
+    from types import SimpleNamespace
+
+    from photocopy import build
+    up = np.array([380.0, 1200.0])
+    at = lambda lat, month, here, **h: build._lying(SimpleNamespace(data=dict(weather=h), origin_elevation=here, frame=SimpleNamespace(lat=lat), when=datetime(2025, month, 24)), up).tolist()
+    assert at(68.35, 3, 380.0, snow_depth=0.6, temperature_2m=-6.0) == [True, True]
+    assert at(68.35, 3, 380.0, snow_depth=0.0, temperature_2m=-6.0) == [False, False]
+    assert at(47.6, 4, 380.0, snow_depth=0.4, temperature_2m=7.0) == [False, True]  # spring by the lake, winter above it
+    assert at(47.6, 7, 380.0, snow_depth=0.4, temperature_2m=7.0) == [False, False]

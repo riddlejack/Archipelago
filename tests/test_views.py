@@ -40,7 +40,7 @@ def test_a_waterfall_is_what_one_comes_for(world):
     x, z, way = v["x"], v["z"], np.radians(v["yaw"])
     foot = [x + 22 * np.sin(way), 0.0, z - 22 * np.cos(way)]
     foot[1] = float(world.height(foot[0], foot[2], "top")[0])
-    world.data["falls"] = [dict(foot=foot, top=foot[1] + 14, high=14.0, wide=6.0, way=[-np.sin(way), np.cos(way)], name="Test Falls", ring=0)]
+    world.data["falls"] = [dict(foot=foot, top=foot[1] + 14, high=14.0, wide=6.0, way=[-np.sin(way), np.cos(way)], known=True, name="Test Falls", ring=0)]
     try:
         best = views.find(world, many=1)[0]
     finally:
