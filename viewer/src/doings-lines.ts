@@ -205,10 +205,31 @@ export class Route {
   readonly total: number;
   private readonly t: number[] = []; private readonly d: number[] = [];
   readonly far: number;
+  private readonly yaw: number[] = []; private readonly flip: number[] = [];
   constructor(readonly p: [number, number][], readonly rests: number[], readonly v: number) {
     let t = 0, d = 0;
     p.forEach((a, i) => { const b = p[(i + 1) % p.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); t += rests[i]; this.t.push(t); this.d.push(d); t += l / v + 0.8; d += l; });
     this.total = t; this.far = d;
+    p.forEach((a, i) => { const b = p[(i + 1) % p.length]; this.yaw.push(Math.atan2(b[0] - a[0], b[1] - a[1])); });
+    for (let i = 0, f = 1; i <= p.length; i++) { this.flip.push(f); f *= Math.cos(this.yaw[(i + 1) % p.length] - this.yaw[i % p.length]) < 0 ? -1 : 1; }
+  }
+  private abreast(lap: number, i: number, side: number, back: number): [number, number] {
+    const n = this.p.length, f = this.flip[i] * (this.flip[n] < 0 && lap % 2 ? -1 : 1);
+    return turnBy(this.yaw[i], side * f, back * f);
+  }
+  /** Where one of several who go together is beside the middle of them: nobody swings round the others when they turn back, each turns
+   *  on the spot and whoever was on the left is on the right. x, z, which way they face, which way they go, 0..1 how far into a turn of their own. */
+  beside(time: number, side: number, back: number, late: number, o: Float64Array): Float64Array {
+    const n = this.p.length, lap = Math.floor(time / this.total), t = time - lap * this.total;
+    let i = n - 1;
+    while (i > 0 && t < this.t[i] - this.rests[i]) i--;
+    const u = t - this.t[i], j = (i + n - 1) % n, a = this.abreast(i ? lap : lap - 1, j, side, back), b = this.abreast(lap, i, side, back), x = clamp(u / 3.2, 0, 1), k = x * x * (3 - 2 * x), q = (6 * x * (1 - x)) / 3.2;
+    o[0] = a[0] + (b[0] - a[0]) * k; o[1] = a[1] + (b[1] - a[1]) * k;
+    const by = wrap(this.yaw[i] - this.yaw[j]), w = clamp((u + late) / 1.2 + 1, 0, 1), y = this.yaw[i], go = clamp(u / 0.8, 0, 1) * this.v;
+    o[2] = this.yaw[j] + by * w * w * (3 - 2 * w); o[3] = Math.abs(by) * w * w * (3 - 2 * w); o[4] = u < 0 && Math.abs(by) > 0.5 ? 4 * w * (1 - w) : 0;
+    if (u > 0 && go > 0.2) o[2] = Math.atan2(Math.sin(y) * go + (b[0] - a[0]) * q, Math.cos(y) * go + (b[1] - a[1]) * q);
+    o[5] = side * this.flip[w < 0.5 ? j : i] * (this.flip[n] < 0 && (w < 0.5 && !i ? lap - 1 : lap) % 2 ? -1 : 1);
+    return o;
   }
   /** seconds since they got to stop i, and until they leave it */
   since(time: number, i: number): number { return time - Math.floor(time / this.total) * this.total - (this.t[i] - this.rests[i]); }
@@ -224,7 +245,7 @@ export class Route {
     return o;
   }
 }
-const O = new Float64Array(6);
+const O = new Float64Array(6), BY = new Float64Array(6);
 export const clearWay = (a: [number, number], b: [number, number], ok: (x: number, z: number) => boolean): boolean => { const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.6); for (let i = 1; i <= n; i++) if (!ok(a[0] + ((b[0] - a[0]) * i) / n, a[1] + ((b[1] - a[1]) * i) / n)) return false; return true; };
 /** Points to wander between, each in sight of the last. */
 function rove(area: Area, seed: number, n: number, reach: [number, number], ok: (x: number, z: number) => boolean): [number, number][] | null {
@@ -247,14 +268,16 @@ function strollers(c: Ctx, spot: SpotDoc, key: number, n = Math.ceil(spot.n)): P
     n -= m;
     const acts: Role[] = l.map((p) => ({ p, seed: p.seed, calm: p.child ? ['left', 'right', 'behind'] : ['left', 'hip', 'right', 'photo', 'clasped', 'crossed'], say: ['talk', 'point'] }));
     const me: Party = { x: 0, z: 0, r: 3, people: l, find(t) { const o = R.at(t + off, O); me.x = o[0]; me.z = o[1]; }, move(t) {
-      const o = R.at(t + off, O), x = o[0], z = o[1], yaw = o[2], go = o[3], far = o[4];
+      const o = R.at(t + off, O), x = o[0], z = o[1], go = o[3], far = o[4];
       live(acts, t, 7, seed);
       l.forEach((p, k) => {
-        const [u, v] = turnBy(yaw, (k % 3 - (Math.min(3, m) - 1) / 2) * 0.68, -Math.floor(k / 3) * 0.9 - hash(p.seed, 836) * 0.15);
-        p.x = x + u; p.z = z + v; p.y = site.height(p.x, p.z);
+        R.beside(t + off, (k % 3 - (Math.min(3, m) - 1) / 2) * 0.68, -Math.floor(k / 3) * 0.9 - hash(p.seed, 836) * 0.15, hash(p.seed, 837) * 0.5, BY);
+        p.x = x + BY[0]; p.z = z + BY[1]; p.y = site.height(p.x, p.z);
         // stopped, they half turn to each other
-        const side = k % 3 - (Math.min(3, m) - 1) / 2; p.yaw = yaw - side * 0.75 * (1 - smooth(0, 1, go));
+        p.yaw = BY[2] - BY[5] * 1.1 * (1 - smooth(0, 1, go)) * (1 - BY[4]);
         const s = c.people.scale(p), was = p.act!;
+        // a few short steps on the spot to turn about
+        if (go <= 0 && BY[4] > 0) { p.act = undefined; p.speed = 0.4; p.pace = 1.0 * s; p.phase = far + BY[3] * 0.25; p.next = was; p.nextTurn = p.turn; p.over = 1 - 0.8 * BY[4]; return; }
         if (go > 0) { p.act = undefined; p.speed = go * R.v; p.pace = 1.0 * s; p.phase = far; p.next = was; p.nextTurn = p.turn; p.over = 1 - smooth(0.05, 0.6, go); } else p.speed = 0;
       });
     } };
@@ -332,7 +355,7 @@ function waders(c: Ctx, spot: SpotDoc, key: number): Party[] {
     if (W) {
       me.find = (t) => { const o = W.at(t + off, O); me.x = o[0]; me.z = o[1]; };
       me.move = (t) => { const o = W.at(t + off, O); live(R, t, 7, seed); l.forEach((p, k) => {
-        const [u, v] = turnBy(o[2], (k - (m - 1) / 2) * 0.72, -hash(p.seed, 902) * 0.3), s = c.people.scale(p); p.x = o[0] + u; p.z = o[1] + v; p.y = bed(p.x, p.z); p.yaw = o[2]; p.speed = 0;
+        W.beside(t + off, (k - (m - 1) / 2) * 0.72, -hash(p.seed, 902) * 0.3, hash(p.seed, 903) * 0.5, BY); const s = c.people.scale(p); p.x = o[0] + BY[0]; p.z = o[1] + BY[1]; p.y = bed(p.x, p.z); p.yaw = BY[2]; p.speed = 0;
         if (o[3] > 0) { const d = site.top(p.x, p.z) - p.y; p.next = p.act; p.nextTurn = p.turn; p.over = 1 - smooth(0.05, 0.6, o[3]); if (d > 0.4) { p.act = 'wade'; p.turn = o[4] / (0.9 * s); } else { p.act = undefined; p.speed = o[3] * W.v; p.pace = 0.85 * s; p.phase = o[4]; } }
       }); };
     } else {

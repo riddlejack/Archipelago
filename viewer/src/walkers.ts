@@ -11,6 +11,8 @@ export interface Walker {
   /** till when it has stopped at the end of its way, looking about, before it goes back */ rest: number;
   /** which half of a step it moves in, and its luck when a crowd is too large to draw */ half: 0 | 1; luck: number;
   x: number; z: number; yaw: number; ox: number; oz: number; oyaw: number;
+  /** which way those who go together are strung out: it comes round after them, so that nobody is swung about at the end of a line */
+  tail: number; otail: number;
 }
 export interface Stander { x: number; z: number; yaw: number; seed: number; luck: number }
 
@@ -60,13 +62,13 @@ export class Walkers {
       // to their own side where it is narrow, anywhere where it is wide
       const side = this.roads.left ? -1 : 1, slow = w.c === 'path' || w.busy < 0.6 ? 0.9 : 1, keep = side * (hash(i, 35) * 1.3 - 0.3);
       const k: Walker = { id: i, size, walk: w, dir: u < 0.5 ? 1 : -1, s, lat: 0, keep: hash(i, 39) < 0.3 ? -keep : keep, pace: (1.05 + hash(i, 36) * 0.5 - (size - 1) * 0.06) * slow, v: 0, came: hash(i, 37) * 40, cross: null, stand: 0.8 + hash(i, 38) * 2.6, turns: 0, rest: 0, half: (this.list.length & 1) as 0 | 1, luck: Math.sqrt(hash(i, 51)),
-        x: 0, z: 0, yaw: 0, ox: 0, oz: 0, oyaw: 0 };
+        x: 0, z: 0, yaw: 0, ox: 0, oz: 0, oyaw: 0, tail: 0, otail: 0 };
       k.v = k.pace;
       k.lat = this.within(k, k.keep * w.half);
       along(w, s, this.p);
       k.x = k.ox = this.p.x - this.p.dz * k.lat * k.dir;
       k.z = k.oz = this.p.z + this.p.dx * k.lat * k.dir;
-      k.yaw = k.oyaw = Math.atan2(this.p.dx * k.dir, this.p.dz * k.dir);
+      k.yaw = k.oyaw = k.tail = k.otail = Math.atan2(this.p.dx * k.dir, this.p.dz * k.dir);
       this.list.push(k);
       this.on[w.id].push(k);
     }
@@ -190,7 +192,8 @@ export class Walkers {
     }
     for (let i = half; i < this.list.length; i += 2) {
       const k = this.list[i];
-      k.ox = k.x; k.oz = k.z; k.oyaw = k.yaw;
+      k.ox = k.x; k.oz = k.z; k.oyaw = k.yaw; k.otail = k.tail;
+      if (k.size > 1) k.tail += Math.max(-1.1 * DT, Math.min(1.1 * DT, Math.atan2(Math.sin(k.yaw - k.tail), Math.cos(k.yaw - k.tail))));
       this.one(k, time);
     }
   }
