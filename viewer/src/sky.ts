@@ -38,11 +38,11 @@ export class Sky {
   private readonly discLight = uniform(new THREE.Vector3()).setGroup(renderGroup);
   readonly key = uniform(new THREE.Vector3()).setGroup(renderGroup);
   /** what a metre of air at the ground takes: the air's own share, the haze's, and both */
-  private readonly extAir = uniform(new THREE.Vector3()).setGroup(renderGroup);
-  private readonly extHaze = uniform(new THREE.Vector3()).setGroup(renderGroup);
+  readonly extAir = uniform(new THREE.Vector3()).setGroup(renderGroup);
+  readonly extHaze = uniform(new THREE.Vector3()).setGroup(renderGroup);
   private readonly ext = uniform(new THREE.Vector3()).setGroup(renderGroup);
   /** metres up at which a third of the haze is left */
-  private readonly thin = uniform(1500).setGroup(renderGroup);
+  readonly thin = uniform(1500).setGroup(renderGroup);
   private readonly night = uniform(0).setGroup(renderGroup);
   private readonly townGlow = uniform(0).setGroup(renderGroup);
   private readonly moonLit = uniform(0).setGroup(renderGroup);
@@ -125,8 +125,7 @@ export class Sky {
     const m = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false, depthTest: true, fog: false });
     m.colorNode = Fn(() => {
       const d = normalize(positionWorld.sub(cameraPosition)).toVar();
-      const c = this.whole(d).toVar();
-      return vec4(c.mul(this.printed(c)), 1);
+      return vec4(this.shown(d), 1);
     })();
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), m);
     this.dome.frustumCulled = false;
@@ -174,6 +173,12 @@ export class Sky {
   private printed(c: N): N {
     const l = max(dot(c, vec3(0.2126, 0.7152, 0.0722)).mul(this.prints.x), 1e-4);
     return mix(float(1), clamp(pow(float(0.5).div(l), 0.5), 1, 1.9).mul(clamp(pow(float(1.5).div(l), 0.65), 0.25, 1)), this.prints.y);
+  }
+
+  /** The sky toward `d` as the dome shows it, and as take.ts takes it to other programs. */
+  shown(d: N): N {
+    const c = this.whole(d).toVar();
+    return c.mul(this.printed(c));
   }
 
   private glow(d: N): N {

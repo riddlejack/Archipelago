@@ -412,6 +412,8 @@ class _Handler(serve.Handler):
         h = int(a["height"])
         im = np.frombuffer(raw, np.float32).reshape(h, 2 * h, 4)[..., :3]
         self.taken.sky, self.taken.exposure = (im[::-1] if self.ask.get("webgl") else im).copy(), float(a["exposure"])
+        if not np.nanmax(self.taken.sky) > 0:
+            raise RuntimeError("the sky came out black: what take.ts reads of sky.ts has changed")
         self.taken.sun, self.taken.way = (np.array([float(v) for v in a[k].split(",")]) for k in ("sun", "from"))
         self.taken.balance, self.taken.thin = np.array([float(v) for v in a["balance"].split(",")]), float(a["thin"])
         self.taken.air = np.array([float(v) for v in a["air"].split(",")]).reshape(2, 3)
