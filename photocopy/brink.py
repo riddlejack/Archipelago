@@ -10,7 +10,7 @@ import numpy as np
 from scipy import ndimage
 
 BRUSH = .7  # metres that stand on a lip on average: its sagebrush and grass
-FAR, MOST = 14.0, 2.5  # metres from the lens, and how far out a lip is ever put
+FAR, MOST = 14.0, 3.0  # metres from the lens, and how far out a lip is ever put
 
 
 def mass(u: dict) -> tuple[np.ndarray, np.ndarray]:
@@ -54,25 +54,41 @@ def jut(w, u: dict) -> tuple[np.ndarray, float] | None:
     if short.mean() * len(cols) < 5:
         return None
     dx, dz = x - c.x, z - c.z
-    away = np.hypot(dx, dz)
-    turn = np.degrees(np.arctan2(dx, -dz))
-    apart = lambda a, b: np.abs((a - b + 180) % 360 - 180)
-    mine = np.degrees(np.arctan2(way[short, 0], -way[short, 1]))
-    middle = np.degrees(np.arctan2(way[short, 0].mean(), -way[short, 1].mean()))
-    half = float(apart(mine, middle).max()) + 6
-    where = np.clip((half + 14 - apart(turn, middle)) / 14, 0, 1) * np.clip((away - 1.6) / 1.5, 0, 1) * np.clip((FAR + 2 - away) / 4, 0, 1)
-    where = ndimage.gaussian_filter(where * np.clip(lean / .4, 0, 1), .8 / g.cell)
-    where = np.clip(where * 1.4, 0, 1).astype(np.float32)
-    best, first = None, float(np.abs(np.clip(want - rises(h), -.5, .5)).mean())
-    for out in np.arange(0, MOST + .1, .25):
-        k = h if out == 0 else np.maximum(h, _moved(h, g, x - ox * out * where, z - oz * out * where))
-        miss = float(np.abs(np.clip(want - rises(k), -.5, .5)).mean()) + .004 * out
-        if best is None or miss < best[0] - 1e-6:
-            best = miss, float(out), k
-    miss, out, k = best
-    if out == 0 or miss > .75 * first:
+    away, turn = np.hypot(dx, dz), np.degrees(np.arctan2(dx, -dz))
+    # one bearing at a time, from one side of the frame to the other: where the photo has no ground, none may come into the frame
+    every = np.arange(2, len(top) - 2, 4)
+    ray = c.rays(np.column_stack([every + .5, np.minimum(top[every], u["near"].shape[0] - 1) + .5]))
+    flat = np.hypot(ray[:, 0], ray[:, 2])
+    want, way = ray[:, 1] / flat, np.column_stack([ray[:, 0], ray[:, 2]]) / flat[:, None]
+    X, Z = c.x + way[:, :1] * far, c.z + way[:, 1:] * far
+    has = (much[every] > .12) & (top[every] > 0)
+    face = np.degrees(np.arctan2(way[:, 0], -way[:, 1]))
+    off = lambda t: (t - face[len(face) // 2] + 180) % 360 - 180  # degrees from the middle of the frame
+    fade = np.clip((away - 1.6) / 1.5, 0, 1) * np.clip((FAR + 2 - away) / 4, 0, 1) * np.clip(lean / .4, 0, 1)
+    fade = np.clip(ndimage.gaussian_filter(fade, .8 / g.cell) * 1.4, 0, 1).astype(np.float32)
+    shifted = lambda o: np.maximum(h, _moved(h, g, x - ox * o * fade, z - oz * o * fade))
+
+    def amiss(k) -> np.ndarray:
+        """How far from the photo's the edge of the ground stands on each bearing; bare ground in the frame where the photo has none is as bad."""
+        up = (g.sample(k, X, Z) - c.y) / far
+        return np.where(has, np.abs(np.clip(want - (up + BRUSH / far).max(1), -.5, .5)), np.clip(up.max(1) - want, 0, .5))
+
+    outs = np.arange(0, MOST + .1, .25)
+    miss = np.empty((len(outs), len(every)))
+    for i, o in enumerate(outs):
+        miss[i] = amiss(shifted(o) if o else h) + .004 * o
+    step = float(np.abs(np.diff(off(face))).mean())
+    of = outs[ndimage.gaussian_filter1d(miss, 1.5 / step, axis=1, mode="nearest").argmin(0)]
+    of = ndimage.gaussian_filter1d(ndimage.median_filter(of, 2 * round(1.5 / step) + 1, mode="nearest"), 1.0 / step, mode="nearest")
+    order = np.argsort(off(face))
+    t = off(turn)
+    past = np.maximum(np.abs(t) - np.abs(off(face)).max(), 0)  # beside the frame nobody knows, and it goes back over a dozen degrees
+    out = np.interp(t, off(face)[order], of[order]) * np.clip(1 - past / 14, 0, 1)
+    k = shifted(out)
+    first, last = (float(amiss(m)[has].mean()) for m in (h, k))
+    if of.max() < .2 or last > .8 * first:
         return None
-    return (k - h).astype(np.float32), out
+    return (k - h).astype(np.float32), float(of.max())
 
 
 def _moved(h: np.ndarray, g, x: np.ndarray, z: np.ndarray) -> np.ndarray:

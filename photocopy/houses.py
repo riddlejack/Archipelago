@@ -31,6 +31,7 @@ WORDS = {
     "floor": "metres from one floor to the next", "ground": "metres from the pavement to the first floor above it", "bay": "metres from the middle of one window to the next",
     "window": "[width, height, foot above the floor], metres", "heads": "flat, curved or round", "panes": "[across, up]", "hoods": "what is round a window: plain, frame, lintel, hood or peak",
     "wall": "colour, #rrggbb, as it is in plain daylight", "trim": "of the stone or iron round windows and doors", "sash": "of the window frames", "door": "of doors and shutters", "laid": "a wall material of the library, e.g. brick-buff-face",
+    "roof": "colour of what covers it, as it is in plain daylight", "covered": "what covers its slopes: a roof material of the library, e.g. roof-slate",
     "cornice": "[how far it stands out, how tall], metres; 0 out: a bare strip of wall over the windows", "top": "colour of the cornice or that strip; a strip is brick where the colour is a brick's, render where it is a gray", "brackets": "true or false", "pediment": "arch: a round gable on the cornice",
     "blind": "every how many windows one is bricked up", "stripes": "string courses of darker brick: true", "belts": "darker courses at the feet and heads of the windows: true", "frieze": "metres of smooth band right over the top windows, in the trim's colour", "arched": "which floor has round heads, counted from the top", "band": "0 to 1, how strong the line between floors is",
     "stairhead": "false: no box or tank stands on the roof", "escape": "a fire escape on the front: true or false, or true with its paint: black, rust or trim; for a corner house {\"east\": \"rust\"}, by where the front with it looks", "landing": "which window, counted from 0 at the left, the fire escape's landings begin at, or that by where the front looks", "shop": "true or false", "shops": "what the shops are, from left to right, each by its trade (DELI GROCERY, PHARMACY, BAR, SHOES ...) or as [trade, name on the sign]; for a corner house {\"north\": [...], \"west\": [...]}, by where each front looks", "stoop": "steps up to the door: true or false", "units": "0 to 1, windows with an air conditioner", "with": "the start of the key of the house next to it, when both are one building behind one front", "cross": "false: no cross on a church's spire", "moved": "[metres east, metres north] from where the map has it, half a metre or so",
@@ -79,10 +80,14 @@ def tell(w, said: list[dict], who: str = "told") -> list[str]:
         t = dict(told={k: v for k, v in q.items() if k in WORDS and k != "house"}, area=1e9)
         if q.get("gone"):
             t["gone"] = True
+            if q.get("_thing"):  # what stands there in its place takes the same ground: no tree, path or person belongs on it
+                t["thing"] = True
         if q.get("height"):
             t["height"] = float(q["height"])
         if q.get("laid"):
             t["laid"] = q["laid"]
+        if q.get("covered"):
+            t["covered"] = q["covered"]
         out[key] = t
     w.data.setdefault("fronts", {})[who] = out
     return wrong
@@ -144,10 +149,15 @@ def dressed(t: dict | None, f: fa.Family) -> fa.Family:
         n["arch"] = HEADS[q["heads"]]
     if "hoods" in q:
         n["surround"], n["peaked"] = ROUND[q["hoods"]], q["hoods"] == "peak"
-    if q.get("laid"):
-        from . import facing
-        skin = facing.kinds()[q["laid"]]["for"]["skin"] if q["laid"] in facing.kinds() else None
-        n["skin"] = next((k for k, v in facing.SKINS.items() if v == skin), f.skin)
+    from . import facing
+    for word, field in (("laid", "skin"), ("covered", "roof_skin")):
+        if q.get(word) in facing.kinds():
+            skin = facing.kinds()[q[word]]["for"]["skin"]
+            n[field] = next((k for k, v in facing.SKINS.items() if v == skin), getattr(f, field))
+            if word == "covered":
+                n["roof"], n["roofed"] = ("#" + "".join(f"{round(255 * (1.055 * v ** (1 / 2.4) - .055)):02x}" for v in facing.kinds()[q[word]]["colour"]),), True
+    if q.get("roof"):
+        n["roof"], n["roofed"] = (q["roof"],), True
     return replace(f, **n, told=True, pitched=0.0 if "cornice" in q else f.pitched, projecting=0.0 if "bay" in q else f.projecting)
 
 

@@ -183,3 +183,15 @@ def test_a_flower_set_by_hand_stands_where_it_was_put():
     got = plants.by_hand(w.data["set"], 8)
     assert [q["form"] for q in got["kinds"]] == ["thistle", "sage"] and got["kinds"][0]["colour"] and got["at"][0][3] == 1.2
     assert abs(got["at"][1][2] + 11.1) < .2
+
+
+def test_a_flower_pointed_at_in_a_photo_stands_where_the_photo_has_it():
+    from photocopy.camera import Camera
+    c = Camera(1600, 1200, x=3.0, y=1.7, z=-2.0, yaw=250.0, pitch=-4.0, f=1270.0)
+    said = [dict(plant="musk thistle", top=[.51, .69], away=1.8), dict(plant="musk thistle", top=[.4, .7], away=2, photo="another"), dict(plant="musk thistle", top=[.4, .7]),
+            dict(plant="musk thistle", top=[.4, .98], away=9), dict(plant="nowhere weed", top=[.4, .7], away=2)]
+    got, wrong = touches.in_front(said, "mine", c, lambda x, z: np.array([.1]))
+    assert len(got) == 1 and len(wrong) == 3
+    q, x, z, tall = got[0]
+    px, _ = c.project(np.array([[x, .1 + tall, z]]))
+    assert q.latin == "Carduus nutans" and abs(np.hypot(x - 3, z + 2) - 1.8) < .01 and np.allclose(px[0], [.51 * 1600, .69 * 1200], atol=.5)
