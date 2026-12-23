@@ -1013,7 +1013,7 @@ def _footprints(w) -> list[tuple[dict, object, bool]]:
     for _, p, poly in far[:9000]:
         if p["id"] not in seen:
             seen.add(p["id"])
-            jobs.append((p | {"parts": sub} if (sub := split(p)) and skyline.worth(p, sub) else p, poly, False))
+            jobs.append((p | {"parts": sub} if (sub := split(p)) and (skyline.worth(p, sub) or skyline.tracks_between(p, sub)) else p, poly, False))
     return jobs
 
 
