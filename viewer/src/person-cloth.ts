@@ -492,7 +492,7 @@ function pant(m: number, heavy: number, phi: number, r: number, side: number, o:
   if (y > 0.66) { const H = hipSkin(o.p.x, y, 0.035, 1); o.s = side > 0 ? H : { ...H, b: BONE.THIGH_R, c: BONE.THIGH_L }; } else o.s = legSkin(y, side);
   return true;
 }
-grid(Part.PANTS, Set.BOTTOM, OUT, PR, (m, h, c, r, sd, o) => pant(m, h, (c / OUT) * PI, r, sd, o, false), { cols: [0, 3, 5, 7, 9, 11, 14], rows: [2, 4, 7, 9, 13, 16, 20, 26] }, { cols: [0, 7, 14], rows: [2, 13, 26] }, { mirror: true });
+grid(Part.PANTS, Set.BOTTOM, OUT, PR, (m, h, c, r, sd, o) => pant(m, h, (c / OUT) * PI, r, sd, o, false), { cols: [0, 3, 5, 7, 9, 11, 14], rows: [2, 5, 7, 9, 13, 16, 20, 26] }, { cols: [0, 7, 14], rows: [2, 6, 13, 26] }, { mirror: true });
 grid(Part.PANTS, Set.BOTTOM, IN, PR - 5, (m, h, c, r, sd, o) => pant(m, h, PI + (c / IN) * PI, r + 5, sd, o, true), { cols: [0, 3, 6], rows: [0, 2, 4, 8, 11, 15, 21] }, { cols: [0, 6], rows: [1, 8, 21] }, { mirror: true });
 
 // --------------------------------------------- skirts, and all that is wound round the hips

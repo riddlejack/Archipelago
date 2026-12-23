@@ -114,7 +114,7 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
         // a neck ends inside whatever it rises from
         p.xz.assign(p.xz.sub(vec2(0, -0.016)).mul(oneMinus(smoothstep(1.506, 1.468, h.at.y).mul(0.26))).add(vec2(0, -0.016)));
         // under a scarf ears and hair lie flat
-        If(l16.z.greaterThan(0.1), () => { p.assign(p.sub(HEART).mul(oneMinus(smoothstep(-0.002, 0.018, h.crease).mul(0.07))).add(HEART)); p.x.subAssign(p.x.sign().mul(abs(h.at.x).sub(0.0725).max(0))); });
+        If(l16.z.greaterThan(0.1), () => { p.assign(p.sub(HEART).mul(oneMinus(smoothstep(-0.002, 0.018, h.crease).mul(level ? 0.16 : 0.07))).add(HEART)); p.x.subAssign(p.x.sign().mul(abs(h.at.x).sub(0.0725).max(0))); });
         s3.assign(vec4(0, h.uv, h.crease)); s2.w.assign(smoothstep(1.545, 1.475, h.at.y)); code.assign(BONE.HEAD + BONE.CHEST * 32 + BONE.HEAD * 1024);
       }).Else(() => { p.addAssign(h.p.sub(h.at).mul(isV(Part.HAT).select(1, smoothstep(1.505, 1.545, p.y)))); });
     });
@@ -157,6 +157,7 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
     If(isV(Part.COLLAR).and(l16.z.greaterThan(0.5)), () => { p.assign(vec3(0, 1.45, -0.01)); });
     // what only throws a shadow keeps under the skin of who is drawn in full
     if (level) p.addAssign(n.mul(level === 1 ? select(C.y.greaterThan(2047), float(-0.004), float(0.0025)) : 0.006));
+    if (level) If(isV(Part.VEIL), () => { p.addAssign(n.mul(level === 1 ? 0.007 : 0.014)); });
     If(head.or(isV(Part.HAIR)).or(isV(Part.HAT)).or(isV(Part.VEIL).and(p.y.greaterThan(1.52))), () => { p.assign(p.sub(vec3(0, 1.52, -0.012)).mul(l1.w).add(vec3(0, 1.52, -0.012))); });
     const wb = s2.w.toVar(), wc = fract(s3.x).toVar(), wa = oneMinus(wb.add(wc)).toVar(), b1 = code.div(32).mod(32).toVar(), b2 = code.div(1024).toVar();
     const a = boneAt(T, code.mod(32), B, C), out = qrot(a.q, p).add(a.t).mul(wa).toVar(), no = qrot(a.q, n).mul(wa).toVar(), axis = isV(Part.HAIR).select(extra.xyz, vec3(0, 1, 0)).toVar(), up = qrot(a.q, axis).mul(wa).toVar();
@@ -268,7 +269,7 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
   mat.maskNode = Fn(() => {
     const gone = vU.x.greaterThan(0.9).and(part.equal(Part.DRAPE).or(part.equal(Part.VEIL)).or(part.equal(Part.TOP).and(vU.x.lessThan(19.4)).and(q.y.lessThan(0.945).or(vU.x.greaterThan(10.6))))).toVar();
     const kind = l(7).y, slit = part.equal(Part.TOP).and(kind.greaterThan(3.5)).and(abs(q.x).greaterThan(0.08)).and(abs(q.z.add(0.004)).lessThan(select(kind.greaterThan(4.5), smoothstep(1.03, 0.25, q.y).mul(0.055), smoothstep(0.80, 0.50, q.y).mul(0.022))));
-    gone.assign(gone.or(slit).or(part.equal(Part.TOP).and(vX.x.lessThan(0.97)).or(part.equal(Part.DRAPE).and(vX.x.lessThan(1.04)))));
+    gone.assign(gone.or(slit).or(part.equal(Part.TOP).and(vX.x.lessThan([0.97, 0.8, 0.5][level])).or(part.equal(Part.DRAPE).and(vX.x.lessThan(1.04)))));
     if (!near) return gone.not();
     // a lock is as many hairs as there are in its picture, and what is under the locks thins out toward its edge
     const lock = texture(kit.marks, vU.xy).r, loose = texture(noiseTexture(), vec2(vU.x.mul(27), vU.y.mul(1.6))).b, lash = part.equal(Part.EYE).and(vX.w.sub(Kind.LASH).abs().lessThan(0.5));
