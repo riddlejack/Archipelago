@@ -88,7 +88,7 @@ def check(f: Path, world: Path | None = None) -> list[str]:
     left = world / "left-out.json"
     if not left.is_file():
         return [f"{world} was not built by `make` with the shared world laid over it"]
-    return [f"nothing there to change: {json.dumps({k: v for k, v in t.items() if k != 'parts'}, ensure_ascii=False)}" for t in json.loads(left.read_text(encoding="utf-8")) if t in q["touches"]]
+    return [f"it found nothing there to change: {line}" for line in json.loads(left.read_text(encoding="utf-8"))]
 
 
 # ------------------------------------------------------------------------------------------------ try
@@ -106,7 +106,7 @@ def rehearse(f: Path, into: Path, soft: bool = False, photos: Path | None = None
     if now:
         there.parent.mkdir(parents=True, exist_ok=True)
         there.write_bytes(now)
-    job = referee.look(signed(f.read_bytes(), "somebody"), path, now, now)
+    job = referee.look(signed(f.read_bytes(), "somebody"), path, now, now, home=before)
     if job["state"] != "draw":
         raise earth.Refused(job["why"])
     drawn = referee.draw(job, before, into, soft, photos=photos)
@@ -219,7 +219,7 @@ def run(a):
         for t in d["ask"]:
             print(f"  a person will have to look at it: {t}")
         if d["left_out"]:
-            print(f"  {d['left_out']} touches found nothing there to change: python -m photocopy place check {a.file} --world {out}/after")
+            print("  these found nothing there to change:", *json.loads((out / "left-out.json").read_text(encoding="utf-8")), sep="\n    ")
         if d["unseen"]:
             print(f"  no view shows {len(d['unseen'])} of its touches: send it in smaller parts")
     elif not a.yes:

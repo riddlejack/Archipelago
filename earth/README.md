@@ -15,14 +15,16 @@ A robot reviews what is sent (`.github/workflows/places.yml`, from main, by the 
 | look | reads the one file as data and refuses every word it does not know | nothing: it may only read |
 | draw | builds the place without it and with it, and draws both from up to eight spots | nothing |
 | judge | asks a model twice, blind, which is closer to real photos; the model has no tools and fills in a form | the key for the model |
-| act | works the rules out again and says what came of it, merges, or fetches a person | the right to write here |
+| act | works the rules out again and says what came of it, lets the place in, or fetches a person | the right to write here |
 
 It is off until these are set, under Settings, Secrets and variables, Actions:
 
 - the variable `PLACES` = `on` starts the clock. Until then only "Run workflow" on the Actions page does.
 - an environment `judge` that only main may use, with the secret `ANTHROPIC_API_KEY`. Without it places are drawn and wait for a person.
-- the variable `PLACES_AUTOMERGE` = `on` lets it merge by itself what it finds better. Without it, **approve a pull request to let the place in**: the robot merges it on its next round, and the approval holds for that commit only.
+- the variable `PLACES_AUTOMERGE` = `on` lets it take in by itself what it finds better. Without it, **approve a pull request to let the place in**; the robot does so on its next round, and the approval holds for that commit only.
 - the variable `PLACES_A_DAY` is how many are judged in a day, 20 unless you say otherwise.
+
+**Approve, and never press Merge.** The robot writes the one file that was judged into main, with its sender as the author, and closes the pull request. A merge can bring along more than its list of files shows.
 
 To judge without a key, with agents or eyes of your own:
 

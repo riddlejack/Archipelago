@@ -30,6 +30,8 @@ export const NEARBY = 13;
 export const FOR_LIVE = 14, FOR_KEPT = 15, FOR_FIRST = 16, FOR_SECOND = 17, FOR_THIRD = 18, MOVE_THIRD = 19;
 /** What only the water's mirror sees (mirror.ts), in place of something finer. */
 export const FOR_MIRROR = 20;
+/** `?crowdshadow=all`: a crowd throws its shadows with the very shapes that are seen, into all four maps, as it did before. */
+export const CROWD_WHOLE = new URLSearchParams(globalThis.location?.search ?? '').get('crowdshadow') === 'all';
 /** what is drawn over the kept maps, when somebody is about */
 export const OVER = [[MOVERS, MOVE_THIRD], [MOVERS]];
 /** what each camera sees besides the world itself */
@@ -172,9 +174,9 @@ export class SunMaps extends (SunLightShadow as unknown as new () => THREE.Light
     return of;
   }
 
-  /** The same for somebody who stands on the ground at x, y, z and is so tall: asked anew in every frame, and only of the stretch of the view their own short shadow lies in. */
-  stands(x: number, y: number, z: number, tall: number): number {
-    const { eye, ahead: f, down: d } = this, D = (this as unknown as Inside)._cascadeData, r = tall * 0.7;
+  /** The same for somebody who stands on the ground at x, y, z and is so tall, or for a squareful of them so `wide`: asked anew in every frame, and only of the stretch of the view their own short shadow lies in. */
+  stands(x: number, y: number, z: number, tall: number, wide = 0): number {
+    const { eye, ahead: f, down: d } = this, D = (this as unknown as Inside)._cascadeData, r = tall * 0.7 + wide;
     // from their middle to where the shadow of their head comes down, and half as far again where the ground falls away
     const from = (x - eye.x) * f.x + (y + tall / 2 - eye.y) * f.y + (z - eye.z) * f.z, long = (Math.min(60, tall / Math.max(0.03, -d.y)) * 1.5) * (d.x * f.x + d.y * f.y + d.z * f.z);
     const lo = Math.min(from, from + long) - r, hi = Math.max(from, from + long) + r;

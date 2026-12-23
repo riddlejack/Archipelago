@@ -2,6 +2,7 @@
 import base64
 import copy
 import json
+import re
 from types import SimpleNamespace
 
 import pytest
@@ -112,7 +113,7 @@ class Paper:
 
     def __init__(self, prs, main=None, reviews=None, comments=None, born="2015-01-01T00:00:00Z"):
         self.prs, self.main, self.reviews, self.comments, self.born = prs, dict(main or {}), reviews or {}, comments or [], born
-        self.said, self.marks = [], {}
+        self.said, self.marks, self.by_pr = [], {}, {}
 
     def __call__(self, what, body=None, method=None):
         what = what.replace("repos/x/y/", "")
@@ -121,11 +122,14 @@ class Paper:
             self.said.append((method, what, body))
             if what.startswith("statuses/"):
                 self.marks[what[9:]] = body["state"]
+                self.by_pr[what[9:], body["context"]] = body["state"]
             if method == "PUT" and what.startswith("contents/"):
                 self.main[what[9:]] = base64.b64decode(body["content"])
             return {}
+        what, _, page = what.partition("&page=") if "per_page" in what else (what, "", "1")
+        what, k = re.sub(r"[?&]per_page=100", "", what), int(page or 1)
         if what.startswith("pulls?"):
-            return [p["pr"] for p in self.prs]
+            return [p["pr"] for p in self.prs][100 * (k - 1):100 * k]
         if what.startswith("pulls/") and "reviews" in what:
             return self.reviews.get(int(what.split("/")[1]), [])
         if what.startswith("pulls/"):
@@ -140,10 +144,9 @@ class Paper:
                 raise RuntimeError("gh: Not Found (HTTP 404)")
             return file(have[path]) if isinstance(have[path], bytes) else have[path]
         if what.startswith("commits/"):
-            s = self.marks.get(what.split("/")[1])
-            return dict(statuses=[dict(context=keeper.MARK, state=s)] if s else [])
+            return [dict(context=c, state=s) for (sha, c), s in self.by_pr.items() if sha == what.split("/")[1]]
         if what.startswith("issues/comments"):
-            return self.comments
+            return self.comments[100 * (k - 1):100 * k]
         if what.startswith("users/"):
             return dict(created_at=self.born)
         if what.startswith("collaborators/"):
@@ -153,7 +156,7 @@ class Paper:
 
 
 def pr(n, files, who="somebody", **more):
-    return dict(pr=dict(number=n, state="open", draft=False, user=dict(login=who, id=n), head=dict(sha=f"{n:040x}")), files=files, **more)
+    return dict(pr=dict(number=n, state="open", draft=False, user=dict(login=who, id=n), head=dict(sha=f"{n:040x}"), base=dict(ref="main")), files=files, **more)
 
 
 def test_the_keeper_picks_one_and_turns_back_the_rest(tmp_path):
@@ -162,7 +165,7 @@ def test_the_keeper_picks_one_and_turns_back_the_rest(tmp_path):
                 pr(6, {PATH: ok}, status="removed"), pr(7, {PATH: ok, PATH.replace("chef", "shef"): ok}), pr(8, {PATH: ok}), pr(9, {PATH: ok})])
     got = keeper.pick(keeper.Hub("x/y", gh), tmp_path)
     assert {t["number"]: t["state"] for t in got["turned"]} == {2: "person", 3: "change", 4: "change", 5: "change", 6: "person", 7: "change"}
-    assert got["pr"]["number"] == 8 and got["job"]["plain"] and not gh.said  # and it has changed nothing
+    assert got["pr"]["number"] == 8 and not gh.said  # and it has changed nothing
 
 
 def test_senders_take_turns_and_have_their_fill(tmp_path):
@@ -175,8 +178,9 @@ def test_senders_take_turns_and_have_their_fill(tmp_path):
     assert pick([])["number"] == 1 and pick([done("greedy")])["number"] == 3
     assert pick([done("anna", "mallory")] * 30)["number"] == 1  # what others write counts for nothing
     assert pick([done(f"p{i}") for i in range(keeper.A_DAY)]) is None
-    young = Paper(prs, born=now)
-    assert "this week" in keeper.pick(keeper.Hub("x/y", young), tmp_path)["job"]["ask"][0]
+    got = keeper.pick(keeper.Hub("x/y", Paper(prs, born=now)), tmp_path)
+    assert got["job"] is None and len(got["turned"]) == 3 and "this week" in got["turned"][0]["why"][0]
+    assert keeper.pick(keeper.Hub("x/y", Paper(prs, born=now)), tmp_path, only=3)["pr"]["number"] == 3  # a maintainer has asked for it
 
 
 def settle(tmp_path, gh, alone, verdict):
@@ -198,8 +202,7 @@ def test_nothing_comes_in_by_itself_unless_that_is_switched_on(tmp_path):
         assert settle(tmp_path, gh, False, heard(3, 3)) == []
     gh.reviews = {8: [yes("jack", f"{8:040x}")]}
     assert settle(tmp_path, gh, False, heard(3, 3)) == ["n35w006/chefchaouen"]
-    merge = next(b for _, w, b in gh.said if w == "pulls/8/merge")
-    assert merge["sha"] == f"{8:040x}"
+    assert gh.main[PATH] == raw(good()) and not any(w.endswith("/merge") for _, w, _ in gh.said)  # written, never merged
     assert json.loads(gh.main["earth/index.json"])[0]["things"] == ["The fountain"]
 
 
@@ -217,7 +220,9 @@ def test_a_change_under_way_is_not_merged_on_an_old_verdict(tmp_path):
     (tmp_path / "drawn.json").write_text(json.dumps(drawn(ground=referee.ground(good()["at"], tmp_path / "earth"))))
     (tmp_path / "verdict.json").write_text(json.dumps(heard(3, 3)))
     gh.prs[0]["pr"]["head"]["sha"] = "e" * 40  # pushed after it was judged
-    assert keeper.act(hub, tmp_path, tmp_path / "earth", True) == [] and not gh.said
+    assert keeper.act(hub, tmp_path, tmp_path / "earth", True) == [] and PATH not in gh.main
+    assert any("<!-- judged" in (b.get("body") or "") for _, _, b in gh.said)  # and it has had its turn: pushing again and again is no way round the daily fill
+    gh.said.clear()
     gh.prs[0]["pr"]["head"]["sha"] = f"{8:040x}"
     gh.prs[0]["files"][PATH] = raw(good(within=500))  # or the job that came along was tampered with
     assert keeper.act(hub, tmp_path, tmp_path / "earth", True) == [] and not gh.said
@@ -233,7 +238,7 @@ def test_two_people_at_a_time_both_come_in(tmp_path):
     q = earth.read(gh.main[PATH], PATH)
     assert q["by"] == ["somebody", "anna", "ben"] and sum("plant" in t for t in q["touches"]) == 2
     put = next(b for m, w, b in gh.said if w == f"contents/{PATH}")
-    assert "Co-authored-by: ben <8+ben@users.noreply.github.com>" in put["message"] and put["sha"] == "b" * 40
+    assert put["author"] == dict(name="ben", email="8+ben@users.noreply.github.com") and put["sha"] == "b" * 40
 
 
 def test_what_the_robot_says_is_never_a_strangers_word(tmp_path):
@@ -243,3 +248,64 @@ def test_what_the_robot_says_is_never_a_strangers_word(tmp_path):
     keeper.pick(hub, tmp_path)
     keeper.act(hub, tmp_path, tmp_path / "earth", True)
     assert gh.marks and evil not in json.dumps(gh.said)
+
+
+def test_one_bad_file_does_not_stop_the_others(tmp_path):
+    gh = Paper([pr(3, {PATH: b'{"within": 1' + b"0" * 400 + b"}"}), pr(8, {PATH: raw(good())})])
+    assert keeper.pick(keeper.Hub("x/y", gh), tmp_path)["pr"]["number"] == 8
+    gh.main = {PATH: b"{"}  # nor does one on main that this Photocopy cannot read
+    assert keeper.pick(keeper.Hub("x/y", gh), tmp_path)["pr"]["number"] == 8
+
+
+def test_a_verdict_belongs_to_one_pull_request(tmp_path):
+    gh = Paper([pr(3, {PATH: raw(good(by=["anna"]))}, "mallory"), pr(8, {PATH: raw(good(by=["anna"]))}, "anna")])
+    gh.prs[0]["pr"]["head"]["sha"] = gh.prs[1]["pr"]["head"]["sha"]  # mallory points at anna's own commit
+    hub = keeper.Hub("x/y", gh)
+    keeper.pick(hub, tmp_path)
+    (tmp_path / "pr.json").write_text("null")
+    keeper.act(hub, tmp_path, tmp_path / "earth")
+    assert gh.marks and keeper.pick(hub, tmp_path)["pr"]["number"] == 8
+
+
+def test_a_hundred_old_ones_hide_nobody_and_one_refusal_stops_nobody(tmp_path):
+    gh = Paper([pr(n, {"README.md": b"x"}) for n in range(100, 230)] + [pr(300, {PATH: raw(good())})])
+    assert keeper.pick(keeper.Hub("x/y", gh), tmp_path)["pr"]["number"] == 300
+    two = PATH.replace("chefchaouen", "chaouen")
+    gh = Paper([pr(1, {PATH: raw(good())}), pr(2, {two: raw(good(name="Chaouen"))})], reviews={n: [dict(user=dict(login="jack"), state="APPROVED", commit_id=f"{n:040x}")] for n in (1, 2)})
+    gh.by_pr = {(f"{n:040x}", f"{keeper.MARK}/{n}"): "pending" for n in (1, 2)}
+    call = gh.__call__
+
+    def refuse(what, body=None, method=None):
+        if method == "PUT" and what.endswith(PATH):
+            raise RuntimeError("gh: refused (HTTP 409)")
+        return call(what, body, method)
+    assert keeper.act(keeper.Hub("x/y", refuse), tmp_path / "none", tmp_path / "earth") == ["n35w006/chaouen"]
+    gh.reviews[1].append(dict(user=dict(login="jack"), state="CHANGES_REQUESTED", commit_id=f"{1:040x}"))
+    assert not keeper.approved(keeper.Hub("x/y", gh), gh.prs[0]["pr"])
+
+
+def test_what_the_pictures_cannot_show_is_for_a_person(tmp_path):
+    slab = lambda x, z: {"is": "block", "of": "stone", "colour": "#cfc8b8", "size": [1, 1, 1], "at": [x, 0, z]}
+    thing = lambda *p, **k: good(touches=[{"thing": "The fountain", "at": "35.1690,-5.2613", "why": "x", "parts": list(p)} | k])
+    assert "so large" in job(thing(slab(0, 0), slab(390, 0)))["ask"][0]
+    assert "so large" in job(thing(slab(-30, -30), slab(30, 30), slab(-30, 30), slab(30, -30), instead=True))["ask"][0]
+    assert not job(thing(slab(0, 0), slab(9, 0), instead=True))["ask"]
+    wide = good(within=1200, touches=good()["touches"] + [{"plant": "Olea europaea", "at": "35.1690,-5.2612", "why": "x"}])
+    assert "more ground" in job(wide, good(), good())["ask"][0]
+    f = tmp_path / "n35w006" / "chefchaouen" / "place.json"
+    f.parent.mkdir(parents=True)
+    f.write_bytes(raw(good()))
+    twin = referee.look(raw(good(name="Blue Pearl")), PATH.replace("chefchaouen", "blue-pearl"), None, None, "somebody", tmp_path)
+    assert "already" in twin["ask"][0]
+    odd = referee.look(raw(good()), PATH.replace("chefchaouen", "the-mayor-is-a-thief"), None, None, "somebody", tmp_path)
+    assert odd["state"] == "change"
+    assert referee.decide(job(), drawn(dim=[0]), heard(3, 3))["state"] == "person"
+
+
+def test_every_spot_that_is_touched_gets_a_view(world):
+    at = lambda x, z: ",".join(f"{v:.6f}" for v in world.frame.latlon(x, z))
+    tower = [{"is": "block", "of": "stone", "colour": "#cfc8b8", "size": [6, 20, 6]}]
+    touches = [{"thing": f"Tower {i}", "at": at(x, z), "why": "x", "parts": tower} for i, (x, z) in enumerate([(60, 40), (-150, 90), (200, -180)])]
+    views, unseen, _ = referee.stands(world, [*touches, {"thing": "Far away", "at": at(900, 0), "why": "x", "parts": tower}])
+    assert unseen == [3] and {k for v in views for k in v["of"]} == {0, 1, 2} and len(views) <= referee.VIEWS
+    assert all(len(v["at"]) == 6 for v in views)

@@ -1,6 +1,6 @@
 # Improving a place for everybody
 
-Photocopy builds a first draft of anywhere on Earth by program. Some of what it says is a guess. You look at real photos, write down what is wrong, and send that as a pull request. A review draws the place without your work and with it, and holds both against photos. If yours is closer to the real place it is merged, and from then on everybody who opens that place, or one beside it, gets it.
+Photocopy builds a first draft of anywhere on Earth by program. Some of what it says is a guess. You look at real photos, write down what is wrong, and send that as a pull request. A review draws the place without your work and with it, and holds both against photos. If yours is closer to the real place it goes in, and from then on everybody who opens that place, or one beside it, gets it.
 
 What you send is one file, `earth/CELL/NAME/place.json`. It holds words and numbers only: no pictures, no models, no code. Photocopy itself does the building.
 
@@ -73,7 +73,7 @@ Metres, on axes of its own: right, up, and towards whoever looks at its front, w
 - **Private things.** No names of private people, nothing about who lives where, and nobody's home as the subject of a place unless it is theirs and they ask.
 - **Anything besides the one file.** Changes to Photocopy itself are welcome as a pull request of their own.
 
-A person looks at it before anything is merged if it takes away many houses or trees, undoes much of what others did, renames a place, tells of a crowd, or comes from a GitHub account made this week.
+A person looks at it before it goes in if it takes away many houses or trees, undoes much of what others did, renames a place or doubles one, speaks for much more ground than before, has a thing larger than about 120 metres across, tells facts that no picture shows, tells of a crowd, or comes from a GitHub account made this week.
 
 ## Two people, one place
 
@@ -85,4 +85,4 @@ Sending is public and for good: the file and a GitHub name can be read by anybod
 
     python -m photocopy place send FILE --yes
 
-This uses the `gh` program as they are signed in to it: it makes a fork, puts the file on a branch and opens the pull request. If `gh` is not there it prints a page on github.com that does the same with two clicks. The review answers on the pull request. To answer it, correct the file and run the same line again.
+This uses the `gh` program as they are signed in to it: it makes a fork, puts the file on a branch and opens the pull request. If `gh` is not there it prints a page on github.com that does the same with two clicks. The review answers on the pull request. To answer it, correct the file and run the same line again. When a place goes in, the robot writes it into main under the sender's name and closes the pull request: closed with thanks means that it is in.

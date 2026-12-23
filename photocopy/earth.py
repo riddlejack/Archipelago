@@ -32,6 +32,7 @@ from . import almanac
 FORMAT = 1
 HOME = Path(os.environ.get("PHOTOCOPY_EARTH") or Path(__file__).resolve().parent.parent / "earth")
 BYTES, TOUCHES, SOURCES, HANDS = 160_000, 400, 24, 40  # the most a file may hold
+HEAVY = 240_000  # and the most triangles all its things may come to
 FAR = 1500  # metres: the most a place may speak for
 TERMS = "CC0-1.0"
 SLUG = re.compile(r"[a-z0-9]+(-[a-z0-9]+){0,9}")
@@ -41,6 +42,7 @@ PATH = re.compile(r"earth/([ns]\d\d[ew]\d\d\d)/([a-z0-9-]{2,60})/place\.json")
 # where a source may lead: photos and facts that anybody may look at and use with a credit. Everything else can be told in words
 HOSTS = ("commons.wikimedia.org", "wikipedia.org", "wikidata.org", "openstreetmap.org", "geograph.org.uk", "geograph.ie", "inaturalist.org", "flickr.com", "archive.org", "loc.gov")
 SHUT = re.compile(r"google|goo\.gl|bing\.|apple\.com|street ?view|earth\.app", re.I)  # may be looked at, and not copied from
+HIDDEN = re.compile("[\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u3164\ufe00-\ufe0f\uffa0\U000e0100-\U000e01ef]")  # letters and marks by their class that show nothing
 MARKS = set(" .,;:'’‘“”\"()/%°+×&!?–-#=")
 ROCKS = ("granite", "limestone", "karst", "sandstone", "basalt", "gneiss", "slate", "conglomerate", "tuff", "chalk")
 
@@ -68,18 +70,21 @@ def text(v, most: int = 80, least: int = 1) -> str:
     if unicodedata.normalize("NFC", v) != v:
         raise No("has letters put together from pieces; write them composed (NFC)")
     odd = {c for c in v if c not in MARKS and unicodedata.category(c)[0] not in "LN" and unicodedata.category(c) not in ("Mn", "Mc")}
+    if HIDDEN.search(v):
+        raise No("has marks in it that nobody can see")
     if odd:
         raise No("may hold letters, numbers and plain punctuation only; not " + " ".join(sorted(f"U+{ord(c):04X}" for c in odd))[:60])
-    if re.search(r"https?:|www\.|\w\.(com|org|net|io|ru|cn|xyz)\b", v, re.I):
+    if re.search(r"https?:|://|www\.|\w\.(com|org|net|io|ru|cn|xyz)\b|\w\.[^\W\d]{2,}/", v, re.I):
         raise No("may not hold a link; links go under sources")
-    if re.search(r"(\w)\1{5}|(.)\2{8}", v) or sum(unicodedata.category(c) == "Mn" for c in v) > .5 * len(v):
+    kinds = "".join("m" if unicodedata.category(c)[0] == "M" else "l" if unicodedata.category(c)[0] == "L" else "n" if c.isdigit() else "." for c in v)
+    if re.search(r"(\w)\1{5}|(.)\2{8}", v) or "mmmm" in kinds or "l" not in kinds and "n" not in kinds:
         raise No("does not read as words")
     return v
 
 
 def number(low: float, high: float, whole: bool = False):
     def f(v):
-        if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or whole and v != int(v):
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or isinstance(v, int) and abs(v) > 1e15 or not math.isfinite(v) or whole and v != int(v):
             raise No("has to be a " + ("whole " if whole else "") + "number")
         if not low <= v <= high:
             raise No(f"has to lie between {low:g} and {high:g}")
@@ -127,7 +132,7 @@ def shares(*words):
 
 def spot(v) -> str:
     """'LAT,LON', as touches.py has it."""
-    if not isinstance(v, str) or not re.fullmatch(r"-?\d{1,2}(\.\d{1,8})?, ?-?\d{1,3}(\.\d{1,8})?", v):
+    if not isinstance(v, str) or not re.fullmatch(r"-?[0-9]{1,2}(\.[0-9]{1,8})?, ?-?[0-9]{1,3}(\.[0-9]{1,8})?", v):
         raise No("is a place such as 41.14313,-8.61260")
     la, lo = where(v)
     if abs(la) > 85 or abs(lo) > 180:
@@ -141,7 +146,7 @@ def where(v) -> tuple[float, float]:
 
 
 def clock(v) -> str:
-    if not isinstance(v, str) or not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", v):
+    if not isinstance(v, str) or not re.fullmatch(r"([01][0-9]|2[0-3]):[0-5][0-9]", v):
         raise No("is a time such as 19:30")
     return v
 
@@ -157,7 +162,7 @@ def day(v) -> str:
 
 
 def moment(v) -> str:
-    if not isinstance(v, str) or not re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d", v):
+    if not isinstance(v, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}", v):
         raise No("is a local time such as 2026-05-14T11:00")
     day(v[:10]), clock(v[11:])
     return v
@@ -235,7 +240,8 @@ def touch(t) -> dict:
         raise No(f"a {k} may have only: " + ", ".join([*must, *may, "why"]))
     if k in ("road", "house") and not any(q in may for q in t):
         raise No(f"says nothing of the {k}")
-    for q, v in t.items():
+    for q in sorted(t, key=lambda q: list(must).index(q) if q in must else len(must)):  # what it is about comes before what it says of it
+        v = t[q]
         try:
             facts()[t["fact"]](v) if k == "fact" and q == "value" else text(v, 240) if q == "why" else (must | may)[q](v)
         except No as e:
@@ -302,7 +308,7 @@ def read(raw: bytes, path: str | None = None) -> dict:
             return None
         try:
             return f(q[name])
-        except (No, TypeError, ValueError, KeyError) as e:
+        except (No, TypeError, ValueError, KeyError, ArithmeticError, AttributeError) as e:
             wrong.append(f"{name} {e if isinstance(e, No) else 'is not as it should be'}")
 
     pair = lambda v: [number(-85, 85)(several(number(-85, 85), number(-180, 180))(v)[0]), v[1]]
@@ -336,7 +342,7 @@ def read(raw: bytes, path: str | None = None) -> dict:
             if not isinstance(s, dict) or "url" not in s or any(k not in ("url", "for") for k in s):
                 raise No(f"{i + 1} has a url, and may have a for")
             m = re.fullmatch(r"https://([a-z0-9.-]+)/[A-Za-z0-9%/_.,:;()~+=&?!*'-]{1,300}", s["url"]) if isinstance(s["url"], str) else None
-            if not m or not any(m[1] == h or m[1].endswith("." + h) for h in HOSTS):
+            if not m or "//" in s["url"][8:] or m[1].startswith("web.archive") or not any(m[1] == h or m[1].endswith("." + h) for h in HOSTS):
                 raise No(f"{i + 1} has to lead to one of {', '.join(HOSTS)}; any other source can be told in words, under why")
             if "for" in s:
                 text(s["for"], 120)
@@ -346,17 +352,25 @@ def read(raw: bytes, path: str | None = None) -> dict:
     if not isinstance(T, list) or not 1 <= len(T) <= TOUCHES:
         wrong.append(f"touches is a list of 1 to {TOUCHES}")
         T = []
-    good = []
+    good, bad, heavy = [], 0, 0
     for i, t in enumerate(T):
+        if bad >= 12 or heavy > HEAVY:  # whoever sends such a thing gets no more of our time than this
+            break
         try:
             touch(t)
+            if "parts" in t:
+                from . import things
+                heavy += things.measured(t["parts"])[0]
+                if heavy > HEAVY:
+                    raise No(f"with it, the things of this place come to more than {HEAVY:,} triangles")
             if at and reach and any(apart(at, s) > reach for s in spots(t)):
                 raise No("points to a spot outside the place")
             if any(same(t, o) for o in good):
                 raise No("speaks of the same thing as one before it")
             good.append(t)
-        except No as e:
-            wrong.append(f"touch {i + 1}: {e}")
+        except (No, TypeError, ValueError, KeyError, ArithmeticError, AttributeError) as e:
+            bad += 1
+            wrong.append(f"touch {i + 1}: {e if isinstance(e, No) else 'is not as it should be'}")
     if path is not None:
         m = PATH.fullmatch(path)
         if not m or not SLUG.fullmatch(m[2]):
@@ -496,7 +510,10 @@ def index(home: Path | None = None) -> list[dict]:
     """The list of places for a map of them all, kept as earth/index.json."""
     out = []
     for p in sorted((home or HOME).glob("*/*/place.json")):
-        q = read(p.read_bytes(), f"earth/{p.parent.parent.name}/{p.parent.name}/place.json")
+        try:
+            q = read(p.read_bytes(), f"earth/{p.parent.parent.name}/{p.parent.name}/place.json")
+        except Refused:
+            continue
         out.append(dict(id=f"{p.parent.parent.name}/{p.parent.name}", name=q["name"], at=q["at"], within=q["within"], by=q["by"], touches=len(q["touches"]), things=[t["thing"] for t in q["touches"] if "thing" in t],
                         **({"view": q["view"]} if "view" in q else {})))
     return out

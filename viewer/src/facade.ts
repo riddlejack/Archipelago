@@ -7,6 +7,7 @@ import {
   smoothstep, sqrt, step, texture, textureLoad, transformNormalToView, varying, vec2, vec3, vec4,
 } from './nodes';
 import { solid } from './casters';
+import { FOR_KEPT, FOR_LIVE } from './sun-maps';
 import type { Source, WorldDoc } from './load';
 import { sampleLayer, type Layers } from './terrain';
 import type { Sky } from './sky';
@@ -60,6 +61,9 @@ export class Buildings {
   rows!: Float32Array;
   spans!: Float32Array;
   stride = FACTS;
+  /** What throws the houses' shadows. Near by, where the sun's maps are drawn in every frame (sun-maps.ts), the houses are cut into squares a fifth as wide as those that are seen:
+   *  one basilica is a quarter of a million triangles, and a map 50 m wide would draw them all for one of its corners. */
+  readonly casters = new THREE.Group();
 
   static async load(src: Source, doc: WorldDoc, layers: Layers, sky: Sky, lent: Surfaces | null): Promise<Buildings> {
     const out = new Buildings(), b = doc.buildings;
@@ -108,11 +112,65 @@ export class Buildings {
       g.boundingBox = box;
       g.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
       const m = new THREE.Mesh(g, mat);
-      m.castShadow = m.receiveShadow = true;
+      m.receiveShadow = true;
       out.group.add(m);
+      if (WHOLE) { m.castShadow = true; continue; }
+      out.casters.add(caster(g, mat, FOR_KEPT));
+      if (list.length < 2 && k < 9000 || Math.hypot(box.getCenter(new THREE.Vector3()).x, box.getCenter(new THREE.Vector3()).z) > 1200) out.casters.add(caster(g, mat, FOR_LIVE));
+      else for (const part of finer(g, P3, index, list.map((i) => S.subarray(i * T, i * T + T)))) out.casters.add(caster(part, mat, FOR_LIVE));
     }
     return out;
   }
+}
+
+/** `?houseshadow=whole`: the houses throw their shadows by the same large squares that are seen. */
+const WHOLE = new URLSearchParams(globalThis.location?.search ?? '').get('houseshadow') === 'whole';
+/** metres across a square of what throws shadows near by */
+const FINE = 50;
+
+function caster(g: THREE.BufferGeometry, mat: THREE.Material, layer: number): THREE.Mesh {
+  const m = new THREE.Mesh(g, mat);
+  m.castShadow = true;
+  m.layers.set(layer);
+  return m;
+}
+
+/** A square of houses, cut into finer ones: a small house goes whole into the one it stands in, a great one is divided by its triangles.
+ *  They are stretches of the square's own list of corners, which is put in their order, so they take no room on the graphics card. */
+function finer(g: THREE.BufferGeometry, P: Float32Array, index: Uint32Array, spans: Float32Array[]): THREE.BufferGeometry[] {
+  const cells = new Map<number, { runs: Uint32Array[]; loose: number[]; box: THREE.Box3 }>(), v = new THREE.Vector3();
+  const cell = (x: number, z: number) => {
+    const key = Math.floor(x / FINE) * 4096 + Math.floor(z / FINE);
+    let c = cells.get(key);
+    if (!c) cells.set(key, (c = { runs: [], loose: [], box: new THREE.Box3() }));
+    return c;
+  };
+  for (const s of spans) {
+    const run = index.subarray(s[0], s[0] + s[1]);
+    if (Math.max(s[5] - s[2], s[7] - s[4]) < FINE * 0.8) {
+      const c = cell((s[2] + s[5]) / 2, (s[4] + s[7]) / 2);
+      c.runs.push(run);
+      c.box.expandByPoint(v.set(s[2], s[3], s[4])).expandByPoint(v.set(s[5], s[6], s[7]));
+    } else for (let i = 0; i < run.length; i += 3) {
+      const a = run[i] * 3, b = run[i + 1] * 3, d = run[i + 2] * 3, c = cell((P[a] + P[b] + P[d]) / 3, (P[a + 2] + P[b + 2] + P[d + 2]) / 3);
+      c.loose.push(run[i], run[i + 1], run[i + 2]);
+      for (const q of [a, b, d]) c.box.expandByPoint(v.set(P[q], P[q + 1], P[q + 2]));
+    }
+  }
+  const all = g.index!, ix = all.array as Uint32Array;
+  let k = 0;
+  return [...cells.values()].map(({ runs, loose, box }) => {
+    const part = new THREE.BufferGeometry(), from = k;
+    for (const r of runs) { ix.set(r, k); k += r.length; }
+    ix.set(loose, k);
+    k += loose.length;
+    for (const [q, a] of Object.entries(g.attributes)) part.setAttribute(q, a);
+    part.setIndex(all);
+    part.setDrawRange(from, k - from);
+    part.boundingBox = box;
+    part.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+    return part;
+  });
 }
 
 /** How many shops stand shut behind a roller by day: few in the north, many where they close at noon or where whole streets were poor; and how many of the rollers somebody has written on. */

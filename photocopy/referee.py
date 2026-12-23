@@ -19,6 +19,7 @@ import hashlib
 import json
 import math
 import random
+import re
 import shutil
 import subprocess
 import sys
@@ -27,11 +28,13 @@ from pathlib import Path
 
 import numpy as np
 
-from . import earth
+from . import earth, things
+from .place import slug
 
 VIEWS, SIZE, SAMPLES = 8, (1280, 720), 8  # the most views of a place, and how finely they are drawn for the judge
 PHOTOS, LEAST = 8, 3  # real photos to hold them against, and with how few nothing can be said
 AGED = 30  # days a photo has to have been public: nobody can put one up to win their own case
+LARGE = 60, 2500  # a thing that reaches farther than this from its spot, or takes the houses off more square metres, is for a person to see
 HEAVIER = 1.25, 6e6  # how much more a place may weigh for what was sent: times, and bytes on top
 ROUNDS = 2
 MODEL = "claude-opus-5-6"
@@ -42,14 +45,18 @@ BAD_WORDS = ("none", "insult or hate", "sexual", "private person", "advert", "sp
 
 # ------------------------------------------------------------------------------------------------ look
 
-def look(new: bytes, path: str, now: bytes | None = None, base: bytes | None = None, sender: str | None = None) -> dict:
+def look(new: bytes, path: str, now: bytes | None = None, base: bytes | None = None, sender: str | None = None, home: Path | None = None) -> dict:
     """What a submitted file comes to: `state` draw, change or person, why, and the place as it would be. `now` is the file as the shared
     world has it, `base` as it was when the sender began."""
     try:
         q = earth.read(new, path)
     except earth.Refused as e:
         return dict(state="change", why=e.wrong)
-    had = lambda b: earth.read(b, path) if b else None
+    def had(b):
+        try:
+            return earth.read(b, path) if b else None
+        except earth.Refused:  # merged by another Photocopy than this: it counts as gone
+            return None
     ours, was = had(now), had(base)
     place, met = earth.join(was, ours, q)
     if sender and sender.lower() not in {h.lower() for h in place["by"]}:
@@ -61,6 +68,8 @@ def look(new: bytes, path: str, now: bytes | None = None, base: bytes | None = N
         earth.read(text.encode(), path)  # two good files may still come to one that is too much
     except earth.Refused as e:
         return dict(state="change", why=[f"laid together with what is there: {w}" for w in e.wrong])
+    if ours is None and not re.fullmatch(re.escape(slug(place["name"]) or "at") + r"(-[0-9-]+)?", path.split("/")[2]):
+        return dict(state="change", why=["a new place has its own name as its folder; `python -m photocopy place new` makes the right one"])
     old = ours["touches"] if ours else []
     news = [t for t in place["touches"] if t not in old]
     gone = [t for t in old if t not in place["touches"]]
@@ -75,6 +84,16 @@ def look(new: bytes, path: str, now: bytes | None = None, base: bytes | None = N
         ask.append("it takes away much of what others did")
     if sum(t.get("gone") is True for t in news) > 6 or sum(t.get("within", 5) ** 2 for t in news if "clear" in t) > 60**2:
         ask.append("it takes away many houses or trees")
+    if ours and place["within"] > 1.5 * ours["within"]:
+        ask.append("it lets the place speak for much more ground than before")
+    for t in news:
+        if "parts" in t:
+            _, b, area = things.measured(t["parts"])
+            if max(map(abs, (b[0], b[2], b[3], b[5]))) > LARGE[0] or t.get("instead") and area > LARGE[1]:
+                ask.append("it has a thing so large that the pictures cannot show all of it")
+                break
+    if ours is None and any(earth.apart(q["at"], place["at"]) < max(150, .5 * q["within"]) for q in earth.near(*place["at"], 0, home)):
+        ask.append("there is an improved place on this spot already, under another name")
     if any("gathering" in t for t in news):
         ask.append("it tells of an event, which no picture can prove")
     return dict(state="draw", why=[], ask=ask, text=text, news=news, gone=gone, met=len(met), id=path[6:-11], path=path, first=ours is None)
@@ -142,9 +161,9 @@ def _sees(w, eye: np.ndarray, q: dict) -> np.ndarray:
     return ~over.any(1)
 
 
-def stands(w, touches: list[dict], view: dict | None = None, most: int = VIEWS) -> tuple[list[dict], list[int]]:
+def stands(w, touches: list[dict], view: dict | None = None, most: int = VIEWS) -> tuple[list[dict], list[int], list[int]]:
     """Where to draw a place from: the place's own view, the best looks at what its facts decide, and then as few more as show every spot
-    that a touch points to. Also the touches that no view shows."""
+    that a touch points to. Also the touches that no view shows, and the facts that decide next to nothing in any."""
     from . import review
     out: list[dict] = []
     foot = lambda x, z: w.footing(float(x), float(z)) + 1.65
@@ -206,9 +225,16 @@ def stands(w, touches: list[dict], view: dict | None = None, most: int = VIEWS) 
         out.append(best[1])
         for k in best[1]["of"]:
             left.pop(k, None)
+    w.data["_painted"] = review._painted(w)
+    try:
+        shown = [review.seen(w, s["at"][0], s["at"][2], s["at"][1], s["at"][3], step=2.0) for s in out[:most]]
+    finally:
+        w.data.pop("_painted")
     known = {q["touch"] for q in T}
     outside = [i for i, t in enumerate(touches) if "fact" not in t and i not in known]
-    return out[:most], sorted([*left, *outside])
+    of = lambda s, name: sum(v for k, v in s.items() if k == name or name.endswith(".family") and k.startswith(name.partition(".")[0] + "."))
+    dim = [i for i, t in enumerate(touches) if "fact" in t and t["fact"].partition(".")[0] in ("house", "flats", "road") and t["fact"] != "house.plot" and max((of(s, t["fact"]) for s in shown), default=0) < .002]
+    return out[:most], sorted([*left, *outside]), dim
 
 
 def line(s: dict) -> str:
@@ -217,9 +243,21 @@ def line(s: dict) -> str:
 
 # ------------------------------------------------------------------------------------------------ draw: the two worlds
 
-def _make(q: dict, home: Path, out: Path) -> float:
+def _hour(place: dict, news: list[dict]) -> str:
+    """The light to judge by, which the sender has no say in: early afternoon in summer, on a fair day. A crowd is seen at its own hour."""
+    from datetime import datetime, timezone
+
+    from .sources import weather
+    if some := [t for t in news if "gathering" in t]:
+        return f"{some[0]['on']}T{some[0]['from']}"
+    (la, lo), y = place["at"], datetime.now().year - 1
+    noon = datetime(y, 6 if la >= 0 else 12, 15, 12, tzinfo=timezone.utc)
+    day = weather.fair(la, lo, noon) or noon
+    return f"{day:%Y-%m-%d}T13:00"
+
+
+def _make(q: dict, home: Path, out: Path, when: str) -> float:
     import os
-    when = (q.get("view") or {}).get("when") or "2026-06-15T15:00"
     t = time.monotonic()
     la, lo = q["at"]
     got = subprocess.run([sys.executable, "-m", "photocopy", "make", f"--at={la},{lo}", "--when", when, "--title", "Place", "--no-others", "--out", str(out)],  # nothing that may answer once and not twice
@@ -250,9 +288,10 @@ def draw(job: dict, home: Path, out: Path, soft: bool = False, at_once: int = 2,
     f.write_text(job["text"], encoding="utf-8")
     sides = {"before": home, "after": after}
     with ThreadPoolExecutor(at_once) as ex:
-        took = list(ex.map(lambda k: _make(place, sides[k], out / k), sides))
+        when = _hour(place, job["news"])
+        took = list(ex.map(lambda k: _make(place, sides[k], out / k, when), sides))
     w = load(out / "after")
-    views, unseen = stands(w, job["news"] + job["gone"], place.get("view"))
+    views, unseen, dim = stands(w, job["news"] + job["gone"], place.get("view"))
     have = _gather(w, place, out / "photos", photos)
 
     def shoot(k):
@@ -262,8 +301,10 @@ def draw(job: dict, home: Path, out: Path, soft: bool = False, at_once: int = 2,
             (out / f"{k}-{i + 1}.jpg").write_bytes(got)
     with ThreadPoolExecutor(at_once) as ex:
         list(ex.map(shoot, sides))
-    left = json.loads((out / "after" / "left-out.json").read_text())
-    doc = dict(id=job["id"], views=views, unseen=unseen, left_out=len(left), bytes=[_weight(out / k) for k in sides], seconds=[round(t) for t in took], photos=have, ground=ground(place["at"], home))
+    lost = {k: json.loads((out / k / "left-out.json").read_text(encoding="utf-8")) for k in sides}
+    left = [v for v in lost["after"] if v not in lost["before"]]  # what a neighbour's touches missed is not this sender's doing
+    (out / "left-out.json").write_text(json.dumps(left, ensure_ascii=False, indent=1), encoding="utf-8")
+    doc = dict(id=job["id"], views=views, unseen=unseen, dim=dim, left_out=len(left), bytes=[_weight(out / k) for k in sides], seconds=[round(t) for t in took], photos=have, ground=ground(place["at"], home))
     (out / "drawn.json").write_text(json.dumps(doc, indent=1))
     return doc
 
@@ -355,7 +396,7 @@ def sheet(folder: Path, order: list[bool], into: Path) -> list[tuple[str, Path]]
 
 def said(place: dict, news: list[dict]) -> list[str]:
     """Every word of a stranger's that somebody may read one day."""
-    out = [place["name"]] + [s["for"] for s in place.get("sources") or [] if "for" in s]
+    out = [place["name"]] + [s[k] for s in place.get("sources") or [] for k in ("for", "url") if k in s]
     for t in news:
         out += [str(t[k]) for k in ("road", "thing", "gathering", "why") if k in t]
     return list(dict.fromkeys(out))
@@ -420,7 +461,7 @@ def decide(job: dict, drawn: dict | None = None, verdict: dict | None = None) ->
     if drawn is None:
         return out("person", "it could not be built or drawn")
     if drawn["left_out"]:
-        return out("change", f"{drawn['left_out']} of what it says found nothing there to change; `python -m photocopy place check` names them")
+        return out("change", f"{drawn['left_out']} of what it says found nothing there to change; `python -m photocopy place try` names them")
     if drawn["unseen"]:
         return out("change", f"no view shows {len(drawn['unseen'])} of its touches, and what nobody can see is not taken; send it in smaller parts")
     a, b = drawn["bytes"]
@@ -445,8 +486,9 @@ def decide(job: dict, drawn: dict | None = None, verdict: dict | None = None) ->
         return out("change", "the judges could not see that it comes closer to the real place")
     what = sorted({p["matter"] for r in R for p in r if p["better"] > 0 and p["matter"] != "nothing"})
     better = [i + 1 for i, p in enumerate(zip(*R)) if all(q["better"] >= 1 for q in p)]
-    if job.get("ask"):
-        return dict(out("person", *job["ask"]), better=better, matter=what)
+    ask = job.get("ask", []) + (["it tells facts that decide next to nothing in the pictures"] if drawn.get("dim") else [])
+    if ask:
+        return dict(out("person", *ask), better=better, matter=what)
     return dict(out("merge", f"closer to the real place in {len(better)} of {len(drawn['views'])} views, both times it was judged"), better=better, matter=what)
 
 
@@ -476,7 +518,7 @@ def main(argv=None):
     if a.step == "look":
         now = a.earth.parent / a.path if earth.PATH.fullmatch(a.path) else None
         now = a.earth / Path(a.path).relative_to("earth") if now else None
-        job = look(a.file.read_bytes(), a.path, now.read_bytes() if now and now.is_file() else None, a.base.read_bytes() if a.base else None, a.by)
+        job = look(a.file.read_bytes(), a.path, now.read_bytes() if now and now.is_file() else None, a.base.read_bytes() if a.base else None, a.by, a.earth)
         keep("job.json", job)
         print(job["state"], *job["why"], sep="\n  ")
     elif a.step == "draw":

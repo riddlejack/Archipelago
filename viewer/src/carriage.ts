@@ -4,7 +4,7 @@
 // lies along the street or square to it, for that is how it comes about: nothing on a road is a round blotch without a cause.
 import * as THREE from 'three/webgpu';
 import {
-  Discard, Fn, If, abs, atan, attribute, cameraPosition, clamp, dFdx, dFdy, exp, float, floor, fract, fwidth, length, max, min, mix, normalize, oneMinus, positionLocal, positionWorld, property, select, sin, smoothstep, step,
+  Discard, Fn, If, abs, atan, attribute, cameraPosition, clamp, dFdx, dFdy, dot, exp, float, floor, fract, fwidth, length, max, min, mix, normalize, oneMinus, positionLocal, positionWorld, property, select, sin, smoothstep, step,
   texture, transformNormalToView, vec2, vec3, vec4, vec4 as four,
 } from './nodes';
 import { lampLight, thrownLight } from './lamplight';
@@ -299,7 +299,8 @@ function paintMaterial(S: Surfaces): THREE.MeshStandardNodeMaterial {
   const mat = new THREE.MeshStandardNodeMaterial({ metalness: 0, transparent: true, depthWrite: false }), TAR = S.at('pave-asphalt');
   const at = attribute('at', 'vec4'), of = attribute('kind', 'vec2'), side = attribute('normal', 'vec3');
   // a line far off is drawn as broad as a pixel and as much fainter
-  const eye = positionLocal.sub(cameraPosition), far = length(eye), least = far.mul(0.0011), more = max(least.sub(at.z), 0).mul(0.5), room = more.add(at.z.mul(0.5)).div(at.z.mul(0.5).max(0.001));
+  const eye = positionLocal.sub(cameraPosition), far = length(eye), facing = dot(eye.div(far), side), least = far.mul(0.0011).div(max(oneMinus(facing.mul(facing)), 0.04).sqrt()), // what lies aslant of the eye is narrower still
+    more = max(least.sub(at.z), 0).mul(0.5), room = more.add(at.z.mul(0.5)).div(at.z.mul(0.5).max(0.001));
   mat.positionNode = positionLocal.add(side.mul(at.y.mul(room.sub(1)))).add(vec3(0, far.mul(0.0007).add(0.006), 0));
   const pR = property('float', 'ptR'), pC = property('vec3', 'ptC');
   mat.colorNode = Fn(() => {
@@ -310,7 +311,7 @@ function paintMaterial(S: Surfaces): THREE.MeshStandardNodeMaterial {
     // how much of it is gone, and what goes first
     const gone = min(of.x, 0.8), first = n4.b.mul(0.42).add(n0.mul(0.30)).add(n9.g.mul(0.28)).add(T.height.mul(60).clamp(-0.12, 0.12).negate().mul(near)).toVar(), soft = mix(float(0.16), float(0.055), near);
     const keep = smoothstep(gone.mul(0.62).add(0.10).sub(soft), gone.mul(0.62).add(0.10).add(soft), first.mul(0.9).add(0.14));
-    const fine = of.y, half = at.z.mul(0.5), w = fwidth(at.y).max(0.0008), rim = smoothstep(0, w.mul(1.2), half.sub(abs(at.y))), thin = at.z.div(max(least, at.z));
+    const fine = of.y, half = at.z.mul(0.5), w = fwidth(at.y).max(0.0008), rim = clamp(half.sub(abs(at.y)).div(w).add(0.5), 0, 1), thin = at.z.div(max(least, at.z));
     void fine;
     const grime = mix(float(1), float(0.72), gone.mul(0.8)).mul(n9.b.sub(0.5).mul(0.18).add(1)).mul(mix(vec3(1), T.tint, 0.38));
     pC.assign(colour.mul(grime));

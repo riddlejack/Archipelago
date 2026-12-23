@@ -30,7 +30,9 @@ point. `of` is one of STUFF, `colour` its colour in plain daylight, `stones` how
 from __future__ import annotations
 
 import copy
+import json
 import math
+from functools import lru_cache
 
 import numpy as np
 import shapely
@@ -139,15 +141,30 @@ def check(parts) -> list[dict]:
                     (need | can)[k](v)
                 except No as e:
                     raise No(f"{i + 1}: {k} {e}") from None
-    M = make(parts)
-    if weight(M) > PIECES:
+    much, b, _ = measured(parts)
+    if much > PIECES:
         raise No(f"come to more than {PIECES:,} triangles")
-    b = reach(M)
     if b is None:
         raise No("come to nothing")
     if max(map(abs, (b[0], b[2], b[3], b[5]))) > WIDE or b[1] < -40 or b[4] > TALL:
         raise No(f"reach further than {WIDE} m from the middle or {TALL} m up")
     return parts
+
+
+def measured(parts: list[dict]) -> tuple[int, tuple | None, float]:
+    """What a thing comes to: triangles, how far it reaches (`reach`), and the square metres of ground its outermost points stand round."""
+    return _measured(json.dumps(parts))
+
+
+@lru_cache(512)
+def _measured(parts: str) -> tuple[int, tuple | None, float]:
+    M = make(json.loads(parts))
+    b = reach(M)
+    return weight(M), b, float(shapely.MultiPoint(_foot(M)).convex_hull.area) if b else 0.0
+
+
+def _foot(M: K.Kit) -> np.ndarray:
+    return np.array([(q[0], q[2]) for q in M.P] + [q for m in M.members for q in ((m[0], m[2]), (m[4], m[6]))], float)
 
 
 def weight(M: K.Kit) -> int:
@@ -408,17 +425,17 @@ def _part(p: dict) -> K.Kit:
 
 
 def make(parts: list[dict]) -> K.Kit:
-    """All of a thing, in its own axes."""
+    """All of a thing, in its own axes. One that is too much is not made to its end, only far enough to weigh too much."""
     out = K.Kit()
     for p in parts:
         one, t = _part(p), p.get("times")
+        n = min(int(t["n"]), TIMES) if t else 1
+        if weight(out) + n * weight(one) > PIECES:
+            out.T += [(0, 0, 0)] * (PIECES + 1)
+            return out
         if not t:
             out.join(one)
             continue
-        n = min(int(t["n"]), TIMES)
-        if n * weight(one) > 4 * PIECES or weight(out) > 4 * PIECES:  # far too much already: no use in making it to count it
-            out.T += [(0, 0, 0)] * (4 * PIECES)
-            return out
         turn = float(t.get("through", 360))
         each = turn / (n if abs(turn) == 360 else n - 1)
         for i in range(n):
@@ -449,8 +466,7 @@ def instead(w) -> list[str]:
             M = moved(make(t["parts"]), float(t.get("turn", 0)), (x, 0, z))
         except (KeyError, TypeError, ValueError):
             continue  # `stand` says what is wrong with it
-        P = np.array([(q[0], q[2]) for q in M.P] or [(m[0], m[2]) for m in M.members] + [(m[4], m[6]) for m in M.members])
-        hull = shapely.MultiPoint(P).convex_hull.buffer(.5)
+        hull = shapely.MultiPoint(_foot(M)).convex_hull.buffer(.5)
         for (p, *_), k in zip(w.data.get("footprints") or [], w.data.get("footprint_keys") or []):
             if p.intersects(hull) and (p.intersection(hull).area > .5 * p.area or p.contains(shapely.Point(x, z))):
                 out.append(k)
