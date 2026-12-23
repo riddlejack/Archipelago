@@ -377,7 +377,7 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
       const on = max(is(6), smoothstep(0.80, 0.68, n.y.add(at)).mul(oneMinus(wood)).mul(oneMinus(grown))).mul(oneMinus(laid)).toVar();
       If(on.greaterThan(0.02), () => {
         const foot = max(length(dx), length(dy)).mul(0.5).add(length(dx).min(length(dy)).mul(0.5)).toVar();
-        const r = grain.lay({ p, n }, dx, dy, foot, float(0), null);
+        const r = grain.lay({ p, n, ground: true }, dx, dy, foot, float(0), null);
         tint.assign(mix(tint, r.tint, on));
         rel.mulAssign(oneMinus(on));
         rough.assign(mix(rough, r.rough, on));

@@ -19,7 +19,7 @@ export interface HewDoc {
 const RINGS: readonly [number, number][] = [[70, 0.65], [150, 1.3], [330, 2.6]];
 const CUTS = 8;
 /** how much of a wall of each kind stands in courses (photocopy/cliffs.py) */
-const COURSES: Record<string, number> = { basalt: 0.55, sandstone: 0.55, limestone: 0.5, karst: 0.3, tuff: 0.4, conglomerate: 0.35, chalk: 0.3 };
+const COURSES: Record<string, number> = { turbidite: 0.5, basalt: 0.55, sandstone: 0.55, limestone: 0.5, karst: 0.3, tuff: 0.4, conglomerate: 0.35, chalk: 0.3 };
 const TRIANGLES = 700_000;
 
 const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };

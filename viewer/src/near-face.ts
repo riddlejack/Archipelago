@@ -3,7 +3,7 @@
 // takes over; under the fine one it is sunk out of sight, and still casts the shadow.
 import * as THREE from 'three/webgpu';
 import {
-  Fn, If, attribute, dot, float, int, ivec2, length, max, mix, normalize, positionLocal, positionGeometry, select, smoothstep, textureLoad, uniform, varyingProperty, vec2, vec3, vec4,
+  Fn, If, attribute, dot, float, int, ivec2, length, max, mix, normalize, positionLocal, positionGeometry, select, smoothstep, step, textureLoad, uniform, varyingProperty, vec2, vec3, vec4,
 } from './nodes';
 import { sharp } from './stone';
 import { REACH, type Grain } from './grain';
@@ -108,18 +108,23 @@ export class NearFace {
       way.assign(w);
       who.assign(slot.zw);
       const open = (w: N) => vec3(w.div(65536).floor(), w.div(256).floor().mod(256), w.mod(256)).sub(127).toVar(), G = P.map((q) => open(q.w)), b = get(16).toVar(), h = get(17).toVar();
-      const face = normalize(lay(G)).toVar(), bent = normalize(lay([h.x, h.y, h.z, h.w].map(open))).toVar(), big = lay([b.x, b.y, b.z, b.w].map((q, i) => G[i].div(127).mul(q))).toVar();
+      const face = normalize(lay(G)).toVar(), turns = [h.x, h.y, h.z, h.w].map((q) => normalize(open(q)).toVar()), bent = normalize(lay(turns)).toVar(), big = lay([b.x, b.y, b.z, b.w].map((q, i) => G[i].div(127).mul(q))).toVar();
       gk.assign(face);
       bk.assign(bent);
       const dist = length(p.sub(this.grain.eye)).toVar();
       at.assign(p.sub(big)); // where it stood before its big forms were given it
       const gap = max(length(P[1].xyz.sub(P[0].xyz)), length(P[3].xyz.sub(P[0].xyz))).div(own).toVar();
       const seen = this.px ? sharp(float(this.px), length(bent.xz)) : null, known = seen ? select(w.z.mul(seen.on).greaterThan(0.5), seen.px, float(0)) : float(0);
-      const to = this.grain.lift(p, n, face, dist.mul(this.pixel), gap, known, much.mul(smoothstep(0.5, 0.88, dot(bent, face)))); // on the flank of a big form, relief pushed out the wall's way would fold into blades
+      // Relief goes out the way the stone now faces, and no further than its bends allow: pushed the way the survey's wall faced, the sides of a ledge or
+      // a crack slid over one another and stood there as torn flakes
+      const bend = max(length(turns[0].sub(turns[2])).div(max(length(P[0].xyz.sub(P[2].xyz)), 0.05)), length(turns[1].sub(turns[3])).div(max(length(P[1].xyz.sub(P[3].xyz)), 0.05))).toVar();
+      much.mulAssign(float(0.4).div(max(bend.mul(this.grain.most), 0.4)));
+      const turned = step(dot(bent, face), 0.7).toVar(), looks = normalize(mix(face, bent, turned)).toVar(); // (as grain.ts has it for the picture)
+      const to = this.grain.lift(p, n, looks, normalize(mix(n, bent, smoothstep(0.98, 0.9, dot(bent, face)))), turned, dist.mul(this.pixel), gap, known, much);
       p2.assign(to.p2);
       // (its own relief was worked out for the wall as it was: the big forms turn it by as much as they turned that)
       n2.assign(normalize(to.n2.add(bent.sub(face))));
-      s2.assign(normalize(to.s2.add(bent.sub(face))));
+      s2.assign(normalize(to.s2.add(bent.sub(looks))));
       return to.p2.add(to.n2.mul(to.skin));
     })();
   }
