@@ -1,0 +1,183 @@
+// WHAT STANDS BETWEEN A HOUSE AND ITS STREET: a low wall and a hedge before a British semi, a paling fence in Australia, a high wall round a villa
+// in the Cape, nothing but lawn in America, where instead a board fence closes the gap from house to house. The map draws a few of them, and those
+// stand where it has them (photocopy/garden.py and fences.py); of the others it only says whose garden it is and where the pavement ends, and the
+// custom of the country says the rest.
+import { dice, type Plot, type Shape } from './plot';
+import { builtOf, facing, type Quad } from './quays';
+import type { Field } from './roads-field';
+import { POINT, type Kerbs } from './roads-kerbs';
+import { Files as Filed } from './roads-net';
+
+type Style = 'brick' | 'stone' | 'plaster' | 'boards' | 'hedge' | 'both' | 'open';
+interface Custom { /** of a hundred gardens, what each has along the street */ front: [Style, number][]; /** how high, metres */ high: number; /** what closes the gap between two houses */ side: 'boards' | 'plaster' | 'hedge' | null }
+const HAS: Record<string, Custom> = {
+  GB: { front: [['brick', 30], ['both', 15], ['hedge', 23], ['boards', 6], ['open', 26]], high: 0.75, side: 'boards' }, IE: { front: [['plaster', 38], ['both', 12], ['hedge', 20], ['open', 30]], high: 0.8, side: 'boards' },
+  AU: { front: [['brick', 20], ['boards', 18], ['hedge', 14], ['open', 48]], high: 0.8, side: 'boards' }, NZ: { front: [['boards', 28], ['hedge', 22], ['plaster', 8], ['open', 42]], high: 1.1, side: 'boards' },
+  ZA: { front: [['plaster', 62], ['brick', 22], ['hedge', 8], ['open', 8]], high: 1.85, side: 'plaster' },
+  US: { front: [['hedge', 4], ['boards', 3], ['open', 93]], high: 0.95, side: 'boards' }, CA: { front: [['hedge', 8], ['boards', 3], ['open', 89]], high: 0.95, side: 'boards' },
+  FR: { front: [['plaster', 30], ['both', 26], ['hedge', 30], ['open', 14]], high: 0.85, side: 'hedge' }, BE: { front: [['hedge', 34], ['brick', 28], ['open', 38]], high: 0.7, side: 'hedge' }, NL: { front: [['hedge', 48], ['brick', 14], ['open', 38]], high: 0.6, side: 'boards' },
+  DE: { front: [['hedge', 36], ['boards', 18], ['stone', 10], ['open', 36]], high: 0.95, side: 'hedge' }, DK: { front: [['hedge', 66], ['open', 34]], high: 0.9, side: 'hedge' }, SE: { front: [['hedge', 48], ['boards', 14], ['open', 38]], high: 0.95, side: 'hedge' },
+  NO: { front: [['hedge', 34], ['boards', 22], ['open', 44]], high: 0.95, side: 'boards' }, FI: { front: [['hedge', 46], ['open', 54]], high: 0.95, side: 'hedge' }, MX: { front: [['plaster', 70], ['open', 30]], high: 2.1, side: 'plaster' }, CL: { front: [['plaster', 45], ['boards', 25], ['open', 30]], high: 1.7, side: 'plaster' },
+};
+const HOME = /^(|house|detached|semidetached_house|residential|bungalow|farm|terrace|villa)$/;
+const CONCRETE = 2, WOOD = 8, BRICK = 9, PLASTER = 11, REACH = 380, N = 1024, HALF = 512, DRY = -1e5;
+const tone = (hex: string, f = 1): number[] => [1, 3, 5].map((i) => { const v = parseInt(hex.slice(i, i + 2), 16) / 255; return Math.min(255, Math.round(Math.sqrt((v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4) * f) * 255)); });
+const BRICKS: Record<string, string[]> = { GB: ['#8f4a37', '#a0563f', '#7d4434', '#a88a62'], AU: ['#94503a', '#a3634a', '#b08a68'], NL: ['#7a4b3c', '#6b3a2e'] }, RENDER = ['#e6e0d2', '#d9d0bd', '#e9e6dd', '#cfc6b4', '#c9c5ba'], COPE = tone('#a9a398');
+const PALES: Record<string, string[]> = { GB: ['#7d6248', '#8d7a62', '#6f6456'], IE: ['#7d6248', '#8d7a62'], US: ['#9a7f60', '#8b8073', '#a88c68', '#7f766b'], CA: ['#9a7f60', '#8b8073'], AU: ['#8a8378', '#5f6660', '#c9c0ac', '#4f5558'] }, WHITE = '#e9e6dc';
+
+/** What a clipped hedge is of where winters are mild, where there are none, and where they are hard: its leaf's colour, how long it is, how it is set (HEDGES and LEAVES in photocopy/garden.py). */
+const LEAF: Record<string, [string, [number, number, number], number, number]> = { mild: ['privet', [0.056, 0.1055, 0.0296], 0.034, 2], warm: ['weeping fig', [0.0353, 0.1081, 0.0303], 0.06, 2], hard: ['yew', [0.0296, 0.0802, 0.0232], 0.022, 3] };
+type Hedges = NonNullable<import('../load').PlantsDoc['garden']>;
+export interface Fronts { hedges: Omit<Hedges, 'file'> | null; rows: Float32Array<ArrayBuffer>; /** metres of each, by the map and by custom */ told: number; made: number }
+
+interface Side { x: number; z: number; ex: number; ez: number; who: number }
+
+/** Draws the walls and fences, and hands back the hedges for the plants to grow. `many`: how many runs are pavements, the lanes come after; `solid`: a house stands there. */
+export function fronts(plot: Plot, K: Kerbs, many: number, field: Field, solid: (x: number, z: number) => boolean, draw: Quad): Fronts {
+  const cc = plot.kit.cc ?? '', has = plot.living === 'suburb' ? HAS[cc] : undefined, quad = facing(draw), rows: number[] = [], kinds: Hedges['kinds'] = [], known = new Map<number, number>(), out = { told: 0, made: 0 };
+  const lat = Math.abs(plot.frame.lat), [name, leaf, blade, set] = LEAF[lat < 29 ? 'warm' : lat > 58 ? 'hard' : 'mild'];
+
+  // ---- how each is built, along points a step apart
+  const heights = (p: number[][]): number[] => { const g = p.map(([x, z]) => plot.ground(x, z)); return g.map((_, i) => { let a = 0, b = 0; for (let d = -2; d <= 2; d++) if (g[i + d] !== undefined) { a += g[i + d]; b++; } return Math.max(a / b, g[i] - 0.1); }); };
+  const wall = (p: number[][], up: number, thick: number, stuff: number, col: number[], size: number, lid: boolean): void => {
+    const g = heights(p), m = p.length, w = p.map((_, i) => { const a = p[Math.max(0, i - 1)], b = p[Math.min(m - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [-(b[1] - a[1]) / l, (b[0] - a[0]) / l]; });
+    const at = (i: number, t: number, y: number): number[] => [p[i][0] + w[i][0] * t, g[i] + y, p[i][1] + w[i][1] * t], t = thick / 2, o = t + 0.035, top = lid ? up - 0.06 : up;
+    for (let i = 0; i + 1 < m; i++) {
+      const j = i + 1;
+      for (const s of [1, -1]) {
+        const look = [w[i][0] * s, 0, w[i][1] * s];
+        quad(look, [at(i, t * s, -0.3), at(i, t * s, top), at(j, t * s, top), at(j, t * s, -0.3)], DRY, stuff, col, size);
+        if (lid) quad(look, [at(i, o * s, top), at(i, o * s, up), at(j, o * s, up), at(j, o * s, top)], DRY, CONCRETE, COPE, 0);
+      }
+      const e = lid ? o : t;
+      quad([0, 1, 0], [at(i, e, up), at(i, -e, up), at(j, -e, up), at(j, e, up)], DRY, lid ? CONCRETE : stuff, lid ? COPE : col, lid ? 0 : size);
+    }
+    for (const [i, k] of [[0, 1], [m - 1, m - 2]]) { const e = lid ? o : t; quad([p[i][0] - p[k][0], 0, p[i][1] - p[k][1]], [at(i, -e, -0.3), at(i, -e, up), at(i, e, up), at(i, e, -0.3)], DRY, stuff, col, size); }
+  };
+  const pier = (x: number, z: number, dx: number, dz: number, up: number, col: number[]): void => {
+    const y = plot.ground(x, z), c = (a: number, b: number, r: number, h: number): number[] => [x + dx * a * r - dz * b * r, y + h, z + dz * a * r + dx * b * r];
+    for (const [a, b] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) { const [p, q] = a ? [[a, -1], [a, 1]] : [[-1, b], [1, b]], look = [dx * a - dz * b, 0, dz * a + dx * b]; quad(look, [c(p[0], p[1], 0.17, -0.3), c(p[0], p[1], 0.17, up), c(q[0], q[1], 0.17, up), c(q[0], q[1], 0.17, -0.3)], DRY, BRICK, col, 4); quad(look, [c(p[0], p[1], 0.21, up), c(p[0], p[1], 0.21, up + 0.07), c(q[0], q[1], 0.21, up + 0.07), c(q[0], q[1], 0.21, up)], DRY, CONCRETE, COPE, 0); }
+    quad([0, 1, 0], [c(-1, -1, 0.21, up + 0.07), c(1, -1, 0.21, up + 0.07), c(1, 1, 0.21, up + 0.07), c(-1, 1, 0.21, up + 0.07)], DRY, CONCRETE, COPE, 0);
+  };
+  /** Pieces set end to end (`plant` in photocopy/garden.py). */
+  const hedge = (p: number[][], up: number, seed: number): void => {
+    const h = [0.6, 0.8, 1, 1.3, 1.6, 2].reduce((a, b) => (Math.abs(Math.log(b / up)) < Math.abs(Math.log(a / up)) ? b : a)), long = +Math.min(1.5, 0.36 + 0.62 * h).toFixed(2), wide = +(0.26 + 0.3 * h).toFixed(2);
+    let kind = known.get(h);
+    if (kind === undefined) { known.set(h, (kind = kinds.length)); kinds.push({ form: 'hedge', name: `${name} hedge`, leaf, bloom: null, h: [h, h], box: [long, wide, 0.012, blade, set] } as Hedges['kinds'][number]); }
+    const far = [0];
+    for (let i = 1; i < p.length; i++) far.push(far[i - 1] + Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]));
+    const L = far[far.length - 1], n = Math.max(1, Math.round(L / (long * 0.92))), at = (s: number): number[] => { let i = 0; while (i < far.length - 2 && far[i + 1] < s) i++; const t = Math.min(1, Math.max(0, (s - far[i]) / (far[i + 1] - far[i] || 1))); return [p[i][0] + (p[i + 1][0] - p[i][0]) * t, p[i][1] + (p[i + 1][1] - p[i][1]) * t]; };
+    for (let k = 0; k < n; k++) { const s = ((k + 0.5) * L) / n, [x, z] = at(s), a = at(s - long / 2), b = at(s + long / 2); rows.push(kind, x, z, h * (0.985 + 0.03 * dice(seed, k)), Math.atan2(b[1] - a[1], b[0] - a[0]) + (dice(k, seed) < 0.5 ? Math.PI : 0), 1, 0.92 + 0.16 * dice(seed, k, 'l')); }
+  };
+  const build = (style: Style, p: number[][], up: number, id: string, piers: boolean): void => {
+    if (p.length < 2) return;
+    const pick = (l: string[]): string => l[Math.floor(dice(id, 'paint') * l.length)], a = p[0], b = p[p.length - 1], n = p.length;
+    if (style === 'brick' || style === 'both') {
+      const col = tone(pick(BRICKS[cc] ?? BRICKS.GB)), low = style === 'both' ? Math.min(up, 0.55) : up;
+      wall(p, low, 0.22, BRICK, col, 4, true);
+      if (piers && low < 1.3) for (const [q, r] of [[a, p[1]], [b, p[n - 2]]]) { const l = Math.hypot(r[0] - q[0], r[1] - q[1]) || 1; pier(q[0], q[1], (r[0] - q[0]) / l, (r[1] - q[1]) / l, low + 0.18, col); }
+    } else if (style === 'plaster') wall(p, up, 0.2, PLASTER, tone(pick(RENDER)), 0, up < 1.4 || dice(id, 'lid') < 0.4);
+    else if (style === 'stone') { const w = builtOf(cc); wall(p, up * 0.8, 0.35, w.stuff, w.face, Math.min(w.course, 10), true); }
+    else if (style === 'boards') { const white = up < 1.2 && dice(id, 'white') < 0.45; wall(p, up, 0.035, WOOD, tone(white ? WHITE : pick(PALES[cc] ?? PALES.GB)), up < 1.2 ? 4 : 6, false); }
+    else if (style === 'hedge') hedge(p, up < 1.3 ? 0.85 + 0.75 * dice(id, 'tall') : up, Math.floor(dice(id) * 1e6));
+  };
+  const steps = (a: number[], b: number[], step = 1.2): number[][] => { const n = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / step)); return Array.from({ length: n + 1 }, (_, i) => [a[0] + ((b[0] - a[0]) * i) / n, a[1] + ((b[1] - a[1]) * i) / n]); };
+
+  // ---- the ones that the map has
+  const mapped = new Uint8Array(N * N), cell = (x: number, z: number): number => { const i = Math.floor(x + HALF), j = Math.floor(z + HALF); return i < 0 || j < 0 || i >= N || j >= N ? -1 : j * N + i; };
+  for (const s of plot.map.infrastructure ?? []) {
+    const w = String(s.props.class ?? '');
+    if (s.kind === 1 || !/^(hedge|wall|fence|retaining_wall)$/.test(w) || (plot.living === 'city' && w === 'fence')) continue;
+    const high = Math.min(3, Math.max(0.4, Number(s.props.height) || (w === 'hedge' ? 1.3 : w === 'fence' ? 1.6 : 1.15)));
+    for (const r of s.p) {
+      let run: number[][] = [];
+      const done = (): void => { if (run.length > 1) { build(w === 'hedge' ? 'hedge' : w === 'fence' ? 'boards' : cc === 'GB' || cc === 'NL' || cc === 'AU' ? 'brick' : HAS[cc]?.front.some(([q]) => q === 'plaster') ? 'plaster' : 'stone', run, high, s.id, false); out.told += run.length * 1.2; } run = []; };
+      for (let i = 0; i + 3 < r.length; i += 2) for (const q of steps([r[i], r[i + 1]], [r[i + 2], r[i + 3]]).slice(i ? 1 : 0)) {
+        if (Math.max(Math.abs(q[0]), Math.abs(q[1])) > REACH + 60 || field.read(q[0], q[1]) < 0.15 || solid(q[0], q[1])) { done(); continue; }
+        run.push(q);
+        for (let a = -3; a <= 3; a++) for (let b = -3; b <= 3; b++) { const o = cell(q[0] + a, q[1] + b); if (o >= 0) mapped[o] = 1; }
+      }
+      done();
+    }
+  }
+
+  // ---- and those that everybody has there
+  if (has) {
+    const homes: Shape[] = [], sides = new Filed<Side>(8), drives = new Filed<[number, number, number, number, number]>(16);
+    for (const s of plot.map.building ?? []) {
+      const p = s.p[0];
+      if (s.kind !== 3 || Math.max(Math.abs(p[0]), Math.abs(p[1])) > REACH + 50) continue;
+      const home = HOME.test(String(s.props.class ?? '')) && (!s.props.subtype || s.props.subtype === 'residential') ? homes.push(s) - 1 : -1;
+      for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) sides.put({ x: p[j], z: p[j + 1], ex: p[i] - p[j], ez: p[i + 1] - p[j + 1], who: home }, Math.min(p[i], p[j]), Math.min(p[i + 1], p[j + 1]), Math.max(p[i], p[j]), Math.max(p[i + 1], p[j + 1]));
+    }
+    for (const g of Object.values(plot.yards ?? {})) for (let s = 0; s < 26; s += 6) drives.put([g.x, g.z, g.nx, g.nz, g.half + 0.6], g.x + g.nx * s, g.z + g.nz * s);
+    /** Whose wall one comes to that way, and how far it is. */
+    const ray = (x: number, z: number, dx: number, dz: number, most: number): [who: number, far: number] => {
+      let far = most, who = -1;
+      for (let s = 0; s < most + 6 && s < far + 6; s += 6) for (const w of sides.near(x + dx * s, z + dz * s, 4)) {
+        const det = dx * w.ez - dz * w.ex;
+        if (Math.abs(det) < 1e-9) continue;
+        const u = ((w.x - x) * w.ez - (w.z - z) * w.ex) / det, v = ((w.x - x) * dz - (w.z - z) * dx) / det;
+        if (u >= 0 && u < far && v >= 0 && v <= 1) { far = u; who = w.who; }
+      }
+      return far < most ? [who, far] : [-1, most];
+    };
+    const driven = (x: number, z: number): boolean => { for (const [a, b, u, v, w] of drives.near(x, z, 8)) { const s = (x - a) * u + (z - b) * v; if (s > -0.5 && s < 30 && Math.abs((z - b) * u - (x - a) * v) < w) return true; } return false; };
+    const free = (x: number, z: number): boolean => { const o = cell(x, z); return o >= 0 && !mapped[o] && field.read(x, z) > 0.3 && !solid(x, z) && !driven(x, z); };
+    const wears = (id: string): Style => { const all = has.front.reduce((a, q) => a + q[1], 0); let u = dice(id, 'front') * all; for (const [s, n] of has.front) { u -= n; if (u < 0) return s; } return 'open'; };
+    const pieces = (p: number[][], style: Style, up: number, id: string, piers: boolean): void => { let run: number[][] = []; for (const q of [...p, null]) { if (q && free(q[0], q[1])) { run.push(q); continue; } if (run.length > 2) { build(style, run, up, id, piers); out.made += run.length * 0.6; } run = []; } };
+    const P = K.p, STEP = 0.6;
+    interface Spot { x: number; z: number; u: number; v: number; who: number; far: number }
+    for (const [first, n] of K.runs.slice(0, many)) {
+      if (n < 3 || Math.max(Math.abs(P[first * POINT]), Math.abs(P[first * POINT + 1])) > REACH + 60 || P[first * POINT + 4] < 0.6) continue; // (kerbs with grass behind them have their walk apart)
+      const l: Spot[] = [];
+      for (let i = first; i + 1 < first + n; i++) {
+        const o = i * POINT, q = o + POINT, L = Math.hypot(P[q] - P[o], P[q + 1] - P[o + 1]), m = Math.max(1, Math.round(L / STEP));
+        for (let k = 0; k < m; k++) {
+          const t = k / m, at = (e: number): number => P[o + e] * (1 - t) + P[q + e] * t, u = at(2), v = at(3), c = Math.hypot(u, v) || 1, w = at(4) + 0.24, x = at(0) + (u / c) * w, z = at(1) + (v / c) * w;
+          if (P[o + 7] > 0.5 || P[o + 4] < 0.6 || Math.max(Math.abs(x), Math.abs(z)) > REACH) { l.push({ x, z, u: u / c, v: v / c, who: -2, far: 0 }); continue; }
+          const [who, far] = ray(x, z, u / c, v / c, 19);
+          l.push({ x, z, u: u / c, v: v / c, who, far });
+        }
+      }
+      // the gaps between houses are shared out among the neighbours
+      for (let a = 0; a < l.length;) {
+        if (l[a].who !== -1) { a++; continue; }
+        let b = a;
+        while (b < l.length && l[b].who === -1) b++;
+        const left = a ? l[a - 1].who : -2, right = b < l.length ? l[b].who : -2, m = b - a, take = Math.min(m, Math.round(5 / STEP));
+        if (left >= 0 && right >= 0 && m * STEP < 11) for (let i = a; i < b; i++) l[i].who = i < (a + b) / 2 ? left : right;
+        else { if (left >= 0) for (let i = a; i < a + take; i++) l[i].who = left; if (right >= 0) for (let i = b - 1; i >= b - take; i--) if (l[i].who < 0) l[i].who = right; }
+        a = b;
+      }
+      let before: { who: number; far: number } | null = null;
+      for (let a = 0; a < l.length;) {
+        const who = l[a].who;
+        let b = a;
+        while (b < l.length && l[b].who === who) b++;
+        const some = l.slice(a, b), deep = some.map((s) => s.far).filter((d) => d > 0 && d < 19).sort((p, q) => p - q), far = deep[deep.length >> 1] ?? 0;
+        if (who >= 0 && far > 2 && (b - a) * STEP > 3) {
+          const id = homes[who].id, style = wears(id), up = has.high * (0.85 + 0.35 * dice(id, 'high')), dug = some.some((s) => driven(s.x, s.z));
+          if (style !== 'open') {
+            // a gap for whoever comes on foot, unless they walk up the drive
+            const gate = dug && dice(id, 'gate') < 0.6 ? -9 : (0.25 + 0.5 * dice(id, 'door')) * some.length, line = some.map((s, i) => (Math.abs(i - gate) * STEP < 0.62 ? null : [s.x, s.z]));
+            let run: number[][] = [];
+            for (const q of [...line, null]) { if (q) { run.push(q); continue; } pieces(run, style, up, id, true); if (style === 'both') pieces(run.map((e, i) => { const s = some[Math.min(some.length - 1, i)]; return [e[0] + s.u * 0.55, e[1] + s.v * 0.55]; }), 'hedge', 1.2, id, false); run = []; }
+          }
+          // between two gardens it runs on from the street to the houses; and behind their fronts a tall one keeps the back to themselves
+          if (before && before.who >= 0 && before.who !== who) {
+            const s = l[a], near = Math.min(far, before.far), other = wears(homes[before.who].id), kind = style !== 'open' ? style : other;
+            if (kind !== 'open' && near > 2.5) pieces(steps([s.x + s.u * 0.5, s.z + s.v * 0.5], [s.x + s.u * near, s.z + s.v * near], STEP), kind === 'both' ? 'hedge' : kind, up, id, false);
+            if (has.side) {
+              const d = Math.max(far, before.far) + 1.4 + 2 * dice(id, 'back'), x = s.x + s.u * d, z = s.z + s.v * d, A = ray(x, z, -s.v, s.u, 8), B = ray(x, z, s.v, -s.u, 8);
+              if (!solid(x, z) && A[1] + B[1] > 1.2 && A[1] < 8 && B[1] < 8) pieces(steps([x - s.v * (A[1] - 0.05), z + s.u * (A[1] - 0.05)], [x + s.v * (B[1] - 0.05), z - s.u * (B[1] - 0.05)], STEP), has.side, has.side === 'hedge' ? 1.6 : 1.75, id, false);
+            }
+          }
+        }
+        before = who >= 0 ? { who, far } : null;
+        a = b;
+      }
+    }
+  }
+  return { hedges: rows.length ? { kinds } : null, rows: new Float32Array(rows), ...out };
+}
