@@ -265,6 +265,8 @@ def _offset(ring, out):
 
 def build_one(j: Job):
     poly = j.poly
+    if not poly.is_valid:  # walls that touch or cross: its largest sound part stands, and the town with it
+        j.poly = poly = max(roofs._parts(poly.buffer(0)), key=lambda q: q.area, default=shapely.Polygon())
     if poly.is_empty or poly.area < 4 and not j.tags.get("look"):
         return None
     rng = np.random.default_rng(j.seed)

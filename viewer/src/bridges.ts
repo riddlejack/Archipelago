@@ -16,6 +16,7 @@ import { sampleLayer, type Layers } from './terrain';
 import { noiseTexture } from './noise';
 import { lampLight } from './lamplight';
 import { dice } from './pick';
+import { Surfaces, type Surface } from './materials';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -25,6 +26,8 @@ export interface BridgesDoc {
   mesh?: { vertices: number; position: string; normal: string; stuff: string; colour: string; size: string; water: string; index: string; spans: string };
   /** 12 numbers a member (kit.py), and the groups they are drawn in */
   members?: { count: number; file: string; groups: string };
+  /** the face of its stones, out of the library: rock-faced ones, then dressed ones */
+  stone?: { steep: number; list: Surface[] };
   /** metres between the tides */
   tide: number;
 }
@@ -55,13 +58,13 @@ export class Bridges {
   }
 
   private async solid(src: Source, B: BridgesDoc, layers: Layers): Promise<void> {
-    const m = B.mesh!, [pos, nor, stuff, col, size, wet, idx, sp] = await Promise.all([m.position, m.normal, m.stuff, m.colour, m.size, m.water, m.index, m.spans].map((f) => src.bin(f)));
+    const m = B.mesh!, [pos, nor, stuff, col, size, wet, idx, sp] = await Promise.all([m.position, m.normal, m.stuff, m.colour, m.size, m.water, m.index, m.spans].map((f) => src.bin(f))), faces = B.stone ? await Surfaces.load(src, B.stone.list, B.stone.steep) : null;
     const n = m.vertices, n8 = new Int8Array(nor), s8 = new Uint8Array(stuff), c8 = new Uint8Array(col), z8 = new Uint8Array(size), w = new Float32Array(wet), nk = new Int8Array(n * 4), cz = new Uint8Array(n * 4);
     for (let i = 0; i < n; i++) {
       nk.set([n8[i * 3], n8[i * 3 + 1], n8[i * 3 + 2], s8[i]], i * 4);
       cz.set([c8[i * 3], c8[i * 3 + 1], c8[i * 3 + 2], z8[i]], i * 4);
     }
-    const at = new THREE.BufferAttribute(new Float32Array(pos), 3), NK = new THREE.BufferAttribute(nk, 4, true), CZ = new THREE.BufferAttribute(cz, 4, true), W = new THREE.BufferAttribute(w, 1), index = new Uint32Array(idx), S = new Float32Array(sp), mat = solidMaterial(layers, B.tide);
+    const at = new THREE.BufferAttribute(new Float32Array(pos), 3), NK = new THREE.BufferAttribute(nk, 4, true), CZ = new THREE.BufferAttribute(cz, 4, true), W = new THREE.BufferAttribute(w, 1), index = new Uint32Array(idx), S = new Float32Array(sp), mat = solidMaterial(layers, B.tide, faces);
     for (let i = 0; i < S.length; i += 8) {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', at); g.setAttribute('nk', NK); g.setAttribute('cz', CZ); g.setAttribute('foot', W);
@@ -151,7 +154,7 @@ const weathered = (paint: N, p: N, u: N, seed: N): N => {
   return mix(paint.mul(cloud.mul(0.16).add(0.92)).mul(run.mul(0.12).add(0.94)), vec3(0.115, 0.05, 0.026), rust.mul(0.4));
 };
 
-function solidMaterial(L: Layers, tide: number): THREE.MeshStandardNodeMaterial {
+function solidMaterial(L: Layers, tide: number, S: Surfaces | null): THREE.MeshStandardNodeMaterial {
   const mat = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, shadowSide: THREE.BackSide });
   const nk = varying(attribute('nk', 'vec4')) as N, cz = varying(attribute('cz', 'vec4')) as N, foot = varying(attribute('foot', 'float')) as N;
   const pN = property('vec3', 'gN'), pR = property('float', 'gR'), pM = property('float', 'gM'), pA = property('float', 'gA'), pE = property('vec3', 'gE');
@@ -165,6 +168,7 @@ function solidMaterial(L: Layers, tide: number): THREE.MeshStandardNodeMaterial 
     const col = vec3(tone).toVar(), tilt = vec2(0).toVar(), rough = float(0.9).toVar(), metal = float(0).toVar(), ao = float(1).toVar(), glow = vec3(0).toVar();
     const cloud = texture(noiseTexture(), vec2(u.div(17), v.div(23))).r.toVar(), run = select(flat.greaterThan(0.5), float(0.45), texture(noiseTexture(), vec2(u.div(2.1), v.div(41))).b).toVar(), blot = texture(noiseTexture(), vec2(u, v).div(5.3)).g.toVar();
     const above = p.y.sub(foot).toVar();
+    const lie = vec2(u, v.negate()).toVar(), gx = dFdx(lie).toVar(), gy = dFdy(lie).toVar();
 
     If(stuff.lessThan(1.5).or(stuff.equal(BRICK)).or(stuff.equal(RUBBLE)), () => { // ------------------------------ stones laid in courses
       const rock = flag(stuff, ROCK).toVar(), brick = flag(stuff, BRICK).toVar(), rubble = flag(stuff, RUBBLE).toVar();
@@ -181,7 +185,13 @@ function solidMaterial(L: Layers, tide: number): THREE.MeshStandardNodeMaterial 
       const rim = mix(float(0.018), high.mul(0.30), max(rock, rubble)).toVar(), slopeX = smoothstep(rim, 0, ex).mul(select(dx.greaterThan(0), float(1), float(-1))), slopeY = smoothstep(rim, 0, ey).mul(select(dy.greaterThan(0), float(1), float(-1)));
       const swell = mix(float(0.35), float(0.62), rock).toVar();
       tilt.assign(vec2(slopeX, slopeY).mul(swell).add(vec2(id.sub(0.5), id2.sub(0.5)).mul(mix(float(0.03), float(0.22), max(rock, rubble)))).mul(seen));
-      If(px.lessThan(0.09), () => { // the face of the stone itself
+      if (S) If(px.lessThan(0.2), () => { // the face of the stone itself, cut out of a scan: each block from its own place in it
+        const g = smoothstep(0.2, 0.05, px).toVar(), layer = int(rock.add(rubble).lessThan(0.5)), m = mix(float(S.metres[0]), float(S.metres[1]), float(layer)).mul(1.25).toVar();
+        const f = S.read(layer, lie.div(m).add(vec2(id, id2).mul(7)), gx.div(m), gy.div(m)), slope = f.slope.toVar(), open = f.open.toVar(), most = select(brick.greaterThan(0.5), float(0.15), g).toVar();
+        tilt.subAssign(slope.mul(most).mul(mix(float(0.8), float(1), rock)));
+        col.mulAssign(mix(vec3(1), f.tint, most));
+        ao.mulAssign(mix(float(1), smoothstep(0.1, 0.55, open).mul(0.55).add(0.45), most));
+      }); else If(px.lessThan(0.09), () => {
         const g = smoothstep(0.09, 0.02, px).toVar(), big = sampleLayer(L, vec2(u, v.negate()).div(1.9).add(vec2(id, id2).mul(5)), int(3)), fine = sampleLayer(L, vec2(u, v.negate()).div(0.55).add(vec2(id2, id)), int(3));
         const bite = mix(float(0.22), float(1.0), max(rock, rubble));
         tilt.addAssign(big.relief.xy.mul(vec2(1, -1)).mul(0.75).add(fine.relief.xy.mul(vec2(1, -1)).mul(smoothstep(0.03, 0.006, px)).mul(0.5)).mul(bite).mul(g));

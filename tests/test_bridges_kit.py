@@ -102,3 +102,14 @@ def test_a_footprint_that_crosses_itself_still_gets_a_roof():
     assert not bow.is_valid
     _, rects = roofs.wings(bow)
     assert rects and all(c > a and d > b for a, b, c, d in rects)
+
+
+def test_a_world_with_stone_bridges_is_lent_two_stones(tmp_path):
+    from photocopy import library
+    from photocopy.spans import QUARRY
+
+    known = {q["id"] for q in library.surfaces("masonry")["kinds"]}
+    assert {k for pair in QUARRY.values() for k in pair} <= known
+    lent, size = library.lend_surfaces("masonry", list(QUARRY["nyc"]), tmp_path, finest=True)
+    assert [len(q["sizes"]) for q in lent["list"]] == [1, 1] and size < 2e6
+    assert all((tmp_path / f).is_file() for q in lent["list"] for f in q["sizes"][0]["files"].values())

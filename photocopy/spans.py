@@ -21,6 +21,11 @@ STONES = {
     "germany": ("#9a8a76", "#a08d78"), "alps": ("#918b80", "#9d978c"), "east_europe": ("#8f8370", "#9b907e"), "balkans": ("#b9ad95", "#aca088"), "greece": ("#b7aa92", "#ada38f"), "levant": ("#c2ae88",),
     "caucasus": ("#94897a",), "north": ("#8b8985", "#96918b"), "nyc": ("#9c9486", "#a59d8e"), "us_east": ("#938b7e", "#a09889"),
 }
+# what those stones are, in the library's `masonry` pack: rock-faced, and dressed
+QUARRY = {
+    **dict.fromkeys(("france", "iberia", "balkans", "greece", "levant", "caucasus"), ("limestone-ashlar", "portland-stone")), "italy": ("travertine", "portland-stone"),
+    "britain": ("cornish-granite", "portland-stone"), "nyc": ("brooklyn-granite", "granite-ashlar"),
+}
 STEEL = {
     "france": ("#66736a", "#7d8682", "#5a665f"), "britain": ("#4f6f5c", "#6d7f88", "#8b3c34", "#5a6d7d"), "germany": ("#5f7a6a", "#7f8a8e", "#456a5a"), "low": ("#7d8a90", "#dfe3e2", "#4f6b60"),
     "us_east": ("#5d7a6b", "#7f8c93", "#6d7a80"), "us_west": ("#5f7f6d", "#8a9397"), "nyc": ("#6b7f8b", "#7a6a5d", "#5d7a6b"), "north": ("#7d868a", "#5f6e70"),
@@ -1194,6 +1199,8 @@ def raise_all(w) -> None:
         (greats.MAKE.get(b.more.get("build")) or MAKE[b.kind])(M, b, where, rng)
         out.join(M)
     w.data["spans"] = K.pack(out)
+    if w.data["spans"] and any(s in (K.ROCK, K.STONE, K.RUBBLE) for s in np.unique(w.data["spans"].get("stuff", ()))):
+        w.data["quarry"] = list(QUARRY.get(where, ("cornish-granite", "granite-ashlar")))
     known = [b.name for b in B if b.name and b.more.get("build" if b.kind == "towers" else "main")]
     if B:
         w.note("what carries the bridges", "invented", "photocopy", "rivets, lacing, stone courses and railings follow the kind of bridge" + (f"; the towers, spans and trusses of {', '.join(dict.fromkeys(known))} have their published sizes" if known else ""))

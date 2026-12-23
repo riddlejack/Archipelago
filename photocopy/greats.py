@@ -975,6 +975,7 @@ def tower_bridge(M, b, where, rng):
     for q in (a, z):
         at = Place(b, q)
         low = S._bed(b, q) - at.y
+        lid = min(-.35, float(min(b.deck(q - 10.65), b.deck(q + 10.65))) - at.y - .3)  # the road runs downhill from the tower: the pier's top keeps under it
         # the pier: long and straight-sided with blunt noses up and down the river, bigger below
         nose = lambda p, v: [(p, v), (p * .52, v + 7.6), (-p * .52, v + 7.6), (-p, v), (-p, -v), (-p * .52, -v - 7.6), (p * .52, -v - 7.6), (p, -v)]
         with wearing(M, BLANK=stone, TRIM=pale):
@@ -982,17 +983,17 @@ def tower_bridge(M, b, where, rng):
             loft(M, at, nose(11.4, W + 11.8), low, nose(11.0, W + 11.4), foot, BLANK, top=TRIM)
             loft(M, at, nose(10.65, W + 11.0), foot, nose(10.65, W + 11.0), -1.9, BLANK)
             ledge(M, at, nose(10.65, W + 11.0), -2.0, -1.2, .35)
-            loft(M, at, nose(10.65, W + 11.0), -1.2, nose(10.65, W + 11.0), -.35, BLANK, top=LEVEL)
+            loft(M, at, nose(10.65, W + 11.0), -1.2, nose(10.65, W + 11.0), lid, BLANK, top=LEVEL)
             for e in (1, -1):  # a parapet round each nose, and the drivers' cabins
                 q1 = [(10.4, W + 1.2), (10.4, W + 11.0), (5.4, W + 18.3), (-5.4, W + 18.3), (-10.4, W + 11.0), (-10.4, W + 1.2)]
                 for p0, p1 in zip(q1, q1[1:]):
                     x, y = at.aside(p0[0], e * p0[1]).spot, at.aside(p1[0], e * p1[1]).spot
                     t = np.subtract(y, x)
-                    M.box(tuple(np.add(x, y) / 2), tuple(t / np.hypot(*t)), (np.hypot(*t) / 2, .28), at.y - .35, at.y + .85, BLANK, top=TRIM)
+                    M.box(tuple(np.add(x, y) / 2), tuple(t / np.hypot(*t)), (np.hypot(*t) / 2, .28), at.y + lid, at.y + .85, BLANK, top=TRIM)
                 for f in (1, -1):
                     hut = at.aside(f * 7.4, e * (W + 5.2))
                     with _painted(M, BLUE):
-                        block(M, hut, -1.7, 1.7, -1.7, 1.7, -.3, 1.1, ACCENT)
+                        block(M, hut, -1.7, 1.7, -1.7, 1.7, lid, 1.1, ACCENT)
                         block(M, hut, -2.0, 2.0, -2.0, 2.0, 2.75, 3.05, ACCENT, foot=True)
                     block(M, hut, -1.6, 1.6, -1.6, 1.6, 1.1, 2.75, GLASS)
                     loft(M, hut, [(-1.9, -1.9), (1.9, -1.9), (1.9, 1.9), (-1.9, 1.9)], 3.05, [(-.1, -.1), (.1, -.1), (.1, .1), (-.1, .1)], 4.3, PITCHED)
@@ -1038,8 +1039,10 @@ def tower_bridge(M, b, where, rng):
                     A, B, C, D = b.at(s[i], v0), b.at(s[i + 2], v0), b.at(s[i + 2], v1), b.at(s[i], v1)
                     quad(M, [(e[0], lvl + h, e[1]) for e in (A, B, C, D)], (0, sg, 0), kind)
         mid = b.at((p + q) / 2, v0 + side * .3)
-        with _painted(M, "#b8863a"):  # the arms of the City over the middle
-            M.bar((mid[0], lvl + 30.5, mid[1]), (mid[0], lvl + 36.6, mid[1]), .35, 2.2, K.BAR, up=(at.d[0], 0, at.d[1]))
+        for paint, h0, h1, thick, wide in (  # the arms of the City over the middle, in a painted frame under a small gold crest
+                (WHITE, 28.6, 36.0, .34, 2.5), (BLUE, 29.6, 35.2, .42, 1.8), ("#d9d4c6", 31.2, 33.6, .5, 1.25), ("#9c2b25", 31.3, 33.5, .54, .26), ("#9c2b25", 32.3, 32.6, .54, 1.2), ("#b08a3c", 33.9, 34.7, .5, .6), (WHITE, 36.0, 37.2, .3, .9)):
+            with _painted(M, paint):
+                M.bar((mid[0], lvl + h0, mid[1]), (mid[0], lvl + h1, mid[1]), thick, wide, K.BAR, up=(at.d[0], 0, at.d[1]))
     # chains
     for f, g, e in ((a - 6.4, ends[0], -1), (z + 6.4, ends[1], 1)):
         pin = f + (g - f) * .69
