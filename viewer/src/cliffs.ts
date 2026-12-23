@@ -174,7 +174,7 @@ function rock(L: Layers, d: CliffsDoc, seen: THREE.Texture[] | null, own: THREE.
     const gk = G ? normalize(skin.gk.xyz).toVar() : null;
     // Close by, the side of a block that stands square to the wall as it was wears the colour of its photograph, but neither its relief nor the greatest forms
     // of that wall: they lie on it pulled out long, as fur
-    const held = G && gk && skin.p2 ? mix(float(1), smoothstep(0.3, 0.68, abs(dot(normalize(cross(ex, ey)), gk))), G.near(p)).toVar() : null;
+    const held = G && gk && skin.p2 ? mix(float(1), smoothstep(0.3, 0.68, abs(dot(normalize(cross(ex, ey)), gk))), G.near(p).mul(smoothstep(12, 6, dist))).toVar() : null;
     if (held && S) real.tilt = real.tilt.mul(held);
     const laid = G ? kindred(G, { p: now, n: normalize(nk.xyz).toVar(), g: gk, b: normalize(skin.bk.xyz).toVar(), was: { p, g: gk, dx, dy, held }, photo: true, ...moved }, ex, ey, real.on, real.px, sun) : blocks(L, p, n, dx, dy, dist, mid, close, S ? real.on : null);
     // beds thinner than the mesh can hold, printed plainer in some places than in others

@@ -172,15 +172,18 @@ export class Grain {
     }
     // and never so far aslant that it is combed out into fur. Close by, a steep little facet between two corners goes by the wall about it, and the further it
     // stands aside from that the less it shows of the great sizes: dressed by itself, it was a chip cut out of another place
-    const fit = float(1).toVar();
+    const fit = float(1).toVar(), finer = show[Math.min(2, show.length - 1)];
     if (!at.loose) {
       const flat = normalize(cross(dx, dy)).toVar(), turn = dot(flat, turned).toVar();
       If(abs(turn).lessThan(SQUARE), () => {
         leant.assign(1);
-        if (at.p2 && round) {
+        const own = () => turned.assign(flat.mul(select(turn.lessThan(0), float(-1), float(1))));
+        // (only where the finer stone is there to take its place: further off the facet would be bare)
+        if (at.p2 && round) If(finer.greaterThan(0.5), () => {
           If(abs(dot(flat, round)).greaterThan(abs(turn)), () => { turned.assign(round); });
-          fit.assign(smoothstep(0.55, SQUARE, abs(dot(flat, turned))));
-        } else turned.assign(flat.mul(select(turn.lessThan(0), float(-1), float(1))));
+          fit.assign(mix(float(1), smoothstep(0.55, SQUARE, abs(dot(flat, turned))), finer));
+        }).Else(own);
+        else own();
       });
     }
     face = turned;
@@ -219,7 +222,7 @@ export class Grain {
         });
       });
       // once its own pixels are palms wide it is a blur, and only a hint of it stays under what is finer
-      const w = show[i].mul(i === 0 ? 0.8 : 1).mul(i > 0 && i < last ? smoothstep(s.metres / 9000, s.metres / 2400, foot).mul(0.7).add(0.3) : 1).mul(was ? (was.held ?? 1) : i < last ? fit : 1).toVar();
+      const w = show[i].mul(i === 0 ? 0.8 : 1).mul(i > 0 && i < last ? smoothstep(s.metres / 9000, s.metres / 2400, foot).mul(0.7).add(0.3) : 1).mul(was ? mix(float(1), was.held ?? float(1), finer) : i < last ? fit : 1).toVar();
       // a scan's cracks are dark in its colour as well as deep in its relief: here only the relief darkens them
       const deep = smoothstep(0.46, 0.2, o).mul(i < last ? 0.7 : 0.35);
       tint.mulAssign(mix(vec3(1), mix(c, max(c, 0.85), deep), w));
