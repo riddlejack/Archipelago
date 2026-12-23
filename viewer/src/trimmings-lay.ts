@@ -1,7 +1,7 @@
 // What hangs on each wall, and where: read from the same rows the facade shader draws windows from, chosen by the
 // building's family, the country and the seed. Nothing here knows how any of it is drawn.
 import { ASPHALT } from './roads';
-import { SHOP_HIGH, bricked, BACK, FRONT, GARAGE, HOUSE, LOBBY, SHOPS, balconied, doorway, kept, lot, opening, readFacts, readWall, windowAt, type Facts, type Wall } from './openings';
+import { SHOP_HIGH, bricked, BACK, FRONT, GARAGE, HOUSE, LOBBY, SHOPS, balconied, doorway, kept, lot, opening, readFacts, readWall, shutBy, shutLeaves, windowAt, type Facts, type Wall } from './openings';
 import { CUT, TILE } from './trimmings-shapes';
 import { shown } from './signs';
 import type { WorldDoc } from './load';
@@ -11,7 +11,7 @@ export type Part = (typeof PARTS)[number];
 /** numbers for one thing: x y z yaw, width height depth shear, r g b code, pitch, out from the wall, extra, how far off it is seen + 256 x quarter metres over the ground */
 export const EACH = 16;
 /** what a solid is made of */
-export const SKIN = { plain: 0, stone: 1, timber: 2, iron: 3, gallery: 4, stucco: 5, brick: 6, cloth: 8, stripes: 9 };
+export const SKIN = { plain: 0, stone: 1, timber: 2, iron: 3, gallery: 4, stucco: 5, brick: 6, cloth: 8, stripes: 9, slats: 10 };
 /** how a sign is made: painted, raised letters, a lit box, letters with light behind them, neon; +8 stands out from the wall, +16 is read upward */
 export const SIGN = { painted: 0, raised: 1, lit: 2, halo: 3, neon: 4, blade: 8, upright: 16 };
 
@@ -42,6 +42,7 @@ export const faceOf = (kind: number, shop: number): number => pick(FACE_OF[kind]
 
 export class Layout {
   private readonly cc: string;
+  private readonly shut: number;
   private readonly rails: number[];
   private readonly escapes = new Set<number>();
   private readonly facts = new Map<number, Facts>();
@@ -52,6 +53,7 @@ export class Layout {
 
   constructor(private readonly doc: WorldDoc, private readonly rows: Float32Array, private readonly F: Float32Array, private readonly stride: number, private readonly ground: Place, private readonly solid: (x: number, z: number) => boolean) {
     this.cc = (doc.place.cc ?? '').toUpperCase();
+    this.shut = shutBy(doc);
     this.rails = [CUT.bars, CUT.solid, (doc.era ?? 2000) < 2000 ? CUT.bars : CUT.glass, CUT.bars, CUT.solid];
     const n = doc.buildings!.shop_row;
     for (let r = 0; r < n; r++) if (Math.round(rows[r * 16 + 9]) >= 32) this.escapes.add(rows[r * 16]);
@@ -161,6 +163,7 @@ export class Layout {
           } else if (!drop) this.put('moulding', u, top + 0.02, 0, wide, 0.12, 0.09, trim, SKIN.plain, 80);
         }
         if (bricked(w, i, k)) continue;
+        if (f.shutters && !facet && !under && there !== 1 && f.arch !== 2) this.shutters(i, k, u, y, o.ww, o.wh);
         // things that people put there
         const r = this.r(i, k), unit = w.ac && !shed;
         if (unit && us && !under && there !== 1 && o.ww > 0.74 && r < (front ? 0.13 : 0.2)) {
@@ -486,6 +489,24 @@ export class Layout {
   }
 
   // --------------------------------------------------------------------------------------------------------- balconies
+
+  /** Two leaves of slats to a window: folded back on the wall, or shut, with the lower half of some pushed out for air. */
+  private shutters(bay: number, floor: number, u: number, y: number, ww: number, wh: number): void {
+    const { w } = this, sw = Math.min(ww / 2, (w.bw - ww) / 2 - 0.05);
+    if (sw < 0.22) return;
+    const [left, right] = shutLeaves(w, bay, floor, this.shut), aged = lot(bay + 223, floor, w.row) * 0.5 + lot(5, 91, w.row) * 0.5;
+    const c = dim(mix(w.f.accent as Rgb, [0.42, 0.44, 0.40], aged * aged * 0.34), aged * 0.5 + 0.85), high = wh + 0.06, foot = y - 0.03, reach = 62;
+    const flap = left && right && wh > 1 && this.r(bay + 170, floor) < 0.4 ? 0.35 + this.r(bay + 171, floor) * 0.3 : 0, low = high * 0.44;
+    for (const e of [-1, 1]) {
+      if (e < 0 ? left : right) {
+        const at = u + (e * ww) / 4, wide = ww / 2 - 0.012;
+        if (flap) {
+          this.put('box', at, foot + low, 0.004, wide, high - low, 0.036, c, SKIN.slats, reach);
+          this.put('box', at, foot + low - low * Math.cos(flap), low * Math.sin(flap) + 0.01, wide, low - 0.01, 0.03, c, SKIN.slats, reach, { pitch: -flap });
+        } else this.put('box', at, foot, 0.004, wide, high, 0.036, c, SKIN.slats, reach);
+      } else this.put('box', u + e * (ww / 2 + sw / 2 + 0.01), foot, 0.02 + this.r(bay + 172 + e, floor) * 0.04, sw - 0.02, high, 0.036, c, SKIN.slats, reach);
+    }
+  }
 
   private balconies(mark: (k: number, c0: number, c1: number, v: number) => void, got: Uint8Array): void {
     const { w } = this, f = w.f, s = this.house(60), n = w.bays, french = f.sill < 0.35, covered = (c: number): boolean => c < 24 && ((w.mask >> c) & 1) === 1, busy = (k: number, c: number): boolean => got[(k + 1) * n + c] > 0 || covered(c);

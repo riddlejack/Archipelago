@@ -1,6 +1,7 @@
 // Where a wall's openings are. The facade shader draws windows, doors and shopfronts from a wall's row; whatever is hung
 // round them (trimmings.ts) reads the same row here. The two must say the same thing: change one, change the other.
 import { float, int, uint } from './nodes';
+import type { WorldDoc } from './load';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -107,4 +108,18 @@ export function kept(w: Wall, bay: number, floor: number): boolean {
 export function bricked(w: Wall, bay: number, floor: number): boolean {
   const e = w.f.blind;
   return e > 0 && w.face > 1.5 && floor >= 0 && (w.bays - 1 - bay) % e === e - 1;
+}
+
+/** How many windows with shutters stand shut: most of them on a warm coast through the heat of the day, and more anywhere at night. */
+export function shutBy(doc: WorldDoc): number {
+  const cc = (doc.place.cc ?? '').toUpperCase(), month = Number(doc.time.utc.slice(5, 7)), lat = Number(doc.place.lat), hour = (Number(doc.time.utc.slice(11, 13)) + Number(doc.time.utc.slice(14, 16)) / 60 + doc.time.offset_h + 24) % 24;
+  const summer = lat < 0 ? month < 4 || month > 10 : month > 4 && month < 10, south = 'ES IT GR PT MT CY HR AL ME TN MA DZ LB TR'.includes(cc) || (cc === 'FR' && lat < 45);
+  const share = !cc || !south ? 0.24 : summer ? 0.56 : 0.4;
+  return hour >= 21 || hour < 7 ? share + (south ? 0.25 : 0.15) : share;
+}
+
+/** Which leaves of a window's shutters are shut: the left, the right. facade.ts has the same sums. */
+export function shutLeaves(w: Wall, bay: number, floor: number, by: number): [boolean, boolean] {
+  const who = lot(bay + 211, floor, w.row);
+  return [who <= by + 0.09, who <= by || Math.abs(who - by - 0.13) <= 0.04];
 }
