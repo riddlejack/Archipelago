@@ -450,7 +450,7 @@ def run(world: Path, out: Path | None = None, to: str | None = None, place: str 
         raise CannotExport(f"to {to}? One of {', '.join(TO)}")
     if out.is_file():
         raise CannotExport(f"{out} is a file; a {to} project is a folder")
-    g, doc, files = gltf.made(world, place, detail=detail, card=False)
+    g, doc, files = gltf.made(world, place, detail=detail, walk=True)
     if to == "unreal":  # which leaves out the colours at corners
         from .engines.plain import uncolour
         g = uncolour(g)

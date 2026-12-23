@@ -162,3 +162,48 @@ def test_the_simple_sky_is_brightest_where_the_sun_is(world):
         assert 90 - r / len(im) * 180 == pytest.approx(30, abs=12)
         assert (c / im.shape[1] * 360 - 180) % 360 == pytest.approx(az, abs=3)
         assert light["way"] == pytest.approx([np.sin(np.radians(az)) * np.cos(np.radians(30)), .5, -np.cos(np.radians(az)) * np.cos(np.radians(30))], abs=1e-3)
+
+
+def test_a_long_deck_is_painted_by_its_distance_and_a_wall_in_one_piece():
+    from photocopy import take
+    n = 400  # a deck eight metres wide that runs off at a slant for 800 m, and a wall of two triangles by the eye
+    along, side = np.array([.6, 0, -.8]), np.array([.8, 0, .6])
+    rim = np.arange(n + 1)[:, None] * 2.0 * along
+    deck = np.concatenate([rim, rim + 8 * side])
+    i = np.arange(n)
+    tri = np.concatenate([np.column_stack([i, i + n + 1, i + 1]), np.column_stack([i + 1, i + n + 1, i + n + 2])])
+    wall = np.array([[-20, 0, -9], [20, 0, -9], [20, 12, -9], [-20, 12, -9.0]])
+    P = np.concatenate([deck, wall])
+    tri = np.concatenate([tri, [[0, 1, 2], [0, 2, 3]] + np.array(len(deck))])
+    p = take.Piece("Bridges", "sheet", tri.ravel(), len(P), 1, P, np.zeros_like(P))
+    c = take.chart([p], np.array([0, 1.7, 0]))
+    on = p.chart[-2:]
+    assert on[0] == on[1]
+    decks = np.unique(p.chart[:-2])
+    assert 8 < len(decks) < 80
+    assert c.far[decks].max() > 500 > 5 > c.far[decks].min()
+    assert (c.size[decks].min(1) < 9).all()  # laid along its own side, not across the compass
+    pages = take.pack(c, 1)
+    assert len(pages) == 1 and c.texel[decks[c.far[decks].argmin()]] < c.texel[decks[c.far[decks].argmax()]] / 10
+
+
+def test_the_stone_laid_over_a_cliff_leans_the_way_its_height_does():
+    """A made-up square of stone: a ramp up toward the picture's right, and flat the other way."""
+    import io
+
+    from PIL import Image
+    n = 64
+    h = np.tile(np.r_[np.linspace(0, 1, n // 2), np.linspace(1, 0, n // 2)] * 255, (n, 1)).astype(np.uint8)
+    files = {}
+    for k, im in dict(colour=np.full((n, n, 3), 128, np.uint8), relief=np.concatenate([h * 0, h * 0, h])).items():
+        b = io.BytesIO()
+        Image.fromarray(im).save(b, "PNG")
+        files[f"{k}.png"] = b.getvalue()
+    size = dict(metres=2, depth=.5, files=dict(colour="colour.png", relief="relief.png"))
+    doc = dict(cliffs=dict(kind="chalk"), materials=dict(list=[dict(id="chalk", sizes=[size, size])]))
+    (q,) = gltf.close_by(gltf.Bundle(doc, files))
+    v = np.asarray(q["relief"], float) / 127.5 - 1
+    slope = -v[n // 2, n // 4, 0] / v[n // 2, n // 4, 2]
+    assert slope == pytest.approx(.5 / 1, rel=.1) and abs(v[n // 2, n // 4, 1]) < .02  # half a metre up over one along
+    assert q["metres"] == 2 and q["most"] == pytest.approx(1, abs=.02)
+    assert gltf.close_by(gltf.Bundle(dict(cliffs=None), {})) == []

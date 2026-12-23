@@ -107,7 +107,6 @@ def sky_of_its_own(light, image):
             o.rotation_mode = "QUATERNION"
             o.rotation_quaternion = Vector((x, -z, y)).to_track_quat("Z", "Y")
             o.parent = None
-    develop(light["exposure"])
 
 
 def develop(exposure: list):
@@ -149,6 +148,26 @@ def develop(exposure: list):
         q = do("ADD", do("MULTIPLY", do("MULTIPLY", q, share), do("SUBTRACT", 1.0, white)), do("MULTIPLY", bent, white))
         link(t, *do("DIVIDE", q, exposure[1]), whole, i)
     link(t, whole, 0, end, to)
+
+
+def opened(first, exposure: list) -> float:
+    """How much wider an eye opens in a shaded street, or closes on a white beach (viewer/src/app.ts, `meter`): only part of the way, so that shade is still shade."""
+    import numpy as np
+    scene, r = bpy.context.scene, bpy.context.scene.render
+    was = r.resolution_x, r.resolution_y, scene.cycles.samples, r.image_settings.file_format, r.filepath, r.use_persistent_data
+    scene.camera, r.engine = first, "CYCLES"
+    k = 96 / max(was[:2])
+    r.resolution_x, r.resolution_y, scene.cycles.samples, r.use_persistent_data = max(int(was[0] * k), 8), max(int(was[1] * k), 8), 16, False
+    r.image_settings.file_format, r.filepath = "OPEN_EXR", str(Path(bpy.app.tempdir) / "meter.exr")
+    bpy.ops.render.render(write_still=True)
+    im = bpy.data.images.load(r.filepath)
+    px = np.empty(len(im.pixels), np.float32)
+    im.pixels.foreach_get(px)
+    bpy.data.images.remove(im)
+    r.resolution_x, r.resolution_y, scene.cycles.samples, r.image_settings.file_format, r.filepath, r.use_persistent_data = was
+    light = px.reshape(-1, 4)[:, :3] @ np.array([0.2126, 0.7152, 0.0722], np.float32)
+    over = float(np.log2(np.maximum(light, 1e-6)).mean()) - math.log2(0.16 / exposure[1])
+    return 2 ** min(1.0, max(-0.35, -0.5 * over))
 
 
 def plain_sky(world_extras):
@@ -226,6 +245,17 @@ def air(light, image):
 
 # ------------------------------------------------------------------------------------------------ what things are made of
 
+def holes(t, bsdf):
+    """What says where a cut-out is there and where it is not, taken off the surface."""
+    into = bsdf.inputs["Alpha"]
+    if not into.links:
+        return None
+    shape = into.links[0].from_socket
+    t.links.remove(into.links[0])
+    into.default_value = 1
+    return shape
+
+
 def leaves(t, bsdf, lit=1.5):
     """Light comes through leaves, and their two sides are one."""
     N = t.nodes.new
@@ -248,24 +278,13 @@ def leaves(t, bsdf, lit=1.5):
         link(t, more, 0, bsdf, "Base Color")
     link(t, bright, 0, through, "Color")
     t.links.new(turn.outputs[0], through.inputs["Normal"])
-    clear, cut = N("ShaderNodeBsdfTransparent"), N("ShaderNodeMixShader")
     add.inputs[0].default_value = 0.4
-    alpha = bsdf.inputs["Alpha"].links[0].from_socket if bsdf.inputs["Alpha"].links else None
-    if alpha:
-        for l in list(bsdf.inputs["Alpha"].links):
-            t.links.remove(l)
-        bsdf.inputs["Alpha"].default_value = 1
-        t.links.new(alpha, cut.inputs[0])
-    else:
-        cut.inputs[0].default_value = 1
     link(t, bsdf, 0, add, 1)
     link(t, through, 0, add, 2)
-    link(t, clear, 0, cut, 1)
-    link(t, add, 0, cut, 2)
     # a crown here is a few hundred cards and not a hundred thousand leaves, and a card would shade the next far too hard
     ray, thin, some = N("ShaderNodeLightPath"), N("ShaderNodeBsdfTransparent"), N("ShaderNodeMixShader")
     link(t, sums(t, "MULTIPLY", (ray, "Is Shadow Ray"), 0.8), 0, some, 0)
-    link(t, cut, 0, some, 1)
+    link(t, add, 0, some, 1)
     link(t, thin, 0, some, 2)
     return some
 
@@ -369,7 +388,8 @@ def materials(light, veil, doc=None, data=None):
         if bsdf:
             if light and (bsdf.inputs["Emission Color"].links or max(bsdf.inputs["Emission Color"].default_value[:3]) > 0):
                 bsdf.inputs["Emission Strength"].default_value /= light["exposure"][1]  # lamps are as bright in the picture as in the viewer
-            if m.name.startswith(("Leaves", "Trees far off")):
+            leafy, shape = m.name.startswith(("Leaves", "Trees far off")), holes(t, bsdf)
+            if leafy:
                 end = leaves(t, bsdf, 1.5 if "brush" in m.name else 1.8).outputs[0]
             if m.name.startswith("Water"):
                 water(t, bsdf)
@@ -380,6 +400,12 @@ def materials(light, veil, doc=None, data=None):
                 a.node_tree = veil
                 t.links.new(end, a.inputs[0])
                 end = a.outputs[0]
+            if shape:  # last, for where nothing is there is no air to be seen on it either
+                clear, cut = t.nodes.new("ShaderNodeBsdfTransparent"), t.nodes.new("ShaderNodeMixShader")
+                t.links.new(shape, cut.inputs[0])
+                link(t, clear, 0, cut, 1)
+                t.links.new(end, cut.inputs[2])
+                end = cut.outputs[0]
             t.links.new(end, out.inputs[0])
         elif light:  # a photo's own people: as bright as they are in the photo, whatever the light
             for n in t.nodes:
@@ -546,6 +572,11 @@ def main():
                 v.shading.use_scene_lights = v.shading.use_scene_world = True
     print(f"{path.name}: {len(cams)} camera(s) and one for a film; press numpad 0 to look through the photo's own")
     settle(how)
+    if light:
+        # a photo has already said how far its shutter was open; without one the eye finds its own way, by day
+        alone = first and bpy.app.background and light["way"][1] > 0.05 and not any("photo" in n.get("extras", {}) for n in doc["nodes"])
+        k = opened(first, light["exposure"]) if alone else 1
+        develop([v * k for v in light["exposure"]])
     if "save" in how:
         bpy.ops.wm.save_as_mainfile(filepath=str(Path(how["save"]).resolve()), compress=True)
     render(how, first, flight)

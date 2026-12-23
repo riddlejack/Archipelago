@@ -108,8 +108,9 @@ def _unit(v):
     return v / np.maximum(np.linalg.norm(v, axis=-1, keepdims=True), 1e-12)
 
 
-def _groups(tri: np.ndarray, P: np.ndarray, N: np.ndarray) -> np.ndarray:
-    """Triangles that share an edge and lie in one plane, by number."""
+def _groups(tri: np.ndarray, P: np.ndarray, N: np.ndarray, far: np.ndarray | None = None) -> np.ndarray:
+    """Triangles that share an edge and lie in one plane, by number. With `far`, how far off each is, none grows larger than it is far:
+    the deck of a bridge that comes from the horizon is not painted all along as finely as where it passes."""
     from scipy.sparse import coo_matrix
     from scipy.sparse.csgraph import connected_components
     k = np.rint(P[tri.ravel()] * 500).astype(np.int64)
@@ -122,6 +123,13 @@ def _groups(tri: np.ndarray, P: np.ndarray, N: np.ndarray) -> np.ndarray:
     same = (e[1:] == e[:-1]).all(1)
     a, b = t[:-1][same], t[1:][same]
     flat = (N[a] * N[b]).sum(1) > 0.9995
+    whole = connected_components(coo_matrix((np.ones(flat.sum()), (a[flat], b[flat])), (len(tri),) * 2), directed=False)[1]
+    if far is None:
+        return whole
+    many = np.bincount(whole)[whole] > 12  # a wall of two triangles would only be painted twice
+    cell = 2.0 ** np.ceil(np.log2(np.maximum(far * .5, 4)))
+    lot = np.column_stack([cell, np.floor(P[tri].mean(1) / cell[:, None])])
+    flat &= ~many[a] | (lot[a] == lot[b]).all(1)
     return connected_components(coo_matrix((np.ones(flat.sum()), (a[flat], b[flat])), (len(tri),) * 2), directed=False)[1]
 
 
@@ -175,7 +183,7 @@ def chart(pieces: list[Piece], eye: np.ndarray, reach: float = 220.0) -> Charts:
             p.chart = np.zeros(0, int)
             continue
         tri, N = tri[good], _unit(x[good])
-        g, nor = _faces(tri, p.place, N, eye) if rock else (_groups(tri, p.place, N), None)
+        g, nor = _faces(tri, p.place, N, eye) if rock else (_groups(tri, p.place, N, d[good] if p.way != "cut" else None), None)
         n = g.max() + 1
         first = np.unique(g, return_index=True)[1]
         nor = N[first] if nor is None else nor
@@ -185,12 +193,8 @@ def chart(pieces: list[Piece], eye: np.ndarray, reach: float = 220.0) -> Charts:
             t = p.place[tri[first]]
             sides = np.stack([t[:, 1] - t[:, 0], t[:, 2] - t[:, 1], t[:, 0] - t[:, 2]], 1)
             across = _unit(sides[np.arange(n), np.linalg.norm(sides, axis=2).argmax(1)])
+        lo, hi, across = _framed(p.place[tri], g, nor, across, level if p.way != "cut" else None)
         up = np.cross(nor, across)
-        u, v = ((p.place[tri] * w[g][:, None]).sum(2) for w in (across, up))
-        lo, hi = np.full((n, 2), np.inf), np.full((n, 2), -np.inf)
-        for i, w in enumerate((u, v)):
-            np.minimum.at(lo[:, i], g, w.min(1))
-            np.maximum.at(hi[:, i], g, w.max(1))
         # the nearest point of the rectangle to the eye
         o = (p.place[tri[first, 0]] * nor).sum(1)
         flat = np.stack([(eye * w).sum(1) for w in (across, up)], 1)
@@ -200,6 +204,31 @@ def chart(pieces: list[Piece], eye: np.ndarray, reach: float = 220.0) -> Charts:
         p.chart = g + sum(len(r[0]) for r in rows)
         rows.append((np.full(n, q), nor, across, up, lo, hi - lo, far, np.full(n, 3 if rock else 0 if p.way != "cut" else 1 if p.name.startswith("Plants") else 2)))
     return Charts(*(np.concatenate(c) for c in zip(*rows))) if rows else None
+
+
+def _framed(at: np.ndarray, g: np.ndarray, nor: np.ndarray, across: np.ndarray, turns: np.ndarray | None):
+    """The rectangle round every chart, and which way it runs. A deck or a pavement (`turns`) runs any way at all: of the sides of its
+    longest triangle, the one that takes least room."""
+    def box(way):
+        lo, hi = np.full((len(nor), 2), np.inf), np.full((len(nor), 2), -np.inf)
+        for i, w in enumerate((way, np.cross(nor, way))):
+            q = (at * w[g][:, None]).sum(2)
+            np.minimum.at(lo[:, i], g, q.min(1))
+            np.maximum.at(hi[:, i], g, q.max(1))
+        return lo, hi
+    lo, hi = box(across)
+    if turns is None or not turns.any():
+        return lo, hi, across
+    sides = at[:, [1, 2, 0]] - at
+    o = np.lexsort((-np.linalg.norm(sides, axis=2).max(1), g))
+    sides = sides[o[np.unique(g[o], return_index=True)[1]]]
+    for k in range(3):
+        way = _unit(sides[:, k] - nor * (sides[:, k] * nor).sum(1, keepdims=True))
+        way = np.where((turns & (np.abs(np.linalg.norm(way, axis=1) - 1) < .01))[:, None], way, across)
+        low, high = box(way)
+        less = (high - low).prod(1) < (hi - lo).prod(1) * .98
+        lo[less], hi[less], across = low[less], high[less], np.where(less[:, None], way, across)
+    return lo, hi, across
 
 
 def pack(c: Charts, sheets: int = 4, cuts: int = 1, size: int = PAGE) -> list[bool]:

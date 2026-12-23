@@ -1219,14 +1219,14 @@ def glb(world: Path, out: Path, place: str = "coarse", detail: float = 1.0, card
     return Path(out)
 
 
-def made(world: Path, place: str = "coarse", detail: float = 1.0, card: bool = False, look: bool = True) -> tuple[Glb, dict, dict[str, bytes]]:
-    """The place, not written yet, with the world it was made from as it may be shared."""
+def made(world: Path, place: str = "coarse", detail: float = 1.0, card: bool = False, look: bool = True, walk: bool = False) -> tuple[Glb, dict, dict[str, bytes]]:
+    """The place, not written yet, with the world it was made from as it may be shared. `walk`: to go about in, not to look at from its spots."""
     from .export import shareable
     doc, files = shareable(world, place)
-    return build(doc, files, detail=detail, card=card, taken=finished(doc, files, detail) if look else None), doc, files
+    return build(doc, files, detail=detail, card=card, taken=finished(doc, files, detail, walk) if look else None), doc, files
 
 
-def finished(doc: dict, files: dict[str, bytes], detail: float = 1.0):
+def finished(doc: dict, files: dict[str, bytes], detail: float = 1.0, walk: bool = False):
     """The look of the place out of the viewer, or None, and why, where there is no browser to draw it."""
     from . import take
     s = doc["photos"][0]["pose"] if doc.get("photos") else stand(doc)
@@ -1234,7 +1234,7 @@ def finished(doc: dict, files: dict[str, bytes], detail: float = 1.0):
     if eye[1] is None:
         eye[1] = float(height([Patch(Bundle(doc, files).heights(r["height"]), r["half"], r["cx"], r["cz"]) for r in doc["rings"]], eye[0], eye[2])[0]) + 1.7
     try:
-        return take.take(doc, files, eye=eye, ground=squares(doc, eye, 4096 if detail >= .75 else 2048), sheets=max(1, round(4 * min(detail, 2))), cuts=1, say=print)
+        return take.take(doc, files, eye=eye, ground=squares(doc, eye, 4096 if detail >= .75 else 2048), sheets=max(1, round((9 if walk else 6) * min(detail, 2))), cuts=1, say=print)
     except take.NoBrowser as e:
         print(f"  {e}\n  so walls, plants and trees are made more simply")
         return None
