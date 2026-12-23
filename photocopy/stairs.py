@@ -8,6 +8,7 @@ import numpy as np
 import shapely
 from scipy import ndimage
 
+from . import surface
 from .ornament import ACCENT, IRON, TRIM
 
 RISER = 0.165
@@ -110,17 +111,21 @@ def things(w) -> list[tuple[shapely.Polygon, dict]]:
     broad = [f.geom for f in near.get("land_use", []) if f.props.get("class") in ("plaza", "pedestrian") and "Polygon" in f.geom.geom_type]
     shut = [f.geom for f in near.get("building", [])]
     shut = shapely.STRtree(shut) if shut else None
+    roads = [s.geom.buffer(surface.width_of(s) / 2) for s in near.get("segment", []) if s.props.get("class") in surface.CARRIAGE and not surface.raised(s)]
+    roads = shapely.STRtree(roads) if roads else None
     for f in sorted(_lines(w), key=lambda f: f.geom.distance(shapely.Point(0, 0)))[:220]:
         L = f.geom.length
         told = next((r["value"] for r in f.props.get("width_rules") or [] if r.get("value")), None)
         wide = float(told) if told else 2.0 if L < 25 else 2.6
         p = np.asarray(f.geom.coords)[:, :2]
-        if not told and L > 8 and math.dist(p[0], p[-1]) > 0.9 * L:  # as broad as the place it leads to
+        if not told and L > 8 and math.dist(p[0], p[-1]) > 0.985 * L:  # as broad as the place it leads to
             for g in broad:
                 if min(g.distance(shapely.Point(q)) for q in (p[0], p[-1])) < 3 and g.area > 400:
                     d = (p[-1] - p[0]) / math.dist(p[0], p[-1])
                     v = np.asarray(g.convex_hull.exterior.coords)[:, :2] @ np.array([-d[1], d[0]]) - p[0] @ np.array([-d[1], d[0]])
-                    wide = max(wide, 2 * min(-v.min(), v.max(), 45) - 1)
+                    wide = max(wide, min(2 * min(-v.min(), v.max(), 45) - 1, 3 * L))
+            while wide > 2.6 and any(t is not None and len(t.query(f.geom.buffer(wide / 2, cap_style="flat"), predicate="intersects")) for t in (roads, shut)):
+                wide = max(2.6, wide * 0.8)  # but not over a street, nor into a house
         s = np.linspace(0, L, max(3, int(L / 0.25)))
         at = np.array([f.geom.interpolate(x).coords[0][:2] for x in s])
         d = np.gradient(at, axis=0)

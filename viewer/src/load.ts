@@ -49,6 +49,8 @@ export interface WorldDoc {
   /** how disturbed the Earth's magnetic field was, 0 to 9; what aurora follows */
   kp?: number | null;
   rings: Ring[]; marks?: string;
+  /** kerbs, pavements and road paint (photocopy/paving.py) */
+  paving?: import('./paving').PavingDoc;
   /** the ground close to the photographer, finer than the near ring and laid into it (photocopy/close.py) */
   close?: Pick<Ring, 'half' | 'cx' | 'cz' | 'cell' | 'height' | 'sky'> | null;
   buildings?: {

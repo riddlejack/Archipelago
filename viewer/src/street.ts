@@ -6,6 +6,7 @@ import { People, type PersonAt } from './people';
 import { Furniture } from './furniture';
 import { Plan } from './buildings-plan';
 import { Roads, hash } from './roads';
+import { Rows } from './scooters';
 import { Walks } from './walks';
 import { DT, Traffic, byHour, type Car } from './traffic';
 import { Walkers, type Walker } from './walkers';
@@ -31,6 +32,8 @@ export class Street {
   private walkers!: Walkers;
   private start: () => void = () => {};
   private terrain!: Terrain;
+  /** how far a pavement stands over the ground */
+  private lift: (x: number, z: number) => number = () => 0;
   /** the buildings from above */
   plan: Plan | null = null;
   /** steps done, and the time the first of them stood for */
@@ -42,14 +45,15 @@ export class Street {
   private readonly shownPeople: PersonAt[] = [];
 
   /** `buildings` keeps people out of walls and says where a place is busy; without it everywhere is open country. Nothing is put where `trees` has a trunk. */
-  static async load(doc: WorldDoc, terrain: Terrain, sky: Sky, buildings: Buildings | null = null, trees: Trees | null = null): Promise<Street> {
+  static async load(doc: WorldDoc, terrain: Terrain, sky: Sky, buildings: Buildings | null = null, trees: Trees | null = null, lift: (x: number, z: number) => number = () => 0): Promise<Street> {
     const s = new Street();
     s.terrain = terrain;
+    s.lift = lift;
     if (!doc.streets.length && !doc.things.length) return s;
     const cc = (doc.place.cc ?? '').toUpperCase(), at = new Date(doc.time.utc), hour = at.getUTCHours() + at.getUTCMinutes() / 60 + doc.time.offset_h;
     const plan = (s.plan = new Plan(doc.rings[0], buildings)), roads = new Roads(doc, plan), walks = new Walks(doc, roads, terrain, plan);
     roads.lay();
-    const slots = roads.slots(terrain);
+    const slots = roads.slots(terrain), rows = new Rows(cc, roads, terrain, plan), bikes = rows.taken(slots);
     s.start = () => {
       for (const c of roads.crosses) c.on = c.want = c.cars = c.patience = 0;
       s.traffic = new Traffic(roads, plan, hour, (seed) => pickCar(cc, seed));
@@ -62,6 +66,7 @@ export class Street {
       s.group.add(s.cars.group);
       const home = byHour([1, 1, 1, 1, 1, 1, 0.95, 0.88, 0.8, 0.8, 0.82, 0.85, 0.85, 0.85, 0.85, 0.85, 0.85, 0.88, 0.92, 0.95, 1, 1, 1, 1], hour), parked: CarAt[] = [];
       slots.forEach((p, i) => {
+        if (bikes.has(i)) return;
         if (hash(i, 90) > (0.25 + 0.6 * Math.min(1, plan.density(p.x, p.z) / 0.3)) * home) return;
         const pick = pickCar(cc, 20000 + i);
         if (pick.kind === 'bus') return;
@@ -80,9 +85,10 @@ export class Street {
     }
     const trunks: [number, number][] = [], ring = doc.rings[0];
     if (trees?.data) for (let i = 0; i < trees.data.length; i += 12) if (trees.data[i + 3] > 1.5 && Math.abs(trees.data[i] - ring.cx) < ring.half && Math.abs(trees.data[i + 2] - ring.cz) < ring.half) trunks.push([trees.data[i], trees.data[i + 2]]);
-    const f = (s.furniture = new Furniture(doc, terrain, sky, roads, walks, plan, trunks)), n = f.count;
+    const f = (s.furniture = new Furniture(doc, { height: (x, z) => terrain.height(x, z) + lift(x, z), classAt: (x, z) => terrain.classAt(x, z) }, sky, roads, walks, plan, trunks, slots, rows, bikes)), n = f.count;
     s.group.add(f.group);
     if (n.lamps + n.mapped) s.notes.push({ part: 'street furniture', how: 'mapped', source: 'OpenStreetMap contributors, via Overture Maps', detail: `where ${n.lamps + n.mapped} lamps, benches, stops, hydrants and the like stand; how they look is the usual for the country` });
+    if (n.bikes) s.notes.push({ part: 'parked scooters and motorcycles', how: 'invented', source: 'Photocopy', detail: `${n.bikes}, as many as the country rides` });
     if (n.filled) s.notes.push({ part: 'street lamps', how: 'invented', source: 'Photocopy', detail: `${n.filled} at the usual spacing where the map has none` });
     if (n.poles + n.signs + n.covers) s.notes.push({ part: 'poles, wires, signs and covers', how: 'invented', source: 'Photocopy', detail: `${n.poles} poles, ${n.signs} signs and ${n.covers} covers and drains, where such streets usually have them` });
     return s;
@@ -165,7 +171,7 @@ export class Street {
     near.sort((p, q) => p.d - q.d);
     const put = (x: number, z: number, yaw: number, speed: number, phase: number, seed: number, pace: number): void => {
       const o = (pool[out.length] ??= { x: 0, y: 0, z: 0, yaw: 0, speed: 0, phase: 0, seed: 0 }) as PersonAt & { pace?: number };
-      o.x = x; o.y = T.height(x, z); o.z = z; o.yaw = yaw; o.speed = speed; o.phase = phase; o.seed = seed % 1000; o.pace = pace;
+      o.x = x; o.y = T.height(x, z) + this.lift(x, z); o.z = z; o.yaw = yaw; o.speed = speed; o.phase = phase; o.seed = seed % 1000; o.pace = pace;
       out.push(o);
     };
     for (const n of near) {
