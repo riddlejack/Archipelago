@@ -174,6 +174,16 @@ def test_no_tree_stands_above_what_its_kind_grows_to():
     assert got[0, 3] <= got[0, 2] * trees.SHAPE[0, 1] * 1.36
 
 
+def test_a_redwood_keeps_the_height_the_laser_gave_it():
+    grove, near = library.giants(flora.at(36.5647, -118.7727), 1950), library.giants(flora.at(37.3, -119.3), 1800)
+    spruce = trees.NAMES.index("spruce")
+    assert grove[spruce] > 60 > near[spruce]  # sequoias in their groves, and firs between them
+    T = np.array([[0, 0, 78, 9]] * 50, np.float32)
+    rng = np.random.default_rng(1)
+    assert (trees.no_taller(T, np.full(50, spruce), .9, np.zeros(50), rng, grove)[:, 2] == 78).all()
+    assert (trees.no_taller(T, np.full(50, spruce), .9, np.zeros(50), rng, near)[:, 2] < 60).all()
+
+
 def test_no_trunk_stands_in_the_crown_of_a_tree_as_tall():
     rng = np.random.default_rng(4)
     n = 900
