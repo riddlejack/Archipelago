@@ -4,6 +4,7 @@ on:
   push:
     branches: [main, "claude/**"]
   pull_request:
+    paths-ignore: ["earth/**"]  # places are data, and places.yml looks after them
 
 permissions:
   contents: read
