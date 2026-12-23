@@ -167,14 +167,14 @@ export class Shapes {
     for (let pass = 0; pass < 2; pass++) {
       for (let r = 0; r < nr; r++) for (let c = 0; c < nc; c++) {
         const i = r * nc + c, k = at + i * TEXELS * 4, cc = turned ? nc - 1 - c : c;
-        o.n = null; o.loose = 0; o.x.set(0, 0, 0);
+        o.n = null; o.loose = 0; o.fold = 0; o.deep = 0; o.x.set(0, 0, 0);
         if (!g.at(m, 0, cc, r, g.side, o)) return; // left at nought: every triangle folds up to nothing
         P[i * 3] = o.p.x * g.side; P[i * 3 + 1] = o.p.y; P[i * 3 + 2] = o.p.z;
         own[i] = 0;
         if (o.n) { own[i] = 1; const n = o.n as THREE.Vector3; N[i * 3] = n.x * g.side; N[i * 3 + 1] = n.y; N[i * 3 + 2] = n.z; }
         if (at < 0) continue;
         D[k] = P[i * 3]; D[k + 1] = P[i * 3 + 1]; D[k + 2] = P[i * 3 + 2]; D[k + 3] = o.ao;
-        D[k + 7] = o.s.a + o.s.b * 32 + o.s.c * 1024;
+        D[k + 7] = o.s.a + o.s.b * 32 + o.s.c * 1024 + 32768 * (o.fold + 16 * min(Math.round(o.deep * 8), 15));
         D[k + 11] = o.s.wb;
         D[k + 12] = min(o.s.wc, 0.998) + floor(max(o.loose, 0) * 1000); D[k + 13] = o.u; D[k + 14] = o.v; D[k + 15] = o.crease;
         if (SAME.has(g.part)) { D[k + 8] = o.x.x * (g.part === Part.HAIR ? g.side : 1); D[k + 9] = o.x.y; D[k + 10] = o.x.z; continue; }
@@ -283,4 +283,4 @@ export class Shapes {
     return geo;
   }
 }
-const o: Point = { p: new THREE.Vector3(), ao: 1, u: 0, v: 0, crease: 0, s: one(0), n: null, loose: 0, x: new THREE.Vector3() }, e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), nn = new THREE.Vector3();
+const o: Point = { p: new THREE.Vector3(), ao: 1, u: 0, v: 0, crease: 0, s: one(0), fold: 0, deep: 0, n: null, loose: 0, x: new THREE.Vector3() }, e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), nn = new THREE.Vector3();

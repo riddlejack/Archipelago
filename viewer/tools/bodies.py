@@ -1,25 +1,31 @@
 #!/usr/bin/env python3
 """Bake public/people/bodies.bin: the figure under the clothes, and how cloth lies on it.
 
-  python viewer/tools/bodies.py MPFB [FOLDS]
+  python viewer/tools/bodies.py MPFB [PACK FOLDS]
     MPFB   the MPFB add-on for Blender (static.makehumancommunity.org/mpfb.html), for its data/: the MakeHuman base mesh, its targets and its rig
-    FOLDS  pictures of folds, from folds.py; those that are in bodies.bin already stay when it is left out
+    PACK   the MakeHuman system assets (makehuman_system_assets.zip), unpacked: how jeans, a T-shirt and a shirt crease
+    FOLDS  what folds.py made: cloth that was hung on this figure in Blender
+  Without the last two the figure alone is written, which is what folds.py needs to begin with.
 
-The base mesh and its targets are CC0, which each file says of itself. Blender is not needed, only the files.
+All of it is CC0, which each file says of itself.
 
 What is in it: gzip of a JSON header, its length first (uint32), then the parts it lists by offset. A body is three tables of how far
 its skin is from an axis: the trunk by angle and height, a leg by angle and height, an arm by angle and how far down it. They
 are kept for a man, a woman and a child, each as slight and as heavy as the crowd gets, one half only. The trunk below the
-crotch is what a cloth round both legs would touch. Coordinates are the viewer's bind pose (viewer/src/person-rig.ts).
+crotch is what a cloth round both legs would touch. `folds` are pictures of how cloth of a kind lies, unrolled: round the body
+or the limb from the middle of the back, down from its top; red and green the slope across and up, blue how deep it lies.
+`swell` is the same cloth's large folds, for the shape itself. Coordinates are the viewer's bind pose (viewer/src/person-rig.ts).
 """
 import gzip
 import json
 import struct
 import sys
 from functools import lru_cache
+from io import BytesIO
 from pathlib import Path
 
 import numpy as np
+from PIL import Image
 from scipy import ndimage
 from scipy.spatial import ConvexHull
 
@@ -354,6 +360,189 @@ def hull_r(pts):
     return out
 
 
+# ------------------------------------------------------------------------------------------------ how cloth lies on it
+
+PACK, HUNG = (Path(sys.argv[2]), Path(sys.argv[3])) if len(sys.argv) > 3 else (None, None)
+W_, H_ = 256, 512
+unit = lambda v: v / (np.linalg.norm(v, axis=-1, keepdims=True) + 1e-9)
+
+
+def turns(a, b, c):
+    """which way each of these triangles lies"""
+    x = unit(b - a)
+    n = unit(np.cross(b - a, c - a))
+    return np.stack([x, np.cross(n, x), n], 2)
+
+
+def worn(name, frame="m"):
+    """Clothes of the pack on the figure: points, their places in the picture, triangles of both, how much of each is arm, the picture."""
+    d, v, vt, f, ft, ref, size, on = PACK / "clothes" / name, [], [], [], [], [], {}, False
+    for line in open(next(d.glob("*.obj"))):
+        s = line.split()
+        if s[:1] == ["v"]:
+            v.append([float(q) for q in s[1:4]])
+        elif s[:1] == ["vt"]:
+            vt.append([float(q) for q in s[1:3]])
+        elif s[:1] == ["f"]:
+            q = [[int(k) - 1 for k in p.split("/")[:2]] for p in s[1:]]
+            for k in range(1, len(q) - 1):
+                f.append([q[0][0], q[k][0], q[k + 1][0]]), ft.append([q[0][1], q[k][1], q[k + 1][1]])
+    for line in open(next(d.glob("*.mhclo"))):
+        s = line.split()
+        if len(s) == 4 and s[0].endswith("_scale"):
+            size["xyz".index(s[0][0])] = int(s[1]), int(s[2]), float(s[3])
+        elif s[:1] == ["verts"]:
+            on = True
+        elif on and s:
+            if not s[0].isdigit():
+                break
+            ref.append([float(q) for q in s] if len(s) == 9 else [float(s[0])] * 3 + [1, 0, 0, 0, 0, 0])
+    ref = np.array(ref)
+    idx, w, off = ref[:, :3].astype(int), ref[:, 3:6], ref[:, 6:].copy()
+    P = shape(frame, 0.0)
+    q, wide = posed(P, frame)
+    for k, (a, b, n) in size.items():
+        off[:, k] *= abs(P[a, k] - P[b, k]) / n
+    R = np.einsum("nij,nkj->nik", turns(*[q[idx[:, k]] for k in range(3)]), turns(*[P[idx[:, k]] for k in range(3)]))
+    R[idx[:, 0] == idx[:, 1]] = np.eye(3)
+    X = (q[idx] * w[:, :, None]).sum(1) + np.einsum("nij,nj->ni", R, off) * wide
+    arm = np.clip(sum(np.where(V[:, 0] > 0, W[k], W[k][MIRROR]) for k in ("upper", "fore", "hand")), 0, 1)
+    return X, np.array(vt), np.array(f), np.array(ft), (arm[idx] * w).sum(1), np.asarray(Image.open(next(d.glob("*normal.png"))).convert("RGB"), float) / 127.5 - 1
+
+
+def creases(clothes, o, dirs, keep, up):
+    """The slope of the cloth that each ray leaves by, across and up, as its normal map has it."""
+    X, vt, f, ft, arm, img = clothes
+    T = np.where(keep(arm[f]))[0]
+    F = f[T]
+    sh = o.shape[:-1]
+    o, dirs = o.reshape(-1, 3), dirs.reshape(-1, 3)
+    r, tri, bar = exits(o, dirs, X, F, last=True)
+    w = np.concatenate([1 - bar.sum(1, keepdims=True), bar], 1)[..., None]
+    fn = np.cross(X[f[:, 1]] - X[f[:, 0]], X[f[:, 2]] - X[f[:, 0]])
+    _, one = np.unique(X.round(5), axis=0, return_inverse=True)
+    one = one.ravel()
+    M = np.zeros((one.max() + 1, 3))
+    for k in range(3):
+        np.add.at(M, one[f[:, k]], fn)
+    n = unit((unit(M)[one][F[tri]] * w).sum(1))
+    n = n * np.sign((n * dirs).sum(1, keepdims=True))
+    uv = (vt[ft[T]][tri] * w).sum(1)
+    p, q = X[F[tri]], vt[ft[T]][tri]
+    d1, d2, e1, e2 = q[:, 1] - q[:, 0], q[:, 2] - q[:, 0], p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]
+    det = d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0]
+    det = np.where(abs(det) < 1e-12, 1e-12, det)[:, None]
+    tx, ty = (e1 * d2[:, 1:] - e2 * d1[:, 1:]) / det, (e2 * d1[:, :1] - e1 * d2[:, :1]) / det
+    tx, ty = (unit(t - n * (t * n).sum(1, keepdims=True)) for t in (tx, ty))
+    h, wd = img.shape[:2]
+    m = np.stack([ndimage.map_coordinates(img[..., k], [(1 - uv[:, 1]) * h - 0.5, uv[:, 0] * wd - 0.5], order=1, mode="nearest") for k in range(3)], 1)
+    q = tx * m[:, :1] + ty * m[:, 1:2] + n * np.maximum(m[:, 2:], 0.2)
+    t = unit(np.cross(up, n))
+    z = (q * n).sum(1)
+    S = np.stack([-(q * t).sum(1) / z, -(q * np.cross(n, t)).sum(1) / z], 1)
+    S[~np.isfinite(r)] = 0
+    return S.reshape(*sh, 2), np.isfinite(r).reshape(sh)
+
+
+ROUND = (np.arange(W_) + 0.5) / W_ * 2 * np.pi - np.pi
+UP = np.array([0, 1.0, 0])
+
+
+def round_trunk(clothes, top, hem):
+    a, y = np.meshgrid(ROUND, np.linspace(top, hem, H_))
+    return creases(clothes, np.stack([0 * a, y, 0 * a], -1), np.stack([np.sin(a), 0 * a, np.cos(a)], -1), lambda q: (q < 0.5).all(1), UP)
+
+
+def round_leg(clothes, top, hem):
+    a, y = np.meshgrid(ROUND, np.linspace(top, hem, H_))
+    return creases(clothes, np.stack([leg_x(y) + 1e-4, y, 0 * a], -1), np.stack([np.sin(a), 0 * a, np.cos(a)], -1), lambda q: (q < 0.5).all(1), UP)
+
+
+def round_arm(clothes, end):
+    a, d = np.meshgrid(ROUND, np.linspace(0, end, H_))
+    down, out = np.array([np.sin(ARM_OUT), -np.cos(ARM_OUT), 0]), np.array([np.cos(ARM_OUT), np.sin(ARM_OUT), 0])
+    return creases(clothes, SHOULDER["m"] + d[..., None] * down, np.sin(a)[..., None] * out + np.cos(a)[..., None] * np.array([0, 0, 1.0]), lambda q: (q > 0.3).any(1), -down)
+
+
+def hung(name, which, top, end, at, much=0.024):
+    """Cloth that folds.py hung: its slopes against its own large shape, unrolled over top..end; `at` where its rows were."""
+    P = np.load(HUNG / f"{name}.npz")[which]
+    nr, nc = P.shape[:2]
+    P = np.roll(P, nc // 2, 1)
+    da, dv = 2 * np.pi * np.hypot(P[..., 0].std(1).mean(), P[..., 2].std(1).mean()) / nc, np.linalg.norm(np.diff(P, axis=0), axis=-1).mean()
+    soft = lambda X, s: ndimage.gaussian_filter1d(ndimage.gaussian_filter1d(X, s / dv, axis=0, mode="nearest"), s / da, axis=1, mode="wrap")
+    P = soft(P, 0.0025 if which == "one" else 0.005)
+    B = soft(P, much)
+    around = lambda X: (np.roll(X, -1, 1) - np.roll(X, 1, 1), -np.gradient(X, axis=0))
+    (x, u), (bx, bu) = around(P), around(B)
+    n, bn = unit(np.cross(x, u)), unit(np.cross(bx, bu))
+    t = unit(bx)
+    z = np.maximum((n * bn).sum(-1), 0.35)
+    S = np.stack([-(n * t).sum(-1) / z, -(n * np.cross(bn, t)).sum(-1) / z], -1)
+    # where it is crushed nothing can be told apart: little is left of that
+    S *= ndimage.gaussian_filter(smooth(0.25, 0.75, (n * bn).sum(-1)), (0.012 / dv, 0.012 / da), mode=("nearest", "wrap"))[..., None]
+    # onto the picture
+    row = np.interp(np.linspace(top, end, H_), *((at, np.arange(nr)) if at[1] > at[0] else (at[::-1], np.arange(nr)[::-1])), left=-1, right=-1)
+    rr, cc = np.meshgrid(np.maximum(row, 0), (np.arange(W_) + 0.5) / W_ * nc, indexing="ij")
+    S = np.stack([ndimage.map_coordinates(np.pad(S[..., k], ((0, 0), (0, 2)), mode="wrap"), [rr, cc % nc], order=1, mode="nearest") for k in (0, 1)], -1)
+    on = (row >= 0) * 1.0
+    on = np.minimum(on, ndimage.gaussian_filter1d(on, 9, mode="constant" if on[0] == 0 or on[-1] == 0 else "nearest") * 2 - 1).clip(0, 1)
+    return S * on[:, None, None], on[:, None] * np.ones(W_)
+
+
+SWELL = (24, 48)
+
+
+def swell(name, much=0.05):
+    """The large folds of the same: how far each of 24 rows by 48 columns stands out from the ring it is on."""
+    P = np.load(HUNG / f"{name}.npz")["one"]
+    nr, nc = P.shape[:2]
+    P = np.roll(P, nc // 2, 1)
+    da, dv = 2 * np.pi * np.hypot(P[..., 0].std(1).mean(), P[..., 2].std(1).mean()) / nc, np.linalg.norm(np.diff(P, axis=0), axis=-1).mean()
+    R = np.hypot(P[..., 0], P[..., 2])
+    soft = lambda q, a, b: ndimage.gaussian_filter1d(ndimage.gaussian_filter1d(q, a / dv, axis=0, mode="nearest"), b / da, axis=1, mode="wrap")
+    d = soft(R, much, 0.018) - soft(R, much, 0.075)
+    rr, cc = np.meshgrid(np.linspace(0, nr - 1, SWELL[0]), np.arange(SWELL[1]) / SWELL[1] * nc, indexing="ij")
+    return ndimage.map_coordinates(d, [rr, cc], order=1, mode="nearest")
+
+
+def depth(S, dx, dy):
+    """How high the cloth lies for slopes like these, long waves left out."""
+    fx, fy = np.meshgrid(np.fft.fftfreq(W_, dx), np.fft.fftfreq(H_ * 2, dy))
+    pad = np.concatenate([S, S[::-1] * [1, -1]], 0)
+    gx, gy = np.fft.fft2(pad[..., 0]), np.fft.fft2(-pad[..., 1])
+    k = fx ** 2 + fy ** 2
+    h = np.fft.ifft2((-1j * (fx * gx + fy * gy)) / np.where(k == 0, 1, k) / (2 * np.pi) * np.exp(-(0.04 ** 2) * 0 - 1 / np.maximum(k * 0.10 ** 2, 1e-9))).real[:H_]
+    return h
+
+
+def folded(S, tall, girth, soft=0.7):
+    S = np.stack([ndimage.gaussian_filter(S[..., k], soft, mode=("nearest", "wrap")) for k in (0, 1)], -1).clip(-1.2, 1.2)
+    h = depth(S, girth / W_, tall / H_)
+    return np.concatenate([S / 2.4 + 0.5, np.clip(h / 0.016 + 0.5, 0, 1)[..., None]], -1)
+
+
+def all_folds():
+    jeans, shirt = worn("male_casualsuit03"), worn("male_casualsuit03")
+    tee = worn("male_casualsuit06")
+    out = {}
+    out["jeans"] = folded(round_leg(jeans, 1.02, 0.05)[0], 0.97, 0.45)
+    S, on = hung("trouser", "two", 1.02, 0.05, np.linspace(0.78, 0.055, 150))
+    out["knee"] = folded(S, 0.97, 0.45, 1.0)
+    arm, _ = round_arm(shirt, 0.56)
+    one, _ = hung("sleeve", "one", 0, 0.56, np.linspace(0.05, 0.552, 120))
+    k = smooth(0.42, 0.46, np.linspace(0, 0.56, H_))[:, None, None]
+    out["sleeve"] = folded(arm * (1 - k) + one * k, 0.56, 0.32)
+    out["elbow"] = folded(hung("sleeve", "two", 0, 0.56, np.linspace(0.05, 0.552, 120))[0], 0.56, 0.32, 1.2)
+    out["tee"] = folded(round_trunk(tee, 1.50, 0.922)[0], 0.58, 0.95)
+    out["shirt"] = folded(round_trunk(shirt, 1.50, 0.935)[0], 0.56, 0.95)
+    out["robe"] = folded(hung("robe", "one", 1.50, 0.08, np.linspace(1.36, 0.08, 130), much=0.05)[0], 1.42, 1.1)
+    out["coat"] = folded(hung("coat", "one", 1.50, 0.50, np.linspace(1.36, 0.50, 100), much=0.05)[0], 1.0, 1.0)
+    out["skirt"] = folded(hung("skirt", "one", 1.00, 0.30, np.linspace(1.00, 0.30, 90), much=0.05)[0], 0.7, 1.1)
+    out["knit"] = folded(hung("knit", "one", 1.50, 0.91, np.linspace(1.40, 0.91, 100))[0], 0.59, 1.0)
+    return out
+
+
 if __name__ == "__main__":
     parts, doc = [], {"parts": {}, "metre": 8000, "rows": ROWS.tolist(), "legRows": LR.tolist(), "armRows": AD.tolist()}
 
@@ -366,6 +555,17 @@ if __name__ == "__main__":
         T = np.round(np.array([t[k] for t in all_]) * doc["metre"]).astype(int)
         assert np.isfinite(T).all() and 0 <= T.min() and T.max() < 4000, k
         put(k, np.diff(T, axis=-1, prepend=0).astype("<i2").tobytes(), "i2", T.shape)
+    if PACK:
+        folds = all_folds()
+        for n, a in folds.items():
+            b = BytesIO()
+            Image.fromarray(np.round(np.clip(a, 0, 1) * 255).astype("uint8")).save(b, "WEBP", quality=86, method=6)
+            put(f"fold-{n}", b.getvalue(), "webp", [b.tell()])
+            if "--look" in sys.argv:
+                Image.fromarray(np.round(np.clip(a, 0, 1) * 255).astype("uint8")).save(HUNG / f"{n}.png")
+        doc["folds"] = list(folds)
+        # a fifth of a millimetre to the step
+        put("swell", np.round(np.clip([swell(n) for n in ("robe", "coat", "skirt")], -0.025, 0.025) * 5000).astype("i1").tobytes(), "i1", [3, *SWELL])
     head = json.dumps(doc, separators=(",", ":")).encode()
     head += b" " * (-len(head) % 4)
     OUT.parent.mkdir(parents=True, exist_ok=True)

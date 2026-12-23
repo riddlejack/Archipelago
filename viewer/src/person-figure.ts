@@ -57,12 +57,36 @@ export function overShoulder(f: Frame, heavy: number, more: number, p: THREE.Vec
   if (k > r) { const q = lerp(1, k / r, smooth(-0.5, 0.1, u / r)); p.x += n * u * (q - 1); p.y += t * u * (q - 1); p.z += w * (q - 1); }
 }
 
+/** Pictures of how cloth of a kind lies, one layer each: 0 is left for creases that repeat. */
+export const enum Fold { NONE, JEANS, KNEE, SLEEVE, ELBOW, TEE, SHIRT, ROBE, COAT, SKIRT, KNIT }
+export const FOLD_W = 256, FOLD_H = 512;
+/** Each after the other, four bytes a point, without the first layer. */
+export let folds: Uint8Array | null = null;
+let swells: Int8Array | null = null;
+const SR = 24, SC = 48;
+/** How far the large folds of hanging cloth stand out, metres: at angle a, v from its top (0) to its hem. */
+export function swell(kind: Fold, a: number, v: number): number {
+  const k = kind === Fold.ROBE ? 0 : kind === Fold.COAT ? 1 : kind === Fold.SKIRT ? 2 : -1;
+  if (k < 0 || !swells) return 0;
+  const q = a / (2 * PI) + 0.5, c = (q - floor(q)) * SC, r = clamp(v) * (SR - 1.001), i = floor(r), j = floor(c) % SC, w = r - i, u = c - floor(c), b = k * SR * SC, at_ = (y: number, x: number) => swells![b + y * SC + (x % SC)];
+  return ((at_(i, j) * (1 - u) + at_(i, j + 1) * u) * (1 - w) + (at_(i + 1, j) * (1 - u) + at_(i + 1, j + 1) * u) * w) / 5000;
+}
+
 /** Fetches it. `neck` is how thick the modelled heads' necks are where they end, which the trunk grows into. */
 export const loadFigure = (neck: (f: Frame, heavy: number, a: number, y: number) => number): Promise<void> => (coming ??= (async () => {
   const r = await fetch(packed['people/bodies.bin'] ?? 'people/bodies.bin');
   if (!r.ok) throw new Error(`bodies.bin: ${r.status}`);
   const raw = await new Response(r.body!.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(), from = 4 + new DataView(raw).getUint32(0, true);
-  const doc = JSON.parse(new TextDecoder().decode(new Uint8Array(raw, 4, from - 4))) as { parts: Record<string, [number, string, number[]]>; metre: number; rows: number[]; legRows: number[]; armRows: number[] };
+  const doc = JSON.parse(new TextDecoder().decode(new Uint8Array(raw, 4, from - 4))) as { parts: Record<string, [number, string, number[]]>; metre: number; rows: number[]; legRows: number[]; armRows: number[]; folds?: string[] };
+  const pictures = (doc.folds ?? []).map(async (n) => {
+    const [start, , [size]] = doc.parts[`fold-${n}`], b = await createImageBitmap(new Blob([new Uint8Array(raw, from + start, size)], { type: 'image/webp' }), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+    const c = document.createElement('canvas'); c.width = FOLD_W; c.height = FOLD_H;
+    const g = c.getContext('2d', { willReadFrequently: true })!;
+    g.drawImage(b, 0, 0);
+    return g.getImageData(0, 0, FOLD_W, FOLD_H).data;
+  });
+  if (pictures.length) { folds = new Uint8Array(FOLD_W * FOLD_H * 4 * pictures.length); (await Promise.all(pictures)).forEach((d, i) => folds!.set(d, i * FOLD_W * FOLD_H * 4)); }
+  if (doc.parts.swell) swells = new Int8Array(raw, from + doc.parts.swell[0], 3 * SR * SC);
   const part = (name: string, rows: number[]): Table => {
     const [start, , shape] = doc.parts[name], n = shape[2], a = new Int16Array(raw, from + start, shape[0] * shape[1] * n), t = new Float32Array(a.length);
     for (let i = 0, v = 0; i < a.length; i++) { v = i % n ? v + a[i] : a[i]; t[i] = v / doc.metre; }

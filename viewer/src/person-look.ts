@@ -9,6 +9,7 @@ import {
 import { TEX_W, Part, Set } from './person-body';
 import { BodyLight, Kind, headAt, paintFoot, paintHair, paintHand, paintHead, type Bare } from './person-face';
 import type { Kit } from './person-kit';
+import { FOLD_H, FOLD_W, Fold, folds } from './person-figure';
 import { ARM_SPREAD } from './person-form';
 import { HIP_X } from './person-gait';
 import { BONE } from './person-rig';
@@ -26,9 +27,9 @@ const unpack = (f: N): N => {
 
 // ------------------------------------------------------------------------------------------------ cloth
 
-let cloth: THREE.DataTexture | null = null;
-/** Creases in a square of cloth, tileable: rg the slope across and along, b how deep it lies. Most run across. */
-function clothTexture(): THREE.DataTexture {
+let cloth: THREE.DataArrayTexture | null = null;
+/** How cloth lies: rg the slope across and up, b how deep. First a square of creases that repeats, most of them across; then the folds of bodies.bin, a picture for each kind of garment. */
+function clothTexture(): THREE.DataArrayTexture {
   if (cloth) return cloth;
   const S = 256, h = new Float32Array(S * S), r = mulberry(77);
   for (let i = 0; i < 150; i++) {
@@ -41,7 +42,9 @@ function clothTexture(): THREE.DataTexture {
       h[k] += amp * (1 - (u / L) ** 2) ** 2 * (Math.exp(-((v / w) ** 2)) - 0.7 * Math.exp(-(((v - w * 1.5) / w) ** 2)));
     }
   }
-  const d = new Uint8Array(S * S * 4);
+  // the square twice, for the others are twice as tall
+  const layer = FOLD_W * FOLD_H * 4, d = new Uint8Array(layer + (folds?.length ?? layer * Fold.KNIT));
+  if (folds) d.set(folds, layer); else for (let i = layer; i < d.length; i++) d[i] = 128;
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
     const q = (i: number, j: number) => h[((j + S) % S) * S + ((i + S) % S)], k = (y * S + x) * 4;
     d[k] = Math.max(0, Math.min(255, 128 + (q(x + 1, y) - q(x - 1, y)) * 150));
@@ -49,7 +52,8 @@ function clothTexture(): THREE.DataTexture {
     d[k + 2] = Math.max(0, Math.min(255, 160 + q(x, y) * 60));
     d[k + 3] = 255;
   }
-  cloth = new THREE.DataTexture(d, S, S);
+  d.copyWithin(layer / 2, 0, layer / 2);
+  cloth = new THREE.DataArrayTexture(d, FOLD_W, FOLD_H, d.length / layer);
   cloth.wrapS = cloth.wrapT = THREE.RepeatWrapping;
   cloth.magFilter = THREE.LinearFilter;
   cloth.minFilter = THREE.LinearMipmapLinearFilter;
@@ -99,15 +103,29 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
     const s0 = shape(0).toVar(), s1 = shape(1).toVar(), s2 = shape(2).toVar(), s3 = shape(3).toVar();
     // heads are kept another way; what is on them, on hands and on feet no weight changes, and hands only hang further out
     const head = isV(Part.HEAD).or(isV(Part.EYE)).toVar(), same = isV(Part.HAIR).or(isV(Part.HAND)).or(isV(Part.SHOE)).toVar(), extra = vec4(s2.xyz, 0).toVar();
-    const p = s0.xyz.add(select(same, vec3(s0.x.sign().mul(isV(Part.HAND).select(ARM_SPREAD, 0)), 0, 0), s2.xyz).mul(l1.z)).toVar(), n = s1.xyz.toVar(), code = int(s1.w.add(0.5)).toVar();
+    const p = s0.xyz.add(select(same, vec3(s0.x.sign().mul(isV(Part.HAND).select(ARM_SPREAD, 0)), 0, 0), s2.xyz).mul(l1.z)).toVar(), n = s1.xyz.toVar(), code = int(s1.w.add(0.5).mod(32768)).toVar();
     If(head, () => {
       const h = headAt(kit, T.clock, level, int(at.x.add(0.5)), at.y, (k) => look(T, k, row), C.y);
       p.assign(h.p); n.assign(h.n); s0.assign(vec4(h.at, h.sky)); extra.assign(h.extra);
       s3.assign(vec4(0, h.uv, h.crease)); s2.w.assign(smoothstep(1.545, 1.475, h.at.y)); code.assign(BONE.HEAD + BONE.CHEST * 32 + BONE.HEAD * 1024);
     });
     const y0 = s0.y.toVar(), ease = look(T, 8, row).x.toVar(), loose = floor(s3.x).div(1000).toVar();
+    // which folds it has and how deep, and how far the knee or the elbow is bent
+    const folds = floor(s1.w.add(0.5).div(32768)).toVar();
+    If(folds.greaterThan(0.5).and(head.not()).and(same.not()), () => {
+      const kind = folds.mod(16), bend = float(0).toVar();
+      extra.assign(vec4(2, kind, floor(folds.div(16)).div(8), 0));
+      if (near) {
+        If(isV(Part.SLEEVE).or(isV(Part.PANTS)), () => {
+          const u = select(isV(Part.SLEEVE), select(s0.x.greaterThan(0), int(BONE.UPPER_L), int(BONE.UPPER_R)), select(s0.x.greaterThan(0), int(BONE.THIGH_L), int(BONE.THIGH_R))).toVar();
+          const upper = qrot(boneAt(T, u, B, C).q, vec3(0, 1, 0)), fore = qrot(boneAt(T, u.add(1), B, C).q, vec3(0, 1, 0));
+          bend.assign(smoothstep(0.92, 0.10, dot(upper, fore)));
+        });
+      }
+      extra.w.assign(bend);
+    }).ElseIf(isV(Part.TOP), () => { extra.assign(vec4(2, 0, 0, 0)); });
     // high on a top it is something else: how near the arm hole is
-    If(isV(Part.TOP).and(y0.greaterThan(0.98)), () => { extra.assign(vec4(loose, 0, 0, 0)); loose.assign(0); }).ElseIf(isV(Part.TOP), () => { extra.assign(vec4(2, 0, 0, 0)); });
+    If(isV(Part.TOP).and(y0.greaterThan(0.98)), () => { extra.assign(vec4(loose, extra.yzw)); loose.assign(0); });
     // hair lies flat under a hat
     If(isV(Part.HAIR).and(l0.w.greaterThan(0.5)), () => { p.assign(p.sub(vec3(0, 1.63, -0.012)).mul(mix(float(1), float(0.82), smoothstep(1.585, 1.63, p.y))).add(vec3(0, 1.63, -0.012))); });
     // whatever is worn below keeps inside what hangs over it, and trousers go into boots
@@ -208,15 +226,16 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
     // cloth creases: finer than the mesh, and the light and dark they make
     const cloth_ = part.lessThan(Part.LEG - 0.5).or(is(Part.HAT)).or(is(Part.BAG)).or(part.greaterThan(Part.STRAP + 0.5)).select(1, 0).mul(select(is(Part.PANTS).and(lF.y.equal(Low.TIGHT)), float(0.35), float(1))).mul(oneMinus(bared)).toVar();
     if (near) {
-      const amt = vU.z.mul(cloth_), a = texture(clothTexture(), uv.mul(1.9).add(vec2(seed.mul(0.37), seed.mul(0.61)))), b = texture(clothTexture(), vec2(uv.x.mul(4.75), uv.y.mul(4.1)).add(seed.mul(0.23)));
+      const tile = (v: N): N => texture(clothTexture(), vec2(v.x, v.y.mul(0.5))).depth(int(0));
+      const amt = vU.z.mul(cloth_), a = tile(uv.mul(1.9).add(vec2(seed.mul(0.37), seed.mul(0.61)))), b = tile(vec2(uv.x.mul(4.75), uv.y.mul(4.1)).add(seed.mul(0.23)));
       slope.addAssign(a.rg.sub(0.502).mul(1.5).add(b.rg.sub(0.502).mul(0.55)).mul(amt));
-      // what hangs far falls in long folds: the same creases stood on end and drawn out
-      const lay = l(14).w, hang = is(Part.TOP).select(smoothstep(0.72, 0.42, lH.x).mul(smoothstep(1.22, 0.75, y)), is(Part.SKIRT).select(smoothstep(0.98, 0.70, y).mul(0.8), is(Part.DRAPE).and(lay.greaterThan(0.2)).and(lay.lessThan(0.5)).select(smoothstep(1.46, 1.15, y), 0))).mul(cloth_).toVar();
-      If(hang.greaterThan(0.01), () => {
-        const f = texture(clothTexture(), vec2(y.mul(0.42).add(seed.mul(0.31)), uv.x.mul(1.9))), g = texture(clothTexture(), vec2(y.mul(0.55).add(seed.mul(0.47)), uv.x.mul(4.75)));
-        slope.addAssign(vec2(f.g.sub(0.502).mul(3.2).add(g.g.sub(0.502).mul(1.2)), f.r.sub(0.502).mul(0.5)).mul(hang));
-        c.mulAssign(mix(float(1), f.b.mul(1.5).add(0.06).clamp(0.55, 1.10), hang.mul(0.8)));
-      });
+      // the folds of the garment itself, unrolled: round it from the middle of the back, and down from its top
+      const sleeve = is(Part.SLEEVE), pants = is(Part.PANTS), skirt = is(Part.SKIRT), wide = vX.y.greaterThan(10.5), kind = select(wide, float(Fold.SKIRT), floor(vX.y.add(0.5))).toVar(), way = select(sleeve, uv.x.sign(), select(pants, q.x.sign(), float(1))).toVar(), belt = select(skirt, select(lH.x.greaterThan(1.2), float(1.285), float(1.02)), float(1.50));
+      const round = select(sleeve, uv.x.div(0.05).sub(way.mul(7)), select(pants, uv.x.div(0.075).sub(4), select(wide, uv.x.mul(0.5), uv.x).sub(floor(uv.x.div(10).add(0.5)).mul(10)).div(0.16754))).div(6.28318).add(0.5);
+      const down = select(sleeve, uv.y.div(0.56), select(pants, float(1.02).sub(y).div(0.97), belt.sub(y).div(belt.sub(select(skirt, fract(l(11).z).mul(2), lH.x)).max(0.1)))).clamp(0.003, 0.997);
+      const lies = texture(clothTexture(), vec2(round, down)).depth(int(kind)).rgb, bent = texture(clothTexture(), vec2(round, down)).depth(int(kind.add(sleeve.or(pants).select(1, 0)))).rgb, fold = mix(lies, bent, vX.w).sub(0.502).toVar(), much = vX.z.mul(cloth_).toVar();
+      slope.addAssign(fold.rg.mul(vec2(way, 1)).mul(2.4).mul(much));
+      c.mulAssign(fold.b.mul(1.5).mul(much).add(1).clamp(0.45, 1.2));
       slope.addAssign(vec2(fuzz.sub(0.5), 0).mul(cloth_).mul(0.10));
       c.mulAssign(mix(float(1), a.b.mul(1.1).add(0.31).min(1.12), amt.min(1).mul(0.75)));
       // wool and cotton are never one flat colour

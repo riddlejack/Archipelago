@@ -78,6 +78,7 @@ export function scalp(a: number, y: number, o: THREE.Vector3, thin = 1): THREE.V
 
 export interface Skin { a: number; b: number; c: number; wb: number; wc: number }
 export interface Point { p: THREE.Vector3; ao: number; u: number; v: number; crease: number; s: Skin;
+  /** which of the pictures of folds it wears (person-figure.ts), and how deep, 0 to 1.8 */ fold: number; deep: number;
   /** which way it faces, where the grid itself cannot tell */ n: THREE.Vector3 | null;
   /** how far cloth stands off the leg under it, metres: what falls when the leg lies down */ loose: number;
   /** for what a heavy body does not change: the way hair runs, or where a nail is */ x: THREE.Vector3 }
