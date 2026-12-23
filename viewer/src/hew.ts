@@ -3,6 +3,7 @@
 // given what such rock is like and no survey sees, since it lies under the brinks: beds that hold stand out, the weak ones between them are eaten
 // back, the last hard bed makes a cap, and joints cut it all into bays. It is worked out from the place alone, so the same wall is the same every time.
 import * as THREE from 'three/webgpu';
+import { ease } from './bulge';
 import type { StoneDoc } from './stone';
 
 export interface HewDoc {
@@ -172,6 +173,29 @@ interface Tile {
 
 const near = (q: number) => { const r = q * 8, i = Math.round(r), d = r - i; return Math.abs(d) > 0.4 ? [i, i + Math.sign(d)] : [i]; };
 
+/** Where corners were pushed past one another a face lies on its back, and hangs out of the wall as a torn ribbon. Those go back, by halves, until it
+ *  lies as it did; but not the corners that another tile shares. */
+export function unfold(idx: ArrayLike<number>, base: Float32Array, xyz: Float32Array, dir: Float32Array, push: Float32Array, held: ReadonlySet<number>): number {
+  const n = [0, 0, 0], m = [0, 0, 0], over = new Uint8Array(push.length);
+  const facing = (P: Float32Array, i: number, o: number[]) => {
+    const a = idx[i] * 3, b = idx[i + 1] * 3, d = idx[i + 2] * 3, ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[d] - P[a], vy = P[d + 1] - P[a + 1], vz = P[d + 2] - P[a + 2];
+    o[0] = uy * vz - uz * vy; o[1] = uz * vx - ux * vz; o[2] = ux * vy - uy * vx;
+    return Math.hypot(o[0], o[1], o[2]);
+  };
+  let left = 0;
+  for (let turn = 0; turn < 6; turn++) {
+    left = 0;
+    over.fill(0);
+    for (let i = 0; i < idx.length; i += 3) {
+      const p = facing(base, i, n), q = facing(xyz, i, m);
+      if (n[0] * m[0] + n[1] * m[1] + n[2] * m[2] < -0.15 * p * q) { left++; for (let e = 0; e < 3; e++) over[idx[i + e]] = 1; }
+    }
+    if (!left) break;
+    for (let k = 0; k < push.length; k++) if (over[k] && push[k] === push[k] && !held.has(k)) { push[k] *= 0.5; for (let e = 0; e < 3; e++) xyz[k * 3 + e] = base[k * 3 + e] + dir[k * 3 + e] * push[k]; }
+  }
+  return left;
+}
+
 export class Hew {
   private readonly tiles: Tile[] = [];
   private readonly brink = new Map<number, number>();
@@ -279,7 +303,8 @@ export class Hew {
       const r = [0, 0, 0];
       v.forEach((k, i) => { const d = F[i][0] * (p[0] - P[k * 3]) + F[i][1] * (p[1] - P[k * 3 + 1]) + F[i][2] * (p[2] - P[k * 3 + 2]); for (let e = 0; e < 3; e++) r[e] += F[i][e] * d * f[i]; });
       const l = Math.hypot(N[0], N[1], N[2]) || 1;
-      for (let e = 0; e < 3; e++) { N[e] /= l; base[o + e] = p[e] - 0.6 * r[e]; }
+      const round = 0.6 * smooth(0.76, 0.95, l); // (but not over a sharp corner, such as a brink: that would raise a pale sail over the turf)
+      for (let e = 0; e < 3; e++) { N[e] /= l; base[o + e] = p[e] - round * r[e]; }
       rest.forEach((q, m) => { for (let e = 0; e < q.w; e++) { let s = 0; if (q.name === 'who') s = q.a[v[0] * q.w + e]; else v.forEach((k, i) => { s += q.a[k * q.w + e] * f[i]; }); out[m][id * q.w + e] = s; } });
       // things stand on ledges, so those stay; the rest moves level where beds lie level, and straight out where they stand on end
       const flat = Math.hypot(N[0], N[2]) || 1, steep = (this.ends ? smooth(0.95, 0.75, N[1]) : smooth(0.74, 0.44, N[1])), much = held ? 0 : steep * (1 - seen);
@@ -288,7 +313,7 @@ export class Hew {
         for (let e = 0; e < 3; e++) dir[o + e] = D[e] / m;
       } else { dir[o] = N[0] / flat; dir[o + 1] = 0; dir[o + 2] = N[2] / flat; }
       if (!still && much > 0) {
-        const [x, y, z] = [base[o], base[o + 1], base[o + 2]], [d, h] = V(x, y, z, this.top(x, z) - y, smooth(0.62, 0.3, N[1]), cell, N), room = Math.min(far * 0.45, this.free(x, y, z));
+        const [x, y, z] = [base[o], base[o + 1], base[o + 2]], [d, h] = V(x, y, z, this.top(x, z) - y, smooth(0.62, 0.3, N[1]), cell, N), room = Math.min(far * 0.45 * ease(far), this.free(x, y, z));
         push[id] = clamp(d, -Math.min(2, room), Math.min(2.6, room)) * much;
         dark[id] = h * Math.min(1, room) * much;
       }
@@ -327,8 +352,11 @@ export class Hew {
       for (let j = 1; j < c; j++) for (let i = 1; i < c; i++) { const x = i / c, y = j / c; grid[j * m + i] = lay(count++, v, [(1 - x) * (1 - y), x * (1 - y), x * y, (1 - x) * y], false); }
       for (let j = 0; j < c; j++) for (let i = 0; i < c; i++) { const a = grid[j * m + i], b = grid[j * m + i + 1], d = grid[(j + 1) * m + i], e = grid[(j + 1) * m + i + 1]; idx.set([a, b, e, a, e, d], w); w += 6; }
     }
+    const rim = new Set<number>();
+    for (const [key] of edgeCuts) for (const k of edges.get(key) ?? []) rim.add(k);
     for (let k = 0; k < count; k++) if (push[k] === push[k]) for (let e = 0; e < 3; e++) xyz[k * 3 + e] = base[k * 3 + e] + dir[k * 3 + e] * push[k];
     for (const [k, a, b, f] of mids) for (let e = 0; e < 3; e++) xyz[k * 3 + e] = xyz[a * 3 + e] * (1 - f) + xyz[b * 3 + e] * f;
+    unfold(idx, base, xyz, dir, push, rim);
     // which way it faces now; and the light falls as the survey said, turned by as much
     const sum = new Float32Array(count * 3), bk = new Int8Array(count * 4), nk = out[rest.findIndex((q) => q.name === 'nk')], paint = out[rest.findIndex((q) => q.name === 'paint')];
     for (let i = 0; i < idx.length; i += 3) {
@@ -336,8 +364,6 @@ export class Hew {
       const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
       for (const k of [a, b, d]) { sum[k] += x; sum[k + 1] += y; sum[k + 2] += z; }
     }
-    const rim = new Set<number>();
-    for (const [key] of edgeCuts) for (const k of edges.get(key) ?? []) rim.add(k);
     for (let k = 0; k < count; k++) {
       const o = k * 3, l = Math.hypot(sum[o], sum[o + 1], sum[o + 2]) || 1;
       let N = [sum[o] / l, sum[o + 1] / l, sum[o + 2] / l];
