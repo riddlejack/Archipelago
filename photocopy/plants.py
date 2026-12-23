@@ -300,7 +300,10 @@ def describe(w) -> dict:
     if snow and there[SNOW] > .5:
         blooms = []  # nothing flowers under it
     # climbing 125 m is like going a degree toward the pole
-    bushes = _bushes(got, z, season, float(np.clip((abs(lat) + max(elev, 0) / 125 - 45) / 25, 0, 1)))
+    cold = float(np.clip((abs(lat) + max(elev, 0) / 125 - 45) / 25, 0, 1))
+    if kind in ("temperate", "boreal", "alpine", "steppe") and abs(lat) > 37:  # where the winters bite the leaf turns in October, as far south as Washington
+        cold = max(cold, .26)
+    bushes = _bushes(got, z, season, cold)
     if kind not in ("tropic", "desert", "steppe"):  # a closed green sward lets few bushes and mats of them in
         close = float(np.clip((.52 - straw) / .30, 0, 1))
         bushes = [b | dict(per=b["per"] | {str(GRASS): round(b["per"][str(GRASS)] * (1 - .85 * close), 5)}) if str(GRASS) in b["per"] else b for b in bushes]

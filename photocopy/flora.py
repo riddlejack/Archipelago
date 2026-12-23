@@ -418,6 +418,7 @@ def _mix(a: tuple, b: tuple, t: float) -> tuple:
 def dressed(q: Plant, season: int, cold: float) -> tuple[tuple, tuple | None]:
     """A bush's leaf colour this month, and its flowers' if it is in bloom. cold: 0 to 1, how early its autumn comes and how late its spring."""
     k, leaf = q.known, q.leaf
+    aut = tuple(.68 * v for v in k.get("aut", _rgb(OCHRE)))  # the colour told is a leaf's own; a whole bush of them, some gone and some in shade, is no lamp
     turn, fall, bud = (9, 10, 6) if cold > .6 else (10, 11, 5) if cold > .25 else (11, 12, 4)
     if "dry" in k and 7 <= season <= 10:
         leaf = _mix(leaf, k["dry"], {7: .5, 8: .9, 9: 1, 10: .7}[season])
@@ -426,7 +427,7 @@ def dressed(q: Plant, season: int, cold: float) -> tuple[tuple, tuple | None]:
     elif k.get("bare") and (season >= fall or season < bud):
         leaf = TWIG
     elif season in (turn, fall) and ("aut" in k or k.get("bare")):
-        leaf = _mix(leaf, k.get("aut", _rgb(OCHRE)), .6 if season == turn else .85)
+        leaf = _mix(leaf, aut, .6 if season == turn else .85)
     return leaf, k["bloom"][0] if "bloom" in k and within(season, k["bloom"][1]) else None
 
 

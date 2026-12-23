@@ -350,8 +350,10 @@ export class Plants {
     p.y.addAssign(dot(lie, p.xz).clamp(at.w.mul(-0.6).sub(shade.mul(3)), at.w.mul(0.6).add(shade.mul(3))).mul(rises).add(shade.mul(away.div(this.shared.px).mul(1.3).add(0.03).min(at.w.mul(0.22)))));
     // sun and shade fall on a spray as a whole, and not on its every leaf: taken where it is held, a little out from the crown
     const n = turn(three(A.w).mul(2).sub(1)).toVar(), leafy = step(0, B.z), held = turn(C.xyz.mul(k)).add(n.mul(at.w.min(1).mul(0.07)));
+    // far off its few large sprays shade each other less than the many did that they stand for, and a field of bushes would be one pale sheet: each keeps its dark foot
+    const deep = mix(float(1), smoothstep(0.05, 0.85, q.y).mul(0.8).add(0.2), smoothstep(1.15, 2.6, grown).mul(leafy.add(step(B.w, -0.5)).min(1)).mul(oneMinus(shade)).mul(oneMinus(clings)));
     const tint = mix(vec3(1.05, 1.0, 0.93), vec3(0.96, 1.0, 1.05), mod(look.x.mul(5.3), 1)); // no two of a kind are quite one colour
-    return { p, n, at, lit: mix(p, vec3(held.x, held.y.add(p.y.sub(turn(q.mul(k)).y)), held.z).mul(0.7).add(p.mul(0.3)), leafy), h: q.y.mul(oneMinus(stiff)), col: hue.mul(hue).mul(look.w).mul(tint), uv: vec2(mod(B.y, 4096), floor(B.y.div(4096))).div(4095).add(vec2(crowd.mul(BESIDE), 0)), occ: B.z.abs().sub(step(1.5, B.z.abs()).mul(2)).abs(), whole: step(1.5, B.z.abs()), shade, leafy: mix(step(0, B.z), float(0.14), step(B.w, -0.5).mul(oneMinus(shade))) };
+    return { p, n, at, lit: mix(p, vec3(held.x, held.y.add(p.y.sub(turn(q.mul(k)).y)), held.z).mul(0.7).add(p.mul(0.3)), leafy), h: q.y.mul(oneMinus(stiff)), col: hue.mul(hue).mul(look.w).mul(tint).mul(mix(float(1), deep.mul(0.45).add(0.33), step(B.w, -0.5).mul(oneMinus(shade)))), uv: vec2(mod(B.y, 4096), floor(B.y.div(4096))).div(4095).add(vec2(crowd.mul(BESIDE), 0)), occ: B.z.abs().sub(step(1.5, B.z.abs()).mul(2)).abs().mul(deep), whole: step(1.5, B.z.abs()), shade, leafy: mix(step(0, B.z), float(0.14), step(B.w, -0.5).mul(oneMinus(shade))) };
   }
 
   private material(sky: Sky): THREE.MeshStandardNodeMaterial {
