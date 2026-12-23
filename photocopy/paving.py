@@ -14,7 +14,7 @@ import shapely
 from shapely import ops
 from scipy import ndimage, spatial
 
-from . import carriage, embank, lanes as strips, markings, road_tables, squares, surface
+from . import carriage, embank, garden, lanes as strips, markings, road_tables, squares, surface
 
 # what a pavement is laid with; viewer/src/paving.ts keeps the order
 CONCRETE, SLABS, SMALL, SETTS, TAR, BLOCKS, STONE, HERRING = range(8)
@@ -172,8 +172,8 @@ def beds(plan: Plan) -> list:
 
 
 def planted(w) -> list:
-    """The flower beds the map has."""
-    return [q for f in w.data["near"].get("land_use", []) if f.props.get("class") in ("flowerbed", "shrub") for q in getattr(f.geom, "geoms", [f.geom]) if q.geom_type == "Polygon"]
+    """The flower beds the map has, and small gardens behind a hedge."""
+    return garden.hedged(w) + [q for f in w.data["near"].get("land_use", []) if f.props.get("class") in ("flowerbed", "shrub") for q in getattr(f.geom, "geoms", [f.geom]) if q.geom_type == "Polygon"]
 
 
 def _turned(line) -> float:
@@ -207,6 +207,7 @@ def kerbs(w, plan: Plan) -> tuple[np.ndarray, list]:
     houses = shapely.STRtree(plan.houses) if plan.houses else None
     held = beds(plan)
     w.data.setdefault("laid", []).extend((q, surface.SCRUB) for q in held)
+    w.data["walled"] = held  # (`garden` plants them)
     w.data["beds"] = held + planted(w)  # no slab is laid there, nor by `squares`
     held, soil = shapely.union_all(held) if held else None, shapely.union_all(w.data["beds"]) if w.data["beds"] else None
     P, runs = [], []
