@@ -50,7 +50,7 @@ const off = (x: N, each: N | number): N => fract(x.div(each).add(0.5)).sub(0.5).
 const flag = (x: N, k: number): N => step(abs(x.sub(k)), 0.5);
 
 // as in kit.py
-const ROCK = 0, STONE = 1, CONCRETE = 2, PLATE = 3, SLATE = 4, METAL = 5, GOLD = 6, PANE = 7, WOOD = 8, BRICK = 9, RUBBLE = 10, PLASTER = 11, TILE = 12, GLAZING = 13, STOREYS = 14;
+const ROCK = 0, STONE = 1, CONCRETE = 2, PLATE = 3, SLATE = 4, METAL = 5, GOLD = 6, PANE = 7, WOOD = 8, BRICK = 9, RUBBLE = 10, PLASTER = 11, TILE = 12, GLAZING = 13, STOREYS = 14, PRECAST = 15;
 const BOX = 0, LACED = 1, OPEN = 2, ROLLED = 3, ROPE = 5, CABLE = 6, RAIL = 7, NET = 8, FENCE = 9, PLANK = 10, ROD = 11, PIERCED = 12;
 
 /** metres to a square of what throws shadows into the near maps */
@@ -387,6 +387,11 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null): THREE.MeshS
       const f = sampleLayer(L, vec2(u, v).div(0.9), int(14)), g = smoothstep(0.03, 0.005, px);
       tilt.assign(f.relief.xy.mul(g).mul(0.18)); col.mulAssign(mix(vec3(1), f.tint, g.mul(0.25)));
       rough.assign(0.86);
+    }).ElseIf(stuff.equal(PRECAST), () => { // smooth panels, half as tall as they are wide, hung edge to edge: `size` is how wide
+      const wide = max(size, 0.3).toVar(), tall = wide.mul(0.5).toVar(), s1 = smoothstep(wide.mul(0.6), wide.mul(0.12), px).toVar(), seam = max(line(off(u, wide), 0.012, px), line(off(v, tall), 0.012, px)).mul(s1).toVar();
+      const id = h2(floor(u.div(wide).add(0.5)), floor(v.div(tall).add(0.5))).toVar(), f = sampleLayer(L, vec2(u, v).div(1.3).add(id.mul(7)), int(14)), g = smoothstep(0.03, 0.005, px);
+      col.mulAssign(id.sub(0.5).mul(0.10).mul(s1).add(1)).mulAssign(cloud.sub(0.5).mul(0.10).add(1)).mulAssign(oneMinus(seam.mul(0.42))).mulAssign(oneMinus(smoothstep(0.55, 0.95, run).mul(0.13)));
+      col.mulAssign(mix(vec3(1), f.tint, g.mul(0.35))); tilt.assign(f.relief.xy.mul(g).mul(0.12)); rough.assign(0.82);
     }).ElseIf(stuff.equal(TILE), () => { // rows of half round tiles, running down the slope; `size` from one row to the next
       const each = max(size, 0.08).toVar(), w = max(abs(dFdx(arc)), abs(dFdy(arc))).max(1e-4).toVar(), x = arc.div(each).toVar(), s = fract(x).sub(0.5).mul(2).toVar(), seen = smoothstep(each.mul(0.7), each.mul(0.15), w).toVar();
       const down = p.y.div(each.mul(0.62)).toVar(), row = floor(down), lap = fract(down), id = h2(floor(x), row), rows = smoothstep(each.mul(0.5), each.mul(0.1), px).mul(seen).toVar();

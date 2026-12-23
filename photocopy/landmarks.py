@@ -262,8 +262,8 @@ class Thing:
 
 def things(w, raw) -> list[Thing]:
     """Statues, fountains, towers and town walls of the near square, less what stands there as a building already."""
-    from . import spans
-    g = w.grids[0]
+    from . import spans, things as by_hand
+    g, taken = w.grids[0], [hull for _, hull in by_hand.over(w)]
     tree = shapely.STRtree([r[1] for r in raw]) if raw else None
     out: list[Thing] = []
     roads = [s.geom.buffer(surface.width_of(s) / 2 + .8, cap_style="flat") for s in w.data["near"].get("segment", []) if s.props.get("class") in surface.CARRIAGE and not surface.raised(s)]
@@ -271,7 +271,7 @@ def things(w, raw) -> list[Thing]:
     for f in w.data["near"].get("infrastructure", []):
         p, c = f.props, f.geom.centroid
         t = dict(p.get("source_tags") or [])
-        if not bool(g.contains(c.x, c.y, 6)):
+        if not bool(g.contains(c.x, c.y, 6)) or any(q.contains(c) for q in taken):
             continue
         num = lambda k: float(m[0]) if (m := re.findall(r"[-+]?\d+\.?\d*", str(t.get(k, "")))) else None
         cls, spot = p.get("class"), f.geom.geom_type == "Point"

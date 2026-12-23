@@ -182,7 +182,7 @@ export class Furniture {
 
   private mapped(): void {
     const { cc, rc } = this, stops: Spot[] = [];
-    this.doc.things.forEach(([k, x, , z], i) => {
+    this.doc.things.forEach(([k, x, , z, how], i) => {
       const b = this.roads.beside(x, z, 12), kerbside = b !== null && b.d < b.road.w / 2 + 4;
       let at: Spot = { x, z, yaw: hash(i, 60) * 6.28 };
       if (b && kerbside) {
@@ -201,6 +201,7 @@ export class Furniture {
         }
       }
       if (k === 'signal') return;
+      if (how) { this.lamp(how.sort as P.LampKind, { x, z, yaw: at.yaw }, i, 0, how); this.count.lamps++; return; } // somebody has seen it stand there
       if (k === 'stop') { if (b) stops.push(at); return; }
       if (!this.open(at.x, at.z, b?.road ?? null)) { const q = this.aside(at.x, at.z, 3); if (!q) return; at.x = q.x; at.z = q.z; }
       if (k === 'lamp') { this.lamp(this.style(at, kerbside ? b!.road : null), at, i); this.count.lamps++; return; }
@@ -267,6 +268,7 @@ export class Furniture {
 
   private style(at: { x: number; z: number }, r: Road | null): P.LampKind {
     const { cc, side } = this, old = OLD.has(cc) || cc === '';
+    if (!r && this.doc.lamps && this.doc.lamps in P.LAMPS) return this.doc.lamps as P.LampKind; // somebody has looked
     if (!r && old && this.great(at.x, at.z)) return 'candelabrum';
     if (!r) return side.diamond && !EAST.has(cc) ? 'acorn' : old ? 'column' : 'acorn';
     // the light is one thing for the length of a street
@@ -287,17 +289,17 @@ export class Furniture {
     return true;
   }
 
-  private lamp(kind: P.LampKind, at: Spot, seed: number, dy = 0): void {
-    const shape = this.shapes[kind] ??= P.LAMPS[kind](), y = this.ground.height(at.x, at.z) + dy, power = 0.85 + hash(seed, 67) * 0.3, c = Math.cos(at.yaw), s = Math.sin(at.yaw);
+  private lamp(kind: P.LampKind, at: Spot, seed: number, dy = 0, how: { colour?: string; letters?: string } = {}): void {
+    const own = kind === 'crook' ? ` ${how.colour ?? ''} ${how.letters ?? ''}` : '', shape = this.shapes[kind + own] ??= own ? P.crook(how.colour ? parseInt(how.colour.slice(1), 16) : undefined, how.letters)() : P.LAMPS[kind](), y = this.ground.height(at.x, at.z) + dy, power = 0.85 + hash(seed, 67) * 0.3, c = Math.cos(at.yaw), s = Math.sin(at.yaw);
     const [lx, ly, lz] = shape.light, x = at.x + lx * c + lz * s, z = at.z - lx * s + lz * c;
     const hex = (Math.round(Math.sqrt(shape.tone[0]) * 255) << 16) | (Math.round(Math.sqrt(shape.tone[1]) * 255) << 8) | Math.round(Math.sqrt(shape.tone[2]) * 255);
-    this.stock(`lamp ${kind}`, () => shape).add(at.x, y, at.z, at.yaw, { tint: hex, power });
+    this.stock(`lamp ${kind}${own}`, () => shape).add(at.x, y, at.z, at.yaw, { tint: hex, power });
     this.lights.push({ x, y: y + ly, z, ground: this.ground.height(x, z), lumen: shape.lumen * power, tone: shape.tone });
-    const down = kind !== 'acorn' && kind !== 'column' && kind !== 'candelabrum' && kind !== 'wall';
+    const down = kind !== 'acorn' && kind !== 'saucer' && kind !== 'column' && kind !== 'candelabrum' && kind !== 'wall';
     this.glows.push({ x, y: y + ly, z, r: down ? 0.95 : 0.7, power: power * (down ? 1.1 : 0.8), tone: shape.tone, face: down ? [0, -1, 0] : [0, 0, 0], back: down ? 0.45 : 1, glow: P.GLOW.lamp, clock: 0 });
     this.take(at.x, at.z, 0.35, true);
   }
-  private readonly shapes: Partial<Record<P.LampKind, P.LampShape>> = {};
+  private readonly shapes: Record<string, P.LampShape> = {};
 
   private lampNear(x: number, z: number, r: number): boolean {
     let near = false;
@@ -335,7 +337,7 @@ export class Furniture {
     for (const r of this.roads.roads) {
       if (r.c === 'service' || r.c === 'unknown' || !r.open && this.dark(r, r.line.len / 2)) continue;
       along(r.line, r.line.len / 2, this.p);
-      const kind = this.style(this.p, r), gap = { cobra: 36, led: 36, bracket: 33, blade: 33, slim: 31, acorn: 28, column: 24, candelabrum: 28, wall: 22, span: 27, poled: 30 }[kind], both = r.w > 15;
+      const kind = this.style(this.p, r), gap = { cobra: 36, led: 36, bracket: 33, blade: 33, slim: 31, acorn: 28, saucer: 28, crook: 28, column: 24, candelabrum: 28, wall: 22, span: 27, poled: 30 }[kind], both = r.w > 15;
       const [s0, s1] = this.span(r, 2.5), n = Math.max(1, Math.round((s1 - s0) / gap)), wired = this.wiredOn.get(r), start = hash(r.id, 68) < 0.5 ? 1 : -1;
       if (s1 - s0 < 4) continue;
       for (let i = 0; i < n; i++) for (const e of both ? [0, 1] : [0]) {
@@ -365,7 +367,7 @@ export class Furniture {
         const { dx, dz } = this.p, off = w.half + 0.5, x = this.p.x - dz * off * side, z = this.p.z + dx * off * side;
         id++;
         // built-up on some side, or it is a wood and has none; and not in the light of a street
-        if (Math.max(this.built.density(x, z), this.built.density(x + 90, z), this.built.density(x - 90, z), this.built.density(x, z + 90), this.built.density(x, z - 90)) < 0.08) continue;
+        if (Math.max(this.built.density(x, z), this.built.density(x + 90, z), this.built.density(x - 90, z), this.built.density(x, z + 90), this.built.density(x, z - 90)) < (this.doc.lamps ? 0.02 : 0.08)) continue;
         if (!this.open(x, z) || !this.clear(x, z, 0.5) || this.overlooked(x, z) || this.lampNear(x, z, 20)) continue;
         const b = this.roads.beside(x, z, 16), by = this.roads.beside(x, z, 60);
         if (by?.road.open && this.built.density(x, z) < 0.08) continue; // a path in the country
@@ -557,7 +559,7 @@ export class Furniture {
     const ends = new Map<string, number[]>(), wires1 = strings(side), high = leaves(side), row0 = (r: Road): number => (r.name ? [...r.name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7) : r.id);
     for (const r of this.roads.roads) {
       const m = along(r.line, r.line.len / 2, this.p), town = this.built.density(m.x, m.z), way: 1 | -1 = -m.dz * 0.53 + m.dx * 0.85 >= 0 ? 1 : -1, rural = town < 0.02 || r.open && this.dark(r, r.line.len / 2); // the same side the whole street long
-      if (r.rank < 1 || r.deck || r.rank > (rural ? 5 : 3) || r.oneway && r.w > 9 || r.walls < 2.6 || rural && r.rank < 2) continue;
+      if (r.rank < 1 || r.deck || r.buried || r.rank > (rural ? 5 : 3) || r.oneway && r.w > 9 || r.walls < 2.6 || rural && r.rank < 2) continue;
       // where the ground is worth most the wires went under it long ago; in the west of America later than in the east
       if (us && town > (WEST.has(this.rc) ? (r.rank > 2 ? 0.25 : 1) : 0.22)) continue;
       if (bright.some((b) => Math.hypot(b[0] - m.x, b[2] - m.z) < 70 + r.line.len / 2)) continue; // nor has a square of lit boards any
