@@ -146,7 +146,7 @@ def windows(f: np.ndarray, ok: np.ndarray) -> dict | None:
     s *= np.exp(-0.5 * ((qr[:, :1] - 3.3) / 1.1) ** 2)  # few floors are far from three metres and a bit
     i, j = np.unravel_index(s.argmax(), s.shape)
     other = s[:, np.abs(np.log(qc[:, 0] / qc[j, 0])) > 0.18]
-    return dict(bay=float(qc[j, 0]), ww=float(qc[j, 1]), fh=float(qr[i, 0]), wh=float(qr[i, 1]), score=float(s[i, j]),
+    return dict(bay=float(qc[j, 0]), ww=float(qc[j, 1]), fh=float(qr[i, 0]), wh=float(qr[i, 1]), px=float(qc[j, 2]), py=float(qr[i, 2]), score=float(s[i, j]),
                 lead=float(s[i, j] / max(other.max(), 1e-6)) if other.size else 1.0, mask=(R[i][:, None] * C[j][None]) > 0)
 
 

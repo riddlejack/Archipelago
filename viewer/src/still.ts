@@ -5,7 +5,7 @@
 //   at=x,y,z,yaw,pitch,vfov as in a link to a view
 //   up= right= back=        metres, as seen from there;  over= metres above the ground instead of up
 //   turn= down= vfov=       degrees;  hour= the clock there
-//   lay=1                   with the photo laid on the place;  colours=photo  as the photo had them, not as they are
+//   lay=1                   with the photo laid on the place;  colours=photo  as the photo had them, not as they are;  match=0  no say for it at all
 
 import type { App } from './app';
 import type { Pose } from './load';
@@ -21,7 +21,7 @@ async function take(app: App, line: string, aspect: number): Promise<void> {
   if (d) {
     if (d !== photo.current) await app.stand(d);
     await app.grade();
-    photo.match.value = 0.7;
+    photo.match.value = n('match', 0.7);
     photo.fade.value = n('lay');
     photo.truth.value = w.get('colours') === 'photo' || n('lay') ? 0 : 1;
   }
