@@ -5,6 +5,7 @@ import {
   smoothstep, sqrt, step, texture, uniform, vec2, vec3, vec4,
 } from './nodes';
 import { SunLight } from 'three/addons/lights/SunLight.js';
+import { reaches, recorded, supposed } from './afterglow';
 import { Atmosphere } from './atmosphere';
 import { mulberry, noiseTexture, strandTexture } from './noise';
 import { Clouds } from './clouds';
@@ -47,6 +48,8 @@ export class Sky {
   readonly showDisc = uniform(1);
   /** sunlight, or moonlight, up where the clouds are, and where it comes from; and what reaches them from all round and from below */
   private readonly aloft = uniform(new THREE.Vector3()).setGroup(renderGroup);
+  /** how much of that reaches the ice, against what reaches the cloud below it */
+  private readonly iced = uniform(1).setGroup(renderGroup);
   private readonly aloftDir = uniform(new THREE.Vector3(0, 1, 0)).setGroup(renderGroup);
   private readonly skyLight = uniform(new THREE.Vector3()).setGroup(renderGroup);
   private readonly groundLight = uniform(new THREE.Vector3()).setGroup(renderGroup);
@@ -173,7 +176,7 @@ export class Sky {
         const blur = log2(float(0.075).div(y.add(0.05).pow(2))).clamp(0, 6).toVar();
         const where = texture(this.strands, q.div(vec2(150000, 96000))).level(0).g, strand = texture(this.strands, q.div(vec2(64000, 40000))).level(blur).r.mul(0.65).add(texture(this.strands, q.div(vec2(27000, 15000)).add(0.4)).level(blur.add(1.3)).r.mul(0.35));
         const ice = smoothstep(oneMinus(this.high.mul(1.1)), float(1.45).sub(this.high.mul(0.6)), where.add(strand.sub(0.5).mul(0.6))).mul(strand.mul(0.75).add(0.25)).mul(this.high.mul(0.4).add(0.45)).mul(smoothstep(0.0, 0.16, d.y)).mul(oneMinus(this.low.known(d)));
-        col.assign(mix(back, open.mul(0.75).add(this.aloft.mul(min(lobe(0.6).mul(0.6).add(0.45), 5)).mul(0.22)), ice));
+        col.assign(mix(back, open.mul(0.75).add(this.aloft.mul(this.iced).mul(min(lobe(0.6).mul(0.6).add(0.45), 5)).mul(0.22)), ice));
       });
 
       const lit = this.aloft.mul(m.r.mul(straight).add(m.g.mul(wandered))).add(this.skyLight.mul(m.b)).add(this.groundLight.mul(own.sub(m.b.mul(0.8)).max(0)).mul(0.6));
@@ -232,6 +235,12 @@ export class Sky {
     if (dusk > 0) for (let j = H / 2; j < H; j++) {
       const k = dusk * Math.min(1, (((j + 0.5) / H) * 2 - 1) * 1.6);
       for (let i = 0; i < W; i++) { t[(j * W + i) * 4] *= 1 - 0.42 * k; t[(j * W + i) * 4 + 1] *= 1 + 0.12 * k; }
+    }
+    // where the red light is shut out the air has none to scatter either, and what is left has come down through cloud
+    const [under, ice] = this.afterglow(d, sun.az), dull = 0.75 * (1 - ice);
+    if (dull > 0.01) for (let i = 0; i < t.length; i += 4) {
+      const y = 0.3 * t[i] + 0.6 * t[i + 1] + 0.1 * t[i + 2];
+      [0.90, 1.02, 1.16].forEach((c, k) => { t[i + k] += (y * c - t[i + k]) * dull; });
     }
     // an overcast sky is bright and grey: blend the clear one toward its own mean
     const px = this.table.image.data as unknown as Uint16Array;
@@ -309,6 +318,20 @@ export class Sky {
     // sheets lie thick enough that little comes through; and an eye opened for dim ground must not bleach the cloud that still has the sun
     const glare = Math.max(...this.aloft.value.toArray()) * open;
     this.aloft.value.multiplyScalar((1 - over * over * 0.6) * Math.min(1, ((5.5 - 2 * low) / Math.max(glare, 1e-6)) ** 0.8));
+    this.aloft.value.multiplyScalar(still > 0 ? under : 1); // the moon stands elsewhere
+    this.iced.value = still > 0 ? ice / Math.max(under, 1e-3) : 1;
+  }
+
+  /** The share of a low sun's light that gets in under the cloud, to the cloud overhead and to the ice above it. By day, all. */
+  private afterglow(d: THREE.Vector3, az: number): [number, number] {
+    const day = THREE.MathUtils.smoothstep(d.y, 0.05, 0.2), sky = this.under?.sky, w = this.doc.weather, t = this.doc.toward_sun;
+    if (day >= 1) return [1, 1];
+    // at its own hour the photo has the last word: it shows whether the cloud burned
+    const then = sky?.blush === undefined ? 0 : THREE.MathUtils.smoothstep(d.dot(this.low.sunThen), 0.9945, 0.9986);
+    const near = t && Math.abs(((az - t.az + 540) % 360) - 180) < 40;
+    const way = near ? recorded(t) : sky?.cover !== undefined ? supposed(0, sky.cover, sky.high ?? 0) : w ? supposed((w.cloud_cover_low ?? 0) / 100, (w.cloud_cover_mid ?? 0) / 100, (w.cloud_cover_high ?? 0) / 100) : null;
+    const [a, b] = [this.low.floor.value as number, 9000].map((h) => { const x = way ? reaches(h, Math.tan(Math.asin(d.y)), way) : 1; return THREE.MathUtils.lerp(THREE.MathUtils.lerp(x, sky?.blush ?? 1, then), 1, day); });
+    return [a, b];
   }
 
   /** Light from all round, taken from the dome itself with the ground's own colour under it. */

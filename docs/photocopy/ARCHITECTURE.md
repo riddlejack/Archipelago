@@ -80,6 +80,7 @@ three's shader nodes without types: add names there when you need them.
 | `load.ts` | the bundle's types and file reading |
 | `sky.ts`, `atmosphere.ts` | sun, sky, air, exposure. Light is in scene units with the sun above the air at 20. The air between here and things comes from the same sums as the sky, so far land fades into it without a seam |
 | `clouds.ts` | clouds marched into a picture of the whole sky; the photo's own hang where its camera saw them |
+| `afterglow.ts` | whether a low sun's light gets in under the cloud: followed back through the cloud the weather record had toward the sun (`toward_sun` in world.json), and at the photo's own hour overruled by how red its clouds are (`sky.blush`) |
 | `shade.ts` | what far mountains and clouds keep the sun from. All standard materials have it already; for light worked out by hand, multiply the sun by `sky.shade.at(positionWorld)` |
 | `leaf-light.ts` | how light falls on anything thin: the sun and the sky come through leaves as well as off them, so shade and backlight stay green. Trees, bushes, undergrowth and grass all use it |
 | `night.ts` | stars, Milky Way, aurora (`tools/night.py` bakes the first two) |

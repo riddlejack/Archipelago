@@ -29,7 +29,7 @@ export interface PhotoDoc {
   /** hardly any sky in the frame: what stands above the land is buildings or trees */
   skyless?: boolean;
   /** what its own sky held (photocopy/skies.py): the sort of cloud, how much of the sky, and a picture of it seen through the photo's own frame */
-  sky?: { kind: string; /** not told by night */ cover?: number; high?: number; /** by night, how strong the aurora was */ glow?: number; file?: string; /** the photo with nothing but sky in it */ paint?: string; /** what a metre of its air took of green light */ air?: number };
+  sky?: { kind: string; /** not told by night */ cover?: number; high?: number; /** by night, how strong the aurora was */ glow?: number; file?: string; /** the photo with nothing but sky in it */ paint?: string; /** what a metre of its air took of green light */ air?: number; /** at dusk, how red its clouds burned, 0..1 */ blush?: number };
 }
 /** What grows near the eye here (photocopy/plants.py says how it is chosen). Numbers by class are plants a square metre. */
 export interface PlantsDoc {
@@ -44,12 +44,16 @@ export interface PlantsDoc {
 }
 type Rgb = [number, number, number];
 export interface ViewDoc { name: string; x: number; y: number; z: number; yaw: number; pitch: number }
+export interface TowardSun { az: number; km: number[]; low: number[]; mid: number[]; high: number[] }
+
 export interface WorldDoc {
   id: string; title: string | null; place: Record<string, string>;
   anchor: { lat: number; lon: number; elevation: number; precise: boolean };
   time: { utc: string; offset_h: number };
   sun: { alt: number; az: number }; moon: { alt: number; az: number; lit: number };
   weather: Record<string, number> | null;
+  /** at dusk and dawn: how much cloud lay along the way to the sun, 0..1, at so many km, layer by layer */
+  toward_sun?: TowardSun | null;
   /** who is about here and what they do */
   folk?: import('./folk').FolkDoc;
   /** how disturbed the Earth's magnetic field was, 0 to 9; what aurora follows */
