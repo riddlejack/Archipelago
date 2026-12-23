@@ -277,7 +277,7 @@ def plant(w) -> dict | None:
             h = float(np.clip(h or (1.0 if urban else 1.7), .2, 5))
             h = min((.25, .4, .6, .8, 1.0, 1.3, 1.6, 2.0, 2.6, 3.4, 4.5), key=lambda v: abs(math.log(v / h)))
             row = HEDGES["north" if abs(w.frame.lat) > 61 else which]  # neither box nor hawthorn is much planted in Iceland or Lapland
-            kind = row[0 if h < .9 else 1] if urban else row[2 if h > .9 else 0]
+            kind = row[0 if h < 1.15 else 1] if urban else row[2 if h > .9 else 0]
             broad, long = round(.26 + .30 * h, 2) if urban else round(.5 + .42 * h, 2), round(min(1.5, .36 + .62 * h), 2)
             if (key := (kind[1], h, urban)) not in by:
                 by[key] = len(kinds)

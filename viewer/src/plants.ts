@@ -358,6 +358,7 @@ export class Plants {
       }
       out[k].push(x, g.height(x, z) + (K.form === 'litter' ? 0.035 : -0.02 * h), z, h, spin, by, 0.86 + r() * 0.28, w, g.height(x + 0.5, z) - g.height(x - 0.5, z), g.height(x, z + 0.5) - g.height(x, z - 0.5));
     };
+    const kept = (x: number, z: number) => [[5, 0], [-5, 0], [0, 5], [0, -5], [3.5, 3.5], [-3.5, 3.5], [3.5, -3.5], [-3.5, -3.5]].some(([a, b]) => g.classAt(x + a, z + b) === MOWN);
     const stony = (x: number, z: number) => [[4, 0], [-4, 0], [0, 4], [0, -4], [0, 0]].some(([a, b]) => g.classAt(x + a, z + b) === GRAVEL);
     this.kinds.forEach((K, k) => {
       const r = mulberry((i * 73856093) ^ (j * 19349663) ^ (K.seed * 83492791));
@@ -372,6 +373,7 @@ export class Plants {
         if (c < 0 || !per || g.built(x, z) || (c === SAND && g.beach(x, z)) || (K.bush && g.mark(x, z) === OPEN) || (short && g.mark(x, z) > 0)) continue;
         const w = g.nearWater(x, z);
         if (K.form === 'reed' && stony(x, z)) continue; // they need mud
+        if (K.form === 'reed' && (s * 7.3) % 1 < 0.7 && kept(x, z)) continue; // and where a lawn is mown down to the water most of them are cut with it
         if (K.wet ? w < K.wet[0] || w > K.wet[1] || (K.flow[1] < 99 && (g.runs(x, z) > K.flow[1] || g.runs(x, z) < K.flow[0])) : w < 0.6) continue;
         const d = drifts(x / (K.drift ? 8 : 13), z / (K.drift ? 8 : 13), K.seed), t = Math.min(1, Math.max(0, (d - 0.5) / 0.22));
         const like = K.closed ? stand(x, z, K.seed) : K.drift ? (1 - K.drift) * 0.4 + t * t * (3 - 2 * t) * K.drift * fields(x, z, K.seed) : K.form === 'litter' ? 0.5 + d : K.dry ? 0.55 + 1.05 * t : 0.10 + 1.5 * t; // (brush of dry country keeps its distance from its like, and is everywhere)

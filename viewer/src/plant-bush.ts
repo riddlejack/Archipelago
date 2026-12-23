@@ -299,7 +299,7 @@ export function shrubby(form: string, seed: number, leaf: C3, flower: C3 | null,
 export function hedge(seed: number, leaf: C3, flower: C3 | null, H: number, [long, broad, ragged, blade = 0.02, twigs = 0]: readonly number[]): Grown {
   const r = mulberry(seed), g = new Plant(), hx = long / 2, hz = broad / 2, top = 2 * hx * 2 * hz, side = 2 * hx * H, end = 2 * hz * H, area = top + 2 * side + 0.7 * end, batter = 0.05;
   // a twig as long as its leaves ask for: a leaf is that share of its picture
-  const [cell, share] = ([[SMALL, 0.13], [ROUND, 0.1], [BROAD, 0.17], [NEEDLE, 0.2]] as const)[twigs], shoot = Math.min(0.32, Math.max(0.1, blade / share)), gap = Math.max(shoot / 3, Math.sqrt(area / 700));
+  const [cell, share] = ([[SMALL, 0.13], [ROUND, 0.1], [BROAD, 0.17], [NEEDLE, 0.2]] as const)[twigs], shoot = Math.min(0.32, Math.max(0.1, blade / share)), gap = Math.max(shoot / 3.4, Math.sqrt(area / 850));
   g.clings = true; // it is cut to follow the ground
   onSheet(cell, 0, 0); // (the picture of many stands beside that of one, so that one comes first)
   const box = (out: number, rank: number, skin: number, dark: number) => { // the whole of it in fourteen faces: as many as a bush's (Plant.shell)
@@ -321,7 +321,7 @@ export function hedge(seed: number, leaf: C3, flower: C3 | null, H: number, [lon
   g.tri(o[0], o[1], o[2], o[0], o[2], o[3]);
   // the dark inside, so that no light comes through between the leaves
   g.group(0.01, new V());
-  const at = onSheet(SOLID, 0, 0.5), dark = scale(leaf, 0.34), c = [[-1, 0, -1], [1, 0, -1], [1, 0, 1], [-1, 0, 1], [-1, 1, -1], [1, 1, -1], [1, 1, 1], [-1, 1, 1]].map(([x, y, z]) => g.vert(x * hx, y ? H * 0.88 : -0.05, z * hz * 0.80, new V(x * 0.3, y ? 1 : 0.4, z).normalize(), ...at, dark, y ? -0.4 : -0.15));
+  const at = onSheet(SOLID, 0, 0.5), dark = scale(leaf, 0.50), c = [[-1, 0, -1], [1, 0, -1], [1, 0, 1], [-1, 0, 1], [-1, 1, -1], [1, 1, -1], [1, 1, 1], [-1, 1, 1]].map(([x, y, z]) => g.vert(x * hx, y ? H * 0.88 : -0.05, z * hz * 0.80, new V(x * 0.3, y ? 1 : 0.4, z).normalize(), ...at, dark, y ? -0.4 : -0.15));
   for (const [a, b, d, e] of [[0, 1, 5, 4], [2, 3, 7, 6], [4, 5, 6, 7], [1, 2, 6, 5], [3, 0, 4, 7]]) g.tri(c[a], c[b], c[d], c[a], c[d], c[e]);
   const n = Math.round(area / gap ** 2), p = new V(), way = new V(), wd = new V(), wave = (x: number, y: number, z: number) => Math.sin(x * 5.1 + seed) * Math.sin(y * 4.3 + z * 3.7 + seed * 1.7);
   for (let i = 0; i < n; i++) {
