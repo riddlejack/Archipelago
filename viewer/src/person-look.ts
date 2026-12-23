@@ -107,7 +107,7 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
     });
     const y0 = s0.y.toVar(), ease = look(T, 8, row).x.toVar(), loose = floor(s3.x).div(1000).toVar();
     // hair lies flat under a hat
-    If(isV(Part.HAIR).and(l0.w.greaterThan(0.5)), () => { p.assign(p.sub(vec3(0, 1.63, -0.012)).mul(mix(float(1), float(0.82), smoothstep(1.585, 1.63, p.y))).add(vec3(0, 1.63, -0.012))); });
+    If(isV(Part.HAIR).and(l0.w.greaterThan(0.5)), () => { p.assign(p.sub(vec3(0, 1.63, -0.012)).mul(mix(float(1), float(0.82), smoothstep(1.622, 1.672, p.y))).add(vec3(0, 1.63, -0.012))); });
     // whatever is worn below keeps inside what hangs over it, and trousers go into boots
     If(isV(Part.PANTS).or(isV(Part.SKIRT)).or(isV(Part.LEG)), () => {
       const open = step(9.5, look(T, 11, row).w).toVar();

@@ -72,7 +72,7 @@ function shellAt(H: Hair, a: number, f: number, o: THREE.Vector3): void {
   t += H.rough * (0.7 * noise((a / PI) * 7, y * 60, 14, 3) + 0.5 * noise((a / PI) * 13, y * 110, 26, 6)) * smooth(1, 0.8, f) * smooth(0, 0.3, f);
   if (H.top > 0.01) t += 0.007 * smooth(0.40, 0.05, f); // round on top, not flat
   if (H.part !== undefined) t -= 0.006 * bell(s0, H.part, 0.006) * smooth(-0.07, -0.02, o.z) * smooth(0.02, 0.1, f);
-  if (H.back) t *= lerp(1, smooth(0.45, 0.8, S + max(0, -C)), smooth(1.67, 1.70, y)) * 0.98 + 0.02;
+  if (H.back) { const gone = smooth(1.67, 1.70, y), round = S + max(0, -C); t = t * (lerp(1, smooth(0.45, 0.8, round), gone) * 0.98 + 0.02) - 0.004 * (1 - smooth(0.42, 0.62, round)) * gone; } // bare skin above
   const dx = o.x, dy = o.y - MID, dz = o.z - HEAD_Z, L = hypot(dx, dy, dz) || 1, k = 1 + max(t, -0.002) / L;
   o.set(dx * k, MID + dy * k, HEAD_Z + dz * k);
 }
@@ -114,10 +114,10 @@ grid(Part.HAIR, Set.HAIR, HAIR_COLS, SHELL + HANG, (m, _w, c, r, _s, o) => {
   const f = F[min(r, SHELL - 1)], open = surface(H, a, r > SHELL - 1 && !H.hang ? SHELL - 1 : r >= SHELL && r < SHELL + HANG ? r : min(r, SHELL + HANG), o.p), t = (r - SHELL + 3) / (HANG + 3);
   o.u = (a * 0.09) + 3; o.v = f * 0.16; o.s = one(BONE.HEAD);
   o.ao = lerp(0.95, 0.75, smooth(0.6, 1, f)); o.crease = smooth(lerp(0.80, 0.90, smooth(0.7, 1.1, abs(a))), 1.02, f) * (H.side > 0.035 ? 0.4 : 1);
-  if (H.back) o.crease = max(o.crease, smooth(1.67, 1.70, o.p.y) * (1 - smooth(0.45, 0.8, abs(sin(a)) + max(0, -cos(a)))));
+  if (H.back) o.crease = max(o.crease, smooth(1.67, 1.70, o.p.y) * 1.2 * (1 - smooth(0.55, 1.0, abs(sin(a)) + max(0, -cos(a)))));
   if (H.shorn) o.crease = max(o.crease, smooth(H.shorn - 0.04, H.shorn + 0.10, f + (cos(a) > 0 ? -0.22 * cos(a) : 0)));
   // its edge goes in under the skin, which at some people's temples lies deeper than on the plain head
-  if (!open && f > 0.8) { const k = 1 - (0.10 * smooth(0.80, 1, f) * smooth(0.45, 0.9, abs(a)) + 0.02 * smooth(0.88, 1, f)); o.p.x *= k; o.p.z = HEAD_Z + (o.p.z - HEAD_Z) * k; }
+  if (!open && f > 0.8) { const k = 1 - ((H.comb === 'curl' ? 0.06 : 0.10) * smooth(0.80, 1, f) * smooth(0.45, 0.9, abs(a)) + 0.02 * smooth(0.88, 1, f)); o.p.x *= k; o.p.z = HEAD_Z + (o.p.z - HEAD_Z) * k; }
   if (!open && r >= SHELL) { o.p.z = lerp(o.p.z, HEAD_Z, 0.15); o.p.x *= 0.86; o.ao = 0.5; } // tucked in at the edge
   if (open > 0) {
     if (r === SHELL + HANG) { o.p.x *= 0.84; o.p.z = lerp(o.p.z, HEAD_Z, 0.16); }
@@ -284,7 +284,8 @@ function lay(m: number): Float32Array {
       const t = r / last;
       if (t >= sweep) low = 1;
       if (t < sweep) { const w = t / sweep; _h.copy(_d).lerp(_n, w).normalize(); low = lerp(0.3, 1, smooth(1.0, 0.75, toward(H, _h, _p))); outs[r].copy(_h); }
-      else { a = a1 + aside * t; surface(H, a, lerp(r0, r1, (t - sweep) / (1 - sweep)), _p); const l = hypot(_p.x, _p.z - HEAD_Z) || 1; outs[r].set(_p.x / l, _p.y > 1.66 ? 0.5 : 0.12, (_p.z - HEAD_Z) / l).normalize(); }
+      else { a = a1 + aside * t; a = sign(a) * max(abs(a), 1.24); // in front of that the fall turns in under itself
+        surface(H, a, lerp(r0, r1, (t - sweep) / (1 - sweep)), _p); const l = hypot(_p.x, _p.z - HEAD_Z) || 1; outs[r].set(_p.x / l, _p.y > 1.66 ? 0.5 : 0.12, (_p.z - HEAD_Z) / l).normalize(); }
       if (r) far += _p.distanceTo(_q); _q.copy(_p);
       pts[r].copy(_p).addScaledVector(outs[r], lerp(over || curls ? 0.0006 : -0.003, lift * high * low + 0.001, 1 - Math.exp(-far / 0.03)) + (curls ? 0.010 * sin(PI * t) * rnd(j, 12) : 0));
     }
@@ -292,12 +293,12 @@ function lay(m: number): Float32Array {
   }
   // along the hairline: short, thin, no two alike
   const lone = !falls && !(curls && H.side > 0.035);
-  if (lone || plait) for (let j = 0, n = curls ? N * 0.14 : plait ? 0 : N * (H.comb === 'tied' ? 0.34 : 0.24); j < n; j++) {
-    const a = (((j * 0.618034) % 1) * 2 - 1) * PI * (H.shorn ? 0.40 : 0.98), way = H.comb === 'back' || H.comb === 'tied', f = way ? lerp(0.90, 1.01, rnd(j, 3)) : lerp(0.72, 0.97, rnd(j, 3));
-    if ((H.back && abs(a) < 1.0) || (H.comb === 'tied' && abs(a) > 1.12 && abs(a) < 1.68)) continue;
+  if (lone || plait) for (let j = 0, n = curls ? N * 0.20 : plait ? 0 : N * (H.comb === 'tied' ? 0.34 : 0.24); j < n; j++) {
+    const a = (((j * 0.618034) % 1) * 2 - 1) * PI * (H.shorn ? 0.40 : 0.98), way = H.comb === 'back' || H.comb === 'tied', f = way ? lerp(0.90, 1.01, rnd(j, 3)) : curls ? lerp(0.66, 0.92, rnd(j, 3)) : lerp(0.72, 0.97, rnd(j, 3));
+    if ((H.back && abs(a) < 1.0) || (H.comb === 'tied' && abs(a) > 1.12 && abs(a) < 1.68) || (curls && abs(a) > 0.55 && abs(a) < 1.45)) continue;
     from(a, f, _d);
     const L = H.comb === 'tied' ? 0.05 + 0.05 * rnd(j, 4) : curls ? 0.018 : (H.len ?? 0.04) * lerp(0.35, 0.8, rnd(j, 4));
-    if (curls) { for (let r = 0; r < DOWN; r++) { const t = r / last; _q.copy(_d); _q.y += 0.12 * (t - 0.6); _q.x += 0.10 * (rnd(j, 5) - 0.5) * t; _q.normalize(); toward(H, _q, _p); outs[r].copy(_q); pts[r].copy(_p).addScaledVector(_q, 0.001 + 0.003 * sin(PI * t)); } put(H.wide! * 0.7, 0.4, true); continue; }
+    if (curls) { for (let r = 0; r < DOWN; r++) { const t = r / last; _q.copy(_d); _q.y += 0.12 * (t - 0.6); _q.x += 0.10 * (rnd(j, 5) - 0.5) * t; _q.normalize(); toward(H, _q, _p); outs[r].copy(_q); pts[r].copy(_p).addScaledVector(_q, 0.001 + 0.003 * sin(PI * t)); } put(H.wide! * 0.5, 0.4, true); continue; }
     run(j + 5000, _d.clone(), L, 1.02 + (abs(a) < 0.9 ? 0.16 : 0.07) * rnd(j, 5), H.wide! * 0.62, 0.55 * rnd(j, 7), true);
   }
   // and the rest from all over, evenly spread
