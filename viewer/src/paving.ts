@@ -6,7 +6,7 @@ import {
   Discard, Fn, abs, attribute, cameraPosition, cos, dFdx, dFdy, dot, float, floor, fract, fwidth, int, length, max, min, mix, normalize, oneMinus, positionWorld, property, select, sign, sin, smoothstep, step, texture, uniformArray,
   transformNormalToView, vec2, vec3, vec4,
 } from './nodes';
-import { glints } from './glint';
+import { glints, sheen } from './glint';
 import { lampLight, thrownLight } from './lamplight';
 import { noiseTexture } from './noise';
 import { sampleLayer, type Layers, type Terrain } from './terrain';
@@ -322,7 +322,7 @@ function stoneMaterial(layers: Layers, S: Surfaces | null, skins: (string | null
     pN.assign(normalize(n.add(mix(vec3(rel.x, 0, rel.y).mul(oneMinus(nose.mul(0.8))), lean, foot))));
     pR.assign(select(part.lessThan(0.5), float(0.9), select(part.greaterThan(2.5), T.on ? T.rough.add(J.joint.mul(is(0)).mul(0.08)).sub(gum.much.mul(0.18)).sub(spilt.mul(0.07)).sub(n2.sub(0.35).max(0).mul(feet).mul(0.22)).clamp(0.3, 0.97) : float(0.86).sub(is(6).mul(0.22)).sub(is(2).mul(0.06)), mix(float(0.82), mix(float(0.7), float(0.42), rubbed), nose))));
     Discard(part.lessThan(0.5).and(kind.greaterThan(0.5)).and(float(T.on).greaterThan(0.5))); // only beside poured kerbs is the channel poured too; elsewhere the tar runs up to the stone
-    pE.assign(glints(p, pN, oneMinus(pR).mul(1.4)));
+    pE.assign(glints(p, pN, oneMinus(pR).mul(1.4)).add(sheen(p, pN, mix(float(0.3), float(0.55), smoothstep(0.55, 0.95, pR)))));
     pC.assign(col);
     return vec4(col, 1);
   })();

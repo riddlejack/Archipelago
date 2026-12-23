@@ -7,7 +7,7 @@ import {
   Discard, Fn, If, abs, attribute, cameraPosition, clamp, dFdx, dFdy, dot, exp, float, floor, fract, fwidth, length, max, min, mix, normalize, oneMinus, positionLocal, positionWorld, property, select, sin, smoothstep, step,
   texture, transformNormalToView, vec2, vec3, vec4, vec4 as four,
 } from './nodes';
-import { glints } from './glint';
+import { glints, sheen } from './glint';
 import { lampLight, thrownLight } from './lamplight';
 import type { Surfaces } from './materials';
 import { noiseTexture } from './noise';
@@ -250,7 +250,8 @@ function roadMaterial(look: RoadLook, S: Surfaces, layers: Layers): THREE.MeshSt
     wheels.assign(track); // (snow lies between them, and the plough heaps it along the kerb)
     heaped.assign(smoothstep(1.75, 0.75, edge.add(n3.b.sub(0.5).mul(0.9)).add(n1.g.sub(0.5).mul(0.3))).mul(town).mul(oneMinus(beside)));
     pC.assign(col);
-    pE.assign(glints(p, pN, oneMinus(rough).mul(1.6)).mul(mix(float(1), T.open.add(0.5), near)));
+    // the wheels have worn the tops of the stones smooth: there it shines the most
+    pE.assign(glints(p, pN, oneMinus(rough).mul(1.6)).add(sheen(p, pN, mix(float(0.52), float(0.30), track.mul(0.7).add(oneMinus(rough).mul(1.2)).clamp(0, 1)))).mul(mix(float(1), T.open.add(0.5), near)));
     return four(col, 1);
   })();
   mat.normalNode = transformNormalToView(pN);
@@ -328,6 +329,6 @@ function paintMaterial(S: Surfaces): THREE.MeshStandardNodeMaterial {
   })();
   mat.normalNode = transformNormalToView(vec3(0, 1, 0));
   mat.roughnessNode = pR;
-  mat.emissiveNode = pC.mul(lampLight(positionWorld).add(thrownLight(positionWorld, vec3(0, 1, 0), float(0)))).add(glints(positionWorld, vec3(0, 1, 0), float(0.35)));
+  mat.emissiveNode = pC.mul(lampLight(positionWorld).add(thrownLight(positionWorld, vec3(0, 1, 0), float(0)))).add(glints(positionWorld, vec3(0, 1, 0), float(0.35))).add(sheen(positionWorld, vec3(0, 1, 0), float(0.42)));
   return mat;
 }

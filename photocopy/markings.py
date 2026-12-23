@@ -137,7 +137,7 @@ def lay(w, plan, streets: list[Way], decks: list[Way]) -> np.ndarray:
                 q, at = home[id(s)]
                 for end, away in ((0, 1), (1, -1)):
                     c = s.geom.coords[-end]
-                    if math.dist(c[:2], k) < 1.5:
+                    if math.dist(c[:2], k) < 2.2:
                         here[(id(q), round(at + end * s.geom.length, 1), away)] = (q, at + end * s.geom.length, away)
         if len(here) < 3:
             continue
@@ -183,6 +183,8 @@ def lay(w, plan, streets: list[Way], decks: list[Way]) -> np.ndarray:
         elif found is None and q.town and length > mouth + 6:  # a corner lets the kerb down whether it is painted or not
             plain.append((q, s + away * (mouth + .9 + deep / 2)))
         mouths[id(q), round(s, 1), away] = found
+        if found:  # no line goes on past the crossing into the junction
+            shut[id(q)].append((min(s, found[1]), max(s, found[1])))
     w.data["crossed"] = [*(c[:2] for c in cross), *plain]  # where the kerb is let down (paving.ramps)
     for q, at, how, _ in cross:
         _crossing(P, q, at, how, bar if how != "lines" or kind == "lines" else .3, gap, deep, luck(q, 5))
@@ -372,7 +374,7 @@ def _leg(q: Way, s, away, plan) -> float:
     for g, at in q.parts:
         for end in (0, 1):
             c = g.geom.coords[-end]
-            if (round(c[0]), round(c[1])) in plan.knots and (d := (at + end * g.geom.length - s) * away) > 1:
+            if any((round(c[0]) + i, round(c[1]) + j) in plan.knots for i in (0, -1, 1) for j in (0, -1, 1)) and (d := (at + end * g.geom.length - s) * away) > 1:
                 best = min(best, d)
     return best
 

@@ -148,7 +148,9 @@ class Plan:
         ends: dict[tuple, list] = {}
         for s in self.main:
             for q in (s.geom.coords[0], s.geom.coords[-1]):
-                ends.setdefault((round(q[0]), round(q[1])), []).append(s)
+                a, b = round(q[0]), round(q[1])  # one place may round two ways
+                k = next((k for k in ((a + i, b + j) for i in (0, -1, 1) for j in (0, -1, 1)) if k in ends), (a, b))
+                ends.setdefault(k, []).append(s)
         self.knots = {k: v for k, v in ends.items() if len(v) >= 3}
         self.crossings = [f for f in near.get("infrastructure", []) if f.props.get("class") == "crossing" and f.geom.geom_type == "Point"]
 
