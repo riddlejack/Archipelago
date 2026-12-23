@@ -56,7 +56,7 @@ export function great(seed: number, leaf: C3, petal: C3 | null, cells: readonly 
       }
     }
     if (petal && bloom && cells[2] !== undefined && r() < bloom.share) {
-      const top = stem(1), l = bloom.len / H, dir = new V(Math.cos(a) * 0.15, 1, Math.sin(a) * 0.15).normalize(), c = scale(petal, 0.8 + r() * 0.35), high = o.top < 0.5 ? 0.75 * k : top.y + 0.05, on = new V(top.x, high, top.z);
+      const top = stem(1), l = bloom.len / H, dir = new V(Math.cos(a) * 0.15, 1, Math.sin(a) * 0.15).normalize(), c = scale(petal, 0.55 + r() * 0.25), high = o.top < 0.5 ? 0.75 * k : top.y + 0.05, on = new V(top.x, high, top.z);
       g.group(0.05, on);
       g.tube([top, on.clone().addScaledVector(dir, l * 0.1)], 0.006, 0.005, 4, scale(green, 0.9), -0.8);
       for (let q = 0; q < 2; q++) { const w = q * 1.571 + a; g.card(on, dir.clone().multiplyScalar(l), new V(Math.cos(w), 0, Math.sin(w)).multiplyScalar(l * 0.5), cells[2], UP, c, 0.95, c, 1); }
