@@ -530,9 +530,9 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         const bent = texture(noiseTexture(), vec2(uu.add(jog), qy.add(rnd.mul(9))).div(1.6)).rg.sub(0.5).mul(mix(float(0.09), float(0.03), curtain)).toVar(), gB = normalize(gN.add(T.mul(bent.x)).add(vec3(0, 1, 0).mul(bent.y))).toVar();
         const across1 = mirrored(p, view.sub(gB.mul(dot(view, gB).mul(2))), n, p.y.sub(f8.x)).toVar(), burn = across1.w.mul(oneMinus(church)).mul(oneMinus(share)).toVar();
         // (old panes bow, and hold only scraps of the front they mirror)
-        const scraps = mix(h1(rnd.add(leaf1.mul(5)).add(71)).mul(0.75).add(0.25), float(0.9), curtain); // each sash catches it in its own way
+        const scraps = mix(h1(rnd.add(leaf1.mul(5)).add(71)).pow(2).mul(0.85).add(0.15), float(0.9), curtain); // each sash catches it in its own way
         const ledge = step(abs(fract(looks.div(3.2)).sub(0.86)), 0.055).mul(1.1), strips = mix(float(1), max(paneR.mul(-0.8).add(1), 0).add(ledge), smoothstep(1.6, 0.5, wideR)).mul(scraps); // its windows, dark, and the pale stone over them
-        emit.addAssign(across1.rgb.mul(strips).mul(mix(facing.mul(1.0).add(0.15), facing.mul(0.85).add(0.13), curtain)).mul(burn).mul(glass)); // (behind old glass is a dark room, and dust on it)
+        emit.addAssign(across1.rgb.mul(strips).mul(mix(facing.mul(0.9).add(0.075), facing.mul(0.85).add(0.13), curtain)).mul(burn).mul(glass)); // (behind old glass is a dark room, and dust on it)
         fres.mulAssign(oneMinus(burn.mul(0.8)));
         const shade = smoothstep(0.0, 0.32, v1.sub(qy)).mul(0.5).add(0.5);
         emit.addAssign(inside.mul(coat).mul(shade).mul(oneMinus(fres.g)).mul(glass));
