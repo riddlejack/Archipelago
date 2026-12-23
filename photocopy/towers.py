@@ -180,6 +180,23 @@ def column(j, M, look, rng):
     return g + H, False, False
 
 
+# who a statue is of, by its name in the languages maps are written in; whoever is none of these is somebody in a coat
+OF = [("d", re.compile(r"\bdogs?\b|\bhund\b|\bchien\b|\bperro\b|\bcane\b|greyfriars bobby|\bbalto\b|hachi\b|hachik|ハチ公|忠犬|\bcão\b", re.I)),
+      ("l", re.compile(r"\blions?\b|\bleones?\b|\bleoni?\b|\blöwen?\b|\bleão\b|\bleões\b|\blev\b|\blejon\w*|\bleeuw\w*|石獅|石狮|狮子|獅子", re.I)),
+      ("r", re.compile(r"equestri|reiter(?:stand|denkmal|statue|bild)|équestre|equestre|ecuestre|horse(?:back|man)|à cheval|a cavallo|a caballo|騎馬|骑马|ruiterstand|rytterstatue|ryttarstaty|конн", re.I)),
+      ("robed", re.compile(r"\bsaints?\b|\bst\.? |\bsan(?:ta|to|t|kt)? |\bsv\.? |virgin|madonna|\bmaria\b|\bmary\b|notre.dame|christ|jesus|jesús|gesù|buddha|kannon|観音|观音|地蔵|大仏|\bangels?\b|apost|evangel|prophet|moses|liberty|justi(?:ce|tia|cia)|goddess|venus|athen[ae]|minerva|apollo|"
+                           r"\bpope\b|\bpapst\b|\bpapa\b|dante|socrates|plato|aristot|homer|caesar|cesare|august(?:us|o)|confucius|孔子|joan of arc|jeanne", re.I))]
+
+
+def of_whom(p: dict) -> str:
+    """d a dog, l a lion, r a rider, m a man in a coat, or "robed"."""
+    t = p.get("tags") or {}
+    said = " ".join(str(v) for v in (p.get("name"), *(t.get(k) for k in ("name", "name:en", "statue", "subject", "artwork_subject", "description", "memorial:type"))) if v)
+    if not said:
+        return "robed" if t.get("religion") or p.get("class_") == "wayside_shrine" else "m"
+    return next((k for k, r in OF if r.search(said)), "m")
+
+
 def statue(j, M, look, rng):
     """A figure, on its own pedestal when it stands on the ground."""
     c, _ = middle(j)
@@ -191,17 +208,34 @@ def statue(j, M, look, rng):
     if low > 1:
         y, h = j.ground + low, max((high or low + 3) - low, 1.0)
         base = min(h * 0.34, 1.7)
-        M.box(c, f, (h * 0.12 + 0.12, h * 0.12 + 0.12), y, y + base, TRIM)
-        M.box(c, f, (h * 0.12 + 0.24, h * 0.12 + 0.24), y + base * 0.86, y + base, TRIM, under=True)
+        M.box(c, f, (h * 0.12 + 0.12, h * 0.12 + 0.12), y, y + base, BLANK)
+        M.box(c, f, (h * 0.12 + 0.24, h * 0.12 + 0.24), y + base * 0.86, y + base, BLANK, under=True)
         o.statue(M, c, y + base, h - base, yaw, j.seed, True)
         return y + h, False, False
+    who = of_whom(p)
+    if who in "dlr":  # beasts, and those who ride them, lie along their plinths
+        H = float(np.clip(high or dict(d=1.9, l=3.4, r=5.6)[who] * rng.uniform(.9, 1.1), 1.0, 24))
+        base = H * dict(d=.50, l=.46, r=.44)[who]
+        s, (l, w, back) = (H - base) * .99, dict(d=(.42, .26, .02), l=(1.02, .46, .08), r=(.50, .22, -.03))[who]
+        c1, y = tuple(np.array(c) - np.array(f) * back * s), j.ground
+        M.box(c1, f, (l * s + .30 * s, w * s + .30 * s), j.base - 0.4, y + base * 0.10, BLANK)
+        M.box(c1, f, (l * s + .08 * s, w * s + .08 * s), y + base * 0.08, y + base * 0.92, BLANK)
+        M.box(c1, f, (l * s + .14 * s, w * s + .14 * s), y + base * 0.90, y + base, BLANK, under=True)
+        k = s * (2 if who in "lr" else 1)  # the long ones are kept at half their size
+        o.carved(M, ("n" if o.afford(M, "figures", 5200, 36000) else "f") + who, c, y + base - .004 * s, f, (k, k, k))
+        return y + H, False, False
     H = float(np.clip(high or 3.4 + 1.2 * rng.random(), 1.2, 30))
     y, base = j.ground, H * 0.42
     w = float(np.clip(H * 0.15, 0.3, 2.4))
-    M.box(c, f, (w * 1.5, w * 1.5), j.base - 0.4, y + base * 0.12, TRIM)
-    M.box(c, f, (w, w), y + base * 0.1, y + base * 0.9, TRIM)
-    M.box(c, f, (w * 1.2, w * 1.2), y + base * 0.88, y + base, TRIM, under=True)
-    o.statue(M, c, y + base, H - base, yaw, j.seed, True)
+    M.box(c, f, (w * 1.5, w * 1.5), j.base - 0.4, y + base * 0.12, BLANK)
+    M.box(c, f, (w, w), y + base * 0.1, y + base * 0.9, BLANK)
+    M.box(c, f, (w * 1.2, w * 1.2), y + base * 0.88, y + base, BLANK, under=True)
+    if who == "m":
+        s = (H - base) * .985
+        M.box(c, f, (s * .17, s * .17), y + base, y + base + .05 * s, BLANK)
+        o.carved(M, "nm" if o.afford(M, "figures", 2400, 36000) else "fm", c, y + base + .046 * s, f, (s * .96,) * 3)
+    else:
+        o.statue(M, c, y + base, H - base, yaw, j.seed, True)
     return y + H, False, False
 
 

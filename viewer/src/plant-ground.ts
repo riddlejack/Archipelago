@@ -11,6 +11,12 @@ type N = any;
 export const SOIL = 0, GRASS = 1, FOREST = 2, ASPHALT = 3, SAND = 5, ROCK = 6, GRAVEL = 7, SNOW = 9, SCRUB = 10, BED = 11, MOWN = 16;
 const M = 1024, IN = 8, OUT = 32; // the map's side, and how far into and away from water it measures, metres
 const BUILT = 255, CUT = 254;
+
+/** Does a metre of path or wall lie by a lawn? What grass its edge still holds is mown along with the rest. */
+const trimmed = (low: Uint8Array, i: number, j: number, n: number): boolean => {
+  for (let b = Math.max(0, j - 1); b <= Math.min(n - 1, j + 1); b++) for (let a = Math.max(0, i - 1); a <= Math.min(n - 1, i + 1); a++) if (low[b * n + a] === CUT) return true;
+  return false;
+};
 /** a photo shows that no bush stands here */
 export const OPEN = 251;
 
@@ -71,7 +77,7 @@ export class PlantGround {
       f[k * 4] = ((Math.min(OUT, Math.max(-IN, this.water[k])) + IN) / (IN + OUT)) * 255;
       const i = k % M, j = (k - i) / M;
       f[k * 4 + 1] = v === BUILT || this.beach(this.x0 + (i + 0.5) * this.cell, this.z0 + (j + 0.5) * this.cell) ? 0 : 255;
-      f[k * 4 + 2] = v === CUT ? 255 : 0;
+      f[k * 4 + 2] = v === CUT || (v === BUILT && low && trimmed(low, i, j, M)) ? 255 : 0;
       f[k * 4 + 3] = fed ? fed[k] : 0;
     }
     this.seen = px;

@@ -121,6 +121,8 @@ def ways(w, plan, skip=frozenset()) -> list[Way]:
         luck, half = _luck(u), surface.width_of(s) / 2
         town = id(s) in kerbed or not s.props.get("country")
         kind = CONCRETE if town and luck(11) < look.concrete * (2 if cls in ("motorway", "trunk", "primary") else 1) else TAR
+        if told := s.props.get("poured"):
+            kind = CONCRETE if told == "concrete" else TAR
         x = s.props.get("section") or [[-half, half, "cars", surface.one_way(s)]]
         out.append(Way(c, x, cls, surface.one_way(s), town, round(u, 4), half, s.name, parts, kind=kind, age=round(.25 + .75 * luck(12) ** .7 if cls != "motorway" else .5 * luck(12), 3)))
     out.sort(key=lambda q: (RANK.get(q.cls, 9), -q.half, -q.length))

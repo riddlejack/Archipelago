@@ -880,6 +880,10 @@ def bushes(u: dict, world, reach: float = 32.0) -> np.ndarray:
     own, held = G(0, 0), np.hypot(G(e, 0) - G(-e, 0), G(0, e) - G(0, -e)) / (2 * e) < 2
     y = np.where((y < -1e8) & held, own, y)
     firm = y > -1e8
+    # (nor does one count whose foot lies out of sight behind the lip itself: what shows there stands on the lip)
+    off = np.hypot(X0 - c.x, Z0 - c.z)
+    over = np.max([(np.asarray(world.height(c.x + (X0 - c.x) * t, c.z + (Z0 - c.z) * t, "ground")) - c.y) / (off * t) for t in np.arange(.3, .96, .05)], 0)
+    firm &= over * off - (y - c.y) < .35
     i, j, x, z, y, X0, Z0 = (v[firm] for v in (i, j, x, z, y, X0, Z0))
     if not len(x):
         return none

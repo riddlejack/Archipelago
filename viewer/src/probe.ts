@@ -8,7 +8,7 @@
 import * as THREE from 'three/webgpu';
 import { pmremTexture } from 'three/tsl';
 import { across } from './lamplight';
-import { Fn, If, abs, asin, atan, float, floor, length, max, min, mix, nodeObject, normalize, oneMinus, positionWorld, cameraPosition, renderGroup, select, smoothstep, step, texture, uniform, uv, vec2, vec3, vec4 } from './nodes';
+import { Fn, If, abs, asin, atan, dot, float, floor, length, max, min, mix, nodeObject, normalize, oneMinus, positionWorld, cameraPosition, renderGroup, select, smoothstep, step, texture, uniform, uv, vec2, vec3, vec4 } from './nodes';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -31,6 +31,20 @@ const on = uniform(0).setGroup(renderGroup) as N, spot = uniform(new THREE.Vecto
 /** How far what stands at p may trust the picture, 0 to 1. Where it may not, it has to make up the houses across the street itself. */
 export const cityShare = (p: N): N => on.mul(oneMinus(smoothstep(REACH[0], REACH[1], length(p.sub(spot)))));
 
+/**
+ * What a pane at p mirrors along d: which way that lies from where the picture was taken, and in w how far to trust it, 0 to 1. From an
+ * eye close to a wall, the wall itself is seen so much aslant that its picture says nothing of what is on it.
+ */
+const city = (p: N, n: N, above: N, d: N): { to: N; sky: N; trust: N } => {
+  const there = across(p, n, d).toVar(), flat = max(length(d.xz), 0.05), y0 = above.add(d.y.mul(there.x.div(flat))).toVar();
+  // down to the road, if that comes first
+  const run = select(y0.lessThan(0), above.div(max(d.y.negate(), 0.02)), there.x.div(flat)).toVar(), way = p.add(d.mul(run)).sub(spot).toVar(), aslant = abs(dot(way, n)).div(max(length(way), 0.01));
+  const sky = smoothstep(-1.5, 1.5, y0.sub(there.y)).mul(there.z).toVar();
+  return { to: mix(d, normalize(way), there.z), sky, trust: max(max(smoothstep(0.1, 0.32, aslant), sky), max(step(y0, 0), oneMinus(there.z))).toVar() };
+};
+/** cityShare for a pane that looks along n and mirrors what lies along d. */
+export const paneShare = (p: N, n: N, above: N, d: N): N => cityShare(p).mul(city(p, n, above, d).trust);
+
 /** The sky with nothing before it, from the empty corner of the sheet. */
 function openSky(sheet: THREE.Texture, d: N): N {
   const [x, y, w, h] = OPEN, turn = atan(d.z, d.x).div(Math.PI * 2).add(0.5), up = asin(d.y.clamp(-1, 1)).div(Math.PI / 2).clamp(0, 1);
@@ -48,11 +62,9 @@ class CityNode extends THREE.TempNode {
     if (rough.isConstNode || rough.node?.isConstNode) return pmremTexture(env.value, dir, rough);
     const { p, n, above } = this.at(), d = vec3(dir).normalize().toVar(), to = vec3(d).toVar(), sky = float(0).toVar(), share = cityShare(p).mul(oneMinus(smoothstep(0.35, 0.6, rough))).toVar();
     If(share.greaterThan(0.01), () => {
-      const there = across(p, n, d).toVar(), flat = max(length(d.xz), 0.05), run = there.x.div(flat).toVar(), y = above.add(d.y.mul(run)).toVar();
-      sky.assign(smoothstep(-1.5, 1.5, y.sub(there.y)).mul(there.z));
-      // down to the road, if that comes first
-      run.assign(select(y.lessThan(0), above.div(max(d.y.negate(), 0.02)), run));
-      to.assign(mix(d, normalize(p.add(d.mul(run)).sub(spot)), there.z));
+      const c = city(p, n, above, d);
+      sky.assign(max(c.sky, oneMinus(c.trust)));
+      to.assign(c.to);
     });
     const all = vec3(pmremTexture(env.value, to, rough)).toVar();
     If(share.mul(sky).greaterThan(0.01), () => { all.assign(mix(all, openSky(env.value, d), share.mul(sky))); });
