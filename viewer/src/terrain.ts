@@ -339,11 +339,13 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
         If(steep.greaterThan(0.004), () => {
           if (!lying) return old(1, steep);
           // earth is earth on a bank too; what lies loose on it does not stay there
-          If(lying.lies(q).greaterThan(0.5), () => {
-            const g = lying.read(q, spots[1], sx[1], sy[1], vec3(0, -1, 0));
+          const e = lying.bank(q).toVar();
+          If(lying.lies(e).greaterThan(0.5), () => {
+            const g = lying.read(e, spots[1], sx[1], sy[1], vec3(0, -1, 0));
             tint.addAssign(g.tint.mul(steep));
             rel.addAssign(vec4(0, 0, g.lean.mul(steep).mul(0.7)));
             rough.addAssign(g.rough.mul(steep));
+            self.assign(mix(self, vec4(g.own, lying.say(e).mul(near_)), steep));
           }).Else(() => old(1, steep));
         });
       });
@@ -369,7 +371,8 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     }
     if (grain) {
       // bare rock, and whatever is too steep to be anything else, is the stone of the place, but for what was seen to be green
-      const is = (q: number) => step(abs(main.sub(q)), 0.5), wood = max(is(2), is(9));
+      // (and near by, where the builder could tell a bank of earth from rock, earth stays earth)
+      const is = (q: number) => step(abs(main.sub(q)), 0.5), wood = g.index === 0 ? max(is(2), is(9)).max(is(0)) : max(is(2), is(9));
       const at = texture(noiseTexture(), p.xz.div(9)).g.sub(0.5).mul(0.1), grown = smoothstep(1.02, 1.12, green(seen));
       const on = max(is(6), smoothstep(0.80, 0.68, n.y.add(at)).mul(oneMinus(wood)).mul(oneMinus(grown))).mul(oneMinus(laid)).toVar();
       If(on.greaterThan(0.02), () => {

@@ -378,7 +378,7 @@ def stand(u: dict, world, image: np.ndarray, alpha: np.ndarray, shown: dict | No
         on_past = _foot(E, bool(s.cut[0]), world)
         few = lambda v: [round(float(x), 4) for x in np.interp(np.linspace(0, 1, min(len(v), 32)), T, v)]
         out.append(dict(a=[round(float(v), 3) for v in E[0]], b=[round(float(v), 3) for v in E[1]], r=few(rad), bend=few(bend), row=0,
-                         long=strip.shape[1], past=round(on_past, 3), rough=round(rough, 2)))
+                         long=strip.shape[1], past=round(on_past, 3), rough=round(rough, 2), stands=on_past > 0 or min(over) < 2))
         strip = strip * gain
         strip *= min(1, 0.42 / max(float(np.median(strip.mean(-1))), 1e-3))  # (nothing that stands in the weather is whiter)
         strips.append(np.pad(strip, ((2, 2), (0, WIDE - strip.shape[1]), (0, 0)), mode="edge"))
@@ -391,6 +391,8 @@ def stand(u: dict, world, image: np.ndarray, alpha: np.ndarray, shown: dict | No
         same = np.abs(q[yy, xx] / np.polyval(line, al) - 1) < (0.12 if s.r.mean() > 2.5 * k else 0.3)  # (the distances of a thin one are half those of what is behind it)
         places.append((yy[same], xx[same]))
     whole = _built(out)
+    for s in out:
+        s.pop("stands")
     out, strips, places = ([v for v, k in zip(some, whole) if k] for some in (out, strips, places))
     if not out:
         return None
@@ -481,7 +483,8 @@ def _nailed(sticks: list[tuple[Stick, np.ndarray | None]], mask: np.ndarray) -> 
 
 
 def _built(sticks: list[dict], post: float = 0.045, by: float = 0.7) -> list[bool]:
-    """Which of them somebody built: what is nailed together has a post in it. Thin ones by themselves are the stalks of a thistle."""
+    """Which of them somebody built: what is nailed together has a post in it that stands on the ground. Thin ones by
+    themselves are the stalks of a thistle, and so is a stout one in the air: it is close by, and thin."""
     n = len(sticks)
     group = list(range(n))
     P = [np.linspace(s["a"], s["b"], 40) for s in sticks]
@@ -489,7 +492,7 @@ def _built(sticks: list[dict], post: float = 0.045, by: float = 0.7) -> list[boo
         for j in range(i):
             if np.linalg.norm(P[i][:, None] - P[j][None], axis=-1).min() < by:
                 group = [group[j] if g == group[i] else g for g in group]
-    stout = {g for g, s in zip(group, sticks) if np.mean(s["r"]) >= post}
+    stout = {g for g, s in zip(group, sticks) if np.mean(s["r"]) >= post and s.get("stands", True)}
     return [g in stout for g in group]
 
 
