@@ -1,0 +1,211 @@
+// Grass: tufts grown blade by blade from scanned blades and seed heads and photographed (library/make/tufts.py), stood on the ground as
+// pictures, two crossed near the eye and one farther off. Each blade in a picture is still green or withered by itself.
+import * as THREE from 'three/webgpu';
+import {
+  Fn, abs, attribute, clamp, cos, cross, dot, float, floor, fract, int, ivec2, length, max, min, mix, normalize, oneMinus, property, select, sin, smoothstep, step, texture, textureLoad,
+  time, transformNormalToView, varyingProperty, vec2, vec3, vec4,
+} from './nodes';
+import type { PlantsDoc, Source } from './load';
+import { LeafLight, through } from './leaf-light';
+import { mulberry, noiseTexture } from './noise';
+import { chance, dice } from './pick';
+import { GRAVEL, MOWN } from './plant-ground';
+import { pack, patches, placed, scatter, share, thin, watered, hash2, type Ring, type Shared } from './plant-sward';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type N = any;
+
+const PX = 512;
+/** `rows` up a card, `cards` a tuft, `stretch`: how many times too broad one is drawn, so that fewer close the ground */
+export const TUFTS: (Ring & { cards: number; stretch: number })[] = [
+  { size: 2, per: 72, rows: [0, 0.35, 0.7, 1], band: [-2, -1, 7, 11], face: 0.12, cards: 2, stretch: 1 },
+  { size: 8, per: 34, rows: [0, 0.5, 1], band: [7, 11, 30, 44], face: 0.7, cards: 1, stretch: 1.35 },
+  { size: 32, per: 3.2, rows: [0, 1], band: [30, 44, 150, 230], face: 1, cards: 1, stretch: 3.8 },
+];
+
+export interface TuftDoc { id: string; name: string; tall: number; wide: number; pictures: number; seeded: number; /** the share of a picture that is grass */ cover: number; files: { colour: string; facts: string } }
+
+/** The pictures of all kinds a world has, a layer each: colour as a share of the usual one with its outline, and which way it faces with what it is. */
+export class TuftSheet {
+  colour!: THREE.DataArrayTexture;
+  facts!: THREE.DataArrayTexture;
+
+  static async load(src: Source, list: TuftDoc[]): Promise<TuftSheet> {
+    const s = new TuftSheet(), n = list.reduce((k, t) => k + t.pictures, 0), C = new Uint8Array(PX * PX * 4 * n), F = new Uint8Array(PX * PX * 4 * n);
+    let first = 0;
+    await Promise.all(list.map(async (t) => {
+      const at = first;
+      first += t.pictures;
+      const [c, f] = await Promise.all([src.bitmap(t.files.colour), src.bitmap(t.files.facts)]);
+      const read = (b: ImageBitmap) => { const g = new OffscreenCanvas(b.width, b.height).getContext('2d', { willReadFrequently: true })!; g.drawImage(b, 0, 0); return g.getImageData(0, 0, b.width, b.height).data; };
+      const a = read(c), b = read(f), W = PX * t.pictures;
+      for (let p = 0; p < t.pictures; p++) for (let y = 0; y < PX; y++) for (let x = 0; x < PX; x++) {
+        // the picture's foot is the first row
+        const o = ((at + p) * PX * PX + (PX - 1 - y) * PX + x) * 4, i = (y * W + p * PX + x) * 4, j = i + PX * W * 4;
+        C[o] = a[i]; C[o + 1] = a[i + 1]; C[o + 2] = a[i + 2]; C[o + 3] = y < 2 || x < 2 || x > PX - 3 ? 0 : a[j];
+        F[o] = b[i]; F[o + 1] = b[i + 1]; F[o + 2] = b[i + 2]; F[o + 3] = 255;
+      }
+    }));
+    const make = (d: Uint8Array) => {
+      const t = new THREE.DataArrayTexture(d as Uint8Array<ArrayBuffer>, PX, PX, Math.max(1, n));
+      t.magFilter = THREE.LinearFilter;
+      t.minFilter = THREE.LinearMipmapLinearFilter;
+      t.generateMipmaps = true;
+      t.anisotropy = 4;
+      t.needsUpdate = true;
+      return t;
+    };
+    s.colour = make(C);
+    s.facts = make(F);
+    return s;
+  }
+}
+
+/** For the swards' table: each row's first picture, how tall and wide it is, and how much of that it covers. */
+export function tuftRow(d: PlantsDoc, row: number): [number, number, number, number] {
+  const k = d.tuft?.[row] ?? -1, list = d.tufts ?? [];
+  if (k < 0 || !list[k]) return [-1, 1, 1, 0.15];
+  return [list.slice(0, k).reduce((s, t) => s + t.pictures, 0), list[k].tall, list[k].wide, list[k].cover];
+}
+
+export function tuftShape(ring: typeof TUFTS[number]): THREE.BufferGeometry {
+  const n = Math.round(ring.per * ring.size ** 2), r = mulberry(ring.size * 7 + 1), at = scatter(n, r), R = ring.rows, vs = R.length * 2 * ring.cards;
+  const p = new Float32Array(n * vs * 3), b = new Float32Array(n * vs * 3), q = new Float32Array(n * vs * 4), idx: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const h = [r(), r(), r(), r()], o = i * vs;
+    for (let v = 0; v < vs; v++) {
+      p.set(at.subarray(i * 3, i * 3 + 3), (o + v) * 3);
+      q.set(h, (o + v) * 4);
+      b.set([R[(v >> 1) % R.length], (v & 1) - 0.5, Math.floor(v / (R.length * 2))], (o + v) * 3);
+    }
+    for (let c = 0; c < ring.cards; c++) for (let s = 0; s < R.length - 1; s++) { const a = o + (c * R.length + s) * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+  }
+  return pack({ position: [p, 3], blade: [b, 3], rnd: [q, 4] }, idx);
+}
+
+/** Leaves alive, and withered: what the satellite sees of dry grass is some of both. */
+const GREEN = [0.085, 0.125, 0.038], STRAW = [0.36, 0.27, 0.14];
+
+/** the same where leaves are felted or waxed against the drought */
+const GREY = [0.112, 0.126, 0.066];
+
+/** How much of the grass is dead where the ground is seen to be of this colour, and its live leaves are `leaf`. */
+const withered = (c: N, leaf: N): N => { const q = c.r.div(max(c.g, 1e-3)); return clamp(q.mul(leaf.g).sub(leaf.r).div(max(float(STRAW[0]).sub(leaf.r).sub(q.mul(float(STRAW[1]).sub(leaf.g))), 0.02)), 0.02, 0.96); };
+
+export function tuftMaterial(ring: typeof TUFTS[number], S: Shared, sheet: TuftSheet): THREE.MeshStandardNodeMaterial {
+  const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide }), { ground, sky } = S;
+  const vGreen = varyingProperty('vec3', 'vTuftGreen') as N, vStraw = varyingProperty('vec4', 'vTuftStraw') as N, vHead = varyingProperty('vec3', 'vTuftHead') as N;
+  const vUV = varyingProperty('vec4', 'vTuftUV') as N, vSide = varyingProperty('vec3', 'vTuftSide') as N, vAlong = varyingProperty('vec3', 'vTuftAlong') as N, vUp = varyingProperty('vec4', 'vTuftUp') as N;
+  m.positionNode = Fn(() => {
+    const { xz, r, rank } = placed(ring), blade = attribute('blade', 'vec3') as N, t = blade.x, across = blade.y, card = blade.z;
+    // the class is asked a step to one side, so that one kind of ground frays into the next
+    const row = int(ground.classNode(ground.frayed(xz, r.xy.sub(0.5)))).toVar();
+    const T = (k: number) => textureLoad(S.table, ivec2(row, int(k)), int(0)).toVar();
+    const A = T(0), B = T(1), C = T(2), D = T(3);
+    const n1 = texture(noiseTexture(), xz.div(37)).level(0).toVar(), n2 = texture(noiseTexture(), xz.div(7.3).add(0.4)).level(0).toVar();
+    const fed = ground.siteNode(xz).feed.toVar();
+    const loose = step(row.toFloat().sub(GRAVEL).abs(), 0.5).toVar(); // among stones grass comes up where silt has settled
+    fed.subAssign(loose.mul(smoothstep(0.62, 0.42, n2.b)).mul(0.22));
+    watered(row, A, B, C, fed);
+    A.y.mulAssign(mix(float(1), smoothstep(0.5, 0.66, n2.b).mul(2.2), loose.mul(oneMinus(smoothstep(0.8, 1, fed)))));
+
+    // tussocks stand apart, each a tuft or three; a turf is closed
+    const cell = mix(float(0.24), float(0.52), A.w), line = floor(xz.y.div(cell)), shift = hash2(vec2(line, 17)).x, id = vec2(floor(xz.x.div(cell).add(shift)), line).toVar(), h = hash2(id).toVar();
+    const hub = vec2(id.x.sub(shift), line).add(h.xy.mul(0.9).add(0.05)).mul(cell).toVar();
+    const young = step(0.62, r.z).mul(smoothstep(0.35, 0.6, A.w)).toVar(); // seedlings between them
+    const root2 = mix(xz, hub, A.w.mul(mix(float(0.85), float(0.1), young))).toVar();
+    // crops stand in rows
+    const lane = floor(root2.x.div(max(B.w, 0.05))).add(0.5).mul(B.w).add(r.y.sub(0.5).mul(0.05));
+    root2.x.assign(mix(root2.x, lane, step(0.01, B.w)));
+    const site = ground.siteNode(root2), lush = max(smoothstep(14, 1.5, site.water).mul(step(row.toFloat().sub(GRAVEL).abs(), 0.5).oneMinus()), smoothstep(0.2, 0.9, fed).mul(0.8)).toVar();
+    const g = ground.groundNode(root2), root = vec3(root2.x, g.y, root2.y).toVar(), up = g.up.toVar();
+    const to = S.eye.sub(root).toVar(), dist = max(length(to), 0.2).toVar();
+    if (ring.size > 16) root.y.addAssign(dist.mul(0.0014)); // far ground is drawn that much off its true height
+
+    // how tall it is here, and how broad with that
+    const even = smoothstep(0.3, 0.05, A.x), mown = step(row.toFloat().sub(MOWN).abs(), 0.5).toVar();
+    const seeded = step(r.w, B.y.mul(mix(float(1.2), float(5), n2.r)).min(0.8)).toVar();
+    const high = A.x.mul(1.3).mul(mix(mix(float(0.55), float(1.3), n1.g), float(1), even)).mul(mix(mix(float(0.7), float(0.5), A.w), float(1.3), mix(r.x, h.x, A.w.mul(0.7)))).mul(mix(float(1), float(0.55), young)).mul(lush.mul(0.45).add(1)).toVar();
+    high.assign(mix(high, A.x.mul(1.05), mown));
+    const wide = D.z.mul(high.div(D.y).clamp(0.3, 1.7)).mul(ring.stretch).toVar();
+
+    // how much of the sward stands here: as many as close it, and none once they are too low to be made out
+    const patchy = mix(float(0.55), float(1.4), n1.r).mul(mix(float(0.7), float(1.25), n2.g));
+    const full = A.y.mul(mix(patchy, float(1), even)).mul(lush.mul(0.5).add(1)).toVar();
+    const tuft = max(step(h.z, full.mul(1.2)), young.mul(0.7)).mul(mix(float(0.7), float(1.2), h.x));
+    const close = mix(float(1.15), float(1.0), smoothstep(0.1, 0.6, A.w)).mul(ring.cards > 1 ? 1 : 1.2).div(D.w.max(0.04)).div(wide.mul(max(wide.div(ring.stretch), 0.24))).div(ring.per);
+    const dens = mix(full, tuft, smoothstep(0.35, 0.75, A.w)).mul(close).mul(site.free).mul(smoothstep(0.35, 0.62, up.y)).mul(step(0.05, site.water)).mul(step(0, D.x));
+    const seen = high.mul(S.px).div(dist).toVar(), keep = dens.mul(share(ring, dist)).mul(smoothstep(1.2, 4, seen));
+    const shown = clamp(keep.sub(rank).div(0.08), 0, 1).toVar(), tall = high.mul(mix(float(0.5), float(1), shown)).toVar();
+
+    // which way it stands, how it leans, and the wind
+    const turn = r.y.mul(6.2832).add(card.mul(1.5708)), any = vec2(cos(turn), sin(turn)), sEye = normalize(vec2(to.z, to.x.negate()));
+    const flip = select(dot(any, sEye).lessThan(0), float(-1), float(1)), side2 = normalize(mix(any.mul(flip), sEye, ring.face)).toVar(), out2 = vec2(side2.y.negate(), side2.x).toVar(); // toward whoever looks
+    const gust = S.gust(root2).toVar(), blow = length(sky.wind).add(0.01), push = clamp(blow.div(11), 0.03, 1);
+    const flutter = sin(time.mul(r.z.mul(3).add(3.5)).add(r.x.mul(6.28)).add(root2.x)).mul(0.03).mul(push.add(0.25));
+    // looked down on, a picture lies back, or it would be seen edge on
+    const down = clamp(to.y.div(dist), 0, 1), lie = out2.mul(down.mul(down.mul(0.6).add(0.4)).mul(-0.75));
+    const lean = lie.add(any.yx.mul(r.z.sub(0.5).mul(0.5).add(flutter))).add(sky.wind.div(blow).mul(gust.mul(push).mul(0.55))).toVar();
+    const bend = t.mul(t).mul(0.65).add(t.mul(0.35)), rise = oneMinus(dot(lean, lean).min(1).mul(0.36).mul(t));
+    const along = normalize(vec3(lean.x, 1, lean.y).add(up.mul(0.0))).toVar(), side = vec3(side2.x, 0, side2.y).toVar();
+    // its foot follows the slope
+    const foot = side.sub(up.mul(dot(side, up))).toVar();
+    const P = vec3(lean.x.mul(bend), t.mul(rise).sub(0.03), lean.y.mul(bend)).mul(tall).add(foot.mul(across.mul(wide)));
+
+    // colour: what was seen here from above is some green leaves and some straw; both in such shares that their mean is what was seen
+    const under = ground.colourNode(root2).toVar(), lum = dot(under, vec3(0.3, 0.6, 0.1)).toVar();
+    const green = vec3(0.65, 1.02, 0.31).mul(min(lum, 0.12)), base = max(mix(under, green, max(C.x, lush.mul(0.55))), vec3(0.004)).toVar();
+    // in dry country tussock differs from tussock, straw beside grey-green
+    base.assign(mix(base, vec3(0.90, 1.06, 0.62).mul(min(lum, 0.13)).mul(1.15), C.z.mul(smoothstep(0.38, 0.62, mix(n1.b, h.x, 0.45))).mul(oneMinus(lush)).mul(oneMinus(B.z)).mul(0.7)));
+    base.mulAssign(mix(vec3(1), patches(n2, texture(noiseTexture(), root2.div(1.1)).level(0)), mown));
+    const alive = mix(vec3(...(GREEN as [number, number, number])), vec3(...(GREY as [number, number, number])), C.z.mul(1.2).min(1)).toVar();
+    const dry = max(withered(base, alive), B.z).mul(oneMinus(lush.mul(0.6))).toVar();
+    const some = clamp(dry.add(mix(r.w, h.y, A.w.mul(0.6)).sub(0.5).mul(0.55).mul(smoothstep(0, 0.3, dry)).mul(smoothstep(1, 0.7, dry))), 0.02, 0.97).toVar();
+    const ratio = vec3(...(STRAW as [number, number, number])).div(alive).toVar(), leaf = base.div(mix(vec3(1), ratio, dry)).toVar();
+    const tone = mix(float(0.80), float(1.22), r.x).mul(mix(float(0.88), float(1.13), h.x));
+    vGreen.assign(leaf.mul(tone));
+    // (part of the red seen from above was the earth's: withered grass is straw wherever it grows)
+    const straw = mix(leaf.mul(ratio), vec3(...(STRAW as [number, number, number])).mul(0.8), dry.mul(0.6)).toVar();
+    vStraw.assign(vec4(straw.mul(tone), some));
+    vHead.assign(mix(leaf.mul(vec3(1.6, 1.25, 1.5)), straw.mul(vec3(1.0, 0.92, 0.88)), smoothstep(0, 0.45, some)).mul(tone));
+    const picture = D.x.add(seeded.mul(2)).add(step(0.5, fract(r.z.mul(7.7).add(card.mul(0.5)))));
+    vUV.assign(vec4(select(r.x.greaterThan(0.5), across, across.negate()).add(0.5), t, picture, seen));
+    vSide.assign(side.mul(select(r.x.greaterThan(0.5), float(1), float(-1))));
+    vAlong.assign(along);
+    // (deep in a closed sward it is dark)
+    vUp.assign(vec4(up, full.min(1)));
+    return select(shown.lessThan(0.004), vec3(root.x, root.y.sub(3), root.z), root.add(P));
+  })();
+
+  const pCol = property('vec3', 'tuftCol'), pNor = property('vec3', 'tuftNor'), pAO = property('float', 'tuftAO'), pDead = property('float', 'tuftDead');
+  m.colorNode = Fn(() => {
+    const uv = vUV.xy.toVar(), layer = int(vUV.z.add(0.5)).toVar();
+    const a = texture(sheet.colour, uv).depth(layer).toVar(), f = texture(sheet.facts, uv).depth(layer).toVar();
+    // what it is: a stem or a head, or a leaf that withers when its turn comes
+    const leafy = smoothstep(0.14, 0.26, f.b), turn = clamp(f.b.sub(0.3).div(0.7), 0, 1), dead = smoothstep(-0.03, 0.03, vStraw.w.sub(oneMinus(turn))).toVar();
+    // (the scan's blades were alive: of the withered ones only light and dark are theirs)
+    const own = a.rgb.mul(a.rgb).mul(4).toVar(), pale = max(dead.mul(0.85), oneMinus(leafy).mul(0.6));
+    const col = mix(vHead, mix(vGreen, vStraw.rgb, dead), leafy).mul(mix(own, vec3(dot(own, vec3(0.3, 0.6, 0.1))), pale)).toVar();
+    // in the picture its own leaves shade its foot; the neighbours do the rest
+    const deep = smoothstep(0.02, 0.62, uv.y).toVar();
+    pAO.assign(mix(float(1), deep.mul(0.75).add(0.25), vUp.w));
+    col.mulAssign(mix(float(1), deep.mul(0.62).add(0.55), vUp.w));
+    const n = f.xy.mul(2).sub(1).toVar(), out = normalize(cross(vSide, vAlong));
+    pNor.assign(normalize(vSide.mul(n.x).add(vAlong.mul(n.y)).add(out.mul(max(oneMinus(dot(n, n)), 0.01).sqrt()))));
+    pDead.assign(max(dead, oneMinus(leafy)));
+    const lit = thin(sky, S.eye, pNor, vUp.xyz, col, oneMinus(pDead.mul(0.88)), mix(float(0.45), float(0.8), smoothstep(60, 12, vUV.w)), float(1));
+    pCol.assign(lit.col);
+    pNor.assign(lit.normal);
+    // thinner than a pixel it is as faint as it is thin: some frames draw it and some do not (pick.ts)
+    const edge = chance.on ? mix(float(0.5), dice(5).mul(0.9).add(0.05), smoothstep(700, 260, vUV.w)) : clamp(vUV.w.div(900), 0.18, 0.5);
+    return vec4(pCol, step(edge, a.a));
+  })();
+  m.alphaTest = 0.5;
+  m.normalNode = transformNormalToView(pNor);
+  m.roughnessNode = mix(float(0.74), float(0.92), pDead);
+  m.metalnessNode = float(0);
+  m.setupLightingModel = () => new LeafLight(sky, through(pCol).mul(oneMinus(pDead)).mul(0.6)) as never;
+  m.aoNode = pAO;
+  void abs;
+  return m;
+}

@@ -1,4 +1,5 @@
 // The photo itself, laid over the world: exact from where it was taken, and stuck to what it saw from anywhere else.
+import { NEARBY } from './sun-maps';
 import { plain } from './palette';
 import * as THREE from 'three/webgpu';
 import { Break, Fn, If, Loop, abs, clamp, dot, exp2, float, floor, int, ivec2, length, normalize, max, min, mix, oneMinus, screenUV, smoothstep, step, texture, texture3D, textureLoad, uniform, vec2, vec3, vec4 } from './nodes';
@@ -137,10 +138,13 @@ export class PhotoLayer {
   private readonly stand = [0, 1, 2, 3].map(() => uniform(new THREE.Vector4(2, 1, 0, 0)));
   /** one over the distance of every pixel of the photo, and whether it is ground; its size, and whether there is one */
   private readonly near: N;
+  /** how much of each of the photo's own pixels belongs to what stands up there (photocopy/unfold.py cut_out) */
+  private readonly cut: N;
   private readonly fold = uniform(new THREE.Vector3(1, 1, 0));
   /** the photo's width in pixels */
   private readonly wide = uniform(1);
   private readonly flat = new THREE.DataTexture(new Uint16Array(4), 1, 1, THREE.RGBAFormat, THREE.HalfFloatType);
+  private readonly solid = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
   private readonly blank = new THREE.DataTexture(new Uint8Array(4), 1, 1);
   private readonly toShot = uniform(new THREE.Matrix4());
   private readonly focal = uniform(new THREE.Vector2(1, 1));
@@ -164,7 +168,8 @@ export class PhotoLayer {
     this.who = texture(this.blank);
     this.near = texture(this.flat);
     this.steps = texture(this.flat);
-    this.blank.needsUpdate = this.flat.needsUpdate = true;
+    this.cut = texture(this.solid);
+    this.solid.needsUpdate = this.blank.needsUpdate = this.flat.needsUpdate = true;
   }
 
   load(d: PhotoDoc): Promise<THREE.Texture> {
@@ -207,7 +212,9 @@ export class PhotoLayer {
   /** Make a photo the one that is laid over the world, and see what of the world it could see. */
   async use(d: PhotoDoc, renderer: THREE.WebGPURenderer, scene: THREE.Scene, before: (c: THREE.PerspectiveCamera) => void, ground: (x: number, z: number) => number): Promise<void> {
     const u = d.unfold;
-    const [pic, who, near] = await Promise.all([this.load(d), d.people ? this.src.texture(d.people.file, false) : null, u ? this.unfolded(u, d.people?.apart?.file).catch(() => null) : null]);
+    const [pic, who, near, cut] = await Promise.all([this.load(d), d.people ? this.src.texture(d.people.file, false) : null, u ? this.unfolded(u, d.people?.apart?.file).catch(() => null) : null, u?.cut ? this.src.texture(u.cut, false) : null]);
+    if (this.cut.value !== this.solid) this.cut.value.dispose();
+    this.cut.value = cut ?? this.solid;
     if (this.near.value !== this.flat) this.near.value.dispose();
     this.near.value = near ?? this.flat;
     if (this.steps.value !== this.flat) this.steps.value.dispose();
@@ -238,6 +245,7 @@ export class PhotoLayer {
     this.depth.setSize(Math.round(d.width * k), Math.round(d.height * k));
     if (s[0] || s[1]) this.shot.setViewOffset(d.width, d.height, -s[0] * d.width, -s[1] * d.height, d.width, d.height);
     else this.shot.clearViewOffset();
+    this.shot.layers.enable(NEARBY); // bushes stand before what is behind them; who only passes by does not
     before(this.shot);
     const old = renderer.getRenderTarget();
     renderer.setRenderTarget(this.depth);
@@ -417,7 +425,7 @@ export class PhotoLayer {
         // and the ground below its lens as far off as the photo still has a line or two for every quarter of a metre of it
         const drop = this.world.mul(vec4(0, 0, 0, 1)).y.sub(this.rise).sub(spot.y).toVar();
         const lawn = ours.mul(lies).mul(oneMinus(wall)).mul(smoothstep(2, 4, this.focal.x.mul(this.wide).mul(max(drop, 0)).div(max(hit.z.mul(hit.z), 1)))).mul(away);
-        const share = hit.w.mul(turn).mul(first).mul(whole).mul(mix(max(max(stands, front), lawn), oneMinus(ours.mul(wall).mul(oneMinus(this.fronts))), away.mul(this.fade))).mul(mix(float(1), plenty, front)).mul(some).toVar();
+        const share = hit.w.mul(max(ours, texture(this.cut, hit.xy).level(0).r)).mul(turn).mul(first).mul(whole).mul(mix(max(max(stands, front), lawn), oneMinus(ours.mul(wall).mul(oneMinus(this.fronts))), away.mul(this.fade))).mul(mix(float(1), plenty, front)).mul(some).toVar();
         col.assign(mix(col, plainly(texture(this.picture, hit.xy).level(0).rgb).mul(this.dim), share));
         k.assign(max(k, share));
       });
