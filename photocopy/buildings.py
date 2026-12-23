@@ -17,6 +17,7 @@ from dataclasses import dataclass, field, replace
 
 import numpy as np
 import shapely
+from shapely.affinity import translate
 from scipy.spatial import cKDTree
 
 from . import carpentry, facades as fa, fronts
@@ -623,11 +624,11 @@ def _stacks(j, M, p, d, L, g, n):
 
 def _pediment(M, p, d, L, top, tall, out):
     """A round gable standing on the middle of a cornice: a thick moulded rim, a row of blocks under it, a face set deep in it; it is a board of tin with nothing behind it."""
-    r, n = min(.34 * L, 3.4), 24
+    r, n = min(.28 * L, 3.0), 24
     nx, nz = -d[1], d[0]
     at = lambda s, y, o: (p[0] + d[0] * s + nx * o, y, p[1] + d[1] * s + nz * o)
     a = np.linspace(math.pi, 0, n + 1)
-    flat, wide = .5, min(.3 * tall, .34)  # lower than a half circle
+    flat, wide = .54, min(.3 * tall, .34)  # lower than a half circle
     ring = lambda R: [(L / 2 + R * math.cos(t), top + flat * R * math.sin(t)) for t in a]
     O, I, front, back, face = ring(r), ring(r - wide), out * .85, -.25, .05
     for (s0, y0), (s1, y1), (S0, Y0), (S1, Y1) in zip(O, O[1:], I, I[1:]):
@@ -638,6 +639,11 @@ def _pediment(M, p, d, L, top, tall, out):
         M.face([at(S1, Y1, front), at(S0, Y0, front), at(S0, Y0, face), at(S1, Y1, face)], (-d[0] * up[0], -up[1], -d[1] * up[0]), TRIM)
         M.face([at(L / 2, top, face), at(S1, Y1, face), at(S0, Y0, face)], (nx, 0.0, nz), TRIM)
         M.face([at(L / 2, top, back), at(s0, y0, back), at(s1, y1, back)], (-nx, 0.0, -nz), TRIM)
+    for s in (-.24, .24):  # the block on its crown
+        M.face([at(L / 2 + s, top + flat * r - .04, front + .05), at(L / 2 + s, top + flat * r + .26, front + .05), at(L / 2 + s, top + flat * r + .26, front - .4), at(L / 2 + s, top + flat * r - .04, front - .4)], (d[0] * math.copysign(1, s), 0.0, d[1] * math.copysign(1, s)), TRIM)
+    for o, k in ((front + .05, 1), (front - .4, -1)):
+        M.face([at(L / 2 - .24, top + flat * r - .04, o), at(L / 2 + .24, top + flat * r - .04, o), at(L / 2 + .24, top + flat * r + .26, o), at(L / 2 - .24, top + flat * r + .26, o)], (nx * k, 0.0, nz * k), TRIM)
+    M.face([at(L / 2 - .24, top + flat * r + .26, front + .05), at(L / 2 + .24, top + flat * r + .26, front + .05), at(L / 2 + .24, top + flat * r + .26, front - .4), at(L / 2 - .24, top + flat * r + .26, front - .4)], (0.0, 1.0, 0.0), TRIM)
     mid, less = ring(r - wide * .55), ring(r - wide - .3)
     for (s0, y0), (s1, y1), (S0, Y0), (S1, Y1) in zip(mid, mid[1:], less, less[1:]):  # a second step in the rim, and every other piece of it a block
         k = math.hypot(s1 - s0, y1 - y0)
@@ -1134,6 +1140,8 @@ def raise_all(w, log) -> None:
         towers = [shapely.union_all([b, *(p for p in supports(w) if p.intersects(b))]) for b in towers]
     decks = [b for b in w.data.get("bridges") or [] if b.outline is not None]
     found = [q for q in _footprints(w) if q[0].get("class") != "bridge_structure"]
+    # a map is right to half a metre, and a photo shows better how a house stands to its neighbours
+    found = [(q[0], translate(q[1], m[0], -m[1]), *q[2:]) if (m := (said.get(q[0]["id"], {}).get("told") or {}).get("moved")) else q for q in found]
     before = once.rows(w, found, said)
     found = [q for q in found if not said.get(q[0]["id"], {}).get("gone")] + before
     if before:
