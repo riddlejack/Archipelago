@@ -545,10 +545,17 @@ def inscribe(M, a, d, u, y, h, text, room=1e9, o=0.02, kind=IRON, back=None):
     h = min(h, room / sum(wide))
     gap = min(0.95, (room / h - sum(wide)) / len(text)) if room < 1e8 else 0.0  # on a long frieze they stand apart to fill it
     start, pen = np.cumsum([0.0] + [w + gap for w in wide]), sum(wide) + gap * len(text)
-    lines = [g + (x, 0) for x, got in zip(start, signs) for g in got]
-    n = out(d)
-    for g in lines:
-        off = o - (back(u + (float(g[:, 0].mean()) - pen / 2) * h) if back else 0.0)
+    n, lines = out(d), []
+    for x, w, got in zip(start, wide, signs):
+        off, w = o, w - .28
+        if back and got:  # a letter that would lie across a step in the wall moves to the side most of it is on
+            far = [back(u + (x + w * t - pen / 2) * h) for t in np.linspace(-.1, 1.1, 13)]
+            mid = far[6]
+            same = [abs(v - mid) < .02 for v in far]
+            x += (same[:6].count(False) - same[7:].count(False)) * w * .1
+            off = o - mid
+        lines += [(g + (x, 0), off) for g in got]
+    for g, off in lines:
         P = lambda x, v: (*(q := at(a, d, u + (x - pen / 2) * h, off))[:1], y + v * h, q[1])
         T = np.diff(g, axis=0)
         T /= np.maximum(np.hypot(T[:, 0], T[:, 1]), 1e-6)[:, None]
