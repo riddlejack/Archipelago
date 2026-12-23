@@ -92,10 +92,11 @@ def _flare(sp, y, foot):
 def _places(sp, rng, heart, base, h, R, n):
     """Where there is room for leaves: more toward the outside, drawn together in tufts or clouds as this kind's are, with sky between."""
     outline, lobe = _outline(sp), _lobes(rng, sp.get("uneven", .5))
+    low, turn = sp.get("heads", .34) * sp.get("uneven", .5), rng.uniform(0, 6.28, 2)  # no crown is one dome: it has several heads, and some stay lower than others
 
     def at(t, a, k):
         q = R * .93 * outline(t) * np.maximum(lobe(a, t), .3) * k
-        c = heart(base + (h * .985 - base) * t)
+        c = heart(base + (h * .985 - base) * t * (1 - low * (.5 + .5 * np.sin(a * 2 + turn[0]) * np.cos(a * 3 + turn[1])) * np.minimum(k * 1.6, 1)))
         return np.column_stack([c[:, 0] + np.cos(a) * q, c[:, 1], c[:, 2] + np.sin(a) * q])
 
     clouds = sp.get("clouds")

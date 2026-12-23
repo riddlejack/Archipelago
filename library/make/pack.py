@@ -186,7 +186,7 @@ def make(ident: str, sp: dict, tmp: Path) -> dict:
         """One leaf by itself, upright and as broad as it is long: whoever draws it narrows it again."""
         side = max(float(np.abs(one.v[:, 1]).max() * 2.04), .02)
         v = one.v
-        return leaves.Mesh(np.column_stack([v[:, 1] / side, v[:, 0] * .96 + .02, v[:, 2]]).astype(np.float32), one.f, one.uv, one.tint, one.what), side
+        return leaves.Mesh(np.column_stack([v[:, 1] / side, v[:, 0] * .96 + .02, v[:, 2]]).astype(np.float32), one.f[:, ::-1], one.uv, one.tint, one.what), side  # turned over in the swap, so its faces are too
 
     if palm:
         sheet = []

@@ -50,6 +50,10 @@ What photos taught, and what is easy to get wrong:
 * A tree is few forks and long limbs, thick at the trunk and thin at the twig. Many even branches look like a bottle brush.
 * Leaves are never all one way. Most lie to the light, all hang a little, and each has its own size, angle and green.
 * A crown has holes. Leaves gather in clumps at the ends of boughs, with sky and dark wood between them.
+* No crown is one smooth dome. It has several heads (`uneven`, `heads`), and a wood of them has a ragged top.
+* The back of a leaf is paler than its face, on some kinds nearly white (`back`): that is what flickers in a white poplar or an olive.
+* A lobed leaf has a rib to every lobe and folds along each (`HANDS` in `leaves.py`: maple, plane, fig). One rib makes every leaf an oak's.
+* Bark changes up the trunk: a pine is grey at the foot and orange above, a cottonwood furrowed below and smooth and pale above (`upper`).
 
 ## What a pack is
 
@@ -67,6 +71,9 @@ What photos taught, and what is easy to get wrong:
 The viewer draws a twig as one card with the picture of the side the eye is on, so that no twig is ever a sheet seen edge on. Within some
 metres every leaf on it is its own, folded along its middle, standing where it stood when the pictures were taken, so nothing moves when one
 gives way to the other.
+
+Further off a whole tree is one card with a picture of the specimen, taken as the world opens. That picture knows how near each part of the crown
+is, and so it shades itself by where the sun is: hollows between boughs are dark, and the side turned from the sun too.
 
 ## Shrubs and great-leaved herbs
 
