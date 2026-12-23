@@ -158,9 +158,9 @@ export function treeField(ask: FieldAsk): { n: number; data: Float32Array; facin
     // up the hill the leaves are down, or not out yet, while they hang here: only the colour says so
     const early = !bare && sp.turns ? now.bare ** 1.5 * (0.5 + 0.5 * rnd()) : 0;
     if (early) for (let c = 0; c < 3; c++) d[k + 8 + c] += ([0.108, 0.096, 0.056][c] * light - d[k + 8 + c]) * early;
-    // new leaves are thin and yellow, and no two trees are as far along
+    // new leaves are thin: half the green in them gives back as much more red as green, so they are light and fresh, not yellow; and no two trees are as far along
     const young = !bare && now.fresh > 0 && sp.turns ? now.fresh * (0.35 + 0.65 * rnd()) : 0;
-    if (young) for (let c = 0; c < 3; c++) d[k + 8 + c] *= 1 + young * [1.8, 1.25, 0.1][c];
+    if (young) for (let c = 0; c < 3; c++) d[k + 8 + c] *= 1 + young * [1.2, 1.25, 0.3][c];
     d[k + 11] = rec.grove[i] ? 0.8 : crowd[i];
     f[j * 3] = sp.cards; f[j * 3 + 1] = size(h, r); f[j * 3 + 2] = stays(h);
   }
