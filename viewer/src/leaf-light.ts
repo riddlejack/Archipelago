@@ -1,0 +1,49 @@
+// How light falls on leaves. Sand and rock only send light back; a leaf lets nearly as much through. So what stands in the
+// shade, or against the sun, is not a cut-out: it takes the sky on both its faces, and the far one comes through greener.
+import * as THREE from 'three/webgpu';
+import { clamp, dot, float, mix, normalize, normalView, normalWorld, positionViewDirection, pow, vec3 } from 'three/tsl';
+import type { Sky } from './sky';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type N = any;
+
+/** What a leaf does to the light that goes through it: the blue stays behind, and yellow and green come out. */
+const THROUGH = vec3(1.35, 1.40, 0.45);
+/** The colour that comes through a leaf of the colour `col`. What a pale one sends back it cannot let through as well. */
+export const through = (col: N): N => col.mul(THROUGH).div(col.g.mul(2.5).add(1));
+/** Leaves hang every way at once, so a crown in the sun is darker than a wall of its leaves. */
+const SUNLIT = 0.80;
+/** How much of the light all round reaches a leaf or a bough that sees the share `open` of the sky. Light goes round inside a crown, so its shade is lighter than that share alone. */
+export const shaded = (open: N, leaf: N): N => pow(open.clamp(0.12, 1), mix(float(0.50), float(0.42), leaf)).mul(mix(float(1.15), float(1.5), leaf));
+/** The share of a flat leaf's shine that a tuft of them keeps: each hides most of the bright sky from the next. */
+const WAX = 0.35;
+
+/** Anything thin. `glow` is the colour it lets through. The sun falls on it as on any surface; the sky, on both faces. */
+export class LeafLight extends THREE.PhysicalLightingModel {
+  constructor(protected readonly sky: Sky, protected readonly glow: N) { super(); }
+  override indirectDiffuse(builder: N): void {
+    super.indirectDiffuse(builder);
+    builder.context.reflectedLight.indirectDiffuse.addAssign(this.sky.around(normalWorld.y.negate()).mul(this.glow));
+  }
+  override indirectSpecular(builder: N): void {
+    super.indirectSpecular(builder);
+    builder.context.reflectedLight.indirectSpecular.mulAssign(WAX);
+  }
+}
+
+/** A tree's or a bush's crown. `front` and `back` are how much of the sun gets to the side facing it, and through to the other. */
+export class CrownLight extends LeafLight {
+  constructor(sky: Sky, private readonly own: N, glow: N, private readonly gloss: N, private readonly front: N = float(1), private readonly back: N = float(1)) { super(sky, glow); }
+  override direct(data: N, builder: N): void {
+    void builder;
+    const { lightDirection, lightColor, reflectedLight } = data;
+    const from = dot(normalView, lightDirection), toward = clamp(dot(positionViewDirection, lightDirection.negate()), 0, 1);
+    reflectedLight.directDiffuse.addAssign(lightColor.mul(clamp(from, 0, 1)).mul(this.front).mul(this.own).mul(SUNLIT / Math.PI));
+    // a leaf's wax, held low: these normals are the crown's more than the leaf's
+    const half = normalize(lightDirection.add(positionViewDirection)), shine = pow(clamp(dot(normalView, half), 0, 1), 18).mul(this.gloss).mul(0.030);
+    reflectedLight.directSpecular.addAssign(lightColor.mul(shine).mul(this.front).mul(clamp(from.mul(3), 0, 1)));
+    // through it: from every leaf turned away from the sun, and most toward an eye that looks into it
+    const behind = clamp(from.mul(-0.6).add(0.5), 0, 1).add(pow(toward, 4).mul(0.6));
+    reflectedLight.directDiffuse.addAssign(lightColor.mul(this.glow).mul(this.back).mul(behind).mul(SUNLIT / Math.PI));
+  }
+}
