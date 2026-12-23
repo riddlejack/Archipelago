@@ -1,0 +1,276 @@
+"""The pile of beds a layered land is cut from. In flat rock each bed is a cliff or a slope of its own colour at one height for miles, but for a
+gentle dip and a fault or two. A survey that knows the ground to a metre therefore knows the pile: lay every slope back to the height it was
+laid down at, and the hard beds, the soft ones and their colours can be read off, far finer than any one hillside is drawn."""
+
+from __future__ import annotations
+
+import numpy as np
+from scipy import ndimage
+
+from . import dress, relief, surface
+from .raster import Grid
+
+BIN = 2.0  # metres of height to a step of the pile
+SIDE = 1024.0  # metres over which the beds may be warped
+
+
+def steepness(h: np.ndarray, cell: float) -> tuple[np.ndarray, np.ndarray]:
+    """How much steeper each point is than the slope round it, and where there is a slope to speak of."""
+    gy, gx = np.gradient(h, cell)
+    s = np.arctan(np.hypot(gx, gy)).astype(np.float32)
+    broad = ndimage.gaussian_filter(s, 150 / cell)
+    return s - broad, (broad > .3) & (broad < 1.3)
+
+
+def _told(y: np.ndarray, d: np.ndarray, step: float) -> float:
+    """The share of the steepness that height alone explains."""
+    q = ((y - y.min()) / step).astype(int)
+    n = np.maximum(np.bincount(q), 1)
+    m = np.bincount(q, d) / n
+    return float((n * m * m).sum() / max(float((d * d).sum()), 1e-9))
+
+
+def _plane(y, d, x, z) -> tuple[float, float, float]:
+    best = _told(y, d, 6), 0.0, 0.0
+    for step in (.01, .0035, .0012):
+        a0, b0 = best[1:]
+        best = max([best] + [(_told(y + a * x + b * z, d, 6), a, b) for a in a0 + np.arange(-4, 5) * step for b in b0 + np.arange(-4, 5) * step])
+    return best
+
+
+def _pile(y, v, low: float, n: int, soft: float = .7) -> tuple[np.ndarray, np.ndarray]:
+    """The mean of v in each step of height, and how much ground each step has."""
+    q = np.clip(((y - low) / BIN).astype(int), 0, n - 1)
+    c = ndimage.gaussian_filter1d(np.bincount(q, minlength=n).astype(np.float32), soft)
+    v = v[:, None] if v.ndim == 1 else v
+    m = np.stack([ndimage.gaussian_filter1d(np.bincount(q, v[:, k], n), soft) for k in range(v.shape[1])], 1) / np.maximum(c, 1e-3)[:, None]
+    return m, c
+
+
+def learn(h: np.ndarray, x: np.ndarray, z: np.ndarray, cell: float, turns: int = 3) -> dict | None:
+    """`dip`: metres to add to a height for each metre east and south; `warp`: more to add, on a coarse grid over the same ground;
+    `low`: the height of the pile's foot; `hard`: how much steeper than its surroundings each step of it stands; `told`: how sure all this is."""
+    d, on = steepness(h, cell)
+    if on.mean() < .1:
+        return None
+    # the way the land leans is found on a share of it
+    at = np.flatnonzero(on)
+    at = at[:: max(1, len(at) // 200000)]
+    d = d - float(d[on].mean())
+    told, a, b = _plane(h.flat[at], d.flat[at], x.flat[at], z.flat[at])
+    y = h + a * x + b * z
+    low, n = float(y[on].min()) - 60, int((y[on].max() - y[on].min() + 120) / BIN) + 1
+    k = max(1, int(round(SIDE / cell)))
+    m = h.shape[0] // (k // 2) - 1
+    warp = np.zeros((m, m), np.float32)
+    shifts = np.arange(-30, 31)
+    lay = lambda: ndimage.map_coordinates(warp, np.meshgrid(*[(np.arange(s) + .5) / (k // 2) - 1 for s in h.shape], indexing="ij"), order=1, mode="nearest") if m > 1 else np.full(h.shape, warp[0, 0])
+    y_ = y
+    for turn in range(turns):
+        pile, c = _pile(y_.flat[at], d.flat[at], low, n, 1.5)
+        pile = np.where(c > 20, pile[:, 0], 0)
+        score, much = np.zeros((m, m, len(shifts)), np.float32), np.zeros((m, m), np.float32)
+        for j in range(m):
+            for i in range(m):
+                box = np.s_[j * (k // 2):j * (k // 2) + k:2, i * (k // 2):i * (k // 2) + k:2]
+                o = on[box]
+                much[j, i] = o.mean()
+                if o.sum() < 500:
+                    continue
+                q, w = ((y[box][o] - low) / BIN).astype(int), d[box][o]
+                got = np.bincount(np.clip(q, 0, n - 1), w, n)
+                for t, s in enumerate(shifts):  # the sum of d times the pile, less what it would be of the pile alone
+                    e = np.roll(pile, -s)
+                    cnt = np.bincount(np.clip(q, 0, n - 1), minlength=n) if t == 0 else cnt
+                    score[j, i, t] = (got * e).sum() / np.sqrt(max((cnt * e * e).sum(), 1e-6))
+        score = ndimage.gaussian_filter(score, (.8, .8, 1)) - .002 * score.max() * np.abs(shifts)
+        warp = shifts[score.argmax(-1)].astype(np.float32) * BIN
+        near = ndimage.gaussian_filter(much, 1)
+        warp = ndimage.gaussian_filter(warp * much, 1) / np.maximum(near, 1e-3)
+        y_ = y + lay()
+    told = _told(y_.flat[at], d.flat[at], 4)
+    pile, c = _pile(y_[on], d[on], low, n)
+    return dict(dip=(a, b), lay=(y_ - y).astype(np.float32), low=low, hard=np.where(c > 40, pile[:, 0], 0).astype(np.float32), much=c, told=told, on=on, y=y_)
+
+
+def colours(c: dict, h: np.ndarray, cell: float, sat: np.ndarray, high: float, way: float, turns: int = 10) -> np.ndarray:
+    """The colour of each step of the pile where it stands as a cliff, and where it lies as a slope (2, n, 3). A satellite's pixel is wider than most
+    beds are tall, but it is known which beds lie in it and how much of each: the colours sought are those that, blurred as it blurs, give back what it
+    saw. The sun stood `high` degrees up toward `way` (radians from north) at the time."""
+    light, lit = _light(h, cell, high, way)
+    n, blur = len(c["hard"]), 5.5 / cell
+    bare = sat / light[..., None]
+    kind = _kind(h, cell)
+    q = np.clip(((c["y"] - c["low"]) / BIN).astype(int), 0, n - 1)
+    out = np.zeros((2, n, 3), np.float32)
+    on = c["on"] & lit
+    usual = np.median(bare[on][::17], 0)
+    count = np.stack([ndimage.gaussian_filter1d(np.bincount(q[on], w[on], n), 1) for w in (kind, 1 - kind)])
+
+    def lay(what: np.ndarray) -> np.ndarray:  # the mean of a picture over each step of each pile
+        got = np.zeros((2, n, 3), np.float32)
+        for k, w in enumerate((kind, 1 - kind)):
+            for b in range(3):
+                got[k, :, b] = ndimage.gaussian_filter1d(np.bincount(q[on], (what[..., b][on] * w[on]), n), 1)
+        few = 30.0
+        return (got + few * usual) / (count[..., None] + few)
+
+    goal = lay(bare)
+    out = goal.copy()
+    for _ in range(turns):
+        seen = _wear(out, q, kind)
+        seen = np.stack([ndimage.gaussian_filter(seen[..., b], blur) for b in range(3)], -1)
+        out = np.clip(out * np.clip(goal / np.maximum(lay(seen), .004), .8, 1.25), .02, .8)
+        out = .9 * out + .1 * ndimage.gaussian_filter1d(out, 1.5, axis=1)
+    # from above a cliff is a sliver, and how bright it is anybody's guess: as bright as the slopes above and below it, but for its own beds
+    lum = out @ np.array([.3, .6, .1], np.float32)
+    much = count + 1e-3
+    soft = [ndimage.gaussian_filter1d(lum[k] * much[k], 40 / BIN) / ndimage.gaussian_filter1d(much[k], 40 / BIN) for k in (0, 1)]
+    out[0] *= (.92 * soft[1] / np.maximum(soft[0], .01))[:, None]
+    return out
+
+
+def _light(h: np.ndarray, cell: float, high: float, way: float) -> tuple[np.ndarray, np.ndarray]:
+    """How bright the sun and sky made each point beside level ground, as a pixel ten metres wide has it, and where it stood in the sun."""
+    gy, gx = np.gradient(h, cell)
+    a = np.radians(high)
+    up = 1 / np.sqrt(1 + gx * gx + gy * gy)
+    face = np.clip((np.sin(a) - (gx * np.sin(way) - gy * np.cos(way)) * np.cos(a)) * up, 0, None) / np.sin(a)
+    dark = surface.shadow(h, cell, high, way)
+    light = np.where(dark, 0, face) * .84 + .16
+    s = 5.5 / cell
+    return np.clip(ndimage.gaussian_filter(light, s), .2, 3), (ndimage.gaussian_filter(dark.astype(np.float32), s) < .1) & (light > .7)
+
+
+def _kind(h: np.ndarray, cell: float) -> np.ndarray:
+    """1 where rock stands bare as a cliff, 0 where it lies under its own rubble and bushes."""
+    gy, gx = np.gradient(h, cell)
+    s = np.hypot(gx, gy)
+    return np.clip((s - .75) / .4, 0, 1).astype(np.float32)
+
+
+def _wear(pile: np.ndarray, q: np.ndarray, kind: np.ndarray) -> np.ndarray:
+    return pile[0][q] * kind[..., None] + pile[1][q] * (1 - kind[..., None])
+
+
+def wear(c: dict, h: np.ndarray, y: np.ndarray, cell: float, sat: np.ndarray, high: float, way: float) -> np.ndarray:
+    """The colour of the ground `h`, whose points lie at `y` in the pile: its own beds, sharp, as bright and as red as the satellite found them round there."""
+    pile = c["colours"]
+    light, lit = _light(h, cell, high, way)
+    n = pile.shape[1]
+    f = np.clip((y - c["low"]) / BIN - .5, 0, n - 1.001)
+    i, t = f.astype(int), (f % 1)[..., None]
+    kind = _kind(h, cell)
+    mine = _wear(pile, i, kind) * (1 - t) + _wear(pile, i + 1, kind) * t
+    bare = sat / light[..., None]
+    lum = np.array([.3, .6, .1], np.float32)
+    # how this place differs from the pile's usual, told by open slopes that lay fairly in the sun
+    s, w = 60 / cell, (lit & (light > .8) & (light < 1.3) & (kind < .3)).astype(np.float32)
+    d = ndimage.gaussian_filter(w, s)
+    near = lambda v: (ndimage.gaussian_filter(v * w, s) + .02 * v) / (d + .02)
+    turn = np.stack([near(np.minimum(bare[..., b], .6)) / np.maximum(near(mine[..., b]), .004) for b in range(3)], -1)
+    much = turn @ lum
+    out = mine * np.clip(turn / much[..., None], .8, 1.25) * np.clip(much, .72, 1.3)[..., None]
+    # and what the satellite has to say of single places it saw in the sun
+    was = np.stack([ndimage.gaussian_filter(out[..., b], 5.5 / cell) for b in range(3)], -1)
+    fine = np.clip(bare / np.maximum(was, .004), .6, 1.5)
+    fair = np.clip((light - .8) / .2, 0, 1) * np.clip((1.5 - light) / .2, 0, 1) * lit * (1 - .7 * kind)
+    out *= np.exp(.8 * fair[..., None] * np.log(fine))
+    return np.clip(out, .01, .92).astype(np.float32)
+
+
+# ----------------------------------------------------------------------------------------------------------------- in a world
+
+NATURAL = (surface.ROCK, surface.SOIL, surface.GRAVEL, surface.SCRUB, surface.GRASS, surface.FOREST)
+
+
+def find(w, log=None) -> None:
+    """Whether this land is layered (`w.data["layered"]`), and if so its pile of beds with their colours, `w.data["column"]`."""
+    w.data["column"] = None
+    sheets = [a for a in (w.data.get("ahead"), w.data.get("sheet")) if a and np.median(a["native"]) < 10]
+    w.data["layered"] = max([q for a in sheets if (q := relief.layered(a["ground"], a["grid"].cell)) is not None], default=None)
+    sun = surface.passing(w.data.get("passes"), w.frame.lat, w.frame.lon)
+    if (w.data["layered"] or 0) < .2 or sun is None:
+        return
+    a = sheets[0]
+    sat = a["sat"] if a.get("sat") is not None else _raw(w, a["grid"])
+    c = None if sat is None else learn(a["ground"], *a["grid"].centres(), a["grid"].cell)
+    if c is None or c["told"] < .15:
+        return
+    c["colours"] = colours(c, a["ground"], a["grid"].cell, sat, *sun)
+    w.data["column"] = dict(grid=a["grid"], sun=sun, **{k: c[k] for k in ("dip", "lay", "low", "hard", "much", "told", "colours")})
+    tall = (c["much"] > 40).sum() * BIN
+    w.note("layers of the rock", "surveyed", "the elevation survey and Sentinel-2", f"{tall:.0f} m of beds laid back to where they formed; height alone tells {c['told']:.0%} of where cliffs stand")
+    if log:
+        log(f"layered land: {tall:.0f} m of beds, dipping {np.degrees(np.arctan(np.hypot(*c['dip']))):.1f} degrees")
+
+
+def _raw(w, g: Grid) -> np.ndarray | None:
+    """The middle ring's satellite picture as it came, on a finer sheet."""
+    sat = w.data.get("sat_mid")
+    if sat is None:
+        return None
+    x, z = g.centres()
+    return np.stack([w.grids[1].sample(sat[..., b], x, z) for b in range(3)], -1).astype(np.float32)
+
+
+def strip(c: dict, seed: int = 0, n: int = 4096) -> np.ndarray:
+    """The pile from bottom to top as the viewer reads it at every pixel, finer than any map of the ground: how each step of it differs in colour
+    from some ten metres about it (128 is not at all), and in a fourth channel how much steeper it stands (above 128). Two lines: bare rock, and slopes.
+    Beds thinner than the survey tells apart are made up, thick and thin as beds come."""
+    rng, m = np.random.default_rng(seed), c["colours"].shape[1]
+    s = (np.arange(n) + .5) * m * BIN / n
+    wide = 12 * n / (m * BIN)
+    soft = lambda a, k: ndimage.gaussian_filter1d(a, k, axis=0, mode="nearest")
+    top = np.cumsum(np.exp(rng.normal(.55, .8, 4 * m)).clip(.6, 9))
+    bed = np.searchsorted(top, s)
+    own = rng.standard_normal(4 * m)[bed]
+    shut = np.exp(-((top[bed] - s) / .5) ** 2)
+    fine = own - soft(own, wide)
+    at = np.arange(m) * BIN + BIN / 2
+    hard = np.interp(s, at, c["hard"])
+    lean = np.clip((hard - soft(hard, wide)) * 1.6 + .10 * fine - .35 * shut, -1, 1)
+    out = []
+    for k, q in enumerate(c["colours"]):
+        q = np.log(np.maximum(np.stack([np.interp(s, at, q[:, b]) for b in range(3)], 1), .01))
+        d = np.exp((q - soft(q, wide)) * 1.2 + ((.10 * fine - .28 * shut) * (1 - .6 * k))[:, None])
+        out.append(np.column_stack([d * 128, 128 + 127 * lean * (1 - .5 * k)]))
+    return np.clip(np.stack(out) + .5, 0, 255).astype(np.uint8)
+
+
+def pack(w, out) -> dict | None:
+    """The bundle's `column`: the height in the pile of a point is its own and what `dip` adds to the metre east and south, and `lay` at that place."""
+    c = w.data.get("column")
+    if c is None:
+        return None
+    g, k = c["grid"], 256.0
+    x, z = Grid(g.half, int(2 * g.half / k), g.cx, g.cz).centres()
+    lay = g.sample(ndimage.gaussian_filter(c["lay"], 64 / g.cell), x, z)
+    return dict(beds=out.bin("column", strip(c, int(abs(w.frame.lat * 1e4)))), low=c["low"], high=c["low"] + c["colours"].shape[1] * BIN, dip=[round(q, 5) for q in c["dip"]],
+                lay=dict(n=len(x), half=g.half, cx=g.cx, cz=g.cz, metres=np.rint(lay).astype(int).ravel().tolist()))
+
+
+def height(c: dict, x, y, z) -> np.ndarray:
+    """How high in the pile a point of the world lies."""
+    return y + c["dip"][0] * x + c["dip"][1] * z + c["grid"].sample(c["lay"], x, z)
+
+
+def rock(c: dict, x, y, z) -> tuple[np.ndarray, np.ndarray]:
+    """The colour of bare rock at points of the world, and of the slope that covers it."""
+    s = (height(c, x, y, z) - c["low"]) / BIN - .5
+    at = np.arange(c["colours"].shape[1])
+    return tuple(np.stack([np.interp(s, at, p[:, b]) for b in range(3)], 1) for p in c["colours"])
+
+
+def paint(w, g: Grid, h: np.ndarray, was: np.ndarray, classes: np.ndarray, sat: np.ndarray | None = None) -> np.ndarray:
+    """The colours `was` of the ground `h`, and on open slopes of layered land those of its beds."""
+    c = w.data.get("column")
+    sat = _raw(w, g) if sat is None else sat
+    if c is None or sat is None:
+        return was
+    x, z = g.centres()
+    _, on = steepness(h, g.cell)
+    out = dress.dress(wear(c, h, height(c, x, h, z), g.cell, sat, *c["sun"]), classes, dress.tints(w.data.get("seen", {}), w.data.get("witness")))
+    open_ = np.isin(classes, NATURAL)
+    share = np.clip(ndimage.gaussian_filter(on.astype(np.float32), 12 / g.cell) * 1.6 - .3, 0, 1) * ndimage.uniform_filter(open_.astype(np.float32), 3) * open_
+    return was + (out - was) * share[..., None]

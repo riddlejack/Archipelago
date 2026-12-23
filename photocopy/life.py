@@ -426,6 +426,8 @@ def choose(lat: float, lon: float, kind: str, month: int, sun: float, near: dict
             continue
         if s.get("lon") and not s["lon"][0] <= lon <= s["lon"][1]:
             continue
+        if s["slot"] == "soar" and near.get("town", 0) > .5 and "town" not in s["needs"]:  # nothing for it to hunt between tall houses
+            continue
         r = s["rank"] * (.8 + .4 * rng.random())
         if s["plan"] == "beast":
             built = near.get("town", 0)

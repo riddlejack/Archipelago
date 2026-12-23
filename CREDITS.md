@@ -58,9 +58,14 @@ grains and lichen, and all of the conglomerate, is ours, grown from numbers by `
 | Height of trees and scrub, whole world, 1 m | Canopy Height Maps v2, Meta and World Resources Institute, imagery © Vantor 2016 | [CC BY 4.0](https://registry.opendata.aws/dataforgood-fb-forestsv2/) |
 | Ground, whole world, 30 m | Copernicus DEM GLO-30, © DLR/Airbus, provided under COPERNICUS by the EU and ESA | [free, with the credit](https://registry.opendata.aws/copernicus-dem/) |
 | Ground, whole world, where the others have holes | Terrain Tiles (Mapzen / AWS Open Data) | [free, with the credits of its own sources](https://registry.opendata.aws/terrain-tiles/) |
+| Ground, United States, 1 m | USGS 3D Elevation Program, 1 metre digital elevation model | [public domain](https://www.usgs.gov/3d-elevation-program) |
 | Ground, United States, 10 m | USGS 3DEP 1/3 arc-second DEM | [public domain](https://www.usgs.gov/3d-elevation-program) |
 | Roofs, trees and ground, United States | USGS 3D Elevation Program LiDAR point clouds | [public domain](https://registry.opendata.aws/usgs-lidar/) |
 | Colour of the ground, 10 m | Contains modified Copernicus Sentinel-2 data | [free, with the credit](https://registry.opendata.aws/sentinel-2-l2a-cogs/) |
+| How the world builds, counted (`photocopy/almanac`: walls, roofs, floors, colours, road surfaces and widths) | Overture Maps Foundation, © OpenStreetMap contributors | [ODbL](https://opendatacommons.org/licenses/odbl/1-0/): the tables are a derived database and stay under it |
+| Kinds of rock (`photocopy/almanac/rock.xz`) | USGS and Esri, Global Ecological Land Units 2015, after GLiM, Hartmann and Moosdorf 2012 | [Public domain](https://www.sciencebase.gov/catalog/item/63c9d475d34e06fef14f3b22) |
+| Species met round a place (`photocopy/almanac/nature.xz`) | iNaturalist Open Dataset and its observers; counts only, no pictures | [Open Data on AWS](https://registry.opendata.aws/inaturalist-open-data) |
+| People to the square kilometre | Meta and CIESIN, Columbia University, High Resolution Settlement Layer; source imagery © 2016 DigitalGlobe | [CC BY 4.0](https://registry.opendata.aws/dataforgood-fb-hrsl/) |
 | Kind of land, 10 m | © ESA WorldCover project 2021, contains modified Copernicus Sentinel data | [CC BY 4.0](https://esa-worldcover.org/) |
 | Which plants belong where | RESOLVE Ecoregions 2017, Dinerstein et al., packed small in `photocopy/sources/ecoregions.xz` | [CC BY 4.0](https://ecoregions.appspot.com/) |
 | Where each plant is native | World Checklist of Vascular Plants, version 16, Govaerts R. (ed.), Royal Botanic Gardens, Kew, by way of [rWCVPdata](https://github.com/matildabrown/rWCVPdata); our species only, packed small in `photocopy/sources/natives.xz` | [CC BY 4.0](https://doi.org/10.34885/nswv-8994) |

@@ -211,11 +211,12 @@ export class Plants {
         const w = g.nearWater(x, z);
         if (K.wet ? w < K.wet[0] || w > K.wet[1] || (K.flow[1] < 99 && (g.runs(x, z) > K.flow[1] || g.runs(x, z) < K.flow[0])) : w < 0.6) continue;
         const d = drifts(x / (K.drift ? 8 : 13), z / (K.drift ? 8 : 13), K.seed), t = Math.min(1, Math.max(0, (d - 0.5) / 0.22));
-        const like = K.drift ? (1 - K.drift) * 0.4 + t * t * (3 - 2 * t) * K.drift : K.form === 'litter' ? 0.5 + d : 0.10 + 1.5 * t;
+        const like = K.drift ? (1 - K.drift) * 0.4 + t * t * (3 - 2 * t) * K.drift : K.form === 'litter' ? 0.5 + d : K.dry ? 0.55 + 1.05 * t : 0.10 + 1.5 * t; // (brush of dry country keeps its distance from its like, and is everywhere)
         // young willow comes in as the bar settles; brush stands thickest where the picture from above is darkest
         const more = K.fed ? Math.min(1, Math.max(0, (g.feed(x, z) - K.fed[0]) / (K.fed[1] - K.fed[0]))) * (K.per[c] === K.most ? 1 : 0.6) : K.seen || MATS.includes(K.form) ? g.shade(x, z) : K.form === 'twigs' || K.form === 'stems' ? 0.35 + 1.5 * Math.exp(-w / 12) : 1; // by a shore the wind keeps the snow thin
         if (a * K.most > K.per[c] * like * more * (K.dry ? 1 - 0.95 * g.green(x, z) : 1)) continue;
-        put(k, x, z, short ? 0.2 + 0.24 * s : K.h[0] + (K.h[1] - K.h[0]) * Math.min(1, s * s * 0.65 + Math.max(0, d - 0.2) * 0.5), r);
+        put(k, x, z, short ? (K.dry ? 0.28 + 0.42 * s : 0.2 + 0.24 * s) : // (a laser goes through a sagebrush more often than not)
+          K.h[0] + (K.h[1] - K.h[0]) * Math.min(1, s * s * 0.65 + Math.max(0, d - 0.2) * 0.5), r);
       }
     });
     // something in flower a few steps before whoever stands to look, a little off the middle, where such a thing would grow

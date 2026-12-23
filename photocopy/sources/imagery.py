@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import time
 from concurrent.futures import ThreadPoolExecutor
 import re
 
@@ -134,10 +135,18 @@ def naip(frame: Frame, grid: Grid) -> np.ndarray | None:
     def part(q):
         i, j = q
         x0, y1 = mx - r + i * side, my + r - j * side
-        raw = net.get(NAIP, params=dict(bbox=f"{x0},{y1 - side},{x0 + side},{y1}", bboxSR=3857, imageSR=3857, size=f"{px},{px}", format="jpgpng", bandIds="0,1,2", f="image"), timeout=120 if n == 1 else 45)
+        raw = net.get(NAIP, params=dict(bbox=f"{x0},{y1 - side},{x0 + side},{y1}", bboxSR=3857, imageSR=3857, size=f"{px},{px}", format="jpgpng", bandIds="0,1,2", f="image"), **(dict(timeout=120) if n == 1 else dict(timeout=30, tries=1)))
         return np.asarray(Image.open(io.BytesIO(raw)).convert("RGB"))
-    with ThreadPoolExecutor(4) as ex:
-        parts = list(ex.map(part, [(i, j) for j in range(n) for i in range(n)]))
+    todo = [(i, j) for j in range(n) for i in range(n)]
+    start = time.monotonic()
+    first = part(todo[0])
+    if n > 1 and time.monotonic() - start > 20:  # on a bad day it takes half a minute for each
+        raise net.Unavailable("the aerial picture server is too slow just now")
+    ex = ThreadPoolExecutor(4)
+    try:
+        parts = [first, *ex.map(part, todo[1:])]
+    finally:
+        ex.shutdown(cancel_futures=True)
     im = np.concatenate([np.concatenate(parts[j * n:j * n + n], 1) for j in range(n)]).astype(np.float32) / 255
     if im.std() < 0.01:
         return None
