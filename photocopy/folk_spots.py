@@ -266,7 +266,7 @@ def find(w, p, a, clock: dict, kin: list) -> list[dict]:
     p.sit = float(idle(p, a).max()) * dry * float(np.interp(a.wind, [0, 5, 9, 14], [1, 1, .55, .1]))  # to sit about
     p.off_work = (1.6 if p.rest else 1) * (1.25 if p.feast else 1)
     # people to a hectare of a good open place on a usual day: a village green to Hyde Park
-    p.thick = float(np.interp(p.town, [0, .3, .6, 1], [.15, 1.2, 4, 11])) * float(np.interp(p.close, [0, .3, 1, 4], [.55, .8, 1, 1.7])) * (1.5 if p.part in ("south-asia", "east-asia", "africa", "south-east-asia") else 1)
+    p.thick = float(np.interp(p.full, [0, .3, .6, 1], [.15, 1.2, 4, 11])) * float(np.interp(p.close, [0, .3, 1, 4], [.55, .8, 1, 1.7])) * (1.5 if p.part in ("south-asia", "east-asia", "africa", "south-east-asia") else 1)
     p.foreign = next((k["id"] for k in kin if k["id"].startswith("visitor") and k["look"] in ("west", "isles", "nordic", "slav")), None)
     p.locals_away = p.crowd
     P = places(L)
@@ -316,7 +316,7 @@ def benches(L, S, p, a, P):
         seats.append((q[0], q[1], float((yaw + np.pi) % (2 * np.pi) - np.pi)))
     for some in _merge(seats):
         some = sorted(some, key=lambda q: q[0] ** 2 + q[1] ** 2)[:40]
-        S.put("bench", len(some) * .62 * p.sit * min(.12 + .5 * p.town + .7 * p.strangers, 1.1) * p.off_work, "leisure", 1.2, at=some)
+        S.put("bench", len(some) * .62 * p.sit * min(.12 + .5 * p.full + .7 * p.strangers, 1.1) * p.off_work, "leisure", 1.2, at=some)
 
 
 def waits(L, S, p, a, P):
@@ -1034,7 +1034,7 @@ def sights(L, S, p, a, P):
         if q:
             at.append((*q, L.outlook(*q, 240), f.name))
     for x, z, yaw, name in at[:14]:
-        n = (.35 + 5 * p.strangers * float(np.interp(p.town, [0, .3, 1], [.35, 1, 1]))) * p.out * p.sights * (1.3 if p.rest else 1)
+        n = (.35 + 5 * p.strangers * float(np.interp(p.full, [0, .3, 1], [.35, 1, 1]))) * p.out * p.sights * (1.3 if p.rest else 1)
         ways = [(x, z, yaw)] + [(x + u, z + v, yaw + d) for u, v, d in ((1.4, .6, .2), (-1.3, .8, -.2), (2.6, -.4, .35), (-2.7, -.2, -.3), (.6, -1.9, .1), (-.9, 2.1, 0))]
         ways = [q for q in ways if L.ok(q[0], q[1])]
         S.put("photo", min(n * .55, len(ways)), "view", 1.5, at=ways[:4], name=name)
@@ -1048,7 +1048,7 @@ def sights(L, S, p, a, P):
         if q is None or any(math.hypot(q[0] - s[0], q[1] - s[1]) < 45 for s in seen) or len(seen) > 14:
             continue
         seen.append(q)
-        n = 7 * k * p.strangers * p.out * p.sights * (1.3 if p.rest else 1) * float(np.interp(p.town, [0, .3, 1], [.3, .7, 1.2]))
+        n = 7 * k * p.strangers * p.out * p.sights * (1.3 if p.rest else 1) * float(np.interp(p.full, [0, .3, 1], [.3, .7, 1.2]))
         at = []
         for i in range(8):
             x, z = q[0] + p.rng.normal(0, 5), q[1] + p.rng.normal(0, 5)

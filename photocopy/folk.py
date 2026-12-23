@@ -599,6 +599,11 @@ def pull(w, p) -> tuple[float, float, float]:
     return float(np.clip(v, 0, .93)), n / ((2 * w.grids[0].half / 100) ** 2) / 5., 1 - math.exp(-drawn / 45)
 
 
+def full(p, strangers: float, fame: float) -> float:
+    """`town` where people go to look: a famous village has a city's crowd in its three streets."""
+    return max(p.town, min(1.35 * fame ** 2 * strangers ** .5, 1))
+
+
 def walked(p) -> float:
     """1 where one goes on foot, less where one drives to the next corner."""
     return 1. if p.city in WALKED else CARS.get(p.cc, 1.)
@@ -606,7 +611,7 @@ def walked(p) -> float:
 
 def street(p, a, strangers: float, close: float, fame: float) -> float:
     """How busy pavements are beside a usual town's at the same hour; the hour itself is in `hours`."""
-    k = np.interp(p.town, [0, .3, .6, 1], [.30, .6, 1, 1.55]) * CROWDED.get(p.part, 1.)
+    k = np.interp(full(p, strangers, fame), [0, .3, .6, 1], [.30, .6, 1, 1.55]) * CROWDED.get(p.part, 1.)
     k *= walked(p)
     k *= np.interp(close, [0, .2, 1, 3, 10], [.75, .9, 1, 1.15, 1.4])
     k *= 1 + max(strangers - .1, 0) * (.5 + .9 * fame)
@@ -633,7 +638,7 @@ def gather(w) -> SimpleNamespace:
     h = hours(p, a, strangers)
     k = kin(p, a, strangers)
     s = street(p, a, strangers, close, fame)
-    spots = folk_spots.find(w, SimpleNamespace(**p.__dict__, strangers=strangers, close=close, fame=fame, walked=walked(p), busy=s), a, h, k) if p.cc != "AQ" or strangers else []
+    spots = folk_spots.find(w, SimpleNamespace(**p.__dict__, strangers=strangers, close=close, fame=fame, walked=walked(p), full=full(p, strangers, fame), busy=s), a, h, k) if p.cc != "AQ" or strangers else []
     return SimpleNamespace(place=p, air=a, hours=h, kin=k, street=s, strangers=strangers, close=close, fame=fame, spots=spots)
 
 

@@ -423,11 +423,11 @@ const pray: Make = (c, cast, at, i, seed, most) => {
   const R = roles(l, () => (kneels ? ['kneel', 'kneelPray'] : east ? ['pray', 'pray', 'clasped'] : ['clasped', 'pray', 'clasped']));
   return party(p[0], p[1], 1, l, (t) => R.forEach((r) => live([r], t, 24, r.seed)));
 };
-/** A few at work in a field, in a rough line across it. */
+/** A few at work in a field, in a rough line across it: bent over it where the crop is rice, set out and cut by hand. */
 const farm: Make = (c, cast, at, i, seed, most) => {
   const n = Math.min(most, 1 + Math.floor(hash(seed, 740) * 4)), p = at.get(i, 9, (x, z) => c.site.free(x, z, 0.6, 0.35));
   if (!p) return null;
-  const yaw = at.area ? at.area.yaw + (hash(seed, 741) < 0.5 ? 0 : Math.PI) : p[2], what = pick<'hoe' | 'stoop' | 'weed'>(['hoe', 'stoop', 'weed'], hash(seed, 742)), l: PersonAt[] = [];
+  const yaw = at.area ? at.area.yaw + (hash(seed, 741) < 0.5 ? 0 : Math.PI) : p[2], what = pick<'hoe' | 'stoop' | 'weed'>(/^(ID|PH|VN|LK|MY|TH|KH|LA|MM|BD|IN|NP|CN|JP|KR|TW)$/.test(c.cc) ? ['stoop', 'weed', 'stoop', 'weed', 'weed', 'hoe'] : ['hoe', 'stoop', 'weed'], hash(seed, 742)), l: PersonAt[] = [];
   for (let k = 0; k < n; k++) { const [u, v] = turnBy(yaw, (k - (n - 1) / 2) * 2.1 + (hash(seed + k, 743) - 0.5) * 0.6, (hash(seed + k, 744) - 0.5) * 1.8), x = p[0] + u, z = p[1] + v; if (c.site.free(x, z, 0.4, 0.35)) l.push(place(cast.one(seed + k, { child: false, wear: cast.spot.wear ?? 'work' }), c.site, x, z, yaw + (hash(seed + k, 745) - 0.5) * 0.4)); }
   if (!l.length) return null;
   l.forEach((q) => c.site.take(q.x, q.z, 1));

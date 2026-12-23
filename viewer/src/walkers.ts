@@ -41,7 +41,7 @@ export class Walkers {
     this.shut = cut.shut;
     this.deep = cut.deep;
     // few set out where there is no going on
-    const ask = all.map((w) => Math.min(1, (this.deep[0][w.id] + this.deep[1][w.id]) / 160) ** 2 * ((w.len - this.shut[w.id].reduce((q, [a, b]) => q + b - a, 0)) / 100) * w.busy * full), far = all.map((w) => Math.hypot(w.x[w.n >> 1], w.z[w.n >> 1]));
+    const ask = all.map((w) => Math.min(1, (this.deep[0][w.id] + this.deep[1][w.id]) / 160) * ((w.len - this.shut[w.id].reduce((q, [a, b]) => q + b - a, 0)) / 100) * w.busy * full), far = all.map((w) => Math.hypot(w.x[w.n >> 1], w.z[w.n >> 1]));
     // as many as there would be for as far out as they last, and ever fewer beyond; by the busiest hour, so that whoever is about at a quiet one is there at a busy one too
     let r = 1e5;
     const thin = (i: number): number => ask[i] * Math.min(1, (r / Math.max(1, far[i])) ** 2);
