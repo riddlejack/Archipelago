@@ -134,7 +134,7 @@ export function person(seed: number, place: Place, wish: Wish = {}): Person {
   const air = place.air, F = air.feels + bellish(r) * 5 - (old ? 2.5 : 0) - (f ? 0.8 : 0), rain = !air.snow && air.wet > 0.2, falls = air.snow && air.wet > 0.05, bright = air.sun > 0.45, photo = wish.look === 'photo';
   const plain = kin.bright, loud = (k = 1) => has((0.10 + 0.50 * plain) * k);
   let style: Style = wish.wear ?? likely(child ? kin.wear.c : f ? kin.wear.f : kin.wear.m, 'everyday');
-  if (photo && !wish.wear && style === 'beach') style = 'everyday';
+  if (!wish.wear && style === 'beach') style = 'everyday'; // bathing things are for where people bathe, which says so
   if (style === 'beach' && F < 19) style = 'everyday';
   if (style === 'snow' && F > 12) style = 'hike';
   if ((place.year ?? 9999) < 1980 && /^(street|sport|hike)$/.test(style) && !wish.wear) style = 'everyday'; // nobody went about town in training clothes, or in a mountain jacket

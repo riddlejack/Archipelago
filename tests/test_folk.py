@@ -202,6 +202,14 @@ def test_the_document(town):
     assert [r for r in town.receipt if r["part"] == "people"][0]["how"] == "invented"
 
 
+def test_nobody_goes_about_town_in_bathing_things(town):
+    hot = _moved(town, 51.5, -.08, "GB", datetime(2025, 6, 20, 14, tzinfo=timezone.utc))
+    hot.data["weather"] = dict(place.WEATHER, temperature_2m=31.)
+    doc = folk.describe(hot)
+    assert all("beach" not in w for k in doc["kin"] for w in k["wear"].values())
+    assert {s["do"] for s in doc["spots"] if s.get("wear") == "beach"} <= {"sunbathe", "swim", "wade", "paddle", "surf", "play", "football", "promenade"}
+
+
 def test_people_dress_by_the_year_of_the_world(town):
     old, now = _moved(town, 40.72, -73.99, "US", datetime(1995, 10, 14, 20, tzinfo=timezone.utc)), _moved(town, 40.72, -73.99, "US", datetime(2024, 10, 14, 20, tzinfo=timezone.utc))
     assert folk.describe(old)["year"] == 1995 and "usual about 1995" in old.receipt[0]["detail"]
