@@ -951,12 +951,16 @@ def raise_all(w, log) -> None:
     from . import landmarks
     raw = []
     said = fronts.merge(w)
+    # the foot of a hung bridge's tower is on the map as a house; the bridge brings its own
+    towers = [b.outline for b in w.data.get("bridges") or [] if b.kind in ("suspension", "stayed", "towers") and b.outline is not None]
     found = [q for q in _footprints(w) if not said.get(q[0]["id"], {}).get("gone")]
     for p, poly, near in _apart(w, found, landmarks.know(w, found)):
         poly = shapely.make_valid(poly.simplify(0.06 if p.get("what") else 0.25 if near else 0.8))
         if poly.geom_type != "Polygon":
             poly = max((q for q in getattr(poly, "geoms", []) if q.geom_type == "Polygon"), key=lambda q: q.area, default=None)
         if poly is None or poly.area < 3:
+            continue
+        if any(poly.intersection(b).area > .6 * poly.area for b in towers):
             continue
         xy = np.asarray(poly.exterior.coords)[:-1]
         raw.append((p, shapely.Polygon(poly.exterior.coords, [h for h in poly.interiors if shapely.Polygon(h).area > 6]), near, xy))

@@ -214,7 +214,7 @@ def floor(M, b: Bridge, where: str) -> float:
                     p, d = b.at(q, off), b.at(min(q + .5, b.length)) - b.at(max(q - .5, 0))
                     M.box(p, d / max(np.hypot(*d), 1e-6), (.12, 1.25), b.deck(q) - .05, b.deck(q) + .06, TIMBER)
         return 0.0
-    boards = b.more.get("floor") == "planks" or b.kind in ("boardwalk", "timber", "rope", "covered") or "wood" in str(b.tags.get("surface", ""))
+    boards = b.more.get("floor") == "planks" or b.kind in ("boardwalk", "timber", "rope", "covered") or "wood" in str(b.tags.get("surface", "")) and (b.road is None or b.road[1] - b.road[0] < 6)  # else that is its footway
     if b.road is None:
         lie(M, b, s, lambda q: -b.wide(q), lambda q: b.wide(q), 0, PLANKS if boards else FLAGS)
         return 0.0
