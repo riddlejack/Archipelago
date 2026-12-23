@@ -116,7 +116,9 @@ def test_usd_opens_and_holds_the_place(bundle, plainly, tmp_path, monkeypatch):
     kinds = [p.GetTypeName() for p in s.Traverse()]
     assert {"Mesh", "Camera", "Material", "DistantLight"} <= set(kinds)
     text = s.ExportToString()
-    assert not re.search(r"(?<!\d)46\.612", text) and "grandma" not in text  # 146.612 may well be a corner of a roof
+    # among a million corners one may well lie 46.612 m away, so lists of plain numbers are left out; whatever is written in words is not
+    said = re.sub(r"\[[\d\s(),.e+-]*\]", "[]", text)
+    assert len(said) < len(text) / 10 and "8.413" not in said and "46.612" not in said and "grandma" not in text
 
 
 def test_without_blender_it_says_so_before_the_work(bundle, tmp_path, monkeypatch):
