@@ -165,7 +165,7 @@ export class App {
     this.trimmings = new Trimmings(doc, this.buildings, this.terrain, (x, z) => this.street.plan?.solid(x, z) ?? false, layers, this.sky, this.q.has('hold') || this.q.has('still'));
     this.screens = new Screens(doc, this.sky);
     this.fountains = new Fountains(doc, this.sky);
-    this.sails = new Sails(doc, this.sky, (x, z) => this.terrain.height(x, z));
+    this.sails = new Sails(doc, this.sky, (x, z) => this.terrain.height(x, z), this.water.broad);
     this.rooftops = await Rooftops.load(this.src, doc, this.sky);
     this.sticks = this.q.get('sticks') === 'off' ? new Sticks() : await Sticks.load(doc.photos, this.src);
     this.scene.add(this.sticks.group, this.trimmings.group, this.screens.group, this.fountains.group, this.sails.group, this.rooftops.group, this.terrain.group, this.paving.group, this.cliffs.group, this.buildings.group, this.buildings.casters, this.bridges.group, this.trees.group, this.plants.group, this.water.group, this.street.group, this.rocks.group, this.life.group);

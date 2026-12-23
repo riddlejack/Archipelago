@@ -18,6 +18,7 @@ import { iceMaterial } from './water-ice';
 import { Mirror } from './mirror';
 import { oneCopy } from './screen-copy';
 import type { Horizon } from './horizon';
+import { broadest } from './sails';
 import { FarShore, RIPPLE_HEIGHT, laceTile, rippleTile } from './water-waves';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -116,6 +117,8 @@ export class Water {
   /** tops of rivers and lakes near by, in squares of 16 m: x, y, z */
   private tops: Map<number, number[]> | null = null;
   private mesh: Float32Array | null = null;
+  /** x and z of every corner of the broadest lake's triangles, for whoever sails on it */
+  broad: Float32Array | null = null;
   /** How high still water stands in the near ring at a spot known to be wet; null where nobody knows. */
   top(x: number, z: number): number | null {
     const sea = (this.doc.water as WaterDoc | undefined)?.sea, cell = (v: number) => Math.floor(v / 16) + 4096;
@@ -203,6 +206,8 @@ export class Water {
       g.setAttribute('takes', new THREE.BufferAttribute(takes, 4));
       // what is frozen is drawn apart from what still moves
       const all = new Uint32Array(i), solid = (k: number) => d.bodies[who[all[k]]].ice !== undefined;
+      const wide = broadest(doc);
+      if (wide >= 0) w.broad = Float32Array.from(all.filter((_, k) => who[all[k - (k % 3)]] === wide).reduce((o: number[], v) => (o.push(P[v * 3], P[v * 3 + 2]), o), []));
       const some = (ice: boolean) => { const o: number[] = []; for (let k = 0; k < all.length; k += 3) if (solid(k) === ice) o.push(all[k], all[k + 1], all[k + 2]); return new THREE.BufferAttribute(new Uint32Array(o), 1); };
       const A = varying(attribute('back', 'vec4')) as N, B = varying(attribute('takes', 'vec4')) as N;
       for (const ice of [false, true]) {
