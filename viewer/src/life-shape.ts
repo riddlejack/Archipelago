@@ -229,6 +229,12 @@ const FORMS: Record<string, Beast> = {
     ear: { len: .15, wide: .080, out: 30, up: 58 }, fore: paw(.78, .95, .9), hind: haunch(.80, 1, 1), tail: { len: 1.02, r: .042, tip: .036, a: -150, droop: -62 }, stride: .7 },
   monkey: { ...DOG, len: 1.02, top: swell(DOG.top, bump(.35, .3, .04)), low: swell(DOG.low, -.06), wide: DOG.wide.map(([t, v]) => [t, v * 1.15]), neck: { f: .90, y: .84, len: .20, a: [30, 44], deep: [.14, .11], wide: [.095, .085], ruff: .05 }, head: { len: .30, jaw: .140, nose: .04, wide: .118, a: -22, snub: 1 },
     ear: { len: .08, wide: .046, out: 84, up: 12 }, tail: { len: .52, r: .030, tip: .022, a: 150, droop: 50 }, graze: .8 },
+  // hauled out, it lies: a spindle with two hands at its front and two at its end, that goes nowhere
+  seal: { ...DOG, len: 4.1, top: [[0, .20], [.05, .27], [.15, .42], [.32, .66], [.5, .82], [.66, .88], [.80, .86], [.91, .80], [.97, .74], [1, .66]], low: [[0, .10], [.05, .06], [.15, .02], [.32, 0], [.5, -.01], [.66, 0], [.80, .06], [.91, .20], [.97, .32], [1, .44]],
+    wide: [[0, .10], [.05, .14], [.15, .24], [.32, .38], [.5, .47], [.66, .48], [.80, .42], [.91, .34], [1, .20]], neck: { f: .94, y: .60, len: .42, a: [24, 34], deep: [.29, .20], wide: [.29, .19], ruff: .02 }, head: { len: .64, jaw: .205, nose: .06, wide: .20, a: -6, snub: 1 }, ear: { len: .03, wide: .02, out: 60, up: 20 },
+    fore: { joint: 4, ankle: 6, at: [[0, .34, .10, .05], [.01, .28, .12, .05], [.02, .23, .13, .045], [.02, .18, .13, .04], [.02, .14, .13, .035], [.01, .11, .13, .03], [-.02, .08, .13, .03], [-.08, .055, .12, .03], [-.18, .035, .10, .03], [-.32, .02, .04, .03]] },
+    hind: { joint: 4, ankle: 6, at: [[0, .22, .08, .05], [-.02, .20, .08, .05], [-.05, .18, .08, .045], [-.09, .16, .08, .04], [-.14, .14, .08, .04], [-.20, .12, .09, .035], [-.27, .10, .10, .03], [-.35, .08, .11, .03], [-.44, .06, .11, .03], [-.54, .05, .06, .03]] },
+    stance: [.40, .10], foreAt: .76, hindAt: .04, tail: { len: .12, r: .04, tip: .02, a: 180, droop: 0 }, stride: 0, graze: 0 },
   boar: { ...CATTLE, len: 1.42, top: [[0, .66], [.04, .82], [.12, .90], [.26, .935], [.45, .955], [.62, .985], [.76, 1.0], [.88, .95], [.95, .86], [1, .72]], low: [[0, .56], [.05, .47], [.14, .42], [.28, .385], [.5, .355], [.70, .36], [.84, .38], [.93, .43], [1, .54]], box: .95,
     wide: CATTLE.wide.map(([t, v]) => [t, v * .80]), neck: { f: .90, y: .70, len: .20, a: [-8, -14], deep: [.255, .200], wide: [.150, .125], mane: .05 }, head: { len: .58, jaw: .185, nose: .072, wide: .108, a: -30, crown: .85 }, ear: { len: .15, wide: .060, out: 44, up: 46 },
     fore: fore(1.05, .85, .66), hind: hind(1.05, .95, .74), tail: { len: .30, r: .016, tip: .024, a: -104, droop: 0 }, stride: .5 },
@@ -295,9 +301,10 @@ const HORNS: Record<string, Horn> = {
 };
 
 /** How finely a body is netted: rings and sides of each piece. */
+/** How finely a body is made. Bodies drawn together share their triangles, so nothing here may depend on the form. */
 export interface Net { torso: P2; neck: P2; head: P2; leg: number; ear: P2; tail: P2; beam: P2; tine: P2; eye: number }
-export const FINE: Net = { torso: [17, 18], neck: [9, 14], head: [11, 12], leg: 9, ear: [4, 6], tail: [6, 6], beam: [9, 6], tine: [3, 4], eye: 1 };
-export const PLAIN: Net = { torso: [8, 9], neck: [4, 7], head: [5, 6], leg: 5, ear: [1, 3], tail: [2, 4], beam: [5, 3], tine: [1, 3], eye: 0 };
+export const FINE: Net = { torso: [17, 18], neck: [9, 14], head: [11, 12], leg: 9, ear: [4, 6], tail: [12, 6], beam: [9, 6], tine: [3, 4], eye: 1 };
+export const PLAIN: Net = { torso: [8, 9], neck: [4, 7], head: [5, 6], leg: 5, ear: [1, 3], tail: [4, 4], beam: [5, 3], tine: [1, 3], eye: 0 };
 const TINES = 5;
 
 export interface Dress { [part: string]: C3 }
@@ -385,7 +392,7 @@ export function growBeast(form: string, dress: Dress, horns: string | undefined,
 
   // tail
   const t = B.tail, tx = X(.018), ty = top(.03) - .045, ta = t.a * D, tb = (t.a + t.droop) * D;
-  f.loft(across(net.tail[0] * (t.brush && net.eye ? 2 : 1) + 1).map((q): Slice => { const [x, y, a] = arc(t.len, ta, tb, q), r = q > .999 ? .002 : t.brush ? mix(t.r, t.tip, ease(0, .38, q)) * Math.sqrt(1 - ease(.62, 1.02, q) ** 1.6) : mix(t.r, t.tip, t.tip > t.r ? ease(.35, .8, q) : q) * (q > .85 && t.tip > t.r ? .7 : 1); return { x: tx + x, y: ty + y, a, w: r * .8, up: r, dn: r }; }), net.tail[1], TAIL);
+  f.loft(across(net.tail[0] + 1).map((q): Slice => { const [x, y, a] = arc(t.len, ta, tb, q), r = q > .999 ? .002 : t.brush ? mix(t.r, t.tip, ease(0, .38, q)) * Math.sqrt(1 - ease(.62, 1.02, q) ** 1.6) : mix(t.r, t.tip, t.tip > t.r ? ease(.35, .8, q) : q) * (q > .85 && t.tip > t.r ? .7 : 1); return { x: tx + x, y: ty + y, a, w: r * .8, up: r, dn: r }; }), net.tail[1], TAIL);
 
   // legs
   const plant = (L: Leg, x: number, z: number, id: number) => {
