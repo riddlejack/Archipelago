@@ -622,7 +622,7 @@ def painted(t: dict | None, f: fa.Family) -> fa.Family:
         a = float(np.interp(max(warm, 0.05), np.log((1 + a) / (1 - 1.4 * a)), a))
         stone = np.array([1 + a, 1, 1 - 1.4 * a])
         v = stone * float(v @ LUMA) / float(stone @ LUMA)
-    trim = np.minimum((v + float(v @ LUMA)) / 2 * 1.2, 0.72)  # dressed stone, washed whiter by the rain
+    trim = np.minimum((v + float(v @ LUMA)) / 2 * 1.4, 0.74)  # dressed stone, washed whiter by the rain
     return replace(f, walls=(_hex(v),), trim=(_hex(trim),))
 
 

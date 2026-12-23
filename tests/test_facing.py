@@ -9,7 +9,7 @@ import pytest
 from PIL import Image
 
 from photocopy import facades as fa
-from photocopy import facing, library, rooftops
+from photocopy import buildings, facing, library, rooftops
 
 PACK = library.surfaces(facing.PACK)
 
@@ -46,24 +46,30 @@ def test_places_get_their_own(skin, family, cc, want):
 
 def test_the_viewer_knows_the_length_of_a_record():
     ts = (Path(__file__).parents[1] / "viewer/src/facade.ts").read_text(encoding="utf-8")
-    assert int(re.search(r"FACTS = (\d+)", ts)[1]) == 52 + facing.EACH
+    assert int(re.search(r"FACTS = (\d+)", ts)[1]) == facing.BUILT + facing.EACH == buildings.FACTS + facing.EACH
 
 
 def test_a_world_holds_what_its_houses_wear(tmp_path):
     class W:
         place, said = {"cc": "US"}, []
-        data = {"faces": ["tenement", "brownstone", "postwar brick"], "buildings": dict(facts=np.zeros((3, 52), np.float32), spans=[[f"b{i}", 0, 0, 20 * i, 0, 0, 20 * i + 15, 18, 12] for i in range(3)])}
+        data = {"faces": ["tenement", "brownstone", "postwar brick"], "buildings": dict(facts=np.zeros((3, facing.BUILT), np.float32), spans=[[f"b{i}", 0, 0, 20 * i, 0, 0, 20 * i + 15, 18, 12] for i in range(3)])}
 
         def note(self, *a):
             self.said.append(a)
     w, doc = W(), {}
     F = w.data["buildings"]["facts"]
+    F[:, :3] = [(.27, .09, .05), (.2, .1, .07), (.36, .20, .13)]
     F[:, 3], F[:, 7], F[:, 50] = [fa.BRICK, fa.ASHLAR, fa.BRICK], fa.FELT, rooftops.FELT
     size = facing.dress(w, doc, tmp_path)
     ids = [q["id"] for q in doc["facing"]["list"]]
     assert {"brick-red-common", "stone-brownstone", "brick-modern", "roof-felt", "grit-clay", "grit-stone"} == set(ids)
     T = w.data["buildings"]["facts"]
-    assert T.shape == (3, 52 + facing.EACH)
-    assert [ids[int(k) - 1] for k in T[:, 52]] == ["brick-red-common", "stone-brownstone", "brick-modern"]
+    assert T.shape == (3, facing.BUILT + facing.EACH)
+    assert [ids[int(k) - 1] for k in T[:, facing.BUILT]] == ["brick-red-common", "stone-brownstone", "brick-modern"]
     assert size == sum(f.stat().st_size for f in tmp_path.iterdir())
     assert json.dumps(doc) and w.said
+
+
+def test_a_brick_is_picked_by_its_colour():
+    red, buff, white = (.27, .09, .05), (.55, .36, .13), (.45, .41, .35)
+    assert [facing.suited("brick", "tenement", "US", 1890, c)[0] for c in (red, buff, white)] == ["brick-red-common", "brick-buff-face", "brick-white-face"]

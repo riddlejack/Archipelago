@@ -324,7 +324,8 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
         const cuv = spots[i].div(s), gx = sx[i].div(s), gy = sy[i].div(s);
         const A = sampleLayer(L, cuv, int(q), [gx, gy]);
         const B = sampleLayer(L, cuv.mul(0.137).add(0.31), int(q), [gx.mul(0.137), gy.mul(0.137)]);
-        const r = A.relief.xy.mul(near).add(B.relief.xy.mul(mid).mul(0.28)).mul(share);
+        // (a bank of earth is smoothed by every rain: it has not the clods of a field)
+        const r = A.relief.xy.mul(near).add(B.relief.xy.mul(mid).mul(0.28)).mul(share).mul(i ? select(q.lessThan(0.5), float(0.45), float(1)) : 1);
         tint.addAssign(mix(vec3(1), A.tint, near).mul(mix(vec3(1), B.tint, mid.mul(0.6))).mul(share));
         rel.addAssign(i ? vec4(0, 0, r) : vec4(r, 0, 0));
         rough.addAssign(mix(float(0.9), A.relief.z, near).mul(share));

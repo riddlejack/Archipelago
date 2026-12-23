@@ -501,8 +501,12 @@ def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None,
     away, (r, i) = ndimage.distance_transform_edt(~firm, return_indices=True)
     crumb = (q > 0) & ~firm & ~lies & ~faced & (away < 0.03 * h) & (q < 0.93 * q[r, i]) & (q[r, i] > 1 / 40)
     bits, k = ndimage.label(crumb, np.ones((3, 3)))
-    crumb &= (np.bincount(bits.ravel(), minlength=k + 1) < 0.0004 * h * w)[bits]
+    crumb &= (np.bincount(bits.ravel(), minlength=k + 1) < 0.0015 * h * w)[bits]
     q[crumb] = q[r, i][crumb]
+    for i, box in enumerate(ndimage.find_objects(lab), 1):  # and what is nearly all at one distance is there with every leaf: a thistle, a sign
+        m = (lab[box] == i) & (q[box] > 1 / 40) & ~lies[box] & ~faced[box] if box is not None else np.zeros(1, bool)
+        if m.sum() > 60 and (np.abs(q[box][m] / (mid := float(np.median(q[box][m]))) - 1) < 0.15).mean() > 0.75:
+            q[box][m & (q[box] < 0.85 * mid)] = mid
     if people is not None:
         q[cv2.resize(ndimage.maximum_filter(people, 9).astype(np.float32), (w, h)) > 0.3] = 0  # they have a print of their own
     q[(q > 1 / NEAR) | (q < 1 / FAR)] = 0
