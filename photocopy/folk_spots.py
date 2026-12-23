@@ -1180,6 +1180,8 @@ def fields(L, S, p, a, P):
         return
     hand = T.BY_HAND.get(p.cc, .04)
     season, _ = _season(p, a)
+    if p.cc in ("ID", "PH", "VN", "LK", "MY") and a.month["warm"].min() > 14:
+        season = max(season, .65)  # watered from ditches, some plot or other is being planted or cut whatever the month
     mapped = [(f.geom, f.name) for f in _areas(L, "farmland", "orchard", "vineyard", "plant_nursery", "paddy", "aquaculture")]
     mask = (L.k == FIELD) & L.open
     if not mapped and mask.sum() < 1500:
@@ -1208,10 +1210,12 @@ def fields(L, S, p, a, P):
                 continue
             todo.append(q)
     todo.sort(key=lambda q: q.centroid.x ** 2 + q.centroid.y ** 2)
-    for q in todo[:16]:
+    for i, q in enumerate(todo[:16]):
         ha = min(q.area / 1e4, 40)
         # planting out or reaping by hand puts a row of people in a plot; a combine does forty hectares with one man
         n = season * p.out * (hand * min(ha * 28, 7) + (1 - hand) * min(ha * .012, .8)) * (.55 if p.rest and hand < .5 else .8 if p.rest else 1)
+        if hand > .3:  # a whole family and its neighbours in one plot, nobody in the next
+            n *= 2.4 if i % 3 == 0 else .3
         S.put("farm", n, "farm", 1.3, area=ring(q), wear="work", kin="local", cover=FIELD_HATS.get(p.cc))
 
 
