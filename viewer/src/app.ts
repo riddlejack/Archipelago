@@ -432,6 +432,8 @@ export class App {
     renderer.setSize(width, height, false);
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
+    const flows = this.water.hold;
+    this.water.hold ??= performance.now() / 1000; // all of it at one moment, or falling water is a smear
     try {
       for (let n = 0; n < samples; n++) {
         await new Promise((r) => requestAnimationFrame(r));
@@ -445,6 +447,7 @@ export class App {
       for (let i = 0, j = 0; i < im.data.length; i += 4) { for (let c = 0; c < 3; c++) im.data[i + c] = Math.round(sum[j++] / samples); im.data[i + 3] = 255; }
       g.putImageData(im, 0, 0);
     } finally {
+      this.water.hold = flows;
       this.busy = this.posing = false;
       this.temporal?.reset();
       this.resize();
@@ -457,7 +460,8 @@ export class App {
     const e = this.exposing;
     // the frame's own way of seeing materials is there once it has been drawn once
     const way = this.temporal ? (this.world as unknown as { _contextNodeCache: { context: unknown } | null })._contextNodeCache?.context : null;
-    this.water.plan(this.camera, way !== undefined, !!e);
+    const full = this.q.get('mirror') === 'full'; // still water mirrors all of the world, and always, for comparing
+    this.water.plan(this.camera, way !== undefined, !!e, full);
     if (e) this.clock = e.from + (e.seconds * e.n) / e.frames;
     else if (!this.q.has('hold') && !this.q.has('still') && !this.posing) this.clock = performance.now() / 1000 - this.lost;
     this.aim();
@@ -480,7 +484,13 @@ export class App {
     if (!this.posing && !this.busy && !e && this.meters++ % 30 === 29 && !this.q.has('hold')) void this.meter();
     this.eye += (this.busy && !this.posing ? 1 - this.eye : (this.wide - this.eye) * (this.posing ? 1 : 0.035));
     this.exposure.value.copy(this.sky.balance).multiplyScalar(this.sky.exposure * this.eye);
-    this.water.reflect(this.scene, this.tall(), [this.sky.dome, this.sky.dark.stars], way);
+    const m = this.water.mirrors;
+    if (m) {
+      this.terrain.mirror(this.camera, m, full);
+      if (!full) this.trees.mirror(true);
+      this.water.reflect(this.scene, this.tall(), [this.sky.dome, this.sky.dark.stars, ...this.terrain.own, ...(full ? [] : this.plants.grass)], way);
+      if (!full) this.trees.mirror(false);
+    }
     this.temporal ? this.built(this.temporal, !!e) : this.pipeline.render();
     if (!e || e !== this.exposing) return;
     this.shutter.add(this.renderer);

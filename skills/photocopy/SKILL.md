@@ -18,7 +18,7 @@ Run everything from the repository's root. Nothing needs an account or a key.
     python -m photocopy view WORLD                    # open it
     python -m photocopy still WORLD --view photo --view "photo right=6 up=2 turn=-10" --view "photo over=0.5 down=35"   # look at it yourself
 
-A world takes one to three minutes and 10 to 25 MB, and lands in `worlds/`.
+A world takes two to five minutes and 20 to 40 MB, and lands in `worlds/`.
 
 ## 1. Where was it taken?
 

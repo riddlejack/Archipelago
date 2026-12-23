@@ -1,6 +1,5 @@
 // The ground: three rings of survey, near to horizon, drawn as patches that get finer toward the eye.
 import * as THREE from 'three/webgpu';
-import type { Also } from './mirror';
 import {
   Discard, Fn, If, abs, atan, attribute, cameraPosition, clamp, cos, cross, dFdx, dFdy, dot, float, floor, fract, int, ivec2, length, max, min, mix, mod, normalize, oneMinus, positionLocal, positionWorld,
   property, select, sin, smoothstep, step, texture, textureLoad, transformNormalToView, uniformArray, vec2, vec3, vec4,
@@ -11,8 +10,9 @@ import { chance, dice } from './pick';
 import { Horizon, MOVE } from './horizon';
 import type { Relief } from './relief';
 import { bushy, scrub, type Afar } from './afar';
+import { roofed, yonder } from './yonder';
 import type { Grain } from './grain';
-import { FOR_KEPT, FOR_LIVE, SunMaps } from './sun-maps';
+import { FOR_KEPT, FOR_LIVE, FOR_MIRROR, SunMaps } from './sun-maps';
 import { lampLight } from './lamplight';
 import type { Floor } from './floor';
 import { GroundLight } from './leaf-light';
@@ -74,6 +74,9 @@ class RingMesh {
   /** for the kept maps, and for the live ones (sun-maps.ts), which take less ground */
   private readonly shade = new Patches(MAX_CAST);
   private readonly shadeNear = new Patches(MAX_CAST);
+  /** for the water's mirror */
+  private readonly below = new Patches(MAX_PATCHES);
+  readonly glass: THREE.Mesh;
 
   get count(): number { return this.seen.count; }
 
@@ -81,9 +84,10 @@ class RingMesh {
   constructor(readonly ring: Ring, readonly h: Float32Array, readonly inner: readonly Square[], colour: THREE.Texture, classes: Uint8Array, sky: ImageData | null, layers: Layers,
     marks: THREE.Texture | null, readonly index: number, bed: number, finer: Relief | null = null, crisp = false, readonly skin: Ring = ring, stone: Stone | null = null, afar: Afar | null = null, floor_: Floor | null = null, grain: Grain | null = null) {
     const n = ring.height.n;
-    [this.off, this.shows] = slips(h, n, ring.cell);
-    this.spans = spans(h, n);
-    this.heightTex = new THREE.DataTexture(h, n, n, THREE.RedFormat, THREE.FloatType);
+    const top = index === 2 ? roofed(h, classes, ring, inner[inner.length - 1]) : h;
+    [this.off, this.shows] = slips(top, n, ring.cell);
+    this.spans = spans(top, n);
+    this.heightTex = new THREE.DataTexture(top, n, n, THREE.RedFormat, THREE.FloatType);
     this.heightTex.needsUpdate = true;
     this.classTex = new THREE.DataTexture(classes, ring.classes.n, ring.classes.n, THREE.RedFormat, THREE.UnsignedByteType);
     this.classTex.needsUpdate = true;
@@ -107,6 +111,10 @@ class RingMesh {
     this.mesh = new THREE.Mesh(this.seen.geo, mat);
     this.mesh.frustumCulled = false;
     this.mesh.receiveShadow = true;
+    this.glass = new THREE.Mesh(this.below.geo, mat);
+    this.glass.frustumCulled = false;
+    this.glass.receiveShadow = true;
+    this.glass.layers.set(FOR_MIRROR);
     if (index > 1) return;
     const dark = new THREE.MeshBasicNodeMaterial();
     dark.positionNode = Fn(() => {
@@ -145,14 +153,19 @@ class RingMesh {
   }
 
   /** Lay out patches so that no ground in view stands further than `slip` radians from where the survey has it. */
-  select(eye: THREE.Vector3, slip: number, view: THREE.Frustum, land: Horizon, maps: SunMaps | null, also?: THREE.Frustum): void {
-    for (let k = 0, q = slip; k < 8 && !this.lay(this.seen, eye, q, Math.min(0.04, this.ring.cell * 0.06), view, Infinity, land, null, also); k++) q *= 1.4;
+  select(eye: THREE.Vector3, slip: number, view: THREE.Frustum, land: Horizon, maps: SunMaps | null): void {
+    for (let k = 0, q = slip; k < 8 && !this.lay(this.seen, eye, q, Math.min(0.04, this.ring.cell * 0.06), view, Infinity, land); k++) q *= 1.4;
     if (!this.cast.length) return;
     for (let k = 0, q = 0.004; k < 8 && !this.lay(this.shade, eye, q, 0.08, null, SHADE_REACH); k++) q *= 1.4;
     if (maps) for (let k = 0, q = 0.004; k < 8 && !this.lay(this.shadeNear, eye, q, 0.08, null, SHADE_REACH, null, maps); k++) q *= 1.4;
   }
 
-  private lay(to: Patches, eye: THREE.Vector3, slip: number, least: number, view: THREE.Frustum | null, reach: number, land: Horizon | null = null, maps: SunMaps | null = null, also?: THREE.Frustum): boolean {
+  /** The same for the water's mirror: what stands over `level` in its view, at a pixel or so of its small picture. */
+  mirror(eye: THREE.Vector3, view: THREE.Frustum, level: number, slip: number): void {
+    for (let k = 0, q = slip; k < 8 && !this.lay(this.below, eye, q, 0.08, view, Infinity, null, null, level); k++) q *= 1.4;
+  }
+
+  private lay(to: Patches, eye: THREE.Vector3, slip: number, least: number, view: THREE.Frustum | null, reach: number, land: Horizon | null = null, maps: SunMaps | null = null, over = -Infinity): boolean {
     const r = this.ring, out = to.slot.array as Float32Array, inner = this.inner, left = r.cx - r.half, top = r.cz - r.half;
     let n = 0, full = false;
     const errors = view ? this.shows : this.off;
@@ -168,7 +181,7 @@ class RingMesh {
         if (maps && !(maps.touches(x + s / 2, (g[k] + g[k + 1]) / 2, z + s / 2, Math.hypot(s * 0.71, (g[k + 1] - g[k]) / 2), MOVE, 0.06) & 3)) return;
         box.min.set(x, g[k] - 5, z);
         box.max.set(x + s, g[k + 1], z + s);
-        if (view && ((!view.intersectsBox(box) && !also?.intersectsBox(box)) || land?.hides(x, z, x + s, z + s, g[k + 1]))) return;
+        if (g[k + 1] < over || (view && (!view.intersectsBox(box) || land?.hides(x, z, x + s, z + s, g[k + 1])))) return;
       }
       let e = 0;
       if (level > 0 || reach < Infinity) {
@@ -443,6 +456,12 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
       up.assign(normalize(up.sub(far.grad)));
       open.mulAssign(far.open);
     }
+    if (wild && g.index === 2) {
+      const y = yonder(p, up, cameraPosition, wild.sun, min(length(dx), length(dy)), same(float(2)).mul(step(0.72, n.y)), same(float(4)).mul(step(0.8, n.y)), col); // (nothing so large stands on a rock face)
+      col.assign(y.col);
+      up.assign(y.n);
+      open.mulAssign(y.open);
+    }
     if (wild) {
       const foot = max(length(dx), length(dy)).mul(0.5).add(length(dx).min(length(dy)).mul(0.5));
       const green = smoothstep(0.82, 1.08, seen.g.div(max(seen.r, 0.004)));
@@ -532,7 +551,7 @@ export class Terrain {
     for (let i = 0; i < px.length; i++) if (i % 4 < 3) lin[i % 4] += (px[i] / 255) ** 2.2 / 1024;
     t.mean.setRGB(lin[0], lin[1], lin[2]);
     const bed = doc.ocean ? 5 : 7, add = (m: RingMesh): RingMesh => {
-      t.group.add(m.mesh);
+      t.group.add(m.mesh, m.glass);
       for (const c of m.cast) t.group.add(c);
       t.all.push(m);
       return m;
@@ -584,7 +603,6 @@ export class Terrain {
     this.shape = this.maps?.shape ?? -1;
     this.slip = slip;
     this.last.copy(eye);
-    const also = (camera.userData.also as Also | undefined)?.view;
     // a little more than is in view, so small turns need nothing new
     wide.position.copy(eye);
     wide.quaternion.copy(camera.quaternion);
@@ -597,8 +615,15 @@ export class Terrain {
     this.view.setFromProjectionMatrix(this.clip.multiplyMatrices(wide.projectionMatrix, wide.matrixWorldInverse));
     this.looks++;
     if (this.hiding) this.horizon.look(wide, (x, z) => this.height(x, z));
-    for (const r of this.all) r.select(eye, slip, this.view, this.horizon, this.maps, also);
+    for (const r of this.all) r.select(eye, slip, this.view, this.horizon, this.maps);
   }
+
+  /** Choose the ground that the water's mirror is about to draw. */
+  mirror(camera: THREE.PerspectiveCamera, m: { view: THREE.Frustum; level: number }, full: boolean): void {
+    for (const r of this.all) r.mirror(camera.position, m.view, full ? -Infinity : m.level, full ? 0.0009 : 0.0035);
+  }
+  /** what the mirror is not to draw: it has patches of its own */
+  get own(): THREE.Object3D[] { return this.all.map((r) => r.mesh); }
 
   /** Is the way toward d open, ground only? */
   clear(o: THREE.Vector3, d: THREE.Vector3): boolean {

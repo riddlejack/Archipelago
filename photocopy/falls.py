@@ -28,8 +28,20 @@ def _streams(w):
             if c == "waterfall" and f.geom.geom_type == "Point":
                 points.append((f.geom.x, f.geom.y, f.name))
             elif c in RUNS and f.geom.geom_type in ("LineString", "MultiLineString"):
-                lines += [(l, c) for l in getattr(f.geom, "geoms", [f.geom])]
+                lines += [(l, "sometimes" if f.props.get("is_intermittent") else c) for l in getattr(f.geom, "geoms", [f.geom])]
     return lines, points
+
+
+def _running(w) -> float:
+    """How much of its water a stream that dries up for part of the year has now, 0 to 1: the rain and snow of this month and the
+    last, against what the warmth takes."""
+    if not getattr(w, "when", None) or not getattr(w, "frame", None):
+        return .5
+    from .sources import climate
+    m, now = climate.months(w.frame.lat, w.frame.lon, w.origin_elevation), w.when.month - 1
+    w.credits["climate"] = climate.CREDIT
+    dry = float(m["warm"][now]) / 25 - 3.2 * float((m["wet"][now] + m["wet"][now - 1]) / 2)
+    return float(np.clip((.7 - dry) / .5, 0, 1))
 
 
 def _drops(w, lines, points):
@@ -227,10 +239,16 @@ def find(w, bodies) -> list[dict]:
     if not lines or float(np.ptp(w.ground[1])) < 5:
         return []
     w.data["_running"] = [q["poly"] for q in bodies]
-    out = []
+    out, sometimes, still = [], None, 0
     for lip, foot, high, kind, ring, _ in _drops(w, lines, points):
+        if kind == "sometimes" and sometimes is None:
+            sometimes = _running(w)
+        if kind == "sometimes" and sometimes < .1:
+            still += 1
+            continue
         f = _sheet(w, np.asarray(lip), np.asarray(foot), high, kind, ring)
         if f is not None:
+            f["flow"] = .5 * sometimes if kind == "sometimes" else 1.0
             f["known"] = any(shapely.LineString([lip, foot]).distance(shapely.Point(x, z)) < 40 for x, z, _ in points)
         if f is None or f["high"] < (2.5 if ring == 0 else 8):
             continue
@@ -241,6 +259,8 @@ def find(w, bodies) -> list[dict]:
             f["name"] = points[near[0][1]][2]
         out.append(f)
     del w.data["_running"]
+    if still:
+        w.note("dry falls", "inferred", "Overture Maps, NOAA weather stations", f"{still} on streams the map says dry up for part of the year; in this month, after so little rain, they are bare rock")
     return out
 
 
