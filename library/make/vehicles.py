@@ -150,7 +150,7 @@ class Build:
                 l = np.linalg.norm(n, axis=2, keepdims=True)
                 n = np.where(np.isfinite(l) & (l > 1e-6), n / np.maximum(l, 1e-9), f[:, None]) if len(n) == len(f) else n / np.maximum(l, 1e-9)
                 if skin and self.lod and mat in SHINY:
-                    p, n = fuller(p, n, self.b.grad, *((2.5, .03, self.most, 3) if self.lod == NEAR else (4.5, .07, self.most * 2, 2)))
+                    p, n = fuller(p, n, self.b.grad, *((1.5, .05, self.most, 3) if self.lod == NEAR else (4.5, .07, self.most * 2, 2)))
                 P.append(p); N.append(n); K.append(np.full(len(p), ID[mat]))
         if not P:
             return np.zeros((0, 3, 3)), np.zeros((0, 3, 3)), np.zeros(0, int)

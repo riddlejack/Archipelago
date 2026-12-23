@@ -230,7 +230,7 @@ class Skin:
             v, t = np.asarray(q.vert_properties, float)[:, :3], np.asarray(q.tri_verts)
             v, n = self._dressed(v, level)
         else:
-            u, t = thin(v, n, t, tris, .1 if tris > 800 else .05)
+            u, t = thin(v, n, t, tris, .2 if tris > 800 else .05)
             v, n = v[u], n[u]
         self.cache[key] = v, n, np.asarray(t, np.uint32)
         return self.cache[key]
