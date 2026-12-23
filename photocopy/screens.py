@@ -9,6 +9,7 @@ draws them, with pictures of its own. Nobody's trade mark is among them.
 from __future__ import annotations
 
 import math
+from dataclasses import replace
 
 import numpy as np
 import shapely
@@ -72,6 +73,7 @@ def hang(w, jobs, year: int | None = None) -> list[list[float]]:
     for name, cx, cz, reach, share, blades, high in here:
         mid = np.array([cx, cz])
         for k, j in enumerate(near):
+            before = len(made)
             if (j.min_height or 0) > 3 or j.height < 7 or j.tags.get("what") in ("church", "chapel", "statue") or j.poly.distance(shapely.Point(cx, cz)) > reach:
                 continue
             for i, (a, d, l) in enumerate(_fronts(j.poly)):
@@ -127,6 +129,8 @@ def hang(w, jobs, year: int | None = None) -> list[list[float]]:
                     at = a + d * (rng.uniform(.0, .06) if rng.random() < .5 else rng.uniform(.94, 1)) * l + n * (.35 + W / 2)  # at an end of the front, clear of the boards
                     if H > 1.8:
                         made.append([far, *map(float, (at[0], y + H / 2, at[1], n[0], n[1], W, H)), BLADE, LIT, int(rng.integers(0, 9999))])
+            if len(made) > before:  # nothing stands out through its boards
+                j.family = replace(j.family, balconies=0.0, loggia=(), gallery=0.0, escape=0.0)
     made.sort(key=lambda q: q[0])
     out = [q[1:] for q in made[:MOST]]
     if out:

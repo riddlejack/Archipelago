@@ -16,7 +16,7 @@ import shapely
 import shapely.ops
 
 from . import facades as fa
-from . import arches, drywall, embank, gates, quays, stairs, surface
+from . import arches, drywall, embank, gates, paifang, quays, stairs, surface
 
 
 @dataclass
@@ -233,6 +233,8 @@ def know(w, raw) -> dict[int, dict]:
             k = None  # that high, that small, or in that new a country, and it is more likely an ordinary building of its time and place
         if arches.known(p, A, h):
             k = "triumphal arch"
+        if paifang.known(p, A, h):
+            k = "paifang"
         if k:
             out[i] = dict(what=k)
     from . import forecourt
@@ -317,6 +319,7 @@ def things(w, raw) -> list[Thing]:
         if shape.area < 0.5:
             shape = c.buffer(r, quad_segs=3)
         out.append(Thing(what, shape, props))
+    out += [Thing("paifang", shape, props) for shape, props in paifang.find(w, raw)]
     out += [Thing("torii", shape, props) for shape, props in gates.find(w, raw)]
     out += [Thing("steps", shape, props) for shape, props in stairs.things(w)]
     out += [Thing("sea wall", shape, {**props, "sea": -w.origin_elevation}) for shape, props in quays.things(w)]
@@ -420,6 +423,7 @@ def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", l
          "cooling tower": replace(F, walls=("#c2bfb7",), skin=fa.CONCRETE, trim=("#c2bfb7",)), "stadium": replace(fa.FAMILIES["shed"], walls=("#c9c6bd", "#d9d6cc"), skin=fa.CONCRETE, trim=("#dadcda",)),
          "torii": replace(F, walls=("#b5402a", "#bb4a2e"), skin=fa.STUCCO, trim=("#e9e4d6",)) if p.get("red") else replace(F, walls=("#a5a298", "#98958c", "#b0aca0"), skin=fa.STUCCO, trim=("#ddd6c2",)) if seed % 5 < 3 else
          replace(F, walls=("#7a6249", "#8a735a"), skin=fa.STUCCO, trim=("#ddd6c2",)),
+         "paifang": replace(F, walls=("#a62a1e", "#9c2a20", "#b03324"), skin=fa.STUCCO, trim=("#cfcac0", "#c4bfb4"), accent=("#1f6f78", "#22607a", "#2a7a5e"), roof=("#2c7a55", "#2f8060", "#c08a2c") if seed % 3 else ("#c08a2c",), roof_skin=fa.TILE),
          "statue": replace(F, trim=("#cfc6b2", "#d8d0be") if where in ("italy", "iberia", "france", "greece") else ("#5f7a6a", "#4a5a50", "#b9b2a2")), "fountain": replace(F, trim=("#cdc4b2", "#bdb5a5", "#d8d0be")), "observation": replace(F, skin=fa.CONCRETE)}.get(what)
     if f is None:  # bell towers, minarets, town walls, castle towers
         kin = "church" if what in ("bell tower", "wayside") else "mosque" if what == "minaret" else "castle"
@@ -505,6 +509,8 @@ def build(j, M, rng):
         return forecourt.filling_station(j, M, l, rng)
     if l.what == "triumphal arch":
         return arches.raise_arch(j, M, l, rng)
+    if l.what == "paifang":
+        return paifang.raise_gate(j, M, l, rng)
     if l.what == "torii":
         return gates.raise_torii(j, M, l, rng)
     if l.what == "steps":
