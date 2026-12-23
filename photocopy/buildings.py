@@ -1204,6 +1204,8 @@ def raise_all(w, log) -> None:
     if before:
         w.note("houses before the towers", "invented", "", f"{len(before)} old houses on the lots of what was built after the photo, as high as the row they stand in")
     for p, poly, near in _apart(w, *skyline.sort(w, found, landmarks.know(w, found))):
+        if said.get(p["id"], {}).get("gone"):  # one of the houses that a long outline was taken for
+            continue
         poly = things.cut(w, poly)
         poly = shapely.make_valid(poly.simplify(0.06 if p.get("what") else 0.25 if near else 0.8))
         if poly.geom_type != "Polygon":
