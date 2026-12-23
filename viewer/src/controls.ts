@@ -10,7 +10,7 @@ const EYE = 1.65;
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
-interface Flight { t: number; s: number; from: THREE.Vector3; to: THREE.Vector3; qa: THREE.Quaternion; qb: THREE.Quaternion; fa: number; fb: number; oa: [number, number]; ob: [number, number]; lift: number; done: () => void; mode: Mode }
+interface Flight { t: number; s: number; from: THREE.Vector3; to: THREE.Vector3; qa: THREE.Quaternion; qb: THREE.Quaternion; fa: number; fb: number; oa: [number, number]; ob: [number, number]; lift: number; /** from and to, yaw and pitch, where the horizon is level at both ends: it then stays so on the way */ level: [number, number, number, number] | null; done: () => void; mode: Mode }
 
 export class Rig {
   mode: Mode = 'stand';
@@ -106,11 +106,12 @@ export class Rig {
     this.walkTo = null;
     const to = new THREE.Vector3(...p.position), d = this.pos.distanceTo(to);
     const q = (yaw: number, pitch: number, roll: number) => new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch * D, -yaw * D, -roll * D, 'YXZ'));
+    const level: Flight['level'] = Math.abs(this.roll) + Math.abs(p.roll) < 0.05 ? [this.yaw, this.yaw + ((((p.yaw - this.yaw) % 360) + 540) % 360) - 180, this.pitch, p.pitch] : null;
     this.setMode('stand');
     return new Promise((done) => {
       this.flight = {
         t: 0, s: this.still ? 0.01 : seconds ?? clamp(1.1 + Math.log2(1 + d / 12) * 0.62, 1.1, 6), from: this.pos.clone(), to, qa: this.camera.quaternion.clone(), qb: q(p.yaw, p.pitch, p.roll),
-        fa: this.fov, fb: p.vfov, oa: this.off, ob: p.slide ?? [0, 0], lift: d < 25 ? 0 : Math.min(d * 0.22, 900), done, mode,
+        fa: this.fov, fb: p.vfov, oa: this.off, ob: p.slide ?? [0, 0], lift: d < 25 ? 0 : Math.min(d * 0.22, 900), level, done, mode,
       };
     });
   }
@@ -216,7 +217,8 @@ export class Rig {
       this.pos.y += Math.sin(Math.PI * k) * f.lift;
       if (k > 0.001 && k < 0.999) this.pos.y = Math.max(this.pos.y, this.land.height(this.pos.x, this.pos.z) + 1.4);
       this.camera.position.copy(this.pos);
-      this.camera.quaternion.slerpQuaternions(f.qa, f.qb, ease(clamp(f.t * 1.15 - 0.05, 0, 1)));
+      const t = ease(clamp(f.t * 1.15 - 0.05, 0, 1)), l = f.level;
+      if (l) this.camera.rotation.set((l[2] + (l[3] - l[2]) * t) * D, -(l[0] + (l[1] - l[0]) * t) * D, 0, 'YXZ'); else this.camera.quaternion.slerpQuaternions(f.qa, f.qb, t);
       this.fov = f.fa + (f.fb - f.fa) * k;
       this.off = [f.oa[0] + (f.ob[0] - f.oa[0]) * k, f.oa[1] + (f.ob[1] - f.oa[1]) * k];
       this.camera.fov = this.fov;

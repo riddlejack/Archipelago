@@ -2,7 +2,7 @@
 // it with a world that is lying about (site/tools/serve.mjs --stub FOLDER).
 import { DATA } from './places';
 
-export interface Step { part: 'heights' | 'map' | 'colour' | 'ground' | 'houses' | 'roads' | 'trees' | 'water'; done: number; say?: string }
+export interface Step { part: 'heights' | 'map' | 'colour' | 'ground' | 'houses' | 'roads' | 'trees' | 'water'; done: number; say?: string; /** what the place is called */ name?: string }
 export interface Ask { data: string; name?: string; onStep?: (s: Step) => void; signal?: AbortSignal }
 type Draft = (lat: number, lon: number, o: Ask) => Promise<Record<string, string>>;
 

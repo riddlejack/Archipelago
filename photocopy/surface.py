@@ -12,7 +12,7 @@ import shapely
 from scipy import ndimage
 
 from . import geo
-from .raster import Grid
+from .raster import Grid, closed
 
 # the viewer's material table (viewer/src/ground.ts) keeps the same order
 SOIL, GRASS, FOREST, ASPHALT, PAVING, SAND, ROCK, GRAVEL, FIELD, SNOW, SCRUB, BED, COBBLE, PITCH, ROOFTOP, DECK = range(16)
@@ -742,7 +742,7 @@ def terraces(h: np.ndarray, cell: float, sat: np.ndarray | None = None) -> tuple
         land &= share(many) > .5 * share(rise & land)
     if sat is not None:  # sea rocks come in steps as well, and nothing grows on them
         land &= greenness(sat, cell) > .1
-    return rise & land, ndimage.binary_closing(land, iterations=max(1, int(4 / cell)))
+    return rise & land, closed(land, max(1, int(4 / cell)))
 
 
 def brow(h: np.ndarray, face: np.ndarray, cell: float, sat: np.ndarray | None = None) -> np.ndarray:

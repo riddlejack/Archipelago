@@ -157,7 +157,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font: 13px/1.5 ui-monospac
 .said[data-on] { opacity: 1; }
 
 /* a photo that was laid on the glass, beside its copy */
-.original { position: absolute; left: 14px; bottom: 14px; pointer-events: auto; border: 6px solid #fff; width: min(230px, 34vw); transition: width .25s cubic-bezier(.2,.8,.2,1); cursor: zoom-in; }
+.original { position: absolute; left: 14px; top: 85px; pointer-events: auto; border: 6px solid #fff; width: min(230px, 34vw); transition: width .25s cubic-bezier(.2,.8,.2,1); cursor: zoom-in; }
 .original[data-large] { width: min(62vw, 1100px); cursor: zoom-out; }
 .original img { display: block; width: 100%; max-height: 78dvh; object-fit: contain; background: #fff; }
 body:not([data-at="there"]) .original, body[data-bare] .original, body[data-better] .original { display: none; }
@@ -228,7 +228,7 @@ dialog::backdrop { background: #131313a6; }
   .panel { top: auto; left: 0; width: auto; height: 56dvh; padding: 20px 20px 26px; transform: translateY(100%); border-top: 2px solid var(--ink); }
   body[data-better] > iframe { transform: translateY(-24dvh); }
   .panel h2, .about h2 { font-size: 28px; }
-  .original { bottom: 118px; left: 8px; border-width: 4px; width: 108px; }
+  .original { top: 74px; left: 8px; border-width: 4px; width: 108px; }
   .original[data-large] { width: calc(100vw - 16px); }
   dialog { padding: 24px 20px 28px; }
 }
