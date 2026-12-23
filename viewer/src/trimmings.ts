@@ -350,7 +350,7 @@ export class Trimmings {
       // letters that stand off the board throw a shadow on it, and their edges catch the light
       const drop = clamp(deep(uvOf(s.add(vec2(-0.012, 0.022)))).div(w.add(3)).add(0.5), 0, 1).mul(over).mul(raised).mul(near);
       col.mulAssign(oneMinus(drop.mul(0.55)));
-      const g = vec2(deep(uvOf(s.add(vec2(0.006, 0)))).sub(d), deep(uvOf(s.add(vec2(0, 0.006)))).sub(d)), rimmed = raised.mul(ink1).mul(near).mul(smoothstep(5, 1, d));
+      const g = vec2(deep(uvOf(s.add(vec2(0.006, 0)))).sub(d), deep(uvOf(s.add(vec2(0, 0.006)))).sub(d)), rimmed = raised.mul(ink1).mul(near).mul(smoothstep(2.0, 0.7, d)); // cut letters are flat, with a narrow worn edge
       n.assign(normalize(n.sub(T.mul(g.x.mul(0.35).mul(rimmed))).sub(vec3(0, 1, 0).mul(g.y.mul(0.35).mul(rimmed)))));
       // a neon tube runs down the middle of each stroke, or as near as it can
       const tube = clamp(float(1.5).sub(abs(d.sub(2.6))).div(w).add(0.5), 0, 1).mul(over), mist = smoothstep(-REACH, 2, d).mul(over);
