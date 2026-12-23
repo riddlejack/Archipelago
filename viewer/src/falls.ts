@@ -17,9 +17,9 @@ type N = any;
 
 /** How much light a fresh fall or its spray throws back of what reaches it: nothing on Earth but snow is whiter, but its clumps stand in each other's
  *  shade: measured on photos of Skógafoss, a fall comes out at some seven tenths of the white it stands under. */
-const WHITE = 0.68;
+const WHITE = 0.62;
 /** and how much more reaches it than would a wall there, from its own spray */
-const ALL = 1.75;
+const ALL = 1.5;
 /** sheets one behind another */
 const SHEETS = 2;
 /** metres out from the rock at which the light on it is asked for */
@@ -111,7 +111,7 @@ export class Falls {
       // (the map of shade is coarse, and takes the foot of a wall for the inside of the hill: ask well out from it)
       const sunny = sky.shade ? sky.shade.at(P.add(normalize(vec3(N0.x, 0, N0.z)).mul(OUT))) : float(1), nl = dot(n, sky.sunDir).toVar(), back = clamp(dot(N0, sky.sunDir).negate(), 0, 1);
       // light goes in and is thrown about: the lit side is soft, thin water glows from behind, and hollows between clumps are dim
-      const hollow = mix(mix(float(0.30), float(0.50), share), float(1.16), smoothstep(0.16, 0.74, a.x.mul(0.38).add(mix(b.x, d.x, close.mul(0.35)).mul(0.40)).add(c.x.mul(0.22)).mul(share.mul(0.3).add(0.8)))).toVar();
+      const hollow = mix(mix(float(0.24), float(0.40), share), float(1.20), smoothstep(0.16, 0.74, a.x.mul(0.38).add(mix(b.x, d.x, close.mul(0.35)).mul(0.40)).add(c.x.mul(0.22)).mul(share.mul(0.3).add(0.8)))).toVar();
       const sun = sky.key.mul(sunny).mul(max(nl.mul(0.78).add(0.22), 0).add(back.mul(oneMinus(rope).mul(0.5).add(0.12)))).mul(smoothstep(-0.02, 0.06, sky.sunDir.y));
       const white = sun.div(Math.PI).add(this.round(n.y).mul(ALL)).mul(hollow).mul(WHITE).toVar();
       // whole water at the brink is dark and green, and shows the sky
@@ -136,7 +136,7 @@ export class Falls {
     g.setAttribute('at', new THREE.InstancedBufferAttribute(at, 4));
     g.setAttribute('how', new THREE.InstancedBufferAttribute(how, 4));
     g.instanceCount = n;
-    const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, depthTest: false, side: THREE.BackSide }), sky = this.sky;
+    const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, depthTest: false, side: THREE.FrontSide /* `place` below mirrors the box, so these are its far sides, which are there also for who stands in the cloud */ }), sky = this.sky;
     const A = varying(attribute('at', 'vec4')) as N, B = varying(attribute('how', 'vec4')) as N, bubbles = bubbleTexture();
     // the box: x along the lip, y up, z out from the rock, in metres from the foot
     const half = (a: N, b: N) => vec3(b.z.add(a.w.mul(0.75)), a.w.mul(0.52), a.w.mul(0.72)), middle = (a: N) => vec3(0, a.w.mul(0.27), a.w.mul(0.52));
