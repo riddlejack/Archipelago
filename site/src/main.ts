@@ -206,6 +206,7 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot): Prom
     await places.ready;
     me.world = places.world(spot);
     me.work = places.work(spot);
+    if (me.work && !spot.name) { spot.name = plain(me.work.name); goingName.textContent = spot.name; goingName.removeAttribute('data-spot'); }
     const files = me.world ? me.world.path : await making(me);
     if (gone()) return;
     along_(0.72);
@@ -344,7 +345,7 @@ function dress(f: HTMLIFrameElement): void {
 body{font-family:Franklin,"Helvetica Neue",Arial,sans-serif;font-weight:450}
 header,.was{display:none}[data-k="link"],[data-k="ride"],[data-k="receipt"],[data-k="shutter"]{display:none!important}
 .dock,.sheet,.toast{background:#f4f4f2;color:#131313;backdrop-filter:none;border:0;border-radius:0}
-.dock{padding:0;gap:0;align-items:stretch}.strip{gap:0;padding:0 6px}.day{padding:0 14px;border-left:1px solid #c9c9c5}.tools{gap:0;border-left:1px solid #c9c9c5}
+.dock{padding:0;gap:0;align-items:stretch}.strip{gap:0;padding:0}.day{padding:0 14px;border-left:1px solid #c9c9c5}.tools{gap:0;border-left:1px solid #c9c9c5}
 .day output{font-weight:650;font-size:15px}.day input{accent-color:#131313}.day input:focus-visible{accent-color:#087a3c}
 .pass,.spot,.tools button{border-radius:0;opacity:1}.tools button{width:44px;height:50px}.spot{height:50px}.pass{align-self:center}
 .tools button[aria-pressed="false"]{opacity:1}.tools button[aria-pressed="true"],.pass[aria-pressed="true"],.spot[data-on]{background:#131313;color:#f4f4f2}
@@ -356,6 +357,7 @@ header,.was{display:none}[data-k="link"],[data-k="ride"],[data-k="receipt"],[dat
 @media(hover:hover){.tools button:hover,.pass:hover,.spot:hover{background:#131313;color:#f4f4f2}}
 @media(max-width:860px){.dash{top:76px}.dock{flex-flow:row;justify-content:flex-start;width:calc(100vw - 16px);max-width:none;bottom:8px;overflow-x:auto;scrollbar-width:none}.dock>*{flex:none}.day{order:-1;border:0;width:auto}.day input{width:104px}.strip{border-left:1px solid #c9c9c5}.hint,.toast{bottom:78px}}
 @media(max-width:760px){.story{left:8px;right:8px;top:74px;width:auto}.dock{bottom:58px}.hint,.toast{bottom:128px}}
+.name,.name.spot{color:#131313;background:#f4f4f2;padding:1px 7px 3px;text-shadow:none;font-size:13px;font-weight:650}.name::after{border-color:#f4f4f2}
 .marks{mask-image:linear-gradient(#0000 76px,#000 104px)}
 [data-side] .dock,[data-side] .hint,[data-side] .toast{left:calc(50% - 215px)}[data-side] .strip{display:none}[data-side] .day{border:0}
 @media(max-width:1000px){[data-side] .dock,[data-side] .hint{visibility:hidden}}`;

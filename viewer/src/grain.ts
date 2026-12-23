@@ -101,8 +101,8 @@ export class Grain {
   private along(T: N, B: N): { T: N; B: N } {
     if (!this.lie || this.turns) return { T, B };
     const b = vec3(...this.lie), q = vec2(dot(b, T), dot(b, B)).toVar(), u = q.div(max(length(q), 0.02)).toVar();
-    // (a plane that is itself a bed shows none)
-    u.assign(normalize(mix(vec2(0, 1), u, smoothstep(0.05, 0.25, length(q)))));
+    // (a plane that is itself a bed shows none; one that is nearly so still has them the way they lie, or level stripes would cross a bare slab)
+    u.assign(normalize(mix(vec2(0, 1), u, smoothstep(0.02, 0.08, length(q)))));
     return { T: T.mul(u.y).sub(B.mul(u.x)).toVar(), B: T.mul(u.x).add(B.mul(u.y)).toVar() };
   }
 
