@@ -32,11 +32,15 @@ def stand(w) -> None:
     if not houses:
         return
     houses = np.array(list(houses.values()), object)
-    tree, wet = shapely.STRtree(houses), np.zeros(len(houses))
+    tree, wet, sea = shapely.STRtree(houses), np.zeros(len(houses)), -w.origin_elevation
     for q in {id(f.geom): f.geom for r in waters for f in waters[r]}.values():
         shapely.prepare(q)
-        for k in tree.query(q, "intersects"):
+        for k in tree.query(q, "dwithin", 25):
             wet[k] = max(wet[k], houses[k].intersection(shapely.make_valid(shapely.clip_by_rect(q, *houses[k].bounds))).area / houses[k].area)
+            if wet[k] <= .03 and houses[k].distance(q) < 25:  # beside it, but on ground the tide would stand on: the survey has the mud under it
+                x, z = np.array(houses[k].segmentize(6).exterior.coords if houses[k].geom_type == "Polygon" else houses[k].convex_hull.exterior.coords).T
+                y = np.percentile(w.height(x, z), 25)
+                wet[k] = 1. if sea - 3 < y < sea + .8 else wet[k]
     decks = [q.buffer(2.4, join_style="mitre") for q in houses[wet > .03]]
     if not decks:
         return
@@ -54,7 +58,6 @@ def stand(w) -> None:
             ring = ndimage.binary_dilation(m, iterations=q) & ~m & ~water_[box] & (lab[box] == 0)
             low = float(np.percentile(h[box][water_[box]], 20)) if water_[box].any() else -1e9
             lie = float(np.percentile(h[box][ring], 60)) if ring.sum() > 4 else low + TOP + 1
-            sea = -w.origin_elevation
             up = sea + TOP if ring.sum() > 4 and float(np.percentile(h[box][ring], 80)) > sea else -1e9  # (a survey with a sea bed in it has no water level; behind a dyke land lies lower)
             h[box] = np.where(m, np.maximum(h[box], max(lie, low + TOP, up)), h[box])
     for r in ("near", "mid"):
@@ -62,7 +65,7 @@ def stand(w) -> None:
             if f.geom.intersects(deck):
                 f.geom = f.geom.difference(deck)
         w.data[r]["water"] = [f for f in w.data[r].get("water", []) if not f.geom.is_empty]
-    w.note("ground under houses by the water", "inferred", "", f"{len(decks)} big houses whose outlines run out over the water stand on made ground with a quay round it")
+    w.note("ground under houses by the water", "inferred", "", f"{len(decks)} big houses that the map or the survey has in the water stand on made ground with a quay round it")
 
 
 def lay(w) -> None:

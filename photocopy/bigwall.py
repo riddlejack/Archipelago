@@ -204,6 +204,9 @@ def _down(w, one: dict) -> None:
     small = full[:H * f, :W * f].reshape(H, f, W, f).mean((1, 3)) > .5
     k = 14  # forty metres
     other, theirs = _others(w, one, f)
+    if other.any():  # it is known by the metre at best: what is finer in it is only how it was asked
+        near = cv2.GaussianBlur(other.astype(np.float32), (0, 0), 2.2)
+        theirs[..., 0] = np.where(other, cv2.GaussianBlur(np.where(other, theirs[..., 0], 0).astype(np.float32), (0, 0), 2.2) / np.maximum(near, 1e-3), theirs[..., 0])
     pad = np.pad(small | other, 2 * k)
     round_ = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * k + 1, 2 * k + 1))
     shut = cv2.morphologyEx(pad.astype(np.uint8), cv2.MORPH_CLOSE, round_)[2 * k:-2 * k, 2 * k:-2 * k] > 0
@@ -238,7 +241,7 @@ def _down(w, one: dict) -> None:
 
     def on(a: np.ndarray, b: np.ndarray, over: float = 3) -> np.ndarray:
         both = np.where(sure, a, 0).astype(np.float32)
-        both[:H * f, :W * f][know[:H * f, :W * f]] = cv2.resize(b, (W * f, H * f), interpolation=cv2.INTER_LINEAR)[know[:H * f, :W * f]]
+        both[:H * f, :W * f][know[:H * f, :W * f]] = cv2.resize(b, (W * f, H * f), interpolation=cv2.INTER_CUBIC)[know[:H * f, :W * f]]
         broad = _through(both, sure | know, max(1, round(2.5 / c)))
         fine = np.where(sure, a - broad, 0)[mi, mj]
         there, fine = np.where(sure, a, a[i, j]), fine * (some * ok)
@@ -303,8 +306,14 @@ def hang(w) -> np.ndarray | None:
     for one in w.data.get("bigwalls") or []:
         c = one["cell"]
         big = ndimage.binary_opening(one["plant"] & one["full"], iterations=max(1, int(.6 / c)))
-        lab, n = ndimage.label(big)
-        if not n:
+        # leaves round a hole in the scan are the edge of a tree that stands before the wall, and hid it
+        f = max(1, round(1 / c))
+        hole, n = ndimage.label(~one["full"][::f, ::f])
+        wide = np.bincount(hole.ravel(), minlength=n + 1) * (f * c) ** 2 > 12
+        wide[0] = False
+        off = ndimage.distance_transform_edt(~np.pad(wide[hole], 1, constant_values=True))[1:-1, 1:-1] * f * c
+        big &= cv2.resize(off.astype(np.float32), big.shape[1::-1], interpolation=cv2.INTER_LINEAR) > 6
+        if not big.any():
             continue
         rng = np.random.default_rng(17)
         i, j = np.nonzero(big)
