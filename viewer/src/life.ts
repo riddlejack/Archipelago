@@ -136,6 +136,14 @@ class Site {
     return small;
   }
 
+  /** Whether gravel here is a stony place, and not a lane, which has other ground close by on both sides. */
+  private stony(x: number, z: number): boolean {
+    if (this.ground.bar(x, z)) return true;
+    let n = 0;
+    for (let a = 0; a < 8; a++) if (this.ground.classAt(x + Math.cos(a * 0.7854) * 6, z + Math.sin(a * 0.7854) * 6) === GRAVEL) n++;
+    return n > 4;
+  }
+
   /** Whether an animal that keeps to `on` could stand here. */
   suits(on: string, x: number, z: number, r = 0): boolean {
     const g = this.ground, c = g.classAt(x, z);
@@ -149,7 +157,7 @@ class Site {
     if (this.wet(x, z) || w < 1.2 || g.height(x, z) < this.sea + 4) return false; // above the beach
     if (on === 'paving') return (c === PAVING || c === COBBLE) && s < 0.2;
     if (on === 'crag') return c !== ASPHALT && c !== PAVING && s > 0.12 && s < 1.05;
-    if (on === 'rock') return (c === ROCK || c === GRAVEL || c === SCRUB || c === GRASS) && s < 0.7;
+    if (on === 'rock') return (c === ROCK || c === SCRUB || c === GRASS || (c === GRAVEL && this.stony(x, z))) && s < 0.7;
     const green = c === GRASS || c === MOWN || c === FIELD || (on !== 'pasture' && c === SCRUB) || (on === 'bare' && (c === SOIL || c === SAND || c === GRAVEL));
     if (!green || s > 0.36) return false;
     // a beast keeps off the road and away from walls
