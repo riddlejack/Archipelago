@@ -238,3 +238,13 @@ def test_a_world_says_what_grows_in_it(world, bundle):
     doc = json.loads((bundle / "world.json").read_text())
     assert doc["flora"]["shrubs"] == names["shrubs"] and "flora" not in doc["plants"]
     assert ecoregions.CREDIT[0] in [c["name"] for c in doc["credits"]]
+
+
+def test_no_trunk_stands_in_the_road():
+    import shapely
+    road = shapely.LineString([(-50, 0), (50, 0)])
+    T = np.array([[0, 2.9, 18, 5], [10, -.5, 18, 5], [20, 6, 18, 5], [30, 2.9, 18, 9]], np.float32)
+    P = trees.off_road(T, np.array([True, True, True, False]), [(road, 4.1)])
+    assert abs(P[0, 1] - 4.15) < 1e-3 and P[0, 3] == 5
+    assert P[1, 3] == 0
+    assert (P[2:] == T[2:]).all()

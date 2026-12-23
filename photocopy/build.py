@@ -893,6 +893,9 @@ def _trees(w: World):
     keep = free | (np.arange(len(P)) < len(T)) | ~g0.contains(P[:, 0], P[:, 1])
     P, i = P[keep], i[keep]
     P = trees.elbow_room(P, T[i, 4].astype(int), T[i, 5] == 0)
+    P = trees.off_road(P, T[i, 5] == 0, [(q, surface.width_of(f) / 2 + (1.1 if f.props.get("country") else .35)) for f in w.data["near"].get("segment", [])
+                                         if f.props.get("subtype") == "road" and f.props.get("class") in surface.CARRIAGE and not surface.raised(f)
+                                         for q in getattr(f.geom, "geoms", [f.geom]) if q.length > 2])
     P, i = P[P[:, 3] > 0], i[P[:, 3] > 0]
     lift = w.height(P[:, 0], P[:, 1]) - w.height(T[i, 0], T[i, 1])
     w.data["trees"] = np.column_stack([P[:, 0], y[i] + lift, P[:, 1:], T[i, 4], col[i], T[i, 5], snow[i], cast[i]]).astype(np.float32)
