@@ -85,13 +85,12 @@ def read_words(text: str) -> dict[str, float]:
     return {k: round(v / total, 3) for k, v in raw.items()}
 
 
-def weathered(kinds: dict[str, float], wet: float) -> dict[str, float]:
-    """Rain eats limestone into bare grey karst. Where it seldom falls the same stone keeps its beds and the brown skin of a desert.
-    `wet` is the share of days with rain."""
-    keeps = float(np.interp(wet, [.08, .2], [.2, 1]))
-    if keeps == 1 or "karst" not in kinds:
-        return kinds
-    return kinds | dict(karst=kinds["karst"] * keeps, limestone=kinds.get("limestone", 0) + kinds["karst"] * (1 - keeps))
+def read_class(name: str, wet: float) -> dict[str, float]:
+    """What a class of the world's map is made of. The soft, pitted limestone of seashores and marl country doesn't stand up in a desert's walls:
+    there it is mostly the hard jointed kind, which the library calls karst whatever the climate. `wet` is the share of days with rain."""
+    if name == "carbonate" and wet < .2:
+        return dict(karst=.8, limestone=.2)
+    return READS[name]
 
 
 def at(lat: float, lon: float, wet: float = 1) -> dict:
@@ -99,7 +98,7 @@ def at(lat: float, lon: float, wet: float = 1) -> dict:
     c = classes(lat, lon)
     kinds: dict[str, float] = {}
     for k, a in c.items():
-        for stone, b in READS[k].items():
+        for stone, b in read_class(k, wet).items():
             kinds[stone] = kinds.get(stone, 0) + a * b
     if 49 < lat < 51.6 and -2 < lon < 2.6 and "karst" in kinds:  # the one great country of chalk cliffs, both sides of the Channel
         kinds["chalk"] = kinds.pop("karst") + kinds.pop("limestone", 0)
@@ -113,5 +112,4 @@ def at(lat: float, lon: float, wet: float = 1) -> dict:
             kinds = {k: .85 * words.get(k, 0) + .15 * kinds.get(k, 0) for k in {*words, *kinds}}
             sure = .85 * max(words.values()) + .1
             break
-    kinds = weathered(kinds, wet)
     return dict(kinds=dict(sorted(((k, round(v, 3)) for k, v in kinds.items() if v > .01), key=lambda t: -t[1])), sure=round(sure, 2), classes=c, formations=fine)
