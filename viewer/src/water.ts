@@ -614,7 +614,7 @@ out.assign(vec3(e.at, 1));
         const flow = here.xy.sub(0.502).mul(255 / 31).mul(K.runs).toVar(), v = length(flow).toVar(), felt = here.a.mul(4).min(1).mul(K.runs).toVar(), rapid = here.a.sub(0.25).max(0).div(0.75).mul(K.runs).toVar(); // how much its bed shows in it, and how white it is of itself
         const pound = float(0).toVar();
         for (const f of this.feet) If(abs(P.y.sub(f.at[1])).lessThan(3), () => {
-          const off = P.xz.sub(vec2(f.at[0], f.at[2])).toVar(), r = length(off).max(0.1).toVar(), s = exp(max(r.sub(f.wide * 0.4), 0).div(-(6 + 0.45 * f.high))).toVar();
+          const off = P.xz.sub(vec2(f.at[0], f.at[2])).toVar(), r = length(off).max(0.1).toVar(), s = exp(max(r.sub(f.wide * 0.4), 0).div(-(6 + Math.min(0.45 * f.high, 30)))).toVar();
           flow.addAssign(off.div(r).mul(s.mul(0.8 + 0.3 * Math.sqrt(f.high)))); // (thrown out by it as far as it digs)
           pound.assign(max(pound, s.mul(f.hard)));
         });
@@ -656,7 +656,7 @@ out.assign(vec3(e.at, 1));
           // foam that is thrown out is torn to strings, fewer the farther they have come; and where all is white, down a chute or under a fall, it is heaped and holed
           If(pound.greaterThan(0.04).or(rapid.greaterThan(0.2)), () => {
             const torn = (f: N, o: number) => { const q = P.xz.sub(flow.mul(f.sub(0.5)).mul(T)).add(slope.mul(1.2)).add(o), at = (size: number) => texture(this.lace, q.div(size)).grad(gx.div(size), gy.div(size)).g; return at(6.3).mul(0.62).add(at(1.9).mul(0.42)); };
-            const net = torn(f0, 0).mul(oneMinus(k0)).add(torn(f1, 3.1).mul(k0)).add(boil.sub(0.5).mul(0.4)).toVar(), w = pound.mul(pound).mul(0.9).min(1), cut = oneMinus(w);
+            const net = torn(f0, 0).mul(oneMinus(k0)).add(torn(f1, 3.1).mul(k0)).add(boil.sub(0.5).mul(0.4)).toVar(), w = pound.mul(pound).mul(0.78).min(1), cut = oneMinus(w);
             white.assign(max(white, mix(smoothstep(cut.sub(0.1), cut.add(0.2), net), w.mul(w), smoothstep(0.6, 3, wide1)).mul(0.92)));
             milk.assign(max(milk, pound.mul(pound).mul(0.8)));
             const all = max(w, smoothstep(0.2, 0.7, rapid)).toVar(), heap = mix(smoothstep(0.34, 0.66, net), float(0.6), smoothstep(1, 5, wide1)).toVar();

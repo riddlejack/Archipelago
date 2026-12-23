@@ -123,7 +123,7 @@ for (const k of ['dragenter', 'dragover', 'dragleave', 'drop'] as const) addEven
 function mine(): void {
   if (!navigator.geolocation) return say('This browser can\u2019t tell where you are. Type your street instead.');
   say('Asking your browser where you are');
-  navigator.geolocation.getCurrentPosition((p) => go({ name: '', lat: p.coords.latitude, lon: p.coords.longitude }), () => say('Your browser wouldn\u2019t say where you are. Type your street instead.'), { timeout: 12000, maximumAge: 600000 });
+  navigator.geolocation.getCurrentPosition((p) => go({ name: '', lat: p.coords.latitude, lon: p.coords.longitude }, '', undefined, 'now'), () => say('Your browser wouldn\u2019t say where you are. Type your street instead.'), { timeout: 12000, maximumAge: 600000 });
 }
 
 // ---------------------------------------------------------------- addresses
@@ -198,7 +198,7 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
   far = 0; bar.style.transform = 'scaleX(0)';
   goingName.textContent = spot.name || `${Math.abs(spot.lat).toFixed(4)}° ${spot.lat < 0 ? 'S' : 'N'}, ${Math.abs(spot.lon).toFixed(4)}° ${spot.lon < 0 ? 'W' : 'E'}`;
   goingName.toggleAttribute('data-spot', !spot.name);
-  goingWhere.textContent = [where, when && when !== 'now' ? written(when) : ''].filter(Boolean).join(', ');
+  goingWhere.textContent = [where, when ? written(when) : ''].filter(Boolean).join(', ');
   document.title = `${goingName.textContent} · Photocopy`;
   be('going');
   (document.activeElement as HTMLElement | null)?.blur?.();
@@ -375,6 +375,8 @@ header,.was{display:none}[data-k="link"],[data-k="ride"],[data-k="receipt"],[dat
 [data-side] .dock,[data-side] .hint,[data-side] .toast{left:calc(50% - 215px)}[data-side] .strip{display:none}[data-side] .day{border:0}
 @media(max-width:1000px){[data-side] .dock,[data-side] .hint{visibility:hidden}}`;
   d.head.append(s);
+  const sky = d.querySelector('.sky');
+  if (sky) new MutationObserver(() => { if (document.body.dataset.at === 'there') title(); }).observe(sky, { childList: true, characterData: true, subtree: true });
   d.addEventListener('keydown', (e) => { if (e.key === 'Escape' && better.open) better.show(false); if (e.key === 'h' || e.key === 'H') setTimeout(() => document.body.toggleAttribute('data-bare', !d.body.hasAttribute('data-ui'))); });
 }
 
@@ -385,12 +387,19 @@ function title(): void {
   name.textContent = called() || n.where || goingName.textContent;
   document.title = `${name.textContent} · Photocopy`;
   // a draft that has corrections near it has them laid on only once it is rebuilt: who made them is said of finished worlds
-  status.replaceChildren(...(n.world ? [by.length ? `Made better by ${by.join(', ')}` : 'Built in full'] : ['Rough copy', el('span', { class: 'wide' }, ', made just now in your browser')]));
+  const day = app && stage.shown ? weather(app, stage.shown.contentDocument) : '';
+  status.replaceChildren(...(n.world ? [by.length ? `Made better by ${by.join(', ')}` : 'Built in full'] : day ? ['Rough copy'] : ['Rough copy', el('span', { class: 'wide' }, ', made just now in your browser')]), day);
   if (n.world && n.work) {
     const id = n.work.id;
     void pairs(id).then((p) => { if (p.length && now === n) status.append(' ', el('button', { type: 'button', class: 'word', onclick: () => compare(name.textContent ?? '', by, p) }, 'Before and after')); });
   }
   if (!status.querySelector('.credit')) status.append(' ', el('button', { type: 'button', class: 'word credit', onclick: () => about(app?.doc ?? null) }, 'Credits'));
+}
+
+/** ". Heavy snow, 27 °F on February 7, 1978", as the viewer's own card has it, while it shows the weather of a day. */
+function weather(a: App, d: Document | null): string {
+  const sky = d?.querySelector('.sky b')?.textContent, t = a.now?.ms;
+  return a.weather && t && sky ? `. ${sky} on ${written(new Date(t + a.offset(t) * 3.6e6).toISOString())}` : '';
 }
 
 async function along(): Promise<void> {

@@ -46,7 +46,7 @@ export class Finder {
     if (got[0]) this.turn = window.setTimeout(() => this.on.look(got[this.at] ?? got[0]), 420);
   }
 
-  private day(no = ''): string { return this.when ? `In the real weather of ${said(this.when)}.` : no; }
+  private day(no = ''): string { return this.when ? this.when === 'now' ? 'In the weather it has right now.' : `In the real weather of ${said(this.when)}.` : no; }
 
   private show(l: Place[]): void {
     this.found = l;

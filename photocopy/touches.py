@@ -5,6 +5,7 @@ the houses are lime-washed, that tree fell years ago. Each such thing is a line 
 
     {"fact": "house.wall", "value": {"plaster": 0.8, "brick": 0.2}, "why": "six of eight fronts in the photo"}
     {"road": "Rua das Flores", "surface": "stones", "width": 5.5}      a street by its name, or "LAT,LON" for the one nearest
+    {"road": "LAT,LON", "within": 20, "width": 9.3, "parking": "none"}    a stretch of it: 20 m up and down the street from there
     {"road": "LAT,LON", "block": true, "lanes": 2, "parking": {"north": "angled", "south": "parallel"}}    one block of it, between two crossings
     {"house": "LAT,LON", "wall": "#c99c58", "floor": 3.2}              one house; the words are those of houses.py
     {"patch": "LAT,LON", "line": [[0, 0], [12, 0], [12, 9]], "laid": "bricks", "colour": "#8a4a3a"}    a stretch of it, by its corners in metres east and south
@@ -38,10 +39,12 @@ strongest word on houses is which kinds stand here, by their names in facades.FA
 from __future__ import annotations
 
 import json
+from copy import copy
 from pathlib import Path
 
 import numpy as np
 import shapely
+from shapely.ops import substring
 
 from . import almanac, dossier
 
@@ -118,7 +121,7 @@ def correct(w) -> None:
     w.data.pop("grounds", None)
     w.data.pop("lamps", None)
     told = dict(w.data.get("told") or {})  # what the command itself said
-    for t in sorted(w.data.get("touches") or [], key=lambda t: "block" in t):  # what is said of one block goes before what is said of the whole street
+    for t in sorted(w.data.get("touches") or [], key=lambda t: ("block" in t) + 2 * ("road" in t and "within" in t)):  # what is said of one block goes before what is said of the whole street, and of a stretch of it before both
         if name := t.get("fact"):
             v = t.get("value")
             choices, given = _known(name), list(v) if isinstance(v, dict) else [v]
@@ -153,6 +156,26 @@ def _kerbs(line, said) -> tuple:
     return tuple(next((PARKING[said[k]] for k in sorted(at, key=lambda k: -abs(at[k])) if at[k] * way > 0), None) for way in (-1, 1))
 
 
+def _stretch(roads: list, f, at: float, within: float):
+    """Cuts a street out of its own map: what lies within so many metres of one spot on it becomes a street by itself. Returns that piece."""
+    long = f.geom.length
+    a, b = (v if 3 < v < long - 3 else end for v, end in ((at - within, 0), (at + within, long)))  # no crumbs at the ends
+    if f.geom.geom_type != "LineString" or a == 0 and b == long:
+        return f
+    whole, props = f.geom, f.props
+
+    def piece(g, a, b):
+        g.geom, g.props = substring(whole, a, b), dict(props)
+        for k, rules in props.items():  # what the map says of a part of it, in shares of its length
+            if isinstance(rules, (list, tuple)) and any(isinstance(r, dict) and r.get("between") for r in rules):
+                kept = [(r, *((q * long - a) / (b - a) for q in (r["between"][0] or 0, r["between"][1] or 1))) if r.get("between") else (r, 0, 1) for r in rules]
+                g.props[k] = [{**r, "between": None if u <= 0 and v >= 1 else [max(u, 0), min(v, 1)]} for r, u, v in kept if u < 1 and v > 0]
+        return g
+
+    roads.extend(piece(copy(f), u, v) for u, v in ((0, a), (b, long)) if v > u)
+    return piece(f, a, b)
+
+
 def _road(w, name: str, t: dict) -> None:
     done = 0
     for scope in ("near", "mid"):
@@ -165,7 +188,9 @@ def _road(w, name: str, t: dict) -> None:
                 p = None
             if p is not None:
                 best = min(roads, key=lambda f: f.geom.distance(p))
-                mine = [f for f in roads if f is best or best.name and f.name == best.name and not t.get("block")] if best.geom.distance(p) < 15 else []
+                mine = [f for f in roads if f is best or best.name and f.name == best.name and not (t.get("block") or t.get("within"))] if best.geom.distance(p) < 15 else []
+                if mine and t.get("within"):
+                    mine = [_stretch(w.data[scope]["segment"], best, best.geom.project(p), float(t["within"]))]
         for f in mine:
             if s := t.get("surface"):
                 if s not in ROAD:
