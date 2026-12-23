@@ -64,7 +64,7 @@ export function hummock(seed: number, leaf: C3, bloom: C3 | null, H: number, R: 
 export function bracken(seed: number, leaf: C3, H: number): Grown {
   const r = mulberry(seed), g = new Plant(), tops: { p: P3; len: number }[] = [], fronds: { neck: P3; a: number; L: number }[] = [], n = 5, stalk: C3 = leaf[0] > leaf[1] ? [.14, .075, .035] : [.115, .115, .045];
   for (let i = 0; i < n; i++) {
-    const a0 = i * GOLDEN + r() * 0.8, q = i ? 0.16 + r() * 0.30 : 0, foot = new V(Math.cos(a0) * q, -0.03, Math.sin(a0) * q), a = r() * 6.283, d = flat(a), side = flat(a + 1.57), h = H * (0.62 + r() * 0.36), L = h * (0.68 + r() * 0.2), k = 0.78 + r() * 0.44, old = leaf[0] < leaf[1] && r() < 0.02, c = old ? scale([.20, .115, .035], k) : scale(leaf, k, (r() - 0.5) * 0.12);
+    const a0 = i * GOLDEN + r() * 0.8, q = i ? 0.16 + r() * 0.30 : 0, foot = new V(Math.cos(a0) * q, -0.03, Math.sin(a0) * q), a = r() * 6.283, d = flat(a), side = flat(a + 1.57), h = H * (0.62 + r() * 0.36), L = h * (0.68 + r() * 0.2), k = 0.78 + r() * 0.44, c = scale(leaf, k, (r() - 0.35) * 0.2);
     const neck = new V(foot.x + d.x * 0.10 * h, h * 0.62, foot.z + d.z * 0.10 * h), rib = (t: number) => new V(neck.x + d.x * L * (0.94 * t), neck.y + h * (0.52 * t - 0.34 * t * t), neck.z + d.z * L * (0.94 * t));
     g.group(0.04 + i * 0.05, foot);
     g.limb([foot, foot.clone().lerp(neck, 0.5).addScaledVector(d, -0.015), neck, rib(0.35), rib(0.75)], [0.0055, 0.0048, 0.0036, 0.0026, 0.0014], 3, stalk, -0.6, SOLID);

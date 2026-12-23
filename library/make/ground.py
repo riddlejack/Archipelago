@@ -140,8 +140,8 @@ def bake(cache: Path, ident: str) -> dict:
     OUT.mkdir(parents=True, exist_ok=True)
     byte = lambda a: Image.fromarray((np.clip(a, 0, 1) * 255 + .5).astype(np.uint8))
     files = dict(colour=f"{ident}.webp", relief=f"{ident}-relief.webp")
-    byte(np.sqrt(np.clip(c, 0, 4)) / 2).save(OUT / files["colour"], quality=76, method=6)
-    byte(np.vstack([.5 + along / (2 * STEEP), .5 + rise / (2 * STEEP), h])).save(OUT / files["relief"], quality=48, method=6)
+    byte(np.sqrt(np.clip(c, 0, 4)) / 2).save(OUT / files["colour"], quality=56, method=6)
+    byte(np.vstack([.5 + along / (2 * STEEP), .5 + rise / (2 * STEEP), h])).save(OUT / files["relief"], quality=26, method=6)
     size = [(OUT / f).stat().st_size for f in files.values()]
     print(f"{ident}: {metres:.2f} m, scan {p['colour'].mean((0, 1)).round(3)}, slopes agree {np.corrcoef(x[m], y[m])[0, 1]:.2f}, {deep * (hi - lo) * 1000:.0f} mm deep, kept {depth * 1000:.0f}, {size[0] >> 10} + {size[1] >> 10} KB", flush=True)
     return dict(id=ident, name=what, **{"for": words.split()}, colour=[round(float(v), 4) for v in usual], rough=rough, turns=True,

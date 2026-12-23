@@ -593,11 +593,14 @@ def _bedded(w) -> float:
 def _tint(w, r: int, bedded: float) -> np.ndarray:
     """The rock's own colour. From above a face is a sliver in its own shadow, so most is learnt from what fell off it. Mountainsides
     are broad enough to be asked themselves."""
-    broad = {q: _mountain(w, q) for q in (0, 1)}
+    w.data.pop("rock_grown", None)
+    broad = {q: _mountain(w, q) for q in ((r, 1 - r) if r in (0, 1) else (0, 1))}
     for q in (r, 1 - r):
         if broad[q] is not None:
             w.data["rock_seen"] = broad[q]
-            return np.clip(np.exp(np.log(broad[q]) * .75 + np.log(stones.usual(w, broad[q], bedded)) * .25), .06, .62)
+            lum, kind = np.array([.3, .6, .1]), stones.usual(w, broad[q], bedded)
+            own = broad[q] / (broad[q] @ lum)
+            return np.clip((own * .7 + kind / (kind @ lum) * .3) * (broad[q] @ lum), .06, .62)  # how pale it is was seen; its kind helps with the hue
     g, face = w.grids[r], w.data["cliff"][r]
     c, k = w.data["colours"][r], w.data["classes"][r]
     if c.shape[0] != g.n:
@@ -648,6 +651,7 @@ def _mountain(w, r: int) -> np.ndarray | None:
     if len(v) * g.cell**2 < 4e4:
         return None
     green = v[:, 1] / v[:, 0]
+    w.data.setdefault("rock_grown", float(np.interp(np.median(green), [1.04, 1.75], [0, 1])))  # stones.grown
     v = v[green <= max(np.percentile(green, 25), 1.02 * np.median(green[green <= np.percentile(green, 25)]))]
     lum = v @ np.array([.3, .6, .1])
     q = np.median(v[(lum >= np.percentile(lum, 30)) & (lum <= np.percentile(lum, 90))], 0)

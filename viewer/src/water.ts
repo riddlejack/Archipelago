@@ -69,6 +69,11 @@ export class Water {
   private readonly far = new FarShore();
   /** levels to look for near the eye: x, z, height */
   private readonly shores: number[] = [];
+  /** the water in pieces of some fifty metres: x, z, height, square metres */
+  private readonly pieces: number[] = [];
+  private mirrored = false;
+  /** the share of the picture that water fills, as far as it had to be counted */
+  share = 0;
   private readonly beat = uniform(0).setGroup(renderGroup);
   private readonly clock = uniform(0).setGroup(renderGroup);
   /** turns the grain of the reflections from frame to frame, where frames are gathered (temporal.ts) */
@@ -177,6 +182,7 @@ export class Water {
         takes.set([...q.takes, q.level === null ? 1 : 0], v * 4);
       }
       for (let v = 0, k = Math.max(1, Math.floor(n / 1500)); v < n; v += k) if (d.bodies[who[v]].area > 4000) w.shores.push(P[v * 3], P[v * 3 + 2], P[v * 3 + 1]);
+      w.cut(P, new Uint32Array(i), (v) => d.bodies[who[v]].area > 4000);
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(P, 3));
       g.setAttribute('back', new THREE.BufferAttribute(back, 4));
@@ -501,6 +507,13 @@ out.assign(vec3(e.at, 1));
       const put = (c: N) => { const v = c.toVar(); slope.addAssign(v.xy); rough.addAssign(v.z); return v; };
       const broad = texture(noiseTexture(), P.xz.div(310).add(W.mul(this.clock).mul(0.002))).toVar(), wide = broad.r, bend = broad.rg.sub(0.5).mul(26).toVar(), /* no tile lies quite straight, so none can be counted */ gust = wide.mul(K.sea ? 1.1 : 0.7).add(K.sea ? 0.45 : 0.65).toVar();
       const wa = (this.sky.wind.value as THREE.Vector2), dir = Math.atan2(wa.y, wa.x);
+      // Seen low, a pixel covers many waves one behind another, but the near ones hide the most of them: what shows is a few crests. So it is
+      // averaged over no more than the share that shows, and water keeps its light and dark all the way out.
+      const gx = dFdx(P.xz).toVar(), gy = dFdy(P.xz).toVar(), px = (() => {
+        const e = V.xz.div(max(length(V.xz), 1e-3)).toVar(), shows = clamp(V.y.div(sqrt(U.mul(0.0045).add(0.002)).mul(0.5)), 0.12, 1).toVar(), hid = oneMinus(shows).toVar();
+        const x = gx.sub(e.mul(dot(gx, e).mul(hid))).toVar(), y = gy.sub(e.mul(dot(gy, e).mul(hid))).toVar();
+        return { x, y, w: min(length(x), length(y)).toVar() };
+      })();
       if (!K.sea) {
         // running water carries its ripples; two copies take turns so none is stretched for long
         const flow = here.xy.sub(0.502).mul(255 / 31).mul(K.runs).toVar(), v = length(flow).toVar(), felt = here.a.mul(4).min(1).mul(K.runs).toVar(), rapid = here.a.sub(0.25).max(0).div(0.75).mul(K.runs).toVar(); // how much its bed shows in it, and how white it is of itself
@@ -509,16 +522,18 @@ out.assign(vec3(e.at, 1));
         const quick = v.mul(0.036).add(0.012).add(rapid.mul(0.16)).mul(boil.mul(1.5).add(0.25)).mul(smoothstep(0.1, 2.5, shore).mul(0.7).add(0.3)).mul(K.runs).toVar();
         for (const [f, w, o] of [[f0, oneMinus(k0), 0], [f1, k0, 7.3]] as [N, N, number][]) {
           const d = flow.mul(f.sub(0.5)).mul(T).add(o);
-          for (const [size, turn, a] of [[6.1, 0.4, 0.8], [2.3, 2.2, 0.8], [0.83, 4.1, 0.65]]) put(this.chop(P.xz, size, turn, d, quick.mul(a).mul(w)));
+          for (const [size, turn, a] of [[6.1, 0.4, 0.8], [2.3, 2.2, 0.8], [0.83, 4.1, 0.65]]) put(this.chop(P.xz, size, turn, d, quick.mul(a).mul(w), px));
         }
-        // still water takes what the wind gives it over its own length
-        const F = max(K.fetch, 0.0001), blow = clamp(F.mul(3), 0, 1).sqrt().mul(oneMinus(K.runs).mul(0.85).add(0.15)).mul(smoothstep(0.2, 9, shore).mul(0.75).add(0.25)).mul(gust).toVar();
-        const s = sqrt(U.mul(0.0021).add(0.0004)).mul(blow).toVar();
-        put(this.chop(P.xz.add(bend), 9.7, dir + 0.2, W.mul(this.clock).mul(1.25), s.mul(clamp(F.mul(0.8), 0, 0.8))));
-        put(this.chop(P.xz.sub(bend.mul(0.6)), 3.1, dir - 0.35, W.mul(this.clock).mul(0.71), s.mul(0.8)));
-        put(this.chop(P.xz, 1.07, dir + 0.55, W.mul(this.clock).mul(0.42), s.mul(0.85)));
+        // still water takes what the wind gives it over its own length; a stream lies low between its banks, and a river broad enough for boats is open to it, and to their wash
+        const open = smoothstep(9, 42, shore).toVar(), F = max(K.fetch, 0.0001), blow = clamp(F.mul(3), 0, 1).sqrt().mul(mix(float(1), open.mul(0.8).add(0.15), K.runs)).mul(smoothstep(0.2, 9, shore).mul(0.75).add(0.25)).mul(gust).toVar();
+        const s = sqrt(max(U, K.runs.mul(open).mul(4)).mul(0.0021).add(0.0004)).mul(blow).toVar();
+        // short waves that cross: the wind's longest, what walls and boats send back through them, and the small ones on their backs
+        put(this.chop(P.xz.sub(bend), 23, dir - 0.5, W.mul(this.clock).mul(1.9), s.mul(clamp(F.mul(0.45), 0, 0.85)), px));
+        put(this.chop(P.xz.add(bend), 9.7, dir + 0.35, W.mul(this.clock).mul(1.25), s.mul(clamp(F.mul(0.8), 0, 1)), px));
+        put(this.chop(P.xz.sub(bend.mul(0.6)), 3.1, dir - 1.1, W.mul(this.clock).mul(0.71), s.mul(0.8), px));
+        put(this.chop(P.xz, 1.07, dir + 0.9, W.mul(this.clock).mul(0.42), s.mul(0.7), px));
         // the waves its bed raises, which stand where they are (current.ts), shaken a little by what is carried through them
-        const gx = dFdx(P.xz).toVar(), gy = dFdy(P.xz).toVar(), wide1 = max(length(gx), length(gy)).toVar(), far = smoothstep(0.35, 1.1, wide1).toVar();
+        const wide1 = max(length(gx), length(gy)).toVar(), far = smoothstep(0.35, 1.1, wide1).toVar();
         const shake = boil.sub(0.5).mul(0.5).toVar(), room = smoothstep(0.1, 1.6, shore).toVar();
         if (this.current) {
           If(v.greaterThan(0.25).or(rapid.greaterThan(0.02)).and(far.lessThan(1)), () => {
@@ -535,7 +550,7 @@ out.assign(vec3(e.at, 1));
           milk.assign(white.mul(0.3).add(rapid.mul(0.6)).min(0.8));
         }
       } else {
-        const m = this.swellAt(P.xz).toVar(), gx = dFdx(P.xz).toVar(), gy = dFdy(P.xz).toVar(), px = { x: gx.mul(1.7), y: gy.mul(1.7), w: min(length(gx), length(gy)) }; // a little soft: what flickers from pixel to pixel is roughness
+        const m = this.swellAt(P.xz).toVar();
         const wide1 = max(length(gx), length(gy)).toVar(), calm = smoothstep(1, 11, m.y).mul(m.z).toVar();
         this.swells.forEach((w, i) => {
           const k = length(w.k), ph = dot(w.k, P.xz).sub(w.p), a = w.a.mul(i < 3 ? calm : smoothstep(0.5, 4, m.y)), gone = smoothstep(0.35, 1.6, wide1.mul(k));
@@ -707,9 +722,12 @@ out.assign(vec3(e.at, 1));
   }
 
   /** Before anything chooses what to draw (mirror.ts). */
-  plan(camera: THREE.PerspectiveCamera, ready: boolean, still: boolean): void {
-    this.glass.plan(camera, ready && this.meshes.length && this.inView(camera) ? this.level(camera.position) : null, still);
+  plan(camera: THREE.PerspectiveCamera, ready: boolean, still: boolean, all = false): void {
+    this.glass.plan(camera, ready && this.meshes.length && (all || this.inView(camera)) ? this.level(camera.position) : null, still);
   }
+
+  /** What the mirror will look at in this frame, or null. */
+  get mirrors(): { view: THREE.Frustum; level: number } | null { return this.glass.sees; }
 
   /** The mirror's picture, just before the frame's own. */
   reflect(scene: THREE.Scene, height: number, sky: THREE.Object3D[], way: unknown): void {
@@ -717,16 +735,47 @@ out.assign(vec3(e.at, 1));
   }
   private readonly haze = new THREE.Color(0, 0, 0);
 
-  /** Is any water before the camera, near enough to make out what it mirrors? */
-  private inView(camera: THREE.PerspectiveCamera): boolean {
-    const s = this.shores, e = camera.position, d = camera.getWorldDirection(new THREE.Vector3()), l = Math.hypot(d.x, d.z);
-    if (l < 0.3) return true;
-    const c = Math.cos(Math.min(Math.PI, Math.atan(Math.tan((camera.fov * Math.PI) / 360) * Math.hypot(1, camera.aspect)) / Math.max(l, 0.3) + 0.1));
-    for (let i = 0; i < s.length; i += 3) {
-      const x = s[i] - e.x, z = s[i + 1] - e.z, r = Math.hypot(x, z);
-      if (r < 60 || (r < 4000 && x * d.x + z * d.z > c * r * l)) return true;
+  /** Cut the water's triangles into pieces small enough to say of each whether it is in view. */
+  private cut(P: Float32Array, index: Uint32Array, counts: (v: number) => boolean): void {
+    let all = 0;
+    const plan = (a: number, b: number, c: number) => Math.abs((P[b * 3] - P[a * 3]) * (P[c * 3 + 2] - P[a * 3 + 2]) - (P[c * 3] - P[a * 3]) * (P[b * 3 + 2] - P[a * 3 + 2])) / 2;
+    for (let t = 0; t < index.length; t += 3) if (counts(index[t])) all += plan(index[t], index[t + 1], index[t + 2]);
+    const side = Math.max(50, Math.sqrt(all / 6000)), cells = new Map<string, number[]>();
+    for (let t = 0; t < index.length; t += 3) {
+      const [a, b, c] = [index[t], index[t + 1], index[t + 2]];
+      if (!counts(a)) continue;
+      const long = Math.max(Math.hypot(P[a * 3] - P[b * 3], P[a * 3 + 2] - P[b * 3 + 2]), Math.hypot(P[b * 3] - P[c * 3], P[b * 3 + 2] - P[c * 3 + 2]), Math.hypot(P[c * 3] - P[a * 3], P[c * 3 + 2] - P[a * 3 + 2]));
+      const n = Math.ceil(long / side), size = plan(a, b, c) / (n * n), y = (P[a * 3 + 1] + P[b * 3 + 1] + P[c * 3 + 1]) / 3;
+      for (let i = 0; i < n; i++) for (let j = 0; j < n - i; j++) for (const up of j < n - i - 1 ? [1 / 3, 2 / 3] : [1 / 3]) {
+        const u = (i + up) / n, v = (j + up) / n, x = P[a * 3] + (P[b * 3] - P[a * 3]) * u + (P[c * 3] - P[a * 3]) * v, z = P[a * 3 + 2] + (P[b * 3 + 2] - P[a * 3 + 2]) * u + (P[c * 3 + 2] - P[a * 3 + 2]) * v;
+        const key = `${Math.floor(x / side)},${Math.floor(z / side)},${Math.round(y)}`, q = cells.get(key);
+        if (q) { q[0] += x * size; q[1] += z * size; q[2] += y * size; q[3] += size; } else cells.set(key, [x * size, z * size, y * size, size]);
+      }
     }
-    return false;
+    for (const [x, z, y, m] of cells.values()) if (m > 0) this.pieces.push(x / m, z / m, y / m, m);
+  }
+
+  /**
+   * Does water fill enough of the picture to show what it mirrors? The mirror costs a second drawing of the world, and it used to be
+   * paid for any water within four kilometres: for a thread of river far behind the trees, and for one at one's back.
+   */
+  private inView(camera: THREE.PerspectiveCamera): boolean {
+    const s = this.pieces, e = camera.position, M = camera.matrixWorld.elements, P = camera.projectionMatrix.elements;
+    const least = this.mirrored ? 0.003 : 0.004;
+    let share = 0;
+    for (let i = 0; i < s.length && share < least; i += 4) {
+      const x = s[i] - e.x, z = s[i + 1] - e.z, y = s[i + 2] - e.y, r = Math.hypot(x, y, z);
+      if (y >= 0) continue;
+      const ahead = -(x * M[8] + y * M[9] + z * M[10]), half = Math.sqrt(s[i + 3]) * 0.7;
+      if (ahead < -half || r > 6000) continue;
+      // the part of the piece inside the frame, by how far its middle stands from each edge
+      const across = 0.5 + (ahead - Math.abs(x * M[0] + y * M[1] + z * M[2]) * P[0]) / (2 * half * Math.hypot(1, P[0]));
+      const down = 0.5 + (ahead - Math.abs(x * M[4] + y * M[5] + z * M[6]) * P[5]) / (2 * half * Math.hypot(1, P[5]));
+      if (across <= 0 || down <= 0) continue;
+      share += Math.min(0.25, ((s[i + 3] * -y) / Math.max(r, half) ** 3) * P[0] * P[5] * 0.25) * Math.min(1, across) * Math.min(1, down);
+    }
+    this.share = share;
+    return (this.mirrored = share >= least);
   }
 
   /** How high the water nearest the eye stands. */
