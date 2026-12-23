@@ -770,7 +770,7 @@ def _up(P, T):
 
 # ------------------------------------------------------------------------------------------------ buildings
 
-WALL = 0
+WALL, TRIM, OWN = 0, 4, 390.0
 #         bay m  window share of bay, of floor   panes    frame     (the viewer's many facades, boiled down)
 STYLES = [("House", 3.2, 0.40, 0.55, 2, (0.95, 0.95, 0.92)), ("Masonry", 3.2, 0.40, 0.57, 2, (0.92, 0.91, 0.87)), ("Glass", 1.5, 0.93, 0.92, 1, (0.30, 0.32, 0.34)),
           ("Office", 2.3, 0.82, 0.52, 1, (0.34, 0.35, 0.36)), ("Shed", 6.6, 0.55, 0.24, 3, (0.6, 0.6, 0.6)), ("Stone", 3.3, 0.35, 0.57, 2, (0.62, 0.58, 0.5)),
@@ -853,6 +853,7 @@ def add_buildings(g: Glb, b: Bundle, root: int):
     dull = np.ones(3, np.float32)
     col = np.select([(kind == k)[:, None] for k in range(1, 13)],
                     [f[:, 4:7], f[:, 4:7], f[:, :3], f[:, 8:11], dull * .05, f[:, 16:19], (.17, .10, .055), f[:, 16:19], (.60, .40, .14), (.8, .7, .5), (.08, .1, .11), (.30, .13, .08)], np.where((kind == 19)[:, None], .012, f[:, :3]))
+    col = np.where(((kind == TRIM) & (np.abs(along - OWN) < .02))[:, None], f[:, :3], col)  # mouldings of the wall's own stone
     col = np.concatenate([np.clip(col, 0, 1), np.ones((len(col), 1))], 1)
     col = (col * 255 + 0.5).astype(np.uint8)
     prims = []
