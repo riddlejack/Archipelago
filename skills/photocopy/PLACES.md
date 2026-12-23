@@ -37,7 +37,7 @@ What you send is one file, `earth/CELL/NAME/place.json`. It holds words and numb
 }
 ```
 
-`within` is how many metres round `at` the place speaks for (1500 at most). `view` is where a visitor first stands; `when` is local time. Leave `by` out and `send` fills it in.
+`within` is how many metres round `at` the place speaks for (1500 at most). `view` is where a visitor first stands; `when` is local time. `"world": true` is for a city told in many small places: a finished world is built round this one, 1,024 m square, and the places within 450 m are shown in it instead of getting worlds of their own. Set the middles of neighbouring ones about 700 m apart and one can ride from one into the next. Leave `by` out and `send` fills it in.
 
 **Every touch needs a `why`**: what you saw, and where. Say only what you saw in a photo or know from a source.
 
@@ -69,7 +69,7 @@ In order of how much each one changes, so begin at the top:
 
 Several things may share a spot when their names agree up to a comma ("The clock tower", "The clock tower, dome").
 
-Metres, on axes of its own: right, up, and towards whoever looks at its front, which faces south until `turn` (clockwise). `instead` takes away what the map has standing there. The parts are block, prism, round, dome, column, roof, wall (whose holes can be glazed and have a moulded ring), clock, jet (of water), flowers (a bed planted full) and bar. `glass` is leaded in small panes, as in a church, and `glazing` hangs in large sheets; `concrete` shows the boards it was cast in, and `precast` is smooth. `python -c "import photocopy.things as t; print(t.__doc__)"` has every word of them. Take the outline and size from the map, count floors, arches and windows in photos, and get the outline seen against the sky right first: that is what one knows a building by. There are no letters or flags.
+Metres, on axes of its own: right, up, and towards whoever looks at its front, which faces south until `turn` (clockwise). `instead` takes away what the map has standing there. `"instead": "part"` is for the front of a great building whose outline on the map goes on behind it: only what the thing covers is cut from that outline, and the rest stays. The parts are block, prism, round, dome, column, roof, wall (whose holes can be glazed and have a moulded ring), clock, jet (of water), flowers (a bed planted full), letters and bar. `glass` is leaded in small panes, as in a church, and `glazing` hangs in large sheets; `concrete` shows the boards it was cast in, and `precast` is smooth. `python -c "import photocopy.things as t; print(t.__doc__)"` has every word of them. Take the outline and size from the map, count floors, arches and windows in photos, and get the outline seen against the sky right first: that is what one knows a building by. Letters may say only words of the place's own name, and there are no flags.
 
 ## What is turned back
 

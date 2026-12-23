@@ -5,14 +5,14 @@ import * as THREE from 'three/webgpu';
 import { Fn, attribute, clamp, float, floor, fract, fwidth, int, length, max, min, mix, mod, normalize, oneMinus, positionGeometry, positionViewDirection, pow, renderGroup, select, sin, smoothstep, step, texture, transformNormalToView, uniform, varying, vec2, vec3 } from './nodes';
 import { solid } from './casters';
 import { Source, type WorldDoc } from './load';
-import { ROWS, SIDE, album, paint } from './screens-art';
+import { ROWS, SIDE, album, faces, paint, portraits, type Album } from './screens-art';
 import type { Sky } from './sky';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
 /** x, y, z of its middle, where its right hand points (x, z), width, height, shape, lit 0 or printed 1, seed */
 export type Board = [number, number, number, number, number, number, number, number, number, number];
-const BLADE = 4, TICKER = 5, TURN = 9;
+const BLADE = 4, TICKER = 5, FACES = 6, TURN = 9, STAY = 90;
 
 function layers(data: Uint8Array, side: number, n: number): THREE.DataArrayTexture {
   const map = new THREE.DataArrayTexture(data, side, side, n);
@@ -39,20 +39,27 @@ export class Screens {
     const boards = doc.screens;
     if (!boards?.length) return;
     const there = new Date(Date.parse(doc.time.utc) + doc.time.offset_h * 3.6e6), cc = (doc.place?.cc ?? '').toUpperCase(), t = (doc.weather as Record<string, number> | null | undefined)?.temperature_2m, here = doc.place ?? {}, name = here.microhood ?? here.neighborhood ?? here.macrohood ?? here.locality ?? Object.values(here)[0] ?? '';
-    const pic = texture(layers(new Uint8Array([9, 10, 13, 255]), 1, 1)) as N;
-    let shows = '';
-    this.tell = (h, m, t) => {
-      const warm = t == null ? '' : cc === 'US' ? `${Math.round(t * 1.8 + 32)}°F` : `${Math.round(t)}°C`, says = `${h}${warm}`;
-      if (shows === says) return;
-      shows = says;
-      this.here = paint(cc, { h, m, place: name.toUpperCase(), warm }, new Source('')).then((data) => {
-        if (shows !== says) return;
-        const was = pic.value as THREE.Texture;
-        pic.value = layers(data, SIDE, album.count);
-        was.dispose();
-      });
-    };
-    this.tell(there.getUTCHours(), there.getUTCMinutes(), t);
+    const ads = boards.filter((b) => b[7] !== FACES), walls = boards.filter((b) => b[7] === FACES);
+    if (ads.length) {
+      const show = this.hang(ads, album);
+      let shows = '';
+      this.tell = (h, m, t) => {
+        const warm = t == null ? '' : cc === 'US' ? `${Math.round(t * 1.8 + 32)}°F` : `${Math.round(t)}°C`, says = `${h}${warm}`;
+        if (shows === says) return;
+        shows = says;
+        this.here = paint(cc, { h, m, place: name.toUpperCase(), warm }, new Source('')).then((data) => { if (shows === says) show(data); });
+      };
+      this.tell(there.getUTCHours(), there.getUTCMinutes(), t);
+    }
+    if (walls.length) {
+      const lit = faces(new Source('')).then(this.hang(walls, portraits));
+      this.here = Promise.all([this.here, lit]).then(() => undefined);
+    }
+  }
+
+  /** Put these up, dark; what it gives back lights them with their pictures. */
+  private hang(boards: Board[], album: Album): (data: Uint8Array) => void {
+    const pic = texture(layers(new Uint8Array([9, 10, 13, 255]), 1, 1)) as N, wall = album === portraits;
 
     const g = new THREE.InstancedBufferGeometry(), box = new THREE.BoxGeometry(1, 1, 1), n = boards.length, at = new Float32Array(n * 4), size = new Float32Array(n * 4), show = new Float32Array(n * 4);
     const starts: number[] = [];
@@ -74,17 +81,22 @@ export class Screens {
       }
       starts.push(mine);
       at.set([b[0], b[1], b[2], Math.atan2(b[4], b[3])], i * 4);
-      size.set([b[5], b[6], b[7] === BLADE ? 0.22 : b[8] ? 0.16 : 0.45, b[7]], i * 4);
+      size.set([b[5], b[6], wall ? 0.04 : b[7] === BLADE ? 0.22 : b[8] ? 0.16 : 0.45, b[7]], i * 4);
       show.set([album.first[b[7]] + mine / 64, many, b[8], b[9] / 10000], i * 4);
     });
     g.setAttribute('position', box.attributes.position); g.setAttribute('normal', box.attributes.normal); g.setIndex(box.index);
     g.setAttribute('at', new THREE.InstancedBufferAttribute(at, 4)); g.setAttribute('size', new THREE.InstancedBufferAttribute(size, 4)); g.setAttribute('show', new THREE.InstancedBufferAttribute(show, 4));
     g.instanceCount = n;
-    const mesh = new THREE.Mesh(g, this.dress(pic));
+    const mesh = new THREE.Mesh(g, this.dress(pic, wall));
     mesh.name = 'screens';
     mesh.frustumCulled = false;
     mesh.castShadow = mesh.receiveShadow = true;
     this.group.add(mesh);
+    return (data) => {
+      const was = pic.value as THREE.Texture;
+      pic.value = layers(data, SIDE, album.count);
+      was.dispose();
+    };
   }
 
   update(time: number): void {
@@ -95,7 +107,7 @@ export class Screens {
   /** While the street is drawn for its mirrors: a screen seen by day looks as bright as paper in the sun, but gives a quarter of its light, and no pane may glow with it. */
   mirrored(yes: boolean): void { this.screen.value = (yes ? 0.25 + 0.75 * (this.sky.darkness.value as number) : 1) / this.sky.exposure; }
 
-  private dress(map: N): THREE.Material {
+  private dress(map: N, wall: boolean): THREE.Material {
     const m = solid(new THREE.MeshStandardNodeMaterial());
     m.userData.snow = false;
     const at = attribute('at', 'vec4') as N, size0 = attribute('size', 'vec4') as N, size = varying(size0) as N, show = varying(attribute('show', 'vec4')) as N, p0 = positionGeometry as N, q = varying(p0) as N, n0 = attribute('normal', 'vec3') as N, nl = varying(n0) as N;
@@ -106,19 +118,20 @@ export class Screens {
     // a picture's place on its board, from the left and from the top, whichever side it is read from
     const seen = (): { uv: N; face: N; edge: N; on: N; metres: N } => {
       const back = step(nl.z, -0.5), blade = step(BLADE - 0.5, size.w).mul(step(size.w, BLADE + 0.5)), face = step(0.5, nl.z).add(back.mul(blade)).toVar();
-      const uv = vec2(mix(q.x, q.x.negate(), back).add(0.5), float(0.5).sub(q.y)).toVar(), metres = uv.mul(size.xy).toVar(), rim = mix(float(0.10), float(0.05), blade);
+      const uv = vec2(mix(q.x, q.x.negate(), back).add(0.5), float(0.5).sub(q.y)).toVar(), metres = uv.mul(size.xy).toVar(), rim = wall ? float(0.03) : mix(float(0.10), float(0.05), blade);
       const edge = min(min(metres.x, size.x.sub(metres.x)), min(metres.y, size.y.sub(metres.y))).toVar(), on = clamp(edge.sub(rim).div(max(fwidth(edge), 1e-4)).add(0.5), 0, 1).mul(face).toVar();
       return { uv: uv.mul(size.xy).sub(rim).div(size.xy.sub(rim.mul(2))).clamp(0, 1).toVar(), face, edge, on, metres };
     };
     const picture = (s: { uv: N; metres: N }): N => {
       const printed = show.z, first = floor(show.x.add(0.001)).toVar(), mine = floor(fract(show.x.add(0.001)).mul(64).add(0.01)), many = floor(show.y.add(0.5)), blade = step(BLADE - 0.5, size.w).mul(step(size.w, BLADE + 0.5)), still = max(printed, blade).toVar();
-      const go = this.time.div(TURN).add(show.w).toVar(), k = mix(floor(go), float(0), still).toVar(), f = mix(fract(go), float(0), still).toVar(), start = mine;
+      const go = this.time.div(wall ? STAY : TURN).add(show.w).toVar(), k = mix(floor(go), float(0), still).toVar(), f = mix(fract(go), float(0), still).toVar(), start = mine;
       const one = first.add(mod(start.add(k), many)).toVar(), two = first.add(mod(start.add(k).add(1), many)).toVar();
       // it comes slowly nearer while it is up, and gives way to the next from one side or by fading
-      const near = f.mul(0.07).oneMinus(), uv1 = s.uv.sub(0.5).mul(near).add(0.5).toVar(), over = smoothstep(0.94, 1, f), wipe = step(s.uv.x, over.mul(1.001)), way = mix(over, wipe, step(0.5, fract(show.w.mul(31)))).toVar();
+      const near = f.mul(wall ? 0 : 0.07).oneMinus(), uv1 = s.uv.sub(0.5).mul(near).add(0.5).toVar(), over = smoothstep(wall ? 0.985 : 0.94, 1, f), wipe = step(s.uv.x, over.mul(1.001)), way = (wall ? over : mix(over, wipe, step(0.5, fract(show.w.mul(31))))).toVar();
       const dx = s.uv.dFdx(), dy = s.uv.dFdy();
       const a = (texture(map, uv1) as N).depth(int(one)).grad(dx, dy).rgb, b = (texture(map, s.uv) as N).depth(int(two)).grad(dx, dy).rgb;
       const board = mix(a, b, way.mul(oneMinus(still))).toVar();
+      if (wall) return board;
       // the words that run: a row holds ROWS times its height of them, and they go by at a walk
       const along = s.metres.x.div(size.y).add(this.time.mul(1.15)).add(show.w.mul(50)).div(ROWS).toVar(), row = mod(floor(along), ROWS), at = vec2(fract(along), row.add(s.uv.y).div(ROWS)), run = size.y.mul(ROWS);
       const words = (texture(map, at) as N).depth(int(first.add(mine))).grad(vec2(s.metres.x.dFdx().div(run), s.metres.y.dFdx().div(run)), vec2(s.metres.x.dFdy().div(run), s.metres.y.dFdy().div(run))).rgb;
@@ -140,6 +153,11 @@ export class Screens {
       // panels as big as a door never match to a hair, and between two there is a gap as fine as one
       const tile = floor(s.metres.div(0.96)), off = fract(sin(tile.x.mul(12.99).add(tile.y.mul(78.2)).add(show.w.mul(40))).mul(43758.5)).sub(0.5).mul(0.03).add(1);
       const near = float(0.5).sub(fract(s.metres.div(0.96)).sub(0.5).abs()).mul(0.96), seam = mix(float(1), smoothstep(0.0005, 0.004, min(near.x, near.y)), smoothstep(0.02, 0.003, max(fwidth(s.metres.x), fwidth(s.metres.y))).mul(0.5).mul(oneMinus(blade)));
+      if (wall) { // the diodes stand behind blocks of glass, 254 by 127 mm in a frame of steel, no two of them quite as clear
+        const block = s.metres.div(vec2(0.254, 0.127)), one = floor(block), clear = fract(sin(one.x.mul(12.99).add(one.y.mul(78.2))).mul(43758.5)).sub(0.5).mul(0.08).add(1);
+        const from = float(0.5).sub(fract(block).sub(0.5).abs()).mul(vec2(0.254, 0.127)), wide = max(fwidth(s.metres.x), fwidth(s.metres.y)), joint = smoothstep(0.0025, wide.add(0.004), min(from.x, from.y)).toVar();
+        return c.mul(mix(float(0.9), clear.mul(mix(float(0.42), float(1), joint)), smoothstep(0.06, 0.02, wide))).mul(dim).mul(mix(float(0.95), float(1.25), dark)).mul(s.on).mul(this.screen);
+      }
       const strong = mix(mix(float(0.92), float(1.25), dark), mix(float(0.22), float(1.15), dark), blade);
       const lamps = mix(float(1.15), float(0.5), s.uv.y).mul(dark).mul(0.55); // lamps on arms over a printed one
       return full.mul(mix(dots, float(1), blade)).mul(mix(off, float(1), blade)).mul(seam).mul(dim).mul(select(lit.greaterThan(0.5), strong, lamps)).mul(s.on).mul(this.screen);

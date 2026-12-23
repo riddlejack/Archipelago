@@ -12,7 +12,7 @@ import numpy as np
 import shapely
 from PIL import Image
 
-from . import __version__, bigwall, bridges, buildings, calm, cliffs, close, column, dress, facing, floor, folk, geo, lanes, library, life, paving, plants, relief, squeeze, stones, surface, touches, trams, tufts, unfold, upright, water
+from . import __version__, bigwall, boats, bridges, buildings, calm, cliffs, close, column, dress, elevated, facing, floor, folk, geo, lanes, library, life, paving, plants, relief, scar, squeeze, stones, surface, things, touches, trams, tufts, unfold, upright, water
 from .build import BUNDLE, World
 from .photo import zone
 from .raster import Grid
@@ -174,7 +174,7 @@ def _streets(w: World) -> list[dict]:
     for s in w.data["near"].get("segment", []):
         c = s.props.get("class")
         over = bridges.on_bridge(s) and w.data.get("bridges")
-        if s.props.get("subtype") != "road" or c is None or surface.raised(s) and not over:
+        if s.props.get("subtype") != "road" or c is None or surface.raised(s) and not over or s.props.get("below"):
             continue
         ln = s.geom.intersection(box)
         for l in getattr(ln, "geoms", [ln]):
@@ -203,6 +203,8 @@ def _street(w: World, s, c: str, over, q) -> dict:
         out["o"] = way
     if s.props.get("apart"):
         out["f"] = 1  # through open country, no town near
+    if any("as_private" in (((q.get("when") or {}).get("recognized")) or []) for q in s.props.get("access_restrictions") or []):
+        out["v"] = 1  # a private one: whoever lives there, now and then
     if any(f.props.get("class") in ("university", "college", "hospital") and f.geom.distance(shapely.Point(q[len(q) // 2, 0], q[len(q) // 2, 2])) < 12 for f in w.data["near"].get("land_use", [])):
         out["u"] = 1  # on a campus the wires went under the ground long ago
     if section := (lanes.on_bridge(w, s) if over else None) or s.props.get("section"):
@@ -226,6 +228,7 @@ def _things(w: World) -> list:
     out = []
     g = w.grids[0]
     broad = shapely.union_all([q.buffer(.3) for q, t in stairs.things(w) if t["wide"] > 8])  # wide steps before a church: a post mapped to a few metres does not stand on them
+    broad = shapely.union_all([broad, *things.bare(w)])
     told = [q for q in w.data.get("lamps") or [] if g.contains(q[0], q[1], 3)]
     out += [["lamp", round(x, 2), round(float(w.height(x, z)[0]), 2), round(z, 2), how] for x, z, how in told]
     for f in w.data["near"].get("infrastructure", []):
@@ -236,6 +239,7 @@ def _things(w: World) -> list:
             continue  # the same one, put down by somebody who looked closer
         if k and f.geom.geom_type == "Point" and g.contains(f.geom.x, f.geom.y, 3):
             out.append([k, round(f.geom.x, 2), round(float(w.height(f.geom.x, f.geom.y)[0]), 2), round(f.geom.y, 2)])
+    out += [["column", round(x, 2), round(float(w.height(x, z)[0]), 2), round(z, 2)] for x, z in elevated.columns(w) if g.contains(x, z, 3)]
     return out
 
 
@@ -287,7 +291,7 @@ def _spans(w: World, W: Writer) -> dict | None:
     if not m and not out:
         return None
     if "index" in m:
-        out["mesh"] = dict(vertices=len(m["position"]), **{k: W.bin(f"br_{k}", _near(m[k]) if k == "position" else m[k]) for k in ("position", "normal", "stuff", "colour", "size", "water", "arc", "index", "spans")})
+        out["mesh"] = dict(vertices=len(m["position"]), **{k: W.bin(f"br_{k}", _near(m[k]) if k == "position" else m[k]) for k in ("position", "normal", "stuff", "colour", "size", "water", "arc", "index", "spans")}, **({"fronts": m["fronts"]} if m.get("fronts") else {}))
     if "members" in m:
         out["members"] = dict(count=len(m["members"]), file=W.bin("br_members", m["members"].T.astype(np.float32).T), groups=W.bin("br_groups", m["groups"]))
     if held := w.data.get("quarry"):  # the faces of its stones, rough and dressed
@@ -346,6 +350,7 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
     growing(w, W, doc)
     doc["floor"] = floor.lay(w)
     W.bytes += floor.lend(doc["floor"], doc, W.out)
+    doc["scars"] = scar.doc(w)
     doc["life"] = life.pack(w)
     rock = cliffs.pack(w, W)
     if rock:
@@ -372,13 +377,19 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
         doc["stories"] = told
         w.note("stories", "mapped", "whoever looked after this place", f"{len(told)} of them; each says in its touch where it was read")
     doc["peaks"] = [dict(name=p["name"], x=round(p["x"], 1), y=round(p["y"], 1), z=round(p["z"], 1), elevation=p.get("elevation")) for p in w.data["peaks"]]
-    if w.data.get("screens"):
-        doc["screens"] = [[round(float(v), 2) for v in q] for q in w.data["screens"]]
+    if bare := [q for q in things.bare(w) if w.grids[0].contains(q.centroid.x, q.centroid.y, 0)]:
+        doc["bare"] = [[round(float(v), 1) for v in np.asarray(q.simplify(.2).exterior.coords)[:-1].ravel()] for q in bare]
+    if lit := [*(w.data.get("screens") or []), *things.screens(w)]:
+        doc["screens"] = [[round(float(v), 2) for v in q] for q in lit]
     if w.data.get("fountains"):
         doc["fountains"] = w.data["fountains"]
     doc["photos"] = photos or []
     lends(w, doc["photos"])
     doc["folk"] = folk.describe(w)
+    if on := boats.pack(w, doc["folk"]):
+        doc["boats"] = on
+    if on := elevated.pack(w):
+        doc["elevated"] = on
     doc["receipt"] = w.receipt
     doc["credits"] = [dict(name=n, url=u) for n, u in w.credits.values()]
     (W.out / "world.json").write_text(json.dumps(doc, separators=(",", ":"), ensure_ascii=False))

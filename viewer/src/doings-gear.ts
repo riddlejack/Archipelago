@@ -43,9 +43,9 @@ interface Kind { gear: Gear; near: Part; far: Part; hand: Part | null; parts: Pa
 interface Part { mesh: THREE.Mesh; geo: THREE.InstancedBufferGeometry; most: number; n: number; buf: THREE.InstancedInterleavedBuffer; a: Float32Array }
 
 /** Everything people have. Between `begin` and `end` each thing in use is put where it is. */
-export class Things {
+export class Things<K extends string = GearName> {
   readonly group = new THREE.Group();
-  private readonly kinds = new Map<GearName, Kind>();
+  private readonly kinds = new Map<K, Kind>();
   private readonly list: Kind[] = [];
   private mat: THREE.Material | null = null;
   private readonly eye = new THREE.Vector3();
@@ -55,12 +55,14 @@ export class Things {
   private readonly ball = new THREE.Sphere();
   count = 0;
 
+  constructor(private readonly shapes = GEAR as unknown as Record<K, () => Gear>) {}
+
   /** Make ready to draw a kind, so that nothing has to be when it first comes into view. */
-  need(name: GearName): Kind {
+  need(name: K): Kind {
     let k = this.kinds.get(name);
     if (k) return k;
     this.mat ??= material();
-    const gear = GEAR[name](), part = (base: THREE.BufferGeometry, most: number): Part => {
+    const gear = this.shapes[name](), part = (base: THREE.BufferGeometry, most: number): Part => {
       const geo = new THREE.InstancedBufferGeometry();
       geo.index = base.index;
       for (const q of ['position', 'normal', 'paint', 'stuff', 'spin', 'to']) geo.setAttribute(q, base.getAttribute(q));
@@ -88,7 +90,7 @@ export class Things {
     this.count = 0;
   }
 
-  put(name: GearName, x: number, y: number, z: number, q: { x: number; y: number; z: number; w: number }, one = 0xffffff, two = 0xffffff, size = 1, roll = 0, stretch = 1): void {
+  put(name: K, x: number, y: number, z: number, q: { x: number; y: number; z: number; w: number }, one = 0xffffff, two = 0xffffff, size = 1, roll = 0, stretch = 1): void {
     const k = this.kinds.get(name) ?? this.need(name), g = k.gear, e = this.eye, d = Math.hypot(x - e.x, y - e.y, z - e.z);
     if (d > g.reach[1] * this.zoom) return;
     this.ball.center.set(x, y + g.mid * size, z);

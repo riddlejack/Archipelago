@@ -102,6 +102,24 @@ def water(w, u: dict, image: np.ndarray) -> np.ndarray | None:
     return mark == 2
 
 
+def bed(w, u: dict) -> np.ndarray:
+    """Which pixels of the photo (`WIDE` across) have the river behind them, whatever stands before it."""
+    import cv2
+    h, w_ = u["land"].shape
+    c, land = u["camera"].scaled(WIDE), cv2.resize(u["land"].astype(np.float32), (WIDE, round(WIDE * h / w_)))
+    out = np.zeros(land.shape, bool)
+    for r in (0, 1):
+        if (q := _cells(w, r)) is not None:
+            wet = q[0] & ~w.grids[0].contains(q[2][..., 0], q[2][..., 2]) if r else q[0]
+            out |= _laid(c, q[2][wet], w.grids[r].cell, land, .12)
+    return cv2.morphologyEx(out.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8)) > 0
+
+
+def _tidy(by, m: np.ndarray, times: int = 2) -> np.ndarray:
+    """Opened or closed as if the river went on past the grid's rim, which is no bank: shaved off there, it ends in a line drawn across the water."""
+    return by(np.pad(m, times + 1, mode="edge"), iterations=times)[times + 1:-times - 1, times + 1:-times - 1]
+
+
 def read(w, u: dict, image: np.ndarray) -> dict | None:
     """What a photo shows of the river: its pixels (`seen`), and the cells of the near ring that were water then and are land today
     (`wet`), or the other way round (`dry`). None if there is no river in it."""
@@ -118,23 +136,28 @@ def read(w, u: dict, image: np.ndarray) -> dict | None:
     c, near = u["camera"].scaled(S), cv2.resize(u["free"].astype(np.float32), (S, h))
     i, j = np.nonzero(now | beside)
     px, d = c.project(P[i, j])
-    on = (d > 1) & (d < FARTHEST) & (px[:, 0] >= 0) & (px[:, 0] < S) & (px[:, 1] >= 0) & (px[:, 1] < h)
+    on = (d > 1) & (d < FARTHEST) & (px[:, 0] >= 0) & (px[:, 0] < S) & (px[:, 1] >= 0) & (px[:, 1] < 1.6 * h)  # (and what lies under the frame)
     i, j, px, d = i[on], j[on], px[on].astype(int), d[on]
-    shows, open_ = seen[px[:, 1], px[:, 0]], near[px[:, 1], px[:, 0]] * d < MOST
+    under = px[:, 1] >= h
+    y = np.minimum(px[:, 1], h - 1)
+    shows, open_ = seen[y, px[:, 0]] & ~under, ~under & (near[y, px[:, 0]] * d < MOST)
     # what rises from the lower edge of the frame is trees on the near bank, and the river runs on behind them
     before = ~cv2.morphologyEx(seen.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8)).astype(bool)
     top = np.where(before.all(0), 0, h - np.argmin(before[::-1], 0))
     behind = (px[:, 1] >= top[px[:, 0]]) & (top[px[:, 0]] > .7 * h)
+    # but between them it is seen down to the bank they stand on: where no gap shows any lower, the ground begins (further up a wood hides it all)
+    foot = ndimage.gaussian_filter1d(ndimage.maximum_filter1d(np.where(top > .7 * h, top, 0), round(.1 * S)).astype(float), .02 * S, mode="nearest")
+    shore = np.where((foot > .9 * h) & (foot < h - 3), foot + 1, np.inf)[px[:, 0]]
     wet[i, j] = shows & beside[i, j]
-    dry[i, j] = ~shows & open_ & now[i, j] & ~behind
+    dry[i, j] = now[i, j] & (~shows & open_ & ~behind | (px[:, 1] > shore))
     # an islet of today's that the photo has water over is gone whole, however small
     lab, n = ndimage.label(~now)
     size = np.bincount(lab.ravel(), minlength=n + 1) * g.cell**2
-    asked, gone = (np.bincount(lab[i, j], v, minlength=n + 1) for v in (np.ones(len(i)), shows.astype(float)))
+    asked, gone = (np.bincount(lab[i, j], v, minlength=n + 1) for v in ((~under).astype(float), shows.astype(float)))
     islets = ((size < ISLET) & (gone > .6 * np.maximum(asked, 1)) & (np.arange(n + 1) > 0))[lab]
     for m, of in ((wet, now), (dry, beside)):  # only what joins on to the bank of today, and is more than an edge drawn a little out
-        m &= ndimage.binary_opening(m, iterations=2)
-        lab, n = ndimage.label(ndimage.binary_closing(m, iterations=2))
+        m &= _tidy(ndimage.binary_opening, m)
+        lab, n = ndimage.label(_tidy(ndimage.binary_closing, m))
         if n:
             size, joins = np.bincount(lab.ravel()) * g.cell**2, np.zeros(n + 1, bool)
             joins[np.unique(lab[ndimage.binary_dilation(of, iterations=4)])] = True

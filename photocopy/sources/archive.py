@@ -163,7 +163,8 @@ def _columns(b: bytes, p: int, w: int) -> tuple[np.ndarray, int]:
     return (np.unpackbits(v, axis=1, bitorder="little").reshape(8, 16, w) @ (1 << np.arange(w, dtype=np.int64))).T.ravel(), p + 16 * w
 
 
-def _block(b: bytes, p: int, n: int, broad: bool) -> tuple[np.ndarray, int]:
+def _block(b: bytes, p: int, n: int, broad: bool, size: int) -> tuple[np.ndarray, int]:
+    """The next `n` numbers, 128 at most, and where they end. `size`: how many bytes one takes that is not packed."""
     kind, w = b[p] >> 6, b[p] & 63
     p += 1
     plain = (lambda q: _columns(b, q, w)) if broad else (lambda q: _bits(b, q, n, w))
@@ -182,9 +183,12 @@ def _block(b: bytes, p: int, n: int, broad: bool) -> tuple[np.ndarray, int]:
         return v, p
     v, p = plain(p)
     add = []
-    for _ in range(more):
-        x, p = _small(b, p)
-        add.append(x)
+    if more and b[p] == 255:  # packing them would have saved nothing: they stand as they are
+        add, p = np.frombuffer(b, f"<u{size}", more, p + 1).astype(np.int64), p + 1 + size * more
+    else:
+        for _ in range(more):
+            x, p = _small(b, p)
+            add.append(x)
     v[list(b[p:p + more])] += np.array(add, np.int64) << w
     return v, p + more
 
@@ -196,7 +200,7 @@ def _undo(b: bytes, n: int, signed: bool) -> np.ndarray:
     n -= 1
     while n > 0:
         k = min(n, 128)
-        v, p = _block(b, p, k, signed and k == 128)
+        v, p = _block(b, p, k, signed and k == 128, 2 if signed else 8)
         out.append((v >> 1) ^ -(v & 1) if signed else v)
         n -= k
     v = np.concatenate(out).cumsum()

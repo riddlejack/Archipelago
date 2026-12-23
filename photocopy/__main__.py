@@ -7,7 +7,7 @@ import json
 import math
 import re
 import sys
-from dataclasses import replace
+from dataclasses import asdict, replace
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -248,7 +248,7 @@ def _solve(w, path: Path, a):
                     save(w, out)
                     nearer = close.follow(w, fit.camera.x, fit.camera.z) or nearer
                     up = stood()
-                up["river"] = ran["seen"]
+                up["river"], up["bed"] = ran["seen"], channel.bed(w, up)
             w._fresh = None
             if up["near"] is not None and likely is not None:
                 import cv2
@@ -361,6 +361,9 @@ def _solve(w, path: Path, a):
             print(f"  snow on the mountains as this photo has it: {100 * white['mean']:.0f}% of the high ground it shows")
     elif had or seen.get(ident):
         bundle.repaint(w, bundle.Writer(out))
+    if had or seen.get(ident):  # and a photo that shows a road says what its tar is like
+        from . import lanes
+        doc["roads"] = asdict(lanes.look(w))
     if _clear(w, ident, up, a.old, pixels):
         bundle.growing(w, bundle.Writer(out), doc)
         save(w, out)
@@ -455,7 +458,7 @@ def _clear(w, ident: str, up: dict | None, old: bool = False, image=None) -> boo
     from . import needles, stipple, unfold
     T = w.data["trees"]
     lost = unfold.gone(up, T, (w.data.get("scans") or [None])[0] is not None, old) if len(T) else np.zeros(0, bool)
-    gone[ident] = dict(trees=lost, low=unfold.bare(up, w), over=unfold.overlooked(up, w), bushes=unfold.bushes(up, w), ceiling=None if old else unfold.ceiling(up, w))
+    gone[ident] = dict(trees=lost, low=unfold.bare(up, w), over=unfold.overlooked(up, w), bushes=unfold.bushes(up, w, image=image if not old else None), ceiling=None if old else unfold.ceiling(up, w))
     from . import touches
     gone[ident]["set"], wrong = touches.in_front(w.data.get("touches") or [], ident, up["camera"], lambda x, z: w.height(x, z, "ground"))
     for line in wrong:
@@ -935,7 +938,7 @@ def main(argv=None):
     q = sub.add_parser("still", help="fine pictures of a world, saved to files with no window open")
     q.add_argument("world", type=Path)
     q.add_argument("--view", action="append", metavar="WORDS", help="where from: 'photo', 'photo=ID', 'view=2', 'beside=elk' (an animal that is there) or 'at=x,y,z,yaw,pitch,vfov', then how far aside: right= up= back= (metres), "
-                   "over= (metres above the ground), turn= down= vfov= (degrees), hour=, lay=1 (the photo on the place), colours=photo; repeat for more")
+                   "over= (metres above the ground), turn= down= vfov= (degrees), hour=, lay=1 (the photo on the place), colours=photo, life=off (no animals); repeat for more")
     q.add_argument("--out", type=Path, metavar="FILE.jpg", help="more than one view: FILE-1.jpg, FILE-2.jpg ...")
     q.add_argument("--size", type=lambda s: tuple(int(v) for v in s.split("x")), default=(1920, 1200), metavar="WxH")
     q.add_argument("--samples", type=int, default=24, help="how many times each pixel is drawn")

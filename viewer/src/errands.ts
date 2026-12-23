@@ -6,11 +6,11 @@ import type { PersonAt } from './people';
 import { along, hash, type Lane, type Turn } from './roads';
 
 /** What the ride has to do with one: the turns to take, and where to stop. */
-export interface Way { turns: Set<Turn>; lane: Lane; s: number; /** x, z of every bend from where it was worked out to the end */ line: number[]; len: number }
+export interface Way { from: { lane: Lane; s: number }; turns: Set<Turn>; lane: Lane; s: number; /** x, z of every bend from where it was worked out to the end */ line: number[]; len: number }
 const THINGS = ['Flowers', 'Fresh bread', 'A birthday cake', 'A letter', 'Hot soup', 'A borrowed book', 'A jar of honey', 'The keys they forgot', 'A basket of fruit', 'Something wrapped up'];
 const NEAR = 260, FAR = 900, HERE = 7;
 
-export interface Rider { x: number; z: number; v: number; lane(): { lane: Lane; s: number } | null; route: Way | null }
+export interface Rider { x: number; z: number; v: number; lane(): { lane: Lane; s: number } | null; /** and the others near by, the closest first */ lanes(): { lane: Lane; s: number }[]; route: Way | null; /** the way ahead has changed */ reroute(): void }
 
 export class Errands {
   private way: Way | null = null;
@@ -33,14 +33,19 @@ export class Errands {
 
   /** Off to somebody new; false where there is nowhere to go. */
   begin(miles: boolean): boolean {
-    const from = this.rider.lane(), roads = this.app.street.roads, r = this.app.doc.rings[0];
-    if (!from || !roads) return false;
-    const { far, by } = this.spread(from), inside = (x: number, z: number): boolean => Math.abs(x - r.cx) < r.half - 70 && Math.abs(z - r.cz) < r.half - 70;
+    // a lane that ends with no way on, as at a square: then from the next one over; and in a small village somebody close by will do
+    const near = this.rider.lanes();
+    return [NEAR, 120].some((least) => near.some((from) => this.out(from, least, miles)));
+  }
+  private out(from: { lane: Lane; s: number }, least: number, miles: boolean): boolean {
+    const roads = this.app.street.roads, r = this.app.doc.rings[0];
+    if (!roads) return false;
+    const { far, by } = this.spread(from, least < NEAR), inside = (x: number, z: number): boolean => Math.abs(x - r.cx) < r.half - 70 && Math.abs(z - r.cz) < r.half - 70;
     const picks: { lane: Lane; s: number; k: number }[] = [], n = this.done * 31 + Math.floor(this.app.clock * 7);
     for (const [lane, d] of far) {
       const s = lane.len * 0.55, a = along(lane, s, { x: 0, z: 0, dx: 0, dz: 0 });
       if (lane.len < 24 || !lane.road.name || lane.road.name === from.lane.road.name || lane.road.name === this.last || lane.road.rank > 4 || lane.use !== 'cars' || lane.pocket) continue;
-      if (d + s < NEAR || d + s > FAR || !inside(a.x, a.z)) continue;
+      if (d + s < least || d + s > FAR || !inside(a.x, a.z)) continue;
       picks.push({ lane, s, k: hash(lane.id, n) });
     }
     picks.sort((a, b) => a.k - b.k);
@@ -51,6 +56,7 @@ export class Errands {
       if (!this.way) continue;
       this.spot = kerb;
       this.rider.route = this.way;
+      this.rider.reroute();
       this.street = this.last = p.lane.road.name!;
       this.what = THINGS[Math.floor(hash(p.lane.id, n + 5) * THINGS.length)];
       this.length = this.way.len; this.began = this.app.clock; this.lost = 0; this.rest = -1;
@@ -86,10 +92,12 @@ export class Errands {
     this.lost = this.off() > 22 ? this.lost + dt : 0;
     if (this.lost < 1.2) return;
     this.lost = 0;
-    const from = rider.lane(), to = this.way;
-    if (!from) return;
-    const again = this.route(from, to, this.spread(from).by);
-    if (again) this.way = rider.route = again;
+    for (const from of rider.lanes()) {
+      const again = this.route(from, this.way, this.spread(from, true).by);
+      if (!again) continue;
+      this.way = rider.route = again;
+      return rider.reroute();
+    }
   }
 
   private wave(act: 'wave' | 'cheer' | null): void {
@@ -98,19 +106,22 @@ export class Errands {
     if (act) w.act = act; else delete w.act;
   }
 
-  /** Where the pavement begins beside a lane, and somebody can stand. */
+  /** Where the pavement begins beside a lane, and somebody can stand; in a lane without one, on the verge. */
   private kerb(l: Lane, s: number): { x: number; z: number } | null {
     const { street, terrain, water } = this.app, left = street.roads!.left, side = left ? -1 : 1, a = along(l, s, { x: 0, z: 0, dx: 0, dz: 0 });
+    let verge: { x: number; z: number } | null = null;
     for (let d = l.room[left ? 0 : 1] + 0.3; d < 9; d += 0.3) {
       const x = a.x - a.dz * d * side, z = a.z + a.dx * d * side;
-      if (street.plan?.solid(x, z) || water?.near0?.wet(x, z)) return null;
-      if (street.isPaved(terrain.classAt(x, z)) && !street.isRoad(terrain.classAt(x, z))) return { x: x - a.dz * 0.45 * side, z: z + a.dx * 0.45 * side };
+      if (street.plan?.solid(x, z) || water?.near0?.wet(x, z)) return verge;
+      if (street.isRoad(terrain.classAt(x, z))) continue;
+      if (street.isPaved(terrain.classAt(x, z))) return { x: x - a.dz * 0.45 * side, z: z + a.dx * 0.45 * side };
+      verge ??= { x, z };
     }
-    return null;
+    return verge;
   }
 
-  /** How far every lane's beginning is from here, and by which turn one comes to it. */
-  private spread(from: { lane: Lane; s: number }): { far: Map<Lane, number>; by: Map<Lane, { of: Lane; turn: Turn }> } {
+  /** How far every lane's beginning is from here, and by which turn one comes to it: by lanes that lead round again, or `any`, as in a village with one road through. */
+  private spread(from: { lane: Lane; s: number }, any = false): { far: Map<Lane, number>; by: Map<Lane, { of: Lane; turn: Turn }> } {
     const far = new Map<Lane, number>(), by = new Map<Lane, { of: Lane; turn: Turn }>(), open: { lane: Lane; d: number }[] = [{ lane: from.lane, d: -from.s }], shut = new Set<Lane>();
     while (open.length) {
       let k = 0;
@@ -121,7 +132,7 @@ export class Errands {
       shut.add(lane);
       for (const t of lane.turns) {
         const to = t.to;
-        if (to.use === 'bus' || !(to.ridden || to.driven) || to.road.rank > 5) continue;
+        if (to.use === 'bus' || !(any || to.ridden || to.driven) || to.road.rank > 5) continue;
         const e = d + lane.len + t.len + (t.hand ? 4 : 0);
         if (e >= (far.get(to) ?? Infinity)) continue;
         far.set(to, e); by.set(to, { of: lane, turn: t });
@@ -143,7 +154,7 @@ export class Errands {
     const put = (p: Lane | Turn, a: number, b: number): void => { for (let s = a; ; s = Math.min(b, s + 4)) { along(p, s, at); line.push(at.x, at.z); if (s >= b) break; } len += Math.max(0, b - a); };
     put(from.lane, from.s, back.length ? from.lane.len : to.s);
     back.forEach((q, i) => { put(q.turn, 0, q.turn.len); put(q.lane, 0, i === back.length - 1 ? to.s : q.lane.len); });
-    return { turns: new Set(back.map((q) => q.turn)), lane: to.lane, s: to.s, line, len };
+    return { from, turns: new Set(back.map((q) => q.turn)), lane: to.lane, s: to.s, line, len };
   }
 
   /** Metres from the line, and to its end along it. */

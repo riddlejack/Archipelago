@@ -12,6 +12,7 @@ import {
 import { solid } from './casters';
 import { noiseTexture } from './noise';
 import { Shell } from './trains-shapes';
+import { broadest, covered } from './broad';
 import type { WorldDoc } from './load';
 import type { V3 } from './props';
 import type { Sky } from './sky';
@@ -166,15 +167,17 @@ const HULLS: Record<Kind, number[]> = {
 /** The open water off a town, as a chart: how far it is to land from each cell's middle. */
 interface Chart { n: number; far: Float32Array; y: (x: number, z: number) => number; area: number }
 
-function chart(doc: WorldDoc, height: (x: number, z: number) => number): Chart | null {
-  const sea = doc.water?.sea?.level ?? doc.ocean?.level, lake = sea === undefined || sea === null ? (doc.water?.bodies ?? []).filter((b) => b.level !== null && b.ice === undefined && b.area > 4e6).sort((a, b) => b.area - a.area)[0] : undefined;
+function chart(doc: WorldDoc, height: (x: number, z: number) => number, sheet: Float32Array | null): Chart | null {
+  const sea = doc.water?.sea?.level ?? doc.ocean?.level, lake = doc.water?.bodies?.[broadest(doc)];
   if (doc.water?.sea?.ice !== undefined) return null;
   const level = sea ?? lake?.level;
   if (level === undefined || level === null) return null;
   const y = (x: number, z: number): number => level - (sea === undefined ? 0 : (x * x + z * z) * FALL);
   const n = Math.ceil((2 * REACH) / CELL), far = new Float32Array(n * n), at = (i: number): number => (i + 0.5) * CELL - REACH;
+  if (lake && !sheet) return null;
+  const on = lake ? covered(sheet!, n, CELL, REACH) : null;
   let wet = 0;
-  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const x = at(i), z = at(j); const w = height(x, z) < level - 0.12; far[j * n + i] = w ? 1e6 : 0; wet += +w; }
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const x = at(i), z = at(j); const w = on ? on[j * n + i] > 0 : height(x, z) < level - 0.12; far[j * n + i] = w ? 1e6 : 0; wet += +w; }
   // twice over it, once from each corner: near enough to the true distance
   const D = CELL * Math.SQRT2;
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const c = j * n + i; if (i) far[c] = Math.min(far[c], far[c - 1] + CELL); if (j) far[c] = Math.min(far[c], far[c - n] + CELL); if (i && j) far[c] = Math.min(far[c], far[c - n - 1] + D); if (i < n - 1 && j) far[c] = Math.min(far[c], far[c - n + 1] + D); }
@@ -228,9 +231,9 @@ export class Sails {
   private readonly to = { x: 0, z: 0, yaw: 0 };
   private readonly y: Chart['y'] = () => 0;
 
-  constructor(doc: WorldDoc, private readonly sky: Sky, height: (x: number, z: number) => number) {
+  constructor(doc: WorldDoc, private readonly sky: Sky, height: (x: number, z: number) => number, sheet: Float32Array | null) {
     if (!doc.streets?.length || (!doc.ocean && !doc.water?.bodies?.length) || new URLSearchParams(location.search).get('sails') === 'off') return;
-    const c = chart(doc, height);
+    const c = chart(doc, height, sheet);
     if (!c || c.area < 1.2e6) return;
     this.y = c.y;
     const w = sky.wind.value as THREE.Vector2;

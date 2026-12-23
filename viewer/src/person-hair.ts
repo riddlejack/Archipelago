@@ -98,12 +98,14 @@ function surface(H: Hair, a: number, r: number, o: THREE.Vector3): number {
   const ad = abs(a), open = H.hang < 0.06 ? smooth(1.75, 2.2, ad) : smooth(0.95, 1.35, ad), t = (r - SHELL + 3) / (HANG + 3), s = sin(a), co = cos(a), full = H.full ?? 1;
   if (open <= 0) return 0;
   held(H, a, F[SHELL - 3], _g);
-  const line = hairline(a), start = _g.y, end = lerp(line - 0.01, line - H.hang * lerp(0.86, 1, smooth(1.4, 2.4, ad)), open), y = lerp(start, end, t), e = 2 / 2.15;
+  const line = hairline(a), start = _g.y, end = lerp(line - 0.01, line - H.hang * (lerp(0.86, 1, smooth(1.4, 2.4, ad)) + (H.hang > 0.15 ? 0.11 * noise((a / PI) * 9, 3, 18, 5) - 0.10 * smooth(2.7, PI, ad) : 0)), open), y = lerp(start, end, t), e = 2 / 2.15;
   const swell = 0.013 * sin(PI * clamp(t * 1.05 + 0.1)) * full * (1 + 0.5 * noise((a / PI) * 6, y * 22, 12, 7) * (H.rough > 0.004 ? 1.6 : 0.5)), away = smooth(0, 0.35, t);
   let x = pw(s, e) * (0.0785 + H.side + swell - 0.020 * smooth(1.60, 1.52, y) * (H.hang < 0.15 ? 1 : 0.4)), z = HEAD_Z + pw(co, e) * (co > 0 ? 0.045 : 0.096 + H.side + swell - 0.026 * smooth(1.63, 1.54, y));
   // long hair rests on the shoulders and the back
   const rest = smooth(1.56, 1.47, y);
   if (rest > 0) { z = lerp(z, HEAD_Z + min(co, 0) * 0.122 - 0.012 + (co > 0 ? 0.03 * co : 0), rest); x = lerp(x, s * (0.100 + 0.01 * full), rest); }
+  // it draws together toward its end, and hangs in thick strands, not as one sheet
+  if (H.hang > 0.15) { const low = smooth(0.35, 1, t), lump = 0.0075 * cos(ad * 8.5 + 1.7 * sin(ad * 3 + (s > 0 ? 1 : 0))) * smooth(0.25, 0.7, t); x *= 1 - 0.30 * low; x += s * lump; z += co * lump; }
   if (H.hang > 0.06) x = sign(x) * max(abs(x), 0.0915 * smooth(1.52, 1.60, y) * smooth(0.95, 1.5, ad) * smooth(PI, 1.9, ad)); // clear of the ears
   if (ad < 1.2) { x = sign(s) * 0.058; z = HEAD_Z + 0.030; } // the front of the fall turns in toward the neck
   o.set(lerp(_g.x + s * 0.012 * full * t, x, away), y, lerp(_g.z, z, away));

@@ -50,7 +50,8 @@ def find(w, name: str) -> str | None:
         return None
     at = shapely.Point(*w.frame.xz(lat, lon))
     far = [p.distance(at) for p, *_ in w.data["footprints"]]
-    i = int(np.argmin(far)) if far else 0
+    # of outlines one inside another, the smallest: a tower on its own podium
+    i = min((j for j, d in enumerate(far) if d == 0), key=lambda j: w.data["footprints"][j][0].area, default=int(np.argmin(far))) if far else 0
     return w.data["footprint_keys"][i] if far and far[i] < 6 else None
 
 

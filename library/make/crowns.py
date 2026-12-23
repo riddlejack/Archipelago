@@ -248,7 +248,7 @@ def broad(sp: dict, rng, open_: float) -> Tree:
                 stout = max(beside, key=lambda k: load[k])
                 away = go_[i] - go_[stout]
                 kick[i] += away * elbow * min(1, load[stout] / load[i]) ** .5
-            kick[i] += rng.normal(0, .28, 3) * elbow
+            kick[i] += rng.normal(0, .40, 3) * elbow
     # bends are eased, for wood has no corners
     for _ in range(sp.get("ease", 3)):
         q = pos.copy()
@@ -271,6 +271,10 @@ def broad(sp: dict, rng, open_: float) -> Tree:
         d = d + np.array([0, step * (-droop * slim * min(3, run[i] / R * 3) + rise * (load[i] <= 3)), 0])
         new[i] = new[p] + unit(d) * np.linalg.norm(pos[i] - pos[p])
     pos = new
+    heir = np.array([max(k, key=lambda c: load[c]) if k else -1 for k in kids])
+    inner = np.nonzero((np.array(parent) >= 0) & (heir >= 0) & ~first)[0]
+    for _ in range(2):  # wood bends from one piece into the next, it does not kink
+        pos[inner] = pos[inner] * .5 + (pos[np.array(parent)[inner]] + pos[heir[inner]]) * .25
     ahead = np.array([unit(pos[i] - pos[parent[i]]) if parent[i] >= 0 else np.array([0., 1, 0]) for i in range(n)])
 
     # cut into limbs: each goes on along its stoutest child
@@ -305,6 +309,8 @@ def broad(sp: dict, rng, open_: float) -> Tree:
             r[i] = max(r[i], r[i - 1] - (s[i] - s[i - 1]) * .7)
         at = s[-1] * (np.arange(RINGS) / (RINGS - 1)) ** 1.35
         P3 = np.column_stack([np.interp(at, s, line[:, k]) for k in range(3)])
+        for _ in range(3):
+            P3[1:-1] = P3[1:-1] * .5 + (P3[2:] + P3[:-2]) * .25
         y = np.maximum(P3[:, 1], 0)
         rr = np.interp(at, s, r) * _flare(sp, y, foot)
         if sp.get("bulge"):
@@ -560,15 +566,22 @@ def column(sp: dict, rng, open_: float) -> Tree:
     # most twigs are dealt out over the outside of the column, each to the wood that lies nearest below it, so that no eye sees in
     spots, whose = np.vstack([q for q, _ in feet_of(tree)]), np.concatenate([np.full(len(q), i) for i, (q, _) in enumerate(feet_of(tree))])
     near = cKDTree(spots * [1, .45, 1])
+    core, skin = m * (1 - sp.get("core", 0)), sp.get("skin_share", .62)
     for k in range(m):
-        if k >= m * .03 and k < m * sp.get("skin_share", .62):
+        if k >= core:  # behind the skin more of them stand close about the wood: no ray of sky gets through
+            u, a = (k * .7548777) % 1 * .93, k * .5698403 * 6.283
+            to = heart(base + (h - base) * u) + np.array([math.cos(a), 0, math.sin(a)]) * R * .42 * float(outline(u))
+            away = unit(np.array([math.cos(a), 0, math.sin(a)]))
+            tree.twig(to, unit(away * .12 + [0, 1.0, 0] + _any(rng) * .1), away + _any(rng) * .3, S * 1.3 * (1 - .3 * u), sp.get("breadth", .35) * 1.3, rng.random(), .05, 0, away, rng.random() < .5)
+            continue
+        if k >= m * .03 and k < core * skin:
             u = ((k * .7548777 + rng.normal(0, .004)) % 1) ** 1.12 * .97  # evenly, as chance alone would leave slits
             a, y = k * .5698403 * 6.283 + rng.normal(0, .10), base + (h * .985 - base) * u
             to = heart(y) + np.array([math.cos(a), 0, math.sin(a)]) * R * .84 * float(outline(u)) * float(np.asarray(lobe(a, u)))
             i = near.query((to - [0, S * .55, 0]) * [1, .45, 1])[1]
             p, gap = spots[i], to - spots[i]
             away = unit((to - heart(y)) * [1, 0, 1])
-            v = unit(unit(gap + [0, S * .35, 0]) + [0, 1.0, 0] + _any(rng) * .14)
+            v = unit(unit(gap + [0, S * .35, 0]) * [.6, 1, .6] + [0, 1.35, 0] + _any(rng) * .12)
             size = float(np.clip(np.linalg.norm(gap) * 1.15, S * .75, S * 1.35)) * (1 - .25 * u - .40 * u**5)
             p = p + (to - v * size * .7 - p) * [.8, .5, .8]  # its own foot is hidden among the others, and there it need not touch the limb
             tree.twig(p, v, away + _any(rng) * .4, size, sp.get("breadth", .35), rng.random(), .3 + .5 * u, 0, away, rng.random() < .5)
@@ -619,7 +632,7 @@ def palm(sp: dict, rng, open_: float) -> Tree:
             v = d * math.cos(el) + np.array([0, math.sin(el), 0])
             v = unit(v + _any(rng) * .08)
             u = across(v, np.cross([0, 1, 0], d) + _any(rng) * .25)
-            o = crown - [0, (f if not old else ((f - 1) / k["dead"] + 1 + rng.normal(0, .04)) * k.get("skirt", .1)) * sp["trunk"] * 4, 0]
+            o = crown - [0, (f * k.get("deep", 4) / 4 if not old else ((f - 1) / k["dead"] + 1 + rng.normal(0, .09)) * k.get("skirt", .1)) * sp["trunk"] * 4, 0]
             fall = unit(v + np.array([0, -.16, 0]))
             tree.twig(o, fall, np.cross(u, v) * (1 if np.cross(u, v)[1] > 0 else -1) + _any(rng) * .15, L, .5, .1 if old else .3 + .5 * rng.random(), .5, 1 if old else 0, unit(d * .4 + [0, .8, 0]), rng.random() < .5)
             continue
@@ -644,6 +657,8 @@ def palm(sp: dict, rng, open_: float) -> Tree:
             t = (y - bare) / (1 - bare)
             leaf = k["leaflet"] * L * max(.3, math.sin(math.pi * min(1, ends[0] + ends[1] * t)) ** k.get("swell", .6))
             size, part = leaf / q, leaf / q * run / L
+            if y + part > 1.004:  # the midrib ends where its last leaflets do
+                size, part = size * (1.004 - y) / part, 1.004 - y
             foot, i = [np.interp(y * steps, np.arange(steps + 1), line[:, c]) for c in range(3)], min(steps, int((y + part / 2) * steps))
             v = ways[i]
             nn = np.cross(u0, v) * (1 if np.cross(u0, v)[1] > 0 or v[1] < -.9 else -1)

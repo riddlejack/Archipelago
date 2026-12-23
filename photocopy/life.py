@@ -747,7 +747,7 @@ def choose(lat: float, lon: float, kind: str, month: int, sun: float, near: dict
                 d["air"] = air
                 d["rest"] = round(count * rest) if air else count
                 # a sky has a bird or two in it, and only a sea cliff has it full of them
-                aloft = min(count - d["rest"], (9 if near.get("sea", 0) > .1 else 4) if air == "loop" else AIRBORNE.get(air, 9))
+                aloft = min(count - d["rest"], (9 if near.get("sea", 0) > .1 else 4 if s["size"] < .45 else 2) if air == "loop" else AIRBORNE.get(air, 9))
                 if air:
                     d["count"] = d["rest"] + aloft
                 if s["form"] in PERCHES and s["on"] in ("grass", "paving") and not night:

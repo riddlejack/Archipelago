@@ -238,3 +238,49 @@ def test_a_harbour_wall_keeps_the_swell_out():
     m, e = water._let_in(wet, 2, np.radians(0))
     assert m.shape == (100, 100) and e[70, 50] > .95  # out at sea
     assert e[30, 40] < .45 < e[25, 90]  # behind the wall, and past its end
+
+
+def test_a_lump_at_a_town_quay_goes_down_to_the_bed(monkeypatch):
+    """A river held level by a lock between walls: a grid cell half on the wall is no ground to stand in the water; the quay itself stays."""
+    from types import SimpleNamespace as N
+
+    from photocopy import folk
+
+    monkeypatch.setattr(folk, "where", lambda w: N(town=.9))
+    h = np.full((40, 40), 5.)
+    h[:, :20] = -4.
+    h[18:21, 20] = 1.  # the half cells
+    wet, lev = np.zeros((40, 40), bool), np.zeros((40, 40))
+    wet[:, :20] = True
+    w = N(data={"held": True, "wet": {0: wet}, "water_level": [lev, None, None]}, ground=[h], grids=[N(cell=1.)])
+    water.stumps(w)
+    assert (h[18:21, 20] < -1).all() and wet[18:21, 20].all()
+    assert (h[:, 22:] == 5).all()
+    w.data = {}
+    water.stumps(w)  # and where no river is held there is nothing to do
+
+
+def test_a_river_an_old_photo_moved_reaches_the_rim_of_the_map():
+    from scipy import ndimage
+
+    from photocopy.channel import _tidy
+    m = np.zeros((60, 60), bool)
+    m[20:40] = True
+    for by in (ndimage.binary_opening, ndimage.binary_closing):
+        assert (_tidy(by, m) == m).all()
+
+
+def test_a_broad_river_does_not_leave_through_its_bank():
+    from photocopy.raster import Grid
+    from photocopy.water import _pieces
+    n = 720
+    y, x = np.mgrid[:n, :n].astype(float)
+    r = np.hypot(x, y)  # a quarter turn, in by one edge and out by the other, and wide enough to be worked out at half size
+    wet = (r > 440) & (r < 600)
+    way = np.arctan2(y, x)
+    assert wet.sum() > 60000
+    lr = wet.astype(int)
+    (box, c, L, u, v), = _pieces(lr, np.where(wet, -2 * way, 3), None, Grid(n / 2, n, 0, 0))
+    along = (-np.sin(way) * 1)[box] * u + np.cos(way)[box] * v
+    speed = np.hypot(u, v)
+    assert (along[c] / speed[c]).min() > .8
