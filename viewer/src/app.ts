@@ -477,7 +477,12 @@ export class App {
     if (!this.posing && !this.busy && !e && this.meters++ % 30 === 29 && !this.q.has('hold')) void this.meter();
     this.eye += (this.busy && !this.posing ? 1 - this.eye : (this.wide - this.eye) * (this.posing ? 1 : 0.035));
     this.exposure.value.copy(this.sky.balance).multiplyScalar(this.sky.exposure * this.eye);
-    this.water.reflect(this.scene, this.tall(), [this.sky.dome, this.sky.dark.stars], way);
+    const m = this.water.mirrors;
+    if (m) {
+      const full = this.q.get('mirror') === 'full'; // all of it, as the frame has it, for comparing
+      this.terrain.mirror(this.camera, m, full);
+      this.water.reflect(this.scene, this.tall(), [this.sky.dome, this.sky.dark.stars, ...this.terrain.own, ...(full ? [] : this.plants.grass)], way);
+    }
     this.temporal ? this.built(this.temporal, !!e) : this.pipeline.render();
     if (!e || e !== this.exposing) return;
     this.shutter.add(this.renderer);

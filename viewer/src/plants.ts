@@ -289,6 +289,9 @@ export class Plants {
     return out.map((v) => Float32Array.from(v));
   }
 
+  /** what is too low to be made out in water (mirror.ts) */
+  get grass(): THREE.Object3D[] { return this.sward ? [this.sward.group] : []; }
+
   /** Every bush that hides a sheep within r metres of a spot: x, z, how high its top stands in the world, half its width. */
   thickets(x: number, z: number, r: number): [number, number, number, number][] {
     const g = this.ground, out: [number, number, number, number][] = [], at = (v: number, o: number) => Math.floor((v - o) / PLOT), side = Math.floor((g.half * 2) / PLOT);

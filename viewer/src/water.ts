@@ -705,6 +705,9 @@ out.assign(vec3(e.at, 1));
     this.glass.plan(camera, ready && this.meshes.length && this.inView(camera) ? this.level(camera.position) : null, still);
   }
 
+  /** What the mirror will look at in this frame, or null. */
+  get mirrors(): { view: THREE.Frustum; level: number } | null { return this.glass.sees; }
+
   /** The mirror's picture, just before the frame's own. */
   reflect(scene: THREE.Scene, height: number, sky: THREE.Object3D[], way: unknown): void {
     this.glass.draw(scene, [...this.meshes.map((m) => m.mesh), ...sky], height, this.haze, way);
