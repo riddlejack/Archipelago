@@ -44,6 +44,8 @@ export interface PlantsDoc {
   feed?: { file: string; n: number };
 }
 type Rgb = [number, number, number];
+/** One surface a world holds, by docs/photocopy/MATERIALS.md's fields. */
+export interface MaterialDoc { kind: string; id: string; name: string; metres: number; colour: Rgb; depth: number; rough: number; files: { colour: string; relief: string } }
 export interface ViewDoc { name: string; x: number; y: number; z: number; yaw: number; pitch: number }
 export interface TowardSun { az: number; km: number[]; low: number[]; mid: number[]; high: number[] }
 
@@ -76,6 +78,9 @@ export interface WorldDoc {
   cliffs?: import('./cliffs').CliffsDoc;
   reliefs?: import('./relief').ReliefDoc[];
   plants?: PlantsDoc;
+  materials?: MaterialDoc[];
+  /** by kind of ground: the square on most of it, the one in patches between, the share of the second, how much of its colour is its own (photocopy/floor.py) */
+  floor?: Record<string, [string, string, number, number]>;
   /** which animals live here, and how they look (photocopy/life.py) */
   life?: import('./life').LifeDoc;
   water?: import('./water').WaterDoc;
