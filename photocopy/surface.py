@@ -161,7 +161,7 @@ def open_roads(w) -> None:
             p.pop("open", None)
             if p.get("subtype") != "road" or c not in CARRIAGE or raised(s) and s.geom.length > 60:
                 continue
-            gorge = c not in ("motorway", "service") and walled(s.geom, w.grids[r], w.ground[r]) > .4
+            gorge = c not in ("motorway", "service") and walled(s.geom, w.grids[r], w.ground[r]) > .3
             if gorge and not p.get("country"):  # a street between tall houses, where the ground was taken from their roofs?
                 x, z = _along(s.geom, 20)
                 gorge = tree is None or len(np.unique(tree.query(shapely.points(x, z), predicate="dwithin", distance=25)[0])) < .3 * len(x)
