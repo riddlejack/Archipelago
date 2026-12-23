@@ -45,11 +45,11 @@ export function street(sky: Sky, s: Setting, d: N, rough: N, heaven: N): N {
   const room = hash(floor(along.div(2.5)).add(floor(rise.div(3.3)).mul(17)).add(on.mul(3))), shop = drop(3.7, 3.3, rise).toVar(), lit = hash(floor(along.div(5)).add(on.mul(7)));
   const facing = max(dot(sky.sunDir, s.left).mul(on.negate()), 0), light = key.mul(facing).mul(0.55).add(sky.around(float(0)).mul(0.8)).toVar();
   const at = positionWorld.add(d.mul(tw));
-  const front = mix(wall.mul(light.add(lampLight(at, rise))), sky.around(float(0.6)).mul(0.10).add(vec3(1, 0.72, 0.42).mul(step(0.62, room)).mul(indoors).mul(0.35)), pane.mul(oneMinus(shop))).toVar();
+  const front = mix(wall.mul(light.add(lampLight(at, rise))), sky.around(float(0.6)).mul(0.10).add(vec3(1, 0.72, 0.42).mul(step(0.62, room)).mul(indoors).mul(0.9)), pane.mul(oneMinus(shop))).toVar();
   // a lit ceiling, and below it shelves and people in the way
-  const goods = mix(float(0.65), mix(hash(floor(along.div(0.55)).add(floor(rise.div(0.42)).mul(31))).mul(0.55).add(0.12), float(1.35), smoothstep(1.7, 2.3, rise)), crisp);
+  const goods = mix(float(0.65), mix(hash(floor(along.div(0.55)).add(floor(rise.div(0.42)).mul(31))).mul(0.55).add(0.12), float(1.35), smoothstep(1.7, 2.3, rise)), drop(0.5, 0.12, max(fuzz, fwidth(rise))));
   const window = box(fract(along.div(5)), 0.08, 0.92).mul(smoothstep(0.35, 0.6, rise)).mul(drop(3.1, 2.8, rise));
-  front.assign(mix(front, mix(wall.mul(light).mul(0.5), sky.around(float(0.4)).mul(0.13).add(mix(vec3(1, 0.80, 0.55), vec3(0.85, 0.93, 1), step(0.7, lit)).mul(step(0.35, lit)).mul(indoors).mul(goods)), window.mul(mix(float(0.7), float(1), crisp))), shop));
+  front.assign(mix(front, mix(wall.mul(light).mul(0.5), sky.around(float(0.4)).mul(0.13).add(mix(vec3(1, 0.80, 0.55), vec3(0.85, 0.93, 1), step(0.7, lit)).mul(step(0.35, lit)).mul(indoors).mul(goods).mul(3.2)), window.mul(mix(float(0.7), float(1), crisp))), shop));
 
   // cars at the kerb over there
   const tc = max(D.sub(3.4), 0.5).div(max(abs(side), 1e-3)), ac = dot(positionWorld, s.ahead).add(run.mul(tc)), yc = y.add(d.y.mul(tc)), car = fract(ac.div(5.9)), who = hash(floor(ac.div(5.9)).add(on.mul(5)));

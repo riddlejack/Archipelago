@@ -256,7 +256,7 @@ def car(kind, year, *, zf, zr, axle, r=.335, tw=.225, half=.92, sill=.19, bonnet
     if not bumper and not first and shelf > .07:  # where the bumpers end: from the arches to the lamps
         a, c = np.cos(np.radians(38)) * (R + .004), np.sin(np.radians(38)) * (R + .004)
         for z, y, z1, y1 in ((front + a, r + c, zf - .22, face[1] + .02), (hind - a, r + c, zr + .10, (tail[1] if tail else .9))):
-            gaps.append(("side", [(z, y), (z * .45 + z1 * .55, y + (y1 - y) * .62), (z1, y1)], .12, False, "to the lamp"))
+            gaps.append(("side", [(z, y), (z * .45 + z1 * .55, y + (y1 - y) * .62), (z1, y1)], .12, False, .45 if z > 0 else .90 * half))  # not round the tail, past the lamp
     # filler
     zfill = hind - .16
     yfill = line(zfill) - .16
@@ -297,7 +297,7 @@ def car(kind, year, *, zf, zr, axle, r=.335, tw=.225, half=.92, sill=.19, bonnet
     else:
         w0, w1 = hw - .22, hw - .15
         screens_b = ("top", [(gz - .035, -w0), (gz - .02, 0), (gz - .035, w0), ((gz + fz) / 2, w0 + .05), (fz + .05, w1), (fz + .01, w1 * .5), (fz, 0), (fz + .01, -w1 * .5), (fz + .05, -w1), ((gz + fz) / 2, -w0 - .05)], .06)
-        gaps += [("deck", [(fz - .05, hw - .13), (zr + .22, hw - .13), (zr - .1, hw - .15)], .02), ("tail", [(-.1, boot - .37), (.50 * s, boot - .37), (.58 * s, boot - .32), (tail_x * s, boot - .20), (tail_x * s, boot + .06)], .05)]
+        gaps += [("deck", [(fz - .05, hw - .13), (zr + .42, hw - .14), (zr + .24, tail_x * s), (zr - .1, tail_x * s)], .05), ("tail", [(-.1, boot - .37), (.50 * s, boot - .37), (.58 * s, boot - .32), (tail_x * s, boot - .20), (tail_x * s, boot - .02)], .05)]
     e = .02 if shelf > .05 else .085  # where the wings run straight up into the pillars it must not run down their sides
     screen_ = [(cz - .06, -hw + e), (cz, -hw * .55), (cz + .018, 0), (cz, hw * .55), (cz - .06, hw - e), (cz - (cz - sz) * .34, hw - .085), (sz + .03, hw - .225), (sz + .005, .3), (sz, 0), (sz + .005, -.3), (sz + .03, -hw + .225), (cz - (cz - sz) * .34, -hw + .085)]
     # ------------------------------------------------ inside

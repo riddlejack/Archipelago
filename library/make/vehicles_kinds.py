@@ -87,10 +87,11 @@ def gaps(k: Build, d, w=.0044):
     for frame, pts, *o in d.gaps:
         r = o[0] if o else .03; closed = len(o) > 1 and o[1]
         c = grow(pts, w / 2) - grow(pts, -w / 2) if isinstance(pts, CS) else band(pts, w, closed, r)
-        cut = dict(side=lambda c: side(c, .45), top=lambda c: above(c, d.belt_y - .25), deck=lambda c: above(c, d.belt_y + .10), nose=lambda c: k.nose(c, .2, .1), tail=lambda c: k.back(c, .2, .1))[frame](c)
+        far = o[2] if len(o) > 2 else None  # how near the middle line a seam that ends at a lamp may come
+        cut = dict(side=lambda c: side(c, far or .45), top=lambda c: above(c, d.belt_y - .25), deck=lambda c: above(c, d.belt_y + .10), nose=lambda c: k.nose(c, .2, .1), tail=lambda c: k.back(c, .2, .1))[frame](c)
         if frame == "side":  # it ends at a lamp, and does not go on behind it
             cut = cut - k.lit
-            if len(o) > 2 and len(rest := cut.decompose()) > 1:
+            if far and len(rest := cut.decompose()) > 1:
                 cut = max(rest, key=lambda m: m.volume())
         k.sink(cut, "gap", .012)
 
