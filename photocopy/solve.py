@@ -908,6 +908,12 @@ def _shuffle(world, seen: Seen, cam: Camera, lines, accuracy: float, eye: float,
     step, up = max(1.5, accuracy / 4), cam.y - world.footing(cam.x, cam.z)
     t = np.arange(-math.ceil(1.6 * accuracy / step), math.ceil(1.6 * accuracy / step) + 1) * step
     spots = [(cam.x + dx, cam.z + dz) for dx in t for dz in t if math.hypot(dx, dz) <= 1.6 * accuracy + 0.1]
+    wet = (world.data.get("wet") or {}).get(0)
+    if wet is not None:  # whoever stood on the bank did not stand in the river, however well its far shore would line up from there
+        g = world.grids[0]
+        dry = lambda p: not g.sample(wet.astype(np.float32), np.array([p[0]]), np.array([p[1]]))[0] > 0.5
+        if dry((cam.x, cam.z)):
+            spots = [p for p in spots if dry(p)]
 
     def score(p):
         c = replace(cam, x=p[0], z=p[1], y=world.footing(p[0], p[1]) + up)
@@ -919,8 +925,10 @@ def _shuffle(world, seen: Seen, cam: Camera, lines, accuracy: float, eye: float,
     with ThreadPoolExecutor(4) as ex:
         got = list(ex.map(score, spots))
     here = next(g[0] for g, p in zip(got, spots) if p == (cam.x, cam.z))
-    best = max(got, key=lambda g: g[0])
-    if best[0] > here + 0.02:
+    # the further off, and the further up or down, the more it takes to say that the phone was wrong
+    much = lambda g: 0.02 + 0.005 * math.hypot(g[1].x - cam.x, g[1].z - cam.z) + 0.01 * abs(g[1].y - cam.y)
+    best = max(got, key=lambda g: g[0] - much(g))
+    if best[1] is not cam and best[0] > here + much(best):
         log(f"  near things line up better {math.hypot(best[1].x - cam.x, best[1].z - cam.z):.1f} m away ({here:.0%} to {best[0]:.0%})")
         return best[1]
     return cam

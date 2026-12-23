@@ -46,7 +46,7 @@ version = { attr = "photocopy.__version__" }
 
 [tool.setuptools.package-data]
 photocopy = ["web/**"]
-"photocopy.sources" = ["*.gz", "*.xz"]
+"photocopy.sources" = ["*.gz", "*.npz", "*.xz"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

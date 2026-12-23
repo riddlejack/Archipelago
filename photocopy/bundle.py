@@ -12,7 +12,7 @@ import numpy as np
 import shapely
 from PIL import Image
 
-from . import __version__, cliffs, close, dress, geo, life, paving, plants, relief, surface, water
+from . import __version__, cliffs, close, dress, folk, geo, life, paving, plants, relief, surface, water
 from .build import BUNDLE, World
 from .photo import zone
 from .raster import Grid
@@ -49,12 +49,12 @@ class Writer:
 
 def _colour(w: World, W: Writer, r: int) -> str:
     c = relief.bands(w, w.data["colours"][r], w.ground[r], w.grids[r].cell) if r == 1 else w.data["colours"][r]
-    return W.image(f"colour{r}", srgb8(dress.dress(c, w.data["classes"][r], dress.tints(w.data.get("seen", {})))), 90)
+    return W.image(f"colour{r}", srgb8(dress.dress(c, w.data["classes"][r], dress.tints(w.data.get("seen", {}), w.data.get("witness")))), 90)
 
 
 def growing(w: World, W: Writer, doc: dict) -> None:
     """Trees and low plants, without those a photo has shown are not there (unfold.py)."""
-    T, tint = w.data["trees"], dress.tints(w.data.get("seen", {}))
+    T, tint = w.data["trees"], dress.tints(w.data.get("seen", {}), w.data.get("witness"))
     if len(T):
         rng = np.random.default_rng(3)
         rec = np.zeros(len(T), dtype=[("p", "<f4", 3), ("a", "u1", 4), ("c", "u1", 4)])
@@ -219,6 +219,7 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
     doc["streets"], doc["things"], doc["labels"] = _streets(w), _things(w), _labels(w)
     doc["peaks"] = [dict(name=p["name"], x=round(p["x"], 1), y=round(p["y"], 1), z=round(p["z"], 1), elevation=p.get("elevation")) for p in w.data["peaks"]]
     doc["photos"] = photos or []
+    doc["folk"] = folk.describe(w)
     doc["receipt"] = w.receipt
     doc["credits"] = [dict(name=n, url=u) for n, u in w.credits.values()]
     (W.out / "world.json").write_text(json.dumps(doc, separators=(",", ":"), ensure_ascii=False))

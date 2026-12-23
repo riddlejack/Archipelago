@@ -12,9 +12,10 @@ from scipy import ndimage
 from shapely import box
 
 from . import flora, water
-from .sources import ecoregions
+from .sources import ecoregions, natives
 from .surface import ASPHALT, BED, COBBLE, DECK, FIELD, FOREST, GRASS, GRAVEL, PAVING, PITCH, ROCK, ROOFTOP, SAND, SCRUB, SNOW, SOIL, rasterize
 
+KINDS = ("trees", "grasses", "shrubs", "flowers", "waterside")
 MOWN = 16  # the table's seventeenth row: grass that somebody cuts
 MOWN_USE = {"grass", "park", "garden", "lawn", "village_green", "cemetery", "grave_yard", "golf_course", "fairway", "recreation_ground", "playground"}
 
@@ -211,7 +212,7 @@ def describe(w) -> dict:
     straw = float(np.clip(.5 + 3.2 * (r - g) / (r + g), 0, 1))
 
     T = {q: list(v) for q, v in SWARD.items()}
-    turf = flora.grass(z, season)
+    turf = flora.grass(z, season, here)
     T[GRASS], T[SCRUB] = turf["grass"] + [0], turf["scrub"] + [0]
     if kind == "desert":
         T[SOIL] = [.18, .035, 2.8, .92, .40, .15, .65, 0]
@@ -275,7 +276,10 @@ def describe(w) -> dict:
     called = lambda T: [dict(name=q.name, latin=q.latin) for q in T]
     names = dict(ecoregion=here.region.name, biome=ecoregions.BIOMES[here.region.biome], realm=here.region.realm, how="inferred", source=ecoregions.CREDIT[0],
                  trees=flora.timber(here, elev, wet["runs"] or fresh, 8), grasses=turf["names"], shrubs=called(got), flowers=called(blooms),
-                 waterside=flora.reeds(here.region.realm) if edge and fresh else [])
+                 waterside=[q for q in (here.named(**r) for r in flora.reeds(here.region.realm)) if q] if edge and fresh else [])
+    names["checked"] = dict(source=natives.CREDIT[0], where=[natives.name(c) for c in here.lands],
+                            brought=sorted({q["name"] for part in KINDS for q in names[part] if here.status(q["latin"]) == "introduced"}),
+                            unconfirmed=sorted({q["name"] for part in KINDS for q in names[part] if q["latin"] in natives.species() and here.status(q["latin"]) == "absent"}))
     if records:
         names["records"] = len(records)
     return dict(kind=kind, season=season, straw=round(straw, 2), sward=table, bushes=bushes, flowers=flowers, edge=edge, flora=names)
@@ -318,9 +322,14 @@ def grow(w) -> None:
         w.note("bushes", "surveyed", "USGS LiDAR", f"{n:,} low bushes stand where the laser met them, as tall as it measured; which species each is, is invented")
     f = p["flora"]
     w.credits["ecoregions"] = ecoregions.CREDIT
-    say = [f"{part}: " + ", ".join(f"{q['name']} ({q['latin']})" for q in f[part]) for part in ("trees", "grasses", "shrubs", "flowers", "waterside") if f[part]]
+    say = [f"{part}: " + ", ".join(f"{q['name']} ({q['latin']})" for q in f[part]) for part in KINDS if f[part]]
+    c = f["checked"]
+    w.credits["natives"] = natives.CREDIT
     w.note("kinds of plants", "inferred", ecoregions.CREDIT[0],
            f"{f['ecoregion']} ({f['biome'].lower()}): what grows there at this height, in this month, on this ground" + (f", weighed by {f['records']} species people recorded nearby" if "records" in f else "") + ". " + "; ".join(say))
+    w.note("plants native here", "mapped", natives.CREDIT[0],
+           f"each kind was looked up in Kew's list for {' and '.join(c['where'])}" + (f"; brought there by people: {', '.join(c['brought'])}" if c["brought"] else "")
+           + (f"; not confirmed by it: {', '.join(c['unconfirmed'])}" if c["unconfirmed"] else "") + ". The list goes by whole states and countries, so that they grow on this very ground is inferred")
     w.note("grass, flowers and stones", "invented", "", "where each blade, bloom, bush, pebble, fallen twig and drift log stands, in the ground's measured colour")
 
 

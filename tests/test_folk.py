@@ -1,0 +1,173 @@
+"""Who is in a place: the weather, the calendar, the people of every country, and where they stand."""
+
+import copy
+import json
+import re
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+
+import numpy as np
+import pytest
+import shapely
+
+import place
+from photocopy import folk, folk_tables, geo
+from photocopy.build import World
+from photocopy.raster import Grid
+from photocopy.sources import climate
+from photocopy.sources.overture import Feature
+
+CONTRACT = (Path(__file__).parent.parent / "viewer" / "src" / "folk.ts").read_text()
+
+# mean temperatures of January and July, looked up city by city, with the height of the station
+CITIES = """Algiers 36.8 3.1 50 11.2 25.7;Cairo 30.0 31.2 25 13.6 27.6;Lagos 6.5 3.4 10 27.3 25.3;Nairobi -1.3 36.8 1700 18 15.6;Addis Ababa 9.0 38.7 2350 16 15.5;Cape Town -33.9 18.4 20 20.4 11.9;Johannesburg -26.2 28.1 1750 19.5 10;Dakar 14.7 -17.4 20 22.3 27.7;Timbuktu 16.8 -3.0 262 21.5 32.2;Marrakesh 31.6 -8.0 466 12.2 28.3;Khartoum 15.6 32.5 381 23.2 32.1;Kinshasa -4.3 15.3 300 26 22.2;Antananarivo -18.9 47.5 1280 20.5 14.1;New Delhi 28.6 77.2 216 13.4 29.9;
+Mumbai 19.1 72.9 11 23.7 27.6;Kolkata 22.6 88.4 9 20.1 29.1;Bangkok 13.8 100.5 3 27 29;Singapore 1.4 103.8 15 26.8 28.2;Tokyo 35.7 139.7 25 5.2 25;Seoul 37.6 127.0 38 -2.4 24.9;Beijing 39.9 116.4 50 -3.1 26.7;Ulaanbaatar 47.9 106.9 1350 -21.6 18.2;Lhasa 29.6 91.1 3650 -2.1 15.3;Riyadh 24.7 46.7 612 14 36.3;Dubai 25.2 55.3 5 18.7 34.4;Tehran 35.7 51.4 1190 4.7 31.4;Istanbul 41.0 29.0 40 5.7 22.9;Yakutsk 62.0 129.7 100 -38.6 19.5;
+London 51.5 -0.1 20 5.2 18.7;Madrid 40.4 -3.7 650 6.5 26.2;Moscow 55.8 37.6 150 -6.5 19.2;Reykjavik 64.2 -21.9 30 -0.5 10.6;New York 40.7 -74.0 10 0.6 24.9;Los Angeles 34.0 -118.2 90 14.4 22.9;San Francisco 37.8 -122.4 20 11.2 16.3;Mexico City 19.4 -99.1 2240 14.6 18.2;Sydney -33.9 151.2 30 23.5 13.4;La Paz -16.5 -68.2 3650 9.3 6.8;Rio de Janeiro -22.9 -43.2 10 26.3 21.3;Lima -12.1 -77.0 150 22.1 16.7;Cusco -13.5 -72.0 3400 12.9 10.8"""
+
+
+def test_the_weather_of_a_month_is_about_right():
+    off = []
+    for row in CITIES.replace("\n", "").split(";"):
+        name, la, lo, up, jan, jul = re.match(r"(.+?) (-?[\d.]+) (-?[\d.]+) (-?[\d.]+) (-?[\d.]+) (-?[\d.]+)$", row).groups()
+        warm = climate.months(float(la), float(lo), float(up))["warm"]
+        off += [warm[0] - float(jan), warm[6] - float(jul)]
+        assert max(abs(off[-1]), abs(off[-2])) < 4.5, name
+    assert np.mean(np.abs(off)) < 1.6
+
+
+def bare(lat, lon, when, cc="", rc="", town=.6, height=0., near=None):
+    """A place with nothing known about it but where it is."""
+    w = World(geo.Frame(lat, lon), when, None)
+    w.grids, w.origin_elevation = [Grid(512, 64), Grid(4096, 64)], height
+    cover = np.full((64, 64), 30, np.uint8)
+    cover.ravel()[:int(64 * 64 * 10 ** (town * 1.95 - .45) / 67)] = 50
+    w.place, w.data = dict(cc=cc, rc=rc), dict(covers=[cover, cover], near=near or {}, mid={}, weather=None)
+    return w
+
+
+def people(*a, **k):
+    return folk.gather(bare(*a, **k))
+
+
+@pytest.mark.parametrize("rule, days", [
+    ("easter+0", "2024-03-31 2025-04-20 2026-04-05"), ("pascha+0", "2024-05-05 2025-04-20 2026-04-12"), ("eid+0", "2024-04-10 2025-03-30 2026-03-20"), ("adha+0", "2024-06-16 2025-06-06 2026-05-27"),
+    ("moon:01-21:new", "2024-02-10 2025-01-29 2026-02-17"), ("yomkippur+0", "2024-10-12 2025-10-02 2026-09-21"), ("nth:11:4:4", "2024-11-28 2025-11-27 2026-11-26")])
+def test_feasts_fall_when_they_fell(rule, days):
+    for d in map(date.fromisoformat, days.split()):
+        assert any(folk._falls(rule, d + timedelta(k), 45 if rule[0] in "ea" else 116) for k in (-1, 0, 1)), d  # the moon is seen a day apart from land to land
+        assert not any(folk._falls(rule, d + timedelta(k), 45) for k in (-9, 9))
+
+
+def test_every_country_has_people():
+    when = datetime(2025, 5, 14, 9, tzinfo=timezone.utc)
+    styles, covers = (set(re.findall(r"'(\w+)'", re.sub(r"//.*", "", CONTRACT.split(f"export const {k} = [")[1].split("] as const")[0]))) for k in ("STYLES", "COVERS"))
+    for cc in folk_tables.PEOPLE:
+        for c in cc.split():
+            q = people(10., 20., when, c)
+            assert q.kin and .97 < sum(k["share"] for k in q.kin) < 1.03, c
+            for k in q.kin:
+                assert len(k["skin"]) == 9 and len(k["hair"]) == 6 and len(k["curl"]) == 4 and len(k["ages"]) == 4 and abs(sum(k["face"]) - 1) < .01
+                assert 1.48 < k["tall"][1] < k["tall"][0] < 1.9 and 0 <= k["women"] <= .6
+                for who in "fmc":
+                    assert set(k["wear"][who]) <= styles and .9 < sum(k["wear"][who].values()) < 1.1, (c, who, k["wear"][who])
+                for who in "fm":
+                    assert set(k["cover"][who]) <= covers and .9 < sum(k["cover"][who].values()) < 1.1, (c, who)
+            assert all(v.shape == (24,) and v.min() >= 0 and v.max() <= 1.0001 for v in q.hours.values())
+
+
+def test_days_differ():
+    t = lambda d, h, off=0: datetime(2025, *d, tzinfo=timezone.utc) + timedelta(hours=h - off)
+    riyadh = people(24.63, 46.71, t((10, 17), 12, 3), "SA", town=1)
+    assert riyadh.place.rest and riyadh.hours["mosque"].argmax() in (12, 13)
+    shut, open_ = people(48.14, 11.58, t((5, 18), 15, 2), "DE", town=.9), people(48.14, 11.58, t((5, 17), 15, 2), "DE", town=.9)
+    assert shut.street < .7 * open_.street  # a Sunday in Munich
+    dubai = people(25.2, 55.27, t((7, 22), 14, 4), "AE", town=1).hours["street"]
+    assert dubai[21] > 2 * dubai[14]
+    seville = people(37.39, -5.99, t((8, 13), 16, 2), "ES", town=.9).hours["street"]
+    assert seville[21] > 2 * seville[16]
+    fast = people(41, 39.7, t((3, 12), 13, 3), "SA", town=.8)
+    assert fast.place.fast and fast.hours["meals"][13] < .15 < fast.hours["meals"][18]
+
+
+def _more_map():
+    """What a town by a lake has besides houses."""
+    f = lambda g, cls, name=None, **k: Feature(g, dict(id=cls, names=dict(primary=name) if name else None, **{"class": cls}, **k))
+    lake = place.LAKE
+    return {
+        "infrastructure": [f(shapely.Point(-60, 10), "bench"), f(shapely.Point(-54, 12), "bench"), f(shapely.Point(30, -68), "bus_stop"), f(shapely.Point(100, 10), "viewpoint", "The Brow"), f(shapely.LineString([(-150, 120), (-150, 160)]), "pier")],
+        "land_use": [f(shapely.box(-130, -45, 100, 60), "park", "Long Meadow"), f(shapely.box(150, 40, 250, 104), "pitch", source_tags=[("sport", "soccer")]), f(shapely.box(20, 100, 80, 160), "plaza", "The Square"),
+                     f(shapely.box(-420, -400, -200, -200), "farmland"), f(shapely.box(200, 200, 280, 260), "camp_site", "By the Wood")],
+        "land": [f(lake.buffer(14).difference(lake).intersection(shapely.box(-300, 60, 0, 210)), "beach", "Little Strand")],
+        "place": [Feature(shapely.Point(x, -52), dict(names=dict(primary=n), basic_category=c, confidence=.9)) for x, n, c in ((-60, "Café Probe", "cafe"), (-16, "Testküche", "restaurant"), (120, "Test Church", "christian_place_of_worship"))],
+    }
+
+
+@pytest.fixture(scope="module")
+def town(world):
+    w = copy.copy(world)
+    w.data, w.receipt, w.credits = dict(world.data), [], dict(world.credits)
+    w.data["near"] = {**world.data["near"], **_more_map()}
+    w.data["weather"] = dict(place.WEATHER, temperature_2m=24.)
+    return w
+
+
+def test_spots_are_where_people_can_be(town):
+    from photocopy.folk_spots import Ground
+    q = folk.gather(town)
+    land = Ground(town)
+    did = {s["do"] for s in q.spots}
+    assert {"bench", "wait", "photo", "picnic", "play", "football", "stroll", "camp", "sunbathe", "swim", "fish"} <= did, did
+    houses = shapely.unary_union(land.houses)
+    road = shapely.LineString([(-400, -74), (110, -74)]).buffer(4)
+    for s in q.spots:
+        assert s["n"] > 0 and s["hours"] in q.hours
+        if "at" in s:
+            for x, z, _ in np.reshape(s["at"], (-1, 3)):
+                p = shapely.Point(x, z)
+                assert not houses.contains(p) and not road.contains(p) and not place.LAKE.buffer(-2).contains(p), (s["do"], x, z)
+                assert town.grids[0].contains(x, z, 3)
+        elif "area" in s:
+            a = shapely.Polygon(np.reshape(s["area"], (-1, 2)))
+            assert a.is_valid and len(s["area"]) <= 2 * 24
+            assert (a.intersection(place.LAKE).area > .7 * a.area) == (s["do"] in ("swim", "paddle", "surf")), s["do"]
+    for s in q.spots:
+        if s["do"] == "fish":  # they look at the water
+            for x, z, yaw in np.reshape(s["at"], (-1, 3)):
+                if shapely.Point(x, z).distance(place.LAKE) < 4:
+                    assert shapely.LineString([(x, z), (x + 12 * np.sin(yaw), z + 12 * np.cos(yaw))]).intersects(place.LAKE)
+
+
+def test_cold_and_dark_keep_people_in(town):
+    w = copy.copy(town)
+    w.data = dict(town.data, weather=dict(place.WEATHER, temperature_2m=-4., precipitation=1., snowfall=1.))
+    w.when = datetime(2025, 1, 15, 13, tzinfo=timezone.utc)
+    q = folk.gather(w)
+    did = {s["do"] for s in q.spots}
+    assert q.air.snow and not did & {"sunbathe", "swim", "paddle"}
+    assert sum(s["n"] for s in q.spots) < .4 * sum(s["n"] for s in folk.gather(town).spots)
+
+
+def test_the_wild_is_nearly_empty():
+    q = people(23.5, 5.5, datetime(2025, 4, 10, 11, tzinfo=timezone.utc), "DZ", town=0)
+    assert q.street <= .3 and not q.spots
+
+
+def test_the_document(town):
+    doc = folk.describe(town)
+    assert set(doc) == {"air", "kin", "hours", "street", "day", "spots"} and set(doc["air"]) == {"feels", "wind", "wet", "sun", "snow"}
+    doing = set(re.findall(r"'(\w+)'", re.sub(r"//.*", "", CONTRACT.split("export type Doing =")[1].split(";")[0])))
+    assert {s["do"] for s in doc["spots"]} <= doing and {s["hours"] for s in doc["spots"]} <= set(doc["hours"])
+    assert {k.get("kin") for k in doc["spots"]} - {None} <= {k["id"] for k in doc["kin"]}
+    assert len(doc["spots"]) <= 250 and len(json.dumps(doc)) < 120_000
+    assert [r for r in town.receipt if r["part"] == "people"][0]["how"] == "invented"
+
+
+def test_it_never_fails_a_build():
+    w = World(geo.Frame(-45., -140.), datetime(2025, 5, 1, tzinfo=timezone.utc), None)
+    assert folk.describe(w) is None and w.receipt[-1]["how"] == "invented"
+    assert folk.describe(bare(-45., -140., w.when, town=0))["spots"] == []
+
+
+def test_the_valley_has_people(bundle):
+    doc = json.loads((bundle / "world.json").read_text())
+    assert doc["folk"]["kin"][0]["id"] == "local" and any(r["part"] == "people" and r["how"] == "invented" for r in doc["receipt"])

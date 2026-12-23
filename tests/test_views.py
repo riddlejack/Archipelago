@@ -32,3 +32,19 @@ def test_asking_for_a_bearing_turns_the_views(world):
     finally:
         world.look = was
     assert abs((best["yaw"] - 90 + 180) % 360 - 180) < 75
+
+
+def test_a_waterfall_is_what_one_comes_for(world):
+    # a fall ten metres high is hung over level open ground, and the world opens before it, looking up at it
+    v = views.find(world, many=1)[0]
+    x, z, way = v["x"], v["z"], np.radians(v["yaw"])
+    foot = [x + 22 * np.sin(way), 0.0, z - 22 * np.cos(way)]
+    foot[1] = float(world.height(foot[0], foot[2], "top")[0])
+    world.data["falls"] = [dict(foot=foot, top=foot[1] + 14, high=14.0, wide=6.0, way=[-np.sin(way), np.cos(way)], name="Test Falls", ring=0)]
+    try:
+        best = views.find(world, many=1)[0]
+    finally:
+        del world.data["falls"]
+    assert best["name"] == "Test Falls" and best["pitch"] > 0
+    to = np.degrees(np.arctan2(foot[0] - best["x"], best["z"] - foot[2]))
+    assert abs((to - best["yaw"] + 180) % 360 - 180) < 3 and 8 < np.hypot(foot[0] - best["x"], foot[2] - best["z"]) < 60

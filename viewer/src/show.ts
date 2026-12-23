@@ -44,6 +44,7 @@ export class Show {
       asItWas: () => this.time(this.then(app.photo.current)),
       link: () => void this.link(),
       still: () => void this.still(),
+      truth: (on) => { this.plain = on; },
       shutter: () => void this.expose(),
       film: () => void this.film(),
     }, url, back);
@@ -62,6 +63,7 @@ export class Show {
       else if (e.code === 'KeyP') this.ui.pressed('photo');
       else if (e.code === 'KeyU') this.ui.pressed('unfold');
       else if (e.code === 'KeyN') this.ui.pressed('names');
+      else if (e.code === 'KeyC') this.ui.pressed('truth');
       else if (e.code === 'KeyL') void this.expose();
       else if (e.code === 'KeyH') document.body.toggleAttribute('data-ui');
       else if (e.code === 'Space' && app.photo.current) { e.preventDefault(); if (this.comparing) void this.sweep(this.lampAt > 0.5 ? 0 : 1); else void this.open(app.photo.current); }
@@ -110,6 +112,9 @@ export class Show {
       this.anims.add(step);
     });
   }
+
+  /** asked to show the place in its own colours, and the photo without its edit */
+  private plain = false;
 
   /** Move the lamp to x: the photo lies to its left, the place to its right. */
   private lampTo(x: number, light: number): void {
@@ -240,6 +245,9 @@ export class Show {
       const want = this.stick ? 1 : 0;
       L.fade.value += (want - L.fade.value) * (1 - Math.exp(-dt * 3));
     }
+    // with the photo drawn right off, the place soon shows in its own colours; it wears the photo's again as soon as that comes back
+    const bare = this.plain || (this.comparing && this.lampAt <= 0 && !this.anims.size);
+    L.truth.value += ((bare ? 1 : 0) - L.truth.value) * (1 - Math.exp(-dt * (bare && !this.plain ? 1.6 : 7)));
     this.marks.update(a.camera, innerWidth, innerHeight, dt);
   }
 

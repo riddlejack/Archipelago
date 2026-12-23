@@ -423,17 +423,36 @@ def gone(u: dict, trees: np.ndarray, surveyed: bool) -> np.ndarray:
     return out
 
 
+def _ring(g, c, reach: float) -> tuple:
+    """The cells of a grid round about the camera."""
+    x, z = g.centres()
+    return np.nonzero(np.hypot(x - c.x, z - c.z) < reach)
+
+
 def in_the_way(u: dict, world, reach: float = 90.0) -> np.ndarray | None:
     """How much too high the ground of the near ring is, cell by cell, seeing what the photo saw over it; None where it is not.
 
     A survey rounds a brink off, and what is made of it since can be metres out: enough to bury a photographer who stood on the
     edge. Every line of sight clears the ground it passes over. Each is believed for only half its length, the depth network being
-    no better than that, which on ground that lies right leaves it alone."""
+    no better than that, which on ground that lies right leaves it alone.
+
+    What a laser measured close by is so, whatever a picture suggests, but for one thing: a river eats at its banks, and the flight
+    may be ten years old."""
     c, g, free = u["camera"], world.grids[0], u["free"]
     from .solve import spacing
     apart = spacing(world, c.x, c.z) or 0
-    if u["near"] is None or apart < 3 or measured(world, c.x, c.z):  # what a laser measured close by is so, whatever a picture suggests
+    if u["near"] is None:
         return None
+    bank = None
+    if apart < 3 or measured(world, c.x, c.z):
+        wet = world.data.get("wet", {}).get(0)
+        if wet is None or not wet.any() or world.data.get("ocean"):
+            return None
+        bank = ndimage.distance_transform_edt(~wet.astype(bool)) * g.cell
+        bank = np.clip((14 - bank) / 4, 0, 1)
+        if bank[tuple(np.clip(((np.array([c.z - g.cz, c.x - g.cx]) + g.half) / g.cell).astype(int), 0, g.n - 1))] == 0 and not (bank[_ring(g, c, 12)] > 0).any():
+            return None
+        apart = 3.5
     h, w = free.shape
     r, q = (a.ravel() for a in np.mgrid[2:h:4, 2:w:4])
     d = c.rays(np.column_stack([q + 0.5, r + 0.5]))
@@ -453,6 +472,8 @@ def in_the_way(u: dict, world, reach: float = 90.0) -> np.ndarray | None:
     least = np.where(under, np.minimum(least, c.y - 1.2), least)
     least = np.minimum(least, -cv2.dilate(-np.where(np.isfinite(least), least, 1e6).astype(np.float32), np.ones((3, 3), np.uint8)))
     low = np.clip(ground - (least - 0.25), 0, 0.8 * apart)  # no further than such a survey can be out
+    if bank is not None:
+        low = low * bank * (np.hypot(x - c.x, z - c.z) < 25)
     if (low > 0.4).sum() * g.cell**2 < 3:
         return None
     return np.maximum(low, cv2.GaussianBlur(low, (0, 0), 1.2 / g.cell)).astype(np.float32)

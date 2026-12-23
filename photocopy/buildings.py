@@ -1089,6 +1089,7 @@ SLENDER = {"tower", "chimney", "lighthouse", "monument", "silo", "church", "cath
 
 def _shops(w, jobs, close) -> list[dict]:
     """Give each named place on the map a stretch of the nearest street front. Returns the shops; jobs learn their rows."""
+    w.data.pop("shopfronts", None)  # told again each time the houses are raised
     places = []
     for f in w.data["near"].get("place", []):
         k = fa.shop_kind(f.props.get("basic_category"))
@@ -1148,4 +1149,9 @@ def _shops(w, jobs, close) -> list[dict]:
             jobs[job].shops.append((k, (q + 0.5) * L / units, len(out)))
             c = (fa.FASCIA[kind] if name else fa.PLAIN).split()
             out.append(dict(name=name, kind=kind, colour=c[int(rng.integers(len(c)))]))
+            if name:  # where its door is and which way it looks, for whoever sits outside it
+                a, b = (np.array(fronts[i].interpolate(t).coords[0][:2]) for t in ((q + 0.5) * L / units, (q + 0.6) * L / units))
+                u = (b - a)[::-1] * (1, -1) / math.hypot(*(b - a))
+                u = -u if jobs[job].poly.contains(shapely.Point(a + u * 0.3)) else u
+                w.data.setdefault("shopfronts", []).append((name, kind, float(a[0]), float(a[1]), float(u[0]), float(u[1])))
     return out
