@@ -17,7 +17,7 @@ Colours are what a crown looks like from a few steps off, as sRGB: darker and gr
 
 PLANTS = """
 # ---- western North America: sage, mountains, deserts
-big sagebrush | Artemisia tridentata | sage | #646959 | .4-1.3 | 1 | S.34 G.13 T.07 R.02 | sagebrush! coplateau:.5 rockies:.35 palouse:.6 sierra:.15 | e=300-2900
+big sagebrush | Artemisia tridentata | sage | #646959 | .4-1.3 | 1 | S.6 G.16 T.09 R.02 | sagebrush! coplateau:.5 rockies:.35 palouse:.6 sierra:.15 | e=300-2900
 low sagebrush | Artemisia arbuscula | cushion | #666b5b | .18-.40 | 1 | S.30 T.10 R.05 G.03 | sagebrush:.5 | e=900-3000
 antelope bitterbrush | Purshia tridentata | shrub | #4a5033 | .5-1.5 | 1.1 | S.09 G.018 T.02 R.02 F.02 | sagebrush:.7 rockies:.4 palouse:.5 sierra:.35 | bloom=#cdbf5a@5-6 e=300-2700
 rubber rabbitbrush | Ericameria nauseosa | rabbitbrush | #6b7355 | .4-1.2 | 1 | S.10 G.018 T.05 V.02 | sagebrush:.85 coplateau:.7 palouse:.6 shortgrass:.6 arizona:.3 rockies:.2 | bloom=#cf9f1c@8-10 e=300-2800
