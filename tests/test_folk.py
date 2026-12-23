@@ -12,7 +12,7 @@ import pytest
 import shapely
 
 import place
-from photocopy import folk, folk_tables, geo
+from photocopy import folk, folk_spots, folk_tables, geo
 from photocopy.build import World
 from photocopy.raster import Grid
 from photocopy.sources import climate
@@ -193,9 +193,26 @@ def test_the_wild_is_nearly_empty():
     assert q.street <= .3 and not q.spots
 
 
+def test_other_days_have_others(town):
+    """A world made in July knows who would be there in January, and the other way round."""
+    d = folk.describe(town)
+    of = lambda what: np.sum([s["by"] for s in d["spots"] if s["do"] in what], axis=0)
+    assert all(len(s["by"]) == len(folk_spots.WARMTHS) for s in d["spots"])
+    lying, chairs, strolling = of(("sunbathe", "swim", "wade")), of(("cafe", "bench")), of(("stroll",))
+    assert lying[0] == lying[1] == lying[2] == 0 < lying[3] < lying[4]
+    assert chairs[0] < .1 * chairs[3] and strolling[0] > .5 * strolling[3]
+    # on the day it was made for both say about the same
+    high = folk.gather(town).air.feels.max()
+    here, told = sum(s["n"] for s in d["spots"]), sum(np.interp(high, folk_spots.WARMTHS, s["by"]) for s in d["spots"])
+    assert abs(here - told) < .15 * here
+    assert 0 < d["out"] <= 1 and 0 < d["sit"] <= 1
+    ts = (Path(__file__).parent.parent / "viewer/src/folk.ts").read_text()
+    assert str(list(folk_spots.WARMTHS)) in ts
+
+
 def test_the_document(town):
     doc = folk.describe(town)
-    assert set(doc) == {"air", "kin", "hours", "street", "day", "spots"} and set(doc["air"]) == {"feels", "wind", "wet", "sun", "snow"}
+    assert set(doc) == {"air", "kin", "hours", "street", "day", "out", "sit", "spots"} and set(doc["air"]) == {"feels", "wind", "wet", "sun", "snow"}
     doing = set(re.findall(r"'(\w+)'", re.sub(r"//.*", "", CONTRACT.split("export type Doing =")[1].split(";")[0])))
     assert {s["do"] for s in doc["spots"]} <= doing and {s["hours"] for s in doc["spots"]} <= set(doc["hours"])
     assert {k.get("kin") for k in doc["spots"]} - {None} <= {k["id"] for k in doc["kin"]}
