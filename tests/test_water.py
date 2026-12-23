@@ -238,3 +238,13 @@ def test_a_harbour_wall_keeps_the_swell_out():
     m, e = water._let_in(wet, 2, np.radians(0))
     assert m.shape == (100, 100) and e[70, 50] > .95  # out at sea
     assert e[30, 40] < .45 < e[25, 90]  # behind the wall, and past its end
+
+
+def test_a_river_an_old_photo_moved_reaches_the_rim_of_the_map():
+    from scipy import ndimage
+
+    from photocopy.channel import _tidy
+    m = np.zeros((60, 60), bool)
+    m[20:40] = True
+    for by in (ndimage.binary_opening, ndimage.binary_closing):
+        assert (_tidy(by, m) == m).all()

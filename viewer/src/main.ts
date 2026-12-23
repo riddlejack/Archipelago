@@ -72,6 +72,12 @@ async function open(): Promise<void> {
   return world('world/', null);
 }
 
+// Drawing by the processor can hold the page for minutes, so a worker of its own tells `photocopy still` that it is alive.
+if (q.has('still')) {
+  const say = `const f = () => fetch(${JSON.stringify(new URL('./still/alive', location.href).href)}, { method: 'POST' }).catch(() => {}); f(); setInterval(f, 5000);`;
+  new Worker(URL.createObjectURL(new Blob([say], { type: 'text/javascript' })));
+}
+
 open().catch((e) => {
   console.error(e);
   const why = `This world could not be opened. ${e instanceof Error ? e.message : e}`;

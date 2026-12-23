@@ -101,6 +101,11 @@ def water(w, u: dict, image: np.ndarray) -> np.ndarray | None:
     return mark == 2
 
 
+def _tidy(by, m: np.ndarray, times: int = 2) -> np.ndarray:
+    """Opened or closed as if the river went on past the grid's rim, which is no bank: shaved off there, it ends in a line drawn across the water."""
+    return by(np.pad(m, times + 1, mode="edge"), iterations=times)[times + 1:-times - 1, times + 1:-times - 1]
+
+
 def read(w, u: dict, image: np.ndarray) -> dict | None:
     """What a photo shows of the river: its pixels (`seen`), and the cells of the near ring that were water then and are land today
     (`wet`), or the other way round (`dry`). None if there is no river in it."""
@@ -123,8 +128,8 @@ def read(w, u: dict, image: np.ndarray) -> dict | None:
     wet[i, j] = shows & beside[i, j]
     dry[i, j] = ~shows & open_ & now[i, j]
     for m, of in ((wet, now), (dry, beside)):  # only what joins on to the bank of today, and is more than an edge drawn a little out
-        m &= ndimage.binary_opening(m, iterations=2)
-        lab, n = ndimage.label(ndimage.binary_closing(m, iterations=2))
+        m &= _tidy(ndimage.binary_opening, m)
+        lab, n = ndimage.label(_tidy(ndimage.binary_closing, m))
         if n:
             size, joins = np.bincount(lab.ravel()) * g.cell**2, np.zeros(n + 1, bool)
             joins[np.unique(lab[ndimage.binary_dilation(of, iterations=4)])] = True

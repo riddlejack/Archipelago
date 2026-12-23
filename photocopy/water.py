@@ -619,25 +619,8 @@ def fill(w) -> None:
             runs[:] = False  # a river four kilometres off is a thread; the ground's own colour carries it
         lr, k = ndimage.label(runs, np.ones((3, 3)))
         above = w.grids[1].sample(_spread(levels[1], wets[1]), *g.centres()) if k and r == 0 and levels[1] is not None and wets[1].any() else None
-        for i, box in enumerate(ndimage.find_objects(lr)):
-            m = lr[box] == i + 1
-            if m.sum() < 12:
-                continue
-            m = np.pad(m, 1)
-            sl = tuple(slice(s.start, s.stop) for s in box)
-            pad = lambda a: np.pad(a[sl], 1, mode="edge")
-            # the piece's box is only an end where the ring itself ends
-            head = None
-            if above is not None:
-                head = pad(above)
-            grow = [(0, 0), (0, 0)]
-            edge = m.copy()
-            keep = [sl[0].start == 0, sl[0].stop == g.n, sl[1].start == 0, sl[1].stop == g.n]
-            a = np.pad(m, 1)
-            L, u, v = _run_open(m, pad(clear + curve), g.cell, None if head is None else head + pad(curve), keep)
-            c = m[1:-1, 1:-1] & np.isfinite(L + u + v)[1:-1, 1:-1]  # a scrap of river with no fall to follow is left as ground
-            lev[sl][c] = (L[1:-1, 1:-1] - curve[sl])[c]
-            fx[sl][c], fz[sl][c] = u[1:-1, 1:-1][c], v[1:-1, 1:-1][c]
+        for sl, c, L, u, v in _pieces(lr, clear + curve, above if above is None else above + curve, g):  # a scrap of river with no fall to follow is left as ground
+            lev[sl][c], fx[sl][c], fz[sl][c] = (L - curve[sl])[c], u[c], v[c]
             wet[sl] |= c
         if r == 0 and levels[1] is not None and wets[1].any() and (runs & wet).any():
             # settle onto the middle ring's level toward the rim, so the two meshes meet
@@ -677,6 +660,8 @@ def fill(w) -> None:
             now, more, G = was
             lev, fx, fz = (np.where(more, _spread(q, wet), q) for q in (lev, fx, fz))
             runs, wet = np.where(more, _spread(runs.astype(np.uint8), wet) > 0, runs) & now, now
+            for sl, c, _, u, v in _pieces(ndimage.label(runs, np.ones((3, 3)))[0], _spread(lev, wet) + curve, above if above is None else above + curve, g):  # and runs along that one
+                fx[sl][c], fz[sl][c] = u[c], v[c]
         for f in over if r < 2 else []:  # a river draws down to the brink it falls over, and never stands above it
             lip = _lip(g, f, wet)
             if lip:
@@ -857,6 +842,19 @@ def fall_ok(h: np.ndarray, whole: bool = False) -> bool:
 
 def g_sample(g: Grid, a: np.ndarray, x: np.ndarray, z: np.ndarray) -> np.ndarray:
     return g.sample(a, x, z)
+
+
+def _pieces(lr: np.ndarray, G: np.ndarray, above: np.ndarray | None, g: Grid):
+    """Each labelled piece of running water over the ground G: its box, its cells there, their level and which way they run. `above` is the
+    level the next ring out has."""
+    for i, box in enumerate(ndimage.find_objects(lr)):
+        if box is None or (m := lr[box] == i + 1).sum() < 12:
+            continue
+        pad = lambda a: np.pad(a[box], 1, mode="edge")
+        # the piece's box is only an end where the ring itself ends
+        keep = [box[0].start == 0, box[0].stop == g.n, box[1].start == 0, box[1].stop == g.n]
+        L, u, v = (a[1:-1, 1:-1] for a in _run_open(np.pad(m, 1), pad(G), g.cell, None if above is None else pad(above), keep))
+        yield box, m & np.isfinite(L + u + v), L, u, v
 
 
 def _run_open(m, G, cell, head, keep):

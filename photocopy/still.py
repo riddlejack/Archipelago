@@ -35,15 +35,21 @@ def browser() -> str:
     sys.exit("no Chrome, Edge or Chromium was found; name one in PHOTOCOPY_BROWSER")
 
 
-def take(world: Path, views: list[str], size: tuple[int, int] = (1920, 1200), samples: int = 24, wait: float = 1800, soft: bool = False) -> Iterator[bytes | str]:
+def take(world: Path, views: list[str], size: tuple[int, int] = (1920, 1200), samples: int = 24, wait: float = 1800, soft: bool = False, quiet: float = 90) -> Iterator[bytes | str]:
     """Each view as it is ready: a JPEG, or the words of what went wrong with it. `soft` draws with the processor, by WebGL 2."""
     got: dict[int, bytes | str] = {}
+    heard = [0.0]  # when the page last said it is alive: one that was killed for want of memory leaves the browser running and says nothing
     more = threading.Condition()
 
     class Handler(serve.Handler):
         def do_POST(self):
             body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
             n = self.path.rsplit("/", 1)[-1]
+            if "/still/" in self.path and n == "alive":
+                heard[0] = time.monotonic()
+                self.send_response(204)
+                self.end_headers()
+                return
             ok = "/still/" in self.path and n.isdigit()
             self.send_response(204 if ok else 404)
             self.end_headers()
@@ -63,11 +69,12 @@ def take(world: Path, views: list[str], size: tuple[int, int] = (1920, 1200), sa
                                 f"http://127.0.0.1:{s.server_port}/?{q}"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
             for i in range(len(views)):
-                until = time.monotonic() + wait
+                until, dead = time.monotonic() + wait, False
                 with more:
-                    while i not in got and run.poll() is None and time.monotonic() < until:
+                    while i not in got and run.poll() is None and time.monotonic() < until and not dead:
                         more.wait(1)
-                yield got.get(i, "the browser gave no picture")
+                        dead = 0 < heard[0] < time.monotonic() - quiet
+                yield got.get(i, "the page died while drawing, most likely for want of memory: close other programs, or ask for a smaller size" if dead else "the browser gave no picture")
         finally:
             run.terminate()
             try:
