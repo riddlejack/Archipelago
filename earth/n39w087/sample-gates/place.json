@@ -752,6 +752,8 @@
       {"is": "block", "of": "stone", "colour": "#c9c0ac", "stones": 1.4, "size": [3.1, 0.15, 0.32], "at": [-1.548, 0.27, -0.216], "turn": -90.0},
       {"is": "prism", "of": "plaster", "colour": "#3a2c20", "line": [[-1.498, -1.566], [-1.498, 1.134], [2.102, 1.134], [2.102, 0.25], [0.868, -0.462], [0.004, -1.566]], "foot": -0.3, "tall": 0.62},
       {"is": "flowers", "of": "plaster", "colour": "#3f5a2a", "colours": ["#c9a21c", "#8e1f1c", "#e9e4d6", "#7d2f5e", "#c4621d"], "line": [[-1.398, -1.466], [-1.398, 1.034], [2.002, 1.034], [2.002, 0.308], [0.802, -0.385], [-0.044, -1.466]], "foot": 0.31, "tall": 0.33, "wide": 0.5}
-    ]}
+    ]},
+    {"story": "The Book Nook stood at this corner in the 1920s, half soda fountain, half bookshop. Hoagy Carmichael is said to have worked out Stardust in one of its booths. It held mock graduations, and in 1931 made a young teacher, Herman Wells, a Doctor of Nookology.", "title": "Doctor of Nookology", "at": "39.16628,-86.52700", "why": "told by the Indiana University Archives, on the Book Nook, 2014"},
+    {"story": "The classes of 1899 to 1902 raised money for an arch on this spot, and it went into the chimes of the Student Building instead. Plans in 1931 and 1967 failed too; in 1972 students called gates a waste. These were dedicated on June 13, 1987.", "title": "Eighty-eight years late", "at": "39.16651,-86.52640", "why": "told by the Indiana University Archives, The Kirkwood Gateway, 2012"}
   ]
 }

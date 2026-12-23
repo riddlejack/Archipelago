@@ -170,6 +170,7 @@
       {"is": "block", "of": "stone", "colour": "#d0c7b3", "stones": 0.45, "size": [0.7, 3, 7], "at": [-28.65, -1.15, -39.4]},
       {"is": "block", "of": "stone", "colour": "#d0c7b3", "stones": 0.45, "size": [2.9, 2.95, 0.55], "at": [-27.55, -1.15, -36.175]},
       {"is": "block", "of": "stone", "colour": "#b5ab98", "stones": 0.45, "size": [3.5, 1.55, 6.5], "at": [-26.55, -1.15, -39.65]}
-    ]}
+    ]},
+    {"story": "Thomas Hart Benton painted the whole history of Indiana, 22 panels twelve feet high, for the Chicago fair of 1933. Then they lay at the state fairgrounds for nearly five years. Sixteen of them hang behind these doors.", "title": "Murals from a World's Fair", "at": "39.16828,-86.51862", "why": "told on Indiana University's own pages about the murals"}
   ]
 }

@@ -170,3 +170,17 @@ def test_a_block_that_somebody_looked_at_has_the_lanes_and_the_parking_they_saw(
     assert [q[2] for q in x] == ["angled", "cars", "turn", "cars", "park"] and x[0][0] == -10 and x[-1][1] == 10  # it runs north, so west is on its left
     touches._road(w, "Main Street", {"road": "Main Street", "parking": "none"})
     assert not {"park", "angled"} & {q[2] for s in (square, on) for q in lanes.section(s, traffic_tables.traffic("US"), True, lambda n: .5)}
+
+
+def test_kerbs_that_step_in_before_a_crossing_do_so_for_that_stretch_alone():
+    street = SimpleNamespace(name="Main Street", geom=shapely.LineString([(0, 0), (100, 0)]), props={"subtype": "road", "class": "secondary", "level_rules": [dict(value=1, between=[.5, .9])]})
+    roads = [street]
+    w = SimpleNamespace(data={"near": {"segment": roads}}, frame=SimpleNamespace(xz=lambda la, lo: (lo, la)))
+    touches._road(w, "Main Street", {"road": "Main Street", "width": 14, "lanes": 2, "parking": "parallel"})
+    touches._road(w, "2,80", {"road": "2,80", "within": 20, "width": 9.3, "parking": "none"})
+    assert sorted((f.geom.bounds[0], f.geom.bounds[2]) for f in roads) == [(0, 60), (60, 100)]
+    wide, slim = sorted(roads, key=lambda f: f.geom.bounds[0])
+    assert (wide.props["width_rules"][0]["value"], slim.props["width_rules"][0]["value"], slim.props["lanes_told"]) == (14, 9.3, 2)
+    assert "park" in {q[2] for q in lanes.section(wide, traffic_tables.traffic("US"), True, lambda n: .5)} and "park" not in {q[2] for q in lanes.section(slim, traffic_tables.traffic("US"), True, lambda n: .5)}
+    assert [round(v, 6) for v in slim.props["level_rules"][0]["between"]] == [0, .75] and [round(v, 6) for v in wide.props["level_rules"][0]["between"]] == [round(5 / 6, 6), 1]
+

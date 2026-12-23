@@ -231,6 +231,7 @@
       {"is": "bar", "of": "metal", "colour": "#6c6f70", "from": [11.12, 29.84, 7.7], "to": [30, 26.25, 7.7], "wide": 0.07, "sort": "rod"},
       {"is": "bar", "of": "metal", "colour": "#6c6f70", "from": [30, 26.25, 7.7], "to": [49.4, 27.1, 7.7], "wide": 0.07, "sort": "rod"},
       {"is": "block", "of": "metal", "colour": "#6c6f70", "size": [0.24, 1.4, 0.24], "at": [49.4, 25.9, 7.7]}
-    ]}
+    ]},
+    {"story": "On February 23, 1985, in a game against Purdue, coach Bob Knight picked up a chair and sent it across the floor in here. The referees put him out, the league suspended him for one game, and Indiana lost 72 to 63.", "title": "The chair", "at": "39.18035,-86.52215", "why": "told in Sports Illustrated, February 2022"}
   ]
 }

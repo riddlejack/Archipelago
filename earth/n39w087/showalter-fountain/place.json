@@ -689,6 +689,7 @@
       {"is": "bar", "of": "metal", "colour": "#3d3029", "from": [7.74, 1.58, -1.422], "to": [7.75, 1.654, -1.48], "wide": 0.02},
       {"is": "bar", "of": "metal", "colour": "#3d3029", "from": [7.198, 1.84, -2.27], "to": [7.206, 1.952, -2.225], "wide": 0.026},
       {"is": "bar", "of": "metal", "colour": "#3d3029", "from": [7.74, 1.58, -1.404], "to": [7.75, 1.642, -1.46], "wide": 0.02}
-    ]}
+    ]},
+    {"story": "When Indiana won the basketball title in 1987, the crowd waded in here and carried off the bronze fish. The university threatened to punish whoever had them. All came back but one.", "title": "The fish that got away", "at": "39.16840,-86.51925", "why": "told in the Indiana Daily Student, August 2012"}
   ]
 }

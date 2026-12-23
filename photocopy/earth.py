@@ -248,7 +248,7 @@ def grammar() -> dict[str, tuple[dict, dict]]:
              "arched": number(0, 40, True), "band": number(0, 1), "stairhead": yes, "escape": among(True, False, "black", "rust", "trim"), "shop": yes, "stoop": yes, "units": number(0, 1), "gone": yes}
     return {
         "fact": ({"fact": among(*facts()), "value": lambda v: v}, {}),
-        "road": ({"road": lambda v: spot(v) if re.match(r"-?\d", str(v)) and "," in str(v) else text(v, 80)}, {"surface": among(*touches.ROAD), "width": metres(1, 60), "lanes": number(1, 10, True), "parking": kerbs, "block": yes}),
+        "road": ({"road": lambda v: spot(v) if re.match(r"-?\d", str(v)) and "," in str(v) else text(v, 80)}, {"surface": among(*touches.ROAD), "width": metres(1, 60), "lanes": number(1, 10, True), "parking": kerbs, "block": yes, "within": metres(5, 500)}),
         "house": ({"house": spot}, house),
         "patch": ({"patch": spot, "line": outline, "laid": among(*touches.GROUND)}, {"colour": colour}),
         "lamps": ({"lamps": spot, "line": posts, "sort": among(*touches.LAMPS)}, {"colour": colour, "letters": initials}),
@@ -278,7 +278,7 @@ def touch(t) -> dict:
         raise No(f"a {k} needs {', '.join(lost)}")
     if any(q not in must and q not in may and q != "why" for q in t):
         raise No(f"a {k} may have only: " + ", ".join([*must, *may, "why"]))
-    if k in ("road", "house") and not any(q in may and q != "block" for q in t):
+    if k in ("road", "house") and not any(q in may and q not in ("block", "within") for q in t):
         raise No(f"says nothing of the {k}")
     for q in sorted(t, key=lambda q: list(must).index(q) if q in must else len(must)):  # what it is about comes before what it says of it
         v = t[q]
