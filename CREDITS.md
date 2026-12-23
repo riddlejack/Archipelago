@@ -105,6 +105,34 @@ wanted, lets larger stones into the ground, and gives each its share of the usua
 | [Sand 02](https://polyhaven.com/a/sand_02) | Charlotte Baglioni | sand, desert ground, lava gravel |
 | [Sand 03](https://polyhaven.com/a/sand_03) | Charlotte Baglioni | wet sand |
 
+## Ground and grass (`photocopy/library/ground/`, `photocopy/library/tuft/`)
+
+Soil, turf, needles, moss and fallen leaves are scans by [Poly Haven](https://polyhaven.com), all [CC0](https://polyhaven.com/license): free for any
+use, credit not required and gladly given. `library/make/ground.py` fetches them, makes them repeat and divides their own colour out. The tufts of grass are
+grown by `library/make/tufts.py`, blade by blade; the blades and seed heads it hangs on them are cut out of one more scan. The outlines of single leaves on the
+ground are ours, reckoned in the shader.
+
+| scan | by | used for |
+| --- | --- | --- |
+| [Brown Mud Dry](https://polyhaven.com/a/brown_mud_dry) | Rob Tuytel | loam |
+| [Brown Mud Rocks 01](https://polyhaven.com/a/brown_mud_rocks_01) | Rob Tuytel | dark grit |
+| [Dry Decay Leaves](https://polyhaven.com/a/dry_decay_leaves) | Amal Kumar | leaf litter |
+| [Dry Ground Rocks](https://polyhaven.com/a/dry_ground_rocks) | Rob Tuytel | dry earth |
+| [Farm Soil](https://polyhaven.com/a/farm_soil) | Amal Kumar | tilth |
+| [Forest Leaves 02](https://polyhaven.com/a/forest_leaves_02) | Rob Tuytel | moss and leaves |
+| [Forest Leaves 03](https://polyhaven.com/a/forest_leaves_03) | Rob Tuytel, Dimitrios Savva | laurel litter |
+| [Forest Leaves 04](https://polyhaven.com/a/forest_leaves_04) | Rob Tuytel | leaf mould |
+| [Forest Ground 01](https://polyhaven.com/a/forrest_ground_01) | Rob Tuytel | turf |
+| [Forest Ground 03](https://polyhaven.com/a/forrest_ground_03) | Rob Tuytel | needles |
+| [Grass Medium 01](https://polyhaven.com/a/grass_medium_01) | Rob Tuytel, Rico Cilliers | all tufts of grass |
+| [Leaves Forest Ground](https://polyhaven.com/a/leaves_forest_ground) | Dario Barresi, Dimitrios Savva | pale leaves |
+| [Mud Cracked Dry 03](https://polyhaven.com/a/mud_cracked_dry_03) | Dario Barresi, Dimitrios Savva | cracked clay |
+| [Mud Forest](https://polyhaven.com/a/mud_forest) | eye-candy.xyz | dark mould |
+| [Red Dirt Mud 01](https://polyhaven.com/a/red_dirt_mud_01) | Rob Tuytel | red earth |
+| [Sparse Grass](https://polyhaven.com/a/sparse_grass) | Amal Kumar | thin turf |
+| [Winter Leaves](https://polyhaven.com/a/winter_leaves) | Dimitrios Savva | winter leaves |
+| [Withered Grass](https://polyhaven.com/a/withered_grass) | Charlotte Baglioni | straw |
+
 ## Open data (`photocopy/sources/`)
 
 | what | credit it as | terms |

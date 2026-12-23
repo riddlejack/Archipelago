@@ -20,7 +20,7 @@ const PX = 512;
 export const TUFTS: (Ring & { cards: number; stretch: number })[] = [
   { size: 2, per: 72, rows: [0, 0.35, 0.7, 1], band: [-2, -1, 7, 11], face: 0.12, cards: 2, stretch: 1 },
   { size: 8, per: 34, rows: [0, 0.5, 1], band: [7, 11, 30, 44], face: 0.7, cards: 1, stretch: 1.35 },
-  { size: 32, per: 5, rows: [0, 1], band: [30, 44, 150, 230], face: 1, cards: 1, stretch: 3 },
+  { size: 32, per: 3.2, rows: [0, 1], band: [30, 44, 150, 230], face: 1, cards: 1, stretch: 3.8 },
 ];
 
 export interface TuftDoc { id: string; name: string; tall: number; wide: number; pictures: number; seeded: number; /** the share of a picture that is grass */ cover: number; files: { colour: string; facts: string } }
