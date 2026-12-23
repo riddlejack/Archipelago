@@ -11,6 +11,8 @@ import numpy as np
 from scipy import ndimage
 from scipy.spatial import cKDTree
 
+from . import trees
+
 STEP = .5  # metres, along the wall and up it, at which its place is kept
 REACH = 26.0  # metres before and behind the measured line that belong to it
 MOST = 9.0  # a survey is never further out than this; what says so is another wall
@@ -163,6 +165,40 @@ def leaves(w) -> np.ndarray | None:
         m[near] = np.isfinite(cKDTree(p).query(np.column_stack([x[near], z[near]]), distance_upper_bound=1.6)[0])
         out = m if out is None else out | m
     return out
+
+
+def hung(w) -> np.ndarray | None:
+    """Bushes on the walls and at their feet, where a photo shows them: rows like those of `w.data["trees"]`. How tall each is, is inferred."""
+    T, out = w.data.get("trees"), []
+    if T is None or not len(T):
+        return None
+    for s in [q for one in (w.data.get("walls") or {}).values() for q in one]:
+        if s.get("bush") is None or not s["bush"].any() or s.get("stands") is None:
+            continue
+        px, rng = s["px"], np.random.default_rng(11)
+        i, j = np.nonzero(s["bush"])
+        k = rng.permutation(len(i))[:20000]
+        i, j = i[k], j[k]
+        h = rng.uniform(1.1, 2.9, len(i)) * np.clip(ndimage.distance_transform_edt(s["bush"])[i, j] * px / 1.5, .35, 1)
+        p, y = s["path"][j] + s["face"][j] * (s["stands"][i, j].astype(float) - .25)[:, None], s["top"] - (i + .5) * px - .55 * h
+        at = np.column_stack([p[:, 0], y, p[:, 1]])
+        keep: list[int] = []
+        near = cKDTree(at)
+        dead = np.zeros(len(at), bool)
+        for a in range(len(at)):  # as close as bushes stand, crown to crown
+            if not dead[a]:
+                keep.append(a)
+                dead[near.query_ball_point(at[a], .62 * h[a])] = True
+        at, h = at[keep], h[keep]
+        like = T[(T[:, 5] == trees.SHRUB) & (T[:, 3] < 5)]
+        row = np.zeros((len(at), T.shape[1]), np.float32)
+        row[:, :3], row[:, 3], row[:, 4], row[:, 5] = at, h, h * rng.uniform(.65, .95, len(h)), trees.SHRUB
+        if len(like):
+            row[:, 6:9] = like[rng.integers(0, len(like), len(at)), 6:9]
+        else:
+            row[:, 6:9] = (.045, .07, .025)
+        out.append(row)
+    return np.concatenate(out) if out else None
 
 
 def _ground(w, x, z) -> np.ndarray:

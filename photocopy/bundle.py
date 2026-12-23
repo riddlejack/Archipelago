@@ -12,7 +12,7 @@ import numpy as np
 import shapely
 from PIL import Image
 
-from . import __version__, bridges, calm, cliffs, close, dress, folk, geo, life, paving, plants, relief, surface, water
+from . import __version__, bridges, calm, cliffs, close, dress, folk, geo, life, paving, plants, relief, surface, upright, water
 from .build import BUNDLE, World
 from .photo import zone
 from .raster import Grid
@@ -55,6 +55,9 @@ def _colour(w: World, W: Writer, r: int) -> str:
 def growing(w: World, W: Writer, doc: dict) -> None:
     """Trees and low plants, without those a photo has shown are not there (unfold.py)."""
     T, tint = w.data["trees"], dress.tints(w.data.get("seen", {}), w.data.get("witness"))
+    grown = len(T)
+    if grown and (more := upright.hung(w)) is not None:
+        T = np.concatenate([T, more])
     if len(T):
         rng = np.random.default_rng(3)
         rec = np.zeros(len(T), dtype=[("p", "<f4", 3), ("a", "u1", 4), ("c", "u1", 4)])
@@ -64,7 +67,7 @@ def growing(w: World, W: Writer, doc: dict) -> None:
         if T.shape[1] > 9:  # how far a far one stands from the next, metres, and 128 if snow lies under it
             rec["c"][:, 3] = np.clip(np.rint(T[:, 9]), 0, 127) + 128 * (T[:, 10] > 0)
         for m in w.data.get("gone", {}).values():
-            rec["a"][m["trees"], 0] = 0
+            rec["a"][:grown][m["trees"], 0] = 0
         # nearest first, so a device with less to spend can stop early
         o = np.argsort(T[:, 0] ** 2 + T[:, 2] ** 2)
         o = o[rec["a"][o, 0] > 0]
