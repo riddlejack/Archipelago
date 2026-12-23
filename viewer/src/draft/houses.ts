@@ -213,15 +213,19 @@ function chooser(plot: Plot) {
   const at = K.map((k) => PLACES.indexOf(k.where)), many = new Map<string, number>(), size = K.map((k) => Math.log(Math.max(k.area, 4)));
   // how common a house is there, and how common its family: a few new blocks do not make an old town a new one
   for (const k of K) if (!many.has(`${k.family}/${k.use}/${k.where}`)) { many.set(`${k.family}/${k.use}/${k.where}`, k.share); const q = `${k.family}/${k.where}`; many.set(q, (many.get(q) ?? 0) + k.share); }
-  const like = K.map((k) => -0.3 * Math.log(k.share + 0.004) - 0.45 * Math.log(many.get(`${k.family}/${k.where}`)! + 0.004));
+  // how high people go on building in each manner: bare brick and mud end after a few floors, and what is taller is something else
+  const most = new Map<string, number>();
+  K.forEach((k, i) => most.set(k.family, Math.max(most.get(k.family) ?? 0, wall[i])));
+  const [ex, ez] = plot.frame.corner, like = K.map((k) => -0.3 * Math.log(k.share + 0.004) - 0.45 * Math.log(many.get(`${k.family}/${k.where}`)! + 0.004));
   return (l: Lot, c: Company, flat: boolean, party: number): KitHouse => {
-    const la = Math.log(l.area), block = (Math.floor(l.x / 70) * 7919 + Math.floor(l.z / 70)) | 0, h = l.told || (l.floors ? l.floors * 3.2 : 0), guess = h || c.high, sure = h ? 1 : 0.35 * c.sure;
+    const la = Math.log(l.area), block = (Math.floor((l.x - ex) / 70) * 7919 + Math.floor((l.z - ez) / 70)) | 0, h = l.told || (l.floors ? l.floors * 3.2 : 0), guess = h || c.high, sure = h ? 1 : 0.35 * c.sure;
     const want = l.use === 'office' ? (h > 27 ? 'tower' : 'flats') : l.use === 'mosque' ? 'church' : l.use === 'temple' ? (EAST.test(plot.kit.cc) ? 'house' : 'church') : l.use, pitched = l.roof ? l.roof !== 'flat' : l.use === 'temple';
     let best = Infinity, who = 0;
     for (let i = 0; i < K.length; i++) {
       const k = K[i], u = k.use;
       let s = like[i] + 1.1 * Math.min(2.6, Math.abs(la - size[i])) + 0.75 * Math.abs(at[i] - c.where);
       if (guess) s += (0.7 * sure * Math.min(14, Math.abs(guess - wall[i]))) / Math.max(2.2, guess * 0.16);
+      if (guess > 1.35 * most.get(k.family)! + 2.5) s += 3 * sure;
       if (want && any.has(want)) { if (u !== want) s += want === 'church' || want === 'shed' || want === 'civic' ? 6 : u === 'church' || u === 'civic' || u === 'shed' ? 6 : 1; }
       else if (u === 'church' || u === 'civic') s += 9; else if (u === 'shed') s += l.area > 1500 || (l.area < 26 && c.where > 1) ? 0.6 : 3; else if (u === 'tower') s += (h || guess) > 30 ? 0 : 8;
       if (want === 'house' && u === 'flats' && l.area < 260) s += 1.5;
@@ -250,8 +254,10 @@ interface Line { ax: number; az: number; bx: number; bz: number; half: number }
 /** Roads that a house can front on, by where they run. */
 function roads(plot: Plot): Cells<Line> {
   const cells = new Cells<Line>(32), WIDE: Record<string, number> = { motorway: 15, trunk: 13, primary: 12, secondary: 10.5, tertiary: 9, residential: 8, living_street: 6, unclassified: 6, pedestrian: 6, unknown: 5 };
+  // in an old town the doors are on alleys that are too narrow for the map to call them streets
+  if (plot.living === 'city') Object.assign(WIDE, { footway: 2.6, steps: 2.4, path: 2.2, service: 4 });
   for (const s of plot.map.segment ?? []) {
-    if (s.kind !== 2 || (s.props.subtype && s.props.subtype !== 'road')) continue;
+    if (s.kind !== 2 || (s.props.subtype && s.props.subtype !== 'road') || /sidewalk|crosswalk|parking|driveway/.test(String(s.props.subclass ?? ''))) continue;
     const c = roadClass(s), w = plot.kit.sections[c]?.w ?? WIDE[c];
     if (!WIDE[c]) continue;
     for (const p of s.p) for (let i = 0; i + 3 < p.length; i += 2) {
@@ -346,7 +352,7 @@ export async function houses(plot: Plot): Promise<Part> {
     const top = ground + eave;
     if (l.from < 3) tops[l.who] = Math.max(tops[l.who], top);
     const hung = l.from > 1;
-    made.push({ rings: l.rings, edges, x: l.x, z: l.z, area: l.area, base: lo, ground, eave, rise: l.rise, foot: hung ? ground + l.from : lo - 0.4, hung, floors: l.floors && l.told ? Math.round(l.floors) : 0, roof, kit: k, facts: f, seed: l.seed, far: l.far, use: l.use === 'mosque' ? 'mosque' : l.use || (k.use === 'church' ? '' : k.use), way: [1, 0], open: l.open, stacks: east || Math.abs(plot.frame.lat) < 24 ? 0.03 : 0.62, dome: l.use !== 'church' || l.part ? '' : domed(kit.cc, l.area, roll(l.seed, 19)) });
+    made.push({ rings: l.rings, edges, x: l.x, z: l.z, area: l.area, base: lo, ground, eave, rise: l.rise, foot: hung ? ground + l.from : lo - 0.4, hung, floors: l.floors && l.told ? Math.round(l.floors) : 0, roof, kit: k, facts: f, seed: l.seed, far: l.far, use: l.use === 'mosque' ? 'mosque' : l.use || (k.use === 'church' ? '' : k.use), way: [1, 0], open: l.open, stacks: east || Math.abs(plot.frame.lat) < 24 ? 0.03 : 0.62, dome: l.use !== 'church' || l.part ? '' : domed(kit.cc, l.area, roll(l.seed, 19)), garage: plot.yards ? plot.yards[l.s.id] ?? null : undefined });
     owner.push(l);
   });
   // ---- which way each wall looks

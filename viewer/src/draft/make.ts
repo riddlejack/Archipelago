@@ -5,13 +5,15 @@ import { sun, moon } from '../astro';
 import { Frame } from './frame';
 import { ground, type Aside } from './ground';
 import { heights } from './heights';
+import { infill } from './infill';
 import type { raise } from './helper';
-import { dice, overland, survey, told, turn, type Files, type Kit, type Plot, type Shape } from './plot';
+import { dice, overland, survey, told, turn, type Files, type Kit, type Living, type Plot, type Shape } from './plot';
 import { roads } from './roads';
 import { seen } from './sat';
 import { trees } from './trees';
 import { vista } from './vistas';
 import { water } from './water';
+import { yards } from './yards';
 
 export type PartName = 'heights' | 'map' | 'colour' | 'ground' | 'houses' | 'roads' | 'trees' | 'water';
 export interface Step { part: PartName; done: number; say?: string }
@@ -20,7 +22,6 @@ interface KitRow { id: string; at: [number, number]; cc: string; eco: number; bi
 interface Table { step: number; north: number; west: number; rows: number[][] }
 /** What grows there is told by one kit (`cells`), how people build and live by another, as thickly as they do on the spot itself. */
 interface KitIndex { kits: KitRow[]; cells: Table; city?: Table; suburb?: Table; country?: Table }
-type Living = 'city' | 'suburb' | 'country';
 
 /** How far out houses and streets are fetched whole, metres. */
 const REACH = 1800;
@@ -60,18 +61,18 @@ function living(buildings: Shape[]): Living {
 /** What is said of the land and not of the people, in a kit's papers. */
 const OF_LAND = ['plants', 'floor', 'life', 'flora', 'materials'] as const, LAND = new Set(['species', 'plants', 'animals', 'wild', 'grass', 'undergrowth', 'ground materials']);
 /** The kit of a spot: how houses, streets and people are there, with what grows there, out of one kit or two. */
-async function kitOf(data: string, lat: number, lon: number, land: KitRow, built: Promise<Shape[]>): Promise<{ kit: Kit; row: KitRow }> {
-  const all = await index!, wild = open(data, land).then((k) => { send(data, [...OF_LAND.map((q) => k.doc[q]), k.trees]); return k; }), table = all[living(await built)], row = table ? find(all, table, lat, lon) : land;
-  if (row.id === land.id) { const kit = await wild; send(data, kit); return { kit, row }; }
+async function kitOf(data: string, lat: number, lon: number, land: KitRow, built: Promise<Shape[]>): Promise<{ kit: Kit; row: KitRow; how: Living }> {
+  const all = await index!, wild = open(data, land).then((k) => { send(data, [...OF_LAND.map((q) => k.doc[q]), k.trees]); return k; }), how = living(await built), table = all[how], row = table ? find(all, table, lat, lon) : land;
+  if (row.id === land.id) { const kit = await wild; send(data, kit); return { kit, row, how }; }
   const [home, nature] = await Promise.all([open(data, row), wild]), far = (k: KitRow) => Math.hypot(k.at[0] - lat, (k.at[1] - lon) * Math.cos((lat * Math.PI) / 180));
   // the same woods, or as near: one kit will do, and there is less to fetch
-  if (row.eco === land.eco || (row.biome === land.biome && far(row) < 1.5 * far(land) + 1)) { send(data, home); return { kit: { ...home, month: land.month }, row }; }
+  if (row.eco === land.eco || (row.biome === land.biome && far(row) < 1.5 * far(land) + 1)) { send(data, home); return { kit: { ...home, month: land.month }, row, how }; }
   const kit: Kit = {
     ...home, month: land.month, doc: { ...home.doc, ...Object.fromEntries(OF_LAND.map((q) => [q, nature.doc[q]])) }, trees: nature.trees, rock: nature.rock, ground: nature.ground,
     receipt: [...home.receipt.filter((r) => !LAND.has(r.part)), ...nature.receipt.filter((r) => LAND.has(r.part))], credits: [...home.credits, ...nature.credits.filter((c) => !home.credits.some((q) => q.name === c.name))],
   };
   send(data, kit);
-  return { kit, row };
+  return { kit, row, how };
 }
 
 /** Whether any of a thing lies so near the spot. */
@@ -93,7 +94,7 @@ export async function make(lat: number, lon: number, o: { data: string; name?: s
     asked(survey(frame, 'base', FAR, 4200, 12)), asked(survey(frame, 'base', FAR, 33000, 9)), asked(survey(frame, 'base', ['land_cover', 'water'], 131000, 7).catch(() => [])),
   ]);
   const looking = rows.then(({ month }) => Promise.all([seen(frame, 4300, 860, month, 20, 2), seen(frame, 33000, 660, month, 160, 5)]).catch(() => [null, null])).then((s) => { mark('sat'); step({ part: 'colour', done: 1, say: s[0] ? `Sentinel-2, ${new Date(s[0].from[0]).toLocaleDateString('en', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}` : 'Colours of the region' }); return s; });
-  const [{ kit, row }, H, [buildings, segments, base, places, mid, far, hor]] = await Promise.all([
+  const [{ kit, row, how }, H, [buildings, segments, base, places, mid, far, hor]] = await Promise.all([
     kitting.then((k) => { mark('kit'); return k; }),
     heights(frame, (d) => step({ part: 'heights', done: d * 0.98 })).then((h) => { mark('heights'); step({ part: 'heights', done: 1, say: h.native < 3.4 ? `Measured by laser, a point every ${h.native < 1.6 ? 'metre' : `${Math.round(h.native)} metres`}` : h.native < 15 ? `Surveyed every ${Math.round(h.native)} metres` : 'Seen from space, a point every 30 metres' }); return h; }),
     surveys.then((all) => { const s = all.map((l, i) => (i < 3 ? l.filter((q) => meets(q, REACH)) : l)); mark('map'); step({ part: 'map', done: 1, say: s[0].length + s[1].length ? `${count(s[0].filter((b) => b.layer === 'building').length, 'house')}, ${count(s[1].length, 'street')}` : 'No house and no street on the map' }); return s; }),
@@ -103,7 +104,7 @@ export async function make(lat: number, lon: number, o: { data: string; name?: s
   for (const s of [...buildings, ...segments, ...base, ...places]) (map[s.layer] ??= []).push(s);
   // (what cooks underground gets no roof, and nobody walks on a tunnel)
   map.building = (map.building ?? []).filter((b) => b.props.is_underground !== true);
-  const plot: Plot = { frame, kit, seed: Math.floor(dice(lat.toFixed(4), lon.toFixed(4)) * 1e6), lands: H.lands, sea: -H.up, map, reach: REACH, ground: overland(H.lands) }, sats = [sat, sat, wide, wide], files: Files = {}, air = (kit.doc.folk as { air?: { feels: number; wind: number } } | undefined)?.air;
+  const plot: Plot = { frame, kit, living: how, yards: null, seed: Math.floor(dice(lat.toFixed(4), lon.toFixed(4)) * 1e6), lands: H.lands, sea: -H.up, map, reach: REACH, ground: overland(H.lands) }, sats = [sat, sat, wide, wide], files: Files = {}, air = (kit.doc.folk as { air?: { feels: number; wind: number } } | undefined)?.air;
   // the coarser maps say the least where the finer ones begin: each ring its own, the near one with the middle's under it
   const layers = [[...mid.filter((s) => s.layer === 'land_cover'), ...base], mid, far, hor];
 
@@ -111,11 +112,13 @@ export async function make(lat: number, lon: number, o: { data: string; name?: s
   Object.assign(files, wet.files); mark('water');
   step({ part: 'water', done: 1, say: wet.line });
   step({ part: 'roads', done: 0.1 });
+  const unseen = infill(plot);
+  plot.yards = yards(plot);
   const way = await roads(plot);
   Object.assign(files, way.files); mark('roads');
   step({ part: 'roads', done: 1, say: laidWith(kit) });
   step({ part: 'houses', done: 0.1 });
-  const raising = o.raise({ lat, lon, kit, seed: plot.seed, lands: H.lands, sea: plot.sea, map, reach: REACH });
+  const raising = o.raise({ lat, lon, kit, living: how, yards: plot.yards, seed: plot.seed, lands: H.lands, sea: plot.sea, map, reach: REACH });
   raising.catch(() => null); // (whoever waits for it below hears of it)
   step({ part: 'ground', done: 0.1 });
   const land = ground(plot, layers, sats, wet.wet, way.surface);
@@ -156,6 +159,7 @@ export async function make(lat: number, lon: number, o: { data: string; name?: s
       { part: 'terrain', how: 'surveyed', source: 'Mapterhorn terrain tiles, from open national elevation surveys', detail: `a point every ${H.native < 2 ? H.native.toFixed(1) : Math.round(H.native)} m here` },
       ...(sat ? [{ part: 'ground colour', how: 'surveyed', source: 'Contains modified Copernicus Sentinel-2 data', detail: sat.from.join(', ') }] : []),
       { part: 'the draft', how: 'invented', source: 'Photocopy', detail: `made in this browser from the map; walls, windows, trees and people follow what is usual round ${kit.place.locality || kit.id}, and not what really stands here` },
+      ...(unseen ? [{ part: 'houses nobody has mapped', how: 'invented', source: 'Photocopy', detail: `${unseen} of them, along lanes where the map has only some of the houses` }] : []),
       ...(way.doc.receipt ?? []), ...(built.doc.receipt ?? []), ...kit.receipt.filter((r) => r.part !== 'kit'),
     ],
     credits: [{ name: 'Overture Maps Foundation, © OpenStreetMap contributors (ODbL)', url: 'https://docs.overturemaps.org/attribution/' }, { name: 'Mapterhorn terrain tiles, from open national elevation surveys', url: 'https://mapterhorn.com/attribution' }, { name: 'Contains modified Copernicus Sentinel-2 data', url: 'https://registry.opendata.aws/sentinel-2-l2a-cogs/' }, ...kit.credits.filter((c) => !/Overture|Mapterhorn|Copernicus Sentinel-2 data$/.test(c.name))],

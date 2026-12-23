@@ -93,7 +93,7 @@ export function surface(roads: Road[], field: Field, sheet: Float32Array, tars: 
     }
   };
   const ground = roads.filter((r) => !r.up && !r.deep);
-  for (const r of ground) if (r.kerbed) stroke(r.p, r.w / 2 + 2.4, PAVING, 0.06);
+  for (const r of ground) if (r.kerbed && !r.lawn) stroke(r.p, r.w / 2 + 2.4, PAVING, 0.06);
   // beside a road through open country the ground is bare a little way
   for (const r of ground) if (r.country && !r.rail && CARRIAGE.has(r.cls) && madeOf(r) === ASPHALT) stroke(r.p, r.w / 2 + 0.35, SOIL, 0.3, (_, k) => wild[k] > -0.2);
   for (const r of ground) if (r.rail && r.cls !== 'tram' && r.cls !== 'subway' && r.cls !== 'monorail') stroke(r.p, 1.7, GRAVEL, 0.3);

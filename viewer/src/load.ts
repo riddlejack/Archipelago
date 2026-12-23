@@ -126,6 +126,8 @@ export interface WorldDoc {
   views?: ViewDoc[];
   /** where somebody stands to look: x, z, eye height, compass bearing or null */
   stands?: [number, number, number, number | null][];
+  /** drives before houses: where cars stand on them (x, z, which way they look), and where they come to the street */
+  drives?: { cars: [number, number, number][]; mouths: [number, number][] };
   ocean: { level: number } | null;
   /** c class, w width, n name, p x y z ..., o one way: 1 along the line, -1 against it */
   streets: { c: string; w: number; n: string | null; p: number[]; o?: -1 | 1; /** it runs over a bridge */ b?: 1; /** through open country, no town near */ f?: 1; /** its strips from left to right: photocopy/lanes.py */ x?: [number, number, StripUse, -1 | 0 | 1][] }[];
