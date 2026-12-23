@@ -88,6 +88,9 @@ class Job:
     rail: list = field(default_factory=list)  # the deck's open sides
 
 
+OWN = 390.0  # how far along a moulding lies when it means: of the stone of the wall behind it (facade.ts)
+
+
 class Mesh:
     """Triangles, and the rows their walls refer to."""
 
@@ -95,10 +98,13 @@ class Mesh:
         self.P, self.N, self.U, self.K, self.R, self.T, self.rows = [], [], [], [], [], [], []
         self.items: list[tuple] = []  # what stands on the roof (rooftops.py)
         self.lie = (0.0, 0.0, 1.0, 0.0)  # a middle and a way for flat roofs' coverings to run
+        self.plain = False  # while it is, mouldings are of the wall's own stone, not the paler kind (OWN)
         self.rows.append([0.0] * ROW)  # row 0: roofs, trim, all that is not a wall with openings
 
     def face(self, pts, n, kind, uv=None, row=0):
         """A flat convex face, its corners anticlockwise seen from the side n points to."""
+        if self.plain and kind == TRIM:
+            uv = [(OWN, 0.0)] * len(pts)
         o = len(self.P)
         self.P += pts
         self.N += [n] * len(pts)
@@ -623,11 +629,11 @@ def _stacks(j, M, p, d, L, g, n):
 
 def _pediment(M, p, d, L, top, tall, out):
     """A round gable standing on the middle of a cornice: a thick moulded rim, a row of blocks under it, a face set deep in it; it is a board of tin with nothing behind it."""
-    r, n = min(.34 * L, 3.4), 24
+    r, n = min(.28 * L, 3.0), 24
     nx, nz = -d[1], d[0]
     at = lambda s, y, o: (p[0] + d[0] * s + nx * o, y, p[1] + d[1] * s + nz * o)
     a = np.linspace(math.pi, 0, n + 1)
-    flat, wide = .5, min(.3 * tall, .34)  # lower than a half circle
+    flat, wide = .54, min(.3 * tall, .34)  # lower than a half circle
     ring = lambda R: [(L / 2 + R * math.cos(t), top + flat * R * math.sin(t)) for t in a]
     O, I, front, back, face = ring(r), ring(r - wide), out * .85, -.25, .05
     for (s0, y0), (s1, y1), (S0, Y0), (S1, Y1) in zip(O, O[1:], I, I[1:]):
@@ -638,6 +644,11 @@ def _pediment(M, p, d, L, top, tall, out):
         M.face([at(S1, Y1, front), at(S0, Y0, front), at(S0, Y0, face), at(S1, Y1, face)], (-d[0] * up[0], -up[1], -d[1] * up[0]), TRIM)
         M.face([at(L / 2, top, face), at(S1, Y1, face), at(S0, Y0, face)], (nx, 0.0, nz), TRIM)
         M.face([at(L / 2, top, back), at(s0, y0, back), at(s1, y1, back)], (-nx, 0.0, -nz), TRIM)
+    for s in (-.24, .24):  # the block on its crown
+        M.face([at(L / 2 + s, top + flat * r - .04, front + .05), at(L / 2 + s, top + flat * r + .26, front + .05), at(L / 2 + s, top + flat * r + .26, front - .4), at(L / 2 + s, top + flat * r - .04, front - .4)], (d[0] * math.copysign(1, s), 0.0, d[1] * math.copysign(1, s)), TRIM)
+    for o, k in ((front + .05, 1), (front - .4, -1)):
+        M.face([at(L / 2 - .24, top + flat * r - .04, o), at(L / 2 + .24, top + flat * r - .04, o), at(L / 2 + .24, top + flat * r + .26, o), at(L / 2 - .24, top + flat * r + .26, o)], (nx * k, 0.0, nz * k), TRIM)
+    M.face([at(L / 2 - .24, top + flat * r + .26, front + .05), at(L / 2 + .24, top + flat * r + .26, front + .05), at(L / 2 + .24, top + flat * r + .26, front - .4), at(L / 2 - .24, top + flat * r + .26, front - .4)], (0.0, 1.0, 0.0), TRIM)
     mid, less = ring(r - wide * .55), ring(r - wide - .3)
     for (s0, y0), (s1, y1), (S0, Y0), (S1, Y1) in zip(mid, mid[1:], less, less[1:]):  # a second step in the rim, and every other piece of it a block
         k = math.hypot(s1 - s0, y1 - y0)
@@ -1134,6 +1145,8 @@ def raise_all(w, log) -> None:
         towers = [shapely.union_all([b, *(p for p in supports(w) if p.intersects(b))]) for b in towers]
     decks = [b for b in w.data.get("bridges") or [] if b.outline is not None]
     found = [q for q in _footprints(w) if q[0].get("class") != "bridge_structure"]
+    # a map is right to half a metre, and a photo shows better how a house stands to its neighbours
+    found = told_of.placed(found, said)
     before = once.rows(w, found, said)
     found = [q for q in found if not said.get(q[0]["id"], {}).get("gone")] + before
     if before:
@@ -1209,6 +1222,7 @@ def raise_all(w, log) -> None:
             kin, fam = landmarks.look(what, p, where, poly.area, seed, w.place.get("cc") or "", lat)
             if p.get("belled") and kin.tower:
                 kin = replace(kin, tower=None)
+            kin = replace(kin, cross="none") if p.get("crossless") else kin
             p = {**p, "look": kin, "seen_towers": (said.get(key) or {}).get("towers")}
             fam = fronts.painted(said.get(key), fam)
             guess = guess or float(np.clip(0.26 * math.sqrt(poly.area) + 6, 7, 21))

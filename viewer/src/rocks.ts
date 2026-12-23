@@ -253,8 +253,13 @@ export class Rocks {
     for (let i = 0; i < 12; i++) { const r = 9 + 9 * (i % 3), a = i * 2.094 / 4 + i * 1.57, c = this.ground.classAt(x + Math.cos(a) * r, z + Math.sin(a) * r); if (c === PAVING || c === ASPHALT) n++; }
     return n > 1;
   }
-  /** How many of the most that ever lie here lie at xz, how round they are, and how deep they sit. */
-  private lies(x: number, z: number, tier: number): { much: number; worn: boolean; deep: number; fell: boolean; most: number } | null {
+  /** Does the rock come up, or the ground break off, within a stone's roll of here? */
+  private craggy(x: number, z: number): boolean {
+    for (let i = 0; i < 12; i++) { const r = 12 + 14 * (i % 3), a = i * 2.4, u = x + Math.cos(a) * r, v = z + Math.sin(a) * r; if (this.ground.classAt(u, v) === ROCK || this.ground.slope(u, v) > 0.6) return true; }
+    return false;
+  }
+  /** How many of the most that ever lie here lie at xz, whether a river brought them or only rounded them, and how deep they sit. */
+  private lies(x: number, z: number, tier: number): { much: number; worn: boolean; round: boolean; deep: number; fell: boolean; most: number } | null {
     const g = this.ground, c = g.classAt(x, z), y = g.height(x, z);
     if (c < 0 || (tier === PEBBLES && c !== SAND) || g.built(x, z) || y < g.shoreline(x, z) - 1.4) return null;
     const k = this.fall.cell(x, z), fell = k < 0 ? 0 : this.fall.thick[k], w = g.nearWater(x, z), slope = g.slope(x, z), salt = y - this.sea;
@@ -270,7 +275,9 @@ export class Rocks {
       // country rock shows in clusters: a ledge here, clean ground there
       const own = c === ROCK ? this.bare[0] : c === SCRUB ? this.bare[1] : c === GRASS ? this.bare[2] : c === FOREST ? this.bare[3] : 0;
       const d = drifts(x / 27, z / 27, 5) * 0.6 + drifts(x / 9, z / 9, 9) * 0.4;
-      const show = own * (0.10 + 1.3 * smooth(0.46, 0.72, d)) * 0.42;
+      // a block as big as a car stands where the ground is broken; out on level brush or meadow there is next to never one
+      const lone = tier === 2 && c !== ROCK && slope < 0.18 && !this.craggy(x, z) ? 0.04 : 1;
+      const show = own * lone * (0.10 + 1.3 * smooth(0.46, 0.72, d)) * 0.42;
       if (show > much) { much = show; deep = 0.33; }
     }
     if (river && much < 0.3) {
@@ -284,7 +291,11 @@ export class Rocks {
     // along a rocky coast the sea has piled up what it could not carry off
     if (salt > -2 && salt < 2.4 && (c === ROCK || c === GRAVEL) && much < 0.5) much = Math.max(much, 0.5 * smooth(0.42, 0.62, drifts(x / 17, z / 17, 21)));
     if (tier === PEBBLES && !worn) return null;
-    return much > 0.002 ? { much, worn, deep, fell: byFall >= much && byFall > 0.02, most } : null;
+    // what fell into a river is still the bank's own stone, but the water has had the corners off it, and a bank of earth
+    // holds no blocks: the most it lets go is a boulder that some older flood left in it
+    const washed = !worn && salt > 0.4 && w < 1.5 && g.runs(x, z) > 0.12;
+    if (washed && k >= 0 && this.fall.off[k] >= 0) { const from = g.classAt(...this.fall.middle(this.fall.off[k])); if (from === GRAVEL || from === SOIL || from === SAND) most = 0.9; }
+    return much > 0.002 ? { much, worn, round: worn || washed, deep, fell: byFall >= much && byFall > 0.02, most } : null;
   }
 
   private sow(t: number, i: number, j: number): Float32Array {
@@ -294,7 +305,7 @@ export class Rocks {
       const x = x0 + r() * T.plot, z = z0 + r() * T.plot, roll = r(), u = r(), spin = r() * 6.283, flat = 0.78 + r() * 0.4, which = r(), tone = r(), lean = r() * 6.283;
       const lie = this.lies(x, z, t);
       if (!lie || roll > lie.much) continue;
-      const flatness = lie.worn ? 0.5 + (flat - 0.78) * 0.9 : flat; // a river rolls its stones flat, and lays them down that way
+      const flatness = lie.round ? 0.5 + (flat - 0.78) * 0.9 : flat; // a river rolls its stones flat, and lays them down that way
       const size = (T.from ** -STEEPEST + u * (T.to ** -STEEPEST - T.from ** -STEEPEST)) ** (-1 / STEEPEST);
       if (size > lie.most) continue;
       // nothing guessed may stand in front of what the photo looks at, nor on the photographer's toes
@@ -311,7 +322,7 @@ export class Rocks {
       // what broke off a cliff is the cliff's own rock: its usual colour, with a little of what is seen from above, be that lichen, dust or shade
       const mixed = (v: number, i: number) => (K && !lie.worn ? K[i] ** 0.88 * Math.max(v * lift, 0.03) ** 0.12 * (0.78 + tone * 0.44) : (v * lift * keep + pale * (K ? K[i] / K[1] : GREY[i]) * (1 - keep)) * hue * (lie.worn ? (K ? dyed[i] ** 0.45 : dyed[i]) : 1));
       const wet = Math.max(g.shoreline(x, z), this.sea > -1e8 && g.height(x, z) < this.sea + 4 ? this.sea + 0.7 : -1e9);
-      const shape = lie.worn ? SHAPES - 1 - Math.floor(which * ROUND) : Math.floor(which * (SHAPES - ROUND));
+      const shape = lie.round ? SHAPES - 1 - Math.floor(which * ROUND) : Math.floor(which * (SHAPES - ROUND));
       out.push(x, y, z, size * 0.5, spin, flatness, lean, shape + (g.classAt(x, z) === SNOW ? 0.5 : 0), mixed(this.tint.r, 0), mixed(this.tint.g, 1), mixed(this.tint.b, 2), wet);
     }
     return Float32Array.from(out);
@@ -385,7 +396,7 @@ export class Rocks {
       col.assign(mix(col, vec3(0.80, 0.82, 0.85), snow));
       own.assign(normalize(mix(own, vec3(0, 1, 0), snow.mul(0.5))));
       // a wet stone shines in the air; one under water does not, the light that would glance off it having gone the water's way
-      rough.assign(mix(mix(mix(float(0.9), float(0.34), wet), float(1), smoothstep(0.02, -0.10, positionWorld.y.sub(vFoot.z))), float(0.8), snow));
+      rough.assign(mix(mix(mix(float(0.9), mix(float(0.34), float(0.62), vWorn), wet), float(1), smoothstep(0.02, -0.10, positionWorld.y.sub(vFoot.z))), float(0.8), snow));
       // little sky reaches the crease where it meets the ground
       shut.assign(smoothstep(-0.05, 0.4, above).mul(0.45).add(0.55).mul(clamp(S.tint.g.mul(0.5).add(0.5), 0.55, 1)).mul(open));
       return vec4(col, 1);

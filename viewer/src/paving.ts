@@ -6,11 +6,12 @@ import {
   Discard, Fn, abs, attribute, cameraPosition, dFdx, dFdy, dot, float, floor, fract, fwidth, int, length, max, min, mix, normalize, oneMinus, positionWorld, property, select, sign, sin, smoothstep, step, texture, uniformArray,
   transformNormalToView, vec2, vec3, vec4,
 } from './nodes';
-import { lampLight } from './lamplight';
+import { lampLight, thrownLight } from './lamplight';
 import { noiseTexture } from './noise';
 import { sampleLayer, type Layers, type Terrain } from './terrain';
 import { Bed, clear, layPaint, layRoad, smear, type CarriageDoc } from './carriage';
 import { Surfaces, type Surface } from './materials';
+import type { Horizon } from './horizon';
 import type { Ground } from './roads';
 import type { Ring, Source, WorldDoc } from './load';
 
@@ -83,6 +84,15 @@ export class Paving {
     if (S) terrain.sink((x, z) => p.under(x, z), 0.14);
     if (d.strips && S) p.group.add(...layPaint(new Float32Array(paint), (x, z) => p.road?.height(x, z) ?? terrain.height(x, z) + 0.004, S));
     return p;
+  }
+
+  /** Leave out what the land and the houses hide, or with null nothing. */
+  behind(land: Horizon | null): void {
+    for (const m of this.group.children as THREE.Mesh[]) {
+      if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+      const b = m.geometry.boundingBox!;
+      m.visible = !land?.hides(b.min.x, b.min.z, b.max.x, b.max.z, b.max.y);
+    }
   }
 
   /** How far the pavement stands over the ground here. */
@@ -256,7 +266,7 @@ function stoneMaterial(layers: Layers, S: Surfaces | null, skins: (string | null
   })();
   mat.normalNode = transformNormalToView(pN);
   mat.roughnessNode = pR;
-  mat.emissiveNode = pC.mul(lampLight(positionWorld)).add(pE);
+  mat.emissiveNode = pC.mul(lampLight(positionWorld).add(thrownLight(positionWorld, vec3(0, 1, 0), float(0)))).add(pE);
   mat.side = THREE.DoubleSide;
   mat.shadowSide = THREE.FrontSide;
   return mat;
@@ -295,7 +305,7 @@ function layMats(mats: number[][], stand: (x: number, z: number) => number): THR
   })();
   mat.normalNode = transformNormalToView(pN);
   mat.roughnessNode = float(0.8);
-  mat.emissiveNode = pC.mul(lampLight(positionWorld));
+  mat.emissiveNode = pC.mul(lampLight(positionWorld).add(thrownLight(positionWorld, vec3(0, 1, 0), float(0))));
   const m = new THREE.Mesh(g, mat);
   m.receiveShadow = true;
   m.matrixAutoUpdate = false;

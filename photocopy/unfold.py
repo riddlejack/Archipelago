@@ -707,9 +707,17 @@ def as_they_were(u: dict, trees: np.ndarray, lost: np.ndarray, reach: float = 25
         on = (d > 1) & (px[:, 0] >= 0) & (px[:, 0] < w) & (px[:, 1] >= 0) & (px[:, 1] < h) & (away[far] > 100)
         x, y = np.clip(px, 0, (w - 1, h - 1)).astype(int).T
         on &= u["free"][y, x] * d < 1.35  # (and not hidden by something nearer)
-        thick = np.where(on, woods(image, (h, w))[y, x], 1)
+        pic = woods(image, (h, w))
+        thick = np.where(on, pic[y, x], 1)
         luck = np.random.default_rng(5).random(len(far))
-        share[far] = np.where(thick < .35, np.where(luck < .12, .35, 0), share[far] * np.clip(.4 + thick, 0, 1))
+        foot = np.clip(c.project(T[:, :3])[0], 0, (w - 1, h - 1)).astype(int).T
+        dry = ~u["wet"][foot[1], foot[0]]
+        # On open ground grew what grows on open ground: every other one is a thicket of saplings, as high as a man or two. A few upright
+        # streaks by themselves on it are a clump of young ones.
+        wide = np.where(on, cv2.GaussianBlur(pic, (0, 0), w / 28)[y, x], 1)
+        low, young = (1.5 + 4 * luck) / np.maximum(T[:, 3], 1), (3 + 3 * luck) / np.maximum(T[:, 3], 1)
+        share[far] = np.where(thick < .35, np.where((luck < .5) & dry, np.maximum(low, .23), 0), np.where(wide < .45, np.maximum(np.minimum(share[far], young), .23), share[far] * np.clip(.4 + thick, 0, 1)))
+        share[far] = np.minimum(share[far], 1)
     none = share < .22
     none[far] |= bare
     lost[far] = np.where(known | (away[far] > 60), none[far], lost[far])  # small, not gone
