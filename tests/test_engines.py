@@ -4,6 +4,7 @@ import json
 import pickle
 import re
 import struct
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -229,3 +230,30 @@ def test_every_file_godot_is_told_to_load_is_there(project):
     asked = set(re.findall(r'res://([\w.-]+)"', "".join(p.read_text(encoding="utf-8") for p in out.rglob("*") if p.suffix in (".gd", ".tscn", ".tres", ".godot"))))
     assert "rock.gdshader" in asked and all((out / f).is_file() for f in asked if "%" not in f)
     assert "make_current" in (out / "place.gd").read_text()  # or one would look through a camera of the place's own file, and never see oneself walk
+
+
+def test_what_a_material_hides_altogether_is_left_out():
+    from photocopy import take
+
+    P = np.array([[0, 0, -4], [2, 0, -4], [2, 2, -4], [0, 2, -4], [5, 0, -4], [7, 0, -4], [7, 2, -4], [5, 2, -4]], np.float32)
+    tri = np.array([[0, 1, 2], [0, 2, 3], [4, 5, 6], [4, 6, 7]])  # two walls, side by side
+    p = take.Piece("Pavement", "sheet", tri.ravel(), len(P), 1, P, np.zeros_like(P))
+    c = take.chart([p], np.array([3, 1, 0.0]))
+    t = take.Taken(pieces=[p], charts=c, pages=take.pack(c, 1))
+    n = take.PAGE
+    way = np.zeros((n, n, 4), np.uint8)
+    second = p.chart[2]
+    for i in range(len(c.piece)):
+        (x, y), (w, h) = c.at[i], c.wide[i]
+        way[y:y + h, x:x + w] = (128, 128, 255, 0 if i == second else 255)
+    t.sheets = {(0, k): np.full((n, n, 4), 255, np.uint8) for k in ("colour", "stuff", "glow")} | {(0, "way"): way}
+    take.finish(t)
+    assert p.keep.tolist() == [0, 1] and len(p.chart) == 2
+
+
+def test_every_shader_leaves_pixels_out_in_the_way_the_exports_can_switch_off():
+    src = Path(__file__).parents[1] / "viewer" / "src"
+    for f in src.glob("*.ts"):
+        said = f.read_text(encoding="utf-8")
+        if f.name != "nodes.ts" and re.search(r"\bDiscard\(", said):
+            assert re.search(r"import \{[^}]*\bDiscard\b[^}]*\} from './nodes'", said), f"{f.name}: take Discard from nodes.ts, or what it hides lands in the middle of the world in Blender"
