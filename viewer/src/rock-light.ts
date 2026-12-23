@@ -14,7 +14,7 @@ const LEAST = 0.02;
 /** So much of the light there is on a wall in the sun there is about a place that lies in shade: something not far off always has the sun. */
 const ABOUT = 0.35;
 /** How much of the rock's own colour that light has. Full, a hollow in red rock was painted orange; what lies about is not all of one rock, and there is dust and scrub and sky in it. */
-const TINT = 0.45;
+const TINT = 0.25;
 /** How rough broken stone is, 0 to 1. A rough thing is not shaded as plaster is: what turns away from the sun still shows the eye grains that face it, so it looks flatter, as the full moon
  *  does. (Oren and Nayar 1994, in the form Fujii gave it.) */
 const ROUGH = 0.6, A = 1 / (1 + (0.5 - 2 / (3 * Math.PI)) * ROUGH), B = ROUGH * A;
