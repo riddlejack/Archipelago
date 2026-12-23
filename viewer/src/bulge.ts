@@ -81,7 +81,7 @@ function stands(b: Broad, { wave, billow, rag }: ReturnType<typeof greys>): (x: 
   const L = b.turns ? undefined : b.lie, M = b.metres;
   const face = (x: number, y: number, z: number, T: number[], B: number[], over: number, h: Read, h2: Read) => {
     if (L) {
-      const p = L[0] * T[0] + L[1] * T[1] + L[2] * T[2], q = L[0] * B[0] + L[1] * B[1] + L[2] * B[2], long = Math.hypot(p, q), k = smooth(0.05, 0.25, long), e = Math.max(long, 0.02);
+      const p = L[0] * T[0] + L[1] * T[1] + L[2] * T[2], q = L[0] * B[0] + L[1] * B[1] + L[2] * B[2], long = Math.hypot(p, q), k = smooth(0.02, 0.08, long), e = Math.max(long, 0.02);
       let u = (p / e) * k, v = (q / e) * k + 1 - k;
       const s = Math.hypot(u, v) || 1;
       u /= s; v /= s;

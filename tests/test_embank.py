@@ -67,3 +67,13 @@ def test_a_river_miles_off_has_walls_too():
         assert np.all(abs(line[:, 1]) > 200) and np.all(abs(abs(line[:, 0]) - 57) < 5) and np.all(top > -3.5) and np.all(foot < -5)
     behind = far.sample(w.ground[1], np.array([-66., 66.]), np.array([900., 900.]))
     assert np.all(behind > -3.5)  # the ground is up to the wall's height behind it, no beach
+
+
+def test_a_wall_on_bare_rock_is_built_of_that_rock():
+    g = Grid(64, 128)
+    crag = np.zeros((128, 128), bool)
+    crag[:, :40] = True
+    assert embank._by(g, crag, np.array([(-22., 0.), (-18., 4.)])) and not embank._by(g, crag, np.array([(30., 0.), (34., 4.)]))
+    grey = embank._native(SimpleNamespace(data={"rock_seen": np.array([.2, .2, .2])}))
+    assert grey[1:3] == grey[3:5] and 0x70 < int(grey[1:3], 16) < 0xa0
+    assert embank._native(SimpleNamespace(data={})) is None

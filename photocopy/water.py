@@ -18,7 +18,7 @@ from scipy import ndimage
 from scipy.special import ndtri
 
 from . import channel, falls, fountains, geo, surface
-from .raster import Grid
+from .raster import Grid, closed
 
 RUNS = ("river", "stream", "canal")
 SEA = {"ocean", "sea", "bay", "strait"}
@@ -365,7 +365,7 @@ def _piers(w, g: Grid, both: np.ndarray) -> np.ndarray:
 def _dark(scan, lab: np.ndarray, G: np.ndarray, cell: float) -> tuple[np.ndarray, np.ndarray]:
     """Water swallows the laser, so the holes in a scan draw a river's edge to the metre on the day it was flown.
     Gives the mapped bodies moved onto those holes, and the ground with each hole at the height of its nearest bank."""
-    hole = ndimage.binary_opening(ndimage.binary_closing(~scan.measured, iterations=2), iterations=2 if cell < 3 else 1)
+    hole = ndimage.binary_opening(closed(~scan.measured, 2), iterations=2 if cell < 3 else 1)
     near = ndimage.binary_dilation(lab > 0, iterations=max(1, int(12 / cell)))
     parts, k = ndimage.label(hole & near)
     if not k:
@@ -532,7 +532,7 @@ def fill(w) -> None:
         near = surface.rasterize([(q["poly"].buffer(60), 1) for q in out], g2) > 0
         inner = np.hypot(*g2.centres()) < 3800
         sea2 = np.abs(abs2) < 9 if ocean is not None else np.zeros_like(near)
-        lab, k = ndimage.label(ndimage.binary_closing((cover == 80) & ~near & ~sea2) & ~inner)
+        lab, k = ndimage.label(closed((cover == 80) & ~near & ~sea2, 1) & ~inner)
         size = ndimage.sum_labels(np.ones_like(lab), lab, np.arange(1, k + 1))
         from rasterio import features
         from rasterio.transform import Affine
@@ -913,12 +913,13 @@ def cut_banks(w) -> None:
     # where it last came down, a few metres at a time, is not the same height all along
     rough = sum(a * (v := ndimage.gaussian_filter(rng.standard_normal(h.shape), m / g.cell)) / v.std() for a, m in ((.06, 1.3), (.07, 4)))
     T = np.maximum(T, .1)
-    step = np.minimum(.75 * T, 2.4) * np.clip(1 + 4 * rough, .5, 1.5)
-    lip = 1 - .6 * step / T
+    # (roots hold a metre or so; the gravel and loam under them lie as loose earth lies, not much steeper than one can walk up)
+    step = np.minimum(.62 * T, 1.25) * np.clip(1 + 4 * rough, .5, 1.5)
+    lip = 1 - .6 * np.minimum(.75 * T, 2.4) * np.clip(1 + 4 * rough, .5, 1.5) / T  # (where the turf ends goes by how the laser has rounded it, not by how deep the roots go)
     half = np.clip(.65 * np.maximum(g.cell, .8) * lean / T, .02, .2)  # a cell or two from its foot to its lip
     now = _stepped(over, T, step, lip, half)
     w.ground[0] = np.where(both, h, h + (now - over) * k).astype(h.dtype)
-    w.data["bank_shape"] = {n: v.astype(np.float16) for n, v in dict(over=over, T=T, step=step, lean=lean, k=np.where(both, 0, k), now=over + (now - over) * np.where(both, 0, k)).items()}
+    w.data["bank_shape"] = {n: v.astype(np.float16) for n, v in dict(over=over, T=T, step=step, lip=lip, lean=lean, k=np.where(both, 0, k), now=over + (now - over) * np.where(both, 0, k)).items()}
     sharp_banks(w)
 
 
@@ -945,7 +946,7 @@ def sharp_banks(w) -> None:
     rng = np.random.default_rng(11)
     stray = lambda m: (v := ndimage.gaussian_filter(rng.standard_normal(x.shape), m / c.cell)) / v.std()
     each = np.maximum(at["lean"], .2) / at["T"]  # what a metre toward the water is worth of its height
-    lip = 1 - .6 * at["step"] / at["T"] + each * (.34 * stray(1.6) + .14 * stray(.45))
+    lip = at["lip"] + each * (.34 * stray(1.6) + .14 * stray(.45))
     now = _stepped(at["over"], at["T"], at["step"], np.clip(lip, .15, .97), .26 * each)
     sheer = (now < .9 * at["T"]) & (now > .9 * (at["T"] - at["step"]))
     now = now + sheer * (.09 * stray(.5) + .05 * stray(.25))
@@ -1018,7 +1019,13 @@ def banks(w, r: int, k: np.ndarray) -> np.ndarray:
     up = lambda a: a if a.shape == k.shape else a.repeat(2, 0).repeat(2, 1)
     soft = np.isin(k, (surface.SOIL, surface.GRASS, surface.FOREST, surface.SCRUB, surface.FIELD, surface.ROCK, surface.BED))
     k = k.copy()
-    k[up(bare) & soft & ~up(both)] = surface.GRAVEL
+    # and the bare top of a bar, higher than the last flood came, is the same stones and grit: no loam lies there
+    gy, gx = np.gradient(ndimage.gaussian_filter(w.ground[r], 1), g.cell)
+    crown = up(near & (green < .03) & (np.hypot(gx, gy) < .22)) & (k == surface.SOIL)
+    lab, n = ndimage.label(crown | up(bare))
+    if n:
+        crown &= np.isin(lab, np.unique(lab[up(bare) & (lab > 0)]))
+    k[(up(bare) & soft | crown) & ~up(both)] = surface.GRAVEL
     if r == 0 and w.data.get("ocean"):
         sea = w.data["water_sea"][0]
         if sea is not None and sea.any():  # the strip the waves work, where the shore is gentle
@@ -1440,6 +1447,10 @@ def pack(w, out) -> dict | None:
         V = np.array([np.asarray(t.exterior.coords)[:3, :2] for t in tris]).reshape(-1, 2)
         U, inv = np.unique(np.round(V, 3), axis=0, return_inverse=True)
         y = still - geo.drop((U**2).sum(1)) if still is not None else w.grids[r].sample(spread[r], U[:, 0], U[:, 1])
+        if still is None and r and spread[r - 1] is not None:  # along the seam both have the nearer ring's level, or the bed shows in the step
+            o = w.grids[r - 1]
+            on = np.maximum(abs(U[:, 0] - o.cx), abs(U[:, 1] - o.cz)) < o.half + .01
+            y[on] = o.sample(spread[r - 1], U[on, 0], U[on, 1])
         T = inv.reshape(-1, 3)
         a, b, c = U[T[:, 0]], U[T[:, 1]], U[T[:, 2]]
         T = np.where(((b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (b[:, 1] - a[:, 1]) * (c[:, 0] - a[:, 0]) > 0)[:, None], T[:, ::-1], T)
@@ -1488,7 +1499,7 @@ def pack(w, out) -> dict | None:
             for s, v in features.shapes(f.astype(np.uint8), mask=f, transform=t):
                 p = shapely.geometry.shape(s).simplify(g.cell * 1.1)
                 if r:
-                    p = p.difference(boxes[r - 1].buffer(-.4 if r == 1 else -4))
+                    p = p.difference(boxes[r - 1])  # (edge to edge: where two sheets lie over each other the upper one finds the lower at once and shows a bare bed)
                 for part in getattr(p, "geoms", [p]):
                     laid |= lay(part, r, level)
             mine.append((r, sl, m))
@@ -1524,7 +1535,7 @@ def pack(w, out) -> dict | None:
             q = p.representative_point()
             body = int(near[int(np.clip((q.y - g.cz + g.half) / g.cell, 0, g.n - 1)), int(np.clip((q.x - g.cx + g.half) / g.cell, 0, g.n - 1))]) - 1
             if r:
-                p = p.difference(boxes[0].buffer(-.4))
+                p = p.difference(boxes[0])
             for part in getattr(p, "geoms", [p]):
                 if body < len(meta):
                     lay(part, r, None, body)

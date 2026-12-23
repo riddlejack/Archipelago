@@ -12,7 +12,7 @@ import numpy as np
 import shapely
 from PIL import Image
 
-from . import __version__, bigwall, bridges, buildings, calm, cliffs, close, column, dress, facing, floor, folk, geo, lanes, library, life, paving, plants, relief, squeeze, stones, surface, tufts, unfold, upright, water
+from . import __version__, bigwall, bridges, buildings, calm, cliffs, close, column, dress, facing, floor, folk, geo, lanes, library, life, paving, plants, relief, squeeze, stones, surface, touches, tufts, unfold, upright, water
 from .build import BUNDLE, World
 from .photo import zone
 from .raster import Grid
@@ -203,6 +203,8 @@ def _street(w: World, s, c: str, over, q) -> dict:
         out["o"] = way
     if s.props.get("apart"):
         out["f"] = 1  # through open country, no town near
+    if any(f.props.get("class") in ("university", "college", "hospital") and f.geom.distance(shapely.Point(q[len(q) // 2, 0], q[len(q) // 2, 2])) < 12 for f in w.data["near"].get("land_use", [])):
+        out["u"] = 1  # on a campus the wires went under the ground long ago
     if section := (lanes.on_bridge(w, s) if over else None) or s.props.get("section"):
         out["x"] = section
     if over:
@@ -224,10 +226,14 @@ def _things(w: World) -> list:
     out = []
     g = w.grids[0]
     broad = shapely.union_all([q.buffer(.3) for q, t in stairs.things(w) if t["wide"] > 8])  # wide steps before a church: a post mapped to a few metres does not stand on them
+    told = [q for q in w.data.get("lamps") or [] if g.contains(q[0], q[1], 3)]
+    out += [["lamp", round(x, 2), round(float(w.height(x, z)[0]), 2), round(z, 2), how] for x, z, how in told]
     for f in w.data["near"].get("infrastructure", []):
         if broad.contains(f.geom):
             continue
         k = POINTS.get(f.props.get("class"))
+        if k == "lamp" and any(math.hypot(f.geom.centroid.x - x, f.geom.centroid.y - z) < 7 for x, z, _ in told):
+            continue  # the same one, put down by somebody who looked closer
         if k and f.geom.geom_type == "Point" and g.contains(f.geom.x, f.geom.y, 3):
             out.append([k, round(f.geom.x, 2), round(float(w.height(f.geom.x, f.geom.y)[0]), 2), round(f.geom.y, 2)])
     return out
@@ -275,8 +281,10 @@ def lends(w: World, photos: list) -> None:
 
 def _spans(w: World, W: Writer) -> dict | None:
     """What carries the bridges (kit.py): solid parts, and members one by one."""
-    m, out = w.data.get("spans"), {}
-    if not m:
+    m, out = w.data.get("spans") or {}, {}
+    if fence := w.data.get("fences"):  # (fences.py) apart, because a photo may bring its own
+        out["fences"] = dict(count=len(fence["members"]), file=W.bin("br_fences", fence["members"].T.astype(np.float32).T), groups=W.bin("br_fence_groups", fence["groups"]))
+    if not m and not out:
         return None
     if "index" in m:
         out["mesh"] = dict(vertices=len(m["position"]), **{k: W.bin(f"br_{k}", _near(m[k]) if k == "position" else m[k]) for k in ("position", "normal", "stuff", "colour", "size", "water", "arc", "index", "spans")})
@@ -313,6 +321,8 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
         doc["era"] = year
     doc["views"] = w.data.get("views") or []
     doc["stands"] = w.data.get("stands") or []
+    if (bays := w.data.get("bays")) is not None and len(bays := bays[bays[:, 3] != 0]):  # those that stood empty need nobody
+        doc["bays"] = [[round(float(x), 2), round(float(z), 2), round(float(a), 3), int(f)] for x, z, a, f in bays]
     doc["weather"] = w.data.get("weather")
     doc["air"] = w.data.get("air")
     doc["toward_sun"] = w.data.get("toward_sun")
@@ -350,6 +360,11 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
         doc["bridges"] = held
     doc["roads"], doc["traffic"] = asdict(lanes.look(w)), lanes.facts(w)
     doc["streets"], doc["things"], doc["labels"] = _streets(w), _things(w), _labels(w)
+    if told := w.fact("walk.lamps") if hasattr(w, "fact") else None:  # which lamps stand along the footpaths, where somebody has looked
+        doc["lamps"] = told.value
+    if told := touches.stories(w):
+        doc["stories"] = told
+        w.note("stories", "mapped", "whoever looked after this place", f"{len(told)} of them; each says in its touch where it was read")
     doc["peaks"] = [dict(name=p["name"], x=round(p["x"], 1), y=round(p["y"], 1), z=round(p["z"], 1), elevation=p.get("elevation")) for p in w.data["peaks"]]
     if w.data.get("screens"):
         doc["screens"] = [[round(float(v), 2) for v in q] for q in w.data["screens"]]

@@ -100,6 +100,18 @@ export const openSky = (at0: N, n0: N, above0: N): N => (Fn as N)(() => {
   return mix(float(1), oneMinus(dot(hid, w).div(dot(w, vec4(1)).max(1e-3))), inside);
 })();
 
+/**
+ * What stands across from a surface at p that looks along n, the way `ray` goes: how far off, how high over the street (what is higher
+ * than the map can tell, as towers are), and 1 where the map knows.
+ */
+export const across = (at0: N, n0: N, ray0: N): N => (Fn as N)(() => {
+  const p = vec3(at0).toVar(), n = vec3(n0).toVar(), ray = vec3(ray0).toVar();
+  const uv = vec2(p.x.add(n.x.mul(1.2)).sub(frame.x), p.z.add(n.z.mul(1.2)).sub(frame.y)).mul(frame.z).toVar(), held = uv.clamp(0.5 / PLAN, 1 - 0.5 / PLAN).toVar(), inside = step(length(uv.sub(held)), 1e-6);
+  const at = (row: number): N => map.sample(vec2(held.x.mul(PLAN).add(SIZE + PLAN).div(WIDE), held.y.mul(PLAN).add(row * PLAN).div(SIZE))).level(0);
+  const tops = at(0).mul(64).toVar(), high = mix(tops, vec4(130), step(63.5, tops)), far = at(1).mul(40).max(2), flat = vec4(max(ray.x, 0), max(ray.z, 0), max(ray.x.negate(), 0), max(ray.z.negate(), 0)).toVar(), w = flat.mul(flat).add(1e-6).toVar(), all = dot(w, vec4(1));
+  return vec3(dot(far, w).div(all), dot(high, w).div(all), inside);
+})();
+
 export interface Light { x: number; y: number; z: number; ground: number; lumen: number; tone: [number, number, number] }
 
 /** Shop windows and lit boards: they stay as they are while lamps are hung up and taken away. */
