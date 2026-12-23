@@ -3,7 +3,7 @@
 // (photocopy/column.py). And rock is cut up alike at every size, so the walls of the library's stone, drawn many times larger, are the cracks and
 // corners of a mountainside: always as large as fills a few hundred pixels.
 import * as THREE from 'three/webgpu';
-import { If, abs, dot, exp2, float, floor, fract, int, length, log2, max, mix, normalize, sin, smoothstep, step, texture, vec2, vec3, vec4 } from './nodes';
+import { If, abs, dot, exp2, float, floor, fract, int, length, log2, max, mix, normalize, pow, select, sin, smoothstep, step, texture, vec2, vec3, vec4 } from './nodes';
 import type { Source } from './load';
 import type { Surfaces } from './materials';
 import { noiseTexture } from './noise';
@@ -15,6 +15,8 @@ type N = any;
 export interface ColumnDoc {
   /** the pile of beds from `low` to `high`: colour beside what is about it and how steep it stands, for bare rock and for slopes */
   beds: string; low: number; high: number;
+  /** how many lines there are: bare rock, slopes, and what tells the first from the second */
+  lines?: number;
   /** metres to add to a point's height for each metre east and south, and by place */
   dip: [number, number];
   lay: { n: number; half: number; cx: number; cz: number; metres: number[] };
@@ -31,7 +33,7 @@ export class Afar {
     let t: THREE.DataArrayTexture | null = null;
     if (column) {
       const b = new Uint8Array(await src.bin(column.beds));
-      t = new THREE.DataArrayTexture(b, b.length / 8, 1, 2); // layers, since two lines of one picture would run into one another further off
+      t = new THREE.DataArrayTexture(b, b.length / 4 / (column.lines ?? 2), 1, column.lines ?? 2); // layers, since two lines of one picture would run into one another further off
       t.minFilter = THREE.LinearMipmapLinearFilter;
       t.magFilter = THREE.LinearFilter;
       t.generateMipmaps = true;
@@ -52,19 +54,27 @@ export class Afar {
   /** Rock at `p` that looks toward `n`: the share of its colour that is its own, how much its face turns from `n`, and how open it lies. `lay` as above,
    *  `dx` and `dy` its steps to the next pixels, `bare` how much of it is rock and no slope, `on` how much of all this is wanted. */
   read(p: N, n: N, lay: N, dx: N, dy: N, bare: N, on: N): { tint: N; grad: N; open: N } {
-    const tint = vec3(1).toVar(), grad = vec3(0).toVar(), open = float(1).toVar();
+    const tint = vec3(1).toVar(), grad = vec3(0).toVar(), open = float(1).toVar(), face = float(bare).toVar();
     const wide = (q: N) => dot(q, q).sqrt(), a = wide(dx).toVar(), b = wide(dy).toVar(), foot = max(a, b).mul(0.5).add(a.min(b).mul(0.5)).toVar();
     const s = this.column ? p.y.add(dot(p.xz, vec2(...this.column.dip))).add(lay).toVar() : p.y;
     If(on.greaterThan(0.01), () => {
       if (this.beds) {
         const { low, high } = this.column!, u = s.sub(low).div(high - low).toVar(), tall = max(abs(dx.y), abs(dy.y)).div(high - low).toVar();
         // (a pile of a mile is a line of four thousand: a hand's breadth of rock is not in it, and close by it is let go)
-        const line = (k: number) => (texture(this.beds!, vec2(u, 0.5)) as N).depth(int(k)).grad(vec2(tall, 0), vec2(0, 0)), q = mix(line(1), line(0), bare).toVar(), w = on.mul(smoothstep(0.03, 0.12, foot).mul(0.7).add(0.3)).toVar();
+        const line = (k: number) => (texture(this.beds!, vec2(u, 0.5)) as N).depth(int(k)).grad(vec2(tall, 0), vec2(0, 0)), rock = line(0).toVar(), lean = rock.a.sub(0.502).mul(2).toVar();
+        // a map of the ground rounds off its ledges: a hard bed stands bare where the slope as a whole does not, and a soft one lies back under rubble
+        const own = this.column!.lines === 3 ? select(bare.greaterThan(0.99), float(1), smoothstep(0.90, 0.70, n.y.sub(lean.mul(0.2)))).toVar() : bare;
+        const q = mix(line(1), rock, own).toVar(), w = on.mul(smoothstep(0.03, 0.12, foot).mul(0.7).add(0.3)).toVar();
         tint.mulAssign(mix(vec3(1), q.rgb.mul(255 / 128), w));
-        grad.y.addAssign(q.a.sub(0.502).mul(2.4).mul(w));
+        if (this.column!.lines === 3) {
+          tint.mulAssign(pow(max(line(2).rgb.mul(255 / 128), 0.05), vec3(own.sub(bare).mul(w))));
+          open.mulAssign(own.sub(bare).max(0).mul(w).mul(-0.12).add(1));
+          face.assign(own);
+        }
+        grad.y.addAssign(q.a.sub(0.502).mul(this.column!.lines === 3 ? 3.4 : 2.4).mul(w));
       }
       if (this.stone) {
-        const w = on.mul(bare).mul(smoothstep(0.12, 0.4, foot)).toVar();
+        const w = on.mul(face).mul(smoothstep(0.12, 0.4, foot)).toVar();
         If(w.greaterThan(0.01), () => {
           const S = this.stone!, rag = texture(noiseTexture(), p.xz.add(p.y.mul(0.7)).div(37)).b.sub(0.5), east = step(abs(n.z).add(rag.mul(0.2)), abs(n.x)).toVar();
           const T = mix(vec3(1, 0, 0), vec3(0, 0, 1), east).toVar(), flat = (d: N, y: N) => vec2(dot(d, T), y.negate());

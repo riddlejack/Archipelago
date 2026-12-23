@@ -731,7 +731,8 @@ def _trees(w: World):
             m, c = g.contains(T[:, 0], T[:, 1]), Grid(g.half, covers[r].shape[0], g.cx, g.cz)
             open_[m] = ~np.isin(c.sample(covers[r], T[m, 0], T[m, 1], 0), (10, 95))
     about = np.max([np.abs(w.height(T[:, 0] + 8 * a, T[:, 1] + 8 * b) - w.height(T[:, 0], T[:, 1])) for a, b in ((1, 0), (.7, .7), (0, 1), (-.7, .7), (-1, 0), (-.7, -.7), (0, -1), (.7, -.7))], 0)
-    T, lean, open_ = (v[~open_ | (about < 5 + 3 * rng.random(len(T)))] for v in (T, lean, open_))
+    stays = ~open_ | (about < 5 + 3 * rng.random(len(T)))
+    T, lean, open_ = T[stays], lean[stays], open_[stays]
     slim = np.where(open_, np.clip(1.4 - .8 * lean, .4, 1), 1)
     T[:, 2:4] *= slim[:, None]
     T = T[lean < np.where(open_, .6, 1.05) + .5 * rng.random(len(T))]
