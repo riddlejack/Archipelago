@@ -15,7 +15,7 @@ namespace Photocopy
     public class Builder : AssetPostprocessor
     {
         const string Importer = "com.unity.cloud.gltfast"; // Unity's own reader of .glb files
-        static readonly string[] Solid = { "Ground, at the camera", "Ground, round the camera", "Ground, near", "Ground, middle", "Buildings", "Pavement", "Rock faces", "Street" };
+        static readonly string[] Solid = { "Ground, at the camera", "Ground, round the camera", "Ground, near", "Ground, middle", "Buildings", "Pavement", "Rock faces", "Rocks", "Street", "Bridges", "Posts and rails" };
         static readonly string[] Unshadowed = { "Trees far off", "Ground, far", "Ground, horizon", "Water" };
 
         // ------------------------------------------------------------------------------------ when the folder arrives

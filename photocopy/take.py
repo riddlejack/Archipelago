@@ -326,6 +326,7 @@ def finish(t: Taken):
             bump[s] = np.rint(_unit(q) * 127.5 + 127.5)
         bare = way[..., 3] < 128
         bump[bare] = (128, 128, 255)
+        _hidden(t, k, bare)
         near, lab = cv2.distanceTransformWithLabels(bare.astype(np.uint8), cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_PIXEL)
         src = np.nonzero(~bare)
         if len(src[0]):
@@ -337,6 +338,26 @@ def finish(t: Taken):
                 a[..., :b][fill] = a[..., :b].reshape(-1, b)[at]
         t.sheets[k, "bump"] = bump
         del t.sheets[k, "way"]
+
+
+def _hidden(t: Taken, k: int, bare: np.ndarray):
+    """Leave out the triangles that a material hides altogether: nothing was painted anywhere on them."""
+    if t.pages[k]:
+        return
+    c = t.charts
+    seen = cv2.dilate((~bare).astype(np.uint8), np.ones((5, 5), np.uint8)) > 0  # one that is a sliver may well lie between the texels
+    inside = np.array([[1, 1, 1], [4, 1, 1], [1, 4, 1], [1, 1, 4], [3, 3, 1], [3, 1, 3], [1, 3, 3]], float)
+    inside /= inside.sum(1, keepdims=True)
+    for p in t.pieces:
+        if p.chart is None or not len(p.chart):
+            continue
+        on = np.nonzero((c.page[p.chart] == k) & (c.wide[p.chart].min(1) >= 4))[0]
+        if not len(on):
+            continue
+        at = np.clip(np.einsum("sc,tcx->tsx", inside, spread(p, c)[on]) * len(bare), 0, len(bare) - 1).astype(int)
+        gone = on[~seen[at[..., 1], at[..., 0]].any(1)]
+        if len(gone):
+            p.keep, p.chart = np.delete(p.keep, gone), np.delete(p.chart, gone)
 
 
 class _Server(http.server.ThreadingHTTPServer):
