@@ -740,7 +740,7 @@ def solve(world, image: np.ndarray, *, vfov: float | None = None, fov_known: boo
             cam, info = refine(seen, cam, lines, small, fit.camera.position, reach, P, rounds=2)
         nudged = agreement(seen, cam, lines(cam))
         log(f"camera as given explains {there:.0%} of the outline, {nudged:.0%} after a nudge of {abs(cam.yaw - base.yaw) + abs(cam.pitch - tilt):.2f}°")
-        if nudged > there + 0.02 and abs(cam.yaw - base.yaw) < 2 and abs(cam.pitch - tilt) < 2 and abs(cam.roll - roll) < 2:
+        if nudged > max(there + 0.02, 0.15) and abs(cam.yaw - base.yaw) < 2 and abs(cam.pitch - tilt) < 2 and abs(cam.roll - roll) < 2:
             fit.camera, there = cam, nudged
         fit.explained, fit.horizon = there, horizon(seen, fit.camera, world)
         return fit
@@ -880,7 +880,7 @@ def solve(world, image: np.ndarray, *, vfov: float | None = None, fov_known: boo
             log(f"  within {reach:g} px: median {np.median(r):.1f} px over {info['n']} points, moved {math.hypot(cam.x - at[0], cam.z - at[1]):.1f} m")
     if likely is not None and drawn is seen and not fit.settled and horizon(seen, cam, world) > 0.4:
         from . import match
-        moved = match.ashore(world, cam, likely, at, accuracy, log)
+        moved = match.ashore(world, cam, match.wet(image, likely), at, accuracy, log, old)
         if moved is None and not any(math.hypot(q["world"][0] - cam.x, q["world"][2] - cam.z) < 400 for q in P):
             moved = match.on_road(world, cam, likely, at, accuracy, log)
         if moved is not None:

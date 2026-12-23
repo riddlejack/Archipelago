@@ -188,6 +188,8 @@ def know(w, raw) -> dict[int, dict]:
                 k = t
         if k is None and s in ("civic", "education", "entertainment") and A > 900 and c in ("civic", "public", "government", "university", "train_station", "library", "museum", "college") and (p.get("facade_material") in ("stone", "marble", "limestone", "sandstone") or h == 0 and False):
             k = "palace"
+        if k is None and c is None and s is None and A > 900 and h >= 12 and cc not in NEW and p.get("facade_material") in ("stone", "marble", "limestone", "sandstone") and p.get("roof_shape") in (None, "flat"):
+            k = "palace"  # nobody who lives in a house has walls of stone that long: a wing of something great
         cols = [q for q, g in p.get("parts") or [] if g.area < 14 and ((q.get("height") or 0) - (q.get("min_height") or 0)) > 4.5 * math.sqrt(g.area)]
         if k is None and len(cols) >= 6:
             k = "palace"
@@ -321,6 +323,8 @@ def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", l
         warm = where in ("italy", "iberia", "latin", "greece", "levant", "arid", "france", "caucasus", "balkans")
         f = replace(base, walls=("#d9cbb0", "#cfc0a2", "#ddd2bb", "#c9b896") if warm else base.walls, trim=("#e4dac4", "#ddd1b8") if warm else ("#ddd8cb", "#cfc9bb"), sash=("#4a4640", "#5b5046"), roof=("#a4603f", "#9a5a3c", "#b0704c") if warm else ("#5a5f62", "#4b4e54", "#7fa592"),
                     roof_skin=fa.TILE if warm else fa.SEAM, accent=("#8d979b", "#99a2a4") if warm else ("#7fa592", "#8a8f90"), cornice=(.7, 1.0))
+        if what == "palace" and where == "italy" and p.get("facade_material") not in ("stone", "marble", "travertine", "limestone", "brick"):
+            f = replace(f, walls=("#d3a876", "#cf9f6c", "#d9b98c", "#c99a72", "#dcc39a"), skin=fa.STUCCO)  # limewashed over brick, and only the frames and corners in stone
         if what == "obelisk":
             f = replace(f, walls=("#a98a7a", "#b59a8b", "#c2b5a5"), trim=("#cfc6b6",), skin=fa.CONCRETE)
         if what == "synagogue":
@@ -398,7 +402,7 @@ def _church(name, p, where, area, r, pick, F, cc, lat):
         f = replace(F, walls=("#f1efe8", "#f3f1ea", "#8e3527", "#e6cf8f") if wood else ("#efebe0", "#e6dcc6", "#8d4a38"), skin=fa.DECK if wood else fa.STUCCO, trim=("#f4f2ea",), sash=("#f4f2ea",), roof=("#3f4145", "#4b4d52", "#5c4a42"), roof_skin=fa.SLATE, accent=("#6f9a86", "#3f4145"), cornice=(.12, .25), eaves=.3)
         return Look("church", cap="broach", slim=3.1, stem=1.0, tower="front", pitch=1.3, arch=2 if u < .6 else 3, white=wood, sheet=not wood, high=.5, glass=.3, tall=.85, stone=False, cock=not wood, clock=not wood), f
     if where == "italy" and (area > 4000 or p.get("facade_material") in ("stone", "marble", "travertine", "limestone")):
-        f = replace(F, walls=("#cdc7ba", "#d3cdc1", "#c8c1b3"), skin=fa.ASHLAR, trim=("#dcd7cc", "#d5cfc3"), roof=("#a4603f", "#9a5a3c"), roof_skin=fa.TILE, accent=("#8d979b", "#99a2a4"), cornice=(.4, .6), eaves=.4)
+        f = replace(F, walls=("#bda88a", "#c2ae92", "#b8a386"), skin=fa.ASHLAR, trim=("#d8cdb9", "#d3c7b2"), roof=("#a4603f", "#9a5a3c"), roof_skin=fa.TILE, accent=("#8d979b", "#99a2a4"), cornice=(.4, .6), eaves=.4)
         return Look("church", cap="pyramid", slim=.75, stem=2.1, tower="beside", bells=2, open=True, pitch=.5, order=True, dome="dome" if big else "", sheet=True, ribs=True, glass=.22, high=.36, tall=1.15, quoins=False, aisles=big, grand=area > 4000, statues=area > 4000), f
     if where == "italy":
         f = replace(F, walls=("#d9b98a", "#dcc39a", "#e3d0a8", "#cfa67a", "#c9b28e") if u < .7 else ("#a86a4c", "#b0785a"), skin=fa.STUCCO if u < .7 else fa.BRICK, trim=("#e6dcc6", "#e0d3b8"), roof=("#a4603f", "#b0704c", "#9a5a3c"), roof_skin=fa.TILE, accent=("#8d979b", "#99a2a4"), cornice=(.4, .6), eaves=.4)

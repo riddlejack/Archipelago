@@ -188,7 +188,7 @@ def mottle(t, size, fine=.004):
 
 
 # ------------------------------------------------------------------------------------------------ stone
-@material("stone-paris-limestone", "Lutetian limestone ashlar with thin lime joints, as on the fronts of Paris", 2.0, "#d4c7ab", .85, dict(skin="ashlar", families=["haussmann"], regions=["FR"]))
+@material("stone-paris-limestone", "Lutetian limestone ashlar with thin lime joints, as on the fronts of Paris", 2.0, "#d4c7ab", .85, dict(skin="ashlar", families=["haussmann", "civic", "office grid", "stone pier tower"], regions=["FR"]))
 def _(t):
     S = Stones(t, coursed(t, [.42, .36, .45, .37, .40], (.62, .95), .0042, .0006, .22), .0035, .0004, (.03, .003))
     fine, mid = t.noise(.005, None, .4), t.noise(.03, .003, .9)
@@ -323,49 +323,7 @@ def _(t):
     return H, mix(col, lin("#a58f80"), .10 * step(.6, 2.4, t.noise(.3, .004, .8)))
 
 
-@material("stone-golden", "Honey coloured limestone, roughly squared, in lime", 2.2, "#c8ac7a", .92, dict(skin="ashlar", families=["stone village", "levant stone"]))
-def _(t):
-    S = Stones(t, coursed(t, [.24, .20, .28, .22, .26, .19, .25, .30, .22], (.26, .52), .013, .0055, .4), .011, .0022, (.05, .003))
-    fine, mid = t.noise(.005, None, .4), t.noise(.03, .003, .8)
-    e = S.e - .005 * step(.2, 2.2, t.noise(.06, .003, .9)) - .010 * pits(t, .08, .006, .020, 3)[0] * (S.e < .014)
-    bed = t.noise(.08, .005, .9, long=5)
-    # squared with the point: pecks, close on some stones and nearly worn off others
-    peck, _ = pits(t, .017, .002, .0060, 1.3, .9)
-    kept = S.each(lambda r, n: r.random(n) ** 1.5) * step(-1.2, .5, t.noise(.08, .01, .9))
-    hole, _ = pits(t, .022, .0010, .0045, 3.5)
-    deep, _ = pits(t, .06, .003, .012, 3, .6)
-    many = S.each(lambda r, n: r.random(n) ** 2) * step(-.6, 1.0, bed)
-    eat = np.maximum(hole * step(.05, .5, many), deep * step(.25, .6, many + .15 * mid))
-    dome = S.settled(S.facets(.030, 4) - .011 * np.clip(1 - e / .020, 0, 1) ** 2.4)
-    h = .0125 + S.each(lambda r, n: r.normal(0, .0026, n)) + dome + .0007 * split(t, .10, .004) + .0005 * bed + .0003 * mid - .0011 * peck * kept - .0035 * eat + .00006 * fine
-    pal, share = np.array([lin(c) for c in ("#c8ac7a", "#d2b988", "#bf9f69", "#cbb489", "#b89b6e", "#c6a06a", "#d6c49d")]), np.array([.3, .18, .16, .14, .08, .08, .06])
-    own = S.each(lambda r, n: pal[r.choice(len(pal), n, p=share)] * np.exp(r.normal(0, .07, (n, 1))))
-    col = own * np.exp(.045 * bed + .05 * mid + .04 * fine + .05 * t.noise(.12, .01, 1))[..., None]
-    rust = step(.7, 2.2, t.noise(.09, .004, .8, long=2.5)) * S.each(lambda r, n: r.random(n))
-    col = col * np.exp(-rust[..., None] * np.array([.05, .20, .48]))
-    fleck, tone = t.scatter(.010, .0008, .003, 2)
-    col = mix(col, col * (.72 + .52 * tone[..., None]), step(.05, .5, fleck) * .7)
-    col = col * (1 - .5 * eat[..., None] * np.array([.8, 1, 1.15]) - .10 * (peck * kept)[..., None])
-    # a grey skin where the sun and the algae have been at it, off again at the knocks
-    skin = np.clip(.18 + .18 * t.noise(.25, .005, .8) + .1 * mid, 0, .6) * step(.0, .012, e)
-    col = mix(col, lin("#94866c") * np.exp(.10 * fine)[..., None], skin)
-    mh, mc = limey(t, "#cfc0a0", .0036, .0005)
-    away = step(.2, 1.8, t.noise(.22, .01, .9))
-    mh = .0050 + mh + .0011 * t.noise(.09, .01, 1.0) - .007 * away - .003 * step(-.004, -.012, S.e) * away
-    return bedded(t, h, col, e, mh, mc, .6)
-
-
-def bedded(t, h, col, e, mh, mc, dirt, feather=.0012):
-    """Stones in mortar: the mortar stands to its own height and the stone comes up through it, so they meet where they really would."""
-    h = np.where(e > -.0006, np.minimum(h, mh + 2.2 * (e + .0004)), -.05)  # no sheer drops: lime and dirt have filled the angle
-    on = step(-feather, feather, h - mh)
-    H = np.maximum(h, mh)
-    lap = np.exp(-np.clip(h - mh, 0, 1) / .0035) * on * step(-.4, 1.2, t.noise(.02, .002, .7))  # lime smeared on to the stone's edge
-    c = mix(mc * (1 - .10 * step(-.006, 0, h - mh))[..., None], mix(col, mc, lap * .55), on)
-    return H, c * (1 - dirt * .7 * shaded(t, H, .010, 1.5) - dirt * .35 * shaded(t, H, .003, 1.2))[..., None]
-
-
-@material("rubble-lime", "Fieldstones laid flat side out in lime mortar", 2.3, "#a4937b", .93, dict(skin="rubble"))
+@material("rubble-lime", "Fieldstones laid flat side out in lime mortar", 2.3, "#a4937b", .93, dict(skin="rubble", regions=["EE", "LV", "LT", "PL", "SE", "DK", "DE", "FI", "US"]))
 def _(t):
     P = fieldstones(t, [(.42, 14), (.31, 90), (.22, 500), (.15, 1500), (.09, 1500), (.05, 700)], .015, 1.5)
     S = Stones(t, P, .008, .0036, (.08, .005))
@@ -607,7 +565,7 @@ def blowholes(t, much=1.0):
     return np.maximum(np.maximum(a * .35, b), c * step(-.2, .4, drift) * much)
 
 
-@material("concrete-board", "Bare concrete cast against rough boards", 2.4, "#a8a297", .88, dict(skin="concrete", families=["stalinka", "concrete grid tower"]))
+@material("concrete-board", "Bare concrete cast against rough boards", 2.4, "#a8a297", .88, dict(skin="concrete", families=["concrete grid tower", "office ribbon"]))
 def _(t):
     r = t.rng()
     fine, mid = t.noise(.005, None, .4), t.noise(.03, .003, .8)
@@ -668,6 +626,48 @@ def _(t):
     col = mix(col, lin("#5f5b52"), .24 * runs(t, .045, .9, 1.1))
     col = col * (1 - .5 * hole - .55 * tie)[..., None]
     return h, col * (1 - .35 * shaded(t, h, .004, 1.6))[..., None]
+
+
+@material("rubble-coursed", "Small squared stones laid in courses, in lime", 2.2, "#c8ac7a", .92, dict(skin="rubble", families=["cotswold", "tuscan stone", "mallorcan stone", "granite village", "breton granite", "dales stone"]))
+def _(t):
+    S = Stones(t, coursed(t, [.14, .11, .17, .12, .16, .10, .15, .18, .13, .12, .16, .11, .15, .17, .13], (.15, .40), .012, .0055, .4), .011, .0022, (.05, .003))
+    fine, mid = t.noise(.005, None, .4), t.noise(.03, .003, .8)
+    e = S.e - .005 * step(.2, 2.2, t.noise(.06, .003, .9)) - .010 * pits(t, .08, .006, .020, 3)[0] * (S.e < .014)
+    bed = t.noise(.08, .005, .9, long=5)
+    # squared with the point: pecks, close on some stones and nearly worn off others
+    peck, _ = pits(t, .017, .002, .0060, 1.3, .9)
+    kept = S.each(lambda r, n: r.random(n) ** 1.5) * step(-1.2, .5, t.noise(.08, .01, .9))
+    hole, _ = pits(t, .022, .0010, .0045, 3.5)
+    deep, _ = pits(t, .06, .003, .012, 3, .6)
+    many = S.each(lambda r, n: r.random(n) ** 2) * step(-.6, 1.0, bed)
+    eat = np.maximum(hole * step(.05, .5, many), deep * step(.25, .6, many + .15 * mid))
+    dome = S.settled(S.facets(.030, 4) - .011 * np.clip(1 - e / .020, 0, 1) ** 2.4)
+    h = .0125 + S.each(lambda r, n: r.normal(0, .0026, n)) + dome + .0007 * split(t, .10, .004) + .0005 * bed + .0003 * mid - .0011 * peck * kept - .0035 * eat + .00006 * fine
+    pal, share = np.array([lin(c) for c in ("#c8ac7a", "#d2b988", "#bf9f69", "#cbb489", "#b89b6e", "#c6a06a", "#d6c49d")]), np.array([.3, .18, .16, .14, .08, .08, .06])
+    own = S.each(lambda r, n: pal[r.choice(len(pal), n, p=share)] * np.exp(r.normal(0, .07, (n, 1))))
+    col = own * np.exp(.045 * bed + .05 * mid + .04 * fine + .05 * t.noise(.12, .01, 1))[..., None]
+    rust = step(.7, 2.2, t.noise(.09, .004, .8, long=2.5)) * S.each(lambda r, n: r.random(n))
+    col = col * np.exp(-rust[..., None] * np.array([.05, .20, .48]))
+    fleck, tone = t.scatter(.010, .0008, .003, 2)
+    col = mix(col, col * (.72 + .52 * tone[..., None]), step(.05, .5, fleck) * .7)
+    col = col * (1 - .5 * eat[..., None] * np.array([.8, 1, 1.15]) - .10 * (peck * kept)[..., None])
+    # a grey skin where the sun and the algae have been at it, off again at the knocks
+    skin = np.clip(.18 + .18 * t.noise(.25, .005, .8) + .1 * mid, 0, .6) * step(.0, .012, e)
+    col = mix(col, lin("#94866c") * np.exp(.10 * fine)[..., None], skin)
+    mh, mc = limey(t, "#cfc0a0", .0036, .0005)
+    away = step(.2, 1.8, t.noise(.22, .01, .9))
+    mh = .0050 + mh + .0011 * t.noise(.09, .01, 1.0) - .007 * away - .003 * step(-.004, -.012, S.e) * away
+    return bedded(t, h, col, e, mh, mc, .6)
+
+
+def bedded(t, h, col, e, mh, mc, dirt, feather=.0012):
+    """Stones in mortar: the mortar stands to its own height and the stone comes up through it, so they meet where they really would."""
+    h = np.where(e > -.0006, np.minimum(h, mh + 2.2 * (e + .0004)), -.05)  # no sheer drops: lime and dirt have filled the angle
+    on = step(-feather, feather, h - mh)
+    H = np.maximum(h, mh)
+    lap = np.exp(-np.clip(h - mh, 0, 1) / .0035) * on * step(-.4, 1.2, t.noise(.02, .002, .7))  # lime smeared on to the stone's edge
+    c = mix(mc * (1 - .10 * step(-.006, 0, h - mh))[..., None], mix(col, mc, lap * .55), on)
+    return H, c * (1 - dirt * .7 * shaded(t, H, .010, 1.5) - dirt * .35 * shaded(t, H, .003, 1.2))[..., None]
 
 
 @material("concrete-precast", "Smooth precast concrete", 2.0, "#b1aca2", .85, dict(skin="concrete"))

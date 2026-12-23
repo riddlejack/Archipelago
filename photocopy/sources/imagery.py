@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import time
 from concurrent.futures import ThreadPoolExecutor
 import re
 
@@ -36,6 +37,28 @@ def _tiles(frame: Frame, half: float) -> list[str]:
             t = m.toMGRS(float(la), float(lo), MGRSPrecision=0)
             out[t] = min(out.get(t, 1e18), x * x + z * z)
     return sorted(out, key=out.get)
+
+
+def _next_door(frame: Frame) -> list[str]:
+    """The square over a place by the count of the zone beside its own. A square cut thin by the edge of its zone is not in the archive:
+    the pictures there are filed under the neighbour's."""
+    from pyproj import Transformer
+    lat, lon = float(frame.lat), float(frame.lon)
+    if abs(lat) > 80:
+        return []
+    from mgrs import MGRS
+    own = MGRS().toMGRS(lat, lon, MGRSPrecision=0)
+    zone, band = int(own[:-3]), own[-3]
+    left = (lon + 180) % 6
+    if 1.3 / math.cos(math.radians(lat)) < min(left, 6 - left):
+        return []
+    zone = (zone - 1 + (-1 if left < 3 else 1)) % 60 + 1
+    e, n = Transformer.from_crs(4326, (32700 if lat < 0 else 32600) + zone, always_xy=True).transform(lon, lat)
+    col = "ABCDEFGHJKLMNPQRSTUVWXYZ"[(zone - 1) % 3 * 8:][:8]
+    if not 1e5 <= e < 9e5:
+        return []
+    row = "ABCDEFGHJKLMNPQRSTUV"[(int(n // 1e5) + (0 if zone % 2 else 5)) % 20]
+    return [f"{zone}{band}{col[int(e // 1e5) - 1]}{row}"]
 
 
 def _prefixes(prefix: str) -> list[str]:
@@ -77,18 +100,18 @@ def reflectance(frame: Frame, grid: Grid, month: int, year: int) -> tuple[np.nda
         out, used = None, []
         for cloud, base in scenes(tile, month, year):
             a = read_cog([base + "TCI.tif"], frame, grid, bands=(1, 2, 3), nodata=0, resampling="cubic" if grid.cell < 40 else "average", coarse=1.01 if grid.cell < 10 else 2.6)
-            if a is None:
+            if a is None or not np.isfinite(a).any():  # the satellite's path ended short of here that day
                 continue
             out = a if out is None else np.where(np.isfinite(out), out, a)
             used.append(base.rstrip("/").rsplit("/", 1)[1])
-            if cloud < 8:
+            if cloud < 8 and np.isfinite(out).all(0).mean() > .98:
                 break
         return out, used
 
     out, used, r = None, [], grid.half + max(abs(grid.cx), abs(grid.cz))
     first = _tiles(frame, r)[:16]
     # each picture reaches ten kilometres past its square, and a square that is mostly sea may have none of its own
-    for tiles in (first, [t for t in _tiles(frame, r + 9000) if t not in first][:8]):
+    for tiles in (first, _next_door(frame), [t for t in _tiles(frame, r + 9000) if t not in first][:8]):
         for a, u in net.many(one, tiles, 8):
             if a is None:
                 continue
@@ -103,6 +126,17 @@ def reflectance(frame: Frame, grid: Grid, month: int, year: int) -> tuple[np.nda
     from ..raster import fill
     rgb = np.stack([fill(b) for b in out], -1)
     return np.clip(rgb / 255 * 0.3558, 0, 1), used
+
+
+def green_and_infrared(frame: Frame, grid: Grid, month: int, year: int) -> np.ndarray | None:
+    """Reflectance in green and in the near infrared (2 x n x n), from one clear scene of the month: water is dark in the second, stones are not."""
+    tiles = _tiles(frame, grid.half + max(abs(grid.cx), abs(grid.cz)))
+    for _, base in scenes(tiles[0], month, year)[:2] if tiles else []:
+        a = net.many(lambda b: read_cog([base + b + ".tif"], frame, grid, nodata=0, resampling="cubic", coarse=1.01), ["B03", "B08"], 2)
+        if all(b is not None and np.isfinite(b).mean() > .98 for b in a):
+            from ..raster import fill
+            return np.stack([np.clip(fill(b[0]) / 10000, 0, 1) for b in a])
+    return None
 
 
 def worldcover(frame: Frame, grid: Grid) -> np.ndarray | None:
@@ -134,10 +168,18 @@ def naip(frame: Frame, grid: Grid) -> np.ndarray | None:
     def part(q):
         i, j = q
         x0, y1 = mx - r + i * side, my + r - j * side
-        raw = net.get(NAIP, params=dict(bbox=f"{x0},{y1 - side},{x0 + side},{y1}", bboxSR=3857, imageSR=3857, size=f"{px},{px}", format="jpgpng", bandIds="0,1,2", f="image"), timeout=120 if n == 1 else 45)
+        raw = net.get(NAIP, params=dict(bbox=f"{x0},{y1 - side},{x0 + side},{y1}", bboxSR=3857, imageSR=3857, size=f"{px},{px}", format="jpgpng", bandIds="0,1,2", f="image"), **(dict(timeout=120) if n == 1 else dict(timeout=30, tries=1)))
         return np.asarray(Image.open(io.BytesIO(raw)).convert("RGB"))
-    with ThreadPoolExecutor(4) as ex:
-        parts = list(ex.map(part, [(i, j) for j in range(n) for i in range(n)]))
+    todo = [(i, j) for j in range(n) for i in range(n)]
+    start = time.monotonic()
+    first = part(todo[0])
+    if n > 1 and time.monotonic() - start > 20:  # on a bad day it takes half a minute for each
+        raise net.Unavailable("the aerial picture server is too slow just now")
+    ex = ThreadPoolExecutor(4)
+    try:
+        parts = [first, *ex.map(part, todo[1:])]
+    finally:
+        ex.shutdown(cancel_futures=True)
     im = np.concatenate([np.concatenate(parts[j * n:j * n + n], 1) for j in range(n)]).astype(np.float32) / 255
     if im.std() < 0.01:
         return None

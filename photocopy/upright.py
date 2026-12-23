@@ -11,6 +11,8 @@ import numpy as np
 from scipy import ndimage
 from scipy.spatial import cKDTree
 
+from . import strand, trees
+
 STEP = .5  # metres, along the wall and up it, at which its place is kept
 REACH = 26.0  # metres before and behind the measured line that belong to it
 MOST = 9.0  # a survey is never further out than this; what says so is another wall
@@ -123,23 +125,86 @@ def rounds(w, log=None) -> None:
             R[:, b] = np.interp(np.arange(len(Y)), full, R[full, b])
         R = ndimage.gaussian_filter(R, (1, 1.2), mode=("nearest", "wrap"))
         R *= np.clip((a["top"] - Y) / 1.2, 0, 1)[:, None] ** .5
-        reach = float(np.nanmax(R))
-        ring = _ground(w, a["x"] + np.sin(T) * (reach + 14), a["z"] - np.cos(T) * (reach + 14))
-        one = dict(x=a["x"], z=a["z"], y=Y, far=R.astype(np.float32), reach=reach, floor=float(np.percentile(ring, 30)))
-        w.data["rounds"].append(one)
-        for g, h in [(w.grids[k], w.ground[k]) for k in (0, 1)] + [(w.data["sheet"]["grid"], w.data["sheet"]["ground"])]:
-            x, z = g.centres()
-            d = np.hypot(x - one["x"], z - one["z"])
-            m = d < reach + 14
-            if m.any():
-                top = _top(one, x[m], z[m])
-                off = np.clip((reach + 14 - d[m]) / 8, 0, 1)
-                bare = h[m] * (1 - off) + np.minimum(h[m], one["floor"]) * off
-                h[m] = np.maximum(bare, top)
+        if (q := strand.same(w.data.get("strand"), a["x"], a["z"], float(np.nanmax(R)) + 5)) is not None:
+            Y, R = _outlined(Y, R, T, q)
+        _seat(w, a["x"], a["z"], Y, R)
+    known = list(w.data["rounds"])
+    for q in (w.data.get("strand") or {}).get("rocks") or []:  # what stands in the surf, as one photo has it
+        if any(math.hypot(q["x"] - o["x"], q["z"] - o["z"]) < o["reach"] + 5 or strand.same(dict(rocks=[q], eye=w.data["strand"].get("eye", (0, 0))), o["x"], o["z"], o["reach"] + 5) for o in known):
+            continue
+        T = np.linspace(0, 2 * np.pi, 129)[:-1]
+        R = strand.round_of(q, T)
+        low = np.arange(math.ceil(3 / STEP), 0, -1)  # and on down under the water
+        R = np.concatenate([R[:1] + .5 * STEP * low[:, None], R])
+        _seat(w, q["x"], q["z"], np.r_[q["y"][0] - STEP * low, q["y"]], R)
     if w.data["rounds"]:
         w.note("the stacks photographs measured", "surveyed", "", f"{len(w.data['rounds'])} stand as they were seen from the side; their far sides are inferred")
         if log:
             log(f"stacks measured from the side: {len(w.data['rounds'])}")
+
+
+def _outlined(Y: np.ndarray, R: np.ndarray, T: np.ndarray, q: dict) -> tuple[np.ndarray, np.ndarray]:
+    """A stack held to the outline a photo has of it: to both sides it reaches as far as that, and it goes up as high."""
+    top = max(float(q["y"][-1]), float(q["top"]))
+    n = max(int(math.ceil((top - Y[0]) / STEP)) + 1, 2)
+    Y2 = Y[0] + np.arange(n) * STEP
+    old = R[np.minimum(np.arange(n), len(R) - 1)]
+    own = strand.round_of(q, T)
+    own = np.stack([np.interp(Y2, q["y"], own[:, j]) for j in range(len(T))], 1)
+    s = np.sin(T) * q["side"][0] - np.cos(T) * q["side"][1]
+    l, r = np.interp(Y2, q["y"], q["left"]), np.interp(Y2, q["y"], q["right"])
+    j0, j1 = int(np.argmin(s)), int(np.argmax(s))
+    f = np.where(s[None] > 0, (r / np.maximum(old[:, j1], .3))[:, None], (l / np.maximum(old[:, j0], .3))[:, None])
+    held = old * np.exp(np.log(np.clip(f, .3, 3)) * np.abs(s)[None] ** 1.5)
+    # where it was only known as a thin stalk, or not at all, there is but the outline to go by
+    much = np.clip((np.median(old, 1) / np.maximum((l + r) / 2, .3) - .45) / .25, 0, 1)
+    much = np.where(np.arange(n) >= len(R), 0, much)
+    much = ndimage.gaussian_filter1d(np.minimum.accumulate(np.where(Y2 > Y2[n // 3], much, 1)), 1.5)[:, None]
+    out = held * much + own * (1 - much)
+    out = np.where((Y2 < q["y"][0])[:, None], old, out)  # what is under the water nobody saw
+    return Y2, ndimage.gaussian_filter(out, (.6, .8), mode=("nearest", "wrap"))
+
+
+def _seat(w, x0: float, z0: float, Y: np.ndarray, R: np.ndarray) -> None:
+    """Stand one stack in the ground of every ring, with the heap taken away that the survey has there."""
+    reach, T = float(np.nanmax(R)), np.linspace(0, 2 * np.pi, R.shape[1] + 1)[:-1]
+    ring = _ground(w, x0 + np.sin(T) * (reach + 14), z0 - np.cos(T) * (reach + 14))
+    one = dict(x=x0, z=z0, y=Y, far=R.astype(np.float32), reach=reach, floor=float(np.percentile(ring, 30)))
+    w.data["rounds"].append(one)
+    for r, g, h in [(k, w.grids[k], w.ground[k]) for k in (0, 1)] + [("wide", w.data["sheet"]["grid"], w.data["sheet"]["ground"])]:
+        x, z = np.broadcast_arrays(*g.centres())
+        d = np.hypot(x - x0, z - z0)
+        m = d < reach + 30
+        if not m.any():
+            continue
+        top = _top(one, x[m], z[m])
+        for o in w.data["rounds"][:-1]:  # what was stood beside it before stays
+            if math.hypot(o["x"] - x0, o["z"] - z0) < o["reach"] + reach + 30:
+                top = np.maximum(top, _top(o, x[m], z[m]))
+        off = np.clip((reach + 14 - d[m]) / 8, 0, 1)
+        bare = h[m] * (1 - off) + np.minimum(h[m], one["floor"]) * off
+        dry, sea, sand = (w.data.get(k, {}).get(r) for k in ("dry", "sea", "sand"))
+        if dry is not None and sea is not None:  # the heap was no more dry than the sea about it
+            near = d < reach + 30
+            heap = near & dry & (~sand if sand is not None else True)
+            lab, _ = ndimage.label(heap)
+            mine = np.unique(lab[(d < reach + 2) & heap])
+            heap = np.isin(lab, mine[mine > 0])
+            heap[m] &= top < -w.origin_elevation - 1
+            dry &= ~heap
+            sea |= heap
+            h[heap] = np.minimum(h[heap], -w.origin_elevation - .3)
+            bare = np.where(heap[m], np.minimum(bare, -w.origin_elevation - .3), bare)
+            on = np.zeros_like(dry)
+            on[m] = top > -w.origin_elevation
+            on &= near & (sea | dry)
+            dry |= on
+            sea &= ~on
+            if (reef := w.data.get("reef", {}).get(r)) is not None:
+                reef |= on
+            if sand is not None:
+                sand &= ~on
+        h[m] = np.maximum(bare, top)
 
 
 def leaves(w) -> np.ndarray | None:
@@ -163,6 +228,56 @@ def leaves(w) -> np.ndarray | None:
         m[near] = np.isfinite(cKDTree(p).query(np.column_stack([x[near], z[near]]), distance_upper_bound=1.6)[0])
         out = m if out is None else out | m
     return out
+
+
+def hung(w) -> np.ndarray | None:
+    """Bushes on the walls and at their feet, where a photo shows them: rows like those of `w.data["trees"]`. How tall each is, is inferred."""
+    T, out = w.data.get("trees"), []
+    if T is None or not len(T):
+        return None
+    for s in [q for one in (w.data.get("walls") or {}).values() for q in one]:
+        if s.get("bush") is None or not s["bush"].any() or s.get("stands") is None:
+            continue
+        px, rng = s["px"], np.random.default_rng(11)
+        i, j = np.nonzero(s["bush"])
+        k = rng.permutation(len(i))[:20000]
+        i, j = i[k], j[k]
+        h = rng.uniform(1.1, 2.9, len(i)) * np.clip(ndimage.distance_transform_edt(s["bush"])[i, j] * px / 1.5, .35, 1)
+        p, y = s["path"][j] + s["face"][j] * (s["stands"][i, j].astype(float) - .25)[:, None], s["top"] - (i + .5) * px - .55 * h
+        at = np.column_stack([p[:, 0], y, p[:, 1]])
+        keep: list[int] = []
+        near = cKDTree(at)
+        dead = np.zeros(len(at), bool)
+        for a in range(len(at)):  # as close as bushes stand, crown to crown
+            if not dead[a]:
+                keep.append(a)
+                dead[near.query_ball_point(at[a], .62 * h[a])] = True
+        at, h = at[keep], h[keep]
+        row = np.zeros((len(at), T.shape[1]), np.float32)
+        row[:, :3], row[:, 3], row[:, 4], row[:, 5] = at, h, h * rng.uniform(.65, .95, len(h)), trees.SHRUB
+        _like(T, row, rng)
+        out.append(row)
+    for v in (w.data.get("verge") or {}).values():  # and the heath along the brink (verge.py)
+        x, z, h = v["bush"].T
+        row = np.zeros((len(x), T.shape[1]), np.float32)
+        row[:, :3], row[:, 3], row[:, 4], row[:, 5] = np.column_stack([x, w.grids[0].sample(w.ground[0], x, z) - .12 * h, z]), h, .75 * h, trees.SHRUB
+        _like(T, row, np.random.default_rng(12))
+        out.append(row)
+    return np.concatenate(out) if out else None
+
+
+def _like(T: np.ndarray, row: np.ndarray, rng) -> None:
+    """Gives more bushes the colours, and the finished plants out of the library, of those the place has."""
+    like = T[(T[:, 5] == trees.SHRUB) & (T[:, 3] < 5)]
+    if T.shape[1] > 11:
+        row[:, 11] = -1
+    if not len(like):
+        row[:, 6:9] = .045, .07, .025
+        return
+    k = rng.integers(0, len(like), len(row))
+    row[:, 6:9] = like[k, 6:9]
+    if T.shape[1] > 11:
+        row[:, 11] = like[k, 11]
 
 
 def _ground(w, x, z) -> np.ndarray:

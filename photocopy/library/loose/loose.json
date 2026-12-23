@@ -1,0 +1,444 @@
+{
+ "steep": 2.0,
+ "licence": "CC0 1.0",
+ "kinds": [
+  {
+   "id": "scree",
+   "name": "scree, broken blocks of all sizes",
+   "for": [
+    "scree",
+    "talus",
+    "blockfield",
+    "boulder",
+    "rubble",
+    "moraine"
+   ],
+   "colour": [
+    0.285,
+    0.265,
+    0.235
+   ],
+   "rough": 0.95,
+   "turns": true,
+   "follows": "rock",
+   "sizes": [
+    {
+     "metres": 6.0,
+     "of": "Poly Haven, rocks_ground_01 and gray_rocks",
+     "depth": 0.2218,
+     "level": 0.65,
+     "files": {
+      "colour": "scree-0.webp",
+      "relief": "scree-0-relief.webp"
+     },
+     "bytes": 822004
+    },
+    {
+     "metres": 2.0,
+     "of": "Poly Haven, rocks_ground_01 and gray_rocks",
+     "depth": 0.086,
+     "level": 0.6838,
+     "files": {
+      "colour": "scree-1.webp",
+      "relief": "scree-1-relief.webp"
+     },
+     "bytes": 851130
+    },
+    {
+     "metres": 0.7,
+     "of": "Poly Haven, rocks_ground_01",
+     "depth": 0.061,
+     "level": 0.6633,
+     "files": {
+      "colour": "scree-2.webp",
+      "relief": "scree-2-relief.webp"
+     },
+     "bytes": 628248
+    }
+   ]
+  },
+  {
+   "id": "gravel",
+   "name": "gravel in soil, as on a mountain road",
+   "for": [
+    "gravel",
+    "track",
+    "unpaved",
+    "compacted",
+    "fine_gravel",
+    "till",
+    "alluvi"
+   ],
+   "colour": [
+    0.29,
+    0.225,
+    0.16
+   ],
+   "rough": 0.95,
+   "turns": true,
+   "follows": "rock",
+   "sizes": [
+    {
+     "metres": 5.0,
+     "of": "Poly Haven, rocky_trail and gray_rocks",
+     "depth": 0.062,
+     "level": 0.588,
+     "files": {
+      "colour": "gravel-0.webp",
+      "relief": "gravel-0-relief.webp"
+     },
+     "bytes": 1010924
+    },
+    {
+     "metres": 2.0,
+     "of": "Poly Haven, rocky_trail",
+     "depth": 0.0452,
+     "level": 0.4135,
+     "files": {
+      "colour": "gravel-1.webp",
+      "relief": "gravel-1-relief.webp"
+     },
+     "bytes": 1058036
+    },
+    {
+     "metres": 0.7,
+     "of": "Poly Haven, rocky_trail",
+     "depth": 0.0546,
+     "level": 0.7108,
+     "files": {
+      "colour": "gravel-2.webp",
+      "relief": "gravel-2-relief.webp"
+     },
+     "bytes": 694136
+    }
+   ]
+  },
+  {
+   "id": "river-stones",
+   "name": "river stones, rounded, of many rocks",
+   "for": [
+    "river stones",
+    "cobble",
+    "gravel bar",
+    "wadi",
+    "riverbed",
+    "shoal"
+   ],
+   "colour": [
+    0.255,
+    0.215,
+    0.17
+   ],
+   "rough": 0.95,
+   "turns": true,
+   "follows": "own",
+   "sizes": [
+    {
+     "metres": 5.0,
+     "of": "Poly Haven, ganges_river_pebbles and dry_river_pebbles",
+     "depth": 0.1984,
+     "level": 0.7664,
+     "files": {
+      "colour": "river-stones-0.webp",
+      "relief": "river-stones-0-relief.webp"
+     },
+     "bytes": 832734
+    },
+    {
+     "metres": 2.16,
+     "of": "Poly Haven, ganges_river_pebbles",
+     "depth": 0.0671,
+     "level": 0.3857,
+     "files": {
+      "colour": "river-stones-1.webp",
+      "relief": "river-stones-1-relief.webp"
+     },
+     "bytes": 722706
+    },
+    {
+     "metres": 0.7,
+     "of": "Poly Haven, ganges_river_pebbles",
+     "depth": 0.0866,
+     "level": 0.6967,
+     "files": {
+      "colour": "river-stones-2.webp",
+      "relief": "river-stones-2-relief.webp"
+     },
+     "bytes": 416566
+    }
+   ]
+  },
+  {
+   "id": "pebble-beach",
+   "name": "shingle, rounded by the sea",
+   "for": [
+    "shingle",
+    "pebble",
+    "stony beach",
+    "storm beach"
+   ],
+   "colour": [
+    0.33,
+    0.29,
+    0.23
+   ],
+   "rough": 0.95,
+   "turns": true,
+   "follows": "own",
+   "sizes": [
+    {
+     "metres": 4.0,
+     "of": "Poly Haven, ganges_river_pebbles and low_tide_rocks",
+     "depth": 0.0439,
+     "level": 0.6189,
+     "files": {
+      "colour": "pebble-beach-0.webp",
+      "relief": "pebble-beach-0-relief.webp"
+     },
+     "bytes": 1124664
+    },
+    {
+     "metres": 1.6,
+     "of": "Poly Haven, ganges_river_pebbles and low_tide_rocks",
+     "depth": 0.0466,
+     "level": 0.6783,
+     "files": {
+      "colour": "pebble-beach-1.webp",
+      "relief": "pebble-beach-1-relief.webp"
+     },
+     "bytes": 860386
+    },
+    {
+     "metres": 0.5,
+     "of": "Poly Haven, ganges_river_pebbles and low_tide_rocks",
+     "depth": 0.0487,
+     "level": 0.7231,
+     "files": {
+      "colour": "pebble-beach-2.webp",
+      "relief": "pebble-beach-2-relief.webp"
+     },
+     "bytes": 514436
+    }
+   ]
+  },
+  {
+   "id": "sand",
+   "name": "dry sand, rippled by the wind",
+   "for": [
+    "sand",
+    "beach",
+    "dune",
+    "eolian sand"
+   ],
+   "colour": [
+    0.4,
+    0.315,
+    0.205
+   ],
+   "rough": 0.97,
+   "turns": false,
+   "follows": "own",
+   "sizes": [
+    {
+     "metres": 5.0,
+     "of": "Poly Haven, sand_02",
+     "depth": 0.0763,
+     "level": 0.5221,
+     "files": {
+      "colour": "sand-0.webp",
+      "relief": "sand-0-relief.webp"
+     },
+     "bytes": 675736
+    },
+    {
+     "metres": 1.7,
+     "of": "Poly Haven, sand_02",
+     "depth": 0.0436,
+     "level": 0.5111,
+     "files": {
+      "colour": "sand-1.webp",
+      "relief": "sand-1-relief.webp"
+     },
+     "bytes": 992040
+    },
+    {
+     "metres": 0.5,
+     "of": "Poly Haven, sand_02 and rocks_ground_01",
+     "depth": 0.0225,
+     "level": 0.5217,
+     "files": {
+      "colour": "sand-2.webp",
+      "relief": "sand-2-relief.webp"
+     },
+     "bytes": 942954
+    }
+   ]
+  },
+  {
+   "id": "wet-sand",
+   "name": "wet sand, ribbed by the tide",
+   "for": [
+    "wet sand",
+    "tidal flat",
+    "tidalflat",
+    "mudflat",
+    "foreshore"
+   ],
+   "colour": [
+    0.185,
+    0.15,
+    0.108
+   ],
+   "rough": 0.55,
+   "turns": false,
+   "follows": "own",
+   "sizes": [
+    {
+     "metres": 5.0,
+     "of": "Poly Haven, sand_03",
+     "depth": 0.0669,
+     "level": 0.5264,
+     "files": {
+      "colour": "wet-sand-0.webp",
+      "relief": "wet-sand-0-relief.webp"
+     },
+     "bytes": 396050
+    },
+    {
+     "metres": 1.7,
+     "of": "Poly Haven, sand_03",
+     "depth": 0.0413,
+     "level": 0.5276,
+     "files": {
+      "colour": "wet-sand-1.webp",
+      "relief": "wet-sand-1-relief.webp"
+     },
+     "bytes": 419268
+    },
+    {
+     "metres": 0.5,
+     "of": "Poly Haven, sand_03",
+     "depth": 0.0192,
+     "level": 0.5142,
+     "files": {
+      "colour": "wet-sand-2.webp",
+      "relief": "wet-sand-2-relief.webp"
+     },
+     "bytes": 396414
+    }
+   ]
+  },
+  {
+   "id": "desert-ground",
+   "name": "dry cracked soil with small stones",
+   "for": [
+    "desert",
+    "bare_ground",
+    "bare soil",
+    "playa",
+    "reg",
+    "hamada",
+    "steppe"
+   ],
+   "colour": [
+    0.335,
+    0.225,
+    0.13
+   ],
+   "rough": 0.95,
+   "turns": true,
+   "follows": "own",
+   "sizes": [
+    {
+     "metres": 5.0,
+     "of": "Poly Haven, dry_ground_rocks",
+     "depth": 0.0391,
+     "level": 0.469,
+     "files": {
+      "colour": "desert-ground-0.webp",
+      "relief": "desert-ground-0-relief.webp"
+     },
+     "bytes": 1010272
+    },
+    {
+     "metres": 1.5,
+     "of": "Poly Haven, dry_ground_rocks",
+     "depth": 0.0447,
+     "level": 0.6374,
+     "files": {
+      "colour": "desert-ground-1.webp",
+      "relief": "desert-ground-1-relief.webp"
+     },
+     "bytes": 978588
+    },
+    {
+     "metres": 0.5,
+     "of": "Poly Haven, dry_ground_rocks and sand_02",
+     "depth": 0.0257,
+     "level": 0.3794,
+     "files": {
+      "colour": "desert-ground-2.webp",
+      "relief": "desert-ground-2-relief.webp"
+     },
+     "bytes": 627168
+    }
+   ]
+  },
+  {
+   "id": "lava-gravel",
+   "name": "black sand and gravel of lava",
+   "for": [
+    "black sand",
+    "volcanic sand",
+    "lava gravel",
+    "scoria",
+    "cinder",
+    "tephra",
+    "sandur"
+   ],
+   "colour": [
+    0.046,
+    0.044,
+    0.042
+   ],
+   "rough": 0.92,
+   "turns": true,
+   "follows": "own",
+   "sizes": [
+    {
+     "metres": 5.0,
+     "of": "Poly Haven, sand_02 and low_tide_rocks and ganges_river_pebbles",
+     "depth": 0.0467,
+     "level": 0.1897,
+     "files": {
+      "colour": "lava-gravel-0.webp",
+      "relief": "lava-gravel-0-relief.webp"
+     },
+     "bytes": 818628
+    },
+    {
+     "metres": 1.6,
+     "of": "Poly Haven, sand_02 and low_tide_rocks and ganges_river_pebbles",
+     "depth": 0.0374,
+     "level": 0.3214,
+     "files": {
+      "colour": "lava-gravel-1.webp",
+      "relief": "lava-gravel-1-relief.webp"
+     },
+     "bytes": 848348
+    },
+    {
+     "metres": 0.5,
+     "of": "Poly Haven, sand_02 and low_tide_rocks and ganges_river_pebbles",
+     "depth": 0.0234,
+     "level": 0.403,
+     "files": {
+      "colour": "lava-gravel-2.webp",
+      "relief": "lava-gravel-2-relief.webp"
+     },
+     "bytes": 632606
+    }
+   ]
+  }
+ ]
+}

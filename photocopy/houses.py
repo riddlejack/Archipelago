@@ -1,0 +1,158 @@
+"""What somebody who has looked says of a house, in plain words.
+
+A photo is measured by fronts.py, which counts windows and mixes paint. It cannot see that a cornice is an iron one with a round
+gable, that every other window is bricked up, or that the yellow wall is face brick. An agent, or a person, can: `sheet` lays the
+fronts in a photo flat, square on, with metres down the side, and `tell` takes what they saw there.
+
+    [{"house": "1d38e925", "height": 17.4, "floor": 3.55, "bay": 2.05, "window": [0.95, 2.1, 0.9], "wall": "#c99c58",
+      "laid": "brick-buff-face", "trim": "#e6e0d2", "hoods": "hood", "cornice": [0.75, 2.05], "top": "#1c1815", "blind": 2}]
+
+A house is named by the start of its key (`sheet` writes it over each front) or by "LAT,LON". Everything else may be left out, and
+what is left out stays as the photo, the map or the region has it.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import replace
+from pathlib import Path
+
+import numpy as np
+import shapely
+
+from . import facades as fa
+
+ROUND = {"plain": fa.NONE, "frame": fa.FRAME, "lintel": fa.LINTEL, "hood": fa.HOOD}
+HEADS = {"flat": 0, "curved": 1, "round": 2}
+WORDS = {
+    "house": "which: the start of its key, or LAT,LON", "family": "its kind, one of facades.FAMILIES", "height": "metres from the pavement to the top of the wall, cornice and all",
+    "floor": "metres from one floor to the next", "ground": "metres from the pavement to the first floor above it", "bay": "metres from the middle of one window to the next",
+    "window": "[width, height, foot above the floor], metres", "heads": "flat, curved or round", "panes": "[across, up]", "hoods": "what is round a window: plain, frame, lintel or hood",
+    "wall": "colour, #rrggbb, as it is in plain daylight", "trim": "of the stone or iron round windows and doors", "sash": "of the window frames", "door": "of doors and shutters", "laid": "a wall material of the library, e.g. brick-buff-face",
+    "cornice": "[how far it stands out, how tall], metres; 0 out: a bare strip of wall over the windows", "top": "colour of the cornice or that strip", "brackets": "true or false", "pediment": "arch: a round gable on the cornice",
+    "blind": "every how many windows one is bricked up", "stripes": "string courses of darker brick: true", "arched": "which floor has round heads, counted from the top", "band": "0 to 1, how strong the line between floors is",
+    "stairhead": "false: no box or tank stands on the roof", "escape": "a fire escape on the front: true or false", "shop": "true or false", "stoop": "steps up to the door: true or false", "units": "0 to 1, windows with an air conditioner", "gone": "true: it does not stand there",
+}
+
+
+def find(w, name: str) -> str | None:
+    """The key of the house somebody means."""
+    keys = w.data["footprint_keys"] + list(w.data.get("lots") or {})
+    if some := [k for k in keys if k.startswith(name)]:
+        return some[0]
+    try:
+        lat, lon = (float(v) for v in str(name).split(","))
+    except ValueError:
+        return None
+    at = shapely.Point(*w.frame.xz(lat, lon))
+    far = [p.distance(at) for p, *_ in w.data["footprints"]]
+    i = int(np.argmin(far)) if far else 0
+    return w.data["footprint_keys"][i] if far and far[i] < 6 else None
+
+
+def tell(w, said: list[dict], who: str = "told") -> list[str]:
+    """Keep what is said of some houses, to go before what photo, map and region have. What could not be understood comes back, in words."""
+    out, wrong = {}, []
+    for q in said:
+        key = find(w, str(q.get("house", "")))
+        if key is None:
+            wrong.append(f"no house {q.get('house')!r} here")
+            continue
+        wrong += [f"{q['house']}: nothing is known by the name of {k!r}" for k in q if k not in WORDS and not k.startswith("_")]
+        if (f := q.get("family")) and f not in fa.FAMILIES:
+            wrong.append(f"{q['house']}: no family {f!r}; there are {', '.join(fa.FAMILIES)}")
+            q = {k: v for k, v in q.items() if k != "family"}
+        t = dict(told={k: v for k, v in q.items() if k in WORDS and k != "house"}, area=1e9)
+        if q.get("gone"):
+            t["gone"] = True
+        if q.get("height"):
+            t["height"] = float(q["height"])
+        if q.get("laid"):
+            t["laid"] = q["laid"]
+        out[key] = t
+    w.data.setdefault("fronts", {})[who] = out
+    return wrong
+
+
+def dressed(t: dict | None, f: fa.Family) -> fa.Family:
+    """A building's family, once it has been told of."""
+    q = (t or {}).get("told")
+    if not q:
+        return f
+    if q.get("family"):
+        f = replace(fa.FAMILIES[q["family"]], walls=f.walls) if "wall" in t else fa.FAMILIES[q["family"]]
+    n: dict = {}
+    for word, field in (("wall", "walls"), ("trim", "trim"), ("sash", "sash"), ("door", "accent")):
+        if q.get(word):
+            n[field] = (q[word],)
+    for word, field in (("floor", "fh"), ("ground", "gh"), ("bay", "bay"), ("band", "band"), ("units", "ac"), ("blind", "blind"), ("stripes", "stripes"), ("arched", "arched"), ("brackets", "brackets"), ("pediment", "pediment"), ("stairhead", "stairhead"), ("top", "crown")):
+        if word in q:
+            n[field] = q[word]
+    for word, field in (("escape", "escape"), ("shop", "shops"), ("stoop", "stoop")):
+        if word in q:
+            n[field] = float(q[word])
+    if "window" in q:
+        n.update(zip(("ww", "wh", "sill"), q["window"]))
+    if "panes" in q:
+        n["panes"] = tuple(q["panes"])
+    if "cornice" in q:
+        n["cornice"] = tuple(q["cornice"])
+    if "heads" in q:
+        n["arch"] = HEADS[q["heads"]]
+    if "hoods" in q:
+        n["surround"] = ROUND[q["hoods"]]
+    if q.get("laid"):
+        from . import facing
+        skin = facing.kinds()[q["laid"]]["for"]["skin"] if q["laid"] in facing.kinds() else None
+        n["skin"] = next((k for k, v in facing.SKINS.items() if v == skin), f.skin)
+    return replace(f, **n, told=True, pitched=0.0 if "cornice" in q else f.pitched, projecting=0.0 if "bay" in q else f.projecting)
+
+
+def sheet(w, cam, image: np.ndarray, out: Path, metre: int = 48, most: int = 24) -> list[str]:
+    """Every front a photo shows, laid flat with a metre rule at its side and its key over it: one picture to look at and read off. The keys, left to right."""
+    import cv2
+
+    from . import fronts
+    W = fronts.walls(w, cam)
+    ids, small = fronts.shown(W, cam)
+    seen = np.bincount(ids[ids >= 0], minlength=len(W))
+    pick = [i for i in np.argsort(-seen)[:most] if seen[i] > 500 and W[i].long > 3]
+    was, fronts.FINE = fronts.FINE, metre
+    try:
+        rows = []
+        for i in sorted(pick, key=lambda i: float(np.nonzero(ids == i)[1].mean())):
+            a = W[i]
+            f, _, ok = fronts.flat(image, cam, a, over=3.0)
+            if ok.mean() < .05:
+                continue
+            f = f.copy()
+            f[~ok] = 0
+            f = np.pad(f, ((22, 0), (34, 6), (0, 0)), constant_values=24)
+            for y in range(int(a.h) + 3):
+                at = f.shape[0] - 1 - y * metre
+                cv2.line(f, (26, at), (34 if y % 5 else 44, at), (255, 220, 60), 1)
+                cv2.putText(f, str(y), (2, at + 4), 0, .42, (255, 220, 60), 1, cv2.LINE_AA)
+            for x in range(int(a.long) + 1):
+                cv2.line(f, (34 + x * metre, f.shape[0] - 1), (34 + x * metre, f.shape[0] - (14 if x % 5 == 0 else 8)), (255, 220, 60), 1)
+            cv2.putText(f, a.key[:8], (34, 15), 0, .45, (255, 255, 255), 1, cv2.LINE_AA)
+            rows.append((a.key, f))
+    finally:
+        fronts.FINE = was
+    if not rows:
+        return []
+    from PIL import Image
+    lines, wide = [[]], 0
+    for _, f in rows:
+        if wide and wide + f.shape[1] > 2400:
+            lines.append([])
+            wide = 0
+        lines[-1].append(f)
+        wide += f.shape[1]
+    full = max(sum(f.shape[1] for f in line) for line in lines)
+    page = np.concatenate([np.pad(b := np.concatenate([np.pad(f, ((max(g.shape[0] for g in line) - f.shape[0], 0), (0, 0), (0, 0)), constant_values=24) for f in line], 1), ((0, 8), (0, full - b.shape[1]), (0, 0)), constant_values=24) for line in lines])
+    Image.fromarray(page).save(out, quality=92)
+    return [k for k, _ in rows]
+
+
+def read(path: Path) -> list[dict]:
+    return json.loads(path.read_text())

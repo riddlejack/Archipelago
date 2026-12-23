@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import math
+import re
+from datetime import datetime, timedelta, timezone
 
 import cv2
 import numpy as np
 import shapely
 from scipy import ndimage
 
+from . import geo
 from .raster import Grid
 
 # the viewer's material table (viewer/src/ground.ts) keeps the same order
@@ -38,6 +41,13 @@ WIDE = {"residential": 11, "tertiary": 13, "secondary": 15, "primary": 17, "uncl
 WIDE_LANDS = {"US", "CA", "AU", "NZ", "MX", "AR", "UY", "PY", "ZA"}
 CARRIAGE = {"motorway", "trunk", "primary", "secondary", "tertiary", "residential", "living_street", "unclassified", "service", "unknown"}
 SURFACE = {"paved": ASPHALT, "paving_stones": PAVING, "unpaved": GRAVEL, "gravel": GRAVEL, "dirt": SOIL}
+
+
+# what the map says an open place is laid with, and the lands whose squares are laid with small stones where it says nothing
+LAID_WITH = {**dict.fromkeys(("sett", "cobblestone", "unhewn_cobblestone", "cobblestone:flattened", "pebblestone"), COBBLE), **dict.fromkeys(("paving_stones", "stone", "bricks", "brick", "marble", "granite", "tiles"), PAVING),
+             **dict.fromkeys(("asphalt", "concrete", "concrete:plates"), ASPHALT), **dict.fromkeys(("gravel", "fine_gravel", "compacted"), GRAVEL), **dict.fromkeys(("ground", "dirt", "earth", "unpaved"), SOIL), "grass": GRASS, "wood": DECK, "sand": SAND}
+OPEN = {"pedestrian", "plaza", "marketplace", "parking", "playground", "jetty", "quay"}
+SMALL_STONES = set("IT VA SM CZ SK PL AT DE HU LU BE DK SE LV LT EE PT".split())
 
 
 MOLES = {"breakwater", "groyne", "mole", "jetty"}  # stone in the sea
@@ -188,7 +198,8 @@ def _roads(grid: Grid, k: np.ndarray, wc: np.ndarray | None, over: dict) -> np.n
                 m = surf if surf is not None else GRAVEL if wild and (c in ("service", "unknown") or len(pieces) > 1) else ASPHALT
                 rank = 2 + w / 100
             elif c in ("track", "path", "bridleway"):
-                m, rank = surf if surf not in (None, ASPHALT) else GRAVEL, 1
+                # (a footpath nobody laid is trodden earth)
+                m, rank = surf if surf not in (None, ASPHALT) else SOIL if wild and c == "path" else GRAVEL, 1
             else:
                 m, rank = surf if surf not in (None, ASPHALT) else PAVING, 1
             if town and c in ("primary", "secondary", "tertiary", "residential", "unclassified", "living_street"):
@@ -225,12 +236,12 @@ def beach(sat: np.ndarray, sand: np.ndarray) -> np.ndarray:
     """Sand by the sea in one colour, its own. A satellite takes red, green and blue a moment apart, and waves move in between:
     where surf came near, the beach is left with the fringes of a rainbow."""
     lum = sat.mean(-1)
-    dry = sand & (sat[..., 0] > 1.15 * sat[..., 1]) & (sat[..., 1] > 1.1 * sat[..., 2])
+    dry = sand & (sat[..., 0] > 1.1 * sat[..., 1]) & (sat[..., 1] > 1.1 * sat[..., 2])
     if dry.sum() < 40:
         dry = sand & (sat[..., 0] > sat[..., 1]) & (sat[..., 1] > sat[..., 2])
     if dry.sum() < 40:
         return sat
-    own = np.median(sat[dry], 0)
+    own = np.median(sat[dry & (lum >= np.percentile(lum[dry], 70))], 0)  # the darker of it is wet, or lay in a cliff's shade
     k = np.clip(lum / own.mean(), 0.8, 1.2)[..., None] ** 0.6
     return np.where(sand[..., None], own * k, sat).astype(np.float32)
 
@@ -282,6 +293,28 @@ def true_to(picture: np.ndarray, sat: np.ndarray, cell: float) -> np.ndarray:
     return np.clip(a * np.clip(far(sat) / np.maximum(far(a), 0.01), 0.3, 3), 0.005, 0.95)
 
 
+def sunlit(picture: np.ndarray, cell: float) -> np.ndarray:
+    """A picture from the air with the sun let into its shadows. It was taken on some bright noon: behind every tree, bush and bank the ground
+    lies dark and blue, lit by the sky alone. This world casts shadows of its own, so there the ground takes the colour it has in the sun beside."""
+    a = np.clip(picture, 0.004, 1).astype(np.float32) ** 2.2
+    blur = lambda v, m: cv2.GaussianBlur(v.astype(np.float32), (0, 0), m / cell)
+    grey = np.array([.3, .6, .1], np.float32)
+    light, blue = blur(a, .35) @ grey, lambda q: q[..., 2] / np.maximum(q[..., 0], 1e-4)
+    dark = np.zeros(light.shape, bool)
+    for _ in range(3):  # what is in the sun, on the whole, is better known once the shadows are out of it
+        lit = (~dark).astype(np.float32)
+        lit *= light  # (and water, dark as it is, has little say in the colour of its bank)
+        much = blur(lit, 9)
+        sun = blur(a * lit[..., None], 9) / np.maximum(much, 1e-4)[..., None]
+        dark = (light < .5 * (sun @ grey)) & (blue(blur(a, .35)) > 1.12 * blue(sun)) & (much > .003)
+    dark = dark.astype(np.float32)
+    shade = np.exp(blur(np.log(light) * dark, 2) / np.maximum(blur(dark, 2), 1e-3))
+    raised = .85 * sun * np.clip(np.sqrt(light / np.maximum(shade, 1e-5)), .75, 1.2)[..., None]
+    dark = cv2.dilate(dark, np.ones((3, 3), np.uint8))
+    t = blur(dark, .5)[..., None]
+    return np.clip(a * (1 - t) + raised * t, 0, 1) ** (1 / 2.2)
+
+
 def sharper(c: np.ndarray, picture: np.ndarray, cell: float) -> np.ndarray:
     """A ring's colours with the fields, tracks and single bushes of a finer picture of it from the air: its own colours, the picture's shades."""
     n = picture.shape[0]
@@ -319,7 +352,18 @@ def opened(cell: float, wc: np.ndarray, seen: np.ndarray, top: np.ndarray | None
     return out
 
 
-def classify(grid: Grid, wc: np.ndarray | None, slope: np.ndarray, over: dict, sat: np.ndarray | None = None, bank: np.ndarray | None = None) -> np.ndarray:
+def ashore(wc: np.ndarray, wet: np.ndarray) -> np.ndarray:
+    """The land cover with its ten-metre squares of water taken off ground that stands dry: each is what the nearest land is."""
+    if wet.shape != wc.shape:
+        wet = np.kron(wet, np.ones((wc.shape[0] // wet.shape[0],) * 2, bool))
+    land = wc != 80
+    if not land.any() or wet.shape != wc.shape:
+        return wc
+    near = ndimage.distance_transform_edt(~land, return_distances=False, return_indices=True)
+    return np.where(land | wet, wc, wc[tuple(near)])
+
+
+def classify(grid: Grid, wc: np.ndarray | None, slope: np.ndarray, over: dict, sat: np.ndarray | None = None, bank: np.ndarray | None = None, cc: str | None = None) -> np.ndarray:
     """The material of every cell: land cover, then land use, then roads and paths, then what is too steep to hold soil: rock,
     or bare earth where `bank` says there is no rock."""
     k = np.full((grid.n, grid.n), GRASS, np.uint8)
@@ -332,7 +376,16 @@ def classify(grid: Grid, wc: np.ndarray | None, slope: np.ndarray, over: dict, s
     for f in over.get("land_use", []) + over.get("land", []) + [f for f in over.get("infrastructure", []) if f.props.get("class") in LAID]:
         c = f.props.get("class") or f.props.get("subtype")
         if c in LAND_USE and f.geom.geom_type in ("Polygon", "MultiPolygon"):
-            order.append((f.geom.area, f.geom, LAND_USE[c]))
+            laid = LAID_WITH.get(f.props.get("surface") or "") if c in OPEN else None
+            if laid is None:
+                laid = COBBLE if c in ("plaza", "pedestrian", "marketplace") and cc in SMALL_STONES else LAND_USE.get(c)
+            order.append((f.geom.area, f.geom, laid))
+    # squares drawn side by side leave slivers between them where nobody would let grass grow
+    squares = [g for _, g, m in order if m in (COBBLE, PAVING, ASPHALT) and g.area > 200] if grid.cell <= 2 else []
+    if len(squares) > 1:
+        seams = shapely.unary_union(squares).buffer(3).buffer(-3.2).difference(shapely.unary_union(squares))
+        size, _, most = max(order, key=lambda t: t[0] * (t[2] in (COBBLE, PAVING, ASPHALT)))
+        order += [(size, q, most) for q in getattr(seams, "geoms", [seams]) if q.geom_type == "Polygon" and q.area > 1]
     order.sort(key=lambda t: -t[0])
     base = rasterize([(g, m + 1) for _, g, m in order], grid)
     k = np.where(base > 0, base - 1, k).astype(np.uint8)
@@ -389,15 +442,18 @@ def colour(grid: Grid, k: np.ndarray, sat: np.ndarray | None, detail: np.ndarray
                 rel = lum_s[m] / np.maximum(lum_s[m].mean(), 1e-3)
                 lift = np.where(rel < .62, .62 - (.62 - rel) * .3, rel) / np.maximum(rel, 1e-3)  # a cliff's shadow, the morning it was seen, is not the colour of the ground
                 local = (sat[m] * lift[:, None]) / np.maximum(lum_s[m].mean(), 1e-3) * (mean @ np.array([.3, .6, .1]))
-                base[m] = mean * 0.25 + local * 0.75 if not built else mean * .5 + sat[m] * .5
+                # (well inside its own kind of ground a pixel is trusted nearly whole: a wet meadow is green beside a plain gone to straw)
+                own = .75 if grid.cell >= 8 else (.6 + .34 * ndimage.uniform_filter(m.astype(np.float32), w)[m])[:, None]
+                base[m] = mean * (1 - own) + local * own if not built else mean * .5 + sat[m] * .5
     if aerial is not None:
         # aerial photographs are display-referred: undo the curve, then fit their blur to the base's
         a = np.clip(aerial, 0, 1) ** 2.2
         s = 16 / grid.cell
-        lo = np.stack([ndimage.gaussian_filter(a[..., b], s) for b in range(3)], -1)
-        blo = np.stack([ndimage.gaussian_filter(base[..., b], s) for b in range(3)], -1)
+        dry = (k != BED).astype(np.float32)  # (the river has no say in how bright its banks are)
+        far = lambda v: np.stack([ndimage.gaussian_filter(v[..., b] * dry, s) for b in range(3)], -1)
+        lo, blo = far(a) + 1e-6, far(base) + 1e-6
         g = ndimage.gaussian_filter
-        gain = np.clip(blo / np.maximum(lo, 0.01), 0.3, 3)
+        gain = np.clip(blo / lo, 0.2, 3)
         base, laid = np.clip(a * gain, 0.012, 0.9), base
         if grid.cell < 4:  # the picture has parked cars and the shadows of houses lying on every street
             for c, keep in ((ASPHALT, .2), (PAVING, .3)):
@@ -504,6 +560,15 @@ def shadow(ground: np.ndarray, cell: float, high: float, way: float) -> np.ndarr
     if k > 1:
         dark = np.pad(np.kron(dark, np.ones((k, k), bool)), ((0, ground.shape[0] - n), (0, ground.shape[1] - n)), mode="edge")
     return dark
+
+
+def passing(passes: list[str] | None, lat: float, lon: float) -> tuple[float, float] | None:
+    """Where the sun stood when the satellite came by, going by its scenes' names: degrees up, and radians from north."""
+    days = sorted({m for m in re.findall(r"_(20\d{6})_", " ".join(passes or []))})
+    if not days:
+        return None
+    at = [geo.sun(lat, lon, datetime.strptime(d, "%Y%m%d").replace(tzinfo=timezone.utc) + timedelta(hours=10.6 - lon / 15)) for d in days]
+    return float(np.mean([a[0] for a in at])), math.atan2(sum(math.sin(math.radians(a[1])) for a in at), sum(math.cos(math.radians(a[1])) for a in at))
 
 
 def unshade(sat: np.ndarray, cover: np.ndarray | None, ground: np.ndarray, cell: float, high: float, way: float, crown=None):

@@ -113,8 +113,8 @@ def measured(world, x: float = 0.0, z: float = 0.0) -> bool:
     return n is not None and float(world.grids[0].sample(np.asarray(n, np.float32), x, z)) <= 3.0
 
 
-def _on_water(world, c: Camera, floor: np.ndarray) -> np.ndarray:
-    """Whether the ray through each pixel comes down on water."""
+def _on_water(world, c: Camera, floor: np.ndarray, over: float = -0.02) -> np.ndarray:
+    """Whether the ray through each pixel comes down on water, or no more than `over` metres above it."""
     h, w = floor.shape
     out = np.zeros((h // 2, w // 2), bool)
     f = floor[::2, ::2][:h // 2, :w // 2]
@@ -128,7 +128,7 @@ def _on_water(world, c: Camera, floor: np.ndarray) -> np.ndarray:
             done |= inside
             on = g.sample(np.asarray(wet, np.float32), P[inside, 0], P[inside, 2]) > 0.5
             if level is not None:  # the map's river takes in its bars, which stand out of it
-                on &= P[inside, 1] < g.sample(np.nan_to_num(np.asarray(level, np.float32), nan=1e4), P[inside, 0], P[inside, 2]) - 0.02
+                on &= P[inside, 1] < g.sample(np.nan_to_num(np.asarray(level, np.float32), nan=1e4), P[inside, 0], P[inside, 2]) + over
             out[r[inside], q[inside]] |= on
     return cv2.resize(out.astype(np.uint8), (w, h), interpolation=cv2.INTER_NEAREST) > 0
 
@@ -282,7 +282,42 @@ def by_crowns(world, c: Camera, q: np.ndarray, stands: np.ndarray) -> tuple[np.n
     return out, on
 
 
-def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None, people: np.ndarray | None = None, eye: float = 1.6, log=print, water: np.ndarray | None = None) -> dict:
+def firmed(q: np.ndarray, loose: np.ndarray) -> np.ndarray:
+    """A thing's outermost pixels are half thing and half what is behind it, and are read at some distance in between, where from a step aside
+    they hang as a dotted line beside it. They belong to the nearest thing they touch; what touches none and is but a speck goes."""
+    alike = np.zeros(q.shape, np.uint8)
+    for dy in range(-3, 4):
+        for dx in range(-3, 4):
+            other = np.roll(q, (dy, dx), (0, 1))
+            alike += (np.abs(other - q) < 0.035 * q) & (other > 0)
+    lone = loose & (q > 0) & (alike < 17)  # itself, and less than a third of those round it
+    firm = np.where(lone, 0, q)
+    beside = ndimage.maximum_filter(firm, 5)
+    out = q.copy()
+    out[lone & (beside > 1.04 * q)] = beside[lone & (beside > 1.04 * q)]
+    out[lone & (beside == 0) & (alike < 9)] = 0
+    return out
+
+
+def shining(image: np.ndarray, q: np.ndarray, thing: np.ndarray) -> np.ndarray:
+    """What shines through between the leaves at a thing's rim: pixels taken for the thing that have the colour of what is behind it, or are
+    a glint of it. Seen from a step aside they would hang on the bush as shreds of water and sky."""
+    h, w = q.shape
+    lab = cv2.cvtColor(cv2.resize(image, (w, h), interpolation=cv2.INTER_AREA).astype(np.float32) / 255, cv2.COLOR_RGB2LAB)
+    s, behind = 0.02 * h, q < 0.5 * ndimage.maximum_filter(np.where(thing, q, 0), int(0.04 * h) | 1)
+    blur = lambda m: cv2.GaussianBlur(m.astype(np.float32), (0, 0), s)
+    mean = lambda m: cv2.GaussianBlur(lab * m[..., None].astype(np.float32), (0, 0), s) / np.maximum(blur(m), 1e-4)[..., None]
+    back, front, out = mean(behind), mean(thing), np.zeros_like(thing)
+    for _ in range(2):  # (the second time the thing's own colour is known without what shone through it)
+        apart = np.linalg.norm(front - back, axis=-1)
+        to_back, to_front = np.linalg.norm(lab - back, axis=-1), np.linalg.norm(lab - front, axis=-1)
+        glint = (lab[..., 0] > front[..., 0] + 22) & (lab[..., 0] > back[..., 0] - 4) & (np.hypot(lab[..., 1], lab[..., 2]) < 14)
+        out = thing & (blur(behind) > 0.06) & (apart > 14) & ((to_back < 0.7 * to_front) | glint)
+        front = mean(thing & ~out)
+    return out
+
+
+def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None, people: np.ndarray | None = None, eye: float = 1.6, log=print, water: np.ndarray | None = None, open_ground: np.ndarray | None = None) -> dict:
     """Inverse depth of every pixel in metres (`near`; 0: sky, or too far or too close to stand), which of them it lays on the ground (`lies`), which show
     ground, laid there or not (`earth`),
     how far one sees through each (`free`) and what the ground alone would give (`survey`). Without enough ground to measure by, only the last."""
@@ -398,7 +433,7 @@ def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None,
             off = np.where(l2 > 0, np.abs(np.log((r2 + 1e-5) / (raw + 1e-5))), np.inf)
             take = rim & (off < best)
             best[take] = off[take]
-            q[take] = (r2 * by[l2])[take]  # as far off as the thing itself, not half way to what is behind it
+            q[take] = (np.maximum(raw, r2) * by[l2])[take]  # as near as the thing itself, not half way to what is behind it
     if surveyed:
         q[lies] = floor[lies]
         if (world.data.get("scans") or [None])[0] is not None:
@@ -418,6 +453,9 @@ def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None,
         past = past & ~front
         kept = q.copy()
     free = np.where(past, np.minimum(q, 1 / 600), q)
+    if surveyed and open_ground is not None:  # water, road and bare earth lie flat: one sees as far as the place has them, whatever the network reads there
+        seen = cv2.resize(open_ground.astype(np.float32), (w, h), interpolation=cv2.INTER_LINEAR) > 0.5
+        free = np.where(seen & (survey > 0), np.minimum(free, survey), free)
     hung = np.zeros_like(lies)
     # a dashboard, a window frame, a thumb: whatever hangs before the lens and stands on nothing
     for i in np.flatnonzero(size > 0):
@@ -450,18 +488,25 @@ def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None,
         q[hole] = read[hole]
         log(f"  the photo lies on {front.sum() / max(1, ((Q > 0) & ~above).sum()):.0%} of the walls in sight")
     # water goes on moving: the place's own, not a picture of it
-    q[_on_water(world, c, floor) & (q < 1.4 * floor)] = 0
+    q[_on_water(world, c, floor, -0.02 if surveyed else 0.7) & (q < 1.4 * floor)] = 0  # (a floor that is only the level at one's feet lies on the water, not under it)
     if water is not None:  # nor does what is mirrored in it stand anywhere
         wet = cv2.resize(water.astype(np.float32), (w, h), interpolation=cv2.INTER_LINEAR) > 0.5
         q[wet], lies[wet], earth[wet] = 0, False, False
-    if walls:  # scraps between the roofs, that were read as neither one house nor the next
+    if surveyed and open_ground is not None:  # a road, a beach or a bare field does not stand up, however the network reads a line across it
+        flat_ = (cv2.resize(open_ground.astype(np.float32), (w, h), interpolation=cv2.INTER_LINEAR) > 0.6) & (q > 0) & ~lies & (survey > 1 / 150) & (q < 1.7 * survey)
+        flat_ = ndimage.binary_opening(flat_, iterations=3)
+        q[flat_], lies[flat_], earth[flat_] = survey[flat_], True, True
+    if walls:  # scraps over and between the roofs, that were read as neither one house nor the next: the town has roofs, tanks and gables of its own
         loose = (q > 0) & ~front & ~lies
+        grounded, on = np.zeros_like(loose), np.ones(w, bool)  # what has the ground under it all the way down may be a person or a post
+        for y in range(h - 1, -1, -1):
+            on = np.where(loose[y], on, lies[y])
+            grounded[y] = loose[y] & on
+        grounded = ndimage.binary_dilation(grounded, iterations=3) & loose
         bits, k = ndimage.label(loose)
-        thick = ndimage.binary_opening(loose, np.ones((9, 9)))
-        small = np.bincount(bits.ravel(), thick.ravel(), k + 1) < 0.0025 * h * w
-        small[np.unique(bits[ndimage.binary_dilation(lies, iterations=3)])] = False  # what stands on the ground may be a person or a post
-        small[0] = False
-        q[small[bits]] = 0
+        great = np.bincount(bits.ravel(), ndimage.binary_opening(loose, np.ones((9, 9))).ravel(), k + 1) > 0.03 * h * w
+        great[0] = False
+        q[loose & ~grounded & ~great[bits]] = 0
     if surveyed:  # nothing is seen through measured ground: a bush read as beyond the bank it grows on stands on the bank
         for i, box in enumerate(ndimage.find_objects(lab), 1):
             if box is None:
@@ -493,6 +538,19 @@ def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None,
             seam = both & (q < 0.8 * np.minimum(one, two))
             whole[seam] = np.maximum(whole, np.maximum(one, two))[seam]
     q = whole
+    # a crumb at a thing's rim that was read as farther off, half leaf and half what shines behind it, belongs to the thing
+    firm = ndimage.binary_opening((q > 0) & (np.abs(q / np.maximum(cv2.medianBlur(q.astype(np.float32), 5), 1e-6) - 1) < 0.05), np.ones((7, 7)))
+    away, (r, i) = ndimage.distance_transform_edt(~firm, return_indices=True)
+    crumb = (q > 0) & ~firm & ~lies & ~faced & (away < 0.03 * h) & (q < 0.93 * q[r, i]) & (q[r, i] > 1 / 40)
+    bits, k = ndimage.label(crumb, np.ones((3, 3)))
+    crumb &= (np.bincount(bits.ravel(), minlength=k + 1) < 0.0015 * h * w)[bits]
+    q[crumb] = q[r, i][crumb]
+    for i, box in enumerate(ndimage.find_objects(lab), 1):  # and what is nearly all at one distance is there with every leaf: a thistle, a sign
+        m = (lab[box] == i) & (q[box] > 1 / 40) & ~lies[box] & ~faced[box] if box is not None else np.zeros(1, bool)
+        if m.sum() > 60 and (np.abs(q[box][m] / (mid := float(np.median(q[box][m]))) - 1) < 0.15).mean() > 0.75:
+            q[box][m & (q[box] < 0.85 * mid)] = mid
+    q[shining(image, q, q > np.where(lies | faced, 9, 1 / 25))] = 0
+    q = firmed(q, ~lies & ~faced)
     if people is not None:
         q[cv2.resize(ndimage.maximum_filter(people, 9).astype(np.float32), (w, h)) > 0.3] = 0  # they have a print of their own
     q[(q > 1 / NEAR) | (q < 1 / FAR)] = 0
@@ -513,13 +571,13 @@ def seen_through(u: dict, P: np.ndarray, slack: float = 1.45, before: bool = Fal
     return inside, inside & ((at > 1 / slack) if before else (at < 1 / slack))
 
 
-def gone(u: dict, trees: np.ndarray, surveyed: bool) -> np.ndarray:
+def gone(u: dict, trees: np.ndarray, surveyed: bool, old: bool = False) -> np.ndarray:
     """Which trees (x, y, z, height, crown radius, …) the photo proves are not there, or would have stood on the photographer."""
     c = u["camera"]
     out = np.zeros(len(trees), bool)
     away = np.hypot(trees[:, 0] - c.x, trees[:, 2] - c.z)
     out |= (away < np.maximum(trees[:, 4] * 0.9, 1.0)) & (trees[:, 1] + trees[:, 3] > c.y - 0.5)
-    near = np.flatnonzero(away < (70 if surveyed else 200))
+    near = np.flatnonzero(away < (1200 if old else 70 if surveyed else 200))  # (in an old photo's day today's woods were not there, however well they are measured)
     if len(near):
         a = np.linspace(0, 2 * np.pi, 9)[:-1]
         ball = np.array([(0, 0.95, 0), (0, 0.7, 0), (0, 0.45, 0)] + [(q * np.cos(t), f, q * np.sin(t)) for f, q in ((0.45, 0.8), (0.65, 0.8), (0.8, 0.6), (0.92, 0.3)) for t in a])
@@ -529,6 +587,15 @@ def gone(u: dict, trees: np.ndarray, surveyed: bool) -> np.ndarray:
         inside = inside & ~seen_through(u, P.reshape(-1, 3), 0.8, before=True)[1].reshape(P.shape[:2])  # what somebody stands before says nothing
         out[near] |= (inside.sum(1) >= 3) & (through.sum(1) > 0.6 * inside.sum(1))
         out[near] |= (inside[:, :3].sum(1) >= 1) & (inside.sum(1) >= 6) & (through[:, :3] == inside[:, :3]).all(1)  # nothing where its stem should be
+        # one whose boughs would reach in from beside the lens, where the photo sees past them
+        beside = np.flatnonzero(away[near] < np.minimum(T[:, 4] * 1.5 + 1, 9))
+        if len(beside):
+            t = T[beside]
+            P = np.stack([t[:, None, 0] + 1.35 * ball[:, 0] * t[:, None, 4], t[:, None, 1] + ball[:, 1] * t[:, None, 3], t[:, None, 2] + 1.35 * ball[:, 2] * t[:, None, 4]], -1)
+            reach, over = (v.reshape(P.shape[:2]).sum(1) for v in seen_through(u, P.reshape(-1, 3)))
+            out[near[beside]] |= (over >= 1) & (over > 0.6 * reach)
+            if old:  # nobody sets a tripod up inside a thicket
+                out[near[beside]] = True
         if not surveyed:  # a tree thrown in by guesswork, where the photo has a real one to stand up
             inside, past = (v.reshape(P.shape[:2])[:, :3] for v in seen_through(u, P.reshape(-1, 3), 0.62))
             out[near] |= (inside.sum(1) >= 2) & (past.sum(1) >= 2)
@@ -608,13 +675,73 @@ def mapped(u: dict, world) -> np.ndarray:
     return out
 
 
-def write(path, u: dict, world) -> dict:
-    """16-bit inverse depth in rows of differences; the lowest bit says that nothing is to stand up from the pixel: the world has it already, as ground or as a house, or it is the rim of something at the lens."""
-    q, top = u["near"], float(u["near"].max())
+def cut_out(image: np.ndarray, stands: np.ndarray, reach: float = 3.0) -> np.ndarray:
+    """How much of each of the photo's own pixels belongs to what stands up, 0 to 255. The network's reading is twice as coarse as the
+    photo and knows only yes and no, which leaves a post with steps for edges. So along every edge the photo decides: what looks like
+    the thing on one side of it is the thing, and what looks like the sky or the field on the other is not."""
+    H, W = image.shape[:2]
+    k = W / stands.shape[1]
+    soft = cv2.resize(stands.astype(np.float32), (W, H), interpolation=cv2.INTER_LINEAR)
+    inner = cv2.distanceTransform((soft > 0.5).astype(np.uint8), cv2.DIST_L2, 3) / k
+    outer = cv2.distanceTransform((soft <= 0.5).astype(np.uint8), cv2.DIST_L2, 3) / k
+    I = image.astype(np.float32)
+    size = (0, 0), 3.0 * k
+
+    def usual(w):
+        much = cv2.GaussianBlur(w, *size)
+        return cv2.GaussianBlur(I * w[..., None], *size) / np.maximum(much, 1e-4)[..., None], much
+    # (the rim itself is of both: its colour counts for little, but all there is of a twig is rim)
+    F, f = usual(np.where(inner > 0, 0.02 + np.clip(inner - 0.7, 0, 1.5), 0).astype(np.float32))
+    B, b = usual(np.where(outer > 0, 0.02 + np.clip(outer - 1.2, 0, 1.5), 0).astype(np.float32))
+    d = F - B
+    apart = (d * d).sum(-1)
+    a = ((I - B) * d).sum(-1) / np.maximum(apart, 1)
+    a = np.clip((a - 0.25) / 0.5, 0, 1)
+    sure = apart / (apart + 28.0**2) * (np.minimum(f, b) > 1e-3)  # brown on brown says nothing, and there the network's edge stands, smoothed, with no small holes in it
+    whole = cv2.morphologyEx(np.pad(stands.astype(np.uint8), 4), cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7)))[4:-4, 4:-4]
+    plain = np.clip((cv2.GaussianBlur(cv2.resize(whole.astype(np.float32), (W, H), interpolation=cv2.INTER_LINEAR), (0, 0), 0.8 * k) - 0.3) / 0.4, 0, 1)
+    a = sure * a + (1 - sure) * plain
+    a = np.where(inner > reach, 1, np.where(outer > reach, 0, a))
+    # a speck by itself, a stain on the lens or the end of a cloud, is no part of anything
+    n, lab, stat, _ = cv2.connectedComponentsWithStats((a > 0.5).astype(np.uint8), connectivity=8)
+    held = np.bincount(lab.ravel(), (inner > 0).ravel(), n) > 0.25 * stat[:, 4]
+    held[0] = True
+    return (np.where(held[lab], a, 0) * 255).astype(np.uint8)
+
+
+def _grown(q: np.ndarray, stands: np.ndarray, by: int = 3) -> tuple[np.ndarray, np.ndarray]:
+    """What stands, carried on a little past its edge at the distance it has there, for the cut to fall in."""
+    q, on = q.copy(), stands.copy()
+    for _ in range(by):
+        best = np.where(on, q, 0)
+        best = cv2.dilate(best, np.ones((3, 3), np.uint8))
+        more = ~on & (best > 0)
+        q[more] = best[more]
+        on = on | more
+    return q, on
+
+
+def write(path, u: dict, world, image: np.ndarray | None = None) -> dict:
+    """16-bit inverse depth in rows of differences; the lowest bit says that nothing is to stand up from the pixel: the world has it already, as ground or as a house, or it is the rim of something at the lens.
+    After them a byte a pixel: 1 on the fronts that keep the photo when it is put away (fronts.whole_fronts), which lie flat on their walls."""
+    kept = u.get("fronts")
+    if kept is None:
+        kept = np.zeros(u["near"].shape, bool)
+    q = np.where(kept, u["built"], u["near"]) if kept.any() else u["near"]
+    top = float(q.max())
     hand = ndimage.binary_opening(q > 1 / 2.7, np.ones((3, 3)))  # a dashboard, a rail, a strap: its blurred edge belongs to nothing farther off
     rim = ndimage.binary_dilation(hand, iterations=max(2, q.shape[1] // 90))
-    v = (np.round(q / max(top, 1e-6) * 32767).astype(np.uint16) << 1) | (u["lies"] | mapped(u, world) | rim | (False if u.get("walls") is None else u["walls"])).astype(np.uint16)
+    known = u["lies"] | mapped(u, world) | rim | (False if u.get("walls") is None else u["walls"]) | kept
+    more = {}
+    if image is not None and (stands := (q > 0) & ~known).any():
+        from PIL import Image
+        name = path.stem + "-cut.webp"
+        q, on = _grown(q, stands)
+        known = known & ~(on & ~rim)
+        Image.fromarray(cut_out(image, stands)).save(path.with_name(name), quality=82, method=5)
+        more = dict(cut=name)
+    v = (np.round(q / max(top, 1e-6) * 32767).astype(np.uint16) << 1) | known.astype(np.uint16)
     e = v.copy()
     e[:, 1:] = v[:, 1:] - v[:, :-1]
-    path.write_bytes(gzip.compress(np.concatenate([(e >> 8).astype(np.uint8).ravel(), (e & 255).astype(np.uint8).ravel()]).tobytes(), 9))
-    return dict(file=path.name, width=int(q.shape[1]), height=int(q.shape[0]), top=top)
+    path.write_bytes(gzip.compress(np.concatenate([(e >> 8).astype(np.uint8).ravel(), (e & 255).astype(np.uint8).ravel(), kept.astype(np.uint8).ravel()]).tobytes(), 9))
+    return dict(file=path.name, width=int(q.shape[1]), height=int(q.shape[0]), top=top, **more)

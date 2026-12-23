@@ -12,6 +12,7 @@ import numpy as np
 
 # what a triangle is made of, as in buildings.py, and more that few but landmarks have
 WALL, PITCHED, LEVEL, BLANK, TRIM, IRON, ACCENT, TIMBER, SHEET, GILT, LAMP, GLASS, BRICKS = range(13)
+HOLE = 19  # the dark inside, seen through an opening with nothing in it
 TAU = 2 * math.pi
 
 
@@ -35,7 +36,7 @@ def afford(M, what: str, n: int, most: int) -> bool:
 
 def sides_for(r: float, fine: bool = True) -> int:
     """Sides that keep a round thing round from as near as anybody gets."""
-    n = 6 + 9 * math.sqrt(max(r, 0.02)) if fine else 6 + 4 * math.sqrt(max(r, 0.02))
+    n = 6 + 9 * math.sqrt(max(r, 0.02)) + 10 * min(max(r - 0.7, 0), 1) if fine else 6 + 4 * math.sqrt(max(r, 0.02))
     return int(min(40, max(6, round(n / 2) * 2)))
 
 
@@ -66,6 +67,7 @@ def sheet(M, P, N, kind, uv=None):
     m, n = P.shape[:2]
     o = len(M.P)
     M.P += [tuple(p) for p in P.reshape(-1, 3).tolist()]
+    M.dress(kind, P.size // 3)
     M.N += [tuple(p) for p in N.reshape(-1, 3).tolist()]
     M.U += [tuple(p) for p in uv.reshape(-1, 2).tolist()] if uv is not None else [(0.0, 0.0)] * (m * n)
     M.K += [kind] * (m * n)
@@ -76,6 +78,9 @@ def sheet(M, P, N, kind, uv=None):
     for t in (np.column_stack([a, b, c]), np.column_stack([a, c, e])):
         ar = np.linalg.norm(np.cross(Q[t[:, 1]] - Q[t[:, 0]], Q[t[:, 2]] - Q[t[:, 0]]), axis=1)
         M.T += [tuple(q) for q in (t[ar > 1e-7] + o).tolist()]
+
+
+ROUND = 400.0  # what is turned says so by how far along it lies: the page then wraps its stone round it (facade.ts)
 
 
 def lathe(M, c, profile, sides=16, kind=TRIM, start=0.0, sweep=TAU, crease=0.6, lobes=0, depth=0.0):
@@ -106,7 +111,8 @@ def lathe(M, c, profile, sides=16, kind=TRIM, start=0.0, sweep=TAU, crease=0.6, 
         P3 = np.array([[(c[0] + x * q[i][0] * g, q[i][1], c[1] + z * q[i][0] * g) for x, z, g in zip(ca, sa, f)] for i in r])
         N3 = np.array([[(x * m[0], m[1], z * m[0]) for x, z in zip(ca, sa)] for m in N])
         big = max(float(q[i][0]) for i in r)
-        uv = np.array([[((t - start) * big, (v[-1] - v[i]) % 600) for t in a] for i in r])
+        mark = ROUND if sweep * big < 250 else 0.0
+        uv = np.array([[(mark + (t - start) * big, (v[-1] - v[i]) % 600) for t in a] for i in r])
         sheet(M, P3, N3, kind, uv)
 
 
@@ -202,6 +208,7 @@ def column(M, c, y0, y1, r, order="corinthian", d=(1.0, 0.0), sides=None, start=
     is a column half sunk in a wall."""
     n = sides or sides_for(r, fine)
     n = n if sweep > 6 else max(6, round(n * sweep / TAU))
+    start = math.atan2(-d[0], d[1]) if sweep > 6 else start  # the seam of its stone goes to the back
     H = y1 - y0
     base = min(r, H * 0.08)
     cap = r * (2.3 if order == "corinthian" else 0.95)
@@ -345,7 +352,7 @@ def arc(w, y0, y1, arch, n=8):
     return [(-h, y0), (h, y0), (h, y1), (-h, y1)]
 
 
-def opening(M, a, d, u, w, y0, y1, arch=2, kind=IRON, frame=0.18, proud=0.10, o=0.0, fine=True, sill=True, slats=0):
+def opening(M, a, d, u, w, y0, y1, arch=2, kind=HOLE, frame=0.18, proud=0.10, o=0.0, fine=True, sill=True, slats=0):
     """A dark opening in a wall with a moulding round it, centred u along from a. It is laid on the wall, not cut in it: the
     frame stands out and the opening is a pane just clear of the wall, which from a few metres reads as depth."""
     n = out(d)
@@ -515,7 +522,8 @@ def balustrade(M, path, y, h=1.05, closed=False, fine=True, every=4.0, posts=Tru
     p = np.asarray(path, float)
     n = len(p) if closed else len(p) - 1
     L = [math.hypot(*(p[(i + 1) % len(p)] - p[i])) for i in range(n)]
-    open_ = fine and sum(L) / 0.36 < budget and afford(M, "balusters", int(sum(L) / 0.36), 420)
+    each = 0.36 * max(1.0, h / 1.05)  # a taller rail has stouter ones
+    open_ = fine and sum(L) / each < budget and afford(M, "balusters", int(sum(L) / each), 520)
     t = 0.13
     moulding(M, path, [(-t, y + h * 0.84), (t, y + h * 0.84), (t * 1.5, y + h * 0.9), (t * 1.5, y + h), (-t * 1.5, y + h), (-t * 1.5, y + h * 0.9), (-t, y + h * 0.84)], closed)
     moulding(M, path, [(t * 1.2, y), (t * 1.2, y + h * 0.18), (-t * 1.2, y + h * 0.18), (-t * 1.2, y)], closed)
@@ -530,10 +538,10 @@ def balustrade(M, path, y, h=1.05, closed=False, fine=True, every=4.0, posts=Tru
             for s in range(k + (0 if closed else i == n - 1)):
                 M.box(at(a, d, s * L[i] / k), d, (0.2, 0.2), y, y + h * 1.04, TRIM)
         if open_:
-            m = max(1, round(L[i] / 0.36))
+            m = max(1, round(L[i] / each))
             for s in range(m):
                 c = at(a, d, (s + 0.5) * L[i] / m)
-                q = square(c, d, 0.065)
+                q = square(c, d, 0.18 * each)
                 for e in range(4):
                     M.upright(q[e], q[(e + 1) % 4], y + h * 0.18, y + h * 0.84, y + h * 0.84, TRIM)
 

@@ -1,0 +1,1634 @@
+{
+ "steep": 2.0,
+ "licence": "CC0 1.0",
+ "kinds": [
+  {
+   "id": "brick-london-stock",
+   "name": "London stock brick, Flemish bond, lime mortar",
+   "for": {
+    "skin": "brick",
+    "families": [
+     "london stock"
+    ],
+    "regions": [
+     "GB",
+     "IE"
+    ],
+    "to": 1940
+   },
+   "colour": [
+    0.3699,
+    0.27,
+    0.1447
+   ],
+   "rough": 0.9,
+   "turns": false,
+   "sizes": [
+    {
+     "metres": 2.025,
+     "depth": 0.0097,
+     "level": 0.5258,
+     "files": {
+      "colour": "brick-london-stock.webp",
+      "relief": "brick-london-stock-relief.webp"
+     },
+     "bytes": 716088
+    }
+   ]
+  },
+  {
+   "id": "brick-red-common",
+   "name": "Red brick, common bond, as in New York",
+   "for": {
+    "skin": "brick"
+   },
+   "colour": [
+    0.2786,
+    0.1099,
+    0.0747
+   ],
+   "rough": 0.9,
+   "turns": false,
+   "sizes": [
+    {
+     "metres": 1.728,
+     "depth": 0.00879,
+     "level": 0.5352,
+     "files": {
+      "colour": "brick-red-common.webp",
+      "relief": "brick-red-common-relief.webp"
+     },
+     "bytes": 691314
+    }
+   ]
+  },
+  {
+   "id": "brick-buff-face",
+   "name": "Buff face brick with thin tight joints, as on New York fronts from 1890 to 1930",
+   "for": {
+    "skin": "brick",
+    "families": [
+     "tenement",
+     "prewar apartments"
+    ],
+    "regions": [
+     "US",
+     "CA"
+    ],
+    "to": 1935,
+    "by": "colour"
+   },
+   "colour": [
+    0.4783,
+    0.2838,
+    0.1098
+   ],
+   "rough": 0.82,
+   "turns": false,
+   "sizes": [
+    {
+     "metres": 1.728,
+     "depth": 0.00858,
+     "level": 0.5761,
+     "files": {
+      "colour": "brick-buff-face.webp",
+      "relief": "brick-buff-face-relief.webp"
+     },
+     "bytes": 288190
+    }
+   ]
+  },
+  {
+   "id": "brick-white-face",
+   "name": "White and grey face brick, half glazed, sooted",
+   "for": {
+    "skin": "brick",
+    "families": [
+     "tenement",
+     "prewar apartments",
+     "postwar brick"
+    ],
+    "regions": [
+     "US",
+     "CA"
+    ],
+    "by": "colour"
+   },
+   "colour": [
+    0.4399,
+    0.4006,
+    0.3275
+   ],
+   "rough": 0.55,
+   "turns": false,
+   "sizes": [
+    {
+     "metres": 1.728,
+     "depth": 0.00674,
+     "level": 0.4922,
+     "files": {
+      "colour": "brick-white-face.webp",
+      "relief": "brick-white-face-relief.webp"
+     },
+     "bytes": 321934
+    }
+   ]
+  },
+  {
+   "id": "stone-paris-limestone",
+   "name": "Lutetian limestone ashlar with thin lime joints, as on the fronts of Paris",
+   "for": {
+    "skin": "ashlar",
+    "families": [
+     "haussmann",
+     "civic",
+     "office grid",
+     "stone pier tower"
+    ],
+    "regions": [
+     "FR"
+    ]
+   },
+   "colour": [
+    0.6422,
+    0.5563,
+    0.3983
+   ],
+   "rough": 0.85,
+   "turns": false,
+   "sizes": [
+    {
+     "metres": 2.0,
+     "depth": 0.00456,
+     "level": 0.672,
+     "files": {
+      "colour": "stone-paris-limestone.webp",
+      "relief": "stone-paris-limestone-relief.webp"
+     },
+     "bytes": 267810
+    }
+   ]
+  },
+  {
+   "id": "stone-sandstone",
+   "name": "Sandstone ashlar, tooled, bedded and scaling",
+   "for": {
+    "skin": "ashlar",
+    "regions": [
+     "GB",
+     "DE",
+     "CZ"
+    ]
+   },
+   "colour": [
+    0.3589,
+    0.2391,
+    0.129
+   ],
+   "rough": 0.92,
+   "turns": false,
+   "sizes": [
+    {
+     "metres": 2.0,
+     "depth": 0.01181,
+     "level": 0.7406,
+     "files": {
+      "colour": "stone-sandstone.webp",
+      "relief": "stone-sandstone-relief.webp"
+     },
+     "bytes": 257502
+    }
+   ]
+  },
+  {
+   "id": "stone-brownstone",
+   "name": "New York brownstone, smooth blocks, patched and spalling along its beds",
+   "for": {
+    "skin": "ashlar",
+    "families": [
+     "brownstone"
+    ]
+   },
+   "colour": [
+    0.194,
+    0.0976,
+    0.0636
+   ],
+   "rough": 0.9,
+   "turns": false,
+   "sizes": [
+    {
+     "metres": 2.2,
+     "depth": 0.00766,
+     "level": 0.877,
+     "files": {
+      "colour": "stone-brownstone.webp",
+      "relief": "stone-brownstone-relief.webp"
+     },
+     "bytes": 176870
+    }
+   ]
+  },
+  {
+   "id": "rubble-lime",
+   "name": "Fieldstones laid flat side out in lime mortar",
+   "for": {
+    "skin": "rubble"
+   },
+   "colour": [
+    0.3657,
+    0.304,
+    0.2139
+   ],
+   "rough": 0.93,
+   "turns": false,
+   "sizes": [
+    {
+     "metres": 2.3,
+     "depth": 0.04334,
+     "level": 0.5145,
+     "files": {
+      "colour": "rubble-lime.webp",
+      "relief": "rubble-lime-relief.webp"
+     },
+     "bytes": 524860
+    }
+   ]
+  },
+  {
+   "id": "rubble-dry",
+   "name": "Dry laid slabs, open joints, lichen",
+   "for": {
+    "skin": "drystone"
+   },
+   "colour": [
+    0.1591,
+    0.144,
+    0.1122
+   ],
+   "rough": 0.95,
+   "turns": false,
+   "sizes": [
+    {
+     "metres": 2.0,
+     "depth": 0.09309,
+     "level": 0.5568,
+     "files": {
+      "colour": "rubble-dry.webp",
+      "relief": "rubble-dry-relief.webp"
+     },
+     "bytes": 819838
+    }
+   ]
+  },
+  {
+   "id": "plaster-lime",
+   "name": "Old lime plaster and limewash",
+   "for": {
+    "skin": "stucco",
+    "regions": [
+     "IT",
+     "FR",
+     "ES",
+     "PT",
+     "GR",
+     "HR",
+     "MT",
+     "SI",
+     "AL",
+     "ME",
+     "CY",
+     "MC",
+     "SM"
+    ],
+    "to": 1950
+   },
+   "colour": [
+    0.6621,
+    0.462,
+    0.2592
+   ],
+   "rough": 0.92,
+   "turns": false,
+   "sizes": [
+    {
+     "metres": 2.2,
+     "depth": 0.01395,
+     "level": 0.5404,
+     "files": {
+      "colour": "plaster-lime.webp",
+      "relief": "plaster-lime-relief.webp"
+     },
+     "bytes": 144330
+    }
+   ]
+  },
+  {
+   "id": "plaster-render",
+   "name": "Fine finished render",
+   "for": {
+    "skin": "stucco"
+   },
+   "colour": [
+    0.6582,
+    0.5973,
+    0.4857
+   ],
+   "rough": 0.93,
+   "turns": false,
+   "sizes": [
+    {
+     "metres": 1.2,
+     "depth": 0.00261,
+     "level": 0.4799,
+     "files": {
+      "colour": "plaster-render.webp",
+      "relief": "plaster-render-relief.webp"
+     },
+     "bytes": 342738
+    }
+   ]
+  },
+  {
+   "id": "plaster-roughcast",
+   "name": "Roughcast: small stones thrown at wet render",
+   "for": {
+    "skin": "stucco",
+    "families": [
+     "british semi",
+     "alpine"
+    ]
+   },
+   "colour": [
+    0.5192,
+    0.4575,
+    0.3614
+   ],
+   "rough": 0.95,
+   "turns": false,
+   "sizes": [
+    {
+     "metres": 1.2,
+     "depth": 0.00869,
+     "level": 0.4586,
+     "files": {
+      "colour": "plaster-roughcast.webp",
+      "relief": "plaster-roughcast-relief.webp"
+     },
+     "bytes": 750296
+    }
+   ]
+  },
+  {
+   "id": "plaster-whitewash",
+   "name": "Many coats of whitewash over uneven masonry",
+   "for": {
+    "skin": "stucco",
+    "families": [
+     "cycladic"
+    ]
+   },
+   "colour": [
+    0.8285,
+    0.7947,
+    0.7145
+   ],
+   "rough": 0.9,
+   "turns": false,
+   "sizes": [
+    {
+     "metres": 2.1,
+     "depth": 0.0327,
+     "level": 0.3281,
+     "files": {
+      "colour": "plaster-whitewash.webp",
+      "relief": "plaster-whitewash-relief.webp"
+     },
+     "bytes": 111770
+    }
+   ]
+  },
+  {
+   "id": "concrete-board",
+   "name": "Bare concrete cast against rough boards",
+   "for": {
+    "skin": "concrete",
+    "families": [
+     "concrete grid tower",
+     "office ribbon"
+    ]
+   },
+   "colour": [
+    0.3742,
+    0.3455,
+    0.296
+   ],
+   "rough": 0.88,
+   "turns": false,
+   "sizes": [
+    {
+     "metres": 2.4,
+     "depth": 0.00769,
+     "level": 0.5111,
+     "files": {
+      "colour": "concrete-board.webp",
+      "relief": "concrete-board-relief.webp"
+     },
+     "bytes": 178876
+    }
+   ]
+  },
+  {
+   "id": "rubble-coursed",
+   "name": "Small squared stones laid in courses, in lime",
+   "for": {
+    "skin": "rubble",
+    "families": [
+     "cotswold",
+     "tuscan stone",
+     "mallorcan stone",
+     "granite village",
+     "breton granite",
+     "dales stone"
+    ]
+   },
+   "colour": [
+    0.5189,
+    0.3924,
+    0.2158
+   ],
+   "rough": 0.92,
+   "turns": false,
+   "sizes": [
+    {
+     "metres": 2.2,
+     "depth": 0.02804,
+     "level": 0.5898,
+     "files": {
+      "colour": "rubble-coursed.webp",
+      "relief": "rubble-coursed-relief.webp"
+     },
+     "bytes": 388888
+    }
+   ]
+  },
+  {
+   "id": "concrete-precast",
+   "name": "Smooth precast concrete",
+   "for": {
+    "skin": "concrete"
+   },
+   "colour": [
+    0.4374,
+    0.4104,
+    0.3593
+   ],
+   "rough": 0.85,
+   "turns": false,
+   "sizes": [
+    {
+     "metres": 2.0,
+     "depth": 0.00447,
+     "level": 0.5852,
+     "files": {
+      "colour": "concrete-precast.webp",
+      "relief": "concrete-precast-relief.webp"
+     },
+     "bytes": 76570
+    }
+   ]
+  },
+  {
+   "id": "roof-pantile",
+   "name": "Barrel tiles, cover and pan, old and mixed (coppi)",
+   "for": {
+    "skin": "tile"
+   },
+   "colour": [
+    0.3784,
+    0.1936,
+    0.1016
+   ],
+   "rough": 0.88,
+   "turns": false,
+   "grain": "down",
+   "sizes": [
+    {
+     "metres": 2.24,
+     "depth": 0.08355,
+     "level": 0.6785,
+     "files": {
+      "colour": "roof-pantile.webp",
+      "relief": "roof-pantile-relief.webp"
+     },
+     "bytes": 310696
+    }
+   ]
+  },
+  {
+   "id": "roof-pantile-s",
+   "name": "Red and black S pantiles, North Sea",
+   "for": {
+    "skin": "tile",
+    "regions": [
+     "NL",
+     "DK",
+     "GB",
+     "SE",
+     "DE",
+     "NO"
+    ]
+   },
+   "colour": [
+    0.1597,
+    0.0531,
+    0.0347
+   ],
+   "rough": 0.8,
+   "turns": false,
+   "grain": "down",
+   "sizes": [
+    {
+     "metres": 2.1,
+     "depth": 0.06331,
+     "level": 0.3677,
+     "files": {
+      "colour": "roof-pantile-s.webp",
+      "relief": "roof-pantile-s-relief.webp"
+     },
+     "bytes": 207800
+    }
+   ]
+  },
+  {
+   "id": "roof-plain-tile",
+   "name": "Clay plain tiles, double lap",
+   "for": {
+    "skin": "shingle",
+    "regions": [
+     "GB",
+     "DE",
+     "CZ",
+     "PL",
+     "CH",
+     "AT"
+    ]
+   },
+   "colour": [
+    0.2283,
+    0.0819,
+    0.0504
+   ],
+   "rough": 0.9,
+   "turns": false,
+   "sizes": [
+    {
+     "metres": 1.65,
+     "depth": 0.02811,
+     "level": 0.6425,
+     "files": {
+      "colour": "roof-plain-tile.webp",
+      "relief": "roof-plain-tile-relief.webp"
+     },
+     "bytes": 354130
+    }
+   ]
+  },
+  {
+   "id": "roof-slate",
+   "name": "Riven slate",
+   "for": {
+    "skin": "shingle"
+   },
+   "colour": [
+    0.1116,
+    0.124,
+    0.1424
+   ],
+   "rough": 0.7,
+   "turns": false,
+   "sizes": [
+    {
+     "metres": 2.0,
+     "depth": 0.02101,
+     "level": 0.6081,
+     "files": {
+      "colour": "roof-slate.webp",
+      "relief": "roof-slate-relief.webp"
+     },
+     "bytes": 233700
+    }
+   ]
+  },
+  {
+   "id": "roof-asphalt-shingle",
+   "name": "Laminated asphalt shingles, mineral granules",
+   "for": {
+    "skin": "shingle",
+    "regions": [
+     "US",
+     "CA"
+    ]
+   },
+   "colour": [
+    0.0831,
+    0.0697,
+    0.0563
+   ],
+   "rough": 0.95,
+   "turns": false,
+   "sizes": [
+    {
+     "metres": 1.43,
+     "depth": 0.01305,
+     "level": 0.4566,
+     "files": {
+      "colour": "roof-asphalt-shingle.webp",
+      "relief": "roof-asphalt-shingle-relief.webp"
+     },
+     "bytes": 512838
+    }
+   ]
+  },
+  {
+   "id": "roof-wood-shingle",
+   "name": "Cedar shingles, weathered silver",
+   "for": {
+    "skin": "shingle",
+    "families": [
+     "log cabin",
+     "nordic cabin"
+    ]
+   },
+   "colour": [
+    0.2138,
+    0.1867,
+    0.1538
+   ],
+   "rough": 0.92,
+   "turns": false,
+   "grain": "down",
+   "sizes": [
+    {
+     "metres": 1.5,
+     "depth": 0.02653,
+     "level": 0.6557,
+     "files": {
+      "colour": "roof-wood-shingle.webp",
+      "relief": "roof-wood-shingle-relief.webp"
+     },
+     "bytes": 322436
+    }
+   ]
+  },
+  {
+   "id": "roof-zinc",
+   "name": "Standing seam zinc",
+   "for": {
+    "skin": "seam"
+   },
+   "colour": [
+    0.2736,
+    0.3091,
+    0.32
+   ],
+   "rough": 0.5,
+   "turns": false,
+   "grain": "down",
+   "sizes": [
+    {
+     "metres": 1.92,
+     "depth": 0.0357,
+     "level": 0.1612,
+     "files": {
+      "colour": "roof-zinc.webp",
+      "relief": "roof-zinc-relief.webp"
+     },
+     "bytes": 48656
+    }
+   ]
+  },
+  {
+   "id": "roof-corrugated",
+   "name": "Corrugated iron, going to rust",
+   "for": {
+    "skin": "seam",
+    "regions": [
+     "AU",
+     "NZ",
+     "PG",
+     "FJ",
+     "WS",
+     "TO",
+     "VU",
+     "SB",
+     "NC",
+     "PF",
+     "KE",
+     "TZ",
+     "UG",
+     "RW",
+     "BI",
+     "ET",
+     "SO",
+     "SD",
+     "SS",
+     "GH",
+     "NG",
+     "CI",
+     "SN",
+     "ML",
+     "BF",
+     "BJ",
+     "TG",
+     "CM",
+     "CD",
+     "CG",
+     "GA",
+     "AO",
+     "ZM",
+     "ZW",
+     "MW",
+     "MZ",
+     "MG",
+     "ZA",
+     "NA",
+     "BW",
+     "LS",
+     "SZ",
+     "LR",
+     "SL",
+     "GN",
+     "PH",
+     "ID",
+     "MY",
+     "TH",
+     "VN",
+     "KH",
+     "LA",
+     "MM",
+     "LK",
+     "BD",
+     "IN",
+     "NP",
+     "HT",
+     "DO",
+     "JM",
+     "TT",
+     "BB",
+     "GD",
+     "LC",
+     "VC",
+     "DM",
+     "PR",
+     "CU",
+     "NI",
+     "HN",
+     "GT",
+     "SV",
+     "CR",
+     "PA",
+     "BZ",
+     "GY",
+     "SR",
+     "EC",
+     "CO",
+     "VE",
+     "BR",
+     "PE",
+     "BO",
+     "HI"
+    ]
+   },
+   "colour": [
+    0.2829,
+    0.2827,
+    0.2837
+   ],
+   "rough": 0.65,
+   "turns": false,
+   "grain": "down",
+   "sizes": [
+    {
+     "metres": 1.824,
+     "depth": 0.02179,
+     "level": 0.486,
+     "files": {
+      "colour": "roof-corrugated.webp",
+      "relief": "roof-corrugated-relief.webp"
+     },
+     "bytes": 66976
+    }
+   ]
+  },
+  {
+   "id": "roof-felt",
+   "name": "Bituminous felt with mineral grit",
+   "for": {
+    "skin": "felt"
+   },
+   "colour": [
+    0.1122,
+    0.106,
+    0.0953
+   ],
+   "rough": 0.95,
+   "turns": false,
+   "sizes": [
+    {
+     "metres": 2.0,
+     "depth": 0.01438,
+     "level": 0.5317,
+     "files": {
+      "colour": "roof-felt.webp",
+      "relief": "roof-felt-relief.webp"
+     },
+     "bytes": 390052
+    }
+   ]
+  },
+  {
+   "id": "roof-gravel",
+   "name": "Rounded roof gravel, 8 to 32 mm",
+   "for": {
+    "skin": "gravel"
+   },
+   "colour": [
+    0.3055,
+    0.2647,
+    0.215
+   ],
+   "rough": 0.85,
+   "turns": false,
+   "sizes": [
+    {
+     "metres": 1.2,
+     "depth": 0.03139,
+     "level": 0.8799,
+     "files": {
+      "colour": "roof-gravel.webp",
+      "relief": "roof-gravel-relief.webp"
+     },
+     "bytes": 861774
+    }
+   ]
+  },
+  {
+   "id": "wood-clapboard",
+   "name": "Painted clapboard",
+   "for": {
+    "skin": "clapboard"
+   },
+   "colour": [
+    0.7251,
+    0.6968,
+    0.6204
+   ],
+   "rough": 0.6,
+   "turns": false,
+   "sizes": [
+    {
+     "metres": 1.92,
+     "depth": 0.01622,
+     "level": 0.5306,
+     "files": {
+      "colour": "wood-clapboard.webp",
+      "relief": "wood-clapboard-relief.webp"
+     },
+     "bytes": 84024
+    }
+   ]
+  },
+  {
+   "id": "wood-boards",
+   "name": "Vertical boards, weathered",
+   "for": {
+    "skin": "deck"
+   },
+   "colour": [
+    0.1857,
+    0.1279,
+    0.0838
+   ],
+   "rough": 0.9,
+   "turns": false,
+   "grain": "down",
+   "sizes": [
+    {
+     "metres": 1.6,
+     "depth": 0.01566,
+     "level": 0.779,
+     "files": {
+      "colour": "wood-boards.webp",
+      "relief": "wood-boards-relief.webp"
+     },
+     "bytes": 196462
+    }
+   ]
+  },
+  {
+   "id": "roof-stone-slab",
+   "name": "Rough stone slabs, split by hand, no two alike (lose, piode, Cotswold slate)",
+   "for": {
+    "skin": "slabs"
+   },
+   "colour": [
+    0.2462,
+    0.2223,
+    0.1836
+   ],
+   "rough": 0.92,
+   "turns": false,
+   "sizes": [
+    {
+     "metres": 2.4,
+     "depth": 0.07608,
+     "level": 0.6019,
+     "files": {
+      "colour": "roof-stone-slab.webp",
+      "relief": "roof-stone-slab-relief.webp"
+     },
+     "bytes": 594472
+    }
+   ]
+  },
+  {
+   "id": "roof-thatch",
+   "name": "Water reed thatch, dressed butts down the slope, some winters old",
+   "for": {
+    "skin": "thatch"
+   },
+   "colour": [
+    0.2192,
+    0.174,
+    0.1068
+   ],
+   "rough": 0.97,
+   "turns": false,
+   "grain": "down",
+   "sizes": [
+    {
+     "metres": 1.6,
+     "depth": 0.05281,
+     "level": 0.5085,
+     "files": {
+      "colour": "roof-thatch.webp",
+      "relief": "roof-thatch-relief.webp"
+     },
+     "bytes": 1058476
+    }
+   ]
+  },
+  {
+   "id": "pave-asphalt",
+   "name": "Road asphalt, worn",
+   "for": {
+    "skin": "asphalt"
+   },
+   "colour": [
+    0.1117,
+    0.1052,
+    0.0976
+   ],
+   "rough": 0.86,
+   "turns": false,
+   "sizes": [
+    {
+     "metres": 1.3,
+     "depth": 0.00465,
+     "level": 0.7254,
+     "files": {
+      "colour": "pave-asphalt.webp",
+      "relief": "pave-asphalt-relief.webp"
+     },
+     "bytes": 850010
+    }
+   ]
+  },
+  {
+   "id": "pave-asphalt-fine",
+   "name": "Footway asphalt",
+   "for": {
+    "skin": "asphalt-walk"
+   },
+   "colour": [
+    0.1203,
+    0.1139,
+    0.1061
+   ],
+   "rough": 0.88,
+   "turns": false,
+   "sizes": [
+    {
+     "metres": 1.2,
+     "depth": 0.00199,
+     "level": 0.6461,
+     "files": {
+      "colour": "pave-asphalt-fine.webp",
+      "relief": "pave-asphalt-fine-relief.webp"
+     },
+     "bytes": 766672
+    }
+   ]
+  },
+  {
+   "id": "pave-concrete",
+   "name": "Concrete sidewalk, broom finished",
+   "for": {
+    "skin": "concrete-walk"
+   },
+   "colour": [
+    0.3864,
+    0.3551,
+    0.3033
+   ],
+   "rough": 0.9,
+   "turns": false,
+   "sizes": [
+    {
+     "metres": 1.4,
+     "depth": 0.00388,
+     "level": 0.5225,
+     "files": {
+      "colour": "pave-concrete.webp",
+      "relief": "pave-concrete-relief.webp"
+     },
+     "bytes": 136974
+    }
+   ]
+  },
+  {
+   "id": "pave-slabs",
+   "name": "Concrete flags, 900 by 600",
+   "for": {
+    "skin": "slabs"
+   },
+   "colour": [
+    0.3721,
+    0.3367,
+    0.2778
+   ],
+   "rough": 0.88,
+   "turns": false,
+   "sizes": [
+    {
+     "metres": 1.8,
+     "depth": 0.01205,
+     "level": 0.6349,
+     "files": {
+      "colour": "pave-slabs.webp",
+      "relief": "pave-slabs-relief.webp"
+     },
+     "bytes": 88934
+    }
+   ]
+  },
+  {
+   "id": "pave-small",
+   "name": "Concrete paving squares, 300 mm",
+   "for": {
+    "skin": "small"
+   },
+   "colour": [
+    0.3514,
+    0.3267,
+    0.2773
+   ],
+   "rough": 0.88,
+   "turns": false,
+   "sizes": [
+    {
+     "metres": 1.5,
+     "depth": 0.01067,
+     "level": 0.656,
+     "files": {
+      "colour": "pave-small.webp",
+      "relief": "pave-small-relief.webp"
+     },
+     "bytes": 162760
+    }
+   ]
+  },
+  {
+   "id": "pave-panot",
+   "name": "Panot, cement tile of four squares",
+   "for": {
+    "skin": "small",
+    "regions": [
+     "ES"
+    ]
+   },
+   "colour": [
+    0.3293,
+    0.2981,
+    0.2457
+   ],
+   "rough": 0.84,
+   "turns": false,
+   "sizes": [
+    {
+     "metres": 1.2,
+     "depth": 0.00936,
+     "level": 0.6067,
+     "files": {
+      "colour": "pave-panot.webp",
+      "relief": "pave-panot-relief.webp"
+     },
+     "bytes": 173936
+    }
+   ]
+  },
+  {
+   "id": "pave-panot-flor",
+   "name": "Panot of Barcelona, the flower",
+   "for": {
+    "skin": "small",
+    "regions": [
+     "ES"
+    ],
+    "places": [
+     "Barcelona"
+    ]
+   },
+   "colour": [
+    0.3181,
+    0.2879,
+    0.237
+   ],
+   "rough": 0.84,
+   "turns": false,
+   "sizes": [
+    {
+     "metres": 1.2,
+     "depth": 0.00768,
+     "level": 0.659,
+     "files": {
+      "colour": "pave-panot-flor.webp",
+      "relief": "pave-panot-flor-relief.webp"
+     },
+     "bytes": 376004
+    }
+   ]
+  },
+  {
+   "id": "pave-setts",
+   "name": "Granite setts in courses",
+   "for": {
+    "skin": "setts"
+   },
+   "colour": [
+    0.2238,
+    0.2081,
+    0.1888
+   ],
+   "rough": 0.68,
+   "turns": false,
+   "sizes": [
+    {
+     "metres": 1.6,
+     "depth": 0.01964,
+     "level": 0.6167,
+     "files": {
+      "colour": "pave-setts.webp",
+      "relief": "pave-setts-relief.webp"
+     },
+     "bytes": 556936
+    }
+   ]
+  },
+  {
+   "id": "pave-setts-fan",
+   "name": "Small setts in arcs",
+   "for": {
+    "skin": "setts",
+    "regions": [
+     "DE",
+     "FR",
+     "CZ",
+     "IT",
+     "AT",
+     "CH"
+    ]
+   },
+   "colour": [
+    0.2138,
+    0.1977,
+    0.1773
+   ],
+   "rough": 0.66,
+   "turns": false,
+   "sizes": [
+    {
+     "metres": 1.5,
+     "depth": 0.0163,
+     "level": 0.6129,
+     "files": {
+      "colour": "pave-setts-fan.webp",
+      "relief": "pave-setts-fan-relief.webp"
+     },
+     "bytes": 641208
+    }
+   ]
+  },
+  {
+   "id": "pave-calcada",
+   "name": "Portuguese pavement, limestone cubes",
+   "for": {
+    "skin": "setts",
+    "regions": [
+     "PT",
+     "BR",
+     "MO"
+    ]
+   },
+   "colour": [
+    0.3846,
+    0.3574,
+    0.3014
+   ],
+   "rough": 0.5,
+   "turns": false,
+   "sizes": [
+    {
+     "metres": 1.2,
+     "depth": 0.00944,
+     "level": 0.6154,
+     "files": {
+      "colour": "pave-calcada.webp",
+      "relief": "pave-calcada-relief.webp"
+     },
+     "bytes": 416548
+    }
+   ]
+  },
+  {
+   "id": "pave-brick",
+   "name": "Clay pavers, running bond",
+   "for": {
+    "skin": "blocks"
+   },
+   "colour": [
+    0.2148,
+    0.1176,
+    0.086
+   ],
+   "rough": 0.85,
+   "turns": false,
+   "sizes": [
+    {
+     "metres": 1.6,
+     "depth": 0.01001,
+     "level": 0.6496,
+     "files": {
+      "colour": "pave-brick.webp",
+      "relief": "pave-brick-relief.webp"
+     },
+     "bytes": 348478
+    }
+   ]
+  },
+  {
+   "id": "pave-klinker",
+   "name": "Dutch klinkers on edge, herringbone",
+   "for": {
+    "skin": "blocks",
+    "regions": [
+     "NL"
+    ]
+   },
+   "colour": [
+    0.1716,
+    0.1052,
+    0.0776
+   ],
+   "rough": 0.82,
+   "turns": false,
+   "sizes": [
+    {
+     "metres": 1.6,
+     "depth": 0.0093,
+     "level": 0.634,
+     "files": {
+      "colour": "pave-klinker.webp",
+      "relief": "pave-klinker-relief.webp"
+     },
+     "bytes": 434898
+    }
+   ]
+  },
+  {
+   "id": "pave-block-concrete",
+   "name": "Concrete block paving, herringbone",
+   "for": {
+    "skin": "blocks",
+    "regions": [
+     "CN",
+     "HK",
+     "TW",
+     "KR",
+     "JP",
+     "TH",
+     "VN",
+     "LA",
+     "KH",
+     "MM",
+     "MY",
+     "SG",
+     "ID",
+     "PH",
+     "BN",
+     "TL",
+     "IN",
+     "PK",
+     "BD",
+     "LK",
+     "NP",
+     "BT",
+     "MV",
+     "SA",
+     "AE",
+     "QA",
+     "KW",
+     "BH",
+     "OM",
+     "YE",
+     "IQ",
+     "IR",
+     "JO",
+     "SY",
+     "LB",
+     "EG",
+     "LY",
+     "TN",
+     "DZ",
+     "MA",
+     "PS",
+     "IL",
+     "ZA",
+     "NA",
+     "BW",
+     "KE",
+     "TZ",
+     "UG",
+     "RW",
+     "ET",
+     "GH",
+     "NG",
+     "SN",
+     "CI",
+     "CM",
+     "AO",
+     "MZ",
+     "ZM",
+     "ZW",
+     "MG",
+     "MU",
+     "SC"
+    ]
+   },
+   "colour": [
+    0.3628,
+    0.322,
+    0.2553
+   ],
+   "rough": 0.88,
+   "turns": false,
+   "sizes": [
+    {
+     "metres": 1.6,
+     "depth": 0.00744,
+     "level": 0.656,
+     "files": {
+      "colour": "pave-block-concrete.webp",
+      "relief": "pave-block-concrete-relief.webp"
+     },
+     "bytes": 383910
+    }
+   ]
+  },
+  {
+   "id": "pave-flagstone",
+   "name": "Old stone flags, worn hollow",
+   "for": {
+    "skin": "flags"
+   },
+   "colour": [
+    0.333,
+    0.2939,
+    0.2352
+   ],
+   "rough": 0.7,
+   "turns": false,
+   "sizes": [
+    {
+     "metres": 2.1,
+     "depth": 0.02036,
+     "level": 0.5566,
+     "files": {
+      "colour": "pave-flagstone.webp",
+      "relief": "pave-flagstone-relief.webp"
+     },
+     "bytes": 269554
+    }
+   ]
+  },
+  {
+   "id": "brick-red-english",
+   "name": "English red brick, Flemish bond",
+   "for": {
+    "skin": "brick",
+    "families": [
+     "british semi"
+    ],
+    "regions": [
+     "GB",
+     "IE"
+    ]
+   },
+   "colour": [
+    0.2861,
+    0.1361,
+    0.0996
+   ],
+   "rough": 0.9,
+   "turns": false,
+   "sizes": [
+    {
+     "metres": 2.025,
+     "depth": 0.00864,
+     "level": 0.4864,
+     "files": {
+      "colour": "brick-red-english.webp",
+      "relief": "brick-red-english-relief.webp"
+     },
+     "bytes": 508192
+    }
+   ]
+  },
+  {
+   "id": "brick-dutch",
+   "name": "Dutch hand moulded brick, cross bond",
+   "for": {
+    "skin": "brick",
+    "regions": [
+     "NL",
+     "BE",
+     "DK",
+     "DE"
+    ]
+   },
+   "colour": [
+    0.1662,
+    0.1048,
+    0.0808
+   ],
+   "rough": 0.92,
+   "turns": false,
+   "sizes": [
+    {
+     "metres": 1.76,
+     "depth": 0.00959,
+     "level": 0.4427,
+     "files": {
+      "colour": "brick-dutch.webp",
+      "relief": "brick-dutch-relief.webp"
+     },
+     "bytes": 536542
+    }
+   ]
+  },
+  {
+   "id": "brick-modern",
+   "name": "Wire cut brick, stretcher bond",
+   "for": {
+    "skin": "brick",
+    "since": 1945
+   },
+   "colour": [
+    0.296,
+    0.1579,
+    0.1196
+   ],
+   "rough": 0.88,
+   "turns": false,
+   "sizes": [
+    {
+     "metres": 1.8,
+     "depth": 0.00782,
+     "level": 0.4962,
+     "files": {
+      "colour": "brick-modern.webp",
+      "relief": "brick-modern-relief.webp"
+     },
+     "bytes": 279350
+    }
+   ]
+  },
+  {
+   "id": "brick-painted",
+   "name": "Painted brick",
+   "for": {
+    "skin": "brick",
+    "painted": true
+   },
+   "colour": [
+    0.6251,
+    0.5844,
+    0.5035
+   ],
+   "rough": 0.72,
+   "turns": false,
+   "sizes": [
+    {
+     "metres": 1.8,
+     "depth": 0.00779,
+     "level": 0.4098,
+     "files": {
+      "colour": "brick-painted.webp",
+      "relief": "brick-painted-relief.webp"
+     },
+     "bytes": 125214
+    }
+   ]
+  },
+  {
+   "id": "grit-stone",
+   "name": "Sand and lime, and the face of a sawn or weathered stone",
+   "for": {
+    "skin": "grit-stone"
+   },
+   "colour": [
+    0.484,
+    0.4307,
+    0.3457
+   ],
+   "rough": 0.92,
+   "turns": false,
+   "sizes": [
+    {
+     "metres": 0.26,
+     "depth": 0.00123,
+     "level": 0.5434,
+     "files": {
+      "colour": "grit-stone.webp",
+      "relief": "grit-stone-relief.webp"
+     },
+     "bytes": 451882
+    }
+   ]
+  },
+  {
+   "id": "grit-clay",
+   "name": "Fired clay: a sanded skin, pores, burnt specks, fine folds",
+   "for": {
+    "skin": "grit-clay"
+   },
+   "colour": [
+    0.3222,
+    0.143,
+    0.0904
+   ],
+   "rough": 0.92,
+   "turns": false,
+   "sizes": [
+    {
+     "metres": 0.26,
+     "depth": 0.00118,
+     "level": 0.5514,
+     "files": {
+      "colour": "grit-clay.webp",
+      "relief": "grit-clay-relief.webp"
+     },
+     "bytes": 458364
+    }
+   ]
+  },
+  {
+   "id": "grit-wood",
+   "name": "Sawn or weathered wood, its fibres running up",
+   "for": {
+    "skin": "grit-wood"
+   },
+   "colour": [
+    0.3461,
+    0.2502,
+    0.1595
+   ],
+   "rough": 0.85,
+   "turns": false,
+   "grain": "down",
+   "sizes": [
+    {
+     "metres": 0.26,
+     "depth": 0.00105,
+     "level": 0.5499,
+     "files": {
+      "colour": "grit-wood.webp",
+      "relief": "grit-wood-relief.webp"
+     },
+     "bytes": 918034
+    }
+   ]
+  }
+ ]
+}

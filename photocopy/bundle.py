@@ -13,7 +13,7 @@ import numpy as np
 import shapely
 from PIL import Image
 
-from . import __version__, bridges, buildings, calm, cliffs, close, dress, folk, geo, lanes, library, life, paving, plants, relief, stones, surface, water
+from . import __version__, bigwall, bridges, buildings, calm, cliffs, close, column, dress, facing, floor, folk, geo, lanes, library, life, paving, plants, relief, stones, surface, tufts, upright, water
 from .build import BUNDLE, World
 from .photo import zone
 from .raster import Grid
@@ -31,9 +31,10 @@ class Writer:
         self.bytes += len(raw)
         return f"{name}.gzb"
 
-    def u16(self, name: str, a: np.ndarray) -> dict:
-        """Heights as 16-bit steps, each row stored as differences, which gzip then halves."""
+    def u16(self, name: str, a: np.ndarray, step: float = 0) -> dict:
+        """Heights as 16-bit steps, of `step` metres or as fine as sixteen bits go, each row stored as differences, which gzip then halves."""
         lo, hi = float(a.min()), float(a.max())
+        hi = max(hi, lo + 65535 * step)
         q = np.round((a - lo) / max(hi - lo, 1e-6) * 65535).astype(np.uint16)
         d = q.copy()
         d[:, 1:] = q[:, 1:] - q[:, :-1]
@@ -49,16 +50,22 @@ class Writer:
 
 
 def _colour(w: World, W: Writer, r: int) -> str:
-    c = relief.bands(w, w.data["colours"][r], w.ground[r], w.grids[r].cell) if r == 1 else w.data["colours"][r]
-    c = dress.dress(c, w.data["classes"][r], dress.tints(w.data.get("seen", {}), w.data.get("witness")))
+    c = dress.dress(w.data["colours"][r], w.data["classes"][r], dress.tints(w.data.get("seen", {}), w.data.get("witness")))
     if r == 1 and w.data.get("aerial_round") is not None:
         c = surface.sharper(c, w.data["aerial_round"], w.grids[r].cell)
+    if r == 1:
+        c = column.paint(w, w.grids[1], w.ground[1], c, w.data["classes"][1])
     return W.image(f"colour{r}", srgb8(c), 90 if r != 1 else 84)
 
 
 def growing(w: World, W: Writer, doc: dict) -> None:
     """Trees and low plants, without those a photo has shown are not there (unfold.py)."""
     T, tint = w.data["trees"], dress.tints(w.data.get("seen", {}), w.data.get("witness"))
+    grown = len(T)
+    if grown and (more := upright.hung(w)) is not None:
+        T = np.concatenate([T, more])
+    if grown and (more := bigwall.hang(w)) is not None:
+        T = np.concatenate([T, more])
     if len(T):
         rng = np.random.default_rng(3)
         rec = np.zeros(len(T), dtype=[("p", "<f4", 3), ("a", "u1", 4), ("c", "u1", 4)])
@@ -71,7 +78,7 @@ def growing(w: World, W: Writer, doc: dict) -> None:
         if held and T.shape[1] > 11:  # finished trees out of the library; the viewer counts them from 64
             rec["a"][:, 2] = np.where(T[:, 11] >= 0, 64 + T[:, 11], T[:, 5])
         for m in w.data.get("gone", {}).values():
-            rec["a"][m["trees"], 0] = 0
+            rec["a"][:grown][m["trees"], 0] = 0
         # nearest first, so a device with less to spend can stop early
         o = np.argsort(T[:, 0] ** 2 + T[:, 2] ** 2)
         o = o[rec["a"][o, 0] > 0]
@@ -80,6 +87,7 @@ def growing(w: World, W: Writer, doc: dict) -> None:
             doc["trees"]["library"], size = library.lend(held, W.out)
             W.bytes += size
     doc["plants"] = plants.pack(w, W)
+    W.bytes += tufts.lend(doc["plants"], set(np.unique(w.data["classes"][0]).tolist()), W.out)
     doc["flora"] = doc["plants"].pop("flora", None)  # the names, for people; the viewer grows from the rest
 
 
@@ -87,7 +95,8 @@ def repaint(w: World, W: Writer) -> None:
     """The ground again, once a photo has had its say."""
     for r in range(len(w.grids)):
         _colour(w, W, r)
-    relief.paint(w, W)
+    relief.paint(w, W, "near")
+    relief.paint(w, W, "far")
     cliffs.paint(w, W)
 
 
@@ -196,6 +205,31 @@ def _houses(W: Writer, m: dict) -> dict:
                 shops=m.get("shops") or [], shop_row=m.get("shop_row", 0), **(dict(items=W.bin("b_items", m["items"])) if len(m.get("items", ())) else {}))
 
 
+def lends(w: World, photos: list) -> None:
+    """Houses somebody has told of are built as told, and need not borrow the photo's picture of them when it is put away."""
+    fronts = w.data.get("fronts") or {}
+    for p in photos:
+        p.pop("fronts", None)
+        if any(t.get("kept") and k in fronts.get("told", {}) for k, t in fronts.get(p["id"], {}).items()):
+            p["fronts"] = False
+
+
+def _spans(w: World, W: Writer) -> dict | None:
+    """What carries the bridges (kit.py): solid parts, and members one by one."""
+    m, out = w.data.get("spans"), {}
+    if not m:
+        return None
+    if "index" in m:
+        out["mesh"] = dict(vertices=len(m["position"]), **{k: W.bin(f"br_{k}", m[k]) for k in ("position", "normal", "stuff", "colour", "size", "water", "index", "spans")})
+    if "members" in m:
+        out["members"] = dict(count=len(m["members"]), file=W.bin("br_members", m["members"].T.astype(np.float32).T), groups=W.bin("br_groups", m["groups"]))
+    if held := w.data.get("quarry"):  # the faces of its stones, rough and dressed
+        lent, size = library.lend_surfaces("masonry", held, W.out, finest=True)
+        lent["list"].sort(key=lambda q: held.index(q["id"]))
+        out["stone"], W.bytes = lent, W.bytes + size
+    return out | dict(tide=bridges.tide(w))
+
+
 def write(w: World, out: Path, title: str | None = None, ident: str | None = None, photos: list | None = None, precise: bool = True) -> dict:
     W = Writer(out)
     fine: Grid = w.data["fine"]
@@ -203,7 +237,7 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
     for r, g in enumerate(w.grids):
         c, k = w.data["colours"][r], w.data["classes"][r]
         sky = surface.sky_view(w.top[r], g.cell, 80 if r == 0 else 40 * g.cell) if r < 2 else np.ones((g.n, g.n))
-        rings.append(dict(half=g.half, cx=round(g.cx, 3), cz=round(g.cz, 3), cell=g.cell, height=W.u16(f"height{r}", w.data.get("under", {}).get(r, w.ground[r])),
+        rings.append(dict(half=g.half, cx=round(g.cx, 3), cz=round(g.cz, 3), cell=g.cell, height=W.u16(f"height{r}", w.data.get("under", {}).get(r, w.ground[r]), g.cell / 100 if r else 0),
                           colour=_colour(w, W, r), classes=dict(file=W.bin(f"class{r}", k), n=k.shape[0]),
                           sky=W.image(f"sky{r}", (np.clip(sky, 0, 1) * 255).astype(np.uint8), 80) if r < 2 else None))
     w.data.setdefault("peaks", [])
@@ -221,9 +255,11 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
     doc["views"] = w.data.get("views") or []
     doc["stands"] = w.data.get("stands") or []
     doc["weather"] = w.data.get("weather")
+    doc["air"] = w.data.get("air")
     doc["toward_sun"] = w.data.get("toward_sun")
     doc["kp"] = w.data.get("kp")
     doc["rings"], doc["reliefs"] = rings, relief.pack(w, W)
+    doc["column"] = column.pack(w, W)
     doc["close"] = close.pack(w, W)
     if w.data["near"].get("segment"):
         doc["marks"] = W.image("marks", _marks(w), 85)
@@ -231,13 +267,18 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
             doc["paving"] = laid
     m = w.data.get("buildings")
     if m:
+        W.bytes += facing.dress(w, doc, W.out)
         doc["buildings"] = _houses(W, m)
     growing(w, W, doc)
+    doc["floor"] = floor.lay(w)
+    W.bytes += floor.lend(doc["floor"], doc, W.out)
     doc["life"] = life.pack(w)
     rock = cliffs.pack(w, W)
     if rock:
         doc["cliffs"] = rock
         W.bytes += stones.lend(w, doc, W.out)
+    if great := bigwall.pack(w, W):
+        doc["bigwalls"] = great
     wm = water.pack(w, W)
     if wm:
         doc["water"] = wm
@@ -245,10 +286,13 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
     doc["ocean"] = dict(level=round(-w.origin_elevation, 2)) if w.data.get("ocean") else None
     if w.data.get("bridges"):
         doc["decks"] = bridges.pack(w)
+        if held := _spans(w, W):
+            doc["bridges"] = held
     doc["roads"], doc["traffic"] = asdict(lanes.look(w)), asdict(lanes.traffic(w))
     doc["streets"], doc["things"], doc["labels"] = _streets(w), _things(w), _labels(w)
     doc["peaks"] = [dict(name=p["name"], x=round(p["x"], 1), y=round(p["y"], 1), z=round(p["z"], 1), elevation=p.get("elevation")) for p in w.data["peaks"]]
     doc["photos"] = photos or []
+    lends(w, doc["photos"])
     doc["folk"] = folk.describe(w)
     doc["receipt"] = w.receipt
     doc["credits"] = [dict(name=n, url=u) for n, u in w.credits.values()]

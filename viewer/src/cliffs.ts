@@ -1,15 +1,19 @@
 // Rock faces: meshes grown by photocopy/cliffs.py out of the surveyed slope, dressed in rock looked at from the side.
 import * as THREE from 'three/webgpu';
 import {
-  Fn, abs, attribute, cameraPosition, dFdx, dFdy, dot, exp2, float, floor, fract, int, length, log2, max, mix, normalize, oneMinus, positionWorld, property, select, smoothstep, step, texture, transformNormalToView, varying, vec2, vec3, vec4,
+  Fn, abs, attribute, cameraPosition, dFdx, dFdy, dot, exp2, float, floor, fract, int, length, log2, max, mix, normalize, oneMinus, positionWorld, pow, property, select, smoothstep, step, texture, transformNormalToView, varying, vec2, vec3, vec4,
 } from './nodes';
 import type { Source, WorldDoc } from './load';
+import type { Afar } from './afar';
+import { BigWall } from './bigwall';
 import type { Relief } from './relief';
 import { noiseTexture } from './noise';
-import { loadStone, readStone, type StoneDoc } from './stone';
+import { loadStone, loadWalls, readStone, readWalls, type StoneDoc } from './stone';
 import { chance, dice } from './pick';
-import { TILE, sampleLayer, type Layers } from './terrain';
+import { SHADE, TILE, sampleLayer, type Layers } from './terrain';
+import type { Horizon } from './horizon';
 import type { Grain, Spot } from './grain';
+import { coat, type CoatDoc } from './coat';
 import { NearFace } from './near-face';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -31,29 +35,46 @@ export interface CliffsDoc {
   stone?: StoneDoc & { way: string };
   /** the kind of rock it is, among the world's `materials` */
   kind?: string;
+  /** what grows on it, if much does */
+  coat?: CoatDoc;
 }
 
 /** What a point of a face carries: which way the survey has it look (w: how far the beds are swayed there), its colour with how open it lies, which way the
- *  wall looks on the whole with how much of it is bare stone, which way the mesh itself faces, and where it was before the grain moved it. */
-export interface Skin { nk: N; paint: N; way: N | null; gk: N; at: N; p2?: N; n2?: N }
+ *  wall looks on the whole with how much of it is bare stone, which two photographed walls show it (`who`), which way the mesh itself faces, and where it was before the grain moved it. */
+export interface Skin { nk: N; paint: N; way: N | null; who: N | null; gk: N; at: N; p2?: N; n2?: N }
 
 export class Cliffs {
   readonly group = new THREE.Group();
+  private readonly tiles: THREE.Mesh[] = [];
+
+  /** Leave out the tiles that the land hides. They still throw their shadows. */
+  behind(land: Horizon): void {
+    for (const m of this.tiles) {
+      const b = m.geometry.boundingBox!;
+      m.layers.set(land.hides(b.min.x, b.min.z, b.max.x, b.max.z, b.max.y) ? SHADE : 0);
+    }
+  }
   /** the faces within reach of the eye, drawn with their true relief */
   near: NearFace | null = null;
+  /** walls that were scanned from the ground */
+  great: BigWall[] = [];
 
-  static async load(src: Source, doc: WorldDoc, layers: Layers, reliefs: Relief[] = [], grain: Grain | null = null, sun: N | null = null): Promise<Cliffs> {
+  static async load(src: Source, doc: WorldDoc, layers: Layers, reliefs: Relief[] = [], grain: Grain | null = null, sun: N | null = null, afar: Afar | null = null, moss: Grain | null = null): Promise<Cliffs> {
     const c = new Cliffs(), d = doc.cliffs;
+    c.great = await Promise.all((doc.bigwalls ?? []).map((q) => BigWall.load(src, q, grain, sun, afar)));
+    for (const q of c.great) c.group.add(q.group);
     if (!d) return c;
     const [pos, nor, col, quads, beds] = await Promise.all([d.position, d.normal, d.colour, d.quads, d.beds].map((f) => src.bin(f)));
     const P = new Uint8Array(pos), M = new Int8Array(nor), C = new Uint8Array(col), Q = new Int32Array(quads);
     const S = d.stone;
     const [seen, ways] = S ? await Promise.all([loadStone(src, S), src.bin(S.way)]) : [null, null];
     const W = ways && new Int8Array(ways);
+    const [photo, whose] = S?.walls ? await Promise.all([loadWalls(src, S.walls), src.bin(S.walls.who)]) : [null, null];
+    const O = whose && new Uint8Array(whose);
     const n = d.tiles.reduce((s, t) => s + t.points, 0), pile = new Uint8Array(beds), finer = reliefs.find((q) => q.doc.ring === 1 && q.fine && q.doc.native < 4) ?? null;
-    const own: Skin = { nk: varying(attribute('nk', 'vec4')), paint: varying(attribute('paint', 'vec4')), way: seen ? varying(attribute('way', 'vec4')) : null, gk: grain ? varying(attribute('gk', 'vec4')) : null, at: positionWorld };
-    if (grain) c.near = new NearFace(grain, seen ? (d.stone!.px ?? 0.05) : 0, (s) => rock(layers, d, seen, pile, finer, s, grain, sun));
-    const mat = rock(layers, d, seen, pile, finer, own, grain, sun);
+    const own: Skin = { nk: varying(attribute('nk', 'vec4')), paint: varying(attribute('paint', 'vec4')), way: seen ? varying(attribute('way', 'vec4')) : null, who: photo ? (varying(attribute('who', 'vec2')) as N).setInterpolation('flat') : null, gk: grain || afar ? varying(attribute('gk', 'vec4')) : null, at: positionWorld };
+    if (grain) c.near = new NearFace(grain, seen ? (d.stone!.px ?? 0.05) : 0, (s) => rock(layers, d, seen, photo, pile, finer, s, grain, sun, null, moss));
+    const mat = rock(layers, d, seen, photo, pile, finer, own, grain, sun, afar, moss);
     if (c.near) mat.positionNode = c.near.sunk(attribute('nk', 'vec4'));
     let v = 0, q = 0;
     const made: THREE.BufferGeometry[] = [];
@@ -69,7 +90,9 @@ export class Cliffs {
       }
       for (let a = 0; a < 4; a++) for (let i = 0; i < k; i++) { rgba[i * 4 + a] = C[a * n + v + i]; nk[i * 4 + a] = M[a * n + v + i]; }
       const wk = W && new Int8Array(k * 4);
-      if (W && wk) for (let a = 0; a < 3; a++) for (let i = 0; i < k; i++) wk[i * 4 + a] = W[a * n + v + i];
+      if (W && wk) for (let a = 0; a < W.length / n; a++) for (let i = 0; i < k; i++) wk[i * 4 + a] = W[a * n + v + i];
+      const ok = O && new Uint8Array(k * 2);
+      if (O && ok) for (let a = 0; a < 2; a++) for (let i = 0; i < k; i++) ok[i * 2 + a] = O[a * n + v + i];
       const idx = new Uint32Array(t.quads * 6), r = [0, 0, 0, 0];
       let u = 0;
       for (let i = 0; i < t.quads; i++) {
@@ -85,26 +108,32 @@ export class Cliffs {
       g.setAttribute('nk', new THREE.BufferAttribute(nk, 4, true));
       g.setAttribute('paint', new THREE.BufferAttribute(rgba, 4, true));
       if (wk) g.setAttribute('way', new THREE.BufferAttribute(wk, 4, true));
+      if (ok) g.setAttribute('who', new THREE.BufferAttribute(new Float32Array(ok), 2));
       g.setIndex(new THREE.BufferAttribute(idx, 1));
       g.computeBoundingSphere();
+      g.computeBoundingBox();
       if (grain) made.push(g);
       c.near?.add(g);
       const m = new THREE.Mesh(g, mat);
       m.castShadow = m.receiveShadow = true;
       m.matrixAutoUpdate = false;
       c.group.add(m);
+      c.tiles.push(m);
     }
-    faces(made);
+    faces(made, afar);
     if (c.near) c.group.add(c.near.group);
     return c;
   }
 
-  update(camera: THREE.PerspectiveCamera, tall: number): void { this.near?.update(camera, tall); }
+  update(camera: THREE.PerspectiveCamera, tall: number): void {
+    this.near?.update(camera, tall);
+    for (const q of this.great) q.update(camera, tall);
+  }
 }
 
 /** Gives every corner the way the mesh itself faces there, `gk`. The survey's `nk` is finer, and says how the light falls; but stone laid on by it
  *  is drawn out wherever the two part. Corners on a tile's rim count the faces of its neighbours too. */
-function faces(tiles: THREE.BufferGeometry[]): void {
+function faces(tiles: THREE.BufferGeometry[], afar: Afar | null): void {
   const rim = new Map<string, number[]>(), sums = tiles.map((g) => {
     const P = g.getAttribute('position').array as Float32Array, I = g.index!.array as Uint32Array, sum = new Float32Array(P.length), uses = new Uint8Array(P.length / 3);
     for (let i = 0; i < I.length; i += 3) {
@@ -127,19 +156,20 @@ function faces(tiles: THREE.BufferGeometry[]): void {
     for (let k = 0; k < uses.length; k++) {
       const s = uses[k] < 4 ? rim.get(key(P, k * 3))! : [sum[k * 3], sum[k * 3 + 1], sum[k * 3 + 2]], o = k * 4, long = Math.hypot(s[0], s[1], s[2]); // not turned to the survey's side corner by corner, or it would swing right round between two of them
       for (let e = 0; e < 3; e++) out[o + e] = long ? Math.round((s[e] / long) * 127) : M[o + e];
+      if (afar?.column) out[o + 3] = Math.round(afar.lay(P[k * 3], P[k * 3 + 2]) * 2);
     }
     g.setAttribute('gk', new THREE.BufferAttribute(out, 4, true));
   });
 }
 
-function rock(L: Layers, d: CliffsDoc, seen: THREE.Texture[] | null, pile: Uint8Array, finer: Relief | null, skin: Skin, G: Grain | null, sun: N | null): THREE.MeshStandardNodeMaterial {
+function rock(L: Layers, d: CliffsDoc, seen: THREE.Texture[] | null, own: THREE.Texture[] | null, pile: Uint8Array, finer: Relief | null, skin: Skin, G: Grain | null, sun: N | null, afar: Afar | null, moss: Grain | null): THREE.MeshStandardNodeMaterial {
   const strata = new THREE.DataTexture(pile, pile.length / 4, 1, THREE.RGBAFormat);
   strata.wrapS = THREE.RepeatWrapping;
   strata.magFilter = THREE.LinearFilter;
   strata.minFilter = THREE.LinearMipmapLinearFilter;
   strata.generateMipmaps = strata.needsUpdate = true;
   const mat = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide });
-  const { paint, nk, way } = skin;
+  const { paint, nk, way, who } = skin;
   const S = seen ? d.stone! : null;
   const pN = property('vec3', 'cN'), pR = property('float', 'cR'), pA = property('float', 'cA'), pL = property('float', 'cL');
   mat.colorNode = Fn(() => {
@@ -158,7 +188,7 @@ function rock(L: Layers, d: CliffsDoc, seen: THREE.Texture[] | null, pile: Uint8
     const great = px >= 0.2; // seen from miles off: its stains are where they are
     const real = { on: float(0) as N, col: vec3(1) as N, tilt: vec3(0) as N, open: float(1) as N };
     if (S) {
-      const face = readStone(S, seen!, p, way.xy);
+      const face = own ? readWalls(S, seen!, own, p, way.xy, who, way.w) : readStone(S, seen!, p, way.xy);
       const broad = texture(noiseTexture(), vec2(dot(p.xz, vec2(0.71, 0.70)).div(310), p.y.div(150))).rg.sub(0.5).toVar(); // no two bays quite alike
       real.on = way.z.clamp(0, 1).toVar();
       real.col = face.col.mul(broad.x.mul(great ? 0.08 : 0.35).add(1)).mul(vec3(broad.y.mul(great ? 0.03 : 0.14).add(1), 1, broad.y.mul(great ? -0.03 : -0.14).add(1))).toVar();
@@ -172,11 +202,24 @@ function rock(L: Layers, d: CliffsDoc, seen: THREE.Texture[] | null, pile: Uint8
     const bed = texture(strata, vec2(p.y.add(dot(p.xz, vec2(...d.dip))).add(nk.w.mul(1.1)).div(d.pile), 0.5)).toVar();
     n.y.addAssign(bed.a.sub(0.502).mul(2.6).mul(plain).mul(G ? smoothstep(4, 60, dist).mul(0.7).add(0.3) : 1).mul(mid.mul(0.7).add(0.3)).mul(smoothstep(0.85, 0.5, abs(n.y))));
     n.assign(normalize(S ? n.add(real.tilt.mul(real.on)) : n));
-    pN.assign(normalize(n.add(laid.lean)));
+    const far = afar?.read(p, n, skin.gk.w.mul(63.5), dx, dy, float(1), S ? real.on.oneMinus() : float(1));
+    const looks = normalize(far ? n.add(laid.lean).sub(far.grad) : n.add(laid.lean)).toVar(), lies = laid.open.mul(far ? far.open : 1).toVar();
+    // (the mesh knows its hollows from corner to corner; close by, the stone's own cracks are what is dark)
+    const hollow = (G ? pow(max(paint.a, 0.02), smoothstep(3, 45, dist).mul(0.7).add(0.3)) : paint.a).mul(open.mul(0.6).add(0.4)).mul(S ? mix(float(1), real.open, real.on.mul(0.8)) : 1);
+    const col = paint.rgb.mul(paint.rgb).mul(far ? far.tint : vec3(1)).mul(S ? mix(vec3(1), real.col, real.on) : vec3(1)).mul(laid.tint).mul(mix(vec3(1), bed.rgb.mul(255 / 128), plain)).toVar();
     pR.assign(laid.rough);
     pL.assign(laid.lit);
-    pA.assign(paint.a.mul(open.mul(0.6).add(0.4)).mul(S ? mix(float(1), real.open, real.on.mul(0.8)) : 1).mul(laid.open));
-    return vec4(paint.rgb.mul(paint.rgb).mul(S ? mix(vec3(1), real.col, real.on) : vec3(1)).mul(laid.tint).mul(mix(vec3(1), bed.rgb.mul(255 / 128), plain)), 1);
+    if (d.coat && moss) {
+      const foot = max(length(dx), length(dy)).mul(0.5).add(length(dx).min(length(dy)).mul(0.5)), c = coat(d.coat, moss, p, looks, normalize(nk.xyz), lies.mul(paint.a), dx, dy, foot), on = (S ? c.on.mul(real.on.oneMinus()) : c.on).toVar();
+      col.assign(mix(col, c.colour, on));
+      looks.assign(normalize(mix(looks, normalize(n.add(laid.lean.mul(0.4)).sub(c.grad)), on)));
+      lies.assign(mix(lies, lies.mul(0.4).add(0.6).mul(c.open), on));
+      pR.assign(mix(pR, 0.97, on));
+      pL.assign(mix(pL, pL.mul(0.5).add(0.5), on));
+    }
+    pN.assign(looks);
+    pA.assign(hollow.mul(lies));
+    return vec4(col, 1);
   })();
   // a shadow map's cells grow with distance, as the steps of the rock do: ask a little way out from the face
   const off = length(positionWorld.sub(cameraPosition)).mul(0.006).add(0.12);

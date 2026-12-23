@@ -102,6 +102,7 @@ def spread(rings: list, limit: int, rng) -> list[np.ndarray]:
         k = np.sqrt(lo * hi)
         many = sum(float((share * g.cell**2 / near(q, k) ** 2).sum()) for q, (g, _, share, _) in enumerate(rings))
         lo, hi = (k, hi) if many > limit * .87 else (lo, k)  # .87: what a lattice six ways round holds, against a square one
+    closed = [np.clip((ndimage.uniform_filter(share.astype(np.float32), max(3, int(48 / g.cell) | 1)) - .4) / .35, 0, 1) for g, _, share, _ in rings]
     out = []
     for q, (g, h, share, _) in enumerate(rings):
         level = np.log2(near(q, hi) / LEAST) * 2
@@ -124,7 +125,10 @@ def spread(rings: list, limit: int, rng) -> list[np.ndarray]:
                 x, z, r, c = x[ok], z[ok], r[ok], c[ok]
                 ok = here[r, c] & (rng.random(len(r)) < share[r, c] * 1.1)
                 r, c = r[ok], c[ok]
-                got.append(np.column_stack([x[ok], z[ok], h[r, c] * rng.uniform(.74, 1.06, len(r)), np.full(len(r), min(p * .62, WIDEST)), np.full(len(r), p)]))
+                # in a closed wood each is a picture of several; one that stands alone keeps the shape of a tree
+                tall = h[r, c] * rng.uniform(.74, 1.06, len(r))
+                wide = np.minimum(p * .62, np.maximum(.55 * tall, 1.2) + closed[q][r, c] * WIDEST)
+                got.append(np.column_stack([x[ok], z[ok], tall, np.minimum(wide, WIDEST), wide / .62]))
         out.append(np.vstack(got).astype(np.float32) if got else np.zeros((0, 5), np.float32))
     return out
 

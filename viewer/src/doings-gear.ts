@@ -2,7 +2,7 @@
 // whichever are in reach. Nothing is made while it runs.
 import * as THREE from 'three/webgpu';
 import { Fn, attribute, cos, cross, faceDirection, float, floor, mix, mod, normalize, positionGeometry, positionWorld, select, sin, step, transformNormalToView, varying, vec3, vec4 } from './nodes';
-import { lampLight } from './lamplight';
+import { indoors, lampLight } from './lamplight';
 import { GEAR, type Gear, type GearName } from './doings-props';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -28,17 +28,17 @@ function material(): THREE.MeshStandardNodeMaterial {
     return turn(v);
   })();
   m.normalNode = transformNormalToView(normalize(varying(n))).mul(faceDirection);
-  const paint = varying(attribute('paint', 'vec3')) as N, one = varying(unpack(more.x)) as N, two = varying(unpack(more.y)) as N, own = step(stuff.z, 0.5), second = step(1.5, stuff.z);
+  const paint = varying(attribute('paint', 'vec3')) as N, one = varying(unpack(more.x)) as N, two = varying(unpack(more.y)) as N, own = step(stuff.z, 0.5), second = step(1.5, stuff.z).mul(step(stuff.z, 2.5)), alight = step(2.5, stuff.z);
   const dye = mix(one.mul(one), two.mul(two), second) as N, col = paint.mul(mix(dye, vec3(1), own)).toVar();
   m.colorNode = vec4(col, 1);
   m.roughnessNode = stuff.x;
   m.metalnessNode = stuff.y;
-  m.emissiveNode = col.mul(float(1).sub(stuff.y)).mul(lampLight(positionWorld)).mul(0.8);
+  m.emissiveNode = col.mul(float(1).sub(stuff.y)).mul(lampLight(positionWorld)).mul(0.8).add(col.mul(alight).mul(indoors).mul(6));
   return m;
 }
 
-const NEAR = 160, FAR = 640;
-interface Kind { gear: Gear; near: Part; far: Part }
+const HAND = 24, NEAR = 160, FAR = 640;
+interface Kind { gear: Gear; near: Part; far: Part; hand: Part | null; parts: Part[] }
 interface Part { mesh: THREE.Mesh; geo: THREE.InstancedBufferGeometry; most: number; n: number; buf: THREE.InstancedInterleavedBuffer; a: Float32Array }
 
 /** Everything people have. Between `begin` and `end` each thing in use is put where it is. */
@@ -73,7 +73,8 @@ export class Things {
       this.group.add(mesh);
       return p;
     };
-    this.kinds.set(name, (k = { gear, near: part(gear.near, NEAR), far: part(gear.far, FAR) }));
+    const near = part(gear.near, NEAR), far = part(gear.far, FAR), hand = gear.hand ? part(gear.hand, HAND) : null;
+    this.kinds.set(name, (k = { gear, near, far, hand, parts: hand ? [near, far, hand] : [near, far] }));
     this.list.push(k);
     return k;
   }
@@ -82,7 +83,7 @@ export class Things {
     this.eye.copy(camera.position);
     this.zoom = Math.min(3, Math.tan((25 * Math.PI) / 180) / Math.tan((camera.fov * Math.PI) / 360));
     this.frustum.setFromProjectionMatrix(this.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
-    for (const k of this.list) k.near.n = k.far.n = 0;
+    for (const k of this.list) for (const p of k.parts) p.n = 0;
     this.count = 0;
   }
 
@@ -93,7 +94,7 @@ export class Things {
     this.ball.radius = g.r * size + 0.1;
     // what is out of view still throws its shadow in, if it is close
     if (!this.frustum.intersectsSphere(this.ball) && d > g.cast) return;
-    const p = d < g.reach[0] * this.zoom && k.near.n < NEAR ? k.near : k.far;
+    const p = k.hand && d < g.arm * this.zoom && k.hand.n < HAND ? k.hand : d < g.reach[0] * this.zoom && k.near.n < NEAR ? k.near : k.far;
     if (p.n >= p.most) return;
     const o = p.n++ * 12, a = p.a;
     a[o] = x; a[o + 1] = y; a[o + 2] = z; a[o + 3] = size;
@@ -103,7 +104,7 @@ export class Things {
   }
 
   end(): void {
-    for (const k of this.list) for (const p of [k.near, k.far]) {
+    for (const k of this.list) for (const p of k.parts) {
       p.mesh.visible = p.n > 0;
       p.geo.instanceCount = p.n;
       if (!p.n) continue;

@@ -59,10 +59,23 @@ def test_guessed_trees_give_way_to_what_the_photo_sees(stood, camera):
 def test_it_survives_being_written_down(stood, world, tmp_path):
     import gzip
     d = U.write(tmp_path / "u.gzb", stood["u"], world)
-    b = np.frombuffer(gzip.decompress((tmp_path / "u.gzb").read_bytes()), np.uint8).reshape(2, d["height"], d["width"]).astype(np.uint16)
+    b = np.frombuffer(gzip.decompress((tmp_path / "u.gzb").read_bytes()), np.uint8).reshape(3, d["height"], d["width"]).astype(np.uint16)
     v = np.cumsum((b[0] << 8) + b[1], axis=1, dtype=np.uint16)
     assert np.abs((v >> 1) / 32767 * d["top"] - stood["u"]["near"]).max() < d["top"] / 30000
     assert (v & 1)[stood["u"]["lies"] | U.mapped(stood["u"], world)].all()
+    assert not b[2].any()
+
+
+def test_a_front_that_keeps_the_photo_lies_flat_on_its_wall(stood, world, tmp_path):
+    import gzip
+    u = stood["u"]
+    on = np.zeros(u["near"].shape, bool)
+    on[100:140, 60:110] = True
+    d = U.write(tmp_path / "u.gzb", dict(u, fronts=on, built=np.full(on.shape, u["near"].max() / 2, np.float32)), world)
+    b = np.frombuffer(gzip.decompress((tmp_path / "u.gzb").read_bytes()), np.uint8).reshape(3, *on.shape).astype(np.uint16)
+    v = np.cumsum((b[0] << 8) + b[1], axis=1, dtype=np.uint16)
+    assert (b[2] == on).all() and (v & 1)[on].all()
+    assert np.ptp(v[on]) == 0 and abs((v[on][0] >> 1) / 32767 * d["top"] - u["near"].max() / 2) < d["top"] / 30000
 
 
 def test_people_get_their_trousers_back():
@@ -77,15 +90,15 @@ def test_people_get_their_trousers_back():
     assert m[:, :280].max() < 0.1 and m[:, 440:].max() < 0.1
 
 
-def test_the_ground_takes_the_photos_hue(world, stood):
+def test_an_edited_photo_does_not_colour_the_ground(world, stood):
     from photocopy import dress, surface
     u = stood["u"]
     h, w = u["free"].shape
     image = np.full((h, w, 3), (150, 120, 90), np.uint8)  # a brown day
     seen = dress.learn(world, u, image)
     t = dress.tints({"a": seen})
-    assert t and all(v[0] / v[1] > 1.05 and v[2] / v[1] < 1.6 for k, v in t.items() if k != "trees")
-    k = next(k for k in t if k != "trees")
+    assert t and all(np.ptp(v) < 1e-3 for k, v in t.items() if k != "trees")  # it says how bright each kind is; what hue, the satellite measured
+    k = max((k for k in t if k != "trees"), key=lambda k: abs(t[k][0] - 1))
     c = np.full((4, 4, 3), 0.1, np.float32)
     kinds = np.full((4, 4), k, np.uint8)
     kinds[0] = surface.SNOW
@@ -176,3 +189,19 @@ def test_a_gate_the_network_bends_stands_up_straight():
     assert off(q).max() < .1 < off(bent).max()  # its foot on the ground sets the rest right
     for post in (slice(200, 216), slice(600, 616)):  # and each post as far off at its top as at its foot
         assert np.ptp(q[130:390, post].mean(1)) < 1e-4
+
+
+def test_a_post_is_cut_at_the_photo_s_own_edge():
+    """The network's reading is coarse and has steps; the photo knows where the wood ends."""
+    from photocopy import unfold
+    H, W = 400, 600
+    y, x = np.mgrid[0:H, 0:W].astype(np.float32)
+    true = np.abs(x - 300 - (y - 200) * 0.12) < 14  # a leaning post against a bright sky
+    rng = np.random.default_rng(3)
+    image = np.where(true[..., None], (70, 52, 38), (120, 170, 225)) + rng.normal(0, 6, (H, W, 3))
+    coarse = np.asarray([[true[r * 4 + 2, c * 4 + 2] for c in range(W // 4)] for r in range(H // 4)])
+    coarse[40:43, 74:76] = False  # and a hole in it that the photo does not show
+    cut = unfold.cut_out(np.clip(image, 0, 255).astype(np.uint8), coarse) > 127
+    steps = np.repeat(np.repeat(coarse, 4, 0), 4, 1)
+    assert (cut != true).mean() < 0.35 * (steps != true).mean()
+    assert cut[162:170, 296:303].all()
