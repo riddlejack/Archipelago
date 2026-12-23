@@ -210,3 +210,23 @@ def test_old_paris_is_not_modern():
     assert mix["modern infill"] < .08 * sum(mix.values()) and mix["old french town"] > .15 * sum(mix.values())
     big = fa.FAMILIES["haussmann"]
     assert v.roofed(big, known, 18, "FR", np.random.default_rng(1)) is big
+
+
+def test_an_old_house_on_a_slope_stands_on_one_level_footing():
+    j = job("ligurian tower", shapely.box(0, 0, 9, 8), height=15.0)
+    j.near, j.where, j.ground = True, "italy", 2.0
+    info = np.array([[0, 0, a, b, 0] for a, b in ((0.0, 0.2), (0.2, 3.0), (3.0, 3.1), (3.1, 0.0))], float)
+    level = B._footing(j, info)
+    assert level == pytest.approx(3.22, abs=.01)  # at the highest ground it touches, and a hand over it
+    flat = np.array([[0, 0, 0.0, 0.3, 0]] * 4, float)
+    assert B._footing(j, flat) is None
+    j.where = "us west"  # San Francisco steps its houses down the hill instead
+    assert B._footing(j, info) is None
+
+
+def test_storeys_are_not_stretched():
+    f = fa.FAMILIES["ligurian tower"]
+    for H in np.arange(6, 22, .5):
+        for told in (None, 2, 4):
+            g = B.storeys(f, 0.0, float(H), 0.3, told)
+            assert g.storey < f.fh * 1.36, (H, told, g)

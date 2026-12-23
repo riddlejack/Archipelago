@@ -21,7 +21,7 @@ PUNCHED, CURTAIN, SHEDS, CHURCH, CLASSICAL = range(5)  # what kind of wall the s
 # round windows and doors
 NONE, FRAME, LINTEL, HOOD = range(4)
 # balconies
-JULIET, SLAB, RUNNING, TIMBER, LOGGIA = 1, 2, 3, 4, 5
+JULIET, SLAB, RUNNING, TIMBER, LOGGIA, LONG = 1, 2, 3, 4, 5, 6
 # how windows share a wall: one in the middle of each bay, two drawn together, a wide one and a narrow one by turns, a strip
 # all along, a strip round the corners only
 EVEN, PAIRS, TURNS, RIBBON, CORNERS = range(5)

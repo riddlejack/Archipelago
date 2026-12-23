@@ -518,17 +518,21 @@ export class Layout {
       return;
     }
     const lace = IRON_LACE.has(this.cc) && w.balcony === 3;
-    const depth = lace ? 1.5 : w.balcony === 5 ? 1.15 : 1.25, kind = lace ? CUT.filigree : pick(this.rails, s);
+    const depth = lace ? 1.5 : w.balcony === 5 ? 1.15 : w.balcony === 6 ? 0.95 : 1.25, kind = lace ? CUT.filigree : w.balcony === 6 ? CUT.bars : pick(this.rails, s);
     const c: Rgb = lace ? pick([f.trim, [0.02, 0.04, 0.03], f.trim], this.house(61)) : kind === CUT.solid ? mix(f.wall, f.trim, this.house(61) < 0.5 ? 0 : 0.8) : kind === CUT.glass ? [0.5, 0.52, 0.53] : pick([IRON, STEEL, [0.45, 0.44, 0.42]], this.house(61));
     // whole floors, or a stack of them up the front
     const runs: [number, number][] = [];
-    if (w.balcony === 3) for (let i = 0; i < n; i++) { if (covered(i)) continue; const l = runs[runs.length - 1]; if (l && l[1] === i - 1) l[1] = i; else runs.push([i, i]); }
+    if (w.balcony === 6) { // slabs along most of the front, or at one or two windows beside each other: the same on every floor, or nearly
+      const long = s < 0.45, from = long ? (this.house(66) < 0.35 && n > 3 ? 1 : 0) : Math.floor(this.house(66) * n), to = long ? n - (this.house(67) < 0.35 && n > 3 ? 2 : 1) : Math.min(n - 1, from + (this.house(67) < 0.5 ? 1 : 0));
+      for (let i = from; i <= to; i++) { if (covered(i)) continue; const l = runs[runs.length - 1]; if (l && l[1] === i - 1) l[1] = i; else runs.push([i, i]); }
+    } else if (w.balcony === 3) for (let i = 0; i < n; i++) { if (covered(i)) continue; const l = runs[runs.length - 1]; if (l && l[1] === i - 1) l[1] = i; else runs.push([i, i]); }
     else { const every = w.balcony === 5 ? 2 : s < 0.35 || n < 3 ? 2 : 3, from = n < 3 ? 0 : this.house(66) < 0.5 ? 0 : 1; for (let i = from; i < n; i += every) if (!covered(i)) runs.push([i, i]); }
     for (const [i0, i1] of runs) {
       const a = Math.max(0.1, i0 * w.bw + 0.14), b = Math.min(w.L - 0.1, (i1 + 1) * w.bw - 0.14);
       if (b - a < 1 || !this.free(a, b, depth)) continue;
       for (let k = lace ? 0 : w.low === SHOPS || w.first - w.ground > 3 ? 0 : 1; k < w.floors; k++) {
         if (got[(k + 1) * n + i0] || got[(k + 1) * n + i1]) continue;
+        if (w.balcony === 6 && this.house(70 + k) < 0.2) continue;
         const y = w.first + k * w.storey;
         mark(k, i0, i1, 1);
         if (w.balcony === 5) { this.loggia(a, b, y, depth, k, i0); continue; }

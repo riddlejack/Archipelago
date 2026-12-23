@@ -21,7 +21,8 @@ MOST = 46
 HULL, WALE, DECK_, COVER = 20, 21, 22, 23  # wear of a boat's own, over the kinds a building has
 SOUTH = ("italy", "france", "iberia", "greece", "cyclades", "levant", "balkans", "latin", "caribbean", "tropics")
 PAINT = {
-    "south": (("#2f74b5", "#f0eee6", "#c9a26a"), ("#e9e7df", "#2f6ea3", "#c9a26a"), ("#2a8f8a", "#efe9d8", "#b98a55"), ("#3f86c4", "#c23a2c", "#b98a55"), ("#eceae2", "#a8382e", "#b98a55"), ("#3d7d55", "#efe9d8", "#c09560"),
+    "south": (("#efede5", "#2f74b5", "#c9a26a"), ("#e9e7df", "#2f6ea3", "#c9a26a"), ("#eceae2", "#a8382e", "#b98a55"), ("#f0eee6", "#2c6a48", "#c09560"), ("#e6e4da", "#1f4f7d", "#b98a55"), ("#eeebe0", "#5f8fb0", "#c9a26a"),
+              ("#2f74b5", "#f0eee6", "#c9a26a"), ("#e9e7df", "#2f6ea3", "#c9a26a"), ("#2a8f8a", "#efe9d8", "#b98a55"), ("#3f86c4", "#c23a2c", "#b98a55"), ("#eceae2", "#a8382e", "#b98a55"), ("#3d7d55", "#efe9d8", "#c09560"),
               ("#69b3cf", "#f0eee6", "#c9a26a"), ("#b83a2d", "#efe9d8", "#c09560"), ("#e8c65a", "#2f6ea3", "#b98a55"), ("#234f86", "#e8c65a", "#c9a26a"), ("#e9e7df", "#2c6a48", "#c09560")),
     "north": (("#20262c", "#c9c6bb", "#8a6a47"), ("#24405c", "#e6e3d8", "#8a6a47"), ("#e6e3d8", "#24405c", "#97764f"), ("#3c5a45", "#d9d5c8", "#8a6a47"), ("#7a2f28", "#e6e3d8", "#8a6a47"), ("#8d6b45", "#5b4029", "#8a6a47"), ("#dcdad3", "#8d9294", "#9a9a94")),
 }
@@ -95,7 +96,7 @@ def moor(w) -> None:
     quay += [f.geom for f in near.get("infrastructure", []) if f.props.get("class") in ("breakwater", "pier", "quay", "slipway", "dock") and f.geom.area > 0]
     paved = surface.rasterize([(q, 1) for q in quay], g) > 0 if quay else np.zeros_like(wet)
     paved |= dry * g.cell < 16
-    hard = wide & ring & town & paved & clear & (dry * g.cell < 38) & (over > .3) & (over < 9) & (shut[back[0], back[1]] > .55)
+    hard = wide & ring & town & paved & clear & (dry * g.cell < 38) & (ndimage.distance_transform_edt(~roofs) * g.cell < 26) & (over > .3) & (over < 9) & (shut[back[0], back[1]] > .55)
     # by the edge of the paving, where people leave a way through
     edge = ndimage.distance_transform_edt(paved & ~roofs) * g.cell
     i, j = np.nonzero(hard & (edge > 1.0))
