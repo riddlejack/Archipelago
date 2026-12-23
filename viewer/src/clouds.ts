@@ -195,11 +195,15 @@ export class Clouds {
     const x = q.div(this.size1).mul(512).add(0.5), i = floor(x), f = fract(x);
     const w = texture(this.heaps, i.add(f.mul(f).mul(oneMinus(f.mul(2)).add(2))).sub(0.5).div(512)).level(0).r.toVar();
     If(this.patchy.greaterThan(0), () => { const far = vec2(q.x.mul(ASKEW[0]).sub(q.y.mul(ASKEW[1])), q.x.mul(ASKEW[1]).add(q.y.mul(ASKEW[0]))).div(this.patches); w.addAssign(texture(this.heaps, far).level(0).g.sub(0.5).mul(this.patchy)); });
+    const p = q.sub(this.home).toVar();
+    // the sun keeps a gap: the nearer to it, the higher a heap must stand to be there, so the gap has the outline of heaps. Cut out of the finished cloud it was a round hole
+    If(this.gap.greaterThan(0), () => {
+      const near = smoothstep(0.86, 1, dot(normalize(vec3(p.x, h.add(this.floor), p.y)), this.then)).toVar();
+      w.subAssign(near.mul(this.gap).mul(texture(this.heaps, q.div(this.size1).mul(5.3).add(0.37)).level(0).r.sub(0.5).mul(1.1).add(0.95)));
+    });
     const v = clamp(w.sub(this.thr).mul(this.gain), this.least, this.cap).toVar();
-    If(this.has.add(this.gap).greaterThan(0), () => {
-      const p = q.sub(this.home).toVar(), s = this.saw(p, h).toVar();
-      const sun = dot(normalize(vec3(p.x, h.add(this.floor), p.y)), this.then);
-      v.subAssign(smoothstep(0.972, 0.996, sun).mul(this.gap).mul(3));
+    If(this.has.greaterThan(0), () => {
+      const s = this.saw(p, h).toVar();
       v.assign(mix(v, s.x.sub(0.42).mul(2.4).add(clamp(v, -0.5, 0.5).mul(0.25)), s.z));
     });
     return v.sub(pow(max(h.div(this.tall).sub(0.1), 0), 1.4));
