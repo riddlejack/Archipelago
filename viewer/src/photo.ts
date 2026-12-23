@@ -1,4 +1,5 @@
 // The photo itself, laid over the world: exact from where it was taken, and stuck to what it saw from anywhere else.
+import { NEARBY } from './sun-maps';
 import { plain } from './palette';
 import * as THREE from 'three/webgpu';
 import { Break, Fn, If, Loop, abs, clamp, dot, exp2, float, floor, int, ivec2, length, normalize, max, min, mix, oneMinus, screenUV, smoothstep, step, texture, texture3D, textureLoad, uniform, vec2, vec3, vec4 } from './nodes';
@@ -118,6 +119,8 @@ export class PhotoLayer {
   readonly people = uniform(1);
   /** 1 to stand up what the photo shows, at its own distance, once one leaves the spot */
   readonly up = uniform(1);
+  /** whether houses keep the fronts it has of them when it is put away; not where somebody has said what they are, and they are built so */
+  readonly fronts = uniform(1);
   /** What is left of the light they were taken in: 1 at the photo's own hour, little at night. */
   readonly dim = uniform(1);
   current: PhotoDoc | null = null;
@@ -135,10 +138,13 @@ export class PhotoLayer {
   private readonly stand = [0, 1, 2, 3].map(() => uniform(new THREE.Vector4(2, 1, 0, 0)));
   /** one over the distance of every pixel of the photo, and whether it is ground; its size, and whether there is one */
   private readonly near: N;
+  /** how much of each of the photo's own pixels belongs to what stands up there (photocopy/unfold.py cut_out) */
+  private readonly cut: N;
   private readonly fold = uniform(new THREE.Vector3(1, 1, 0));
   /** the photo's width in pixels */
   private readonly wide = uniform(1);
   private readonly flat = new THREE.DataTexture(new Uint16Array(4), 1, 1, THREE.RGBAFormat, THREE.HalfFloatType);
+  private readonly solid = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
   private readonly blank = new THREE.DataTexture(new Uint8Array(4), 1, 1);
   private readonly toShot = uniform(new THREE.Matrix4());
   private readonly focal = uniform(new THREE.Vector2(1, 1));
@@ -162,7 +168,8 @@ export class PhotoLayer {
     this.who = texture(this.blank);
     this.near = texture(this.flat);
     this.steps = texture(this.flat);
-    this.blank.needsUpdate = this.flat.needsUpdate = true;
+    this.cut = texture(this.solid);
+    this.solid.needsUpdate = this.blank.needsUpdate = this.flat.needsUpdate = true;
   }
 
   load(d: PhotoDoc): Promise<THREE.Texture> {
@@ -205,7 +212,9 @@ export class PhotoLayer {
   /** Make a photo the one that is laid over the world, and see what of the world it could see. */
   async use(d: PhotoDoc, renderer: THREE.WebGPURenderer, scene: THREE.Scene, before: (c: THREE.PerspectiveCamera) => void, ground: (x: number, z: number) => number): Promise<void> {
     const u = d.unfold;
-    const [pic, who, near] = await Promise.all([this.load(d), d.people ? this.src.texture(d.people.file, false) : null, u ? this.unfolded(u, d.people?.apart?.file).catch(() => null) : null]);
+    const [pic, who, near, cut] = await Promise.all([this.load(d), d.people ? this.src.texture(d.people.file, false) : null, u ? this.unfolded(u, d.people?.apart?.file).catch(() => null) : null, u?.cut ? this.src.texture(u.cut, false) : null]);
+    if (this.cut.value !== this.solid) this.cut.value.dispose();
+    this.cut.value = cut ?? this.solid;
     if (this.near.value !== this.flat) this.near.value.dispose();
     this.near.value = near ?? this.flat;
     if (this.steps.value !== this.flat) this.steps.value.dispose();
@@ -213,6 +222,7 @@ export class PhotoLayer {
     this.sheet.value.set(near ? this.steps.value.image.width / 1.5 : 1, near ? this.steps.value.image.height : 1);
     if (near) near.userData.q = null;
     this.wide.value = d.width;
+    this.fronts.value = d.fronts === false ? 0 : 1;
     this.fold.value.set(u?.width ?? 1, u?.height ?? 1, near ? 1 : 0);
     this.picture.value = pic;
     this.who.value = who ?? this.blank;
@@ -235,6 +245,7 @@ export class PhotoLayer {
     this.depth.setSize(Math.round(d.width * k), Math.round(d.height * k));
     if (s[0] || s[1]) this.shot.setViewOffset(d.width, d.height, -s[0] * d.width, -s[1] * d.height, d.width, d.height);
     else this.shot.clearViewOffset();
+    this.shot.layers.enable(NEARBY); // bushes stand before what is behind them; who only passes by does not
     before(this.shot);
     const old = renderer.getRenderTarget();
     renderer.setRenderTarget(this.depth);
@@ -407,14 +418,14 @@ export class PhotoLayer {
         const known = texture(this.near, floor(hit.xy.mul(this.fold.xy)).add(0.5).div(this.fold.xy)).level(0).g.toVar(); // 1 ground or a house, which the world has; 2 a front the photo shows clean and whole
         const ours = step(0.5, known).toVar(), wall = steep(hit.xy).toVar();
         // a house keeps such a front when the photo is put away, and no other has any of the photo then (far off, its distances are only written down to a metre or two)
-        const front = step(1.5, known).mul(oneMinus(smoothstep(0.7, 1.4, abs(hit.z.sub(z)).sub(z.mul(0.012))))).toVar(), plenty = smoothstep(BLURRED, CLEAR, fine(hit.xy)).toVar();
-        // (what grows within a few steps hides the ground it grows on, and lies as near as that does)
-        const close = oneMinus(smoothstep(6, 9, hit.z)).mul(oneMinus(ours)).toVar();
-        const stands = oneMinus(max(lies.mul(oneMinus(close)), ours)).mul(step(hit.z.mul(mix(float(1.12), float(0.8), close)), z)).mul(smoothstep(2.6, 3.4, hit.z)).mul(oneMinus(smoothstep(60, 90, hit.z)));
+        const front = step(1.5, known).mul(oneMinus(smoothstep(0.7, 1.4, abs(hit.z.sub(z)).sub(z.mul(0.012))))).mul(this.fronts).toVar(), plenty = smoothstep(BLURRED, CLEAR, fine(hit.xy)).toVar();
+        // (what grows within a few steps hides the ground it grows on, and lies as near as that does; and ground of ours the photo sees past is not there)
+        const close = oneMinus(smoothstep(9, 13, hit.z)).mul(oneMinus(ours)).toVar();
+        const stands = oneMinus(max(lies.mul(oneMinus(close)), ours)).mul(max(step(hit.z.mul(mix(float(1.12), float(0.8), close)), z), clear.mul(close))).mul(smoothstep(2.6, 3.4, hit.z)).mul(oneMinus(smoothstep(60, 90, hit.z)));
         // and the ground below its lens as far off as the photo still has a line or two for every quarter of a metre of it
         const drop = this.world.mul(vec4(0, 0, 0, 1)).y.sub(this.rise).sub(spot.y).toVar();
         const lawn = ours.mul(lies).mul(oneMinus(wall)).mul(smoothstep(2, 4, this.focal.x.mul(this.wide).mul(max(drop, 0)).div(max(hit.z.mul(hit.z), 1)))).mul(away);
-        const share = hit.w.mul(turn).mul(first).mul(whole).mul(mix(max(max(stands, front), lawn), float(1), away.mul(this.fade))).mul(mix(float(1), plenty, front)).mul(some).toVar();
+        const share = hit.w.mul(max(ours, texture(this.cut, hit.xy).level(0).r)).mul(turn).mul(first).mul(whole).mul(mix(max(max(stands, front), lawn), oneMinus(ours.mul(wall).mul(oneMinus(this.fronts))), away.mul(this.fade))).mul(mix(float(1), plenty, front)).mul(some).toVar();
         col.assign(mix(col, plainly(texture(this.picture, hit.xy).level(0).rgb).mul(this.dim), share));
         k.assign(max(k, share));
       });

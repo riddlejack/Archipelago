@@ -43,6 +43,13 @@ CARRIAGE = {"motorway", "trunk", "primary", "secondary", "tertiary", "residentia
 SURFACE = {"paved": ASPHALT, "paving_stones": PAVING, "unpaved": GRAVEL, "gravel": GRAVEL, "dirt": SOIL}
 
 
+# what the map says an open place is laid with, and the lands whose squares are laid with small stones where it says nothing
+LAID_WITH = {**dict.fromkeys(("sett", "cobblestone", "unhewn_cobblestone", "cobblestone:flattened", "pebblestone"), COBBLE), **dict.fromkeys(("paving_stones", "stone", "bricks", "brick", "marble", "granite", "tiles"), PAVING),
+             **dict.fromkeys(("asphalt", "concrete", "concrete:plates"), ASPHALT), **dict.fromkeys(("gravel", "fine_gravel", "compacted"), GRAVEL), **dict.fromkeys(("ground", "dirt", "earth", "unpaved"), SOIL), "grass": GRASS, "wood": DECK, "sand": SAND}
+OPEN = {"pedestrian", "plaza", "marketplace", "parking", "playground", "jetty", "quay"}
+SMALL_STONES = set("IT VA SM CZ SK PL AT DE HU LU BE DK SE LV LT EE PT".split())
+
+
 MOLES = {"breakwater", "groyne", "mole", "jetty"}  # stone in the sea
 LAID = MOLES | {"quay", "pier"}
 
@@ -229,12 +236,12 @@ def beach(sat: np.ndarray, sand: np.ndarray) -> np.ndarray:
     """Sand by the sea in one colour, its own. A satellite takes red, green and blue a moment apart, and waves move in between:
     where surf came near, the beach is left with the fringes of a rainbow."""
     lum = sat.mean(-1)
-    dry = sand & (sat[..., 0] > 1.15 * sat[..., 1]) & (sat[..., 1] > 1.1 * sat[..., 2])
+    dry = sand & (sat[..., 0] > 1.1 * sat[..., 1]) & (sat[..., 1] > 1.1 * sat[..., 2])
     if dry.sum() < 40:
         dry = sand & (sat[..., 0] > sat[..., 1]) & (sat[..., 1] > sat[..., 2])
     if dry.sum() < 40:
         return sat
-    own = np.median(sat[dry], 0)
+    own = np.median(sat[dry & (lum >= np.percentile(lum[dry], 70))], 0)  # the darker of it is wet, or lay in a cliff's shade
     k = np.clip(lum / own.mean(), 0.8, 1.2)[..., None] ** 0.6
     return np.where(sand[..., None], own * k, sat).astype(np.float32)
 
@@ -356,7 +363,7 @@ def ashore(wc: np.ndarray, wet: np.ndarray) -> np.ndarray:
     return np.where(land | wet, wc, wc[tuple(near)])
 
 
-def classify(grid: Grid, wc: np.ndarray | None, slope: np.ndarray, over: dict, sat: np.ndarray | None = None, bank: np.ndarray | None = None) -> np.ndarray:
+def classify(grid: Grid, wc: np.ndarray | None, slope: np.ndarray, over: dict, sat: np.ndarray | None = None, bank: np.ndarray | None = None, cc: str | None = None) -> np.ndarray:
     """The material of every cell: land cover, then land use, then roads and paths, then what is too steep to hold soil: rock,
     or bare earth where `bank` says there is no rock."""
     k = np.full((grid.n, grid.n), GRASS, np.uint8)
@@ -369,7 +376,16 @@ def classify(grid: Grid, wc: np.ndarray | None, slope: np.ndarray, over: dict, s
     for f in over.get("land_use", []) + over.get("land", []) + [f for f in over.get("infrastructure", []) if f.props.get("class") in LAID]:
         c = f.props.get("class") or f.props.get("subtype")
         if c in LAND_USE and f.geom.geom_type in ("Polygon", "MultiPolygon"):
-            order.append((f.geom.area, f.geom, LAND_USE[c]))
+            laid = LAID_WITH.get(f.props.get("surface") or "") if c in OPEN else None
+            if laid is None:
+                laid = COBBLE if c in ("plaza", "pedestrian", "marketplace") and cc in SMALL_STONES else LAND_USE.get(c)
+            order.append((f.geom.area, f.geom, laid))
+    # squares drawn side by side leave slivers between them where nobody would let grass grow
+    squares = [g for _, g, m in order if m in (COBBLE, PAVING, ASPHALT) and g.area > 200] if grid.cell <= 2 else []
+    if len(squares) > 1:
+        seams = shapely.unary_union(squares).buffer(3).buffer(-3.2).difference(shapely.unary_union(squares))
+        size, _, most = max(order, key=lambda t: t[0] * (t[2] in (COBBLE, PAVING, ASPHALT)))
+        order += [(size, q, most) for q in getattr(seams, "geoms", [seams]) if q.geom_type == "Polygon" and q.area > 1]
     order.sort(key=lambda t: -t[0])
     base = rasterize([(g, m + 1) for _, g, m in order], grid)
     k = np.where(base > 0, base - 1, k).astype(np.uint8)

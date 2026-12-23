@@ -66,6 +66,39 @@ square repeats. Soot under ledges, streaks and tide lines are left to the shader
   built up over frames is the blend. Rock went from six pairs of reads to one, and looks the same standing still and moving.
 - Say what the memory comes to. A world should lend no more than about 4 MB for each kind of thing, and unpack to under 200 MB.
 
+## The ground and its grass
+
+`library/ground` (`library/make/ground.py`) has seventeen squares of living ground, one size each, about a millimetre a texel: soils, turf, needles, moss,
+leaves by age and kind. They are the exception to rule 2: under trees and grass nothing was measured, since the satellite saw the crowns, so
+`floor.py` says how much of its own colour each square keeps there.
+
+`library/tuft` (`library/make/tufts.py`) has ten tufts, from lawn to savanna, four pictures each, the last two in seed. `<id>.webp` is colour over outline; in
+`<id>.n.webp` red and green are the way each point faces and blue is what it is: under a fifth a stem or a seed head, above that a leaf, the lighter the
+later it withers. So one picture serves May and August. `cover` is how much of a picture is grass: the viewer plants as many tufts as close the sward, whichever they are.
+
+Three things decide whether grass looks right, and none of them is the blade:
+
+- **Near and far must be one colour.** Blades are coloured by splitting what the satellite saw into live leaf and straw whose mean is what it saw. Ground must not
+  shine: at a low angle a flat field mirrors the pale sky and turns grey (`GroundLight` in `leaf-light.ts`).
+- **It must close.** Bare soil shows between tussocks and nowhere else, and is dark there.
+- **It must be mottled from afar**, at two, eight and thirty metres, or a hillside is a painted wall.
+
+## What houses are faced with
+
+`photocopy/facing.py` picks a material for every wall and roof of a world: by what it is of, the kind of house, the country, the age
+of that kind, and for brick the colour of the wall (red clay and buff are not one brick in two paints). It chooses from two packs:
+
+- `library/build`, made by `library/make/build.py`: bricks, plasters, boards, tiles, slates, felt, and three `grit-` surfaces that take
+  over within arm's reach. The colour of each house stays its own; the pack brings bonds, joints, chips and grain. An entry's `for` says
+  whom it is for: `skin`, and if it is not for everybody `families`, `regions` (`both` asks for the two together), `since`, `to`, and
+  `by: "colour"` for one that is only taken where the wall has its colour.
+- `library/masonry`: the cut stones that `CUT` in `facing.py` names, with the same words.
+
+To give a region a wall of its own, write a recipe in `library/make/bricks.py`, `walls.py` or `roofs.py`, bake it with
+`python3 library/make/build.py ID`, and look at it with `--sheet out.jpg --metres 2 ID` (`DRAWN=1024` keeps the sheet sharp). A world
+takes the nine or fewer that cover most of what is in sight. Each building's choice travels in its record (`FACTS` in `facade.ts`): wall,
+roof, and the stone of its columns and mouldings.
+
 ## Where rock comes from
 
 All three sizes of every kind start from scans (`library/make/stone_scan.py`): of a surface, of a piece of one joined up with itself along the seam where its

@@ -103,7 +103,9 @@ def colours(c: dict, h: np.ndarray, cell: float, sat: np.ndarray, high: float, w
     kind = _kind(h, cell)
     q = np.clip(((c["y"] - c["low"]) / BIN).astype(int), 0, n - 1)
     out = np.zeros((2, n, 3), np.float32)
-    on = c["on"] & lit
+    on = c["on"] & lit & (sat[..., 1] < 1.05 * sat[..., 0])  # what is green there is no rock
+    if on.sum() < 500:
+        on = c["on"] & lit
     usual = np.median(bare[on][::17], 0)
     count = np.stack([ndimage.gaussian_filter1d(np.bincount(q[on], w[on], n), 1) for w in (kind, 1 - kind)])
 
@@ -127,7 +129,16 @@ def colours(c: dict, h: np.ndarray, cell: float, sat: np.ndarray, high: float, w
     much = count + 1e-3
     soft = [ndimage.gaussian_filter1d(lum[k] * much[k], 40 / BIN) / ndimage.gaussian_filter1d(much[k], 40 / BIN) for k in (0, 1)]
     out[0] *= (.92 * soft[1] / np.maximum(soft[0], .01))[:, None]
-    return out
+    # sandstones and shales are red, white and green on one another; the beds of a grey land are all one stone, a little lighter or darker,
+    # and any other colour in them is of what grows there
+    c["gay"] = gay = float(np.interp(np.percentile((bare[..., 0] / np.maximum(bare[..., 2], 1e-3))[on][::7], 85), [1.6, 2.2], [0, 1]))
+    lum = np.maximum(out @ np.array([.3, .6, .1], np.float32), 1e-3)
+    much = count / np.maximum(count.sum(1, keepdims=True), 1e-3)
+    mean = (lum * much).sum(1, keepdims=True)
+    hue = out / lum[..., None]
+    own = (hue * much[..., None]).sum(1, keepdims=True)
+    own = own * gay + (own * .5 + .5) * (1 - gay)
+    return ((own + (hue - own) * (.08 + .92 * gay)) * (mean * (lum / mean) ** (.45 + .55 * gay))[..., None]).astype(np.float32)
 
 
 def _light(h: np.ndarray, cell: float, high: float, way: float) -> tuple[np.ndarray, np.ndarray]:
@@ -198,7 +209,7 @@ def find(w, log=None) -> None:
     if c is None or c["told"] < .15:
         return
     c["colours"] = colours(c, a["ground"], a["grid"].cell, sat, *sun)
-    w.data["column"] = dict(grid=a["grid"], sun=sun, **{k: c[k] for k in ("dip", "lay", "low", "hard", "much", "told", "colours")})
+    w.data["column"] = dict(grid=a["grid"], sun=sun, **{k: c[k] for k in ("dip", "lay", "low", "hard", "much", "told", "colours", "gay")})
     tall = (c["much"] > 40).sum() * BIN
     w.note("layers of the rock", "surveyed", "the elevation survey and Sentinel-2", f"{tall:.0f} m of beds laid back to where they formed; height alone tells {c['told']:.0%} of where cliffs stand")
     if log:

@@ -16,6 +16,15 @@ from . import facades as fa
 from . import fronts, library, rooftops
 
 PACK = "build"
+QUARRY = "masonry"  # cut stone and scanned walls (library/make/masonry.py), a pack of its own: whom each of them is for, as build.json says it of its own
+CUT = {
+    "travertine": dict(skin="ashlar", families=["church", "civic"], regions=["IT", "VA"], both=True),
+    "portland-stone": dict(skin="ashlar", families=["church", "civic", "office grid", "stone pier tower"], regions=["GB", "IE"], both=True),
+    "limestone-ashlar": dict(skin="ashlar"),
+    "granite-ashlar": dict(skin="ashlar", families=["church", "civic", "stone pier tower"], regions=["US", "CA", "NO", "SE", "FI"], both=True),
+    "rubble": dict(skin="rubble"),
+    "dry-stone": dict(skin="drystone", regions=["GB", "IE", "NO"]),
+}
 SKINS = {fa.BRICK: "brick", fa.CLAPBOARD: "clapboard", fa.STUCCO: "stucco", fa.ASHLAR: "ashlar", fa.CONCRETE: "concrete", fa.RUBBLE: "rubble", fa.DRYSTONE: "drystone", fa.DECK: "deck",
          fa.TILE: "tile", fa.SLATE: "shingle", fa.SEAM: "seam", fa.THATCH: "thatch", fa.SLABS: "slabs"}
 COVERS = {rooftops.FELT: "felt", rooftops.GRAVEL: "gravel"}
@@ -28,12 +37,21 @@ EACH = 16  # numbers a building is given: for its wall, then its roof, then (the
 
 
 @functools.lru_cache(None)
+def kinds() -> dict[str, dict]:
+    """Every material there is to choose from, by name; `pack` says where it is kept."""
+    own = {q["id"]: q | dict(pack=PACK) for q in library.surfaces(PACK)["kinds"]}
+    if not (library.HOME / QUARRY / f"{QUARRY}.json").is_file():
+        return own
+    return own | {q["id"]: q | {"pack": QUARRY, "for": CUT[q["id"]]} for q in library.surfaces(QUARRY)["kinds"] if q["id"] in CUT}
+
+
+@functools.lru_cache(None)
 def suited(skin: str, family: str, cc: str, year: int, colour: tuple | None = None) -> tuple[str, ...]:
     """The materials a wall may be laid in, best first. `colour` is the wall's own (linear): red clay and buff are not one brick in two paints."""
     out = []
-    for q in library.surfaces(PACK)["kinds"]:
+    for q in kinds().values():
         f = q["for"]
-        if f["skin"] != skin or f.get("painted") or f.get("places") or not f.get("since", 0) <= year <= f.get("to", 9999):
+        if f["skin"] != skin or q["id"].startswith("pave-") or f.get("painted") or f.get("places") or not f.get("since", 0) <= year <= f.get("to", 9999):
             continue
         if f.get("by") == "colour" and colour is None:
             continue
@@ -71,18 +89,22 @@ def dress(w, doc: dict, out) -> int:
                 much[fit[0]] = much.get(fit[0], 0) + share
     total = sum(much.values()) or 1
     held = [k for k in sorted(much, key=lambda k: -much[k]) if much[k] >= LEAST * total][:MOST]
-    kinds = {q["id"]: q for q in library.surfaces(PACK)["kinds"]}
-    grit = [g for g in dict.fromkeys(GRIT.get(kinds[k]["for"]["skin"], "grit-stone") for k in held) if g]
+    all_ = kinds()
+    grit = [g for g in dict.fromkeys(GRIT.get(all_[k]["for"]["skin"], "grit-stone") for k in held) if g]
     if not held:
         return 0
     lent, bytes_ = library.lend_surfaces(PACK, held + grit, out)
+    if any(all_[k]["pack"] == QUARRY for k in held):
+        cut, more = library.lend_surfaces(QUARRY, held, out, only=0)
+        lent["list"] += cut["list"]
+        bytes_ += more
     at, n = {}, 0
     for q in lent["list"]:
         at[q["id"]] = (n + 1 + .9 * q["rough"], q["sizes"][0])
         n += len(q["sizes"])
     like = {}  # what stands in for a kind too rare here to be sent along
     for k in held:
-        like.setdefault(kinds[k]["for"]["skin"], k)
+        like.setdefault(all_[k]["for"]["skin"], k)
     T = np.zeros((len(F), EACH), np.float32)
     for side, col in ((0, 0), (1, 6)):
         for i, (skin, fit) in enumerate(want[side]):
@@ -98,5 +120,5 @@ def dress(w, doc: dict, out) -> int:
         T[i, 12:16] = T[i, :4] if F[i, 15] >= 3 and SKINS.get(int(F[i, 3])) == "ashlar" and T[i, 0] else [grain[0], *(grain[1][k] for k in ("metres", "depth", "level"))] if grain else 0
     m["facts"] = np.hstack([F, T])
     doc["facing"] = lent
-    w.note("what walls and roofs are made of", "inferred", "", "by country, kind of building and its age: " + ", ".join(kinds[k]["name"].split(",")[0].lower() for k in held))
+    w.note("what walls and roofs are made of", "inferred", "", "by country, kind of building and its age: " + ", ".join(all_[k]["name"].split(",")[0].lower() for k in held))
     return bytes_

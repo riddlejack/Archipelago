@@ -8,7 +8,8 @@ the same stone: its own beds, cracks, stains and colours, in an arrangement of t
 A wall matched across many photos comes as an .npz (`--wall`), rows by height with the lowest first, `cell` metres apart from `y0` over the sea,
 columns along the wall: `reflectance` (linear, no light in it), `sure` (0 to 255), `plant` (bool), `origin` (latitude, longitude), `credit`
 (a list in JSON: author, license), and either `path_east_m`, `path_south_m`, `normal_east`, `normal_south` by column with `offset`, metres before
-that line, or for a stack `east_m`, `south_m`, `bearing` by column, `radius` and `top_m`. `error_m` says how far off a point may be."""
+that line, or for a stack `east_m`, `south_m`, `bearing` by column, `radius` and `top_m`. `error_m` says how far off a point may be, and `guess_behind`
+that what nobody saw is filled with rock of the same beds and not left out."""
 
 from __future__ import annotations
 
@@ -264,11 +265,15 @@ def read(file, frame, sea: float = 0.0) -> dict:
     cell, up = float(z["cell"]), lambda k: z[k][::-1].astype(np.float32)
     X, Y = frame.xz(*z["origin"][:2])
     sure = up("sure") / 255
+    if "guess_behind" in z and bool(z["guess_behind"]):  # the side nobody saw, closed with rock of the same beds: better than the stone of the place
+        sure = np.where(np.isfinite(up("radius" if "radius" in z else "offset")), np.maximum(sure, .34), sure)
     if "radius" in z:
         b = np.radians(z["bearing"])
         face = np.column_stack([np.sin(b), -np.cos(b)])
         far = np.where(sure > .2, up("radius"), np.nan)
         n = np.isfinite(far).sum(0) * cell > 4
+        some = np.flatnonzero(np.isfinite(far).mean(1) > .3)
+        crown = float(z["y0"]) + (len(far) - some[0]) * cell  # its highest row; the file may name a top that it does not reach
         if n.sum() < 20:
             raise ValueError(f"{file} shows no wall")
         at = np.flatnonzero(n)
@@ -277,7 +282,7 @@ def read(file, frame, sea: float = 0.0) -> dict:
         R = ndimage.gaussian_filter1d(R, 1.5 / max(float(np.median(R)) * abs(b[1] - b[0]), 1e-3), mode="nearest")
         path = np.array([X + float(z["east_m"]), Y + float(z["south_m"])]) + face * R[:, None]
         stands = far - R
-        about = dict(x=X + float(z["east_m"]), z=Y + float(z["south_m"]), far=far, bearing=b, y=float(z["y0"]) + (len(far) - .5 - np.arange(len(far))) * cell - sea, top=float(z["top_m"]) - sea)
+        about = dict(x=X + float(z["east_m"]), z=Y + float(z["south_m"]), far=far, bearing=b, y=float(z["y0"]) + (len(far) - .5 - np.arange(len(far))) * cell - sea, top=min(float(z["top_m"]), crown + .6) - sea)
     else:
         face, path = np.column_stack([z["normal_east"], z["normal_south"]]), np.column_stack([X + z["path_east_m"], Y + z["path_south_m"]])
         stands, a, e, about = up("offset"), 0, len(path), None
@@ -773,6 +778,8 @@ def lay(w, seed: int = 0) -> dict | None:
     y0, y1 = known[0], known[-1] + 1
     src, fair, leaf, top = src[y0:y1], fair[y0:y1], leaf[y0:y1], top - y0 * px
     grain, clear = _grain(src, fair, ends)
+    size = np.array([ok.sum() for _, ok in got])
+    grain = np.where(size >= .15 * size.max(), grain, 0)  # a rock in the surf, half of it foam, has nothing to say for the cliffs
     crisp = grain > .6 * max(grain)
     far, still, slide = px >= FAR, None, [k * 946 * px for k in range(WAYS)]
     if far:

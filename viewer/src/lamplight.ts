@@ -19,7 +19,7 @@ export function lampLight(p: N, above: N | null = null): N {
   const l = map.sample(vec2(p.x.sub(frame.x), p.z.sub(frame.y)).mul(frame.z)).level(0).rgb, e = l.mul(l).mul(power);
   if (!above) return e;
   // over the lamps it is dark
-  const over = max(above.sub(6), 0).div(2.6);
+  const over = max(above.sub(4.5), 0).div(2.4);
   return e.div(over.mul(over).add(1));
 }
 
@@ -52,8 +52,8 @@ export function castLamps(lights: Light[], ring: Ring): void {
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
       const d2 = (x0 + (i + 0.5) * cell - l.x) ** 2 + (z0 + (j + 0.5) * cell - l.z) ** 2, edge = 1 - d2 / (R * R);
       if (edge <= 0) continue;
-      // a lamp straight above, its beam a little wider than a bare bulb's, faded to nothing at the edge
-      const e = ((l.lumen * 81 * h) / (h * h + d2 * 0.8) ** 1.5 / 9) * edge, k = (j * SIZE + i) * 3;
+      // a lamp straight above, so that its light lies in a pool, faded to nothing at the edge
+      const e = ((l.lumen * 81 * h) / (h * h + d2) ** 1.5 / 9) * edge, k = (j * SIZE + i) * 3;
       for (let c = 0; c < 3; c++) sum[k + c] += e * l.tone[c];
     }
   }
@@ -69,6 +69,6 @@ export function castLamps(lights: Light[], ring: Ring): void {
 
 /** After the sky changes. A lamp's light on the ground is held to what the eye is open to, and is hardly seen while there is day left. */
 export const lampPower = (sky: Sky): void => {
-  power.value = (30 * sky.darkness.value ** 4) / sky.exposure;
+  power.value = (15 * sky.darkness.value ** 4) / sky.exposure;
   indoors.value = (1.35 * sky.darkness.value ** 1.5) / sky.exposure;
 };

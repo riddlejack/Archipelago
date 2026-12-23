@@ -1,0 +1,556 @@
+{
+ "steep": 2.0,
+ "licence": "CC0 1.0",
+ "kinds": [
+  {
+   "id": "leaf-litter",
+   "name": "fallen leaves lying flat, closed",
+   "for": [
+    "broadleaf",
+    "autumn",
+    "winter"
+   ],
+   "colour": [
+    0.15,
+    0.092,
+    0.052
+   ],
+   "rough": 0.74,
+   "turns": true,
+   "sizes": [
+    {
+     "metres": 1.4,
+     "of": "Poly Haven, dry_decay_leaves",
+     "by": [
+      "Amal Kumar"
+     ],
+     "depth": 0.022,
+     "level": 0.4651,
+     "files": {
+      "colour": "leaf-litter.webp",
+      "relief": "leaf-litter-relief.webp"
+     },
+     "bytes": 304910
+    }
+   ]
+  },
+  {
+   "id": "leaf-mould",
+   "name": "leaves, twigs and bark gone soft",
+   "for": [
+    "broadleaf",
+    "mixed"
+   ],
+   "colour": [
+    0.142,
+    0.096,
+    0.058
+   ],
+   "rough": 0.86,
+   "turns": true,
+   "sizes": [
+    {
+     "metres": 1.5,
+     "of": "Poly Haven, forest_leaves_04",
+     "by": [
+      "Rob Tuytel"
+     ],
+     "depth": 0.04,
+     "level": 0.5282,
+     "files": {
+      "colour": "leaf-mould.webp",
+      "relief": "leaf-mould-relief.webp"
+     },
+     "bytes": 949758
+    }
+   ]
+  },
+  {
+   "id": "pale-leaves",
+   "name": "leaves of poplar, birch and maple over dark mould",
+   "for": [
+    "poplar",
+    "birch",
+    "maple",
+    "autumn"
+   ],
+   "colour": [
+    0.17,
+    0.118,
+    0.063
+   ],
+   "rough": 0.76,
+   "turns": true,
+   "sizes": [
+    {
+     "metres": 1.26,
+     "of": "Poly Haven, leaves_forest_ground",
+     "by": [
+      "Dario Barresi",
+      "Dimitrios Savva"
+     ],
+     "depth": 0.03,
+     "level": 0.4482,
+     "files": {
+      "colour": "pale-leaves.webp",
+      "relief": "pale-leaves-relief.webp"
+     },
+     "bytes": 797952
+    }
+   ]
+  },
+  {
+   "id": "winter-leaves",
+   "name": "small crumpled leaves a winter old",
+   "for": [
+    "broadleaf",
+    "winter",
+    "oak"
+   ],
+   "colour": [
+    0.122,
+    0.087,
+    0.061
+   ],
+   "rough": 0.84,
+   "turns": true,
+   "sizes": [
+    {
+     "metres": 1.4,
+     "of": "Poly Haven, winter_leaves",
+     "by": [
+      "Dimitrios Savva"
+     ],
+     "depth": 0.026,
+     "level": 0.485,
+     "files": {
+      "colour": "winter-leaves.webp",
+      "relief": "winter-leaves-relief.webp"
+     },
+     "bytes": 813714
+    }
+   ]
+  },
+  {
+   "id": "laurel-litter",
+   "name": "leathery leaves of evergreens",
+   "for": [
+    "evergreen",
+    "laurel",
+    "tropical",
+    "mediterranean"
+   ],
+   "colour": [
+    0.082,
+    0.06,
+    0.034
+   ],
+   "rough": 0.66,
+   "turns": true,
+   "sizes": [
+    {
+     "metres": 1.3,
+     "of": "Poly Haven, forest_leaves_03",
+     "by": [
+      "Rob Tuytel",
+      "Dimitrios Savva"
+     ],
+     "depth": 0.03,
+     "level": 0.4831,
+     "files": {
+      "colour": "laurel-litter.webp",
+      "relief": "laurel-litter-relief.webp"
+     },
+     "bytes": 616542
+    }
+   ]
+  },
+  {
+   "id": "needles",
+   "name": "a mat of pine needles",
+   "for": [
+    "pine",
+    "conifer"
+   ],
+   "colour": [
+    0.165,
+    0.108,
+    0.066
+   ],
+   "rough": 0.9,
+   "turns": true,
+   "sizes": [
+    {
+     "metres": 1.3,
+     "of": "Poly Haven, forrest_ground_03",
+     "by": [
+      "Rob Tuytel"
+     ],
+     "depth": 0.0178,
+     "level": 0.4263,
+     "files": {
+      "colour": "needles.webp",
+      "relief": "needles-relief.webp"
+     },
+     "bytes": 1096884
+    }
+   ]
+  },
+  {
+   "id": "moss-and-leaves",
+   "name": "cushions of moss with leaves and twigs between",
+   "for": [
+    "moss",
+    "wet",
+    "boreal",
+    "beech",
+    "spruce"
+   ],
+   "colour": [
+    0.115,
+    0.108,
+    0.042
+   ],
+   "rough": 0.92,
+   "turns": true,
+   "sizes": [
+    {
+     "metres": 1.6,
+     "of": "Poly Haven, forest_leaves_02",
+     "by": [
+      "Rob Tuytel"
+     ],
+     "depth": 0.045,
+     "level": 0.3747,
+     "files": {
+      "colour": "moss-and-leaves.webp",
+      "relief": "moss-and-leaves-relief.webp"
+     },
+     "bytes": 852832
+    }
+   ]
+  },
+  {
+   "id": "dark-mould",
+   "name": "black mould with few leaves and seedlings",
+   "for": [
+    "tropical",
+    "rainforest",
+    "wet"
+   ],
+   "colour": [
+    0.045,
+    0.032,
+    0.019
+   ],
+   "rough": 0.88,
+   "turns": true,
+   "sizes": [
+    {
+     "metres": 1.5,
+     "of": "Poly Haven, mud_forest",
+     "by": [
+      "eye-candy.xyz"
+     ],
+     "depth": 0.022,
+     "level": 0.5093,
+     "files": {
+      "colour": "dark-mould.webp",
+      "relief": "dark-mould-relief.webp"
+     },
+     "bytes": 878324
+    }
+   ]
+  },
+  {
+   "id": "loam",
+   "name": "crumbled loam",
+   "for": [
+    "soil",
+    "temperate"
+   ],
+   "colour": [
+    0.15,
+    0.108,
+    0.068
+   ],
+   "rough": 0.95,
+   "turns": true,
+   "sizes": [
+    {
+     "metres": 1.3,
+     "of": "Poly Haven, brown_mud_dry",
+     "by": [
+      "Rob Tuytel"
+     ],
+     "depth": 0.03,
+     "level": 0.5188,
+     "files": {
+      "colour": "loam.webp",
+      "relief": "loam-relief.webp"
+     },
+     "bytes": 946490
+    }
+   ]
+  },
+  {
+   "id": "dry-earth",
+   "name": "baked earth, finely cracked, with chips of stone",
+   "for": [
+    "soil",
+    "dry",
+    "steppe",
+    "desert",
+    "mediterranean"
+   ],
+   "colour": [
+    0.25,
+    0.185,
+    0.122
+   ],
+   "rough": 0.95,
+   "turns": true,
+   "sizes": [
+    {
+     "metres": 1.6,
+     "of": "Poly Haven, dry_ground_rocks",
+     "by": [
+      "Rob Tuytel"
+     ],
+     "depth": 0.03,
+     "level": 0.2865,
+     "files": {
+      "colour": "dry-earth.webp",
+      "relief": "dry-earth-relief.webp"
+     },
+     "bytes": 775060
+    }
+   ]
+  },
+  {
+   "id": "cracked-clay",
+   "name": "a dried pan, split into plates",
+   "for": [
+    "clay",
+    "pan",
+    "desert"
+   ],
+   "colour": [
+    0.42,
+    0.32,
+    0.215
+   ],
+   "rough": 0.92,
+   "turns": true,
+   "sizes": [
+    {
+     "metres": 1.5,
+     "of": "Poly Haven, mud_cracked_dry_03",
+     "by": [
+      "Dario Barresi",
+      "Dimitrios Savva"
+     ],
+     "depth": 0.024,
+     "level": 0.7325,
+     "files": {
+      "colour": "cracked-clay.webp",
+      "relief": "cracked-clay-relief.webp"
+     },
+     "bytes": 548512
+    }
+   ]
+  },
+  {
+   "id": "red-earth",
+   "name": "red earth and grit",
+   "for": [
+    "laterite",
+    "tropical",
+    "savanna",
+    "australia"
+   ],
+   "colour": [
+    0.25,
+    0.115,
+    0.055
+   ],
+   "rough": 0.94,
+   "turns": true,
+   "sizes": [
+    {
+     "metres": 1.5,
+     "of": "Poly Haven, red_dirt_mud_01",
+     "by": [
+      "Rob Tuytel"
+     ],
+     "depth": 0.0167,
+     "level": 0.3985,
+     "files": {
+      "colour": "red-earth.webp",
+      "relief": "red-earth-relief.webp"
+     },
+     "bytes": 738384
+    }
+   ]
+  },
+  {
+   "id": "dark-grit",
+   "name": "dark grit with moss in it",
+   "for": [
+    "volcanic",
+    "alpine",
+    "tundra"
+   ],
+   "colour": [
+    0.085,
+    0.072,
+    0.054
+   ],
+   "rough": 0.92,
+   "turns": true,
+   "sizes": [
+    {
+     "metres": 1.3,
+     "of": "Poly Haven, brown_mud_rocks_01",
+     "by": [
+      "Rob Tuytel"
+     ],
+     "depth": 0.034,
+     "level": 0.5185,
+     "files": {
+      "colour": "dark-grit.webp",
+      "relief": "dark-grit-relief.webp"
+     },
+     "bytes": 913630
+    }
+   ]
+  },
+  {
+   "id": "tilth",
+   "name": "worked soil",
+   "for": [
+    "field",
+    "plough"
+   ],
+   "colour": [
+    0.105,
+    0.069,
+    0.043
+   ],
+   "rough": 0.95,
+   "turns": true,
+   "sizes": [
+    {
+     "metres": 1.5,
+     "of": "Poly Haven, farm_soil",
+     "by": [
+      "Amal Kumar"
+     ],
+     "depth": 0.034,
+     "level": 0.5402,
+     "files": {
+      "colour": "tilth.webp",
+      "relief": "tilth-relief.webp"
+     },
+     "bytes": 769864
+    }
+   ]
+  },
+  {
+   "id": "turf",
+   "name": "short grass with twigs and dead leaves in it",
+   "for": [
+    "grass",
+    "pasture",
+    "lawn"
+   ],
+   "colour": [
+    0.12,
+    0.135,
+    0.05
+   ],
+   "rough": 0.92,
+   "turns": true,
+   "sizes": [
+    {
+     "metres": 1.4,
+     "of": "Poly Haven, forrest_ground_01",
+     "by": [
+      "Rob Tuytel"
+     ],
+     "depth": 0.03,
+     "level": 0.4537,
+     "files": {
+      "colour": "turf.webp",
+      "relief": "turf-relief.webp"
+     },
+     "bytes": 930402
+    }
+   ]
+  },
+  {
+   "id": "thin-turf",
+   "name": "young grass with the soil between",
+   "for": [
+    "grass",
+    "thin"
+   ],
+   "colour": [
+    0.11,
+    0.102,
+    0.045
+   ],
+   "rough": 0.92,
+   "turns": true,
+   "sizes": [
+    {
+     "metres": 1.4,
+     "of": "Poly Haven, sparse_grass",
+     "by": [
+      "Amal Kumar"
+     ],
+     "depth": 0.0179,
+     "level": 0.3494,
+     "files": {
+      "colour": "thin-turf.webp",
+      "relief": "thin-turf-relief.webp"
+     },
+     "bytes": 941280
+    }
+   ]
+  },
+  {
+   "id": "straw",
+   "name": "last year's grass lying dead",
+   "for": [
+    "grass",
+    "dry",
+    "steppe",
+    "savanna"
+   ],
+   "colour": [
+    0.27,
+    0.212,
+    0.132
+   ],
+   "rough": 0.93,
+   "turns": true,
+   "sizes": [
+    {
+     "metres": 1.4,
+     "of": "Poly Haven, withered_grass",
+     "by": [
+      "Charlotte Baglioni"
+     ],
+     "depth": 0.015,
+     "level": 0.42,
+     "files": {
+      "colour": "straw.webp",
+      "relief": "straw-relief.webp"
+     },
+     "bytes": 1054132
+    }
+   ]
+  }
+ ]
+}
