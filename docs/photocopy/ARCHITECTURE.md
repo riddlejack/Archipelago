@@ -57,9 +57,10 @@ three's shader nodes without types: add names there when you need them.
 | `sky.ts`, `atmosphere.ts` | sun, sky, air, exposure. Light is in scene units with the sun above the air at 20. The air between here and things comes from the same sums as the sky, so far land fades into it without a seam |
 | `clouds.ts` | clouds marched into a picture of the whole sky; the photo's own hang where its camera saw them |
 | `shade.ts` | what far mountains and clouds keep the sun from. All standard materials have it already; for light worked out by hand, multiply the sun by `sky.shade.at(positionWorld)` |
+| `leaf-light.ts` | how light falls on anything thin: the sun and the sky come through leaves as well as off them, so shade and backlight stay green. Trees, bushes, undergrowth and grass all use it |
 | `night.ts` | stars, Milky Way, aurora (`tools/night.py` bakes the first two) |
 | `tone.ts` | light into colour, keeping its hue. In `photo.ts`, `fit()` learns the photo's colours for sky and far land point for point, and at the photo's own hour its own sky (`photo-*-heaven.webp`, posts and land painted out) is laid over ours |
-| `palette.ts` | how a photo's colours part between light and shade, learnt from the near ground and laid on the world's; how light a thing is stays as it is, but for the S-curve in `photo.ts` that widens the tones as far as the photo's go |
+| `palette.ts` | how a photo's colours part between light and shade, learnt from the near ground and laid on the world's; how light a thing is stays as it is, but for the S-curve in `photo.ts` that widens the tones as far as the photo's go. Green keeps most of its lead there, or a photo of sand and sea would grey the leaves |
 | `glare.ts` | the sun in the lens |
 | `terrain.ts` | ground rings and their material |
 | `cliffs.ts` | the rock faces and their material: broken alike at every size, beds from a strip a few centimetres fine |
