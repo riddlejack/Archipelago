@@ -147,7 +147,7 @@ export class App {
     this.trimmings = new Trimmings(doc, this.buildings, this.terrain, (x, z) => this.street.plan?.solid(x, z) ?? false, layers, this.sky, this.q.has('hold'));
     this.rooftops = await Rooftops.load(this.src, doc, this.sky);
     this.sticks = this.q.get('sticks') === 'off' ? new Sticks() : await Sticks.load(doc.photos, this.src);
-    this.scene.add(this.sticks.group, this.trimmings.group, this.rooftops.group, this.terrain.group, this.paving.group, this.cliffs.group, this.buildings.group, this.bridges.group, this.trees.group, this.plants.group, this.water.group, this.street.group, this.rocks.group, this.life.group);
+    this.scene.add(this.sticks.group, this.trimmings.group, this.rooftops.group, this.terrain.group, this.paving.group, this.cliffs.group, this.buildings.group, this.buildings.casters, this.bridges.group, this.trees.group, this.plants.group, this.water.group, this.street.group, this.rocks.group, this.life.group);
     this.sky.shade.over(this.terrain);
     this.sky.groundColour.value.copy(this.terrain.mean);
     await this.sky.like(doc.photos[0] ?? null, this.src, this.sunAt(doc.photos[0]));
@@ -423,6 +423,8 @@ export class App {
     if (seen.trees !== trees.chosen) kept.stale(seen.turns === trees.turns);
     seen.trees = trees.chosen;
     seen.turns = trees.turns;
+    if (seen.crowd !== this.street.thronged) kept.stale(true);
+    seen.crowd = this.street.thronged;
     if (seen.sown !== plants.settled) kept.stale();
     seen.sown = plants.settled;
     // (from a little nearer than the third map begins, for the length of a shadow)
@@ -431,7 +433,7 @@ export class App {
     kept.lively[1] = off(ends[3] * 0.9);
     for (const g of [...this.street.goers, ...this.life.goers]) g.traverse((o) => { if (o.layers.mask === 1) o.layers.set(MOVERS); });
   }
-  private readonly seen = { mirrors: false, land: -1, trees: -1, turns: -1, sown: 0 };
+  private readonly seen = { crowd: 0, mirrors: false, land: -1, trees: -1, turns: -1, sown: 0 };
 
   /** A frame of a picture that is built up over many. */
   private built(t: Temporal, exposing: boolean): void {
