@@ -116,6 +116,12 @@ def _berges(w, g, wet, level) -> np.ndarray | None:
     return m if m.any() else None
 
 
+def _driven(w, g) -> np.ndarray:
+    """Where cars go. A survey may hold the step of an old underpass, or of a bridge's landing, but no wall crosses a carriageway."""
+    ways = [f for f in w.data["near"].get("segment", []) if f.props.get("subtype") == "road" and f.props.get("class") in ("motorway", "trunk", "primary", "secondary", "tertiary", "residential", "unclassified") and not surface.raised(f)]
+    return surface.rasterize([(f.geom.buffer(max(surface.width_of(f) / 2 - .5, 1.5), cap_style="flat"), 1) for f in ways], g) > 0
+
+
 def _lines(D: np.ndarray, step: np.ndarray, g) -> list[np.ndarray]:
     """Where D crosses nought on a step, as smooth lines in world metres with the high ground on their left."""
     import contourpy
@@ -238,6 +244,7 @@ def lay(w) -> None:
         _dry(w, walk)
         w.data["made_ground"] = {**(w.data.get("made_ground") or {}), 0: walk | (w.data.get("made_ground") or {}).get(0, False)}
     D, step = _surveyed(w, g, town, roofs, survey) if fine else _mapped(w, g, town)
+    step &= ~_driven(w, g)
     rim = int(14 / g.cell)
     step[:rim] = step[-rim:] = step[:, :rim] = step[:, -rim:] = False
     if not step.any():
