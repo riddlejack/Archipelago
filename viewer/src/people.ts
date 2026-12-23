@@ -10,6 +10,7 @@ import { contactMaterial, personMaterial } from './person-look';
 import type { Cover, SpotDoc, Style } from './folk';
 import { aside, later } from './aside';
 import { PHONES } from './person-past';
+import { Horizon } from './horizon';
 import type { Sky } from './sky';
 import { FOR_FIRST, FOR_SECOND, MOVE_THIRD, SunMaps } from './sun-maps';
 
@@ -353,10 +354,10 @@ export class People {
     close.length = 0;
     for (const p of this.list) { const d = Math.hypot(p.x - e.x, p.y + 0.9 - e.y, p.z - e.z); this.ball.center.set(p.x, p.y + 0.9, p.z); if (d < REACH[0] * zoom && this.frustum.intersectsSphere(this.ball)) close.push(d); }
     close.sort((a, b) => a - b);
-    const best = close[CAP[0]] ?? Infinity;
+    const best = close[CAP[0]] ?? Infinity, land = Horizon.now;
     for (const p of this.list) {
       const d = Math.hypot(p.x - e.x, p.y + 0.9 - e.y, p.z - e.z);
-      if (d > REACH[2] * zoom) continue;
+      if (d > REACH[2] * zoom || (d > 45 && land?.lost(p.x, p.z, p.y + 2.2, 2.5))) continue;
       this.ball.center.set(p.x, p.y + 0.9, p.z);
       const seen = this.frustum.intersectsSphere(this.ball), by = d < REACH[0] * zoom, level = !seen ? -1 : by && d < best && near.n < CAP[0] ? 0 : by && d < (close[CAP[0] + SECOND] ?? Infinity) && next.n < SECOND ? 0.5 : d < REACH[1] * zoom && mid.n < CAP[1] ? 1 : 2;
       if (level === 2) { if (far.n < CAP[2]) this.put(far, far.n++, p, time); }

@@ -257,7 +257,7 @@ def column(M, c, y0, y1, r, order="corinthian", d=(1.0, 0.0), sides=None, start=
     lathe(M, c, [(r, y0 + base), (r * 0.985, y0 + H * 0.36), (r * 0.86, top)] if fine else [(r, y0 + base), (r * 0.86, top)], n, TRIM, start, sweep)
     if order == "corinthian":
         R = r * 0.86
-        size = "n" if fine and r > 0.8 and afford(M, "capitals", 3500, 45000) else "f" if (fine or r > 0.5) and afford(M, "capitals", 1300, 60000) else None
+        size = "n" if fine and r > 0.8 and afford(M, "capitals", 8000, 72000) else "f" if (fine or r > 0.5) and afford(M, "capitals", 1700, 76000) else None
         if size:
             carved(M, size + "c", c, top, (-d[1], d[0]), (R, cap / 2.5, R))
         else:
@@ -284,7 +284,7 @@ def pilaster(M, a, d, u, w, y0, y1, o, rich=True):
     base, cap = min(w * 0.5, H * 0.07), min(w * (1.0 if rich else 0.42), H * 0.14)
     M.ledge(p, q, y0, y0 + base, o * 1.35)
     M.ledge(p, q, y0 + base, y1 - cap, o)
-    if rich and w > 1 and afford(M, "flat capitals", 1300, 60000):  # half a capital, pressed flat
+    if rich and w > 1 and afford(M, "flat capitals", 1700, 76000):  # half a capital, pressed flat
         n = out(d)
         k = min(w * 1.15, H * 0.14)
         carved(M, "fc", at(a, d, u, o * 0.15), y1 - k, n, (w * 0.5, k / 2.5, o * 0.85))
@@ -517,7 +517,7 @@ def inscribe(M, a, d, u, y, h, text, room=1e9, o=0.02, kind=IRON, back=None):
     if not any(signs):
         return
     h = min(h, room / sum(wide))
-    gap = min(0.55, (room / h - sum(wide)) / len(text)) if room < 1e8 else 0.0  # on a long frieze they stand apart to fill it
+    gap = min(0.95, (room / h - sum(wide)) / len(text)) if room < 1e8 else 0.0  # on a long frieze they stand apart to fill it
     start, pen = np.cumsum([0.0] + [w + gap for w in wide]), sum(wide) + gap * len(text)
     lines = [g + (x, 0) for x, got in zip(start, signs) for g in got]
     n = out(d)
@@ -526,7 +526,7 @@ def inscribe(M, a, d, u, y, h, text, room=1e9, o=0.02, kind=IRON, back=None):
         P = lambda x, v: (*(q := at(a, d, u + (x - pen / 2) * h, off))[:1], y + v * h, q[1])
         for p, q in zip(g, g[1:]):
             t = (q - p) / max(np.hypot(*(q - p)), 1e-6)
-            w = .075 if abs(t[1]) > .5 and t[0] * t[1] <= .02 else .045
+            w = .092 if abs(t[1]) > .5 and t[0] * t[1] <= .02 else .055
             e, f = np.array([-t[1], t[0]]) * w, t * .03
             M.face([P(*v) for v in (p - f - e, q + f - e, q + f + e, p - f + e)], (n[0], 0, n[1]), kind)
 

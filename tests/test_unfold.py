@@ -319,3 +319,63 @@ def test_a_wood_felled_since_an_old_photo_stands_again():
     assert len(got) > 100 and got.shape[1] == 12
     px = c.project(got[:, :3])[0]
     assert (px[:, 0] < 330).all() and got[got[:, 2] > -500, 0].min() > -34
+
+
+def test_trees_by_guesswork_beside_the_lens_and_far_off_at_once():
+    from photocopy import unfold
+    from photocopy.camera import Camera
+    c = Camera(300, 200, 0.0, 1.6, 0.0, 0, 0, 0, 250.0)
+    trees = np.array([[2.5, 0, -3, 9, 2.4], [1, 0, -15, 9, 2], [-8, 0, -40, 12, 3], [10, 0, -90, 12, 3]], np.float32)
+    u = dict(camera=c, free=np.full((200, 300), 1 / 200, np.float32), near=np.zeros((200, 300), np.float32))
+    for old in (False, True):
+        for surveyed in (False, True):
+            assert unfold.gone(u, trees, surveyed, old).shape == (4,)
+    assert unfold.gone(u, trees, False)[1:].all()  # the photo sees two hundred metres
+
+
+def test_from_a_bluff_the_land_below_gives_the_scale(monkeypatch):
+    from types import SimpleNamespace
+
+    from photocopy import solid, unfold
+    from photocopy.camera import Camera
+    # a lens eighty metres up over a plain, a strip of the bluff's own edge at the foot of the frame that the network reads twice too near
+    c = Camera(300, 200, 0.0, 80.0, 0.0, 0, -12, 0, 300.0)
+    height = lambda x, z, what="ground": np.where(np.asarray(z, float) > -20, 70.0, 0.0)
+    w = SimpleNamespace(height=lambda x, z, what="ground": np.atleast_1d(height(x, z)), data={}, grids=[])
+    Y, X = np.mgrid[0:200, 0:300]
+    true = unfold.ground(w, c, np.column_stack([X.ravel() + .5, Y.ravel() + .5])).reshape(200, 300)
+    d = (true * 700 * np.where(true > 1 / 60, 2.2, 1)).astype(np.float32)
+    monkeypatch.setattr(unfold, "nearness", lambda image: d)
+    monkeypatch.setattr(unfold, "measured", lambda *a: True)
+    monkeypatch.setattr(solid, "standing", lambda *a: None)
+    u = unfold.unfold(w, c, np.zeros((200, 300, 3), np.uint8), log=lambda *a: None)
+    far = (true > 1 / 800) & (true < 1 / 150)
+    assert np.quantile(np.abs(u["free"][far] / true[far] - 1), .95) < .1
+
+
+def test_a_bank_of_bushes_that_leans_back_does_not_stand():
+    from photocopy import unfold
+    from photocopy.camera import Camera
+    c = Camera(300, 200, 0.0, 1.6, 0.0, 0, 0, 0, 250.0)
+    Y, X = np.mgrid[0:200, 0:300]
+    down = np.maximum(Y + .5 - 100, 1e-3) / 250
+    slope = down / 1.6 * 1.15  # a hand above the ground, all of it
+    wall = np.full((200, 300), 1 / 9)
+    q, stands = np.zeros((200, 300), np.float32), np.zeros((200, 300), bool)
+    stands[120:190, 10:130] = stands[60:140, 170:280] = True
+    q[120:190, 10:130], q[60:140, 170:280] = slope[120:190, 10:130], wall[60:140, 170:280]
+    stands[30:34, 20:260], q[30:34, 20:260] = True, 1 / 9  # and a rail
+    got = unfold.sprawl(q, c, stands)
+    assert got[135:175, 30:110].min() > .9 and got[60:140, 170:280].max() < .1 and got[30:34].max() < .1
+
+
+def test_a_glint_on_the_bonnet_and_a_patch_of_far_road_are_swept_away():
+    from photocopy import unfold
+    q, alpha = np.full((200, 300), 1 / 13, np.float32), np.zeros((400, 600), np.uint8)
+    hand = np.zeros((200, 300), bool)
+    hand[170:] = True
+    alpha[330:338, 300:316] = 255  # the glint
+    alpha[200:204, 100:220], q[98:104] = 255, 1 / 70  # the road
+    alpha[240:246, 50:400] = 255  # a rail thirteen metres off
+    got = unfold._swept(alpha, hand, q, 250.0)
+    assert not got[325:345].any() and not got[195:210].any() and (got[240:246, 50:400] == 255).all()

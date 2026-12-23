@@ -548,12 +548,12 @@ def _(t):
 
 # -------------------------------------------------------------------------------------------------- boards
 
-@material("wood-clapboard", "Painted clapboard", 1.92, "#cdc9bd", .6, dict(skin="clapboard"))
+@material("wood-clapboard", "Painted clapboard", 2.88, "#cdc9bd", .6, dict(skin="clapboard"))
 def _(t):
     r = t.rng()
     rag = .0005 * t.noise(.09, .008, 1.2, long=2) + .00012 * t.noise(.006, None, .4)
-    # one or two lengths to a course, butted
-    B = Lapped(t, 15, lambda r: np.array([[1.0], [.4, .6], [1.0], [.55, .45]][r.integers(0, 4)]), .0012, None, .0008, .0006, rag, .0012, wander=.0012)
+    # long lengths, butted here and there and painted over
+    B = Lapped(t, 20, lambda r: np.array([[1.0], [.35, .65], [1.0], [1.0]][r.integers(0, 4)]), .0010, None, .0008, .0006, rag, .0012, wander=.0012)
     late, knot, heart = sawn(t, B.who, B.n, t.x, B.v - B.ex / 2, np.full(B.n, B.ex), .0065, 3, (.004, .009), flat=.7)
     fibre = t.noise(.004, None, .5, long=14)
     sag = .0009 * t.noise(.5, .1, 1.5, long=3)
@@ -569,8 +569,8 @@ def _(t):
     hair = np.clip(1 - np.abs(grain - .3) / .06, 0, 1) * step(.3, 1.1, t.noise(.09, .008, .9, long=2.5) + .9 * old - .4)
     hair = np.maximum(hair * .6, checks(t, B.who, B.n, t.x, B.v - B.ex / 2, np.full(B.n, B.ex), 12, .0010, (.02, .16), 0) * step(-1.2, .8, t.noise(.2, .02, 1) + .5 * old))
     q = t.noise(.035, .003, 1.0, long=2.2) + .12 * t.noise(.006, None, .4) + 1.9 * np.clip(1 - B.v / .030, 0, 1) ** .7 + .8 * t.noise(.14, .02, 1, long=2) + .35 * hair + .5 * knot
-    bare = step(3.25, 3.37, q)
-    rim = step(2.93, 3.25, q) * (1 - bare)
+    bare = step(3.75, 3.87, q)
+    rim = step(3.40, 3.75, q) * (1 - bare)
     h = h - .00045 * bare + .00028 * rim * step(.3, 1, rim) - .00020 * hair * (1 - bare)
     wood = lin("#8d8274") * np.exp(-.28 * late + .10 * fibre)[..., None]
     col = mix(col, lin("#7d7567"), .62 * hair)
@@ -590,7 +590,7 @@ def _(t):
     runs = t.noise(.02, .002, .7, long=5, turn=90)
     col = col * (1 - .16 * under * step(-1.5, 1.5, runs) - .055 * step(0, 2, runs + .4 * t.noise(.3, .01, 1)) - .05 * step(.012, 0, B.v))[..., None]
     but = np.clip(1 - (B.lw / 2 - np.abs(B.u)) / .002, 0, 1)
-    h, col = h - .0012 * but, col * (1 - .35 * but)[..., None]
+    h, col = h - .0004 * but, col * (1 - .14 * but)[..., None]
     fly, _ = t.scatter(.035, .0005, .0012, 2)
     col = col * (1 - .25 * step(0, .5, fly))[..., None]
     return h, col * (1 - .45 * shaded(t, h, .005, 1.2))[..., None]

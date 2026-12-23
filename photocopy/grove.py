@@ -286,16 +286,17 @@ def _portraits(G: Grove, keys: list[int], mean: dict[int, np.ndarray], gain: dic
     """Two sides of every specimen, in its kind's colours, on one sheet, and on another which way each part of them faces."""
     import cv2
     A, rows = G.t["atlas"], G.rows
-    h, w = A.shape[0] // (len(G.names) * rows), A.shape[1] // (2 * WAYS)
+    h, w, W = 224, 128, A.shape[1] // (2 * WAYS)  # on the viewer's sheet a kind has as tall a picture as it is common; here all are alike
     cells = [(k, v, q) for k in keys for v in range(rows) for q in (0, ROUND // 4)]
     across = max(2, math.ceil(math.sqrt(len(cells) * h / w)))
     out, where = np.zeros((-(-len(cells) // across) * h, across * w, 4), np.uint8), {}
     ways = np.full((*out.shape[:2], 3), 128, np.uint8)
     ways[..., 2] = 255
     for i, (k, v, q) in enumerate(cells):
-        s, F = k // 2 * rows + v, G.facts[k // 2]
-        y0 = A.shape[0] - (s + 1) * h
-        a, b = (A[y0:y0 + h, x:x + w].astype(np.float32) / 255 for x in (q * w, (q + WAYS) * w))
+        F = G.facts[k // 2]
+        low, tall = np.rint(F[7, 2:4] * A.shape[0]).astype(int)
+        y0 = A.shape[0] - low - (v + 1) * tall
+        a, b = (cv2.resize(A[y0:y0 + tall, x:x + W], (w, h), interpolation=cv2.INTER_AREA if tall > h else cv2.INTER_LINEAR).astype(np.float32) / 255 for x in (q * W, (q + WAYS) * W))
         al = np.maximum(a[..., 3:], .02)
         tone, leaf, occ, bloom = a[..., :1] / al, np.clip(a[..., 1:2] / al, 0, 1), np.clip(a[..., 2:3] / al, 0, 1), np.clip(b[..., 3:] / al, 0, 1)
         lin = (F[1, :3] * tone * (1 - leaf) + mean[k] * tone * 2 * leaf) * (1 - bloom) + F[4, :3] * tone * 2 * bloom
@@ -446,7 +447,7 @@ def add(g: Glb, trees: dict, root: int, eyes: np.ndarray, detail: float) -> dict
             right = np.column_stack([t[:, 0], np.zeros(len(i)), t[:, 1]])
             up = np.column_stack([np.zeros(len(i)), G.h[far[i]] * .525, np.zeros(len(i))])
             tall = (1 + (wide[i] - 1) * .5)[:, None]
-            P.append(_cards(G.pos[far[i]] + [0, 1, 0] * G.h[far[i], None] * .5 * tall, right * (G.r[far[i]] * wide[i] * 1.10)[:, None], up * tall)[0])
+            P.append(_cards(G.pos[far[i]] + [0, 1, 0] * G.h[far[i], None] * .5 * tall, right * (G.r[far[i]] * wide[i] * G.facts[G.slot[far[i]] // G.rows, 4, 3])[:, None], up * tall)[0])
             front = np.cross(right, [0, 1.0, 0])
             n = np.repeat(front[:, None], 4, 1) + np.array([0, .25, 0])
             N.append((n / np.linalg.norm(n, axis=2, keepdims=True)).reshape(-1, 3))

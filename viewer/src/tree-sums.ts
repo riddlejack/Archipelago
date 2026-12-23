@@ -25,8 +25,8 @@ export interface WoodAsk {
   grove: boolean;
 }
 
-/** A species' specimens and their grove, a row after another, and how stout its trunk is. */
-export function treeWood({ sp, pack, wear, twig, bare, grove: groves }: WoodAsk): { w: Float32Array<ArrayBuffer>; girth: number } {
+/** A species' specimens and their grove, a row after another, how stout its trunk is, and how far its boughs reach past its usual radius: as much has to fit into its far pictures. */
+export function treeWood({ sp, pack, wear, twig, bare, grove: groves }: WoodAsk): { w: Float32Array<ArrayBuffer>; girth: number; out: number } {
   const w = new Float32Array(ROWS * TEXELS * 4);
   for (let v = 0; v < VARS; v++) {
     const at = v * TEXELS;
@@ -34,8 +34,14 @@ export function treeWood({ sp, pack, wear, twig, bare, grove: groves }: WoodAsk)
     else { grow(sp, v, w, at); for (let c = 0; c < CARDS; c++) { const k = (at + c * CARD_TEXELS + 1) * 4 + 3; w[k] = twig + SLICE * Math.floor(w[k] / 64); } }
   }
   const girth = Array.from({ length: RINGS }, (_, k) => w[(TRUNK_AT + k * RING_TEXELS) * 4 + 3]).sort((a, b) => a - b)[RINGS >> 1];
+  const past: number[] = [], long = Math.cbrt(sp.h / sp.r);
+  for (let v = 0; v < VARS; v++) for (let c = 0; c < sp.cards; c++) {
+    const k = (v * TEXELS + c * CARD_TEXELS) * 4;
+    past.push(Math.hypot(w[k], w[k + 2]) + 0.7 * long * Math.hypot(w[k + 8], w[k + 9], w[k + 10]));
+  }
+  const out = past.length ? Math.min(1.7, Math.max(1.05, past.sort((a, b) => a - b)[Math.floor(past.length * 0.997)])) : 0;
   if (groves) grove(sp, [0, 1, 2].map((v) => v * TEXELS), w, VARS * TEXELS);
-  return { w, girth };
+  return { w, girth, out };
 }
 
 /**
