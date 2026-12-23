@@ -25,22 +25,74 @@ void main(){
   o = vec4(col, 1);
 }`;
 
+/** The same Earth as a photocopier would give it: black toner on white paper, rich at the edges and starved in the middle of the solids. In color where
+ *  people have made places better (`spots`: which way they lie, and how far the color has run), and under the lamp while it passes (`lamp`: where, how wide). */
+const COPY = `#version 300 es
+precision highp float;
+uniform vec2 size, off, lamp; uniform float R, dpr; uniform vec4 at; uniform float lon; uniform float flat_;
+uniform vec4 spots[24]; uniform int many;
+uniform sampler2D day; out vec4 o;
+const float PI = 3.14159265; const vec3 PAPER = vec3(0.957, 0.957, 0.949), INK = vec3(0.075);
+float hash(vec2 p){ vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
+vec3 face(vec2 uv, float lod){ return textureLod(day, uv, lod).rgb; }
+void main(){
+  vec2 f = gl_FragCoord.xy / dpr, q = (gl_FragCoord.xy - size * 0.5 - off) / R; float d = dot(q, q);
+  float grit = hash(floor(f * 1.25)), dirt = step(0.99982, hash(floor(f * 0.8) + 7.0));
+  if (d > 1.0) { o = vec4(mix(PAPER, INK, max(dirt * 0.8, step(0.985, grit) * exp(-(sqrt(d) - 1.0) * R / dpr * 0.22) * 0.8)), 1); return; }
+  vec3 n = vec3(q, sqrt(1.0 - d));
+  float s = clamp(n.y * at.y + n.z * at.x, -1.0, 1.0), c = n.z * at.y - n.y * at.x, lo = lon + atan(n.x, c), k = sqrt(1.0 - s * s);
+  vec2 uv = vec2(lo / (2.0 * PI) + 0.5, 0.5 - asin(s) / PI);
+  float px = 4096.0 / (2.0 * PI * R), lod = log2(max(px / max(n.z, 0.12), 1.0));
+  vec3 a = face(uv, lod);
+  float l = dot(a, vec3(0.30, 0.59, 0.11)), wide = dot(face(uv, lod + 4.0), vec3(0.30, 0.59, 0.11));
+  float sea = smoothstep(0.012, 0.05, a.b - a.r) * smoothstep(0.30, 0.16, l);
+  // what is darker than what lies round it takes more toner, which draws the coasts and the mountains
+  float ink = mix(0.74 - 1.28 * pow(l, 0.75), 0.80, sea) + clamp((wide - l) * 3.4, -0.35, 0.42);
+  ink -= sea * 0.20 * noise(f * 0.011 + vec2(lo, s) * 2.0);
+  // a lamp of its own, from up on the left; the rim falls away into the dark
+  float light = dot(n, normalize(vec3(-0.45, 0.55, 0.72)));
+  ink += mix(0.0, 0.52 * smoothstep(0.42, -0.45, light) - 0.16 * smoothstep(0.5, 1.0, light), flat_);
+  ink = mix(ink, 1.0, flat_ * smoothstep(0.30, 0.0, n.z) * 0.5);
+  mat2 turn = mat2(0.7071, -0.7071, 0.7071, 0.7071);
+  vec2 g = turn * f / 2.7, w = fract(g) - 0.5;
+  float dot_ = 0.5 + 0.25 * (cos(6.2832 * w.x) + cos(6.2832 * w.y));
+  float cut = mix(1.0 - dot_, grit, 0.42), soft = 0.16;
+  float t = smoothstep(cut - soft, cut + soft, clamp(ink, 0.03, 0.985));
+  vec3 col = mix(PAPER, INK, t);
+  // color
+  vec3 real = pow(a, vec3(0.70)) * vec3(1.05, 1.0, 0.96) * mix(1.0, 0.62 + 0.5 * smoothstep(-0.3, 0.9, light), flat_);
+  vec3 way = vec3(k * cos(lo), k * sin(lo), s);
+  float in_ = 0.0;
+  for (int i = 0; i < many; i++) { float r = acos(clamp(dot(way, spots[i].xyz), -1.0, 1.0)) / max(spots[i].w, 1e-5); in_ = max(in_, 1.0 - r + (noise(way.xy * 70.0 + way.z * 40.0) - 0.5) * 0.7 + (grit - 0.5) * 0.25); }
+  col = mix(col, real, smoothstep(0.0, 0.06, in_));
+  float under = lamp.y > 0.0 ? exp(-pow((gl_FragCoord.x - lamp.x) / lamp.y, 2.0)) : 0.0;
+  col = mix(col, real * 1.12, smoothstep(0.10, 0.55, under));
+  o = vec4(col, 1);
+}`;
+
 export class Globe {
   readonly cv = document.createElement('canvas');
   private readonly gl = this.cv.getContext('webgl2', { antialias: false, preserveDrawingBuffer: true });
   private readonly u: Record<string, WebGLUniformLocation | null> = {};
   private have = 0;
 
-  constructor(changed: () => void) {
+  /** which way they lie, in the Earth's own axes, and how many radians the color has run */
+  spots: [number, number, number, number][] = [];
+  /** where the lamp is, pixels from the left, and how wide it shines; none at 0 */
+  lamp: [number, number] = [0, 0];
+
+  constructor(changed: () => void, private readonly copy = false) {
     const gl = this.gl;
     if (!gl) return;
     const p = gl.createProgram()!;
-    for (const [t, s] of [[gl.VERTEX_SHADER, VERT], [gl.FRAGMENT_SHADER, FRAG]] as const) { const x = gl.createShader(t)!; gl.shaderSource(x, s); gl.compileShader(x); gl.attachShader(p, x); }
+    for (const [t, s] of [[gl.VERTEX_SHADER, VERT], [gl.FRAGMENT_SHADER, copy ? COPY : FRAG]] as const) { const x = gl.createShader(t)!; gl.shaderSource(x, s); gl.compileShader(x); gl.attachShader(p, x); }
     gl.linkProgram(p);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) { console.warn(gl.getProgramInfoLog(p)); return; }
     gl.useProgram(p);
-    for (const k of ['size', 'off', 'R', 'at', 'lon', 'sun', 'flat_', 'day', 'night']) this.u[k] = gl.getUniformLocation(p, k);
-    ['day', 'night'].forEach((k, i) => {
+    for (const k of ['size', 'off', 'R', 'at', 'lon', 'sun', 'flat_', 'day', 'night', 'dpr', 'lamp', 'spots', 'many']) this.u[k] = gl.getUniformLocation(p, k);
+    if (copy) this.have++;
+    (copy ? ['day'] : ['day', 'night']).forEach((k, i) => {
       gl.uniform1i(this.u[k], i);
       void fetch(`./atlas/${k}.webp`).then((r) => r.blob()).then((b) => createImageBitmap(b)).then((im) => {
         gl.activeTexture(gl.TEXTURE0 + i);
@@ -77,6 +129,13 @@ export class Globe {
     gl.uniform1f(this.u.lon, lon);
     gl.uniform3f(this.u.sun, ...sun);
     gl.uniform1f(this.u.flat_, far);
+    if (this.copy) {
+      gl.uniform1f(this.u.dpr, this.cv.width / innerWidth);
+      gl.uniform2f(this.u.lamp, ...this.lamp);
+      const l = this.spots.slice(0, 24);
+      gl.uniform1i(this.u.many, l.length);
+      if (l.length) gl.uniform4fv(this.u.spots, l.flat());
+    }
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 }

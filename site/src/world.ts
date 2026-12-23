@@ -8,10 +8,10 @@ import { calm } from './dom';
 
 const FOV = 30, D = Math.PI / 180;
 
-/** Over the middle, north up, with the window's shorter side so many metres of ground across. */
-export function overhead(app: App, metres: number): void {
-  const w = innerWidth, h = innerHeight, high = (metres * h) / Math.min(w, h) / 2 / Math.tan((FOV / 2) * D);
-  app.show!.rig.set({ position: [0, app.terrain.height(0, 0) + high, 0], yaw: 0, pitch: -90, roll: 0, vfov: FOV }, 'stand');
+/** Over the spot, north up, with the window's shorter side so many metres of ground across. */
+export function overhead(app: App, metres: number, at: { lat: number; lon: number }): void {
+  const w = innerWidth, h = innerHeight, { x, z } = where(app, at.lat, at.lon), high = (metres * h) / Math.min(w, h) / 2 / Math.tan((FOV / 2) * D);
+  app.show!.rig.set({ position: [x, app.terrain.height(x, z) + high, z], yaw: 0, pitch: -90, roll: 0, vfov: FOV }, 'stand');
 }
 
 /** What a link says after its #: a view, and the hour. */
@@ -22,8 +22,8 @@ export function told(hash: string): { pose: Pose; ms: number | null } | null {
 }
 
 /** Down out of the air to where one stands. */
-export async function land(app: App, hash: string, work: Improved | null): Promise<void> {
-  const show = app.show!, link = told(hash), touch = matchMedia('(pointer: coarse)').matches;
+export async function land(app: App, hash: string, work: Improved | null, photo: { pose: Pose; ms: number | null } | null = null): Promise<void> {
+  const show = app.show!, link = photo ?? told(hash), touch = matchMedia('(pointer: coarse)').matches;
   show.ui.show(true);
   if (link) {
     if (link.ms) show.time(link.ms);
@@ -44,7 +44,8 @@ export async function land(app: App, hash: string, work: Improved | null): Promi
   setTimeout(() => show.ui.tip(null), 8000);
 }
 
-function where(app: App, lat: number, lon: number): { x: number; z: number } {
+/** A spot of the Earth in the world's own meters. */
+export function where(app: App, lat: number, lon: number): { x: number; z: number } {
   // the other way about, by nearing it: good to a millimetre in three steps
   let x = 0, z = 0;
   for (let i = 0; i < 6; i++) { const s = spot(app.doc.anchor, x, z); z -= (lat - s.lat) * 111132; x += (lon - s.lon) * 111320 * Math.cos(lat * D); }

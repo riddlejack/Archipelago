@@ -31,7 +31,8 @@ const PAINTS: Record<string, number[]> = {
 const LIVERY: Record<string, number> = {
   white: 0xeceded, black: 0x111317, grey: 0x5a5e63, silver: 0xa9adb0, blue: 0x27497d, red: 0xa5201c, green: 0x2f6b45, brown: 0x4e3a2c, beige: 0xcdbf9f, yellow: 0xf0ab12, orange: 0xdd6a1c, cream: 0xe5dcc3, pink: 0xd9437a, gold: 0xb99a4a, turquoise: 0x2a9d9a, purple: 0x4b2a55, lightblue: 0x7db2d6, indigo: 0x17203a, maroon: 0x5c1a22, lime: 0x8fbf2f,
 };
-const colour = (n: string): number => LIVERY[n] ?? (n.startsWith('#') ? parseInt(n.slice(1), 16) : 0x8d9296);
+/** What one of its words means; or a number of six digits after a #. */
+export const hex = (n: string): number => LIVERY[n] ?? (n.startsWith('#') ? parseInt(n.slice(1), 16) : 0x8d9296);
 
 export interface Look { design: string; /** which of its wheels */ wheel: number; /** the second colour of a livery, or -1 */ second: number }
 
@@ -54,7 +55,7 @@ const livery = (own: Livery[], seed: number): Livery => own[Number(draw(own.map(
 /** What colour one of that kind is there: the trade's own, white for what works for its living, or what people buy. */
 export function colourOf(doc: WorldDoc, kind: CarKind, seed: number): number {
   const r = dice(seed, 0x2c1b3c6d), t = T(doc), own = t.livery?.[kind];
-  if (own?.length) return colour(livery(own, seed)[1]);
+  if (own?.length) return hex(livery(own, seed)[1]);
   if (['van', 'box_truck', 'truck', 'minibus'].includes(kind) && r() < 0.7) return PAINTS.white[Math.floor(r() * 4)];
   const shades = PAINTS[draw(Object.entries(t.colours ?? COLOURS), r())] ?? PAINTS.grey;
   return shades[Math.floor(r() * shades.length)];
@@ -113,7 +114,7 @@ export class Choice {
     if (!k) {
       const r = dice(seed, 0x2f0b4c47), design = draw(this.designs(kind), r()), own = T(this.doc).livery?.[kind];
       const which = own?.length ? livery(own, seed) : null;
-      this.seen.set(seed, (k = { design, wheel: Math.floor(r() * 64), second: which?.[2] ? colour(which[2]) : -1 }));
+      this.seen.set(seed, (k = { design, wheel: Math.floor(r() * 64), second: which?.[2] ? hex(which[2]) : -1 }));
       if (this.seen.size > 4000) this.seen.clear();
     }
     return k;

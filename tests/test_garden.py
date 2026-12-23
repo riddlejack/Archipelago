@@ -100,3 +100,26 @@ def test_where_the_map_has_no_garden_nothing_is_planted():
 def test_a_garden_is_the_same_every_time():
     a, b = (garden.plant(_place({"land_use": [BED]}))["stand"] for _ in range(2))
     assert np.array_equal(a, b)
+
+
+def test_the_hedge_beside_a_walled_bed_stands_on_its_wall_in_one_piece():
+    bed = shapely.box(10, 10, 30, 14)
+    w = _place({"infrastructure": [_hedge([(9, 9.6), (17, 9.6)]), _hedge([(20, 9.4), (31, 9.4)]), _hedge([(-30, -20), (-10, -20)])]})
+    w.data["walled"] = [bed]
+    runs = garden._on_the_wall(garden._mapped(w)[0], w.data["walled"])
+    inside = [a for a, _ in runs if bed.contains(a)]
+    assert len(inside) == 1 and inside[0].length > 17  # the gap is closed, and none is left in the gutter
+    assert sum(a.length for a, _ in runs if not bed.intersects(a)) == pytest.approx(20)
+    p = garden.plant(w)
+    hedge = [i for i, q in enumerate(p["kinds"]) if q["form"] == "hedge"]
+    at, other = (p["stand"][np.isin(p["stand"][:, 0], hedge) == v][:, 1:3] for v in (True, False))
+    near = at[at[:, 1] > 0]
+    assert len(near) and shapely.contains_xy(bed, near).all()
+    assert np.hypot(*(other[:, None] - near[None]).transpose(2, 0, 1)).min() > .25
+
+
+def test_a_clipped_hedge_a_laser_saw_too_low_is_still_a_hedge():
+    w = _place({"infrastructure": [_hedge([(-20, 5), (20, 5)])], "building": [HOUSE]})
+    n = w.grids[0].n
+    w.data["scans"] = [SimpleNamespace(roof=np.zeros((n, n)), ground=np.zeros((n, n)), surface=np.full((n, n), .4))]
+    assert garden.plant(w)["stand"][:, 3].mean() > .5

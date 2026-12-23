@@ -46,6 +46,7 @@ LISTS = ("worlds/index.json", "atlas.json", "earth/index.json")
 FILES = "files"  # beside worlds/: what several worlds have in common
 LENT = re.compile(r"(tree|build|stone|brush|ground|bark|tuft|masonry|loose|growth)[-_][\w.-]+\.(webp|gzb)")  # names of the library's own (library.py): its materials and plants
 REACH = 4096  # metres round a world's middle within which touches are laid over it (earth.laid)
+HOLDS = 450  # metres from a world's middle to where a place may lie and still be shown in it: its streets and houses go 512 m out
 EYE = 1.65
 PICTURE, SAMPLES = (1200, 630), 12  # what a chat or a feed shows of a link
 SPARE = 3_000_000_000  # bytes that have to be free before a world is begun: what one takes while it is being built
@@ -106,6 +107,17 @@ def asked(names: list[str], every: dict[str, dict], known: dict[str, dict], all_
             raise Cannot("a place is named by its id, such as n35w006/chefchaouen, or by its cell, such as n35w006")
     spot = [every.get(i) or known[i] for i in some]
     return [i for i, q in every.items() if i in some or any(earth.apart(q["at"], o["at"]) < REACH + o["within"] for o in spot)]
+
+
+def homes(every: dict[str, dict]) -> dict[str, str]:
+    """Which world shows each place: its own, but where a town has places marked `"world": true` close by, the nearest of those. A town's landmarks
+    are then small files that anybody can put right, and not forty worlds that are nearly the same."""
+    whole = {i: q for i, q in every.items() if q.get("world")}
+    out = {}
+    for i, q in every.items():
+        d, best = min(((earth.apart(q["at"], o["at"]), j) for j, o in whole.items()), default=(math.inf, i))
+        out[i] = best if i not in whole and d < HOLDS else i
+    return out
 
 
 # ------------------------------------------------------------------------------------------------ the lists
@@ -284,10 +296,13 @@ def publish(names: list[str], out: Path, home: Path | None = None, all_: bool = 
     home, began = home or earth.HOME, time.monotonic()
     every, L = places(home), listed(_read(out / LISTS[0]), str(out / LISTS[0]))
     known, made_by, lost = {q["id"]: q for q in L}, code(), gone(L, home)
-    todo = {i: key(every[i], home, made_by) for i in asked(names, every, known, all_)}
+    shown = homes(every)
+    todo = {i: key(every[i], home, made_by) for i in dict.fromkeys(shown[i] for i in asked(names, every, known, all_))}
     have = {i for i, k in todo.items() if i in known and known[i]["key"] == k and (out / known[i]["path"] / "world.json").is_file()}
     for i in sorted(lost):
         say(f"{i}: its place is gone, so its world goes too")
+    for i in sorted(i for i in known if shown.get(i, i) != i):
+        say(f"{i}: seen in {shown[i]} from now on")
     for i in todo:
         say(f"{i}: " + ("as it was" if i in have else "to be built" + (", because its words or Photocopy have changed" if i in known and i not in have else "")))
     if dry:
@@ -332,13 +347,17 @@ def publish(names: list[str], out: Path, home: Path | None = None, all_: bool = 
         known.pop(i)
     with ThreadPoolExecutor(max(1, jobs)) as ex:
         list(ex.map(one, [i for i in todo if i not in have]))
+    for i in [i for i in known if shown.get(i, i) != i and shown[i] in known]:  # only now that there is the other to go to
+        shutil.rmtree(out / "worlds" / i, ignore_errors=True)
+        known.pop(i)
     if review:
         pairs(review, out, every, home)
     for i, q in known.items():
         if n := len(list((out / "earth" / i).glob("after-*.jpg"))):
             q["pairs"] = n
         if i in every:  # words that change nothing in how it is built
-            q.update(name=every[i]["name"], within=every[i]["within"])
+            far = [earth.apart(every[i]["at"], every[j]["at"]) + 40 for j, k in shown.items() if k == i and j != i]
+            q.update(name=every[i]["name"], within=round(max([every[i]["within"], *far])))
     keep()
     _write(out / LISTS[2], lines(earth.index(home)))
     return wrong

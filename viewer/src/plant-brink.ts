@@ -79,6 +79,7 @@ function mat(tufts: number, blades: number, roots: number, along: number, broad:
 
 function skin(S: Shared, sheet: TuftSheet): THREE.MeshStandardNodeMaterial {
   const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide }), { ground, sky } = S;
+  m.userData.snow = 'twigs';
   const vCol = varyingProperty('vec4', 'vMatCol') as N, vNor = varyingProperty('vec3', 'vMatNor') as N, vAO = varyingProperty('float', 'vMatAO') as N;
   const vUV = varyingProperty('vec4', 'vMatUV') as N, vDry = varyingProperty('vec4', 'vMatDry') as N;
   m.positionNode = Fn(() => {

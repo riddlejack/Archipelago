@@ -21,6 +21,8 @@ export class Plant {
   clings = false;
   /** how tall it was grown to be, metres; 0 if it is the same at any height */
   meant = 0;
+  /** and the height at which its leaves are as large as its kind has them */
+  leafed = 1e3;
   private groups: { rank: number; idx: number[] }[] = [];
   private cur!: { rank: number; idx: number[] };
   private at = new V();
@@ -179,7 +181,7 @@ export class Herbarium {
 
   /** radius: how far it spreads, in its own heights; tall: the height it was grown for, metres, or 0 for any */
   add(p: Plant, radius: number, tall = 0): number {
-    p.meant = tall;
+    p.meant = Math.min(tall, p.leafed);
     const { corners, ranks } = p.quads(), whole = Math.ceil(ranks.length / PIECES) * PIECES, d = new Float32Array(whole * 48);
     d.set(corners);
     this.parts.push(d);

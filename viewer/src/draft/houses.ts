@@ -68,7 +68,7 @@ function plain(p: ArrayLike<number>, tol: number): number[] {
   return q;
 }
 
-interface Lot { rings: number[][]; x: number; z: number; area: number; around: number; s: Shape; seed: number; far: 0 | 1 | 2; use: string; /** a roof on posts */ open: boolean; /** height the map tells, floors it tells */ told: number; floors: number; from: number; rise: number; roof: RoofShape | null; part: boolean; who: number; group: string }
+interface Lot { rings: number[][]; x: number; z: number; area: number; around: number; s: Shape; seed: number; far: 0 | 1 | 2; use: string; /** a roof on posts */ open: boolean; /** height the map tells, floors it tells */ told: number; floors: number; from: number; rise: number; roof: RoofShape | null; part: boolean; who: number; group: string; /** one of the steps in which a house goes down a hillside: a floor or two high */ step?: boolean }
 
 /** Which building stands on each square of the plan, counted from 1. */
 class Floorplan {
@@ -128,7 +128,7 @@ function lots(plot: Plot): Lot[] {
   const make = (s: Shape, whole: Shape, part: boolean): Lot | null => {
     if (s.kind !== 3 || s.props.is_underground === true || !s.p.length) return null;
     const p0 = s.p[0], ax = p0[0], az = p0[1];
-    if (Math.hypot(ax, az) > plot.reach + 200) return null;
+    if (Math.hypot(ax, az) > plot.reach + 200 && !s.props['@far']) return null;
     const away = Math.hypot(ax, az), tol = away < NEAR ? 0.14 : 0.45, rings = [plain(p0, tol)];
     if (rings[0].length < 6) return null;
     let area = turn(rings[0]), cx = 0, cz = 0;
@@ -139,7 +139,7 @@ function lots(plot: Plot): Lot[] {
     cx = ax + cx / (3 * area); cz = az + cz / (3 * area);
     if (area > 0) flip(o);
     area = Math.abs(area) / 2;
-    if (Math.hypot(cx, cz) > plot.reach) return null;
+    if (Math.hypot(cx, cz) > plot.reach && !s.props['@far']) return null;
     for (const h of s.p.slice(1)) { const q = plain(h, tol), a = q.length < 6 ? 0 : turn(q) / 2; if (Math.abs(a) < (away < NEAR ? 9 : 60)) continue; if (a < 0) flip(q); rings.push(q); area -= Math.abs(a); }
     const far = Math.hypot(cx, cz), pr = s.props, told = n0(pr.height), from = n0(pr.min_height) || n0(pr.min_floor) * 3.1;
     let round = 0;
@@ -172,6 +172,63 @@ function lots(plot: Plot): Lot[] {
   }
   // the count of a house is two bytes in the files: the nearest have it
   if (out.length > 65000) { out.sort((a, b) => a.x * a.x + a.z * a.z - b.x * b.x - b.z * b.z); out.length = 65000; }
+  return out;
+}
+/** What of an outline lies between two lines: `from` to `to` metres along (ux, uz). */
+function slab(p: number[], ux: number, uz: number, from: number, to: number): number[] {
+  for (const [s, lim] of [[1, from], [-1, -to]]) {
+    const q: number[] = [], f = (i: number): number => s * (p[i] * ux + p[i + 1] * uz) - lim;
+    for (let i = 0, n = p.length; i < n; i += 2) {
+      const j = (i + 2) % n, a = f(i), b = f(j);
+      if (a >= 0) q.push(p[i], p[i + 1]);
+      if (a >= 0 !== b >= 0) { const t = a / (a - b); q.push(p[i] + (p[j] - p[i]) * t, p[i + 1] + (p[j + 1] - p[i + 1]) * t); }
+    }
+    p = q;
+    if (p.length < 6) return [];
+  }
+  return p;
+}
+/** Floors of one step of a hillside house: one where they build low, more where houses are towers. */
+function high(plot: Plot): number {
+  const f = plot.kit.houses.filter((k) => k.use === 'house' && k.where !== 'country' && k.where !== 'edge').map((k) => k.floors).sort((a, b) => a - b);
+  return Math.max(1, (f[f.length >> 1] ?? 2) - 1);
+}
+/** On a hillside nobody builds one block from the lowest corner to a roof as high as the highest: the house goes down it in steps, each a floor
+ *  or two on its own ground, and what the map draws as one long outline there is several houses side by side. */
+function terraces(all: Lot[], plot: Plot): Lot[] {
+  const flat = plot.kit.houses.filter((k) => k.roof === 'flat').length > 0.4 * plot.kit.houses.length, out: Lot[] = [], tall = high(plot);
+  for (const l of all) {
+    const o = l.rings[0];
+    if (l.far > 1 || l.part || l.open || l.from > 1 || l.area < 34 || l.use === 'church' || l.use === 'civic' || l.use === 'mosque' || l.area > 2500) { out.push(l); continue; }
+    // how the ground falls under it, by all its corners and the middles of its walls
+    let lo = Infinity, hi = -Infinity, xx = 0, xz = 0, zz = 0, xy = 0, zy = 0, mean = 0;
+    const at: [number, number, number][] = [];
+    for (let i = 0; i < o.length; i += 2) { const j = (i + 2) % o.length; for (const [x, z] of [[o[i], o[i + 1]], [(o[i] + o[j]) / 2, (o[i + 1] + o[j + 1]) / 2]]) { const y = plot.ground(x, z); lo = Math.min(lo, y); hi = Math.max(hi, y); mean += y; at.push([x - l.x, z - l.z, y]); } }
+    const fall = hi - lo;
+    if (fall < Math.max(flat ? 3.2 : 5.6, 3.2 * tall)) { out.push(l); continue; }
+    mean /= at.length;
+    for (const [x, z, y] of at) { xx += x * x; xz += x * z; zz += z * z; xy += x * (y - mean); zy += z * (y - mean); }
+    const det = xx * zz - xz * xz || 1, gx = (xy * zz - zy * xz) / det, gz = (zy * xx - xy * xz) / det, G = Math.hypot(gx, gz);
+    if (G < 0.12) { out.push(l); continue; }
+    // the steps run with the wall that lies most nearly along the slope
+    let ux = gx / G, uz = gz / G, best = 0.8;
+    for (let i = 0; i < o.length; i += 2) { const j = (i + 2) % o.length, dx = o[j] - o[i], dz = o[j + 1] - o[i + 1], L = Math.hypot(dx, dz); if (L > 3) for (const [a, b] of [[dx / L, dz / L], [-dx / L, -dz / L], [-dz / L, dx / L], [dz / L, -dx / L]]) { const c = (a * gx + b * gz) / G; if (c > best) { best = c; ux = a; uz = b; } } }
+    const reach = (ax: number, az: number): [number, number] => { let a = Infinity, b = -Infinity; for (let i = 0; i < o.length; i += 2) { const v = o[i] * ax + o[i + 1] * az; a = Math.min(a, v); b = Math.max(b, v); } return [a, b]; };
+    const [a0, a1] = reach(ux, uz), [b0, b1] = reach(-uz, ux), n = Math.max(2, Math.min(9, Math.round(fall / (3 * tall)), Math.floor((a1 - a0) / 3.2))), m = b1 - b0 > 13 ? Math.round((b1 - b0) / 8) : 1, got: Lot[] = [];
+    if (a1 - a0 < 6.4) { out.push(l); continue; }
+    for (let j = 0; j < m; j++) {
+      const jog = m > 1 ? (dice(l.group, 'jog', j) - 0.5) * 0.7 * ((a1 - a0) / n) : 0; // neighbours' steps do not line up
+      for (let i = 0; i < n; i++) {
+        const cut = (k: number): number => (k <= 0 ? a0 - 1 : k >= n ? a1 + 1 : a0 + ((a1 - a0) * k) / n + jog), strip = slab(slab(o, ux, uz, cut(i), cut(i + 1)), -uz, ux, j ? b0 + ((b1 - b0) * j) / m : b0 - 1, j < m - 1 ? b0 + ((b1 - b0) * (j + 1)) / m : b1 + 1);
+        const r = strip.length < 6 ? strip : plain(strip, 0.14), area = r.length < 6 ? 0 : Math.abs(turn(r)) / 2;
+        if (area < 5) continue;
+        let x = 0, z = 0, around = 0;
+        for (let k = 0; k < r.length; k += 2) { const q = (k + 2) % r.length; x += r[k]; z += r[k + 1]; around += Math.hypot(r[q] - r[k], r[q + 1] - r[k + 1]); }
+        got.push({ ...l, rings: [r], x: x / (r.length / 2), z: z / (r.length / 2), area, around, seed: Math.floor(dice(l.group, i, j) * 4294967296) | 0, told: 0, floors: 0, rise: 0, group: `${l.group}/${i}/${j}`, step: true });
+      }
+    }
+    out.push(...(got.length > 1 ? got : [l]));
+  }
   return out;
 }
 function flip(p: number[]): void { const q = Float64Array.from(p); back(q); for (let i = 0; i < p.length; i++) p[i] = q[i]; }
@@ -212,16 +269,23 @@ function chooser(plot: Plot) {
   const K = plot.kit.houses.filter((k) => k.facts.length > 60), fam = K.map((k) => dice(k.family) * 4294967296 | 0), wall = K.map((k) => bodyOf(k)), any = new Set(K.map((k) => k.use));
   const at = K.map((k) => PLACES.indexOf(k.where)), many = new Map<string, number>(), size = K.map((k) => Math.log(Math.max(k.area, 4)));
   // how common a house is there, and how common its family: a few new blocks do not make an old town a new one
-  for (const k of K) if (!many.has(`${k.family}/${k.use}/${k.where}`)) { many.set(`${k.family}/${k.use}/${k.where}`, k.share); const q = `${k.family}/${k.where}`; many.set(q, (many.get(q) ?? 0) + k.share); }
-  const like = K.map((k) => -0.3 * Math.log(k.share + 0.004) - 0.45 * Math.log(many.get(`${k.family}/${k.where}`)! + 0.004));
+  // (and what is common among the houses of two floors says nothing of the tall ones: each has a count of its own)
+  const TALL = 12, kin = (k: KitHouse, i: number): string => `${k.family}/${k.where}/${wall[i] > TALL}`, sort = (k: KitHouse, i: number): string => `${k.where}/${wall[i] > TALL}`;
+  K.forEach((k, i) => { for (const w of [kin(k, i), sort(k, i)]) many.set(w, (many.get(w) ?? 0) + k.share); });
+  // how high people go on building in each manner: bare brick and mud end after a few floors, and what is taller is something else
+  const most = new Map<string, number>();
+  K.forEach((k, i) => most.set(k.family, Math.max(most.get(k.family) ?? 0, wall[i])));
+  const [ex, ez] = plot.frame.corner, like = K.map((k, i) => { const all = many.get(sort(k, i))!; return -0.3 * Math.log(k.share / all + 0.004) - 0.45 * Math.log(many.get(kin(k, i))! / all + 0.004); });
   return (l: Lot, c: Company, flat: boolean, party: number): KitHouse => {
-    const la = Math.log(l.area), block = (Math.floor(l.x / 70) * 7919 + Math.floor(l.z / 70)) | 0, h = l.told || (l.floors ? l.floors * 3.2 : 0), guess = h || c.high, sure = h ? 1 : 0.35 * c.sure;
-    const want = l.use === 'office' ? (h > 27 ? 'tower' : 'flats') : l.use === 'mosque' ? 'church' : l.use === 'temple' ? (EAST.test(plot.kit.cc) ? 'house' : 'church') : l.use, pitched = l.roof ? l.roof !== 'flat' : l.use === 'temple';
+    const la = Math.log(l.area), block = (Math.floor((l.x - ex) / 70) * 7919 + Math.floor((l.z - ez) / 70)) | 0, h = l.told || (l.floors ? l.floors * 3.2 : 0), guess = h || c.high, sure = h ? 1 : 0.35 * c.sure;
+    const want = l.use === 'office' ? (h > 34 ? 'tower' : 'flats') : l.use === 'mosque' ? 'church' : l.use === 'temple' ? (EAST.test(plot.kit.cc) ? 'house' : 'church') : l.use, pitched = l.roof ? l.roof !== 'flat' : l.use === 'temple';
     let best = Infinity, who = 0;
     for (let i = 0; i < K.length; i++) {
       const k = K[i], u = k.use;
       let s = like[i] + 1.1 * Math.min(2.6, Math.abs(la - size[i])) + 0.75 * Math.abs(at[i] - c.where);
       if (guess) s += (0.7 * sure * Math.min(14, Math.abs(guess - wall[i]))) / Math.max(2.2, guess * 0.16);
+      if (guess > 1.6 * most.get(k.family)! + 2.5) s += 3 * sure;
+      if (u === 'tower' && guess < 34 && l.area < 6000) s += 4; // (a block of eight floors in an old street is an old one)
       if (want && any.has(want)) { if (u !== want) s += want === 'church' || want === 'shed' || want === 'civic' ? 6 : u === 'church' || u === 'civic' || u === 'shed' ? 6 : 1; }
       else if (u === 'church' || u === 'civic') s += 9; else if (u === 'shed') s += l.area > 1500 || (l.area < 26 && c.where > 1) ? 0.6 : 3; else if (u === 'tower') s += (h || guess) > 30 ? 0 : 8;
       if (want === 'house' && u === 'flats' && l.area < 260) s += 1.5;
@@ -250,8 +314,10 @@ interface Line { ax: number; az: number; bx: number; bz: number; half: number }
 /** Roads that a house can front on, by where they run. */
 function roads(plot: Plot): Cells<Line> {
   const cells = new Cells<Line>(32), WIDE: Record<string, number> = { motorway: 15, trunk: 13, primary: 12, secondary: 10.5, tertiary: 9, residential: 8, living_street: 6, unclassified: 6, pedestrian: 6, unknown: 5 };
+  // in an old town the doors are on alleys that are too narrow for the map to call them streets
+  if (plot.living === 'city') Object.assign(WIDE, { footway: 2.6, steps: 2.4, path: 2.2, service: 4 });
   for (const s of plot.map.segment ?? []) {
-    if (s.kind !== 2 || (s.props.subtype && s.props.subtype !== 'road')) continue;
+    if (s.kind !== 2 || (s.props.subtype && s.props.subtype !== 'road') || /sidewalk|crosswalk|parking|driveway/.test(String(s.props.subclass ?? ''))) continue;
     const c = roadClass(s), w = plot.kit.sections[c]?.w ?? WIDE[c];
     if (!WIDE[c]) continue;
     for (const p of s.p) for (let i = 0; i + 3 < p.length; i += 2) {
@@ -265,9 +331,9 @@ function roads(plot: Plot): Cells<Line> {
 }
 
 export async function houses(plot: Plot): Promise<Part> {
-  const all = lots(plot), kit = plot.kit;
+  const all = terraces(lots(plot), plot), kit = plot.kit;
   if (!all.length || !kit.houses.length) return { files: {}, doc: {} };
-  const round = company(all), choose = chooser(plot);
+  const round = company(all), choose = chooser(plot), steps = high(plot);
   // ---- who stands against whom
   const fine = new Floorplan(NEAR + 60, 0.5), coarse = new Floorplan(plot.reach + 100, 1.25), groups = new Map<string, number>(), tops: number[] = [0];
   // where most of what is holy is a temple, what the map calls no more than religious is one too
@@ -285,7 +351,7 @@ export async function houses(plot: Plot): Promise<Part> {
     const edges: Edge[] = [], G = l.far < 2 ? fine : coarse, out = l.far < 2 ? 0.75 : 1.5;
     let party = 0;
     for (const r of l.rings) for (let i = 0, n = r.length; i < n; i += 2) {
-      const j = (i + 2) % n, x = r[i], z = r[i + 1], dx = r[j] - x, dz = r[j + 1] - z, L = Math.hypot(dx, dz) || 1e-6, e: Edge = { x, z, dx: dx / L, dz: dz / L, L, face: l.far < 2 ? BACK : SIDE, beside: -1e9, ga: 0, gb: 0, room: 9, shops: 0, shop: 0 };
+      const j = (i + 2) % n, x = r[i], z = r[i + 1], dx = r[j] - x, dz = r[j + 1] - z, L = Math.hypot(dx, dz) || 1e-6, e: Edge = { x, z, dx: dx / L, dz: dz / L, L, face: l.far < 2 ? BACK : SIDE, beside: -1e9, ga: 0, gb: 0, room: 9, gap: 9, shops: 0, shop: 0 };
       const by = (t: number): number => { const w = G.at(x + dx * t - e.dz * out, z + dz * t + e.dx * out); return w === l.who ? 0 : w; }, w = by(0.5);
       if (w && by(0.25) && by(0.75)) { e.beside = w; party += L; } // (its number for now; its roof below)
       edges.push(e);
@@ -313,7 +379,7 @@ export async function houses(plot: Plot): Promise<Part> {
     const kh = bodyOf(k), gh = k.facts[31] > 1 ? k.facts[31] : k.storey;
     let eave: number;
     if (l.told) {
-      eave = l.told;
+      eave = l.told - (l.part || l.far > 1 ? 0 : Math.min(ground - lo, 0.35 * l.told)); // (heights are given over the lowest ground at a wall)
       if (roof !== 'flat') eave -= l.rise || (roof === 'dome' || roof === 'onion' || roof === 'pyramidal' ? Math.min(eave * 0.5, Math.sqrt(l.area / Math.PI) * (roof === 'onion' ? 1.8 : 0.9)) : roof === 'mansard' ? Math.min(2.8, eave * 0.25) : Math.min(0.22 * Math.sqrt(l.area) * (k.pitch || 0.4), eave * 0.35));
       eave = Math.max(eave, l.from + 0.3, 2.2);
     } else if (l.floors) eave = gh + (Math.max(1, Math.round(l.floors)) - 1) * Math.max(k.storey, 2.5) + 0.35;
@@ -325,6 +391,7 @@ export async function houses(plot: Plot): Promise<Part> {
       if (l.area < 30 && party < 0.2) eave = Math.min(eave, 2.6 + roll(l.seed, 10));
       eave = Math.min(eave, 2.2 * Math.sqrt(l.area) + 2);
     }
+    if (l.step) eave = Math.min(eave, gh + 0.35 + (steps - 1 + (roll(l.seed, 21) < 0.3 ? 1 : 0)) * k.storey);
     if (l.open) eave = Math.min(l.told || 4.2, 14) - 0.35;
     if (roof === 'flat') eave -= l.told && l.told > 6 && l.far < 2 ? 0.45 : 0;
     // the roof's own numbers, from a kit house that has such a roof
@@ -346,7 +413,7 @@ export async function houses(plot: Plot): Promise<Part> {
     const top = ground + eave;
     if (l.from < 3) tops[l.who] = Math.max(tops[l.who], top);
     const hung = l.from > 1;
-    made.push({ rings: l.rings, edges, x: l.x, z: l.z, area: l.area, base: lo, ground, eave, rise: l.rise, foot: hung ? ground + l.from : lo - 0.4, hung, floors: l.floors && l.told ? Math.round(l.floors) : 0, roof, kit: k, facts: f, seed: l.seed, far: l.far, use: l.use === 'mosque' ? 'mosque' : l.use || (k.use === 'church' ? '' : k.use), way: [1, 0], open: l.open, stacks: east || Math.abs(plot.frame.lat) < 24 ? 0.03 : 0.62, dome: l.use !== 'church' || l.part ? '' : domed(kit.cc, l.area, roll(l.seed, 19)) });
+    made.push({ rings: l.rings, edges, x: l.x, z: l.z, area: l.area, base: lo, ground, eave, rise: l.rise, foot: hung ? ground + l.from : lo - 0.4, hung, floors: l.floors && l.told ? Math.round(l.floors) : 0, roof, kit: k, facts: f, seed: l.seed, far: l.far, use: l.use === 'mosque' ? 'mosque' : l.use || (k.use === 'church' ? '' : k.use), way: [1, 0], open: l.open, stacks: east || Math.abs(plot.frame.lat) < 24 ? 0.03 : 0.62, dome: l.use !== 'church' || l.part ? '' : domed(kit.cc, l.area, roll(l.seed, 19)), garage: plot.yards ? plot.yards[l.s.id] ?? null : undefined });
     owner.push(l);
   });
   // ---- which way each wall looks
@@ -396,8 +463,8 @@ function bounds(p: ArrayLike<number>): number[] {
 function faces(h: House, who: number, plan: Floorplan, near: Cells<Line>, squares: Square[]): void {
   for (const e of h.edges) {
     const nx = -e.dz, nz = e.dx, mx = e.x + e.dx * e.L * 0.5, mz = e.z + e.dz * e.L * 0.5;
-    if (e.beside > -1e8) { e.room = 0; continue; }
-    for (let d = 0.75; d < 9; d += 0.5) { const w = plan.at(mx + nx * d, mz + nz * d); if (w && w !== who) { e.room = d - 0.25; break; } }
+    if (e.beside > -1e8) { e.room = e.gap = 0; continue; }
+    for (let d = 0.75; d < 9; d += 0.5) { const w = plan.at(mx + nx * d, mz + nz * d); if (w && w !== who) { e.room = e.gap = d - 0.25; break; } }
     let best = 45, px = 0, pz = 0, half = 0;
     const qx = mx + nx * 0.8, qz = mz + nz * 0.8;
     near.near(qx, qz, 45, (l) => {
@@ -426,6 +493,8 @@ function faces(h: House, who: number, plan: Floorplan, near: Cells<Line>, square
   }
   const f = E.filter((e) => e.face === FRONT).sort((a, b) => b.L - a.L)[0];
   if (f) for (const e of E) if (e.face === BACK && Math.abs(e.dx * f.dx + e.dz * f.dz) < 0.6) e.face = SIDE;
+  // nobody leaves a long wall blank that has light before it: it gets the windows of a back
+  if (h.far < 2) for (const e of E) if (e.face === SIDE && e.gap >= 7 && e.L > 7 && e.beside < -1e8) e.face = BACK;
 }
 
 /** Shops: those the map names, at the front nearest to where it puts them, and others where the kit's houses have them. */

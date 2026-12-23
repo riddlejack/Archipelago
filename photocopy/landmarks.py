@@ -239,6 +239,7 @@ def know(w, raw) -> dict[int, dict]:
             out[i] = dict(what=k)
     from . import forecourt
     forecourt.find(w, raw, near, out)
+    _arms(raw, near, out)
     # a church whose bells hang in a tower of its own, standing near by on the map, is not given another
     bells = [raw[i][1] for i, q in out.items() if q["what"] == "bell tower"]
     bells += [f.geom for f in w.data["near"].get("infrastructure", []) if TOWERS.get(f.props.get("class")) == "bell tower"]
@@ -248,6 +249,24 @@ def know(w, raw) -> dict[int, dict]:
             if q["what"] == "church" and len(stand.query(raw[i][1], predicate="dwithin", distance=30)):
                 q["belled"] = True
     return out
+
+
+def _arms(raw, near, out) -> None:
+    """The long closed galleries that carry a colonnade on, as St Peter's two arms do: of one height with it, and with its figures along the top, looking the way it opens."""
+    rows = [i for i in near if out.get(i, {}).get("what") == "palace" and sum(g.area < 14 for _, g in raw[i][0].get("parts") or []) > 24]
+    if not rows:
+        return
+    c = shapely.union_all([raw[i][1] for i in rows]).envelope.centroid
+    for i in near:
+        p, g = raw[i][0], raw[i][1]
+        if i in rows or g.area < 300 or out.get(i, {}).get("what", "palace") != "palace" or not g.length > 9 * (wide := 2 * g.area / g.length) or wide > 14:
+            continue
+        if any(g.distance(raw[k][1]) < 1.5 and abs((p.get("height") or 0) - (raw[k][0].get("height") or 0)) < 2.5 for k in rows):
+            q = np.asarray(shapely.minimum_rotated_rectangle(g).exterior.coords)
+            d = max((q[1] - q[0], q[2] - q[1]), key=lambda v: float(np.hypot(*v)))
+            n = np.array([-d[1], d[0]]) / np.hypot(*d)
+            to = np.array([c.x - g.centroid.x, c.y - g.centroid.y])
+            out[i] = dict(what="palace", arm=tuple(float(v) for v in (n if n @ to > 0 else -n)))
 
 
 # ------------------------------------------------------------------------------------------------ things that are no building
@@ -382,6 +401,8 @@ def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", l
             f = replace(f, walls=("#b98d68", "#c9ab84", "#a8755a"), skin=fa.BRICK, arch=2)
             return Look("church", tower=None, cap="dome", dome="dome" if area > 350 else "", sheet=True, rose=True, order=False, strips=True, quoins=False, cote=False, cross="none", pitch=.5, old=False, clock=False), f
         grand = area > 2500 or what == "colonnade"
+        if p.get("arm"):
+            return Look(what, order=True, columns="doric", statues=True, portico=False, ribs=True, sheet=True, arch=2, tower=None, cross="none"), f
         palazzo = what == "palace" and where == "italy"  # a town palace there is a plain block with framed windows; temple fronts are for churches and for further north
         return Look(what, order=not palazzo, columns="doric" if palazzo else pick("corinthian", "corinthian", "ionic") if grand else pick("doric", "corinthian"), statues=grand and warm and not palazzo, portico=area > 500 and not palazzo, ribs=True, sheet=True, arch=2, tower=None, cross="latin" if p.get("subtype") == "religious" or what == "obelisk" and where == "italy" else "none"), f  # the popes set a cross on each of Rome's
     if what == "civic tower":  # as its town hall is: brick up north, ashlar further south
