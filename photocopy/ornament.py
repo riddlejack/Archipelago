@@ -170,6 +170,10 @@ def moulding(M, path, profile, closed=False, kind=TRIM, ends=True):
     if len(p) < 2:
         return
     m = mitre(p, closed)
+    if not closed and (turns := M.__dict__.get("turns")):  # it ends where the wall turns away: cut to meet the piece that comes round the corner
+        for i, j, s in ((0, 1, -1), (len(p) - 1, len(p) - 2, 1)):
+            if any(math.hypot(p[i][0] - x, p[i][1] - z) < 0.12 for x, z in turns) and (L := math.hypot(*(e := (p[max(i, j)] - p[min(i, j)])))) > 0.05:
+                m[i] = m[i] + e / L * s
     for i in range(len(p) if closed else len(p) - 1):
         j = (i + 1) % len(p)
         d = p[j] - p[i]

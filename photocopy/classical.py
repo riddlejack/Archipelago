@@ -529,6 +529,7 @@ def raise_masses(j, M, A, look, rng, measured=False):
                 churches.cupola(j, M, A, m, look, front)
             continue
         S = ms.sides(j, A, m, E, M, BLANK)
+        M.__dict__.setdefault("turns", []).extend(t.a for s in S for t in S if math.dist(o.at(s.a, s.d, s.L), t.a) < 0.1 and np.dot(o.out(s.d), t.d) < -0.5)
         ms.roof(j, M, m, 0.0, near)
         if m.foot > g + 1:
             ms.soffit(M, m)
@@ -609,10 +610,10 @@ def raise_masses(j, M, A, look, rng, measured=False):
         if text := inscribed(j.tags):
             k = np.array(o.out(d)) * (q.r * 0.42 + 0.06)
             e, z = P @ d, np.array(a) @ d
-            o.inscribe(M, tuple(np.array(a) + k), d, float(np.hypot(*(np.array(b) - a))) / 2, y - q.high * 0.62, q.high * 0.30, text, room=0.97 * float(u[-1] - u[0] + 2 * q.r),
+            o.inscribe(M, tuple(np.array(a) + k), d, float(np.hypot(*(np.array(b) - a))) / 2, y - q.high * 0.62, q.high * 0.30, text, room=0.97 * float(u[-1] - u[0] + (1.5 * q.bay if look.grand else 2 * q.r)),
                        back=lambda x: 0.0 if abs(x + z - mid) < 0.5 * float(np.hypot(*(np.array(b) - a))) + 0.6 else float(w.max() - w[np.argmin(np.abs(e - x - z))]))
         o.pediment(M, a, b, y, min(0.36 * x, (min(t[1] for t in temple) - y) * 0.85), q.r * 0.8, q.high * 0.22)
-        if look.grand and near:
+        if look.grand and j.near:
             rise = min(0.36 * x, (min(t[1] for t in temple) - y) * 0.85)
             o.arms(M, tuple(d * mid + np.array(o.out(d)) * (w.max() + q.r * 0.8 + 0.1)), y + 0.05 * rise, 0.84 * rise, o.out(d))
     if j.near and not colonnade and g - j.base > 0.5:
