@@ -431,8 +431,13 @@ def ramps(w, plan: Plan, spots: list) -> None:
 
 def _seen(w, at: np.ndarray) -> np.ndarray:
     """The light that comes off the ground at these points in the picture from the air."""
+    from . import elevated
     g, picture = w.grids[0], w.data["aerial"]
     n = picture.shape[0]
+    if len(at) and (roof := elevated.over(w)):  # under an elevated railway it is ties and rust that one sees
+        roof = shapely.union_all(roof)
+        shapely.prepare(roof)
+        at = at[~shapely.contains_xy(roof, at[:, 0], at[:, 1])]
     i = ((at - [g.cx - g.half, g.cz - g.half]) / (2 * g.half) * n).astype(int)
     i = i[((i >= 0) & (i < n)).all(1)]
     return np.maximum(picture[i[:, 1], i[:, 0]].astype(float), .02) ** 2.2

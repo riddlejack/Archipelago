@@ -63,7 +63,7 @@ export function parking(roads: Roads, ground: Ground, pick: Pick): Slot[] {
       }
       if (ok) keepOff.near(x, z, 16, (k) => {
         const f = Math.abs((k.x - x) * p.dx + (k.z - z) * p.dz), h = (-(k.x - x) * p.dz + (k.z - z) * p.dx) * sign;
-        if (h > -1 && h < 8 && f < half + k.r) ok = false;
+        if (h > (k.r < 1 ? -2 : -1) && h < 8 && f < half + k.r) ok = false; // a column may stand out in the parking lane
       });
       // a bay has a kerb: where another carriageway goes on beside it there is none
       if (ok) { const o = roads.beside(p.x - p.dz * (edge + 1) * sign, p.z + p.dx * (edge + 1) * sign, 12); if (o && o.road !== r && o.road.rank > 0 && o.d < o.road.w / 2 - 0.4 && Math.abs(roads.level(o.road, o.s) - roads.level(r, m)) < 2.5) ok = false; }

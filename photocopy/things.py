@@ -549,20 +549,35 @@ def _spot(w, t: dict) -> tuple[float, float]:
     return float(x), float(z)
 
 
-def instead(w) -> list[str]:
-    """The keys of the houses that a thing stands in the place of: those it covers half of, or that it stands in the middle of."""
+def grounds(w) -> list[tuple]:
+    """What each thing that stands instead of the map's own covers of the ground, and its middle."""
+    said_ = [t for t in said(w) if t.get("instead")]
+    key = json.dumps(said_, sort_keys=True, default=str)
+    if (kept := w.data.get("things_grounds")) and kept[0] == key:
+        return kept[1]
     out = []
-    for t in said(w):
+    for t in said_:
         try:
-            if not t.get("instead"):
-                continue
             x, z = _spot(w, t)
             M = moved(make(t["parts"]), float(t.get("turn", 0)), (x, 0, z))
         except (KeyError, TypeError, ValueError):
             continue  # `stand` says what is wrong with it
-        hull = shapely.MultiPoint(_foot(M)).convex_hull.buffer(.5)
+        out.append((shapely.MultiPoint(_foot(M)).convex_hull.buffer(.5), shapely.Point(x, z)))
+    w.data["things_grounds"] = key, out
+    return out
+
+
+def covered(w, shape) -> bool:
+    """Whether a thing stands in the place of this: a statue, a fountain or a pool of the map's."""
+    return any(hull.intersects(shape) and (hull.contains(shape.centroid) or hull.intersection(shape).area > .5 * shape.area > 0) for hull, _ in grounds(w))
+
+
+def instead(w) -> list[str]:
+    """The keys of the houses that a thing stands in the place of: those it covers half of, or that it stands in the middle of."""
+    out = []
+    for hull, middle in grounds(w):
         for (p, *_), k in zip(w.data.get("footprints") or [], w.data.get("footprint_keys") or []):
-            if p.intersects(hull) and (p.intersection(hull).area > .5 * p.area or p.contains(shapely.Point(x, z))):
+            if p.intersects(hull) and (p.intersection(hull).area > .5 * p.area or p.contains(middle)):
                 out.append(k)
     return out
 

@@ -1187,7 +1187,7 @@ def raise_all(w, log) -> None:
     if home := vernacular.local(w.place, lat, lon):
         home = vernacular.counted(home, known)
     home = vernacular.told(home, getattr(w, "fact", lambda name: None))
-    from . import landmarks, skyline
+    from . import landmarks, skyline, things
     raw = []
     said, year = fronts.merge(w), era(w)
     # the foot of a hung bridge's tower is on the map as a house; the bridge brings its own
@@ -1218,6 +1218,8 @@ def raise_all(w, log) -> None:
         raw = vernacular.plots(raw, home, said)
     houses = len(raw)
     for t in landmarks.things(w, raw):  # statues, fountains, town walls and towers that are no building
+        if t.what in ("statue", "fountain", "obelisk", "column") and things.covered(w, t.poly):
+            continue
         key = f"{t.what}/{t.poly.centroid.x:.1f}/{t.poly.centroid.y:.1f}"
         raw.append(({**t.props, "id": key, "what": t.what, "thing": True}, t.poly, True, np.asarray(t.poly.exterior.coords)[:-1]))
     at = np.vstack([r[3] for r in raw] + [np.zeros((0, 2))]) if raw else np.zeros((0, 2))
