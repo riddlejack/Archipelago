@@ -62,7 +62,7 @@ const bar = el('i', {}), rule = el('div', { class: 'rule', 'aria-hidden': 'true'
 
 const name = el('h2', {}), status = el('p', {}), ride = el('button', { type: 'button', class: 'tool', title: 'Be taken along the streets', onclick: () => void along() }, icon('ride'), el('span', {}, 'Ride'));
 /** What to call a spot that was only pointed at: the town it lies in. */
-const called = (): string => { const p = app?.doc.place; return now?.spot.name || plain(p?.locality ?? p?.neighborhood ?? p?.county ?? ''); };
+const called = (): string => { const p = app?.doc.place; return now?.spot.name || plain(p?.neighborhood ?? p?.locality ?? p?.county ?? ''); };
 const better = new Better(() => app, () => ({ name: called(), where: now?.where ?? '', lat: anchor().lat, lon: anchor().lon, link: address(app).replace(/#.*$/, ''), again: !!now?.work }), (open) => { document.body.toggleAttribute('data-better', open); stage.shown?.contentDocument?.body.toggleAttribute('data-side', open); call.setAttribute('aria-expanded', String(open)); });
 const call = el('button', { type: 'button', class: 'main', 'aria-expanded': 'false', onclick: () => better.show(!better.open) }, 'Make it better');
 const share = el('button', { type: 'button', class: 'tool', title: 'A link to this exact spot, way of looking and hour', onclick: () => void send() }, icon('share'), el('span', {}, 'Share'));
@@ -224,7 +224,7 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot): Prom
     if (!a?.show) throw new Error(stage.trouble || 'The place did not open.');
     app = a;
     dress(next.frame);
-    overhead(a, across());
+    overhead(a, across(), spot);
     await a.whole();
     along_(1);
     await fall;
@@ -259,6 +259,7 @@ async function making(me: Going): Promise<Record<string, string>> {
       if (now !== me) return;
       did.set(s.part, Math.max(did.get(s.part) ?? 0, s.done));
       along_(0.7 * ([...did.values()].reduce((a, b) => a + b, 0) / all));
+      if (s.name && !me.spot.name) { me.spot.name = plain(s.name); goingName.textContent = me.spot.name; goingName.removeAttribute('data-spot'); }
       if (s.say) row(s.part, s.say, s.done >= 1);
     },
   });
@@ -274,8 +275,8 @@ stage.onOver = (a) => {
   original = null;
   const s = a.doc.anchor;
   if (stage.shown) dress(stage.shown);
-  now = { spot: { name: '', lat: s.lat, lon: s.lon }, where: [a.doc.place.locality ?? a.doc.place.county, a.doc.place.country].filter(Boolean).join(', '), stop: new AbortController(), world: places.world(s), work: places.work(s) };
-  now.spot.name = plain(now.work?.name ?? a.doc.place.locality ?? a.doc.place.neighborhood ?? a.doc.title ?? '');
+  now = { spot: { name: '', lat: s.lat, lon: s.lon }, where: [a.doc.place.locality ?? a.doc.place.county, a.doc.place.country].filter((v, i, l) => v && l.indexOf(v) === i && (i || a.doc.place.neighborhood)).join(', '), stop: new AbortController(), world: places.world(s), work: places.work(s) };
+  now.spot.name = plain(now.work?.name ?? a.doc.place.neighborhood ?? a.doc.place.locality ?? a.doc.title ?? '');
   history.replaceState(null, '', address(a));
   title();
   better.clear();

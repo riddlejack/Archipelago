@@ -3,6 +3,7 @@
 import type { App } from '../../viewer/src/app';
 import type { Pose } from '../../viewer/src/load';
 import { el } from './dom';
+import { where } from './world';
 
 export interface Shot { lat: number; lon: number; /** degrees from north, null where the camera had no compass */ bearing: number | null; /** what its short and long side take in, degrees */ fov: [number, number] | null; tall: boolean; /** when, UTC */ ms: number | null; url: string }
 
@@ -79,7 +80,8 @@ export function stand(app: App, s: Shot): Pose {
     // all of what the photo shows has to fit into the window
     vfov = Math.max(up, (2 * Math.atan(Math.tan((side / 2) * D) * (innerHeight / innerWidth))) / D);
   }
-  return { position: [0, app.terrain.height(0, 0) + 1.6, 0], yaw: s.bearing ?? app.doc.look ?? 0, pitch: 2, roll: 0, vfov: Math.max(20, Math.min(80, vfov)) };
+  const { x, z } = where(app, s.lat, s.lon);
+  return { position: [x, app.terrain.height(x, z) + 1.6, z], yaw: s.bearing ?? app.doc.look ?? 0, pitch: 2, roll: 0, vfov: Math.max(20, Math.min(80, vfov)) };
 }
 
 /** The photo as a print in the corner, to hold beside the copy. A press makes it large, another small. */
