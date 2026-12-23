@@ -52,7 +52,7 @@ packages = ["photocopy", "photocopy.almanac", "photocopy.sources", "photocopy.en
 version = { attr = "photocopy.__version__" }
 
 [tool.setuptools.package-data]
-photocopy = ["web/**", "library/*", "library/brush/*", "library/stone/*", "library/masonry/*", "library/loose/*", "library/build/*"]
+photocopy = ["web/**", "library/**"]
 "photocopy.engines" = ["godot/*", "unity/**", "unreal/*"]
 "photocopy.sources" = ["*.gz", "*.npz", "*.xz"]
 "photocopy.almanac" = ["*.xz"]

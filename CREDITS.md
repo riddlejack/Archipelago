@@ -19,7 +19,38 @@ To bake them again: `cd islands/site && npm run islands:restore`, which fetches 
 
 ## Trees and shrubs (`photocopy/library/`)
 
-Every tree, shrub, twig, leaf and flower in it is ours: drawn by the recipes in `library/make/` and baked with [Blender](https://www.blender.org). No scan, photo or model of anybody else's went in. They are given to the public domain ([CC0](https://creativecommons.org/publicdomain/zero/1.0/)). Which species to make first was counted from Overture Maps places; none of that data is in the files.
+Every tree, shrub, twig, leaf and flower in it is ours: drawn by the recipes in `library/make/` and baked with [Blender](https://www.blender.org). No model or photo of anybody else's went into them. They are given to the public domain ([CC0](https://creativecommons.org/publicdomain/zero/1.0/)). Which species to make first was counted from Overture Maps places; none of that data is in the files.
+
+What was right and wrong about each tree was judged beside openly licensed photos from [iNaturalist](https://www.inaturalist.org) and [Open Images](https://storage.googleapis.com/openimages/web/index.html). They were looked at and are not in the files.
+
+The bark on the trunks is scanned: 24 scans by [Poly Haven](https://polyhaven.com), all [CC0](https://polyhaven.com/license), fetched and made ready by `library/make/bark.py`. The barks of coconut palm, aspen and birch, which they have no scan of, are drawn by the same file.
+
+| scan | our name |
+| --- | --- |
+| [jolcham oak bark 01](https://polyhaven.com/a/jolcham_oak_bark_01) | oak |
+| [bark willow](https://polyhaven.com/a/bark_willow) | willow |
+| [bark willow 02](https://polyhaven.com/a/bark_willow_02) | willow_old |
+| [bark platanus](https://polyhaven.com/a/bark_platanus) | plane |
+| [pine bark](https://polyhaven.com/a/pine_bark) | pine |
+| [knotted pine bark](https://polyhaven.com/a/knotted_pine_bark) | pine_knotted |
+| [metasequoia bark](https://polyhaven.com/a/metasequoia_bark) | redwood |
+| [japanese cedar bark](https://polyhaven.com/a/japanese_cedar_bark) | cedar |
+| [chinese cedar bark](https://polyhaven.com/a/chinese_cedar_bark) | cypress |
+| [eucalyptus bark](https://polyhaven.com/a/eucalyptus_bark) | eucalyptus |
+| [bark bluegum](https://polyhaven.com/a/bark_bluegum) | bluegum |
+| [palm bark](https://polyhaven.com/a/palm_bark) | palm |
+| [palm tree bark](https://polyhaven.com/a/palm_tree_bark) | palm_ringed |
+| [fever tree bark](https://polyhaven.com/a/fever_tree_bark) | acacia |
+| [japanese camphor bark](https://polyhaven.com/a/japanese_camphor_bark) | camphor |
+| [japanese hackberry bark](https://polyhaven.com/a/japanese_hackberry_bark) | hackberry |
+| [chinese hackberry bark](https://polyhaven.com/a/chinese_hackberry_bark) | hackberry_warty |
+| [japanese zelkova bark](https://polyhaven.com/a/japanese_zelkova_bark) | zelkova |
+| [sakura bark](https://polyhaven.com/a/sakura_bark) | cherry |
+| [trident maple bark](https://polyhaven.com/a/trident_maple_bark) | maple |
+| [japanese sycamore](https://polyhaven.com/a/japanese_sycamore) | sycamore |
+| [bark brown 02](https://polyhaven.com/a/bark_brown_02) | rough |
+| [bark brown 01](https://polyhaven.com/a/bark_brown_01) | ridged |
+| [tree bark 03](https://polyhaven.com/a/tree_bark_03) | furrowed |
 
 ## Rock (`photocopy/library/stone/`)
 
@@ -83,6 +114,10 @@ and old plaster are whole scans. The shade each was photographed in and its own 
 | [Sandstone Blocks 05](https://polyhaven.com/a/sandstone_blocks_05) | Rob Tuytel | the stones of both rough granites (courses) |
 | [Yellow Brick](https://polyhaven.com/a/yellow_brick) | Rob Tuytel | London stock brick (courses) |
 
+## Moss (`photocopy/library/growth/`)
+
+Grown shoot by shoot by `library/make/growth.py`. Our own work, CC0; no picture of anybody's is in it.
+
 ## Loose stones and sand (`photocopy/library/loose/`)
 
 Every stone and grain of the scree, gravel, river stones, shingle, sand, cracked earth and black sand is out of scans by [Poly Haven](https://polyhaven.com), all
@@ -100,6 +135,34 @@ wanted, lets larger stones into the ground, and gives each its share of the usua
 | [Rocky Trail](https://polyhaven.com/a/rocky_trail) | Amal Kumar | gravel |
 | [Sand 02](https://polyhaven.com/a/sand_02) | Charlotte Baglioni | sand, desert ground, lava gravel |
 | [Sand 03](https://polyhaven.com/a/sand_03) | Charlotte Baglioni | wet sand |
+
+## Ground and grass (`photocopy/library/ground/`, `photocopy/library/tuft/`)
+
+Soil, turf, needles, moss and fallen leaves are scans by [Poly Haven](https://polyhaven.com), all [CC0](https://polyhaven.com/license): free for any
+use, credit not required and gladly given. `library/make/ground.py` fetches them, makes them repeat and divides their own colour out. The tufts of grass are
+grown by `library/make/tufts.py`, blade by blade; the blades and seed heads it hangs on them are cut out of one more scan. The outlines of single leaves on the
+ground are ours, reckoned in the shader.
+
+| scan | by | used for |
+| --- | --- | --- |
+| [Brown Mud Dry](https://polyhaven.com/a/brown_mud_dry) | Rob Tuytel | loam |
+| [Brown Mud Rocks 01](https://polyhaven.com/a/brown_mud_rocks_01) | Rob Tuytel | dark grit |
+| [Dry Decay Leaves](https://polyhaven.com/a/dry_decay_leaves) | Amal Kumar | leaf litter |
+| [Dry Ground Rocks](https://polyhaven.com/a/dry_ground_rocks) | Rob Tuytel | dry earth |
+| [Farm Soil](https://polyhaven.com/a/farm_soil) | Amal Kumar | tilth |
+| [Forest Leaves 02](https://polyhaven.com/a/forest_leaves_02) | Rob Tuytel | moss and leaves |
+| [Forest Leaves 03](https://polyhaven.com/a/forest_leaves_03) | Rob Tuytel, Dimitrios Savva | laurel litter |
+| [Forest Leaves 04](https://polyhaven.com/a/forest_leaves_04) | Rob Tuytel | leaf mould |
+| [Forest Ground 01](https://polyhaven.com/a/forrest_ground_01) | Rob Tuytel | turf |
+| [Forest Ground 03](https://polyhaven.com/a/forrest_ground_03) | Rob Tuytel | needles |
+| [Grass Medium 01](https://polyhaven.com/a/grass_medium_01) | Rob Tuytel, Rico Cilliers | all tufts of grass |
+| [Leaves Forest Ground](https://polyhaven.com/a/leaves_forest_ground) | Dario Barresi, Dimitrios Savva | pale leaves |
+| [Mud Cracked Dry 03](https://polyhaven.com/a/mud_cracked_dry_03) | Dario Barresi, Dimitrios Savva | cracked clay |
+| [Mud Forest](https://polyhaven.com/a/mud_forest) | eye-candy.xyz | dark mould |
+| [Red Dirt Mud 01](https://polyhaven.com/a/red_dirt_mud_01) | Rob Tuytel | red earth |
+| [Sparse Grass](https://polyhaven.com/a/sparse_grass) | Amal Kumar | thin turf |
+| [Winter Leaves](https://polyhaven.com/a/winter_leaves) | Dimitrios Savva | winter leaves |
+| [Withered Grass](https://polyhaven.com/a/withered_grass) | Charlotte Baglioni | straw |
 
 ## Open data (`photocopy/sources/`)
 
@@ -129,6 +192,8 @@ wanted, lets larger stones into the ground, and gives each its share of the usua
 | Aerial photographs, United States, 0.6 m | USDA NAIP aerial imagery via the USGS National Map | [public domain](https://www.usgs.gov/centers/eros/science/usgs-eros-archive-aerial-photography-national-agriculture-imagery-program-naip) |
 | Weather at the hour of the photo | Weather by Open-Meteo.com, ECMWF reanalysis | [CC BY 4.0](https://open-meteo.com/) |
 | What a month is usually like, where nobody has a record of the hour | Climate from the Global Surface Summary of the Day, NOAA National Centers for Environmental Information | [public domain](https://registry.opendata.aws/noaa-gsod/) |
+| On how many days of a month it rains or snows | Global Historical Climatology Network daily, NOAA National Centers for Environmental Information | [public domain](https://registry.opendata.aws/noaa-ghcn/) |
+| The same where no rain gauge is near | ERA5 reanalysis, Copernicus Climate Change Service (Hersbach et al.), as kept by WeatherBench 2 on Google Cloud | [Copernicus licence](https://cds.climate.copernicus.eu/datasets/reanalysis-era5-single-levels) |
 | The same, when Open-Meteo has had its fill of questions | Weather: ERA5 hourly reanalysis, Copernicus Climate Change Service (Hersbach et al.), via Google Cloud public data | [Copernicus licence](https://cds.climate.copernicus.eu/datasets/reanalysis-era5-single-levels) |
 | Where aurora could be seen | Kp index by GFZ Potsdam, doi:10.5880/Kp.0001 | [CC BY 4.0](https://kp.gfz.de/) |
 | The globe's day and night | NASA Earth Observatory, Blue Marble and Black Marble | [free, with the credit](https://www.nasa.gov/nasa-brand-center/images-and-media/) |

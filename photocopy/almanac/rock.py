@@ -85,7 +85,16 @@ def read_words(text: str) -> dict[str, float]:
     return {k: round(v / total, 3) for k, v in raw.items()}
 
 
-def at(lat: float, lon: float) -> dict:
+def weathered(kinds: dict[str, float], wet: float) -> dict[str, float]:
+    """Rain eats limestone into bare grey karst. Where it seldom falls the same stone keeps its beds and the brown skin of a desert.
+    `wet` is the share of days with rain."""
+    keeps = float(np.interp(wet, [.08, .2], [.2, 1]))
+    if keeps == 1 or "karst" not in kinds:
+        return kinds
+    return kinds | dict(karst=kinds["karst"] * keeps, limestone=kinds.get("limestone", 0) + kinds["karst"] * (1 - keeps))
+
+
+def at(lat: float, lon: float, wet: float = 1) -> dict:
     """`kinds`: shares of the library's rocks, the likeliest first; `sure`; `classes` they were read from; and `formations` where a finer map could be asked."""
     c = classes(lat, lon)
     kinds: dict[str, float] = {}
@@ -104,4 +113,5 @@ def at(lat: float, lon: float) -> dict:
             kinds = {k: .85 * words.get(k, 0) + .15 * kinds.get(k, 0) for k in {*words, *kinds}}
             sure = .85 * max(words.values()) + .1
             break
+    kinds = weathered(kinds, wet)
     return dict(kinds=dict(sorted(((k, round(v, 3)) for k, v in kinds.items() if v > .01), key=lambda t: -t[1])), sure=round(sure, 2), classes=c, formations=fine)

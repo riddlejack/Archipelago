@@ -5,6 +5,7 @@ from __future__ import annotations
 import gzip
 import json
 import math
+import pickle
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
@@ -16,7 +17,7 @@ import numpy as np
 import shapely
 from scipy import ndimage
 
-from . import __version__, above, bridges, cliffs, close, coast, column, dossier, drywall, embank, falls, flora, fronts, geo, infill, kerbside, library, life, net, paving, plants, quays, relief, roads, solid, spans, stairs, strata, surface, touches, trees, upright, views, water
+from . import __version__, above, bigwall, bridges, cliffs, close, coast, column, dossier, drywall, embank, falls, flora, fronts, geo, infill, kerbside, library, life, net, paving, plants, quays, relief, roads, shelf, solid, spans, stairs, strata, surface, touches, trees, upright, views, water
 from . import buildings as B
 from .almanac import nature
 from .raster import Grid, fill
@@ -328,6 +329,11 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
             round_ = imagery.naip(fr, Grid(mid, 3072))
         except net.Unavailable:
             pass
+    # a map draws a river between its banks; how much of that is stones at low water the infrared can tell, where no laser has
+    w.data["infrared"] = [None, None]
+    if any(f.geom.area > 4000 for f in w.data["mid"].get("water", []) if f.props.get("subtype") in water.RUNS and f.geom.geom_type in ("Polygon", "MultiPolygon")):
+        seen_in = lambda g: imagery.green_and_infrared(fr, g, when.month, min(when.year, datetime.now().year))
+        w.data["infrared"] = [None if scans[r] is not None else seen(lambda _, g: seen_in(g), w.grids[r]) for r in (0, 1)]
     w.data.update(scans=scans, covers=covers, sats=sats, aerial=aerial, aerial_round=None if round_ is None else np.round(round_ * 255).astype(np.uint8), lidar_year=survey.year if scans[0] is not None else None)
 
     try:
@@ -476,7 +482,9 @@ def _leaves(w: World, r: int) -> tuple[np.ndarray, np.ndarray]:
     k = k[::2, ::2] if r == 0 else k
     h = c.top.astype(np.float32) / (np.clip(c.cover, .35, 1) if r == 2 else 1)  # a far cell's height is its mean, gaps and all
     share = np.where(h > 2.5, c.cover, 0)
-    bare = np.isin(k, (surface.ASPHALT, surface.BED, surface.SAND, surface.PITCH) + (() if r else (surface.PAVING,)))
+    bare = np.isin(k, (surface.BED, surface.SAND, surface.PITCH))
+    # pale paving can pass for low leaves; a crown well above the traffic is a street tree's, and its trunk is put behind the kerb (kerbside.py)
+    bare |= np.isin(k, (surface.ASPHALT,) + (() if r else (surface.PAVING,))) & ~((h > 5) & (c.cover > .5))
     if cov is not None:
         cell = w.grids[r].cell
         green = ndimage.binary_dilation(np.isin(cov, (10, 20, 95)), iterations=max(1, int(round(12 / cell))))
@@ -998,8 +1006,24 @@ def _covers(w: World):
     w.data["covers"][0] = cov
 
 
+def again(w: World, shore: dict) -> bool:
+    """The place once more from what was gathered, with its shore as a photo has it. Only for the first photo: later ones find it as it is."""
+    if getattr(w, "_fresh", None) is None:
+        return False
+    d = pickle.loads(w._fresh)
+    for k in ("wall_files", "witness"):
+        if k in w.data:
+            d["data"][k] = w.data[k]
+    w.__dict__.clear()
+    w.__dict__.update(d)
+    w.data["strand"] = shore
+    build(w)
+    return True
+
+
 def build(w: World, log=None) -> World:
     log = log or Log()
+    fresh = pickle.dumps({k: v for k, v in w.__dict__.items() if k[0] != "_"}, 5) if not w.data.get("strand") else None
     roads.settle(w, log)
     for r, scope in ((0, "near"), (1, "mid")):
         surface.country(w.grids[r], w.data["covers"][r], w.data[scope])
@@ -1012,12 +1036,18 @@ def build(w: World, log=None) -> World:
     _unshade(w)
     _covers(w)
     coast.shape(w)
+    w._fresh = fresh if w.data["sea"].get(0) is not None else None  # one photo of the shore may ask for it all again (strand.py)
     _stubs(w)
     _squares(w)
+    shelf.cut(w)
     falls.plunge(w)
     cliffs.sharpen(w)
-    strata.bring(w, w.data.get("wall_files") or [])
+    big, near = bigwall.sort(w.data.get("wall_files") or [])
+    strata.bring(w, near)
     upright.rounds(w, log)
+    if big:
+        bigwall.bring(w, big)
+        log(f"walls scanned from the ground: {len(big)}")
     w.ground[1] = cliffs.plumb(w.ground[1], w.grids[1].cell)
     if w.data.get("ahead"):
         w.data["ahead"]["ground"] = cliffs.plumb(w.data["ahead"]["ground"], w.data["ahead"]["grid"].cell)

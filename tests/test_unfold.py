@@ -189,3 +189,19 @@ def test_a_gate_the_network_bends_stands_up_straight():
     assert off(q).max() < .1 < off(bent).max()  # its foot on the ground sets the rest right
     for post in (slice(200, 216), slice(600, 616)):  # and each post as far off at its top as at its foot
         assert np.ptp(q[130:390, post].mean(1)) < 1e-4
+
+
+def test_a_post_is_cut_at_the_photo_s_own_edge():
+    """The network's reading is coarse and has steps; the photo knows where the wood ends."""
+    from photocopy import unfold
+    H, W = 400, 600
+    y, x = np.mgrid[0:H, 0:W].astype(np.float32)
+    true = np.abs(x - 300 - (y - 200) * 0.12) < 14  # a leaning post against a bright sky
+    rng = np.random.default_rng(3)
+    image = np.where(true[..., None], (70, 52, 38), (120, 170, 225)) + rng.normal(0, 6, (H, W, 3))
+    coarse = np.asarray([[true[r * 4 + 2, c * 4 + 2] for c in range(W // 4)] for r in range(H // 4)])
+    coarse[40:43, 74:76] = False  # and a hole in it that the photo does not show
+    cut = unfold.cut_out(np.clip(image, 0, 255).astype(np.uint8), coarse) > 127
+    steps = np.repeat(np.repeat(coarse, 4, 0), 4, 1)
+    assert (cut != true).mean() < 0.35 * (steps != true).mean()
+    assert cut[162:170, 296:303].all()
