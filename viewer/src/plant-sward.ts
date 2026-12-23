@@ -2,7 +2,7 @@
 // times over; the vertex shader plants each blade, asks the ground what grows there and drops the ones that don't.
 import * as THREE from 'three/webgpu';
 import {
-  Fn, attribute, clamp, cos, cross, dot, float, floor, fract, int, ivec2, length, max, min, mix, normalize, oneMinus, positionWorld, property, renderGroup, select, sign, sin,
+  Fn, abs, attribute, clamp, cos, cross, dot, float, floor, fract, int, ivec2, length, max, min, mix, normalize, oneMinus, positionWorld, property, renderGroup, select, sign, sin,
   smoothstep, step, texture, textureLoad, time, transformNormalToView, uniform, varyingProperty, vec2, vec3, vec4,
 } from './nodes';
 import type { PlantsDoc } from './load';
@@ -31,7 +31,7 @@ const STONES: Ring[] = [
   { size: 8, per: 2.5, rows: [], band: [17, 23, 40, 62], face: 0, stone: true },
 ];
 /** The same three on a river's bar, where they lie packed: radii from and to, metres, and the smallest that has a shape of its own and not just a top. */
-const HEAPS = [{ from: 0.016, to: 0.17, whole: 0.05 }, { from: 0.036, to: 0.17, whole: 0.13 }, { from: 0.075, to: 0.18, whole: 9 }];
+const HEAPS = [{ from: 0.012, to: 0.135, whole: 0.045 }, { from: 0.034, to: 0.135, whole: 9 }, { from: 0.066, to: 0.135, whole: 9 }];
 const LIGHT = 0.42; // tiles where nothing is fuller than this draw only the first half of their blades
 const ROWS = 17, MIN_PX = 1.15;
 
@@ -227,8 +227,8 @@ export function heaped(size: number, from: number, to: number, r: () => number):
   for (let k = 0; k <= STEPS; k++) {
     // a curve without a break in it, and more tries the smaller they get: gaps are many and hard to hit
     const q = to * (from / to) ** (k / STEPS), tries = Math.round((size * size * 0.9) / (q * q));
-    // every size has as much of the ground as the next, as in any river's gravel; the smallest take what is left
-    const part = k === STEPS ? 1e9 : size * size * 0.068;
+    // a river's gravel has every size, and most of it is of the middling ones; the smallest take what is left
+    const part = k === STEPS ? 1e9 : size * size * 0.115 * Math.exp(-((Math.log(q / 0.062) / 0.85) ** 2));
     for (let i = 0, lain = 0; i < tries && lain < part; i++) {
       const x = r() * size, y = r() * size, rad = q * (0.88 + r() * 0.24), a = Math.floor(x / c), b = Math.floor(y / c);
       let free = true;
@@ -246,13 +246,20 @@ export function heaped(size: number, from: number, to: number, r: () => number):
   return out.map(([x, y, v]) => [x / size, y / size, v]);
 }
 
+/** Without the faces that lie in the ground whichever way it leans. */
+function capped(s: { p: Float32Array; n: Float32Array; idx: number[] }): typeof s {
+  const low = Math.min(...s.p.filter((_, i) => i % 3 === 1)) * 0.55, idx: number[] = [];
+  for (let i = 0; i < s.idx.length; i += 3) if (Math.max(...[0, 1, 2].map((k) => s.p[s.idx[i + k] * 3 + 1])) > low) idx.push(s.idx[i], s.idx[i + 1], s.idx[i + 2]);
+  return { ...s, idx };
+}
+
 /** One of those tiles to draw: what is large enough has a body, the rest a top. `rnd.w` is which way it lies and `rad` how large it is. */
 function heap(ring: Ring, { from, to, whole }: (typeof HEAPS)[number]): THREE.BufferGeometry {
   const r = mulberry(ring.size * 5 + 11), all = heaped(ring.size, from, to, r);
-  const large = Array.from({ length: 12 }, (_, i) => stone(1, r, 0.10 + 0.05 * (i % 4), 0.46 + 0.42 * r(), i % 3 ? 0.35 + r() * 0.5 : 0)), small = Array.from({ length: 6 }, () => lump(r, ring.band[0] < 10)), tiny = Array.from({ length: 6 }, () => lump(r, false));
+  const cobble = (cut: number) => Array.from({ length: 12 }, (_, i) => capped(stone(cut, r, 0.045 + 0.02 * (i % 4), 0.42 + 0.26 * r(), i % 4 ? 0 : 0.5 + r() * 0.4))), great = ring.size < 4 ? cobble(2) : [], large = cobble(1), small = Array.from({ length: 6 }, () => lump(r, ring.band[0] < 10)), tiny = Array.from({ length: 6 }, () => lump(r, false));
   const p: number[] = [], b: number[] = [], nn: number[] = [], q: number[] = [], w: number[] = [], idx: number[] = [];
   all.forEach(([x, y, rad], i) => {
-    const k = rad > whole ? large[i % 12] : (rad > from * 1.9 ? small : tiny)[i % 6], o = p.length / 3, h = [r(), r(), r(), r()], rank = r();
+    const k = rad > whole ? (rad > 0.1 && great.length ? great : large)[i % 12] : (rad > from * 1.9 ? small : tiny)[i % 6], o = p.length / 3, h = [r(), r(), r(), r()], rank = r();
     for (let v = 0; v < k.p.length / 3; v++) { p.push(x, y, rank); q.push(...h); w.push(rad); b.push(k.p[v * 3], k.p[v * 3 + 1], k.p[v * 3 + 2]); nn.push(k.n[v * 3], k.n[v * 3 + 1], k.n[v * 3 + 2]); }
     for (const j of k.idx) idx.push(o + j);
   });
@@ -389,9 +396,31 @@ export function stoneSkin(m: THREE.MeshStandardNodeMaterial, L: Layers, col: N, 
   m.metalnessNode = float(0);
 }
 
+/** The skin of a river's cobbles. The grain is the stone's own, `at` a place inside it and what kind it is of: most are speckled or plain, a few have veins or beds, each at its own slant. */
+function cobbleSkin(m: THREE.MeshStandardNodeMaterial, col: N, nor: N, wet: N, at: N): void {
+  const own = property('vec3', 'cobbleN');
+  m.colorNode = Fn(() => {
+    const q = at.xyz.toVar(), kind = at.w.toVar(), n = normalize(nor).toVar(), a = abs(n).toVar(), k = a.mul(a).mul(a).toVar(), T = texture(noiseTexture());
+    k.divAssign(k.x.add(k.y).add(k.z));
+    // seen from three sides, so that nothing is drawn out down a steep one
+    const grain = (f: number) => T.sample(q.zy.mul(f)).mul(k.x).add(T.sample(q.xz.mul(f)).mul(k.y)).add(T.sample(q.xy.mul(f)).mul(k.z)).toVar();
+    const fine = grain(7.3), mid = grain(1.9), granite = step(kind, 0.42), plain = step(0.42, kind).mul(step(kind, 0.86)), bedded = step(0.86, kind);
+    const c = col.mul(fine.r.sub(0.5).mul(mix(float(0.30), float(0.95), granite)).add(mid.g.sub(0.5).mul(0.55)).add(1)).toVar();
+    const way = normalize(vec3(kind.mul(91).sin(), kind.mul(57).cos(), kind.mul(33).sin())), beds = q.dot(way).mul(mix(float(70), float(190), kind.mul(47).fract())).add(mid.r.mul(5)).sin();
+    c.mulAssign(beds.mul(bedded).mul(0.16).add(1));
+    // a vein of quartz in one of a dozen
+    c.assign(mix(c, vec3(0.55, 0.53, 0.49), smoothstep(0.035, 0.012, abs(mid.b.sub(0.5))).mul(plain).mul(step(kind.mul(13).fract(), 0.2)).mul(0.6)));
+    own.assign(normalize(n.add(vec3(fine.g, fine.b, fine.r).sub(0.5).mul(0.35))));
+    return vec4(c.mul(mix(vec3(1), vec3(0.42, 0.355, 0.275), wet)), 1);
+  })();
+  m.normalNode = transformNormalToView(own);
+  m.roughnessNode = mix(float(0.92), float(0.3), wet);
+  m.metalnessNode = float(0);
+}
+
 function pebbleMaterial(ring: Ring, S: Shared, L: Layers, packed = false): THREE.MeshStandardNodeMaterial {
   const m = new THREE.MeshStandardNodeMaterial(), { ground } = S, big = ring.band[0] > 0;
-  const vCol = varyingProperty('vec3', 'vStoneCol') as N, vNor = varyingProperty('vec3', 'vStoneNor') as N, vWet = varyingProperty('vec2', 'vStoneWet') as N;
+  const vCol = varyingProperty('vec3', 'vStoneCol') as N, vNor = varyingProperty('vec3', 'vStoneNor') as N, vWet = varyingProperty('vec2', 'vStoneWet') as N, vAt = varyingProperty('vec4', 'vStoneAt') as N;
   m.positionNode = Fn(() => {
     const { xz, r, rank } = placed(ring), row = int(ground.classNode(xz.add(r.xy.sub(0.5))));
     const site = ground.siteNode(xz), g = ground.groundNode(xz), dist = length(S.eye.sub(vec3(xz.x, g.y, xz.y)));
@@ -407,20 +436,21 @@ function pebbleMaterial(ring: Ring, S: Shared, L: Layers, packed = false): THREE
     const shown = clamp(dens.mul(share(ring, dist)).sub(rank).div(0.06), 0, 1), size = small.mul(shown).toVar();
     const a = r.w.mul(6.2832), c = cos(a), s = sin(a), v = attribute('blade', 'vec3') as N, n = attribute('normal', 'vec3') as N;
     // in a heap they lean on one another, the flat ones like tiles on a roof, tipped up the stream
-    const lean = packed ? r.z.mul(0.42).add(0.05).mul(bar).toVar() : float(0), kl = cos(lean), sl = sin(lean), way = packed ? n1.r.sub(0.5).mul(2.2).add(r.x.sub(0.5).mul(1.6)).toVar() : float(0), cw = cos(way), sw = sin(way);
+    const lean = packed ? r.z.mul(0.30).add(0.06).mul(bar).toVar() : float(0), kl = cos(lean), sl = sin(lean), way = packed ? n1.r.sub(0.5).mul(2.2).add(r.x.sub(0.5).mul(0.9)).toVar() : float(0), cw = cos(way), sw = sin(way);
     const tip = (q: N) => { if (!packed) return q; const u = q.x.mul(cw).add(q.z.mul(sw)).toVar(), v = q.z.mul(cw).sub(q.x.mul(sw)).toVar(), x = u.mul(kl).sub(q.y.mul(sl)).toVar(); return vec3(x.mul(cw).sub(v.mul(sw)), u.mul(sl).add(q.y.mul(kl)), x.mul(sw).add(v.mul(cw))); };
     const spin = (q: N) => tip(vec3(q.x.mul(c).sub(q.z.mul(s)), q.y, q.x.mul(s).add(q.z.mul(c))).toVar());
     // greys for the most part, some tan, a few rusty, a few all but black or white
     const h1 = fract(r.y.mul(17.3)), hue = mix(mix(vec3(0.97, 1.0, 1.02), vec3(1.14, 1.0, 0.80), smoothstep(0.55, 0.75, r.y)), vec3(1.28, 0.92, 0.72), step(0.93, r.y));
     const tone = mix(float(0.62), float(1.25), r.x).mul(mix(float(1), float(0.5), step(0.90, h1))).mul(mix(float(1), float(1.7), step(h1, 0.05)));
     // (dry, they are dusted with the river's pale silt, and are the brightest ground in sight)
-    vCol.assign(mix(ground.colourNode(xz), mix(vec3(0.235, 0.222, 0.200), vec3(0.335, 0.320, 0.295), bar), mix(float(0.6), float(0.72), bar)).mul(hue).mul(tone).mul(clamp(v.y.mul(0.6).add(0.75), 0.35, 1)));
+    vCol.assign(mix(ground.colourNode(xz), mix(vec3(0.235, 0.222, 0.200), vec3(0.415, 0.400, 0.375), bar), mix(float(0.6), float(0.85), bar)).mul(mix(hue, vec3(1), bar.mul(0.45))).mul(tone).mul(clamp(v.y.mul(0.6).add(0.75), mix(float(0.35), float(ring.size > 4 ? 0.3 : 0.55), bar), 1)));
     vNor.assign(normalize(spin(n).add(vec3(0, 0.6, 0)))); // light off the ground fills the shaded side of small things
     vWet.assign(vec2(mix(smoothstep(0.5, -0.4, site.water), smoothstep(1.5, 0.3, site.water.add(r.y.sub(0.5).mul(0.5))), bar), v.y));
+    if (packed) vAt.assign(vec4(v.mul(small).add(r.xyz.mul(9)), r.y.mul(31.7).add(r.w.mul(5.3)).fract()));
     return select(shown.lessThan(0.004), vec3(xz.x, g.y.sub(3), xz.y), vec3(xz.x, g.y, xz.y).add(spin(v).mul(size)).add(g.up.mul(size.mul(mix(float(-0.12), float(0.30), fract(r.x.mul(7.7)))))).add(vec3(0, small.mul(bar).mul(0.10), 0)));
   })();
-  stoneSkin(m, L, vCol, vNor, vWet.x, packed ? 0.8 : 0.3);
-  m.aoNode = smoothstep(-0.5, 0.35, vWet.y).mul(0.7).add(0.3);
+  if (packed) cobbleSkin(m, vCol, vNor, vWet.x, vAt); else stoneSkin(m, L, vCol, vNor, vWet.x, 0.3);
+  m.aoNode = packed ? smoothstep(-0.35, 0.15, vWet.y).mul(0.5).add(0.5) : smoothstep(-0.5, 0.35, vWet.y).mul(0.7).add(0.3);
   return m;
 }
 
