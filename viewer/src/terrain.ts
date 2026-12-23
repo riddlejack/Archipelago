@@ -236,6 +236,9 @@ export function sampleLayer(layers: Layers, uv: N, id: N, slope?: [N, N]): { tin
   return { tint: a.mul(a).mul(4), relief: vec3(r.xy.mul(2).sub(1), r.z) };
 }
 
+/** How green the satellite saw a place, over 1 for leaves. Rock in the shade is greener than red too, but bluer than green. */
+const green = (seen: N): N => seen.g.div(max(max(seen.r, seen.b), 0.004));
+
 /** Slope across, slope down and depth of the crags at a place, laid in the direction the ground falls. */
 function crags(map: THREE.Texture, xz: N, n: N): N {
   const S = 16;
@@ -357,8 +360,8 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     if (grain) {
       // bare rock, and whatever is too steep to be anything else, is the stone of the place, but for what was seen to be green
       const is = (q: number) => step(abs(main.sub(q)), 0.5), wood = max(is(2), is(9));
-      const at = texture(noiseTexture(), p.xz.div(9)).g.sub(0.5).mul(0.1), grown = smoothstep(1.02, 1.12, seen.g.div(max(seen.r, 0.004)));
-      const on = max(is(6), smoothstep(0.80, 0.68, n.y.add(at)).mul(oneMinus(wood))).mul(oneMinus(grown)).mul(oneMinus(laid)).toVar();
+      const at = texture(noiseTexture(), p.xz.div(9)).g.sub(0.5).mul(0.1), grown = smoothstep(1.02, 1.12, green(seen));
+      const on = max(is(6), smoothstep(0.80, 0.68, n.y.add(at)).mul(oneMinus(wood)).mul(oneMinus(grown))).mul(oneMinus(laid)).toVar();
       If(on.greaterThan(0.02), () => {
         const foot = max(length(dx), length(dy)).mul(0.5).add(length(dx).min(length(dy)).mul(0.5)).toVar();
         const r = grain.lay({ p, n }, dx, dy, foot, float(0), null);
@@ -391,7 +394,7 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     if (stone) {
       // a wall too far off to have a mesh of its own (cliffs.ts) is the same rock as those that have one
       const S = stone.doc, broad = texture(normal, lies).level(Math.max(0, Math.log2((25 * (S.px ?? 0.05)) / g.ring.cell))).rg.sub(0.5);
-      const on = smoothstep(0.76, 0.52, n.y).mul(select(same(float(2)).greaterThan(0.5), float(0.25), float(1))).mul(smoothstep(1.12, 1.02, seen.g.div(max(seen.r, 0.004)))).toVar();
+      const on = smoothstep(0.76, 0.52, n.y).mul(select(same(float(2)).greaterThan(0.5), float(0.25), float(1))).mul(smoothstep(1.12, 1.02, green(seen))).toVar();
       const face = readStone(S, stone.seen, p, broad, n);
       col.mulAssign(mix(vec3(1), face.col, on));
       up.assign(normalize(up.add(face.tilt.mul(on))));

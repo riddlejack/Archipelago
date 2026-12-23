@@ -131,3 +131,21 @@ def test_no_sheet_of_rock_lies_on_level_ground():
     N = np.repeat([[0, 1.0, 0], [1.0, 0, 0]], 4, 0)
     at, _, _, _, Q = cliffs._tucked(w, (np.vstack([flat, wall]), N, np.zeros((8, 3)), np.zeros((8, 2)), np.arange(8).reshape(2, 4)))
     assert len(Q) == 1 and np.allclose(at, wall)
+
+
+def test_the_ground_follows_a_wall_out_to_its_brink():
+    """The survey slopes down for six metres where the wall, seen from the side, has level clifftop."""
+    from photocopy import cliffs, surface
+    from photocopy.raster import Grid
+    g = Grid(48, 96)
+    x, z = g.centres()
+    ground = np.interp(x, [-6, 0, 8], [20, 17, -20]).astype(np.float32)
+    steep = (np.abs(x - 3) < 5).astype(np.float32)
+    X, Z = (q.ravel() for q in np.meshgrid(np.arange(-12, 0, .5), np.arange(-40, 40, .5)))
+    top = np.column_stack([X, np.full(len(X), 20.2), Z])
+    grass = np.where(steep > 0, surface.ROCK, surface.GRASS)
+    w = SimpleNamespace(grids=[g], ground=[ground], note=lambda *a: None, data=dict(under={0: ground.copy()}, cliff={0: steep > 0}, cliff_steep={0: steep}, classes=[grass], colours=[np.zeros((96, 96, 3), np.float32)]))
+    cliffs._follow(w, [(top, np.tile([0, 1.0, 0], (len(top), 1)))])
+    on = (np.abs(z) < 30)
+    assert np.all(w.ground[0][on & (x > -4) & (x < -2)] > 20) and np.allclose(w.ground[0][on & (x > 3)], ground[on & (x > 3)])
+    assert np.all(w.data["classes"][0][on & (x > -2) & (x < -1.2)] == surface.GRASS)
