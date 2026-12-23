@@ -255,6 +255,23 @@ def porch(M, p, d, L, g, f, door, n, room, foot, rng, slope, wood, trim):
         M.upright(a, b, h(a) - .1, h(a) + .01, h(b) + .01, trim, y0b=h(b) - .1)
 
 
+def skirt(M, p, d, L, high, deep, slope, trim):
+    """A small roof over the ground floor, all along the front, as on houses in Japan."""
+    if L < 2 or deep < .4:
+        return
+    nx, nz, fall = -d[1], d[0], .38
+    a, b = -fall * nx, -fall * nz
+    plane = (a, b, high + .3 - a * p[0] - b * p[1])
+    at = lambda u, o: (p[0] + d[0] * u + nx * o, p[1] + d[1] * u + nz * o)
+    r = [at(0, 0), at(L, 0), at(L, deep), at(0, deep)]
+    h = lambda v: plane[0] * v[0] + plane[1] * v[1] + plane[2]
+    for t in ((r[0], r[1], r[2]), (r[0], r[2], r[3])):
+        slope(M, np.array(t), plane)
+    M.face([(c[0], h(c) - .08, c[1]) for c in r], (0.0, -1.0, 0.0), trim)
+    for a, b in ((r[3], r[2]), (r[0], r[3]), (r[2], r[1])):
+        M.upright(a, b, h(a) - .08, h(a) + .01, h(b) + .01, trim, y0b=h(b) - .08)
+
+
 def flight(M, p, d, L, g, n, door, room, foot, kinds) -> bool:
     """Steps up to a front door on the floor above the garage, with a landing, a hood and rails. `kinds`: what the walls, the
     trim, the door, the glass and the treads are made of. False where there is no room between the wall and the pavement."""

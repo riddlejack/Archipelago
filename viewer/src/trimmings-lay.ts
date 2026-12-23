@@ -207,10 +207,10 @@ export class Layout {
     // brackets under the cornice, in pairs or one by one
     if (w.face === FRONT && f.flat && f.brackets && f.out > 0.3 && w.L > 1.4) {
       // a tall one has a frieze to show: a few broad consoles stand on it, and panels between them
-      const big = f.tall > 1.3, top = w.first + w.floors * w.storey + Math.max(f.tall, 0.2), foot = top - f.tall * (big ? 0.92 : 1.12), h = f.tall * (big ? 0.6 : 0.76), pairs = !big && this.house(22) < 0.4, n = Math.max(2, Math.round(w.L / (big ? 2.5 : pairs ? 1.35 : 0.72))), a = big ? 0.24 : 0.16;
+      const big = f.tall > 1.3, top = w.first + w.floors * w.storey + Math.max(f.tall, 0.2), foot = top - f.tall * (big ? 0.62 : 1.12), h = f.tall * (big ? 0.34 : 0.76), pairs = !big && this.house(22) < 0.4, n = Math.max(2, Math.round(w.L / (big ? 2.5 : pairs ? 1.35 : 0.72))), a = big ? 0.24 : 0.16;
       for (let i = 0; i <= n; i++) for (const e of pairs ? [-0.1, 0.1] : [0]) {
         const u = a + ((w.L - 2 * a) * i) / n + e;
-        if (u > 0.05 && u < w.L - 0.05) this.put('bracket', u, foot, 0, big ? 0.26 : 0.12, h, f.out * 0.92, f.crown as Rgb, SKIN.plain, 105);
+        if (u > 0.05 && u < w.L - 0.05) this.put('bracket', u, foot, 0, big ? 0.2 : 0.12, h, f.out * (big ? 0.62 : 0.92), f.crown as Rgb, SKIN.plain, 105);
       }
       if (big) for (let i = 0; i < n; i++) {
         const u = a + ((w.L - 2 * a) * (i + 0.5)) / n, wide = (w.L - 2 * a) / n - 0.62, y = top - f.tall * 0.82, high = f.tall * 0.3, at = f.out * 0.07;

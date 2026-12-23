@@ -8,6 +8,7 @@ that its height asks for. Small walls get the same grammar with fewer words.
 from __future__ import annotations
 
 import math
+from dataclasses import replace
 
 import numpy as np
 import shapely
@@ -259,16 +260,25 @@ def wall(M, j, s: Side, y1: float, q: Order, look, front: bool, near=True, axes=
 
 
 def joined(C: list[Side]) -> list[Side]:
-    """One straight wall that the map cut in pieces is dressed as one."""
+    """One wall that the map cut in pieces, all but straight, is dressed as one: along a line that clears the piece that stands
+    furthest out, or what is laid on it would be buried there."""
     out: list[Side] = []
+    turns: list[list] = []
     for s in C:
         p = out[-1] if out else None
         if p is not None and not s.party and not p.party and np.dot(p.d, s.d) > 0.999 and math.dist(o.at(p.a, p.d, p.L), s.a) < 0.5 and abs(p.eave - s.eave) < 0.4 and abs(p.low - s.low) < 1.5:
             e = o.at(s.a, s.d, s.L)
             L = math.dist(p.a, e)
             out[-1] = Side(p.a, ((e[0] - p.a[0]) / L, (e[1] - p.a[1]) / L), L, max(p.low, s.low), min(p.eave, s.eave), max(p.peak, s.peak), False, max(p.face, s.face), p.i)
+            turns[-1].append(s.a)
         else:
             out.append(s)
+            turns.append([])
+    for i, (s, t) in enumerate(zip(out, turns)):
+        n = np.array(o.out(s.d))
+        proud = max((float((np.array(p) - s.a) @ n) for p in t), default=0.0)
+        if proud > 0.005:
+            out[i] = replace(s, a=tuple(np.array(s.a) + n * proud))
     return out
 
 
