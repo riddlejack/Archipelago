@@ -128,10 +128,15 @@ export class Shapes {
   /** Shapes that are likely to be needed and are not made yet; and whether one has been made that the texture on the card has not got. */
   private readonly queue: [Set, number][] = [];
   private stale = false;
+  /** What will be in the texture once everybody has changed: which shape goes where, and those still to be made. Until `turn` the card keeps what it has. */
+  private next: { slots: Map<number, number>[]; jobs: [Set, number, number][] } | null = null;
+  /** shapes that are still worn but whose numbers have been written over */
+  private readonly lost = new globalThis.Set<string>();
 
   /** `wanted` holds, by set, the numbers of the names in NAMES, those needed most first: they are made as long as `ms` lasts, and the rest
-   *  a few at a time by `more`, or when somebody needs them. A set it leaves out is made whole. */
-  constructor(private readonly kit: Kit, wanted: Partial<Record<Set, Iterable<number>>> = {}, ms = 70) {
+   *  a few at a time by `more`, or when somebody needs them. A set it leaves out is made whole. `most` says how many of
+   *  each there must be room for in any weather. */
+  constructor(private readonly kit: Kit, wanted: Partial<Record<Set, Iterable<number>>> = {}, most: Partial<Record<Set, number>> = {}, ms = 70) {
     addKit(kit);
     this.first = grids.map((g) => { const v = this.count[g.set]; this.count[g.set] += (g.cols + 1) * (g.rows + 1); return v; });
     const lists: number[][] = [];
@@ -139,7 +144,7 @@ export class Shapes {
     for (let s = 0; s < SETS; s++) {
       const all = NAMES[s as Set].length, w = wanted[s as Set];
       lists[s] = w ? [...new globalThis.Set(w)] : Array.from({ length: all }, (_, i) => i);
-      this.room[s] = min(all, lists[s].length + (SPARE[s as Set] ?? 0));
+      this.room[s] = min(all, max(lists[s].length, most[s as Set] ?? 0) + (SPARE[s as Set] ?? 0));
       this.base[s] = total;
       total += this.count[s] * this.room[s] * TEXELS;
     }
@@ -158,7 +163,7 @@ export class Shapes {
 
   /** Makes what is still likely to be needed, for about `ms`. The texture goes to the card once, at the end. */
   more(ms = 3): void {
-    if (!this.queue.length) return;
+    if (this.next || !this.queue.length) return;
     for (const t0 = performance.now(); this.queue.length && performance.now() - t0 < ms; ) { const [s, m] = this.queue.shift()!; if (!this.slots[s].has(m) && this.slots[s].size < this.room[s]) this.put(s, m); }
     if (!this.queue.length) { if (this.stale) this.texture.needsUpdate = true; this.stale = false; doneHanging(); doneCombing(); doneVeiling(); }
   }
@@ -167,7 +172,7 @@ export class Shapes {
   slot(set: Set, model: number): number {
     const l = this.slots[set], at = l.get(model);
     if (at !== undefined) { if (this.stale) { this.texture.needsUpdate = true; this.stale = false; } return at; }
-    if (l.size >= this.room[set]) { let best = 0, d = 1e9; for (const [m, k] of l) if (abs(m - model) < d) { d = abs(m - model); best = k; } return best; }
+    if (this.next || l.size >= this.room[set]) { let best = 0, d = 1e9; for (const [m, k] of l) if (abs(m - model) < d) { d = abs(m - model); best = k; } return best; }
     const k = this.put(set, model);
     this.texture.needsUpdate = true;
     this.stale = false;
@@ -175,12 +180,56 @@ export class Shapes {
   }
 
   private put(set: Set, model: number): number {
-    const l = this.slots[set], k = l.size;
+    const l = this.slots[set], taken = new globalThis.Set(l.values());
+    let k = 0;
+    while (taken.has(k)) k++;
     l.set(model, k);
+    this.clear(set, k);
     grids.forEach((g, gi) => { if (g.set === set) this.make(gi, model, k); });
     this.stale = true;
     return k;
   }
+
+  /** Everybody is to put on other clothes: these, by set and those of most people first. What they have in common with the old ones stays where it is, and the
+   *  rest takes the place of what nobody will wear. `ahead` makes the new shapes, a few at a time and out of sight; `turn` shows them, all at once. */
+  change(wanted: Partial<Record<Set, number[]>>): void {
+    if (this.stale) { this.texture.needsUpdate = true; this.stale = false; }
+    this.queue.length = 0;
+    const jobs: [Set, number, number][] = [], slots = this.slots.map((had, s) => {
+      const list = wanted[s as Set];
+      if (!list) return had;
+      // a set always keeps its nought: the shaders know it as nothing at all
+      const some = list.slice(0, this.room[s]), stay = new Map([...had].filter(([m, k]) => k === 0 && NAMES[s as Set][0] === 'none' || (some.includes(m) && !this.lost.has(`${s}:${m}`)))), taken = new globalThis.Set(stay.values());
+      let k = 0;
+      for (const m of some) {
+        if (stay.has(m)) continue;
+        while (taken.has(k)) k++;
+        if (k >= this.room[s]) break;
+        taken.add(k); stay.set(m, k); jobs.push([s as Set, m, k]);
+      }
+      return stay;
+    });
+    this.next = { slots, jobs };
+  }
+  /** Works on the shapes to come for about `ms`; true once all are there. */
+  ahead(ms: number): boolean {
+    const jobs = this.next?.jobs;
+    if (!jobs) return true;
+    for (const t0 = performance.now(); jobs.length && performance.now() - t0 < ms; ) { const [s, m, k] = jobs.shift()!; for (const [old, at] of this.slots[s]) if (at === k) this.lost.add(`${s}:${old}`); this.clear(s, k); grids.forEach((g, gi) => { if (g.set === s) this.make(gi, m, k); }); }
+    return !jobs.length;
+  }
+  /** From here on the new ones are what there is. */
+  turn(): void {
+    if (!this.next) return;
+    this.next.slots.forEach((l, s) => { this.slots[s] = l; });
+    this.next = null;
+    this.lost.clear();
+    this.texture.needsUpdate = true;
+    doneHanging(); doneCombing(); doneVeiling();
+  }
+
+  /** A shape has fewer parts than another: whatever was here before must not show through. */
+  private clear(set: Set, slot: number): void { const n = this.count[set] * TEXELS * 4, at = this.base[set] * 4 + slot * n; this.data.fill(0, at, at + n); }
 
   /** Works out one shape of one grid. Which way round its faces go is found from the shape itself: its normals should leave its middle. */
   private make(gi: number, m: number, slot: number): void {
