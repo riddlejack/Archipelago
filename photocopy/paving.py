@@ -14,13 +14,13 @@ import shapely
 from shapely import ops
 from scipy import ndimage, spatial
 
-from . import embank, lanes as strips, surface
+from . import carriage, embank, lanes as strips, markings, surface
 
 # what a pavement is laid with; viewer/src/paving.ts keeps the order
 CONCRETE, SLABS, SMALL, SETTS, TAR, BLOCKS, STONE = range(7)
 LAID = {"paving_stones": BLOCKS, "sett": SETTS, "cobblestone": SETTS, "unhewn_cobblestone": SETTS, "concrete_plates": CONCRETE, "bricks": BLOCKS, "stone": STONE}
 LOOSE = {"unpaved", "gravel", "dirt", "grass", "ground", "sand", "fine_gravel", "compacted", "earth", "mud", "wood"}
-WHITE, YELLOW = 0, 1
+WHITE, YELLOW = 0, 1  # the first two of markings.COLOURS
 STEP = 1.1
 DRIVES_LEFT = set("GB IE IM JE GG MT CY AU NZ JP HK MO TH MY SG ID BN TL PG IN PK BD LK NP BT MV ZA NA BW ZW ZM MZ MW TZ KE UG LS SZ MU SC JM BB TT BS GD LC VC DM KN AG AI VG VI MS KY TC BM GY SR FK SH FJ TO WS TV KI SB".split())
 
@@ -81,6 +81,20 @@ def habit(cc: str | None) -> Habit:
     return HABITS.get(cc or "", AFRICA)
 
 
+# what each is made of out of the library (library/make/paving.py), and where that is something of the country's own
+SKIN = {CONCRETE: "pave-concrete", SLABS: "pave-slabs", SMALL: "pave-small", SETTS: "pave-setts", TAR: "pave-asphalt-fine", BLOCKS: "pave-brick", STONE: "pave-flagstone"}
+OWN = {**{c: {SETTS: "pave-calcada"} for c in ("PT", "BR", "MO")}, **{c: {SETTS: "pave-setts-fan"} for c in ("DE", "AT", "CZ", "CH", "IT", "VA")}, "ES": {SMALL: "pave-panot"}, "NL": {BLOCKS: "pave-klinker"}, **{c: {BLOCKS: "pave-brick"} for c in ("US", "CA", "GB", "IE", "BE", "DE", "DK", "FR", "AU", "NZ")}}
+
+
+def laid_in(w) -> list[str | None]:
+    """For each kind of pavement, the library's material it is drawn in; None for those not met here."""
+    cc, met = w.place.get("cc") or "", {r[2] for r in w.data.get("kerb_runs") or []} | ({CONCRETE} if any(q[1] == carriage.CONCRETE for q in (w.data.get("carriage") or (0, 0, ()))[2]) else set())
+    own = {BLOCKS: "pave-block-concrete"} | OWN.get(cc, {})
+    if cc == "ES" and "arcelona" in (w.place.get("locality") or ""):
+        own[SMALL] = "pave-panot-flor"
+    return [own.get(k, SKIN[k]) if k in met else None for k in range(7)]
+
+
 def _pick(options, u):
     total = sum(n for _, n in options)
     for v, n in options:
@@ -122,15 +136,15 @@ def kerbs(w, plan: Plan) -> tuple[np.ndarray, list]:
     """(points, runs). A point: x, z, the way out over the pavement, how broad it is, how high, metres along, and 1 where a
     wall ends it. A run: first point, how many, surface, its tint, the kerb's two colours and the length of a band."""
     empty = np.zeros((0, 8), np.float32), []
-    if not plan.kerbed:
-        return empty
-    h = habit(w.place.get("cc"))
-    asphalt = shapely.union_all([s.geom.buffer(surface.width_of(s) / 2, cap_style="flat") for s in plan.roads])
+    asphalt = plan.asphalt = shapely.union_all([s.geom.buffer(surface.width_of(s) / 2, cap_style="flat") for s in plan.roads])
     if plan.knots:  # a corner is rounded for cars to turn
         round_ = asphalt.buffer(4.5).buffer(-4.5).intersection(shapely.union_all([shapely.Point(k).buffer(20) for k in plan.knots]))
         asphalt = asphalt.union(round_).buffer(.05)
         w.data["corners"] = round_
-    asphalt = asphalt.simplify(.06)
+    asphalt = plan.asphalt = asphalt.simplify(.06)
+    if not plan.kerbed:
+        return empty
+    h = habit(w.place.get("cc"))
     c = [np.asarray(r.coords)[:, :2] for q in getattr(asphalt, "geoms", [asphalt]) for r in (q.exterior, *q.interiors)]
     sides = shapely.linestrings(np.concatenate([np.stack([r[:-1], r[1:]], 1) for r in c]))
     edges = shapely.STRtree(sides)
@@ -383,112 +397,6 @@ def _grade(w, streets: list[tuple], soft: float = 2.5) -> None:
     w.ground[0] += ndimage.gaussian_filter(lift, .8 / g.cell).astype(w.ground[0].dtype)
 
 
-def paint(w, plan: Plan) -> np.ndarray:
-    """Strips of paint: x, z, x, z, width, colour. The bars of a crossing lie along the road."""
-    cc = w.place.get("cc")
-    h, left = habit(cc), cc in DRIVES_LEFT
-    rows: list[tuple] = []
-
-    def draw(line, width, colour, dash=None):
-        for ln in getattr(line, "geoms", [line]):
-            if ln.is_empty or ln.geom_type != "LineString" or ln.length < .3:
-                continue
-            on, off = dash or (ln.length, 0)
-            for s in np.arange(0 if not dash else off / 2, max(ln.length - .3, .1), on + off):
-                c = np.asarray((ops.substring(ln, s, min(s + on, ln.length)) if dash else ln).simplify(.03).segmentize(3).coords)[:, :2]
-                rows.extend((*a, *b, width, colour) for a, b in zip(c, c[1:]))
-
-    sealed = [s for s in plan.main if not {r.get("value") for r in s.props.get("road_surface") or []} & {"unpaved", "gravel", "dirt", "paving_stones"}]
-    half = {id(s): surface.width_of(s) / 2 for s in plan.main}
-    # crossings: where the map has them, and at the corners of streets where the country always paints them
-    cross = []  # (road, metres along, painted how)
-    if sealed:
-        tree = shapely.STRtree([s.geom for s in sealed])
-        for f in plan.crossings:
-            tag = dict(f.props.get("source_tags") or [])
-            i = tree.query_nearest(f.geom, max_distance=6, all_matches=False)
-            if len(i) and tag.get("crossing") not in ("unmarked", "no") and tag.get("crossing:markings") not in ("no",):
-                s = sealed[int(i[0])]
-                cross.append((s, s.geom.project(f.geom), "lines" if tag.get("crossing:markings") in ("lines", "dashes", "dots") or not h.zebra else "bars", tag.get("crossing") == "traffic_signals"))
-        if h.corners:
-            for k, arms in plan.knots.items():
-                if sum(a.props["class"] in BIG or a.props["class"] == "residential" for a in arms) < 3 or any(a.props.get("country") for a in arms):
-                    continue
-                for s in arms:
-                    if s not in sealed or s.geom.length < 26:
-                        continue
-                    back = max((half[id(o)] for o in arms if o is not s), default=4) + 3.2
-                    t = back if math.dist(s.geom.coords[0][:2], k) < 1.5 else s.geom.length - back
-                    if not any(o is s and abs(t - v) < 14 for o, v, *_ in cross):
-                        big = s.props["class"] in BIG
-                        cross.append((s, t, "bars" if big or _seed(s) < .35 else "lines", True))
-    shut = {}
-    for s, t, how, stop in cross:
-        a, b = s.geom.interpolate(max(t - 1, 0)), s.geom.interpolate(min(t + 1, s.geom.length))
-        L = math.hypot(b.x - a.x, b.y - a.y) or 1
-        d, m = np.array([(b.x - a.x) / L, (b.y - a.y) / L]), np.array(s.geom.interpolate(t).coords[0][:2])
-        n = np.array([-d[1], d[0]])  # to the right of the line's own way
-        H = half[id(s)] - .35
-        shut.setdefault(id(s), []).append((t - 2.6, t + 2.6))
-        if how == "bars":
-            k = max(2, round(2 * H / (h.zebra * 2)))
-            for j in range(k):
-                c = m + n * ((j + .5) / k * 2 - 1) * H
-                rows.append((*(c - d * 1.5), *(c + d * 1.5), h.zebra, WHITE))
-        else:
-            for e in (-1.5, 1.5):
-                rows.append((*(m + d * e - n * H), *(m + d * e + n * H), .3, WHITE))
-        if stop:
-            way = surface.one_way(s)
-            for e in (-1, 1):  # a line to stop at on each side that is driven toward it
-                if way and way == e:
-                    continue
-                at = t + e * 2.9
-                if not 0 < at < s.geom.length:
-                    continue
-                side = e * (1 if left else -1)  # those who come from t+ drive against the line
-                c = m + d * e * 2.9
-                lo, hi = (-H, H) if way else (.15, H)
-                rows.append((*(c + n * lo * (1 if way else side)), *(c + n * hi * (1 if way else side)), .42, WHITE))
-                shut[id(s)].append((min(t, at) - .3, max(t, at) + .3))
-    rounds = shapely.union_all([shapely.Point(k).buffer(max(half[id(a)] for a in v) + 1.5) for k, v in plan.knots.items()]) if plan.knots else None
-    for s in sealed:
-        wd, line, c = 2 * half[id(s)], s.geom, s.props["class"]
-        gaps = sorted(shut.get(id(s), []))
-        pieces, at = [], 0.0
-        for a, b in gaps:
-            if a > at + .5:
-                pieces.append(ops.substring(line, at, a))
-            at = max(at, b)
-        if at < line.length - .5:
-            pieces.append(ops.substring(line, at, line.length))
-        big, way = c in BIG, surface.one_way(s)
-        for ln in pieces:
-            if rounds is not None:
-                ln = ln.difference(rounds)
-            if not way and (big and wd > 5.4 or wd > 8.5 and (c != "residential" or not h.double)):
-                if h.double and big:
-                    for o in (-.12, .12):
-                        draw(shapely.offset_curve(ln, o), .1, h.middle)
-                else:
-                    draw(ln, .12, h.middle, (3, 6) if not h.double else (3, 9))
-            if wd >= 11 and (big or way):
-                lanes = [0.0] if way and wd < 15 else [-wd / 4, wd / 4] if not way else [-wd / 6, wd / 6]
-                for o in lanes:
-                    draw(shapely.offset_curve(ln, o), .1, WHITE, (3, 9))
-            if h.edge and _seed(s) < h.edge and not s.props.get("country"):
-                for o in (wd / 2 - .28, wd / 2 - .5):
-                    for e in (-1, 1):
-                        draw(shapely.offset_curve(ln, o * e), .07, YELLOW)
-            elif s.props.get("country") and big and wd > 6:
-                for e in (-1, 1):
-                    draw(shapely.offset_curve(ln, e * (wd / 2 - .25)), .1, WHITE)
-    out = np.array(rows, np.float32).reshape(-1, 6)
-    if len(out):
-        out = out[shapely.contains_xy(plan.box, out[:, 0], out[:, 1]) & shapely.contains_xy(plan.box, out[:, 2], out[:, 3])]
-    return out
-
-
 def sections(w, plan: Plan) -> None:
     """What every street holds from kerb to kerb (lanes.py), kept in its properties for the paint and the traffic."""
     t, kerbed = strips.traffic(w), {id(s) for s in plan.kerbed}
@@ -508,7 +416,10 @@ def lay(w) -> None:
     points, runs = kerbs(w, plan)
     more, also = lanes(w, plan, len(points))
     w.data["kerbs"], w.data["kerb_runs"] = np.concatenate([points, more]).astype(np.float32), runs + also
-    w.data["paint"] = paint(w, plan)
+    mine = {id(s) for s, _ in unkerbed(w, plan)} | {id(s) for s in plan.kerbed if "paving_stones" in {r.get("value") for r in s.props.get("road_surface") or []}}
+    streets, decks = carriage.ways(w, plan, mine), carriage.over(w)
+    w.data["paint"] = markings.lay(w, plan, streets, decks)  # before the tar, which is worn most where cars stop
+    carriage.lay(w, plan, streets, decks)
     if len(w.data["kerbs"]):
         w.note("kerbs and pavements", "inferred", "Overture Maps", f"{w.data['kerbs'][:, 6][np.r_[np.diff(w.data['kerbs'][:, 6]) < 0, True]].sum() / 1000:.1f} km along mapped streets; how broad and what they are laid with follows the country and the room between road and walls")
     if len(w.data["paint"]):

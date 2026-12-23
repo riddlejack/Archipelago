@@ -64,7 +64,7 @@ def test_a_street_is_level_from_side_to_side():
 
 
 def test_a_country_paints_its_own_lines():
-    colours = {cc: set(np.unique(town_paint(cc)[:, 5])) for cc in ("US", "FR")}
+    colours = {cc: set(np.unique(town_paint(cc)[:, 6])) for cc in ("US", "FR")}
     assert paving.YELLOW not in colours["FR"]
     assert paving.WHITE in colours["US"]
 

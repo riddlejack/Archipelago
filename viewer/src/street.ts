@@ -27,6 +27,7 @@ import type { Water } from './water';
 import { wallsOf } from './vehicle-walls';
 import { Doings } from './doings';
 import { castLamps } from './lamplight';
+import { CROWN } from './carriage';
 import { Site, kept } from './doings-site';
 import { stoops } from './stoops';
 
@@ -172,10 +173,12 @@ export class Street {
     return s;
   }
 
+  /** How far what one stands on lies over the ground: the road as it rises to its middle, and for those on foot the pavement. */
+  private stand(x: number, z: number, foot: boolean): number { const h = this.lift(x, z); return foot || h <= CROWN ? h : 0; }
   /** How high one stands here: on the bridge for those who are `up` on it, and for all where it has come down to the street; else on the ground, or its pavement. */
   private ground(x: number, z: number, up: boolean, foot = true, by?: number): number {
     const g = this.terrain.height(x, z), d = this.decks?.any ? this.decks.height(x, z, foot, by) : null;
-    return d !== null && (up || d - g < 1.1) ? d : g + (foot ? this.lift(x, z) : 0);
+    return d !== null && (up || d - g < 1.1) ? d : g + this.stand(x, z, foot);
   }
 
   /** The map has some riverside paths a step out from the quay they run on, at the foot of its wall in the water. */

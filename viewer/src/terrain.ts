@@ -131,6 +131,14 @@ class RingMesh {
     return (h[k] * (1 - a) + h[k + 1] * a) * (1 - b) + (h[k + n] * (1 - a) + h[k + n + 1] * a) * b;
   }
 
+  /** Let the ground down where something else lies over it, as it is drawn only: `height` still says where it was. */
+  sink(under: (x: number, z: number) => boolean, deep: number): void {
+    const { cx, cz, half, cell } = this.ring, n = this.ring.height.n, h = new Float32Array(this.h);
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) if (under(cx - half + (i + 0.5) * cell, cz - half + (j + 0.5) * cell)) h[j * n + i] -= deep;
+    this.heightTex.image.data = h;
+    this.heightTex.needsUpdate = true;
+  }
+
   holds(x: number, z: number): boolean {
     const m = this.ring.cell;
     return Math.abs(x - this.ring.cx) < this.ring.half - m && Math.abs(z - this.ring.cz) < this.ring.half - m;
@@ -547,6 +555,11 @@ export class Terrain {
   height(x: number, z: number): number {
     for (const r of this.all) if (r.holds(x, z)) return r.height(x, z);
     return this.rings[this.rings.length - 1].height(x, z);
+  }
+
+  /** Let the near ground down under a road that lies over it (paving.ts). */
+  sink(under: (x: number, z: number) => boolean, deep: number): void {
+    for (const r of [this.close, this.rings[0]]) r?.sink(under, deep);
   }
 
   /** Is this spot of the near ring a given material? */

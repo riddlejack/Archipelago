@@ -111,7 +111,10 @@ def _marks(w: World, n: int = 4096) -> np.ndarray:
     g = Grid(w.grids[0].half, n, w.grids[0].cx, w.grids[0].cz)
     white, yellow = np.zeros((n, n), np.uint8), np.zeros((n, n), np.uint8)
     F = 16  # sub-pixel bits for cv2
-    for x0, z0, x1, z1, width, colour in w.data.get("paint", ()):
+    for x0, z0, x1, z1, a, b, colour, *_ in w.data.get("paint", ()):
+        if colour > paving.YELLOW:
+            continue
+        width = (a + b) / 2
         r, c = g.rc(np.array([x0, x1]), np.array([z0, z1]))
         # a line finer than a pixel is drawn fainter instead
         cv2.polylines(yellow if colour == paving.YELLOW else white, [np.round(np.column_stack([c, r]) * F).astype(np.int32)], False, int(255 * min(1, width / g.cell)), max(1, round(width / g.cell)), cv2.LINE_AA, 4)
@@ -121,10 +124,16 @@ def _marks(w: World, n: int = 4096) -> np.ndarray:
 def _paving(w: World, W: Writer) -> dict | None:
     """Kerbs and pavements, and the paint: see paving.py for what the numbers are."""
     k, p = w.data.get("kerbs"), w.data.get("paint")
-    if k is None or not len(k) and not len(p):
+    if k is None or not len(k) and not len(p) and not w.data.get("carriage"):
         return None
-    return dict(points=len(k), kerbs=W.bin("p_kerbs", k.astype(np.float32)), runs=[[int(v) if i < 3 else round(float(v), 3) for i, v in enumerate(r)] for r in w.data["kerb_runs"]],
+    out = dict(laid=paving.laid_in(w), points=len(k), kerbs=W.bin("p_kerbs", k.astype(np.float32)), runs=[[int(v) if i < 3 else round(float(v), 3) for i, v in enumerate(r)] for r in w.data["kerb_runs"]],
                 strips=len(p), paint=W.bin("p_paint", p.astype(np.float32)))
+    if road := w.data.get("carriage"):
+        points, tri, rows = road
+        out["carriage"] = dict(points=len(points), at=W.bin("p_road", points), index=W.bin("p_road_i", tri), streets=rows)
+    out["skins"], more = library.lend_surfaces("build", sorted({"pave-asphalt", *filter(None, out["laid"])}), W.out)
+    W.bytes += more
+    return out
 
 
 def _streets(w: World) -> list[dict]:
