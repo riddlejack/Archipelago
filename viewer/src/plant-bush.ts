@@ -4,7 +4,7 @@ import * as THREE from 'three/webgpu';
 import { mulberry } from './noise';
 import type { Great } from './plant-great';
 import { GOLDEN, Plant, UP, V, dirOn, mixed, scale, type C3, type R } from './plant-body';
-import { BARK, BELLS, BIGLEAF, BROAD, BROOM, CORYMB, CREO, GORSE, HEADS, HEATH, HEATHER, LANCE, LAVENDER, NARROW, NEEDLE, PANICLE, PEASTEM, PETALS, ROUND, SAGE, SAGE2, SALT, SMALL, SOLID, TWIG, WHORL } from './plant-sheet';
+import { BARK, BELLS, BIGLEAF, BROAD, BROOM, CORYMB, CREO, GORSE, HEADS, HEATH, HEATHER, LANCE, LAVENDER, NARROW, NEEDLE, PANICLE, PEAS, PEASTEM, PETALS, ROUND, SAGE, SAGE2, SALT, SMALL, SOLID, TWIG, WHORL } from './plant-sheet';
 
 export interface Grown { plant: Plant; radius: number; tall: number }
 type P3 = THREE.Vector3;
@@ -118,7 +118,7 @@ export const LOOKS: Record<string, Look> = {
   heather: { ...PLAIN, dense: true, broad: [1.05, .9], lobes: 9, low: [-1.2, -.7], even: .62, rough: .022, gap: .046, cards: 3, len: [.085, .15], aspect: .42, cells: [HEATHER], up: .95, out: .40, stray: .30, gaps: .08, dead: .03, inner: .10, feet: 7, spread: .16, crook: .4, tip: .0013, wood: [.10, .075, .058], twigs: 60, foot: .55, lead: .20,
     bloom: { cell: BELLS, share: .78, len: .1, aspect: .4, up: 1, above: .30 } },
   gorse: { ...PLAIN, broad: [.8, .68], lobes: 8, low: [-.55, -.05], even: .50, rough: .06, gap: .088, cards: 4, len: [.11, .18], aspect: .47, cells: [GORSE], up: .55, out: .8, stray: .36, gaps: .12, dead: .02, inner: .25, wood: [.115, .088, .062], foot: .62, lead: .20, old: [.05, [.13, .095, .045]],
-    bloom: { cell: PEASTEM, share: .42, len: .1, aspect: .4, up: .4, above: .15 } },
+    bloom: { cell: PEAS, share: .34, len: .10, aspect: .46, up: .4, above: .15, tuft: true } },
   broom: { ...PLAIN, lobes: 6, low: [-.3, .05], even: .64, rough: .07, gap: .105, cards: 3, len: [.32, .50], aspect: .30, cells: [BROOM], up: .85, out: .35, stray: .24, gaps: .16, dead: 0, inner: .35, feet: 7, spread: .07, crook: .14, wood: [.115, .115, .058], twigs: 90, foot: .72, vase: .75, lead: .18,
     bloom: { cell: PEASTEM, share: .5, len: .1, aspect: .4, up: .6, above: .25 } },
   // thin dark wands from one foot, leaning out, their leaves near the ends, and daylight between them

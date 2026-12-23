@@ -246,13 +246,13 @@ Arctic willow | Salix arctica | dwarf | #57683c | .04-.14 | 1.5 | G.35 S.6 R.12 
 Arctic bell-heather | Cassiope tetragona | heather | #4b5532 | .08-.2 | 1.2 | S.6 G.2 R.15 | tundra! polar:.8 | bloom=#dedede@6-7
 alpine bearberry | Arctous alpina | dwarf | #4d6430 | .04-.12 | 1.5 | S.6 G.2 R.2 | tundra fell:.6 borealna:.2 taiga:.1 siberia:.2 | aut=#b4261a bare
 marsh Labrador tea | Rhododendron tomentosum | heather | #4d5a34 | .3-.9 | .8 | F.35 S.35 G.02 | taiga:.7 siberia! tundra:.4 | bloom=#dedede@6-7
-heather | Calluna vulgaris | heather | #4b4a34 | .2-.55 | 1.1 | S1.3 G.55 F.25 R.14 | heath! scotalp:.6 england:.8 celtic:.5 taiga:.4 atlheath:.7 cantabria:.6 europe:.2 fell:.25 iceland:.5 | bloom=#9a6796@8-9
+heather | Calluna vulgaris | heather | #4f5436 | .2-.55 | 1.1 | S1.3 G.55 F.25 R.14 | heath! scotalp:.6 england:.8 celtic:.5 taiga:.4 atlheath:.7 cantabria:.6 europe:.2 fell:.25 iceland:.5 | bloom=#9a6796@8-9
 cloudberry | Rubus chamaemorus | clover | #dcdcda/#5a7436 | .08-.2 | 1 | G.3 F.3 S.3 | fell taiga borealna:.6 tundra:.6 scotalp:.4 siberia:.5 heath:.15 | m=6-7 size=.028
 twinflower | Linnaea borealis | bell | #d8b0bc | .05-.12 | 1 | F.5 | taiga borealna:.6 siberia:.6 | m=6-8 size=.012
 wood cranesbill | Geranium sylvaticum | disc | #9668b4 | .3-.7 | 1 | G.20 F.10 S.05 | alps! taiga fell iceland:.8 balkans:.3 caucasus:.3 celtic:.2 | m=6-8 size=.03
 globeflower | Trollius europaeus | tulip | #dcc12a | .3-.7 | 1 | G.12 | alps fell! taiga:.5 balkans:.3 celtic:.15 | m=5-7 size=.035
 common cottongrass | Eriophorum angustifolium | cotton | #e0e0dc | .2-.5 | 1 | G.25 S.06 | heath! iceland! tundra! fell taiga borealna aleutian scotalp siberia:.7 celtic:.3 | m=6-8 size=.035
-nootka lupine | Lupinus nootkatensis | lupine | #6a62bb | .4-.9 | 1 | G.35 V.5 S.2 T.4 | iceland! aleutian! pnw:.2 | m=6-7 size=.016 nat
+nootka lupine | Lupinus nootkatensis | lupine | #6a62bb | .4-.9 | 1 | G.55 V.7 S.3 T.5 | iceland! aleutian! pnw:.2 | m=6-7 size=.016 nat
 wild thyme | Thymus praecox | clover | #a8589a | .03-.08 | 1 | G.35 R.25 V.12 S.1 | iceland! celtic:.6 scotalp heath:.4 england:.3 alps:.5 | m=6-8 size=.03
 harebell | Campanula rotundifolia | bell | #8288d2 | .15-.4 | 1 | G.16 S.08 R.08 | heath! celtic alps taiga:.8 iceland:.6 fell:.6 scotalp england:.5 europe:.6 atlheath:.4 siberia:.3 cantabria:.4 | m=6-9 size=.022
 western harebell | Campanula petiolata | bell | #8288d2 | .15-.4 | 1 | G.16 S.08 R.08 | rockies:.5 nrockies:.6 borealna:.3 palouse:.3 | m=6-9 size=.022
@@ -269,8 +269,8 @@ red campion | Silene dioica | disc | #c86a9c | .3-.8 | 1 | F.12 S.08 G.04 | celt
 bell heather | Erica cinerea | heather | #3e4a2c | .15-.4 | 1.1 | S.7 R.18 G.14 | heath! england:.7 celtic:.35 atlheath! cantabria:.6 | bloom=#a0407c@7-9
 cross-leaved heath | Erica tetralix | heather | #55614a | .15-.4 | 1 | S.45 G.18 | heath:.8 england:.5 atlheath:.6 celtic:.2 | bloom=#cf98b0@7-9
 bracken | Pteridium aquilinum | bracken | #7a9032 | .5-1.4 | 1 | S.8 F.45 G.05 | celtic! england! heath:.6 atlheath! europe:.4 cantabria iberia:.2 medwest:.15 caucasus:.3 | aut=#96602c bare e=0-650
-common gorse | Ulex europaeus | gorse | #46592a | .7-2 | 1 | S.14 G.006 F.01 | celtic! england! atlheath! heath:.35 cantabria:.7 laurel:.4 nzsouth:.25 nznorth:.3 nztussock:.2 | bloom=#ddb118@2-6 e=0-600
-western gorse | Ulex gallii | gorse | #465a2b | .3-.8 | 1.2 | S.22 G.012 | celtic! atlheath:.8 heath:.2 | bloom=#ddb118@7-10
+common gorse | Ulex europaeus | gorse | #46592a | .7-2 | 1 | S.14 G.006 F.01 | celtic! england! atlheath! heath:.35 cantabria:.7 laurel:.4 nzsouth:.25 nznorth:.3 nztussock:.2 | bloom=#e6c42a@2-6 e=0-600
+western gorse | Ulex gallii | gorse | #465a2b | .3-.8 | 1.2 | S.22 G.012 | celtic! atlheath:.8 heath:.2 | bloom=#e6c42a@7-10
 bramble | Rubus fruticosus | shrub | #44602a | .5-1.4 | 1.4 | S.18 F.09 G.0025 | england! europe! celtic atlheath nznorth:.2 nzsouth:.2 | bloom=#d9cfd4@6-8 aut=#7a4030 e=0-1100
 holy bramble | Rubus creticus | shrub | #44602a | .5-1.4 | 1.4 | S.18 F.09 G.0025 | caucasus:.6 transcauc:.4 balkans:.7 | bloom=#d9cfd4@6-8 aut=#7a4030 e=0-1100
 elm-leaved bramble | Rubus ulmifolius | shrub | #44602a | .5-1.4 | 1.4 | S.18 F.09 G.0025 | iberia:.2 medwest:.35 cantabria:.7 | bloom=#d9cfd4@6-8 aut=#7a4030 e=0-1100
@@ -585,7 +585,7 @@ African wild sage | Lantana viburnoides | shrub | #546a38 | .5-1.4 | 1 | S.07 F.
 
 # ---- Africa south of the Sahara
 whistling thorn | Vachellia drepanolobium | gorse | #6a7548 | .9-3 | .8 | G.012 S.05 | eastafrica! horn:.6 | bare
-leleshwa | Tarchonanthus camphoratus | saltbush | #7d887a | 1-3 | .9 | S.09 G.006 | eastafrica! horn:.6 kalahari:.6 bushveld:.2 highveld:.2 karoo:.3 | 
+leleshwa | Tarchonanthus camphoratus | shrub | #6f7a5c | 1-3 | .9 | S.09 G.006 | eastafrica:.12 escarpment:.5 horn:.6 kalahari:.6 bushveld:.2 highveld:.2 karoo:.3 | 
 white raisin bush | Grewia bicolor | shrub | #5f7044 | .9-2.6 | 1 | S.09 G.008 F.05 | eastafrica! horn! bushveld! sahel:.4 kalahari:.4 miombo:.3 indiadry:.1 | bloom=#d8bb34@1-4 bare
 candelabra euphorbia | Euphorbia candelabrum | ocotillo | #56703e | 1.6-5 | 1.4 | S.004 R.005 G.001 | eastafrica:.6 | 
 candelabra tree | Euphorbia ingens | ocotillo | #56703e | 1.6-5 | 1.4 | S.004 R.005 G.001 | horn:.4 | 

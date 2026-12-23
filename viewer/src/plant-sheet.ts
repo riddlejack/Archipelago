@@ -98,7 +98,7 @@ function copies(base: Uint8Array<ArrayBuffer>, W: number, H: number, slots: Map<
     }
     // small enough and even a thin spray has to stay a mark on the screen
     if (n >= 4) for (let k = 0; k < cells; k++) {
-      const edge = outline.get(k), shut = Math.min(1, Math.max(0, 1.6 - n / 53)); // three dots from leaflet to leaflet: half shut; one and a half: one leaf
+      const edge = outline.get(k), shut = Math.min(1, Math.max(0, 1.6 - n / 53)) * (k === slots.get(BRACKEN) ? 0.45 : 1); // three dots from leaflet to leaflet: half shut; one and a half: one leaf
       if (edge && shut) {
         const f = CELL / n;
         for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
@@ -259,21 +259,21 @@ function draw(g: G, cell: number, r: () => number, shelf: SheetAsk['shelf']): vo
         for (let q = 0.1; q < 0.95; q += 0.1) for (const w of [-1, 1]) leaf(Math.sin(a) * L * q, y - Math.cos(a) * L * q, a + w * 0.9, 7.5 * (1.1 - q * 0.8) + 2, 3.6, v * (0.85 + r() * 0.3), -0.02, 0.6);
       }
       break;
-    case PINNA: { // one side branch of a bracken frond: itself a feather of narrow lobed leaflets, broadest at its foot
-      twig(0, 0, 0, 248, 4, 104, 0.05);
-      for (let t = 0.05; t < 0.98; t += 0.046) for (const s of [-1, 1]) {
-        const L = 112 * (1 - t) ** 0.75 + 7, y = -t * 246, a = s * (1.28 - t * 0.35), v = 92 + r() * 48 + (s > 0 ? -12 : 12), n = Math.max(2, Math.round(L / 9));
-        leaf(0, y, a, L, Math.max(2.4, L * 0.05), v, -0.02, 0.4, 0.8);
-        for (let q = 0; q < n; q++) for (const w of [-1, 1]) { const f = (q + 0.5) / n; leaf(Math.sin(a) * L * f, y - Math.cos(a) * L * f, a + w * 1.15, 7.6 * (1.05 - f * 0.65), 3.2, v * (0.84 + r() * 0.3), -0.02, 0.85, 1); }
+    case PINNA: { // one side branch of a bracken frond: feathers in pairs along it, longest at its foot, each cut again into blunt lobes
+      twig(0, 0, 0, 244, 3.4, 112, 0.05);
+      for (let k = 16; k >= 0; k--) for (const s of [-1, 1]) {
+        const t = 0.045 + k * 0.057, L = 108 * (1 - t) ** 0.85 + 8, y = -t * 246, a = s * (1.22 - t * 0.42) + (r() - 0.5) * 0.08, v = 88 + r() * 44 + (s > 0 ? -14 : 14), n = Math.max(3, Math.round(L / 5.6));
+        leaf(0, y, a, L, Math.max(1.8, L * 0.030), v * 0.9, -0.02, 0.4, 1.2);
+        for (let q = 0; q < n; q++) for (const w of [-1, 1]) { const f = (q + 0.45) / n, long = (8.8 * (1 - f) ** 0.7 + 1.6) * (0.5 + 0.5 * L / 116); leaf(Math.sin(a) * L * f, y - Math.cos(a) * L * f, a + w * 0.98, long, 2.5, v * (0.82 + r() * 0.36), -0.02, 0.9, 1.1); }
       }
       break;
     }
     case BRACKEN: // the whole frond, for afar: a broad triangle of three feathers and more above them
-      twig(0, 0, 0, 246, 4.5, 110, 0.05);
-      for (let k = 0; k < 13; k++) for (const s of [-1, 1]) {
-        const t = 0.12 + (k / 13) ** 0.9 * 0.86, L = 122 * (1 - t) ** 0.85 + 5, y = -t * 246, a = s * (1.12 - t * 0.2), v = 88 + r() * 56 + (s > 0 ? -12 : 12);
-        for (let q = 0.04; q < 1; q += Math.min(0.25, 7 / L)) for (const w of [-1, 1]) leaf(Math.sin(a) * L * q, y - Math.cos(a) * L * q, a + w * 1.05, 17 * (1.1 - q) * (L / 122) ** 0.5 + 4, 2.7, v * (0.82 + r() * 0.3), -0.02, 0.6, 1);
-        twig(0, y, a, L, 1.8, 104, 0.05);
+      twig(0, 0, 0, 244, 3.6, 108, 0.05);
+      for (let k = 9; k >= 0; k--) for (const s of [-1, 1]) {
+        const t = 0.14 + k * 0.084, L = 120 * (1 - t) ** 0.85 + 6, y = -t * 246, a = s * (1.16 - t * 0.3), v = 88 + r() * 50 + (s > 0 ? -12 : 12);
+        for (let q = 0.02; q < 1; q += 5.4 / L) for (const w of [-1, 1]) leaf(Math.sin(a) * L * q, y - Math.cos(a) * L * q, a + w * 1.12, (15 * (1 - q) ** 0.8 + 3) * (0.45 + 0.55 * L / 126), 2.7, v * (0.82 + r() * 0.34), -0.02, 0.6, 1);
+        twig(0, y, a, L, 1.5, 104, 0.05);
       }
       break;
     case STALK: // a seeding or flowering stem
