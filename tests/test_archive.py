@@ -124,6 +124,8 @@ def test_numbers_that_packing_would_not_shrink_stand_as_they_are():
     """Where the exceptions of a block begin with 255 they follow two bytes each. Snow in New York is written so."""
     v = archive._undo(RAW, 129, True)
     assert v[5] == 0 and (v[6:128] == 150).all() and v[128] == -1  # up by 150 at the sixth, down by 151 at the last
+    index = bytes([0, 1 << 6 | 1, 1, 1, 255]) + (70000).to_bytes(8, "little") + bytes([1])  # where blocks begin: 1 further on, then 140,000
+    assert archive._undo(index, 3, False).tolist() == [0, 1, 140001]
 
 
 @node
