@@ -961,8 +961,11 @@ def raise_all(w, log) -> None:
     raw = []
     said, year = fronts.merge(w), era(w)
     # the foot of a hung bridge's tower is on the map as a house; the bridge brings its own
-    towers = [b.outline for b in w.data.get("bridges") or [] if b.kind in ("suspension", "stayed", "towers") and b.outline is not None]
-    found = [q for q in _footprints(w) if not said.get(q[0]["id"], {}).get("gone")]
+    towers = [b.outline for b in w.data.get("bridges") or [] if b.kind in ("suspension", "stayed", "towers", "anchorage") and b.outline is not None]
+    if towers:
+        from .bridges import supports
+        towers = [shapely.union_all([b, *(p for p in supports(w) if p.intersects(b))]) for b in towers]
+    found = [q for q in _footprints(w) if q[0].get("class") != "bridge_structure" and not said.get(q[0]["id"], {}).get("gone")]
     for p, poly, near in _apart(w, found, landmarks.know(w, found)):
         poly = shapely.make_valid(poly.simplify(0.06 if p.get("what") else 0.25 if near else 0.8))
         if poly.geom_type != "Polygon":
