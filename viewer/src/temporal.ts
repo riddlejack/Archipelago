@@ -18,7 +18,7 @@
 //
 // WHAT MOVES. Water changes within its own range of colours, so no test above sees it, and an average of many frames of
 // ripples is a flat blue. A material that moves by itself may say so in the alpha it leaves in the scene's picture: 1 is
-// still, under a half moves (markMoving does it to a material), and where it moves the past weighs `movers` samples at
+// still, under a half or over one and a half moves (markMoving does it to a material), and where it moves the past weighs `movers` samples at
 // most. That is a handful of frames: smooth edges, and ripples that are this moment's.
 //
 // FLICKER. A rail thinner than a sample is hit in one frame and missed in the next, and in the frames that miss it nothing
@@ -238,10 +238,14 @@ const MISS = 2.5;
 /** The credit a pixel earns when what it kept is back after a miss. */
 const RETURN = float(0.25);
 
+/** The alpha of what is solid and moves. */
+const MOVER = 2;
+
 type Marked = NodeMaterial & { outputNode: N };
 /**
  * Have a material say that it moves (WHAT MOVES), and give back how it was. One that is blended over the picture takes the
- * alpha under it down by its own; one that is not writes 0, in the scene's pass alone. Nothing else reads the picture's alpha. A
+ * alpha under it down by its own; one that is not writes 2, in the scene's pass alone. So under 1 the alpha is how much of what stands
+ * in the depth shows through whatever hangs before it, and finish.ts shades the corners of no more than that. A
  * material whose blending is its own business (additive, multiplied) is left alone.
  */
 export function markMoving(material: Material): (() => void) | null {
@@ -268,7 +272,7 @@ export function markMoving(material: Material): (() => void) | null {
   const was = m.outputNode;
   // (in the scene's pass alone, known by its context: the lake's mirror reads this alpha as what stands before the sky)
   const own: N = was ?? output;
-  m.outputNode = (Fn as N)((builder: Builder) => (builder.context.pixelShare ? vec4(own.rgb, 0) : own))();
+  m.outputNode = (Fn as N)((builder: Builder) => (builder.context.pixelShare ? vec4(own.rgb, MOVER) : own))();
   m.needsUpdate = true;
   return () => {
     m.outputNode = was;
@@ -349,7 +353,7 @@ export function makeTemporal(scenePass: PassNode, camera: Camera, options: { sha
       // (max with 0 first: a NaN from a material becomes 0 here and does not spread)
       const far1: N = none.select(float(SKY), log2(max(z, 1e-4)));
       // (what moves: the distance under zero, shifted so that its own sign is not lost)
-      return vec4(min(max(done.rgb, vec3(0)), vec3(512)), c.a.lessThan(0.5).and(done.a.lessThan(0.5)).select(far1.add(MOVED_BY).negate(), far1));
+      return vec4(min(max(done.rgb, vec3(0)), vec3(512)), c.a.lessThan(0.5).or(c.a.greaterThan(1.5)).and(done.a.lessThan(0.5)).select(far1.add(MOVED_BY).negate(), far1));
     }) as N)(),
   );
 

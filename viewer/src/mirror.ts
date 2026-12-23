@@ -154,6 +154,19 @@ export class Mirror {
     return Fn(() => {
       const at = vec2(0).toVar(), raw = float(0).toVar(), sure = float(0).toVar(), out = vec4(0).toVar();
       const none = (v: N) => (reversed ? v.lessThanEqual(1e-7) : v.greaterThanEqual(1 - 1e-7));
+      const there = () => ((w: N) => w.xyz.div(w.w))(this.back.mul(vec4(at.x.mul(2).sub(1), float(1).sub(at.y.mul(2)), gl && !reversed ? raw.mul(2).sub(1) : raw, 1))), along = () => dot(there().sub(p), d);
+      // The nearest thing the ray runs into comes first: looked for from the far end alone, the broad foot of a pier is passed over for the sky
+      // that stands above it. So a few looks outward, each some twice as far as the last, before it is followed in.
+      const met = float(0).toVar();
+      Loop({ start: int(0), end: int(6), type: 'int', name: 'n' }, ({ n }: N) => {
+        const f = float(4).mul(float(2.3).pow(float(n))).toVar(), q = this.way.mul(vec4(p.add(d.mul(f)), 1)).toVar(), s = q.xy.div(q.w).toVar();
+        If(q.w.greaterThan(0).and(s.x.abs().lessThan(0.998)).and(s.y.abs().lessThan(0.998)), () => {
+          at.assign(vec2(s.x.mul(0.5).add(0.5), float(0.5).sub(s.y.mul(0.5))));
+          raw.assign(texture(this.target.depthTexture!, at).r); // (no .level(): three 0.186 takes four numbers from it for one)
+          met.assign(along());
+          If(none(raw).not().and(met.greaterThan(0.3)).and(met.lessThan(f)), () => { far.assign(met); Break(); });
+        });
+      });
       for (let k = 0; k < 3; k++) {
         const q = this.way.mul(vec4(p.add(d.mul(far)), 1)).toVar(), s = q.xy.div(q.w).toVar();
         at.assign(vec2(s.x.mul(0.5).add(0.5), float(0.5).sub(s.y.mul(0.5))));
@@ -165,7 +178,6 @@ export class Mirror {
       }
       // Where the water stands a little over the mirror's own level, a bar on the way there shows from below. It is no part of what is
       // mirrored: look where the ray goes in the end, and if the bar stands there too just over it.
-      const along = () => dot(((w: N) => w.xyz.div(w.w))(this.back.mul(vec4(at.x.mul(2).sub(1), float(1).sub(at.y.mul(2)), gl && !reversed ? raw.mul(2).sub(1) : raw, 1))).sub(p), d);
       If(far.lessThan(0.03).or(sure.lessThan(0.5)), () => {
         const q = this.way.mul(vec4(p.add(d.mul(400)), 1)).toVar(), s = q.xy.div(q.w).toVar();
         sure.assign(q.w.greaterThan(0).and(s.x.abs().lessThan(0.998)).and(s.y.abs().lessThan(0.998)).select(1, 0));
