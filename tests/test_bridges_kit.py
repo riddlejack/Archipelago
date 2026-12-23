@@ -255,3 +255,28 @@ def test_boards_lie_with_the_slope_of_the_deck():
     assert len(P) > 5000
     assert np.abs(np.sort(over, 1)[:, 4:] - np.sort(over, 1)[:, 7:]).max() < 1e-3  # four corners of each on it, from edge to edge
     assert np.ptp(over.max(1)) < 5e-3
+
+
+def test_tower_bridge_keeps_its_parts_where_they_belong():
+    """The arched girders hang under the opening span and nowhere else, and no parapet or rail runs through a tower."""
+    from photocopy.greats import NAVY
+    b = bridge(L=326.0, half=9.0, piers=[125.0, 213.0], **facts("tower bridge"))
+    M = built(b, greats.tower_bridge)
+    navy = int(NAVY[1:], 16)
+    m = np.array([[*q[:3], *q[4:7], q[8], int(q[9][1:], 16) if isinstance(q[9], str) else q[9]] for q in M.members], float)
+    s, y = m[:, [0, 3]] * .6 + m[:, [2, 5]] * .8, m[:, [1, 4]] - 70
+    girders = (y.min(1) < -2.2) & (y.min(1) > -7) & (m[:, 6] == kit.BOX)
+    assert girders.sum() > 50 and s[girders].min() > 125 + 9 and s[girders].max() < 213 - 9
+    rails = (m[:, 7] == navy) & (y.min(1) > -.3) & (y.max(1) < 1.7)
+    assert rails.sum() > 300
+    for t in (125, 213):
+        assert not ((s[rails].min(1) < t + 9) & (s[rails].max(1) > t - 9)).any()
+
+
+def test_a_pier_mapped_as_land_keeps_its_ring():
+    b = bridge(water=0.0, **{k: v for k, v in facts("golden gate bridge").items()})
+    b.more["on"] = b.s > 300  # one tower near the shore, the other far out
+    towers = spans._main(b, .22, 1300)[:2]
+    was = sum(abs(p[1] - 4.6) < .01 for p in built(b).P)
+    b.more["on"][int(np.abs(b.s - towers[1]).argmin())] = False
+    assert was > 0 and sum(abs(p[1] - 4.6) < .01 for p in built(b).P) == was
