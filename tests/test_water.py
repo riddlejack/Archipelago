@@ -252,9 +252,10 @@ def test_a_lump_at_a_town_quay_goes_down_to_the_bed(monkeypatch):
     h[18:21, 20] = 1.  # the half cells
     wet, lev = np.zeros((40, 40), bool), np.zeros((40, 40))
     wet[:, :20] = True
+    h[5:15, 8], wet[5:15, 8] = 2., False  # a sheet of piles out in the river
     w = N(data={"held": True, "wet": {0: wet}, "water_level": [lev, None, None]}, ground=[h], grids=[N(cell=1.)])
     water.stumps(w)
     assert (h[18:21, 20] < -1).all() and wet[18:21, 20].all()
-    assert (h[:, 22:] == 5).all()
+    assert (h[:, 22:] == 5).all() and (h[:, 8] < -1).all()
     w.data = {}
     water.stumps(w)  # and where no river is held there is nothing to do

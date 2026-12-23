@@ -952,7 +952,7 @@ def _run_open(m, G, cell, head, keep):
 
 def stumps(w) -> None:
     """At the walls of a river held level through a town, what the laser's metre grid has between the street and the bed is neither: a cell
-    half on the wall. Drawn it is a lump of ground standing in the water before the wall. Those go down to the bed; a quay is broad and level, and stays."""
+    half on the wall, or a fender or a sheet of piles seen in snatches. Drawn it is a lump of ground standing in the water before the wall. Those go down to the bed; a quay is broad and level, and stays."""
     from . import folk
     if not w.data.get("held") or folk.where(w).town <= .55:
         return
@@ -965,6 +965,8 @@ def stumps(w) -> None:
     quay = ndimage.maximum_filter(h, 3) - ndimage.minimum_filter(h, 3) < .5
     lump = ~wet & (far * w.grids[0].cell < 5) & (h > lev - 1) & (h < ndimage.maximum_filter(h, 9) - 1.5) & ~ndimage.binary_dilation(quay, np.ones((3, 3)))
     lump = ndimage.binary_propagation(ndimage.binary_dilation(wet) & lump, mask=lump)  # joined to the water
+    dry = ~wet & (h > lev - 1)
+    lump |= dry & (far * w.grids[0].cell < 5) & ~ndimage.binary_opening(np.pad(dry, 2, mode="edge"), np.ones((3, 3)))[2:-2, 2:-2]  # nor is a ridge a cell or two wide with water on both sides
     if lump.any():
         h[lump] = np.minimum(h[lump], lev[lump] - 1.6)
         wet[lump] = True

@@ -810,7 +810,7 @@ def floors(w) -> None:
         n = np.cross(B - A, C - A)
         area = np.linalg.norm(n, axis=1) / 2
         flat = (np.abs(n[:, 1]) > 1.94 * area) & (area > 1.5)
-        shapes = [(shapely.Polygon(q[:, [0, 2]]), float(q[:, 1].mean())) for q in np.stack([A, B, C], 1)[flat]]
+        shapes = [(shapely.Polygon(q[:, [0, 2]]), float(q[:, 1].min())) for q in np.stack([A, B, C], 1)[flat]]
         if shapes:
             low = np.full((g.n, g.n), -1e4, np.float32) if low is None else low
             for y, at in _heights(shapes, g):
