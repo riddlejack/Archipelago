@@ -109,11 +109,19 @@ export class Probe {
     this.lay(1);
   }
 
+  /** Boards and lamps are as strong as the eye is shut, and after a leap from noon to dusk the old picture would glow like a furnace: true when it has to be
+   *  taken again for that, once whatever shines has been told. */
+  leapt(exposure: number): boolean {
+    if (!this.open || Math.abs(Math.log2(exposure / this.open)) < 0.35) return false;
+    this.stale = true; this.next = 0; this.open = exposure;
+    // and what is drawn for the new one must not mirror the old one
+    this.much.value = on.value = 0; this.settling = 0; this.lay(1);
+    return true;
+  }
+
   /** How many squares to draw now: all for a picture to keep, one in some frames for whoever walks. `high`: the eye over the street; null where there are no houses. */
-  due(eye: THREE.Vector3, high: number | null, still: boolean, wait: boolean, exposure: number): number {
+  due(eye: THREE.Vector3, high: number | null, still: boolean, wait: boolean): number {
     this.frame++;
-    // boards and lamps are as strong as the eye is shut: after a leap from noon to dusk the old picture would glow like a furnace
-    if (this.open && Math.abs(Math.log2(exposure / this.open)) > 0.35) { this.stale = true; this.next = 0; }
     if (high === null || high > LOW) {
       if (this.much.value) { this.much.value = 0; on.value = 0; this.next = 0; this.was.x = 1e9; this.lay(1); }
       return 0;
