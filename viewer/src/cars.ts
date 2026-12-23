@@ -384,7 +384,7 @@ function patchMaterial(open: N): THREE.MeshBasicNodeMaterial {
   const A = attribute('carA', 'vec4'), B = attribute('carB', 'vec4'), C = attribute('carC', 'vec4'), P = attribute('position', 'vec3'), pad = 1.1;
   const x = P.x.mul(2).sub(1).mul(B.z.add(pad)), z = mix(C.y.sub(pad), C.x.add(pad), P.z);
   m.positionNode = nearer(toWorld(vec3(x, 0.025, z), A.w, B.x, B.y).add(A.xyz), 0.004);
-  const q = varying(vec2(abs(x), z)) as N, box = varying(vec4(B.z, C.x, C.y, B.w)) as N, axles = varying(C.zw) as N;
+  const q = varying(vec2(x, z)) as N, box = varying(vec4(B.z, C.x, C.y, B.w)) as N, axles = varying(C.zw) as N;
   m.colorNode = Fn(() => {
     // how far outside a rounded box a spot is; below zero, inside
     const from = (at: N, half: N, r: number): N => { const d = abs(at).sub(half).add(r); return length(max(d, 0)).add(max(d.x, d.y).min(0)).sub(r); };
@@ -392,7 +392,7 @@ function patchMaterial(open: N): THREE.MeshBasicNodeMaterial {
     const mid = box.y.add(box.z).mul(0.5), d = from(vec2(q.x, q.y.sub(mid)), vec2(box.x.sub(0.04), box.y.sub(box.z).mul(0.5).sub(0.10)), 0.35);
     // the body stands high beside the road and low over it
     const beside = hidden(d, float(0.75)).mul(open.x), body = mix(max(hidden(d.add(0.06), float(0.16)), beside), beside, smoothstep(0, 0.12, d));
-    const tyre = (a: N): N => hidden(from(vec2(q.x.sub(box.w), q.y.sub(a)), vec2(0.10, 0.10), 0.04).mul(2.1), float(0.09)).mul(1.15);
+    const tyre = (a: N): N => hidden(from(vec2(abs(q.x).sub(box.w), q.y.sub(a)), vec2(0.10, 0.10), 0.04).mul(2.1), float(0.09)).mul(1.15);
     const shut = oneMinus(oneMinus(body).mul(oneMinus(tyre(axles.x))).mul(oneMinus(tyre(axles.y))));
     const edge = drop(pad, pad * 0.55, d);
     return vec4(0, 0, 0, shut.mul(edge).min(0.97).mul(drop(300, 180, length(positionWorld.sub(cameraPosition)))));

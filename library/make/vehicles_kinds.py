@@ -313,9 +313,9 @@ def dress(d, name):
         wheels = seen_wheels(b, d)
         levels += V.finish(k, 160, wheels)
     lamp = lambda W, u, y: [round(float(W.at(u)[0]), 3), round(y, 3), round(float(W.at(u)[1]), 3)]
-    plate = lambda W, y: _plate(b, y, W.s)
+    plate = lambda W, y, out=0: [(p := _plate(b, y, W.s))[0], round(p[1] + out * W.s, 3), 0 if out else p[2]]
     info = dict(kind=d.kind, year=d.year, zf=b.zf, zr=b.zr, half=round(b.w0 + b.flare[0], 3), high=round(d.high, 3), axles=list(b.axles), wheelR=b.wheel[0], wheelW=b.wheel[1], wheelX=d.wheelX, wheels=d.wheels,
-                head=lamp(k.nose, *d.head), tail=lamp(k.back, *d.taillight), plates=[plate(k.nose, d.plates[0]), plate(k.back, d.plates[1])], seat=[round(float(v), 3) for v in (d.driver or (0, 0, 0))], roof=d.sign, floor=round(float(b.sill(np.zeros(1))[0]), 3), share=d.share)
+                head=lamp(k.nose, *d.head), tail=lamp(k.back, *d.taillight), plates=[plate(k.nose, d.plates[0]), plate(k.back, d.plates[1], d.plate_out)], seat=[round(float(v), 3) for v in (d.driver or (0, 0, 0))], roof=d.sign, floor=round(float(b.sill(np.zeros(1))[0]), 3), share=d.share)
     if d.where:
         info["where"] = d.where
     if getattr(d, "zr_all", None):  # there is more of it behind the body
@@ -361,7 +361,7 @@ def seen_wheels(b, d):
 
 
 def design(**k):
-    d = NS(most=.2, kind="sedan", year=2018, where=None, share=1, grid=.011, tris=(420, 1150, 5600), first=None, band=[], panes=[], screens=[], gaps=[], patches=[], grilles=[], lamps=[], handles=[], mirror=None, seats=[], dash=None, wheel=None, inner_mirror=None, extras=None,
+    d = NS(plate_out=0, most=.2, kind="sedan", year=2018, where=None, share=1, grid=.011, tris=(420, 1150, 5600), first=None, band=[], panes=[], screens=[], gaps=[], patches=[], grilles=[], lamps=[], handles=[], mirror=None, seats=[], dash=None, wheel=None, inner_mirror=None, extras=None,
            modern=True, trimmed=None, belt_y=.8, wall=.3, nose_y=.5, tail_y=.6, plates=(.42, .7), sign=None, driver=None, wheels=["w_five"], high=1.45, liner=1.15)
     d.__dict__.update(k)
     return d

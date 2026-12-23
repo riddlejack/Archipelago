@@ -15,7 +15,7 @@ type N = any;
 /** Where the walls stand, by the car: across it, along it, metres to each side and how high; and the point's own place in the car. */
 export interface Setting { left: N; ahead: N; /** left distance, left height, right distance, right height */ walls: N; at: N; tar: N }
 
-/** One up to `lo`, nothing from `hi` on. A smoothstep with its ends swapped does that on some machines only. */
+/** One up to `lo`, nothing from `hi` on. */
 export const drop = (hi: N, lo: N, v: N): N => oneMinus(smoothstep(lo, hi, v));
 const hash = (v: N): N => fract(sin(v.mul(127.1)).mul(43758.5453));
 
