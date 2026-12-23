@@ -14,7 +14,7 @@ def ids(pack):
 
 
 def test_every_ground_it_can_ask_for_is_in_the_library():
-    known, seen = ids(floor.PACK) | ids(floor.LOOSE), set()
+    known, seen = ids(floor.PACK) | ids(floor.LOOSE) | set(floor.FINER), set()
     pale = np.array([.1, .1, .1])
     for kind in ("temperate", "boreal", "heath", "coast", "alpine", "steppe", "desert", "mediterranean", "tropic"):
         for dry in (False, True):
@@ -36,6 +36,18 @@ def test_stones_by_a_river_are_a_rivers_stones():
     assert floor.stones(k, 1.0, False)[0] == "gravel"
     k[:, 110:130] = surface.BED
     assert floor.stones(k, 1.0, False)[0] == "river-stones"
+
+
+def test_a_roads_shoulder_is_crushed_fine(tmp_path):
+    k = np.full((200, 200), surface.GRASS, np.uint8)
+    k[:, 90:110] = surface.GRAVEL
+    k[:, 94:106] = surface.ASPHALT
+    assert floor.stones(k, 1.0, False)[0] == "road-grit"
+    doc = {}
+    size = floor.lend({"7": ["road-grit", "gravel", .15, 0.]}, doc, tmp_path)
+    assert floor.lend({"7": ["gravel", "gravel", .15, 0.]}, {}, tmp_path) == size  # it is the gravel's own picture, laid smaller
+    grit, gravel = (next(q for q in doc["materials"]["list"] if q["id"] == i)["sizes"][0] for i in ("road-grit", "gravel"))
+    assert grit["metres"] < .5 * gravel["metres"] and grit["depth"] < .3 * gravel["depth"] and grit["files"] == gravel["files"]
 
 
 def test_one_size_of_a_surface_can_be_lent(tmp_path):
