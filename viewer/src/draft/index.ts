@@ -13,7 +13,7 @@ export interface Options { /** where kits/ and lib/ lie */ data: string; name?: 
 export async function draft(lat: number, lon: number, o: Options): Promise<Record<string, string>> {
   const data = new URL(o.data.replace(/\/?$/, '/'), location.href).href, w = new Maker();
   try {
-    const { files, doc, took } = await new Promise<Extract<Word, { made: unknown }>['made']>((done, no) => {
+    const { files, doc, lib, took } = await new Promise<Extract<Word, { made: unknown }>['made']>((done, no) => {
       const stop = () => no(new DOMException('', 'AbortError'));
       if (o.signal?.aborted) return stop();
       o.signal?.addEventListener('abort', stop, { once: true });
@@ -26,7 +26,7 @@ export async function draft(lat: number, lon: number, o: Options): Promise<Recor
     // (`#raw`: not gzipped, as load.ts would have it otherwise)
     for (const [n, b] of Object.entries(files)) { put(n, b as BlobPart, b instanceof Blob ? b.type : ''); if (n.endsWith('.gzb')) out[n] += '#raw'; }
     const text = JSON.stringify(doc);
-    for (const [, n] of text.matchAll(/"([\w-]+(?:\.[\w-]+)*\.(?:gzb|webp))"/g)) out[n] ??= `${data}lib/${n}`;
+    for (const [, n] of text.matchAll(/"([\w-]+(?:\.[\w-]+)*\.(?:gzb|webp))"/g)) out[n] ??= `${data}lib/${n}?${lib}`;
     put('world.json', text, 'application/json');
     return out;
   } finally { w.terminate(); }

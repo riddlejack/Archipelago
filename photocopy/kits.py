@@ -16,6 +16,7 @@ whatever gets better in the builder gets better in the kits by baking them again
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import re
@@ -422,6 +423,37 @@ def harvest(world, name: str | None = None, kind: str | None = None) -> dict:
                rock={k: doc["cliffs"][k] for k in ("kind", "coat", "bedded", "weak") if k in doc["cliffs"]} if doc.get("cliffs") else None, houses=held, shops=[dict(k=s["k"], c=s["c"]) for s in doc.get("buildings", {}).get("shops", [])[:40]], ground=ground(w),
                receipt=[r for r in doc["receipt"] if r["part"] in SAID], credits=doc["credits"])
     return short(kit)
+
+
+def renew(kit: dict, lib: Path) -> None:
+    """Give a finished kit the library of today: its trees, twigs and surfaces as they are now, what the kit says of them and the files in `lib` alike."""
+    from . import library
+    have = library.assets()
+    own = [t["id"] for t in kit["trees"]["library"]]
+    if all(i in have for i in own):  # (the kinds count from the list's beginning, so none may be left out)
+        kit["trees"]["library"] = library.lend(own, lib)[0]
+    packs = {d.name: d for d in library.HOME.iterdir() if d.is_dir()}
+    fresh = {}
+    for kind, d in packs.items():
+        for q in (library.surfaces(kind).get("kinds") or [] if (d / f"{kind}.json").is_file() else []):
+            for z in q.get("sizes") or []:
+                fresh |= {f"{kind}_{f}": z for f in z.get("files", {}).values()}
+
+    def go(v):
+        if isinstance(v, dict):
+            for f in (v.get("files") or {}).values() if isinstance(v.get("files"), dict) else ():
+                if f in fresh:
+                    v.update({k: fresh[f][k] for k in ("metres", "depth", "level", "beds") if k in fresh[f]})
+            for q in v.values():
+                go(q)
+        elif isinstance(v, list):
+            for q in v:
+                go(q)
+    go(kit)
+    for f in named({k: kit[k] for k in ("doc", "paving", "trees")}):
+        kind, _, rest = f.partition("_")
+        if kind in packs and (packs[kind] / rest).is_file():
+            (lib / f).write_bytes((packs[kind] / rest).read_bytes())
 
 
 def save(kit: dict, folder: Path, out: Path) -> Path:
@@ -881,6 +913,14 @@ FOR = {
 }
 
 
+def stamp(out: Path) -> str:
+    """Changes whenever a file of the kits' library does: browsers keep those for long, and must not mix two states of it."""
+    h = hashlib.sha256()
+    for f in sorted((Path(out) / "lib").iterdir()):
+        h.update(f.name.encode() + hashlib.sha256(f.read_bytes()).digest())
+    return h.hexdigest()[:8]
+
+
 def index(out: Path) -> dict:
     """kits/index.json: every kit, and for each half degree of the Earth the number of the one that is most like it, in four tables (`FOR`). A row of
     cells runs from 180 W to 180 E, rows from the north pole down, each written as kit, how many cells, kit, how many cells and so on."""
@@ -928,7 +968,7 @@ def index(out: Path) -> dict:
         for t in FOR:
             tables[t].append(rows[t])
     from scipy import ndimage
-    doc = dict(kits=held)
+    doc = dict(kits=held, lib=stamp(out))
     for t, q in tables.items():
         a = np.array(q)
         a = a[tuple(ndimage.distance_transform_edt(a < 0, return_distances=False, return_indices=True))]
@@ -981,7 +1021,7 @@ def _one(job) -> tuple[str, float, str]:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="photocopy.kits", description="Kits for the website's drafts.")
-    ap.add_argument("do", choices=("bake", "harvest", "all", "index", "streets"))
+    ap.add_argument("do", choices=("bake", "harvest", "all", "index", "streets", "renew"))
     ap.add_argument("world", nargs="?", type=Path)
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--at", action="append", default=[], help="LAT,LON")
@@ -998,6 +1038,15 @@ def main(argv: list[str] | None = None) -> int:
                 kit = json.loads(f.read_text())
                 streets(kit, a.out / "lib")
                 f.write_text(json.dumps(kit, separators=(",", ":"), ensure_ascii=False))
+        return 0
+    if a.do == "renew":  # after the library was made again; an afternoon's baking is not needed for that
+        for f in sorted((a.out / "kits").glob("*.json")):
+            if f.name != "index.json":
+                kit = json.loads(f.read_text())
+                renew(kit, a.out / "lib")
+                f.write_text(json.dumps(kit, separators=(",", ":"), ensure_ascii=False))
+        f = a.out / "kits" / "index.json"
+        f.write_text(json.dumps(json.loads(f.read_text()) | dict(lib=stamp(a.out)), separators=(",", ":"), ensure_ascii=False))
         return 0
     if a.do == "harvest":
         kit = harvest(a.world, a.id)

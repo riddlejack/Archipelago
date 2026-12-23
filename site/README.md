@@ -10,7 +10,7 @@ What a host has to serve, beside `dist/`:
 
 | where | what | made by |
 | --- | --- | --- |
-| `data/kits/`, `data/lib/` | what each region has in common, and the files it names | `python -m photocopy.kits all` |
+| `data/kits/`, `data/lib/` | what each region has in common, and the files it names | `python -m photocopy.kits all`; after a change to `photocopy/library`, `python -m photocopy.kits renew`, or trees of the old kind stop drafts from opening |
 | `data/places/` | the place search | `tools/places.py` |
 | `worlds/index.json`, `worlds/…` | places built in full: `[{id, name, at, within, path, picture, version, built}]`, `path` from the page | `python -m photocopy publish` |
 | `earth/index.json` | places people have worked on, and who; `earth/<id>/before-1.jpg` and `after-1.jpg` if there are pictures of the difference | the review of places |
