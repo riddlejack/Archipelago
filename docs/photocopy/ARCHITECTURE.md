@@ -17,6 +17,7 @@ One command turns a photo, or a bare latitude and longitude, into a folder any s
 | `sources/` | one module per open data source, each with its credit line; `net.Unavailable` means "fall back" |
 | `build.py` | `gather` downloads, `build` makes ground, water, classes, buildings and trees; every part leaves a `note` for the receipt |
 | `surface.py`, `trees.py` | the ground's materials, terrace walls, and the shadows cliffs threw on the satellite picture taken out of its colour; trees from the canopy |
+| `kerbside.py` | street trees: the map's own, by their botanical names, heights and girths, and what each country plants (`STREETS`) |
 | `buildings.py` | every building's mesh and the two tables the shader reads: a row of 16 numbers a wall, a record of 52 a building (the last twelve: the frame of a tall one, its loggias, how it has weathered, what covers its roof). `roofs.py` cuts laser points into clean planes, `facades.py` holds the families of facade and which streets of the world wear them |
 | `rooftops.py` | what stands on roofs, by place and age: covers, stair heads, plant rooms, tanks, condensers, aerials, washing. Twelve numbers a thing, drawn by the viewer |
 | `infill.py` | houses where the satellite map of buildings (`sources/heights.py`) sees roofs and no map has drawn any, packed in the lie of the walls round about |

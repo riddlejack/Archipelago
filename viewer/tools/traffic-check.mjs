@@ -30,7 +30,7 @@ if (doc.buildings) {
 }
 let t0 = performance.now();
 const lap = (what) => { const t = performance.now(); console.log(`${what}: ${(t - t0).toFixed(0)} ms`); t0 = performance.now(); };
-const plan = new M.Plan(ring, b); lap('plan of the buildings');
+const plan = new M.Plan(ring, b, doc.decks); lap('plan of the buildings');
 const roads = new M.Roads(doc, plan); const walks = new M.Walks(doc, roads, ground, plan); roads.lay(); lap('streets');
 const slots = roads.slots(ground); lap('parking');
 const pick = (s) => { const u = M.hash(s, 3); return { kind: u < 0.45 ? 'sedan' : u < 0.75 ? 'suv' : u < 0.88 ? 'hatch' : u < 0.95 ? 'van' : u < 0.985 ? 'pickup' : 'bus', colour: 0 }; };

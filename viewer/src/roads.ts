@@ -1,5 +1,6 @@
 // The streets as a graph: where roads meet, which lanes they have, how a car gets from one to the next, where it may stand.
 // Nothing here draws, so that it can be checked without a browser (tools/traffic-check.mjs).
+import { Decks } from './decks';
 import type { WorldDoc } from './load';
 
 /** The ground, as much of it as streets need. */
@@ -28,6 +29,7 @@ export interface Road {
   id: number; c: string; /** what traffic has of it, narrower than `drawn` where walls stand close */ w: number; drawn: number; /** from the middle to the walls */ walls: number; name: string | null; a: number; b: number; line: Path; lanes: [Lane[], Lane[]]; oneway: -1 | 0 | 1;
   /** which kerbs cars stand at: left and right of the line's own direction */
   bays: [boolean, boolean]; rank: number;
+  /** it runs over a bridge */ deck: boolean;
 }
 /** Where people cross a road. */
 export interface Cross { id: number; road: Road; s: number; node: Node | null; arm: Arm | null; /** walkers on it, waiting at it, cars holding it */ on: number; want: number; cars: number; patience: number; /** worked out from the streets, not drawn on the map */ made: boolean }
@@ -131,8 +133,8 @@ export class Cells<T> {
 }
 
 export interface Strand { p: number[]; a: number; b: number; from: number }
-/** Cut lines wherever they touch or cross, and number the places their ends share. */
-export function weave(lines: number[][], tol: number): { strands: Strand[]; nodes: { x: number; z: number }[] } {
+/** Cut lines wherever they touch or cross, and number the places their ends share. Lines over a bridge (`up`) do not cross those under it. */
+export function weave(lines: number[][], tol: number, up: boolean[] = []): { strands: Strand[]; nodes: { x: number; z: number }[] } {
   const segs = new Cells<[number, number]>(16), cuts: number[][] = lines.map(() => []);
   const run = lines.map((p) => { const r = [0]; for (let i = 2; i < p.length; i += 2) r.push(r[r.length - 1] + Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1])); return r; });
   lines.forEach((p, l) => {
@@ -151,7 +153,7 @@ export function weave(lines: number[][], tol: number): { strands: Strand[]; node
     for (let i = 0; i < p.length / 2 - 1; i++) {
       const ax = p[i * 2], az = p[i * 2 + 1], bx = p[i * 2 + 2] - ax, bz = p[i * 2 + 3] - az, L = Math.hypot(bx, bz);
       segs.near(ax + bx / 2, az + bz / 2, L / 2 + 8, ([m, j]) => {
-        if (m <= l) return;
+        if (m <= l || !up[l] !== !up[m]) return;
         const q = lines[m], cx = q[j * 2], cz = q[j * 2 + 1], dx = q[j * 2 + 2] - cx, dz = q[j * 2 + 3] - cz, D = bx * dz - bz * dx;
         if (Math.abs(D) < 1e-6) return;
         const t = ((cx - ax) * dz - (cz - az) * dx) / D, u = ((cx - ax) * bz - (cz - az) * bx) / D;
@@ -203,20 +205,22 @@ export class Roads {
   readonly crosses: Cross[] = [];
   readonly signals: Signal[] = [];
   readonly left: boolean;
+  readonly decks: Decks;
   /** points along every centreline, for "what road is this by?" */
   readonly find = new Cells<{ road: Road; s: number; x: number; z: number }>(16);
 
   constructor(readonly doc: WorldDoc, readonly built: Built) {
     this.left = drivesLeft(doc.place.cc);
+    this.decks = new Decks(doc);
     const src = doc.streets.filter((s) => CARRIAGE.has(s.c) && s.w >= 3.4);
     if (!src.length) return;
-    const { strands, nodes } = weave(src.map((s) => { const q: number[] = []; for (let i = 0; i < s.p.length; i += 3) q.push(s.p[i], s.p[i + 2]); return q; }), 1.5);
+    const { strands, nodes } = weave(src.map((s) => { const q: number[] = []; for (let i = 0; i < s.p.length; i += 3) q.push(s.p[i], s.p[i + 2]); return q; }), 1.5, src.map((s) => !!s.b));
     this.join(strands, nodes, src);
   }
 
   private join(strands: Strand[], pts: { x: number; z: number }[], src: WorldDoc['streets']): void {
-    interface E { p: number[]; a: number; b: number; c: string; w: number; n: string | null; o: -1 | 0 | 1 }
-    let E: E[] = strands.map((s) => ({ p: s.p, a: s.a, b: s.b, c: src[s.from].c, w: src[s.from].w, n: src[s.from].n, o: src[s.from].o ?? 0 }));
+    interface E { p: number[]; a: number; b: number; c: string; w: number; n: string | null; o: -1 | 0 | 1; up: boolean }
+    let E: E[] = strands.map((s) => ({ p: s.p, a: s.a, b: s.b, c: src[s.from].c, w: src[s.from].w, n: src[s.from].n, o: src[s.from].o ?? 0, up: !!src[s.from].b }));
     const r = this.doc.rings[0], edge = (x: number, z: number): boolean => Math.abs(x - r.cx) > r.half - 5 || Math.abs(z - r.cz) > r.half - 5;
     const degree = (): number[] => { const d = pts.map(() => 0); for (const e of E) { d[e.a]++; d[e.b]++; } return d; };
 
@@ -239,7 +243,7 @@ export class Roads {
     at.forEach((l, i) => {
       if (l.length !== 2 || l[0] === l[1]) return;
       const [p, q] = l;
-      if (p.c !== q.c || p.w !== q.w || edge(pts[i].x, pts[i].z)) return;
+      if (p.c !== q.c || p.w !== q.w || p.up !== q.up || edge(pts[i].x, pts[i].z)) return;
       if (p.b !== i) turned(p);
       if (q.a !== i) turned(q);
       if (p.o !== q.o || p.a === q.b) return;
@@ -273,7 +277,7 @@ export class Roads {
       const na = sum.get(root(e.a))!, nb = sum.get(root(e.b))!;
       for (const s of [na, nb]) if (!s.node.arms.length) { s.node.id = this.nodes.length; s.node.x = s.x / s.n; s.node.z = s.z / s.n; this.nodes.push(s.node); }
       let line = soften(pathOf(e.p, 1), 5), w = e.w;
-      const [near, far] = this.walls(line, w / 2 + 3), short = w / 2 + 1.3;
+      const [near, far] = e.up ? [w / 2 + 3, w / 2 + 3] : this.walls(line, w / 2 + 3), short = w / 2 + 1.3;
       let walls = Math.min(near, far);
       if (walls < short) {
         // houses stand closer than the map's width allows: move over to the middle of what is really there, and make do with it
@@ -282,7 +286,7 @@ export class Roads {
         walls = Math.min(near - over, far + over);
         w = Math.min(w, Math.max(2.6, Math.min(2 * (walls - 1.3), w + 0.6 - 2 * Math.abs(over))));
       }
-      const road: Road = { id: this.roads.length, c: e.c, w, drawn: e.w, walls, name: e.n, a: na.node.id, b: nb.node.id, line, lanes: [[], []], oneway: e.o, bays: [false, false], rank: RANK[e.c] ?? 0 };
+      const road: Road = { id: this.roads.length, c: e.c, w, drawn: e.w, walls, name: e.n, a: na.node.id, b: nb.node.id, line, lanes: [[], []], oneway: e.o, bays: [false, false], rank: RANK[e.c] ?? 0, deck: e.up };
       this.roads.push(road);
       for (let s = 0; s <= line.len; s += 3) { along(line, s, at0); this.find.add(at0.x, at0.z, { road, s, x: at0.x, z: at0.z }); }
       for (const end of [0, 1] as const) {
@@ -320,7 +324,7 @@ export class Roads {
         const m = along(r.line, r.line.len * t, { x: 0, z: 0, dx: 0, dz: 0 });
         this.find.near(m.x, m.z, 26, (f) => {
           const o = f.road;
-          if (o === r || o.rank < 3) return;
+          if (o === r || o.rank < 3 || o.deck !== r.deck) return;
           const q = along(o.line, f.s, at0), c = q.dx * m.dx + q.dz * m.dz, ox = f.x - m.x, oz = f.z - m.z, ahead = ox * m.dx + oz * m.dz, right = -ox * m.dz + oz * m.dx, d = Math.abs(right);
           if (Math.abs(c) < 0.93 || Math.abs(ahead) > 4 || d < 3) return;
           if (d < (r.w + o.w) / 2) fair[r.id] = Math.min(fair[r.id], Math.max(3, (2 * d * r.w) / (r.w + o.w)));
@@ -375,7 +379,7 @@ export class Roads {
     for (const r of this.roads) {
       if (r.w < (r.oneway ? 2.7 : 4.2) || this.blocked(r)) continue; // no car gets through here
       const m = along(r.line, r.line.len / 2, at0), town = this.built.density(m.x, m.z);
-      const sides = !PARKABLE.has(r.c) || town < 0.02 ? 0 : r.oneway ? (r.w >= 6.6 ? 2 : r.w >= 4.8 ? 1 : 0) : r.w >= 7.6 ? 2 : r.w >= 6 ? 1 : 0;
+      const sides = !PARKABLE.has(r.c) || r.deck || town < 0.02 ? 0 : r.oneway ? (r.w >= 6.6 ? 2 : r.w >= 4.8 ? 1 : 0) : r.w >= 7.6 ? 2 : r.w >= 6 ? 1 : 0;
       const which = hash(r.id, 5) < 0.5;
       r.bays = [sides === 2 || (sides === 1 && which), sides === 2 || (sides === 1 && !which)];
       const free = r.w - sides * 2, mid = sides === 1 ? (r.bays[0] ? 1 : -1) : 0;
@@ -415,6 +419,7 @@ export class Roads {
 
   /** Does a house stand in the way? The map draws many a lane through a yard or an arch. A big road is let off a corner that sticks out. */
   private blocked(r: Road): boolean {
+    if (r.deck) return false;
     let hit = 0;
     const o = Math.max(0, r.w / 2 - (r.rank < 3 ? 0.25 : 1.3)), side = r.oneway ? [-0.95, 0, 0.95] : [-o, 0, o];
     for (let s = 1; s < r.line.len - 0.5; s += 1) {

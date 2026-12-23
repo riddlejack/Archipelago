@@ -8,6 +8,7 @@ import {
 import type { WorldDoc } from './load';
 import { mulberry, noiseTexture } from './noise';
 import { GRASS, GRAVEL, OPEN, ROCK, SAND, SCRUB, SOIL, type PlantGround } from './plant-ground';
+import { ASPHALT, PAVING } from './roads';
 import type { Plants } from './plants';
 import { sampleLayer, type Layers } from './terrain';
 
@@ -220,12 +221,19 @@ export class Rocks {
     return R;
   }
 
+  /** Is there made ground at the water's edge about here? */
+  private paved(x: number, z: number): boolean {
+    let n = 0;
+    for (let i = 0; i < 12; i++) { const r = 9 + 9 * (i % 3), a = i * 2.094 / 4 + i * 1.57, c = this.ground.classAt(x + Math.cos(a) * r, z + Math.sin(a) * r); if (c === PAVING || c === ASPHALT) n++; }
+    return n > 1;
+  }
   /** How many of the most that ever lie here lie at xz, how round they are, and how deep they sit. */
   private lies(x: number, z: number, tier: number): { much: number; worn: boolean; deep: number; fell: boolean; most: number } | null {
     const g = this.ground, c = g.classAt(x, z), y = g.height(x, z);
     if (c < 0 || g.built(x, z) || y < g.shoreline(x, z) - 1.4) return null;
     const k = this.fall.cell(x, z), fell = k < 0 ? 0 : this.fall.thick[k], w = g.nearWater(x, z), slope = g.slope(x, z), salt = y - this.sea;
     const river = w < 45 && salt > 0.4 && g.runs(x, z) > 0.12;
+    if (w < 8 && this.paved(x, z)) return null; // between a town's quays the river has been cleared for boats
     if (salt < -3 || (salt > 0.4 && w < (river ? -9 : -0.5) && fell < 0.1)) return null;
     let much = 0, deep = 0.28, worn = false, most = 9;
     if (c === ROCK || c === GRAVEL || c === SOIL || c === SCRUB || c === GRASS || c === FOREST || c === SAND || c === SNOW || c === BED) much = c === SAND ? fell * smooth(0.35, 0.9, fell) * 0.5 : fell * (c === FOREST || c === GRASS ? 0.6 : 1);
