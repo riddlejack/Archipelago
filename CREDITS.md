@@ -83,6 +83,10 @@ and old plaster are whole scans. The shade each was photographed in and its own 
 | [Sandstone Blocks 05](https://polyhaven.com/a/sandstone_blocks_05) | Rob Tuytel | the stones of both rough granites (courses) |
 | [Yellow Brick](https://polyhaven.com/a/yellow_brick) | Rob Tuytel | London stock brick (courses) |
 
+## Moss (`photocopy/library/growth/`)
+
+Grown shoot by shoot by `library/make/growth.py`. Our own work, CC0; no picture of anybody's is in it.
+
 ## Loose stones and sand (`photocopy/library/loose/`)
 
 Every stone and grain of the scree, gravel, river stones, shingle, sand, cracked earth and black sand is out of scans by [Poly Haven](https://polyhaven.com), all
