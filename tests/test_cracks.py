@@ -109,3 +109,11 @@ def test_two_photos_measure_a_wall():
 def test_pairs_are_neither_too_near_nor_too_far_apart():
     names = [set(p) for p in stereo.good_pairs(rig(), each=2)]
     assert names and all(len(p) == 2 for p in names) and {"p0", "p8"} not in names
+
+
+def test_a_lens_does_not_fold_the_world_back_into_the_picture():
+    import dataclasses
+    s = dataclasses.replace(shot("a", (0, 0, 0), (0, 0, -10)), k1=-.25, k2=.0)
+    x = np.linspace(0, 40, 400)
+    u, _, z = s.see(s.eye + (np.stack([x, 0 * x, 0 * x + 5], 1)) @ s.R)
+    assert (z > 0).all() and (np.diff(u) > 0).all()

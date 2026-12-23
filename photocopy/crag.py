@@ -144,7 +144,8 @@ def told(files: list[Path], frame) -> tuple[dict[str, float], dict[str, tuple[fl
 
 
 def walls(h: np.ndarray, x: np.ndarray, z: np.ndarray, least: float = 12.0, reach: float = 30.0) -> list[tuple[np.ndarray, bool, float, float]]:
-    """The cliffs of a survey as lines on the map, half way up: (points, whether it closes, foot, brink), the longest first."""
+    """The cliffs of a survey as lines on the map, half way up: (points, whether it closes, foot, brink), the longest first.
+    Every line runs so that `rockface.hang` lets the wall look out over the low side."""
     import contourpy
     cell = float(x[1] - x[0])
     r = max(3, int(round(reach / cell)) | 1)
@@ -161,19 +162,24 @@ def walls(h: np.ndarray, x: np.ndarray, z: np.ndarray, least: float = 12.0, reac
         ring = bool(np.linalg.norm(line[0] - line[-1]) < 1.5 * cell)
         i = np.clip(np.round((line[:, 1] - z[0]) / cell).astype(int), 0, len(z) - 1)
         j = np.clip(np.round((line[:, 0] - x[0]) / cell).astype(int), 0, len(x) - 1)
+        t = np.gradient(line, axis=0)
+        side = np.stack([-t[:, 1], t[:, 0]], 1) / np.maximum(np.linalg.norm(t, axis=1, keepdims=True), 1e-9)
+        ahead = [ndimage.map_coordinates(h, [(q[:, 1] - z[0]) / cell, (q[:, 0] - x[0]) / cell], order=1, mode="nearest") for q in (line + 5 * side, line - 5 * side)]
+        if np.median(ahead[0] - ahead[1]) > 0:
+            line = line[::-1]  # so that the low side is always on the same hand
         out.append((line, ring, float(np.percentile(lo[i, j], 5)), float(np.percentile(hi[i, j], 95)), size))
     return [o[:4] for o in sorted(out, key=lambda o: -o[4])]
 
 
-def pieces(line: np.ndarray, ring: bool, length: float = 150.0) -> list[np.ndarray]:
-    """A long cliff cut into stretches; a stack stays whole."""
+def pieces(line: np.ndarray, ring: bool, length: float = 150.0, lap: float = 6.0) -> list[np.ndarray]:
+    """A long cliff cut into stretches that overlap by a few metres; a stack stays whole."""
     d = np.r_[0, np.cumsum(np.linalg.norm(np.diff(line, axis=0), axis=1))]
     n = 1 if ring else max(1, int(round(d[-1] / length)))
     if n == 1:
         return [line]
     out = []
     for i in range(n):
-        s = np.arange(i * d[-1] / n, (i + 1) * d[-1] / n + .5, 1.0)
+        s = np.arange(max(0, i * d[-1] / n - lap), min(d[-1], (i + 1) * d[-1] / n + lap) + .5, 1.0)
         out.append(np.stack([np.interp(s, d, line[:, 0]), np.interp(s, d, line[:, 1])], 1))
     return out
 
@@ -203,21 +209,41 @@ def rock(rig: Rig, folder: Path, each: int = 4, side: int = 3600, log=print) -> 
     return stereo.Dots(np.concatenate(P), np.concatenate(E), np.concatenate(T))
 
 
-def seat(rig: Rig, dots: stereo.Dots, line: np.ndarray, skin, reach: float = 30.0):
-    """The rig as it fits this one cliff best, with its rock. A photo knows which way a far stack is better than how far."""
+def seat(rig: Rig, dots: stereo.Dots, line: np.ndarray, skin, reach: float = 30.0, away: float = 4.0):
+    """The rig as it fits this one cliff best, with its rock. A photo knows which way a far stack is better than how far.
+    Points more than `away` metres from the survey are dropped."""
     from scipy.spatial import cKDTree
     tree = cKDTree(line)
     near = tree.query(rig.points[:, [0, 2]], distance_upper_bound=reach)[0] < reach
-    many = tree.query(dots.P[::20][:, [0, 2]], distance_upper_bound=reach)[0] < reach
+    many = tree.query(dots.P[::max(1, len(dots.P) // 300000)][:, [0, 2]], distance_upper_bound=reach)[0] < reach
     if near.sum() < 50 or many.sum() < 200:
         return None, None
     here = np.abs(skin[0][:, [0, 2]] - (line.min(0) + line.max(0)) / 2).max(1) < np.ptp(line, axis=0).max() / 2 + 2 * reach
     try:
-        q, _ = together.onto(rig, skin[0][here], skin[1][here], reach=reach, near=near, trust=(.004, 1.0, .03))
+        q, _ = together.onto(rig, skin[0][here], skin[1][here], reach=reach / 2, near=near, trust=(.003, .1, .01),
+                             blur=.7, count=30)  # a survey from the air rounds a cliff off by about a metre
     except ValueError:
         return None, None
     k, Q, t = together.change(rig, q)
-    return q, stereo.Dots(k * dots.P @ Q.T + t, dots.err * k, dots.toward @ Q.T)
+    flat = dots.P[:, [0, 2]]
+    c, half = (line.min(0) + line.max(0)) / 2, np.ptp(line, axis=0) / 2 + 2 * reach
+    ok = np.flatnonzero((np.abs(flat - c) < half).all(1))
+    P = k * dots.P[ok] @ Q.T + t
+    near = cKDTree(skin[0][here]).query(P.astype(np.float32), distance_upper_bound=away, workers=-1)[0] < away
+    eyes = cKDTree(np.array([s.eye for s in q.shots.values()])).query(P, distance_upper_bound=8, workers=-1)[0] < 8
+    ok, P = ok[near & ~eyes], P[near & ~eyes]  # spray, birds and the railing are not the cliff
+    return q, stereo.Dots(P, dots.err[ok] * k, dots.toward[ok] @ Q.T)
+
+
+def solid(P: np.ndarray, size: float = .5, least: float = .1, most: int = 400000) -> np.ndarray:
+    """The points that stand in the way of a photo: those with company. A lone point in the air is a mistake, not a rock."""
+    if len(P) < 100:
+        return P
+    q = np.floor((P - P.min(0)) / size).astype(np.int64)
+    _, back, n = np.unique(q @ np.array([1, 1 << 20, 1 << 40]), return_inverse=True, return_counts=True)
+    mine = n[back.ravel()]
+    P = P[mine >= max(3, least * np.median(mine))]
+    return P[np.random.default_rng(0).choice(len(P), min(len(P), most), replace=False)]
 
 
 def lay(rig: Rig, dots: stereo.Dots, folder: Path, line, ring: bool, low: float, high: float, cell: float = .1, reach: float = 15.0, credits: dict | None = None):
@@ -228,29 +254,36 @@ def lay(rig: Rig, dots: stereo.Dots, folder: Path, line, ring: bool, low: float,
     if near.sum() * .3 < 200:
         return None
     f = rockface.hang(line, cell, low - 2, high + 2, ring=ring)
-    if not ring and np.median((f.out * -(f.path - (P[near][:, [0, 2]] + 30 * dots.toward[near][:, [0, 2]]).mean(0))).sum(1)) < 0:
-        f.out = -f.out  # toward those who looked at it
-    f = rockface.mend(rockface.lay(f, P[near], dots.err[near], reach), gap=max(.3, 4 * cell))
+    f = rockface.mend(rockface.lay(f, P[near], dots.err[near], reach), gap=max(.3, 4 * cell), least=6.0)
     if np.isfinite(f.stand).mean() < .003:
         return None
     b, w = f.blur(f.stand, .25)
     f.stand = np.where(np.isfinite(f.stand), b, np.nan).astype(np.float32)
     seen, by = [], []
-    others = P[np.random.default_rng(0).choice(len(P), min(len(P), 400000), replace=False)]
-    for n, s in rig.shots.items():
+    others = solid(P[dots.err < .5])
+    f.data["normals"] = f.normals()
+
+    def seen_by(n):
+        s = rig.shots[n]
         if np.median(np.linalg.norm(f.path - s.eye[[0, 2]], axis=1)) / s.f > 6 * cell:
-            continue  # too coarse to say anything
+            return None  # too coarse to say anything
         _, w = rockface.look(f, s, np.zeros((s.size[1], s.size[0], 1), np.float32), others)
-        if (w > .05).sum() < 400:
-            continue
-        c, w = rockface.look(f, s, rockface.linear(picture(folder / n)[..., ::-1]), others)
-        seen.append((c.astype(np.float16).astype(np.float32), w))
-        by.append(n)
+        return (float(w.sum()), n) if (w > .05).sum() > 400 else None
+
+    def colours(n):
+        c, w = rockface.look(f, rig.shots[n], rockface.linear(picture(folder / n)[..., ::-1]), others)
+        return c, w, n
+    with ThreadPoolExecutor(4) as ex:
+        best = sorted((b for b in ex.map(seen_by, rig.shots) if b), reverse=True)[:24]
+        for c, w, n in ex.map(colours, [n for _, n in best]):
+            seen.append((c, w)), by.append(n)
     if not seen:
         return None
-    order = np.argsort([-float(w.sum()) for _, w in seen])[:24]
-    seen, by = [seen[i] for i in order], [by[i] for i in order]
     colour, count, apart, looks = rockface.agree(seen)
+    for _ in range(2 if len(seen) > 2 else 0):
+        seen, moved = rockface.nudge(f, seen, colour, looks)
+        colour, count, apart, looks = rockface.agree(seen)
+        f.data["moved"] = moved
     best = np.max([w for _, w in seen], 0)
     sure = np.clip(best * 2, 0, 1) * np.clip(1.3 - apart / .5, 0, 1) * np.where(count >= 3, 1, np.where(count == 2, .7, .35))
     f.data.update(colour=colour, sure=np.where(np.isfinite(f.stand), sure, 0), count=count, by=by, looks=looks, credit=[dict(file=n, **(credits or {}).get(n, {})) for n in by])

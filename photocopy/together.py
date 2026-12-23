@@ -28,9 +28,16 @@ class Shot:
     k2: float = 0.0
 
     def bend(self, x, y):
-        r = x * x + y * y
+        r = np.minimum(x * x + y * y, self.edge)  # past its edge the formula folds the world back into the picture
         k = 1 + self.k1 * r + self.k2 * r * r
         return self.cx + self.f * x * k, self.cy + self.f * y * k
+
+    @property
+    def edge(self) -> float:
+        """How far out (squared, before the lens) the lens formula still runs outward."""
+        q = np.roots([5 * self.k2, 3 * self.k1, 1]) if self.k2 or self.k1 else np.array([])
+        q = [v.real for v in q if abs(v.imag) < 1e-9 and v.real > 0]
+        return min(q, default=np.inf)
 
     def see(self, P: np.ndarray):
         c = (np.asarray(P, float) - self.eye) @ self.R.T
@@ -183,6 +190,103 @@ def upright(rig: Rig) -> np.ndarray:
     return up
 
 
+def level(rig: Rig) -> Rig:
+    """The rig turned so that y is up."""
+    up = upright(rig)
+    a = np.cross(up, [1.0, 0, 0] if abs(up[0]) < .9 else [0, 0, 1.0])
+    a /= np.linalg.norm(a)
+    return rig.moved(1.0, np.stack([a, up, np.cross(a, up)]), np.zeros(3))
+
+
+def by_shape(rig: Rig, h: np.ndarray, x: np.ndarray, z: np.ndarray, places: np.ndarray, eye: float = 1.7, spans: tuple[float, float] = (60.0, 1200.0),
+             turns: int = 72, sizes: int = 22, top: int = 30, count: int = 220, seed: int = 0, log=lambda s: None) -> tuple[Rig, float]:
+    """Scale, north and place from the shape of the land alone, for photos that do not know where they were taken. Every one of
+    `places` (x and z where people stand) is tried with every heading and size, and the rock the photos saw is held against the
+    survey. `spans` is how far away that rock may be. Returns the rig in the world, and the share of its rock that lies on the survey."""
+    from scipy.ndimage import distance_transform_edt, map_coordinates
+    r = level(rig)
+    E = np.array([s.eye for s in r.shots.values()])
+    me = E[np.argmin(np.linalg.norm(E - np.median(E, 0), axis=1))]
+    X = r.points[np.random.default_rng(seed).permutation(len(r.points))[:count]] - me
+    far = np.median(np.linalg.norm(X, axis=1))
+    # how far each spot of a coarse block of air is from the ground
+    cell = float(x[1] - x[0])
+    step = max(1, int(round(4 / cell)))
+    v = cell * step
+    c = h[step // 2::step, step // 2::step]
+    base, layers = float(np.floor(h.min())) - v, int((h.max() - h.min()) / v) + 14
+    y = base + (np.arange(layers) + .5) * v
+    hard = y[:, None, None] < c[None]
+    away = np.where(hard, distance_transform_edt(hard), distance_transform_edt(~hard)).astype(np.float32) * v - v / 2
+    x0, z0 = x[step // 2], z[step // 2]
+
+    def ground(X, Z):
+        return map_coordinates(h, [(Z - z[0]) / cell, (X - x[0]) / cell], order=1, mode="nearest")
+    tries, stand = [], ground(places[:, 0], places[:, 1]) + eye
+    ang = np.arange(turns) * 2 * np.pi / turns
+    for span in np.geomspace(*spans, sizes):
+        k = span / far
+        for t in ang:
+            co, si = np.cos(t), np.sin(t)
+            Q = np.array([[co, 0, si], [0, 1, 0], [-si, 0, co]])
+            P, e = k * X @ Q.T, k * (E - me) @ Q.T
+            px, pz, py = places[:, :1] + P[None, :, 0], places[:, 1:] + P[None, :, 2], stand[:, None] + P[None, :, 1]
+            i, j, l = ((pz - z0) / v + .5).astype(np.int32), ((px - x0) / v + .5).astype(np.int32), ((py - base) / v).astype(np.int32)
+            ok = (i >= 0) & (j >= 0) & (l >= 0) & (i < c.shape[0]) & (j < c.shape[1]) & (l < layers)
+            d = np.where(ok, away[np.clip(l, 0, layers - 1), np.clip(i, 0, c.shape[0] - 1), np.clip(j, 0, c.shape[1] - 1)], 99)
+            tol = np.maximum(4.0, .04 * np.linalg.norm(P, axis=1))
+            hit = np.clip(1 - d / tol, 0, 1).mean(1)
+            off = np.abs(ground(places[:, :1] + e[None, :, 0], places[:, 1:] + e[None, :, 2]) + eye - stand[:, None] - e[None, :, 1])
+            score = hit * np.clip(1 - np.median(off, 1) / 12, 0, 1)
+            best = np.argsort(-score)[:3]
+            tries += [(float(score[b]), k, t, int(b)) for b in best]
+    tries.sort(reverse=True)
+    n = max(1, int(round(3 / cell)))
+    skin = surface(h[n // 2::n, n // 2::n], x[n // 2::n], z[n // 2::n])
+    got, used = [], []
+    for score, k, t, b in tries:
+        if any(abs(np.log(k / k2)) < .2 and abs(np.angle(np.exp(1j * (t - t2)))) < .2 and np.linalg.norm(places[b] - places[b2]) < 30 for k2, t2, b2 in used):
+            continue
+        used.append((k, t, b))
+        co, si = np.cos(t), np.sin(t)
+        Q = np.array([[co, 0, si], [0, 1, 0], [-si, 0, co]])
+        q = r.moved(k, Q, np.array([places[b, 0], stand[b], places[b, 1]]) - k * Q @ me)
+        try:
+            q, off = onto(q, *skin, reach=30, turns=20, trust=(.08, 15.0, .15), blur=.5, count=100)
+        except (ValueError, np.linalg.LinAlgError):
+            continue
+        share = sighted(q, h, x, z)
+        log(f"by shape: first {score:.2f}, then {share:.2f} of the rock where the survey has it, {off:.2f} m")
+        got.append((share, q))
+        if len(got) >= top:
+            break
+    if not got:
+        raise ValueError("this land looks like nothing the photos saw")
+    share, q = max(got, key=lambda g: g[0])
+    return q, share
+
+
+def sighted(rig: Rig, h: np.ndarray, x: np.ndarray, z: np.ndarray, near: float = .04, count: int = 1500, seed: int = 0) -> float:
+    """The share of the rock that stands where the survey says a photo should see it: neither buried behind a hill nor
+    hanging in the air. Points on the flat sea or beach say little and are left out."""
+    from scipy.ndimage import map_coordinates
+    cell = float(x[1] - x[0])
+    eyes = np.array([s.eye for s in rig.shots.values()])
+    rng = np.random.default_rng(seed)
+    P = rig.points[rng.permutation(len(rig.points))[:count]]
+    P = P[P[:, 1] > np.percentile(h, 2) + 4]
+    if len(P) < 30:
+        return 0.0
+    e = eyes[np.argmin(np.linalg.norm(P[:, None] - eyes[None], axis=-1), 1)]
+    t = np.geomspace(.03, 2.5, 160)
+    Q = e[:, None] + (P - e)[:, None] * t[None, :, None]
+    g = map_coordinates(h, [(Q[..., 2] - z[0]) / cell, (Q[..., 0] - x[0]) / cell], order=1, mode="constant", cval=-1e3)
+    under = (Q[..., 1] < g) & (np.linalg.norm(Q - e[:, None], axis=-1) > 6)
+    hit = np.where(under.any(1), t[np.argmax(under, 1)], np.inf)
+    d = np.linalg.norm(P - e, axis=1)
+    return float(np.mean(np.abs(hit - 1) * d < np.maximum(2.5, near * d))) * min(1.0, len(P) / 100)
+
+
 def by_gps(rig: Rig, at: dict[str, tuple[float, float]], ground, eye: float = 1.7, near: float = 20.0, tries: int = 4000, seed: int = 0) -> tuple[Rig, list[str]]:
     """Scale, north and place from where phones said they were: `at` gives x and z in the world's metres, `ground(x, z)` heights.
     Returns the rig in the world and the photos whose word was good to `near` metres. Phones err by tens of metres now and
@@ -190,11 +294,7 @@ def by_gps(rig: Rig, at: dict[str, tuple[float, float]], ground, eye: float = 1.
     names = [n for n in rig.names if n in at]
     if len(names) < 3:
         raise ValueError("fewer than three of the photos know where they were taken")
-    up = upright(rig)
-    a = np.cross(up, [1.0, 0, 0] if abs(up[0]) < .9 else [0, 0, 1.0])
-    a /= np.linalg.norm(a)
-    level = np.stack([a, up, np.cross(a, up)])  # rows: right-handed, y up
-    r = rig.moved(1.0, level, np.zeros(3))
+    r = level(rig)
     E = np.array([r.shots[n].eye for n in names])
     p, q = E[:, 0] + 1j * E[:, 2], np.array([complex(*at[n]) for n in names])
     rng = np.random.default_rng(seed)
@@ -225,10 +325,11 @@ def by_gps(rig: Rig, at: dict[str, tuple[float, float]], ground, eye: float = 1.
 
 
 def onto(rig: Rig, P: np.ndarray, N: np.ndarray, reach: float = 25.0, turns: int = 40, near: np.ndarray | None = None,
-         trust: tuple[float, float, float] = (.05, 6.0, .05)) -> tuple[Rig, float]:
+         trust: tuple[float, float, float] = (.05, 6.0, .05), blur: float = .05, count: float = 300) -> tuple[Rig, float]:
     """Slide a rig that is nearly right until its points lie on the survey, given as points P with normals N. Points that
     never come near (trees, people, the sea) are left out. `trust` is how far the rig may be off to begin with: its turn in
-    radians, its cameras' place in metres, its size as a share. `near` picks the points of one cliff, to seat that one better:
+    radians, its cameras' place in metres, its size as a share.
+    `blur` is how far off the survey itself may be, and `count` how many points speak for themselves: neighbours err together. `near` picks the points of one cliff, to seat that one better:
     what is far from every camera is always the least sure. Returns the rig and how far off its points are, the median in metres."""
     from scipy.spatial import cKDTree
     from scipy.spatial.transform import Rotation
@@ -253,9 +354,9 @@ def onto(rig: Rig, P: np.ndarray, N: np.ndarray, reach: float = 25.0, turns: int
         ok = d < cut
         if ok.sum() < 50:
             break
-        size = max(np.median(np.abs(e[ok])), .05)
+        size = max(np.median(np.abs(e[ok])), blur)
         w = 1 / (1 + (e[ok] / (2 * size)) ** 2)
-        w *= 300 / w.sum() / size ** 2  # neighbours err together: they count as a few hundred at most
+        w *= count / w.sum() / size ** 2
         A = np.concatenate([np.cross(y[ok], n[ok]), n[ok], (y[ok] * n[ok]).sum(1)[:, None]], 1)
         u = u - np.linalg.solve((A * w[:, None]).T @ A + np.diag(hold), (A * w[:, None]).T @ e[ok] + hold * u)
         off = float(np.median(np.abs(e[ok])))

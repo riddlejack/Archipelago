@@ -121,8 +121,8 @@ def lay(f: Face, P: np.ndarray, err: np.ndarray, reach: float = 12.0) -> Face:
     return f
 
 
-def mend(f: Face, gap: float = .3) -> Face:
-    """Take away lone spikes and close holes up to about `gap` metres."""
+def mend(f: Face, gap: float = .3, least: float = 0.0) -> Face:
+    """Take away lone spikes, and patches under `least` square metres; close holes up to about `gap` metres."""
     b, _ = f.blur(f.stand, 1.0)
     off = np.abs(f.stand - b)
     lim = 4 * np.nanmedian(off) + .3
@@ -135,24 +135,38 @@ def mend(f: Face, gap: float = .3) -> Face:
             hole = ~np.isfinite(a) & (w > .15)
             a[hole] = b[hole]
         size *= 1.7
+    if least:
+        wide = np.concatenate([f.stand, f.stand], 1) if f.ring else f.stand  # a patch may cross the seam
+        name, n = ndimage.label(np.isfinite(wide))
+        big = np.r_[False, np.bincount(name.ravel())[1:] * f.cell ** 2 >= least][name]
+        big = big[:, :f.stand.shape[1]] | big[:, -f.stand.shape[1]:]
+        f.stand[~big], f.error[~big] = np.nan, np.nan
     f.data["direct"] = seen
     return f
 
 
-def look(f: Face, s: Shot, im: np.ndarray, others: np.ndarray | None = None, slack: float = 1.0) -> tuple[np.ndarray, np.ndarray]:
+def look(f: Face, s: Shot, im: np.ndarray, others: np.ndarray | None = None, slack: float = 2.5) -> tuple[np.ndarray, np.ndarray]:
     """A photo (linear, any number of channels) laid on the face, and how well each cell was seen: 0 not at all, 1 squarely
     and at least as fine as the cells. Cells behind other rock do not count; `others` are more points that can stand in the way."""
-    P = f.points()
     known = np.isfinite(f.stand)
-    u, v, z = s.see(P)
+    P = f.points()[known]
     H, W = im.shape[:2]
-    ok = known & (z > 0) & (u > 1) & (u < W - 2) & (v > 1) & (v < H - 2)
+
+    def full(a, rest=0.0):
+        b = np.full(f.shape, rest, np.float32)
+        b[known] = a
+        return b
+    u, v, z = s.see(P)
+    ok = np.zeros(f.shape, bool)
+    ok[known] = (z > 0) & (u > 1) & (u < W - 2) & (v > 1) & (v < H - 2)
     to = s.eye - P
     far = np.linalg.norm(to, axis=-1)
+    u, v, z = (full(np.clip(a, -1e6, 1e6), -1) for a in (u, v, z))
     n = f.data.get("normals")
     if n is None:
         n = f.data["normals"] = f.normals()
-    face = np.clip((n * to).sum(-1) / far, 0, 1)
+    face = full(np.clip((n[known] * to).sum(-1) / far, 0, 1))
+    far = full(far, 1.0)
     ok &= face > .08
     # what is in front: a coarse picture of distances
     q = max(4, int(np.ceil(1.5 * f.cell * s.f / max(np.median(far[known]) if known.any() else 1, 1))))
@@ -174,7 +188,7 @@ def look(f: Face, s: Shot, im: np.ndarray, others: np.ndarray | None = None, sla
     return out, np.where(ok, np.clip((face - .08) / .4, 0, 1) * np.clip(f.cell / grain, 0, 1), 0).astype(np.float32)
 
 
-def agree(seen: list[tuple[np.ndarray, np.ndarray]], turns: int = 12, most: int = 60000, seed: int = 0):
+def agree(seen: list[tuple[np.ndarray, np.ndarray]], turns: int = 10, most: int = 30000, seed: int = 0):
     """The colour many photos have in common. Each photo is allowed its own brightness, tint and contrast in each channel; the
     contrasts multiply to one over all photos, so what comes out is as strong as the photos are on the whole.
 
@@ -196,9 +210,8 @@ def agree(seen: list[tuple[np.ndarray, np.ndarray]], turns: int = 12, most: int 
     for _ in range(turns):
         A = (L - g) / k
         m = _middle(A, np.broadcast_to(w, A.shape))
-        r = 1 / (1 + ((A - m) / .25) ** 2)
-        W_ = w * r * np.isfinite(m)
         m0 = np.nan_to_num(m)
+        W_ = w * np.isfinite(m) / (1 + ((A - m0) / .25) ** 2)
         s = np.maximum(W_.sum(1, keepdims=True), 1e-9)
         cm, cl = (W_ * m0).sum(1, keepdims=True) / s, (W_ * L).sum(1, keepdims=True) / s
         var = (W_ * (m0 - cm) ** 2).sum(1, keepdims=True) / s
@@ -209,13 +222,59 @@ def agree(seen: list[tuple[np.ndarray, np.ndarray]], turns: int = 12, most: int 
         g -= g.mean(0, keepdims=True)
     A = np.stack([(np.log(np.clip(c, 2e-3, 1)) - g[i]) / k[i] for i, (c, _) in enumerate(seen)]).astype(np.float32)
     w = np.stack([np.where(c.max(-1) > .97, 0, w) for c, w in seen])
-    m = _middle(A.reshape(n, -1, 3), np.broadcast_to(w.reshape(n, -1, 1), (n, H * W, 3))).reshape(H, W, 3)
+    m = np.full((H, W, 3), np.nan, np.float32)
+    some = (w > 0).any(0)
+    m[some] = _middle(A[:, some], np.broadcast_to(w[:, some][..., None], (n, int(some.sum()), 3)))
     apart = np.abs(A - m[None]).mean(-1)
     apart = np.where(w > .05, apart, 0).sum(0) / np.maximum((w > .05).sum(0), 1)
     # fine detail from the photos that saw it best and agree, not from the average, which blurs
-    fit = w * w * np.exp(-(np.abs(A - m[None]).mean(-1) / .3) ** 2)
+    fit = (w / np.maximum(w.max(0), 1e-6)) ** 6 * w * np.exp(-(np.abs(A - m[None]).mean(-1) / .3) ** 2)
     top = np.exp(np.where(fit.sum(0)[..., None] > 1e-6, (A * fit[..., None]).sum(0) / np.maximum(fit.sum(0), 1e-6)[..., None], m))
     return np.nan_to_num(top), (w > .05).sum(0), apart, list(zip(g[:, 0], k[:, 0]))
+
+
+def nudge(f: Face, seen: list[tuple[np.ndarray, np.ndarray]], like: np.ndarray, looks: list, most: float = .8) -> tuple[list, list[float]]:
+    """Slide each photo along the rock until its cracks lie on everyone else's. No camera is known to the last pixel, and a
+    crack drawn twice is a blur. Returns the photos and how far each had to go, in metres; `most` is as far as it may."""
+    import cv2
+
+    def marks(a, have):
+        a = np.where(have, a, 0).astype(np.float32)
+        g = [cv2.GaussianBlur(have.astype(np.float32), (0, 0), 12), cv2.GaussianBlur(a, (0, 0), 12)]
+        low = g[1] / np.maximum(g[0], 1e-3)
+        return np.clip(128 + 220 * np.where(have, a - low, 0), 0, 255).astype(np.uint8)
+    pad = min(64, len(f.path) // 4) if f.ring else 0
+
+    def wide(a):
+        return np.concatenate([a[:, -pad:], a, a[:, :pad]], 1) if pad else a
+    lum = np.log(np.maximum(like.mean(-1), 2e-3))
+    flow = cv2.DISOpticalFlow_create(cv2.DISOPTICAL_FLOW_PRESET_MEDIUM)
+    flow.setFinestScale(1)
+    out, moved = [], []
+    for (c, w), (g, k) in zip(seen, looks):
+        have = w > .05
+        if have.sum() < 400:
+            out.append((c, w)), moved.append(0.0)
+            continue
+        own = (np.log(np.clip(c, 2e-3, 1)) - g) / k
+        both = wide(have & (like.max(-1) > 0))
+        a, b = marks(wide(lum), both), marks(wide(own.mean(-1)), both)
+        d = flow.calc(a, b, None)
+        m = both.astype(np.float32)
+        wt = np.maximum(cv2.GaussianBlur(m, (0, 0), 8), 1e-3)
+        d = np.dstack([cv2.GaussianBlur(d[..., i] * m, (0, 0), 8) / wt for i in (0, 1)])
+        far = np.linalg.norm(d, axis=-1) * f.cell
+        H, W = both.shape
+        x, y = np.meshgrid(np.arange(W, dtype=np.float32), np.arange(H, dtype=np.float32))
+        mx, my = x + d[..., 0].astype(np.float32), y + d[..., 1].astype(np.float32)
+        cc = cv2.remap(wide(c), mx, my, cv2.INTER_LINEAR)
+        ww = cv2.remap(np.where(wide(have), wide(w), 0).astype(np.float32), mx, my, cv2.INTER_LINEAR)
+        hh = cv2.remap(wide(have).astype(np.float32), mx, my, cv2.INTER_LINEAR)
+        ww = np.where((hh > .99) & (far < most), ww, 0)
+        cut = slice(pad, W - pad) if pad else slice(None)
+        out.append((cc[:, cut], ww[:, cut]))
+        moved.append(float(np.median(far[both])) if both.any() else 0.0)
+    return out, moved
 
 
 def _middle(a: np.ndarray, w: np.ndarray) -> np.ndarray:
