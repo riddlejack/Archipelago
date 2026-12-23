@@ -235,6 +235,16 @@ def pits(r: Rock, each, big, deep, rows):
     r.dye(r.col * c(.62, .55, .5), step(.1, .6, t) * .8)
 
 
+def crust(r: Rock, share, thick, big):
+    """The grey skin that weather makes on soft pale stone: it has come away in places, with a broken edge, and what is under it is fresh."""
+    n = r.s.noise(big, .01, 1.35, 1.6)
+    at = np.quantile(n, 1 - share)
+    on = step(at - .03, at + .05, n)
+    edge = np.clip(1 - np.abs(n - at) / .25, 0, 1) * on  # where it lifts before it breaks
+    r.lay(thick * on + .5 * thick * edge)
+    r.dye(c(1.09, 1.07, 1.03) * (1 - on[..., None]) + c(.78, .81, .86) * on[..., None], np.ones_like(on))
+
+
 def clasts(r: Rock, each, big, share):
     """Bits of other rock and of pumice, caught in ash: dark ones stand out, pale ones have weathered away."""
     s = r.s
@@ -299,8 +309,8 @@ kind("granite", "granite and its kin", ["granit", "granodiorit", "tonalit", "mon
 kind("limestone", "soft pale limestone and marl", ["limestone", "calcarenit", "marl", "coquina", "grainstone", "packstone", "wackestone", "bioclastic", "carbonate", "travertin", "calcareous"], (.47, .33, .185), .93, dict(
     wall=(rock(flattened, "coastal_cliff_02", 5.4, (10.5, 1.2), res="8k", grey=.5), 1.7, lambda r: (quiet(r, .9, .5), beds(r, .9, .45, slot=.07, fine=.03, tint=.14))),
     other=(rock(flattened, "coastal_cliff_01", 6.5, (5, .8), res="8k", grey=.5), None, lambda r: (quiet(r, .9, .5), beds(r, 1.1, .45, slot=.07, fine=.03, tint=.14))),
-    block=(rock(scan, "rock_2", grey=.3), 1.2, lambda r: (quiet(r, 1, .45), beds(r, .21, .055, spread=.8, slot=.06, fine=.16, tint=.09), pits(r, .06, .022, .014, .14))),
-    skin=(rock(scan, "rock_2", res="8k", cut=(SKIN, .55, .55), grey=.3), 1, plain),
+    block=(rock(scan, "rock_2", grey=.3), 1.2, lambda r: (quiet(r, 1, .45), beds(r, .21, .055, spread=.8, slot=.06, fine=.16, tint=.09), pits(r, .06, .022, .014, .14), crust(r, .34, .008, .6))),
+    skin=(rock(scan, "rock_2", res="8k", cut=(SKIN, .55, .55), grey=.3), 1, lambda r: quiet(r, 1, .4)),
 ))
 
 kind("karst", "hard grey limestone and dolomite", ["dolomit", "dolostone", "dachstein", "dachstein limestone", "reef", "micrit", "marble", "massive limestone", "platform carbonate", "jurassic limestone", "triassic limestone", "cretaceous limestone", "devonian limestone", "carboniferous limestone", "mississippian limestone"], (.37, .365, .345), .8, dict(
