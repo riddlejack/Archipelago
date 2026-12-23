@@ -106,6 +106,11 @@ sides differ least, or of a whole cliff in the round laid flat. Rock grown from 
 What makes a kind that kind and is not in its scan is then laid over it in true relief (`library/make/stone.py`): the beds of sandstone and soft limestone, the
 bands of gneiss, flint in chalk, sand turned to rock between river stones, the bits in tuff. Lay on little: what is grown shows at once where it is strong.
 
+No square of a wall may be found twice. Each kind has two walls from different scans (`other`, as wide and as deep as the first), and pieces next to
+each other along a bed never take the same one. Pieces are shifted, and in rock without beds turned upside down, but never mirrored: an eye
+finds a mirror at once. Stains wider than a thirtieth of a square are taken out of its colour, and `stain` keeps how far they wandered (a
+logarithm for red, green and blue); the viewer lays them over the wall again as a pattern that never comes round.
+
 ## How it is judged
 
 Next to a real close-up of the same kind of thing, at 300, 30, 3 and 0.3 m, unlit differences aside: could one tell which is the

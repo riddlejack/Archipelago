@@ -19,7 +19,8 @@ import type { Sky } from './sky';
 const set = (s: string): Set<string> => new Set(s.split(' '));
 const GRATES = set('FR BE LU CH ES PT IT AR UY CL CN KR SG AE QA'), LONG = set('US CA'); // who lays iron round a street tree, and who gives it a long bed of soil
 /** old towns, with lanes too narrow for posts: lamps on the walls, or on wires between the houses. The table of roads does not say */
-const OLD = set('GB IE FR DE NL BE LU ES PT IT CH AT DK SE NO FI IS PL CZ SK HU SI HR RS BA ME MK AL GR BG RO MD UA BY LT LV EE RU GE AM AZ TR CY MT MC AD SM LI XK MA TN DZ IL');
+const OLD = set('GB IE FR DE NL BE LU ES PT IT CH AT DK SE NO FI IS PL CZ SK HU SI HR RS BA ME MK AL GR BG RO MD UA BY LT LV EE RU GE AM AZ TR CY MT MC AD SM VA LI XK MA TN DZ IL');
+const COBBLE = 12;
 const EAST = set('JP KR TW');
 const WEST = set('US-CA US-WA US-OR US-HI US-NV US-AZ US-NM US-TX US-ID US-AK');
 /** diodes in most of their street lamps by now, whatever the table says of the country */
@@ -105,6 +106,15 @@ export class Furniture {
     return s;
   }
   take(x: number, z: number, r: number, lamp = false): void { this.taken.add(x, z, { x, z, r, lamp }); }
+  /** Where a photo looks out over whatever would stand tall: nothing is made up that it shows not to be there. */
+  private overlooked(x: number, z: number): boolean {
+    this.seen ??= (this.doc.overlooked ?? []).map((o) => ({ ...o, on: Uint8Array.from(atob(o.bits), (c) => c.charCodeAt(0)) }));
+    return this.seen.some((o) => {
+      const i = Math.floor((x - o.x) / o.cell), j = Math.floor((z - o.z) / o.cell), k = j * o.n + i;
+      return i >= 0 && j >= 0 && i < o.n && j < o.n && ((o.on[k >> 3] >> (7 - (k & 7))) & 1) === 1;
+    });
+  }
+  private seen: { x: number; z: number; cell: number; n: number; on: Uint8Array }[] | null = null;
   clear(x: number, z: number, r: number): boolean {
     let ok = true;
     this.taken.near(x, z, r + 3, (t) => { if (Math.hypot(t.x - x, t.z - z) < r + t.r) ok = false; });
@@ -243,6 +253,7 @@ export class Furniture {
 
   private style(at: { x: number; z: number }, r: Road | null): P.LampKind {
     const { cc, side } = this, old = OLD.has(cc) || cc === '';
+    if (!r && old && this.great(at.x, at.z)) return 'candelabrum';
     if (!r) return side.diamond && !EAST.has(cc) ? 'acorn' : old ? 'column' : 'acorn';
     // the light is one thing for the length of a street
     const white = side.lamp[1] === 'white' || CHANGED.has(this.rc) || side.lamp[1] === 'mixed' && hash([...(r.name ?? '')].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, r.name ? 7 : r.id), 660) < 0.5;
@@ -256,13 +267,19 @@ export class Furniture {
     return white ? 'blade' : 'bracket';
   }
 
+  /** out on a wide paved square */
+  private great(x: number, z: number): boolean {
+    for (let i = 0; i < 8; i++) for (const d of [12, 26]) if (this.built.solid(x + Math.cos(i * 0.785) * d, z + Math.sin(i * 0.785) * d) ? d === 12 : ![ASPHALT, PAVING, COBBLE].includes(this.ground.classAt(x + Math.cos(i * 0.785) * d, z + Math.sin(i * 0.785) * d))) return false;
+    return true;
+  }
+
   private lamp(kind: P.LampKind, at: Spot, seed: number, dy = 0): void {
     const shape = this.shapes[kind] ??= P.LAMPS[kind](), y = this.ground.height(at.x, at.z) + dy, power = 0.85 + hash(seed, 67) * 0.3, c = Math.cos(at.yaw), s = Math.sin(at.yaw);
     const [lx, ly, lz] = shape.light, x = at.x + lx * c + lz * s, z = at.z - lx * s + lz * c;
     const hex = (Math.round(Math.sqrt(shape.tone[0]) * 255) << 16) | (Math.round(Math.sqrt(shape.tone[1]) * 255) << 8) | Math.round(Math.sqrt(shape.tone[2]) * 255);
     this.stock(`lamp ${kind}`, () => shape).add(at.x, y, at.z, at.yaw, { tint: hex, power });
     this.lights.push({ x, y: y + ly, z, ground: this.ground.height(x, z), lumen: shape.lumen * power, tone: shape.tone });
-    const down = kind !== 'acorn' && kind !== 'column' && kind !== 'wall';
+    const down = kind !== 'acorn' && kind !== 'column' && kind !== 'candelabrum' && kind !== 'wall';
     this.glows.push({ x, y: y + ly, z, r: down ? 0.95 : 0.7, power: power * (down ? 1.1 : 0.8), tone: shape.tone, face: down ? [0, -1, 0] : [0, 0, 0], back: down ? 0.45 : 1, glow: P.GLOW.lamp, clock: 0 });
     this.take(at.x, at.z, 0.35, true);
   }
@@ -295,7 +312,7 @@ export class Furniture {
         if (this.lit.has(a.road)) { left--; continue; }
         const kind = this.style({ x: n.x, z: n.z }, a.road), at = this.kerb(a.road, a.end ? L - a.cut - 4.6 : a.cut + 4.6, wired ? -wired : (a.end ? 1 : -1) * this.keep, 0.55);
         id++;
-        if (kind === 'wall' || kind === 'span' || (known && this.mappedNear(at.x, at.z)) || !this.open(at.x, at.z, a.road) || !this.clear(at.x, at.z, 0.45) || this.lampNear(at.x, at.z, 15)) continue;
+        if (kind === 'wall' || kind === 'span' || (known && this.mappedNear(at.x, at.z)) || !this.open(at.x, at.z, a.road) || !this.clear(at.x, at.z, 0.45) || this.overlooked(at.x, at.z) || this.lampNear(at.x, at.z, 15)) continue;
         this.lamp(kind, at, id + 7000);
         this.count.filled++;
         left--;
@@ -304,7 +321,7 @@ export class Furniture {
     for (const r of this.roads.roads) {
       if (r.c === 'service' || r.c === 'unknown' || !r.open && this.dark(r, r.line.len / 2)) continue;
       along(r.line, r.line.len / 2, this.p);
-      const kind = this.style(this.p, r), gap = { cobra: 36, led: 36, bracket: 33, blade: 33, slim: 31, acorn: 28, column: 24, wall: 22, span: 27, poled: 30 }[kind], both = r.w > 15;
+      const kind = this.style(this.p, r), gap = { cobra: 36, led: 36, bracket: 33, blade: 33, slim: 31, acorn: 28, column: 24, candelabrum: 28, wall: 22, span: 27, poled: 30 }[kind], both = r.w > 15;
       const [s0, s1] = this.span(r, 2.5), n = Math.max(1, Math.round((s1 - s0) / gap)), wired = this.wiredOn.get(r), start = hash(r.id, 68) < 0.5 ? 1 : -1;
       if (s1 - s0 < 4) continue;
       for (let i = 0; i < n; i++) for (const e of both ? [0, 1] : [0]) {
@@ -318,7 +335,7 @@ export class Furniture {
         if (kind === 'wall') { const w = this.onWall(r, s, side) ?? this.onWall(r, s, -side); if (w && !this.lampNear(w.x, w.z, 12)) this.lamp('wall', w, id), this.count.filled++; continue; }
         for (const d of [0, 1.5, -1.5, 3, -3, 5, -5]) {
           at = this.kerb(r, s + d, side, 0.55);
-          if (!this.open(at.x, at.z, r) || !this.clear(at.x, at.z, 0.5) || this.lampNear(at.x, at.z, both ? 11 : 17)) continue;
+          if (!this.open(at.x, at.z, r) || !this.clear(at.x, at.z, 0.5) || this.overlooked(at.x, at.z) || this.lampNear(at.x, at.z, both ? 11 : 17)) continue;
           done = true;
           break;
         }
@@ -335,7 +352,7 @@ export class Furniture {
         id++;
         // built-up on some side, or it is a wood and has none; and not in the light of a street
         if (Math.max(this.built.density(x, z), this.built.density(x + 90, z), this.built.density(x - 90, z), this.built.density(x, z + 90), this.built.density(x, z - 90)) < 0.08) continue;
-        if (!this.open(x, z) || !this.clear(x, z, 0.5) || this.lampNear(x, z, 20)) continue;
+        if (!this.open(x, z) || !this.clear(x, z, 0.5) || this.overlooked(x, z) || this.lampNear(x, z, 20)) continue;
         const b = this.roads.beside(x, z, 16), by = this.roads.beside(x, z, 60);
         if (by?.road.open && this.built.density(x, z) < 0.08) continue; // a path in the country
         if (b && b.road.c !== 'service' && b.d < b.road.w / 2 + 8) continue;
@@ -532,6 +549,8 @@ export class Furniture {
       const [s0, s1] = this.span(r, 1.6), L = s1 - s0, gap = rural ? 52 : east ? 30 : us ? 40 : 35;
       if (L < 3) continue;
       const n = L < 20 ? 0 : Math.max(1, Math.round(L / gap)), row: number[][] = [], out = rural ? 2.6 : 0.5;
+      // one gap in the line where a photo sees past it says that there is no line
+      if (Array.from({ length: Math.ceil(L / 4) + 1 }, (_, i) => this.kerb(r, Math.min(s1, s0 + i * 4), way, out)).some((k) => this.overlooked(k.x, k.z))) continue;
       for (let i = 0; i <= n; i++) for (const d of [0, 1.5, -1.5, 3, -3]) {
         const s = n ? s0 + (L * i) / n : (s0 + s1) / 2, k = this.kerb(r, s + d, way, out), id = r.id * 17 + i;
         if (!this.open(k.x, k.z, r) || !this.clear(k.x, k.z, rural ? 0.6 : 1.1)) continue;

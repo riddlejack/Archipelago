@@ -178,7 +178,7 @@ function rock(L: Layers, d: CliffsDoc, seen: THREE.Texture[] | null, own: THREE.
       // a cushion rounds off what is smaller than itself, and lies over the ledges and hollows that are greater
       const wide = smoothstep(0.008, 0.05, foot).mul(0.6).add(0.4).toVar();
       looks.assign(normalize(mix(looks, normalize(n.add(laid.lean.mul(wide.mul(1.15))).sub(c.grad)), on)));
-      lies.assign(mix(lies, mix(float(1), lies, wide).mul(c.open), on));
+      lies.assign(mix(lies.mul(c.under.mul(0.7).oneMinus()), mix(float(1), lies, wide).mul(c.open), on));
       pR.assign(mix(pR, 0.97, on));
       pL.assign(mix(pL, pL.mul(0.5).add(0.5), on));
     }

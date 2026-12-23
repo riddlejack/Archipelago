@@ -64,6 +64,8 @@ def growing(w: World, W: Writer, doc: dict) -> None:
     """Trees and low plants, without those a photo has shown are not there (unfold.py)."""
     T, tint = w.data["trees"], dress.tints(w.data.get("seen", {}), w.data.get("witness"))
     grown = len(T)
+    if grown and (more := [m["stood"] for m in w.data.get("gone", {}).values() if m.get("stood") is not None and m["stood"].shape[1] == T.shape[1]]):
+        T = np.concatenate([T, *more])  # what an old photo saw standing
     if grown and (more := upright.hung(w)) is not None:
         T = np.concatenate([T, more])
     if grown and (more := bigwall.hang(w)) is not None:
@@ -92,6 +94,7 @@ def growing(w: World, W: Writer, doc: dict) -> None:
         if held:
             doc["trees"]["library"], size = library.lend(held, W.out)
             W.bytes += size
+    doc["overlooked"] = [m["over"] for m in w.data.get("gone", {}).values() if m.get("over")]
     doc["plants"] = plants.pack(w, W)
     W.bytes += tufts.lend(doc["plants"], floor.shares(w.data["classes"][0]), W.out)
     doc["flora"] = doc["plants"].pop("flora", None)  # the names, for people; the viewer grows from the rest

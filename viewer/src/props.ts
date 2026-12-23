@@ -258,12 +258,12 @@ const acorn = (): LampShape => ({
   }, 45, 300, 2.2, 2.6), light: [0, 3.88, 0], lumen: 0.5, tone: WARM,
 });
 
-const lantern = (k: Kit, near: boolean, y: number, z: number): void => {
+const lantern = (k: Kit, near: boolean, y: number, z: number, x0 = 0): void => {
   k.paint(IRON, 0.5, 0.35);
-  if (near) for (const [x, w] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) k.bar([[x * 0.1, y, z + w * 0.1], [x * 0.165, y + 0.42, z + w * 0.165]], 0.011, 0.011, 4);
-  k.turned([[0.03, y - 0.1], [0.15, y - 0.02], [0.15, y]], 0, z, 4, Math.PI / 4);
-  k.turned([[0.26, y + 0.41], [0.25, y + 0.44], [0.12, y + 0.58], [0.05, y + 0.62], [0.05, y + 0.68], [0, y + 0.74]], 0, z, near ? 8 : 4, Math.PI / 4);
-  k.paint(0xeee2c4, 0.25, 0, GLOW.lamp).turned([[0.125, y + 0.005], [0.215, y + 0.41]], 0, z, 4, Math.PI / 4);
+  if (near) for (const [x, w] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) k.bar([[x0 + x * 0.1, y, z + w * 0.1], [x0 + x * 0.165, y + 0.42, z + w * 0.165]], 0.011, 0.011, 4);
+  k.turned([[0.03, y - 0.1], [0.15, y - 0.02], [0.15, y]], x0, z, 4, Math.PI / 4);
+  k.turned([[0.26, y + 0.41], [0.25, y + 0.44], [0.12, y + 0.58], [0.05, y + 0.62], [0.05, y + 0.68], [0, y + 0.74]], x0, z, near ? 8 : 4, Math.PI / 4);
+  k.paint(0xeee2c4, 0.25, 0, GLOW.lamp).turned([[0.125, y + 0.005], [0.215, y + 0.41]], x0, z, 4, Math.PI / 4);
 };
 /** For parks and old streets in Europe: a cast column with a four-sided lantern. */
 const column = (): LampShape => ({
@@ -272,6 +272,21 @@ const column = (): LampShape => ({
     if (near) k.bar([[-0.32, 3.0, 0], [0.32, 3.0, 0]], 0.014, 0.014, 6);
     lantern(k, near, 3.4, 0);
   }, 45, 300, 2, 2.4), light: [0, 3.6, 0], lumen: 0.5, tone: WARM,
+});
+/** For the great squares of Europe: a cast column on a stone foot, four scrolled arms and a lantern on each, one more on top. */
+const candelabrum = (): LampShape => ({
+  ...both((k, near) => {
+    const n = near ? 16 : 6;
+    k.paint(0xb9ae9b, 0.8, 0).turned([[0.62, 0], [0.62, 0.16], [0.5, 0.18], [0.5, 0.42], [0.42, 0.46]], 0, 0, 8, Math.PI / 8);
+    k.paint(IRON, 0.5, 0.35).turned(near ? [[0.36, 0.46], [0.36, 0.56], [0.27, 0.64], [0.24, 1.15], [0.3, 1.24], [0.29, 1.32], [0.16, 1.44], [0.13, 1.7], [0.17, 1.78], [0.115, 1.86], [0.085, 3.9], [0.15, 3.98], [0.15, 4.06], [0.09, 4.16], [0.12, 4.5], [0.07, 4.72], [0.055, 5.15], [0.1, 5.2], [0.1, 5.24]] : [[0.36, 0.46], [0.25, 1.2], [0.13, 1.5], [0.085, 3.9], [0.12, 4.4], [0.06, 5.24]], 0, 0, n);
+    if (near) for (let i = 0; i < 10; i++) { const t = i * Math.PI / 5; k.bar([[Math.cos(t) * 0.112, 1.9, Math.sin(t) * 0.112], [Math.cos(t) * 0.084, 3.88, Math.sin(t) * 0.084]], 0.013, 0.01, 4); } // its flutes
+    for (const [x, z] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      k.paint(IRON, 0.5, 0.35).bar(near ? arc(12, (t) => { const r = 0.08 + t * 0.92, y = 4.12 - Math.sin(t * Math.PI) * 0.3 + t * t * 0.12; return [x * r, y, z * r]; }) : [[x * 0.08, 4.12, z * 0.08], [x * 0.55, 3.86, z * 0.55], [x, 4.24, z]], 0.034, 0.022, near ? 7 : 3);
+      if (near) k.bar(arc(12, (t) => { const q = t * Math.PI * 1.7, r = 0.16 * (1 - t * 0.55); return [x * (0.5 + Math.cos(q) * r), 4.12 + Math.sin(q) * r, z * (0.5 + Math.cos(q) * r)]; }), 0.016, 0.01, 5);
+      lantern(k, near, 4.34, z, x);
+    }
+    lantern(k, near, 5.34, 0);
+  }, 60, 400, 3, 3.4), light: [0, 4.9, 0], lumen: 1.1, tone: WARM,
 });
 /** On the wall of a street too narrow for posts. The wall is behind it, at z = 0. */
 const wall = (): LampShape => ({
@@ -297,7 +312,7 @@ const poled = (): LampShape => ({
     k.paint(0xf4f4ee, 0.3, 0, GLOW.lamp).box(0.14, 0.03, 0.46, 0, 5.405, 1.15);
   }, 40, 300, 5.3, 1.3), light: [0, 5.35, 1.15], lumen: 0.5, tone: WHITE,
 });
-export const LAMPS = { cobra: cobra(false), led: cobra(true), bracket: bracket(false), blade: bracket(true), slim, acorn, column, wall, span, poled };
+export const LAMPS = { cobra: cobra(false), led: cobra(true), bracket: bracket(false), blade: bracket(true), slim, acorn, column, candelabrum, wall, span, poled };
 export type LampKind = keyof typeof LAMPS;
 
 // ------------------------------------------------------------------------------------------------------------ the rest

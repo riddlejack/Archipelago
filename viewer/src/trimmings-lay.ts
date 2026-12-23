@@ -1,7 +1,7 @@
 // What hangs on each wall, and where: read from the same rows the facade shader draws windows from, chosen by the
 // building's family, the country and the seed. Nothing here knows how any of it is drawn.
 import { ASPHALT } from './roads';
-import { bricked, BACK, FRONT, GARAGE, HOUSE, LOBBY, SHOPS, balconied, doorway, kept, lot, opening, readFacts, readWall, windowAt, type Facts, type Wall } from './openings';
+import { SHOP_HIGH, bricked, BACK, FRONT, GARAGE, HOUSE, LOBBY, SHOPS, balconied, doorway, kept, lot, opening, readFacts, readWall, windowAt, type Facts, type Wall } from './openings';
 import { CUT, TILE } from './trimmings-shapes';
 import { shown } from './signs';
 import type { WorldDoc } from './load';
@@ -225,19 +225,30 @@ export class Layout {
     if (f.band >= 0.3 && !(f.band >= 0.9 && f.surround === 1)) for (let k = f.band >= 0.7 && w.face === FRONT ? 1 : 0; k <= w.floors - (w.f.out ? 1 : 0); k++) this.put('moulding', w.L / 2, w.first + k * w.storey, 0, w.L, 0.2, 0.05 + f.band * 0.09, mix(f.wall, f.trim, 0.94), SKIN.stone, 110);
     // brackets under the cornice, in pairs or one by one
     if (w.face === FRONT && f.flat && f.brackets && f.out > 0.3 && w.L > 1.4) {
-      // a tall one has a frieze to show: a few great consoles stand before it from foot to gutter, panels and small scrolls between them
-      const big = f.tall > 0.9, top = w.first + w.floors * w.storey + Math.max(f.tall, 0.2), foot = top - f.tall * (big ? 1.04 : 1.12), h = f.tall * (big ? 0.88 : 0.76), pairs = !big && this.house(22) < 0.4, n = Math.max(2, Math.round(w.L / (big ? 2.4 : pairs ? 1.35 : 0.72))), a = big ? 0.24 : 0.16;
+      // a tall one is built like an old temple's: at its foot three thin steps under a ledge, over them a frieze of sunk panels,
+      // wide and narrow by turns, and only here and there, and at the ends, a great console from frieze to gutter
+      const big = f.tall > 0.9, top = w.first + w.floors * w.storey + Math.max(f.tall, 0.2), foot = top - f.tall * (big ? 0.80 : 1.12), h = f.tall * (big ? 0.64 : 0.76), pairs = !big && this.house(22) < 0.4, n = big ? Math.max(1, Math.round(w.L / 5.5)) : Math.max(2, Math.round(w.L / (pairs ? 1.35 : 0.72))), a = big ? 0.24 : 0.16;
       for (let i = 0; i <= n; i++) for (const e of pairs ? [-0.1, 0.1] : [0]) {
         const u = a + ((w.L - 2 * a) * i) / n + e;
-        if (u > 0.05 && u < w.L - 0.05) this.put('bracket', u, foot, 0, big ? 0.27 : 0.12, h, f.out * (big ? 0.90 : 0.92), f.crown as Rgb, SKIN.plain, 105);
+        if (u > 0.05 && u < w.L - 0.05) this.put('bracket', u, foot, 0, big ? 0.22 : 0.12, h, f.out * (big ? 0.86 : 0.92), f.crown as Rgb, SKIN.plain, 105);
       }
-      if (big) for (let i = 0; i < n; i++) {
-        const u = a + ((w.L - 2 * a) * (i + 0.5)) / n, wide = (w.L - 2 * a) / n - 0.62, y = top - f.tall * 0.86, high = f.tall * 0.3, at = f.out * 0.07;
-        for (const [du, dy, sx, sy] of [[0, 0, wide, 0.06], [0, high - 0.06, wide, 0.06], [-wide / 2 + 0.03, 0, 0.06, high], [wide / 2 - 0.03, 0, 0.06, high]]) this.put('ledge', u + du, y + dy, at, sx, sy, 0.05, f.crown as Rgb, SKIN.plain, 60);
+      if (big) {
+        const y0 = top - f.tall * 1.03, step = f.tall * 0.052;
+        for (let k = 0; k < 3; k++) this.put('ledge', w.L / 2, y0 + k * step, 0, w.L, step * 0.86, 0.05 + k * 0.035, f.crown as Rgb, SKIN.plain, 110);
+        this.put('ledge', w.L / 2, y0 + 3 * step, 0, w.L, 0.055, 0.21, f.crown as Rgb, SKIN.plain, 140);
+        const y = y0 + 3 * step + 0.10, high = f.tall * 0.27, stile = 0.09;
+        for (let i = 0; i < n; i++) {
+          const x0 = a + ((w.L - 2 * a) * i) / n + 0.2, room = (w.L - 2 * a) / n - 0.4, m = Math.max(1, Math.round(room / 2.2)) * 2 - 1, unit = room / ((m + 1) / 2 + ((m - 1) / 2) * 0.55);
+          for (let k = 0, x = x0; k < m; k++) {
+            const wide = unit * (k % 2 ? 0.55 : 1), u = x + wide / 2, in_ = wide - stile;
+            for (const [du, dy, sx, sy] of [[0, 0, in_, 0.05], [0, high - 0.05, in_, 0.05], [-in_ / 2 + 0.025, 0, 0.05, high], [in_ / 2 - 0.025, 0, 0.05, high]]) this.put('ledge', u + du, y + dy, 0, sx, sy, 0.085, f.crown as Rgb, SKIN.plain, 60);
+            x += wide;
+          }
+        }
+        this.put('ledge', w.L / 2, y + high + 0.03, 0, w.L, 0.06, 0.14, f.crown as Rgb, SKIN.plain, 90);
       }
-      if (big) for (let i = 0, m = Math.max(3, Math.round(w.L / 0.55)); i <= m; i++) this.put('bracket', a + ((w.L - 2 * a) * i) / m, top - f.tall * 0.42, 0, 0.1, f.tall * 0.27, f.out * 0.8, f.crown as Rgb, SKIN.plain, 75);
       // small blocks between them
-      if (f.tall > 0.7) for (let i = 0, m = Math.round(w.L / 0.24); i < m; i++) this.put('ledge', ((i + 0.5) * w.L) / m, top - f.tall * 0.45 - 0.09, f.out * 0.3, 0.11, 0.09, f.out * 0.28, f.crown as Rgb, SKIN.plain, 48);
+      if (f.tall > 0.7 && !big) for (let i = 0, m = Math.round(w.L / 0.24); i < m; i++) this.put('ledge', ((i + 0.5) * w.L) / m, top - f.tall * 0.45 - 0.09, f.out * 0.3, 0.11, 0.09, f.out * 0.28, f.crown as Rgb, SKIN.plain, 48);
     }
   }
 
@@ -635,9 +646,9 @@ export class Layout {
   // ------------------------------------------------------------------------------------------------------------- shops
 
   private shops(): void {
-    const { w } = this, f = w.f, many = w.units, W = w.L / many, zone = w.first - w.ground, first = this.doc.buildings!.shop_row, list = this.doc.buildings!.shops;
+    const { w } = this, f = w.f, many = w.units, W = w.L / many, zone = Math.min(w.first - w.ground, SHOP_HIGH), over = w.ground + zone, first = this.doc.buildings!.shop_row, list = this.doc.buildings!.shops;
     if (zone < 2.2) return;
-    const lip = w.floors >= 2 && f.band >= 0.7 ? 0.24 : w.mask ? 0.32 : w.balcony ? 0.23 : 0.09, y0 = w.first - 0.95 + 0.09, y1 = w.first - lip;
+    const lip = over < w.first - 0.01 ? 0.09 : w.floors >= 2 && f.band >= 0.7 ? 0.24 : w.mask ? 0.32 : w.balcony ? 0.23 : 0.09, y0 = over - 0.95 + 0.09, y1 = over - lip;
     for (let i = 0; i < many; i++) {
       const row = (w.shop + i) * 16, shop = w.shop + i - first, it = list[shop];
       if (!it) continue;
@@ -656,8 +667,8 @@ export class Layout {
         }
       }
       // the top of an old shopfront is a cornice of its own
-      if (lip < 0.2 && r(7) < 0.7) this.put('moulding', u, y1 - 0.03, 0, W - 0.04, 0.12, 0.2, dim(hue, 0.9), SKIN.plain, 110);
-      const g = this.level(u, 1.3), under = w.first - 0.98 - g, awn = [0.42, 0.5, 0.16, 0.45, 0.14, 0.2, 0.1, 0.28, 0.12][kind] ?? 0.2;
+      if (lip < 0.2 && (r(7) < 0.7 || over < w.first)) this.put('moulding', u, y1 - 0.03, 0, W - 0.04, 0.12, 0.2, dim(hue, 0.9), SKIN.plain, 110);
+      const g = this.level(u, 1.3), under = over - 0.98 - g, awn = [0.42, 0.5, 0.16, 0.45, 0.14, 0.2, 0.1, 0.28, 0.12][kind] ?? 0.2;
       if (r(8) < awn && under > 2.35 && this.free(u - W / 2 + 0.3, u + W / 2 - 0.3, 1.2)) {
         const drop = Math.min(0.85, under - 2.2 + 0.25), c: Rgb = light(hue) < 0.02 ? pick([hue, [0.03, 0.10, 0.06], [0.22, 0.02, 0.02], [0.02, 0.05, 0.14]], r(9)) : hue;
         this.put('awning', u, y0 - 0.06 - drop, 0.02, W - 0.5, drop, 0.95 + r(10) * 0.45, c, r(11) < 0.35 ? SKIN.stripes : SKIN.cloth, 150);

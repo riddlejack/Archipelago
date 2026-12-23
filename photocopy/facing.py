@@ -48,6 +48,8 @@ def kinds() -> dict[str, dict]:
 @functools.lru_cache(None)
 def suited(skin: str, family: str, cc: str, year: int, colour: tuple | None = None) -> tuple[str, ...]:
     """The materials a wall may be laid in, best first. `colour` is the wall's own (linear): red clay and buff are not one brick in two paints."""
+    if colour and skin == "brick" and (colour[0] < 1.02 * colour[1] or colour[0] < (1.0 if cc in ("US", "CA") else 1.4) * colour[2]) and "brick-painted" in kinds():
+        return ("brick-painted",)  # no clay is fired blue, green or white: that wall has been painted, all its bricks alike
     out = []
     for q in kinds().values():
         f = q["for"]
@@ -61,6 +63,9 @@ def suited(skin: str, family: str, cc: str, year: int, colour: tuple | None = No
         off = 0.0 if colour is None or skin not in COLOURED else 9 * abs(math.log(colour[1] / colour[0]) - math.log(q["colour"][1] / q["colour"][0])) + 1.5 * abs(math.log(sum(colour) / sum(q["colour"])))
         out.append((off - (f.get("by") != "colour") * (4 * kin + 2 * home + ("since" in f) + ("to" in f)), q["id"]))
     return tuple(k for _, k in sorted(out))
+
+
+WHOLE = ("travertine",)
 
 
 def dress(w, doc: dict, out) -> int:
@@ -95,7 +100,12 @@ def dress(w, doc: dict, out) -> int:
         return 0
     lent, bytes_ = library.lend_surfaces(PACK, held + grit, out)
     if any(all_[k]["pack"] == QUARRY for k in held):
-        cut, more = library.lend_surfaces(QUARRY, held, out, only=0)
+        turned = [k for k in held if k in WHOLE and any(F[i, 15] >= 3 and k in want[0][i][1][:1] for i in range(len(F)))]
+        cut, more = library.lend_surfaces(QUARRY, [k for k in held if k not in turned], out, only=0)
+        if turned:  # a landmark's shafts are of drums as broad as they are, with no upright joint: they need the stone uncut
+            whole, also = library.lend_surfaces(QUARRY, turned, out)
+            cut["list"] += whole["list"]
+            more += also
         lent["list"] += cut["list"]
         bytes_ += more
     at, n = {}, 0
@@ -116,8 +126,9 @@ def dress(w, doc: dict, out) -> int:
             T[i, col:col + 6] = [layer, z["metres"], z["depth"], z["level"], *((g[0], g[1]["metres"] * (-1 if skin == "clapboard" else 1)) if g else (0, 1))]
     # dressed stone is one quarry's: a landmark's columns are of what its walls are; other trim has the grain of stone or paint, near by
     grain = at.get("grit-stone")
+    paired = {int(at[q["id"]][0]) for q in lent["list"] if q["id"] in WHOLE and len(q["sizes"]) > 1}  # less than no metres a tile says that the next layer is the same stone uncut
     for i in range(len(F)):
-        T[i, 12:16] = T[i, :4] if F[i, 15] >= 3 and SKINS.get(int(F[i, 3])) == "ashlar" and T[i, 0] else [grain[0], *(grain[1][k] for k in ("metres", "depth", "level"))] if grain else 0
+        T[i, 12:16] = T[i, :4] * (1, -1 if int(T[i, 0]) in paired else 1, 1, 1) if F[i, 15] >= 3 and SKINS.get(int(F[i, 3])) == "ashlar" and T[i, 0] else [grain[0], *(grain[1][k] for k in ("metres", "depth", "level"))] if grain and SKINS.get(int(F[i, 3])) not in ("clapboard", "deck") else 0  # painted boards are planed smooth
     m["facts"] = np.hstack([F, T])
     doc["facing"] = lent
     w.note("what walls and roofs are made of", "inferred", "", "by country, kind of building and its age: " + ", ".join(all_[k]["name"].split(",")[0].lower() for k in held))
