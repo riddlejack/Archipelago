@@ -59,10 +59,23 @@ def test_guessed_trees_give_way_to_what_the_photo_sees(stood, camera):
 def test_it_survives_being_written_down(stood, world, tmp_path):
     import gzip
     d = U.write(tmp_path / "u.gzb", stood["u"], world)
-    b = np.frombuffer(gzip.decompress((tmp_path / "u.gzb").read_bytes()), np.uint8).reshape(2, d["height"], d["width"]).astype(np.uint16)
+    b = np.frombuffer(gzip.decompress((tmp_path / "u.gzb").read_bytes()), np.uint8).reshape(3, d["height"], d["width"]).astype(np.uint16)
     v = np.cumsum((b[0] << 8) + b[1], axis=1, dtype=np.uint16)
     assert np.abs((v >> 1) / 32767 * d["top"] - stood["u"]["near"]).max() < d["top"] / 30000
     assert (v & 1)[stood["u"]["lies"] | U.mapped(stood["u"], world)].all()
+    assert not b[2].any()
+
+
+def test_a_front_that_keeps_the_photo_lies_flat_on_its_wall(stood, world, tmp_path):
+    import gzip
+    u = stood["u"]
+    on = np.zeros(u["near"].shape, bool)
+    on[100:140, 60:110] = True
+    d = U.write(tmp_path / "u.gzb", dict(u, fronts=on, built=np.full(on.shape, u["near"].max() / 2, np.float32)), world)
+    b = np.frombuffer(gzip.decompress((tmp_path / "u.gzb").read_bytes()), np.uint8).reshape(3, *on.shape).astype(np.uint16)
+    v = np.cumsum((b[0] << 8) + b[1], axis=1, dtype=np.uint16)
+    assert (b[2] == on).all() and (v & 1)[on].all()
+    assert np.ptp(v[on]) == 0 and abs((v[on][0] >> 1) / 32767 * d["top"] - u["near"].max() / 2) < d["top"] / 30000
 
 
 def test_people_get_their_trousers_back():
@@ -77,15 +90,15 @@ def test_people_get_their_trousers_back():
     assert m[:, :280].max() < 0.1 and m[:, 440:].max() < 0.1
 
 
-def test_the_ground_takes_the_photos_hue(world, stood):
+def test_an_edited_photo_does_not_colour_the_ground(world, stood):
     from photocopy import dress, surface
     u = stood["u"]
     h, w = u["free"].shape
     image = np.full((h, w, 3), (150, 120, 90), np.uint8)  # a brown day
     seen = dress.learn(world, u, image)
     t = dress.tints({"a": seen})
-    assert t and all(v[0] / v[1] > 1.05 and v[2] / v[1] < 1.6 for k, v in t.items() if k != "trees")
-    k = next(k for k in t if k != "trees")
+    assert t and all(np.ptp(v) < 1e-3 for k, v in t.items() if k != "trees")  # it says how bright each kind is; what hue, the satellite measured
+    k = max((k for k in t if k != "trees"), key=lambda k: abs(t[k][0] - 1))
     c = np.full((4, 4, 3), 0.1, np.float32)
     kinds = np.full((4, 4), k, np.uint8)
     kinds[0] = surface.SNOW

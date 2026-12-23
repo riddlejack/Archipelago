@@ -10,6 +10,8 @@
 import * as THREE from 'three/webgpu';
 import { Fn, If, abs, clamp, float, max, mix, oneMinus, positionWorld, renderGroup, screenUV, select, smoothstep, texture, uniform, vec2, vec4 } from './nodes';
 import { SunLightNode } from 'three/addons/lights/SunLightNode.js';
+import { KeptSunShadow } from './kept-shadow';
+import { SunMaps } from './sun-maps';
 import type { Clouds } from './clouds';
 import type { Terrain } from './terrain';
 
@@ -26,6 +28,10 @@ const SQUARES: [number, number][] = [[0, 0], [1, 0], [1, 1], [0, 1]];
 /** The sun's light, with everything that stands in its way. */
 export class ShadedSun extends SunLightNode {
   static get type(): string { return 'ShadedSun'; }
+  setupShadowNode(): N {
+    const light = (this as N).light as THREE.Light & { kept?: KeptSunShadow; shadow: unknown };
+    return light.shadow instanceof SunMaps ? (light.kept = new KeptSunShadow(light)) : (super.setupShadowNode as () => N).call(this);
+  }
   setupDirect(): N {
     const d = (super.setupDirect as () => N).call(this), s = ((this as N).light as { shade?: Shade }).shade;
     return s ? { ...d, lightColor: d.lightColor.mul(s.at(positionWorld)) } : d;

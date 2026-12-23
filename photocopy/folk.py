@@ -316,7 +316,8 @@ def hours(p, a, strangers: float = 0.) -> dict[str, np.ndarray]:
     early = p.part in ("east-asia", "south-east-asia", "south-asia", "africa")
     rest = 1 - siesta * .75 * _span(noon + .8, noon + 3.2, .8) * (1 if a.feels.max() > 24 else .45)
     if p.rest:
-        go = .85 * _span(start + 2.2, stop + 1.6, 1.6) + .4 * _bump((noon + stop) / 2 + .8, 1.7) + .30 * _bump(up + 2.2, 1.0)
+        # where people are up with the sun, a day off begins early too, with the temple, the well and the market
+        go = .85 * _span(min(start + 2.2, up + 3) if early else start + 2.2, stop + 1.6, 1.6) + .4 * _bump((noon + stop) / 2 + .8, 1.7) + .30 * _bump(up + 2.2, 1.0)
     else:
         go = .95 * _bump(start - .4, .75 + .35 * town) + (.95 if early else .55) * _span(start + .4, stop, .9) + .4 * _bump(noon + .3, .8) + .95 * _bump(stop + .5, 1.0)
     # hot countries, and poor ones, are on their feet with the sun; elsewhere it is dogs and bakers
@@ -597,6 +598,7 @@ def pull(w, p) -> tuple[float, float, float]:
     v *= 1 if a < 24 else float(np.interp(season, [1, 3, 5, 7, 8, 10, 12], [.6, .75, .95, 1.1, 1.1, .9, .65]))
     if p.hour < 9:  # they breakfast late
         v *= float(np.interp(p.hour, [5, 7, 9], [.25, .4, 1]))
+    v *= 1 - .3 * p.town  # a great city's own people are out in its sights too, most of all in the evening
     v = max(v, .85) if p.cc == "VA" else v * .3 if p.cc in T.SHUNNED.split() else v
     return float(np.clip(v, 0, .93)), n / ((2 * w.grids[0].half / 100) ** 2) / 5., 1 - math.exp(-drawn / 45)
 

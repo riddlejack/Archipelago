@@ -74,10 +74,15 @@ export interface WorldDoc {
     /** what stands on the roofs (photocopy/rooftops.py) */
     items?: string;
   };
+  /** what carries the bridges (photocopy/kit.py) */
+  bridges?: import('./bridges').BridgesDoc;
   trees?: { file: string; count: number; library?: import('./tree-bank').BankDoc[] };
   cliffs?: import('./cliffs').CliffsDoc;
   /** surfaces lent by the library (materials.ts): `steep` is the slope that the full swing of a tilt stands for */
   materials?: { steep: number; list: import('./materials').Surface[] };
+  column?: import('./afar').ColumnDoc | null;
+  /** the building materials its houses are laid in (facing.ts); which is whose stands in the buildings' facts */
+  facing?: { steep: number; list: import('./materials').Surface[] };
   reliefs?: import('./relief').ReliefDoc[];
   plants?: PlantsDoc;
   /** which animals live here, and how they look (photocopy/life.py) */

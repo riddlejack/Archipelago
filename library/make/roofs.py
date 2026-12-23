@@ -642,3 +642,53 @@ def _(t):
             col = col * (1 - .32 * weep * np.exp(-.3 * fibre))[..., None]
     col = mix(lin("#1d1813"), col, .12 + .88 * face)
     return H, col * (1 - .5 * shaded(t, H, .005, 1.2))[..., None]
+
+
+# ------------------------------------------------------------------------------------------------- slabs and thatch
+
+@material("roof-stone-slab", "Rough stone slabs, split by hand, no two alike (lose, piode, Cotswold slate)", 2.4, "#8d877b", .92, dict(skin="slabs"))
+def _(t):
+    r = t.rng()
+    nick, _ = t.scatter(.05, .003, .016, 2)
+    rag = .010 * t.noise(.09, .006, .9) + .0025 * t.noise(.02, .002, .6) - .012 * nick
+    B = Lapped(t, 9, lambda r: np.exp(r.normal(0, .34, 6)), .010, .5, .012, .010, rag, .004, broken=.10, broke=(.02, .07))
+    who, n = B.who, B.n
+    out = B.each(lambda r, n: np.abs(r.normal(0, .007, n))) + B.u * B.each(lambda r, n: r.normal(0, .022, n))
+    q = apart(t, t.noise(.20, .008, 1.4, long=1.8, turn=20), who, n) * 1.2 + r.random(n)[who]
+    s = q - np.floor(q)
+    scarp = np.floor(q) + step(.93, 1, s)
+    rough, mid, fine = apart(t, t.noise(.07, .003, 1.1), who, n), t.noise(.02, .002, .9), t.noise(.004, None, .4)
+    shell = np.clip(1 - B.e / np.maximum(.012 + .006 * t.noise(.03, .004, .6), .002), 0, 1)
+    h = .026 * B.rise + out + .0022 * scarp + .0016 * rough + .0005 * mid + .00008 * fine - .009 * shell ** 1.6
+    own = paints(r, n, [("#918b80", .30), ("#857f75", .24), ("#9d968a", .18), ("#7b766d", .14), ("#938670", .09), ("#6f7072", .05)], .10, .014, B)
+    col = own[who] * np.exp(.07 * rough + .05 * mid + .04 * fine + .06 * t.noise(.3, .01, 1))[..., None] * (1 + .14 * shell)[..., None]
+    col = mix(col, lin("#5a554c"), .30 * step(0, 2.6, t.noise(.10, .003, .6)))
+    col, h = lichen(t, col, h, .06, .002, .024, .9, kinds=(("#b9b9ad", .55), ("#8a8d80", .25), ("#b08f3f", .12), ("#4d4b45", .08)))
+    lap = np.clip(1 - B.out / .03, 0, 1)
+    col, h = moss(t, col, h, step(1.0, 2.3, t.noise(.14, .012, 1) + .8 * lap) * np.maximum(lap, .25), .006)
+    return h, col * (1 - .6 * shaded(t, h, .010, 1.4))[..., None] * np.where(B.v > B.ex * 1.03, .45, 1)[..., None]
+
+
+@material("roof-thatch", "Water reed thatch, dressed butts down the slope, some winters old", 1.6, "#8f7d5f", .97, dict(skin="thatch"), grain="down")
+def _(t):
+    # reeds lie down the slope a little apart in angle, a sheaf at a time; what shows is mostly their cut ends
+    lean = .007 * t.noise(.4, .14, 1.6)
+    strand = lambda size, long, turn: t.bent(t.noise(size, None, .35, long=long, turn=turn), (lean, 0 * lean))
+    a, b, c = strand(.0052, 22, 90), strand(.0066, 16, 87), strand(.0060, 18, 93)
+    ends, tone = t.scatter(.0085, .0020, .0040, 1.4)
+    ends = step(0, .5, ends)
+    tuft, sheaf = t.noise(.045, .006, 1.0, long=2.2, turn=90), t.noise(.22, .04, 1.2)
+    top = np.maximum(np.maximum(a, b), c)
+    h = .0028 * top + .0024 * ends * tone + .0045 * tuft + .006 * sheaf
+    gone = step(1.3, 2.3, t.noise(.07, .005, .9, long=2.5, turn=90))
+    h = h - .008 * gone
+    pale = .5 + .22 * a + .16 * b
+    col = mix(lin("#6f604a"), lin("#a8946e"), np.clip(pale, 0, 1)) * np.exp(.10 * tuft + .08 * sheaf + .05 * c)[..., None]
+    col = mix(col, lin("#b7a47d") * (.55 + .7 * tone)[..., None], ends * .55)
+    grey = step(-.8, 1.6, t.noise(.35, .03, 1.1))
+    col = mix(col, col.mean(-1, keepdims=True) * np.float32([1.02, .99, .92]), .55 * grey)
+    col = col * (1 - .45 * gone)[..., None]
+    green = step(1.1, 2.2, t.noise(.16, .008, 1.0) + .3 * tuft)
+    col = mix(col, lin("#4d5230") * (1 + .2 * a)[..., None], .7 * green)
+    h = h + .004 * green
+    return h, col * (1 - .75 * shaded(t, h, .006, 1.6))[..., None]

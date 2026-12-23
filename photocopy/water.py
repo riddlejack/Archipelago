@@ -11,6 +11,7 @@ from __future__ import annotations
 import math
 from datetime import timezone
 
+import cv2
 import numpy as np
 import shapely
 from scipy import ndimage
@@ -826,6 +827,12 @@ def lush(w, r: int, k: np.ndarray, c: np.ndarray) -> np.ndarray:
     d = ndimage.distance_transform_edt(~both) * g.cell
     quick = _spread(np.hypot(fx, fz) > 0, both)
     f = np.where(quick & ~both, np.clip(1.5 - over / 2.2, 0, 1) * np.clip(1.4 - d / 130, 0, 1), 0)
+    air = w.data.get("aerial") if r == 0 else None
+    if air is not None:  # a picture from the air knows which of the bank is green and which is a cut face of bare earth
+        v = cv2.GaussianBlur(cv2.resize(np.asarray(air, np.float32), f.shape[::-1], interpolation=cv2.INTER_AREA), (0, 0), 1.5 / g.cell)
+        leaf = v[..., 1] / np.maximum(v[..., 0], 1e-3)
+        lo, hi = np.percentile(leaf[~both], (35, 80)) if (~both).any() else (0, 1)
+        f = f * np.clip((leaf - lo) / max(hi - lo, .02), 0, 1)
     f = ndimage.gaussian_filter(f, 1.5)
     if f.shape != c.shape[:2]:
         f = ndimage.zoom(f, 2, order=1, grid_mode=True, mode="nearest")

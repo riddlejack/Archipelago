@@ -1,0 +1,102 @@
+"""What houses are faced with: for every wall and roof of a world, which of the library's building materials (photocopy/library/build/,
+made by library/make/build.py) it is laid in, by what the building is, where it stands and how old its kind is.
+
+The library brings bonds, joints, chips and grain; the colour of each house stays its own. To give a region a material of its own,
+write its recipe and say in it whom it is for; nothing here needs to change.
+"""
+
+from __future__ import annotations
+
+import functools
+import math
+
+import numpy as np
+
+from . import facades as fa
+from . import fronts, library, rooftops
+
+PACK = "build"
+SKINS = {fa.BRICK: "brick", fa.CLAPBOARD: "clapboard", fa.STUCCO: "stucco", fa.ASHLAR: "ashlar", fa.CONCRETE: "concrete", fa.RUBBLE: "rubble", fa.DRYSTONE: "drystone", fa.DECK: "deck",
+         fa.TILE: "tile", fa.SLATE: "shingle", fa.SEAM: "seam", fa.THATCH: "thatch", fa.SLABS: "slabs"}
+COVERS = {rooftops.FELT: "felt", rooftops.GRAVEL: "gravel"}
+GRIT = {"brick": "grit-clay", "tile": "grit-clay", "deck": "grit-wood", "clapboard": "grit-wood", "thatch": None, "seam": None, "gravel": None, "felt": None}  # what it is like to the touch; else stone
+COLOURED = ("brick",)  # what is never painted another colour than it was fired
+MOST, LEAST = 9, .004  # materials a world may hold, and the least share of what is in sight that earns one its place
+OLD = 1900  # the age of a kind of house that is of no known one
+BUILT = 56  # numbers the builder has given it already (buildings.FACTS)
+EACH = 16  # numbers a building is given: for its wall, then its roof, then (the first four of these) for its columns and mouldings, the picture (from 1; 0 is none; and .9 x how rough), metres a tile, depth, level, the picture of its grit, its tile (below 0: turned)
+
+
+@functools.lru_cache(None)
+def suited(skin: str, family: str, cc: str, year: int, colour: tuple | None = None) -> tuple[str, ...]:
+    """The materials a wall may be laid in, best first. `colour` is the wall's own (linear): red clay and buff are not one brick in two paints."""
+    out = []
+    for q in library.surfaces(PACK)["kinds"]:
+        f = q["for"]
+        if f["skin"] != skin or f.get("painted") or f.get("places") or not f.get("since", 0) <= year <= f.get("to", 9999):
+            continue
+        if f.get("by") == "colour" and colour is None:
+            continue
+        kin, home = family in f.get("families", ()), cc in f.get("regions", ())
+        if ("families" in f or "regions" in f) and not kin and not home or f.get("both") and not (kin and home):
+            continue
+        off = 0.0 if colour is None or skin not in COLOURED else 9 * abs(math.log(colour[1] / colour[0]) - math.log(q["colour"][1] / q["colour"][0])) + 1.5 * abs(math.log(sum(colour) / sum(q["colour"])))
+        out.append((off - (f.get("by") != "colour") * (4 * kin + 2 * home + ("since" in f) + ("to" in f)), q["id"]))
+    return tuple(k for _, k in sorted(out))
+
+
+def dress(w, doc: dict, out) -> int:
+    """Gives each building of a world its materials (columns added to its facts) and copies them into its folder. The bytes they are."""
+    m, faces = w.data.get("buildings"), w.data.get("faces")
+    if not m or not faces or not (library.HOME / PACK / f"{PACK}.json").is_file():
+        return 0
+    F, cc = m["facts"][:, :BUILT], w.place.get("cc") or ""
+    lo, hi = (np.array([s[i:i + 3] for s in m["spans"]], float) for i in (3, 6))
+    mid, size = (lo + hi) / 2, hi - lo
+    # what is near and large counts for most
+    seen = (size[:, 0] + size[:, 2]) * np.minimum(size[:, 1], 40) / (1 + (np.hypot(mid[:, 0], mid[:, 2]) / 60) ** 2)
+    roofs = size[:, 0] * size[:, 2] / (1 + (np.hypot(mid[:, 0], mid[:, 2]) / 60) ** 2)
+    want: list[list[tuple]] = [[], []]
+    said = fronts.merge(w)
+    much: dict[str, float] = {}
+    for i, family in enumerate(faces):
+        year = fa.SINCE.get(family, OLD)
+        roof = SKINS.get(int(F[i, 7])) or COVERS.get(int(F[i, 50]))
+        for side, skin, share in ((0, SKINS.get(int(F[i, 3])), seen[i]), (1, roof, roofs[i] * .5)):
+            told = said.get(m["spans"][i][0], {}).get("laid") if side == 0 else None
+            tone = tuple(np.maximum(np.round(np.array(F[i, :3], float), 2), .01).tolist()) if side == 0 and skin in COLOURED else None
+            fit = (told,) if told else suited(skin, family, cc, year, tone) if skin else ()
+            want[side].append((skin, fit))
+            if fit:
+                much[fit[0]] = much.get(fit[0], 0) + share
+    total = sum(much.values()) or 1
+    held = [k for k in sorted(much, key=lambda k: -much[k]) if much[k] >= LEAST * total][:MOST]
+    kinds = {q["id"]: q for q in library.surfaces(PACK)["kinds"]}
+    grit = [g for g in dict.fromkeys(GRIT.get(kinds[k]["for"]["skin"], "grit-stone") for k in held) if g]
+    if not held:
+        return 0
+    lent, bytes_ = library.lend_surfaces(PACK, held + grit, out)
+    at, n = {}, 0
+    for q in lent["list"]:
+        at[q["id"]] = (n + 1 + .9 * q["rough"], q["sizes"][0])
+        n += len(q["sizes"])
+    like = {}  # what stands in for a kind too rare here to be sent along
+    for k in held:
+        like.setdefault(kinds[k]["for"]["skin"], k)
+    T = np.zeros((len(F), EACH), np.float32)
+    for side, col in ((0, 0), (1, 6)):
+        for i, (skin, fit) in enumerate(want[side]):
+            k = next((k for k in fit if k in at), like.get(skin))
+            if k is None:
+                continue
+            layer, z = at[k]
+            g = at.get(GRIT.get(skin, "grit-stone") or "")
+            T[i, col:col + 6] = [layer, z["metres"], z["depth"], z["level"], *((g[0], g[1]["metres"] * (-1 if skin == "clapboard" else 1)) if g else (0, 1))]
+    # dressed stone is one quarry's: a landmark's columns are of what its walls are; other trim has the grain of stone or paint, near by
+    grain = at.get("grit-stone")
+    for i in range(len(F)):
+        T[i, 12:16] = T[i, :4] if F[i, 15] >= 3 and SKINS.get(int(F[i, 3])) == "ashlar" and T[i, 0] else [grain[0], *(grain[1][k] for k in ("metres", "depth", "level"))] if grain else 0
+    m["facts"] = np.hstack([F, T])
+    doc["facing"] = lent
+    w.note("what walls and roofs are made of", "inferred", "", "by country, kind of building and its age: " + ", ".join(kinds[k]["name"].split(",")[0].lower() for k in held))
+    return bytes_

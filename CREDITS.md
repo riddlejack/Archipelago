@@ -23,26 +23,83 @@ Every tree, shrub, twig, leaf and flower in it is ours: drawn by the recipes in 
 
 ## Rock (`photocopy/library/stone/`)
 
-How each kind of rock breaks, some metres of cliff and then a metre or two of it, comes from scans by [Poly Haven](https://polyhaven.com), all
-[CC0](https://polyhaven.com/license): free for any use, credit not required and gladly given. `library/make/stone_scan.py` fetches them. Each has its own colour divided out. The finest size, crystals and
-grains and lichen, and all of the conglomerate, is ours, grown from numbers by `library/make/stone.py`.
+How each kind of rock breaks, some metres of cliff, then a metre or two of it, then a hand's breadth, comes from scans by [Poly Haven](https://polyhaven.com), all
+[CC0](https://polyhaven.com/license): free for any use, credit not required and gladly given. Some are flat surfaces, some whole cliffs scanned in the round and laid flat. `library/make/stone_scan.py` fetches them. Each has its own colour divided out. What `library/make/stone.py` lays over them, beds, bands, flint, mica, the sand between pebbles, is ours, grown from numbers.
 
 | scan | by | used for |
 | --- | --- | --- |
 | [Cliff Side](https://polyhaven.com/a/cliff_side) | James Ray Cock, Jenelle van Heerden and Dario Barresi | sandstone (block) |
-| [Dark Rock 02](https://polyhaven.com/a/dark_rock_02) | Amal Kumar | basalt (block) |
-| [Marble Cliff 01](https://polyhaven.com/a/marble_cliff_01) | Amal Kumar | basalt (wall) |
-| [Marble Cliff 02](https://polyhaven.com/a/marble_cliff_02) | Amal Kumar | karst (wall), gneiss (wall) |
-| [Marble Cliff 03](https://polyhaven.com/a/marble_cliff_03) | Amal Kumar | sandstone (wall), tuff (wall) |
-| [Marble Cliff 04](https://polyhaven.com/a/marble_cliff_04) | Amal Kumar | slate (wall) |
-| [Marble Cliff 05](https://polyhaven.com/a/marble_cliff_05) | Amal Kumar | granite (wall) |
-| [Marble Cliff 06](https://polyhaven.com/a/marble_cliff_06) | Amal Kumar | limestone (wall), chalk (wall) |
-| [Marble Rock 01](https://polyhaven.com/a/marble_rock_01) | Amal Kumar | limestone (block), karst (block) |
-| [Marble Rock 02](https://polyhaven.com/a/marble_rock_02) | Amal Kumar | chalk (block) |
-| [Marble Rock 03](https://polyhaven.com/a/marble_rock_03) | Amal Kumar | slate (block) |
-| [Rock Face](https://polyhaven.com/a/rock_face) | Greg Zaal and Dario Barresi | tuff (block) |
+| [Coastal Cliff 01](https://polyhaven.com/a/coastal_cliff_01) | Rob Tuytel and Rico Cilliers | tuff (wall) |
+| [Coastal Cliff 02](https://polyhaven.com/a/coastal_cliff_02) | Rob Tuytel | limestone (wall) |
+| [Dry Riverbed Rock](https://polyhaven.com/a/dry_riverbed_rock) | Amal Kumar | granite (skin), gneiss (skin) |
+| [Ganges River Pebbles](https://polyhaven.com/a/ganges_river_pebbles) | Amal Kumar | conglomerate (wall, block, skin) |
+| [Marble Cliff 01](https://polyhaven.com/a/marble_cliff_01) | Amal Kumar | basalt (wall), slate (wall) |
+| [Marble Cliff 02](https://polyhaven.com/a/marble_cliff_02) | Amal Kumar | basalt (wall, block) |
+| [Marble Cliff 03](https://polyhaven.com/a/marble_cliff_03) | Amal Kumar | sandstone (wall), conglomerate (wall) |
+| [Marble Cliff 04](https://polyhaven.com/a/marble_cliff_04) | Amal Kumar | karst (wall), chalk (wall) |
+| [Marble Cliff 05](https://polyhaven.com/a/marble_cliff_05) | Amal Kumar | granite (wall), gneiss (wall) |
+| [Marble Cliff 06](https://polyhaven.com/a/marble_cliff_06) | Amal Kumar | chalk (block) |
+| [Marble Rock 01](https://polyhaven.com/a/marble_rock_01) | Amal Kumar | karst (block) |
+| [Marble Rock 02](https://polyhaven.com/a/marble_rock_02) | Amal Kumar | chalk (skin) |
+| [Quarry Wall](https://polyhaven.com/a/quarry_wall) | Dimitrios Savva | gneiss (block) |
+| [Quarry Wall 02](https://polyhaven.com/a/quarry_wall_02) | Dimitrios Savva | karst (skin), slate (skin) |
+| [Rock 01](https://polyhaven.com/a/rock_01) | Rob Tuytel | karst (skin), conglomerate (block, skin) |
+| [Rock 04](https://polyhaven.com/a/rock_04) | Rob Tuytel | tuff (block) |
+| [Rock 05](https://polyhaven.com/a/rock_05) | Rob Tuytel | tuff (skin) |
+| [Rock 2](https://polyhaven.com/a/rock_2) | Rob Tuytel | limestone (block, skin) |
+| [Rock 3](https://polyhaven.com/a/rock_3) | Rob Tuytel | basalt (skin) |
+| [Rock Face](https://polyhaven.com/a/rock_face) | Greg Zaal and Dario Barresi | tuff (wall) |
+| [Rock Face 01](https://polyhaven.com/a/rock_face_01) | Dario Barresi | slate (wall, block) |
 | [Rock Face 03](https://polyhaven.com/a/rock_face_03) | Dario Barresi and Rico Cilliers | granite (block) |
-| [Rock Face 04](https://polyhaven.com/a/rock_face_04) | Dimitrios Savva | gneiss (block) |
+| [Rocks Ground 09](https://polyhaven.com/a/rocks_ground_09) | Rob Tuytel | conglomerate (wall) |
+| [Sandstone Cracks](https://polyhaven.com/a/sandstone_cracks) | Rob Tuytel | sandstone (skin), chalk (skin) |
+| [Worn Rock Natural 01](https://polyhaven.com/a/worn_rock_natural_01) | Rob Tuytel and Dimitrios Savva | chalk (block) |
+
+## Cut stone (`photocopy/library/masonry/`)
+
+Walls of cut stone, brick, plaster and roofs. The walls of granite, limestone, Portland stone, travertine and brownstone are laid stone by stone by `library/make/masonry.py`; the faces of the rough
+ones are cut out of scans by [Poly Haven](https://polyhaven.com), all [CC0](https://polyhaven.com/license): free for any use, credit not required and gladly given. Rubble, dry stone, brick, tiles, slates
+and old plaster are whole scans. The shade each was photographed in and its own colour are divided out. Joints, chisel marks, crystals, shells and the holes in travertine are ours, grown from numbers.
+
+| scan | by | used for |
+| --- | --- | --- |
+| [Brick Wall 006](https://polyhaven.com/a/brick_wall_006) | Jan Burghardt | red brick (courses) |
+| [Castle Wall Slates](https://polyhaven.com/a/castle_wall_slates) | Rob Tuytel | rubble (courses) |
+| [Clay Roof Tiles 02](https://polyhaven.com/a/clay_roof_tiles_02) | Amal Kumar | clay tiles (courses) |
+| [Damaged Plaster](https://polyhaven.com/a/damaged_plaster) | Amal Kumar | old plaster (courses) |
+| [Grey Plaster 02](https://polyhaven.com/a/grey_plaster_02) | Rob Tuytel | old plaster (block), Roman stucco, the stains on Portland stone |
+| [Grey Roof Tiles 02](https://polyhaven.com/a/grey_roof_tiles_02) | Rob Tuytel | slate roof (courses) |
+| [Marble Cliff 05](https://polyhaven.com/a/marble_cliff_05) | Amal Kumar | the breaks of both rough granites (block) |
+| [Medieval Blocks 03](https://polyhaven.com/a/medieval_blocks_03) | Rob Tuytel | the stones of the limestone ashlar (courses) |
+| [Plastered Wall 03](https://polyhaven.com/a/plastered_wall_03) | Rob Tuytel | Roman stucco (courses) |
+| [Quarry Wall 02](https://polyhaven.com/a/quarry_wall_02) | Dimitrios Savva | dry stone and rubble (block) |
+| [Rock 01](https://polyhaven.com/a/rock_01) | Rob Tuytel | the fine grain of Portland stone, travertine, brick and tile (block) |
+| [Rock 04](https://polyhaven.com/a/rock_04) | Rob Tuytel | limestone ashlar (block) |
+| [Rock 06](https://polyhaven.com/a/rock_06) | Rob Tuytel | Cornish granite (courses) |
+| [Rock 08](https://polyhaven.com/a/rock_08) | Rob Tuytel | brownstone |
+| [Rock Surface](https://polyhaven.com/a/rock_surface) | Amal Kumar | Brooklyn granite (courses), slate roof (block) |
+| [Rock Wall 08](https://polyhaven.com/a/rock_wall_08) | Amal Kumar | dry stone (courses) |
+| [Rough Block Wall](https://polyhaven.com/a/rough_block_wall) | Rob Tuytel | the stones of both rough granites (courses) |
+| [Sandstone Blocks 05](https://polyhaven.com/a/sandstone_blocks_05) | Rob Tuytel | the stones of both rough granites (courses) |
+| [Yellow Brick](https://polyhaven.com/a/yellow_brick) | Rob Tuytel | London stock brick (courses) |
+
+## Loose stones and sand (`photocopy/library/loose/`)
+
+Every stone and grain of the scree, gravel, river stones, shingle, sand, cracked earth and black sand is out of scans by [Poly Haven](https://polyhaven.com), all
+[CC0](https://polyhaven.com/license): free for any use, credit not required and gladly given. `library/make/loose.py` fetches them, lays them anew at the size that is
+wanted, lets larger stones into the ground, and gives each its share of the usual colour. The ripples of the sand are ours, reckoned there.
+
+| scan | by | used for |
+| --- | --- | --- |
+| [Dry Ground Rocks](https://polyhaven.com/a/dry_ground_rocks) | Rob Tuytel | desert ground |
+| [Dry River Pebbles](https://polyhaven.com/a/dry_river_pebbles) | Amal Kumar | river stones |
+| [Ganges River Pebbles](https://polyhaven.com/a/ganges_river_pebbles) | Amal Kumar | river stones, pebble beach, lava gravel |
+| [Gray Rocks](https://polyhaven.com/a/gray_rocks) | Dimitrios Savva | scree, gravel |
+| [Low Tide Rocks](https://polyhaven.com/a/low_tide_rocks) | Dimitrios Savva | pebble beach, lava gravel |
+| [Rocks Ground 01](https://polyhaven.com/a/rocks_ground_01) | Rob Tuytel | scree, shell bits in the sand |
+| [Rocky Trail](https://polyhaven.com/a/rocky_trail) | Amal Kumar | gravel |
+| [Sand 02](https://polyhaven.com/a/sand_02) | Charlotte Baglioni | sand, desert ground, lava gravel |
+| [Sand 03](https://polyhaven.com/a/sand_03) | Charlotte Baglioni | wet sand |
 
 ## Open data (`photocopy/sources/`)
 
@@ -58,9 +115,14 @@ grains and lichen, and all of the conglomerate, is ours, grown from numbers by `
 | Height of trees and scrub, whole world, 1 m | Canopy Height Maps v2, Meta and World Resources Institute, imagery © Vantor 2016 | [CC BY 4.0](https://registry.opendata.aws/dataforgood-fb-forestsv2/) |
 | Ground, whole world, 30 m | Copernicus DEM GLO-30, © DLR/Airbus, provided under COPERNICUS by the EU and ESA | [free, with the credit](https://registry.opendata.aws/copernicus-dem/) |
 | Ground, whole world, where the others have holes | Terrain Tiles (Mapzen / AWS Open Data) | [free, with the credits of its own sources](https://registry.opendata.aws/terrain-tiles/) |
+| Ground, United States, 1 m | USGS 3D Elevation Program, 1 metre digital elevation model | [public domain](https://www.usgs.gov/3d-elevation-program) |
 | Ground, United States, 10 m | USGS 3DEP 1/3 arc-second DEM | [public domain](https://www.usgs.gov/3d-elevation-program) |
 | Roofs, trees and ground, United States | USGS 3D Elevation Program LiDAR point clouds | [public domain](https://registry.opendata.aws/usgs-lidar/) |
 | Colour of the ground, 10 m | Contains modified Copernicus Sentinel-2 data | [free, with the credit](https://registry.opendata.aws/sentinel-2-l2a-cogs/) |
+| How the world builds, counted (`photocopy/almanac`: walls, roofs, floors, colours, road surfaces and widths) | Overture Maps Foundation, © OpenStreetMap contributors | [ODbL](https://opendatacommons.org/licenses/odbl/1-0/): the tables are a derived database and stay under it |
+| Kinds of rock (`photocopy/almanac/rock.xz`) | USGS and Esri, Global Ecological Land Units 2015, after GLiM, Hartmann and Moosdorf 2012 | [Public domain](https://www.sciencebase.gov/catalog/item/63c9d475d34e06fef14f3b22) |
+| Species met round a place (`photocopy/almanac/nature.xz`) | iNaturalist Open Dataset and its observers; counts only, no pictures | [Open Data on AWS](https://registry.opendata.aws/inaturalist-open-data) |
+| People to the square kilometre | Meta and CIESIN, Columbia University, High Resolution Settlement Layer; source imagery © 2016 DigitalGlobe | [CC BY 4.0](https://registry.opendata.aws/dataforgood-fb-hrsl/) |
 | Kind of land, 10 m | © ESA WorldCover project 2021, contains modified Copernicus Sentinel data | [CC BY 4.0](https://esa-worldcover.org/) |
 | Which plants belong where | RESOLVE Ecoregions 2017, Dinerstein et al., packed small in `photocopy/sources/ecoregions.xz` | [CC BY 4.0](https://ecoregions.appspot.com/) |
 | Where each plant is native | World Checklist of Vascular Plants, version 16, Govaerts R. (ed.), Royal Botanic Gardens, Kew, by way of [rWCVPdata](https://github.com/matildabrown/rWCVPdata); our species only, packed small in `photocopy/sources/natives.xz` | [CC BY 4.0](https://doi.org/10.34885/nswv-8994) |
