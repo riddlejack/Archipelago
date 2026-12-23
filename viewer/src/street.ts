@@ -106,6 +106,7 @@ export class Street {
     if (s.traffic.cars.length || slots.length) {
       s.cars = new Cars(sky, cc);
       s.group.add(s.cars.group);
+      s.cars.expect(s.traffic.cars.map((c) => c.kind));
       const home = byHour([1, 1, 1, 1, 1, 1, 0.95, 0.88, 0.8, 0.8, 0.82, 0.85, 0.85, 0.85, 0.85, 0.85, 0.85, 0.88, 0.92, 0.95, 1, 1, 1, 1], hour), parked: CarAt[] = [];
       slots.forEach((p, i) => {
         if (bikes.has(i)) return;
@@ -168,6 +169,12 @@ export class Street {
   private ground(x: number, z: number, up: boolean, foot = true): number {
     const g = this.terrain.height(x, z), d = this.decks?.any ? this.decks.height(x, z, foot) : null;
     return d !== null && (up || d - g < 1.1) ? d : g + (foot ? this.lift(x, z) : 0);
+  }
+
+  /** How far p is over the ground, or over or beside the deck of a bridge, which the ground knows nothing of. */
+  over(p: THREE.Vector3): number {
+    const g = Math.max(0, p.y - this.terrain.height(p.x, p.z));
+    return this.decks?.any && g > 3 ? Math.min(g, this.decks.from(p)) : g;
   }
 
   /** The map has some riverside paths a step out from the quay they run on, at the foot of its wall in the water. */

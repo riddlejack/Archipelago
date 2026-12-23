@@ -370,6 +370,14 @@ def _rows(a: np.ndarray, ok: np.ndarray) -> np.ndarray:
 
 def even(sheet: dict, ok: np.ndarray, much: float = .85) -> np.ndarray:
     """Its colours in logarithms, with the light that changes along the wall taken out and what changes from bed to bed left in."""
+    lg, say = _even(sheet, ok, much), sheet.get("say", 1.0)
+    if say < 1 and ok.any():
+        off = lg - np.median(lg[ok], 0)
+        lg = lg - (1 - say) * (off - (off @ LUMA)[..., None]).astype(np.float32)
+    return lg
+
+
+def _even(sheet: dict, ok: np.ndarray, much: float) -> np.ndarray:
     lg = np.log(np.maximum(sheet["rgb"].astype(np.float32), .003))
     if sheet["px"] >= FAR and not sheet.get("true"):
         return _alike(lg, ok, sheet["face"])
@@ -689,8 +697,8 @@ def _stand(src: np.ndarray, fair: np.ndarray, sheets: list[dict], wide: int, dow
     return ((A, on) if on.any() else None), slide, dull
 
 
-def hold(w, ident: str, u: dict | None, image: np.ndarray | None = None, people: np.ndarray | None = None, named=None) -> bool:
-    """Take in what one photo shows of the walls. True if that changes the stone of the place."""
+def hold(w, ident: str, u: dict | None, image: np.ndarray | None = None, people: np.ndarray | None = None, named=None, high: float | None = None) -> bool:
+    """Take in what one photo shows of the walls. True if that changes the stone of the place. `high` is how high the sun stood, in degrees."""
     walls = w.data.setdefault("walls", {})
     had = walls.pop(ident, None)
     if u is not None:
@@ -699,7 +707,9 @@ def hold(w, ident: str, u: dict | None, image: np.ndarray | None = None, people:
             got += mountains(w, u, image, people, named)
         got = [s for s in got if bare(s).sum() > LEAST / 3]
         if got:
-            walls[ident] = [{**s, "rgb": s["rgb"].astype(np.float16), "sure": s["sure"].astype(np.float16)} for s in got]
+            # with the sun on the horizon one ledge is pink and the next one blue, and neither is so by day
+            say = 1.0 if high is None else float(np.clip((high - 4) / 22, .12, 1))
+            walls[ident] = [{**s, "say": say, "rgb": s["rgb"].astype(np.float16), "sure": s["sure"].astype(np.float16)} for s in got]
     if not had and ident not in walls:
         return False
     old = w.data.get("stone")

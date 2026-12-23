@@ -199,5 +199,59 @@ def test_tower_bridges_arch_is_as_wide_all_the_way_round():
     P, at = np.array(M.P), greats.Place(b, 80)
     v, h = (P - at(0, 0, 0)) @ np.array([at.n[0], 0, at.n[1]]), P[:, 1] - at.y
     out = np.hypot(v, h - 2)[h > 2.2]
-    for edge in (6.6 + .95, 6.6 + 1.14, 6.6 + 1.30):  # hollow and hood keep their distance from the opening
+    for edge in (6.6 + 1.10, 6.6 + 1.24, 6.6 + 1.32):  # the hood's edges keep their distance from the opening
         assert (np.abs(out - edge) < .02).sum() > 100
+
+
+def test_tower_bridges_windows_lie_open():
+    """The glass of a tower's great windows lies back in its walls, and nothing but its own mullions stands before it."""
+    from photocopy.buildings import GLASS
+    b = bridge(L=244.0, half=9.0, **facts("tower bridge"))
+    M = kit.Kit(kit.skins(FAMILIES["church"]))
+    greats._london_tower(M, b, 80.0, 9.0)
+    P, I = np.array(M.P), np.array(M.T)
+    K, T, at = np.array(M.K)[I[:, 0]], P[I], greats.Place(b, 80.0)
+    side = np.array([[at.d[0], 0, at.d[1]], [0, 1, 0], [at.n[0], 0, at.n[1]]])
+    T = (T - at(0, 0, 0)) @ side.T
+    N = np.array(M.N)[I[:, 0]] @ side.T
+    seen = 0
+    for axis, other in ((0, 2), (2, 0)):
+        for f in (1, -1):
+            flat = (np.ptp(T[:, :, axis], axis=1) < .01) & (N[:, axis] * f > .5)
+            glass, wall = T[flat & (K == GLASS)], T[flat & (K == BLANK)]
+            for t in glass[(glass[:, :, axis].mean(1) * f > 3) & (glass[:, :, 1].min(1) > 8) & (glass[:, :, 1].max(1) < 47)]:  # (what is higher stands behind the gables)
+                c = t.mean(0)
+                q = wall[(wall[:, :, axis].mean(1) * f > c[axis] * f)][:, :, [other, 1]] - c[[other, 1]]
+                x = [q[:, i, 0] * q[:, (i + 1) % 3, 1] - q[:, i, 1] * q[:, (i + 1) % 3, 0] for i in range(3)]
+                assert not (np.all(np.array(x) > 1e-9, 0) | np.all(np.array(x) < -1e-9, 0)).any(), (axis, f, c)
+                seen += 1
+    assert seen > 40
+
+
+def test_brooklyns_collars_hold_ropes():
+    """Every iron collar in the boards round a tower has a rope through it."""
+    b = bridge(**facts("brooklyn bridge"))
+    M, floor = built(b), 70 + b.more["prom"]
+    ropes = np.array([[*q[:3], *q[4:7]] for q in M.members if q[8] == kit.ROPE], float)
+    small = np.array([np.mean([q[:3], q[4:7]], 0) for q in M.members if q[8] == kit.ROD and abs(q[3] - .15) < 1e-6 and np.hypot(*np.subtract(q[:3], q[4:7])[[0, 2]]) < .2 and abs(q[1] - floor) < .5], float)
+    assert len(small) > 8
+    d = ropes[:, 3:] - ropes[:, :3]
+    for c in small:
+        u = np.clip(((c - ropes[:, :3]) * d).sum(1) / (d * d).sum(1), 0, 1)
+        assert np.linalg.norm(ropes[:, :3] + d * u[:, None] - c, axis=1).min() < .03
+
+
+def test_boards_lie_with_the_slope_of_the_deck():
+    """Where a deck climbs, the tops of the boards make one surface and no stair."""
+    b = bridge(**facts("brooklyn bridge"))
+    b.y = 70 + b.s * .03
+    m = [q for q in built(b).members if q[8] == kit.PLANK]
+    only = kit.Kit({})
+    only.members = m
+    P, _, _ = kit.solid(kit.pack(only), .05)
+    P = P.reshape(-1, 8, 3)
+    s = P[..., 0] * .6 + P[..., 2] * .8
+    over = P[..., 1] - b.deck(s.ravel()).reshape(s.shape)  # how high each corner is over the deck
+    assert len(P) > 5000
+    assert np.abs(np.sort(over, 1)[:, 4:] - np.sort(over, 1)[:, 7:]).max() < 1e-3  # four corners of each on it, from edge to edge
+    assert np.ptp(over.max(1)) < 5e-3

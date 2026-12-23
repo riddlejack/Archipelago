@@ -1,46 +1,11 @@
 // Lettering for shop signs. Each name is drawn once on a canvas and kept as distances to the edge of its letters, which
 // stay sharp close by, shrink without shimmer, and give outlines, shadows and neon tubes for nothing.
 import * as THREE from 'three/webgpu';
+import { measure } from './edge-sums';
 
 /** a line of writing: pixels wide and tall, how many are held at a time, and how many pixels round an edge are measured */
 export const WIDE = 640, TALL = 80, HELD = 256, REACH = 10;
 const PAD = 12, SIZE = 52;
-
-/** Distance to the edge of what is painted, inside counted up from the middle and outside down, from a picture's alpha.
- *  Exact Euclidean distances by lower envelopes (Felzenszwalb and Huttenlocher), a half covered pixel counting as half inside. */
-export function distances(rgba: Uint8ClampedArray, w: number, h: number, reach: number): Uint8Array {
-  const steps = measure(rgba, w, h, reach);
-  for (;;) { const s = steps.next(); if (s.done) return s.value; }
-}
-/** The same a step at a time, for between frames. */
-function* measure(rgba: Uint8ClampedArray, w: number, h: number, reach: number): Generator<void, Uint8Array> {
-  const out = new Float32Array(w * h), inn = new Float32Array(w * h), m = Math.max(w, h), f = new Float32Array(m), z = new Float32Array(m + 1), v = new Uint16Array(m), BIG = 1e6;
-  for (let i = 0; i < w * h; i++) {
-    const a = rgba[i * 4 + 3] / 255;
-    out[i] = a >= 0.999 ? 0 : a <= 0.001 ? BIG : Math.max(0, 0.5 - a) ** 2;
-    inn[i] = a >= 0.999 ? BIG : a <= 0.001 ? 0 : Math.max(0, a - 0.5) ** 2;
-  }
-  const line = (g: Float32Array, at: number, step: number, n: number): void => {
-    let k = 0;
-    v[0] = 0; z[0] = -BIG * 9; z[1] = BIG * 9;
-    for (let q = 0; q < n; q++) f[q] = g[at + q * step];
-    for (let q = 1; q < n; q++) {
-      let s: number;
-      do { const r = v[k]; s = (f[q] - f[r] + q * q - r * r) / (q - r) / 2; } while (s <= z[k] && --k > -1);
-      v[++k] = q; z[k] = s; z[k + 1] = BIG * 9;
-    }
-    for (let q = 0, j = 0; q < n; q++) { while (z[j + 1] < q) j++; const r = v[j]; g[at + q * step] = f[r] + (q - r) * (q - r); }
-  };
-  for (const g of [out, inn]) {
-    for (let x = 0; x < w; x++) { line(g, x, w, h); if (x % 160 === 159) yield; }
-    yield;
-    for (let y = 0; y < h; y++) { line(g, y * w, 1, w); if (y % 24 === 23) yield; }
-    yield;
-  }
-  const d = new Uint8Array(w * h);
-  for (let i = 0; i < w * h; i++) d[i] = Math.max(0, Math.min(255, Math.round(127.5 + ((Math.sqrt(inn[i]) - Math.sqrt(out[i])) / reach) * 127.5)));
-  return d;
-}
 
 interface Face { font: string; caps: boolean; space: number }
 /** Ways of lettering a shop. Every list ends in a family each system has; scripts a font lacks come from whatever has them. */

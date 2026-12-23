@@ -202,6 +202,16 @@ def wet(image: np.ndarray, likely: np.ndarray) -> np.ndarray:
     return v
 
 
+def brow(w, c: Camera, likely: np.ndarray, across: int = 96, far: float = 25.0) -> float:
+    """How much of the frame bare ground close by would cover where the photo looks out over it, at the tops of trees, the water or the sky:
+    whoever took it stood nearer the edge than that, or higher."""
+    size = (across, max(4, round(across * likely.shape[0] / likely.shape[1])))
+    out = cv2.resize(likely[..., [parts.TREE, parts.WATER, parts.SKY, parts.HILL]].sum(-1), size, interpolation=cv2.INTER_AREA) > .5
+    a, e = _rays(size, c.f / c.width, c.cx / c.width, c.cy / c.width, c.pitch, c.roll)
+    f = sight.fan(w, c.position, float(a.min()) + c.yaw, float(a.max()) + c.yaw + 1, 1.0, far=far, what="ground")
+    return float(((np.interp(a + c.yaw, f.az, f.skyline) > e) & out.ravel()).mean())
+
+
 def ashore(w, c: Camera, likely: np.ndarray, at: tuple[float, float], accuracy: float, log=print, old: bool = False) -> Camera | None:
     """The spot near a camera from which the water shows where the photo has it, or None if it is no better anywhere.
 
@@ -213,10 +223,11 @@ def ashore(w, c: Camera, likely: np.ndarray, at: tuple[float, float], accuracy: 
     from dataclasses import replace
     up = c.y - w.footing(c.x, c.z)
     put = lambda x, z: replace(c, x=x, z=z, y=w.footing(x, z) + up)
-    first = shores(w, c, likely, old=old)
+    worth = lambda q: shores(w, q, likely, old=old) - brow(w, q, likely)
+    first = worth(c)
     reach = min(max(accuracy, 5.0), 60.0 if old else 14.0)
     wide = reach > 14
-    if first < .35 and not wide:  # the map's water is not the photo's
+    if not wide and shores(w, c, likely, old=old) < .35:  # the map's water is not the photo's
         return None
     best, dear = (first, 0.0, c), .004 * min(1, 14 / reach)
     for step, r in ((reach / 5, reach), (reach / 15, reach / 6), (.8, 2.4)) if wide else ((2.0, reach), (.8, 1.7)):
@@ -228,12 +239,12 @@ def ashore(w, c: Camera, likely: np.ndarray, at: tuple[float, float], accuracy: 
                 if math.hypot(q.x - at[0], q.z - at[1]) > (1.2 if wide else 1.6) * reach or abs(q.y - c.y) > (reach / 2 if wide else 3):
                     continue
                 away = math.hypot(q.x - c.x, q.z - c.z)
-                v = shores(w, q, likely, old=old) - dear * away
+                v = worth(q) - dear * away
                 if v > best[0]:
                     best = (v, away, q)
     if best[0] < first + .03 or best[0] < .35:
         return None
-    log(f"  the water shows where the photo has it {best[1]:.1f} m away ({first:.0%} to {best[0]:.0%})")
+    log(f"  the water shows where the photo has it {best[1]:.1f} m away ({max(first, 0):.0%} to {best[0]:.0%})")
     return best[2]
 
 

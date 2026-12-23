@@ -207,3 +207,25 @@ def test_the_stone_laid_over_a_cliff_leans_the_way_its_height_does():
     assert slope == pytest.approx(.5 / 1, rel=.1) and abs(v[n // 2, n // 4, 1]) < .02  # half a metre up over one along
     assert q["metres"] == 2 and q["most"] == pytest.approx(1, abs=.02)
     assert gltf.close_by(gltf.Bundle(dict(cliffs=None), {})) == []
+
+
+def test_the_stone_of_the_cliffs_comes_along_for_godot(tmp_path):
+    class G:
+        parts = [b"share...", b"relief.."]
+        doc = {"bufferViews": [{"byteLength": 5}, {"byteLength": 6}],
+               "materials": [{"name": "Ground"}, {"name": "Rock 1", "extras": {"close": [dict(metres=2.0, most=2.1, share=0, relief=1)]}}]}
+
+    assert engines._stone(G, tmp_path) == [dict(metres=2.0, most=2.1)]
+    assert (tmp_path / "rock-share-1.jpg").read_bytes() == b"share" and (tmp_path / "rock-relief-1.jpg").read_bytes() == b"relief"
+    assert "mipmaps/generate=true" in (tmp_path / "rock-share-1.jpg.import").read_text()
+    G.doc["materials"].pop()
+    assert engines._stone(G, tmp_path) == []
+
+
+def test_every_file_godot_is_told_to_load_is_there(project):
+    which, out = project
+    if which != "godot":
+        return
+    asked = set(re.findall(r'res://([\w.-]+)"', "".join(p.read_text(encoding="utf-8") for p in out.rglob("*") if p.suffix in (".gd", ".tscn", ".tres", ".godot"))))
+    assert "rock.gdshader" in asked and all((out / f).is_file() for f in asked if "%" not in f)
+    assert "make_current" in (out / "place.gd").read_text()  # or one would look through a camera of the place's own file, and never see oneself walk

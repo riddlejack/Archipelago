@@ -245,3 +245,15 @@ def test_an_old_photo_says_how_tall_the_trees_were():
     share, lost = unfold.as_they_were(dict(camera=c, free=free, sure=wet, wet=wet), trees, np.zeros(13, bool))
     assert not lost.any() and np.all(np.abs(share * 24 - 10) < 2.5)
     assert unfold.as_they_were(dict(camera=c, free=free, sure=None), trees, np.zeros(13, bool))[0].min() == 1
+
+
+def test_a_wood_is_told_from_open_ground_by_its_streaks():
+    from scipy import ndimage
+
+    from photocopy.unfold import woods
+    rng = np.random.default_rng(2)
+    n = rng.standard_normal((400, 600))
+    tall, flat = ndimage.gaussian_filter(n, (6, 1.2)), ndimage.gaussian_filter(n, (1.2, 6))
+    im = np.where(np.arange(600)[None] < 300, tall / tall.std(), flat / flat.std())
+    got = woods(np.clip(110 + 35 * im, 0, 255).astype(np.uint8), (400, 600))
+    assert np.median(got[60:340, 40:260]) > .9 and np.median(got[60:340, 340:560]) < .1
