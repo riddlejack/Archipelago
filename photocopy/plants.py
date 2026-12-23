@@ -1,15 +1,18 @@
-"""What grows near the eye: grass, brush, flowers and reeds, chosen by where on Earth this is and what month it is.
+"""What grows near the eye: grass, brush, flowers and reeds, for where on Earth this is and what month it is.
 
-Nobody has mapped single plants, so the species here are invented and the receipt says so. What is measured is used:
-the satellite's colour of the ground and, where a laser scan flew, the place and height of every low bush.
+`flora` says which species belong here; nobody has mapped single plants, so which one stands where is invented, and the
+receipt says both. What is measured is used: the satellite's colour of the ground and, where a laser scan flew, the place
+and height of every low bush.
 """
 
 from __future__ import annotations
 
 import numpy as np
 from scipy import ndimage
+from shapely import box
 
-from . import water
+from . import flora, water
+from .sources import ecoregions
 from .surface import ASPHALT, BED, COBBLE, DECK, FIELD, FOREST, GRASS, GRAVEL, PAVING, PITCH, ROCK, ROOFTOP, SAND, SCRUB, SNOW, SOIL, rasterize
 
 MOWN = 16  # the table's seventeenth row: grass that somebody cuts
@@ -30,59 +33,18 @@ SWARD = {
     MOWN:   (.085, 1.0, 11.0, .05, .80, .00, .06, 0),
 }
 
-DARK, OLIVE, SILVER, GREEN = (.038, .058, .019), (.058, .068, .024), (.128, .142, .100), (.045, .080, .020)
-
-
-def bush(form, leaf, h, per, wide=1.0, bloom=None, wet=None, slope=46, fed=None):
+def bush(form, leaf, h, per, wide=1.0, bloom=None, wet=None, slope=46, fed=None, **name):
     """per: how many stand on a square metre of each class. wet: metres from fresh water it keeps between.
     fed: how settled and watered the ground must be (`feed`) for the first of them, and for all of them."""
-    return dict(form=form, leaf=leaf, h=h, per={str(k): v for k, v in per.items()}, wide=wide, bloom=bloom, wet=wet, slope=slope, fed=fed)
+    return dict(form=form, leaf=leaf, h=h, per={str(k): round(v, 5) for k, v in per.items()}, wide=wide, bloom=bloom, wet=wet, slope=slope, fed=fed, **name)
 
 
-def flower(form, colour, h, per, months, on=(GRASS, SCRUB), eye=(.30, .17, .02), size=.03):
-    return dict(form=form, colour=colour, h=h, per={str(k): per for k in on}, months=months, eye=eye, size=size)
-
-
-PURPLE, BLUE, RED, WHITE, YELLOW, ORANGE = (.34, .045, .36), (.13, .10, .50), (.50, .035, .022), (.74, .74, .70), (.74, .44, .012), (.68, .16, .012)
-THISTLE = flower("thistle", PURPLE, (.65, 1.15), .050, (7, 9), size=.036)
-YARROW = flower("umbel", WHITE, (.35, .65), .09, (6, 9), size=.07)
-BLOOMS = {
-    "steppe": [THISTLE, flower("disc", YELLOW, (.30, .50), .16, (4, 6), size=.075), flower("spike", BLUE, (.35, .65), .14, (6, 8), size=.018),
-               flower("spike", (.36, .050, .030), (.25, .45), .05, (6, 8), size=.017), YARROW],
-    "mediterranean": [flower("poppy", RED, (.30, .55), .22, (4, 6), (GRASS, SOIL, FIELD), size=.062), flower("disc", WHITE, (.18, .38), .5, (3, 6), size=.034),
-                      flower("spike", (.26, .14, .50), (.35, .60), .10, (6, 8), (SCRUB, SOIL, ROCK), size=.013), THISTLE],
-    "temperate": [flower("disc", WHITE, (.25, .55), .35, (5, 8), size=.040), flower("disc", YELLOW, (.20, .45), .35, (4, 8), eye=(.5, .28, .01), size=.022),
-                  flower("umbel", WHITE, (.55, 1.0), .12, (5, 7), size=.09), flower("poppy", RED, (.30, .55), .10, (5, 7), (FIELD, SOIL), size=.062), THISTLE],
-    "alpine": [flower("disc", YELLOW, (.12, .30), .35, (6, 8), size=.045), flower("disc", BLUE, (.06, .14), .35, (6, 8), eye=(.6, .6, .5), size=.026),
-               flower("spike", (.30, .07, .18), (.15, .35), .10, (6, 8), size=.018), YARROW],
-    "boreal": [flower("spike", (.30, .075, .20), (.5, 1.0), .05, (7, 8), size=.026), YARROW, flower("disc", YELLOW, (.15, .35), .25, (5, 8), size=.024)],
-    "tropic": [flower("disc", ORANGE, (.25, .55), .10, (1, 12), size=.040), flower("disc", WHITE, (.15, .35), .10, (1, 12), size=.024)],
-    "desert": [flower("disc", YELLOW, (.15, .35), .06, (2, 5), (SCRUB, SOIL), size=.036), flower("poppy", ORANGE, (.15, .30), .08, (2, 4), (SCRUB, SOIL, GRASS), size=.045)],
-}
-WILLOW = bush("shrub", (.046, .072, .024), (.7, 1.9), {GRASS: .05, SCRUB: .05, GRAVEL: .012}, wet=(.8, 16))
-# what first takes hold on a bar the river has left: young willow, a stem here and there, then thickets
-SPROUT = bush("wand", (.078, .104, .040), (.25, 1.0), {GRAVEL: .30, GRASS: .035, SOIL: .02}, fed=(.40, 1.05))
+SETTLED = (.40, 1.05)  # on a bar the river has left, a stem here and there first, then thickets
+# where the catalogue knows of nothing that takes hold there, young willow does
+SPROUT = bush("wand", (.078, .104, .040), (.25, 1.0), {GRAVEL: .30, GRASS: .035, SOIL: .02}, fed=SETTLED)
 # snow a foot deep leaves the tops of things showing
 TWIGS = bush("twigs", (.070, .054, .044), (.20, .75), {SNOW: .16}, slope=34)
 STEMS = bush("stems", (.200, .155, .095), (.16, .48), {SNOW: .26}, slope=34)
-FERN = bush("fern", GREEN, (.35, .75), {FOREST: .30}, 1.0)
-BUSHES = {
-    "steppe": [bush("sage", SILVER, (.35, 1.25), {SCRUB: .34, GRASS: .10, SOIL: .06, ROCK: .02}, 1.0), WILLOW,
-               bush("cushion", (.095, .088, .046), (.22, .42), {SCRUB: .10, SOIL: .06, GRASS: .012})],
-    "mediterranean": [bush("shrub", DARK, (.6, 1.9), {SCRUB: .18, ROCK: .15, FOREST: .05, SOIL: .04, GRASS: .02}, 1.25, slope=52),
-                      bush("cushion", (.075, .086, .046), (.30, .80), {SCRUB: .34, ROCK: .32, SOIL: .12, GRASS: .05}, 1.2, slope=52)],
-    # wind and salt keep an open southern shore to the knee: daisy bush, coast beard-heath, cushion bush, tussock
-    "coast": [bush("cushion", (.052, .064, .030), (.25, .65), {SCRUB: .75, GRASS: .40, ROCK: .12, SOIL: .20, FOREST: .3}, 1.35), bush("cushion", (.150, .165, .120), (.25, .55), {SCRUB: .18, GRASS: .10, ROCK: .05, SOIL: .06}, 1.2),
-              bush("shrub", (.044, .062, .022), (.7, 1.6), {SCRUB: .10, GRASS: .035, FOREST: .10}, 1.3)],
-    "heath": [bush("cushion", (.056, .050, .028), (.20, .45), {SCRUB: 1.4, ROCK: .14, GRASS: .16}, 1.45), bush("cushion", (.052, .080, .026), (.14, .30), {SCRUB: .5, GRASS: .08, FOREST: .5}, 1.2), bush("shrub", (.052, .057, .030), (.6, 1.4), {SCRUB: .035, FOREST: .03}), FERN],
-    "temperate": [bush("shrub", (.036, .066, .016), (.6, 1.5), {SCRUB: .20, FOREST: .05, GRASS: .001}), FERN, bush("cushion", (.040, .066, .020), (.10, .26), {FOREST: .55, SCRUB: .10}, 1.5)],
-    "alpine": [bush("cushion", (.040, .056, .024), (.15, .40), {SCRUB: .5, GRASS: .05, ROCK: .035}, 1.5)],
-    "boreal": [bush("cushion", (.050, .068, .027), (.14, .32), {FOREST: .8, SCRUB: 1.3, ROCK: .05, GRASS: .10}, 1.2), WILLOW, FERN],
-    "tropic": [bush("shrub", (.034, .072, .014), (.6, 1.7), {SCRUB: .22, FOREST: .12, GRASS: .004}), bush("fern", GREEN, (.5, 1.1), {FOREST: .20, SCRUB: .03}),
-               bush("broad", (.046, .092, .020), (.7, 2.1), {FOREST: .05, SCRUB: .05, GRASS: .003})],
-    # creosote and bursage where it is hot, blackbrush and rabbitbrush on the high cold plateaus (`describe` greys them)
-    "desert": [bush("sage", OLIVE, (.45, 1.25), {SCRUB: .10, SOIL: .035, GRAVEL: .010, ROCK: .012}, 1.0), bush("cushion", (.120, .114, .078), (.18, .50), {SCRUB: .22, SOIL: .12, GRAVEL: .03, ROCK: .04})],
-}
 
 
 def _noise(shape, sizes, seed: int) -> np.ndarray:
@@ -189,29 +151,7 @@ def shores(w, k: np.ndarray, c: np.ndarray) -> np.ndarray:
     return np.clip(c, .01, .92).astype(np.float32)
 
 
-def climate(lat: float, lon: float, elev: float, shares: dict) -> str:
-    """One of a dozen words for what could grow here, from latitude, height, region and what the satellite says covers the land."""
-    a = abs(lat)
-    treeline = np.interp(a, [0, 20, 30, 40, 47, 55, 62, 70], [4000, 4000, 3900, 3250, 2150, 1250, 850, 150])
-    if elev > treeline - 100:
-        return "alpine"
-    dry_belt = (35 < lat < 51 and -122 < lon < -102 and elev > 500) or (35 < lat < 52 and 44 < lon < 122) or (-52 < lat < -34 and -72 < lon < -64)
-    if shares.get("bare", 0) > .35 and a < 46 and not dry_belt:
-        return "desert"
-    if dry_belt:
-        return "steppe" if shares.get("bare", 0) < .6 else "desert"
-    if elev < 1300 and ((29 < lat < 45.5 and -10 < lon < 38) or (32 < lat < 41 and -125 < lon < -116.5) or (-38 < lat < -29 and (-74 < lon < -69 or 17 < lon < 27 or 114 < lon < 141))):
-        return "mediterranean"
-    if elev < 250 and shares.get("sea", 0) > .15 and ((-45 < lat < -37 and 110 < lon < 180) or (-56 < lat < -46)):
-        return "coast"
-    if a < 25:
-        return "tropic"
-    wet_edge = (49 < lat < 63 and -11 < lon < 8) or (62.5 < lat < 67 and -25 < lon < -13)  # the ocean's side of Europe grazed or blown bare of trees
-    if wet_edge and shares.get("scrub", 0) + shares.get("grass", 0) > .5 and (elev > 150 or shares.get("scrub", 0) > .3):
-        return "heath"
-    if a > 60 or treeline - elev < 900 and a > 42:
-        return "boreal"
-    return "temperate"
+climate = flora.climate
 
 
 def water_runs(w) -> bool:
@@ -219,15 +159,39 @@ def water_runs(w) -> bool:
     return f is not None and bool((f > .3).any())
 
 
+def _bushes(got: list, z: dict, season: int, cold: float) -> list[dict]:
+    """The chosen brush as the viewer reads it, dressed for the month."""
+    out = []
+    many = flora.densities(got, z)
+    for q in got:
+        leaf, bloom = flora.dressed(q, season, cold)
+        bare = leaf == flora.TWIG and q.form in ("shrub", "broadshrub")
+        out.append(bush("twigs" if bare else q.form, leaf, q.h, many[q], q.wide, bloom, q.known.get("wet"), q.known.get("slope", 46), SETTLED if q.known.get("fed") else None,
+                        name=q.name, latin=q.latin))
+    return out
+
+
+def _flowers(got: list, lift: float) -> list[dict]:
+    """The chosen flowers. One stands up out of the grass it grows in, as high as `lift`."""
+    out = []
+    for q in got:
+        h = q.h if q.h[1] > lift * 1.2 else (round(lift * .85, 2), round(lift * 1.35, 2))
+        out.append(dict(form=q.form, colour=q.colour, h=h, per={str(k): v for k, v in q.per.items()}, months=q.known["m"], eye=q.known.get("eye", (.30, .17, .02)), size=q.known.get("size", .03),
+                        leaf=q.leaf, name=q.name, latin=q.latin))
+    return out
+
+
 def describe(w) -> dict:
-    """The small object the viewer reads: swards by material, and the bushes, flowers and water's edge of this place."""
+    """The small object the viewer reads: swards by material, and the bushes, flowers and water's edge of this place; and
+    under `flora` the names of all of it, for whoever asks what they are looking at."""
     lat, lon, elev = w.frame.lat, w.frame.lon, w.origin_elevation
     k, cov = w.data["classes"][0], w.data["covers"][1] if len(w.data.get("covers") or []) > 1 else None
     share = lambda v: 0.0 if cov is None else float((cov == v).mean())
     shares = dict(bare=share(60), scrub=share(20) + share(100), grass=share(30), town=share(50), sea=share(80) if w.data.get("ocean") else 0.0)
     kind = climate(lat, lon, elev, shares)
     season = (w.when.month - 1 + (6 if lat < 0 and abs(lat) > 12 else 0)) % 12 + 1  # as the north would call it
-
+    here = flora.at(lat, lon)
+    z = flora.zones(here, elev)
     if kind == "alpine" and share(10) > .06 and abs(lat) > 55:  # where a wood stands the treeline is higher than the rule has it
         kind = "boreal"
 
@@ -238,31 +202,12 @@ def describe(w) -> dict:
     straw = float(np.clip(.5 + 3.2 * (r - g) / (r + g), 0, 1))
 
     T = {q: list(v) for q, v in SWARD.items()}
-    if kind == "steppe":
-        T[GRASS] = [.32, .86, 3.6, .55, .45, .14, .25, 0]
-        T[SCRUB] = [.27, .40, 2.8, .80, .40, .20, .50, 0]
-    elif kind == "alpine":
-        T[GRASS] = [.10, .85, 2.8, .30, .55, .05, .15, 0]
-        T[SCRUB] = [.12, .45, 2.8, .55, .50, .05, .25, 0]
-    elif kind == "desert":
-        T[GRASS] = [.24, .14, 2.8, .92, .40, .18, .70, 0]
-        T[SCRUB] = [.20, .05, 2.8, .92, .40, .15, .75, 0]
+    turf = flora.grass(z, season)
+    T[GRASS], T[SCRUB] = turf["grass"] + [0], turf["scrub"] + [0]
+    if kind == "desert":
         T[SOIL] = [.18, .035, 2.8, .92, .40, .15, .65, 0]
-    elif kind == "mediterranean":
-        T[GRASS] = [.32, .70, 3.4, .50, .45, .16, .30, 0]
-        T[SCRUB] = [.26, .30, 3.0, .75, .45, .16, .50, 0]
     elif kind == "tropic":
-        T[GRASS] = [.55, .85, 7.5, .45, .60, .08, .15, 0]
         T[FOREST] = [.22, .14, 8.0, .60, .80, .00, .15, 0]
-        T[SCRUB] = [.55, .78, 7.0, .50, .60, .08, .15, 0]
-    elif kind == "boreal":
-        T[SCRUB] = [.20, .55, 3.0, .60, .50, .05, .30, 0]
-    elif kind == "coast":
-        T[GRASS] = [.30, .55, 3.0, .80, .50, .10, .35, 0]
-        T[SCRUB] = [.28, .35, 2.8, .85, .50, .10, .40, 0]
-    elif kind == "heath":
-        T[SCRUB] = [.32, .42, 3.4, .70, .48, .08, .45, 0]
-        T[GRASS] = [.32, .92, 3.4, .55, .50, .08, .30, 0]
     if kind in ("temperate", "boreal", "heath", "coast", "mediterranean"):
         # rough ground is only half bare where it is half brown: seen green from above, its grasses close over
         lush = float(np.clip((.52 - straw) / .30, 0, 1))
@@ -282,37 +227,48 @@ def describe(w) -> dict:
             T[q][0] *= .6
             T[q][5] *= .4
     # felted leaves and old growth: how much of a dry country's green is grey
-    grey = {"steppe": .75, "desert": .6, "mediterranean": .4, "coast": .35, "alpine": .2, "heath": .2}.get(kind, 0)
-    T = {q: v + [grey if q in (GRASS, SCRUB, SOIL, ROCK) else 0] for q, v in T.items()}
-    if kind == "tropic":  # and in the wet tropics new leaves come all year
+    T = {q: v + [turf["grey"] if q in (GRASS, SCRUB, SOIL, ROCK) else 0] for q, v in T.items()}
+    if turf["fresh"]:  # and in the wet tropics new leaves come all year
         for q in (GRASS, SCRUB):
-            T[q].append(.55)
+            T[q].append(turf["fresh"])
     table = [[round(float(v), 4) for v in T.get(q, (0, 0, 4, 0, 0, 0, 0, 0, 0))] for q in range(17)]
 
-    bushes = [dict(b) for b in BUSHES[kind]]
-    if water_runs(w):
-        bushes.append(SPROUT)
-    if (k == SNOW).mean() > .02 and share(70) < .2 and kind != "desert":
-        bushes += [TWIGS, STEMS]
-    if kind == "desert" and elev > 1100 and abs(lat) > 33:
-        bushes[0] = bush("sage", (.108, .112, .066), (.30, .85), {SCRUB: .16, SOIL: .06, GRAVEL: .012, ROCK: .012}, 1.0)
-    if kind == "heath" and season in (7, 8, 9, 10):
-        bushes[0]["bloom"] = (.210, .098, .172)
-    if kind == "mediterranean" and season in (3, 4, 5, 6):
-        bushes[1]["bloom"] = (.70, .62, .60)
-    flowers = [f for f in BLOOMS.get(kind) or BLOOMS["temperate"] if f["months"][0] <= season <= f["months"][1]][:4]
-    if kind == "heath":
-        flowers = [f for f in BLOOMS["temperate"] if f["months"][0] <= season <= f["months"][1]][:3]
-    # a flower stands up out of the grass it grows in
-    lift = T[GRASS][0]
-    flowers = [f if f["h"][1] > lift * 1.2 else dict(f, h=(round(lift * .85, 2), round(lift * 1.35, 2))) for f in flowers]
     pools = [q for q in w.data.get("water", [])]
     still = [q for q in pools if q.get("level") is not None and q.get("kind") not in ("ocean", "sea")]
+    ground_ = np.bincount(k.ravel(), minlength=17) / k.size
+    land = max(1 - float(ground_[BED]), .05)
+    there = {q: float(v) / land for q, v in enumerate(ground_) if v and q != BED}
+    snow = there.get(SNOW, 0) > .02 and share(70) < .2 and kind != "desert"
+    if snow and there[SNOW] > .5:  # what stands under it is what the land cover saw in summer
+        there |= {GRASS: share(30), SCRUB: shares["scrub"], FOREST: share(10), SOIL: share(60)}
+    g_ = w.grids[0]
+    by = box(g_.cx - g_.half, g_.cz - g_.half, g_.cx + g_.half, g_.cz + g_.half)
+    fresh = sum(q["poly"].intersection(by).area for q in still if q["poly"].intersects(by)) > 1500  # more than a garden's pool
+    m, sea = w.grids[1], (w.data.get("water_sea") or [None, None])[1]
+    salt = sea is not None and bool((sea & (np.hypot(*m.centres()) < 900)).any())  # spray carries about so far
+    wet = dict(fresh=fresh, runs=water_runs(w), sea=salt, tide=share(95) > .02)
+    got, blooms = flora.choose(here, elev, season, there, wet, w.data.get("records"))
+    if snow and there[SNOW] > .5:
+        blooms = []  # nothing flowers under it
+    # climbing 125 m is like going a degree toward the pole
+    bushes = _bushes(got, z, season, float(np.clip((abs(lat) + max(elev, 0) / 125 - 45) / 25, 0, 1)))
+    flowers = _flowers(blooms, T[GRASS][0])
+    if wet["runs"] and not any(b["fed"] for b in bushes) and kind not in ("desert", "tropic"):
+        bushes.append(SPROUT)
+    if snow:
+        tall = next((b for b in bushes if b["form"] == "twigs" and b["h"][1] > .8), {})
+        bushes += [TWIGS | {q: tall[q] for q in ("name", "latin") if tall}, STEMS]
     edge = None
     if pools and kind != "desert" and abs(lat) < 68:
         area = sum(q["poly"].area for q in still) / max(sum(q["poly"].area for q in pools), 1)
         edge = dict(reed=round(1.1 * area, 2) if elev < 2300 else 0.0, sedge=.55, h=(1.1, 2.1), leaf=(.060, .088, .026))
-    return dict(kind=kind, season=season, straw=round(straw, 2), sward=table, bushes=bushes, flowers=flowers, edge=edge)
+    called = lambda T: [dict(name=q.name, latin=q.latin) for q in T]
+    names = dict(ecoregion=here.region.name, biome=ecoregions.BIOMES[here.region.biome], realm=here.region.realm, how="inferred", source=ecoregions.CREDIT[0],
+                 trees=flora.timber(here, elev, wet["runs"] or fresh, 8), grasses=turf["names"], shrubs=called(got), flowers=called(blooms),
+                 waterside=flora.reeds(here.region.realm) if edge and fresh else [])
+    if w.data.get("records"):
+        names["records"] = len(w.data["records"])
+    return dict(kind=kind, season=season, straw=round(straw, 2), sward=table, bushes=bushes, flowers=flowers, edge=edge, flora=names)
 
 
 def ground(w) -> tuple[np.ndarray, int]:
@@ -346,8 +302,13 @@ def grow(w) -> None:
     p["low"], n = ground(w)
     p["scanned"] = bool((w.data.get("scans") or [None])[0] is not None)
     if n:
-        w.note("bushes", "surveyed", "USGS LiDAR", f"{n:,} low bushes stand where the laser met them, as tall as it measured; their species is invented")
-    w.note("grass, flowers and stones", "invented", "", f"every blade, bloom, pebble, fallen twig and drift log: a {p['kind']} mix for this latitude, height, land cover and month, in the ground's measured colour")
+        w.note("bushes", "surveyed", "USGS LiDAR", f"{n:,} low bushes stand where the laser met them, as tall as it measured; which species each is, is invented")
+    f = p["flora"]
+    w.credits["ecoregions"] = ecoregions.CREDIT
+    say = [f"{part}: " + ", ".join(f"{q['name']} ({q['latin']})" for q in f[part]) for part in ("trees", "grasses", "shrubs", "flowers", "waterside") if f[part]]
+    w.note("kinds of plants", "inferred", ecoregions.CREDIT[0],
+           f"{f['ecoregion']} ({f['biome'].lower()}): what grows there at this height, in this month, on this ground" + (f", weighed by {f['records']} species people recorded nearby" if "records" in f else "") + ". " + "; ".join(say))
+    w.note("grass, flowers and stones", "invented", "", "where each blade, bloom, bush, pebble, fallen twig and drift log stands, in the ground's measured colour")
 
 
 def pack(w, out) -> dict:

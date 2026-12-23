@@ -70,6 +70,7 @@ def growing(w: World, W: Writer, doc: dict) -> None:
         o = o[rec["a"][o, 0] > 0]
         doc["trees"] = dict(file=W.bin("trees", rec[o]), count=len(o))
     doc["plants"] = plants.pack(w, W)
+    doc["flora"] = doc["plants"].pop("flora", None)  # the names, for people; the viewer grows from the rest
 
 
 def repaint(w: World, W: Writer) -> None:

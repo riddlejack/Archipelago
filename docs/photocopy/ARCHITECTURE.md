@@ -19,7 +19,8 @@ One command turns a photo, or a bare latitude and longitude, into a folder any s
 | `surface.py`, `trees.py` | the ground's materials; trees from the canopy |
 | `buildings.py` | every building's mesh and the two tables the shader reads: a row of 16 numbers a wall, a record of 40 a building. `roofs.py` cuts laser points into clean planes, `facades.py` holds the families of facade and which streets of the world wear them |
 | `landmarks.py` | knows a landmark from its tags, name and region and hands it to `churches.py`, `classical.py` or `towers.py`, built from `masses.py` and `ornament.py` |
-| `plants.py` | what could grow here, by climate, month and the ground's class: swards, brush, flowers, the water's edge; and how well a river feeds each metre (`feed`), with the colours of bars and forest floors |
+| `flora.py` | which real species belong here: the ecoregion (`sources/ecoregions.py`), the height, the month and the ground's classes in, a handful of named plants, grasses and trees out. `flora_where.py` sorts the world's ecoregions into floras, `flora_plants.py` is the catalogue of brush and flowers, `flora_trees.py` the trees; what each column means is at the top of each |
+| `plants.py` | dresses that choice for the viewer: swards, brush, flowers, the water's edge; and how well a river feeds each metre (`feed`), with the colours of bars and forest floors |
 | `life.py` | which animals live here, by region, height, climate, month and hour. Nobody saw them: the receipt says `invented` |
 | `water.py` | rivers, lakes and the sea: level, flow, depth, colour from the satellite, and what water does to its banks |
 | `bundle.py` | writes the world folder |

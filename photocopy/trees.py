@@ -5,6 +5,7 @@ from __future__ import annotations
 import numpy as np
 from scipy import ndimage
 
+from . import flora
 from .raster import Grid
 
 # The viewer's species, by look rather than by botany: each stands for whatever grows to that shape (viewer/src/tree-grow.ts).
@@ -128,9 +129,6 @@ def spread(rings: list, limit: int, rng) -> list[np.ndarray]:
 # ---------------------------------------------------------------------------------------------------- which tree is it
 
 MEDITERRANEAN = {"IT", "ES", "GR", "PT", "HR", "ME", "AL", "TR", "CY", "MT", "IL", "LB", "SY", "TN", "DZ", "MA", "LY", "MC", "SM", "VA", "GI", "PS", "JO", "FR", "SI", "BA", "MK"}
-AMERICA = {"US", "CA", "MX"}
-BIRCH = {"NO", "SE", "FI", "IS", "GL", "FO"}
-
 
 WIDEST = 12.7  # what the bundle's byte holds
 
@@ -142,62 +140,28 @@ def _mix(**share) -> np.ndarray:
     return w / w.sum()
 
 
-def flora(lat: float, lon: float, elev: float, cc: str | None, wooded: float) -> dict:
-    """What tends to grow round here: shares by species on ordinary ground, beside running water, and among houses, and how
-    tall trees get. `wooded` is the share of the land under trees, the best sign of rain there is without asking for one."""
-    a = abs(lat) + max(elev, 0) / 125  # climbing 125 m is like going a degree toward the pole
-    dry = float(np.clip((0.45 - wooded) / 0.35, 0, 1))
-    north = lat > 0
-    med = (cc in MEDITERRANEAN and 29 < lat < 45.2 and a < 50) or (cc == "US" and lon < -117 and 32 < lat < 40 and a < 46) or (cc == "CL" and -38 < lat < -30) or \
-          (cc == "ZA" and lat < -32 and lon < 21)
-    # few trees means little rain only where the land's interior is dry; elsewhere it means fields and streets
-    west = cc in AMERICA and lon < -100 and lat > 25
-    inland = west or (45 < lon < 115 and 30 < lat < 52) or (-72 < lon < -62 and -52 < lat < -28)
-    if cc == "AU" or (cc == "NZ" and a < 36):
-        if abs(lat) < 19 and a < 24:
-            return dict(land=_mix(eucalyptus=.5, tropical=.4, palm=.1), river=_mix(tropical=.6, palm=.25, willow=.15), town=_mix(palm=.3, tropical=.4, eucalyptus=.3), low="shrub", tall=0.9)
-        return dict(land=_mix(eucalyptus=.88, pine=.05, oak=.07), river=_mix(eucalyptus=.8, willow=.2), town=_mix(eucalyptus=.45, oak=.3, palm=.1, pine=.15), low="dry", tall=1 - 0.35 * dry)
-    if a < 24:
-        coast = elev < 60
-        if dry > 0.8:
-            return dict(land=_mix(olive=.6, oak=.2, palm=.2), river=_mix(palm=.55, tropical=.3, willow=.15), town=_mix(palm=.6, olive=.2, tropical=.2), low="dry", tall=.6)
-        return dict(land=_mix(tropical=.88 if not coast else .68, palm=.07 if not coast else .32), river=_mix(tropical=.7, palm=.3), town=_mix(palm=.45, tropical=.55), low="shrub", tall=1)
-    if med:
-        cold = float(np.clip((a - 43) / 5, 0, 1))  # up the hill the olives stop and oaks and pines go on
-        k = 1 - cold
-        if cc in AMERICA:
-            return dict(land=_mix(oak=.55, pine=.25 + .4 * cold, eucalyptus=.08 * k, dry=.08, spruce=.12 * cold), river=_mix(cottonwood=.4, willow=.2, oak=.3, eucalyptus=.1 * k),
-                        town=_mix(oak=.4, palm=.2 * k + .01, eucalyptus=.15 * k + .01, cypress=.08, pine=.17), low="dry", tall=.72)
-        return dict(land=_mix(oak=.46, pine=.24, umbrella=.09 * k + .005, olive=.14 * k + .005, cypress=.05 * k + .005), river=_mix(cottonwood=.45, willow=.2, oak=.35),
-                    town=_mix(umbrella=.20, cypress=.17, olive=.22, pine=.12, oak=.22, palm=.07 * k + .001), low="dry", tall=.66)
-    if a < (38 if west else 34):
-        if dry > (0.5 if west else 0.75):
-            return dict(land=_mix(olive=.65, palm=.15, dry=.2), river=_mix(palm=.4, cottonwood=.35, willow=.25), town=_mix(palm=.6, olive=.3, cypress=.1), low="dry", tall=.55)
-        return dict(land=_mix(oak=.46, pine=.34, tropical=.14, palm=.06), river=_mix(oak=.5, willow=.15, cottonwood=.2, tropical=.15), town=_mix(oak=.55, palm=.2, pine=.25), low="shrub", tall=.95)
-    if west or (dry > 0.6 and inland):
-        # dry country with cold winters: needles on the slopes, cottonwood and willow along the rivers, little between
-        high = float(np.clip((a - 50) / 12, 0, 1))
-        wet = (1.0 if lat > 42 and lon < -121 else float(np.clip((wooded - 0.5) / 0.3, 0, 1))) if west and lon < -115 else 0
-        warm = (1 - wet) * float(np.clip((49 - a) / 5, 0, 1)) if west else .4 * (1 - high)  # the low hot side is juniper and small pines, with no spruce
-        return dict(land=_mix(pine=(.62 - .27 * high) * (1 - .45 * warm), spruce=(.18 + .42 * max(high, wet)) * (1 - warm) + .001, aspen=(.03 + .10 * high) * (1 - warm) + .001, oak=.10 * (1 - high) + .001, juniper=.50 * warm + .03, dry=.04),
-                    river=_mix(cottonwood=.70, willow=.12, aspen=.01 + .06 * high, spruce=.001 + .14 * high, pine=.02),
-                    town=_mix(cottonwood=.35, oak=.25 * (1 - high) + .02, spruce=.25, pine=.13, aspen=.1), low="dry", tall=.95)
-    if a < 57:
-        fir = float(np.clip((a - 47) / 10, 0, 1))  # oakwood giving way to needles northward and uphill
-        return dict(land=_mix(oak=.72 - .42 * fir, aspen=.08 + .10 * fir, pine=.10 + .08 * fir, spruce=.04 + .34 * fir, cottonwood=.05), river=_mix(cottonwood=.30, willow=.22, oak=.36, aspen=.12),
-                    town=_mix(oak=.72, aspen=.12, spruce=.08, pine=.05, cypress=.03), low="shrub", tall=1 - .1 * fir)
-    cold = float(np.clip((a - 60) / 9, 0, 1))
-    if cc in BIRCH and cold > .35:  # the woods' last trees toward the pole and up the fells are birches there, pines here and there
-        return dict(land=_mix(aspen=.35 + .9 * cold, pine=.24, spruce=.42 * (1 - cold) + .02), river=_mix(aspen=.62, willow=.34, pine=.04), town=_mix(aspen=.7, spruce=.12, pine=.18), low="willow", tall=.85 - .45 * cold)
-    return dict(land=_mix(spruce=.52, pine=.26 * (1 if north else .3) + .001, aspen=.20 + .3 * cold), river=_mix(aspen=.42, willow=.28, spruce=.24, cottonwood=.06), town=_mix(aspen=.5, spruce=.3, pine=.2), low="shrub", tall=.85 - .45 * cold)
+def _shares(T: list, else_: np.ndarray) -> np.ndarray:
+    """Real trees and their shares, summed by which of the viewer's species each looks like."""
+    w = np.zeros(len(NAMES))
+    for t, share in T:
+        w[NAMES.index(t.look)] += share
+    return w if w.any() else else_
 
 
-def floras(lat: float, lon: float, elev: np.ndarray, cc: str | None, wooded: float) -> dict:
-    """`flora` for each of many trees by the height each stands at: up a mountain the woods change."""
-    step = 150.0
+def growing(here: flora.Place, elev: float) -> dict:
+    """What grows round here at one height, from the ecoregion's own trees (`flora.trees`): shares by species on ordinary ground,
+    beside running water, and among houses, how tall trees get, and what the scrub of open country looks like."""
+    T = flora.trees(here, elev)
+    land = _shares(T["land"], _mix(willow=1))  # past the last trees only scrub is left
+    return dict(land=land, river=_shares(T["river"], land), town=_shares(T["town"], land), low=T["low"], tall=T["tall"])
+
+
+def by_height(here: flora.Place, elev: np.ndarray) -> dict:
+    """`growing` for each of many trees by the height each stands at: up a mountain the woods change."""
+    step = 100.0
     at = np.rint(np.asarray(elev) / step).astype(int)
     bands, i = np.unique(at, return_inverse=True)
-    every = [flora(lat, lon, b * step, cc, wooded) for b in bands]
+    every = [growing(here, b * step) for b in bands]
     out = {k: np.array([f[k] for f in every])[i] for k in ("land", "river", "town")}
     return out | dict(tall=np.array([f["tall"] for f in every])[i][:, None], low=np.array([NAMES.index(f["low"]) for f in every])[i])
 
@@ -213,7 +177,7 @@ def _patches(x, z, k: int, rng) -> np.ndarray:
 
 
 def species(T: np.ndarray, fl: dict, river: np.ndarray, town: np.ndarray, dark: np.ndarray | None, rng, measured: int) -> np.ndarray:
-    """A species for each tree (rows of x, z, height, crown radius): what grows there (`floras`), weighed by how tall and how slender it was
+    """A species for each tree (rows of x, z, height, crown radius): what grows there (`by_height`), weighed by how tall and how slender it was
     measured to be, how dark its wood is from above (needles are), whether it stands by a river (0 to 1) or among houses.
     measured: 0 nothing, 1 its height, 2 its height and crown."""
     river, town = river[:, None], town[:, None]

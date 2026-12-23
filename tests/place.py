@@ -19,7 +19,7 @@ import shapely
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from photocopy import build, camera, sight, surface  # noqa: E402
+from photocopy import build, camera, flora, sight, surface  # noqa: E402
 from photocopy.raster import Grid  # noqa: E402
 from photocopy.sources import aurora, canopy, dem, imagery, overture, weather  # noqa: E402
 
@@ -129,7 +129,7 @@ def patched():
     with mock.patch.object(dem, "ground", _ground), mock.patch.object(canopy, "height", _leaves), \
          mock.patch.object(imagery, "worldcover", _cover), mock.patch.object(imagery, "reflectance", _seen), \
          mock.patch.object(overture, "index", lambda *a, **k: dict(release="test")), mock.patch.object(overture, "query", _query), \
-         mock.patch.object(aurora, "kp", lambda *a: 2.0), \
+         mock.patch.object(aurora, "kp", lambda *a: 2.0), mock.patch.object(flora, "records", lambda *a: None), \
          mock.patch.object(weather, "at", lambda *a: dict(WEATHER)), mock.patch.object(build, "locate_names", lambda fr: dict(locality="Testdorf", region="Valley", country="Nowhere", cc="CH", neighborhood="Upper End")):
         yield
 
