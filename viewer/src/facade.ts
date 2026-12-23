@@ -7,7 +7,7 @@ import {
   smoothstep, sqrt, step, texture, textureLoad, transformNormalToView, varying, vec2, vec3, vec4,
 } from './nodes';
 import { solid } from './casters';
-import { FOR_KEPT, FOR_LIVE } from './sun-maps';
+import { FOR_KEPT, FOR_LIVE, type SunMaps } from './sun-maps';
 import type { Source, WorldDoc } from './load';
 import { sampleLayer, type Layers } from './terrain';
 import type { Sky } from './sky';
@@ -64,6 +64,11 @@ export class Buildings {
   /** What throws the houses' shadows. Near by, where the sun's maps are drawn in every frame (sun-maps.ts), the houses are cut into squares a fifth as wide as those that are seen:
    *  one basilica is a quarter of a million triangles, and a map 50 m wide would draw them all for one of its corners. */
   readonly casters = new THREE.Group();
+  /** those squares by the large one they were cut from. Midtown Manhattan has four thousand of them, and every picture taken of the world, from the eye or
+   *  from the sun, would ask each whether it is in it. */
+  private readonly near: { group: THREE.Group; ball: THREE.Sphere }[] = [];
+  /** Which of them the sun's near maps are to be shown: called when it is settled where those lie, before they are drawn. */
+  shade(maps: SunMaps): void { for (const { group, ball: { center: c, radius } } of this.near) group.visible = (maps.touches(c.x, c.y, c.z, radius) & 3) > 0; }
 
   static async load(src: Source, doc: WorldDoc, layers: Layers, sky: Sky, lent: Surfaces | null): Promise<Buildings> {
     const out = new Buildings(), b = doc.buildings;
@@ -116,8 +121,12 @@ export class Buildings {
       out.group.add(m);
       if (WHOLE) { m.castShadow = true; continue; }
       out.casters.add(caster(g, mat, FOR_KEPT));
-      if (list.length < 2 && k < 9000 || Math.hypot(box.getCenter(new THREE.Vector3()).x, box.getCenter(new THREE.Vector3()).z) > 1200) out.casters.add(caster(g, mat, FOR_LIVE));
-      else for (const part of finer(g, P3, index, list.map((i) => S.subarray(i * T, i * T + T)))) out.casters.add(caster(part, mat, FOR_LIVE));
+      const near = new THREE.Group();
+      if (list.length < 2 && k < 9000 || Math.hypot(box.getCenter(new THREE.Vector3()).x, box.getCenter(new THREE.Vector3()).z) > 1200) near.add(caster(g, mat, FOR_LIVE));
+      else for (const part of finer(g, P3, index, list.map((i) => S.subarray(i * T, i * T + T)))) near.add(caster(part, mat, FOR_LIVE));
+      near.matrixAutoUpdate = near.matrixWorldAutoUpdate = false; // (they stand where they stand)
+      out.near.push({ group: near, ball: g.boundingSphere });
+      out.casters.add(near);
     }
     return out;
   }

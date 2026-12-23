@@ -260,8 +260,8 @@ def _solve(w, path: Path, a):
     if above is not None and above.mean() < 0.04:
         d["skyless"] = True
     alt = geo.sun(w.frame.lat, w.frame.lon, then)[0]
-    sky = None if grey else skies.of(w, fit, straight, alt, above=above)
-    if grey:
+    sky = skies.of(w, fit, straight, alt, above=above, bare=grey)
+    if grey and sky is None:
         print("  sky: black and white, so the weather of that day says what it was like")
     elif sky is None and (sky := skies.guess(straight, alt, w.data.get("weather"), above)) is not None:
         sky.kind = a.clouds or sky.kind
@@ -274,10 +274,12 @@ def _solve(w, path: Path, a):
         night = sky.glow is not None
         sky.kind = a.clouds or sky.kind
         d["sky"] = sky.doc() | dict(file=f"photo-{ident}-sky.webp")
-        d["sky"]["paint"] = f"photo-{ident}-heaven.webp"
+        if sky.paint is not None:
+            d["sky"]["paint"] = f"photo-{ident}-heaven.webp"
         Image.fromarray(sky.picture()).save(out / d["sky"]["file"], lossless=True, method=5)
-        Image.fromarray(sky.paint).save(out / d["sky"]["paint"], quality=90, method=5)
-        print(f"  sky: night, aurora {100 * sky.glow:.0f}%" if night else f"  sky: {sky.kind}, {100 * sky.cover:.0f}% cloud, {100 * sky.high:.0f}% thin")
+        if sky.paint is not None:
+            Image.fromarray(sky.paint).save(out / d["sky"]["paint"], quality=90, method=5)
+        print(f"  sky: night, aurora {100 * sky.glow:.0f}%" if night else f"  sky: {sky.kind}, {100 * sky.cover:.0f}% cloud, {100 * sky.high:.0f}% thin" + (", its shapes read from black and white and its colours our own" if grey else ""))
     doc = json.loads((out / "world.json").read_text())
     low = unfold.in_the_way(up, w) if up and not a.old else None
     if nearer:

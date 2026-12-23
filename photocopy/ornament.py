@@ -203,7 +203,7 @@ def moulding(M, path, profile, closed=False, kind=TRIM, ends=True, own=0):
                 if y1 - y0 > 1e-4 and max(r0, r1) - back > 1e-3:
                     q = [Q(back, y0), Q(r0, y0), Q(r1, y1), Q(back, y1)]
                     q = q[1:] if r0 - back < 1e-3 else q[:2] + q[2:3] if r1 - back < 1e-3 else q
-                    M.face(q if s > 0 else q[::-1], (d[0], 0.0, d[1]), kind)
+                    M.face(q[::-1] if s > 0 else q, (d[0], 0.0, d[1]), kind)
 
 
 def slab(M, pts, y0, y1, kind=TRIM, top=None):

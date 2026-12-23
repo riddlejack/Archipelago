@@ -18,6 +18,8 @@ export interface StoneDoc {
   slide: number[]; mean: [number, number, number];
   /** walls that were photographed, each in a picture of its own (photocopy/panels.py), all in one; `who` says which two show each point */
   walls?: WallsDoc;
+  /** how far its beds stand out, centimetres over 128, coarsely: of the stone and then of each wall (hew.ts) */
+  ledges?: { bin: string; size: [number, number][] };
 }
 
 export interface WallsDoc {

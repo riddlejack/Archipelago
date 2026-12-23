@@ -15,16 +15,17 @@ from scipy.spatial import cKDTree
 from . import surface
 
 OUT, SPLIT, BACK = .7, .4, 1.4  # metres: the face before the middle of the slope, the last high cell behind it, and how far the top reaches back
-LEAST, MOST, SHORT, GAP, PIECE = .6, 4.5, 6.0, 7.0, 30.0  # metres: the lowest wall worth standing up, the highest anybody stacks, the shortest, a gap in one, and the length of one piece of it
+LEAST, MOST, SHORT, GAP, PIECE = .6, 6.5, 8.0, 14.0, 30.0  # metres: the lowest step that is a wall, the highest, the shortest, a gap in one, and the length of one piece of it
+TALL = 2.8  # metres: higher than this nobody stacks loose stones, and the rest of the step is earth above and below
 
 
 def crests(h: np.ndarray, cell: float, strong: np.ndarray, land: np.ndarray) -> dict | None:
-    """Points along the steepest line of every step: cell row and column `at`, the way down `d`, heights of `foot` and `top`, and which are `sure`."""
+    """Points along the steepest line of every step: cell row and column `at`, the way down `d`, heights of `foot`, `top` and the point itself, `mid`, and which are `sure`."""
     s = ndimage.gaussian_filter(h, .6 / cell)
     gy, gx = np.gradient(s, cell)
     steep = np.hypot(gx, gy)
     b = ndimage.gaussian_filter(steep, 6 / cell)
-    r, c = np.nonzero(land & (steep > .5) & (steep > 1.05 * b))
+    r, c = np.nonzero(land & (steep > .4) & (steep > .9 * b))
     if not len(r):
         return None
     d = -np.column_stack([gy[r, c], gx[r, c]]) / steep[r, c][:, None]
@@ -35,17 +36,17 @@ def crests(h: np.ndarray, cell: float, strong: np.ndarray, land: np.ndarray) -> 
     off = np.clip((z - a) / np.maximum(2 * (2 * m - a - z), 1e-6), -.5, .5)  # the crest lies between cells
     r, c = r + d[:, 0] * off, c + d[:, 1] * off
     ends = []
-    for way in (1, -1):  # the step ends where the ground is little more than half as steep as at its middle
+    for way in (1, -1):  # the step ends where the ground is little more than two thirds as steep as at its middle
         y, on = look(h, 0.0), np.ones(len(r), bool)
         for t in np.arange(.5, 3.01, .5):
             q = look(h, way * t)
-            on &= np.abs(q - y) > .5 * m * .6
+            on &= np.abs(q - y) > .5 * m * .7
             y = np.where(on, q, y)
         ends.append(y)
     foot, top = ends
     near = ndimage.maximum_filter(strong, 3)[np.clip(np.round(r).astype(int), 0, h.shape[0] - 1), np.clip(np.round(c).astype(int), 0, h.shape[1] - 1)]
     keep = top - foot > .35
-    return dict(at=np.column_stack([r, c])[keep], d=d[keep], foot=foot[keep], top=top[keep], sure=near[keep])
+    return dict(at=np.column_stack([r, c])[keep], d=d[keep], foot=foot[keep], top=top[keep], mid=look(h, 0.0)[keep], sure=near[keep])
 
 
 def chains(p: dict, cell: float) -> list[np.ndarray]:
@@ -60,7 +61,7 @@ def chains(p: dict, cell: float) -> list[np.ndarray]:
     L = np.hypot(*e.T)
     ahead = np.einsum("ij,ij->i", e, along[q[:, 0]]) / L
     alike = np.einsum("ij,ij->i", d[q[:, 0]], d[q[:, 1]])
-    ok = (ahead > .75) & (alike > .7) & (np.abs(p["top"][q[:, 0]] - p["top"][q[:, 1]]) < .8)
+    ok = (ahead > .75) & (alike > .7) & (np.abs(p["mid"][q[:, 0]] - p["mid"][q[:, 1]]) < .8)
     q, cost = q[ok], (L / np.maximum(ahead, .1) ** 3 - alike)[ok]
     after, before = np.full(n, -1), np.full(n, -1)
     for a, b in q[np.argsort(cost, kind="stable")]:
@@ -78,7 +79,7 @@ def chains(p: dict, cell: float) -> list[np.ndarray]:
         if len(one) > 3:
             out.append(np.array(one))
     out = _joined(p, out, cell)
-    return [q for q in out if p["sure"][q].mean() > .3 and np.hypot(*np.diff(at[q], axis=0).T).sum() * cell >= SHORT]
+    return [q for q in out if p["sure"][q].mean() > .2 and np.hypot(*np.diff(at[q], axis=0).T).sum() * cell >= SHORT]
 
 
 def _joined(p: dict, runs: list[np.ndarray], cell: float) -> list[np.ndarray]:
@@ -93,7 +94,7 @@ def _joined(p: dict, runs: list[np.ndarray], cell: float) -> list[np.ndarray]:
         for j in near:
             e = at[first[j]] - at[last[i]]
             L = float(np.hypot(*e))
-            if i != j and L > 0 and min(e @ go[i], e @ come[j]) > .87 * L and max(abs(p[k][last[i]] - p[k][first[j]]) for k in ("foot", "top")) < 1:
+            if i != j and L > 0 and min(e @ go[i], e @ come[j]) > .87 * L and abs(p["mid"][last[i]] - p["mid"][first[j]]) < 1.5:
                 pairs.append((L, i, j))
     after, before = {}, {}
     for _, i, j in sorted(pairs):
@@ -121,7 +122,7 @@ def lay(w) -> None:
     near = w.data["near"]
     kept = [(f.geom.buffer(1.5), 1) for f in near.get("building", [])] + [(f.geom.buffer(surface.width_of(f) / 2 + .5), 1) for f in near.get("segment", []) if f.props.get("subtype") == "road"]
     free = land & (surface.rasterize(kept, g) == 0) if kept else land
-    p = crests(h, g.cell, strong & free, free)
+    p = crests(surface.combed(h, g.cell), g.cell, strong & free, free)
     if p is None:
         return
     X, Z = g.centres()
@@ -129,15 +130,18 @@ def lay(w) -> None:
     walls = []
     for one in chains(p, g.cell):
         v = np.column_stack([x0 + p["at"][one, 1] * g.cell, z0 + p["at"][one, 0] * g.cell, p["d"][one, 1], p["d"][one, 0], p["foot"][one], p["top"][one]])
-        v[:, 4:] = ndimage.median_filter(v[:, 4:], (5, 1), mode="nearest")
+        v[:, 4:] = ndimage.median_filter(v[:, 4:], (9, 1), mode="nearest")
         v = ndimage.gaussian_filter1d(v, 1.5, axis=0, mode="nearest")
         s = np.r_[0, np.cumsum(np.hypot(*np.diff(v[:, :2], axis=0).T))]
         t = np.linspace(0, s[-1], max(2, round(s[-1] / 1.5)) + 1)
         v = np.column_stack([np.interp(t, s, q) for q in v.T])
         v[:, 2:4] /= np.maximum(np.hypot(v[:, 2], v[:, 3]), 1e-6)[:, None]
         if LEAST <= np.median(v[:, 5] - v[:, 4]) <= MOST:
-            end = np.clip(np.minimum(t, s[-1] - t) / min(4.0, s[-1] / 3), 0, 1)
-            walls.append(np.column_stack([v, end * end * (3 - 2 * end)]))
+            over = np.maximum(v[:, 5] - v[:, 4] - TALL, 0) / 2
+            v[:, 4] += over
+            v[:, 5] -= over
+            end = np.sqrt(np.clip(np.minimum(t, s[-1] - t) / 3, 0, 1))  # an end has come down, and runs out within a few steps
+            walls.append(np.column_stack([v, end]))
     if not walls:
         return
     V = np.vstack(walls)
@@ -174,12 +178,13 @@ def things(w):
 
 
 def earth(w, line: np.ndarray) -> str | None:
-    """The colour of the ground behind a wall, as the satellite has it."""
-    sat, g = w.data["sats"][0], w.grids[0]
-    if sat is None:
+    """The colour of the ground behind a wall, as it is painted there."""
+    c, g = w.data["colours"][0], w.grids[0]
+    if c is None:
         return None
-    r, c = (int(np.clip(round(float(v)), 0, sat.shape[0] - 1)) for v in g.rc(*(line[len(line) // 2, :2])))
-    q = np.clip(sat[r, c], 0, 1)
+    p, k = line[len(line) // 2, :2] - 2 * line[len(line) // 2, 2:4], c.shape[0] / g.n
+    r, q = (int(np.clip(round(float(v) * k), 1, c.shape[0] - 2)) for v in g.rc(*p))
+    q = np.clip(np.median(c[r - 1:r + 2, q - 1:q + 2].reshape(-1, 3), 0), 0, 1)
     return "#" + "".join(f"{round(255 * float(v)):02x}" for v in np.where(q <= .0031308, q * 12.92, 1.055 * q ** (1 / 2.4) - .055))
 
 
@@ -192,7 +197,8 @@ def raise_wall(j, M, look, rng):
     top, foot = high + rng.uniform(-.05, .09, len(v)), v[:, 4] - .5
     top[[0, -1]] = high[[0, -1]]  # it meets the next piece
     out = (-.2 + (OUT + .2) * on)[:, None]
-    face, stone, last, back = p + d * out, p + d * (out - .35), p - d * SPLIT, p - d * BACK
+    wide = on[:, None]  # and draws back into the hill at its ends
+    face, stone, last, back = p + d * out, p + d * (out - .35 * wide), p - d * (.2 + (SPLIT - .2) * wide), p - d * (.2 + (BACK - .2) * wide)
     P = lambda q, y, i: (float(q[i, 0]), float(y[i]), float(q[i, 1]))
     u = 0.0
     # seen from below, the line runs to the left or to the right

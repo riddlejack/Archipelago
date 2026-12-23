@@ -671,6 +671,20 @@ def relight(sat: np.ndarray, k: np.ndarray, ground: np.ndarray, cell: float) -> 
     return np.clip(sat * gain[..., None], 0, 1).astype(np.float32)
 
 
+def combed(h: np.ndarray, cell: float, reach: float = 5.0, times: int = 3) -> np.ndarray:
+    """The ground with its noise averaged away along the level lines of the hill and not across them, so that a step that runs round the hill is
+    drawn as one line and not as so many pieces."""
+    wide = ndimage.gaussian_filter(h, 6 / cell)
+    gy, gx = np.gradient(wide, cell)
+    s = np.maximum(np.hypot(gx, gy), 1e-6)
+    ay, ax = (gx / s).astype(np.float32), (-gy / s).astype(np.float32)
+    r, c = np.mgrid[:h.shape[0], :h.shape[1]].astype(np.float32)
+    q, n = (h - wide).astype(np.float32), max(1, round(reach / cell / 2))
+    for _ in range(times):  # short ways, one after another, to follow a bend
+        q = sum(cv2.remap(q, c + ax * k, r + ay * k, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE) for k in range(-n, n + 1)) / (2 * n + 1)
+    return wide + q
+
+
 def terraces(h: np.ndarray, cell: float, sat: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray]:
     """The walls of a hillside cut into steps, and the whole of that hillside, where the survey is fine enough to show them: rows of short steep rises with level ground between,
     three or more one above another. A rough slope has steep places too, but not a flat one below each."""

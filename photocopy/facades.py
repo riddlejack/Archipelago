@@ -103,6 +103,8 @@ class Family:
     gallery: float = 0.0  # metres a balcony across the whole front stands out, on every floor, between columns
     dado: tuple = ()  # metres of wall painted in the trim's colour from the ground up; a building draws one
     boards: tuple = ()  # how its bare timber has weathered: 0 brown, 1 grey, over 1 new
+    row_front: bool = False  # its narrow fronts are built a row at a time, all to one plan (victorian.py)
+    steep: str = ""  # the kind of house it is after all where the laser saw a steep roof on it
     # what somebody who has seen the house says of it (houses.py)
     crown: str = ""  # the colour of the cornice, or of a bare top with no cornice, where it is not that of the trim
     pediment: str = ""  # "arch": a round gable over the middle of the cornice
@@ -126,9 +128,9 @@ GREY_ROOF = "#4a4a4c #5a5652 #3d3e42 #6b5f55"
 FAMILIES = {f.name: f for f in (
     # --- North America
     F("sf victorian", "#e9e2d2 #d8dedb #bccbd2 #e8d3b0 #b9c4b0 #f1ede4 #cdb7a3 #93a7b3 #dbb7a0 #a6b09d #d9c27e #8c98a8 #c4877a #6f8a86", skin=CLAPBOARD, trim="#f4f1e8 #f0ece0 #e9e3d3", sash="#f2efe6 #3a3230", accent="#5b231d #22303f #8a6a2c #2c3a34 #3b2a20",
-      fh=3.35, gh=3.2, bay=2.1, ww=0.86, wh=1.95, sill=0.62, surround=HOOD, reveal=0.10, cornice=(0.55, 0.75), brackets=True, pitched=.35, pitch=.75, eaves=.4, projecting=.92, stoop=.55, garage=.45, flight=.8, corners=.13, gable=.9, sides=.25, roof=GREY_ROOF, roof_skin=SLATE),
-    F("sf edwardian", "#e7dfcd #d9d3c4 #cfd6d2 #e2cda6 #c9b28e #efe9dc #b9bfb6 #d8b69a #a9b6bd", skin=CLAPBOARD, trim="#f0ece1", sash="#ece8dd", fh=3.1, gh=3.0, bay=2.3, ww=1.0, wh=1.65, sill=.75, surround=FRAME, reveal=.10, cornice=(.5, .5), brackets=True, projecting=.85, garage=.6, stoop=.3, flight=.4, corners=.12, sides=.25, escape=.12, roof=GREY_ROOF),
-    F("sf stucco", "#e9dfc8 #e3cfae #dcd6c8 #d6b99a #e8d9d0 #cfd5cd #c9d2d6 #efe6d2 #d7c08f", skin=STUCCO, sash="#e9e6dc #4a4d50", fh=2.9, gh=2.8, bay=2.6, ww=1.5, wh=1.35, sill=.85, panes=(2, 2), surround=NONE, cornice=(.18, .3), projecting=.5, garage=.85, roof="#8a8782 #a8a59e #a8623f", ),
+      fh=3.35, gh=3.2, bay=2.1, ww=1.36, wh=2.1, sill=0.76, surround=FRAME, reveal=0.10, cornice=(0.55, 0.75), brackets=True, pitched=.35, pitch=.75, eaves=.4, projecting=.92, stoop=.55, garage=.45, flight=.8, corners=.13, gable=.9, sides=.25, row_front=True, roof=GREY_ROOF, roof_skin=SLATE),
+    F("sf edwardian", "#e7dfcd #d9d3c4 #cfd6d2 #e2cda6 #c9b28e #efe9dc #b9bfb6 #d8b69a #a9b6bd", skin=CLAPBOARD, trim="#f0ece1", sash="#ece8dd", fh=3.1, gh=3.0, bay=2.3, ww=1.0, wh=1.65, sill=.75, surround=FRAME, reveal=.10, cornice=(.5, .5), brackets=True, projecting=.85, garage=.6, stoop=.3, flight=.4, corners=.12, sides=.25, escape=.12, steep="sf victorian", row_front=True, roof=GREY_ROOF),
+    F("sf stucco", "#e9dfc8 #e3cfae #dcd6c8 #d6b99a #e8d9d0 #cfd5cd #c9d2d6 #efe6d2 #d7c08f", skin=STUCCO, sash="#e9e6dc #4a4d50", fh=2.9, gh=2.8, bay=2.6, ww=1.5, wh=1.35, sill=.85, panes=(2, 2), surround=NONE, cornice=(.18, .3), projecting=.5, garage=.85, steep="sf victorian", row_front=True, roof="#8a8782 #a8a59e #a8623f", ),
     F("us house", "#e9e6dd #d7dcd8 #c4cfd2 #e5dcc9 #b8c2ae #f0ece3 #c9b9a6 #9fb0b8 #8f9a93 #7f8d98 #a88b6d", skin=CLAPBOARD, sash="#f2f0ea #2a2a2c", accent="#5b231d #22303f #2f3a2e #1f1f21", fh=2.8, gh=2.8, bay=2.8, ww=1.0, wh=1.45, sill=.8, surround=FRAME, reveal=.07, shutters=.3, cornice=(0, 0), pitched=1, pitch=.55, eaves=.45, garage=.15, chimney=.5, roof="#5a5652 #4a4a4c #6b5f55 #57534f #7b736a", roof_skin=SLATE),
     F("ranch stucco", "#e2d3b8 #d8c4a2 #e9dfcd #cbb492 #dcc9b4", sash="#ebe8df #4b4038", fh=2.8, gh=2.8, bay=3.4, ww=1.5, wh=1.2, sill=.95, panes=(2, 1), surround=NONE, cornice=(0, 0), pitched=.9, pitch=.32, kind="hipped", eaves=.5, garage=.3, roof="#a8623f #9a5a3c #7b736a #8a6a55", roof_skin=TILE),
     F("log cabin", "#6b4a30 #7a5637 #5c4030 #845f3e #4e392b", skin=DECK, trim="#4a3524 #5f4530", sash="#3c5a42 #7b2f26 #e4ddcc #3a2b20", fh=2.6, gh=2.6, bay=3.0, ww=1.05, wh=1.0, sill=.95, panes=(2, 2), surround=FRAME, reveal=.1, cornice=(0, 0), pitched=1, pitch=.65, eaves=.7, chimney=.6, roof="#5a4a3c #46423e #54604e #6b5a48", roof_skin=SEAM),

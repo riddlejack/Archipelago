@@ -134,3 +134,15 @@ def test_a_short_post_strapped_beside_a_tall_one_is_a_log_of_its_own():
     assert abs(a[1] - 330) < 20 and abs(b[1] - 519) < 12 and abs(a[0] - 241) < 5
     assert abs(found[1][0].r.mean() - 20) < 4 and np.allclose(found[1][1], .1)
     assert len(sticks._strapped([(tall, np.array([.1, .1]))], scene(False))) == 1
+
+
+def test_brown_posts_stay_brown_beside_grey_rails():
+    rng = np.random.default_rng(5)
+    brown, grey = np.array([.25, .16, .084]), np.array([.40, .33, .25])
+    log = lambda of, light: (of * light * np.exp(rng.normal(0, .1, (sticks.ROWS + 4, sticks.WIDE, 1)))).astype(np.float32)
+    strips = [log(brown, 1), log(brown, .2), log(grey, 1), log(grey, .1)]  # (one of each in the shade)
+    out = [dict(r=[r], long=600) for r in (.17, .17, .05, .05)]
+    post, shaded, rail, dim = (np.median(v, (0, 1)) for v in sticks._of_one_wood(strips, out))
+    assert post[0] / post[2] > 2.2 > 1.9 > rail[0] / rail[2]
+    assert post.mean() < .22 and rail.mean() > 1.4 * post.mean()  # neither is bleached
+    assert shaded.mean() > .5 * post.mean() and dim.mean() > .5 * rail.mean()  # nor charred
