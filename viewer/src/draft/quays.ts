@@ -128,7 +128,7 @@ export function quays(plot: Plot, draw: Quad, bridged: (x: number, z: number) =>
     const lift = w.up?.map((_, i, all) => { let q = 0, c = 0; for (let k = -2; k <= 2; k++) if (all[i + k] !== undefined) { q += all[i + k]; c++; } return q / c; }) ?? top.map(() => 0);
     const over = w.p.map(([x, z]) => bridged(x, z)), rail = top.map((y, i) => y - w.low[i] > 2.4);
     // the ground right behind it is as high as the wall, or a little lower: nowhere does it come up through the stones that lie there
-    for (let i = 0; i < m; i++) for (let t = 0.3; t < 2; t += 0.5) { const q = at(i, t, 0), o = Math.floor(q[2] + HALF) * N + Math.floor(q[0] + HALF); if (!S.wet[o] && h[o] !== undefined) h[o] = Math.max(top[i] - 0.3, Math.min(h[o], top[i] - 0.03)); }
+    for (let i = 0; i < m; i++) for (let t = 0.3; t < 2.3; t += 0.5) { const q = at(i, t, 0), o = Math.floor(q[2] + HALF) * N + Math.floor(q[0] + HALF); if (!S.wet[o] && h[o] !== undefined) h[o] = Math.max(top[i] - 0.3, Math.min(h[o], top[i] - 0.03)); }
     for (let i = 0; i + 1 < m; i++) {
       const j = i + 1, foot = (w.low[i] + w.low[j]) / 2, deep = foot - 2.6, fence = rail[i] && rail[j] && !over[i] && !over[j] ? 0.92 : 0, a = top[i] + lift[i] + fence, b = top[j] + lift[j] + fence;
       look = [-w.n[i][0], 0, -w.n[i][1]];
@@ -141,15 +141,14 @@ export function quays(plot: Plot, draw: Quad, bridged: (x: number, z: number) =>
       look = [0, 1, 0];
       quad([at(i, -0.43, a + 0.03), at(i, back, a + 0.03), at(j, back, b + 0.03), at(j, -0.43, b + 0.03)], foot, STONE, cap, 0);
       if (fence) { look = [w.n[i][0], 0, w.n[i][1]]; quad([at(i, back, a + 0.03), at(i, back, top[i] - 0.3), at(j, back, top[j] - 0.3), at(j, back, b + 0.03)], foot, stuff, face, course); look = [0, 1, 0]; }
-      // where a pavement comes near, the stones run on to it, level
-      const far = [w.to?.[i] ?? 0, w.to?.[j] ?? 0];
-      if (far[0] && far[1] && lift[i] > 0.05 && lift[j] > 0.05) {
-        const e = [i, j].map((k, q) => { const t = Math.max(back + 0.02, far[q] + 0.12), g = at(k, t, 0); return at(k, t, plot.ground(g[0], g[2]) + lift[k] - 0.012); });
+      // where there is a pavement the stones run on to it, level. (Nothing else may lie so near the edge: there the ground slopes to the bed already.)
+      if (lift[i] > 0.05 && lift[j] > 0.05) {
+        const e = [i, j].map((k) => { const t = w.to?.[k] ? w.to[k] + 0.12 : 1.7, g = at(k, t, 0); return at(k, t, Math.max(plot.ground(g[0], g[2]), top[k] - 0.25) + lift[k] - 0.012); });
         quad([at(i, back, top[i] + lift[i] + 0.03), e[0], e[1], at(j, back, top[j] + lift[j] + 0.03)], foot, STONE, cap, 0);
         continue;
       }
-      const in_ = [at(i, 1.35, 0), at(j, 1.35, 0)];
-      quad([at(i, back, top[i] + lift[i] + 0.03), at(i, 1.35, Math.min(top[i], plot.ground(in_[0][0], in_[0][2])) - 0.05), at(j, 1.35, Math.min(top[j], plot.ground(in_[1][0], in_[1][2])) - 0.05), at(j, back, top[j] + lift[j] + 0.03)], foot, CONCRETE, cap, 0);
+      const in_ = [i, j].map((k) => { const g = at(k, 2, 0); return at(k, 2, Math.min(top[k], plot.ground(g[0], g[2])) + 0.012); });
+      quad([at(i, back, top[i] + lift[i] + 0.03), in_[0], in_[1], at(j, back, top[j] + lift[j] + 0.03)], foot, CONCRETE, cap, 0);
     }
     for (const [i, k] of [[0, 1], [m - 1, m - 2]]) { const y = top[i] + lift[i] + (rail[i] && !over[i] ? 0.92 : 0); look = [w.p[i][0] - w.p[k][0], 0, w.p[i][1] - w.p[k][1]]; quad([at(i, -0.35, w.low[i] - 2.6), at(i, 0.55, w.low[i] - 2.6), at(i, 0.55, y), at(i, -0.35, y)], w.low[i], stuff, face, course); }
   }

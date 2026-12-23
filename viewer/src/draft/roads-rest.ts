@@ -26,7 +26,10 @@ export function rest(k: Kerbs, sq: { at: number[]; index: number[] }, of: Uint8A
   // where the ground is covered at all; its edge, smoothed; and how far in one is from it
   const all = new Float32Array(n * n), deep = new Float32Array(n * n);
   for (let o = 0; o < n * n; o++) all[o] = deep[o] = of[o] === PAVING || solid[o] || walk[o] || own[o] ? 1 : 0;
-  if (wet) for (let o = 0; o < n * n; o++) if (wet[Math.floor(Math.floor(o / n) / cells) * 2 * half + Math.floor((o % n) / cells)]) { all[o] = 0; deep[o] = 1; } // (out to a quay's edge it is as high as anywhere)
+  if (wet) { // out to a quay's edge it is as high as anywhere; the last step to it is the quay's own
+    const w = 2 * half, by = (i: number, j: number): boolean => { for (const [a, b] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) if (wet[Math.min(w - 1, Math.max(0, j + b)) * w + Math.min(w - 1, Math.max(0, i + a))]) return true; return false; };
+    for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) if (by(i, j)) for (let b = 0; b < cells; b++) for (let a = 0; a < cells; a++) { const o = (j * cells + b) * n + i * cells + a; all[o] = 0; deep[o] = 1; }
+  }
   blur(all, n, 1, 1); blur(deep, n, 4, 1);
   const cell = (x: number, z: number): number => { const i = Math.floor((x + half) * cells), j = Math.floor((z + half) * cells); return i < 0 || j < 0 || i >= n || j >= n ? -1 : j * n + i; };
   const smooth = (g: Float32Array, x: number, z: number): number => {

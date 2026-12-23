@@ -85,7 +85,8 @@ export function water(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wind
   const doc: WaterDoc = { bodies: [], wind, maps: [], reach: FAR, ...(sheer ? { falls: sheer } : {}) }, pos: number[] = [], idx: number[] = [], who: number[] = [], runLevel: (Float32Array | null)[] = [null, null, null], seaCells: (Uint8Array | null)[] = [null, null, null], fresh = [false, false, false];
   const still = bodies.filter((b) => !b.sea).sort((a, b) => b.area - a.area), stillLevel: Float32Array[] = [];
   for (let r = 0; r < 3; r++) {
-    const l = lands[r], n = l.n, mine = bodies.flatMap((b) => b.parts.filter((q) => q.ring === r || (q.ring === r + 1 && r < 2) || (q.ring < r && r === 1 && b.area > 600)).map((q) => ({ b, p: q.p })));
+    // (near by only the near map counts: the coarser one has the same banks a metre or two out, and streets sank along canals)
+    const l = lands[r], n = l.n, mine = bodies.flatMap((b) => b.parts.filter((q) => q.ring === r || (q.ring === 2 && r === 1) || (q.ring < r && r === 1 && b.area > 600)).map((q) => ({ b, p: q.p })));
     if (!mine.length) continue;
     const of = new Uint16Array(n * n), num = new Map<Body, number>();
     for (const { b, p } of mine.sort((a, c) => c.b.area - a.b.area)) {
