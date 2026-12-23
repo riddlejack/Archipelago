@@ -64,26 +64,29 @@ function living(buildings: Shape[]): Living {
   return near > 0.2 && wide > 0.05 ? 'city' : near > 0.03 && wide > 0.045 ? 'suburb' : wide > 0.16 ? 'city' : 'country';
 }
 /** What is said of the land and not of the people, in a kit's papers. */
-/** A few steps on, where a trunk stood right before one's eyes. */
+/** A few steps on or back, where a trunk or low leaves were right before one's eyes; and last of all from where they still are. */
 function past(views: NonNullable<WorldDoc['views']>, trunks: number[][], plot: Plot): NonNullable<WorldDoc['views']> {
-  return views.map((v) => {
+  const held = views.map((v) => {
     const a = (v.yaw * Math.PI) / 180, ux = Math.sin(a), uz = -Math.cos(a);
     // how much of the picture trunks take, and low crowns one stands in
     const shut = (s: number): number => trunks.reduce((sum, [x, z, w, r, h]) => {
       const dx = x - v.x - ux * s, dz = z - v.z - uz * s, f = dx * ux + dz * uz, d = Math.hypot(dx, dz);
-      return d > 14 ? sum : sum + (f > 0.2 && Math.abs(dx * uz - dz * ux) < 0.75 * f + w ? Math.max(0, (2 * w + 0.12) / f - 0.05) : 0) + (d < r && h < 5 ? 1 : 0) + (d < 0.7 ? 1 : 0);
+      return d > 14 ? sum : sum + (f > 0.2 && Math.abs(dx * uz - dz * ux) < 0.75 * f + w ? Math.max(0, (2 * w + 0.12) / f - 0.05) : 0) + (Math.hypot(dx - ux * 1.5, dz - uz * 1.5) < r + 1 ? Math.max(0, Math.min(1, (13 - h) / 5)) : 0) + (d < 0.7 ? 1 : 0);
     }, 0);
     let best = 0, least = shut(0);
-    for (let s = 1; s <= 12 && least > 0.03; s += 0.5) { const q = shut(s) + s * 0.004; if (q < least - 0.02) { least = q; best = s; } }
-    if (!best) return v;
+    for (let i = 2; i <= 36 && least > 0.03; i++) { const s = (i % 2 ? -0.25 : 0.5) * i, q = shut(s) + Math.abs(s) * 0.004; if (q < least - 0.02) { least = q; best = s; } }
+    if (!best) return { v, least };
     const x = v.x + ux * best, z = v.z + uz * best;
-    return { ...v, x: +x.toFixed(2), z: +z.toFixed(2), y: +(plot.ground(x, z) + 1.62).toFixed(2) };
+    return { v: { ...v, x: +x.toFixed(2), z: +z.toFixed(2), y: +(plot.ground(x, z) + 1.62).toFixed(2) }, least };
   });
+  return [...held.filter((q) => q.least < 0.6), ...held.filter((q) => q.least >= 0.6)].map((q) => q.v);
 }
 /** What grows there; on the bare ground of a city people walk, and little comes up. */
 function trodden(kit: Kit): NonNullable<Kit['doc']['plants']> {
   const p = kit.doc.plants!;
-  return kit.kind === 'city' ? { ...p, sward: p.sward.map((r, k) => (k === 0 || k === 7 ? [r[0], r[1] * 0.2, ...r.slice(2)] : r)) } : p;
+  // nor does what is wild outside: no cactus stands between a street and its shops
+  const tame = <T extends { per: Record<string, number> }>(l: T[], lawn: number): T[] => l.map((s) => ({ ...s, per: Object.fromEntries(Object.entries(s.per).filter(([c]) => c !== '0' && c !== '7').map(([c, v]) => [c, c === '1' ? v * lawn : v])) }));
+  return kit.kind === 'city' ? { ...p, bushes: tame(p.bushes, 0.25), flowers: tame(p.flowers, 0.6), sward: p.sward.map((r, k) => (k === 0 || k === 7 ? [r[0], r[1] * 0.2, ...r.slice(2)] : r)) } : p;
 }
 const OF_LAND = ['plants', 'floor', 'life', 'flora', 'materials'] as const, LAND = new Set(['species', 'plants', 'animals', 'wild', 'grass', 'undergrowth', 'ground materials']);
 /** Where the wires have long gone under the streets of a town, however many still hang in its villages. */

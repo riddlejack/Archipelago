@@ -303,7 +303,7 @@ function chooser(plot: Plot) {
   };
 }
 /** Walls that are painted or rendered, and so may have any colour. */
-const PAINTED = new Set([17, 18, 23]);
+const PAINTED = new Set([17, 18, 23]), BRICK = 16, RENDER = 18;
 /** What walls were seen to be painted hereabouts. Where a town keeps to one colour, as Santorini does to white, it is left at that. */
 function paints(kit: Kit): { weight: number; pick: (u: number) => number[] | null } {
   const own = kit.houses.filter((k) => PAINTED.has(k.facts[3]) && k.use !== 'tower').map((k) => [0, 1, 2].map((q) => Math.sqrt(k.facts[q]))), h = kit.hues;
@@ -448,6 +448,8 @@ export async function houses(plot: Plot): Promise<Part> {
     if (k.use === 'tower' && f[3] === (GLAZED.test(k.family) ? 23 : f[3]) && roll(l.seed, 23) < 0.7) { const pot = GLAZED.test(k.family) ? PANES : STONES, c1 = pot[Math.floor(roll(l.seed, 24) * pot.length)]; for (const q of [0, 1, 2]) f[q] = c1[q]; }
     if (PAINTED.has(f[3]) && k.use !== 'tower' && k.use !== 'church' && k.use !== 'mosque' && roll(l.seed, 25) < paint.weight) { const c1 = paint.pick(roll(l.seed, 26)); if (c1) for (const q of [0, 1, 2]) f[q] = c1[q]; }
     const painted = colour(l.s.props.facade_color ?? (l.part ? hues.get(l.group) : undefined)), roofed = colour(l.s.props.roof_color);
+    // (no clay is fired blue or white: that wall was painted, and brick by brick no paint differs)
+    if (painted && f[3] === BRICK && !(painted[0] > painted[1] && painted[1] > painted[2] && painted[2] < painted[0] * 0.62)) f[3] = RENDER;
     for (const q of [0, 1, 2]) f[q] = painted ? painted[q] : Math.min(0.85, f[q] * tone * (1 + warm * (1 - q)));
     if (infill) for (const q of [0, 1, 2]) f[44 + q] = f[q];
     const old = 0.86 + 0.28 * roll(l.seed, 15), mean = roofed ? (roofed[0] + roofed[1] + roofed[2]) / 3 : 0;

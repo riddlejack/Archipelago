@@ -193,10 +193,36 @@ function views(plot: Plot, on: Road[], houses: Houses, wet: (x: number, z: numbe
       all.push({ x, z, yaw: (Math.atan2(u[0], -u[1]) * D + 360) % 360, score, name: r.name ? `Along ${r.name}` : 'Along the road', pitch: Math.max(-12, Math.min(14, slope * 0.7 + 3.2)) });
     }
   }
+  // beside a quay, along the water and a little out over it: what a town on a canal, a river or a harbour is known by
+  const named = (plot.map.water ?? []).flatMap((q) => { const n = told<{ primary?: string }>(q.props, 'names')?.primary; return n ? q.p.map((p) => ({ n, p })) : []; }), called = (x: number, z: number): string => {
+    let best = 40, name = '';
+    for (const { n, p } of named) for (let i = 0; i + 3 < p.length; i += 2) { const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], t = Math.max(0, Math.min(1, ((x - p[i]) * dx + (z - p[i + 1]) * dz) / (dx * dx + dz * dz || 1))), d = Math.hypot(p[i] + dx * t - x, p[i + 1] + dz * t - z); if (d < best) { best = d; name = n; } }
+    return name;
+  };
+  // (the quay's own edge stops who walks, not who looks)
+  const seen = (x: number, z: number, u: number, v: number): number => { let k = 3; while (k < 200 && !inside(x + u * k, z + v * k)) k += 3; return k; };
+  for (const w of plot.shore?.walls ?? []) for (let i = 2, last = -99, run = 0; i + 2 < w.p.length; i++) {
+    run += Math.hypot(w.p[i][0] - w.p[i - 1][0], w.p[i][1] - w.p[i - 1][1]);
+    const out = w.n[i].map((v) => -v), x = w.p[i][0] - out[0] * 1.7, z = w.p[i][1] - out[1] * 1.7, d = Math.hypot(x, z);
+    if (d > 260 || run - last < 12 || inside(x, z) || wet(x, z) || driven(x, z, true) || houses.wall(x, z, 1.1) < 1) continue;
+    last = run;
+    for (const way of [1, -1]) for (const lean of [0.13, 0.32]) { // (down a canal, or out over a harbour)
+      const c = Math.cos(lean), e = Math.sin(lean), u = [-out[1] * way * c + out[0] * e, out[0] * way * c + out[1] * e];
+      // how much of what lies before one is water, to the left and right of the way one looks, and what stands behind it
+      let sea = 0, lined = 0;
+      for (const a of [-0.2, 0, 0.2]) { const v = [u[0] * Math.cos(a) - u[1] * Math.sin(a), u[1] * Math.cos(a) + u[0] * Math.sin(a)]; for (let k = 1; k <= 10; k++) sea += wet(x + v[0] * k * 7, z + v[1] * k * 7) ? 1 / 30 : 0; const h = seen(x, z, v[0], v[1]); lined += h > 25 && h < 200 ? 1 / 3 : 0; }
+      const far = seen(x, z, u[0], u[1]);
+      if (sea < 0.4 || far < 30) continue;
+      all.push({ x, z, yaw: (Math.atan2(u[0], -u[1]) * D + 360) % 360, score: 2 + 1.6 * Math.min(1, sea / 0.7) + 0.5 * Math.min(1, far / 90) + 0.5 * lined - d / 150 + 0.25 * dice(plot.seed, Math.round(x), Math.round(z)), name: '', pitch: 1 });
+    }
+  }
+  for (const v of all) if (!v.name) { const n = called(v.x, v.z); v.name = n ? `Beside ${n}` : 'Beside the water'; }
   all.sort((a, b) => b.score - a.score);
-  const got: Spot[] = [];
+  const got: Spot[] = [], shore = all.find((v) => v.name.startsWith('Beside '));
   for (const v of all) { if (got.length >= 4) break; if (got.every((g) => Math.hypot(g.x - v.x, g.z - v.z) > 45 && g.name !== v.name)) got.push(v); }
   for (const v of all) { if (got.length >= 3) break; if (got.every((g) => Math.hypot(g.x - v.x, g.z - v.z) > 45)) got.push(v); }
+  // (whoever comes to a town on the water is shown it)
+  if (shore && got.length > 1 && !got.some((v) => v.name.startsWith('Beside '))) got.splice(1, got.length > 3 ? 1 : 0, shore);
   // in the open: where the land rises or falls the most, off water and out of houses
   for (const [x0, z0] of [[0, 0], [60, 20], [-50, 70], [20, -90], [-110, -30], [150, 120]]) {
     if (got.length >= 3) break;

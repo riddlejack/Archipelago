@@ -21,6 +21,8 @@ const USE: Record<string, number> = {
 const LAID: Record<string, number> = { sett: COBBLE, cobblestone: COBBLE, unhewn_cobblestone: COBBLE, pebblestone: COBBLE, paving_stones: PAVING, bricks: PAVING, brick: PAVING, stone: PAVING, tiles: PAVING, asphalt: ASPHALT, concrete: ASPHALT, gravel: GRAVEL, fine_gravel: GRAVEL, compacted: GRAVEL, ground: SOIL, dirt: SOIL, earth: SOIL, unpaved: SOIL, grass: GRASS, wood: DECK, sand: SAND };
 /** where much of a town's ground is bare earth */
 /** where towns are floored with earth */
+/** and where most of the town's ground is */
+const SANDY = /^(A[FO]|B[DFIJW]|C[DFGIM]|DJ|E[RT]|G[AHMNQW]|HT|IN|K[EHM]|L[ARS]|M[GLMRWZ]|N[AEGIP]|P[GK]|RW|S[DLNOSTZ]|T[DGLZ]|UG|YE|Z[MW])$/;
 export const EARTHEN = /^(A[FO]|B[DFIJTWO]|C[DFGIMUV]|D[JZ]|E[GRTH]|G[AHMNQW]|HT|HN|I[DNQR]|JM|K[EHMG]|L[AKRSY]|M[AGLMNRWZ]|N[AEGIP]|P[EGHKY]|RW|S[DLNOSTYZV]|T[DGJLMNZ]|U[GZ]|V[EN]|YE|Z[AMW])$/;
 const OPEN = new Set(['pedestrian', 'plaza', 'marketplace', 'parking', 'playground', 'jetty', 'quay']);
 const SMALL_STONES = new Set('IT VA SM CZ SK PL AT DE HU LU BE DK SE LV LT EE PT'.split(' '));
@@ -55,7 +57,7 @@ export function ground(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wet
   let built = 0;
   for (const v of roof) built += v;
   // where even the country is hardly green, bare earth lies wherever nobody waters it
-  const city = plot.living === 'city', dry = !!sats[1] && usual(sats[1]) < 0.16;
+  const city = plot.living === 'city', sandy = city && SANDY.test(plot.kit.cc), dry = !!sats[1] && usual(sats[1]) < 0.16;
   // (a terrace or a yard lies against its house: a paved patch out on a lawn is nobody's)
   const from = city ? null : distance((o) => roof[o] > 0, 1024, 1, 5);
 
@@ -67,10 +69,10 @@ export function ground(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wet
     if (r < 2) for (let j = 0, o = 0; j < n; j++) for (let i = 0; i < n; i++, o++) {
       if (k[o] !== PAVING) continue;
       const x = (i + 0.5) * cell - l.half, z = (j + 0.5) * cell - l.half, t = Math.max(Math.abs(x), Math.abs(z)) < H - 1 ? at(thick, 1024, H, x, z) : 0.3, g = s ? green(s, x, z) : 0.35, wob = lumps(x - ex, z - ez, 9) * 0.6 + lumps(x - ex, z - ez, city ? 5 : 2.7, 2) * 0.4;
-      if (t > (city && earthen ? 0.62 : 0.42 - (g > 0.55 ? 0 : 0.06))) continue;
+      if (t > (sandy ? 0.62 : 0.42 - (g > 0.55 ? 0 : 0.06))) continue;
       // among walls people pave the ground; round houses that stand by themselves it is a garden's
       const leafy = city ? g * 1.15 + (0.25 - t) * 0.7 + (wob - 0.5) * 0.25 - (dry ? 0.1 : 0) : g * 1.15 + (0.3 - t) * 1.1 + (wob - 0.5) * 0.5 - (dry ? 0.12 : 0);
-      k[o] = leafy > (city ? 0.58 : dry ? 0.42 : 0.24) ? GRASS : (leafy > (city ? 0.45 : 0.27) || t < 0.1 || (!city && t < 0.3)) && !(city && !earthen) ? SOIL : city && earthen && wob > 0.2 + t * 0.45 ? SOIL : PAVING;
+      k[o] = leafy > (city ? 0.58 : dry ? 0.42 : 0.24) ? GRASS : (leafy > (city ? 0.45 : 0.27) || t < 0.1 || (!city && t < 0.3)) && !(city && !earthen) ? SOIL : (sandy ? wob > 0.2 + t * 0.45 : city && earthen && t < 0.3 && wob > 0.5) ? SOIL : PAVING;
       if (k[o] === PAVING && from && r === 0 && from[(o >> 12) * 1024 + ((o & 2047) >> 1)] > 3) k[o] = dry ? SOIL : GRASS;
     }
     // ---- what the map says, the widest first

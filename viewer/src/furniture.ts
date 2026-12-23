@@ -225,13 +225,14 @@ export class Furniture {
 
   /** Scooters and motorcycles, where the country has them. */
   private twoWheelers(rows: Rows, slots: Slot[], bikes: Set<number>): void {
-    const put = (kind: 'scooter' | 'motorcycle', x: number, z: number, yaw: number, tint: number): void => {
+    const put = (kind: 'scooter' | 'motorcycle' | 'bicycle', x: number, z: number, yaw: number, tint: number): void => {
       if (this.before(x, z)) return;
-      this.stock(kind, kind === 'scooter' ? scooter : motorcycle).add(x, this.ground.height(x, z), z, yaw, { tint });
+      this.stock(kind, kind === 'scooter' ? scooter : kind === 'bicycle' ? P.bicycle : motorcycle).add(x, this.ground.height(x, z), z, yaw, { tint });
       this.count.bikes++;
     };
     rows.bays(slots, bikes, put);
     rows.strips(put, (x, z, r, on) => this.clear(x, z, 0.35) && (on || this.open(x, z, r)), (r) => this.span(r, 3));
+    rows.bicycles(this.cc, put, (x, z, r) => this.clear(x, z, 0.3) && this.open(x, z, r), (r) => this.span(r, 3));
   }
 
   /** Hoops, and whichever bicycles are locked to them. */
