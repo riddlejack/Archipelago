@@ -16,6 +16,8 @@ import type { Sky } from './sky';
 import { Squares } from './squares';
 import { iceMaterial } from './water-ice';
 import { Mirror } from './mirror';
+import { oneCopy } from './screen-copy';
+import type { Horizon } from './horizon';
 import { FarShore, RIPPLE_HEIGHT, laceTile, rippleTile } from './water-waves';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -25,6 +27,8 @@ type N = any;
 const FALL = (1 - 0.13) / (2 * 6371008.8);
 /** One over the usual height of the ripple tile, so that 1 is a common crest. */
 const CREST = 1 / RIPPLE_HEIGHT;
+/** ?copies=all: the picture is copied for each that reads it, and all the water there is counts as one thing to see. For comparing. */
+const APART = new URLSearchParams(location.search).get('copies') === 'all', TAKEN = new URLSearchParams(location.search).has('take');
 const MW = 512, MH = 160, SWELLS = 6, G = 9.81;
 
 export interface WaterDoc {
@@ -58,7 +62,7 @@ export class Water {
   /** which water is the sea's, ring by ring: 1 for all, 0 for none, or null where `own` tells */
   private readonly owns: (number | null)[] = [];
   private own: Squares | null = null;
-  private readonly meshes: { mesh: THREE.Mesh; full: THREE.Material; plain: THREE.Material; kind: Kind }[] = [];
+  private readonly meshes: { mesh: THREE.Mesh; full: THREE.Material; plain: THREE.Material; kind: Kind; box?: THREE.Box3; hidden?: boolean }[] = [];
   private seaMesh: THREE.Mesh | null = null;
   private falls: Falls | null = null;
   private current: Current | null = null;
@@ -156,6 +160,7 @@ export class Water {
     this.reversed.value = renderer.reversedDepthBuffer ? 1 : 0;
     // the copy must be of the frame's own kind of depth
     this.depth = viewportDepthTexture(screenUV, null, new THREE.DepthTexture(1, 1, renderer.reversedDepthBuffer ? THREE.FloatType : THREE.UnsignedIntType));
+    if (!APART) oneCopy(renderer, this.frame, this.depth);
   }
 
   static async load(src: Source, doc: WorldDoc, sky: Sky, renderer: THREE.WebGPURenderer): Promise<Water> {
@@ -196,7 +201,7 @@ export class Water {
         if (!idx.count) continue;
         const part = ice ? g.clone() : g;
         part.setIndex(idx);
-        w.add(part, { sea: false, back: A.xyz, takes: B.xyz, fetch: A.w, runs: B.w, ice: ice ? A.w : undefined });
+        w.lay(part, { sea: false, back: A.xyz, takes: B.xyz, fetch: A.w, runs: B.w, ice: ice ? A.w : undefined });
       }
     }
     if (d.sea) {
@@ -210,6 +215,37 @@ export class Water {
     // the far land's image can come after the world has opened
     void Promise.all(doc.rings.slice(1, 3).map(async (r) => ({ r, h: await src.heights(r.height), c: await src.bitmap(r.colour) }))).then((q) => { for (const { r, h, c } of q) w.far.add(h, c, r); }).catch(() => undefined);
     return w;
+  }
+
+  /** In parts, each some quarter as wide as it is far: with none of them in view, the picture need not be copied for any. */
+  private lay(g: THREE.BufferGeometry, k: Kind): void {
+    if (APART || TAKEN) { this.add(g, k); return; }
+    const P = g.getAttribute('position').array as Float32Array, I = g.index!.array as Uint32Array, parts = new Map<string, number[]>();
+    for (let t = 0; t < I.length; t += 3) {
+      const [a, b, c] = [I[t] * 3, I[t + 1] * 3, I[t + 2] * 3], x = (P[a] + P[b] + P[c]) / 3, z = (P[a + 2] + P[b + 2] + P[c + 2]) / 3, l = Math.max(0, Math.floor(Math.log2(Math.hypot(x, z) / 250))), wide = 125 * 2 ** l;
+      const key = `${l},${Math.floor(x / wide)},${Math.floor(z / wide)}`, q = parts.get(key);
+      if (q) q.push(I[t], I[t + 1], I[t + 2]); else parts.set(key, [I[t], I[t + 1], I[t + 2]]);
+    }
+    let one: THREE.Mesh | null = null;
+    for (const idx of parts.values()) {
+      const q = new THREE.BufferGeometry(), box = new THREE.Box3(), v = new THREE.Vector3();
+      for (const [n, a] of Object.entries(g.attributes)) q.setAttribute(n, a);
+      q.setIndex(new THREE.BufferAttribute(new Uint32Array(idx), 1));
+      for (const i of idx) box.expandByPoint(v.fromArray(P, i * 3));
+      q.boundingBox = box.expandByScalar(2);
+      q.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+      if (!one) { one = this.add(q, k); this.meshes[this.meshes.length - 1].box = box; continue; }
+      const mesh = new THREE.Mesh(q, one.material);
+      mesh.renderOrder = one.renderOrder;
+      mesh.receiveShadow = one.receiveShadow;
+      this.meshes.push({ ...this.meshes[this.meshes.length - 1], mesh, box });
+      this.group.add(mesh);
+    }
+  }
+
+  /** Leave out the parts that the land hides. */
+  behind(land: Horizon): void {
+    for (const m of this.meshes) if (m.box) m.hidden = land.hides(m.box.min.x, m.box.min.z, m.box.max.x, m.box.max.z, m.box.max.y);
   }
 
   private add(g: THREE.BufferGeometry, k: Kind): THREE.Mesh {
@@ -696,7 +732,7 @@ out.assign(vec3(e.at, 1));
   update(camera: THREE.PerspectiveCamera, plain = false): void {
     if (this.falls) { this.falls.group.visible = !plain; this.falls.update(this.hold ?? performance.now() / 1000); this.falls.phase.value = this.phase.value; }
     if (!this.meshes.length) return;
-    for (const m of this.meshes) m.mesh.material = plain ? m.plain : m.full;
+    for (const m of this.meshes) { m.mesh.material = plain ? m.plain : m.full; m.mesh.visible = plain || !m.hidden; }
     if (this.seaMesh) this.centre.value.set(camera.position.x, camera.position.z);
     if (plain) return;
     const t = this.hold ?? performance.now() / 1000, now = performance.now() / 1000;

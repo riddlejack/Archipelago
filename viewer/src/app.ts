@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { castPlainly } from './casters';
+import { castPlainly, dropColours } from './casters';
 import { pass, renderOutput, screenUV, time, uniform, vec4 } from './nodes';
 import { film } from './tone';
 import { noiseTexture } from './noise';
@@ -101,6 +101,7 @@ export class App {
     await this.renderer.init();
     buildBlocksOnce();
     castPlainly(this.renderer);
+    dropColours(this.renderer);
     const kept = () => (this.sky.sun as { kept?: KeptSunShadow }).kept;
     this.shaders = new SideBySide(this.renderer, this.scene, () => { kept()?.forget(); this.hollow?.forget(); this.temporal?.reset(); }, () => { kept()?.stale(); this.hollow?.again(); });
     this.renderer.setClearColor(0x000000, 1);
@@ -400,7 +401,7 @@ export class App {
   /** Tell the cliffs what the land hides, and the sun's far shadow map when it has to be drawn again (kept-shadow.ts). */
   private behind(): void {
     const { terrain, trees, plants, seen } = this, kept = (this.sky.sun as { kept?: KeptSunShadow }).kept;
-    if (seen.land !== terrain.looks) this.cliffs.behind(terrain.horizon);
+    if (seen.land !== terrain.looks) { this.cliffs.behind(terrain.horizon); this.water.behind(terrain.horizon); }
     seen.land = terrain.looks;
     if (!kept) return;
     kept.hollow = this.hollow;
