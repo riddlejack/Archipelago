@@ -299,7 +299,7 @@ def make(a):
         sys.exit(f"{a.photo or 'This'} does not say where it was taken. Find out (ask, or work it out from what it shows) and pass --at LAT,LON")
     look = a.bearing if a.bearing is not None else (s.bearing if s else None)
     t = a.when or (datetime.fromisoformat(s.utc) if s and s.utc else None)
-    w = build.gather(*at, _local(*at, t), look, use_lidar=not a.no_lidar)
+    w = build.gather(*at, _local(*at, t), look, use_lidar=not a.no_lidar, own=a.ground)
     build.build(w)
     name = a.title or w.place.get("locality") or w.place.get("county") or w.place.get("region") or "World"
     a.out = a.out or Path("worlds") / _slug(a.name or (Path(a.photo).stem if a.photo else name))
@@ -428,6 +428,7 @@ def main(argv=None):
     q.add_argument("--out", type=Path)
     q.add_argument("--name")
     q.add_argument("--no-lidar", action="store_true")
+    q.add_argument("--ground", type=Path, action="append", metavar="FILE.tif", help="a survey of the bare ground you have yourself, as a GeoTIFF; it goes before every other (repeat for more tiles)")
     q.add_argument("--coarse", action="store_true", help="round the world's latitude and longitude to about a kilometre")
     camera_options(q)
     q.set_defaults(fn=make)
