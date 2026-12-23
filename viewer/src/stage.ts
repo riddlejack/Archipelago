@@ -41,11 +41,19 @@ interface Next { frame: HTMLIFrameElement; at: string; app: Promise<App | null>;
 export class Stage {
   /** Asked for the world around a spot where there is no finished one: its address, or its files by name as in a single-file export, each an address. */
   draft: ((lat: number, lon: number) => Promise<string | Files | null>) | null = null;
+  /** The page that shows a world in a frame; this very page where nothing else is said. */
+  page: string | null = null;
+  /** Asked for the address that opens a world as it stands, for links; the page's own where nothing else is said. */
+  address: ((a: App) => string) | null = null;
+  /** Told that one has gone over into another world. */
+  onOver: ((a: App, at: string) => void) | null = null;
+  /** why a frame did not open */
+  trouble = '';
   /** files for the frame that is being opened, taken by load.ts in there */
   giving: Files | null = null;
   next: Next | null = null;
   /** the frame that is seen, once it is not the page itself */
-  private shown: HTMLIFrameElement | null = null;
+  shown: HTMLIFrameElement | null = null;
   private worlds: Promise<{ path: string; at: { lat: number; lon: number }; ring: Ring | null }[]> | null = null;
   private readonly bad = new Set<string>();
   private wait: ((a: App) => void) | null = null;
@@ -86,20 +94,7 @@ export class Stage {
       const w = await this.find(lat, lon, here), at = typeof w === 'string' ? w : w ? `${lat.toFixed(4)},${lon.toFixed(4)}` : '';
       if (!w || (this.next && same(this.next.at, at))) return;
       this.drop();
-      const doc = this.root.document, frame = doc.createElement('iframe'), u = new URL(this.root.location.href);
-      u.hash = '';
-      for (const k of ['photo', 'ride', 'sound', 'day', 'rain']) u.searchParams.delete(k);
-      u.searchParams.set('world', typeof w === 'string' ? w : './');
-      u.searchParams.set('joined', '');
-      this.giving = typeof w === 'string' ? null : w;
-      frame.allow = 'autoplay; fullscreen; clipboard-write; gamepad';
-      frame.title = 'The next place';
-      frame.tabIndex = -1;
-      frame.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0;opacity:0;pointer-events:none;z-index:20;transition:opacity .28s linear';
-      const next: Next = { frame, at, ready: null, app: new Promise((done) => { this.wait = done; setTimeout(() => done(null as never), 240000); }) };
-      this.next = next;
-      frame.src = u.href;
-      doc.body.append(frame);
+      const next = this.next = this.frame(w, at);
       const app = await next.app;
       if (this.next !== next) return;
       if (!app?.show) { this.bad.add(at); this.drop(); return; }
@@ -113,9 +108,43 @@ export class Stage {
       this.asking = false;
     }
   }
+  private frame(w: string | Files, at: string): Next {
+    const doc = this.root.document, frame = doc.createElement('iframe'), here = new URL(this.root.location.href), u = new URL(this.page ?? here.href, here);
+    u.search = here.search;
+    u.hash = '';
+    for (const k of ['photo', 'ride', 'sound', 'day', 'rain']) u.searchParams.delete(k);
+    u.searchParams.set('world', typeof w === 'string' ? w : './');
+    u.searchParams.set('joined', '');
+    this.giving = typeof w === 'string' ? null : w;
+    this.trouble = '';
+    frame.allow = 'autoplay; fullscreen; clipboard-write; gamepad';
+    frame.title = 'The next place';
+    frame.tabIndex = -1;
+    frame.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0;opacity:0;pointer-events:none;z-index:20;transition:opacity .28s linear';
+    const next: Next = { frame, at, ready: null, app: new Promise((done) => { this.wait = done; setTimeout(() => done(null as never), 240000); }) };
+    frame.src = u.href;
+    doc.body.append(frame);
+    return next;
+  }
+  /** The first world of a page that shows all of them in frames (site/). It is up to that page to show it. */
+  first(w: string | Files, at: string): { frame: HTMLIFrameElement; app: Promise<App | null> } {
+    this.close();
+    const n = this.frame(w, at);
+    this.shown = n.frame;
+    return n;
+  }
+  /** Let go of every world. */
+  close(): void {
+    this.drop();
+    const f = this.shown;
+    this.shown = null;
+    if (!f) return;
+    try { (f.contentWindow as unknown as { photocopy?: App } | null)?.photocopy?.quit(); } catch { /* it had not come so far */ }
+    f.remove();
+  }
   /** Said by a world in a frame once it is open. */
   arrived(a: App): void { this.wait?.(a); this.wait = null; }
-  failed(): void { this.wait?.(null as never); this.wait = null; }
+  failed(why = ''): void { this.trouble = why; this.wait?.(null as never); this.wait = null; }
 
   private drop(): void { this.next?.frame.remove(); this.next = null; }
 
@@ -135,7 +164,8 @@ export class Stage {
     // a link to the page is one to where one is now
     const u = new URL(this.root.location.href);
     u.hash = '';
-    if (!/^-?\d/.test(n.at)) { u.searchParams.set('world', n.at); this.root.history.replaceState(null, '', u); }
+    if (this.onOver) this.onOver(app, n.at);
+    else if (!/^-?\d/.test(n.at)) { u.searchParams.set('world', n.at); this.root.history.replaceState(null, '', u); }
     setTimeout(() => {
       from.quit();
       if (was) was.remove();

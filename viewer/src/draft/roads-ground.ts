@@ -1,0 +1,108 @@
+// THE GROUND UNDER THE STREETS: laid level across them (paving.py, _grade), and what each half metre of it is made of (surface.py, _roads).
+import { fill, type Field } from './roads-field';
+import { CARRIAGE, LOOSE, Line, type Road, type Way } from './roads-net';
+import type { Land, Plot } from './plot';
+
+const ASPHALT = 3, PAVING = 4, GRAVEL = 7, SOIL = 0, COBBLE = 12;
+
+/** Streets climb along their length and hardly at all across it, whatever a survey makes of the foot of the walls. */
+export function level(ways: Way[], land: Land, ground: Plot['ground']): void {
+  const { n, cell, half, h } = land, sum = new Float32Array(n * n), all = new Float32Array(n * n), near = new Float32Array(n * n), soft = 2.5;
+  for (const q of ways) {
+    const L = q.line.length, m = Math.max(3, Math.round(L / 2) + 1), reach = q.half + (q.kerbed ? 3.2 : 1.6), wide = q.town ? 2.5 : 5, y: number[] = [], p: [number, number][] = [], r: [number, number][] = [];
+    for (let i = 0; i < m; i++) {
+      const s = (L * i) / (m - 1), v = [-1, 0, 1].map((t) => ground(...q.line.at(s, t))).sort((a, b) => a - b), w = q.line.way(s, 0.75);
+      p.push(q.line.at(s)); y.push(v[1]); r.push([-w[1], w[0]]);
+    }
+    // smoothed along it; its ends stay where the next street begins
+    const k = Math.min(m - 1, Math.ceil(wide * 2.6)), at = (i: number) => (i < 0 ? 2 * y[0] - y[-i] : i >= m ? 2 * y[m - 1] - y[2 * (m - 1) - i] : y[i]), up = y.map((_, i) => { let a = 0, b = 0; for (let d = -k; d <= k; d++) { const g = Math.exp((-d * d) / (1.125 * wide * wide)); a += at(i + d) * g; b += g; } return a / b; });
+    for (let i = 0; i + 1 < m; i++) {
+      const [ax, az] = p[i], dx = p[i + 1][0] - ax, dz = p[i + 1][1] - az, l2 = dx * dx + dz * dz, far = reach + soft;
+      if (l2 < 1e-6) continue;
+      const i0 = Math.max(0, Math.ceil((Math.min(ax, ax + dx) - far + half) / cell - 0.5)), i1 = Math.min(n - 1, Math.floor((Math.max(ax, ax + dx) + far + half) / cell - 0.5)), j0 = Math.max(0, Math.ceil((Math.min(az, az + dz) - far + half) / cell - 0.5)), j1 = Math.min(n - 1, Math.floor((Math.max(az, az + dz) + far + half) / cell - 0.5));
+      for (let j = j0; j <= j1; j++) for (let c = i0; c <= i1; c++) {
+        const x = (c + 0.5) * cell - half - ax, z = (j + 0.5) * cell - half - az, f = (x * dx + z * dz) / l2, g = f < 0 ? 0 : f > 1 ? 1 : f, ox = x - dx * g, oz = z - dz * g, d2 = ox * ox + oz * oz;
+        if (d2 >= far * far) continue;
+        const d = Math.sqrt(d2), e = Math.max(d, 0.5), t = Math.min(1, (far - d) / soft), w = t / (e * e * e) / (1 + 4 * Math.abs(f - g)), o = j * n + c;
+        sum[o] += (up[i] * (1 - g) + up[i + 1] * g) * w; all[o] += w; if (t > near[o]) near[o] = t;
+      }
+    }
+  }
+  for (let o = 0; o < n * n; o++) if (all[o] > 0) {
+    const more = sum[o] / all[o] - h[o], keep = Math.min(0.15, Math.max(-0.15, more * 0.15)), t = near[o], same = Math.min(1, Math.max(0, (4 - Math.abs(more)) / 2));
+    h[o] += Math.min(1.6, Math.max(-1.6, more - keep)) * t * t * (3 - 2 * t) * same;
+  }
+}
+
+/** What a road is made of, where the map says or by what such roads are. */
+export function madeOf(r: Road): number {
+  const said = [...r.said], loose = said.find((v) => LOOSE.has(v)), stone = said.find((v) => /sett|cobble|pebble/.test(v)), hard = said.some((v) => v === 'paved' || v === 'asphalt' || v === 'concrete');
+  const told = stone ? COBBLE : said.some((v) => /paving|plates|brick|stone|tiles/.test(v)) ? PAVING : loose ? (['dirt', 'ground', 'earth', 'mud', 'grass'].includes(loose) ? SOIL : GRAVEL) : hard ? ASPHALT : -1;
+  if (r.rail) return GRAVEL;
+  if (CARRIAGE.has(r.cls) || r.cls === 'cycleway') return told >= 0 ? told : r.country && (r.cls === 'service' || r.cls === 'unknown') ? GRAVEL : ASPHALT;
+  if (['track', 'path', 'bridleway'].includes(r.cls)) return told >= 0 && told !== ASPHALT ? told : r.country && r.cls === 'path' ? SOIL : GRAVEL;
+  return told >= 0 && told !== ASPHALT ? told : PAVING;
+}
+
+const NOISE = 256;
+/** Numbers about nought that change over so many cells, to look up. */
+function noise(over: number, seed: number): Float32Array {
+  const m = Math.round(NOISE / over), g = new Float32Array(m * m), out = new Float32Array(NOISE * NOISE);
+  let a = seed;
+  for (let i = 0; i < g.length; i++) { a = Math.imul(a ^ (a >>> 15), 2246822507) + 0x9e3779b9 | 0; g[i] = ((a >>> 8) & 0xffff) / 32768 - 1; }
+  const s = (t: number) => t * t * (3 - 2 * t);
+  for (let j = 0; j < NOISE; j++) for (let i = 0; i < NOISE; i++) {
+    const u = (i * m) / NOISE, v = (j * m) / NOISE, a0 = Math.floor(u), b0 = Math.floor(v), f = s(u - a0), h = s(v - b0), at = (x: number, y: number) => g[(y % m) * m + (x % m)];
+    out[j * NOISE + i] = (at(a0, b0) * (1 - f) + at(a0 + 1, b0) * f) * (1 - h) + (at(a0, b0 + 1) * (1 - f) + at(a0 + 1, b0 + 1) * f) * h;
+  }
+  return out;
+}
+
+/** The class of every half metre a road lies on, 255 where none does. */
+export function surface(roads: Road[], field: Field, sheet: Float32Array, tars: (q: Way) => boolean, half: number, n: number): Uint8Array {
+  const of = new Uint8Array(n * n).fill(255), cell = (2 * half) / n, edge = noise(3, 11), wild = noise(5, 29);
+  // along a line, so far each way; `wear`: how much its edge crumbles; `when`: only where that says so
+  const stroke = (p: number[], hw: number, cls: number, wear: number, when: ((o: number, k: number) => boolean) | null = null): void => {
+    const l = new Line(p), far = hw + wear;
+    for (let i = 0; i + 1 < l.n; i++) {
+      const ax = l.x[i], az = l.z[i], dx = l.x[i + 1] - ax, dz = l.z[i + 1] - az, l2 = dx * dx + dz * dz, open0 = i === 0, open1 = i + 2 === l.n;
+      const j0 = Math.max(0, Math.ceil((Math.min(az, az + dz) - far + half) / cell - 0.5)), j1 = Math.min(n - 1, Math.floor((Math.max(az, az + dz) + far + half) / cell - 0.5));
+      for (let j = j0; j <= j1; j++) {
+        const z = (j + 0.5) * cell - half - az;
+        // the stretch of this row that can be near
+        let lo = Math.min(0, dx) - far, hi = Math.max(0, dx) + far;
+        if (Math.abs(dz) > 1e-3) { const reach = (far * Math.sqrt(l2)) / Math.abs(dz), mid = (z * dx) / dz; lo = Math.max(lo, mid - reach); hi = Math.min(hi, mid + reach); }
+        for (let c = Math.max(0, Math.ceil((lo + ax + half) / cell - 0.5)), e = Math.min(n - 1, Math.floor((hi + ax + half) / cell - 0.5)); c <= e; c++) {
+          const x = (c + 0.5) * cell - half - ax, f = (x * dx + z * dz) / l2;
+          if ((f < 0 && open0) || (f > 1 && open1)) continue;
+          const g = f < 0 ? 0 : f > 1 ? 1 : f, k = (j % NOISE) * NOISE + (c % NOISE), r = hw + wear * edge[k], ox = x - dx * g, oz = z - dz * g;
+          if (ox * ox + oz * oz < r * r) { const o = j * n + c; if (!when || when(o, k)) of[o] = cls; }
+        }
+      }
+    }
+  };
+  const ground = roads.filter((r) => !r.up && !r.deep);
+  for (const r of ground) if (r.kerbed) stroke(r.p, r.w / 2 + 2.4, PAVING, 0.06);
+  // beside a road through open country the ground is bare a little way
+  for (const r of ground) if (r.country && !r.rail && CARRIAGE.has(r.cls) && madeOf(r) === ASPHALT) stroke(r.p, r.w / 2 + 0.35, SOIL, 0.3, (_, k) => wild[k] > -0.2);
+  for (const r of ground) if (r.rail && r.cls !== 'tram' && r.cls !== 'subway' && r.cls !== 'monorail') stroke(r.p, 1.7, GRAVEL, 0.3);
+  const order = (r: Road) => (CARRIAGE.has(r.cls) ? 2 + r.w / 100 : 1);
+  for (const r of ground.filter((q) => !q.rail).sort((a, b) => order(a) - order(b))) {
+    const m = madeOf(r);
+    stroke(r.p, Math.max(r.w / 2, 0.45), m, m === PAVING || m === COBBLE ? 0.06 : 0.3);
+    if (r.country && (m === GRAVEL || m === SOIL) && r.cls !== 'path' && r.w < 6 && r.w > 2.4) stroke(r.p, 0.42, 255, 0.2, (_, k) => wild[k] > -0.1); // grass between the wheels
+  }
+  // the rounded corners of the tar
+  for (let o = 0; o < n * n; o++) if (sheet[o] < 0 && of[o] !== ASPHALT && of[o] !== COBBLE) {
+    const i = o % n, j = (o - i) / n;
+    field.read((i + 0.5) * cell - half, (j + 0.5) * cell - half);
+    if (field.who >= 0 && tars(field.ways[field.who])) of[o] = ASPHALT;
+  }
+  return of;
+}
+
+/** Paints an area over it. */
+export function area(of: Uint8Array, rings: ArrayLike<number>[], cls: number, half: number, n: number, over: (was: number) => boolean = () => true): void {
+  fill(rings, half, n, (j, a, b) => { for (let i = a; i <= b; i++) if (over(of[j * n + i])) of[j * n + i] = cls; });
+}
+export { ASPHALT, PAVING, GRAVEL, SOIL, COBBLE };

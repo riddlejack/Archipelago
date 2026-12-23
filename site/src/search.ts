@@ -375,6 +375,18 @@ export class Search {
     return near.sort((a, b) => a[1] - b[1]).slice(0, 4); // the file is in order of fame, and the sort keeps it
   }
 
+  /** The best known places, to be written on a map. */
+  async famous(): Promise<Place[]> {
+    const [man, top] = await Promise.all([this.manifest(), this.page("top.json")]);
+    if (!man || !top) return [];
+    const out = new Map<string, Place>();
+    for (let i = 0; i < top.d.n.length; i++) {
+      const p = this.place(top, i, man), id = `${p.name}|${p.lat.toFixed(1)}|${p.lon.toFixed(1)}`;
+      if (!out.has(id)) out.set(id, p);
+    }
+    return [...out.values()].sort((a, b) => b.score - a.score);
+  }
+
   /** The best eight for what is typed so far. */
   async find(text: string, near?: { lat: number; lon: number }): Promise<Place[]> {
     const pasted = link(text) ?? coordinates(text);

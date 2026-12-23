@@ -3,11 +3,11 @@ const VERT = `#version 300 es
 void main(){ vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); gl_Position = vec4(p * 2.0 - 1.0, 0, 1); }`;
 const FRAG = `#version 300 es
 precision highp float;
-uniform vec2 size; uniform float R; uniform vec4 at; uniform float lon; uniform vec3 sun; uniform float flat_;
+uniform vec2 size, off; uniform float R; uniform vec4 at; uniform float lon; uniform vec3 sun; uniform float flat_;
 uniform sampler2D day, night; out vec4 o;
 const float PI = 3.14159265;
 void main(){
-  vec2 q = (gl_FragCoord.xy - size * 0.5) / R; float d = dot(q, q);
+  vec2 q = (gl_FragCoord.xy - size * 0.5 - off) / R; float d = dot(q, q);
   if (d > 1.0) { float a = sqrt(d) - 1.0; vec3 n = normalize(vec3(q, 0.0));
     float lit = smoothstep(-0.35, 0.5, dot(n, sun)) * 0.9 + 0.1;
     o = vec4(vec3(0.36, 0.62, 0.95) * exp(-a * 26.0) * 0.55 * lit * flat_ + vec3(0.047, 0.055, 0.067), 1); return; }
@@ -39,7 +39,7 @@ export class Globe {
     gl.linkProgram(p);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) { console.warn(gl.getProgramInfoLog(p)); return; }
     gl.useProgram(p);
-    for (const k of ['size', 'R', 'at', 'lon', 'sun', 'flat_', 'day', 'night']) this.u[k] = gl.getUniformLocation(p, k);
+    for (const k of ['size', 'off', 'R', 'at', 'lon', 'sun', 'flat_', 'day', 'night']) this.u[k] = gl.getUniformLocation(p, k);
     ['day', 'night'].forEach((k, i) => {
       gl.uniform1i(this.u[k], i);
       void fetch(`./atlas/${k}.webp`).then((r) => r.blob()).then((b) => createImageBitmap(b)).then((im) => {
@@ -64,12 +64,14 @@ export class Globe {
     this.cv.width = w; this.cv.height = h;
   }
 
-  /** `sun` points at it from the view: right, up, toward us. `far` is 1 for the whole Earth and 0 close in, where day and night would only be in the way. */
-  draw(lat: number, lon: number, R: number, sun: [number, number, number], far: number): void {
+  /** `sun` points at it from the view: right, up, toward us. `far` is 1 for the whole Earth and 0 close in, where day and night would only be in the way.
+   *  `off`: how far right of the middle of the picture, and below it, the Earth's own middle is, in pixels. */
+  draw(lat: number, lon: number, R: number, sun: [number, number, number], far: number, off: [number, number] = [0, 0]): void {
     const gl = this.gl;
     if (!gl || !this.ready) return;
     gl.viewport(0, 0, this.cv.width, this.cv.height);
     gl.uniform2f(this.u.size, this.cv.width, this.cv.height);
+    gl.uniform2f(this.u.off, off[0], -off[1]);
     gl.uniform1f(this.u.R, R);
     gl.uniform4f(this.u.at, Math.sin(lat), Math.cos(lat), 0, 0);
     gl.uniform1f(this.u.lon, lon);

@@ -925,9 +925,10 @@ def main(argv=None):
     q.add_argument("--sprays", type=int, help="the most twigs a tree in those files may have (at most 2800)")
     q.set_defaults(fn=show_library)
 
-    from . import export, place
+    from . import export, place, publish
     export.register(sub)
     place.register(sub, _place)
+    publish.register(sub)
 
     argv = list(sys.argv[1:] if argv is None else argv)
     for i in range(len(argv) - 1, 0, -1):  # the southern half of the world begins with a minus sign, which is not a flag

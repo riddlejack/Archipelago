@@ -9,6 +9,7 @@ whatever gets better in the builder gets better in the kits by baking them again
     python -m photocopy.kits bake --out DIR --at 41.9,12.48 [--at ...]     kits/<id>.json and lib/ with the files they name
     python -m photocopy.kits harvest WORLD --out DIR                       the same out of a world that is there already
     python -m photocopy.kits all --out DIR --jobs 2                        every place in PLACES, and kits/index.json
+    python -m photocopy.kits streets --out DIR                             how each country lays its streets, told again to the kits there
     python -m photocopy.kits index --out DIR                               only the index, from the kits that lie there
 """
 
@@ -315,6 +316,21 @@ def paving(w: Built) -> dict | None:
     return dict(laid=q["laid"], skins=q["skins"], runs=runs, carriage=list(seen.values())[:12])
 
 
+def streets(kit: dict, lib: Path) -> None:
+    """How this country lays its streets (paving.HABITS), whole: a draft may need a stone that the town the kit was made of has none of."""
+    from . import library
+    from . import paving as pv
+    q, place = kit.get("paving"), type("Place", (), {})()
+    if not q:
+        q = kit["paving"] = dict(laid=[None] * 7, skins=dict(steep=2.0, list=[]), runs=[], carriage=[])
+    h = pv.habit(kit["cc"])
+    q["habit"] = short({k: v for k, v in vars(h).items() if k not in ("middle", "double", "zebra", "corners", "edge")})
+    kinds = {k for k, _ in (*h.walk, *h.foot)} | {h.setts, pv.CONCRETE, pv.SETTS, pv.STONE, pv.BLOCKS, pv.TAR}
+    place.place, place.data = dict(kit["place"], cc=kit["cc"], rc=kit["rc"]), dict(kerb_runs=[[0, 0, k] for k in kinds])
+    q["laid"] = [a or b for a, b in zip(q["laid"], pv.laid_in(place))]
+    q["skins"], _ = library.lend_surfaces("build", sorted({"pave-asphalt", *filter(None, q["laid"])}), lib)
+
+
 def sections(w: Built) -> dict:
     """For each kind of road how wide it usually is and what lies across it."""
     by: dict[str, list] = defaultdict(list)
@@ -392,8 +408,11 @@ def save(kit: dict, folder: Path, out: Path) -> Path:
     """Write a kit to `out`/kits and copy the files it names to `out`/lib, each of them once for all kits."""
     (out / "kits").mkdir(parents=True, exist_ok=True)
     (out / "lib").mkdir(parents=True, exist_ok=True)
+    streets(kit, out / "lib")
     for f in sorted(named({k: kit[k] for k in ("doc", "paving", "trees")})):
         src, to = Path(folder) / f, out / "lib" / f
+        if not src.is_file() and to.is_file():
+            continue
         if not src.is_file():
             print(f"{kit['id']}: {f} is named and not there")
         elif not to.is_file() or to.stat().st_size != src.stat().st_size:
@@ -861,7 +880,7 @@ def _one(job) -> tuple[str, float, str]:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="photocopy.kits", description="Kits for the website's drafts.")
-    ap.add_argument("do", choices=("bake", "harvest", "all", "index"))
+    ap.add_argument("do", choices=("bake", "harvest", "all", "index", "streets"))
     ap.add_argument("world", nargs="?", type=Path)
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--at", action="append", default=[], help="LAT,LON")
@@ -872,6 +891,13 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--missing", action="store_true", help="with all: only those that are not there yet")
     ap.add_argument("--only", help="with all: only ids with this in them")
     a = ap.parse_args(argv)
+    if a.do == "streets":  # tell finished kits again how their country lays its streets
+        for f in sorted((a.out / "kits").glob("*.json")):
+            if f.name != "index.json":
+                kit = json.loads(f.read_text())
+                streets(kit, a.out / "lib")
+                f.write_text(json.dumps(kit, separators=(",", ":"), ensure_ascii=False))
+        return 0
     if a.do == "harvest":
         kit = harvest(a.world, a.id)
         print(save(kit, a.world, a.out))

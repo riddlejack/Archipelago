@@ -471,12 +471,17 @@ export class Show {
     return { position: [v[0], v[1], v[2]], yaw: v[3], pitch: v[4], roll: 0, vfov: v[5] };
   }
 
-  private async link(): Promise<void> {
+  /** The view as it is, said in the part of an address after the #. */
+  get view(): string {
     const p = this.rig.pose(), v = [...p.position.map((x) => x.toFixed(1)), p.yaw.toFixed(1), p.pitch.toFixed(1), p.vfov.toFixed(1)];
     if (this.ms !== this.taken) v.push(String(Math.round(this.ms / 60000)));
-    const u = new URL(location.href);
-    u.hash = `v=${v.join(',')}`;
-    history.replaceState(null, '', u);
+    return `v=${v.join(',')}`;
+  }
+
+  private async link(): Promise<void> {
+    const u = new URL(this.stage?.address?.(this.app) ?? location.href);
+    u.hash = this.view;
+    if (!this.stage?.address) history.replaceState(null, '', u);
     try { await navigator.clipboard.writeText(u.href); this.ui.say('Link to this exact view copied'); } catch { this.ui.say('The address bar now links to this exact view'); }
   }
 
