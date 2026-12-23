@@ -48,6 +48,10 @@ To bake them again: `cd islands/site && npm run islands:restore`, which fetches 
 
 `viewer/tools/night.py` bakes it. The stars are the Yale Bright Star Catalog, 5th edition (D. Hoffleit and W. H. Warren Jr., 1991), as put into JSON by [Bretton Wade](https://github.com/brettonw/YaleBrightStarCatalog) (MIT). The outlines of the Milky Way are from [d3-celestial](https://github.com/ofrohn/d3-celestial), © 2015 Olaf Frohn (BSD 3-Clause); the star clouds and dust inside them are drawn.
 
+## People (`viewer/public/people/`)
+
+`viewer/tools/people.py` bakes the heads, hands and bare feet of the crowd from [MakeHuman](http://www.makehumancommunity.org): its base mesh (© 2020 Data Collection AB), the targets that give it every descent, age, sex and build, and the weights of its rig, all as they come with [MPFB](https://github.com/makehumancommunity/mpfb2), and four skins and two pairs of eyebrows from the MakeHuman system assets. MakeHuman's code is AGPL and MPFB's GPL, and none of it is here; what is used are their assets, which they have released as [CC0](https://creativecommons.org/publicdomain/zero/1.0/). No head is of anybody: each is a mixture of those shapes by chance. The hair is drawn by `people.py` and laid by `viewer/src/person-hair.ts`.
+
 ## Code and networks
 
 [three.js](https://threejs.org), MIT, © 2010-2026 three.js authors. Its notice is written into every HTML export.
