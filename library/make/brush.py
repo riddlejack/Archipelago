@@ -83,8 +83,8 @@ bush("caper", "Capparis spinosa", "shrub", .24, .045, "~round", 1.0, ("Capparis 
 # grey three-toothed leaves no longer than a fingernail, in tufts up every shoot
 bush("big sagebrush", "Artemisia tridentata", "sage", .125, .0185, "~trident", .8, ("Artemisia *", "Seriphidium *"), twigs=T(30, .30, .42, sub=1, bare=.05, clear=0, vary=.3, angle=.5), fill=.62, open=.62, hang=-.05, thick=.0085, twig=linear("#5f594e"))
 # switches with leaves like threads, and flat heads of small gold brushes
-bush("rubber rabbitbrush", "Ericameria nauseosa", "rabbitbrush", .20, .042, "~needle", 1.0, ("Ericameria *", "Chrysothamnus *", "Artemisia filifolia", "Gutierrezia *"),
-     F(.055, 64, 9, "~lance", 1.3, .62), dict(aspect=.42), twigs=T(30, .30, .5, sub=1, bare=.1, clear=0), fill=.45, open=.45, hang=0, thick=.006, twig=linear("#66684f"))
+bush("rubber rabbitbrush", "Ericameria nauseosa", "rabbitbrush", .20, .046, "~needle", 1.7, ("Ericameria *", "Chrysothamnus *", "Artemisia filifolia", "Gutierrezia *"),
+     F(.055, 36, 7, "~lance", 1.7, .62), dict(aspect=.42), twigs=T(13, .30, .5, sub=0, bare=.1, clear=0), fill=.40, open=.45, hang=0, thick=.006, twig=linear("#66684f"), quality=68)
 bush("Booth's willow", "Salix boothii", "shrub", .30, .052, "~willow", 1.25, ("Salix *",), None, dict(lead=.26, up=.80, out=.55, stray=.34, gaps=.34), twigs=T(17, .32, .45, sub=0, bare=.1, clear=.05, angle=.55), fill=.5, open=.75, hang=.2, thick=.0065, twig=linear("#55482e"))
 bush("western snowberry", "Symphoricarpos occidentalis", "shrub", .17, .030, "~oval", 1.3, ("Symphoricarpos *", "Shepherdia *", "Lespedeza *"), F(.025, 6, 5, "~oval", 1.2, .22), opposite=True, twigs=T(9, .42, .5, sub=1), hang=.15, fill=.5)
 bush("spicebush", "Lindera benzoin", "shrub", .28, .10, "~obovate", .95, ("Lindera *", "Litsea *", "Callicarpa *", "Asimina *", "Croton *"), twigs=T(7, .42, .5), hang=.3)
@@ -227,7 +227,7 @@ def make(ident: str, sp: dict, tmp: Path) -> dict:
         cover.append(round(float((p[:PX, :, 3] > 127).mean()), 3))
     OUT.mkdir(parents=True, exist_ok=True)
     f = OUT / f"{ident}.webp"
-    Image.fromarray(np.hstack(out)).save(f, quality=82, method=6, exact=True, alpha_quality=80)
+    Image.fromarray(np.hstack(out)).save(f, quality=sp.get("quality", 82), method=6, exact=True, alpha_quality=80)
     L = sp["spray"]
     look = sp["look"] if big else dict(len=[round(L * .78, 3), round(L * 1.2, 3)], gap=round(L * .56, 3), aspect=.5) | sp["look"]
     row = dict(name=sp["name"], latin=sp["latin"], body=sp["body"], look=look, size=f.stat().st_size, cover=cover)
