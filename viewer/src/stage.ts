@@ -36,7 +36,7 @@ export function spot(a: { lat: number; lon: number }, x: number, z: number): { l
 export const inside = (r: Ring, x: number, z: number): number => r.half - Math.max(Math.abs(x - r.cx), Math.abs(z - r.cz));
 
 type Files = Record<string, string>;
-interface Next { frame: HTMLIFrameElement; at: string; app: Promise<App | null>; ready: App | null }
+interface Next { frame: HTMLIFrameElement; at: string; /** what `draft` gave for it */ files: Files | null; app: Promise<App | null>; ready: App | null }
 
 export class Stage {
   /** Asked for the world around a spot where there is no finished one: its address, or its files by name as in a single-file export, each an address. */
@@ -47,6 +47,8 @@ export class Stage {
   address: ((a: App) => string) | null = null;
   /** Told that one has gone over into another world. */
   onOver: ((a: App, at: string) => void) | null = null;
+  /** Told of a draft's files once no world needs them any more: they are a hundred megabytes. */
+  onDone: ((f: Files) => void) | null = null;
   /** why a frame did not open */
   trouble = '';
   /** files for the frame that is being opened, taken by load.ts in there */
@@ -54,6 +56,7 @@ export class Stage {
   next: Next | null = null;
   /** the frame that is seen, once it is not the page itself */
   shown: HTMLIFrameElement | null = null;
+  private held: Files | null = null;
   private worlds: Promise<{ path: string; at: { lat: number; lon: number }; ring: Ring | null }[]> | null = null;
   private readonly bad = new Set<string>();
   private wait: ((a: App) => void) | null = null;
@@ -92,7 +95,7 @@ export class Stage {
     this.asking = true;
     try {
       const w = await this.find(lat, lon, here), at = typeof w === 'string' ? w : w ? `${lat.toFixed(4)},${lon.toFixed(4)}` : '';
-      if (!w || (this.next && same(this.next.at, at))) return;
+      if (!w || (this.next && same(this.next.at, at))) return this.done(w && typeof w !== 'string' ? w : null);
       this.drop();
       const next = this.next = this.frame(w, at);
       const app = await next.app;
@@ -121,7 +124,7 @@ export class Stage {
     frame.title = 'The next place';
     frame.tabIndex = -1;
     frame.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0;opacity:0;pointer-events:none;z-index:20;transition:opacity .28s linear';
-    const next: Next = { frame, at, ready: null, app: new Promise((done) => { this.wait = done; setTimeout(() => done(null as never), 240000); }) };
+    const next: Next = { frame, at, files: typeof w === 'string' ? null : w, ready: null, app: new Promise((done) => { this.wait = done; setTimeout(() => done(null as never), 240000); }) };
     frame.src = u.href;
     doc.body.append(frame);
     return next;
@@ -131,6 +134,7 @@ export class Stage {
     this.close();
     const n = this.frame(w, at);
     this.shown = n.frame;
+    this.held = n.files;
     return n;
   }
   /** Let go of every world. */
@@ -141,12 +145,15 @@ export class Stage {
     if (!f) return;
     try { (f.contentWindow as unknown as { photocopy?: App } | null)?.photocopy?.quit(); } catch { /* it had not come so far */ }
     f.remove();
+    this.done(this.held);
+    this.held = null;
   }
+  private done(f: Files | null): void { if (f) this.onDone?.(f); }
   /** Said by a world in a frame once it is open. */
   arrived(a: App): void { this.wait?.(a); this.wait = null; }
   failed(why = ''): void { this.trouble = why; this.wait?.(null as never); this.wait = null; }
 
-  private drop(): void { this.next?.frame.remove(); this.next = null; }
+  private drop(): void { const n = this.next; this.next = null; n?.frame.remove(); this.done(n?.files ?? null); }
 
   /** Go over into the next one. */
   async over(from: App, b: Baton): Promise<void> {
@@ -157,8 +164,9 @@ export class Stage {
     n.frame.style.opacity = '1';
     n.frame.style.pointerEvents = 'auto';
     n.frame.contentWindow?.focus();
-    const was = this.shown;
+    const was = this.shown, old = this.held;
     this.shown = n.frame;
+    this.held = n.files;
     (this.root as unknown as { photocopy: App }).photocopy = app;
     this.root.document.title = n.frame.contentDocument?.title ?? this.root.document.title;
     // a link to the page is one to where one is now
@@ -170,6 +178,7 @@ export class Stage {
       from.quit();
       if (was) was.remove();
       else for (const e of [...this.root.document.body.children]) if (e !== this.shown && e !== this.next?.frame && e.tagName !== 'SCRIPT') e.remove();
+      this.done(old);
     }, 420);
   }
 }
