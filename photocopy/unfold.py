@@ -455,7 +455,13 @@ def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None,
     free = np.where(past, np.minimum(q, 1 / 600), q)
     if surveyed and open_ground is not None:  # water, road and bare earth lie flat: one sees as far as the place has them, whatever the network reads there
         seen = cv2.resize(open_ground.astype(np.float32), (w, h), interpolation=cv2.INTER_LINEAR) > 0.5
-        free = np.where(seen & (survey > 0), np.minimum(free, survey), free)
+        seen &= survey > 0
+        # and what stands beside it is out by as much as it is: woods beyond a river are not nearer than the river
+        out_by = np.where(seen, np.clip(survey / np.maximum(q, 1e-5), 1e-3, 1), 0).astype(np.float32)
+        small = lambda v: cv2.resize(v.astype(np.float32), (w // 4, h // 4), interpolation=cv2.INTER_AREA)
+        near_by, much = (cv2.GaussianBlur(small(v), (0, 0), w / 4 / 12) for v in (np.where(seen, np.log(np.maximum(out_by, 1e-3)), 0), seen))
+        factor = np.exp(cv2.resize(near_by / np.maximum(much, 1e-3) * np.clip(much / 0.05, 0, 1), (w, h), interpolation=cv2.INTER_LINEAR))
+        free = np.where(seen, np.minimum(free, survey), np.where((q > 0) & ~above, free * factor, free)).astype(np.float32)
     hung = np.zeros_like(lies)
     # a dashboard, a window frame, a thumb: whatever hangs before the lens and stands on nothing
     for i in np.flatnonzero(size > 0):
@@ -596,6 +602,18 @@ def gone(u: dict, trees: np.ndarray, surveyed: bool, old: bool = False) -> np.nd
             out[near[beside]] |= (over >= 1) & (over > 0.6 * reach)
             if old:  # nobody sets a tripod up inside a thicket
                 out[near[beside]] = True
+        # a tall one a few steps off fills the frame with a short length of itself, and every point above falls outside: look all the way up it
+        tall = np.flatnonzero(away[near] < 25)
+        if len(tall):
+            t, up = T[tall], np.linspace(0.04, 0.96, 45)
+            across = np.stack([-(t[:, 2] - c.z), t[:, 0] - c.x], -1) / np.maximum(away[near[tall]], 0.1)[:, None]
+            for way in (0, -0.6, 0.6):  # its stem, and its boughs to either side
+                r = way * t[:, 4]
+                P = np.stack([np.repeat((t[:, 0] + r * across[:, 0])[:, None], 45, 1), t[:, 1:2] + up * t[:, 3:4], np.repeat((t[:, 2] + r * across[:, 1])[:, None], 45, 1)], -1)
+                if way:
+                    P = P[:, 12:]
+                reach, over = (v.reshape(P.shape[:2]).sum(1) for v in seen_through(u, P.reshape(-1, 3)))
+                out[near[tall]] |= (reach >= 4) & (over > 0.75 * reach)
         if not surveyed:  # a tree thrown in by guesswork, where the photo has a real one to stand up
             inside, past = (v.reshape(P.shape[:2])[:, :3] for v in seen_through(u, P.reshape(-1, 3), 0.62))
             out[near] |= (inside.sum(1) >= 2) & (past.sum(1) >= 2)

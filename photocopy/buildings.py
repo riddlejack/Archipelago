@@ -528,7 +528,7 @@ def _wall(j, M, b, p, q, d, L, pts, ts, ys, g, face, foot, k, along, style, rng,
         if style["project"] and g.floors >= 1 and L > 4.2 and g.first - g.ground > 2.2:
             mask = _bays(j, M, p, d, L, g, n, door, rng)
         dress = style["balcony"] if g.floors >= 1 or style["balcony"] == fa.TIMBER else 0
-        if low in (0,) and style["chance"][2] < f.stoop:
+        if low in (0,) and style["chance"][2] < f.stoop and j.floor is None:  # a deck needs no steps
             dress += 8
         if style["escape"] and 3 <= g.floors <= 7 and L > 4.5:
             free = [c for c in range(n) if not mask >> c & 1 and c != 0] or [0]
@@ -558,15 +558,17 @@ def _wall(j, M, b, p, q, d, L, pts, ts, ys, g, face, foot, k, along, style, rng,
         up = replace(g, ground=g.first)
         row = wall_row(M, p, d, L, up, n, face, 0, attic, 0, -1, dress & ~8, 0, 0)
     else:
-        row = wall_row(M, p, d, L, g, n, face, low, attic, units, door, dress, mask, shop)
+        row = wall_row(M, p, d, L, g, n, face, low, attic, units, door, dress, mask + .25 * (j.floor is not None), shop)  # a quarter over: a deck before the door, no steps
     for a in range(len(ts) - 1):
         M.upright(pts[a], pts[a + 1], foot if jetty <= .1 else g.first, ys[a], ys[a + 1], WALL, row, u0=ts[a] * L)
     if j.near and style["frame"]:
         carpentry.timbers(M, p, d, L, g, n, f, lambda u: float(np.interp(u / L, ts, ys)), TRIM, j.seed + k, low or jetty > .1)
     if street and n and j.near and style["porch"] and low == 0 and not mask and not tall:
         carpentry.porch(M, p, d, L, g, f, door, n, room, foot if j.floor is None else j.floor - .3, rng, _slope, TIMBER, TRIM)
-    if street and n and j.near and f.skirt and g.floors and low == 0 and not mask:
-        carpentry.skirt(M, p, d, L, g.first + .12, min(f.skirt, room - .3), _slope, TRIM)
+    if street and n and j.near and f.gallery and not tall and not mask:
+        carpentry.galleries(M, p, d, L, g, min(f.gallery, room - .4), IRON, TRIM)
+    if street and n and j.near and f.skirt and g.floors and (low == 0 or f.gallery and shop) and not mask:
+        carpentry.skirt(M, p, d, L, g.first + (-.55 if f.gallery else .12), min(f.skirt, room - .3), _slope, TRIM)
     if j.near and f.loggia and f.rail[0] == fa.OUTSIDE and n and g.floors > 1:
         _stacks(j, M, p, d, L, g, n)
     out, tall = f.cornice
@@ -1138,11 +1140,12 @@ def raise_all(w, log) -> None:
     mid = np.array([(r[1].centroid.x, r[1].centroid.y) for r in raw]).reshape(-1, 2)
     about = cKDTree(mid[:houses]) if houses else None
     crowd = about.query_ball_point(mid, 150, return_length=True) if houses else np.zeros(len(raw), int)
+    close = about.query_ball_point(mid, 50, return_length=True) if houses else np.zeros(len(raw), int)
     grounds: list[float] = []
     shore = carpentry.shoreline(w) if home else None
     quay = vernacular.waterside(home) if shore else home
-    for (p, poly, near, xy), beside, count in zip(raw, company, crowd):
-        lone = count < 30
+    for (p, poly, near, xy), beside, count, by in zip(raw, company, crowd, close):
+        lone, apart = count < 30, by < 5
         g = gh[o:o + len(xy)]
         o += len(xy)
         key = p["id"]
@@ -1165,7 +1168,7 @@ def raise_all(w, log) -> None:
             clear = float(over.deck(shapely.LineString(over.c).project(poly.centroid))) - mean
             if clear > 7 and height > .55 * clear:
                 laser, height = None, float(np.clip(.25 * clear, 3.5, 14))
-        slender = (height or 0) > 2.2 * math.sqrt(poly.area)
+        slender = (height or 0) > (1.5 if apart else 2.2) * math.sqrt(poly.area)  # towers stand among others
         if slender and not what and p.get("class") not in SLENDER and not p.get("num_floors") and not p.get("part"):
             laser, height = None, 4.0  # what was measured is the tree over a hut
         if where == "cyclades" and not what and not laser and height and height > 7.5 and not p.get("num_floors"):
@@ -1183,6 +1186,7 @@ def raise_all(w, log) -> None:
         else:
             if guess is None and not seen:  # its floors come first: a house of four is not of a kind that has two
                 floors = known.storeys(home, poly.area, count > 70 and beside > 1, np.random.default_rng(seed + 9))
+                floors = min(floors, 3) if lone or apart else floors
             fam = fa.choose(p, guess or seen or (floors * 2.9 + .5 if home else 8), poly.area, where, rng, block, bool(lone), bool(count > 160), year, quay if near and shore and shore(xy[:, 0], xy[:, 1])[0].min() < 9 else home, known.lean, max(0.0, mean - base))
             if not home:
                 fam = vernacular.roofed(fam, known, guess or seen or 8, w.place.get("cc") or "", np.random.default_rng(seed + 11))
@@ -1199,7 +1203,7 @@ def raise_all(w, log) -> None:
             seen -= 0.11 * math.sqrt(poly.area) * fam.pitch if fam.pitched >= .9 else 0  # it sees the middle of a roof
             up = max(0, round((seen - .4 - fam.gh - fam.knee) / fam.fh))
             if home and seen < 27:  # half are a floor out: nobody builds higher than that here
-                up = min(up, home.most - 1)
+                up = min(up, home.most - 1, 2 if lone or apart else 99)  # nor so high alone on a hillside
             guess = fam.gh + up * fam.fh + .4 + fam.knee
         elif seen:
             guess = max(seen, 2.6)

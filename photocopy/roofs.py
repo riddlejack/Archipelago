@@ -356,18 +356,20 @@ def inferred(poly, eave: float, kind: str, pitch: float, along: bool = True, mos
             lies = min(abs(u0 - m[2]), abs(u1 - m[0])) < min(abs(v0 - m[3]), abs(v1 - m[1]))
         span = W if lies else L
         s = pitch if most is None else min(pitch, 2 * most / max(span, 1))
-        b0 = [u0, v0, u1, v1]
+        b0, inner = [u0, v0, u1, v1], []
         if i:
-            reach = (main[3] - main[1] if lies else main[2] - main[0]) / 2
+            reach = (main[2] - main[0] if lies else main[3] - main[1]) / 2  # to under the middle of the main roof
             for q, touch in ((0, abs(u0 - main[2]) < 1), (1, abs(v0 - main[3]) < 1), (2, abs(u1 - main[0]) < 1), (3, abs(v1 - main[1]) < 1)):
                 if touch and (q % 2 == 0) == lies:
                     b0[q] += -reach if q < 2 else reach
+                    inner.append(q)
         gab = [(0, -s, eave + s * v1), (0, s, eave - s * v0)] if lies else [(-s, 0, eave + s * u1), (s, 0, eave - s * u0)]
         end = [(-s, 0, eave + s * b0[2]), (s, 0, eave - s * b0[0])] if lies else [(0, -s, eave + s * b0[3]), (0, s, eave - s * b0[1])]
         if kind == "gabled":
             pl, k = gab, GABLE
         elif kind in ("hipped", "pyramidal", "dome", "round"):
-            pl, k = (gab + end if not i else gab), HIP
+            # the end of a wing under the main roof slopes too, or it would come out where that roof falls away to its own end
+            pl, k = gab + (end if not i else [end[0] if q > 1 else end[1] for q in inner]), HIP
         elif kind == "skillion":
             pl, k = [(0, s * 0.4, eave - s * 0.4 * v0)], SHED
         elif kind == "mansard":

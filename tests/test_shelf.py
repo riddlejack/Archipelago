@@ -1,4 +1,6 @@
 """Mountain roads on a survey too coarse to hold them."""
+from types import SimpleNamespace
+
 import numpy as np
 import shapely
 from scipy import ndimage
@@ -37,3 +39,30 @@ def test_a_road_that_fits_is_left_alone():
     plain = (z * .02).astype(np.float32)
     at, up, reach = shelf.profile([road([(0, -240), (0, 240)]), road([(0, 0), (200, 0)], "residential")], lambda a, b: g.sample(plain, a, b))
     assert np.abs(shelf.lay(plain, g, at, up, reach) - plain).max() < .25
+
+
+def test_roads_that_cross_lie_level_with_each_other():
+    """A lane out of a village below and the main road on its terrace: the map need not say where they meet, nor any point of one lie on the other."""
+    high = lambda x, z: np.clip(x, -40, 40) * 1.0
+    at, up, reach = shelf.profile([road([(10, -301), (10, 300)]), road([(-120, 2), (120, 2)], "residential")], high)
+    near = np.hypot(at[:, 0] - 10, at[:, 1] - 2) < 5
+    assert near.sum() >= 3 and np.ptp(up[near]) < 1
+
+
+def test_a_cliff_does_not_stand_across_a_road():
+    g = Grid(256, 256)
+    x, z = g.centres()
+    hill = (x * .8).astype(np.float32)
+    w = SimpleNamespace(grids=[g], ground=[hill], notes=[], data=dict(mid=dict(segment=[road([(-100, 0), (100, 0)])]), native=[np.full((256, 256), 30.)], scans=[None, None],
+                                                                     sheet=dict(grid=g, ground=hill.copy(), native=np.full((256, 256), 30.))))
+    w.height = lambda a, b: g.sample(w.ground[0], a, b)
+    w.note = lambda *q: w.notes.append(q)
+    shelf.cut(w)
+    for sheet in (w.ground, w.data["sheet"]):
+        k = 0 if sheet is w.ground else "ground"
+        sheet[k] = np.where(x > 0, sheet[k] + 30, sheet[k]).astype(np.float32)
+    shelf.again(w)
+    along = np.arange(-90, 90, 2.)
+    for h in (w.ground[0], w.data["sheet"]["ground"]):
+        assert np.abs(np.diff(g.sample(h, along, along * 0))).max() < .5
+    assert "shelf" not in w.data and w.notes
