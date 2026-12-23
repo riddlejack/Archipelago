@@ -18,7 +18,7 @@ type N = any;
 /** How much light a fresh fall or its spray throws back of what reaches it: nothing on Earth but snow is whiter. */
 const WHITE = 0.85;
 /** and how much more reaches it than would a wall there, from its own spray */
-const ALL = 2.5;
+const ALL = 2.25;
 /** sheets one behind another */
 const SHEETS = 2;
 /** metres out from the rock at which the light on it is asked for */
@@ -110,7 +110,7 @@ export class Falls {
       // (the map of shade is coarse, and takes the foot of a wall for the inside of the hill: ask well out from it)
       const sunny = sky.shade ? sky.shade.at(P.add(normalize(vec3(N0.x, 0, N0.z)).mul(OUT))) : float(1), nl = dot(n, sky.sunDir).toVar(), back = clamp(dot(N0, sky.sunDir).negate(), 0, 1);
       // light goes in and is thrown about: the lit side is soft, thin water glows from behind, and hollows between clumps are dim
-      const hollow = mix(mix(float(0.46), float(0.70), share), float(1.10), smoothstep(0.16, 0.74, a.x.mul(0.38).add(mix(b.x, d.x, close.mul(0.35)).mul(0.40)).add(c.x.mul(0.22)).mul(share.mul(0.3).add(0.8)))).toVar();
+      const hollow = mix(mix(float(0.34), float(0.56), share), float(1.12), smoothstep(0.16, 0.74, a.x.mul(0.38).add(mix(b.x, d.x, close.mul(0.35)).mul(0.40)).add(c.x.mul(0.22)).mul(share.mul(0.3).add(0.8)))).toVar();
       const sun = sky.key.mul(sunny).mul(max(nl.mul(0.78).add(0.22), 0).add(back.mul(oneMinus(rope).mul(0.5).add(0.12)))).mul(smoothstep(-0.02, 0.06, sky.sunDir.y));
       const white = sun.div(Math.PI).add(this.round(n.y).mul(ALL)).mul(hollow).mul(WHITE).toVar();
       // whole water at the brink is dark and green, and shows the sky

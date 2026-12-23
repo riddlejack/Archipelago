@@ -614,6 +614,8 @@ out.assign(vec3(e.at, 1));
       const bed = this.frame.sample(bent).rgb.toVar();
       // what is wet is darker than it was dry, and under a lake or a river everything soon wears a coat of algae and silt
       bed.mulAssign(K.sea ? mix(float(1), 0.8, smoothstep(0, 0.4, deep)) : mix(float(1), 0.5, smoothstep(0, 0.6, deep)));
+      // so a pale boulder does not shine up out of deep water
+      if (!K.sea) bed.assign(mix(bed, min(bed, sky.key.mul(max(sky.sunDir.y, 0)).add(sky.clear(vec3(0.01, 1, 0)).mul(2.2)).div(Math.PI).mul(vec3(0.060, 0.056, 0.036))), smoothstep(0.25, 1.4, deep).mul(0.8)));
       // light gathered by the ripples plays on a shallow bed
       const near = oneMinus(smoothstep(20, 70, dist)).toVar(), cg = { x: dFdx(P.xz).toVar(), y: dFdy(P.xz).toVar() };
       If(near.greaterThan(0).and(deep.lessThan(7)), () => {
