@@ -160,6 +160,19 @@ def test_a_raccoon_waits_for_dusk_and_a_bear_keeps_out_of_town():
     assert "black bear" not in got(40, dict(park, town=.1), ("Ursus americanus", 90), ("Tamias striatus", 200))
 
 
+def test_birds_sit_in_trees_and_owls_come_out_at_night():
+    from photocopy.sources.gbif import Kind
+    near = dict(wood=.6, open=.4)
+    book = dict(birds=[Kind(n, "", "", c) for n, c in (("Ramphastos ambiguus", 200), ("Bubo virginianus", 60), ("Pitangus sulphuratus", 180), ("Coragyps atratus", 200))])
+    drawn = lambda sun: [s for k in range(12) for s in life.choose(9.4, -84.1, "tropic", 2, sun, near, seed=k, records=book)]
+    got = lambda sun: {s["name"]: s for s in drawn(sun)}
+    day, night = got(45), got(-20)
+    assert day["yellow-throated toucan"]["on"] == "tree" and "great horned owl" not in day
+    assert "great horned owl" in night and "yellow-throated toucan" not in night, "by night the toucan sleeps"
+    up = [(s["perch"], s["rest"]) for s in drawn(45) if s["name"] == "great kiskadee"]
+    assert 0 < sum(a for a, _ in up) < sum(b for _, b in up) and all(a <= b for a, b in up), "some of those that feed on the ground rest in a tree, and not all"
+
+
 def test_records_say_which_stock_is_kept():
     """Few write down a cow, so none on record means nothing; but where sheep are written down, sheep stand."""
     from photocopy.sources.gbif import Kind

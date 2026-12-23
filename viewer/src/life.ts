@@ -17,9 +17,9 @@ import type { Water } from './water';
 
 export interface Species {
   name: string; plan: 'bird' | 'beast'; form: string; /** metres: a bird bill to tail, a beast at the shoulder */ size: number; count: number;
-  /** where it stands or floats: grass pasture crag bare paving rock shore edge water sea; or air */
+  /** where it stands or floats: grass pasture crag bare paving rock shore edge water sea tree; or air */
   on: string; dress: Record<string, C3>;
-  air?: 'soar' | 'loop' | 'dart' | 'line' | null; rest?: number; female?: Record<string, C3>;
+  air?: 'soar' | 'loop' | 'dart' | 'line' | null; rest?: number; /** how many of those that rest do so in a tree */ perch?: number; female?: Record<string, C3>;
   horns?: string; male?: { size: number; count: number; horns?: string }; marks?: Marks;
 }
 export interface LifeDoc { seed: number; species: Species[] }
@@ -44,6 +44,8 @@ class Site {
   private readonly sward: number[][];
   /** patches a herd or a flock already has: x, z, how wide */
   readonly taken: [number, number, number][] = [];
+  /** trees about the eye a bird may sit on: x, z, how high their topmost twig is, half their width */
+  readonly tops: [number, number, number, number][] = [];
   /** bushes about the eye: x, z, top, half their width, height */
   private readonly scrub: [number, number, number, number, number][];
   /** those of them that would hide the animal now being placed */
@@ -68,6 +70,7 @@ class Site {
     const T = trees['data'] as Float32Array | undefined;
     if (T) for (let k = 0; k < trees.count * 12; k += 12) {
       const r = Math.abs(T[k + 4]) * 0.8, a = this.cell(T[k] - r), b = this.cell(T[k] + r), c = this.cell(T[k + 2] - r, 1), d = this.cell(T[k + 2] + r, 1), y = T[k + 1] + T[k + 3];
+      if (T[k + 3] > 1.6 && Math.hypot(T[k] - x0, T[k + 2] - z0) < 110) this.tops.push([T[k], T[k + 2], y, r]);
       for (let j = Math.max(0, c); j <= Math.min(this.n - 1, d); j++) for (let i = Math.max(0, a); i <= Math.min(this.n - 1, b); i++) this.wood[j * this.n + i] = Math.max(this.wood[j * this.n + i], y);
     }
     for (let j = 0; j < this.n; j++) for (let i = 0; i < this.n; i++) {
@@ -252,7 +255,8 @@ export class Life {
           if (n) bodies.bird.push((f) => growFin(s.form, s.dress as Dress, f ? FINE_BIRD : PLAIN_BIRD));
           continue;
         }
-        const sit = s.air ? s.rest ?? 0 : s.count, sat = sit ? L.settle(site, s, sit, row, r, list.bird, tall.bird) : 0;
+        const sit = s.air ? s.rest ?? 0 : s.count, high = s.on === 'tree' ? sit : Math.min(sit, s.perch ?? 0), up = high ? L.perch(site, s, high, row, r, list.bird, tall.bird) : 0;
+        const sat = up + (sit > up && s.on !== 'tree' ? L.settle(site, s, sit - up, row, r, list.bird, tall.bird) : 0);
         if (s.air) L.fly(site, s, s.count - sat, row, r, list.bird, tall.bird);
       }
     }
@@ -352,6 +356,29 @@ export class Life {
     if (placed.length) site.taken.push([c[0], c[1], gap * 3 + 1]);
     if (placed.length) this.note(s, afloat ? 'afloat' : 'standing', placed[0][0], still ?? site.ground.height(...placed[0]), placed[0][1]);
     return placed.length;
+  }
+
+  /** Birds in the treetops: each on the topmost twig of a tree of its own, near enough to be told for what it is and against the sky if it can be. */
+  private perch(site: Site, s: Species, n: number, row: (k: string) => number, r: () => number, out: number[], tall: number[]): number {
+    const S = s.size, best = 9 + S * 34, e = site.eye, got: [number, number, number][] = [];
+    const all = site.tops.map(([x, z, y, wide]) => {
+      const d = Math.hypot(x - e.x, z - e.z), up = Math.atan2(y - e.y, d) / D;
+      return d < Math.max(5, wide + 3) || site.taken.some((q) => q[2] === 0 && Math.hypot(q[0] - x, q[1] - z) < 0.5) ? null : { x, z, y, w: site.worth(x, z, best, 8 + S * 30) * Math.exp(-(((up - 9) / 16) ** 2)) * (0.7 + 0.3 * r()) };
+    }).filter((q): q is NonNullable<typeof q> => !!q).sort((a, b) => b.w - a.w).slice(0, 60);
+    // the best of them that nothing hides, and then the rest of the flock in the trees next to it
+    const first = all.find((q) => site.sees(q.x, q.y + S * 0.4, q.z));
+    if (!first) return 0;
+    const near = all.filter((q) => q !== first && Math.hypot(q.x - first.x, q.z - first.z) < 26 && site.sees(q.x, q.y + S * 0.4, q.z)), way = r() * 6.283;
+    for (const q of [first, ...near].slice(0, n)) {
+      const size = S * (0.94 + r() * 0.12);
+      // its feet are in among the leaves; it looks where it likes, though seldom straight at one
+      out.push(q.x, q.y - S * 0.17, q.z, row(s.female && got.length % 3 === 2 ? 'hen' : 'sit'), 0, 0, way + (r() + r() - 1) * 1.4, 0, 0, 0, 0, size, 0, 0, 1, r());
+      tall.push(size * 0.8);
+      got.push([q.x, q.y, q.z]);
+      site.taken.push([q.x, q.z, 0]);
+    }
+    this.note(s, 'in a tree', ...got[0]);
+    return got.length;
   }
 
   /** Dolphins: a loose school on one long oval in open water, each coming up to breathe in its own time. */
