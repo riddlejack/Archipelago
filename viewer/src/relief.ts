@@ -1,6 +1,6 @@
 // Which way the ground faces, finer than its mesh: pictures made by photocopy/relief.py where the survey knows more than a ring holds.
 import * as THREE from 'three/webgpu';
-import { abs, max, mix, normalize, oneMinus, smoothstep, texture, vec2, vec3 } from './nodes';
+import { abs, dFdx, dFdy, length, max, mix, normalize, oneMinus, smoothstep, texture, vec2, vec3 } from './nodes';
 import type { Ring, Source, WorldDoc } from './load';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -47,8 +47,14 @@ export class Relief {
     return { n: normalize(mix(n, own, share)), sky: mix(sky, t.z, share) };
   }
 
+  /** Its own colour. A bush or a boulder that is one point of the picture from the air turns to a smear once it is drawn many pixels wide: nearer than that
+   *  the picture tells how light and red the ground is as a whole, and what lies on it is drawn as things (rocks.ts, afar.ts). */
   colour(xz: N, was: N): N {
-    return this.tint ? mix(was, texture(this.tint, this.uv(xz)).rgb, this.within(xz)) : was;
+    if (!this.tint) return was;
+    const { width } = this.tint.image as { width: number }, at = this.uv(xz), dx = dFdx(at).toVar(), dy = dFdy(at).toVar(), foot = max(length(dx), length(dy)).mul(width).max(1e-4).toVar();
+    const near = smoothstep(0.9, 0.2, foot).toVar(), wide = max(near.mul(5).div(foot), 1).toVar();
+    const own = mix(texture(this.tint, at).rgb, texture(this.tint, at).grad(dx.mul(wide), dy.mul(wide)).rgb, near.mul(0.75));
+    return mix(was, own, this.within(xz));
   }
 
   get fine(): boolean { return this.lie !== null || !!this.doc.height; }

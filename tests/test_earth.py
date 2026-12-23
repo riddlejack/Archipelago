@@ -2,6 +2,7 @@
 import copy
 import json
 
+import numpy as np
 import pytest
 
 from photocopy import earth, place, things
@@ -124,6 +125,9 @@ def test_a_thing_is_drawn_the_right_way_out():
              {"is": "wall", "of": "stone", "from": [-4, 6], "to": [4, 6], "tall": 5, "thick": 0.5, "holes": {"wide": 1, "tall": 3, "every": 2, "head": "round"}},
              {"is": "loft", "of": "glazing", "rings": [[0, 20, 16, 0, 0], [10, 24, 20, -2, 0], [30, 0, 0, -9, 0]]}, {"is": "loft", "of": "glazing", "plan": "square", "rings": [[0, 30, 30], [90, 4, 4, 0, 0, 30]]},
              {"is": "seats", "of": "metal", "inner": [40, 60], "outer": [70, 90], "tall": 12, "rows": 9, "sweep": 200}, {"is": "roof", "of": "tile", "size": [9, 5], "tall": 2, "hip": 0.6, "eave": 1, "sag": 0.5, "lift": 0.6}]
+    parts += [{"is": "wall", "of": "stone", "from": [-4, 6], "to": [4, 6], "tall": 5, "thick": 0.6,
+               "holes": {"wide": 1.4, "tall": 3, "foot": .5, "every": 2.6, "head": "pointed", "rise": .8, "panes": [2, 3], "bar": .06, "bars": "#3a4038", "set": .3, "ring": [.15, .06], "sides": True}, "bend": 7},
+              {"is": "clock", "of": "stone", "at": [0, 9, 2], "wide": 2.4, "time": [4, 30]}]
     for p in parts:
         M = things.make(things.check([dict(p, colour="#cfc8b8")]))
         P, N, T = (np.array(v, float) for v in (M.P, M.N, M.T))
@@ -131,6 +135,42 @@ def test_a_thing_is_drawn_the_right_way_out():
         c = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]])
         assert len(T) >= 8 and ((c * N[T[:, 0]]).sum(1) > -1e-9).mean() > .99, p["is"]
     assert things.make(things.check([{"is": "bar", "of": "metal", "colour": "#444444", "from": [0, 0, 0], "to": [0, 9, 3], "wide": 0.2}])).members
+    assert len(things.make(things.check([{"is": "jet", "of": "glass", "colour": "#e8eef0", "from": [0, 1, 0], "to": [2, .5, 0], "tall": 1.5, "wide": .08}])).members) > 4
+
+
+def test_a_bed_of_flowers_stays_inside_its_edge():
+    bed = {"is": "flowers", "of": "glass", "line": [[0, 0], [4, 0], [4, 2], [0, 2]], "foot": .4, "tall": .5, "wide": .45, "colour": "#4c6b34", "colours": ["#d8a21c", "#a3202c"]}
+    k = things.make(things.check([bed]))
+    p = things._foot(k)
+    assert len(p) > 1000 and p[:, 0].min() > -.3 and p[:, 0].max() < 4.3 and p[:, 1].min() > -.3 and p[:, 1].max() < 2.3
+    with pytest.raises(earth.No):
+        things.check([bed | {"colours": []}])
+
+
+def test_lamps_that_somebody_has_seen():
+    t = {"lamps": "39.1667,-86.5257", "line": [[0, 0], [12.5, -30]], "sort": "crook", "colour": "#1c5a43", "letters": "IU", "why": "seen from the air"}
+    assert earth.touch(t) == t and earth.spots(t) == ["39.1667,-86.5257"]
+    for wrong in ({"sort": "laser"}, {"letters": "BUY"}, {"letters": "<b"}, {"line": []}, {"line": [[0, 900]]}):
+        with pytest.raises(earth.No):
+            earth.touch(t | wrong)
+
+
+def test_a_face_that_leans_still_looks_out():
+    eight = [[1, .4], [.4, 1], [-.4, 1], [-1, .4], [-1, -.4], [-.4, -1], [.4, -1], [1, -.4]]
+    for top in (.3, .9, 1.3):
+        k = things.make(things.check([{"is": "prism", "of": "stone", "colour": "#cccccc", "line": eight, "tall": .1, "top": top}]))
+        P, T = np.asarray(k.P, float), np.asarray(k.T, int)
+        n = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]])
+        assert ((P[T].mean(1) - [0, .05, 0]) * n).sum(1).min() > 0
+
+
+def test_ground_that_somebody_has_seen():
+    t = {"patch": "39.1665,-86.5266", "line": [[-5, -5], [5, -5], [5, 5], [-5, 5]], "laid": "bricks", "colour": "#87503f", "why": "seen from the air"}
+    assert earth.touch(t) == t and earth.spots(t) == ["39.1665,-86.5266"]
+    for wrong in ({"laid": "gold"}, {"line": [[0, 0], [1, 1]]}, {"line": [[0, 0], [9, 9], [9, 0], [0, 9]]}):
+        with pytest.raises(earth.No):
+            earth.touch(t | wrong)
+    assert earth.touch({"fact": "walk.blocks", "value": "#87503f", "why": "red brick"})
 
 
 # ------------------------------------------------------------------------------------------------ the maker's side
@@ -163,3 +203,13 @@ def test_sending_from_a_fork(tmp_path):
     assert json.loads(f.read_text())["by"] == ["Anna"]
     changed = [w for m, w, _ in asked if m != "GET"]
     assert all(w.startswith(("repos/Anna/y", "repos/x/y/forks", "repos/x/y/pulls")) for w in changed)
+
+
+def test_no_tree_grows_through_a_landmark():
+    from types import SimpleNamespace
+    from photocopy import touches
+    tree = lambda x, z: [x, 0, z, 9, 2.5, 0, .1, .1, .1, 0, 0, 0]
+    pier = {"thing": "Pier", "at": "0,0", "parts": [{"is": "block", "of": "stone", "colour": "#cccccc", "size": [2, 8, 2], "at": [0, 0, 0]}], "why": "x"}
+    w = SimpleNamespace(data={"trees": np.array([tree(.2, 0), tree(1.2, 0), tree(4, 0)], np.float32), "touches": [pier]}, frame=SimpleNamespace(xz=lambda *_: (0., 0.)), notes=[], note=lambda *a: None)
+    touches.green(w)
+    assert w.data["trees"][:, 0].tolist() == [4]
