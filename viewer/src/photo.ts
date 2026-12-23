@@ -265,7 +265,12 @@ export class PhotoLayer {
       const away = smoothstep(0.05, 1.5, this.moved).toVar();
       // from beside the spot the frame's edge would lie on the ground like the edge of a rug: let it wear away in patches
       const wear = (at2: N, edge: N) => smoothstep(0, 0.035, edge.sub(texture(noiseTexture(), at2.div(9)).level(0).r.mul(0.09).add(texture(noiseTexture(), at2.div(2.3)).level(0).b.mul(0.05))));
-      const inside = step(0, rim).mul(mix(float(1), mix(wear(w.xz.add(UPHILL.mul(w.y)), rim), smoothstep(0, 0.03, rim), sky), away)).mul(step(1e-3, qz)).toVar();
+      // ground comes nearer row by row down the photo. A front does not, and fades out like an old poster
+      const steep = (at2: N) => {
+        const row = (dy: number) => texture(this.near, floor(at2.mul(this.fold.xy).add(vec2(0, dy))).add(0.5).div(this.fold.xy)).level(0).r, up = row(-4).toVar(), down = row(4).toVar();
+        return oneMinus(smoothstep(0.35, 0.7, down.div(max(up, 1e-5)).sub(1).abs().mul(this.fold.y).div(8))).mul(step(1e-4, min(up, down)));
+      };
+      const inside = step(0, rim).mul(mix(float(1), mix(wear(w.xz.add(UPHILL.mul(w.y)), rim), smoothstep(0, 0.045, rim), max(sky, steep(uv))), away)).mul(step(1e-3, qz)).toVar();
       const saw = metres(texture(this.depth.depthTexture as THREE.Texture, uv).r, this.nf.x, this.nf.y, this.reversed).toVar();
       const same = mix(oneMinus(smoothstep(0.012, 0.03, abs(saw.sub(qz)).sub(0.25).div(max(qz, 1)))), step(NOTHING * 0.5, saw), sky);
       // what the photo shows nearer than this point hides it
@@ -299,7 +304,8 @@ export class PhotoLayer {
         const first = max(step(hit.z, z.mul(1.03).add(0.4)), clear);
         const spot = this.world.mul(vec4(ray.mul(hit.z), 1)).xyz, down = spot.xz.add(UPHILL.mul(spot.y));
         const lies = oneMinus(smoothstep(0.05, 0.14, abs(hit.z.div(max(z, 0.1)).sub(1)))); // on our ground, not standing over it
-        const whole = mix(float(1), wear(down, min(min(hit.x, oneMinus(hit.x)), oneMinus(hit.y))), lies);
+        const edge = min(min(hit.x, oneMinus(hit.x)), oneMinus(hit.y));
+        const whole = mix(float(1), mix(wear(down, edge), smoothstep(0, 0.045, edge), steep(hit.xy)), lies);
         const ours = texture(this.near, floor(hit.xy.mul(this.fold.xy)).add(0.5).div(this.fold.xy)).level(0).g; // ground or a house, which the world has
         const stands = oneMinus(max(lies, ours)).mul(step(hit.z.mul(1.12), z)).mul(smoothstep(2.6, 3.4, hit.z)).mul(oneMinus(smoothstep(60, 90, hit.z)));
         col.assign(mix(col, texture(this.picture, hit.xy).level(0).rgb.mul(this.dim), hit.w.mul(turn).mul(first).mul(whole).mul(mix(stands, float(1), away)).mul(some)));

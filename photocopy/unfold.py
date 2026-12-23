@@ -364,6 +364,14 @@ def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None,
         log(f"  the photo lies on {front.sum() / max(1, ((Q > 0) & ~above).sum()):.0%} of the walls in sight")
     # water goes on moving: the place's own, not a picture of it
     q[_on_water(world, c, floor) & (q < 1.4 * floor)] = 0
+    if walls:  # scraps between the roofs, that were read as neither one house nor the next
+        loose = (q > 0) & ~front & ~lies
+        bits, k = ndimage.label(loose)
+        thick = ndimage.binary_opening(loose, np.ones((9, 9)))
+        small = np.bincount(bits.ravel(), thick.ravel(), k + 1) < 0.0025 * h * w
+        small[np.unique(bits[ndimage.binary_dilation(lies, iterations=3)])] = False  # what stands on the ground may be a person or a post
+        small[0] = False
+        q[small[bits]] = 0
     # a rim whose thing is gone goes too
     q[(lab == 0) & ~lies & ~ndimage.binary_dilation((q > 0) & ((lab > 0) | lies), iterations=5)] = 0
     if people is not None:
@@ -373,7 +381,7 @@ def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None,
     body = ndimage.binary_opening(q > 0, np.ones((5, 5)))
     q[body & ~ndimage.binary_erosion(q > 0, border_value=1)] = 0
     log(f"  unfolded: {share:.0%} of what could be ground fits the network's reading, {(stands & (q > 0)).mean():.0%} of the frame stands up from it")
-    return dict(near=q, lies=lies & (q > 0), earth=earth, share=share, free=free, above=open_, camera=c, survey=floor, land=survey, measured=surveyed, walls=front & (q > 0) if walls else None)
+    return dict(near=q, lies=lies & (q > 0), earth=earth, share=share, free=free, above=open_, camera=c, survey=floor, land=survey, measured=surveyed, walls=front & (q > 0) if walls else None, built=Q if walls else None, read=read if walls else None)
 
 
 def seen_through(u: dict, P: np.ndarray, slack: float = 1.45, before: bool = False) -> tuple[np.ndarray, np.ndarray]:

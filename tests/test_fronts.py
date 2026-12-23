@@ -99,3 +99,19 @@ def test_a_family_takes_what_was_measured():
 def test_the_photo_that_saw_more_has_the_say():
     w = SimpleNamespace(data=dict(fronts=dict(a=dict(k=dict(wall=[.1, .1, .1], area=5.0, bay=2.0)), b=dict(k=dict(wall=[.2, .2, .2], area=9.0)))))
     assert fronts.merge(w)["k"] == dict(wall=[.2, .2, .2], area=9.0, bay=2.0)
+
+
+def test_a_roof_line_is_measured_on_the_photo():
+    """The map says fourteen metres; the photo's middle house ends a metre and a half lower, against the sky."""
+    w, cam = street(), Camera(480, 300, y=9.0, z=0.0, f=420.0)
+    W = fronts.walls(w, cam)
+    ids, _ = fronts.shown(W, cam, 480)
+    Y, _ = np.mgrid[0:300, 0:480]
+    house = (ids >= 0) & np.isin(ids, [i for i, a in enumerate(W) if a.key != "slab"])
+    built = np.where(house, 1 / 28.0, 0).astype(np.float32)  # square on, so all of it is as far
+    middle = house & np.isin(ids, [i for i, a in enumerate(W) if a.key == "middle"])
+    sky = ~house | (middle & (Y < 150 - (12.5 - 9) * 420 / 28))
+    u = dict(built=built, read=np.where(sky, 0, 1 / 28.0).astype(np.float32), walls=house & ~sky, above=sky, camera=cam)
+    over = fronts.tops(w, W, cam, u)
+    assert abs(over["middle"] - 1.5) < 0.15
+    assert abs(over["left"]) < 0.15 and abs(over["right"]) < 0.15
