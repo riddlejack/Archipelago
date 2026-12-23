@@ -1,0 +1,105 @@
+// Where cars stand along the streets: in the bays each street's section has for them, bumper to bumper as the country parks, and
+// clear of whatever the law and good sense keep clear.
+import { ASPHALT, Cells, STAND, along, hash, type At, type Ground, type Road, type Roads, type Strip } from './roads';
+import { BIG, PLAIN, SIZE, TWO } from './vehicles';
+
+export interface Slot {
+  x: number; z: number; yaw: number; road: Road; side: 0 | 1;
+  kind: string; colour: number; seed: number; len: number; wid: number;
+  how: 'park' | 'angled' | 'square' | 'half';
+  /** wheels turned toward the kerb or away from it, where the street is steep: radians to the car's right */ steer: number;
+  /** two wheels up on the pavement: how far it leans to its right, radians */ roll: number;
+  /** its luck: lower than how full the street is, and somebody has left a car there */ luck: number;
+}
+export type Pick = (seed: number, fit: (kind: string) => boolean, open: boolean) => { kind: string; colour: number };
+
+const KERB = 0.12;
+
+export function parking(roads: Roads, ground: Ground, pick: Pick): Slot[] {
+  const look = { ...PLAIN, ...roads.doc.traffic }, rules = { junction: 5, crossing: 5, hydrant: 4, stop: 12, driveway: 1, hill: false, ...look.rules }, out: Slot[] = [];
+  const keepOff = new Cells<{ x: number; z: number; r: number }>(32), track = new Cells<[number, number, number, number, number]>(8), steps = new Map<Road, number[]>();
+  for (const [k, x, , z] of roads.doc.things) if (k === 'hydrant' || k === 'stop') keepOff.add(x, z, { x, z, r: k === 'stop' ? rules.stop : rules.hydrant });
+  for (const p of [...roads.lanes, ...roads.turns]) for (let i = 0; i < p.n; i++) {
+    const j = Math.min(i, p.n - 2), thin = ('use' in p ? p.use === 'cycle' : p.two) ? 0.6 : 0;
+    track.add(p.x[i], p.z[i], [p.x[i], p.z[i], p.x[j + 1] - p.x[j], p.z[j + 1] - p.z[j], thin]);
+  }
+  for (const c of roads.crosses) { const l = steps.get(c.road); if (l) l.push(c.s); else steps.set(c.road, [c.s]); }
+  const stood = new Cells<number[][]>(12);
+  const p: At = { x: 0, z: 0, dx: 0, dz: 0 }, q: At = { x: 0, z: 0, dx: 0, dz: 0 };
+
+  const row = (r: Road, [from, to, use]: Strip): void => {
+    const side = from + to > 0 ? 1 : 0, sign = side ? 1 : -1, edge = side ? to : -from, how = use as Slot['how'], L = r.line.len;
+    // cars stand facing the way their side of the road runs
+    const back = r.oneway ? r.oneway < 0 : (side === 1) === roads.left, go = back ? -1 : 1;
+    if (how === 'half' && r.walls < edge + 1.9) return; // no pavement left to stand on
+    const clear = (e: 0 | 1): number => {
+      const n = roads.nodes[e ? r.b : r.a], cut = n.arms.find((a) => a.road === r && a.end === e)!.cut;
+      if (n.arms.length < 3) return cut + 1;
+      // an arm begins 2.6 m short of the other road's kerb; a yard's own way out is no junction
+      return cut + Math.max(0, (n.arms.filter((a) => a.road !== r).every((a) => a.road.rank === 0) ? rules.driveway + 1.5 : rules.junction) - 2.6);
+    };
+    const end = L - clear(1);
+    let s = clear(0);
+    for (let i = 0; s < end; i++) {
+      const id = r.id * 1009 + side * 503 + i, seed = 20000 + id;
+      const { kind, colour } = pick(seed, (k) => !BIG.has(k) && !TWO.has(k) && k !== 'taxi' && !k.includes('rickshaw') && (how === 'park' || SIZE[k][0] < (how === 'half' ? 5.4 : 5)), !r.town), [len, wid] = SIZE[kind] ?? SIZE.sedan;
+      // at a slant half way between along the kerb and nose to it
+      const slant = how === 'angled' ? 0.8 : how === 'square' ? Math.PI / 2 : 0, gap = look.park_gap * (0.6 + 0.8 * hash(id, 9)), pitch = slant ? (wid + 0.72) / Math.sin(slant) : len + gap, half = slant ? pitch / 2 : len / 2;
+      const m = s + half, reach = (len * Math.sin(slant) + wid * Math.cos(slant)) / 2;
+      if (m + half > end) break;
+      along(r.line, m, p);
+      along(r.line, m + 2, q);
+      let ok = Math.abs(p.dx * q.dz - p.dz * q.dx) < 0.12; // not on a tight bend
+      const tyre = 0.1 + 0.2 * hash(id, 91), off = how === 'half' ? edge - 1.1 + wid / 2 : edge - (slant ? 0.35 + tyre : tyre) - reach;
+      const x = p.x - p.dz * off * sign, z = p.z + p.dx * off * sign;
+      // a crossing ahead has to be seen past; one behind is only not to be stood on
+      let skip = 0;
+      for (const c of steps.get(r) ?? []) {
+        const d = c - m, jay = roads.crosses.some((o) => o.road === r && o.s === c && o.jay), keep = jay ? half + 0.45 : half + 1.6 + (d * go > 0 ? rules.crossing : 1.2);
+        if (Math.abs(d) < keep) { ok = false; skip = Math.max(skip, d + keep + 0.01); }
+      }
+      if (ok) keepOff.near(x, z, 16, (k) => {
+        const f = Math.abs((k.x - x) * p.dx + (k.z - z) * p.dz), h = (-(k.x - x) * p.dz + (k.z - z) * p.dx) * sign;
+        if (h > -1 && h < 8 && f < half + k.r) ok = false;
+      });
+      // a bay has a kerb: where another carriageway goes on beside it there is none
+      if (ok) { const o = roads.beside(p.x - p.dz * (edge + 1) * sign, p.z + p.dx * (edge + 1) * sign, 12); if (o && o.road !== r && o.road.rank > 0 && o.d < o.road.w / 2 - 0.4 && Math.abs(roads.level(o.road, o.s) - roads.level(r, m)) < 2.5) ok = false; }
+      const nose = slant && hash(id, 93) < 0.78 ? 1 : slant ? -1 : 1, against = !slant && hash(id, 94) < look.against ? -1 : 1;
+      // nose to the kerb: turned from the way the street runs by the slant, toward its side
+      const yaw = Math.atan2(p.dx * go, p.dz * go) - sign * go * slant + (nose * against < 0 ? Math.PI : 0) + (hash(id, 92) - 0.5) * 0.045;
+      const fx = Math.sin(yaw), fz = Math.cos(yaw);
+      for (const [u, v] of [[0, 0], [1, 1], [1, -1], [-1, 1], [-1, -1]]) if (ok) {
+        const a = x + fx * u * (len / 2 - 0.3) - fz * v * (wid / 2 - 0.2), b = z + fz * u * (len / 2 - 0.3) + fx * v * (wid / 2 - 0.2);
+        if (roads.built.solid(a, b) || (how !== 'half' && ground.classAt(a, b) !== ASPHALT)) ok = false;
+      }
+      if (ok) track.near(x, z, 6, (t) => {
+        // room for whoever drives by
+        const ex = t[0] - x, ez = t[1] - z, f = Math.abs(ex * fx + ez * fz), h = Math.abs(-ex * fz + ez * fx), w = Math.hypot(t[2], t[3]) || 1, same = Math.abs(fx * t[2] + fz * t[3]) / w, bend = same > 0.98 ? 1 : 1.32;
+        if (f < len / 2 + 1 * bend - t[4] && h < wid / 2 + 1.03 * bend - t[4]) ok = false;
+      });
+      const box = [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([u, v]) => [x + (fx * u * len - fz * v * wid) / 2, z + (fz * u * len + fx * v * wid) / 2]);
+      if (ok) stood.near(x, z, 8, (o) => { if (meets(box, o)) ok = false; }); // two streets' bays meet at a corner
+      if (ok) {
+        stood.add(x, z, box);
+        const climb = ((roads.level(r, Math.min(L, m + 6)) - roads.level(r, Math.max(0, m - 6))) / 12) * go * against, right = sign * go * against; // is the kerb on the car's right?
+        const steer = rules.hill && !slant && Math.abs(climb) > 0.03 && hash(id, 95) < 0.8 ? (climb < 0 ? 1 : -1) * right * 0.42 : 0;
+        out.push({ x, z, yaw, road: r, side: side as 0 | 1, kind, colour, seed, len, wid, how, steer, roll: how === 'half' ? -Math.atan2(KERB, wid - 0.25) * right : 0, luck: hash(id, 90) });
+      }
+      s += ok ? pitch : Math.max(1, Math.min(skip, 30));
+    }
+  };
+  for (const r of roads.roads) if (!r.deck) for (const q of r.strips) if (STAND.has(q[2])) row(r, q);
+  return out;
+}
+
+/** Do two boxes overlap? */
+function meets(a: number[][], b: number[][]): boolean {
+  for (const [p] of [[a], [b]]) for (let i = 0; i < 2; i++) {
+    const ex = p[i + 1][0] - p[i][0], ez = p[i + 1][1] - p[i][1], f = (v: number[]): number => v[0] * ex + v[1] * ez, A = a.map(f), B = b.map(f);
+    if (Math.max(...A) <= Math.min(...B) || Math.max(...B) <= Math.min(...A)) return false;
+  }
+  return true;
+}
+
+/** How full the kerbs are at an hour: homes empty by day. `town` is how built up it is there, 0 to 1. */
+export const fullness = (roads: Roads, home: number, town: number): number => { const f = roads.doc.traffic?.full ?? 0.8; return f * (0.4 + 0.6 * Math.min(1, town / 0.25)) * (1 - (1 - home) * (1 - f * 0.6)); };

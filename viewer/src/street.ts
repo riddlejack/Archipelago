@@ -1,7 +1,7 @@
 // Life on the street: works out where cars stand and drive and where people walk, and has them drawn. What happens depends
 // on the time it is given and nothing else, so that a still or a film comes out the same twice.
 import * as THREE from 'three/webgpu';
-import { Cars, pickCar, type CarAt } from './cars';
+import { Cars, pickCar, type CarAt, type CarKind } from './cars';
 import { People, type PersonAt } from './people';
 import { loadKit } from './person-kit';
 import { Furniture } from './furniture';
@@ -11,6 +11,9 @@ import { Decks } from './decks';
 import { cycleOf } from './person-gait';
 import { smooth } from './doings-cast';
 import { Rows } from './scooters';
+import { fullness, parking, type Pick } from './parking';
+import { SPECS } from './cars-body';
+import { TWO, drawn, kindOf } from './vehicles';
 import { Walks, type Walk } from './walks';
 import { DT, Traffic, aloft, byHour, type Car } from './traffic';
 import { Walkers, type Stander, type Walker } from './walkers';
@@ -37,6 +40,20 @@ const HALF = DT / 2;
 
 /** Somebody who may have to make way: whether they can, and how far they are about to. */
 interface Aside { o: PersonAt; free: boolean; up: boolean; x: number; z: number; mx: number; mz: number }
+/** what a parked car is told besides */
+type Stood = { steer?: number; roll?: number };
+
+/** Which vehicle comes next: by what the world says is driven there, of the kinds that have a shape; the colour as cars.ts has it. */
+function picker(doc: WorldDoc, cc: string): Pick {
+  const can = (k: string): boolean => k in SPECS || TWO.has(k), town = doc.traffic && drawn(doc.traffic.bodies, can), open = doc.traffic && drawn(doc.traffic.bodies_open, can);
+  const like = (seed: number, ok: (k: string) => boolean): { kind: string; colour: number } | null => { for (let i = 0; i < 80; i++) { const p = pickCar(cc, seed + i * 7919); if (ok(p.kind)) return p; } return null; };
+  return (seed, fit, out) => {
+    const kind = town && open ? kindOf(out ? open : town, seed, fit) : null;
+    if (!kind) return like(seed, fit) ?? { kind: 'sedan', colour: 0x8d9296 };
+    if (kind === 'bus') return { kind, colour: [0xe9e9e6, 0x2a5a94, 0xb3261e, 0x3f7d52][Math.floor(hash(seed % 3, 4) * 4)] };
+    return { kind, colour: like(seed, (k) => (k === 'taxi') === (kind === 'taxi') && (k === 'van') === (kind === 'van'))?.colour ?? 0xeceded };
+  };
+}
 
 export class Street {
   readonly group = new THREE.Group();
@@ -62,6 +79,10 @@ export class Street {
   }
   /** everybody and everything here that goes from place to place */
   get goers(): THREE.Object3D[] { return [this.cars, this.people].flatMap((q) => (q ? [q.group] : [])); }
+  /** Set once there are shapes for those who ride: until then nobody does, for no car should wait behind what cannot be seen. */
+  riding = false;
+  /** those on two wheels as they are now: kind, x, z, yaw, y (the road's height), v, brake, colour and seed of each */
+  get riders(): readonly Car[] { return this.traffic?.riders ?? []; }
   private terrain!: Terrain;
   /** how far a pavement stands over the ground */
   private lift: (x: number, z: number) => number = () => 0;
@@ -89,10 +110,10 @@ export class Street {
     const plan = (s.plan = new Plan(doc.rings[0], buildings, doc.decks)), roads = new Roads(doc, plan), walks = new Walks(doc, roads, terrain, plan, (x, z) => water?.near0?.wet(x, z) ?? false);
     roads.lay();
     s.decks = roads.decks;
-    const slots = roads.slots(terrain), rows = new Rows(cc, roads, terrain, plan), bikes = rows.taken(slots);
+    const pick = picker(doc, cc), slots = parking(roads, terrain, pick), rows = new Rows(cc, roads, terrain, plan), bikes = rows.taken(slots);
     s.start = () => {
       for (const c of roads.crosses) c.on = c.want = c.cars = c.patience = 0;
-      s.traffic = new Traffic(roads, plan, s.now, (seed) => pickCar(cc, seed));
+      s.traffic = new Traffic(roads, plan, s.now, pick, { weekend: [0, 6].includes(new Date(at.getTime() + doc.time.offset_h * 3.6e6).getUTCDay()), riding: s.riding });
       s.crew();
       s.among();
     };
@@ -106,16 +127,15 @@ export class Street {
       const home = byHour([1, 1, 1, 1, 1, 1, 0.95, 0.88, 0.8, 0.8, 0.82, 0.85, 0.85, 0.85, 0.85, 0.85, 0.85, 0.88, 0.92, 0.95, 1, 1, 1, 1], hour), parked: CarAt[] = [];
       slots.forEach((p, i) => {
         if (bikes.has(i)) return;
-        if (hash(i, 90) > (0.25 + 0.6 * Math.min(1, plan.density(p.x, p.z) / 0.3)) * home) return;
-        const pick = pickCar(cc, 20000 + i);
-        if (pick.kind === 'bus') return;
-        const off = (hash(i, 91) - 0.5) * 0.16, fx = Math.sin(p.yaw), fz = Math.cos(p.yaw), c: CarAt = { x: p.x + fx * off * 3 + fz * off, y: 0, z: p.z + fz * off * 3 - fx * off, yaw: p.yaw + (hash(i, 92) - 0.5) * 0.05, pitch: 0, kind: pick.kind, colour: pick.colour, seed: 20000 + i, lights: 0, brake: 0, speed: 0 };
+        if (p.luck > fullness(roads, home, plan.density(p.x, p.z))) return;
+        // `steer` and `roll` are for whoever draws them: wheels turned to the kerb on a hill, and two of them up on a pavement
+        const c: CarAt & Stood = { x: p.x, y: 0, z: p.z, yaw: p.yaw, pitch: 0, kind: p.kind as CarKind, colour: p.colour, seed: p.seed, lights: 0, brake: 0, speed: 0, steer: p.steer, roll: p.roll };
         s.settle(c);
         parked.push(c);
       });
       s.cars.setParked(parked);
-      if (parked.length) s.notes.push({ part: 'parked cars', how: 'invented', source: 'Photocopy', detail: `${parked.length} along kerbs wide enough to park at, clear of junctions, crossings, hydrants and stops` });
-      if (s.traffic.cars.length) s.notes.push({ part: 'traffic', how: 'invented', source: 'Photocopy', detail: `${s.traffic.cars.length} cars, as many as the size of each road and the hour suggest, on the ${roads.left ? 'left' : 'right'}; lights where the map has them, their timing made up` });
+      if (parked.length) s.notes.push({ part: 'parked cars', how: 'invented', source: 'Photocopy', detail: `${parked.length} in the bays each street has room for, as the country parks, clear of junctions, crossings, hydrants and stops` });
+      if (s.traffic.cars.length) s.notes.push({ part: 'traffic', how: 'invented', source: 'Photocopy', detail: `${s.traffic.cars.length} cars${s.traffic.riders.length ? ` and ${s.traffic.riders.length} on two wheels` : ''}, of the kinds the country drives and as many as the size of each road and the hour suggest, on the ${roads.left ? 'left' : 'right'}; lights where the map has them, their timing made up` });
     }
     const kit = s.walkers.list.length || s.walkers.standing.length || doc.folk?.spots.length ? await heads : null;
     if (kit) {
@@ -158,8 +178,8 @@ export class Street {
   }
 
   /** How high one stands here: on the bridge for those who are `up` on it, and for all where it has come down to the street; else on the ground, or its pavement. */
-  private ground(x: number, z: number, up: boolean, foot = true): number {
-    const g = this.terrain.height(x, z), d = this.decks?.any ? this.decks.height(x, z, foot) : null;
+  private ground(x: number, z: number, up: boolean, foot = true, by?: number): number {
+    const g = this.terrain.height(x, z), d = this.decks?.any ? this.decks.height(x, z, foot, by) : null;
     return d !== null && (up || d - g < 1.1) ? d : g + (foot ? this.lift(x, z) : 0);
   }
 
@@ -179,9 +199,9 @@ export class Street {
     w.standing.splice(0, w.standing.length, ...w.standing.filter((p) => g.empty(p.x, p.z, 0.3) && !g.wet(p.x, p.z)));
   }
 
-  /** Stand a car on the ground, on both its axles. */
-  private settle(c: CarAt, up = false): void {
-    const at = (x: number, z: number): number => this.ground(x, z, up, false);
+  /** Stand a car on the ground, on both its axles; of two decks one over the other, on the one about as high as `by`. */
+  private settle(c: CarAt, up = false, by?: number): void {
+    const at = (x: number, z: number): number => this.ground(x, z, up, false, by);
     const b = c.kind === 'bus' ? 3 : 1.35, fx = Math.sin(c.yaw) * b, fz = Math.cos(c.yaw) * b, h = at(c.x + fx, c.z + fz), k = at(c.x - fx, c.z - fz);
     // where the ground also falls away sideways, better a wheel a little deep than one in the air
     const l = at(c.x + Math.cos(c.yaw) * 0.8, c.z - Math.sin(c.yaw) * 0.8), r = at(c.x - Math.cos(c.yaw) * 0.8, c.z + Math.sin(c.yaw) * 0.8);
@@ -251,8 +271,8 @@ export class Street {
       this.nearest(this.traffic.cars.filter((c) => c.s > -1e5 && Math.hypot(c.x - e.x, c.z - e.z) > this.berth), e.x, e.z, CAR_REACH, CARS, this.shownCars, this.moving, (c: Car, o) => {
         o.x = c.ox + (c.x - c.ox) * a; o.z = c.oz + (c.z - c.oz) * a;
         o.yaw = c.oyaw + Math.atan2(Math.sin(c.yaw - c.oyaw), Math.cos(c.yaw - c.oyaw)) * a;
-        o.kind = c.kind; o.colour = c.colour; o.seed = c.seed; o.brake = c.brake; o.speed = c.v;
-        this.settle(o, aloft(c));
+        o.kind = c.kind as CarKind; o.colour = c.colour; o.seed = c.seed; o.brake = c.brake; o.speed = c.v;
+        this.settle(o, aloft(c), c.y);
       }, (): CarAt => ({ x: 0, y: 0, z: 0, yaw: 0, pitch: 0, kind: 'sedan', colour: 0, seed: 0, lights: 1, brake: 0, speed: 0 }));
       this.cars.setMoving(this.shownCars);
       this.cars.update(camera, time);

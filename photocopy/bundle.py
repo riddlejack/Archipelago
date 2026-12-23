@@ -150,11 +150,13 @@ def _streets(w: World) -> list[dict]:
             out.append(dict(c=c, w=round(surface.width_of(s), 1), n=s.name, p=np.round(np.column_stack([xy[:, 0], y, xy[:, 1]]), 2).ravel().tolist()))
             if way := surface.one_way(s):
                 out[-1]["o"] = way
-            if s.props.get("section"):
-                out[-1]["x"] = s.props["section"]
+            if section := (lanes.on_bridge(w, s) if over else None) or s.props.get("section"):
+                out[-1]["x"] = section
             if over:
                 out[-1]["b"] = 1
-                if c in surface.CARRIAGE:
+                if c in surface.CARRIAGE and section:
+                    out[-1]["w"] = round(section[-1][1] - section[0][0], 1)
+                elif c in surface.CARRIAGE:
                     out[-1]["w"] = round(max(out[-1]["w"], bridges.carriageway(w, s.geom, 0)), 1)
     return out
 
@@ -288,7 +290,7 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
         doc["decks"] = bridges.pack(w)
         if held := _spans(w, W):
             doc["bridges"] = held
-    doc["roads"], doc["traffic"] = asdict(lanes.look(w)), asdict(lanes.traffic(w))
+    doc["roads"], doc["traffic"] = asdict(lanes.look(w)), lanes.facts(w)
     doc["streets"], doc["things"], doc["labels"] = _streets(w), _things(w), _labels(w)
     doc["peaks"] = [dict(name=p["name"], x=round(p["x"], 1), y=round(p["y"], 1), z=round(p["z"], 1), elevation=p.get("elevation")) for p in w.data["peaks"]]
     doc["photos"] = photos or []

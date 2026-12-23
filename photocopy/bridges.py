@@ -17,7 +17,7 @@ import shapely
 from scipy import ndimage, sparse
 from scipy.sparse.linalg import splu
 
-from . import surface
+from . import lanes, surface
 
 STEP = 2.0  # metres from one station of a deck to the next
 KERB = .15
@@ -795,12 +795,17 @@ def carriageway(w, geom, width: float) -> float:
 
 
 def pack(w) -> list[dict]:
-    """The decks for the viewer, which stands cars and people on them: x, y, z of the middle, half the width, the carriageway's two edges."""
+    """The decks for the viewer, which stands cars and people on them: x, y, z of the middle, half the width, the carriageway's two edges, and
+    what lies across it (lanes.strips_of): from, to, metres over the deck, use, lanes forward and back."""
     out = []
     for b in w.data.get("bridges") or []:
         a = np.column_stack([b.c[:, 0], b.y, b.c[:, 1], b.half])
         k = _thin(a)
         out.append(dict(p=np.round(a[k], 2).ravel().tolist(), road=[round(q, 2) for q in b.road] if b.road and not b.rail else None))
+        if across := lanes.strips_of(b, w):
+            out[-1]["strips"] = [[round(float(q[0]), 2), round(float(q[1]), 2), round(float(q[2] or 0), 2), q[3], *q[4]] for q in across]
+        if (row := lanes.famous(b, w)) and row["barred"]:
+            out[-1]["barred"] = row["barred"]
     return out
 
 
