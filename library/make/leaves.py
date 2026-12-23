@@ -89,7 +89,7 @@ def _smooth(p: np.ndarray, n: int) -> np.ndarray:
     return np.vstack([*out, p[-1:]])
 
 
-def blade(shape: str, colour, wide: float = 1, teeth: int = 0, bite: float = .012, fold: float = .25, curl: float = .25, wave: float = .02, sickle: float = 0, stalk: float = 0, fine: int = 3,
+def blade(shape: str, colour, wide: float = 1, teeth: int = 0, bite: float = .012, fold: float = .25, curl: float = .25, wave: float = .02, sickle: float = 0, stalk: float = 0, fine: int = 3, uneven: float = .09,
           stem=None, under=None, rng=None) -> Mesh:
     """One leaf blade. teeth: how many along each edge, and how deep they bite. fold: the angle its halves lift, curl: how far its tip hangs,
     sickle: how far it bends sideways, stalk: the share of its length that is petiole."""
@@ -106,7 +106,10 @@ def blade(shape: str, colour, wide: float = 1, teeth: int = 0, bite: float = .01
         half = half + n * saw[:, None]
         half[:, 1] = np.maximum(half[:, 1], .002)
         half[-1, 1] = 0
-    ring = np.vstack([half, half[-2:0:-1] * [1, -1]])
+    # no leaf's halves are quite alike, nor any two leaves
+    w = rng.normal(0, 1, (2, 3))
+    own = lambda k: 1 + uneven * (w[k, 0] * .6 + w[k, 1] * np.sin(half[:, 0] * 7 + w[k, 2] * 3)) * np.sin(np.pi * np.clip(half[:, 0], 0, 1)) ** .5
+    ring = np.vstack([half * np.column_stack([np.ones(len(half)), own(0)]), (half * np.column_stack([np.ones(len(half)), own(1)]))[-2:0:-1] * [1, -1]])
     inner = [(x, y) for x in np.linspace(half[:, 0].min(), half[:, 0].max(), 11)[1:-1] for y in np.linspace(-.5, .5, 11)]
     from matplotlib.path import Path
     path = Path(ring)
@@ -332,61 +335,79 @@ def spray(sp: dict, rng) -> Spray:
 
 
 def _spray(sp: dict, rng, closer: float = 1) -> Spray:
-    """A twig `sp['spray']` metres long with units `sp['long']` metres long on it, both in shares of the spray."""
+    """A twig `sp['spray']` metres long with units `sp['long']` metres long on it, both in shares of the spray.
+
+    It is a thing in the round, with z to the light. Leaves stand round the shoot, each a golden turn on from the last, on stalks that
+    bring them up out of each other's shade; then each lies as flat to the light as it can, and hangs from its stalk by its own
+    weight (`hang`). The twig itself arches (`droop`). One that hangs from the tree (`hang_sprays`) has its weight pull along it."""
     size, S = sp["long"] / sp["spray"], sp.get("twigs", {})
     order, opposite = [], sp.get("opposite", False)
     wood, at, turn, light = [], [], [], []
-    hang, open_, depth = sp.get("hang", .2), sp.get("open", .9), S.get("deep", .30)
+    hang, open_, depth = sp.get("hang", .2), sp.get("open", .9), S.get("deep", .28)
     gap = S.get("gap", .55) * size * closer  # between one leaf and the next
+    pendent = sp.get("hang_sprays", 0) > .5 or bool(sp.get("strands"))
+    down = np.array([0, 1., -.15]) if pendent else np.array([0, 0, -1.])
+    droop, flat, stray = S.get("droop", .5 if not pendent else .05), S.get("flat", .55), S.get("stray", .30)
+    leafy = "needle" not in sp and "scale" not in sp
 
-    def put(p, d, up, k=1.0, shade=1.0):
-        d = unit(np.asarray(d) + np.array([0, 0, -hang * .9]) * .5 + np.array([0, -hang * .8, 0]) + rng.normal(0, .16, 3))
+    def put(p, d, k=1.0, shade=1.0):
+        d = unit(np.asarray(d) + rng.normal(0, stray * .5, 3))
+        up = np.array([0, 0, 1.]) + rng.normal(0, stray, 3)
+        if leafy:
+            d = unit(d + down * hang * rng.uniform(.45, 1.6))
+            if pendent:  # whips have no upper side: their leaves face any way that is out
+                up = np.array([rng.normal(0, .8), 0, 1.]) + rng.normal(0, stray, 3)
         order.append(p[2])
         at.append(p)
-        turn.append(frame(d, unit(np.asarray(up) + rng.normal(0, .35, 3))) * size * k * rng.uniform(.72, 1.18))
-        light.append(shade * rng.uniform(.80, 1.18))
+        turn.append(frame(d, unit(up)) * size * k * float(np.clip(rng.lognormal(0, S.get("vary", .17)), .55, 1.45)))
+        light.append(shade * rng.uniform(.78, 1.2))
 
     def grow(p, d, L, w, level, bare):
-        n = max(3, int(L / .05))
-        path, dirs, run, i = [np.array(p, float)], [], rng.uniform(0, gap), 0
+        n = max(4, int(L / .04))
+        path, dirs, run, i = [np.array(p, float)], [], rng.uniform(0, gap), int(rng.integers(100))
         d = np.asarray(d, float)
         lean = S.get("up", .12) if level else 0
         for j in range(n):
             t = (j + 1) / n
-            d = unit(d + rng.normal(0, S.get("crook", .07), 3) * [1, 1, .6] + np.array([0, lean, 0]) * L)
+            d = unit(d + rng.normal(0, S.get("crook", .06), 3) * [1, 1, .8] + np.array([0, lean, -droop * (.4 + 1.2 * t)]) * L / n * 1.6)
             q = path[-1] + d * L / n
             dirs.append(d)
             run += L / n
-            while run > gap:
-                run -= gap
+            while run > gap * (1.35 - .6 * t):  # closer toward the end, where the light is
+                run -= gap * (1.35 - .6 * t)
                 i += 1
                 if t < bare:
                     continue
-                side = np.cross([0, 0, 1], d)
-                for s in ((-1, 1) if opposite else ((1 if i % 2 else -1),)):
-                    a = open_ * rng.uniform(.8, 1.2)
-                    put(q, d * math.cos(a) + unit(side + np.array([0, 0, rng.normal(.12, .45)])) * s * math.sin(a), [0, 0, 1], S.get("small", 1) + (1 - S.get("small", 1)) * t)
+                x = unit(np.cross(d, [0, 0, 1]))
+                z = np.cross(x, d)
+                turns = i * (np.pi / 2) if opposite else i * 2.39996
+                for s in ((0, np.pi) if opposite else (0,)):
+                    b, a = turns + s + rng.normal(0, .2), open_ * rng.uniform(.78, 1.2)
+                    side = unit(x * math.cos(b) + z * (math.sin(b) * (1 - flat) + .22))
+                    young = 1 - .30 * max(0, t - .75) / .25
+                    put(q, d * math.cos(a) + side * math.sin(a), (S.get("small", 1) + (1 - S.get("small", 1)) * t) * young, .88 + .22 * t)
             path.append(q)
         for k in range(S.get("end", 1)):
-            put(path[-1], unit(d + rng.normal(0, .35 if k else .05, 3)), [0, 0, 1], 1.05)
+            put(path[-1], unit(d + rng.normal(0, .45 if k else .05, 3)), 1.0, 1.12)
         wood.append((np.array(path), np.linspace(w, w * .45, n + 1)))
         return np.array(path), dirs
 
-    main, dirs = grow([0, 0, 0], [0, 1, 0], S.get("main", .80), sp.get("thick", .0055), 0, S.get("bare", .45))
+    main, dirs = grow([0, 0, 0], unit([0, 1, droop * .45]), S.get("main", .80), sp.get("thick", .0055), 0, S.get("bare", .45))
     m = S.get("many", 9)
     for k in range(m):
         t = S.get("from", .10) + (.92 - S.get("from", .10)) * (k + rng.uniform(.1, .7)) / m
         i = min(len(dirs) - 1, int(t * len(dirs)))
         for s in ((-1, 1) if opposite else (1 if k % 2 else -1,)):
-            a = S.get("angle", .85) * (1.12 - .35 * t) * rng.uniform(.82, 1.18)
-            d = np.array([s * math.sin(a), math.cos(a), rng.normal(0, depth)])
-            L = S.get("side", .44) * (S.get("shape", .55) + (1 - S.get("shape", .55)) * math.sin(math.pi * min(1, .25 + .75 * t))) * (1.15 - .55 * t) * rng.uniform(.62, 1.2)
+            a = S.get("angle", .85) * (1.12 - .35 * t) * rng.uniform(.75, 1.2)
+            x = unit(np.cross(dirs[i], [0, 0, 1]))
+            d = dirs[i] * math.cos(a) + unit(x * s + np.cross(x, dirs[i]) * rng.normal(.10, depth * 1.8)) * math.sin(a)
+            L = S.get("side", .44) * (S.get("shape", .55) + (1 - S.get("shape", .55)) * math.sin(math.pi * min(1, .25 + .75 * t))) * (1.15 - .55 * t) * rng.uniform(.55, 1.25)
             p2, d2 = grow(main[i], d, L, sp.get("thick", .0055) * .6, 1, S.get("clear", .22))
             for j in range(S.get("sub", 0)):
                 u = rng.uniform(.25, .85)
                 e = d2[int(u * len(d2))]
                 a2 = (1 if j % 2 else -1) * rng.uniform(.5, .95)
-                f = np.array([e[0] * math.cos(a2) - e[1] * math.sin(a2), e[0] * math.sin(a2) + e[1] * math.cos(a2), e[2] + rng.normal(0, depth * .6)])
+                f = np.array([e[0] * math.cos(a2) - e[1] * math.sin(a2), e[0] * math.sin(a2) + e[1] * math.cos(a2), e[2] + rng.normal(0, depth * .8)])
                 grow(p2[int(u * len(d2))], unit(f), L * .45 * (1.2 - u * .6), sp.get("thick", .0055) * .4, 2, .1)
     at_, turn_ = np.array(at), np.array(turn)
     bloom = np.zeros(len(at), bool)

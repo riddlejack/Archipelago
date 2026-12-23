@@ -2,12 +2,17 @@
 
 What comes out, in photocopy/library/:
 
-    <id>.bin.gz    three specimens and the leaves of each twig, as whole numbers (see `Layout` in viewer/src/tree-bank.ts)
-    <id>.webp      two twigs and one leaf, side by side: their colour, and under it their outline. Colours are shares of the usual
+    <id>.bin.gz    three specimens, the leaves and the wood of each twig, and where on its pictures each side of it is (see
+                   `Layout` in viewer/src/tree-bank.ts)
+    <id>.webp      a sheet of 4 x 4 pictures for each twig (two sheets for a kind that flowers: with and without): the twig from
+                   thirteen sides, then single leaves; their colour, and under it their outline. Colours are shares of the usual
                    leaf's, twig's or flower's (half grey is as usual), since the world has its own say in how green its trees
-                   are, and since nothing then shows where one runs into the other
+                   are, and since nothing then shows where one runs into the other. A palm has whole fronds: a live one, a dead one
     <id>.n.webp    the same half as large: red and green say which way each point faces, and blue what it is: twig, leaf, flower
     index.json     what there is, for whoever chooses: names, size, what it stands for, how much of the world it covers
+
+Why thirteen sides: a picture on a flat card is only right from in front. A twig is drawn on whichever of thirteen
+crossed cards faces the eye best, each with its own picture, so from below, from the end or edge on it is still a twig.
 """
 
 from __future__ import annotations
@@ -15,6 +20,7 @@ from __future__ import annotations
 import gzip
 import hashlib
 import json
+import math
 import multiprocessing
 import os
 import struct
@@ -34,8 +40,8 @@ import leaves
 from crowns import FORMS, LIMBS, LRINGS, RINGS, SPRAYS, lit
 
 OUT = HERE.parents[1] / "photocopy" / "library"
-SPECIMENS, PICTURES, PX = 3, 2, 512
-UNITS = 120  # most leaves of one twig that are drawn one by one
+SPECIMENS, PX, SHEET = 3, 256, 4
+UNITS = 150  # most leaves of one twig that are drawn one by one
 
 
 def seeded(ident: str) -> int:
@@ -70,9 +76,9 @@ def specimen(tree) -> bytes:
 
     def tubes(T):
         P, D, S, W, L, O = [], [], [], [], [], []
-        for p, r in T:
-            d = np.gradient(p, axis=0)
-            d /= np.maximum(np.linalg.norm(d, axis=1), 1e-9)[:, None]
+        for p, r, *t in T:
+            d = t[0] if t else np.gradient(p, axis=0)
+            d = d / np.maximum(np.linalg.norm(d, axis=1), 1e-9)[:, None]
             side = np.cross(d[0], [.31, .2, .93])
             run = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))])
             sides = []
@@ -81,9 +87,9 @@ def specimen(tree) -> bytes:
                 side /= max(np.linalg.norm(side), 1e-9)
                 sides.append(side)
             P.append(p * share); D.append(d); S.append(sides); W.append(r / scale); L.append(run / scale); O.append(look(p)[1])
-        return [i16(np.vstack(P), 8000), i16(np.column_stack([np.concatenate(W) * 200000, np.concatenate(L) * 4000]), 1)], [np.column_stack([_s8(np.vstack(D)), _u8(np.concatenate(O))]), np.column_stack([_s8(np.vstack(S)), np.zeros(sum(map(len, L)), np.uint8)])]
+        return [i16(np.vstack(P), 8000), i16(np.column_stack([np.concatenate(W) * 100000, np.concatenate(L) * 4000]), 1)], [np.column_stack([_s8(np.vstack(D)), _u8(np.concatenate(O))]), np.column_stack([_s8(np.vstack(S)), np.zeros(sum(map(len, L)), np.uint8)])]
 
-    t2, t1 = tubes([tree.trunk] + [tree.limbs[i] if i < len(tree.limbs) else None for i in range(0)])
+    t2, t1 = tubes([tree.trunk])
     l2, l1 = tubes(tree.limbs) if tree.limbs else ([np.zeros((0, 3), "<i2"), np.zeros((0, 2), "<i2")], [np.zeros((0, 4), np.uint8)] * 2)
     head = struct.pack("<4H", len(C), len(tree.limbs), 0, 0)
     # like with like, columns apart: it packs smaller
@@ -93,7 +99,7 @@ def specimen(tree) -> bytes:
 def fitted(m: leaves.Mesh, s) -> tuple:
     """A twig moved and shrunk so that its picture is full: x from -1/2 to 1/2, y from 0 to 1."""
     lo, hi = np.percentile(m.v, .4, 0), np.percentile(m.v, 99.6, 0)
-    k = min(.985 / max(hi[0] - lo[0], 1e-6), .985 / max(hi[1], 1e-6))
+    k = min(.985 / max(hi[0] - lo[0], 1e-6), .985 / max(hi[1], 1e-6), .985 / max(hi[2] - lo[2], 1e-6))
     mid = (lo[0] + hi[0]) / 2
     f = lambda p: (np.asarray(p, float) - [mid, 0, 0]) * k + [0, .004, 0]
     m.v = f(m.v).astype(np.float32)
@@ -104,70 +110,120 @@ def fitted(m: leaves.Mesh, s) -> tuple:
     return m, s, k
 
 
-def picture(shots: dict, usual: list) -> tuple[np.ndarray, np.ndarray]:
+def sides() -> list[np.ndarray]:
+    """The thirteen ways a twig is looked at, each as rows: right, up, toward the eye. Six round it, six from before it, one at its tip."""
+    out = []
+    for k in range(6):
+        a = k * math.pi / 6
+        out.append(np.array([[math.cos(a), 0, -math.sin(a)], [0, 1, 0], [math.sin(a), 0, math.cos(a)]]))
+    q = math.sqrt(.5)
+    for k in range(6):
+        a = k * math.pi / 3
+        out.append(np.array([[math.cos(a), 0, -math.sin(a)], [-math.sin(a) * q, q, -math.cos(a) * q], [math.sin(a) * q, q, math.cos(a) * q]]))
+    out.append(np.array([[-1, 0, 0], [0, 0, 1], [0, 1, 0]], float))
+    return out
+
+
+def picture(shots: dict, usual: list) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    n = shots["what"].shape[0]
     lin = lambda v: (v / 255.0) ** 2.2
     a = shots["what"][..., 3:] / 255.0
     what = shots["what"][..., 0] / 255.0  # Blender leaves colours as they are under what is clear
     part = np.select([what > .85, what > .52], [2, 0], 1)  # twig, leaf, flower: a leaf lies between, so that a twig's edge never passes for a flower
     rgb = np.clip(lin(shots["colour"][..., :3]) / np.maximum(np.asarray(usual)[part], 1e-4) * .5, 0, 1) ** (1 / 2.2)
-    n = shots["facing"][..., :2] / 255.0
+    face = shots["facing"][..., :2] / 255.0
     solid = a[..., 0] > .5
     # what is clear takes the colour of what is nearest, so that no edge bleeds
     from scipy import ndimage
     if solid.any():
         i = ndimage.distance_transform_edt(~solid, return_distances=False, return_indices=True)
-        rgb, n, what = rgb[tuple(i)], n[tuple(i)], what[tuple(i)]
+        rgb, face, what = rgb[tuple(i)], face[tuple(i)], what[tuple(i)]
     # twig 90, leaf 178, flower 255: far enough apart to live through being squeezed
     kind = np.select([what > .85, what > .52], [1.0, .70], .353)
-    half = lambda v: v.reshape(PX // 2, 2, PX // 2, 2, -1).mean((1, 3))
-    return np.vstack([_u8(rgb), np.repeat(_u8(a), 3, 2)]), _u8(half(np.dstack([n, kind]))), a[..., 0]
+    half = lambda v: v.reshape(n // 2, 2, n // 2, 2, -1).mean((1, 3))
+    return _u8(rgb), _u8(a[..., 0]), _u8(half(np.dstack([face, kind])))
+
+
+def turned(m: leaves.Mesh, F: np.ndarray, mid) -> tuple[leaves.Mesh, list[float]]:
+    """A twig as seen along F's last row and filling the picture, and that picture's middle (right and up from `mid`) and half its sides."""
+    v = (m.v - mid) @ F.T
+    lo, hi = np.percentile(v[:, :2], .15, 0), np.percentile(v[:, :2], 99.85, 0)
+    c, half = (lo + hi) / 2, np.maximum((hi - lo) / 2 / .97, .02)
+    v = np.column_stack([(v[:, 0] - c[0]) / half[0] / 2, (v[:, 1] - c[1]) / half[1] / 2 + .5, v[:, 2]])
+    return leaves.Mesh(v.astype(np.float32), m.f, m.uv, m.tint, m.what), [*c.tolist(), *half.tolist()]
 
 
 def make(ident: str, sp: dict, tmp: Path) -> dict:
     import bake
     rng = np.random.default_rng(seeded(ident))
-    twigs, leafy, colours, facts = [], [], [], []
+    palm = sp["form"] == "palm"
+    twigs, boxes = [], []
     bake.begin(20)
     mats = bake.looks(.45 if "shape" in sp and not sp.get("compound") else .15)
-    raw = []
-    for k in range(PICTURES):
-        if sp["form"] == "palm":
-            m, s, scale = fitted(leaves.frond(sp, rng, dead=k == 1), None)
-            m.v[:, 0] *= .985 / np.ptp(m.v[:, 0])  # a frond is long and narrow: its picture is drawn as broad as it is long, and narrowed again by its card
-        else:
-            # the first twig is the one that flowers: out of season the viewer has the second in its place
-            s = leaves.spray(sp if k == 0 else {q: v for q, v in sp.items() if q != "flower"}, rng)
-            m = leaves.assemble(sp, s, rng)
-            m, s, scale = fitted(m, s)
-        twigs.append(s)
-        leafy.append(m)
+    raw: list[list] = []  # by sheet: (shots, column, row)
+
+    def shoot(m, px):
         o = bake.put(m)
-        raw.append(bake.shoot(o, mats, (-.5, 0, .5, 1), (PX, PX), tmp))
+        got = bake.shoot(o, mats, (-.5, 0, .5, 1), (px, px), tmp)
         bake.drop(o)
-    # one leaf by itself, foot at the left
-    one = leaves.piece(sp, np.random.default_rng(5)) if sp["form"] != "palm" else leaves.blade("~lance", sp["colour"])
-    reach = float(np.abs(one.v[:, 1]).max() * 2.04)
-    side = max(reach, .02)
-    v = one.v.copy()
-    one.v = np.column_stack([v[:, 1] / side, v[:, 0] * .98 + .01, v[:, 2]]).astype(np.float32)  # upright, and as broad as it is long: the viewer narrows it again
-    o = bake.put(one)
-    raw.append(bake.shoot(o, mats, (-.5, 0, .5, 1), (PX, PX), tmp))
-    bake.drop(o)
+        return got
+
+    def alone(one):
+        """One leaf by itself, upright and as broad as it is long: whoever draws it narrows it again."""
+        side = max(float(np.abs(one.v[:, 1]).max() * 2.04), .02)
+        v = one.v
+        return leaves.Mesh(np.column_stack([v[:, 1] / side, v[:, 0] * .96 + .02, v[:, 2]]).astype(np.float32), one.f, one.uv, one.tint, one.what), side
+
+    if palm:
+        sheet = []
+        for k in range(2):  # a frond is drawn as broad as it is long, and narrowed again by its card
+            m, _, _ = fitted(leaves.frond(sp, rng, dead=k == 1), None)
+            m.v[:, 0] *= .985 / np.ptp(m.v[:, 0])
+            sheet.append((shoot(m, PX * 2), k * 2, 0))
+        raw.append(sheet)
+        wide = [1.0]
+    else:
+        for k in range(2 if "flower" in sp else 1):
+            # the first twig is the one that flowers: out of season the viewer has the second in its place
+            bare = sp if k == 0 else {q: v for q, v in sp.items() if q != "flower"}
+            s = leaves.spray(bare, rng)
+            m, s, _ = fitted(leaves.assemble(bare, s, rng), s)
+            mid = np.array([0, .5, float(np.percentile(m.v[:, 2], [1, 99]).mean())])
+            twigs.append(s)
+            sheet, box = [], []
+            for j, F in enumerate(sides()):
+                t, b = turned(m, F, mid)
+                sheet.append((shoot(t, PX), j % SHEET, j // SHEET))
+                box.append([round(q, 4) for q in b])
+            boxes.append(dict(lift=round(float(mid[2]), 4), sides=box))
+            wide = []
+            for j in range(3):  # single leaves, no two alike; the last is a truss where there are flowers
+                one, side = alone(leaves.petals(sp, np.random.default_rng(5)) if j == 2 and k == 0 and "flower" in sp else leaves.piece(sp, np.random.default_rng(5 + j)))
+                sheet.append((shoot(one, PX), (13 + j) % SHEET, 3))
+                wide.append(round(side, 4))
+            boxes[-1]["wide"] = wide
+            raw.append(sheet)
     lin = lambda v: (v / 255.0) ** 2.2
     usual = []
     for low, high in ((133, 217), (0, 133), (217, 256)):  # leaf, twig, flower
-        px = np.vstack([lin(r["colour"][..., :3])[(r["what"][..., 0] >= low) & (r["what"][..., 0] < high) & (r["what"][..., 3] > 200)] for r in raw[:PICTURES]])
+        px = np.vstack([lin(r["colour"][..., :3])[(r["what"][..., 0] >= low) & (r["what"][..., 0] < high) & (r["what"][..., 3] > 200)] for sheet in raw for r, x, y in sheet[:6]])
         usual.append(px.mean(0) if len(px) else np.full(3, .2))
-    cover = []
-    for r in raw:
-        a, b, c = picture(r, usual)
-        colours.append(a); facts.append(b); cover.append(float((c > .5).mean()))
+    W = PX * SHEET
+    colours, facts, cover = [], [], []
+    for sheet in raw:
+        rgb, a, n = np.full((W, W, 3), 186, np.uint8), np.zeros((W, W), np.uint8), np.full((W // 2, W // 2, 3), 128, np.uint8)
+        for r, x, y in sheet:
+            c, o, t = picture(r, usual)
+            q = len(c)
+            at = slice(y * PX, y * PX + q), slice(x * PX, x * PX + q)
+            rgb[at], a[at], n[y * PX // 2:(y * PX + q) // 2, x * PX // 2:(x * PX + q) // 2] = c, o, t
+            cover.append(float((o > 127).mean()))
+        colours.append(np.vstack([rgb, np.repeat(a[..., None], 3, 2)])); facts.append(n)
     OUT.mkdir(parents=True, exist_ok=True)
-    Image.fromarray(np.hstack(colours)).save(OUT / f"{ident}.webp", quality=78, method=6)
-    Image.fromarray(np.hstack(facts)).save(OUT / f"{ident}.n.webp", quality=86, method=6)
+    Image.fromarray(np.hstack(colours)).save(OUT / f"{ident}.webp", quality=76, method=6)
+    Image.fromarray(np.hstack(facts)).save(OUT / f"{ident}.n.webp", quality=84, method=6)
     # specimens: one from the open field, one between, one from a closed wood
-    body = b""
-    n = []
+    body, n = b"", []
     for k in range(SPECIMENS):
         t = FORMS[sp["form"]](sp, np.random.default_rng(seeded(ident) + 7 * k), [1.0, .55, .15][k])
         t.cards = t.cards[:SPRAYS]
@@ -175,21 +231,20 @@ def make(ident: str, sp: dict, tmp: Path) -> dict:
         n.append(len(t.cards))
     near = []
     for s in twigs:
-        if s is None:
-            near.append(b"")
-            continue
         pick = np.arange(len(s.at)) if len(s.at) <= UNITS else np.sort(np.random.default_rng(2).choice(len(s.at), UNITS, replace=False))
         grow = np.cbrt(len(s.at) / len(pick))
-        q = np.column_stack([s.at[pick], s.turn[pick][:, :, 0] * grow, s.turn[pick][:, :, 1] * grow * side])
+        grow = grow * np.where(s.bloom[pick], sp.get("flower", {}).get("grow", 1), 1)[:, None]
+        q = np.column_stack([s.at[pick], s.turn[pick][:, :, 0] * grow, s.turn[pick][:, :, 1] * grow])
         near.append(np.clip(np.rint(q * 20000), -32767, 32767).astype("<i2").T.tobytes() + _u8(s.light[pick] / 2).tobytes() + s.bloom[pick].astype(np.uint8).tobytes())
-    head = json.dumps(dict(v=1, specimens=SPECIMENS, units=[len(x) // 20 for x in near], pad=0), separators=(",", ":")).encode()
+    wood = [[[round(float(q), 4) for i in np.linspace(0, len(p) - 1, 4).astype(int) for q in (*p[i], r[i])] for p, r in sorted(s.wood, key=lambda w: -w[1][0] * len(w[0]))[:18]] for s in twigs]
+    head = json.dumps(dict(v=2, specimens=SPECIMENS, rings=RINGS, lrings=LRINGS, units=[len(x) // 20 for x in near], twigs=boxes, wood=wood), separators=(",", ":")).encode()
     head += b" " * (-len(head) % 4)
     (OUT / f"{ident}.bin.gz").write_bytes(gzip.compress(struct.pack("<I", len(head)) + head + body + b"".join(near), 9, mtime=0))
     tidy = lambda v: [round(float(q), 4) for q in v]
     lin_hex = lambda h: [round(float(v), 4) for v in leaves.linear(h)]
     size = sum((OUT / f"{ident}{e}").stat().st_size for e in (".bin.gz", ".webp", ".n.webp"))
-    row = dict(name=sp["name"], latin=sp["latin"], kind="tree", look=sp["look"], h=sp["h"], r=sp["r"], sprays=min(n), leaf=tidy(usual[0]), twig=tidy(usual[1]), gloss=sp.get("gloss", .4), through=sp.get("through", .5), base=sp.get("base", .2), frond=sp["form"] == "palm",
-               bark=[lin_hex(sp["bark"][0]), lin_hex(sp["bark"][1])], skin=sp.get("skin", 0), size=size, cover=[round(c, 3) for c in cover])
+    row = dict(name=sp["name"], latin=sp["latin"], kind="tree", look=sp["look"], h=sp["h"], r=sp["r"], sprays=min(n), leaf=tidy(usual[0]), twig=tidy(usual[1]), gloss=sp.get("gloss", .4), through=sp.get("through", .5), base=sp.get("base", .2), frond=palm,
+               bark=[lin_hex(sp["bark"][0]), lin_hex(sp["bark"][1])], scan=scan(sp), flute=sp.get("flute", .03), skin=sp.get("skin", 0), size=size, cover=round(sum(cover[:6]) / 6, 3))
     if "autumn" in sp:
         row["autumn"] = [lin_hex(q) for q in sp["autumn"]]
     if "flower" in sp:
@@ -198,6 +253,11 @@ def make(ident: str, sp: dict, tmp: Path) -> dict:
             row["months"] = sp["flower"]["months"]
     row["for"] = sp["stands_for"]
     return row
+
+
+def scan(sp: dict) -> str:
+    """Which photographed bark it wears (photocopy/library/bark): its own, or what its look and skin come nearest to."""
+    return sp.get("scan") or {1: "zelkova", 3: "palm_ringed", 4: "bluegum"}.get(sp.get("skin", 0)) or {"spruce": "pine_knotted", "pine": "pine", "cypress": "cypress", "juniper": "cedar", "oak": "ridged", "willow": "willow", "cottonwood": "willow_old", "palm": "palm"}.get(sp["look"], "furrowed")
 
 
 def _one(ident: str) -> tuple[str, dict]:

@@ -1,176 +1,119 @@
-"""A picture of one whole tree, every leaf in place, rendered with Cycles: for the catalogue, and to judge a recipe by."""
+"""Pictures of a tree as it ships: `python library/make/portrait.py TREE.glb OUT.jpg [whole|crown|twig|trunk|below ...]`.
+
+It opens the very .glb that `photocopy library` hands out and renders it with Cycles in plain daylight, so that what is judged beside a
+photograph is what people get. Each view named is one picture, side by side.
+"""
 
 from __future__ import annotations
 
 import math
+import os
+import sys
+import tempfile
 
-import numpy as np
+if os.environ.get("BPY"):
+    sys.path.append(os.environ["BPY"])
 
 import bpy
 import mathutils
-
-import bake
-import leaves
-from crowns import Tree
-from leaves import linear
+import numpy as np
+from PIL import Image
 
 
-def stage(sun=(-.55, .62, .56), samples: int = 32, size=(700, 900)):
+def stage(path: str, samples: int = int(os.environ.get('SAMPLES', 40))):
     bpy.ops.wm.read_factory_settings(use_empty=True)
+    bpy.ops.import_scene.gltf(filepath=path)
     s = bpy.context.scene
     s.render.engine = "CYCLES"
-    s.cycles.device = "CPU"
-    s.cycles.samples = samples
-    s.cycles.use_denoising = True
-    s.cycles.max_bounces = 5
-    s.cycles.transparent_max_bounces = 8
-    s.render.resolution_x, s.render.resolution_y = size
+    s.cycles.device, s.cycles.samples, s.cycles.use_denoising = "CPU", samples, True
+    s.cycles.max_bounces, s.cycles.transparent_max_bounces, s.cycles.use_adaptive_sampling = 4, 24, True
     s.view_settings.view_transform = "AgX"
-    s.view_settings.look = "AgX - Medium High Contrast"
+    s.view_settings.look, s.view_settings.exposure = "AgX - Medium High Contrast", .75
     w = bpy.data.worlds.new("sky")
-    s.world = w
-    w.use_nodes = True
-    w.node_tree.nodes["Background"].inputs[0].default_value = (.46, .60, .82, 1)
-    w.node_tree.nodes["Background"].inputs[1].default_value = .75
+    s.world, w.use_nodes = w, True
+    w.node_tree.nodes["Background"].inputs[0].default_value = (.42, .58, .86, 1)
+    w.node_tree.nodes["Background"].inputs[1].default_value = .85
     l = bpy.data.objects.new("sun", bpy.data.lights.new("sun", "SUN"))
-    l.data.energy, l.data.angle, l.data.color = 4.2, .01, (1, .95, .86)
-    d = mathutils.Vector((sun[0], -sun[2], sun[1]))  # y up to z up
-    l.rotation_euler = d.to_track_quat("Z", "Y").to_euler()
+    l.data.energy, l.data.angle, l.data.color = 4.6, .009, (1, .94, .84)
+    l.rotation_euler = mathutils.Vector((-.62, -.50, .66)).to_track_quat("Z", "Y").to_euler()
     s.collection.objects.link(l)
+    for m in bpy.data.materials:  # leaves let light through; glTF has no common way to say so
+        if m.name.startswith("Leaves"):
+            t = m.node_tree
+            b = next(n for n in t.nodes if n.type == "BSDF_PRINCIPLED")
+            c = b.inputs["Base Color"].links[0].from_socket
+            tr, mix, lit = t.nodes.new("ShaderNodeBsdfTranslucent"), t.nodes.new("ShaderNodeMixShader"), t.nodes.new("ShaderNodeHueSaturation")
+            lit.inputs["Hue"].default_value, lit.inputs["Value"].default_value, lit.inputs["Saturation"].default_value = .485, 1.7, 1.15
+            t.links.new(c, lit.inputs["Color"]); t.links.new(lit.outputs[0], tr.inputs[0])
+            mix.inputs[0].default_value = .38
+            out, cut = b.outputs[0].links[0].to_socket, b.inputs["Alpha"].links[0]
+            clear, hole, edge = t.nodes.new("ShaderNodeBsdfTransparent"), t.nodes.new("ShaderNodeMixShader"), t.nodes.new("ShaderNodeMath")
+            edge.operation, edge.inputs[1].default_value = "GREATER_THAN", .45
+            t.links.new(cut.from_socket, edge.inputs[0])
+            t.links.remove(cut)
+            b.inputs["Alpha"].default_value = 1
+            t.links.new(b.outputs[0], mix.inputs[1]); t.links.new(tr.outputs[0], mix.inputs[2])
+            t.links.new(edge.outputs[0], hole.inputs[0]); t.links.new(clear.outputs[0], hole.inputs[1]); t.links.new(mix.outputs[0], hole.inputs[2]); t.links.new(hole.outputs[0], out)
+    bpy.ops.mesh.primitive_circle_add(vertices=64, radius=600, fill_type="NGON")
+    g = bpy.data.materials.new("ground")
+    g.use_nodes = True
+    g.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (.15, .145, .085, 1)
+    g.node_tree.nodes["Principled BSDF"].inputs["Roughness"].default_value = 1
+    bpy.context.object.data.materials.append(g)
     cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam"))
     s.collection.objects.link(cam)
     s.camera = cam
     return s
 
 
-def _leafy(tone: float = 1):
-    m = bpy.data.materials.new("leaf")
-    m.use_nodes = True
-    t = m.node_tree
-    b = t.nodes["Principled BSDF"]
-    a = t.nodes.new("ShaderNodeAttribute")
-    a.attribute_name = "tint"
-    info = t.nodes.new("ShaderNodeObjectInfo")
-    vary = t.nodes.new("ShaderNodeHueSaturation")
-    ramp = t.nodes.new("ShaderNodeMapRange")
-    ramp.inputs[3].default_value, ramp.inputs[4].default_value = .72 * tone, 1.28 * tone
-    t.links.new(info.outputs["Random"], ramp.inputs[0])
-    t.links.new(ramp.outputs[0], vary.inputs["Value"])
-    t.links.new(a.outputs[0], vary.inputs["Color"])
-    t.links.new(vary.outputs[0], b.inputs["Base Color"])
-    b.inputs["Roughness"].default_value = .55
-    b.inputs["Specular IOR Level"].default_value = .35
-    tr = t.nodes.new("ShaderNodeBsdfTranslucent")
-    t.links.new(vary.outputs[0], tr.inputs[0])
-    mix = t.nodes.new("ShaderNodeMixShader")
-    mix.inputs[0].default_value = .35
-    t.links.new(b.outputs[0], mix.inputs[1])
-    t.links.new(tr.outputs[0], mix.inputs[2])
-    t.links.new(mix.outputs[0], t.nodes["Material Output"].inputs[0])
-    return m
-
-
-def _bark(sp):
-    m = bpy.data.materials.new("bark")
-    m.use_nodes = True
-    t = m.node_tree
-    b = t.nodes["Principled BSDF"]
-    n = t.nodes.new("ShaderNodeTexNoise")
-    n.inputs["Scale"].default_value = 9
-    c = t.nodes.new("ShaderNodeTexCoord")
-    k = t.nodes.new("ShaderNodeMapping")
-    k.inputs["Scale"].default_value = (1, 1, .22)
-    r = t.nodes.new("ShaderNodeMix")
-    r.data_type = "RGBA"
-    r.inputs[6].default_value, r.inputs[7].default_value = (*linear(sp["bark"][1]), 1), (*linear(sp["bark"][0]), 1)
-    t.links.new(c.outputs["Object"], k.inputs[0])
-    t.links.new(k.outputs[0], n.inputs[0])
-    t.links.new(n.outputs[0], r.inputs[0])
-    t.links.new(r.outputs[2], b.inputs["Base Color"])
-    b.inputs["Roughness"].default_value = .95
-    return m
-
-
-Z = np.array([[1, 0, 0], [0, 0, -1], [0, 1, 0]], float)  # y up to z up
-
-
-def stand(sp: dict, tree: Tree, sprays: list[leaves.Mesh], at=(0, 0), fronds: bool = False) -> None:
-    """Put a tree on the stage, each card replaced by the twig it is a picture of."""
-    s = bpy.context.scene
-    leaf, bark = _leafy(), _bark(sp)
-    wood = [leaves.rod(*tree.trunk, [.2] * 3, 14)] + [leaves.rod(p, r, [.2] * 3, 6) for p, r in tree.limbs]
-    m = leaves.join(wood)
-    m.v = (m.v @ Z.T + [at[0], at[1], 0]).astype(np.float32)
-    o = bake.put(m, "wood")
-    o.data.materials.append(bark)
-    kinds = []
-    for q in sprays:
-        o = bake.put(q, "spray")
-        o.data.materials.append(leaf)
-        o.hide_render = True
-        kinds.append(o.data)
-        s.collection.objects.unlink(o)
-    for c, u, v, tone, sway, pic, part, out in tree.cards:
-        x, y = 2 * u, 2 * v
-        n = np.cross(u, v)
-        n = n / max(np.linalg.norm(n), 1e-9) * np.linalg.norm(y) * (1 if part == 0 else .3)
-        if part:  # one fifth of a frond
-            f = _slice(kinds, sprays, pic, part, leaf)
-            M = np.column_stack([x, y, n])
-            o4 = np.eye(4); o4[:3, :3] = Z @ M; o4[:3, 3] = Z @ (c - y / 2) + [at[0], at[1], 0]
-            ob = bpy.data.objects.new("f", f)
+def shots(path: str, out: str, views: list[str], px: int = int(os.environ.get('PX', 900))) -> None:
+    s = stage(path)
+    tree = [o for o in bpy.data.objects if o.type == "MESH" and any(m and m.name.startswith(("Bark", "Leaves", "Twigs")) for m in o.data.materials)]
+    P = np.vstack([np.array([o.matrix_world @ v.co for v in o.data.vertices]) for o in tree])
+    lo, hi = P.min(0), P.max(0)
+    H, R = hi[2], max(hi[0] - lo[0], hi[1] - lo[1]) / 2
+    cam, ims = s.camera, []
+    mid = mathutils.Vector(((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, 0))
+    leafy = P[np.linalg.norm(P[:, :2], axis=1) > R * .55]
+    leafy = leafy[leafy[:, 1] < -R * .3] if (leafy[:, 1] < -R * .3).any() else leafy
+    for v in views:
+        s.render.resolution_x, s.render.resolution_y = px, px
+        cam.data.sensor_fit = "VERTICAL"
+        if v == "whole":
+            cam.data.angle = math.radians(28)
+            far = max(H, 2 * R) * 1.10 / 2 / math.tan(math.radians(14))
+            at, to = mid + mathutils.Vector((0, -far, 1.7)), mid + mathutils.Vector((0, 0, H * .5))
+        elif v == "crown":
+            cam.data.angle = math.radians(30)
+            to = mid + mathutils.Vector((R * .25, 0, H * .72))
+            at = to + mathutils.Vector((-.2, -1, -.25)).normalized() * (R + max(5, R * 1.3))
+        elif v == "twig":
+            cam.data.angle = math.radians(36)
+            q = leafy[np.argsort(leafy[:, 2])[len(leafy) // 3]]
+            to = mathutils.Vector(q)
+            at = to + mathutils.Vector((-.35, -1, -.12)).normalized() * 2.4
+        elif v == "trunk":
+            cam.data.angle = math.radians(40)
+            low = P[(P[:, 2] > 1) & (P[:, 2] < 2) & (np.linalg.norm(P[:, :2], axis=1) < R * .6)]
+            r = np.median(np.linalg.norm(low[:, :2] - np.median(low[:, :2], 0), axis=1)) if len(low) else .3
+            to = mathutils.Vector((*np.median(low[:, :2], 0), 1.6)) if len(low) else mathutils.Vector((0, 0, 1.6))
+            at = to + mathutils.Vector((-.4, -1, .05)).normalized() * (r + 1.4 + r * 1.6)
         else:
-            M = np.column_stack([x, y, n])
-            o4 = np.eye(4); o4[:3, :3] = Z @ M; o4[:3, 3] = Z @ (c - y / 2) + [at[0], at[1], 0]
-            ob = bpy.data.objects.new("s", kinds[pic % len(kinds)])
-        s.collection.objects.link(ob)
-        ob.matrix_world = mathutils.Matrix(o4.tolist())
+            cam.data.angle = math.radians(60)
+            at, to = mathutils.Vector((R * .45, -R * .45, 1.7)), mathutils.Vector((0, 0, H * .75))
+        cam.location = at
+        cam.rotation_euler = (to - at).to_track_quat("-Z", "Y").to_euler()
+        with tempfile.TemporaryDirectory() as tmp:
+            s.render.image_settings.file_format = "PNG"
+            s.render.filepath = tmp + "/a.png"
+            bpy.ops.render.render(write_still=True)
+            ims.append(Image.open(s.render.filepath).convert("RGB"))
+            ims[-1].load()
+    im = Image.new("RGB", (px * len(ims), px))
+    for i, q in enumerate(ims):
+        im.paste(q, (i * px, 0))
+    im.save(out, quality=92)
 
 
-_cut: dict = {}
-
-
-def _slice(kinds, sprays, pic, part, leaf):
-    key = (id(sprays), pic, part)
-    if key not in _cut:
-        q = sprays[pic % len(sprays)]
-        mid = q.v[q.f].mean(1)[:, 1]
-        f = q.f[(mid >= (part - 1) / 5) & (mid < part / 5)]
-        v = q.v.copy()
-        v[:, 1] = v[:, 1] * 5 - (part - 1)
-        o = bake.put(leaves.Mesh(v, f, q.uv, q.tint, q.what), "slice")
-        o.data.materials.append(leaf)
-        bpy.context.scene.collection.objects.unlink(o)
-        _cut[key] = o.data
-    return _cut[key]
-
-
-def ground(tone=(.17, .16, .11)):
-    bpy.ops.mesh.primitive_circle_add(vertices=64, radius=400, fill_type="NGON")
-    o = bpy.context.object
-    m = bpy.data.materials.new("ground")
-    m.use_nodes = True
-    m.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (*tone, 1)
-    m.node_tree.nodes["Principled BSDF"].inputs["Roughness"].default_value = 1
-    o.data.materials.append(m)
-
-
-def look(x: float, z: float, wide: float, tall: float, back: float = 0) -> None:
-    """Point the camera at a box `wide` by `tall` standing at x."""
-    s = bpy.context.scene
-    cam = s.camera
-    cam.data.sensor_fit = "VERTICAL"
-    cam.data.angle = math.radians(24)
-    aspect = s.render.resolution_x / s.render.resolution_y
-    need = max(tall, wide / aspect) * 1.08 / 2 / math.tan(math.radians(12)) + back
-    cam.location = (x, -need, max(1.6, z * .7))
-    d = mathutils.Vector((x, 0, z)) - cam.location
-    cam.rotation_euler = d.to_track_quat("-Z", "Y").to_euler()
-
-
-def save(path: str) -> None:
-    s = bpy.context.scene
-    s.render.image_settings.file_format = "JPEG"
-    s.render.image_settings.quality = 90
-    s.render.filepath = path
-    bpy.ops.render.render(write_still=True)
+if __name__ == "__main__":
+    shots(sys.argv[1], sys.argv[2], sys.argv[3:] or ["whole", "crown", "twig", "trunk"])
