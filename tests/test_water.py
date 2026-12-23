@@ -238,3 +238,23 @@ def test_a_harbour_wall_keeps_the_swell_out():
     m, e = water._let_in(wet, 2, np.radians(0))
     assert m.shape == (100, 100) and e[70, 50] > .95  # out at sea
     assert e[30, 40] < .45 < e[25, 90]  # behind the wall, and past its end
+
+
+def test_a_lump_at_a_town_quay_goes_down_to_the_bed(monkeypatch):
+    """A river held level by a lock between walls: a grid cell half on the wall is no ground to stand in the water; the quay itself stays."""
+    from types import SimpleNamespace as N
+
+    from photocopy import folk
+
+    monkeypatch.setattr(folk, "where", lambda w: N(town=.9))
+    h = np.full((40, 40), 5.)
+    h[:, :20] = -4.
+    h[18:21, 20] = 1.  # the half cells
+    wet, lev = np.zeros((40, 40), bool), np.zeros((40, 40))
+    wet[:, :20] = True
+    w = N(data={"held": True, "wet": {0: wet}, "water_level": [lev, None, None]}, ground=[h], grids=[N(cell=1.)])
+    water.stumps(w)
+    assert (h[18:21, 20] < -1).all() and wet[18:21, 20].all()
+    assert (h[:, 22:] == 5).all()
+    w.data = {}
+    water.stumps(w)  # and where no river is held there is nothing to do

@@ -33,6 +33,9 @@ name on them (Solenne, Yuza, Halden, Murmur ...) is made up. Please keep it so: 
 | `perfume`, `soda`, `lipstick`, `macarons`, `headphones`, `phone` | what they say | ours |
 | `caramel`, `ribbon`, `pour` | caramel, and thick shining colour | ours |
 
+`faces/` holds what a wall of faces shows (a part `screen` in a place file, such as Crown Fountain's in Chicago): portraits of nobody, taken of our
+own modelled people (`viewer/public/people`, from MakeHuman's CC0 base mesh) by `viewer/tools/faces.mjs`.
+
 `say/` holds the lettering as outlines, a file for each language, so that it looks the same whatever fonts a visitor has. It was set in
 Jost, Archivo, Bodoni Moda, Anton, Zen Kaku Gothic, Zen Old Mincho, Noto Sans, Noto Serif and Kanit (SIL Open Font License, from
 github.com/google/fonts); the fonts themselves are not here.

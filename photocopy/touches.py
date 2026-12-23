@@ -212,10 +212,11 @@ def _road(w, name: str, t: dict) -> None:
 
 def houses(w) -> bool:
     """Once the houses stand: those somebody described. True if any were, and they have to be raised again."""
-    from . import houses as H, things
+    from . import bascule, houses as H, things
     said = [t for t in w.data.get("touches") or [] if "house" in t]
     if w.data.get("footprints"):
         said += [{"house": k, "gone": True, "_thing": True} for k in things.instead(w)]
+        said += [{"house": k, "gone": True} for k in bascule.gone(w)]
     if not said or not w.data.get("footprints"):
         return False
     for line in H.tell(w, [{k: v for k, v in t.items() if k != "why"} for t in said], "touches"):

@@ -7,7 +7,7 @@
       {"is": "bar", "of": "metal", "colour": "#444444", "from": [0, 64, 0], "to": [0, 70, 0], "wide": 0.12}]}
 
 A thing has its own axes: metres to the right (x), up from the ground at `at` (y) and towards whoever looks at its front (z). With `turn`
-0 its front faces south; `turn` goes clockwise. "instead" takes away what the map has standing there. The parts (PARTS has every word):
+0 its front faces south; `turn` goes clockwise. "instead" takes away what the map has standing there ("part": only what lies under the thing). The parts (PARTS has every word):
 
     block   a box: `size` [across, up, deep], standing with the middle of its foot on `at` [x, y, z]; `top` 0.6 draws it in towards the top
     prism   any outline `line` [[x, z], ...] raised from `foot` by `tall`; `top` as for a block
@@ -18,6 +18,8 @@ A thing has its own axes: metres to the right (x), up from the ground at `at` (y
             `sag` 0 to 1 hollows its slopes and `lift` turns its corners up by so many metres, as on a temple or a Chinese gate
     loft    a skin drawn over `rings` [[height, across, deep, x, z], ...] from the bottom up, each round, square or a `plan` [[x, z], ...] of its own from -1 to 1: a
             tower that narrows, leans or twists (a sixth number turns a ring), an egg, a sail
+    skin    a smooth sheet through a `grid` of points, rows of [[x, y, z], ...], bent on between them (`smooth` 1 to 8 steps from point to point): a bean, a shell, a steel ribbon.
+            `closed` true joins each row's end to its beginning, and a row whose points are all one is a tip; else `thick` is how thick the sheet is, to both sides of the points
     seats   rows of seats rising from an `inner` [across, deep] to an `outer` one, `foot`, `tall`, `rows`; `corner` 1 an oval to 0 a box, `start` and `sweep` for a part of it
     wall    `from` [x, z] `to` [x, z], `foot`, `tall`, `thick`, and a row of `holes`: `wide`, `tall`, `foot`, `every`, "head" flat, round or pointed. Of a
             hole: `rise` how steep its head is, in half widths (1 a half circle, 1.45 a pointed one, .6 a low Tudor arch); `panes` [across, up] glazes
@@ -28,11 +30,19 @@ A thing has its own axes: metres to the right (x), up from the ground at `at` (y
     jet     water thrown from `from` [x, y, z] to `to`, `tall` over the higher of the two at its top, `wide` at its foot
     flowers a bed planted full: the outline `line` [[x, z], ...] on `foot`, cushions `wide` across and `tall`, in the `colours` of its blossom, leaves in `colour`
     bar     one straight piece `from` [x, y, z] `to`, `wide` (and `deep`); "sort": box, laced, open, rolled, rope, cable, rod, plank; or rail, net, fence, a panel `wide` tall
+    screen  a wall of light, `size` [across, up], the middle of its foot on `at`, that `shows` one of SHOWS after another: faces are portraits of nobody
+            (our own modelled people), a new one every minute and a half. Its light lies just behind `at`
     saying  words brushed on a board, `tall` each, the middle of their foot on `at`; `says` is one of SAYINGS, read from right to left
 
 `turn` turns a part about its own spot. `times` repeats one: {"n": 12, "step": [2.4, 0, 0]} in a row, or {"n": 28, "round": [0, 0], "through": 180} about a
-point. `of` is one of STUFF, `colour` its colour in plain daylight, `stones` how large its blocks are (5.1: it is all one
-stone). There are no other letters: what a sign says is left out.
+point. A part `of` storeys may say how its windows are laid out: "front": {"bay": 1.5, "pier": 0.5, "storey": 3.9, "band": 1.1, "foot": 9, "deep": 0.4, "sunk": 0.7,
+"bars": 2, "glass": "#5b5046", "bands": "#3a3632"}, metres all but `sunk`: from pier to pier and how wide one is, from floor to floor and how much of that is wall,
+how high up the rows begin (below is a lobby, all glass), how far back the glass stands and what share of that the bands do, sheets of glass between two piers, and
+the colours of the glass and of the bands. Stone towers of the twenties have piers and sunk bands; `pier` 0 gives ribbon windows, `band` 0 glass from top to bottom.
+`of` is one of STUFF, `colour` its colour in plain daylight, `stones` how large its blocks are (5.1: it is all one stone).
+
+    letters the name on a sign: `says` in capitals, `tall`, `at` [x, y, z] the middle of its foot, `wide` and `deep` a stroke; "down": true writes it downward.
+            It may say only words of the place's own name; whatever else a sign says is left out.
 """
 
 from __future__ import annotations
@@ -52,13 +62,26 @@ from . import paifang
 from .buildings import BLANK, TRIM, triangles
 
 STUFF = {"rock": K.ROCK, "stone": K.STONE, "concrete": K.CONCRETE, "plate": K.PLATE, "slate": K.SLATE, "metal": K.METAL, "gold": K.GOLD, "glass": K.PANE, "wood": K.WOOD, "brick": K.BRICK, "rubble": K.RUBBLE,
-         "plaster": K.PLASTER, "tile": K.TILE, "glazing": K.GLAZING, "storeys": K.STOREYS, "precast": K.PRECAST}  # painted walls, rows of roof tiles, the glass skin of an office tower, a wall of it with rows of windows, smooth panels of concrete or sawn stone (`stones` is how far one pane, tile or window is from the next)
+         "plaster": K.PLASTER, "tile": K.TILE, "glazing": K.GLAZING, "storeys": K.STOREYS, "precast": K.PRECAST, "mirror": K.MIRROR, "steel": K.STEEL}  # painted walls, rows of roof tiles, the glass skin of an office tower, a wall of it with rows of windows, smooth panels of concrete or sawn stone, steel polished or brushed (`stones` is how far one pane, tile or window is from the next)
 SORTS = {"box": K.BOX, "laced": K.LACED, "open": K.OPEN, "rolled": K.ROLLED, "rope": K.ROPE, "cable": K.CABLE, "rod": K.ROD, "plank": K.PLANK, "rail": K.RAIL, "net": K.NET, "fence": K.FENCE}
 STONES = {K.ROCK: .5, K.STONE: .6, K.RUBBLE: .35, K.GLAZING: 1.5, K.STOREYS: 3.0, K.TILE: .24, K.PRECAST: 2.4}
 PLANS = {"round": [(math.cos(a), math.sin(a)) for a in np.linspace(0, 2 * math.pi, 49)[:-1]], "square": [(-1, -1), (1, -1), (1, 1), (-1, 1)]}
 MOST, TIMES, PIECES = 160, 200, 60_000  # parts to a thing, times a part may be repeated, triangles to a thing (a member counts for twelve)
+SHOWS = {"faces": 6}  # what a screen may show: the shape of board in screens.ts that shows it
 SAYINGS = {"天下為公": paifang.WORDS}  # the few that gates all over the world bear; each character's strokes
 WIDE, TALL = 400, 450  # metres: how far a thing may reach from its spot, and how high
+
+
+# How each letter is written, in single strokes, on a sheet 4 wide and 6 high: right and up of its lower left corner.
+STROKES = {c: [[(int(p[0]) / 4, int(p[1]) / 6) for p in line.split()] for line in t.split("|")] for c, t in {
+    "A": "00 26 40|12 32", "B": "00 06 36 45 44 33 03|33 42 41 30 00", "C": "45 36 16 05 01 10 30 41", "D": "00 06 26 44 42 20 00", "E": "46 06 00 40|03 33",
+    "F": "46 06 00|03 33", "G": "45 36 16 05 01 10 30 41 43 23", "H": "00 06|40 46|03 43", "I": "20 26", "J": "46 41 30 10 01", "K": "00 06|46 03 40",
+    "L": "06 00 40", "M": "00 06 22 46 40", "N": "00 06 40 46", "O": "10 01 05 16 36 45 41 30 10", "P": "00 06 36 45 44 33 03", "Q": "10 01 05 16 36 45 41 30 10|22 40",
+    "R": "00 06 36 45 44 33 03|23 40", "S": "45 36 16 05 04 13 33 42 41 30 10 01", "T": "06 46|26 20", "U": "06 01 10 30 41 46", "V": "06 20 46", "W": "06 10 24 30 46",
+    "X": "00 46|06 40", "Y": "06 23 46|23 20", "Z": "06 46 00 40", "0": "10 01 05 16 36 45 41 30 10", "1": "15 26 20", "2": "05 16 36 45 44 00 40", "3": "05 16 36 45 44 33 42 41 30 10 01|33 13",
+    "4": "30 36 02 42", "5": "46 06 03 33 42 41 30 10 01", "6": "45 36 16 05 01 10 30 41 42 33 03", "7": "06 46 10", "8": "13 04 05 16 36 45 44 33 13 02 01 10 30 41 42 33",
+    "9": "01 10 30 41 45 36 16 05 04 13 43", "&": "40 05 16 26 35 01 10 20 42", "-": "13 33"}.items()}
+NARROW = {"I": .3, "1": .6, " ": .6, "-": .7}  # of a common letter's breadth
 
 
 def words() -> tuple[dict, dict[str, tuple[dict, dict]]]:
@@ -97,6 +120,16 @@ def words() -> tuple[dict, dict[str, tuple[dict, dict]]]:
             kinds[k](q)
         return v
 
+    def front(v):
+        kinds = {"bay": number(.4, 40), "pier": number(0, 20), "storey": number(2, 40), "band": number(0, 30), "foot": number(0, 200), "deep": number(0, 3), "sunk": number(0, 1), "bars": number(1, 12, True), "glass": colour, "bands": colour}
+        if not isinstance(v, dict) or not v or not set(v) <= set(kinds):
+            raise No(f"may have {', '.join(kinds)}")
+        for k, q in v.items():
+            kinds[k](q)
+        if v.get("pier", .6) > .95 * v.get("bay", 3) or v.get("band", 1.2) > .95 * v.get("storey", 3.7):
+            raise No("leaves no room for windows")
+        return v
+
     def form(v):
         if isinstance(v, str):
             return among(*PLANS)(v)
@@ -117,12 +150,26 @@ def words() -> tuple[dict, dict[str, tuple[dict, dict]]]:
             raise No("has to rise from ring to ring")
         return v
 
+    def grid(v):
+        if not isinstance(v, list) or not 2 <= len(v) <= 48 or not isinstance(v[0], list) or not 3 <= len(v[0]) <= 64 or any(not isinstance(r, list) or len(r) != len(v[0]) for r in v):
+            raise No("is 2 to 48 rows, each of the same 3 to 64 points")
+        return [[at3(q) for q in r] for r in v]
+
+    def yes(v):
+        if not isinstance(v, bool):
+            raise No("is true or false")
+        return v
+
+    def says(v):
+        if not isinstance(v, str) or not 1 <= len(v) <= 24 or v.strip() != v or any(c != " " and c not in STROKES for c in v):
+            raise No("is 1 to 24 capital letters, numbers and spaces")
+        return v
     def blossom(v):
         if not isinstance(v, list) or not 1 <= len(v) <= 8:
             raise No("is a list of 1 to 8 colours")
         return [colour(q) for q in v]
     up, tall = number(-30, TALL), size(TALL)
-    anywhere = {"of": among(*STUFF), "colour": colour}, {"stones": number(.05, 5.1), "turn": number(-360, 360), "times": times}
+    anywhere = {"of": among(*STUFF), "colour": colour}, {"stones": number(.05, 5.1), "turn": number(-360, 360), "times": times, "front": front}
     return anywhere, {
         "block": ({"size": several(size(), tall, size())}, {"at": at3, "top": number(0, 3)}),
         "prism": ({"line": plan, "tall": tall}, {"foot": up, "top": number(0, 3)}),
@@ -131,13 +178,16 @@ def words() -> tuple[dict, dict[str, tuple[dict, dict]]]:
         "column": ({"wide": size(12), "tall": tall}, {"at": at3, "order": among("doric", "corinthian")}),
         "roof": ({"size": several(size(), size()), "tall": tall}, {"at": at3, "hip": number(0, 1), "eave": number(0, 6), "sag": number(0, 1), "lift": number(0, 6)}),
         "loft": ({"rings": rings}, {"plan": form}),
+        "skin": ({"grid": grid}, {"closed": yes, "smooth": number(1, 8, True), "thick": number(.01, 5)}),
         "seats": ({"inner": several(size(), size()), "outer": several(size(), size()), "tall": tall, "rows": number(1, 60, True)}, {"foot": up, "at": at2, "corner": number(0, 1), "start": number(-360, 360), "sweep": number(5, 360)}),
         "wall": ({"from": at2, "to": at2, "tall": tall}, {"foot": up, "thick": size(30), "holes": holes, "bend": number(.5, WIDE)}),
         "clock": ({"wide": size(30)}, {"at": at3, "time": several(number(0, 23, True), number(0, 59, True))}),
         "flowers": ({"line": plan, "tall": size(3), "colours": blossom}, {"foot": up, "wide": number(.1, 3)}),
         "jet": ({"from": at3, "to": at3, "tall": size(80)}, {"wide": size(2)}),
+        "screen": ({"size": several(size(), size(TALL)), "shows": among(*SHOWS)}, {"at": at3}),
         "saying": ({"says": among(*SAYINGS), "tall": size(6), "at": at3}, {}),
         "bar": ({"from": at3, "to": at3, "wide": size(30)}, {"deep": size(30), "sort": among(*SORTS)}),
+        "letters": ({"says": says, "tall": size(30)}, {"at": at3, "wide": size(5), "deep": size(5), "down": yes}),
     }
 
 
@@ -157,6 +207,8 @@ def check(parts) -> list[dict]:
         if any(k not in need and k not in can and k != "is" for k in p):
             raise No(f"{i + 1}: a {s} may have only: {', '.join([*need, *can])}")
         for k, v in p.items():
+            if s == "screen" and k == "times":
+                raise No(f"{i + 1}: a screen is told one by one")
             if k != "is":
                 try:
                     (need | can)[k](v)
@@ -213,6 +265,7 @@ def moved(M: K.Kit, turn: float, by=(0.0, 0.0, 0.0), about=(0.0, 0.0)) -> K.Kit:
         P, N = np.asarray(M.P, float), np.asarray(M.N, float)
         x, z = _turned(P[:, 0], P[:, 2], turn, about)
         M.P = [tuple(q) for q in np.column_stack([x + by[0], P[:, 1] + by[1], z + by[2]]).tolist()]
+        M.F = [f + by[1] if isinstance(s, K.Front) else f for s, f in zip(M.S, M.F)]
         x, z = _turned(N[:, 0], N[:, 2], turn)
         M.N = [tuple(q) for q in np.column_stack([x, N[:, 1], z]).tolist()]
     old, M.members = M.members, []
@@ -315,6 +368,47 @@ def _loft(M, p: dict) -> None:
     for i, over in ((0, False), (len(P) - 1, True)):
         if min(R[i, 1:3]) > 1e-3:
             M.level([(q[0], q[2]) for q in P[i]], float(R[i, 0]), BLANK, up=over)
+
+
+def _sheet(M, p: dict) -> None:
+    """A smooth sheet through a grid of points. Its normals are the curve's own, and run on over the seam and over a tip."""
+    from scipy.interpolate import CubicSpline
+    G, k, closed = np.array(p["grid"], float), int(p.get("smooth", 4)), bool(p.get("closed"))
+    if closed:
+        G = np.concatenate([G, G[:, :1]], 1)
+    m, n = G.shape[:2]
+    end = lambda c: "not-a-knot" if c > 3 else "natural"
+    rows, cols = CubicSpline(np.arange(m), G, axis=0, bc_type=end(m)), lambda A: CubicSpline(np.arange(n), A, axis=1, bc_type="periodic" if closed else end(n))
+    v, u = np.linspace(0, m - 1, (m - 1) * k + 1), np.linspace(0, n - 1, (n - 1) * k + 1)
+    A, S = cols(rows(v)), cols(rows(v, 1))
+    P, N = A(u), np.cross(S(u), A(u, 1))
+    if closed:  # the seam's two edges are one line
+        P[:, -1], N[:, -1] = P[:, 0], N[:, 0]
+    N /= np.maximum(np.linalg.norm(N, axis=2, keepdims=True), 1e-12)
+    for i, j in ((0, 1), (-1, -2)):
+        if np.ptp(P[i], axis=0).max() < 1e-6:  # a tip: one normal, the mean of those round it
+            q = N[j].mean(0)
+            N[i] = q / max(np.linalg.norm(q), 1e-9)
+    far = np.linalg.norm(np.diff(P, axis=1), axis=2).sum(1).argmax()
+    U = np.stack(np.broadcast_arrays(np.concatenate([[0], np.linalg.norm(np.diff(P[far], axis=0), axis=1).cumsum()])[None], np.concatenate([[0], np.linalg.norm(np.diff(P.mean(1), axis=0), axis=1).cumsum()])[:, None]), 2)
+    if closed:
+        if float((N * (P - P.mean(1, keepdims=True))).sum()) < 0:
+            P, N, U = P[:, ::-1], -N[:, ::-1], U[:, ::-1]
+        o.sheet(M, P, N, BLANK, U)
+        for i, s in ((0, -1), (-1, 1)):
+            if np.ptp(P[i], axis=0).max() > 1e-6:  # an open end gets a lid
+                o.pane(M, P[i, :-1], BLANK, P[1 if i == 0 else -2].mean(0))
+        return
+    t = float(p.get("thick", .05)) / 2
+    A, B = P + N * t, P - N * t
+    o.sheet(M, A, N, BLANK, U)
+    o.sheet(M, B[:, ::-1], -N[:, ::-1], BLANK, U[:, ::-1])
+    for a, b, q in ((A[0], B[0], P[1] - P[0]), (A[-1], B[-1], P[-2] - P[-1]), (A[:, 0], B[:, 0], P[:, 1] - P[:, 0]), (A[:, -1], B[:, -1], P[:, -2] - P[:, -1])):
+        out = -q / np.maximum(np.linalg.norm(q, axis=1, keepdims=True), 1e-9)
+        E, W = np.stack([a, b]), np.stack([out, out])
+        if float((np.cross(E[1, :-1] - E[0, :-1], E[1, 1:] - E[0, :-1]) * out[:-1]).sum()) < 0:
+            E = E[::-1]
+        o.sheet(M, E, W, BLANK)
 
 
 def _bent_roof(M, at, size, tall: float, hip: float, eave: float, sag: float, lift: float) -> None:
@@ -531,7 +625,9 @@ def _flowers(M, line, foot: float, tall: float, wide: float, colours: list) -> N
 
 def _part(p: dict) -> K.Kit:
     stuff = STUFF[p["of"]]
-    look = (stuff, p["colour"], float(p.get("stones", STONES.get(stuff, 0))))
+    if stuff == K.STOREYS and p.get("front"):
+        stuff = K.Front(**p["front"])
+    look = (stuff, p["colour"], float(p.get("stones", 0 if isinstance(stuff, K.Front) else STONES.get(stuff, 0))))
     M, s = K.Kit({BLANK: look, TRIM: look}), p["is"]
     at = [float(v) for v in p.get("at", (0, 0, 0))]
     own = (at[0], at[-1])
@@ -559,6 +655,9 @@ def _part(p: dict) -> K.Kit:
         o.lathe(M, own, line, o.sides_for(r) if r < 6 else 48, BLANK, sweep=o.TAU, crease=1.2)
     elif s == "column":
         o.column(M, own, at[1], at[1] + float(p["tall"]), float(p["wide"]) / 2, p.get("order", "doric"), fine=p.get("times", {}).get("n", 1) <= 6)
+    elif s == "screen":  # its dark back; screens.ts puts the light on it (`screens`)
+        w, h = (float(v) for v in p["size"])
+        _drawn_in(M, [(at[0] + i * w / 2, at[2] + z) for i, z in ((-1, -.07), (1, -.07), (1, -.02), (-1, -.02))], at[1], at[1] + h, 1, own)
     elif s == "saying":
         signs, h = SAYINGS[p["says"]], float(p["tall"])
         F = SimpleNamespace(M=M, at=lambda x, y, z: (at[0] + x, y, at[2] + z), way=lambda x, y, z: (x, y, z))
@@ -567,6 +666,9 @@ def _part(p: dict) -> K.Kit:
     elif s == "loft":
         own = (float(p["rings"][0][3]), float(p["rings"][0][4])) if len(p["rings"][0]) > 3 else (0.0, 0.0)
         _loft(M, p)
+    elif s == "skin":
+        own = tuple(np.array(p["grid"], float).reshape(-1, 3).mean(0)[[0, 2]])
+        _sheet(M, p)
     elif s == "seats":
         M.wear[TRIM] = (K.CONCRETE, "#b4b0a6", 0)
         _seats(M, p)
@@ -577,6 +679,9 @@ def _part(p: dict) -> K.Kit:
     elif s == "wall":
         own = tuple((np.array(p["from"], float) + p["to"]) / 2)
         _wall(M, p)
+    elif s == "letters":
+        own = tuple(float(v) for v in np.array(p.get("at", (0, 0, 0)), float)[[0, 2]])
+        _letters(M, p)
     elif s == "clock":
         _clock(M, at if len(at) == 3 else (0, 0, 0), float(p["wide"]), p.get("time", (10, 10)))
     elif s == "flowers":
@@ -590,7 +695,48 @@ def _part(p: dict) -> K.Kit:
         a, b = (np.array(p[k], float) for k in ("from", "to"))
         own = tuple(((a + b) / 2)[[0, 2]])
         M.bar(a, b, float(p["wide"]), float(p.get("deep", p["wide"])), SORTS[p.get("sort", "box")], BLANK)
+    if isinstance(stuff, K.Front) and M.T:
+        _whole_bays(M, stuff.bay)
     return moved(M, float(p["turn"]), about=own) if p.get("turn") else M
+
+
+def _letters(M: K.Kit, p: dict) -> None:
+    """A line of letters whose middle and foot stand at `at`, to be read from the front; or one under the other, `at` the foot of the lowest."""
+    x0, y0, z0 = (float(v) for v in p.get("at", (0, 0, 0)))
+    h, b = float(p["tall"]), .62 * float(p["tall"])
+    w = float(p.get("wide", .16 * h))
+    deep, gap = float(p.get("deep", .6 * w)), w + .16 * h
+    b, h_ = b - w, h - w  # a stroke has its breadth on both sides of its line
+    if p.get("down"):
+        spots = [(c, 0.0, (len(p["says"]) - 1 - i) * 1.14 * h) for i, c in enumerate(p["says"])]
+    else:
+        wide = [b * NARROW.get(c, 1) + gap for c in p["says"]]
+        left = np.cumsum([0, *wide])[:-1] - (sum(wide) - gap) / 2
+        spots = [(c, float(x) + b * NARROW.get(c, 1) / 2, 0.0) for c, x in zip(p["says"], left)]
+    for c, x, y in spots:
+        for line in STROKES.get(c, []):
+            q = [np.array([x0 + x + (u - .5) * b, y0 + y + w / 2 + v * h_, z0]) for u, v in line]
+            for i, (a, e) in enumerate(zip(q, q[1:])):
+                d = (e - a) / max(np.linalg.norm(e - a), 1e-6)
+                M.bar(a - d * w * .42, e + d * w * .42, w, deep * (1 + .02 * (i % 2)), kind=BLANK, up=(0, 0, 1))  # where two meet neither flickers through the other
+
+
+def _whole_bays(M: K.Kit, bay: float) -> None:
+    """Count along every face from its own corner, and stretch the count a little so that a whole number of bays fits."""
+    T, U = np.array(M.T), np.array(M.U, float)
+    own = np.arange(len(U))
+    for _ in range(64):  # corners that hang together are one face
+        low = own[T].min(1)
+        new = own.copy()
+        np.minimum.at(new, T.ravel(), np.repeat(low, 3))
+        if (new == own).all():
+            break
+        own = new
+    for k in np.unique(own):
+        at = own == k
+        a, L = U[at, 0].min(), np.ptp(U[at, 0])
+        U[at, 0] = (U[at, 0] - a) * (max(round(L / bay), 1) * bay / max(L, 1e-6))
+    M.U = [tuple(q) for q in U.tolist()]
 
 
 def make(parts: list[dict]) -> K.Kit:
@@ -624,15 +770,107 @@ def _spot(w, t: dict) -> tuple[float, float]:
     return float(x), float(z)
 
 
+def _base(w, x: float, z: float) -> float:
+    """How high the ground lay at a thing's spot before its own floors were laid into it."""
+    return w.data.setdefault("things_base", {}).setdefault((round(x, 2), round(z, 2)), float(w.height(x, z)[0]))
+
+
+def floors(w) -> None:
+    """Where a thing brings a pavement, a pool or a floor of its own, the ground makes room for it: a hand's breadth lower, and not
+    standing through it in lumps."""
+    from .earth import No
+    g, low = w.grids[0], None
+    for t in said(w):
+        try:
+            x, z = _spot(w, t)
+            if not g.contains(x, z, 60):
+                continue
+            M = moved(make(check(t["parts"])), float(t.get("turn", 0)), (x, _base(w, x, z), z))
+        except (No, KeyError, TypeError, ValueError):
+            continue  # `stand` says what is wrong with it
+        if not len(M.T):
+            continue
+        A, B, C = (np.asarray(M.P, float)[np.asarray(M.T)[:, i]] for i in range(3))
+        n = np.cross(B - A, C - A)
+        area = np.linalg.norm(n, axis=1) / 2
+        flat = (np.abs(n[:, 1]) > 1.94 * area) & (area > 1.5)
+        shapes = [(shapely.Polygon(q[:, [0, 2]]), float(q[:, 1].mean())) for q in np.stack([A, B, C], 1)[flat]]
+        if shapes:
+            low = np.full((g.n, g.n), -1e4, np.float32) if low is None else low
+            for y, at in _heights(shapes, g):
+                near = np.abs(w.ground[0][at] - y) < 1.8  # a roof or a deck over it is no floor
+                low[at] = np.where(near, np.maximum(low[at], y - .12), low[at])  # the top of a slab, not its underside
+    if low is not None:
+        w.ground[0] = np.where(low > -1e3, np.minimum(w.ground[0], low), w.ground[0]).astype(w.ground[0].dtype)
+
+
+def _heights(shapes: list[tuple], g):
+    """The cells under flat pieces, by height: (height, which cells)."""
+    from . import surface
+    by: dict[float, list] = {}
+    for p, y in shapes:
+        by.setdefault(round(y, 1), []).append((p, 1))
+    for y, q in by.items():
+        yield y, surface.rasterize(q, g) > 0
+
+
+def grounds(w) -> list[tuple]:
+    """What each thing that stands instead of the map's own covers of the ground, its middle, and whether it is only part of what stood there."""
+    said_ = [t for t in said(w) if t.get("instead")]
+    kept = getattr(w, "_grounds", None)  # it is asked of every house
+    if kept and len(kept[0]) == len(said_) and all(a is b for a, b in zip(kept[0], said_)):
+        return kept[1]
+    out = []
+    for t in said_:
+        try:
+            x, z = _spot(w, t)
+            M = moved(make(t["parts"]), float(t.get("turn", 0)), (x, 0, z))
+        except (KeyError, TypeError, ValueError):
+            continue  # `stand` says what is wrong with it
+        out.append((shapely.MultiPoint(_foot(M)).convex_hull.buffer(.5), shapely.Point(x, z), t["instead"] == "part"))
+    w._grounds = said_, out
+    return out
+
+
+def covered(w, shape) -> bool:
+    """Whether a thing stands in the place of this: a statue, a fountain or a pool of the map's."""
+    at = shape.centroid  # (a map's point for a statue may lie a step before its foot)
+    return any(hull.intersects(shape) and (hull.contains(at) or hull.intersection(shape).area > .5 * shape.area > 0) or hull.area < 400 and hull.distance(at) < 6 for hull, *_ in grounds(w))
+
+
+def bare(w) -> list:
+    """The ground of the smaller things that stand instead of the map's own, a fountain's pool among it: no lamp post is put up there."""
+    return [hull for hull, _, part in grounds(w) if not part and hull.geom_type == "Polygon" and hull.area < 5000]
+
+
+def cut(w, outline):
+    """An outline of the map's without what a thing stands in the place of a part of."""
+    for hull, _, part in grounds(w):
+        if part and hull.intersects(outline):
+            outline = outline.difference(hull)
+    return outline
+
+
 def over(w) -> list[tuple]:
     """The ground that each thing takes which is to stand in the place of what the map has: its spot and its outline."""
+    return [(middle, hull) for hull, middle, _ in grounds(w)]
+
+
+def screens(w) -> list[list[float]]:
+    """The walls of light among the things: rows as those of screens.py."""
+    from .screens import LIT
     out = []
     for t in said(w):
         try:
-            if t.get("instead"):
-                x, z = _spot(w, t)
-                out.append((shapely.Point(x, z), shapely.MultiPoint(_foot(moved(make(t["parts"]), float(t.get("turn", 0)), (x, 0, z)))).convex_hull.buffer(.5)))
-        except (KeyError, TypeError, ValueError):
+            x, z = _spot(w, t)
+            if not w.grids[0].contains(x, z, 0):
+                continue
+            for i, p in enumerate(q for q in check(t["parts"]) if q["is"] == "screen"):
+                (a, y, b), (wide, tall), turn = (float(v) for v in p.get("at", (0, 0, 0))), (float(v) for v in p["size"]), float(t.get("turn", 0))
+                a, b = _turned(a, b, turn)
+                right = _turned(1.0, 0.0, turn + float(p.get("turn", 0)))
+                out.append([x + a, _base(w, x, z) + y + tall / 2, z + b, *right, wide, tall, SHOWS[p["shows"]], LIT, 1 + i])
+        except (ValueError, KeyError, TypeError):
             continue  # `stand` says what is wrong with it
     return out
 
@@ -658,7 +896,7 @@ def solid(w, over: float = .5) -> list:
 
 def instead(w) -> list[str]:
     """The keys of the houses that a thing stands in the place of: those it covers half of, or that it stands in the middle of."""
-    return [k for at, hull in over(w) for (p, *_), k in zip(w.data.get("footprints") or [], w.data.get("footprint_keys") or [])
+    return [k for hull, at, part in grounds(w) if not part for (p, *_), k in zip(w.data.get("footprints") or [], w.data.get("footprint_keys") or [])
             if p.intersects(hull) and (p.intersection(hull).area > .5 * p.area or p.contains(at))]
 
 
@@ -672,7 +910,7 @@ def stand(w, out: K.Kit) -> list[str]:
             if not w.grids[1].contains(x, z, 50):
                 continue
             M = make(check(t["parts"]))
-            out.join(moved(M, float(t.get("turn", 0)), (x, float(w.height(x, z)[0]), z)))
+            out.join(moved(M, float(t.get("turn", 0)), (x, _base(w, x, z), z)))
             names.append(str(t["thing"]))
         except (No, KeyError, TypeError, ValueError) as e:
             w.data.setdefault("touches_wrong", []).append(f"the thing {str(t.get('thing'))[:40]!r}: {e}")
