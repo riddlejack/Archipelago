@@ -54,7 +54,7 @@ export class Layout {
     this.cc = (doc.place.cc ?? '').toUpperCase();
     this.rails = [CUT.bars, CUT.solid, (doc.era ?? 2000) < 2000 ? CUT.bars : CUT.glass, CUT.bars, CUT.solid];
     const n = doc.buildings!.shop_row;
-    for (let r = 0; r < n; r++) if (rows[r * 16 + 9] >= 32) this.escapes.add(rows[r * 16]);
+    for (let r = 0; r < n; r++) if (Math.round(rows[r * 16 + 9]) >= 32) this.escapes.add(rows[r * 16]);
   }
   static cell(): Cell { return Object.fromEntries(PARTS.map((p) => [p, [] as number[]])) as Cell; }
 
@@ -171,6 +171,11 @@ export class Layout {
           const side = (w.bw - o.ww) / 2, beside = side > 0.62 && !f.shutters && !there;
           if (beside) this.put('fanUnit', u + o.ww / 2 + side - 0.02, y0 + 0.35, 0, 1, 1, 1, CASING, SKIN.plain, 85);
           else if (o.sill > 0.78 && !there && !(k === 0 && w.low === SHOPS)) this.put('fanUnit', u + (r < 0.1 ? 0.12 : -0.12), y - 0.72, 0, 1, 1, 1, CASING, SKIN.plain, 85);
+        }
+        // or a line under the sill, out on two arms, with the day's washing
+        if (WASHING.has(this.cc) && !there && !facet && k >= 1 && o.sill > 0.4 && f.type === 0 && w.floors >= 2 && this.house(24) < 0.6 && this.r(i + 90, k) < (front ? 0.09 : 0.13) && this.free(u - o.ww, u + o.ww, 0.5)) {
+          this.washing(u - o.ww / 2 - 0.3, u + o.ww / 2 + 0.3, y - 0.15, 0.48, i * 5 + k);
+          continue;
         }
         if (front && !there && !facet && o.sill > 0.3 && f.type === 0 && this.house(20) < (FLOWERS.has(this.cc) ? 0.6 : 0.09) && this.r(i + 60, k) < 0.55 && r > 0.35) this.planter(u, y, 0.03, Math.min(o.ww, 1.3));
       }
@@ -433,9 +438,9 @@ export class Layout {
   private escape(col: number, mark: (k: number, c0: number, c1: number, v: number) => void): void {
     const { w } = this, covered = (c: number): boolean => c < 0 || c >= w.bays || (c < 24 && ((w.mask >> c) & 1) === 1), D = 1.06;
     let c0 = col, c1 = col;
-    while ((c1 - c0 + 1) * w.bw < 3) { if (!covered(c1 + 1)) c1++; else if (!covered(c0 - 1)) c0--; else break; }
+    while (w.over ? c1 - c0 + 1 < w.over : (c1 - c0 + 1) * w.bw < 3) { if (!covered(c1 + 1)) c1++; else if (!covered(c0 - 1)) c0--; else break; }
     let a = c0 * w.bw + 0.12, b = (c1 + 1) * w.bw - 0.12;
-    if (b - a > 4.6) { const m = (a + b) / 2; a = m - 2.3; b = m + 2.3; }
+    if (b - a > (w.over ? 7 : 4.6)) { const m = (a + b) / 2; const h = w.over ? 3.5 : 2.3; a = m - h; b = m + h; }
     if (b - a < 2 || !this.free(a, b, D)) return;
     const o = opening(w, false), step = Math.max(0.06, o.sill - 0.34), u = (a + b) / 2, W = b - a, s = this.house(50), R = 150;
     const paint = w.f.iron || (s < 0.45 ? 1 : s < 0.72 ? 2 : s < 0.84 ? 4 : 5);

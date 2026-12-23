@@ -442,7 +442,8 @@ def stand(j: Job, M: Mesh, blocks: list[Block], rng):
         E.append((r, d / np.maximum(L, 1e-9)[:, None], L))
     E = tuple(np.concatenate([e[i] for e in E]) for i in range(3))
     info = j.edges if j.edges is not None and len(j.edges) == len(E[2]) else np.column_stack([np.full(len(E[2]), SIDE), np.full(len(E[2]), -1e9), np.full(len(E[2]), j.ground), np.full(len(E[2]), j.ground), np.zeros(len(E[2]))])
-    foot = j.base - 0.4 if not j.min_height else j.ground + j.min_height
+    # (on a slope as steep as a cliff the rock is drawn finer, and further back, than the ground that was measured under the house)
+    foot = j.base - 0.4 - min(max(j.ground - j.base - 2.0, 0.0), 6.0) if not j.min_height else j.ground + j.min_height
     if j.floor is not None and near:
         foot = j.floor - 0.32
     main = [b for b in blocks if not b.extra]
@@ -526,6 +527,8 @@ def stand(j: Job, M: Mesh, blocks: list[Block], rng):
         if j.plan and j.plan["top"] == "corner":
             victorian.turret(j, M, foot, j.ground + j.height)
         _above(j, M, blocks, main, rng)
+    elif not j.tags.get("deck"):
+        rooftops.afar(j, M, main)
 
 
 def faces(dx: float, dz: float) -> str:
@@ -569,8 +572,9 @@ def _wall(j, M, b, p, q, d, L, pts, ts, ys, g, face, foot, k, along, style, rng,
             told = j.tags.get("told") or {}
             at, on = told.get("landing"), told.get("escape")
             at = at.get(faces(*d)) if isinstance(at, dict) else at
+            at, over = (at[0], int(at[1]) - int(at[0]) + 1) if isinstance(at, list) else (at, 0)
             if not isinstance(on, dict) or on.get(faces(*d)):
-                dress += 32 * (1 + (free[len(free) // 2] if at is None else min(max(int(at), 0), n - 1)))
+                dress += 32 * (1 + (free[len(free) // 2] if at is None else min(max(int(at), 0), n - 1, 14))) + 512 * min(max(over, 0), 6)
     elif face in (BACK, SIDE) and n and f.balcony in (fa.LOGGIA, fa.SLAB, fa.TIMBER) and style["balcony"] and face == BACK:
         dress = style["balcony"]
     if f.ac and n and style["chance"][3] < 0.8:
@@ -807,7 +811,8 @@ def _above(j, M, blocks, main, rng):
     f = j.family
     ang, length, width = roofs.principal(j.poly)
     d = (math.cos(ang), math.sin(ang))
-    rooftops.furnish(j, M, blocks, main, np.random.default_rng(j.seed + 2))
+    if not j.tags.get("deck"):  # (trains run there: platforms.py)
+        rooftops.furnish(j, M, blocks, main, np.random.default_rng(j.seed + 2))
     if rng.random() < f.chimney:
         for b in sorted(main, key=lambda q: -q.poly.area)[:1]:
             r = np.asarray(b.poly.exterior.coords)[:-1, :2]
@@ -1015,7 +1020,7 @@ def _footprints(w) -> list[tuple[dict, object, bool]]:
     for _, p, poly in far[:9000]:
         if p["id"] not in seen:
             seen.add(p["id"])
-            jobs.append((p | {"parts": sub} if (sub := split(p)) and skyline.worth(p, sub) else p, poly, False))
+            jobs.append((p | {"parts": sub} if (sub := split(p)) and (skyline.worth(p, sub) or skyline.tracks_between(p, sub)) else p, poly, False))
     return jobs
 
 

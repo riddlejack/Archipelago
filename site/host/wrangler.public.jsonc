@@ -1,0 +1,8 @@
+// The public site: files only, no code, so requests are free and without a limit. Send it only once the site is meant to be public.
+{
+  "name": "photocopy",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "assets": { "directory": "../out/site", "not_found_handling": "none" }
+}

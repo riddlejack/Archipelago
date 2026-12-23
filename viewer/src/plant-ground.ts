@@ -113,7 +113,8 @@ export class PlantGround {
   }
 
   holds(x: number, z: number): boolean { return this.at(x, z) >= 0; }
-  height(x: number, z: number): number { return this.ring.height(x, z); }
+  /** As it is drawn: in quarter metres close to the photographer, where the lip of a bank may lie metres from where the ring has it. */
+  height(x: number, z: number): number { const c = this.terrain.close; return (c?.holds(x, z) ? c : this.ring).height(x, z); }
   nearWater(x: number, z: number): number { const k = this.at(x, z); return k < 0 ? 1e6 : this.water[k]; }
   /** Whether gravel here is a bar that a river has built, and not the shoulder of a road, which has one all along it, crushed fine, nor a path on the bank high over the water. */
   bar(x: number, z: number): boolean {

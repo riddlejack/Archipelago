@@ -16,8 +16,9 @@ import numpy as np
 import shapely
 
 from . import kit as K
-from . import landmarks
+from . import facades, landmarks
 from . import ornament as o
+from . import platforms as station
 from . import ships
 from .buildings import BLANK, IRON, NAMED, TRIM
 
@@ -46,6 +47,16 @@ def number(v) -> float:
 def worth(p: dict, parts) -> bool:
     """Is it tall enough for its parts to show from far away?"""
     return max([number(p.get("height")) or number(p.get("num_floors")) * 3.4, *(number(q.get("height")) for q, _ in parts)]) >= TALL
+
+
+def tracks_between(p: dict, sub) -> bool:
+    """A station whose every roof over a platform is a part of its own, not one great hall."""
+    return p.get("class") == "train_station" and len(sub or ()) > 3 and sum(g.area for q, g in sub if number(q.get("height")) < 16) > .7 * sum(g.area for _, g in sub)
+
+
+def _all_glass(sub) -> bool:
+    """Has somebody drawn it in parts, and nearly all of them of glass? Then it's no old palace, whatever its name (London's City Hall)."""
+    return len(sub or ()) > 3 and sum(g.area for q, g in sub if q.get("facade_material") == "glass") > .7 * sum(g.area for _, g in sub)
 
 
 def _wet_round(w, poly) -> float:
@@ -152,9 +163,8 @@ def sort(w, found: list[tuple[dict, object, bool]], marks: dict) -> tuple[list[t
             sheer.append(dict(is_="pontoon", g=poly, at=at, boat=p.get("class") == "houseboat", seed=sum(map(ord, p["id"]))))
             out.append(({**{k: v for k, v in p.items() if k != "parts"}, "part": True, "stands": at, "whole": 3.0, "height": 1.5, "num_floors": None, "roof_height": None, "roof_shape": "flat"}, poly.buffer(-1.6), near))
             continue
-        # a station whose every roof over a platform is a part of its own, not one great hall
-        platforms = p.get("class") == "train_station" and len(sub or ()) > 3 and sum(g.area for q, g in sub if number(q.get("height")) < 16) > .7 * sum(g.area for _, g in sub)
-        if i in marks and not platforms and not (marks[i].get("what") == "palace" and number(p.get("height")) > 70 and p.get("subtype") not in ("civic", "religious", "education") and p.get("class") not in ("civic", "public", "government")):
+        platforms = tracks_between(p, sub)
+        if i in marks and not platforms and not (marks[i].get("what") in ("palace", "hall") and _all_glass(sub) and worth(p, sub)) and not (marks[i].get("what") == "palace" and number(p.get("height")) > 70 and p.get("subtype") not in ("civic", "religious", "education") and p.get("class") not in ("civic", "public", "government")):
             kept[len(out)] = marks[i]
             out.append((p, poly, near))
             continue
@@ -191,6 +201,10 @@ def sort(w, found: list[tuple[dict, object, bool]], marks: dict) -> tuple[list[t
         paint = next((c for q in [p, *(q for q, _ in parts)] if (c := hue(q.get("facade_color")))), None)
         tint = paint or GLASS[sum(map(ord, p["id"])) % len(GLASS)]
         own, n = [], n + 1
+        if platforms:
+            parts, rails = station.sort(w, parts, at)
+            if rails:
+                sheer.append(rails)
         crown = whole > 150 and sum(q.get("roof_shape") == "round" and number(q.get("roof_height")) > 3 for q, _ in parts) > 5  # arches over arches, crossed: sheets of steel, with a fan of windows in each
         if pile:
             top = parts[pile[-1]][0]
@@ -411,6 +425,9 @@ def stand(w, out: K.Kit) -> int:
             continue
         if s["is_"] == "pontoon":
             _stage(out, s)
+            continue
+        if s["is_"] == "platforms":
+            station.raise_(out, s, facades.region(w.place, w.frame.lat, w.frame.lon, w.origin_elevation))
             continue
         M = K.Kit({BLANK: (s["of"], s["colour"], {K.GLAZING: 1.5, K.STOREYS: 3.0}.get(s["of"], 0)), IRON: (K.METAL, "#23272c", 0)})
         try:

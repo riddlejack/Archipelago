@@ -11,6 +11,7 @@ import { glints } from './glint';
 import { lampLight, thrownLight } from './lamplight';
 import type { Surfaces } from './materials';
 import { noiseTexture } from './noise';
+import { heaped, wheels } from './snow';
 import { sampleLayer, type Layers } from './terrain';
 import type { RoadLook } from './road-doc';
 import type { Ground } from './roads';
@@ -123,6 +124,7 @@ const grey = (c: readonly number[]): N => { const l = c[0] * 0.3 + c[1] * 0.6 + 
 
 function roadMaterial(look: RoadLook, S: Surfaces, layers: Layers): THREE.MeshStandardNodeMaterial {
   const mat = new THREE.MeshStandardNodeMaterial({ metalness: 0 });
+  mat.userData.snow = 'road';
   mat.positionNode = clear(0);
   const pN = property('vec3', 'cwN'), pR = property('float', 'cwR'), pC = property('vec3', 'cwC'), pE = property('vec3', 'cwE');
   const rgb = (c: readonly number[]): N => vec3(c[0], c[1], c[2]), TAR = S.at('pave-asphalt'), SLAB = S.at('pave-concrete');
@@ -239,6 +241,8 @@ function roadMaterial(look: RoadLook, S: Surfaces, layers: Layers): THREE.MeshSt
     // (the picture's own way up is away from z)
     pN.assign(normalize(attribute('normal', 'vec3').add(vec3(slope.x.negate(), 0, slope.y).mul(smoothstep(30, 4, dist).mul(0.55).add(0.12)))));
     pR.assign(clamp(rough, 0.3, 1));
+    wheels.assign(track); // (snow lies between them, and the plough heaps it along the kerb)
+    heaped.assign(smoothstep(1.75, 0.75, edge.add(n3.b.sub(0.5).mul(0.9)).add(n1.g.sub(0.5).mul(0.3))).mul(town).mul(oneMinus(beside)));
     pC.assign(col);
     pE.assign(glints(p, pN, oneMinus(rough).mul(1.6)).mul(mix(float(1), T.open.add(0.5), near)));
     return four(col, 1);
@@ -288,6 +292,7 @@ export function layPaint(P: Float32Array, stand: (x: number, z: number) => numbe
 
 function paintMaterial(S: Surfaces): THREE.MeshStandardNodeMaterial {
   const mat = new THREE.MeshStandardNodeMaterial({ metalness: 0, transparent: true, depthWrite: false }), TAR = S.at('pave-asphalt');
+  mat.userData.snow = 'road';
   const at = attribute('at', 'vec4'), of = attribute('kind', 'vec2'), side = attribute('normal', 'vec3');
   // a line far off is drawn as broad as a pixel and as much fainter
   const eye = positionLocal.sub(cameraPosition), far = length(eye), facing = dot(eye.div(far), side), least = far.mul(0.0011).div(max(oneMinus(facing.mul(facing)), 0.04).sqrt()), // what lies aslant of the eye is narrower still

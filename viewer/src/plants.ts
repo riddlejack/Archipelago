@@ -507,6 +507,7 @@ export class Plants {
 
   private material(sky: Sky, leaves = sprays()): THREE.MeshStandardNodeMaterial {
     const m = new THREE.MeshPhysicalNodeMaterial({ side: THREE.DoubleSide }), S = this.shared, { sheet, lean, rows } = leaves;
+    m.userData.snow = 'twigs';
     const vCol = varyingProperty('vec3', 'vPlantCol') as N, vNor = varyingProperty('vec3', 'vPlantNor') as N, vOcc = varyingProperty('vec3', 'vPlantOcc') as N, vUv = varyingProperty('vec2', 'vPlantUv') as N, vLit = varyingProperty('vec3', 'vPlantLit') as N;
     m.positionNode = Fn(() => {
       const { p, n, at, h, col, uv, occ, whole, shade, leafy, lit } = this.place();

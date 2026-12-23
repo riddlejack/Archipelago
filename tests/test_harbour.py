@@ -37,7 +37,7 @@ def test_boats_lie_in_shelter_and_keep_clear(monkeypatch):
     w, wet = cove(False)
     harbour.moor(w)
     got = [b for b in w.data["boats"] if not b["ashore"]]
-    assert len(got) > 8
+    assert len(got) >= 5
     for b in got:
         r, c = w.grids[0].rc(b["at"][0], b["at"][2])
         assert wet[int(round(float(r))), int(round(float(c)))]

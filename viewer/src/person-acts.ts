@@ -579,12 +579,27 @@ const STAND = {
     p.arm(L, { at: [-0.10, 1.10, 0.36], elbow: [0.9, -0.5, 0.1], fingers: [-0.95, -0.12, 0.25], palm: [0, -1, 0] });
     p.arm(R, { at: [-0.05, 1.125, 0.40], elbow: [0.9, -0.5, 0.1], fingers: [-0.95, -0.12, 0.25], palm: [0, -1, 0] });
   }),
+  /** on a running board, the left hand round an upright rail; a sway from one side to the other is all it has (the table of poses is all but full) */
+  pole: act(2, 6, (p, u) => {
+    const sway = 0.022 * Math.cos(u * Math.PI * 2);
+    p.trunk([0.02 + sway, PELVIS_Y - 0.012, -0.035], [0, 0.02], [0.10, -sway], [-0.05 + 8 * sway, 0.02]);
+    p.step(L, [0.12, ANKLE, 0.05], 0.16); p.step(R, [0.12, ANKLE, -0.06], 0.16);
+    p.arm(L, { at: [0.335, 1.36, 0.245], elbow: [0.8, -0.9, -0.2], fingers: [-0.8, 0.12, 0.55], palm: [-0.45, 0, 0.9] });
+    p.loose(R);
+  }, [FIST, OPEN]),
   wave: act(32, 5, (p, u) => {
     const g = keys(u, [[0.02, 0], [0.16, 1], [0.74, 1], [0.90, 0]]), w = sin(u, 5) * g;
     stand(p, u, 0.5, { chest: [0, -0.01, -0.05 * g], head: [0, -0.03, 0.03 * w] });
     p.arm(R, { at: mix3([0.27, 0.90, 0.05], [0.36 + 0.09 * w, 1.80 - 0.02 * Math.abs(w), 0.10], g), elbow: [0.9, -0.8, -0.1], fingers: [lerp(0, 0.05 + 0.45 * w, g), lerp(-1, 1, smooth(0.35, 0.75, g)), 0.1 + 0.8 * g * (1 - g) * 4 * 0.5], palm: [lerp(-1, 0, g), 0, g] });
     p.loose(L);
   }),
+  /** a phone held up over the heads of those in front, in both hands; now and then brought down to see what came of it */
+  photoHigh: act(48, 17, (p, u) => {
+    const g = keys(u, [[0.03, 0], [0.12, 1], [0.80, 1], [0.92, 0]]), w = sin(u, 3) * 0.012;
+    stand(p, u, 0.25, { chest: [0, -0.05 * g], head: [0.05 * sin(u, 2), lerp(0.36, -0.20, g)] });
+    p.arm(R, { at: mix3([0.075, 1.18, 0.27], [0.055 + w, 1.79 + w, 0.27], g), elbow: [0.9, -0.9, -0.1], fingers: [-0.05, 1, lerp(0.75, 0.12, g)], palm: [0, lerp(0.7, 0, g), -1] });
+    p.arm(L, { at: mix3([0.15, 1.06, 0.20], [0.085 - w, 1.81 + w, 0.275], g), elbow: [0.9, -0.9, -0.1], fingers: [-0.35, 0.9, lerp(0.6, 0.12, g)], palm: [-0.5, 0, -0.8] });
+  }, [OPEN, PHONE]),
   dance: act(40, 4, (p, u) => {
     const x = sin(u, 1), b = Math.abs(sin(u, 2)), t = sin(u, 1, 0.12);
     p.trunk([0.075 * x, PELVIS_Y - 0.035 - 0.035 * b, 0], [0.16 * t, 0.03, 0.10 * x], [-0.22 * t, 0.06, -0.09 * x], [0.12 * t, 0.06 + 0.05 * sin(u, 4), -0.05 * x]);

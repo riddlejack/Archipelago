@@ -51,6 +51,7 @@ export function leaves(ring: Ring): THREE.BufferGeometry {
 
 export function leafMaterial(ring: Ring, S: Shared, map: THREE.DataTexture, x0: number, z0: number, side: number): THREE.MeshStandardNodeMaterial {
   const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide }), { ground, sky } = S;
+  m.userData.snow = 'twigs';
   const vCol = varyingProperty('vec3', 'vLeafCol') as N, vAt = varyingProperty('vec4', 'vLeafAt') as N, vNor = varyingProperty('vec3', 'vLeafNor') as N;
   m.positionNode = Fn(() => {
     const { xz, r, rank } = placed(ring), here = texture(map, xz.sub(vec2(x0, z0)).div(side)).level(0).toVar(), g = ground.groundNode(xz), row = int(ground.classNode(xz)).toVar();
