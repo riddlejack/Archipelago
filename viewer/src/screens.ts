@@ -66,13 +66,17 @@ export class Screens {
     boards.forEach((b, i) => {
       // each begins with the picture that will meet its own likeness least on the boards round it, now and in the turns to come
       const many = album.many[b[7]], shows = (j: number, start: number, turn: number): number => { const s = boards[j][7]; return album.of[album.first[s] + (start + (s === BLADE ? 0 : turn)) % album.many[s]]; };
-      const round: number[] = [];
-      for (let j = 0; j < i; j++) if (Math.hypot(boards[j][0] - b[0], boards[j][1] - b[1], boards[j][2] - b[2]) < 12 + (boards[j][5] + b[5]) / 2) round.push(j);
+      const round: number[] = [], beyond: [number, number][] = []; // those beside it, and those one sees in the same look
+      for (let j = 0; j < i; j++) {
+        const far = Math.hypot(boards[j][0] - b[0], boards[j][1] - b[1], boards[j][2] - b[2]) - (boards[j][5] + b[5]) / 2;
+        if (far < 12) round.push(j); else if (far < 70 && b[7] !== BLADE) beyond.push([j, 0.4 * (1 - far / 70)]);
+      }
       let mine = 0, least = Infinity;
       for (let c = 0; c < many; c++) {
         const start = (c + i * 3) % many;
         let met = 0;
-        for (const j of round) for (let t = 0; t < 12; t++) if (shows(i, start, t) === shows(j, starts[j], t)) met += t ? 1 : 4;
+        for (const j of round) for (let t = 0; t < 12; t++) for (const late of [0, 1, -1]) if (shows(i, start, t + 1) === shows(j, starts[j], t + 1 + late)) met += (late ? 0.6 : 1) * (t ? 1 : 4); // (they do not all turn over at the same moment)
+        for (const [j, near] of beyond) for (let t = 0; t < 4; t++) if (shows(i, start, t + 1) === shows(j, starts[j], t + 1)) met += near * (t ? 1 : 4);
         if (met < least) { least = met; mine = start; }
       }
       starts.push(mine);
