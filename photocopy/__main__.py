@@ -167,6 +167,8 @@ def _solve(w, path: Path, a):
                       eye=a.eye, sky=mask(a.sky), ignore=ignore, pins=pins, lens=a.lens, tilt=a.tilt, roll=a.roll)
     ident = _ident(path)
     out = Path(a.out)
+    from . import build, bundle, close
+    nearer = fit.confidence not in ("low", "none") and close.follow(w, fit.camera.x, fit.camera.z)
     Image.fromarray(solve.overlay(fit)).save(out / f"check-{ident}.jpg", quality=88)
     d = shots.embed(out, im, fit, ident, title=a.title, when=s.utc or (json.loads((out / "world.json").read_text())["time"]["utc"] if a.fn is make else None), credit=a.credit, licence=a.licence, url=a.url, old=a.old)
     if who is not None:
@@ -216,8 +218,11 @@ def _solve(w, path: Path, a):
         print(f"  sky: night, aurora {100 * sky.glow:.0f}%" if night else f"  sky: {sky.kind}, {100 * sky.cover:.0f}% cloud, {100 * sky.high:.0f}% thin")
     doc = json.loads((out / "world.json").read_text())
     low = unfold.in_the_way(up, w) if up and not a.old else None
+    if nearer:
+        doc["close"] = close.pack(w, bundle.Writer(out))
+        doc["receipt"] = [r for r in doc["receipt"] if r["part"] != close.PART] + [w.receipt[-1]]
+        save(w, out)
     if low is not None:
-        from . import build, bundle
         print(f"  the ground near the camera comes down by up to {low.max():.1f} m, where the photo sees over it")
         build.carve(w, low, (up["camera"].x, up["camera"].z))
         doc = bundle.write(w, out, doc["title"], doc["id"], doc["photos"], precise=doc["anchor"]["precise"])
@@ -237,10 +242,8 @@ def _solve(w, path: Path, a):
         t = dress.tints(seen)
         print("  colours from the photo: " + (", ".join(k if k == "trees" else surface.NAMES[k] for k in t) or "none") + (", the cliffs' rock" if stone else ""))
     if had or seen.get(ident):
-        from . import bundle
         bundle.repaint(w, bundle.Writer(out))
     if _clear(w, ident, up):
-        from . import bundle
         bundle.growing(w, bundle.Writer(out), doc)
         save(w, out)
     if up and up["near"] is not None:

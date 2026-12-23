@@ -1,6 +1,6 @@
 // What the plants ask the ground: how high, which way up, what it is made of, what colour, and how far to fresh water.
 import * as THREE from 'three/webgpu';
-import { clamp, float, floor, fract, int, ivec2, mix, normalize, select, texture, textureLoad, vec2, vec3 } from './nodes';
+import { If, abs, clamp, float, floor, fract, int, ivec2, max, mix, normalize, select, texture, textureLoad, vec2, vec3 } from './nodes';
 import type { WorldDoc } from './load';
 import type { Terrain } from './terrain';
 
@@ -176,13 +176,19 @@ export class PlantGround {
 
   /** Height, and which way is up. */
   groundNode(xz: N): { y: N; up: N } {
-    const c = this.ring.ring.cell, n = this.ring.ring.height.n;
-    const f = clamp(xz.sub(vec2(this.x0, this.z0)).div(c).sub(0.5), 0, n - 1.001).toVar(), i = ivec2(floor(f)).toVar(), t = fract(f).toVar();
-    const at = (a: number, b: number) => textureLoad(this.ring.heightTex, i.add(ivec2(a, b)), int(0)).r.toVar();
-    const p = at(0, 0), q = at(1, 0), r = at(0, 1), s = at(1, 1);
-    return {
-      y: mix(mix(p, q, t.x), mix(r, s, t.x), t.y),
-      up: normalize(vec3(mix(p.sub(q), r.sub(s), t.y), c, mix(p.sub(r), q.sub(s), t.x))),
+    const close = this.terrain.close, y = float(0).toVar(), up = vec3(0, 1, 0).toVar();
+    const read = (m: typeof this.ring) => () => {
+      const { cx, cz, half, cell: c } = m.ring, n = m.ring.height.n;
+      const f = clamp(xz.sub(vec2(cx - half, cz - half)).div(c).sub(0.5), 0, n - 1.001).toVar(), i = ivec2(floor(f)).toVar(), t = fract(f).toVar();
+      const at = (a: number, b: number) => textureLoad(m.heightTex, i.add(ivec2(a, b)), int(0)).r.toVar();
+      const p = at(0, 0), q = at(1, 0), r = at(0, 1), s = at(1, 1);
+      y.assign(mix(mix(p, q, t.x), mix(r, s, t.x), t.y));
+      up.assign(normalize(vec3(mix(p.sub(q), r.sub(s), t.y), c, mix(p.sub(r), q.sub(s), t.x))));
     };
+    if (close) {
+      const { cx, cz, half, cell } = close.ring;
+      If(max(abs(xz.x.sub(cx)), abs(xz.y.sub(cz))).lessThan(half - cell), read(close)).Else(read(this.ring));
+    } else read(this.ring)();
+    return { y, up };
   }
 }
