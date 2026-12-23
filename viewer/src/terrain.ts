@@ -10,6 +10,7 @@ import { chance, dice } from './pick';
 import { Horizon, MOVE } from './horizon';
 import type { Relief } from './relief';
 import { bushy, scrub, type Afar } from './afar';
+import { roofed, yonder } from './yonder';
 import type { Grain } from './grain';
 import { FOR_KEPT, FOR_LIVE, FOR_MIRROR, SunMaps } from './sun-maps';
 import { lampLight } from './lamplight';
@@ -83,9 +84,10 @@ class RingMesh {
   constructor(readonly ring: Ring, readonly h: Float32Array, readonly inner: readonly Square[], colour: THREE.Texture, classes: Uint8Array, sky: ImageData | null, layers: Layers,
     marks: THREE.Texture | null, readonly index: number, bed: number, finer: Relief | null = null, crisp = false, readonly skin: Ring = ring, stone: Stone | null = null, afar: Afar | null = null, floor_: Floor | null = null, grain: Grain | null = null) {
     const n = ring.height.n;
-    [this.off, this.shows] = slips(h, n, ring.cell);
-    this.spans = spans(h, n);
-    this.heightTex = new THREE.DataTexture(h, n, n, THREE.RedFormat, THREE.FloatType);
+    const top = index === 2 ? roofed(h, classes, ring, inner[inner.length - 1]) : h;
+    [this.off, this.shows] = slips(top, n, ring.cell);
+    this.spans = spans(top, n);
+    this.heightTex = new THREE.DataTexture(top, n, n, THREE.RedFormat, THREE.FloatType);
     this.heightTex.needsUpdate = true;
     this.classTex = new THREE.DataTexture(classes, ring.classes.n, ring.classes.n, THREE.RedFormat, THREE.UnsignedByteType);
     this.classTex.needsUpdate = true;
@@ -453,6 +455,12 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
       col.mulAssign(far.tint);
       up.assign(normalize(up.sub(far.grad)));
       open.mulAssign(far.open);
+    }
+    if (wild && g.index === 2) {
+      const y = yonder(p, up, cameraPosition, wild.sun, min(length(dx), length(dy)), same(float(2)).mul(step(0.72, n.y)), same(float(4)).mul(step(0.8, n.y)), col); // (nothing so large stands on a rock face)
+      col.assign(y.col);
+      up.assign(y.n);
+      open.mulAssign(y.open);
     }
     if (wild) {
       const foot = max(length(dx), length(dy)).mul(0.5).add(length(dx).min(length(dy)).mul(0.5));
