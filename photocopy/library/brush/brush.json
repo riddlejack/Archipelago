@@ -54,7 +54,7 @@
 "size":28138,"cover":[0.658,0.658,0.287],"bloom":{"share":0.4,"len":0.12,"spike":true},
 "for":["Curcuma *","Kaempferia *","Aspidistra *"]},
 "ericameria-nauseosa":{"name":"rubber rabbitbrush","latin":"Ericameria nauseosa","body":"rabbitbrush","look":{"len":[0.156,0.24],"gap":0.112,"aspect":0.42},
-"size":128392,"cover":[0.363,0.372,0.458],"bloom":{"share":0.62,"len":0.055,"dome":true},
+"size":73460,"cover":[0.355,0.331,0.439],"bloom":{"share":0.62,"len":0.055,"dome":true},
 "for":["Ericameria *","Chrysothamnus *","Artemisia filifolia","Gutierrezia *"]},
 "etlingera-elatior":{"name":"torch ginger","latin":"Etlingera elatior","body":"great","look":{"stems":9,"spread":0.16,"bare":0.18,"top":1,"leaves":13,"ranked":true,"len":0.24,"half":0.115,"stalk":0.03,"up":0.62,"droop":0.55,"stem":0.009,"lean":0.3},
 "size":39784,"cover":[0.658,0.658,0.49],"bloom":{"share":0.4,"len":0.13,"dome":true},
