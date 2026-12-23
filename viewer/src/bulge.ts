@@ -2,7 +2,7 @@
 // rock (grain.ts) is worked out here once for every corner, and moves it: outlines break up, and shoulders throw shadows on what is beside them.
 // Outward only, or the land behind would show. What a photograph or a scan has shown stays where it was measured.
 import * as THREE from 'three/webgpu';
-import { PATCH } from './grain';
+import { PATCH, PIECE } from './grain';
 import { noiseTexture } from './noise';
 
 /** The broadest step as numbers: its heights, 0 to 1, and how it is laid (see `sides` and `bays` in grain.ts, which this must follow). */
@@ -69,9 +69,13 @@ function stands(b: Broad): (x: number, y: number, z: number, nx: number, ny: num
       const t = (1 - smooth(0, 0.09, d2 - d1)) * 0.5;
       return t > 0 ? patch(i1, j1) * (1 - t) + patch(i2, j2) * t : patch(i1, j1);
     }
-    const q = v / 0.83 + wave(u / 9, v / 5.2) * 5, i = Math.floor(q), t = smooth(0.44, 0.56, q - i);
-    const bay = (k: number) => h(u * (fract(k * 0.5) >= 0.5 ? 1 : -1) + fract(k * 0.75488), v + fract(k * 0.56984));
-    return t <= 0 ? bay(i) : t >= 1 ? bay(i + 1) : bay(i) * (1 - t) + bay(i + 1) * t;
+    const q = v / 0.83 + wave(u / 9, v / 5.2) * 5, i = Math.floor(q), f = q - i, shift = billow(u / 9, v / 5.2) * 3, r = (k: number) => u / PIECE + shift + k * 0.381966;
+    const X = r(i), j = Math.floor(X), g = X - j, up = Math.min(f, 1 - f) * 0.83, along = Math.min(g, 1 - g) * PIECE;
+    const piece = (k: number, l: number) => { const [p, , c] = chaos(k, l); return h(u * (c >= 0.5 ? 1 : -1) + p, v + fract(k * 0.56984)); };
+    const t = (1 - smooth(0, 0.05, Math.min(up, along))) * 0.5;
+    if (t <= 0) return piece(i, j);
+    const k = i + (f >= 0.5 ? 1 : -1);
+    return piece(i, j) * (1 - t) + (up > along ? piece(i, j + (g >= 0.5 ? 1 : -1)) : piece(k, Math.floor(r(k)))) * t;
   };
   return (x, y, z, nx, ny, nz, level) => {
     const h = at[Math.min(level, at.length - 1)], r = rag((x + y * 0.6) / 7.3, (z - y * 0.8) / 7.3) - 0.5, top = smooth(0.66, 0.72, Math.abs(ny) + r * 0.25);

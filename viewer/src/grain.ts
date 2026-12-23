@@ -18,6 +18,8 @@ export const REACH = 26, WHOLE = 9;
 
 /** How wide a patch of a rock without beds is, in squares. */
 export const PATCH = 0.8;
+/** and how long a piece of a band is, of one with beds */
+export const PIECE = 0.9;
 /** Three numbers from 0 to 1 for a pair of whole ones, the same on every machine (bulge.ts does it too): a sine is not. */
 const chaos = (k: N): N => {
   const p = fract(vec3(k.x, k.y, k.x).mul(vec3(0.1031, 0.103, 0.0973))).toVar();
@@ -95,7 +97,7 @@ export class Grain {
   }
 
   /** No two bays of a wall are alike: each is laid from somewhere else in the square, and half of them the other way round (`zw` are then -1). A rock in
-   *  beds has ragged bands, each less than a square high, that lie as the beds do. Any other has patches with no order in them: bands would run along
+   *  beds has ragged bands, each less than a square high, that lie as the beds do, in pieces. Any other has patches with no order in them: bands would run along
    *  some slant of the square sooner or later, and show the same crack every few steps. Both places, and how far over to the second. */
   private bays(uv: N, metres: number): { a: N; b: N; t: N } {
     const wave = texture(noiseTexture(), uv.div(vec2(metres * (this.turns ? 5.2 : 9), metres * 5.2))).level(0);
@@ -108,9 +110,14 @@ export class Grain {
       const at = (k: N) => { const h = chaos(k.add(71.5)).toVar(); return vec4(h.xy, step(0.5, fract(h.z.mul(7))).mul(2).sub(1), step(0.5, h.z).mul(2).sub(1)); };
       return { a: at(near.yz).toVar(), b: at(next.yz).toVar(), t: float(1).sub(smoothstep(0, 0.09, next.x.sub(near.x))).mul(0.5).toVar() };
     }
-    const q = uv.y.div(metres * 0.83).add(wave.r.mul(5)).toVar(), i = floor(q), t = smoothstep(0.44, 0.56, fract(q)).toVar();
-    const at = (k: N) => { const h = fract(k.mul(vec2(0.75488, 0.56984))); return vec4(h.x, h.y, step(0.5, fract(k.mul(0.5))).mul(2).sub(1), 1); };
-    return { a: at(i).toVar(), b: at(i.add(1)).toVar(), t };
+    // a band is cut across as well, and its pieces shoved along it: the beds run on from one to the next
+    const q = uv.y.div(metres * 0.83).add(wave.r.mul(5)).toVar(), i = floor(q).toVar(), f = q.sub(i).toVar();
+    const r = (k: N) => uv.x.div(metres * PIECE).add(wave.g.mul(3)).add(k.mul(0.381966));
+    const x = r(i).toVar(), j = floor(x).toVar(), g = x.sub(j).toVar(), up = min(f, f.oneMinus()).mul(0.83).toVar(), over = min(g, g.oneMinus()).mul(PIECE).toVar();
+    const at = (k: N, l: N) => { const h = chaos(vec2(k, l)).toVar(); return vec4(h.x, fract(k.mul(0.56984)), step(0.5, h.z).mul(2).sub(1), 1); };
+    const k = i.add(step(0.5, f).mul(2).sub(1)).toVar(), beside = up.greaterThan(over).toVar();
+    const b = at(select(beside, i, k), select(beside, j.add(step(0.5, g).mul(2).sub(1)), floor(r(k)))).toVar();
+    return { a: at(i, j).toVar(), b, t: float(1).sub(smoothstep(0, 0.05, min(up, over))).mul(0.5).toVar() };
   }
 
   /** The rock at a point of the mesh. `dx`, `dy` are its steps to the next pixels, `known` the metres of the finest thing that was measured there (0 where
