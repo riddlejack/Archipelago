@@ -63,7 +63,7 @@ function figure(plain: boolean): THREE.BufferGeometry {
   tube(6, 0, [[1.50, 0.055, 0.06, 0.0, 1.10, -0.01, 2], [1.58, 0.066, 0.082, 0.012, 1.18, 0.002, 2], [1.66, 0.078, 0.097, 0.0, 1.26, -0.01, 2.5], [1.725, 0.066, 0.082, -0.01, 1.325, -0.02, 3], [1.755, 0.02, 0.025, -0.01, 1.355, -0.02, 3]]);
   }
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('sat', new THREE.Float32BufferAttribute(S, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(M, 3)); g.setAttribute('of', new THREE.Float32BufferAttribute(O, 1));
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('sat', new THREE.Float32BufferAttribute(S, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(M, 3)); g.setAttribute('what', new THREE.Float32BufferAttribute(O, 1));
   g.setIndex(I);
   return g;
 }
@@ -92,7 +92,7 @@ function flags(l: number[][], which: string[], clock: N): THREE.Mesh {
   const geo = new THREE.InstancedBufferGeometry(), pole = boxes([[0, 1.95, 0, 0.022, 1.9, 0.022]]), cloth = new THREE.PlaneGeometry(1, 1, 10, 4).translate(0.5, -0.5, 0), n = pole.getAttribute('position').count, P: number[] = [...(pole.getAttribute('position').array as Float32Array)], M: number[] = [...(pole.getAttribute('normal').array as Float32Array)], U: number[] = new Array(n * 2).fill(-1);
   P.push(...(cloth.getAttribute('position').array as Float32Array)); M.push(...(cloth.getAttribute('normal').array as Float32Array));
   for (let i = 0; i < cloth.getAttribute('position').count; i++) U.push(cloth.getAttribute('position').getX(i), -cloth.getAttribute('position').getY(i));
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(M, 3)); geo.setAttribute('of', new THREE.Float32BufferAttribute(U, 2));
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(M, 3)); geo.setAttribute('what', new THREE.Float32BufferAttribute(U, 2));
   geo.setIndex([...(pole.index!.array as Uint16Array), ...[...(cloth.index!.array as Uint16Array)].map((i) => i + n)]);
   const kinds = which.map((k) => { const c = k.slice(2).split(',').map((h) => new THREE.Color(`#${h}`)), three = c.length > 2 ? c : [c[0], c[0], c[c.length - 1]]; return { bands: c.length, up: k[0] === 'v' ? 1 : 0, c: three.flatMap((q) => [q.r, q.g, q.b]) }; });
   const F = new Float32Array(l.length * 4), G = new Float32Array(l.length * 12);
@@ -102,7 +102,7 @@ function flags(l: number[][], which: string[], clock: N): THREE.Mesh {
   const buf = new THREE.InstancedInterleavedBuffer(G, 12, 1);
   ['fa', 'fb', 'fc'].forEach((k, j) => geo.setAttribute(k, new THREE.InterleavedBufferAttribute(buf, 4, j * 4)));
   geo.instanceCount = l.length;
-  const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.8, metalness: 0, side: THREE.DoubleSide }), A = attribute('ta', 'vec4') as N, a = attribute('fa', 'vec4') as N, b = attribute('fb', 'vec4') as N, c = attribute('fc', 'vec4') as N, of = attribute('of', 'vec2') as N, on = step(-0.5, of.x);
+  const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.8, metalness: 0, side: THREE.DoubleSide }), A = attribute('ta', 'vec4') as N, a = attribute('fa', 'vec4') as N, b = attribute('fb', 'vec4') as N, c = attribute('fc', 'vec4') as N, of = attribute('what', 'vec2') as N, on = step(-0.5, of.x);
   const t = clock.mul(5.2).add(c.w.mul(40)), wave = (u: N): N => sin(u.mul(7).sub(t)).mul(u).mul(0.11), slope = cos(of.x.mul(7).sub(t)).mul(of.x).mul(0.5) as N;
   const lean = sin(clock.mul(1.1).add(c.w.mul(30))).mul(0.10), p = attribute('position', 'vec3') as N, q = mix(p, vec3(of.x.mul(1.25), float(2.88).sub(of.y.mul(0.82)).sub(of.x.mul(of.x).mul(0.22)), wave(of.x)), on) as N;
   const turn = (v: N): N => vec3(v.x.mul(cos(A.w)).add(v.z.mul(sin(A.w))), v.y, v.z.mul(cos(A.w)).sub(v.x.mul(sin(A.w))));
@@ -149,7 +149,7 @@ export class Throng {
     [this.far, this.last] = [FARS, LASTS].map((most, i): Part => {
       const base = figure(i > 0), geo = new THREE.InstancedBufferGeometry();
       geo.index = base.index;
-      for (const k of ['position', 'sat', 'normal', 'of']) geo.setAttribute(k, base.getAttribute(k));
+      for (const k of ['position', 'sat', 'normal', 'what']) geo.setAttribute(k, base.getAttribute(k));
       const at = ['ta', 'tb'].map((k) => { const q = new THREE.InstancedBufferAttribute(new Float32Array(most * 4), 4).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute; geo.setAttribute(k, q); return q; });
       geo.instanceCount = 0;
       const mesh = new THREE.Mesh(geo, mat);
@@ -163,7 +163,7 @@ export class Throng {
 
   /** Those far off: cloth, skin and hair from the same row that the near ones are painted from. */
   private paint(): THREE.Material {
-    const m = new THREE.MeshStandardNodeMaterial({ metalness: 0, roughness: 0.88 }), A = attribute('ta', 'vec4') as N, B = attribute('tb', 'vec4') as N, of = attribute('of', 'float') as N, turn = (v: N): N => vec3(v.x.mul(cos(A.w)).add(v.z.mul(sin(A.w))), v.y, v.z.mul(cos(A.w)).sub(v.x.mul(sin(A.w))));
+    const m = new THREE.MeshStandardNodeMaterial({ metalness: 0, roughness: 0.88 }), A = attribute('ta', 'vec4') as N, B = attribute('tb', 'vec4') as N, of = attribute('what', 'float') as N, turn = (v: N): N => vec3(v.x.mul(cos(A.w)).add(v.z.mul(sin(A.w))), v.y, v.z.mul(cos(A.w)).sub(v.x.mul(sin(A.w))));
     const p = mix(attribute('position', 'vec3'), attribute('sat', 'vec3'), B.y) as N;
     m.positionNode = turn(p.mul(B.z)).add(A.xyz);
     m.normalNode = transformNormalToView(normalize(varying(turn(attribute('normal', 'vec3').add(vec3(0, 0.25, 0)))))) as N;
