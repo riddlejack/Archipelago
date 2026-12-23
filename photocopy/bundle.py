@@ -226,6 +226,7 @@ def _things(w: World) -> list:
     out = []
     g = w.grids[0]
     broad = shapely.union_all([q.buffer(.3) for q, t in stairs.things(w) if t["wide"] > 8])  # wide steps before a church: a post mapped to a few metres does not stand on them
+    broad = shapely.union_all([broad, *things.bare(w)])
     told = [q for q in w.data.get("lamps") or [] if g.contains(q[0], q[1], 3)]
     out += [["lamp", round(x, 2), round(float(w.height(x, z)[0]), 2), round(z, 2), how] for x, z, how in told]
     for f in w.data["near"].get("infrastructure", []):
@@ -367,6 +368,8 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
         doc["stories"] = told
         w.note("stories", "mapped", "whoever looked after this place", f"{len(told)} of them; each says in its touch where it was read")
     doc["peaks"] = [dict(name=p["name"], x=round(p["x"], 1), y=round(p["y"], 1), z=round(p["z"], 1), elevation=p.get("elevation")) for p in w.data["peaks"]]
+    if bare := [q for q in things.bare(w) if w.grids[0].contains(q.centroid.x, q.centroid.y, 0)]:
+        doc["bare"] = [[round(float(v), 1) for v in np.asarray(q.simplify(.2).exterior.coords)[:-1].ravel()] for q in bare]
     if lit := [*(w.data.get("screens") or []), *things.screens(w)]:
         doc["screens"] = [[round(float(v), 2) for v in q] for q in lit]
     if w.data.get("fountains"):

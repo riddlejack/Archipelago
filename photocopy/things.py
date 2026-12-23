@@ -817,8 +817,8 @@ def _heights(shapes: list[tuple], g):
 def grounds(w) -> list[tuple]:
     """What each thing that stands instead of the map's own covers of the ground, its middle, and whether it is only part of what stood there."""
     said_ = [t for t in said(w) if t.get("instead")]
-    key = json.dumps(said_, sort_keys=True, default=str)
-    if (kept := w.data.get("things_grounds")) and kept[0] == key:
+    kept = getattr(w, "_grounds", None)  # it is asked of every house
+    if kept and len(kept[0]) == len(said_) and all(a is b for a, b in zip(kept[0], said_)):
         return kept[1]
     out = []
     for t in said_:
@@ -828,7 +828,7 @@ def grounds(w) -> list[tuple]:
         except (KeyError, TypeError, ValueError):
             continue  # `stand` says what is wrong with it
         out.append((shapely.MultiPoint(_foot(M)).convex_hull.buffer(.5), shapely.Point(x, z), t["instead"] == "part"))
-    w.data["things_grounds"] = key, out
+    w._grounds = said_, out
     return out
 
 
@@ -836,6 +836,11 @@ def covered(w, shape) -> bool:
     """Whether a thing stands in the place of this: a statue, a fountain or a pool of the map's."""
     at = shape.centroid  # (a map's point for a statue may lie a step before its foot)
     return any(hull.intersects(shape) and (hull.contains(at) or hull.intersection(shape).area > .5 * shape.area > 0) or hull.area < 400 and hull.distance(at) < 6 for hull, *_ in grounds(w))
+
+
+def bare(w) -> list:
+    """The ground of the smaller things that stand instead of the map's own, a fountain's pool among it: no lamp post is put up there."""
+    return [hull for hull, _, part in grounds(w) if not part and hull.geom_type == "Polygon" and hull.area < 5000]
 
 
 def cut(w, outline):

@@ -41,6 +41,13 @@ function walkLeft(g: Signal, phase: 0 | 1, width: number, time: number): number 
 export interface Spot { x: number; z: number; yaw: number }
 const facing = (dx: number, dz: number): number => Math.atan2(dx, dz);
 
+/** Is a spot within an outline, x z x z ...? */
+function inside(q: number[], x: number, z: number): boolean {
+  let on = false;
+  for (let i = 0, j = q.length - 2; i < q.length; j = i, i += 2) if (q[i + 1] > z !== q[j + 1] > z && x < ((q[j] - q[i]) * (z - q[i + 1])) / (q[j + 1] - q[i + 1]) + q[i]) on = !on;
+  return on;
+}
+
 export class Furniture {
   readonly group = new THREE.Group();
   /** how many of each came from the map and how many did not */
@@ -133,7 +140,7 @@ export class Furniture {
     return ok;
   }
   open(x: number, z: number, road: Road | null = null): boolean {
-    if (this.built.solid(x, z) || this.before(x, z)) return false;
+    if (this.built.solid(x, z) || this.before(x, z) || this.doc.bare?.some((q) => inside(q, x, z))) return false;
     if (road && !road.deck && this.ground.under?.(x, z)) return false; // what belongs to the street below would come up through the bridge
     if (this.up(x, z)) return true;
     if (this.ground.classAt(x, z) === BED) return false; // a street drawn past the water's edge
