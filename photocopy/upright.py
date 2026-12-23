@@ -190,15 +190,23 @@ def hung(w) -> np.ndarray | None:
                 keep.append(a)
                 dead[near.query_ball_point(at[a], .62 * h[a])] = True
         at, h = at[keep], h[keep]
-        like = T[(T[:, 5] == trees.SHRUB) & (T[:, 3] < 5)]
         row = np.zeros((len(at), T.shape[1]), np.float32)
         row[:, :3], row[:, 3], row[:, 4], row[:, 5] = at, h, h * rng.uniform(.65, .95, len(h)), trees.SHRUB
-        if len(like):
-            row[:, 6:9] = like[rng.integers(0, len(like), len(at)), 6:9]
-        else:
-            row[:, 6:9] = (.045, .07, .025)
+        row[:, 6:9] = _like(T, len(at), rng)
+        out.append(row)
+    for v in (w.data.get("verge") or {}).values():  # and the heath along the brink (verge.py)
+        x, z, h = v["bush"].T
+        row = np.zeros((len(x), T.shape[1]), np.float32)
+        row[:, :3], row[:, 3], row[:, 4], row[:, 5] = np.column_stack([x, w.grids[0].sample(w.ground[0], x, z) - .12 * h, z]), h, .75 * h, trees.SHRUB
+        row[:, 6:9] = _like(T, len(x), np.random.default_rng(12))
         out.append(row)
     return np.concatenate(out) if out else None
+
+
+def _like(T: np.ndarray, n: int, rng) -> np.ndarray:
+    """The colours of n more bushes, after those the place has."""
+    like = T[(T[:, 5] == trees.SHRUB) & (T[:, 3] < 5)]
+    return like[rng.integers(0, len(like), n), 6:9] if len(like) else np.tile((.045, .07, .025), (n, 1))
 
 
 def _ground(w, x, z) -> np.ndarray:

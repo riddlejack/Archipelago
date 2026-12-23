@@ -6,7 +6,7 @@ import {
 import type { Source, WorldDoc } from './load';
 import type { Relief } from './relief';
 import { noiseTexture } from './noise';
-import { loadStone, readStone, type StoneDoc } from './stone';
+import { loadStone, loadWalls, readStone, readWalls, type StoneDoc } from './stone';
 import { TILE, sampleLayer, type Layers } from './terrain';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -39,7 +39,9 @@ export class Cliffs {
     const S = d.stone;
     const [seen, ways] = S ? await Promise.all([loadStone(src, S), src.bin(S.way)]) : [null, null];
     const W = ways && new Int8Array(ways);
-    const n = d.tiles.reduce((s, t) => s + t.points, 0), mat = rock(layers, d, seen, new Uint8Array(beds), reliefs.find((q) => q.doc.ring === 1 && q.fine && q.doc.native < 4) ?? null);
+    const [own, whose] = S?.walls ? await Promise.all([loadWalls(src, S.walls), src.bin(S.walls.who)]) : [null, null];
+    const O = whose && new Uint8Array(whose);
+    const n = d.tiles.reduce((s, t) => s + t.points, 0), mat = rock(layers, d, seen, own, new Uint8Array(beds), reliefs.find((q) => q.doc.ring === 1 && q.fine && q.doc.native < 4) ?? null);
     let v = 0, q = 0;
     for (const t of d.tiles) {
       const k = t.points, xyz = new Float32Array(k * 3), nk = new Int8Array(k * 4), rgba = new Uint8Array(k * 4);
@@ -53,7 +55,9 @@ export class Cliffs {
       }
       for (let a = 0; a < 4; a++) for (let i = 0; i < k; i++) { rgba[i * 4 + a] = C[a * n + v + i]; nk[i * 4 + a] = M[a * n + v + i]; }
       const wk = W && new Int8Array(k * 4);
-      if (W && wk) for (let a = 0; a < 3; a++) for (let i = 0; i < k; i++) wk[i * 4 + a] = W[a * n + v + i];
+      if (W && wk) for (let a = 0; a < W.length / n; a++) for (let i = 0; i < k; i++) wk[i * 4 + a] = W[a * n + v + i];
+      const ok = O && new Uint8Array(k * 2);
+      if (O && ok) for (let a = 0; a < 2; a++) for (let i = 0; i < k; i++) ok[i * 2 + a] = O[a * n + v + i];
       const idx = new Uint32Array(t.quads * 6), r = [0, 0, 0, 0];
       let u = 0;
       for (let i = 0; i < t.quads; i++) {
@@ -69,6 +73,7 @@ export class Cliffs {
       g.setAttribute('nk', new THREE.BufferAttribute(nk, 4, true));
       g.setAttribute('paint', new THREE.BufferAttribute(rgba, 4, true));
       if (wk) g.setAttribute('way', new THREE.BufferAttribute(wk, 4, true));
+      if (ok) g.setAttribute('who', new THREE.BufferAttribute(new Float32Array(ok), 2));
       g.setIndex(new THREE.BufferAttribute(idx, 1));
       g.computeBoundingSphere();
       const m = new THREE.Mesh(g, mat);
@@ -80,7 +85,7 @@ export class Cliffs {
   }
 }
 
-function rock(L: Layers, d: CliffsDoc, seen: THREE.Texture[] | null, pile: Uint8Array, finer: Relief | null): THREE.MeshStandardNodeMaterial {
+function rock(L: Layers, d: CliffsDoc, seen: THREE.Texture[] | null, own: THREE.Texture[] | null, pile: Uint8Array, finer: Relief | null): THREE.MeshStandardNodeMaterial {
   const strata = new THREE.DataTexture(pile, pile.length / 4, 1, THREE.RGBAFormat);
   strata.wrapS = THREE.RepeatWrapping;
   strata.magFilter = THREE.LinearFilter;
@@ -89,6 +94,7 @@ function rock(L: Layers, d: CliffsDoc, seen: THREE.Texture[] | null, pile: Uint8
   const mat = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide });
   const paint = varying(attribute('paint', 'vec4')) as N, nk = varying(attribute('nk', 'vec4')) as N;
   const S = seen ? d.stone! : null, way = S ? varying(attribute('way', 'vec4')) as N : null;
+  const who = own ? (varying(attribute('who', 'vec2')) as N).setInterpolation('flat') : null;
   const pN = property('vec3', 'cN'), pR = property('float', 'cR'), pA = property('float', 'cA');
   mat.colorNode = Fn(() => {
     const p = positionWorld.toVar(), n = normalize(nk.xyz).toVar(), dist = length(p.sub(cameraPosition)).toVar();
@@ -106,7 +112,7 @@ function rock(L: Layers, d: CliffsDoc, seen: THREE.Texture[] | null, pile: Uint8
     const great = px >= 0.2; // seen from miles off: its stains are where they are
     const real = { on: float(0) as N, col: vec3(1) as N, tilt: vec3(0) as N, open: float(1) as N };
     if (S) {
-      const face = readStone(S, seen!, p, way.xy);
+      const face = own ? readWalls(S, seen!, own, p, way.xy, who, way.w) : readStone(S, seen!, p, way.xy);
       const broad = texture(noiseTexture(), vec2(dot(p.xz, vec2(0.71, 0.70)).div(310), p.y.div(150))).rg.sub(0.5).toVar(); // no two bays quite alike
       real.on = way.z.clamp(0, 1).toVar();
       real.col = face.col.mul(broad.x.mul(great ? 0.08 : 0.35).add(1)).mul(vec3(broad.y.mul(great ? 0.03 : 0.14).add(1), 1, broad.y.mul(great ? -0.03 : -0.14).add(1))).toVar();

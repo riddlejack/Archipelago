@@ -381,14 +381,31 @@ def add_cliffs(g: Glb, b: Bundle, root: int):
     plain, faces = np.ones(len(T), bool), []
     if S := d.get("stone"):
         # the photographed stone: a wall is read along the one of eight directions that runs nearest to it (strata.py)
-        way = b.bin(S["way"], np.int8).reshape(3, n).T.astype(np.float32) / 127
+        way = b.bin(S["way"], np.int8).reshape(-1, n)[:4].T.astype(np.float32) / 127
         k = np.rint((np.arctan2(way[:, 1], way[:, 0]) + math.pi / 2) % math.pi / (math.pi / 8)).astype(int) % 8
         plain = way[T, 2].mean(1) < .5
         pic = (np.asarray(b.image(S["colour"]).convert("RGB"), np.float32) / 255) ** 2.2 / np.array(S["mean"], np.float32)
         most = float(np.percentile(pic, 99.5))
         tex = None if plain.all() else g.texture(Image.fromarray((np.clip(pic / most, 0, 1) ** (1 / 2.2) * 255 + .5).astype(np.uint8)), "Photographed stone", turned=True)
+        bare = lambda name, most, turned: g.texture(Image.fromarray((np.clip((np.asarray(b.image(name).convert("RGB"), np.float32) / 255) ** 2.2 / np.array(S["mean"], np.float32) / most, 0, 1) ** (1 / 2.2) * 255 + .5).astype(np.uint8)), "Photographed walls", turned=turned)
+        hung = np.zeros(len(T), bool)
+        if W := S.get("walls"):  # and those that were photographed hang over it, each with its own part of one picture
+            who = b.bin(W["who"], np.uint8).reshape(2, n).T
+            own = np.where(way[:, 3] > .5, who[:, 1], who[:, 0])
+            own = own[T[:, 0]]
+            hung = (own != 255) & ~plain
+            m = g.material("Photographed walls", bare(W["colour"], most, False), rough=0.95, both=True) if hung.any() else None
+            for q, e in enumerate(W["each"]):
+                t = T[hung & (own == q)]
+                if not len(t):
+                    continue
+                use, i = np.unique(t, return_inverse=True)
+                along = (P[use, 0] * e["run"][0] + P[use, 2] * e["run"][1] - e["start"]) / e["px"]
+                down = np.abs(S["top"] - P[use, 1]) / e["px"]
+                uv = np.column_stack([(np.clip(along, .5, e["size"][0] - .5) + e["at"][0]) / W["size"][0], (np.clip(down, .5, e["size"][1] - .5) + e["at"][1]) / W["size"][1]]).astype(np.float32)
+                faces.append(g.primitive(i.reshape(-1, 3).astype(np.uint32), m, POSITION=P[use], NORMAL=N[use], TEXCOORD_0=uv, COLOR_0=np.clip(c[use] * most, 0, 1)))
         for q in range(8):
-            t = T[(k[T[:, 0]] == q) & ~plain]
+            t = T[(k[T[:, 0]] == q) & ~plain & ~hung]
             if not len(t):
                 continue
             use, i = np.unique(t, return_inverse=True)

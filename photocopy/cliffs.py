@@ -14,7 +14,7 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 from scipy import ndimage
 
-from . import relief, strata, surface, upright
+from . import panels, relief, strata, surface, upright
 from .raster import Grid, fill
 
 STEEP = (.85, 1.35)  # a slope is a face from here (40 degrees) and wholly one from here (53)
@@ -454,11 +454,11 @@ class Rock:
         i = np.minimum(np.searchsorted(self.top, s), len(self.top) - 1)
         return i, self.top[i] - s
 
-    def relief(self, v: float) -> np.ndarray:
-        """The photographed stone's own relief, as finely as voxels of v metres can hold it."""
-        k = round(math.log2(max(v, .1)) * 2)
+    def relief(self, v: float, q: dict) -> np.ndarray:
+        """The own relief of the photographed stone, or of one wall `q` of it, as finely as voxels of v metres can hold it."""
+        k = round(math.log2(max(v, .1)) * 2), id(q)
         if k not in self._relief:
-            self._relief[k] = ndimage.gaussian_filter(self.stone["out"], .5 * 2 ** (k / 2) / self.stone["px"], mode=("nearest", "wrap"))
+            self._relief[k] = ndimage.gaussian_filter(q["out"], .5 * 2 ** (k[0] / 2) / q["px"], mode=("nearest", "wrap" if q is self.stone else "nearest"))
         return self._relief[k]
 
     def strip(self) -> np.ndarray:
@@ -486,7 +486,7 @@ class Rock:
         X, Z = x * c - z * s, x * s + z * c
         real = 0
         if self.stone is not None and facing is not None:
-            real = strata.sample(self.stone, self.relief(v), x, y, z, *facing)
+            real = strata.sample(self.stone, lambda q: self.relief(v, q), x, y, z, *facing)
             big = self.n[0](X / 23, y / 70, Z / 23) * .6 + self.n[1](X / 11, y / 34, Z / 11) * .4
             if self.stone["px"] < strata.FAR:
                 return np.broadcast_to(size, x.shape) * .5 * (1 - sure) * big + real, np.clip(-1.6 * real, 0, 1), np.zeros(len(x), int)
@@ -1055,7 +1055,7 @@ def pack(w, out) -> dict | None:
     if not tiles:
         return None
     rock = w.data["rock"]
-    meta, pos, nor, quad, way = [], [], [], [], []
+    meta, pos, nor, quad, way, who = [], [], [], [], [], []
     for at, N, C, A, Q in tiles:
         lo, hi = at.min(0), at.max(0)
         step = float(max((hi - lo).max(), .01)) / 65535
@@ -1068,10 +1068,16 @@ def pack(w, out) -> dict | None:
         nor.append(np.rint(np.column_stack([N[o], np.clip(rock.sway(*at[o].T) / 1.1, -1, 1)]) * 127).astype(np.int8))
         if rock.stone is not None:
             nx, nz = facing(w, at[o, 0], at[o, 2])
-            way.append(np.rint(np.column_stack([nx, nz, A[o, 1]]) * 127).astype(np.int8))
+            one, two, much = panels.who(rock.stone.get("panels"), at[o, 0], at[o, 2], nx, nz)
+            way.append(np.rint(np.column_stack([nx, nz, A[o, 1], much]) * 127).astype(np.int8))
+            who.append(np.column_stack([one, two]))
         quad.append(np.diff(rank[Q].ravel(), prepend=0).astype(np.int32))
     P, I = np.vstack(pos), np.concatenate(quad)
     split = lambda a: np.concatenate([(a >> 8).astype(np.uint8).T.ravel(), (a & 255).astype(np.uint8).T.ravel()])
     _cache.clear()
     stone = strata.pack(w, out) if rock.stone is not None else None
-    return dict(bedded=round(rock.bedded, 2), beds=out.bin("c_bed", rock.strip()), pile=PILE, dip=[round(q, 4) for q in rock.dip], tiles=meta, position=out.bin("c_pos", split(P)), normal=out.bin("c_nor", np.vstack(nor).T), colour=paint(w, out), quads=out.bin("c_quad", I), **(dict(stone=stone | dict(way=out.bin("c_way", np.vstack(way).T))) if stone else {}))
+    if stone:
+        stone["way"] = out.bin("c_way", np.vstack(way).T)
+        if "walls" in stone:
+            stone["walls"]["who"] = out.bin("c_who", np.vstack(who).T)
+    return dict(bedded=round(rock.bedded, 2), beds=out.bin("c_bed", rock.strip()), pile=PILE, dip=[round(q, 4) for q in rock.dip], tiles=meta, position=out.bin("c_pos", split(P)), normal=out.bin("c_nor", np.vstack(nor).T), colour=paint(w, out), quads=out.bin("c_quad", I), **(dict(stone=stone) if stone else {}))

@@ -1,6 +1,6 @@
 // The rock of a place as photographs show it (photocopy/strata.py): a picture whose rows keep their height, laid along every wall.
 import * as THREE from 'three/webgpu';
-import { atan, cos, dFdx, dFdy, dot, float, floor, fract, int, mix, mod, sin, texture, uniformArray, vec2, vec3 } from './nodes';
+import { If, atan, cos, dFdx, dFdy, dot, float, floor, fract, int, min, mix, mod, oneMinus, sin, texture, uniformArray, vec2, vec3 } from './nodes';
 import type { Source } from './load';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -16,6 +16,16 @@ export interface StoneDoc {
   px?: number;
   /** how far along each direction starts, and the colour of it all */
   slide: number[]; mean: [number, number, number];
+  /** walls that were photographed, each in a picture of its own (photocopy/panels.py), all in one; `who` says which two show each point */
+  walls?: WallsDoc;
+}
+
+export interface WallsDoc {
+  colour: string; relief: string; who: string;
+  /** pixels of it all */
+  size: [number, number];
+  /** which way a wall runs (x, z), how far along that it starts, metres to a pixel, and where in the picture it lies */
+  each: { run: [number, number]; start: number; px: number; at: [number, number]; size: [number, number] }[];
 }
 
 const loaded = new WeakMap<StoneDoc, Promise<THREE.Texture[]>>();
@@ -31,6 +41,42 @@ export function loadStone(src: Source, S: StoneDoc): Promise<THREE.Texture[]> {
     loaded.set(S, q);
   }
   return q;
+}
+
+/** The walls that have a picture of their own. */
+export async function loadWalls(src: Source, D: WallsDoc): Promise<THREE.Texture[]> {
+  const two = await Promise.all([src.texture(D.colour, true), src.texture(D.relief, false)]);
+  for (const t of two) { t.anisotropy = 16; t.needsUpdate = true; }
+  return two;
+}
+
+/** What `readStone` gives, for walls that were photographed: `who` is the two pictures that show a point (255: the stone of the place), `much` how much of the second. */
+export function readWalls(S: StoneDoc, seen: THREE.Texture[], own: THREE.Texture[], p: N, way: N, who: N, much: N): { col: N; tilt: N; open: N } {
+  const D = S.walls!, [w, h] = D.size;
+  const run = uniformArray(D.each.map((q) => new THREE.Vector4(q.run[0], q.run[1], q.start, q.px)), 'vec4') as N;
+  const box = uniformArray(D.each.map((q) => new THREE.Vector4(q.at[0], q.at[1], q.size[0], q.size[1])), 'vec4') as N;
+  const col = vec3(0).toVar(), tilt = vec3(0).toVar(), open = float(0).toVar();
+  const gx = dFdx(p).toVar(), gy = dFdy(p).toVar(), up = float(S.top).sub(p.y).toVar();
+  const add = (id: N, share: N) => {
+    const i = int(id), q = run.element(i).toVar(), b = box.element(i).toVar();
+    const x = dot(p.xz, q.xy).sub(q.z).div(q.w).clamp(0.5, b.z.sub(0.5));
+    const r = mod(up.abs().div(q.w), b.w.mul(2)).toVar(), y = min(r, b.w.mul(2).sub(r)).clamp(0.5, b.w.sub(0.5));
+    const at = vec2(b.x.add(x).div(w), b.y.add(y).div(h)).toVar();
+    const by = [gx, gy].map((g) => vec2(dot(g.xz, q.xy).div(q.w.mul(w)), g.y.negate().div(q.w.mul(h))).toVar());
+    const c = texture(own[0], at).grad(by[0], by[1]).rgb, k = texture(own[1], at).grad(by[0], by[1]).rgb.toVar();
+    col.addAssign(c.mul(share));
+    tilt.addAssign(vec3(q.x, 0, q.y).mul(k.x.sub(0.502)).add(vec3(0, k.y.sub(0.502), 0)).mul(share.mul(2)));
+    open.addAssign(k.z.mul(share));
+  };
+  const place = who.y.greaterThan(254).toVar(), one = who.x.lessThan(254).toVar(), t = much.clamp(0, 1).toVar();
+  If(place, () => {
+    const q = readStone(S, seen, p, way), share = one.select(t, float(1)).toVar();
+    col.addAssign(q.col.mul(vec3(...S.mean)).mul(share));
+    tilt.addAssign(q.tilt.mul(share));
+    open.addAssign(q.open.mul(share));
+  }).Else(() => { add(who.y, t); });
+  If(one, () => { add(who.x, oneMinus(t)); });
+  return { col: col.div(vec3(...S.mean)).toVar(), tilt, open };
 }
 
 /** The photographed face at a point `p` of a wall that looks towards `way` (x, z), read along whichever two of eight directions run nearest to
