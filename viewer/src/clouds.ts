@@ -315,9 +315,9 @@ export class Clouds {
   over(d: N, own: N, lacks: N, bare: (c: N) => N): N {
     const h = this.tall.mul(0.28), at = this.onto(d.xz.mul(reach(max(d.y, 0), this.floor.add(h))).add(this.now).sub(this.home), h).toVar();
     const uv = this.past(at.xy).toVar(), rim = max(abs(at.x), abs(at.y));
-    const near = mix(own, own.add(lacks.sample(uv).rgb), smoothstep(1.9, 1, rim).mul(at.z).mul(this.painted).mul(oneMinus(this.aged)));
+    const near = mix(own, own.add(lacks.sample(uv).rgb), smoothstep(1.9, 1, rim).mul(at.z).mul(this.painted).mul(oneMinus(this.aged)).mul(oneMinus(this.fair)));
     // of a fair day's sky only the clouds are taken: its blue is a smooth thing that needs no picture, and in the picture there are specks and seams on it
-    const s = this.photo.sample(uv).level(0).toVar(), what = mix(float(1), smoothstep(0.1, 0.35, s.r), this.fair);
+    const s = this.photo.sample(uv).level(0).toVar(), what = mix(float(1), smoothstep(0.15, 0.45, s.r), this.fair);
     return mix(near, bare(this.paint.sample(uv).level(0).rgb), smoothstep(0.1, 0.7, s.g).mul(what).mul(smoothstep(this.wide.mul(0.45).add(1), this.wide.mul(0.6).add(0.6), rim)).mul(at.z).mul(this.painted).mul(oneMinus(this.aged)));
   }
 
