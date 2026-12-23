@@ -102,7 +102,7 @@ export class Fountains {
     const sky = this.sky, all = sky.around(float(0.35)).toVar(), grey = vec3(dot(all, vec3(0.2126, 0.7152, 0.0722)));
     const sun = sky.shade ? sky.shade.at(P) : float(1), on = dot(normalize(P.sub(cameraPosition)), sky.sunDir).toVar();
     const through = float(0.62).add(pow(clamp(on, 0, 1), 6).mul(1.9)).add(oneMinus(on.abs()).mul(0.12));
-    return sky.key.mul(sun).mul(through).mul(smoothstep(-0.02, 0.06, sky.sunDir.y)).div(Math.PI).add(mix(all, grey, 0.6).mul(1.15)).add(lampLight(P, float(0.6)).mul(0.6)).mul(0.92);
+    return sky.key.mul(sun).mul(through).mul(smoothstep(-0.02, 0.06, sky.sunDir.y)).div(Math.PI).add(mix(all, grey, 0.85).mul(1.25)).add(lampLight(P, float(0.6)).mul(0.6)).mul(0.92);
   }
 
   private drops(): THREE.Material {
@@ -112,7 +112,7 @@ export class Fountains {
       const from = attribute('source', 'vec4') as N, go = attribute('go', 'vec4') as N, how = attribute('how', 'vec3') as N, life = from.w;
       const turn = this.time.div(life).add(how.x).toVar(), t = fract(turn).mul(life).toVar(), seed = fract(how.y.add(turn.floor().mul(0.381))).toVar();
       // no two clumps leave quite alike, nor does the pump push evenly
-      const a = seed.mul(6.2832 * 7), off = vec3(cos(a), 0, sin(a)).mul(fract(seed.mul(17.3)).mul(go.w.mul(1.6).add(0.06))), push = float(1).sub(fract(seed.mul(41.7)).mul(0.09)).add(sin(this.time.mul(2.3).add(how.z)).mul(0.012));
+      const a = seed.mul(6.2832 * 7), off = vec3(cos(a), 0, sin(a)).mul(fract(seed.mul(17.3)).mul(go.w.mul(1.6).add(0.06))), push = float(1).sub(fract(seed.mul(41.7)).pow(2).mul(0.24)).add(sin(this.time.mul(2.3).add(how.z)).mul(0.012));
       const v0 = go.xyz.mul(push).add(off).toVar(), v = v0.sub(vec3(0, G, 0).mul(t)).toVar(), blow = vec3(this.sky.wind.x, 0, this.sky.wind.y).mul(t.mul(t)).mul(0.022);
       const p = from.xyz.add(v0.mul(t)).sub(vec3(0, G / 2, 0).mul(t).mul(t)).add(blow).toVar();
       const old = t.div(life).toVar(), wide = go.w.mul(t.mul(2.6).add(1)).mul(fract(seed.mul(23.1)).mul(0.7).add(0.75)).toVar(), long = wide.mul(1.3).add(length(v).mul(0.035)).toVar();
@@ -148,9 +148,9 @@ export class Fountains {
       // it finds the same low places in the rim always, and leaves the rest dry; and it comes in beads
       const sway = n(u.mul(0.31), when.mul(0.12)).sub(0.5).mul(t).mul(0.35), string = n(u.add(sway).mul(0.95), float(0.33).add(when.mul(0.015))).mul(0.6).add(n(u.add(sway).mul(3.3), float(0.71)).mul(0.4)).toVar();
       const beads = n(u.mul(1.7), when.mul(1.35)).mul(0.6).add(n(u.mul(5.1), when.mul(3.1)).mul(0.4)).toVar(), apart = smoothstep(0.05, 0.5, t).toVar();
-      const body = smoothstep(0.47, 0.60, string.add(beads.sub(0.5).mul(mix(float(0.15), float(0.8), apart)))).toVar(), alpha = body.mul(mix(float(0.55), float(0.72), apart)).mul(smoothstep(1, 0.9, F.z)).toVar();
+      const body = smoothstep(0.43, 0.68, string.add(beads.sub(0.5).mul(mix(float(0.15), float(0.8), apart)))).toVar(), alpha = body.mul(mix(float(0.42), float(0.66), apart)).mul(smoothstep(1, 0.9, F.z)).toVar();
       If(alpha.lessThan(0.01), () => { Discard(); });
-      return vec4(this.white(P).mul(beads.sub(0.3).mul(1.6).clamp(0.45, 1.05)), alpha);
+      return vec4(this.white(P).mul(beads.sub(0.3).mul(1.6).clamp(0.7, 1.05)), alpha);
     })();
     return m;
   }
