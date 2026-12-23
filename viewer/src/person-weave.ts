@@ -128,13 +128,14 @@ export function paintTop(K: Paint): void {
     const shirt = inner.mul(mix(float(0.70), float(1), smoothstep(0.0, 0.03, half.sub(ax)))).toVar();
     shirt.mulAssign(oneMinus(line(q.x, 0.0012).mul(select(cutIs(Cut.SUIT), 0.18, 0))));
     // the shirt's collar under the jacket's, the knot between its points
-    const wing = y.sub(1.480).add(ax.mul(0.95)), flap = smoothstep(-0.012, 0.0, wing.negate()).mul(step(ax, 0.050)).mul(step(1.415, y));
-    shirt.mulAssign(oneMinus(line(wing, 0.0012).mul(step(ax, 0.050)).mul(0.22)).mul(oneMinus(smoothstep(0.010, 0.0, wing.negate()).mul(step(wing, 0)).mul(flap).mul(0.12))));
+    const wing = y.sub(1.480).add(ax.mul(0.95)), flap = smoothstep(-0.012, 0.0, wing.negate()).mul(step(ax, 0.050)).mul(step(1.415, y)), points = tie.select(1, 0);
+    shirt.mulAssign(oneMinus(line(wing, 0.0012).mul(step(ax, 0.050)).mul(points).mul(0.22)).mul(oneMinus(smoothstep(0.010, 0.0, wing.negate()).mul(step(wing, 0)).mul(flap).mul(points).mul(0.12))));
     const knot = step(1.430, y).mul(step(y, 1.474)), width = select(knot.greaterThan(0.5), mix(float(0.0115), float(0.019), smoothstep(1.430, 1.466, y)), mix(float(0.034), float(0.0125), smoothstep(1.16, 1.43, y))), t = edge(ax.sub(width)).mul(step(y, 1.474)).mul(edge(wing.sub(0.006)));
     shirt.assign(mix(shirt, B.mul(oneMinus(line(y.sub(1.430), 0.0025).mul(0.5))).mul(mix(float(0.75), float(1), step(0.5, fract(q.x.add(y).mul(60))).mul(fine).add(oneMinus(fine).mul(0.5)))), t.mul(tie.select(1, 0))));
     // below the shirt, a belt and the trousers' waist
     c.assign(mix(unpack(lD.x), shirt, smoothstep(0.985, 0.99, y)));
     bared.assign(edge(float(1.452).add(ax.div(0.075).pow(2).mul(0.05)).sub(y)).mul(tie.select(0, 1)).mul(cutIs(Cut.SUIT).select(0.0, 1)));
+    If(uv.x.greaterThan(19), () => { c.assign(A.mul(0.45)); bared.assign(0); });
   }).ElseIf(cutIs(Cut.SUIT), () => {
     // lapels turned back either side, a button below, pockets
     const d = ax.sub(half), lapel = edge(d.sub(0.034).add(smoothstep(1.41, 1.37, y).mul(smoothstep(1.24, 1.30, y).oneMinus()).mul(0.02))).mul(front).mul(step(1.18, y)).mul(step(y, 1.455)), notch = line(y.sub(1.405).add(d.mul(0.5)), 0.0014).mul(lapel);
@@ -147,7 +148,12 @@ export function paintTop(K: Paint): void {
     c.assign(mix(c, inner, smoothstep(0.540, 0.542, uv.y).mul(sleeve.select(1, 0)).mul(tie.select(1, 0))));
   }).ElseIf(cutIs(Cut.COAT).or(cutIs(Cut.ZIP)), () => {
     const gap = lX.w.greaterThan(9.5), coat = cutIs(Cut.COAT), seamX = coat.select(half.add(0.03), float(0.0)), quilt = lH.y.equal(3);
-    c.mulAssign(oneMinus(line(ax.sub(half).sub(0.034), 0.0018).mul(step(1.18, y)).mul(step(y, 1.45)).mul(front).mul(body.and(coat).select(0.45, 0))));
+    c.mulAssign(oneMinus(line(ax.sub(half).sub(0.034), 0.0018).mul(step(1.18, y)).mul(step(y, 1.45)).mul(front).mul(body.and(coat).and(gap.not()).select(0.45, 0))));
+    // worn open, its lapels follow the edge, with a notch and a soft shadow; a zip's teeth run down one that has them
+    const lip = ax.sub(mix(float(0.044), float(0.066), smoothstep(1.24, 1.44, y))).toVar(), wide = smoothstep(1.16, 1.36, y).mul(0.050).sub(smoothstep(1.385, 1.375, y).mul(smoothstep(1.30, 1.375, y)).mul(0.012)).toVar(), on = body.and(gap).select(front, 0).toVar(), turned = on.mul(coat.select(1, 0)).mul(step(1.18, y)).mul(step(y, 1.47)).toVar(), beyond = lip.sub(wide).toVar();
+    c.mulAssign(oneMinus(smoothstep(0.018, 0.0, beyond).mul(step(0, beyond)).mul(turned).mul(0.34)).mul(edge(beyond).mul(turned).mul(0.08).add(1)).mul(oneMinus(line(y.sub(1.382).add(lip.mul(0.35)), 0.0014).mul(edge(beyond)).mul(turned).mul(0.5))));
+    slope.x.subAssign(smoothstep(0.006, 0.0, abs(beyond.add(0.003))).mul(turned).mul(q.x.sign()).mul(0.5));
+    c.assign(mix(c, vec3(0.30, 0.29, 0.28), edge(lip.sub(0.006)).mul(on).mul(coat.select(0, 0.55))));
     // buttons on a coat, a zip on anything else; slanted pockets on both
     const side = coat.select(q.x.sub(0.045), q.x), b = length(vec2(ax.sub(0.030), fract(y.sub(0.02).div(0.135)).sub(0.5).mul(0.135))).sub(0.0105), shut = body.and(gap.not()).select(front, 0);
     c.mulAssign(oneMinus(line(side, 0.0022).mul(step(y, coat.select(float(1.2), float(1.6)))).mul(shut).mul(0.55)).mul(oneMinus(edge(b).mul(step(y, 1.22)).mul(shut).mul(coat.select(0.55, 0)))));

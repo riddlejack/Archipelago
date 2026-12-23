@@ -99,11 +99,12 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
     If(isV(Part.HAIR).and(l0.w.greaterThan(0.5)), () => { p.assign(p.sub(vec3(0, 1.63, -0.012)).mul(mix(float(1), float(0.82), smoothstep(1.585, 1.63, p.y))).add(vec3(0, 1.63, -0.012))); });
     // whatever is worn below keeps inside what hangs over it, and trousers go into boots
     If(isV(Part.PANTS).or(isV(Part.SKIRT)).or(isV(Part.LEG)), () => {
-      p.subAssign(vec3(n.x.mul(step(0.002, abs(p.x))), n.yz).mul(smoothstep(lH.x.add(0.004), lH.x.add(0.03), y0).mul(step(lH.x, 0.8).mul(0.012).add(0.012))));
+      const open = step(9.5, look(T, 11, row).w).toVar();
+      p.subAssign(vec3(n.x.mul(step(0.002, abs(p.x))), n.yz).mul(smoothstep(lH.x.sub(0.035), lH.x.sub(0.004), y0).mul(step(lH.x, 0.8).mul(0.012).add(0.012)).mul(mix(float(1), float(0.3), open))));
       const axis = vec2(p.x.sign().mul(HIP_X), -0.004).toVar();
       If(isV(Part.SKIRT), () => { p.xz.mulAssign(oneMinus(smoothstep(lH.x.sub(0.01), lH.x.add(0.05), y0).mul(0.07))); });
       If(isV(Part.LEG), () => { const end = fract(look(T, 11, row).z).mul(2); p.xz.assign(mix(p.xz, axis, smoothstep(end.min(lH.x), end.min(lH.x).add(0.07), y0).mul(0.34))); });
-      If(isV(Part.PANTS).and(lH.x.lessThan(0.8)), () => { p.xz.assign(mix(p.xz, axis, smoothstep(lH.x.sub(0.13), lH.x.add(0.05), y0).mul(0.34))); });
+      If(isV(Part.PANTS).and(lH.x.lessThan(0.8)).and(open.lessThan(0.5)), () => { p.xz.assign(mix(p.xz, axis, smoothstep(lH.x.sub(0.13), lH.x.add(0.05), y0).mul(0.34))); });
       If(isV(Part.PANTS).and(l16.x.greaterThan(0.1)), () => { p.xz.assign(mix(p.xz, axis, smoothstep(l16.x.add(0.03), l16.x.sub(0.03), p.y).mul(0.5))); });
     });
     // a bare waist goes into whatever begins there
@@ -299,7 +300,7 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
   })();
   // under an open jacket there is a shirt as far as the belt, and nothing behind the gap of a waistcoat; hair ends in strands, not in an edge
   mat.maskNode = Fn(() => {
-    const gone = vU.x.greaterThan(0.9).and(part.equal(Part.DRAPE).or(part.equal(Part.VEIL)).or(part.equal(Part.TOP).and(q.y.lessThan(0.945)))).toVar();
+    const gone = vU.x.greaterThan(0.9).and(part.equal(Part.DRAPE).or(part.equal(Part.VEIL)).or(part.equal(Part.TOP).and(vU.x.lessThan(19.4)).and(q.y.lessThan(0.945).or(vU.x.greaterThan(10.6))))).toVar();
     const kind = l(7).y, slit = part.equal(Part.TOP).and(kind.greaterThan(3.5)).and(abs(q.x).greaterThan(0.08)).and(abs(q.z.add(0.004)).lessThan(select(kind.greaterThan(4.5), smoothstep(1.03, 0.25, q.y).mul(0.055), smoothstep(0.80, 0.50, q.y).mul(0.022))));
     gone.assign(gone.or(slit));
     return near ? gone.not().and(part.notEqual(Part.HAIR).or(texture(noiseTexture(), vec2(vU.x.mul(27), vU.y.mul(1.6))).b.mul(1.5).sub(0.25).greaterThan(vU.z.mul(1.1).sub(0.25)))) : gone.not();

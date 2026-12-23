@@ -285,6 +285,9 @@ export const TEX_W = 2048;
 export const TEXELS = 4;
 
 /** All shapes that are in use, in one texture: made at the start for what `wanted` lists, and later one by one. */
+/** Parts that a heavy body does not change, and those it only holds a little further out. */
+const SAME = new globalThis.Set<number>([Part.HEAD, Part.EAR, Part.HAIR, Part.HAT, Part.SHOE]), HELD = new globalThis.Set<number>([Part.HAND, Part.PHONE]);
+
 export class Shapes {
   readonly texture: THREE.DataTexture;
   /** near, middle, far. Attribute `at`: first texel of the point, texels from one shape to the next, which set, which part. */
@@ -297,9 +300,13 @@ export class Shapes {
   private readonly slots: Map<number, number>[] = Array.from({ length: SETS }, () => new Map());
   private readonly flips: (boolean | undefined)[] = [];
 
-  /** `wanted` holds, by set, the numbers of the names in NAMES, those needed most first: they are made as long as `ms` lasts, and the rest have
-   *  room kept for them until somebody needs them. A set it leaves out is made whole. */
-  constructor(wanted: Partial<Record<Set, Iterable<number>>> = {}, ms = 150) {
+  /** Shapes that are likely to be needed and are not made yet; and whether one has been made that the texture on the card has not got. */
+  private readonly queue: [Set, number][] = [];
+  private stale = false;
+
+  /** `wanted` holds, by set, the numbers of the names in NAMES, those needed most first: they are made as long as `ms` lasts, and the rest
+   *  a few at a time by `more`, or when somebody needs them. A set it leaves out is made whole. */
+  constructor(wanted: Partial<Record<Set, Iterable<number>>> = {}, ms = 70) {
     this.first = grids.map((g) => { const v = this.count[g.set]; this.count[g.set] += (g.cols + 1) * (g.rows + 1); return v; });
     const lists: number[][] = [];
     let total = 0;
@@ -314,22 +321,37 @@ export class Shapes {
     this.texture = new THREE.DataTexture(this.data, TEX_W, this.data.length / TEX_W / 4, THREE.RGBAFormat, THREE.FloatType);
     const t0 = performance.now();
     lists.forEach((l, s) => { if (!wanted[s as Set]) l.forEach((m) => this.slot(s, m)); });
-    for (let i = 0, on = true; on; i++) { on = false; lists.forEach((l, s) => { if (wanted[s as Set] && i < l.length && (i < 1 || performance.now() - t0 < ms)) { this.slot(s, l[i]); on = true; } }); }
+    for (let i = 0, on = true; on; i++) { on = false; lists.forEach((l, s) => { if (wanted[s as Set] && i < l.length) { on = true; if (i < 1 || performance.now() - t0 < ms) this.slot(s, l[i]); else this.queue.push([s, l[i]]); } }); }
     grids.forEach((_, gi) => { for (let m = 0; this.flips[gi] === undefined && m < NAMES[grids[gi].set].length; m++) this.make(gi, m, -1); });
     this.texture.needsUpdate = true;
     this.levels = [0, 1, 2].map((l) => this.level(l));
+    this.stale = false;
     doneHanging();
+  }
+
+  /** Makes what is still likely to be needed, for about `ms`. The texture goes to the card once, at the end. */
+  more(ms = 3): void {
+    if (!this.queue.length) return;
+    for (const t0 = performance.now(); this.queue.length && performance.now() - t0 < ms; ) { const [s, m] = this.queue.shift()!; if (!this.slots[s].has(m) && this.slots[s].size < this.room[s]) this.put(s, m); }
+    if (!this.queue.length) { if (this.stale) this.texture.needsUpdate = true; this.stale = false; doneHanging(); }
   }
 
   /** Where in the texture a shape is, made now if it has not been. When there is no room left the nearest thing that is there does. */
   slot(set: Set, model: number): number {
     const l = this.slots[set], at = l.get(model);
-    if (at !== undefined) return at;
+    if (at !== undefined) { if (this.stale) { this.texture.needsUpdate = true; this.stale = false; } return at; }
     if (l.size >= this.room[set]) { let best = 0, d = 1e9; for (const [m, k] of l) if (abs(m - model) < d) { d = abs(m - model); best = k; } return best; }
-    const k = l.size;
+    const k = this.put(set, model);
+    this.texture.needsUpdate = true;
+    this.stale = false;
+    return k;
+  }
+
+  private put(set: Set, model: number): number {
+    const l = this.slots[set], k = l.size;
     l.set(model, k);
     grids.forEach((g, gi) => { if (g.set === set) this.make(gi, model, k); });
-    this.texture.needsUpdate = true;
+    this.stale = true;
     return k;
   }
 
@@ -350,6 +372,8 @@ export class Shapes {
         D[k + 7] = o.s.a + o.s.b * 32 + o.s.c * 1024;
         D[k + 11] = o.s.wb;
         D[k + 12] = min(o.s.wc, 0.998) + floor(max(o.loose, 0) * 1000); D[k + 13] = o.u; D[k + 14] = o.v; D[k + 15] = o.crease;
+        if (SAME.has(g.part)) continue;
+        if (HELD.has(g.part)) { D[k + 8] = ARM_SPREAD * g.side; continue; }
         g.at(m, 1, cc, r, g.side, o);
         D[k + 8] = o.p.x * g.side - P[i * 3]; D[k + 9] = o.p.y - P[i * 3 + 1]; D[k + 10] = o.p.z - P[i * 3 + 2];
       }

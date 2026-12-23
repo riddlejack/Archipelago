@@ -249,6 +249,9 @@ grid(Part.TOP, Set.TOP, TC, TR, (m, heavy, c, r, _s, o) => {
   const sn = sin(a), co = cos(a);
   if (O.tail) y += O.tail * abs(sn) ** 3 * smooth(O.hem + 0.12, O.hem, y);
   lies(O, heavy, a, y, o.p);
+  // below the belt the hidden layer of an open coat is the inside of its back, seen between the legs
+  const lining = deep > 0 && y < 0.945;
+  if (lining) { lies(O, heavy, PI - 0.62 * i, y, o.p); o.p.x *= side; o.p.z += 0.022; deep = 0; }
   const R = hypot(o.p.x, o.p.z), low = smooth(1.33, max(O.hem, 0.7), y), nearHem = bell(y, O.hem + 0.05, 0.05), tied = O.tie ? 1 - 0.8 * bell(y, O.tie, 0.05) : 1;
   let d = 0;
   if (O.pleat) d += O.pleat * tied * tubes(a, y, O.many ?? 10, 5) * (0.0075 * low + (0.012 + (O.flare ?? 0) * 0.16) * smooth(1.0, O.hem, y) * (O.hem < 0.7 ? 1 : 0));
@@ -261,7 +264,7 @@ grid(Part.TOP, Set.TOP, TC, TR, (m, heavy, c, r, _s, o) => {
   if (O.quilt) d += O.quilt * (abs(sin(((y - 0.03 * abs(co)) * PI) / 0.075)) ** 0.5 - 0.6) * smooth(1.49, 1.44, y);
   if ((O.collar === 'hood' || O.collar === 'rib') && O.ease > 0.017 && O.ease < 0.03 && O.sleeve > 0.4) d -= 0.010 * bell(y, O.hem + 0.012, 0.022); // ribbed waistband
   if (deep) d = d * 0.4 - deep;
-  if (!O.ease) d = 0;
+  if (!O.ease || lining) d = 0;
   const k = 1 + d / max(R, 0.05);
   o.p.x *= k; o.p.z *= k;
   if (under) {
@@ -272,7 +275,8 @@ grid(Part.TOP, Set.TOP, TC, TR, (m, heavy, c, r, _s, o) => {
   y = o.p.y;
   const pit = smooth(0.8, 0.98, abs(sn)) * bell(y, 1.31, 0.10);
   o.ao = (1 - 0.40 * pit) * (1 - 0.22 * smooth(1.13, 0.98, y) * smooth(0.85, 1, abs(sn))) * (under ? 0.35 : 1) * (1 - 0.22 * clamp(-d * 90) * (deep ? 0 : 1)) * lerp(1, 0.75, smooth(0.8, 0.5, y)) * (deep ? 0.62 : 1);
-  o.u = a * 0.16754 + (deep ? 10 : 0); o.v = y; o.crease = O.quilt ? 0.35 : 0.35 * O.crumple + 0.45 * nearHem * O.crumple;
+  if (lining) o.ao = 0.5;
+  o.u = a * 0.16754 + (lining ? 20 : deep ? 10 : 0); o.v = y; o.crease = O.quilt ? 0.35 : 0.35 * O.crumple + 0.45 * nearHem * O.crumple;
   o.loose = y < 0.98 && O.hem < 0.88 ? off(O, heavy, o.p) : 0;
   o.s = trunkSkin(o.p.x, y, O.hem);
   return true;

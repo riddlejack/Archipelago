@@ -328,10 +328,10 @@ export function person(seed: number, place: Place, wish: Wish = {}): Person {
   // ---- feet
   if (O.shoeHex < 0 && O.shoe === 'sneaker' && !child && style !== 'sport' && style !== 'street' && !wish.kit) {
     const k = r(), dressy = O.top === 'mBlazer' || /Coat/.test(O.top);
-    if (F < -6 || air.snow && F < 3 && k < 0.6) O.shoe = 'snow'; else if (F > 24 && k < (FEW_SHORTS.test(cc) ? 0.5 : 0.24)) O.shoe = any(['sandal', 'sandal', 'flipflop']); else if (f && (O.bottom === 'fLegs' || /Skirt|Knee|Pencil|Pleat/.test(O.bottom))) O.shoe = k < 0.5 ? 'flat' : F < 14 ? 'tall' : 'sneaker'; else if (F < 12 && k < (f ? 0.42 : 0.24) && !/Shorts|Kit/.test(O.bottom)) O.shoe = 'boot'; else if (dressy && k < 0.75 || !f && years > 50 && k < 0.45) O.shoe = 'leather'; else if (f && k > 0.80) O.shoe = 'flat';
+    if (air.snow && F < 3 && k < 0.34 || F < -15 && k < 0.7) O.shoe = 'snow'; else if (F < -4 || air.snow && F < 5) O.shoe = k < 0.62 ? 'boot' : k < 0.88 ? 'hiker' : 'sneaker'; else if (F > 24 && k < (FEW_SHORTS.test(cc) ? 0.5 : 0.24)) O.shoe = any(['sandal', 'sandal', 'flipflop']); else if (f && (O.bottom === 'fLegs' || /Skirt|Knee|Pencil|Pleat/.test(O.bottom))) O.shoe = k < 0.5 ? 'flat' : F < 14 ? 'tall' : 'sneaker'; else if (F < 12 && k < (f ? 0.42 : 0.24) && !/Shorts|Kit/.test(O.bottom)) O.shoe = 'boot'; else if (dressy && k < 0.75 || !f && years > 50 && k < 0.45) O.shoe = 'leather'; else if (f && k > 0.80) O.shoe = 'flat';
   }
   if (rain && air.wet > 3 && has(0.08)) O.shoe = 'rubber';
-  if (child && F < 0) O.shoe = 'snow';
+  if (child && (air.snow && F < 3 || F < -5)) O.shoe = 'snow';
   const canvas = O.shoe === 'sneaker', slim = /Skinny|Churi|Slim|Jogger/.test(O.bottom) || O.bottom.startsWith('fL');
   const tuck = O.tuck || (O.shoe === 'snow' ? 0.27 : O.shoe === 'rubber' ? 0.34 : O.shoe === 'tall' && slim ? 0.39 : O.shoe === 'boot' && slim && O.bottom !== 'mSlim' ? 0.20 : 0);
   if (O.shoeHex < 0) O.shoeHex = canvas ? of(CANVAS) : of(LEATHER);

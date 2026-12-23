@@ -240,6 +240,7 @@ export class People {
 
   update(camera: THREE.PerspectiveCamera, time: number): void {
     this.clock.value = time;
+    this.shapes.more();
     const e = camera.position, zoom = Math.tan((25 * Math.PI) / 180) / Math.tan((camera.fov * Math.PI) / 360);
     camera.updateMatrixWorld();
     this.frustum.setFromProjectionMatrix(this.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);

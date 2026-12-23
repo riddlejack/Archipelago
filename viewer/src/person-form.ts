@@ -16,12 +16,12 @@ export const smooth = (a: number, b: number, x: number) => {
   const t = a === b ? (x < a ? 0 : 1) : clamp((x - a) / (b - a));
   return t * t * (3 - 2 * t);
 };
-export const bell = (x: number, c: number, w: number) => exp(-(((x - c) / w) ** 2));
+export const bell = (x: number, c: number, w: number) => { const d = (x - c) / w; return d > 3 || d < -3 ? 0 : exp(-d * d); };
 /** a bump round the body at angle a0 */
 export const lobe = (a: number, a0: number, w: number) => {
   let d = a - a0;
   d -= Math.round(d / (PI * 2)) * PI * 2;
-  return exp(-(d * d) / (w * w));
+  return d > 3 * w || d < -3 * w ? 0 : exp(-(d * d) / (w * w));
 };
 export const pw = (v: number, e: number) => sign(v) * abs(v) ** e;
 
@@ -38,15 +38,22 @@ export function noise(u: number, v: number, wrap: number, s: number): number {
 /** Folds: rounded crests with sharp valleys. */
 export const folds = (u: number, v: number, wrap: number, s: number) => 1 - 2 * abs(noise(u, v, wrap, s)) ** 0.8;
 
-/** A curve through rows of [y, ...values], y falling. */
-export function along(table: number[][], y: number): number[] {
+/** A curve through rows of [y, ...values], y falling. Whoever asks again for the same height, as every point of a ring does, gets the same list. */
+export function along(table: number[][] & { y?: number; v?: number[] }, y: number): number[] {
+  if (table.y === y) return table.v!;
+  table.y = y;
+  return (table.v = curve(table, y));
+}
+function curve(table: number[][], y: number): number[] {
   let i = 0;
   const n = table.length;
   if (y >= table[0][0]) return table[0];
   if (y <= table[n - 1][0]) return table[n - 1];
   while (y < table[i + 1][0]) i++;
   const a = table[max(i - 1, 0)], b = table[i], c = table[i + 1], d = table[min(i + 2, n - 1)], t = (b[0] - y) / (b[0] - c[0]), t2 = t * t, t3 = t2 * t;
-  return b.map((_, k) => 0.5 * (2 * b[k] + (c[k] - a[k]) * t + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * t2 + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * t3));
+  const o = new Array<number>(b.length);
+  for (let k = 0; k < b.length; k++) o[k] = 0.5 * (2 * b[k] + (c[k] - a[k]) * t + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * t2 + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * t3);
+  return o;
 }
 
 // ------------------------------------------------------------------------------------------------ the figure under the clothes
