@@ -111,6 +111,7 @@ class Family:
     crown: str = ""  # the colour of the cornice, or of a bare top with no cornice, where it is not that of the trim
     pediment: str = ""  # "arch": a round gable over the middle of the cornice
     blind: int = 0  # every how many windows one is bricked up; 0 none
+    blinds: float | None = None  # the share of windows with a blind drawn, where somebody has seen it
     stripes: bool = False  # string courses of a darker brick
     told: bool = False  # its colours are to be taken as they are
     roofed: bool = False  # and so is the colour of its roof, and what that is covered with

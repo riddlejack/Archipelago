@@ -217,7 +217,9 @@ def test_an_old_house_on_a_slope_stands_on_one_level_footing():
     j.near, j.where, j.ground = True, "italy", 2.0
     info = np.array([[0, 0, a, b, 0] for a, b in ((0.0, 0.2), (0.2, 3.0), (3.0, 3.1), (3.1, 0.0))], float)
     level = B._footing(j, info)
-    assert level == pytest.approx(3.22, abs=.01)  # at the highest ground it touches, and a hand over it
+    assert 0.3 < level < 3.22 and (3.22 - level) % j.family.fh == pytest.approx(0, abs=.01)  # whole floors lower than the highest ground it touches
+    small = np.array([[0, 0, a, b, 0] for a, b in ((0.0, 0.2), (0.2, 1.6), (1.6, 1.6), (1.6, 0.0))], float)
+    assert B._footing(j, small) == pytest.approx(1.72, abs=.01)  # on a gentler slope a foot of stone makes it level
     flat = np.array([[0, 0, 0.0, 0.3, 0]] * 4, float)
     assert B._footing(j, flat) is None
     j.where = "us west"  # San Francisco steps its houses down the hill instead

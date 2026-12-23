@@ -45,6 +45,7 @@ export class Layout {
   private readonly shut: number;
   private readonly rails: number[];
   private readonly escapes = new Set<number>();
+  private readonly hung = new Map<string, string>();
   private readonly facts = new Map<number, Facts>();
   private w!: Wall;
   private cell!: Cell;
@@ -544,14 +545,14 @@ export class Layout {
     // whole floors, or a stack of them up the front
     const runs: [number, number][] = [];
     if (w.balcony === 6) { // slabs along most of the front, or at one or two windows beside each other: the same on every floor, or nearly
-      const long = s < 0.45, from = long ? (this.house(66) < 0.35 && n > 3 ? 1 : 0) : Math.floor(this.house(66) * n), to = long ? n - (this.house(67) < 0.35 && n > 3 ? 2 : 1) : Math.min(n - 1, from + (this.house(67) < 0.5 ? 1 : 0));
+      const long = s < 0.6, from = long ? (this.house(66) < 0.35 && n > 3 ? 1 : 0) : Math.floor(this.house(66) * n), to = long ? n - (this.house(67) < 0.35 && n > 3 ? 2 : 1) : Math.min(n - 1, from + (this.house(67) < 0.5 ? 1 : 0));
       for (let i = from; i <= to; i++) { if (covered(i)) continue; const l = runs[runs.length - 1]; if (l && l[1] === i - 1) l[1] = i; else runs.push([i, i]); }
     } else if (w.balcony === 3) for (let i = 0; i < n; i++) { if (covered(i)) continue; const l = runs[runs.length - 1]; if (l && l[1] === i - 1) l[1] = i; else runs.push([i, i]); }
     else { const every = w.balcony === 5 ? 2 : s < 0.35 || n < 3 ? 2 : 3, from = n < 3 ? 0 : this.house(66) < 0.5 ? 0 : 1; for (let i = from; i < n; i += every) if (!covered(i)) runs.push([i, i]); }
     for (const [i0, i1] of runs) {
       const a = Math.max(0.1, i0 * w.bw + 0.14), b = Math.min(w.L - 0.1, (i1 + 1) * w.bw - 0.14);
       if (b - a < 1 || !this.free(a, b, depth)) continue;
-      for (let k = lace ? 0 : w.low === SHOPS || w.first - w.ground > 3 ? 0 : 1; k < w.floors; k++) {
+      for (let k = lace || w.balcony === 6 ? 0 : w.low === SHOPS || w.first - w.ground > 3 ? 0 : 1; k < w.floors; k++) {
         if (got[(k + 1) * n + i0] || got[(k + 1) * n + i1]) continue;
         if (w.balcony === 6 && this.house(70 + k) < 0.2) continue;
         const y = w.first + k * w.storey;
@@ -708,7 +709,8 @@ export class Layout {
       if (!it.n) continue;
       // a board that stands out over the pavement, for whoever comes along it
       const letters = shown(it.n).length;
-      if (r(12) < 0.45 && W > 2.4 && letters < 22) {
+      if (r(12) < 0.45 && W > 2.4 && letters < 22 && [undefined, `${w.x0},${w.z0},${u}`].includes(this.hung.get(`${w.b}/${it.n}`))) {
+        this.hung.set(`${w.b}/${it.n}`, `${w.x0},${w.z0},${u}`); // (one to a shop: round the corner its name stands over the window already)
         const v = u + (r(13) < 0.5 ? -1 : 1) * (W / 2 - 0.16), tallOne = (kind === 8 || kind === 2 || kind === 0) && r(14) < (letters > 13 ? 0.8 : 0.45) && w.floors > 0 && zone > 3, made = how === SIGN.painted || how === SIGN.halo ? SIGN.raised : how;
         if (this.free(v - 0.1, v + 0.1, 1.05) && !(w.escape >= 0 && tallOne)) {
           const sy = tallOne ? Math.min(3.1, w.storey * 0.92) : letters > 11 ? 0.42 : 0.5 + r(15) * 0.2, sx = tallOne ? 0.55 : (letters > 11 ? 1.05 : 0.8) + r(16) * 0.15, y = tallOne ? w.first + 0.25 : Math.max(this.level(v, 0.7) + 2.45, w.first + (r(18) < 0.45 && w.escape < 0 && !w.mask && !w.balcony && w.floors > 0 ? 0.3 : -1.15));

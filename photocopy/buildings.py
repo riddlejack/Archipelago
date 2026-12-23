@@ -507,6 +507,9 @@ def stand(j: Job, M: Mesh, blocks: list[Block], rng):
                 ground = j.floor if j.floor is not None else level if level is not None else min(max(g0, g1), min(g0, g1) + 1.3) if not j.min_height else foot
                 party = beside > min(ys) - 2.2
                 eave = min(ys) if len(ts) == 2 else min(ys[0], ys[-1])
+                if level is not None and j.floor is None and max(g0, g1) - level > .9:  # a floor the street would half bury on this side is a cellar
+                    each = storeys(f, ground, eave, crown, None).storey
+                    ground = max(level, min(level + each * math.floor((max(g0, g1) - level - .9) / each + 1), eave - 2.2))
                 out.append(0.0 if party or not near else f.eaves)
                 if party:
                     for a in range(len(ts) - 1):
@@ -549,8 +552,9 @@ def _footing(j, info) -> float | None:
     lo, hi = float(np.min(info[:, 2:4])), float(np.max(info[:, 2:4]))
     if hi - lo < .9:
         return None
-    level = min(hi + .12, lo + 4.4, j.ground + j.height - max(j.family.fh, 2.6) - .3)
-    return level if level > lo + .3 else None
+    top, floor = hi + .12, max(j.family.fh, 2.6)
+    level = top - floor * max(0, math.floor((top - lo - .35) / floor))  # on the low side it has whole floors more than on the high side
+    return min(level, j.ground + j.height - floor - .3) if level > lo + .3 else None
 
 
 def _uphill(j, k, ground: float) -> float:
@@ -915,7 +919,7 @@ def record(f: fa.Family, j: Job, colour: dict, top: float, measured: bool, flat:
             *colour["accent"], shutters, f.ww * rng.uniform(.94, 1.06), f.wh * rng.uniform(.95, 1.04), f.sill, f.arch, *f.panes, f.reveal, f.surround,
             cornice, band, f.base + 10 * round(10 * (f.dado[j.seed % len(f.dado)] if f.dado else 0)), f.gh, j.ground, top, j.base, 1.0 if j.near else 0.0, 1.0 if measured else (0.5 if j.tags.get("height") else 0.0), 1.0 if flat else 0.0, f.balcony, (j.seed % 997) / 997,
             f.rhythm[0], f.proud, f.slab, f.pier, *colour["infill"], f.every[0], max(f.stain, .16 if fa.SINCE.get(f.name, 1900) < 1950 else .08), loggia(f, j.seed, j.near), colour["cover"], colour["boards"],
-            *(linear(f.crown) if f.crown else (-1.0, 0.0, 0.0)), f.blind % 8 + 8 * f.stripes + 16 * (f.arched % 8) + 128 * f.peaked + 256 * f.belts + 512 * min(round(f.frieze * 10), 15) + 8192 * f.iron]
+            *(linear(f.crown) if f.crown else (-1.0, 0.0, 0.0)), f.blind % 8 + 8 * f.stripes + 16 * (f.arched % 8) + 128 * f.peaked + 256 * f.belts + 512 * min(round(f.frieze * 10), 15) + 8192 * f.iron + 32768 * (0 if f.blinds is None else 1 + round(6 * f.blinds))]
 
 
 def weathered(clay, rng):
@@ -1328,6 +1332,8 @@ def raise_all(w, log) -> None:
             if guess is None and not seen:  # its floors come first: a house of four is not of a kind that has two
                 floors = known.storeys(home, poly.area, count > 70 and beside > 1, np.random.default_rng(seed + 9))
                 floors = min(floors, 3) if lone or apart else floors
+            if poly.area < 45 and not home and not p.get("facade_material") and any(q.distance(poly) < 2 for q in w.data.get("open") or ()):
+                p = {**p, "facade_material": "glass", "roof_shape": "flat", "roof_height": None}  # a kiosk on a square in a city: no small house with chimneys
             fam = fa.choose(p, p.get("whole") or guess or seen or (floors * 2.9 + .5 if home else 8), poly.area, where, rng, block, bool(lone), bool(count > 160), year, quay if near and shore and shore(xy[:, 0], xy[:, 1])[0].min() < 9 else home, known.lean, max(0.0, mean - base))
             if fam.steep and where == "sf" and laser and not p.get("facade_material") and _steep(laser):
                 fam = fa.FAMILIES[fam.steep]
