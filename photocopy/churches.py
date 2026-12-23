@@ -687,7 +687,7 @@ def tower(j, M, A, m, look, front, rng):
                 o.lights(M, a, d, L / 2, L * 0.62, y0 + bell * 0.10, y0 + bell * 0.72, many, look.arch)
             else:
                 w = min(L * 0.38, bell * 0.5)
-                o.opening(M, a, d, L / 2, w, y0 + bell * 0.10, y0 + min(bell * 0.78, w * 2.6), look.arch, frame=w * 0.13, fine=near, slats=5 if near and look.arch != 0 and not look.open else 0, kind=IRON)
+                o.opening(M, a, d, L / 2, w, y0 + bell * 0.10, y0 + min(bell * 0.78, w * 2.6), look.arch, frame=w * 0.13, fine=near, slats=5 if near and look.arch != 0 and not look.open else 0)
         if round_:
             r = math.sqrt(m.poly.area / math.pi)
             for i in range(8):
