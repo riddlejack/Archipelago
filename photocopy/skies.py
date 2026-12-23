@@ -198,9 +198,9 @@ def _sort(glow: np.ndarray, sky: np.ndarray, el: np.ndarray, side: np.ndarray) -
     return "flock" if inside.any() and np.median(grain[inside]) > 0.11 else "heap"
 
 
-def of(w, fit, rgb: np.ndarray, sun: float, above: np.ndarray | None = None) -> Sky | None:
+def of(w, fit, rgb: np.ndarray, sun: float, above: np.ndarray | None = None, bare: bool = False) -> Sky | None:
     """The sky of a photo whose camera has been found in world w. `rgb` has had its lens's bending taken out; `above` marks
-    what may be sky, for whoever knows: without it only a daylit sky can be read."""
+    what may be sky, for whoever knows: without it only a daylit sky can be read. `bare` is for black and white."""
     from . import sight
     seen, c = fit.debug.get("seen"), fit.camera
     if seen is None:
@@ -210,8 +210,8 @@ def of(w, fit, rgb: np.ndarray, sun: float, above: np.ndarray | None = None) -> 
         half = c.hfov / 2 + 4
         f = sight.fan(w, c.position, c.yaw - half, c.yaw + half, 0.1, what="ground", start=90)
         far = f.az, f.skyline
-    sky = read(rgb, seen.sky_y, c, far=far, hole=seen.hole, sun=sun, above=above)
-    if sky is not None and f is not None and sun > 5:
+    sky = read(rgb, seen.sky_y, c, far=far, hole=seen.hole, sun=sun, above=above, bare=bare, record=None if (r := (w.data.get("weather") or {}).get("cloud_cover")) is None else r / 100)
+    if sky is not None and f is not None and sun > 5 and not bare:
         sky.air = _air(rgb, seen.sky_y, c, f)
     return sky
 
@@ -387,6 +387,41 @@ def _specks(lum: np.ndarray, sky: np.ndarray, cloud: np.ndarray) -> np.ndarray:
     return cv2.dilate(faint.astype(np.uint8), k(9)) > 0
 
 
+def _bare(lum: np.ndarray, sky: np.ndarray, record: float | None = None) -> np.ndarray:
+    """Cloud in a black and white sky, which has no blue to tell it by. Open sky is smooth, all of about one brightness, and the cloud
+    that stands before it is lit: so a smooth place is open where most of what borders it is brighter. A smooth place under something
+    darker is a sheet, or rain. A sky smooth all over says nothing, and then `record`, the cover in the weather's record, does."""
+    H, W = sky.shape
+    w, k = sky.astype(np.float32), lambda n: cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (n | 1, n | 1))
+    L = np.log(lum + 0.01)
+    soft = _smooth(L, w, 0.003 * W)
+    gy, gx = np.gradient(soft)
+    slope = np.sqrt(np.maximum(_smooth(gx * gx + gy * gy, w, 0.006 * W), 0)) * W / 20  # how much it changes over a twentieth of the width
+    calm = cv2.morphologyEx(((slope < 0.62) & sky).astype(np.uint8), cv2.MORPH_OPEN, k(W // 60))
+    n, tag, stat, _ = cv2.connectedComponentsWithStats(calm, connectivity=4)
+    found = []
+    for i in range(1, n):
+        x, y, a, b, area = stat[i]
+        if area < 0.012 * sky.sum():
+            continue
+        m = tag == i
+        ring = (cv2.dilate(m.astype(np.uint8), k(W // 22)) > 0) & (cv2.dilate(m.astype(np.uint8), k(W // 60)) == 0) & sky
+        own = float(np.median(soft[m]))
+        if ring.any() and np.mean(soft[ring] > own + 0.12) > 0.55:
+            found.append((area, own, m))
+        elif area > 0.7 * sky.sum():
+            return np.full(sky.shape, 0.0 if record is None or record < 0.6 else 1.0, np.float32)
+    if not found:
+        return np.ones(sky.shape, np.float32)
+    usual = max(found, key=lambda f: f[0])[1]
+    open_ = np.any([m for _, own, m in found if abs(own - usual) < 0.45], 0)  # the smooth shaded foot of a heap is ringed by light too, but darker
+    level = _carry(soft, open_.astype(np.float32))[..., 0]
+    off = soft - level
+    near = np.clip(1.6 * cv2.GaussianBlur(cv2.dilate(open_.astype(np.uint8), k(W // 16)).astype(np.float32), (0, 0), 0.012 * W) - 0.3, 0, 1)
+    like = np.clip(1 - (off - 0.1) / 0.35, 0, 1) * np.clip(1 + (off + 0.2) / 0.3, 0, 1)
+    return (1 - near * like).astype(np.float32)
+
+
 def _embers(P: np.ndarray, lum: np.ndarray, sky: np.ndarray, el: np.ndarray, side: np.ndarray, sun: float) -> np.ndarray:
     """Cloud at dusk and dawn: a dark shape on the glow, or while the sun still reaches it one lit redder than the open sky there."""
     soft = lambda a: cv2.GaussianBlur(a, (0, 0), 1.5)
@@ -426,10 +461,11 @@ def _night(rgb: np.ndarray, P: np.ndarray, sky: np.ndarray, mend=None) -> Sky:
     return Sky("night", 0.0, 0.0, none, none, _trust(sky, mend), _paint(rgb, sky, mend), glow)
 
 
-def read(rgb: np.ndarray, line: np.ndarray, cam: Camera, far: tuple[np.ndarray, np.ndarray] | None = None, hole: np.ndarray | None = None, sun: float = 40, above: np.ndarray | None = None) -> Sky | None:
+def read(rgb: np.ndarray, line: np.ndarray, cam: Camera, far: tuple[np.ndarray, np.ndarray] | None = None, hole: np.ndarray | None = None, sun: float = 40, above: np.ndarray | None = None,
+         bare: bool = False, record: float | None = None) -> Sky | None:
     """`line` is the skyline's row in each column (NaN for none), `far` the land's own skyline by bearing and height in
     degrees, `sun` how high the sun stood, `above` a mask of what may be sky. None where there is too little sky, or too little light to
-    tell it by without that mask."""
+    tell it by without that mask. `bare` is for black and white: its cloud is read, and no colour. `record` is the cover the weather's record has."""
     H0, W0 = rgb.shape[:2]
     H = round(H0 * WIDE / W0)
     im = cv2.resize(rgb, (WIDE, H), interpolation=cv2.INTER_AREA if W0 > WIDE else cv2.INTER_LINEAR)
@@ -447,7 +483,11 @@ def read(rgb: np.ndarray, line: np.ndarray, cam: Camera, far: tuple[np.ndarray, 
         return None
     pale = np.median(lum[sky]) < 0.03 or np.median((P[..., 2] - P[..., 0])[sky]) < -0.02
     dusk = sun < 2 or (pale and sun < 12)
-    if (dusk and above is None) or (pale and not dusk):
+    if bare:
+        if above is None or sun < 5 or np.median(lum[sky]) < 0.004:
+            return None
+        dusk = False
+    elif (dusk and above is None) or (pale and not dusk):
         return None
     k = cam.scaled(WIDE)
     k.k1 = 0.0
@@ -479,36 +519,38 @@ def read(rgb: np.ndarray, line: np.ndarray, cam: Camera, far: tuple[np.ndarray, 
     mid = np.percentile(lum[sky], 40)
     odd = (lum < 0.3 * mid) | (P[..., 1] > 1.06 * np.maximum(P[..., 2], P[..., 0])) | (P[..., 0] > 1.35 * P[..., 2])
     odd = cv2.dilate(cv2.morphologyEx(odd.astype(np.uint8), cv2.MORPH_OPEN, np.ones((2, 2), np.uint8)), np.ones((15, 15), np.uint8)) > 0  # and the glow a phone draws round it
-    if not dusk:
+    if not (dusk or bare):  # (black and white has storm cloud as dark as any mast)
         sky &= ~odd
     if sky.mean() < 0.05:
         return None
 
     # cloud is white: it adds the same to every colour, so the gap between blue and red is what is left of the sky behind
     blue = cv2.GaussianBlur(P[..., 2] - P[..., 0], (0, 0), 0.8)
-    open_ = None if dusk else _clear(blue, sky, el, side)
+    open_ = None if dusk or bare else _clear(blue, sky, el, side)
     if dusk:
         cloud = _embers(P, lum, sky, el, side, sun)
         ember = _ember(P, sky, el, cloud)
         shut = False
+    elif bare:
+        cloud, shut = _bare(lum, sky, record), False
     elif open_ is None or np.median(open_[sky]) < 0.035:
         cloud = np.ones_like(lum)
         shut = True
     else:
         cloud = np.clip((1 - blue / open_ - 0.11) / 0.74, 0, 1)
         shut = False
-    if not (shut or dusk):
+    if not (shut or dusk or bare):
         dust = _specks(lum, sky, cloud)  # and what sticks to the glass one looked through
         sky &= ~dust
         behind = behind & ~dust  # a spot so small is filled softly
     w = sky.astype(np.float32)
-    if not shut:
+    if not (shut or bare):
         cloud = np.clip(_follow(cloud.astype(np.float32), np.sqrt(lum), w), 0, 1)
     bright = lum
     held = w * cloud
     if held.sum() > 200:
         lo, hi = np.percentile(bright[(cloud > 0.5) & sky], [3, 96]) if ((cloud > 0.5) & sky).sum() > 200 else (0, 1)
-        light = np.clip((bright - lo) / max(hi - lo, 0.12), 0, 1) * 0.85 + 0.15
+        light = np.clip((bright - lo) / max(hi - lo, 0.12), 0, 1) ** (0.75 if bare else 1) * 0.85 + 0.15  # (a print is harder than the day was)
         thin = np.clip((cloud - 0.25) / 0.45, 0, 1)  # what shows through thin cloud says nothing of its own light, which is always bright
         light = light * thin + 0.9 * (1 - thin)
     else:
@@ -525,6 +567,10 @@ def read(rgb: np.ndarray, line: np.ndarray, cam: Camera, far: tuple[np.ndarray, 
     if sure.sum() < 500:
         sure = sky
     cover = float(np.clip((cloud[sure] - 0.38) / 0.3, 0, 1).mean())
+    if bare:  # the frame says where its cloud stood; how much there was all round, and whether the sun got through, the record knows better
+        if record is not None:
+            cover = float(np.clip(record, cover - 0.25, cover + 0.25))
+        return Sky("sheet" if cover > 0.93 else "heap", cover, 0.0, cloud, light, known)
     high = float(np.clip(((cloud > 0.08) & (cloud < 0.55))[sure].mean() * 1.2, 0, 1))
     if shut or cover > 0.93:
         kind = "sheet"

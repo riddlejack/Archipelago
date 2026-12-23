@@ -400,26 +400,34 @@ def stand(u: dict, world, image: np.ndarray, alpha: np.ndarray, shown: dict | No
     for i, (s, at) in enumerate(zip(out, places)):
         s["row"] = i * (ROWS + 4)
         taken[at] = 1
-    # what was built together is of one wood: one is darker than the rest for lying in their shade, and a thin one is half the colour of the sky or the grass behind it
+    strips = _of_one_wood(strips, out)
+    return out, np.concatenate(strips), taken > 0
+
+
+def _of_one_wood(strips: list[np.ndarray], out: list[dict]) -> list[np.ndarray]:
+    """What was built together, as thick as each other, is of one wood: the ones in the sun say which, brown posts and grey rails each for
+    themselves. One is darker than the rest for lying in their shade, and a thin one is half the colour of the sky or the grass behind it."""
     mid = np.array([np.median(np.log(v[2:-2, :s["long"]]), (0, 1)) for v, s in zip(strips, out)])
     lum, stout = mid.mean(1), np.array([np.mean(s["r"]) for s in out])
-    w = stout * np.array([s["long"] for s in out])
-    order = lambda v: v[np.argsort(v)][np.searchsorted(np.cumsum(w[np.argsort(v)]), w.sum() / 2)]
-    all_ = order(lum)
-    tint = np.array([order(mid[:, i] - lum) for i in range(3)])
-    # nor is any timber out in the weather as dark as it looks against a bright sky: old grey pine throws back a quarter of the light
-    lift = 0.9 * max(0.0, np.log(0.27) - all_)
+    alike = stout * np.array([s["long"] for s in out]) * np.exp(-(np.log(stout[:, None] / stout) / .35) ** 2)
+    alike /= alike.sum(1, keepdims=True)
+    lit = alike * np.exp(lum - lum.max())
+    tint = lit @ (mid - lum[:, None]) / lit.sum(1, keepdims=True)
+    level = np.log(alike @ np.exp(4 * lum)) / 4
+    # nor is any timber out in the weather as dark as it looks against a bright sky: old grey pine throws back a fifth of the light, stained or barked wood a tenth
+    level = np.clip(level, np.log(np.interp(tint[:, 0] - tint[:, 2], [.5, 1.0], [.21, .11])), np.log(.34))
+    done = []
     for i, v in enumerate(strips):
-        own = mid[i] - lum[i]
-        to = min(lum[i] + (0.85 if lum[i] < all_ else 0.4) * (all_ - lum[i]) + lift, np.log(0.42))
+        by = np.clip(lum[i] - level[i], -1, 1)
+        to = min(level[i] + by * (.4 if by > 0 else .2), np.log(0.42))
         # (nor do its colours change from hand to hand: that is the sky in a windscreen, or grass shining through)
         lg = np.log(v) - mid[i]
         # but where the grey has worn off it is orange and brown: that much warmer than the rest it may be, a hand's breadth at a time
         off = lg - lg.mean(-1, keepdims=True)
         warm = np.maximum(cv2.GaussianBlur((off[..., 0] - off[..., 2]).astype(np.float32), (0, 0), 1.5), 0)[..., None]
         lg = lg.mean(-1, keepdims=True) + 0.4 * off + np.minimum(warm, 0.9) * np.array([0.34, 0.0, -0.34])
-        strips[i] = np.minimum(np.exp(lg + to + own + 0.7 * (tint - own)), 0.8).astype(np.float32)
-    return out, np.concatenate(strips), taken > 0
+        done.append(np.minimum(np.exp(lg + to + 0.2 * (mid[i] - lum[i]) + 0.8 * tint[i]), 0.8).astype(np.float32))
+    return done
 
 
 def _seen(sticks: list[Stick], q: np.ndarray, flat: np.ndarray, k: float) -> list[tuple[Stick, np.ndarray | None]]:

@@ -449,7 +449,9 @@ def read(w, cam: Camera, image: np.ndarray, u: dict | None = None, people: np.nd
             return np.maximum(v * min(1, 0.62 / float(v.max())), 0.012).round(4).tolist()
         got = paint(q["wall"])
         dim = q["far"] or m > 0 and not sunny[i] or early
-        if dim and bluish(got):  # blue from a long way off, in the shade or at sunrise is air and light more often than paint
+        # blue from a long way off, in the shade or at sunrise is air and light more often than paint; and what is not blue in the photo itself
+        # became so by taking the photographer's warm light off a wall that had none of it
+        if bluish(got) and (dim or not bluish(np.maximum(_linear(q["wall"]) - veil, 1e-4))):
             continue
         t = out.setdefault(q["key"], {})
         t.update(wall=got, area=round(max(q["area"], t.get("area", 0)), 1))
