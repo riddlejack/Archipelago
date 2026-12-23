@@ -529,7 +529,7 @@ def _(t):
     return close(t, bricks(t, cross(t, .22, 28), .011, [("#70493f", .28), ("#633f38", .24), ("#7b5446", .16), ("#563a34", .14), ("#86604f", .09), ("#4b3a37", .09)], "#8a8274", slop=.032, wear=1.05, soot=.45, grit=.75, burnt=.07, wander=.0022))
 
 
-@material("brick-modern", "Wire cut brick, stretcher bond", 1.8, "#946f61", .88, dict(skin="brick", since=1950))
+@material("brick-modern", "Wire cut brick, stretcher bond", 1.8, "#946f61", .88, dict(skin="brick", since=1945))
 def _(t):
     return close(t, bricks(t, stretcher(t, .225, 24), .010, [("#966556", .46), ("#8e5d4e", .30), ("#9d6e5d", .16), ("#84574a", .08)], "#a29b8f", slop=.006, wear=.35, cut=True, recess=.003, soot=.25, grit=.35, burnt=0, corner=.0022, wander=.0005), .1, .09)
 

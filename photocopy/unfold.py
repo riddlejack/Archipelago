@@ -113,8 +113,8 @@ def measured(world, x: float = 0.0, z: float = 0.0) -> bool:
     return n is not None and float(world.grids[0].sample(np.asarray(n, np.float32), x, z)) <= 3.0
 
 
-def _on_water(world, c: Camera, floor: np.ndarray) -> np.ndarray:
-    """Whether the ray through each pixel comes down on water."""
+def _on_water(world, c: Camera, floor: np.ndarray, over: float = -0.02) -> np.ndarray:
+    """Whether the ray through each pixel comes down on water, or no more than `over` metres above it."""
     h, w = floor.shape
     out = np.zeros((h // 2, w // 2), bool)
     f = floor[::2, ::2][:h // 2, :w // 2]
@@ -128,7 +128,7 @@ def _on_water(world, c: Camera, floor: np.ndarray) -> np.ndarray:
             done |= inside
             on = g.sample(np.asarray(wet, np.float32), P[inside, 0], P[inside, 2]) > 0.5
             if level is not None:  # the map's river takes in its bars, which stand out of it
-                on &= P[inside, 1] < g.sample(np.nan_to_num(np.asarray(level, np.float32), nan=1e4), P[inside, 0], P[inside, 2]) - 0.02
+                on &= P[inside, 1] < g.sample(np.nan_to_num(np.asarray(level, np.float32), nan=1e4), P[inside, 0], P[inside, 2]) + over
             out[r[inside], q[inside]] |= on
     return cv2.resize(out.astype(np.uint8), (w, h), interpolation=cv2.INTER_NEAREST) > 0
 
@@ -450,15 +450,15 @@ def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None,
         q[hole] = read[hole]
         log(f"  the photo lies on {front.sum() / max(1, ((Q > 0) & ~above).sum()):.0%} of the walls in sight")
     # water goes on moving: the place's own, not a picture of it
-    q[_on_water(world, c, floor) & (q < 1.4 * floor)] = 0
+    q[_on_water(world, c, floor, -0.02 if surveyed else 0.7) & (q < 1.4 * floor)] = 0  # (a floor that is only the level at one's feet lies on the water, not under it)
     if water is not None:  # nor does what is mirrored in it stand anywhere
         wet = cv2.resize(water.astype(np.float32), (w, h), interpolation=cv2.INTER_LINEAR) > 0.5
         q[wet], lies[wet], earth[wet] = 0, False, False
-    if walls:  # scraps between the roofs, that were read as neither one house nor the next
+    if walls:  # scraps over and between the roofs, that were read as neither one house nor the next: the town has roofs, tanks and gables of its own
         loose = (q > 0) & ~front & ~lies
         bits, k = ndimage.label(loose)
         thick = ndimage.binary_opening(loose, np.ones((9, 9)))
-        small = np.bincount(bits.ravel(), thick.ravel(), k + 1) < 0.0025 * h * w
+        small = np.bincount(bits.ravel(), thick.ravel(), k + 1) < 0.03 * h * w
         small[np.unique(bits[ndimage.binary_dilation(lies, iterations=3)])] = False  # what stands on the ground may be a person or a post
         small[0] = False
         q[small[bits]] = 0
@@ -493,6 +493,13 @@ def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None,
             seam = both & (q < 0.8 * np.minimum(one, two))
             whole[seam] = np.maximum(whole, np.maximum(one, two))[seam]
     q = whole
+    # a crumb at a thing's rim that was read as farther off, half leaf and half what shines behind it, belongs to the thing
+    firm = ndimage.binary_opening((q > 0) & (np.abs(q / np.maximum(cv2.medianBlur(q.astype(np.float32), 5), 1e-6) - 1) < 0.05), np.ones((7, 7)))
+    away, (r, i) = ndimage.distance_transform_edt(~firm, return_indices=True)
+    crumb = (q > 0) & ~firm & ~lies & ~faced & (away < 0.03 * h) & (q < 0.93 * q[r, i]) & (q[r, i] > 1 / 40)
+    bits, k = ndimage.label(crumb, np.ones((3, 3)))
+    crumb &= (np.bincount(bits.ravel(), minlength=k + 1) < 0.0004 * h * w)[bits]
+    q[crumb] = q[r, i][crumb]
     if people is not None:
         q[cv2.resize(ndimage.maximum_filter(people, 9).astype(np.float32), (w, h)) > 0.3] = 0  # they have a print of their own
     q[(q > 1 / NEAR) | (q < 1 / FAR)] = 0
