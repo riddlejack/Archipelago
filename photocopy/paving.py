@@ -97,6 +97,8 @@ PART = {"US-NY": replace(US, tint=((.205, .20, .192), (.16, .158, .155), (.225, 
 
 
 def habit(w) -> Habit:
+    if w.place.get("rc") == "US-NY" and strips.year(w) < road_tables.GRIMY:
+        return replace(PART["US-NY"], tint=tuple(tuple(v * .66 for v in c) for c in PART["US-NY"].tint), kerb=tuple(v * .7 for v in PART["US-NY"].kerb))
     return PART.get(w.place.get("rc") or "") or HABITS.get(w.place.get("cc") or "", AFRICA)
 
 
@@ -162,12 +164,16 @@ LOW = .42  # a wall that holds a bed
 ACROSS = 9.0  # instead of an angle: the courses run square to the way
 
 
-def beds(plan: Plan) -> list:
-    """What lies between the bends of a street that winds is nobody's pavement: it is planted, behind a low wall."""
+def beds(plan: Plan, mapped: list = ()) -> list:
+    """What lies between the bends of a street that winds is nobody's pavement: it is planted, behind a low wall. Where the map has a garden there
+    (`mapped`), it reaches as far as the map says, up to the houses' own pavement."""
     winds = [s for s in plan.kerbed if s.geom.length > 40 and surface.width_of(s) < 8 and _turned(s.geom) > .08]
     if not winds:
         return []
     held = shapely.union_all([s.geom.buffer(30).buffer(-27.5) for s in winds]).difference(plan.asphalt)
+    way = shapely.union_all([s.geom for s in winds])
+    if own := [q for q in mapped if q.distance(way) < 6]:
+        held = held.union(shapely.union_all(own)).buffer(.7).buffer(-.7).difference(plan.asphalt)
     others = [q.geom.buffer(1.1) for q in plan.paths] + [q.buffer(.5) for q in plan.houses]
     if others:
         held = held.difference(shapely.union_all(others))
@@ -208,7 +214,7 @@ def kerbs(w, plan: Plan) -> tuple[np.ndarray, list]:
     own = shapely.STRtree([s.geom for s in plan.roads])
     ok = {id(s) for s in plan.kerbed}
     houses = shapely.STRtree(plan.houses) if plan.houses else None
-    held = beds(plan)
+    held = beds(plan, garden.outlines(w))
     w.data.setdefault("laid", []).extend((q, surface.SCRUB) for q in held)
     w.data["walled"] = held  # (`garden` plants them)
     w.data["beds"] = held + planted(w)  # no slab is laid there, nor by `squares`

@@ -236,3 +236,11 @@ def test_a_wall_of_light_hangs_where_its_part_says():
     assert np.allclose([-math.sin(turn), math.cos(turn)], [-1, 0])
     with pytest.raises(earth.No):
         things.check([{**part, "times": {"n": 2, "step": [1, 0, 0]}}])
+
+
+def test_a_place_may_ask_for_a_world_of_its_own_and_keeps_that_when_it_is_written_again():
+    q = {"photocopy": 1, "name": "Town gate", "at": [35.1718, -5.2612], "within": 100, "by": ["somebody"], "terms": "CC0-1.0", "world": True, "sources": [],
+         "touches": [{"clear": "trees", "at": "35.1718,-5.2612", "why": "none there in any photo"}]}
+    assert earth.read(earth.write(earth.read(json.dumps(q).encode())).encode())["world"] is True
+    with pytest.raises(earth.Refused):
+        earth.read(json.dumps({**q, "world": "yes"}).encode())

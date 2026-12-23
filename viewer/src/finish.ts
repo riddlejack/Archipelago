@@ -501,7 +501,8 @@ export function makeFinish(scenePass: PassNode, camera: Camera, given: FinishSpe
           // and as spray is far brighter than wet rock, the rock's share of the light is less again than its share of the pixel)
           const shows: N = pow(c.a.clamp(0, 1), 2.5), left: N = mix(float(1), g.a, shows);
           const kept: N = mix(vec3(left), sqrt(vec3(left)), min(was.div(lum).sub(1).max(0), vec3(1)).mul(0.35)).toVar();
-          if (spec.hollow) kept.mulAssign(pow(spec.hollow.warm, vec3(left.oneMinus().clamp(0, 1).mul(1.1))));
+          // (a place that has lost half its sky has most of its light from walls and ground already)
+          if (spec.hollow) kept.mulAssign(pow(spec.hollow.warm, vec3(left.oneMinus().mul(1.7).clamp(0, 1.1))));
           c.rgb.assign(was.mul(kept).add(back.mul(shows)));
           const stops: N = u.middle.sub(uOpened).sub(w4.a).mul(u.local.div(uOpened.add(1))).clamp(-0.2, 0.7);
           c.rgb.mulAssign(exp2(stops));

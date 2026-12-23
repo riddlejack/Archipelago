@@ -34,8 +34,8 @@ import { chooseGlints } from './glint';
 import { castLamps, setPanes } from './lamplight';
 import { boardPanes, shopPanes } from './spill';
 import { Site, arrival, kept } from './doings-site';
-import { Boats } from './boats';
 import { Throng, stageWear } from './throng';
+import { Boats } from './boats';
 import { stoops } from './stoops';
 import { outIn, type Weather } from './folk';
 

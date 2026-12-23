@@ -26,7 +26,7 @@ A thing has its own axes: metres to the right (x), up from the ground at `at` (y
             it, with bars `bar` wide of the wall's own stone or in the colour `bars`; `set` how far behind the outer face the glass lies; `ring`
             [wide, proud] a moulding round its head, down to where the arch springs, and with "sides": true to its foot. `bend` curves a wall round a middle so many metres
             behind it (as long as `from` to `to`; a full ring of radius 5 is 31.4 long)
-    clock   a dial `wide` across on `at` [x, y, z], facing front, in the colour `of` its plate; "time" [hour, minute]
+    clock   a dial `wide` across on `at` [x, y, z], facing front, in the colour `of` its plate; it tells the world's own hour, or "time" [hour, minute]
     jet     water thrown from `from` [x, y, z] to `to`, `tall` over the higher of the two at its top, `wide` at its foot
     flowers a bed planted full: the outline `line` [[x, z], ...] on `foot`, cushions `wide` across and `tall`, in the `colours` of its blossom, leaves in `colour`
     bar     one straight piece `from` [x, y, z] `to`, `wide` (and `deep`); "sort": box, laced, open, rolled, rope, cable, rod, plank; or rail, net, fence, a panel `wide` tall
@@ -921,14 +921,17 @@ def instead(w) -> list[str]:
 
 def stand(w, out: K.Kit) -> list[str]:
     """Put every thing on its spot, among what carries the bridges. The names of those that stand."""
+    from .bundle import zone
     from .earth import No
-    names = []
+    local = w.when.astimezone(zone(w.frame.lat, w.frame.lon))
+    now, names = [local.hour, local.minute], []
     for t in said(w):
         try:
             x, z = _spot(w, t)
             if not w.grids[1].contains(x, z, 50):
                 continue
-            M = make(check(t["parts"]))
+            parts = [{"time": now, **p} if p["is"] == "clock" else p for p in check(t["parts"])]
+            M = make(parts)
             out.join(moved(M, float(t.get("turn", 0)), (x, _base(w, x, z), z)))
             names.append(str(t["thing"]))
         except (No, KeyError, TypeError, ValueError) as e:

@@ -72,3 +72,29 @@ def test_far_needles_behind_haze_are_still_needles(monkeypatch):
     out, _ = needles.tell(u, T, near, HELD)
     left, right = T[:, 0] < -15, (T[:, 0] > 15) & (d < 170)
     assert (out[left, 11] == 0).mean() > .85 and (out[right, 11] == 1).mean() > .85
+
+
+def _shaped(rng, spires: bool):
+    """A wood of one tone before a blue hill, its crowns drawn as spires or as domes."""
+    u, T, _ = _wood(rng)
+    T = T[::5]
+    T[:, 3], T[:, 4] = rng.uniform(16, 22, len(T)), 3
+    c, im = u["camera"], np.full((800, 1200, 3), (110, 130, 170), np.uint8)
+    foot, d = c.project(T[:, :3])
+    for i in np.argsort(-d):
+        h, (x, y) = 1000 * T[i, 3] / d[i], foot[i]
+        if spires:
+            cv2.fillPoly(im, [np.array([[x - .17 * h, y], [x, y - h], [x + .17 * h, y]], int)], (50, 75, 40))
+        else:
+            cv2.ellipse(im, (int(x), int(y - .55 * h)), (max(1, int(.38 * h)), max(1, int(.45 * h))), 0, 0, 360, (50, 75, 40), -1)
+    return u, T, im
+
+
+def test_a_wood_of_one_tone_goes_by_its_outline(monkeypatch):
+    from photocopy import unfold
+    monkeypatch.setattr(unfold, "woods", lambda image, size: np.ones(size, np.float32))
+    for spires, kind in ((True, 0), (False, 1)):
+        u, T, image = _shaped(np.random.default_rng(4), spires)
+        there = needles.seen(u, T, image)[0]
+        out, new = needles.tell(u, T, image, HELD)
+        assert new.any() and (out[there, 11] == kind).mean() > .85

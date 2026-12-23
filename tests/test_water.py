@@ -259,3 +259,29 @@ def test_a_lump_at_a_town_quay_goes_down_to_the_bed(monkeypatch):
     assert (h[:, 22:] == 5).all() and (h[:, 8] < -1).all()
     w.data = {}
     water.stumps(w)  # and where no river is held there is nothing to do
+
+
+def test_a_river_an_old_photo_moved_reaches_the_rim_of_the_map():
+    from scipy import ndimage
+
+    from photocopy.channel import _tidy
+    m = np.zeros((60, 60), bool)
+    m[20:40] = True
+    for by in (ndimage.binary_opening, ndimage.binary_closing):
+        assert (_tidy(by, m) == m).all()
+
+
+def test_a_broad_river_does_not_leave_through_its_bank():
+    from photocopy.raster import Grid
+    from photocopy.water import _pieces
+    n = 720
+    y, x = np.mgrid[:n, :n].astype(float)
+    r = np.hypot(x, y)  # a quarter turn, in by one edge and out by the other, and wide enough to be worked out at half size
+    wet = (r > 440) & (r < 600)
+    way = np.arctan2(y, x)
+    assert wet.sum() > 60000
+    lr = wet.astype(int)
+    (box, c, L, u, v), = _pieces(lr, np.where(wet, -2 * way, 3), None, Grid(n / 2, n, 0, 0))
+    along = (-np.sin(way) * 1)[box] * u + np.cos(way)[box] * v
+    speed = np.hypot(u, v)
+    assert (along[c] / speed[c]).min() > .8

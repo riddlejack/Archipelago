@@ -290,6 +290,22 @@ def _agreed(one, many: tuple[np.ndarray, float], most: float) -> np.ndarray:
     return np.asarray(one) * (1 - trust) + np.clip(v * .9, -most, most) * trust
 
 
+def tarmac(seen: dict, laid: np.ndarray) -> tuple[np.ndarray, float] | None:
+    """What the tar of the roads here is like by the photos that show enough of one, beside the ground on both sides of it, and how sure that is.
+    `laid` is what the world had taken it for. A whole state's roads are of one stone only on the whole."""
+    at, much = np.zeros(3), 0.0
+    for one in seen.values():
+        v = one.get(surface.ASPHALT)
+        beside = {k: q for k, q in one.items() if k != surface.ASPHALT}
+        light = _shared(beside)
+        if v is None or v[3] < 2000 or light is None:
+            continue
+        a, b = left(one, v[1:3], v[4:6] if len(v) > 5 else (0.0, 0.0), surface.ASPHALT)
+        at += v[3] ** .5 * (np.log(laid) + [a, 0, b] + np.clip(v[0] - light, -1, 1))
+        much += v[3] ** .5
+    return (np.clip(np.exp(at / much), .025, .32), float(np.clip(much / 120, 0, .9))) if much else None
+
+
 def tints(seen: dict, said: dict | None = None) -> dict:
     """What to multiply each kind by, from every photo's reading and from what others' photos of the place agree on (witness.py)."""
     from .witness import agree

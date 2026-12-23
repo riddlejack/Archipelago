@@ -11,10 +11,14 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import stage  # noqa: E402
 
+import again  # noqa: E402
 import dress  # noqa: E402
 import fine  # noqa: E402
 import food  # noqa: E402
+import garden  # noqa: E402
 import house  # noqa: E402
+import meat  # noqa: E402
+import play  # noqa: E402
 
 PANELS = {
     "grocer": dict(low=food.grocer_low, tall=food.grocer_tall, wall=food.grocer_wall),
@@ -30,7 +34,14 @@ PANELS = {
     "jewels": dict(low=fine.jewels_low, tall=fine.jewels_tall, wall=fine.jewels_wall),
     "electric": dict(low=fine.electric_low, tall=fine.electric_tall, wall=fine.electric_wall),
     "luggage": dict(low=dress.luggage_low, tall=dress.luggage_tall, wall=dress.luggage_wall),
+    "florist": dict(low=garden.florist_low, tall=garden.florist_tall, wall=garden.florist_wall, low2=garden.florist_low2, tall2=garden.florist_tall2),
+    "butcher": dict(low=meat.butcher_low, tall=meat.butcher_tall, wall=meat.butcher_wall, low2=meat.butcher_low2, tall2=meat.butcher_tall2),
+    "toys": dict(low=play.toys_low, tall=play.toys_tall, wall=play.toys_wall, low2=play.toys_low2, tall2=play.toys_tall2),
 }
+for _kind, _panels in PANELS.items():  # a second front row for each
+    for _what in ("low2", "tall2", "full2"):
+        if hasattr(again, f"{_kind}_{_what}"):
+            _panels[_what] = getattr(again, f"{_kind}_{_what}")
 
 if __name__ == "__main__":
     out = Path(sys.argv[1])

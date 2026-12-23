@@ -21,7 +21,7 @@ PUNCHED, CURTAIN, SHEDS, CHURCH, CLASSICAL = range(5)  # what kind of wall the s
 # round windows and doors
 NONE, FRAME, LINTEL, HOOD = range(4)
 # balconies
-JULIET, SLAB, RUNNING, TIMBER, LOGGIA = 1, 2, 3, 4, 5
+JULIET, SLAB, RUNNING, TIMBER, LOGGIA, LONG = 1, 2, 3, 4, 5, 6
 # how windows share a wall: one in the middle of each bay, two drawn together, a wide one and a narrow one by turns, a strip
 # all along, a strip round the corners only
 EVEN, PAIRS, TURNS, RIBBON, CORNERS = range(5)
@@ -111,6 +111,7 @@ class Family:
     crown: str = ""  # the colour of the cornice, or of a bare top with no cornice, where it is not that of the trim
     pediment: str = ""  # "arch": a round gable over the middle of the cornice
     blind: int = 0  # every how many windows one is bricked up; 0 none
+    blinds: float | None = None  # the share of windows with a blind drawn, where somebody has seen it
     stripes: bool = False  # string courses of a darker brick
     told: bool = False  # its colours are to be taken as they are
     roofed: bool = False  # and so is the colour of its roof, and what that is covered with
@@ -346,6 +347,10 @@ def standing(mix, year: int | None):
     return [q for q in mix if SINCE.get(q[0], 0) <= (year or 9999)] or list(mix)
 
 
+OLD_WORLD = {"britain", "low", "north", "france", "germany", "alps", "italy", "iberia", "balkans", "east_europe"}
+SLOPED = {"gabled", "hipped", "half-hipped", "half_hipped", "mansard", "gambrel", "side_hipped", "side_half_hipped", "saltbox"}
+
+
 def choose(p: dict, height: float, area: float, where: str, rng, block: float, lone: bool = False, town: bool = True, year: int | None = None, home=None, lean=lambda mix, kind: mix, fall: float = 0) -> Family:
     """What a building looks like, by what is known of it; `year` where the world is to be as it was, `home` the region with
     houses of its own that it lies in, `lean` moves a mix toward what was counted there (both vernacular.py)."""
@@ -390,6 +395,9 @@ def _choose(p: dict, height: float, area: float, where: str, rng, block: float, 
         return FAMILIES["curtain wall"]
     if c == "office" and area > 2200 and 13 < height < 75 and m is None and where not in ("nyc", "us_east"):  # floors so deep came with air conditioning, and most of them behind glass
         return FAMILIES[pick((("curtain wall", 5), ("office ribbon", 2), ("office grid", 1)), float((rng.random() * .8 + block * .2) % 1))]
+    if 27 < height < 42 and where in OLD_WORLD and m is None and (p.get("sloped") or p.get("roof_shape") in SLOPED):
+        # nobody has put a pitched roof on a tower: a big old house, a warehouse or a hotel from before the war
+        return FAMILIES[pick(standing(MIX[where + "+"], 1914), r)]
     if height > 27:
         # homes, unless the map says work; downtown, the higher the likelier an office
         homes = c in FLATS or s == "residential"
