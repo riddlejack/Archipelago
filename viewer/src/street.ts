@@ -32,7 +32,7 @@ import { chooseGlints } from './glint';
 import { castLamps, setPanes } from './lamplight';
 import { boardPanes, shopPanes } from './spill';
 import { Site, arrival, kept } from './doings-site';
-import { Throng } from './throng';
+import { Throng, stageWear } from './throng';
 import { stoops } from './stoops';
 import { outIn, type Weather } from './folk';
 
@@ -182,7 +182,7 @@ export class Street {
     }
     const kit = s.traffic.riders.length || s.walkers.list.length || s.walkers.standing.length || doc.folk?.spots.length ? await heads : null;
     if (kit) {
-      s.people = new People(sky, kit, doc.folk ? { air: doc.folk.air, kin: doc.folk.kin, cc, year: doc.folk.year } : undefined, doc.folk?.spots);
+      s.people = new People(sky, kit, doc.folk ? { air: doc.folk.air, kin: doc.folk.kin, cc, year: doc.folk.year } : undefined, [...(doc.folk?.spots ?? []), ...stageWear(doc.folk?.throngs ?? []).map((wear) => ({ wear }))]);
       s.people.ground = (x, z) => s.ground(x, z, false);
       s.young = doc.folk?.kin[0]?.ages[0] ?? 0.1;
       s.group.add(s.people.group);

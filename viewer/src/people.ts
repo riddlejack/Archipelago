@@ -43,6 +43,8 @@ export interface PersonAt {
   next?: Doable; nextTurn?: number; over?: number;
   /** how far they turn their heads this way and that, 0 to 3, and four times a number of their own up to 255; left out, by what they are at */
   glance?: number;
+  /** how others stand round them: 0 nobody does, 1 most of them sit, 2 a few, 3 a throng (thicket in person-look.ts) */
+  thick?: number;
   /** how they stand where the ground is not level (doings.ts) */
   brace?: Doable;
   /** going along on wheels: how far it leans to its right and how far its nose is up, radians */
@@ -50,6 +52,10 @@ export interface PersonAt {
   /** a motorcyclist's helmet */ crash?: boolean;
   /** no bags: both hands and the back are free for something else. False: nothing in the hands, but maybe on the back */
   free?: boolean;
+  /** a bag on a strap across the chest */
+  strap?: boolean;
+  /** how they sit, for a robe that is to lie as it does on somebody who sits like that */
+  laid?: Wish['laid'];
   /** whether an umbrella is over them when it rains, where who goes with whom decides it (person-dress.ts) */
   brolly?: boolean;
   /** these stay the same person for as long as this object lives, so they need looking up only once */
@@ -69,10 +75,14 @@ interface Known { who: Person; /** what was asked of them, by which they are dre
 export interface Crowd { a: Float32Array; b: Float32Array; c: Float32Array; draw(n: number): void }
 /** Where in a row (person-dress.ts) the numbers of shapes stand, and which set each is from. */
 const SHAPES: [at: number, set: Kind][] = [[0, Kind.TOP], [2, Kind.HAIR], [3, Kind.HAT], [4, Kind.SHOE], [5, Kind.PROP], [36, Kind.BOTTOM], [37, Kind.DRAPE]];
+/** What some of those here have on, and why the shapes for it are made ready. */
+export type Worn = Pick<SpotDoc, 'wear' | 'cover' | 'kin'>;
+/** what is laid as cloth over whoever sits in it (robes.py) */
+const ROBES = /^(vestment|bishop|choir)$/;
 /** what is done with hands laid flat, on something or against one another */
-const FLAT = /^(sit|sitLean|tailor|kneel|kneelPray|bow|lieBack|lieFront|legsOut|recline|pray|prayOpen|shade|wave|taichi|crawl|breast|tread|float|prone|surf)$/;
+const FLAT = /^(sit|sitFold|sitKnees|sitLean|tailor|kneel|kneelPray|bow|lieBack|lieFront|legsOut|recline|pray|prayOpen|shade|wave|taichi|crawl|breast|tread|float|prone|surf)$/;
 /** what leaves one free to look about */
-const LOOKS = /^(sit|sitCross|clasped|crossed|behind|hip|left|right|tailor|legsOut|lean)$/;
+const LOOKS = /^(sit|sitFold|sitKnees|sitCross|clasped|crossed|behind|hip|left|right|tailor|legsOut|lean)$/;
 /** whom an unchanging person turned out to be */
 const FOUND = Symbol('known');
 type Marked = PersonAt & { [FOUND]?: Known };
@@ -131,7 +141,7 @@ export class People {
   private told = false;
 
   /** `kit`: heads and hands, from `loadKit`; `place`: the air and the kinds of people there are (or 0 deep winter .. 1 high summer, and anybody); `spots`: what they may be found doing. */
-  constructor(_sky: Sky, kit: Kit, place: Place | number = 0.6, private readonly spots: readonly SpotDoc[] = []) {
+  constructor(_sky: Sky, kit: Kit, place: Place | number = 0.6, private readonly spots: readonly Worn[] = []) {
     this.place = typeof place === 'number' ? anyplace(place * 34 - 6) : place;
     this.looksTex = new THREE.DataTexture(this.looks, LOOK_TEXELS, MOST, THREE.RGBAFormat, THREE.FloatType);
     this.looksTex.needsUpdate = true;
@@ -195,7 +205,7 @@ export class People {
   }
 
   /** The shapes a crowd here is likely to have on, those of most of them first. */
-  private wanted(spots: readonly SpotDoc[], place = this.place, sure?: Iterable<Person>, share = 1): Partial<Record<Kind, number[]>> {
+  private wanted(spots: readonly Worn[], place = this.place, sure?: Iterable<Person>, share = 1): Partial<Record<Kind, number[]>> {
     const count = new Map<Kind, Map<number, number>>(), see = (w: Wish, n: number, from: number, much: number): void => {
       for (let i = 0; i < n; i++) { add(person(from + i * 7, place, { ...w, child: i % 8 === 7 }).row, much); }
     }, add = (row: number[], much: number): void => { for (const [at, set] of SHAPES) { const m = count.get(set) ?? count.set(set, new Map()).get(set)!; m.set(row[at], (m.get(row[at]) ?? 0) + much); } };
@@ -203,13 +213,13 @@ export class People {
     see({}, Math.round(240 * share), 1, 1);
     see({ rain: true }, Math.round(60 * share), 1, 0.3);
     const seen = new Set<string>();
-    for (const s of spots) { const k = `${s.wear}|${s.cover}|${s.kin}`; if (s.wear && !seen.has(k)) { seen.add(k); see({ kin: s.kin, wear: s.wear, cover: s.cover, free: true }, Math.round(24 * share), 5000 + seen.size * 100, 0.7); } }
+    for (const s of spots) { const k = `${s.wear}|${s.cover}|${s.kin}`; if (s.wear && !seen.has(k)) { seen.add(k); see({ kin: s.kin, wear: s.wear, cover: s.cover, free: true }, Math.round(24 * share), 5000 + seen.size * 100, 0.7); if (ROBES.test(s.wear)) for (const laid of ['Fold', 'Knees'] as const) see({ wear: s.wear, cover: 'none', female: false, laid }, 24, 5000 + seen.size * 100, 0.7); } }
     // nothing at all comes first: the shaders know it as nought
     return Object.fromEntries(SHAPES.map(([, set]) => { const m = count.get(set)!, l = [...m.entries()].sort((a, b) => b[1] - a[1]).map((q) => q[0]); return [set, NAMES[set][0] === 'none' ? [0, ...l.filter((q) => q)] : l]; }));
   }
 
   /** How many of each kind of shape a crowd here has on at most, in any weather. */
-  private room(spots: readonly SpotDoc[]): Partial<Record<Kind, number>> {
+  private room(spots: readonly Worn[]): Partial<Record<Kind, number>> {
     const most: Partial<Record<Kind, number>> = {};
     for (const feels of [-14, -2, 7, 16, 28]) for (const [s, l] of Object.entries(this.wanted(spots, { ...this.place, air: { feels, wind: 2, wet: feels < 0 ? 0.5 : 0, sun: 0.6, snow: feels < 0 } }, undefined, 0.5))) most[Number(s) as Kind] = Math.max(most[Number(s) as Kind] ?? 0, l!.length);
     return most;
@@ -244,10 +254,10 @@ export class People {
     const found = (p as Marked)[FOUND];
     if (found && p.same && this.rows[found.row] === found && found.wet === hard > found.opens) return found;
     const at = opens(p.seed), wet = hard > at;
-    const key = `${p.seed}|${p.female ?? ''}|${p.child ?? ''}|${p.look ?? ''}|${p.free ?? ''}|${p.kin ?? ''}|${p.wear ?? ''}|${p.cover ?? ''}|${p.clan ?? ''}|${p.nth ?? ''}|${p.blood ?? ''}|${p.age ?? ''}|${p.kit ?? ''}|${p.crash ?? ''}${wet ? `|wet${p.brolly ?? ''}${this.busy(p) ? 'b' : ''}` : ''}`;
+    const key = `${p.seed}|${p.female ?? ''}|${p.child ?? ''}|${p.look ?? ''}|${p.free ?? ''}|${p.kin ?? ''}|${p.wear ?? ''}|${p.cover ?? ''}|${p.clan ?? ''}|${p.nth ?? ''}|${p.blood ?? ''}|${p.age ?? ''}|${p.kit ?? ''}|${p.crash ?? ''}|${p.strap ?? ''}|${p.laid ?? ''}${wet ? `|wet${p.brolly ?? ''}${this.busy(p) ? 'b' : ''}` : ''}`;
     let k = this.known.get(key);
     if (k) { if (p.same) (p as Marked)[FOUND] = k; return k; }
-    const ask: Wish = { female: p.female, child: p.child, look: p.look, free: p.free, kin: p.kin, wear: p.wear, cover: p.cover, clan: p.clan, nth: p.nth, blood: p.blood, age: p.age, kit: p.kit, crash: p.crash, ...(wet ? { rain: true, brolly: this.busy(p) ? false : p.brolly } : {}) }, who = this.dress(p.seed, ask, this.place);
+    const ask: Wish = { female: p.female, child: p.child, look: p.look, free: p.free, kin: p.kin, wear: p.wear, cover: p.cover, clan: p.clan, nth: p.nth, blood: p.blood, age: p.age, kit: p.kit, crash: p.crash, strap: p.strap, laid: p.laid, ...(wet ? { rain: true, brolly: this.busy(p) ? false : p.brolly } : {}) }, who = this.dress(p.seed, ask, this.place);
     while (this.rows[this.last % MOST]?.stays) this.last++;
     const row = this.last++ % MOST, gone = this.rows[row];
     // the longest known makes room
@@ -397,7 +407,7 @@ export class People {
       const goes = p.speed > 0.23, phone = goes ? k.arm === 'phone' : k.idle === 'phone' || k.idle === 'photo', strap = goes ? k.arm === 'strap' : k.idle === 'strap', bag = k.who.prop === 'handbag' || k.who.prop === 'shopping';
       left = strap ? 2 : 0; right = phone ? 1 : bag ? 2 : 0;
     }
-    L.c[o] = k.row; L.c[o + 1] = sex + left + (sex + right) * 32 + (talks ? 1024 : 0) + (shade ? 2048 : 0) + 4096 * (p.glance ?? (doing ? (LOOKS.test(doing) ? 2 : 0) : p.speed > 0.23 ? 1 : right === 1 || talks ? 0 : 2) + 4 * (p.seed & 255)); L.c[o + 2] = at[3]; L.c[o + 3] = at[4];
+    L.c[o] = k.row; L.c[o + 1] = sex + left + (sex + right) * 32 + (talks ? 1024 : 0) + (shade ? 2048 : 0) + 4096 * (p.glance ?? (doing ? (LOOKS.test(doing) ? 2 : 0) : p.speed > 0.23 ? 1 : right === 1 || talks ? 0 : 2) + 4 * (p.seed & 255)) + 4194304 * (p.thick ?? 0); L.c[o + 2] = at[3]; L.c[o + 3] = at[4];
   }
 
   /** Somebody who is to keep their row for good, as they are or as they will be in the rain; which one it is. */
