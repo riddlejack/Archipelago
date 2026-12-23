@@ -336,11 +336,12 @@ kind("basalt", "basalt and other dark lava", ["basalt", "mafic", "lava", "andesi
 ), True)
 
 kind("gneiss", "gneiss and other banded rock", ["gneiss", "migmatit", "metamorphic", "amphibolit", "granulit", "mangerit", "charnockit", "anorthosit", "orthogneiss", "paragneiss", "basement"], (.31, .295, .275), .85, dict(
-    wall=(rock(scan, "marble_cliff_05", turn=1, grey=.6), 1.3, lambda r: (bands(r, .5, .7), streaks(r, .6, .4))),
-    other=(rock(scan, "marble_cliff_02", grey=.6), None, lambda r: (bands(r, .5, .7), streaks(r, .6, .4))),
-    block=(rock(scan, "marble_cliff_02", cut=(2.6, .62, .55), turn=1, grey=.6), 1, lambda r: (quiet(r, .7, .7), bands(r, .07, .6))),
-    skin=(rock(scan, "dry_riverbed_rock", res="8k", cut=(SKIN, .345, .38), turn=1, grey=.6), 1, lambda r: bands(r, .03, 1.0)),
-))
+    # (massive for metres, as orthogneiss is: strong folded bands over a whole cliff looked like combed hair)
+    wall=(rock(scan, "marble_cliff_05", turn=1, grey=.8), 1, lambda r: (quiet(r, .35, .3), bands(r, .3, .24, .4), sheets(r, 6, .10), cracks(r, .016, ((0, 1),)), streaks(r, .55, .5))),
+    other=(rock(scan, "marble_cliff_02", grey=.8), None, lambda r: (quiet(r, .3, .28), bands(r, .4, .24, .4), sheets(r, 7.5, .12), cracks(r, .016, ((1, 3),)), streaks(r, .5, .5))),
+    block=(rock(scan, "rock_face_03", turn=1, grey=.8), 1, lambda r: (quiet(r, .45, .35), bands(r, .07, .34, .5), sheets(r, .8, .012), crystals(r, True))),
+    skin=(rock(scan, "dry_riverbed_rock", res="8k", cut=(SKIN, .345, .38), turn=1, grey=.8), 1, lambda r: (bands(r, .03, .4, .5), crystals(r))),
+), True)
 
 kind("slate", "slate, shale and schist", ["slate", "shale", "schist", "phyllit", "mudstone", "siltstone", "claystone", "argillit", "pelit", "mica schist", "mudrock"], (.185, .182, .18), .8, dict(
     wall=(rock(scan, "marble_cliff_01", turn=1, grey=.85), 1.5, lambda r: over(r, rock(flattened, "rock_face_01", 1.7, (.0, .5), grey=.85), .3, .5)),
