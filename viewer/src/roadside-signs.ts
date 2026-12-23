@@ -73,8 +73,8 @@ export class Signs {
   /** how far in front of its post's middle a board hangs */
   private get out(): number { const { post, post_colour } = this.f.side.signs; return post === 'wood' || post_colour === 'wood' ? 0.076 : post === 'u_channel' ? 0.034 : post === 'square_perforated' ? 0.055 : 0.061; }
 
-  /** One post with boards on it from the top down, the lowest of them `low` over the ground. */
-  stand(at: { x: number; z: number }, dx: number, dz: number, faces: string[], low: number, node: Node | null = null, scale = 1): Stand {
+  /** One post with boards on it from the top down, the lowest of them `low` over the ground, and maybe one behind the first. */
+  stand(at: { x: number; z: number }, dx: number, dz: number, faces: string[], low: number, node: Node | null = null, scale = 1, behind = ''): Stand {
     const id = this.seed++, knock = hash(id, 401) < 0.07 ? (hash(id, 402) - 0.5) * 0.8 : (hash(id, 402) - 0.5) * 0.12, yaw = Math.atan2(dx, dz) + knock, y = this.f.ground.height(at.x, at.z), boards = faces.map((n) => this.atlas.board(n)), roll = (hash(id, 403) - 0.5) * (hash(id, 404) < 0.1 ? 0.22 : 0.035);
     let h = low;
     const rows = boards.map((b) => ({ b, y: 0 })).reverse();
@@ -82,7 +82,8 @@ export class Signs {
     const last = boards[0], top = h - 0.025 - (last.out === 'rect' ? -0.03 : last.out === 'up' || last.out === 'house' ? last.h * scale * 0.28 : last.out === 'diamond' ? last.h * scale * 0.15 : 0.03);
     const post = this.post(at.x, y, at.z, yaw, top);
     for (const r of rows) this.plates.face(r.b, { x: at.x + Math.sin(yaw) * this.out, y: y + r.y, z: at.z + Math.cos(yaw) * this.out, yaw, seed: hash(id, 405), roll: roll + (hash(id, 406) - 0.5) * 0.03 }, scale);
-    this.f.count.signs += faces.length;
+    if (behind) this.plates.face(this.atlas.board(behind), { x: at.x - Math.sin(yaw) * this.out, y: y + rows[rows.length - 1].y, z: at.z - Math.cos(yaw) * this.out, yaw: yaw + Math.PI, seed: hash(id, 407), roll: -roll }, scale);
+    this.f.count.signs += faces.length + (behind ? 1 : 0);
     const s = { x: at.x, z: at.z, y, top: h, yaw, node, post };
     this.stands.push(s);
     return s;
@@ -167,18 +168,24 @@ export class Signs {
         const dx = l.x - n.x, dz = l.z - n.z, d = Math.hypot(dx, dz), c = (dx * a.dx + dz * a.dz) / d;
         if (c > 0.6 && d > 400 && d / c < score) { score = d / c; best = `${l.name} ${Math.max(1, Math.round(d / (side.signs.speed[1] === 'mph' ? 1300 : 800)))}`; }
       }
-      const s = best || (a !== from && a.road.name) || '';
-      if (s) to.push([a, s]);
+      if (best) to.push([a, best]);
     }
     if (!to.length) return;
-    const k = this.room(from.road, (from.end ? from.road.line.len - from.cut - 3 : from.cut + 3), (from.end ? 1 : -1) * f.keep, 1.6, 0.6);
+    const h = 0.3, hand: Hand = { bold: 14, narrow: 0.86 }, dress = (a: Arm): [number, number] => { const [g, ink] = side.signs.direction[a.road.rank >= 6 ? 'motorway' : a.road.rank >= 4 ? 'primary' : 'local'] ?? ['white', 'black']; return [paint(g), paint(ink)]; };
+    // where signs are square, one board across the way of whoever comes up the smallest road, with arrows; elsewhere blades that point
+    const come = named.reduce((a, b) => (b.road.rank < a.road.rank ? b : a)), at = side.american ? come : from, back = at.cut + (side.american ? Math.min(48, at.road.line.len * 0.4) : 3), k = this.room(at.road, at.end ? at.road.line.len - back : back, (at.end ? 1 : -1) * f.keep, side.american ? 2.1 : 1.6, 0.6);
     if (!k) return;
-    const y = f.ground.height(k.x, k.z), h = 0.3;
+    const y = f.ground.height(k.x, k.z);
+    if (side.american) {
+      const rows = to.filter(([a]) => a !== at).map(([a, s]): [Arm, string] => { const right = -a.dx * at.dz + a.dz * at.dx > 0; return [a, dot(a, at) < -0.8 ? `↑ ${s}` : right ? `${s} →` : `← ${s}`]; }), yaw = Math.atan2(at.dx, at.dz), c = Math.cos(yaw), z = Math.sin(yaw);
+      const words = rows.map(([, s]) => this.atlas.word(s, hand)), w = Math.max(...words.map((t) => t.long)) * 0.15 + 0.3;
+      if (!rows.length) return;
+      for (const e of [-0.3, 0.3]) this.post(k.x + c * w * e, y, k.z - z * w * e, yaw, 1.5 + rows.length * (h + 0.02));
+      rows.forEach(([a], i) => { const [g, ink] = dress(a); this.plates.words(words[i], { x: k.x + z * this.out, y: y + 1.5 + (rows.length - i - 0.5) * (h + 0.012), z: k.z + c * this.out, yaw, seed: this.luck(n.id, i, 30) }, w, h, 0.15, g, ink, Edge.line); f.count.signs++; });
+      return;
+    }
     this.post(k.x, y, k.z, 0, 1.5 + to.length * (h + 0.03));
-    to.forEach(([a, s], i) => {
-      const [g, ink] = side.signs.direction[a.road.rank >= 6 ? 'motorway' : a.road.rank >= 4 ? 'primary' : 'local'] ?? ['white', 'black'];
-      this.blade(s, k, y + 1.5 + (i + 0.5) * (h + 0.03), a, h, 0.135, paint(g), paint(ink), Edge.line, { bold: 14, narrow: 0.86 }, 'point', 0.42);
-    });
+    to.forEach(([a, s], i) => { const [g, ink] = dress(a); this.blade(s, k, y + 1.5 + (i + 0.5) * (h + 0.03), a, h, 0.135, g, ink, Edge.line, hand, 'point', 0.42); });
   }
 
   // ------------------------------------------------------------------------------------------------------------- streets
@@ -236,7 +243,7 @@ export class Signs {
     // the side whose right hand is the way it points comes first; behind it the blade is a mirror, its point the other way
     for (const e of [1, -1]) {
       const nx = -dz * e, nz = dx * e;
-      this.plates.words(t, { x: at.x + dx * o + nx * 0.003, y, z: at.z + dz * o + nz * 0.003, yaw: Math.atan2(nx, nz), seed }, w, h, cap, ground, ink, edge, out === 'point' && e < 0 ? 'left' : out);
+      this.plates.words(t, { x: at.x + dx * o + nx * 0.003, y, z: at.z + dz * o + nz * 0.003, yaw: Math.atan2(nx, nz), seed }, w, h, cap, ground, ink, edge, out === 'point' && e < 0 ? 'left' : out, false);
     }
     this.f.count.signs++;
   }

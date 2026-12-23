@@ -117,7 +117,7 @@ export function faceOf(name: string, s: Side): Face {
     } };
     case 'speed': {
       const n = arg;
-      if (american) return cc === 'CA' ? board(60, 75, WHITE, 5, (g, w) => { rim(g, w, 75, 1.4, 1.2, 3, BLACK); text(g, s.rc === 'CA-QC' ? 'MAXIMUM' : 'MAXIMUM', w / 2, 20, 10, BLACK, FINE, w - 9); text(g, n, w / 2, 64, 35, BLACK, STOUT, w - 12); })
+      if (american) return cc === 'CA' ? board(60, 75, WHITE, 5, (g, w) => { rim(g, w, 75, 1.4, 1.2, 3, BLACK); text(g, 'MAXIMUM', w / 2, 20, 10, BLACK, FINE, w - 9); text(g, n, w / 2, 64, 35, BLACK, STOUT, w - 12); })
         : board(60, 75, WHITE, 5.4, (g, w) => { rim(g, w, 75, 1.1, 1.3, 3.4, BLACK); text(g, 'SPEED', w / 2, 16.4, 10, BLACK, FINE); text(g, 'LIMIT', w / 2, 30, 10, BLACK, FINE); text(g, n, w / 2, 67.5, 30, BLACK, STOUT); });
       return { out: 'disc', w: 60, h: 60, px: 5.6, ground: RED, draw: (g, w) => { disc(g, 30, 30, w / 2 - (cc === 'JP' ? 6 : 7), ring); text(g, n, 30, 30 + (n.length > 2 ? 9.4 : 12), n.length > 2 ? 18.8 : 24, cc === 'JP' ? '#1b3f94' : BLACK, { bold: 17, narrow: n.length > 2 ? 0.66 : 0.82 }); } };
     }

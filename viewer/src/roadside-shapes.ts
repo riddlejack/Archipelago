@@ -170,8 +170,7 @@ const prism = (k: Kit, p: [number, number][], y0: number, y1: number): void => {
     const [ax, az] = p[i], [bx, bz] = p[(i + 1) % p.length], l = Math.hypot(bx - ax, bz - az), a = Math.atan2(-(bz - az), bx - ax);
     k.tile(l, y1 - y0, (ax + bx) / 2, (y0 + y1) / 2, (az + bz) / 2, a);
   }
-  const xs = p.map((q) => q[0]), zs = p.map((q) => q[1]);
-  k.box(Math.max(...xs) - Math.min(...xs), 0.004, Math.max(...zs) - Math.min(...zs), 0, y1 - 0.002, (Math.max(...zs) + Math.min(...zs)) / 2);
+  k.lid(p, y1);
 };
 /** Stones that count the kilometres. `cap` is the colour of the head. */
 export const stone = (cap: number, body = 0xd9d6cb): Prop => both((k, near) => {

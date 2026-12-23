@@ -80,11 +80,10 @@ function bends(f: Furniture, r: Road, s0: number, s1: number, out: number): void
     for (let i = 0; i < n; i++) {
       const at = f.kerb(r, from + ((i + 0.5) / n) * (e - from), d, out + 0.9);
       if (!f.open(at.x, at.z, r) || !f.clear(at.x, at.z, 0.3)) continue;
-      // each board is turned to whoever is still coming, and carries another on its back for the other way
-      const i0 = along(r.line, Math.max(0, from + ((i + 0.5) / n) * (e - from) - 16), { ...p }), ax = i0.x - at.x, az = i0.z - at.z, l = Math.hypot(ax, az) || 1;
-      f.signs.stand(at, ax / l, az / l, [`chevron:${right ? 'R' : 'L'}`], 0.95);
-      const j0 = along(r.line, Math.min(r.line.len, from + ((i + 0.5) / n) * (e - from) + 16), { ...p }), bx = j0.x - at.x, bz = j0.z - at.z, m = Math.hypot(bx, bz) || 1, w = { x: at.x + (bx / m) * 0.02, z: at.z + (bz / m) * 0.02 };
-      if (!r.oneway) f.signs.stand(w, bx / m, bz / m, [`chevron:${right ? 'L' : 'R'}`], 0.95);
+      // a board each way, back to back on one post, turned as near as can be to whoever is still coming
+      const m = from + ((i + 0.5) / n) * (e - from), i0 = along(r.line, Math.max(0, m - 16), { ...p }), j0 = along(r.line, Math.min(r.line.len, m + 16), { ...p }), ux = i0.x - at.x, uz = i0.z - at.z, vx = j0.x - at.x, vz = j0.z - at.z, ul = Math.hypot(ux, uz) || 1, vl = Math.hypot(vx, vz) || 1;
+      const nx = r.oneway ? ux / ul : ux / ul - vx / vl, nz = r.oneway ? uz / ul : uz / ul - vz / vl;
+      f.signs.stand(at, nx, nz, [`chevron:${right ? 'R' : 'L'}`], 0.95, null, 1, r.oneway ? '' : `chevron:${right ? 'L' : 'R'}`);
     }
     for (const c of r.oneway ? [r.oneway] : [1, -1]) { // a hundred metres before it, from either end
       const at = f.kerb(r, c > 0 ? from - 70 : e + 70, c * f.keep, out + 0.6);

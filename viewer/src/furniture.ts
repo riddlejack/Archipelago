@@ -80,7 +80,7 @@ export class Furniture {
     this.fill();
     if (rows) this.twoWheelers(rows, slots, bikes);
     openRoad(this);
-    this.pavement(trunks);
+    this.pavement();
     this.lids();
     this.pits(trunks);
 
@@ -389,7 +389,6 @@ export class Furniture {
           const y = this.ground.height(q.x, q.z);
           this.stock('signal post', () => S.post(3.35, grey)).add(q.x, y, q.z, facing(a.dx, a.dz));
           this.head(q.x + a.dx * 0.13, y + 3.36, q.z + a.dz * 0.13, a.dx, a.dz, clock, small, less, false, side.diamond ? 0.3 : 0.21);
-          this.masts.push({ x: q.x, y: y - 0.7, z: q.z, yaw: facing(a.dx, a.dz), node: n });
           this.take(q.x, q.z, 0.4);
         };
         // beyond the junction
@@ -560,9 +559,8 @@ export class Furniture {
   // -------------------------------------------------------------------------------------------------------- small things
 
   /** What else stands along the kerb of a town: something to pay for the parking with, cupboards, the morning's rubbish. */
-  private pavement(trunks: [number, number][]): void {
+  private pavement(): void {
     const { side } = this, at = new Date(this.doc.time.utc), hour = (at.getUTCHours() + at.getUTCMinutes() / 60 + this.doc.time.offset_h + 24) % 24, us = side.american, ny = this.rc === 'US-NY', bags = ny && (hour > 16.5 || hour < 7);
-    void trunks;
     for (const r of this.roads.roads) {
       const m = along(r.line, r.line.len / 2, this.p), town = this.built.density(m.x, m.z), shops = this.built.shops(m.x, m.z), [s0, s1] = this.span(r, 5);
       if (r.rank < 1 || r.rank > 5 || r.deck || town < 0.05 || s1 - s0 < 12) continue;

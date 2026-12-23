@@ -110,6 +110,13 @@ export class Kit {
   tile(w: number, h: number, x: number, y: number, z: number, ry = 0): this {
     return this.put(new THREE.PlaneGeometry(w, h), new THREE.Matrix4().makeRotationY(ry).setPosition(x, y, z));
   }
+  /** A flat top of any convex outline, its corners going round as the sun does not. */
+  lid(p: [number, number][], y: number): this {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(p.flatMap(([x, z]) => [x, y, z]), 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(p.flatMap(() => [0, 1, 0]), 3));
+    g.setIndex(Array.from({ length: p.length - 2 }, (_, i) => [0, i + 1, i + 2]).flat());
+    return this.put(g, new THREE.Matrix4());
+  }
   /** Four flat sides going from one size at y0 to another at y1. */
   taper(w0: number, d0: number, w1: number, d1: number, y0: number, y1: number, x = 0, z = 0): this {
     const p: number[] = [], n: number[] = [], ix: number[] = [], face = (q: V3[], m: V3): void => { const b = p.length / 3; for (const v of q) { p.push(v[0] + x, v[1], v[2] + z); n.push(...m); } ix.push(b, b + 1, b + 2, b, b + 2, b + 3); };

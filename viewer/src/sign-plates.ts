@@ -96,10 +96,10 @@ export class Plates {
     this.count++;
   }
   /** A line of words on a board of one colour, capitals `cap` metres tall. */
-  words(t: Word, p: Plate, w: number, h: number, cap: number, ground: number, ink: number, edge: Edge = Edge.none, out: 'rect' | 'point' | 'left' = 'rect'): void {
+  words(t: Word, p: Plate, w: number, h: number, cap: number, ground: number, ink: number, edge: Edge = Edge.none, out: 'rect' | 'point' | 'left' = 'rect', clamps = true): void {
     const r = this.row(out);
     this.due.push(() => r.rect.push(t.spot.x, t.spot.y, t.spot.w, t.spot.h));
-    r.at.push(p.x, p.y, p.z, p.yaw); r.size.push(w, h, p.seed, p.roll ?? 0); r.hue.push(ground, ink, cap / CAP, edge);
+    r.at.push(p.x, p.y, p.z, p.yaw); r.size.push(w, h, p.seed, p.roll ?? 0); r.hue.push(ground, ink, cap / CAP, edge + (clamps ? 0 : 4));
     this.count++;
   }
 
@@ -145,14 +145,16 @@ const unpack = (h: N): N => { const c = vec3(floor(h.div(65536)), floor(mod(h.di
 function plateMaterial(atlas: SignAtlas, g: Glow, backColour: number): THREE.MeshStandardNodeMaterial {
   const m = new THREE.MeshStandardNodeMaterial();
   const at = attribute('at', 'vec4') as N, size = attribute('size', 'vec4') as N, nudge = attribute('nudge', 'vec3') as N, hue = attribute('hue', 'vec4') as N, seed = size.z, luck = (k: number): N => fract(seed.mul(k));
-  const flat = positionGeometry.xy.mul(size.xy).add(nudge.xy) as N, cs = cos(at.w), sn = sin(at.w), cr = cos(size.w), sr = sin(size.w);
+  // boards back to back have no clamps, which would come out through each other's faces
+  const kept = select(nudge.z.greaterThan(2.5).and(hue.w.greaterThan(3.5)), float(0), float(1)) as N;
+  const flat = positionGeometry.xy.mul(size.xy).add(nudge.xy).mul(kept) as N, cs = cos(at.w), sn = sin(at.w), cr = cos(size.w), sr = sin(size.w);
   const turn = (v: N): N => { const x = v.x.mul(cr).sub(v.y.mul(sr)), y = v.x.mul(sr).add(v.y.mul(cr)); return vec3(x.mul(cs).add(v.z.mul(sn)), y, v.z.mul(cs).sub(x.mul(sn))); };
   // one in nine has a corner bent by something that backed into it, the rest are only not quite flat
   const curl = smoothstep(0.88, 1, luck(37.7)).mul(0.5).add(0.03), far = max(flat.x.mul(select(luck(5.3).lessThan(0.5), float(1), float(-1))).add(flat.y.mul(luck(9.1).sub(0.5))), 0);
-  m.positionNode = Fn(() => turn(vec3(flat, positionGeometry.z.add(far.mul(far).mul(curl)))).add(at.xyz))();
+  m.positionNode = Fn(() => turn(vec3(flat, positionGeometry.z.mul(kept).add(far.mul(far).mul(curl).mul(step(hue.w, 3.5))))).add(at.xyz))();
   m.normalNode = transformNormalToView(normalize(varying(turn(attribute('normal', 'vec3')))));
 
-  const p = varying(flat) as N, half = varying(size.xy.mul(0.5)) as N, part = varying(nudge.z) as N, front = oneMinus(step(0.5, part)), rect = varying(attribute('rect', 'vec4')) as N, h = varying(hue) as N, luck0 = varying(seed) as N;
+  const p = varying(flat) as N, half = varying(size.xy.mul(0.5)) as N, part = varying(nudge.z) as N, front = oneMinus(step(0.5, part)), rect = varying(attribute('rect', 'vec4')) as N, h = varying(vec4(hue.xyz, mod(hue.w, 4))) as N, luck0 = varying(seed) as N;
   // the picture's face
   const page = vec2(...atlas.size.faces), u = p.div(half).mul(0.5).add(0.5), uv = rect.xy.add(vec2(u.x, oneMinus(u.y)).mul(rect.zw)).div(page), pic = texture(atlas.faces, uv).rgb as N;
   // or words: so many metres to a pixel of theirs

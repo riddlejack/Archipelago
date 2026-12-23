@@ -19,14 +19,15 @@ const flat = (p: number[]): number[] => { const o: number[] = []; for (let i = 0
 type S = WorldDoc['streets'][number];
 const road = (c: string, w: number, n: string, p: number[], o?: 1 | -1): S => ({ c, w, n, p: flat(p), ...(o ? { o } : {}) });
 const NAMES: Record<string, string[]> = { US: ['Valencia Street', 'Liberty Street', '21st Street', 'Guerrero Street', 'Hill Street'], DE: ['Hauptstraße', 'Lindenweg', 'Bergstraße', 'Schulstraße', 'Am Mühlbach'], FR: ['Rue de la République', 'Rue Victor Hugo', 'Avenue des Tilleuls', 'Rue Pasteur', 'Impasse du Moulin'], GB: ['High Street', 'Church Lane', 'Station Road', 'Mill Road', 'Orchard Close'], BR: ['Avenida Brasil', 'Rua Santos Dumont', 'Rua das Flores', 'Rua Tiradentes', 'Rua São João'] };
+const PLACE: Record<string, string> = { US: 'Petaluma', DE: 'Lüneburg', FR: 'Saint-Céré', GB: 'Ringwood', JP: '松本', IS: 'Hveragerði', AU: 'Goulburn' }, PLACE2: Record<string, string> = { US: 'Fairfax', DE: 'Uelzen', FR: 'Gramat', GB: 'Lyndhurst', JP: '安曇野', IS: 'Selfoss', AU: 'Marulan' }, PLACE3: Record<string, string> = { US: 'Nicasio', DE: 'Bad Bevensen', FR: 'Autoire', GB: 'Burley', JP: '白馬', IS: 'Laugarvatn', AU: 'Taralga' };
 const names = (cc: string): string[] => NAMES[cc] ?? NAMES[cc === 'CA' ? 'US' : cc === 'AT' || cc === 'CH' ? 'DE' : cc === 'IE' || cc === 'AU' || cc === 'NZ' || cc === 'ZA' ? 'GB' : 'BR'];
 
 function plan(kind: string, cc: string): { streets: S[]; lights: [number, number][] } {
   const N = names(cc);
   if (kind === 'open') {
     const p: number[] = [];
-    for (let x = -360; x <= 360; x += 6) p.push(x, 26 * Math.sin(x / 45) * Math.exp(-((x / 150) ** 2)));
-    return { streets: [road('secondary', 7, N[0], p), road('tertiary', 5.5, N[1], [180, 26 * Math.sin(4) * Math.exp(-1.44), 200, -120])], lights: [] };
+    for (let x = -360; x <= 360; x += 6) p.push(x, 36 * Math.sin(x / 38) * Math.exp(-((x / 150) ** 2)));
+    return { streets: [road('secondary', 7, N[0], p), road('tertiary', 5.5, N[1], [180, 36 * Math.sin(180 / 38) * Math.exp(-1.44), 200, -120])], lights: [] };
   }
   return { streets: [road('primary', 13, N[0], [-170, 0, 170, 0]), road('residential', 9, N[1], [0, -120, 0, 170]), road('residential', 8, N[2], [90, -120, 90, 170], 1), road('residential', 9, N[3], [-170, 90, 170, 90]), road('tertiary', 8, N[4], [-90, 0, -90, 170])], lights: [[0, 0]] };
 }
@@ -52,10 +53,10 @@ async function start(): Promise<void> {
 async function open(code: string, kind = 'town', hour = 0): Promise<unknown> {
   if (now) scene.remove(now.group);
   const [cc, sub] = code.split('-'), look = looks[code] as WorldDoc['roads'] & { _traffic: WorldDoc['traffic'] }, { streets, lights } = plan(kind, cc), ms = Date.parse(base.time.utc) + hour * 3600e3;
-  const doc = { ...base, place: { cc, rc: sub ? code : '', ...(code === 'US-NY' ? { locality: 'Manhattan' } : {}) }, streets, things: lights.map(([x, z]) => ['signal', x, 0, z]), roads: look, traffic: look?._traffic, views: [], decks: [], time: { ...base.time, utc: new Date(ms).toISOString() }, rings: [{ ...base.rings[0], cx: 0, cz: 0 }] } as unknown as WorldDoc;
+  const doc = { ...base, place: { cc, rc: sub ? code : '', ...(code === 'US-NY' ? { locality: 'Manhattan' } : {}) }, streets, things: lights.map(([x, z]) => ['signal', x, 0, z]), roads: look, traffic: look?._traffic, views: [], decks: [], labels: [{ name: PLACE[cc] ?? 'Santa Rosa', kind: 'town', x: 3200, z: 100 }, { name: PLACE2[cc] ?? 'San Pedro', kind: 'village', x: -5200, z: 0 }, { name: PLACE3[cc] ?? 'El Molino', kind: 'village', x: 400, z: -1900 }], time: { ...base.time, utc: new Date(ms).toISOString() }, rings: [{ ...base.rings[0], cx: 0, cz: 0 }] } as unknown as WorldDoc;
   const half = (x: number, z: number): number => { let best = 99; for (const s of streets) for (let i = 3; i < s.p.length; i += 3) { const ax = s.p[i - 3], az = s.p[i - 1], bx = s.p[i] - ax, bz = s.p[i + 2] - az, t = Math.max(0, Math.min(1, ((x - ax) * bx + (z - az) * bz) / (bx * bx + bz * bz))); best = Math.min(best, Math.hypot(ax + bx * t - x, az + bz * t - z) - s.w / 2); } return best; };
   const town = kind === 'town', built: Built = { solid: (x, z) => town && half(x, z) > 3.6 && half(x, z) < 15, density: () => (town ? 0.2 : 0), shops: () => (town ? 0.3 : 0) };
-  const slope = (x: number, z: number): number => { if (town) return 0; const d = Math.max(0, half(x, z) - 1.5), up = z > 26 * Math.sin(x / 45) * Math.exp(-((x / 150) ** 2)); return up ? d * 0.12 : -Math.min(12, d * 0.62); };
+  const slope = (x: number, z: number): number => { if (town) return 0; const d = Math.max(0, half(x, z) - 1.5), up = z > 36 * Math.sin(x / 38) * Math.exp(-((x / 150) ** 2)); return up ? d * 0.12 : -Math.min(12, d * 0.62); };
   const ground: Ground = { height: (x, z) => slope(x, z) + (town && half(x, z) > 0 ? 0.13 : 0), classAt: (x, z) => (half(x, z) < 0 ? ASPHALT : town ? PAVING : 1) };
   const roads = new Roads(doc, built);
   roads.cuts();

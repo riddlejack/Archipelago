@@ -25,11 +25,14 @@ const G: Record<string, Glyph> = {
   x: [44, 'M-6 18L50 110M50 18L-6 110', 28, 100], y: [46, 'M-4 16L24 104M50 16L13 140', 28, 128], z: [40, 'M0 28H40L0 100H40'], ß: [46, 'M0 109V22A19 22 0 0 1 38 22C38 40 23 40 23 52C23 64 46 62 46 82A17 18 0 0 1 14 97', 0, 100],
   '.': [0, 'M0 90V109', 0, 100], ',': [4, 'M4 90V104L-3 116'], '-': [26, 'M0 55H26'], '–': [40, 'M0 55H40'], "'": [0, 'M0 -9V22', 0], '’': [0, 'M0 -9V22', 0], '/': [40, 'M46 -14L-6 114', 0, 100], ':': [0, 'M0 40V54M0 90V109', 0, 100], '(': [16, 'M18 -6A60 80 0 0 0 18 106'], ')': [16, 'M-2 -6A60 80 0 0 1 -2 106'],
   '&': [60, 'M62 104L12 34A17 18 0 1 1 42 24C42 44 0 48 0 76A24 24 0 0 0 44 84L58 56'], Ø: [60, 'M0 30A30 30 0 0 1 60 30V70A30 30 0 0 1 0 70ZM-6 108L66 -8'], ø: [48, `M0 52${BOWL}ZM-6 108L54 20`], Æ: [86, 'M-6 110L42 -10M46 0V100M86 0H36M46 48H80M86 100H46M16 68H46', 0, 100], Ł: [46, 'M0 -9V100H46M-12 62L24 36', 0], ł: [0, 'M0 -9V109M-13 62L13 38', 0, 100], Đ: [58, 'M0 0H29A29 29 0 0 1 58 29V71A29 29 0 0 1 29 100H0ZM-12 48H26'],
+  Ð: [58, 'M0 0H29A29 29 0 0 1 58 29V71A29 29 0 0 1 29 100H0ZM-12 48H26'], đ: [48, 'M48 -9V109M48 52A24 24 0 0 0 0 52V76A24 24 0 0 0 48 76M22 8H60', 0, 100], ð: [48, 'M8 -4C34 6 48 32 48 60V76A24 24 0 0 1 0 76V56A24 24 0 0 1 46 50M10 24L38 2'], Þ: [54, 'M0 -9V109M0 22H28A25 25 0 0 1 28 74H0', 0, 100], þ: [48, `M0 -9V138M0 52${BOWL}`, 0, 128],
+  æ: [76, 'M2 42A19 14 0 0 1 38 46V80A19 20 0 0 0 76 82M38 63H20A18.5 18.5 0 0 0 20 100C32 100 38 92 38 80M38 63H76V50A19 22 0 0 0 38 50'], œ: [84, `M44 63H84V50A20 22 0 0 0 44 50V78A20 22 0 0 0 82 83M44 52A22 24 0 0 0 0 52V76A22 24 0 0 0 44 76`],
+  '←': [84, 'M92 50H4M40 12L2 50L40 88'], '→': [84, 'M-8 50H80M44 12L82 50L44 88'], '↑': [60, 'M30 109V6M-6 44L30 6L66 44', undefined, 100],
 };
 /** marks over and under letters, about the middle of the letter, 0 at its top */
 const MARK: Record<string, string> = {
   '\u0300': 'M-13 -31L5 -17', '\u0301': 'M13 -31L-5 -17', '\u0302': 'M-17 -15L0 -31L17 -15', '\u0308': 'M-14 -31V-17M14 -31V-17', '\u0303': 'M-20 -18C-14 -36 14 -12 20 -30', '\u030a': 'M-9 -23A9 9 0 1 1 9 -23A9 9 0 1 1 -9 -23', '\u030c': 'M-17 -31L0 -15L17 -31',
-  '\u0304': 'M-17 -22H17', '\u0307': 'M0 -31V-17', '\u0306': 'M-16 -30A16 13 0 0 0 16 -30', '\u030b': 'M-3 -31L-15 -17M17 -31L5 -17', '\u0327': 'M2 104C16 112 6 126 -8 120', '\u0328': 'M6 104C-10 114 0 128 12 120', '\u0326': 'M4 112L-4 128',
+  '\u0304': 'M-17 -22H17', '\u0307': 'M0 -31V-17', '\u0306': 'M-16 -30A16 13 0 0 0 16 -30', '\u030b': 'M-3 -31L-15 -17M17 -31L5 -17', '\u0327': 'M2 104C16 112 6 126 -8 120', '\u0328': 'M6 104C-10 114 0 128 12 120', '\u0326': 'M4 112L-4 128', '\u0309': 'M-7 -30A8 7 0 0 1 8 -26C8 -20 0 -21 0 -14', '\u0323': 'M0 114V128', '\u031b': 'M20 6C32 6 34 -2 32 -12',
 };
 const paths = new Map<string, Path2D>();
 const path = (d: string): Path2D => { let p = paths.get(d); if (!p) paths.set(d, (p = new Path2D(d))); return p; };
@@ -42,12 +45,15 @@ export const written = (s: string): boolean => split(s).every((c) => c === ' ' |
 export interface Hand { bold?: number; narrow?: number }
 const SANS = '"Arial Narrow", "Roboto Condensed", "Noto Sans", "Noto Sans CJK JP", "Hiragino Sans", "Yu Gothic", "Microsoft YaHei", Arial, sans-serif';
 
+/** Letters whose bars end at the side stop half a stroke short of it, and sit closer to what is next to them. */
+const lean = (c: string, end: 0 | 1): number => ((end ? 'EFLTZ' : 'TZJ').includes(c) ? 0.42 : 0);
+
 /** How long a line is, for capitals `h` tall. */
 export function measure(g: Ctx, s: string, h: number, hand: Hand = {}): number {
   const { bold = 15, narrow = 0.9 } = hand;
   if (!written(s)) { g.font = `700 ${h * 1.36}px ${SANS}`; return g.measureText(s).width; }
   let x = 0;
-  for (const c of split(s)) if (!(c in MARK)) x += c === ' ' ? 34 * narrow : G[c][0] * narrow + bold + 13 * (0.55 + narrow * 0.45);
+  for (const c of split(s)) if (!(c in MARK)) x += c === ' ' ? 34 * narrow : (G[c][0] * narrow) + bold * (1 - lean(c, 0) - lean(c, 1)) + 13 * (0.55 + narrow * 0.45);
   return ((x - 13 * (0.55 + narrow * 0.45)) * h) / 100;
 }
 
@@ -75,6 +81,7 @@ export function write(g: Ctx, s: string, x: number, y: number, h: number, hand: 
       continue;
     }
     const [wide, d, top, foot] = G[c], full = wide * narrow + bold;
+    g.translate(-bold * lean(c, 0), 0);
     g.save();
     if (top !== undefined || foot !== undefined) { const a = top === undefined ? -40 : top * deep, b = foot === undefined ? 160 : foot >= 100 ? bold + foot * deep : foot; g.beginPath(); g.rect(-bold, a, full + bold * 2, b - a); g.clip(); }
     // strokes keep their width while the letter is squeezed
@@ -84,8 +91,9 @@ export function write(g: Ctx, s: string, x: number, y: number, h: number, hand: 
     g.stroke(p);
     g.restore();
     mid = full / 2; tall = c === c.toUpperCase() || 'bdfhkl'.includes(c);
-    g.translate(full + gap, 0);
-    mid -= full + gap;
+    const step = full + gap - bold * lean(c, 1);
+    g.translate(step, 0);
+    mid -= step;
   }
   g.restore();
 }
