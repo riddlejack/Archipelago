@@ -8,6 +8,7 @@ import {
 } from './nodes';
 import { indoors, lampHeads, lampLight } from './lamplight';
 import type { Sky } from './sky';
+import { cityShare } from './probe';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -83,7 +84,8 @@ class StreetNode extends THREE.TempNode {
     // what falls on a dull surface from all round is much the same with the houses in it
     if (rough.isConstNode || rough.node?.isConstNode) return heaven;
     // lacquer is what one judges a car by: it mirrors a little more than its due
-    return street(this.sky, this.setting(), dir.toVar(), rough, heaven).mul(mix(float(1), float(1.5), drop(0.3, 0.1, rough)));
+    // the street itself is in the scene's environment where it has been drawn (probe.ts), and need not be made up
+    return mix(street(this.sky, this.setting(), dir.toVar(), rough, heaven), heaven, cityShare(positionWorld)).mul(mix(float(1), float(1.5), drop(0.3, 0.1, rough)));
   }
 }
 export const streetLight = (sky: Sky, setting: () => Setting): N => nodeObject(new StreetNode(sky, setting));

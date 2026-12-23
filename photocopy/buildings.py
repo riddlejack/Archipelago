@@ -1422,7 +1422,7 @@ def _shops(w, jobs, close) -> list[dict]:
     for f in w.data["near"].get("place", []):
         k = fa.shop_kind(f.props.get("basic_category"))
         if k is not None and f.name and f.geom.geom_type == "Point" and (f.props.get("confidence") or 0) > 0.55 and f.props.get("operating_status") in (None, "open"):
-            places.append((f.props["confidence"], f.name, k, f.geom))
+            places.append((f.props["confidence"], fa.spelled(f.name), k, f.geom))
     if not close:
         return []
     fronts, own = [], []

@@ -145,6 +145,6 @@ An export rounds the location to about a kilometre and removes what the camera w
 | the horizon fits but the near ground does not | the survey there is coarse; try `--eye`, or a smaller `--accuracy` |
 | an indoor photo, or nothing but sky and faces | nothing to match: build the place, and say so |
 | a night photo with streaks of light | `--shutter 15` if the file has lost its exposure time; the viewer then holds its own shutter open as long |
-| a historical photo | give its date with `--when`; past fifteen years it is treated as `--old`, and houses built since are taken down. If it does not lock, pin things that have not moved, such as ridges and old towers |
+| a historical photo | give its date with `--when`; past fifteen years it is treated as `--old`, and houses built since are taken down, trees get the height and the kind the photo shows, and a river goes back to its old bed. If it does not lock, pin things that have not moved, such as ridges and old towers |
 
 Improving the tool itself: read `docs/photocopy/ARCHITECTURE.md` first.

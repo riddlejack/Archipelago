@@ -10,6 +10,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 
+import re
+
 import numpy as np
 
 # close-up layers, in viewer/public/detail's order
@@ -449,6 +451,19 @@ SHOP_WORDS = {
 }
 FASCIA = {0: "#6b1f1a #1f2a24 #2a211b #8a4a1c #18181a", 1: "#e3d7bd #3b2a20 #2f4a44 #d8c4a4 #7a4a30", 2: "#17261f #1a1a1d #3a1c18 #22303f", 3: "#1f5a34 #a5261d #d9a21b #1d4a7a", 4: "#141416 #e6e3dc #2b2b2d #8a7a68",
           5: "#caa9a4 #2a2a2c #e6e0d4 #5a7a7a", 6: "#1d3a6a #1f5a4a #a5261d #e6e3dc", 7: "#22303f #7a5a2c #2f4a3a #4a2030 #c9b48c", 8: "#1a1a1d #3a2c1e #22303f"}
+
+# slips of whoever typed a name into the map: a sign painter would have caught them
+SLIPS = {"loungue": "lounge", "louge": "lounge", "restaraunt": "restaurant", "restuarant": "restaurant", "resturant": "restaurant", "restarant": "restaurant", "pharmcy": "pharmacy", "phamacy": "pharmacy", "jewlery": "jewelry", "jewelery": "jewelry",
+         "jewlers": "jewelers", "delicatesen": "delicatessen", "bakey": "bakery", "accesories": "accessories", "stationary store": "stationery store", "cofee": "coffee", "coffe": "coffee", "sandwhich": "sandwich", "expresso": "espresso", "cusine": "cuisine", "hardwear": "hardware"}
+_SLIP = re.compile(r"\b(" + "|".join(SLIPS) + r")\b", re.I)
+
+
+def spelled(name: str) -> str:
+    def right(m):
+        was, now = m[0], SLIPS[m[0].lower()]
+        return now.upper() if was.isupper() else now.capitalize() if was[0].isupper() else now
+    return _SLIP.sub(right, name)
+
 
 # what a shop's sign said before its name was on a map
 TRADES = {0: ("LUNCHEONETTE", "PIZZA", "COMIDAS CHINAS", "RESTAURANT", "COFFEE SHOP"), 1: ("COFFEE SHOP", "BAKERY", "DONUTS", "BAGELS"), 2: ("BAR", "BAR & GRILL", "TAVERN"),
