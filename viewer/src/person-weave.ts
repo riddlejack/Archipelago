@@ -349,8 +349,6 @@ export function paintHat(K: Paint): void {
     c.assign(weave(lK.z, uv, A, B, C, seed, float(0.62).sub(uv.y).abs().add(0.0)));
     // a nun's is white round the face
     c.assign(mix(c, vec3(0.80, 0.79, 0.76), codeIs(HatPaint.HABIT).select(edge(uv.y.sub(0.030)), 0)));
-    // folds that gather under the chin
-    slope.y.addAssign(sin(uv.y.mul(95).add(sin(ang.mul(3)).mul(2))).mul(smoothstep(1.60, 1.52, y)).mul(smoothstep(1.40, 1.47, y)).mul(0.22));
   }).Else(() => {
     c.assign(weave(lK.z, vec2(uv.x, y), A, B, C, seed, y.sub(1.70)));
     If(codeIs(HatPaint.KNIT).or(codeIs(HatPaint.CHULLO)), () => {

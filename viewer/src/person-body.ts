@@ -1,6 +1,6 @@
 // Adapted from slop-newyork (https://github.com/mrdoob/slop-newyork), MIT License, Copyright (c) 2026 Mr.doob
 // What people are made of: every part is a grid of points worked out by a function. Hair is in
-// person-hair.ts, clothes in person-cloth.ts, hats, shoes and bags in person-gear.ts; heads, hands and bare feet are modelled (person-kit.ts). The shapes a world needs go into one texture and one
+// person-hair.ts, clothes in person-cloth.ts, cloth over the head in person-veil.ts, hats, shoes and bags in person-gear.ts; heads, hands and bare feet are modelled (person-kit.ts). The shapes a world needs go into one texture and one
 // draw can hold a whole crowd; the rest are made when somebody turns up in them. Simpler levels are the same points with most left out.
 import * as THREE from 'three/webgpu';
 import { ARM_OUT, BONE, FORE, HIP_X, UPPER, shoulder } from './person-rig';
@@ -8,6 +8,7 @@ import { ARM_SPREAD, Part, SETS, Set, every, grid, grids, lerp, mesh, one, smoot
 import { HAIR_NAMES, doneCombing } from './person-hair';
 import { HEAD_TEXELS, type Kit } from './person-kit';
 import { BOTTOM_NAMES, DRAPE_NAMES, TOP_NAMES, doneHanging } from './person-cloth';
+import { doneVeiling } from './person-veil';
 import { HAT_NAMES, PROPS, SHOES, SHOE_KINDS } from './person-gear';
 
 export { Part, Set } from './person-form';
@@ -131,14 +132,14 @@ export class Shapes {
     this.texture.needsUpdate = true;
     this.levels = [0, 1, 2].map((l) => this.level(l));
     this.stale = false;
-    doneHanging(); doneCombing();
+    doneHanging(); doneCombing(); doneVeiling();
   }
 
   /** Makes what is still likely to be needed, for about `ms`. The texture goes to the card once, at the end. */
   more(ms = 3): void {
     if (!this.queue.length) return;
     for (const t0 = performance.now(); this.queue.length && performance.now() - t0 < ms; ) { const [s, m] = this.queue.shift()!; if (!this.slots[s].has(m) && this.slots[s].size < this.room[s]) this.put(s, m); }
-    if (!this.queue.length) { if (this.stale) this.texture.needsUpdate = true; this.stale = false; doneHanging(); doneCombing(); }
+    if (!this.queue.length) { if (this.stale) this.texture.needsUpdate = true; this.stale = false; doneHanging(); doneCombing(); doneVeiling(); }
   }
 
   /** Where in the texture a shape is, made now if it has not been. When there is no room left the nearest thing that is there does. */

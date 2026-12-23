@@ -391,7 +391,7 @@ export function person(seed: number, place: Place, wish: Wish = {}): Person {
     pack(O.da), pack(O.db), pack(O.dc), O.drapeWeave,
     pack(O.hb), pack(O.hc), O.hatWeave, fold,
     O.number, bag, O.ribbon, O.gloves < 0 ? -1 : pack(O.gloves),
-    tuck, O.under ? 1 : 0, /^(hood|pointed|hijab|shayla|niqab|habit|tagelmust)$/.test(hat) ? 1 : 0, Math.round(kin.face[0] * 63) * 64 + Math.round(kin.face[1] * 63),
+    tuck, O.under ? 1 : 0, /^(hood|pointed|hijab|shayla|niqab|habit|tagelmust)$/.test(hat) ? 1 : hat === 'headscarf' ? 0.4 : 0, Math.round(kin.face[0] * 63) * 64 + Math.round(kin.face[1] * 63),
     ...faceOf({ build: kin.face.map((v, i) => v * 0.35 + (i === family ? 0.65 : 0)), female: f, years, heavy, luck }), 0.12 + own() ** 1.6 * (child ? 0.8 : 0.55), hair === 'cornrows' ? 1 : 0,
   ];
   return { female: f, child, old, height, age: years / 90, build: kin.face, family, tone, curl, prop: O.prop, wears: { top: tops, bottom: O.bottom, drape: O.drape, hat, shoe: O.shoe, hair }, row, r: r() };

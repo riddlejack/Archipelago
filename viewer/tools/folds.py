@@ -227,7 +227,30 @@ def trouser(f, room, long_, bent, nr=150, nc=96, **how):
     return C, straight, last
 
 
+def veil(f, long_, slope, nr=110, nc=180, **how):
+    """A cloth held round the head at the jaw that falls over neck, shoulders and chest: cut as a wide cone, so there is too much of it."""
+    a, w = np.meshgrid(np.arange(nc) / nc * 2 * PI, np.linspace(0, long_, nr))
+    r0 = 0.090 * 0.106 / np.hypot(0.106 * np.sin(a), 0.090 * np.cos(a))
+    P = about(a, r0 + w * np.sin(slope), 1.565 - w * np.cos(slope))
+    a2, y2 = np.meshgrid(np.arange(72) / 72 * 2 * PI, np.arange(1.545, 0.95, -0.012))
+    S = about(a2, trunk(f, a2, y2) + 0.012 * smooth(1.50, 1.42, y2), y2)
+    solids = [([S], tube(S))]
+    for side in (1, -1):
+        a3, d3 = np.meshgrid(np.arange(32) / 32 * 2 * PI, np.linspace(-0.045, 0.40, 40))
+        r = (arm(f, np.maximum(d3, 0.0), a3) + 0.012) * np.sqrt(np.clip(1 - (np.minimum(d3, 0) / 0.05) ** 2, 0.01, 1))
+        A = SHOULDER[f] + d3[..., None] * DOWN + (np.sin(a3) * r)[..., None] * OUT_ + (np.cos(a3) * r)[..., None] * np.array([0, 0, 1.0])
+        t = tube(A)
+        if side < 0:
+            A = A * [-1, 1, 1]
+            t = [q[::-1] for q in t]
+        solids.append(([A], t))
+    hold = np.zeros_like(a)
+    hold[:2] = 1
+    return P, hang([P], hold, solids, 70, **how)[-1]
+
+
 JOBS = {
+    "veil": lambda: veil("f", 0.46, 0.80, mass=0.18, bend=0.25, stiff=22, gap=0.006),
     "robe": lambda: falls("m", 1.36, 0.08, 0.020, 0.095, 130, mass=0.22, bend=0.3, stiff=25, gap=0.010),
     "coat": lambda: falls("m", 1.36, 0.50, 0.024, 0.050, 100, mass=0.35, bend=2.5, stiff=25, gap=0.014),
     "skirt": lambda: falls("f", 1.00, 0.30, 0.004, 0.110, 90, mass=0.2, bend=0.2, stiff=20, gap=0.007),

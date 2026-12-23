@@ -8,7 +8,7 @@ import {
 } from './nodes';
 import { TEX_W, Part, Set } from './person-body';
 import { BodyLight, Kind, headAt, paintFoot, paintHair, paintHand, paintHead, type Bare } from './person-face';
-import type { Kit } from './person-kit';
+import { HEAD_TEXELS, type Kit } from './person-kit';
 import { FOLD_H, FOLD_W, Fold, folds } from './person-figure';
 import { ARM_SPREAD } from './person-form';
 import { HIP_X } from './person-gait';
@@ -43,7 +43,7 @@ function clothTexture(): THREE.DataArrayTexture {
     }
   }
   // the square twice, for the others are twice as tall
-  const layer = FOLD_W * FOLD_H * 4, d = new Uint8Array(layer + (folds?.length ?? layer * Fold.KNIT));
+  const layer = FOLD_W * FOLD_H * 4, d = new Uint8Array(layer + (folds?.length ?? layer * Fold.VEIL));
   if (folds) d.set(folds, layer); else for (let i = layer; i < d.length; i++) d[i] = 128;
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
     const q = (i: number, j: number) => h[((j + S) % S) * S + ((i + S) % S)], k = (y * S + x) * 4;
@@ -65,6 +65,7 @@ function clothTexture(): THREE.DataArrayTexture {
 
 // ------------------------------------------------------------------------------------------------ shaders
 
+const HEART = vec3(0, 1.628, -0.012);
 export interface Tables { shapes: THREE.DataTexture; poses: THREE.DataTexture; looks: THREE.DataTexture; clock: N; kit: Kit }
 
 const qrot = (q: N, v: N): N => v.add(cross(q.xyz, cross(q.xyz, v).add(v.mul(q.w))).mul(2));
@@ -104,12 +105,18 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
     // heads are kept another way; what is on them, on hands and on feet no weight changes, and hands only hang further out
     const head = isV(Part.HEAD).or(isV(Part.EYE)).toVar(), same = isV(Part.HAIR).or(isV(Part.HAND)).or(isV(Part.SHOE)).toVar(), extra = vec4(s2.xyz, 0).toVar();
     const p = s0.xyz.add(select(same, vec3(s0.x.sign().mul(isV(Part.HAND).select(ARM_SPREAD, 0)), 0, 0), s2.xyz).mul(l1.z)).toVar(), n = s1.xyz.toVar(), code = int(s1.w.add(0.5).mod(32768)).toVar();
-    If(head, () => {
-      const h = headAt(kit, T.clock, level, int(at.x.add(0.5)), at.y, (k) => look(T, k, row), C.y);
-      p.assign(h.p); n.assign(h.n); s0.assign(vec4(h.at, h.sky)); extra.assign(h.extra);
-      s3.assign(vec4(0, h.uv, h.crease)); s2.w.assign(smoothstep(1.545, 1.475, h.at.y)); code.assign(BONE.HEAD + BONE.CHEST * 32 + BONE.HEAD * 1024);
+    // what lies on a head has the number of the point under it, and goes where that point goes
+    const on = isV(Part.HAT).or(isV(Part.VEIL)).select(floor(s3.x), 0).toVar();
+    If(head.or(on.greaterThan(0.5)), () => {
+      const h = headAt(kit, T.clock, level, int(select(head, at.x, on.sub(1).mul(HEAD_TEXELS)).add(0.5)), select(head, at.y, float(0)), (k) => look(T, k, row), C.y);
+      If(head, () => {
+        p.assign(h.p); n.assign(h.n); s0.assign(vec4(h.at, h.sky)); extra.assign(h.extra);
+        // under a scarf ears and hair lie flat
+        If(l16.z.greaterThan(0.1), () => { p.assign(p.sub(HEART).mul(oneMinus(smoothstep(-0.002, 0.018, h.crease).mul(0.07))).add(HEART)); p.x.subAssign(p.x.sign().mul(abs(h.at.x).sub(0.0725).max(0))); });
+        s3.assign(vec4(0, h.uv, h.crease)); s2.w.assign(smoothstep(1.545, 1.475, h.at.y)); code.assign(BONE.HEAD + BONE.CHEST * 32 + BONE.HEAD * 1024);
+      }).Else(() => { p.addAssign(h.p.sub(h.at).mul(isV(Part.HAT).select(1, smoothstep(1.505, 1.545, p.y)))); });
     });
-    const y0 = s0.y.toVar(), ease = look(T, 8, row).x.toVar(), loose = floor(s3.x).div(1000).toVar();
+    const y0 = s0.y.toVar(), ease = look(T, 8, row).x.toVar(), loose = select(on.greaterThan(0.5), float(0), floor(s3.x).div(1000)).toVar();
     // which folds it has and how deep, and how far the knee or the elbow is bent
     const folds = floor(s1.w.add(0.5).div(32768)).toVar();
     If(folds.greaterThan(0.5).and(head.not()).and(same.not()), () => {
@@ -143,7 +150,7 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
     // and a shirt inside a cloak
     If(isV(Part.TOP).and(l9.y.greaterThan(0.5)), () => { const lay = look(T, 14, row).w; p.xz.mulAssign(oneMinus(smoothstep(1.40, 1.15, y0).mul(select(abs(lay.sub(0.3)).lessThan(0.05), float(0.26), select(abs(lay.sub(0.4)).lessThan(0.05), float(0.07), float(0)))))); });
     // a strap or a shawl lies on whatever is worn under it; a hood that is up is not also down
-    If(isV(Part.STRAP).or(isV(Part.BAG)).or(isV(Part.DRAPE)), () => { p.xz.addAssign(normalize(p.xz).mul(ease.sub(0.013).max(0).mul(step(1.05, p.y)))); });
+    If(isV(Part.STRAP).or(isV(Part.BAG)).or(isV(Part.DRAPE)), () => { p.xz.addAssign(normalize(p.xz).mul(ease.sub(0.013).max(0).add(isV(Part.STRAP).select(l16.z.mul(0.022).mul(smoothstep(1.20, 1.27, p.y)), 0)).mul(step(1.05, p.y)))); });
     If(isV(Part.VEIL), () => { p.xz.addAssign(normalize(p.xz).mul(ease.sub(0.010).max(0).mul(smoothstep(1.54, 1.46, p.y)))); });
     If(isV(Part.COLLAR).and(l16.z.greaterThan(0.5)), () => { p.assign(vec3(0, 1.45, -0.01)); });
     // what only throws a shadow keeps under the skin of who is drawn in full
@@ -227,12 +234,12 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
     const cloth_ = part.lessThan(Part.LEG - 0.5).or(is(Part.HAT)).or(is(Part.BAG)).or(part.greaterThan(Part.STRAP + 0.5)).select(1, 0).mul(select(is(Part.PANTS).and(lF.y.equal(Low.TIGHT)), float(0.35), float(1))).mul(oneMinus(bared)).toVar();
     if (near) {
       const tile = (v: N): N => texture(clothTexture(), vec2(v.x, v.y.mul(0.5))).depth(int(0));
-      const amt = vU.z.mul(cloth_), a = tile(uv.mul(1.9).add(vec2(seed.mul(0.37), seed.mul(0.61)))), b = tile(vec2(uv.x.mul(4.75), uv.y.mul(4.1)).add(seed.mul(0.23)));
+      const amt = select(is(Part.VEIL), float(0.22), vU.z).mul(cloth_), a = tile(uv.mul(1.9).add(vec2(seed.mul(0.37), seed.mul(0.61)))), b = tile(vec2(uv.x.mul(4.75), uv.y.mul(4.1)).add(seed.mul(0.23)));
       slope.addAssign(a.rg.sub(0.502).mul(1.5).add(b.rg.sub(0.502).mul(0.55)).mul(amt));
       // the folds of the garment itself, unrolled: round it from the middle of the back, and down from its top
-      const sleeve = is(Part.SLEEVE), pants = is(Part.PANTS), skirt = is(Part.SKIRT), wide = vX.y.greaterThan(10.5), kind = select(wide, float(Fold.SKIRT), floor(vX.y.add(0.5))).toVar(), way = select(sleeve, uv.x.sign(), select(pants, q.x.sign(), float(1))).toVar(), belt = select(skirt, select(lH.x.greaterThan(1.2), float(1.285), float(1.02)), float(1.50));
-      const round = select(sleeve, uv.x.div(0.05).sub(way.mul(7)), select(pants, uv.x.div(0.075).sub(4), select(wide, uv.x.mul(0.5), uv.x).sub(floor(uv.x.div(10).add(0.5)).mul(10)).div(0.16754))).div(6.28318).add(0.5);
-      const down = select(sleeve, uv.y.div(0.56), select(pants, float(1.02).sub(y).div(0.97), belt.sub(y).div(belt.sub(select(skirt, fract(l(11).z).mul(2), lH.x)).max(0.1)))).clamp(0.003, 0.997);
+      const sleeve = is(Part.SLEEVE), pants = is(Part.PANTS), skirt = is(Part.SKIRT), scarf = is(Part.VEIL), wide = vX.y.greaterThan(14.5), kind = select(wide, float(Fold.SKIRT), floor(vX.y.add(0.5))).toVar(), way = select(sleeve, uv.x.sign(), select(pants, q.x.sign(), float(1))).toVar(), belt = select(skirt, select(lH.x.greaterThan(1.2), float(1.285), float(1.02)), float(1.50));
+      const round = select(sleeve, uv.x.div(0.05).sub(way.mul(7)), select(pants, uv.x.div(0.075).sub(4), select(scarf, uv.x.div(mix(float(0.095), float(0.17), smoothstep(0.1, 0.5, uv.y))), select(wide, uv.x.mul(0.5), uv.x).sub(floor(uv.x.div(10).add(0.5)).mul(10)).div(0.16754)))).div(6.28318).add(0.5);
+      const down = select(sleeve, uv.y.div(0.56), select(pants, float(1.02).sub(y).div(0.97), select(scarf, vU.z, belt.sub(y).div(belt.sub(select(skirt, fract(l(11).z).mul(2), lH.x)).max(0.1))))).clamp(0.003, 0.997);
       const lies = texture(clothTexture(), vec2(round, down)).depth(int(kind)).rgb, bent = texture(clothTexture(), vec2(round, down)).depth(int(kind.add(sleeve.or(pants).select(1, 0)))).rgb, fold = mix(lies, bent, vX.w).sub(0.502).toVar(), much = vX.z.mul(cloth_).toVar();
       slope.addAssign(fold.rg.mul(vec2(way, 1)).mul(2.4).mul(much));
       c.mulAssign(fold.b.mul(1.5).mul(much).add(1).clamp(0.45, 1.2));

@@ -540,6 +540,7 @@ def all_folds():
     out["coat"] = folded(hung("coat", "one", 1.50, 0.50, np.linspace(1.36, 0.50, 100), much=0.05)[0], 1.0, 1.0)
     out["skirt"] = folded(hung("skirt", "one", 1.00, 0.30, np.linspace(1.00, 0.30, 90), much=0.05)[0], 0.7, 1.1)
     out["knit"] = folded(hung("knit", "one", 1.50, 0.91, np.linspace(1.40, 0.91, 100))[0], 0.59, 1.0)
+    out["veil"] = folded(hung("veil", "one", 0, 0.46, np.linspace(0, 0.46, 110), much=0.045)[0] * smooth(0, 0.14, np.linspace(0, 1, H_))[:, None, None], 0.46, 1.0)
     return out
 
 
@@ -565,7 +566,7 @@ if __name__ == "__main__":
                 Image.fromarray(np.round(np.clip(a, 0, 1) * 255).astype("uint8")).save(HUNG / f"{n}.png")
         doc["folds"] = list(folds)
         # a fifth of a millimetre to the step
-        put("swell", np.round(np.clip([swell(n) for n in ("robe", "coat", "skirt")], -0.025, 0.025) * 5000).astype("i1").tobytes(), "i1", [3, *SWELL])
+        put("swell", np.round(np.clip([swell(n) for n in ("robe", "coat", "skirt", "veil")], -0.025, 0.025) * 5000).astype("i1").tobytes(), "i1", [4, *SWELL])
     head = json.dumps(doc, separators=(",", ":")).encode()
     head += b" " * (-len(head) % 4)
     OUT.parent.mkdir(parents=True, exist_ok=True)

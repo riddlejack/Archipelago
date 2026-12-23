@@ -1,12 +1,12 @@
 // Adapted from slop-newyork (https://github.com/mrdoob/slop-newyork), MIT License, Copyright (c) 2026 Mr.doob
-// What goes on heads and feet and over shoulders: hats and wound cloth, scarves that cover the head, shoes and bare feet, bags.
+// What goes on heads and feet and over shoulders: hats and wound cloth, shoes and bare feet, bags. Scarves that cover the head: person-veil.ts.
 import * as THREE from 'three/webgpu';
-import { ARM_SPREAD, HEAD_Z, Part, Set, along, bell, clamp, grid, legSkin, lerp, lobe, noise, one, pw, round, scalp, smooth, type Frame } from './person-form';
+import { ARM_SPREAD, HEAD_Z, Part, Set, bell, clamp, grid, legSkin, lerp, lobe, noise, one, pw, round, scalp, smooth, type Frame } from './person-form';
 import { trunk } from './person-figure';
-import { lies, NOMINAL } from './person-cloth';
+import { anchor } from './person-veil';
 import { ARM_OUT, BONE, FORE, HIP_X, UPPER, shoulder } from './person-rig';
 
-const { sin, cos, abs, max, min, PI, hypot, floor, sqrt, acos, sign } = Math;
+const { sin, cos, abs, max, min, PI, hypot, floor } = Math;
 const V = THREE.Vector3;
 
 // ------------------------------------------------------------------------------------------------ hats
@@ -26,7 +26,7 @@ interface Hat {
 const DOME: [number, number][] = [[0, 1], [0.24, 0.985], [0.46, 0.94], [0.65, 0.86], [0.80, 0.74], [0.90, 0.58], [0.965, 0.40], [0.99, 0.24], [1, 0.12], [1, 0]];
 const DRUM: [number, number][] = [[0, 0.98], [0.4, 1], [0.78, 0.995], [0.90, 0.96], [0.94, 0.86], [0.955, 0.68], [0.97, 0.50], [0.98, 0.33], [0.99, 0.16], [1, 0]];
 const CONE: [number, number][] = [[0, 1], [0.05, 0.975], [0.16, 0.86], [0.30, 0.71], [0.44, 0.565], [0.58, 0.42], [0.71, 0.29], [0.83, 0.17], [0.93, 0.07], [1, 0]];
-const PUFF: [number, number][] = [[0, 0.90], [0.30, 0.95], [0.60, 1.0], [0.86, 0.97], [1.02, 0.84], [1.10, 0.66], [1.12, 0.47], [1.09, 0.28], [1.04, 0.12], [1, 0]];
+const PUFF: [number, number][] = [[0, 0.99], [0.30, 1.0], [0.58, 0.975], [0.82, 0.90], [1.00, 0.77], [1.09, 0.60], [1.11, 0.43], [1.09, 0.26], [1.05, 0.11], [1, 0]];
 export const HATS: Record<string, Hat> = {
   none: { edge: [0, 0, 0], crown: 0, off: 0 },
   beanie: { edge: [1.678, 1.640, 1.612], crown: 1.776, off: 0.012, band: [0.007, 0.040] },
@@ -51,7 +51,7 @@ export const HATS: Record<string, Hat> = {
   hood: { edge: [0, 0, 0], crown: 0, off: 0 }, pointed: { edge: [0, 0, 0], crown: 0, off: 0 }, habit: { edge: [0, 0, 0], crown: 0, off: 0 }, tagelmust: { edge: [1.684, 1.660, 1.638], crown: 1.800, off: 0.030, form: PUFF },
 };
 export const HAT_NAMES = Object.keys(HATS);
-const hats = Object.values(HATS), _h = new V(), _i = new V(), _j = new V(), _k = new V();
+const hats = Object.values(HATS), _h = new V(), _i = new V(), _j = new V();
 const ringed = (v: [number, number, number], a: number): number => { const c = cos(a); return c > 0 ? lerp(v[1], v[0], c * c) : lerp(v[1], v[2], c * c); };
 
 const HC = 30, HR = 16;
@@ -65,6 +65,7 @@ grid(Part.HAT, Set.HAT, HC, HR, (m, _w, c, r, _s, o) => {
   if (!H.crown) {
     // two cords one upon the other
     const w = (r / HR) * PI * 2 + 0.6, two = 1 + 0.22 * cos(2 * w), R = L + 0.016 - 0.012 * cos(w) * two * 0.9, y = low + 0.002 + 0.0165 * sin(w);
+    scalp(a, 1.71, _j); o.loose = (anchor(_j) + 0.5) / 1000;
     o.p.set(nx * R, y, HEAD_Z + nz * R); o.v = r / HR; o.u = a * 0.095;
     return true;
   }
@@ -84,6 +85,8 @@ grid(Part.HAT, Set.HAT, HC, HR, (m, _w, c, r, _s, o) => {
   if (name === 'wrap') { R += 0.004 * sin(a * 2 + f[1] * 9) + 0.022 * bell(abs(a), PI, 0.5) * bell(f[1], 0.75, 0.35); y += 0.018 * smooth(0, -1, C) * smooth(0.5, 1, f[1]); }
   if (name === 'toque') R += 0.005 * cos(a * 15) * smooth(0.30, 0.6, f[1]);
   if (name === 'bike') { o.crease = 0; R *= 1 + 0.07 * C * C; }
+  // it sits on this head: each column goes with the brow, the temple or the nape under it
+  scalp(a, 1.695, _j); o.loose = (anchor(_j) + 0.5) / 1000;
   o.p.set(nx * R, y, HEAD_Z + nz * R - (name === 'beanie' ? 0.012 * smooth(1.70, 1.775, y) : 0));
   o.v = y;
   if (r > 9) {
@@ -100,75 +103,6 @@ grid(Part.HAT, Set.HAT, HC, HR, (m, _w, c, r, _s, o) => {
   if (H.tip) { const q = H.tip, cy = 1.655, dy = o.p.y - cy, dz = o.p.z - HEAD_Z; o.p.y = cy + dy * cos(q) + dz * sin(q); o.p.z = HEAD_Z + dz * cos(q) - dy * sin(q); }
   return true;
 }, { cols: [0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30], rows: [0, 2, 4, 6, 9, 13, 16] }, { cols: [0, 7, 15, 23, 30], rows: [0, 3, 9, 13] });
-
-// ------------------------------------------------------------------------------------------------ cloth over the head
-
-interface Veil {
-  /** the hole for the face: brow and chin as height and depth, the cheeks as half width, height and depth */
-  brow: [number, number]; chin: [number, number]; cheek: [number, number, number];
-  off: number; /** room for hair behind; how far off the neck in front, at the sides and behind */ bun: number; neck: [number, number, number];
-  /** where it ends, by angle */
-  hem: [front: number, side: number, back: number]; fold: number; point?: number; flat?: boolean; /** hangs open in front, from the temples to the chest */ drop?: boolean;
-}
-const veil = (brow: [number, number], chin: [number, number], cheek: [number, number, number], off: number, bun: number, neck: [number, number, number], hem: [number, number, number], fold: number, more: Partial<Veil> = {}): Veil => ({ brow, chin, cheek, off, bun, neck, hem, fold, ...more });
-const VEILS: Record<string, Veil> = {
-  hijab: veil([1.700, 0.084], [1.516, 0.060], [0.0725, 1.610, 0.034], 0.013, 0.024, [0.030, 0.020, 0.026], [1.285, 1.425, 1.300], 0.9),
-  shayla: veil([1.707, 0.080], [1.478, 0.052], [0.080, 1.610, 0.028], 0.017, 0.026, [0.026, 0.026, 0.034], [1.255, 1.415, 1.230], 1.3),
-  headscarf: veil([1.712, 0.078], [1.514, 0.060], [0.0775, 1.612, 0.026], 0.013, 0.018, [0.022, 0.016, 0.024], [1.375, 1.440, 1.330], 0.7),
-  niqab: veil([1.655, 0.094], [1.622, 0.104], [0.0560, 1.640, 0.070], 0.013, 0.024, [0.062, 0.030, 0.026], [1.200, 1.400, 1.220], 0.9, { flat: true }),
-  dupatta: veil([1.735, 0.052], [1.420, 0.100], [0.092, 1.610, 0.014], 0.022, 0.030, [0.040, 0.050, 0.044], [1.230, 1.330, 1.020], 1.4, { drop: true }),
-  keffiyeh: veil([1.716, 0.088], [1.360, 0.120], [0.096, 1.600, 0.034], 0.018, 0.016, [0.048, 0.066, 0.056], [1.210, 1.340, 1.110], 1.6, { drop: true }),
-  hood: veil([1.722, 0.100], [1.516, 0.080], [0.092, 1.620, 0.052], 0.030, 0.020, [0.036, 0.034, 0.036], [1.460, 1.476, 1.450], 0.3), pointed: veil([1.730, 0.098], [1.480, 0.070], [0.096, 1.610, 0.046], 0.032, 0.020, [0.036, 0.040, 0.046], [1.430, 1.460, 1.400], 0.4, { point: 0.13 }),
-  habit: veil([1.704, 0.082], [1.512, 0.058], [0.0735, 1.610, 0.036], 0.016, 0.026, [0.030, 0.034, 0.044], [1.340, 1.390, 1.090], 1.0), tagelmust: veil([1.668, 0.092], [1.606, 0.108], [0.0600, 1.636, 0.066], 0.016, 0.010, [0.056, 0.040, 0.040], [1.360, 1.430, 1.380], 1.2, { flat: true }),
-};
-const HC0 = new V(0, 1.628, HEAD_Z), VC = 28, VR = 17;
-grid(Part.VEIL, Set.HAT, VC, VR, (m, heavy, c, r, _s, o) => {
-  const E = VEILS[HAT_NAMES[m]];
-  if (!E) return false;
-  // one that hangs open in front has nothing there: its columns begin at the opening's two edges
-  const i = abs(c - VC / 2), way = E.drop ? max(i - 1, 0) / (VC / 2 - 1) : 0, a = E.drop ? (c < VC / 2 ? -1 : 1) * lerp(0.50, PI, way) : round(c, VC), S = sin(a), C = cos(a), rr = min(max(r, 1), 15);
-  o.n = null; o.crease = 0.45;
-  // the edge round the face: the chin is ahead, the brow lies behind it on the way over the crown
-  const t = (1 - C) / 2;
-  let ey = C > 0 ? lerp(E.cheek[1], E.chin[0], C ** 1.4) : lerp(E.cheek[1], E.brow[0], (-C) ** 0.9), ez = lerp(E.cheek[2], C > 0 ? E.chin[1] : E.brow[1], C * C), ex = E.cheek[0] * pw(S, 0.85);
-  if (E.drop) { const w = [[0, 0.085, E.hem[0] + 0.004, 0.135], [0.12, 0.098, 1.37, 0.115], [0.24, 0.100, 1.468, 0.070], [0.36, 0.094, 1.545, 0.045], [0.52, 0.0915, 1.620, 0.030], [0.68, 0.082, 1.680, 0.050], [0.84, 0.050, E.brow[0] - 0.002, E.brow[1] - 0.012], [1, 0, E.brow[0], E.brow[1]]], e = along(w.map((q) => [-q[0], q[1], q[2], q[3]]), -way); ex = sign(S || 1) * e[1]; ey = e[2]; ez = e[3]; }
-  _h.set(ex, ey, ez).sub(HC0);
-  // under the jaw, or the nape
-  const low = E.drop && ey < 1.515, Ny = low ? ey - 0.004 : lerp(1.520, 1.535, t), off = ringed(E.neck, a);
-  scalp(a, max(Ny, 1.50), _i, 0.9); _i.y = Ny; const RN = hypot(_i.x, _i.z - HEAD_Z), q = (RN + off) / RN; _i.x *= q; _i.z = HEAD_Z + (_i.z - HEAD_Z) * q; _i.sub(HC0);
-  if (rr <= 8) {
-    const u = (rr - 1) / 7, lE = _h.length(), lN = _i.length(), dE = _h.clone().divideScalar(lE), dN = _i.clone().divideScalar(lN), over = smooth(0, -0.62, C);
-    // on its way it passes over the crown, never round the front
-    const dM = dE.clone().add(dN).normalize().lerp(_j.set(S * 0.66, 0.70, -0.66), over).normalize(), first = u < 0.5, A = first ? dE : dM, B = first ? dM : dN, k = first ? u * 2 : u * 2 - 1, w = acos(clamp(A.dot(B), -1, 1)), arc = acos(clamp(dE.dot(dM), -1, 1)) + acos(clamp(dM.dot(dN), -1, 1));
-    if (w < 0.01) _j.copy(A).lerp(B, k); else _j.copy(A).multiplyScalar(sin((1 - k) * w) / sin(w)).addScaledVector(B, sin(k * w) / sin(w));
-    _j.normalize();
-    const ear = 0.014 * bell(_j.y, -0.12, 0.35) * smooth(0.75, 0.98, abs(_j.x)), rx = 0.0785 + E.off + ear, ry = _j.y > 0 ? 0.122 + E.off : 0.120, rz = _j.z > 0 ? 0.100 + E.off * 0.5 : 0.095 + E.off + E.bun * bell(_j.y, -0.15, 0.55);
-    let R = 1 / sqrt((_j.x / rx) ** 2 + (_j.y / ry) ** 2 + (_j.z / rz) ** 2);
-    if (E.point) { const p = max(0, _j.z * -0.80 + _j.y * 0.60); R += E.point * p ** 14; }
-    R = lerp(lerp(lE, R, smooth(0, 0.34, u)), lN, smooth(0.72, 1, u));
-    // clear of the head that is under it
-    for (let q = 0; q < 3; q++) { const y = HC0.y + _j.y * R, h = hypot(_j.x, _j.z); if (y > 1.747 || y < 1.53 || h < 0.05) break; scalp(Math.atan2(_j.x, _j.z), y, _k); R = min(max(R, (hypot(_k.x, _k.z - HEAD_Z) + E.off * lerp(0.55, 1, smooth(0, 0.2, u))) / h), 0.165); }
-    if (E.flat && C > 0) { o.p.copy(_h).lerp(_i, u).add(HC0); o.p.z += 0.004 * sin(PI * u); if (C < 0.6) { _j.multiplyScalar(R).add(HC0); o.p.lerp(_j, 1 - C / 0.6); } }
-    else if (low) o.p.copy(_h).lerp(_i, u).add(HC0);
-    else o.p.copy(_j).multiplyScalar(R).add(HC0);
-    if (r === 0) { o.p.x *= 0.94; o.p.z -= 0.006; o.p.y += 0.004 * C; }
-    o.ao = r === 0 ? 0.35 : 1 - 0.25 * smooth(1.60, 1.52, o.p.y);
-    o.u = a * 0.095; o.v = u * arc * 0.115;
-  } else {
-    const u = (rr - 8) / 7, hem = ringed(E.hem, a), y = lerp(Ny, hem, u);
-    lies(NOMINAL.f, heavy, a, y, o.p);
-    const Rb = hypot(o.p.x, o.p.z), rn = hypot(_i.x, _i.z), fold = E.fold * 0.0075 * smooth(0, 0.5, u) * noise((a / PI) * 7, y * 5 + a, 14, 21), hang = E.hem[2] < 1.2 ? 0.026 : 0.016;
-    // off the neck, over the shoulders, then down chest and back
-    const R = max(Rb + min(hang, 0.007) + min(fold, 0), lerp(rn, Rb + hang, smooth(1.505, 1.445, y)) + fold);
-    o.p.x *= R / Rb; o.p.z = o.p.z * (R / Rb) + lerp(HEAD_Z, 0, u) * (Rb < rn ? 1 : 0);
-    o.p.y += hang * smooth(1.38, 1.47, y) * u;
-    if (r > 15) { const e = r === 16 ? 0.95 : 0.80; o.p.x *= e; o.p.z *= e; o.p.y += r === 16 ? 0 : 0.02; }
-    o.ao = (r > 15 ? 0.4 : 1) * (1 - 0.30 * bell(u, 0.12, 0.2)) * (1 - 0.25 * clamp(-fold * 150)); o.u = a * lerp(0.095, 0.17, u); o.v = 0.25 + (Ny - y);
-  }
-  if (E.drop && i < 1) o.u = 999;
-  o.s = { a: BONE.HEAD, b: BONE.CHEST, c: BONE.HEAD, wb: smooth(1.575, 1.465, o.p.y), wc: 0 };
-  return true;
-}, { cols: [0, 3, 6, 9, 12, 14, 16, 19, 22, 25, 28], rows: [1, 3, 5, 7, 9, 11, 13, 15] }, { cols: [0, 7, 14, 21, 28], rows: [1, 4, 8, 15] });
 
 // ------------------------------------------------------------------------------------------------ shoes and feet
 

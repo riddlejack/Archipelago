@@ -60,7 +60,7 @@ export function overShoulder(f: Frame, heavy: number, more: number, p: THREE.Vec
 }
 
 /** Pictures of how cloth of a kind lies, one layer each: 0 is left for creases that repeat. */
-export const enum Fold { NONE, JEANS, KNEE, SLEEVE, ELBOW, TEE, SHIRT, ROBE, COAT, SKIRT, KNIT }
+export const enum Fold { NONE, JEANS, KNEE, SLEEVE, ELBOW, TEE, SHIRT, ROBE, COAT, SKIRT, KNIT, VEIL, /** not a picture: a skirt's, twice round */ WIDE = 15 }
 export const FOLD_W = 256, FOLD_H = 512;
 /** Each after the other, four bytes a point, without the first layer. */
 export let folds: Uint8Array | null = null;
@@ -68,7 +68,7 @@ let swells: Int8Array | null = null;
 const SR = 24, SC = 48;
 /** How far the large folds of hanging cloth stand out, metres: at angle a, v from its top (0) to its hem. */
 export function swell(kind: Fold, a: number, v: number): number {
-  const k = kind === Fold.ROBE ? 0 : kind === Fold.COAT ? 1 : kind === Fold.SKIRT ? 2 : -1;
+  const k = kind === Fold.ROBE ? 0 : kind === Fold.COAT ? 1 : kind === Fold.SKIRT ? 2 : kind === Fold.VEIL ? 3 : -1;
   if (k < 0 || !swells) return 0;
   const q = a / (2 * PI) + 0.5, c = (q - floor(q)) * SC, r = clamp(v) * (SR - 1.001), i = floor(r), j = floor(c) % SC, w = r - i, u = c - floor(c), b = k * SR * SC, at_ = (y: number, x: number) => swells![b + y * SC + (x % SC)];
   return ((at_(i, j) * (1 - u) + at_(i, j + 1) * u) * (1 - w) + (at_(i + 1, j) * (1 - u) + at_(i + 1, j + 1) * u) * w) / 5000;
@@ -88,7 +88,7 @@ export const loadFigure = (neck: (f: Frame, heavy: number, a: number, y: number)
     return g.getImageData(0, 0, FOLD_W, FOLD_H).data;
   });
   if (pictures.length) { folds = new Uint8Array(FOLD_W * FOLD_H * 4 * pictures.length); (await Promise.all(pictures)).forEach((d, i) => folds!.set(d, i * FOLD_W * FOLD_H * 4)); }
-  if (doc.parts.swell) swells = new Int8Array(raw, from + doc.parts.swell[0], 3 * SR * SC);
+  if (doc.parts.swell) swells = new Int8Array(raw, from + doc.parts.swell[0], doc.parts.swell[2][0] * SR * SC);
   const part = (name: string, rows: number[]): Table => {
     const [start, , shape] = doc.parts[name], n = shape[2], a = new Int16Array(raw, from + start, shape[0] * shape[1] * n), t = new Float32Array(a.length);
     for (let i = 0, v = 0; i < a.length; i++) { v = i % n ? v + a[i] : a[i]; t[i] = v / doc.metre; }

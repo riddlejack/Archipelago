@@ -501,7 +501,7 @@ grid(Part.SKIRT, Set.BOTTOM, KC, KR, (m, heavy, c, r, _s, o) => {
     const f = lobe(a, S.frame === 'm' ? 0 : 0.42, 0.16);
     d += 0.012 * f * (S.frame === 'm' ? smooth(0.86, 0.78, y) : smooth(top, top - 0.05, y)) + 0.008 * low * tubes(a, y, 7, 4) * S.pleat;
   } else d += S.pleat * (0.7 + fl * 5) * swell(Fold.SKIRT, a, (top - y) / (top - S.hem));
-  o.fold = fl > 0.1 ? 11 : Fold.SKIRT; o.deep = sh === 'knife' ? 0.2 : sh === 'tube' ? 0.15 : sh === 'fold' ? 0.6 : sh === 'sari' ? 0.7 : clamp(0.35 + 0.5 * S.pleat, 0, 1.1);
+  o.fold = fl > 0.1 ? Fold.WIDE : Fold.SKIRT; o.deep = sh === 'knife' ? 0.2 : sh === 'tube' ? 0.15 : sh === 'fold' ? 0.6 : sh === 'sari' ? 0.7 : clamp(0.35 + 0.5 * S.pleat, 0, 1.1);
   if (r > last) d -= 0.02;
   o.p.x += (o.p.x / R) * d; o.p.z += (o.p.z / R) * d;
   if (sh === 'fold') o.p.y += 0.03 * low ** 6 * smooth(0.1, -0.5, sn * co) * (r > last ? 0 : 1);
