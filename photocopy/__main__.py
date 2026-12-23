@@ -216,16 +216,17 @@ def _solve(w, path: Path, a):
     up = None
     if not a.flat and fit.confidence not in ("low", "none"):
         from . import unfold
-        from .parts import WATER
+        from .parts import EARTH, GRASS, ROAD, SAND, WATER
         from .net import Unavailable
         try:
             with Image.open(out / d["file"]) as flat:
                 pixels = np.asarray(flat.convert("RGB"))
-            up = unfold.unfold(w, replace(fit.camera, k1=0.0), pixels, people=who, eye=a.eye, water=None if likely is None else likely[..., WATER])
+            up = unfold.unfold(w, replace(fit.camera, k1=0.0), pixels, people=who, eye=a.eye, water=None if likely is None else likely[..., WATER],
+                               open_ground=None if likely is None else likely[..., [WATER, ROAD, EARTH, SAND, GRASS]].sum(-1))
         except Unavailable as e:
             print(f"  the photo stays flat: {e}")
 
-    from . import geo, skies
+    from . import geo, match, skies
     then = datetime.fromisoformat(d["when"].replace("Z", "+00:00")) if d.get("when") else w.when
     straight = np.asarray(Image.open(out / d["file"]).convert("RGB"))
     above = up["above"] if up else None
@@ -237,11 +238,14 @@ def _solve(w, path: Path, a):
         except Unavailable:
             pass
     night = False
+    grey = match.colourless(straight)  # black and white: it says nothing of colours, and stands nowhere in a world that has them
     if above is not None and above.mean() < 0.04:
         d["skyless"] = True
     alt = geo.sun(w.frame.lat, w.frame.lon, then)[0]
-    sky = skies.of(w, fit, straight, alt, above=above)
-    if sky is None and (sky := skies.guess(straight, alt, w.data.get("weather"), above)) is not None:
+    sky = None if grey else skies.of(w, fit, straight, alt, above=above)
+    if grey:
+        print("  sky: black and white, so the weather of that day says what it was like")
+    elif sky is None and (sky := skies.guess(straight, alt, w.data.get("weather"), above)) is not None:
         sky.kind = a.clouds or sky.kind
         d["sky"] = sky.doc()
         print("  sky: too little of it to read, but the light is " + ("that of an overcast day" if sky.cover > 0.9 else "plain sun"))
@@ -267,7 +271,6 @@ def _solve(w, path: Path, a):
         build.carve(w, low, (up["camera"].x, up["camera"].z))
         doc = bundle.write(w, out, doc["title"], doc["id"], doc["photos"], precise=doc["anchor"]["precise"])
         save(w, out)
-    grey = np.percentile(np.ptp(straight[::4, ::4].astype(np.float32), -1), 90) < 14  # black and white: it says nothing of colours, and stands nowhere in a world that has them
     chart = named = None
     if up and geo.sun(w.frame.lat, w.frame.lon, then)[0] > -2:  # later the lamps have coloured it
         from . import dress
