@@ -119,6 +119,8 @@ def furnish(j, M, blocks, main, rng) -> None:
         c = b.poly.centroid
         under = max([float(o.top(c.x, c.y)) for o in main if o.poly.contains(c)], default=b.planes[0][2] - 2)
         _head(j, M, b.poly, under, b.planes[0][2], rng, work, d)
+        if b.poly.area > 60:  # large enough to carry machines of its own
+            _dress(j, M, Roof(M, b, [], d, rng, .5), False, [], rng, work)
     if f.wall == fa.SHEDS and tall < 14 and rng.random() < .6:
         return
     crown = max(flats, key=lambda q: (round(float(q.top(q.poly.centroid.x, q.poly.centroid.y)) / 3) * (tall > 27), q.poly.area), default=None)

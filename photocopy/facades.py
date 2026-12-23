@@ -224,7 +224,7 @@ TALL = {
     "germany": _EURO, "alps": _EURO, "east_europe": (("panel slab", 5), ("frame and brick tower", 1), ("rendered tower", 1.5), ("glass flats", 1)), "caucasus": (("panel slab", 4), ("rendered tower", 2), ("painted tower", 1), ("glass flats", 1.5)),
     "italy": (("sunny tower", 5), ("slab edge tower", 1)), "iberia": (("sunny tower", 4), ("slab edge tower", 2)), "balkans": (("sunny tower", 3), ("panel slab", 2)), "greece": (("sunny tower", 1),), "cyclades": (("sunny tower", 1),),
     "arid": (("desert tower", 4), ("sunny tower", 1.5), ("painted tower", 1)), "levant": (("desert tower", 2), ("sunny tower", 2)), "japan": (("mansion tower", 5), ("point block", 1)), "china": (("point block", 5), ("mansion tower", 1.5), ("rendered tower", 1.5), ("glass flats", 1)),
-    "se_asia": (("painted tower", 3), ("point block", 2), ("glass flats", 1.5)), "tropics": (("painted tower", 4), ("glass flats", 1)), "latin": (("painted tower", 3), ("andean brick tower", 2), ("sunny tower", 1.5), ("glass flats", 1)), "australia": (("slab edge tower", 2), ("glass flats", 2.5), ("rendered tower", 1.5)),
+    "se_asia": (("painted tower", 3), ("point block", 2), ("glass flats", 1.5)), "tropics": (("painted tower", 4), ("glass flats", 1)), "latin": (("painted tower", 3), ("andean brick tower", 1), ("sunny tower", 2), ("rendered tower", 1), ("glass flats", 1.5)), "australia": (("slab edge tower", 2), ("glass flats", 2.5), ("rendered tower", 1.5)),
 }
 HIGH = (("glass tower", 3), ("banded glass tower", 1.5), ("stone pier tower", 1.5), ("office grid", 1.5), ("concrete grid tower", .5))
 REGION = {
