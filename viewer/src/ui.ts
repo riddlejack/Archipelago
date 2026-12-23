@@ -71,10 +71,12 @@ export class Ui {
   private readonly spots = new Map<ViewDoc, HTMLElement>();
   private readonly card = h('<aside class="story" role="status"><b></b><p></p><small></small></aside>');
   private cardAt = 0;
+  private sleep = 0;
   private toastAt = 0;
 
   constructor(readonly doc: WorldDoc, readonly on: Handlers, url: (f: string) => string, back: string | null = null) {
     document.body.append(this.over, this.root);
+    for (const e of ['pointermove', 'pointerdown', 'focusin']) addEventListener(e, () => this.wake(), { passive: true });
     this.miles = /^(US|GB|LR|MM)$/i.test(doc.place.cc ?? '');
     const place = [doc.place.locality ?? doc.place.county, doc.place.region, doc.place.country].filter((v, i, a) => v && a.indexOf(v) === i).join(', ');
     const head = h('<header><h1></h1><p></p></header>');
@@ -179,6 +181,7 @@ export class Ui {
     this.buttons.get('air')!.setAttribute('aria-pressed', String(m === 'air'));
     this.buttons.get('ride')!.setAttribute('aria-pressed', String(m === 'ride'));
     this.root.toggleAttribute('data-riding', m === 'ride');
+    this.wake();
   }
 
   pressed(k: string): boolean {
@@ -197,6 +200,13 @@ export class Ui {
     const m = Math.round(v * 60) % 1440;
     this.time.textContent = `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
     this.dock.toggleAttribute('data-was', asItWas);
+  }
+
+  /** In the saddle the bar goes away until a hand moves: the phone sits just behind it. */
+  private wake(): void {
+    this.root.setAttribute('data-awake', '');
+    clearTimeout(this.sleep);
+    this.sleep = window.setTimeout(() => this.root.removeAttribute('data-awake'), 3500);
   }
 
   passing(on: boolean): void { this.buttons.get('pass')!.setAttribute('aria-pressed', String(on)); }

@@ -100,6 +100,9 @@ export class Ride {
     return true;
   }
 
+  /** Whether one reads the phone on the bars. */
+  get phone(): boolean { return this.own && !!this.mount?.placed; }
+
   /** A phone on the bars, where there are bars for one. */
   private fit(): void {
     this.cockpit?.hide();

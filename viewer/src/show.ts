@@ -411,7 +411,7 @@ export class Show {
     if (!this.comparing) { const p = this.rig.pos; this.stories.update(dt, p.x, p.z, this.rig.mode === 'air' ? 99 : p.y - this.app.terrain.height(p.x, p.z)); }
     if (this.ride.on && this.rig.mode === 'ride') {
       const r = this.ride;
-      this.ui.dash(r.v, r.street);
+      this.ui.dash(r.phone ? null : r.v, r.street);
       this.errands.update(dt, this.ui.miles);
       this.sound.ride = { v: Math.abs(r.v), pedalling: r.pushed, kind: r.kind, brake: r.brake, surface: r.surface };
     }
