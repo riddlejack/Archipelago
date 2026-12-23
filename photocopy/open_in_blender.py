@@ -434,8 +434,23 @@ def film(first, seconds: float):
     def hit(at, way, far=1e5):
         ok, where, *_ = scene.ray_cast(seen, at, way, distance=far)
         return where if ok else None
-    looked = hit(start + level * 0.5, (level + Vector((0, 0, -0.06))).normalized())
-    away = min(max((looked - start).length if looked else 300.0, 60.0), 450.0)
+    # what it looks at: the middle of all that stands in the frame, neither at one's feet nor on the horizon nor open water
+    wide, tall = math.tan(c.angle_x / 2), math.tan(c.angle_y / 2)
+    stands = []
+    for i in range(-10, 11):
+        for j in range(-6, 7):
+            way = turn @ Vector((i / 10.5 * wide + c.shift_x, j / 6.5 * tall + c.shift_y, -1)).normalized()
+            ok, where, _, _, what, _ = scene.ray_cast(seen, start + way * 0.5, way, distance=900)
+            if ok and (where - start).length > 40 and not what.name.startswith("Water"):
+                stands.append(where)
+    if len(stands) >= 12:
+        half = len(stands) // 2
+        level = Vector((*(sorted(p[k] for p in stands)[half] - start[k] for k in (0, 1)), 0))
+        away = min(max(level.length, 60.0), 450.0)
+        level.normalize()
+    else:
+        looked = hit(start + level * 0.5, (level + Vector((0, 0, -0.06))).normalized())
+        away = min(max((looked - start).length if looked else 300.0, 60.0), 450.0)
     middle = start + level * away
     ground = hit(Vector((middle.x, middle.y, start.z + 3000)), Vector((0, 0, -1)))
     middle.z = ground.z + 2 if ground else start.z
@@ -443,9 +458,19 @@ def film(first, seconds: float):
     scene.frame_start, scene.frame_end, scene.render.fps = 1, n, 24
     o.rotation_mode = "QUATERNION"
     ease = lambda t: t * t * (3 - 2 * t)  # noqa: E731
+
+    def room(way):
+        """How high the ground stands under a flight round that way: it goes where there is more air."""
+        most = 0.0
+        for k in range(1, 9):
+            at = middle + Euler((0, 0, way * math.radians(10 * k))).to_matrix() @ Vector((start.x - middle.x, start.y - middle.y, 0))
+            under = hit(Vector((at.x, at.y, start.z + 3000)), Vector((0, 0, -1)))
+            most += max(under.z - start.z, -20) if under else 0
+        return most
+    side = 1 if room(1) <= room(-1) else -1
     for f in range(0, n + 1, 6):
         t = f / n
-        rise, round_ = ease(min(t / 0.7, 1)), ease(t) * math.radians(80)
+        rise, round_ = ease(min(t / 0.7, 1)), side * ease(t) * math.radians(80)
         arm = start - middle
         arm.z = 0
         arm = Euler((0, 0, round_)).to_matrix() @ arm
