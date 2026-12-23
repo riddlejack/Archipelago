@@ -306,7 +306,8 @@ export class PhotoLayer {
     if (t === this.flat) return false;
     const { data, width, height } = t.image, i = Math.floor(v * height) * width + Math.floor(u * width);
     const q = THREE.DataUtils.fromHalfFloat((data as unknown as Uint16Array)[i * 2]);
-    return q > 1 / 12 && q * far > 2;
+    // what was taken for the inside of a car, or somebody's shoulder, is left out of the picture of distances altogether
+    return (q > 1 / 12 && q * far > 2) || (q === 0 && far < 40);
   }
 
   graded(): number[] {
@@ -322,11 +323,12 @@ export class PhotoLayer {
     this.stuff.value = (this.current && this.stuffs.get(this.current)) ?? UNTOUCHED;
   }
 
-  /** How much brighter the photo is than the world, as light on the sensor: the ground decides, the sky has a say. */
+  /** How much brighter the photo is than the world, as light on the sensor: the ground decides, the sky has a say. In `isSky`, 1 is sky, 0 is
+   *  not, and 2 is what the photographer had before the lens, which is no part of the place. */
   brighter(world: Uint8Array, isSky: Uint8Array, photo: Uint8ClampedArray): number {
     const lin = (v: number) => (v / 255) ** 2.2, mid = (im: ArrayLike<number>, s: number) => {
       const a: number[] = [];
-      for (let i = 0; i < isSky.length; i++) if ((isSky[i] ? 1 : 0) === s) a.push(0.2126 * lin(im[i * 4]) + 0.7152 * lin(im[i * 4 + 1]) + 0.0722 * lin(im[i * 4 + 2]));
+      for (let i = 0; i < isSky.length; i++) if (isSky[i] === s) a.push(0.2126 * lin(im[i * 4]) + 0.7152 * lin(im[i * 4 + 1]) + 0.0722 * lin(im[i * 4 + 2]));
       a.sort((x, y) => x - y);
       return { n: a.length, v: Math.max(0.004, a[a.length >> 1] ?? 0.2) };
     };
@@ -340,7 +342,7 @@ export class PhotoLayer {
     const hold = (v: number, r: number) => Math.min(1 + r, Math.max(1 / (1 + r), v));
     for (const s of [0, 1]) {
       const lum: [number[], number[]] = [[], []], sum = [[0, 0, 0], [0, 0, 0]];
-      for (let i = 0; i < isSky.length; i++) if ((isSky[i] ? 1 : 0) === s) [world, photo].forEach((im, k) => {
+      for (let i = 0; i < isSky.length; i++) if (isSky[i] === s) [world, photo].forEach((im, k) => {
         const [r, g, b] = [im[i * 4] / 255, im[i * 4 + 1] / 255, im[i * 4 + 2] / 255];
         lum[k].push(0.2126 * r + 0.7152 * g + 0.0722 * b);
         sum[k][0] += r; sum[k][1] += g; sum[k][2] += b;
@@ -386,7 +388,7 @@ export class PhotoLayer {
   /** What is still missing between the world's sky and the photo's, smoothed: carried on past the photo's edges, it hides them. */
   private leave(world: Uint8Array, isSky: Uint8Array, photo: Uint8ClampedArray): void {
     const W = 96, H = isSky.length / W, v = new Float32Array(W * H * 4);
-    for (let i = 0; i < W * H; i++) if (isSky[i]) {
+    for (let i = 0; i < W * H; i++) if (isSky[i] === 1) {
       const a = [0, 1, 2].map((c) => world[i * 4 + c] / 255);
       this.film.forEach((f, c) => { v[i * 4 + c] = photo[i * 4 + c] / 255 - (f.value.x * a[0] + f.value.y * a[1] + f.value.z * a[2] + f.value.w); });
       v[i * 4 + 3] = 1;
@@ -422,7 +424,7 @@ export class PhotoLayer {
       const A = Array.from({ length: 4 }, () => new Array<number>(7).fill(0)), misses: number[] = [];
       let n = 0;
       for (let i = 0; i < where.length; i++) {
-        if (!where[i]) continue;
+        if (where[i] !== 1) continue;
         const a = [world[i * 4] / 255, world[i * 4 + 1] / 255, world[i * 4 + 2] / 255, 1], off = [0, 1, 2].map((c) => photo[i * 4 + c] / 255 - a[c]);
         const miss = round ? Math.hypot(...film.map((f, c) => f.value.x * a[0] + f.value.y * a[1] + f.value.z * a[2] + f.value.w - a[c] - off[c])) : Math.max(...off.map(Math.abs));
         misses.push(miss);
@@ -440,7 +442,7 @@ export class PhotoLayer {
     if (film.every((f) => { const s = f.value.x + f.value.y + f.value.z; return s > 0.4 && s < 2.2; })) return true;
     // light in one is dark in the other, as cloud at dusk can be: then only the brightness and spread of each colour
     [0, 1, 2].forEach((c) => {
-      const of = (im: ArrayLike<number>) => { let n = 0, s = 0, q = 0; for (let i = 0; i < where.length; i++) if (where[i]) { const x = im[i * 4 + c] / 255; n++; s += x; q += x * x; } return [s / n, Math.sqrt(Math.max(0, q / n - (s / n) ** 2))]; };
+      const of = (im: ArrayLike<number>) => { let n = 0, s = 0, q = 0; for (let i = 0; i < where.length; i++) if (where[i] === 1) { const x = im[i * 4 + c] / 255; n++; s += x; q += x * x; } return [s / n, Math.sqrt(Math.max(0, q / n - (s / n) ** 2))]; };
       const [a, p] = of(world), [b, q] = of(photo), g = Math.min(1.5, Math.max(0.65, (q + 0.03) / (p + 0.03)));
       film[c].value.set(c === 0 ? g : 0, c === 1 ? g : 0, c === 2 ? g : 0, b - a * g);
     });
