@@ -44,6 +44,7 @@ Python 3.11 or later and about 6 GB of free memory. No accounts, no keys, no gra
 - **Hear it.** Press M: the cars that are there, that country's sirens, that region's birds at that hour, leaves, rain, sea, bells. None of it is a recording.
 - **Move the sun.** The light is the true light for that hour, day and spot. So are the moon and the dark.
 - **Let the day pass.** Press T and a whole day goes by in twenty-four minutes.
+- **Run errands.** Press E and somebody a few streets away is waiting for flowers, soup or a forgotten key. The way there shows on your phone, along the real streets, and they wave from the kerb when you come. It works in every town.
 - **Film your ride.** Press J while riding and again to stop: the clip is saved with its sound, ready to share.
 - **Let it rain.** Press K: the streets darken, puddles gather where the ground is low, and every lamp and lit window stands in them upside down.
 - **Hold the shutter open.** Press L and fifteen seconds of the place go into one picture: water turns smooth and cars draw lines of light. A photo that was itself a long exposure is met with one just as long.

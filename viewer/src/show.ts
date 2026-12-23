@@ -5,6 +5,7 @@ import { Rig, type Mode } from './controls';
 import type { PhotoDoc, Pose, ViewDoc } from './load';
 import { Marks } from './marks';
 import { standing } from './photo';
+import { Errands } from './errands';
 import { Ride } from './ride';
 import { Sound } from './sound';
 import { inside, plan, spot, Stage, type Baton } from './stage';
@@ -21,6 +22,7 @@ export class Show {
   readonly ui: Ui;
   readonly sound: Sound;
   readonly ride: Ride;
+  private readonly errands: Errands;
   private readonly taken: number;
   private ms: number;
   private stick = false;
@@ -42,10 +44,14 @@ export class Show {
     this.sound = new Sound(app);
     this.ride = new Ride(app, this.rig);
     this.ride.hour = () => this.localHour();
+    const errands = (this.errands = this.ride.errands = new Errands(app, this.ride));
+    errands.onSay = (t, ms) => this.ui.say(t, ms);
+    errands.onDone = () => { this.sound.bell(); this.ride.reroute(); };
     this.rig.driver = (dt, y, p) => { this.ride.glance(y, p); this.ride.update(dt); };
     this.rig.claim = (_x, _y, e) => this.ride.press(e);
     this.ride.onBump = () => this.sound.step('stone');
     doc.receipt.push({ part: 'rain when asked for', how: 'invented', source: 'Photocopy', detail: 'press K; puddles lie where the ground measured lowest, but it did not rain so at that hour unless the weather record says it did' });
+    doc.receipt.push({ part: 'errands', how: 'invented', source: 'Photocopy', detail: 'a game; the streets are the real ones, but nobody there is waiting for anything' });
     doc.receipt.push({ part: 'sounds', how: 'invented', source: 'Photocopy', detail: 'worked out from what is there, the country, the month and the hour; none of them was recorded here' });
     this.ui = new Ui(doc, {
       photo: (d) => void this.open(d),
@@ -64,6 +70,7 @@ export class Show {
       truth: (on) => { this.plain = on; },
       shutter: () => void this.expose(),
       film: () => void this.film(),
+      errand: () => void this.errand(),
       sound: (on) => { if (on) void this.sound.start(); else this.sound.stop(); },
     }, url, back);
     this.marks.onOpen = (d) => void this.open(d);
@@ -82,6 +89,7 @@ export class Show {
       if (e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement).tagName === 'INPUT') return;
       const n = Number(e.key);
       if (e.code === 'KeyJ') void this.film();
+      else if (e.code === 'KeyE' && this.rig.mode !== 'air') void this.errand();
       else if (e.code === 'KeyR') { if (this.ride.on) this.go('walk'); else void this.mountUp(); }
       else if (this.ride.on && this.riding(e.code)) e.preventDefault();
       else if (e.code === 'KeyF') this.go(this.rig.mode === 'air' ? 'walk' : 'air');
@@ -347,7 +355,15 @@ export class Show {
     this.ui.tip(matchMedia('(pointer: coarse)').matches ? 'Hold a finger down to go, slide it to steer, pull it back to brake.' : 'W to go, A and D to steer, S to brake, Shift for all you have. V to see yourself, G to be taken along, B for the bell, R to get off.');
     setTimeout(() => this.ui.tip(null), 9000);
   }
-  private dismount(): void { this.cut?.(); this.ride.stop(); this.ui.dash(null); this.sound.ride = null; }
+  /** Something to bring to somebody a few streets away; again to give it up. */
+  private async errand(): Promise<void> {
+    if (this.errands.on) { this.errands.end(); this.ride.reroute(); return this.ui.say('Another time, then'); }
+    if (!this.ride.on) await this.mountUp();
+    if (!this.ride.on) return;
+    if (!this.errands.begin(this.ui.miles)) return this.ui.say('Nobody near here is waiting for anything');
+    this.ride.reroute();
+  }
+  private dismount(): void { this.errands.end(); this.cut?.(); this.ride.stop(); this.ui.dash(null); this.sound.ride = null; }
   /** Keys that mean something else in the saddle. */
   private riding(code: string): boolean {
     const r = this.ride;
@@ -389,6 +405,7 @@ export class Show {
     if (this.ride.on && this.rig.mode === 'ride') {
       const r = this.ride;
       this.ui.dash(r.v, r.street);
+      this.errands.update(dt, this.ui.miles);
       this.sound.ride = { v: Math.abs(r.v), pedalling: r.pushed, kind: r.kind, brake: r.brake, surface: r.surface };
     }
     this.sound.update(dt);

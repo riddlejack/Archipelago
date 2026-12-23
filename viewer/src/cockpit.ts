@@ -5,9 +5,10 @@ import { float, texture, uniform, vec3 } from 'three/tsl';
 import type { App } from './app';
 import { solid } from './casters';
 import { SCREEN } from './doings-props';
+import { reach } from './errands';
 
 /** What is told on it. */
-export interface Told { x: number; z: number; yaw: number; v: number; street: string | null; miles: boolean; hour: number }
+export interface Told { x: number; z: number; yaw: number; v: number; street: string | null; miles: boolean; hour: number; errand: { line: number[]; x: number; z: number; left: number } | null }
 
 const W = 640, H = Math.round((W * SCREEN.h) / SCREEN.w), SIDE = 196, EACH = 0.2, /** metres across the map */ ACROSS = 190;
 const WIDTH: Record<string, number> = { motorway: 13, trunk: 12, primary: 11, secondary: 10, tertiary: 9 };
@@ -69,7 +70,7 @@ export class Cockpit {
   }
 
   private draw(t: Told): void {
-    const { g } = this, dark = this.app.sky.darkness.value > 0.5, k = (W - SIDE) / ACROSS, cx = SIDE + (W - SIDE) / 2, cy = H * 0.70, reach = ACROSS * 0.75;
+    const { g } = this, dark = this.app.sky.darkness.value > 0.5, k = (W - SIDE) / ACROSS, cx = SIDE + (W - SIDE) / 2, cy = H * 0.70, wide = ACROSS * 0.75;
     const ink = dark ? { ground: '#1c232b', road: '#46525e', edge: '#11161b', text: '#f2f5f7', soft: '#9fb0bf', panel: '#0c1014' } : { ground: '#d3d6cf', road: '#ffffff', edge: '#8f9690', text: '#0b0e11', soft: '#3c454d', panel: '#f4f3ef' };
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.fillStyle = ink.ground; g.fillRect(0, 0, W, H);
@@ -80,10 +81,19 @@ export class Cockpit {
     g.setTransform(-c, -s, s, -c, cx, cy);
     g.translate(-t.x, -t.z);
     g.lineCap = g.lineJoin = 'round';
-    const near = this.streets().filter((l) => l.box[0] < t.x + reach && l.box[2] > t.x - reach && l.box[1] < t.z + reach && l.box[3] > t.z - reach);
+    const near = this.streets().filter((l) => l.box[0] < t.x + wide && l.box[2] > t.x - wide && l.box[1] < t.z + wide && l.box[3] > t.z - wide);
     for (const [colour, more] of [[ink.edge, 2.4], [ink.road, 0]] as const) {
       g.strokeStyle = colour;
       for (const l of near) { g.lineWidth = l.wide + more; g.beginPath(); for (let i = 0; i < l.p.length; i += 2) if (i) g.lineTo(l.p[i], l.p[i + 1]); else g.moveTo(l.p[i], l.p[i + 1]); g.stroke(); }
+    }
+    const e = t.errand;
+    if (e) {
+      for (const [colour, w] of [['#0d47a8', 7.5], ['#3b8bff', 5]] as const) { g.strokeStyle = colour; g.lineWidth = w; g.beginPath(); for (let i = 0; i < e.line.length; i += 2) if (i) g.lineTo(e.line[i], e.line[i + 1]); else g.moveTo(e.line[i], e.line[i + 1]); g.stroke(); }
+      // where to: on the map, or at its edge while still off it
+      const dx = e.x - t.x, dz = e.z - t.z, u = Math.max(-(W - SIDE) / 2 + 30, Math.min((W - SIDE) / 2 - 30, -c * dx + s * dz)), v = Math.max(100 - cy, Math.min(H - cy - 10, -s * dx - c * dz));
+      g.setTransform(1, 0, 0, 1, cx + u, cy + v);
+      g.fillStyle = '#e0352b'; g.strokeStyle = '#ffffff'; g.lineWidth = 4; g.beginPath(); g.arc(0, -26, 17, Math.PI * 0.86, Math.PI * 2.14); g.lineTo(0, 4); g.closePath(); g.stroke(); g.fill();
+      g.fillStyle = '#ffffff'; g.beginPath(); g.arc(0, -26, 6.5, 0, 7); g.fill();
     }
     g.setTransform(1, 0, 0, 1, cx, cy);
     g.fillStyle = 'rgba(40,120,240,0.20)'; g.beginPath(); g.arc(0, 0, 40, 0, 7); g.fill();
@@ -102,7 +112,7 @@ export class Cockpit {
     g.font = `700 138px ${FACE}`; g.fillText(String(Math.round(Math.abs(t.v) * (t.miles ? 2.237 : 3.6))), SIDE / 2, H * 0.52, SIDE - 16);
     g.fillStyle = ink.soft; g.font = `700 44px ${FACE}`; g.fillText(t.miles ? 'mph' : 'km/h', SIDE / 2, H * 0.67);
     const m = Math.round((((t.hour % 24) + 24) % 24) * 60) % 1440;
-    g.fillStyle = ink.text; g.font = `700 48px ${FACE}`; g.fillText(`${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`, SIDE / 2, H * 0.90);
+    g.fillStyle = ink.text; g.font = `700 48px ${FACE}`; g.fillText(e ? reach(e.left, t.miles) : `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`, SIDE / 2, H * 0.90);
   }
 
   dispose(): void { this.tex.dispose(); this.mesh.geometry.dispose(); (this.mesh.material as THREE.Material).dispose(); this.mesh.removeFromParent(); }

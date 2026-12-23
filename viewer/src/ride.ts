@@ -9,6 +9,7 @@ import type { CarAt } from './cars';
 import { SIZE } from './vehicles';
 import type { Mount } from './street';
 import { Cockpit } from './cockpit';
+import type { Way, Errands } from './errands';
 
 const G = 9.81, D = Math.PI / 180, STEP = 1 / 120;
 const clamp = (v: number, a: number, b: number): number => Math.max(a, Math.min(b, v));
@@ -46,7 +47,7 @@ export class Ride {
   pushed = 0;
   /** the street it is on, for whoever shows its name */
   street: string | null = null;
-  private x = 0; private y = 0; private z = 0;
+  x = 0; private y = 0; z = 0;
   /** radians as cars count them: 0 faces +z, toward +x */
   private yaw = 0;
   private lean = 0;
@@ -60,6 +61,11 @@ export class Ride {
   private cockpit: Cockpit | null = null;
   /** the hour on the phone, as the page tells it */
   hour: () => number = () => 12;
+  /** an errand's way, for the phone and for being taken along it */
+  errands: Errands | null = null;
+  route: Way | null = null;
+  /** the lane it is on */
+  lane(): { lane: Lane; s: number } | null { return this.nearestLane(this.x, this.z, 40, this.yaw); }
   private trunks: Map<number, number[]> | null = null;
   private readonly finger = { id: -1, x0: 0, y0: 0, x: 0, y: 0 };
   private bumped = 0;
@@ -304,7 +310,7 @@ export class Ride {
     let best = 12;
     if (near) near.near(this.x, this.z, 12, (q) => { const d = Math.hypot(q.x - this.x, q.z - this.z); if (d < best && q.road.name) { best = d; this.street = q.road.name; } });
     if (best >= 12) this.street = null;
-    if (this.mount?.placed) this.cockpit?.tell({ x: this.x, z: this.z, yaw: this.yaw, v: this.v, street: this.street, miles: /^(US|GB|LR|MM)$/i.test(this.app.doc.place.cc ?? ''), hour: this.hour() }, this.app.clock);
+    if (this.mount?.placed) this.cockpit?.tell({ x: this.x, z: this.z, yaw: this.yaw, v: this.v, street: this.street, miles: /^(US|GB|LR|MM)$/i.test(this.app.doc.place.cc ?? ''), hour: this.hour(), errand: this.errands?.told ?? null }, this.app.clock);
   }
 
   private eye(dt: number): void {
@@ -400,6 +406,8 @@ export class Ride {
     // and it stops at a red light, as one does
     const n = w.lane?.node, g = n?.signal, arm = w.lane && n?.arms.find((q) => q.road === w.lane!.road && q.end === (w.lane!.dir ? 0 : 1));
     if (g && arm && lampsAt(g, arm.phase, this.app.clock) !== 0) { const to = w.lane!.stop - 0.6 - w.s; if (to > -1 && to < 5 + (this.v * this.v) / 5) want = Math.min(want, Math.sqrt(Math.max(0, to) * 4)); }
+    // whoever waits for something is where it stops
+    if (this.route && w.lane === this.route.lane) { const to = this.route.s - w.s; if (to > -4) want = Math.min(want, Math.sqrt(Math.max(0, to) * 3)); }
     if (this.v < want - 0.15) h.go = clamp((want - this.v) * 0.9, 0.25, 1);
     else if (this.v > want + 0.5 || want < 0.2) h.stop = clamp((this.v - want) * 0.55 + (want < 0.2 ? 0.2 : 0), 0, 1);
     // stuck against something for a while: begin again from the nearest street
@@ -409,6 +417,8 @@ export class Ride {
   private still = 0;
 
   private ahead: { of: object; to: { p: Path; lane: Lane | null; turn: Turn | null; s: number; off: number } | null } | null = null;
+  /** Choose anew at the next junction. */
+  reroute(): void { this.ahead = null; }
   /** What comes after a piece of the way; the same answer until it is taken. */
   private after(w: { p: Path; lane: Lane | null; turn: Turn | null }): { p: Path; lane: Lane | null; turn: Turn | null; s: number; off: number } | null {
     if (w.turn) return { p: w.turn.to, lane: w.turn.to, turn: null, s: 0, off: this.edge(w.turn.to) };
@@ -416,7 +426,7 @@ export class Ride {
     const l = w.lane!, fit = l.turns.filter((t) => t.to.use !== 'bus' && (t.to.ridden || t.to.driven));
     let sum = 0;
     const k = fit.map((t) => (t.hand === 0 ? 3.2 : 0.8) * (t.to.node.gate ? 0.05 : 1) * (0.4 + Math.min(1, t.to.len / 80)) * (t.to.use === 'cycle' ? 2.5 : 1) * (t.to.road.rank > 5 ? 0.1 : 1)).map((v) => (sum += v));
-    const r = hash(this.picks, 611) * sum, t = fit[k.findIndex((v) => v >= r)], back = l.road.lanes[l.dir ? 0 : 1]?.find((q) => q.use !== 'bus');
+    const r = hash(this.picks, 611) * sum, t = fit.find((q) => this.route?.turns.has(q)) ?? fit[k.findIndex((v) => v >= r)], back = l.road.lanes[l.dir ? 0 : 1]?.find((q) => q.use !== 'bus');
     const to = t ? { p: t, lane: null, turn: t, s: 0, off: 0 } : back ? { p: back, lane: back, turn: null, s: 0, off: this.edge(back) } : null;
     this.ahead = { of: w.p, to };
     return to;

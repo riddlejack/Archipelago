@@ -101,6 +101,8 @@ export class Street {
   parked: readonly CarAt[] = [];
   /** whoever rides through the place, as the hand steers them (ride.ts) */
   rider: Mount | null = null;
+  /** somebody who waits at a kerb for the visitor (errands.ts) */
+  guest: PersonAt | null = null;
   /** how far a pavement stands over the ground */
   private lift: (x: number, z: number) => number = () => 0;
   /** how far the road does */
@@ -403,6 +405,7 @@ export class Street {
     }, (): CarAt => ({ x: 0, y: 0, z: 0, yaw: 0, pitch: 0, kind: 'sedan', colour: 0, seed: 0, lights: 1, brake: 0, speed: 0 }));
     if (this.rider) this.mounts.put(this.rider.car, 1, this.rider.at, time, this.shownPeople, this.rider.placed);
     this.mounts.end();
+    if (this.guest && Math.hypot(this.guest.x - e.x, this.guest.z - e.z) < 260) this.shownPeople.push(this.guest);
   }
   /** Where one is `a` of the way through a step. */
   private between(c: Car, o: CarAt, a: number): void {
