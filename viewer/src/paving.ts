@@ -212,11 +212,12 @@ const slabs = (p: N, size: N, gap: N, bond: N): { joint: N; id: N; /** metres to
   return { joint: max(line(near.x, soft.x), line(near.y, soft.y)), id: fract(sin(dot(floor(q), vec2(127.1, 311.7))).mul(43758.5453)), near, to: sign(f.sub(0.5)), in: f };
 };
 
-/** Broken stones of about `size` that show in ground concrete: 1 in a stone. */
-const pebbles = (p: N, size: number): N => {
-  const c = floor(p.div(size)), h = fract(sin(vec3(dot(c, vec2(127.1, 311.7)), dot(c, vec2(269.5, 183.3)), dot(c, vec2(419.2, 371.9)))).mul(43758.5453)).toVar(), d = p.div(size).sub(c).sub(h.xy.mul(0.4).add(0.3)).toVar(), a = h.z.mul(6.28);
+/** Broken stones of about `size` that show in ground concrete: how pale each is, up to 1. `turn`: how far their rows are turned, so that no two layers' rows agree and none is seen. */
+const pebbles = (at: N, size: number, turn: number): N => {
+  const p = vec2(at.x.mul(Math.cos(turn)).sub(at.y.mul(Math.sin(turn))), at.x.mul(Math.sin(turn)).add(at.y.mul(Math.cos(turn)))).toVar();
+  const c = floor(p.div(size)), h = fract(sin(vec3(dot(c, vec2(127.1, 311.7)), dot(c, vec2(269.5, 183.3)), dot(c, vec2(419.2, 371.9)))).mul(43758.5453)).toVar(), d = p.div(size).sub(c).sub(h.xy.mul(0.56).add(0.22)).mul(h.z.mul(0.9).add(0.95)).toVar(), a = h.z.mul(6.28);
   const u = abs(d.x.mul(cos(a)).add(d.y.mul(sin(a)))), v = abs(d.y.mul(cos(a)).sub(d.x.mul(sin(a))));
-  return smoothstep(0.34, 0.26, max(max(u, v.mul(1.4)), u.add(v).mul(0.76))).mul(step(0.42, fract(h.x.add(h.z).mul(37.7)))).mul(h.y.mul(0.5).add(0.5));
+  return smoothstep(0.34, 0.26, max(max(u, v.mul(1.4)), u.add(v).mul(0.76))).mul(step(0.3, fract(h.x.add(h.z).mul(37.7)))).mul(h.y.mul(0.75).add(0.25));
 };
 
 /** Old gum, trodden flat: how much of it lies here, and how pale it is. `busy` 0 to 1. */
@@ -263,9 +264,9 @@ function stoneMaterial(layers: Layers, S: Surfaces | null, skins: (string | null
     // the library's slabs lie in courses of 60 cm, 90 and 60 long by turns: no two are of one batch, and where they are dark, as on New
     // York's plazas, some are ground down to the pale stones in them
     const row = floor(G.y.div(0.6)), turn_ = row.sub(floor(row.div(3)).mul(3)), sixty = step(abs(turn_.sub(1)), 0.5), cut = floor(G.x.sub(sixty.mul(0.3)).sub(step(1.5, turn_).mul(0.45)).div(mix(float(0.9), float(0.6), sixty)));
-    const lot = fract(sin(vec2(row.mul(12.99).add(cut.mul(78.23)), row.mul(39.35).add(cut.mul(11.13)))).mul(43758.5453)).toVar(), plaza = step(tint.g, 0.14).toVar(), ground = step(0.80, lot.y).mul(plaza).toVar();
-    const chip = max(pebbles(p.xz, 0.015), max(pebbles(p.xz.add(3.1), 0.0091).mul(0.8), pebbles(p.zx.add(7.7), 0.022))), chips = mix(chip, float(0.4), smoothstep(0.0015, 0.008, max(fwidth(p.x), fwidth(p.z))));
-    const batch = T.on ? lot.x.sub(0.5).mul(mix(float(0.24), float(0.52), plaza)).add(step(lot.y, 0.045).mul(0.2).mul(oneMinus(plaza))).add(1).mul(mix(float(1), chips.mul(1.7).add(0.85), ground)) : float(1);
+    const lot = fract(sin(vec2(row.mul(12.99).add(cut.mul(78.23)), row.mul(39.35).add(cut.mul(11.13)))).mul(43758.5453)).toVar(), plaza = step(tint.g, 0.14).toVar(), ground = step(0.85, lot.y).mul(plaza).toVar();
+    const chip = max(pebbles(p.xz, 0.013, 0.4), max(pebbles(p.xz, 0.0083, 1.13), max(pebbles(p.xz, 0.0105, 2.05), pebbles(p.xz, 0.019, 2.71)))), chips = mix(chip, float(0.36), smoothstep(0.0015, 0.008, max(fwidth(p.x), fwidth(p.z))));
+    const batch = T.on ? lot.x.sub(0.5).mul(mix(float(0.24), float(0.52), plaza)).add(step(lot.y, 0.045).mul(0.2).mul(oneMinus(plaza))).add(1).mul(mix(float(1), chips.mul(1.15).add(0.88), ground)) : float(1);
     const ruled = T.on ? is(0) : float(1); // concrete is poured, and only ruled into squares
     // poured a few squares at a time, every pour its own grey, with a gap for the heat between one and the next
     const P = slabs(G.add(vec2(0.76, 0)), vec2(6.08, 4.56), float(0.009), float(0)), of = fract(J.id.mul(71.7)).toVar(), new_ = is(0).mul(step(0.94, of)).toVar(), dug = fract(vec2(J.id.mul(57.3), J.id.mul(23.9))).mul(0.3).toVar(),
