@@ -236,11 +236,11 @@ export class Sky {
       const k = dusk * Math.min(1, (((j + 0.5) / H) * 2 - 1) * 1.6);
       for (let i = 0; i < W; i++) { t[(j * W + i) * 4] *= 1 - 0.42 * k; t[(j * W + i) * 4 + 1] *= 1 + 0.12 * k; }
     }
-    // where the red light is shut out the air has none to scatter either, and what is left has come down through cloud
+    // where the red light is shut out the air has none to scatter either, and what is left is the blue from high overhead
     const [under, ice] = this.afterglow(d, sun.az), dull = 0.75 * (1 - ice);
     if (dull > 0.01) for (let i = 0; i < t.length; i += 4) {
       const y = 0.3 * t[i] + 0.6 * t[i + 1] + 0.1 * t[i + 2];
-      [0.90, 1.02, 1.16].forEach((c, k) => { t[i + k] += (y * c - t[i + k]) * dull; });
+      [0.74, 1.04, 1.34].forEach((c, k) => { t[i + k] += (y * c - t[i + k]) * dull; });
     }
     // an overcast sky is bright and grey: blend the clear one toward its own mean
     const px = this.table.image.data as unknown as Uint16Array;
