@@ -373,7 +373,7 @@ export class Roads {
     const cut = (r: Road, end: 0 | 1): number => this.nodes[end ? r.b : r.a].arms.find((a) => a.road === r && a.end === end)!.cut;
     const keep = this.left ? -1 : 1;
     for (const r of this.roads) {
-      if (r.w < (r.oneway ? 2.7 : 4.2)) continue; // no car gets through here
+      if (r.w < (r.oneway ? 2.7 : 4.2) || this.blocked(r)) continue; // no car gets through here
       const m = along(r.line, r.line.len / 2, at0), town = this.built.density(m.x, m.z);
       const sides = !PARKABLE.has(r.c) || town < 0.02 ? 0 : r.oneway ? (r.w >= 6.6 ? 2 : r.w >= 4.8 ? 1 : 0) : r.w >= 7.6 ? 2 : r.w >= 6 ? 1 : 0;
       const which = hash(r.id, 5) < 0.5;
@@ -411,6 +411,17 @@ export class Roads {
     this.drive(() => true, (l) => { l.driven = true; });
     this.drive((l) => l.road.w >= 10, (l) => { l.bus = true; });
     this.light();
+  }
+
+  /** Does a house stand in the way? The map draws many a lane through a yard or an arch. A big road is let off a corner that sticks out. */
+  private blocked(r: Road): boolean {
+    let hit = 0;
+    const o = Math.max(0, r.w / 2 - (r.rank < 3 ? 0.25 : 1.3)), side = r.oneway ? [-0.95, 0, 0.95] : [-o, 0, o];
+    for (let s = 1; s < r.line.len - 0.5; s += 1) {
+      along(r.line, s, at0);
+      if (side.some((v) => this.built.solid(at0.x - at0.dz * v, at0.z + at0.dx * v))) hit++;
+    }
+    return hit > (r.rank < 3 ? 0 : 3);
   }
 
   private connect(n: Node, keep: number): void {

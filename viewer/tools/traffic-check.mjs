@@ -21,8 +21,12 @@ const ground = { height: () => 0, classAt: (x, z) => { const i = Math.floor(((x 
 let b = null;
 if (doc.buildings) {
   const B = doc.buildings, nor = new Int8Array(bin(B.normal)), nk = new Int8Array(B.vertices * 4);
-  for (let i = 0; i < B.vertices; i++) nk[i * 4 + 1] = nor[i * 3 + 1];
-  b = { facts: new Float32Array(bin(B.facts)), spans: new Float32Array(bin(B.spans)), stride: B.stride, group: { children: [{ geometry: { index: { array: new Uint32Array(bin(B.index)) }, boundingBox: { min: { x: -1e9, z: -1e9 }, max: { x: 1e9, z: 1e9 } }, attributes: { position: { array: new Float32Array(bin(B.position)) }, nk: { array: nk } } } }] } };
+  const q = new Uint16Array(bin(B.position)), o = new Float32Array(bin(B.origin)), id = new Uint16Array(bin(B.building)), at = new Float32Array(B.vertices * 3);
+  for (let i = 0; i < B.vertices; i++) {
+    nk[i * 4 + 1] = nor[i * 3 + 1];
+    for (let c = 0; c < 3; c++) at[i * 3 + c] = o[id[i] * 4 + c] + q[c * B.vertices + i] * o[id[i] * 4 + 3];
+  }
+  b = { facts: new Float32Array(bin(B.facts)), spans: new Float32Array(bin(B.spans)), stride: B.stride, group: { children: [{ geometry: { index: { array: new Uint32Array(bin(B.index)) }, boundingBox: { min: { x: -1e9, z: -1e9 }, max: { x: 1e9, z: 1e9 } }, attributes: { position: { array: at }, nk: { array: nk } } } }] } };
 }
 let t0 = performance.now();
 const lap = (what) => { const t = performance.now(); console.log(`${what}: ${(t - t0).toFixed(0)} ms`); t0 = performance.now(); };

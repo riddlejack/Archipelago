@@ -291,6 +291,10 @@ def colour(grid: Grid, k: np.ndarray, sat: np.ndarray | None, detail: np.ndarray
                 continue
             seen = np.median(sat[pure], 0)
             trust = 0.35 if built else 0.85
+            if c == ASPHALT and grid.cell < 8:
+                # a road is narrower than the pixel: what is seen of it is half pavement, roofs and glare
+                base[m] = ALBEDO[c] * np.clip(seen.mean() / .12, .85, 1.35)
+                continue
             if built:
                 seen = seen.mean() * np.array([1.01, 1.0, 0.985])
             mean = ALBEDO[c] * (1 - trust) + seen * trust
@@ -309,13 +313,20 @@ def colour(grid: Grid, k: np.ndarray, sat: np.ndarray | None, detail: np.ndarray
         blo = np.stack([ndimage.gaussian_filter(base[..., b], s) for b in range(3)], -1)
         g = ndimage.gaussian_filter
         gain = np.clip(blo / np.maximum(lo, 0.01), 0.3, 3)
-        base = np.clip(a * gain, 0.012, 0.9)
+        base, laid = np.clip(a * gain, 0.012, 0.9), base
+        if grid.cell < 4:  # the picture has parked cars and the shadows of houses lying on every street
+            for c, keep in ((ASPHALT, .2), (PAVING, .3)):
+                m = k == c
+                if m.any():
+                    f = base[m].mean(-1) / np.maximum(laid[m].mean(-1), 1e-3)
+                    base[m] = laid[m] * (np.clip(f / max(float(np.median(f)), 1e-3), .4, 2) ** keep)[:, None]
     elif detail is not None:
         for c in np.unique(k):
             m = k == c
             mu = np.median(detail[m])
             f = np.clip(detail[m] / max(mu, 0.05), 0.35, 2.2)
-            base[m] *= (f ** (0.75 if c in (ASPHALT, PAVING, COBBLE, GRAVEL) else 0.45))[:, None]
+            # over a street the laser's brightness jumps from one flight to the next, and with every car and painted line
+            base[m] *= (f ** (.12 if c == ASPHALT else .2 if c == PAVING else .75 if c in (COBBLE, GRAVEL) else .45))[:, None]
     return np.clip(base, 0.01, 0.92).astype(np.float32)
 
 
