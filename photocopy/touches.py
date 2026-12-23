@@ -6,6 +6,7 @@ the houses are lime-washed, that tree fell years ago. Each such thing is a line 
     {"fact": "house.wall", "value": {"plaster": 0.8, "brick": 0.2}, "why": "six of eight fronts in the photo"}
     {"road": "Rua das Flores", "surface": "stones", "width": 5.5}      a street by its name, or "LAT,LON" for the one nearest
     {"house": "LAT,LON", "wall": "#c99c58", "floor": 3.2}              one house; the words are those of houses.py
+    {"patch": "LAT,LON", "line": [[0, 0], [12, 0], [12, 9]], "laid": "bricks", "colour": "#8a4a3a"}    a stretch of it, by its corners in metres east and south
     {"plant": "Quercus robur", "at": "LAT,LON", "height": 14}          a tree
     {"clear": "trees", "at": "LAT,LON", "within": 12}                  what grows there is taken away
     {"gathering": "the cup final", "at": "LAT,LON", "from": "19:30", "to": "22:15", "people": 8000}    what filled the square that day (gatherings.py)
@@ -31,8 +32,9 @@ import shapely
 
 from . import almanac, dossier
 
-KINDS = ("fact", "road", "house", "plant", "clear", "thing", "gathering")
+KINDS = ("fact", "road", "patch", "house", "plant", "clear", "thing", "gathering")
 ROAD = {**{k: k for k in ("paved", "gravel")}, "stones": "paving_stones", "earth": "dirt", "unpaved": "unpaved"}
+GROUND = ("bricks", "stone", "sett", "concrete", "asphalt", "gravel", "dirt", "grass")  # as mappers call them
 
 
 def read(folder: Path) -> tuple[list[dict], list[str]]:
@@ -77,12 +79,13 @@ def _known(name: str) -> tuple | None:
 
 def correct(w) -> None:
     """Before anything is built: facts and roads."""
+    w.data.pop("grounds", None)
     told = dict(w.data.get("told") or {})  # what the command itself said
     for t in w.data.get("touches") or []:
         if name := t.get("fact"):
             v = t.get("value")
             choices, given = _known(name), list(v) if isinstance(v, dict) else [v]
-            if name not in w.data["dossier"] and choices is None and name not in ("house.plot", "beds"):
+            if name not in w.data["dossier"] and choices is None and name not in ("house.plot", "beds", "walk.blocks"):
                 _complain(w, f"no fact is called {name!r}")
             elif choices and (odd := [k for k in given if k not in choices]):
                 _complain(w, f"{name}: not {', '.join(map(str, odd))}; it is one of {', '.join(choices)}")
@@ -90,6 +93,10 @@ def correct(w) -> None:
                 told[name] = dict(value=v, why=t.get("why", ""))
         elif name := t.get("road"):
             _road(w, name, t)
+        elif "patch" in t:
+            x, z = _at(w, t["patch"])
+            p = shapely.make_valid(shapely.Polygon([(x + float(a), z + float(b)) for a, b in t["line"]]))
+            w.data.setdefault("grounds", []).append(dict(geom=p, laid=t["laid"], colour=t.get("colour")))
     w.data["told"] = told
     if told:
         w.note("facts corrected", "surveyed", "whoever looked", "; ".join(f"{k}: {dossier.fact(w, k).value}" + (f" ({v['why']})" if isinstance(v, dict) and v.get("why") else "") for k, v in told.items()))

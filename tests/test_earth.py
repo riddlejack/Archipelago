@@ -129,6 +129,15 @@ def test_a_thing_is_drawn_the_right_way_out():
     assert len(things.make(things.check([{"is": "jet", "of": "glass", "colour": "#e8eef0", "from": [0, 1, 0], "to": [2, .5, 0], "tall": 1.5, "wide": .08}])).members) > 4
 
 
+def test_ground_that_somebody_has_seen():
+    t = {"patch": "39.1665,-86.5266", "line": [[-5, -5], [5, -5], [5, 5], [-5, 5]], "laid": "bricks", "colour": "#87503f", "why": "seen from the air"}
+    assert earth.touch(t) == t and earth.spots(t) == ["39.1665,-86.5266"]
+    for wrong in ({"laid": "gold"}, {"line": [[0, 0], [1, 1]]}, {"line": [[0, 0], [9, 9], [9, 0], [0, 9]]}):
+        with pytest.raises(earth.No):
+            earth.touch(t | wrong)
+    assert earth.touch({"fact": "walk.blocks", "value": "#87503f", "why": "red brick"})
+
+
 # ------------------------------------------------------------------------------------------------ the maker's side
 
 def test_beginning_checking_and_going_on(tmp_path):

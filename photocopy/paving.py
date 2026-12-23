@@ -14,6 +14,7 @@ import shapely
 from shapely import ops
 from scipy import ndimage, spatial
 
+from . import facades as fa
 from . import carriage, embank, lanes as strips, markings, road_tables, squares, surface
 
 # what a pavement is laid with; viewer/src/paving.ts keeps the order
@@ -543,12 +544,54 @@ def sections(w, plan: Plan) -> None:
         s.props["section"] = strips.section(s, t, town, lambda n: (u * (7.31 + 3.77 * n) + .137 * n) % 1)
 
 
+def walks(w, plan: Plan, found: list) -> list[tuple]:
+    """Footpaths of brick, slabs or concrete, and what somebody has told of the ground: (outline, laid with), none over another."""
+    h, out = habit(w.place.get("cc")), []
+    for q in w.data.get("grounds") or []:
+        kind = TAR if q["laid"] == "asphalt" else MAPPED.get(q["laid"])
+        if kind is not None:
+            out.append((q["geom"], kind))
+    paths = []
+    for s in w.data["near"].get("segment", []):
+        s.props.pop("walk", None)
+        if s.props.get("class") != "footway" or s.props.get("subclass") in ("sidewalk", "crosswalk") or s.props.get("country") or surface.raised(s) or s.geom.geom_type != "LineString":
+            continue
+        s.props["walk"], wide = True, max(surface.width_of(s), 1.5)
+        for line, said in surface.pieces(s, {"paved", *LAID, *LOOSE}):
+            if said in LOOSE or line.geom_type != "LineString" or line.length < .5:
+                continue
+            kind = LAID[said] if said in LAID else _pick(h.walk, _seed(s))
+            # in stretches that are next to straight, so that its joints lie across it
+            at, part = shapely.get_coordinates(line.simplify(.12))[:, :2], []
+            for p in at:
+                if len(part) > 1:
+                    a, b = part[-1] - part[0], p - part[-1]
+                    if abs(math.remainder(math.atan2(b[1], b[0]) - math.atan2(a[1], a[0]), 2 * math.pi)) > .2:
+                        paths.append((kind == CONCRETE, kind, np.array(part), wide))
+                        part = [part[-1]]
+                part.append(p)
+            if len(part) > 1:
+                paths.append((kind == CONCRETE, kind, np.array(part), wide))
+    for _, kind, part, wide in sorted(paths, key=lambda q: q[0]):  # brick runs on over a plain path that crosses it
+        out.append((shapely.LineString(part).buffer(wide / 2, cap_style="square", join_style="mitre"), kind))
+    return squares.apart([(shapely.make_valid(g.intersection(plan.box)), k) for g, k in out], [plan.asphalt, *plan.houses, *(g for g, _ in found)])
+
+
 def _stone(w):
     """What open places are laid with here where the map does not say, in which colour, and the habits of the country."""
     h = habit(w.place.get("cc"))
     luck = lambda x, z: (abs(x) * .0137 + abs(z) * .0291) % 1
+    of = w.fact("walk.blocks") if hasattr(w, "fact") else None  # somebody has seen the colour of the bricks they walk on here
+    blocks = tuple(fa.linear(of.value)) if of else None
+    told = [(q["geom"], tuple(fa.linear(q["colour"]))) for q in w.data.get("grounds") or [] if q["colour"]]
+
+    def tint(laid, x, z):
+        for g, c in told:
+            if g.contains(shapely.Point(x, z)):
+                return c
+        return blocks if laid == BLOCKS and blocks else h.sett if laid == SETTS and h.sett else h.tint[int(luck(x, z) * 97) % len(h.tint)]
     small = w.place.get("cc") in surface.SMALL_STONES
-    return lambda x, z: SETTS if small else _pick([q for q in h.foot if q[0] != TAR] or h.foot, luck(x, z)), lambda laid, x, z: h.sett if laid == SETTS and h.sett else h.tint[int(luck(x, z) * 97) % len(h.tint)], h
+    return lambda x, z: SETTS if small else _pick([q for q in h.foot if q[0] != TAR] or h.foot, luck(x, z)), tint, h
 
 
 def yards(w, k: np.ndarray, grid) -> np.ndarray:
@@ -582,10 +625,15 @@ def lay(w) -> None:
     squares.lay(w, plan.houses, found, tint, h.high)
     w.data["laid"] += [(g, surface.PAVING) for g, _ in found]
     w.data["open"], strips_ = [g for g, _ in found], []
+    trodden = walks(w, plan, found)
     for first, n, *_ in w.data["kerb_runs"]:
         k = w.data["kerbs"][first:first + n]
         strips_.append(shapely.Polygon(np.concatenate([k[:, :2], (k[:, :2] + k[:, 2:4] * k[:, 4:5])[::-1]])))
-    w.data["paved"] = [plan.asphalt, *w.data["open"], *strips_]  # all that is covered already
+    trodden = squares.apart(trodden, strips_)
+    squares.lay(w, plan.houses, trodden, tint, h.high)
+    w.data["laid"] += [(g.buffer(-.3), surface.PAVING) for g, _ in trodden]
+    w.data["laid"] += [(q["geom"], surface.LAID_WITH[q["laid"]]) for q in w.data.get("grounds") or [] if q["laid"] in ("gravel", "dirt", "grass")]
+    w.data["paved"] = [plan.asphalt, *w.data["open"], *strips_, *(g for g, _ in trodden)]  # all that is covered already
     mine = {id(s) for s, _ in unkerbed(w, plan)} | {id(s) for s in plan.kerbed if "paving_stones" in {r.get("value") for r in s.props.get("road_surface") or []}}
     streets, decks = carriage.ways(w, plan, mine), carriage.over(w)
     w.data["paint"] = markings.lay(w, plan, streets, decks)  # before the tar, which is worn most where cars stop

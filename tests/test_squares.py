@@ -51,3 +51,21 @@ def test_a_terrace_the_map_forgot_is_traced_and_its_weeds_are_pulled():
     k, left = squares.rest(w, k, grid)
     assert k[(x - 5) ** 2 + z ** 2 < 4].min() == surface.PAVING and k[abs(x) > 30].max() == surface.GRASS
     assert len(left) == 1 and abs(left[0].area - 40 * 20) < 90
+
+
+def test_footpaths_are_laid_in_what_the_map_or_somebody_says():
+    from photocopy import paving
+    from photocopy.sources.overture import Feature
+    walk = lambda line, **p: Feature(shapely.LineString(line), {"subtype": "road", "class": "footway", **p})
+    brick, plain = walk([(-30, 0), (0, 0), (20, 15)], road_surface=[dict(value="paving_stones", between=None)]), walk([(-10, -20), (-10, 20)])
+    dirt = walk([(-30, 10), (30, 10)], road_surface=[dict(value="unpaved", between=None)])
+    plaza = dict(geom=shapely.box(-4, -4, 4, 4), laid="bricks", colour="#804030")
+    w = SimpleNamespace(place={"cc": "US"}, data={"near": {"segment": [brick, plain, dirt]}, "grounds": [plaza]})
+    plan = SimpleNamespace(asphalt=shapely.box(16, -50, 50, 50), houses=[], box=shapely.box(-100, -100, 100, 100))
+    got = paving.walks(w, plan, [])
+    of = lambda k: shapely.union_all([g for g, q in got if q == k])
+    assert {k for _, k in got} == {paving.BLOCKS, paving.CONCRETE} and "walk" in plain.props
+    assert of(paving.BLOCKS).contains(shapely.box(-29, -.9, -5, .9)) and of(paving.BLOCKS).contains(plaza["geom"].buffer(-.01)) and not of(paving.BLOCKS).intersects(plan.asphalt.buffer(-.01))
+    assert of(paving.CONCRETE).intersection(of(paving.BLOCKS)).area < 1e-6 and not shapely.union_all([g for g, _ in got]).contains(shapely.Point(-25, 10))
+    _, tint, _ = paving._stone(w)
+    assert tint(paving.BLOCKS, 1, 1)[0] > 1.8 * tint(paving.BLOCKS, 1, 1)[2] and tint(paving.BLOCKS, -20, 0)[0] < 1.3 * tint(paving.BLOCKS, -20, 0)[2]
