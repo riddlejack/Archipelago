@@ -117,3 +117,13 @@ def test_between_the_bends_of_a_winding_street_are_beds_behind_a_wall():
     P, _ = paving.kerbs(w, plan)
     assert w.data["beds"] and all(q.intersection(plan.asphalt).area < .1 for q in w.data["beds"])
     assert (P[:, 5] > paving.LOW - .01).any() and P[P[:, 5] > paving.LOW - .01, 4].max() < .31
+
+
+def test_paint_goes_round_a_corner_of_the_map_in_a_curve():
+    q = carriage.Way([(0, 0), (40, 0), (77, 15)], [[-3, 3, "cars", 0]], "residential", 0, True, .5, 3.0)
+    P = markings.Paint()
+    P.along(q, [(0, q.length)], 0, .1, "white")
+    d = np.array([(r[2] - r[0], r[3] - r[1]) for r in P.rows])
+    turn = np.degrees(np.abs(np.diff(np.unwrap(np.arctan2(d[:, 1], d[:, 0])))))
+    assert turn.max() < 9 and abs(turn.sum() - 22) < 1.5
+    assert all(np.hypot(a[2] - b[0], a[3] - b[1]) < 1e-6 for a, b in zip(P.rows, P.rows[1:]))

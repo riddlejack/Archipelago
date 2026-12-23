@@ -52,6 +52,7 @@ class Way:
         m = a + b
         # at a corner the edges of the two sides meet, as those of a polygon do
         self.n = m / np.maximum((m * a).sum(1), .5)[:, None]
+        self.bends = self.s[1:-1][(right[1:] * right[:-1]).sum(1) < .9976]  # where it turns by more than four degrees
 
     @property
     def length(self) -> float:

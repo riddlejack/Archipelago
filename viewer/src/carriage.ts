@@ -136,7 +136,7 @@ function roadMaterial(look: RoadLook, S: Surfaces, layers: Layers): THREE.MeshSt
     const n3 = noise(p.xz.div(2.9)).toVar(), n1 = noise(p.xz.div(0.83)).toVar();
 
     const T = laid(S, TAR, p.xz, dx.xz, dy.xz), near = smoothstep(70, 8, dist).toVar();
-    const tint = mix(vec3(1), T.tint, mix(float(0.55), float(1), near)).toVar(), slope = T.slope.toVar(), rough = float(0.93).toVar();
+    const tint = mix(vec3(1), T.tint, mix(float(0.5), float(0.82), near)).toVar(), slope = T.slope.toVar(), rough = float(0.93).toVar();
     // new tar is black, and goes grey as the binder wears off the stones; a street is laid anew in stretches
     const pass = h2(floor(s.div(83).add(seed.mul(7))), seed), age = clamp(worn.add(pass.sub(0.5).mul(0.24)), 0, 1).toVar();
     const old = grey(look.tar), fresh = grey(look.tar_new), col = mix(fresh, old, age.pow(0.7)).toVar();
@@ -227,7 +227,9 @@ function roadMaterial(look: RoadLook, S: Surfaces, layers: Layers): THREE.MeshSt
     // and where there is no kerb the tar crumbles into the ground beside it, which is driven over the edge
     const bite = n1.b.mul(0.5).add(n3.g.mul(0.5)).toVar(), dust = smoothstep(0.55, 0.0, edge.add(bite.sub(0.5).mul(0.5))).mul(wild).mul(oneMinus(beside));
     col.assign(mix(col, soil.mul(1.25), dust.mul(0.55)));
-    Discard(wild.mul(oneMinus(beside)).greaterThan(0.5).and(edge.lessThan(bite.mul(0.42).sub(0.13))));
+    // the paver leaves it nearly straight: it frays by a finger's breadth, and here and there a wheel has broken a piece off
+    const nib = noise(p.xz.div(0.23)).b, broken = smoothstep(0.62, 0.70, n1.b.mul(0.75).add(n3.g.mul(0.25))).mul(nib.mul(0.10).add(0.09));
+    Discard(wild.mul(oneMinus(beside)).greaterThan(0.5).and(edge.lessThan(nib.mul(0.05).add(n3.g.mul(0.05)).add(broken).sub(0.02))));
     If(beside.greaterThan(0.5), () => {
       const off = edge.negate().div(hw).clamp(0, 1), G = sampleLayer(layers, p.xz.div(loose ? 0.5 : 0.9), float(loose ? 7 : 0) as never); // chippings are a finger's breadth, not cobbles
       Discard(off.greaterThan(bite.mul(1.5).sub(0.1)));
