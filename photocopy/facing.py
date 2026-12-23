@@ -22,7 +22,7 @@ CUT = {
     "portland-stone": dict(skin="ashlar", families=["church", "civic", "office grid", "stone pier tower"], regions=["GB", "IE"], both=True),
     "limestone-ashlar": dict(skin="ashlar"),
     "granite-ashlar": dict(skin="ashlar", families=["church", "civic", "stone pier tower"], regions=["US", "CA", "NO", "SE", "FI"], both=True),
-    "rubble": dict(skin="rubble", regions=["GB", "IE", "NO", "FR"]),
+    "rubble": dict(skin="rubble"),
     "dry-stone": dict(skin="drystone", regions=["GB", "IE", "NO"]),
 }
 SKINS = {fa.BRICK: "brick", fa.CLAPBOARD: "clapboard", fa.STUCCO: "stucco", fa.ASHLAR: "ashlar", fa.CONCRETE: "concrete", fa.RUBBLE: "rubble", fa.DRYSTONE: "drystone", fa.DECK: "deck",
@@ -51,7 +51,7 @@ def suited(skin: str, family: str, cc: str, year: int, colour: tuple | None = No
     out = []
     for q in kinds().values():
         f = q["for"]
-        if f["skin"] != skin or f.get("painted") or f.get("places") or not f.get("since", 0) <= year <= f.get("to", 9999):
+        if f["skin"] != skin or q["id"].startswith("pave-") or f.get("painted") or f.get("places") or not f.get("since", 0) <= year <= f.get("to", 9999):
             continue
         if f.get("by") == "colour" and colour is None:
             continue
@@ -95,8 +95,8 @@ def dress(w, doc: dict, out) -> int:
         return 0
     lent, bytes_ = library.lend_surfaces(PACK, held + grit, out)
     if any(all_[k]["pack"] == QUARRY for k in held):
-        cut, more = library.lend_surfaces(QUARRY, held, out)
-        lent["list"] += [q | dict(sizes=q["sizes"][:1]) for q in cut["list"]]
+        cut, more = library.lend_surfaces(QUARRY, held, out, only=0)
+        lent["list"] += cut["list"]
         bytes_ += more
     at, n = {}, 0
     for q in lent["list"]:

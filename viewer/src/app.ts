@@ -360,19 +360,22 @@ export class App {
 
   /** Tell the cliffs what the land hides, and the sun's far shadow map when it has to be drawn again (kept-shadow.ts). */
   private behind(): void {
-    const { terrain, trees, seen } = this, kept = (this.sky.sun as { kept?: KeptSunShadow }).kept;
+    const { terrain, trees, plants, seen } = this, kept = (this.sky.sun as { kept?: KeptSunShadow }).kept;
     if (seen.land !== terrain.looks) this.cliffs.behind(terrain.horizon);
     seen.land = terrain.looks;
     if (!kept) return;
-    if (seen.trees !== trees.chosen) kept.stale();
+    if (seen.trees !== trees.chosen) kept.stale(seen.turns === trees.turns);
     seen.trees = trees.chosen;
+    seen.turns = trees.turns;
+    if (seen.sown !== plants.settled) kept.stale();
+    seen.sown = plants.settled;
     // (from a little nearer than the third map begins, for the length of a shadow)
     const ends = (this.sky.sun.shadow as unknown as { _cascadeSplits: number[] })._cascadeSplits, off = (d: number) => this.street.beyond(this.camera.position, d) || this.life.beyond(this.camera.position, d);
     kept.lively[0] = off(ends[2] * 0.85 - 10);
     kept.lively[1] = off(ends[3] * 0.9);
     for (const g of [...this.street.goers, ...this.life.goers]) g.traverse((o) => { if (o.layers.mask === 1) o.layers.set(MOVERS); });
   }
-  private readonly seen = { land: -1, trees: -1 };
+  private readonly seen = { land: -1, trees: -1, turns: -1, sown: 0 };
 
   /** A frame of a picture that is built up over many. */
   private built(t: Temporal, exposing: boolean): void {

@@ -17,6 +17,11 @@ import { noiseTexture } from './noise';
 import { lampLight } from './lamplight';
 import { dice } from './pick';
 import { Surfaces, type Surface } from './materials';
+import { FOR_KEPT, FOR_LIVE } from './sun-maps';
+
+// SHADOWS. The groups above are half a kilometre wide, for few draws. The sun's two near maps (sun-maps.ts) see 26 and 75 metres and
+// are drawn in every frame: with those groups each of them drew all of the Brooklyn Bridge and Manhattan's behind it, 740,000
+// triangles from wherever one stood. So what throws shadows into them is cut into squares of `CUT` metres, and only those in reach are drawn.
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -43,6 +48,18 @@ const flag = (x: N, k: number): N => step(abs(x.sub(k)), 0.5);
 // as in kit.py
 const ROCK = 0, STONE = 1, CONCRETE = 2, PLATE = 3, SLATE = 4, METAL = 5, GOLD = 6, PANE = 7, WOOD = 8, BRICK = 9, RUBBLE = 10;
 const BOX = 0, LACED = 1, OPEN = 2, ROLLED = 3, ROPE = 5, CABLE = 6, RAIL = 7, NET = 8, FENCE = 9, PLANK = 10, ROD = 11, PIERCED = 12;
+
+/** metres to a square of what throws shadows into the near maps */
+const CUT = 80;
+/** The numbers 0 to n - 1 sorted into squares by where each one is, in their old order within a square. */
+function squares(n: number, x: (i: number) => number, z: (i: number) => number): number[][] {
+  const of = new Map<number, number[]>();
+  for (let i = 0; i < n; i++) {
+    const k = Math.floor(x(i) / CUT) * 65536 + Math.floor(z(i) / CUT), l = of.get(k);
+    if (l) l.push(i); else of.set(k, [i]);
+  }
+  return [...of.values()];
+}
 
 export class Bridges {
   readonly group = new THREE.Group();
@@ -72,14 +89,32 @@ export class Bridges {
       g.boundingBox = new THREE.Box3(new THREE.Vector3(S[i + 2], S[i + 3], S[i + 4]), new THREE.Vector3(S[i + 5], S[i + 6], S[i + 7]));
       g.boundingSphere = g.boundingBox.getBoundingSphere(new THREE.Sphere());
       const mesh = new THREE.Mesh(g, mat);
-      mesh.castShadow = mesh.receiveShadow = true;
-      this.group.add(mesh);
+      mesh.receiveShadow = true;
+      this.group.add(mesh, this.caster(g, mat, FOR_KEPT));
+      const xyz = at.array, of = index.subarray(S[i], S[i] + S[i + 1]), mean = (t: number, c: number) => (xyz[of[t * 3] * 3 + c] + xyz[of[t * 3 + 1] * 3 + c] + xyz[of[t * 3 + 2] * 3 + c]) / 3;
+      for (const list of squares(of.length / 3, (t) => mean(t, 0), (t) => mean(t, 2))) {
+        const part = new THREE.BufferGeometry(), idx = new Uint32Array(list.length * 3), box = new THREE.Box3(), v = new THREE.Vector3();
+        list.forEach((t, j) => { for (let c = 0; c < 3; c++) { const q = (idx[j * 3 + c] = of[t * 3 + c]); box.expandByPoint(v.fromArray(xyz, q * 3)); } });
+        for (const [q, a] of Object.entries(g.attributes)) part.setAttribute(q, a);
+        part.setIndex(new THREE.BufferAttribute(idx, 1));
+        part.boundingBox = box; part.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+        this.group.add(this.caster(part, mat, FOR_LIVE));
+      }
     }
+  }
+
+  /** What only throws a shadow, into the maps that see `layer`. */
+  private caster(g: THREE.BufferGeometry, mat: THREE.Material, layer: number): THREE.Mesh {
+    const m = new THREE.Mesh(g, mat);
+    m.castShadow = true;
+    m.layers.set(layer);
+    return m;
   }
 
   private async frame(src: Source, B: BridgesDoc, layers: Layers): Promise<void> {
     const [file, groups] = await Promise.all([src.bin(B.members!.file), src.bin(B.members!.groups)]);
-    const M = new Float32Array(file), G = new Float32Array(groups), shapes = [boxShape(), ropeShape(), flatShape()], mats = [memberMaterial(0, layers), memberMaterial(1, layers), memberMaterial(2, layers)];
+    const M = new Float32Array(file), G = new Float32Array(groups), shapes = [boxShape(), ropeShape(), flatShape()], mats = [memberMaterial(0, layers), memberMaterial(1, layers), memberMaterial(2, layers)], dark = memberCaster();
+    const solid: number[] = []; // all but what is flat, which throws no shadow
     for (let i = 0; i < G.length; i += 9) {
       const first = G[i], n = G[i + 1], k = G[i + 2], a = new Float32Array(n * 4), b = new Float32Array(n * 4), c = new Float32Array(n * 4), thick = new Float32Array(n);
       for (let j = 0; j < n; j++) {
@@ -95,11 +130,28 @@ export class Bridges {
       const box = new THREE.Box3(new THREE.Vector3(G[i + 3], G[i + 4], G[i + 5]), new THREE.Vector3(G[i + 6], G[i + 7], G[i + 8]));
       g.boundingBox = box; g.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
       const mesh = new THREE.Mesh(g, mats[k]);
-      mesh.castShadow = k !== 2;
       mesh.receiveShadow = true;
       if (k === 1) mesh.renderOrder = 8; // after water and falls (water.ts, falls.ts), which write their depth and would paint over them
+      if (k !== 2) {
+        this.group.add(this.caster(g, dark, FOR_KEPT));
+        for (let j = first; j < first + n; j++) solid.push(j);
+      }
       this.lots.push({ mesh, thick, box });
       this.group.add(mesh);
+    }
+    // ropes go in one draw with the rest, as square ones: a pixel of these maps is as wide as most of them
+    for (const list of squares(solid.length, (i) => (M[solid[i] * 12] + M[solid[i] * 12 + 4]) / 2, (i) => (M[solid[i] * 12 + 2] + M[solid[i] * 12 + 6]) / 2)) {
+      const g = new THREE.InstancedBufferGeometry(), box = new THREE.Box3(), v = new THREE.Vector3();
+      for (const q of ['position', 'normal']) g.setAttribute(q, shapes[0].attributes[q]);
+      g.setIndex(shapes[0].index);
+      ['ma', 'mb', 'mc'].forEach((q, w) => {
+        const part = new Float32Array(list.length * 4);
+        list.forEach((i, j) => { const o = solid[i] * 12 + w * 4; part.set(M.subarray(o, o + 4), j * 4); if (w < 2) box.expandByPoint(v.fromArray(M, o)); });
+        g.setAttribute(q, new THREE.InstancedBufferAttribute(part, 4));
+      });
+      g.instanceCount = list.length;
+      g.boundingBox = box.expandByScalar(1); g.boundingSphere = box.getBoundingSphere(new THREE.Sphere()); // (half their own width more)
+      this.group.add(this.caster(g, dark, FOR_LIVE));
     }
   }
 
@@ -283,20 +335,58 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null): THREE.MeshS
   return mat;
 }
 
-function memberMaterial(shape: 0 | 1 | 2, L: Layers): THREE.MeshStandardNodeMaterial {
-  const mat = new THREE.MeshStandardNodeMaterial(shape === 2 ? { side: THREE.DoubleSide } : shape === 0 ? { side: THREE.DoubleSide, shadowSide: THREE.BackSide } : { transparent: true, depthWrite: false });
-  const a = attribute('ma', 'vec4') as N, b = attribute('mb', 'vec4') as N, c = attribute('mc', 'vec4') as N, nor = attribute('normal', 'vec3') as N;
+/** The numbers of a member, and how it lies: along, across, up, and how long it is. */
+function member(): { a: N; b: N; c: N; lay: () => { d: N; r: N; u: N; long: N } } {
+  const a = attribute('ma', 'vec4') as N, b = attribute('mb', 'vec4') as N, c = attribute('mc', 'vec4') as N;
   const lay = (): { d: N; r: N; u: N; long: N } => {
     const go = b.xyz.sub(a.xyz), long = length(go), d = go.div(max(long, 1e-4)), h = length(d.xz), r0 = select(h.lessThan(1e-3), vec3(1, 0, 0), vec3(d.z.negate(), 0, d.x).div(max(h, 1e-6))), u0 = cross(r0, d), cs = cos(c.z), sn = sin(c.z);
     return { d, long, r: r0.mul(cs).add(u0.mul(sn)), u: u0.mul(cs).sub(r0.mul(sn)) };
   };
-  const place = (thin: boolean): N => Fn(() => {
+  return { a, b, c, lay };
+}
+
+/**
+ * Flat bars crossing between two angles, a plate at either end: `there`, the share of a pixel that is steel. s runs along, t across,
+ * e is half the width, rest how far the nearer end is, and pt and q are how much of t, and of either, lies in a pixel.
+ */
+function lacing(s: N, t: N, e: N, rest: N, pt: N, q: N): { there: N; plate: N } {
+  const lip = e.mul(0.36).clamp(0.03, 0.22).toVar(), inn = e.sub(lip).toVar(), step1 = inn.mul(2.3).toVar(), bar = e.mul(0.12).clamp(0.025, 0.075).toVar(), k = inn.mul(2).div(step1), run1 = sqrt(k.mul(k).add(1));
+  const d1 = abs(off(s.sub(t.add(inn).div(k)), step1)).div(run1).mul(k), d2 = abs(off(s.add(t.add(inn).div(k)), step1)).div(run1).mul(k);
+  const strap = max(line(d1, bar, q), line(d2, bar, q)), plate = max(smoothstep(e.mul(1.5).add(q), e.mul(1.5), rest), clamp(abs(t).sub(inn).div(pt).add(0.5), 0, 1));
+  // once the holes are too small to see, what shows is their share
+  const mean = clamp(bar.mul(4.2).div(step1).mul(1.3), 0, 0.8);
+  return { there: max(mix(strap, mean, smoothstep(bar.mul(1.2), bar.mul(3.5), q)), plate), plate };
+}
+
+/**
+ * What members throw shadows as. Not their own material: that lets a member thinner than a pixel through in part, and reckons
+ * the pixel with the camera, which here is the sun's; by its sums every beam was next to nothing, and threw next to no shadow.
+ */
+function memberCaster(): THREE.MeshBasicNodeMaterial {
+  const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide, shadowSide: THREE.BackSide }), { a, b, c, lay } = member(), nor = attribute('normal', 'vec3') as N;
+  mat.positionNode = Fn(() => {
+    const f = lay(), g = positionGeometry;
+    return mix(a.xyz, b.xyz, g.z).add(f.r.mul(g.x.mul(a.w))).add(f.u.mul(g.y.mul(b.w)));
+  })();
+  const wide = varying(vec4(lay().long, a.w, b.w, c.x)) as N, at = varying(positionGeometry) as N, face = varying(nor) as N;
+  mat.maskShadowNode = Fn(() => {
+    const sort = floor(wide.w.add(0.5)).toVar(), side = step(0.5, abs(face.x)).toVar(), s = at.z.mul(wide.x).toVar();
+    const e = select(side.greaterThan(0.5), wide.z, wide.y).mul(0.5).toVar(), t = select(side.greaterThan(0.5), at.y.mul(wide.z), at.x.mul(wide.y)).toVar();
+    const pt = max(fwidth(t), 1e-4).toVar(), q = max(max(fwidth(s), 1e-4), pt).toVar(), there = float(1).toVar();
+    If(max(flag(sort, OPEN), flag(sort, LACED).mul(oneMinus(side))).mul(oneMinus(step(0.5, abs(face.z)))).greaterThan(0.5), () => { there.assign(lacing(s, t, e, min(s, wide.x.sub(s)), pt, q).there); });
+    return there.greaterThan(dice(5));
+  })();
+  return mat;
+}
+
+function memberMaterial(shape: 0 | 1 | 2, L: Layers): THREE.MeshStandardNodeMaterial {
+  const mat = new THREE.MeshStandardNodeMaterial(shape === 2 ? { side: THREE.DoubleSide } : shape === 0 ? { side: THREE.DoubleSide, shadowSide: THREE.BackSide } : { transparent: true, depthWrite: false });
+  const { a, b, c, lay } = member(), nor = attribute('normal', 'vec3') as N;
+  mat.positionNode = Fn(() => {
     const f = lay(), g = positionGeometry, mid = mix(a.xyz, b.xyz, g.z).toVar(), w = float(a.w).toVar(), h = float(b.w).toVar();
-    if (thin && shape !== 2) { const e = length(mid.sub(cameraPosition)).mul(float(shape === 1 ? 2 : 2.2).div(cameraProjectionMatrix.element(int(1)).element(int(1)).mul(screenSize.y))); if (shape === 1) { w.addAssign(e.mul(1.5)); h.assign(w); } else { w.assign(max(w, e)); h.assign(max(h, e)); } }
+    if (shape !== 2) { const e = length(mid.sub(cameraPosition)).mul(float(shape === 1 ? 2 : 2.2).div(cameraProjectionMatrix.element(int(1)).element(int(1)).mul(screenSize.y))); if (shape === 1) { w.addAssign(e.mul(1.5)); h.assign(w); } else { w.assign(max(w, e)); h.assign(max(h, e)); } }
     return mid.add(f.r.mul(g.x.mul(w))).add(f.u.mul(g.y.mul(h)));
   })();
-  mat.positionNode = place(true);
-  mat.castShadowPositionNode = place(false);
 
   const f = lay();
   const wide = varying(vec4(f.long, a.w, b.w, c.w)) as N, look = varying(vec4(c.x, vec3(floor(c.y.div(65536)), floor(mod(c.y.div(256), 256)), mod(c.y, 256)).div(255).pow(2.2))) as N, // taken apart here: a colour in one number does not live through being interpolated
@@ -323,14 +413,9 @@ function memberMaterial(shape: 0 | 1 | 2, L: Layers): THREE.MeshStandardNodeMate
       const e = select(side.greaterThan(0.5), wide.z, wide.y).mul(0.5).toVar(), t = select(side.greaterThan(0.5), at.y.mul(wide.z), at.x.mul(wide.y)).toVar(), across = select(side.greaterThan(0.5), Un, Rn).toVar();
       const pt = max(fwidth(t), 1e-4).toVar(), q = max(px, pt).toVar(), rest = min(s, long.sub(s)).toVar();
       const open = max(flag(sort, OPEN), flag(sort, LACED).mul(oneMinus(side))).mul(oneMinus(end)).toVar();
-      const lip = e.mul(0.36).clamp(0.03, 0.22).toVar();
-      If(open.greaterThan(0.5), () => { // flat bars crossing between two angles, a plate at either end
-        const inn = e.sub(lip).toVar(), step1 = inn.mul(2.3).toVar(), bar = e.mul(0.12).clamp(0.025, 0.075).toVar(), k = inn.mul(2).div(step1), run1 = sqrt(k.mul(k).add(1));
-        const d1 = abs(off(s.sub(t.add(inn).div(k)), step1)).div(run1).mul(k), d2 = abs(off(s.add(t.add(inn).div(k)), step1)).div(run1).mul(k);
-        const strap = max(line(d1, bar, q), line(d2, bar, q)), plate = max(smoothstep(e.mul(1.5).add(q), e.mul(1.5), rest), clamp(abs(t).sub(inn).div(pt).add(0.5), 0, 1));
-        // once the holes are too small to see, what shows is their share
-        const mean = clamp(bar.mul(4.2).div(step1).mul(1.3), 0, 0.8);
-        alpha.mulAssign(max(mix(strap, mean, smoothstep(bar.mul(1.2), bar.mul(3.5), q)), plate));
+      If(open.greaterThan(0.5), () => {
+        const { there, plate } = lacing(s, t, e, rest, pt, q);
+        alpha.mulAssign(there);
         ao.mulAssign(mix(float(0.78), float(1), plate));
       });
       If(flag(sort, PLANK).greaterThan(0.5), () => { // boards trodden grey, each cut from its own tree
@@ -346,11 +431,11 @@ function memberMaterial(shape: 0 | 1 | 2, L: Layers): THREE.MeshStandardNodeMate
       });
       If(flag(sort, PIERCED).mul(side).mul(oneMinus(end)).greaterThan(0.5), () => { // a quatrefoil in a lozenge, over and over, dark behind
         const h = e.mul(2).toVar(), n = max(floor(long.div(h.mul(0.82)).add(0.5)), 1), each = long.div(n).toVar(), x = off(s.sub(each.mul(0.5)), each).div(each).toVar(), y = t.div(h).toVar(), w = q.div(h).toVar();
-        const lacing = (x: N, y: N, more: number): N => {
+        const frets = (x: N, y: N, more: number): N => {
           const ax = abs(x), ay = abs(y), leaf = length(vec2(ax, ay).sub(select(ax.greaterThanEqual(ay), vec2(0.17, 0), vec2(0, 0.17))));
           return max(max(line(leaf.sub(0.135), 0.026 + more, w), line(ax.add(ay).sub(0.44), 0.024 + more, w)), max(line(ay.sub(0.47), 0.04 + more, w), line(ax.sub(0.485), 0.022 + more, w)));
         };
-        const on = lacing(x, y, 0).toVar(), under = lacing(x, y.add(0.035), 0.018).toVar(), heart = clamp(float(0.05).sub(length(vec2(x, y))).div(w).add(0.5), 0, 1);
+        const on = frets(x, y, 0).toVar(), under = frets(x, y.add(0.035), 0.018).toVar(), heart = clamp(float(0.05).sub(length(vec2(x, y))).div(w).add(0.5), 0, 1);
         const ground = vec3(0.052, 0.125, 0.185).mul(oneMinus(under.mul(0.5))).mul(texture(noiseTexture(), vec2(s, p.y).div(1.9)).r.mul(0.5).add(0.75)); // cast in one with a painted ground that it throws its shadow on
         const lace = mix(mix(ground, col, on), vec3(0.30, 0.028, 0.02), heart.mul(oneMinus(on)));
         col.assign(mix(lace, col.mul(0.44), smoothstep(0.10, 0.4, w)));
