@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+import cv2
 import numpy as np
 import shapely
 from scipy import ndimage
@@ -945,6 +946,21 @@ def _unshade(w: World):
         w.data["sats"][r], w.data["covers"][r] = surface.unshade(sat, cover, w.ground[r], w.grids[r].cell, high, way, crown)
 
 
+def _covers(w: World):
+    """The land cover of the ground round the camera, as fine as anything seen from the air shows it."""
+    g, cov, sat, air = w.grids[0], w.data["covers"][0], w.data["sats"][0], w.data.get("aerial")
+    if cov is None:
+        return
+    seen = None
+    if air is not None and sat is not None:
+        seen = surface.true_to(cv2.resize(np.asarray(air, np.float32), cov.shape[::-1], interpolation=cv2.INTER_AREA), sat, g.cell)
+    cov = surface.settled(g.cell, cov, seen)
+    if seen is not None:
+        tall = (w.data.get("canopy") or [None])[0]
+        cov = surface.opened(g.cell, cov, seen, tall.top if tall is not None and w.data.get("lidar") is not None else None)
+    w.data["covers"][0] = cov
+
+
 def build(w: World, log=None) -> World:
     log = log or Log()
     roads.settle(w, log)
@@ -952,6 +968,7 @@ def build(w: World, log=None) -> World:
         surface.country(w.grids[r], w.data["covers"][r], w.data[scope])
     _houses_off(w)
     _unshade(w)
+    _covers(w)
     coast.shape(w)
     _stubs(w)
     _squares(w)

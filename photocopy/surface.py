@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 
+import cv2
 import numpy as np
 import shapely
 from scipy import ndimage
@@ -232,6 +233,81 @@ def beach(sat: np.ndarray, sand: np.ndarray) -> np.ndarray:
     own = np.median(sat[dry], 0)
     k = np.clip(lum / own.mean(), 0.8, 1.2)[..., None] ** 0.6
     return np.where(sand[..., None], own * k, sat).astype(np.float32)
+
+
+TOLD = (10, 20, 30, 40, 60, 90, 95, 100)  # land covers that may change places where they meet: woods, scrub, grass, fields, bare ground, marsh, mangrove, moss
+
+
+def settled(cell: float, wc: np.ndarray, picture: np.ndarray | None = None) -> np.ndarray:
+    """The land cover with its ten-metre squares undone. Within a square's width of where two covers meet, each spot goes to the one it looks like in
+    the picture from the air, as each looks round there; without a picture the line wanders, as such lines do."""
+    if cell > 5:
+        return wc
+    r = 10 / cell
+    kinds = [v for v in TOLD if (wc == v).sum() > 30]
+    free = np.isin(wc, kinds)
+    if len(kinds) < 2:
+        return wc
+    lie = wc.astype(np.uint8)
+    size = 2 * int(round(1.1 * r)) + 1
+    meets = free & (ndimage.maximum_filter(np.where(free, lie, 0), size) != ndimage.minimum_filter(np.where(free, lie, 255), size))
+    blur = lambda v, m: cv2.GaussianBlur(v.astype(np.float32), (0, 0), m / cell)
+    rng = np.random.default_rng(5)
+    best, out = np.full(wc.shape, -np.inf, np.float32), wc.copy()
+    if picture is not None:
+        p = cv2.GaussianBlur(np.log(np.clip(picture, 0.01, 1)).astype(np.float32), (0, 0), max(0.7 / cell, 0.4))
+        look = np.dstack([p.mean(-1), 1.6 * (p[..., 0] - p[..., 1]), 1.6 * (p[..., 2] - p[..., 1])])
+    for v in kinds:
+        m = wc == v
+        say = np.log(blur(m, 6) + 0.01)
+        w = [cv2.resize(rng.standard_normal([max(2, int(np.ceil(n * cell / d)) + 1) for n in wc.shape]).astype(np.float32), wc.shape[::-1], interpolation=cv2.INTER_CUBIC) for d in (9, 3.5)]
+        say += (0.25 if picture is not None else 0.8) * w[0] + (0.15 if picture is not None else 0.45) * w[1]
+        if picture is not None:
+            sure = m & ~meets
+            sure = sure if sure.sum() > 300 else m
+            near, all_ = blur(sure, 30), look[sure].mean(0)
+            sure = sure.astype(np.float32)
+            of = np.dstack([(blur(look[..., b] * sure, 30) + 0.02 * all_[b]) / (near + 0.02) for b in range(3)])
+            say -= np.minimum((((look - of) / (0.28, 0.12, 0.12)) ** 2).sum(-1), 9) / 2 * 0.8
+        say = blur(say, 0.8)
+        take = meets & (say > best)
+        best[take], out[take] = say[take], v
+    return out
+
+
+def true_to(picture: np.ndarray, sat: np.ndarray, cell: float) -> np.ndarray:
+    """A picture from the air as reflectance: its display curve undone, and its colours those the satellite measured there, over every fifteen metres."""
+    a = np.clip(picture, 0, 1).astype(np.float32) ** 2.2
+    far = lambda v: cv2.GaussianBlur(v.astype(np.float32), (0, 0), 16 / cell)
+    return np.clip(a * np.clip(far(sat) / np.maximum(far(a), 0.01), 0.3, 3), 0.005, 0.95)
+
+
+def opened(cell: float, wc: np.ndarray, seen: np.ndarray, top: np.ndarray | None = None) -> np.ndarray:
+    """The land cover as fine as the picture from the air shows it: bare earth and gravel between the grass and the trees, green in the bare ground, and
+    no wood where the laser found no crown."""
+    if cell > 2:
+        return wc
+    v = cv2.GaussianBlur(seen, (0, 0), 0.9 / cell)
+    green, light = 2 * v[..., 1] / np.maximum(v[..., 0] + v[..., 2], 1e-4), v @ np.array([0.3, 0.6, 0.1], np.float32)
+    out, wild = wc.copy(), np.isin(wc, (10, 20, 30, 60, 100))
+    # dry grass is as pale as earth, so earth has to stand out from what is round it
+    about = cv2.GaussianBlur(light, (0, 0), 14 / cell)
+    bare = wild & (green < 1.14) & (light > 0.09) & (light > 1.12 * about)
+    lush = wild & (green > 1.22)
+    if top is not None:
+        crown = top > 2.5
+        clear = (wc == 10) & (cv2.distanceTransform((~crown).astype(np.uint8), cv2.DIST_L2, 3) * cell > 3)
+        out[clear] = 30
+        bare &= ~crown
+    else:
+        bare &= wc != 10
+    out[bare] = 60
+    out[lush & (wc == 60)] = 30
+    # nothing smaller than a table
+    for m, was in ((out == 60) & (wc != 60), np.where(wc == 10, 30, wc)), ((out == 30) & (wc == 60), wc):
+        small = m & ~(cv2.morphologyEx(m.astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8)) > 0)
+        out[small] = was[small]
+    return out
 
 
 def classify(grid: Grid, wc: np.ndarray | None, slope: np.ndarray, over: dict, sat: np.ndarray | None = None, bank: np.ndarray | None = None) -> np.ndarray:
