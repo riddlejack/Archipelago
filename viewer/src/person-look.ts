@@ -3,7 +3,7 @@
 // jacket, a face or a pair of jeans is painted in the modelled pose began as slop-newyork's.
 import * as THREE from 'three/webgpu';
 import {
-  Fn, If, abs, attribute, cameraPosition, clamp, cos, cross, dot, exp, float, floor, fract, fwidth, int, ivec2, length, max, mix, normalize, oneMinus, positionWorld, property, select, sin, smoothstep, step, texture,
+  Fn, If, abs, attribute, cameraPosition, clamp, cos, cross, dot, exp, float, floor, fract, fwidth, int, ivec2, length, max, mix, normalWorld, normalize, oneMinus, positionWorld, property, select, sin, smoothstep, step, texture,
   textureLoad, transformNormalToView, varyingProperty, vec2, vec3, vec4,
 } from './nodes';
 import { TEX_W, Part, Set } from './person-body';
@@ -14,7 +14,7 @@ import { ARM_SPREAD } from './person-form';
 import { HIP_X } from './person-gait';
 import { BONE } from './person-rig';
 import { Cut, Low, ShoePaint, paintBag, paintBottom, paintDrape, paintHat, paintShoe, paintTop, type Paint } from './person-weave';
-import { lampLight } from './lamplight';
+import { lampShape } from './lamplight';
 import { mulberry, noiseTexture } from './noise';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -291,7 +291,7 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
   mat.roughnessNode = rough;
   if (near) mat.setupLightingModel = () => new BodyLight(worn, kinds, vA) as never;
   mat.aoNode = ao;
-  mat.emissiveNode = worn.mul(lampLight(positionWorld, q.y)).mul(ao);
+  mat.emissiveNode = worn.mul(lampShape(positionWorld, normalWorld, q.y)).mul(ao);
   return mat;
 }
 
