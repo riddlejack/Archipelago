@@ -198,7 +198,7 @@ def _sources(w):
                 outlines += [(shapely.make_valid(q), f.name, {**t, "class": f.props.get("class")}) for q in getattr(f.geom, "geoms", [f.geom]) if q.area > 6]
         elif f.geom.geom_type == "LineString" and f.geom.length > 3:
             extra.append((f.geom, f.name, {**t, "class": f.props.get("class")}))
-    lines = [f for f in near.get("segment", []) if f.geom.geom_type == "LineString" and f.geom.length > .5 and on_bridge(f) and f.props["id"] not in own]
+    lines = [f for f in near.get("segment", []) if f.geom.geom_type == "LineString" and f.geom.length > .5 and on_bridge(f) and f.props.get("id") not in own]
     return outlines, extra, lines
 
 
