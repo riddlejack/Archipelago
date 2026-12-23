@@ -22,6 +22,8 @@ from .camera import Camera
 
 REACH = 260.0  # metres; past this a front is a smudge
 FINE = 12  # samples a metre
+KEPT = 5.0  # pixels of the photo to a metre of wall: from here up the front keeps the photo itself (viewer/src/photo.ts, CLEAR)
+WINDOW = .45  # how much more than the wall round it a spot has to look like a window to be counted as one
 LUMA = np.array([.3, .6, .1])
 SKYLIGHT = np.array([.86, 1.0, 1.22])
 
@@ -110,44 +112,131 @@ def flat(image: np.ndarray, cam: Camera, a: Wall, over: float = 2.5) -> tuple[np
     return cv2.resize(got, half, interpolation=cv2.INTER_AREA), at, ok
 
 
-def _runs(n: int, period: tuple, width: tuple, share: tuple, step: float) -> tuple[np.ndarray, np.ndarray]:
-    """Every regular run of openings along n samples, as rows of 0 and 1; and the period, width and phase of each."""
-    x = (np.arange(n) + 0.5) / FINE
-    M, Q = [], []
-    for per in np.arange(period[0], min(period[1], n / FINE / 1.6) + 1e-6, step):
-        for wd in np.arange(max(width[0], per * share[0]), min(width[1], per * share[1]) + 1e-6, 0.15):
-            for ph in np.arange(0, per, max(0.1, per / 24)):
-                M.append(np.abs((x - ph + per / 2) % per - per / 2) < wd / 2)
-                Q.append((per, wd, ph))
-    return np.array(M, np.float32).reshape(-1, n), np.array(Q).reshape(-1, 3)
+def windows(f: np.ndarray, ok: np.ndarray, h: float, over: float = 2.5) -> dict | None:
+    """The windows of a flattened wall `h` metres tall, `f` its colours and `ok` what of it can be seen: how many to a floor, where, and how sure.
 
-
-def windows(f: np.ndarray, ok: np.ndarray) -> dict | None:
-    """The regular grid of openings that best parts a flattened wall in two: spacing and size along and up, and how sure."""
-    lab = cv2.cvtColor(f.astype(np.float32) / 255, cv2.COLOR_RGB2LAB)
-    lab[..., 0] = np.log(lab[..., 0] + 6) * 22
-    o = ok.astype(np.float32)
-    near = np.maximum(cv2.GaussianBlur(o, (0, 0), 2.2 * FINE), 1e-3)
-    F = lab - cv2.GaussianBlur(lab * o[..., None], (0, 0), 2.2 * FINE) / near[..., None]  # shade and sun fall away
-    most = 3 * F[ok].std(0)
-    F = np.clip(F, -most, most) * o[..., None]
-    C, qc = _runs(ok.shape[1], (1.3, 4.6), (0.6, 2.3), (0.25, 0.72), 0.08)
-    R, qr = _runs(ok.shape[0], (2.5, 4.6), (0.9, 2.8), (0.3, 0.75), 0.1)
-    if not len(C) or not len(R):
+    A window has two upright sides that run unbroken from sill to lintel, a sill and a lintel as wide as itself, and is of another
+    colour than the wall on both sides of it. So every spot of the wall is asked how much it looks like one, against the rest of its
+    own storey, as low floors lie in the dark; and then every regular grid is laid on the answers. Fire escapes, wires and
+    the joints between houses look like a window here and there, but never in every place of a grid."""
+    H, wide = ok.shape
+    up = h + over - (np.arange(H) + 0.5) / FINE
+    o = (ok & (up[:, None] < h + 0.1)).astype(np.float32)
+    c = np.flatnonzero(o.sum(0) > 2.5 * FINE)
+    if len(c) < 2.4 * FINE:
         return None
-    N, n = o.sum(), R @ o @ C.T
-    s, whole = np.zeros_like(n), 0.0
-    for k, weight in enumerate((1.0, 0.6, 0.6)):
-        a = F[..., k]
-        inside = R @ a @ C.T
-        s += weight * n * (N - n) / N**2 * (inside / np.maximum(n, 1) - (a.sum() - inside) / np.maximum(N - n, 1)) ** 2
-        whole += weight * float(F[..., k][ok].var())
-    s = np.where((n > 0.08 * N) & (n < 0.6 * N), s / max(whole, 1e-6), 0)
-    s *= np.exp(-0.5 * ((qr[:, :1] - 3.3) / 1.1) ** 2)  # few floors are far from three metres and a bit
-    i, j = np.unravel_index(s.argmax(), s.shape)
-    other = s[:, np.abs(np.log(qc[:, 0] / qc[j, 0])) > 0.18]
-    return dict(bay=float(qc[j, 0]), ww=float(qc[j, 1]), fh=float(qr[i, 0]), wh=float(qr[i, 1]), score=float(s[i, j]),
-                lead=float(s[i, j] / max(other.max(), 1e-6)) if other.size else 1.0, mask=(R[i][:, None] * C[j][None]) > 0)
+    c0, c1 = int(c[0]), int(c[-1]) + 1
+    whole = c1 - c0 > wide - 0.6 * FINE  # from one end of the house to the other
+    f, o = f[:, c0:c1], o[:, c0:c1]
+    W, long = c1 - c0, (c1 - c0) / FINE
+    L = _lab(f.reshape(-1, 3)).reshape(f.shape)
+    L[..., 0] = np.log(np.maximum(L[..., 0], 0) + 6) * 22
+    soft = 1.6 * FINE
+    D = (L - cv2.GaussianBlur(L * o[..., None], (0, 0), soft) / np.maximum(cv2.GaussianBlur(o, (0, 0), soft), 1e-3)[..., None]) * np.float32([1, .8, .8]) * o[..., None]
+    q, clear = cv2.GaussianBlur(L, (0, 0), .8), cv2.erode(o, np.ones((3, 3)))[..., None]
+    gx, gy = (cv2.Sobel(q, cv2.CV_32F, *d, ksize=3) / 8 * clear for d in ((1, 0), (0, 1)))
+
+    def box(a, w, t):
+        return cv2.blur(a, (max(1, round(w * FINE)), max(1, round(t * FINE))), borderType=cv2.BORDER_CONSTANT)
+
+    def moved(a, x, y=0.0):
+        return cv2.warpAffine(a, np.float32([[1, 0, -x * FINE], [0, 1, -y * FINE]]), (W, H))
+
+    def storey(a):
+        return cv2.boxFilter((a * o).astype(np.float32), -1, (2 * W + 1, 2 * FINE + 1), normalize=False, borderType=cv2.BORDER_CONSTANT)[:, :1]
+    seen = np.maximum(storey(np.ones_like(o)), 1)
+
+    def rare(a):  # against the rest of the two metres it is in
+        m = storey(a) / seen
+        return np.clip((a - m) / np.sqrt(np.maximum(storey(a * a) / seen - m * m, 1e-3)), -2, 2.5)
+    x0, best = np.arange(W), None
+    shapes = []  # of windows, with what the wall looks like as one of them, and how plain that is to the eye
+    for wh in (1.4, 1.7, 2.0, 2.3):
+        E = cv2.dilate(np.linalg.norm(box(gx, 1 / FINE, wh), axis=2), np.ones((1, 3)))
+        for ww in (.8, .95, 1.1, 1.3, 1.55):
+            sides = np.sqrt(moved(E, ww / 2) * moved(E, -ww / 2))
+            Y = cv2.dilate(np.linalg.norm(box(gy, ww, 1 / FINE), axis=2), np.ones((3, 1)))
+            ends = np.sqrt(moved(Y, 0, wh / 2) * moved(Y, 0, -wh / 2))
+            beside = box(D, .35, wh * .85)
+            apart = np.linalg.norm(box(D, ww * .85, wh * .85) - (moved(beside, -ww / 2 - .25) + moved(beside, ww / 2 + .25)) / 2, axis=2)
+            like = .45 * rare(sides) + .2 * rare(ends) + .35 * rare(apart)
+            shapes.append((ww, wh, np.where(box(o, ww, wh) > .75, like, np.nan), apart))
+    # every way the floors may lie
+    ways, P = [], []
+    for n, (ww, wh, S, _) in enumerate(shapes):
+        for fh in np.arange(2.7, 4.2, .1):
+            if wh > .72 * fh:
+                continue
+            for low in np.arange(0, fh, .15):
+                m = low + fh * np.arange(int(h / fh) + 2)
+                m = m[(m - wh / 2 > .3) & (m + wh / 2 < h - .2)]
+                R = S[np.clip(np.round((h + over - m) * FINE - .5).astype(int), 0, H - 1)]
+                R = R[np.isfinite(R).mean(1) > .4]
+                if len(R) < 2:
+                    continue
+                k = np.isfinite(R).sum(0)
+                P.append(np.where(k >= max(2, .6 * len(R)), np.nansum(R, 0) / np.maximum(k, 1), np.nan))
+                # few windows are far from a metre by a metre eighty, few floors from three and a quarter, and few top floors have a blind strip over them
+                usual = -.5 * (math.log(ww / 1.05) / .35) ** 2 - .5 * (math.log(wh / 1.8) / .3) ** 2 - .5 * ((fh - 3.25) / .45) ** 2 - .5 * (max(h - m[-1] - wh / 2 - 1.6, 0) / 1.5) ** 2
+                ways.append((n, ww, wh, fh, m, .35 * usual, math.sqrt(min(len(R), 5))))
+    if not ways:
+        return None
+    P = np.nan_to_num(np.array(P, np.float32), nan=WINDOW)  # what cannot be seen speaks neither for nor against
+    size, usual, floors = np.array([w[1] for w in ways]), np.array([w[5] for w in ways]), np.array([w[6] for w in ways])
+    for k in range(1, int(long / 1.45) + 2):
+        for bay in np.arange(1.45, 4.2, .08) if k > 1 else (0.0,):
+            free = long - (k - 1) * bay  # of wall outside the first and the last
+            if free < 1.0 or free > (2 * bay + .6 if k > 1 else 5):
+                continue
+            first = np.arange(max(.5, free / 2 - .7), min(free - .5, free / 2 + .7) + .01, .09)
+            if not len(first):
+                continue
+            v = P[:, np.clip(((first[:, None] + np.arange(k) * bay) * FINE).astype(int), 0, W - 1)]  # way, first, window
+            mean = v.mean(2)
+            s = (mean - WINDOW) * math.sqrt(k) + .4 * (v.min(2) - mean)
+            edge = np.maximum(first, free - first)
+            s -= np.maximum(edge - (.8 * bay if k > 1 else 2.0), 0) * (.6 if k > 1 else 1.2)
+            s -= .075 * ((bay - 2.2) / .6) ** 2 if k > 1 else 0
+            if whole:  # most fronts are the same from left to right
+                s -= .37 * (first - free / 2) ** 2
+            t = s * floors[:, None] + usual[:, None]
+            t[(size[:, None] / 2 + .12 > np.minimum(first, free - first)) | (k > 1) & (size[:, None] > .68 * bay)] = -np.inf
+            i, j = np.unravel_index(t.argmax(), t.shape)
+            if best is None or t[i, j] > best[0]:
+                best = float(t[i, j]), i, first[j] + np.arange(k) * bay, float(bay), float(mean[i, j]), float(v[i, j].min())
+    if best is None:
+        return None
+    _, i, cols, bay, like, least = best
+    n, ww, wh, fh, rows, _, _ = ways[i]
+    r = np.clip(np.round((h + over - rows) * FINE - .5).astype(int), 0, H - 1)
+    A = np.where(np.isfinite(shapes[n][2]), shapes[n][3], np.nan)[np.ix_(r, np.clip((cols * FINE).astype(int), 0, W - 1))]
+    plain = float(np.nanmedian(A)) if np.isfinite(A).any() else 0.0
+    k = len(cols)
+    if k > 1 and whole:  # one cut in two by the joint between two houses, as the map has it, is still one
+        k += max(0, int((long - (k - 1) * bay) / bay - .8))
+    mask = np.zeros((H, wide), bool)
+    for x in cols + c0 / FINE:
+        for y in rows:
+            mask[max(round((h + over - y - wh / 2) * FINE), 0):round((h + over - y + wh / 2) * FINE), max(round((x - ww / 2) * FINE), 0):round((x + ww / 2) * FINE)] = True
+    return dict(bay=bay or long, ww=float(ww), fh=float(fh), wh=float(wh), bays=k if whole else 0, cols=len(cols), left=float(cols[0] + c0 / FINE), rows=[round(float(y), 2) for y in rows],
+                like=like, least=least, plain=plain, mask=mask)
+
+
+def sure_of(g: dict) -> bool:
+    """Noise gives a grid as well, but a faint one: hardly any blank wall gets as far as either of these."""
+    if g["cols"] < 2:
+        return g["bays"] == 1 and g["bay"] < 6.5 and g["like"] > 1.5 and g["plain"] > 5
+    return g["like"] > 1.05 and g["least"] > 0.4 and g["plain"] > 4
+
+
+def _counted(g: dict, a: Wall) -> dict:
+    """What a building is told of its windows. `head` is how high over its foot the top ones end, `floors` how many storeys of
+    them there are over the ground floor, and `bays` how many stand side by side on the wall from `front`'s first x, z to its last."""
+    head = g["rows"][-1] + g["wh"] / 2
+    t = dict(bay=g["bay"], ww=g["ww"], fh=g["fh"], wh=g["wh"], head=head, floors=1 + max(0, int((head - g["wh"] - 2.6) / g["fh"])))
+    if g["bays"]:
+        t |= dict(bays=g["bays"], front=[round(float(v), 2) for v in (*a.p, *a.q)])
+    return {k: round(v, 3) if isinstance(v, float) else v for k, v in t.items()}
 
 
 def _linear(rgb: np.ndarray) -> np.ndarray:
@@ -195,7 +284,8 @@ def _cap(f: np.ndarray, ok: np.ndarray, sky: np.ndarray, wall: np.ndarray, head:
 
 
 def read(w, cam: Camera, image: np.ndarray, u: dict | None = None, people: np.ndarray | None = None, sun: tuple[float, float] | None = None, old: bool = False, chart: dict | None = None) -> dict:
-    """By building: `wall` and `trim` colours (linear, in plain light), `bay`, `ww`, `fh`, `wh` in metres, a new `height`, or `gone`.
+    """By building: `wall` and `trim` colours (linear, in plain light), its windows (_counted), a new `height`, `gone`, or `kept` where the
+    photo itself is the front for most of a wall, fire escapes and all, and nothing is to be hung before it.
     `image` is the photo with its lens's bending taken out, `cam` its camera, `u` what unfold.py made of it, `chart` how it has the colours of the ground against what they measure (dress.learn):
     a photo whose oranges were pushed pushes the oranges of its walls as well, and that much is taken off again."""
     cam = replace(cam.scaled(image.shape[1]), k1=0.0)
@@ -259,15 +349,15 @@ def read(w, cam: Camera, image: np.ndarray, u: dict | None = None, people: np.nd
         if len(r) < FINE:
             continue
         r, c = slice(r[0], r[-1] + 1), slice(c[0], c[-1] + 1)
-        g = windows(f[r, c], body[r, c]) if grain >= 7 else None  # its colour carries further than its windows
-        sure = g is not None and (g["score"] > 0.08 and g["lead"] > 1.07 or g["score"] > 0.12 and g["lead"] > 1.04) and g["mask"].shape[1] / FINE > 1.7 * g["bay"]
-        between = f[r, c][body[r, c] & ~g["mask"]] if sure else f[body]
+        g = windows(f, mine & ~sky, a.h) if grain >= 4.7 else None  # its colour carries further than its windows
+        sure = g is not None and sure_of(g)
+        between = f[body & ~g["mask"]] if sure else f[body]
         wall = _usual(between)
         if not _paint(wall, between) or _lab(wall)[0, 0] < 12:  # and what is black in a photo is a hole or deep shade, whatever its paint
             continue
         dark.append(np.percentile(_linear(f[body]), 1, axis=0))
         facing = 0.0 if light is None else max(0.0, float(np.dot(light, a.n)))
-        seen.append(dict(key=a.key, far=grain < 7, area=float(body.sum()) / FINE**2, wall=wall, trim=_cap(f[:, c], mine[:, c], sky[:, c], wall, r.start + int(np.flatnonzero(g["mask"].any(1))[0]) if sure else None, over), facing=facing, grid={k: v for k, v in g.items() if k != "mask"} if sure else None))
+        seen.append(dict(key=a.key, far=grain < 7, area=float(body.sum()) / FINE**2, kept=grain > KEPT and body.sum() > .4 * FINE**2 * a.long * max(a.h - 4, 2), wall=wall, trim=_cap(f[:, c], mine[:, c], sky[:, c], wall, int(np.flatnonzero(g["mask"].any(1))[0]) if sure else None, over), facing=facing, grid=_counted(g, a) if sure else None))
     tall = {k: float(h) for (_, h, _), k in zip(w.data["footprints"], w.data["footprint_keys"])}
     for key, over in tops(w, W, cam, u).items():
         t = out.setdefault(key, {})
@@ -309,10 +399,12 @@ def read(w, cam: Camera, image: np.ndarray, u: dict | None = None, people: np.nd
             continue
         t = out.setdefault(q["key"], {})
         t.update(wall=got, area=round(max(q["area"], t.get("area", 0)), 1))
+        if q["kept"]:
+            t["kept"] = True
         if q["trim"] is not None:
             t["trim"] = paint(q["trim"])
         if q["grid"]:
-            t.update({k: round(v, 3) for k, v in q["grid"].items()})
+            t.update(q["grid"])
     return out
 
 
@@ -530,7 +622,7 @@ def painted(t: dict | None, f: fa.Family) -> fa.Family:
         a = float(np.interp(max(warm, 0.05), np.log((1 + a) / (1 - 1.4 * a)), a))
         stone = np.array([1 + a, 1, 1 - 1.4 * a])
         v = stone * float(v @ LUMA) / float(stone @ LUMA)
-    trim = np.minimum((v + float(v @ LUMA)) / 2 * 1.2, 0.72)  # dressed stone, washed whiter by the rain
+    trim = np.minimum((v + float(v @ LUMA)) / 2 * 1.4, 0.74)  # dressed stone, washed whiter by the rain
     return replace(f, walls=(_hex(v),), trim=(_hex(trim),))
 
 

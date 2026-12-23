@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import math
+import time
+from concurrent.futures import ThreadPoolExecutor
 import re
 
 import numpy as np
@@ -126,9 +128,23 @@ def naip(frame: Frame, grid: Grid) -> np.ndarray | None:
     mx, my = to.transform(float(lo), float(la))
     k = 1 / math.cos(math.radians(float(la)))
     r = grid.half * k * 1.02
-    raw = net.get(NAIP, params=dict(bbox=f"{mx - r},{my - r},{mx + r},{my + r}", bboxSR=3857, imageSR=3857, size="4000,4000", format="jpgpng",
-                                    bandIds="0,1,2", f="image"), timeout=120)
-    im = np.asarray(Image.open(io.BytesIO(raw)).convert("RGB")).astype(np.float32) / 255
+    # (the server gives up on a big piece of country at once: it is asked for two kilometres at a time)
+    n = max(1, math.ceil(grid.half / 1100))
+    side, px = 2 * r / n, 4000 // n if n > 1 else 4000
+
+    def part(q):
+        i, j = q
+        x0, y1 = mx - r + i * side, my + r - j * side
+        raw = net.get(NAIP, params=dict(bbox=f"{x0},{y1 - side},{x0 + side},{y1}", bboxSR=3857, imageSR=3857, size=f"{px},{px}", format="jpgpng", bandIds="0,1,2", f="image"), timeout=120 if n == 1 else 45)
+        return np.asarray(Image.open(io.BytesIO(raw)).convert("RGB"))
+    todo = [(i, j) for j in range(n) for i in range(n)]
+    start = time.monotonic()
+    first = part(todo[0])
+    if n > 1 and time.monotonic() - start > 20:  # on a bad day it takes half a minute for each
+        raise net.Unavailable("the aerial picture server is too slow just now")
+    with ThreadPoolExecutor(4) as ex:
+        parts = [first, *ex.map(part, todo[1:])]
+    im = np.concatenate([np.concatenate(parts[j * n:j * n + n], 1) for j in range(n)]).astype(np.float32) / 255
     if im.std() < 0.01:
         return None
     x, z = grid.centres()
