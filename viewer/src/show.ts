@@ -378,6 +378,7 @@ export class Show {
     this.hop = { yaw: 0, pitch: 0, in: 0, from: rig.pos.clone(), turn: rig.yaw };
     if (!this.chosen && !app.doc.photos.length) this.pass(true);
     rig.setMode('ride');
+    app.saddle = 0.01; // posts and people are at one's elbow: this lets one see things that near
     app.street.trams.bell();
     this.ui.tip(matchMedia('(pointer: coarse)').matches ? 'Hold on. Drag to look round; the walking figure lets you off.' : 'Hold on. Drag to look round, B for the bell, W to hop off.');
     setTimeout(() => this.ui.tip(null), 7000);
@@ -387,6 +388,7 @@ export class Show {
     // down onto the street, on one's own side
     if (at) { p.x += Math.cos(at.yaw) * at.side * 0.9; p.z -= Math.sin(at.yaw) * at.side * 0.9; }
     this.hop = null;
+    this.app.saddle = 0;
     this.app.street.trams?.alight();
     this.ui.dash(null);
   }
@@ -395,12 +397,12 @@ export class Show {
     const { rig } = this, h = this.hop!, at = this.app.street.aboard(this.app.clock), r = this.app.doc.rings[0];
     if (!at || Math.max(Math.abs(at.x - r.cx), Math.abs(at.z - r.cz)) > r.half - 60) { rig.setMode('walk'); return this.ui.say('Here the streets end. All change'); }
     h.yaw += dyaw; h.pitch = Math.max(-70, Math.min(70, h.pitch + dpitch)); h.in = Math.min(1, h.in + dt / 1.1);
-    const k = h.in * h.in * (3 - 2 * h.in), D = Math.PI / 180, to = 180 - at.yaw / D + h.yaw - at.side * 9, turn = ((((to - h.turn) % 360) + 540) % 360) - 180;
+    const k = h.in * h.in * (3 - 2 * h.in), D = Math.PI / 180, to = 180 - at.yaw / D + h.yaw + at.side * 4, turn = ((((to - h.turn) % 360) + 540) % 360) - 180;
     rig.pos.set(h.from.x + (at.x - h.from.x) * k, h.from.y + (at.y - h.from.y) * k + Math.sin(Math.PI * k) * 0.12, h.from.z + (at.z - h.from.z) * k);
     rig.yaw = h.turn + turn * k;
-    const ahead = Math.cos((h.yaw - at.side * 9) * D);
+    const ahead = Math.cos((h.yaw + at.side * 4) * D);
     rig.pitch += ((at.pitch / D) * 0.75 * ahead - 4 + h.pitch - rig.pitch) * (k < 1 ? k : 1);
-    rig.roll = (at.pitch / D) * 0.5 * Math.sin((h.yaw - at.side * 9) * D);
+    rig.roll = (at.pitch / D) * 0.5 * Math.sin((h.yaw + at.side * 4) * D);
     rig.fov += (66 - rig.fov) * (1 - Math.exp(-dt * 2));
     this.ui.dash(at.v, at.next ? `Next stop ${at.next}` : null);
   }

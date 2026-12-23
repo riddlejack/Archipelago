@@ -401,12 +401,12 @@ export class Trams {
 
   /** The visitor's place on a cable car. */
   private guest: { c: Tram; place: number } | null = null;
-  /** Take the place at the front post, on the side of the pavement, of the cable car nearest to a spot, if one runs here. */
+  /** Take the place at the second post, on the side of the pavement, of the cable car nearest to a spot, if one runs here. */
   board(x: number, z: number): boolean {
     let best = 1e9, to: Tram | null = null;
-    for (const c of this.list) if (c.make === 'cable' && !(c.away > 0) && !c.table) { const p = this.on(c, c.s), d = Math.hypot(p.x - x, p.z - z) + (c.t.len - c.s < 150 ? 400 : 0); if (d < best) { best = d; to = c; } }
+    for (const c of this.list) if (c.make === 'cable' && !(c.away > 0) && !c.table) { const p = this.on(c, c.s); if (Math.max(Math.abs(p.x), Math.abs(p.z)) > 430) continue; const d = Math.hypot(p.x - x, p.z - z) + (c.t.len - c.s < 150 ? 400 : 0); if (d < best) { best = d; to = c; } }
     if (!to) return false;
-    const e = this.doc.trams!.left ? 1 : -1, place = ABOARD.reduce((b, p, i) => (p.holds && Math.sign(p.x) === e && (b < 0 || p.z > ABOARD[b].z) ? i : b), -1);
+    const e = this.doc.trams!.left ? 1 : -1, place = ABOARD.map((p, i) => ({ p, i })).filter(({ p }) => p.holds && Math.sign(p.x) === e).sort((a, b) => b.p.z - a.p.z)[1].i;
     this.alight();
     this.guest = { c: to, place };
     if (to.crowd[place]) to.crowd[place] = { seed: -1 } as PersonAt;
@@ -417,9 +417,9 @@ export class Trams {
   aboard(back: number): { x: number; y: number; z: number; yaw: number; pitch: number; v: number; side: number; next: string } | null {
     const g = this.guest;
     if (!g || g.c.away > 0) return null;
-    const { c } = g, q = ABOARD[g.place], w = this.stand(c, back), h = q.y + 1.6, sy = Math.sin(w.yaw), cy = Math.cos(w.yaw), sp = Math.sin(w.pitch), cp = Math.cos(w.pitch), f = (q.z + 0.12) * cp - h * sp * 0.4;
+    const { c } = g, q = ABOARD[g.place], w = this.stand(c, back), h = q.y + 1.6, sy = Math.sin(w.yaw), cy = Math.cos(w.yaw), sp = Math.sin(w.pitch), cp = Math.cos(w.pitch), f = (q.z + 0.12) * cp - h * sp * 0.4, out = q.x * 1.15; // one hangs out a little, at arm's length from the post
     const i = c.t.stops.findIndex((s, k) => k > c.done && s > c.s - 8);
-    return { x: w.x + cy * q.x + sy * f, y: w.y + h * cp + q.z * sp, z: w.z - sy * q.x + cy * f, yaw: w.yaw, pitch: w.pitch, v: c.v, side: Math.sign(q.x), next: i < 0 ? '' : c.t.names[i] };
+    return { x: w.x + cy * out + sy * f, y: w.y + h * cp + q.z * sp, z: w.z - sy * out + cy * f, yaw: w.yaw, pitch: w.pitch, v: c.v, side: Math.sign(q.x), next: i < 0 ? '' : c.t.names[i] };
   }
   /** Have its bell rung. */
   bell(): void { if (this.guest) this.ring(this.guest.c); }

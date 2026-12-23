@@ -46,11 +46,14 @@ class Hull {
     return k;
   }
   /** Windows in a band of it: glass in rubber, let in a little, and the wall between them. */
-  windows(k: Shell, glass: Shell | null, wins: [number, number][], y0: number, y1: number, wall: () => void, from = 0, to = this.len): void {
-    let u = from;
-    wall();
-    for (const [a, b] of wins) { this.patch(k, u, a, y0, y1); u = b; }
-    this.patch(k, u, to, y0, y1);
+  windows(k: Shell, glass: Shell | null, wins: [number, number][], y0: number, y1: number, wall: () => void, inner = false): void {
+    // (seen from the inside too, where somebody may stand there)
+    for (const into of inner ? [0, 0.045] : [0]) {
+      let u = 0;
+      wall();
+      for (const [a, b] of wins) { this.patch(k, u, a, y0, y1, into, into > 0); u = b; }
+      this.patch(k, u, this.len, y0, y1, into, into > 0);
+    }
     for (const [a, b] of wins) {
       k.paint(GASKET, 0.7);
       for (const [p, q, r, s] of [[a, b, y0, y0 + 0.03], [a, b, y1 - 0.03, y1], [a, a + 0.03, y0, y1], [b - 0.03, b, y0, y1]]) this.patch(k, p, q, r, s, 0.012);
@@ -175,10 +178,10 @@ function cable(k: Shell, glass: Shell | null, c: Colours): void {
   {
     const line: P2[] = Array.from({ length: 13 }, (_, i): P2 => { const t = -1 + i / 6; return [t * W, F + 0.42 * (1 - t * t)]; }), h = new Hull(line, () => 0), third = h.len / 3;
     red(); h.patch(k, 0, h.len, 0.42, 1.44); cream(); h.patch(k, 0, h.len, 1.44, 1.54);
-    h.windows(k, glass, [0, 1, 2].map((i): [number, number] => [i * third + 0.05, (i + 1) * third - 0.05]), 1.54, 2.34, cream);
+    h.windows(k, glass, [0, 1, 2].map((i): [number, number] => [i * third + 0.05, (i + 1) * third - 0.05]), 1.54, 2.34, cream, near);
     cream(); h.patch(k, 0, h.len, 2.34, 2.60);
     if (near) {
-      k.paint(WOOD, 0.6); h.patch(k, 0, h.len, 0.74, 1.54, 0.05, true); blue(); h.patch(k, 0, h.len, 1.425, 1.45, -0.004); h.patch(k, 0.12, h.len - 0.12, 0.56, 0.58, -0.004); h.patch(k, 0.12, h.len - 0.12, 1.30, 1.32, -0.004);
+      k.paint(WOOD, 0.6); h.patch(k, 0, h.len, 0.74, 1.54, 0.05, true); cream(); h.patch(k, 0, h.len, 2.34, 2.60, 0.045, true); blue(); h.patch(k, 0, h.len, 1.425, 1.45, -0.004); h.patch(k, 0.12, h.len - 0.12, 0.56, 0.58, -0.004); h.patch(k, 0.12, h.len - 0.12, 1.30, 1.32, -0.004);
       k.paint(0xe9e2cc, 0.4); h.patch(k, h.len / 2 - 0.42, h.len / 2 + 0.42, 2.37, 2.56, -0.02).paint(0x1c1a18, 0.5); h.patch(k, h.len / 2 - 0.34, h.len / 2 + 0.34, 2.435, 2.495, -0.024);
     }
     k.paint(0x1a1a1b, 0.7, 0.4).box(1.5, 0.12, 0.10, 0, 0.50, F + 0.36).box(0.16, 0.12, 0.34, 0, 0.50, F + 0.52);
@@ -207,7 +210,9 @@ function cable(k: Shell, glass: Shell | null, c: Colours): void {
   for (const [z, d] of [[ends[1], 1], [ends[0], -1]]) for (let i = 1; i < rows.length; i++) { const a = rows[i - 1], b = rows[i], s = d * (i - 1) * 0.1, t = d * i * 0.1; skin().face([[-a[0], a[1], z - s], [a[0], a[1], z - s], [b[0], b[1], z - t], [-b[0], b[1], z - t]], [0, 0.8, d * 0.6]); }
   cream(); for (const [z, d] of [[F - 0.15, 1], [B - 0.35, -1]]) k.face([[-0.52, 2.80, z], [0.52, 2.80, z], [0.52, 3.0, z], [-0.52, 3.0, z]], [0, 0, d]);
   skin().face([[-0.52, 2.81, ends[0] + 0.4], [0.52, 2.81, ends[0] + 0.4], [0.52, 2.81, B - 0.35], [-0.52, 2.81, B - 0.35]], [0, 1, 0]).face([[-0.52, 2.81, F - 0.15], [0.52, 2.81, F - 0.15], [0.52, 2.81, ends[1] - 0.4], [-0.52, 2.81, ends[1] - 0.4]], [0, 1, 0]);
-  k.paint(0xd9cfb4, 0.7, 0, near ? SKIN.room : SKIN.plain).face([[-1.2, 2.56, ends[0]], [1.2, 2.56, ends[0]], [1.2, 2.56, ends[1]], [-1.2, 2.56, ends[1]]], [0, -1, 0]);
+  k.paint(0xd9cfb4, 0.7).face([[-1.2, 2.56, ends[0]], [1.2, 2.56, ends[0]], [1.2, 2.56, ends[1]], [-1.2, 2.56, ends[1]]], [0, -1, 0]);
+  // boards across it, and the beads between them
+  if (near) { k.paint(0xb3a684, 0.7); for (let z = ends[0] + 0.12; z < ends[1]; z += 0.12) k.box(2.4, 0.008, 0.012, 0, 2.558, z); }
   if (near) {
     // the bell, on the roof over the gripman
     k.paint(BRASS, 0.22, 1).turned([[0.13, 2.86], [0.125, 2.90], [0.085, 2.95], [0.07, 3.02], [0, 3.05]].map(([r, y]): [number, number] => [r, y + 0.27]), 0, 1.9, 18).paint(0x2a2c2e, 0.5, 0.7).bar([[0.17, 3.08, 1.9], [0.17, 3.36, 1.9], [0, 3.38, 1.9]], 0.014, 0.014, 6);
@@ -235,7 +240,7 @@ function old(k: Shell, glass: Shell | null, c: Colours): void {
   }
   h.windows(k, glass, wins.sort((a, b) => a[0] - b[0]), 1.44, 2.30, high);
   high(); h.patch(k, 0, h.len, 2.30, 2.58);
-  for (const [a, b] of doors) { k.paint(GASKET, 0.7); h.patch(k, a - 0.015, a, 0.60, 2.36, -0.003); h.patch(k, b, b + 0.015, 0.60, 2.36, -0.003); h.patch(k, (a + b) / 2 - 0.006, (a + b) / 2 + 0.006, 0.60, 1.44, -0.003); k.paint(OAK, 0.75); const [p] = h.on((a + b) / 2, 0.4); k.box(0.26, 0.035, 0.72, p[0] - Math.sign(p[0]) * 0.02, 0.36, p[2]); }
+  for (const [a, b] of doors) { k.paint(GASKET, 0.7); h.patch(k, a - 0.015, a, 0.60, 2.36, -0.004, false, 8); h.patch(k, b, b + 0.015, 0.60, 2.36, -0.004, false, 8); h.patch(k, (a + b) / 2 - 0.006, (a + b) / 2 + 0.006, 0.60, 1.44, -0.003); k.paint(OAK, 0.75); const [p] = h.on((a + b) / 2, 0.4); k.box(0.26, 0.035, 0.72, p[0] - Math.sign(p[0]) * 0.02, 0.36, p[2]); }
   k.paint(0x3a3d40, 0.5, 0.2); h.patch(k, 0, h.len, 1.355, 1.375, -0.006); h.patch(k, 0, h.len, 0.56, 0.60, -0.008);
   k.paint(0x8d9093, 0.7); h.roof(k, [[-0.07, 2.56], [-0.05, 2.62], [0.10, 2.72], [0.34, 2.82], [0.62, 2.89], [0.86, 2.92]]);
   for (const d of [1, -1]) {
