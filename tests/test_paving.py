@@ -96,6 +96,16 @@ def test_slabs_lie_straight_and_turn_only_at_corners():
     assert len(set(own)) == 2 and own[0] == own[17] and own[-1] == own[-18] and (np.diff(own) >= 0).all()
 
 
+def test_a_pavement_seen_in_brick_is_cut_out_of_the_run():
+    n = 21
+    points = np.column_stack([np.arange(n) * 2., np.zeros(n), np.zeros(n), np.ones(n), np.full(n, 3.), np.full(n, .1), np.arange(n) * 2., np.zeros(n)])
+    w = SimpleNamespace(data={"grounds": [dict(geom=shapely.box(9, -1, 21, 5), laid="bricks", colour=None)]})
+    P, runs = paving.seen(w, points, [[0, n, paving.CONCRETE, .4, .4, .4, .5, .5, .5, .5, .5, .5, 0, .3]], lambda laid, x, z: (.1, .05, .04))
+    assert [r[2] for r in runs] == [paving.CONCRETE, paving.BLOCKS, paving.CONCRETE] and sum(r[1] for r in runs) == len(P)
+    assert [r[0] for r in runs] == [0, runs[0][1], runs[0][1] + runs[1][1]] and runs[1][3:6] == [.1, .05, .04]
+    assert P[runs[1][0]].tolist() == P[runs[1][0] - 1].tolist()
+
+
 def test_a_path_across_a_cliff_is_a_narrow_shelf():
     path = road([(-80, -60), (-30, -60)], "pedestrian")
     w = town("IT", [path])
@@ -107,8 +117,6 @@ def test_a_path_across_a_cliff_is_a_narrow_shelf():
     e = np.linspace(-1, 1, 9)
     h = np.stack([w.height(np.full(9, q), -60 + e) for q in (-65, -55, -45)])
     assert np.ptp(h, axis=1).max() < .9  # where the slope had two metres
-
-
 
 
 def test_an_open_place_ends_at_the_kerb():

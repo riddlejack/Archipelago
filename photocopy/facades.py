@@ -113,6 +113,7 @@ class Family:
     blind: int = 0  # every how many windows one is bricked up; 0 none
     stripes: bool = False  # string courses of a darker brick
     told: bool = False  # its colours are to be taken as they are
+    roofed: bool = False  # and so is the colour of its roof, and what that is covered with
     head: float = 0.0  # how high over the pavement the top row of windows ends, where a photo shows it (fronts.py)
     stairhead: bool = True  # boxes and tanks nobody saw may stand on its roof
     arched: int = 0  # the floor, from the top, whose windows have round heads; 0 none
@@ -227,6 +228,7 @@ FAMILIES = {f.name: f for f in (
     F("church", "#cbbfa6 #b9ab90 #d8cdb6 #a89a80 #c2b69f", skin=ASHLAR, trim="#d8cdb6 #b9ab90", sash="#3c3f42 #4a4038", accent="#3b2418 #4a2a1c", wall=CHURCH, fh=9.0, gh=0, bay=4.2, ww=1.35, wh=4.6, sill=2.2, panes=(2, 6), arch=2, surround=FRAME, reveal=.45, cornice=(.3, .45), pitched=1, pitch=1.0, eaves=.25, roof="#4b4e54 #5c4a42 #55585c", roof_skin=SLATE),
 )}
 
+MAIN_STREET = (("rowhouse brick", 3), ("brick loft", 2), ("postwar brick", 1.2))
 # a country's ordinary streets: low (a house or two or three floors), middle (a walk-up street) and the flats of the last seventy years
 MIX = {
     "us_west": (("us house", 4), ("ranch stucco", 3), ("modern infill", .6)), "us_west+": (("sf edwardian", 2), ("sf stucco", 3), ("postwar brick", 1), ("modern infill", 1)),
@@ -386,6 +388,8 @@ def _choose(p: dict, height: float, area: float, where: str, rng, block: float, 
         return replace(f, roof=("#5f6b3c", "#6a7040"), roof_skin=STUCCO, chimney=.4) if f.name == "nordic cabin" and rng.random() < .16 else f  # turf
     if m == "glass":
         return FAMILIES["curtain wall"]
+    if c == "office" and area > 2200 and 13 < height < 75 and m is None and where not in ("nyc", "us_east"):  # floors so deep came with air conditioning, and most of them behind glass
+        return FAMILIES[pick((("curtain wall", 5), ("office ribbon", 2), ("office grid", 1)), float((rng.random() * .8 + block * .2) % 1))]
     if height > 27:
         # homes, unless the map says work; downtown, the higher the likelier an office
         homes = c in FLATS or s == "residential"
@@ -405,6 +409,8 @@ def _choose(p: dict, height: float, area: float, where: str, rng, block: float, 
         return FAMILIES["cycladic"]
     if (s in ("commercial", "medical", "education") or c == "office") and height > 13 and area > 500 and rng.random() < 0.6:
         return FAMILIES[pick((("office ribbon", 2), ("office grid", 2), ("curtain wall", 1)), r)]
+    if where in ("us_east", "us_west", "mountain", "canada") and not lone and height < 16 and (s == "commercial" or s is None and c is None and area > 420):
+        return FAMILIES[pick(MAIN_STREET, r)]  # its blocks of shops are of brick where its houses are of boards
     if home:
         plain = c in ("house", "detached", "bungalow", "cabin", "farm", "semidetached_house", "static_caravan", "boathouse")
         small = plain or lone and height < 12 or area < 180 and height < 10.5 or not town and area < 700 and height < 10.5

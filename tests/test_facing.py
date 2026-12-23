@@ -9,7 +9,7 @@ import pytest
 from PIL import Image
 
 from photocopy import facades as fa
-from photocopy import buildings, facing, library, rooftops
+from photocopy import buildings, facing, houses, library, rooftops
 
 PACK = library.surfaces(facing.PACK)
 
@@ -68,6 +68,22 @@ def test_a_world_holds_what_its_houses_wear(tmp_path):
     assert [ids[int(k) - 1] for k in T[:, facing.BUILT]] == ["brick-red-common", "stone-brownstone", "brick-modern"]
     assert size == sum(f.stat().st_size for f in tmp_path.iterdir())
     assert json.dumps(doc) and w.said
+
+
+def test_a_roof_somebody_has_seen_is_covered_as_they_say(tmp_path):
+    told = {"house": "a", "roof": "#8a4a36", "covered": "roof-plain-tile", "laid": "stone-paris-limestone"}
+    f = houses.dressed({"told": told}, fa.FAMILIES["civic"])
+    assert facing.SKINS[f.roof_skin] == "shingle" and facing.SKINS[f.skin] == "ashlar" and f.roof == ("#8a4a36",) and f.roofed
+    bare = houses.dressed({"told": {"covered": "roof-slate"}}, fa.FAMILIES["civic"])
+    assert bare.roofed and max(fa.linear(bare.roof[0])) < .3  # no colour said: that of the material
+
+    class W:
+        place, note = {"cc": "US"}, lambda self, *a: None
+        data = {"faces": ["civic"], "fronts": {"told": {"a": dict(told=told, laid=told["laid"], covered=told["covered"])}}, "buildings": dict(facts=np.zeros((1, facing.BUILT), np.float32), spans=[["a", 0, 0, 0, 0, 0, 15, 18, 12]])}
+    w, doc = W(), {}
+    w.data["buildings"]["facts"][0, [3, 7]] = f.skin, f.roof_skin
+    facing.dress(w, doc, tmp_path)
+    assert {"stone-paris-limestone", "roof-plain-tile"} < {q["id"] for q in doc["facing"]["list"]}
 
 
 def test_a_brick_is_picked_by_its_colour():

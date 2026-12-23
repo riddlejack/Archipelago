@@ -1,0 +1,12 @@
+{
+  "photocopy": 1,
+  "name": "Times Square",
+  "at": [40.7566, -73.9863],
+  "within": 400,
+  "by": ["riddlejack"],
+  "terms": "CC0-1.0",
+  "touches": [
+    {"story": "In 1942 and 1943 the city's lights were dimmed for the war and no ball fell. The crowd came all the same, stood silent for a minute, and then heard chimes from trucks with loudspeakers.", "title": "New Year in the dark", "at": "40.75785,-73.98545", "why": "told in the Times Square Alliance's history of the ball"},
+    {"story": "The ball that came down this tower on the last night of 1907 was made of iron and wood, weighed about 700 pounds and carried a hundred light bulbs. Jacob Starr, a young immigrant metalworker, built it.", "title": "The first ball", "at": "40.75640,-73.98640", "why": "told in the Times Square Alliance's history of the ball"}
+  ]
+}
