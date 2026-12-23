@@ -815,8 +815,8 @@ def cut_banks(w) -> None:
     k = ramp(T, 1.0, 1.6) * ramp(T, 17, 13) * ramp(lean, .42, .6) * ramp(beyond / np.maximum(T, .1), 2.0, 1.5) * ramp(dist, 2.6 * T + 7, 2 * T + 3)
     k *= ndimage.uniform_filter(bank.astype(np.float32), far(5)) * ~both
     made = np.isin(w.data["covers"][0], (40, 50)) if w.data["covers"][0] is not None else np.zeros_like(both)
-    if w.data.get("embanked") and w.data["embanked"][0] is not None:
-        made |= w.data["embanked"][0] > 0
+    if walls := [(shapely.LineString(q[0]).buffer(4), 1) for q in w.data.get("embanked") or [] if len(q[0]) > 1]:  # a town's quays (embank.py)
+        made |= surface.rasterize(walls, g) > 0
     k *= 1 - np.clip(ndimage.uniform_filter(made.astype(np.float32), far(7)) * 3, 0, 1)
     if (k > .3).sum() * g.cell ** 2 < 25:
         return
