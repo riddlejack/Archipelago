@@ -148,6 +148,10 @@ export interface WorldDoc {
   /** which lamps stand along the footpaths, where somebody has looked */
   lamps?: string;
   labels: { name: string; kind: string; x: number; y: number; z: number }[];
+  /** tracks in the streets and what runs on them (trams.ts; photocopy/trams.py) */
+  trams?: import('./trams').TramsDoc;
+  /** the tracks of an elevated railway (photocopy/elevated.py), and what runs on them (trains.ts) */
+  elevated?: import('./trains').ElevatedDoc;
   /** true things to be told at a spot, written by people (photocopy/touches.py) */
   stories?: { title: string; text: string; x: number; y: number; z: number }[];
   peaks?: { name: string; x: number; y: number; z: number; elevation: number | null }[];
@@ -251,7 +255,7 @@ export function files(doc: WorldDoc): Set<string> {
   const out = new Set<string>(), look = (v: unknown): void => {
     if (typeof v === 'string') { if (/^[\w-]+(\.[\w-]+)*\.(gzb|webp)$/.test(v)) out.add(v); } else if (v && typeof v === 'object') for (const x of Object.values(v)) look(x);
   };
-  for (const [k, v] of Object.entries(doc)) if (!['photos', 'files', 'receipt', 'credits', 'peaks', 'folk', 'streets', 'labels', 'stories', 'year'].includes(k)) look(v);
+  for (const [k, v] of Object.entries(doc)) if (!['photos', 'files', 'receipt', 'credits', 'peaks', 'folk', 'streets', 'labels', 'stories', 'year', 'trams'].includes(k)) look(v);
   return out;
 }
 
