@@ -28,17 +28,61 @@ HOURLY = ("temperature_2m,relative_humidity_2m,dew_point_2m,precipitation,snowfa
 
 
 def at(lat: float, lon: float, t: datetime) -> tuple[dict, tuple[str, str]]:
-    """The weather of that hour, and whom to thank for it."""
+    """The weather of that hour, and whom to thank for it. `cloud_base` is how many metres over the ground the lowest cloud begins, and
+    `mixed_layer` how high the day's warm air has stirred: a heap of cloud stands on top of that, and a sheet need not."""
     t = t.astimezone(timezone.utc)
     if t > datetime.now(timezone.utc) - timedelta(hours=1):
         raise net.Unavailable("no record of the weather yet")
     try:
-        return _open_meteo(lat, lon, t), CREDIT
+        h, credit = _open_meteo(lat, lon, t), CREDIT
     except net.Unavailable as first:
         try:
-            return _era5(lat, lon, t), ERA5_CREDIT
+            h, credit = _era5(lat, lon, t), ERA5_CREDIT
         except net.Unavailable as second:
             raise net.Unavailable(f"{first}; {second}") from second
+    return h | _heights(lat, lon, t, h), credit
+
+
+def _heights(lat: float, lon: float, t: datetime, h: dict) -> dict:
+    base = stirred = None
+    try:
+        base, stirred = net.many(lambda n: _cell(f"{ERA5}/{n}/{_hour(t)}.0.0", _place(lat, lon)), ("cloud_base_height", "boundary_layer_height"))
+    except net.Unavailable:
+        pass
+    T, dew = h.get("temperature_2m"), h.get("dew_point_2m")
+    # rising air cools a degree in a hundred metres and its dew point a fifth of that; where they meet, cloud begins
+    meet = None if T is None or dew is None else max(125 * (T - dew), 600)
+    if meet is not None and (base is None or (base > 2000 and (h.get("cloud_cover_low") or 0) >= 10)):  # a record of the middle cloud, with low cloud under it
+        base = min(meet, 2000) if (h.get("cloud_cover_low") or 0) >= 10 else meet
+    return {k: round(x) for k, x in (("cloud_base", base), ("mixed_layer", stirred)) if x is not None}
+
+
+def fair(lat: float, lon: float, t: datetime) -> datetime | None:
+    """The same hour on a real day near that date, in the last few years, when it was dry with some cloud about and the haze was
+    what it usually is. A place nobody has photographed is then shown on a day it has had. None when nothing can be asked."""
+    from . import air
+    t = t.astimezone(timezone.utc)
+    last = datetime.now(timezone.utc) - timedelta(days=7)
+    days = [d for back in range(5) for off in (-12, -6, 0, 6, 12) if air.SINCE < (d := t.replace(year=last.year - back) + timedelta(days=off)) < last]
+    names = ("low_cloud_cover", "medium_cloud_cover", "high_cloud_cover", "total_precipitation")
+    try:
+        got = net.many(lambda q: _cell(f"{ERA5}/{q[1]}/{_hour(q[0])}.0.0", _place(lat, lon)), [(d, n) for d in days for n in names], 32)
+    except net.Unavailable:
+        return None
+    sky = [(d, *got[i * 4:i * 4 + 4]) for i, d in enumerate(days) if None not in got[i * 4:i * 4 + 4]]
+    if not sky:
+        return None
+
+    def off(low, mid, high, rain):
+        heaps = max(low, mid)
+        return abs(heaps - .25) + (2 * max(heaps - .45, 0)) + .8 * max(high - .3, 0) + min(rain * 4000, 2)
+    best = sorted(sky, key=lambda q: off(*q[1:]))[:5]
+    haze = [air._try(lat, lon, q[0]) for q in best]
+    known = sorted(f["green"] for f in haze if f)
+    if not known:
+        return best[0][0]
+    usual = known[len(known) // 2]
+    return min(zip(best, haze), key=lambda q: off(*q[0][1:]) + (.3 * max(q[1]["green"] / usual - 1, 0) if q[1] else .3))[0][0]
 
 
 LAYERS = ("cloud_cover_low", "cloud_cover_mid", "cloud_cover_high")

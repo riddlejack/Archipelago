@@ -20,7 +20,7 @@ from scipy import ndimage
 from . import __version__, bridges, cliffs, close, coast, drywall, embank, falls, flora, fronts, geo, infill, kerbside, library, life, net, paving, plants, quays, relief, roads, solid, stairs, strata, surface, trees, upright, views, water
 from . import buildings as B
 from .raster import Grid, fill
-from .sources import aurora, canopy, dem, gbif, heights, imagery, lidar, overture, weather
+from .sources import air, aurora, canopy, dem, gbif, heights, imagery, lidar, overture, weather
 
 BUNDLE = 1
 
@@ -137,7 +137,7 @@ def _peaks(w: World, feats) -> list[dict]:
 
 
 def gather(lat: float, lon: float, when: datetime, look: float | None = None, near: float = 512, mid: float = 4096, far: float = 32768, log=None,
-           use_lidar: bool = True, own: list | None = None) -> World:
+           use_lidar: bool = True, own: list | None = None, chosen: bool = False) -> World:
     log = log or Log()
     fr = geo.Frame(lat, lon)
     w = World(fr, when, look)
@@ -328,11 +328,19 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
 
     try:
         w.data["weather"], w.credits["weather"] = weather.at(lat, lon, when)
-        w.note("sky and wind", "surveyed", "ERA5 reanalysis" if w.credits["weather"] is weather.ERA5_CREDIT else "Open-Meteo reanalysis", "the hour of the photo")
+        w.note("sky and wind", "surveyed", "ERA5 reanalysis" if w.credits["weather"] is weather.ERA5_CREDIT else "Open-Meteo reanalysis",
+               f"a fair day the place really had: {when:%-d %B %Y}, {when:%H:%M} UTC" if chosen else "the hour of the photo")
         w.data["toward_sun"] = _toward_sun(lat, lon, when)
     except net.Unavailable as e:
         w.data["weather"] = None
         w.note("sky and wind", "invented", "", "fair weather assumed: " + str(e))
+    try:
+        w.data["air"], same = air.at(lat, lon, when, (w.data["weather"] or {}).get("relative_humidity_2m"))
+        w.credits["air"] = air.CREDIT
+        w.note("haze", "surveyed" if same else "inferred", "GEFS-Aerosols", "that very day" if same else "what is usual there at that time of year")
+    except net.Unavailable as e:
+        w.data["air"] = None
+        w.note("haze", "invented", "", "clean country air assumed: " + str(e))
     if aurora.latitude(lat, lon) > 45:  # nearer the equator it is hardly ever seen
         try:
             w.data["kp"] = aurora.kp(when)
