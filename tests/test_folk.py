@@ -311,3 +311,10 @@ def test_somebody_can_say_how_many_go_by(town):
     one, = folk.describe(w)["crush"]
     assert one["r"] == 30 and one["at"][3] == pytest.approx(120, abs=1) and one["hours"][21] == 1
     assert [r["source"] for r in w.receipt if r["part"] == "a crowd"] == ["the counter by the bridge"]
+
+
+def test_an_outline_of_nothing_is_no_place_to_stand():
+    from photocopy.folk_spots import ring
+    whole = shapely.box(0, 0, 10, 10)
+    assert ring(shapely.Polygon()) == [] == ring(shapely.GeometryCollection([shapely.LineString([(0, 0), (5, 0)])]))
+    assert ring(shapely.GeometryCollection([whole, shapely.LineString([(0, 0), (5, 0)])])) == ring(whole)
