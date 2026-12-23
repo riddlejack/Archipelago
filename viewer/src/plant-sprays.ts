@@ -3,7 +3,7 @@ import * as THREE from 'three/webgpu';
 import { aside, later } from './aside';
 import { sheetAsk, sheetSize } from './plant-sheet';
 
-export function sprays(): { sheet: THREE.DataTexture; lean: THREE.DataTexture; rows: number } {
+export function sprays(): { sheet: THREE.DataTexture; lean: THREE.DataTexture; rows: number; ready: Promise<void> } {
   const { rows, W, H } = sheetSize(), [t, lean] = [0, 1].map(() => new THREE.DataTexture(null, W, H));
   for (const x of [t, lean]) {
     x.magFilter = THREE.LinearFilter;
@@ -12,10 +12,11 @@ export function sprays(): { sheet: THREE.DataTexture; lean: THREE.DataTexture; r
   }
   t.generateMipmaps = false;
   lean.generateMipmaps = true;
-  later(aside('sprayPixels', sheetAsk()).then((p) => {
+  const ready = aside('sprayPixels', sheetAsk()).then((p) => {
     t.image.data = p.sheet[0].data; t.mipmaps = p.sheet as never;
     lean.image.data = p.lean;
     t.needsUpdate = lean.needsUpdate = true;
-  }));
-  return { sheet: t, lean, rows };
+  });
+  later(ready);
+  return { sheet: t, lean, rows, ready };
 }

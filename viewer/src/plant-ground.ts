@@ -80,7 +80,7 @@ export class PlantGround {
       f[k * 4 + 2] = v === CUT || (v === BUILT && low && trimmed(low, i, j, M)) ? 255 : 0;
       f[k * 4 + 3] = fed ? fed[k] : 0;
     }
-    this.seen = px;
+    this.seen = px.slice(); // (where things stand does not go with the seasons)
     const sum = new Float64Array(16), many = new Uint32Array(16), s = this.cn / M;
     for (let j = 1; j < M; j += 3) for (let i = 1; i < M; i += 3) { const c = this.classes[Math.floor((j + 0.5) * s) * this.cn + Math.floor((i + 0.5) * s)] & 15; sum[c] += this.light(j * M + i); many[c]++; }
     for (let c = 0; c < 16; c++) this.usual[c] = many[c] ? sum[c] / many[c] : 1;
@@ -201,6 +201,17 @@ export class PlantGround {
   siteNode(xz: N): { water: N; free: N; feed: N } {
     const f = this.factsNode(xz).toVar();
     return { water: f.r.mul(IN + OUT).sub(IN), free: f.g, feed: f.a };
+  }
+
+  /** Which of its squares are mown. */
+  get cut(): { marks: Uint8Array; n: number; mark: number } | null { return this.low && { marks: this.low, n: M, mark: CUT }; }
+  /** Take the colours of another picture of the same ground. */
+  wear(colour: ImageBitmap): void {
+    const g = new OffscreenCanvas(M, M).getContext('2d', { willReadFrequently: true })!;
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(colour, 0, 0, M, M);
+    (this.cover.image.data as Uint8Array).set(g.getImageData(0, 0, M, M).data);
+    this.cover.needsUpdate = true;
   }
 
   colourNode(xz: N): N {

@@ -18,6 +18,7 @@ import type { Floor } from './floor';
 import { GroundLight } from './leaf-light';
 import { loadStone, readStone, type StoneDoc } from './stone';
 import { aside } from './aside';
+import type { Turn, Yard } from './season-sums';
 import { solid } from './casters';
 import { Q, type Ground } from './ground-sums';
 
@@ -499,6 +500,8 @@ export interface Lands { near: Promise<Ground> | null; rings: Promise<Ground>[];
 export class Terrain {
   readonly group = new THREE.Group();
   readonly rings: RingMesh[] = [];
+  /** the picture from above of each ring, as it was taken, and the texture that shows it */
+  private readonly seen: { was: ImageBitmap; shows: THREE.Texture; classes: Uint8Array; n: number }[] = [];
   /** the ground close to the photographer, laid into the first ring */
   close: RingMesh | null = null;
   /** all of them, the finest first, with the finer sheets that lie between the rings (relief.ts) */
@@ -545,6 +548,7 @@ export class Terrain {
     }));
     const sheets = await Promise.all(reliefs.filter((q) => q.doc.height).map(async (q) => ({ q, land: (await lands.sheets[doc.reliefs!.indexOf(q.doc)])! })));
     const S = doc.cliffs?.stone, stone = S ? { doc: S, seen: await loadStone(src, S) } : null;
+    t.seen.push(...parts.map((p) => ({ was: p.colour.image as ImageBitmap, shows: p.colour, classes: p.cls.slice(), n: p.r.classes.n })));
     const mk = await marks, k = parts[Math.min(1, parts.length - 1)], g = new OffscreenCanvas(32, 32).getContext('2d', { willReadFrequently: true })!;
     g.drawImage(k.colour.image as CanvasImageSource, 0, 0, 32, 32);
     const px = g.getImageData(0, 0, 32, 32).data, lin = [0, 0, 0];
@@ -572,6 +576,17 @@ export class Terrain {
       inside.push(p.r);
     });
     return t;
+  }
+
+  /** Show the land as it is so much later or earlier in the year (season-sums.ts); all zeros: as it was taken. `yard`: what more is known of the near ring. Returns the near ring's picture. */
+  async turn(by: Turn, yard: Yard): Promise<ImageBitmap> {
+    const now = await Promise.all(this.seen.map((s, i) => (Object.values(by).every((v) => Math.abs(v) < 0.02) && (i || !yard.leaves || Math.abs(yard.leaves.now - yard.leaves.was) < 0.02) ? s.was : aside('turnedPicture', { image: s.was, classes: s.classes, n: s.n, by, yard: i ? null : yard }))));
+    this.seen.forEach((s, i) => {
+      if (s.shows.image !== s.was && s.shows.image !== now[i]) (s.shows.image as ImageBitmap).close();
+      s.shows.image = now[i];
+      s.shows.needsUpdate = true;
+    });
+    return now[0];
   }
 
   height(x: number, z: number): number {
