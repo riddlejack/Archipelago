@@ -22,6 +22,8 @@
     {"url": "https://www.flickr.com/photos/bhaberer/48022951327", "for": "Alexander Memorial, by b.haberer"}
   ],
   "touches": [
+    {"road": "39.166591,-86.534250", "surface": "asphalt", "width": 20.5, "why": "West Kirkwood Avenue beside the square, kerb to kerb in the state's 7.5 cm aerial photo of 2026, cars standing at both kerbs, at a slant"},
+    {"road": "39.167090,-86.533660", "surface": "asphalt", "width": 19, "why": "Walnut Street beside the square, 19 m from kerb to kerb in the state's 7.5 cm aerial photo of 2026, cars standing at both kerbs, at a slant on the courthouse side"},
     {"house": "39.166274,-86.532867", "wall": "#b7986a", "laid": "brick-buff-face", "height": 9, "shop": false, "why": "Buskirk-Chumley Theater: buff brick; its walls stand 9.3 m high behind the front that is told as a thing: Flickr 13937040107; height by the laser of 2026"},
     {"house": "39.166285,-86.534240", "wall": "#bfb49b", "laid": "limestone-ashlar", "height": 12, "ground": 4.2, "floor": 3.7, "bay": 2.7, "window": [1.15, 2.1, 0.8], "hoods": "lintel", "trim": "#cfc6b2", "cornice": [0.55, 0.8], "top": "#b7ac94", "shop": true, "why": "Fountain Square, south side of the square: three storeys of pale limestone, bay windows, cut corner, shops below: Flickr 4959886463; height by the laser of 2026"},
     {"house": "39.166304,-86.533257", "wall": "#7d4a3e", "laid": "brick-red-common", "height": 12.2, "ground": 4.3, "floor": 3.8, "trim": "#b9b09c", "cornice": [0.45, 0.7], "shop": true, "why": "Block between Walnut and the theatre's alley: dark red brick of three storeys beside the alley, seen at the edge of Flickr 14120408941, 36481313141; height by the laser of 2026; its windows are guessed"},

@@ -109,7 +109,8 @@ def width_of(seg) -> float:
     if p.get("fits"):
         return min(p["fits"], 5.0) if lane else p["fits"]  # a drive across the fields is not a street, whatever the country builds in town
     for r in p.get("width_rules") or []:
-        if r.get("value"):
+        # (a main street less than three metres wide from kerb to kerb is a slip of somebody's hand)
+        if r.get("value") and (r["value"] >= 3 or p.get("class") not in ("motorway", "trunk", "primary", "secondary", "tertiary")):
             return float(min(r["value"], 40))
     w = p.get("open") or ROAD_WIDTH.get(p.get("class"), 4)
     return min(w, 5.5) if lane else w
