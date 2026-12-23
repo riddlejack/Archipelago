@@ -16,8 +16,9 @@ import numpy as np
 import shapely
 
 from . import kit as K
-from . import landmarks
+from . import facades, landmarks
 from . import ornament as o
+from . import platforms as station
 from . import ships
 from .buildings import BLANK, IRON, NAMED, TRIM
 
@@ -191,6 +192,10 @@ def sort(w, found: list[tuple[dict, object, bool]], marks: dict) -> tuple[list[t
         paint = next((c for q in [p, *(q for q, _ in parts)] if (c := hue(q.get("facade_color")))), None)
         tint = paint or GLASS[sum(map(ord, p["id"])) % len(GLASS)]
         own, n = [], n + 1
+        if platforms:
+            parts, rails = station.sort(w, parts, at)
+            if rails:
+                sheer.append(rails)
         crown = whole > 150 and sum(q.get("roof_shape") == "round" and number(q.get("roof_height")) > 3 for q, _ in parts) > 5  # arches over arches, crossed: sheets of steel, with a fan of windows in each
         if pile:
             top = parts[pile[-1]][0]
@@ -411,6 +416,9 @@ def stand(w, out: K.Kit) -> int:
             continue
         if s["is_"] == "pontoon":
             _stage(out, s)
+            continue
+        if s["is_"] == "platforms":
+            station.raise_(out, s, facades.region(w.place, w.frame.lat, w.frame.lon, w.origin_elevation))
             continue
         M = K.Kit({BLANK: (s["of"], s["colour"], {K.GLAZING: 1.5, K.STOREYS: 3.0}.get(s["of"], 0)), IRON: (K.METAL, "#23272c", 0)})
         try:

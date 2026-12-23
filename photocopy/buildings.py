@@ -807,7 +807,8 @@ def _above(j, M, blocks, main, rng):
     f = j.family
     ang, length, width = roofs.principal(j.poly)
     d = (math.cos(ang), math.sin(ang))
-    rooftops.furnish(j, M, blocks, main, np.random.default_rng(j.seed + 2))
+    if not j.tags.get("deck"):  # (trains run there: platforms.py)
+        rooftops.furnish(j, M, blocks, main, np.random.default_rng(j.seed + 2))
     if rng.random() < f.chimney:
         for b in sorted(main, key=lambda q: -q.poly.area)[:1]:
             r = np.asarray(b.poly.exterior.coords)[:-1, :2]
