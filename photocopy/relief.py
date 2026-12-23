@@ -20,6 +20,41 @@ def ahead(mid: float, look: float | None) -> Grid:
     return Grid(half, 2048, float(round(np.sin(a) * lean / step) * step), float(-round(np.cos(a) * lean / step) * step))
 
 
+def stage(h: np.ndarray | None, near: Grid, mid: float, look: float | None) -> tuple[float, float]:
+    """Where the finer sheet that cliffs are cut from should lie, half as wide as the middle ring and always with the near ring on it: ahead of the lens,
+    and shifted to take in the great walls there. `h` is a quick look at the ground of the middle ring."""
+    step = mid / 512
+    lean = 0 if look is None else mid * .34
+    a = np.radians(look or 0)
+    x0, z0 = np.sin(a) * lean, -np.cos(a) * lean
+    snap = lambda x, z: (float(round(x / step) * step), float(round(z / step) * step))
+    if h is None:
+        return snap(x0, z0)
+    n = h.shape[0]
+    cell = 2 * mid / n
+    x, z = Grid(mid, n).centres()
+    gy, gx = np.gradient(h, cell)
+    s = np.hypot(gx, gy)
+    wall = np.clip((s - .9) / .5, 0, 1) * s  # so much face to a cell
+    d = np.hypot(x, z)
+    if look is not None:
+        off = np.abs((np.degrees(np.arctan2(x, -z)) - look + 180) % 360 - 180)
+        wall *= .1 + .9 * np.clip((60 - off) / 25, 0, 1)
+    wall /= 1 + (d / mid) ** 2
+    sums = np.pad(wall.cumsum(0).cumsum(1), ((1, 0), (1, 0)))
+    k, most, best = n // 2, mid / 2 - near.half, None  # the sheet is half the ring, in cells of h
+    for j in range(0, n - k + 1, 2):
+        for i in range(0, n - k + 1, 2):
+            cx, cz = (i + k / 2) * cell - mid, (j + k / 2) * cell - mid
+            if abs(cx - near.cx) > most or abs(cz - near.cz) > most:
+                continue
+            got = sums[j + k, i + k] - sums[j, i + k] - sums[j + k, i] + sums[j, i]
+            score = got - (.12 * wall.sum() + 20) * np.hypot(cx - x0, cz - z0) / mid  # not for a trifle
+            if best is None or score > best[0]:
+                best = score, cx, cz
+    return snap(best[1], best[2])
+
+
 def seat(g: Grid, dem, sat, e0: float) -> dict:
     x, z = g.centres()
     return dict(grid=g, ground=(dem.height - e0 - geo.drop(x * x + z * z)).astype(np.float32), native=dem.native, sat=sat)

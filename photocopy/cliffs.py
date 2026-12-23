@@ -112,6 +112,30 @@ def sharpen(w) -> None:
         w.note("cliffs", "inferred", "", "the survey's points are too far apart to show a face; steep drops were given back their edge, within its own error")
 
 
+def plumb(h: np.ndarray, cell: float, turns: int = 8) -> np.ndarray:
+    """A wall a kilometre high is two or three cells wide on a coarse ring, and where the cells step along it, it is fluted from top to
+    bottom, which low sun draws in black and white. Its contour lines are drawn tight, by half a cell at most, and nothing off the wall changes."""
+    gy, gx = np.gradient(ndimage.gaussian_filter(h, .7), cell)
+    steep = np.hypot(gx, gy)
+    m = np.clip((ndimage.maximum_filter(steep, 3) - 1.1) / .7, 0, 1)
+    if not m.any():
+        return h
+    m = ndimage.gaussian_filter(m, 1).astype(np.float32)
+    out = h.astype(np.float32)
+    for box in ndimage.find_objects(ndimage.label(ndimage.binary_dilation(m > .02, iterations=4))[0]):
+        q, k = out[box].copy(), m[box]
+        if min(q.shape) < 3:
+            continue
+        for _ in range(turns):
+            y, x = np.gradient(q)
+            yy, yx = np.gradient(y)
+            xx = np.gradient(x, axis=1)
+            q += .3 * k * (xx * y * y - 2 * yx * x * y + yy * x * x) / (x * x + y * y + 1e-3)
+        out[box] = q
+    most = .5 * cell * steep
+    return np.clip(out, h - most, h + most).astype(np.float32)
+
+
 def _crags(w) -> bool:
     """Steep bare ground is ledges and short walls, never a smooth ramp; a survey with a point every few metres only cuts their corners
     off. Heights are drawn together into steps, broken along joints, each no taller than what the survey could have missed."""
@@ -269,6 +293,11 @@ def find(w) -> None:
         no |= (surface.rasterize([(q.geom.buffer(2), 1) for q in scope.get("building", [])], g) > 0) & (s < 2)
         if sand is not None:
             no |= sand & (s < .8)
+        sat = w.data["sats"][0] if r == 0 else over_sheet(w, w.data["sats"][1])
+        if sat is not None:  # a hillside seen green from above has its soil yet, and the steps in it are terrace walls and not crags
+            wide = ndimage.gaussian_filter(h, 5 / g.cell)
+            wide = np.hypot(*np.gradient(wide, g.cell))
+            no |= (surface.greenness(sat, g.cell) > .5) & (wide < 1.35) & (s < 2.4)
         leaf = w.data.get("canopy") or [None] * 2  # woods hold on to very steep ground, and hide what is under them
         leaf = [None if q is None else (q.top > 3.5) & (q.cover > .3) for q in leaf[:2]]
         leaf = leaf[0] if r == 0 else over_sheet(w, leaf[1])

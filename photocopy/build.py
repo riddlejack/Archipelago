@@ -162,17 +162,16 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
 
     # --- bare ground
     cc = w.place.get("cc")
-    # cliffs are cut from a finer sheet than the middle ring's, laid mostly ahead of the lens
-    lean = 0 if look is None else mid * .34
-    step = mid / 512
-    wide = Grid(mid / 2, 2048, *(0. if look is None else round(q * lean / step) * step for q in (math.sin(math.radians(look or 0)), -math.cos(math.radians(look or 0)))))
-    far_off = relief.ahead(mid, look)
-
     def seen(fn, g):
         try:
             return fn(fr, g)
         except net.Unavailable:
             return None
+
+    # cliffs are cut from a finer sheet than the middle ring's, laid mostly ahead of the lens
+    wide = Grid(mid / 2, 2048, *seen(lambda fr, g: relief.stage(dem.terrarium(fr, Grid(mid, 256)), g, mid, look), w.grids[0]) or relief.stage(None, w.grids[0], mid, look))
+    far_off = relief.ahead(mid, look)
+
     jobs = [(lambda g=g: dem.ground(fr, g, cc, own)) for g in w.grids] + [(lambda g=g: seen(imagery.worldcover, g)) for g in w.grids] + \
            [(lambda g=g: seen(canopy.height, g)) for g in w.grids[:3]] + [lambda: dem.ground(fr, wide, cc, own), lambda: dem.ground(fr, far_off, cc, own)]
     got = net.many(lambda j: j(), jobs, len(jobs))
@@ -794,6 +793,9 @@ def build(w: World, log=None) -> World:
     _stubs(w)
     _squares(w)
     cliffs.sharpen(w)
+    w.ground[1] = cliffs.plumb(w.ground[1], w.grids[1].cell)
+    if w.data.get("ahead"):
+        w.data["ahead"]["ground"] = cliffs.plumb(w.data["ahead"]["ground"], w.data["ahead"]["grid"].cell)
     stairs.climb(w)
     surface.fit_roads(w.data["near"].get("segment", []), w.data["near"].get("building", []), w.place.get("cc"))
     water.fill(w)

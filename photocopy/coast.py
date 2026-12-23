@@ -127,7 +127,7 @@ def shape(w) -> None:
         if under:  # a survey that went on under the water says itself where the water starts
             out = walked & (h > .1)
             reef = _reef(h, out, sea, g.cell)
-            rock = np.where(fine, reef, rock)
+            rock = np.where(fine, reef | (mole & sea), rock)
             w.data["reef"][r] = reef & fine
             sand = np.where(fine, ndimage.binary_opening(out & ~reef, iterations=1), sand)
         dry = ~sea | rock | sand

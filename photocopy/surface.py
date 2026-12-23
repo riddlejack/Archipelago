@@ -257,6 +257,8 @@ def classify(grid: Grid, wc: np.ndarray | None, slope: np.ndarray, over: dict, s
     natural = ~np.isin(k, (ASPHALT, PAVING, SAND, SNOW, BED))
     # woods hold on to ground that grass would slide off
     holds = np.where(wc == 10, 60, 43) if wc is not None else 43
+    if sat is not None:  # nor has it slid off where it is seen to be green
+        holds = np.maximum(holds, 43 + 11 * greenness(sat, grid.cell))
     k[natural & (slope > np.tan(np.radians(holds + 4 * wob)))] = ROCK
     if grid.cell <= 8:
         k = _roads(grid, k, wc, over)
@@ -344,6 +346,13 @@ def relight(sat: np.ndarray, k: np.ndarray, ground: np.ndarray, cell: float) -> 
         gain[m] = np.clip(f[0] / np.maximum(lit, 0.36 * f[0]), 0.6, 2.8)
     gain = ndimage.gaussian_filter(gain, 1.0)
     return np.clip(sat * gain[..., None], 0, 1).astype(np.float32)
+
+
+def greenness(sat: np.ndarray, cell: float) -> np.ndarray:
+    """0 where the satellite saw bare ground, 1 where it saw it grown over."""
+    s = max(6 / cell, .5)
+    r, g = (ndimage.gaussian_filter(sat[..., i], s) for i in (0, 1))
+    return np.clip((g / np.maximum(r, .004) - .98) / .12, 0, 1)
 
 
 def unshade(sat: np.ndarray, cover: np.ndarray | None, ground: np.ndarray, cell: float, high: float, way: float, crown=None):
