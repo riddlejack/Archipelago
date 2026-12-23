@@ -716,6 +716,11 @@ def lay(w, seed: int = 0) -> dict | None:
         own = s.get("leaf")
         if own is None and px < FAR:  # what one photo shows that is no bare rock, a dark cleft or what grows in it, belongs to that place alone
             own = ndimage.binary_opening((s["sure"] > .4) & ~ok, iterations=3)
+            c = s["rgb"].astype(np.float32)
+            L = np.log(np.maximum(c @ LUMA, .003))  # but a dark blur that is not even green is only shade on something else
+            fine = _broad(np.abs(ndimage.gaussian_filter(L, .7) - ndimage.gaussian_filter(L, 3)), 10)
+            green = _broad((c[..., 1] > c[..., 0]).astype(np.float32), 10)
+            own &= (fine > .4 * np.median(fine[ok])) | (green > .6)
         if own is not None:
             leaf[-1][y:y + n, :a.shape[1]] = own[:n]
         A[y:y + n, :a.shape[1]], O[y:y + n, :a.shape[1]] = a[:n], ok[:n]
