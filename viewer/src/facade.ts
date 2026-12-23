@@ -188,7 +188,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         const down = f8.y.add(mix(float(0.45), float(0.9), step(0.455, tallTop))).sub(p.y).toVar(), damp = smoothstep(1.3, 0.0, down).mul(smoothstep(0.30, 0.75, hung));
         const mend = smoothstep(0.60, 0.62, texture(noiseTexture(), vec2(floor(u.div(0.9).add(mid.mul(0.12))).mul(0.37).add(seed), floor(p.y.div(0.7).add(big.mul(0.2))).mul(0.21))).level(0).b);
         const crack = smoothstep(0.012, 0.003, abs(texture(noiseTexture(), vec2(u.div(2.7).add(seed.mul(9)), p.y.div(2.2))).g.sub(0.5))).mul(near);
-        col.assign(wall.mul(big.mul(0.36).add(mid.mul(0.16)).add(0.74)).mul(oneMinus(damp.mul(0.34))).mul(mix(vec3(1), vec3(0.80, 0.79, 0.78), mend)).mul(oneMinus(crack.mul(0.4))));
+        col.assign(wall.mul(big.mul(0.22).add(mid.mul(0.10)).add(0.84)).mul(oneMinus(damp.mul(0.22))).mul(mix(vec3(1), vec3(0.90, 0.89, 0.88), mend)).mul(oneMinus(crack.mul(0.25))));
         rough.assign(0.93);
       });
 
