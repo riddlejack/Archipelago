@@ -535,6 +535,23 @@ def _maquis(w: World, built: list, fl: dict, rng) -> np.ndarray:
     return np.vstack(out).astype(np.float32) if out else np.zeros((0, 5), np.float32)
 
 
+def _drowned(w, x, z) -> np.ndarray:
+    """Which of these points are in open water, where only a mangrove roots: what a scan or the satellite took for a tree there is a mast, a pile or a
+    crane, or a crown on the bank that reaches over the water."""
+    out, done = np.zeros(len(x), bool), np.zeros(len(x), bool)
+    for r, g in enumerate(w.grids[:3]):
+        m = g.contains(x, z) & ~done
+        done |= m
+        wet, cover = w.data.get("wet", {}).get(r), w.data["covers"][r]
+        if wet is None or not m.any():
+            continue
+        out[m] = g.sample(wet.astype(np.float32), x[m], z[m], 0) > .5
+        if cover is not None:
+            c = Grid(g.half, cover.shape[0], g.cx, g.cz)
+            out[m] &= c.sample(cover, x[m], z[m], 0) != 95
+    return out
+
+
 def _trees(w: World):
     rng = np.random.default_rng(7)
     g0, g1 = w.grids[0], w.grids[1]
@@ -704,6 +721,7 @@ def _trees(w: World):
     lean = np.hypot(*(w.height(T[:, 0] + 2 * a, T[:, 1] + 2 * b) - w.height(T[:, 0] - 2 * a, T[:, 1] - 2 * b) for a, b in ((1, 0), (0, 1)))) / 4
     T[:, 2] = np.maximum(T[:, 2] - 1.6 * np.maximum(lean - .5, 0), np.minimum(T[:, 2], 1.8))
     T = T[lean < 1.05 + .5 * rng.random(len(T))]
+    T = T[~_drowned(w, T[:, 0], T[:, 1])]
     near = g0.contains(T[:, 0], T[:, 1])
     roads = [(q, surface.width_of(f) / 2) for f in w.data["near"].get("segment", []) if f.props.get("subtype") == "road" and f.props.get("class") in surface.CARRIAGE and not surface.raised(f)
              for q in getattr(f.geom, "geoms", [f.geom]) if q.length > 2]
