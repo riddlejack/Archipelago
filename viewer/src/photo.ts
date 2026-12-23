@@ -74,6 +74,10 @@ export class PhotoLayer {
   readonly match = uniform(0);
   /** 1 to show the place in its own colours on the photo's spot too, and the photo as it was before anybody edited it */
   readonly truth = uniform(0);
+  /** 1 on the photo's own spot, where it needs no distances and is laid on last, at the window's full sharpness (`print`); 0 a step away */
+  private readonly exact = uniform(0);
+  /** the camera as it stands, where `proj` may be that camera moved about within a pixel (temporal.ts) */
+  private readonly plain = uniform(new THREE.Vector4(1, 1, 0, 0));
   /** 1 to leave the people of the photo standing where they stood */
   readonly people = uniform(1);
   /** 1 to stand up what the photo shows, at its own distance, once one leaves the spot */
@@ -92,7 +96,7 @@ export class PhotoLayer {
   private readonly near: N;
   private readonly bend = uniform(1);
   private readonly fold = uniform(new THREE.Vector3(1, 1, 0));
-  private readonly flat = new THREE.DataTexture(new Uint16Array(4), 1, 1, THREE.RGFormat, THREE.HalfFloatType);
+  private readonly flat = new THREE.DataTexture(new Uint16Array(4), 1, 1, THREE.RGBAFormat, THREE.HalfFloatType);
   private readonly blank = new THREE.DataTexture(new Uint8Array(4), 1, 1);
   private readonly toShot = uniform(new THREE.Matrix4());
   private readonly focal = uniform(new THREE.Vector2(1, 1));
@@ -136,14 +140,24 @@ export class PhotoLayer {
   }
 
   private async unfolded(u: NonNullable<PhotoDoc['unfold']>): Promise<THREE.DataTexture> {
-    const b = new Uint8Array(await this.src.bin(u.file)), k = u.width * u.height, out = new Uint16Array(k * 2), one = THREE.DataUtils.toHalfFloat(1);
+    const b = new Uint8Array(await this.src.bin(u.file)), k = u.width * u.height, out = new Uint16Array(k * 4), one = THREE.DataUtils.toHalfFloat(1);
     for (let r = 0; r < u.height; r++) for (let c = 0, v = 0; c < u.width; c++) {
       const i = r * u.width + c;
       v = (v + (b[i] << 8) + b[k + i]) & 65535;
-      out[i * 2] = THREE.DataUtils.toHalfFloat(((v >> 1) / 32767) * u.top);
-      out[i * 2 + 1] = v & 1 ? one : 0;
+      out[i * 4] = THREE.DataUtils.toHalfFloat(((v >> 1) / 32767) * u.top);
+      out[i * 4 + 1] = v & 1 ? one : 0;
     }
-    const t = new THREE.DataTexture(out, u.width, u.height, THREE.RGFormat, THREE.HalfFloatType);
+    // a dashboard, a wall or somebody's sleeve cut off the bottom of the frame: how far down each column the photo goes
+    const last = new Float32Array(u.width).fill(1);
+    for (let x = 0; x < u.width; x++) { let y = u.height - 1; while (y > 0 && !out[(y * u.width + x) * 4]) y--; if (y > 0 && y < u.height * 0.99) last[x] = (y + 1) / u.height; }
+    const wide = Math.round(u.width * 0.03);
+    for (let x = 0; x < u.width; x++) {
+      let least = 1, sum = 0, n = 0;
+      for (let j = Math.max(0, x - wide); j <= Math.min(u.width - 1, x + wide); j++) { least = Math.min(least, last[j]); sum += last[j]; n++; }
+      const v = THREE.DataUtils.toHalfFloat((least + sum / n) / 2);
+      for (let y = 0; y < u.height; y++) out[(y * u.width + x) * 4 + 2] = v;
+    }
+    const t = new THREE.DataTexture(out, u.width, u.height, THREE.RGBAFormat, THREE.HalfFloatType);
     t.needsUpdate = true;
     return t;
   }
@@ -184,10 +198,18 @@ export class PhotoLayer {
   /** Call each frame, before drawing. */
   update(camera: THREE.PerspectiveCamera): void {
     const p = camera.projectionMatrix.elements;
-    this.proj.value.set(p[0], p[5], p[8], p[9]);
+    this.plain.value.set(p[0], p[5], p[8], p[9]);
+    this.proj.value.copy(this.plain.value);
     this.world.value.copy(camera.matrixWorld);
     this.nf.value.set(camera.near, camera.far);
     this.moved.value = camera.position.distanceTo(this.shot.position);
+    this.exact.value = this.truth.value > 0 ? 0 : 1 - THREE.MathUtils.smoothstep(this.moved.value, 0, 0.03);
+  }
+
+  /** The camera has since been moved within the pixel: what is laid on the world goes with it. */
+  shifted(camera: THREE.PerspectiveCamera): void {
+    const p = camera.projectionMatrix.elements;
+    this.proj.value.set(p[0], p[5], p[8], p[9]);
   }
 
   get distance(): number {
@@ -238,7 +260,8 @@ export class PhotoLayer {
 
   /**
    * The finished picture: `shown` is the world after its tone curve, `raw` the raw depth under a pixel. `heaven` lays
-   * the photo's own sky toward a direction over a colour, and past its edges what the colour lacks.
+   * the photo's own sky toward a direction over a colour, and past its edges what the colour lacks. Its alpha is how much of
+   * the pixel is the photo's. `print` comes after it.
    */
   over(shown: N, raw: N, heaven?: (d: N, own: N, lacks: N) => N): N {
     return Fn(() => {
@@ -284,12 +307,16 @@ export class PhotoLayer {
         const row = (dy: number) => texture(this.near, floor(at2.mul(this.fold.xy).add(vec2(0, dy))).add(0.5).div(this.fold.xy)).level(0).r, up = row(-4).toVar(), down = row(4).toVar();
         return oneMinus(smoothstep(0.35, 0.7, down.div(max(up, 1e-5)).sub(1).abs().mul(this.fold.y).div(8))).mul(step(1e-4, min(up, down)));
       };
-      const inside = step(0, rim).mul(mix(float(1), mix(wear(w.xz.add(UPHILL.mul(w.y)), rim), smoothstep(0, 0.045, rim), max(sky, steep(uv))), away)).mul(step(1e-3, qz)).toVar();
+      const low = (at2: N) => mix(float(1), texture(this.near, at2).level(0).b, this.fold.z);
+      const inside = step(0, rim).mul(mix(float(1), mix(wear(w.xz.add(UPHILL.mul(w.y)), min(rim, low(uv).sub(uv.y))), smoothstep(0, 0.045, rim), max(sky, steep(uv))), away)).mul(step(1e-3, qz)).toVar();
       const saw = metres(texture(this.depth.depthTexture as THREE.Texture, uv).r, this.nf.x, this.nf.y, this.reversed).toVar();
       const same = mix(oneMinus(smoothstep(0.012, 0.03, abs(saw.sub(qz)).sub(0.25).div(max(qz, 1)))), step(NOTHING * 0.5, saw), sky);
       // what the photo shows nearer than this point hides it
       const q0 = texture(this.near, uv).level(0).r.toVar(), much = this.up.mul(this.fold.z).mul(away).toVar();
-      const agree = mix(step(200, qz), oneMinus(smoothstep(0.12, 0.25, abs(qz.mul(q0).sub(1)))), step(1e-4, q0));
+      // the rim of a tree belongs to neither the tree nor the mountain behind it, and must not stay on the mountain when one steps aside
+      const beside = (dx: number, dy: number) => texture(this.near, uv.add(vec2(dx, dy).div(this.fold.xy))).level(0).r;
+      const rimmed = max(max(beside(3, 0), beside(-3, 0)), max(beside(0, 3), beside(0, -3)));
+      const agree = mix(step(200, qz).mul(step(rimmed.mul(qz), 2.5)), oneMinus(smoothstep(0.12, 0.25, abs(qz.mul(q0).sub(1)))), step(1e-4, q0));
       const seen = inside.mul(mix(float(1), same, away)).mul(mix(float(1), max(agree, sky), much));
 
       // once one has left the spot, what the photo saw in the sky is no longer there
@@ -304,7 +331,7 @@ export class PhotoLayer {
       const them = smoothstep(0.55, 0.95, cut.a).mul(step(pv, 1)).toVar(), paper = smoothstep(0.12, 0.4, cut.a).mul(off);
       const back = step(0, r.z); // from behind, the bare side of the paper
       own.assign(mix(own, mix(vec3(0.93, 0.925, 0.90), cut.rgb, them.mul(oneMinus(back))).mul(this.dim), max(them, paper).mul(here)));
-      const k = seen.mul(stays).mul(this.fade).mul(mix(this.behind, this.ahead, side));
+      const k = seen.mul(stays).mul(this.fade).mul(mix(this.behind, this.ahead, side)).mul(oneMinus(this.exact)).toVar();
       const col = mix(own, plainly(texture(this.picture, uv).rgb), k).toVar();
       // the photo unfolded: everything in it stood up at its own distance, as far round as the picture will bear
       // and with the photo put away, on the spot too, whatever stands there that no map knows of: a gate, a pine, a bank of sage
@@ -318,14 +345,32 @@ export class PhotoLayer {
         const first = max(step(hit.z, z.mul(1.03).add(0.4)), clear);
         const spot = this.world.mul(vec4(ray.mul(hit.z), 1)).xyz, down = spot.xz.add(UPHILL.mul(spot.y));
         const lies = oneMinus(smoothstep(0.05, 0.14, abs(hit.z.div(max(z, 0.1)).sub(1)))); // on our ground, not standing over it
-        const edge = min(min(hit.x, oneMinus(hit.x)), oneMinus(hit.y));
+        const edge = min(min(hit.x, oneMinus(hit.x)), low(hit.xy).sub(hit.y));
         const whole = mix(float(1), mix(wear(down, edge), smoothstep(0, 0.045, edge), steep(hit.xy)), lies);
         // seen from above, a row of trees is no wall with trees painted on it
         turn.mulAssign(mix(oneMinus(smoothstep(0.07, 0.16, abs(normalize(r).y.sub(normalize(p).y)))), float(1), lies));
         const ours = texture(this.near, floor(hit.xy.mul(this.fold.xy)).add(0.5).div(this.fold.xy)).level(0).g; // ground or a house, which the world has
         const stands = oneMinus(max(lies, ours)).mul(step(hit.z.mul(1.12), z)).mul(smoothstep(2.6, 3.4, hit.z)).mul(oneMinus(smoothstep(60, 90, hit.z)));
-        col.assign(mix(col, plainly(texture(this.picture, hit.xy).level(0).rgb).mul(this.dim), hit.w.mul(turn).mul(first).mul(whole).mul(mix(stands, float(1), away)).mul(some)));
+        const share = hit.w.mul(turn).mul(first).mul(whole).mul(mix(stands, float(1), away)).mul(some).toVar();
+        col.assign(mix(col, plainly(texture(this.picture, hit.xy).level(0).rgb).mul(this.dim), share));
+        k.assign(max(k, share));
       });
+      return vec4(col, k);
+    })();
+  }
+
+  /**
+   * Last of all, on the finished picture: the photo, where one stands on its own spot, and the lamp. There nothing has to be known of the
+   * world to lay the photo right, so it is not built up over frames with it, and is as sharp as the window.
+   */
+  print(shown: N): N {
+    return Fn(() => {
+      const at = screenUV, col = vec3(shown).toVar(), side = smoothstep(-0.0015, 0.0015, at.x.sub(this.lamp.x));
+      const ray = vec3(at.x.mul(2).sub(1).add(this.plain.z).div(this.plain.x), oneMinus(at.y.mul(2)).add(this.plain.w).div(this.plain.y), -1);
+      const q = this.toShot.mul(vec4(this.world.mul(vec4(ray, 0)).xyz, 0)).toVar(), qz = q.z.negate().toVar();
+      const uv = vec2(this.centre.x.add(q.x.div(max(qz, 1e-4)).mul(this.focal.x)), this.centre.y.sub(q.y.div(max(qz, 1e-4)).mul(this.focal.y))).toVar();
+      const inside = step(0, min(min(uv.x, oneMinus(uv.x)), min(uv.y, oneMinus(uv.y)))).mul(step(1e-3, qz));
+      col.assign(mix(col, texture(this.picture, uv).rgb, inside.mul(this.exact).mul(this.fade).mul(mix(this.behind, this.ahead, side))));
       // the lamp: a hard bright line, and its light spilling on the page
       const d = abs(at.x.sub(this.lamp.x));
       const glow = smoothstep(0.004, 0.0008, d).mul(1.2).add(smoothstep(0.10, 0, d).pow(2).mul(0.45)).mul(this.lamp.y);
@@ -338,7 +383,7 @@ export class PhotoLayer {
     const t = this.near.value as THREE.DataTexture;
     if (t === this.flat) return false;
     const { data, width, height } = t.image, i = Math.floor(v * height) * width + Math.floor(u * width);
-    const q = THREE.DataUtils.fromHalfFloat((data as unknown as Uint16Array)[i * 2]);
+    const q = THREE.DataUtils.fromHalfFloat((data as unknown as Uint16Array)[i * 4]);
     // what was taken for the inside of a car, or somebody's shoulder, is left out of the picture of distances altogether
     return (q > 1 / 12 && q * far > 2) || (q === 0 && far < 40);
   }

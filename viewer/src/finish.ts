@@ -27,6 +27,9 @@
 // (bounce in rgb, what is left of the light in a), two depth-aware blurs of it, and the wide copy with its two blurs.
 // Their sizes follow the canvas, not the pass's render scale, so a governor's step remakes none of them, and `gather`
 // never draws more than GATHER_PX pixels, so its cost is bounded on any screen. At amount 0 nothing is drawn.
+//
+// Under a picture built up over frames (temporal.ts) the gather's noise is turned a little each frame (`phase`) and averages
+// out there. Left at 0 the noise stands still.
 import {
   FloatType,
   HalfFloatType,
@@ -50,7 +53,7 @@ import {
   type PerspectiveCamera,
   type WebGPURenderer,
 } from 'three/webgpu';
-import { Fn, If, Loop, abs, acos, cos, cross, dot, exp, exp2, float, int, interleavedGradientNoise, log2, max, min, mix, normalize, screenCoordinate, screenUV, sign, sin, smoothstep, sqrt, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, If, Loop, abs, acos, cos, cross, dot, exp, exp2, float, fract, int, interleavedGradientNoise, log2, max, min, mix, normalize, screenCoordinate, screenUV, sign, sin, smoothstep, sqrt, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -118,6 +121,8 @@ export interface Finish {
   /** Live values of the spec (uniforms), for tuning. */
   readonly set: (spec: FinishSpec) => void;
   readonly spec: Required<FinishSpec>;
+  /** 0..1, another each frame: turns the gather's noise, for a picture built up over frames. 0: it stands still. */
+  readonly phase: { value: number };
   dispose: () => void;
 }
 
@@ -165,6 +170,7 @@ export function makeFinish(scenePass: PassNode, camera: Camera, given: FinishSpe
   const uSun = uniform(new Vector3(0, 1, 0));
   const uSunView = uniform(new Vector3(0, 1, 0));
   const uAmount = uniform(1);
+  const uPhase = uniform(0);
   const uGather = uniform(new Vector2(1, 1));
   const uWide = uniform(new Vector2(1, 1));
 
@@ -242,8 +248,8 @@ export function makeFinish(scenePass: PassNode, camera: Camera, given: FinishSpe
       const perPx: N = z.mul(2).div(uProj.y.mul(uGather.y)).toVar();
       const reach: N = u.size.mul(uGather.y).mul(perPx).clamp(u.lo, u.hi).toVar();
       const reachPx: N = min(reach.div(perPx), u.size.mul(uGather.y).mul(2)).toVar();
-      const noise: N = interleavedGradientNoise(screenCoordinate.xy).toVar();
-      const noise2: N = interleavedGradientNoise(screenCoordinate.xy.add(vec2(31, 71))).toVar();
+      const noise: N = fract(interleavedGradientNoise(screenCoordinate.xy).add(uPhase)).toVar();
+      const noise2: N = fract(interleavedGradientNoise(screenCoordinate.xy.add(vec2(31, 71))).add(uPhase.mul(3))).toVar();
 
       const seen: N = float(0).toVar();
       const light: N = vec3(0).toVar();
@@ -456,6 +462,7 @@ export function makeFinish(scenePass: PassNode, camera: Camera, given: FinishSpe
     apply,
     sun: uSun as unknown as { value: Vector3 },
     amount: uAmount as unknown as { value: number },
+    phase: uPhase as unknown as { value: number },
     spec,
     set: (s) => {
       Object.assign(spec, s);

@@ -119,6 +119,28 @@ def test_cliffs_survive_being_packed(faced, tmp_path):
     assert np.allclose(lo, want, atol=.05)
 
 
+def test_an_export_wears_the_photographed_stone(faced, tmp_path):
+    from photocopy import strata
+    H, W = 96, 256
+    rows = np.linspace(.1, .5, H)[:, None, None] * np.ones((1, W, 3))  # light at the foot
+    rock = faced.data["rock"]
+    faced.data["stone"] = rock.stone = dict(rgb=rows.astype(np.float32), out=np.zeros((H, W), np.float32), top=60.0, px=1.0, slide=[7.0 * k for k in range(strata.WAYS)], true=True, mean=np.full(3, .3))
+    try:
+        doc = cliffs.pack(faced, bundle.Writer(tmp_path))
+    finally:
+        faced.data["stone"] = rock.stone = None
+    g = gltf.Glb()
+    gltf.add_cliffs(g, gltf.Bundle(dict(cliffs=doc), {f.name: f.read_bytes() for f in tmp_path.iterdir()}), g.node("root"))
+    d = g.doc
+    worn = [q for q in d["meshes"][0]["primitives"] if "TEXCOORD_0" in q["attributes"]]
+    assert worn and d["samplers"][d["textures"][0]["sampler"]] == dict(magFilter=9729, minFilter=9987, wrapS=10497, wrapT=33648)
+    read = lambda i: np.frombuffer(g.parts[d["accessors"][i]["bufferView"]], np.float32)[:d["accessors"][i]["count"] * int(d["accessors"][i]["type"][3:])].reshape(d["accessors"][i]["count"], -1)
+    for q in worn:
+        at, uv = read(q["attributes"]["POSITION"]), read(q["attributes"]["TEXCOORD_0"])
+        assert np.allclose(uv[:, 1], (60 - at[:, 1]) / H, atol=1e-3)
+    assert sum(d["accessors"][q["indices"]]["count"] for q in d["meshes"][0]["primitives"]) == 6 * sum(t["quads"] for t in doc["tiles"])
+
+
 def test_a_ball_is_meshed_round():
     n = 24
     p = np.indices((n, n, n)) - (n - 1) / 2
@@ -335,6 +357,30 @@ def test_a_town_seen_from_orbit_gives_its_roofs_back():
     build._houses_off(w)
     inner = (abs(x) < 60) & (abs(z) < 60)
     assert abs(np.median(w.ground[0][inner]) - ground) < 1 < np.median(seen[inner]) - ground
+
+
+def test_a_terrace_wall_stands_where_the_survey_has_its_step():
+    from photocopy import drywall
+    z, x = np.mgrid[0:200, 0:200].astype(float)
+    way = z + 6 * np.sin(x / 40)  # downhill, in long curves
+    k, f = np.divmod(way, 8)
+    h = 120 - 2.4 * (k + np.clip((f - 3.2) / 1.6, 0, 1))  # a step of 2.4 m every eight, blurred over a metre and a half
+    wall, land = surface.terraces(h, 1.0)
+    p = drywall.crests(h, 1.0, wall, land)
+    lines = [q for q in drywall.chains(p, 1.0) if len(q) > 60]
+    assert len(lines) > 10
+    at = np.vstack([p["at"][q] for q in lines])
+    assert np.median(np.abs(((at[:, 0] + 6 * np.sin(at[:, 1] / 40)) % 8) - 4)) < .2  # in the middle of the step
+    high = np.concatenate([p["top"][q] - p["foot"][q] for q in lines])
+    assert 1.7 < np.median(high) < 2.7
+    assert all((p["d"][q][:, 0] > .5).all() for q in lines)  # and they all look downhill
+
+
+def test_steep_earth_is_no_cliff():
+    s = np.full((90, 90), 1.07)  # forty-seven degrees all the way
+    assert not cliffs._sheer(s, 1.0).any()
+    s[40:46] = 2.5
+    assert cliffs._sheer(s, 1.0)[43].all() and not cliffs._sheer(s, 1.0)[:25].any()
 
 
 def test_snow_lies_where_the_weather_record_says_so():

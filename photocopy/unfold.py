@@ -31,6 +31,7 @@ def _network():
     net.get(WEIGHTS, timeout=300)
     o = ort.SessionOptions()
     o.log_severity_level = 3
+    o.enable_cpu_mem_arena = False  # it would hold on to a gigabyte for the rest of the build
     return ort.InferenceSession(str(net.cache_path(WEIGHTS)), o, providers=["CPUExecutionProvider"])
 
 

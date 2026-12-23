@@ -13,7 +13,7 @@ from dataclasses import dataclass, replace
 import numpy as np
 
 # close-up layers, in viewer/public/detail's order
-DECK, BRICK, CLAPBOARD, STUCCO, ASHLAR, TILE, SLATE, SEAM, CONCRETE, FELT, RUBBLE = 15, 16, 17, 18, 19, 20, 21, 22, 23, 14, 24
+DECK, BRICK, CLAPBOARD, STUCCO, ASHLAR, TILE, SLATE, SEAM, CONCRETE, FELT, RUBBLE, DRYSTONE = 15, 16, 17, 18, 19, 20, 21, 22, 23, 14, 24, 25
 PUNCHED, CURTAIN, SHEDS, CHURCH, CLASSICAL = range(5)  # what kind of wall the shader draws
 # round windows and doors
 NONE, FRAME, LINTEL, HOOD = range(4)

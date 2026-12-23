@@ -357,10 +357,10 @@ export class Show {
       g.canvas.width = tall ? W : W * 2 + gap; g.canvas.height = tall ? h * 2 + gap : h;
       g.fillStyle = '#fbfaf6'; g.fillRect(0, 0, g.canvas.width, g.canvas.height);
       g.drawImage((await a.photo.load(d)).image as CanvasImageSource, 0, 0, W, h);
-      this.lampTo(0, 0); a.draw();
+      this.lampTo(0, 0); await a.steady();
       g.drawImage(c, (c.width - W) / 2, (c.height - h) / 2, W, h, tall ? 0 : W + gap, tall ? h + gap : 0, W, h);
       this.lampTo(keep, 0.35);
-    } else { a.draw(); g.canvas.width = c.width; g.canvas.height = c.height; g.drawImage(c, 0, 0); }
+    } else { await a.steady(); g.canvas.width = c.width; g.canvas.height = c.height; g.drawImage(c, 0, 0); }
     g.canvas.toBlob((b) => b && this.save(b, `${this.slug()}.jpg`), 'image/jpeg', 0.93);
   }
 
