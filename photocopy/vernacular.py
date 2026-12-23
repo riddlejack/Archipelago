@@ -63,9 +63,9 @@ HOUSES = (
     F("basque house", "#efece2 #ece8dc #efece2 #e6e0d0", skin=STUCCO, trim="#7a2a22 #3f5a3a #7a2a22", sash="#efece2", accent="#7a2a22 #7a2a22 #3f5a3a", fh=2.8, gh=2.9, bay=2.8, ww=1.0, wh=1.35, sill=.8, panes=(2, 2), surround=NONE, reveal=.14, shutters=.9, cornice=(0, 0), pitched=1, pitch=.45, eaves=.7, gable=.8, frame=.35, thick=.09, roof="#a8623f #9a5a3c", roof_skin=TILE),
     F("flemish house", "#8a4a38 #96604b #b98a6a #e6dcc4 #d9c9a8 #7a4437", skin=BRICK, trim="#efeadd", sash="#f4f1e8 #2b3a34", accent="#17301f #1d2a3a #4f1a1a", fh=3.0, gh=3.3, bay=1.9, ww=1.0, wh=1.75, sill=.7, panes=(2, 2), surround=LINTEL, reveal=.1, cornice=(.15, .25), pitched=.95, pitch=1.1, eaves=.08, gable=.7, chimney=.7, roof="#8a5240 #6b3f33 #4b4d52", roof_skin=TILE),
     # --- the Alps and the middle of Europe
-    F("salzkammergut", "#efeade #f1ede2 #ece7da #f1ede2 #e3cf9f #dcbf86 #c9a79c #d8d2c0", skin=STUCCO, trim="#e6e0d0 #6b4a30", sash="#efece2 #6b4a30", accent="#2f4034 #3f2c20 #4a5f4a #54392a #2f4034", fh=2.6, gh=2.7, bay=2.3, ww=.85, wh=1.15, sill=.8, panes=(2, 3), surround=FRAME, reveal=.18, shutters=.6, cornice=(0, 0),
+    F("salzkammergut", "#efeade #f1ede2 #ece7da #f1ede2 #e3cf9f #dcbf86 #c9a79c #d8d2c0", skin=STUCCO, trim="#e6e0d0 #5a493b", sash="#efece2 #6b4a30", accent="#2f4034 #3f2c20 #4a5f4a #54392a #2f4034", thick=.1, fh=2.6, gh=2.7, bay=2.3, ww=.85, wh=1.15, sill=.8, panes=(2, 3), surround=FRAME, reveal=.18, shutters=.6, cornice=(0, 0),
       pitched=1, pitch=.95, eaves=.95, knee=.4, gable=.9, balcony=TIMBER, balconies=.6, chimney=.8, band=3, boards=(0, .1, .25, .5), roof="#6a645c #5c5650 #746d64 #57504a #7d766c", roof_skin=SLATE),
-    F("salzkammergut barn", "#6f4a30 #7d5436 #5c3f2a #8a5f3e #6b5a4a #7a6a58", skin=DECK, trim="#5c3f2a #6f4a30", sash="#e6e0d0 #5c3f2a", accent="#54392a #2f4034", fh=2.5, gh=2.6, bay=2.5, ww=.8, wh=1.0, sill=.85, panes=(2, 2), surround=FRAME, reveal=.06, cornice=(0, 0), pitched=1, pitch=.95, eaves=.9, knee=.3, gable=.85, balcony=TIMBER, balconies=.5, chimney=.5, boards=(0, .2, .5), roof="#6a645c #5c5650 #746d64", roof_skin=SLATE),
+    F("salzkammergut barn", "#6f4a30 #7d5436 #5c3f2a #8a5f3e #6b5a4a #7a6a58", skin=DECK, trim="#57473a #665445", sash="#e6e0d0 #5c3f2a", accent="#54392a #2f4034", fh=2.5, gh=2.6, bay=2.5, ww=.8, wh=1.0, sill=.85, panes=(2, 2), surround=FRAME, reveal=.06, cornice=(0, 0), thick=.1, pitched=1, pitch=.95, eaves=.9, knee=.3, gable=.85, balcony=TIMBER, balconies=.5, chimney=.5, boards=(0, .2, .5), roof="#6a645c #5c5650 #746d64", roof_skin=SLATE),
     F("walser chalet", "#5a3f2a #4a3322 #6b4e35 #3f2c1f #6f5a46", skin=DECK, trim="#4a3322", sash="#efece2", accent="#7a2f28 #3f5a3a #e6e0d0", fh=2.4, gh=2.7, bay=1.7, ww=.8, wh=1.0, sill=.8, panes=(2, 2), surround=FRAME, reveal=.06, shutters=.7, cornice=(0, 0), pitched=1, pitch=.5, eaves=1.3, gable=.9, balcony=TIMBER, balconies=.9, chimney=.8, boards=(0, .1, .3), roof="#6f6a62 #5c5852 #7d776d", roof_skin=SLABS),
     F("engadine house", "#e9e2d0 #e3d6b8 #dcc9a0 #e6dcc4 #d3b98a", skin=STUCCO, trim="#d8cdb4 #a89a80", sash="#e6e0d0 #54392a", accent="#54392a #3f5a3a", fh=2.7, gh=3.1, bay=3.0, ww=.85, wh=.95, sill=.95, panes=(2, 2), surround=FRAME, reveal=.42, shutters=.3, cornice=(0, 0), pitched=1, pitch=.45, eaves=.5, gable=.85, chimney=.8, roof="#6f6a62 #5c5852", roof_skin=SLABS),
     F("town of the middle", "#e3cf9f #d9b98a #e6dcc4 #c9b7a0 #d9a98a #c9cdb4 #b9c4c0 #e2c3a8 #d3d6cb #cf9a7a", skin=STUCCO, trim="#efe9d9", sash="#efeadd", accent="#4a3a2c #2f4a3a #5b231d", fh=3.1, gh=3.5, bay=2.3, ww=1.05, wh=1.65, sill=.75, panes=(2, 2), surround=HOOD, reveal=.16, band=.5, cornice=(.4, .45), pitched=1, pitch=.85, eaves=.2, gable=.35, chimney=.8, roof="#8e5238 #7d4634 #94614b", roof_skin=TILE),
@@ -103,8 +103,8 @@ HOUSES = (
     F("newari house", "#94543f #8a4c3a #a0614a #7d4436", skin=BRICK, trim="#4a3322 #5b4030", sash="#4a3322", accent="#4a3322", fh=2.5, gh=2.6, bay=2.0, ww=.95, wh=1.15, sill=.75, panes=(3, 3), surround=HOOD, reveal=.12, cornice=(0, 0), pitched=.7, pitch=.6, eaves=.9, gable=0, sides=.1, boards=(0, .1), roof="#94604a #8a5240 #7a4a3c", roof_skin=TILE),
     F("hutong house", "#8d8a84 #807d77 #98948c #757169 #a59f94", skin=BRICK, trim="#7a2f28 #8d8a84", sash="#7a2f28 #3f5f4f", accent="#7a2320 #6b1f1c #4a3322", fh=3.0, gh=3.1, bay=3.0, ww=1.5, wh=1.5, sill=.85, panes=(4, 3), surround=NONE, reveal=.1, cornice=(0, 0), pitched=1, pitch=.62, eaves=.4, gable=0, sides=.05, thick=.09, roof="#6b6b6a #5f605f #77766f", roof_skin=TILE),
     F("huizhou house", "#e6e3da #dcd8cc #efece4 #cfcabc", skin=STUCCO, trim="#4a4a4a #5b5b59", sash="#4a3322", accent="#4a3322 #2b2622", fh=3.0, gh=3.2, bay=3.4, ww=.8, wh=.95, sill=1.2, panes=(3, 2), surround=HOOD, reveal=.14, cornice=(.1, .3), pitched=.95, pitch=.55, eaves=.25, gable=0, sides=.1, thick=.09, roof="#4a4c4e #55565a #404244", roof_skin=TILE),
-    F("machiya", "#5a4636 #4a3a2e #6b5644 #3f3229", skin=DECK, trim="#4a3a2e #3f3229", sash="#4a3a2e #6b5644", accent="#3f3229 #4a3a2e", fh=2.6, gh=2.8, bay=1.9, ww=1.6, wh=1.35, sill=.6, panes=(8, 1), surround=NONE, reveal=.08, cornice=(0, 0), pitched=1, pitch=.45, eaves=.8, gable=0, sides=.05, boards=(0, .3), roof="#4a4d52 #55585c #3f4246", roof_skin=TILE),
-    F("machiya plaster", "#d8ccb0 #cbb98f #e0d8c6 #b89f78 #d2c3a2", skin=STUCCO, trim="#4a3a2e #3f3229", sash="#4a3a2e #6b5644", accent="#3f3229 #4a3a2e", fh=2.6, gh=2.8, bay=1.9, ww=1.6, wh=1.35, sill=.6, panes=(8, 1), surround=NONE, reveal=.08, cornice=(0, 0), pitched=1, pitch=.45, eaves=.8, gable=0, sides=.05, roof="#4a4d52 #55585c #3f4246", roof_skin=TILE),
+    F("machiya", "#5a4636 #4a3a2e #6b5644 #3f3229", skin=DECK, trim="#4a3a2e #3f3229", sash="#4a3a2e #6b5644", accent="#3f3229 #4a3a2e", fh=2.6, gh=2.8, bay=1.9, ww=1.6, wh=1.35, sill=.6, panes=(8, 1), surround=NONE, reveal=.08, cornice=(0, 0), skirt=.95, pitched=1, pitch=.45, eaves=.8, gable=0, sides=.05, boards=(0, .3), roof="#4a4d52 #55585c #3f4246", roof_skin=TILE),
+    F("machiya plaster", "#d8ccb0 #cbb98f #e0d8c6 #b89f78 #d2c3a2", skin=STUCCO, trim="#4a3a2e #3f3229", sash="#4a3a2e #6b5644", accent="#3f3229 #4a3a2e", fh=2.6, gh=2.8, bay=1.9, ww=1.6, wh=1.35, sill=.6, panes=(8, 1), surround=NONE, reveal=.08, cornice=(0, 0), skirt=.95, pitched=1, pitch=.45, eaves=.8, gable=0, sides=.05, roof="#4a4d52 #55585c #3f4246", roof_skin=TILE),
     # --- Africa south of the Sahara
     F("block and tin", "#cdbfa5 #b9ab92 #d9cdb2 #a9a498 #c9a07a #b9c9b8 #d3b98a", skin=STUCCO, trim="#b9ab92 #cdbfa5", sash="#6a4a36 #3b4a55", accent="#3f6f8a #6a4a36 #4a6a4a", fh=2.7, gh=2.7, bay=3.2, ww=1.1, wh=1.05, sill=1.0, panes=(3, 1), surround=NONE, reveal=.1, cornice=(0, 0), pitched=1, pitch=.28, eaves=.35, stain=.6, roof="#a4a8ab #8f8a83 #8a6a55 #94604a #7a5a48", roof_skin=SEAM),
     F("banco house", "#a97f56 #b88d63 #9a7048 #c49a70", skin=STUCCO, trim="#a97f56", sash="#5b4030", accent="#5b4030 #4f7a88", fh=2.8, gh=2.9, bay=4.2, ww=.6, wh=.8, sill=1.3, panes=(1, 1), surround=NONE, reveal=.32, cornice=(0, .3), sides=.3, roof="#a97f56 #b88d63 #9a7048", roof_skin=STUCCO),
@@ -186,7 +186,7 @@ LOCALS = (
     L("Greenland and Svalbard", "GL SJ", (), "arctic cabin 1", "arctic cabin 2; panel slab 1", "arctic cabin 1", 0.8, most=3),
     L("Denmark's old towns", "DK", (), "half timbered 2; harled house 2; german house 2; forest cottage 1", "town of the middle 4; half timbered 1; flemish house 1", "thatched cottage 1; harled house 2; german house 2", 0.6, 7.5),
     L("the Swedish country", "SE FI AX", (), "falu cottage 6; nordic timber 2", "nordic town 5; panel slab 1; modern infill 1", "falu cottage 1", 0.7, most=3),
-    L("the Russian village", "RU BY", (50.0, 70.0, 27.0, 140.0), "log izba 5; german house 1", "", "log izba 1", 1, most=5),
+    L("the Russian village", "RU BY", (50.0, 70.0, 27.0, 140.0), "log izba 5; german house 1", "panel slab 5; stalinka 2; log izba .5", "log izba 1", 1, most=5),
     # --- Britain and Ireland, by the stone under them
     L("the Cotswolds", "GB", ((51.5, 52.12, -2.42, -1.45), (52.45, 52.75, -.75, -.42)), "cotswold 1", "cotswold 12; london stock 1", "cotswold 1", 0.3, 6.5),
     L("the Dales and the Peak", "GB", ((53.1, 54.7, -2.7, -1.45),), "dales stone 7; british semi 2", "dales stone 5; london stock 1; british semi 1", "dales stone 1", 0, 5.0),
@@ -237,7 +237,7 @@ LOCALS = (
     # --- south and east of Asia
     L("Male", "MV", (4.165, 4.182, 73.495, 73.545), "male block 5; coral house 1", "male block 9; tiled front 1", "coral house 1", 0, 9.0, 14),
     L("the atolls", "MV", (), "coral house 1", "coral house 2; male block 1", "coral house 1", 0, 0, 4),
-    L("the valley of Kathmandu", "NP", (27.6, 27.8, 85.2, 85.5), "newari house 3; painted concrete 2", "painted concrete 4; newari house 2; red brick frame 1", "newari house 1", 0, 6.0, 6),
+    L("the valley of Kathmandu", "NP", (27.6, 27.8, 85.2, 85.5), "newari house 5; painted concrete 2", "painted concrete 4; newari house 3; red brick frame 1", "newari house 1", 0, 6.0, 6),
     L("the towns of Vietnam", "VN", (), "tube house 5; tin roof house 1", "tube house 1", "tin roof house 2; javanese house 1", 0, 4.4, 7),
     L("the river and forest villages of south-east Asia", "KH LA MM TH MY BN", (), "stilt house 3; tropical concrete 3; shophouse 2", "", "stilt house 3; tropical concrete 1", 0, 0, 6),
     L("Java and Bali", "ID", (-9.0, -5.7, 105.0, 116.0), "javanese house 5; tropical concrete 1", "", "javanese house 1", 0, 0, 6),
@@ -294,7 +294,7 @@ class Counted:
     def __init__(self, lat: float, lon: float, fact=lambda name: None):
         """`fact` is the world's own (World.fact): it has the map round the spot and what agents corrected, and comes first."""
         ask = lambda table, kind: fact(f"{kind}.{table}") or almanac.likely(table, kind, lat, lon)
-        self.wall, self.roof, self.floors = ({k: ask(t, k) for k in ("house", "flats")} for t in ("wall", "roof", "floors"))
+        self.wall, self.roof, self.floors, self.shape = ({k: ask(t, k) for k in ("house", "flats")} for t in ("wall", "roof", "floors", "roof_shape"))
 
     def lean(self, mix: tuple, kind: str, most: float = .7) -> tuple:
         """A mix of families with the shares of its walls, and of thatch, moved toward the counted ones, as far as those are sure and no
@@ -318,6 +318,33 @@ class Counted:
         q = [(n, s[k] * (.25 if dense and n == 1 else 1)) for n, k in ((1, "1"), (2, "2"), (3, "3"), (4, "4"), (5, "5-6")) if n <= most]
         n = float(fa.pick(q, float(rng.random())))
         return 1.5 if n == 2 and home and rng.random() < home.half else n
+
+
+# what a counted roof is drawn as, and its colours where the family's own are of another stuff
+STUFF = {"tiles": (TILE, "#8a4f3a #9a6044 #7a4838 #a56a4c #83604e"), "slate": (SLATE, "#4b4e54 #55575b #43464b #5d5f66"), "metal": (SEAM, "#8f9496 #7d8184 #8a5a48 #6b7d86 #9a9c98 #7a4a3e"),
+         "fibre cement": (SEAM, "#8f8e88 #7f7d78 #9b9a93 #76746e"), "concrete": (TILE, "#7d756c #6f6a64 #8a7a6e #67625e"), "felt": (SLATE, "#6b6660 #55524e #7a726a #5f5a55"), "thatch": (THATCH, "#8a7a58 #7a6c50 #94855f")}
+SHINGLED = {"US", "CA"}  # where a roof written down as concrete or felt is asphalt shingles
+
+
+def roofed(f: Family, known: Counted, height: float, cc: str, rng) -> Family:
+    """A house of a country that has no region here, with a roof as they were counted round it. Tried on places left out of the
+    count, that is right for 58 houses of 100, and the country's own mix of families for 37."""
+    if f.wall != fa.PUNCHED or f.name in ("church", "civic", "shed") or height > 24:
+        return f
+    kind = "house" if height < 10 else "flats"
+    draw = lambda a, u: next((k for k, c in zip(a.shares, np.cumsum(list(a.shares.values()))) if u < c), max(a.shares, key=a.shares.get))
+    u = rng.random(4)
+    form, stuff = known.shape[kind], known.roof[kind]
+    if u[0] < min(.95, form.sure * 1.6):
+        k = draw(form, u[1])
+        f = replace(f, pitched=0.0) if k == "flat" else replace(f, pitched=1.0, kind={"pyramidal": "hipped", "round": "gabled"}.get(k, k), pitch=f.pitch if f.pitched > .5 else .5, eaves=max(f.eaves, .3), cornice=(0, 0))
+    if u[2] < min(.95, stuff.sure * 1.6):
+        k = draw(stuff, u[3])
+        if k in STUFF:
+            skin, colours = STUFF["felt" if cc in SHINGLED and k == "concrete" else k]
+            if skin != f.roof_skin or k in ("concrete", "felt", "fibre cement"):
+                f = replace(f, roof_skin=skin, roof=_bare(tuple(colours.split())), thatch=k == "thatch", thick=.32 if k == "thatch" else f.thick)
+    return f
 
 
 def _toward(mix: tuple, of, shares: dict, sure: float, most: float) -> tuple:
