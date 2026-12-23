@@ -5,6 +5,7 @@ import json
 import pytest
 
 from photocopy import life
+from photocopy.sources import gbif
 
 # lat, lon, climate, month, the sun's height, what lies about; what may well be there; what must never be
 PLACES = {
@@ -79,3 +80,33 @@ def test_a_world_says_it_made_them_up(world, bundle):
     assert doc["life"]["species"] and doc["life"] == json.loads(json.dumps(world.data["life"]))
     assert [r["how"] for r in world.receipt if r["part"] == "animals"] == ["invented"]
     assert life.choose(43.8, -110.6, "steppe", 8, 40, dict(open=1.0), seed=4) == life.choose(43.8, -110.6, "steppe", 8, 40, dict(open=1.0), seed=4)
+
+
+def test_what_people_wrote_down_outranks_the_table():
+    met = lambda **k: [gbif.Kind(n.replace("_", " "), "", "", c) for n, c in k.items()]
+    birds = met(Haliaeetus_leucocephalus=900, Pandion_haliaetus=300, Corvus_corax=700, Cygnus_buccinator=500, Turdus_migratorius=2000)
+    mammals = met(Bison_bison=400, Antilocapra_americana=90)
+    near = dict(open=1.0, river=.1)
+    names = {s["name"] for seed in range(30) for s in life.choose(43.8, -110.6, "steppe", 8, 40, near, seed=seed, records=dict(birds=birds, mammals=mammals))}
+    assert {"bison", "raven", "trumpeter swan"} <= names and names & {"bald eagle", "osprey"}
+    assert not names & {"elk", "mule deer", "turkey vulture", "red-tailed hawk", "great blue heron"}, "plenty was written down here, and never these"
+    few = {s["name"] for seed in range(30) for s in life.choose(43.8, -110.6, "steppe", 8, 40, near, seed=seed, records=dict(birds=birds[:0], mammals=mammals[1:][:0]))}
+    assert "elk" in few, "with nothing written down the table decides"
+
+
+def test_every_wild_kind_has_its_latin_name():
+    tame = {"sheep", "cow", "brown cow", "range cattle", "zebu cattle", "water buffalo", "horse", "steppe horse", "yak", "camel"}
+    assert {s["name"] for s in life.SPECIES} == set(life.LATIN) | tame
+
+
+def test_records_are_read(monkeypatch):
+    asked = []
+
+    def answer(url, params=None, **kw):
+        asked.append((url, params))
+        if url.endswith("search"):
+            return dict(count=12, facets=[dict(field="SPECIES_KEY", counts=[dict(name="7", count=9), dict(name="8", count=3)])])
+        return dict(canonicalName="Bison bison", vernacularName="American Bison", family="Bovidae") if url.endswith("/7") else None
+    monkeypatch.setattr(gbif.net, "get_json", answer)
+    assert gbif.seen(43.8, -110.56, "mammals", 12) == [gbif.Kind("Bison bison", "American Bison", "Bovidae", 9)]
+    assert asked[0][1]["month"] == [11, 12, 1] and asked[0][1]["geoDistance"] == "43.80,-110.56,25km"

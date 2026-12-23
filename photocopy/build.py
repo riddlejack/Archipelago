@@ -14,10 +14,10 @@ import numpy as np
 import shapely
 from scipy import ndimage
 
-from . import __version__, cliffs, coast, geo, life, net, plants, relief, stairs, surface, trees, views, water
+from . import __version__, cliffs, coast, fronts, geo, life, net, plants, relief, stairs, surface, trees, views, water
 from . import buildings as B
 from .raster import Grid, fill
-from .sources import aurora, canopy, dem, imagery, lidar, overture, weather
+from .sources import aurora, canopy, dem, gbif, imagery, lidar, overture, weather
 
 BUNDLE = 1
 
@@ -287,6 +287,14 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
             w.note("aurora", "inferred", "Kp index, GFZ Potsdam", f"Kp {w.data['kp']:.1f} says where it can be seen on a dark night; its folds are made up")
         except net.Unavailable as e:
             w.note("aurora", "invented", "", "on a dark night, what a quiet one brings at this latitude: " + str(e))
+    try:
+        got = net.many(lambda q: gbif.seen(lat, lon, *q), [("birds", when.month), ("mammals", when.month), ("plants",)], 3)
+        w.data["records"] = dict(zip(("birds", "mammals", "plants"), got))
+        w.credits["gbif"] = gbif.CREDIT
+        log("recorded here: " + ", ".join(f"{len(g)} kinds of {q}" for q, g in w.data["records"].items()))
+    except net.Unavailable as e:
+        w.data["records"] = {}
+        log(f"no species records ({e})")
     return w
 
 
@@ -594,6 +602,24 @@ def carve(w: World, low: np.ndarray, at: tuple[float, float]) -> None:
     w.note("the brink", "inferred", "your photo", f"the ground was taken down by up to {low.max():.0f} m near the camera, where the photo sees over it")
 
 
+def restand(w: World) -> None:
+    """The buildings again, now that a photo has shown some of them (w.data["fronts"], fronts.py)."""
+    told = fronts.merge(w)
+    lots = w.data.setdefault("lots", {})  # the ground under what is not to stand there
+    lots.update({k: p for (p, _, _), k in zip(w.data["footprints"], w.data["footprint_keys"]) if told.get(k, {}).get("gone")})
+    w.data["lots"] = {k: p for k, p in lots.items() if told.get(k, {}).get("gone")}
+    about = {"roof shapes and heights", "building heights", "building outlines", "churches, palaces, towers and other landmarks", "facades", "shop names", "fronts", "buildings taken away"}
+    w.receipt = [r for r in w.receipt if r["part"] not in about]
+    B.raise_all(w, lambda _: None)
+    painted, counted = sum("wall" in t for t in told.values()), sum("bay" in t for t in told.values())
+    lower, gone = sum("height" in t for t in told.values()), len(w.data["lots"])
+    if painted:
+        w.note("fronts", "inferred", "your photo", f"{painted} in the photo have the colour it shows, and {counted} its windows, as many and as tall as it was possible to count")
+    if gone or lower:
+        w.note("buildings taken away", "inferred", "your photo", f"{gone} are left out and {lower} made lower, where the photo has open sky")
+    _tops(w)
+
+
 def _tops(w: World):
     """Ground plus everything standing on it, for the solver and for sky visibility."""
     w.top = [a.copy() for a in w.ground]
@@ -619,6 +645,9 @@ def _tops(w: World):
             m = g.contains(T[:, 0], T[:, 2], g.cell) & (T[:, 4] > g.cell * 0.4)
             rr, cc = g.rc(T[m, 0], T[m, 2])
             np.maximum.at(w.top[r], (np.rint(rr).astype(int), np.rint(cc).astype(int)), (T[m, 1] + T[m, 3] * 0.9))
+        if w.data.get("lots"):
+            bare = surface.rasterize([(p.buffer(g.cell), 1) for p in w.data["lots"].values()], g) > 0
+            w.top[r] = np.where(bare, w.ground[r], w.top[r]).astype(np.float32)
 
 
 def _stubs(w: World):

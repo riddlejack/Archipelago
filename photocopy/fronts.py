@@ -18,7 +18,6 @@ import shapely
 from . import facades as fa
 from .camera import Camera
 
-DEBUG = False
 REACH = 260.0  # metres; past this a front is a smudge
 FINE = 12  # samples a metre
 LUMA = np.array([.3, .6, .1])
@@ -33,6 +32,7 @@ class Wall:
     n: np.ndarray  # outward
     foot: float
     h: float
+    top: float = 0.0  # the highest thing on the building, where that is a storey or two above this wall: a tower set back from it
 
     @property
     def long(self) -> float:
@@ -47,18 +47,20 @@ class Wall:
 def walls(w, cam: Camera, reach: float = REACH) -> list[Wall]:
     """Every wall that turns its face to the camera."""
     eye, out = np.array([cam.x, cam.z]), []
+    highest = {s[0]: s[7] for s in w.data["buildings"]["spans"]} if w.data.get("buildings") else {}
     for (poly, h, near), key in zip(w.data["footprints"], w.data["footprint_keys"]):
         if poly.is_empty or shapely.distance(poly, shapely.Point(eye)) > reach or poly.contains(shapely.Point(eye)):
             continue
         r = np.asarray(shapely.geometry.polygon.orient(poly.simplify(0.6)).exterior.coords)[:-1]  # anticlockwise in (x, z)
         foot = float(np.median(w.height(r[:, 0], r[:, 1])))
+        top = float(highest.get(key, -1e9)) - foot
         for p, q in zip(r, np.roll(r, -1, 0)):
             L = float(np.hypot(*(q - p)))
             if L < 0.3:
                 continue
             n = np.array([q[1] - p[1], p[0] - q[0]]) / L
             if np.dot(eye - p, n) > 0.2:
-                out.append(Wall(key, q, p, n, foot, float(h)))
+                out.append(Wall(key, q, p, n, foot, float(h), top if top > h + 7 else float(h)))
     return out
 
 
@@ -195,7 +197,6 @@ def read(w, cam: Camera, image: np.ndarray, u: dict | None = None, people: np.nd
     W = walls(w, cam)
     if not W:
         return {}
-    ids, small = shown(W, cam)
     h, wide = image.shape[:2]
 
     def mask(m):
@@ -203,12 +204,13 @@ def read(w, cam: Camera, image: np.ndarray, u: dict | None = None, people: np.nd
     above, who = mask(u and u.get("above")), mask(people)
     out: dict = {}
     for _ in range(6):  # behind one that has gone there may stand another
-        more = {k: t for k, t in _standing(w, W, ids, small, u, old).items() if k not in out}
+        T = [replace(a, h=a.top) for a in W] if old else W
+        more = {k: t for k, t in _standing(w, T, *shown(T, cam), u, old).items() if k not in out}
         out |= more
-        W = [replace(a, h=out[a.key]["height"]) if "height" in more.get(a.key, {}) else a for a in W if not more.get(a.key, {}).get("gone")]
+        W = [replace(a, h=low, top=low) if (low := more.get(a.key, {}).get("height")) else a for a in W if not more.get(a.key, {}).get("gone")]
         if not more or not W:
             break
-        ids, small = shown(W, cam)
+    ids, small = shown(W, cam)
     seen, dark, s = [], [], small.width / wide
     light = None if sun is None or sun[0] < 3 else np.array([math.sin(math.radians(sun[1])), -math.cos(math.radians(sun[1]))]) * math.cos(math.radians(sun[0]))
     for i, n in enumerate(np.bincount(ids[ids >= 0], minlength=len(W))):
@@ -251,8 +253,6 @@ def read(w, cam: Camera, image: np.ndarray, u: dict | None = None, people: np.nd
         if not _paint(wall, between):
             continue
         dark.append(np.percentile(_linear(f[body]), 1, axis=0))
-        if DEBUG:
-            print(a.key[:8], round(a.long, 1), {k: v for k, v in (g or {}).items() if k != "mask"}, "open")
         facing = 0.0 if light is None else max(0.0, float(np.dot(light, a.n)))
         seen.append(dict(key=a.key, area=float(body.sum()) / FINE**2, wall=wall, trim=_cap(f[:, c], mine[:, c], sky[:, c], wall, r.start + int(np.flatnonzero(g["mask"].any(1))[0]) if sure else None, over), facing=facing, grid={k: v for k, v in g.items() if k != "mask"} if sure else None))
     if not seen:

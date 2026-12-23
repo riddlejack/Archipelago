@@ -15,13 +15,15 @@ BRICK, CREAM, STONE = (150, 82, 62), (222, 208, 170), (120, 116, 110)
 
 
 def street():
-    """Three houses side by side to the north, and a tall slab behind them."""
+    """Three houses side by side to the north, and behind them a low block that carries a tall slab."""
     boxes = [(-15, -5, 14.0), (-5, 5, 14.0), (5, 15, 14.0)]
-    feet = [(shapely.box(a, -40, b, -28), h, True) for a, b, h in boxes] + [(shapely.box(-12, -90, 12, -70), 60.0, True)]
+    feet = [(shapely.box(a, -40, b, -28), h, True) for a, b, h in boxes] + [(shapely.box(-12, -90, 12, -70), 12.0, True)]
     keys = ["left", "middle", "right", "slab"]
     facts = np.zeros((4, 38), np.float32)
     facts[:, 36] = (1, 1, 0, 1)
-    return SimpleNamespace(data=dict(footprints=feet, footprint_keys=keys, buildings=dict(spans=[[k] for k in keys], facts=facts)),
+    tops = (14, 14, 14, 60)
+    spans = [[k, 0, 0, f.bounds[0], 0, f.bounds[1], f.bounds[2], top, f.bounds[3]] for k, (f, _, _), top in zip(keys, feet, tops)]
+    return SimpleNamespace(data=dict(footprints=feet, footprint_keys=keys, buildings=dict(spans=spans, facts=facts)),
                            height=lambda x, z: np.zeros(len(np.atleast_1d(x))), place=dict(cc="US", rc="US-NY"), frame=SimpleNamespace(lat=40.72, lon=-73.99), origin_elevation=10.0)
 
 
