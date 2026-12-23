@@ -226,7 +226,7 @@
 "vaccinium-myrtillus":{"name":"bilberry","latin":"Vaccinium myrtillus","body":"dwarf","look":{"len":[0.058,0.09],"gap":0.042,"aspect":0.5},
 "size":29178,"cover":[0.544,0.592],"for":["Vaccinium *","Gaylussacia *","Alchemilla *"]},
 "vachellia-karroo":{"name":"sweet thorn","latin":"Vachellia karroo","body":"gorse","look":{"len":[0.187,0.288],"gap":0.134,"aspect":0.5,"gaps":0.26,"up":0.35,"out":0.75,"low":[-0.1,0.25],"crook":0.5},
-"size":111630,"cover":[0.29,0.254,0.222],"bloom":{"share":0.3,"len":0.03,"dome":true},
+"size":111598,"cover":[0.31,0.222,0.222],"bloom":{"share":0.3,"len":0.03,"dome":true},
 "for":["Vachellia *","Senegalia *","Dichrostachys *","Mimosa *","Neltuma *"]},
 "veratrum-album":{"name":"false hellebore","latin":"Veratrum album","body":"great","look":{"stems":3,"spread":0.12,"bare":0.04,"top":0.8,"leaves":9,"len":0.34,"half":0.24,"stalk":0.01,"up":0.72,"droop":0.35,"stem":0.014,"lean":0.1},
 "size":29196,"cover":[0.658,0.658,0.27],"bloom":{"share":0.6,"len":0.4,"spike":true},

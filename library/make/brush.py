@@ -165,7 +165,7 @@ bush("neelakurinji", "Strobilanthes kunthiana", "shrub", .21, .070, "~ovate", 1.
 
 # ---------------------------------------------------------------------------------------- thorn scrub, proteas, dwarf pines, rosemary
 bush("sweet thorn", "Vachellia karroo", "gorse", .24, .085, "~oval", 1.0, ("Vachellia *", "Senegalia *", "Dichrostachys *", "Mimosa *", "Neltuma *"), F(.030, 34, 5, "~lance", .55, .30, dome=1.0), dict(gaps=.26, up=.35, out=.75, low=[-.10, .25], crook=.5),
-     sprig=dict(many=9, leaf=.33, open=1.1, thorns=.40, armed=.8, twig=.020, zig=.12, thorn=.012), compound=dict(pairs=4, size=.46, twice=8, pinna=.22), twigs=T(7, .42, .45, sub=0, crook=.3, bare=.1), hang=0, open=1.0, thick=.008, twig=linear("#7a5a48"))
+     sprig=dict(many=9, leaf=.33, open=1.1, thorns=.36, armed=.35, twig=.020, zig=.12, thorn=.012), compound=dict(pairs=4, size=.46, twice=8, pinna=.22), twigs=T(7, .42, .45, sub=0, crook=.3, bare=.1), hang=0, open=1.0, thick=.008, twig=linear("#5e4a3a"))
 bush("wild jujube", "Ziziphus nummularia", "gorse", .20, .026, "~round", .95, ("Ziziphus *", "Balanites *", "Rhigozum *", "Discaria *", "Capparis *"), None, dict(gaps=.24, crook=.5), twigs=T(12, .44, .46, sub=1, angle=1.0, crook=.25), hang=.05, open=.95, gloss=.30, twig=linear("#9a8a76"))
 bush("peashrub", "Caragana microphylla", "gorse", .22, .055, "~oval", 1.0, ("Caragana *", "Sophora *"), F(.026, 2, 4, "~obovate", 1.1, .30), dict(up=.75, out=.5), compound=dict(pairs=6, size=.22), twigs=T(10, .38, .40, sub=0), hang=.05, open=.75, twig=linear("#8a7a4e"))
 bush("saltcedar", "Tamarix ramosissima", "broom", .36, .075, "~needle", 1.0, ("Tamarix *", "Haloxylon *", "Ammodendron *"), F(.055, 110, 5, "~round", 1.0, .40, spike=True), dict(len=[.26, .40], aspect=.46, up=.6, out=.55, stray=.35), scale=dict(wide=.016, side=(11, 5), angle=.42), twigs=T(12, .44, .42, sub=2, bare=.1, droop=.25), hang=.1, open=.55, gloss=.12, twig=linear("#7a4438"), thick=.005)
@@ -257,7 +257,8 @@ def picture(shot: dict, base: float, light: float, gloss: float, deep: float = 1
     solid = a > .5
     rgb = rgb * (rgb.mean(-1, keepdims=True) / rgb[solid].mean()) ** (deep - 1)
     # the drawing sheet is kept as it is read, in even steps of light
-    rgb = np.clip(rgb * light / max(rgb[solid].mean(), 1e-4), 0, 1)
+    for _ in range(4):  # (white thorns are cut off at white, and the leaves make up for it)
+        rgb = np.clip(rgb * light / max(rgb[solid].mean(), 1e-4), 0, 1)
     i = ndimage.distance_transform_edt(~solid, return_distances=False, return_indices=True)
     lean = np.dstack([shot["facing"][..., :2] / 255.0, gloss * (shot["what"][..., 0] > 128), np.ones(a.shape)])[tuple(i)]
     return (np.vstack([np.dstack([rgb[tuple(i)], a]), lean]) * 255 + .5).astype(np.uint8)

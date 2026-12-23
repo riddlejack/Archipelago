@@ -72,6 +72,7 @@ What photos taught, and what is easy to get wrong:
   A pine's tuft (`lie="tuft"`) is a star from its end, so close by it wears a third picture, square to its shoot.
 * Scales too: on a sequoia they are awls that stand off the shoot (`rough` in `scale`), on a cypress they lie flat. An acacia's leaves sit in bunches
   between its thorns (`sprig`: `thorns`, and on what share of the knots, `armed`).
+* An oak's last leaves ring the bud and spread to the light (`rosette`, how far they lean out). Thrown forward they look like a fanned deck of cards.
 * A twig is thin and dull. Red or orange wood as bright as in a close photo turns a whole gum or magnolia brown from thirty metres.
 * A stone pine is known by the bare limbs that fan out of its fork: `spokes` (how many, how steep, how far out they stay bare).
 * A leaf is not paper. Its ribs leave the midrib at a slant and bend toward the tip (`rise`), the blade stands up a little between them (`pleat`: .007 is a
