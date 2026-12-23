@@ -519,9 +519,10 @@ class Ship:
         P = lambda f, h, s: (x + ca * f - sa * s, y + h, z + sa * f + ca * s)
         D = lambda f, h, s: np.array([ca * f - sa * s, h, sa * f + ca * s])
         if barbette:
-            self.lathe((x, z), [(wide * .47, y - barbette), (wide * .47, y + .06)], 28 if self.near else 10)
+            hue = self.paint.at(x, y + high * .5, z or 1)
+            self.lathe((x, z), [(wide * .47, y - barbette), (wide * .47, y + .06)], 28 if self.near else 10, hue)
             if self.near:
-                self.lathe((x, z), [(wide * .47 + .05, y - barbette), (wide * .47 + .05, y - barbette + .14)], 28)
+                self.lathe((x, z), [(wide * .47 + .05, y - barbette), (wide * .47 + .05, y - barbette + .14)], 28, hue)
         a, b, w, h = long * .42, long * .58, wide / 2, high
         # foot and roof lines, from the front plate round to the back
         foot = [(a, w * .78), (a * .55, w * .99), (-b * .45, w), (-b, w * .60)]
@@ -1000,6 +1001,13 @@ class Hull:
             t = min(max(t + (x - float(self.point(t, y)[0])) / self.L, 0), 1)
         return float(self.point(t, y)[2])
 
+    def where(self, x: float, y: float, side: int):
+        """A place on one of her sides, and the way the plate looks there."""
+        z = self.half(x, y)
+        n = _unit(np.cross(np.array([2.0, 0, self.half(x + 1, y) - self.half(x - 1, y)]), np.array([0, 1.0, self.half(x, y + .5) - self.half(x, y - .5)])))
+        n = n if n[2] > 0 else -n
+        return np.array([x, y, z * side]), n * (1, 1, side)
+
     def edge(self, x: float) -> float:
         return self.half(x, self.deck_at(x))
 
@@ -1137,11 +1145,7 @@ def _flat(c, height) -> bool:
 
 def _side(S: Ship, h: Hull) -> None:
     """What is on a ship's side: ports, scuppers and what has run from them, draught marks, anchors and the pipes they hang from, the edge of the deck."""
-    def where(x, y, s):
-        z = h.half(x, y)
-        n = _unit(np.cross(np.array([2.0, 0, h.half(x + 1, y) - h.half(x - 1, y)]), np.array([0, 1.0, h.half(x, y + .5) - h.half(x, y - .5)])))
-        n = n if n[2] > 0 else -n
-        return np.array([x, y, z * s]), n * (1, 1, s)
+    where = h.where
     L = h.L
     for s in (-1, 1):
         for a, b, down, step in ((.045, .27, 1.55, 2.6), (.66, .93, 1.75, 2.6), (.70, .915, 4.1, 2.9), (.06, .25, 3.35, 3.4), (.335, .66, 1.75, 4.9)):  # rows of them where men lived, fewer along the engine rooms
@@ -1180,7 +1184,7 @@ def _side(S: Ship, h: Hull) -> None:
             p, q = np.array([xa, ya, h.edge(xa) * s]), np.array([xb, yb, h.edge(xb) * s])
             S.bar(p, q, .12, .10, K.BAR)
             i = np.array([0, 0, -.12 * s])
-            S.rail([p + i, q + i], 1.08, fine=True)
+            S.rail([p + i, q + i], 1.08, S.paint.at((xa + xb) / 2, min(ya, yb) - .4, s), fine=True)
         for x in (.035 * L, .955 * L):  # draught marks: figures as tall as the space between them
             for k in range(5):
                 y = h.boot + .25 + k * .55
@@ -1425,11 +1429,8 @@ def belfast(S: Ship, h: Hull) -> None:
     # her name on either quarter, and the cables she lies to
     for s in (-1, 1):
         for k, c in enumerate("BELFAST"):
-            u = X(11.0) - s * .52 * (k - 3)
-            q = lambda e: np.array([e, 4.55, s * h.half(e, 4.55)])
-            n = _unit(np.cross(q(u + .2) - q(u - .2), (0, 1.0, 0)) * s)
-            n = n if n[2] * s > 0 else -n
-            _figure(S, q(u) + n * .035, n, c, .56, "#a5303a")
+            q, n = h.where(X(11.0) + s * .56 * (k - 3), 4.5, s)
+            _figure(S, q + n * .04, n, c, .60, "#a5303a")
         S.chain((X(184.2), y(X(184)) - .5, s * 1.5), (X(193 if s > 0 else 190), -.4, s * 13), .34, .5)
         S.chain((X(178.0), y(X(178)) - .6, s * (h.edge(X(178)) + .1)), (X(186), -.4, s * 17), .30, .5)
         S.chain((X(3.0), y(3) + .2, s * (h.edge(3.0) + .05)), (X(-9), -.4, s * 9), .34, .4)
@@ -1639,7 +1640,6 @@ def submarine(S: Ship, L: float, B: float, stars: bool) -> None:
 
 def mapped(S: Ship, h: Hull, parts, plan) -> None:
     """What the map has drawn on her part by part, with a ship's walls, rails and masts."""
-    stars = False
     deck = h.deck_at(h.L / 2)
     rows = []
     for lo, hi, dark, thin, gun, g in parts:
@@ -1673,7 +1673,7 @@ STARBOARD = [
     (MID, [(104, 5.0), (111, 3.6), (118, 2.4), (100, 2.2)]),
     (WARM, [(126, 12), (134, 6.6), (138.5, 4.7), (134, 3.2), (106, 2.4), (101, -2), (160, -2), (163, 3), (164, 7), (167, 12)]),
     (LIGHT, [(110, 1.15), (147, 1.15), (146, 1.65), (112, 1.8)]), (LIGHT, [(122, 2.15), (151, 2.2), (150, 2.7), (124, 2.65)]),
-    (STEEL, [(155, -2), (158.5, 2), (161, 5), (161, 6.6), (165, 13), (192, 13), (192, -2)]), (LIGHT, [(151, 9.3), (164.5, 9.3), (164.5, 14), (151, 14)]),
+    (STEEL, [(155, -2), (158.5, 2), (161, 5), (161, 6.6), (165, 13), (192, 13), (192, -2)]), (LIGHT, [(152.8, 9.4), (164.5, 9.4), (164.5, 14), (142, 14), (142, 11.1), (152.8, 11.1)]),
     (SEA, [(112.5, 8.2), (112.5, 34), (142, 34), (142, 12), (136, 8.2)]), (LIGHT, [(112.5, 8.2), (120, 8.2), (125, 13.6), (119.4, 19.4), (112.5, 19.4)]),
     (DEEP, [(100, 8.0), (112.5, 8.0), (108, 12.4), (101.6, 12.4)]), (DEEP, [(90, 12.2), (103, 12.2), (103, 27), (90, 27)]), (MID, [(76, 7.8), (90, 7.8), (87, 12.4), (74, 12.4)]),
     (DEEP, [(36, 5.0), (61, 5.0), (61, 10.4), (50, 10.4), (46.8, 8), (36, 8)]), (SEA, [(47, 10.4), (63, 10.4), (63, 20), (47, 20)]),
@@ -1684,7 +1684,7 @@ PORT = [
     (WARM, [(100, 3.0), (118, 5.2), (128, 6.2), (136, 4.8), (146, 2.9), (150, 3.5), (143, 6.6), (134, 9.6), (118, 9.6), (104, 8.4)]), (LIGHT, [(100, 9.4), (124, 9.4), (130, 6.4), (112, 5.2)]),
     ("#a4b1a9", [(141, -2), (143, 5.0), (150, 7.4), (166, 7.2), (171, 6), (174, 3), (172, -2)]),
     (WARM, [(112, 1.15), (163, 1.15), (160, 1.65), (112, 1.7)]), (MID, [(120, 2.2), (157, 2.25), (154, 2.85), (120, 2.8)]),
-    (STEEL, [(171, -2), (173.5, 3), (171, 6), (166, 7.2), (150, 7.5), (139, 8.6), (137, 13), (192, 13), (192, -2)]), (LIGHT, [(151, 9.3), (164.5, 9.3), (164.5, 14), (151, 14)]),
+    (STEEL, [(171, -2), (173.5, 3), (171, 6), (166, 7.2), (150, 7.5), (139, 8.6), (137, 13), (192, 13), (192, -2)]), (LIGHT, [(152.8, 9.4), (164.5, 9.4), (164.5, 14), (142, 14), (142, 11.1), (152.8, 11.1)]),
     (DEEP, [(112, 8.0), (152.6, 8.0), (152.6, 11), (146, 13.8), (112, 13.8)]), (SEA, [(112, 13.8), (112, 34), (143.6, 34), (143.6, 13.8)]), (LIGHT, [(112, 13.8), (123, 13.8), (119, 19.4), (112, 19.4)]),
     (DEEP, [(143.4, 11), (149, 11), (147, 15.6), (143.4, 15.6)]), (DEEP, [(76, 7.6), (93, 7.6), (90, 10.4), (79, 10.4)]), ("#5b8296", [(63, 12.2), (77, 12.2), (77, 26), (63, 26)]),
     (SEA, [(47, 10.4), (63, 10.4), (63, 20), (47, 20)]), (DEEP, [(36, 5.0), (46.8, 5.0), (46.8, 8), (36, 8)]),
