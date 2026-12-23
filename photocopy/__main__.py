@@ -267,6 +267,7 @@ def _solve(w, path: Path, a):
         build.carve(w, low, (up["camera"].x, up["camera"].z))
         doc = bundle.write(w, out, doc["title"], doc["id"], doc["photos"], precise=doc["anchor"]["precise"])
         save(w, out)
+    grey = np.percentile(np.ptp(straight[::4, ::4].astype(np.float32), -1), 90) < 14  # black and white: it says nothing of colours, and stands nowhere in a world that has them
     chart = named = None
     if up and geo.sun(w.frame.lat, w.frame.lon, then)[0] > -2:  # later the lamps have coloured it
         from . import dress
@@ -281,6 +282,7 @@ def _solve(w, path: Path, a):
             doc = bundle.write(w, out, doc["title"], doc["id"], doc["photos"], precise=doc["anchor"]["precise"])
             save(w, out)
         chart = dress.learn(w, up, pixels, who, named, geo.sun(w.frame.lat, w.frame.lon, then))
+    chart = None if grey else chart
     if sky is not None and (red := skies.blush(sky, chart)) is not None:
         d["sky"]["blush"] = red
         print(f"  its clouds " + ("do not burn" if red < 0.15 else f"burn {100 * red:.0f}% as red as the last light can make them"))
@@ -315,7 +317,7 @@ def _solve(w, path: Path, a):
         Image.fromarray(lots[0]).save(out / f"photo-{ident}-apart.png")
         d["people"]["apart"] = dict(file=f"photo-{ident}-apart.png", distances=lots[1])
         print("  they stand " + ", ".join(f"{v:g}" for v in lots[1]) + " m off")
-    if up and up["near"] is not None:
+    if up and up["near"] is not None and not grey:
         d["unfold"] = unfold.write(out / f"unfold-{ident}.gzb", up, w)
     if sky is not None and night:
         doc["receipt"] = [r for r in doc["receipt"] if r["part"] != "aurora"] + [dict(part="aurora", how="inferred", source="your photo",

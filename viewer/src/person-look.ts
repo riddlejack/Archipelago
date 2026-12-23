@@ -3,7 +3,7 @@
 // jacket, a face or a pair of jeans is painted in the modelled pose began as slop-newyork's.
 import * as THREE from 'three/webgpu';
 import {
-  Fn, If, abs, attribute, cameraPosition, clamp, cos, cross, dot, exp, float, floor, fract, fwidth, int, ivec2, length, max, mix, normalize, oneMinus, positionWorld, property, select, sin, smoothstep, step, texture,
+  Fn, If, abs, attribute, cameraPosition, clamp, cos, cross, dot, exp, float, floor, fract, fwidth, int, ivec2, length, max, mix, normalWorld, normalize, oneMinus, positionWorld, property, select, sin, smoothstep, step, texture,
   textureLoad, transformNormalToView, varyingProperty, vec2, vec3, vec4,
 } from './nodes';
 import { TEX_W, Part, Set } from './person-body';
@@ -14,7 +14,7 @@ import { ARM_SPREAD } from './person-form';
 import { HIP_X } from './person-gait';
 import { BONE } from './person-rig';
 import { Cut, Low, ShoePaint, paintBag, paintBottom, paintDrape, paintHat, paintShoe, paintTop, type Paint } from './person-weave';
-import { lampLight } from './lamplight';
+import { lampShape } from './lamplight';
 import { mulberry, noiseTexture } from './noise';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -291,7 +291,7 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
   mat.roughnessNode = rough;
   if (near) mat.setupLightingModel = () => new BodyLight(worn, kinds, vA) as never;
   mat.aoNode = ao;
-  mat.emissiveNode = worn.mul(lampLight(positionWorld, q.y)).mul(ao);
+  mat.emissiveNode = worn.mul(lampShape(positionWorld, normalWorld, q.y)).mul(ao);
   return mat;
 }
 
@@ -310,8 +310,12 @@ export function contactMaterial(T: Tables): THREE.MeshBasicNodeMaterial {
       high.push(heel.y.min(toe.y).max(0));
     }
     vH.assign(vec2(high[0], high[1]));
-    const p = vec3(g.x.mul(cs).add(g.y.mul(sn)), 0.012, g.y.mul(cs).sub(g.x.mul(sn))).mul(B.w).add(A.xyz);
-    return p;
+    const p = vec3(g.x.mul(cs).add(g.y.mul(sn)), 0.012, g.y.mul(cs).sub(g.x.mul(sn))).mul(B.w).toVar();
+    p.y.addAssign(p.xz.dot(attribute('lean', 'vec2')));
+    p.addAssign(A.xyz);
+    // a little toward the eye, more from far off, so that no pebble stands through it (the bias of a material turns round where depth is reversed)
+    const see = cameraPosition.sub(p).toVar(), far = length(see).toVar();
+    return p.add(see.div(far).mul(far.mul(0.006).add(0.012).min(0.25)));
   })();
   m.colorNode = Fn(() => {
     // how far from the edge of the sole, which is a stroke 10 cm wide from heel to toe; a lifted foot shades less, and wider
@@ -325,8 +329,5 @@ export function contactMaterial(T: Tables): THREE.MeshBasicNodeMaterial {
     const r = length(vG), body = oneMinus(smoothstep(0.12, 0.66, r)).mul(0.26);
     return vec4(vec3(0), oneMinus(oneMinus(feet).mul(oneMinus(body))).mul(smoothstep(0.66, 0.5, r)));
   })();
-  m.polygonOffset = true;
-  m.polygonOffsetFactor = -2;
-  m.polygonOffsetUnits = -2;
   return m;
 }

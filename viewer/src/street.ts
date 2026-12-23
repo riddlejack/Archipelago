@@ -22,6 +22,7 @@ import type { Trees } from './trees';
 import { BED } from './plant-ground';
 import type { Water } from './water';
 import { Doings } from './doings';
+import { castLamps } from './lamplight';
 import { Site, kept } from './doings-site';
 import { stoops } from './stoops';
 
@@ -119,6 +120,7 @@ export class Street {
     const kit = s.walkers.list.length || s.walkers.standing.length || doc.folk?.spots.length ? await heads : null;
     if (kit) {
       s.people = new People(sky, kit, doc.folk ? { air: doc.folk.air, kin: doc.folk.kin, cc } : undefined, doc.folk?.spots);
+      s.people.ground = (x, z) => s.ground(x, z, false);
       s.young = doc.folk?.kin[0]?.ages[0] ?? 0.1;
       s.group.add(s.people.group);
     }
@@ -143,6 +145,8 @@ export class Street {
       const l = (s.doings = new Doings(doc.folk, s.people, s.site, cc, Math.PI - (doc.sun.az * Math.PI) / 180, hour));
       s.among();
       s.group.add(l.group);
+      s.ring = doc.rings[0];
+      s.lamps();
       if (l.size) s.notes.push({ part: 'people', how: 'invented', source: 'Photocopy', detail: `${l.size} at the busiest, at ${[...new Set(doc.folk.spots.map((q) => q.do))].join(', ')}: made up, where the map and the hour suggest them` });
     }
     if (n.lamps + n.mapped) s.notes.push({ part: 'street furniture', how: 'mapped', source: 'OpenStreetMap contributors, via Overture Maps', detail: `where ${n.lamps + n.mapped} lamps, benches, stops, hydrants and the like stand; how they look is the usual for the country` });
@@ -213,8 +217,19 @@ export class Street {
   hour(ms: number): void {
     const at = new Date(ms), h = (at.getUTCHours() + at.getUTCMinutes() / 60 + this.offset + 24) % 24;
     this.doings?.hour(h);
+    this.lamps();
     // the street is begun again for every quarter of an hour the clock is moved
     if (Math.abs(((h - this.now + 36) % 24) - 12) >= 0.24) { this.now = h; this.stale = true; }
+  }
+  private ring: WorldDoc['rings'][0] | null = null;
+  private lit = 0;
+  /** The light of the lamps people have hung up over what they sell joins that of the street's, for as long as they are there. */
+  private lamps(): void {
+    if (!this.ring || !this.doings) return;
+    const own = this.doings.all.flatMap((k) => (k.here && k.party.lamp ? [k.party.lamp] : []));
+    // who is there comes and goes in one order, so that as many are the same
+    if (own.length !== this.lit) castLamps([...(this.furniture?.lights ?? []), ...own], this.ring);
+    this.lit = own.length;
   }
   private at = NaN;
   private offset = 0;

@@ -93,16 +93,22 @@ export class Afar {
 /** How much scrub stands on open ground too far off for plants of their own, in shares of the squares below that have a bush: on scrub, on soil and
  *  gravel, on rock, on grass. */
 const SCRUBBY: Record<string, readonly [number, number, number, number]> = {
-  desert: [0.75, 0.55, 0.5, 0.35], mediterranean: [0.95, 0.45, 0.4, 0.2], steppe: [0.6, 0.2, 0.2, 0.05], alpine: [0.6, 0.12, 0.12, 0.05], heath: [0.7, 0.15, 0.1, 0.05], boreal: [0.7, 0.2, 0.15, 0.08],
+  desert: [0.75, 0.55, 0.5, 0.35], mediterranean: [0.95, 0.45, 0.4, 0.2], steppe: [0.95, 0.2, 0.2, 0.25], alpine: [0.6, 0.12, 0.12, 0.05], heath: [0.7, 0.15, 0.1, 0.05], boreal: [0.7, 0.2, 0.15, 0.08],
   temperate: [0.8, 0.2, 0.15, 0.05], tropic: [0.9, 0.4, 0.3, 0.1],
 };
-const SQUARE = 5.2; // metres
+/** a square's side in metres, what of 5.2 m of a bush's breadth it has, its colour, and the share of the ground they cover where every square has one */
+const STANDS: Record<string, readonly [number, number, readonly [number, number, number], number]> = { steppe: [2.5, 0.72, [0.088, 0.098, 0.066], 0.26] };
+const LOOSE = [5.2, 1, [0.052, 0.062, 0.030], 0.075] as const;
+
+/** The colour of one of them. */
+export const bushy = (climate: string): N => vec3(...(STANDS[climate] ?? LOOSE)[2]);
 
 /** Bushes on a far hillside, thousands of them: one to a square of ground, or none. Each is a ball, met by the line of sight and by the sun's, so they
  *  stand up from the slope and throw shade on it for the price of a few sums. `kind` is the ground's (photocopy/surface.py), `green` how green it was seen.
  *  Gives the colour to multiply the ground's by, a normal and how much of a pixel is bush. */
 export function scrub(climate: string, sun: N, p: N, n: N, eye: N, foot: N, kind: N, green: N, much: N): { tint: N; n: N; on: N } {
   const [bush, soil, rock, grass] = SCRUBBY[climate] ?? SCRUBBY.temperate, is = (k: number) => step(abs(kind.sub(k)), 0.5);
+  const [SQUARE, broad, , cover] = STANDS[climate] ?? LOOSE;
   const tint = vec3(1).toVar(), out = vec3(n).toVar(), on = float(0).toVar();
   const share = is(10).mul(bush).add(is(0).add(is(7)).mul(soil)).add(is(6).mul(rock)).add(is(1).mul(grass)).mul(smoothstep(0.25, 0.6, n.y)).mul(mix(float(0.55), float(1.25), green)).mul(much).toVar();
   If(share.greaterThan(0.01), () => {
@@ -114,7 +120,7 @@ export function scrub(climate: string, sun: N, p: N, n: N, eye: N, foot: N, kind
     const thick = share.mul(texture(noiseTexture(), p.xz.div(61)).r.mul(1.6).add(0.2)).clamp(0, 1).toVar();
     for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
       const c = i0.add(vec2(a, b)).toVar(), h = fract(sin(vec4(dot(c, vec2(127.1, 311.7)), dot(c, vec2(269.5, 183.3)), dot(c, vec2(419.2, 371.9)), dot(c, vec2(57.3, 213.1)))).mul(43758.5)).toVar();
-      const r = h.w.mul(h.w).mul(1.05).add(0.5).toVar(), at = c.add(0.5).add(h.xy.sub(0.5).mul(0.7)).mul(SQUARE).sub(p.xz).toVar();
+      const r = h.w.mul(h.w).mul(1.05).add(0.5).mul(broad).toVar(), at = c.add(0.5).add(h.xy.sub(0.5).mul(0.7)).mul(SQUARE).sub(p.xz).toVar();
       const m = vec3(at.x, dot(at, lean).add(r.mul(0.6)), at.y).toVar(), here = step(h.z, thick).toVar();
       const near = m.sub(sight.mul(dot(m, sight))).toVar(), seen = smoothstep(r.add(foot.mul(0.6)), max(r.sub(foot.mul(0.6)), 0), length(near)).mul(here).mul(r.div(r.add(foot.mul(0.35))).pow(2)).toVar();
       If(seen.greaterThan(best), () => {
@@ -125,7 +131,7 @@ export function scrub(climate: string, sun: N, p: N, n: N, eye: N, foot: N, kind
     }
     on.assign(best);
     // the ground was seen from above with its bushes on it: without them it is as much lighter
-    const covered = thick.mul(0.075).toVar();
+    const covered = thick.mul(cover).toVar();
     tint.assign(vec3(float(1).add(covered.mul(0.8))).mul(shade.mul(0.45).oneMinus()));
   });
   return { tint, n: out, on };
