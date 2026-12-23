@@ -477,6 +477,7 @@ export class Street {
     for (const w of this.walkers.standing) see(w, 1, w.luck);
     let line = 0;
     for (let n = 0; line < 512 && (n += all[line]) <= (this.doc.folk?.crush ? FOOT_CRUSH : FOOT); line++);
+    line = Math.max(line, 1); // nobody close by is left out, though they alone be more than that
     this.doings?.show(camera, time, (k) => rank(k.d, k.luck) < line, out);
     // whoever stands in a crowd is there before those on their way come by and step round them
     const alone = out.length;

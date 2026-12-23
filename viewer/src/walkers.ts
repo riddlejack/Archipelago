@@ -1,6 +1,6 @@
 // People on foot, stepped with the traffic: along the walks, waiting at the kerb, crossing when they may, stepping round each other.
 import { DT, byHour, type Traffic } from './traffic';
-import { ASPHALT, Cells, along, hash, walkAt, type At, type Cross, type Ground, type Roads } from './roads';
+import { ASPHALT, Cells, along, hash, walkAt, walkTime, type At, type Cross, type Ground, type Roads } from './roads';
 import type { Walk, Walks } from './walks';
 import type { FolkDoc } from './folk';
 
@@ -182,6 +182,8 @@ export class Walkers {
 
   private may(c: Cross, width: number, time: number, k: Walker): boolean {
     const m = c.arm?.cross ?? c, g = m.node?.signal;
+    // where everybody crosses at once nobody steps off before the last car is out of the way; but one that is stuck there doesn't hold them for ever
+    if (g?.all && walkTime(g, 0, time)[0] < 16 && !this.traffic.emptied(g)) return false;
     // on red, some look whether anything comes at all, and go
     if (g && (m.arm || g.all)) return m.cars === 0 && (walkAt(g, m.arm?.phase ?? 0, width, time) === 1 || (!g.all && width < 13 && k.v < 0.1 && hash(k.id * 17 + k.turns, 94) < (this.roads.doc.traffic?.rules ? this.roads.doc.traffic.jaywalk * 0.4 : 0) && !this.traffic.near(m, 1 + width / 1.3)));
     m.want = 1;
