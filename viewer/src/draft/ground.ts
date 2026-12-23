@@ -168,7 +168,7 @@ function usual(s: Seen): number {
 }
 
 const got: Rgb = [0, 0, 0];
-function spot(s: Seen, x: number, z: number): Rgb {
+export function spot(s: Seen, x: number, z: number): Rgb {
   const c = (2 * s.half) / s.n, i = Math.floor((x + s.half) / c), j = Math.floor((z + s.half) / c), o = (j * s.n + i) * 3;
   if (i < 0 || j < 0 || i >= s.n || j >= s.n) { got[0] = got[1] = got[2] = -1; return got; }
   got[0] = s.rgb[o]; got[1] = s.rgb[o + 1]; got[2] = s.rgb[o + 2];
