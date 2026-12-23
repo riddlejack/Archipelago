@@ -9,6 +9,7 @@ the houses are lime-washed, that tree fell years ago. Each such thing is a line 
     {"plant": "Quercus robur", "at": "LAT,LON", "height": 14}          a tree
     {"clear": "trees", "at": "LAT,LON", "within": 12}                  what grows there is taken away
     {"gathering": "the cup final", "at": "LAT,LON", "from": "19:30", "to": "22:15", "people": 8000}    what filled the square that day (gatherings.py)
+    {"footfall": 6000, "at": "LAT,LON", "to": "LAT,LON", "within": 30, "clock": "shops"}    a street or square with a crowd every day: people in its busiest hour (crush.py)
     {"thing": "the clock tower", "at": "LAT,LON", "turn": 12, "instead": true, "parts": [...]}    what the program has no way to make, told in parts (things.py)
 
 A correction to a fact (dossier.py lists their names) reaches everything built from it: say it there rather than house by house. The
@@ -31,7 +32,7 @@ import shapely
 
 from . import almanac, dossier
 
-KINDS = ("fact", "road", "house", "plant", "clear", "thing", "gathering")
+KINDS = ("fact", "road", "house", "plant", "clear", "thing", "gathering", "footfall")
 ROAD = {**{k: k for k in ("paved", "gravel")}, "stones": "paving_stones", "earth": "dirt", "unpaved": "unpaved"}
 
 
