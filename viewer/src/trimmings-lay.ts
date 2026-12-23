@@ -172,6 +172,11 @@ export class Layout {
           if (beside) this.put('fanUnit', u + o.ww / 2 + side - 0.02, y0 + 0.35, 0, 1, 1, 1, CASING, SKIN.plain, 85);
           else if (o.sill > 0.78 && !there && !(k === 0 && w.low === SHOPS)) this.put('fanUnit', u + (r < 0.1 ? 0.12 : -0.12), y - 0.72, 0, 1, 1, 1, CASING, SKIN.plain, 85);
         }
+        // or a line under the sill, out on two arms, with the day's washing
+        if (WASHING.has(this.cc) && !there && !facet && k >= 1 && o.sill > 0.4 && f.type === 0 && w.floors >= 2 && this.house(24) < 0.6 && this.r(i + 90, k) < (front ? 0.09 : 0.13) && this.free(u - o.ww, u + o.ww, 0.5)) {
+          this.washing(u - o.ww / 2 - 0.3, u + o.ww / 2 + 0.3, y - 0.15, 0.48, i * 5 + k);
+          continue;
+        }
         if (front && !there && !facet && o.sill > 0.3 && f.type === 0 && this.house(20) < (FLOWERS.has(this.cc) ? 0.6 : 0.09) && this.r(i + 60, k) < 0.55 && r > 0.35) this.planter(u, y, 0.03, Math.min(o.ww, 1.3));
       }
     }
