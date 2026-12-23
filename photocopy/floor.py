@@ -93,7 +93,7 @@ def lend(floor: dict, doc: dict, out: Path) -> int:
     """Copy the squares a world lies on into its own folder, among its `materials`. Gives their bytes."""
     held, size = [q for r in floor.values() for q in r[:2]], 0
     for pack, only in ((PACK, None), (LOOSE, 1)):
-        lent, n = library.lend_surfaces(pack, held, out, only)
+        lent, n = library.lend_surfaces(pack, held, out, only=only)
         doc.setdefault("materials", dict(steep=lent["steep"], list=[]))["list"] += lent["list"]
         size += n
     return size

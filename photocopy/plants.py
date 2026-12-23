@@ -11,7 +11,7 @@ import numpy as np
 from scipy import ndimage
 from shapely import box
 
-from . import flora, library, surface, water
+from . import flora, library, surface, trees, water
 from .sources import ecoregions, natives
 from .surface import ASPHALT, BED, COBBLE, DECK, FIELD, FOREST, GRASS, GRAVEL, PAVING, PITCH, ROCK, ROOFTOP, SAND, SCRUB, SNOW, SOIL, rasterize
 
@@ -359,11 +359,50 @@ def tended(w, cut: np.ndarray) -> None:
     c += much[..., None] * (lum[..., None] * np.array([.66, 1.06, .33], np.float32) - c)
 
 
+LEAFY = ("plane", "lime", "locust", "cherry", "ginkgo", "elm", "oak", "cottonwood", "aspen")
+
+
+def fallen(w, season: int) -> np.ndarray | None:
+    """Where leaves lie in autumn, on squares of two metres: their colour, from the trees that dropped them, and how much of the ground they hide."""
+    T, g, n = w.data.get("trees"), w.grids[0], w.grids[0].n // 2
+    much = float(np.interp(season, [1, 3, 5, 9, 9.8, 10.5, 11, 12], [.30, .10, 0, .04, .30, .55, .85, .60])) if abs(w.frame.lat) > 28 else 0
+    if T is None or not len(T) or much < .05 or w.data["plants"]["kind"] in ("desert", "tropic"):
+        return None
+    drop = np.isin(T[:, 5].astype(int), [trees.NAMES.index(q) for q in LEAFY if q in trees.NAMES]) & g.contains(T[:, 0], T[:, 2])
+    T = T[drop]
+    if not len(T):
+        return None
+    r, c = (np.clip((np.rint(v) / 2).astype(int), 0, n - 1) for v in g.rc(T[:, 0], T[:, 2]))
+    # a finished tree out of the library says how its kind turns; the rest go brown and gold
+    turns = [library.assets()[q].get("autumn") or [] for q in w.data.get("library", [])]
+    which = T[:, 11].astype(int) if T.shape[1] > 11 else np.full(len(T), -1)
+    rng, usual = np.random.default_rng(37), [(.33, .20, .035), (.27, .12, .030), (.40, .27, .040)]
+    hue = np.array([(lambda q: q[rng.integers(len(q))])(turns[i] if 0 <= i < len(turns) and turns[i] else usual) for i in which]) * .72
+    lay, col = np.zeros((n, n), np.float32), np.zeros((n, n, 3), np.float32)
+    area = np.pi * T[:, 4] ** 2 / (2 * g.cell) ** 2
+    np.add.at(lay, (r, c), area)
+    np.add.at(col, (r, c), hue * area[:, None])
+    wide = float(np.median(T[:, 4])) / (2 * g.cell)
+    lay = ndimage.gaussian_filter(lay, wide)
+    col = ndimage.gaussian_filter(col, (wide, wide, 0)) / np.maximum(lay, 1e-6)[..., None]
+    k = w.data["classes"][0]
+    k = k[::k.shape[0] // n, ::k.shape[0] // n]
+    lay = np.clip(lay * 1.1, 0, 1) * much * ~np.isin(k, (BED, SNOW, ROOFTOP, DECK)) * np.where(k == ASPHALT, .3, 1)
+    return np.dstack([col, np.where(w.data["plants"]["low"][::2, ::2] == 255, 0, lay)]).astype(np.float32) if lay.max() > .02 else None
+
+
 def grow(w) -> None:
     """Work out what stands here and say on the receipt how much of it is known."""
     w.data["plants"] = p = describe(w)
     p["low"], n = ground(w)
     tended(w, p["low"] == 254)
+    if (leaves := fallen(w, p["season"])) is not None:
+        w.data["fallen"] = leaves
+        c, k = w.data["colours"][0], w.data["classes"][0]
+        at = np.arange(c.shape[0]) * leaves.shape[0] // c.shape[0]
+        on, k = leaves[np.ix_(at, at)], k[np.ix_(*[np.arange(c.shape[0]) * k.shape[0] // c.shape[0]] * 2)]
+        c += (.55 * on[..., 3] * (k != FOREST))[..., None] * (on[..., :3] * .8 - c)
+        w.note("fallen leaves", "inferred", "the trees that stand here, the month", "leaves lie under the broad-leaved trees that drop them, thickest in November, in the colours those trees have; where each lies is invented")
     laser = (w.data.get("scans") or [None])[0] is not None
     p["scanned"] = laser or (w.data.get("canopy") or [None])[0] is not None
     if not laser and p["scanned"]:
@@ -398,6 +437,10 @@ def pack(w, out) -> dict:
         on = ~np.isin(w.data["classes"][0][r, c], (surface.GRASS, surface.SCRUB, surface.FIELD, surface.FOREST))
         low[r[on] * n // fine, c[on] * n // fine] = 255
     p["low"] = dict(file=out.bin("low", low), n=int(w.grids[0].n))
+    if (leaves := w.data.get("fallen")) is not None:
+        lin = np.clip(leaves[..., :3], 0, 1)
+        srgb = np.where(lin <= .0031308, lin * 12.92, 1.055 * np.power(np.maximum(lin, 1e-9), 1 / 2.4) - .055)
+        p["fallen"] = dict(file=out.bin("fallen", (np.dstack([srgb, leaves[..., 3]]) * 255 + .5).astype(np.uint8)), n=leaves.shape[0])
     if water_runs(w):
         p["feed"] = dict(file=out.bin("feed", (np.clip(w.data["feed"], 0, 1) * 255).astype(np.uint8)), n=int(w.grids[0].n))
     rows, size = library.lend_twigs([b["brush"] for b in p["bushes"] if b.get("brush")], out.out)

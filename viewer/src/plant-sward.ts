@@ -9,6 +9,7 @@ import type { PlantsDoc } from './load';
 import { mulberry, noiseTexture } from './noise';
 import { BED, FOREST, GRAVEL, MOWN, PlantGround, ROCK, SAND, SCRUB, SOIL } from './plant-ground';
 import type { Sky } from './sky';
+import { FALLEN, fallenMap, leafMaterial, leaves, type FallenDoc } from './plant-leaves';
 import { TUFTS, tuftMaterial, tuftRow, tuftShape, type TuftSheet } from './plant-tuft';
 import { sampleLayer, type Layers } from './terrain';
 
@@ -368,7 +369,7 @@ export class Sward {
   readonly tiles: Tiles[] = [];
   private readonly ball = new THREE.Sphere();
 
-  constructor(sheet: TuftSheet, readonly S: Shared, layers: Layers) {
+  constructor(sheet: TuftSheet, readonly S: Shared, layers: Layers, fallen: { doc: FallenDoc; bytes: Uint8Array } | null = null) {
     const g = S.ground, table = S.table.image.data as unknown as Float32Array;
     // which tiles hold anything at all, for each size of tile
     const any = new Map<string, Uint8Array>();
@@ -391,6 +392,11 @@ export class Sward {
       this.group.add(t.mesh);
     };
     for (const r of TUFTS) add(r, has(r.size, false), tuftShape(r), tuftMaterial(r, S, sheet));
+    if (fallen) {
+      const { n } = fallen.doc, side = g.half * 2, k = Math.floor(side / FALLEN.size), a = new Uint8Array(k * k);
+      for (let j = 0; j < k; j++) for (let i = 0; i < k; i++) if (fallen.bytes[(Math.floor(((j + 0.5) / k) * n) * n + Math.floor(((i + 0.5) / k) * n)) * 4 + 3] > 3) a[j * k + i] = 1;
+      add(FALLEN, a, leaves(FALLEN), leafMaterial(FALLEN, S, fallenMap(fallen.doc, fallen.bytes), g.x0, g.z0, side));
+    }
     STONES.forEach((r, i) => {
       const a = has(r.size, true);
       if (a.includes(2)) add(r, a, heap(r, HEAPS[i]), pebbleMaterial(r, S, layers, true), 2);

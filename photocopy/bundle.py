@@ -210,7 +210,7 @@ def _spans(w: World, W: Writer) -> dict | None:
     if "members" in m:
         out["members"] = dict(count=len(m["members"]), file=W.bin("br_members", m["members"].T.astype(np.float32).T), groups=W.bin("br_groups", m["groups"]))
     if held := w.data.get("quarry"):  # the faces of its stones, rough and dressed
-        lent, size = library.lend_surfaces("masonry", held, W.out, only=-1)
+        lent, size = library.lend_surfaces("masonry", held, W.out, finest=True)
         lent["list"].sort(key=lambda q: held.index(q["id"]))
         out["stone"], W.bytes = lent, W.bytes + size
     return out | dict(tide=bridges.tide(w))

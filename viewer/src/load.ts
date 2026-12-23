@@ -37,6 +37,8 @@ export interface PlantsDoc {
   kind: string; season: number; straw: number; scanned: boolean; sward: number[][];
   /** where the heights came from space and no laser: the share of the low bushes that stand where it shows nothing */
   sparse?: number;
+  /** leaves that lie on the ground (plant-leaves.ts) */
+  fallen?: import('./plant-leaves').FallenDoc;
   /** the tufts its grass is drawn with, and which of them each row of `sward` wears (photocopy/tufts.py) */
   tufts?: import('./plant-tuft').TuftDoc[]; tuft?: number[];
   bushes: { form: string; leaf: Rgb; h: [number, number]; per: Record<string, number>; wide: number; bloom: Rgb | null; wet: [number, number] | null; slope: number; fed?: [number, number] | null; brush?: import('./plant-bush').BrushDoc }[];
