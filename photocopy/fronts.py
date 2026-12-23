@@ -354,7 +354,7 @@ def _standing(w, W: list[Wall], ids: np.ndarray, small: Camera, u: dict | None, 
 
 def tops(w, W: list[Wall], cam: Camera, u: dict | None) -> dict:
     """By building: how many metres its roof stands above the one in the photo (below, if negative), where the photo shows both the wall and what is over it.
-    The map's walls give the photo its distances (unfold.by_houses); going up a wall, the photo's reading leaves it at the real roof line."""
+    The map's walls give the photo its distances (unfold.by_walls); going up a wall, the photo's reading leaves it at the real roof line."""
     if u is None or u.get("walls") is None:
         return {}
     Q, near, on, above, c = u["built"], u["read"], u["walls"], u["above"], u["camera"]

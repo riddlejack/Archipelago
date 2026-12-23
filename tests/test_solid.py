@@ -49,7 +49,7 @@ def test_walls_set_a_leaning_reading_right():
     true[80:140, 100:130] = 1 / 9  # somebody's van
     d = 40 * true * (1 + 0.3 * (X / w - 0.5) - 0.2 * (Y / w - 0.3)) + 0.1
     d *= 1 + 0.02 * np.sin(X / 9)
-    got, share = unfold.by_houses(d.astype(np.float32), Q, np.ones_like(Q, bool))
+    got, share = unfold.by_walls(d.astype(np.float32), Q, np.ones_like(Q, bool))
     assert share > 0.8
     assert abs(np.median(got[90:130, 105:125]) * 9 - 1) < 0.1
     m = (Q > 0) & (true == Q)
@@ -57,4 +57,11 @@ def test_walls_set_a_leaning_reading_right():
 
 
 def test_no_walls_no_measure():
-    assert unfold.by_houses(np.ones((200, 320), np.float32), np.zeros((200, 320), np.float32), np.ones((200, 320), bool)) is None
+    assert unfold.by_walls(np.ones((200, 320), np.float32), np.zeros((200, 320), np.float32), np.ones((200, 320), bool)) is None
+
+
+def test_a_rock_face_stands_before_the_house_behind_it():
+    from types import SimpleNamespace
+    face, _ = quad((-50, -50, -30), (0, -50, -30), (0, 50, -30), (-50, 50, -30))
+    q = solid.standing(SimpleNamespace(data=dict(cliffs=[(face, None, None, None, np.array([[0, 1, 2, 3]]))])), camera())
+    assert np.allclose(1 / q[:, :158], 30, atol=0.01) and (q[:, 162:] == 0).all()
