@@ -118,6 +118,8 @@ export class PhotoLayer {
   readonly people = uniform(1);
   /** 1 to stand up what the photo shows, at its own distance, once one leaves the spot */
   readonly up = uniform(1);
+  /** whether houses keep the fronts it has of them when it is put away; not where somebody has said what they are, and they are built so */
+  readonly fronts = uniform(1);
   /** What is left of the light they were taken in: 1 at the photo's own hour, little at night. */
   readonly dim = uniform(1);
   current: PhotoDoc | null = null;
@@ -213,6 +215,7 @@ export class PhotoLayer {
     this.sheet.value.set(near ? this.steps.value.image.width / 1.5 : 1, near ? this.steps.value.image.height : 1);
     if (near) near.userData.q = null;
     this.wide.value = d.width;
+    this.fronts.value = d.fronts === false ? 0 : 1;
     this.fold.value.set(u?.width ?? 1, u?.height ?? 1, near ? 1 : 0);
     this.picture.value = pic;
     this.who.value = who ?? this.blank;
@@ -400,7 +403,7 @@ export class PhotoLayer {
         turn.mulAssign(mix(oneMinus(smoothstep(0.1, 0.24, abs(this.rise).div(max(hit.z, 1)))), float(1), lies));
         const ours = texture(this.near, floor(hit.xy.mul(this.fold.xy)).add(0.5).div(this.fold.xy)).level(0).g; // ground or a house, which the world has
         // a house keeps the front the photo has of it, wherever the photo was found to lie on its wall
-        const front = ours.mul(steep(hit.xy)).mul(lies).toVar(), plenty = smoothstep(BLURRED, CLEAR, fine(hit.xy)).toVar();
+        const front = ours.mul(steep(hit.xy)).mul(lies).mul(this.fronts).toVar(), plenty = smoothstep(BLURRED, CLEAR, fine(hit.xy)).toVar();
         const stands = oneMinus(max(lies, ours)).mul(step(hit.z.mul(1.12), z)).mul(smoothstep(2.6, 3.4, hit.z)).mul(oneMinus(smoothstep(60, 90, hit.z)));
         const share = hit.w.mul(turn).mul(first).mul(whole).mul(mix(max(stands, front), float(1), away)).mul(mix(float(1), plenty, front)).mul(some).toVar();
         col.assign(mix(col, plainly(texture(this.picture, hit.xy).level(0).rgb).mul(this.dim), share));

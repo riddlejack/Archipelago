@@ -606,7 +606,9 @@ def told(t: dict | None, f: fa.Family, where: str, tall: bool, year: int | None 
     if "trim" in t:
         f = replace(f, trim=(_hex(np.array(t["trim"])),))
     if "bay" in t:
-        f = replace(f, bay=t["bay"], ww=min(t["ww"], t["bay"] * 0.7), fh=t["fh"], wh=min(t["wh"], t["fh"] * 0.7))
+        f = replace(f, bay=t["bay"], ww=min(t["ww"], t["bay"] * 0.7), fh=t["fh"], wh=min(t["wh"], t["fh"] * 0.7), head=t.get("head", 0.0))
+    if t.get("kept") and not t.get("told"):  # the photo itself is the front, fire escape and all: nothing made up is hung before it
+        f = replace(f, escape=0.0, ac=False, shutters=0.0, balconies=0.0, projecting=0.0, stoop=0.0, surround=fa.NONE, band=0.0, brackets=False, cornice=(0.0, min(f.cornice[1], 0.5)))
     return f
 
 

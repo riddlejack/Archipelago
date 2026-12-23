@@ -58,7 +58,7 @@ def bricks(t, rows, joint, palette, mortar, slop=.02, wear=1.0, cut=False, reces
     fired = C[who] * np.exp(r.normal(0, .10 * own, (B.n, 1))) * np.exp(r.normal(0, .025 * own, (B.n, 3)))
     col = fired[B.who]
     flash = B.each(lambda r, n: np.where(r.random(n) < .35, r.uniform(.2, .8, n), 0)) * step(.1, 1.1, t.noise(.10, .01, 1.1) + .5)
-    col = col * (1 - .42 * flash[..., None] * np.array([.85, 1, 1.0]))
+    col = col * (1 - .42 * min(own, 1) ** 1.5 * flash[..., None] * np.array([.85, 1, 1.0]))
     col = col * np.exp(.085 * mid + .05 * fine + .09 * t.noise(.05, .004, 1))[..., None]
     speck, own2 = t.scatter(.012, .0004, .0019, 2)
     s = (step(0, .4, speck) * (own2 < .5) * grit)[..., None]
@@ -94,14 +94,14 @@ def _(t):
 
 @material("brick-red-common", "Red brick, common bond, as in New York", 1.728, "#8f4a38", .9, dict(skin="brick"))
 def _(t):
-    return bricks(t, common(t, .216, 24), .010, [("#97503c", .36), ("#8a4433", .26), ("#a65d45", .16), ("#7a3b2e", .12), ("#b06a4e", .06), ("#6a3630", .04)], "#a89c8a", slop=.02, wear=1.0, soot=.65, grit=.6, burnt=.03)
+    return bricks(t, common(t, .216, 24), .010, [("#97503c", .36), ("#8a4433", .26), ("#a65d45", .16), ("#7f3f31", .13), ("#a96449", .07)], "#94877a", slop=.02, wear=1.0, soot=.65, grit=.6, burnt=.012, own=.7)
 
 
 @material("brick-buff-face", "Buff face brick with thin tight joints, as on New York fronts from 1890 to 1930", 1.728, "#c39a5e", .82, dict(skin="brick", families=["tenement", "prewar apartments"], regions=["US", "CA"], to=1935, by="colour"))
 def _(t):
-    return bricks(t, common(t, .216, 26), .0055, [("#cda367", .30), ("#c4985a", .24), ("#d6b07a", .18), ("#bd8f55", .14), ("#c78a50", .08), ("#b5834c", .06)], "#a1937c", slop=.008, wear=.45, cut=True, recess=.0022, soot=.5, grit=.3, burnt=0, corner=.002, wander=.0006, own=.55)
+    return bricks(t, common(t, .216, 26), .0085, [("#c99f64", .34), ("#c4995e", .28), ("#cfa76f", .18), ("#be925a", .14), ("#c39057", .06)], "#75654f", slop=.008, wear=.45, cut=True, recess=.0038, soot=.5, grit=.3, burnt=0, corner=.002, wander=.0006, own=.55)
 
 
 @material("brick-white-face", "White and grey face brick, half glazed, sooted", 1.728, "#b9b2a4", .55, dict(skin="brick", families=["tenement", "prewar apartments", "postwar brick"], regions=["US", "CA"], by="colour"))
 def _(t):
-    return bricks(t, common(t, .216, 26), .0055, [("#c2bbac", .40), ("#b5ad9d", .28), ("#cbc5b8", .18), ("#a69c8b", .14)], "#7d7466", slop=.008, wear=.4, cut=True, recess=.0022, soot=.75, grit=.25, burnt=0, corner=.002, wander=.0006, own=.55)
+    return bricks(t, common(t, .216, 26), .0055, [("#bfb8a9", .44), ("#b8b0a0", .30), ("#c6c0b2", .18), ("#aca291", .08)], "#6d6457", slop=.008, wear=.4, cut=True, recess=.0022, soot=.75, grit=.25, burnt=0, corner=.002, wander=.0006, own=.55)

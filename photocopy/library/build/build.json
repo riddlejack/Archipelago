@@ -43,9 +43,9 @@
     "skin": "brick"
    },
    "colour": [
-    0.2831,
-    0.1251,
-    0.0859
+    0.2786,
+    0.1099,
+    0.0747
    ],
    "rough": 0.9,
    "turns": false,
@@ -58,7 +58,7 @@
       "colour": "brick-red-common.webp",
       "relief": "brick-red-common-relief.webp"
      },
-     "bytes": 709076
+     "bytes": 691314
     }
    ]
   },
@@ -79,22 +79,22 @@
     "by": "colour"
    },
    "colour": [
-    0.524,
-    0.3135,
-    0.1274
+    0.4783,
+    0.2838,
+    0.1098
    ],
    "rough": 0.82,
    "turns": false,
    "sizes": [
     {
      "metres": 1.728,
-     "depth": 0.00688,
-     "level": 0.5016,
+     "depth": 0.00858,
+     "level": 0.5761,
      "files": {
       "colour": "brick-buff-face.webp",
       "relief": "brick-buff-face-relief.webp"
      },
-     "bytes": 303586
+     "bytes": 288190
     }
    ]
   },
@@ -115,9 +115,9 @@
     "by": "colour"
    },
    "colour": [
-    0.4379,
-    0.397,
-    0.325
+    0.4399,
+    0.4006,
+    0.3275
    ],
    "rough": 0.55,
    "turns": false,
@@ -130,7 +130,7 @@
       "colour": "brick-white-face.webp",
       "relief": "brick-white-face-relief.webp"
      },
-     "bytes": 318282
+     "bytes": 321934
     }
    ]
   },

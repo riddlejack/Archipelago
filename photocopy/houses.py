@@ -31,7 +31,7 @@ WORDS = {
     "wall": "colour, #rrggbb, as it is in plain daylight", "trim": "of the stone or iron round windows and doors", "sash": "of the window frames", "door": "of doors and shutters", "laid": "a wall material of the library, e.g. brick-buff-face",
     "cornice": "[how far it stands out, how tall], metres; 0 out: a bare strip of wall over the windows", "top": "colour of the cornice or that strip", "brackets": "true or false", "pediment": "arch: a round gable on the cornice",
     "blind": "every how many windows one is bricked up", "stripes": "string courses of darker brick: true", "arched": "which floor has round heads, counted from the top", "band": "0 to 1, how strong the line between floors is",
-    "escape": "a fire escape on the front: true or false", "shop": "true or false", "stoop": "steps up to the door: true or false", "units": "0 to 1, windows with an air conditioner", "gone": "true: it does not stand there",
+    "stairhead": "false: no box or tank stands on the roof", "escape": "a fire escape on the front: true or false", "shop": "true or false", "stoop": "steps up to the door: true or false", "units": "0 to 1, windows with an air conditioner", "gone": "true: it does not stand there",
 }
 
 
@@ -85,7 +85,7 @@ def dressed(t: dict | None, f: fa.Family) -> fa.Family:
     for word, field in (("wall", "walls"), ("trim", "trim"), ("sash", "sash"), ("door", "accent")):
         if q.get(word):
             n[field] = (q[word],)
-    for word, field in (("floor", "fh"), ("ground", "gh"), ("bay", "bay"), ("band", "band"), ("units", "ac"), ("blind", "blind"), ("stripes", "stripes"), ("arched", "arched"), ("brackets", "brackets"), ("pediment", "pediment"), ("top", "crown")):
+    for word, field in (("floor", "fh"), ("ground", "gh"), ("bay", "bay"), ("band", "band"), ("units", "ac"), ("blind", "blind"), ("stripes", "stripes"), ("arched", "arched"), ("brackets", "brackets"), ("pediment", "pediment"), ("stairhead", "stairhead"), ("top", "crown")):
         if word in q:
             n[field] = q[word]
     for word, field in (("escape", "escape"), ("shop", "shops"), ("stoop", "stoop")):
