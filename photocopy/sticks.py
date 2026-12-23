@@ -206,36 +206,24 @@ def wood(image: np.ndarray, s: Stick, free: np.ndarray) -> tuple[np.ndarray, flo
     m = ok.astype(np.float32)
     broad = ndimage.gaussian_filter1d((lg.mean(-1) * m).sum(0), n / 8) / np.maximum(ndimage.gaussian_filter1d(m.sum(0), n / 8), 1e-3)
     lg = lg - 0.6 * (broad - np.median(broad))[None, :, None]
-    lg = _patched(lg, ok)
+    lg = _patched(lg, ok, float(s.r.mean()))
     rough = float(np.clip((lg.mean(-1)[ok].std() - 0.04) / 0.16, 0, 1))
     return np.exp(lg).astype(np.float32), rough
 
 
-def _patched(lg: np.ndarray, ok: np.ndarray) -> np.ndarray:
-    """Where a rail crosses it, or a leaf, there is wood from the nearest stretch that shows it, turned end for end so that the grain runs on."""
-    n = lg.shape[1]
-    fair = ndimage.uniform_filter1d(ok.mean(0), 5) > 0.6
-    if fair.mean() < 0.1:
-        fair = ok.mean(0) >= np.quantile(ok.mean(0), 0.8)
-    own = np.arange(n)
-    runs, m = ndimage.label(fair)
-    ends = [(np.flatnonzero(runs == i)[[0, -1]]) for i in range(1, m + 1)]
-    ends = [e for e in ends if e[1] - e[0] >= min(24, max(b - a for a, b in ends))]
-    fair = np.zeros(n, bool)
-    for a, b in ends:
-        fair[a:b + 1] = True
-    for x in np.flatnonzero(~fair):
-        a, b = min(ends, key=lambda e: max(e[0] - x, x - e[1]))
-        long = b - a
-        k = (a - x if x < a else x - b) % (2 * long) if long else 0
-        k = k if k <= long else 2 * long - k
-        own[x] = a + k if x < a else b - k
-    lg, ok = lg[:, own].copy(), ok[:, own]
-    if not ok.all():  # and the odd speck that is left takes after what is round it
-        m = ok.astype(np.float32)[..., None]
-        soft = ndimage.gaussian_filter(lg * m, (4, 6, 0)) / np.maximum(ndimage.gaussian_filter(m, (4, 6, 0)), 1e-3)
-        lg = np.where(ok[..., None], lg, np.where(ndimage.gaussian_filter(m, (4, 6, 0)) > 0.02, soft, np.median(lg[ok], 0)))
-    return lg
+def _patched(lg: np.ndarray, ok: np.ndarray, wide: float) -> np.ndarray:
+    """Where a rail crosses it, or a leaf, or a glint, there is wood of the same colour with streaks as strong as its own, softly joined."""
+    rng = np.random.default_rng(lg.shape[1])
+    mid, own = np.median(lg[ok], 0), lg.mean(-1)
+    # its streaks run along it, some for a hand's breadth and some for an arm's length
+    streak = sum(k * (v := ndimage.gaussian_filter(rng.standard_normal(ok.shape), size, mode="wrap")) / v.std() for k, size in ((.6, (.8, 18)), (.55, (1.8, 60)), (.4, (4, 25))))
+    much = min(float(np.std(own[ok])), 0.22)
+    made = mid + (streak * much)[..., None]
+    sure = ndimage.binary_erosion(ndimage.binary_opening(ok, np.ones((3, 5))), iterations=1, border_value=1)
+    w = np.clip(ndimage.gaussian_filter(sure.astype(np.float32), (1.5, 5)) * 1.6 - 0.6, 0, 1)[..., None] * ok[..., None]
+    # (and what little of the photo is left on a pole that is mostly hidden would be a patch on it, and on a thin one it is a blur)
+    w = w * np.clip((ok.mean() - 0.15) / 0.25, 0, 1) * np.clip((wide - 5) / 8, 0, 1)
+    return lg * w + made * (1 - w)
 
 
 def stand(u: dict, world, image: np.ndarray, alpha: np.ndarray, shown: dict | None = None, sun: tuple[float, float] | None = None) -> tuple[list[dict], np.ndarray, np.ndarray] | None:
@@ -280,7 +268,7 @@ def stand(u: dict, world, image: np.ndarray, alpha: np.ndarray, shown: dict | No
         if not 0.7 < long < 40 or rad.max() > 0.6:
             continue
         over = [float(e[1] - np.ravel(world.height(e[0], e[2]))[0]) for e in E]
-        if max(over) < 0.45 and rad.mean() > 0.06 and s.clear < 0.8:  # a bank of grass
+        if max(over) < 0.55:  # a bank of grass, the kerb
             continue
         # a foot in the grass, or past the edge of the photo, stands on the ground all the same
         on_past = _foot(E, bool(s.cut[0]), world)
@@ -300,6 +288,9 @@ def stand(u: dict, world, image: np.ndarray, alpha: np.ndarray, shown: dict | No
         taken[yy[same], xx[same]] = 1
     if not out:
         return None
+    # one is darker than the rest for lying in their shade more often than for its wood
+    lum = np.array([np.log(np.median(v[..., 1])) for v in strips])
+    strips = [v * np.exp(0.6 * max(0.0, np.median(lum) - k)) for v, k in zip(strips, lum)]
     return out, np.concatenate(strips), taken > 0
 
 
