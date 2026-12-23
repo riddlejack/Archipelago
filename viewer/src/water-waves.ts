@@ -137,8 +137,8 @@ export class FarShore {
     for (let a = 0; a < AZ; a++) {
       const t0 = ((a + 0.5) / AZ) * Math.PI * 2, dx = Math.cos(t0), dz = Math.sin(t0), off = Math.abs(((t0 - sunAz + Math.PI * 5) % (Math.PI * 2)) - Math.PI) / Math.PI;
       const haze = [0, 1, 2].map((c) => seen(off ** (1 / 1.5), 0.012, c));
-      let row = 0, wet = false; // only what lies across the water
-      for (let t = 25; t < 90000 && row < EL; t *= 1.045) {
+      let wet = false; // only what lies across the water
+      for (let t = 25; t < 90000; t *= 1.045) {
         const x = eye.x + dx * t, z = eye.z + dz * t;
         let r: Far | null = null;
         for (const q of this.rings) if (Math.abs(x - q.cx) < q.half - q.cell * 2 && Math.abs(z - q.cz) < q.half - q.cell * 2) { r = q; break; }
@@ -147,8 +147,11 @@ export class FarShore {
         const y = (h[k] * (1 - p) + h[k + 1] * p) * (1 - q) + (h[k + r.n] * (1 - p) + h[k + r.n + 1] * p) * q;
         if (y < level + 0.5) { wet ||= y < level; continue; }
         if (!wet) continue;
-        const top = Math.sqrt(Math.max(0, Math.atan2(y - y0, t)) / (Math.PI / 2)) * EL;
-        if (top <= row) continue;
+        // it stands from the water up: under its foot the mirror shows water again, and then whatever is farther out
+        const row = (up: number) => Math.sqrt(Math.max(0, Math.atan2(up - y0, t)) / (Math.PI / 2)) * EL, foot = row(level), top = row(y);
+        let open = false;
+        for (let e = Math.floor(foot); e < Math.min(EL, top) && !open; e++) open = !(from(d[(e * AZ + a) * 4 + 3]) >= 1);
+        if (!open) continue;
         const gx = (h[k + 1] - h[k - 1]) / (2 * r.cell), gz = (h[k + r.n] - h[k - r.n]) / (2 * r.cell), l = 1 / Math.hypot(gx, 1, gz);
         const sun = Math.max(0, (sky.dir.y - gx * sky.dir.x - gz * sky.dir.z) * l), air = Math.exp(-Math.max(0, (y + level) / 2) / 1500);
         for (let c = 0; c < 3; c++) {
@@ -156,13 +159,12 @@ export class FarShore {
           lit[c] = (r.c[k * 3 + c] * (key[c] * sun + above[c])) / Math.PI * through + haze[c] * (1 - through);
         }
         const last = Math.min(EL, Math.ceil(top));
-        for (let e = row; e < last; e++) {
-          // the ridge's own row is only partly covered
-          const f = Math.min(1, top - e), o = (e * AZ + a) * 4, was = d[o + 3] ? from(d[o + 3]) : 0, m = Math.max(0, f - was);
+        for (let e = Math.floor(foot); e < last; e++) {
+          // the rows of its ridge and of its foot are only partly covered
+          const f = Math.min(1, top - e) - Math.max(0, foot - e), o = (e * AZ + a) * 4, was = d[o + 3] ? from(d[o + 3]) : 0, m = Math.max(0, f - was);
           for (let c = 0; c < 3; c++) d[o + c] = half(from(d[o + c]) + lit[c] * m);
           d[o + 3] = f >= 1 ? one : half(Math.max(was, f));
         }
-        row = Math.floor(top);
       }
     }
     this.texture.needsUpdate = true;

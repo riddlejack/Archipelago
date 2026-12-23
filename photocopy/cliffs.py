@@ -226,9 +226,27 @@ def _most(a: np.ndarray, k: int) -> np.ndarray:
 
 # ---------------------------------------------------------------------------------------------------------- where faces are
 
+def _banks(m: np.ndarray, h: np.ndarray, s: np.ndarray, scope: dict, g) -> np.ndarray:
+    """Which of these faces are a river's cut in its own old bed. A plain laid by a river is gravel under soil, metres deep: where the
+    river turns into it, it stands as steep as earth stands, a few metres high, with flat ground on both sides. Rock stands steeper, or in a hillside."""
+    out = np.zeros_like(m)
+    runs = [(q.geom, 1) for q in scope.get("water", []) if q.props.get("subtype") in ("river", "stream", "canal")]
+    if not m.any() or not runs:
+        return out
+    by = ndimage.distance_transform_edt(surface.rasterize(runs, g) == 0) * g.cell
+    k = int(75 / g.cell) * 2 + 1
+    flat = ndimage.uniform_filter((s < .15).astype(np.float32), k)
+    lab, n = ndimage.label(ndimage.binary_dilation(m, iterations=max(1, int(3 / g.cell))))
+    for i, box in enumerate(ndimage.find_objects(lab)):
+        q = (lab[box] == i + 1) & m[box]
+        if q.any() and np.ptp(h[box][q]) < 14 and np.percentile(s[box][q], 95) < 1.75 and np.median(flat[box][q]) > .55 and by[box][q].min() < 120:
+            out[box] |= lab[box] == i + 1
+    return out
+
+
 def find(w) -> None:
     """`w.data["cliff"][r]`: True on a rock face, for the near and middle rings (and the finer sheet)."""
-    w.data["cliff"], w.data["cliff_steep"] = {}, {}
+    w.data["cliff"], w.data["cliff_steep"], w.data["bank"] = {}, {}, {}
     cov1, sand1 = w.data["covers"][1], w.data.get("sand", {}).get(1)
     for r in SHEETS:
         g, h = grid(w, r), ground(w, r)
@@ -265,11 +283,20 @@ def find(w) -> None:
             size = np.bincount(lab.ravel())
             size[0] = 0
             m = (size * g.cell**2 > (60 if r == 0 else 160))[lab]
+        w.data["bank"][r] = bank = _banks(m, h, s, scope, g)
+        m, shelf = m & ~bank, shelf & ~bank
+        reef = w.data.get("reef", {}).get(r)
+        if reef is not None:  # rocks in the surf are rock all over, however low
+            reef = reef & (h > .7 - w.origin_elevation) & ~no
+            m, shelf = m | reef, shelf | reef
         t = np.clip((s - STEEP[0]) / (STEEP[1] - STEEP[0]), 0, 1)
         t = np.where(ndimage.binary_dilation(m, iterations=1) & ~no, np.maximum(t * t * (3 - 2 * t), shelf * .7), 0)
         w.data["cliff"][r] = m & (t > .3)
         w.data["cliff_steep"][r] = np.maximum(ndimage.gaussian_filter(t.astype(np.float32), .7), t.astype(np.float32))  # a sheer wall may be one cell wide
     w.data["cliff"][1] = under_sheet(w, w.data["cliff"][WIDE], "mean") > .4
+    w.data["bank"][1] = under_sheet(w, w.data["bank"][WIDE], "mean") > .4
+    if w.data["bank"][0].any() or w.data["bank"][1].any():
+        w.note("river banks", "inferred", "", "low cuts in flat ground beside a river are drawn as earth, not rock; their shape is the survey's")
 
 
 # ----------------------------------------------------------------------------------------------------------- what is on them
@@ -618,12 +645,12 @@ def _undercut(look, rock: Rock, h, X, Z, v: float, w, r):
     k = int(14 / v) * 2 + 1
     lo, hi = ndimage.minimum_filter(h, k), ndimage.maximum_filter(h, k)
     tall = hi - np.maximum(lo, sea)
-    far = np.clip((sea + 13 - lo) / 5, 0, 1) * np.clip((tall - 10) / 14, 0, 1) * min(1, look["native"] / 5)
+    far = np.clip((sea + 13 - lo) / 5, 0, 1) * np.clip((tall - 10) / 14, 0, 1) * min(1, look["native"] / 3)
     far = far * np.clip(np.hypot(X, Z) / 30 - 1, 0, 1)  # nothing pushed out under the photographer's feet
     if far.max() < .1:
         return None
     n = rock.n
-    far = 5 * ndimage.gaussian_filter(far, 2 / v) * np.clip(n[2](X / 34, X * 0 + .3, Z / 34) * 1.5 + .5, 0, 1)
+    far = 5 * ndimage.gaussian_filter(far, 2 / v) * np.clip(n[2](X / 34, X * 0 + .3, Z / 34) * 1.5 + .75, 0, 1)
     g = look["grid"]
     gx, gz = np.gradient(g.sample(_smooth(w, r, 5 / g.cell), X, Z), v)
     m = np.maximum(np.hypot(gx, gz), .05)
@@ -668,6 +695,8 @@ def _paint(w, r, rock: Rock, tint, at, N, v: float, look):
     c = c * (1 - grey[:, None]) + (c.mean(1, keepdims=True) * np.array([.98, 1, .97]) * .95) * grey[:, None]
     # soil at the brink, as red as the subsoil is, and whatever grows on the ledges
     cap = np.clip(1.25 - under / (1.2 + 2.6 * B * (1 + n[0](x / 14, y * 0, z / 14)) + .3), 0, 1) * (.35 + .65 * B)
+    # a shoulder that leans back is earth still, all the way over to where the wall starts
+    cap = np.maximum(cap, np.clip((N[:, 1] - .38) / .2, 0, 1) * np.clip(1.6 - under / 9, 0, 1) * B)
     soil = tint * np.array([.66, .50, .40])
     c = c * (1 - cap[:, None] * .75) + soil * cap[:, None] * .75
     plant = look["green"]
@@ -754,12 +783,20 @@ def skin(w, log=None) -> None:
         gr = np.isin(cls, (surface.GRASS, surface.SCRUB, surface.FOREST)) & (c[..., 1] > c[..., 0] * .98)
         native = float(np.median(w.data["sheet"]["native"] if r == WIDE else w.data["native"][0]))
         looks[r] = dict(bare=None, steep=w.data["cliff_steep"][r], land=c, land_grid=w.grids[q], grid=g, native=native, top=_most(ground(w, r), max(3, int(26 / g.cell) | 1)), sea=-w.origin_elevation if w.data.get("ocean") else None, green=np.median(c[gr], 0) if gr.mean() > .01 else None,
-                        loose=1.0 + .6 * float(np.clip((native - 2) / 4, 0, 1)))
+                        loose=float(np.interp(native, [.5, 1, 2.5, 6], [.35, .45, 1, 1.6])))  # what a fine survey does not show is not there
     tint = _tint(w, 0 if face[0].any() else 1, b)
     beds = _layers(w)
     for q in looks.values():
         q["layers"] = beds
     looks[WIDE]["bare"] = bare.astype(np.float32)
+    if face[0].any():  # what looks out between the skin and the ground is the same rock
+        c = w.data["colours"][0]
+        k = c.shape[0] // face[0].shape[0]
+        m = np.kron(ndimage.binary_dilation(face[0], iterations=2), np.ones((k, k), bool)) & (w.data["classes"][0] == surface.ROCK)
+        own = np.clip(c[m].mean(1, keepdims=True) / max(float(np.median(c[m])), 1e-3), .75, 1.25)
+        c = c.copy()
+        c[m] = tint * own * .85
+        w.data["colours"][0] = c
 
     def one(q):
         (r, x0, z0, side, _, _), v = q

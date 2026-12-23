@@ -46,6 +46,10 @@ def _reef(h: np.ndarray, out: np.ndarray, sea: np.ndarray, cell: float) -> np.nd
     low = np.where(sea, h, np.minimum(h, 1))
     up = out & (h - ndimage.gaussian_filter(ndimage.grey_opening(low, k), 3 / cell) > .9)
     up &= ndimage.distance_transform_edt(sea) * cell > 6  # the shore's own foot is the shore's
+    # rock has a side to it somewhere; a bank of dry sand, however high, lies no steeper than sand does
+    side = np.hypot(*np.gradient(ndimage.gaussian_filter(h, .7), cell)) > .6
+    lab, n = ndimage.label(up)
+    up &= np.concatenate([[False], ndimage.sum_labels(side, lab, np.arange(1, n + 1)) * cell**2 > 3])[lab]
     return lone | (ndimage.binary_dilation(up, iterations=max(1, int(3 / cell))) & out)
 
 
@@ -94,7 +98,7 @@ def _sand(sat: np.ndarray, cover: np.ndarray | None, sea: np.ndarray, cell: floa
 def shape(w) -> None:
     """Beaches and stacks put back in front of the map's coast, and everything else out there taken down to the sea.
     Leaves, for each ring, `w.data["dry"]`: what the sea must keep off though the map calls it ocean; `w.data["sea"]`; and `w.data["sand"]`."""
-    w.data["dry"], w.data["sand"], w.data["sea"] = {}, {}, {}
+    w.data["dry"], w.data["sand"], w.data["sea"], w.data["reef"] = {}, {}, {}, {}
     _, ocean = water._bodies(w)
     if ocean is None:
         return
@@ -120,6 +124,7 @@ def shape(w) -> None:
             out = walked & (h > .1)
             reef = _reef(h, out, sea, g.cell)
             rock = np.where(fine, reef, rock)
+            w.data["reef"][r] = reef & fine
             sand = np.where(fine, ndimage.binary_opening(out & ~reef, iterations=1), sand)
         dry = ~sea | rock | sand
         h = np.where(_slivers(h, sea, g.cell), 0, h)

@@ -5,9 +5,10 @@ from __future__ import annotations
 import gzip
 import json
 import math
+import re
 import time
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import numpy as np
@@ -264,6 +265,7 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
         if used:
             w.credits["sentinel2"] = imagery.CREDIT["sentinel2"]
             w.note("ground colour", "surveyed", "Sentinel-2", "10 m, scenes " + ", ".join(used[:3]))
+            w.data["passes"] = used
         log("satellite colour: " + ", ".join(used[:4]))
     except net.Unavailable as e:
         sats = [None] * len(w.grids)
@@ -318,9 +320,17 @@ def _classes(w: World):
         sand = w.data.get("sand", {}).get(r)
         if sand is not None:
             k[np.kron(sand, np.ones((2, 2), bool)) if r == 0 else sand] = surface.SAND
+        reef = w.data.get("reef", {}).get(r)
+        if reef is not None:
+            k[np.kron(reef, np.ones((2, 2), bool)) if r == 0 else reef] = surface.ROCK
         face = w.data.get("cliff", {}).get(r)
         if face is not None:
             k[np.kron(face, np.ones((2, 2), bool)) if r == 0 else face] = surface.ROCK
+        bank = w.data.get("bank", {}).get(r)
+        if bank is not None and bank.any():
+            bank = ndimage.distance_transform_edt(~bank) * g.cell < 15  # and so are its ends, which are lower
+            bank = np.kron(bank & ~face, np.ones((2, 2), bool)) if r == 0 else bank & ~face
+            k[bank & (k == surface.ROCK)] = surface.SOIL
         wet = w.data.get("wet", {}).get(r)
         if wet is not None:
             k[np.kron(wet, np.ones((2, 2), bool)) if r == 0 else wet] = surface.BED
@@ -683,10 +693,30 @@ def _squares(w: World):
         w.note("squares", "inferred", "Overture Maps", f"{done} squares and playing fields laid level: the survey here is too coarse to show them so")
 
 
+def _unshade(w: World):
+    """The satellite came by in the morning, and cliffs threw their shadows over what lies at their feet. The day it came says where."""
+    days = sorted({m for m in re.findall(r"_(20\d{6})_", " ".join(w.data.get("passes") or []))})
+    if not days:
+        return
+    lat, lon = w.frame.lat, w.frame.lon
+    at = [geo.sun(lat, lon, datetime.strptime(d, "%Y%m%d").replace(tzinfo=timezone.utc) + timedelta(hours=10.6 - lon / 15)) for d in days]
+    high = float(np.mean([a[0] for a in at]))
+    way = math.atan2(sum(math.sin(math.radians(a[1])) for a in at), sum(math.cos(math.radians(a[1])) for a in at))
+    if high < 8:
+        return
+    for r in (0, 1):
+        sat, cover, tall = w.data["sats"][r], w.data["covers"][r], (w.data.get("canopy") or [None] * 3)
+        if sat is None:
+            continue
+        crown = tall[r].top if r < len(tall) and tall[r] is not None else None
+        w.data["sats"][r], w.data["covers"][r] = surface.unshade(sat, cover, w.ground[r], w.grids[r].cell, high, way, crown)
+
+
 def build(w: World, log=None) -> World:
     log = log or Log()
     for r, scope in ((0, "near"), (1, "mid")):
         surface.country(w.grids[r], w.data["covers"][r], w.data[scope])
+    _unshade(w)
     coast.shape(w)
     _stubs(w)
     _squares(w)
