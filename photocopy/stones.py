@@ -1,14 +1,17 @@
 """Which rock a place's cliffs are made of, and lending it to the world out of the library (library/make/stone.py).
 
 What was measured of a cliff ends at some size: a metre, or the pixel of a photo. Finer than that, the viewer draws the kind of rock it
-is (viewer/src/grain.ts). What a geological map or a photo says of it comes first, as the fact `rock`; where neither does, the colour from above
-and whether it lies in beds tell the great kinds apart, and the receipt calls that a guess."""
+is (viewer/src/grain.ts). Which that is, the geological map says in broad terms (almanac/rock.py), and the colour from above and whether the
+slope lies in beds choose among what the map allows."""
 
 from __future__ import annotations
+
+import math
 
 import numpy as np
 
 from . import library
+from .almanac import rock as ROCK
 
 PACK = "stone"
 KINDS = ("granite", "limestone", "karst", "sandstone", "basalt", "gneiss", "slate", "conglomerate", "tuff", "chalk")
@@ -21,29 +24,31 @@ def named(words: str) -> str | None:
     return best and best[1]
 
 
-def likely(colour, bedded: float) -> str:
-    """The kind of rock whose cliffs look so from above: `colour` in linear light, `bedded` from 0, massive, to 1, in level beds."""
-    r, g, b = (float(q) for q in colour)
-    light, warm = .21 * r + .72 * g + .07 * b, (r - b) / max(r, 1e-4)
-    if light < .13:
-        return "basalt" if warm < .45 else "sandstone"
-    if light > .5 and warm < .25:
-        return "chalk"
-    if bedded > .5:
-        return "karst" if warm < .3 else "limestone" if g / max(r, 1e-4) > .7 else "sandstone"
-    return "granite" if warm > .06 or light > .24 else "gneiss"
+def suits(colour, bedded: float) -> dict[str, float]:
+    """How well each kind's own cliffs go with what is seen from above: `colour` in linear light, `bedded` from 0, massive, to 1, in level beds."""
+    def told(q):
+        r, g, b = (max(float(v), 1e-3) for v in q)
+        return np.array([math.log(.21 * r + .72 * g + .07 * b) * .5, math.log(r / b), math.log(g / r) * 1.5])  # light, which soil and wet change most, then hue
+    at, out = told(colour), {}
+    for k in library.surfaces(PACK)["kinds"]:
+        off = at - told(k["colour"])
+        out[k["id"]] = float(np.exp(-(off @ off) / .22) * (1 - .6 * abs(ROCK.BEDS[k["id"]] - bedded))) + .02
+    return out
 
 
 def choose(w) -> tuple[str, str, str, str]:
     """The kind, and for the receipt how it is known, where from, and more of it."""
-    told = w.fact("rock") if hasattr(w, "fact") else None
-    kind = told.get("kind") if isinstance(told, dict) else told
-    if kind in KINDS:
-        return kind, "measured" if isinstance(told, dict) and told.get("sure", 0) > .8 else "inferred", (isinstance(told, dict) and told.get("source")) or "geological map", ""
-    faces = w.data["cliffs"]
-    many = np.concatenate([t[2][:: max(1, len(t[2]) // 500)] for t in faces])
-    kind = likely(np.median(many, 0), w.data["rock"].bedded)
-    return kind, "inferred", "colour from above, and how the slope is stepped", "a guess: no geological map was asked"
+    if isinstance(told := w.data.get("rock_kind"), str) and told in KINDS:  # somebody who knows has said
+        return told, "mapped", "whoever built this world", ""
+    known = ROCK.at(w.frame.lat, w.frame.lon)
+    many = np.concatenate([t[2][:: max(1, len(t[2]) // 500)] for t in w.data["cliffs"]])
+    seen, maps = suits(np.median(many, 0), w.data["rock"].bedded), known["kinds"]
+    score = {k: seen[k] * (maps.get(k, 0) + .03) for k in KINDS}
+    total, order = sum(score.values()), sorted(score, key=score.get, reverse=True)
+    if maps:
+        w.credits["rock"] = ROCK.FINE if known["formations"] else ROCK.CREDIT
+    by = f"{known['formations'][0]['name']}, on a geological map" if known["formations"] else "world map of the rock at the surface" if maps else ""
+    return order[0], "inferred", ", ".join(q for q in (by, "colour from above, and how the slope is stepped") if q), f"{score[order[0]] / total:.0%} sure; else {order[1]}"
 
 
 def lend(w, doc: dict, out) -> int:
