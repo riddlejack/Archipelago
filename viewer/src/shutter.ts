@@ -10,7 +10,7 @@ const TRAIL = 3.5;
 
 export class Shutter {
   /** 0 shut, as ever; 1 what has been gathered is shown */
-  readonly open = uniform(0) as N;
+  readonly open = { value: 0 };
   /** how much of passing lamps stays: none by day, when it would be sun on the waves */
   readonly night = uniform(0) as N;
   /** from how bright a thing counts as a lamp: what shows as white */
@@ -21,14 +21,22 @@ export class Shutter {
   private readonly peaks = [this.target(THREE.HalfFloatType), this.target(THREE.HalfFloatType)];
   private readonly mean = texture(this.means[0].texture) as N;
   private readonly peak = texture(this.peaks[0].texture) as N;
+  /** what the film holds, as it is shown */
+  private readonly film = this.target(THREE.HalfFloatType, THREE.LinearFilter);
+  private readonly drawn: THREE.Texture;
   private readonly quads: THREE.QuadMesh[];
   private state: unknown;
   private readonly size = new THREE.Vector2();
 
-  constructor(private readonly drawn: THREE.Texture) {
-    const now = texture(drawn).sample(screenUV) as N, was = this.mean.sample(screenUV), top = this.peak.sample(screenUV);
+  /**
+   * `shown` is the node every later pass reads the drawn scene from. While the shutter is open it is handed the film in place of
+   * the scene: a pass can hold sixteen pictures, and the one the photo is laid in has no room for the film beside them.
+   */
+  constructor(private readonly shown: N) {
+    this.drawn = shown.value as THREE.Texture;
+    const now = texture(this.drawn).sample(screenUV) as N, was = this.mean.sample(screenUV), top = this.peak.sample(screenUV);
     const lit = now.rgb.mul(smoothstep(this.white.mul(0.15), this.white.mul(0.6), max(now.r, max(now.g, now.b))));
-    this.quads = [vec4(mix(was.rgb, now.rgb.min(4000), this.part), 1), vec4(mix(max(top.rgb, lit.min(4000)), lit.min(4000), this.part.greaterThan(0.999).select(1, 0)), 1)].map((node) => {
+    this.quads = [mix(was, vec4(now.rgb.min(4000), now.a), this.part), vec4(mix(max(top.rgb, lit.min(4000)), lit.min(4000), this.part.greaterThan(0.999).select(1, 0)), 1), this.held()].map((node) => {
       const m = new THREE.NodeMaterial();
       m.fragmentNode = node as never;
       m.depthTest = m.depthWrite = false;
@@ -37,20 +45,19 @@ export class Shutter {
     });
   }
 
-  private target(type: THREE.TextureDataType = THREE.FloatType): THREE.RenderTarget {
-    return new THREE.RenderTarget(4, 4, { type, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+  private target(type: THREE.TextureDataType = THREE.FloatType, filter: THREE.MagnificationTextureFilter = THREE.NearestFilter): THREE.RenderTarget {
+    return new THREE.RenderTarget(4, 4, { type, depthBuffer: false, minFilter: filter, magFilter: filter });
   }
 
-  /** What to show of a pixel drawn as `colour`. */
-  over(colour: N): N {
-    const mean = this.mean.sample(screenUV).rgb, line = max(this.peak.sample(screenUV).rgb.sub(mean), vec3(0)).mul(this.night).mul(TRAIL);
+  /** What has been gathered of a pixel, and the lines the lamps left on it. */
+  private held(): N {
+    const mean = this.mean.sample(screenUV), line = max(this.peak.sample(screenUV).rgb.sub(mean.rgb), vec3(0)).mul(this.night).mul(TRAIL);
     // a line of light is as bright as film can hold, not as the lamp was
-    const held = line.div(dot(line, vec3(0.33)).div(this.white.mul(6)).add(1));
-    return vec4(mix(colour.rgb, mean.add(held), this.open), 1);
+    return vec4(mean.rgb.add(line.div(dot(line, vec3(0.33)).div(this.white.mul(6)).add(1))), mean.a);
   }
 
   start(): void { this.n = 0; }
-  shut(): void { this.open.value = 0; }
+  shut(): void { this.open.value = 0; this.shown.value = this.drawn; }
 
   /** Take in the frame that was just drawn. */
   add(renderer: THREE.WebGPURenderer): void {
@@ -65,9 +72,13 @@ export class Shutter {
       renderer.setRenderTarget(to);
       this.quads[i].render(renderer);
     });
-    THREE.RendererUtils.restoreRendererState(renderer, this.state as never);
     this.mean.value = this.means[this.n % 2].texture;
     this.peak.value = this.peaks[this.n % 2].texture;
+    this.film.setSize(w, h);
+    renderer.setRenderTarget(this.film);
+    this.quads[2].render(renderer);
+    THREE.RendererUtils.restoreRendererState(renderer, this.state as never);
     this.open.value = 1;
+    this.shown.value = this.film.texture;
   }
 }

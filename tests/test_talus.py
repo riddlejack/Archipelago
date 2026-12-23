@@ -1,0 +1,29 @@
+"""What falls from a cliff lies at its foot, and not on its top or out on the plain."""
+
+import numpy as np
+
+from photocopy import bigwall, talus
+
+
+def test_it_lies_at_the_foot():
+    cell = 4.0
+    x = (np.arange(256) + .5) * cell
+    # a plateau, a wall of two hundred metres, a slope of forty degrees and a plain
+    h = np.interp(x, [0, 400, 440, 600, 1024], [400, 400, 200, 70, 60])[None].repeat(200, 0)
+    thick = talus.heap(h, cell, np.ones_like(h))[100]
+    at = lambda m: thick[int(m / cell)]
+    assert at(200) < .01 and at(950) < .05
+    assert at(500) > .5
+    assert talus.heap(h, cell, np.zeros_like(h)).max() == 0  # a slope of soil sheds nothing
+
+
+def test_points_too_faint_to_have_a_shade():
+    rng = np.random.default_rng(1)
+    rgb = np.full((120, 120, 3), .2, np.float32) + rng.normal(0, .004, (120, 120, 1)).astype(np.float32)
+    ok = np.ones((120, 120), bool)
+    rgb[40:80, 40:80][rng.random((40, 40)) < .5] = .02  # a weave
+    rgb[90:118, 5:35] = .02  # and a streak that is dark indeed
+    out = bigwall._faint(rgb, ok)
+    assert out[45:75, 45:75].std() < .02 and .08 < out[45:75, 45:75].mean() < .2
+    assert out[100:108, 15:25].max() < .03
+    assert np.allclose(out[5:30, 5:30], rgb[5:30, 5:30])

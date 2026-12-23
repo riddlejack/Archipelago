@@ -136,8 +136,13 @@ def colours(c: dict, h: np.ndarray, cell: float, sat: np.ndarray, high: float, w
     much = count / np.maximum(count.sum(1, keepdims=True), 1e-3)
     mean = (lum * much).sum(1, keepdims=True)
     hue = out / lum[..., None]
-    own = (hue * much[..., None]).sum(1, keepdims=True)
+    own = np.broadcast_to((hue * much[..., None]).sum(1, keepdims=True), (2, 1, 3)).copy()
     own = own * gay + (own * .5 + .5) * (1 - gay)
+    # ten metres of ground are rock and the bushes and dust on it: bare, the stone of a cliff is as much redder than that as the dust is greyer
+    for k, more in enumerate((.6, .05)):
+        for q in (hue, own):
+            q[k] = q[k] ** (1 + more * gay)
+            q[k] /= np.maximum(q[k] @ np.array([.3, .6, .1], np.float32), 1e-3)[:, None]
     return ((own + (hue - own) * (.08 + .92 * gay)) * (mean * (lum / mean) ** (.45 + .55 * gay))[..., None]).astype(np.float32)
 
 
@@ -227,8 +232,8 @@ def _raw(w, g: Grid) -> np.ndarray | None:
 
 def strip(c: dict, seed: int = 0, n: int = 4096) -> np.ndarray:
     """The pile from bottom to top as the viewer reads it at every pixel, finer than any map of the ground: how each step of it differs in colour
-    from some ten metres about it (128 is not at all), and in a fourth channel how much steeper it stands (above 128). Two lines: bare rock, and slopes.
-    Beds thinner than the survey tells apart are made up, thick and thin as beds come."""
+    from some ten metres about it (128 is not at all), and in a fourth channel how much steeper it stands (above 128). Three lines: bare rock, slopes,
+    and how the two differ at each height. A slope lies under what fell from the beds, so little of them shows in it. Beds thinner than the survey tells apart are made up, thick and thin as beds come."""
     rng, m = np.random.default_rng(seed), c["colours"].shape[1]
     s = (np.arange(n) + .5) * m * BIN / n
     wide = 12 * n / (m * BIN)
@@ -241,11 +246,13 @@ def strip(c: dict, seed: int = 0, n: int = 4096) -> np.ndarray:
     at = np.arange(m) * BIN + BIN / 2
     hard = np.interp(s, at, c["hard"])
     lean = np.clip((hard - soft(hard, wide)) * 1.6 + .10 * fine - .35 * shut, -1, 1)
-    out = []
+    out, sides = [], []
     for k, q in enumerate(c["colours"]):
         q = np.log(np.maximum(np.stack([np.interp(s, at, q[:, b]) for b in range(3)], 1), .01))
-        d = np.exp((q - soft(q, wide)) * 1.2 + ((.10 * fine - .28 * shut) * (1 - .6 * k))[:, None])
+        d = np.exp((q - soft(q, wide)) * (1.2 - .7 * k) + ((.10 * fine - .28 * shut) * (1 - .85 * k))[:, None])
         out.append(np.column_stack([d * 128, 128 + 127 * lean * (1 - .5 * k)]))
+        sides.append(soft(q, wide))
+    out.append(np.column_stack([np.exp(sides[0] - sides[1]) * 128, np.full(n, 128.)]))
     return np.clip(np.stack(out) + .5, 0, 255).astype(np.uint8)
 
 
@@ -257,7 +264,7 @@ def pack(w, out) -> dict | None:
     g, k = c["grid"], 256.0
     x, z = Grid(g.half, int(2 * g.half / k), g.cx, g.cz).centres()
     lay = g.sample(ndimage.gaussian_filter(c["lay"], 64 / g.cell), x, z)
-    return dict(beds=out.bin("column", strip(c, int(abs(w.frame.lat * 1e4)))), low=c["low"], high=c["low"] + c["colours"].shape[1] * BIN, dip=[round(q, 5) for q in c["dip"]],
+    return dict(lines=3, beds=out.bin("column", strip(c, int(abs(w.frame.lat * 1e4)))), low=c["low"], high=c["low"] + c["colours"].shape[1] * BIN, dip=[round(q, 5) for q in c["dip"]],
                 lay=dict(n=len(x), half=g.half, cx=g.cx, cz=g.cz, metres=np.rint(lay).astype(int).ravel().tolist()))
 
 

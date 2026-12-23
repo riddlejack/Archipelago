@@ -8,7 +8,7 @@ from types import SimpleNamespace as NS
 import numpy as np
 import shapely
 
-from photocopy import buildings, facades as fa, facing, houses, library, once
+from photocopy import buildings, classical, facades as fa, facing, houses, library, once
 
 
 class W:
@@ -85,3 +85,24 @@ def test_the_example_is_understood():
     words = json.loads((Path(__file__).parents[1] / "docs/photocopy/examples/ludlow-1995-houses.json").read_text())
     known = {q["id"] for q in library.surfaces(facing.PACK)["kinds"]}
     assert len(words) >= 9 and all(set(q) <= set(houses.WORDS) and q.get("laid", "brick-red-common") in known and q.get("family", "tenement") in fa.FAMILIES for q in words)
+
+
+def test_two_of_the_map_can_be_one_house_and_stand_a_little_elsewhere():
+    a, b, c = shapely.box(0, 0, 7.5, 15), shapely.box(7.6, 0, 15, 15), shapely.box(40, 0, 50, 10)
+    part = ({"height": 72.0, "min_height": 48.0, "roof_height": None}, c)
+    said = {"aa1": {"told": {"with": "bb"}}, "cc1": {"told": {"height": 54.0, "cross": False, "moved": [2, 3]}}}
+    got = houses.placed([({"id": "aa1"}, a, True), ({"id": "bb1"}, b, True), ({"id": "cc1", "parts": [part]}, c, False)], said)
+    assert [q[0]["id"] for q in got] == ["aa1", "cc1"]
+    assert abs(got[0][1].area - 225) < .5 and len(got[0][1].simplify(.01).exterior.coords) == 5
+    p = got[1][0]
+    assert p["crossless"] and p["parts"][0][0]["height"] == 54 and p["parts"][0][0]["min_height"] == 36 and p["parts"][0][0]["roof_height"] is None
+    assert got[1][1].bounds == (42, -3, 52, 7) and part[0]["height"] == 72
+
+
+def test_what_is_of_the_wall_s_own_stone_says_so():
+    M = buildings.Mesh()
+    with classical.of_wall(M):
+        M.box((0, 0), (1, 0), (1, 1), 0, 1)
+    M.box((5, 0), (1, 0), (1, 1), 0, 1)
+    U = np.array(M.U)
+    assert (U[:20, 0] == buildings.OWN).all() and (np.abs(U[20:, 0] - buildings.OWN) > 50).all()

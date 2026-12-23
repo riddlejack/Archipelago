@@ -226,8 +226,8 @@ export class Layout {
     // brackets under the cornice, in pairs or one by one
     if (w.face === FRONT && f.flat && f.brackets && f.out > 0.3 && w.L > 1.4) {
       // a tall one is built like an old temple's: at its foot three thin steps under a ledge, over them a frieze of sunk panels,
-      // wide and narrow by turns, and only here and there, and at the ends, a great console from frieze to gutter
-      const big = f.tall > 0.9, top = w.first + w.floors * w.storey + Math.max(f.tall, 0.2), foot = top - f.tall * (big ? 0.80 : 1.12), h = f.tall * (big ? 0.64 : 0.76), pairs = !big && this.house(22) < 0.4, n = big ? Math.max(1, Math.round(w.L / 5.5)) : Math.max(2, Math.round(w.L / (pairs ? 1.35 : 0.72))), a = big ? 0.24 : 0.16;
+      // wide and narrow by turns, and over every pier between the windows, and at the ends, a great console from frieze to gutter
+      const big = f.tall > 0.9, top = w.first + w.floors * w.storey + Math.max(f.tall, 0.2), foot = top - f.tall * (big ? 0.80 : 1.12), h = f.tall * (big ? 0.64 : 0.76), pairs = !big && this.house(22) < 0.4, n = big ? Math.max(1, Math.round(w.L / 1.9)) : Math.max(2, Math.round(w.L / (pairs ? 1.35 : 0.72))), a = big ? 0.24 : 0.16;
       for (let i = 0; i <= n; i++) for (const e of pairs ? [-0.1, 0.1] : [0]) {
         const u = a + ((w.L - 2 * a) * i) / n + e;
         if (u > 0.05 && u < w.L - 0.05) this.put('bracket', u, foot, 0, big ? 0.22 : 0.12, h, f.out * (big ? 0.86 : 0.92), f.crown as Rgb, SKIN.plain, 105);
@@ -246,6 +246,8 @@ export class Layout {
           }
         }
         this.put('ledge', w.L / 2, y + high + 0.03, 0, w.L, 0.06, 0.14, f.crown as Rgb, SKIN.plain, 90);
+        // three small ones between each two, under the ledge of the gutter
+        for (let i = 0; i < n; i++) for (let k = 1; k < 4; k++) this.put('bracket', a + ((w.L - 2 * a) * (i + k / 4)) / n, top - f.tall * 0.44, 0, 0.10, f.tall * 0.20, f.out * 0.66, f.crown as Rgb, SKIN.plain, 60);
       }
       // small blocks between them
       if (f.tall > 0.7 && !big) for (let i = 0, m = Math.round(w.L / 0.24); i < m; i++) this.put('ledge', ((i + 0.5) * w.L) / m, top - f.tall * 0.45 - 0.09, f.out * 0.3, 0.11, 0.09, f.out * 0.28, f.crown as Rgb, SKIN.plain, 48);

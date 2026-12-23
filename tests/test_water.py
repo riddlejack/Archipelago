@@ -93,3 +93,22 @@ def test_a_shoreline_runs_evenly_and_a_slit_between_two_outlines_is_water():
     thread = np.zeros((40, 40), bool)
     thread[19:21] = True
     assert not water._line(thread, 1.2)[1].any()  # a brook would be lost: left as it is
+
+
+def test_a_river_bank_is_sheer_under_the_turf_and_a_lawn_by_the_water_is_not():
+    from types import SimpleNamespace
+    g = Grid(128, 256, 0, 0)
+    x, z = np.broadcast_arrays(*g.centres())
+    wet = np.abs(x) < 30
+    # west of the river a mound four metres high, as a laser leaves it; east of it a lawn that rises slowly
+    west, east = np.clip((-30 - x) * .7, 0, 4), np.clip((x - 30) * .12, 0, 4)
+    h = np.where(wet, -2, np.where(x < 0, west, east)).astype(np.float32)
+    no = np.zeros(h.shape, bool)
+    w = SimpleNamespace(grids=[g], ground=[h.copy()], place={"lat": 43.0}, data=dict(
+        wet={0: wet}, ice={0: None}, bank={0: ~no}, water_level=[np.zeros_like(h)], water_flow=[(np.zeros_like(h), wet * 1.0)], covers=[np.full(h.shape, 30)]))
+    water.cut_banks(w)
+    now = w.ground[0]
+    assert np.abs(now - h)[:, 158:].max() < 0.05 and np.abs(now - h)[wet].max() == 0
+    fall = np.abs(np.diff(now[:, :98], axis=1))[20:-20].max(1)
+    assert np.median(fall) > 1.2 and np.abs(np.diff(h[:, :98], axis=1)).max() < 0.75
+    assert (np.diff(now[20:-20, :98], axis=1) < 0.35).all()  # and nowhere a wall that stands free of the land behind it

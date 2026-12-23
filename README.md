@@ -4,7 +4,7 @@ Give it a photo. It works out where the camera stood and which way it faced, bui
 
 ![Left, Ansel Adams' photograph of the Tetons and the Snake River. Right, the same place from the same spot, built by Photocopy. The ridges, the terrace and the river run on across the line between them.](docs/photocopy/pictures/adams-1942.jpg)
 
-*Left: Ansel Adams, "The Tetons and the Snake River", 1942 (public domain). Right: what `make` built from it and a rough guess at the place. It found his spot, his lens and his tilt by itself, and cut the woods back to their height in 1942.*
+*Left: Ansel Adams, "The Tetons and the Snake River", 1942 (public domain). Right: what `make` built from it and a rough guess at the place. It found his spot, his lens and his tilt by itself, cut the woods back to their height in 1942, and planted again some 1,700 trees that are gone today.*
 
 No photo? A latitude and longitude is enough for your block or your town. A folder of photos becomes a globe, with every picture hanging over the spot it was taken.
 
@@ -41,7 +41,7 @@ Python 3.11 or later and about 6 GB of free memory. No accounts, no keys, no gra
 - **Leave the people in.** Whoever was in the picture goes on standing there, cut out, in the real place.
 - **Move the sun.** The light is the true light for that hour, day and spot. So are the moon and the dark.
 - **Hold the shutter open.** Press L and fifteen seconds of the place go into one picture: water turns smooth and cars draw lines of light. A photo that was itself a long exposure is met with one just as long.
-- **Go back.** An old photo of a street takes down the towers built since, and one of a valley cuts its woods back to the height they had. Black and white works too: the photo stays grey, the place has its colours.
+- **Go back.** An old photo of a street takes down the towers built since, and one of a valley cuts its woods back to the height they had and plants again the ones that have gone. Black and white works too: the photo stays grey, the place has its colours.
 - **Read the names** of the peaks and towers in view.
 - **See what is real.** Every world carries a receipt: what was surveyed, what was mapped, what was worked out from its surroundings and what was made up.
 - **Take it away** as a side-by-side still, a short film, a link to one exact view, or a single file.
