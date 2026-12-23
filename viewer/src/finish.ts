@@ -31,6 +31,7 @@
 // Under a picture built up over frames (temporal.ts) the gather's noise is turned a little each frame (`phase`) and averages
 // out there. Left at 0 the noise stands still.
 import {
+  DataUtils,
   FloatType,
   HalfFloatType,
   LinearFilter,
@@ -81,6 +82,8 @@ export interface FinishSpec {
   middle?: number;
   /** Veiling glare: the share of what is over white that spreads. Default 0.06. */
   glare?: number;
+  /** The scene luminance (before exposure) that comes out white: what is brighter spreads a veil. Default 1.2. */
+  white?: number;
   /** Metres at which the air has taken half of the occlusion and the contact shadow. Default 2500. */
   air?: number;
 }
@@ -96,6 +99,7 @@ export const FINISH_DEFAULTS: Required<FinishSpec> = {
   local: 0.16,
   middle: 0.22,
   glare: 0.06,
+  white: 1.2,
   air: 2500,
 };
 
@@ -123,6 +127,8 @@ export interface Finish {
   readonly spec: Required<FinishSpec>;
   /** 0..1, another each frame: turns the gather's noise, for a picture built up over frames. 0: it stands still. */
   readonly phase: { value: number };
+  /** How many stops the land in the last picture lay over the middle, on the whole; the sky counts as the middle. */
+  meter: (renderer: WebGPURenderer) => Promise<number>;
   dispose: () => void;
 }
 
@@ -186,6 +192,7 @@ export function makeFinish(scenePass: PassNode, camera: Camera, given: FinishSpe
     local: uniform(spec.local),
     middle: uniform(Math.log2(spec.middle)),
     glare: uniform(spec.glare),
+    white: uniform(spec.white),
     air: uniform(spec.air),
   };
 
@@ -348,10 +355,10 @@ export function makeFinish(scenePass: PassNode, camera: Camera, given: FinishSpe
     const w: N = float(0).toVar();
     for (const [x, y] of [[-0.25, -0.25], [0.25, -0.25], [-0.25, 0.25], [0.25, 0.25]] as const) {
       const q: N = screenUV.add(px.mul(vec2(x, y)));
-      const c: N = min(colourNode.sample(q).rgb, vec3(24));
+      const c: N = min(colourNode.sample(q).rgb, vec3(u.white.mul(20)));
       const lum: N = dot(c, LUMA).toVar();
       const ground: N = nearAt(q).lessThan(SKY * 0.5).select(float(1), float(0));
-      glare.addAssign(c.mul(max(lum.sub(1.2), 0).div(lum.add(1e-4))).mul(0.25));
+      glare.addAssign(c.mul(max(lum.sub(u.white), 0).div(lum.add(1e-4))).mul(0.25));
       log.addAssign(log2(max(lum, 0.004)).mul(ground));
       w.addAssign(ground);
     }
@@ -477,7 +484,14 @@ export function makeFinish(scenePass: PassNode, camera: Camera, given: FinishSpe
       u.local.value = spec.local;
       u.middle.value = Math.log2(spec.middle);
       u.glare.value = spec.glare;
+      u.white.value = spec.white;
       u.air.value = spec.air;
+    },
+    meter: async (renderer) => {
+      const { width: w, height: h } = wideA, px = (await renderer.readRenderTargetPixelsAsync(wideA, 0, 0, w, h)) as Uint16Array, row = px.length / h;
+      let sum = 0, n = 0;
+      for (let y = 2; y < h; y += 5) for (let x = 2; x < w; x += 5) { sum += DataUtils.fromHalfFloat(px[Math.floor(y * row) + x * 4 + 3]); n++; }
+      return sum / Math.max(1, n) - Math.log2(spec.middle);
     },
     dispose: () => {
       for (const t of targets) t.dispose();
