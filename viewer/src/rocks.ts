@@ -2,9 +2,11 @@
 // boulders of a river. Where it lies is worked out from the shape of the land, since nobody has mapped single rocks.
 import * as THREE from 'three/webgpu';
 import {
-  Fn, abs, attribute, clamp, cos, dFdx, dFdy, dot, float, floor, int, ivec2, max, mix, normalize, oneMinus, positionWorld, property, select, sin, smoothstep, step, texture, textureLoad,
+  Fn, If, abs, attribute, clamp, cos, dFdx, dFdy, dot, float, floor, int, ivec2, length, max, mix, normalize, oneMinus, positionWorld, property, select, sin, smoothstep, step, texture, textureLoad,
   transformNormalToView, varyingProperty, vec3, vec4,
 } from './nodes';
+import { coat, type Coat } from './coat';
+import type { Grain } from './grain';
 import type { WorldDoc } from './load';
 import { mulberry, noiseTexture } from './noise';
 import { GRASS, GRAVEL, OPEN, ROCK, SAND, SCRUB, SOIL, type PlantGround } from './plant-ground';
@@ -39,6 +41,12 @@ interface Lot {
 }
 
 const GREY = [1.08, 1, 0.86];
+/** The usual colour of the rock a country is made of (linear), where its geology is known. */
+export function usualRock(doc: WorldDoc): readonly number[] | null {
+  return doc.materials?.list.find((q) => q.id === doc.cliffs?.kind)?.colour ?? null;
+}
+/** A river's stones come from everywhere up the valley, and most of that is the valley's own rock; dry, they are dusted paler than a clean break of it. */
+export const gathered = (any: number, rock: number): number => any ** 0.15 * Math.min(1, rock * 1.45) ** 0.85;
 /** A river's worth of stone colours, the same as the gravel's: most are grey, some warm, a few pale or rusty. */
 const DYES = [[1, 1, 1.02], [0.8, 0.82, 0.86], [1.1, 1, 0.86], [1.55, 1.5, 1.42], [1.05, 0.78, 0.62], [0.62, 0.63, 0.66], [0.95, 1, 0.92]], SHARE = [0.34, 0.54, 0.74, 0.81, 0.88, 0.95, 1];
 const pick = (r: number): number => SHARE.findIndex((s) => r <= s);
@@ -218,17 +226,20 @@ export class Rocks {
   private readonly m = new THREE.Matrix4();
   private readonly round = new THREE.Sphere();
   private readonly tint = new THREE.Color();
+  /** the usual colour of the rock that the country is made of, where that is known */
+  private kind: readonly number[] | null = null;
 
-  static load(doc: WorldDoc, plants: Plants, layers: Layers): Rocks {
+  static load(doc: WorldDoc, plants: Plants, layers: Layers, grain: Grain | null = null, growth: Grain | null = null): Rocks {
     const R = new Rocks(), ground = plants['ground'] as PlantGround | undefined;
     if (!ground) return R;
     R.ground = ground;
     R.sea = doc.ocean ? doc.ocean.level : -1e9;
     R.bare = BARE[doc.plants?.kind ?? ''] ?? BARE.temperate;
+    R.kind = usualRock(doc);
     R.fall = new Fall(ground, R.sea);
     const shapes = Array.from({ length: SHAPES }, (_, i) => breaks(i));
     for (const lot of R.lots) for (const l of lot.levels) {
-      const h = new Heap(l.cut, l.most, l.shade, shapes, (t) => R.skin(t, layers, MOSS[doc.plants?.kind ?? ''] ?? 0));
+      const h = new Heap(l.cut, l.most, l.shade, shapes, (t) => R.skin(t, layers, MOSS[doc.plants?.kind ?? ''] ?? 0, grain, growth && doc.cliffs?.coat ? { low: doc.cliffs.coat.colours[0], at: (...a) => coat(doc.cliffs!.coat!, growth, ...a) } : null));
       lot.heaps.push(h);
       R.group.add(h.mesh);
     }
@@ -295,8 +306,9 @@ export class Rocks {
       // and where grass covers it the ground's colour is not the stone's: go most of the way to plain grey-buff of the same brightness
       const c = g.classAt(from[0], from[1]), seen = this.tint.r * 0.3 + this.tint.g * 0.6 + this.tint.b * 0.1, L = Math.min(0.42, Math.max(lie.fell ? 0.19 : 0.085, seen)), lift = Math.max(1, L / Math.max(seen, 0.02)), own = c === ROCK || c === GRAVEL || c === SAND ? 0.8 : 0.2, k0 = (0.72 + tone * 0.5) * (own > 0.5 ? 1 : Math.max(1, 0.17 / L));
       // a river has gathered its stones from everywhere, so they go by its own mix and not by the bank they lie on
-      const dyed = DYES[lie.worn ? pick(tone) : 0], pale = lie.worn ? Math.max(L, 0.27) * 1.12 : L, keep = lie.worn ? 0.25 : own, hue = lie.worn ? 0.82 + which * 0.36 : k0;
-      const mixed = (v: number, i: number) => (v * lift * keep + pale * GREY[i] * (1 - keep)) * hue * (lie.worn ? dyed[i] : 1);
+      const dyed = DYES[lie.worn ? pick(tone) : 0], K = this.kind, pale = lie.worn ? (K ? gathered(0.30, K[1]) : Math.max(L, 0.27) * 1.12) : L, keep = lie.worn ? 0.25 : own, hue = lie.worn ? 0.82 + which * 0.36 : k0;
+      // what broke off a cliff is the cliff's own rock: its usual colour, with a little of what is seen from above, be that lichen, dust or shade
+      const mixed = (v: number, i: number) => (K && !lie.worn ? K[i] ** 0.88 * Math.max(v * lift, 0.03) ** 0.12 * (0.78 + tone * 0.44) : (v * lift * keep + pale * (K ? K[i] / K[1] : GREY[i]) * (1 - keep)) * hue * (lie.worn ? (K ? dyed[i] ** 0.45 : dyed[i]) : 1));
       const wet = Math.max(g.shoreline(x, z), this.sea > -1e8 && g.height(x, z) < this.sea + 4 ? this.sea + 0.7 : -1e9);
       const shape = lie.worn ? SHAPES - 1 - Math.floor(which * ROUND) : Math.floor(which * (SHAPES - ROUND));
       out.push(x, y, z, size * 0.5, spin, flatness, lean, shape + (g.classAt(x, z) === SNOW ? 0.5 : 0), mixed(this.tint.r, 0), mixed(this.tint.g, 1), mixed(this.tint.b, 2), wet);
@@ -304,7 +316,7 @@ export class Rocks {
     return Float32Array.from(out);
   }
 
-  private skin(shapes: THREE.DataTexture, L: Layers, moss: number): THREE.MeshStandardNodeMaterial {
+  private skin(shapes: THREE.DataTexture, L: Layers, moss: number, grain: Grain | null, grows: { low: [number, number, number]; at: (p: N, n: N, face: N, open: N, dx: N, dy: N, foot: N) => Coat } | null): THREE.MeshStandardNodeMaterial {
     const m = new THREE.MeshStandardNodeMaterial(), own = property('vec3', 'rockN'), rough = property('float', 'rockR'), shut = property('float', 'rockAo');
     const vNor = varyingProperty('vec3', 'vLooseNor') as N, vCol = varyingProperty('vec4', 'vLooseCol') as N, vFoot = varyingProperty('vec3', 'vLooseFoot') as N, vAt = varyingProperty('vec3', 'vLooseAt') as N, vWorn = varyingProperty('float', 'vLooseWorn') as N;
     m.positionNode = Fn(() => {
@@ -334,8 +346,16 @@ export class Rocks {
       const raw = oneMinus(vWorn.mul(0.82)).toVar(), rel = S.relief.xy.mul(0.55).add(F.relief.xy.mul(0.4)).mul(raw).toVar();
       const bump = select(side, vec3(0, rel.y, rel.x), select(top, vec3(rel.x, 0, rel.y), vec3(rel.x, rel.y, 0)));
       own.assign(normalize(n.add(bump)));
+      const tint = mix(vec3(1), S.tint, raw.mul(0.85)).mul(mix(vec3(1), F.tint, raw.mul(0.5))).toVar(), open = float(1).toVar();
+      // the rock the country is made of is known, down to its crystals: a block of it looks as its cliff does (grain.ts)
+      if (grain) If(vWorn.lessThan(0.5), () => {
+        const r = grain.lay({ p: q, n }, dx, dy, max(length(dx), length(dy)).toVar(), float(0), null);
+        own.assign(normalize(n.sub(r.grad.sub(n.mul(dot(r.grad, n))))));
+        tint.assign(r.tint);
+        open.assign(r.open);
+      });
       const near = texture(noiseTexture(), uv.mul(0.61)).toVar(), wide = texture(noiseTexture(), positionWorld.xz.div(3.7).add(positionWorld.y.div(5))).toVar();
-      const col = vCol.rgb.mul(mix(vec3(1), S.tint, raw.mul(0.85))).mul(mix(vec3(1), F.tint, raw.mul(0.5))).mul(mix(float(0.86), float(1.14), near.r)).toVar();
+      const col = vCol.rgb.mul(tint).mul(mix(float(0.86), float(1.14), near.r)).toVar();
       // beds in the stone, a hand apart and none too even
       const bed = sin(q.y.mul(13).add(near.g.mul(9)).add(wide.g.mul(11))).toVar();
       col.mulAssign(bed.mul(raw).mul(0.035).add(1));
@@ -345,7 +365,15 @@ export class Rocks {
       // pale crusts on what faces the weather, and moss in the damp
       const up = smoothstep(0.1, 0.8, own.y).toVar(), lum = dot(col, vec3(0.3, 0.6, 0.1)).toVar();
       col.assign(mix(col, vec3(1.08, 1.06, 0.92).mul(lum.mul(1.35)), smoothstep(0.58, 0.72, near.b).mul(up.mul(0.6).add(0.15))));
-      col.assign(mix(col, vec3(0.055, 0.078, 0.022), smoothstep(0.62, 0.35, wide.g.add(near.b.mul(0.3)).sub(0.12)).mul(up).mul(moss)));
+      if (!grows) col.assign(mix(col, vec3(0.055, 0.078, 0.022), smoothstep(0.62, 0.35, wide.g.add(near.b.mul(0.3)).sub(0.12)).mul(up).mul(moss)));
+      else If(vWorn.lessThan(0.5), () => { // the moss of its cliff, where it rains enough for that
+        const c = grows.at(q, own, n, open, dx, dy, max(length(dx), length(dy)).toVar());
+        // sheep, frost and floods keep a loose stone barer than a wall, and what lies this low seldom dries out to yellow
+        const on = c.on.mul(smoothstep(0.44, 0.60, wide.g.mul(0.55).add(near.b.mul(0.45)).add(n.y.mul(0.10)))).mul(smoothstep(0.05, 0.45, positionWorld.y.sub(vFoot.z))).toVar();
+        col.assign(mix(col, mix(c.colour, vec3(...grows.low).mul(1.15), 0.55), on));
+        own.assign(normalize(mix(own, normalize(n.sub(c.grad)), on)));
+        open.assign(mix(open, open.mul(0.4).add(0.6).mul(c.open), on));
+      });
       // earth is splashed on its foot, and the sea and the river darken it as high as they reach
       const above = vFoot.x.div(max(vFoot.y, 0.05)).toVar();
       col.assign(mix(this.ground.colourNode(positionWorld.xz).mul(0.9), col, smoothstep(-0.05, 0.32, above.add(near.r.mul(0.2)).sub(0.1)).mul(0.6).add(0.4)));
@@ -358,7 +386,7 @@ export class Rocks {
       // a wet stone shines in the air; one under water does not, the light that would glance off it having gone the water's way
       rough.assign(mix(mix(mix(float(0.9), float(0.34), wet), float(1), smoothstep(0.02, -0.10, positionWorld.y.sub(vFoot.z))), float(0.8), snow));
       // little sky reaches the crease where it meets the ground
-      shut.assign(smoothstep(-0.05, 0.4, above).mul(0.45).add(0.55).mul(clamp(S.tint.g.mul(0.5).add(0.5), 0.55, 1)));
+      shut.assign(smoothstep(-0.05, 0.4, above).mul(0.45).add(0.55).mul(clamp(S.tint.g.mul(0.5).add(0.5), 0.55, 1)).mul(open));
       return vec4(col, 1);
     })();
     m.normalNode = transformNormalToView(own);

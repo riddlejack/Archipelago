@@ -8,6 +8,7 @@ import {
 import type { PlantsDoc } from './load';
 import { mulberry, noiseTexture } from './noise';
 import { BED, FOREST, GRAVEL, MOWN, PlantGround, ROCK, SAND, SCRUB, SOIL } from './plant-ground';
+import { gathered } from './rocks';
 import type { Sky } from './sky';
 import { FALLEN, fallenMap, leafMaterial, leaves, type FallenDoc } from './plant-leaves';
 import { TUFTS, tuftMaterial, tuftRow, tuftShape, type TuftSheet } from './plant-tuft';
@@ -28,7 +29,7 @@ const LEVEL = 0.058; // metres over the ground at which the small ones among the
 const HEAPS = [{ from: 0.012, to: 0.135, whole: 0.05 }, { from: 0.034, to: 0.135, whole: 9 }, { from: 0.078, to: 0.135, whole: 9 }];
 const ROWS = 17;
 
-export interface Shared { eye: N; px: N; gust: (xz: N) => N; ground: PlantGround; sky: Sky; table: THREE.DataTexture }
+export interface Shared { eye: N; px: N; gust: (xz: N) => N; ground: PlantGround; sky: Sky; table: THREE.DataTexture; /** the usual colour of the country's rock, where that is known */ rock: readonly number[] | null }
 
 /** The builder's swards as a texture: height, fullness, width, tussocks; bend, seed, dry, rows; its own green, stones, how grey that green is; its tuft (plant-tuft.ts). */
 export function swardTable(d: PlantsDoc): THREE.DataTexture {
@@ -321,16 +322,17 @@ function cobbleSkin(m: THREE.MeshStandardNodeMaterial, col: N, nor: N, wet: N, a
     // a vein of quartz in one of a dozen
     c.assign(mix(c, vec3(0.55, 0.53, 0.49), smoothstep(0.035, 0.012, abs(mid.b.sub(0.5))).mul(plain).mul(step(kind.mul(13).fract(), 0.2)).mul(0.6)));
     own.assign(normalize(n.add(vec3(fine.g, fine.b, fine.r).sub(0.5).mul(0.28).add(vec3(mica.g, mica.r, mica.b).sub(0.5).mul(0.45)))));
-    return vec4(c.mul(mix(vec3(1), vec3(0.42, 0.355, 0.275), wet)), 1);
+    return vec4(c.mul(mix(vec3(1), vec3(0.44, 0.40, 0.35), wet)), 1);
   })();
   m.normalNode = transformNormalToView(own);
-  m.roughnessNode = mix(float(0.92), float(0.2), wet);
+  m.roughnessNode = mix(float(0.92), float(0.34), wet);
   m.metalnessNode = float(0);
 }
 
 function pebbleMaterial(ring: Ring, S: Shared, L: Layers, packed = false): THREE.MeshStandardNodeMaterial {
   const m = new THREE.MeshStandardNodeMaterial(), { ground } = S, big = ring.band[0] > 0;
   const vCol = varyingProperty('vec3', 'vStoneCol') as N, vNor = varyingProperty('vec3', 'vStoneNor') as N, vWet = varyingProperty('vec2', 'vStoneWet') as N, vAt = varyingProperty('vec4', 'vStoneAt') as N;
+  const of = (any: number[]) => vec3(...(any.map((v, i) => (S.rock ? gathered(v, S.rock[i]) : v)) as [number, number, number]));
   m.positionNode = Fn(() => {
     const { xz, r, rank } = placed(ring), row = int(ground.classNode(xz.add(r.xy.sub(0.5)))).toVar();
     const site = ground.siteNode(xz), g = ground.groundNode(xz), dist = length(S.eye.sub(vec3(xz.x, g.y, xz.y)));
@@ -353,7 +355,7 @@ function pebbleMaterial(ring: Ring, S: Shared, L: Layers, packed = false): THREE
     const h1 = fract(r.y.mul(17.3)), hue = mix(mix(vec3(0.97, 1.0, 1.02), vec3(1.14, 1.0, 0.80), smoothstep(0.55, 0.75, r.y)), vec3(1.28, 0.92, 0.72), step(0.93, r.y));
     const tone = mix(mix(float(0.62), float(ring.size > 4 ? 0.72 : 0.58), bar), mix(float(1.25), float(ring.size > 4 ? 1.18 : 1.30), bar), r.x).mul(mix(float(1), float(0.5), step(0.90, h1))).mul(mix(float(1), float(1.7), step(h1, 0.05)));
     // (dry, they are dusted with the river's pale silt, and are the brightest ground in sight)
-    vCol.assign(mix(ground.colourNode(xz), mix(vec3(0.235, 0.222, 0.200), vec3(0.590, 0.545, 0.480), bar), mix(float(0.6), float(0.85), bar)).mul(mix(hue, vec3(1), bar.mul(0.45))).mul(tone).mul(mix(clamp(v.y.mul(0.6).add(0.75), 0.35, 1), smoothstep(-0.40, 0.10, v.y).mul(ring.size < 4 ? 0.62 : ring.size < 8 ? 0.52 : 0.40).add(ring.size < 4 ? 0.38 : ring.size < 8 ? 0.48 : 0.60), bar)));
+    vCol.assign(mix(ground.colourNode(xz), mix(of([0.235, 0.222, 0.200]), of([0.590, 0.545, 0.480]), bar), mix(float(0.6), float(0.85), bar)).mul(mix(hue, vec3(1), S.rock ? float(0.65) : bar.mul(0.45))).mul(tone).mul(mix(clamp(v.y.mul(0.6).add(0.75), 0.35, 1), smoothstep(-0.40, 0.10, v.y).mul(ring.size < 4 ? 0.62 : ring.size < 8 ? 0.52 : 0.40).add(ring.size < 4 ? 0.38 : ring.size < 8 ? 0.48 : 0.60), bar)));
     vNor.assign(normalize(spin(n).add(vec3(0, mix(float(0.6), float(ring.size > 4 ? 1.5 : 0.95), bar), 0)))); // light off the ground fills the shaded side of small things
     vWet.assign(vec2(mix(smoothstep(0.5, -0.4, site.water), smoothstep(0.65, 0.05, site.water.add(r.y.sub(0.5).mul(0.5))), bar), v.y));
     if (packed) vAt.assign(vec4(v.mul(small).add(r.xyz.mul(9)), r.y.mul(31.7).add(r.w.mul(5.3)).fract()));
@@ -409,12 +411,12 @@ export class Sward {
   }
 }
 
-export const shared = (ground: PlantGround, sky: Sky, d: PlantsDoc): Shared => {
+export const shared = (ground: PlantGround, sky: Sky, d: PlantsDoc, rock: readonly number[] | null = null): Shared => {
   const eye = uniform(new THREE.Vector3()).setGroup(renderGroup), px = uniform(1000).setGroup(renderGroup);
   // gusts cross the ground with the wind, a dozen metres apart
   const gust = (xz: N): N => {
     const w = sky.wind.mul(time.mul(0.8));
     return texture(noiseTexture(), xz.sub(w).div(62)).level(0).r.mul(0.75).add(texture(noiseTexture(), xz.sub(w.mul(1.35)).div(19)).level(0).g.mul(0.35)).sub(0.12);
   };
-  return { eye, px, gust, ground, sky, table: swardTable(d) };
+  return { eye, px, gust, ground, sky, table: swardTable(d), rock };
 };
