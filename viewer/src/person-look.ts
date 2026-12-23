@@ -136,7 +136,7 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
     // high on a top it is something else: how near the arm hole is
     If(isV(Part.TOP).or(isV(Part.DRAPE).and(loose.greaterThan(0.001))).and(y0.greaterThan(0.98)), () => { extra.assign(vec4(loose, extra.yzw)); loose.assign(0); });
     // hair lies flat under a hat
-    If(isV(Part.HAIR).and(l0.w.greaterThan(0.5)), () => { p.assign(p.sub(vec3(0, 1.63, -0.012)).mul(mix(float(1), float(0.82), smoothstep(1.585, 1.63, p.y))).add(vec3(0, 1.63, -0.012))); });
+    If(isV(Part.HAIR).and(l0.w.greaterThan(0.5)), () => { p.assign(p.sub(vec3(0, 1.63, -0.012)).mul(mix(float(1), float(0.82), smoothstep(1.622, 1.672, p.y))).add(vec3(0, 1.63, -0.012))); });
     // whatever is worn below keeps inside what hangs over it, and trousers go into boots
     If(isV(Part.PANTS).or(isV(Part.SKIRT)).or(isV(Part.LEG)), () => {
       const open = step(9.5, look(T, 11, row).w).toVar();
@@ -280,9 +280,13 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
     gone.assign(gone.or(slit).or(part.equal(Part.TOP).and(vX.x.lessThan([0.97, 0.8, 0.5][level])).or(part.equal(Part.DRAPE).and(vX.x.lessThan(1.04)))));
     if (!near) return gone.not();
     // a lock is as many hairs as there are in its picture, and what is under the locks thins out toward its edge
+    // each lash its own length and lean, and none thinner than what can be seen
+    const la = vU.x.mul(34).add(vU.y.mul(sin(vU.x.mul(9))).mul(0.8)), li = floor(la), lr = fract(sin(li.mul(12.99)).mul(437.5)), ll = vU.y.div(lr.mul(0.55).add(0.45)), blur = fwidth(vU.x.mul(34)), lashes = max(abs(fract(la).sub(0.5).add(lr.sub(0.5).mul(0.3))).lessThan(oneMinus(ll).mul(0.26).add(blur.mul(0.12))).select(1, 0), blur.greaterThan(1.1).select(1, 0)).greaterThan(0.5).and(ll.lessThan(mix(float(1), float(0.35), smoothstep(0.5, 1.4, blur))));
     const lock = texture(kit.marks, vU.xy).r, loose = texture(noiseTexture(), vec2(vU.x.mul(27), vU.y.mul(1.6))).b, lash = part.equal(Part.EYE).and(vX.w.sub(Kind.LASH).abs().lessThan(0.5));
-    const hair = select(vU.z.greaterThan(1.9), lock.greaterThan(mix(float(1.02), float(0.30), smoothstep(-0.05, 0.16, fract(vU.y.mul(2)).add(loose.sub(0.5).mul(0.30))))), loose.mul(1.5).sub(0.25).greaterThan(vU.z.mul(1.1).sub(0.25)));
-    return gone.not().and(part.notEqual(Part.HAIR).or(hair)).and(lash.not().or(fract(vU.x.mul(16)).sub(0.5).abs().mul(2).add(vU.y.mul(0.9)).lessThan(1.0)));
+    const hair = select(vU.z.greaterThan(1.9), lock.greaterThan(loose.sub(0.5).mul(0.25).add(0.42)), loose.mul(1.5).sub(0.25).greaterThan(vU.z.mul(1.6).sub(0.25)));
+    return gone.not().and(part.notEqual(Part.HAIR).or(hair))
+      .and(part.notEqual(Part.EYE).or(vX.w.lessThan(Kind.BEARD - 0.5)).or(lock.greaterThan(loose.sub(0.5).mul(0.25).add(0.40))))
+      .and(lash.not().or(vX.z.greaterThan(2.5)).or(lashes));
   })();
   mat.roughnessNode = rough;
   if (near) mat.setupLightingModel = () => new BodyLight(worn, kinds, vA) as never;
