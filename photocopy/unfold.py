@@ -454,14 +454,17 @@ def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None,
     if water is not None:  # nor does what is mirrored in it stand anywhere
         wet = cv2.resize(water.astype(np.float32), (w, h), interpolation=cv2.INTER_LINEAR) > 0.5
         q[wet], lies[wet], earth[wet] = 0, False, False
-    if walls:  # scraps between the roofs, that were read as neither one house nor the next
+    if walls:  # scraps over and between the roofs, that were read as neither one house nor the next: the town has roofs, tanks and gables of its own
         loose = (q > 0) & ~front & ~lies
+        grounded, on = np.zeros_like(loose), np.ones(w, bool)  # what has the ground under it all the way down may be a person or a post
+        for y in range(h - 1, -1, -1):
+            on = np.where(loose[y], on, lies[y])
+            grounded[y] = loose[y] & on
+        grounded = ndimage.binary_dilation(grounded, iterations=3) & loose
         bits, k = ndimage.label(loose)
-        thick = ndimage.binary_opening(loose, np.ones((9, 9)))
-        small = np.bincount(bits.ravel(), thick.ravel(), k + 1) < 0.0025 * h * w
-        small[np.unique(bits[ndimage.binary_dilation(lies, iterations=3)])] = False  # what stands on the ground may be a person or a post
-        small[0] = False
-        q[small[bits]] = 0
+        great = np.bincount(bits.ravel(), ndimage.binary_opening(loose, np.ones((9, 9))).ravel(), k + 1) > 0.03 * h * w
+        great[0] = False
+        q[loose & ~grounded & ~great[bits]] = 0
     if surveyed:  # nothing is seen through measured ground: a bush read as beyond the bank it grows on stands on the bank
         for i, box in enumerate(ndimage.find_objects(lab), 1):
             if box is None:
@@ -493,6 +496,17 @@ def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None,
             seam = both & (q < 0.8 * np.minimum(one, two))
             whole[seam] = np.maximum(whole, np.maximum(one, two))[seam]
     q = whole
+    # a crumb at a thing's rim that was read as farther off, half leaf and half what shines behind it, belongs to the thing
+    firm = ndimage.binary_opening((q > 0) & (np.abs(q / np.maximum(cv2.medianBlur(q.astype(np.float32), 5), 1e-6) - 1) < 0.05), np.ones((7, 7)))
+    away, (r, i) = ndimage.distance_transform_edt(~firm, return_indices=True)
+    crumb = (q > 0) & ~firm & ~lies & ~faced & (away < 0.03 * h) & (q < 0.93 * q[r, i]) & (q[r, i] > 1 / 40)
+    bits, k = ndimage.label(crumb, np.ones((3, 3)))
+    crumb &= (np.bincount(bits.ravel(), minlength=k + 1) < 0.0015 * h * w)[bits]
+    q[crumb] = q[r, i][crumb]
+    for i, box in enumerate(ndimage.find_objects(lab), 1):  # and what is nearly all at one distance is there with every leaf: a thistle, a sign
+        m = (lab[box] == i) & (q[box] > 1 / 40) & ~lies[box] & ~faced[box] if box is not None else np.zeros(1, bool)
+        if m.sum() > 60 and (np.abs(q[box][m] / (mid := float(np.median(q[box][m]))) - 1) < 0.15).mean() > 0.75:
+            q[box][m & (q[box] < 0.85 * mid)] = mid
     if people is not None:
         q[cv2.resize(ndimage.maximum_filter(people, 9).astype(np.float32), (w, h)) > 0.3] = 0  # they have a print of their own
     q[(q > 1 / NEAR) | (q < 1 / FAR)] = 0

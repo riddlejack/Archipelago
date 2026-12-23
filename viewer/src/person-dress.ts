@@ -41,7 +41,7 @@ export interface Person {
 
 /** Texels of a row. What is in them, in order:
  *  0 top, ear-rings (1 studs, 2 drops), hair, hat (shapes) | 1 shoe, prop (shapes), weight, size of the head | 2 skin, hair, top, what is under it | 3 bottom, second colour of the top, shoe, sole | 4 bag, hat, tights, socks
- *  5 cut of the top, of the bottom, weave of the top, seed | 6 beard (1 stubble, 2 whole and by its fraction longer, 3 a moustache, 4 that and the chin), glasses, years beyond sixty, female | 7 hem, collar's kind (1 a hood, 3 quilted; 4 and 5 open at the sides from the hip and from the waist), shade of the hair, dark | 8 ease, curly, head (0 African, 1 East Asian, 2 European or West or South Asian), age 0..1
+ *  5 cut of the top, of the bottom, weave of the top, seed | 6 beard (1 stubble, 2 whole and by its fraction longer, 3 a moustache, 4 that and the chin), glasses, years beyond sixty, female | 7 hem, collar's kind (1 a hood, 2 a quilted coat with one, 3 quilted; 4 and 5 open at the sides from the hip and from the waist), shade of the hair, dark | 8 ease, curly, head (0 African, 1 East Asian, 2 European or West or South Asian), age 0..1
  *  9 bottom, drape (shapes), pleats, kind of hat | 10 the neck: front, back, half width, shape | 11 sleeve (or less than 0: a strap), tie or kind of swimwear, kind of shoe and half the bottom's hem, open and detail | 12 bottom's second and third colour and weave, top's third colour
  *  13 drape: three colours, weave | 14 hat's second and third colour, weave, kind of drape | 15 number on the back, bag, ribbon, gloves | 16 how high trousers are tucked in, sleeves of what is under, hood is up, build of the face (African * 64 + East Asian of 63)
  *  17-20 how much of each shape the head has (person-kit.ts), then how cheerful they are, and how the hair is done where paint must say so (1 cornrows) */
@@ -315,6 +315,13 @@ export function person(seed: number, place: Place, wish: Wish = {}): Person {
     helmet: () => { const site = style === 'hivis' || style === 'work'; set(site ? { hat: 'hard', ha: any([0xe8c020, 0xeceae5, 0xe07a1c, 0x2f5f9a]) } : style === 'snow' ? { hat: 'helmet', ha: any([0x17181a, 0xeceae5, 0x5d6166, 0x8a2c29, 0x2b5580]), hb: any([0xc87a2a, 0x3a6a8a, 0x6a4a8a]) } : { hat: 'bike', ha: any([0x17181a, 0x17181a, 0xeceae5, 0xb3403a, 0x2f5f9a, 0xc3d62f]) }); },
   };
   if (!O.bald) put[local as Cover]?.();
+  // whoever covers her hair mostly covers arms and legs as well: long sleeves, and a tunic over anything tight
+  if (f && !child && !wish.kit && /^(hijab|shayla|niqab)$/.test(O.hat) && has(0.94)) {
+    const was = TOPS[O.top], short = !!was && was.sleeve < 0.3;
+    if (/^(fDress|fSun|fShift)$/.test(O.top)) { O.top = 'fMaxi'; O.bottom = 'fLegs'; }
+    else if (short) { O.top = has(0.45) ? 'fTunic' : F > 22 ? 'fShirt' : 'fBlouse'; O.chest = false; }
+    if (/^(fShorts|fKnee|fPencil|fPleated|fLegs|fSkinny)$/.test(O.bottom) && TOPS[O.top].hem > 0.7) { O.bottom = has(0.3) ? 'fMaxiSkirt' : 'fWide'; O.a = of(hues('17181a:5 232c45:3 6b5a54:2 a3947a:2 e4dccb:1')); O.low = undefined; O.lowWeave = 0; }
+  }
   if (style === 'hivis' && O.hat === 'none' && has(0.6)) put.helmet!();
   if (style === 'chuba' && O.hat === 'none' && has(0.2)) put.sunhat!();
   if (style === 'deel' && O.hat === 'none') F < -4 ? put.fur!() : has(0.5) && put.cowboy!();
@@ -382,7 +389,7 @@ export function person(seed: number, place: Place, wish: Wish = {}): Person {
   // a young child's head is nearly as big as a grown-up's
   const headScale = child ? 1 + (1.75 / height - 1) * 0.62 : f ? 1.02 + (1.63 / height - 1) * 0.4 : 1 + (1.76 / height - 1) * 0.4;
   const cut = O.cut ?? CUT[tops] ?? Cut.PLAIN, low = O.low ?? LOW[O.bottom] ?? (G.hem < 0 ? Low.PLAIN : /Skirt|Knee|Pencil|Pleat|Gym|Sari|Sarong|Lungi|Wrap|Pollera|Chima|Corte/.test(O.bottom) ? Low.SKIRT : /Legs|none/.test(O.bottom) ? Low.PLAIN : Low.CHINO), N = G.neck, strap = STRAP[tops];
-  const collar = G.collar === 'hood' ? 1 : G.quilt ? 3 : tops === 'fAodai' ? 5 : /Kurta|Kameez/.test(tops) ? 4 : 0, detail = O.chest ? 3 : clamp(O.sash, 0, 9.4), bag = PROPS.indexOf(O.prop), fold = O.drape === 'none' ? 0 : /waistcoat|gilet/.test(O.drape) ? 1 : O.drape.startsWith('vest') ? 2 : O.drape === 'agbada' ? 0.3 : /shawl|blanket|poncho/.test(O.drape) ? 0.4 : 0;
+  const collar = G.quilt ? (G.collar === 'hood' ? 2 : 3) : G.collar === 'hood' ? 1 : tops === 'fAodai' ? 5 : /Kurta|Kameez/.test(tops) ? 4 : 0, detail = O.chest ? 3 : clamp(O.sash, 0, 9.4), bag = PROPS.indexOf(O.prop), fold = O.drape === 'none' ? 0 : /waistcoat|gilet/.test(O.drape) ? 1 : O.drape.startsWith('vest') ? 2 : O.drape === 'agbada' ? 0.3 : /shawl|blanket|poncho/.test(O.drape) ? 0.4 : 0;
   const row = [
     TOP_NAMES.indexOf(tops), (child || years > 60 ? 0 : r() * 0) + rings, HAIR_NAMES.indexOf(hair), HAT_NAMES.indexOf(hat),
     SHOES.indexOf(O.shoe) + (f || child ? SHOES.length : 0), bag, heavy, headScale,
