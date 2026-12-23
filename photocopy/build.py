@@ -14,7 +14,7 @@ import numpy as np
 import shapely
 from scipy import ndimage
 
-from . import __version__, cliffs, coast, fronts, geo, life, net, plants, relief, stairs, surface, trees, views, water
+from . import __version__, cliffs, close, coast, fronts, geo, life, net, plants, relief, stairs, surface, trees, views, water
 from . import buildings as B
 from .raster import Grid, fill
 from .sources import aurora, canopy, dem, gbif, imagery, lidar, overture, weather
@@ -49,7 +49,7 @@ class World:
             m = np.isnan(out) & g.contains(x, z, g.cell)
             if m.any():
                 out[m] = g.sample(a, x[m], z[m])
-        return np.nan_to_num(out)
+        return np.nan_to_num(out) + close.more(self, x, z)
 
     def footing(self, x: float, z: float) -> float:
         """What somebody at this spot stands on: the ground, or a jetty or a boat where the map says still water."""
@@ -250,6 +250,10 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
         x, z = g.centres()
         curve.append(geo.drop(x * x + z * z))
     w.ground = [(a - e0 - c).astype(np.float32) for a, c in zip(G, curve)]
+    w.data["survey"], w.data["lidar"] = w.ground[0].copy(), survey.name if scans[0] is not None else None
+    w.data["scans"] = scans
+    if close.lay(w):
+        log("ground close by: " + w.receipt[-1]["detail"])
     x, z = wide.centres()
     w.data["sheet"] = dict(grid=wide, ground=(G[4] - e0 - geo.drop(x * x + z * z)).astype(np.float32), native=sheet.native)
     w.data["ahead"] = relief.seat(far_off, hills, None, e0)

@@ -13,7 +13,7 @@ import shapely
 import shapely.ops
 from PIL import Image
 
-from . import __version__, cliffs, dress, geo, life, plants, relief, surface, water
+from . import __version__, cliffs, close, dress, geo, life, plants, relief, surface, water
 from .build import BUNDLE, World
 from .photo import zone
 from .raster import Grid
@@ -243,6 +243,7 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
     doc["weather"] = w.data.get("weather")
     doc["kp"] = w.data.get("kp")
     doc["rings"], doc["reliefs"] = rings, relief.pack(w, W)
+    doc["close"] = close.pack(w, W)
     if w.data["near"].get("segment"):
         doc["marks"] = W.image("marks", _marks(w), 85)
     m = w.data.get("buildings")

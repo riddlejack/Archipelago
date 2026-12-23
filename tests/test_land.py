@@ -155,3 +155,59 @@ def test_a_road_changes_its_surface_where_the_map_says():
     j = 128
     assert k[j, 128 + 40] == surface.ASPHALT and k[j, 128 + 126] in (surface.GRAVEL, surface.GRASS)
     assert (k == surface.GRAVEL).any() and k[10, 10] == surface.GRASS
+
+
+def close_by(monkeypatch, dense=8.0):
+    """A plain with a kerb 15 cm high, seen by a laser good to 2 cm."""
+    from photocopy import close
+    from photocopy.sources import lidar
+    kerb = lambda x, z: 2 + .02 * x + .15 * (x > 3.4)
+    w = world(1.0)
+    w.grids[0] = Grid(512, 1024)
+    w.origin_elevation = 0.0
+    w.ground[0] = np.mean([kerb(w.grids[0].centres()[0] + d, 0) for d in (-.4, -.2, 0, .2, .4)], 0).astype(np.float32)
+    w.data["survey"], w.data["scans"], w.data["lidar"] = w.ground[0].copy(), [True, None], "made up"
+    rng = np.random.default_rng(1)
+
+    def fetch(survey, frame, half, spacing, cx, cz):
+        n = int(dense * (2 * half) ** 2)
+        x, z = rng.uniform(-half, half, (2, n)) + [[cx], [cz]]
+        y = kerb(x, z) + rng.normal(0, .02, n) + geo.drop(x * x + z * z)
+        return lidar.Points(x, y, z, np.full(n, 2), *np.ones((3, n)))
+    monkeypatch.setattr(lidar, "surveys", lambda f: [lidar.Survey("made up", "", 2024, dense)])
+    monkeypatch.setattr(lidar, "fetch", fetch)
+    return w, kerb, close
+
+
+def test_a_dense_laser_shows_a_kerb_close_by(monkeypatch):
+    w, kerb, close = close_by(monkeypatch)
+    x, z = np.meshgrid(np.r_[2:2.9:.1, 4:4.8:.1], np.arange(-40, 40, .5))
+    before = np.abs(w.height(x.ravel(), z.ravel()) - kerb(x, z).ravel()).mean()
+    assert close.lay(w)
+    after = np.abs(w.height(x.ravel(), z.ravel()) - kerb(x, z).ravel())
+    assert after.mean() < .02 and after.mean() < before
+    x = np.linspace(127.2, 128, 9)  # and it runs into the near ring without a step
+    assert np.abs(close.more(w, x, x * 0)).max() < 1e-3
+    assert w.receipt[-1]["how"] == "surveyed"
+
+
+def test_what_is_done_to_the_near_ring_is_done_close_by(monkeypatch):
+    w, kerb, close = close_by(monkeypatch)
+    close.lay(w)
+    w.ground[0][500:524, 500:530] -= 1.5  # a ditch is dug through the kerb
+    x, z = np.linspace(-5, 8, 40), np.zeros(40)
+    assert np.allclose(w.height(x, z), w.grids[0].sample(w.ground[0], x, z), atol=1e-6)
+
+
+def test_a_thin_laser_is_left_at_a_metre(monkeypatch):
+    w, _, close = close_by(monkeypatch, 1.5)
+    assert not close.lay(w) and "close" not in w.data
+
+
+def test_the_fine_square_follows_a_second_photographer(monkeypatch):
+    w, _, close = close_by(monkeypatch)
+    close.lay(w)
+    assert not close.follow(w, 12, 5)
+    assert close.follow(w, 80, 0) and w.data["close"]["grid"].cx == 40
+    assert close.follow(w, 300, 0) and w.data["close"]["grid"].cx > 250
+    assert not close.follow(w, 505, 0)  # there the near ring already turns into the next
