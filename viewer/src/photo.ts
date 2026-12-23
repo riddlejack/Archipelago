@@ -12,6 +12,7 @@ const NOTHING = 1e8;
 /** Nothing closer to the lens than this many metres is drawn. */
 export const NEAR = 0.3;
 const STEPS = 88;
+const BRIGHT = [0.2126, 0.7152, 0.0722];
 /** How much of its lead over red and blue a green keeps, whatever the photo's palette. */
 const LEAF = 0.75;
 /** How far the patches in which the photo wears away move over with every metre up a wall. */
@@ -115,9 +116,9 @@ export class PhotoLayer {
   private readonly rests = new Map<PhotoDoc, THREE.Texture>();
   private readonly stuff = texture3D(UNTOUCHED);
   private readonly stuffs = new Map<PhotoDoc, THREE.Data3DTexture>();
-  /** the other way: what each colour of the photo, on the ground and in the sky, is in the place itself */
-  private readonly undo = [texture3D(UNTOUCHED), texture3D(UNTOUCHED)];
-  private readonly undone = new Map<PhotoDoc, THREE.Data3DTexture[]>();
+  /** the other way: what each colour of the photo is in the place itself, as bright as it is in the photo */
+  private readonly undo = texture3D(UNTOUCHED);
+  private readonly undone = new Map<PhotoDoc, THREE.Data3DTexture>();
   private readonly cache = new Map<string, Promise<THREE.Texture>>();
 
   constructor(private readonly src: Source) {
@@ -248,9 +249,11 @@ export class PhotoLayer {
       // near ground is leant toward the photo; sky and far land, which stand in the same place in both, are given its colours
       const point = vec4(shown, 1).toVar(), seenAs = (f: N[]) => vec3(...f.map((c) => dot(c, point))), away1 = smoothstep(0.4, 14, this.moved);
       // a photo is a camera's taste and often somebody's edit. On its spot the place is lent its colours, to lie under it line for line and shade for
-      // shade; a few steps off both are given back their own
-      const real = max(this.truth, away1).toVar(), learnt = min(this.match.mul(1.43), 1).mul(real.oneMinus()).toVar(), sunlit = min(this.match.mul(1.43), 1);
-      const plainly = (c: N, i: 0 | 1) => c.add(this.undo[i].sample(c.mul(SCALE).add(SHIFT)).level(0).rgb.mul(real)).clamp(0, 1);
+      // shade; a few steps off both are given back their own hues, and only light and dark stay as the photo has them. Far land and the sky wear
+      // the air of that hour, which nothing but the photo has measured
+      const real = max(this.truth, away1).mul(oneMinus(smoothstep(2500, 7000, z))).toVar(), learnt = min(this.match.mul(1.43), 1).toVar();
+      const plainly = (c: N) => c.add(this.undo.sample(c.mul(SCALE).add(SHIFT)).level(0).rgb.mul(real)).clamp(0, 1);
+      const bright = (c: N) => dot(c, vec3(...BRIGHT)).add(0.004);
       // black and white stay where they are, and what lies between is drawn toward them
       const mid = shown.clamp(0, 1).pow(this.bend).toVar(), g = this.punch.y;
       const bent = vec4(mix(mid.div(g).pow(this.punch.x).mul(g), oneMinus(oneMinus(mid).div(g.oneMinus()).pow(this.punch.x).mul(g.oneMinus())), step(vec3(g), mid)), 1).toVar();
@@ -259,14 +262,16 @@ export class PhotoLayer {
       // a photo of sand and sea has no say in how green a leaf is: green keeps most of its lead over the other two, at the same brightness
       const lead = (c: N) => c.g.sub(max(c.r, c.b)), kept = max(0, min(lead(bent).mul(LEAF), 0.2).sub(lead(toned))).mul(smoothstep(0, 0.05, lead(bent)));
       toned.assign(toned.add(vec3(-0.72, 0.28, -0.72).mul(kept)).clamp(0, 1));
-      const near = toned.add(this.stuff.sample(toned.mul(SCALE).add(SHIFT)).level(0).rgb);
+      const near = toned.add(this.stuff.sample(toned.mul(SCALE).add(SHIFT)).level(0).rgb).toVar();
+      const known = this.undo.sample(near.clamp(0, 1).mul(SCALE).add(SHIFT)).level(0).a;
+      near.assign(mix(near, bent.rgb.mul(bright(near.clamp(0, 1)).div(bright(bent.rgb))), real.mul(smoothstep(0.15, 0.6, known))));
       const own = mix(mix(shown, near, learnt), mix(shown, mix(seenAs(this.land), seenAs(this.film), sky), learnt), smoothstep(2500, 7000, z)).clamp(0, 1).toVar();
 
       // where the photo's camera sees this point; what lies in the sky keeps its direction however far one walks
       const w = this.world.mul(vec4(view, sky.oneMinus())).toVar();
       // at its own hour the photo's sky is the sky
       if (heaven) If(sky.mul(this.match).greaterThan(0), () => {
-        own.assign(mix(own, plainly(heaven(normalize(w.xyz), own, this.rest), 1), sunlit));
+        own.assign(mix(own, heaven(normalize(w.xyz), own, this.rest), learnt));
       });
       const q = this.toShot.mul(w).toVar(), qz = q.z.negate().toVar();
       const uv = vec2(this.centre.x.add(q.x.div(max(qz, 1e-4)).mul(this.focal.x)), this.centre.y.sub(q.y.div(max(qz, 1e-4)).mul(this.focal.y))).toVar();
@@ -300,14 +305,14 @@ export class PhotoLayer {
       const back = step(0, r.z); // from behind, the bare side of the paper
       own.assign(mix(own, mix(vec3(0.93, 0.925, 0.90), cut.rgb, them.mul(oneMinus(back))).mul(this.dim), max(them, paper).mul(here)));
       const k = seen.mul(stays).mul(this.fade).mul(mix(this.behind, this.ahead, side));
-      const print = texture(this.picture, uv).rgb.toVar(), col = mix(own, mix(plainly(print, 0), plainly(print, 1), sky), k).toVar();
+      const col = mix(own, plainly(texture(this.picture, uv).rgb), k).toVar();
       // the photo unfolded: everything in it stood up at its own distance, as far round as the picture will bear
       // and with the photo put away, on the spot too, whatever stands there that no map knows of: a gate, a pine, a bank of sage
       const some = max(much, this.up.mul(this.fold.z).mul(oneMinus(this.fade))).toVar();
       If(some.greaterThan(0.001), () => {
         const hit = this.strike(o, r).toVar();
         const p = o.add(r.mul(hit.z)).toVar();
-        const turn = smoothstep(0.56, 0.8, dot(normalize(r), normalize(p)));
+        const turn = smoothstep(0.56, 0.8, dot(normalize(r), normalize(p))).toVar();
         // a guess of the world's that stands where the photo saw nothing gives way
         const clear = inside.mul(step(qz.mul(q0), 0.9)).mul(sky.oneMinus());
         const first = max(step(hit.z, z.mul(1.03).add(0.4)), clear);
@@ -315,9 +320,11 @@ export class PhotoLayer {
         const lies = oneMinus(smoothstep(0.05, 0.14, abs(hit.z.div(max(z, 0.1)).sub(1)))); // on our ground, not standing over it
         const edge = min(min(hit.x, oneMinus(hit.x)), oneMinus(hit.y));
         const whole = mix(float(1), mix(wear(down, edge), smoothstep(0, 0.045, edge), steep(hit.xy)), lies);
+        // seen from above, a row of trees is no wall with trees painted on it
+        turn.mulAssign(mix(oneMinus(smoothstep(0.07, 0.16, abs(normalize(r).y.sub(normalize(p).y)))), float(1), lies));
         const ours = texture(this.near, floor(hit.xy.mul(this.fold.xy)).add(0.5).div(this.fold.xy)).level(0).g; // ground or a house, which the world has
         const stands = oneMinus(max(lies, ours)).mul(step(hit.z.mul(1.12), z)).mul(smoothstep(2.6, 3.4, hit.z)).mul(oneMinus(smoothstep(60, 90, hit.z)));
-        col.assign(mix(col, plainly(texture(this.picture, hit.xy).level(0).rgb, 0).mul(this.dim), hit.w.mul(turn).mul(first).mul(whole).mul(mix(stands, float(1), away)).mul(some)));
+        col.assign(mix(col, plainly(texture(this.picture, hit.xy).level(0).rgb).mul(this.dim), hit.w.mul(turn).mul(first).mul(whole).mul(mix(stands, float(1), away)).mul(some)));
       });
       // the lamp: a hard bright line, and its light spilling on the page
       const d = abs(at.x.sub(this.lamp.x));
@@ -347,7 +354,7 @@ export class PhotoLayer {
     this.punch.value.set(v[49], v[50]);
     this.rest.value = (this.current && this.rests.get(this.current)) ?? NONE;
     this.stuff.value = (this.current && this.stuffs.get(this.current)) ?? UNTOUCHED;
-    this.undo.forEach((t, i) => { t.value = (this.current && this.undone.get(this.current)?.[i]) ?? UNTOUCHED; });
+    this.undo.value = (this.current && this.undone.get(this.current)) ?? UNTOUCHED;
   }
 
   /** How much brighter the photo is than the world, as light on the sensor: the ground decides, the sky has a say. In `isSky`, 1 is sky, 0 is
@@ -364,7 +371,8 @@ export class PhotoLayer {
     return w ? Math.exp(sum / w) : 1;
   }
 
-  /** Lean the world's light and warmth toward the photo's, ground and sky apart, from small copies of both seen from the same spot. */
+  /** Lean the world's light and warmth toward the photo's, ground and sky apart, from small copies of both seen from the same spot.
+   *  `near` is 1 on land near by and 2 on water. */
   fit(world: Uint8Array, isSky: Uint8Array, photo: Uint8ClampedArray, hills: Uint8Array, near: Uint8Array): void {
     const hold = (v: number, r: number) => Math.min(1 + r, Math.max(1 / (1 + r), v));
     for (const s of [0, 1]) {
@@ -413,8 +421,15 @@ export class PhotoLayer {
     this.stuff.value = UNTOUCHED;
     // colour by colour only where the two lie on one another; the palette asks for no such thing
     if (!['low', 'none'].includes(this.current?.fit?.confidence ?? '')) this.stuffs.set(this.current!, (this.stuff.value = swatches(world, photo, near, print)));
-    this.undone.get(this.current!)?.forEach((t) => t.dispose());
-    this.undone.set(this.current!, [near, isSky.map((s) => (s === 1 ? 1 : 0))].map((use, i) => (this.undo[i].value = swatches(photo, world, use, (c) => c))));
+    const place = new Float32Array(world.length), bright = (c: number[]) => c[0] * BRIGHT[0] + c[1] * BRIGHT[1] + c[2] * BRIGHT[2] + 0.004;
+    for (let i = 0; i < near.length; i++) {
+      // how blue a sea or a river was that day depends on its sky, and no satellite knows: water stays as the photo has it
+      if (near[i] === 2) { for (let q = 0; q < 3; q++) place[i * 4 + q] = photo[i * 4 + q]; continue; }
+      const c = [0, 1, 2].map((q) => curve(world[i * 4 + q] / 255)), k = bright([0, 1, 2].map((q) => photo[i * 4 + q] / 255)) / bright(c);
+      for (let q = 0; q < 3; q++) place[i * 4 + q] = Math.min(255, 255 * c[q] * k);
+    }
+    this.undone.get(this.current!)?.dispose();
+    this.undone.set(this.current!, (this.undo.value = swatches(photo, place, near, (c) => c, near.map((n) => (n === 1 ? 1 : 0)))));
   }
 
   /** What is still missing between the world's sky and the photo's, smoothed: carried on past the photo's edges, it hides them. */

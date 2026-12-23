@@ -215,7 +215,8 @@ export class App {
       if (over) for (let c = 0; c < 3; c++) ph[(y * W + x) * 4 + c] = above[(y * W + x) * 4 + c];
       hills[y * W + x] = t > 5000 && t < Infinity ? 1 : 0;
       // where the frame is all housefront, that is what the photo has most to say about
-      near[y * W + x] = (t < 5000 && !held) || (t === Infinity && d.skyless) ? 1 : 0;
+      const p = way.multiplyScalar(t < 5000 ? t : 0).add(this.camera.position), wet = t < 5000 && (this.water?.top(p.x, p.z) ?? -1e9) > p.y - 0.05;
+      near[y * W + x] = (t < 5000 && !held) || (t === Infinity && d.skyless) ? (wet ? 2 : 1) : 0;
     }
     // WebGL hands pictures back from the bottom row up
     const up = !!(this.renderer.backend as unknown as { isWebGLBackend?: boolean }).isWebGLBackend;

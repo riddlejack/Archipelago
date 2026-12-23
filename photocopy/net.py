@@ -34,8 +34,12 @@ def cache_path(url: str, suffix: str = "") -> Path:
     return CACHE / h[:2] / (h + suffix)
 
 
+def kept(url: str) -> bool:
+    return cache_path(requests.Request("GET", url).prepare().url).is_file()
+
+
 def get(url: str, *, params: dict | None = None, cache: bool = True, timeout: float = 60, tries: int = 3,
-        missing_ok: bool = False) -> bytes | None:
+        missing_ok: bool = False, keep=None) -> bytes | None:
     """Fetch a URL, cached. Returns None for a 403/404 when missing_ok (public buckets answer 403 for absent keys)."""
     full = requests.Request("GET", url, params=params).prepare().url
     p = cache_path(full)
@@ -59,7 +63,7 @@ def get(url: str, *, params: dict | None = None, cache: bool = True, timeout: fl
             if r.status_code == 429 or r.status_code >= 500:
                 raise requests.HTTPError(f"{r.status_code} from {url}")
             r.raise_for_status()
-            if cache:
+            if cache and (keep is None or keep(r.content)):
                 _keep(p, r.content)
             return r.content
         except requests.exceptions.ProxyError as e:

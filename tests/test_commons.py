@@ -1,6 +1,7 @@
 """Photos other people gave away."""
 
 import io
+import json
 
 import pytest
 from PIL import Image
@@ -36,3 +37,17 @@ def test_what_the_camera_wrote_goes_back_into_the_file(tmp_path, monkeypatch):
     s = photo.read(commons.fetch(commons.parse(dict(query=dict(pages=[page(1)])))[0], tmp_path))
     assert (s.lat, s.lon) == pytest.approx((44.1070, 9.7270), abs=1e-5) and s.bearing == pytest.approx(327.86, abs=.02)
     assert s.fov_from == "exif35" and s.utc.startswith("2022-08-29T13:28:33")
+
+
+def test_a_picture_is_fetched_from_where_all_sizes_are():
+    p = page(1)
+    p["imageinfo"][0] |= dict(thumburl="https://thumb.wikimedia.org/wikipedia/commons/thumb/4/44/A.jpg/1920px-A.jpg?utm_source=x", url="https://upload.wikimedia.org/wikipedia/commons/4/44/A.jpg?utm_source=x")
+    got = commons.parse(dict(query=dict(pages=[p])))[0]
+    assert got.file == "https://upload.wikimedia.org/wikipedia/commons/thumb/4/44/A.jpg/1920px-A.jpg" and got.full == "https://upload.wikimedia.org/wikipedia/commons/4/44/A.jpg"
+
+
+def test_being_busy_is_not_finding_nothing(monkeypatch):
+    said = [b'{"error":{"code":"cirrussearch-too-busy-error","info":"Search is currently too busy."}}'] * 2 + [json.dumps(dict(query=dict(pages=[page(1)]))).encode()]
+    monkeypatch.setattr(commons.net, "get", lambda *a, **k: said.pop(0))
+    monkeypatch.setattr(commons.time, "sleep", lambda s: None)
+    assert len(commons.near(1, 2)) == 1
