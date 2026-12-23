@@ -47,3 +47,12 @@ def test_a_far_one_costs_a_third_and_a_small_one_is_as_it_was():
     near, far = len(raised(job(41, 84))[3].T), len(raised(job(41, 84, near=False))[3].T)
     assert far < 16000 and far < 0.55 * near
     assert not mosques.fits(job(14, 18))
+
+
+def test_a_wide_church_cut_through_by_a_court_still_has_its_nave():
+    ring = shapely.box(-40, -20, 40, 20).difference(shapely.box(-6, -14, 6, 14))
+    look, fam = landmarks.look("church", {"class": "church"}, "italy", ring.area, 7, "IT", 41.9)
+    j = B.Job(ring, -0.5, 0.0, 14.0, 0, None, None, fa.settle(fam, 7), 7, False, {"id": "x", "class": "church", "look": look, "cc": "IT"})
+    M = B.Mesh()
+    landmarks.build(j, M, np.random.default_rng(1))
+    assert len(M.T) and np.isfinite(np.array(M.P, float)).all()

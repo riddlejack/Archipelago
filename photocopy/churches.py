@@ -117,8 +117,9 @@ def plan(j, look, rng) -> list[Mass]:
     if aisled:
         t = 0.24 * w
         mid = T.intersection(shapely.box(n0, v0 + t, n1, v1 - t))
-        out.append(gable(back(mid), E0, ground + body * 1.25, (w - 2 * t) / 2 * look.pitch, ang, role="nave"))
-        ridge = out[0].peak
+        for g in sorted(roofs._parts(mid, 4), key=lambda q: -q.area):
+            out.append(gable(back(g), E0, ground + body * 1.25, (w - 2 * t) / 2 * look.pitch, ang, role="nave"))
+        ridge = out[0].peak if out else ridge
         for x, y, q in ((v0, v0 + t, -1), (v1 - t, v1, 1)):
             for g in roofs._parts(T.intersection(shapely.box(n0, x, n1, y)), 4):
                 nx = P(0, q)
