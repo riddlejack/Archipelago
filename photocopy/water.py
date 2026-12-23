@@ -1051,7 +1051,8 @@ def sharp_banks(w) -> None:
 
 
 def turfed(w, k: np.ndarray) -> np.ndarray:
-    """The kinds of ground on a bank the river has cut: raw earth down the sheer and below it, and brush, whose roots hold the lip, along its top."""
+    """The kinds of ground on a bank the river has cut: raw earth down the sheer and below it, and brush, whose roots hold the lip, along its top
+    and here and there at its foot."""
     s, g = w.data.get("bank_shape"), w.grids[0]
     if s is None:
         return k
@@ -1065,6 +1066,10 @@ def turfed(w, k: np.ndarray) -> np.ndarray:
     k = k.copy()
     k[raw & (wild | (k == surface.FOREST))] = surface.SOIL
     k[lip & np.isin(k, (surface.SOIL, surface.GRAVEL))] = surface.SCRUB
+    # what slid down took its brush along, and at the foot it goes on growing, here a thicket and there bare earth
+    v = ndimage.gaussian_filter(np.random.default_rng(23).standard_normal(k.shape), 1.1 * q / g.cell)
+    foot = on & (h > .5) & (h <= T - 1.25 * step) & (v > .2 * v.std())
+    k[foot & np.isin(k, (surface.SOIL, surface.GRAVEL))] = surface.SCRUB
     w.data["lip"] = lip[::q, ::q]
     return k
 
