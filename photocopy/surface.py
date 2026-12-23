@@ -66,13 +66,14 @@ def freezing(lat: float, month: int, elevation: np.ndarray) -> np.ndarray:
 
 def width_of(seg) -> float:
     p = seg.props
+    lane = p.get("country") and p.get("class") in ("residential", "unclassified", "living_street")
     if p.get("fits"):
-        return p["fits"]
+        return min(p["fits"], 5.0) if lane else p["fits"]  # a drive across the fields is not a street, whatever the country builds in town
     for r in p.get("width_rules") or []:
         if r.get("value"):
             return float(min(r["value"], 40))
     w = ROAD_WIDTH.get(p.get("class"), 4)
-    return min(w, 5.5) if p.get("country") and p.get("class") in ("residential", "unclassified", "living_street") else w
+    return min(w, 5.5) if lane else w
 
 
 def country(grid: Grid, wc: np.ndarray | None, over: dict) -> None:
