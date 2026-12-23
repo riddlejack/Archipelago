@@ -1,6 +1,6 @@
 // The light street lamps throw, faked: one map of the near ring that anything can look its own light up in.
 import * as THREE from 'three/webgpu';
-import { Fn, If, clamp, dot, float, length, max, min, normalize, oneMinus, renderGroup, texture, uniform, vec2, vec3 } from './nodes';
+import { Fn, If, clamp, dot, float, length, max, min, normalize, oneMinus, renderGroup, step, texture, uniform, vec2, vec3 } from './nodes';
 import type { Ring } from './load';
 import type { Sky } from './sky';
 
@@ -21,6 +21,12 @@ export function lampLight(p: N, above: N | null = null): N {
   // over the lamps it is dark
   const over = max(above.sub(4.5), 0).div(2.4);
   return e.div(over.mul(over).add(1));
+}
+
+/** The lamps themselves, as what is polished mirrors them: light that comes along d to p, which is `above` metres over the ground. They all hang at one height here. */
+export function lampHeads(p: N, d: N, above: N, reach: N): N {
+  const t = max(float(7).sub(above), 0.5).div(max(d.y, 0.05)).toVar(), l = map.sample(vec2(p.x.add(d.x.mul(t)).sub(frame.x), p.z.add(d.z.mul(t)).sub(frame.y)).mul(frame.z)).level(0);
+  return l.rgb.mul(l.rgb).div(dot(l.rgb, l.rgb).add(1e-3)).mul(l.a.mul(l.a)).mul(step(t, min(reach, 70))).mul(power).mul(7);
 }
 
 /**
@@ -45,19 +51,21 @@ export interface Light { x: number; y: number; z: number; ground: number; lumen:
 
 /** Work the map out for these lamps. */
 export function castLamps(lights: Light[], ring: Ring): void {
-  const cell = (ring.half * 2) / SIZE, sum = new Float32Array(SIZE * SIZE * 3), x0 = ring.cx - ring.half, z0 = ring.cz - ring.half;
+  const cell = (ring.half * 2) / SIZE, sum = new Float32Array(SIZE * SIZE * 3), head = new Uint8Array(SIZE * SIZE), wide = Math.max(0.9, cell * 1.8), x0 = ring.cx - ring.half, z0 = ring.cz - ring.half;
   for (const l of lights) {
     const h = Math.max(2.5, l.y - l.ground), R = Math.min(26, h * 3.4), i0 = Math.max(0, Math.floor((l.x - R - x0) / cell)), i1 = Math.min(SIZE - 1, Math.ceil((l.x + R - x0) / cell));
     const j0 = Math.max(0, Math.floor((l.z - R - z0) / cell)), j1 = Math.min(SIZE - 1, Math.ceil((l.z + R - z0) / cell));
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
       const d2 = (x0 + (i + 0.5) * cell - l.x) ** 2 + (z0 + (j + 0.5) * cell - l.z) ** 2, edge = 1 - d2 / (R * R);
       if (edge <= 0) continue;
+      head[j * SIZE + i] = Math.max(head[j * SIZE + i], 255 * (1 - Math.sqrt(d2) / wide));
       // a lamp straight above, so that its light lies in a pool, faded to nothing at the edge
       const e = ((l.lumen * 81 * h) / (h * h + d2) ** 1.5 / 9) * edge, k = (j * SIZE + i) * 3;
       for (let c = 0; c < 3; c++) sum[k + c] += e * l.tone[c];
     }
   }
   const px = new Uint8Array(SIZE * SIZE * 4);
+  for (let i = 0; i < SIZE * SIZE; i++) px[i * 4 + 3] = head[i];
   for (let i = 0; i < SIZE * SIZE; i++) for (let c = 0; c < 3; c++) px[i * 4 + c] = Math.min(255, Math.sqrt(sum[i * 3 + c] / 2) * 255);
   const t = new THREE.DataTexture(px, SIZE, SIZE);
   t.magFilter = t.minFilter = THREE.LinearFilter;

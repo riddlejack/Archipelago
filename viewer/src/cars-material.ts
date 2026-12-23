@@ -23,11 +23,11 @@ export interface Shared { sky: Sky; unit: N; sheet: THREE.DataTexture; dirt: N; 
 /** By material: colour, how rough; how far a metal, how much lacquer, how much dirt it takes. The paints' colours come with each car. */
 const LOOKS: Record<string, [r: number, g: number, b: number, rough: number, metal: number, coat: number, dirt?: number]> = {
   paint: [1, 1, 1, 0.42, 0, 1, 1], paint2: [1, 1, 1, 0.42, 0, 1, 1], white: [0.66, 0.66, 0.64, 0.38, 0, 0.6, 1], box: [0.62, 0.62, 0.60, 0.5, 0, 0.25, 1],
-  gloss: [0.006, 0.006, 0.007, 0.16, 0, 0.8, 0.6], plastic: [0.020, 0.020, 0.021, 0.58, 0, 0, 1], rubber: [0.017, 0.0168, 0.0165, 0.82, 0, 0, 0.45], chrome: [0.66, 0.67, 0.69, 0.09, 1, 0, 0.5],
+  gloss: [0.006, 0.006, 0.007, 0.16, 0, 0.8, 0.6], plastic: [0.020, 0.020, 0.021, 0.58, 0, 0, 1], rubber: [0.029, 0.0285, 0.028, 0.76, 0, 0, 0.45], chrome: [0.66, 0.67, 0.69, 0.09, 1, 0, 0.5],
   alloy: [0.50, 0.51, 0.525, 0.28, 0.9, 0.25, 0.55], steel: [0.10, 0.10, 0.105, 0.45, 0.4, 0, 1], disc: [0.20, 0.185, 0.17, 0.38, 0.9, 0], gap: [0.006, 0.006, 0.006, 0.9, 0, 0],
   trim: [0.036, 0.035, 0.034, 0.8, 0, 0], liner: [0.26, 0.25, 0.235, 0.95, 0, 0], seat: [0.040, 0.040, 0.042, 0.85, 0, 0], dash: [0.017, 0.017, 0.018, 0.72, 0, 0], screen: [0.012, 0.012, 0.013, 0.12, 0, 0],
   glass: [0.010, 0.012, 0.012, 0.05, 0, 1, 0.3], tinted: [0.006, 0.006, 0.006, 0.05, 0, 1, 0.3], lens: [0.30, 0.31, 0.32, 0.08, 0.3, 1, 0.4], reflector: [0.58, 0.59, 0.61, 0.20, 0.95, 0], beam: [0.62, 0.65, 0.68, 0.1, 0.3, 0.5], drl: [0.42, 0.44, 0.46, 0.30, 0, 0.3],
-  tail: [0.20, 0.007, 0.008, 0.16, 0, 1, 0.5], tail_lit: [0.36, 0.010, 0.012, 0.24, 0, 0.6, 0.5], amber: [0.34, 0.085, 0.006, 0.24, 0, 0.6, 0.5], reverse: [0.50, 0.50, 0.50, 0.24, 0, 0.6, 0.5],
+  tail: [0.125, 0.004, 0.005, 0.16, 0, 1, 0.5], tail_lit: [0.36, 0.010, 0.012, 0.24, 0, 0.6, 0.5], amber: [0.27, 0.075, 0.008, 0.24, 0, 0.6, 0.5], reverse: [0.50, 0.50, 0.50, 0.24, 0, 0.6, 0.5],
   under: [0.008, 0.008, 0.008, 0.95, 0, 0], skin: [0.40, 0.25, 0.18, 0.6, 0, 0], cloth: [0.05, 0.055, 0.08, 0.9, 0, 0], hair: [0.02, 0.014, 0.01, 0.8, 0, 0],
   sign: [0.7, 0.6, 0.4, 0.4, 0, 0.3], mirror: [0.72, 0.74, 0.76, 0.03, 1, 0], plate_f: [1, 1, 1, 0.42, 0, 0, 0.7], plate_r: [1, 1, 1, 0.42, 0, 0, 0.7],
 };
@@ -62,13 +62,15 @@ export const wall = (far: number, high: number): number => Math.round(Math.min(9
 function frame(k: Shared, wheel: boolean) {
   const A = attribute('carA', 'vec4'), B = attribute('carB', 'vec4'), C = attribute('carC', 'vec4'), D = attribute('carD', 'vec4'), P = attribute('position', 'vec3'), nor = attribute('nor', 'vec4'), part = attribute('part', 'vec4');
   const id = int(part.x.mul(255).add(0.5)), one = k.rows.element(id.mul(2)), two = k.rows.element(id.mul(2).add(1)), is = (n: string): N => step(abs(part.x.mul(255).sub(MAT[n])), 0.25);
-  const turned = (v: N): N => {
+  const turned = (v: N, point = false): N => {
     if (!wheel) return v;
     // spun about its axle, set round to the other side of the car, and steered
     const s = sin(D.x), c = cos(D.x), a = vec3(v.x, v.y.mul(c).sub(v.z.mul(s)), v.y.mul(s).add(v.z.mul(c))), e = C.x.sign(), b = vec3(a.x.mul(e), a.y, a.z.mul(e)), q = sin(D.y), r = cos(D.y);
-    return vec3(b.x.mul(r).add(b.z.mul(q)), b.y, b.z.mul(r).sub(b.x.mul(q)));
+    // about the middle of its tread, not its outer face
+    const mid = e.mul(D.z).mul(point ? 0.1075 : 0), x = b.x.add(mid);
+    return vec3(x.mul(r).add(b.z.mul(q)).sub(mid), b.y, b.z.mul(r).sub(x.mul(q)));
   };
-  const body = wheel ? turned(P.mul(vec3(D.z, C.w, C.w))).add(C.xyz) : P;
+  const body = wheel ? turned(P.mul(vec3(D.z, C.w, C.w)), true).add(C.xyz) : P;
   // nobody at the wheel: they are folded away into a point
   const crew = wheel ? float(0) : max(is('skin'), max(is('cloth'), is('hair'))).mul(oneMinus(D.w));
   const placed = select(crew.greaterThan(0.5), vec3(0, 0.5, 0), body);
@@ -132,8 +134,8 @@ export function carMaterial(k: Shared, wheel = false, far = false): THREE.MeshPh
       });
       // a lamp's glass is ribbed inside
       If(ribbed.greaterThan(0.5), () => {
-        const c = abs(fract(vec2(p.x.add(p.z), p.y).mul(110)).sub(0.5));
-        col.mulAssign(mix(float(1), max(c.x, c.y).mul(1.5).add(0.45), drop(float(5), float(2.5), L)));
+        const c = abs(fract(vec2(p.x.add(p.z), p.y).mul(150)).sub(0.5));
+        col.mulAssign(mix(float(1), max(c.x, c.y).mul(0.9).add(0.67), drop(float(3.5), float(1.5), L)));
       });
       // road dirt: low down, behind the wheels and up the tail, more on some cars than others
       const take = more.z.mul(k.dirt).mul(dusty.x.pow(3).mul(1.6).add(0.15)), y = wheel ? p.y.mul(0.6) : p.y, u = vec2(p.z.add(p.x.mul(0.6)), p.y.add(p.x.mul(0.35)));
@@ -146,8 +148,8 @@ export function carMaterial(k: Shared, wheel = false, far = false): THREE.MeshPh
       coat.mulAssign(oneMinus(dirt.mul(1.1)).max(0));
       metal.mulAssign(oneMinus(dirt));
     }
-    // lamps stand overhead, and what comes in from the shops lies along a flank in patches
-    const pools = max(nW.y.mul(0.58).add(0.40), 0.06).mul(mix(texture(noiseTexture(), vec2(positionWorld.x.add(positionWorld.z).mul(0.055), positionWorld.y.mul(0.11).add(positionWorld.x.sub(positionWorld.z).mul(0.03)))).b.mul(0.8).add(0.6), float(1.1), max(nW.y, 0)));
+    // lamps stand overhead
+    const pools = max(nW.y.mul(0.58).add(0.40), 0.06);
     pE.assign(glowing.mul(k.unit).add(col.mul(oneMinus(metal.mul(0.5))).mul(lampLight(positionWorld, p.y)).mul(pools).mul(more.w)));
     pR.assign(clamp(rough, 0.03, 1));
     pM.assign(metal);
@@ -171,12 +173,13 @@ export function carMaterial(k: Shared, wheel = false, far = false): THREE.MeshPh
 export function glassMaterial(k: Shared): THREE.MeshBasicNodeMaterial {
   const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
   const f = frame(k, false), s = setting(k, f, false), nW = varying(f.normal) as N, sky = k.sky;
-  // side glass, darkened glass, or the clear cover of a lamp
-  const tint = varying(f.is('glass').mul(0.24).add(f.is('tinted').mul(0.80)).add(f.is('lens').mul(0.05))) as N, dusty = varying(vec3(fract(f.B.w.mul(29.3)), f.B.w, f.nor.w)) as N;
+  // glass, darkened glass, or the clear cover of a lamp
+  const tint = varying(f.is('glass').mul(0.36).add(f.is('tinted').mul(0.86)).add(f.is('lens').mul(0.05))) as N, dusty = varying(vec3(fract(f.B.w.mul(29.3)), f.B.w, f.nor.w)) as N;
   m.positionNode = f.position;
   m.colorNode = Fn(() => {
     const V = normalize(positionWorld.sub(cameraPosition)).toVar(), n0 = normalize(nW).toVar(), n = n0.mul(select(dot(n0, V).greaterThan(0), float(-1), float(1))).toVar(), c = dot(n, V).negate().max(0.0).toVar();
-    const F = oneMinus(c).pow(5).mul(0.92).add(0.045).mul(mix(1, 1.6, c)).min(1).toVar(), r = normalize(reflect(V, n)).toVar();
+    // a pane has two faces, and each gives back its share
+    const F1 = oneMinus(c).pow(5).mul(0.96).add(0.043), F = F1.mul(2).div(F1.add(1)).toVar(), r = normalize(reflect(V, n)).toVar();
     const env = street(sky, s, r, float(0.06), heaven(r, float(0.06))).toVar();
     // the sun itself
     const glint = max(dot(r, sky.sunDir), 0).pow(1800).mul(90).add(max(dot(r, sky.sunDir), 0).pow(60).mul(0.08));
