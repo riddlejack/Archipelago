@@ -603,13 +603,13 @@ def pack(s: Slab, h, col, usual, tilt=None):
 # metre or two of it, laid over so that its beds run as the kind's do. Name, how many times larger than life, how it is laid.
 SCANS = {
     "granite": dict(wall=("marble_cliff_05", 1, dict(grey=.5)), block=("rock_face_03", 1, dict(grey=.6))),
-    "limestone": dict(wall=("marble_cliff_06", 1, dict(grey=.3)), block=("marble_rock_01", 1, dict(grey=.2))),
+    "limestone": dict(wall=("marble_cliff_04", 1, dict(turn=1, grey=.5)), block=("rock_2", 1, dict(grey=.3))),
     "karst": dict(wall=("marble_cliff_02", 1.6, dict(grey=.6)), block=("marble_rock_01", 1, dict(turn=1, grey=.4))),
     "sandstone": dict(wall=("marble_cliff_03", 1.6, dict(grey=.3)), block=("cliff_side", 1, dict(grey=.3))),
-    "basalt": dict(wall=("marble_cliff_01", 2, dict(grey=.6)), block=("dark_rock_02", 1, dict(grey=.5))),
-    "gneiss": dict(wall=("marble_cliff_02", 2, dict(grey=.6)), block=("rock_face_04", 1, dict(grey=.6))),
-    "slate": dict(wall=("marble_cliff_04", 1, dict(turn=1, grey=.5)), block=("marble_rock_03", 1, dict(turn=1, grey=.4))),
-    "tuff": dict(wall=("marble_cliff_03", 2, dict(turn=2, grey=.3)), block=("rock_face", 1, dict(grey=.4))),
+    "basalt": dict(wall=("marble_cliff_06", 1.5, dict(turn=2, grey=.7)), block=("dark_rock_02", 1, dict(grey=.5))),
+    "gneiss": dict(wall=("marble_cliff_05", 1.5, dict(turn=1, grey=.5)), block=("rock_face_04", 1, dict(grey=.6))),
+    "slate": dict(wall=("marble_cliff_01", 1.5, dict(turn=1, grey=.5)), block=("marble_rock_03", 1, dict(turn=1, grey=.4))),
+    "tuff": dict(wall=("marble_cliff_03", 2, dict(turn=2, grey=.3)), block=("rock_04", 1, dict(grey=.4))),
     "chalk": dict(wall=("marble_cliff_06", 1.5, dict(grey=.6)), block=("marble_rock_02", 1, dict(grey=.6))),
 }
 STEEP = 2.0  # the slope that the full swing of a tilt stands for
