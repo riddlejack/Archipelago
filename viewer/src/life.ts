@@ -132,7 +132,7 @@ class Site {
     this.berth = small ? 1.5 : 6;
     this.hides.clear();
     this.bushes = this.scrub.filter((b) => b[4] > (small ? size * 0.7 : 0.6));
-    if (small) this.sward.forEach((g, c) => { if (g[1] > 0.12 && g[0] > size * 1.1) this.hides.add(c); });
+    if (small) this.sward.forEach((g, c) => { if (g[1] > 0.12 && g[0] > size * 0.6) this.hides.add(c); });
     return small;
   }
 
