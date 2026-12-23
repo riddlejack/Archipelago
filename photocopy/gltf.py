@@ -1014,7 +1014,15 @@ def add_cameras(g: Glb, b: Bundle, root: int, card: bool):
             who = np.asarray(b.image(p["people"]["file"]).convert("RGBA")).copy()
             who[..., 3] = np.clip(who[..., 3].astype(int) * 2 - 255, 0, 255)  # half there is the paper round them, which only the viewer shows
             who[who[..., 3] == 0] = 0
-            hang(f"People {i}, cut out of the photo", float(p["people"]["distance"]), g.image(Image.fromarray(who), f"people-{i}"), cut=True)
+            lots, stood = None, [p["people"]["distance"]]
+            if p["people"].get("apart"):  # one holds the camera and the others stand behind: each at their own distance
+                lots = np.asarray(b.image(p["people"]["apart"]["file"]).convert("L").resize((who.shape[1], who.shape[0]), Image.NEAREST))
+                stood = p["people"]["apart"]["distances"]
+            for k, z in enumerate(stood, 1):
+                own = who if lots is None else np.where((lots == k)[..., None], who, 0).astype(np.uint8)
+                if own[..., 3].any():
+                    name = f"{i}" if len(stood) < 2 else f"{i}.{k}"
+                    hang(f"People {name}, cut out of the photo", float(z), g.image(Image.fromarray(own), f"people-{name}"), cut=True)
 
 
 def add_sun(g: Glb, b: Bundle, root: int):
@@ -1061,6 +1069,32 @@ def add_sky(g: Glb, taken) -> dict:
     return dict(sky=g.view(raw.tobytes()), exposure=(taken.exposure * SPEED * taken.balance).round(5).tolist(), sun=taken.sun.round(5).tolist(), way=taken.way.round(6).tolist(), **(dict(air=float(taken.air[0, 1]), haze=float(taken.air[1, 1]), thin=taken.thin) if taken.air is not None else {}))
 
 
+def plain_light(g: Glb, doc: dict) -> dict:
+    """A clear sky and a sun for that hour, much simplified, where no browser could draw the viewer's own. As add_sky gives it."""
+    import cv2
+    s, night = doc["sun"], doc["sun"]["alt"] < -4
+    if night:
+        s = doc.get("moon") or s
+    alt = max(s["alt"], 1.0)
+    way = np.array(direction(alt, s["az"]))
+    clear = np.exp(-np.array([.05, .11, .26]) / max(math.sin(math.radians(alt)), .03))  # what the air leaves of its light
+    n = 256
+    up = np.cos((np.arange(n) + .5) / n * np.pi)[:, None]
+    round_ = (np.arange(2 * n) + .5) / (2 * n) * 2 * np.pi - np.pi  # north in the middle, east to its right
+    flat = np.sqrt(1 - up ** 2)
+    near = np.clip(flat * np.sin(round_) * way[0] + up * way[1] - flat * np.cos(round_) * way[2], 0, 1)[..., None]
+    low = np.exp(-np.maximum(up, 0) * 4)[..., None]
+    day = min(1, .25 + math.sin(math.radians(alt)) * 1.5)
+    sky = day * ((1 - low) * [.10, .22, .52] + low * [.52, .62, .74]) + (near ** 8 * .25 + near ** 200 * 1.5) * low ** .3 * clear
+    sun = 3.2 * clear
+    floor = .2 * (sun * way[1] + sky[: n // 2].mean((0, 1)) * np.pi) / np.pi
+    below = np.clip(-up / .05, 0, 1)[..., None]
+    sky = sky * (1 - below) + floor * below
+    dim = .01 if night else 1
+    raw = cv2.imencode(".hdr", np.ascontiguousarray((sky * dim)[..., ::-1], np.float32))[1]
+    return dict(sky=g.view(raw.tobytes()), exposure=[.8 / (.05 if night else 1)] * 3, sun=(sun * dim).round(5).tolist(), way=way.round(6).tolist())
+
+
 SPEED = 1.65  # viewer/src/tone.ts
 BRIGHT = 1.6  # how much lighter than its plant's own colour a leaf of the sheet may be
 
@@ -1071,8 +1105,7 @@ def build(doc: dict, files: dict[str, bytes], detail: float = 1.0, card: bool = 
     credits = "; ".join(c["name"] for c in doc.get("credits") or [])
     g.doc["asset"]["copyright"] = credits
     keep = {k: doc[k] for k in ("title", "place", "anchor", "time", "sun", "moon", "weather", "credits", "receipt") if doc.get(k) is not None}
-    if taken and taken.sky is not None:
-        keep["light"] = add_sky(g, taken)
+    keep["light"] = add_sky(g, taken) if taken and taken.sky is not None else plain_light(g, doc)
     root = g.node(doc.get("title") or "Place", extras=dict(photocopy="world", **keep))
     eyes = np.array([p["pose"]["position"] for p in doc.get("photos") or []] or [stand(doc)["position"] if taken else [0, 1.6, 0]], float)
     patches = add_ground(g, b, root, eyes, detail, taken)
@@ -1110,11 +1143,15 @@ def stand(doc: dict) -> dict:
 
 
 def glb(world: Path, out: Path, place: str = "coarse", detail: float = 1.0, card: bool = False, look: bool = True) -> Path:
+    made(world, place, detail, card, look)[0].write(Path(out))
+    return Path(out)
+
+
+def made(world: Path, place: str = "coarse", detail: float = 1.0, card: bool = False, look: bool = True) -> tuple[Glb, dict, dict[str, bytes]]:
+    """The place, not written yet, with the world it was made from as it may be shared."""
     from .export import shareable
-    out = Path(out)
     doc, files = shareable(world, place)
-    build(doc, files, detail=detail, card=card, taken=finished(doc, files, detail) if look else None).write(out)
-    return out
+    return build(doc, files, detail=detail, card=card, taken=finished(doc, files, detail) if look else None), doc, files
 
 
 def finished(doc: dict, files: dict[str, bytes], detail: float = 1.0):

@@ -77,7 +77,11 @@ One command turns a photo, or a bare latitude and longitude, into a folder any s
 | `skies.py` | the photo's sky: which of it is cloud, how bright, what sort, and how hazy the air was. By day cloud is told by its white, at dusk by its darkness; by night only the aurora is read. The depth network's outline of the sky (`unfold.heavens`) is what makes dark photos readable. Where hardly any sky shows, `guess()` tells sun from overcast by the light on things (shade beside sun is darker and bluer), and the weather record settles only what that leaves open |
 | `weave.py` | mends the sky behind trees, posts and lamps out of pieces of the same sky |
 | `shots.py` | a clean copy of the photo (no EXIF) and its pose |
-| `atlas.py`, `plate.py`, `export.py` | many worlds on one globe; the named drawing to pin a photo against; one HTML file, a site or a GLB to give away |
+| `atlas.py`, `plate.py`, `export.py` | many worlds on one globe; the named drawing to pin a photo against; everything `export --to` can make, with the place rounded and the photo's past removed |
+| `take.py`, `viewer/src/take.ts` | takes the finished look out of the viewer: opens the world in a browser nobody sees (`?hold&take`), and has it paint every surface, with all its shaders, onto flat sheets (colour, normal, roughness, metal, glow), the plants' sheet of sprays, the sky as light and the foam. A new thing in the viewer is carried by itself if it is an ordinary mesh; look at `Way` in take.ts for what is not |
+| `gltf.py`, `grove.py` | lay those sheets on plain meshes in one GLB: ground, walls, rock, water, plants; `grove.py` the trees, whole near the photos and as crossed cards beyond. Without a browser `gltf.py` makes a plainer place by itself |
+| `open_in_blender.py` | goes beside every GLB: cameras, light, the viewer's own film in the compositor, waves, light through leaves, a flight to render |
+| `engines/` | `lay_out` writes a project: the GLB, its sky, `place.json` with the numbers, and the files of `engines/godot`, `unity` or `unreal` as they lie there. `plain.py` turns colours at corners into pictures for programs that ignore them, `usd.py` writes USD |
 
 **World frame.** Metres. x east, y up, z south. The origin is the photo's spot (or the place asked for) with y = 0 at the
 ground there. Bearings and distances from the origin are exact; heights already include the Earth's curve.

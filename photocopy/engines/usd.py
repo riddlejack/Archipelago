@@ -44,12 +44,17 @@ def _exr(im: np.ndarray) -> bytes:
     return head + b"".join(struct.pack("<Q", start + y * (row + 8)) for y in range(h)) + b"".join(struct.pack("<ii", y, row) + lines[y].tobytes() for y in range(h))
 
 
-def write(g, out: Path) -> Path:
-    import cv2
+def needed():
     try:
-        from pxr import Gf, Kind, Sdf, Usd, UsdGeom, UsdLux, UsdShade, UsdUtils, Vt
+        import pxr  # noqa: F401
     except ImportError as e:
         raise RuntimeError("USD needs one more package: pip install usd-core") from e
+
+
+def write(g, out: Path) -> Path:
+    needed()
+    import cv2
+    from pxr import Gf, Kind, Sdf, Usd, UsdGeom, UsdLux, UsdShade, UsdUtils, Vt
     out, d = Path(out), uncolour(g).doc
     whole = out.suffix == ".usdz"
     home = Path(tempfile.mkdtemp()) if whole else out
