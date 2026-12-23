@@ -64,6 +64,7 @@ export class App {
   trimmings!: Trimmings;
   rooftops!: Rooftops;
   photo!: PhotoLayer;
+  sticks = new Sticks();
   finish!: Finish;
   shutter!: Shutter;
   show: Show | null = null;
@@ -142,8 +143,8 @@ export class App {
     this.street = await Street.load(doc, this.terrain, this.sky, this.buildings, this.trees, this.water, (x, z) => this.paving.lift(x, z));
     this.trimmings = new Trimmings(doc, this.buildings, this.terrain, (x, z) => this.street.plan?.solid(x, z) ?? false, layers, this.sky, this.q.has('hold'));
     this.rooftops = await Rooftops.load(this.src, doc, this.sky);
-    const sticks = this.q.get('sticks') === 'off' ? new Sticks() : await Sticks.load(doc.photos, this.src);
-    this.scene.add(sticks.group, this.trimmings.group, this.rooftops.group, this.terrain.group, this.paving.group, this.cliffs.group, this.buildings.group, this.bridges.group, this.trees.group, this.plants.group, this.water.group, this.street.group, this.rocks.group, this.life.group);
+    this.sticks = this.q.get('sticks') === 'off' ? new Sticks() : await Sticks.load(doc.photos, this.src);
+    this.scene.add(this.sticks.group, this.trimmings.group, this.rooftops.group, this.terrain.group, this.paving.group, this.cliffs.group, this.buildings.group, this.bridges.group, this.trees.group, this.plants.group, this.water.group, this.street.group, this.rocks.group, this.life.group);
     this.sky.shade.over(this.terrain);
     this.sky.groundColour.value.copy(this.terrain.mean);
     await this.sky.like(doc.photos[0] ?? null, this.src, this.sunAt(doc.photos[0]));
@@ -395,7 +396,7 @@ export class App {
     if (!(maps instanceof SunMaps)) return;
     c.updateMatrixWorld();
     sun.updateMatrixWorld();
-    maps.above = Math.max(0, c.position.y - this.terrain.height(c.position.x, c.position.z));
+    maps.above = this.street?.over(c.position) ?? Math.max(0, c.position.y - this.terrain.height(c.position.x, c.position.z));
     maps.updateMatrices(sun, c);
   }
 

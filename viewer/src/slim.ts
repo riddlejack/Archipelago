@@ -5,7 +5,8 @@
 //   four times as much of it fits in the card's own cache. For each block the shader below tries one line through all four channels
 //   (`six`), a line through three with the fourth apart, for each of the four (`five`), and for what is opaque two lines for two groups
 //   of its pixels (`one`), and keeps what comes nearest.
-// - On a phone, whose tab is closed when it takes too much, the largest copy of each is let go: a quarter of the room as well.
+// - On a phone, whose tab is closed when it takes too much, the largest copy of each is let go: a quarter of the room as well. So is what
+//   the page itself still holds of the picture, unless `userData.kept` says that somebody will look there again.
 //
 // `?slim=off` leaves them as they come, `?slim=half` and `?slim=pack` choose.
 import * as THREE from 'three/webgpu';
@@ -13,8 +14,8 @@ import * as THREE from 'three/webgpu';
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
 
-/** pictures from this width on */
-const HALVED = 1024, PACKED = 256;
+/** pictures of so many pixels, all layers counted, or of so great a width */
+const HALVED = 1e6, PACKED = 256;
 
 const PACK = /* wgsl */`
 struct Ask { level: u32, layer: u32, across: u32, srgb: u32 }
@@ -242,6 +243,10 @@ fn put1(s: One) {
   into[id.y * ask.across + id.x] = out;
 }`;
 
+let painted: (t: THREE.Texture) => void = () => undefined;
+/** A target that is painted for good, and will only be looked at from here on: it can be packed too. */
+export const finished = (t: THREE.Texture): void => painted(t);
+
 export function slim(renderer: THREE.WebGPURenderer): void {
   const q = new URLSearchParams(location.search), b = renderer.backend as N, device = b.device as N, utils = b.textureUtils;
   if (!b.isWebGPUBackend || !utils || q.has('take')) return;
@@ -251,10 +256,10 @@ export function slim(renderer: THREE.WebGPURenderer): void {
   if (how !== 'half' && how !== 'pack') return;
   const plain = new WeakMap<THREE.Texture, N>(), able = (t: N): boolean => {
     const { width: w, height: h } = b.get(t).texture ?? {};
-    return !!w && t.format === THREE.RGBAFormat && t.type === THREE.UnsignedByteType && !t.isRenderTargetTexture && !t.isStorageTexture && !t.isFramebufferTexture && !t.isCubeTexture && !t.isData3DTexture && !t.isVideoTexture
-      && b.get(t).texture.mipLevelCount > 2 && (how === 'half' ? Math.max(w, h) >= HALVED : Math.max(w, h) >= PACKED && w % 4 === 0 && h % 4 === 0);
+    return !!w && t.format === THREE.RGBAFormat && t.type === THREE.UnsignedByteType && (!t.isRenderTargetTexture || t === done) && !t.isStorageTexture && !t.isFramebufferTexture && !t.isCubeTexture && !t.isData3DTexture && !t.isVideoTexture
+      && b.get(t).texture.mipLevelCount > 2 && (how === 'half' ? w * h * b.get(t).texture.depthOrArrayLayers >= HALVED && Math.min(w, h) >= 256 : Math.max(w, h) >= PACKED && w % 4 === 0 && h % 4 === 0);
   };
-  let pipe: N = null, n = 0;
+  let pipe: N = null, n = 0, done: N = null;
 
   const halve = (from: N, d: N): N => {
     const to = device.createTexture({ ...d, label: d.label, size: { width: from.width >> 1 || 1, height: from.height >> 1 || 1, depthOrArrayLayers: from.depthOrArrayLayers }, mipLevelCount: from.mipLevelCount - 1 }), e = device.createCommandEncoder();
@@ -300,8 +305,14 @@ export function slim(renderer: THREE.WebGPURenderer): void {
     if (!able(t)) return;
     const d = b.get(t), from = d.texture, desc = d.textureDescriptorGPU;
     swap(t, how === 'half' ? halve(from, desc) : pack(from, desc));
-    plain.set(t, desc);
     from.destroy();
+    if (t === done) return;
+    plain.set(t, desc);
+    const im = t.image;
+    if (how !== 'half' || t.userData.kept) return;
+    t.source.data = { width: im.width, height: im.height, depth: im.depth ?? 1, data: null };
+    t.mipmaps.length = 0;
+    im.close?.();
   };
 
   const update = b.updateTexture, mips = b.generateMipmaps;
@@ -313,4 +324,5 @@ export function slim(renderer: THREE.WebGPURenderer): void {
     if (t.mipmaps?.length) slimmer(t);
   };
   b.generateMipmaps = function (t: N) { mips.call(this, t); slimmer(t); };
+  painted = (t) => { if (how === 'pack') { done = t; slimmer(t); done = null; } };
 }
