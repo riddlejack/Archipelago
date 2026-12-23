@@ -572,8 +572,8 @@ def inscribe(M, a, d, u, y, h, text, room=1e9, o=0.02, kind=IRON, back=None):
                     break
                 k += way
                 at_x[k] += way * short
-                if back and signs[k]:
-                    offs[k] = o - min(back(u + (at_x[k] + (wide[k] - .28) * t - pen / 2) * h) for t in (0, .25, .5, .75, 1))
+    if back:  # and whoever still reaches over a step stands on the foremost part of it, whole
+        offs = [o - min(back(u + (x + (w - .28) * t - pen / 2) * h) for t in np.linspace(-.1, 1.1, 13)) if got else o for x, w, got in zip(at_x, wide, signs)]
     for x, off, got in zip(at_x, offs, signs):
         lines += [(g + (x, 0), off) for g in got]
     for g, off in lines:

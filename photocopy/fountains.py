@@ -111,6 +111,16 @@ def _of(j) -> Plan:
     return plan(j, j.tags.get("cc") or "", j.tags.get("name") or "")
 
 
+def basins(w):
+    """The ground plans of the fountains that get built, whose water isn't the map's lakes and ponds to fill."""
+    found = []
+    for f in w.data["near"].get("infrastructure", []):
+        t = dict(f.props.get("source_tags") or [])
+        if (f.props.get("class") == "fountain" or t.get("amenity") == "fountain") and f.geom.area > 0 and w.grids[0].contains(f.geom.centroid.x, f.geom.centroid.y, 6):
+            found.append(f.geom.buffer(0.5))
+    return shapely.unary_union(found)
+
+
 def raise_fountain(j, M, look, rng):
     """The stone, and still water under the moving, for programs that only take the shapes."""
     p = _of(j)

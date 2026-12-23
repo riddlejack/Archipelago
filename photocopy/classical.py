@@ -786,7 +786,8 @@ def raise_masses(j, M, A, look, rng, measured=False):
                 for p, r in zip(path, path[1:]):
                     (u0, v0), (u1, v1) = ((np.array(c) @ d, np.array(c) @ n) for c in (p, r))
                     if u1 - u0 > 0.2 and abs(v1 - v0) < 0.05 * (u1 - u0) and abs(v0 - w.max()) < 4:
-                        flush.append((u0, u1, v0, v1))
+                        out_ = float(np.hypot(*k))  # the face stands this far before the line, and is as much wider at a break
+                        flush.append((u0 - out_, u1 + out_, v0, v1))
 
             def depth(x):  # of the pieces there, or nearest to it, the one in front
                 u0, u1, v0, v1 = max(flush, key=lambda f: (-max(f[0] - x, x - f[1], 0.0), f[2] + f[3]))
