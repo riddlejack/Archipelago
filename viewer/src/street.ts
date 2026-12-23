@@ -119,7 +119,7 @@ export class Street {
     }
     const kit = s.walkers.list.length || s.walkers.standing.length || doc.folk?.spots.length ? await heads : null;
     if (kit) {
-      s.people = new People(sky, kit, doc.folk ? { air: doc.folk.air, kin: doc.folk.kin, cc } : undefined, doc.folk?.spots);
+      s.people = new People(sky, kit, doc.folk ? { air: doc.folk.air, kin: doc.folk.kin, cc, year: doc.folk.year } : undefined, doc.folk?.spots);
       s.people.ground = (x, z) => s.ground(x, z, false);
       s.young = doc.folk?.kin[0]?.ages[0] ?? 0.1;
       s.group.add(s.people.group);

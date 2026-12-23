@@ -30,6 +30,8 @@ const PUFF: [number, number][] = [[0, 0.99], [0.30, 1.0], [0.58, 0.975], [0.82, 
 export const HATS: Record<string, Hat> = {
   none: { edge: [0, 0, 0], crown: 0, off: 0 },
   beanie: { edge: [1.678, 1.640, 1.612], crown: 1.776, off: 0.012, band: [0.007, 0.040] },
+  // a flat cap: a wide soft top that sinks onto a short peak
+  flat: { edge: [1.692, 1.684, 1.660], crown: 1.772, off: 0.013, form: [[0, 0.93], [0.35, 0.99], [0.70, 1.0], [0.96, 0.90], [1.10, 0.70], [1.10, 0.52], [1.05, 0.36], [1.01, 0.22], [1, 0.10], [1, 0]], brim: [0.046, 0, 0], droop: [0.014, 0.02, 0] },
   cap: { edge: [1.692, 1.672, 1.655], crown: 1.776, off: 0.012, brim: [0.078, 0, 0], droop: [0.016, 0.03, 0] },
   sunhat: { edge: [1.690, 1.678, 1.664], crown: 1.776, off: 0.014, form: [[0, 1], [0.4, 1], [0.74, 0.985], [0.88, 0.93], [0.93, 0.80], [0.95, 0.64], [0.965, 0.48], [0.98, 0.32], [0.99, 0.16], [1, 0]], brim: [0.070, 0.066, 0.066], droop: [0.022, 0.026, 0.030] },
   straw: { edge: [1.694, 1.690, 1.676], crown: 1.800, off: 0.014, form: DRUM, brim: [0.105, 0.105, 0.105], droop: [0.010, 0.002, 0.008] },
@@ -93,7 +95,7 @@ grid(Part.HAT, Set.HAT, HC, HR, (m, _w, c, r, _s, o) => {
     const t = (r - 9) / (HR - 9), B = H.brim;
     if (!B) { const k = smooth(0, 1, t); o.p.x *= 1 - 0.12 * k; o.p.z = HEAD_Z + (o.p.z - HEAD_Z) * (1 - 0.12 * k); o.p.y += 0.012 * k; o.ao = 0.4; }
     else {
-      const capped = name === 'cap' || name === 'hard', reach = capped ? lerp(B[1], B[0], smooth(0.34, 0.80, C)) : ringed(B, a), dr = capped ? H.droop![0] + 1.1 * o.p.x * o.p.x * smooth(0.2, 0.6, C) : ringed(H.droop!, a), k = r <= 13 ? [0.3, 0.62, 0.9, 1][r - 10] : [0.98, 0.5, 0][r - 14], un = r > 13;
+      const capped = name === 'cap' || name === 'flat' || name === 'hard', reach = capped ? lerp(B[1], B[0], smooth(0.34, 0.80, C)) : ringed(B, a), dr = capped ? H.droop![0] + 1.1 * o.p.x * o.p.x * smooth(0.2, 0.6, C) : ringed(H.droop!, a), k = r <= 13 ? [0.3, 0.62, 0.9, 1][r - 10] : [0.98, 0.5, 0][r - 14], un = r > 13;
       const wob = name === 'sunhat' ? 0.006 * sin(a * 3 + 1) * k : 0;
       o.p.x += S * reach * k * (capped ? 0.62 : 1); o.p.z += C * reach * k; o.p.y -= dr * k ** 1.6 + wob + (un ? 0.004 : 0); o.ao = un ? 0.45 : 1; o.v = low - 0.02 - k * 0.1;
       if (r === HR) { o.p.x *= 0.93; o.p.z = HEAD_Z + (o.p.z - HEAD_Z) * 0.93; o.p.y += 0.014; }

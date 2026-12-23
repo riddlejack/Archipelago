@@ -8,6 +8,7 @@ import type { Kit } from './person-kit';
 import { LOOK_TEXELS, anyplace, person, type Person, type Place, type Wish } from './person-dress';
 import { contactMaterial, personMaterial } from './person-look';
 import type { Cover, SpotDoc, Style } from './folk';
+import { PHONES } from './person-past';
 import type { Sky } from './sky';
 import { FOR_FIRST, FOR_SECOND, MOVE_THIRD, SunMaps } from './sun-maps';
 
@@ -194,15 +195,21 @@ export class People {
     const caped = /blanket|poncho|agbada|shawl/.test(who.wears.drape), pockets = !caped && !/Legs|Sari|Sarong|Wrap|Lungi|Chima|Skirt|Corte|Kit|Brief|Trunks/.test(who.wears.bottom);
     const arm: ArmStyle = umbrella ? 'strap' : p.free ? 'swing' : carries ? 'bag' : who.prop === 'tote' ? 'strap' : strap && r < 0.35 ? 'strap' : who.child || caped ? 'swing' : pockets && r < (cold ? 0.34 : 0.10) ? 'pockets' : pockets && r < (cold ? 0.44 : 0.20) ? 'pocket' : r > 0.86 && !p.nth ? 'phone' : 'swing'; // of those out together, only the first looks at a phone
     const ways: IdleStyle[] = umbrella ? ['strap'] : p.free ? ['left', 'right', 'hip', 'behind'] : carries ? ['bag'] : strap && r < 0.6 ? ['strap', 'phone'] : who.child ? ['left', 'right', 'left', 'right', 'behind', 'talk'] : ['left', 'right', 'pockets', 'phone', 'phone', 'crossed', 'clasped', 'talk', 'hip', 'behind', 'pockets'].filter((w) => (pockets || w !== 'pockets') && (!caped || !/hip|behind|crossed/.test(w)) && (who.wears.drape !== 'agbada' || /left|right/.test(w))) as IdleStyle[];
-    const wish = p.look as IdleStyle, idle = IDLES.includes(wish) ? wish : ways[Math.floor(r2 * ways.length)];
-    this.known.set(key, (k = { who, row, arm: ARMS.includes(wish as ArmStyle) ? (wish as ArmStyle) : arm, idle, walk: who.old ? 0 : -1, key }));
+    const wish = p.look as IdleStyle, idle = this.then(IDLES.includes(wish) ? wish : ways[Math.floor(r2 * ways.length)]) as IdleStyle;
+    this.known.set(key, (k = { who, row, arm: this.then(ARMS.includes(wish as ArmStyle) ? (wish as ArmStyle) : arm) as ArmStyle, idle, walk: who.old ? 0 : -1, key }));
     this.rows[row] = k;
     if (p.same) (p as Marked)[FOUND] = k;
     return k;
   }
 
+  /** Before there were telephones to look at, or to take pictures with, hands did something else. */
+  private then(a: string): string {
+    return (this.place.year ?? 9999) >= PHONES ? a : a === 'photo' ? 'hip' : a === 'phone' ? 'crossed' : a;
+  }
+
   /** Nobody in a skirt to the knee sits on the ground with knees up or apart: they kneel. */
   private acts(a: Doable, k: Known): Doable {
+    a = this.then(a) as Doable;
     return (a === 'kneesUp' || a.startsWith('tailor')) && (/Pollera|Knee|Pencil|Pleated/.test(k.who.wears.bottom) || /fDress|fShift|cDress/.test(k.who.wears.top)) ? 'kneel' : a;
   }
 

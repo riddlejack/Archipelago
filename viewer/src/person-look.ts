@@ -43,7 +43,7 @@ function clothTexture(): THREE.DataArrayTexture {
     }
   }
   // the square twice, for the others are twice as tall
-  const layer = FOLD_W * FOLD_H * 4, d = new Uint8Array(layer + (folds?.length ?? layer * Fold.VEIL));
+  const layer = FOLD_W * FOLD_H * 4, d = new Uint8Array(layer + (folds?.length ?? layer * Fold.JACKET));
   if (folds) d.set(folds, layer); else for (let i = layer; i < d.length; i++) d[i] = 128;
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
     const q = (i: number, j: number) => h[((j + S) % S) * S + ((i + S) % S)], k = (y * S + x) * 4;
@@ -249,8 +249,8 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
       const amt = select(is(Part.VEIL), float(0.22), vU.z).mul(cloth_), a = tile(uv.mul(1.9).add(vec2(seed.mul(0.37), seed.mul(0.61)))), b = tile(vec2(uv.x.mul(4.75), uv.y.mul(4.1)).add(seed.mul(0.23)));
       slope.addAssign(a.rg.sub(0.502).mul(1.5).add(b.rg.sub(0.502).mul(0.55)).mul(amt));
       // the folds of the garment itself, unrolled: round it from the middle of the back, and down from its top
-      const sleeve = is(Part.SLEEVE), pants = is(Part.PANTS), skirt = is(Part.SKIRT), scarf = is(Part.VEIL), laid = is(Part.DRAPE), wide = vX.y.greaterThan(14.5), kind = select(wide, float(Fold.SKIRT), floor(vX.y.add(0.5))).toVar(), way = select(sleeve, uv.x.sign(), select(pants, q.x.sign(), float(1))).toVar(), belt = select(skirt, select(lH.x.greaterThan(1.2), float(1.285), float(1.02)), float(1.50));
-      const round = select(sleeve, uv.x.div(0.05).sub(way.mul(7)), select(pants, uv.x.div(0.075).sub(4), select(laid, uv.x.div(0.22), select(scarf, uv.x.div(mix(float(0.095), float(0.17), smoothstep(0.1, 0.5, uv.y))), select(wide, uv.x.mul(0.5), uv.x).sub(floor(uv.x.div(10).add(0.5)).mul(10)).div(0.16754))))).div(6.28318).add(0.5);
+      const sleeve = is(Part.SLEEVE), pants = is(Part.PANTS), skirt = is(Part.SKIRT), scarf = is(Part.VEIL), laid = is(Part.DRAPE), wide = vX.y.greaterThan(14.5), kind = select(wide, float(Fold.SKIRT), floor(vX.y.add(0.5))).toVar(), way = select(sleeve, uv.x.sign(), select(pants, q.x.sign(), select(is(Part.TOP), fract(seed.mul(7.31)).sub(0.5).sign(), float(1)))).toVar(), belt = select(skirt, select(lH.x.greaterThan(1.2), float(1.285), float(1.02)), float(1.50));
+      const round = select(sleeve, uv.x.div(0.05).sub(way.mul(7)), select(pants, uv.x.div(0.075).sub(4), select(laid, uv.x.div(0.22), select(scarf, uv.x.div(mix(float(0.095), float(0.17), smoothstep(0.1, 0.5, uv.y))), select(wide, uv.x.mul(0.5), uv.x).sub(floor(uv.x.div(10).add(0.5)).mul(10)).div(0.16754).mul(way))))).div(6.28318).add(0.5);
       const down = select(sleeve, uv.y.div(0.56), select(pants, float(1.02).sub(y).div(0.97), select(laid, float(1.50).sub(y).div(1.42), select(scarf, vU.z, belt.sub(y).div(belt.sub(select(skirt, fract(l(11).z).mul(2), lH.x)).max(0.1)))))).clamp(0.003, 0.997);
       const lies = texture(clothTexture(), vec2(round, down)).depth(int(kind)).rgb, bent = texture(clothTexture(), vec2(round, down)).depth(int(kind.add(sleeve.or(pants).select(1, 0)))).rgb, fold = mix(lies, bent, vX.w).sub(0.502).toVar(), much = vX.z.mul(cloth_).toVar();
       slope.addAssign(fold.rg.mul(vec2(way, 1)).mul(2.4).mul(much));

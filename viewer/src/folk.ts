@@ -103,4 +103,6 @@ export interface FolkDoc {
   /** 0 Sunday .. 6 Saturday; rest is a day most people here are off work */
   day: { week: number; rest: boolean; month: number; feast?: string }; // feast: the holiday it is, by name
   spots: SpotDoc[];
+  /** the year the world shows, when it was built to match photos so old that clothes were others then */
+  year?: number;
 }
