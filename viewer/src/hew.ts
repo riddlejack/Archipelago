@@ -55,12 +55,13 @@ export function carver(doc: HewDoc): (x: number, y: number, z: number, under: nu
   // deepest right under the roof, and running out to nothing over what has fallen from it
   const hollow = (t: number, roof: number) => Math.min(1, t / 0.75) ** 1.3 * clamp((1 - t) / roof);
   return (x, y, z, under, sheer, cell) => {
-    const sway = 0.9 * wave(x / 37, y / 60, z / 37) + 0.12 * wave(x / 4 + 9, y / 9, z / 4), s = (((y + doc.dip[0] * x + doc.dip[1] * z + sway) % P) + P) % P;
-    const [who, edge] = bay(x + 1.5 * wave(x / 9, y / 14, z / 9), z + 1.5 * wave(x / 9 + 5, y / 14, z / 9), 7.5, 31);
+    const sway = 0.9 * wave(x / 37, y / 60, z / 37) + 0.12 * wave(x / 4 + 9, y / 9, z / 4), [who, edge] = bay(x + 1.5 * wave(x / 9, y / 14, z / 9), z + 1.5 * wave(x / 9 + 5, y / 14, z / 9), 7.5, 31);
+    // (each bay breaks off at a height of its own)
+    const lies = y + doc.dip[0] * x + doc.dip[1] * z + sway, s = ((lies % P) + P) % P, weak = (((lies + 2.4 * (who - 0.5)) % P) + P) % P;
     let out = 0, deep = 0;
     if (B > 0.1 && W.length) {
-      const [a, b, much] = W[find(W, 1, s)], tall = b - a, here = clamp(wave(x / 41, y / 160, z / 41) * 1.7 + 0.66);
-      if (s > a) deep = hollow((s - a) / tall, 0.05 + (0.3 * cell) / tall) * much * Math.min(1.2 + 0.45 * tall, 3.6) * here * (0.55 + 0.75 * who);
+      const [a, b, much] = W[find(W, 1, weak)], tall = b - a, here = clamp(wave(x / 41, y / 23, z / 41) * 2.6 + 0.8 * B - 0.25);
+      if (weak > a) deep = hollow((weak - a) / tall, 0.05 + (0.3 * cell) / tall) * much * Math.min(1.2 + 0.45 * tall, 3.6) * here * (0.55 + 0.75 * who);
       // the last hard bed is a cap with the deepest hollow under it
       const cap = 1.4 + 2.6 * clamp(wave(x / 53 + 3, 0.5, z / 53) + 0.4) + 0.8 * who, low = 2.4 + 3 * clamp(wave(x / 29 + 7, 0.5, z / 29) + 0.5);
       if (under > cap) deep = Math.max(deep, hollow(1 - clamp((under - cap) / low), 0.05 + (0.3 * cell) / low) * 2.8 * clamp(wave(x / 33 + 1, 0.5, z / 33) * 1.8 + 0.7) * (0.5 + 0.8 * who));

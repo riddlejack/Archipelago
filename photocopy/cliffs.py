@@ -524,14 +524,14 @@ class Rock:
         B, n = self.courses, self.n
         if self.stone is not None or self.lie is not None:
             return np.zeros(len(x), np.float32)
-        s = (y + self.dip[0] * x + self.dip[1] * z + self.sway(x, y, z)) % PILE
+        bay = _blocks(x / 7.5, y / 400, z / 7.5, self.seed + 31)[0]  # it goes in by whole blocks, joint to joint, and each breaks off at a height of its own
+        s = (y + self.dip[0] * x + self.dip[1] * z + self.sway(x, y, z) + 2.4 * (bay - .5)) % PILE
         i = np.minimum(np.searchsorted(self.weak[:, 1], s), len(self.weak) - 1)
         a, b, much = self.weak[i].T
         t = np.clip((s - a) / (b - a), 0, 1) * (s > a)
         # deepest right under the roof, and running out to nothing over what has fallen from it
         shape = lambda t: np.clip(t / .8, 0, 1) ** 1.3 * np.clip((1 - t) / .07, 0, 1)
-        here = np.clip(n[0](x / 41, y / 160, z / 41) * 1.7 + .62, 0, 1)  # it comes and goes along the wall
-        bay = _blocks(x / 7.5, y / 400, z / 7.5, self.seed + 31)[0]  # and goes in by whole blocks, joint to joint
+        here = np.clip(n[0](x / 41, y / 23, z / 41) * 2.6 + .8 * B - .25, 0, 1)  # it comes and goes along the wall, more so where the beds are not laid like planks
         pack = shape(t) * much * np.minimum(1.1 + .42 * (b - a), 3.4) * here * (.55 + .75 * bay)
         # the last hard bed is a cap, one to four metres of it, with the deepest hollow below
         cap = 1.2 + 2.6 * np.clip(n[1](x / 53, y * 0, z / 53) + .4, 0, 1) + .8 * bay
@@ -841,7 +841,7 @@ def _tile(w, r, rock: Rock, tint, x0: float, z0: float, side: float, v: float, l
     f[I] = b[I] - (np.maximum(out, .12 if rock.stone is None else -.3) - eaten) * keep + (1 - keep) * (.45 + .3 * v if T is None else np.where(T[I[0], I[2]] > .5, .03, .45 + .3 * v))
     # it grows outward, never up: nothing stands above the ground behind the brink
     f[I] = np.maximum(f[I], py - cap - .10 + .35 * np.clip(deep, 0, 1))
-    if (sure is not None or not isinstance(eaten, int)) and r == 0:  # the wall was moved: the ground behind has to follow it, or it looks out
+    if r == 0:  # where the wall was moved or goes in, the ground behind has to follow it, or it looks out
         air = f > 0
         low = np.where(near & air.any(1), y[air.argmax(1)], np.inf)
         low = ndimage.minimum_filter(low, int(round(1.2 * g.cell / v)) * 2 + 1)
@@ -859,7 +859,7 @@ def _tile(w, r, rock: Rock, tint, x0: float, z0: float, side: float, v: float, l
     # only what shows: nothing sunk in the ground
     cell = np.clip(np.rint(P).astype(int), 0, np.array(f.shape) - 1)
     wide = S if T is None else np.maximum(S, T)
-    wide = wide if lean is None else ndimage.maximum_filter(wide, int(5 / v) * 2 + 1)
+    wide = wide if lean is None else ndimage.maximum_filter(wide, int(9 / v) * 2 + 1)  # (it stands as far as that over its foot)
     shown = keep_at = np.clip((ndimage.map_coordinates(wide, [P[:, 0], P[:, 2]], order=1) - .10) / .15, 0, 1)
     Q = Q[(keep_at[Q] > 0).any(1)]
     if not len(Q):
