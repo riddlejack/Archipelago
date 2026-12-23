@@ -5,6 +5,7 @@ the houses are lime-washed, that tree fell years ago. Each such thing is a line 
 
     {"fact": "house.wall", "value": {"plaster": 0.8, "brick": 0.2}, "why": "six of eight fronts in the photo"}
     {"road": "Rua das Flores", "surface": "stones", "width": 5.5}      a street by its name, or "LAT,LON" for the one nearest
+    {"road": "LAT,LON", "block": true, "lanes": 2, "parking": {"north": "angled", "south": "parallel"}}    one block of it, between two crossings
     {"house": "LAT,LON", "wall": "#c99c58", "floor": 3.2}              one house; the words are those of houses.py
     {"patch": "LAT,LON", "line": [[0, 0], [12, 0], [12, 9]], "laid": "bricks", "colour": "#8a4a3a"}    a stretch of it, by its corners in metres east and south
     {"plant": "Quercus robur", "at": "LAT,LON", "height": 14}          a tree
@@ -40,6 +41,8 @@ from . import almanac, dossier
 
 KINDS = ("fact", "road", "patch", "house", "lamps", "plant", "clear", "thing", "gathering", "footfall", "logs")
 ROAD = {**{k: k for k in ("paved", "gravel")}, "stones": "paving_stones", "bricks": "bricks", "concrete": "concrete_plates", "asphalt": "paved", "earth": "dirt", "unpaved": "unpaved"}
+PARKING = {"parallel": "park", "angled": "angled", "square": "square", "none": None}  # how cars stand at a kerb, and what lanes.py calls it
+SIDES = {"north": (0, -1), "east": (1, 0), "south": (0, 1), "west": (-1, 0)}
 LAMPS = ("acorn", "saucer", "crook", "column", "candelabrum", "slim")  # what stands along footpaths and in parks (viewer/src/props.ts)
 GROUND = ("bricks", "herringbone", "stone", "sett", "concrete", "asphalt", "gravel", "dirt", "grass")  # as mappers call them
 
@@ -89,7 +92,7 @@ def correct(w) -> None:
     w.data.pop("grounds", None)
     w.data.pop("lamps", None)
     told = dict(w.data.get("told") or {})  # what the command itself said
-    for t in w.data.get("touches") or []:
+    for t in sorted(w.data.get("touches") or [], key=lambda t: "block" in t):  # what is said of one block goes before what is said of the whole street
         if name := t.get("fact"):
             v = t.get("value")
             choices, given = _known(name), list(v) if isinstance(v, dict) else [v]
@@ -114,6 +117,16 @@ def correct(w) -> None:
         w.note("facts corrected", "surveyed", "whoever looked", "; ".join(f"{k}: {dossier.fact(w, k).value}" + (f" ({v['why']})" if isinstance(v, dict) and v.get("why") else "") for k, v in told.items()))
 
 
+def _kerbs(line, said) -> tuple:
+    """How cars stand at the kerb to the left of a line and at the one to its right, from what was said of each side by the compass, or of both."""
+    if isinstance(said, str):
+        return (PARKING[said],) * 2
+    p, q = np.array(line.coords[0][:2]), np.array(line.coords[-1][:2])
+    right = np.array([p[1] - q[1], q[0] - p[0]])
+    at = {k: right @ SIDES[k] for k in said}
+    return tuple(next((PARKING[said[k]] for k in sorted(at, key=lambda k: -abs(at[k])) if at[k] * way > 0), None) for way in (-1, 1))
+
+
 def _road(w, name: str, t: dict) -> None:
     done = 0
     for scope in ("near", "mid"):
@@ -126,7 +139,7 @@ def _road(w, name: str, t: dict) -> None:
                 p = None
             if p is not None:
                 best = min(roads, key=lambda f: f.geom.distance(p))
-                mine = [f for f in roads if f is best or best.name and f.name == best.name] if best.geom.distance(p) < 15 else []
+                mine = [f for f in roads if f is best or best.name and f.name == best.name and not t.get("block")] if best.geom.distance(p) < 15 else []
         for f in mine:
             if s := t.get("surface"):
                 if s not in ROAD:
@@ -137,6 +150,10 @@ def _road(w, name: str, t: dict) -> None:
                     f.props["poured"] = s  # which of the two a carriageway is, for what the map calls paved
             if t.get("width"):
                 f.props["width_rules"] = [dict(value=float(t["width"]), between=None)]
+            if t.get("lanes"):
+                f.props["lanes_told"] = int(t["lanes"])
+            if t.get("parking"):
+                f.props["kerbs"] = _kerbs(f.geom, t["parking"])
             done += 1
     if not done:
         _complain(w, f"no road {name!r} here")

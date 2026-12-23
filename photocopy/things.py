@@ -492,7 +492,7 @@ def _flowers(M, line, foot: float, tall: float, wide: float, colours: list) -> N
     P = P[shapely.contains_xy(inner if inner.area > 0 else bed, P[:, 0], P[:, 1])][:2000]
     if not len(P):
         return
-    each = int(np.clip(15000 / len(P), 12, 110))
+    each = int(np.clip(15000 / len(P), 12, 260))
     leaf = M.wear[BLANK]
     drifts = rng.uniform((x0, z0), (x1, z1), (max(3 * len(colours), 3), 2))
     owner = np.argmin(((P[:, None] - drifts[None]) ** 2).sum(2) + rng.uniform(0, wide * wide, (len(P), len(drifts))), 1) % len(colours)
@@ -507,16 +507,17 @@ def _flowers(M, line, foot: float, tall: float, wide: float, colours: list) -> N
         v = rgb(colours[c]) * rng.uniform(.86, 1.06) + rng.normal(0, 5, 3)
         deep = (leaf[0], hex_(rgb(leaf[1]) * .45 + v * .32), leaf[2])  # leaves in the shade of blossom
         M.wear = {BLANK: deep, TRIM: deep}
-        o.lathe(M, (x, z), [(r * .9, foot - .02), (r * .86, foot + h * .34), (r * .52, foot + h * .68), (0, foot + h * .8)], 9, BLANK, float(rng.uniform(0, 6)), crease=2)
-        tones = [(leaf[0], hex_(v * k), leaf[2]) for k in (.72, .9, 1.06)]
+        o.lathe(M, (x, z), [(r * .84, foot - .02), (r * .8, foot + h * .34), (r * .5, foot + h * .64), (0, foot + h * .76)], 9, BLANK, float(rng.uniform(0, 6)), crease=2)
+        tones = [(leaf[0], hex_(v * k), leaf[2]) for k in (.62, .84, 1.0, 1.1)]
         way = rng.uniform(0, o.TAU)
         for d in D @ np.array([[math.cos(way), 0, math.sin(way)], [0, 1, 0], [-math.sin(way), 0, math.cos(way)]]):
             d = d + rng.normal(0, .09, 3)
             d /= np.linalg.norm(d)
             a = np.cross(d, (.3, .1, 1.0))
             a /= np.linalg.norm(a)
-            b, s, lift = np.cross(d, a), size * rng.uniform(.75, 1.2), rng.uniform(.98, 1.07)
-            turned, tone = rng.uniform(0, 1.2), tones[int(rng.integers(3))]
+            b, s, lift = np.cross(d, a), size * rng.uniform(.8, 1.35), rng.uniform(.93, 1.06)
+            a, b = a + d * rng.normal(0, .5), b + d * rng.normal(0, .5)  # no two heads face quite the same way
+            turned, tone = rng.uniform(0, 1.2), tones[int(np.clip(rng.normal(1.2 + 1.6 * d[1], .8), 0, 3))]  # and the low ones stand in the shade of the rest
             M.wear = {BLANK: tone, TRIM: tone}
             q = [d * lift + (a * math.cos(t) + b * math.sin(t)) * s * .5 for t in turned + np.arange(5) * 1.2566]
             o.pane(M, [(x + e[0] * r, foot + max(float(e[1]), .02) * h, z + e[2] * r) for e in q], BLANK, (x, foot, z))

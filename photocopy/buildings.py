@@ -990,7 +990,8 @@ def _footprints(w) -> list[tuple[dict, object, bool]]:
             parts.setdefault(p.props.get("building_id"), []).append(p)
 
     def split(p):
-        return [(q.props, pp) for q in parts.get(p["id"], []) for pp in getattr(q.geom, "geoms", [q.geom]) if pp.geom_type == "Polygon" and pp.area > 0.04] if p.get("has_parts") else []
+        use = {k: p[k] for k in ("subtype", "class") if p.get("subtype") == "commercial" and p.get(k)}  # a part does not say itself that it is of a block of shops
+        return [(use | q.props, pp) for q in parts.get(p["id"], []) for pp in getattr(q.geom, "geoms", [q.geom]) if pp.geom_type == "Polygon" and pp.area > 0.04] if p.get("has_parts") else []
     for f in w.data["near"].get("building", []) + w.data["mid"].get("building", []):
         p = f.props
         if p["id"] in seen or p.get("is_underground"):

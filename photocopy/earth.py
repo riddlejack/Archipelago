@@ -237,13 +237,17 @@ def grammar() -> dict[str, tuple[dict, dict]]:
     def parts(v):
         from . import things
         return things.check(v)
+    def kerbs(v):
+        for k in v.values() if isinstance(v, dict) and v and set(v) <= set(touches.SIDES) else [v]:
+            among(*touches.PARKING)(k)
+        return v
     house = {"family": among(*facades.FAMILIES), "height": metres(2, 450), "floor": metres(2, 8), "ground": metres(2, 10), "bay": metres(.8, 12), "window": several(metres(.2, 8), metres(.2, 8), metres(0, 4)),
              "heads": among("flat", "curved", "round"), "panes": several(number(1, 8, True), number(1, 8, True)), "hoods": among("plain", "frame", "lintel", "hood", "peak"), "wall": colour, "trim": colour, "sash": colour, "door": colour,
              "laid": laid_in, "roof": colour, "covered": covering, "cornice": several(metres(0, 2.5), metres(0, 4)), "top": colour, "brackets": yes, "pediment": among("arch"), "blind": number(0, 12, True), "stripes": yes, "belts": yes, "frieze": metres(0, 4),
              "arched": number(0, 40, True), "band": number(0, 1), "stairhead": yes, "escape": among(True, False, "black", "rust", "trim"), "shop": yes, "stoop": yes, "units": number(0, 1), "gone": yes}
     return {
         "fact": ({"fact": among(*facts()), "value": lambda v: v}, {}),
-        "road": ({"road": lambda v: spot(v) if re.match(r"-?\d", str(v)) and "," in str(v) else text(v, 80)}, {"surface": among(*touches.ROAD), "width": metres(1, 60)}),
+        "road": ({"road": lambda v: spot(v) if re.match(r"-?\d", str(v)) and "," in str(v) else text(v, 80)}, {"surface": among(*touches.ROAD), "width": metres(1, 60), "lanes": number(1, 10, True), "parking": kerbs, "block": yes}),
         "house": ({"house": spot}, house),
         "patch": ({"patch": spot, "line": outline, "laid": among(*touches.GROUND)}, {"colour": colour}),
         "lamps": ({"lamps": spot, "line": posts, "sort": among(*touches.LAMPS)}, {"colour": colour, "letters": initials}),
@@ -272,7 +276,7 @@ def touch(t) -> dict:
         raise No(f"a {k} needs {', '.join(lost)}")
     if any(q not in must and q not in may and q != "why" for q in t):
         raise No(f"a {k} may have only: " + ", ".join([*must, *may, "why"]))
-    if k in ("road", "house") and not any(q in may for q in t):
+    if k in ("road", "house") and not any(q in may and q != "block" for q in t):
         raise No(f"says nothing of the {k}")
     for q in sorted(t, key=lambda q: list(must).index(q) if q in must else len(must)):  # what it is about comes before what it says of it
         v = t[q]
