@@ -153,5 +153,6 @@ def find(w, L, p) -> list[dict]:
             start, stop = _clock(t["from"]), _clock(t["to"])
             add(*at[0], at[1], start, stop + (24 if stop < start else 0), max(1, int(t["people"])), min(max(float(t.get("seated", 0)), 0), 1), str(t["gathering"]), "surveyed", t.get("why") or "whoever looked it up", front=t.get("front"))
         except (KeyError, TypeError, ValueError, AttributeError) as e:
-            print(f"  touch left out: a gathering needs at, from, to and people ({type(e).__name__}: {e}): {t}", file=sys.stderr)
+            if not getattr(p, "again", False):
+                print(f"  touch left out: a gathering needs at, from, to and people ({type(e).__name__}: {e}): {t}", file=sys.stderr)
     return out

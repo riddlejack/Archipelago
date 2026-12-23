@@ -9,7 +9,7 @@ import { ClearUmbrellas, TOP } from './brolly';
 import { LOOK_TEXELS, anyplace, opens, person, type Person, type Place, type Wish } from './person-dress';
 import { contactMaterial, personMaterial } from './person-look';
 import { BOTTOMS, TOPS } from './person-cloth';
-import type { Cover, SpotDoc, Style } from './folk';
+import type { AirDoc, Cover, SpotDoc, Style } from './folk';
 import { aside, later } from './aside';
 import { PHONES } from './person-past';
 import { Horizon } from './horizon';
@@ -62,7 +62,7 @@ const CAST_WELL = 16;
 const LIGHT = PEOPLE_FULL ? Infinity : 6, SECOND = PEOPLE_FULL ? 84 : 110;
 
 interface Level { mesh: THREE.Mesh; geo: THREE.InstancedBufferGeometry; a: Float32Array; b: Float32Array; c: Float32Array; t: Float32Array; at: THREE.InstancedBufferAttribute[]; n: number; cast: number }
-interface Known { who: Person; row: number; arm: ArmStyle; idle: IdleStyle; walk: number; key: string; stays?: boolean; /** as they are in the rain, and how hard it has to fall for that */ wet: boolean; opens: number }
+interface Known { who: Person; /** what was asked of them, by which they are dressed again when the weather is another */ seed: number; ask: Wish; row: number; arm: ArmStyle; idle: IdleStyle; walk: number; key: string; stays?: boolean; /** as they are in the rain, and how hard it has to fall for that */ wet: boolean; opens: number }
 /** More people in their far shape than the street has, written by whoever asked for them (throng.ts). */
 export interface Crowd { a: Float32Array; b: Float32Array; c: Float32Array; draw(n: number): void }
 /** Where in a row (person-dress.ts) the numbers of shapes stand, and which set each is from. */
@@ -119,13 +119,19 @@ export class People {
 
   private readonly shapes: Shapes;
   readonly place: Place;
+  /** Goes up when everybody has changed clothes. */
+  worn = 0;
+  /** everybody as they will be in the weather to come, as far as that is worked out */
+  private change: { air: AirDoc; went: number; who: Map<Known, Person>; planned: boolean } | null = null;
+  /** The weather is being told from outside, so what the world was made with no longer counts. */
+  private told = false;
 
   /** `kit`: heads and hands, from `loadKit`; `place`: the air and the kinds of people there are (or 0 deep winter .. 1 high summer, and anybody); `spots`: what they may be found doing. */
-  constructor(_sky: Sky, kit: Kit, place: Place | number = 0.6, spots: readonly SpotDoc[] = []) {
+  constructor(_sky: Sky, kit: Kit, place: Place | number = 0.6, private readonly spots: readonly SpotDoc[] = []) {
     this.place = typeof place === 'number' ? anyplace(place * 34 - 6) : place;
     this.looksTex = new THREE.DataTexture(this.looks, LOOK_TEXELS, MOST, THREE.RGBAFormat, THREE.FloatType);
     this.looksTex.needsUpdate = true;
-    const shapes = (this.shapes = new Shapes(kit, this.wanted(spots))), T = { kit, shapes: shapes.texture, poses: this.poses.texture, looks: this.looksTex, clock: this.clock, rain: this.rain };
+    const shapes = (this.shapes = new Shapes(kit, this.wanted(spots), this.room(spots))), T = { kit, shapes: shapes.texture, poses: this.poses.texture, looks: this.looksTex, clock: this.clock, rain: this.rain, snow: this.snow };
     const make = (base: THREE.BufferGeometry, cap: number, material: THREE.Material, name: string, casts: boolean): Level => {
       const geo = new THREE.InstancedBufferGeometry();
       geo.index = base.index;
@@ -185,16 +191,24 @@ export class People {
   }
 
   /** The shapes a crowd here is likely to have on, those of most of them first. */
-  private wanted(spots: readonly SpotDoc[]): Partial<Record<Kind, number[]>> {
+  private wanted(spots: readonly SpotDoc[], place = this.place, sure?: Iterable<Person>, share = 1): Partial<Record<Kind, number[]>> {
     const count = new Map<Kind, Map<number, number>>(), see = (w: Wish, n: number, from: number, much: number): void => {
-      for (let i = 0; i < n; i++) { const row = person(from + i * 7, this.place, { ...w, child: i % 8 === 7 }).row; for (const [at, set] of SHAPES) { const m = count.get(set) ?? count.set(set, new Map()).get(set)!; m.set(row[at], (m.get(row[at]) ?? 0) + much); } }
-    };
-    see({}, 240, 1, 1);
-    see({ rain: true }, 60, 1, 0.3);
+      for (let i = 0; i < n; i++) { add(person(from + i * 7, place, { ...w, child: i % 8 === 7 }).row, much); }
+    }, add = (row: number[], much: number): void => { for (const [at, set] of SHAPES) { const m = count.get(set) ?? count.set(set, new Map()).get(set)!; m.set(row[at], (m.get(row[at]) ?? 0) + much); } };
+    if (sure) for (const { row } of sure) add(row, 3);
+    see({}, Math.round(240 * share), 1, 1);
+    see({ rain: true }, Math.round(60 * share), 1, 0.3);
     const seen = new Set<string>();
-    for (const s of spots) { const k = `${s.wear}|${s.cover}|${s.kin}`; if (s.wear && !seen.has(k)) { seen.add(k); see({ kin: s.kin, wear: s.wear, cover: s.cover, free: true }, 24, 5000 + seen.size * 100, 0.7); } }
+    for (const s of spots) { const k = `${s.wear}|${s.cover}|${s.kin}`; if (s.wear && !seen.has(k)) { seen.add(k); see({ kin: s.kin, wear: s.wear, cover: s.cover, free: true }, Math.round(24 * share), 5000 + seen.size * 100, 0.7); } }
     // nothing at all comes first: the shaders know it as nought
     return Object.fromEntries(SHAPES.map(([, set]) => { const m = count.get(set)!, l = [...m.entries()].sort((a, b) => b[1] - a[1]).map((q) => q[0]); return [set, NAMES[set][0] === 'none' ? [0, ...l.filter((q) => q)] : l]; }));
+  }
+
+  /** How many of each kind of shape a crowd here has on at most, in any weather. */
+  private room(spots: readonly SpotDoc[]): Partial<Record<Kind, number>> {
+    const most: Partial<Record<Kind, number>> = {};
+    for (const feels of [-14, -2, 7, 16, 28]) for (const [s, l] of Object.entries(this.wanted(spots, { ...this.place, air: { feels, wind: 2, wet: feels < 0 ? 0.5 : 0, sun: 0.6, snow: feels < 0 } }, undefined, 0.5))) most[Number(s) as Kind] = Math.max(most[Number(s) as Kind] ?? 0, l!.length);
+    return most;
   }
 
   /** Somebody in particular, standing. `look: 'photo'` holds a phone up to take a picture. */
@@ -213,7 +227,10 @@ export class People {
 
   /** How hard it rains, 0 to 1. A world that was made for a day of rain has them ready for it from the start. */
   readonly rain = uniform(0).setGroup(renderGroup);
-  raining(hard: number): void { const { air } = this.place; this.rain.value = Math.max(hard, !air.snow && air.wet > 0.2 ? 0.6 : 0); for (const g of this.brollies) g.geo.setDrawRange(0, this.rain.value ? Infinity : g.dry); }
+  /** How much snow lies on whoever is out in it, 0 to 1. */
+  readonly snow = uniform(0).setGroup(renderGroup);
+  /** Rain or, when the air says so, snow comes down so hard. */
+  raining(hard: number): void { const { air } = this.place; this.snow.value = air.snow ? smooth(0.02, 0.5, hard) : 0; this.rain.value = Math.max(hard, !this.told && !air.snow && air.wet > 0.2 ? 0.6 : 0); for (const g of this.brollies) g.geo.setDrawRange(0, this.rain.value ? Infinity : g.dry); }
   private readonly clear = new ClearUmbrellas();
   private readonly top = new THREE.Vector3(); private readonly held = new THREE.Quaternion();
   /** the shapes for those far off, whose umbrellas come last in them and are left out while it is dry; and how much comes before those */
@@ -226,26 +243,66 @@ export class People {
     const key = `${p.seed}|${p.female ?? ''}|${p.child ?? ''}|${p.look ?? ''}|${p.free ?? ''}|${p.kin ?? ''}|${p.wear ?? ''}|${p.cover ?? ''}|${p.clan ?? ''}|${p.nth ?? ''}|${p.blood ?? ''}|${p.age ?? ''}|${p.kit ?? ''}|${p.crash ?? ''}${wet ? `|wet${p.brolly ?? ''}${this.busy(p) ? 'b' : ''}` : ''}`;
     let k = this.known.get(key);
     if (k) { if (p.same) (p as Marked)[FOUND] = k; return k; }
-    const who = person(p.seed, this.place, wet ? { ...p, rain: true, brolly: this.busy(p) ? false : p.brolly } : p);
-    // what hangs from a hand would be waved about with it
-    if (p.free || (p.free === false && (who.prop === 'handbag' || who.prop === 'shopping' || who.prop === 'umbrella'))) { who.prop = 'none'; who.row[5] = who.row[61] = 0; }
+    const ask: Wish = { female: p.female, child: p.child, look: p.look, free: p.free, kin: p.kin, wear: p.wear, cover: p.cover, clan: p.clan, nth: p.nth, blood: p.blood, age: p.age, kit: p.kit, crash: p.crash, ...(wet ? { rain: true, brolly: this.busy(p) ? false : p.brolly } : {}) }, who = this.dress(p.seed, ask, this.place);
     while (this.rows[this.last % MOST]?.stays) this.last++;
-    const row = this.last++ % MOST, gone = this.rows[row], r = who.r, r2 = (r * 17.31) % 1, cold = this.place.air.feels < 12, umbrella = who.prop === 'umbrella';
+    const row = this.last++ % MOST, gone = this.rows[row];
     // the longest known makes room
     if (gone) this.known.delete(gone.key);
-    this.looks.set(who.row, row * LOOK_TEXELS * 4);
-    for (const [at, set] of SHAPES) this.looks[row * LOOK_TEXELS * 4 + at] = this.shapes.slot(set, who.row[at]);
-    this.looksTex.needsUpdate = true;
-    const carries = who.prop === 'handbag' || who.prop === 'shopping', strap = /pack|tote/.test(who.prop);
-    // hands go behind the back or into pockets only where a garment lets them
-    const caped = /blanket|poncho|agbada|chasuble|shawl/.test(who.wears.drape), pockets = !caped && !/Legs|Sari|Sarong|Wrap|Lungi|Chima|Skirt|Corte|Kit|Brief|Trunks/.test(who.wears.bottom);
-    const arm: ArmStyle = umbrella ? 'strap' : p.free ? 'swing' : carries ? 'bag' : who.prop === 'tote' ? 'strap' : strap && r < 0.35 ? 'strap' : who.child || caped ? 'swing' : pockets && r < (cold ? 0.34 : 0.10) ? 'pockets' : pockets && r < (cold ? 0.44 : 0.20) ? 'pocket' : r > 0.86 && !p.nth ? 'phone' : 'swing'; // of those out together, only the first looks at a phone
-    const ways: IdleStyle[] = umbrella ? ['strap'] : p.free ? ['left', 'right', 'hip', 'behind'] : carries ? ['bag'] : strap && r < 0.6 ? ['strap', 'phone'] : who.child ? ['left', 'right', 'left', 'right', 'behind', 'talk'] : ['left', 'right', 'pockets', 'phone', 'phone', 'crossed', 'clasped', 'talk', 'hip', 'behind', 'pockets'].filter((w) => (pockets || w !== 'pockets') && (!caped || !/hip|behind|crossed/.test(w)) && (!/agbada|chasuble/.test(who.wears.drape) || /left|right/.test(w))) as IdleStyle[];
-    const wish = p.look as IdleStyle, idle = this.then(IDLES.includes(wish) ? wish : ways[Math.floor(r2 * ways.length)]) as IdleStyle;
-    this.known.set(key, (k = { who, row, arm: this.then(ARMS.includes(wish as ArmStyle) ? (wish as ArmStyle) : arm) as ArmStyle, idle, walk: who.old ? 0 : -1, key, wet, opens: at }));
+    this.known.set(key, (k = { who, seed: p.seed, ask, row, ...this.manner(who, ask), key, wet, opens: at }));
+    this.enter(k);
     this.rows[row] = k;
     if (p.same) (p as Marked)[FOUND] = k;
     return k;
+  }
+
+  /** Somebody as the weather of a place has them dressed. */
+  private dress(seed: number, ask: Wish, place: Place): Person {
+    const who = person(seed, place, ask);
+    // what hangs from a hand would be waved about with it
+    if (ask.free || (ask.free === false && (who.prop === 'handbag' || who.prop === 'shopping' || who.prop === 'umbrella'))) { who.prop = 'none'; who.row[5] = who.row[61] = 0; }
+    return who;
+  }
+  /** What they do with their arms, walking and standing, in what they have on. */
+  private manner(who: Person, ask: Wish): Pick<Known, 'arm' | 'idle' | 'walk'> {
+    const r = who.r, r2 = (r * 17.31) % 1, cold = this.place.air.feels < 12, umbrella = who.prop === 'umbrella';
+    const carries = who.prop === 'handbag' || who.prop === 'shopping', strap = /pack|tote/.test(who.prop);
+    // hands go behind the back or into pockets only where a garment lets them
+    const caped = /blanket|poncho|agbada|chasuble|shawl/.test(who.wears.drape), pockets = !caped && !/Legs|Sari|Sarong|Wrap|Lungi|Chima|Skirt|Corte|Kit|Brief|Trunks/.test(who.wears.bottom);
+    const arm: ArmStyle = umbrella ? 'strap' : ask.free ? 'swing' : carries ? 'bag' : who.prop === 'tote' ? 'strap' : strap && r < 0.35 ? 'strap' : who.child || caped ? 'swing' : pockets && r < (cold ? 0.34 : 0.10) ? 'pockets' : pockets && r < (cold ? 0.44 : 0.20) ? 'pocket' : r > 0.86 && !ask.nth ? 'phone' : 'swing'; // of those out together, only the first looks at a phone
+    const ways: IdleStyle[] = umbrella ? ['strap'] : ask.free ? ['left', 'right', 'hip', 'behind'] : carries ? ['bag'] : strap && r < 0.6 ? ['strap', 'phone'] : who.child ? ['left', 'right', 'left', 'right', 'behind', 'talk'] : ['left', 'right', 'pockets', 'phone', 'phone', 'crossed', 'clasped', 'talk', 'hip', 'behind', 'pockets'].filter((w) => (pockets || w !== 'pockets') && (!caped || !/hip|behind|crossed/.test(w)) && (!/agbada|chasuble/.test(who.wears.drape) || /left|right/.test(w))) as IdleStyle[];
+    const wish = ask.look as IdleStyle, idle = this.then(IDLES.includes(wish) ? wish : ways[Math.floor(r2 * ways.length)]) as IdleStyle;
+    return { arm: this.then(ARMS.includes(wish as ArmStyle) ? (wish as ArmStyle) : arm) as ArmStyle, idle, walk: who.old ? 0 : -1 };
+  }
+  /** What the card is to know of them. */
+  private enter(k: Known): void {
+    this.looks.set(k.who.row, k.row * LOOK_TEXELS * 4);
+    for (const [at, set] of SHAPES) this.looks[k.row * LOOK_TEXELS * 4 + at] = this.shapes.slot(set, k.who.row[at]);
+    this.looksTex.needsUpdate = true;
+  }
+
+  /** Another day's weather: everybody is dressed for it, being who they were. That is worked out a little in each frame and shown all at once when it is done; `now`: at once. */
+  weather(air: AirDoc, now = false): void {
+    this.told = true;
+    const was = this.change?.air ?? this.place.air;
+    // nobody goes home to change for a degree or two
+    if (Math.abs(was.feels - air.feels) < 2.5 && was.snow === air.snow && was.sun > 0.45 === air.sun > 0.45 && was.wet > 0.2 === air.wet > 0.2) { was.wet = air.wet; was.wind = air.wind; if (now) this.changing(Infinity); return; }
+    this.change = { air: { ...air }, went: 0, who: new Map(), planned: false };
+    if (now) this.changing(Infinity);
+  }
+  /** Whether everybody is in what the weather asks for. */
+  get dressed(): boolean { return !this.change; }
+  private changing(ms: number): void {
+    const c = this.change;
+    if (!c) return;
+    const t0 = performance.now(), place = { ...this.place, air: c.air };
+    for (; c.went < MOST; c.went++) { if (performance.now() - t0 > ms) return; const k = this.rows[c.went]; if (k) c.who.set(k, this.dress(k.seed, k.ask, place)); }
+    if (!c.planned) { this.shapes.change(this.wanted(this.spots, place, c.who.values(), 0.5)); c.planned = true; return ms === Infinity ? this.changing(ms) : undefined; }
+    if (!this.shapes.ahead(ms)) return;
+    this.shapes.turn();
+    this.place.air = c.air;
+    this.change = null;
+    for (const k of this.rows) if (k) { k.who = c.who.get(k) ?? this.dress(k.seed, k.ask, this.place); Object.assign(k, this.manner(k.who, k.ask)); this.enter(k); }
+    this.worn++;
   }
 
   /** Whether somebody has an umbrella up. */
@@ -341,8 +398,9 @@ export class People {
 
   /** Somebody who is to keep their row for good, as they are or as they will be in the rain; which one it is. */
   keep(p: PersonAt, wet = false): number { const k = this.know(p, wet ? 1 : 0); k.stays = true; return k.row; }
-  /** Whether whoever has a row has an umbrella. */
-  holds(row: number): boolean { return this.rows[row]?.who.prop === 'umbrella'; }
+  /** What whoever has a row carries, and whether that is an umbrella. */
+  has(row: number): string { return this.rows[row]?.who.prop ?? 'none'; }
+  holds(row: number): boolean { return this.has(row) === 'umbrella'; }
   /** What the shaders read the clothes and skin of a row from. */
   get faces(): THREE.DataTexture { return this.looksTex; }
   /** Room for so many more, drawn as those far off are. */
@@ -369,6 +427,7 @@ export class People {
   private readonly close: number[] = [];
   update(camera: THREE.PerspectiveCamera, time: number): void {
     this.clock.value = time;
+    this.changing(3);
     this.shapes.more();
     const e = camera.position, zoom = Math.tan((25 * Math.PI) / 180) / Math.tan((camera.fov * Math.PI) / 360);
     camera.updateMatrixWorld();
