@@ -10,6 +10,7 @@ import { FOREST, GRAVEL, GRASS, MOWN, OPEN, PlantGround } from './plant-ground';
 import { Herbarium, CORE, PIECES, SHELL, SHELL_IN } from './plant-body';
 import { growPlants, type Bloom } from './plant-grow';
 import { SHEET_ROWS, sprays } from './plant-sheet';
+import { LeafLight, shaded, through } from './leaf-light';
 import { Sward, shared, thin, type Shared } from './plant-sward';
 import type { Sky } from './sky';
 import type { Layers, Terrain } from './terrain';
@@ -308,7 +309,8 @@ export class Plants {
     m.roughnessNode = float(0.85);
     m.specularIntensityNode = float(0.25); // felted and matt: a plain surface this rough turns white against the sun
     m.metalnessNode = float(0);
-    m.aoNode = vOcc.x.pow(0.7).mul(0.75).add(0.25); // light that reaches the middle has been from leaf to leaf
+    m.setupLightingModel = () => new LeafLight(sky, through(f.col).mul(vOcc.y).mul(0.6)) as never;
+    m.aoNode = shaded(vOcc.x, vOcc.y);
     m.receivedShadowPositionNode = vLit;
     // a crown is never dark right through: some sun comes on from leaf to leaf, more where it is open
     m.receivedShadowNode = ((shade: N) => mix(vOcc.x.pow(1.5).mul(clamp(vOcc.y.mul(5), 0, 1)).mul(0.26), float(1), shade).mul(f.sun)) as never;

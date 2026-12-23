@@ -11,14 +11,15 @@
 // Shadows are cast by a thinner copy of the near trees, and by the cards of the far ones turned to face the sun.
 import * as THREE from 'three/webgpu';
 import {
-  abs, atan, attribute, clamp, cos, cross, dFdx, dFdy, dot, exp2, float, floor, fract, fwidth, int, ivec2, length, log2, max, min, mix, mod, normalView,
-  normalize, oneMinus, positionGeometry, positionView, positionViewDirection, positionWorld, pow, renderGroup, select, sign, sin, smoothstep, step, texture, textureLoad,
+  abs, atan, attribute, clamp, cos, cross, dFdx, dFdy, dot, exp2, float, floor, fract, fwidth, int, ivec2, length, log2, max, min, mix, mod,
+  normalize, oneMinus, positionGeometry, positionView, positionWorld, pow, renderGroup, select, sign, sin, smoothstep, step, texture, textureLoad,
   time, transformNormalToView, uniform, uv, varying, vec2, vec3, vec4,
 } from './nodes';
 import type { Source, WorldDoc } from './load';
 import { mulberry, noiseTexture } from './noise';
 import type { Sky } from './sky';
 import { lampLight } from './lamplight';
+import { CrownLight, shaded, through as seen } from './leaf-light';
 import { CARDS, CARD_TEXELS, KINDS, LIMBS, LIMB_AT, LRINGS, RINGS, RING_TEXELS, SPECIES, TEXELS, TRUNK_AT, bared, grove, grow, season, stand, turning, type Species } from './tree-grow';
 import { SHEET, leafSheet } from './tree-sheet';
 
@@ -44,25 +45,6 @@ const CAST_FAR = 720; // past here the sun's maps hold nothing
 const NEAR_CAST = 6, FAR_CAST = 7; // layers only the sun's cameras see
 /** the far pictures: eight from the side, four from above, and one's size */
 const ROUND = 8, ABOVE = 4, COLS = ROUND + ABOVE, CW = 112, TALL = 168, TILT = 0.72, SS = 2, PAD = 1.10;
-
-/** Leaves hang every way at once, so a crown in the sun is darker than a wall of its leaves; and light goes round inside it, so its shade is lighter. */
-const SUNLIT = 0.80, SHADE = 1.85;
-
-/** The light a leaf lets through, on top of what it sends back. */
-class LeafLight extends THREE.PhysicalLightingModel {
-  constructor(private readonly own: N, private readonly glow: N, private readonly gloss: N) { super(); }
-  override direct(data: N, builder: N): void {
-    void builder;
-    const { lightDirection, lightColor, reflectedLight } = data;
-    reflectedLight.directDiffuse.addAssign(lightColor.mul(clamp(dot(normalView, lightDirection), 0, 1)).mul(this.own).mul(SUNLIT / Math.PI));
-    // a leaf's wax, held low: these normals are the crown's more than the leaf's
-    const half = normalize(lightDirection.add(positionViewDirection)), shine = pow(clamp(dot(normalView, half), 0, 1), 18).mul(this.gloss).mul(0.030);
-    reflectedLight.directSpecular.addAssign(lightColor.mul(shine).mul(clamp(dot(normalView, lightDirection).mul(3), 0, 1)));
-    const from = dot(normalView, lightDirection), toward = clamp(dot(positionViewDirection, lightDirection.negate()), 0, 1);
-    const behind = clamp(from.mul(-0.6).add(0.3), 0, 1).mul(0.70).add(pow(toward, 5).mul(0.8));
-    reflectedLight.directDiffuse.addAssign(lightColor.mul(this.glow).mul(behind).mul(SUNLIT / Math.PI));
-  }
-}
 
 const unpack3 = (v: N): N => { const a = floor(v.div(65536)), r = v.sub(a.mul(65536)), b = floor(r.div(256)); return vec3(a, b, r.sub(b.mul(256))).div(255); };
 const unpackDir = (v: N): N => unpack3(v).mul(2).sub(1);
@@ -256,15 +238,14 @@ export class Trees {
   private crowded(crowd: N, y: N): N { return oneMinus(crowd.mul(oneMinus(smoothstep(0.05, 0.95, y))).mul(0.58)); }
 
   /** Leaf colour, shine and see-through, the same for near trees and pictures. */
-  private dress(m: THREE.MeshStandardNodeMaterial, col: N, leaf: N, occ: N, gloss: N, through: N, up: N): void {
-    // light that has been from leaf to leaf is greener than the sky it came from
-    m.colorNode = vec4(col.mul(mix(vec3(1.22, 1.20, 0.72), vec3(1), smoothstep(0.05, 0.60, occ).max(oneMinus(leaf)))), 1);
+  private dress(m: THREE.MeshStandardNodeMaterial, sky: Sky, col: N, leaf: N, occ: N, gloss: N, through: N, up: N, front: N = float(1), back: N = float(1)): void {
+    m.colorNode = vec4(col, 1);
     m.metalnessNode = float(0);
     m.roughnessNode = mix(float(0.92), float(0.58), gloss.mul(leaf)); // the sky in the leaves' wax
-    m.aoNode = mix(pow(occ.clamp(0, 1), 0.46).mul(SHADE), pow(occ.clamp(0, 1), 0.72), oneMinus(leaf));
+    m.aoNode = shaded(occ, leaf);
     m.emissiveNode = col.mul(occ).mul(lampLight(positionWorld, up.mul(14))); // `up`: 0 at the foot, 1 at the top, of a tree of usual height
-    const glow = col.mul(vec3(1.35, 1.40, 0.45)).mul(through).mul(leaf).mul(smoothstep(0.12, 0.75, occ));
-    m.setupLightingModel = () => new LeafLight(col, glow, gloss.mul(leaf)) as never;
+    const glow = seen(col).mul(through).mul(leaf);
+    m.setupLightingModel = () => new CrownLight(sky, col, glow, gloss.mul(leaf), front, back.mul(smoothstep(0, 0.42, occ))) as never;
   }
 
   /** Dissolve into the picture over the last tenth of a tree's reach. */
@@ -316,7 +297,7 @@ export class Trees {
     const leaf = smoothstep(0.17, 0.30, s.r);
     const col = mix(vec3(0.070, 0.052, 0.036), own.rgb.mul(hue(k.y)).mul(s.r.mul(1.25).add(0.22)).mul(k.y.mul(0.40).add(0.80)).mul(mix(float(1), grain.mul(0.9).add(0.55), tiny.mul(0.7))), leaf);
     const snow = snowed(vM.w, normalize(nW).y.add(k.y.mul(0.5)).sub(0.35).sub(own.w.mul(0.35)), k.x).toVar();
-    this.dress(m, mix(col, SNOW, snow), leaf, k.x.mul(k.z), more, thr.mul(oneMinus(snow)), k.w);
+    this.dress(m, sky, mix(col, SNOW, snow), leaf, k.x.mul(k.z), more, thr.mul(oneMinus(snow)), k.w);
     return m;
   }
 
@@ -331,7 +312,7 @@ export class Trees {
     m.colorNode = vec4(mix(skin.rgb, SNOW, snowed(face.w, normalize(face.xyz).y.mul(1.6).sub(0.5), float(0.45))), 1);
     m.roughnessNode = float(0.93);
     m.metalnessNode = float(0);
-    m.aoNode = k.x.mul(k.y);
+    m.aoNode = shaded(k.x.mul(k.y), float(0));
     return m;
   }
 
@@ -465,12 +446,11 @@ export class Trees {
     const spin = varying(vec4(cos(b.w), sin(b.w), sign(b.x), b.w)), nt = n4.rgb.div(max(n4.a, 0.02)).mul(2).sub(1), nx = nt.x.mul(spin.z);
     const nw = normalize(vec3(nx.mul(spin.x).sub(nt.z.mul(spin.y)), nt.y, nx.mul(spin.y).add(nt.z.mul(spin.x))));
     m.normalNode = transformNormalToView(nw);
-    const snow = snowed(spin.w, nw.y.add(rgb.r.mul(0.5)).sub(0.35).sub(thin.mul(0.35)), occ).toVar();
-    this.dress(m, mix(col, SNOW, snow), leaf, occ.mul(crowd), more.mul(0.5), dark.mul(oneMinus(snow)), y);
     // a flat picture can't shade itself: sprays that see little sky see little sun, more so on the side turned from it
-    const self = smoothstep(0.15, 0.68, occ.add(dot(nw, vec3(sky.sunDir)).mul(0.30))).mul(mix(float(0.45), float(1), leaf)).mul(mix(float(1), crowd, 0.5)).mul(mix(float(0.50), float(0.84), smoothstep(0.2, 0.55, dark))); // needles shade each other more than broad leaves do
-    const thinly = dark.mul(0.42).mul(smoothstep(0.20, 0.60, occ)); // some sun comes through broad leaves all the same
-    m.receivedShadowNode = ((shade: N) => shade.mul(max(self, thinly))) as never;
+    const dense = mix(float(1), crowd, 0.5).mul(mix(float(0.50), float(0.84), smoothstep(0.2, 0.55, dark))); // needles shade each other more than broad leaves do
+    const self = smoothstep(0.10, 0.58, occ.add(dot(nw, vec3(sky.sunDir)).mul(0.30))).mul(mix(float(0.45), float(1), leaf)).mul(dense);
+    const snow = snowed(spin.w, nw.y.add(rgb.r.mul(0.5)).sub(0.35).sub(thin.mul(0.35)), occ).toVar();
+    this.dress(m, sky, mix(col, SNOW, snow), leaf, occ.mul(crowd), more.mul(0.5), dark.mul(oneMinus(snow)), y, self, dense.mul(1.3));
     m.receivedShadowPositionNode = positionWorld.add(vec3(sky.sunDir).mul(varying(abs(b.x)).mul(1.3)));
     m.shadowSide = THREE.DoubleSide;
     return m;

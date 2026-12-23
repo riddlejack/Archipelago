@@ -7,6 +7,7 @@ import {
 } from './nodes';
 import type { PlantsDoc } from './load';
 import { mulberry, noiseTexture } from './noise';
+import { LeafLight, through } from './leaf-light';
 import { BED, FOREST, GRAVEL, MOWN, PlantGround, ROCK, SAND, SCRUB, SOIL } from './plant-ground';
 import type { Sky } from './sky';
 import { Turf } from './plant-turf';
@@ -308,6 +309,7 @@ function grassMaterial(ring: Ring, S: Shared): THREE.MeshStandardNodeMaterial {
   m.normalNode = transformNormalToView(f.normal);
   m.roughnessNode = mix(float(0.74), float(0.92), max(vT.y, vT.z));
   m.metalnessNode = float(0);
+  m.setupLightingModel = () => new LeafLight(sky, through(f.col).mul(oneMinus(vT.z)).mul(0.6)) as never;
   m.aoNode = mix(float(0.4), float(1), max(vT.x, vT.y.mul(0.6)));
   return m;
 }
