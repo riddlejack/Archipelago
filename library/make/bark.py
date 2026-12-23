@@ -18,6 +18,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 from scipy import ndimage
+from scipy.spatial import cKDTree
 
 OUT = Path(__file__).resolve().parents[2] / "photocopy" / "library" / "bark"
 PX = 1024
@@ -154,7 +155,7 @@ def birch(rng, X, Y, W, H):
         c -= rng.uniform(.25, .6) * d; height += .05 * d
     grain, edge = _noise(rng, W, H, 36, 34, 5), (_noise(rng, W, H, 14, 22, 5) - .5) * 1.5
     black = np.zeros((H, W))
-    for _ in range(11):  # broad diamonds, most of them pointed below, with a crack running on from their ends
+    for _ in range(22):  # broad diamonds, most of them pointed below, with a crack running on from their ends
         x, y, a = rng.random(), rng.random(), rng.choice([.05, .09, .16, .22], p=[.3, .35, .25, .1]) * rng.uniform(.8, 1.2)
         dx, dy = _spot(X, Y, x, y, a, a * rng.uniform(.22, .42))
         black = np.maximum(black, np.clip((1 - np.abs(dx) ** .85 - np.abs(dy) ** .9 + edge * .55) * 4, 0, 1))
@@ -229,8 +230,8 @@ def sequoia(rng, X, Y, W, H):
 def boots(rng, X, Y, W, H):
     """A date palm's stem: the cut feet of its old fronds, lozenges laid like tiles in spirals, each with its upper lip standing out over the shadow of the next."""
     wx = (_noise(rng, W, H, 7, 7, 4) - .5) * .5 + (_noise(rng, W, H, 60, 8, 3) - .5) * .08
-    wy = (_noise(rng, W, H, 6, 8, 4) - .5) * .7 + (_noise(rng, W, H, 90, 6, 3) - .5) * .24  # torn along its fibres
-    u, v = X * 5 + wx, Y * 16 + wy
+    wy = (_noise(rng, W, H, 6, 8, 4) - .5) * .45 + (_noise(rng, W, H, 90, 6, 3) - .5) * .13  # torn along its fibres
+    u, v = X * 5 + wx, Y * 20 + wy
     a, b = u + v / 2, u - v / 2  # the lozenges are squares, seen so
     i, j = np.floor(a), np.floor(b)
     p, q = a - i, b - j
@@ -251,12 +252,12 @@ def baobab(rng, X, Y, W, H):
     fold = np.abs(((X * 3 + (slow - .5) * 1.5) % 1) * 2 - 1)
     crease = np.clip((.16 - np.abs(_noise(rng, W, H, 9, 2, 4) - .5)) / .16, 0, 1) ** 2.5 * np.clip((_noise(rng, W, H, 5, 3, 3) - .35) / .3, 0, 1)  # runs up
     lap = np.abs(((Y * 34 + (_noise(rng, W, H, 5, 7, 4) - .5) * 5) % 1) * 2 - 1)
-    wrinkle = np.clip((lap - .55) / .45, 0, 1) ** 2 * np.clip((_noise(rng, W, H, 7, 9, 3) - .5) / .2, 0, 1)
+    wrinkle = np.clip((lap - .55) / .45, 0, 1) ** 2 * np.clip((_noise(rng, W, H, 13, 17, 4) - .5) / .2, 0, 1)
     pore, fine = _noise(rng, W, H, 130, 110, 3), _noise(rng, W, H, 40, 30, 5)
     flake = np.clip((_noise(rng, W, H, 11, 9, 6) - .56) / .04, 0, 1)  # thin skin that has come away, paler under it
     stain = _noise(rng, W, H, 6, 3, 6)
-    c = 1.0 + .34 * (stain - .5) + .20 * (fine - .5) + .22 * (pore - .5) - .22 * crease - .10 * wrinkle - .16 * np.clip(fold - .7, 0, 1) / .3 + .13 * flake
-    height = .60 - .20 * fold**2 - .20 * crease - .14 * wrinkle + .10 * (fine - .5) + .07 * (pore - .5) - .05 * flake
+    c = 1.0 + .34 * (stain - .5) + .20 * (fine - .5) + .22 * (pore - .5) - .22 * crease - .05 * wrinkle - .16 * np.clip(fold - .7, 0, 1) / .3 + .13 * flake
+    height = .60 - .20 * fold**2 - .20 * crease - .05 * wrinkle + .20 * (fine - .5) + .16 * (pore - .5) - .05 * flake
     wob = (_noise(rng, W, H, 16, 20, 4) - .5) * .5
     for _ in range(5):
         big = rng.uniform(.5, 1.6)
@@ -265,17 +266,65 @@ def baobab(rng, X, Y, W, H):
     return height, np.clip(c, .25, 1.5), .5 * (stain - .5) + .3 * flake
 
 
+def _cells(rng, X, Y, metres, across, up, wander=.35, jitter=.8):
+    """Plates as wide and as tall as that (metres), each other row half a plate over: how far from the edge between two of them a place is (0 on it, 1 in the middle), and a number for its plate."""
+    n, m = max(2, round(metres[0] / across)), 2 * max(1, round(metres[1] / up / 2))
+    H, W = X.shape
+    x, y = X * n + (_noise(rng, W, H, n, m, 3) - .5) * wander * 2, Y * m + (_noise(rng, W, H, n, 2, 2) - .5) * 1.4 + (_noise(rng, W, H, n, m, 3) - .5) * wander  # and no two columns begin level
+    i, j = np.meshgrid(np.arange(n), np.arange(m))
+    at = np.column_stack([(i + .5 * (j % 2) + .5 + (rng.random(i.shape) - .5) * jitter).ravel() % n, (j + .5 + (rng.random(i.shape) - .5) * min(1, jitter * 1.25)).ravel() % m])
+    d, k = cKDTree(at, boxsize=(n, m)).query(np.column_stack([(x % n).ravel(), (y % m).ravel()]), k=2, workers=2)
+    edge = ndimage.gaussian_filter(np.clip(d[:, 1] - d[:, 0], 0, 1).reshape(H, W), 1.5, mode="wrap")
+    gx, gy = (ndimage.gaussian_filter(np.abs(np.gradient(edge, axis=a)), 5, mode="wrap") for a in (1, 0))
+    return edge * np.clip((gx + gy) / np.hypot(gx + 1e-9, gy * up / across / 1.2), .8, 4) if up > 2 * across else edge, k[:, 0].reshape(H, W), rng.random(n * m)
+
+
+def corky(rng, X, Y, W, H, metres=(1.4, 2.8), wide=.066, tall=.40, gap=.52, flat=.6):
+    """An old cottonwood's: ridges of cork as broad as three fingers, that part and join again up the trunk, with dark furrows between, their backs cracked across."""
+    edge, which, own = _cells(rng, X, Y, metres, wide, tall)
+    fibre, grain = _noise(rng, W, H, 90, 9, 4), _noise(rng, W, H, 200, 120, 3)
+    edge = np.clip(edge + .22 * (fibre - .5) + .10 * (grain - .5), 0, 1)
+    ridge = np.clip(edge / gap, 0, 1)
+    ridge = ridge ** flat * (.72 + .28 * own[which])  # steep sides, broad backs, no two as high
+    small, bit, tone = _cells(rng, X, Y, metres, .03, .055, .5)
+    crack = np.clip((.15 - small) / .15, 0, 1) * np.clip((edge - .12) / .2, 0, 1) * np.clip((_noise(rng, W, H, 26, 40, 3) - .42) / .3, 0, 1)
+    layer = _noise(rng, W, H, 60, 70, 4)
+    height = .10 + .78 * ridge - .13 * crack + .12 * (fibre - .5) + .12 * (layer - .5) * ridge + .05 * (tone[bit] - .5) * ridge
+    c = .26 + .86 * ridge - .24 * crack + .44 * (fibre - .5) + .30 * (layer - .5) + .22 * (grain - .5) + .16 * (own[which] - .5) + .12 * (tone[bit] - .5)
+    lichen = np.clip((_noise(rng, W, H, 6, 9, 6) - .62) / .2, 0, 1) * ridge
+    return height, np.clip(c + .16 * lichen, .05, 1.5), .5 * (1 - ridge) - .25 * lichen
+
+
+def elm(rng, X, Y, W, H):
+    """Flat grey ridges with their edges sharp, narrower than a cottonwood's and not so deep, that lean on one another in long lozenges."""
+    return corky(rng, X, Y, W, H, wide=.050, tall=.27, gap=.34, flat=.38)
+
+
+def honey_locust(rng, X, Y, W, H):
+    """Matt and grey brown, with small raised pores, split by a few long upright cracks whose edges have lifted from the trunk."""
+    metres = (1.2, 2.4)
+    edge, which, own = _cells(rng, X, Y, metres, .21, 1.1, .30)
+    there = np.clip((_noise(rng, W, H, 5, 4, 3) - .30) / .2, 0, 1)  # none runs the whole way
+    fray = .05 * (_noise(rng, W, H, 30, 24, 4) - .5)
+    crack, lip = np.clip((.045 - edge - fray) / .035, 0, 1) * there, np.exp(-((edge + fray - .11) / .06) ** 2) * there * (own[which] > .35)
+    c = 1.0 + .34 * (_noise(rng, W, H, 5, 7, 6) - .5) + .24 * (_noise(rng, W, H, 60, 40, 4) - .5) + .14 * (_noise(rng, W, H, 220, 300, 2) - .5)
+    height = .45 + .10 * _noise(rng, W, H, 6, 5, 4) + .10 * (_noise(rng, W, H, 70, 60, 4) - .5) + .34 * lip - .45 * crack
+    pore = np.clip((_noise(rng, W, H, 60, 260, 1) - .80) / .12, 0, 1)
+    c += .16 * pore; height += .08 * pore
+    return height, np.clip(c + .14 * lip - .62 * crack, .08, 1.5), None
+
+
 def beech(rng, X, Y, W, H):
     """Smooth and grey as a hide, clouded with pale lichen, with fine level creases and now and then the low arch of an old branch."""
-    c = 1.0 + .30 * (_noise(rng, W, H, 4, 6, 6) - .5) + .10 * (_noise(rng, W, H, 60, 120, 3) - .5)
+    c = 1.0 + .30 * (_noise(rng, W, H, 4, 6, 6) - .5) + .12 * (_noise(rng, W, H, 60, 120, 3) - .5) + .12 * (_noise(rng, W, H, 220, 440, 2) - .5)
     lichen = np.clip((_noise(rng, W, H, 7, 11, 6) - .60) / .10, 0, 1) * (.5 + .5 * _noise(rng, W, H, 40, 80, 3))
     moss = np.clip((_noise(rng, W, H, 3, 4, 7) - .55) / .5, 0, 1) * _noise(rng, W, H, 30, 60, 4)
-    crease = np.clip((.14 - _noise(rng, W, H, 4, 90, 3)) / .12, 0, 1) * _noise(rng, W, H, 4, 9, 3)
+    crease = np.clip((.08 - _noise(rng, W, H, 5, 110, 4)) / .08, 0, 1) * np.clip((_noise(rng, W, H, 4, 9, 3) - .45) / .3, 0, 1)
     height = .5 + .10 * _noise(rng, W, H, 5, 7, 4) + .05 * _noise(rng, W, H, 60, 100, 3) - .12 * crease
-    c = c + .16 * lichen - .24 * crease
+    c = c + .20 * lichen - .20 * crease
     wob = (_noise(rng, W, H, 20, 40, 4) - .5) * .5
-    for _ in range(4):
-        big = rng.uniform(.5, 1.3)
+    for _ in range(5):
+        big = rng.uniform(.5, 1.5)
         eye, brow = _scar(X, Y, rng.random(), rng.random(), .045 * big, .018 * big, wob)
         c -= .30 * eye + .16 * brow; height += .22 * eye + .10 * brow
     rgb = np.repeat(np.clip(c, .3, 1.5)[..., None], 3, 2) * (1 + moss[..., None] * np.array([-.16, .02, -.26]))
@@ -283,8 +332,9 @@ def beech(rng, X, Y, W, H):
 
 
 # how, metres across and up, metres from its lowest to its highest, its usual colour
-DRAWN = dict(coconut=(coconut, (.95, .95), .022, (.27, .245, .20)), aspen=(aspen, (1.0, 2.0), .008, (.52, .50, .42)), birch=(birch, (.9, 1.8), .014, (.66, .63, .57)), white_poplar=(white_poplar, (.5, 1.0), .004, (.46, .47, .40)),
-             plane_flaking=(plane, (1.0, 2.0), .006, (.36, .34, .25)), beech=(beech, (1.1, 2.2), .006, (.24, .24, .21)), baobab=(baobab, (2.4, 4.8), .03, (.37, .33, .30)), boots=(boots, (1.2, 2.4), .05, (.30, .25, .19)), sequoia=(sequoia, (1.6, 3.2), .055, (.33, .19, .12)))
+DRAWN = dict(cottonwood=(corky, (1.4, 2.8), .045, (.27, .245, .205)), elm=(elm, (1.4, 2.8), .026, (.25, .235, .21)), honey_locust=(honey_locust, (1.2, 2.4), .016, (.23, .20, .165)),
+             coconut=(coconut, (.95, .95), .022, (.27, .245, .20)), aspen=(aspen, (1.0, 2.0), .008, (.52, .50, .42)), birch=(birch, (.9, 1.8), .014, (.66, .63, .57)), white_poplar=(white_poplar, (.5, 1.0), .004, (.46, .47, .40)),
+             plane_flaking=(plane, (1.0, 2.0), .006, (.36, .34, .25)), beech=(beech, (1.1, 2.2), .006, (.24, .24, .21)), baobab=(baobab, (3.4, 6.8), .03, (.37, .33, .30)), boots=(boots, (1.2, 2.4), .05, (.30, .25, .19)), sequoia=(sequoia, (1.6, 3.2), .055, (.33, .19, .12)))
 
 
 def drawn(ident: str) -> dict:

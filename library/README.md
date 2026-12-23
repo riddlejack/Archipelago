@@ -41,7 +41,7 @@ world: `cd viewer && npx vite`, then a world of yours with `&treerow=64` in its 
 | `make/leaves.py` | leaves, needles, petals, and twigs set with them, as plain meshes. Leaves sit round a twig as they do in nature, a golden angle from one to the next, turn to the light and hang by their own weight, no two alike |
 | `make/bake.py` | Blender takes pictures of a twig from thirteen sides, and of single leaves: colour, the way each point faces, and what each point is |
 | `make/crowns.py` | whole trees. Shoots grow towards free air inside the outline the species has, and join into boughs and limbs; each is as thick as what it carries asks, sags by its own weight, and twigs stand on its last ends |
-| `make/bark.py` | barks: scans made ready, and eight that are drawn after photographs (run it with no folder to make only those) |
+| `make/bark.py` | barks: scans made ready, and those that are drawn after photographs (run it with no folder to make only those) |
 | `make/pack.py` | three specimens (from a field, from the edge of a wood, from inside one), two twigs and their leaves, squeezed into about a megabyte |
 | `make/portrait.py` | a finished `.glb` lit by the sun and the sky, for looking at |
 
@@ -79,7 +79,8 @@ What photos taught, and what is easy to get wrong:
 * `<id>.webp`: a sheet for each of two twigs (with flowers and without, or two kinds), sixteen cells each: the twig from thirteen sides, then
   three single leaves, or two and a truss of flowers. The upper half is colour, as a share of the usual colour of that part (half grey is as usual),
   because the world has its own say in how green its trees are. The lower half is the outline. A palm's two twigs are a length of a live frond
-  and of a dead one (`dry` in the index), or whole fans.
+  and of a dead one (`dry` in the index), or whole fans. What hangs in a bow can't be one flat picture, so each of a palm's leaflets is three
+  pictures end to end, its foot, middle and tip (`still` in the head of the `.bin.gz`), and nothing sets them askew.
 * `<id>.n.webp`, half as large: red and green, the way each point faces; blue, what it is (76 twig, 158 leaf, 255 flower: far apart, because small pictures packed hard bleed into each other).
 * `<id>.bin.gz`: the specimens, and the leaves and wood of each twig, as whole numbers. `read` in `photocopy/library.py` and `unpack` in
   `viewer/src/tree-bank.ts` say what follows what.

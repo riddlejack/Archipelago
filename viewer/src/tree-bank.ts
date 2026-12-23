@@ -25,7 +25,7 @@ export const LEAVES = 240, SIDES = 13;
 const TABLE = LEAVES * 3 + SIDES + 1;
 export const SIDES_AT = LEAVES * 3, WIDE_AT = SIDES_AT + SIDES;
 /** What a twig looks like, in shares of its length: from its thirteen sides the middle and half the breadth and height of each picture. */
-interface Twig { lift: number; sides: number[][]; wide: number[] }
+interface Twig { lift: number; sides: number[][]; wide: number[]; /** its leaves are lengths of a palm's leaflets, and stay just where they are */ still?: number }
 export interface Pack { doc: BankDoc; raw: ArrayBuffer; image: ImageBitmap; facts: ImageBitmap; at: number[]; twigs: Twig[]; units: { n: number; q: Int16Array; light: Uint8Array; bloom: Uint8Array }[] }
 
 /**
@@ -114,7 +114,7 @@ export function leafTable(sheet: Sheet): THREE.DataTexture {
       d.set([q(0), q(1), q(2), u.light[j] / 127.5, q(3), q(4), q(5), pic, q(6) * w, q(7) * w, q(8) * w, u.bloom[j]], o);
     }
     T.sides.forEach((b, j) => d.set(b, (i * TABLE + SIDES_AT + j) * 4));
-    d.set([T.lift, 0, 0, 0], (i * TABLE + WIDE_AT) * 4);
+    d.set([T.lift, T.still ?? 0, 0, 0], (i * TABLE + WIDE_AT) * 4);
   });
   const t = new THREE.DataTexture(d, TABLE, rows, THREE.RGBAFormat, THREE.FloatType);
   t.needsUpdate = true;

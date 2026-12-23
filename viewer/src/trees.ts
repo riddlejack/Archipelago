@@ -304,14 +304,14 @@ export class Trees {
    */
   private leafletAt(slot: N, R: N, H: N, num: N, want: N, there: N, seed: N, to: (c: N) => N): ReturnType<Trees['leafAt']> & { light: N; bloom: N } {
     const g = positionGeometry, S = this.spray(slot, R, H, num, want, there), row = int(floor(S.wears.div(4)).add(0.5));
-    const t = (k: number) => textureLoad(this.leaves, ivec2(int(g.x.add(0.5)).mul(3).add(k), row), int(0)).toVar(), a = t(0), b = t(1), c = t(2), here = a.w.greaterThan(0).select(1, 0);
-    const own = fract(sin(vec4(1, 2, 3, 4).mul(g.x.mul(12.9898).add(num.mul(4.1414)).add(seed.mul(311.7)).add(1.7))).mul(43758.5453)).toVar(), odd = fract(own.mul(91.7)).sub(0.5).toVar();
-    const map = (p: N) => S.u.mul(p.x).add(S.v.mul(p.y)).add(S.w.mul(p.z)).mul(2), foot = S.c.sub(S.v).add(map(a.xyz)), grow_ = own.x.mul(0.55).add(0.74).mul(here);
-    const x0 = map(b.xyz).toVar(), L = length(x0).add(1e-6).toVar(), x = normalize(x0.div(L).add(odd.xyz.mul(0.55)).sub(vec3(0, 0.10, 0))).toVar(), y0 = map(c.xyz).toVar(), broad = length(y0).add(1e-6).toVar();
+    const t = (k: number) => textureLoad(this.leaves, ivec2(int(g.x.add(0.5)).mul(3).add(k), row), int(0)).toVar(), a = t(0), b = t(1), c = t(2), here = a.w.greaterThan(0).select(1, 0), still = textureLoad(this.leaves, ivec2(WIDE_AT, row), int(0)).y.toVar(), loose = oneMinus(still);
+    const own = fract(sin(vec4(1, 2, 3, 4).mul(g.x.mul(12.9898).add(num.mul(4.1414)).add(seed.mul(311.7)).add(1.7))).mul(43758.5453)).toVar(), odd = fract(own.mul(91.7)).sub(0.5).mul(loose).toVar();
+    const map = (p: N) => S.u.mul(p.x).add(S.v.mul(p.y)).add(S.w.mul(p.z)).mul(2), foot = S.c.sub(S.v).add(map(a.xyz)), grow_ = mix(own.x.mul(0.55).add(0.74), float(1), still).mul(here);
+    const x0 = map(b.xyz).toVar(), L = length(x0).add(1e-6).toVar(), x = normalize(x0.div(L).add(odd.xyz.mul(0.55)).sub(vec3(0, loose.mul(0.10), 0))).toVar(), y0 = map(c.xyz).toVar(), broad = length(y0).add(1e-6).toVar();
     const z0 = normalize(cross(x, y0)).toVar(), z1 = z0.mul(sign(dot(z0, S.w).add(1e-9))).toVar(), bloom = step(0.5, c.w),
       // a leaf turns on its stalk until its face is to the light: up, and out of the crown; a flower or a fruit has no flat side, and is turned to the eye
       over = z1.mul(select(dot(z1, S.n.mul(0.4).add(vec3(S.c.x, 0, S.c.z).div(max(length(S.c.xz), 0.05)).mul(0.75)).add(vec3(0, 0.5, 0))).lessThan(-0.03).and(fract(own.w.mul(7.3)).lessThan(0.93)), -1, 1)), z = normalize(mix(over, to(foot), bloom)).toVar(), y = normalize(cross(z, x).add(z.mul(odd.w.mul(0.7)))).toVar(), up = normalize(cross(x, y)).toVar();
-    const l = L.mul(grow_), wide = broad.mul(grow_), flat = oneMinus(bloom), fold = own.y.mul(0.16).add(0.06).mul(flat), curl = own.z.mul(0.16).mul(flat), e = g.y, tip = g.z;
+    const l = L.mul(grow_), wide = broad.mul(grow_), flat = oneMinus(bloom), fold = mix(own.y.mul(0.16).add(0.06), float(0.12), still).mul(flat), curl = own.z.mul(0.16).mul(flat).mul(loose), e = g.y, tip = g.z;
     const p = foot.add(y.mul(wide.mul(e).mul(0.5))).add(x.mul(l.mul(tip))).add(up.mul(wide.mul(fold).mul(abs(e)).sub(l.mul(curl).mul(tip))));
     const n = normalize(up.sub(y.mul(e.mul(fold).mul(2))).add(x.mul(tip.mul(0.2))).add(S.n.mul(0.35)).add(y.mul(e).add(x.mul(tip.mul(2).sub(1))).mul(bloom.mul(0.9)))); // what blooms or is a fruit is round
     const uv_ = this.onSheet(S.wears, vec2(b.w.add(1), 3), float(1), e.mul(select(own.w.greaterThan(0.5), 1, -1)), tip);
