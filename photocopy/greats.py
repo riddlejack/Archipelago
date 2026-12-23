@@ -149,8 +149,8 @@ def deco_tower(M, b, s, high, plane, bed, water, more):
         a, v = size[4]
         block(M, leg, -a * .8, a * .8, -v * .55, v * .55, high, high + 2.3, ACCENT, shrink=.3)
         block(M, leg, -a * .42, a * .42, -v * .34, v * .34, high + 2.3, high + 3.6, ACCENT, shrink=.2)
-        M.bar(leg(0, 0, high + 3.6), leg(0, 0, high + 7.2), .28, sort=K.CABLE)
-        M.bar(leg(0, 0, high + 6.2), leg(0, 0, high + 6.9), .9, sort=K.CABLE)
+        M.bar(leg(0, 0, high + 3.6), leg(0, 0, high + 7.2), .28, sort=K.ROD)
+        M.bar(leg(0, 0, high + 6.2), leg(0, 0, high + 6.9), .9, sort=K.ROD)
     for i, (lo, hi) in enumerate(struts):
         y, z = lo * high, hi * high
         v = plane - size[i + 1][1] + .3  # the leg below it is the broader
@@ -743,7 +743,7 @@ def _brooklyn_deck(M, b, ends, panel, more):
         at = Place(b, k)
         for e in (1, -1):
             M.bar(at(0, e * (w - .05), lift), at(0, e * (w - .05), lift + 3.6), .1, sort=K.BAR)
-            M.bar(at(0, e * (w - .05), lift + 3.6), at(0, e * (w - .05), lift + 4.2), .32, sort=K.CABLE)
+            M.bar(at(0, e * (w - .05), lift + 3.6), at(0, e * (w - .05), lift + 4.2), .32, sort=K.ROD)
 
 
 # ------------------------------------------------------------------------------------------------ Tower Bridge
@@ -959,7 +959,7 @@ def _chain(M, b, s0, y0, s1, y1, v, deep, n, dip):
                 M.bar(B[i], A[i + 1], .32, .17, K.BOX)
             y = float(b.deck(s[i]))
             if lo[i] - y > 1.0:
-                M.bar((A[i][0], y - .2, A[i][2]), (A[i][0], lo[i] - .3, A[i][2]), .17, sort=K.CABLE)
+                M.bar((A[i][0], y - .2, A[i][2]), (A[i][0], lo[i] - .3, A[i][2]), .17, sort=K.ROD)
     return s
 
 
@@ -995,7 +995,8 @@ def tower_bridge(M, b, where, rng):
                     with _painted(M, BLUE):
                         block(M, hut, -1.7, 1.7, -1.7, 1.7, lid, 1.1, ACCENT)
                         block(M, hut, -2.0, 2.0, -2.0, 2.0, 2.75, 3.05, ACCENT, foot=True)
-                    block(M, hut, -1.6, 1.6, -1.6, 1.6, 1.1, 2.75, GLASS)
+                    with wearing(M, GLASS=(K.PANE, "#1c2226", 1.07)):
+                        block(M, hut, -1.6, 1.6, -1.6, 1.6, 1.1, 2.75, GLASS)
                     loft(M, hut, [(-1.9, -1.9), (1.9, -1.9), (1.9, 1.9), (-1.9, 1.9)], 3.05, [(-.1, -.1), (.1, -.1), (.1, .1), (-.1, .1)], 4.3, PITCHED)
         _london_tower(M, b, q, W)
     ends = max(5.0, a - 93.0), min(L - 5, z + 93.0)
@@ -1054,7 +1055,7 @@ def tower_bridge(M, b, where, rng):
             c = Place(b, pin, v, yp)
             for r, t, col in ((1.25, .5, BLUE), (.95, .58, WHITE), (.62, .7, "#a3271f")):
                 with _painted(M, col):
-                    M.bar(c(0, -t, 0), c(0, t, 0), 2 * r, sort=K.CABLE)
+                    M.bar(c(0, -t, 0), c(0, t, 0), 2 * r, sort=K.ROD)
                     for x in (1, -1):
                         o_ = [c(math.cos(h) * r, x * t, math.sin(h) * r) for h in np.linspace(0, 2 * math.pi, 17)[:-1]]
                         quad(M, o_, (at.n[0] * x, 0, at.n[1] * x), ACCENT)

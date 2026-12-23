@@ -42,7 +42,7 @@ const flag = (x: N, k: number): N => step(abs(x.sub(k)), 0.5);
 
 // as in kit.py
 const ROCK = 0, STONE = 1, CONCRETE = 2, PLATE = 3, SLATE = 4, METAL = 5, GOLD = 6, PANE = 7, WOOD = 8, BRICK = 9, RUBBLE = 10;
-const BOX = 0, LACED = 1, OPEN = 2, ROLLED = 3, ROPE = 5, CABLE = 6, RAIL = 7, NET = 8, FENCE = 9, PLANK = 10;
+const BOX = 0, LACED = 1, OPEN = 2, ROLLED = 3, ROPE = 5, CABLE = 6, RAIL = 7, NET = 8, FENCE = 9, PLANK = 10, ROD = 11;
 
 export class Bridges {
   readonly group = new THREE.Group();
@@ -239,9 +239,10 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null): THREE.MeshS
       tilt.assign(vec2(id.sub(0.5).mul(0.1), id.mul(0.1)).mul(s1));
       rough.assign(0.68);
     }).ElseIf(stuff.equal(PANE), () => { // leaded glass: small panes that each lean their own way
-      const id = h2(floor(u.div(0.17)), floor(v.div(0.21))), s1 = smoothstep(0.1, 0.02, px), lead = max(line(off(u, 0.17), 0.007, px), line(off(v, 0.21), 0.007, px)).mul(s1);
+      const wide = select(size.greaterThan(0.1), size, float(0.17)).toVar(), high = select(size.greaterThan(0.1), float(9), float(0.21)).toVar(), bar = select(size.greaterThan(0.1), float(0.03), float(0.007)); // or plain sheets, `size` wide
+      const id = h2(floor(u.div(wide).add(0.5)), floor(v.div(high).add(0.5))), s1 = smoothstep(wide.mul(0.6), wide.mul(0.12), px), lead = max(line(off(u, wide), bar, px), line(off(v, high), bar, px)).mul(s1);
       col.assign(mix(vec3(0.035, 0.042, 0.048), vec3(0.03), lead));
-      tilt.assign(vec2(id.sub(0.5), h1(id.mul(37)).sub(0.5)).mul(0.07).mul(s1));
+      tilt.assign(vec2(id.sub(0.5), h1(id.mul(37)).sub(0.5)).mul(select(size.greaterThan(0.1), float(0.012), float(0.07))).mul(s1));
       rough.assign(mix(float(0.09), float(0.6), lead));
     }).ElseIf(stuff.equal(GOLD), () => {
       rough.assign(0.3); metal.assign(1); col.mulAssign(cloud.mul(0.3).add(0.85));
@@ -300,7 +301,7 @@ function memberMaterial(shape: 0 | 1 | 2, L: Layers): THREE.MeshStandardNodeMate
   const pN = property('vec3', 'mN'), pR = property('float', 'mR'), pA = property('float', 'mA'), pE = property('vec3', 'mE');
 
   mat.colorNode = Fn(() => {
-    const p = positionWorld.toVar(), sort = floor(look.x.add(0.5)).toVar(), seed = seedV.toVar();
+    const p = positionWorld.toVar(), sort = floor(look.x.add(0.5)).toVar(), seed = floor(seedV.mul(8192).add(0.5)).div(8192).toVar(); // rounded: between corners it wavers in its last digit, and what is drawn from it by lot would waver with it
     const paint = look.yzw.toVar();
     const long = wide.x, s = at.z.mul(long).toVar(), Rn = normalize(R), Un = normalize(U), Dn = normalize(D);
     const n = normalize(Rn.mul(face.x).add(Un.mul(face.y)).add(Dn.mul(face.z))).toVar(), N0 = n.toVar(), alpha = float(share).toVar(), rough = float(0.62).toVar(), ao = float(1).toVar();
@@ -344,7 +345,7 @@ function memberMaterial(shape: 0 | 1 | 2, L: Layers): THREE.MeshStandardNodeMate
     } else if (shape === 1) {
       const turn = at.x.add(at.y.mul(1.7));
       // strands lie round a rope; a great cable is wound in wire, and painted over
-      const w = wide.y, lie = select(sort.equal(CABLE), off(s, 0.02).div(0.02), fract(s.div(w.mul(5)).add(turn.mul(1.1))).sub(0.5)), vis = smoothstep(select(sort.equal(CABLE), float(0.012), w.mul(0.6)), 0, px);
+      const w = wide.y, lie = select(sort.equal(CABLE), off(s, 0.02).div(0.02), fract(s.div(w.mul(5)).add(turn.mul(1.1))).sub(0.5)), vis = smoothstep(select(sort.equal(CABLE), float(0.012), w.mul(0.6)), 0, px).mul(oneMinus(flag(sort, ROD)));
       N0.assign(normalize(n.add(Dn.mul(lie.mul(0.55).mul(vis)))));
       ao.mulAssign(oneMinus(abs(lie).mul(0.5).mul(vis)));
       rough.assign(0.72);
