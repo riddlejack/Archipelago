@@ -426,6 +426,17 @@ def below(w):
     return foot
 
 
+def cut(w):
+    """The ground a wall stands on, with the ramp that is hidden behind it: no paving is to be laid over it in one piece, or the terrace's
+    stone would hang down through the wall to the foot of it. None without walls."""
+    close, out = w.data.get("close"), []
+    for ln, *_ in w.data.get("embanked") or []:
+        near = close is not None and close["grid"].contains(ln[:, 0], ln[:, 1], 1).all()
+        for side in (-.55, .35) if near else (-2.3, .9):  # the high ground lies to the line's right
+            out.append(shapely.LineString(ln).buffer(side, cap_style="flat", join_style="mitre", single_sided=True))
+    return shapely.union_all([q.buffer(.02) for q in out if not q.is_empty]) if out else None
+
+
 def stone(where: str, plain):
     """What such walls are built of there."""
     from . import facades as fa
