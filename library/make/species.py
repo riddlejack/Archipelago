@@ -365,7 +365,7 @@ tree("Paraná pine", "Araucaria angustifolia", "umbrella", 26, 6.6, .52, "#4b634
 FEATHER = dict(leaflets=70, leaflet=.17, breadth=.42)
 tree("coconut palm", "Cocos nucifera", "palm", 15, 4.2, .15, "#74894a", "#a5a158", ("#8a7e6e", "#443a30"), ("Metroxylon *", "Elaeis *", "Attalea *", "Bactris *"),
      form="palm", scan="coconut", base=.72, leader=.80, lean=.22, flare=1.3, crook=.012, keep=.72, sprays=470, spray=1.0,
-     frond=dict(leaflets=125, leaflet=.225, breadth=.15, angle=.80, bare=.18, vee=-.26, many=30, long=4.9, open=1.95, young=1.4, arch=.9, twist=.9, dead=.07, hang=1.25, ruffle=.05, stem="#a5a158", withered="#b0966a", nuts=dict(many=7, each=9, size=.12, out=.8)),
+     frond=dict(leaflets=125, leaflet=.225, breadth=.15, angle=.80, bare=.18, vee=-.26, many=30, long=4.9, open=1.95, young=1.4, arch=.9, twist=.9, dead=.07, hang=1.25, ruffle=.05, stem="#a5a158", withered="#9c8460", nuts=dict(many=7, each=9, size=.12, out=.8)),
      slim=.075, skin=3, stubs=26, booted=.02, flute=.005)
 tree("date palm", "Phoenix dactylifera", "palm", 14, 3.6, .23, "#7b8763", "#a08e5c", ("#7d6650", "#38281d"), ("Phoenix sylvestris", "Phoenix *", "Butia *", "Jubaea *"),
      form="palm", base=.74, leader=.80, lean=.04, flare=.4, keep=.95, sprays=700, spray=1.0,
@@ -381,7 +381,7 @@ tree("royal palm", "Roystonea regia", "palm", 20, 4.1, .27, "#5c793f", "#7f9a45"
      slim=.075, skin=3, stubs=0, booted=.02, scan="palm_ringed", upper=dict(colour="#7d9a4c", above=.765, level=True), flute=.005)
 tree("Mexican fan palm", "Washingtonia robusta", "palm", 21, 2.5, .21, "#6b8046", "#a08e5c", ("#9a9082", "#56493d"), ("Washingtonia *", "Livistona *", "Copernicia *", "Trachycarpus *", "Chamaerops *", "Brahea *", "Pritchardia *"),
      form="palm", base=.82, leader=.93, lean=.03, flare=.7, keep=.62, sprays=130, spray=1.0,
-     frond=dict(fan=True, many=110, long=2.6, leaflets=64, span=4.4, stalk=.50, tips=2.0, open=4.5, young=1.5, dead=.58, old=-1.45, short=.95, skirt=3.4, stem="#7f9148", withered="#a09480", bends=.60, deep=1.2),
+     frond=dict(fan=True, many=110, long=2.6, leaflets=64, span=4.4, stalk=.50, tips=2.0, open=4.5, young=1.5, dead=.58, old=-1.45, short=.95, skirt=3.4, stem="#7f9148", withered="#8f8066", bends=.60, deep=2.6),
      skin=3, stubs=50, booted=.17, scan="palm_ringed", flute=.005)
 tree("cabbage palm", "Sabal palmetto", "palm", 12, 2.5, .20, "#6f8356", "#a08e5c", ("#8f8378", "#4c4039"), ("Sabal *", "Borassus *", "Corypha *", "Mauritia *", "Hyphaene *", "Bismarckia *", "Cordyline *", "Yucca *", "Pandanus *", "Dracaena *"),
      form="palm", base=.70, leader=.82, lean=.04, flare=.4, keep=.95, sprays=150, spray=1.0,
