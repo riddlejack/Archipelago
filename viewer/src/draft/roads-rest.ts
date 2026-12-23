@@ -55,12 +55,24 @@ export function rest(k: Kerbs, sq: { at: number[]; index: number[] }, of: Uint8A
     const r = runOf.get(o)!, pt = [[x, z], [x, z + c], [x + c, z + c], [x + c, z]], g = clipped(pt, pt.map(([a, b]) => smooth(all, a, b) - 0.5));
     for (let v = 1; v + 1 < g.length; v++) tri(r, g[0], g[v], g[v + 1]);
   };
-  for (let z = -lim; z < lim && laid < 90000; z += 2 * C) for (let x = -lim; x < lim; x += 2 * C) {
+  // blocks of two metres where all of it is open, else metre by metre; a block with small neighbours has their corners along its sides too, or on
+  // a hill the ground would show through the cracks between
+  const B = Math.floor((2 * lim) / (2 * C)), kind = new Uint8Array(B * B), some = new Uint8Array(B * B);
+  for (let b = 0; b < B; b++) for (let a = 0; a < B; a++) {
     let has = 0, whole = 0;
-    const some = [0, 0, 0, 0];
-    for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) { const o = cell(x + 0.25 + i / 2, z + 0.25 + j / 2); if (yard(o)) { has++; some[(j >> 1) * 2 + (i >> 1)] = 1; } if (all[o] > 0.99) whole++; }
-    if (!has) continue;
-    if (has === 16 && whole === 16) lay(x, z, 2 * C); else some.forEach((s, q) => { if (s) lay(x + (q & 1) * C, z + (q >> 1) * C, C); });
+    for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) { const o = cell(a * 2 * C - lim + 0.25 + i / 2, b * 2 * C - lim + 0.25 + j / 2); if (yard(o)) { has++; some[b * B + a] |= 1 << ((j >> 1) * 2 + (i >> 1)); } if (all[o] > 0.99) whole++; }
+    kind[b * B + a] = !has ? 0 : has === 16 && whole === 16 ? 2 : 1;
+  }
+  for (let b = 1; b < B - 1 && laid < 90000; b++) for (let a = 1; a < B - 1; a++) {
+    const o = b * B + a, x = a * 2 * C - lim, z = b * 2 * C - lim;
+    if (kind[o] === 1) for (let q = 0; q < 4; q++) { if (some[o] & (1 << q)) lay(x + (q & 1) * C, z + (q >> 1) * C, C); }
+    if (kind[o] !== 2) continue;
+    const sides = [o - 1, o + B, o + 1, o - B].map((e) => kind[e] === 1);
+    if (!sides.includes(true)) { lay(x, z, 2 * C); continue; }
+    const [w] = nearest(x + C, z + C);
+    if (w < 0) continue;
+    const ring = [[x, z], [x, z + C], [x, z + 2 * C], [x + C, z + 2 * C], [x + 2 * C, z + 2 * C], [x + 2 * C, z + C], [x + 2 * C, z], [x + C, z]].filter((_, q) => !(q & 1) || sides[q >> 1]);
+    ring.forEach((e, q) => tri(runOf.get(w)!, [x + C, z + C], e, ring[(q + 1) % ring.length]));
   }
   // a pavement goes on level where it meets some of this
   for (const [o] of runOf) if (k.p[o + 7] < 0.5) {

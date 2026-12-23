@@ -457,6 +457,10 @@ def grass(z: dict, season: int, p: Place | None = None) -> dict:
     for k in ("grass", "scrub"):
         out[k] = [float(v) for v in out[k]]
         out[k][6] = min(out[k][6] * cured, .95)
+        # bluestem and the other tall grasses of warm summers come up late: to the knee in July, over the waist and in flower by September
+        late = float(np.clip((out[k][0] - .45) / .3, 0, 1)) if S[0][0]["name"].endswith("bluestem") else 0.0
+        out[k][0] *= 1 + late * (float(np.interp(season, [1, 3, 5, 7, 9, 12], [.6, .3, .35, .55, 1, .75])) - 1)
+        out[k][5] *= 1 + late * (float(np.interp(season, [6, 7, 9], [0, .15, 1])) - 1) if season < 9 else 1
     names = [q for q in (p.named(s["name"], s["latin"]) if p else dict(name=s["name"], latin=s["latin"]) for s, _ in S[:2]) if q]
     return dict(out, grey=float(out["grey"]), fresh=float(out["fresh"]), names=names)
 

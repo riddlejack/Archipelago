@@ -261,8 +261,10 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         const mended = smoothstep(0.60, 0.63, where1.mul(0.6).add(where2.mul(0.4))), blot = texture(noiseTexture(), vec2(u.div(7.1).add(seed), p.y.div(4.3))).b;
         col.mulAssign(mix(vec3(1), mix(vec3(0.86, 0.85, 0.84), vec3(1.10, 1.07, 1.04), mended).mul(blot.mul(0.34).add(0.83)), old.mul(0.8)));
         rough.assign(q.rough);
-        N0.assign(normalize(n.sub(T.mul(q.slope.x)).sub(vec3(0, 1, 0).mul(q.slope.y))));
-        ao.mulAssign(q.open);
+        // old lime plaster (the only one 2.2 m wide, and 14 mm deep in the pack) may be told to be less deep than it was photographed: then it is as much flatter
+        const flat1 = select(abs(f0.w.sub(18)).lessThan(0.5).and(abs(a.y.sub(2.2)).lessThan(0.01)), a.z.div(0.0139).clamp(0, 1), float(1)).toVar();
+        N0.assign(normalize(n.sub(T.mul(q.slope.x.mul(flat1))).sub(vec3(0, 1, 0).mul(q.slope.y.mul(flat1)))));
+        ao.mulAssign(mix(float(1), q.open, flat1.mul(0.7).add(0.3)));
         sunny.mulAssign(q.lit);
       });
 
