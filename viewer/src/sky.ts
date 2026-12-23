@@ -243,13 +243,15 @@ export class Sky {
         col.assign(mix(back, open.mul(0.75).add(this.aloft.mul(this.iced).mul(min(lobe(0.6).mul(0.6).add(0.45), 5)).mul(0.22)), ice));
       });
 
-      const lit = this.aloft.mul(m.r.mul(straight).add(m.g.mul(wandered))).add(stray(this.skyLight).mul(m.b)).add(stray(this.groundLight).mul(own.sub(m.b.mul(0.8)).max(0)).mul(this.airLit).mul(0.6));
+      // under broken cloud most of what lights the dark sides, and the air before them, is other cloud, and that is not blue
+      const dull = (c: N) => mix(c, vec3(dot(c, vec3(1 / 3))), oneMinus(this.airLit).mul(1.7));
+      const lit = this.aloft.mul(m.r.mul(straight).add(m.g.mul(wandered))).add(stray(dull(this.skyLight)).mul(m.b)).add(stray(this.groundLight).mul(own.sub(m.b.mul(0.8)).max(0)).mul(this.airLit).mul(0.6));
       // the air before it takes some and adds its own, until far cloud is only the horizon's haze
       const up = this.low.floor, part = (h: N) => float(h).mul(oneMinus(exp(up.negate().div(h))));
       const far = exp(this.extAir.mul(part(8000)).add(this.extHaze.mul(part(this.thin))).mul(reach(y, up).div(up)).negate());
       // the whole sky's light has thinned itself on its way through the whole of the air; what lies before the cloud has not
       const all = oneMinus(exp(this.extAir.mul(8000).add(this.extHaze.mul(this.thin)).mul(reach(y, 8000).div(-8000))));
-      const seen = lit.mul(far).add(open.add(this.glow(d)).mul(own).mul(this.airLit).mul(min(oneMinus(far).div(max(all, 0.02)), 1.5))).toVar();
+      const seen = lit.mul(far).add(dull(open.add(this.glow(d))).mul(own).mul(this.airLit).mul(min(oneMinus(far).div(max(all, 0.02)), 1.5))).toVar();
       // three colours stand in for all of light, and white cloud behind blue air comes out pink of them, which by day it never is
       seen.y.assign(mix(seen.y, max(seen.y, seen.x.add(seen.z).mul(0.5)), this.prints.y));
       return col.mul(m.a).add(seen);
