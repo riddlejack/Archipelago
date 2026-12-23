@@ -17,7 +17,7 @@ import shapely
 from scipy import ndimage, sparse
 from scipy.sparse.linalg import splu
 
-from . import surface
+from . import lanes, surface
 
 STEP = 2.0  # metres from one station of a deck to the next
 KERB = .15
@@ -174,7 +174,8 @@ def _wide(f) -> float:
     if f.props.get("class") in ("footway", "path", "cycleway", "pedestrian", "steps", "bridleway"):
         t = f.props.get("width_rules") or []
         return float(t[0]["value"]) if t and t[0].get("value") else 3.0
-    return surface.width_of(f) + 1.2
+    wide = surface.width_of(f)
+    return (min(wide, 11.5) if f.props.get("rest") and surface.one_way(f) else wide) + 1.2  # a viaduct is built no broader than its lanes
 
 
 def _straight(g) -> list:
@@ -299,6 +300,8 @@ def find(w) -> None:
             b.lines.append((float(np.median(v)), 3.2 if train else surface.width_of(f), "rail" if train else f.props.get("class"), way * surface.one_way(f), f.geom.length))
             b.tags["level"] = max(b.tags.get("level", 0), _level(f))
             b.name = b.name or (f.name if f.props.get("class") in surface.CARRIAGE else None)
+        if any(f.props.get("rest") for f in members):
+            b.more["rest"] = True  # the road goes on from its ends as a bridge
         for _, nm, t in others:
             b.tags = {**{k: v for k, v in t.items() if k in ("structure", "bridge:structure", "bridge", "surface", "material", "start_date", "covered", "railway", "class")}, **b.tags}
             b.name = b.name or nm
@@ -335,12 +338,17 @@ def find(w) -> None:
         inn = [within[i] for i in mine]
         ways = [f.geom for f in inn if f.props.get("class") in surface.CARRIAGE or f.props.get("subtype") == "rail"] or [f.geom for f in inn] or _straight(shapely.union_all([g.intersection(poly) for g, _, _ in others]))
         add(poly, _axis(poly, ways), name, tags, inn, others)
+    for b in out:  # one outline round a whole tangle of ramps: a deck is a band along one line, and what branches off it is a deck of its own
+        if b.outline.area > 1.5 * (band := _band(b)).area:
+            b.outline = band
     # lines the map draws no outline for: as wide as what they carry, side by side ones on one deck
     left = [f for i, f in enumerate(lines) if i not in used and f.geom.length > 3]
     done = [b.outline for b in out]
     if done and left:
         whole = shapely.union_all(done).buffer(.5)
         left = [f for f in left if f.geom.intersection(whole).length < .5 * f.geom.length]
+        # an outline often ends at the anchorage: what leads up to it stands on arches of its own
+        left += [replace(lines[i], geom=q, props={**lines[i].props, "rest": True}) for i in sorted(used) for q in _straight(lines[i].geom.difference(whole)) if q.length > 15]
     for group in _abreast(left):
         poly = shapely.union_all([f.geom.buffer(_wide(f) / 2, cap_style="flat", join_style="mitre") for f in group]).buffer(.4, join_style="mitre").buffer(-.4, join_style="mitre")
         poly = max(getattr(poly, "geoms", [poly]), key=lambda q: q.area)
@@ -381,7 +389,8 @@ def _abreast(lines) -> list[list]:
         a, b = lines[i].geom, lines[j].geom
         touch = a.distance(b) < .05
         beside = a.hausdorff_distance(b) < 14 and min(a.length, b.length) > .7 * max(a.length, b.length) and boxes[i].intersection(boxes[j]).length > .8 * min(a.length, b.length)
-        if along and (beside or touch and same and (a.touches(b))):
+        over = boxes[i].intersection(boxes[j]).area > .3 * min(boxes[i].area, boxes[j].area) and same  # no two decks lie in one place
+        if along and (beside or over or touch and same and (a.touches(b))):
             root[top(int(i))] = top(int(j))
     out: dict[int, list] = {}
     for i, f in enumerate(lines):
@@ -426,6 +435,7 @@ def lay(w) -> None:
     B.sort(key=lambda b: (b.tags.get("level", 1), -b.length))
     ends = [(i, e, b.c[-e]) for i, b in enumerate(B) for e in (0, 1)]
     free: dict[tuple[int, int], tuple[int, int] | tuple[int, float]] = {}
+    maybe: dict[tuple[int, int], list[tuple[int, float]]] = {}
     edges = [shapely.LineString([B[i].c[-e] - B[i].n[-e] * B[i].half[-e] * .7, B[i].c[-e] + B[i].n[-e] * B[i].half[-e] * .7]) for i, e, _ in ends]
     beside = shapely.STRtree(edges)
     for q, (i, e, p) in enumerate(ends):
@@ -434,12 +444,20 @@ def lay(w) -> None:
             k = min(mates, key=lambda k: edges[k].distance(edges[q]) + np.hypot(*(ends[k][2] - p)) * .1)
             free[i, e] = (ends[k][0], -1 - ends[k][1])
             continue
+        if B[i].more.get("rest"):
+            by = [j for j, o in enumerate(B) if j != i and not o.more.get("rest") and o.road and o.outline.distance(edges[q]) < 2.5]
+            if B[i].name:  # its own road before a slip road that comes in there
+                by = [j for j in by if B[j].name == B[i].name]
+            if by:
+                maybe[i, e] = [(j, float(np.clip(shapely.LineString(B[j].c).project(shapely.Point(p)), .1, B[j].length - .1))) for j in by]
+                free[i, e] = maybe[i, e][0]
+                continue
         for j, o in enumerate(B):  # it leaves another somewhere along its length
             if j != i and o.length > B[i].length * .3 and o.outline.distance(shapely.Point(p)) < .6:
                 s = shapely.LineString(o.c).project(shapely.Point(p))
                 if 4 < s < o.length - 4:
-                    free[i, e] = (j, s)
-                    break
+                    free.setdefault((i, e), (j, s))
+                    maybe.setdefault((i, e), []).append((j, s))
 
     def ground(x, z):
         return w.height(np.atleast_1d(x), np.atleast_1d(z))
@@ -492,7 +510,8 @@ def lay(w) -> None:
             B[i].more.setdefault("paint", B[o].more["paint"])
     for b in B:
         if scans:
-            _scanned(w, scans, b)
+            if _scanned(w, scans, b) and b.more.get("rest") and np.median(b.y - b.low) < 2:
+                del b.more["seen"]  # that was the ground
     # ends on the ground are known, and those the laser saw; the others settle between their neighbours
     Y = np.zeros((len(B), 2))
     for i, b in enumerate(B):
@@ -509,6 +528,25 @@ def lay(w) -> None:
             if (i, e) not in free and not _met(w, b, e):
                 Y[i, e] = Y[i, 1 - e]
                 b.kind, b.more["juts"] = "lookout", e
+    # what an end lies under is not what it runs into: of the decks there it joins the one it can climb to, or none
+    for (i, e), l in maybe.items():
+        o = B[free[i, 1 - e][0]] if (i, 1 - e) in free else None
+        about = lambda j, s: float(B[j].deck(s)) if B[j].more.get("seen") else float(Y[j, 0] + (Y[j, 1] - Y[j, 0]) * s / B[j].length)
+        at = float(Y[i, 1 - e]) if o is None else about(free[i, 1 - e][0], -int(-1 - free[i, 1 - e][1]) * -o.length if free[i, 1 - e][1] < 0 else free[i, 1 - e][1])
+        j, s = min(l, key=lambda q: abs(about(*q) - at))
+        if abs(about(j, s) - at) < .1 * B[i].length + 2:
+            free[i, e] = (j, s)
+        else:
+            del free[i, e]
+            Y[i, e] = landing(B[i], e)[0]
+    for i, b in enumerate(B):  # a road that goes on in the air from an end does not come down to the ground there: it lies as high as the deck it is on its way to
+        for e in (0, 1):
+            if b.more.get("rest") and (i, e) not in free and not b.more.get("seen"):
+                p = shapely.Point(b.c[-e])
+                d, _, j = min(((o.outline.distance(p), j, j) for j, o in enumerate(B) if o.road and not o.more.get("rest") and b.name and o.name == b.name), default=(1e9, 0, 0))
+                if d < 600:
+                    y = float(B[j].deck(shapely.LineString(B[j].c).project(p))) if B[j].more.get("seen") else float(Y[j].mean())
+                    Y[i, e] = max(Y[i, e], y - .008 * d)
     need = [_beneath(w, b, i) for i, b in enumerate(B)]
     thick = [depth(b) for b in B]
     over = [max([h + thick[i] + float(b.ground(np.clip((s0 + s1) / 2, 0, b.length))) for s0, s1, h in need[i]], default=-1e9) for i, b in enumerate(B)]
@@ -598,6 +636,11 @@ def _carry_on(w, b, e, scans, ground, others) -> None:
         _longer(b, e, 0, way[1:far + 1])
 
 
+def _band(b):
+    """The ground a deck covers, by its middle line and how wide it is."""
+    return shapely.Polygon(np.vstack([b.c + b.n * b.half[:, None], (b.c - b.n * b.half[:, None])[::-1]])).buffer(0)
+
+
 def _longer(b, e, by, new=None) -> None:
     """Carry a deck on, straight or along `new`, to where the bank begins."""
     k, j = (0, 1) if e == 0 else (-1, -2)
@@ -614,7 +657,7 @@ def _longer(b, e, by, new=None) -> None:
     b.n, b.half = put(b.n, turned), put(b.half, np.repeat(b.half[k], many))
     b.s = np.r_[0, np.cumsum(np.hypot(*np.diff(b.c, axis=0).T))]
     b.y = b.low = np.zeros(len(b.s))
-    b.outline = shapely.Polygon(np.vstack([b.c + b.n * b.half[:, None], (b.c - b.n * b.half[:, None])[::-1]])).buffer(0)
+    b.outline = _band(b)
 
 
 def _scanned(w, scans, b) -> bool:
@@ -770,6 +813,50 @@ def deck_height(w, x, z):
     return y
 
 
+def street_height(w, p):
+    """How high a street that is on a bridge lies at the points of its line, nan where nothing carries it. One deck may cross over
+    another there, or stand on top of it, so it keeps to those that run its way, and to one as long as that one lasts: from deck to
+    deck a road climbs no faster than a road can."""
+    p = np.asarray(p, float)
+    n, B = len(p), []
+    t = np.gradient(p, axis=0)
+    t /= np.maximum(np.hypot(*t.T), 1e-6)[:, None]
+    ds = np.r_[0, np.hypot(*np.diff(p, axis=0).T)]
+    for b in w.data.get("bridges") or []:
+        on = shapely.contains_xy(b.outline.buffer(.8), *p.T)
+        if not on.any():
+            continue
+        s = shapely.line_locate_point(shapely.LineString(b.c), shapely.points(p))
+        i = np.clip(np.searchsorted(b.s, s), 1, len(b.s) - 1)
+        d = b.c[i] - b.c[i - 1]
+        with_it = np.abs((d * t).sum(1)) / np.maximum(np.hypot(*d.T), 1e-6) > .92
+        B.append((np.where(on, b.deck(s), np.nan), np.where(with_it, 0.0, 2.0)))
+    if not B:
+        return np.full(n, np.nan)
+    Y = np.array([q[0] for q in B] + [np.full(n, np.nan)])  # and last, nothing
+    some = np.isfinite(Y).any(0)
+    cost = np.vstack([np.where(np.isfinite(y), c, 1e9) for y, c in zip(Y, [q[1] for q in B])] + [np.where(some, 1.5, .5)])
+    best, back = cost[:, 0], np.zeros((n, len(Y)), int)
+    for k in range(1, n):
+        a, z = Y[:, k - 1][:, None], Y[:, k][None]
+        jump = np.where(np.isfinite(a) & np.isfinite(z), np.maximum(0, np.abs(z - a) - .12 * ds[k] - .3), 0) + .6 * (np.arange(len(Y))[:, None] != np.arange(len(Y))[None])
+        q = best[:, None] + jump
+        back[k] = q.argmin(0)
+        best = q.min(0) + cost[:, k]
+    at = np.zeros(n, int)
+    at[-1] = int(best.argmin())
+    for k in range(n - 1, 0, -1):
+        at[k - 1] = back[k][at[k]]
+    y = Y[at, np.arange(n)]
+    # over a gap between two decks it goes straight on
+    ok = np.flatnonzero(np.isfinite(y))
+    if len(ok) > 1:
+        d = np.cumsum(ds)
+        m = np.arange(ok[0], ok[-1] + 1)
+        y[m] = np.interp(d[m], d[ok], y[ok])
+    return y
+
+
 TIDES = {"GB": 5.0, "IE": 3.6, "FR": 5.0, "BE": 4.2, "NL": 2.6, "DE": 3.0, "PT": 2.8, "KR": 4.5, "IN": 3.5, "AU": 1.6, "NZ": 2.2, "CA": 3.0, "BR": 1.6, "US": 1.7, "JP": 1.3, "CN": 2.5, "NO": 1.6, "IS": 3.0}
 STILL = {"IT", "GR", "HR", "ME", "AL", "TR", "BG", "RO", "MT", "CY", "IL", "LB", "TN", "SE", "FI", "EE", "LV", "LT", "PL", "GE", "HU", "CZ", "AT", "CH"}
 
@@ -795,13 +882,18 @@ def carriageway(w, geom, width: float) -> float:
 
 
 def pack(w) -> list[dict]:
-    """The decks for the viewer, which stands cars and people on them: x, y, z of the middle, half the width, the carriageway's two edges;
-    and what is for people alone, over the cars."""
+    """The decks for the viewer, which stands cars and people on them: x, y, z of the middle, half the width, the carriageway's two edges,
+    and what lies across it (lanes.strips_of): from, to, metres over the deck, use, lanes forward and back; and what is for people alone,
+    over the cars."""
     out = []
     for b in w.data.get("bridges") or []:
         a = np.column_stack([b.c[:, 0], b.y, b.c[:, 1], b.half])
         k = _thin(a)
         out.append(dict(p=np.round(a[k], 2).ravel().tolist(), road=[round(q, 2) for q in b.road] if b.road and not b.rail else None))
+        if across := lanes.strips_of(b, w):
+            out[-1]["strips"] = [[round(float(q[0]), 2), round(float(q[1]), 2), round(float(q[2] or 0), 2), q[3], *q[4]] for q in across]
+        if (row := lanes.famous(b, w)) and row["barred"]:
+            out[-1]["barred"] = row["barred"]
         # where it is known which side is for people on foot; the map may only know a cycleway there
         if foot := [q[:2] for q in b.strips or [] if q[3] == "foot" and q[2] < 1]:
             out[-1]["foot"] = [round(q, 2) for q in foot[0]]

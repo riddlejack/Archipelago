@@ -108,3 +108,15 @@ A new figure is one line in `CAST`: the leg it stands on, what either hand does,
 `photocopy/library/tuft/` is grass, ten kinds of tuft grown in Blender by [`make/tufts.py`](make/tufts.py): how many blades, how long, how they bend, what
 stands in seed. `python library/make/tufts.py CACHE savanna --look DIR` makes one in under a minute and draws a sheet of it to look at. How both are used is
 in [`docs/photocopy/MATERIALS.md`](../docs/photocopy/MATERIALS.md).
+
+## Vehicles
+
+`viewer/public/vehicles/` holds the cars, vans, buses and lorries every world draws from: ours, unbranded, CC0.
+
+```
+python library/make/vehicles.py sedan bus      # a minute or two each; without a name, all of them
+```
+
+It needs `numpy scipy scikit-image manifold3d fast-simplification embreex`. A body is a list of landmarks (bonnet, screen, roof, waist, wheels) in
+`vehicles_cars.py` or `vehicles_work.py`; `vehicles_shape.py` turns them into one smooth solid, and `vehicles_kinds.py` cuts the doors, lamps,
+grille and windows out of it and builds the cabin inside. Four levels are kept, from about 35,000 triangles at arm's length to 800 down the street.

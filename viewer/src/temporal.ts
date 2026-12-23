@@ -244,6 +244,7 @@ type Marked = NodeMaterial & { outputNode: N };
  * alpha under it down by its own; one that is not writes 0, in the scene's pass alone. Nothing else reads the picture's alpha. A
  * material whose blending is its own business (additive, multiplied) is left alone.
  */
+/** Mark a material as one that moves; where only some of what it draws does, `userData.moves` says how much of it, 0 to 1. */
 export function markMoving(material: Material): (() => void) | null {
   const m = material as Marked;
   if (m.transparent) {
@@ -268,7 +269,7 @@ export function markMoving(material: Material): (() => void) | null {
   const was = m.outputNode;
   // (in the scene's pass alone, known by its context: the lake's mirror reads this alpha as what stands before the sky)
   const own: N = was ?? output;
-  m.outputNode = (Fn as N)((builder: Builder) => (builder.context.pixelShare ? vec4(own.rgb, 0) : own))();
+  m.outputNode = (Fn as N)((builder: Builder) => (builder.context.pixelShare ? vec4(own.rgb, m.userData.moves ? float(1).sub(m.userData.moves as N) : 0) : own))();
   m.needsUpdate = true;
   return () => {
     m.outputNode = was;

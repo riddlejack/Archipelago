@@ -114,9 +114,14 @@ def _measure(mask, D, a, b, r) -> Stick | None:
     d = (b - a) / np.hypot(*(b - a))
     inside = lambda p: 0 <= p[0] < W and 0 <= p[1] < H
     ends, cut = [], []
+    side = np.array([-d[1], d[0]])
+    on = lambda p: inside(p) and bool(mask[int(p[1]), int(p[0])])
+    alone = lambda p: on(p + .6 * r * side) and on(p - .6 * r * side) and not on(p + 1.9 * r * side) and not on(p - 1.9 * r * side)
     for p, way in ((a, -d), (b, d)):
         q, seen = p.copy(), True
-        for _ in range(int(2.2 * r) + 2):
+        for i in range(int(6 * r) + 2):
+            if i > 2.2 * r and not alone(q + way):  # further than that only while it is plainly the same pole
+                break
             if not inside(q + way):
                 seen = False
                 break
@@ -303,7 +308,13 @@ def without(alpha: np.ndarray, taken: np.ndarray) -> np.ndarray:
     size = lambda v: np.ones((2 * max(1, round(v * k / 2)) + 1,) * 2, np.uint8)
     rest = ((alpha > 40) & (of == 0)).astype(np.uint8)
     body = cv2.dilate(cv2.morphologyEx(rest, cv2.MORPH_OPEN, size(2)), size(2))
-    return np.where((of > 0) | (body == 0) & (cv2.dilate(of, size(10)) > 0), 0, alpha).astype(np.uint8)
+    left = np.where((of > 0) | (body == 0) & (cv2.dilate(of, size(10)) > 0), 0, alpha).astype(np.uint8)
+    # nor scraps too small to be anything
+    n, tag, stat, _ = cv2.connectedComponentsWithStats((left > 40).astype(np.uint8), connectivity=8)
+    scrap = stat[:, cv2.CC_STAT_AREA] < (0.011 * W) ** 2
+    scrap[0] = False
+    left[cv2.dilate(scrap[tag].astype(np.uint8), np.ones((3, 3), np.uint8)) > 0] = 0
+    return left
 
 
 def _foot(E: np.ndarray, cut: bool, world) -> float:

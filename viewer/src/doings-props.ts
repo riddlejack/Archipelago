@@ -3,10 +3,11 @@
 import * as THREE from 'three/webgpu';
 import { BIKE } from './person-acts';
 import { Kit } from './props';
+import { motorcycleOn, scooterOn } from './scooters';
 
 type V3 = [number, number, number];
 /** Whose colour a painted piece takes: its own, or the first or second colour of the one drawn, darkened by its own. */
-const OWN = 0, A = 1, B = 2, LIT = 3;
+const OWN = 0, A = 1, B = 2, LIT = 3, /** alight after dark in its own colour */ LAMP = 4;
 export interface Gear { near: THREE.BufferGeometry; far: THREE.BufferGeometry; /** as it is in one's hand, and up to how far away */ hand?: THREE.BufferGeometry; arm: number; /** how far the near one reaches, and any of it at all */ reach: [number, number]; /** a ball round it, for telling whether it is in view */ mid: number; r: number; /** how far off it still throws a shadow */ cast: number }
 
 /** The kit for street furniture, with rounded edges, cloth, and parts that turn as the thing rolls along. */
@@ -20,7 +21,7 @@ class Soft extends Kit {
     return this;
   }
   /** What follows turns round this axle (height, forward) by so much for each metre it goes. */
-  turns(y = 0, z = 0, rate = 0): this { this.axle = [y, z, rate]; return this; }
+  override turns(y = 0, z = 0, rate = 0): this { this.axle = [y, z, rate]; return this; }
   dye(hex: number, rough = 0.8, metal = 0): this { return this.paint(hex, rough, metal, A); }
   dye2(hex: number, rough = 0.8, metal = 0): this { return this.paint(hex, rough, metal, B); }
   own(hex: number, rough = 0.7, metal = 0): this { return this.paint(hex, rough, metal, OWN); }
@@ -339,6 +340,7 @@ const bike = (race: boolean) => () => gear((k, near) => {
 }, 30, 160, 0.5, 1, 45);
 const wheeled = {
   bicycle: bike(false), racer: bike(true),
+  scooter: () => gear((k, near) => scooterOn(k, near, A, LAMP), 32, 240, 0.6, 1.1, 60), motorcycle: () => gear((k, near) => motorcycleOn(k, near, A, LAMP), 32, 240, 0.6, 1.1, 60),
   /** its handle is over the origin; who pushes it stands behind */
   stroller: () => gear((k, near) => {
     const t = near ? 7 : 4;

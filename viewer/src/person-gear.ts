@@ -104,7 +104,7 @@ grid(Part.HAT, Set.HAT, HC, HR, (m, _w, c, r, _s, o) => {
   if (name === 'conical' && r > 9) { const k = [0.99, 0.80, 0.60, 0.42, 0.42, 0.42, 0.42][r - 10]; o.p.set(nx * edge * k, low + 0.002 + (H.crown - low) * (1 - k) * 0.96, HEAD_Z + nz * edge * k); o.ao = 0.35; }
   if (H.tip) { const q = H.tip, cy = 1.655, dy = o.p.y - cy, dz = o.p.z - HEAD_Z; o.p.y = cy + dy * cos(q) + dz * sin(q); o.p.z = HEAD_Z + dz * cos(q) - dy * sin(q); }
   return true;
-}, { cols: [0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30], rows: [0, 2, 4, 6, 9, 13, 16] }, { cols: [0, 7, 15, 23, 30], rows: [0, 3, 9, 13] });
+}, { cols: [0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30], rows: [0, 2, 4, 6, 9, 13, 16] }, { cols: [0, 4, 8, 11, 15, 19, 22, 26, 30], rows: [0, 3, 6, 9, 13] });
 
 // ------------------------------------------------------------------------------------------------ shoes and feet
 

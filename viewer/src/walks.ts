@@ -1,6 +1,6 @@
 // Where people walk: the footways the map has, and pavements beside the streets where it has none.
 import type { WorldDoc } from './load';
-import { ASPHALT, PAVING, along, beside, lengthOf, nearestOn, pathOf, weave, Cells, type At, type Built, type Cross, type Ground, type Path, type Road, type Roads } from './roads';
+import { ASPHALT, PAVING, along, beside, hash, lengthOf, nearestOn, pathOf, shores, weave, Cells, type At, type Built, type Cross, type Ground, type Path, type Road, type Roads } from './roads';
 
 export interface Walk extends Path {
   id: number; a: number; b: number; c: string;
@@ -16,11 +16,13 @@ export interface Walk extends Path {
   walled: Set<number>;
   /** it runs over a bridge */
   deck: boolean;
+  /** the way along it on which one sees the traffic coming, where one walks at the edge of a road */
+  face?: 1 | -1;
 }
-export interface Corner { x: number; z: number; walks: Walk[] }
+export interface Corner { x: number; z: number; walks: Walk[]; /** out on the tar, where the map ends a footway at a crossing: nobody waits there */ tar?: boolean }
 
 const FOOT = new Set(['footway', 'pedestrian', 'path', 'steps', 'living_street', 'track', 'bridleway']);
-const HALF: Record<string, number> = { footway: 0.75, pedestrian: 2.4, path: 0.45, steps: 0.7, living_street: 1.8, track: 0.9, bridleway: 0.6, pavement: 0.8 };
+const HALF: Record<string, number> = { footway: 0.75, pedestrian: 2.4, path: 0.45, steps: 0.7, shoulder: 0.3, gutter: 0.25, jay: 0.5, living_street: 1.8, track: 0.9, bridleway: 0.6, pavement: 0.8 };
 const BESIDE = new Set(['primary', 'secondary', 'tertiary', 'residential', 'unclassified', 'living_street', 'trunk']);
 
 const NONE = new Float32Array(0);
@@ -77,6 +79,21 @@ export class Walks {
       }
     });
     roads.cuts();
+    // where there is no pavement: along the edge, on whichever share of the roads people of that country do so
+    const law = doc.traffic?.rules && doc.traffic, faces = new Map<number, 1 | -1>();
+    const edge = (r: Road, side: 1 | -1, s0: number, s1: number): void => {
+      if (!law || r.deck || r.rank > 5 || r.rank < 2 || r.walls < r.w / 2 + 0.2) return;
+      const luck = hash([...(r.name ?? `${r.id}`)].reduce((q, c) => (q * 31 + c.charCodeAt(0)) | 0, 7), 91);
+      if (luck > (r.town ? Math.max(law.walk_in_road, law.open_shoulder_walk) : law.open_shoulder_walk)) return;
+      const c = r.town ? 'gutter' : 'shoulder', p = beside(r.line, s0, s1, side * (roads.kerb(r, side) + (r.town ? -0.35 : 0.35))), q: number[] = [];
+      for (let i = 0; i < p.n; i += 3) q.push(p.x[i], p.z[i]);
+      q.push(p.x[p.n - 1], p.z[p.n - 1]);
+      // whoever keeps right walks on the left, so as to see what comes
+      faces.set(lines.length, (side * (roads.left ? 1 : -1)) as 1 | -1);
+      lines.push(q); names.push(c);
+      ends.set(`${r.id}:0:${side}`, [q[0], q[1]]);
+      ends.set(`${r.id}:1:${side}`, [q[q.length - 2], q[q.length - 1]]);
+    };
     const ends = new Map<string, [number, number]>(), at: At = { x: 0, z: 0, dx: 0, dz: 0 };
     for (const r of roads.roads) for (const side of [1, -1] as const) {
       if (!BESIDE.has(r.c)) continue;
@@ -84,7 +101,7 @@ export class Walks {
       const s0 = Math.max(0.5, na.cut), s1 = r.line.len - Math.max(0.5, nb.cut);
       if (s1 - s0 < 6) continue;
       // a lane too narrow for pavements is walked down the middle
-      const lane = r.walls < 1.9, room = Math.min(r.walls - 0.3, r.w / 2 + 2.5), strip = [Math.min(r.w / 2 + 0.85, r.w / 2 + 0.25 + Math.max(0, room - r.w / 2 - 0.25) * 0.3), room];
+      const lane = r.walls < 1.9, kerb = roads.kerb(r, side), room = r.deck ? kerb + 2.2 : Math.min(r.walls - 0.3, kerb + 2.5), strip = [Math.min(kerb + 0.85, kerb + 0.25 + Math.max(0, room - kerb - 0.25) * 0.3), room];
       if (lane && side < 0) continue;
       const p = beside(r.line, s0, s1, lane ? 0 : (side * (strip[0] + strip[1])) / 2);
       let has = 0, paved = 0, clear = 0, n = 0;
@@ -95,12 +112,13 @@ export class Walks {
         mapped.near(at.x, at.z, 5, (m) => { if (Math.hypot(m.x - at.x, m.z - at.z) < 5 && Math.abs(m.dx * at.dx + m.dz * at.dz) > 0.8) near = true; });
         if (near) has++;
         const c = ground.classAt(at.x, at.z);
-        if (c === PAVING || (r.deck && roads.decks.paved(at.x, at.z)) || (c === ASPHALT && r.w < r.drawn)) paved++;
+        if (c === PAVING || (r.deck && (roads.decks.walked(at.x, at.z) ?? roads.decks.paved(at.x, at.z))) || (c === ASPHALT && r.w < r.drawn)) paved++;
         // the strip between the halves of a divided road is nobody's pavement
         const o = roads.beside(at.x, at.z, 14);
         if (o && o.road !== r && o.d < o.road.w / 2 + 4 && o.s > 6 && o.s < o.road.line.len - 6) has++;
         if (!built.solid(at.x, at.z)) clear++;
       }
+      if (has <= n * 0.4 && paved < n * 0.4 && clear >= n * 0.85 && !lane) edge(r, side, s0, s1);
       if (has > n * 0.4 || paved < n * 0.6 || clear < n * 0.85) continue;
       const q: number[] = [];
       for (let i = 0; i < p.n; i += 3) q.push(p.x[i], p.z[i]);
@@ -141,29 +159,64 @@ export class Walks {
       }
     }
 
+    if (law) this.jay(lines, names, roads, ground, law.jaywalk, Math.min(100, law.rules!.use_crossing));
+
     const { strands, nodes } = weave(lines, 0.9, up);
     this.corners = nodes.map((n) => ({ x: n.x, z: n.z, walks: [] }));
     for (const s of strands) {
       if (lengthOf(s.p) < 0.3) continue;
-      const c = names[s.from], path = pathOf(s.p, 1), w: Walk = { ...path, id: this.walks.length, a: s.a, b: s.b, c, half: halves.get(s.from) ?? HALF[c] ?? 0.7, busy: 0, over: [], deck: !!up[s.from], room: [NONE, NONE], walled: new Set() };
+      const c = names[s.from], path = pathOf(s.p, 1), w: Walk = { ...path, id: this.walks.length, a: s.a, b: s.b, c, half: halves.get(s.from) ?? HALF[c] ?? 0.7, busy: 0, over: [], deck: !!up[s.from], room: [NONE, NONE], walled: new Set(), face: faces.get(s.from) };
       this.walks.push(w);
       this.corners[s.a].walks.push(w);
       this.corners[s.b].walks.push(w);
       this.across(w, roads);
+      if (!w.deck && w.c !== 'living_street') this.middle(w, roads, ground);
       this.life(w);
       // people come from far away for these
       if (sights.has(s.from)) w.busy = 22;
     }
+    for (const w of this.walks) if (w.over.length) for (const e of [0, 1]) {
+      const o = w.over[e ? w.over.length - 1 : 0], c = this.corners[e ? w.b : w.a], b = (e ? w.len - o.s1 : o.s0) < 1 ? roads.beside(c.x, c.z, 14) : null;
+      if (b && b.d < roads.kerb(b.road, b.side as 1 | -1) - 0.2) c.tar = true;
+    }
     this.bridges();
-    this.squares(ground);
-    for (const w of this.walks) this.widen(w, ground, roads);
+    this.squares(ground, roads);
+    for (const w of this.walks) { this.widen(w, ground, roads); if (w.c === 'living_street') this.mouth(w, roads); }
+  }
+
+  /** Where people run over between the crossings: from pavement to pavement, some way from the next crossing and from the corner. */
+  private jay(lines: number[][], names: string[], roads: Roads, ground: Ground, share: number, far: number): void {
+    const all = new Cells<At>(6), p: At = { x: 0, z: 0, dx: 0, dz: 0 }, q: At = { x: 0, z: 0, dx: 0, dz: 0 };
+    lines.forEach((l, i) => { if (names[i] !== 'steps' && names[i] !== 'living_street') { const w = pathOf(l, 1); for (let s = 0; s <= w.len; s++) { along(w, s, q); all.add(q.x, q.z, { ...q }); } } });
+    for (const r of roads.roads) {
+      if (r.deck || !r.town || r.rank < 2 || r.rank > 4 || r.w > 17 || r.line.len < 50) continue;
+      for (let k = 0, s = 20 + hash(r.id, 92) * 22; s < r.line.len - 20; s += 48, k++) {
+        if (hash(r.id * 61 + k, 93) > share) continue;
+        along(r.line, s, p);
+        // a crossing close by is one to use
+        let near = false;
+        const get = Math.max(12, far);
+        all.near(p.x, p.z, get, (o) => { const u = o.x - p.x, v = o.z - p.z; if (Math.abs(u * p.dx + v * p.dz) < get && Math.abs(v * p.dx - u * p.dz) < r.w / 2 - 0.5) near = true; });
+        if (near) continue;
+        const e = ([1, -1] as const).map((side) => {
+          let best: At | null = null, bd = 1e9;
+          const kerb = roads.kerb(r, side);
+          all.near(p.x - p.dz * kerb * side, p.z + p.dx * kerb * side, 5, (o) => { const u = o.x - p.x, v = o.z - p.z, off = (v * p.dx - u * p.dz) * side, d = off + Math.abs(u * p.dx + v * p.dz) * 2; if (off > kerb && off < kerb + 4.5 && Math.abs(o.dx * p.dx + o.dz * p.dz) > 0.85 && d < bd) { bd = d; best = o; } });
+          return best as At | null;
+        });
+        if (!e[0] || !e[1] || Math.abs((e[0].x - e[1].x) * p.dx + (e[0].z - e[1].z) * p.dz) > 2.5) continue;
+        if ([0.1, 0.9].some((t) => this.built.solid(e[1]!.x + (e[0]!.x - e[1]!.x) * t, e[1]!.z + (e[0]!.z - e[1]!.z) * t)) || ground.classAt(p.x, p.z) !== ASPHALT) continue;
+        lines.push([e[0].x, e[0].z, e[1].x, e[1].z]); names.push('jay');
+      }
+    }
   }
 
   /** A way that ends at a square goes on over it: from each such end to the others in sight, and to wherever else one can go from there. */
-  private squares(ground: Ground): void {
+  private squares(ground: Ground, roads: Roads): void {
     const ends = this.corners.map((c, i) => ({ c, i })).filter(({ c }) => c.walks.length === 1 && c.walks[0].c !== 'steps'), all = new Cells<number>(40), done = new Set<string>(), old = this.walks.length;
     this.corners.forEach((c, i) => { if (c.walks.length) all.add(c.x, c.z, i); });
-    const open = (x: number, z: number): boolean => ground.classAt(x, z) === PAVING && !this.built.solid(x, z);
+    const tar = (x: number, z: number): boolean => { const o = roads.beside(x, z, 14); return !!o && o.road.rank > 0 && o.d < o.road.w / 2 + 0.2; };
+    const open = (x: number, z: number): boolean => ground.classAt(x, z) === PAVING && !this.built.solid(x, z) && !tar(x, z);
     for (const { c, i } of ends) {
       if (this.walks.length > old + 160) break;
       // it must be wide open here, not a gap between two houses
@@ -252,11 +305,21 @@ export class Walks {
     for (const k of [0, 1]) for (let i = 1; i < n; i++) { w.room[k][i] = Math.min(w.room[k][i], w.room[k][i - 1] + 0.6); const j = n - 1 - i; w.room[k][j] = Math.min(w.room[k][j], w.room[k][j + 1] + 0.6); }
   }
 
+  /** A lane for walkers and cars alike ends at the edge of the street it runs into, for those on foot. */
+  private mouth(w: Walk, roads: Roads): void {
+    const at: At = { x: 0, z: 0, dx: 0, dz: 0 };
+    for (let s = 0; s <= Math.ceil(w.len); s++) {
+      along(w, Math.min(s, w.len), at);
+      if (w.over.some((o) => s > o.s0 - 1 && s < o.s1 + 1)) continue;
+      roads.find.near(at.x, at.z, 9, (f) => { if (f.road.rank > 1 && f.road.c !== 'living_street' && f.road.deck === w.deck && Math.hypot(f.x - at.x, f.z - at.z) < f.road.w / 2 + 0.4) w.walled.add(s); });
+    }
+  }
+
   private across(w: Walk, roads: Roads): void {
     const at: At = { x: 0, z: 0, dx: 0, dz: 0 }, r0: At = { x: 0, z: 0, dx: 0, dz: 0 };
     let on: Road | null = null, s0 = 0, mid = 0, low = 0;
     const close = (s1: number): void => {
-      if (on && low < on.w * 0.3 && s1 - s0 < 45) w.over.push({ s0, s1, cross: roads.addCross(on, mid, w.c === 'pavement') });
+      if (on && low < on.w * 0.3 && s1 - s0 < 45) w.over.push({ s0, s1, cross: roads.addCross(on, mid, w.c === 'pavement' || w.c === 'jay', w.c === 'jay') });
       on = null;
     };
     for (let s = 0; ; s = Math.min(w.len, s + 0.5)) {
@@ -267,12 +330,31 @@ export class Walks {
         const b = best as Road, q = nearestOn(b.line, at.x, at.z);
         along(b.line, q.s, r0);
         bs = q.s;
-        const inside = q.d < b.w / 2 + 0.1 && q.s > 0.1 && q.s < b.line.len - 0.1 && Math.abs(r0.dx * at.dx + r0.dz * at.dz) < 0.8;
+        const inside = q.d < b.w / 2 + 0.1 && q.s > 0.1 && q.s < b.line.len - 0.1 && Math.abs(r0.dx * at.dx + r0.dz * at.dz) < 0.92;
         if (inside && on !== b) { close(s); on = b; s0 = s; mid = bs; low = q.d; } else if (inside) { if (q.d < low) { low = q.d; mid = bs; } } else close(s);
       } else close(s);
       if (s >= w.len) break;
     }
     close(w.len);
+  }
+
+  /** What is left of it that lies on tar by a junction: the middle, between the arms, where no road's own crossing is. */
+  private middle(w: Walk, roads: Roads, ground: Ground): void {
+    const at: At = { x: 0, z: 0, dx: 0, dz: 0 }, end: At = { x: 0, z: 0, dx: 0, dz: 0 };
+    for (let s = 0, s0 = -1; ; s = Math.min(w.len, s + 0.5)) {
+      along(w, s, at);
+      const b = s < w.len && ground.classAt(at.x, at.z) === ASPHALT && !w.over.some((o) => s > o.s0 - 0.6 && s < o.s1 + 0.6) ? roads.beside(at.x, at.z, 14) : null;
+      const on = !!b && !b.road.deck && b.road.rank > 0 && b.d < b.road.w / 2 + 1 && [b.road.a, b.road.b].some((n) => Math.hypot(roads.nodes[n].x - at.x, roads.nodes[n].z - at.z) < b.road.w + 8);
+      if (on && s0 < 0) s0 = s;
+      if (!on && s0 >= 0) {
+        // a corner of tar before a crossing is part of it: there is nowhere to stand between them
+        const by = s - s0 < 8 && w.over.find((o) => (o.s0 >= s - 0.1 && o.s0 - s < 1.6) || (o.s1 <= s0 + 0.1 && s0 - o.s1 < 1.6));
+        if (by) { by.s0 = Math.min(by.s0, s0); by.s1 = Math.max(by.s1, s); } else if (s - s0 > 1.4 && s - s0 < 40) { along(w, s0, end); const cross = roads.addInner(end, at); if (cross) w.over.push({ s0, s1: s, cross }); }
+        s0 = -1;
+      }
+      if (s >= w.len) break;
+    }
+    w.over.sort((p, q) => p.s0 - q.s0);
   }
 
   /** Over water nothing stands round a way, but those who cross a bridge come from its ends; and a long one is worth the walk for itself. */
@@ -299,9 +381,9 @@ export class Walks {
 
   /** How many people use it: by what it is, what stands round it and what there is to buy. */
   private life(w: Walk): void {
-    const at = along(w, w.len / 2, { x: 0, z: 0, dx: 0, dz: 0 }), town = Math.min(1, this.built.density(at.x, at.z) / 0.35), shops = this.built.shops(at.x, at.z);
+    const at = along(w, w.len / 2, { x: 0, z: 0, dx: 0, dz: 0 }), town = Math.min(1, (w.deck ? shores(this.built, at.x, at.z) : this.built.density(at.x, at.z)) / 0.35), shops = this.built.shops(at.x, at.z);
     const wild = town < 0.015;
-    const k = w.c === 'pedestrian' ? 7 : w.c === 'footway' || w.c === 'pavement' ? 2.6 : w.c === 'steps' || w.c === 'living_street' ? 1.6 : 0.8;
+    const k = w.c === 'pedestrian' ? 7 : w.c === 'footway' || w.c === 'pavement' ? 2.6 : w.c === 'steps' || w.c === 'living_street' ? 1.6 : w.c === 'jay' ? 0.35 : 0.8;
     w.busy = wild ? (w.c === 'track' || w.c === 'bridleway' ? 0 : 0.02) : k * (0.12 + town * 0.7 + town * town * 0.6) * (1 + 2.2 * shops);
   }
 }

@@ -5,12 +5,13 @@
 // and the rest as a few faces each in the colours of their clothes.
 import { solid } from './casters';
 import * as THREE from 'three/webgpu';
-import { Fn, attribute, cos, faceDirection, float, int, ivec2, mix, normalize, positionWorld, renderGroup, select, sin, smoothstep, step, textureLoad, transformNormalToView, uniform, varying, vec2, vec3, vec4 } from './nodes';
+import { Fn, attribute, cos, faceDirection, float, fract, int, ivec2, length, mix, normalize, positionWorld, renderGroup, select, sin, smoothstep, step, textureLoad, transformNormalToView, uniform, varying, vec2, vec3, vec4 } from './nodes';
 import { lampLight } from './lamplight';
 import { Area, type Site } from './doings-site';
 import { hash } from './roads';
-import type { ThrongDoc } from './folk';
+import type { Style, ThrongDoc } from './folk';
 import type { People, PersonAt, Crowd } from './people';
+import type { Doable } from './person-gait';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -18,15 +19,23 @@ type N = any;
 /** how far each way of drawing them reaches (m, at a 50 degree view), and how many of it at most */
 const NEAR = 32, NEARS = 420, MID = 95, MIDS = 5200, FARS = 14000, LAST = 140, LASTS = 60000;
 /** the squares they are kept in, metres; people as different from one another as a crowd has to be */
-const CELL = 9, FACES = 420;
+const CELL = 9, FACES = 420, CAST = 60;
 /** before it begins and after it ends, hours in which they come and go */
 const COMING = 1.6, GOING = 0.7;
 const FENCE = 2.3, CHAIR_REACH = 48;
+/** What somebody there does, by number: 0 stands as they always would, then the ways of sitting, then what else those do who stand. */
+const SITS: Doable[] = ['sit', 'sitLean', 'sitPhone', 'sitCross', 'sitTalkL', 'sitTalkR'], STANDS: Doable[] = ['photo', 'shade', 'clasped', 'talk', 'crossed', 'wave', 'behind', 'pray'], WAYS = [undefined, ...SITS, ...STANDS];
+const sits = (w: number): boolean => w > 0 && w <= SITS.length, way = (a: Doable): number => WAYS.indexOf(a);
+/** one of these by weight */
+const weigh = <T>(l: [T, number][], q: number): T => { let t = q * l.reduce((s, [, w]) => s + w, 0); for (const [a, w] of l) if ((t -= w) < 0) return a; return l[0][0]; };
+const SITTING = SITS.slice(0, 4).map((a, i): [number, number] => [way(a), [5, 2, 1.6, 1.6][i]]), STANDING: [number, number][] = [[0, 74], ...STANDS.map((a, i): [number, number] => [way(a), [9, 3, 6, 4, 3, 0.7, 4, 0][i]])];
+/** and before everybody's eyes */
+const GRAVE: [number, number][] = [[way('sit'), 8], [way('sitLean'), 1.2], [way('sitCross'), 0.8]];
 
 /** One of the squares of ground and who is in it, those who come first first. */
 interface Cell {
   x: number; y: number; z: number; n: number;
-  /** x, y, z, yaw, which face, 1 on a chair, luck */
+  /** x, y, z, yaw, which face, what they do (WAYS), luck */
   who: Float32Array;
   /** what is drawn of them from further off, once worked out, and when that was */
   a?: Float32Array; b?: Float32Array; c?: Float32Array; t: number;
@@ -89,7 +98,7 @@ const seat = (): THREE.BufferGeometry => boxes([[0, 0.455, 0, 0.44, 0.025, 0.42]
 const barrier = (): THREE.BufferGeometry => boxes([[0, 1.08, 0, 2.2, 0.032, 0.032], [0, 0.20, 0, 2.2, 0.028, 0.028], [-1.09, 0.56, 0, 0.032, 1.08, 0.032], [1.09, 0.56, 0, 0.032, 1.08, 0.032], [-0.85, 0.02, 0, 0.05, 0.03, 0.62], [0.85, 0.02, 0, 0.05, 0.03, 0.62], ...Array.from({ length: 13 }, (_, i): [number, number, number, number, number, number] => [-0.94 + i * 0.1567, 0.64, 0, 0.014, 0.88, 0.014])]);
 
 /** Flags on poles held over heads, moving with the wind: bands of plain colours. */
-function flags(l: number[][], which: string[], clock: N): THREE.Mesh {
+function flags(l: number[][], which: string[], clock: N, eye: N): THREE.Mesh {
   const geo = new THREE.InstancedBufferGeometry(), pole = boxes([[0, 1.95, 0, 0.022, 1.9, 0.022]]), cloth = new THREE.PlaneGeometry(1, 1, 10, 4).translate(0.5, -0.5, 0), n = pole.getAttribute('position').count, P: number[] = [...(pole.getAttribute('position').array as Float32Array)], M: number[] = [...(pole.getAttribute('normal').array as Float32Array)], U: number[] = new Array(n * 2).fill(-1);
   P.push(...(cloth.getAttribute('position').array as Float32Array)); M.push(...(cloth.getAttribute('normal').array as Float32Array));
   for (let i = 0; i < cloth.getAttribute('position').count; i++) U.push(cloth.getAttribute('position').getX(i), -cloth.getAttribute('position').getY(i));
@@ -105,16 +114,17 @@ function flags(l: number[][], which: string[], clock: N): THREE.Mesh {
   geo.instanceCount = l.length;
   const m = solid(new THREE.MeshStandardNodeMaterial({ roughness: 0.8, metalness: 0, side: THREE.DoubleSide })), A = attribute('ta', 'vec4') as N, a = attribute('fa', 'vec4') as N, b = attribute('fb', 'vec4') as N, c = attribute('fc', 'vec4') as N, of = attribute('what', 'vec2') as N, on = step(-0.5, of.x);
   const t = clock.mul(5.2).add(c.w.mul(40)), wave = (u: N): N => sin(u.mul(7).sub(t)).mul(u).mul(0.11), slope = cos(of.x.mul(7).sub(t)).mul(of.x).mul(0.5) as N;
-  const lean = sin(clock.mul(1.1).add(c.w.mul(30))).mul(0.10), p = attribute('position', 'vec3') as N, q = mix(p, vec3(of.x.mul(1.25), float(2.88).sub(of.y.mul(0.82)).sub(of.x.mul(of.x).mul(0.22)), wave(of.x)), on) as N;
+  const big = fract(c.w.mul(17)).mul(0.4).add(0.68) as N, lean = sin(clock.mul(1.1).add(c.w.mul(30))).mul(0.10), p = attribute('position', 'vec3') as N, q = mix(p, vec3(of.x.mul(1.02).mul(big), float(2.80).sub(of.y.mul(0.68).mul(big)).sub(of.x.mul(of.x).mul(0.16)), wave(of.x)), on) as N;
   const turn = (v: N): N => vec3(v.x.mul(cos(A.w)).add(v.z.mul(sin(A.w))), v.y, v.z.mul(cos(A.w)).sub(v.x.mul(sin(A.w))));
-  m.positionNode = turn(vec3(q.x.add(q.y.sub(1).mul(lean)), q.y.add(c.w.mul(0.5)), q.z.add(0.22))).add(A.xyz);
+  // held right before one's eyes it would hide everything
+  m.positionNode = turn(vec3(q.x.add(q.y.sub(1).mul(lean)), q.y.add(c.w.mul(0.4)), q.z.add(0.22)).mul(smoothstep(5, 11, length(A.xyz.sub(eye))))).add(A.xyz);
   m.normalNode = transformNormalToView(normalize(varying(turn(mix(attribute('normal', 'vec3'), vec3(slope.negate(), 0.1, 1), on))))).mul(faceDirection) as N;
   const uv = varying(of) as N, k = varying(vec2(a.w, b.w)) as N, r = mix(uv.y, uv.x, k.x), first = varying(a.xyz) as N, second = varying(b.xyz) as N, third = varying(c.xyz) as N;
   // two bands share it in halves
   const col = select(k.y.lessThan(2.5), mix(first, third, step(0.5, r)), mix(mix(first, second, step(0.3333, r)), third, step(0.6667, r))) as N;
   m.colorNode = vec4(mix(vec3(0.42, 0.36, 0.28), col.mul(0.86), step(-0.5, uv.x)), 1);
   const mesh = new THREE.Mesh(geo, m);
-  mesh.name = 'flags in the crowd'; mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = true;
+  mesh.name = 'flags in the crowd'; mesh.frustumCulled = false; mesh.receiveShadow = true; // it throws none: folds this fine would be striped by their own
   return mesh;
 }
 
@@ -130,10 +140,13 @@ export class Throng {
   private readonly was = new THREE.Matrix4();
   private readonly ball = new THREE.Sphere();
   private readonly clock = uniform(0).setGroup(renderGroup);
+  private readonly eye = uniform(new THREE.Vector3()).setGroup(renderGroup);
   private frame = 0;
   private stale = true;
   /** The rows of the faces in this crowd, which are never given to anybody else. */
-  private readonly faces: { stand: PersonAt; sit: PersonAt; row: number }[] = [];
+  private readonly faces: { as: PersonAt[]; row: number; full: boolean }[] = [];
+  /** which of them are dressed for a place of their own, and from where on */
+  private readonly cast = new Map<Style, number>();
 
   constructor(docs: ThrongDoc[], private readonly people: People, private readonly site: Site, hour: number) {
     this.mid = people.crowd(MIDS);
@@ -142,9 +155,11 @@ export class Throng {
       // nobody comes to this in bathing things
       if (k < FACES * 3 && /Bare|Swim/.test(people.who(seed).wears.top)) continue;
       i++;
-      const one = (act?: PersonAt['act']): PersonAt => ({ x: 0, y: 0, z: 0, yaw: 0, speed: 0, phase: 0, seed, act, free: act ? true : undefined, child: hash(k, 7) < 0.06, same: true }), stand = one(), sit = one('sit');
-      this.faces.push({ stand, sit, row: people.keep(stand) });
-      people.keep(sit);
+      this.face({ seed, child: hash(k, 7) < 0.06 });
+    }
+    for (const wear of new Set(docs.flatMap((d) => d.stage?.wear ?? []))) {
+      this.cast.set(wear, this.faces.length);
+      for (let i = 0; i < CAST; i++) this.face({ seed: 70001 + i * 41, wear, cover: 'none', female: wear === 'vestment' ? false : undefined, child: false, age: 34 + hash(i, 8) * 44, free: true });
     }
     const mat = this.paint();
     [this.far, this.last] = [FARS, LASTS].map((most, i): Part => {
@@ -181,6 +196,13 @@ export class Throng {
     return m;
   }
 
+  /** Somebody who is here many times over, in everything they might be doing. */
+  private face(wish: Partial<PersonAt> & { seed: number }): void {
+    const as = WAYS.map((act, w): PersonAt => ({ x: 0, y: 0, z: 0, yaw: 0, speed: 0, phase: 0, ...wish, act, free: sits(w) || wish.free, same: true })), who = this.people.who(wish.seed, wish);
+    this.people.keep(as[way('sit')]);
+    this.faces.push({ as, row: this.people.keep(as[0]), full: /handbag|shopping|umbrella|tote/.test(who.prop) });
+  }
+
   /** Find each one a place: sectors with barriers round them and ways between, chairs in rows toward the front, and behind them whoever stands. */
   private lay(doc: ThrongDoc): void {
     const area = new Area(doc.area), [fx, fz] = doc.toward, dx = fx - area.cx, dz = fz - area.cz, D = Math.hypot(dx, dz) || 1, ux = dx / D, uz = dz / D, { site } = this;
@@ -191,35 +213,80 @@ export class Throng {
     const big = area.size > 2500, clear = big ? 32 : 5, WIDE = 25, DEEP = 19, WAY = 3.2, MIDDLE = 6.5, seats = Math.round(Math.min(doc.n, area.size * 1.4) * doc.seated);
     a0 = Math.max(a0, clear);
     const map = new Map<string, number[]>(), sat: number[] = [], posts: number[] = [], key = Math.round(area.size) % 997;
-    const put = (x: number, z: number, y: number, on: boolean, k: number): void => {
-      const c = `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`, l = map.get(c) ?? map.set(c, []).get(c)!;
-      l.push(x, y, z, Math.atan2(fx - x, fz - z) + (hash(k, 11) - 0.5) * (on ? 0.18 : 0.7), Math.floor(hash(k, 12) * FACES), on ? 1 : 0, Math.min(0.999, hash(k, 13)));
+    const put = (x: number, z: number, y: number, what: number, k: number): void => {
+      const c = `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`, l = map.get(c) ?? map.set(c, []).get(c)!, on = sits(what), q = hash(k, 17), f = Math.floor(hash(k, 12) * FACES);
+      // most look ahead, some to whoever is with them, and a few for somebody behind
+      const off = (hash(k, 11) - 0.5) * (q < (on ? 0.10 : 0.16) ? (on ? 1.2 : 2.6) : q > 0.985 && !on ? 6 : on ? 0.22 : 0.6);
+      l.push(x, y, z, Math.atan2(fx - x, fz - z) + off, f, !on && this.faces[f].full ? 0 : what, Math.min(0.999, hash(k, 13)));
     };
+    // people come in twos and threes and stand together, so there is room here and none there
+    const thin = (x: number, z: number): number => { const u = x / 2.6, v = z / 2.6, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, h = (p: number, q: number): number => hash(p * 7.3 + 5000, q * 3.1 + 900); return (h(i, j) * (1 - a) + h(i + 1, j) * a) * (1 - b) + (h(i, j + 1) * (1 - a) + h(i + 1, j + 1) * a) * b; };
     // where a sector lies, or a barrier: its rows run across, and a broad way goes up the middle
-    const way = (b: number): boolean => { const c = Math.abs(b) - MIDDLE / 2; return big && (c < 0 || c % (WIDE + WAY) > WIDE); };
+    const aisle = (b: number): boolean => { const c = Math.abs(b) - MIDDLE / 2; return big && (c < 0 || c % (WIDE + WAY) > WIDE); };
     let n = 0, k = key * 100000, block = 0;
     for (let a = a0; a < a1 && n < doc.n; block++) {
       const end = big ? Math.min(a1, a + DEEP) : a1, first = a, chairs = n < seats, deep = chairs ? 0.92 : 0.68, wide = chairs ? 0.56 : 0.60;
       for (let r = 0; a < end && n < doc.n; r++, a += deep) for (let b = b0 + (chairs || r % 2 ? 0 : wide / 2); b < b1 && n < doc.n; b += wide) {
-        if (way(b)) continue;
+        if (aisle(b)) continue;
         k++;
-        const j = chairs ? 0.03 : 0.26, [x, z] = at(a + (hash(k, 14) - 0.5) * j, b + (hash(k, 15) - 0.5) * j);
+        const j = chairs ? 0.05 : 0.32, [x, z] = at(a + (hash(k, 14) - 0.5) * j, b + (hash(k, 15) - 0.5) * j);
         // toward the back and the sides there is more room
-        if (!chairs && hash(k, 16) < 0.10 + 0.35 * Math.min(1, (a - a0) / 170)) continue;
+        if (!chairs && hash(k, 16) < 0.75 * Math.max(0, thin(x, z) - 0.42) + 0.05 + 0.33 * Math.min(1, (a - a0) / 170)) continue;
         if (!area.has(x, z) || !site.free(x, z, 0.28, 0.5, true)) continue;
         const y = site.height(x, z);
         n++;
-        if (chairs) sat.push(x, y, z, Math.atan2(ux, uz));
-        put(x, z, y, chairs, k);
+        if (chairs) {
+          const col = Math.round((b - b0) / wide), pair = hash(key + r * 191 + block * 7919, col >> 1), q = hash(k, 18);
+          sat.push(x, y, z, Math.atan2(ux, uz) + (hash(k, 19) - 0.5) * 0.08);
+          // one in fifteen is away or has not come; some stand up before their chair to see or to take a picture
+          if (q < 0.065) continue;
+          if (q < 0.10) put(x + ux * 0.34, z + uz * 0.34, y, q < 0.085 ? way('photo') : 0, k);
+          else put(x, z, y, pair < 0.16 ? way(col & 1 ? 'sitTalkR' : 'sitTalkL') : weigh(SITTING, hash(k, 20)), k);
+        } else put(x, z, y, weigh(STANDING, hash(k, 20)), k);
       }
       if (big) {
         // barriers along the front and the back of the sector, and beside the ways
         const post = (a: number, b: number, along: boolean): void => { const [x, z] = at(a, b); if (area.has(x, z) && site.free(x, z, 0.5, 0.5, true)) posts.push(x, site.height(x, z), z, Math.atan2(ux, uz) + (along ? Math.PI / 2 : 0)); };
-        for (let b = b0; b < b1; b += FENCE) if (!way(b - FENCE / 2) && !way(b + FENCE / 2)) { post(first - 0.8, b, false); }
+        for (let b = b0; b < b1; b += FENCE) if (!aisle(b - FENCE / 2) && !aisle(b + FENCE / 2)) { post(first - 0.8, b, false); }
         for (let s = -1; s <= 1; s += 2) for (let i = 0; i < 12; i++) for (const e of [0.35, WIDE - 0.35]) { const b = s * (MIDDLE / 2 + i * (WIDE + WAY) + e); if (b > b0 && b < b1) for (let q = first; q < end - 1; q += FENCE) post(q + FENCE / 2, b, true); }
       }
       a = end + (big ? WAY : 0);
     }
+    this.hold(doc, area, map, sat, posts, n);
+    if (doc.stage) this.front(doc);
+  }
+
+  /** At the head of the steps: chairs on either side, turned to the middle, whoever serves there, and ushers along the edge. */
+  private front(doc: ThrongDoc): void {
+    const { area: ring, at: [ax, az], wear } = doc.stage!, area = new Area(ring), dx = doc.toward[0] - ax, dz = doc.toward[1] - az, D = Math.hypot(dx, dz) || 1, ux = dx / D, uz = dz / D, { site } = this, map = new Map<string, number[]>(), sat: number[] = [];
+    // `a` metres on toward what all look at, `b` to the left of it
+    const at = (a: number, b: number): [number, number] => [ax + ux * a + uz * b, az + uz * a - ux * b];
+    let a0 = Infinity, a1 = -Infinity, half = 0, n = 0, k = 7100000 + Math.round(area.size);
+    for (let i = 0; i < ring.length; i += 2) { const x = ring[i] - ax, z = ring[i + 1] - az, a = x * ux + z * uz; a0 = Math.min(a0, a); a1 = Math.max(a1, a); half = Math.max(half, Math.abs(x * uz - z * ux)); }
+    const put = (a: number, b: number, yaw: number, what: number, face: Style, chair: boolean): void => {
+      const [x, z] = at(a, b), from = this.cast.get(face)!;
+      if (!area.has(x, z) || !site.free(x, z, 0.3, 0.5, true)) return;
+      const y = site.height(x, z), c = `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`;
+      k++;
+      if (chair) sat.push(x, y, z, yaw);
+      if (chair && hash(k, 18) < 0.05) return;
+      n++;
+      (map.get(c) ?? map.set(c, []).get(c)!).push(x, y, z, yaw + (hash(k, 11) - 0.5) * 0.2, from + Math.floor(hash(k, 12) * CAST), what, Math.min(0.999, hash(k, 13)));
+    };
+    for (const s of [-1, 1]) {
+      const inward = Math.atan2(-s * uz, s * ux), face = wear[s < 0 ? 0 : wear.length - 1];
+      for (let r = 0, b = Math.min(11.5, half * 0.4); b < half - 1.5; r++, b += r % 8 === 0 ? 2.4 : 1.02) for (let j = 0, a = a0 + 3; a < a1 - 9; j++, a += j % 14 === 0 ? 2.2 : 0.62) put(a, s * b, inward, weigh(GRAVE, hash(k, 20)), face, true);
+    }
+    const out = Math.atan2(-ux, -uz);
+    // those who serve stand on either side of the middle, those who have a part in it sit behind, where there is that much room
+    for (const s of [-1, 1]) for (let i = 0; i < 4; i++) put(a0 + 2.4 + i * 1.3, s * (5.6 + i * 0.5), out - s * 0.5, way(i % 3 ? 'clasped' : 'pray'), wear[0], false);
+    if (a1 > 24) for (let r = 0; r < 3; r++) for (let b = 2.2; b < 9.5; b += 0.62) for (const s of [-1, 1]) put(15 + r * 1.05, s * b, out, weigh(GRAVE, hash(k, 20)), wear[0], true);
+    for (let b = -half + 4; b < half - 3; b += 7.5) if (Math.abs(b) > 8) put(a0 + 2.2, b, out, way(hash(k, 9) < 0.5 ? 'behind' : 'clasped'), wear[wear.length - 1], false);
+    this.hold({ ...doc, area: ring, flags: undefined }, area, map, sat, [], n);
+  }
+
+  /** Keep them by squares of ground, with what stands about them. */
+  private hold(doc: ThrongDoc, area: Area, map: Map<string, number[]>, sat: number[], posts: number[], n: number): void {
     const cells: Cell[] = [];
     for (const l of map.values()) {
       const n = l.length / WHO, order = Array.from({ length: n }, (_, i) => i).sort((p, q) => l[p * WHO + 6] - l[q * WHO + 6]), who = new Float32Array(l.length);
@@ -238,8 +305,8 @@ export class Throng {
     this.size += n;
     // whoever has a flag holds it up
     const held: number[][] = [], brought = doc.flags;
-    if (brought) for (const c of cells) for (let i = 0; i < c.n; i++) { const o = i * WHO, w = c.who, k = Math.floor(w[o] * 13 + w[o + 2] * 7919); if (hash(k, 21) < brought[0]) held.push([w[o], w[o + 1] - (w[o + 5] ? 0.35 : 0), w[o + 2], hash(k, 22) * 0.7 + 0.4, Math.floor(hash(k, 23) * brought[1].length), hash(k, 24)]); }
-    const waved = held.length ? flags(held, brought![1], this.clock) : null;
+    if (brought) for (const c of cells) for (let i = 0; i < c.n; i++) { const o = i * WHO, w = c.who, k = Math.floor(w[o] * 13 + w[o + 2] * 7919); if (hash(k, 21) < brought[0]) held.push([w[o], w[o + 1] - (sits(w[o + 5]) ? 0.35 : 0), w[o + 2], hash(k, 22) * 0.7 + 0.4, Math.floor(hash(k, 23) * brought[1].length), hash(k, 24)]); }
+    const waved = held.length ? flags(held, brought![1], this.clock, this.eye) : null;
     if (waved) this.group.add(waved);
     this.all.push({ doc, area, cells, chairs, seats: new Float32Array(sat), fence, flags: waved, share: 0 });
   }
@@ -270,7 +337,7 @@ export class Throng {
   private pose(c: Cell, time: number): void {
     c.a ??= new Float32Array(c.n * 4); c.b ??= new Float32Array(c.n * 4); c.c ??= new Float32Array(c.n * 4);
     for (let i = 0; i < c.n; i++) {
-      const o = i * WHO, w = c.who, f = this.faces[w[o + 4]], p = w[o + 5] ? f.sit : f.stand;
+      const o = i * WHO, w = c.who, p = this.faces[w[o + 4]].as[w[o + 5]];
       p.x = w[o]; p.y = w[o + 1]; p.z = w[o + 2]; p.yaw = w[o + 3];
       this.people.write(c.a, c.b, c.c, i, p, time + w[o + 6] * 40);
     }
@@ -281,6 +348,7 @@ export class Throng {
   show(camera: THREE.PerspectiveCamera, time: number, out: PersonAt[]): void {
     const { mid, far, last, frustum, ball } = this, e = camera.position, zoom = Math.max(0.4, Math.min(4, Math.tan((25 * Math.PI) / 180) / Math.tan((camera.fov * Math.PI) / 360)));
     this.clock.value = time;
+    this.eye.value.copy(e);
     const near: { d: number; c: Cell; i: number }[] = [], seen: { q: Held; c: Cell; d: number }[] = [];
     frustum.setFromProjectionMatrix(this.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
     const moved = this.stale || !this.m.equals(this.was);
@@ -297,7 +365,7 @@ export class Throng {
     near.length = Math.min(near.length, NEARS);
     const close = new Map<Cell, Set<number>>();
     for (const { c, i } of near) {
-      const l = (c.people ??= Array.from({ length: c.n }, (_, i): PersonAt => { const o = i * WHO, w = c.who, f = this.faces[w[o + 4]], p = w[o + 5] ? f.sit : f.stand; return { ...p, x: w[o], y: w[o + 1], z: w[o + 2], yaw: w[o + 3] }; }));
+      const l = (c.people ??= Array.from({ length: c.n }, (_, i): PersonAt => { const o = i * WHO, w = c.who, p = this.faces[w[o + 4]].as[w[o + 5]]; return { ...p, x: w[o], y: w[o + 1], z: w[o + 2], yaw: w[o + 3] }; }));
       out.push(l[i]);
       (close.get(c) ?? close.set(c, new Set()).get(c)!).add(i);
     }
@@ -318,7 +386,7 @@ export class Throng {
         for (let i = 0; i < n && n2[k] < (k ? LASTS : FARS); i++) {
           const o = i * WHO, w = c.who, t = n2[k]++ * 4;
           A[t] = w[o]; A[t + 1] = w[o + 1]; A[t + 2] = w[o + 2]; A[t + 3] = w[o + 3];
-          B[t] = this.faces[w[o + 4]].row; B[t + 1] = w[o + 5]; B[t + 2] = 0.97 + (((w[o + 6] * 91.7) % 1) - 0.5) * 0.12;
+          B[t] = this.faces[w[o + 4]].row; B[t + 1] = sits(w[o + 5]) ? 1 : 0; B[t + 2] = 0.97 + (((w[o + 6] * 91.7) % 1) - 0.5) * 0.12;
         }
       }
     }
