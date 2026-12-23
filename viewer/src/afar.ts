@@ -3,7 +3,7 @@
 // (photocopy/column.py). And rock is cut up alike at every size, so the walls of the library's stone, drawn many times larger, are the cracks and
 // corners of a mountainside: always as large as fills a few hundred pixels.
 import * as THREE from 'three/webgpu';
-import { If, abs, dot, exp2, float, floor, fract, int, length, log2, max, mix, normalize, pow, select, sin, smoothstep, step, texture, vec2, vec3, vec4 } from './nodes';
+import { If, abs, dot, exp2, float, floor, fract, int, length, log2, max, min, mix, normalize, pow, select, sin, smoothstep, step, texture, vec2, vec3, vec4 } from './nodes';
 import type { Source } from './load';
 import type { Surfaces } from './materials';
 import { noiseTexture } from './noise';
@@ -22,13 +22,18 @@ export interface ColumnDoc {
   lay: { n: number; half: number; cx: number; cz: number; metres: number[] };
 }
 
+export interface SnowDoc {
+  /** the height from which snow lies, the colour of the ground it lies on, its own, and how bright a cell was seen that was all snow */
+  low: number; bare: [number, number, number]; white: [number, number, number]; full: number;
+}
+
 const LEAST = 40; // metres a square of the stone covers at the least: smaller is for whoever stands closer (grain.ts)
 const PIXELS = 330; // that it is wide on the screen
 
 export class Afar {
-  private constructor(private readonly stone: Surfaces | null, private readonly layer: number, private readonly beds: THREE.Texture | null, readonly column: ColumnDoc | null, readonly climate: string, readonly sun: N) {}
+  private constructor(private readonly stone: Surfaces | null, private readonly layer: number, private readonly beds: THREE.Texture | null, readonly column: ColumnDoc | null, readonly climate: string, readonly sun: N, readonly snow: SnowDoc | null) {}
 
-  static async load(src: Source, column: ColumnDoc | null | undefined, stone: Surfaces | null, kind: string | undefined, climate: string, sun: N): Promise<Afar> {
+  static async load(src: Source, column: ColumnDoc | null | undefined, stone: Surfaces | null, kind: string | undefined, climate: string, sun: N, snow?: SnowDoc | null): Promise<Afar> {
     const layer = stone && kind ? stone.at(kind) : -1;
     let t: THREE.DataArrayTexture | null = null;
     if (column) {
@@ -40,7 +45,7 @@ export class Afar {
       t.anisotropy = 8;
       t.needsUpdate = true;
     }
-    return new Afar(layer < 0 ? null : stone, layer, t, column ?? null, climate, sun);
+    return new Afar(layer < 0 ? null : stone, layer, t, column ?? null, climate, sun, snow ?? null);
   }
 
   /** What to add to the height of a point at xz to have its height in the pile. */
@@ -84,9 +89,9 @@ export class Afar {
             // no two bays of a wall are alike: every so often the square is laid from somewhere else
             const q = texture(noiseTexture(), uv.div(4.3).add(k.mul(0.37))).level(0).r.mul(9).toVar(), bay = floor(q.add(chance.on ? dice(3).sub(0.5).mul(0.3) : 0));
             const r = S.read(this.layer, uv.add(vec2(fract(sin(bay.add(k.mul(3.1)).mul(127.1)).mul(43758.5)), 0)), flat(dx, dx.y).div(m), flat(dy, dy.y).div(m));
-            grad.addAssign(T.mul(r.slope.x).add(vec3(0, r.slope.y, 0)).mul(w.mul(0.9)));
+            grad.addAssign(T.mul(r.slope.x).add(vec3(0, r.slope.y, 0)).mul(w.mul(this.beds ? 0.9 : 1.5)));
             open.addAssign(r.open.sub(0.5).clamp(-0.4, 0.2).mul(w.mul(1.1)));
-            tint.mulAssign(mix(float(1), r.tint.g.clamp(0.4, 1.5), w.mul(0.55)));
+            tint.mulAssign(mix(float(1), r.tint.g.clamp(0.4, 1.5), w.mul(this.beds ? 0.55 : 0.8)));
           };
           if (chance.on) lay_(k.add(step(dice(2), t)), w);
           else { lay_(k, w.mul(t.oneMinus())); lay_(k.add(1), w.mul(t)); }
@@ -98,6 +103,20 @@ export class Afar {
     });
     return { tint, grad, open: open.clamp(0.3, 1) };
   }
+}
+
+/** Snow in patches. A satellite's cell that is half snow comes out grey, and a mountainside of them wears a film of milk. But snow lies or it does not:
+ *  the same share of the ground is given to it here, in the gullies and on the ledges first, with an edge. `seen` is the cell's colour, `steep` how much
+ *  steeper this very spot is than the slope, `stands` which way it faces, 1 for level, `gully` how far it lies in a hollow. Gives how much of the pixel is snow, and the ground without any. */
+export function patches(doc: SnowDoc, p: N, seen: N, steep: N, stands: N, gully: N, foot: N, on: N): { snow: N; bare: N } {
+  const grey = vec3(...doc.bare), dark = grey.dot(vec3(0.3, 0.6, 0.1)), light = seen.dot(vec3(0.3, 0.6, 0.1)).toVar();
+  // (what is bright and has a hue is pale rock or straw)
+  const hue = max(max(seen.r, seen.g), seen.b).sub(min(min(seen.r, seen.g), seen.b)).div(max(light, 0.01)), here = on.mul(smoothstep(doc.low, doc.low + 160, p.y)).mul(smoothstep(0.42, 0.22, hue)).toVar();
+  const share = light.sub(dark).div(float(doc.full).sub(dark)).clamp(0, 1).mul(here).toVar();
+  const n = (size: number, by: number) => (texture(noiseTexture(), p.xz.add(p.y.mul(0.6)).div(size).add(by)) as N);
+  const at = n(410, 0.13).r.sub(0.5).mul(0.7).add(n(97, 0.41).g.sub(0.5).mul(0.6)).add(n(23, 0.77).b.sub(0.5).mul(0.3)).add(steep.mul(1.3)).add(smoothstep(0.66, 0.36, stands).mul(0.7)).sub(gully.mul(0.9)).add(0.46).clamp(0.04, 0.96).toVar();
+  const soft = smoothstep(4, 60, foot).mul(0.16).add(0.035);
+  return { snow: smoothstep(soft.negate(), soft, share.sub(at)).mul(step(0.01, share)), bare: mix(seen, grey.mul(texture(noiseTexture(), p.xz.div(173)).g.mul(0.5).add(0.75)), smoothstep(0, 0.35, share)) };
 }
 
 /** How much scrub stands on open ground too far off for plants of their own, in shares of the squares below that have a bush: on scrub, on soil and

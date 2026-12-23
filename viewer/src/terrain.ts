@@ -9,7 +9,7 @@ import { noiseTexture } from './noise';
 import { chance, dice } from './pick';
 import { Horizon, MOVE } from './horizon';
 import type { Relief } from './relief';
-import { bushy, scrub, type Afar } from './afar';
+import { bushy, patches, scrub, type Afar } from './afar';
 import { roofed, yonder } from './yonder';
 import type { Grain } from './grain';
 import { FOR_KEPT, FOR_LIVE, FOR_MIRROR, SunMaps } from './sun-maps';
@@ -406,6 +406,11 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     // (its rim gives up its finer grain in patches, so that no line shows where the next ring takes over)
     const rim = g.index === 0 ? smoothstep(110, 10, float(half).sub(max(abs(p.x.sub(g.skin.cx)), abs(p.z.sub(g.skin.cz)))).add(texture(noiseTexture(), p.xz.div(61)).b.sub(0.5).mul(130))) : float(0);
     const seen = texture(colour, uv.add(astray)).bias(rim.mul(2.4)).rgb.toVar(); // the colour goes with its kind of ground, whichever way that has crept
+    const lain = vec4(seen, 1).toVar(), gully = float(0).toVar(); // as it was seen, with its snow
+    if (wild?.snow) {
+      const off = smoothstep(60, 260, dist).mul(oneMinus(step(0.5, same(float(2))))).toVar();
+      seen.assign(patches(wild.snow, p, seen, float(0), float(1), float(0), float(1), off).bare);
+    }
     if (grain) {
       // bare rock, and whatever is too steep to be anything else, is the stone of the place, but for what was seen to be green
       const is = (q: number) => step(abs(main.sub(q)), 0.5), wood = max(is(2), is(9));
@@ -439,6 +444,7 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
       const c = crags(L.crag, p.xz, n).toVar();
       up.assign(normalize(n.sub(side.mul(c.x).add(normalize(cross(side, n)).mul(c.y)).mul(cut.mul(0.9)))));
       col.mulAssign(c.z.mul(cut).mul(0.8).add(1));
+      gully.assign(c.z.mul(cut).negate());
     }
     if (stone) {
       // a wall too far off to have a mesh of its own (cliffs.ts) is the same rock as those that have one
@@ -455,6 +461,13 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
       col.mulAssign(far.tint);
       up.assign(normalize(up.sub(far.grad)));
       open.mulAssign(far.open);
+    }
+    if (wild?.snow) {
+      const off = smoothstep(60, 260, dist).mul(oneMinus(step(0.5, same(float(2))))).toVar(), foot = max(length(dx), length(dy)).mul(0.5).add(length(dx).min(length(dy)).mul(0.5));
+      const lies_ = patches(wild.snow, p, lain.rgb, n.y.sub(up.y), up.y, gully.add(texture(normal, lies).level(3).z.sub(nt.z)), foot, off);
+      col.assign(mix(col, vec3(...wild.snow.white), lies_.snow));
+      up.assign(normalize(mix(up, n, lies_.snow.mul(0.7)))); // it fills the cracks it lies in
+      open.assign(mix(open, open.max(0.8), lies_.snow));
     }
     if (wild && g.index === 2) {
       const y = yonder(p, up, cameraPosition, wild.sun, min(length(dx), length(dy)), same(float(2)).mul(step(0.72, n.y)), same(float(4)).mul(step(0.8, n.y)), col); // (nothing so large stands on a rock face)
