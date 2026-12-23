@@ -12,6 +12,7 @@
 import * as THREE from 'three/webgpu';
 import { SunShadowNode } from 'three/addons/lights/SunShadowNode.js';
 import { If, float, int, ivec2, mix, normalWorld, positionGeometry, positionView, renderGroup, shadowPositionWorld, smoothstep, textureLoad, uniform, varying, vec2, vec4 } from './nodes';
+import type { Hollow } from './hollow';
 import { LIVE, MAPS, OVER, type SunMaps } from './sun-maps';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -99,6 +100,8 @@ export class KeptSunShadow extends (SunShadowNode as unknown as new (light: THRE
   readonly kept: Kept[] = [];
   /** somebody moves in the third map, and in the fourth */
   readonly lively = [false, false];
+  /** the maps of what hides the sky, drawn in the same way and on the same occasion */
+  hollow: Hollow | null = null;
   private readonly clear = new THREE.Scene();
   private readonly flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 
@@ -185,6 +188,7 @@ export class KeptSunShadow extends (SunShadowNode as unknown as new (light: THRE
     });
     lay(this.clear, ...place(0), w * LIVE);
     for (let i = 0; i < LIVE; i++) draw(shadowMap, place(i), i);
+    this.hollow?.draw(renderer, scene, this.clear, this.flat);
     scene.name = name;
   }
 
