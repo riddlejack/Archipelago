@@ -379,3 +379,18 @@ def test_a_glint_on_the_bonnet_and_a_patch_of_far_road_are_swept_away():
     alpha[240:246, 50:400] = 255  # a rail thirteen metres off
     got = unfold._swept(alpha, hand, q, 250.0)
     assert not got[325:345].any() and not got[195:210].any() and (got[240:246, 50:400] == 255).all()
+
+
+def test_a_bush_the_photo_shows_is_planted_and_a_wall_is_not():
+    from types import SimpleNamespace
+
+    c = Camera(width=1000, height=750, pitch=-8, f=800)
+    h, w = 750, 1000
+    near, leafy = np.zeros((h, w), np.float32), np.ones((h, w), np.float32)
+    world = SimpleNamespace(height=lambda x, z, what="top": np.zeros(np.shape(x)))
+    (a, b), _ = c.project(np.array([[0, 0, -8.], [0, 1.1, -8.]]))
+    near[int(b[1]):int(a[1]), int(a[0]) - 60:int(a[0]) + 60] = .1
+    u = dict(near=near, leafy=leafy, flat=np.zeros((h, w), bool), camera=c)
+    B = U.bushes(u, world)
+    assert len(B) and np.abs(B[:, 0]).max() < 2.5 and .7 < B[:, 2].max() < 1.5
+    assert len(U.bushes(u | dict(leafy=0 * leafy), world)) == 0

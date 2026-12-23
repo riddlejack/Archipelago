@@ -11,7 +11,7 @@ import numpy as np
 from scipy import ndimage
 from shapely import box
 
-from . import flora, library, surface, trees, water
+from . import floor as underfoot, flora, library, surface, trees, water
 from .sources import ecoregions, natives
 from .surface import ASPHALT, BED, COBBLE, DECK, FIELD, FOREST, GRASS, GRAVEL, PAVING, PITCH, ROCK, ROOFTOP, SAND, SCRUB, SNOW, SOIL, rasterize
 
@@ -102,7 +102,7 @@ def floor(w, k: np.ndarray, c: np.ndarray) -> np.ndarray:
         return c
     g, lat = w.grids[0], abs(w.frame.lat)
     if (shut := closed(w)) is not None:
-        m = m * (.15 + .85 * shut.repeat(2, 0).repeat(2, 1))
+        m = m * (.10 + .90 * _step(.35, 1, shut).repeat(2, 0).repeat(2, 1))  # (between open trees the ground itself was seen)
     m = ndimage.gaussian_filter(m.astype(np.float32), 1.5)[..., None]
     lay = 1 / g.cell
     hollow = ndimage.gaussian_filter(w.ground[0], 9 * lay) - w.ground[0]
@@ -110,8 +110,9 @@ def floor(w, k: np.ndarray, c: np.ndarray) -> np.ndarray:
     n = ndimage.zoom(n.astype(np.float32), 2, order=1, grid_mode=True, mode="nearest")
     fine = _noise(k.shape, [5, 2, 1], 52)
     dry = 29 < lat < 45 and w.origin_elevation < 1300 or w.origin_elevation > 1500 and lat < 48
-    moss = (_step(.55 if dry else .1, 1.5 if dry else 1.1, n + .35 * fine) * (.45 if dry else .8))[..., None]
-    fallen = np.array([.130, .086, .048]) * np.clip(1 + .22 * fine, .5, 1.6)[..., None]
+    wet = underfoot.drenched(flora.at(w.frame.lat, w.frame.lon).region.name)  # a rainforest: moss everywhere but where the needles lie thickest
+    moss = (_step(.55 if dry else -1.1 if wet else .1, 1.5 if dry else .3 if wet else 1.1, n + .35 * fine) * (.45 if dry else .92 if wet else .8))[..., None]
+    fallen = np.array([.122, .090, .057]) * np.clip(1 + .22 * fine, .5, 1.6)[..., None]
     s = fallen * (1 - moss) + np.array([.062, .078, .026]) * np.clip(1 + .15 * fine, .6, 1.4)[..., None] * moss
     return (c * (1 - .85 * m) + s * .85 * m).astype(np.float32)
 
@@ -214,9 +215,12 @@ def _flowers(got: list, lift: float, season: float) -> list[dict]:
     """The chosen flowers. One stands up out of the grass it grows in, as high as `lift`; `season` is the month, with its days behind the point."""
     out = []
     for q in got:
-        h = q.h if q.h[1] > lift * 1.2 else (round(lift * .85, 2), round(lift * 1.35, 2))
+        low, per = q.form == "mossy", q.per
+        if low and lift > .12:  # a cushion does not rise with the grass: a lush meadow has overgrown it
+            per = {k: v * .08 if k == GRASS else v for k, v in per.items()}
+        h = q.h if low or q.h[1] > lift * 1.2 else (round(lift * .85, 2), round(lift * 1.35, 2))
         a, b = q.known["m"]
-        out.append(dict(form=q.form, colour=q.colour, h=h, per={str(k): v for k, v in q.per.items()}, months=q.known["m"], late=round(min(1, (season - a) % 12 / ((b - a) % 12 + 1)), 2), eye=q.known.get("eye", (.30, .17, .02)), size=q.known.get("size", .03),
+        out.append(dict(form=q.form, colour=q.colour, h=h, per={str(k): v for k, v in per.items()}, months=q.known["m"], late=round(min(1, (season - a) % 12 / ((b - a) % 12 + 1)), 2), eye=q.known.get("eye", (.30, .17, .02)), size=q.known.get("size", .03),
                         leaf=q.leaf, name=q.name, latin=q.latin))
     return out
 
@@ -296,7 +300,10 @@ def describe(w) -> dict:
     if snow and there[SNOW] > .5:
         blooms = []  # nothing flowers under it
     # climbing 125 m is like going a degree toward the pole
-    bushes = _bushes(got, z, season, float(np.clip((abs(lat) + max(elev, 0) / 125 - 45) / 25, 0, 1)))
+    cold = float(np.clip((abs(lat) + max(elev, 0) / 125 - 45) / 25, 0, 1))
+    if kind in ("temperate", "boreal", "alpine", "steppe") and abs(lat) > 37:  # where the winters bite the leaf turns in October, as far south as Washington
+        cold = max(cold, .26)
+    bushes = _bushes(got, z, season, cold)
     if kind not in ("tropic", "desert", "steppe"):  # a closed green sward lets few bushes and mats of them in
         close = float(np.clip((.52 - straw) / .30, 0, 1))
         bushes = [b | dict(per=b["per"] | {str(GRASS): round(b["per"][str(GRASS)] * (1 - .85 * close), 5)}) if str(GRASS) in b["per"] else b for b in bushes]
@@ -326,7 +333,7 @@ def describe(w) -> dict:
 
 def ground(w) -> tuple[np.ndarray, int]:
     """One byte for each metre of the near ring: 0 nothing known, 1 to 250 a bush that many centimetres tall that the laser met,
-    251 (put in by `pack`) ground a photo shows to be free of bushes, 254 grass that is cut, 255 a building. Also how many bushes that makes."""
+    251 (put in by `pack`) ground a photo shows to be free of bushes, or a bank the river is cutting, 254 grass that is cut, 255 a building. Also how many bushes that makes."""
     g = w.grids[0]
     out = np.zeros((g.n, g.n), np.uint8)
     n = 0
@@ -335,6 +342,9 @@ def ground(w) -> tuple[np.ndarray, int]:
         gy, gx = np.gradient(ndimage.gaussian_filter(s.ground, 1.0), g.cell)
         # on a slope one cell's highest return stands above its middle without anything growing there
         h = s.surface - s.ground - np.hypot(gx, gy) * .6 * g.cell - .08
+        # and along the lip of a bank the highest return is the ground above: a bush there has to stand over that
+        brow = ndimage.maximum_filter(s.ground, 3)
+        h = np.where(brow - s.ground > .9 * g.cell, s.surface - brow - .08, h)
         tall = ndimage.binary_dilation(s.surface - s.ground > 2.5, iterations=1)
         k = w.data["classes"][0]
         k = k[::k.shape[0] // h.shape[0], ::k.shape[0] // h.shape[0]]
@@ -387,7 +397,7 @@ LEAFY = ("plane", "lime", "locust", "cherry", "ginkgo", "elm", "oak", "cottonwoo
 def fallen(w, season: int) -> np.ndarray | None:
     """Where leaves lie in autumn, on squares of two metres: their colour, from the trees that dropped them, and how much of the ground they hide."""
     T, g, n = w.data.get("trees"), w.grids[0], w.grids[0].n // 2
-    much = float(np.interp(season, [1, 3, 5, 9, 9.8, 10.5, 11, 12], [.30, .10, 0, .04, .30, .55, .85, .60])) if abs(w.frame.lat) > 28 else 0
+    much = float(np.interp(season, [1, 3, 5, 9, 9.8, 10.5, 11, 12], [.30, .10, 0, .05, .36, .68, .95, .65])) if abs(w.frame.lat) > 28 else 0
     if T is None or not len(T) or much < .05 or w.data["plants"]["kind"] in ("desert", "tropic"):
         return None
     drop = np.isin(T[:, 5].astype(int), [trees.NAMES.index(q) for q in LEAFY if q in trees.NAMES]) & g.contains(T[:, 0], T[:, 2])
@@ -407,7 +417,7 @@ def fallen(w, season: int) -> np.ndarray | None:
     wide = float(np.median(T[:, 4])) / (2 * g.cell)
     # most lie under the crown they fell from, and some the wind has strewn a good way over the open ground
     far = 45 / (2 * g.cell)
-    lay, col = (ndimage.gaussian_filter(v, (wide, wide, 0)[:v.ndim]) + .22 * ndimage.gaussian_filter(v, (far, far, 0)[:v.ndim]) + .05 * v.mean((0, 1)) for v in (lay, col))
+    lay, col = (ndimage.gaussian_filter(v, (wide, wide, 0)[:v.ndim]) + .30 * ndimage.gaussian_filter(v, (far / 3, far / 3, 0)[:v.ndim]) + .22 * ndimage.gaussian_filter(v, (far, far, 0)[:v.ndim]) + .05 * v.mean((0, 1)) for v in (lay, col))
     col /= np.maximum(lay, 1e-6)[..., None]
     k = w.data["classes"][0]
     k = k[::k.shape[0] // n, ::k.shape[0] // n]
@@ -474,10 +484,22 @@ def pack(w, out) -> dict:
     low = p["low"].copy()
     for m in w.data.get("gone", {}).values():
         low[(low <= 250) & m["low"]] = 251
+    if (torn := w.data.get("raw")) is not None:  # nothing has had the time to root in a bank the river is cutting
+        low[(low <= 250) & (torn if w.data.get("lip") is None else torn & ~w.data["lip"])] = 251
     fine, n = w.data["classes"][0].shape[0], low.shape[0]
     for r, c, *_ in w.data.get("trodden", {}).values():  # nothing stands on a track the photo shows
         on = ~np.isin(w.data["classes"][0][r, c], (surface.GRASS, surface.SCRUB, surface.FIELD, surface.FOREST))
         low[r[on] * n // fine, c[on] * n // fine] = 255
+    shown = [m["bushes"] for m in w.data.get("gone", {}).values() if m.get("bushes") is not None and len(m["bushes"])]
+    if shown:  # bushes a photo shows stand where it shows them
+        S, g = np.concatenate(shown), w.grids[0]
+        r, c = g.rc(S[:, 0], S[:, 1])
+        r, c = np.round(r).astype(int), np.round(c).astype(int)
+        S, r, c = (v[(r > 0) & (c > 0) & (r < n - 1) & (c < n - 1)] for v in (S, r, c))
+        for i in (-1, 0, 1):
+            for j in (-1, 0, 1):
+                low[r + i, c + j] = np.where(low[r + i, c + j] <= 250, 251, low[r + i, c + j])
+        p["shown"] = [[round(float(v), 2) for v in q] for q in S]
     p["low"] = dict(file=out.bin("low", low), n=int(w.grids[0].n))
     if (leaves := w.data.get("fallen")) is not None:
         lin = np.clip(leaves[..., :3], 0, 1)

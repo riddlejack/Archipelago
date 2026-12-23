@@ -18,7 +18,7 @@ from .buildings import ACCENT, BLANK, BRICKS, GILT, GLASS, IRON, LEVEL, PITCHED,
 from .facades import linear
 
 # what a face is made of, as the shader counts them
-ROCK, STONE, CONCRETE, PLATE, SLATE, METAL, GOLD, PANE, WOOD, BRICK, RUBBLE = range(11)
+ROCK, STONE, CONCRETE, PLATE, SLATE, METAL, GOLD, PANE, WOOD, BRICK, RUBBLE, PLASTER, TILE, GLAZING, STOREYS = range(15)
 # sorts of members. BOX: riveted plates on all sides. LACED: two solid sides, the others flat bars crossing. OPEN: all four sides laced. ROLLED: an I or a channel. PLANK: a board. ROD: round and smooth. PIERCED: a panel of quatrefoils
 BOX, LACED, OPEN, ROLLED, BAR, ROPE, CABLE, RAIL, NET, FENCE, PLANK, ROD, PIERCED = range(13)
 ROUND, FLAT = (ROPE, CABLE, ROD), (RAIL, NET, FENCE)
@@ -103,6 +103,9 @@ def pack(kit: Kit) -> dict | None:
         bend = np.minimum.reduce([(N[T[:, i]] * N[T[:, (i + 1) % 3]]).sum(1) for i in range(3)])
         turns = T[(bend < .9995) & (bend > .85) & (np.abs(N[T][:, :, 1]).max(1) < .5)].ravel()
         arc[turns] = -np.asarray(kit.U, np.float32)[turns, 0]
+        S = np.asarray(kit.S)
+        own = np.isin(S, (TILE, GLAZING, STOREYS))  # rows of tiles and of panes are told where they lie, whichever way their face looks
+        arc[own] = np.asarray(kit.U, np.float32)[own, 0]
         C = {c: linear(c) for c in set(kit.C)}
         col = np.array([C[c] for c in kit.C])
         out |= dict(position=P, normal=np.round(np.asarray(kit.N, float) * 127).astype(np.int8), stuff=np.asarray(kit.S, np.uint8),

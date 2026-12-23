@@ -4,7 +4,7 @@
 // Worked out on a plan of the near ring, for one place of the sun at a time. Every stretch of wall with sun on it, from the line
 // of shade up to its top, is written into the cells before it: which way it lies and how wide it stands there, between which
 // heights it is lit, how far off it is and what colour. A shader then needs two looks at the plan and the height it is at.
-import { thrownKey, thrownMap } from './lamplight';
+import { openMap, thrownKey, thrownMap } from './lamplight';
 import type { Buildings } from './facade';
 import type { Ring } from './load';
 import type { Sky } from './sky';
@@ -19,12 +19,14 @@ export class Thrown {
   private readonly x0: number;
   private readonly z0: number;
   private readonly tops = new Float32Array(PLAN * PLAN).fill(-1e6);
+  private readonly feet = new Float32Array(PLAN * PLAN);
   /** middle, normal, length, foot, top, colour */
   private readonly walls: number[] = [];
   private readonly sum = new Float32Array(PLAN * PLAN * 9);
   private readonly at = [0, 0, 0];
   private work: Generator<void> | null = null;
   private laid = false;
+  private seen = false;
 
   constructor(private readonly ring: Ring, b: Buildings, count: number, private readonly sky: Sky) {
     const cell = (this.cell = (ring.half * 2) / PLAN), x0 = (this.x0 = ring.cx - ring.half), z0 = (this.z0 = ring.cz - ring.half), R = b.rows, F = b.facts;
@@ -33,7 +35,7 @@ export class Thrown {
       if (!(L > 0.8) || !(top > foot + 2) || Math.abs(x - ring.cx) > ring.half || Math.abs(z - ring.cz) > ring.half) continue;
       for (let s = 0.5; s < L; s += cell * 0.5) for (const d of [0.6, 0.6 + cell]) {
         const i = Math.floor((x + dx * s + dz * d - x0) / cell), j = Math.floor((z + dz * s - dx * d - z0) / cell);
-        if (i >= 0 && j >= 0 && i < PLAN && j < PLAN) this.tops[j * PLAN + i] = Math.max(this.tops[j * PLAN + i], top);
+        if (i >= 0 && j >= 0 && i < PLAN && j < PLAN) { this.tops[j * PLAN + i] = Math.max(this.tops[j * PLAN + i], top); this.feet[j * PLAN + i] = foot; }
       }
       // a fifth of a front is dark glass
       const n = Math.max(1, Math.round(L / STRETCH)), glass = R[o + 6] > 0.5 ? 0.8 : 1;
@@ -49,10 +51,47 @@ export class Thrown {
   /** `now`: all at once, for a picture; otherwise a few milliseconds of it a frame, begun again when the sun has moved. */
   update(now = false): void {
     const d = this.sky.sunDir.value, moved = Math.acos(Math.min(1, d.x * this.at[0] + d.y * this.at[1] + d.z * this.at[2]));
+    if (!this.work && !this.seen && this.walls.length) { this.seen = true; this.work = this.look(); }
     if (!this.work && moved > 0.025 && this.walls.length) { this.at[0] = d.x; this.at[1] = d.y; this.at[2] = d.z; this.work = this.cast(d.x, d.y, d.z); }
     const till = performance.now() + (now ? 1e9 : 2.5);
-    while (this.work && performance.now() < till) if (this.work.next().done) { this.work = null; this.laid = true; }
+    while (this.work && performance.now() < till) if (this.work.next().done) {
+      this.work = null;
+      if (this.at[0] || this.at[1] || this.at[2]) this.laid = true;
+      else if (now) return this.update(true);
+    }
     if (this.laid) thrownKey.value.copy(this.sky.key.value); // nothing is thrown before there is a plan of it
+  }
+
+  /** From every place in the streets, to the four quarters: what stands highest against the sky as seen from the pavement. */
+  private *look(): Generator<void> {
+    const { cell, tops, feet, ring } = this, H = new Float32Array(12), D = new Float32Array(12), high = new Uint8Array(PLAN * PLAN * 4), far = new Uint8Array(PLAN * PLAN * 4).fill(255), F = [], steps = Math.min(48, Math.ceil(DEEP / cell));
+    for (let c = 0; c < 4; c++) for (const off of [-0.5, 0, 0.5]) F.push(Math.cos(c * Math.PI / 2 + off), Math.sin(c * Math.PI / 2 + off));
+    for (let j = 0; j < PLAN; j++) {
+      if (j % 4 === 3) yield;
+      for (let i = 0; i < PLAN; i++) {
+        const o = j * PLAN + i;
+        let foot = 0, first = 1e9; // the ground here is that of the nearest house
+        for (let r = 0; r < 12; r++) {
+          const fx = F[r * 2], fz = F[r * 2 + 1];
+          let steep = -1e9, own = -1e9;
+          H[r] = -1e9; D[r] = DEEP;
+          for (let s = 1; s <= steps; s++) {
+            const x = Math.round(i + fx * s), z = Math.round(j + fz * s);
+            if (x < 0 || z < 0 || x >= PLAN || z >= PLAN) break;
+            const k = z * PLAN + x, t = tops[k];
+            if (t < -1e5) continue;
+            if (own < -1e8) { own = feet[k]; if (s < first) { first = s; foot = own; } }
+            if ((t - own) / s > steep) { steep = (t - own) / s; H[r] = t; D[r] = s * cell; }
+          }
+        }
+        for (let c = 0; c < 4; c++) {
+          let h = 0, d = 0;
+          for (let r = c * 3; r < c * 3 + 3; r++) { h += Math.max(0, H[r] - foot); d += D[r]; }
+          high[o * 4 + c] = Math.min(255, (h / 3 / HIGH) * 255); far[o * 4 + c] = Math.min(255, (d / 3 / DEEP) * 255);
+        }
+      }
+    }
+    openMap(high, far, ring);
   }
 
   private *cast(sx: number, sy: number, sz: number): Generator<void> {

@@ -61,6 +61,7 @@ def test_thin_ones_count_only_beside_a_post():
     post = dict(a=[3, 0, 0], b=[3, 2, 0], r=[.09, .08])
     stalks = [dict(a=[9 + k * .1, 0, 0], b=[9, 1, .3], r=[.02, .02]) for k in range(3)]
     assert sticks._built([rail, *stalks, post]) == [True, False, False, False, True]
+    assert sticks._built([rail, post | dict(stands=False)]) == [False, False]
 
 
 def test_a_post_behind_a_beam_is_one_post():
@@ -98,3 +99,38 @@ def test_a_rail_too_thin_to_have_a_distance_hangs_between_its_posts():
     assert len(got) == 3
     s, near = got[2]
     assert np.allclose(near, [.1, .08]) and np.allclose([s.a[0], s.b[0]], [200, 600])
+
+
+def test_of_two_that_cross_the_one_whose_edges_run_on_lies_in_front():
+    def picture(beam_first):
+        im = np.full((400, 600, 3), 200, np.uint8)
+        post, beam = (slice(50, 380), slice(280, 320)), (slice(150, 180), slice(100, 500))
+        for at, v in ((beam, 60), (post, 110)) if not beam_first else ((post, 110), (beam, 60)):
+            im[at] = v
+        return im
+    r = lambda v: np.full(8, float(v))
+    post, beam = sticks.Stick(np.array([300., 380.]), np.array([300., 50.]), r(20), (False, False), 1.0), sticks.Stick(np.array([100., 165.]), np.array([500., 165.]), r(15), (False, False), 1.0)
+    pairs = [(post, np.array([.1, .1])), (beam, np.array([.1, .1]))]
+    for first in (True, False):
+        near = sticks._crossed(pairs, picture(first), 800.)[1][1].mean()
+        assert (near > .101) == first and (near < .099) == (not first)
+
+
+def test_a_short_post_strapped_beside_a_tall_one_is_a_log_of_its_own():
+    rng = np.random.default_rng(3)
+
+    def scene(short):
+        im = np.full((600, 400, 3), (120, 150, 100), np.uint8)
+        im[60:520, 180:220] = (125, 82, 50)
+        if short:
+            im[330:520, 222:262] = (125, 82, 50)
+            im[330:520, 220:222] = (50, 32, 20)
+        return np.clip(im + rng.normal(0, 4, im.shape), 0, 255).astype(np.uint8)
+
+    tall = sticks.Stick(np.array([200., 60.]), np.array([200., 520.]), np.full(9, 20.), (False, False))
+    found = sticks._strapped([(tall, np.array([.1, .1]))], scene(True))
+    assert len(found) == 2 and found[0][0] is tall
+    a, b = sorted((found[1][0].a, found[1][0].b), key=lambda v: v[1])
+    assert abs(a[1] - 330) < 20 and abs(b[1] - 519) < 12 and abs(a[0] - 241) < 5
+    assert abs(found[1][0].r.mean() - 20) < 4 and np.allclose(found[1][1], .1)
+    assert len(sticks._strapped([(tall, np.array([.1, .1]))], scene(False))) == 1

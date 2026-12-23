@@ -3,10 +3,11 @@
 import * as THREE from 'three/webgpu';
 import { renderGroup, uniform } from './nodes';
 import { ARMS, BONES, FRAMES, IDLES, IDLE_FRAMES, IDLE_SECONDS, TALL, cycleOf, layPoses, type ArmStyle, type Doable, type IdleStyle } from './person-gait';
-import { HANDS, NAMES, Set as Kind, Shapes } from './person-body';
+import { PEOPLE_FULL, HANDS, NAMES, Set as Kind, Shapes } from './person-body';
 import type { Kit } from './person-kit';
 import { LOOK_TEXELS, anyplace, person, type Person, type Place, type Wish } from './person-dress';
 import { contactMaterial, personMaterial } from './person-look';
+import { BOTTOMS, TOPS } from './person-cloth';
 import type { Cover, SpotDoc, Style } from './folk';
 import { aside, later } from './aside';
 import { PHONES } from './person-past';
@@ -51,7 +52,9 @@ export interface PersonAt {
 }
 
 /** Levels: how far each reaches (m, at a 50 degree view) and how many of it are drawn at most. */
-const REACH = [18, 70, 250], CAP = [36, 640, 900], SECOND = 84, SHADOW = 45, MOST = 2048;
+const REACH = [PEOPLE_FULL ? 18 : 22, 70, 250], CAP = [36, 640, 900], SHADOW = 45, MOST = 2048;
+/** Of the first, those beyond so many metres are drawn in the light shape, and so many at most. */
+const LIGHT = PEOPLE_FULL ? Infinity : 6, SECOND = PEOPLE_FULL ? 84 : 110;
 
 interface Level { mesh: THREE.Mesh; geo: THREE.InstancedBufferGeometry; a: Float32Array; b: Float32Array; c: Float32Array; t: Float32Array; at: THREE.InstancedBufferAttribute[]; n: number; cast: number }
 interface Known { who: Person; row: number; arm: ArmStyle; idle: IdleStyle; walk: number; key: string; stays?: boolean }
@@ -93,13 +96,13 @@ export class People {
   private readonly rows: (Known | undefined)[] = [];
   private last = 0;
   private readonly levels: Level[];
-  /** where more stand close by than can all be drawn at their best: the next ones */
+  /** whoever is close by, but not within arm's reach or not among the first: a lighter shape */
   private readonly second: Level;
   private readonly shades: Level[];
   private readonly maps: SunMaps | null;
   private readonly contact: THREE.InstancedBufferGeometry;
   /** the bodies alone, without the dark under their shoes */
-  get bodies(): THREE.Object3D[] { return this.levels.map((l) => l.mesh); }
+  get bodies(): THREE.Object3D[] { return [...this.levels, this.second].map((l) => l.mesh); }
   /** how the ground rises to the east and to the south under each of them, which the dark under the shoes lies on */
   private readonly lean: THREE.InstancedBufferAttribute;
   /** how high the ground is, for those who come with one */
@@ -218,9 +221,9 @@ export class People {
     this.looksTex.needsUpdate = true;
     const carries = who.prop === 'handbag' || who.prop === 'shopping', strap = /pack|tote/.test(who.prop);
     // hands go behind the back or into pockets only where a garment lets them
-    const caped = /blanket|poncho|agbada|shawl/.test(who.wears.drape), pockets = !caped && !/Legs|Sari|Sarong|Wrap|Lungi|Chima|Skirt|Corte|Kit|Brief|Trunks/.test(who.wears.bottom);
+    const caped = /blanket|poncho|agbada|chasuble|shawl/.test(who.wears.drape), pockets = !caped && !/Legs|Sari|Sarong|Wrap|Lungi|Chima|Skirt|Corte|Kit|Brief|Trunks/.test(who.wears.bottom);
     const arm: ArmStyle = umbrella ? 'strap' : p.free ? 'swing' : carries ? 'bag' : who.prop === 'tote' ? 'strap' : strap && r < 0.35 ? 'strap' : who.child || caped ? 'swing' : pockets && r < (cold ? 0.34 : 0.10) ? 'pockets' : pockets && r < (cold ? 0.44 : 0.20) ? 'pocket' : r > 0.86 && !p.nth ? 'phone' : 'swing'; // of those out together, only the first looks at a phone
-    const ways: IdleStyle[] = umbrella ? ['strap'] : p.free ? ['left', 'right', 'hip', 'behind'] : carries ? ['bag'] : strap && r < 0.6 ? ['strap', 'phone'] : who.child ? ['left', 'right', 'left', 'right', 'behind', 'talk'] : ['left', 'right', 'pockets', 'phone', 'phone', 'crossed', 'clasped', 'talk', 'hip', 'behind', 'pockets'].filter((w) => (pockets || w !== 'pockets') && (!caped || !/hip|behind|crossed/.test(w)) && (who.wears.drape !== 'agbada' || /left|right/.test(w))) as IdleStyle[];
+    const ways: IdleStyle[] = umbrella ? ['strap'] : p.free ? ['left', 'right', 'hip', 'behind'] : carries ? ['bag'] : strap && r < 0.6 ? ['strap', 'phone'] : who.child ? ['left', 'right', 'left', 'right', 'behind', 'talk'] : ['left', 'right', 'pockets', 'phone', 'phone', 'crossed', 'clasped', 'talk', 'hip', 'behind', 'pockets'].filter((w) => (pockets || w !== 'pockets') && (!caped || !/hip|behind|crossed/.test(w)) && (!/agbada|chasuble/.test(who.wears.drape) || /left|right/.test(w))) as IdleStyle[];
     const wish = p.look as IdleStyle, idle = this.then(IDLES.includes(wish) ? wish : ways[Math.floor(r2 * ways.length)]) as IdleStyle;
     this.known.set(key, (k = { who, row, arm: this.then(ARMS.includes(wish as ArmStyle) ? (wish as ArmStyle) : arm) as ArmStyle, idle, walk: who.old ? 0 : -1, key }));
     this.rows[row] = k;
@@ -236,6 +239,8 @@ export class People {
   /** Nobody in a skirt to the knee sits on the ground with knees up or apart: they kneel. */
   private acts(a: Doable, k: Known): Doable {
     a = this.then(a) as Doable;
+    // nor does anybody in a robe or a skirt to the shoes cross their legs: it would part
+    if (a === 'sitCross' && ((TOPS[k.who.wears.top]?.hem ?? 1) < 0.3 || (BOTTOMS[k.who.wears.bottom]?.skirt?.hem ?? 1) < 0.3)) return 'sit';
     return (a === 'kneesUp' || a.startsWith('tailor')) && (/Pollera|Knee|Pencil|Pleated/.test(k.who.wears.bottom) || /fDress|fShift|cDress/.test(k.who.wears.top)) ? 'kneel' : a;
   }
 
@@ -354,12 +359,12 @@ export class People {
     close.length = 0;
     for (const p of this.list) { const d = Math.hypot(p.x - e.x, p.y + 0.9 - e.y, p.z - e.z); this.ball.center.set(p.x, p.y + 0.9, p.z); if (d < REACH[0] * zoom && this.frustum.intersectsSphere(this.ball)) close.push(d); }
     close.sort((a, b) => a - b);
-    const best = close[CAP[0]] ?? Infinity, land = Horizon.now;
+    const whole = Math.min(CAP[0], close.findIndex((d) => d > LIGHT * zoom) >>> 0), best = Math.min(close[CAP[0]] ?? Infinity, LIGHT * zoom), last = close[whole + SECOND] ?? Infinity, land = Horizon.now;
     for (const p of this.list) {
       const d = Math.hypot(p.x - e.x, p.y + 0.9 - e.y, p.z - e.z);
       if (d > REACH[2] * zoom || (d > 45 && land?.lost(p.x, p.z, p.y + 2.2, 2.5))) continue;
       this.ball.center.set(p.x, p.y + 0.9, p.z);
-      const seen = this.frustum.intersectsSphere(this.ball), by = d < REACH[0] * zoom, level = !seen ? -1 : by && d < best && near.n < CAP[0] ? 0 : by && d < (close[CAP[0] + SECOND] ?? Infinity) && next.n < SECOND ? 0.5 : d < REACH[1] * zoom && mid.n < CAP[1] ? 1 : 2;
+      const seen = this.frustum.intersectsSphere(this.ball), by = d < REACH[0] * zoom, level = !seen ? -1 : by && d < best && near.n < CAP[0] ? 0 : by && d < last && next.n < SECOND ? 0.5 : d < REACH[1] * zoom && mid.n < CAP[1] ? 1 : 2;
       if (level === 2) { if (far.n < CAP[2]) { this.put(far, far.n++, p, time); if (!CROWD_WHOLE) shade(p, false); } }
       else if (level === 1) { this.put(mid, mid.n++, p, time); shade(p, false); }
       else {

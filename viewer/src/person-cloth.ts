@@ -95,7 +95,7 @@ export const TOPS: Record<string, Top> = {
   fAodai: t('f', 0.004, 0.16, 0.230, L, [0.004, 0.006], 'band', 'shut', 0.4, 0.5, { flare: 0.020 }),
   mYukata: t('m', 0.022, 0.62, 0.110, L - 0.05, [0.034, 0.050, 0.150], 'wrap', 'vee', 0.5, 0.35, { tie: 1.010 }), fYukata: t('f', 0.020, 0.60, 0.090, L - 0.06, [0.034, 0.045, 0.190], 'wrap', 'vee', 0.4, 0.3, { tie: 1.150 }),
   fJeogori: t('f', 0.018, 0.75, 1.270, L, [0.030, 0.020, 0.070], 'wrap', 'vee', 0.5, 0.3), mJeogori: t('m', 0.032, 0.9, 0.930, L, [0.034, 0.030, 0.060], 'wrap', 'vee', 0.7, 0.6),
-  mMonk: t('m', 0.026, 0.86, 0.200, 0, [0, 0], 'none', 'shut', 0.9, 1.8, { flare: 0.020 }), mCassock: t('m', 0.018, 0.52, 0.070, L, [0.014, 0.014], 'band', 'shut', 0.5, 0.8, { flare: 0.060, tie: 1.110 }), fHabit: t('f', 0.028, 0.86, 0.110, L, [0.028, 0.040, 0.050], 'none', 'shut', 0.5, 1.2, { flare: 0.050 }),
+  mMonk: t('m', 0.026, 0.86, 0.200, 0, [0, 0], 'none', 'shut', 0.9, 1.8, { flare: 0.020 }), mAlb: t('m', 0.014, 0.80, 0.055, L + 0.004, [0.007, 0.030], 'none', 'crew', 0.6, 1.5, { flare: 0.062 }), mCassock: t('m', 0.018, 0.52, 0.070, L, [0.014, 0.014], 'band', 'shut', 0.5, 0.8, { flare: 0.060, tie: 1.110 }), fHabit: t('f', 0.028, 0.86, 0.110, L, [0.028, 0.040, 0.050], 'none', 'shut', 0.5, 1.2, { flare: 0.050 }),
 };
 export const TOP_NAMES = Object.keys(TOPS);
 
@@ -493,6 +493,8 @@ function pant(m: number, heavy: number, phi: number, r: number, side: number, o:
   if (y > 0.66) { const H = hipSkin(o.p.x, y, 0.035, 1); o.s = side > 0 ? H : { ...H, b: BONE.THIGH_R, c: BONE.THIGH_L }; } else o.s = legSkin(y, side);
   return true;
 }
+/** rows of the outer side of a leg */
+export const LEG_ROWS = PR;
 grid(Part.PANTS, Set.BOTTOM, OUT, PR, (m, h, c, r, sd, o) => pant(m, h, (c / OUT) * PI, r, sd, o, false), { cols: [0, 3, 5, 7, 9, 11, 14], rows: [2, 5, 7, 9, 13, 16, 20, 26] }, { cols: [0, 7, 14], rows: [2, 6, 13, 26] }, { mirror: true });
 grid(Part.PANTS, Set.BOTTOM, IN, PR - 5, (m, h, c, r, sd, o) => pant(m, h, PI + (c / IN) * PI, r + 5, sd, o, true), { cols: [0, 3, 6], rows: [0, 2, 4, 8, 11, 15, 21] }, { cols: [0, 6], rows: [1, 8, 21] }, { mirror: true });
 
@@ -581,6 +583,8 @@ export const DRAPES: Record<string, Drape> = {
   poncho: { frame: 'm', fold: 0.8, round: { wide: CAPE, off: 0.026, hem: (a) => 0.80 + 0.17 * abs(sin(a)) ** 1.5, arm: 0.8 } },
   // as wide as both arms, its sides open below the hands, the width lying in deep folds
   agbada: { frame: 'm', fold: 2.4, many: 14, round: { wide: [[1.52, 0.072], [1.495, 0.118], [1.475, 0.170], [1.45, 0.218], [1.40, 0.250], [1.30, 0.274], [1.15, 0.306], [1.0, 0.336], [0.85, 0.356], [0.6, 0.345], [0.3, 0.325]], off: 0.044, hem: (a) => lerp(0.34, 0.83, smooth(0.70, 0.99, abs(sin(a)))), arm: 0.62 } },
+  // what a priest wears over his alb at Mass: a wide oval with a hole for the head, to the wrists at the sides and below the knees before and behind
+  chasuble: { frame: 'm', fold: 1.5, many: 9, round: { wide: [[1.52, 0.070], [1.495, 0.114], [1.475, 0.166], [1.45, 0.212], [1.40, 0.244], [1.30, 0.264], [1.15, 0.284], [1.0, 0.300], [0.85, 0.312], [0.6, 0.310], [0.3, 0.300]], off: 0.038, hem: (a) => lerp(0.40, 0.80, smooth(0.45, 1, abs(sin(a)))), arm: 0.70 } },
   waistcoat: { frame: 'm', fold: 0.2, over: t('m', 0.026, 0.66, 0.905, 0, [0, 0], 'none', 'vee', 0, 0.2, { open: [[1.50, 0.060], [1.42, 0.058], [1.30, 0.030], [1.22, 0.006], [1.0, 0.006], [0.9, 0.030]] }) }, vest: { frame: 'm', fold: 0.3, over: t('m', 0.034, 0.88, 0.850, 0, [0, 0], 'none', 'vee', 0, 0.3, { open: [[1.50, 0.060], [1.30, 0.012], [0.85, 0.014]] }) }, vestF: { frame: 'f', fold: 0.3, over: t('f', 0.032, 0.84, 0.850, 0, [0, 0], 'none', 'vee', 0, 0.3, { open: [[1.50, 0.060], [1.30, 0.012], [0.85, 0.014]] }) },
   gilet: { frame: 'm', fold: 0, over: t('m', 0.044, 0.84, 0.885, 0, [0, 0], 'none', 'band', 0, 0, { quilt: 0.012, open: gap(0.045, 0.05, 0.07, 0.88) }) },
   apron: { frame: 'f', fold: 0.5, many: 5, strip: [[[-1.05, 1.06, 0.010], [-1.0, 0.98, 0.014], [-0.98, 0.9, 0.022], [-0.95, 0.8, 0.030], [-0.93, 0.7, 0.036], [-0.92, 0.6, 0.042], [-0.9, 0.52, 0.046]], [[1.05, 1.06, 0.010], [1.0, 0.98, 0.014], [0.98, 0.9, 0.022], [0.95, 0.8, 0.030], [0.93, 0.7, 0.036], [0.92, 0.6, 0.042], [0.9, 0.52, 0.046]]] },
@@ -661,6 +665,10 @@ grid(Part.DRAPE, Set.DRAPE, DC, DR, (m, heavy, c, r, _s, o) => {
     if (O.open && i < 1) { o.p.z -= 0.07; }
     o.u = sd * a * 0.22 + (O.open && i < 1 ? 999 : 0); o.v = y; o.ao = (under || (O.open && i < 1) ? 0.4 : 1) * (0.86 + 0.14 * clamp(0.5 + d * 40));
     const arm = O.arm * smooth(0.13, 0.25, abs(o.p.x)) * smooth(1.47, 1.36, y), T = trunkSkin(o.p.x, y, 0.5);
+    // what is out beside the legs stays by the hips when they go forward
+    if (y <= 0.985) { const by = 1 - 0.92 * smooth(0.19, 0.28, abs(o.p.x)); T.wb *= by; T.wc *= by; }
+    // over the lap of who sits it comes to rest, and hangs down from the knees
+    o.loose = min(off(NOMINAL[D.frame], heavy, o.p), 0.16);
     o.s = arm > 0.02 && y > 0.985 ? { a: y > 1.1 ? BONE.CHEST : BONE.PELVIS, b: o.p.x > 0 ? BONE.UPPER_L : BONE.UPPER_R, c: BONE.CHEST, wb: arm, wc: y > 1.1 ? 0 : (1 - arm) * 0.5 } : T;
     return true;
   }
