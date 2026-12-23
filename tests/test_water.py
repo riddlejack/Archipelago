@@ -189,3 +189,16 @@ def test_two_rings_of_a_river_meet_edge_to_edge(world, bundle):
     out = (np.maximum(abs(T[:, :, 0] - r["cx"]), abs(T[:, :, 1] - r["cz"])) > r["half"] + .05).any(1)  # what belongs to the outer rings
     inside = np.maximum(abs(T[out][:, :, 0] - r["cx"]), abs(T[out][:, :, 1] - r["cz"])).min(1)
     assert out.any() and not (inside < r["half"] - .05).any()
+
+
+def test_a_river_between_quays_lies_level_whatever_boats_the_survey_met_and_a_brook_still_falls():
+    rng = np.random.default_rng(2)
+    wet = np.zeros((300, 60), bool)
+    wet[:, 20:45] = True
+    along = np.arange(300)[:, None] * np.ones(60)
+    town = np.where(wet, -1.0 + .25 * np.repeat(rng.standard_normal(30), 10)[:, None], 3.0)
+    town[80:110, 20:45] += 2.5  # a barge from bank to bank, or a deck
+    lev, fx, fz = water._run(wet, town, 2.0)
+    assert np.ptp(lev[wet]) < .01 and -1.4 < lev[wet].mean() < -.7
+    lev, _, fz = water._run(wet, np.where(wet, .004 * 2 * along, 5.0) + .05 * rng.standard_normal(wet.shape), 2.0)
+    assert 1.8 < lev[290, 30] - lev[10, 30] < 2.8 and np.median(fz[wet]) < 0
