@@ -527,6 +527,8 @@ def stand(j: Job, M: Mesh, blocks: list[Block], rng):
         if j.plan and j.plan["top"] == "corner":
             victorian.turret(j, M, foot, j.ground + j.height)
         _above(j, M, blocks, main, rng)
+    elif not j.tags.get("deck"):
+        rooftops.afar(j, M, main)
 
 
 def faces(dx: float, dz: float) -> str:

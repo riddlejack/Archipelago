@@ -787,10 +787,10 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         const lichen = smoothstep(0.58, 0.78, spot.mul(0.55).add(blot.mul(0.45))).mul(h1(seed.add(73))).mul(clay).mul(0.55);
         col.assign(mix(col, vec3(0.20, 0.19, 0.13), lichen));
       });
-      // a flat roof: rolls of felt, silver paint, gravel, white sheet, tiles, bare screed, paint or limewash, by kind
+      // a flat roof: rolls of felt, silver paint, gravel, white sheet, tiles, bare screed, paint, limewash or stonecrop, by kind
       const cover0 = rec(12).z.toVar(), rx = wallA.x.toVar(), ry = wallA.y.toVar(), wet = float(0).toVar(), rolled = vec3(0, 1, 0).toVar(), shine = float(0.9).toVar();
       If(flat.greaterThan(0.5).and(cover0.greaterThan(0.5)), () => {
-        const is = (k: number): N => step(abs(cover0.sub(k)), 0.5), wx = fwidth(rx).max(1e-3).toVar(), wy = fwidth(ry).max(1e-3).toVar(), felt = is(1), silver = is(2), gravel = is(3), sheet = is(4), tiles = is(5), screed = is(6), paint = is(7), lime = is(8);
+        const is = (k: number): N => step(abs(cover0.sub(k)), 0.5), wx = fwidth(rx).max(1e-3).toVar(), wy = fwidth(ry).max(1e-3).toVar(), felt = is(1), silver = is(2), gravel = is(3), sheet = is(4), tiles = is(5), screed = is(6), paint = is(7), lime = is(8), sedum = is(9);
         const big = texture(noiseTexture(), p.xz.div(23).add(seed.mul(3))).rg, mid3 = texture(noiseTexture(), p.xz.div(6.3).add(seed)).rg, fine = texture(noiseTexture(), p.xz.div(1.7)).rgb;
         const tint = vec3(1).toVar(), joints = (x: N, each: number, h: number, w: N): N => line(abs(fract(x.div(each)).sub(0.5)).sub(0.5).mul(each), h, w);
         // rolls a metre wide, lapped, each its own age; ends staggered
@@ -811,10 +811,13 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         tint.mulAssign(oneMinus(max(bays2, crack.mul(0.8)).mul(max(screed, lime.mul(0.4))).mul(0.5)));
         const stones2 = sampleLayer(L, p.xz.div(0.33), int(7));
         tint.mulAssign(mix(vec3(1), mix(vec3(1), stones2.tint, smoothstep(34, 6, dist).mul(laid.oneMinus())).mul(big.x.mul(0.5).add(mid3.y.mul(0.3)).add(0.6)), gravel));
+        // stonecrop in low cushions: green, gone yellow in flower, red where it is dry, thin over its gravel here and there
+        const cushion = fine.y.mul(0.5).add(mid3.x.mul(0.5)).toVar(), crop = mix(mix(vec3(0.085, 0.115, 0.032), vec3(0.20, 0.18, 0.055), smoothstep(0.42, 0.66, mid3.y)), vec3(0.17, 0.075, 0.045), smoothstep(0.52, 0.74, big.x)).mul(cushion.mul(0.9).add(0.55));
+        tint.assign(mix(tint, mix(crop, vec3(0.19, 0.17, 0.145), smoothstep(0.60, 0.72, fine.r.mul(0.6).add(big.y.mul(0.4)))).div(max(roof, vec3(0.02))), sedum));
         // rain stands in the hollows, dries, and leaves rings of dirt
         const pond = big.x.mul(0.72).add(mid3.x.mul(0.28)), stain1 = smoothstep(0.60, 0.68, pond).toVar(), ring1 = smoothstep(0.03, 0.0, abs(pond.sub(0.605))).toVar();
         tint.mulAssign(oneMinus(stain1.mul(mix(float(0.20), float(0.09), gravel)))).mulAssign(oneMinus(ring1.mul(0.22).mul(oneMinus(gravel)))).mulAssign(mid3.y.mul(0.22).add(0.88));
-        wet.assign(smoothstep(0.76, 0.80, pond).mul(oneMinus(gravel)).mul(0.8));
+        wet.assign(smoothstep(0.76, 0.80, pond).mul(oneMinus(max(gravel, sedum))).mul(0.8));
         tint.mulAssign(oneMinus(wet.mul(0.45)));
         col.assign(roof.mul(tint).mul(mix(vec3(1), s.tint, amt.mul(0.6))));
         shine.assign(mix(mix(float(0.92), float(0.6), max(silver, sheet.mul(0.7)).add(paint.mul(0.5))), float(0.12), wet));
