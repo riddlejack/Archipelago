@@ -1,0 +1,154 @@
+"""Where a river ran on the day of an old photo. Rivers move: the bank that stands in today's survey may have been open water then, or a
+wood. The photo shows the water's edge to a pixel, and the river of today, laid into the photo, says where to look for it."""
+
+from __future__ import annotations
+
+import numpy as np
+
+WIDE = 1280  # pixels across, the picture it is looked for in
+MOVED = 60.0  # metres a bank may have moved
+FARTHEST = 1500.0  # metres from the lens
+LOW = 5.0  # metres over the water: what stands higher was no river bed
+
+
+MOST, LEAST = 1.35, 150.0  # nothing may stand this much nearer than the ground; and the fewest square metres that are news
+
+
+def _laid(c, P: np.ndarray, cell: float, land: np.ndarray, slack: float) -> np.ndarray:
+    """The pixels that squares of level ground at `P`, `cell` metres across, cover where no hill hides them."""
+    import cv2
+    h, w = land.shape
+    out = np.zeros((h, w), np.uint8)
+    px, d = c.project(P)
+    on = (d > 1) & (d < FARTHEST) & (px[:, 0] >= 0) & (px[:, 0] < w) & (px[:, 1] >= 0) & (px[:, 1] < h)
+    px, d = px[on].astype(int), d[on]
+    on = np.abs(land[px[:, 1], px[:, 0]] * d - 1) < slack
+    for (x, y), r in zip(px[on], c.f * cell / d[on]):
+        cv2.ellipse(out, (int(x), int(y)), (int(np.ceil(r * .75)), max(1, int(r * .3))), 0, 0, 360, 1, -1)
+    return out > 0
+
+
+def _cells(w, r: int):
+    """Of the ring `r`: today's water, the low ground beside it, and every cell's place at the height of that water."""
+    from scipy import ndimage
+    wet, level = w.data["water_wet"][r], w.data["water_level"][r]
+    if wet is None or not np.any(wet):
+        return None
+    g, wet = w.grids[r], np.asarray(wet) > 0
+    away, at = ndimage.distance_transform_edt(~wet, return_indices=True)
+    high = np.nan_to_num(np.asarray(level, np.float32))[tuple(at)]
+    x, z = np.broadcast_arrays(*g.centres())
+    beside = ~wet & (away * g.cell < MOVED) & (w.ground[r] - high < LOW)
+    return wet, beside, np.dstack([x, high, z])
+
+
+def water(w, u: dict, image: np.ndarray) -> np.ndarray | None:
+    """Which pixels of the photo (`WIDE` across) show the river, or None if it shows none worth asking."""
+    import cv2
+    if not w.data.get("water_wet"):
+        return None
+    h, S = round(WIDE * image.shape[0] / image.shape[1]), WIDE
+    c = u["camera"].scaled(S)
+    land = cv2.resize(u["land"].astype(np.float32), (S, h))
+    now, may = np.zeros((h, S), bool), np.zeros((h, S), bool)
+    for r in (0, 1):
+        if (q := _cells(w, r)) is None:
+            continue
+        wet, beside, P = q
+        if r:  # what the finer ring has is told by it
+            inner = w.grids[0].contains(P[..., 0], P[..., 2])
+            wet, beside = wet & ~inner, beside & ~inner
+        now |= _laid(c, P[wet], w.grids[r].cell, land, .12)
+        may |= _laid(c, P[beside], w.grids[r].cell, land, .12)
+    if now.sum() < 2000:
+        return None
+    v = cv2.resize(image, (S, h), interpolation=cv2.INTER_AREA).astype(np.float32)
+    v = np.log((v if v.ndim == 2 else v.mean(-1)) + 4)
+    # water beside trees that stand before it: of the two tones in the river's place, the smoother
+    n, edge = np.histogram(v[now], 64)
+    mid = (edge[1:] + edge[:-1]) / 2
+    a, s = np.cumsum(n) / n.sum(), np.cumsum(n * mid) / n.sum()
+    apart = (s[-1] * a - s) ** 2 / np.maximum(a * (1 - a), 1e-6)
+    cut = edge[int(np.argmax(apart[:-1])) + 1]
+    fine = v - cv2.GaussianBlur(v, (0, 0), 4)
+    rough = cv2.GaussianBlur(fine * fine, (0, 0), 3)
+    sides = [now & (v > cut), now & (v <= cut)]
+    light = v[now].mean() > 0
+    if min(q.sum() for q in sides) > .04 * now.sum() and abs(v[sides[0]].mean() - v[sides[1]].mean()) > .5:
+        score = [q.sum() / (np.median(rough[q]) + 1e-3) ** .5 for q in sides]
+        light = score[0] >= score[1]
+        other = (v <= cut) if light else (v > cut)
+        other = cv2.morphologyEx(other.astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8)) > 0
+    else:
+        other = np.zeros_like(now)
+    disc = lambda n: cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * n + 1, 2 * n + 1))
+    shrink = lambda m, n: cv2.erode(m.astype(np.uint8), disc(n)) > 0
+    sure = shrink(now & ~other, 2) & ~shrink(~(now | may), 0)
+    mark = np.zeros((h, S), np.int32)
+    mark[~cv2.dilate((now | may).astype(np.uint8), disc(3)).astype(bool)] = 1  # never a river
+    mark[shrink(other, 1)] = 1
+    core = cv2.distanceTransform((now & ~other).astype(np.uint8), cv2.DIST_L2, 3)
+    mark[sure & (core > np.minimum(12, .5 * cv2.dilate(core, disc(20))))] = 2
+    other = cv2.morphologyEx((other | (may & (v <= cut if light else v > cut))).astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8)) > 0
+    mark[other & (mark == 0) & ~now] = 1  # a bush on the bank
+    place = now | may
+
+    def even(a):
+        lo, hi = np.percentile(a[place], (1, 99))
+        return np.clip((a - lo) / max(hi - lo, .1) * 255, 0, 255).astype(np.uint8)
+    # its tone, that of the ground about it (gravel is as pale as water, but bushes stand on it), and how broken it is
+    cv2.watershed(np.dstack([even(cv2.bilateralFilter(v, 7, .35, 3)), even(cv2.GaussianBlur(v, (0, 0), 4)), even(np.log(rough + 1e-3))]), mark)
+    return mark == 2
+
+
+def read(w, u: dict, image: np.ndarray) -> dict | None:
+    """What a photo shows of the river: its pixels (`seen`), and the cells of the near ring that were water then and are land today
+    (`wet`), or the other way round (`dry`). None if there is no river in it."""
+    import cv2
+    from scipy import ndimage
+    seen = water(w, u, image)
+    if seen is None:
+        return None
+    g, (now, beside, P) = w.grids[0], _cells(w, 0) or (None, None, None)
+    wet, dry = np.zeros((g.n, g.n), bool), np.zeros((g.n, g.n), bool)
+    if now is None:
+        return dict(seen=seen, grid=g, wet=wet, dry=dry, much=0.0)
+    h, S = seen.shape
+    c, near = u["camera"].scaled(S), cv2.resize(u["free"].astype(np.float32), (S, h))
+    i, j = np.nonzero(now | beside)
+    px, d = c.project(P[i, j])
+    on = (d > 1) & (d < FARTHEST) & (px[:, 0] >= 0) & (px[:, 0] < S) & (px[:, 1] >= 0) & (px[:, 1] < h)
+    i, j, px, d = i[on], j[on], px[on].astype(int), d[on]
+    shows, open_ = seen[px[:, 1], px[:, 0]], near[px[:, 1], px[:, 0]] * d < MOST
+    wet[i, j] = shows & beside[i, j]
+    dry[i, j] = ~shows & open_ & now[i, j]
+    for m, of in ((wet, now), (dry, beside)):  # only what joins on to the bank of today, and is more than an edge drawn a little out
+        m &= ndimage.binary_opening(m, iterations=2)
+        lab, n = ndimage.label(ndimage.binary_closing(m, iterations=2))
+        if n:
+            size, joins = np.bincount(lab.ravel()) * g.cell**2, np.zeros(n + 1, bool)
+            joins[np.unique(lab[ndimage.binary_dilation(of, iterations=4)])] = True
+            m[:] = ((size > LEAST) & joins & (np.arange(n + 1) > 0))[lab]
+    return dict(seen=seen, grid=g, wet=wet, dry=dry, much=float((wet | dry).sum() * g.cell**2))
+
+
+def then(w, g, wet: np.ndarray, level: np.ndarray, ground: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray] | None:
+    """The river of one ring as the photo has it: what is wet, the cells that have become so, and the ground, with a flat of stones where the
+    water has gone."""
+    from scipy import ndimage
+    q = w.data.get("channel")
+    if not q or not wet.any():
+        return None
+    x, z = (np.asarray(v, float) for v in np.broadcast_arrays(*g.centres()))
+    in_ = q["grid"].contains(x, z)
+    on = lambda m: in_ & (q["grid"].sample(m.astype(np.float32), x, z) > .5)
+    more, less = on(q["wet"]) & ~wet, on(q["dry"]) & wet
+    if not (more | less).any():
+        return None
+    new = (wet | more) & ~less
+    off, at = ndimage.distance_transform_edt(~new, return_indices=True)
+    off = off * g.cell
+    high = np.where(wet, level, 0)[tuple(ndimage.distance_transform_edt(~wet, return_distances=False, return_indices=True))]
+    flat = high + .05 + .035 * np.minimum(off, 25)
+    ground = np.where(less, np.maximum(ground, flat), np.where(more, np.minimum(ground, high - .05), ground))
+    return new, more, ground.astype(np.float32)

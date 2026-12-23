@@ -528,6 +528,8 @@ _states("US", "CA AZ NV CO MA IL MO IA DC KY VA CT", signals=dict(housing="black
 _states("US", "TX NM NE", signals=dict(mount="horizontal", housing="yellow", backplate=(True, "none")))
 _states("US", "CA", crossing=("lines", .3, 2.4, 3), signs=dict(post="wood", post_colour="wood"), posts=[_post("flat", 1.2, .10, "white", [], [("white", "near", "bar")], 60, .2)], words=["STOP", "AHEAD", "SLOW", "SCHOOL", "XING", "KEEP CLEAR", "BUS ONLY"], clues=["words painted on the road", "wooden sign posts", "black lights with broad black boards", "raised dots instead of paint between lanes on old freeways"], lane=(3.65, 10.95, .10))
 _states("US", "NY PA IL WA OR DC MA GA CO", crossing=("zebra", .6, .6, 3))
+_states("US", "CA", kerb_paint=[("red", "no stopping: hydrants, corners, stops", .16), ("yellow", "loading", .03), ("white", "picking up", .02), ("blue", "disabled bay", .01), ("green", "short stay", .015)])
+_states("US", "NY NJ CT MA RI NH VT ME DC", kerb_paint=[("yellow", "no parking, fire hydrant", .015)])
 _states("US", "WA OR ID MT", signs=dict(post="wood", post_colour="wood"))
 _states("US", "WA", posts=[_post("flat", 1.2, .10, "white", [], [("white", "near", "bar"), ("silver", "far", "dot"), ("silver", "far", "dot")], 60, .3)])
 _states("US", "OR", posts=[_post("flat", 1.2, .10, "white", [], [("white", "near", "bar")], 60, .25)])
@@ -707,6 +709,8 @@ PLATES_BEFORE = {"US-NY": (2010, _WHITE), "US-NJ": (1993, dict(front=("blue", "y
 BLUE_BAND = 1999  # the year most of Europe's plates had got their blue end
 STUDS = {"JP": 1970, "GB": 1992, "AU": 1996}  # when studs for the blind came to crossings, where that is known
 STUDS_ELSEWHERE = 2002
+# studs of glass and iron, or of plastic, along the middle of the open road, one in every second gap: by country, or part of one where snow ploughs don't tear them out
+CATS_EYES = {**dict.fromkeys("GB IE HK CY MT".split(), "iron"), **dict.fromkeys("US-CA US-TX US-FL US-GA US-LA US-MS US-AL US-AZ US-SC".split(), "plastic")}
 
 
 def dated(at: Look, year: int, cc: str | None = None, rc: str | None = None) -> Look:

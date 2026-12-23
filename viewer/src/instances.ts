@@ -2,10 +2,11 @@
 // Beside them: the glow round every lamp, the wires, and what lies flat in the road.
 import * as THREE from 'three/webgpu';
 import {
-  Fn, abs, atan, attribute, cameraPosition, cameraWorldMatrix, clamp, cos, cross, dot, exp2, float, floor, fract, int, ivec2, length, max, min, mix, mod, normalize, oneMinus, positionGeometry, renderGroup, select, sin,
+  Fn, abs, atan, attribute, cameraPosition, cameraWorldMatrix, clamp, cos, cross, dot, exp2, float, floor, fract, int, ivec2, length, max, min, mix, mod, normalize, oneMinus, positionGeometry, positionWorld, renderGroup, select, sin,
   smoothstep, sqrt, step, texture, textureLoad, transformNormalToView, uniform, varying, vec2, vec3, vec4,
 } from './nodes';
 import { adds, solid } from './casters';
+import { lampShape, thrownLight } from './lamplight';
 import { noiseTexture } from './noise';
 import { GLOW, type Prop } from './props';
 import type { Sky } from './sky';
@@ -55,16 +56,19 @@ export function propMaterial(g: Glow, glass = false): THREE.MeshStandardNodeMate
     if (g.america) { const c = attribute('stuff', 'vec3').z as N; p.z.subAssign(step(GLOW.wait - 0.5, c).mul(step(0.5, abs(c.sub(GLOW.tint)))).mul(oneMinus(clamp(g.lit(c, more.x), 0, 1))).mul(0.02)); }
     return turn(p).add(at.xyz);
   })();
-  m.normalNode = transformNormalToView(normalize(varying(turn(attribute('normal', 'vec3')))));
+  const nW = normalize(varying(turn(attribute('normal', 'vec3')))) as N;
+  m.normalNode = transformNormalToView(nW);
   const tint = varying(unpack(more.z)) as N, glow = stuff.z;
-  m.colorNode = vec4(mix(paint, tint.mul(tint), step(abs(glow.sub(GLOW.tint)), 0.5)), glass ? 0.22 : 1);
+  const own = mix(paint, tint.mul(tint), step(abs(glow.sub(GLOW.tint)), 0.5));
+  m.colorNode = vec4(own, glass ? 0.22 : 1);
   if (!glass) solid(m);
   m.roughnessNode = stuff.x;
   m.metalnessNode = stuff.y;
   if (glass) return m;
   const code = attribute('stuff', 'vec3').z as N, lamp = step(abs(code.sub(GLOW.lamp)), 0.5), lens = step(1.5, code).mul(oneMinus(step(abs(code.sub(GLOW.tint)), 0.5)));
-  const lampLight = unpack(more.z).mul(more.w).mul(g.sky.darkness).mul(5);
-  m.emissiveNode = varying(lampLight.mul(lamp).add(g.hue(code).mul(g.lit(code, more.x)).mul(lens).mul(0.45))).mul(g.screen);
+  const high = positionWorld.y.sub(varying(at.y)), lampLight = unpack(more.z).mul(more.w).mul(g.sky.darkness).mul(5);
+  m.emissiveNode = varying(lampLight.mul(lamp).add(g.hue(code).mul(g.lit(code, more.x)).mul(lens).mul(0.45))).mul(g.screen)
+    .add(own.mul(oneMinus(stuff.y.mul(0.5))).mul(lampShape(positionWorld, nW, high).add(thrownLight(positionWorld, nW, high)))); // and what falls on it from lamps, shops and sunlit walls
   return m;
 }
 
@@ -125,7 +129,8 @@ export class Stock {
   }
 }
 
-const quad = (n: number, sets: Record<string, [number[], number]>): THREE.InstancedBufferGeometry => {
+/** A flat square, one for each of `n`. */
+export const quad = (n: number, sets: Record<string, [number[], number]>): THREE.InstancedBufferGeometry => {
   const g = new THREE.InstancedBufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
   g.setIndex([0, 1, 2, 0, 2, 3]);
@@ -133,7 +138,7 @@ const quad = (n: number, sets: Record<string, [number[], number]>): THREE.Instan
   g.instanceCount = n;
   return g;
 };
-const still = (g: THREE.BufferGeometry, m: THREE.Material): THREE.Mesh => {
+export const still = (g: THREE.BufferGeometry, m: THREE.Material): THREE.Mesh => {
   const mesh = new THREE.Mesh(g, m);
   mesh.frustumCulled = false;
   return mesh;

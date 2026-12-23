@@ -516,7 +516,7 @@ def _unit(a: np.ndarray) -> np.ndarray:
 
 
 # how much of a wall of each kind stands in courses, whatever the land behind it says: lava lies in flows, and lime and sand were laid down in beds
-COURSES = dict(basalt=.55, sandstone=.55, limestone=.5, karst=.3, tuff=.4, conglomerate=.35, chalk=.3)
+COURSES = dict(turbidite=.5, basalt=.55, sandstone=.55, limestone=.5, karst=.3, tuff=.4, conglomerate=.35, chalk=.3)
 
 
 class Rock:
@@ -863,7 +863,8 @@ def _tile(w, r, rock: Rock, tint, x0: float, z0: float, side: float, v: float, l
         d, far = upright._at(q, X, Z)
         near = d < far.max(0) + 2.5
         S, S_ = np.where(near, 1, np.where(d < q["reach"] + 6, 0, S)), np.maximum(S_, near)
-    if S.max() < .25 and (look["bare"] is None or g.sample(look["bare"], X, Z).max() < .5):
+    past = None if look.get("reach") is None else g.sample(look["reach"], X, Z)  # a wall that stands over its foot may come in from the next square
+    if max(S.max(), 0 if past is None else past.max()) < .25 and (look["bare"] is None or g.sample(look["bare"], X, Z).max() < .5):
         return None
     s = max(_own(w, r), .35 * v / g.cell)
     H = _smooth(w, r, s)
@@ -874,11 +875,15 @@ def _tile(w, r, rock: Rock, tint, x0: float, z0: float, side: float, v: float, l
         lean = g.sample(_about(w, r, s, "low"), X, Z), g.sample(_about(w, r, s, "high"), X, Z), facing(w, X, Z)
     else:
         lean = _undercut(look, rock, X, Z, v, w, r, s)
-    near = ndimage.maximum_filter(S, max(3, int((3 if lean is None else 15) / v) | 1)) > .05  # past all that is shown, or its edge would show too
+        if lean is None and S.max() < .25 and (look["bare"] is None or g.sample(look["bare"], X, Z).max() < .5):
+            return None
+    near = (ndimage.maximum_filter(S, max(3, int((3 if lean is None else 15) / v) | 1)) if lean is None or past is None else np.maximum(S, past)) > .05  # past all that is shown, or its edge would show too
     T = None if look["bare"] is None else g.sample(look["bare"], X, Z)
     if T is not None:
         near |= T > .05
     lo, hi = h[near].min() - 1.5 * v - .8, h[near].max() + 1.5 + 1.5 * v + (4 if w.data.get("rounds") else 0)
+    if past is not None and lean is not None:  # (and higher than anything that lies in this square)
+        hi = max(hi, float(g.sample(_about(w, r, s, "high"), X, Z)[near].max()) + 1.5 * v)
     y0 = math.floor(lo / v) * v
     m = int(math.ceil((hi - y0) / v)) + 1
     y = y0 + np.arange(m) * v
@@ -948,7 +953,7 @@ def _tile(w, r, rock: Rock, tint, x0: float, z0: float, side: float, v: float, l
     # only what shows: nothing sunk in the ground
     cell = np.clip(np.rint(P).astype(int), 0, np.array(f.shape) - 1)
     wide = S if T is None else np.maximum(S, T)
-    wide = wide if lean is None else ndimage.maximum_filter(wide, int(5 / v) * 2 + 1)
+    wide = wide if lean is None else ndimage.maximum_filter(wide, int(5 / v) * 2 + 1) if past is None else np.maximum(wide, past)
     there = ndimage.map_coordinates(wide, [P[:, 0], P[:, 2]], order=1)
     if lean is not None:  # and all that was moved out from a steep place, however far it now stands over its foot
         out3 = np.zeros(f.shape, np.float32)
@@ -1033,7 +1038,9 @@ def _about(w, r, s: float, what: str) -> np.ndarray:
             a = np.clip((ndimage.maximum_filter(np.hypot(*np.gradient(h, c)), int(1.5 / c) * 2 + 1) - 1.6) / 1.2, 0, 1)
             a = ndimage.gaussian_filter(a, 1.5 / c)
         elif what == "cap":
-            a = ndimage.maximum_filter(h, int(round(2.4 / c)) * 2 + 1)
+            k = int(round(2.4 / c))  # (what a slope climbs behind a point is no brink over it)
+            j, i = np.mgrid[-k:k + 1, -k:k + 1]
+            a = ndimage.grey_dilation(h, structure=-.45 * c * np.hypot(i, j)).astype(np.float32) if 0 < k < 12 else h
         else:
             a = ndimage.gaussian_filter((ndimage.minimum_filter if what == "low" else ndimage.maximum_filter)(h, int(14 / c) * 2 + 1), 3 / c)
         _cache[k] = a
@@ -1068,7 +1075,7 @@ def _paint(w, r, rock: Rock, tint, at, N, v: float, look, eat=None):
     c = np.tile(rock.stone["mean"] if real and rock.stone["true"] else tint, (len(x), 1))
     if real:  # its beds, cracks and stains are laid on by the viewer, finer than this mesh
         tint = c[0].copy()
-    soil = tint * np.array([.66, .50, .40])
+    soil = tint * (np.array([.84, .74, .62]) if real else np.array([.66, .50, .40]))  # (what a photographed rock crumbles to is known by the rock)
     if (pile := w.data.get("column")) and not (real and rock.stone["true"]):
         c, soil = column.rock(pile, x, y + rock.sway(x, y, z), z)
     rust = (0 if real else .35) * np.clip(n[1](x / 9, y / 14, z / 9) - .25, 0, 1)
@@ -1096,7 +1103,14 @@ def _paint(w, r, rock: Rock, tint, at, N, v: float, look, eat=None):
         high = 1 if sea is None else np.clip((y - sea - 5) / 8, 0, 1)
         thin = .55 * (1 - _seen_green(w, x, z)) * B * np.clip(1.6 - under / 9, 0, 1)  # bare earth from above is bare earth
         grows = np.clip((N[:, 1] - .52) / .25, 0, 1) * np.clip(n[0](x / 7, y / 7, z / 7) * 1.1 + .55 - thin - .2 * (under > 14), 0, 1) * high
+        if real and sea is not None:  # salt wind keeps a brink over the sea to low cushions, with the crumbling rock between them
+            tuft = n[1](x / 3.4, y / 9, z / 3.4) + .5 * n[2](x / 1.2, y / 4, z / 1.2) + .35 * n[0](x / 17, y * 0, z / 17)
+            grows = grows * np.clip(tuft * 3 - .1, 0, 1)
+            bare = np.maximum(bare, .55)
         bare = bare * (1 - grows)
+        # the turf that rolls over a brink is the turf behind it, not the darkest green for miles
+        about = np.clip(look["land_grid"].sample(look["turf"][..., 3], x, z) * 8, 0, 1)[:, None] * np.clip(1.5 - under / 6, 0, 1)[:, None]
+        plant = plant * (1 - about) + np.stack([look["land_grid"].sample(look["turf"][..., k], x, z) for k in range(3)], 1) * about
         c = c * (1 - grows[:, None]) + plant * (.8 + .3 * n[2](x / 1.3, y, z / 1.3))[:, None] * grows[:, None]
     if look["sea"] is not None:
         d = y - look["sea"]
@@ -1111,6 +1125,12 @@ def _paint(w, r, rock: Rock, tint, at, N, v: float, look, eat=None):
         c = c * rock_ + np.stack([look["land_grid"].sample(look["land"][..., k], x, z) for k in range(3)], 1) * (1 - rock_)
         deep, bare = deep * rock_[:, 0], bare * rock_[:, 0]
     return np.clip(c, .008, .85), np.column_stack([np.clip(1 - .6 * deep, .3, 1), bare])
+
+
+def _turf(c: np.ndarray, green: np.ndarray, cell: float) -> np.ndarray:
+    """The colour of what grows within some metres of each cell, and how much of the ground there it covers."""
+    much = ndimage.gaussian_filter(green.astype(np.float32), 6 / cell)
+    return np.dstack([ndimage.gaussian_filter(c[..., k] * green, 6 / cell).astype(np.float32) / np.maximum(much, 1e-3) for k in range(3)] + [much])
 
 
 def _seen_green(w, x: np.ndarray, z: np.ndarray) -> np.ndarray:
@@ -1137,12 +1157,17 @@ def _steps(w, first: np.ndarray, x: np.ndarray, z: np.ndarray, far: np.ndarray, 
         if (area / v**2).sum() * 1.9 < MOST:
             break
         k *= 1.1
+    for q in w.data.get("rounds") or []:  # a stack stands against the sky, and each ledge of it is a step in its outline
+        near = np.hypot(x - q["x"], z - q["z"]) < q["reach"] + np.where(first, 24, 64) * 1.42
+        v = np.where(near, np.minimum(v, np.maximum(far * .0012, .5)), v)
     return v
 
 
 def _leave(w, face: dict, land: Grid) -> None:
     """Where the skin would be coarser than the survey is, the survey knows the mountain better, its ridges and its gullies: there it goes without, and
     the ground of its own that is drawn there (relief.settle) wears the rock. But of a wall that stands upright a map of heights knows nothing."""
+    if w.data.get("column"):  # a layered land is a stair, sheer and flat by turns, and any map of heights makes a slope of it: the beds know better
+        return
     side, steep = 128.0, w.data["cliff_steep"]
     sums, at = [], []
     for r, wide in ((0, 48.0), (WIDE, side)):
@@ -1160,7 +1185,7 @@ def _leave(w, face: dict, land: Grid) -> None:
     q, (j, i, k) = np.concatenate(sums), at[1]
     gone = np.zeros(len(q), bool)
     reach = land.half * .93 - side / 2  # (at its own rim it settles into the ring under it)
-    far = (q[:, 0] == 0) & ((q[:, 5] < 2.8) | bool(w.data.get("column"))) & (np.abs(q[:, 1] - land.cx) < reach) & (np.abs(q[:, 2] - land.cz) < reach)
+    far = (q[:, 0] == 0) & (q[:, 5] < 2.8) & (np.abs(q[:, 1] - land.cx) < reach) & (np.abs(q[:, 2] - land.cz) < reach)
     for _ in range(4):  # what is left out leaves more for the others
         on = ~gone
         v = np.zeros(len(q))
@@ -1224,23 +1249,6 @@ def skin(w, log=None) -> None:
         behind = ndimage.binary_dilation(w.data["cliff_steep"][WIDE] > .4, iterations=2)
         shown = w.data["under"]["near"] = np.where(behind, np.minimum(land["ground"], ndimage.minimum_filter(land["ground"], 5) - .5), land["ground"]).astype(np.float32)
     bare = ndimage.binary_dilation(q["ground"] - shown > .12, iterations=2) & ndimage.binary_dilation(face[WIDE], iterations=12)
-    jobs = []
-    g0 = w.grids[0]
-    for r, side in ((0, 48.0), (WIDE, 128.0)):
-        g, m = grid(w, r), face[r]
-        k = int(round(side / g.cell))
-        n = g.n // k
-        gy, gx = np.gradient(_smooth(w, r, 1), g.cell)
-        area = np.where(m | bare if r == WIDE else m, np.sqrt(1 + gx * gx + gy * gy), 0)[:n * k, :n * k].reshape(n, k, n, k).sum((1, 3)) * g.cell**2
-        for j, i in np.argwhere(area > 0):
-            x0, z0 = g.cx - g.half + i * side, g.cz - g.half + j * side
-            cx, cz = x0 + side / 2, z0 + side / 2
-            if r == WIDE and abs(cx - g0.cx) + side / 2 < g0.half and abs(cz - g0.cz) + side / 2 < g0.half:
-                continue
-            jobs.append((r, x0, z0, side, max(math.hypot(cx, cz) - side * .7, 6), area[j, i]))
-    if not jobs:
-        return
-    v = _steps(w, np.array([q[0] == 0 for q in jobs]), *np.array([(q[1] + q[3] / 2, q[2] + q[3] / 2, q[4], q[5]) for q in jobs]).T)
     looks = {}
     for r in SHEETS:
         g, q = grid(w, r), 0 if r == 0 else 1
@@ -1249,8 +1257,28 @@ def skin(w, log=None) -> None:
             c, cls = c[::2, ::2], cls[::2, ::2]
         gr = np.isin(cls, (surface.GRASS, surface.SCRUB, surface.FOREST)) & (c[..., 1] > c[..., 0] * .98)
         native = float(np.median(w.data["sheet"]["native"] if r == WIDE else w.data["native"][0]))
-        looks[r] = dict(bare=None, steep=w.data["cliff_steep"][r], land=c, land_grid=w.grids[q], grid=g, native=native, top=_most(ground(w, r), max(3, int(26 / g.cell) | 1)), sea=-w.origin_elevation if w.data.get("ocean") else None, green=np.median(c[gr], 0) if gr.mean() > .01 else None,
+        eaten = w.data.get("upright") or w.data.get("ocean") and native >= 2.5
+        looks[r] = dict(bare=None, reach=ndimage.maximum_filter(w.data["cliff_steep"][r], int(6 / g.cell) * 2 + 1) if eaten else None, steep=w.data["cliff_steep"][r], land=c, land_grid=w.grids[q], grid=g, native=native, top=_most(ground(w, r), max(3, int(26 / g.cell) | 1)), sea=-w.origin_elevation if w.data.get("ocean") else None, green=np.median(c[gr], 0) if gr.mean() > .01 else None, turf=_turf(c, gr, w.grids[q].cell),
                         spray=_spray(w), loose=float(np.interp(native, [.5, 1, 2.5, 6], [.35, .45, 1, 1.6])))  # what a fine survey does not show is not there
+    jobs = []
+    g0 = w.grids[0]
+    for r, side in ((0, 48.0), (WIDE, 128.0)):
+        g, m = grid(w, r), face[r]
+        k = int(round(side / g.cell))
+        n = g.n // k
+        gy, gx = np.gradient(_smooth(w, r, 1), g.cell)
+        area = np.where(m | bare if r == WIDE else m, np.sqrt(1 + gx * gx + gy * gy), 0)[:n * k, :n * k].reshape(n, k, n, k).sum((1, 3)) * g.cell**2
+        near = looks[r]["reach"]
+        into = area > 0 if near is None else (near[:n * k, :n * k] > .3).reshape(n, k, n, k).any((1, 3)) | (area > 0)  # what stands over its foot comes in from next door
+        for j, i in np.argwhere(into):
+            x0, z0 = g.cx - g.half + i * side, g.cz - g.half + j * side
+            cx, cz = x0 + side / 2, z0 + side / 2
+            if r == WIDE and abs(cx - g0.cx) + side / 2 < g0.half and abs(cz - g0.cz) + side / 2 < g0.half:
+                continue
+            jobs.append((r, x0, z0, side, max(math.hypot(cx, cz) - side * .7, 6), max(area[j, i], 1.0)))
+    if not jobs:
+        return
+    v = _steps(w, np.array([q[0] == 0 for q in jobs]), *np.array([(q[1] + q[3] / 2, q[2] + q[3] / 2, q[4], q[5]) for q in jobs]).T)
     tint = _tint(w, 0 if face[0].any() else 1, b)
     looks[WIDE]["bare"] = bare.astype(np.float32)
     if face[0].any():  # what looks out between the skin and the ground is the same rock

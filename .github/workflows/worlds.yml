@@ -1,0 +1,76 @@
+# Builds the finished worlds of places that came in, and hands them to the host (photocopy/publish.py; for people: earth/README.md).
+#
+# The review (places.yml) starts it for what it let in, and "Run workflow" for anything else. Runs may build side by side; only the sending waits its turn.
+#
+# Settings of the repository:
+#   PHOTOCOPY_HOST     r2: what was built is sent there, from the environment `host` (earth/README.md). Without it the worlds stay with the run
+name: Worlds
+
+on:
+  workflow_dispatch:
+    inputs:
+      places:
+        description: The places or cells to build (n35w006/chefchaouen n37w123), or all
+        required: true
+      review:
+        description: The run of the review that drew pictures of them, before and after
+        required: false
+
+permissions: {}
+
+jobs:
+  # What came in is built from main, as everybody would build it: from words that the review has read, never from a pull request.
+  # It holds no secret and may only read, so the worst a place can do here is to fail.
+  publish:
+    name: Build the finished worlds
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    permissions:
+      contents: read
+      actions: read # the review's pictures lie with its run
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: main, persist-credentials: false }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13", cache: pip, cache-dependency-path: pyproject.toml }
+      - run: pip install -e .
+      - uses: actions/download-artifact@v4
+        if: inputs.review != ''
+        continue-on-error: true # they are kept for a while only
+        with: { name: drawn, path: drawn, run-id: "${{ inputs.review }}", github-token: "${{ github.token }}" }
+      - env:
+          ASKED: ${{ inputs.places }}
+        run: |
+          set -f
+          if [ "$ASKED" = all ]; then what=--all; else what="$ASKED"; fi
+          python -m photocopy publish $what --out site-out --jobs 2 --soft --minutes 230 --review drawn
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }} # also when one of them failed: the others are whole
+        with: { name: worlds, path: site-out, retention-days: 14, compression-level: 1, if-no-files-found: ignore }
+
+  # The keys of the host are only here, where nothing is built and no picture is opened.
+  host:
+    name: Hand them to the host
+    needs: publish
+    if: always() && github.ref == 'refs/heads/main' && vars.PHOTOCOPY_HOST == 'r2' && contains(fromJSON('["success", "failure"]'), needs.publish.result)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    concurrency: { group: host, cancel-in-progress: false }
+    environment: host
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: main, persist-credentials: false }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13", cache: pip, cache-dependency-path: pyproject.toml }
+      - run: pip install -e .
+      - uses: actions/download-artifact@v4
+        with: { name: worlds, path: site-out }
+      - env:
+          PHOTOCOPY_BUCKET: ${{ vars.PHOTOCOPY_BUCKET }}
+          PHOTOCOPY_ENDPOINT: ${{ vars.PHOTOCOPY_ENDPOINT }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.PHOTOCOPY_HOST_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.PHOTOCOPY_HOST_KEY }}
+        run: python -m photocopy publish --host r2 --out site-out

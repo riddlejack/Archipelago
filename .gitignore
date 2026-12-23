@@ -40,3 +40,4 @@ islands/site/public/_islands/custom/
 *.egg-info/
 node_modules
 .vite/
+site-out/

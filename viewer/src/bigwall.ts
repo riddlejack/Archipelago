@@ -2,6 +2,7 @@
 // how it is turned. Its corners are drawn as many as the distance asks for; what lies between two of them is in the pictures, and what is finer
 // than their pixels is the grain of such rock (grain.ts).
 import * as THREE from 'three/webgpu';
+import { RockLight, keeps } from './rock-light';
 import { solid } from './casters';
 import { Fn, attribute, cameraPosition, dFdx, dFdy, dot, float, length, max, normalize, positionWorld, property, smoothstep, texture, transformNormalToView, varying, vec3, vec4 } from './nodes';
 import type { Source } from './load';
@@ -46,6 +47,8 @@ export class BigWall {
       t.flipY = false;
       t.needsUpdate = true;
     }
+    const px = Math.max(0.25, Math.max(d.width, d.height) / 4096);
+    w.size = [Math.round(d.width / px), Math.round(d.height / px)];
     w.hang(d, new Float32Array(line), new Uint16Array(off), made ? new Uint8Array(made) : null, rock(d, colour, turn, grain, sun, made ? afar : null));
     return w;
   }
@@ -108,6 +111,19 @@ export class BigWall {
   }
   private step = 1;
 
+  /** All of it at its finest, for painting it flat (take.ts), and how many pixels that takes: what was never measured is finer there than its own picture. */
+  whole(): { meshes: THREE.Mesh[]; size: [number, number] } {
+    const meshes = this.tiles.map((t) => {
+      const g = new THREE.BufferGeometry();
+      for (const [k, a] of Object.entries(t.geo.attributes)) g.setAttribute(k, a);
+      g.setIndex(t.geo.index);
+      g.setDrawRange(t.parts[0].start, t.parts[0].count);
+      return new THREE.Mesh(g, t.mesh.material);
+    });
+    return { meshes, size: this.size };
+  }
+  private size: [number, number] = [1, 1];
+
   /** Every tile as fine as shows from where the camera is. */
   update(camera: THREE.PerspectiveCamera, tall: number): void {
     const pixel = (2 * Math.tan((camera.fov * Math.PI) / 360)) / camera.zoom / tall;
@@ -124,7 +140,7 @@ export class BigWall {
 function rock(d: BigWallDoc, colour: THREE.Texture, turn: THREE.Texture, G: Grain | null, sun: N | null, far: Afar | null): THREE.MeshStandardNodeMaterial {
   const mat = solid(new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide }));
   const uv = varying(attribute('onWall', 'vec2')) as N, looks = varying(attribute('looks', 'vec3')) as N;
-  const pN = property('vec3', 'wN'), pR = property('float', 'wR'), pA = property('float', 'wA'), pL = property('float', 'wL');
+  const pN = property('vec3', 'wN'), pR = property('float', 'wR'), pA = property('float', 'wA'), pL = property('float', 'wL'), pW = property('vec3', 'wW'), pC = property('vec3', 'wC'), pO = property('vec3', 'wO'), pS = property('float', 'wS');
   mat.colorNode = Fn(() => {
     const p = vec3(positionWorld).toVar(), dx = dFdx(p).toVar(), dy = dFdy(p).toVar(), foot = max(length(dx), length(dy)).mul(0.5).add(length(dx).min(length(dy)).mul(0.5)).toVar();
     const t = texture(turn, uv).toVar(), F = normalize(vec3(looks.x, 0, looks.y)).toVar(), T = vec3(F.z, 0, F.x.negate()), q = t.rg.mul(2).sub(1).toVar();
@@ -140,6 +156,9 @@ function rock(d: BigWallDoc, colour: THREE.Texture, turn: THREE.Texture, G: Grai
     pL.assign(1);
     pA.assign(t.b);
     pN.assign(n);
+    pC.assign(col);
+    pW.assign(F);
+    pS.assign(1);
     if (G) {
       const g = G.lay({ p, n }, dx, dy, foot, float(d.px), sun), on = smoothstep(d.px * 1.6, d.px * 0.5, foot).toVar();
       col.mulAssign(g.tint.sub(1).mul(on).add(1));
@@ -148,6 +167,7 @@ function rock(d: BigWallDoc, colour: THREE.Texture, turn: THREE.Texture, G: Grai
       pL.assign(g.lit.sub(1).mul(on).add(1));
       pA.mulAssign(g.open.sub(1).mul(on).add(1));
     }
+    pO.assign(col);
     return vec4(col, 1);
   })();
   mat.receivedShadowPositionNode = positionWorld.add(vec3(looks.x, 0, looks.y).mul(length(positionWorld.sub(cameraPosition)).mul(0.004).add(0.3))) as never;
@@ -155,6 +175,6 @@ function rock(d: BigWallDoc, colour: THREE.Texture, turn: THREE.Texture, G: Grai
   mat.roughnessNode = pR;
   mat.aoNode = pA;
   mat.metalnessNode = float(0);
-  if (G && sun) mat.receivedShadowNode = ((shade: N) => shade.mul(pL)) as never;
+  keeps(mat, pS, () => new RockLight({ wall: pW, rock: pC, own: pO, open: pA, shade: pS, lit: pL }));
   return mat;
 }

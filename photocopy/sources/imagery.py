@@ -150,8 +150,9 @@ def worldcover(frame: Frame, grid: Grid) -> np.ndarray | None:
     return None if a is None else np.nan_to_num(a[0]).astype(np.uint8)
 
 
-def naip(frame: Frame, grid: Grid) -> np.ndarray | None:
-    """0.6 m aerial colour in the United States. Display-referred, so callers fit it to Sentinel-2's reflectance."""
+def naip(frame: Frame, grid: Grid, patience: float = 20) -> np.ndarray | None:
+    """0.6 m aerial colour in the United States. Display-referred, so callers fit it to Sentinel-2's reflectance. `patience`: the seconds that
+    the first piece of a large one may take before the rest is not asked for."""
     import io
 
     from PIL import Image
@@ -163,17 +164,17 @@ def naip(frame: Frame, grid: Grid) -> np.ndarray | None:
     r = grid.half * k * 1.02
     # (the server gives up on a big piece of country at once: it is asked for two kilometres at a time)
     n = max(1, math.ceil(grid.half / 1100))
-    side, px = 2 * r / n, 4000 // n if n > 1 else 4000
+    side, px = 2 * r / n, min(4000, round(grid.n * 1.1)) // n if n > 1 else 4000
 
     def part(q):
         i, j = q
         x0, y1 = mx - r + i * side, my + r - j * side
-        raw = net.get(NAIP, params=dict(bbox=f"{x0},{y1 - side},{x0 + side},{y1}", bboxSR=3857, imageSR=3857, size=f"{px},{px}", format="jpgpng", bandIds="0,1,2", f="image"), **(dict(timeout=120) if n == 1 else dict(timeout=30, tries=1)))
+        raw = net.get(NAIP, params=dict(bbox=f"{x0},{y1 - side},{x0 + side},{y1}", bboxSR=3857, imageSR=3857, size=f"{px},{px}", format="jpgpng", bandIds="0,1,2", f="image"), **(dict(timeout=120) if n == 1 else dict(timeout=max(30, patience * 1.5), tries=1)))
         return np.asarray(Image.open(io.BytesIO(raw)).convert("RGB"))
     todo = [(i, j) for j in range(n) for i in range(n)]
     start = time.monotonic()
     first = part(todo[0])
-    if n > 1 and time.monotonic() - start > 20:  # on a bad day it takes half a minute for each
+    if n > 1 and time.monotonic() - start > patience:  # on a bad day it takes half a minute for each
         raise net.Unavailable("the aerial picture server is too slow just now")
     ex = ThreadPoolExecutor(4)
     try:

@@ -27,7 +27,7 @@ OLD = {"france", "italy", "iberia", "britain", "low", "germany", "alps", "east_e
 # name, country: what it is. spans are the openings between abutments; tower is metres over the deck; paint is the colour of its metal
 FAMOUS: list[tuple[str, str, dict]] = [
     (r"golden gate bridge", "US", dict(kind="suspension", tower=150, main=1280, side=343, deck=77, towers="deco", planes=(13.72,), truss=(-8.0, -.4), panel=7.62, every=15.24, cable=.92, near=3.0, fender=True, lamps=True, layout="goldengate", half=13.7, road=(-9.4, 9.4), paint="#863227", cables="#a4493a", stone="#a8a296")),
-    (r"brooklyn bridge", "US", dict(kind="suspension", tower=48, main=486, deck=43, side=284, towers="stone", stays="#aaa294", planes=(13.2, 3.1), panel=2.29, every=2.29, cable=.40, near=6.0, land=4.5, prom=4.3, layout="brooklyn", road=(-12.8, 12.8), paint="#8a7765", cables="#b3a792", ropes="#80766a", stone="#888479", course=.68, flag=True, timber="#78746d")),
+    (r"brooklyn bridge", "US", dict(kind="suspension", tower=48, main=486, deck=43, side=284, towers="stone", stays="#958d7f", planes=(13.2, 3.1), panel=2.29, every=2.29, cable=.40, near=6.0, land=4.5, prom=4.3, layout="brooklyn", road=(-12.8, 12.8), paint="#8a7765", cables="#b3a792", ropes="#80766a", stone="#898276", course=.68, flag=True, timber="#78746d")),
     (r"manhattan bridge", "US", dict(kind="suspension", tower=62, main=448, side=221, deck=45, towers="lattice", planes=(14.6, 6.1), half=18.1, layout="manhattan", road=(-13.9, 13.9), truss=(-1.2, 6.2), panel=5.5, web="warren", every=5.5, cable=.54, near=9.0, land=7.5, paint="#61798a")),
     (r"williamsburg bridge", "US", dict(kind="suspension", tower=60, main=488, side=182, paint="#7b5c55")),
     (r"george washington bridge", "US", dict(kind="suspension", tower=118, main=1067, side=190, deck=69, paint="#8f979b")),
@@ -594,6 +594,8 @@ def lay(w) -> None:
         if b.kind == "boardwalk":
             y = np.maximum(y, b.low + .45)
         b.y = y
+    for i, b in enumerate(B):
+        _over_the_street(b, need[i], thick[i])
     from . import greats
     for b in B:
         greats.layout(b)
@@ -736,6 +738,18 @@ def _long(b, h) -> bool:
     return True
 
 
+def _over_the_street(b, need, thick) -> None:
+    """A short footbridge cannot climb over a street from the ground: it is a passage high up from house to house, or one that stairs lead
+    up to, and lies level above the traffic."""
+    if b.road is not None or b.rail or b.more.get("seen") or "water" in b.more or b.length > 60:
+        return
+    over = [(float(np.clip((s0 + s1) / 2, 0, b.length)), high) for s0, s1, high in need if high > 4]
+    if all(float(b.deck(m) - b.ground(m)) - thick > .55 * high for m, high in over):
+        return
+    b.y = np.full(len(b.y), max(float(b.ground(m)) + high + thick for m, high in over))
+    b.more["aloft"] = True  # nobody comes up to it from the street
+
+
 def _over_each_other(B) -> None:
     """Where one deck crosses another the upper clears the lower."""
     tree = shapely.STRtree([b.outline for b in B])
@@ -802,6 +816,8 @@ def deck_height(w, x, z):
     """How high the deck lies over these places, nan where there is none."""
     y = np.full(np.shape(x), np.nan)
     for b in w.data.get("bridges") or []:
+        if b.more.get("aloft"):
+            continue
         p = np.column_stack([np.ravel(x), np.ravel(z)])
         near = shapely.contains_xy(b.outline.buffer(.8), *p.T)
         if near.any():
@@ -887,6 +903,8 @@ def pack(w) -> list[dict]:
     over the cars."""
     out = []
     for b in w.data.get("bridges") or []:
+        if b.more.get("aloft"):
+            continue
         a = np.column_stack([b.c[:, 0], b.y, b.c[:, 1], b.half])
         k = _thin(a)
         out.append(dict(p=np.round(a[k], 2).ravel().tolist(), road=[round(q, 2) for q in b.road] if b.road and not b.rail else None))

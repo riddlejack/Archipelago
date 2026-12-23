@@ -136,6 +136,18 @@ export const cabinet = (hue: number, w: number, h: number, d: number): Prop => b
 
 // ---------------------------------------------------------------------------------------------------- the edge of the road
 
+/** A stud that shows the middle of the road in headlights: two pairs of glass eyes in rubber on an iron shoe, or a wedge of plastic. It lies along z. */
+export const stud = (iron: boolean, yellow: boolean): Prop => both((k, near) => {
+  const pale = yellow ? 0xc9961f : 0xbdbdb6;
+  if (!iron) {
+    k.paint(pale, 0.5).taper(0.1, 0.1, 0.075, 0.045, 0, 0.017);
+    if (near) for (const d of [1, -1]) k.paint(yellow ? 0xd98a10 : 0xd5dbdc, 0.18).box(0.078, 0.003, 0.022, 0, 0.0095, d * 0.0375, d * 0.56);
+    return;
+  }
+  k.paint(0x4a4643, 0.55, 0.4).taper(0.135, 0.235, 0.12, 0.2, 0, 0.006).paint(0xa9a89f, 0.8).taper(0.092, 0.13, 0.082, 0.1, 0.006, 0.019);
+  if (near) for (const d of [1, -1]) for (const e of [1, -1]) k.paint(0x15161a, 0.7).bar([[e * 0.021, 0.0125, d * 0.05], [e * 0.021, 0.0125, d * 0.0605]], 0.0068, 0.0068, 10).paint(0xcfe0e4, 0.08).ball(0.005, 0.005, 0.004, e * 0.021, 0.0125, d * 0.0608, 8);
+}, 12, 70, 0.02, 0.1);
+
 /** A post that shows where the road goes. Near reflectors are on +z, far ones behind. */
 export const marker = (p: RoadPost): Prop => both((k, near) => {
   const { height: h, width: w } = p, r = w / 2, n = near ? 12 : 5, skin = 0.0012;
@@ -195,9 +207,12 @@ export const sacks = (hue: number): Prop => both((k, near) => {
   // x, z, how wide, how high it stands, and what it lies on
   const at: [number, number, number, number, number][] = [[-0.72, 0.06, 0.34, 0.46, 0], [-0.16, 0.14, 0.38, 0.5, 0], [0.42, 0.05, 0.35, 0.44, 0], [0.95, -0.06, 0.3, 0.36, 0], [0.1, -0.42, 0.36, 0.46, 0], [-0.48, -0.44, 0.34, 0.42, 0], [0.66, -0.46, 0.31, 0.4, 0], [-0.4, -0.16, 0.32, 0.36, 0.3], [0.22, -0.16, 0.33, 0.38, 0.32]];
   at.slice(0, near ? 9 : 6).forEach(([x, z, r, h, y], i) => {
-    k.paint(i % 3 === 1 ? hue + 0x040404 : hue, 0.36);
-    k.sack(r, h, x, y, z, i * 1.9 + 0.7, near ? 18 : 7);
+    const kitchen = i === 3 || i === 6; // a small white one from a kitchen among the big ones
+    k.paint(kitchen ? 0xc4c6c1 : i % 3 === 1 ? hue + 0x040404 : hue, kitchen ? 0.5 : 0.4);
+    k.sack(kitchen ? r * 0.8 : r, kitchen ? h * 0.85 : h, x, y, z, i * 1.9 + 0.7, near ? 40 : 8);
   });
+  // boxes trodden flat and tied, leaning on the heap
+  for (let i = 0; i < 4; i++) k.paint([0x7d6a52, 0x8a775d, 0x74614b, 0x82705a][i], 0.9).box(0.62 - i * 0.05, 0.44 + (i % 2) * 0.07, 0.008, -1.06 - i * 0.012, 0.225 + (i % 2) * 0.034, -0.2 - i * 0.016, -0.42, 0.5 - i * 0.05);
 }, 22, 110, 0.4, 1);
 export const cone = (): Prop => both((k, near) => {
   const n = near ? 18 : 7;

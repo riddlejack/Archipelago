@@ -59,24 +59,31 @@ interface Seen { col: N; tilt: N; open: N; px: N; square: N }
 /** The finest that such a picture shows, metres, and how far it is to be believed: rock that leans back from it is drawn out long in it. */
 export const sharp = (px: N, square: N): { px: N; on: N } => ({ px: px.div(max(square, 0.2)), on: smoothstep(0.35, 0.65, square) });
 
+/** Walked up to, a picture taken from far off is a smear: its pixels lie spread over many of ours, and hold back the true stone at just the sizes an eye looks at. So the nearer, the
+ *  less of it is believed: from here on only what is `BROAD` of its pixels wide, and all that is finer is the rock's own. */
+export const BROAD = 3;
+const broader = (px: N, foot: N): N => mix(float(BROAD), float(1), smoothstep(0.12, 0.7, foot.div(px))).toVar();
+const footOf = (gx: N, gy: N): N => max(length(gx), length(gy)).max(1e-5).toVar();
+
 /** What `readStone` gives, for walls that were photographed: `who` is the two pictures that show a point (255: the stone of the place), `much` how much of the second. */
 export function readWalls(S: StoneDoc, seen: THREE.Texture[], own: THREE.Texture[], p: N, way: N, who: N, much: N, n: N): Seen {
   const D = S.walls!, [w, h] = D.size;
   const run = uniformArray(D.each.map((q) => new THREE.Vector4(q.run[0], q.run[1], q.start, q.px)), 'vec4') as N;
   const box = uniformArray(D.each.map((q) => new THREE.Vector4(q.at[0], q.at[1], q.size[0], q.size[1])), 'vec4') as N;
   const col = vec3(0).toVar(), tilt = vec3(0).toVar(), open = float(0).toVar(), px = float(0).toVar(), square = float(0).toVar();
-  const gx = dFdx(p).toVar(), gy = dFdy(p).toVar(), up = float(S.top).sub(p.y).toVar();
+  const gx = dFdx(p).toVar(), gy = dFdy(p).toVar(), up = float(S.top).sub(p.y).toVar(), foot = footOf(gx, gy);
   const add = (id: N, share: N) => {
     const i = int(id.add(0.5)), q = run.element(i).toVar(), b = box.element(i).toVar();
     const x = dot(p.xz, q.xy).sub(q.z).div(q.w).clamp(0.5, b.z.sub(0.5));
     const r = mod(up.abs().div(q.w), b.w.mul(2)).toVar(), y = min(r, b.w.mul(2).sub(r)).clamp(0.5, b.w.sub(0.5));
     const at = vec2(b.x.add(x).div(w), b.y.add(y).div(h)).toVar();
-    const by = [gx, gy].map((g) => vec2(dot(g.xz, q.xy).div(q.w.mul(w)), g.y.negate().div(q.w.mul(h))).toVar());
+    const wide = broader(q.w, foot), more = max(q.w.mul(wide).div(foot), 1).toVar();
+    const by = [gx, gy].map((g) => vec2(dot(g.xz, q.xy).div(q.w.mul(w)), g.y.negate().div(q.w.mul(h))).mul(more).toVar());
     const c = texture(own[0], at).grad(by[0], by[1]).rgb, k = texture(own[1], at).grad(by[0], by[1]).rgb.toVar();
     col.addAssign(c.mul(share));
     tilt.addAssign(vec3(q.x, 0, q.y).mul(k.x.sub(0.502)).add(vec3(0, k.y.sub(0.502), 0)).mul(share.mul(2)));
     open.addAssign(k.z.mul(share));
-    px.addAssign(q.w.mul(share));
+    px.addAssign(q.w.mul(wide).mul(share));
     square.addAssign(abs(n.z.mul(q.x).sub(n.x.mul(q.y))).mul(share));
   };
   const place = who.y.greaterThan(254).toVar(), one = who.x.lessThan(254).toVar(), t = much.clamp(0, 1).toVar();
@@ -97,11 +104,11 @@ export function readWalls(S: StoneDoc, seen: THREE.Texture[], own: THREE.Texture
 export function readStone(S: StoneDoc, seen: THREE.Texture[], p: N, way: N, n: N): Seen {
   const slide = uniformArray(S.slide, 'float') as N;
   const f = fract(atan(way.y, way.x).div(Math.PI).add(1.5)).mul(WAYS).toVar(), k = floor(f), t = fract(f).sub(0.5).div(0.3).add(0.5).clamp(0, 1).toVar();
-  const gx = dFdx(p).toVar(), gy = dFdy(p).toVar();
+  const gx = dFdx(p).toVar(), gy = dFdy(p).toVar(), foot = footOf(gx, gy), wide = broader(float(S.px), foot), more = max(wide.mul(S.px).div(foot), 1).toVar();
   const two = [0, 1].map((i) => {
     const m = mod(k.add(i), WAYS).toVar(), a = m.mul(Math.PI / WAYS), T = vec2(cos(a), sin(a)).toVar();
     const at = vec2(dot(p.xz, T).add(slide.element(int(m))).div(S.wide), float(S.top).sub(p.y).div(S.high)).toVar();
-    const by = [gx, gy].map((q) => vec2(dot(q.xz, T).div(S.wide), q.y.negate().div(S.high)).toVar());
+    const by = [gx, gy].map((q) => vec2(dot(q.xz, T).div(S.wide), q.y.negate().div(S.high)).mul(more).toVar());
     const c = texture(seen[0], at).grad(by[0], by[1]).rgb, r = texture(seen[1], at).grad(by[0], by[1]).rgb.toVar();
     return { c, tilt: vec3(T.x, 0, T.y).mul(r.x.sub(0.502)).add(vec3(0, r.y.sub(0.502), 0)).mul(2), open: r.z };
   });
@@ -109,7 +116,7 @@ export function readStone(S: StoneDoc, seen: THREE.Texture[], p: N, way: N, n: N
     col: mix(two[0].c, two[1].c, t).div(vec3(...S.mean)).toVar(),
     tilt: mix(two[0].tilt, two[1].tilt, t).toVar(),
     open: mix(two[0].open, two[1].open, t).toVar(),
-    px: float(S.px),
+    px: wide.mul(S.px),
     square: length(n.xz).toVar(),
   };
 }

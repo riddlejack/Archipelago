@@ -8,7 +8,7 @@ import math
 import numpy as np
 import shapely
 
-from . import lanes, surface
+from . import lanes, road_tables, surface
 from .carriage import GROUND, RANK, Way
 
 COLOURS = ("white", "yellow", "red", "blue", "green", "orange", "lightblue", "turquoise", "brown", "black", "darkred", "lightgreen")
@@ -37,6 +37,7 @@ GLYPHS = {
 class Paint:
     def __init__(self):
         self.rows: list[tuple] = []
+        self.studs: list[tuple] = []  # x, z, which way the road runs, colour
 
     def put(self, q: Way, s0, t0, s1, t1, w0, colour, wear0=.3, wear1=None, w1=None, along=0.0) -> None:
         """One straight strip between two places of a street."""
@@ -107,6 +108,7 @@ def lay(w, plan, streets: list[Way], decks: list[Way]) -> np.ndarray:
     look, t = lanes.look(w), lanes.traffic(w)
     keep = -1 if t.left else 1
     P = Paint()
+    eyes = road_tables.CATS_EYES.get(w.place.get("rc") or "") or road_tables.CATS_EYES.get(w.place.get("cc") or "")
     luck = lambda q, n: (q.seed * (5.13 + 2.91 * n) + .271 * n) % 1
     home = {id(s): (q, at) for q in streets for s, at in q.parts}
     lights = np.array([f.geom.coords[0][:2] for f in w.data["near"].get("infrastructure", []) if f.props.get("class") == "traffic_signals" and f.geom.geom_type == "Point"]).reshape(-1, 2)
@@ -138,7 +140,7 @@ def lay(w, plan, streets: list[Way], decks: list[Way]) -> np.ndarray:
                 continue
             shut[id(q)].append((min(s, s + away * (mouth + .4)), max(s, s + away * (mouth + .4))))
             arms.append((q, s, away, mouth, length, k, signal, RANK.get(q.cls, 9) > top, len(here)))
-    cross = []  # (way, metres along, marked how)
+    cross, plain = [], []  # (way, metres along, marked how), and where people cross with no paint at all
     kind, bar, gap, deep = look.crossing
     sealed = [s for s in plan.main if id(s) in home]
     if sealed:
@@ -146,7 +148,10 @@ def lay(w, plan, streets: list[Way], decks: list[Way]) -> np.ndarray:
         for f in plan.crossings:
             tag = dict(f.props.get("source_tags") or [])
             i = tree.query_nearest(f.geom, max_distance=6, all_matches=False)
-            if len(i) and tag.get("crossing") not in ("unmarked", "no") and tag.get("crossing:markings") != "no":
+            if len(i) and tag.get("crossing") == "unmarked" or len(i) and tag.get("crossing:markings") == "no":
+                q, at = home[id(sealed[int(i[0])])]
+                plain.append((q, at + sealed[int(i[0])].geom.project(f.geom)))
+            elif len(i) and tag.get("crossing") != "no":
                 s = sealed[int(i[0])]
                 q, at = home[id(s)]
                 at += s.geom.project(f.geom)
@@ -161,8 +166,10 @@ def lay(w, plan, streets: list[Way], decks: list[Way]) -> np.ndarray:
         if found is None and q.town and busy and length > mouth + 14 and (signal or luck(q, 3 + round(s) % 7) < look.crossing_share) and RANK.get(q.cls, 9) < 8:
             found = (q, s + away * (mouth + .9 + deep / 2), kind, signal)
             cross.append(found)
+        elif found is None and q.town and length > mouth + 6:  # a corner lets the kerb down whether it is painted or not
+            plain.append((q, s + away * (mouth + .9 + deep / 2)))
         mouths[id(q), round(s, 1), away] = found
-    w.data["crossed"] = [c[:2] for c in cross]  # where the kerb is let down (paving.ramps)
+    w.data["crossed"] = [*(c[:2] for c in cross), *plain]  # where the kerb is let down (paving.ramps)
     for q, at, how, _ in cross:
         _crossing(P, q, at, how, bar if how != "lines" or kind == "lines" else .3, gap, deep, luck(q, 5))
         shut[id(q)].append((at - deep / 2 - .5, at + deep / 2 + .5))
@@ -209,7 +216,8 @@ def lay(w, plan, streets: list[Way], decks: list[Way]) -> np.ndarray:
             words = [v for v in look.words if v in ("STOP", "ALTO", "PARE", "停", "止まれ", "SLOW")] or ["STOP"]
             if words[0] != "SLOW" and luck(q, 11) < (.55 if w.place.get("cc") == "US" else .45 if w.place.get("cc") in ("JP", "MX", "BR") else .15):
                 r = mine[-1 if keep * toward > 0 else 0]
-                _word(P, q, "止まれ" if w.place.get("cc") == "JP" else words[0], at + away * 2.2, (r[0] + r[1]) / 2, toward, .3 + .3 * q.age, min(2.0, (r[1] - r[0]) * .62))
+                word = "止まれ" if w.place.get("cc") == "JP" else words[0]
+                _word(P, q, word, at + away * (6.8 if word == "止まれ" else 3.9), (r[0] + r[1]) / 2, toward, .3 + .3 * q.age, min(2.0, (r[1] - r[0]) * .62))
 
     # ---- lines along the road
     for q in [*streets, *decks]:
@@ -225,6 +233,8 @@ def lay(w, plan, streets: list[Way], decks: list[Way]) -> np.ndarray:
         for (a0, z0, u0, d0), (a1, z1, u1, d1) in zip(x, x[1:]):
             v = z0
             pair = {u0, u1}
+            if q.bridge is not None and big and a1 - z0 > .6:  # girders stand between
+                continue
             if u0 in DRIVEN and u1 in DRIVEN:
                 if "turn" in pair:  # one may turn off from here, not drive on: broken inside
                     side = 1 if u1 == "turn" else -1
@@ -233,10 +243,15 @@ def lay(w, plan, streets: list[Way], decks: list[Way]) -> np.ndarray:
                 elif d0 == d1:
                     if "bus" in pair and u0 != u1:
                         P.along(q, free, v, .2 if t.bus_lane else .15, "white", None if luck(q, 13) < .6 else (3, 1), old)
+                    elif q.bridge is not None and w.place.get("cc") == "US" and q.length > 250 and z0 - a0 < 3.5:
+                        P.along(q, free, v, .13, "white", None, old)  # on a long narrow bridge one stays in lane; beside the line are the marks of an older one
+                        P.along(q, [(a, min(a + 12, b)) for a, b in free for a in np.arange(a, b, 12) if luck(q, a // 12 + 40) < .45], v + .24, .13, "white", (.07, .11), .35)
                     elif striped or q.one:
                         P.along(q, free, v, look.lane[2], "white", look.lane[:2], old)
                 elif striped and roadway >= look.middle_from:
-                    _middle(P, q, free, v, look, old)
+                    _middle(P, q, free, v, look, old, d1 or 1)
+                    if eyes and not q.town and q.bridge is None and big:
+                        _eyes(P, q, free, v, look)
             elif pair & set(PARKED) and pair & set(DRIVEN):
                 if q.town and look.parking_marks != "none" and luck(q, 14) < {"line": .4, "box": .5, "T": .2}.get(look.parking_marks, .8) * (1 if big else .6):
                     P.along(q, free, v, .1, "white", None if look.parking_marks != "box" else (1, 1), old)
@@ -249,6 +264,12 @@ def lay(w, plan, streets: list[Way], decks: list[Way]) -> np.ndarray:
                 if (big or q.bridge is not None) and (q.bridge is not None or luck(q, 16) < share + .5 * (share >= .3 and q.cls in ("motorway", "trunk"))):
                     inner = q.one and (v < 0) == (q.one * keep > 0)  # beside the median
                     P.along(q, free, v, width or .1, look.median_edge if inner else colour, (on, off) if k_ == "dash" else None, old * .7)
+        if q.bridge is not None and big:  # beside a girder there is a line too
+            for i, (a, b, use, _) in enumerate(x):
+                for t_, o in ((a + .16, x[i - 1] if i else None), (b - .16, x[i + 1] if i + 1 < len(x) else None)):
+                    if use in DRIVEN and (o is None or max(a - o[1], o[0] - b) > .6):
+                        inner = q.one and i == 0
+                        P.along(q, free, t_, .12, look.median_edge if inner else look.edge_open[0] or "white", None, old)
         # by the kerb of a town: a line now and then, and where one may not stop
         if q.town and q.bridge is None and big and x[0][2] in DRIVEN and x[-1][2] in DRIVEN and luck(q, 16) < look.edge_town[5]:
             for v in (a + .45, z - .45):
@@ -285,6 +306,7 @@ def lay(w, plan, streets: list[Way], decks: list[Way]) -> np.ndarray:
                             _word(P, q, part, s + (r[3] or 1) * 4.2 * i, mid, r[3] or 1, old, 1.9)
             elif r[2] in ("angled", "square") and look.parking_marks != "none":
                 _bays(P, q, free, r, old, keep)
+    w.data["studs"] = eyes, [s for s in P.studs if shapely.contains_xy(plan.box, s[0], s[1])]
     out = np.array(P.rows, np.float32).reshape(-1, STRIP)
     if len(out):
         out = out[shapely.contains_xy(plan.box, out[:, 0], out[:, 1]) & shapely.contains_xy(plan.box, out[:, 2], out[:, 3])]
@@ -333,7 +355,28 @@ def _side(q: Way, d: int, keep: int) -> tuple[float, float]:
     return (mid + .1, hi - .1) if d * keep > 0 else (lo + .1, mid - .1)
 
 
-def _middle(P: Paint, q: Way, free, v, look, old) -> None:
+SIGHT, ZONE = 190, 5  # how far one must see to pass, in metres, and the fewest pieces of road that are worth letting anybody pass on
+
+
+def _unseen(q: Way, e) -> list[tuple[bool, bool]]:
+    """For each piece of an open road between the places `e`: may those who drive along it not pass there, and those who come the other way?
+    They may where they see far enough ahead."""
+    turn = np.array([q.bend(max(c - 12, 0), min(d + 12, q.length)) for c, d in zip(e, e[1:])])
+    ahead = max(1, round(SIGHT / max(e[1] - e[0], 1)))
+    out = []
+    for t in (turn, turn[::-1]):
+        sees = np.array([t[i:i + ahead].sum() < .5 and t[i] < .3 for i in range(len(t))])
+        # too short a stretch to pass on is none
+        edge = np.flatnonzero(np.diff(np.concatenate([[0], sees.astype(int), [0]])))
+        for a, b in zip(edge[::2], edge[1::2]):
+            if b - a < min(ZONE, len(t)):
+                sees[a:b] = False
+        out.append(~sees)
+    return [(bool(a), bool(b)) for a, b in zip(out[0], out[1][::-1])]
+
+
+def _middle(P: Paint, q: Way, free, v, look, old, right=1) -> None:
+    """`right`: which way they drive who have this line on their left; 1 is along the way."""
     kind, on, off, width = look.middle_town if q.town else look.middle_open
     ban = look.middle_ban
     if kind == "none":
@@ -354,9 +397,9 @@ def _middle(P: Paint, q: Way, free, v, look, old) -> None:
                 step = 24
                 n = max(1, round((hi - lo) / step))
                 e = np.linspace(lo, hi, n + 1)
-                for c, d in zip(e, e[1:]):
-                    tight = not q.town and q.bend(max(c - 20, 0), min(d + 20, q.length)) > .32
-                    now = (ban[1], ban[0]) if tight else (kind, look.middle_colour)
+                ways = [(False, False)] * n if q.town else _unseen(q, e)
+                for c, d, shut in zip(e, e[1:], ways):
+                    now = (kind, look.middle_colour) if not any(shut) else (ban[1], ban[0]) if all(shut) or ban[1] != "double" else ("solid_dash" if shut[0] == (right > 0) else "dash_solid", ban[0])
                     if cut and cut[-1][2:] == now:
                         cut[-1] = (cut[-1][0], d, *now)
                     else:
@@ -366,11 +409,22 @@ def _middle(P: Paint, q: Way, free, v, look, old) -> None:
         for c, d, k, colour in cut:
             w_ = width or .1
             dash = (on or 3, off or 6)
-            if k in ("double", "double_dash", "solid_dash"):
+            if k in ("double", "double_dash", "solid_dash", "dash_solid"):
                 for i, o in enumerate((-.1 - w_ / 2 + .05, .1 + w_ / 2 - .05)):
-                    P.along(q, [(c, d)], v + o, w_, colour, dash if k == "double_dash" or k == "solid_dash" and i else None, old)
+                    P.along(q, [(c, d)], v + o, w_, colour, dash if k == "double_dash" or k == "solid_dash" and i == 0 or k == "dash_solid" and i else None, old)
             else:
                 P.along(q, [(c, d)], v, w_, colour, dash if k == "dash" else None, old)
+
+
+def _eyes(P: Paint, q: Way, free, v, look) -> None:
+    """Studs in every second gap of the middle line, or as far apart where it is whole."""
+    _, on, off, _ = look.middle_open
+    step = 2 * ((on + off) or 9)
+    for a, b in free:
+        for s in np.arange(math.ceil(a / step) * step, b, step):
+            (x, z), (x1, z1) = _spot(q, s, v), _spot(q, min(s + .5, q.length), v)
+            if (x1 - x) ** 2 + (z1 - z) ** 2 > .01:
+                P.studs.append((round(float(x), 2), round(float(z), 2), round(math.atan2(x1 - x, z1 - z), 3), int(look.middle_colour == "yellow")))
 
 
 def big_enough(q: Way) -> bool:
@@ -421,13 +475,19 @@ def _word(P: Paint, q: Way, word, s, t, d, wear, wide) -> None:
     cell = min(wide / max(n, 2.2), .62) if not tall else 1.3
     high, stroke = 2.4 if not tall else 1.5, .11 if n > 1 else .15
     for i, ch in enumerate(word):
-        x0 = (-n * cell / 2 + i * cell + cell * .12) if not tall else -cell / 2
+        x0 = (-n * cell / 2 + i * cell + cell * .15) if not tall else -cell / 2
         y0 = i * 1.9 if tall else 0
         for line in GLYPHS[ch].split("|"):
             p = [tuple(map(float, v.split(","))) for v in line.split()]
             for (a, b), (c, e) in zip(p, p[1:]):
-                k = cell * (.76 if not tall else 1) / 4
-                P.put(q, s + d * (y0 + b / 6 * high), t + d * (x0 + a * k), s + d * (y0 + e / 6 * high), t + d * (x0 + c * k), stroke, "white", wear)
+                k = cell * (.7 if not tall else 1) / 4
+                v, u = np.array([y0 + b / 6 * high, x0 + a * k]), np.array([y0 + e / 6 * high, x0 + c * k])
+                l = math.dist(u, v)
+                v, u = v - (u - v) / l * stroke * .3, u + (u - v) / l * stroke * .3  # so that strokes meet at their corners
+                n_ = max(1, math.ceil(l / .5))  # in short pieces, which lie on the road as it bends
+                for f in range(n_):
+                    o, z = v + (u - v) * f / n_, v + (u - v) * (f + 1) / n_
+                    P.put(q, s + d * o[0], t + d * o[1], s + d * z[0], t + d * z[1], stroke, "white", wear, along=l * f / n_)
 
 
 def _bicycle(P: Paint, q: Way, s, t, d, wear) -> None:

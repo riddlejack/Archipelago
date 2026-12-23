@@ -1,0 +1,216 @@
+// THE GROUND OF A DRAFT: what each spot of the four squares is made of, and its colour. The map says what it knows, land cover the rest, the
+// satellite what is green within a town and which colour the grass, the rock and the earth of this place are (photocopy/surface.py's rules).
+import type { Ring, WorldDoc } from '../load';
+import { packed } from './heights';
+import { RINGS, dice, turn, type Files, type Plot, type Rgb, type Shape } from './plot';
+import { at, blur, lumps } from './raster';
+import { fill } from './roads-field';
+import type { Seen } from './sat';
+
+export const SOIL = 0, GRASS = 1, FOREST = 2, ASPHALT = 3, PAVING = 4, SAND = 5, ROCK = 6, GRAVEL = 7, FIELD = 8, SNOW = 9, SCRUB = 10, BED = 11, COBBLE = 12, PITCH = 13, ROOFTOP = 14, DECK = 15;
+/** linear, where nothing measured says otherwise */
+const ALBEDO: Rgb[] = [[0.17, 0.125, 0.085], [0.075, 0.115, 0.035], [0.055, 0.06, 0.03], [0.075, 0.075, 0.077], [0.26, 0.25, 0.235], [0.4, 0.33, 0.23], [0.23, 0.215, 0.195], [0.24, 0.215, 0.18], [0.16, 0.14, 0.065], [0.8, 0.82, 0.85], [0.13, 0.125, 0.06], [0.12, 0.115, 0.09], [0.17, 0.16, 0.15], [0.07, 0.13, 0.05], [0.2, 0.2, 0.2], [0.2, 0.15, 0.1]];
+const COVER: Record<string, number> = { barren: SOIL, crop: FIELD, forest: FOREST, grass: GRASS, mangrove: FOREST, moss: SCRUB, shrub: SCRUB, snow: SNOW, urban: PAVING, wetland: GRASS };
+const USE: Record<string, number> = {
+  grass: GRASS, park: GRASS, garden: GRASS, lawn: GRASS, village_green: GRASS, cemetery: GRASS, grave_yard: GRASS, meadow: GRASS, golf_course: GRASS, fairway: GRASS, green: PITCH, bunker: SAND, beach: SAND, sand: SAND, dune: SAND,
+  forest: FOREST, wood: FOREST, scrub: SCRUB, heath: SCRUB, pitch: PITCH, playground: SAND, farmland: FIELD, orchard: GRASS, vineyard: SOIL, allotments: GRASS, bare_rock: ROCK, rock: ROCK, stone: ROCK, scree: GRAVEL, shingle: GRAVEL, glacier: SNOW,
+  wetland: GRASS, grassland: GRASS, pedestrian: PAVING, plaza: PAVING, pier: DECK, track: PITCH, parking: ASPHALT, runway: ASPHALT, taxiway: ASPHALT, apron: ASPHALT, construction: SOIL, quarry: GRAVEL, recreation_ground: GRASS, fell: SCRUB,
+  cliff: ROCK, breakwater: ROCK, groyne: ROCK, jetty: PAVING, mole: PAVING, quay: PAVING, marsh: GRASS, swamp: FOREST, tidalflat: SAND, mud: SOIL, salt_marsh: GRASS, reedbed: GRASS, saltmarsh: GRASS, flowerbed: SOIL, shrubbery: SCRUB, tundra: SCRUB };
+const LAID: Record<string, number> = { sett: COBBLE, cobblestone: COBBLE, unhewn_cobblestone: COBBLE, pebblestone: COBBLE, paving_stones: PAVING, bricks: PAVING, brick: PAVING, stone: PAVING, tiles: PAVING, asphalt: ASPHALT, concrete: ASPHALT, gravel: GRAVEL, fine_gravel: GRAVEL, compacted: GRAVEL, ground: SOIL, dirt: SOIL, earth: SOIL, unpaved: SOIL, grass: GRASS, wood: DECK, sand: SAND };
+const OPEN = new Set(['pedestrian', 'plaza', 'marketplace', 'parking', 'playground', 'jetty', 'quay']);
+const SMALL_STONES = new Set('IT VA SM CZ SK PL AT DE HU LU BE DK SE LV LT EE PT'.split(' '));
+/** short grass that somebody cuts */
+const CUT = new Set(['grass', 'park', 'garden', 'lawn', 'village_green', 'cemetery', 'grave_yard', 'golf_course', 'fairway', 'green', 'pitch', 'recreation_ground']);
+const BUILT = new Set([ASPHALT, PAVING, COBBLE, ROOFTOP, DECK]);
+const LUM = [0.3, 0.6, 0.1];
+
+/** The month's usual temperature inland at a latitude, less 6.5 degrees a kilometre (surface.py). */
+export function warmth(lat: number, month: number, elevation: number): number {
+  const a = Math.abs(lat), year = 27.5 - 0.0085 * a * a, swing = Math.min(a * 0.33, 17), peak = lat >= 0 ? 7.5 : 1.5;
+  return year + swing * Math.cos(((month - peak) / 12) * 2 * Math.PI) - 0.0065 * Math.max(elevation, 0);
+}
+
+export interface Grounds { files: Files; rings: Ring[]; /** classes of each ring */ classes: Uint8Array<ArrayBuffer>[]; /** a byte a metre of the near ring, for the plants */ low: Uint8Array<ArrayBuffer>; /** share of the near square's ground that is built on */ built: number }
+
+/** Sums that need nothing but what they are given, and may be done beside the rest (helper.ts). */
+export type Aside = { sum: 'colour'; k: Uint8Array<ArrayBuffer>; n: number; cell: number; half: number; s: Seen | null; kit: Record<string, Rgb>; ring: number; seed: number } | { sum: 'sky'; h: Float32Array<ArrayBuffer>; n: number; cell: number; roof: Uint8Array<ArrayBuffer> | null; tall: number };
+export const work = (a: Aside): Uint8ClampedArray<ArrayBuffer> => (a.sum === 'colour' ? colour(a.k, a.n, a.cell, a.half, a.s, a.kit, a.ring, a.seed) : sky(a.h, a.n, a.cell, a.roof, a.tall));
+
+export function ground(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wet: (Uint8Array | null)[], laid: { n: number; of: Uint8Array } | null): Grounds & { asides: { name: string; ask: Aside }[] } {
+  const { lands, kit } = plot, files: Files = {}, rings: Ring[] = [], classes: Uint8Array<ArrayBuffer>[] = [], asides: { name: string; ask: Aside }[] = [], low = new Uint8Array(1024 * 1024), month = kit.month, lat = plot.frame.lat, up = -plot.sea;
+  // where houses stand, how thick
+  const roof = new Uint8Array(1024 * 1024), H = RINGS[0].half;
+  for (const b of plot.map.building ?? []) if (b.props.is_underground !== true) fill(b.p, H, 1024, (j, a, e) => { roof.fill(1, j * 1024 + a, j * 1024 + e + 1); });
+  const thick = Float32Array.from(roof);
+  blur(thick, 1024, 22);
+  let built = 0;
+  for (const v of roof) built += v;
+
+  for (let r = 0; r < 4; r++) {
+    const l = lands[r], n = r === 0 ? 2048 : l.n, cell = (2 * l.half) / n, k = new Uint8Array(n * n).fill(lat < 40 && lat > -40 ? SCRUB : GRASS), told = new Uint8Array(n * n), s = sats[r], f = n / l.n;
+    const cover = new Uint8Array(n * n);
+    for (const q of layers[r]) if (q.layer === 'land_cover' && q.kind === 3) { const c = COVER[String(q.props.subtype ?? q.props.class)]; if (c !== undefined) fill(q.p, l.half, n, (j, a, e) => { k.fill(c, j * n + a, j * n + e + 1); cover.fill(c + 1, j * n + a, j * n + e + 1); }); }
+    // ---- a town between its houses: green where the satellite sees green, else what towns are floored with there
+    if (r < 2) for (let j = 0, o = 0; j < n; j++) for (let i = 0; i < n; i++, o++) {
+      if (k[o] !== PAVING) continue;
+      const x = (i + 0.5) * cell - l.half, z = (j + 0.5) * cell - l.half, t = Math.max(Math.abs(x), Math.abs(z)) < H - 1 ? at(thick, 1024, H, x, z) : 0.3, g = s ? green(s, x, z) : 0.35, wob = lumps(x, z, 9) * 0.6 + lumps(x, z, 2.7, 2) * 0.4;
+      if (t > 0.42 - (g > 0.55 ? 0 : 0.06)) continue;
+      const leafy = g * 1.15 + (0.3 - t) * 1.1 + (wob - 0.5) * 0.5;
+      k[o] = leafy > 0.42 ? GRASS : leafy > 0.27 || t < 0.1 ? SOIL : PAVING;
+    }
+    // ---- what the map says, the widest first
+    const said: { a: number; c: number; q: Shape; w: string }[] = [];
+    for (const q of layers[r]) if (q.kind === 3 && q.layer !== 'land_cover' && q.layer !== 'water') {
+      const w = String(q.props.class ?? q.props.subtype ?? ''), c = OPEN.has(w) ? LAID[String(q.props.surface ?? '')] ?? (SMALL_STONES.has(kit.cc) && ['plaza', 'pedestrian', 'marketplace'].includes(w) ? COBBLE : USE[w]) : USE[w] ?? USE[String(q.props.subtype ?? '')];
+      if (c === undefined || (q.layer === 'infrastructure' && !['pier', 'jetty', 'quay', 'breakwater', 'groyne', 'mole', 'runway', 'taxiway', 'apron'].includes(w))) continue;
+      said.push({ a: Math.abs(turn(q.p[0])), c, q, w });
+    }
+    for (const { c, q, w } of said.sort((a, b) => b.a - a.a)) {
+      fill(q.p, l.half, n, (j, a, e) => { k.fill(c, j * n + a, j * n + e + 1); told.fill(1, j * n + a, j * n + e + 1); });
+      if (r === 0) fill(q.p, H, 1024, (j, a, e) => { low.fill(CUT.has(w) && (c === GRASS || c === PITCH) ? 254 : 0, j * 1024 + a, j * 1024 + e + 1); });
+    }
+    if (r === 0) for (let o = 0; o < k.length; o++) if (k[o] === GRASS && cover[o] === PAVING + 1 && !told[o]) low[(o >> 12) * 1024 + ((o & 2047) >> 1)] = 254;
+
+    // ---- steep ground sheds its soil; snow lies where it was seen in a month cold enough
+    const m = l.n, h = l.h, seen = !!s;
+    for (let j = 0, o = 0; j < n; j++) for (let i = 0; i < n; i++, o++) {
+      const a = Math.min(m - 2, Math.max(1, Math.floor(i / f))), b = Math.min(m - 2, Math.max(1, Math.floor(j / f))), q = b * m + a, c = k[o], x = (i + 0.5) * cell - l.half, z = (j + 0.5) * cell - l.half;
+      const sl = Math.hypot(h[q + 1] - h[q - 1], h[q + m] - h[q - m]) / (2 * l.cell);
+      if (!BUILT.has(c) && c !== SAND && c !== SNOW && sl > 0.62) {
+        const g = seen ? green(s!, x, z) : 0.4, hold = (c === FOREST ? 54 : 38) + 12 * g + 7 * (lumps(x, z, Math.max(12, cell * 3)) - 0.5);
+        if (sl > Math.tan((hold * Math.PI) / 180)) k[o] = ROCK;
+      } else if (c === PAVING && sl > 0.55) k[o] = SOIL;
+      if (s) {
+        const p = spot(s, x, z);
+        if (p[0] >= 0) {
+          const lo = Math.min(p[0], p[1], p[2]), hi = Math.max(p[0], p[1], p[2]);
+          if (lo > 0.3 && hi - lo < 0.08 && cover[o] !== PAVING + 1 && c !== ASPHALT && warmth(lat, month, h[q] + up) < 7) k[o] = SNOW;
+          else if (k[o] === SNOW && lo < 0.22) k[o] = ROCK;
+          // the map's cover is of one year and coarse: grass the satellite sees bare is bare
+          else if (!told[o] && (k[o] === GRASS || k[o] === SCRUB) && r && hi > 0.24 && green(s, x, z) < 0.12) k[o] = lo > 0.24 ? SAND : SOIL;
+        }
+      } else if (k[o] === SNOW && warmth(lat, month, h[q] + up) > 8) k[o] = ROCK;
+    }
+    const w = wet[r];
+    if (w) for (let j = 0, o = 0; j < n; j++) for (let i = 0; i < n; i++, o++) if (w[Math.floor(j / f) * m + Math.floor(i / f)]) k[o] = BED;
+    if (r === 0 && laid) for (let o = 0; o < k.length; o++) if (laid.of[o] !== 255 && k[o] !== BED) { k[o] = laid.of[o]; if (low[(o >> 12) * 1024 + ((o & 2047) >> 1)] === 254) low[(o >> 12) * 1024 + ((o & 2047) >> 1)] = 0; }
+    if (r === 1) roads(plot, k, n, l.half);
+    if (r === 0) for (let o = 0; o < roof.length; o++) if (roof[o]) low[o] = 255;
+    classes.push(k);
+    files[`class${r}.gzb`] = k;
+  }
+
+  // ---- colours, together, so that a kind of ground is the same colour in all the squares
+  for (let r = 0; r < 4; r++) {
+    const l = lands[r], n = r === 0 ? 2048 : l.n;
+    asides.push({ name: `colour${r}`, ask: { sum: 'colour', k: classes[r], n, cell: (2 * l.half) / n, half: l.half, s: sats[r] ?? null, kit: kit.ground.colour, ring: r, seed: plot.seed } });
+    const { file, min, max } = packed(l.h, l.n);
+    files[`height${r}.gzb`] = file;
+    if (r < 2) asides.push({ name: `sky${r}`, ask: { sum: 'sky', h: l.h as Float32Array<ArrayBuffer>, n: l.n, cell: l.cell, roof: r === 0 ? roof : null, tall: tops(plot) } });
+    rings.push({ half: l.half, cx: 0, cz: 0, cell: l.cell, height: { file: `height${r}.gzb`, min, max, n: l.n }, colour: `colour${r}.webp`, classes: { file: `class${r}.gzb`, n }, sky: r < 2 ? `sky${r}.webp` : null });
+  }
+  return { files, rings, classes, low, asides, built: built / roof.length };
+}
+
+/** How high the houses round here stand, on the whole: for the shade in the streets. */
+function tops(plot: Plot): number {
+  const h = (plot.map.building ?? []).map((b) => Number(b.props.height ?? 0) || Number(b.props.num_floors ?? 0) * 3.2).filter((v) => v > 2).sort((a, b) => a - b);
+  return h.length > 20 ? h[h.length >> 1] : plot.kit.kind === 'city' ? 14 : 7;
+}
+
+const got: Rgb = [0, 0, 0];
+function spot(s: Seen, x: number, z: number): Rgb {
+  const c = (2 * s.half) / s.n, i = Math.floor((x + s.half) / c), j = Math.floor((z + s.half) / c), o = (j * s.n + i) * 3;
+  if (i < 0 || j < 0 || i >= s.n || j >= s.n) { got[0] = got[1] = got[2] = -1; return got; }
+  got[0] = s.rgb[o]; got[1] = s.rgb[o + 1]; got[2] = s.rgb[o + 2];
+  return got;
+}
+/** How green a spot was seen to be, 0 to 1. */
+export function green(s: Seen, x: number, z: number): number {
+  const [r, g, b] = spot(s, x, z), sum = r + g + b;
+  return sum <= 0 ? 0.4 : Math.min(1, Math.max(0, ((2 * g - r - b) / sum + 0.02) / 0.22 + Math.max(0, 0.1 - (r + g) / 2) * 2.4));
+}
+
+/** The streets of the middle square, on its own cells: a share of each. */
+function roads(plot: Plot, k: Uint8Array, n: number, half: number): void {
+  const c = (2 * half) / n;
+  for (const s of plot.map.segment ?? []) {
+    const w = String(s.props.class ?? '');
+    if (s.kind !== 2 || !['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'residential', 'unclassified'].includes(w)) continue;
+    const big = ['motorway', 'trunk', 'primary'].includes(w);
+    for (const p of s.p) for (let i = 0; i + 3 < p.length; i += 2) {
+      const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], d = Math.hypot(dx, dz);
+      for (let t = 0; t < d; t += c * 0.8) { const a = Math.floor((p[i] + (dx * t) / d + half) / c), b = Math.floor((p[i + 1] + (dz * t) / d + half) / c); if (a >= 0 && b >= 0 && a < n && b < n && (big || dice(a, b) < 0.75) && k[b * n + a] !== BED) k[b * n + a] = ASPHALT; }
+    }
+  }
+}
+
+/** sRGB bytes with a fourth of nothing, ready for a canvas. */
+function colour(k: Uint8Array, n: number, cell: number, half: number, s: Seen | null, kit: Record<string, Rgb>, ring: number, seed: number): Uint8ClampedArray<ArrayBuffer> {
+  const out = new Uint8ClampedArray(n * n * 4), mean = ALBEDO.map((a, c): Rgb => kit[c] ?? a), light = new Float32Array(16).fill(0.1);
+  if (s) {
+    // what each kind of ground was seen as: the middle of the picture's points that are wholly of it
+    const c = (2 * s.half) / s.n, lots: number[][][] = ALBEDO.map(() => [[], [], [], []]), inn = Math.min(half, s.half) - c, step = Math.max(1, Math.round((inn * 2) / c / 300));
+    for (let j = 0; j < s.n; j += step) for (let i = 0; i < s.n; i += step) {
+      const x = (i + 0.5) * c - s.half, z = (j + 0.5) * c - s.half, q = (j * s.n + i) * 3;
+      if (Math.max(Math.abs(x), Math.abs(z)) > inn || s.rgb[q] < 0) continue;
+      const cls = (a: number, b: number) => k[Math.min(n - 1, Math.max(0, Math.floor((z + b + half) / cell))) * n + Math.min(n - 1, Math.max(0, Math.floor((x + a + half) / cell)))], v = cls(0, 0), e = c * 0.5;
+      if (cls(e, 0) !== v || cls(-e, 0) !== v || cls(0, e) !== v || cls(0, -e) !== v) continue;
+      const L = lots[v];
+      for (let a = 0; a < 3; a++) L[a].push(s.rgb[q + a]);
+      L[3].push(s.rgb[q] * LUM[0] + s.rgb[q + 1] * LUM[1] + s.rgb[q + 2] * LUM[2]);
+    }
+    for (let v = 0; v < 16; v++) {
+      const L = lots[v];
+      if (L[3].length < 12) { light[v] = 0; continue; }
+      const mid = L.map((a) => a.sort((p, q) => p - q)[a.length >> 1]), trust = BUILT.has(v) ? 0.35 : v === SAND ? 0.95 : 0.85, base = kit[v] && !BUILT.has(v) ? kit[v] : ALBEDO[v];
+      light[v] = mid[3];
+      if (v === SNOW || v === BED) continue;
+      const grey = (mid[0] + mid[1] + mid[2]) / 3, was = BUILT.has(v) ? [grey * 1.01, grey, grey * 0.985] : mid;
+      mean[v] = v === ASPHALT && cell < 8 ? (ALBEDO[v].map((a) => a * Math.min(1.35, Math.max(0.85, grey / 0.12))) as Rgb) : (base.map((b, a) => b * (1 - trust) + was[a] * trust) as Rgb);
+    }
+  }
+  const curve = new Uint8Array(4097);
+  for (let i = 0; i <= 4096; i++) { const v = i / 4096; curve[i] = Math.round(255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055)); }
+  const fine = cell < 2;
+  for (let j = 0, o = 0; j < n; j++) for (let i = 0; i < n; i++, o++) {
+    const v = k[o], m = mean[v], x = (i + 0.5) * cell - half, z = (j + 0.5) * cell - half;
+    let r = m[0], g = m[1], b = m[2];
+    if (s && light[v] > 0 && !(BUILT.has(v) && fine) && Math.abs(x) < s.half && Math.abs(z) < s.half) {
+      const u = Math.min(s.n - 1.001, Math.max(0, ((x + s.half) / (2 * s.half)) * s.n - 0.5)), w = Math.min(s.n - 1.001, Math.max(0, ((z + s.half) / (2 * s.half)) * s.n - 0.5)), a = u | 0, e = w | 0, p = u - a, t = w - e, q = (e * s.n + a) * 3, d = q + s.n * 3, S = s.rgb;
+      if (S[q] >= 0 && S[q + 3] >= 0 && S[d] >= 0 && S[d + 3] >= 0) {
+        const mix = (c: number) => (S[q + c] * (1 - p) + S[q + 3 + c] * p) * (1 - t) + (S[d + c] * (1 - p) + S[d + 3 + c] * p) * t, R = mix(0), G = mix(1), B = mix(2), L = Math.max(1e-3, R * 0.3 + G * 0.6 + B * 0.1);
+        if (v === SNOW) { const q2 = Math.min(1, Math.max(0.75, L / 0.34)); r = m[0] * q2; g = m[1] * q2; b = m[2] * q2; }
+        else {
+          const rel = L / light[v], lift = rel < 0.62 ? (0.62 - (0.62 - rel) * 0.3) / rel : rel > 1.7 ? (1.7 + (rel - 1.7) * 0.3) / rel : 1, ml = m[0] * 0.3 + m[1] * 0.6 + m[2] * 0.1, own = BUILT.has(v) ? 0.5 : fine ? 0.62 : 0.78, f = (lift / light[v]) * ml;
+          r = r * (1 - own) + R * f * own; g = g * (1 - own) + G * f * own; b = b * (1 - own) + B * f * own;
+        }
+      }
+    }
+    // nothing lies as even as a sum of tiles
+    if (ring < 2) { const wob = 1 + (lumps(x, z, fine ? 6.5 : 40, seed) - 0.5) * (BUILT.has(v) ? 0.08 : 0.2) + (lumps(x, z, fine ? 1.7 : 17, seed + 3) - 0.5) * (BUILT.has(v) ? 0.05 : 0.14); r *= wob; g *= wob; b *= wob; }
+    const q = o * 4;
+    out[q] = curve[Math.min(4096, Math.max(0, (r * 4096) | 0))]; out[q + 1] = curve[Math.min(4096, Math.max(0, (g * 4096) | 0))]; out[q + 2] = curve[Math.min(4096, Math.max(0, (b * 4096) | 0))]; out[q + 3] = 255;
+  }
+  return out;
+}
+
+/** How much of the sky each spot sees, from the horizon in eight directions, on half as many points a side; houses stand in the way. */
+function sky(h: Float32Array, n: number, cell: number, roof: Uint8Array | null, tall: number): Uint8ClampedArray<ArrayBuffer> {
+  const m = n / 2, g = new Float32Array(m * m), c = cell * 2, reach = roof ? 80 : 40 * cell, steps = [...new Set(Array.from({ length: 7 }, (_, i) => Math.round(Math.max(2, reach / c) ** (i / 6))))];
+  for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) { const o = j * 2 * n + i * 2; g[j * m + i] = h[o] + (roof && roof[o] ? tall : 0); }
+  const sum = new Float32Array(m * m), best = new Float32Array(m * m), D = 8;
+  for (let d = 0; d < D; d++) {
+    best.fill(0);
+    const a = (d * 2 * Math.PI) / D, ux = Math.cos(a), uz = Math.sin(a);
+    for (const s of steps) {
+      const di = Math.round(ux * s), dj = Math.round(uz * s), far = 1 / (Math.hypot(di, dj) * c || 1);
+      for (let j = 0; j < m; j++) { const q = Math.min(m - 1, Math.max(0, j + dj)) * m, o = j * m, i0 = Math.max(0, -di), i1 = Math.min(m, m - di); for (let i = i0; i < i1; i++) { const v = (g[q + i + di] - g[o + i]) * far; if (v > best[o + i]) best[o + i] = v; } }
+    }
+    for (let o = 0; o < sum.length; o++) sum[o] += 1 / (1 + best[o] * best[o]);
+  }
+  const out = new Uint8ClampedArray(m * m * 4);
+  for (let o = 0; o < sum.length; o++) { const v = (sum[o] / D) * 255; out[o * 4] = out[o * 4 + 1] = out[o * 4 + 2] = v; out[o * 4 + 3] = 255; }
+  return out;
+}
+export type GroundDoc = Pick<WorldDoc, 'rings'>;

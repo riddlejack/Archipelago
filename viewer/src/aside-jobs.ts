@@ -9,13 +9,16 @@ import { bubblePixels, heapPixels, noisePixels, strandPixels } from './noise-sum
 import { patternPixels } from './pattern-sums';
 import { bakePoses } from './person-gait';
 import { sprayPixels } from './plant-sheet';
+import { unturn } from './squeeze-sums';
 import { cutLayers, surface } from './surface-sums';
 import { heap, pebbles } from './sward-sums';
+import { thrownCast, thrownOpen } from './thrown-sums';
+import { treeField } from './tree-field-sums';
 import { barkPixels, treeSheet, treeWood } from './tree-sums';
 import { soundOf } from './sound-bake';
 import { lacePixels, ripplePixels } from './wave-sums';
 
 export const JOBS = {
   ground, surface, cutLayers, cliffTiles, bulge, treeWood, treeSheet, barkPixels, sprayPixels, heap, pebbles, patternPixels, bakePoses,
-  airTables, soundOf, noisePixels, bubblePixels, heapPixels, strandPixels, ripplePixels, lacePixels,
+  airTables, soundOf, noisePixels, bubblePixels, heapPixels, strandPixels, ripplePixels, lacePixels, unturn, thrownOpen, thrownCast, treeField,
 };

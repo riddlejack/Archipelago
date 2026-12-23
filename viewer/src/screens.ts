@@ -4,7 +4,6 @@
 import * as THREE from 'three/webgpu';
 import { Fn, attribute, clamp, float, floor, fract, fwidth, int, length, max, min, mix, mod, normalize, oneMinus, positionGeometry, positionViewDirection, pow, renderGroup, select, sin, smoothstep, step, texture, transformNormalToView, uniform, varying, vec2, vec3 } from './nodes';
 import { solid } from './casters';
-import type { Light } from './lamplight';
 import { Source, type WorldDoc } from './load';
 import { ROWS, SIDE, album, paint } from './screens-art';
 import type { Sky } from './sky';
@@ -14,12 +13,6 @@ type N = any;
 /** x, y, z of its middle, where its right hand points (x, z), width, height, shape, lit 0 or printed 1, seed */
 export type Board = [number, number, number, number, number, number, number, number, number, number];
 const BLADE = 4, TICKER = 5, TURN = 9;
-
-/** What the boards throw on the street after dark, as lamps a few steps before them. */
-export function boardLights(boards: Board[] | undefined): Light[] {
-  const tones: [number, number, number][] = [[1, 0.72, 0.64], [0.68, 0.84, 1], [1, 0.88, 0.7], [0.95, 0.74, 0.96], [0.95, 0.95, 1], [0.72, 1, 0.9]];
-  return (boards ?? []).filter((b) => b[7] !== BLADE && b[1] - b[6] / 2 < 16).map(([x, , z, dx, dz, w, h, , printed, seed]) => ({ x: x - dz * 6, z: z + dx * 6, y: 8, ground: 0, lumen: Math.min(w * h, 90) * (printed ? 0.004 : 0.013), tone: tones[seed % tones.length] }));
-}
 
 function layers(data: Uint8Array, side: number, n: number): THREE.DataArrayTexture {
   const map = new THREE.DataArrayTexture(data, side, side, n);
