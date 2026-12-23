@@ -822,18 +822,28 @@ def along_the_edge(u: dict, world, trees: np.ndarray, reach: float = 700.0) -> n
     x, z = c.x + x + rng.uniform(-1.6, 1.6, len(x)), c.z + z + rng.uniform(-1.6, 1.6, len(z))
     y = np.asarray(world.height(x, z, "ground"))
     px, d = c.project(np.column_stack([x, y, z]))
-    on = (d > 40) & (d < reach) & (px[:, 0] >= 0) & (px[:, 0] < W) & (px[:, 1] > .9 * H) & (px[:, 1] < 1.3 * H)
+    on = (d > 40) & (d < reach) & (px[:, 0] >= 0) & (px[:, 0] < W) & (px[:, 1] > .7 * H) & (px[:, 1] < 1.3 * H)
     x, y, z, px, d = x[on], y[on], z[on], px[on], d[on]
     grid, wet = world.grids[0], (world.data.get("water_wet") or [None])[0]
-    if wet is not None and len(x):  # none of them in the water
-        i, j = (np.clip(np.rint(v).astype(int), 0, grid.n - 1) for v in grid.rc(x, z))
-        dry = ~(grid.contains(x, z) & (np.asarray(wet)[i, j] > 0))
-        x, y, z, px, d = x[dry], y[dry], z[dry], px[dry], d[dry]
+    if wet is None or not len(x):
+        return none
+    i, j = (np.clip(np.rint(v).astype(int), 0, grid.n - 1) for v in grid.rc(x, z))
+    afloat, known = np.asarray(wet)[i, j] > 0, grid.contains(x, z)
+    part = px[:, 0].astype(int) * 40 // W  # the bank's own edge against the water, a fortieth of the frame at a time: only what rises over that is a tree
+    r, k = np.nonzero(np.asarray(wet) > 0)
+    X, Z = (np.broadcast_to(v, (grid.n, grid.n))[r, k] for v in grid.centres())
+    shore, far = c.project(np.column_stack([X, np.asarray(world.data["water_level"][0])[r, k], Z]))
+    on = (far > 40) & (far < reach) & (shore[:, 0] >= 0) & (shore[:, 0] < W)
+    edge = np.zeros(40)
+    np.maximum.at(edge, shore[on, 0].astype(int) * 40 // W, shore[on, 1])
+    dry = known & ~afloat & (px[:, 1] > np.maximum(edge[part], .9 * H)) & (edge[part] > 0)
+    x, y, z, px, d, part = x[dry], y[dry], z[dry], px[dry], d[dry], part[dry]
     if not len(x):
         return none
     q = px[:, 0].astype(int)
+    ok = top[q] < edge[part] - .01 * H
     tall = (px[:, 1] - top[q]) * d / c.f * rng.uniform(.7, 1.0, len(x))
-    ok = (top[q] < H) & (tall > 2) & (tall < 16) & (cKDTree(trees[:, [0, 2]]).query(np.column_stack([x, z]))[0] > .22 * tall)
+    ok &= (tall > 2) & (tall < 16) & (cKDTree(trees[:, [0, 2]]).query(np.column_stack([x, z]))[0] > .22 * tall)
     x, y, z, tall = x[ok], y[ok], z[ok], tall[ok]
     if not len(x):
         return none
