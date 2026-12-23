@@ -18,7 +18,7 @@ export interface Pose {
   clear?: number;
 }
 /** a post, a pole or a rail that the photo shows, as a real one (photocopy/sticks.py): both ends, its thickness from one to the other, where its wood is */
-export interface Stick { a: [number, number, number]; b: [number, number, number]; r: number[]; row: number; long: number; past: number; rough: number }
+export interface Stick { a: [number, number, number]; b: [number, number, number]; r: number[]; bend?: number[]; row: number; long: number; past: number; rough: number }
 
 export interface PhotoDoc {
   /** the people in it, cut out, and how far from the camera they stood */
