@@ -33,7 +33,7 @@ def suited(skin: str, family: str, cc: str, year: int) -> tuple[str, ...]:
         if f["skin"] != skin or f.get("painted") or f.get("places") or not f.get("since", 0) <= year <= f.get("to", 9999):
             continue
         kin, home = family in f.get("families", ()), cc in f.get("regions", ())
-        if ("families" in f or "regions" in f) and not kin and not home:
+        if ("families" in f or "regions" in f) and not kin and not home or f.get("both") and not (kin and home):
             continue
         out.append((-(4 * kin + 2 * home + ("since" in f) + ("to" in f)), q["id"]))
     return tuple(k for _, k in sorted(out))

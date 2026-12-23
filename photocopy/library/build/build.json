@@ -40,13 +40,7 @@
    "id": "brick-red-common",
    "name": "Red brick, common bond, as in New York",
    "for": {
-    "skin": "brick",
-    "families": [
-     "tenement",
-     "rowhouse brick",
-     "brick loft",
-     "red brick tower"
-    ]
+    "skin": "brick"
    },
    "colour": [
     0.2831,
@@ -74,7 +68,10 @@
    "for": {
     "skin": "ashlar",
     "families": [
-     "haussmann"
+     "haussmann",
+     "civic",
+     "office grid",
+     "stone pier tower"
     ],
     "regions": [
      "FR"
@@ -97,6 +94,41 @@
       "relief": "stone-paris-limestone-relief.webp"
      },
      "bytes": 267810
+    }
+   ]
+  },
+  {
+   "id": "stone-travertine",
+   "name": "Roman travertine, great blocks laid along their beds, tight joints",
+   "for": {
+    "skin": "ashlar",
+    "families": [
+     "church",
+     "civic"
+    ],
+    "regions": [
+     "IT",
+     "VA"
+    ],
+    "both": true
+   },
+   "colour": [
+    0.608,
+    0.5294,
+    0.4032
+   ],
+   "rough": 0.8,
+   "turns": false,
+   "sizes": [
+    {
+     "metres": 2.4,
+     "depth": 0.00544,
+     "level": 0.692,
+     "files": {
+      "colour": "stone-travertine.webp",
+      "relief": "stone-travertine-relief.webp"
+     },
+     "bytes": 505824
     }
    ]
   },
@@ -1372,7 +1404,7 @@
    "name": "Wire cut brick, stretcher bond",
    "for": {
     "skin": "brick",
-    "since": 1950
+    "since": 1945
    },
    "colour": [
     0.296,

@@ -188,7 +188,7 @@ def mottle(t, size, fine=.004):
 
 
 # ------------------------------------------------------------------------------------------------ stone
-@material("stone-paris-limestone", "Lutetian limestone ashlar with thin lime joints, as on the fronts of Paris", 2.0, "#d4c7ab", .85, dict(skin="ashlar", families=["haussmann"], regions=["FR"]))
+@material("stone-paris-limestone", "Lutetian limestone ashlar with thin lime joints, as on the fronts of Paris", 2.0, "#d4c7ab", .85, dict(skin="ashlar", families=["haussmann", "civic", "office grid", "stone pier tower"], regions=["FR"]))
 def _(t):
     S = Stones(t, coursed(t, [.42, .36, .45, .37, .40], (.62, .95), .0042, .0006, .22), .0035, .0004, (.03, .003))
     fine, mid = t.noise(.005, None, .4), t.noise(.03, .003, .9)
@@ -232,6 +232,36 @@ def _(t):
     # soot in the hollows and a grey veil where the rain does not reach
     col = col * (1 - .5 * shaded(t, H, .005, 1.8)[..., None] * np.array([.9, 1, 1.05]))
     veil = step(.2, 2.4, mottle(t, .4)) * .16 + .16 * runs(t, .025, .5)
+    return H, mix(col, col.mean(-1, keepdims=True) * np.float32([.80, .78, .74]), veil)
+
+
+@material("stone-travertine", "Roman travertine, great blocks laid along their beds, tight joints", 2.4, "#cfc3ae", .8, dict(skin="ashlar", families=["church", "civic"], regions=["IT", "VA"], both=True))
+def _(t):
+    S = Stones(t, coursed(t, [.60, .62, .58, .60], (1.0, 1.5), .0028, .0005, .2), .003, .0004, (.03, .003))
+    fine, mid = t.noise(.005, None, .4), t.noise(.03, .003, .9)
+    # laid down by hot springs a skin at a time: bands that wave a little, some dense, some all holes
+    sway = .012 * t.noise(.5, .06, 1.4) + .004 * t.noise(.09, .02, 1.2)
+    slip = S.each(lambda r, n: r.uniform(0, 2.4, n))
+    y = (0 * sway, sway + slip)
+    band, thin = t.bent(t.noise(.07, .004, .7, long=16), y), t.bent(t.noise(.011, .0012, .6, long=22), y)
+    rich = step(.2, 1.5, band + .35 * mid)
+    slot = t.bent(t.noise(.0075, .0011, .55, long=3.6), y) + .45 * t.noise(.004, None, .4)
+    hole = step(1.35, 2.0, slot + .95 * rich - .25) * (.35 + .65 * rich)
+    large, _ = pits(t, .06, .003, .010, 3, .5)
+    hole = np.maximum(hole, large * step(.45, .9, rich) * step(-.3, .6, slot))
+    e = S.e - .0012 * step(.6, 2.4, t.noise(.05, .003, .9)) - .004 * pits(t, .12, .003, .011, 3)[0] * (S.e < .007)
+    lean = S.each(lambda r, n: r.normal(0, .0008, (n, 2)))
+    h = .001 + S.each(lambda r, n: r.normal(0, .0004, n)) + lean[..., 0] * S.u + lean[..., 1] * S.v - .0015 * np.clip(1 - e / .0036, 0, 1) ** 2
+    h = h - .0036 * hole + .00016 * thin + .00018 * mid + .00003 * fine
+    own = S.each(lambda r, n: np.exp(r.uniform(-.09, .09, (n, 1)) + r.uniform(-1, 1, (n, 1)) * np.array([.015, 0, -.045])))
+    tone = np.exp((.075 * band + .05 * thin)[..., None] * np.array([.8, 1, 1.35]) + (.03 * mid + .03 * fine + .03 * mottle(t, .2))[..., None])
+    col = lin("#d0c4ae") * own * tone * (1 - .58 * hole[..., None] * np.array([.85, 1, 1.12]))
+    out = step(.6, 1.8, t.noise(.2, .01, .9))
+    jh, jc = -.0004 - .0022 * out + .0002 * mid, mix(lin("#c6bba6"), lin("#83796a"), out * .8) * np.exp(.05 * fine)[..., None]
+    on = step(-.0006, .0006, e)
+    H, col = mix(jh, h, on), mix(jc, col, on)
+    col = col * (1 - .5 * shaded(t, H, .005, 1.8)[..., None] * np.array([.9, 1, 1.05]))
+    veil = step(.2, 2.4, mottle(t, .4)) * .14 + .16 * runs(t, .025, .5)
     return H, mix(col, col.mean(-1, keepdims=True) * np.float32([.80, .78, .74]), veil)
 
 
