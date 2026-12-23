@@ -10,7 +10,7 @@ type Rgb = [number, number, number];
 /** A line of photocopy/library/index.json, with its files as this world holds them. */
 export interface BankDoc {
   id: string; name: string; latin: string; look: string; h: number; r: number; sprays: number; leaf: Rgb; gloss: number; through: number; base: number; frond?: boolean; bark: [Rgb, Rgb]; skin: number;
-  autumn?: Rgb[]; flower?: Rgb; twig: Rgb;
+  autumn?: Rgb[]; flower?: Rgb; months?: [number, number]; twig: Rgb;
   files: { shape: string; image: string; facts: string };
 }
 /** Kinds from here on are the world's own list of library trees; under it they are the shapes of tree-grow.ts. */
@@ -37,14 +37,21 @@ export async function openBank(src: Source, docs: BankDoc[]): Promise<Pack[]> {
   }));
 }
 
+/** Whether a species is in flower: `month` from 1 to 13 in the north, half a year on in the south. */
+export function flowers(d: BankDoc, month: number, lat: number): boolean {
+  if (!d.flower || !d.months) return !!d.flower;
+  const m = lat < 0 ? ((month + 5) % 12) + 1 : month;
+  return m >= d.months[0] && m <= d.months[1];
+}
+
 /** What the rest of the viewer wants to know of a species, for one out of the library. */
-export const kindOf = (d: BankDoc, i: number): Species => ({
+export const kindOf = (d: BankDoc, i: number, inBloom: boolean): Species => ({
   id: BANK + i, name: d.name, h: d.h, r: d.r, form: d.frond ? 'palm' : 'limbs', base: d.base, peak: 0.5, low: 2, high: 2, uneven: 0, clumps: 0, clump: 0, flat: 1, leader: 1, climb: 0, stems: 1, trunk: 0.2, lean: 0,
-  cards: d.sprays, size: 0.5, wide: 0.5, lift: 0, cell: 0, leaf: d.leaf, through: d.through, gloss: d.gloss, bark: d.bark, skin: d.skin, turns: d.autumn, bloom: d.flower, twig: d.twig,
+  cards: d.sprays, size: 0.5, wide: 0.5, lift: 0, cell: 0, leaf: d.leaf, through: d.through, gloss: d.gloss, bark: d.bark, skin: d.skin, turns: d.autumn, bloom: inBloom ? d.flower : undefined, twig: d.twig,
 });
 
-/** One specimen into `out` from texel `at`, its pictures numbered from `cell`. `thin` leaves only so many of its sprays, wearing that picture: a tree in winter. */
-export function unpack(p: Pack, which: number, out: Float32Array, at: number, cell: number, thin?: { cards: number; cell: number; grow: number }): void {
+/** One specimen into `out` from texel `at`, its pictures numbered from `cell`. `leafy`: out of flower, so that the twig without any stands in for the one with. `thin` leaves only so many of its sprays, wearing that picture: a tree in winter. */
+export function unpack(p: Pack, which: number, out: Float32Array, at: number, cell: number, leafy = false, thin?: { cards: number; cell: number; grow: number }): void {
   const v = new DataView(p.raw), o = p.at[which], n = v.getUint16(o, true), limbs = Math.min(LIMBS, v.getUint16(o + 2, true)), all = v.getUint16(o + 2, true), rings = RINGS + all * LRINGS;
   const i16 = new Int16Array(p.raw.slice(o + 8, o + 8 + n * 18 + rings * 10)), u8 = new Uint8Array(p.raw, o + 8 + n * 18 + rings * 10, n * 8 + rings * 8);
   const pack = (q: number, k: number, m: number) => u8[q] * 65536 + u8[q + m] * 256 + u8[q + 2 * m], N = Math.min(n, thin?.cards ?? n), g = thin?.grow ?? 1;
@@ -52,7 +59,7 @@ export function unpack(p: Pack, which: number, out: Float32Array, at: number, ce
     const k = (at + i * CARD_TEXELS) * 4, C = (c: number) => i16[c * n + i], face = n * 4, code = u8[n * 3 + i], slice = code >> 4;
     out[k] = C(0) / 8000; out[k + 1] = C(1) / 8000; out[k + 2] = C(2) / 8000; out[k + 3] = pack(i, 0, n);
     for (let c = 0; c < 3; c++) { out[k + 4 + c] = (C(3 + c) / 30000) * g; out[k + 8 + c] = (C(6 + c) / 30000) * g; }
-    out[k + 7] = (thin ? thin.cell : cell + (code & 15)) + 64 * slice;
+    out[k + 7] = (thin ? thin.cell : cell + (leafy ? 1 : code & 15)) + 64 * slice;
     out[k + 11] = pack(face + i, 0, n);
   }
   const ring = (m: number, count: number, a16: number, a8: number, to: number, keep: number) => {

@@ -308,12 +308,29 @@ class Spray:
 
 
 def spray(sp: dict, rng) -> Spray:
+    """A twig in leaf, its leaves as close as it takes to fill it (`fill`: their area against the twig's own square; needles go as they are told)."""
+    want = sp.get("fill", 0 if "needle" in sp or "scale" in sp else .72)
+    one = piece(sp, np.random.default_rng(3))
+    a, b, d = (one.v[one.f[:, k]] for k in range(3))
+    area = np.linalg.norm(np.cross(b - a, d - a), axis=1).sum() / 2 * (sp["long"] / sp["spray"]) ** 2 * .7
+    seed = int(rng.integers(1 << 30))
+    s, k = _spray(sp, np.random.default_rng(seed)), 1.0
+    for _ in range(6):
+        have = len(s.at) * area
+        if have >= want * .9 or k < .12:
+            break
+        k *= max(.45, have / want)
+        s = _spray(sp, np.random.default_rng(seed), k)
+    return s
+
+
+def _spray(sp: dict, rng, closer: float = 1) -> Spray:
     """A twig `sp['spray']` metres long with units `sp['long']` metres long on it, both in shares of the spray."""
     size, S = sp["long"] / sp["spray"], sp.get("twigs", {})
     order, opposite = [], sp.get("opposite", False)
     wood, at, turn, light = [], [], [], []
     hang, open_, depth = sp.get("hang", .2), sp.get("open", .9), S.get("deep", .30)
-    gap = S.get("gap", .55) * size  # between one leaf and the next
+    gap = S.get("gap", .55) * size * closer  # between one leaf and the next
 
     def put(p, d, up, k=1.0, shade=1.0):
         d = unit(np.asarray(d) + np.array([0, 0, -hang * .9]) * .5 + np.array([0, -hang * .8, 0]) + rng.normal(0, .16, 3))
@@ -348,7 +365,7 @@ def spray(sp: dict, rng) -> Spray:
         wood.append((np.array(path), np.linspace(w, w * .45, n + 1)))
         return np.array(path), dirs
 
-    main, dirs = grow([0, 0, 0], [0, 1, 0], S.get("main", .80), sp.get("thick", .008), 0, S.get("bare", .45))
+    main, dirs = grow([0, 0, 0], [0, 1, 0], S.get("main", .80), sp.get("thick", .0055), 0, S.get("bare", .45))
     m = S.get("many", 9)
     for k in range(m):
         t = S.get("from", .10) + (.92 - S.get("from", .10)) * (k + rng.uniform(.1, .7)) / m
@@ -357,13 +374,13 @@ def spray(sp: dict, rng) -> Spray:
             a = S.get("angle", .85) * (1.12 - .35 * t) * rng.uniform(.82, 1.18)
             d = np.array([s * math.sin(a), math.cos(a), rng.normal(0, depth)])
             L = S.get("side", .44) * (S.get("shape", .55) + (1 - S.get("shape", .55)) * math.sin(math.pi * min(1, .25 + .75 * t))) * (1.15 - .55 * t) * rng.uniform(.62, 1.2)
-            p2, d2 = grow(main[i], d, L, sp.get("thick", .008) * .6, 1, S.get("clear", .22))
+            p2, d2 = grow(main[i], d, L, sp.get("thick", .0055) * .6, 1, S.get("clear", .22))
             for j in range(S.get("sub", 0)):
                 u = rng.uniform(.25, .85)
                 e = d2[int(u * len(d2))]
                 a2 = (1 if j % 2 else -1) * rng.uniform(.5, .95)
                 f = np.array([e[0] * math.cos(a2) - e[1] * math.sin(a2), e[0] * math.sin(a2) + e[1] * math.cos(a2), e[2] + rng.normal(0, depth * .6)])
-                grow(p2[int(u * len(d2))], unit(f), L * .45 * (1.2 - u * .6), sp.get("thick", .008) * .4, 2, .1)
+                grow(p2[int(u * len(d2))], unit(f), L * .45 * (1.2 - u * .6), sp.get("thick", .0055) * .4, 2, .1)
     at_, turn_ = np.array(at), np.array(turn)
     bloom = np.zeros(len(at), bool)
     if "flower" in sp:
@@ -408,7 +425,7 @@ def frond(sp: dict, rng, dead: bool = False) -> Mesh:
             d = np.array([math.sin(a), math.cos(a), rng.normal(k.get("vee", .15), k.get("ruffle", .06) * 2)])
             if dead:
                 d = d + np.array([-.3 * s, .3, -.2]) + rng.normal(0, .15, 3)
-            m = blade("~lance", c * rng.uniform(.78, 1.2), k.get("breadth", .55), fold=.45, curl=k.get("hang", .5) * (2 if dead else 1), rng=rng, fine=1)
+            m = _comb(c * rng.uniform(.78, 1.2), k["fern"], rng) if k.get("fern") else blade("~lance", c * rng.uniform(.78, 1.2), k.get("breadth", .55), fold=.45, curl=k.get("hang", .5) * (2 if dead else 1), rng=rng, fine=1)
             parts.append(m.moved(frame(unit(d), [0, 0, 1]) * L, np.array([0, t, 0])))
     parts.append(rod([(0, y, 0) for y in np.linspace(0, .99, 8)], np.linspace(.012, .003, 8), linear(k.get("stem", "#9a9a55")) if not dead else c * .8))
     return join(parts)

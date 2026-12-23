@@ -21,7 +21,7 @@ import type { Sky } from './sky';
 import { lampLight } from './lamplight';
 import { CrownLight, shaded, through as seen } from './leaf-light';
 import { CARDS, CELL, CARD_TEXELS, KINDS, LIMBS, LIMB_AT, LRINGS, RINGS, RING_TEXELS, SPECIES, TEXELS, TRUNK_AT, bared, grove, grow, season, stand, turning, type Species } from './tree-grow';
-import { BANK, LEAVES, PICTURES, kindOf, leafTable, openBank, sheetOf, unpack, type Pack, type Sheet } from './tree-bank';
+import { BANK, LEAVES, PICTURES, flowers, kindOf, leafTable, openBank, sheetOf, unpack, type Pack, type Sheet } from './tree-bank';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -101,9 +101,10 @@ export class Trees {
   static async load(src: Source, doc: WorldDoc, sky: Sky, renderer: THREE.WebGPURenderer): Promise<Trees> {
     const t = new Trees(), row = new URLSearchParams(globalThis.location?.search ?? '').get('treerow');
     if (!doc.trees && row === null) return t;
+    const when = new Date(doc.time.utc);
     t.packs = await openBank(src, doc.trees?.library ?? []);
     kinds.length = KINDS;
-    t.packs.forEach((p, i) => (kinds[BANK + i] = kindOf(p.doc, i)));
+    t.packs.forEach((p, i) => (kinds[BANK + i] = kindOf(p.doc, i, flowers(p.doc, 1 + when.getUTCMonth() + when.getUTCDate() / 31, doc.anchor.lat))));
     const rec = row !== null ? specimens(row) : part(read(await src.bin(doc.trees!.file), doc.trees!.count), MOST);
     t.month(doc);
     const at = [performance.now()], lap = () => at.push(performance.now());
@@ -121,7 +122,7 @@ export class Trees {
   private month(doc: WorldDoc): void {
     const t = new Date(doc.time.utc), day = (t.getTime() - Date.UTC(t.getUTCFullYear(), 0, 1)) / 864e5, s = season(doc.anchor.lat, doc.anchor.elevation, day);
     this.when = Array.from({ length: 200 }, (_, i) => season(doc.anchor.lat, doc.anchor.elevation + (i - 100) * 40, day));
-    if (s.bare > 0.5) this.sorts = kinds.map((sp) => (sp.turns ? bared(sp) : sp));
+    if (s.bare > 0.5) this.sorts = kinds.map((sp) => (sp.turns && !sp.bloom ? bared(sp) : sp));
   }
 
   private plant(rec: Records): void {
@@ -171,7 +172,7 @@ export class Trees {
       w.set([sp.r, sp.h, sp.cards, sp.form === 'palm' ? 1 : 0, ...sp.bark[0], sp.skin, ...sp.bark[1], sp.through, sp.gloss, sp.base, bare ? 1 : 0, stand(sp).wide, ...(sp.bloom ?? sp.twig ?? [0.070, 0.052, 0.036]), 0, ...(sp.twig ?? [0.070, 0.052, 0.036]), pack?.units[0].n && !bare ? 1 : 0], i * FACTS * 4);
       for (let v = 0; v < VARS; v++) {
         const at = HEAD + (i * ROWS + v) * TEXELS;
-        if (pack) unpack(pack, v, w, at, this.sheet.packs[packs.indexOf(pack)], bare ? { cards: sp.cards, cell: twig, grow: 1.2 } : undefined);
+        if (pack) unpack(pack, v, w, at, this.sheet.packs[packs.indexOf(pack)], !!pack.doc.flower && !sp.bloom, bare ? { cards: sp.cards, cell: twig, grow: 1.2 } : undefined);
         else { grow(sp, v, w, at); for (let c = 0; c < CARDS; c++) { const k = (at + c * CARD_TEXELS + 1) * 4 + 3; w[k] += twig - (w[k] % 64); } }
       }
       if (groves(sp)) grove(sp, [0, 1, 2].map((v) => HEAD + (i * ROWS + v) * TEXELS), w, HEAD + (i * ROWS + VARS) * TEXELS);

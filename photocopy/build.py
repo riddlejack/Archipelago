@@ -15,7 +15,7 @@ import numpy as np
 import shapely
 from scipy import ndimage
 
-from . import __version__, cliffs, close, coast, falls, flora, fronts, geo, infill, life, net, paving, plants, quays, relief, solid, stairs, surface, trees, views, water
+from . import __version__, cliffs, close, coast, falls, flora, fronts, geo, infill, library, life, net, paving, plants, quays, relief, solid, stairs, surface, trees, views, water
 from . import buildings as B
 from .raster import Grid, fill
 from .sources import aurora, canopy, dem, gbif, heights, imagery, lidar, overture, weather
@@ -635,7 +635,7 @@ def _trees(w: World):
     if invented:
         w.note("woodland", "inferred", "ESA WorldCover", f"{invented:,} trees scattered where the satellite saw forest; species and heights are inferred")
     if not out:
-        w.data["trees"] = np.zeros((0, 11), np.float32)
+        w.data["trees"] = np.zeros((0, 12), np.float32)
         return
     T = np.vstack(out).astype(np.float32)
     near = g0.contains(T[:, 0], T[:, 1])
@@ -677,7 +677,13 @@ def _trees(w: World):
         green = np.clip((q[:, 1] - np.maximum(q[:, 0], q[:, 2])) / 0.02, 0, 1)[:, None]
         q = np.clip(q, 0.01, 0.14)
         col[m] = col[m] * (1 - 0.65 * green) + q * 0.65 * green
-    w.data["trees"] = np.column_stack([T[:, 0], y, T[:, 1], T[:, 2:5], col, T[:, 5], snow]).astype(np.float32)
+    cast, held, tally = library.cast(T[:, :3], T[:, 4].astype(int), here, w.origin_elevation + y, watered(T), np.clip(g1.sample(houses, T[:, 0], T[:, 1], 0) * 6, 0, 1), rng)
+    w.data["library"], w.data["tree_names"] = held, tally
+    if tally:
+        few = [f"{n} {s:.0%}" for n, s in list(tally.items())[:8] if s >= .02]
+        lone = [n for n, s in tally.items() if s >= .02 and not library.stand_in(n)]
+        w.note("species", "inferred", "RESOLVE ecoregions, Kew's checklist", "most of what is in sight: " + ", ".join(few) + (f"; no finished model yet, so drawn by outline: {', '.join(lone)}" if lone else ""))
+    w.data["trees"] = np.column_stack([T[:, 0], y, T[:, 1], T[:, 2:5], col, T[:, 5], snow, cast]).astype(np.float32)
 
 
 def _stands(w: World) -> list[list]:

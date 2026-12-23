@@ -17,6 +17,10 @@ Soil, asphalt and gravel are thousands of drawn stones dropped on a tile. The ot
 
 To bake them again: `cd islands/site && npm run islands:restore`, which fetches the scans, then `python viewer/tools/detail.py islands/site/public/_islands/_textures`.
 
+## Trees (`photocopy/library/`)
+
+Every tree, twig and leaf in it is ours: drawn by the recipes in `library/make/` and baked with [Blender](https://www.blender.org). No scan, photo or model of anybody else's went in. They are given to the public domain ([CC0](https://creativecommons.org/publicdomain/zero/1.0/)). Which species to make first was counted from Overture Maps places; none of that data is in the files.
+
 ## Open data (`photocopy/sources/`)
 
 | what | credit it as | terms |

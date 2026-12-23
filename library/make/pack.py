@@ -133,8 +133,10 @@ def make(ident: str, sp: dict, tmp: Path) -> dict:
     for k in range(PICTURES):
         if sp["form"] == "palm":
             m, s, scale = fitted(leaves.frond(sp, rng, dead=k == 1), None)
+            m.v[:, 0] *= .985 / np.ptp(m.v[:, 0])  # a frond is long and narrow: its picture is drawn as broad as it is long, and narrowed again by its card
         else:
-            s = leaves.spray(sp, rng)
+            # the first twig is the one that flowers: out of season the viewer has the second in its place
+            s = leaves.spray(sp if k == 0 else {q: v for q, v in sp.items() if q != "flower"}, rng)
             m = leaves.assemble(sp, s, rng)
             m, s, scale = fitted(m, s)
         twigs.append(s)
@@ -192,7 +194,9 @@ def make(ident: str, sp: dict, tmp: Path) -> dict:
         row["autumn"] = [lin_hex(q) for q in sp["autumn"]]
     if "flower" in sp:
         row["flower"] = tidy(usual[2])
-    row["for"] = sp.get("for", [])
+        if sp["flower"].get("months"):
+            row["months"] = sp["flower"]["months"]
+    row["for"] = sp["stands_for"]
     return row
 
 

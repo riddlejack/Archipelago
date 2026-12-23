@@ -81,7 +81,7 @@ def broad(sp: dict, rng, open_: float) -> Tree:
     """open_: 1 for one that grew in a field, 0 for one drawn up in a wood."""
     h, R = sp["h"], sp["r"]
     tree = Tree(h, R)
-    base = h * sp.get("base", .22) * (1.35 - .8 * open_)
+    base = h * sp.get("base", .22) * (1.35 - .8 * open_ if sp.get("base", .22) < .45 else 1.1 - .15 * open_)  # a kind that stands on a tall bare trunk does so anywhere
     outline, lobe = _outline(sp), _lobes(rng, sp.get("uneven", .5))
     lead = sp.get("leader", .45)
     top = base + (h - base) * lead if lead < .97 else h * .985

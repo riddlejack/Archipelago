@@ -1,0 +1,80 @@
+"""The library of finished trees: whole, small enough, and planted where they belong."""
+
+import gzip
+import json
+import struct
+
+import numpy as np
+import pytest
+
+from photocopy import flora, library, trees
+
+ALL = library.assets()
+
+
+def test_every_entry_is_whole_and_small():
+    head = json.loads((library.HOME / "index.json").read_text(encoding="utf-8"))
+    assert head["licence"] == "CC0-1.0" and len(ALL) >= 70
+    assert {f.name for f in library.HOME.iterdir()} == {"index.json"} | {f.name for k in ALL for f in library.files(k).values()}
+    for k, a in ALL.items():
+        assert a["look"] in trees.NAMES, k
+        assert sum(f.stat().st_size for f in library.files(k).values()) < 900_000, k
+        raw = gzip.decompress(library.files(k)["shape"].read_bytes())
+        n = struct.unpack_from("<I", raw)[0]
+        head, at = json.loads(raw[4:4 + n]), 4 + n
+        for _ in range(head["specimens"]):
+            cards, limbs = struct.unpack_from("<2H", raw, at)
+            assert 40 < cards <= 2800 and limbs <= 110, k
+            at += 8 + cards * 26 + (14 + limbs * 5) * 18
+        assert at + 20 * sum(head["units"]) == len(raw), k
+
+
+def test_no_two_entries_are_the_same_species():
+    assert len({a["latin"] for a in ALL.values()}) == len(ALL)
+
+
+@pytest.mark.parametrize("latin, ident, exact", [("Quercus robur", "quercus-robur", True), ("Quercus petraea", "quercus-robur", False), ("Quercus palustris", "quercus-rubra", False), ("Quercus suber", "quercus-ilex", False), ("Pinus taeda", "pinus-ponderosa", False)])
+def test_a_species_without_an_entry_goes_as_its_nearest_kin(latin, ident, exact):
+    assert library.stand_in(latin) == (ident, exact)
+
+
+def test_what_is_like_nothing_here_keeps_its_outline():
+    assert library.stand_in("Nerium oleander") is None
+
+
+def test_most_trees_of_the_flora_have_an_entry():
+    lone = {t.latin for f in flora.woods().values() for T in f.values() for t in T if not library.stand_in(t.latin)}
+    every = {t.latin for f in flora.woods().values() for T in f.values() for t in T}
+    assert len(lone) < .25 * len(every)
+
+
+@pytest.mark.parametrize("place, latin", [((48.8584, 2.2945), "Platanus x hispanica"), ((46.61, 8.41), "Picea abies"), ((20.63, -87.07), "Cocos nucifera")])
+def test_a_place_gets_its_own_trees(place, latin):
+    row = next(r for r in library.belongs(*place) if r["latin"] == latin)
+    assert row["exact"] and row["asset"] in ALL
+
+
+def test_casting_keeps_the_trees_and_holds_only_a_few_kinds():
+    rng, here = np.random.default_rng(1), flora.at(48.86, 2.29)
+    T = np.column_stack([rng.uniform(-400, 400, (3000, 2)), rng.uniform(1, 25, 3000)])
+    kind = rng.choice([trees.OAK, trees.SPRUCE, trees.PINE, trees.COTTONWOOD, trees.SHRUB], 3000)
+    out, held, seen = library.cast(T, kind, here, np.full(3000, 40.), np.zeros(3000), np.full(3000, .5), rng)
+    assert len(out) == 3000 and out.max() < len(held) <= library.MOST
+    assert (out[T[:, 2] < library.SAPLING] < 0).all()
+    assert (out[(T[:, 2] > 6) & (kind == trees.OAK)] >= 0).mean() > .9
+    assert abs(sum(seen.values()) - 1) < .5 and "Tilia x europaea" in seen
+
+
+def test_an_entry_can_be_taken_elsewhere(tmp_path):
+    n = library.glb("quercus-robur", tmp_path / "oak.glb", sprays=500)
+    raw = (tmp_path / "oak.glb").read_bytes()
+    assert raw[:4] == b"glTF" and 1000 < n < 20000
+    doc = json.loads(raw[20:20 + struct.unpack_from("<I", raw, 12)[0]])
+    P = doc["accessors"][doc["meshes"][0]["primitives"][0]["attributes"]["POSITION"]]
+    assert -1 < P["min"][1] < 8 and 17 < P["max"][1] < 23
+
+
+def test_a_world_carries_the_trees_it_wears(tmp_path):
+    rows, size = library.lend(["quercus-robur", "picea-abies"], tmp_path)
+    assert size == sum(f.stat().st_size for f in tmp_path.iterdir()) and len(rows) == 2
+    assert all((tmp_path / f).is_file() for r in rows for f in r["files"].values())
