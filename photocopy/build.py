@@ -15,7 +15,7 @@ import numpy as np
 import shapely
 from scipy import ndimage
 
-from . import __version__, cliffs, close, coast, fronts, geo, infill, life, net, paving, plants, quays, relief, stairs, surface, trees, views, water
+from . import __version__, cliffs, close, coast, fronts, geo, infill, life, net, paving, plants, quays, relief, solid, stairs, surface, trees, views, water
 from . import buildings as B
 from .raster import Grid, fill
 from .sources import aurora, canopy, dem, gbif, heights, imagery, lidar, overture, weather
@@ -708,7 +708,9 @@ def _tops(w: World):
                 by = {sp[0]: sp[7] for sp in mesh["spans"]}
                 for i, key in enumerate(w.data["footprint_keys"]):
                     tops[i + 1] = by.get(key, -1e9)
-                w.top[r] = np.where(lab > 0, np.maximum(w.top[r], tops[lab]), w.top[r])
+                roof = solid.roofs(np.asarray(mesh["position"], float), np.asarray(mesh["index"]).reshape(-1, 3), g)  # a tower on a house is no wider than it is
+                flat = np.where(np.isfinite(roof), np.minimum(roof, tops[lab]), tops[lab])
+                w.top[r] = np.where(lab > 0, np.maximum(w.top[r], flat), w.top[r])
         if s is None and len(w.data["trees"]):
             T = w.data["trees"]
             m = g.contains(T[:, 0], T[:, 2], g.cell) & (T[:, 4] > g.cell * 0.4)
