@@ -253,6 +253,11 @@ export class Rocks {
     for (let i = 0; i < 12; i++) { const r = 9 + 9 * (i % 3), a = i * 2.094 / 4 + i * 1.57, c = this.ground.classAt(x + Math.cos(a) * r, z + Math.sin(a) * r); if (c === PAVING || c === ASPHALT) n++; }
     return n > 1;
   }
+  /** Does the rock come up, or the ground break off, within a stone's roll of here? */
+  private craggy(x: number, z: number): boolean {
+    for (let i = 0; i < 12; i++) { const r = 12 + 14 * (i % 3), a = i * 2.4, u = x + Math.cos(a) * r, v = z + Math.sin(a) * r; if (this.ground.classAt(u, v) === ROCK || this.ground.slope(u, v) > 0.6) return true; }
+    return false;
+  }
   /** How many of the most that ever lie here lie at xz, whether a river brought them or only rounded them, and how deep they sit. */
   private lies(x: number, z: number, tier: number): { much: number; worn: boolean; round: boolean; deep: number; fell: boolean; most: number } | null {
     const g = this.ground, c = g.classAt(x, z), y = g.height(x, z);
@@ -270,7 +275,9 @@ export class Rocks {
       // country rock shows in clusters: a ledge here, clean ground there
       const own = c === ROCK ? this.bare[0] : c === SCRUB ? this.bare[1] : c === GRASS ? this.bare[2] : c === FOREST ? this.bare[3] : 0;
       const d = drifts(x / 27, z / 27, 5) * 0.6 + drifts(x / 9, z / 9, 9) * 0.4;
-      const show = own * (0.10 + 1.3 * smooth(0.46, 0.72, d)) * 0.42;
+      // a block as big as a car stands where the ground is broken; out on level brush or meadow there is next to never one
+      const lone = tier === 2 && c !== ROCK && slope < 0.18 && !this.craggy(x, z) ? 0.04 : 1;
+      const show = own * lone * (0.10 + 1.3 * smooth(0.46, 0.72, d)) * 0.42;
       if (show > much) { much = show; deep = 0.33; }
     }
     if (river && much < 0.3) {
