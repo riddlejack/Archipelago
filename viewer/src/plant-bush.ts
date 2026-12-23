@@ -3,8 +3,8 @@
 import * as THREE from 'three/webgpu';
 import { mulberry } from './noise';
 import type { Great } from './plant-great';
-import { GOLDEN, Plant, UP, V, dirOn, mixed, scale, type C3, type R } from './plant-body';
-import { BARK, BELLS, BIGLEAF, BROAD, BROOM, CORYMB, CREO, GORSE, HEADS, HEATH, HEATHER, LANCE, LAVENDER, NARROW, NEEDLE, PANICLE, PEASTEM, PETALS, ROUND, SAGE, SAGE2, SMALL, SOLID, TWIG, WHORL } from './plant-sheet';
+import { GOLDEN, Plant, UP, V, dirOn, mixed, petal, scale, type C3, type R } from './plant-body';
+import { BARK, BELLS, BIGLEAF, BROAD, BROOM, CORYMB, CREO, GORSE, HEADS, HEATH, HEATHER, LANCE, LAVENDER, NARROW, NEEDLE, PANICLE, PEAS, PEASTEM, PETALS, ROUND, SAGE, SAGE2, SALT, SMALL, SOLID, TWIG, WHORL } from './plant-sheet';
 
 export interface Grown { plant: Plant; radius: number; tall: number }
 type P3 = THREE.Vector3;
@@ -108,8 +108,8 @@ export interface Look {
 const BROWN: C3 = [.105, .082, .060], DRAB: C3 = [.19, .17, .145];
 const PLAIN: Look = { lobes: 7, low: [.02, .10], even: .55, rough: .05, gap: .10, cards: 3, len: [.12, .20], aspect: .46, cells: [SMALL, BROAD, SMALL], up: .5, out: .7, stray: .42, gaps: .12, dead: .02, inner: .3, feet: 5, spread: .06, crook: .30, tip: .0022, swell: .46, most: .04, wood: BROWN, twigs: 110, foot: .72 };
 export const LOOKS: Record<string, Look> = {
-  sage: { ...PLAIN, lobes: 0, low: [-.60, -.10], even: .42, rough: .11, gap: .080, cards: 4, len: [.085, .165], lead: .16, aspect: .47, cells: [SAGE, SAGE, SAGE2], up: .95, out: .50, stray: .34, gaps: .30, dead: .07, inner: .22, feet: 3, spread: .07, crook: .50, tip: .0021, swell: .52, most: .045, wood: [.150, .130, .110], grey: [.27, .255, .235], twigs: 130, foot: .60, old: [.05, [.20, .175, .105]],
-    wands: { cell: PANICLE, n: 42, len: [.14, .34], aspect: .36, colours: [[.27, .24, .145], [.23, .225, .13], [.21, .195, .165], [.20, .19, .165]] } },
+  sage: { ...PLAIN, lobes: 0, low: [-.60, -.10], even: .42, rough: .11, gap: .080, cards: 4, len: [.085, .165], lead: .16, aspect: .47, cells: [SAGE, SAGE, SAGE2], up: .95, out: .50, stray: .34, gaps: .34, dead: .11, inner: .22, feet: 3, spread: .07, crook: .50, tip: .0021, swell: .52, most: .045, wood: [.150, .130, .110], grey: [.27, .255, .235], twigs: 130, foot: .60,
+    wands: { cell: PANICLE, n: 230, len: [.13, .32], aspect: .25, colours: [[.36, .345, .235], [.31, .315, .215], [.29, .30, .215], [.25, .235, .20]] } },
   shrub: { ...PLAIN, gaps: .26, lobes: 8, low: [0, .28], even: .55, rough: .06, gap: .098, cards: 4, len: [.11, .19], lead: .14, feet: 6, crook: .34 },
   cushion: { ...PLAIN, dense: true, broad: [1.0, .9], lobes: 6, low: [-1, -.6], even: .60, rough: .02, gap: .056, cards: 4, len: [.08, .13], cells: [HEATH, ROUND, HEATH], up: .8, out: .5, gaps: .03, inner: .35, twigs: 50, tip: .0016, bloom: { cell: PETALS, share: .30, len: .05, aspect: .5, up: .5, above: .3, tuft: true } },
   // a broom of upright green stems, all much of a height, each ending in a flat gold head
@@ -118,7 +118,7 @@ export const LOOKS: Record<string, Look> = {
   heather: { ...PLAIN, dense: true, broad: [1.05, .9], lobes: 9, low: [-1.2, -.7], even: .62, rough: .022, gap: .046, cards: 3, len: [.085, .15], aspect: .42, cells: [HEATHER], up: .95, out: .40, stray: .30, gaps: .08, dead: .03, inner: .10, feet: 7, spread: .16, crook: .4, tip: .0013, wood: [.10, .075, .058], twigs: 60, foot: .55, lead: .20,
     bloom: { cell: BELLS, share: .78, len: .1, aspect: .4, up: 1, above: .30 } },
   gorse: { ...PLAIN, broad: [.8, .68], lobes: 8, low: [-.55, -.05], even: .50, rough: .06, gap: .088, cards: 4, len: [.11, .18], aspect: .47, cells: [GORSE], up: .55, out: .8, stray: .36, gaps: .12, dead: .02, inner: .25, wood: [.115, .088, .062], foot: .62, lead: .20, old: [.05, [.13, .095, .045]],
-    bloom: { cell: PEASTEM, share: .42, len: .1, aspect: .4, up: .4, above: .15 } },
+    bloom: { cell: PEAS, share: .34, len: .10, aspect: .46, up: .4, above: .15, tuft: true } },
   broom: { ...PLAIN, lobes: 6, low: [-.3, .05], even: .64, rough: .07, gap: .105, cards: 3, len: [.32, .50], aspect: .30, cells: [BROOM], up: .85, out: .35, stray: .24, gaps: .16, dead: 0, inner: .35, feet: 7, spread: .07, crook: .14, wood: [.115, .115, .058], twigs: 90, foot: .72, vase: .75, lead: .18,
     bloom: { cell: PEASTEM, share: .5, len: .1, aspect: .4, up: .6, above: .25 } },
   // thin dark wands from one foot, leaning out, their leaves near the ends, and daylight between them
@@ -129,7 +129,7 @@ export const LOOKS: Record<string, Look> = {
     wands: { cell: LAVENDER, n: 420, len: [.24, .34], aspect: .20, colours: [], splay: .85 } },
   dwarf: { ...PLAIN, dense: true, broad: [1.7, 1.3], lobes: 10, low: [-1.6, -1.0], even: .55, rough: .014, gap: .034, cards: 4, len: [.045, .078], aspect: .50, cells: [ROUND], up: .55, out: .5, stray: .95, gaps: .03, dead: .02, inner: .1, feet: 8, spread: .2, crook: .45, tip: .0012, wood: [.10, .062, .046], twigs: 50, foot: .62, lead: .15, old: [.05, [.115, .052, .018]] },
   krummholz: { ...PLAIN, broad: [1.5, 1.15], lobes: 10, low: [-.9, -.3], even: .46, rough: .06, gap: .105, cards: 4, len: [.15, .24], aspect: .46, cells: [NEEDLE], up: .75, out: .65, stray: .32, gaps: .12, dead: .03, inner: .25, feet: 6, spread: .12, crook: .55, tip: .004, most: .07, wood: [.105, .082, .066], grey: [.25, .235, .215], twigs: 90, foot: .50, lead: .22 },
-  saltbush: { ...PLAIN, broad: [.85, .7], lobes: 7, low: [-.8, -.4], even: .62, rough: .035, gap: .072, cards: 3, len: [.075, .13], aspect: .46, cells: [ROUND, ROUND, NARROW], up: .5, out: .7, stray: .45, gaps: .08, dead: .03, inner: .2, crook: .4, wood: [.22, .195, .165], twigs: 80, foot: .72, lead: .08, old: [.05, [.26, .21, .13]] },
+  saltbush: { ...PLAIN, broad: [.85, .7], lobes: 7, low: [-.8, -.4], even: .62, rough: .035, gap: .072, cards: 3, len: [.06, .105], aspect: .47, cells: [SALT], up: .6, out: .65, stray: .42, gaps: .20, dead: .06, inner: .2, crook: .4, wood: [.22, .195, .165], twigs: 90, foot: .66, lead: .12 },
   mangrove: { ...PLAIN, broad: [.62, .55], lobes: 9, low: [.34, .46], even: .66, rough: .08, gap: .125, cards: 4, len: [.15, .23], aspect: .48, cells: [WHORL, WHORL, BROAD], up: .6, out: .7, stray: .35, gaps: .10, inner: .35, feet: 3, spread: .05, crook: .34, tip: .0036, most: .05, wood: [.125, .10, .080], twigs: 100, foot: .55, lead: .10, stilts: 18 },
   protea: { ...PLAIN, lobes: 7, low: [-.4, .05], even: .60, rough: .05, gap: .125, cards: 3, len: [.17, .24], aspect: .48, cells: [WHORL], up: .85, out: .5, stray: .22, gaps: .14, inner: .2, feet: 4, crook: .22, tip: .0036, wood: [.16, .125, .095], twigs: 90, foot: .60, vase: .3, lead: .12,
     bloom: { cell: LANCE, share: .20, len: .105, aspect: .5, up: .9, above: .35, tuft: true, cup: true } },
@@ -148,8 +148,8 @@ export function dressed(form: string, d: BrushDoc, cells: number[], H: number): 
 }
 
 /** One shrub, H metres tall and R of its own heights from its middle to its edge. */
-export function shrubby(form: string, seed: number, leaf: C3, petal: C3 | null, H: number, R: number, own?: Look): Grown {
-  const bloom = petal && scale(petal, Math.max(...petal) - Math.min(...petal) > 0.25 ? 0.6 : 0.85); // a petal lit through and through comes out paler than it is
+export function shrubby(form: string, seed: number, leaf: C3, flower: C3 | null, H: number, R: number, own?: Look): Grown {
+  const bloom = flower && petal(flower);
   const o = own ?? LOOKS[form] ?? LOOKS.shrub ?? PLAIN, r = mulberry(seed), g = new Plant(), rad = R * H, L: { c: P3; r: P3 }[] = [];
   // its masses: one in the middle, the rest round it, each as high as it likes
   const K = o.lobes || Math.round(4 + rad * 3), a0 = r() * 6.283, bald = r() * 6.283;
@@ -264,7 +264,7 @@ export function shrubby(form: string, seed: number, leaf: C3, petal: C3 | null, 
     const lean = new V(gauss(r) * 0.14, 1, gauss(r) * 0.14), stand = live.map((t, i) => ({ t, n: N[i] })).filter(({ t }) => !t.inner && t.p.y > 0.45 * H && t.way.y > (o.wands!.splay ? 0.1 : 0.55)), W = o.wands;
     for (let i = 0; i < W.n * Math.PI * rad * rad && stand.length; i++) {
       const { t } = stand[Math.floor(r() * stand.length)];
-      if (!W.splay && lumps(t.p, 5, seed + 11) < -0.10) continue;
+      if (!W.splay && lumps(t.p, 5, seed + 11) < -0.32) continue;
       const len = W.len[0] + (W.len[1] - W.len[0]) * r() ** 1.4, dir = lean.clone().addScaledVector(t.way, W.splay ?? 0.35).add(dirOn(r).multiplyScalar(0.16)).normalize(), b = r() * 6.283;
       f.copy(t.p).add(dirOn(r).multiplyScalar(gap * 0.4)).addScaledVector(dir, len * 0.05);
       g.group(0.15 + r() * 0.8, f);

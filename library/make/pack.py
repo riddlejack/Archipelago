@@ -42,7 +42,7 @@ from crowns import FORMS, LIMBS, LRINGS, RINGS, SPRAYS, lit
 
 OUT = Path(os.environ.get("OUT") or HERE.parents[1] / "photocopy" / "library")  # OUT: somewhere else, to try things
 SPECIMENS, PX, SHEET = 3, 256, 4
-UNITS = 150  # most leaves of one twig that are drawn one by one
+UNITS = 240  # most leaves of one twig that are drawn one by one
 
 
 def seeded(ident: str) -> int:
@@ -173,7 +173,11 @@ def make(ident: str, sp: dict, tmp: Path) -> dict:
     palm = sp["form"] == "palm"
     twigs, boxes = [], []
     bake.begin(20)
-    mats = bake.looks(.45 if "shape" in sp and not sp.get("compound") else .15, sp.get("ribs", 8), under=under(sp))
+    # how long one blade is in its unit's picture, and so how high it is pleated there, and in the whole twig's
+    blade = (sp["compound"]["size"] if sp.get("compound") else 1 - sp.get("stalk", .15)) * sp.get("sprig", {}).get("leaf", 1) / sp.get("sprig", {}).get("reach", sp.get("past", 1))
+    high = sp.get("pleat", .022) * blade if "shape" in sp else 0
+    look = lambda k: bake.looks(sp.get("veins", .50 if not sp.get("compound") else .30) if "shape" in sp else .15, sp.get("ribs", 8), under=under(sp), pleat=high * k)
+    mats = look(1)
     raw: list[list] = []  # by sheet: (shots, column, row)
 
     def shoot(m, px):
@@ -207,7 +211,7 @@ def make(ident: str, sp: dict, tmp: Path) -> dict:
             sheet, box = [], []
             ways = [turned(m, F, mid) for F in sides()]
             o = bake.put(m)
-            for j, got in enumerate(bake.shoot(o, mats, (-.5, 0, .5, 1), (PX, PX), tmp, [w for w, _ in ways])):
+            for j, got in enumerate(bake.shoot(o, look(sp["long"] / sp["spray"]), (-.5, 0, .5, 1), (PX, PX), tmp, [w for w, _ in ways])):
                 sheet.append((got, j % SHEET, j // SHEET))
                 box.append([round(q, 4) for q in ways[j][1]])
             bake.drop(o)
@@ -284,7 +288,7 @@ def clad(sp: dict) -> dict:
     """What its trunk wears: a bark, its colours, and where another colour takes over higher up (`upper`)."""
     lin = lambda h: [round(float(v), 4) for v in leaves.linear(h)]
     up = sp.get("upper")
-    return dict(bark=[lin(sp["bark"][0]), lin(sp["bark"][1])], scan=scan(sp), flute=sp.get("flute", .03)) | (dict(upper=[*lin(up["colour"]), up["above"]]) if up else {})
+    return dict(bark=[lin(sp["bark"][0]), lin(sp["bark"][1])], scan=scan(sp), flute=sp.get("flute", .03)) | (dict(slim=sp["slim"]) if "slim" in sp else {}) | (dict(upper=[*lin(up["colour"]), up["above"]]) if up else {})
 
 
 def reshape(ident: str, sp: dict) -> dict:
@@ -296,8 +300,17 @@ def reshape(ident: str, sp: dict) -> dict:
     body, _ = standing(ident, sp)
     f.write_bytes(gzip.compress(raw[:4 + struct.unpack_from("<I", raw)[0]] + body + near, 9, mtime=0))
     row = json.loads((OUT / "index.json").read_text())["assets"][ident]
-    row.pop("upper", None)
+    row.pop("upper", None), row.pop("slim", None)
     return row | dict(h=sp["h"], r=sp["r"], base=sp.get("base", .2)) | clad(sp)
+
+
+def pitched(ident: str, sp: dict) -> dict:
+    """How steep its twigs stand on the tree, as the sine of the angle: what hangs, hangs to the ground, not to the back of its twig."""
+    if "strands" in sp or sp["form"] == "palm":
+        return sp
+    t = FORMS[sp["form"]](sp, np.random.default_rng(seeded(ident)), 1.0)
+    v = np.array([c[2] for c in t.cards])
+    return dict(pitch=float(np.clip(np.median(v[:, 1] / np.linalg.norm(v, axis=1)), -.98, .98))) | sp
 
 
 def _one(ident: str) -> tuple[str, dict]:
@@ -305,7 +318,7 @@ def _one(ident: str) -> tuple[str, dict]:
     if os.environ.get("SHAPE"):
         return ident, reshape(ident, SPECIES[ident])
     with tempfile.TemporaryDirectory() as tmp:
-        return ident, make(ident, leaves.grouped(SPECIES[ident]), Path(tmp))
+        return ident, make(ident, leaves.grouped(pitched(ident, SPECIES[ident])), Path(tmp))
 
 
 def main(names: list[str]) -> None:

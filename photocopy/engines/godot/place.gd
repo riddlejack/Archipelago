@@ -4,7 +4,7 @@ extends Node3D
 ## From a command line: godot --path FOLDER -- --still picture.png   draws the first photo's view and leaves;
 ##                      godot --path FOLDER -- --walk 5             walks ahead for so many seconds and says where that led.
 
-const SOLID := ["Ground, at the camera", "Ground, round the camera", "Ground, near", "Ground, middle", "Buildings", "Pavement", "Rock faces", "Street"]
+const SOLID := ["Ground, at the camera", "Ground, round the camera", "Ground, near", "Ground, middle", "Buildings", "Pavement", "Rock faces", "Rocks", "Street", "Bridges", "Posts and rails"]
 
 @onready var walker: CharacterBody3D = $Walker
 @onready var eye: Camera3D = $Walker/Eye
@@ -104,9 +104,11 @@ func dress(n: Node) -> void:
 				continue
 			if s.emission_enabled and facts.has("light"):
 				s.emission_energy_multiplier = 1.0 / facts.light.exposure[1]
-			if s.resource_name.begins_with("Leaves") or s.resource_name.begins_with("Trees far"):
+			if s.resource_name.begins_with("Leaves") and s.resource_name != "Leaves of grass" or s.resource_name.begins_with("Trees far"):
 				s.backlight_enabled = true
 				s.backlight = Color(.35, .4, .2)
+			if s.resource_name.begins_with("Leaves") or s.resource_name.begins_with("Trees far") or s.resource_name.begins_with("Ground"):
+				s.metallic_specular = .12 # living and loose ground is matt; held low, a plain surface would wear the sky
 			if s.resource_name.begins_with("Rock ") and facts.has("rock"): # the stone itself, for whoever stands close
 				var r := ShaderMaterial.new()
 				r.shader = load("res://rock.gdshader")

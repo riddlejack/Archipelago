@@ -2,7 +2,7 @@
 // dropped, so one plant's first few pieces, however few, are the whole plant drawn more simply.
 import type * as THREE from 'three/webgpu';
 import { mulberry } from './noise';
-import { mixed, GOLDEN, Plant, UP, V, bend, dirOn, scale, type C3 } from './plant-body';
+import { mixed, GOLDEN, Plant, UP, V, bend, dirOn, petal, scale, type C3 } from './plant-body';
 import { FLOWERS, wildflower } from './plant-bloom';
 import { great, type Great } from './plant-great';
 import { LOOKS, dressed, shrubby, type BrushDoc, type Grown } from './plant-bush';
@@ -156,12 +156,11 @@ function stems(seed: number, leaf: C3): Plant {
 /** where a plain colour lies on the sheet */
 const FLAT = () => onSheet(SOLID, 0, 0.5);
 
-export interface Bloom { form: string; colour: C3; eye: C3; size: number; h: readonly [number, number] }
+export interface Bloom { form: string; colour: C3; eye: C3; size: number; h: readonly [number, number]; leaf?: C3; /** how much of its season is over, 0 to 1 */ late?: number }
 
 /** Flowers in a small stand, sizes in metres over the plant's mean height. */
 function bloom(b0: Bloom, seed: number): Plant {
-  // a petal lit through and through comes out paler than it is
-  const deep = Math.max(...b0.colour) - Math.min(...b0.colour) > 0.25 ? 0.55 : 0.8, b = { ...b0, colour: b0.colour.map((v) => v * deep) as unknown as C3 };
+  const b = { ...b0, colour: petal(b0.colour) };
   const r = mulberry(seed), g = new Plant(), H = (b.h[0] + b.h[1]) / 2, S = b.size / H, stem: C3 = b.form === 'thistle' ? [.105, .110, .062] : [.075, .115, .036], N = b.form === 'thistle' ? 1 : b.form === 'umbel' ? 2 : b.form === 'spike' ? 4 : 5;
   const face = (c: THREE.Vector3, up: THREE.Vector3): [THREE.Vector3, THREE.Vector3] => { const x = new V(1, 0, 0).addScaledVector(up, -up.x).normalize(); return [x, up.clone().cross(x)]; };
   const petals = (c: THREE.Vector3, up: THREE.Vector3, n: number, rad: number, wide: number, cup: number, inner: number) => {

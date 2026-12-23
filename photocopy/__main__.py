@@ -415,7 +415,9 @@ def _clear(w, ident: str, up: dict | None, old: bool = False, image=None) -> boo
     gone[ident] = dict(trees=lost, low=unfold.bare(up, w), over=unfold.overlooked(up, w))
     if old and len(T):  # the woods of its own day
         share, lost = unfold.as_they_were(up, T, lost, image=image)
-        gone[ident].update(trees=lost, share=share)
+        gone[ident].update(trees=lost, share=share, stood=unfold.as_they_stood(up, w, T[~lost], image) if image is not None else None)
+        if (n := len(gone[ident]["stood"] if image is not None else ())):
+            print(f"  {n} trees put back where the photo shows a wood and none stands now")
         if (n := int((share < .97).sum())):
             print(f"  {n} trees no taller than they were then, {share[share < .97].mean():.0%} of today on average")
     print(f"  {int(lost.sum())} trees taken away where the photo sees past them")
@@ -466,6 +468,10 @@ def make(a):
     if getattr(a, "beds", None):
         w.data["told"] = {**(w.data.get("told") or {}), "beds": a.beds}
     build.build(w)
+    if a.houses:  # before the photo is looked at: what stands up in it is told from the houses behind it
+        from . import houses
+        houses.tell(w, houses.read(a.houses))
+        build.restand(w)
     for line in wrong + w.data.pop("touches_wrong", []):
         print(f"  touch left out: {line}", file=sys.stderr)
     _ask_others(w, a)
@@ -474,6 +480,8 @@ def make(a):
     print(f"\n{out}: {doc['bytes'] / 1e6:.1f} MB")
     if a.photo:
         _solve(w, Path(a.photo), a)
+        if a.houses:  # the photo may have taken some away, and what stood there before them can be told of too
+            _tell(w, a.houses, out)
     print(f"\nopen it: python -m photocopy view {out}")
 
 
@@ -609,11 +617,22 @@ def still(a):
         sys.exit(1)
 
 
+def _tell(w, file: Path, out: Path):
+    from . import build, bundle, houses
+    for line in houses.tell(w, houses.read(file)):
+        print("  " + line, file=sys.stderr)
+    build.restand(w)
+    doc = json.loads((out / "world.json").read_text())
+    bundle.write(w, out, doc["title"], doc["id"], doc["photos"], precise=doc["anchor"]["precise"])
+    save(w, out)
+    print(f"{len(w.data['fronts']['told'])} houses stand as you say")
+
+
 def tell_houses(a):
     """Lay the fronts a photo shows flat, to be looked at; or stand the houses again as somebody who has looked says they are."""
     from PIL import Image
 
-    from . import build, bundle, houses
+    from . import houses
     from .camera import Camera
     w = load(a.world)
     doc = json.loads((a.world / "world.json").read_text())
@@ -629,12 +648,7 @@ def tell_houses(a):
         for k, v in houses.WORDS.items():
             print(f"  {k:9} {v}")
     if a.file:
-        for line in houses.tell(w, houses.read(a.file)):
-            print("  " + line, file=sys.stderr)
-        build.restand(w)
-        bundle.write(w, a.world, doc["title"], doc["id"], doc["photos"], precise=doc["anchor"]["precise"])
-        save(w, a.world)
-        print(f"{len(w.data['fronts']['told'])} houses stand as you say")
+        _tell(w, a.file, a.world)
 
 
 def show_dossier(a):
@@ -791,6 +805,7 @@ def main(argv=None):
     q.add_argument("--beds", type=lambda s: tuple(float(v) for v in s.split(",")), metavar="DIP,TOWARD", help="how the rock's beds stand, where they were folded: degrees from level, and the compass bearing they go down to")
     q.add_argument("--rock", choices=("granite", "limestone", "karst", "sandstone", "basalt", "gneiss", "slate", "conglomerate", "tuff", "chalk"), help="the kind of rock the cliffs are made of, where the world's rock map has it wrong")
     q.add_argument("--touches", type=Path, metavar="FOLDER", help="corrections to lay over the build, if not in the world's own touches/ (photocopy/touches.py says what they can be)")
+    q.add_argument("--houses", type=Path, metavar="FILE.json", help="what you have seen of some of the houses, to stand them by from the start (the words `photocopy houses` knows)")
     q.add_argument("--coarse", action="store_true", help="round the world's latitude and longitude to about a kilometre")
     camera_options(q)
     q.set_defaults(fn=make)

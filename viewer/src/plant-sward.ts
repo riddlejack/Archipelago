@@ -49,9 +49,10 @@ export function watered(row: N, A: N, B: N, C: N, feed: N): void {
 }
 
 /** What a lawn is made of, metre by metre: darker clover, yellower meadow-grass, worn and well-fed patches. */
+export const worn = (n1: N, n2: N): N => smoothstep(0.76, 0.96, mix(n1.g, n2.r, 0.35));
 export function patches(n1: N, n2: N): N {
   const clover = smoothstep(0.50, 0.68, mix(n1.b, n2.b, 0.45)), pale = smoothstep(0.40, 0.72, mix(n1.r, n2.g, 0.5));
-  return mix(mix(vec3(0.97, 1, 1), vec3(1.10, 1.06, 0.95), pale), vec3(0.78, 0.87, 0.80), clover).mul(mix(float(0.86), float(1.14), n2.r));
+  return mix(mix(mix(vec3(0.97, 1, 1), vec3(1.10, 1.06, 0.95), pale), vec3(0.78, 0.87, 0.80), clover), vec3(1.34, 1.06, 0.92), worn(n1, n2)).mul(mix(float(0.86), float(1.14), n2.r));
 }
 
 /** Light on something thin (`sun`: the share of the sun that shows): it takes the sun on whichever side it falls (as far as `turn` lets it), and glows when that is the far side. */
@@ -145,6 +146,8 @@ export function placed(ring: Ring): { xz: N; r: N; rank: N } {
 }
 
 export const share = (ring: Ring, d: N): N => smoothstep(ring.band[0], ring.band[1], d).mul(oneMinus(smoothstep(ring.band[2], ring.band[3], d)));
+/** The same for a heap, where one ring has all of its stones out before the last takes any away: two halves of a heap have holes in them. */
+const packedShare = (ring: Ring, d: N): N => { const [a, b, c, e] = ring.band; return smoothstep(a, (a + b) / 2, d).mul(oneMinus(smoothstep((c + e) / 2, e, d))); };
 
 /** The skin of a river's cobbles. The grain is the stone's own, `at` a place inside it and what kind it is of: most are speckled or plain, a few have veins or beds, each at its own slant. */
 function cobbleSkin(m: THREE.MeshStandardNodeMaterial, col: N, nor: N, wet: N, at: N, lone?: { /** the ground's colour about it */ earth: N; /** metres over the ground */ up: N; /** 0 a river's stone, 1 one that broke off and never rolled */ broken: N }): void {
@@ -170,7 +173,7 @@ function cobbleSkin(m: THREE.MeshStandardNodeMaterial, col: N, nor: N, wet: N, a
     // it lies in the ground, not on it: earth to an uneven line about its foot, and some of it dusted over the rest
     if (lone) c.assign(mix(c, lone.earth.mul(0.85), smoothstep(0.024, 0.0, lone.up.add(mid.r.sub(0.5).mul(0.05)).add(fine.g.sub(0.5).mul(0.012))).mul(0.85).max(smoothstep(0.45, 0.62, mid.b).mul(0.35))));
     own.assign(normalize(n.add(vec3(fine.g, fine.b, fine.r).sub(0.5).mul(0.28).add(vec3(mica.g, mica.r, mica.b).sub(0.5).mul(0.45)))));
-    return vec4(c.mul(mix(vec3(1), vec3(0.44, 0.40, 0.35), wet)), 1);
+    return vec4(c.mul(mix(vec3(1), vec3(0.47, 0.37, 0.26), wet)), 1);
   })();
   m.normalNode = transformNormalToView(own);
   m.roughnessNode = mix(float(0.92), float(0.34), wet);
@@ -190,15 +193,15 @@ function pebbleMaterial(ring: Ring, S: Shared, terraced: boolean, packed = false
     // thick where the water sorts them, in drifts and streaks further up
     const dens = textureLoad(S.table, ivec2(row, int(2)), int(0)).y.mul(mix(smoothstep(0.42, 0.72, n1.g).mul(smoothstep(0.3, 0.6, n2.r)).mul(0.75).add(0.06), smoothstep(0.15, 0.5, n2.r).mul(0.7).add(0.4), shore)).mul(smoothstep(-9, -5, site.water)).mul(site.free).mul(smoothstep(0.5, 0.75, g.up.y)).toVar();
     const bar = packed ? smoothstep(0.5, 0.95, textureLoad(S.table, ivec2(row, int(2)), int(0)).y).toVar() : float(0);
-    // a bar is stones and nothing else, but for where the last of a flood has dropped its sand in the lee
-    if (packed) dens.assign(mix(dens, mix(float(1.08), float(0.12), smoothstep(0.60, 0.74, n1.g.mul(0.75).add(n2.g.mul(0.25))).mul(oneMinus(shore.mul(0.6)))).mul(smoothstep(-9, -5, site.water)).mul(site.free).mul(smoothstep(0.5, 0.75, g.up.y)), bar));
+    // a bar is stones and nothing else, but for where the last of a flood has dropped its sand between them, in the lee
+    if (packed) dens.assign(mix(dens, mix(float(1.08), float(0.62), smoothstep(0.60, 0.74, n1.g.mul(0.75).add(n2.g.mul(0.25))).mul(oneMinus(shore.mul(0.6)))).mul(smoothstep(-9, -5, site.water)).mul(site.free).mul(smoothstep(0.5, 0.75, g.up.y)), bar));
     const small = packed ? (attribute('rad', 'vec2') as N).x : big ? mix(float(0.045), float(0.17), r.z.pow(4)) : mix(float(0.016), float(0.115), r.z.pow(3.2));
-    const shown = clamp(dens.mul(share(ring, dist)).sub(rank).div(0.06), 0, 1), size = small.mul(shown).toVar();
+    const shown = clamp(dens.mul(packed ? mix(share(ring, dist), packedShare(ring, dist), bar) : share(ring, dist)).sub(rank).div(0.06), 0, 1), size = small.mul(shown).toVar();
     const a = r.w.mul(6.2832), c = cos(a), s = sin(a), v = (attribute('blade', 'vec3') as N).toVar(), n = (attribute('normal', 'vec3') as N).toVar();
     // by a river every stone has been rolled round, and so have most on the terraces it has left; anywhere else they lie as they broke
     const worn = step(fract(r.y.mul(9.1)), mix(float(terraced ? 0.65 : 0), float(1), smoothstep(30, 14, site.water))).toVar();
     if (!packed && !big) { const ball = normalize(v).toVar(); v.assign(mix(v, ball.mul(vec3(1, 0.6, 1)), worn.mul(0.8))); n.assign(normalize(mix(n, normalize(ball.mul(vec3(1, 1.7, 1))), worn))); }
-    const card = packed ? step(dot(n, n), 0.5).toVar() : float(0), facing = packed ? normalize(S.eye.sub(vec3(xz.x, g.y, xz.y))).toVar() : vec3(0, 1, 0), side = normalize(vec3(facing.z, 0, facing.x.negate())).toVar(), flat = r.w.mul(0.36).add(0.44);
+    const card = packed ? step(dot(n, n), 0.5).toVar() : float(0), facing = packed ? normalize(S.eye.sub(vec3(xz.x, g.y, xz.y))).toVar() : vec3(0, 1, 0), side = normalize(vec3(facing.z, 0, facing.x.negate())).toVar(), flat = r.w.mul(0.36).add(0.32);
     if (packed) { // seen from above it is broad, from the side it is low
       const tall = facing.y.mul(facing.y).add(flat.mul(flat).mul(oneMinus(facing.y.mul(facing.y)))).sqrt(), top = cross(facing, side).toVar(), wide = r.x.mul(0.3).add(0.85), rim = side.mul(v.x).add(top.mul(v.y)).toVar();
       n.assign(mix(n, normalize(rim.add(facing.mul(0.75)).mul(vec3(1, float(1).div(flat), 1))), card));
@@ -212,7 +215,7 @@ function pebbleMaterial(ring: Ring, S: Shared, terraced: boolean, packed = false
     const h1 = fract(r.y.mul(17.3)), hue = mix(mix(vec3(0.97, 1.0, 1.02), vec3(1.14, 1.0, 0.80), smoothstep(0.55, 0.75, r.y)), vec3(1.28, 0.92, 0.72), step(0.93, r.y));
     const tone = mix(mix(float(0.62), float(ring.size > 4 ? 0.72 : 0.58), bar), mix(float(1.25), float(ring.size > 4 ? 1.18 : 1.30), bar), r.x).mul(mix(float(1), float(0.5), step(0.90, h1))).mul(mix(float(1), float(1.7), step(h1, 0.05)));
     // (dry, they are dusted with the river's pale silt, and are the brightest ground in sight)
-    vCol.assign(mix(ground.colourNode(xz), mix(of([0.235, 0.222, 0.200]), of([0.590, 0.545, 0.480]), bar), mix(float(0.6), float(0.85), bar)).mul(mix(hue, vec3(1), S.rock ? float(0.65) : bar.mul(0.45))).mul(tone).mul(mix(clamp(v.y.mul(0.6).add(0.75), 0.35, 1), smoothstep(-0.40, 0.10, v.y).mul(ring.size < 4 ? 0.62 : ring.size < 8 ? 0.52 : 0.40).add(ring.size < 4 ? 0.38 : ring.size < 8 ? 0.48 : 0.60), bar)));
+    vCol.assign(mix(ground.colourNode(xz), mix(of([0.235, 0.222, 0.200]), of([0.575, 0.553, 0.515]), bar), mix(float(0.6), float(0.85), bar)).mul(mix(hue, vec3(1), S.rock ? float(0.65) : bar.mul(0.62))).mul(tone).mul(mix(clamp(v.y.mul(0.6).add(0.75), 0.35, 1), smoothstep(-0.40, 0.10, v.y).mul(ring.size < 4 ? 0.62 : ring.size < 8 ? 0.52 : 0.40).add(ring.size < 4 ? 0.38 : ring.size < 8 ? 0.48 : 0.60), bar)));
     vNor.assign(normalize(mix(spin(n), n, card).add(vec3(0, mix(float(0.6), float(ring.size > 4 ? 1.5 : 0.95), bar), 0)))); // light off the ground fills the shaded side of small things
     const deep = mix(float(-0.24), float(0.08), fract(r.x.mul(7.7))).toVar(); // how it lies: a third to a half of it in the ground
     vWet.assign(vec4(mix(smoothstep(0.5, -0.4, site.water), smoothstep(0.65, 0.05, site.water.add(r.y.sub(0.5).mul(0.5))), bar), v.y, v.y.add(deep).mul(size), oneMinus(worn)));

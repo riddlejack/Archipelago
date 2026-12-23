@@ -11,7 +11,7 @@ import { MAT } from './vehicle-kit';
 import { SHEET, plateSheet, type PlateStyle } from './vehicle-plates';
 import { drop, heaven, street, streetLight, type Setting } from './vehicle-street';
 import { noiseTexture } from './noise';
-import { lampLight } from './lamplight';
+import { lampLight, thrownLight } from './lamplight';
 import type { Sky } from './sky';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -150,7 +150,7 @@ export function carMaterial(k: Shared, wheel = false, far = false): THREE.MeshPh
     }
     // lamps stand overhead
     const pools = max(nW.y.mul(0.58).add(0.40), 0.06);
-    pE.assign(glowing.mul(k.unit).add(col.mul(oneMinus(metal.mul(0.5))).mul(lampLight(positionWorld, p.y)).mul(pools).mul(more.w)));
+    pE.assign(glowing.mul(k.unit).add(col.mul(oneMinus(metal.mul(0.5))).mul(lampLight(positionWorld, p.y).mul(pools).mul(more.w).add(thrownLight(positionWorld, nW, p.y)))));
     pR.assign(clamp(rough, 0.03, 1));
     pM.assign(metal);
     pK.assign(coat);

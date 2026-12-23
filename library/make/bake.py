@@ -95,8 +95,9 @@ def _nodes(mat):
     return t, e, node, math, attr
 
 
-def looks(veins: float = 0, ribs: int = 8, shade: float = .55, reach: float = .12, under=(1, 1, 1)):
-    """The three materials. veins: how much paler a leaf's midrib and `ribs` side veins are. under: a leaf's back, against its face."""
+def looks(veins: float = 0, ribs: int = 8, shade: float = .55, reach: float = .12, under=(1, 1, 1), pleat: float = 0):
+    """The three materials. veins: how much paler a leaf's midrib and `ribs` side veins are. under: a leaf's back, against its face.
+    pleat: how high the blade rises between its ribs, in shares of the picture."""
     mats = {}
     # colour
     m = mats["colour"] = bpy.data.materials.new("colour")
@@ -124,14 +125,21 @@ def looks(veins: float = 0, ribs: int = 8, shade: float = .55, reach: float = .1
     # facing
     m = mats["facing"] = bpy.data.materials.new("facing")
     t, e, node, math, attr = _nodes(m)
-    g = node("NewGeometry")
-    flip = math("SUBTRACT", 1.0, math("MULTIPLY", g.outputs["Backfacing"], 2.0))
-    n = node("VectorMath", g.outputs["Normal"], None, operation="SCALE")
+    faced = node("NewGeometry").outputs["Normal"]
+    if pleat:  # the blade between two ribs is a low roof, and the midrib lies in a groove
+        off = math("ABSOLUTE", attr("across")[2])
+        roof = math("PINGPONG", math("SUBTRACT", math("MULTIPLY", attr("along")[2], float(ribs)), math("MULTIPLY", off, 1.5)), .5)
+        roof = math("SMOOTH_MIN", math("MULTIPLY", roof, 2.0), .8, .3)
+        height = math("MULTIPLY", math("MULTIPLY", roof, math("MINIMUM", math("DIVIDE", off, .12), 1.0)), math("GREATER_THAN", .1, math("ABSOLUTE", math("SUBTRACT", attr("what")[2], .70))))
+        bump = node("Bump")
+        bump.inputs["Strength"].default_value, bump.inputs["Distance"].default_value = 1, pleat
+        t.links.new(height, bump.inputs["Height"])
+        faced = bump.outputs[0]
+    n = node("VectorMath", faced, None, operation="SCALE")
     # Blender already turns the normal to whoever looks
     n.inputs["Scale"].default_value = .5
     h = node("VectorMath", n.outputs[0], (.5, .5, .5), operation="ADD")
     t.links.new(h.outputs[0], e.inputs[0])
-    del flip
     # what
     m = mats["what"] = bpy.data.materials.new("what")
     t, e, node, math, attr = _nodes(m)

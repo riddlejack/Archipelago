@@ -63,6 +63,9 @@ export class Water {
   private readonly owns: (number | null)[] = [];
   private own: Squares | null = null;
   private readonly meshes: { mesh: THREE.Mesh; full: THREE.Material; plain: THREE.Material; kind: Kind; box?: THREE.Box3; hidden?: boolean }[] = [];
+  /** the sea's grid in parts, from where the eye is */
+  private readonly wedges: { of: Water['meshes'][number]; box: THREE.Box3; land: boolean; spots: number[] }[] = [];
+  private readonly seen = { view: new THREE.Frustum(), clip: new THREE.Matrix4(), box: new THREE.Box3(), at: new THREE.Vector3() };
   private seaMesh: THREE.Mesh | null = null;
   private falls: Falls | null = null;
   private current: Current | null = null;
@@ -208,7 +211,7 @@ export class Water {
       w.swell(d.sea, d.wind);
       const parts = await Promise.all((d.sea.surf ?? []).map((m) => (m ? src.bin(m.file) : null)));
       (d.sea.surf ?? []).forEach((m, i) => w.surfs.push(m ? { t: swellMap(new Uint8Array(parts[i]!), m), waves: m.waves, cx: doc.rings[i].cx, cz: doc.rings[i].cz, half: doc.rings[i].half } : null));
-      w.seaMesh = w.add(disc(), { sea: true, back: vec3(...d.sea.back), takes: vec3(...d.sea.takes), fetch: float(Math.min(d.sea.fetch, 200)), runs: float(0), swell: d.sea.swell, ice: d.sea.ice === undefined ? undefined : float(d.sea.ice) });
+      w.seaMesh = w.sea(disc(), { sea: true, back: vec3(...d.sea.back), takes: vec3(...d.sea.takes), fetch: float(Math.min(d.sea.fetch, 200)), runs: float(0), swell: d.sea.swell, ice: d.sea.ice === undefined ? undefined : float(d.sea.ice) });
     }
     if (d.falls) { w.falls = await Falls.load(src, d.falls, sky, (at) => w.away(at)); w.group.add(w.falls.group); }
     w.blow(d.wind);
@@ -243,8 +246,55 @@ export class Water {
     }
   }
 
+  /** The sea goes with the eye, all round and to the horizon: in sixteen wedges and four stretches, so that what is not in view is not drawn. */
+  private sea(g: THREE.BufferGeometry, k: Kind): THREE.Mesh {
+    const all = this.add(g, k);
+    if (APART || TAKEN) return all;
+    const whole = this.meshes.pop()!, P = g.getAttribute('position').array as Float32Array, I = g.index!.array as Uint32Array, parts = new Map<number, number[]>(), v = new THREE.Vector3();
+    this.group.remove(all);
+    for (let t = 0; t < I.length; t += 3) {
+      const [a, b, c] = [I[t] * 3, I[t + 1] * 3, I[t + 2] * 3], x = P[a] + P[b] + P[c], z = P[a + 2] + P[b + 2] + P[c + 2], d = Math.hypot(x, z) / 3, far = d < 45 ? 0 : d < 200 ? 1 : d < 900 ? 2 : 3;
+      const key = far ? far * 16 + Math.floor((Math.atan2(z, x) / (Math.PI * 2) + 1) * 16) % 16 : 0, q = parts.get(key);
+      if (q) q.push(I[t], I[t + 1], I[t + 2]); else parts.set(key, [I[t], I[t + 1], I[t + 2]]);
+    }
+    const lvl = (this.doc.water as WaterDoc).sea!.level;
+    for (const [key, idx] of parts) {
+      const q = new THREE.BufferGeometry(), box = new THREE.Box3();
+      for (const [n, a] of Object.entries(g.attributes)) q.setAttribute(n, a);
+      q.setIndex(new THREE.BufferAttribute(new Uint32Array(idx), 1));
+      for (const i of idx) box.expandByPoint(v.fromArray(P, i * 3));
+      // as high as a breaker, and as low as the earth falls away
+      const out = Math.max(...[box.min, box.max].map((e) => Math.hypot(e.x, e.z)));
+      box.max.y = lvl + 9;
+      box.min.y = lvl - 9 - out * out * FALL * 4;
+      const mesh = new THREE.Mesh(q, all.material), of = { ...whole, mesh };
+      mesh.renderOrder = all.renderOrder;
+      mesh.receiveShadow = all.receiveShadow;
+      mesh.frustumCulled = false;
+      this.meshes.push(of);
+      // spots all over it, three to five metres apart, to ask whether it lies under dry land
+      const spots: number[] = [], n = out < 50 ? 16 : 1, a0 = ((key % 16) + 0.5) * (Math.PI / 8);
+      if (out < 230) for (let r = n > 1 ? 0 : 43; r < out + 3; r += n > 1 ? 3 : 5) for (let a = 0, m = Math.ceil((r * Math.PI * 2 * (n / 16)) / (n > 1 ? 3 : 5)) + 2; a < m; a++) {
+        const w = a0 + ((a / (m - 1)) * 2 - 1) * (Math.PI * (n / 16) + 2 / Math.max(r, 2));
+        spots.push(Math.cos(w) * r, Math.sin(w) * r);
+      }
+      this.wedges.push({ of, box, land: false, spots });
+      this.group.add(mesh);
+    }
+    return this.meshes[this.meshes.length - 1].mesh;
+  }
+
   /** Leave out the parts that the land hides. */
-  behind(land: Horizon): void {
+  behind(land: Horizon, height: (x: number, z: number) => number): void {
+    // four times the open sea's swell and a step more: no breaker reaches there
+    const sea = (this.doc.water as WaterDoc | undefined)?.sea, dry = sea ? sea.level + 1.5 + 4 * sea.swell : 0, e = land.eye;
+    for (const w of this.wedges) {
+      const { min, max } = w.box, s = w.spots;
+      w.land = land.hides(min.x + e.x, min.z + e.z, max.x + e.x, max.z + e.z, max.y);
+      if (w.land || !s.length) continue;
+      w.land = true;
+      for (let i = 0; i < s.length && w.land; i += 2) w.land = height(s[i] + e.x, s[i + 1] + e.z) > dry;
+    }
     for (const m of this.meshes) if (m.box) m.hidden = land.hides(m.box.min.x, m.box.min.z, m.box.max.x, m.box.max.z, m.box.max.y);
   }
 
@@ -582,7 +632,7 @@ out.assign(vec3(e.at, 1));
             const up = room.mul(oneMinus(far)).mul(shake.mul(0.7).add(1)).mul(felt.mul(0.65).add(0.35)).mul(max(float(2).div(exp(kh).add(exp(kh.negate()))), 0.12)).toVar();
             slope.addAssign(at.xy.mul(up));
             rough.addAssign(at.z.mul(up).mul(up));
-            white.assign(at.w.mul(mix(up.min(1), float(1), smoothstep(0.3, 0.8, rapid))).min(0.92));
+            white.assign(at.w.mul(mix(up.min(1), float(1), smoothstep(0.3, 0.8, rapid))).mul(smoothstep(0.16, 0.42, up).max(smoothstep(0.1, 0.4, rapid))).min(0.92)); // a deep river has no white on it
           });
           // too far off to be made out they still scatter the light
           rough.addAssign(far.mul(smoothstep(0.6, 2, v)).mul(felt.mul(0.03).add(0.005)));
@@ -673,7 +723,7 @@ out.assign(vec3(e.at, 1));
       const under = bed.mul(T).add(body).toVar();
 
       // ---- what it mirrors
-      const sigma = sqrt(rough.add(1e-5)).toVar(), face = dot(Nn, V), c = sqrt(face.mul(face).add(0.0012)).min(1).toVar(); // a side turned away is hidden by one that is not
+      const sigma = sqrt(rough.add(1e-5)).toVar(), face = dot(Nn, V), c = sqrt(face.mul(face).add(rough.mul(0.5).add(0.0001).min(0.0012))).min(1).toVar(); // a side turned away is hidden by one that is not
       const F = float(0.02).add(pow(oneMinus(c), exp(sigma.mul(-2.69)).mul(5)).mul(0.98).div(sigma.pow(1.5).mul(22.7).add(1))).toVar();
       // seen low, the faces turned to the eye are the ones that show, by as much as their slopes spread (Cox and Munk's weight)
       const flatV = length(V.xz).toVar(), tip = min(rough.mul(0.5).mul(flatV).div(max(V.y, 0.01)), sigma.mul(0.8)).toVar();
@@ -690,7 +740,7 @@ out.assign(vec3(e.at, 1));
         // that stands between, high and low, and a tower's image is a long shaken column. Three rays share those slopes out, turned from pixel to pixel.
         const loose = sigma.greaterThan(0.02), rays = select(loose, int(3), int(1)).toVar(), steps = select(loose, int(14), int(26)).toVar();
         const j = fract(interleavedGradientNoise(screenCoordinate.xy).add(this.phase)).toVar(), got = vec4(0).toVar(), from = cameraViewMatrix.mul(vec4(P, 1)).xyz.toVar();
-        const to = vec2(V.x, V.z).div(max(flatV, 1e-3)).toVar(), where = float(60).toVar(), level = this.glass.on.greaterThan(0.5).and(abs(P.y.add(P.xz.sub(cameraPosition.xz).dot(P.xz.sub(cameraPosition.xz)).mul(FALL)).sub(this.glass.level)).lessThan(1.6)).toVar();
+        const to = vec2(V.x, V.z).div(max(flatV, 1e-3)).toVar(), where = float(60).toVar(), level = this.glass.on.greaterThan(0.5).and(abs(P.y.add(P.xz.sub(cameraPosition.xz).dot(P.xz.sub(cameraPosition.xz)).mul(FALL)).sub(this.glass.level)).lessThan(j.mul(1.9).add(0.5))).toVar(); // a river leaves the mirror's level little by little, and no line lies across it there
         Loop({ start: int(0), end: rays, type: 'int', name: 'k' }, ({ k }: N) => {
           const q = fract(j.mul(7.13).add(float(k).mul(0.618))).toVar(), u = float(k).add(j).div(float(rays)).mul(2).sub(1).toVar(); // -1..1, one ray to each third
           // the bell curve's own spread, near enough: u + 0.6 u^3 has the slopes' share of small and great
@@ -718,7 +768,7 @@ out.assign(vec3(e.at, 1));
       const fh = float(0.02).add(pow(oneMinus(clamp(dot(H, V), 0, 1)), 5).mul(0.98));
       // unless a hill, or what the mirror shows just there, stands before the sun
       const clear = oneMinus(max(this.landAt(sky.sunDir, 0), hit.z.mul(smoothstep(0.94, 0.99, dot(R, sky.sunDir)))));
-      const glint = sky.key.mul(sunny).mul(fh).mul(facing).div(max(V.y, sigma.mul(0.5).add(0.02)).mul(4).mul(pow(max(H.y, 0.3), 4))).mul(clear).mul(step(0.0, sky.sunDir.y)).min(vec3(400));
+      const glint = sky.key.mul(sunny).mul(fh).mul(facing).div(max(V.y, sigma.mul(0.5).add(0.02)).mul(4).mul(pow(max(H.y, 0.3), 4))).mul(clear).mul(step(0.0, sky.sunDir.y)).mul(oneMinus(smoothstep(0.7, 0.97, sky.cover))).min(vec3(400)); // through a closed deck comes light, and no sun to glint
 
       // foam is lit as the wave's own side is
       const foam = sky.key.mul(sunny).mul(max(dot(normalize(vec3(slope.x.mul(-0.7), 1, slope.y.mul(-0.7))), sky.sunDir), 0)).add(sky.clear(vec3(0.01, 1, 0)).mul(2.2)).div(Math.PI).mul(froth.mul(0.80)).toVar();
@@ -740,6 +790,13 @@ out.assign(vec3(e.at, 1));
   update(camera: THREE.PerspectiveCamera, plain = false): void {
     if (this.falls) { this.falls.group.visible = !plain; this.falls.update(this.hold ?? performance.now() / 1000); this.falls.phase.value = this.phase.value; }
     if (!this.meshes.length) return;
+    if (this.wedges.length && !plain) {
+      const { view, clip, box, at } = this.seen;
+      camera.updateMatrixWorld();
+      view.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
+      at.set(camera.position.x, 0, camera.position.z);
+      for (const w of this.wedges) w.of.hidden = w.land || !view.intersectsBox(box.copy(w.box).translate(at));
+    }
     for (const m of this.meshes) { m.mesh.material = plain ? m.plain : m.full; m.mesh.visible = plain || !m.hidden; }
     if (this.seaMesh) this.centre.value.set(camera.position.x, camera.position.z);
     if (plain) return;

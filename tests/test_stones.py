@@ -103,3 +103,49 @@ def test_moss_is_brown_in_spring_and_green_in_summer():
     spring, summer = at(3), at(7)
     assert spring[1][0] > spring[1][1]
     assert summer[1][1] > summer[1][0]
+
+
+def test_no_moss_within_the_spray_of_the_sea():
+    """A sea cliff is bare however much it rains; the same wall inland is not."""
+    f = {"climate.wet": .6, "climate.warm": 10}
+    fact = lambda q: dossier.Fact(value=f[q], how="surveyed", sure=.9, source="weather") if q in f else None
+    n = 200
+    sea, face = np.zeros((n, n), bool), np.zeros((n, n), bool)
+    face[:, 60:63] = True
+    inland = SimpleNamespace(fact=fact, grids={0: SimpleNamespace(cell=2., n=n)}, data=dict(cliff={0: face}, sea={0: sea}))
+    shore = SimpleNamespace(fact=fact, grids=inland.grids, data=dict(cliff={0: face}, sea={0: np.arange(n)[None, :].repeat(n, 0) < 50}))
+    assert stones.grown(inland) > .8
+    assert stones.grown(shore) <= .15
+
+
+def test_no_sheet_of_rock_lies_on_level_ground():
+    """Behind its brink the skin of a wall goes under; the wall itself stays as it is."""
+    from photocopy import cliffs
+    from photocopy.raster import Grid
+    g = Grid(32, 64)
+    x, z = g.centres()
+    ground, steep = np.where(x < 0, 20.0, 0.0).astype(np.float32), (np.abs(x) < 2).astype(np.float32)
+    w = SimpleNamespace(grids=[g], ground=[ground], data=dict(under={0: ground}, cliff_steep={0: steep}))
+    flat = np.array([[-20, 20.1, 0], [-18, 20.1, 0], [-18, 20.1, 2], [-20, 20.1, 2]], float)
+    wall = np.array([[0, 5, 0], [0, 5, 2], [0, 8, 2], [0, 8, 0]], float)
+    N = np.repeat([[0, 1.0, 0], [1.0, 0, 0]], 4, 0)
+    at, _, _, _, Q = cliffs._tucked(w, (np.vstack([flat, wall]), N, np.zeros((8, 3)), np.zeros((8, 2)), np.arange(8).reshape(2, 4)))
+    assert len(Q) == 1 and np.allclose(at, wall)
+
+
+def test_the_ground_follows_a_wall_out_to_its_brink():
+    """The survey slopes down for six metres where the wall, seen from the side, has level clifftop."""
+    from photocopy import cliffs, surface
+    from photocopy.raster import Grid
+    g = Grid(48, 96)
+    x, z = g.centres()
+    ground = np.interp(x, [-6, 0, 8], [20, 17, -20]).astype(np.float32)
+    steep = (np.abs(x - 3) < 5).astype(np.float32)
+    X, Z = (q.ravel() for q in np.meshgrid(np.arange(-12, 0, .5), np.arange(-40, 40, .5)))
+    top = np.column_stack([X, np.full(len(X), 20.2), Z])
+    grass = np.where(steep > 0, surface.ROCK, surface.GRASS)
+    w = SimpleNamespace(grids=[g], ground=[ground], note=lambda *a: None, data=dict(under={0: ground.copy()}, cliff={0: steep > 0}, cliff_steep={0: steep}, classes=[grass], colours=[np.zeros((96, 96, 3), np.float32)]))
+    cliffs._follow(w, [(top, np.tile([0, 1.0, 0], (len(top), 1)))])
+    on = (np.abs(z) < 30)
+    assert np.all(w.ground[0][on & (x > -4) & (x < -2)] > 20) and np.allclose(w.ground[0][on & (x > 3)], ground[on & (x > 3)])
+    assert np.all(w.data["classes"][0][on & (x > -2) & (x < -1.2)] == surface.GRASS)

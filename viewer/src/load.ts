@@ -18,7 +18,7 @@ export interface Pose {
   clear?: number;
 }
 /** a post, a pole or a rail that the photo shows, as a real one (photocopy/sticks.py): both ends, its thickness from one to the other, where its wood is */
-export interface Stick { a: [number, number, number]; b: [number, number, number]; r: number[]; row: number; long: number; past: number; rough: number }
+export interface Stick { a: [number, number, number]; b: [number, number, number]; r: number[]; bend?: number[]; row: number; long: number; past: number; rough: number }
 
 export interface PhotoDoc {
   /** the people in it, cut out, and how far from the camera they stood */
@@ -99,6 +99,8 @@ export interface WorldDoc {
   /** surfaces lent by the library (materials.ts): `steep` is the slope that the full swing of a tilt stands for */
   materials?: { steep: number; list: import('./materials').Surface[] };
   column?: import('./afar').ColumnDoc | null;
+  /** where snow lies in patches, if it does */
+  snow?: import('./afar').SnowDoc | null;
   /** the building materials its houses are laid in (facing.ts); which is whose stands in the buildings' facts */
   facing?: { steep: number; list: import('./materials').Surface[] };
   reliefs?: import('./relief').ReliefDoc[];

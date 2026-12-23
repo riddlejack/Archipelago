@@ -5,7 +5,7 @@
     python library/make/stone.py granite --look DIR  only pictures to judge it by, lit as the baked files are
 
 `wall`, some metres of cliff, `block`, a metre or two of it, and `skin`, thirty centimetres at a third of a millimetre a pixel, all start from
-real rock scanned (stone_scan.py): nothing grown from numbers breaks or is grained as stone is. What makes a kind that kind and is not in the scan is
+real rock scanned (stone_scan.py; `other` is a second wall as wide, from another scan, so that no one square has to do for a whole cliff): nothing grown from numbers breaks or is grained as stone is. What makes a kind that kind and is not in the scan is
 laid over it here in true relief: beds, bands, flint, pebbles in their matrix, crystals, holes."""
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
-from scipy.ndimage import minimum_filter
+from scipy.ndimage import gaussian_filter, minimum_filter
 
 sys.path.insert(0, str(Path(__file__).parent))
 from stone_kit import F, Slab, lit, mix, step  # noqa: E402
@@ -98,11 +98,49 @@ def streaks(r: Rock, share, much, wide=.5):
     r.dye(c(.36, .36, .37), step(share, share + 1.3, n) * much)
 
 
-def crystals(r: Rock):
-    """Black mica in small flakes and here and there a feldspar as long as a finger is wide."""
+def quiet(r: Rock, shape, colour):
+    """Less of a scan: rock that broke clean has little to show for metres."""
+    r.h, r.tilt, r.col = r.h * shape, [t * shape for t in r.tilt], r.col ** colour
+
+
+def sheets(r: Rock, each, deep, share=.35):
+    """Whole planes that peel: here and there a sheet some hands thick is gone, or one more is left, and its edge is sharp, in straight runs and corners."""
     s = r.s
-    at = s.warp(.004, .0007, .001)
-    for each, big, share, dye, up in ((.0042, .0014, .30, (.24, .23, .23), 0), (.040, .0055, .35, (1.5, 1.45, 1.38), .0004)):
+    for k, big in enumerate((each, each * .45)):
+        p = s.seeds(big)
+        d, i = s.near(p, 1, s.warp(big * .8, big * .10, big * .004, 1.1), .55)
+        gone = s.blur((s.rng.random(len(p)) < share)[i[..., 0]].astype(F), 4 * s.px)
+        fall = deep * (.45 ** k) * (.6 + .4 * s.noise(big * 2, big * .5))
+        r.lay(-np.maximum(fall, 0) * gone)
+        fresh = gone * step(.0, 1.0, s.noise(big * 2, big * .3))  # what came off last is paler, for no lichen has found it
+        r.col *= (1 + .10 * fresh)[..., None]
+        r.dye(r.col * .62, np.clip(s.hollow(-fall * gone, big * .03) * 4, 0, 1) * .7)
+
+
+def cracks(r: Rock, wide, slants=((0, 1), (0, 1), (1, 3), (3, 1))):
+    """Few cracks and long ones, straight for metres: each a line that ends where it began (so many squares along for so many up), open here and shut there."""
+    s, big = r.s, r.metres
+    for a, b in slants:
+        long = np.hypot(a, b)
+        off = (b * s.x - a * s.y + b * .012 * big * s.noise(big / 2, big / 400, 1.0)) / big + s.rng.random()
+        far = np.abs(off - np.round(off)) * big / long
+        open_ = wide * step(-.3, .9, s.noise(big / 1.5, big / 12, .9, 3, 90 if a < b else 0))
+        slot = 1 - step(.35, 1, far / np.maximum(open_, 1e-6))
+        r.lay(-1.4 * wide * slot * step(0, .4 * wide, open_))
+        r.dye(c(.30, .30, .31), slot * .85)
+        r.dye(r.col * c(.80, .79, .78), np.exp(-far / (6 * wide)) * step(-.2, 1, s.noise(big / 3, big / 60, 1, 3, 90)) * .6)  # what seeps out of it
+
+
+def crystals(r: Rock, coarse=False):
+    """Black mica in small flakes and here and there a feldspar as long as a finger is wide. `coarse` for a square whose pixels are as large as the
+    flakes: clots of mica, and between them feldspar and quartz, pale and dull."""
+    s = r.s
+    at = s.warp(.004, .0007, .001) if not coarse else s.warp(.012, .0035, .002)
+    kinds = ((.0042, .0014, .30, (.24, .23, .23), 0), (.040, .0050, .22, (1.4, 1.36, 1.3), .0003))
+    if coarse:
+        r.col *= (1 + .10 * np.clip(s.noise(.03, .006, 1.6), -2, 2))[..., None]
+        kinds = ((.0085, .0030, .45, (.42, .41, .41), 0), (.022, .0042, .40, (.50, .49, .49), 0), (.045, .0070, .35, (1.32, 1.30, 1.26), .0004))
+    for each, big, share, dye, up in kinds:
         p = s.seeds(each)
         d, i = s.near(p, 1, at if big < .003 else s.warp(.02, .0014, .002), 1.5)
         i = i[..., 0]
@@ -180,61 +218,71 @@ SKIN = .32  # metres: a pixel is a third of a millimetre, as fine as the scans a
 plain = lambda r: None
 
 kind("granite", "granite and its kin", ["granit", "granodiorit", "tonalit", "monzonit", "quartz diorit", "syenit", "plutonic", "intrusive", "diorit", "batholith", "leucogranit", "aplit", "pegmatit", "gabbro"], (.36, .33, .29), .88, dict(
-    wall=(rock(scan, "marble_cliff_05", grey=.6), 1, lambda r: streaks(r, .6, .5)),
-    block=(rock(scan, "rock_face_03", grey=.6), 1, plain),
-    skin=(rock(scan, "dry_riverbed_rock", res="8k", cut=(SKIN, .345, .38), grey=.6), 1, crystals),
+    wall=(rock(scan, "marble_cliff_05", grey=.9), 1, lambda r: (quiet(r, .55, .55), sheets(r, 5.5, .08), cracks(r, .022), streaks(r, .6, .5))),
+    other=(rock(scan, "marble_cliff_04", grey=.9), None, lambda r: (quiet(r, .4, .45), sheets(r, 7, .10), cracks(r, .026, ((0, 1), (2, 3), (3, 1))), streaks(r, .5, .5))),
+    block=(rock(scan, "rock_face_03", grey=.9), 1, lambda r: (quiet(r, .6, .5), sheets(r, .9, .012, .3), cracks(r, .004, ((0, 1), (2, 1))), crystals(r, True))),
+    skin=(rock(scan, "dry_riverbed_rock", res="8k", cut=(SKIN, .345, .38), grey=.9), 1, crystals),
 ), True)
 
 kind("limestone", "soft pale limestone and marl", ["limestone", "calcarenit", "marl", "coquina", "grainstone", "packstone", "wackestone", "bioclastic", "carbonate", "travertin", "calcareous"], (.47, .33, .185), .93, dict(
     wall=(rock(flattened, "coastal_cliff_02", 5.4, (10.5, 1.2), res="8k", grey=.5), 1.7, lambda r: beds(r, .9, .45, slot=.07, fine=.03, tint=.14)),
+    other=(rock(flattened, "coastal_cliff_01", 6.5, (5, .8), res="8k", grey=.5), None, lambda r: beds(r, 1.1, .45, slot=.07, fine=.03, tint=.14)),
     block=(rock(scan, "rock_2", grey=.3), 1.2, lambda r: beds(r, .25, .030, slot=.03, fine=.05, tint=.06)),
     skin=(rock(scan, "rock_2", res="8k", cut=(SKIN, .55, .55), grey=.3), 1, plain),
 ))
 
 kind("karst", "hard grey limestone and dolomite", ["dolomit", "dolostone", "dachstein", "dachstein limestone", "reef", "micrit", "marble", "massive limestone", "platform carbonate", "jurassic limestone", "triassic limestone", "cretaceous limestone", "devonian limestone", "carboniferous limestone", "mississippian limestone"], (.37, .365, .345), .8, dict(
     wall=(rock(scan, "marble_cliff_04", grey=.8), 1.5, lambda r: streaks(r, .3, .6)),
+    other=(rock(scan, "marble_cliff_06", grey=.8), None, lambda r: streaks(r, .3, .6)),
     block=(rock(scan, "marble_rock_01", turn=1, grey=.93), 1, plain),
     skin=(rock(scan, "quarry_wall_02", res="8k", cut=(SKIN, .05, .6), grey=.93, plain=.4), 1, lambda r: over(r, rock(scan, "rock_01", res="8k", cut=(SKIN, .3, .3), grey=.9), 1.0, .4)),
 ))
 
 kind("sandstone", "sandstone", ["sandstone", "arenit", "arkos", "quartzit", "greywacke", "graywacke", "molasse", "clastic", "siliciclastic", "red beds", "eolian", "sedimentary"], (.42, .255, .145), .94, dict(
     wall=(rock(scan, "marble_cliff_03", grey=.3), 1.6, lambda r: beds(r, 1.4, .45, slot=.03, fine=.03, tint=.14)),
+    other=(rock(scan, "marble_cliff_06", grey=.3), None, lambda r: beds(r, 1.4, .45, slot=.03, fine=.03, tint=.14)),
     block=(rock(scan, "cliff_side", grey=.3), 1, plain),
     skin=(rock(scan, "sandstone_cracks", res="8k", cut=(SKIN, .3, .3), grey=.3), 1, lambda r: beds(r, .03, .002, slot=.0, fine=.12, tint=.14)),
 ))
 
 kind("basalt", "basalt and other dark lava", ["basalt", "mafic", "lava", "andesit", "volcanic", "dolerit", "diabase", "trachy", "phonolit", "dacit", "tholeiit", "flood basalt", "scoria"], (.098, .094, .089), .86, dict(
     wall=(rock(scan, "marble_cliff_01", grey=.93), 2, lambda r: over(r, rock(scan, "marble_cliff_02", grey=.93), .16, .25)),
+    other=(rock(scan, "marble_cliff_03", turn=1, grey=.93), None, lambda r: over(r, rock(scan, "marble_cliff_02", grey=.93), .16, .25)),
     block=(rock(scan, "marble_cliff_02", cut=(2.2, .3, .3), grey=.93), 1, plain),
     skin=(rock(scan, "rock_3", res="8k", cut=(SKIN, .3, .3), grey=.5), 1, plain),
 ), True)
 
 kind("gneiss", "gneiss and other banded rock", ["gneiss", "migmatit", "metamorphic", "amphibolit", "granulit", "mangerit", "charnockit", "anorthosit", "orthogneiss", "paragneiss", "basement"], (.31, .295, .275), .85, dict(
     wall=(rock(scan, "marble_cliff_05", turn=1, grey=.6), 1.3, lambda r: (bands(r, .5, .7), streaks(r, .6, .4))),
+    other=(rock(scan, "marble_cliff_02", grey=.6), None, lambda r: (bands(r, .5, .7), streaks(r, .6, .4))),
     block=(rock(scan, "quarry_wall", grey=.6), 1.2, lambda r: bands(r, .07, .6)),
     skin=(rock(scan, "dry_riverbed_rock", res="8k", cut=(SKIN, .345, .38), turn=1, grey=.6), 1, lambda r: bands(r, .03, 1.0)),
 ))
 
 kind("slate", "slate, shale and schist", ["slate", "shale", "schist", "phyllit", "mudstone", "siltstone", "claystone", "argillit", "pelit", "mica schist", "turbidit", "flysch", "mudrock"], (.185, .182, .18), .8, dict(
     wall=(rock(scan, "marble_cliff_01", turn=1, grey=.85), 1.5, lambda r: over(r, rock(flattened, "rock_face_01", 1.7, (.0, .5), grey=.85), .3, .5)),
+    other=(rock(scan, "marble_cliff_06", turn=1, grey=.85), None, lambda r: over(r, rock(flattened, "rock_face_01", 1.7, (.0, .5), grey=.85), .3, .5)),
     block=(rock(flattened, "rock_face_01", 1.6, (-1.75, .4), grey=.5), 1, plain),
     skin=(rock(scan, "quarry_wall_02", res="8k", cut=(SKIN, .3, .3), grey=.5), 1, lambda r: beds(r, .03, .003, slot=.05, fine=.08, tint=.05)),
 ))
 
 kind("conglomerate", "conglomerate and breccia", ["conglomerat", "breccia", "fanglomerat", "puddingstone", "till", "diamict", "agglomerat", "gravel", "alluvial", "nagelfluh"], (.36, .28, .20), .92, dict(
     wall=(rock(scan, "ganges_river_pebbles", grey=.4), 3.4, lambda r: (matrix(r, .62, rock(scan, "rocks_ground_09", even=.8, grey=.3)), over(r, rock(scan, "marble_cliff_03", grey=.6), 1.0, .3))),
+    other=(rock(scan, "ganges_river_pebbles", turn=1, grey=.4), None, lambda r: (matrix(r, .55, rock(scan, "rocks_ground_09", turn=1, even=.8, grey=.3)), over(r, rock(scan, "marble_cliff_06", grey=.6), 1.0, .3))),
     block=(rock(scan, "ganges_river_pebbles", grey=.3), 1, lambda r: matrix(r, .5, rock(scan, "rock_01", grey=.2))),
     skin=(rock(scan, "ganges_river_pebbles", res="8k", cut=(SKIN, .3, .3), grey=.3), 1, lambda r: matrix(r, .42, rock(scan, "rock_01", res="8k", cut=(SKIN, .3, .3)))),
 ), True)
 
 kind("tuff", "tuff and volcanic ash", ["tuff", "ignimbrit", "pyroclastic", "ash", "pumice", "volcaniclastic", "tephra", "rhyolit"], (.44, .37, .285), .95, dict(
     wall=(rock(scan, "rock_face", grey=.4), 3.4, lambda r: (over(r, rock(flattened, "coastal_cliff_01", 6.5, (5, .8), res="8k", grey=.5), .7, .25), clasts(r, .5, .08, .5))),
+    other=(rock(scan, "rock_face", turn=2, grey=.4), None, lambda r: (over(r, rock(flattened, "coastal_cliff_02", 5.4, (10.5, 1.2), res="8k", grey=.5), .7, .25), clasts(r, .5, .08, .5))),
     block=(rock(scan, "rock_04", grey=.4), 1, lambda r: clasts(r, .09, .014, .5)),
     skin=(rock(scan, "rock_05", res="8k", cut=(SKIN, .02, .55), grey=.4), 1, lambda r: clasts(r, .03, .0045, .5)),
 ))
 
 kind("chalk", "chalk", ["chalk", "diatomit"], (.70, .68, .62), .97, dict(
     wall=(rock(scan, "marble_cliff_04", grey=.7, plain=.5), 1.4, lambda r: flints(r, 3.5)),
+    other=(rock(scan, "marble_cliff_06", grey=.7, plain=.5), None, lambda r: flints(r, 3.5)),
     block=(rock(scan, "marble_cliff_06", cut=(2.3, .55, .45), grey=.7, plain=.5), 1, lambda r: over(r, rock(scan, "worn_rock_natural_01", grey=.5), .5, .5)),
     skin=(rock(scan, "marble_rock_02", res="8k", cut=(SKIN, .1, .55), grey=.6), 1, lambda r: over(r, rock(scan, "sandstone_cracks", res="8k", cut=(SKIN, .3, .3), grey=.8), 1.0, .5)),
 ))
@@ -243,6 +291,9 @@ kind("chalk", "chalk", ["chalk", "diatomit"], (.70, .68, .62), .97, dict(
 def grow(name: str, size: str) -> Rock:
     source, scale, touch = KINDS[name]["sizes"][size]
     got = source()
+    if scale is None:  # as wide as the first
+        first, by, _ = KINDS[name]["sizes"]["wall"]
+        scale = first()[4]["metres"] * by / got[4]["metres"]
     r = Rock(got, scale, sum(map(ord, name + size)) * 7, source.name)
     r.shallow(r.metres * .02)
     touch(r)
@@ -250,25 +301,33 @@ def grow(name: str, size: str) -> Rock:
     return r
 
 
-def pack(s: Slab, h, col, usual, tilt=None, even=.75):
+def pack(s: Slab, h, col, usual, tilt=None, even=.75, plain=0., stain=None, span=None):
     """Shares of the usual colour, tilts and height, as eight-bit pictures of 1024 pixels. What is as broad as the tile itself is taken out (`even`
-    is how much of it), or it would show how the tile repeats."""
+    is how much of it), or it would show how the tile repeats. So would any stain an
+    eye can find again, a tenth of it wide: they too are taken out (`plain`), and `stain`, a list, is told how far the colour wanders one way and the
+    other (its logarithm), for the viewer to lay over a wall as a pattern that never comes round. `span` is the lowest and highest it is written between, where another has settled that."""
     small = lambda a: a.reshape(1024, s.n // 1024, 1024, s.n // 1024, *a.shape[2:]).mean((1, 3))
     lg = np.log(small(col) / usual)
     broad = np.stack([s.blur(np.log(col[..., k] / usual[k]), s.size / 7) for k in range(3)], -1)
     lg -= even * small(broad)
+    spot = np.stack([gaussian_filter(lg[..., k], 1024 / 34, mode="wrap") for k in range(3)], -1)
+    lg -= plain * spot
+    way = np.linalg.svd((spot - spot.mean((0, 1))).reshape(-1, 3)[::97], full_matrices=False)[2][0]
+    if stain is not None:
+        stain[:] = [round(float(q), 3) for q in way * np.sign(way.sum() or 1) * np.linalg.norm(spot.std((0, 1)))]
     share = np.exp(lg)
     share /= share.mean((0, 1))
     broad = .6 * s.blur(h, s.size / 5)
     h = h - broad
     h = h - np.median(h)
     gx, gy = (small(g) for g in (s.slope(h) if tilt is None else [t - b for t, b in zip(tilt, s.slope(broad))]))
-    lo, hi = np.quantile(h, (.0005, .9995))
+    lo, hi = span or np.quantile(h, (.0005, .9995))
     byte = lambda a: (np.clip(a, 0, 1) * 255 + .5).astype(np.uint8)
     three = np.concatenate([byte(.5 + gx / (2 * STEEP)), byte(.5 + gy / (2 * STEEP)), byte((small(h) - lo) / (hi - lo))])
     return byte(np.sqrt(share) / 2), three, round(float(hi - lo), 4), round(float(-lo / (hi - lo)), 4)
 
 
+PLAIN = .8  # so much of a square's stains is left to the viewer
 STEEP = 2.0  # the slope that the full swing of a tilt stands for
 OUT = Path(__file__).resolve().parents[2] / "photocopy" / "library" / "stone"
 
@@ -276,23 +335,29 @@ OUT = Path(__file__).resolve().parents[2] / "photocopy" / "library" / "stone"
 def bake(name: str):
     """Writes a kind's six pictures and gives its entry for stone.json."""
     from PIL import Image
-    k, sizes = KINDS[name], []
+    k, sizes, stains = KINDS[name], [], []
     for size in k["sizes"]:
         r = grow(name, size)
-        colour, relief, depth, level = pack(r.s, r.h, r.col * c(*k["colour"]), k["colour"], r.tilt)
+        stains.append([])
+        z = sizes[0] if size == "other" else None
+        span = z and (-z["level"] * z["depth"], (1 - z["level"]) * z["depth"])
+        colour, relief, depth, level = pack(r.s, r.h, r.col * c(*k["colour"]), k["colour"], r.tilt, plain=PLAIN, stain=stains[-1], span=span)
         files = dict(colour=f"{name}-{size}.webp", relief=f"{name}-{size}-relief.webp")
         Image.fromarray(colour).save(OUT / files["colour"], quality=84, method=6)
         Image.fromarray(relief).save(OUT / files["relief"], quality=84, method=6)
+        if z:
+            z["other"], z["of"], z["bytes"] = files, ", ".join(dict.fromkeys([z["of"], *(q for q in r.of if q not in z["of"].split(", "))])), z["bytes"] + sum((OUT / f).stat().st_size for f in files.values())
+            continue
         sizes.append(dict(metres=r.metres, of=f"Poly Haven, {', '.join(r.of)}", depth=depth, level=level, files=files, bytes=sum((OUT / f).stat().st_size for f in files.values())))
         print(name, size, f"{sizes[-1]['bytes'] // 1024} KB, {depth} m deep", flush=True)
-    return dict(id=name, name=k["title"], **{"for": k["of"]}, colour=[round(float(q), 3) for q in k["colour"]], rough=k["rough"], turns=k["turns"], sizes=sizes)
+    return dict(id=name, name=k["title"], **{"for": k["of"]}, colour=[round(float(q), 3) for q in k["colour"]], rough=k["rough"], stain=stains[0], turns=k["turns"], sizes=sizes)
 
 
 def picture(name: str, size: str):
     """What the baked files of it look like by the sun."""
     k = KINDS[name]
     r = grow(name, size)
-    colour, relief, depth, _ = pack(r.s, r.h, r.col * c(*k["colour"]), k["colour"], r.tilt)
+    colour, relief, depth, _ = pack(r.s, r.h, r.col * c(*k["colour"]), k["colour"], r.tilt, plain=PLAIN)
     gx, gy, z = relief.reshape(3, 1024, 1024).astype(F) / 255
     s = Slab(1024, r.metres, 1)
     return lit(s, z * depth, (colour.astype(F) / 127.5) ** 2 * c(*k["colour"]), exposure=.75, tilt=((gx - .5) * 2 * STEEP, (gy - .5) * 2 * STEEP))
@@ -311,12 +376,15 @@ if __name__ == "__main__":
     else:
         import json
         OUT.mkdir(parents=True, exist_ok=True)
-        new = {name: bake(name) for name in args or KINDS}
+        from multiprocessing import Pool
+        names = args or list(KINDS)
+        with Pool(min(3, len(names))) as pool:
+            new = dict(zip(names, pool.map(bake, names, chunksize=1)))
         file = OUT / "stone.json"
         old = {e["id"]: e for e in json.loads(file.read_text())["kinds"]} if file.exists() else {}
         old.update(new)
         file.write_text(json.dumps(dict(steep=STEEP, licence="CC0 1.0", kinds=[old[k] for k in KINDS if k in old]), indent=1) + "\n")
-        named = {f for e in old.values() for z in e["sizes"] for f in z["files"].values()}
+        named = {f for e in old.values() for z in e["sizes"] for f in [*z["files"].values(), *z.get("other", {}).values()]}
         for f in OUT.glob("*.webp"):
             if f.name not in named:
                 f.unlink()

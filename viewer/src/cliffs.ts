@@ -11,13 +11,15 @@ import { aside } from './aside';
 import { BigWall } from './bigwall';
 import type { Relief } from './relief';
 import { noiseReady, noiseTexture } from './noise';
-import { loadStone, loadWalls, readStone, readWalls, type StoneDoc } from './stone';
+import { loadStone, loadWalls, readStone, readWalls, sharp, type StoneDoc } from './stone';
 import { chance, dice } from './pick';
 import { SHADE, TILE, sampleLayer, type Layers } from './terrain';
 import type { Horizon } from './horizon';
 import type { Grain, Spot } from './grain';
 import { coat, type CoatDoc } from './coat';
+import { room } from './bulge';
 import { NearFace } from './near-face';
+import { Hew, type HewDoc } from './hew';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -25,7 +27,7 @@ const ROCK = 6;
 /** how many doublings lie between one size of broken rock and the next */
 const STEP = 1.6;
 
-export interface CliffsDoc {
+export interface CliffsDoc extends HewDoc {
   /** 0 one mass of rock, 1 flat beds */
   bedded: number;
   /** the pile of beds, bottom to top: colour, and which way the rock leans; how many metres it covers, and how it dips to x and z */
@@ -62,6 +64,8 @@ export class Cliffs {
   }
   /** the faces within reach of the eye, drawn with their true relief */
   near: NearFace | null = null;
+  /** what cuts the faces near the eye finer than they came (?hew=off: nothing) */
+  hew: Hew | null = null;
   /** walls that were scanned from the ground */
   great: BigWall[] = [];
 
@@ -87,7 +91,7 @@ export class Cliffs {
     if (grain) c.near = new NearFace(grain, seen ? (d.stone!.px ?? 0.05) : 0, (s) => rock(layers, d, seen, photo, pile, finer, s, grain, sun, null, moss));
     const mat = rock(layers, d, seen, photo, pile, finer, own, grain, sun, afar, moss);
     if (c.near) mat.positionNode = c.near.sunk(attribute('nk', 'vec4'));
-    let made: (CliffTile & { big?: Float32Array; bk?: Int8Array })[] = await tiles;
+    let made: (CliffTile & { big?: Float32Array; bk?: Int8Array; far?: Float32Array })[] = await tiles;
     if (grain && made.length) {
       const [broad, falls] = await Promise.all([grain.broad(), doc.water?.falls ? src.bin(doc.water.falls.verts) : null, noiseReady()]), { data, width: side } = noiseTexture().image;
       made = await aside('bulge', { tiles: made, broad, falls, noise: { data: data as unknown as Uint16Array, side } }, made.flatMap((t) => [t.xyz, t.nk, t.rgba, t.wk, t.ok, t.gk, t.idx].flatMap((a) => (a ? [a.buffer as ArrayBuffer] : []))));
@@ -112,11 +116,17 @@ export class Cliffs {
       c.group.add(m);
       c.tiles.push(m);
     }
+    if (grain && d.weak && made.length && new URLSearchParams(location.search).get('hew') !== 'off') {
+      const near = c.near, falls = doc.water?.falls ? new Float32Array(await src.bin(doc.water.falls.verts)) : null;
+      c.hew = new Hew(d, room(falls), (a, b) => near?.swap(a, b));
+      c.tiles.forEach((m, i) => c.hew!.add(m, made[i].far!));
+    }
     if (c.near) c.group.add(c.near.group);
     return c;
   }
 
   update(camera: THREE.PerspectiveCamera, tall: number): void {
+    this.hew?.update(camera.position);
     this.near?.update(camera, tall);
     for (const q of this.great) q.update(camera, tall);
   }
@@ -146,11 +156,13 @@ function rock(L: Layers, d: CliffsDoc, seen: THREE.Texture[] | null, own: THREE.
     const px = S?.px ?? 0.05, close = smoothstep(1400 * px, 120 * px, dist).toVar();
     // the photographed face, read along whichever two of eight directions run nearest to the wall
     const great = px >= 0.2; // seen from miles off: its stains are where they are
-    const real = { on: float(0) as N, col: vec3(1) as N, tilt: vec3(0) as N, open: float(1) as N };
+    const real = { on: float(0) as N, col: vec3(1) as N, tilt: vec3(0) as N, open: float(1) as N, px: float(0) as N };
     if (S) {
-      const face = own ? readWalls(S, seen!, own, p, way.xy, who, way.w) : readStone(S, seen!, p, way.xy);
+      const m = normalize(G ? skin.bk.xyz : nk.xyz).toVar();
+      const face = own ? readWalls(S, seen!, own, p, way.xy, who, way.w, m) : readStone(S, seen!, p, way.xy, m), fine = sharp(face.px, face.square);
       const broad = texture(noiseTexture(), vec2(dot(p.xz, vec2(0.71, 0.70)).div(310), p.y.div(150))).rg.sub(0.5).toVar(); // no two bays quite alike
-      real.on = way.z.clamp(0, 1).toVar();
+      real.on = way.z.clamp(0, 1).mul(fine.on).toVar();
+      real.px = fine.px.toVar();
       real.col = face.col.mul(broad.x.mul(great ? 0.08 : 0.35).add(1)).mul(vec3(broad.y.mul(great ? 0.03 : 0.14).add(1), 1, broad.y.mul(great ? -0.03 : -0.14).add(1))).toVar();
       real.tilt = face.tilt;
       real.open = face.open;
@@ -159,7 +171,7 @@ function rock(L: Layers, d: CliffsDoc, seen: THREE.Texture[] | null, own: THREE.
     const moved = skin.p2 ? { p2: skin.p2, n2: skin.n2, s2: skin.s2, d2: [dFdx(skin.p2).toVar(), dFdy(skin.p2).toVar()] as [N, N] } : {};
     const now = vec3(skin.now).toVar(), ex = G ? dFdx(now).toVar() : dx, ey = G ? dFdy(now).toVar() : dy;
     const gk = G ? normalize(skin.gk.xyz).toVar() : null;
-    const laid = G ? kindred(G, { p: now, n: normalize(nk.xyz).toVar(), g: gk, b: normalize(skin.bk.xyz).toVar(), was: { p, g: gk, dx, dy }, ...moved }, ex, ey, real.on, S ? px : 0, sun) : blocks(L, p, n, dx, dy, dist, mid, close, S ? real.on : null);
+    const laid = G ? kindred(G, { p: now, n: normalize(nk.xyz).toVar(), g: gk, b: normalize(skin.bk.xyz).toVar(), was: { p, g: gk, dx, dy }, ...moved }, ex, ey, real.on, real.px, sun) : blocks(L, p, n, dx, dy, dist, mid, close, S ? real.on : null);
     // beds thinner than the mesh can hold, printed plainer in some places than in others
     const plain = texture(noiseTexture(), vec2(dot(p.xz, vec2(0.7, 0.72)).div(170), p.y.div(90))).r.mul(1.5).add(0.1).clamp(0.25, 1).mul(S ? oneMinus(real.on) : 1).toVar();
     const bed = texture(strata, vec2((d.lie ? dot(p, vec3(...d.lie)) : p.y.add(dot(p.xz, vec2(...d.dip)))).add(nk.w.mul(1.1)).div(d.pile), 0.5)).toVar();
@@ -178,7 +190,7 @@ function rock(L: Layers, d: CliffsDoc, seen: THREE.Texture[] | null, own: THREE.
       // a cushion rounds off what is smaller than itself, and lies over the ledges and hollows that are greater
       const wide = smoothstep(0.008, 0.05, foot).mul(0.6).add(0.4).toVar();
       looks.assign(normalize(mix(looks, normalize(n.add(laid.lean.mul(wide.mul(1.15))).sub(c.grad)), on)));
-      lies.assign(mix(lies, mix(float(1), lies, wide).mul(c.open), on));
+      lies.assign(mix(lies.mul(c.under.mul(0.7).oneMinus()), mix(float(1), lies, wide).mul(c.open), on));
       pR.assign(mix(pR, 0.97, on));
       pL.assign(mix(pL, pL.mul(0.5).add(0.5), on));
     }
@@ -200,7 +212,7 @@ function rock(L: Layers, d: CliffsDoc, seen: THREE.Texture[] | null, own: THREE.
 interface Laid { tint: N; lean: N; rough: N; open: N; lit: N }
 
 /** The very kind of rock it is, down to its crystals (grain.ts). Where a photograph shows the wall, only what is finer than its pixels. */
-function kindred(G: Grain, at: Spot, dx: N, dy: N, on: N, px: number, sun: N | null): Laid {
+function kindred(G: Grain, at: Spot, dx: N, dy: N, on: N, px: N, sun: N | null): Laid {
   const foot = max(length(dx), length(dy)).mul(0.5).add(length(dx).min(length(dy)).mul(0.5)).toVar();
   const g = G.lay(at, dx, dy, foot, step(0.5, on).mul(px), sun);
   // only what turns it aside: the part along its own normal does nothing

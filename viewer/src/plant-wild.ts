@@ -67,7 +67,9 @@ export function bracken(seed: number, leaf: C3, H: number): Grown {
     const a0 = i * GOLDEN + r() * 0.8, q = i ? 0.14 + r() * 0.42 : 0, foot = new V(Math.cos(a0) * q, -0.03, Math.sin(a0) * q), a = r() * 6.283, d = flat(a), side = flat(a + 1.57), h = H * (0.62 + r() * 0.36), L = h * (0.68 + r() * 0.2), k = 0.78 + r() * 0.44, c = scale(leaf, k, (r() - 0.35) * 0.2);
     const up = 0.62 + r() * 0.5, neck = new V(foot.x + d.x * 0.08 * h, h * 0.46, foot.z + d.z * 0.08 * h), rib = (t: number) => new V(neck.x + d.x * L * (0.55 * t + 0.27 * t * t), neck.y + h * up * (0.95 * t - 0.42 * t * t), neck.z + d.z * L * (0.55 * t + 0.27 * t * t)); // it stands on its stalk, leans out, and nods at the tip
     g.group(0.04 + i * 0.05, foot);
-    g.limb([foot, foot.clone().lerp(neck, 0.5).addScaledVector(d, -0.015), neck, rib(0.35), rib(0.75)], [0.0055, 0.0048, 0.0036, 0.0026, 0.0014], 3, stalk, -0.6, SOLID);
+    g.limb([foot, foot.clone().lerp(neck, 0.5).addScaledVector(d, -0.015), neck], [0.0055, 0.0048, 0.0036], 3, stalk, -0.6, SOLID);
+    g.group(0.30 + i * 0.02, neck); // and what bears the leaf goes when its feathers go
+    g.limb([neck, rib(0.35), rib(0.75)], [0.0036, 0.0026, 0.0014], 3, stalk, -0.6, SOLID);
     for (const t of [0, 0.4, 0.9]) tops.push({ p: rib(t), len: 0.16 });
     fronds.push({ neck, a, L });
     const pairs = 8;

@@ -92,11 +92,14 @@ def _flare(sp, y, foot):
 def _places(sp, rng, heart, base, h, R, n):
     """Where there is room for leaves: more toward the outside, drawn together in tufts or clouds as this kind's are, with sky between."""
     outline, lobe = _outline(sp), _lobes(rng, sp.get("uneven", .5))
-    low, turn = sp.get("heads", .34) * sp.get("uneven", .5), rng.uniform(0, 6.28, 2)  # no crown is one dome: it has several heads, and some stay lower than others
+    low, turn = sp.get("heads", .34) * sp.get("uneven", .5), rng.uniform(0, 6.28, 2)  # no crown is one dome: it has several heads, and some stay lower than others, the middle one too
+    dip = lambda x, z: np.sin(x * 2.9 + turn[0]) * np.sin(z * 2.9 + turn[1]) + .35 * np.sin(x * 5.3 - z * 4.1 + turn[0])
+    disc = rng.uniform(-.7, .7, (400, 2))
+    least, most = np.percentile(dip(*disc.T), [2, 98])
 
     def at(t, a, k):
         q = R * .93 * outline(t) * np.maximum(lobe(a, t), .3) * k
-        c = heart(base + (h * .985 - base) * t * (1 - low * (.5 + .5 * np.sin(a * 2 + turn[0]) * np.cos(a * 3 + turn[1])) * np.minimum(k * 1.6, 1)))
+        c = heart(base + (h * .985 - base) * t * (1 - low * np.clip((dip(np.cos(a) * k, np.sin(a) * k) - least) / (most - least), 0, 1)))
         return np.column_stack([c[:, 0] + np.cos(a) * q, c[:, 1], c[:, 2] + np.sin(a) * q])
 
     clouds = sp.get("clouds")
@@ -126,10 +129,10 @@ def broad(sp: dict, rng, open_: float) -> Tree:
     """open_: 1 for one that grew in a field, 0 for one drawn up in a wood."""
     h, R = sp["h"], sp["r"]
     tree = Tree(h, R)
-    base = h * sp.get("base", .22) * (1.35 - .8 * open_ if sp.get("base", .22) < .45 else 1.1 - .15 * open_)  # a kind that stands on a tall bare trunk does so anywhere
-    if sp.get("base", .22) >= .14 and h > 8 and not sp.get("strands"):  # where people and deer walk under it, nothing grows lower than they reach
-        base = max(base, 2.6 + sp["spray"] * .4)
     lead, many = sp.get("leader", .45), sp.get("stems", 1) > 1
+    base = h * sp.get("base", .22) * (1.35 - .8 * open_ if sp.get("base", .22) < .45 else 1.1 - .15 * open_)  # a kind that stands on a tall bare trunk does so anywhere
+    if sp.get("base", .22) >= .10 and not sp.get("strands") and not many:  # where people and deer walk under it, nothing grows lower than they reach
+        base = max(base, 2.6 + sp["spray"] * .4 if h > 8 else h * .26)
     top = base + (h - base) * lead if lead < .9 else h * .985
     heart = _heart(sp, rng, h, top)
     P = _places(sp, rng, heart, base, h, R, sp.get("reach", 1900))
@@ -161,7 +164,7 @@ def broad(sp: dict, rng, open_: float) -> Tree:
         may &= y >= min(fork, y[-1])
     may = list(may)
     climb, wild = sp.get("climb", .12), sp.get("wild", .14)
-    alive, forks = np.ones(len(P), bool), np.zeros(len(pos), int).tolist()
+    alive, forks, stem = np.ones(len(P), bool), np.zeros(len(pos), int).tolist(), len(pos)
     for _ in range(110):
         if not alive.any():
             break
@@ -179,6 +182,8 @@ def broad(sp: dict, rng, open_: float) -> Tree:
                 continue
             w = unit(dirs[(near == b) & far].mean(0))
             w = unit(w + ahead[b] * sp.get("onward", .7) + [0, climb, 0] + rng.normal(0, wild, 3))
+            if parent[b] >= 0 and b >= stem and (c := float(w @ ahead[b])) < .5:  # off a branch, none leaves at a square corner
+                w = unit(w + ahead[b] * (.5 - c) * 1.3)
             pos.append(pos[b] + w * step); ahead.append(w); parent.append(int(b)); may.append(True); forks.append(0)
             forks[b] += 1
             grew += 1
@@ -265,13 +270,16 @@ def broad(sp: dict, rng, open_: float) -> Tree:
         path = follow(i)
         used[path] = True
         starts += [(k, j) for j in path for k in kids[j] if not used[k]]
-        r = rad[path]
+        r = rad[path].copy()
+        r[-1] = min(r[-1], .0035)  # it ends as a bud and not as a pipe
+        if len(r) > 2:
+            r[-2] *= .7
         paths.append((np.vstack([pos[p:p + 1], pos[path]]) if p >= 0 else pos[path], np.concatenate([[min(rad[p], r[0] * 1.45)], r]) if p >= 0 else r))
     tree.limbs = _pieces(paths)
 
     # twigs: on everything thin, along it and at its ends
     m = min(SPRAYS, sp["sprays"])
-    slim = np.nonzero((load <= sp.get("leafy", 4)) & ~first & (pos[:, 1] > base * .6))[0]
+    slim = np.nonzero((load <= sp.get("leafy", 4)) & ~first & (pos[:, 1] > base * .8))[0]
     ends = np.array([not kids[i] for i in slim])
     w = np.where(ends, 1.5, 1.0) / load[slim] ** .5
     each = np.floor(w / w.sum() * m + rng.random(len(slim))).astype(int)
@@ -280,13 +288,19 @@ def broad(sp: dict, rng, open_: float) -> Tree:
     mid = heart(base + (h - base) * .40)
     shade = {}
     strands = sp.get("strands")
+    if strands:  # the top is covered first, each branch end by the arching start of a whip, so that none stands out bare
+        for i in slim[ends & (pos[slim, 1] > h * .5)]:
+            away = unit((pos[i] - mid) * [1, 0, 1] + 1e-3)
+            for j in range(2):
+                v = unit(ahead[i] * [1, .5, 1] + away * .5 + _any(rng) * .35 - [0, .25 + .3 * j, 0])
+                tree.twig(pos[i] - ahead[i] * step * .5 * (j + 1), v, away + _any(rng) * .5 + [0, .6, 0], S * rng.uniform(.6, .9), breadth, rng.random(), .8, 0, away, rng.random() < .5)
     for q in rng.permutation(len(slim)) if strands else range(len(slim)):
         i, end, c = slim[q], ends[q], each[q] if not strands else 1 + (ends[q] and rng.random() < .5)
         key = tuple((pos[i] // (R * .28)).astype(int))
         patch = shade.setdefault(key, rng.random())
         turn = rng.uniform(0, 6.283)
         for j in range(c):
-            size = S * float(np.clip(rng.lognormal(0, .22), .6, 1.5))
+            size = S * float(np.clip(rng.lognormal(0, .18), .7, 1.3))
             t = 0 if end and j == 0 else rng.random()
             foot_ = pos[i] + (pos[parent[i]] - pos[i]) * t
             away = unit((foot_ - mid) * [1, .8, 1] + 1e-3)
@@ -317,19 +331,45 @@ def broad(sp: dict, rng, open_: float) -> Tree:
                     reach -= size * .93
                 continue
             tree.twig(foot_, v, up, size, breadth, tone, sway, int(rng.random() * 2) if "flower" in sp else 0, away, rng.random() < .5)
-    if len(tree.cards) > SPRAYS:
-        tree.cards = [tree.cards[i] for i in np.sort(rng.permutation(len(tree.cards))[:SPRAYS])]
+    spare = _leader(tree, heart, top, S, breadth, rng) if lead >= .9 and not many else []
+    if len(tree.cards) > SPRAYS - len(spare):
+        tree.cards = [tree.cards[i] for i in np.sort(rng.permutation(len(tree.cards))[:SPRAYS - len(spare)])]
+    tree.cards += spare
     return tree
 
 
+def _leader(tree: Tree, heart, top: float, S: float, breadth: float, rng) -> list:
+    """The year's shoot and the young whorls under it, which cover a trunk that runs on past its last boughs: without them it ends as a bare pole."""
+    C = np.array([c[0] for c in tree.cards])
+    on = np.hypot(*(C - np.array([heart(y) for y in C[:, 1]]))[:, [0, 2]].T) < S * .8
+    high = np.sort(C[on, 1])
+    y = high[-min(len(high), 12)] if len(high) else top * .9
+    held, tree.cards = tree.cards, []
+    while y < top:
+        f, a = (top - y) / S, rng.uniform(0, 6.28)
+        for j in range(5):
+            d = np.array([math.cos(a + j * 1.257), .75 + rng.normal(0, .15), math.sin(a + j * 1.257)])
+            tree.twig(heart(y), d, [0, 1, 0] + _any(rng) * .3, S * min(.9, .38 + .22 * f) * rng.uniform(.8, 1.15), breadth, rng.random(), .8, 0, d * [1, .5, 1], j % 2 == 0)
+        y += S * .24
+    for j in range(3):
+        tree.twig(heart(top) - np.array([0, S * .22, 0]), np.array([0, 1, 0]) + _any(rng) * .22, _any(rng), S * .45, breadth * .8, rng.random(), .85, 0, None, j % 2 == 0)
+    tree.cards, spare = held, tree.cards
+    return spare
+
+
 def _pieces(paths) -> list:
-    """Paths of (points, radii) cut into lengths of LRINGS rings that follow on from one another, the stoutest first."""
+    """Paths of (points, radii) cut into lengths of LRINGS rings that follow on from one another, the stoutest first. Where that would make
+    more than LIMBS, the slender ones are cut into longer lengths, and then the shortest go."""
+    paths = [q for q in paths if len(q[0]) > 1]
+    slim, long = float(np.median([r[0] for _, r in paths] or [0])), 7
+    while long < 24 and sum(max(1, round((len(p) - 1) / (long if r[0] <= slim else 7))) for p, r in paths) > LIMBS:
+        long += 1
     out = []
     for p, r in paths:
         L = len(p)
         if L < 2:
             continue
-        cut = max(1, round((L - 1) / 7))
+        cut = max(1, round((L - 1) / (long if r[0] <= slim else 7)))
         # through the points smoothly, not from one to the next
         s = np.linspace(0, L - 1, cut * (LRINGS - 1) + 1)
         i = np.minimum(s.astype(int), L - 2)
@@ -419,24 +459,40 @@ def spire(sp: dict, rng, open_: float) -> Tree:
 # ------------------------------------------------------------------------------------------------------------ columns, palms
 
 def column(sp: dict, rng, open_: float) -> Tree:
-    h, R = sp["h"], sp["r"]
+    """A broom: steep limbs all the way up a trunk that goes on to the tip, each bending up beside it, their twigs close and upright."""
+    h, R, S = sp["h"], sp["r"], sp["spray"]
     tree = Tree(h, R)
     outline, lobe, heart = _outline(sp), _lobes(rng, sp.get("uneven", .25)), _heart(sp, rng, h, h)
-    _trunk(tree, sp, heart, h * .93, sp["trunk"], .1)
-    base, S = h * sp.get("base", .035), sp["spray"]
-    for i in range(14):
-        a, y = rng.uniform(0, 6.28), base + (h * .5 - base) * i / 14
-        o = heart(y)
-        d = np.array([math.cos(a), 0, math.sin(a)])
-        s = np.linspace(0, 1, LRINGS)[:, None]
-        tree.limbs.append((o + d * R * .75 * s**.8 + np.array([0, h * .16, 0]) * s**1.4, sp["trunk"] * .3 * (1 - .75 * s[:, 0])))
-    for _ in range(min(SPRAYS, sp["sprays"])):
-        t, a = rng.random() ** .85, rng.uniform(0, 6.283)
-        o, q = heart(base + (h * .97 - base) * t), R * float(outline(t)) * float(lobe(a, t)) * (.35 + .58 * math.sqrt(rng.random()))
-        d = np.array([math.cos(a), 0, math.sin(a)])
-        v = unit(d * sp.get("fan", .42) + [0, 1, 0] + _any(rng) * .28)
-        size = S * rng.uniform(.7, 1.2)
-        tree.twig(o + d * q - v * size * .5, v, d + _any(rng) * .4, size, sp.get("breadth", .35), rng.random(), .5 * t, 0, d, rng.random() < .5)
+    _trunk(tree, sp, heart, h * .985, sp["trunk"], .06)
+    base, n = h * sp.get("base", .06), sp.get("limbs", 110)
+    thick = lambda y: np.interp(y, tree.trunk[0][:, 1], tree.trunk[1])
+    feet, turn = [], rng.uniform(0, 6.28)
+    for i in range(n):
+        f = (i + rng.uniform(0, .8)) / n
+        y, turn = base + (h * .93 - base) * f, turn + 2.39996 + rng.normal(0, .3)
+        L = h * (.30 - .17 * f) * rng.uniform(.7, 1.25)
+        L = min(L, h * .985 - y)
+        s = np.linspace(0, 1, LRINGS)
+        t = np.clip((y + L * s - base) / (h - base), 0, 1)
+        a = turn + rng.normal(0, .5) * s
+        q = R * .80 * np.array([float(outline(u)) * float(np.asarray(lobe(b, u))) for u, b in zip(t, a)]) * (1 - np.exp(-s * 3.2)) * math.sqrt(rng.uniform(.06, 1.1))
+        line = heart(y + L * s**1.12) + np.column_stack([np.cos(a) * q, np.zeros(LRINGS), np.sin(a) * q])
+        foot = min(thick(y) * .5, .0055 * L + .010)
+        tree.limbs.append((line, foot * (1 - .85 * s)))
+        feet += [(line, L)] * max(1, round(L * 10))
+    m = min(SPRAYS, sp["sprays"])
+    lead = heart(np.linspace(h * .72, h * .985, LRINGS))
+    for k in range(m):
+        line, L = (lead, h * .2) if k < m * .03 else feet[rng.integers(len(feet))]
+        t = rng.uniform(.10, 1) ** .8 * (LRINGS - 1)
+        j = min(int(t), LRINGS - 2)
+        p, ahead = line[j] + (line[j + 1] - line[j]) * (t - j), unit(line[j + 1] - line[j])
+        c = heart(p[1])
+        away = unit((p - c) * [1, 0, 1] + _any(rng) * .02 * R)
+        side = across(ahead, _any(rng) + away * .8)
+        v = unit(ahead + side * abs(rng.normal(sp.get("fan", .42), .18)) * 1.6 + [0, .35, 0])
+        up = (p[1] - base) / (h - base)
+        tree.twig(p, v, away + _any(rng) * .5, S * rng.uniform(.6, 1.2) * (1 - .3 * up), sp.get("breadth", .35), rng.random(), .2 + .5 * up, 0, away, rng.random() < .5)
     return tree
 
 

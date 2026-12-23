@@ -75,6 +75,8 @@ export class Street {
     const off = (q: { x: number; z: number }) => Math.hypot(q.x - e.x, q.z - e.z) > d;
     return this.shownCars.some(off) || this.shownPeople.some(off);
   }
+  /** goes up when others of a great crowd throw shadows far off */
+  get thronged(): number { return this.throng?.settled ?? 0; }
   /** everybody and everything here that goes from place to place */
   get goers(): THREE.Object3D[] { return [this.cars, this.people, this.mounts].flatMap((q) => (q ? [q.group] : [])); }
   /** Whether anybody goes on two wheels: not if nobody can be drawn, for no car should wait behind what cannot be seen. */
@@ -177,7 +179,7 @@ export class Street {
       if (l.size) s.notes.push({ part: 'people', how: 'invented', source: 'Photocopy', detail: `${l.size} at the busiest, at ${[...new Set(doc.folk.spots.map((q) => q.do))].join(', ')}: made up, where the map and the hour suggest them` });
     }
     if (doc.folk?.throngs?.length && s.people && s.site) {
-      s.throng = new Throng(doc.folk.throngs, s.people, s.site, hour);
+      s.throng = new Throng(doc.folk.throngs, s.people, s.site, hour, sky.sun);
       s.group.add(s.throng.group);
       if (s.throng.size) s.notes.push({ part: 'a full square', how: 'invented', source: 'Photocopy', detail: `${s.throng.size} people find room for ${doc.folk.throngs.map((q) => q.name).join(', ')}; the chairs, the barriers and who stands where are made up` });
     }

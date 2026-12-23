@@ -4,10 +4,10 @@
 // lies along the street or square to it, for that is how it comes about: nothing on a road is a round blotch without a cause.
 import * as THREE from 'three/webgpu';
 import {
-  Discard, Fn, If, abs, atan, attribute, cameraPosition, clamp, dFdx, dFdy, exp, float, floor, fract, fwidth, length, max, min, mix, normalize, oneMinus, positionLocal, positionWorld, property, select, sin, smoothstep, step,
+  Discard, Fn, If, abs, atan, attribute, cameraPosition, clamp, dFdx, dFdy, dot, exp, float, floor, fract, fwidth, length, max, min, mix, normalize, oneMinus, positionLocal, positionWorld, property, select, sin, smoothstep, step,
   texture, transformNormalToView, vec2, vec3, vec4, vec4 as four,
 } from './nodes';
-import { lampLight } from './lamplight';
+import { lampLight, thrownLight } from './lamplight';
 import type { Surfaces } from './materials';
 import { noiseTexture } from './noise';
 import { sampleLayer, type Layers } from './terrain';
@@ -55,7 +55,7 @@ export function layRoad(P: Float32Array, index: Uint32Array, d: CarriageDoc, gro
   for (const t of tiles.values()) {
     // each square has its own points, so that the card is sent no more than is seen
     const map = new Map<number, number>(), idx = t.map((i) => { let k = map.get(i); if (k === undefined) map.set(i, (k = map.size)); return k; }), g = new THREE.BufferGeometry();
-    for (const [name, from, size] of [['position', pos, 3], ['normal', nor, 3], ['at', at, 4], ['of', of, 4], ['who', who, 4]] as const) {
+    for (const [name, from, size] of [['position', pos, 3], ['normal', nor, 3], ['at', at, 4], ['kind', of, 4], ['who', who, 4]] as const) {
       const a = new Float32Array(map.size * size);
       for (const [i, k] of map) for (let c = 0; c < size; c++) a[k * size + c] = from[i * size + c];
       g.setAttribute(name, new THREE.BufferAttribute(a, size));
@@ -139,7 +139,7 @@ function roadMaterial(look: RoadLook, S: Surfaces, layers: Layers): THREE.MeshSt
   const pN = property('vec3', 'cwN'), pR = property('float', 'cwR'), pC = property('vec3', 'cwC'), pE = property('vec3', 'cwE');
   const rgb = (c: readonly number[]): N => vec3(c[0], c[1], c[2]), TAR = S.at('pave-asphalt'), SLAB = S.at('pave-concrete');
   mat.colorNode = Fn(() => {
-    const at = attribute('at', 'vec4').toVar(), of = attribute('of', 'vec4').toVar(), who = attribute('who', 'vec4').toVar();
+    const at = attribute('at', 'vec4').toVar(), of = attribute('kind', 'vec4').toVar(), who = attribute('who', 'vec4').toVar();
     const p = positionWorld.toVar(), s = at.x, t = at.y, v0 = at.z, hw = at.w, edge = of.x, use = floor(of.y.add(0.5)).toVar(), stop = of.z, wide = of.w, seed = who.x, worn = who.z, dist = length(p.sub(cameraPosition)).toVar();
     const dx = dFdx(p).toVar(), dy = dFdy(p).toVar(), ps = max(fwidth(s), 0.0008).toVar(), pt = max(fwidth(t), 0.0008).toVar();
     const place = floor(who.w.add(0.5)), bridge = step(1.5, place), town = max(step(0.5, place.sub(bridge.mul(2))), bridge);
@@ -255,7 +255,7 @@ function roadMaterial(look: RoadLook, S: Surfaces, layers: Layers): THREE.MeshSt
   })();
   mat.normalNode = transformNormalToView(pN);
   mat.roughnessNode = pR;
-  mat.emissiveNode = pC.mul(lampLight(positionWorld)).add(pE);
+  mat.emissiveNode = pC.mul(lampLight(positionWorld).add(thrownLight(positionWorld, vec3(0, 1, 0), float(0)))).add(pE);
   return mat;
 }
 
@@ -285,7 +285,7 @@ export function layPaint(P: Float32Array, stand: (x: number, z: number) => numbe
   const mat = paintMaterial(S);
   return [...tiles.values()].map((t) => {
     const g = new THREE.BufferGeometry();
-    for (const [name, a, size] of [['position', t.pos, 3], ['normal', t.nor, 3], ['at', t.at, 4], ['of', t.of, 2]] as const) g.setAttribute(name, new THREE.BufferAttribute(new Float32Array(a), size));
+    for (const [name, a, size] of [['position', t.pos, 3], ['normal', t.nor, 3], ['at', t.at, 4], ['kind', t.of, 2]] as const) g.setAttribute(name, new THREE.BufferAttribute(new Float32Array(a), size));
     g.setIndex(t.idx);
     const m = new THREE.Mesh(g, mat);
     m.receiveShadow = true;
@@ -297,9 +297,10 @@ export function layPaint(P: Float32Array, stand: (x: number, z: number) => numbe
 
 function paintMaterial(S: Surfaces): THREE.MeshStandardNodeMaterial {
   const mat = new THREE.MeshStandardNodeMaterial({ metalness: 0, transparent: true, depthWrite: false }), TAR = S.at('pave-asphalt');
-  const at = attribute('at', 'vec4'), of = attribute('of', 'vec2'), side = attribute('normal', 'vec3');
+  const at = attribute('at', 'vec4'), of = attribute('kind', 'vec2'), side = attribute('normal', 'vec3');
   // a line far off is drawn as broad as a pixel and as much fainter
-  const eye = positionLocal.sub(cameraPosition), far = length(eye), least = far.mul(0.0011), more = max(least.sub(at.z), 0).mul(0.5), room = more.add(at.z.mul(0.5)).div(at.z.mul(0.5).max(0.001));
+  const eye = positionLocal.sub(cameraPosition), far = length(eye), facing = dot(eye.div(far), side), least = far.mul(0.0011).div(max(oneMinus(facing.mul(facing)), 0.04).sqrt()), // what lies aslant of the eye is narrower still
+    more = max(least.sub(at.z), 0).mul(0.5), room = more.add(at.z.mul(0.5)).div(at.z.mul(0.5).max(0.001));
   mat.positionNode = positionLocal.add(side.mul(at.y.mul(room.sub(1)))).add(vec3(0, far.mul(0.0007).add(0.006), 0));
   const pR = property('float', 'ptR'), pC = property('vec3', 'ptC');
   mat.colorNode = Fn(() => {
@@ -310,7 +311,7 @@ function paintMaterial(S: Surfaces): THREE.MeshStandardNodeMaterial {
     // how much of it is gone, and what goes first
     const gone = min(of.x, 0.8), first = n4.b.mul(0.42).add(n0.mul(0.30)).add(n9.g.mul(0.28)).add(T.height.mul(60).clamp(-0.12, 0.12).negate().mul(near)).toVar(), soft = mix(float(0.16), float(0.055), near);
     const keep = smoothstep(gone.mul(0.62).add(0.10).sub(soft), gone.mul(0.62).add(0.10).add(soft), first.mul(0.9).add(0.14));
-    const fine = of.y, half = at.z.mul(0.5), w = fwidth(at.y).max(0.0008), rim = smoothstep(0, w.mul(1.2), half.sub(abs(at.y))), thin = at.z.div(max(least, at.z));
+    const fine = of.y, half = at.z.mul(0.5), w = fwidth(at.y).max(0.0008), rim = clamp(half.sub(abs(at.y)).div(w).add(0.5), 0, 1), thin = at.z.div(max(least, at.z));
     void fine;
     const grime = mix(float(1), float(0.72), gone.mul(0.8)).mul(n9.b.sub(0.5).mul(0.18).add(1)).mul(mix(vec3(1), T.tint, 0.38));
     pC.assign(colour.mul(grime));
@@ -319,6 +320,6 @@ function paintMaterial(S: Surfaces): THREE.MeshStandardNodeMaterial {
   })();
   mat.normalNode = transformNormalToView(vec3(0, 1, 0));
   mat.roughnessNode = pR;
-  mat.emissiveNode = pC.mul(lampLight(positionWorld)).add(smear(positionWorld, float(0.5)));
+  mat.emissiveNode = pC.mul(lampLight(positionWorld).add(thrownLight(positionWorld, vec3(0, 1, 0), float(0)))).add(smear(positionWorld, float(0.5)));
   return mat;
 }

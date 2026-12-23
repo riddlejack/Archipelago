@@ -12,10 +12,11 @@ import type { App } from './app';
 import { aim } from './photo';
 import { settled } from './aside';
 import { sprays } from './plant-sprays';
+import { EVEN } from './plant-tuft';
 import { GROWN } from './trees';
 import { BANK } from './tree-bank';
 import type { WaterDoc } from './water';
-import { float, int, ivec2, instanceIndex, mrt, normalWorld, positionWorld, textureLoad, uniform, varying, vec4 } from './nodes';
+import { float, int, ivec2, instanceIndex, mrt, normalWorld, positionWorld, textureLoad, uniform, varying, vec4, whole } from './nodes';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -213,7 +214,9 @@ export class Taker {
     o.frustumCulled = false;
     o.applyMatrix4(p.mesh.matrixWorld);
     const t = this.target(WIDE, h, names.length, THREE.FloatType, names);
+    whole.value = 1;
     await this.draw([o], t, this.lens);
+    whole.value = 0;
     const parts: BlobPart[] = [p.index as never];
     for (let i = 0; i < names.length; i++) parts.push(((await this.read(t, i)) as Float32Array).subarray(0, n * 4) as never);
     t.dispose();
@@ -308,7 +311,7 @@ export class Taker {
     const t = this.app.trees as N;
     if (!t.count) return;
     const S = t.sheet, kinds = t.present.length, wide = 256, tall = 1024;
-    const about = { count: t.count, kinds: t.present.map((k: number) => t.sorts[k].name ?? `tree ${k}`), sheet: [S.colour.image.width, S.colour.image.height], facts: [S.facts.image.width, S.facts.image.height], cols: S.cols, rows: S.rows, atlas: [t.atlas.width, t.atlas.height], tall: t.tall, bark: [wide, tall, BARK], grown: GROWN,
+    const about = { count: t.count, kinds: t.present.map((k: number) => t.sorts[k].name ?? `tree ${k}`), sheet: [S.colour.image.width, S.colour.image.height], facts: [S.facts.image.width, S.facts.image.height], cols: S.cols, rows: S.rows, atlas: [t.atlas.width, t.atlas.height], bark: [wide, tall, BARK], grown: GROWN,
       // which library tree each kind is (none for one grown here), and whose twig, and which of its two, each quarter of the sheet shows
       library: t.present.map((k: number) => t.packs[k - BANK]?.doc.id ?? null), twigs: S.twigs.map((q: N) => (q ? [q[0].doc.id, q[1]] : null)) };
     await post('trees?part=about', JSON.stringify(about));
@@ -332,7 +335,7 @@ export class Taker {
   /** The sheet that brush and flowers are cut from, and the pictures of grass. */
   private async leaves(): Promise<void> {
     const grass = this.pieces.find((p) => p.way === 'tuft');
-    if (grass) for (const part of ['colour', 'facts'] as const) { const t = (grass.mesh.material as THREE.Material).userData.tufts[part]; await post(`leaves?part=grass-${part}&width=${t.image.width}`, t.image.data as never); }
+    if (grass) for (const part of ['colour', 'facts'] as const) { const t = (grass.mesh.material as THREE.Material).userData.tufts[part]; await post(`leaves?part=grass-${part}&width=${t.image.width}&even=${EVEN.join()}`, t.image.data as never); }
     if (!this.pieces.some((p) => p.way === 'leaf')) return;
     const { sheet, lean } = sprays();
     await settled();
