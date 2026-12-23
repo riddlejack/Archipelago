@@ -23,10 +23,10 @@ export class Roofs {
       if (max.x < -HALF || max.z < -HALF || min.x > HALF || min.z > HALF) continue;
       const ix = g.index.array, P = g.attributes.position.array, K = g.attributes.nk.array;
       for (let i = 0; i < ix.length; i += 3) {
-        const faces = K[ix[i] * 4 + 1];
-        if (faces > 25) fill(P, ix[i] * 3, ix[i + 1] * 3, ix[i + 2] * 3, 0, (k, y) => { if (y > top[k]) top[k] = y; });
-        // (whatever faces down is over a way through, a yard or a loading bay)
-        else if (faces < -25) fill(P, ix[i] * 3, ix[i + 1] * 3, ix[i + 2] * 3, 1, (k) => { open[k] = 1; });
+        const faces = K[ix[i] * 4 + 1], deck = K[ix[i] * 4 + 3] > 14.5 && K[ix[i] * 4 + 3] < 18.5;
+        if (faces > 25 && !deck) fill(P, ix[i] * 3, ix[i + 1] * 3, ix[i + 2] * 3, 0, (k, y) => { if (y > top[k]) top[k] = y; });
+        // (whatever faces down is over a way through, a yard or a loading bay; and under a bridge one sees on)
+        else if (faces < -25 || deck) fill(P, ix[i] * 3, ix[i + 1] * 3, ix[i + 2] * 3, 1, (k) => { open[k] = 1; });
       }
     }
     for (let j = 1; j < N - 1; j++) for (let i = 1; i < N - 1; i++) {

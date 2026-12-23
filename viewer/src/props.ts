@@ -3,7 +3,7 @@
 import * as THREE from 'three/webgpu';
 
 /** What a surface does when it is lit from within. Signal lamps are lit when the instance says so. */
-export const GLOW = { none: 0, lamp: 1, red: 2, amber: 3, green: 4, wait: 5, walk: 6, tint: 7 };
+export const GLOW = { none: 0, lamp: 1, red: 2, amber: 3, green: 4, wait: 5, walk: 6, tint: 7, /** the bars of two figures counting down, seven and seven */ count: 8 };
 export interface Prop { near: THREE.BufferGeometry; far: THREE.BufferGeometry; /** how far the near one reaches, and any of it at all */ reach: [number, number]; /** a ball round it */ mid: number; r: number }
 
 export type V3 = [number, number, number];
@@ -20,6 +20,8 @@ export class Kit {
     this.col = [lin.r, lin.g, lin.b]; this.rough = rough; this.metal = metal; this.glow = glow;
     return this;
   }
+  /** What follows turns round this axle as the thing rolls along, where whoever draws it can have it so (doings-props.ts). */
+  turns(_y = 0, _z = 0, _rate = 0): this { return this; }
   protected put(g: THREE.BufferGeometry, m: THREE.Matrix4): this {
     const P = g.attributes.position, N = g.attributes.normal, b = this.p.length / 3, v = new THREE.Vector3(), nm = new THREE.Matrix3().getNormalMatrix(m);
     for (let i = 0; i < P.count; i++) {
@@ -106,6 +108,76 @@ export class Kit {
   drum(r: number, l: number, y: number, seg: number): this {
     return this.put(new THREE.CylinderGeometry(r, r, l, seg, 1, false, 0, Math.PI), new THREE.Matrix4().makeRotationZ(Math.PI / 2).setPosition(0, y, 0));
   }
+  /** One small flat piece, seen from +z before it is turned about the upright: holes, slots, labels. */
+  tile(w: number, h: number, x: number, y: number, z: number, ry = 0): this {
+    return this.put(new THREE.PlaneGeometry(w, h), new THREE.Matrix4().makeRotationY(ry).setPosition(x, y, z));
+  }
+  /** A flat top of any convex outline, its corners going round as the sun does not. */
+  lid(p: [number, number][], y: number): this {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(p.flatMap(([x, z]) => [x, y, z]), 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(p.flatMap(() => [0, 1, 0]), 3));
+    g.setIndex(Array.from({ length: p.length - 2 }, (_, i) => [0, i + 1, i + 2]).flat());
+    return this.put(g, new THREE.Matrix4());
+  }
+  /** A full sack knotted at the neck, slumped its own way. */
+  sack(r: number, h: number, x: number, y: number, z: number, seed: number, n: number): this {
+    const F: [number, number][] = [[0, 0.55], [0.03, 0.86], [0.2, 1.02], [0.42, 1], [0.62, 0.86], [0.78, 0.62], [0.89, 0.32], [0.95, 0.1], [0.99, 0.07], [1.1, 0.17], [1.07, 0]], p: number[] = [], ix: number[] = [], lean = Math.sin(seed * 2.3) * r * 0.32, over = Math.cos(seed * 3.1) * r * 0.32;
+    F.forEach(([t, w], i) => {
+      for (let j = 0; j < n; j++) {
+        const a = (j / n) * Math.PI * 2, slump = 1 + 0.13 * Math.sin(a * 2 + seed * 1.7 + t * 2) + 0.09 * Math.sin(a * 3 + seed * 4.1 - t * 5) + 0.05 * Math.sin(a * 5 + seed * 2.9 + t * 7), fold = 1 + 0.3 * Math.max(0, t - 0.45) * Math.sin(a * 7 + seed);
+        const R = r * w * slump * (t < 1.2 && i > 3 ? fold : 1), up = Math.min(1, t) ** 2;
+        p.push(x + Math.cos(a) * R + lean * up, y + t * h * (1 + 0.07 * Math.sin(a + seed * 5) * (t > 0.1 && t < 0.9 ? 1 : 0)), z + Math.sin(a) * R + over * up);
+      }
+      if (i) for (let j = 0; j < n; j++) { const a = (i - 1) * n + j, b = (i - 1) * n + ((j + 1) % n); ix.push(a, a + n, b, b, a + n, b + n); }
+    });
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex(ix); g.computeVertexNormals();
+    return this.put(g, new THREE.Matrix4());
+  }
+  /** Four flat sides going from one size at y0 to another at y1. */
+  taper(w0: number, d0: number, w1: number, d1: number, y0: number, y1: number, x = 0, z = 0): this {
+    const p: number[] = [], n: number[] = [], ix: number[] = [], face = (q: V3[], m: V3): void => { const b = p.length / 3; for (const v of q) { p.push(v[0] + x, v[1], v[2] + z); n.push(...m); } ix.push(b, b + 1, b + 2, b, b + 2, b + 3); };
+    const a = w0 / 2, b = d0 / 2, c = w1 / 2, d = d1 / 2;
+    face([[-a, y0, b], [a, y0, b], [c, y1, d], [-c, y1, d]], [0, 0, 1]); face([[a, y0, -b], [-a, y0, -b], [-c, y1, -d], [c, y1, -d]], [0, 0, -1]);
+    face([[a, y0, b], [a, y0, -b], [c, y1, -d], [c, y1, d]], [1, 0, 0]); face([[-a, y0, -b], [-a, y0, b], [-c, y1, d], [-c, y1, -d]], [-1, 0, 0]); face([[-c, y1, d], [c, y1, d], [c, y1, -d], [-c, y1, -d]], [0, 1, 0]);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setIndex(ix);
+    return this.put(g, new THREE.Matrix4());
+  }
+  /** One of a pair of legs that draw together toward the top, z0 out at the foot and z1 at the head. */
+  leg(w: number, d: number, h: number, z0: number, z1: number): this {
+    const a = Math.atan2(z1 - z0, h);
+    return this.box(w, Math.hypot(h, z1 - z0), d, 0, h / 2, (z0 + z1) / 2, a);
+  }
+  /** Bands winding up a pole, `wide` tall and one every `every` metres. */
+  spiral(r: (y: number) => number, y0: number, y1: number, wide: number, every: number, seg = 20, climb = every * 2): this {
+    const p: number[] = [], n: number[] = [], ix: number[] = [], held = (y: number): number => Math.max(y0, Math.min(y1, y));
+    for (let y = y0 - climb; y < y1; y += every) for (let j = 0; j <= seg; j++) {
+      // two steps up in one turn, so that it meets the band above
+      const a = (j / seg) * Math.PI * 2, u = Math.sin(a), v = Math.cos(a), lift = (climb * j) / seg, b = p.length / 3, l = held(y + lift), t = held(y + lift + wide);
+      p.push(u * r(l), l, v * r(l), u * r(t), t, v * r(t)); n.push(u, 0, v, u, 0, v);
+      if (j < seg) ix.push(b, b + 2, b + 1, b + 1, b + 2, b + 3);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setIndex(ix);
+    return this.put(g, new THREE.Matrix4());
+  }
+  /** The visor of a signal's lamp: a sleeve open at the foot and cut back toward it, seen from both sides. */
+  visor(r: number, l: number, x: number, y: number, z: number, seg = 14, open = 0.72): this {
+    const p: number[] = [], n: number[] = [], ix: number[] = [], most = Math.PI * open;
+    for (const s of [1, -1]) for (let i = 0; i <= seg; i++) {
+      const a = -most + (2 * most * i) / seg, u = Math.sin(a), v = Math.cos(a), R = s > 0 ? r : r - 0.005, long = l * (0.62 + 0.38 * v), b = p.length / 3;
+      p.push(x + u * R, y + v * R, z, x + u * R, y + v * R, z + long); n.push(u * s, v * s, 0, u * s, v * s, 0);
+      if (i < seg) { if (s > 0) ix.push(b, b + 1, b + 2, b + 2, b + 1, b + 3); else ix.push(b, b + 2, b + 1, b + 2, b + 3, b + 1); }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setIndex(ix);
+    return this.put(g, new THREE.Matrix4());
+  }
+  /** A shallow lens facing +z. */
+  dome(r: number, deep: number, x: number, y: number, z: number, seg = 16): this {
+    return this.put(new THREE.SphereGeometry(1, seg, 4, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.Matrix4().makeRotationX(Math.PI / 2).premultiply(new THREE.Matrix4().makeScale(r, r, deep)).setPosition(x, y, z));
+  }
   done(): THREE.BufferGeometry {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3));
@@ -119,26 +191,48 @@ export const both = (make: (k: Kit, near: boolean) => void, near: number, far: n
   make(a, true); make(b, false);
   return { near: a.done(), far: b.done(), reach: [near, far], mid, r };
 };
-const arc = (n: number, f: (t: number) => V3): V3[] => Array.from({ length: n + 1 }, (_, i) => f(i / n));
+export const arc = (n: number, f: (t: number) => V3): V3[] => Array.from({ length: n + 1 }, (_, i) => f(i / n));
 
-const GALV = 0x8d9296, IRON = 0x1d2220, GREEN = 0x1f3a2d;
+export const GALV = 0x8d9296;
+const IRON = 0x1d2220, GREEN = 0x1f3a2d;
 
 // ---------------------------------------------------------------------------------------------------------------- lamps
 
 export interface LampShape extends Prop { /** where its light is */ light: V3; /** how strong, and its colour */ lumen: number; tone: V3 }
 const WARM: V3 = [1, 0.62, 0.27], WHITE: V3 = [1, 0.8, 0.55];
 
-/** American: a tapered steel pole with a long bent arm and a flat drop-shaped head. */
-const cobra = (): LampShape => ({
+/** American: a tapered steel pole with a long bent arm. At its end a flat drop-shaped head with a glass bowl, or since the change to diodes a thin slab. */
+const cobra = (led: boolean) => (): LampShape => ({
   ...both((k, near) => {
     k.paint(GALV, 0.5, 0.6);
-    if (near) k.box(0.34, 0.05, 0.34, 0, 0.025, 0).turned([[0.15, 0.05], [0.15, 0.42], [0.112, 0.5]]);
-    k.bar([[0, 0, 0], [0, 4, 0], [0, 8.1, 0]], 0.11, 0.065);
-    k.bar(near ? arc(8, (t) => [0, 8.0 + Math.sin(t * Math.PI * 0.5) * 0.95, -0.02 + (1 - Math.cos(t * Math.PI * 0.5)) * 0.9 + t * 1.3]) : [[0, 8, 0], [0, 8.8, 0.7], [0, 8.95, 2.2]], 0.05, 0.032, near ? 8 : 4);
-    k.paint(0x9a9ea1, 0.45, 0.5).ball(0.16, 0.085, 0.4, 0, 8.93, 2.55, near ? 12 : 6);
-    if (near) k.box(0.16, 0.05, 0.16, 0, 9.02, 2.42);
-    k.paint(0xe8dcc0, 0.3, 0, GLOW.lamp).ball(0.125, 0.075, 0.24, 0, 8.885, 2.62, near ? 12 : 6, Math.PI / 2, Math.PI / 2);
-  }, 55, 350, 4.8, 5.4), light: [0, 8.75, 2.6], lumen: 1.15, tone: WARM,
+    if (near) {
+      k.box(0.34, 0.03, 0.34, 0, 0.016, 0).turned([[0.15, 0.03], [0.15, 0.4], [0.112, 0.5]], 0, 0, 14).paint(0x5d6163, 0.5, 0.6); for (const x of [-0.13, 0.13]) for (const z of [-0.13, 0.13]) k.bar([[x, 0.03, z], [x, 0.08, z]], 0.013, 0.013, 6);
+      k.paint(0x4b4f51, 0.6, 0.4).box(0.09, 0.16, 0.012, 0, 0.75, -0.105).paint(0xc9c7bc, 0.6).tile(0.04, 0.12, 0, 1.9, 0.103).paint(GALV, 0.5, 0.6);
+    }
+    k.bar([[0, 0, 0], [0, 4, 0], [0, 8.1, 0]], 0.105, 0.065, near ? 14 : 5);
+    k.bar(near ? arc(10, (t) => [0, 8.0 + Math.sin(t * Math.PI * 0.5) * 0.95, -0.02 + (1 - Math.cos(t * Math.PI * 0.5)) * 0.9 + t * 1.3]) : [[0, 8, 0], [0, 8.8, 0.7], [0, 8.95, 2.2]], 0.05, 0.032, near ? 8 : 4);
+    if (led) {
+      k.paint(0x83888b, 0.5, 0.4).box(0.26, 0.055, 0.56, 0, 8.945, 2.5).box(0.12, 0.09, 0.24, 0, 8.96, 2.18);
+      if (near) { for (let i = -4; i < 5; i++) k.box(0.008, 0.028, 0.34, i * 0.026, 8.985, 2.5); k.turned([[0.04, 8.97], [0.04, 9.05], [0, 9.06]], 0, 2.22, 8); }
+      k.paint(0xf0eee6, 0.25, 0, GLOW.lamp).box(0.19, 0.01, 0.34, 0, 8.913, 2.55);
+    } else {
+      k.paint(0x9a9ea1, 0.45, 0.5).ball(0.16, 0.085, 0.4, 0, 8.93, 2.55, near ? 14 : 6);
+      if (near) k.box(0.16, 0.05, 0.16, 0, 9.02, 2.42);
+      k.paint(0xe8dcc0, 0.3, 0, GLOW.lamp).ball(0.125, 0.075, 0.24, 0, 8.885, 2.62, near ? 12 : 6, Math.PI / 2, Math.PI / 2);
+    }
+  }, 50, 350, 4.8, 5.4), light: [0, 8.75, 2.6], lumen: 1.15, tone: led ? WHITE : WARM,
+});
+/** Most of the world: a straight steel pole with a short arm that rises, and a long head on it. */
+const bracket = (led: boolean) => (): LampShape => ({
+  ...both((k, near) => {
+    k.paint(0x868c8f, 0.5, 0.55);
+    for (const [y0, y1, r] of near ? [[0, 1.5, 0.085], [1.5, 5, 0.065], [5, 7.9, 0.048]] : [[0, 7.9, 0.06]]) k.bar([[0, y0, 0], [0, y1, 0]], r, r, near ? 12 : 4);
+    if (near) k.turned([[0.13, 0.002], [0.13, 0.03], [0.088, 0.07]], 0, 0, 12).paint(0x5b6164, 0.6, 0.4).box(0.085, 0.36, 0.012, 0, 0.8, -0.081).paint(0x868c8f, 0.5, 0.55);
+    k.bar(near ? arc(6, (t) => [0, 7.8 + Math.sin(t * Math.PI * 0.5) * 0.42, t * t * 0.5 + t * 0.85]) : [[0, 7.8, 0], [0, 8.12, 0.55], [0, 8.22, 1.35]], 0.034, 0.028, near ? 8 : 3);
+    k.paint(led ? 0x4c5255 : 0x9fa4a5, 0.45, 0.35);
+    if (led) k.box(0.24, 0.05, 0.6, 0, 8.24, 1.62, -0.08); else k.loft([[8.2, 1.25, 0.05, 0.045], [8.225, 1.45, 0.105, 0.065], [8.25, 1.75, 0.125, 0.07], [8.25, 2.02, 0.08, 0.045]], near ? 12 : 6);
+    k.paint(0xeae2cc, 0.3, 0, GLOW.lamp); if (led) k.box(0.17, 0.012, 0.36, 0, 8.215, 1.7, -0.08); else k.ball(0.1, 0.075, 0.22, 0, 8.205, 1.78, near ? 12 : 6, Math.PI / 2, Math.PI / 2);
+  }, 50, 350, 4.3, 4.8), light: [0, 8.05, 1.75], lumen: 1, tone: led ? WHITE : WARM,
 });
 
 /** European: a slim cone of a pole with a flat bright head. */
@@ -203,77 +297,8 @@ const poled = (): LampShape => ({
     k.paint(0xf4f4ee, 0.3, 0, GLOW.lamp).box(0.14, 0.03, 0.46, 0, 5.405, 1.15);
   }, 40, 300, 5.3, 1.3), light: [0, 5.35, 1.15], lumen: 0.5, tone: WHITE,
 });
-export const LAMPS = { cobra, slim, acorn, column, wall, span, poled };
+export const LAMPS = { cobra: cobra(false), led: cobra(true), bracket: bracket(false), blade: bracket(true), slim, acorn, column, wall, span, poled };
 export type LampKind = keyof typeof LAMPS;
-
-// -------------------------------------------------------------------------------------------------------------- signals
-
-const lens = (k: Kit, near: boolean, x: number, y: number, z: number, glow: number, hood: number): void => {
-  k.paint([0, 0, 0x5a1512, 0x5a3a0c, 0x0f4530, 0x59210f, 0xb8bcbc][glow], 0.3, 0, glow).plate(0.1, near ? 14 : 6, 0.02, x, y, z + 0.012);
-  if (near) k.paint(hood, 0.6).hood(0.115, 0.2, x, y, z + 0.1);
-};
-/** Three lamps in a housing, hung by its top at the origin. `board` is a backing plate with a pale rim. */
-export const head = (housing: number, board: boolean, across: boolean): Prop => both((k, near) => {
-  const at = (i: number): [number, number] => (across ? [(1 - i) * 0.3 * -1, -0.18] : [0, -0.2 - i * 0.3]);
-  k.paint(housing, 0.55);
-  if (board) {
-    k.paint(0xe9e9e4, 0.6).box(across ? 1.24 : 0.56, across ? 0.52 : 1.26, 0.012, 0, across ? -0.18 : -0.5, -0.03);
-    k.paint(0x0d0e0f, 0.6).box(across ? 1.18 : 0.5, across ? 0.46 : 1.2, 0.018, 0, across ? -0.18 : -0.5, -0.028);
-  }
-  k.paint(housing, 0.55).box(across ? 0.96 : 0.3, across ? 0.32 : 0.96, 0.17, 0, across ? -0.18 : -0.5, 0.02);
-  for (let i = 0; i < 3; i++) { const [x, y] = at(i); lens(k, near, x, y, 0.105, [GLOW.red, GLOW.amber, GLOW.green][i], housing); }
-}, 70, 350, -0.5, 0.7);
-
-/** A pole at the kerb with an arm over the lanes: everything beyond 0.4 m of z stretches with the arm. */
-export const mast = (): Prop => both((k, near) => {
-  k.paint(GALV, 0.5, 0.6);
-  if (near) k.box(0.42, 0.05, 0.42, 0, 0.025, 0);
-  k.bar([[0, 0, 0], [0, 3, 0], [0, 6.3, 0]], 0.13, 0.1).bar([[0, 5.75, 0], [0, 5.95, 0.4], [0, 6.08, 1.4]], 0.075, 0.045, near ? 8 : 4);
-}, 70, 350, 3.2, 4);
-/** A plain pole for heads that stand at the kerb. */
-export const post = (h: number, hex: number): Prop => both((k, near) => {
-  k.paint(hex, 0.5, 0.5).bar([[0, 0, 0], [0, h / 2, 0], [0, h, 0]], 0.055, 0.055, near ? 10 : 4);
-  if (near) k.turned([[0.12, 0], [0.12, 0.03], [0.06, 0.08]]);
-}, 40, 250, h / 2, h / 2 + 0.2);
-/** For people: a hand and a figure in America, two figures elsewhere. */
-export const walkHead = (america: boolean): Prop => both((k, near) => {
-  if (america) {
-    k.paint(0x17191a, 0.55).box(0.44, 0.44, 0.2, 0, -0.24, 0.05);
-    k.paint(0x33170c, 0.4, 0, GLOW.wait).box(0.11, 0.12, 0.01, -0.09, -0.29, 0.156);
-    if (near) for (let i = 0; i < 4; i++) k.box(0.022, 0.1 - Math.abs(i - 1.4) * 0.018, 0.01, -0.13 + i * 0.028, -0.18, 0.156);
-    if (near) k.box(0.022, 0.08, 0.01, -0.03, -0.245, 0.156, 0, 0, -0.5);
-    figure(k, near, 0.1, -0.24, 0.156, GLOW.walk, 0x3a3c3c);
-  } else {
-    k.paint(0x17191a, 0.55).box(0.28, 0.58, 0.16, 0, -0.31, 0.03);
-    k.paint(0x090a0a, 0.5).plate(0.1, near ? 14 : 6, 0.01, 0, -0.18, 0.113).plate(0.1, near ? 14 : 6, 0.01, 0, -0.44, 0.113);
-    figure(k, near, 0, -0.18, 0.12, GLOW.wait, 0x3d100d);
-    figure(k, near, 0, -0.44, 0.12, GLOW.walk, 0x0d3a26);
-  }
-}, 35, 160, -0.3, 0.5);
-function figure(k: Kit, near: boolean, x: number, y: number, z: number, glow: number, hex: number): void {
-  k.paint(hex, 0.4, 0, glow).box(0.045, 0.07, 0.008, x, y + 0.01, z);
-  if (!near) return;
-  const w = glow === GLOW.walk ? 0.42 : 0.08;
-  k.plate(0.017, 8, 0.008, x, y + 0.068, z).box(0.015, 0.075, 0.008, x - 0.013, y - 0.055, z, 0, 0, -w).box(0.015, 0.075, 0.008, x + 0.013, y - 0.055, z, 0, 0, w)
-    .box(0.012, 0.065, 0.008, x - 0.03, y + 0.012, z, 0, 0, -w * 0.8).box(0.012, 0.065, 0.008, x + 0.03, y + 0.012, z, 0, 0, w * 0.8);
-}
-
-/** Red, eight-sided, four letters. */
-export const stopSign = (): Prop => both((k, near) => {
-  k.paint(0x7f8487, 0.5, 0.6).bar([[0, 0, 0], [0, 1.2, 0], [0, 2.85, 0]], 0.03, 0.03, near ? 6 : 3);
-  k.paint(0xe6e6e2, 0.5).plate(0.4, 8, 0.012, 0, 2.5, 0.04, Math.PI / 8).paint(0xa3161a, 0.45).plate(0.375, 8, 0.012, 0, 2.5, 0.045, Math.PI / 8);
-  k.paint(0x8d9295, 0.5, 0.6).plate(0.4, 8, 0.004, 0, 2.5, 0.031, Math.PI / 8);
-  if (!near) { k.paint(0xe6e6e2, 0.5).box(0.44, 0.13, 0.005, 0, 2.5, 0.053); return; }
-  k.paint(0xf0f0ec, 0.5);
-  ['0111 1000 1000 0110 0001 0001 1110', '11111 00100 00100 00100 00100 00100 00100', '0110 1001 1001 1001 1001 1001 0110', '1110 1001 1001 1110 1000 1000 1000'].forEach((g, i) => g.split(' ').forEach((row, j) => [...row].forEach((b, c) => {
-    if (b === '1') k.box(0.034, 0.034, 0.004, [-0.24, -0.075, 0.08, 0.215][i] + (c - (row.length - 1) / 2) * 0.032, 2.5 + (3 - j) * 0.033, 0.053);
-  })));
-}, 45, 200, 1.5, 1.6);
-/** A white triangle on its point, red round the edge. */
-export const giveWay = (): Prop => both((k, near) => {
-  k.paint(0x7f8487, 0.5, 0.6).bar([[0, 0, 0], [0, 1.2, 0], [0, 2.75, 0]], 0.03, 0.03, near ? 6 : 3);
-  k.paint(0xb01a1c, 0.45).plate(0.52, 3, 0.012, 0, 2.42, 0.045, 0).paint(0xededea, 0.45).plate(0.33, 3, 0.012, 0, 2.42, 0.05, 0).paint(0x8d9295, 0.5, 0.6).plate(0.52, 3, 0.004, 0, 2.42, 0.034, 0);
-}, 45, 200, 1.5, 1.6);
 
 // ------------------------------------------------------------------------------------------------------------ the rest
 
@@ -380,24 +405,3 @@ export const bicycle = (): Prop => both((k, near) => {
   k.paint(0x141516, 0.7).box(0.13, 0.05, 0.25, 0, 0.93, -0.24).bar([S, [0, 0.92, -0.24]], 0.012, 0.012, 4).bar([H, [0, 0.98, 0.31]], 0.012, 0.012, 4).bar([[-0.29, 1.0, 0.2], [-0.2, 0.99, 0.32], [0.2, 0.99, 0.32], [0.29, 1.0, 0.2]], 0.012, 0.012, near ? 5 : 3);
   if (near) k.bar([[-0.09, 0.29, -0.2], [-0.09, 0.29, 0.02]], 0.02, 0.02, 4).bar([[0.09, 0.29, -0.16], [0.09, 0.27, 0.0]], 0.02, 0.02, 4);
 }, 30, 110, 0.5, 1);
-
-/** What carries the wires. Its arm lies across the line, so along z. */
-export const pole = (wood: boolean, can: boolean, band = false): Prop => both((k, near) => {
-  const h = wood ? 10.6 : 9.8;
-  k.paint(wood ? 0x453c33 : 0xa9a69d, 0.9).bar([[0, 0, 0], [0, h / 2, 0], [0, h, 0]], wood ? 0.16 : 0.165, wood ? 0.11 : 0.105, near ? 12 : 5);
-  k.paint(wood ? 0x40382f : 0x8d9296, 0.85, wood ? 0 : 0.5).box(0.1, 0.11, 2.3, 0.13, h - 0.45, 0);
-  if (near) {
-    k.paint(0x7f8487, 0.5, 0.6);
-    for (const s of [-1, 1]) k.bar([[0.13, h - 0.48, s * 0.75], [0.08, h - 1.15, s * 0.08]], 0.014, 0.014, 4);
-    k.paint(0x6b6f70, 0.35);
-    for (const z of [-1.05, -0.45, 0.45, 1.05]) k.turned([[0.03, h - 0.4], [0.05, h - 0.34], [0.03, h - 0.3], [0.045, h - 0.25], [0, h - 0.21]], 0.13, z, 8);
-    if (band) k.paint(0xb9a42a, 0.6).turned([[0.1665, 0.6], [0.165, 1.9]], 0, 0, 12);
-    if (!wood) { k.paint(0x7f8487, 0.5, 0.6); for (let i = 0; i < 8; i++) k.bar([[-0.24, 2.4 + i * 0.75, 0], [0.24, 2.4 + i * 0.75, 0]], 0.009, 0.009, 4); }
-  }
-  if (can) k.paint(0x8e9497, 0.5, 0.3).turned([[0, h - 2.35], [0.21, h - 2.3], [0.22, h - 1.55], [0.17, h - 1.48], [0, h - 1.45]], -0.36, 0, near ? 14 : 6);
-}, 45, 350, 5.3, 5.6);
-/** Heights and offsets of its wires: three on the arm, then what the telephone uses. */
-export const strings = (wood: boolean): [number, number, number][] => { // side, height, thickness
-  const h = wood ? 10.6 : 9.8;
-  return [[-1.05, h - 0.24, 0.007], [0.45, h - 0.24, 0.007], [1.05, h - 0.24, 0.007], [0.14, h - 2.6, 0.013], [-0.14, h - 3.6, 0.018], [0.16, h - 3.75, 0.024]];
-};

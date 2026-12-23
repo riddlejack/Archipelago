@@ -25,6 +25,9 @@ export class Horizon {
   /** the houses about, for everyone who looks */
   static roofs: Roofs | null = null;
 
+  /** the one to ask before drawing somebody or something small, if any (app.ts) */
+  static now: Horizon | null = null;
+
   /** from where it looked last */
   get eye(): { x: number; z: number } { return this; }
 
@@ -85,6 +88,9 @@ export class Horizon {
       while (t >= to) { s++; to *= GROW; }
     }
   }
+
+  /** Is something this broad and high out of sight, and its shadow with it but for the longest? */
+  lost(x: number, z: number, top: number, wide: number): boolean { return this.hides(x - wide, z - wide, x + wide, z + wide, top); }
 
   /** Is a square of the world, no higher than `top`, behind the land or the houses? */
   hides(x0: number, z0: number, x1: number, z1: number, top: number): boolean {

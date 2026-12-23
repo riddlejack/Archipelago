@@ -10,6 +10,7 @@ import { contactMaterial, personMaterial } from './person-look';
 import type { Cover, SpotDoc, Style } from './folk';
 import { aside, later } from './aside';
 import { PHONES } from './person-past';
+import { Horizon } from './horizon';
 import type { Sky } from './sky';
 import { FOR_FIRST, FOR_SECOND, MOVE_THIRD, SunMaps } from './sun-maps';
 
@@ -40,6 +41,9 @@ export interface PersonAt {
   next?: Doable; nextTurn?: number; over?: number;
   /** how they stand where the ground is not level (doings.ts) */
   brace?: Doable;
+  /** going along on wheels: how far it leans to its right and how far its nose is up, radians */
+  tilt?: readonly [roll: number, pitch: number];
+  /** a motorcyclist's helmet */ crash?: boolean;
   /** no bags: both hands and the back are free for something else. False: nothing in the hands, but maybe on the back */
   free?: boolean;
   /** these stay the same person for as long as this object lives, so they need looking up only once */
@@ -49,7 +53,7 @@ export interface PersonAt {
 /** Levels: how far each reaches (m, at a 50 degree view) and how many of it are drawn at most. */
 const REACH = [18, 70, 250], CAP = [36, 640, 900], SECOND = 84, SHADOW = 45, MOST = 2048;
 
-interface Level { mesh: THREE.Mesh; geo: THREE.InstancedBufferGeometry; a: Float32Array; b: Float32Array; c: Float32Array; at: THREE.InstancedBufferAttribute[]; n: number; cast: number }
+interface Level { mesh: THREE.Mesh; geo: THREE.InstancedBufferGeometry; a: Float32Array; b: Float32Array; c: Float32Array; t: Float32Array; at: THREE.InstancedBufferAttribute[]; n: number; cast: number }
 interface Known { who: Person; row: number; arm: ArmStyle; idle: IdleStyle; walk: number; key: string; stays?: boolean }
 /** More people in their far shape than the street has, written by whoever asked for them (throng.ts). */
 export interface Crowd { a: Float32Array; b: Float32Array; c: Float32Array; draw(n: number): void }
@@ -94,6 +98,8 @@ export class People {
   private readonly shades: Level[];
   private readonly maps: SunMaps | null;
   private readonly contact: THREE.InstancedBufferGeometry;
+  /** the bodies alone, without the dark under their shoes */
+  get bodies(): THREE.Object3D[] { return this.levels.map((l) => l.mesh); }
   /** how the ground rises to the east and to the south under each of them, which the dark under the shoes lies on */
   private readonly lean: THREE.InstancedBufferAttribute;
   /** how high the ground is, for those who come with one */
@@ -116,8 +122,8 @@ export class People {
       const geo = new THREE.InstancedBufferGeometry();
       geo.index = base.index;
       for (const k of ['position', 'at']) geo.setAttribute(k, base.getAttribute(k));
-      const at = ['pa', 'pb', 'pc'].map((k) => {
-        const q = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute;
+      const at = ['pa', 'pb', 'pc', 'pt'].map((k, j) => {
+        const q = new THREE.InstancedBufferAttribute(new Float32Array(cap * (j < 3 ? 4 : 3)), j < 3 ? 4 : 3).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute;
         geo.setAttribute(k, q);
         return q;
       });
@@ -128,7 +134,7 @@ export class People {
       mesh.receiveShadow = true;
       mesh.castShadow = casts;
       this.group.add(mesh);
-      return { mesh, geo, a: at[0].array as Float32Array, b: at[1].array as Float32Array, c: at[2].array as Float32Array, at, n: 0, cast: 0 };
+      return { mesh, geo, a: at[0].array as Float32Array, b: at[1].array as Float32Array, c: at[2].array as Float32Array, t: at[3].array as Float32Array, at, n: 0, cast: 0 };
     };
     this.levels = shapes.levels.map((base, i) => make(base, CAP[i] + (i === 1 ? CAP[0] + SECOND + 200 : 0), personMaterial(T, i as 0), ['people near', 'people', 'people far'][i], i > 1));
     this.second = make(shapes.close, SECOND, this.levels[0].mesh.material as THREE.Material, 'people close by', false);
@@ -139,8 +145,8 @@ export class People {
       const from = this.levels[1], geo = new THREE.InstancedBufferGeometry(), cap = CAP[0] + SECOND + CAP[1] + 200;
       geo.index = from.geo.index;
       for (const k of ['position', 'at']) geo.setAttribute(k, from.geo.getAttribute(k));
-      const at = ['pa', 'pb', 'pc'].map((k) => {
-        const q = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute;
+      const at = ['pa', 'pb', 'pc', 'pt'].map((k, j) => {
+        const q = new THREE.InstancedBufferAttribute(new Float32Array(cap * (j < 3 ? 4 : 3)), j < 3 ? 4 : 3).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute;
         geo.setAttribute(k, q);
         return q;
       });
@@ -151,7 +157,7 @@ export class People {
       mesh.castShadow = true;
       on.forEach((l, k) => (k ? mesh.layers.enable(l) : mesh.layers.set(l)));
       this.group.add(mesh);
-      return { mesh, geo, a: at[0].array as Float32Array, b: at[1].array as Float32Array, c: at[2].array as Float32Array, at, n: 0, cast: 0 };
+      return { mesh, geo, a: at[0].array as Float32Array, b: at[1].array as Float32Array, c: at[2].array as Float32Array, t: at[3].array as Float32Array, at, n: 0, cast: 0 };
     });
     // the dark under the shoes, for the near and the middle ones that are in view
     const g = (this.contact = new THREE.InstancedBufferGeometry()), mid = this.levels[1];
@@ -197,7 +203,7 @@ export class People {
   private know(p: PersonAt): Known {
     const found = (p as Marked)[FOUND];
     if (found && p.same && this.rows[found.row] === found) return found;
-    const key = `${p.seed}|${p.female ?? ''}|${p.child ?? ''}|${p.look ?? ''}|${p.free ?? ''}|${p.kin ?? ''}|${p.wear ?? ''}|${p.cover ?? ''}|${p.clan ?? ''}|${p.nth ?? ''}|${p.blood ?? ''}|${p.age ?? ''}|${p.kit ?? ''}`;
+    const key = `${p.seed}|${p.female ?? ''}|${p.child ?? ''}|${p.look ?? ''}|${p.free ?? ''}|${p.kin ?? ''}|${p.wear ?? ''}|${p.cover ?? ''}|${p.clan ?? ''}|${p.nth ?? ''}|${p.blood ?? ''}|${p.age ?? ''}|${p.kit ?? ''}|${p.crash ?? ''}`;
     let k = this.known.get(key);
     if (k) { if (p.same) (p as Marked)[FOUND] = k; return k; }
     const who = person(p.seed, this.place, p);
@@ -286,9 +292,10 @@ export class People {
   scale(p: PersonAt): number { return (p.height ?? this.know(p).who.height) / TALL; }
 
   /** Writes one person into a level's row. */
-  private put(L: Pick<Level, 'a' | 'b' | 'c'>, i: number, p: PersonAt, time: number, shade = false): void {
+  private put(L: Pick<Level, 'a' | 'b' | 'c'> & { t?: Float32Array }, i: number, p: PersonAt, time: number, shade = false): void {
     const k = this.know(p), s = (p.height ?? k.who.height) / TALL, o = i * 4, sex = k.who.female || k.who.child ? HANDS.length : 0, at = this.frame(p, k, s, time);
     L.a[o] = p.x; L.a[o + 1] = p.y; L.a[o + 2] = p.z; L.a[o + 3] = p.yaw;
+    if (L.t) { const t = i * 3, lean = p.tilt; L.t[t] = lean ? lean[0] : 0; L.t[t + 1] = lean ? lean[1] : 0; L.t[t + 2] = lean ? 1 : 0; }
     L.b[o] = at[0]; L.b[o + 1] = at[1]; L.b[o + 2] = at[2]; L.b[o + 3] = s;
     let left: number, right: number;
     const doing = p.act && this.acts(p.act, k), talks = doing ? /talk/i.test(doing) : p.speed < 0.1 && k.idle === 'talk';
@@ -314,6 +321,7 @@ export class People {
     geo.index = from.geo.index;
     for (const k of ['position', 'at']) geo.setAttribute(k, from.geo.getAttribute(k));
     const at = ['pa', 'pb', 'pc'].map((k) => { const q = new THREE.InstancedBufferAttribute(new Float32Array(most * 4), 4).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute; geo.setAttribute(k, q); return q; });
+    geo.setAttribute('pt', new THREE.InstancedBufferAttribute(new Float32Array(most * 3), 3)); // nobody in a crowd leans
     geo.instanceCount = 0;
     const mesh = new THREE.Mesh(geo, from.mesh.material);
     mesh.name = 'a crowd'; mesh.frustumCulled = mesh.visible = false; mesh.receiveShadow = mesh.castShadow = true;
@@ -346,10 +354,10 @@ export class People {
     close.length = 0;
     for (const p of this.list) { const d = Math.hypot(p.x - e.x, p.y + 0.9 - e.y, p.z - e.z); this.ball.center.set(p.x, p.y + 0.9, p.z); if (d < REACH[0] * zoom && this.frustum.intersectsSphere(this.ball)) close.push(d); }
     close.sort((a, b) => a - b);
-    const best = close[CAP[0]] ?? Infinity;
+    const best = close[CAP[0]] ?? Infinity, land = Horizon.now;
     for (const p of this.list) {
       const d = Math.hypot(p.x - e.x, p.y + 0.9 - e.y, p.z - e.z);
-      if (d > REACH[2] * zoom) continue;
+      if (d > REACH[2] * zoom || (d > 45 && land?.lost(p.x, p.z, p.y + 2.2, 2.5))) continue;
       this.ball.center.set(p.x, p.y + 0.9, p.z);
       const seen = this.frustum.intersectsSphere(this.ball), by = d < REACH[0] * zoom, level = !seen ? -1 : by && d < best && near.n < CAP[0] ? 0 : by && d < (close[CAP[0] + SECOND] ?? Infinity) && next.n < SECOND ? 0.5 : d < REACH[1] * zoom && mid.n < CAP[1] ? 1 : 2;
       if (level === 2) { if (far.n < CAP[2]) this.put(far, far.n++, p, time); }
@@ -381,7 +389,7 @@ export class People {
       const n = Math.max(L.n, L.cast);
       L.geo.instanceCount = L.n;
       L.mesh.visible = n > 0;
-      if (n) for (const q of L.at) { q.clearUpdateRanges(); q.addUpdateRange(0, n * 4); q.needsUpdate = true; }
+      if (n) for (const q of L.at) { q.clearUpdateRanges(); q.addUpdateRange(0, n * q.itemSize); q.needsUpdate = true; }
     }
   }
 }

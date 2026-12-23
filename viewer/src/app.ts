@@ -142,7 +142,7 @@ export class App {
     [this.cliffs, this.buildings, this.bridges, this.trees] = await rest;
     if (this.terrain.hiding) this.trees.height = (x, z) => this.terrain.height(x, z);
     this.life = Life.load(doc, this.terrain, this.plants, this.trees, this.water);
-    this.street = await Street.load(doc, this.terrain, this.sky, this.buildings, this.trees, this.water, (x, z) => this.paving.lift(x, z));
+    this.street = await Street.load(doc, this.terrain, this.sky, this.buildings, this.trees, this.water, (x, z) => this.paving.lift(x, z), (x, z) => this.paving.crown(x, z));
     if (this.q.get('roofs') !== 'off' && this.terrain.hiding) Horizon.roofs = new Roofs(this.buildings, (x, z) => this.terrain.height(x, z));
     this.trimmings = new Trimmings(doc, this.buildings, this.terrain, (x, z) => this.street.plan?.solid(x, z) ?? false, layers, this.sky, this.q.has('hold'));
     this.rooftops = await Rooftops.load(this.src, doc, this.sky);
@@ -406,8 +406,10 @@ export class App {
   /** Tell the cliffs what the land hides, and the sun's far shadow map when it has to be drawn again (kept-shadow.ts). */
   private behind(): void {
     const { terrain, trees, plants, seen } = this, kept = (this.sky.sun as { kept?: KeptSunShadow }).kept;
-    if (seen.land !== terrain.looks) { this.cliffs.behind(terrain.horizon); this.water.behind(terrain.horizon); }
-    if (seen.land !== terrain.looks || seen.mirrors !== !!this.water.mirrors) this.bridges.behind((seen.mirrors = !!this.water.mirrors) ? null : terrain.horizon);
+    if (seen.land !== terrain.looks) { this.cliffs.behind(terrain.horizon); this.water.behind(terrain.horizon, (x, z) => terrain.height(x, z)); }
+    const mirrors = !!this.water.mirrors;
+    if (seen.land !== terrain.looks || seen.mirrors !== mirrors) for (const q of [this.bridges, this.paving]) q.behind(mirrors ? null : terrain.horizon);
+    seen.mirrors = mirrors;
     seen.land = terrain.looks;
     if (!kept) return;
     kept.hollow = this.hollow;
@@ -519,7 +521,7 @@ export class App {
     this.rocks.update(this.camera);
     this.life.held = this.clock; // still while a picture is taken
     this.life.update(this.camera);
-    this.street.berth = !this.exposing && this.photo.distance < 1.5 ? 26 : 5;
+    Horizon.now = this.terrain.hiding && !this.water.mirrors ? this.terrain.horizon : null;
     this.street.update(this.camera, this.clock);
     this.trimmings.update(this.camera, this.clock);
     this.rooftops.update(this.camera);

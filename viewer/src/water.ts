@@ -64,7 +64,7 @@ export class Water {
   private own: Squares | null = null;
   private readonly meshes: { mesh: THREE.Mesh; full: THREE.Material; plain: THREE.Material; kind: Kind; box?: THREE.Box3; hidden?: boolean }[] = [];
   /** the sea's grid in parts, from where the eye is */
-  private readonly wedges: { of: Water['meshes'][number]; box: THREE.Box3; land: boolean }[] = [];
+  private readonly wedges: { of: Water['meshes'][number]; box: THREE.Box3; land: boolean; spots: number[] }[] = [];
   private readonly seen = { view: new THREE.Frustum(), clip: new THREE.Matrix4(), box: new THREE.Box3(), at: new THREE.Vector3() };
   private seaMesh: THREE.Mesh | null = null;
   private falls: Falls | null = null;
@@ -258,7 +258,7 @@ export class Water {
       if (q) q.push(I[t], I[t + 1], I[t + 2]); else parts.set(key, [I[t], I[t + 1], I[t + 2]]);
     }
     const lvl = (this.doc.water as WaterDoc).sea!.level;
-    for (const idx of parts.values()) {
+    for (const [key, idx] of parts) {
       const q = new THREE.BufferGeometry(), box = new THREE.Box3();
       for (const [n, a] of Object.entries(g.attributes)) q.setAttribute(n, a);
       q.setIndex(new THREE.BufferAttribute(new Uint32Array(idx), 1));
@@ -272,15 +272,29 @@ export class Water {
       mesh.receiveShadow = all.receiveShadow;
       mesh.frustumCulled = false;
       this.meshes.push(of);
-      this.wedges.push({ of, box, land: false });
+      // spots all over it, three to five metres apart, to ask whether it lies under dry land
+      const spots: number[] = [], n = out < 50 ? 16 : 1, a0 = ((key % 16) + 0.5) * (Math.PI / 8);
+      if (out < 230) for (let r = n > 1 ? 0 : 43; r < out + 3; r += n > 1 ? 3 : 5) for (let a = 0, m = Math.ceil((r * Math.PI * 2 * (n / 16)) / (n > 1 ? 3 : 5)) + 2; a < m; a++) {
+        const w = a0 + ((a / (m - 1)) * 2 - 1) * (Math.PI * (n / 16) + 2 / Math.max(r, 2));
+        spots.push(Math.cos(w) * r, Math.sin(w) * r);
+      }
+      this.wedges.push({ of, box, land: false, spots });
       this.group.add(mesh);
     }
     return this.meshes[this.meshes.length - 1].mesh;
   }
 
   /** Leave out the parts that the land hides. */
-  behind(land: Horizon): void {
-    for (const w of this.wedges) { const { min, max } = w.box, e = land.eye; w.land = land.hides(min.x + e.x, min.z + e.z, max.x + e.x, max.z + e.z, max.y); }
+  behind(land: Horizon, height: (x: number, z: number) => number): void {
+    // four times the open sea's swell and a step more: no breaker reaches there
+    const sea = (this.doc.water as WaterDoc | undefined)?.sea, dry = sea ? sea.level + 1.5 + 4 * sea.swell : 0, e = land.eye;
+    for (const w of this.wedges) {
+      const { min, max } = w.box, s = w.spots;
+      w.land = land.hides(min.x + e.x, min.z + e.z, max.x + e.x, max.z + e.z, max.y);
+      if (w.land || !s.length) continue;
+      w.land = true;
+      for (let i = 0; i < s.length && w.land; i += 2) w.land = height(s[i] + e.x, s[i + 1] + e.z) > dry;
+    }
     for (const m of this.meshes) if (m.box) m.hidden = land.hides(m.box.min.x, m.box.min.z, m.box.max.x, m.box.max.z, m.box.max.y);
   }
 
