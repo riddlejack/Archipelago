@@ -469,10 +469,11 @@ export class App {
   private eye = 1;
   private meters = 0;
 
-  /** Look at what is in view. Only part of the way: shade should still be felt as shade. By night it is the lamps that say how dark it is. */
+  /** Look at what is in view. Only part of the way: shade should still be felt as shade. But under a closed forest nothing else is in sight, and there an
+   *  eye, or a phone, opens nearly all the way and lets the few patches of sun go pale. By night it is the lamps that say how dark it is. */
   private async meter(): Promise<void> {
     const over = await this.finish.meter(this.renderer).catch(() => 0);
-    this.wide = 2 ** (Math.min(1, Math.max(-0.35, -0.5 * over)) * (1 - (this.sky.darkness.value as number)));
+    this.wide = 2 ** (Math.min(3, Math.max(-0.35, -0.5 * over, -0.85 * over - 0.7)) * (1 - (this.sky.darkness.value as number)));
   }
 
   /** A picture to keep, at any size: every pixel drawn in full `samples` times over, each time a part of a pixel aside, and the

@@ -108,6 +108,8 @@ export class Clouds {
   readonly day = new THREE.Vector3(0, 1, 0);
   /** how far past the photo's edges its own colours go on: only where nothing drawn could carry them on */
   private readonly wide = uniform(0);
+  /** 1 where the photo is black and white: it tells where cloud stood and how heavy it was, and its colours are ours */
+  private readonly bare = uniform(0);
   /** 1 where the photo's sky is heaps on plain blue */
   private readonly fair = uniform(0);
 
@@ -187,7 +189,7 @@ export class Clouds {
     const at = this.onto(p, h).toVar();
     // well inside its edges made-up cloud begins to take over, so that nothing is cut off there or drawn out; by night the picture goes on past them, mirrored
     const rim = max(abs(at.x), abs(at.y)), s = this.photo.sample(this.past(at.xy)).level(0).toVar();
-    return vec3(s.r, s.b, s.g.mul(smoothstep(mix(float(0.98), float(1.7), this.wide), mix(float(0.7), float(1), this.wide), rim)).mul(at.z).mul(this.has));
+    return vec3(s.r, s.b, s.g.mul(smoothstep(mix(float(0.98), float(1.7), this.wide).add(this.bare.mul(0.35)), mix(float(0.7), float(1), this.wide).add(this.bare.mul(0.28)), rim)).mul(at.z).mul(this.has));
   }
 
   /** The heap a place belongs to, before anything has bitten into it: its shape from the ground plan and the height alone. */
@@ -204,7 +206,8 @@ export class Clouds {
     const v = clamp(w.sub(this.thr).mul(this.gain), this.least, this.cap).toVar();
     If(this.has.greaterThan(0), () => {
       const s = this.saw(p, h).toVar();
-      v.assign(mix(v, s.x.sub(0.42).mul(2.4).add(clamp(v, -0.5, 0.5).mul(0.25)), s.z));
+      // (bright cloud toward the sun is thin cloud)
+      v.assign(mix(v, s.x.mul(oneMinus(s.y.mul(this.bare).mul(0.6))).sub(0.42).mul(2.4).add(clamp(v, -0.5, 0.5).mul(0.25)), s.z));
     });
     return v.sub(pow(max(h.div(this.tall).sub(0.1), 0), 1.4));
   }
@@ -324,7 +327,9 @@ export class Clouds {
   /** Its cloud as this picture holds cloud: lit as the photo had it while its own sun is up; later, thin cloud bright and thick cloud grey. */
   private print(s: N): N {
     const b = mix(s.y, mix(float(0.75), s.y, 0.35), this.aged).toVar();
-    return vec4(vec3(b.mul(b), b.mul(0.92).add(0.04), b.mul(0.7).add(0.25)).mul(s.x), oneMinus(s.x));
+    // black and white has no colour of its own to lay over this, so all of a storm's weight has to be in here
+    const heavy = vec3(0, pow(b, 1.9).mul(0.62).add(0.01), b.mul(0.35).add(0.05));
+    return vec4(mix(vec3(b.mul(b), b.mul(0.92).add(0.04), b.mul(0.7).add(0.25)), heavy, this.bare).mul(s.x), oneMinus(s.x));
   }
 
   /** Toward d: sunlight that reaches the eye straight off the cloud, sunlight that wandered through it first, skylight, and how much still shows from behind. */
@@ -363,6 +368,7 @@ export class Clouds {
   /** Put back the clouds a photo saw, or with null forget them. `sun` is the way to the sun it was taken by. */
   async like(d: PhotoDoc | null, src: Source, sun: THREE.Vector3): Promise<void> {
     const s = d?.sky;
+    this.pour(false);
     this.sort = s && s.kind in SORTS ? (s.kind as Sort) : this.told.sort;
     const pic = s?.file ? await src.texture(s.file, false) : null;
     if (pic) { pic.generateMipmaps = false; pic.minFilter = THREE.LinearFilter; }
@@ -371,6 +377,7 @@ export class Clouds {
     this.paint.value = paint ?? this.blank;
     this.painted.value = paint ? 1 : 0;
     this.wide.value = s?.glow ? 1 : 0;
+    this.bare.value = pic && !paint ? 1 : 0;
     this.fair.value = s?.kind === 'heap' ? 1 : 0;
     this.photo.value = pic ?? this.blank;
     this.has.value = pic ? 1 : 0;
@@ -396,6 +403,24 @@ export class Clouds {
     this.cover = -1;
   }
 
+  private dry: { told: { floor: number | null; sort: Sort | null }; sort: Sort | null; has: number; painted: number } | null = null;
+  /** Rain falls out of one low sheet, whatever stood there before; when it is over, that is put back. */
+  pour(on: boolean): void {
+    if (on === !!this.dry) return;
+    if (on) {
+      this.dry = { told: this.told, sort: this.sort, has: this.has.value, painted: this.painted.value };
+      this.told = { floor: Math.min(600, this.told.floor ?? 600), sort: 'sheet' };
+      this.sort = 'sheet';
+      this.has.value = this.painted.value = 0;
+    } else {
+      ({ told: this.told, sort: this.sort } = this.dry!);
+      this.has.value = this.dry!.has;
+      this.painted.value = this.dry!.painted;
+      this.dry = null;
+    }
+    this.cover = -1;
+  }
+
   /** Whether the middle cloud of the record is the very heaps that stand on the day's warm air, as over any high dry country. */
   get tallHeaps(): boolean { return this.told.floor !== null && this.told.sort === null; }
 
@@ -414,7 +439,7 @@ export class Clouds {
     this.patches.value = this.tiles.patches;
     this.patchy.value = flock ? 1.1 : 0.45 * (1 - sheet);
     this.stride.value = flock ? 0.003 : 0.007;
-    this.gap.value = 1 - THREE.MathUtils.smoothstep(c, 0.7, 0.9);
+    this.gap.value = this.bare.value ? 0 : 1 - THREE.MathUtils.smoothstep(c, 0.7, 0.9);
     const lean = (a: number, b: number) => a + (b - a) * sheet;
     this.tall.value = lean(900 * grown, 480);
     this.gain.value = lean(2.4, 1.5);
