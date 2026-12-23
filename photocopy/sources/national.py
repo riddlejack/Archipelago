@@ -175,7 +175,12 @@ def italy(frame: Frame, grid: Grid, patience: float = 150) -> np.ndarray | None:
     h = grid.half + 10
     la, lo = frame.latlon(np.array([-h, h, h, -h]) + grid.cx, np.array([h, h, -h, -h]) + grid.cz)
     a = files(_ask(list(zip(lo, la)), patience), frame, grid)
-    return None if a is None else a[0]
+    if a is None:
+        return None
+    # its sheets, a hundredth of a degree tall, come a row short: along their edge a slope would have a step in it
+    x, z = grid.centres()
+    seam = np.abs((frame.latlon(x, z)[0] * 100 + .5) % 1 - .5) * 1112 < 2.5
+    return np.where(seam & np.isfinite(a[0]), fill(np.where(seam, np.nan, a[0]).astype(np.float32)), a[0]) if seam.any() else a[0]
 
 
 def files(paths, frame: Frame, grid: Grid) -> tuple[np.ndarray, float] | None:
