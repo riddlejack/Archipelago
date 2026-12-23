@@ -649,7 +649,7 @@ def raise_masses(j, M, A, look, rng, measured=False):
         if text := inscribed(j.tags):
             k = np.array(o.out(d)) * (q.r * 0.42 + 0.06)
             e, z = P @ d, np.array(a) @ d
-            o.inscribe(M, tuple(np.array(a) + k), d, float(np.hypot(*(np.array(b) - a))) / 2, y - q.high * 0.66, q.high * 0.37, text, room=0.97 * float(u[-1] - u[0] + (2.9 * q.bay if look.grand else 2 * q.r)),
+            o.inscribe(M, tuple(np.array(a) + k), d, float(np.hypot(*(np.array(b) - a))) / 2, y - q.high * 0.66, q.high * 0.37, text, room=0.97 * float(u[-1] - u[0] + (1.8 * q.bay if look.grand else 2 * q.r)),
                        back=lambda x: 0.0 if abs(x + z - mid) < 0.5 * float(np.hypot(*(np.array(b) - a))) + 0.6 else float(w.max() - w[np.argmin(np.abs(e - x - z))]))
         o.pediment(M, a, b, y, min(0.36 * x, (min(t[1] for t in temple) - y) * 0.85), q.r * 0.8, q.high * 0.22)
         if look.grand and j.near:

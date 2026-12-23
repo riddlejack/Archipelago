@@ -13,7 +13,7 @@ import { bushy, patches, scree, scrub, type Afar, type ColumnDoc } from './afar'
 import { yonder } from './yonder';
 import type { Grain } from './grain';
 import { FOR_KEPT, FOR_LIVE, FOR_MIRROR, SunMaps } from './sun-maps';
-import { lampLight } from './lamplight';
+import { lampLight, thrownLight } from './lamplight';
 import type { Floor } from './floor';
 import { GroundLight } from './leaf-light';
 import { loadStone, readStone, type StoneDoc } from './stone';
@@ -475,7 +475,7 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
   mat.aoNode = pS;
   mat.metalnessNode = float(0);
   mat.setupLightingModel = () => new GroundLight(pM) as never;
-  if (g.index === 0) mat.emissiveNode = pC.mul(lampLight(positionWorld));
+  if (g.index === 0) mat.emissiveNode = pC.mul(lampLight(positionWorld).add(thrownLight(positionWorld, vec3(0, 1, 0), float(0))));
 }
 
 interface Stone { doc: StoneDoc; seen: THREE.Texture[] }
