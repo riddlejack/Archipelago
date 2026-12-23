@@ -95,7 +95,7 @@ def plots(m: Heights, buildings: list[Feature], segments: list[Feature], keep_of
     poor = (share[0] < .7 * share[1]) & (share[1] > .12)
     if not (poor & built & ~drawn).any():
         return []
-    road = [(s.geom.buffer(max(2.6, surface.width_of(s) / 2 + .6)), 1) for s in segments if s.props.get("subtype") == "road" and s.props.get("class") not in ("footway", "path", "steps") and not surface.raised(s)]
+    road = [(s.geom.buffer(max(2.6, surface.width_of(s) / 2 + (.6 if s.props.get("class") in ("residential", "living_street", "service", "unclassified", "pedestrian") else 2.4))), 1) for s in segments if s.props.get("subtype") == "road" and s.props.get("class") not in ("footway", "path", "steps") and not surface.raised(s)]
     road += [(s.geom.buffer(1.1), 1) for s in segments if s.props.get("class") in ("footway", "path", "steps")] + [(q, 1) for q in keep_off]
     # the map of what is built is soft at its edges: a big drawn block has a rim that is no row of houses
     shut = surface.rasterize([(q.buffer(.35 if q.area < 250 else 2.6), 1) for q in walls] + road, g) > 0
@@ -154,6 +154,6 @@ def fill(maps: list[Heights | None], near: dict, mid: dict) -> int:
     if maps[0]:
         made = plots(maps[0], near["building"], near.get("segment", []), water, 512)
         near["building"] += made
-    more = plots(maps[1], mid["building"], mid.get("segment", []), water, 1400, maps[0].grid if maps[0] else None) if maps[1] else []
+    more = plots(maps[1], mid["building"], mid.get("segment", []), water, 1200, maps[0].grid if maps[0] else None) if maps[1] else []
     mid["building"] += more
     return len(made) + len(more)

@@ -100,6 +100,43 @@ def level(tall: np.ndarray, sure: np.ndarray, area: float) -> float | None:
     return h if h < most else most + (h - most) * .3
 
 
+def _under(m: Heights, g) -> tuple[np.ndarray, ...]:
+    """The samples on an outline: where they lie, metres tall, how sure."""
+    x0, z0, x1, z1 = g.bounds
+    (r0, r1), (c0, c1) = ((max(int(a), 0), min(int(b) + 2, m.grid.n)) for a, b in zip(m.grid.rc(x0, z0), m.grid.rc(x1, z1)))
+    t = (np.arange(max(r1, c1)) + .5) * m.grid.cell - m.grid.half
+    X, Z = np.meshgrid(t[c0:c1] + m.grid.cx, t[r0:r1] + m.grid.cz)
+    on = shapely.contains_xy(g, X, Z)
+    if on.sum() < 3:  # smaller than the samples lie apart
+        r, q = (int(np.clip(round(float(v)), 0, m.grid.n - 1)) for v in m.grid.rc(g.centroid.x, g.centroid.y))
+        return np.array([g.centroid.x]), np.array([g.centroid.y]), m.tall[r:r + 1, q], m.sure[r:r + 1, q]
+    return X[on], Z[on], m.tall[r0:r1, c0:c1][on], m.sure[r0:r1, c0:c1][on]
+
+
+def _tower(g, x, z, tall, sure):
+    """A large outline is often a tower on a low hall. Where the pixels say so: the tower and its height, the hall and its."""
+    lo, hi = np.percentile(tall, (30, 92))
+    if hi < 1.8 * lo + 8 or len(tall) < 30 or g.geom_type != "Polygon":
+        return None
+    up = tall > (lo + hi) / 2
+    r = np.asarray(g.minimum_rotated_rectangle.exterior.coords)
+    d = (r[1] - r[0]) / max(math.hypot(*(r[1] - r[0])), 1e-6)
+    P = np.column_stack([x, z])
+    P0 = P[up].mean(0)
+    A = (P - P0) @ np.array([[d[0], -d[1]], [d[1], d[0]]])
+    (a0, b0), (a1, b1) = np.percentile(A[up], 6, axis=0), np.percentile(A[up], 94, axis=0)
+    inside = (A[:, 0] > a0) & (A[:, 0] < a1) & (A[:, 1] > b0) & (A[:, 1] < b1)
+    if up[inside].mean() < .7:  # not one tower
+        return None
+    box = shapely.Polygon([P0 + a * d + b * np.array([-d[1], d[0]]) for a, b in ((a0, b0), (a1, b0), (a1, b1), (a0, b1))])
+    top, hall = g.intersection(box), g.difference(box.buffer(.02, join_style="mitre"))
+    off = (A[:, 0] < a0 - 4) | (A[:, 0] > a1 + 4) | (A[:, 1] < b0 - 4) | (A[:, 1] > b1 + 4)  # the tower's height spills over
+    if top.geom_type != "Polygon" or hall.is_empty or top.area < 150 or hall.area < 150 or off.sum() < 8:
+        return None
+    h, k = level(tall[inside], sure[inside], top.area), level(tall[off], np.ones(1), hall.area)
+    return (top, h, hall, k) if h and k and h > k + 6 else None
+
+
 def told(p: dict) -> float | None:
     """The height somebody mapped, or what the floors they counted come to."""
     return p.get("height") or (p["num_floors"] * 3.15 + .6 if p.get("num_floors") else None)
@@ -125,8 +162,8 @@ def lift(maps: list[Heights | None], near: list, mid: list) -> tuple[int, float]
     for f in near + mid:
         if (f.props.get("height") or 99) < 2 * (f.props.get("num_floors") or 0):
             f.props["height"] = None  # somebody wrote the floors down twice
-    filler, all_ = _fillers(mid), {}
-    for f in mid + near:  # the near one is the whole building, and is the one that gets drawn
+    filler, all_, close = _fillers(mid), {}, {id(f) for f in near}
+    for f in near + mid:  # the near one first: it is the one that gets drawn
         if f.geom.geom_type in ("Polygon", "MultiPolygon"):
             all_.setdefault(f.props["id"], []).append(f)
     want = sorted(all_.values(), key=lambda v: math.hypot(v[0].geom.centroid.x, v[0].geom.centroid.y) ** 1.45 / math.sqrt(v[0].geom.area + 1))[:len(near) + 14000]
@@ -137,20 +174,22 @@ def lift(maps: list[Heights | None], near: list, mid: list) -> tuple[int, float]
         m = next((m for m in maps if m and m.grid.contains(c.x, c.y, 6)), None)
         if m is None:
             continue
-        x0, z0, x1, z1 = g.bounds
-        (r0, r1), (c0, c1) = ((max(int(a), 0), min(int(b) + 2, m.grid.n)) for a, b in zip(m.grid.rc(x0, z0), m.grid.rc(x1, z1)))
-        t = (np.arange(max(r1, c1)) + .5) * m.grid.cell - m.grid.half
-        on = shapely.contains_xy(g, *np.meshgrid(t[c0:c1] + m.grid.cx, t[r0:r1] + m.grid.cz))
-        if on.sum() < 3:  # smaller than the samples lie apart
-            r, q = (int(np.clip(round(float(v)), 0, m.grid.n - 1)) for v in m.grid.rc(c.x, c.y))
-            r0, r1, c0, c1, on = r, r + 1, q, q + 1, np.ones((1, 1), bool)
-        h = level(m.tall[r0:r1, c0:c1][on], m.sure[r0:r1, c0:c1][on], g.area)
+        x, z, tall, sure = _under(m, g)
+        h = level(tall, sure, g.area)
         real = told(p)
         if real and p.get("height") not in filler:
             if h and 2.5 < real < 95 and g.area > 30:
                 off.append(math.log(real / h))
         elif h:
-            seen.append((same, h))
+            low = _tower(g, x, z, tall, sure) if g.area > 600 and not p.get("has_parts") else None
+            seen.append((same, low[1] if low else h))
+            if low:
+                hall = []
+                for f in same:
+                    hall.append(type(f)(low[2], {**f.props, "id": f"{p['id']}/low", "names": None}))
+                    (near if id(f) in close else mid).append(hall[-1])
+                    f.geom = low[0]
+                seen.append((hall, low[3]))
     k = math.exp(float(np.clip(np.median(off) * len(off) / (len(off) + 30), -.3, .3))) if off else 1.0
     for same, h in seen:
         for f in same:
