@@ -1,5 +1,6 @@
 // Reads a world bundle: one JSON and a few gzipped arrays.
 import * as THREE from 'three/webgpu';
+import { heights } from './ground-sums';
 
 export interface Ring {
   half: number; cx: number; cz: number; cell: number;
@@ -141,26 +142,39 @@ export class Source {
     }
   }
 
+  private readonly early = new Map<string, Promise<Blob>>();
+
+  /** Ask now for files that will be wanted: they come side by side, while the page still works on others. */
+  ahead(names: Iterable<string>): void {
+    for (const n of names) if (!this.early.has(n) && !packed[n]) {
+      const p = this.track(this.get(n));
+      p.catch(() => undefined); // whoever wants it hears of it
+      this.early.set(n, p);
+    }
+  }
+  private async get(name: string): Promise<Blob> {
+    const r = await fetch(this.url(name));
+    if (!r.ok) throw new Error(`${name}: ${r.status}`);
+    return r.blob();
+  }
+  private take(name: string): Promise<Blob> {
+    const p = this.early.get(name);
+    this.early.delete(name);
+    return p ?? this.track(this.get(name));
+  }
+
   async json<T>(name: string): Promise<T> {
     const r = await fetch(this.url(name));
     if (!r.ok) throw new Error(`${name}: ${r.status}`);
     return r.json() as Promise<T>;
   }
 
-  bin(name: string): Promise<ArrayBuffer> {
-    return this.track((async () => {
-      const r = await fetch(this.url(name));
-      if (!r.ok) throw new Error(`${name}: ${r.status}`);
-      return new Response(r.body!.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
-    })());
+  async bin(name: string): Promise<ArrayBuffer> {
+    return new Response((await this.take(name)).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
   }
 
-  bitmap(name: string): Promise<ImageBitmap> {
-    return this.track((async () => {
-      const r = await fetch(this.url(name));
-      if (!r.ok) throw new Error(`${name}: ${r.status}`);
-      return createImageBitmap(await r.blob(), { colorSpaceConversion: 'none' });
-    })());
+  async bitmap(name: string): Promise<ImageBitmap> {
+    return createImageBitmap(await this.take(name), { colorSpaceConversion: 'none' });
   }
 
   async texture(name: string, srgb: boolean): Promise<THREE.Texture> {
@@ -172,19 +186,23 @@ export class Source {
     return t;
   }
 
+  /** heights read before, by file */
+  readonly lands = new Map<string, Float32Array>();
+
   async heights(h: Ring['height']): Promise<Float32Array> {
-    const b = new Uint8Array(await this.bin(h.file));
-    const n = h.n, k = n * n, out = new Float32Array(k), s = (h.max - h.min) / 65535;
-    for (let r = 0; r < n; r++) {
-      let v = 0;
-      for (let c = 0; c < n; c++) {
-        const i = r * n + c;
-        v = (v + (b[i] << 8) + b[k + i]) & 65535;
-        out[i] = h.min + v * s;
-      }
-    }
-    return out;
+    const was = this.lands.get(h.file);
+    if (was) return was;
+    return heights(new Uint8Array(await this.bin(h.file)), h.n, h.min, h.max);
   }
+}
+
+/** Every file of its own that a world is drawn from. Its photos come when they are looked at. */
+export function files(doc: WorldDoc): Set<string> {
+  const out = new Set<string>(), look = (v: unknown): void => {
+    if (typeof v === 'string') { if (/^[\w-]+(\.[\w-]+)*\.(gzb|webp)$/.test(v)) out.add(v); } else if (v && typeof v === 'object') for (const x of Object.values(v)) look(x);
+  };
+  for (const [k, v] of Object.entries(doc)) if (!['photos', 'receipt', 'credits', 'peaks', 'folk', 'streets', 'labels'].includes(k)) look(v);
+  return out;
 }
 
 /** The shared close-up layers (viewer/public/detail), cut from their sheets into array textures. */

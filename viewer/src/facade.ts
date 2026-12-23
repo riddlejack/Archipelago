@@ -60,10 +60,9 @@ export class Buildings {
   spans!: Float32Array;
   stride = FACTS;
 
-  static async load(src: Source, doc: WorldDoc, layers: Layers, sky: Sky): Promise<Buildings> {
+  static async load(src: Source, doc: WorldDoc, layers: Layers, sky: Sky, lent: Surfaces | null): Promise<Buildings> {
     const out = new Buildings(), b = doc.buildings;
     if (!b?.rows) return out;
-    const lent = doc.facing ? await Surfaces.load(src, doc.facing.list, doc.facing.steep) : null; // the brick, stone and tiles it is laid in
     const [pos, org, nor, uv, kind, idx, bid, row, rows, facts, spans] = await Promise.all([b.position, b.origin, b.normal, b.uv, b.kind, b.index, b.building, b.row, b.rows, b.facts, b.spans].map((f) => src.bin(f)));
     out.facts = new Float32Array(facts);
     out.rows = new Float32Array(rows);

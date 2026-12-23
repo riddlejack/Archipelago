@@ -4,7 +4,9 @@ import {
   Fn, abs, attribute, cameraPosition, dFdx, dFdy, dot, exp2, float, floor, fract, int, length, log2, max, mix, normalize, oneMinus, positionWorld, pow, property, select, smoothstep, step, texture, transformNormalToView, varying, vec2, vec3, vec4,
 } from './nodes';
 import type { Source, WorldDoc } from './load';
-import type { Afar } from './afar';
+import type { Afar, ColumnDoc } from './afar';
+import type { CliffTile } from './cliff-sums';
+import { aside } from './aside';
 import { BigWall } from './bigwall';
 import type { Relief } from './relief';
 import { noiseTexture } from './noise';
@@ -61,60 +63,39 @@ export class Cliffs {
   /** walls that were scanned from the ground */
   great: BigWall[] = [];
 
-  static async load(src: Source, doc: WorldDoc, layers: Layers, reliefs: Relief[] = [], grain: Grain | null = null, sun: N | null = null, afar: Afar | null = null, moss: Grain | null = null): Promise<Cliffs> {
+  /** The numbers of its mesh. `faces`: whether to work out which way the mesh itself looks, for a stone that is laid on by it. */
+  static async tiles(src: Source, doc: WorldDoc, faces: boolean, column: ColumnDoc | null): Promise<CliffTile[]> {
+    const d = doc.cliffs;
+    if (!d) return [];
+    const [pos, nor, col, quads, ways, whose] = await Promise.all([src.bin(d.position), src.bin(d.normal), src.bin(d.colour), src.bin(d.quads), d.stone ? src.bin(d.stone.way) : null, d.stone?.walls ? src.bin(d.stone.walls.who) : null]);
+    return aside('cliffTiles', { pos, nor, col, quads, ways, whose, tiles: d.tiles.map(({ at, step, points, quads }) => ({ at, step, points, quads })), faces, column }, [pos, nor, col, quads, ...(ways ? [ways] : []), ...(whose ? [whose] : [])]);
+  }
+
+  static async load(src: Source, doc: WorldDoc, tiles: Promise<CliffTile[]>, layers: Layers, reliefs: Relief[] = [], grain: Grain | null = null, sun: N | null = null, afar: Afar | null = null, moss: Grain | null = null): Promise<Cliffs> {
     const c = new Cliffs(), d = doc.cliffs;
     c.great = await Promise.all((doc.bigwalls ?? []).map((q) => BigWall.load(src, q, grain, sun, afar)));
     for (const q of c.great) c.group.add(q.group);
     if (!d) return c;
-    const [pos, nor, col, quads, beds] = await Promise.all([d.position, d.normal, d.colour, d.quads, d.beds].map((f) => src.bin(f)));
-    const P = new Uint8Array(pos), M = new Int8Array(nor), C = new Uint8Array(col), Q = new Int32Array(quads);
+    const beds = await src.bin(d.beds);
     const S = d.stone;
-    const [seen, ways] = S ? await Promise.all([loadStone(src, S), src.bin(S.way)]) : [null, null];
-    const W = ways && new Int8Array(ways);
-    const [photo, whose] = S?.walls ? await Promise.all([loadWalls(src, S.walls), src.bin(S.walls.who)]) : [null, null];
-    const O = whose && new Uint8Array(whose);
-    const n = d.tiles.reduce((s, t) => s + t.points, 0), pile = new Uint8Array(beds), finer = reliefs.find((q) => q.doc.ring === 1 && q.fine && q.doc.native < 4) ?? null;
+    const seen = S ? await loadStone(src, S) : null;
+    const photo = S?.walls ? await loadWalls(src, S.walls) : null;
+    const pile = new Uint8Array(beds), finer = reliefs.find((q) => q.doc.ring === 1 && q.fine && q.doc.native < 4) ?? null;
     const own: Skin = { nk: varying(attribute('nk', 'vec4')), paint: varying(attribute('paint', 'vec4')), way: seen ? varying(attribute('way', 'vec4')) : null, who: photo ? (varying(attribute('who', 'vec2')) as N).setInterpolation('flat') : null, gk: grain || afar ? varying(attribute('gk', 'vec4')) : null, at: positionWorld };
     if (grain) c.near = new NearFace(grain, seen ? (d.stone!.px ?? 0.05) : 0, (s) => rock(layers, d, seen, photo, pile, finer, s, grain, sun, null, moss));
     const mat = rock(layers, d, seen, photo, pile, finer, own, grain, sun, afar, moss);
     if (c.near) mat.positionNode = c.near.sunk(attribute('nk', 'vec4'));
-    let v = 0, q = 0;
-    const made: THREE.BufferGeometry[] = [];
-    for (const t of d.tiles) {
-      const k = t.points, xyz = new Float32Array(k * 3), nk = new Int8Array(k * 4), rgba = new Uint8Array(k * 4);
-      for (let a = 0; a < 3; a++) {
-        let u = 0;
-        for (let i = 0; i < k; i++) {
-          const j = a * n + v + i;
-          u = (u + (P[j] << 8) + P[3 * n + j]) & 65535;
-          xyz[i * 3 + a] = t.at[a] + u * t.step;
-        }
-      }
-      for (let a = 0; a < 4; a++) for (let i = 0; i < k; i++) { rgba[i * 4 + a] = C[a * n + v + i]; nk[i * 4 + a] = M[a * n + v + i]; }
-      const wk = W && new Int8Array(k * 4);
-      if (W && wk) for (let a = 0; a < W.length / n; a++) for (let i = 0; i < k; i++) wk[i * 4 + a] = W[a * n + v + i];
-      const ok = O && new Uint8Array(k * 2);
-      if (O && ok) for (let a = 0; a < 2; a++) for (let i = 0; i < k; i++) ok[i * 2 + a] = O[a * n + v + i];
-      const idx = new Uint32Array(t.quads * 6), r = [0, 0, 0, 0];
-      let u = 0;
-      for (let i = 0; i < t.quads; i++) {
-        for (let a = 0; a < 4; a++) r[a] = u += Q[q++];
-        // cut each quad across its shorter diagonal, so that ledges stay sharp
-        const far = (a: number, b: number) => (xyz[a * 3] - xyz[b * 3]) ** 2 + (xyz[a * 3 + 1] - xyz[b * 3 + 1]) ** 2 + (xyz[a * 3 + 2] - xyz[b * 3 + 2]) ** 2;
-        const s = far(r[0], r[2]) <= far(r[1], r[3]) ? 0 : 1;
-        idx.set([r[s], r[s + 1], r[s + 2], r[s], r[s + 2], r[(s + 3) % 4]], i * 6);
-      }
-      v += k;
+    for (const { xyz, nk, rgba, wk, ok, gk, idx } of await tiles) {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(xyz, 3));
       g.setAttribute('nk', new THREE.BufferAttribute(nk, 4, true));
       g.setAttribute('paint', new THREE.BufferAttribute(rgba, 4, true));
       if (wk) g.setAttribute('way', new THREE.BufferAttribute(wk, 4, true));
-      if (ok) g.setAttribute('who', new THREE.BufferAttribute(new Float32Array(ok), 2));
+      if (ok) g.setAttribute('who', new THREE.BufferAttribute(ok, 2));
+      if (gk) g.setAttribute('gk', new THREE.BufferAttribute(gk, 4, true));
       g.setIndex(new THREE.BufferAttribute(idx, 1));
       g.computeBoundingSphere();
       g.computeBoundingBox();
-      if (grain) made.push(g);
       c.near?.add(g);
       const m = new THREE.Mesh(g, mat);
       m.castShadow = m.receiveShadow = true;
@@ -122,7 +103,6 @@ export class Cliffs {
       c.group.add(m);
       c.tiles.push(m);
     }
-    faces(made, afar);
     if (c.near) c.group.add(c.near.group);
     return c;
   }
@@ -131,37 +111,6 @@ export class Cliffs {
     this.near?.update(camera, tall);
     for (const q of this.great) q.update(camera, tall);
   }
-}
-
-/** Gives every corner the way the mesh itself faces there, `gk`. The survey's `nk` is finer, and says how the light falls; but stone laid on by it
- *  is drawn out wherever the two part. Corners on a tile's rim count the faces of its neighbours too. */
-function faces(tiles: THREE.BufferGeometry[], afar: Afar | null): void {
-  const rim = new Map<string, number[]>(), sums = tiles.map((g) => {
-    const P = g.getAttribute('position').array as Float32Array, I = g.index!.array as Uint32Array, sum = new Float32Array(P.length), uses = new Uint8Array(P.length / 3);
-    for (let i = 0; i < I.length; i += 3) {
-      const a = I[i] * 3, b = I[i + 1] * 3, c = I[i + 2] * 3;
-      const ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2];
-      const n = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
-      for (const k of [a, b, c]) for (let e = 0; e < 3; e++) sum[k + e] += n[e];
-    }
-    for (let i = 0; i < I.length; i += 6) for (const k of [I[i], I[i + 1], I[i + 2], I[i + 5]]) uses[k]++;
-    return { P, sum, uses };
-  });
-  const key = (P: Float32Array, i: number) => `${Math.round(P[i] * 100)},${Math.round(P[i + 1] * 100)},${Math.round(P[i + 2] * 100)}`;
-  for (const { P, sum, uses } of sums) for (let k = 0; k < uses.length; k++) if (uses[k] < 4) {
-    const id = key(P, k * 3), t = rim.get(id) ?? [0, 0, 0];
-    for (let e = 0; e < 3; e++) t[e] += sum[k * 3 + e];
-    rim.set(id, t);
-  }
-  tiles.forEach((g, m) => {
-    const { P, sum, uses } = sums[m], M = g.getAttribute('nk').array as Int8Array, out = new Int8Array(uses.length * 4);
-    for (let k = 0; k < uses.length; k++) {
-      const s = uses[k] < 4 ? rim.get(key(P, k * 3))! : [sum[k * 3], sum[k * 3 + 1], sum[k * 3 + 2]], o = k * 4, long = Math.hypot(s[0], s[1], s[2]); // not turned to the survey's side corner by corner, or it would swing right round between two of them
-      for (let e = 0; e < 3; e++) out[o + e] = long ? Math.round((s[e] / long) * 127) : M[o + e];
-      if (afar?.column) out[o + 3] = Math.round(afar.lay(P[k * 3], P[k * 3 + 2]) * 2);
-    }
-    g.setAttribute('gk', new THREE.BufferAttribute(out, 4, true));
-  });
 }
 
 function rock(L: Layers, d: CliffsDoc, seen: THREE.Texture[] | null, own: THREE.Texture[] | null, pile: Uint8Array, finer: Relief | null, skin: Skin, G: Grain | null, sun: N | null, afar: Afar | null, moss: Grain | null): THREE.MeshStandardNodeMaterial {

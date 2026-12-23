@@ -1,7 +1,9 @@
 import * as THREE from 'three/webgpu';
 import { pass, renderOutput, screenUV, uniform, vec4 } from './nodes';
 import { film } from './tone';
-import { Source, detailLayers, type PhotoDoc, type Pose, type WorldDoc } from './load';
+import { noiseTexture } from './noise';
+import { settled } from './aside';
+import { Source, detailLayers, files, type PhotoDoc, type Pose, type WorldDoc } from './load';
 import { Sky } from './sky';
 import { Terrain } from './terrain';
 import { Cliffs } from './cliffs';
@@ -80,6 +82,8 @@ export class App {
   async start(): Promise<void> {
     const doc = (this.doc = await this.src.json<WorldDoc>('world.json'));
     document.title = `${doc.title ?? 'Photocopy'} · Photocopy`;
+    this.src.ahead(files(doc));
+    const column = this.q.get('afar') === 'off' ? null : doc.column ?? null, lands = Terrain.survey(this.src, doc, column);
     const canvas = document.getElementById('view') as HTMLCanvasElement;
     this.renderer = new THREE.WebGPURenderer({ canvas, antialias: true, forceWebGL: this.q.has('webgl'), powerPreference: 'high-performance', reversedDepthBuffer: !this.q.has('norev') } as never);
     await this.renderer.init();
@@ -90,25 +94,32 @@ export class App {
     this.renderer.toneMapping = THREE.NoToneMapping;
     this.camera.layers.enable(MOVERS);
     this.camera.layers.enable(NEARBY);
+    noiseTexture(); // (asked for before anything draws with it)
     this.sky = new Sky(this.scene, this.renderer, doc);
     const builtUp = this.q.get('temporal') !== 'off' || this.q.has('still'); // a picture to keep is the mean of frames that differ
     chance.on = builtUp && this.q.get('pick') !== 'off';
-    const layers = await detailLayers(new Source(''));
-    const reliefs = await Relief.load(this.src, doc);
-    const surfaces = doc.materials && this.q.get('rock') !== 'old' ? await Surfaces.load(this.src, doc.materials.list, doc.materials.steep) : null;
+    // each asks at once for its work to be done aside (aside.ts), and what needs it waits; the longest wait, the trees, comes last
+    const lent = doc.facing && doc.buildings?.rows ? Surfaces.load(this.src, doc.facing.list, doc.facing.steep) : null, surfaces = doc.materials && this.q.get('rock') !== 'old' ? Surfaces.load(this.src, doc.materials.list, doc.materials.steep) : null;
     const grain = surfaces && doc.cliffs?.kind && surfaces.at(doc.cliffs.kind) >= 0 ? new Grain(surfaces, doc.cliffs.kind, doc.cliffs.lie) : null;
+    const trees = Trees.load(this.src, doc, this.sky, this.renderer);
+    trees.catch(() => undefined);
+    const tiles = Cliffs.tiles(this.src, doc, !!grain, column);
+    tiles.catch(() => undefined);
+    const [layers, reliefs] = await Promise.all([detailLayers(new Source('')), Relief.load(this.src, doc)]);
     const lying = surfaces && doc.floor ? new Floor(surfaces, doc.floor, this.sky.sunDir, doc.plants?.sward) : null;
     const on = doc.cliffs?.coat?.kind, moss = surfaces && on && surfaces.at(on) >= 0 ? new Grain(surfaces, on) : null;
     const afar = this.q.get('afar') === 'off' ? null : await Afar.load(this.src, doc.column, surfaces, doc.cliffs?.kind, doc.plants?.kind ?? '', this.sky.sunDir);
-    [this.terrain, this.cliffs, this.buildings, this.trees] = await Promise.all([Terrain.load(this.src, doc, layers, reliefs, afar, lying, grain), Cliffs.load(this.src, doc, layers, reliefs, grain, this.sky.sunDir, afar, moss), Buildings.load(this.src, doc, layers, this.sky), Trees.load(this.src, doc, this.sky, this.renderer)]);
-    this.bridges = await Bridges.load(this.src, doc, layers);
+    const rest = Promise.all([Cliffs.load(this.src, doc, tiles, layers, reliefs, grain, this.sky.sunDir, afar, moss), Buildings.load(this.src, doc, layers, this.sky, lent), Bridges.load(this.src, doc, layers), trees]);
+    rest.catch(() => undefined);
+    this.terrain = await Terrain.load(this.src, doc, lands, layers, reliefs, afar, lying, grain);
     this.water = await Water.load(this.src, doc, this.sky, this.renderer);
     this.plants = await Plants.load(this.src, doc, this.sky, this.terrain, layers, this.water);
     this.terrain.shadeFor(this.sky.sun.shadow);
-    if (this.terrain.hiding) this.trees.height = (x, z) => this.terrain.height(x, z);
     this.rocks = Rocks.load(doc, this.plants, layers, grain, moss);
-    this.life = Life.load(doc, this.terrain, this.plants, this.trees, this.water);
     this.paving = await Paving.load(this.src, doc, this.terrain, layers);
+    [this.cliffs, this.buildings, this.bridges, this.trees] = await rest;
+    if (this.terrain.hiding) this.trees.height = (x, z) => this.terrain.height(x, z);
+    this.life = Life.load(doc, this.terrain, this.plants, this.trees, this.water);
     this.street = await Street.load(doc, this.terrain, this.sky, this.buildings, this.trees, this.water, (x, z) => this.paving.lift(x, z));
     this.trimmings = new Trimmings(doc, this.buildings, this.terrain, (x, z) => this.street.plan?.solid(x, z) ?? false, layers, this.sky, this.q.has('hold'));
     this.rooftops = await Rooftops.load(this.src, doc, this.sky);
@@ -116,7 +127,7 @@ export class App {
     this.sky.shade.over(this.terrain);
     this.sky.groundColour.value.copy(this.terrain.mean);
     await this.sky.like(doc.photos[0] ?? null, this.src, this.sunAt(doc.photos[0]));
-    await this.sky.dark.load(new Source(''));
+    await Promise.all([settled(), this.sky.dark.load(new Source(''))]);
     this.sky.dark.when(Date.parse(doc.time.utc));
     this.sky.set(doc.sun, doc.moon);
     await this.sky.ready();

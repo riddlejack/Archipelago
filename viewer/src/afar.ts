@@ -8,6 +8,7 @@ import type { Source } from './load';
 import type { Surfaces } from './materials';
 import { noiseTexture } from './noise';
 import { chance, dice } from './pick';
+import { layOf } from './ground-sums';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -44,9 +45,7 @@ export class Afar {
   /** What to add to the height of a point at xz to have its height in the pile. */
   lay(x: number, z: number): number {
     if (!this.column) return 0;
-    const { n, half, cx, cz, metres } = this.column.lay, at = (q: number, c: number) => Math.min(n - 1.001, Math.max(0, ((q - c + half) / (2 * half)) * n - 0.5));
-    const u = at(x, cx), v = at(z, cz), i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, k = j * n + i;
-    return (metres[k] * (1 - a) + metres[k + 1] * a) * (1 - b) + (metres[k + n] * (1 - a) + metres[k + n + 1] * a) * b;
+    return layOf(this.column, x, z);
   }
 
   /** Rock at `p` that looks toward `n`: the share of its colour that is its own, how much its face turns from `n`, and how open it lies. `lay` as above,

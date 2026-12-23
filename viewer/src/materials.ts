@@ -4,6 +4,8 @@ import * as THREE from 'three/webgpu';
 import { Break, If, Loop, float, int, max, min, smoothstep, texture, uniformArray, vec2 } from './nodes';
 import type { Source } from './load';
 import { chance, dice } from './pick';
+import { aside, later } from './aside';
+import { SIDE } from './surface-sums';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -21,7 +23,6 @@ export interface Surface {
   sizes: { metres: number; depth: number; level?: number; files: { colour: string; relief: string } }[];
 }
 
-const SIDE = 1024;
 
 /** The two arrays, and what each layer is. A layer is one size of one surface; `at(surface)` says which is its first. */
 export class Surfaces {
@@ -39,21 +40,18 @@ export class Surfaces {
 
   at(id: string): number { return this.first.get(id) ?? -1; }
 
-  static async load(src: Source, list: Surface[], steep = 2): Promise<Surfaces> {
+  /** At once, for shaders to be written with; its pictures are there before the first of the world is drawn (aside.ts `later`). */
+  static load(src: Source, list: Surface[], steep = 2): Surfaces {
     const s = new Surfaces(list, steep), all = list.flatMap((q) => { s.first.set(q.id, s.metres.length); return q.sizes.map((z) => { s.metres.push(z.metres); s.depth.push(z.depth); s.level.push(z.level ?? 0.5); s.rough.push(q.rough); return z.files; }); });
     const n = all.length, C = new Uint8Array(SIDE * SIDE * 4 * n), R = new Uint8Array(SIDE * SIDE * 4 * n);
-    await Promise.all(all.map(async (f, i) => {
-      const [c, r] = await Promise.all([src.bitmap(f.colour), src.bitmap(f.relief)]), o = i * SIDE * SIDE * 4;
-      C.set(pixels(c), o);
-      const p = pixels(r), out = R.subarray(o, o + SIDE * SIDE * 4);
-      if (r.height === 3 * r.width) { // three grey pictures under one another, since a lossy picture is sharp only in its grey
-        const k = SIDE * SIDE * 4;
-        for (let j = 0; j < k; j += 4) { out[j] = p[j]; out[j + 1] = p[k + j]; out[j + 2] = p[2 * k + j]; }
-      } else out.set(p);
-      hollows(out, all.length ? s.depth[i] / s.metres[i] : 0);
-    }));
     s.colour = array(C, n);
     s.relief = array(R, n);
+    later(Promise.all(all.map(async (f, i) => {
+      const [c, r] = await Promise.all([src.bitmap(f.colour), src.bitmap(f.relief)]), o = i * SIDE * SIDE * 4;
+      const got = await aside('surface', { colour: c, relief: r, tall: s.depth[i] / s.metres[i] }, [c, r]);
+      C.set(got.colour, o);
+      R.set(got.relief, o);
+    })).then(() => { s.colour.needsUpdate = s.relief.needsUpdate = true; }));
     return s;
   }
 
@@ -100,12 +98,6 @@ export class Surfaces {
   }
 }
 
-function pixels(b: ImageBitmap): Uint8ClampedArray {
-  const tall = Math.round((SIDE * b.height) / b.width), g = new OffscreenCanvas(SIDE, tall).getContext('2d', { willReadFrequently: true })!;
-  g.drawImage(b, 0, 0, SIDE, tall);
-  return g.getImageData(0, 0, SIDE, tall).data;
-}
-
 function array(data: Uint8Array, layers: number): THREE.DataArrayTexture {
   const t = new THREE.DataArrayTexture(data as Uint8Array<ArrayBuffer>, SIDE, SIDE, layers);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
@@ -115,34 +107,4 @@ function array(data: Uint8Array, layers: number): THREE.DataArrayTexture {
   t.anisotropy = 8;
   t.needsUpdate = true;
   return t;
-}
-
-/** Writes into alpha how a point lies among those round it: half is level, less a hollow, more an edge. `tall` is the height's full swing in tiles. */
-function hollows(p: Uint8Array, tall: number): void {
-  const M = SIDE / 4, low = new Float32Array(M * M);
-  for (let j = 0; j < SIDE; j++) for (let i = 0; i < SIDE; i++) low[(j >> 2) * M + (i >> 2)] += p[(j * SIDE + i) * 4 + 2] / 16;
-  const R = 5; // of 256: a fiftieth of the tile
-  let a = low;
-  for (const [u, v] of [[1, 0], [0, 1], [1, 0], [0, 1]]) {
-    const b = new Float32Array(M * M), wrap = (q: number) => (q + M) & (M - 1);
-    for (let j = 0; j < M; j++) {
-      let s = 0;
-      const at = (k: number) => (u ? a[j * M + wrap(k)] : a[wrap(k) * M + j]);
-      for (let k = -R; k <= R; k++) s += at(k);
-      for (let i = 0; i < M; i++) {
-        if (u) b[j * M + i] = s / (2 * R + 1); else b[i * M + j] = s / (2 * R + 1);
-        s += at(i + R + 1) - at(i - R);
-      }
-    }
-    a = v || u ? b : a;
-  }
-  const much = tall * (M / R) * 0.9; // the drop, in shares of the distance it is measured over
-  for (let j = 0; j < SIDE; j++) {
-    const y = j / 4 - 0.375, y0 = Math.floor(y), fy = y - y0, r0 = ((y0 + M) & (M - 1)) * M, r1 = ((y0 + 1) & (M - 1)) * M;
-    for (let i = 0; i < SIDE; i++) {
-      const x = i / 4 - 0.375, x0 = Math.floor(x), fx = x - x0, c0 = (x0 + M) & (M - 1), c1 = (x0 + 1) & (M - 1), k = (j * SIDE + i) * 4;
-      const mean = (a[r0 + c0] * (1 - fx) + a[r0 + c1] * fx) * (1 - fy) + (a[r1 + c0] * (1 - fx) + a[r1 + c1] * fx) * fy;
-      p[k + 3] = Math.max(0, Math.min(255, 127.5 + (p[k + 2] - mean) * much));
-    }
-  }
 }
