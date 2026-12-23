@@ -233,7 +233,7 @@ export function heaped(size: number, from: number, to: number, r: () => number):
  * belly, where it is dark. It is lit as the smooth egg it stands for, so that none of its edges show as ribs.
  */
 function dome(r: () => number, sides: number, rings: number[]): { p: Float32Array; n: Float32Array; idx: number[] } {
-  const sx = 0.8 + r() * 0.4, flat = 0.54 + r() * 0.30, turn = r() * 6, a2 = r() * 6, p = [0, flat, 0], n = [0, 1, 0], idx: number[] = [];
+  const sx = 0.8 + r() * 0.4, flat = 0.42 + r() * 0.40, turn = r() * 6, a2 = r() * 6, p = [0, flat, 0], n = [0, 1, 0], idx: number[] = [];
   rings.forEach((up, k) => { for (let i = 0; i < sides; i++) {
     const a = turn + ((i + (k % 2) / 2) / sides) * 6.2832, c = Math.cos(up), g = 1 + 0.07 * Math.sin(2 * a + a2), x = Math.cos(a) * c * sx * g, z = (Math.sin(a) * c * g) / sx, y = Math.sin(up) * flat, L = Math.hypot(x / (sx * sx), y / (flat * flat), z * sx * sx);
     p.push(x, y, z); n.push(x / (sx * sx) / L, y / (flat * flat) / L, (z * sx * sx) / L);
@@ -256,7 +256,7 @@ function capped(s: { p: Float32Array; n: Float32Array; idx: number[] }): typeof 
 /** One of those tiles to draw: what is large enough has a body, the rest a top. `rnd.w` is which way it lies and `rad` how large it is. */
 function heap(ring: Ring, { from, to, whole }: (typeof HEAPS)[number]): THREE.BufferGeometry {
   const r = mulberry(ring.size * 5 + 11), all = heaped(ring.size, from, to, r);
-  const cobble = (cut: number) => Array.from({ length: 12 }, (_, i) => capped(stone(cut, r, 0.045 + 0.02 * (i % 4), 0.54 + 0.30 * r(), i % 4 ? 0 : 0.5 + r() * 0.4))), great = ring.size < 4 ? cobble(2) : [], large = cobble(1), far = ring.band[0] > 10, small = Array.from({ length: 6 }, () => (far ? dome(r, 5, [-0.3]) : ring.size < 4 ? dome(r, 7, [0.72, 0.05, -0.6]) : dome(r, 6, [0.5, -0.4]))), tiny = Array.from({ length: 6 }, () => (far ? dome(r, 4, [-0.3]) : dome(r, 5, [-0.3])));
+  const cobble = (cut: number) => Array.from({ length: 12 }, (_, i) => capped(stone(cut, r, 0.045 + 0.02 * (i % 4), 0.34 + 0.46 * r(), i % 3 ? 0 : 0.6 + r() * 0.4))), great = ring.size < 4 ? cobble(2) : [], large = cobble(1), far = ring.band[0] > 10, small = Array.from({ length: 6 }, () => (far ? dome(r, 5, [-0.3]) : ring.size < 4 ? dome(r, 7, [0.72, 0.05, -0.6]) : dome(r, 6, [0.5, -0.4]))), tiny = Array.from({ length: 6 }, () => (far ? dome(r, 4, [-0.3]) : dome(r, 5, [-0.3])));
   const p: number[] = [], b: number[] = [], nn: number[] = [], q: number[] = [], w: number[] = [], idx: number[] = [];
   all.forEach(([x, y, rad, up], i) => {
     const k = rad > whole ? (rad > 0.1 && great.length ? great : large)[i % 12] : (rad > (far ? 0.09 : ring.size < 4 ? 0.03 : 0.058) ? small : tiny)[i % 6], o = p.length / 3, h = [r(), r(), r(), r()], rank = r();
@@ -351,10 +351,10 @@ function pebbleMaterial(ring: Ring, S: Shared, L: Layers, packed = false): THREE
     const spin = (q: N) => tip(vec3(q.x.mul(c).sub(q.z.mul(s)), q.y, q.x.mul(s).add(q.z.mul(c))).toVar());
     // greys for the most part, some tan, a few rusty, a few all but black or white
     const h1 = fract(r.y.mul(17.3)), hue = mix(mix(vec3(0.97, 1.0, 1.02), vec3(1.14, 1.0, 0.80), smoothstep(0.55, 0.75, r.y)), vec3(1.28, 0.92, 0.72), step(0.93, r.y));
-    const tone = mix(mix(float(0.62), float(0.52), bar), mix(float(1.25), float(1.38), bar), r.x).mul(mix(float(1), float(0.5), step(0.90, h1))).mul(mix(float(1), float(1.7), step(h1, 0.05)));
+    const tone = mix(mix(float(0.62), float(ring.size > 4 ? 0.72 : 0.58), bar), mix(float(1.25), float(ring.size > 4 ? 1.18 : 1.30), bar), r.x).mul(mix(float(1), float(0.5), step(0.90, h1))).mul(mix(float(1), float(1.7), step(h1, 0.05)));
     // (dry, they are dusted with the river's pale silt, and are the brightest ground in sight)
-    vCol.assign(mix(ground.colourNode(xz), mix(vec3(0.235, 0.222, 0.200), vec3(0.500, 0.472, 0.428), bar), mix(float(0.6), float(0.85), bar)).mul(mix(hue, vec3(1), bar.mul(0.45))).mul(tone).mul(mix(clamp(v.y.mul(0.6).add(0.75), 0.35, 1), smoothstep(-0.40, 0.10, v.y).mul(ring.size < 4 ? 0.70 : 0.58).add(ring.size < 4 ? 0.30 : 0.42), bar)));
-    vNor.assign(normalize(spin(n).add(vec3(0, 0.6, 0)))); // light off the ground fills the shaded side of small things
+    vCol.assign(mix(ground.colourNode(xz), mix(vec3(0.235, 0.222, 0.200), vec3(0.590, 0.545, 0.480), bar), mix(float(0.6), float(0.85), bar)).mul(mix(hue, vec3(1), bar.mul(0.45))).mul(tone).mul(mix(clamp(v.y.mul(0.6).add(0.75), 0.35, 1), smoothstep(-0.40, 0.10, v.y).mul(ring.size < 4 ? 0.62 : ring.size < 8 ? 0.52 : 0.40).add(ring.size < 4 ? 0.38 : ring.size < 8 ? 0.48 : 0.60), bar)));
+    vNor.assign(normalize(spin(n).add(vec3(0, mix(float(0.6), float(ring.size > 4 ? 1.5 : 0.95), bar), 0)))); // light off the ground fills the shaded side of small things
     vWet.assign(vec2(mix(smoothstep(0.5, -0.4, site.water), smoothstep(0.65, 0.05, site.water.add(r.y.sub(0.5).mul(0.5))), bar), v.y));
     if (packed) vAt.assign(vec4(v.mul(small).add(r.xyz.mul(9)), r.y.mul(31.7).add(r.w.mul(5.3)).fract()));
     return select(shown.lessThan(0.004), vec3(xz.x, g.y.sub(3), xz.y), vec3(xz.x, g.y, xz.y).add(spin(v).mul(size)).add(g.up.mul(size.mul(mix(float(-0.12), float(0.30), fract(r.x.mul(7.7)))).mul(oneMinus(bar)))).add(vec3(0, packed ? (attribute('rad', 'vec2') as N).y.mul(bar).mul(shown) : float(0), 0)));

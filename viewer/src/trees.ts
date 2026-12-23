@@ -10,6 +10,7 @@
 //
 // Shadows are cast by a thinner copy of the near trees, and by the cards of the far ones turned to face the sun.
 import * as THREE from 'three/webgpu';
+import { alsoSeen, type Also } from './mirror';
 import {
   abs, atan, attribute, clamp, cos, cross, dFdx, dFdy, dot, exp2, float, floor, fract, fwidth, int, ivec2, length, log2, max, min, mix, mod,
   normalize, oneMinus, positionGeometry, positionView, positionWorld, pow, renderGroup, select, sign, sin, smoothstep, step, texture, textureLoad,
@@ -613,7 +614,7 @@ export class Trees {
     this.lastFov = camera.fov;
     this.chosen++;
     if (this.height) this.land.look(camera, this.height, 0.24);
-    const d = this.data, f = this.facing;
+    const d = this.data, f = this.facing, also = camera.userData.also as Also | undefined;
     const zoom = Math.min(4, Math.tan((25 * Math.PI) / 180) / Math.tan((camera.fov * Math.PI) / 360));
     // what lies outside the view is left out, except that what is near enough to throw a shadow into it still does
     const half = Math.atan(Math.tan((camera.fov * Math.PI) / 360) * Math.hypot(1, camera.aspect)) + 0.24, cosH = Math.cos(Math.min(half, Math.PI));
@@ -622,13 +623,13 @@ export class Trees {
     const B = this.bounds;
     for (let q = 0, b = 0; q < T.length; q += 6, b += 5) {
       const tx = T[q + 2] - e.x, ty = T[q + 3] - e.y, tz = T[q + 4] - e.z, tr = T[q + 5], D = Math.sqrt(tx * tx + ty * ty + tz * tz);
-      if (D > tr + 110 && tx * dir.x + ty * dir.y + tz * dir.z < cosH * D - tr * 1.5) continue;
+      if (D > tr + 110 && tx * dir.x + ty * dir.y + tz * dir.z < cosH * D - tr * 1.5 && !alsoSeen(also, tx, ty, tz, D, tr * 1.5)) continue;
       // nor what the land hides, further off than its shadow would come over the ridge
       if (D > tr + BEHIND && this.land.hides(B[b], B[b + 1], B[b + 2], B[b + 3], B[b + 4])) continue;
       if (D - tr > Math.max(CAST_FAR, most * 1.5 + step_)) { for (let i = T[q]; i < T[q + 1]; i++) out2[m2++] = i; continue; }
       for (let i = T[q]; i < T[q + 1]; i++) {
         const o = i * 12, h = d[o + 3], dx = d[o] - e.x, dy = d[o + 1] + h * 0.5 - e.y, dz = d[o + 2] - e.z, L = Math.sqrt(dx * dx + dy * dy + dz * dz);
-        const seen = dx * dir.x + dy * dir.y + dz * dir.z > cosH * L - h, lim = most * f[i * 3 + 2];
+        const seen = dx * dir.x + dy * dir.y + dz * dir.z > cosH * L - h || alsoSeen(also, dx, dy, dz, L, h), lim = most * f[i * 3 + 2];
         if (L < lim + step_ && (seen || L < 110)) { near.push(i); how.push(seen ? L : -L); }
         if (seen && L > lim * 0.90 - step_) { if (L < CAST_FAR) out[m++] = i; else out2[m2++] = i; }
       }

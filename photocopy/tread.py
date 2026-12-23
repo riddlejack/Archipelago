@@ -86,6 +86,8 @@ def lay(w, ident: str, up: dict, image: np.ndarray, named, people: np.ndarray | 
     x, z = ((P[:, i] - m + g.half) / cell for i, m in ((0, g.cx), (2, g.cz)))
     inside = (x >= 2) & (z >= 2) & (x < n - 2) & (z < n - 2)
     x, z, tell, light = x[inside].astype(int), z[inside].astype(int), tell[inside], light[inside]
+    if len(x) < 40:
+        return False
     pad = 60
     r0, r1, c0, c1 = max(0, z.min() - pad), min(n, z.max() + pad), max(0, x.min() - pad), min(n, x.max() + pad)
     shape = (r1 - r0, c1 - c0)
