@@ -17,6 +17,9 @@ type N = any;
 /** Metres from the eye at which the true relief of a wall is gone, and to which it is whole (near-face.ts). */
 export const REACH = 26, WHOLE = 9;
 
+/** So much of the sun comes round into the shade of a crack from the rock about it. */
+const THROWN = 0.15;
+
 /** Three numbers from 0 to 1 for a pair of whole ones, the same on every machine (bulge.ts does it too): a sine is not. */
 const chaos = (k: N): N => {
   const p = fract(vec3(k.x, k.y, k.x).mul(vec3(0.1031, 0.103, 0.0973))).toVar();
@@ -147,10 +150,16 @@ export class Grain {
       ledge = smoothstep(0.78, 0.6, abs(dot(stands, face))).toVar();
       grad.assign(at.n.sub(at.n2).mul(ledge));
     }
-    // (the great sizes go by how it stands from corner to corner, not by each triangle of it, or they lie in shards)
-    const round = at.s2 ?? at.b, off = round ? select(abs(dot(round, face)).lessThan(0.7), float(1), float(0)).toVar() : null;
-    if (off) face = select(off.greaterThan(0.5), round, face).toVar();
-    const last = this.steps.length - 1, fine = pick(this.sides(p, stands, true)), now = at.loose ? fine : pick(this.sides(p, face, off ?? false)), here = [dx, dy];
+    // (the great sizes go by how it stands from corner to corner, not by each triangle of it, or they lie in shards: but the triangle has the say in whether
+    // that is so at all. In a crease its corners look the same way and it does not, and a picture laid their way would be drawn out long)
+    const round = at.s2 ?? at.b, flat = normalize(cross(dx, dy)).toVar(), leant = float(0).toVar(), turned = vec3(face).toVar();
+    if (!at.loose) If(abs(dot(flat, face)).lessThan(0.7), () => {
+      leant.assign(1);
+      flat.mulAssign(select(dot(flat, round ?? stands).lessThan(0), float(-1), float(1)));
+      turned.assign(select(abs(dot(flat, round ?? stands)).greaterThan(0.7), round ?? stands, flat));
+    });
+    face = turned;
+    const last = this.steps.length - 1, fine = pick(this.sides(p, stands, true)), now = at.loose ? fine : pick(this.sides(p, face, leant)), here = [dx, dy];
     this.steps.forEach((s, i) => If(show[i].greaterThan(0.01), () => {
       const was = i === 0 ? at.was : undefined, sides = was ? pick(this.sides(was.p, was.g)) : i === last ? fine : now, n = at.n2 ?? at.n, [dx, dy] = was ? [was.dx, was.dy] : here;
       const c = vec3(0).toVar(), g = vec3(0).toVar(), o = float(0).toVar();
@@ -206,7 +215,9 @@ export class Grain {
     }
     // a face that has already turned from the survey's by a lot is not turned as much again
     grad.divAssign(max(dot(grad, grad).mul(0.12).add(1), 1));
-    return { tint, grad, open, rough: float(this.rough).sub(smoothstep(1, 1.6, tint.g).mul(0.05)), lit };
+    // the sunny rock beside a crack throws light into it, so what lies in its shade is not dark for being a hollow as well
+    open.assign(mix(max(open, 0.6), open, lit));
+    return { tint, grad, open, rough: float(this.rough).sub(smoothstep(1, 1.6, tint.g).mul(0.05)), lit: lit.mul(1 - THROWN).add(THROWN) };
   }
 
   /** Where a corner of a mesh that faces `face` goes, its neighbours being `gap` metres off: moved by the ledges and blocks alone, which way the face looks there, softly
