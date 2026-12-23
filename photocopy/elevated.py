@@ -307,8 +307,8 @@ def _ways(w, E, tracks) -> list[dict]:
             tries += 1
             if l > best[1]:
                 best = (path, l)
-            been = [starts[i] for i in path] + [stops[i] for i in path[:-1]]
-            for j in after[path[-1]]:
+            been = [starts[i] for i in path[1:]] + [stops[i] for i in path[:-1]]
+            for j in after[path[-1]] if np.hypot(*(stops[path[-1]] - starts[first])) > .6 else []:  # (a ring is closed where it began)
                 if j in left and j not in path and not any(np.hypot(*(stops[j] - q)) < .6 for q in been):
                     stack.append(([*path, j], l + S[j][2]))
         return best
