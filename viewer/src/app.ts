@@ -157,6 +157,8 @@ export class App {
     await this.sky.ready();
     this.sky.bake();
 
+    // what stands about is drawn before the houses, those before the pavement, and the ground last of all: whatever is behind something is then never painted
+    if (this.q.get('order') !== 'off') for (const [g, k] of [[this.cliffs.group, 0.3], [this.paving.group, 0.4], [this.terrain.group, 0.5]] as [THREE.Object3D, number][]) g.traverse((o) => { if ((o as THREE.Mesh).isMesh && !o.renderOrder) o.renderOrder = k; }); // (a group with an order of its own would come after everything else, the sky too)
     this.pipeline = new THREE.RenderPipeline(this.renderer);
     this.pipeline.outputColorTransform = false;
     const p = (this.world = pass(this.scene, this.camera, { samples: 0 }));
@@ -410,6 +412,11 @@ export class App {
     const mirrors = !!this.water.mirrors;
     if (seen.land !== terrain.looks || seen.mirrors !== mirrors) for (const q of [this.bridges, this.paving]) q.behind(mirrors ? null : terrain.horizon);
     seen.mirrors = mirrors;
+    // the nearest houses first
+    if (seen.land !== terrain.looks && this.q.get('order') !== 'off') {
+      const { x, z } = this.camera.position, at = (m: THREE.Object3D): number => { const b = (m as THREE.Mesh).geometry.boundingBox; return b ? Math.hypot(Math.max(b.min.x - x, 0, x - b.max.x), Math.max(b.min.z - z, 0, z - b.max.z)) : 0; };
+      for (const m of this.buildings.group.children) m.renderOrder = 0.1 + Math.min(0.1, at(m) * 1e-5);
+    }
     seen.land = terrain.looks;
     if (!kept) return;
     kept.hollow = this.hollow;
