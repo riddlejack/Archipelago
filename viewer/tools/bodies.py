@@ -534,13 +534,16 @@ def all_folds():
     k = smooth(0.42, 0.46, np.linspace(0, 0.56, H_))[:, None, None]
     out["sleeve"] = folded(arm * (1 - k) + one * k, 0.56, 0.32)
     out["elbow"] = folded(hung("sleeve", "two", 0, 0.56, np.linspace(0.05, 0.552, 120))[0], 0.56, 0.32, 1.2)
-    out["tee"] = folded(round_trunk(tee, 1.50, 0.922)[0], 0.58, 0.95)
-    out["shirt"] = folded(round_trunk(shirt, 1.50, 0.935)[0], 0.56, 0.95)
+    # what cloth does on somebody who turns and slouches, over how it was cut
+    easy = {n: hung(n, "one", 1.50, hem, np.linspace(1.43, hem, 110), much=0.032)[0] for n, hem in (("jumper", 0.91), ("blouse", 0.88), ("jacket", 0.86))}
+    out["tee"] = folded(round_trunk(tee, 1.50, 0.922)[0] + 0.7 * easy["blouse"], 0.58, 0.95)
+    out["shirt"] = folded(round_trunk(shirt, 1.50, 0.935)[0] + easy["blouse"], 0.56, 0.95)
     out["robe"] = folded(hung("robe", "one", 1.50, 0.08, np.linspace(1.36, 0.08, 130), much=0.05)[0], 1.42, 1.1)
     out["coat"] = folded(hung("coat", "one", 1.50, 0.50, np.linspace(1.36, 0.50, 100), much=0.05)[0], 1.0, 1.0)
     out["skirt"] = folded(hung("skirt", "one", 1.00, 0.30, np.linspace(1.00, 0.30, 90), much=0.05)[0], 0.7, 1.1)
-    out["knit"] = folded(hung("knit", "one", 1.50, 0.91, np.linspace(1.40, 0.91, 100))[0], 0.59, 1.0)
+    out["knit"] = folded(easy["jumper"], 0.59, 1.0, 1.2)
     out["veil"] = folded(hung("veil", "one", 0, 0.46, np.linspace(0, 0.46, 110), much=0.045)[0] * smooth(0, 0.14, np.linspace(0, 1, H_))[:, None, None], 0.46, 1.0)
+    out["jacket"] = folded(easy["jacket"], 0.64, 1.0, 1.2)
     return out
 
 

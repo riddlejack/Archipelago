@@ -16,7 +16,7 @@ import shapely.ops
 from scipy import ndimage
 
 from . import folk_tables as T
-from . import surface
+from . import gatherings, surface
 from .surface import ASPHALT, BED, FIELD, PITCH, SAND, SNOW
 
 MOST = 250  # spots a world may carry
@@ -275,6 +275,7 @@ def find(w, p, a, clock: dict, kin: list) -> list[dict]:
             f(L, S, p, a, P)
         except (ValueError, shapely.errors.GEOSException):  # one odd outline on the map must not cost the rest
             continue
+    p.throngs = gatherings.find(w, L, p)
     return S.best()
 
 

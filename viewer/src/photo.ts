@@ -444,8 +444,8 @@ export class PhotoLayer {
         const lawn = ours.mul(lies).mul(oneMinus(wall)).mul(smoothstep(2, 4, this.focal.x.mul(this.wide).mul(max(drop, 0)).div(max(hit.z.mul(hit.z), 1)))).mul(away);
         const cut = texture(this.cut, hit.xy).level(0).toVar();
         // what the frame has sawn through is whole only to somebody who stands where it was taken
-        // (and what it has cut at the side, to nobody who has put the photo away: a window wider than the photo looks past that edge)
-        const sawn = max(step(0.25, cut.g).mul(smoothstep(0.1, 0.28, this.moved.div(max(hit.z, 1)))), step(0.75, cut.g).mul(oneMinus(this.fade))).mul(this.sawing).mul(oneMinus(ours));
+        // (and with the photo put away it is left out even there: half a bush hangs over the river, a thistle has no foot. The place grows its own)
+        const sawn = step(0.25, cut.g).mul(max(smoothstep(0.1, 0.28, this.moved.div(max(hit.z, 1))), oneMinus(this.fade))).mul(this.sawing).mul(oneMinus(ours));
         const share = hit.w.mul(max(ours, smoothstep(EMPTY, 0.75, cut.r))).mul(oneMinus(sawn)).mul(turn).mul(first).mul(whole).mul(mix(max(max(stands, front), lawn), oneMinus(ours.mul(wall).mul(oneMinus(this.fronts))), away.mul(this.fade))).mul(mix(float(1), plenty, front)).mul(some).toVar();
         col.assign(mix(col, plainly(texture(this.picture, hit.xy).level(0).rgb).mul(this.dim), share));
         k.assign(max(k, share));

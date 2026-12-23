@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { pass, renderOutput, screenUV, uniform, vec4 } from './nodes';
+import { pass, renderOutput, screenUV, time, uniform, vec4 } from './nodes';
 import { film } from './tone';
 import { Source, detailLayers, type PhotoDoc, type Pose, type WorldDoc } from './load';
 import { Sky } from './sky';
@@ -26,6 +26,7 @@ import { Trimmings } from './trimmings';
 import { Rooftops } from './rooftops';
 import { makeFinish, type Finish } from './finish';
 import { Shutter } from './shutter';
+import { Hollow } from './hollow';
 import type { KeptSunShadow } from './kept-shadow';
 import { MOVERS, NEARBY, SunMaps } from './sun-maps';
 import { chance } from './pick';
@@ -67,6 +68,8 @@ export class App {
   private ratio = Math.min(devicePixelRatio, 2);
   /** the picture built up over frames, smooth and as sharp as the window from fewer pixels; null under ?temporal=off */
   private temporal: Temporal | null = null;
+  /** what of the sky each place sees; null under ?hollow=off */
+  private hollow: Hollow | null = null;
   private world!: ReturnType<typeof pass>;
   private readonly was = { at: new THREE.Vector3(1e9, 0, 0), turn: new THREE.Quaternion(), marked: new WeakSet<object>(), frames: 0 };
   private baked = 0;
@@ -94,6 +97,8 @@ export class App {
     const builtUp = this.q.get('temporal') !== 'off' || this.q.has('still'); // a picture to keep is the mean of frames that differ
     chance.on = builtUp && this.q.get('pick') !== 'off';
     const layers = await detailLayers(new Source(''));
+    // what sways in the shaders goes by the same clock as all else, so it holds still while a picture is taken
+    time.onRenderUpdate(() => this.clock);
     const reliefs = await Relief.load(this.src, doc);
     const surfaces = doc.materials && this.q.get('rock') !== 'old' ? await Surfaces.load(this.src, doc.materials.list, doc.materials.steep) : null;
     const grain = surfaces && doc.cliffs?.kind && surfaces.at(doc.cliffs.kind) >= 0 ? new Grain(surfaces, doc.cliffs.kind, doc.cliffs.lie) : null;
@@ -125,7 +130,8 @@ export class App {
     this.pipeline = new THREE.RenderPipeline(this.renderer);
     this.pipeline.outputColorTransform = false;
     const p = (this.world = pass(this.scene, this.camera, { samples: 0 }));
-    this.finish = makeFinish(p, this.camera, { reach: [0.2, 60], local: 0.24, middle: 0.55, sunLuminance: 1.3 });
+    if (this.q.get('hollow') !== 'off') this.hollow = new Hollow();
+    this.finish = makeFinish(p, this.camera, { reach: [0.2, 60], local: 0.24, middle: 0.55, sunLuminance: 1.3, hollow: this.hollow });
     this.photo = new PhotoLayer(this.src);
     this.photo.sun.value = this.sunAt(doc.photos[0]).alt;
     this.shutter = new Shutter(p.getTexture('output'));
@@ -367,6 +373,7 @@ export class App {
     if (seen.land !== terrain.looks) this.cliffs.behind(terrain.horizon);
     seen.land = terrain.looks;
     if (!kept) return;
+    kept.hollow = this.hollow;
     if (seen.trees !== trees.chosen) kept.stale(seen.turns === trees.turns);
     seen.trees = trees.chosen;
     seen.turns = trees.turns;
@@ -480,6 +487,7 @@ export class App {
     this.trimmings.update(this.camera, this.clock);
     this.rooftops.update(this.camera);
     this.photo.update(this.camera);
+    if (this.hollow) { this.hollow.whole = this.posing || this.q.has('hold'); this.sky.light(this.hollow); this.hollow.aim(this.camera, this.finish.sun.value); }
     this.behind();
     if (!this.posing && !this.busy && !e && this.meters++ % 30 === 29 && !this.q.has('hold')) void this.meter();
     this.eye += (this.busy && !this.posing ? 1 - this.eye : (this.wide - this.eye) * (this.posing ? 1 : 0.035));

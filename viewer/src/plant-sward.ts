@@ -48,7 +48,7 @@ export function swardTable(d: PlantsDoc): THREE.DataTexture {
 
 /** The sward's first two rows as the river has changed them: on a bar next to nothing where floods wash it, seedlings above and turf at the top of it; elsewhere a meadow kept full and tall. */
 export function watered(row: N, A: N, B: N, C: N, feed: N): void {
-  const bar = step(row.toFloat().sub(GRAVEL).abs(), 0.5).toVar(), up = smoothstep(0.62, 1.0, feed).toVar(), rich = mix(smoothstep(0.1, 0.7, feed), up, bar).toVar();
+  const bar = step(row.toFloat().sub(GRAVEL).abs(), 0.5).toVar(), up = smoothstep(0.70, 1.04, feed).toVar(), rich = mix(smoothstep(0.1, 0.7, feed), up, bar).toVar();
   A.assign(vec4(A.x.mul(mix(float(1), mix(float(1.15), float(1.7), bar), rich)), max(A.y, mix(rich.mul(0.98), up.mul(up).mul(1.05), bar)), mix(A.z, float(0.0050), rich), mix(A.w, float(0.42), rich)));
   B.z.assign(B.z.mul(oneMinus(rich.mul(0.7))));
   C.x.assign(mix(C.x, float(0.35), rich));
@@ -247,6 +247,15 @@ function dome(r: () => number, sides: number, rings: number[]): { p: Float32Arra
   return { p: Float32Array.from(p), n: Float32Array.from(n), idx };
 }
 
+/**
+ * A small stone, or one far off, for four triangles: its outline alone, which the vertex shader turns to the eye and lights as the egg it stands for.
+ * A cap of as few faces has a point to it, and a beach of those is a beach of tents. No normal of its own is how it is known.
+ */
+function outline(r: () => number): { p: Float32Array; n: Float32Array; idx: number[] } {
+  const turn = r() * 6, p = Array.from({ length: 6 }, (_, i) => { const a = turn + ((i + (r() - 0.5) * 0.35) / 6) * 6.2832, k = 1 + (r() - 0.5) * 0.16; return [Math.cos(a) * k, Math.sin(a) * k, 0]; }).flat();
+  return { p: Float32Array.from(p), n: new Float32Array(18), idx: [0, 1, 2, 0, 2, 3, 0, 3, 4, 0, 4, 5] };
+}
+
 /** Without the faces that lie in the ground whichever way it leans. */
 function capped(s: { p: Float32Array; n: Float32Array; idx: number[] }): typeof s {
   const low = Math.min(...s.p.filter((_, i) => i % 3 === 1)) * 0.75, idx: number[] = [];
@@ -257,7 +266,7 @@ function capped(s: { p: Float32Array; n: Float32Array; idx: number[] }): typeof 
 /** One of those tiles to draw: what is large enough has a body, the rest a top. `rnd.w` is which way it lies and `rad` how large it is. */
 function heap(ring: Ring, { from, to, whole }: (typeof HEAPS)[number]): THREE.BufferGeometry {
   const r = mulberry(ring.size * 5 + 11), all = heaped(ring.size, from, to, r);
-  const cobble = (cut: number) => Array.from({ length: 12 }, (_, i) => capped(stone(cut, r, 0.045 + 0.02 * (i % 4), 0.34 + 0.46 * r(), i % 3 ? 0 : 0.6 + r() * 0.4))), great = ring.size < 4 ? cobble(2) : [], large = cobble(1), far = ring.band[0] > 10, small = Array.from({ length: 6 }, () => (far ? dome(r, 5, [-0.3]) : ring.size < 4 ? dome(r, 7, [0.72, 0.05, -0.6]) : dome(r, 6, [0.5, -0.4]))), tiny = Array.from({ length: 6 }, () => (far ? dome(r, 4, [-0.3]) : dome(r, 5, [-0.3])));
+  const cobble = (cut: number) => Array.from({ length: 12 }, (_, i) => capped(stone(cut, r, 0.045 + 0.02 * (i % 4), 0.34 + 0.46 * r(), i % 3 ? 0 : 0.6 + r() * 0.4))), great = ring.size < 4 ? cobble(2) : [], large = cobble(1), far = ring.band[0] > 10, small = Array.from({ length: 6 }, () => (far ? outline(r) : ring.size < 4 ? dome(r, 7, [0.72, 0.05, -0.6]) : dome(r, 6, [0.5, -0.4]))), tiny = Array.from({ length: 6 }, () => outline(r));
   const p: number[] = [], b: number[] = [], nn: number[] = [], q: number[] = [], w: number[] = [], idx: number[] = [];
   all.forEach(([x, y, rad, up], i) => {
     const k = rad > whole ? (rad > 0.1 && great.length ? great : large)[i % 12] : (rad > (far ? 0.09 : ring.size < 4 ? 0.03 : 0.058) ? small : tiny)[i % 6], o = p.length / 3, h = [r(), r(), r(), r()], rank = r();
@@ -345,6 +354,12 @@ function pebbleMaterial(ring: Ring, S: Shared, terraced: boolean, packed = false
     // by a river every stone has been rolled round, and so have most on the terraces it has left; anywhere else they lie as they broke
     const worn = step(fract(r.y.mul(9.1)), mix(float(terraced ? 0.65 : 0), float(1), smoothstep(30, 14, site.water))).toVar();
     if (!packed && !big) { const ball = normalize(v).toVar(); v.assign(mix(v, ball.mul(vec3(1, 0.6, 1)), worn.mul(0.8))); n.assign(normalize(mix(n, normalize(ball.mul(vec3(1, 1.7, 1))), worn))); }
+    const card = packed ? step(dot(n, n), 0.5).toVar() : float(0), facing = packed ? normalize(S.eye.sub(vec3(xz.x, g.y, xz.y))).toVar() : vec3(0, 1, 0), side = normalize(vec3(facing.z, 0, facing.x.negate())).toVar(), flat = r.w.mul(0.36).add(0.44);
+    if (packed) { // seen from above it is broad, from the side it is low
+      const tall = facing.y.mul(facing.y).add(flat.mul(flat).mul(oneMinus(facing.y.mul(facing.y)))).sqrt(), top = cross(facing, side).toVar(), wide = r.x.mul(0.3).add(0.85), rim = side.mul(v.x).add(top.mul(v.y)).toVar();
+      n.assign(mix(n, normalize(rim.add(facing.mul(0.75)).mul(vec3(1, float(1).div(flat), 1))), card));
+      v.assign(mix(v, side.mul(v.x.mul(wide)).add(top.mul(v.y).mul(tall)), card));
+    }
     // in a heap they lean on one another, the flat ones like tiles on a roof, tipped up the stream
     const lean = packed ? r.z.mul(r.z).mul(0.62).add(0.08).mul(bar).toVar() : float(0), kl = cos(lean), sl = sin(lean), way = packed ? n1.r.sub(0.5).mul(2.2).add(r.x.sub(0.5).mul(2.4)).toVar() : float(0), cw = cos(way), sw = sin(way);
     const tip = (q: N) => { if (!packed) return q; const u = q.x.mul(cw).add(q.z.mul(sw)).toVar(), v = q.z.mul(cw).sub(q.x.mul(sw)).toVar(), x = u.mul(kl).sub(q.y.mul(sl)).toVar(); return vec3(x.mul(cw).sub(v.mul(sw)), u.mul(sl).add(q.y.mul(kl)), x.mul(sw).add(v.mul(cw))); };
@@ -354,12 +369,12 @@ function pebbleMaterial(ring: Ring, S: Shared, terraced: boolean, packed = false
     const tone = mix(mix(float(0.62), float(ring.size > 4 ? 0.72 : 0.58), bar), mix(float(1.25), float(ring.size > 4 ? 1.18 : 1.30), bar), r.x).mul(mix(float(1), float(0.5), step(0.90, h1))).mul(mix(float(1), float(1.7), step(h1, 0.05)));
     // (dry, they are dusted with the river's pale silt, and are the brightest ground in sight)
     vCol.assign(mix(ground.colourNode(xz), mix(of([0.235, 0.222, 0.200]), of([0.590, 0.545, 0.480]), bar), mix(float(0.6), float(0.85), bar)).mul(mix(hue, vec3(1), S.rock ? float(0.65) : bar.mul(0.45))).mul(tone).mul(mix(clamp(v.y.mul(0.6).add(0.75), 0.35, 1), smoothstep(-0.40, 0.10, v.y).mul(ring.size < 4 ? 0.62 : ring.size < 8 ? 0.52 : 0.40).add(ring.size < 4 ? 0.38 : ring.size < 8 ? 0.48 : 0.60), bar)));
-    vNor.assign(normalize(spin(n).add(vec3(0, mix(float(0.6), float(ring.size > 4 ? 1.5 : 0.95), bar), 0)))); // light off the ground fills the shaded side of small things
+    vNor.assign(normalize(mix(spin(n), n, card).add(vec3(0, mix(float(0.6), float(ring.size > 4 ? 1.5 : 0.95), bar), 0)))); // light off the ground fills the shaded side of small things
     const deep = mix(float(-0.24), float(0.08), fract(r.x.mul(7.7))).toVar(); // how it lies: a third to a half of it in the ground
     vWet.assign(vec4(mix(smoothstep(0.5, -0.4, site.water), smoothstep(0.65, 0.05, site.water.add(r.y.sub(0.5).mul(0.5))), bar), v.y, v.y.add(deep).mul(size), oneMinus(worn)));
     if (!packed) vEarth.assign(ground.colourNode(xz));
     vAt.assign(vec4(v.mul(small).add(r.xyz.mul(9)), r.y.mul(31.7).add(r.w.mul(5.3)).fract()));
-    return select(shown.lessThan(0.004), vec3(xz.x, g.y.sub(3), xz.y), vec3(xz.x, g.y, xz.y).add(spin(v).mul(size)).add(g.up.mul(size.mul(deep).mul(oneMinus(bar)))).add(vec3(0, packed ? (attribute('rad', 'vec2') as N).y.mul(bar).mul(shown) : float(0), 0)));
+    return select(shown.lessThan(0.004), vec3(xz.x, g.y.sub(3), xz.y), vec3(xz.x, g.y, xz.y).add(mix(spin(v), v, card).mul(size)).add(g.up.mul(size.mul(deep).mul(oneMinus(bar)))).add(vec3(0, packed ? (attribute('rad', 'vec2') as N).y.mul(bar).mul(shown) : float(0), 0)));
   })();
   cobbleSkin(m, vCol, vNor, vWet.x, vAt, packed ? undefined : { earth: vEarth, up: vWet.z, broken: big ? float(0) : vWet.w });
   m.aoNode = packed ? smoothstep(-0.35, 0.15, vWet.y).mul(0.5).add(0.5) : smoothstep(-0.5, 0.35, vWet.y).mul(0.7).add(0.3);

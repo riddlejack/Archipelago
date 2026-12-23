@@ -202,6 +202,33 @@ def test_the_document(town):
     assert [r for r in town.receipt if r["part"] == "people"][0]["how"] == "invented"
 
 
+def test_people_dress_by_the_year_of_the_world(town):
+    old, now = _moved(town, 40.72, -73.99, "US", datetime(1995, 10, 14, 20, tzinfo=timezone.utc)), _moved(town, 40.72, -73.99, "US", datetime(2024, 10, 14, 20, tzinfo=timezone.utc))
+    assert folk.describe(old)["year"] == 1995 and "usual about 1995" in old.receipt[0]["detail"]
+    assert "year" not in folk.describe(now) and "usual now" in now.receipt[0]["detail"]
+
+
+def test_a_square_fills_up_for_what_goes_on_there(town):
+    w = _moved(town, 41.3, 2.1, "ES", datetime(2025, 7, 2, 18, tzinfo=timezone.utc))
+    at = lambda x, z: "{:.6f},{:.6f}".format(*w.frame.latlon(x, z))
+    w.data["touches"] = [{"gathering": "the final on a big screen", "at": at(50, 130), "toward": at(50, 158), "from": "21:00", "to": "0:15", "people": 3000, "seated": .2, "why": "the paper of the day"},
+                         {"gathering": "nobody said when", "at": at(50, 130), "people": 5}]
+    one, = folk.describe(w)["throngs"]
+    square = shapely.Polygon(np.reshape(one["area"], (-1, 2)))
+    assert square.is_valid and square.within(shapely.box(20, 100, 80, 160).buffer(48)) and square.contains(shapely.Point(50, 130))
+    assert (one["from"], one["to"], one["n"], one["seated"]) == (21, 24.25, 3000, .2) and abs(one["toward"][1] - 158) < 1
+    assert [r["source"] for r in w.receipt if r["part"] == "a gathering"] == ["the paper of the day"]
+    assert "throngs" not in folk.describe(town)
+
+
+@pytest.mark.parametrize("when, what", [("2025-05-18", "Leo XIV"), ("2025-04-20", "Easter"), ("2025-04-13", "Palm"), ("2025-10-15", "audience"), ("2025-10-12", "Angelus"), ("2025-10-14", None), ("2025-01-15", None)])
+def test_what_is_known_to_gather_people(when, what):
+    from photocopy import gatherings
+    names = [k[8] for k in gatherings.KNOWN if k[0] == gatherings.PETER and gatherings._on(k[3], date.fromisoformat(when), 12.45)]
+    assert what in names[0] if what else not names
+    assert all(at in {k[0] for k in gatherings.KNOWN} for at in gatherings.FLAGS)
+
+
 def test_it_never_fails_a_build():
     w = World(geo.Frame(-45., -140.), datetime(2025, 5, 1, tzinfo=timezone.utc), None)
     assert folk.describe(w) is None and w.receipt[-1]["how"] == "invented"
