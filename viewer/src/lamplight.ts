@@ -13,6 +13,8 @@ const sheet = new Uint8Array(WIDE * SIZE * 4);
 const blank = new THREE.DataTexture(new Uint8Array(4), 1, 1);
 blank.needsUpdate = true;
 const map = texture(blank) as N, frame = uniform(new THREE.Vector3(0, 0, 1e-9)).setGroup(renderGroup) as N, power = uniform(0).setGroup(renderGroup) as N;
+/** how strong a lamp is to an eye open as wide as this one */
+export const lampStrength = power;
 /** Lamps indoors, after dark: a surface emitting its own colour times this looks well lit, whatever the eye is open to. */
 export const indoors = uniform(0).setGroup(renderGroup) as N;
 
