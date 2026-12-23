@@ -210,12 +210,16 @@ export class Hollow {
     return mix(float(1), left.min(1), this.amount);
   }
 
-  /** The colour of light in there: that of the ground, beside that of the sky. */
-  tone(): void {
+  /** The colour of light in there: that of the ground, beside that of the sky. `white` is how much of the sky is cloud, thin or thick, whose light is
+   *  white already, and `balance` what the eye does to either. */
+  tone(white: number, balance: THREE.Vector3): void {
     const [s, g] = [this.sky.value, this.ground.value].map((v) => { const l = Math.max(1e-6, 0.2126 * v.x + 0.7152 * v.y + 0.0722 * v.z); return [v.x / l, v.y / l, v.z / l]; });
+    for (let c = 0; c < 3; c++) s[c] += (1 - s[c]) * white;
     const by = g.map((x, c) => Math.min(2, Math.max(0.4, x / Math.max(s[c], 1e-3)))), far = by[0] / by[2];
     // over red ground that would be five times as red as the sky's light, and every hollow in a canyon wall looked painted orange
-    const held = far > REDDEST ? Math.log(REDDEST) / Math.log(far) : 1;
+    // and a deep street is grey: what bounces about in it takes the blue off the shade, and never makes it brown
+    const most = Math.min(REDDEST, Math.max(1, (0.88 * s[2] * balance.z) / (s[0] * balance.x)));
+    const held = far > most ? Math.log(most) / Math.log(far) : 1;
     this.warm.value.fromArray(by.map((x) => x ** (held * (this.amount.value as number))));
   }
 }

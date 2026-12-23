@@ -78,7 +78,7 @@ export class Sky {
     h.sky.value.copy(this.skyLight.value);
     h.ground.value.copy(this.groundLight.value);
     h.sun.value.copy(this.key.value);
-    h.tone();
+    h.tone(1 - (1 - (this.cover.value as number)) * (1 - 0.7 * (this.high.value as number)), this.balance);
   }
   private readonly drift = uniform(new THREE.Vector2()).setGroup(renderGroup);
   private readonly strands = strandTexture();
