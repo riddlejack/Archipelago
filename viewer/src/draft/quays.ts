@@ -5,8 +5,8 @@ import type { Plot, Quay } from './plot';
 import { blur, distance } from './raster';
 import { fill } from './roads-field';
 
-/** One face, its corners in order; what it is made of, its colour and the height of its courses as bridges.ts reads them. */
-export type Quad = (p: number[][], water: number, stuff?: number, tone?: number[], size?: number) => void;
+/** One face, its corners in order; what it is made of, its colour and the height of its courses as bridges.ts reads them; for what is round, which way each corner looks. */
+export type Quad = (p: number[][], water: number, stuff?: number, tone?: number[], size?: number, nor?: number[][]) => void;
 
 const STONE = 1, CONCRETE = 2, BRICK = 9;
 /** What such walls and their copings are built of, as photocopy/embank.py has it. */
