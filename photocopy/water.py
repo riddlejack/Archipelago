@@ -242,6 +242,8 @@ def _bodies(w):
     out, ocean, seen = [], None, set()
     g = w.grids[2]
     box = shapely.box(-g.half, -g.half, g.half, g.half)
+    pools = lambda f: f.props.get("class") in ("swimming_pool", "pool")
+    houses = shapely.STRtree([f.geom for scope in ("near", "mid") for f in w.data[scope].get("building", [])]) if any(pools(f) for scope in ("near", "mid") for f in w.data[scope].get("water", [])) else None
     basins = fountains.basins(w)
     for scope in ("near", "mid"):
         for f in w.data[scope].get("water", []):
@@ -254,6 +256,8 @@ def _bodies(w):
                 continue
             if s == "physical" or f.geom.area < 12 or c in ("swimming_pool", "pool") and f.geom.area < 12:
                 continue
+            if houses is not None and pools(f) and len(houses.query(f.geom.representative_point(), predicate="within")):
+                continue  # up on a roof, or indoors: at street level it would flood the block
             if scope == "near" and f.geom.area < 900 and f.geom.centroid.within(basins):
                 continue  # the fountain brings its own (fountains.py)
             geom = f.geom.intersection(box).buffer(0)
@@ -648,11 +652,24 @@ def fill(w) -> None:
             L = _spread(lev, wet)
             dry = G > L + (.30 if r == 0 else .9)
             dry = ndimage.binary_opening(dry & scan.measured, iterations=2 if r == 0 else 1)
+            piece, many = ndimage.label(dry & wet)
+            if many:  # what the survey met on the water and took for land
+                n_, top = np.arange(1, many + 1), G - L
+                size, out_there = ndimage.sum_labels(np.ones_like(piece), piece, n_) * g.cell**2, ndimage.minimum(ndimage.distance_transform_edt(wet) * g.cell, piece, n_)
+                gone = np.zeros(many, bool)
+                if any(q["poly"].area > 1e5 and not q["runs"] for q in out):  # a great lake has waves on the day it is flown over: what stands out of it low and small is one of them
+                    gone |= (size < 600) & (ndimage.maximum(top, piece, n_) < 1.6) & (out_there > 6)
+                # where a river hardly runs it drops no stones, and a patch out in the stream that nothing grows on is a boat
+                still = runs & (np.hypot(fx, fz) < 3e-4)
+                green = np.isin(covers[r], (10, 20, 30, 40, 90, 95)) if covers[r] is not None else np.zeros_like(wet)
+                gone |= (size < 1500) & (ndimage.minimum(still, piece, n_) > 0) & (out_there > 2.5) & (ndimage.mean(green, piece, n_) < .3)
+                dry &= ~np.isin(piece, n_[gone])
             # (what lies a man's height below it is dry: a pond on a hill does not run down into the street)
             low = (G < L + .06) & (G > L - 1.5) & scan.measured & ~air & ~_streets(w, g)
             if ocean is not None and ocean != "far":  # what lies lower on that side is the sea
                 low &= surface.rasterize([(ocean, 1)], g) == 0
-            reach = ndimage.binary_dilation(wet, iterations=max(1, int(28 / g.cell)))
+            basin = np.isin(lab, [i + 1 for i, q in enumerate(out) if q["kind"] == "human_made" and q["poly"].area < 2500])  # a pool has a rim, and what lies lower round it is dry
+            reach = ndimage.binary_dilation(wet & ~basin, iterations=max(1, int(28 / g.cell))) | wet
             more = ndimage.binary_propagation(wet & ~dry, mask=(wet & ~dry) | (low & reach))
             lev, fx, fz = np.where(more, L, lev), np.where(more, _spread(fx, wet), fx), np.where(more, _spread(fz, wet), fz)
             wet = more
