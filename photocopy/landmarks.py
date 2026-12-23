@@ -203,8 +203,8 @@ def know(w, raw) -> dict[int, dict]:
             k = None
         if k == "temple" and not EAST.search(p.get("name") or "") and cc not in ASIA:  # what a western congregation calls its house
             k = "synagogue" if ZION.search(p.get("name") or "") else "church"
-        if k == "palace" and len(cols) < 6 and not GRAND.search(p.get("name") or "") and (h > 34 or c in ("library", "theatre", "theater") and cc in NEW):
-            k = None  # that high, or that new a country, and it is more likely an ordinary block of its time
+        if k == "palace" and len(cols) < 6 and not GRAND.search(p.get("name") or "") and (h > 34 or A < 700 and h < 14 or c in ("library", "theatre", "theater") and cc in NEW):
+            k = None  # that high, that small, or in that new a country, and it is more likely an ordinary building of its time and place
         if k:
             out[i] = dict(what=k)
     return out
@@ -352,8 +352,8 @@ def _church(name, p, where, area, r, pick, F, cc, lat):
         f = replace(F, walls=("#efece4", "#e9d9a8", "#cfdbe0", "#e8cfc0", "#d8b48a"), skin=fa.STUCCO, trim=("#f3f0e8",), roof=("#5f7a6a", "#6f7577", "#7d4634"), roof_skin=fa.SEAM, accent=("#c79a35", "#2f5f8a", "#3f7a5a", "#c79a35"), cornice=(.4, .6), eaves=.2)
         return Look("church", dome="onion", tower="front" if area > 180 else None, cap="broach" if u < .45 else "onion", slim=2.4, stem=.8, pitch=.55, tall=1.05, strips=True, cross="orthodox", sheet=True, cote=False, glass=.24, hood=True), f
     if where == "alps" or where == "germany" and lat < 49.4 or cc in ("AT", "SI", "CH", "LI"):
-        baroque = u < .42 and cc != "CH"
-        f = replace(F, walls=("#efebe0", "#ece5d3", "#f1eee6", "#e6d9b8") if u < .8 else ("#c9c0ae", "#bfb5a2"), skin=fa.STUCCO if u < .8 else fa.ASHLAR, trim=("#ddd3bd", "#e6dcc6"), roof=("#4a4541", "#3f3d3c", "#54504c"), roof_skin=fa.SLATE, accent=("#4f6a58", "#5a4a3c", "#6b8a78"), cornice=(.25, .35), eaves=.45)
+        baroque, rubble = u < .42 and cc != "CH", where == "alps" and u > .55 or u > .8  # high up they are often bare grey fieldstone
+        f = replace(F, walls=("#b3aea3", "#a8a49a", "#bdb7aa", "#a39d91") if rubble else ("#efebe0", "#ece5d3", "#f1eee6", "#e6d9b8"), skin=fa.RUBBLE if rubble else fa.STUCCO, trim=("#ddd3bd", "#e6dcc6"), roof=("#4a4541", "#3f3d3c", "#54504c"), roof_skin=fa.SLATE, accent=("#4f6a58", "#5a4a3c", "#6b8a78"), cornice=(.25, .35), eaves=.45)
         return Look("church", cap="baroque" if baroque else "needle", slim=2.2 if baroque else 3.3, stem=1.6, tower="front" if u < .6 else "beside", pitch=1.15, arch=2 if baroque else 3 if u > .7 else 2, buttress=not baroque and u > .7, bells=1 if baroque else 2, clock=True, sheet=baroque, tall=.95, quoins=baroque and u < .2, high=.52, glass=.26), f
     if where in ("germany", "east_europe", "low"):
         brick = where == "low" or lat > 52.5 and u < .7

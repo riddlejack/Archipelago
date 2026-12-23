@@ -689,8 +689,8 @@ def record(f: fa.Family, j: Job, colour: dict, top: float, measured: bool, flat:
     # centimetres out, a hundred times centimetres tall, and a hundred thousand if it is carried on brackets
     cornice = round(f.cornice[0] * 100) + 100 * round(f.cornice[1] * 100) + (100000 if f.brackets else 0) if flat else 0
     band = f.band
-    if f.name == "alpine" and j.near:  # many have their upper floors, or only the gable, boarded in wood
-        band = float(rng.choice([0, 2, 3, 3, 4]))
+    if f.name == "alpine":  # many have their upper floors, or only the gable, boarded in wood
+        band = float(rng.choice([0, 0, 2, 3, 3, 4]))
     return [*colour["wall"], colour["skin"], *colour["roof"], colour["roof_skin"], *colour["trim"], 1.0 if shop else 0.0, *colour["sash"], f.wall,
             *colour["accent"], shutters, f.ww * rng.uniform(.94, 1.06), f.wh * rng.uniform(.95, 1.04), f.sill, f.arch, *f.panes, f.reveal, f.surround,
             cornice, band, f.base, f.gh, j.ground, top, j.base, 1.0 if j.near else 0.0, 1.0 if measured else (0.5 if j.tags.get("height") else 0.0), 1.0 if flat else 0.0, f.balcony, (j.seed % 997) / 997,
@@ -714,6 +714,10 @@ def colours(j: Job, rng, pitched: bool) -> dict:
     if roof is None:
         roof = fa.paint(f.roof, rng) if pitched or f.roof_skin == fa.FELT else fa.paint(("#8d8a84", "#a8a59e", "#75736f", "#bdbab3"), rng)
     wall = fa.paint(f.walls, rng) if wall is None else wall
+    if skin == fa.RUBBLE:  # a mapper's name for fieldstone is always too warm and too bright
+        wall = (wall * .4 + float(wall @ (.21, .72, .07)) * np.array([1.03, 1.0, .94]) * .6) * (.58 if wall.mean() > .5 else 1.0)
+    if roof_skin == fa.SLATE and told is not None and roof.mean() > .065:
+        roof = roof * (.065 / roof.mean()) ** .8
     if skin == fa.BRICK:  # bricks are browner and darker than their name
         wall = (wall * .78 + float(wall @ (.21, .72, .07)) * .22) * .92
     own, cover = np.random.default_rng(j.seed + 3), 0
@@ -724,7 +728,10 @@ def colours(j: Job, rng, pitched: bool) -> dict:
     if f.name in ("brownstone",):
         trim = wall * rng.uniform(.8, 1.0)
     infill = fa.paint(f.infill, own) if f.infill else wall
-    return dict(infill=infill, cover=cover, boards=0.0, wall=wall, skin=skin, roof=roof, roof_skin=roof_skin, trim=trim, sash=fa.paint(f.sash, rng, .06), accent=fa.paint(f.accent, rng, .12))
+    # boards under wide eaves stay brown; where rain and sun reach them they go grey; new ones are the colour of honey
+    age = own.random()
+    boards = own.uniform(.6, 1) if age < .5 else own.uniform(0, .35) if age < .87 else own.uniform(1.2, 1.7)
+    return dict(infill=infill, cover=cover, boards=boards, wall=wall, skin=skin, roof=roof, roof_skin=roof_skin, trim=trim, sash=fa.paint(f.sash, rng, .06), accent=fa.paint(f.accent, rng, .12))
 
 
 def assemble(jobs: list[Job], keys: list[str], workers: int | None = None) -> dict:

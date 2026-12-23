@@ -117,8 +117,8 @@ FAMILIES = {f.name: f for f in (
     F("gruenderzeit", "#e3cf9f #d8b98a #e6dcc4 #c9b7a0 #d9a98a #bfc4b2 #cfd0c6 #e2c3a8 #b8a68c", skin=STUCCO, trim="#ece5d3 #e3d9c2", sash="#efeadd #6a5442", fh=3.6, gh=4.1, bay=2.5, ww=1.2, wh=2.1, sill=.7, panes=(2, 3), surround=HOOD, reveal=.2, band=.7, base=1.0, cornice=(.6, .7), brackets=True, pitched=.85, kind="hipped", pitch=.6, eaves=.15, projecting=.1, canted=False, balcony=JULIET, balconies=.3, chimney=.8, roof="#8e5238 #7d4634 #5c4a42", roof_skin=TILE),
     F("german house", "#efe9dc #e8dfc8 #f3f0e8 #e3d6b8 #d8d6cc #dcc7a4", skin=STUCCO, trim="#efe9dc", sash="#f4f2ea #6b4a30", fh=2.75, gh=2.75, bay=3.0, ww=1.25, wh=1.35, sill=.85, panes=(2, 1), surround=NONE, shutters=.25, cornice=(0, 0), pitched=1, pitch=.85, eaves=.5, chimney=.8, balcony=SLAB, balconies=.3, roof="#8e5238 #7d4634 #4b4d52 #9a5a3c", roof_skin=TILE),
     F("panel slab", "#b8b2a6 #aca89f #bdb29c #a9adac #c0baac #b3a793 #a39d91", skin=CONCRETE, trim="#b7b3a9", sash="#f0efea #8a8d8c", fh=2.75, gh=2.9, bay=3.1, ww=1.55, wh=1.4, sill=.85, panes=(2, 1), surround=NONE, reveal=.1, band=0, cornice=(0.05, .3), balcony=LOGGIA, balconies=.85, proud=.03, slab=.05, pier=.03, stain=.7, ac=.12, roof="#5e5c5a #75736f"),
-    F("alpine", "#efe9dc #f1ece0 #e5d9c0 #ead9b4 #f4f1ea #e3cda0", skin=STUCCO, trim="#6b4a30 #7a5637 #54392a", sash="#efece2 #6b4a30", accent="#4a6a4a #6b3a24 #5b4030 #3f5a3a", fh=2.75, gh=2.8, bay=2.5, ww=.98, wh=1.25, sill=.85, panes=(2, 2), surround=FRAME, reveal=.2, shutters=.75, cornice=(0, 0), pitched=1, pitch=.62, eaves=1.15, balcony=TIMBER, balconies=.85, chimney=.85, roof="#4e443e #453d3a #3e4043 #5a4a40", roof_skin=SLATE),
-    F("alpine timber", "#5f4229 #6e4d31 #7b5a3a #503827 #8a6846", skin=DECK, trim="#4a3322 #5b4029", sash="#efe9dc #5b4029", accent="#7b2f26 #3f5a3a", fh=2.6, gh=2.7, bay=2.4, ww=.95, wh=1.15, sill=.85, panes=(2, 2), surround=FRAME, reveal=.08, shutters=.5, cornice=(0, 0), pitched=1, pitch=.6, eaves=1.2, balcony=TIMBER, balconies=.9, chimney=.8, roof="#4e443e #453d3a #5a4a40", roof_skin=SLATE),
+    F("alpine", "#efe9dc #f1ece0 #f4f1ea #ece8de #e5d9c0 #e8d5a8 #e0c288 #d9b678 #d8c7a4 #e6cdb4 #d5d3c6", skin=STUCCO, trim="#6b4a30 #7a5637 #54392a", sash="#efece2 #6b4a30", accent="#4a6a4a #6b3a24 #5b4030 #3f5a3a", fh=2.75, gh=2.8, bay=2.5, ww=.98, wh=1.25, sill=.85, panes=(2, 2), surround=FRAME, reveal=.2, shutters=.75, cornice=(0, 0), pitched=1, pitch=.62, eaves=1.15, balcony=TIMBER, balconies=.85, chimney=.85, roof="#4e443e #453d3a #3e4043 #55504b #5a4a40 #4a4c4e", roof_skin=SLATE),
+    F("alpine timber", "#6b645a #7c756a #5a5148 #877d70 #6f665a #5c4632 #503d2c #6b4e35 #8a6846", skin=DECK, trim="#4a3322 #5b4029", sash="#efe9dc #5b4029", accent="#7b2f26 #3f5a3a", fh=2.6, gh=2.7, bay=2.4, ww=.95, wh=1.15, sill=.85, panes=(2, 2), surround=FRAME, reveal=.08, shutters=.5, cornice=(0, 0), pitched=1, pitch=.6, eaves=1.2, balcony=TIMBER, balconies=.9, chimney=.8, roof="#4e443e #453d3a #5a5550 #4a4643", roof_skin=SLATE),
     # --- round the Mediterranean and east of it
     F("italian stucco", "#d9a679 #e0b98a #c98f6b #e3c9a0 #d6a45f #e8d9bd #c77f5a #dcc39a #e2d2b0", skin=STUCCO, trim="#e6dcc6 #d8c8a8", sash="#5b4030 #e8e2d2", accent="#35503c #4a3a2c #5c6f5a #6b5a44", fh=3.35, gh=3.8, bay=2.8, ww=1.05, wh=1.8, sill=.8, panes=(2, 2), surround=FRAME, reveal=.22, shutters=.85, band=.35, base=.3, cornice=(.5, .4), pitched=.9, kind="hipped", pitch=.36, eaves=.55, balcony=JULIET, balconies=.3, chimney=.5, roof="#a8623f #9a5a3c #b57350 #8e5238", roof_skin=TILE),
     F("spanish town", "#efe6d2 #e8d7b0 #e3c08a #f2eee4 #d9a67c #e6cfa6 #dcd0b8", skin=STUCCO, trim="#e9dfc8 #d8b06a", sash="#5b4030 #35503c #efeae0", accent="#4a3a2c #35503c", fh=3.3, gh=3.8, bay=2.7, ww=1.05, wh=2.15, sill=.12, panes=(2, 2), surround=FRAME, reveal=.22, shutters=.25, band=.3, cornice=(.35, .4), pitched=.55, pitch=.36, kind="hipped", balcony=JULIET, balconies=.95, roof="#a8623f #b57350 #9a5a3c", roof_skin=TILE),
@@ -156,7 +156,7 @@ FAMILIES = {f.name: f for f in (
       cornice=(.14, .9), rhythm=(EVEN, PAIRS), proud=.24, pier=.36, every=(2, 2, 3, 1), steps=.85, ac=.12, tank=.8, stain=.3, roof="#6a6864 #55534f"),
     F("prewar tower", "#a58467 #8f6750 #b09a7c #7d5443 #a0907a #b8a68c", skin=BRICK, trim="#c2b69f #b0a48c", sash="#3a3f3c #51463c #cfcabc", fh=3.05, gh=4.6, bay=2.6, ww=1.3, wh=1.65, sill=.8, panes=(2, 2), surround=LINTEL, band=0, base=.9, cornice=(.5, .9), brackets=True,
       rhythm=(PAIRS, TURNS, EVEN), steps=.6, ac=.22, tank=.85, stain=.25, roof="#6a6864 #8d8a84 #55534f"),
-    F("glass flats", "#8f9290 #6f7475 #a3a29b #5b6064", skin=CONCRETE, trim="#b5b2aa #a3a097 #8f8f8b", sash="#23272a #3e4244 #8d9194", infill="#3f4648 #5b6467 #77807f", fh=3.0, gh=5.0, bay=2.9, ww=2.75, wh=2.45, sill=.08, panes=(3, 1), surround=NONE, reveal=.05, cornice=(0, 0),
+    F("glass flats", "#a3a29b #b5b1a6 #8f9290 #c2beb3 #777b7b", skin=CONCRETE, trim="#b5b2aa #a3a097 #8f8f8b", sash="#23272a #3e4244 #8d9194", infill="#5b6467 #77807f #8f8a80", fh=3.0, gh=5.0, bay=2.9, ww=2.75, wh=2.45, sill=.08, panes=(3, 1), surround=NONE, reveal=.05, cornice=(0, 0),
       rhythm=(RIBBON,), proud=.28, slab=.27, loggia=(2, 3, 4), loggias=.8, rail=(OUTSIDE, PANE), stain=.1, roof="#a8a59e #8d8a84"),
     F("frame and brick tower", "#8d6650 #7d5444 #9b8064 #6f5a4c", skin=BRICK, trim="#9d968a #aca598 #8b857b", sash="#cfcdc6 #8d9194", fh=2.65, gh=3.2, bay=2.8, ww=1.8, wh=1.35, sill=.8, panes=(3, 1), surround=NONE, reveal=.08, cornice=(0, 0),
       rhythm=(EVEN, PAIRS), proud=.12, slab=.28, pier=.16, every=(3, 2, 4), loggia=(3, 4), loggias=.6, rail=(SOLID, BARS), stain=.65, roof="#6a6864 #8d8a84"),
@@ -288,10 +288,14 @@ def choose(p: dict, height: float, area: float, where: str, rng, block: float, l
     r = float((rng.random() * 0.55 + block * 0.45 + rng.random() * 0.12) % 1)
     if c in HOLY or s == "religious" and c not in ("mosque", "temple", "synagogue", "shrine", "presbytery"):
         return FAMILIES["church"]
+    if where == "alps" and area < 1200 and height < 16 and c not in ("castle", "palace") and (c in CIVIC or s == "civic"):
+        return FAMILIES["alpine"]  # a village's museum and council sit in a house like the others
     if c in CIVIC and area > 250 and height > 6 or s in ("civic", "religious") and area > 400:
         return FAMILIES["civic"]
+    if where == "alps" and area < 500 and (c in SHED or s in ("agricultural", "outbuilding")):  # hay barns and boathouses, never painted
+        return replace(FAMILIES["shed"], walls=FAMILIES["alpine timber"].walls, trim=("#5a5148", "#54392a"), roof=FAMILIES["alpine"].roof, skin=DECK, pitched=.95, pitch=.6)
     if c in SHED or s in ("industrial", "agricultural", "outbuilding") or s == "commercial" and area > 1800 and height < 11:
-        return replace(FAMILIES["shed"], walls=FAMILIES["nordic timber" if where == "north" else "log cabin"].walls, trim=FAMILIES["nordic timber" if where == "north" else "shed"].trim, skin=DECK, pitched=.9, pitch=.5) if where in ("mountain", "alps", "north") and area < 500 else FAMILIES["shed"]
+        return replace(FAMILIES["shed"], walls=FAMILIES["nordic timber" if where == "north" else "log cabin"].walls, trim=FAMILIES["nordic timber" if where == "north" else "shed"].trim, skin=DECK, pitched=.9, pitch=.5) if where in ("mountain", "north") and area < 500 else FAMILIES["shed"]
     if lone and where == "north" and height < 13 and m in (None, "wood") and s not in ("commercial", "transportation", "education", "medical"):
         f = FAMILIES["nordic cabin" if area < 75 or r < .45 else "nordic timber"]
         f = replace(f, roof_skin=SEAM, roof=FAMILIES["nordic cabin"].roof, pitch=.55)
@@ -318,6 +322,8 @@ def choose(p: dict, height: float, area: float, where: str, rng, block: float, l
     if c in ("house", "detached", "bungalow", "cabin", "farm", "semidetached_house", "static_caravan"):
         return FAMILIES[pick(MIX[where], r)]
     small = lone and height < 12 or area < 180 and height < 9.5 if where not in ("sf", "nyc") else height < 13.5
+    if where == "alps" and (area > 320 or height > 11):
+        return FAMILIES[pick(MIX["alps+"], r)]  # what is built all of timber is small
     small = small or not town and area < 700 and height < 10.5
     return FAMILIES[pick(MIX[where if small else where + "+"], r)]
 

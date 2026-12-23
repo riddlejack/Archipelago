@@ -24,7 +24,7 @@ K = {k: i for i, k in enumerate(KINDS)}
 
 # --- the skin of a flat roof. 0 is plain
 FELT, SILVER, GRAVEL, SHEET, TILES, SCREED, PAINT, LIME = range(1, 9)
-SKINS = {FELT: "#4a4845 #5c5853 #3e3d3c #55504a", SILVER: "#a0a1a0 #adada9 #94958f", GRAVEL: "#8a8376 #9a9181 #77716a", SHEET: "#b5b4ae #a5a49d #c0bfb8", TILES: "#a06d53 #a99078 #958c80 #b07f62",
+SKINS = {FELT: "#4a4845 #5c5853 #3e3d3c #55504a", SILVER: "#a0a1a0 #adada9 #94958f", GRAVEL: "#807d77 #8e8a83 #6f6c68 #878078", SHEET: "#b5b4ae #a5a49d #c0bfb8", TILES: "#a06d53 #a99078 #958c80 #b07f62",
          SCREED: "#968f83 #a59d8e #878177", PAINT: "#647f6d #5b7867 #787e82 #865a4a", LIME: "#ddd8cb #d3ccbd"}
 _NORTH = ((GRAVEL, 2), (FELT, 3), (SHEET, 1), (TILES, .3))
 _SOUTH = ((TILES, 4), (SCREED, 2), (SHEET, .5), (SILVER, .4))
