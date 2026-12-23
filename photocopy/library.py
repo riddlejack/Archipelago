@@ -228,7 +228,8 @@ def lend(held: list[str], out: Path) -> tuple[list[dict], int]:
             (Path(out) / f"bark_{scan}.webp").write_bytes(raw)
             size += len(raw)
             worn[scan] = dict(file=f"bark_{scan}.webp", metres=[round(m, 3) for m in b["metres"]], depth=b["depth"])
-        rows.append(dict(id=ident, **{k: a[k] for k in a if k not in ("for", "size", "cover", "kind", "scan")}, **(dict(tile=worn[scan]) if scan else {}), files=named))
+        tile = worn[scan] | dict(metres=[worn[scan]["metres"][0], round(worn[scan]["metres"][1] * a.get("stretch", 1), 3)]) if scan else None
+        rows.append(dict(id=ident, **{k: a[k] for k in a if k not in ("for", "size", "cover", "kind", "scan", "stretch")}, **(dict(tile=tile) if scan else {}), files=named))
     return rows, size
 
 
@@ -341,6 +342,7 @@ def bark(ident: str, px: int = 1024):
     b = barks()[a["scan"]]
     im = Image.open(HOME / "bark" / f"{a['scan']}.webp").convert("RGB")
     w, h = im.size
+    metres = [b["metres"][0], b["metres"][1] * a.get("stretch", 1)]
     share = np.asarray(im.crop((0, 0, w, h // 2)).resize((px, px * h // 2 // w), Image.Resampling.LANCZOS), float) / 255
     up = np.asarray(im.crop((0, h // 2, w, h)).convert("F").resize((px, px * h // 2 // w), Image.Resampling.LANCZOS), float) / 255
     # its own colours, darkest in the furrows
@@ -353,7 +355,7 @@ def bark(ident: str, px: int = 1024):
     gx, gy = ((np.roll(up, -1, i) - np.roll(up, 1, i)) / 2 * b["depth"] / m for i in (1, 0))
     n = np.dstack([-gx, gy, np.ones_like(up)])
     n /= np.linalg.norm(n, axis=2)[..., None]
-    return Image.fromarray((_srgb(lin) * 255 + .5).astype(np.uint8)), Image.fromarray(((n * .5 + .5) * 255 + .5).astype(np.uint8)), b["metres"]
+    return Image.fromarray((_srgb(lin) * 255 + .5).astype(np.uint8)), Image.fromarray(((n * .5 + .5) * 255 + .5).astype(np.uint8)), metres
 
 
 def _palest(a: dict) -> np.ndarray:
