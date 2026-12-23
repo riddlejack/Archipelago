@@ -9,7 +9,7 @@ const GARAGE = 2, LOBBY = 3, TALL = 27;
 
 export type RoofShape = 'flat' | 'gabled' | 'hipped' | 'mansard' | 'pyramidal' | 'dome' | 'onion' | 'skillion';
 /** One edge of an outline: its start, its way, its length, what stands beside it. */
-export interface Edge { x: number; z: number; dx: number; dz: number; L: number; face: number; /** the roof of whatever touches it, or nothing */ beside: number; /** the ground at its ends */ ga: number; gb: number; /** metres free before it, up to a street */ room: number; /** and up to the next house */ gap: number; shops: number; shop: number }
+export interface Edge { x: number; z: number; dx: number; dz: number; L: number; face: number; /** the roof of whatever touches it, or nothing */ beside: number; /** the ground at its ends */ ga: number; gb: number; /** metres free before it, up to a street */ room: number; /** and up to the next house */ gap: number; shops: number; shop: number; /** stands in water */ wet?: boolean }
 export interface House {
   rings: number[][]; edges: Edge[]; x: number; z: number; area: number;
   /** the lowest ground at its corners and what it counts its height from; where its walls end over that, and how much roof there is at most */
@@ -22,6 +22,8 @@ export interface House {
   dome: '' | 'dome' | 'onion' | 'cone';
   /** no walls: a roof on posts */
   open: boolean;
+  /** a roof out on the water stands on a pontoon: the water's level there */
+  afloat: number | null;
   /** its garage; null where the plot tells who has one and it has none, undefined where nobody has said */
   garage?: Garage | null;
   /** how many of the pitched roofs there have a chimney */
@@ -82,9 +84,13 @@ export function raise(M: Mesh, h: House): boolean {
     for (const r of rings) for (let i = 0, n = r.length; i < n; i += 2) M.upright(r[i], r[i + 1], r[(i + 2) % n], r[(i + 3) % n], top, top + 0.35, top + 0.35, TRIM);
     M.level(rings, top + 0.35);
     M.level(rings, top, TRIM, false);
+    if (h.afloat !== null) {
+      for (const r of rings) for (let i = 0, n = r.length; i < n; i += 2) M.upright(r[i], r[i + 1], r[(i + 2) % n], r[(i + 3) % n], h.afloat - 0.6, h.afloat + 0.75, h.afloat + 0.75, TRIM);
+      M.level(rings, h.afloat + 0.75, TRIM);
+    }
     if (near) for (const e of edges) { // a post at each corner, and between them where they are far apart
       const n = Math.max(1, Math.round(e.L / 7)), at = (u: number): Pt => [e.x + e.dz * 0.35 + e.dx * u, e.z - e.dx * 0.35 + e.dz * u];
-      if (e.L > 1.5) for (let i = 0; i < n; i++) M.box(...at(0.35 + ((e.L - 0.7) * i) / n), e.dx, e.dz, 0.11, 0.11, h.base - 0.3, top, TRIM);
+      if (e.L > 1.5) for (let i = 0; i < n; i++) M.box(...at(0.35 + ((e.L - 0.7) * i) / n), e.dx, e.dz, 0.11, 0.11, h.afloat ?? h.base - 0.3, top, TRIM);
     }
     f[33] = top; f[37] = 1; f[28] = 0;
     return M.end(f, h.base, top);
@@ -126,7 +132,7 @@ export function raise(M: Mesh, h: House): boolean {
     const nave = f[15] > 2.5 && f[15] < 3.5, g = nave ? tiers(ground, wallTop) : storeys(k, f, ground, wallTop, crown, h.floors), street = e.face === FRONT, high = h.eave > TALL, over = e.beside > h.foot + 0.55 * (wallTop - h.foot), punched = f[15] < 0.5;
     let n = e.L > 1.5 ? Math.max(1, Math.round(e.L / (nave ? 5.2 : k.bay || 3))) : 0;
     if (over && punched && !street) n = 0;
-    else if (e.face === SIDE && punched && near && !high && n) n = (e.beside > -1e8 || e.gap < 2) && style[5] < 0.6 ? 0 : Math.max(1, Math.round(e.L / ((k.bay || 3) * 1.5)));
+    else if (e.face === SIDE && punched && near && !high && n) n = ((e.beside > -1e8 && (e.L < 12 || e.beside > h.foot + 0.5 * (wallTop - h.foot))) || (e.gap < 2 && e.L < 12)) && style[5] < 0.6 ? 0 : Math.max(1, Math.round(e.L / ((k.bay || 3) * 1.5)));
     const own = street ? k.front : e.face === SIDE ? k.side : k.back;
     const G = h.garage, gu = G && near && Math.abs((G.x - ax) * -e.dz + (G.z - az) * e.dx) < 0.7 && e.dx * G.nz - e.dz * G.nx > 0.9 ? (G.x - ax) * e.dx + (G.z - az) * e.dz : -1;
     const garaged = !!G && gu > G.half && gu < e.L - G.half;
@@ -136,7 +142,7 @@ export function raise(M: Mesh, h: House): boolean {
       if (e.shops && e.L > 2.6 && g.first - g.ground > 2.2) { low = 1; units = e.shops; shop = 1 + e.shop; }
       else if (was === LOBBY || (high && f[31] > 4)) low = LOBBY;
       else if (was === GARAGE && e.L > 5.2 && h.garage === undefined) low = GARAGE;
-      if (e.L > 2.4 || !door) { way = n < 5 ? (style[1] < 0.5 ? 0 : n - 1) : n >> 1; door = true; }
+      if (!e.wet && (e.L > 2.4 || !door)) { way = n < 5 ? (style[1] < 0.5 ? 0 : n - 1) : n >> 1; door = true; }
       if (g.floors < 1 && (dress & 7) !== 5) dress &= ~7;
       if (low) dress &= ~8;
       if (k.front[2] >= 32 && g.floors >= 3 && g.floors <= 7 && e.L > 4.5) dress += 32 * (1 + (n >> 1));

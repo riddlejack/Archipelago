@@ -17,6 +17,8 @@ export interface Kit {
   rock: unknown;
   houses: KitHouse[];
   shops: { n?: string | null; k: number; c: string }[];
+  /** the colours walls were seen to have hereabouts (square roots of what they send back), how common each is, and how much that weighs against the kit's own; the browser puts it in */
+  hues?: { pot: [string, number][]; weight: number; wide: boolean; /** seen on so many houses */ of: number };
   ground: { colour: Record<string, Rgb> };
   receipt: WorldDoc['receipt']; credits: WorldDoc['credits'];
 }
