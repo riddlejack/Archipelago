@@ -84,3 +84,36 @@ def test_cars_wait_before_the_crossing_not_on_it():
 def test_letters_are_whole():
     for word in ("STOP", "SLOW", "BUS LANE", "ESCUELA", "止まれ"):
         assert all(c in markings.GLYPHS for c in word.replace(" ", ""))
+
+
+def test_a_street_redder_than_the_rest_from_the_air_is_brick():
+    w = town("US")
+    near = w.data["near"]["segment"]
+    for k in range(10):  # a town has more streets than two
+        near.append(type(near[0])(shapely.LineString([(-80 + 16 * k, -90), (-80 + 16 * k, -50)]), dict(near[0].props, names={"primary": f"Side {k}"})))
+    g = w.grids[0]
+    w.data["aerial"] = np.full((400, 400, 3), .55, np.float32)
+    assert not paving.stones(w, paving.Plan(w))
+    a = near[0].geom.centroid
+    r, c = (int((v - o + g.half) / (2 * g.half) * 400) for v, o in ((a.y, g.cz), (a.x, g.cx)))
+    x = [q.geom for q in near[:4] if q.props["names"]["primary"] == "First Street"]
+    from rasterio.features import rasterize
+    from rasterio.transform import Affine
+    on = rasterize([(q.buffer(4), 1) for q in x], (400, 400), transform=Affine(2 * g.half / 400, 0, g.cx - g.half, 0, 2 * g.half / 400, g.cz - g.half)) > 0
+    w.data["aerial"][on] *= (1.15, 1, .9)
+    plan = paving.Plan(w)
+    told = paving.stones(w, plan)
+    assert {s.props["names"]["primary"] for s in plan.kerbed if id(s) in told} == {"First Street"}
+    assert all(colour == paving.BRICK for _, colour in told.values())
+
+
+def test_between_the_bends_of_a_winding_street_are_beds_behind_a_wall():
+    w = town("US")
+    near = w.data["near"]["segment"]
+    x = np.linspace(-70, -15, 80)
+    near[0].geom = shapely.LineString(np.column_stack([x, 7 * np.sin(x / 4.5)]))
+    near[0].props["width_rules"] = [{"value": 5.5, "between": None}]
+    plan = paving.Plan(w)
+    P, _ = paving.kerbs(w, plan)
+    assert w.data["beds"] and all(q.intersection(plan.asphalt).area < .1 for q in w.data["beds"])
+    assert (P[:, 5] > paving.LOW - .01).any() and P[P[:, 5] > paving.LOW - .01, 4].max() < .31

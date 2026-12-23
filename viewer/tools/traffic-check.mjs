@@ -14,12 +14,12 @@ const alone = args.includes('--cars-only') && args.splice(args.indexOf('--cars-o
 const dir = resolve(args[0]), seconds = +(args[1] ?? 120);
 const out = join(mkdtempSync(join(tmpdir(), 'traffic-')), 'm.mjs');
 await build({
-  stdin: { contents: "export * from './src/roads'; export * from './src/walks'; export * from './src/traffic'; export * from './src/walkers'; export * from './src/buildings-plan'; export * from './src/parking'; export * from './src/vehicles';", resolveDir: resolve(import.meta.dirname, '..') },
+  stdin: { contents: "export * from './src/roads'; export * from './src/walks'; export * from './src/traffic'; export * from './src/walkers'; export * from './src/buildings-plan'; export * from './src/parking'; export * from './src/vehicles'; export * from './src/squeeze-sums';", resolveDir: resolve(import.meta.dirname, '..') },
   bundle: true, format: 'esm', outfile: out, platform: 'node',
 });
 
 const M = await import(out);
-const doc = JSON.parse(readFileSync(join(dir, 'world.json'))), bin = (f) => { const b = gunzipSync(readFileSync(join(dir, f))); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
+const doc = JSON.parse(readFileSync(join(dir, 'world.json'))), bin = (f) => { const z = readFileSync(join(dir, f)), way = M.wayOf(z), b = gunzipSync(z), raw = b.buffer.slice(b.byteOffset, b.byteOffset + b.length); return way ? M.unturn({ raw, way }) : raw; };
 const here = new Date(new Date(doc.time.utc).getTime() + doc.time.offset_h * 3.6e6), hour = args[2] !== undefined ? +args[2] : here.getUTCHours() + here.getUTCMinutes() / 60;
 const ring = doc.rings[0], n = ring.classes.n, cls = new Uint8Array(bin(ring.classes.file));
 const ground = { height: () => 0, classAt: (x, z) => { const i = Math.floor(((x - ring.cx + ring.half) / (2 * ring.half)) * n), j = Math.floor(((z - ring.cz + ring.half) / (2 * ring.half)) * n); return i < 0 || j < 0 || i >= n || j >= n ? -1 : cls[j * n + i]; } };

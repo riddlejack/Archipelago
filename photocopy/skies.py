@@ -417,9 +417,12 @@ def _bare(lum: np.ndarray, sky: np.ndarray, record: float | None = None) -> np.n
     open_ = np.any([m for _, own, m in found if abs(own - usual) < 0.45], 0)  # the smooth shaded foot of a heap is ringed by light too, but darker
     level = _carry(soft, open_.astype(np.float32))[..., 0]
     off = soft - level
-    near = np.clip(1.6 * cv2.GaussianBlur(cv2.dilate(open_.astype(np.uint8), k(W // 16)).astype(np.float32), (0, 0), 0.012 * W) - 0.3, 0, 1)
-    like = np.clip(1 - (off - 0.1) / 0.35, 0, 1) * np.clip(1 + (off + 0.2) / 0.3, 0, 1)
-    return (1 - near * like).astype(np.float32)
+    near = np.clip(1.4 * cv2.GaussianBlur(cv2.dilate(open_.astype(np.uint8), k(W // 14)).astype(np.float32), (0, 0), 0.03 * W) - 0.15, 0, 1)
+    like = np.clip(1 - (off - 0.06) / 0.55, 0, 1) * np.clip(1 + (off + 0.2) / 0.4, 0, 1)
+    # a deep blue sky prints at a sixth of a sunlit cloud, or darker behind a filter; one that prints paler has a veil of haze or ice before it
+    pale = np.exp(usual) / np.exp(np.percentile(soft[sky], 92))
+    veil = 0.6 * float(np.clip((pale - 0.17) / 0.45, 0, 1))
+    return (1 - near * like * (1 - veil)).astype(np.float32)
 
 
 def _embers(P: np.ndarray, lum: np.ndarray, sky: np.ndarray, el: np.ndarray, side: np.ndarray, sun: float) -> np.ndarray:

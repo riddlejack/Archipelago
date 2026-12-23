@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { castPlainly, dropColours } from './casters';
+import { castPlainly, dropColours, sendOnce } from './casters';
 import { pass, renderOutput, screenUV, time, uniform, vec4 } from './nodes';
 import { film } from './tone';
 import { noiseTexture } from './noise';
@@ -28,6 +28,8 @@ import { posesAhead } from './people';
 import { blind } from './person-look';
 import { Rain } from './rain';
 import { Street } from './street';
+import { Fountains } from './fountains';
+import { Screens } from './screens';
 import { Trimmings } from './trimmings';
 import { Rooftops } from './rooftops';
 import { makeFinish, type Finish } from './finish';
@@ -66,6 +68,8 @@ export class App {
   paving!: Paving;
   street!: Street;
   trimmings!: Trimmings;
+  screens!: Screens;
+  fountains!: Fountains;
   rooftops!: Rooftops;
   photo!: PhotoLayer;
   sticks = new Sticks();
@@ -108,6 +112,7 @@ export class App {
     buildBlocksOnce();
     castPlainly(this.renderer);
     dropColours(this.renderer);
+    sendOnce(this.renderer);
     slim(this.renderer);
     const kept = () => (this.sky.sun as { kept?: KeptSunShadow }).kept;
     this.shaders = new SideBySide(this.renderer, this.scene, () => { kept()?.forget(); this.hollow?.forget(); this.temporal?.reset(); }, () => { kept()?.stale(); this.hollow?.again(); });
@@ -149,9 +154,11 @@ export class App {
     this.street = await Street.load(doc, this.terrain, this.sky, this.buildings, this.trees, this.water, (x, z) => this.paving.lift(x, z), (x, z) => this.paving.crown(x, z));
     if (this.q.get('roofs') !== 'off' && this.terrain.hiding) Horizon.roofs = new Roofs(this.buildings, (x, z) => this.terrain.height(x, z));
     this.trimmings = new Trimmings(doc, this.buildings, this.terrain, (x, z) => this.street.plan?.solid(x, z) ?? false, layers, this.sky, this.q.has('hold'));
+    this.screens = new Screens(doc, this.sky);
+    this.fountains = new Fountains(doc, this.sky);
     this.rooftops = await Rooftops.load(this.src, doc, this.sky);
     this.sticks = this.q.get('sticks') === 'off' ? new Sticks() : await Sticks.load(doc.photos, this.src);
-    this.scene.add(this.sticks.group, this.trimmings.group, this.rooftops.group, this.terrain.group, this.paving.group, this.cliffs.group, this.buildings.group, this.buildings.casters, this.bridges.group, this.trees.group, this.plants.group, this.water.group, this.street.group, this.rocks.group, this.life.group);
+    this.scene.add(this.sticks.group, this.trimmings.group, this.screens.group, this.fountains.group, this.rooftops.group, this.terrain.group, this.paving.group, this.cliffs.group, this.buildings.group, this.buildings.casters, this.bridges.group, this.trees.group, this.plants.group, this.water.group, this.street.group, this.rocks.group, this.life.group);
     this.sky.shade.over(this.terrain);
     this.sky.groundColour.value.copy(this.terrain.mean);
     await this.sky.like(doc.photos[0] ?? null, this.src, this.sunAt(doc.photos[0]));
@@ -199,7 +206,7 @@ export class App {
   /** Bring back the clouds of a photo's own sky. */
   under(d: PhotoDoc): Promise<void> {
     this.photo.sun.value = this.sunAt(d).alt;
-    return this.sky.like(d, this.src, this.sunAt(d));
+    return this.sky.like(d, this.src, this.sunAt(d)).then(() => this.sky.rain(this.closed(this.rain.hard)));
   }
 
   /** the moment the sky is set to, once somebody has moved the clock */
@@ -224,14 +231,12 @@ export class App {
   private readonly exposure = uniform(new THREE.Vector3(1, 1, 1));
   private readonly graded = new Map<PhotoDoc, number>();
 
-  private dry = -1;
-  /** Let it rain so hard (0 to 1) under a sky that has closed, or let it stop and give the sky back. `now`: with the street wet at once. */
+  /** How far the sky closes for it: rain that already fills the streets still lets one see the towers down the road. */
+  private closed(hard: number): number { return hard * 0.36; }
+  /** Let it rain so hard (0 to 1) under a closed sky, or let it stop and give the sky back. `now`: with the street wet at once. */
   pour(hard: number, now = false): void {
-    const c = this.sky.cover;
-    if (hard > 0 && this.dry < 0) this.dry = c.value;
     this.rain.set(hard, now);
-    c.value = hard > 0 ? Math.max(this.dry, 0.9 + 0.1 * hard) : this.dry >= 0 ? this.dry : c.value;
-    if (hard <= 0) this.dry = -1;
+    this.sky.rain(this.closed(hard));
     clearTimeout(this.settle);
     this.settle = window.setTimeout(() => this.sky.bake(), 120);
   }
@@ -583,6 +588,8 @@ export class App {
     Horizon.now = this.terrain.hiding && !this.water.mirrors ? this.terrain.horizon : null;
     this.street.update(this.camera, this.clock);
     this.trimmings.update(this.camera, this.clock);
+    this.screens.update(this.clock);
+    this.fountains.update(this.camera, this.clock);
     this.rooftops.update(this.camera);
     this.photo.update(this.camera);
     if (this.hollow) { this.hollow.whole = this.posing || this.q.has('hold'); this.sky.light(this.hollow); this.hollow.aim(this.camera, this.finish.sun.value); }

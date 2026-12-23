@@ -20,7 +20,7 @@ import shapely
 from scipy.spatial import cKDTree
 
 from . import carpentry, facades as fa, fronts
-from . import geo, once, roofs, rooftops, vernacular, victorian
+from . import geo, halls, oldtowers, once, roofs, rooftops, vernacular, victorian
 from . import houses as told_of
 from .facades import linear
 from .roofs import FLAT, Block, facets, rings, triangles
@@ -492,6 +492,8 @@ def stand(j: Job, M: Mesh, blocks: list[Block], rng):
                         row, kind = 0, BLANK
                     for a in range(len(ts) - 1):
                         M.upright(pts[a], pts[a + 1], low - 0.15, ys[a], ys[a + 1], kind, row, u0=ts[a] * L)
+                    if row and near and flat:
+                        oldtowers.front(M, p, d, L, replace(g, top=min(ys) - crown), max(1, round(L / f.bay)), j, False, whole=False)
                     continue
                 face, beside, ga, gb, room = info[k]
                 t0 = float(np.dot(np.subtract(p, E[0][k]), E[1][k])) / max(E[2][k], 0.01)
@@ -519,9 +521,15 @@ def stand(j: Job, M: Mesh, blocks: list[Block], rng):
     if near:
         if j.floor is not None:
             carpentry.posts(M, j, TIMBER, BLANK if f.skin in (fa.DECK, fa.CLAPBOARD) else TIMBER)
+        oldtowers.corners(M, j, main)
         if j.plan and j.plan["top"] == "corner":
             victorian.turret(j, M, foot, j.ground + j.height)
         _above(j, M, blocks, main, rng)
+
+
+def faces(dx: float, dz: float) -> str:
+    """Which way a wall looks that runs along (dx, dz): east, south, west or north."""
+    return ("east", "south", "west", "north")[int(round(math.atan2(dx, -dz) / (math.pi / 2))) % 4]
 
 
 def _wall(j, M, b, p, q, d, L, pts, ts, ys, g, face, foot, k, along, style, rng, beside, room=0.0):
@@ -557,8 +565,11 @@ def _wall(j, M, b, p, q, d, L, pts, ts, ys, g, face, foot, k, along, style, rng,
             dress += 8
         if style["escape"] and 3 <= g.floors <= 7 and L > 4.5:
             free = [c for c in range(n) if not mask >> c & 1 and c != 0] or [0]
-            at = (j.tags.get("told") or {}).get("landing")
-            dress += 32 * (1 + (free[len(free) // 2] if at is None else min(max(int(at), 0), n - 1)))
+            told = j.tags.get("told") or {}
+            at, on = told.get("landing"), told.get("escape")
+            at = at.get(faces(*d)) if isinstance(at, dict) else at
+            if not isinstance(on, dict) or on.get(faces(*d)):
+                dress += 32 * (1 + (free[len(free) // 2] if at is None else min(max(int(at), 0), n - 1)))
     elif face in (BACK, SIDE) and n and f.balcony in (fa.LOGGIA, fa.SLAB, fa.TIMBER) and style["balcony"] and face == BACK:
         dress = style["balcony"]
     if f.ac and n and style["chance"][3] < 0.8:
@@ -587,6 +598,8 @@ def _wall(j, M, b, p, q, d, L, pts, ts, ys, g, face, foot, k, along, style, rng,
         row = wall_row(M, p, d, L, g, n, face, low, attic, units, door, dress, mask + .25 * (j.floor is not None), shop)  # a quarter over: a deck before the door, no steps
     for a in range(len(ts) - 1):
         M.upright(pts[a], pts[a + 1], foot if jetty <= .1 else g.first, ys[a], ys[a + 1], WALL, row, u0=ts[a] * L)
+    if j.near and b.kind == FLAT and n:
+        oldtowers.front(M, p, d, L, g, n, j, street)
     if j.near and style["frame"]:
         carpentry.timbers(M, p, d, L, g, n, f, lambda u: float(np.interp(u / L, ts, ys)), TRIM, j.seed + k, low or jetty > .1)
     if street and n and j.near and style["porch"] and low == 0 and not mask and not tall:
@@ -882,6 +895,9 @@ def weathered(clay, rng):
 def colours(j: Job, rng, pitched: bool) -> dict:
     f, p = j.family, j.tags
     wall, skin = tag_colour(p.get("facade_color")), f.skin
+    if wall is not None and wall[0] >= wall[1] >= wall[2] and wall.max() < 2.4 * wall.min() and p.get("facade_material") not in ("wood", "plaster"):
+        # a pale wall picked off a photo is often a shade too green: no stone or brick lies further from red than this
+        wall[1] = min(wall[1], wall[2] + .6 * (wall[0] - wall[2]))
     wall_told = wall is not None or p.get("facade_material") in MATERIAL
     if p.get("facade_material") in MATERIAL and f.wall != fa.CURTAIN:
         h, skin = MATERIAL[p["facade_material"]]
@@ -1001,6 +1017,7 @@ def _footprints(w) -> list[tuple[dict, object, bool]]:
 
 def _apart(w, raw, marks) -> list[tuple[dict, object, bool]]:
     """Buildings the map draws in parts, taken apart. Landmarks stay whole, and so does all that the laser has measured."""
+    from . import landmarks
     out, scan = [], w.data["scans"][0]
     for i, (p, poly, near) in enumerate(raw):
         sub = p.get("parts")
@@ -1017,7 +1034,8 @@ def _apart(w, raw, marks) -> list[tuple[dict, object, bool]]:
             out.append((p, poly, near))
         elif sub and (scan is None or not scan.measured.any()) and any(g.area > 1.5 for _, g in sub):
             own = {"class": p.get("class"), "subtype": p.get("subtype"), "names": p.get("names"), "name": p.get("name"), "part": True}
-            out += [({**q, **own}, g, True) for q, g in sub if g.area > 1.5]
+            clock = lambda q, g: {"what": "civic tower"} if landmarks.civic(p) and landmarks.stately(q, g) else {}
+            out += [({**q, **own, **clock(q, g)}, g, True) for q, g in sub if g.area > 1.5]
         else:
             out.append(({k: v for k, v in p.items() if k != "parts"}, poly, near))
     return out
@@ -1217,6 +1235,7 @@ def raise_all(w, log) -> None:
     close = about.query_ball_point(mid, 50, return_length=True) if houses else np.zeros(len(raw), int)
     grounds: list[float] = []
     shore = carpentry.shoreline(w) if home else None
+    rails = halls.tracks(w)
     quay = vernacular.waterside(home) if shore else home
     for (p, poly, near, xy), beside, count, by in zip(raw, company, crowd, close):
         lone, apart = count < 30, by < 5
@@ -1259,7 +1278,7 @@ def raise_all(w, log) -> None:
             if p.get("belled") and kin.tower:
                 kin = replace(kin, tower=None)
             kin = replace(kin, cross="none") if p.get("crossless") else kin
-            p = {**p, "look": kin, "seen_towers": (said.get(key) or {}).get("towers")}
+            p = {**p, "look": kin, "cc": w.place.get("cc") or "", "seen_towers": (said.get(key) or {}).get("towers")}
             fam = fronts.painted(said.get(key), fam)
             guess = guess or float(np.clip(0.26 * math.sqrt(poly.area) + 6, 7, 21))
         else:
@@ -1271,6 +1290,8 @@ def raise_all(w, log) -> None:
                 fam = fa.FAMILIES[fam.steep]
             if fam.skin == fa.CLAPBOARD and (guess or seen or 0) > 16.5:  # nobody frames six floors in timber boards
                 fam = replace(fam, skin=fa.STUCCO, corners=0.0)
+            if near and poly.area > (300 if p.get("part") else 3000) and fam.wall in (fa.PUNCHED, fa.CLASSICAL, fa.CURTAIN) and (guess or seen or 9) < 26 and halls.station(p, poly, rails):
+                fam = halls.walls(fam, where, bool(p.get("part")) and not p.get("facade_material"))
             if not home or known.roofs:
                 fam = vernacular.roofed(fam, known, guess or seen or 8, w.place.get("cc") or "", np.random.default_rng(seed + 11))
             fam = known.painted(fam, "flats" if poly.area > 420 else "house", seed)
@@ -1315,11 +1336,18 @@ def raise_all(w, log) -> None:
             jobs[-1].floor, jobs[-1].posts, jobs[-1].deck, jobs[-1].rail = stilts
         keys.append(key)
     vernacular.repaint(jobs, pairs, hood)
+    for j in jobs:
+        oldtowers.suit(j)
     close = [i for i, j in enumerate(jobs) if j.near and not j.tags.get("thing")]
     if close:
         for i, e in zip(close, _surroundings(w, [(jobs[i].poly, jobs[i].ground + jobs[i].height) for i in close])):
             jobs[i].edges = e
     shops = _shops(w, jobs, close)
+    if halled := halls.plan(w, jobs):
+        w.note("roofs of stations and great sheds", "invented", "", f"{halled:,}: canopies along the tracks on the map, glazed arches, north lights and rooflights, as halls of that size have them; outline and height are the map's or the laser's")
+    from . import fountains, screens
+    w.data["screens"] = screens.hang(w, jobs, year)
+    w.data["fountains"] = fountains.water(jobs)
     if planned := victorian.plan(w, jobs, pairs):
         w.note("wooden row fronts", "invented", "", f"{planned:,} narrow houses: outline, eaves and ridge are the map's and the laser's; bay, porch, stair, carving and paint are a builder's of the time, one plan to a row")
     log(f"raising {len(jobs)} buildings ({where})")
@@ -1437,7 +1465,7 @@ def _shops(w, jobs, close) -> list[dict]:
             slot[free] = (name, kind)
         usual = have[0][2]
         a, b = np.array(fronts[i].coords[0]), np.array(fronts[i].coords[-1])
-        looks = ("east", "south", "west", "north")[int(round(math.atan2(b[0] - a[0], -(b[1] - a[1])) / (math.pi / 2))) % 4]
+        looks = faces(b[0] - a[0], b[1] - a[1])
         rows = (jobs[job].tags.get("told") or {}).get("shops") or {}
         if said := rows.get(looks) or rows.get(""):  # somebody has looked
             from . import houses
