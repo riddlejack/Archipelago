@@ -3,6 +3,7 @@
 import * as THREE from 'three/webgpu';
 import { Break, If, Loop, float, int, max, min, smoothstep, texture, uniformArray, vec2 } from './nodes';
 import type { Source } from './load';
+import { chance, dice } from './pick';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -14,6 +15,8 @@ export interface Surface {
   rough: number;
   /** looks the same whichever way up it lies: no beds, no grain that runs level */
   turns?: boolean;
+  /** loose ground: whether its stones have the colour of the rock near by */
+  follows?: 'rock' | 'own';
   /** coarsest first. `depth` is metres from the lowest to the highest point, `level` where between them the face itself lies */
   sizes: { metres: number; depth: number; level?: number; files: { colour: string; relief: string } }[];
 }
@@ -86,8 +89,9 @@ export class Surfaces {
     const deep = this.fact(this.depth, layer);
     // as far as the tallest thing about could throw its shade
     const far = min(deep.mul(0.5).div(out), size.mul(0.12)).toVar(), way = vec2(sun.x, sun.y.negate()).div(size).toVar();
-    Loop(7, ({ i }: { i: N }) => {
-      const t = float(i).add(1).div(7).pow(2).mul(far).toVar();
+    const few = chance.on, n = few ? 3 : 7, from = few ? dice(1) : float(1);
+    Loop(n, ({ i }: { i: N }) => {
+      const t = float(i).add(from).div(n).pow(2).mul(far).toVar();
       const over = this.height(layer, uv.add(way.mul(t)), level).sub(h0).sub(t.mul(out)).toVar();
       lit.assign(min(lit, smoothstep(float(0), t.mul(0.10).add(deep.mul(0.012)), over).oneMinus()));
       If(lit.lessThan(0.02), () => { Break(); });
