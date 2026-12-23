@@ -2,7 +2,7 @@
 import * as THREE from 'three/webgpu';
 import {
   Discard, Fn, If, abs, atan, attribute, cameraPosition, cos, cross, dFdx, dFdy, dot, float, floor, fract, int, ivec2, length, max, mix, mod, normalize, oneMinus, positionLocal, positionWorld,
-  property, select, sin, smoothstep, step, texture, textureLoad, transformNormalToView, vec2, vec3, vec4,
+  property, select, sin, smoothstep, step, texture, textureLoad, transformNormalToView, uniformArray, vec2, vec3, vec4,
 } from './nodes';
 import type { Ring, Source, WorldDoc } from './load';
 import { noiseTexture } from './noise';
@@ -234,8 +234,7 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
   const { half } = g.skin, cn = g.skin.classes.n;
   const uvIn = (r: Ring) => (p: N) => p.sub(vec2(r.cx - r.half, r.cz - r.half)).div(r.half * 2);
   const uvOf = uvIn(g.skin), own = uvIn(g.ring);
-  const tiles = new THREE.DataTexture(new Float32Array(TILE.flatMap((t) => [t, 0, 0, 0])), 16, 1, THREE.RGBAFormat, THREE.FloatType);
-  tiles.needsUpdate = true;
+  const tiles = uniformArray(TILE, 'float') as N; // a texture would be one too many: a stage may have sixteen
 
   // the colour is worked out first and leaves the rest for the lighting to pick up
   const pN = property('vec3', 'gN'), pR = property('float', 'gR'), pS = property('float', 'gS'), pC = property('vec3', 'gC');
@@ -278,7 +277,7 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     const spots = [p.xz, up_(p)].map((q) => q.toVar()), sx = [dx.xz, up_(dx)].map((q) => q.toVar()), sy = [dy.xz, up_(dy)].map((q) => q.toVar());
     const layer = (cls: N) => {
       const q = select(abs(cls.sub(11)).lessThan(0.5), float(bed), cls).toVar(); // a bed is the sand or the stones of its shore
-      const s = textureLoad(tiles, ivec2(int(q), 0), int(0)).r.toVar();
+      const s = tiles.element(int(q)).toVar();
       const tint = vec3(0).toVar(), rel = vec4(0).toVar(), rough = float(0).toVar();
       [oneMinus(wall), wall].forEach((share, i) => If(share.greaterThan(0.004), () => {
         const cuv = spots[i].div(s), gx = sx[i].div(s), gy = sy[i].div(s);
@@ -315,7 +314,7 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     }
     if (stone) {
       // a wall too far off to have a mesh of its own (cliffs.ts) is the same rock as those that have one
-      const S = stone.doc, broad = texture(normal, uv).level(Math.max(0, Math.log2((25 * S.px) / g.ring.cell))).rg.sub(0.5);
+      const S = stone.doc, broad = texture(normal, uv).level(Math.max(0, Math.log2((25 * (S.px ?? 0.05)) / g.ring.cell))).rg.sub(0.5);
       const on = smoothstep(0.76, 0.52, n.y).mul(select(same(float(2)).greaterThan(0.5), float(0.25), float(1))).mul(smoothstep(1.12, 1.02, seen.g.div(max(seen.r, 0.004)))).toVar();
       const face = readStone(S, stone.seen, p, broad);
       col.mulAssign(mix(vec3(1), face.col, on));

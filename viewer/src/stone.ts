@@ -12,8 +12,8 @@ export interface StoneDoc {
   colour: string; relief: string;
   /** height of its first row, and the metres it covers up and along; it runs on beyond that, the other way up and from the beginning */
   top: number; high: number; wide: number;
-  /** metres to a pixel */
-  px: number;
+  /** metres to a pixel (0.05 in worlds made before there were others) */
+  px?: number;
   /** how far along each direction starts, and the colour of it all */
   slide: number[]; mean: [number, number, number];
 }
