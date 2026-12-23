@@ -7,6 +7,7 @@ import {
   smoothstep, sqrt, step, texture, textureLoad, transformNormalToView, varying, vec2, vec3, vec4,
 } from './nodes';
 import { solid } from './casters';
+import { madeOf } from './houses-seen';
 import { FOR_KEPT, FOR_LIVE, type SunMaps } from './sun-maps';
 import type { Source, WorldDoc } from './load';
 import { sampleLayer, type Layers } from './terrain';
@@ -124,7 +125,11 @@ export class Buildings {
       out.casters.add(caster(g, mat, FOR_KEPT));
       const near = new THREE.Group();
       if (list.length < 2 && k < 9000 || Math.hypot(box.getCenter(new THREE.Vector3()).x, box.getCenter(new THREE.Vector3()).z) > 1200) near.add(caster(g, mat, FOR_LIVE));
-      else for (const part of finer(g, P3, index, list.map((i) => S.subarray(i * T, i * T + T)))) near.add(caster(part, mat, FOR_LIVE));
+      else {
+        const parts = finer(g, P3, index, list.map((i) => S.subarray(i * T, i * T + T)));
+        for (const part of parts) near.add(caster(part, mat, FOR_LIVE));
+        madeOf(m, parts.map((part) => ({ start: part.drawRange.start, count: part.drawRange.count, box: part.boundingBox! })));
+      }
       near.matrixAutoUpdate = near.matrixWorldAutoUpdate = false; // (they stand where they stand)
       out.near.push({ group: near, ball: g.boundingSphere });
       out.casters.add(near);
@@ -848,8 +853,8 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         const high1 = p.y.add(wallA.y).toVar(), whole = round1.mul(step(c.y, 0)).toVar(), drum = floor(high1.div(2.3)).toVar(), own1 = h2(drum, floor(seed.mul(64)).add(floor(wallA.x.sub(400).div(40)))).toVar();
         const cutAt = mix(vec2(dot(p, X), dot(p, Y).negate()), vec2(wallA.x, high1.negate()), round1).add(vec2(floor(seed.mul(64)).mul(0.731), 0)).toVar();
         const q = facing(lent, { layer: c.x.add(whole), metres: mix(abs(c.y), float(1.7), whole), depth: mix(c.z, c.z.mul(0.5), whole), level: c.w, grit: float(0), gritMetres: float(1) }, cutAt.add(vec2(own1.mul(1.31), own1.mul(3.7)).mul(whole)), vec3(dot(sun, X1), dot(sun, Y1), dot(sun, n)));
-        const seamD = line(abs(fract(high1.div(2.3)).sub(0.5)).sub(0.5).mul(2.3), 0.009, dv).mul(whole).toVar();
-        col.mulAssign(mix(float(1), own1.mul(0.24).add(0.87), whole).mul(oneMinus(seamD.mul(0.6))));
+        const seamD = line(abs(fract(high1.div(2.3)).sub(0.5)).sub(0.5).mul(2.3), 0.005, dv).mul(smoothstep(0.36, 0.60, texture(noiseTexture(), vec2(wallA.x.div(3.1), drum.mul(0.37))).b)).mul(whole).toVar(); // filled for most of its length
+        col.mulAssign(mix(float(1), own1.mul(0.24).add(0.87), whole).mul(oneMinus(seamD.mul(0.5))));
         // the blocks of a column hardly tell apart across a square; what is carved is of one piece, dark where rain never washes it
         const great1 = step(c.y, -0.01).mul(ofWall).toVar(); // but the wall's own blocks do, and in a great old front they come from many quarries
         col.mulAssign(mix(vec3(1), pow(max(q.tint, vec3(0.02)), vec3(great1.mul(0.25).add(1))), mix(mix(float(0.42), float(0.9), smoothstep(70, 8, dist)).mul(oneMinus(carved.mul(0.75))).mul(oneMinus(ofWall.mul(0.45))), float(0.72), great1)));

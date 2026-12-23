@@ -64,7 +64,8 @@ export const STYLES = [
   'sari', 'sarong', // longyi, lungi, sarong, kain with a shirt or blouse
   'wrapper', // West and Central African printed cloth: wrapped skirt and top, or a dress
   'boubou', 'shuka', 'poncho', 'pollera', 'deel', 'chuba', 'aodai', 'yukata', 'hanbok', 'monk', 'habit', 'cassock',
-  'vestment', // what a priest or a bishop says Mass in, white
+  'vestment', 'bishop', 'choir', // what a priest says Mass in, white, and a bishop, with his mitre; and what clergy, monks and nuns wear who only attend
+  'formal', // dark suits and black dresses, for a state occasion
 ] as const;
 export type Style = (typeof STYLES)[number];
 

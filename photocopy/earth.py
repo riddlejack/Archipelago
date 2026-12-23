@@ -257,7 +257,7 @@ def grammar() -> dict[str, tuple[dict, dict]]:
         "thing": ({"thing": lambda v: text(v, 60, 2), "at": spot, "parts": parts}, {"turn": number(-360, 360), "instead": yes}),
         "story": ({"story": lambda v: text(v, touches.STORY, 12), "at": spot}, {"title": lambda v: text(v, 60, 2)}),
         # a crowd belongs to the day it came together, and is there when a world shows that day
-        "gathering": ({"gathering": lambda v: text(v, 70), "at": spot, "on": day, "from": clock, "to": clock, "people": number(20, 500_000, True)}, {"toward": spot, "seated": number(0, 1), "front": among("smart", "vestment", "vestment smart")}),
+        "gathering": ({"gathering": lambda v: text(v, 70), "at": spot, "on": day, "from": clock, "to": clock, "people": number(20, 500_000, True)}, {"toward": spot, "seated": number(0, 1), "front": among("smart", "formal", "vestment", "vestment smart", "vestment formal")}),
     }
 
 
