@@ -231,6 +231,9 @@ def _solve(w, path: Path, a):
         sky.kind = a.clouds or sky.kind
         d["sky"] = sky.doc()
         print("  sky: too little of it to read, but the light is " + ("that of an overcast day" if sky.cover > 0.9 else "plain sun"))
+    elif sky is None and (sky := skies.scrap(straight, alt, above)) is not None:
+        d["sky"] = sky.doc()
+        print("  sky: a scrap of it, at dusk")
     elif sky is not None:
         night = sky.glow is not None
         sky.kind = a.clouds or sky.kind
@@ -264,6 +267,9 @@ def _solve(w, path: Path, a):
             doc = bundle.write(w, out, doc["title"], doc["id"], doc["photos"], precise=doc["anchor"]["precise"])
             save(w, out)
         chart = dress.learn(w, up, pixels, who, named, geo.sun(w.frame.lat, w.frame.lon, then))
+    if sky is not None and (red := skies.blush(sky, chart)) is not None:
+        d["sky"]["blush"] = red
+        print(f"  its clouds " + ("do not burn" if red < 0.15 else f"burn {100 * red:.0f}% as red as the last light can make them"))
     if fit.confidence not in ("low", "none") and _fronts(w, ident, fit, straight, up, above, who, then, a.old, chart):
         from . import bundle
         doc = bundle.write(w, out, doc["title"], doc["id"], doc["photos"], precise=doc["anchor"]["precise"])
@@ -297,6 +303,9 @@ def _solve(w, path: Path, a):
     if sky is not None and night:
         doc["receipt"] = [r for r in doc["receipt"] if r["part"] != "aurora"] + [dict(part="aurora", how="inferred", source="your photo",
                           detail="the sky in the frame is its own; " + ("aurora as strong as in it is made up all round" if sky.glow else "it shows none, so there is none"))]
+    elif sky is not None and sky.cover is None:
+        doc["receipt"] = [r for r in doc["receipt"] if r["part"] != "afterglow"] + [dict(part="afterglow", how="inferred", source="your photo",
+                          detail="the scrap of sky in the frame has no red in it, so no cloud burns" if d["sky"]["blush"] < 0.15 else "as red as the scrap of sky in the frame")]
     elif sky is not None and sky.cloud is None:
         doc["receipt"] = [r for r in doc["receipt"] if r["part"] != "clouds"] + [dict(part="clouds", how="inferred", source="your photo",
                           detail="hardly any sky in the frame; " + ("no sun and shade on anything, so overcast" if sky.cover > 0.9 else "sun and shade on things, so the sun was out") + "; the clouds are made up")]
