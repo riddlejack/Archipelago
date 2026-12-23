@@ -491,7 +491,7 @@ export async function houses(plot: Plot): Promise<Part> {
       receipt: [
         { part: 'building outlines', how: 'mapped', source: 'Overture Maps', detail: M.count.toLocaleString('en') },
         { part: 'building heights', how: 'mapped', source: 'Overture Maps', detail: `${told.toLocaleString('en')} of ${made.length.toLocaleString('en')} buildings` },
-        ...(seen ? [{ part: 'building heights', how: 'surveyed' as const, source: 'Google Open Buildings 2.5D Temporal (CC BY 4.0), read off Sentinel-2 in 2023', detail: `${seen.toLocaleString('en')} of ${made.length.toLocaleString('en')} buildings the map gives no height for, usually to within some three meters` }] : []),
+        ...(seen ? [{ part: 'building heights', how: 'surveyed' as const, source: 'Google Open Buildings 2.5D Temporal (CC BY 4.0), read off Sentinel-2 in 2023', detail: `${seen.toLocaleString('en')} of ${made.length.toLocaleString('en')} buildings, usually to within some three meters` }] : []),
         { part: 'building heights', how: 'inferred', source: 'neighbours, size and region', detail: `${(made.length - told - seen).toLocaleString('en')} of ${made.length.toLocaleString('en')} buildings` },
         ...(paint.weight ? [{ part: 'wall colours', how: 'inferred' as const, source: 'Overture Maps', detail: `as common as on the ${kit.hues!.of.toLocaleString('en')} houses ${kit.hues!.wide ? 'of the country' : 'of the region'} whose colour people wrote down` }] : []),
         { part: 'facades', how: 'invented', source: '', detail: "windows, doors, balconies, roofs, colours and the shops without a name follow each building's type, height and region, not its real face" },
