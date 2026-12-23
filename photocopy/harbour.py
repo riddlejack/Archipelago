@@ -105,6 +105,9 @@ def moor(w) -> None:
         turn = math.atan2(float(gy.mean()), float(gx_.mean())) + rng.normal(0, .14) + rng.choice([0, math.pi])
         boats.append(dict(at=(float(x[a, b]), float(ground[a, b]), float(z[a, b])), way=(math.cos(turn), math.sin(turn)), long=float(rng.uniform(3.8, 5.4)), ashore=True, look=int(rng.integers(1 << 30)), kind=kind,
                           pitch=float(np.clip(gx[a, b] * math.cos(turn) + gz[a, b] * math.sin(turn), -.15, .15))))
+    if sum(b["ashore"] for b in boats) > 7:  # where there is a hard to draw them up on, few are left in the water
+        few = [b for b in boats if not b["ashore"]][:5]
+        boats = few + [b for b in boats if b["ashore"]]
     w.data["boats"] = boats
     if boats:
         ashore = sum(b["ashore"] for b in boats)
