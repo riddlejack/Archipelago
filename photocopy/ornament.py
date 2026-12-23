@@ -92,10 +92,34 @@ def _pack() -> dict:
         return {k: z[k] for k in z.files}
 
 
+@lru_cache(None)
+def _flat(name: str) -> dict:
+    """A round capital rolled out into a pilaster's: the front leaf, those beside it and the two scrolls at its corners, on a flat face. One across is half the
+    pilaster's width, and nought out its face; its sides close at -1."""
+    z, most = _pack(), math.radians(56)
+    p, n = z[name + "p"] / 2000, z[name + "n"] / 127
+    t, r = np.arctan2(p[:, 0], p[:, 2]), np.hypot(p[:, 0], p[:, 2])
+    seen = np.abs(t) <= most
+    tri = z[name + "t"].astype(int)
+    tri = tri[seen[tri].any(1) & (np.ptp(t[tri], axis=1) < 1.5)]
+    bell = 1 + .32 * np.clip(p[:, 1] / 2.56, 0, 1) ** 2  # it widens towards the slab on top
+    P = np.stack([np.clip(t / most, -1, 1) * bell, p[:, 1], np.where(seen, .46 * np.maximum(r - .98, 0), -1.0)], 1)
+    c, s = np.cos(-t), np.sin(-t)
+    N = np.stack([n[:, 0] * c + n[:, 2] * s, n[:, 1], -n[:, 0] * s + n[:, 2] * c], 1)
+    N[~seen] = np.stack([np.sign(t[~seen]), 0 * t[~seen], 0 * t[~seen]], 1)
+    keep, tri = np.unique(tri, return_inverse=True)
+    return {"p": P[keep], "n": N[keep], "a": z[name + "a"][keep], "t": tri.reshape(-1, 3)}
+
+
 def carved(M, name: str, c, y: float, way, scale, kind=TRIM):
-    """A figure or a capital from the library, standing at c on y. `way` is where its face looks, `scale` its size across, up and out."""
-    z = _pack()
-    p, n = z[name + "p"] / 20000 * (10 if name.endswith("c") else 1), z[name + "n"] / 127
+    """A figure or a capital from the library, standing at c on y. `way` is where its face looks, `scale` its size across, up and out. "flat" before a capital's
+    name: as a pilaster has it."""
+    if name.startswith("flat "):
+        z, name = {name[5:] + k: v for k, v in _flat(name[5:]).items()}, name[5:]
+        p, n = z[name + "p"], z[name + "n"]
+    else:
+        z = _pack()
+        p, n = z[name + "p"] / 20000 * (10 if name.endswith("c") else 1), z[name + "n"] / 127
     l = math.hypot(*way)
     f, g = (way[0] / l, way[1] / l), (-way[1] / l, way[0] / l)  # out, and across: to its left, the viewer's right
     turn = lambda q: np.stack([-g[0] * q[:, 0] + f[0] * q[:, 2], q[:, 1], -g[1] * q[:, 0] + f[1] * q[:, 2]], 1)
@@ -109,7 +133,8 @@ def carved(M, name: str, c, y: float, way, scale, kind=TRIM):
     M.U += [(CUT + 40 * a / 255, 1.0 if getattr(M, "plain", False) is True else 0.0) for a in z[name + "a"].tolist()]
     M.K += [kind] * len(P)
     M.R += [0] * len(P)
-    M.T += [tuple(q) for q in (z[name + "t"].astype(int) + o).tolist()]
+    t = z[name + "t"].astype(int) + o
+    M.T += [tuple(q) for q in (t if sx > 0 else t[:, ::-1]).tolist()]  # one less than nothing across is its mirror image
 
 
 def lathe(M, c, profile, sides=16, kind=TRIM, start=0.0, sweep=TAU, crease=0.6, lobes=0, depth=0.0):
@@ -252,6 +277,35 @@ def tent(M, pts, y, apex, kind=PITCHED, over=0.0, y_over=None):
 FOOT = [(1.30, .35), (1.37, .39), (1.40, .46), (1.37, .53), (1.29, .58), (1.24, .60), (1.18, .64), (1.15, .70), (1.18, .75), (1.22, .77), (1.25, .81), (1.22, .86), (1.13, .89), (1.05, .92), (1.0, 1.0)]
 
 
+def _scrolled(M, c, d, y, h, r, sides) -> None:
+    """An Ionic capital: a cushion, over it a band that rolls up at both ends into a scroll, front and back, and a thin slab."""
+    n = out(d)
+    lathe(M, c, [(r, y), (r * 1.1, y + h * .04), (r * 1.1, y + h * .12), (r * .98, y + h * .16), (r * .98, y + h * .34), (r * 1.22, y + h * .52), (r * 1.22, y + h * .60)], sides, TRIM)
+    M.box(c, d, (r * 1.30, r * 1.02), y + h * .56, y + h * .84, TRIM, under=True)
+    M.box(c, d, (r * 1.42, r * 1.22), y + h * .84, y + h, TRIM, under=True)
+    R, m = h * .40, 14
+    P = lambda x, v, q: (c[0] + d[0] * x + n[0] * q, v, c[1] + d[1] * x + n[1] * q)
+    a = np.arange(m + 1) * TAU / m
+    for e in (-1, 1):
+        x0, y0 = e * r * 1.30, y + h * .47
+        roll = np.array([[P(x0 + R * w * math.cos(t), y0 + R * w * math.sin(t), q) for t in a] for q, w in ((-r * 1.08, 1), (-r * .5, .78), (0, .70), (r * .5, .78), (r * 1.08, 1))])
+        face = np.array([[(d[0] * math.cos(t), math.sin(t), d[1] * math.cos(t)) for t in a]] * 5)
+        sheet(M, roll[::-1], face, TRIM)
+        for f in (-1, 1):
+            q, N = f * r * 1.08, (n[0] * f, 0.0, n[1] * f)
+            ring = [P(x0 + R * math.cos(t), y0 + R * math.sin(t), q) for t in a[:-1]]
+            lie = np.cross(np.subtract(ring[1], ring[0]), np.subtract(ring[2], ring[1])) @ np.array(N) > 0
+            M.face(ring if lie else ring[::-1], N, TRIM)
+            t = np.linspace(0, 2.4 * TAU, 34)  # the scroll itself, a band that stands out from it and winds in to the eye
+            k = np.stack([np.stack([x0 - e * g * np.sin(t), y0 + g * np.cos(t)], 1) for g in (R * (1 - .84 * t / t[-1]), R * (1 - .84 * t / t[-1]) - R * .11)], 1)
+            for w, (i0, v0), (i1, v1) in ((-1, (0, 0.0), (0, h * .07)), (0, (0, h * .07), (1, h * .07)), (1, (1, h * .07), (1, 0.0))):  # its outer edge, its face and its inner edge
+                b = np.array([[P(*k[i, i0], q + f * v0), P(*k[i, i1], q + f * v1)] for i in range(len(t))])
+                rays = [N if w == 0 else (-w * d[0] * -e * math.sin(g), -w * math.cos(g), -w * d[1] * -e * math.sin(g)) for g in t]
+                G = np.array([[g, g] for g in rays])
+                g = np.cross(b[1:, 0] - b[:-1, 0], b[:-1, 1] - b[:-1, 0])
+                sheet(M, *((b, G) if float((g * G[:-1, 0]).sum()) > 0 else (b[:, ::-1], G)), TRIM)
+
+
 def column(M, c, y0, y1, r, order="corinthian", d=(1.0, 0.0), sides=None, start=0.0, sweep=TAU, fine=True):
     """A column with its base and capital. `r` is half the thickness at the foot. With a sweep of less than a whole turn it
     is a column half sunk in a wall."""
@@ -275,6 +329,8 @@ def column(M, c, y0, y1, r, order="corinthian", d=(1.0, 0.0), sides=None, start=
             bell = [(R * 1.1, top), (R * 1.0, top + cap * 0.07), (R * 1.3, top + cap * 0.45), (R * 1.15, top + cap * 0.5), (R * 1.5, top + cap * 0.88)]
             lathe(M, c, bell if fine else [bell[0], bell[2], bell[4]], n, TRIM, start, sweep, 0.5)
             M.box(c, d, (r * 1.32, r * 1.32), y1 - cap * 0.12, y1, TRIM, under=True)
+    elif order == "ionic" and n >= 10 and r > .12 and afford(M, "scrolls", 1300, 60000):
+        _scrolled(M, c, d, top, cap, r * 0.86, n)
     else:
         neck = [(r * 0.86, top), (r * 0.92, top + cap * 0.12), (r * 0.87, top + cap * 0.2), (r * 0.88, top + cap * 0.42), (r * 1.16, top + cap * 0.66)]
         lathe(M, c, neck if fine else neck[3:], n, TRIM, start, sweep, 0.9)
@@ -295,10 +351,10 @@ def pilaster(M, a, d, u, w, y0, y1, o, rich=True):
     base, cap = min(w * 0.5, H * 0.07), min(w * (1.0 if rich else 0.42), H * 0.14)
     M.ledge(p, q, y0, y0 + base, o * 1.35)
     M.ledge(p, q, y0 + base, y1 - cap, o)
-    if rich and w > 1 and afford(M, "flat capitals", 1700, 76000):  # half a capital, pressed flat
-        n = out(d)
+    if rich and w > 1 and afford(M, "flat capitals", 600, 76000):
         k = min(w * 1.15, H * 0.14)
-        carved(M, "fc", at(a, d, u, o * 0.15), y1 - k, n, (w * 0.5, k / 2.5, o * 0.85))
+        M.ledge(at(a, d, u - w * .48), at(a, d, u + w * .48), y1 - k - .02, y1, o)
+        carved(M, "flat " + ("nc" if w > 1.6 and afford(M, "flat capitals near", 2757, 36000) else "fc"), at(a, d, u, o), y1 - k, out(d), (w * 0.5, k / 2.55, w * 0.5))
     elif rich:
         A, B = at(a, d, u - w * 0.5), at(a, d, u + w * 0.5)
         moulding(M, [A, B], [(o, y1 - cap), (o * 1.25, y1 - cap * 0.92), (o * 1.05, y1 - cap * 0.85), (o * 1.3, y1 - cap * 0.4), (o * 1.75, y1 - cap * 0.14), (o * 1.75, y1), (0, y1)], ends=True)
@@ -509,7 +565,8 @@ def clock(M, c, d, y, r, dark=False, fine=True):
     for i in range(12):
         t, w = i * TAU / 12, 0.035 if i % 3 else 0.055
         M.face([P(t - w, r * 0.76, 0.125), P(t + w, r * 0.76, 0.125), P(t + w * 0.85, r * 0.93, 0.125), P(t - w * 0.85, r * 0.93, 0.125)], N, mark)
-    for t, l, w in ((0.92, 0.5, 0.06), (5.0, 0.78, 0.04)):  # ten past ten or so
+    hour = getattr(M, "hour", 10.17)  # what the clocks of the place said
+    for t, l, w in ((hour % 12 / 12 * TAU, 0.5, 0.06), (hour % 1 * TAU, 0.78, 0.04)):
         s, e = (math.sin(t), math.cos(t)), (math.cos(t), -math.sin(t))
         q = [(-e[0] * w, -e[1] * w), (e[0] * w, e[1] * w), (s[0] * l, s[1] * l)]
         M.face([(c[0] + d[0] * x * r + n[0] * 0.13, y + yy * r, c[1] + d[1] * x * r + n[1] * 0.13) for x, yy in q], N, mark)
@@ -539,11 +596,46 @@ def _stroke(s: str) -> np.ndarray:
     return q[np.r_[True, np.hypot(*np.diff(q, axis=0).T) > 1e-3]]
 
 
+def _runs(back, lo: float, hi: float) -> list[tuple[float, float]]:
+    """The level stretches of a wall between two places along it, where a word can stand whole."""
+    x = np.linspace(lo, hi, max(2, round((hi - lo) / .1)))
+    v = np.array([back(q) for q in x])
+    cut = np.r_[0, np.nonzero(np.abs(np.diff(v)) > .06)[0] + 1, len(x)]
+    return [(float(x[p]), float(x[q - 1])) for p, q in zip(cut, cut[1:]) if x[q - 1] - x[p] > .5]
+
+
+def _set(words: list[float], runs: list[tuple[float, float]], space: float) -> tuple[float, list[int]]:
+    """Which stretch each word stands on, in order, so that the lettering is as large as it can be: the size, and the first word of each stretch and the end."""
+    wide = lambda i, k: sum(words[i:k]) + space * (k - i - 1)
+    best = {0: (math.inf, [0])}  # words set so far: the size they allow
+    for lo, hi in runs:
+        room = {}
+        for i, (size, cuts) in best.items():
+            for k in range(i, len(words) + 1):
+                new = min(size, (hi - lo) / wide(i, k)) if k > i else size
+                if new > room.get(k, (0, 0))[0]:
+                    room[k] = (new, [*cuts, k])
+        best = room
+    return best[len(words)]
+
+
 def inscribe(M, a, d, u, y, h, text, room=1e9, o=0.02, kind=IRON, back=None):
-    """Letters h high along a wall, centred u along it, their feet on y; smaller if there is not the room. `back` says how far the wall stands back at a place along it.
+    """Letters h high along a wall, centred u along it, their feet on y; smaller if there is not the room. `back` says how far the wall stands back at a place along it:
+    where it steps, whole words stand on each level stretch of it, as they were cut.
     Drawn as with a broad pen: what falls to the right is thick, what climbs is thin, and every end on a line has its small foot."""
+    if back and room < 1e8 and "·" in text:
+        runs = _runs(back, u - room / 2, u + room / 2)
+        words = [w for w in text.split("·") if w]
+        size = lambda w: sum(max(_stroke(s)[:, 0].max() for s in STROKES[ch].split("|")) + .28 if ch in STROKES else .42 for ch in w)
+        if len(runs) > 1 and len(words) >= len(runs):
+            fit, cuts = _set([size(w) for w in words], [(p + .5, q - .5) for p, q in runs], size("·"))
+            if fit > .55 * h:
+                for (p, q), i, k in zip(runs, cuts, cuts[1:]):
+                    if k > i:
+                        inscribe(M, a, d, (p + q) / 2, y + (h - min(h, fit)) / 2, min(h, fit), "·".join(words[i:k]), min(q - p - 1, 1.5 * min(h, fit) * sum(size(w) for w in words[i:k])), o + .03, kind, back)
+                return
     signs = [[_stroke(s) for s in STROKES.get(ch, "").split("|") if s] for ch in text]
-    wide = [max(g[:, 0].max() for g in got) + .28 if got else .42 for got in signs]
+    wide = [max(g[:, 0].max() for g in got) + (.28 if len(got) > 1 or np.ptp(got[0][:, 0]) > .01 else .36) if got else .42 for got in signs]
     if not any(signs):
         return
     h = min(h, room / sum(wide))
@@ -552,7 +644,7 @@ def inscribe(M, a, d, u, y, h, text, room=1e9, o=0.02, kind=IRON, back=None):
     n, lines = out(d), []
     at_x, offs = [], []
     for x, w, got in zip(start, wide, signs):
-        off, w = o, w - .28
+        off, w = o, max(w - .28, .1)
         if back and got:  # a letter that would lie across a step in the wall moves to the side most of it is on
             far = [back(u + (x + w * t - pen / 2) * h) for t in np.linspace(-.3, 1.3, 17)]  # and stands a little clear of it
             mid = far[8]
@@ -625,12 +717,14 @@ def vane(M, c, y, h, kind=GILT):
 
 def statue(M, c, y, h, yaw=0.0, seed=0, fine=True):
     """A robed figure on a block, one of the library's: with its folds for those that are near and few, plainer for a long row."""
-    f, g = (math.sin(yaw), math.cos(yaw)), (math.cos(yaw), -math.sin(yaw))
+    g = (math.cos(yaw), -math.sin(yaw))
     b = h * 0.10
     M.box(c, g, (h * 0.17, h * 0.15), y, y + b, TRIM)
+    turn, swap = yaw + (0.0, 0.42, -0.30, 0.18, -0.46, 0.30, -0.12)[seed % 7], -1 if seed // 6 % 2 else 1  # in a row no two stand alike: another figure, turned, or its mirror image
+    f = (math.sin(turn), math.cos(turn))
     size = "n" if fine and h > 1.4 and afford(M, "figures", 2400, 36000) else "f"
     s = (h - b) * 0.985
-    carved(M, f"{size}{seed % 6}", c, y + b - 0.004 * h, f, (s, s, s))
+    carved(M, f"{size}{seed % 6}", c, y + b - 0.004 * h, f, (s * swap, s * (1.0, 0.96, 1.03, 0.98, 1.01)[seed % 5], s))
 
 
 def balustrade(M, path, y, h=1.05, closed=False, fine=True, every=4.0, posts=True, budget=400):

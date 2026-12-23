@@ -35,6 +35,8 @@ const ASTRIDE = /Straight|Slim|Skinny|Wide|mDress|Jogger|Cargo|Shorts|Long|Salwa
 interface Known { p: PersonAt; back: PersonAt | null; thing: GearName; ride: Doable; halt: Doable; pedals: boolean; size: number; one: number; seen: number }
 const Z = new THREE.Vector3(0, 0, 1), X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0);
 
+/** told where the visitor's own bicycle is drawn */
+export type Placed = (x: number, y: number, z: number, q: THREE.Quaternion, size: number) => void;
 export class Riders {
   private readonly things = new Things();
   private readonly known = new Map<number, Known>();
@@ -83,10 +85,11 @@ export class Riders {
   begin(camera: THREE.PerspectiveCamera): void { this.things.begin(camera); this.turn++; }
 
   /** One of them where it is now, `a` of the way through a step of the traffic, and into `out` whoever is on it. */
-  put(c: Car, a: number, at: { x: number; y: number; z: number; yaw: number; pitch: number; roll?: number }, time: number, out: PersonAt[]): void {
+  put(c: Car, a: number, at: { x: number; y: number; z: number; yaw: number; pitch: number; roll?: number }, time: number, out: PersonAt[], own?: Placed): void {
     const k = this.who(c), { p } = k, far = (c.came - c.v * 0.1 * (1 - a)) / k.size, down = c.odown + (c.down - c.odown) * a, roll = (at.roll ?? 0) * 0.3 + c.olean + (c.lean - c.olean) * a - (k.pedals ? 0.03 : 0.015) * down;
     this.q.setFromAxisAngle(Y, at.yaw).multiply(this.r.setFromAxisAngle(X, -at.pitch)).multiply(this.r.setFromAxisAngle(Z, roll));
     this.things.put(k.thing, at.x, at.y, at.z, this.q, k.one, 0xffffff, k.size, far);
+    if (own && k.pedals) { this.things.put('cockpit', at.x, at.y, at.z, this.q, k.one, 0xffffff, k.size); own(at.x, at.y, at.z, this.q, k.size); }
     const tilt: [number, number] = [roll, at.pitch];
     for (const o of k.back ? [p, k.back] : [p]) { o.x = at.x; o.y = at.y; o.z = at.z; o.yaw = at.yaw; o.tilt = tilt; out.push(o); }
     p.act = k.ride; p.turn = k.pedals ? far / BIKE.gear : undefined;

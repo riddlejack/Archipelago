@@ -915,11 +915,11 @@ def cut_banks(w) -> None:
     T = np.maximum(T, .1)
     # (roots hold a metre or so; the gravel and loam under them lie as loose earth lies, not much steeper than one can walk up)
     step = np.minimum(.62 * T, 1.25) * np.clip(1 + 4 * rough, .5, 1.5)
-    lip = 1 - .6 * step / T
+    lip = 1 - .6 * np.minimum(.75 * T, 2.4) * np.clip(1 + 4 * rough, .5, 1.5) / T  # (where the turf ends goes by how the laser has rounded it, not by how deep the roots go)
     half = np.clip(.65 * np.maximum(g.cell, .8) * lean / T, .02, .2)  # a cell or two from its foot to its lip
     now = _stepped(over, T, step, lip, half)
     w.ground[0] = np.where(both, h, h + (now - over) * k).astype(h.dtype)
-    w.data["bank_shape"] = {n: v.astype(np.float16) for n, v in dict(over=over, T=T, step=step, lean=lean, k=np.where(both, 0, k), now=over + (now - over) * np.where(both, 0, k)).items()}
+    w.data["bank_shape"] = {n: v.astype(np.float16) for n, v in dict(over=over, T=T, step=step, lip=lip, lean=lean, k=np.where(both, 0, k), now=over + (now - over) * np.where(both, 0, k)).items()}
     sharp_banks(w)
 
 
@@ -946,7 +946,7 @@ def sharp_banks(w) -> None:
     rng = np.random.default_rng(11)
     stray = lambda m: (v := ndimage.gaussian_filter(rng.standard_normal(x.shape), m / c.cell)) / v.std()
     each = np.maximum(at["lean"], .2) / at["T"]  # what a metre toward the water is worth of its height
-    lip = 1 - .6 * at["step"] / at["T"] + each * (.34 * stray(1.6) + .14 * stray(.45))
+    lip = at["lip"] + each * (.34 * stray(1.6) + .14 * stray(.45))
     now = _stepped(at["over"], at["T"], at["step"], np.clip(lip, .15, .97), .26 * each)
     sheer = (now < .9 * at["T"]) & (now > .9 * (at["T"] - at["step"]))
     now = now + sheer * (.09 * stray(.5) + .05 * stray(.25))

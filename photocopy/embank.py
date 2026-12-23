@@ -441,13 +441,15 @@ def things(w):
     over = [f.geom.buffer(surface.width_of(f) / 2) for f in w.data["near"].get("segment", []) if f.geom.geom_type == "LineString"]
     over = shapely.STRtree(over) if over else None
     crag, own = w.data.get("cliff", {}).get(0), _native(w)
+    # a village builds with what it finds; cut blocks are for cities
+    village = sum(f.geom.area for f in w.data["mid"].get("building", w.data["near"].get("building", [])) if f.geom.geom_type == "Polygon") < 4e5
     for q, y1, y0, under, way, *far in w.data["embanked"]:
         ln = shapely.LineString(q)
         crossed = over is not None and len(over.query(ln, predicate="crosses")) > 0
         fall = float(np.median(y1 - y0)) - (1.2 if under else 0)
         broad = far[0] if far else _broad(w, q, y1)
         yield ln.buffer(.4, cap_style="flat", join_style="mitre"), {"line": q, "tops": y1, "broad": broad, "feet": y0, "rail": fall > RAIL and not crossed and (not way or bool(far)), "under": under, "embankment": True,
-                                                                      **({"stone": own} if own and crag is not None and _by(w.grids[0], crag, q) else {})}
+                                                                      **({"stone": own or "#8f897d"} if village or own and crag is not None and _by(w.grids[0], crag, q) else {})}
 
 
 def _native(w) -> str | None:
@@ -483,14 +485,55 @@ def _broad(w, q: np.ndarray, y1: np.ndarray) -> float:
     return best
 
 
+def _vaults(j, M, ln, y1, y0) -> None:
+    """In a high wall of rough stone by a harbour or under a terrace: dark arched vaults where boats and nets are kept, and the spouts that drain it."""
+    from . import ornament as o
+    from .ornament import HOLE
+    run = np.r_[0, np.cumsum(np.hypot(*np.diff(ln, axis=0).T))]
+    for i in range(len(ln) - 1):
+        l = float(run[i + 1] - run[i])
+        if l < 1.6:
+            continue
+        d, m = (ln[i + 1] - ln[i]) / l, ln[i]
+        a = tuple(m + np.array(o.out(d)) * .25)
+        for k in range(max(1, int(l / 5.2))):
+            u = l * (k + .5) / max(1, int(l / 5.2))
+            top, foot = float(np.interp(u, (0, l), y1[i:i + 2])), float(np.interp(u, (0, l), y0[i:i + 2]))
+            odd = (int(abs(a[0] * 13 + a[1] * 7)) + 5 * k + j.seed) % 5
+            if top - foot > 3.3 and l > 3 and odd < 4:
+                w = min(1.5 + .35 * odd, l * .5)
+                high = min(top - foot - .9, 1.5 + w * .7)
+                o.opening(M, a, d, u, w, foot - .3 if odd else top - .7 - high * .62, foot + high if odd else top - .7, 2, HOLE, frame=.22, proud=.05, sill=False)
+            elif top - foot > 1.6:
+                o.opening(M, a, d, u, .16, foot + (top - foot) * .45, foot + (top - foot) * .45 + .2, 0, HOLE, frame=.03, proud=.02, sill=False)
+
+
+def _railing(M, ln, y) -> None:
+    """Posts, a hand rail and two bars, as they stand along any harbour."""
+    from .buildings import IRON
+    for i in range(len(ln) - 1):
+        l = float(np.hypot(*(ln[i + 1] - ln[i])))
+        if l < .3:
+            continue
+        d, n = (ln[i + 1] - ln[i]) / l, max(1, round(l / 1.7))
+        for k in range(n):
+            u, v = (k + .5) / n, y[i] + (y[i + 1] - y[i]) * (k + .5) / n
+            c, p = ln[i] + d * l * u, ln[i] + d * l * k / n
+            M.box(tuple(p), tuple(d), (.022, .022), float(v) - .1, float(v) + 1.02, IRON)
+            for at, r in ((1.0, .022), (.66, .011), (.33, .011)):
+                M.box(tuple(c), tuple(d), (l / n / 2, r), float(v) + at - r, float(v) + at + r, IRON, under=True)
+
+
 def raise_wall(j, M, look, rng):
     """Coursed stone with a coping, and a parapet over a deep drop."""
+    from . import facades as fa
     from . import ornament as o
     from .buildings import BLANK, TRIM
     from .spans import FLAGS
     ln, y1, y0 = j.tags["line"], np.asarray(j.tags["tops"]), np.asarray(j.tags["feet"])
     m = o.mitre(ln)
-    rail = .92 if j.tags["rail"] else .06
+    iron = j.tags["rail"] and j.family.skin == fa.RUBBLE  # over rough stone people put up a railing; a parapet is for a quay of cut blocks
+    rail = .92 if j.tags["rail"] and not iron else .06
     for half, back, a, b, kind in ((.25, .25, y0 - .9, y1 + rail - (.16 if rail > .5 else .22), BLANK), (.31, .31 if rail > .5 else .45, y1 + rail - (.16 if rail > .5 else .22), y1 + rail, TRIM)):
         U, D = ln - m * back, ln + m * half
         for side, s, t in ((D, a, b), (U[::-1], a[::-1], b[::-1])):
@@ -502,6 +545,10 @@ def raise_wall(j, M, look, rng):
             for i in range(len(ln) - 1):
                 q = [(U[i][0], b[i], U[i][1]), (U[i + 1][0], b[i + 1], U[i + 1][1]), (D[i + 1][0], b[i + 1], D[i + 1][1]), (D[i][0], b[i], D[i][1])]
                 M.face(q[::-1], (0.0, 1.0, 0.0), TRIM, [M.lay(p[0], p[2]) for p in q[::-1]])
+    if j.family.skin == fa.RUBBLE:
+        _vaults(j, M, ln, y1, y0)
+    if iron:
+        _railing(M, ln, y1 + rail)
     # farther from the photographer the ground only comes up to its height a metre behind the wall: a walk of flagstones hides that
     broad = j.tags.get("broad", 2.8)
     N, F = ln - m * .2, ln - m * broad

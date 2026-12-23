@@ -22,6 +22,7 @@ import json
 import math
 import os
 import re
+import sys
 import unicodedata
 from datetime import date, datetime
 from functools import lru_cache
@@ -175,11 +176,11 @@ yes = among(True, False)
 
 def facts() -> dict:
     """The facts a shared place may put right, and what each may be. What the program measures (heights, climate, sightings) is not among them."""
-    from . import facades
+    from . import facades, touches
     out = {f"{home}.{t}": shares(*words) for t, (kinds, words) in almanac.TABLES.items() if kinds == almanac.HOMES for home in kinds}
     out |= {f"road.{road}.{t}": shares(*words) for t, (kinds, words) in almanac.TABLES.items() if kinds == almanac.ROADS for road in kinds}
     out |= {f"{home}.family": shares(*facades.FAMILIES) for home in almanac.HOMES[:2]}
-    return out | {"house.plot": number(2.5, 60), "beds": several(number(0, 90), number(0, 360)), "rock": among(*ROCKS)}
+    return out | {"walk.blocks": colour, "walk.bond": among("running", "herringbone"), "walk.lamps": among(*touches.LAMPS), "house.plot": number(2.5, 60), "beds": several(number(0, 90), number(0, 360)), "rock": among(*ROCKS)}
 
 
 def species(v) -> str:
@@ -196,6 +197,38 @@ def laid_in(v) -> str:
     return v
 
 
+def covering(v) -> str:
+    from . import facing
+    if not str(v).startswith("roof-") or laid_in(v) not in facing.kinds():
+        raise No("is no roof of the library: " + ", ".join(k for k in facing.kinds() if k.startswith("roof-")))
+    return v
+
+
+def outline(v) -> list:
+    """Metres east and south of a touch's own spot, corner by corner."""
+    import shapely
+    if not isinstance(v, list) or not 3 <= len(v) <= 80:
+        raise No("is a list of 3 to 80 corners, [metres east, metres south] of the spot")
+    if not shapely.Polygon([several(number(-300, 300), number(-300, 300))(q) for q in v]).is_valid:
+        raise No("has to be an outline that doesn't cross itself")
+    return v
+
+
+def posts(v) -> list:
+    """Where things of one kind stand, in metres east and south of their spot."""
+    if not isinstance(v, list) or not 1 <= len(v) <= 120:
+        raise No("is a list of 1 to 120 places, [metres east, metres south] of the spot")
+    for q in v:
+        several(number(-300, 300), number(-300, 300))(q)
+    return v
+
+
+def initials(v) -> str:
+    if not isinstance(v, str) or not re.fullmatch(r"[A-Z]{1,2}", v):
+        raise No("is one or two capitals, as they are wrought into the arm of a lamp")
+    return v
+
+
 @lru_cache(1)
 def grammar() -> dict[str, tuple[dict, dict]]:
     """For each kind of touch: the words it must have, and those it may have."""
@@ -205,17 +238,24 @@ def grammar() -> dict[str, tuple[dict, dict]]:
     def parts(v):
         from . import things
         return things.check(v)
+    def kerbs(v):
+        for k in v.values() if isinstance(v, dict) and v and set(v) <= set(touches.SIDES) else [v]:
+            among(*touches.PARKING)(k)
+        return v
     house = {"family": among(*facades.FAMILIES), "height": metres(2, 450), "floor": metres(2, 8), "ground": metres(2, 10), "bay": metres(.8, 12), "window": several(metres(.2, 8), metres(.2, 8), metres(0, 4)),
              "heads": among("flat", "curved", "round"), "panes": several(number(1, 8, True), number(1, 8, True)), "hoods": among("plain", "frame", "lintel", "hood", "peak"), "wall": colour, "trim": colour, "sash": colour, "door": colour,
-             "laid": laid_in, "cornice": several(metres(0, 2.5), metres(0, 4)), "top": colour, "brackets": yes, "pediment": among("arch"), "blind": number(0, 12, True), "stripes": yes, "belts": yes, "frieze": metres(0, 4),
+             "laid": laid_in, "roof": colour, "covered": covering, "cornice": several(metres(0, 2.5), metres(0, 4)), "top": colour, "brackets": yes, "pediment": among("arch"), "blind": number(0, 12, True), "stripes": yes, "belts": yes, "frieze": metres(0, 4),
              "arched": number(0, 40, True), "band": number(0, 1), "stairhead": yes, "escape": among(True, False, "black", "rust", "trim"), "shop": yes, "stoop": yes, "units": number(0, 1), "gone": yes}
     return {
         "fact": ({"fact": among(*facts()), "value": lambda v: v}, {}),
-        "road": ({"road": lambda v: spot(v) if re.match(r"-?\d", str(v)) and "," in str(v) else text(v, 80)}, {"surface": among(*touches.ROAD), "width": metres(1, 60)}),
+        "road": ({"road": lambda v: spot(v) if re.match(r"-?\d", str(v)) and "," in str(v) else text(v, 80)}, {"surface": among(*touches.ROAD), "width": metres(1, 60), "lanes": number(1, 10, True), "parking": kerbs, "block": yes}),
         "house": ({"house": spot}, house),
+        "patch": ({"patch": spot, "line": outline, "laid": among(*touches.GROUND)}, {"colour": colour}),
+        "lamps": ({"lamps": spot, "line": posts, "sort": among(*touches.LAMPS)}, {"colour": colour, "letters": initials}),
         "plant": ({"plant": species, "at": spot}, {"height": metres(.5, 95), "crown": metres(.5, 40)}),
         "clear": ({"clear": among("trees"), "at": spot}, {"within": metres(1, 40)}),
         "thing": ({"thing": lambda v: text(v, 60, 2), "at": spot, "parts": parts}, {"turn": number(-360, 360), "instead": yes}),
+        "story": ({"story": lambda v: text(v, touches.STORY, 12), "at": spot}, {"title": lambda v: text(v, 60, 2)}),
         # a crowd belongs to the day it came together, and is there when a world shows that day
         "gathering": ({"gathering": lambda v: text(v, 70), "at": spot, "on": day, "from": clock, "to": clock, "people": number(20, 500_000, True)}, {"toward": spot, "seated": number(0, 1), "front": among("smart", "formal", "vestment", "vestment smart", "vestment formal")}),
     }
@@ -238,7 +278,7 @@ def touch(t) -> dict:
         raise No(f"a {k} needs {', '.join(lost)}")
     if any(q not in must and q not in may and q != "why" for q in t):
         raise No(f"a {k} may have only: " + ", ".join([*must, *may, "why"]))
-    if k in ("road", "house") and not any(q in may for q in t):
+    if k in ("road", "house") and not any(q in may and q != "block" for q in t):
         raise No(f"says nothing of the {k}")
     for q in sorted(t, key=lambda q: list(must).index(q) if q in must else len(must)):  # what it is about comes before what it says of it
         v = t[q]
@@ -270,7 +310,7 @@ def apart(a, b) -> float:
 def spots(t: dict) -> list[str]:
     """Where on the map a touch points to."""
     k = kind(t)
-    own = [t[k]] if k == "house" or k == "road" and re.match(r"-?\d", t[k]) and "," in t[k] else []
+    own = [t[k]] if k in ("house", "patch", "lamps") or k == "road" and re.match(r"-?\d", t[k]) and "," in t[k] else []
     return own + [t[q] for q in ("at", "toward") if q in t]
 
 
@@ -390,7 +430,7 @@ def among_numbers(*few):
     return f
 
 
-ORDER = ("fact", "road", "house", "plant", "clear", "thing", "gathering")
+ORDER = ("fact", "road", "patch", "house", "lamps", "plant", "clear", "thing", "gathering", "story")
 
 
 def write(q: dict) -> str:
@@ -411,7 +451,7 @@ def write(q: dict) -> str:
 
 # ------------------------------------------------------------------------------------------------ two people, one place
 
-NEAR = {"house": 6, "road": 10, "plant": 2, "clear": 3, "thing": 12, "gathering": 40}  # metres within which two touches mean the same thing
+NEAR = {"house": 6, "road": 10, "patch": 2, "lamps": 2, "plant": 2, "clear": 3, "thing": 12, "gathering": 40, "story": 5}  # metres within which two touches mean the same thing
 
 
 def same(a: dict, b: dict) -> bool:
@@ -426,6 +466,8 @@ def same(a: dict, b: dict) -> bool:
         return not p and not q and a["road"].casefold() == b["road"].casefold()
     if k == "gathering" and a["on"] != b["on"]:
         return False
+    if k == "thing" and (one := a[k].casefold()) != (two := b[k].casefold()) and one.split(",")[0] == two.split(",")[0]:
+        return False  # "City Hall" and "City Hall, dome": pieces of one that is too large to be told at once
     return apart(p[0], q[0]) < NEAR[k]
 
 
@@ -478,7 +520,8 @@ def near(lat: float, lon: float, reach: float = 0, home: Path | None = None) -> 
         for p in sorted((home or HOME).glob(f"{c}/*/place.json")):
             try:
                 q = read(p.read_bytes())
-            except (Refused, OSError):  # merged by an older or a newer Photocopy than this
+            except (Refused, OSError) as e:  # merged by an older or a newer Photocopy than this
+                print(f"  left out, for this Photocopy cannot read it: {c}/{p.parent.name} ({e})"[:400], file=sys.stderr)
                 continue
             d = apart(q["at"], (lat, lon))
             if d < reach + q["within"]:
