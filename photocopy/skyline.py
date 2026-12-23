@@ -19,11 +19,18 @@ from . import kit as K
 from . import landmarks
 from . import ornament as o
 from . import ships
-from .buildings import BLANK, NAMED
+from .buildings import BLANK, IRON, NAMED
 
 TALL = 35.0  # metres: from here up a building counts for the skyline, and its parts are asked for miles off
 STEEP = 9.0  # a roof that climbs more than this is no roof but a slanted wall
 GLASS = ("#9fb4bf", "#8ea3a8", "#a9b6b4", "#8399a8")
+
+
+STEEL = "#c3c8cb"
+
+
+def _square(g) -> bool:
+    return g.area > .9 * shapely.minimum_rotated_rectangle(g).area
 
 
 def hue(v) -> str | None:
@@ -138,6 +145,7 @@ def sort(w, found: list[tuple[dict, object, bool]], marks: dict) -> tuple[list[t
         paint = next((c for q in [p, *(q for q, _ in parts)] if (c := hue(q.get("facade_color")))), None)
         tint = paint or GLASS[sum(map(ord, p["id"])) % len(GLASS)]
         own, n = [], n + 1
+        crown = whole > 150 and sum(q.get("roof_shape") == "round" and number(q.get("roof_height")) > 3 for q, _ in parts) > 5  # arches over arches, crossed: sheets of steel, with a fan of windows in each
         if pile:
             top = parts[pile[-1]][0]
             sheer.append(dict(is_="skin", rings=[(number(parts[k][0].get("min_height")), parts[k][0]["height"], parts[k][1]) for k in pile], dome=number(top.get("roof_height")) if top.get("roof_shape") in ("dome", "onion", "round") else 0,
@@ -153,10 +161,16 @@ def sort(w, found: list[tuple[dict, object, bool]], marks: dict) -> tuple[list[t
                 if low < 3:  # so that something stands there for the trees and the light to go round
                     own.append(({**q, **kin, "height": 3.0, "roof_height": None, "roof_shape": "flat"}, g.buffer(-1.2)))
                 continue
+            if form == "round" and (up > STEEP or crown and up > 3) and _square(g):
+                up = min(up, high - low)
+                sheer.append(dict(is_="vault", g=g, low=high - up, high=high, fan=crown, of=K.METAL if crown or not glass else K.GLAZING, colour=hue(q.get("roof_color")) or (STEEL if crown else tint), at=at))
+                if high - up - low > .5:
+                    own.append(({**q, **kin, "height": high - up, "roof_height": None, "roof_shape": "flat"}, g))
+                continue
             if form in ("pyramidal", "cone", "dome", "onion", "round", "spherical", "hipped") and (up > STEEP or form in ("dome", "onion") and up > 1.5):
                 thin = high > 60 and g.area < 160
                 stuff = K.METAL if thin or form in ("dome", "onion") and not glass else K.GLAZING if glass else K.SLATE if form == "hipped" else K.METAL
-                sheer.append(dict(is_="cap", g=g, low=high - up, high=high, form=form, of=stuff, colour=hue(q.get("roof_color")) or (hue(q.get("facade_color")) if thin or glass else None) or (tint if glass else "#7f918a"), at=at))
+                sheer.append(dict(is_="cap", g=g, low=high - up, high=high, form=form, of=stuff, colour=hue(q.get("roof_color")) or (hue(q.get("facade_color")) if thin or glass else None) or (STEEL if crown else tint if glass else "#7f918a"), at=at))
                 if high - up - low > .5:
                     own.append(({**q, **kin, "height": high - up, "roof_height": None, "roof_shape": "flat"}, g))
                 elif low < 3:
@@ -280,6 +294,41 @@ def _cap(M, s: dict) -> None:
     _loft(M, dict(plan=plan, rings=rings))
 
 
+def _vault(M, s: dict) -> None:
+    """A round roof over a rectangle, its ridge along the longer side, and the arches at its two ends."""
+    q = np.asarray(shapely.minimum_rotated_rectangle(s["g"]).exterior.coords)[:4, :2]
+    a, b = q[1] - q[0], q[3] - q[0]
+    if np.hypot(*a) < np.hypot(*b):
+        a, b = b, a
+    c, L, W = q.mean(0), float(np.hypot(*a)), float(np.hypot(*b))
+    a, b, y0, up = a / L, b / W, s["at"] + s["low"], s["high"] - s["low"]
+    T = np.linspace(0, math.pi, 25 if W > 6 else 13)
+    P = lambda along, t, k=1.0: (float(c[0] + a[0] * along + b[0] * math.cos(t) * W / 2 * k), float(y0 + math.sin(t) * up * k), float(c[1] + a[1] * along + b[1] * math.cos(t) * W / 2 * k))
+
+    def put(pts, n, kind=BLANK):
+        if float(np.cross(np.subtract(pts[1], pts[0]), np.subtract(pts[2], pts[0])) @ np.asarray(n)) < 0:
+            pts = pts[::-1]
+        M.face(pts, tuple(float(v) for v in n), kind, [(p[0] * b[0] + p[2] * b[1] + 900, p[1]) for p in pts])
+    for t0, t1 in zip(T, T[1:]):
+        t = (t0 + t1) / 2
+        n = np.array([b[0] * math.cos(t) * up, math.sin(t) * W / 2, b[1] * math.cos(t) * up])
+        put([P(-L / 2, t0), P(L / 2, t0), P(L / 2, t1), P(-L / 2, t1)], n / np.linalg.norm(n))
+    for e in (-1, 1):
+        n, out = (a[0] * e, 0.0, a[1] * e), e * L / 2
+        put([P(out, t) for t in T], n)
+        if not s["fan"]:
+            continue
+        rim = min(.35, W * .03)  # a raised hem round the arch, and pointed windows standing round it like rays
+        for t0, t1 in zip(T, T[1:]):
+            put([P(out + e * rim, t0), P(out + e * rim, t1), P(out + e * rim, t1, .94), P(out + e * rim, t0, .94)], n)
+            put([P(out, t0, .94), P(out + e * rim, t0, .94), P(out + e * rim, t1, .94), P(out, t1, .94)], (-b[0] * math.cos(t0), -math.sin(t0), -b[1] * math.cos(t0)))
+            put([P(out, t0), P(out + e * rim, t0), P(out + e * rim, t1), P(out, t1)], (b[0] * math.cos(t0), math.sin(t0), b[1] * math.cos(t0)))
+        many = 7 if W > 12 else 5 if W > 7 else 3
+        for k in range(many):
+            t, w = math.pi * (k + .5) / many, math.pi / many * .36
+            put([P(out + e * .04, t - w, .60), P(out + e * .04, t + w, .60), P(out + e * .04, t, .89)], n, IRON)
+
+
 def stand(w, out: K.Kit) -> int:
     """Everything `sort` left over, into the kit. How many pieces."""
     made = 0
@@ -288,9 +337,9 @@ def stand(w, out: K.Kit) -> int:
             out.join(ships.raise_ship(s))
             made += 1
             continue
-        M = K.Kit({BLANK: (s["of"], s["colour"], {K.GLAZING: 1.5, K.STOREYS: 3.0}.get(s["of"], 0))})
+        M = K.Kit({BLANK: (s["of"], s["colour"], {K.GLAZING: 1.5, K.STOREYS: 3.0}.get(s["of"], 0)), IRON: (K.METAL, "#23272c", 0)})
         try:
-            {"skin": _skin, "slope": _slope, "cap": _cap}[s["is_"]](M, s)
+            {"skin": _skin, "slope": _slope, "cap": _cap, "vault": _vault}[s["is_"]](M, s)
         except (ValueError, shapely.errors.GEOSException):  # an outline that is no outline
             continue
         out.join(M)

@@ -109,3 +109,15 @@ def test_a_town_halls_tower_is_no_stack_of_offices():
     p["subtype"], p["class"] = "commercial", "office"
     assert not skyline.sort(w, [(p, hall, True)], {})[1]
     assert landmarks.stately(dict(height=64.0), tower) and not landmarks.stately(dict(height=64.0), hall)
+
+
+def test_crossed_arches_high_up_become_a_steel_crown():
+    w, arch = W(), {"roof_shape": "round", "roof_height": 7.0}
+    tiers = [({"height": h, "min_height": 200.0, **arch}, g) for h, r in ((242.0, 10), (249.0, 8), (256.0, 6)) for g in (shapely.box(20 - r, 20.5 - r, 20 + r, 19.5 + r), shapely.box(20.5 - r, 20 - r, 19.5 + r, 20 + r))]
+    p = tower([({"height": 200.0}, BASE), *tiers], height=256.0)
+    out, _ = skyline.sort(w, [(p, BASE, True)], {})
+    vaults = [s for s in w.data["sheer"] if s["is_"] == "vault"]
+    assert len(vaults) == 6 and all(s["fan"] and s["high"] - s["low"] == 7 for s in vaults)
+    assert sorted({q["height"] for q, _, _ in out}) == [200.0, 235.0, 242.0, 249.0]
+    K = kit.Kit()
+    assert skyline.stand(w, K) == 6
