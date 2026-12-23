@@ -134,7 +134,9 @@ def photos(w, into: Path, most: int = 6, reach: float = 500) -> list[dict]:
     into.mkdir(parents=True, exist_ok=True)
     out, by = [], {}
     x0 = lambda p: math.hypot(*(float(v) for v in w.frame.xz(p.lat, p.lon)))
-    for p in sorted(found, key=x0):
+    near = sorted(found, key=x0)
+    order = [q for i, q in enumerate(near) if q.by not in {p.by for p in near[:i]}]  # everybody's nearest first, then their second
+    for p in order + [q for q in near if q not in order]:
         if len(out) >= most:
             break
         if by.get(p.by, 0) >= 2 or not .5 < p.width / p.height < 2.4:
