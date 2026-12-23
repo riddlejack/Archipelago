@@ -399,7 +399,8 @@ function memberCaster(): THREE.MeshBasicNodeMaterial {
   const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide, shadowSide: THREE.BackSide }), { a, b, c, lay } = member(), nor = attribute('normal', 'vec3') as N;
   mat.positionNode = Fn(() => {
     const f = lay(), g = positionGeometry;
-    return mix(a.xyz, b.xyz, g.z).add(f.r.mul(g.x.mul(a.w))).add(f.u.mul(g.y.mul(b.w)));
+    const there = oneMinus(flag(floor(c.x.add(0.5)), PLANK)); // boards throw none: what they lie on does, and the far edge of each, level with its top, would draw stripes on it
+    return mix(a.xyz, b.xyz, g.z).add(f.r.mul(g.x.mul(a.w).mul(there))).add(f.u.mul(g.y.mul(b.w).mul(there)));
   })();
   const wide = varying(vec4(lay().long, a.w, b.w, c.x)) as N, at = varying(positionGeometry) as N, face = varying(nor) as N, apart = varying(c.w) as N, over = varying(abs(b.y.sub(a.y)).mul(select(a.y.lessThan(b.y), positionGeometry.z, oneMinus(positionGeometry.z)))) as N;
   mat.maskShadowNode = Fn(() => {

@@ -813,6 +813,8 @@ def _brooklyn_deck(M, b, ends, panel, more):
     wide = 6.3
     for t in towers:
         for e in (1, -1):
+            for k in np.arange(t - round_, t + round_, 2.0):  # what they are nailed to: it throws their shadow too
+                block(M, Place(b, k), 0, min(2.0, t + round_ - k), *sorted((e * w, e * wide)), lift - .14, lift - .07, TIMBER, foot=True)
             for k in np.arange(t - round_, t + round_, .2):
                 at = Place(b, k)
                 M.bar(at(0, e * (w + .02), lift - .035), at(0, e * wide, lift - .035), .195, .07, K.PLANK, TIMBER)
