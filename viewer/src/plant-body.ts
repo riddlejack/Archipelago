@@ -200,6 +200,11 @@ export const dirOn = (r: R, out = new V()): THREE.Vector3 => {
   const z = r() * 2 - 1, a = r() * 6.283, q = Math.sqrt(1 - z * z);
   return out.set(q * Math.cos(a), z, q * Math.sin(a));
 };
+/** A flower's colour as its petals wear it. Lit through and through they come out paler than they are, a deep colour most; and a yellow one too bright under a warm sun turns to peach. */
+export const petal = (c: C3): C3 => {
+  if (Math.max(...c) - Math.min(...c) <= 0.25) return scale(c, 0.83);
+  return c[0] > 0.4 && c[1] > 0.3 && c[2] < 0.15 ? [c[0] * 0.34, c[1] * 0.38, c[2] * 0.34] : scale(c, 0.59);
+};
 export const scale = (c: C3, k: number, warm = 0): C3 => [c[0] * k * (1 + warm), c[1] * k, c[2] * k * (1 - warm)];
 export const bend = (r: R, a: THREE.Vector3, b: THREE.Vector3, n: number, kink: number): THREE.Vector3[] => Array.from({ length: n + 1 }, (_, i) => {
   const f = i / n, e = i && i < n ? kink : 0, q = a.clone().lerp(b, f);

@@ -181,14 +181,15 @@ def _cut(w, one: dict) -> None:
         m, j, d = m[keep], j[keep], d[keep]
         if not len(m):
             continue
-        behind = 1.2 + .8 * g.cell
-        level = np.full(len(m), np.inf)
+        level, deep = np.full(len(m), np.inf), np.full(len(m), np.inf)
         for a in range(0, len(m), 200000):
             sl = slice(a, a + 200000)
-            air = out[:, j[sl]] < d[sl] + behind  # at which heights the wall lies further back than this
-            hit = air.any(0)
-            low = air.argmax(0)
-            level[sl] = np.where(hit, Y + low * k * cell - .5, np.inf)
+            for to, behind in ((level, 1.2 + .8 * g.cell), (deep, 4 + 1.6 * g.cell)):
+                air = out[:, j[sl]] < d[sl] + behind  # at which heights the wall lies further back than this
+                to[sl] = np.where(air.any(0), Y + air.argmax(0) * k * cell - .5, np.inf)
+        # well below the brink it keeps further away: slanting light would find it through every hollow, and throw its shadow on the wall
+        rim = Y + (H - 1 - full[::-1].argmax(0))[j] * k * cell
+        level = np.where(rim - level > 12, np.minimum(level, deep), level)
         flat = h.reshape(-1)
         was = flat[m]
         # land before its foot that stood higher than that foot would have hidden it from the scanner

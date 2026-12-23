@@ -20,7 +20,7 @@ PLANTS = """
 big sagebrush | Artemisia tridentata | sage | #7b8073 | .4-1.3 | 1 | S.6 G.16 T.09 R.02 | sagebrush! coplateau:.5 rockies:.35 palouse:.6 sierra:.15 | e=300-2900
 low sagebrush | Artemisia arbuscula | cushion | #666b5b | .18-.40 | 1 | S.30 T.10 R.05 G.03 | sagebrush:.5 | e=900-3000
 antelope bitterbrush | Purshia tridentata | shrub | #4a5033 | .5-1.5 | 1.1 | S.09 G.018 T.02 R.02 F.02 | sagebrush:.7 rockies:.4 palouse:.5 sierra:.35 | bloom=#cdbf5a@5-6 e=300-2700
-rubber rabbitbrush | Ericameria nauseosa | rabbitbrush | #6b7355 | .4-1.2 | 1 | S.10 G.018 T.05 V.02 | sagebrush:.85 coplateau:.7 palouse:.6 shortgrass:.6 arizona:.3 rockies:.2 | bloom=#cf9f1c@8-10 e=300-2800
+rubber rabbitbrush | Ericameria nauseosa | rabbitbrush | #6b7355 | .4-1.2 | 1 | S.10 G.018 T.05 V.02 | sagebrush:.85 coplateau:.7 palouse:.6 shortgrass:.6 arizona:.3 rockies:.2 | bloom=#dcbc24@8-10 e=300-2800
 arrowleaf balsamroot | Balsamorhiza sagittata | balsamroot | #dfae17/#5f6b48 | .3-.65 | 1 | S.22 G.20 F.03 | sagebrush! rockies palouse nrockies:.4 | m=5-6 size=.08 eye=#8a5a10
 silvery lupine | Lupinus argenteus | lupine | #6c62b4/#5b6b4c | .3-.7 | 1 | G.20 S.18 F.08 | sagebrush rockies coplateau:.3 arizona:.4 nrockies:.5 | m=6-8 size=.014
 scarlet paintbrush | Castilleja miniata | paintbrush | #c5371f | .3-.6 | 1 | G.08 S.07 F.03 | rockies nrockies sagebrush:.6 sierra:.5 cascade:.6 | m=6-8
@@ -246,7 +246,7 @@ Arctic willow | Salix arctica | dwarf | #57683c | .04-.14 | 1.5 | G.35 S.6 R.12 
 Arctic bell-heather | Cassiope tetragona | heather | #4b5532 | .08-.2 | 1.2 | S.6 G.2 R.15 | tundra! polar:.8 | bloom=#dedede@6-7
 alpine bearberry | Arctous alpina | dwarf | #4d6430 | .04-.12 | 1.5 | S.6 G.2 R.2 | tundra fell:.6 borealna:.2 taiga:.1 siberia:.2 | aut=#b4261a bare
 marsh Labrador tea | Rhododendron tomentosum | heather | #4d5a34 | .3-.9 | .8 | F.35 S.35 G.02 | taiga:.7 siberia! tundra:.4 | bloom=#dedede@6-7
-heather | Calluna vulgaris | heather | #4f5436 | .2-.55 | 1.1 | S1.3 G.55 F.25 R.14 | heath! scotalp:.6 england:.8 celtic:.5 taiga:.4 atlheath:.7 cantabria:.6 europe:.2 fell:.25 iceland:.5 | bloom=#9a6796@8-9
+heather | Calluna vulgaris | heather | #4b5a33 | .2-.55 | 1.1 | S1.3 G.55 F.25 R.14 | heath! scotalp:.6 england:.8 celtic:.5 taiga:.4 atlheath:.7 cantabria:.6 europe:.2 fell:.25 iceland:.5 | bloom=#9a6796@8-9
 cloudberry | Rubus chamaemorus | clover | #dcdcda/#5a7436 | .08-.2 | 1 | G.3 F.3 S.3 | fell taiga borealna:.6 tundra:.6 scotalp:.4 siberia:.5 heath:.15 | m=6-7 size=.028
 twinflower | Linnaea borealis | bell | #d8b0bc | .05-.12 | 1 | F.5 | taiga borealna:.6 siberia:.6 | m=6-8 size=.012
 wood cranesbill | Geranium sylvaticum | disc | #9668b4 | .3-.7 | 1 | G.20 F.10 S.05 | alps! taiga fell iceland:.8 balkans:.3 caucasus:.3 celtic:.2 | m=6-8 size=.03
@@ -299,9 +299,9 @@ red clover | Trifolium pratense | clover | #b0607f/#4e7030 | .15-.4 | 1 | G.35 |
 common knapweed | Centaurea nigra | thistle | #9a4f9c | .3-.7 | 1 | G.13 S.06 | england celtic europe:.7 atlheath cantabria | m=6-9 size=.032
 field poppy | Papaver rhoeas | poppy | #c03018 | .3-.6 | 1 | C.22 T.16 G.012 | england europe! atlheath medwest! iberia aegean balkans! transcauc! levant:.6 anatolia espart:.6 pontic:.5 | m=5-7 size=.065 eye=#1c1814
 cornflower | Centaurea cyanus | thistle | #4c62bf | .3-.7 | 1 | C.12 T.05 | europe pontic balkans:.7 england:.3 | m=5-8 size=.032
-common ragwort | Jacobaea vulgaris | aster | #dcab16 | .4-1 | 1 | G.06 S.05 A.03 | celtic england europe:.5 atlheath:.6 | m=6-10 size=.022 eye=#b88a14
-cat's-ear | Hypochaeris radicata | aster | #dcab16 | .4-1 | 1 | G.06 S.05 A.03 | nznorth:.2 | m=6-10 size=.022 eye=#b88a14
-mouse-ear hawkweed | Pilosella officinarum | aster | #dfc53a | .08-.25 | 1 | G.06 S.05 A.03 | nzsouth:.2 | m=6-10 size=.022 eye=#b88a14
+common ragwort | Jacobaea vulgaris | aster | #e4c01c | .4-1 | 1 | G.06 S.05 A.03 | celtic england europe:.5 atlheath:.6 | m=6-10 size=.022 eye=#b88a14
+cat's-ear | Hypochaeris radicata | disc | #e4c01c | .4-1 | 1 | G.06 S.05 A.03 | nznorth:.2 | m=6-10 size=.022 eye=#b88a14
+mouse-ear hawkweed | Pilosella officinarum | disc | #dfc53a | .08-.25 | 1 | G.06 S.05 A.03 | nzsouth:.2 | m=6-10 size=.022 eye=#b88a14
 creeping thistle | Cirsium arvense | thistle | #a27aae | .5-1.1 | 1 | G.05 C.02 S.05 T.05 | england europe celtic:.8 atlheath:.6 taiga:.3 pontic:.4 balkans:.4 | m=7-9 size=.02
 chicory | Cichorium intybus | disc | #7f95d6 | .4-1 | 1 | G.06 T.09 | europe balkans! medwest:.6 pontic transcauc! iberia:.5 aegean:.5 levant:.3 anatolia:.5 eastern:.2 | m=6-9 size=.035
 meadow sage | Salvia pratensis | spike | #5f55b2 | .3-.6 | 1 | G.12 S.04 | europe:.7 alps:.5 balkans! pontic:.6 | m=5-8 size=.022

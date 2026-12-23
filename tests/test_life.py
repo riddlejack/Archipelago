@@ -125,6 +125,14 @@ def test_nobody_is_where_they_never_were(lat, lon, kind, month, near, never):
     assert set(life.RANGE) <= {s["name"] for s in life.SPECIES}
 
 
+def test_a_seal_met_once_in_a_while_lies_alone():
+    from photocopy.sources.gbif import Kind
+    near = dict(sea=.4, crag=.2, open=.6)
+    seals = lambda met: [s["count"] for k in range(12) for s in life.choose(-38.7, 143.1, "heath", 12, 40, near, seed=k, records=dict(mammals=[Kind("Neophoca cinerea", "", "", met), Kind("Macropus giganteus", "", "", 90)])) if s["name"] == "sea lion"]
+    assert set(seals(6)) == {1}
+    assert min(seals(80)) >= 5
+
+
 def test_records_say_which_stock_is_kept():
     """Few write down a cow, so none on record means nothing; but where sheep are written down, sheep stand."""
     from photocopy.sources.gbif import Kind
