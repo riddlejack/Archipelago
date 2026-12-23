@@ -53,6 +53,8 @@ export interface WorldDoc {
   time: { utc: string; offset_h: number };
   sun: { alt: number; az: number }; moon: { alt: number; az: number; lit: number };
   weather: Record<string, number> | null;
+  /** the haze of that hour (photocopy/sources/air.py): see Air in atmosphere.ts */
+  air?: { near: number; depth: number; tint: [number, number, number]; white: [number, number, number] } | null;
   /** at dusk and dawn: how much cloud lay along the way to the sun, 0..1, at so many km, layer by layer */
   toward_sun?: TowardSun | null;
   /** who is about here and what they do */
