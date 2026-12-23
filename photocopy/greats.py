@@ -262,6 +262,57 @@ def steel_tower(M, b, s, high, plane, bed, water, more):
     _pier(M, b, s, at, plane + lean + leg * 1.4, leg * 1.7, foot, bed, water, more)
 
 
+def lattice_tower(M, b, s, high, planes, bed, water, more):
+    """Manhattan Bridge's: a row of columns, slim across and deep along, with crossed braces between them and an open bay in the middle."""
+    at = Place(b, s)
+    P = sorted({e * p for p in planes for e in (1, -1)})
+    foot = max(bed - at.y, (water - at.y + 7) if water > -1e3 else bed - at.y)
+    f = high / 62
+    deep = lambda h: (2.3 + 2.9 * np.clip(-(h - 4) / max(4 - foot, 1), 0, 1) ** 2.2) * f  # half its depth along: they flare to the foot
+    lv = np.r_[np.linspace(foot, -3, 5), np.linspace(8, high * .93, 7)]
+    for v in P:
+        leg = at.aside(0, v)
+        for y, z in zip(lv, lv[1:]):
+            A, B = notched(deep(y), 1.05 * f, .25, .22), notched(deep(z), 1.05 * f, .25, .22)
+            loft(M, leg, A, y, B, z, ACCENT)
+            for e in (1, -1):
+                M.bar(leg(e * (deep(y) + .05), 0, y), leg(e * (deep(z) + .05), 0, z), 1.1 * f, .3, K.LACED, up=(at.d[0], 0, at.d[1]))
+        top = lv[-1]
+        for a, w, y0, y1 in ((3.0, 1.6, top, top + .8), (2.7, 1.35, top + .8, high - .8), (3.2, 1.8, high - .8, high)):
+            block(M, leg, -a * f, a * f, -w * f, w * f, y0, y1, ACCENT, foot=True)
+        # a globe on each
+        o.lathe(M, leg.spot, [(1.3 * f, at.y + high), (.7 * f, at.y + high + .8 * f), *[(1.35 * f * math.sin(t) + .02, at.y + high + 2.0 * f - 1.35 * f * math.cos(t)) for t in np.linspace(.35, math.pi, 9)]], 14, ACCENT)
+    for v, u in zip(P, P[1:]):
+        middle = v < 0 < u
+        for y, z in zip(lv, lv[1:]):
+            if y < 8 and z > -3:
+                continue
+            for a in (-1.5 * f, 1.5 * f):
+                if not middle:
+                    M.bar(at(a, v, y), at(a, u, z), .8 * f, .55 * f, K.LACED)
+                    M.bar(at(a, u, y), at(a, v, z), .8 * f, .55 * f, K.LACED)
+                if not middle or y < 0:
+                    M.bar(at(a, v, z), at(a, u, z), .7 * f, .9 * f, K.LACED)
+        # what ties them at the top, arched where the middle bay is open
+        block(M, at, -1.9 * f, 1.9 * f, v, u, high * .93 - 2.4 * f, high * .93 - .2, ACCENT, foot=True)
+        block(M, at, -2.6 * f, 2.6 * f, v, u, high * .93 - .2, high * .93 + .9, ACCENT, foot=True)
+        if middle:
+            w = (u - v) / 2 - 1.0 * f
+            arc = np.linspace(0, math.pi, 13)
+            ys = high * .93 - 2.4 * f - w * .8 + w * .8 * np.sin(arc)
+            for a in (-1.5 * f, 1.5 * f):
+                for i in range(12):
+                    M.bar(at(a, -w * math.cos(arc[i]), ys[i]), at(a, -w * math.cos(arc[i + 1]), ys[i + 1]), .6 * f, .8 * f, K.BOX)
+    stone, trim = (K.ROCK, "#8f887b", .55), (K.STONE, "#a49c8d", .55)
+    with wearing(M, BLANK=stone, TRIM=trim):
+        v, low = P[-1] + 4.5, bed - at.y
+        for a0, v0, y0, y1 in ((9.5, v + 1.4, low, foot - 3.5), (8.3, v, foot - 3.5, foot)):
+            if y1 > y0:
+                A = [(a0, -v0), (a0, v0), (-a0, v0), (-a0, -v0)]
+                loft(M, at, A, y0, A, y1, BLANK, top=TRIM)
+                ledge(M, at, A, y1 - 1.0, y1, .4)
+
+
 def concrete_tower(M, b, s, high, plane, bed, water, more):
     at = Place(b, s)
     leg = float(np.clip(high / 20, .8, 5.5))
@@ -488,9 +539,9 @@ def suspension(M, b, where, rng):
                                 p0, p1 = b.at(t + sg * 1.2, v), b.at(q, v)
                                 M.bar((p0[0], crest[t] - .5 - .05 * i, p0[1]), (p1[0], float(b.deck(q)) + max(top, 0), p1[1]), .045, sort=K.ROPE)
 
-    make = {"stone": gate_tower, "deco": deco_tower, "concrete": concrete_tower}.get(style, steel_tower)
+    make = {"stone": gate_tower, "deco": deco_tower, "concrete": concrete_tower, "lattice": lattice_tower}.get(style, steel_tower)
     for t in (t0, t1):
-        make(M, b, t, high, planes if style == "stone" else planes[0], S._bed(b, t), water, more)
+        make(M, b, t, high, planes if style in ("stone", "lattice") else planes[0], S._bed(b, t), water, more)
 
     # the trusses, over the whole of what hangs
     w = float(np.clip((top - low) / 11, .22, .72))
@@ -498,8 +549,14 @@ def suspension(M, b, where, rng):
     if more.get("prom"):
         _brooklyn_deck(M, b, ends, panel, more)
     else:
-        for e in (1, -1):
-            s = stiffen(M, b, *ends, e * outer, low, top, panel, w, more.get("web") or "warren")
+        for v in [e * p for p in planes for e in (1, -1)]:
+            s = stiffen(M, b, *ends, v, low, top, panel, w, more.get("web") or "warren")
+        if len(planes) > 1:  # roads on top of the trusses, either side
+            q = S._stations(b)
+            for e in (1, -1):
+                S.beam(M, b, q, *sorted((e * (planes[1] + .5), e * (outer - .5))), top - .75, top - .15, ACCENT)
+                for v in (planes[1] + .7, outer - .7):
+                    S.panel(M, b, q, e * v, top - .15, top + .95, K.FENCE)
         under(M, b, s, outer, low, top, w * .8)
         q = S._stations(b)
         S.lie(M, b, q, lambda k: -b.wide(k), lambda k: b.wide(k), -.3, ACCENT if style == "deco" else LEVEL, up=False)
@@ -650,7 +707,12 @@ def _brooklyn_deck(M, b, ends, panel, more):
         S.beam(M, b, q, v0, v1, -.6, .16, ACCENT)
     # the walk
     w = mid - .35
-    S.beam(M, b, q, -w, w, lift - .1, lift, TIMBER)
+    S.beam(M, b, q, -w, w, lift - .14, lift - .07, TIMBER)
+    n = round((L - .4) / .2)
+    k = np.linspace(.2, L - .2, n)
+    l, r, y = b.at(k, -w), b.at(k, w), b.deck(k) + lift - .035
+    for i in range(n):  # boards laid across
+        M.bar((l[i][0], y[i], l[i][1]), (r[i][0], y[i], r[i][1]), .188, .07, K.PLANK, TIMBER)
     for e in (1, -1):
         S.panel(M, b, q, e * (w + .02), lift, lift + 1.15, K.RAIL, size=.13)
         S.panel(M, b, q, lambda k: e * (b.wide(k) - .1), .15, 1.1, K.FENCE)
@@ -664,7 +726,7 @@ def _brooklyn_deck(M, b, ends, panel, more):
 
 # ------------------------------------------------------------------------------------------------ Tower Bridge
 
-BLUE, NAVY, WHITE = "#2f86ad", "#2c4a80", "#dfe4e3"
+BLUE, NAVY, WHITE = "#4a96b4", "#2f506c", "#d9dedd"
 
 
 def _painted(M, colour):
@@ -701,7 +763,7 @@ def _london_tower(M, b, s, W):
     at = Place(b, s)
     y = at.y
     l, w = 5.35, W + .55
-    rough, pale = (K.ROCK, "#8d8272", .42), (K.STONE, "#c3bcab", .42)
+    rough, pale, upper = (K.ROCK, "#988d7d", .42), (K.STONE, "#c2bbab", .42), (K.ROCK, "#a69c8b", .42)
     bands = (10.6, 17.2, 25.2)
     split, top = 26.0, 40.6
     flat = lambda a, v: [(a, -v), (a, v), (-a, v), (-a, -v)]
@@ -729,7 +791,7 @@ def _london_tower(M, b, s, W):
                 m = -np.array([(p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2 - 2])
                 quad(M, [at(-l - .3, *p0), at(-l - .3, *p1), at(l + .3, *p1), at(l + .3, *p0)], (n[0] * m[0], m[1], n[1] * m[0]), TRIM)
         # the pale upper storeys
-        with wearing(M, BLANK=pale):
+        with wearing(M, BLANK=upper):
             loft(M, at, flat(l, w), split, flat(l, w), top, BLANK, top=LEVEL)
         for h in bands:
             ledge(M, at, flat(l, w), h - .55, h + .35, .38)
@@ -818,7 +880,7 @@ def _london_tower(M, b, s, W):
 def _bank_gate(M, b, s, W):
     """The smaller gates on the banks that hold the chains' far ends."""
     at = Place(b, s)
-    rough, pale = (K.ROCK, "#8d8272", .42), (K.STONE, "#c3bcab", .42)
+    rough, pale = (K.ROCK, "#988d7d", .42), (K.STONE, "#c2bbab", .42)
     from .spans import _bed
     low = _bed(b, s) - at.y
     l, w, top = 4.2, W + 3.6, 13.6
@@ -859,20 +921,20 @@ def _chain(M, b, s0, y0, s1, y1, v, deep, n, dip):
     s = s0 + (s1 - s0) * u
     c = b.at(s, v)
     line = y0 * (1 - u) + y1 * u - dip * 4 * u * (1 - u)
-    gap = deep * (4 * u * (1 - u)) ** .75 + .001
+    gap = deep * (4 * u * (1 - u)) ** .7 + .001
     lo, hi = line - gap * .5, line + gap * .5
     A, B = np.column_stack([c[:, 0], lo, c[:, 1]]), np.column_stack([c[:, 0], hi, c[:, 1]])
     with _painted(M, BLUE):
         for i in range(n):
-            M.bar(A[i], A[i + 1], .78, .95, K.BOX)
-            M.bar(B[i], B[i + 1], .78, .80, K.BOX)
+            M.bar(A[i], A[i + 1], .62, .66, K.BOX)
+            M.bar(B[i], B[i + 1], .62, .56, K.BOX)
     with _painted(M, WHITE):
         for i in range(1, n):
             if gap[i] > .9:
-                M.bar(A[i], B[i], .5, .34, K.BOX)
+                M.bar(A[i], B[i], .36, .24, K.BOX)
             if gap[i] + gap[i + 1 if i + 1 <= n else i] > 1.8 and i < n - 1:
-                M.bar(A[i], B[i + 1], .42, .24, K.BOX)
-                M.bar(B[i], A[i + 1], .42, .24, K.BOX)
+                M.bar(A[i], B[i + 1], .32, .17, K.BOX)
+                M.bar(B[i], A[i + 1], .32, .17, K.BOX)
             y = float(b.deck(s[i]))
             if lo[i] - y > 1.0:
                 M.bar((A[i][0], y - .2, A[i][2]), (A[i][0], lo[i] - .3, A[i][2]), .17, sort=K.CABLE)
@@ -962,8 +1024,8 @@ def tower_bridge(M, b, where, rng):
         for side in (1, -1):
             v = side * (W + .15)
             yf, yp, yg = float(b.deck(f)) + 26.6, float(b.deck(pin)) + 2.3, float(b.deck(g)) + 10.6
-            _chain(M, b, f, yf, pin, yp, v, 4.6, 14, 4.2)
-            _chain(M, b, pin, yp, g, yg, v, 2.7, 7, .9)
+            _chain(M, b, f, yf, pin, yp, v, 3.7, 16, 4.0)
+            _chain(M, b, pin, yp, g, yg, v, 2.2, 8, .7)
             c = Place(b, pin, v, yp)
             for r, t, col in ((1.25, .5, BLUE), (.95, .58, WHITE), (.62, .7, "#a3271f")):
                 with _painted(M, col):
@@ -1033,7 +1095,7 @@ def tower_bridge(M, b, where, rng):
 def layout(b) -> None:
     """What goes where on a deck that is known: strips from left to right, (v0, v1, metres over the deck, use, (lanes on, lanes back))."""
     was = b.more.get("layout")
-    if not was:
+    if not was or b.strips:
         return
     if b.road is not None and b.more.get("road"):
         b.road = b.more["road"]
@@ -1043,9 +1105,11 @@ def layout(b) -> None:
         b.strips = [(-12.9, -9.8, .17, "foot", (0, 0)), (-9.4, 9.4, 0, "cars", (3, 3)), (9.8, 12.9, .17, "cycle", (1, 1))]
     elif was == "brooklyn":  # since 2021 the innermost lane towards Manhattan is for bicycles
         b.strips = [(-12.8, -3.5, 0, "cars", (0, 3)), (-2.7, 2.7, b.more["prom"], "foot", (0, 0)), (3.5, 6.1, 0, "cycle", (1, 1)), (6.4, 12.8, 0, "cars", (2, 0))]
-    if was in ("goldengate", "brooklyn"):
+    elif was == "manhattan":  # from Manhattan: trains beneath the upper roads, a path of its own either side
+        b.strips = [(-17.7, -15.2, 0, "cycle", (1, 1)), (-13.9, -6.8, 0, "rail", (1, 1)), (-13.9, -6.8, 6.1, "cars", (0, 2)), (-5.5, 5.5, 0, "cars", (2, 1)), (6.8, 13.9, 0, "rail", (1, 1)), (6.8, 13.9, 6.1, "cars", (2, 0)), (15.2, 17.7, 0, "foot", (0, 0))]
+    if b.strips:
         north = b.c[-1][1] < b.c[0][1]
-        if north == (was == "goldengate"):  # drawn the other way
+        if north == (was != "brooklyn"):  # drawn the other way
             b.strips = [(-v1, -v0, up, use, (back, on)) for v0, v1, up, use, (on, back) in b.strips[::-1]]
 
 

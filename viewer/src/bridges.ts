@@ -39,7 +39,7 @@ const flag = (x: N, k: number): N => step(abs(x.sub(k)), 0.5);
 
 // as in kit.py
 const ROCK = 0, STONE = 1, CONCRETE = 2, PLATE = 3, SLATE = 4, METAL = 5, GOLD = 6, PANE = 7, WOOD = 8, BRICK = 9, RUBBLE = 10;
-const BOX = 0, LACED = 1, OPEN = 2, ROLLED = 3, ROPE = 5, CABLE = 6, RAIL = 7, NET = 8, FENCE = 9;
+const BOX = 0, LACED = 1, OPEN = 2, ROLLED = 3, ROPE = 5, CABLE = 6, RAIL = 7, NET = 8, FENCE = 9, PLANK = 10;
 
 export class Bridges {
   readonly group = new THREE.Group();
@@ -157,11 +157,13 @@ function solidMaterial(L: Layers, tide: number): THREE.MeshStandardNodeMaterial 
   const pN = property('vec3', 'gN'), pR = property('float', 'gR'), pM = property('float', 'gM'), pA = property('float', 'gA'), pE = property('vec3', 'gE');
   mat.colorNode = Fn(() => {
     const p = positionWorld.toVar(), n = normalize(nk.xyz).toVar(), stuff = floor(nk.w.mul(127).add(0.5)).toVar(), tone = cz.rgb.mul(cz.rgb).toVar(), size = cz.w.mul(255 / 50).toVar();
+    // a round turret of stone is really laid in flats, and its courses need a face to lie in
+    If(max(max(fwidth(nk.x), fwidth(nk.y)), fwidth(nk.z)).greaterThan(2e-3).and(stuff.lessThan(1.5)), () => { const g = normalize(cross(dFdx(p), dFdy(p))); n.assign(g.mul(select(dot(g, n).lessThan(0), float(-1), float(1)))); });
     const flat = step(0.72, abs(n.y)).toVar();
     const T = normalize(select(flat.greaterThan(0.5), vec3(1, 0, 0), vec3(n.z, 0, n.x.negate()))).toVar(), B = cross(n, T).toVar(); // along the face, and up it
     const u = dot(p, T).toVar(), v = select(flat.greaterThan(0.5), p.z, p.y).toVar(), px = max(max(abs(dFdx(u)), abs(dFdy(u))), max(abs(dFdx(v)), abs(dFdy(v)))).max(1e-4).toVar();
     const col = vec3(tone).toVar(), tilt = vec2(0).toVar(), rough = float(0.9).toVar(), metal = float(0).toVar(), ao = float(1).toVar(), glow = vec3(0).toVar();
-    const cloud = texture(noiseTexture(), vec2(u.div(17), v.div(23))).r.toVar(), run = texture(noiseTexture(), vec2(u.div(2.1), v.div(41))).b.toVar(), blot = texture(noiseTexture(), vec2(u, v).div(5.3)).g.toVar();
+    const cloud = texture(noiseTexture(), vec2(u.div(17), v.div(23))).r.toVar(), run = select(flat.greaterThan(0.5), float(0.45), texture(noiseTexture(), vec2(u.div(2.1), v.div(41))).b).toVar(), blot = texture(noiseTexture(), vec2(u, v).div(5.3)).g.toVar();
     const above = p.y.sub(foot).toVar();
 
     If(stuff.lessThan(1.5).or(stuff.equal(BRICK)).or(stuff.equal(RUBBLE)), () => { // ------------------------------ stones laid in courses
@@ -246,8 +248,8 @@ function solidMaterial(L: Layers, tide: number): THREE.MeshStandardNodeMaterial 
       const wet = smoothstep(top.mul(0.72).add(0.25), top.mul(0.45), h).toVar(), weed = smoothstep(top.add(0.25), top.mul(0.86), h).mul(oneMinus(wet)).toVar(), silt = smoothstep(top.add(1.6), top.add(0.2), h).mul(oneMinus(max(wet, weed)));
       col.assign(mix(col, col.mul(vec3(0.72, 0.68, 0.58)), silt.mul(0.8)));
       col.assign(mix(col, mix(vec3(0.052, 0.062, 0.022), vec3(0.09, 0.10, 0.035), blot), weed.mul(0.82)));
-      col.assign(mix(col, col.mul(0.28).add(vec3(0.004, 0.005, 0.003)), wet));
-      rough.assign(mix(rough, float(0.42), wet)); metal.mulAssign(oneMinus(wet));
+      col.assign(mix(col, col.mul(0.17).add(vec3(0.003, 0.004, 0.002)), wet));
+      rough.assign(mix(rough, float(0.5), wet)); metal.mulAssign(oneMinus(wet));
     });
     pN.assign(normalize(n.add(T.mul(tilt.x)).add(B.mul(tilt.y).mul(select(B.y.lessThan(0), float(-1), float(1))))));
     pR.assign(rough); pM.assign(metal); pA.assign(ao);
@@ -260,7 +262,6 @@ function solidMaterial(L: Layers, tide: number): THREE.MeshStandardNodeMaterial 
 }
 
 function memberMaterial(shape: 0 | 1 | 2, L: Layers): THREE.MeshStandardNodeMaterial {
-  void L;
   const mat = new THREE.MeshStandardNodeMaterial(shape === 2 ? { side: THREE.DoubleSide } : shape === 0 ? { side: THREE.DoubleSide, shadowSide: THREE.BackSide } : { transparent: true, depthWrite: false });
   const a = attribute('ma', 'vec4') as N, b = attribute('mb', 'vec4') as N, c = attribute('mc', 'vec4') as N, nor = attribute('normal', 'vec3') as N;
   const lay = (): { d: N; r: N; u: N; long: N } => {
@@ -292,7 +293,7 @@ function memberMaterial(shape: 0 | 1 | 2, L: Layers): THREE.MeshStandardNodeMate
     const p = positionWorld.toVar(), sort = floor(look.x.add(0.5)).toVar(), seed = seedV.toVar();
     const paint = look.yzw.toVar();
     const long = wide.x, s = at.z.mul(long).toVar(), Rn = normalize(R), Un = normalize(U), Dn = normalize(D);
-    const n = normalize(Rn.mul(face.x).add(Un.mul(face.y)).add(Dn.mul(face.z))).toVar(), N0 = n.toVar(), alpha = float(share).toVar(), rough = float(0.55).toVar(), ao = float(1).toVar();
+    const n = normalize(Rn.mul(face.x).add(Un.mul(face.y)).add(Dn.mul(face.z))).toVar(), N0 = n.toVar(), alpha = float(share).toVar(), rough = float(0.62).toVar(), ao = float(1).toVar();
     const col = weathered(paint, p, s.add(dot(p.xz, vec2(1, 1))), seed).toVar();
     const px = max(fwidth(s), 1e-4).toVar();
     if (shape === 0) {
@@ -309,6 +310,15 @@ function memberMaterial(shape: 0 | 1 | 2, L: Layers): THREE.MeshStandardNodeMate
         const mean = clamp(bar.mul(4.2).div(step1).mul(1.3), 0, 0.8);
         alpha.mulAssign(max(mix(strap, mean, smoothstep(bar.mul(1.2), bar.mul(3.5), q)), plate));
         ao.mulAssign(mix(float(0.78), float(1), plate));
+      });
+      If(flag(sort, PLANK).greaterThan(0.5), () => { // boards trodden grey, each cut from its own tree
+        const w = sampleLayer(L, vec2(floor(seed.mul(97)).div(8).add(0.0625).add(t.div(e).mul(0.05)), s.div(1.6).add(seed.mul(17))), int(15)), g = smoothstep(0.03, 0.006, q), id = h1(seed.mul(53)), worn = smoothstep(0.5, 0.0, abs(at.z.sub(0.5))).mul(0.12);
+        const grey = dot(paint, vec3(0.33));
+        col.assign(mix(paint, vec3(grey), id.mul(0.5)).mul(h1(seed.mul(91)).mul(0.5).add(0.72)).add(worn.mul(0.12)).mul(mix(vec3(1), w.tint, g)));
+        const nail = max(rivet(rest.sub(0.12), abs(t).sub(e.mul(0.55)), 0.006, q).on, rivet(off(s, 1.7), abs(t).sub(e.mul(0.55)), 0.006, q).on);
+        col.mulAssign(oneMinus(nail.mul(0.6))).mulAssign(smoothstep(0, 0.012, e.sub(abs(t))).mul(0.35).add(0.65));
+        N0.assign(normalize(n.add(across.mul(w.relief.x.mul(g).mul(0.4))).add(Dn.mul(w.relief.y.mul(g).mul(0.4))).add(across.mul(smoothstep(0.012, 0, e.sub(abs(t))).mul(select(t.greaterThan(0), float(0.6), float(-0.6)))))));
+        rough.assign(0.88);
       });
       If(flag(sort, ROLLED).mul(side).mul(oneMinus(end)).greaterThan(0.5), () => { // the web lies back between two flanges
         const rim = clamp(abs(t).sub(e.sub(min(e.mul(0.16), 0.05))).div(pt).add(0.5), 0, 1);

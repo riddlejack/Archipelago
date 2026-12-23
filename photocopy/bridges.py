@@ -27,13 +27,13 @@ OLD = {"france", "italy", "iberia", "britain", "low", "germany", "alps", "east_e
 # name, country: what it is. spans are the openings between abutments; tower is metres over the deck; paint is the colour of its metal
 FAMOUS: list[tuple[str, str, dict]] = [
     (r"golden gate bridge", "US", dict(kind="suspension", tower=150, main=1280, side=343, deck=77, towers="deco", planes=(13.72,), truss=(-8.0, -.4), panel=7.62, every=15.24, cable=.92, near=3.0, fender=True, lamps=True, layout="goldengate", half=13.7, road=(-9.4, 9.4), paint="#b0412f", stone="#a8a296")),
-    (r"brooklyn bridge", "US", dict(kind="suspension", tower=48, main=486, deck=43, side=284, towers="stone", stays=True, planes=(13.2, 3.1), panel=2.29, every=2.29, cable=.40, near=6.0, land=4.5, prom=4.3, layout="brooklyn", road=(-12.8, 12.8), paint="#9a7b66", stone="#857c6d")),
-    (r"manhattan bridge", "US", dict(kind="suspension", tower=62, main=448, side=221, deck=45, paint="#4f7390")),
+    (r"brooklyn bridge", "US", dict(kind="suspension", tower=48, main=486, deck=43, side=284, towers="stone", stays=True, planes=(13.2, 3.1), panel=2.29, every=2.29, cable=.40, near=6.0, land=4.5, prom=4.3, layout="brooklyn", road=(-12.8, 12.8), paint="#8f7463", stone="#857c6d", timber="#7f7465")),
+    (r"manhattan bridge", "US", dict(kind="suspension", tower=62, main=448, side=221, deck=45, towers="lattice", planes=(14.6, 6.1), half=18.1, layout="manhattan", road=(-13.9, 13.9), truss=(-1.2, 6.2), panel=5.5, web="warren", every=5.5, cable=.54, near=9.0, land=7.5, paint="#61798a")),
     (r"williamsburg bridge", "US", dict(kind="suspension", tower=60, main=488, side=182, paint="#7b5c55")),
     (r"george washington bridge", "US", dict(kind="suspension", tower=118, main=1067, side=190, deck=69, paint="#8f979b")),
     (r"verrazz?ano", "US", dict(kind="suspension", tower=140, main=1298, side=370, deck=74, paint="#8f979b")),
     (r"bay bridge", "US", dict(kind="suspension", tower=90, main=704, side=354, paint="#8f979b")),
-    (r"tower bridge", "GB", dict(kind="towers", build="tower bridge", tower=54, paint="#2f86ad", stone="#94897a")),
+    (r"tower bridge", "GB", dict(kind="towers", build="tower bridge", tower=54, paint="#4a96b4", stone="#94897a")),
     (r"westminster bridge", "GB", dict(kind="ribs", spans=7, paint="#4c7a5a")),
     (r"lambeth bridge", "GB", dict(kind="ribs", spans=5, paint="#9a3b32")),
     (r"southwark bridge", "GB", dict(kind="ribs", spans=5, paint="#5c8a75")),

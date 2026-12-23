@@ -19,8 +19,8 @@ from .facades import linear
 
 # what a face is made of, as the shader counts them
 ROCK, STONE, CONCRETE, PLATE, SLATE, METAL, GOLD, PANE, WOOD, BRICK, RUBBLE = range(11)
-# sorts of members. BOX: riveted plates on all sides. LACED: two solid sides, the others flat bars crossing. OPEN: all four sides laced. ROLLED: an I or a channel
-BOX, LACED, OPEN, ROLLED, BAR, ROPE, CABLE, RAIL, NET, FENCE = range(10)
+# sorts of members. BOX: riveted plates on all sides. LACED: two solid sides, the others flat bars crossing. OPEN: all four sides laced. ROLLED: an I or a channel. PLANK: a board
+BOX, LACED, OPEN, ROLLED, BAR, ROPE, CABLE, RAIL, NET, FENCE, PLANK = range(11)
 ROUND, FLAT = (ROPE, CABLE), (RAIL, NET, FENCE)
 CELL = 480.0  # metres to a side of what is drawn in one go
 MEMBER = 12  # numbers a member

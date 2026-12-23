@@ -1137,6 +1137,14 @@ MAKE = {"arch": arch, "ribs": ribs, "beam": girder, "truss": truss, "trestle": t
         "boardwalk": boardwalk, "timber": timber, "covered": covered, "towers": towers, "canopy": canopy, "ribbon": girder}
 
 
+def feet(b) -> list:
+    """The ground its towers stand on and overhang, where a laser from above sees steel and takes it for tall trees."""
+    if b.kind not in ("suspension", "stayed", "towers") or b.length < 80:
+        return []
+    at = b.more.get("piers") if b.kind == "towers" else _main(b, .22, 1300)[:2]
+    return [shapely.Point(*b.at(s)).buffer(1.7 * float(np.median(b.half)) + 7) for s in at or []]
+
+
 def raise_bridge(j, M, look, rng):
     """The deck, which goes with the streets. What carries it is `raise_all`'s."""
     b = j.tags["bridge"]
@@ -1153,6 +1161,8 @@ def raise_all(w) -> None:
     out = K.Kit()
     for i, b in enumerate(B):
         M = K.Kit(K.skins(family(b, where, FAMILIES["church"])), b.more.get("water") if b.more.get("on") is not None else None)
+        if b.more.get("timber"):
+            M.wear[TIMBER] = (K.WOOD, b.more["timber"], 0)
         rng = np.random.default_rng(int(abs(b.c[0][0] * 7 + b.c[-1][1] * 13)) + i)
         (greats.MAKE.get(b.more.get("build")) or MAKE[b.kind])(M, b, where, rng)
         out.join(M)
