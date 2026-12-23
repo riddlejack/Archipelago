@@ -154,19 +154,22 @@ def opened(first, exposure: list) -> float:
     """How much wider an eye opens in a shaded street, or closes on a white beach (viewer/src/app.ts, `meter`): only part of the way, so that shade is still shade."""
     import numpy as np
     scene, r = bpy.context.scene, bpy.context.scene.render
-    was = r.resolution_x, r.resolution_y, scene.cycles.samples, r.image_settings.file_format, r.filepath, r.use_persistent_data
+    was = r.resolution_x, r.resolution_y, scene.cycles.samples, r.image_settings.file_format, r.filepath, r.use_persistent_data, r.film_transparent, r.image_settings.color_mode, scene.cycles.filter_width
     scene.camera, r.engine = first, "CYCLES"
-    k = 96 / max(was[:2])
+    k = 160 / max(was[:2])
     r.resolution_x, r.resolution_y, scene.cycles.samples, r.use_persistent_data = max(int(was[0] * k), 8), max(int(was[1] * k), 8), 16, False
-    r.image_settings.file_format, r.filepath = "OPEN_EXR", str(Path(bpy.app.tempdir) / "meter.exr")
+    r.film_transparent, scene.cycles.filter_width = True, 0.01  # points, not means: a dark wood is not a grey one
+    r.image_settings.file_format, r.image_settings.color_mode, r.filepath = "OPEN_EXR", "RGBA", str(Path(bpy.app.tempdir) / "meter.exr")
     bpy.ops.render.render(write_still=True)
     im = bpy.data.images.load(r.filepath)
     px = np.empty(len(im.pixels), np.float32)
     im.pixels.foreach_get(px)
     bpy.data.images.remove(im)
-    r.resolution_x, r.resolution_y, scene.cycles.samples, r.image_settings.file_format, r.filepath, r.use_persistent_data = was
-    light = px.reshape(-1, 4)[:, :3] @ np.array([0.2126, 0.7152, 0.0722], np.float32)
-    over = float(np.log2(np.maximum(light, 1e-6)).mean()) - math.log2(0.16 / exposure[1])
+    r.resolution_x, r.resolution_y, scene.cycles.samples, r.image_settings.file_format, r.filepath, r.use_persistent_data, r.film_transparent, r.image_settings.color_mode, scene.cycles.filter_width = was
+    px = px.reshape(-1, 4)
+    light = px[:, :3] @ np.array([0.2126, 0.7152, 0.0722], np.float32) / np.maximum(px[:, 3], 0.5)
+    # the sky counts as the middle: neither lifted nor held back
+    over = float(np.where(px[:, 3] > 0.5, np.log2(np.maximum(light, 0.004)) - math.log2(0.16 / exposure[1]), 0).mean())
     return 2 ** min(1.0, max(-0.35, -0.5 * over))
 
 
@@ -200,13 +203,14 @@ def plain_sky(world_extras):
     bpy.context.scene.view_settings.exposure = 0.8
 
 
-def air(light, image):
-    """A node that lays the air between the camera and what it sees over a surface: far things take on the colour of the horizon."""
-    g = bpy.data.node_groups.new("Air", "ShaderNodeTree")
-    g.interface.new_socket("Shader", in_out="INPUT", socket_type="NodeSocketShader")
-    g.interface.new_socket("Shader", in_out="OUTPUT", socket_type="NodeSocketShader")
+def thickness(light, tint):
+    """What the air takes of green light on its way to the camera: how much of that is left. And of red and blue against it (blue goes
+    first): a colour for the light that gets through, or with `tint` for the light gathered on the way."""
+    g = bpy.data.node_groups.new("Air, gathered" if tint else "Air, let through", "ShaderNodeTree")
+    g.interface.new_socket("Left", in_out="OUTPUT", socket_type="NodeSocketFloat")
+    g.interface.new_socket("Colour", in_out="OUTPUT", socket_type="NodeSocketColor")
     N = g.nodes.new
-    a, z = N("NodeGroupInput"), N("NodeGroupOutput")
+    z = N("NodeGroupOutput")
     cam, path, geo = N("ShaderNodeCameraData"), N("ShaderNodeLightPath"), N("ShaderNodeNewGeometry")
     # the air thins as one climbs, and haze much the faster: the mean of the two ends will do
     here, eye = N("ShaderNodeSeparateXYZ"), N("ShaderNodeSeparateXYZ")
@@ -217,13 +221,52 @@ def air(light, image):
     link(g, geo, "Position", back, 2)
     g.links.new(cam.outputs["View Distance"], back.inputs[1])
     link(g, back, 0, eye, 0)
-    whole = None
-    for much, high in ((light["air"], 8000.0), (light["haze"], light["thin"])):
+    ways = light.get("takes") or [[light["air"]] * 3, [light["haze"]] * 3]
+    means = []
+    for high in (8000.0, light["thin"]):
         ends = [sums(g, "EXPONENT", (sums(g, "MULTIPLY", (sums(g, "MAXIMUM", (p, "Z"), -200.0), 0), -1 / high), 0)) for p in (here, eye)]
-        m = sums(g, "MULTIPLY", (sums(g, "ADD", (ends[0], 0), (ends[1], 0)), 0), much / 2)
-        whole = m if whole is None else sums(g, "ADD", (whole, 0), (m, 0))
-    left = sums(g, "EXPONENT", (sums(g, "MULTIPLY", (sums(g, "MULTIPLY", (whole, 0), (cam, "View Distance")), 0), -1.0), 0))
-    veil = sums(g, "MULTIPLY", (sums(g, "SUBTRACT", 1.0, (left, 0)), 0), (path, "Is Camera Ray"))
+        means.append(sums(g, "MULTIPLY", (sums(g, "MULTIPLY", (sums(g, "ADD", (ends[0], 0), (ends[1], 0)), 0), -0.5), 0), (cam, "View Distance")))
+    left = []
+    for c in range(3):
+        deep = sums(g, "ADD", (sums(g, "MULTIPLY", (means[0], 0), ways[0][c]), 0), (sums(g, "MULTIPLY", (means[1], 0), ways[1][c]), 0))
+        left.append(sums(g, "EXPONENT", (sums(g, "MULTIPLY", (deep, 0), (path, "Is Camera Ray")), 0)))
+    whole = N("ShaderNodeCombineColor")
+    for c in range(3):
+        if tint:  # what one colour gathers of its own over what green does
+            q = sums(g, "DIVIDE", (sums(g, "SUBTRACT", 1.0001, (left[c], 0)), 0), (sums(g, "SUBTRACT", 1.0001, (left[1], 0)), 0))
+        else:
+            q = sums(g, "DIVIDE", (left[c], 0), (left[1], 0))
+        link(g, q, 0, whole, c)
+    link(g, left[1], 0, z, 0)
+    link(g, whole, 0, z, 1)
+    return g
+
+
+def through_air(t, bsdf, let):
+    """What is left of a surface's own colour once it has come through the air."""
+    a, m = t.nodes.new("ShaderNodeGroup"), t.nodes.new("ShaderNodeMix")
+    a.node_tree, m.data_type, m.blend_type = let, "RGBA", "MULTIPLY"
+    m.inputs["Factor"].default_value = 1
+    its = bsdf.inputs["Base Color"]
+    one, out = m.inputs[6], m.outputs[2]
+    if its.links:
+        t.links.new(its.links[0].from_socket, one)
+    else:
+        one.default_value = its.default_value
+    link(t, a, "Colour", m, 7)
+    t.links.new(out, its)
+
+
+def air(light, image):
+    """A node that lays the air between the camera and what it sees over a surface: far things take on the colour of the horizon, blue first."""
+    g = bpy.data.node_groups.new("Air", "ShaderNodeTree")
+    g.interface.new_socket("Shader", in_out="INPUT", socket_type="NodeSocketShader")
+    g.interface.new_socket("Shader", in_out="OUTPUT", socket_type="NodeSocketShader")
+    N = g.nodes.new
+    a, z = N("NodeGroupInput"), N("NodeGroupOutput")
+    geo, thick = N("ShaderNodeNewGeometry"), N("ShaderNodeGroup")
+    thick.node_tree = thickness(light, True)
+    veil = sums(g, "SUBTRACT", 1.0, (thick, "Left"))
     # its colour: the sky just over the horizon, the way one looks
     look, flat, turn, e = N("ShaderNodeSeparateXYZ"), N("ShaderNodeCombineXYZ"), N("ShaderNodeMapping"), N("ShaderNodeTexEnvironment")
     link(g, geo, "Incoming", look, 0)
@@ -234,8 +277,11 @@ def air(light, image):
     e.image = image
     link(g, flat, 0, turn, "Vector")
     link(g, turn, "Vector", e, "Vector")
-    glow, mix = N("ShaderNodeEmission"), N("ShaderNodeMixShader")
-    link(g, e, "Color", glow, "Color")
+    glow, mix, own = N("ShaderNodeEmission"), N("ShaderNodeMixShader"), N("ShaderNodeVectorMath")
+    own.operation = "MULTIPLY"
+    link(g, e, "Color", own, 0)
+    link(g, thick, "Colour", own, 1)
+    link(g, own, 0, glow, "Color")
     link(g, veil, 0, mix, 0)
     link(g, a, 0, mix, 1)
     link(g, glow, 0, mix, 2)
@@ -375,6 +421,7 @@ def stone(t, bsdf, layers, doc, data):
 
 
 def materials(light, veil, doc=None, data=None):
+    let = thickness(light, False) if veil else None
     near = {m["name"]: m["extras"]["close"] for m in (doc or {}).get("materials", []) if "close" in m.get("extras", {})}
     for m in bpy.data.materials:
         t = m.node_tree
@@ -389,6 +436,10 @@ def materials(light, veil, doc=None, data=None):
             if light and (bsdf.inputs["Emission Color"].links or max(bsdf.inputs["Emission Color"].default_value[:3]) > 0):
                 bsdf.inputs["Emission Strength"].default_value /= light["exposure"][1]  # lamps are as bright in the picture as in the viewer
             leafy, shape = m.name.startswith(("Leaves", "Trees far off")), holes(t, bsdf)
+            if leafy or m.name.startswith("Ground"):  # living and loose ground is matt; held low, a plain surface would wear the sky
+                bsdf.inputs["Specular IOR Level"].default_value = 0.12
+            if let:
+                through_air(t, bsdf, let)
             if leafy:
                 end = leaves(t, bsdf, 1.5 if "brush" in m.name else 1.8).outputs[0]
             if m.name.startswith("Water"):
