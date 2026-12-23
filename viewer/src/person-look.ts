@@ -100,10 +100,10 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
     // whatever is worn below keeps inside what hangs over it, and trousers go into boots
     If(isV(Part.PANTS).or(isV(Part.SKIRT)).or(isV(Part.LEG)), () => {
       const open = step(9.5, look(T, 11, row).w).toVar();
-      p.subAssign(vec3(n.x.mul(step(0.002, abs(p.x))), n.yz).mul(smoothstep(lH.x.sub(0.035), lH.x.sub(0.004), y0).mul(step(lH.x, 0.8).mul(0.012).add(0.012)).mul(mix(float(1), float(0.3), open))));
+      p.subAssign(vec3(n.x.mul(step(0.002, abs(p.x))), n.yz).mul(smoothstep(lH.x.sub(0.035), lH.x.sub(0.004), y0).mul(step(lH.x, 0.8).mul(0.008).add(0.016)).mul(mix(float(1), float(0.3), open))));
       const axis = vec2(p.x.sign().mul(HIP_X), -0.004).toVar();
       If(isV(Part.SKIRT), () => { p.xz.mulAssign(oneMinus(smoothstep(lH.x.sub(0.01), lH.x.add(0.05), y0).mul(0.07))); });
-      If(isV(Part.LEG), () => { const end = fract(look(T, 11, row).z).mul(2); p.xz.assign(mix(p.xz, axis, smoothstep(end.min(lH.x), end.min(lH.x).add(0.07), y0).mul(0.34))); });
+      If(isV(Part.LEG), () => { const end = fract(look(T, 11, row).z).mul(2); p.xz.assign(mix(p.xz, axis, smoothstep(end.min(lH.x), end.min(lH.x).add(0.07), y0).mul(0.45))); });
       If(isV(Part.PANTS).and(lH.x.lessThan(0.8)).and(open.lessThan(0.5)), () => { p.xz.assign(mix(p.xz, axis, smoothstep(lH.x.sub(0.13), lH.x.add(0.05), y0).mul(0.34))); });
       If(isV(Part.PANTS).and(l16.x.greaterThan(0.1)), () => { p.xz.assign(mix(p.xz, axis, smoothstep(l16.x.add(0.03), l16.x.sub(0.03), p.y).mul(0.5))); });
     });

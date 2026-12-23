@@ -112,7 +112,7 @@ export function person(seed: number, place: Place, wish: Wish = {}): Person {
   // ---- who they are
   const kinU = g(), kin = place.kin.find((k) => k.id === wish.kin) ?? place.kin[weigh(place.kin.map((k) => k.share), kinU)] ?? ANYONE, way = kin.way ?? '', cc = place.cc, blood = wish.blood ? g : r;
   const f = wish.female ?? r() < kin.women, child = wish.child ?? false, m = !f, S = f ? 'f' : 'm';
-  const ages = kin.ages, band = child ? 0 : 1 + weigh(ages.slice(1), wish.clan !== undefined && !wish.blood ? g() : r()), years = wish.age ?? (child ? 3.5 + r() * 9 : band === 1 ? 14 + r() * 16 : band === 2 ? 30 + r() ** 1.15 * 30 : 60 + r() ** 1.6 * 27), old = years > 63;
+  const ages = kin.ages, band = child ? 0 : 1 + weigh(ages.slice(1), wish.clan !== undefined && !wish.blood ? g() : r()), lived = wish.age ?? (child ? 3.5 + r() * 9 : band === 1 ? 14 + r() * 16 : band === 2 ? 30 + r() ** 1.15 * 30 : 60 + r() ** 1.6 * 27), years = wish.kit && lived > 44 ? 17 + (lived % 27) : lived, old = years > 63;
   const toneU = blood(), tone = clamp((weigh(kin.skin, toneU) + 0.5 + (blood() - 0.5) * 0.9 + (r() - 0.5) * 0.3) / 9, 0, 1), t9 = clamp(tone * 9 - 0.5, 0, 8), skin = blend(SKIN[Math.floor(t9)], SKIN[Math.min(8, Math.ceil(t9))], t9 % 1), dark = tone > 0.4;
   const family = weigh(kin.face, blood()) as 0 | 1 | 2, curl = clamp((weigh(kin.curl, blood()) + r() * 0.9) / 3.6, 0, 1), born = weigh(kin.hair, blood());
   // grey comes at about forty-five, later where hair is black; some of it is dyed
@@ -339,7 +339,7 @@ export function person(seed: number, place: Place, wish: Wish = {}): Person {
 
   // ---- what they carry
   const rb = r(), longish = G.hem < 0.7 || O.drape !== 'none' && O.drape !== 'scarf', hasBag = O.prop !== 'none';
-  if (!hasBag && !photo) {
+  if (!hasBag && !photo && !wish.kit) {
     if (style === 'hike') O.prop = rb < 0.75 ? (rb < 0.35 ? 'hikepack' : 'backpack') : 'none';
     else if (child) O.prop = rb < 0.10 && !G.quilt ? 'backpack' : 'none'; else if (/snow|sport|beach|hivis|monk/.test(style)) O.prop = style === 'beach' && rb < 0.15 && O.swim === Swim.NONE ? 'tote' : 'none';
     else if (f) O.prop = rb < 0.22 ? (longish ? 'handbag' : 'tote') : rb < 0.40 ? 'handbag' : rb < 0.50 && !longish ? 'crossbody' : rb < 0.58 ? 'shopping' : rb < 0.66 + (years < 30 ? 0.08 : 0) && !longish ? 'backpack' : 'none';

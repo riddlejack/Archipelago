@@ -171,11 +171,16 @@ export class People {
     return k;
   }
 
+  /** Nobody in a skirt to the knee sits on the ground with knees up or apart: they kneel. */
+  private acts(a: Doable, k: Known): Doable {
+    return (a === 'kneesUp' || a.startsWith('tailor')) && (/Pollera|Knee|Pencil|Pleated/.test(k.who.wears.bottom) || /fDress|fShift|cDress/.test(k.who.wears.top)) ? 'kneel' : a;
+  }
+
   /** Which rows of the poses somebody is between: into `at` as two rows, how far between, a third and how much of it. */
   private frame(p: PersonAt, k: Known, s: number, time: number): Float64Array {
     const at = this.at, T = this.poses, small = k.who.female || k.who.child;
     if (p.act) {
-      const A = T.loops[p.act], r = A.row[small ? 1 : 0];
+      const A = T.loops[this.acts(p.act, k)], r = A.row[small ? 1 : 0];
       let u = p.turn ?? (A.metres ? 0 : time / A.length + ((p.seed * 0.618) % 1));
       u = (u - Math.floor(u)) * A.frames;
       const j = Math.floor(u) % A.frames;
@@ -229,7 +234,7 @@ export class People {
     L.a[o] = p.x; L.a[o + 1] = p.y; L.a[o + 2] = p.z; L.a[o + 3] = p.yaw;
     L.b[o] = at[0]; L.b[o + 1] = at[1]; L.b[o + 2] = at[2]; L.b[o + 3] = s;
     let left: number, right: number;
-    if (p.act) [left, right] = this.poses.loops[p.act].hands;
+    if (p.act) [left, right] = this.poses.loops[this.acts(p.act, k)].hands;
     else {
       // each hand: open, round a phone, or closed on a strap or a handle
       const goes = p.speed > 0.23, phone = goes ? k.arm === 'phone' : k.idle === 'phone' || k.idle === 'photo', strap = goes ? k.arm === 'strap' : k.idle === 'strap', bag = k.who.prop === 'handbag' || k.who.prop === 'shopping';

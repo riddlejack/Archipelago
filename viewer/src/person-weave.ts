@@ -203,7 +203,7 @@ export function paintTop(K: Paint): void {
       const top = bar(abs(Y.sub(0.87))).mul(step(X, 0.5)), midd = bar(abs(Y)).mul(step(X, 0.5)), bot = bar(abs(Y.add(0.87))).mul(step(X, 0.5)), L = bar(abs(u.x.add(0.45))), Rr = bar(abs(u.x.sub(0.45))), hi = step(0, Y).mul(step(Y, 1)), lo = step(Y, 0).mul(step(-1, Y));
       return max(max(max(top.mul(seg(0)), midd.mul(seg(3))), max(bot.mul(seg(6)), L.mul(hi).mul(seg(1)))), max(max(Rr.mul(hi).mul(seg(2)), L.mul(lo).mul(seg(4))), Rr.mul(lo).mul(seg(5))));
     };
-    const tens = floor(n.div(10)), ones = n.sub(tens.mul(10)), two = step(1, tens), put = (p: N, s: number): N => max(digit(ones, p.sub(vec2(two.mul(s * 0.72), 0)), float(s)), digit(tens, p.add(vec2(s * 0.72, 0)), float(s)).mul(two));
+    const tens = floor(n.div(10)), ones = n.sub(tens.mul(10)), two = step(1, tens), put = (p: N, s: number): N => max(digit(ones, p.sub(vec2(two.mul(s * 0.72).sub(n.equal(1).select(s * 0.45, 0)), 0)), float(s)), digit(tens, p.add(vec2(s * 0.72, 0)), float(s)).mul(two));
     const num = put(vec2(q.x.negate(), y.sub(1.27)), 0.085).mul(back).max(put(vec2(q.x.sub(0.08), y.sub(1.335)), 0.028).mul(front)).mul(body.select(1, 0));
     c.assign(mix(c, B, num));
     c.assign(mix(c, B, sleeve.select(edge(abs(fract(uv.x.div(0.35).add(0.5)).sub(0.5)).mul(0.35).sub(0.012)).max(edge(abs(uv.y.sub(lX.x.abs()).add(0.012)).sub(0.007))), collar.select(1, 0))));
