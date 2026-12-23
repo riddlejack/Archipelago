@@ -11,7 +11,6 @@ farther off, each kept only while it would cover a pixel or two of the photo.
 from __future__ import annotations
 
 import copy
-import gzip
 import io
 import json
 import math
@@ -21,7 +20,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw
 
-from . import __version__
+from . import __version__, squeeze
 from .geo import direction, drop
 from .trees import NAMES
 
@@ -140,7 +139,7 @@ class Bundle:
         self.doc, self.files = doc, files
 
     def bin(self, name: str, dtype) -> np.ndarray:
-        return np.frombuffer(gzip.decompress(self.files[name]), dtype)
+        return np.frombuffer(squeeze.unpack(self.files[name]), dtype)
 
     def image(self, name: str) -> Image.Image:
         return Image.open(io.BytesIO(self.files[name]))
@@ -1022,7 +1021,7 @@ def add_trees(g: Glb, b: Bundle, root: int, eyes: np.ndarray, detail: float):
     t = b.doc.get("trees")
     if not t:
         return
-    rec = np.frombuffer(gzip.decompress(b.files[t["file"]]), dtype=[("p", "<f4", 3), ("a", "u1", 4), ("c", "u1", 4)])
+    rec = np.frombuffer(squeeze.unpack(b.files[t["file"]]), dtype=[("p", "<f4", 3), ("a", "u1", 4), ("c", "u1", 4)])
     pos, h, crown = rec["p"].astype(float), rec["a"][:, 0] / 3.0, rec["a"][:, 1] / 20.0
     look = rec["a"][:, 2].astype(int)
     for i, a in enumerate(t.get("library", [])):  # finished trees out of the library go by their outline here
