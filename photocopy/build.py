@@ -645,7 +645,11 @@ def _trees(w: World):
                 usual[r] += [np.median(v), max(np.ptp(np.percentile(v, (10, 90))), .25 * np.median(v))]
             dark = np.clip(.5 + (usual[r][1] - v) / usual[r][2], 0, 1)
         up = trees.by_height(here, w.origin_elevation + w.height(T[:, 0], T[:, 1]))
-        return trees.species(T, up, watered(T), settled(T), dark, rng, seen)
+        street = None
+        if r == 0:
+            i, j = (np.clip(np.rint(v).astype(int), 0, g0.n - 1) for v in g0.rc(T[:, 0], T[:, 1]))
+            street = planted * (np.isin(w.data["classes"][0][::2, ::2][i, j], (surface.ASPHALT, surface.PAVING)) & (settled(T) > .3))[:, None]
+        return trees.species(T, up, watered(T), settled(T), dark, rng, seen, street)
 
     measured, far = 0, {}
     for r, g in enumerate((g0, g1)):

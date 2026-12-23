@@ -183,12 +183,16 @@ def _patches(x, z, k: int, rng) -> np.ndarray:
     return out
 
 
-def species(T: np.ndarray, fl: dict, river: np.ndarray, town: np.ndarray, dark: np.ndarray | None, rng, measured: int) -> np.ndarray:
+def species(T: np.ndarray, fl: dict, river: np.ndarray, town: np.ndarray, dark: np.ndarray | None, rng, measured: int, street: np.ndarray | None = None) -> np.ndarray:
     """A species for each tree (rows of x, z, height, crown radius): what grows there (`by_height`), weighed by how tall and how slender it was
     measured to be, how dark its wood is from above (needles are), whether it stands by a river (0 to 1) or among houses.
-    measured: 0 nothing, 1 its height, 2 its height and crown."""
+    measured: 0 nothing, 1 its height, 2 its height and crown. street: shares by species for one that stands in a pavement, a row of noughts for the rest: there only
+    what a city plants along its streets, however dark the shade of the houses makes it look."""
     river, town = river[:, None], town[:, None]
     w = fl["land"] * (1 - river) * (1 - town) + fl["river"] * river * (1 - .5 * town) + fl["town"] * town * (1 - .5 * river)
+    if street is not None:
+        there = street.any(1)
+        w = np.where(there[:, None], street, w)
     w = w * np.exp(1.7 * _patches(T[:, 0], T[:, 1], len(NAMES), rng))
     if measured:
         h, slim = np.maximum(T[:, 2:3], .5), np.log(T[:, 3:4] / np.maximum(T[:, 2:3], .5))
@@ -198,7 +202,7 @@ def species(T: np.ndarray, fl: dict, river: np.ndarray, town: np.ndarray, dark: 
         w[:, [WILLOW]] += small * river * .5
         w[np.arange(len(T)), fl["low"]] += (np.clip((4 - h) / 1.5, 0, 1) * (1 - river) * .5)[:, 0]
     if dark is not None:
-        w = w * np.exp(4.5 * (dark[:, None] - .5) * (SHAPE[:, 2] - .45))
+        w = w * np.exp(4.5 * (dark[:, None] - .5) * (SHAPE[:, 2] - .45) * (1 if street is None else ~there[:, None]))
     c = np.cumsum(w, 1)
     return np.argmax(c > rng.random((len(T), 1)) * c[:, -1:], 1)
 
