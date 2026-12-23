@@ -301,7 +301,7 @@ export class Water {
         const rush = oneMinus(smoothstep(0.35, 0.62, q)), edge = oneMinus(smoothstep(0.02, 0.13, thick)).mul(smoothstep(0.0, 0.012, thick));
         const lace = edge.mul(rush.mul(0.55).add(0.3)).add(rush.mul(0.22)).add(oneMinus(q).mul(0.3)).mul(smoothstep(0.0, 0.1, Z));
         // on rock it does not run up; it breaks over the edge
-        const splash = oneMinus(m.w).mul(exp(m.y.max(0).mul(-0.6))).mul(1.25).mul(exp(f.mul(-5)).add(0.22)).mul(smoothstep(0.1, 0.5, Z.mul(2.6))).mul(fine.mul(2).add(0.9));
+        const splash = oneMinus(m.w).mul(exp(m.y.max(0).mul(-0.6))).mul(1.25).mul(exp(f.mul(-5)).add(0.22)).mul(smoothstep(0.1, 0.5, Z.mul(2.6))).mul(fine.mul(2).add(0.9)).mul(oneMinus(smoothstep(0.1, 0.8, g)));
         out.assign(vec4(select(g.greaterThan(-0.05), film, 1), max(lace.mul(m.w).mul(smoothstep(-0.5, -0.1, g)), splash), lift, wet));
       });
       return out;

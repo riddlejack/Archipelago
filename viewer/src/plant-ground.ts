@@ -44,6 +44,8 @@ export class PlantGround {
   private readonly classes: Uint8Array;
   private readonly cn: number;
   private edge!: Int32Array;
+  /** how high the sea throws its waves up a beach, metres above the origin */
+  private readonly surf: number;
   private readonly seen: Uint8Array;
   /** the middle brightness of each class of open ground, as it was seen from above */
   private readonly usual = new Float32Array(16);
@@ -57,6 +59,8 @@ export class PlantGround {
     this.cn = r.ring.classes.n;
     this.classes = r.classTex.image.data as Uint8Array;
     this.water = this.freshWater(doc);
+    const sea = (doc.water as { sea?: { level: number; swell: number } } | null)?.sea;
+    this.surf = sea ? sea.level + 2.2 + sea.swell * 0.9 : -1e9;
 
     const cv = new OffscreenCanvas(M, M), g = cv.getContext('2d', { willReadFrequently: true })!;
     g.imageSmoothingQuality = 'high';
@@ -65,7 +69,8 @@ export class PlantGround {
     for (let k = 0; k < M * M; k++) {
       const v = low ? low[k] : 0;
       f[k * 4] = ((Math.min(OUT, Math.max(-IN, this.water[k])) + IN) / (IN + OUT)) * 255;
-      f[k * 4 + 1] = v === BUILT ? 0 : 255;
+      const i = k % M, j = (k - i) / M;
+      f[k * 4 + 1] = v === BUILT || this.beach(this.x0 + (i + 0.5) * this.cell, this.z0 + (j + 0.5) * this.cell) ? 0 : 255;
       f[k * 4 + 2] = v === CUT ? 255 : 0;
       f[k * 4 + 3] = fed ? fed[k] : 0;
     }
@@ -159,6 +164,9 @@ export class PlantGround {
     const c = floor(textureLoad(this.ring.classTex, at, int(0)).r.mul(255).add(0.5)).toVar();
     return select(c.equal(GRASS).and(this.factsNode(xz).b.greaterThan(0.5)), float(MOWN), c);
   }
+
+  /** Sand that storms still turn over, where nothing takes root. */
+  beach(x: number, z: number): boolean { return this.classAt(x, z) === SAND && this.ring.height(x, z) < this.surf; }
 
   /** x: metres from fresh water, y: 1 where nothing is built. */
   private factsNode(xz: N): N {

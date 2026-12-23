@@ -662,7 +662,7 @@ def _seen(w, r: int, m: np.ndarray, part=(slice(None), slice(None))):
     return np.percentile(v, 35, axis=0) if len(v) >= 6 else None
 
 
-CLEAR = dict(sea=(.006, .022, .040), lake=(.012, .034, .034), river=(.007, .021, .034))
+CLEAR = dict(sea=(.006, .022, .040), lake=(.012, .034, .034), river=(.005, .016, .033))
 
 
 def _wind(w) -> tuple[float, float]:
@@ -924,6 +924,8 @@ def pack(w, out) -> dict | None:
             trust = max(mud, .2 if runs else .7)
             colour = clear * (1 - trust) + colour * trust
         back, takes = optics(colour if colour is not None else clear)
+        if runs:  # it carries leaves' brown and grit too fine to see, which dim the bed before they show themselves
+            takes = [round(v + .11, 4) for v in takes]
         area = sum(q["poly"].area for q in qs)
         meta.append(dict(name=max(qs, key=lambda q: q["poly"].area)["name"], kind="river" if runs else qs[0]["kind"], level=None if level is None else round(level, 2), area=round(area),
                          back=back, takes=takes, fetch=round(min(math.sqrt(area) / 1000, 12) * (1 if runs else _air(w, qs[0]["poly"])), 4)))

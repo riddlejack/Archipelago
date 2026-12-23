@@ -159,6 +159,15 @@ def water_runs(w) -> bool:
     return f is not None and bool((f > .3).any())
 
 
+def _calm(c: tuple) -> tuple:
+    """A leaf held in the hand is brighter than a bush of them, where each shades the next: strong greens are taken down, and lose some of their purity."""
+    r, g, b = c
+    pure = float(np.clip(((g - b) / max(g, 1e-3) - .40) / .25, 0, 1)) * (g >= r)
+    lum = .3 * r + .6 * g + .1 * b
+    k = 1 + pure * (min(1.0, (.070 / max(lum, 1e-3)) ** .72) - 1)
+    return round(r * k, 4), round(g * k, 4), round(max(b, pure * .34 * g) * k, 4)
+
+
 def _bushes(got: list, z: dict, season: int, cold: float) -> list[dict]:
     """The chosen brush as the viewer reads it, dressed for the month."""
     out = []
@@ -166,7 +175,7 @@ def _bushes(got: list, z: dict, season: int, cold: float) -> list[dict]:
     for q in got:
         leaf, bloom = flora.dressed(q, season, cold)
         bare = leaf == flora.TWIG and q.form in ("shrub", "broadshrub")
-        out.append(bush("twigs" if bare else q.form, leaf, q.h, many[q], q.wide, bloom, q.known.get("wet"), q.known.get("slope", 46), SETTLED if q.known.get("fed") else None,
+        out.append(bush("twigs" if bare else q.form, _calm(leaf), q.h, many[q], q.wide, bloom, q.known.get("wet"), q.known.get("slope", 46), SETTLED if q.known.get("fed") else None,
                         name=q.name, latin=q.latin))
     return out
 
