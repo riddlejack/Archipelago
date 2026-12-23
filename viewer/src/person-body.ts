@@ -83,7 +83,7 @@ export const NAMES: Record<Set, readonly string[]> = {
   [Set.HAND_L]: both(HANDS), [Set.HAND_R]: both(HANDS), [Set.BOTTOM]: BOTTOM_NAMES, [Set.DRAPE]: DRAPE_NAMES,
 };
 /** Room kept for shapes that nobody was expected to need. */
-const SPARE: Partial<Record<Set, number>> = { [Set.TOP]: 10, [Set.BOTTOM]: 6, [Set.DRAPE]: 3, [Set.HAT]: 5, [Set.SHOE]: 5, [Set.PROP]: 2 };
+const SPARE: Partial<Record<Set, number>> = { [Set.TOP]: 10, [Set.BOTTOM]: 6, [Set.DRAPE]: 3, [Set.HAIR]: 4, [Set.HAT]: 5, [Set.SHOE]: 5, [Set.PROP]: 2 };
 export const TEX_W = 2048;
 /** Texels a point takes in the shape texture. */
 export const TEXELS = 4;
@@ -255,9 +255,9 @@ export class Shapes {
 
   private level(level: number): THREE.BufferGeometry {
     const at: number[] = [], index: number[] = [];
-    // heads are not among the shapes but have a texture of their own (person-kit.ts): `at` says where in it, and whether skin, eye, lash or glasses
-    const { index: heads, eye, lash, glass, half } = this.kit, used = new Map<number, number>();
-    for (const i of heads[level]) { let v = used.get(i); if (v === undefined) { used.set(i, (v = used.size)); const k = i % half; at.push(i * HEAD_TEXELS, k < eye ? 0 : k < lash ? 1 : k < glass ? 2 : 3, Set.HEAD, k < eye ? Part.HEAD : Part.EYE); } index.push(v); }
+    // heads are not among the shapes but have a texture of their own (person-kit.ts): `at` says where in it, and whether skin, eye, lash, glasses or beard
+    const { index: heads, eye, lash, glass, bristle, half } = this.kit, used = new Map<number, number>();
+    for (const i of heads[level]) { let v = used.get(i); if (v === undefined) { used.set(i, (v = used.size)); const k = i % half; at.push(i * HEAD_TEXELS, k < eye ? 0 : k < lash ? 1 : k < glass ? 2 : k < bristle ? 3 : 4, Set.HEAD, k < eye ? Part.HEAD : Part.EYE); } index.push(v); }
     grids.forEach((g, gi) => {
       if (g.mesh) {
         const l = g.mesh[level];

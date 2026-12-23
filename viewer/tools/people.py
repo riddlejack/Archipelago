@@ -97,7 +97,7 @@ def normals(P, T):
 
 HEAD_Z = -0.012
 SCALP = np.array([
-    [1.750, 0.004, -0.016, -0.030], [1.747, 0.026, 0.020, -0.056], [1.738, 0.0455, 0.050, -0.077], [1.722, 0.0615, 0.0725, -0.093], [1.700, 0.0720, 0.0862, -0.1025], [1.680, 0.0760, 0.0900, -0.106], [1.660, 0.0772, 0.0902, -0.1065],
+    [1.750, 0.004, -0.014, -0.030], [1.747, 0.026, 0.025, -0.056], [1.738, 0.0455, 0.055, -0.077], [1.722, 0.0615, 0.0768, -0.093], [1.700, 0.0720, 0.0882, -0.1025], [1.680, 0.0760, 0.0905, -0.106], [1.660, 0.0772, 0.0902, -0.1065],
     [1.640, 0.0765, 0.0865, -0.104], [1.620, 0.0745, 0.0845, -0.097], [1.600, 0.0722, 0.0852, -0.088], [1.580, 0.0688, 0.0862, -0.078], [1.560, 0.0640, 0.0862, -0.071], [1.545, 0.0596, 0.0850, -0.068], [1.532, 0.0560, 0.0830, -0.067],
     [1.523, 0.0550, 0.0740, -0.067], [1.516, 0.0550, 0.0580, -0.068], [1.508, 0.0550, 0.0470, -0.069], [1.490, 0.0560, 0.0410, -0.071], [1.465, 0.0590, 0.0400, -0.075], [1.440, 0.0620, 0.0400, -0.078]])[::-1]
 row = lambda y: [np.interp(y, SCALP[:, 0], SCALP[:, k]) for k in (1, 2, 3)]
@@ -202,7 +202,7 @@ for k, X in corners.items():
 FREE = (1 - skull_share(MIDDLE))[:, None] * smooth(1.495, 1.530, MIDDLE[:, 1])[:, None]
 print(f"a decimetre of the base mesh is {SCALE:.4f} m; the ears reach {np.abs(MIDDLE[ON][:, 0]).max():.4f}, the nose {MIDDLE[ON][:, 2].max():.4f}")
 
-MUCH = 0.46  # so many small things at once make a caricature sooner than one thinks
+MUCH = 0.58  # so many small things at once make a caricature sooner than one thinks
 # what people of one descent, age and sex still differ by: target there and back, and how much of it is usual (times MUCH)
 LUCK = [
     ("noseWide", "nose/nose-width2-incr nose/nose-width3-incr", "nose/nose-width2-decr nose/nose-width3-decr", 0.38), ("noseBridge", "nose/nose-width1-incr", "nose/nose-width1-decr", 0.40), ("noseLong", "nose/nose-scale-vert-incr", "nose/nose-scale-vert-decr", 0.32),
@@ -227,10 +227,10 @@ def slider(up, down):
 
 
 # the base mesh's middling people are a sullen lot, and its women have men's bones: what to give them all, and what to give women
-GRACE = [("mouthCorners", 0.24, 0), ("under", -0.15, 0), ("mouthOut", -0.15, 0), ("browLow", -0.10, -0.30), ("browOut", -0.10, -0.40), ("eyesBig", 0.04, 0.18), ("eyesOpen", 0.05, 0.08), ("jaw", 0, -0.35), ("chinWide", 0, -0.35), ("chinOut", 0, -0.15), ("noseWide", 0, -0.20), ("noseOut", 0, -0.20), ("noseBridge", 0, -0.20), ("lipUpper", -0.05, 0.12), ("cheekIn", 0, -0.2), ("browTilt", 0, 0.25)]
+GRACE = [("mouthCorners", 0.34, 0), ("under", -0.15, 0), ("mouthOut", -0.15, 0), ("browLow", -0.10, -0.30), ("browOut", -0.10, -0.40), ("eyesBig", 0.04, 0.18), ("eyesOpen", 0.05, 0.08), ("jaw", 0, -0.35), ("chinWide", 0, -0.35), ("chinOut", 0, -0.15), ("noseWide", 0, -0.20), ("noseOut", 0, -0.20), ("noseBridge", 0, -0.20), ("lipUpper", -0.05, 0.12), ("cheekIn", 0, -0.2), ("browTilt", 0, 0.25)]
 # and what years do to a face over what the base mesh says of them
 YEARS = {"baby": [("mouthWide", -0.35), ("noseOut", -0.15), ("cheeks", 0.15)], "child": [("mouthWide", -0.15), ("eyesBig", 0.10), ("cheeks", 0.15)], "young": [],
-         "old": [("lipUpper", -0.55), ("lipLower", -0.40), ("mouthCorners", -0.12), ("noseLong", 0.20), ("noseTip", -0.25), ("ears", 0.35), ("lobes", 0.50), ("bags", 0.45), ("fold", 0.30), ("cheeks", -0.20), ("eyesBig", -0.12), ("lived", 0.25)]}
+         "old": [("lipUpper", -0.55), ("lipLower", -0.40), ("noseLong", 0.20), ("noseTip", -0.25), ("ears", 0.35), ("lobes", 0.50), ("bags", 0.45), ("fold", 0.30), ("cheeks", -0.20), ("eyesBig", -0.12), ("lived", 0.25)]}
 _by = {n: slider(u, d) for n, u, d, _ in LUCK}
 for (r, g, a, b), X in corners.items():
     X += sum(_by[n] * (k + (w if g == "female" and a in ("young", "old") else 0)) for n, k, w in GRACE) + sum((_by[n] * k for n, k in YEARS[a]), 0)
@@ -412,6 +412,7 @@ TOOTH_V = np.unique(_teeth)
 NH = len(LASH_V)
 LASH_T = np.concatenate([LASH_T, np.searchsorted(TOOTH_V, triangles([(f, f) for f in _teeth])[0]) + NH])
 LASH_V = np.concatenate([LASH_V, TOOTH_V])
+HANG = np.concatenate([np.zeros((NH, 3)), np.where(np.isin(TOOTH_V, group("helper-upper-teeth"))[:, None], [0, -0.0028, 0.0005], [0, -0.0030, -0.0005])])  # both rows are set a little high
 print(f"teeth: {2 * (len(LASH_T) - 0)} triangles with the lashes")
 NS, NE, NL = len(OF), len(DIRS), len(LASH_V)
 
@@ -419,6 +420,7 @@ NS, NE, NL = len(OF), len(DIRS), len(LASH_V)
 _z = np.where(np.abs(MIDDLE[ON][:, 0]) < 1e-6)[0]
 BRIDGE = ON[_z[np.argmin(np.abs(MIDDLE[ON][_z][:, 1] - 1.6300) + 10 * (MIDDLE[ON][_z][:, 2] < 0.07))]]
 ANVIL = ON[np.argmin(np.linalg.norm(MIDDLE[ON] - [0.076, 1.640, -0.012], axis=1))]
+LOBE = ON[np.argmin(np.linalg.norm(MIDDLE[ON] - [0.0805, 1.5885, -0.002], axis=1))]
 RIM = 20
 _t = np.arange(RIM) / RIM * 2 * np.pi
 _e = lambda v, p: np.sign(v) * np.abs(v) ** p
@@ -434,6 +436,8 @@ GLASS_T += [[_n, _n + 1 + i, _n + 1 + (i + 1) % RIM] for i in range(RIM)]
 _n += 1 + RIM
 _box = lambda k: [t for a, b in ((0, 1), (1, 2), (2, 3), (3, 0)) for t in ([k + a, k + 4 + a, k + b], [k + b, k + 4 + a, k + 4 + b])]
 GLASS_T += _box(_n) + _box(_n + 8) + _box(_n + 12)
+_n += 16 + 4
+GLASS_T += [[_n + a, _n + b, _n + 1 + i % 4] for i in range(4) for a, b in ((0, 1 + (i + 1) % 4), (1 + (i + 1) % 4, 5))]  # and an ear-ring
 GLASS_T = np.array(GLASS_T)
 
 
@@ -453,6 +457,7 @@ def specs(P):
     side = lambda c: np.array([[c[0], c[1] + 0.0020, c[2]], [c[0], c[1] - 0.0020, c[2]], [c[0] - 0.0018, c[1] - 0.0020, c[2] - 0.0003], [c[0] - 0.0018, c[1] + 0.0020, c[2] - 0.0003]])
     out = max(ear[0] - 0.002, x1 + 0.004)
     o += [side([x1 - 0.001, y, z - 0.004]), side([out, y + 0.001, z - 0.022]), side([out + 0.0005, ear[1] + 0.004, ear[2] - 0.006])]
+    o += [P[LOBE] + [0.0008, 0, 0.0008] + 0.0023 * np.array([[0, 1, 0], [1, 0, 0], [0, 0, 1], [-1, 0, 0], [0, 0, -1], [0, -1, 0]])]
     return np.concatenate(o)
 
 
@@ -463,7 +468,7 @@ def points(P, rest=None):
     """What is kept of a whole head; or, with `rest`, what is kept of a change to it."""
     if rest is None:
         c, r = ball(P)
-        return np.concatenate([P[OF], c + DIRS * r, P[LASH_V], specs(P)])
+        return np.concatenate([P[OF], c + DIRS * r, P[LASH_V] + HANG, specs(P)])
     return points(rest + P) - points(rest)
 
 
@@ -594,6 +599,8 @@ for k in (True, False):
 TAG[lash0 + NH:glass0] = 3
 UV[glass0:] = 0.5
 TAG[glass0 + 4 * RIM: glass0 + 5 * RIM + 1] = 1  # the lens
+TAG[-6:] = 2  # an ear-ring, and which end of it hangs
+UV[-1] = [0.5, 1]
 
 BIG = whole(MEAN)
 BIG_T = both(NEAR, len(MEAN))
@@ -719,6 +726,7 @@ for age, sex in SKINS:
         s_ = np.maximum(s_, (smooth(60, 70, _a) * smooth(1.590, 1.612, py) * (1 - bell(_a, 100, 9) * smooth(1.655, 1.64, py)) + smooth(112, 124, _a) * smooth(1.525, 1.545, py)).clip(0, 1)[..., None])
         c = c * 0.55 + 0.45 * c.mean(-1, keepdims=True) * [1.03, 0.99, 0.98]
     c = c * (1 - s_) + (1 + 0.14 * (fine - 1)) * s_  # no roots of anybody's hair
+    c = c / np.median(c[ON_FACE & (WHERE[..., 3] < 0.05) & (pz > 0.0) & (py > 1.51)], 0)  # and the whole is no other colour than the neck
     # past the edge of the skin, at the mouth and between the lids, it goes on as at the edge
     sheets.append(onward(c, ndimage.binary_erosion(ON_FACE, iterations=4)))
 lips = smooth(1.14, 1.60, ndimage.gaussian_filter(lips, 2.2)) * smooth(0.25, 0.5, _m)
@@ -788,7 +796,8 @@ line_ = lambda x: np.interp(x, [0, 0.026, 0.045, 0.060, 0.070, 0.078], [1.578, 1
 
 
 def beard_at(px, py, pz):
-    b = smooth(0.004, -0.006, py - line_(px)) * smooth(1.500, 1.520, py) * smooth(-0.022, -0.006, pz) * (1 - smooth(0.076, 0.082, px))
+    # in front of the ear, not on it
+    b = smooth(0.004, -0.006, py - line_(px)) * smooth(1.500, 1.520, py) * smooth(-0.007, 0.004, pz - np.interp(py, [1.550, 1.574, 1.588, 1.640], [-0.012, -0.006, 0.010, 0.014]))
     return b * (1 - 0.75 * bell(px, 0, 0.0030) * smooth(1.565, 1.570, py) - 0.55 * bell(px, 0.018, 0.008) * bell(py, 1.545, 0.004))
 
 
@@ -989,25 +998,32 @@ def lock(kind, n, seed):
     yy = np.arange(SH * 2)
     v = yy / (SH * 2)
     xs = np.arange(SW * 2) + 0.5
+    # hairs keep together in smaller locks, each of which comes to a point of its own
+    k = {"straight": 8, "wavy": 7, "curl": 6, "coil": 9}[kind]
+    mids, ends = (np.arange(k) + r.uniform(0.2, 0.8, k)) / k * 0.90 - 0.45, r.uniform(0.62, 1.0, k)
     for i in np.argsort(r.random(n)):
-        c = r.normal(0, 0.23)
-        end = np.clip(r.normal(0.90, 0.09) - 0.35 * abs(c) ** 1.5, 0.35, 0.995)
-        ph, amp, dark = r.random() * 6.28, r.random(), 0.45 + 0.55 * r.random()
+        g = r.integers(k)
+        c, off = mids[g], np.clip(r.normal(0, 0.040), -0.09, 0.09)
+        end = np.clip(ends[g] * r.uniform(0.82, 1.04) - 0.5 * abs(c) ** 2, 0.35, 0.995)
+        ph, amp, dark, start = r.random() * 6.28, r.random(), 0.40 + 0.60 * r.random(), 0.13 * r.random() ** 1.5
         if kind == "straight":
-            x = c * (1.45 - 0.75 * v ** 1.5) + 0.02 * np.sin(v * 5 + ph) + 0.05 * (r.random() - 0.5) * v
-            w = 1.9 + 1.6 * r.random()
+            x = c * (1.0 - 0.35 * v ** 1.5) + off * (1.4 - 1.15 * v) + 0.012 * np.sin(v * 5 + ph) + 0.05 * (r.random() - 0.5) * v * (r.random() < 0.3)
+            w = 1.2 + 1.5 * r.random()
         elif kind == "wavy":
-            x = c * (1.35 - 0.6 * v) + 0.10 * np.sin(v * 15 + ph * 0.25) + 0.03 * np.sin(v * 31 + ph)
-            w = 1.9 + 1.6 * r.random()
+            x = c * (0.85 - 0.25 * v) + off * (1.4 - v) + 0.085 * np.sin(v * 15 + ph * 0.10 + g * 0.5) + 0.012 * np.sin(v * 31 + ph)
+            w = 1.2 + 1.5 * r.random()
         elif kind == "curl":
             f = 24 + 9 * r.random()
-            x = c * 1.25 + (0.11 + 0.08 * amp) * np.sin(v * f + ph)
-            w = 2.2 + 1.6 * r.random()
+            f, ph = 24 + 5 * ends[g], g * 1.7 + ph * 0.10
+            x = c * 0.72 + off * 0.8 + (0.13 + 0.03 * amp) * np.sin(v * f + ph)
+            w = 1.5 + 1.5 * r.random()
         else:  # coils too tight to follow
             f = 60 + 50 * r.random()
-            x = c * (1.35 - 0.4 * v) + (0.09 + 0.05 * amp) * np.sin(v * f + ph) + 0.05 * np.sin(v * 13 + ph * 3)
-            w = 2.4 + 1.4 * r.random()
-        w = w * np.clip((end - v) / 0.22, 0, 1) ** 0.6
+            f, ph = 58 + 30 * ends[g], g * 2.1 + ph * 0.12
+            x = c * 0.80 + off + (0.06 + 0.03 * amp) * np.sin(v * f + ph) + 0.06 * np.sin(v * 13 + g)
+            w = 1.6 + 1.3 * r.random()
+        w = w * np.clip((end - v) / 0.30, 0, 1) ** 0.6 * np.clip((v - start) / 0.05, 0, 1)
+        w = np.where((v > start) & (v < end), w, -1)
         light = dark * (1 if kind == "straight" else 0.78 + 0.22 * np.cos(v * (15 if kind == "wavy" else 28) + ph))
         X = (x + 0.5) * SW * 2
         d = np.abs(xs[None] - X[:, None])
@@ -1034,7 +1050,7 @@ def plait():
     return np.stack([(best > -0.9) * 1.0, shade], -1)
 
 
-strips = [lock("straight", 95, 1), lock("straight", 70, 2), lock("straight", 48, 3), lock("wavy", 80, 4), lock("wavy", 55, 5), lock("curl", 75, 6), lock("coil", 90, 7), plait()]
+strips = [lock("straight", 150, 1), lock("straight", 100, 2), lock("straight", 34, 3), lock("wavy", 120, 4), lock("wavy", 80, 5), lock("curl", 80, 6), lock("coil", 85, 7), plait()]
 locks = np.concatenate([np.concatenate(strips[:4], 1), np.concatenate(strips[4:], 1)], 0)
 # what is not hair takes the colour of the hair beside it, so that edges do not go dark
 for c in (0, 512):
