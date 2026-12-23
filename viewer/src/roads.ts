@@ -46,6 +46,7 @@ export interface Arm { road: Road; end: 0 | 1; /** unit vector away from the nod
 export interface Node { id: number; x: number; z: number; arms: Arm[]; gate: boolean; signal: Signal | null; turns: Turn[]; into: Lane[]; /** the strips for bicycles that end here */ rides: Lane[]; /** who goes first where there are no lights */ rule: Rule; y: number }
 export type Rule = 'main' | 'stop' | 'right' | 'none';
 export interface Road {
+  /** the map's lines it is made of */ src: number[];
   id: number; c: string; /** what traffic has of it, narrower than `drawn` where walls stand close */ w: number; drawn: number; /** from the middle to the walls */ walls: number; name: string | null; a: number; b: number; line: Path; lanes: [Lane[], Lane[]]; oneway: -1 | 0 | 1;
   /** which kerbs cars stand at: left and right of the line's own direction */
   bays: [boolean, boolean]; rank: number;
@@ -258,12 +259,36 @@ export class Roads {
     if (!src.length) return;
     const flat = src.map((s) => { const q: number[] = []; for (let i = 0; i < s.p.length; i += 3) q.push(s.p[i], s.p[i + 2]); return q; }), tall = src.map((s) => s.p.filter((_, i) => i % 3 === 1));
     const { strands, nodes } = weave(flat, 1.5, [], tall);
+    // where big roads really meet the map has a point that both go through; without one, one passes over the other
+    const pts = new Cells<{ x: number; z: number; of: Set<number> }>(4);
+    src.forEach((s, l) => { if (lengthOf(flat[l]) < 30) this.short.add(l); if ((RANK[s.c] ?? 0) > 4) for (let i = 0; i < flat[l].length; i += 2) {
+      const x = flat[l][i], z = flat[l][i + 1];
+      let own: { x: number; z: number; of: Set<number> } | null = null;
+      pts.near(x, z, 0.4, (p) => { if (Math.hypot(p.x - x, p.z - z) < 0.4) own ??= p; });
+      if (!own) pts.add(x, z, (own = { x, z, of: new Set() }));
+      own.of.add(l);
+    } });
+    this.knots = pts;
+    this.longs = flat.map((q) => lengthOf(q));
     this.join(strands, nodes, src);
   }
 
+  private longs: number[] = [];
+  private knots: Cells<{ x: number; z: number; of: Set<number> }> | null = null;
+  /** lines so short that they are part of a junction */
+  private readonly short = new Set<number>();
+  /** Does one get from one big road to another at this junction, by the points where the map joins them? */
+  private joined(n: Node, a: Road, b: Road): boolean {
+    if (a.rank < 5 || b.rank < 5 || !this.knots || a.src.some((q) => b.src.includes(q))) return true;
+    const seen = new Set(a.src), near: Set<number>[] = [];
+    this.knots.near(n.x, n.z, 45, (p) => { if (p.of.size > 1) near.push(p.of); });
+    for (let more = true; more;) { more = false; for (const s of near) if ([...s].some((q) => seen.has(q))) for (const q of s) if (!seen.has(q)) { if (b.src.includes(q)) return true; if (this.short.has(q)) { seen.add(q); more = true; } } }
+    return false;
+  }
+
   private join(strands: Strand[], pts: { x: number; z: number; y: number }[], src: WorldDoc['streets']): void {
-    interface E { p: number[]; y: number[]; a: number; b: number; c: string; w: number; n: string | null; o: -1 | 0 | 1; up: boolean; x: Strip[] | null }
-    let E: E[] = strands.map((s) => { const q = src[s.from]; return { p: s.p, y: s.y, a: s.a, b: s.b, c: q.c, w: q.w, n: q.n, o: q.o ?? 0, up: !!q.b, x: q.x?.length ? q.x : null }; });
+    interface E { p: number[]; y: number[]; a: number; b: number; c: string; w: number; n: string | null; o: -1 | 0 | 1; up: boolean; x: Strip[] | null; src: number[] }
+    let E: E[] = strands.map((s) => { const q = src[s.from]; return { p: s.p, y: s.y, a: s.a, b: s.b, c: q.c, w: q.w, n: q.n, o: q.o ?? 0, up: !!q.b, x: q.x?.length ? q.x : null, src: [s.from] }; });
     const r = this.doc.rings[0], edge = (x: number, z: number): boolean => Math.abs(x - r.cx) > r.half - 5 || Math.abs(z - r.cz) > r.half - 5;
     const degree = (): number[] => { const d = pts.map(() => 0); for (const e of E) { d[e.a]++; d[e.b]++; } return d; };
 
@@ -294,6 +319,7 @@ export class Roads {
       p.p.push(...q.p.slice(2));
       p.y.push(...q.y.slice(1));
       p.b = q.b;
+      p.src = [...new Set([...p.src, ...q.src])];
       p.n ??= q.n;
       gone.add(q);
       at[q.b][at[q.b].indexOf(q)] = p;
@@ -334,7 +360,7 @@ export class Roads {
       }
       const m = along(line, line.len / 2, at0), town = Math.max(this.built.density(m.x, m.z), this.built.density(line.x[0], line.z[0]), this.built.density(line.x[line.n - 1], line.z[line.n - 1])) >= 0.02;
       const road: Road = { id: this.roads.length, c: e.c, w, drawn: e.w, walls, name: e.n, a: na.node.id, b: nb.node.id, line, lanes: [[], []], oneway: e.o, bays: [false, false], rank: RANK[e.c] ?? 0, deck: e.up,
-        strips: e.x ?? [], told: !!e.x, cycles: [null, null], pockets: [null, null], y: levels(e.p, e.y, line.n), town, barred: e.up ? this.decks.barred(m.x, m.z) : [] };
+        src: e.src, strips: e.x ?? [], told: !!e.x, cycles: [null, null], pockets: [null, null], y: levels(e.p, e.y, line.n), town, barred: e.up ? this.decks.barred(m.x, m.z) : [] };
       this.roads.push(road);
       for (let s = 0; s <= line.len; s += 3) { along(line, s, at0); this.find.add(at0.x, at0.z, { road, s, x: at0.x, z: at0.z }); }
       for (const end of [0, 1] as const) {
@@ -493,6 +519,7 @@ export class Roads {
       }
     }
     this.byTurns();
+    this.passed();
     this.apart();
     for (const x of this.crosses) if (!x.arm && !x.inner) for (const d of [0, 1] as const) for (const l of [...x.road.lanes[d], x.road.cycles[d], x.road.pockets[d]]) {
       if (!l) continue;
@@ -538,6 +565,16 @@ export class Roads {
     this.closed.add(l);
   }
   private readonly closed = new Set<Lane>();
+
+  /** Two big roads that cross at one height without a point in common: one of them passes under the other in truth, and the model
+   *  does not know by how much. Cars would queue for a junction that is none, so only the longer road is driven there. */
+  private passed(): void {
+    const long = (r: Road): number => Math.max(0, ...r.src.map((l) => this.longs[l]));
+    for (const n of this.nodes) for (const a of n.arms) for (const b of n.arms) {
+      if (a.road === b.road || Math.abs(a.dx * b.dx + a.dz * b.dz) > 0.94 || (a.road.name && a.road.name === b.road.name) || this.joined(n, a.road, b.road) || long(a.road) >= long(b.road)) continue;
+      for (const side of a.road.lanes) for (const l of [...side]) this.close(l);
+    }
+  }
 
   /** Two roads the map draws closer together than they are broad would have cars drive through each other: the lanes that lie on
    *  another road's are left out, those of the smaller road first, and of its outer ones before its inner. */
@@ -640,7 +677,7 @@ export class Roads {
       const ways = n.arms.map((arm) => {
         const sin = a.dx * arm.dz - a.dz * arm.dx, cos = a.dx * arm.dx + a.dz * arm.dz, bend = Math.atan2(sin, cos) * keep; // positive toward the kerb
         const back = n.arms.length === 1 && !n.gate && this.ends(arm.road, n); // where a road just ends, one turns round and drives back
-        const outs = arm.road.lanes[arm.end ? 1 : 0], no = (!back && arm.road === from.road && arm.end === (from.dir ? 0 : 1)) || (cos < -0.85 && !back) || (arm.road === from.road && arm.road.a === arm.road.b);
+        const outs = arm.road.lanes[arm.end ? 1 : 0], no = (!back && arm.road === from.road && arm.end === (from.dir ? 0 : 1)) || (cos < -0.85 && !back) || (arm.road === from.road && arm.road.a === arm.road.b) || (!back && !this.joined(n, from.road, arm.road));
         return { arm, outs, back, no: no || (!outs.length && !arm.road.cycles[arm.end ? 1 : 0]), hand: (Math.abs(bend) < 0.6 ? 0 : bend > 0 ? -1 : 1) as -1 | 0 | 1 };
       }).filter((w) => !w.no);
       const on = ways.some((w) => !w.hand && w.outs.some((l) => l.use === 'cars')), own = from.road.lanes[from.dir].filter((l) => l.use === 'cars'), M = own.length, k = own.indexOf(from), pocket = from.road.pockets[from.dir];
@@ -687,7 +724,7 @@ export class Roads {
   private mesh(n: Node): Map<Lane, Lane[]> {
     const out = new Map<Lane, Lane[]>(), p: At = { x: 0, z: 0, dx: 0, dz: 0 }, cars = (l: Lane[]): Lane[] => l.filter((o) => o.use === 'cars' && !o.shared);
     const ins = n.arms.map((a) => ({ a, l: cars(a.road.lanes[a.end ? 0 : 1]) })).filter((q) => q.l.length), outs = n.arms.map((a) => ({ a, l: cars(a.road.lanes[a.end ? 1 : 0]) })).filter((q) => q.l.length);
-    const on = (i: (typeof ins)[0], o: (typeof ins)[0]): boolean => { along(i.l[0], i.l[0].len, p); return i.a !== o.a && p.dx * o.a.dx + p.dz * o.a.dz > 0.83; };
+    const on = (i: (typeof ins)[0], o: (typeof ins)[0]): boolean => { along(i.l[0], i.l[0].len, p); return i.a !== o.a && this.joined(n, i.a.road, o.a.road) && p.dx * o.a.dx + p.dz * o.a.dz > 0.83; };
     const lie = (l: Lane[], a: Arm, s: (o: Lane) => number, way: 1 | -1): Lane[] => { const v = (o: Lane): number => { along(o, s(o), p); return (-(p.x - n.x) * a.dz + (p.z - n.z) * a.dx) * way; }; return [...l].sort((q, r) => v(q) - v(r)); };
     const deal = (f: Lane[], t: Lane[]): void => { const k = Math.max(f.length, t.length); for (let i = 0; i < k; i++) { const a = f[Math.floor((i * f.length) / k)], b = t[Math.floor((i * t.length) / k)], l = out.get(a); if (!l) out.set(a, [b]); else if (!l.includes(b)) l.push(b); } };
     for (const o of outs) { const from = ins.filter((i) => on(i, o)); if (from.length > 1 && from.every((i) => outs.filter((q) => on(i, q)).length === 1)) deal(lie(from.flatMap((i) => i.l), o.a, (l) => l.len, 1), lie(o.l, o.a, () => 0, 1)); }
@@ -850,4 +887,11 @@ export function lampsAt(g: Signal, phase: 0 | 1, time: number): 0 | 1 | 2 {
 export function walkAt(g: Signal, phase: 0 | 1, width: number, time: number): 0 | 1 | 2 {
   const t = (((time + g.offset) % g.cycle) + g.cycle) % g.cycle, half = g.cycle * g.split, u = phase ? t : t - half, len = phase ? half : g.cycle - half;
   return u < 1 || u > len - 5 ? 0 : u < len - 5 - width / 1.05 ? 1 : 2;
+}
+
+/** How much of a town a place on a bridge belongs to: nothing is built over the water, but whoever crosses comes from the shores. */
+export function shores(built: { density(x: number, z: number): number }, x: number, z: number): number {
+  let most = built.density(x, z);
+  for (const r of [150, 350, 650]) for (let i = 0; i < 8; i++) most = Math.max(most, built.density(x + r * Math.cos((i * Math.PI) / 4), z + r * Math.sin((i * Math.PI) / 4)));
+  return most;
 }

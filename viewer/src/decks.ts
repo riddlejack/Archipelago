@@ -6,7 +6,17 @@ import type { WorldDoc } from './load';
 const KERB = 0.15;
 const WALKED = new Set(['foot', 'shared']);
 
-interface Piece { ax: number; az: number; ay: number; ah: number; dx: number; dz: number; dy: number; dh: number; len2: number; road: [number, number] | null; /** metres to the nearer end at its start and at its end */ s0: number; s1: number; whole: number; deck: NonNullable<WorldDoc['decks']>[number] }
+interface Piece { ax: number; az: number; ay: number; ah: number; dx: number; dz: number; dy: number; dh: number; len2: number; road: [number, number] | null; /** metres to the nearer end at its start and at its end */ s0: number; s1: number; whole: number; /** where its middle line turns off to a corner of the deck, and metres right of it say nothing */ bent: boolean; deck: NonNullable<WorldDoc['decks']>[number] }
+
+/** Which way the middle line of a deck runs, so many metres along. */
+function way(p: number[], at: number): [number, number] {
+  for (let i = 0; i + 7 < p.length; i += 4) {
+    const dx = p[i + 4] - p[i], dz = p[i + 6] - p[i + 2], l = Math.hypot(dx, dz);
+    if (l > 1e-3 && (at <= l || i + 11 >= p.length)) return [dx / l, dz / l];
+    at -= l;
+  }
+  return [0, 0];
+}
 
 export class Decks {
   private readonly pieces = new Cells<Piece>(16);
@@ -19,10 +29,11 @@ export class Decks {
       const { p, road } = deck;
       let whole = 0, s = 0;
       for (let i = 4; i < p.length; i += 4) whole += Math.hypot(p[i] - p[i - 4], p[i + 2] - p[i - 2]);
+      const from = way(p, Math.min(15, whole / 2)), to = way(p, Math.max(whole - 15, whole / 2));
       for (let i = 0; i + 7 < p.length; i += 4) {
         const dx = p[i + 4] - p[i], dz = p[i + 6] - p[i + 2], l = Math.hypot(dx, dz);
         if (l < 1e-3) continue;
-        const q: Piece = { ax: p[i], ay: p[i + 1], az: p[i + 2], ah: p[i + 3], dx, dz, dy: p[i + 5] - p[i + 1], dh: p[i + 7] - p[i + 3], len2: l * l, road, s0: s, s1: s + l, whole, deck };
+        const q: Piece = { ax: p[i], ay: p[i + 1], az: p[i + 2], ah: p[i + 3], dx, dz, dy: p[i + 5] - p[i + 1], dh: p[i + 7] - p[i + 3], len2: l * l, road, s0: s, s1: s + l, whole, bent: (s < 14 && s < whole / 2 && dx * from[0] + dz * from[1] < 0.93 * l) || (s + l > whole - 14 && s > whole / 2 && dx * to[0] + dz * to[1] < 0.93 * l), deck };
         s += l;
         // filed under every cell it touches, once each
         const seen = new Set<string>(), h = Math.max(q.ah, q.ah + q.dh);
@@ -66,7 +77,7 @@ export class Decks {
   /** What lies across the highest deck here, if it says so, and how far right of its middle one is. */
   private top(x: number, z: number): { across: NonNullable<Piece['deck']['strips']>; v: number } | null {
     let out: ReturnType<Decks['top']> = null, best = -1e9;
-    this.at(x, z, (q, v, _t, y) => { if (y > best) { best = y; out = q.deck.strips ? { across: q.deck.strips, v } : null; } });
+    this.at(x, z, (q, v, _t, y) => { if (y > best) { best = y; out = q.deck.strips && !q.bent ? { across: q.deck.strips, v } : null; } });
     return out;
   }
 

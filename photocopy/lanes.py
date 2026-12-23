@@ -185,7 +185,7 @@ def strips_of(b, w) -> list[tuple]:
     known, keep = famous(b, w), -1 if traffic(w).left else 1
     lines = sorted((q[0], _CLASS.get(q[2], "cars"), q[3], q[1], q[2]) for q in b.lines if q[4] > .3 * b.length and abs(q[0]) < edge and (q[2] in _CLASS or q[2] in surface.CARRIAGE))
     if known is None:
-        return _drawn(b, edge, lines, keep)
+        return [] if _askew(b, w) else _drawn(b, edge, lines, keep)
     mid = b.at(b.length / 2)
     right, to = b.at(b.length / 2, 1.0) - mid, _POINTS[known["start"]]
     from_right = right[0] * to[0] + right[1] * to[1] > 0
@@ -206,6 +206,28 @@ def strips_of(b, w) -> list[tuple]:
             if (n := int((hi - lo) / 3)) > 0:
                 out.append((round(lo, 2), round(hi, 2), 0.0, use, (n, 0) if way > 0 else (0, n) if way else (n - n // 2, n // 2)))
     return sorted(out)
+
+
+def _askew(b, w) -> bool:
+    """Is a bridge broader than it is long, so that what was taken for its middle line runs across the streets on it? Then nothing
+    can be said by metres to the right of that line."""
+    if b.outline is None:
+        return False
+    line, with_it, over_it = shapely.LineString(b.c), 0.0, 0.0
+    for s in w.data.get("near", {}).get("segment", []):
+        if s.props.get("class") not in surface.CARRIAGE or s.geom.geom_type != "LineString" or not surface.raised(s) or not s.geom.intersects(b.outline):
+            continue
+        on = s.geom.intersection(b.outline)
+        for g in getattr(on, "geoms", [on]):
+            if g.length < 1:
+                continue
+            d, at = np.subtract(g.coords[-1], g.coords[0])[:2], shapely.line_locate_point(line, g.interpolate(.5, normalized=True))
+            e = b.at(min(at + 1, b.length)) - b.at(max(at - 1, 0))
+            if abs(d @ e) < .92 * (np.hypot(*d) * np.hypot(*e) or 1):
+                over_it += g.length
+            else:
+                with_it += g.length
+    return over_it > with_it
 
 
 def _lie(row, lines, edge) -> tuple[list, list]:

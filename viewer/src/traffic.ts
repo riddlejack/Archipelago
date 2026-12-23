@@ -1,6 +1,6 @@
 // Moving cars, and whoever goes among them on two wheels, stepped forward a tenth of a second at a time from a seeded start. The
 // whole near ring drives, wherever the camera is, so that what happens depends on the time alone.
-import { Cells, along, hash, lampsAt, type At, type Built, type Cross, type Lane, type Path, type Roads, type Turn, nearestOn } from './roads';
+import { Cells, along, hash, lampsAt, type At, type Built, type Cross, type Lane, type Path, type Roads, type Turn, nearestOn, shores } from './roads';
 import { BIG, PEDAL, PLAIN, SIZE, TWO } from './vehicles';
 import type { Pick } from './parking';
 
@@ -69,7 +69,7 @@ export class Traffic {
     this.pending = roads.lanes.map(() => 0);
     this.holds = roads.nodes.map(() => []);
     this.entries = roads.lanes.filter((l) => (l.driven || l.ridden || l.bus) && !l.pocket && roads.nodes[l.dir ? l.road.b : l.road.a].gate);
-    const lanes = roads.lanes.filter((l) => (l.driven || l.ridden) && l.use !== 'bus' && !l.pocket && l.len > 9), town = (l: Lane): number => { const p = along(l, l.len / 2, this.f); return Math.min(1, Math.max(built.density(p.x, p.z), l.road.deck && l.road.town ? 0.2 : 0) / 0.3); };
+    const lanes = roads.lanes.filter((l) => (l.driven || l.ridden) && l.use !== 'bus' && !l.pocket && l.len > 9), town = (l: Lane): number => { const p = along(l, l.len / 2, this.f); return Math.min(1, (l.road.deck ? shores(built, p.x, p.z) : built.density(p.x, p.z)) / 0.3); };
     const wish = lanes.map((l) => (l.use === 'cars' && l.driven ? (l.len / 100) * ((FLOW[l.road.c] ?? 1) / 2.7) * (0.25 + 0.75 * town(l)) : 0)), h = byHour(look.by_hour[weekend ? 1 : 0], hour), total = wish.reduce((a, b) => a + b, 0) * h;
     // the emptiest road in the hills has somebody on it now and then
     const open = lanes.reduce((s, l) => s + (l.road.rank > 1 && l.use === 'cars' ? l.len : 0), 0), all = Math.max(total, Math.min(3, open / 700));

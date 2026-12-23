@@ -1,6 +1,8 @@
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
+import shapely
 
 from photocopy import lanes, road_tables, traffic_tables
 
@@ -40,3 +42,82 @@ def test_every_country_has_a_look_and_traffic():
 def test_a_city_is_known_by_any_name_its_place_has():
     w = SimpleNamespace(place={"cc": "US", "rc": "US-NY", "locality": "Manhattan", "county": "New York County"})
     assert lanes.traffic(w).livery["taxi"][0][1] == "yellow"
+
+
+# ------------------------------------------------------------------------------------------------ what is allowed where, and bridges
+
+
+def test_rules_are_the_ones_of_the_place():
+    us, gb, ny = lanes.rules("US"), lanes.rules("GB"), lanes.rules("US", "US-NY")
+    assert set(us) == set(gb) == set(ny)
+    assert all(3 <= r["junction"] <= 10 and 0 < r["crossing"] < 40 and r["hydrant"] <= 6 for r in (us, gb, ny))
+    assert not us["against"] and gb["against"]  # one may face the traffic when parked in Britain by day, in America never
+    assert lanes.rules(None)["crossing"] > 0
+
+
+class Deck:
+    """A straight bridge along x, `half` metres either side of its middle. Right of its way is south."""
+
+    def __init__(self, half, lines, name=None, road=None):
+        self.name, self.lines, self.road, self.strips = name, lines, road, None
+        self.length, self.half, self.c = 200.0, np.full(5, half), np.array([[0.0, 0], [200, 0]])
+        self.outline = shapely.box(0, -half, 200, half)
+
+    def at(self, s, v=0.0):
+        return np.array([s, v])
+
+    def wide(self, s):
+        return self.half[0]
+
+
+def world(cc="US", **more):
+    return SimpleNamespace(place={"cc": cc}, data={"near": {}, **more}, frame=SimpleNamespace(latlon=lambda x, y: (40.7058, -73.9964)))
+
+
+def in_order(x):
+    return all(b[0] >= a[1] - .02 for a, b in zip(x, x[1:]))
+
+
+def test_brooklyn_bridge_has_its_walk_between_the_roadways():
+    lines = [(-7.5, 9.6, "trunk", -1, 200), (0, 2, "footway", 0, 200), (4.8, 2.4, "cycleway", 0, 200), (9.5, 6.4, "trunk", 1, 200)]
+    b = Deck(13, lines, "Brooklyn Bridge")
+    x = lanes.strips_of(b, world())
+    assert in_order(x) and x[0][0] >= -13 and x[-1][1] <= 13
+    uses = [q[3] for q in x]
+    assert uses.count("cars") == 2 and uses[0] == uses[-1] == "cars" and "foot" in uses[1:-1] and "cycle" in uses[1:-1]
+    assert sum(sum(q[4]) for q in x if q[3] == "cars") == 5
+    assert all(q[4][0] == 0 for q in x[:1]) and x[-1][4][1] == 0  # each half its own way
+
+
+
+def test_what_a_builder_says_lies_across_a_bridge_stands():
+    b = Deck(6, [(0, 7, "residential", 0, 200)])
+    b.strips = [(-6, -3, .15, "foot", (1, 1)), (-3, 6, 0, "cars", (2, 1))]
+    assert lanes.strips_of(b, world()) == b.strips
+
+
+@pytest.mark.parametrize("half,way", [(4.5, 0), (4.5, 1), (7, 0), (2.9, 1)])
+def test_a_street_keeps_its_pavements_over_a_bridge(half, way):
+    x = lanes.strips_of(Deck(half, [(0, 9.0, "residential", way, 200)]), world("NL"))
+    assert in_order(x) and [q[3] for q in x] == ["foot", "cars", "foot"]
+    assert all(q[1] - q[0] >= .69 for q in x)
+    big = lanes.strips_of(Deck(half, [(0, 9.0, "motorway", way, 200)]), world("NL"))
+    assert [q[3] for q in big] == ["cars"]  # nobody walks there
+
+
+def test_a_street_drawn_against_its_bridge_has_the_section_turned_round():
+    b = Deck(7, [(0, 7.0, "residential", 0, 200)])
+    b.strips = [(-6, -4, 0, "foot", (1, 1)), (-4, 5, 0, "cars", (2, 1)), (5, 6, 0, "foot", (1, 1))]
+    w = world("US", bridges=[b])
+    on = lambda p: lanes.on_bridge(w, SimpleNamespace(props={"class": "residential"}, geom=shapely.LineString(p), name=None))
+    x, back = on([(20, 0), (180, 0)]), on([(180, 0), (20, 0)])
+    assert [q[2:] for q in x] == [["cars", -1], ["cars", 1], ["cars", 1]]
+    assert back == [[-q[1], -q[0], q[2], -q[3]] for q in reversed(x)]
+    assert on([(100, -30), (100, 30)]) is None  # a street that passes under it has a section of its own
+
+
+def test_a_bridge_broader_than_long_says_nothing_of_what_lies_across_it():
+    street = lambda p: SimpleNamespace(props={"class": "residential", "road_flags": [{"values": ["is_bridge"]}]}, geom=shapely.LineString(p), name=None)
+    b = Deck(6, [(0, 7, "residential", 0, 200)])
+    assert lanes.strips_of(b, world(near={"segment": [street([(0, 0), (200, 0)])]}))
+    assert lanes.strips_of(b, world(near={"segment": [street([(100, -30), (100, 30)])]})) == []

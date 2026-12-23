@@ -1,6 +1,6 @@
 // Where people walk: the footways the map has, and pavements beside the streets where it has none.
 import type { WorldDoc } from './load';
-import { ASPHALT, PAVING, along, beside, hash, lengthOf, nearestOn, pathOf, weave, Cells, type At, type Built, type Cross, type Ground, type Path, type Road, type Roads } from './roads';
+import { ASPHALT, PAVING, along, beside, hash, lengthOf, nearestOn, pathOf, shores, weave, Cells, type At, type Built, type Cross, type Ground, type Path, type Road, type Roads } from './roads';
 
 export interface Walk extends Path {
   id: number; a: number; b: number; c: string;
@@ -304,7 +304,7 @@ export class Walks {
 
   /** How many people use it: by what it is, what stands round it and what there is to buy. */
   private life(w: Walk): void {
-    const at = along(w, w.len / 2, { x: 0, z: 0, dx: 0, dz: 0 }), town = Math.min(1, this.built.density(at.x, at.z) / 0.35), shops = this.built.shops(at.x, at.z);
+    const at = along(w, w.len / 2, { x: 0, z: 0, dx: 0, dz: 0 }), town = Math.min(1, (w.deck ? shores(this.built, at.x, at.z) : this.built.density(at.x, at.z)) / 0.35), shops = this.built.shops(at.x, at.z);
     const wild = town < 0.015;
     const k = w.c === 'pedestrian' ? 7 : w.c === 'footway' || w.c === 'pavement' ? 2.6 : w.c === 'steps' || w.c === 'living_street' ? 1.6 : w.c === 'jay' ? 0.35 : 0.8;
     w.busy = wild ? (w.c === 'track' || w.c === 'bridleway' ? 0 : 0.02) : k * (0.12 + town * 0.7 + town * town * 0.6) * (1 + 2.2 * shops);
