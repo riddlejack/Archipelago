@@ -235,7 +235,7 @@ export class Cars {
         out = add(out, lay(new THREE.BoxGeometry(f.w + 0.018, f.h + 0.018, 0.012), 0.006), MAT.plastic, 0.6);
       });
       if (d.seat[1]) for (const [g, mat] of driver(level)) out = add(out, g.translate(d.seat[0] * (this.choice.other ? -1 : 1), d.seat[1], d.seat[2]), mat, 0.45);
-    } else for (const z of d.axles) for (const s of [-1, 1]) { const n = level ? 6 : 10;
+    } else for (const z of d.axles) for (const s of [-1, 1]) { const n = level ? 7 : 14;
       const r = d.wheelR, x = d.three && z > 0 ? (s * d.wheelW) / 2 : s * d.wheelX;
       if (z > d.zf) break; // on rails
       out = add(out, new THREE.CylinderGeometry(r, r, d.wheelW, n, 1, true).rotateZ(Math.PI / 2).translate(x - (s * d.wheelW) / 2, r, z), MAT.rubber, 0.5);
