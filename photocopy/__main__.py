@@ -260,8 +260,8 @@ def _solve(w, path: Path, a):
     if above is not None and above.mean() < 0.04:
         d["skyless"] = True
     alt = geo.sun(w.frame.lat, w.frame.lon, then)[0]
-    sky = None if grey else skies.of(w, fit, straight, alt, above=above)
-    if grey:
+    sky = skies.of(w, fit, straight, alt, above=above, bare=grey)
+    if grey and sky is None:
         print("  sky: black and white, so the weather of that day says what it was like")
     elif sky is None and (sky := skies.guess(straight, alt, w.data.get("weather"), above)) is not None:
         sky.kind = a.clouds or sky.kind
@@ -274,10 +274,12 @@ def _solve(w, path: Path, a):
         night = sky.glow is not None
         sky.kind = a.clouds or sky.kind
         d["sky"] = sky.doc() | dict(file=f"photo-{ident}-sky.webp")
-        d["sky"]["paint"] = f"photo-{ident}-heaven.webp"
+        if sky.paint is not None:
+            d["sky"]["paint"] = f"photo-{ident}-heaven.webp"
         Image.fromarray(sky.picture()).save(out / d["sky"]["file"], lossless=True, method=5)
-        Image.fromarray(sky.paint).save(out / d["sky"]["paint"], quality=90, method=5)
-        print(f"  sky: night, aurora {100 * sky.glow:.0f}%" if night else f"  sky: {sky.kind}, {100 * sky.cover:.0f}% cloud, {100 * sky.high:.0f}% thin")
+        if sky.paint is not None:
+            Image.fromarray(sky.paint).save(out / d["sky"]["paint"], quality=90, method=5)
+        print(f"  sky: night, aurora {100 * sky.glow:.0f}%" if night else f"  sky: {sky.kind}, {100 * sky.cover:.0f}% cloud, {100 * sky.high:.0f}% thin" + (", its shapes read from black and white and its colours our own" if grey else ""))
     doc = json.loads((out / "world.json").read_text())
     low = unfold.in_the_way(up, w) if up and not a.old else None
     if nearer:
@@ -329,7 +331,15 @@ def _solve(w, path: Path, a):
                 print("  the cliffs are laid in the stone this photo shows")
         t = dress.tints(seen)
         print("  colours from the photo: " + (", ".join(k if k == "trees" else surface.NAMES[k] for k in t) or "none") + (", the cliffs' rock" if stone else ""))
-    if had or seen.get(ident):
+    from . import snowline
+    sees = fit.confidence not in ("low", "none") and alt > 0
+    moved, white = snowline.settle(w, ident, abs((then - w.when).total_seconds()) / 3600, replace(fit.camera, k1=0.0) if sees else None, straight, who, up["free"] if up else None)
+    if moved:
+        doc = bundle.write(w, out, doc["title"], doc["id"], doc["photos"], precise=doc["anchor"]["precise"])
+        save(w, out)
+        if white:
+            print(f"  snow on the mountains as this photo has it: {100 * white['mean']:.0f}% of the high ground it shows")
+    elif had or seen.get(ident):
         bundle.repaint(w, bundle.Writer(out))
     if _clear(w, ident, up, a.old, pixels):
         bundle.growing(w, bundle.Writer(out), doc)
@@ -339,7 +349,11 @@ def _solve(w, path: Path, a):
         d["people"]["apart"] = dict(file=f"photo-{ident}-apart.png", distances=lots[1])
         print("  they stand " + ", ".join(f"{v:g}" for v in lots[1]) + " m off")
     if up and up["near"] is not None and not grey:
-        d["unfold"] = unfold.write(out / f"unfold-{ident}.gzb", up, w, straight, chart, geo.sun(w.frame.lat, w.frame.lon, then))
+        from . import sticks, touches
+        logs, wrong = sticks.pointed(touches.read(out / "touches")[0] or w.data.get("touches") or [], ident)
+        for line in wrong:
+            print(f"  {line}")
+        d["unfold"] = unfold.write(out / f"unfold-{ident}.gzb", up, w, straight, chart, geo.sun(w.frame.lat, w.frame.lon, then), logs)
     if sky is not None and night:
         doc["receipt"] = [r for r in doc["receipt"] if r["part"] != "aurora"] + [dict(part="aurora", how="inferred", source="your photo",
                           detail="the sky in the frame is its own; " + ("aurora as strong as in it is made up all round" if sky.glow else "it shows none, so there is none"))]
@@ -418,15 +432,18 @@ def _clear(w, ident: str, up: dict | None, old: bool = False, image=None) -> boo
     had = gone.pop(ident, None)
     if up is None:
         return had is not None
-    from . import unfold
+    from . import stipple, unfold
     T = w.data["trees"]
     lost = unfold.gone(up, T, (w.data.get("scans") or [None])[0] is not None, old) if len(T) else np.zeros(0, bool)
-    gone[ident] = dict(trees=lost, low=unfold.bare(up, w), over=unfold.overlooked(up, w), bushes=unfold.bushes(up, w))
+    gone[ident] = dict(trees=lost, low=unfold.bare(up, w), over=unfold.overlooked(up, w), bushes=unfold.bushes(up, w), ceiling=None if old else unfold.ceiling(up, w))
     if old and len(T):  # the woods of its own day
         share, lost = unfold.as_they_were(up, T, lost, image=image)
         gone[ident].update(trees=lost, share=share, stood=unfold.as_they_stood(up, w, T[~lost], image) if image is not None else None)
         if (n := len(gone[ident]["stood"] if image is not None else ())):
             print(f"  {n} trees put back where the photo shows a wood and none stands now")
+        if image is not None and len(low := stipple.grown(up, w, T, image)):
+            gone[ident]["stood"] = np.concatenate([gone[ident]["stood"], low])
+            print(f"  {len(low)} bushes on open ground, each where the photo has it")
         if (n := int((share < .97).sum())):
             print(f"  {n} trees no taller than they were then, {share[share < .97].mean():.0%} of today on average")
     print(f"  {int(lost.sum())} trees taken away where the photo sees past them")

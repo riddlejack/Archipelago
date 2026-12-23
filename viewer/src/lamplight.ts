@@ -4,6 +4,7 @@ import * as THREE from 'three/webgpu';
 import { Fn, If, clamp, dot, float, length, max, min, normalize, mix, oneMinus, renderGroup, smoothstep, sqrt, step, texture, uniform, vec2, vec3, vec4 } from './nodes';
 import type { Ring } from './load';
 import type { Sky } from './sky';
+import { spilt, type Pane } from './spill';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -13,6 +14,8 @@ const sheet = new Uint8Array(WIDE * SIZE * 4);
 const blank = new THREE.DataTexture(new Uint8Array(4), 1, 1);
 blank.needsUpdate = true;
 const map = texture(blank) as N, frame = uniform(new THREE.Vector3(0, 0, 1e-9)).setGroup(renderGroup) as N, power = uniform(0).setGroup(renderGroup) as N;
+/** how strong a lamp is to an eye open as wide as this one */
+export const lampStrength = power;
 /** Lamps indoors, after dark: a surface emitting its own colour times this looks well lit, whatever the eye is open to. */
 export const indoors = uniform(0).setGroup(renderGroup) as N;
 
@@ -43,6 +46,12 @@ export function lampLight(p: N, above: N | null = null): N {
   // over the lamps it is dark
   const over = max(above.sub(4.5), 0).div(2.4);
   return e.div(over.mul(over).add(1));
+}
+
+/** The lamps themselves, as what is polished mirrors them: light that comes along d to p, which is `above` metres over the ground. They all hang at one height here. */
+export function lampHeads(p: N, d: N, above: N, reach: N): N {
+  const t = max(float(7).sub(above), 0.5).div(max(d.y, 0.05)).toVar(), l = map.sample(lampAt(p.x.add(d.x.mul(t)), p.z.add(d.z.mul(t)))).level(0);
+  return l.rgb.mul(l.rgb).div(dot(l.rgb, l.rgb).add(1e-3)).mul(l.a.mul(l.a)).mul(step(t, min(reach, 70))).mul(power).mul(7);
 }
 
 /**
@@ -93,21 +102,50 @@ export const openSky = (at0: N, n0: N, above0: N): N => (Fn as N)(() => {
 
 export interface Light { x: number; y: number; z: number; ground: number; lumen: number; tone: [number, number, number] }
 
+/** Shop windows and lit boards: they stay as they are while lamps are hung up and taken away. */
+let panes: Pane[] = [], spill: Float32Array | null = null;
+export const setPanes = (list: Pane[]): void => { panes = list; spill = null; };
+
+export const paned = (): boolean => panes.length > 0;
+
+/** What the panes throw before them, once and for all. */
+function castPanes(x0: number, z0: number, cell: number): Float32Array {
+  const sum = new Float32Array(SIZE * SIZE * 3);
+  for (const p of panes) {
+    // as far as a fiftieth of its light still falls
+    const tall = p.high - p.low, R = Math.min(60, 3 + 2.2 * Math.sqrt(tall * p.wide)), nx = -p.dz, nz = p.dx, W = p.wide / 2 + R, at = [x0, z0];
+    const a = [p.x, p.z].map((v, k) => { const n = k ? nz : nx, t = k ? p.dz : p.dx, to = [v + Math.min(0, n * R) - Math.abs(t) * W, v + Math.max(0, n * R) + Math.abs(t) * W]; return [Math.max(0, Math.floor((to[0] - at[k]) / cell)), Math.min(SIZE - 1, Math.ceil((to[1] - at[k]) / cell))]; });
+    for (let j = a[1][0]; j <= a[1][1]; j++) for (let i = a[0][0]; i <= a[0][1]; i++) {
+      const ax = x0 + (i + 0.5) * cell - p.x, az = z0 + (j + 0.5) * cell - p.z, d = ax * nx + az * nz;
+      if (d <= 0 || d >= R) continue;
+      // (power and the sheet's own scale taken off again: what falls on white is as light as the share says)
+      const e = spilt(p, Math.max(d, 0.4), ax * p.dx + az * p.dz) * (1 - (d / R) ** 2) * (2 / 15), k = (j * SIZE + i) * 3;
+      for (let c = 0; c < 3; c++) sum[k + c] += e * p.tone[c];
+    }
+  }
+  return sum;
+}
+
 /** Work the map out for these lamps. */
 export function castLamps(lights: Light[], ring: Ring): void {
-  const cell = (ring.half * 2) / SIZE, sum = new Float32Array(SIZE * SIZE * 3), x0 = ring.cx - ring.half, z0 = ring.cz - ring.half;
+  const cell = (ring.half * 2) / SIZE, sum = (spill ??= castPanes(ring.cx - ring.half, ring.cz - ring.half, cell)).slice(), head = new Uint8Array(SIZE * SIZE), wide = Math.max(0.9, cell * 1.8), x0 = ring.cx - ring.half, z0 = ring.cz - ring.half;
   for (const l of lights) {
     const h = Math.max(2.5, l.y - l.ground), R = Math.min(26, h * 3.4), i0 = Math.max(0, Math.floor((l.x - R - x0) / cell)), i1 = Math.min(SIZE - 1, Math.ceil((l.x + R - x0) / cell));
     const j0 = Math.max(0, Math.floor((l.z - R - z0) / cell)), j1 = Math.min(SIZE - 1, Math.ceil((l.z + R - z0) / cell));
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
       const d2 = (x0 + (i + 0.5) * cell - l.x) ** 2 + (z0 + (j + 0.5) * cell - l.z) ** 2, edge = 1 - d2 / (R * R);
       if (edge <= 0) continue;
+      head[j * SIZE + i] = Math.max(head[j * SIZE + i], 255 * (1 - Math.sqrt(d2) / wide));
       // a lamp straight above, so that its light lies in a pool, faded to nothing at the edge
       const e = ((l.lumen * 81 * h) / (h * h + d2) ** 1.5 / 9) * edge, k = (j * SIZE + i) * 3;
       for (let c = 0; c < 3; c++) sum[k + c] += e * l.tone[c];
     }
   }
-  for (let j = 0; j < SIZE; j++) for (let i = 0; i < SIZE; i++) for (let c = 0; c < 3; c++) sheet[(j * WIDE + i) * 4 + c] = Math.min(255, Math.sqrt(sum[(j * SIZE + i) * 3 + c] / 2) * 255);
+  for (let j = 0; j < SIZE; j++) for (let i = 0; i < SIZE; i++) {
+    const k = j * SIZE + i, o = (j * WIDE + i) * 4;
+    for (let c = 0; c < 3; c++) sheet[o + c] = Math.min(255, Math.sqrt(sum[k * 3 + c] / 2) * 255);
+    sheet[o + 3] = head[k];
+  }
   hang(ring);
 }
 
@@ -141,6 +179,6 @@ function hang(ring: Ring): void {
 
 /** After the sky changes. A lamp's light on the ground is held to what the eye is open to, and is hardly seen while there is day left. */
 export const lampPower = (sky: Sky): void => {
-  power.value = (15 * sky.darkness.value ** 4) / sky.exposure;
+  power.value = (15 * (sky.lamplit.value as number)) / sky.exposure;
   indoors.value = (1.35 * sky.darkness.value ** 1.5) / sky.exposure;
 };

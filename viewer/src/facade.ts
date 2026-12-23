@@ -3,11 +3,11 @@
 // worked out per pixel. photocopy/buildings.py writes the tables and says what each number is.
 import * as THREE from 'three/webgpu';
 import {
-  Fn, If, abs, attribute, cameraPosition, clamp, dot, float, floor, fract, fwidth, int, ivec2, length, max, min, mix, mod, normalize, oneMinus, positionWorld, property, select, sin,
+  Fn, If, abs, attribute, cameraPosition, clamp, dot, float, floor, fract, fwidth, int, ivec2, length, max, min, mix, mod, normalize, oneMinus, positionWorld, pow, property, select, sin,
   smoothstep, sqrt, step, texture, textureLoad, transformNormalToView, varying, vec2, vec3, vec4,
 } from './nodes';
 import { solid } from './casters';
-import { FOR_KEPT, FOR_LIVE } from './sun-maps';
+import { FOR_KEPT, FOR_LIVE, type SunMaps } from './sun-maps';
 import type { Source, WorldDoc } from './load';
 import { sampleLayer, type Layers } from './terrain';
 import type { Sky } from './sky';
@@ -64,6 +64,11 @@ export class Buildings {
   /** What throws the houses' shadows. Near by, where the sun's maps are drawn in every frame (sun-maps.ts), the houses are cut into squares a fifth as wide as those that are seen:
    *  one basilica is a quarter of a million triangles, and a map 50 m wide would draw them all for one of its corners. */
   readonly casters = new THREE.Group();
+  /** those squares by the large one they were cut from. Midtown Manhattan has four thousand of them, and every picture taken of the world, from the eye or
+   *  from the sun, would ask each whether it is in it. */
+  private readonly near: { group: THREE.Group; ball: THREE.Sphere }[] = [];
+  /** Which of them the sun's near maps are to be shown: called when it is settled where those lie, before they are drawn. */
+  shade(maps: SunMaps): void { for (const { group, ball: { center: c, radius } } of this.near) group.visible = (maps.touches(c.x, c.y, c.z, radius) & 3) > 0; }
 
   static async load(src: Source, doc: WorldDoc, layers: Layers, sky: Sky, lent: Surfaces | null): Promise<Buildings> {
     const out = new Buildings(), b = doc.buildings;
@@ -116,8 +121,12 @@ export class Buildings {
       out.group.add(m);
       if (WHOLE) { m.castShadow = true; continue; }
       out.casters.add(caster(g, mat, FOR_KEPT));
-      if (list.length < 2 && k < 9000 || Math.hypot(box.getCenter(new THREE.Vector3()).x, box.getCenter(new THREE.Vector3()).z) > 1200) out.casters.add(caster(g, mat, FOR_LIVE));
-      else for (const part of finer(g, P3, index, list.map((i) => S.subarray(i * T, i * T + T)))) out.casters.add(caster(part, mat, FOR_LIVE));
+      const near = new THREE.Group();
+      if (list.length < 2 && k < 9000 || Math.hypot(box.getCenter(new THREE.Vector3()).x, box.getCenter(new THREE.Vector3()).z) > 1200) near.add(caster(g, mat, FOR_LIVE));
+      else for (const part of finer(g, P3, index, list.map((i) => S.subarray(i * T, i * T + T)))) near.add(caster(part, mat, FOR_LIVE));
+      near.matrixAutoUpdate = near.matrixWorldAutoUpdate = false; // (they stand where they stand)
+      out.near.push({ group: near, ball: g.boundingSphere });
+      out.casters.add(near);
     }
     return out;
   }
@@ -228,9 +237,11 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         const a = rec(14).toVar(), b = rec(15).toVar(), sun = sky.sunDir;
         const q = facing(lent, { layer: a.x, metres: a.y, depth: a.z, level: a.w, grit: b.x, gritMetres: b.y }, vec2(u.add(floor(seed.mul(64)).mul(0.731)), p.y.negate()), vec3(dot(sun, T), sun.y, dot(sun, n)));
         // across a street the joints of a wall hardly tell any more, only that one brick is not the next
-        col.mulAssign(mix(vec3(1), q.tint, mix(float(0.55), float(1), smoothstep(42, 6, dist))));
+        // (the blocks of a great old front, cut from many quarries and patched since, do)
+        const great1 = step(rec(17).y, -0.01).toVar();
+        col.mulAssign(mix(vec3(1), pow(max(q.tint, vec3(0.02)), vec3(great1.mul(0.25).add(1))), mix(mix(float(0.55), float(0.72), great1), float(1), smoothstep(42, 6, dist))));
         // years of it: cleaner where somebody pointed or mended the wall, in whole bricks; dull and uneven elsewhere
-        const block1 = step(abs(f0.w.sub(19)), 0.5), old = smoothstep(0.10, 0.17, rec(12).x).mul(step(0.5, abs(f0.w.sub(18)))).mul(oneMinus(block1.mul(0.75))).toVar(), whole = vec2(floor(u.div(0.215)).mul(0.215), floor(p.y.div(0.075)).mul(0.075)).toVar(); // not on plaster
+        const block1 = step(abs(f0.w.sub(19)), 0.5), old = smoothstep(0.10, 0.17, rec(12).x).mul(step(0.5, abs(f0.w.sub(18)))).mul(oneMinus(block1.mul(0.75))).mul(oneMinus(smoothstep(0.26, 0.5, dot(wall, vec3(0.21, 0.72, 0.07))).mul(0.62))).toVar(), whole = vec2(floor(u.div(0.215)).mul(0.215), floor(p.y.div(0.075)).mul(0.075)).toVar(); // not on plaster, and hardly on pale brick, where every patch would show
         const where1 = texture(noiseTexture(), whole.div(vec2(23, 17)).add(seed.mul(3))).level(0).r, where2 = texture(noiseTexture(), whole.div(vec2(5.3, 7.9)).add(seed.mul(5))).level(0).g;
         const mended = smoothstep(0.60, 0.63, where1.mul(0.6).add(where2.mul(0.4))), blot = texture(noiseTexture(), vec2(u.div(7.1).add(seed), p.y.div(4.3))).b;
         col.mulAssign(mix(vec3(1), mix(vec3(0.86, 0.85, 0.84), vec3(1.10, 1.07, 1.04), mended).mul(blot.mul(0.34).add(0.83)), old.mul(0.8)));
@@ -382,8 +393,12 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         const cut = line(course.sub(0.5).abs().sub(0.5), 0.045, fwidth(yg).div(0.46).max(1e-4)).mul(groove).mul(near);
         col.assign(mix(col, mix(wall, trimC, 0.6).mul(mix(float(0.9), float(1.05), grime)), groove.mul(0.55)));
         col.mulAssign(oneMinus(cut.mul(0.45)));
-        const brushed = dado.add(sin(u.mul(1.7).add(seed)).mul(0.03)).add(sin(u.mul(7.3)).mul(0.012)); // by hand
-        col.assign(mix(col, trimC.mul(mix(float(0.84), float(1.04), grime)), oneMinus(step(brushed, yg)).mul(step(0.05, dado)).mul(oneMinus(shopZone))));
+        const cased = step(6, dado).toVar(), brushed = dado.add(sin(u.mul(1.7).add(seed)).mul(0.03).add(sin(u.mul(7.3)).mul(0.012)).mul(oneMinus(cased))); // by hand
+        // over two floors high it is no paint but the stone that an old tower's foot is cased in, in blocks (oldtowers.py)
+        const bed = yg.div(0.58).toVar(), lay = u.div(1.24).add(floor(bed).mul(0.5)).toVar(), joint = max(line(fract(bed).sub(0.5).abs().sub(0.5), 0.022, fwidth(yg).div(0.58).max(1e-4)), line(fract(lay).sub(0.5).abs().sub(0.5), 0.010, fwidth(u).div(1.24).max(1e-4)));
+        const stone = trimC.mul(mix(float(0.84), float(1.04), grime)).mul(mix(float(1), h2(floor(bed).add(floor(lay).mul(17)), seed.mul(13)).mul(0.16).add(0.92).mul(oneMinus(joint.mul(near).mul(0.45))), cased)).toVar(), clad = oneMinus(step(brushed, yg)).mul(step(0.05, dado)).mul(oneMinus(shopZone)).toVar();
+        col.assign(mix(col, stone, clad));
+        N0.assign(normalize(mix(N0, n, clad.mul(cased).mul(0.85))));
         // half columns between the bays of a grand front
         const pil = classical.mul(oneMinus(own)).mul(step(1.5, face)).mul(step(1.5, bays)).toVar(), pu = min(fu, bw.sub(fu)).toVar(), shaft = cover(pu, float(-1), float(0.36), du).mul(pil).toVar();
         col.assign(mix(col, trimC.mul(mix(float(0.88), float(1.04), grime)), max(outer.sub(win).max(0).mul(oneMinus(shed)), max(lines, shaft)).mul(0.94)));
@@ -491,7 +506,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         col.assign(mix(col, mix(coat.mul(fres), coat.mul(cloth).mul(0.42).add(fres), hung), glass));
         rough.assign(mix(rough, mix(float(0.045), float(0.22), church), glass));
         metal.assign(mix(metal, oneMinus(hung), glass));
-        col.assign(mix(col, bricked.mul(0.96), pane.mul(blank1)));
+        col.assign(mix(col, bricked.mul(vec3(0.92, 0.8, 0.68)), pane.mul(blank1))); // filled later, with bricks that never quite match
         N0.assign(normalize(mix(mix(N0, gN, glass), brickedN, pane.mul(blank1))));
         sunny.assign(mix(sunny, sunPane, pane).mul(lit1));
         ao.mulAssign(mix(float(1), shade.mul(0.5).add(0.45), pane.mul(oneMinus(blank1.mul(0.7))))).mulAssign(oneMinus(jamb.mul(mix(float(0.35), float(0.5), inset)))).mulAssign(oneMinus(pane.mul(inset).mul(0.4)));
@@ -793,7 +808,8 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         const seamD = line(abs(fract(high1.div(2.3)).sub(0.5)).sub(0.5).mul(2.3), 0.009, dv).mul(whole).toVar();
         col.mulAssign(mix(float(1), own1.mul(0.24).add(0.87), whole).mul(oneMinus(seamD.mul(0.6))));
         // the blocks of a column hardly tell apart across a square; what is carved is of one piece, dark where rain never washes it
-        col.mulAssign(mix(vec3(1), q.tint, mix(float(0.42), float(0.9), smoothstep(70, 8, dist)).mul(oneMinus(carved.mul(0.75))).mul(oneMinus(ofWall.mul(0.45)))));
+        const great1 = step(c.y, -0.01).mul(ofWall).toVar(); // but the wall's own blocks do, and in a great old front they come from many quarries
+        col.mulAssign(mix(vec3(1), pow(max(q.tint, vec3(0.02)), vec3(great1.mul(0.25).add(1))), mix(mix(float(0.42), float(0.9), smoothstep(70, 8, dist)).mul(oneMinus(carved.mul(0.75))).mul(oneMinus(ofWall.mul(0.45))), float(0.72), great1)));
         col.mulAssign(mix(vec3(1), mix(vec3(0.42, 0.39, 0.35), vec3(1.03), smoothstep(0.12, 0.72, day1)), carved));
         rough.assign(q.rough);
         N0.assign(normalize(n.sub(X1.mul(q.slope.x).add(Y1.mul(q.slope.y)).mul(oneMinus(carved.mul(0.85))).mul(step(0.5, abs(c.y)).mul(0.6).add(0.4)).mul(oneMinus(ofWall.mul(0.5)))))); // a sill or a lintel was rubbed smooth: it has the grain of its stone, not the lumps

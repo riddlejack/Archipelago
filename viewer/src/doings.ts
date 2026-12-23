@@ -2,13 +2,14 @@
 // The builder says who, where and how many (folk.ts); here parties are made up from seeds, and each frame those near
 // enough to see are put where the clock says they are.
 import * as THREE from 'three/webgpu';
-import type { FolkDoc } from './folk';
+import type { FolkDoc, Doing } from './folk';
 import { Things } from './doings-gear';
-import { Hands, type Party } from './doings-cast';
+import { Cast, Hands, live, type Party, type Role } from './doings-cast';
 import { games } from './doings-games';
 import { settle, type Ctx } from './doings-lay';
 import { travel } from './doings-lines';
 import type { Site } from './doings-site';
+import type { Trimmings } from './trimmings';
 import type { People, PersonAt } from './people';
 import type { Doable } from './person-gait';
 import { hash } from './roads';
@@ -18,8 +19,10 @@ import { byHour } from './traffic';
 const REACH = 250;
 /** metres the eye may go before everybody is gone through again, and faster than which nobody goes */
 const SLACK = 12, FAST = 10;
+/** What share of those who do this go on with it in the rain; of all else a tenth. Who goes away does so where nobody sees it (`rain`). */
+const STAY: Partial<Record<Doing, number>> = { guard: 1, stall: 0.8, market: 0.6, queue: 0.75, wait: 0.6, cafe: 0, look: 0.35, talk: 0.25, stroll: 0.35, promenade: 0.25, photo: 0.3, football: 0.4, jog: 0.5, hike: 0.5, climb: 0.3, cycle: 0.4, ride: 0.6, fish: 0.6, surf: 1, pray: 0.6, camp: 0.3, farm: 0.6, herd: 1, ski: 1, skate: 0.5, dig: 0.5, bench: 0.04, sit: 0.04, play: 0.05, picnic: 0, sunbathe: 0, swim: 0.15, wade: 0.05, perform: 0.1 };
 
-export interface Kept { party: Party; /** they are there once so many of their spot's people are, 0 to 1 of the busiest hour */ from: number; table: number[]; here: boolean; /** how far off they are, less how far they spread */ d: number; /** a luck of their own, for who is drawn of a crowd too large for it */ luck: number; /** how high the ground is where they stay */ y: number; /** seconds before which they cannot have come into reach */ until: number }
+export interface Kept { party: Party; /** they are there once so many of their spot's people are, 0 to 1 of the busiest hour */ from: number; table: number[]; here: boolean; /** out at this hour if it is dry; away when it rains, and whether they are now */ due: boolean; shy: boolean; gone: boolean; /** there only while it rains */ dry?: boolean; /** how far off they are, less how far they spread */ d: number; /** a luck of their own, for who is drawn of a crowd too large for it */ luck: number; /** how high the ground is where they stay */ y: number; /** seconds before which they cannot have come into reach */ until: number }
 
 export class Doings {
   readonly group: THREE.Group;
@@ -48,7 +51,7 @@ export class Doings {
       const table = folk.hours[spot.hours] ?? folk.hours.street, key = i * 7919 + 17, parties = [...settle(c, spot, key), ...games(c, spot, key), ...travel(c, spot, key)];
       if (!table) return;
       let n = 0;
-      parties.forEach((party, k) => { const m = party.people.length; this.all.push({ party, from: (n + m * hash(k, key)) / spot.n, table, here: false, d: 0, luck: Math.sqrt(hash(k, key + 2)), y: NaN, until: -Infinity }); n += m; });
+      parties.forEach((party, k) => { const m = party.people.length; this.all.push({ party, from: (n + m * hash(k, key)) / spot.n, table, here: false, due: false, shy: hash(k, key + 3) >= (STAY[spot.do] ?? 0.1), gone: false, d: 0, luck: Math.sqrt(hash(k, key + 2)), y: NaN, until: -Infinity }); n += m; });
       this.size += n;
     });
     for (const { party } of this.all) if (!party.find) for (const p of party.people) p.brace = this.footing(p);
@@ -67,7 +70,60 @@ export class Doings {
   hour(h: number): void {
     this.here = 0;
     this.from.x = Infinity;
-    for (const k of this.all) if ((k.here = k.from < byHour(k.table, h))) this.here += k.party.people.length;
+    for (const k of this.all) if ((k.here = (k.due = k.from < byHour(k.table, h)) && !k.gone)) this.here += k.party.people.length;
+  }
+
+  private wet = false; private hard = 0; private looked = 0;
+  private readonly known = new Set<string>();
+  /** It rains so hard now: most who sit about go in, and come out again after it. Nobody vanishes before one's eyes: they go while they are out of view or far off, one party
+   *  after another; all of them at once only if it rains from one moment to the next. */
+  rain(hard: number, time: number, camera: THREE.PerspectiveCamera, awnings: Trimmings['awnings']): void {
+    const at_once = Math.abs(hard - this.hard) > 0.3 || time < 1;
+    this.hard = hard;
+    this.wet = hard > (this.wet ? 0.1 : 0.25);
+    if (!at_once && time - this.looked < 1.5 && time >= this.looked) return;
+    this.looked = time;
+    if (this.wet) this.shelter(camera.position, awnings);
+    let all = 0, some = false;
+    for (const k of this.all) {
+      const gone = k.dry ? !this.wet : this.wet && k.shy;
+      if (gone !== k.gone && (at_once || !this.watched(k, camera, time))) { k.gone = gone; k.here = k.due && !gone; some = true; }
+      if (k.here) all += k.party.people.length;
+    }
+    if (some) { this.here = all; this.from.x = Infinity; }
+  }
+  /** Whether somebody would be seen to come or go: far off a few at a time do so all the same. */
+  private watched(k: Kept, camera: THREE.PerspectiveCamera, time: number): boolean {
+    const p = k.party, e = camera.position, zoom = Math.tan((25 * Math.PI) / 180) / Math.tan((camera.fov * Math.PI) / 360), d = Math.hypot(p.x - e.x, p.z - e.z) - p.r;
+    if (d > REACH * zoom || (d > 60 * zoom && hash(Math.floor(time), k.from * 977) < 0.12)) return false;
+    this.ball.center.set(p.x, this.site.height(p.x, p.z), p.z); this.ball.radius = p.r + 3;
+    return d < 4 || this.frustum.intersectsSphere(this.ball);
+  }
+
+  /** Under some of the awnings near by one, two or three wait for it to pass, their backs to the shop. */
+  private shelter(e: THREE.Vector3, awnings: Trimmings['awnings']): void {
+    const { site, folk } = this, table = folk.hours.street ?? Object.values(folk.hours)[0];
+    if (!table) return;
+    awnings(e.x, e.z, 110, (x, y, z, yaw, wide, deep) => {
+      const name = `${Math.round(x * 4)}:${Math.round(z * 4)}`;
+      if (this.known.has(name)) return;
+      this.known.add(name);
+      const key = 5300000 + Math.abs(Math.round(x * 37) * 131 + Math.round(z * 41)) % 900000, ox = Math.sin(yaw), oz = Math.cos(yaw), floor = site.height(x + ox * 0.5, z + oz * 0.5);
+      if (hash(key, 1) > 0.5 || y - floor > 3.4 || y - floor < 1.6 || wide < 1.6) return;
+      const cast = new Cast(folk.kin, { do: 'wait', n: 3, hours: 'street' } as FolkDoc['spots'][number]), l = cast.company(key, Math.min(3, Math.floor(wide / 0.75)), {}, 0.45), roles: Role[] = [];
+      // beside the door, which is in the middle of most shops
+      const side = hash(key, 2) < 0.5 ? -1 : 1, out = Math.min(0.5, deep * 0.5);
+      l.forEach((p, i) => {
+        const u = side * (wide / 2 - 0.4 - i * 0.62), px = x + Math.cos(yaw) * u + ox * (out + hash(key, 3 + i) * 0.12), pz = z - Math.sin(yaw) * u + oz * (out + hash(key, 3 + i) * 0.12);
+        if (!site.free(px, pz, 0.24, 0.4)) return;
+        p.x = px; p.z = pz; p.y = site.height(px, pz); p.yaw = yaw + (hash(key, 9 + i) - 0.5) * 0.5;
+        roles.push({ p, seed: key + i, calm: p.child ? ['left', 'right', 'behind'] : ['crossed', 'pockets', 'phone', 'phone', 'left', 'clasped'], say: ['talk'] });
+      });
+      if (!roles.length) return;
+      for (const { p } of roles) site.take(p.x, p.z, 0.3);
+      const at = roles[0].p, party: Party = { x: at.x, z: at.z, r: 1.6, people: roles.map((r) => r.p), move: (t) => live(roles, t, 9, key) };
+      this.all.push({ party, from: hash(key, 4) * 0.8, table, here: false, due: true, shy: false, gone: true, dry: true, d: 0, luck: Math.sqrt(hash(key, 5)), y: NaN, until: -Infinity });
+    });
   }
 
   /** Those near enough to be seen, by now. Which of them are drawn is for the street to say, which has its walkers to draw too. */

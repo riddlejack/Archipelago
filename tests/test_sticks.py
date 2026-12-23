@@ -114,3 +114,79 @@ def test_of_two_that_cross_the_one_whose_edges_run_on_lies_in_front():
     for first in (True, False):
         near = sticks._crossed(pairs, picture(first), 800.)[1][1].mean()
         assert (near > .101) == first and (near < .099) == (not first)
+
+
+def test_a_short_post_strapped_beside_a_tall_one_is_a_log_of_its_own():
+    rng = np.random.default_rng(3)
+
+    def scene(short):
+        im = np.full((600, 400, 3), (120, 150, 100), np.uint8)
+        im[60:520, 180:220] = (125, 82, 50)
+        if short:
+            im[330:520, 222:262] = (125, 82, 50)
+            im[330:520, 220:222] = (50, 32, 20)
+        return np.clip(im + rng.normal(0, 4, im.shape), 0, 255).astype(np.uint8)
+
+    tall = sticks.Stick(np.array([200., 60.]), np.array([200., 520.]), np.full(9, 20.), (False, False))
+    found = sticks._strapped([(tall, np.array([.1, .1]))], scene(True))
+    assert len(found) == 2 and found[0][0] is tall
+    a, b = sorted((found[1][0].a, found[1][0].b), key=lambda v: v[1])
+    assert abs(a[1] - 330) < 20 and abs(b[1] - 519) < 12 and abs(a[0] - 241) < 5
+    assert abs(found[1][0].r.mean() - 20) < 4 and np.allclose(found[1][1], .1)
+    assert len(sticks._strapped([(tall, np.array([.1, .1]))], scene(False))) == 1
+    # the short one turned from the sun, and patchy: brown all the same, before green
+    dim = scene(True).astype(float)
+    dim[330:520, 222:262] *= np.where(np.arange(190) // 14 % 2, .42, .75)[:, None, None]
+    found = sticks._strapped([(tall, np.array([.1, .1]))], dim.astype(np.uint8))
+    assert len(found) == 2 and abs(found[1][0].r.mean() - 20) < 5 and abs(min(found[1][0].a[1], found[1][0].b[1]) - 330) < 25
+
+
+def test_brown_posts_stay_brown_beside_grey_rails():
+    rng = np.random.default_rng(5)
+    brown, grey = np.array([.25, .16, .084]), np.array([.40, .33, .25])
+    log = lambda of, light: (of * light * np.exp(rng.normal(0, .1, (sticks.ROWS + 4, sticks.WIDE, 1)))).astype(np.float32)
+    strips = [log(brown, 1), log(brown, .2), log(grey, 1), log(grey, .1)]  # (one of each in the shade)
+    out = [dict(r=[r], long=600) for r in (.17, .17, .05, .05)]
+    post, shaded, rail, dim = (np.median(v, (0, 1)) for v in sticks._of_one_wood(strips, out))
+    assert post[0] / post[2] > 2.2 > 1.9 > rail[0] / rail[2]
+    assert post.mean() < .22 and rail.mean() > 1.4 * post.mean()  # neither is bleached
+    assert shaded.mean() > .5 * post.mean() and dim.mean() > .5 * rail.mean()  # nor charred
+
+
+def test_a_rail_lost_halfway_goes_as_far_as_the_others():
+    rail = lambda x0, x1, y, r=5.: sticks.Stick(np.array([x0, y], float), np.array([x1, y], float), np.full(9, r))
+    beam = rail(0, 1400, 100, 9.)
+    a, b, short, c, over = sticks._laddered([rail(500, 1000, 500), rail(505, 1005, 540), rail(620, 900, 580), rail(495, 1010, 620), beam])
+    assert short.a[0] == 500 and short.b[0] == 1005 and short.a[1] == 580
+    assert a.a[0] == 500 and c.b[0] == 1010 and over is beam  # and no rail is as long as the beam over them
+    assert sticks._laddered([rail(500, 1000, 500), rail(620, 900, 580)])[1].a[0] == 620  # two are no set
+
+
+def test_a_post_the_rails_had_grown_into_is_found_without_them():
+    im = np.full((700, 1400, 3), (150, 160, 120), np.uint8)
+    m = np.zeros((700, 1400), np.uint8)
+    bars = [((900, 80), (900, 640), 30), ((400, 300), (1380, 300), 12), ((400, 370), (1380, 370), 12), ((400, 440), (1380, 440), 12)]
+    short = ((937, 640), (937, 260), 30)  # it touches the tall one, and the rails go across both
+    for a, b, w in (short, *bars):
+        cv2.line(m, a, b, 255, w)
+        cv2.line(im, a, b, (110, 72, 44) if w > 20 else (120, 112, 100), w)
+    seen = sticks._again(m > 0, sticks.find(m > 0), im)
+    assert any(abs(s.a[0] - 937) < 6 and abs(s.r.mean() - 15) < 4 and abs(s.b[1] - 260) < 25 for s in seen)
+    assert any(abs(s.a[0] - 900) < 6 and s.long > 480 for s in seen)
+
+
+def test_a_rail_somebody_pointed_at_stands_over_the_foot_of_its_fence():
+    from types import SimpleNamespace
+    from photocopy.camera import Camera
+    c = Camera(900, 600, y=1.7, f=700.0)
+    world = SimpleNamespace(height=lambda x, z: np.zeros(np.shape(np.atleast_1d(x))))
+    at = lambda *p: (lambda q: [float(q[0]) / 900, float(q[1]) / 600])(np.ravel(c.project(np.array([p]))[0]))
+    said = dict(logs=[[at(-3, 1.1, -12), at(2, 1.0, -10), 0.14], [at(2, 1.3, -10), at(2, 0, -10)]], foot=[at(-3, 0, -12), at(2, 0, -10)], photo="here")
+    logs, wrong = sticks.pointed([said, dict(logs=[[[0.1, 0.2], [7, 1]], "no"], photo="here"), dict(said, photo="elsewhere"), dict(fact="x")], "here")
+    assert len(logs) == 2 and len(wrong) == 2
+    u = dict(near=np.zeros((300, 450), np.float32), camera=c.scaled(450))
+    each, wood, taken = sticks.stand(u, world, np.full((600, 900, 3), 120, np.uint8), np.zeros((600, 900), np.uint8), said=logs)
+    ends = sorted(tuple(np.round(e, 1)) for s in each for e in (s["a"], s["b"]))
+    want = sorted([(-3, 1.1, -12), (2, 1.0, -10), (2, 1.3, -10), (2, 0, -10)])
+    assert np.abs(np.array(ends) - want).max() < 0.2
+    assert abs(np.mean(each[0]["r"]) - 0.07) < 0.005 and abs(np.mean(each[1]["r"]) - 0.055) < 0.005 and taken.any()

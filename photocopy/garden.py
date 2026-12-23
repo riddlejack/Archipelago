@@ -1,0 +1,311 @@
+"""What people have planted: the hedges the map draws as lines, and the beds of its gardens and flower beds.
+
+Where they run is mapped. Which kinds stand in them nobody has written down, so they are the ones that gardeners of such a
+climate plant most, in flower when those flower; the receipt says which part is which. How tall a hedge is comes from the
+map if somebody told it, else from the laser, else from what is usual in a town or between fields.
+"""
+
+from __future__ import annotations
+
+import math
+
+import numpy as np
+from scipy import ndimage
+from shapely import STRtree, contains_xy, points, union_all
+
+from . import flora
+from .surface import ASPHALT, BED, COBBLE, DECK, PAVING, PITCH, ROCK, ROOFTOP, SNOW, SOIL, rasterize
+
+MOST = 26_000  # pieces of hedge and plants together; the nearest are kept
+SPOT = 1500.   # square metres; a garden larger than this is a park, and only its flower beds are beds
+HARD = (ASPHALT, PAVING, COBBLE, BED, DECK, PITCH, ROCK, ROOFTOP, SNOW)
+MULCH = np.array([.088, .066, .048], np.float32)
+
+# kind | latin | form | leaf | height | how far apart | how much of it | flowers=colours@months | what it is in winter: green, twigs, gone
+BEDS = {
+    "cool": """
+        hydrangea | Hydrangea macrophylla | hydrangea | #47702f | .6-1.15 | 1.0 | 3 | #6d86d8 #d86a9c #eceae0 #8f6fc8 @6-9 | twigs
+        rose | Rosa × hybrida | rosebush | #3f6530 | .55-1.0 | .7 | 1.6 | #b3182a #e58aa4 #ece2c4 #e07a3c @5-10 | twigs
+        lavender | Lavandula angustifolia | lavender | #7c8a6c | .35-.55 | .55 | 1 | #7a68b8 @6-8 | green
+        shasta daisy | Leucanthemum × superbum | aster | #46682f | .4-.7 | .42 | .7 | #ece9de @6-8 | gone
+        Michaelmas daisy | Symphyotrichum novi-belgii | aster | #46682f | .5-.9 | .45 | .7 | #8f78c4 #c878a8 @8-10 | gone
+        garden tulip | Tulipa gesneriana | tulip | #5c8048 | .3-.5 | .22 | 1.6 | #c41e2c #e8b81e #d8628c #ece8dc @4-5 | gone
+        euonymus | Euonymus fortunei | sclero | #557a36 | .4-.8 | .8 | .8 | | green
+        Japanese pittosporum | Pittosporum tobira | sclero | #44662f | .7-1.2 | 1.1 | .6 | | green
+    """,
+    "cold": """
+        rugosa rose | Rosa rugosa | rosebush | #41682f | .6-1.1 | .8 | 2 | #c83c86 #ece6e2 @6-9 | twigs
+        shrubby cinquefoil | Dasiphora fruticosa | shrub | #5c7a44 | .5-.9 | .8 | 1.5 | #e8c42c @6-9 | twigs
+        smooth hydrangea | Hydrangea arborescens | hydrangea | #4c7434 | .7-1.1 | .9 | 1.2 | #e6e8d4 @7-9 | twigs
+        shasta daisy | Leucanthemum × superbum | aster | #46682f | .4-.7 | .42 | 1 | #ece9de @6-8 | gone
+        Michaelmas daisy | Symphyotrichum novi-belgii | aster | #46682f | .5-.9 | .45 | 1 | #8f78c4 #c878a8 @8-10 | gone
+        garden tulip | Tulipa gesneriana | tulip | #5c8048 | .3-.5 | .22 | 1.5 | #c41e2c #e8b81e @5-6 | gone
+        dwarf mountain pine | Pinus mugo | krummholz | #35502a | .5-1.0 | 1.1 | .8 | | green
+    """,
+    "warm": """
+        lavender | Lavandula angustifolia | lavender | #83907a | .4-.65 | .6 | 2 | #7a68b8 @5-8 | green
+        rosemary | Salvia rosmarinus | lavender | #5c7050 | .5-.9 | .8 | 1.4 | #8c9ccc @1-5 | green
+        oleander | Nerium oleander | broom | #51703c | 1.0-2.0 | 1.5 | 1 | #dc6c94 #ece4e0 #c43848 @5-10 | green
+        zonal geranium | Pelargonium × hortorum | rosebush | #5a8038 | .3-.5 | .45 | 1.4 | #cc2430 #e07ca0 @4-11 | green
+        rose | Rosa × hybrida | rosebush | #3f6530 | .55-1.0 | .7 | .9 | #b3182a #e58aa4 #ece2c4 @4-11 | twigs
+        Japanese pittosporum | Pittosporum tobira | sclero | #44662f | .7-1.3 | 1.1 | 1 | | green
+        lavender cotton | Santolina chamaecyparissus | cushion | #98a08c | .3-.45 | .6 | .8 | #e0bc28 @6-7 | green
+    """,
+    "tropic": """
+        jungle geranium | Ixora coccinea | hydrangea | #3c6a28 | .6-1.1 | .8 | 2 | #d83c20 #e88c30 @1-12 | green
+        Chinese hibiscus | Hibiscus × rosa-sinensis | rosebush | #3d6b27 | .8-1.6 | 1.1 | 1.6 | #cc1c2c #e88ca0 #e8b42c @1-12 | green
+        garden croton | Codiaeum variegatum | broadshrub | #8c7a22 | .6-1.2 | .8 | 1.3 | | green
+        parrot's flower | Heliconia psittacorum | broad | #4c7c2c | .8-1.5 | .7 | 1 | | green
+        largeleaf lantana | Lantana × strigocamara | rosebush | #4f7432 | .4-.7 | .7 | 1 | #e8a024 #d85c8c @1-12 | green
+        jade bush | Duranta erecta | sclero | #7c9a30 | .4-.7 | .6 | 1 | | green
+    """,
+    "dry": """
+        oleander | Nerium oleander | broom | #51703c | 1.0-2.0 | 1.5 | 1.4 | #dc6c94 #ece4e0 @4-10 | green
+        largeleaf lantana | Lantana × strigocamara | rosebush | #4f7432 | .4-.7 | .8 | 1.4 | #e8a024 #d85c8c @4-11 | green
+        Texas sage | Leucophyllum frutescens | shrub | #8a9484 | .7-1.3 | 1.2 | 1 | #b070c0 @6-10 | green
+        century plant | Agave americana | rosette | #7c9284 | .6-1.1 | 1.6 | .6 | | green
+        rosemary | Salvia rosmarinus | lavender | #5c7050 | .5-.8 | .9 | .8 | #8c9ccc @1-5 | green
+    """,
+}
+# what a clipped hedge is of, low and high; and one between fields
+HEDGES = {
+    "cool": (("box", "Buxus sempervirens", "#4f6a2c"), ("privet", "Ligustrum ovalifolium", "#526f30"), ("hawthorn", "Crataegus monogyna", "#4c6c30")),
+    "cold": (("box", "Buxus sempervirens", "#4f6a2c"), ("yew", "Taxus baccata", "#30502a"), ("hawthorn", "Crataegus monogyna", "#4c6c30")),
+    "warm": (("box", "Buxus sempervirens", "#4f6a2c"), ("cherry laurel", "Prunus laurocerasus", "#42682a"), ("Italian cypress", "Cupressus sempervirens", "#3a5630")),
+    "tropic": (("jungle geranium", "Ixora coccinea", "#3c6a28"), ("weeping fig", "Ficus benjamina", "#3c6828"), ("Chinese hibiscus", "Hibiscus × rosa-sinensis", "#3d6b27")),
+    "dry": (("oleander", "Nerium oleander", "#51703c"), ("oleander", "Nerium oleander", "#51703c"), ("oleander", "Nerium oleander", "#51703c")),
+}
+# mild and moist all summer though the hills behind are parched: here hydrangeas are what one remembers. South, north, west, east.
+FOG = [(36.4, 42, -124.6, -122.2), (42.3, 44, -9.6, -1.5), (36.8, 42.3, -9.6, -8.2), (36.7, 39.9, -31.5, -24.9), (32.3, 33.2, -17.4, -16.2)]
+
+
+def climate(w) -> str:
+    """Which of the lists above the gardeners of this place choose from."""
+    lat, lon = w.frame.lat, w.frame.lon
+    if any(s < lat < n and a < lon < b for s, n, a, b in FOG):
+        return "cool"
+    kind = flora.climate(lat, lon, w.origin_elevation, {})
+    if kind == "tropic":
+        return "tropic" if abs(lat) < 29 else "warm"  # (the gardens of the Gulf and of southern China see frost)
+    return {"mediterranean": "warm", "desert": "dry", "steppe": "cold", "boreal": "cold", "alpine": "cold"}.get(kind, "cool" if abs(lat) > 33 else "warm")
+
+
+def _kinds(which: str, month: int) -> list[dict]:
+    """The rows of a list, dressed for the month: a row for each colour a kind flowers in."""
+    out = []
+    for line in BEDS[which].strip().splitlines():
+        name, latin, form, leaf, h, apart, share, bloom, winter = (v.strip() for v in line.split("|"))
+        colours, months = (bloom.split("@")[0].split(), tuple(map(int, bloom.split("@")[1].split("-")))) if bloom else ([], (1, 0))
+        on = bool(bloom) and flora.within(month, months)
+        cold = month in (12, 1, 2, 3)
+        if winter == "gone" and not on:  # cut down, or not up yet
+            continue
+        h = tuple(map(float, h.split("-")))
+        bare = cold and winter == "twigs"
+        for c in colours if on else [None]:
+            out.append(dict(name=name, latin=latin, form="twigs" if bare else form, leaf=flora.TWIG if bare else flora._rgb(leaf), h=h, apart=float(apart),
+                            share=float(share) / (len(colours) if on else 1), bloom=flora._rgb(c) if c else None, months=months))
+    return out
+
+
+def _lines(geom) -> list[np.ndarray]:
+    parts = getattr(geom, "geoms", [geom])
+    return [np.asarray((p.exterior if p.geom_type == "Polygon" else p).coords)[:, :2] for p in parts if p.geom_type in ("LineString", "Polygon")]
+
+
+def _mapped(w):
+    """Hedges and planted ground near the eye, as the map has them, once."""
+    if getattr(w, "_garden", None) is not None:
+        return w._garden
+    near, g = w.data.get("near") or {}, w.grids[0]
+    from shapely.geometry import box
+    here = box(g.cx - g.half + 2, g.cz - g.half + 2, g.cx + g.half - 2, g.cz + g.half - 2)
+    hedges = [(q.geom, q.props.get("height")) for q in near.get("infrastructure", []) if q.props.get("class") == "hedge" and q.geom.length > 1 and q.geom.intersects(here)]
+    whole = union_all([a.buffer(1.0) for a, _ in hedges]) if hedges else None
+    beds = []
+    for q in near.get("land_use", []) + near.get("land", []):
+        kind, a = q.props.get("class"), q.geom
+        if kind not in ("flowerbed", "garden", "shrub") or a.geom_type not in ("Polygon", "MultiPolygon") or not a.is_valid or not a.intersects(here) or a.area < .5:
+            continue
+        for p in getattr(a, "geoms", [a]):
+            edged = whole is not None and p.exterior.intersection(whole).length > .4 * p.exterior.length
+            if kind == "flowerbed" or kind == "shrub" and p.area < 4 * SPOT or edged and p.area < SPOT:
+                beds.append((p.buffer(-.45 if edged else -.12), kind, True))
+            elif kind == "garden" and p.area < 2 * SPOT:  # a lawn, most often, with something planted along its edge
+                beds.append((p.difference(p.buffer(-1.3)).buffer(-.1), kind, False))
+    w._garden = hedges, [b for b in beds if not b[0].is_empty]
+    return w._garden
+
+
+def hedged(w) -> list:
+    """Small gardens with a hedge round them: beds, though the map has no word for that. No slab may lie there (`paving`)."""
+    return [b for b, kind, full in _mapped(w)[1] if full and kind == "garden"]
+
+
+def _beds(w) -> list:
+    """The map's beds, and those that `paving` walled in between the bends of a street, where the map has none."""
+    beds, walled = _mapped(w)[1], w.data.get("walled") or []
+    if not walled:
+        return beds
+    told = union_all([b.buffer(.3) for b, _, full in beds if full])
+    left = [q.buffer(-.15).difference(told).buffer(-.25).buffer(.25) for q in walled]
+    return beds + [(p, "walled", p.area < SPOT) for q in left for p in getattr(q, "geoms", [q]) if p.geom_type == "Polygon" and p.area > 1.5]
+
+
+def dig(w, k: np.ndarray, grid, c: np.ndarray | None = None):
+    """Turn the ground of the beds: soil under bark, not lawn. Call it for the kinds of ground first, and with their colours after."""
+    beds = [(b, 1) for b, _, full in _beds(w) if full]
+    if not beds:
+        return k if c is None else c
+    if c is None:
+        w.data["dug"] = on = (rasterize(beds, grid) > 0) & ~np.isin(k, HARD)
+        k[on] = SOIL
+        return k
+    on = w.data.get("dug")
+    if on is not None and on.any():
+        n = c.shape[0]
+        at = np.arange(n) * on.shape[0] // n
+        m = ndimage.gaussian_filter(on[np.ix_(at, at)].astype(np.float32), .7)[..., None]
+        grain = 1 + .16 * np.random.default_rng(61).normal(size=(n, n, 1)).astype(np.float32)
+        c += .85 * m * (MULCH * np.clip(grain, .6, 1.5) - c)
+    return c
+
+
+def _run(line: np.ndarray, step: float) -> tuple[np.ndarray, np.ndarray]:
+    """Places every `step` along a line, and the way it runs there."""
+    d = np.hypot(*np.diff(line, axis=0).T)
+    line, d = line[np.r_[True, d > 1e-3]], d[d > 1e-3]
+    if not len(d):
+        return np.zeros((0, 2)), np.zeros(0)
+    s, L = np.r_[0, np.cumsum(d)], d.sum()
+    n = max(1, round(L / step))
+    t = (np.arange(n) + .5) * L / n
+    p = np.column_stack([np.interp(t, s, line[:, 0]), np.interp(t, s, line[:, 1])])
+    e = np.minimum(t + step / 2, L), np.maximum(t - step / 2, 0)  # over its own length: a hedge goes round a bend
+    v = [np.column_stack([np.interp(q, s, line[:, 0]), np.interp(q, s, line[:, 1])]) for q in e]
+    return p, np.arctan2(*(v[0] - v[1]).T[::-1])
+
+
+def plant(w) -> dict | None:
+    """Everything that was planted, each where it stands: `kinds`, and for each plant its kind, x, z, height, the way it is turned,
+    how wide against how it was grown, and how light. None where the map knows of nothing."""
+    hedges, beds = _mapped(w)[0], _beds(w)
+    if not hedges and not beds:
+        return None
+    g, which, rng = w.grids[0], climate(w), np.random.default_rng(71)
+    k = w.data["classes"][0]
+    fine = k.shape[0] / (2 * g.half)
+    at = lambda p: k[np.clip(((p[:, 1] - g.cz + g.half) * fine).astype(int), 0, k.shape[0] - 1), np.clip(((p[:, 0] - g.cx + g.half) * fine).astype(int), 0, k.shape[0] - 1)]
+    inside = lambda p: (np.abs(p[:, 0] - g.cx) < g.half - 1) & (np.abs(p[:, 1] - g.cz) < g.half - 1)
+    town = _town(w)
+    scan = (w.data.get("scans") or [None])[0]
+    over = None if scan is None else ndimage.maximum_filter(np.where(scan.roof > .1, 0, scan.surface - scan.ground), 3)
+    kinds, rows, told, metres = [], [], 0, 0.
+    by: dict[tuple, int] = {}
+    for geom, high in hedges:
+        for line in _lines(geom):
+            mid = line.mean(0)
+            urban = town(mid)
+            h = _metres(high)
+            told += h is not None
+            if h is None and over is not None:
+                p, _ = _run(line, 1.)
+                p = p[inside(p)]
+                if len(p):
+                    r, c = (np.clip(np.rint(v).astype(int), 0, g.n - 1) for v in g.rc(p[:, 0], p[:, 1]))
+                    m = float(np.median(over[r, c]))
+                    h = m if .35 < m < 5 else None
+            h = float(np.clip(h or (1.0 if urban else 1.7), .2, 5))
+            h = min((.25, .4, .6, .8, 1.0, 1.3, 1.6, 2.0, 2.6, 3.4, 4.5), key=lambda v: abs(math.log(v / h)))
+            kind = HEDGES[which][0 if h < .9 else 1] if urban else HEDGES[which][2 if h > .9 else 0]
+            broad, long = round(.26 + .30 * h, 2) if urban else round(.5 + .42 * h, 2), round(min(1.5, .36 + .62 * h), 2)
+            if (key := (kind[1], h, urban)) not in by:
+                by[key] = len(kinds)
+                kinds.append(dict(form="hedge", name=f"{kind[0]} hedge", latin=kind[1], leaf=flora._rgb(kind[2]), bloom=None, h=(h, h), box=[long, broad, .02 if urban else .11]))
+            p, a = _run(line, long * .92)
+            ok = inside(p) & ~np.isin(at(p), (ASPHALT, BED, ROOFTOP, DECK))
+            p, a = p[ok], a[ok] + np.pi * rng.integers(0, 2, ok.sum())  # (seen from either side, no two alike in a row)
+            metres += long * .92 * len(p)
+            rows.append(np.column_stack([np.full(len(p), by[key]), p, h * rng.normal(1, .012 if urban else .07, len(p)), a, np.ones(len(p)), rng.uniform(.92, 1.08, len(p))]))
+    month = (w.when.month - 1 + (6 if w.frame.lat < 0 and abs(w.frame.lat) > 12 else 0)) % 12 + 1
+    choice, first, area, n_beds, n_walled = _kinds(which, month), len(kinds), 0., 0, 0
+    if beds and choice:
+        for n, q in enumerate(choice):
+            kinds.append({v: q[v] for v in ("form", "name", "latin", "leaf", "bloom", "h", "months")})
+        share, apart = np.array([q["share"] for q in choice]), np.array([q["apart"] for q in choice])
+        beds = sorted(beds, key=lambda b: b[0].centroid.x ** 2 + b[0].centroid.y ** 2)
+        for i, (b, sort, full) in enumerate(beds):
+            if area > 9000:
+                break
+            got = _fill(b, share, apart, np.random.default_rng(1000 + i), full)
+            if not len(got):
+                continue
+            p, q = got[:, :2], got[:, 2].astype(int)
+            ok = inside(p) & ~np.isin(at(p), HARD)
+            p, q = p[ok], q[ok]
+            area, n_beds, n_walled = area + b.area, n_beds + (sort != "walled"), n_walled + (sort == "walled")
+            h = np.array([choice[v]["h"] for v in q]).reshape(-1, 2)
+            rows.append(np.column_stack([q + first, p, h[:, 0] + (h[:, 1] - h[:, 0]) * rng.beta(2, 2, len(p)), rng.uniform(0, 2 * np.pi, len(p)), rng.uniform(.9, 1.15, len(p)), rng.uniform(.88, 1.12, len(p))]))
+    A = np.concatenate(rows).astype(np.float32) if rows else np.zeros((0, 7), np.float32)
+    if not len(A):
+        return None
+    A = A[np.argsort(np.hypot(A[:, 1], A[:, 2]), kind="stable")[:MOST]]
+    used = np.unique(A[:, 0].astype(int))
+    A[:, 0] = np.searchsorted(used, A[:, 0])
+    from .plants import _calm  # (it draws on this file)
+    kinds = [kinds[i] | dict(leaf=_calm(kinds[i]["leaf"])) for i in used]
+    if metres:
+        w.note("hedges", "mapped", "Overture infrastructure", f"{metres:,.0f} m of hedge stand where the map draws them; " + (f"{told} of them with the height it tells, the rest " if told else "") + ("as tall as the laser met them" if over is not None else "as tall as is usual") + "; which shrub each is of is inferred from the climate")
+    if n_beds or n_walled:
+        names = ", ".join(dict.fromkeys(q["name"] for q in kinds if q["form"] != "hedge"))
+        w.note("garden beds", "inferred", "Overture land use, the climate and the month", " and ".join([f"{n_beds} beds lie where the map has them"] * (n_beds > 0) + [f"{n_walled} between the bends of a street, where nothing says so"] * (n_walled > 0)) + f"; what is planted in them is what gardeners of such a climate plant most ({names}), and each plant's place is invented")
+    return dict(kinds=kinds, stand=A)
+
+
+def clear(w, low: np.ndarray) -> None:
+    """No wild bush comes up among what is planted: in the map of bushes that ground is marked as free of them."""
+    hedges, beds = _mapped(w)[0], _beds(w)
+    shapes = [(a.buffer(.9), 1) for a, _ in hedges] + [(b.buffer(.3), 1) for b, _, full in beds if full]
+    if shapes:
+        low[(rasterize(shapes, w.grids[0]) > 0) & (low != 255)] = 251
+
+
+def _metres(v) -> float | None:
+    try:
+        v = float(str(v).split()[0])
+    except (ValueError, IndexError):
+        return None
+    return v if .1 < v < 8 else None
+
+
+def _town(w):
+    """Is there a house within 40 m of a place, so that its hedge is clipped?"""
+    homes = [q.geom for q in (w.data.get("near") or {}).get("building", [])]
+    if not homes:
+        return lambda p: False
+    tree = STRtree(homes)
+    return lambda p: len(tree.query(points(*p), predicate="dwithin", distance=40)) > 0
+
+
+def _fill(b, share: np.ndarray, apart: np.ndarray, rng, full: bool) -> np.ndarray:
+    """Plants over a bed, x, z and which: several of a kind together, each as far from the next as it grows wide."""
+    x0, z0, x1, z1 = b.bounds
+    if (x1 - x0) * (z1 - z0) > 4e4:
+        return np.zeros((0, 3))
+    n = int(min(30_000, (x1 - x0) * (z1 - z0) * 16))
+    p = np.column_stack([rng.uniform(x0, x1, n), rng.uniform(z0, z1, n)])
+    p = p[contains_xy(b, p[:, 0], p[:, 1])]
+    if not len(p):
+        return np.zeros((0, 3))
+    # each kind has its drifts, a stride or three across: the one whose own slow wave stands highest holds the ground
+    wave = np.stack([sum(np.sin((p[:, 0] * math.cos(t) + p[:, 1] * math.sin(t)) * f + s) for t, f, s in zip(rng.uniform(0, 6.3, 4), (1.1, 1.7, 2.3, 3.1), rng.uniform(0, 6.3, 4))) for _ in share], 1)
+    which = (wave * .55 + np.log(share)[None] * 1.2 + rng.gumbel(size=wave.shape) * .25).argmax(1)
+    wide = apart[which] * (1 if full else 1.5)
+    cell, held, out = float(apart.max()) * 1.5, {}, []
+    for i in np.argsort(-wide + rng.uniform(0, .25, len(p)), kind="stable"):
+        x, z, r = p[i, 0], p[i, 1], wide[i]
+        a, c = int(x // cell), int(z // cell)
+        if all(math.hypot(x - q[0], z - q[1]) >= .5 * (r + q[2]) * .92 for u in (-1, 0, 1) for v in (-1, 0, 1) for q in held.get((a + u, c + v), ())):
+            held.setdefault((a, c), []).append((x, z, r))
+            out.append((x, z, which[i]))
+    return np.array(out).reshape(-1, 3)

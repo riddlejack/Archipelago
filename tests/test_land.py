@@ -401,6 +401,28 @@ def test_a_terrace_wall_stands_where_the_survey_has_its_step():
     assert all((p["d"][q][:, 0] > .5).all() for q in lines)  # and they all look downhill
 
 
+def test_a_wall_that_noise_breaks_up_is_one_wall():
+    from photocopy import drywall
+    z, x = np.mgrid[0:200, 0:200].astype(float)
+    k, f = np.divmod(z + 6 * np.sin(x / 40), 8)
+    rough = ndimage.gaussian_filter(np.random.default_rng(1).normal(0, 1, z.shape), 1.2)
+    h = 120 - 2.4 * (k + np.clip((f - 3.2) / 1.6, 0, 1)) + rough * .6 / rough.std()
+    wall, land = surface.terraces(h, 1.0)
+    long = lambda g: sum(len(q) > 90 for q in drywall.chains(drywall.crests(g, 1.0, wall, land), 1.0))
+    even = surface.combed(h, 1.0)
+    assert long(even) > 20 > long(h)
+    assert np.abs(even - h).mean() < .4 and np.abs((even - h).mean()) < .02
+
+
+def test_ledges_lie_back_where_the_photo_is_dark():
+    from photocopy import strata
+    y = np.arange(400)[:, None] * np.ones((1, 600))
+    out = np.where((y > 200) & (y < 212), -.05, 0.) + np.random.default_rng(2).normal(0, .003, y.shape)  # one dark band, half a metre high
+    a = strata.ledges(dict(out=out, px=.05), True)
+    assert a.shape == (80, 120)
+    assert a[41].mean() < 128 - 30 and abs(a[10].mean() - 128) < 12
+
+
 def test_steep_earth_is_no_cliff():
     s = np.full((90, 90), 1.07)  # forty-seven degrees all the way
     assert not cliffs._sheer(s, 1.0).any()
@@ -455,6 +477,11 @@ def test_the_far_sheet_goes_to_where_the_peaks_are():
     assert abs(bare.cx - usual.cx) < 300 and abs(bare.cz - usual.cz) < 300
     behind = relief.ahead(4096, 90, peak, 32768)  # nobody looks there
     assert behind.cx > 0
+
+    # from the rim of a canyon the buttes lie below the eye, and a far rim stands above it
+    rim = np.where(np.hypot(x, z) < 1500, 0., -1200.) + 2200 / (1 + np.exp((z + 25000) / 1200))
+    butte = rim + 700 * np.exp(-((x + 1000) ** 2 + (z + 8000) ** 2) / 1.2e6)
+    assert relief.ahead(4096, 0, butte, 32768).contains(np.array([-1000.]), np.array([-8000.]), 0).all()
 
 
 def test_pale_rock_on_a_warm_day_is_not_snow():

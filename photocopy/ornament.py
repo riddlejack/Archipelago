@@ -151,7 +151,11 @@ def mitre(path, closed=False):
     p = np.asarray(path, float)
     k = len(p)
     e = (np.roll(p, -1, 0) - p) if closed else np.diff(p, axis=0)
-    e /= np.maximum(np.hypot(e[:, 0], e[:, 1]), 1e-9)[:, None]
+    l = np.hypot(e[:, 0], e[:, 1])
+    e /= np.maximum(l, 1e-9)[:, None]
+    for i in np.flatnonzero(l < 0.03):  # the same point twice looks no way of its own
+        if (l > 0.03).any():
+            e[i] = e[i - 1] if i else e[np.argmax(l > 0.03)]
     n = np.column_stack([-e[:, 1], e[:, 0]])
     m = np.zeros((k, 2))
     for i in range(k):
@@ -203,7 +207,7 @@ def moulding(M, path, profile, closed=False, kind=TRIM, ends=True, own=0):
                 if y1 - y0 > 1e-4 and max(r0, r1) - back > 1e-3:
                     q = [Q(back, y0), Q(r0, y0), Q(r1, y1), Q(back, y1)]
                     q = q[1:] if r0 - back < 1e-3 else q[:2] + q[2:3] if r1 - back < 1e-3 else q
-                    M.face(q if s > 0 else q[::-1], (d[0], 0.0, d[1]), kind)
+                    M.face(q[::-1] if s > 0 else q, (d[0], 0.0, d[1]), kind)
 
 
 def slab(M, pts, y0, y1, kind=TRIM, top=None):
@@ -545,10 +549,34 @@ def inscribe(M, a, d, u, y, h, text, room=1e9, o=0.02, kind=IRON, back=None):
     h = min(h, room / sum(wide))
     gap = min(0.95, (room / h - sum(wide)) / len(text)) if room < 1e8 else 0.0  # on a long frieze they stand apart to fill it
     start, pen = np.cumsum([0.0] + [w + gap for w in wide]), sum(wide) + gap * len(text)
-    lines = [g + (x, 0) for x, got in zip(start, signs) for g in got]
-    n = out(d)
-    for g in lines:
-        off = o - (back(u + (float(g[:, 0].mean()) - pen / 2) * h) if back else 0.0)
+    n, lines = out(d), []
+    at_x, offs = [], []
+    for x, w, got in zip(start, wide, signs):
+        off, w = o, w - .28
+        if back and got:  # a letter that would lie across a step in the wall moves to the side most of it is on
+            far = [back(u + (x + w * t - pen / 2) * h) for t in np.linspace(-.3, 1.3, 17)]  # and stands a little clear of it
+            mid = far[8]
+            same = [abs(v - mid) < .02 for v in far]
+            x += (same[:8].count(False) - same[9:].count(False)) * w * .1
+            off = o - mid
+        at_x.append(x)
+        offs.append(off)
+    moved = [abs(x - v) > 1e-6 for x, v in zip(at_x, start)]
+    for i in [k for k, m in enumerate(moved) if m]:  # its neighbours make room for it, less and less
+        for way in (-1, 1):
+            k = i
+            while 0 <= k + way < len(at_x):
+                a_, b_ = (k + way, k) if way < 0 else (k, k + way)
+                short = wide[a_] + .6 * gap - (at_x[b_] - at_x[a_])
+                if short <= 0 or moved[k + way]:
+                    break
+                k += way
+                at_x[k] += way * short
+    if back:  # and whoever still reaches over a step stands on the foremost part of it, whole
+        offs = [o - min(back(u + (x + (w - .28) * t - pen / 2) * h) for t in np.linspace(-.1, 1.1, 13)) if got else o for x, w, got in zip(at_x, wide, signs)]
+    for x, off, got in zip(at_x, offs, signs):
+        lines += [(g + (x, 0), off) for g in got]
+    for g, off in lines:
         P = lambda x, v: (*(q := at(a, d, u + (x - pen / 2) * h, off))[:1], y + v * h, q[1])
         T = np.diff(g, axis=0)
         T /= np.maximum(np.hypot(T[:, 0], T[:, 1]), 1e-6)[:, None]

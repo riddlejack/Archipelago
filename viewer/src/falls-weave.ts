@@ -32,9 +32,9 @@ export class Weave {
   }
 
   /** Water `age` seconds out, `u` metres along the lip, let go at `when`. x: how much of what is behind its lumps hide, y: its spray, z: how far each
-   *  place stands out into the light, about a half, w: how the lumps slope across. `size` lays the pattern smaller, and as much quicker. */
-  at(u: N, when: N, age: N, size = 1): N {
-    const s = max(age, 0).div(OLDEST).min(1).pow(EASE).mul(AGES - 1).toVar(), a = floor(s).toVar(), uv = vec2(u.div(ACROSS * size), when.div(SPAN * size)).toVar();
+   *  place stands out into the light, about a half, w: how the lumps slope across. `size` lays the pattern smaller, and as much quicker; `tall` draws its lumps out along the way they fall. */
+  at(u: N, when: N, age: N, size = 1, tall = 1): N {
+    const s = max(age, 0).div(OLDEST).min(1).pow(EASE).mul(AGES - 1).toVar(), a = floor(s).toVar(), uv = vec2(u.div(ACROSS * size), when.div(SPAN * size * tall)).toVar();
     const n = mix(texture(this.t, uv).depth(a.toInt()), texture(this.t, uv).depth(a.add(1).min(AGES - 1).toInt()), s.sub(a)).toVar();
     n.w.subAssign(0.5);
     return n;

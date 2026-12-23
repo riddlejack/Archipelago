@@ -35,7 +35,7 @@ const ringed = (v: [number, number, number], a: number): number => { const c = c
 
 // ------------------------------------------------------------------------------------------------ the head it lies on
 
-const HC0 = new V(0, 1.628, HEAD_Z);
+export const HC0 = new V(0, 1.628, HEAD_Z);
 let skull: Float32Array | null = null, half = 0;
 /** The points of the middle head, both halves, as their texture has them. */
 function points(): Float32Array {
@@ -54,7 +54,7 @@ export function anchor(p: THREE.Vector3): number {
   return (best >= n ? best - n + half : best) + 1;
 }
 /** How far the skin is from the middle of the head, that way. */
-function skin(d: THREE.Vector3): number {
+export function skin(d: THREE.Vector3): number {
   const P = points();
   let sum = 0, all = 0, near = -1, last = 0;
   for (let i = 0; i < P.length; i += 3) { const x = P[i], y = P[i + 1] - HC0.y, z = P[i + 2] - HC0.z, l = hypot(x, y, z), c = (x * d.x + y * d.y + z * d.z) / l; if (c > near) { near = c; last = l; } if (c < 0.985) continue; const w = Math.exp((c - 1) * 900); sum += w * l; all += w; }

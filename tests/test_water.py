@@ -131,3 +131,41 @@ def test_the_ground_behind_a_quay_wall_is_no_cut_bank():
     water.cut_banks(w)
     moved = np.abs(w.ground[0] - h)
     assert moved[20:-20, 95:98].max() < .05 < moved[20:-20, 158:166].max()  # the free bank over the way is cut
+
+
+def test_a_bridge_seen_from_above_is_no_gravel_bar():
+    from types import SimpleNamespace
+    import shapely
+    g = Grid(128, 256, 0, 0)
+    x, z = np.broadcast_arrays(*g.centres())
+    run = np.abs(x) < 40
+    spit, deck = run & (x > 0) & (z > 60), np.abs(z) < 11  # stones that lie there, and a road over the river, of one colour
+    of = lambda water, stone, grass: np.where(spit | deck, stone, np.where(run, water, grass)) + np.random.default_rng(3).normal(0, .002, run.shape)
+    w = SimpleNamespace(grids=[g], ground=[np.zeros(run.shape, np.float32)], origin_elevation=30, data=dict(
+        infrared=[(of(.03, .09, .08), of(.02, .12, .35))], bridges=[SimpleNamespace(outline=shapely.box(-60, -11, 60, 11))]))
+    bar = water._bars(w, 0, run, [])
+    under = np.abs(z) < 9
+    assert bar[spit].mean() > .7 and not bar[under & (np.abs(x) < 30)].any()
+    w.data["bridges"] = []
+    assert water._bars(w, 0, run, [])[under & (np.abs(x) < 30)].any()  # as it was
+
+
+def test_a_fountain_basin_is_no_pond_and_a_small_pond_lies_at_the_height_the_finer_survey_gives_it():
+    from types import SimpleNamespace
+    ring, basin = Grid(512, 1024), shapely.Point(40, 30).buffer(5)
+    of = lambda geom, id, **p: SimpleNamespace(geom=geom, name=None, props=dict(id=id, **p))
+    w = SimpleNamespace(grids=[ring, Grid(4096, 1024), Grid(32768, 2048)], data=dict(mid={}, near=dict(
+        infrastructure=[of(basin, "a", **{"class": "fountain"})], water=[of(basin, "b", **{"class": "water"}), of(shapely.Point(-60, 0).buffer(5), "c", **{"class": "pond"})])))
+    assert [q["id"] for q in water._bodies(w)[0]] == ["c"]
+    level = np.full(80, 3.2)
+    assert water.fall_ok(level, whole=True) and not water.fall_ok(level) and not water.fall_ok(np.linspace(0, 4, 80), whole=True)
+
+
+def test_a_river_goes_on_under_a_station_the_map_leaves_out():
+    import shapely
+    of = lambda x0, x1, z0=0, z1=200: dict(poly=shapely.box(x0, z0, x1, z1), kind="river", cls="river", name=None, id=f"{x0}")
+    line = shapely.LineString([(-900, 100), (900, 90)])
+    got = water._joined([of(-800, 0), of(35, 800)], [line])
+    assert len(got) == 1 and got[0]["poly"].contains(shapely.box(-1, 20, 36, 180)) and got[0]["poly"].area < 1610 * 200
+    assert len(water._joined([of(-800, 0), of(35, 800)], [shapely.LineString([(-900, 500), (900, 500)])])) == 2  # two basins with a dam between
+    assert len(water._joined([of(-800, 0), of(95, 800)], [line])) == 2

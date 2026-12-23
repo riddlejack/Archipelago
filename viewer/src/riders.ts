@@ -50,6 +50,9 @@ export class Riders {
     for (const k in doc.traffic?.bodies ?? {}) if (doc.traffic!.bodies[k] > 0.004) { const t = Riders.thing(k); if (t) this.things.need(t); }
   }
 
+  /** Have it at hand before it is asked for. */
+  ready(kind: string): void { const t = Riders.thing(kind); if (t) this.things.need(t); }
+
   private static thing(kind: string): 'bicycle' | 'scooter' | 'motorcycle' | null { return PEDAL.has(kind) && kind !== 'cycle_rickshaw' ? 'bicycle' : kind === 'scooter' || kind === 'motorcycle' ? kind : null; }
 
   /** Somebody of that place who can sit astride. */
@@ -58,7 +61,7 @@ export class Riders {
     for (let i = 0; i < 14; i++) {
       p.seed = 3e6 + Math.floor(hash(seed, 700 + i) * 1e6);
       const o = this.people.who(p.seed, { child: false, female: p.female, wear: p.wear, crash: p.crash, cover: p.cover, free: false }), top = TOPS[o.wears.top];
-      if (!o.old && ASTRIDE.test(o.wears.bottom) && (!top || top.hem > 0.6) && !/blanket|poncho|agbada|shawl|pallu/.test(o.wears.drape)) break;
+      if (!o.old && ASTRIDE.test(o.wears.bottom) && (!top || top.hem > 0.6) && !/blanket|poncho|agbada|chasuble|shawl|pallu/.test(o.wears.drape)) break;
     }
     return p;
   }

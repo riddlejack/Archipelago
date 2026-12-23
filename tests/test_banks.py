@@ -53,9 +53,41 @@ def test_it_is_as_pale_as_seen_from_the_air():
     assert np.allclose(out[:, 300:], .15)
 
 
+def test_a_scan_s_loose_hem_ends_in_the_land():
+    """Land that falls sixty metres on forty: how far out it comes at each height."""
+    from photocopy import bigwall
+    w = N(height=lambda x, z: np.interp(-np.asarray(z), [-20, 20], [0, 60]))
+    path = np.column_stack([np.arange(100.0), np.zeros(100)])
+    one = dict(cell=1.0, y=0.0, full=np.zeros((80, 100), bool), off=np.zeros((80, 100)), path=path, face=np.tile([0.0, 1.0], (100, 1)))
+    out = bigwall._land(w, one, 4)
+    assert out.shape == (20, 25)
+    assert abs(out[2, 5] - (20 - 10 * 40 / 60)) < 2 and abs(out[12, 5] - (20 - 50 * 40 / 60)) < 2
+    assert np.isnan(out[17:]).all()
+
+
+def test_a_scanned_wall_goes_on_down_as_far_as_the_land_has_one():
+    from photocopy import bigwall
+    y = (np.arange(60) + .5) * 3
+    land = np.where(y > 60, 10 - (y - 60) * .3, 10 + (60 - y) * 2.0)[:, None] * np.ones((1, 50))  # a slope up to sixty metres, and a wall from there on
+    foot = np.full(50, 45)
+    foot[:10] = -1  # nobody scanned anything here
+    out = bigwall._toe(land.astype(np.float32), foot, 3.0)
+    assert out[24:45, 14:].all() and not out[:18].any() and not out[45:].any() and not out[:, :10].any()
+
+
 def test_a_dry_place_has_no_water_to_ask_about():
     g, h, wet, air = _river()
     c = np.full((512, 512, 3), .15, np.float32)
     assert cliffs.pale(N(grids=[g], ground=[h], data=dict(wet={}, aerial=air)), c) is c
     out = cliffs.pale(N(grids=[g], ground=[h], data=dict(bank={0: np.zeros_like(wet)}, wet={}, aerial=air, raw=np.zeros_like(wet))), c)
     assert np.allclose(out, .15)
+
+
+def test_a_picture_older_than_the_bank_does_not_paint_it_green():
+    g, h, wet, air = _river()
+    air[80:120, 206:226] = (.35, .55, .3)  # the river has come this far since
+    w = N(grids=[g], ground=[h], data=dict(bank={0: np.zeros_like(wet)}, wet={0: wet}, aerial=air))
+    w.data["raw"] = np.zeros_like(wet)
+    w.data["raw"][20:90, 103:113] = True
+    out = cliffs.pale(w, np.full((512, 512, 3), .15, np.float32))[90:110, 210:222]
+    assert (out[..., 1] < 1.1 * out[..., 0]).all()
