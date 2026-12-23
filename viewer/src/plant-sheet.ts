@@ -6,11 +6,12 @@ import { mulberry } from './noise';
 
 export const SAGE = 0, SMALL = 1, BROAD = 2, HEATH = 3, FROND = 4, STALK = 5, SOLID = 6, LITTER = 7, BODY = 8, NET = 9, TWIG = 10, BLOT = 11, SAGE2 = 12, PANICLE = 13, HEATHER = 14, BELLS = 15,
   NEEDLE = 16, GORSE = 17, PEAS = 18, BRACKEN = 19, ROUND = 20, NARROW = 21, BROOM = 22, CREO = 23, SWORD = 24, PAD = 25, SPINES = 26, RIB = 27, FAN = 28, PALMATE = 29, PLUME = 30, WOOL = 31,
-  BARK = 32, CORYMB = 33, CANE = 34, ARROW = 35, WHORL = 36, BIGLEAF = 37, PETALS = 38, LANCE = 39, TREFOIL = 40, BRACTS = 41, PINNA = 42, SPIKELET = 43;
+  BARK = 32, CORYMB = 33, CANE = 34, ARROW = 35, WHORL = 36, BIGLEAF = 37, PETALS = 38, LANCE = 39, TREFOIL = 40, BRACTS = 41, PINNA = 42, SPIKELET = 43, PEASTEM = 44, HEADS = 45, LAVENDER = 46, TUFT = 47, SPIKES = 48, JOINT = 49;
 
 const COLS = 8, CELL = 256;
 /** rows a corner's v is counted in; the sheet has as many as it needs */
 export const SHEET_ROWS = 8;
+const WHOLE = [SOLID, BODY, BARK, SWORD, RIB];
 const slots = new Map<number, number>();
 /** Where on the sheet a cell's (s, t) lies: s across from -1 to 1, t up from 0 to 1. */
 export function onSheet(cell: number, s: number, t: number): [number, number] {
@@ -32,7 +33,8 @@ export function sprays(): { sheet: THREE.DataTexture; rows: number } {
   g.lineJoin = 'round';
   for (const [cell, k] of slots) {
     g.save();
-    g.beginPath(); g.rect((k % COLS) * CELL + 2, Math.floor(k / COLS) * CELL + 2, CELL - 4, CELL - 4); g.clip();
+    const inset = WHOLE.includes(cell) ? 0 : 2; // a cut-out keeps clear of its neighbours; a skin goes to its very edge
+    g.beginPath(); g.rect((k % COLS) * CELL + inset, Math.floor(k / COLS) * CELL + inset, CELL - inset * 2, CELL - inset * 2); g.clip();
     g.translate((k % COLS) * CELL + CELL / 2, Math.floor(k / COLS) * CELL + CELL - 4);
     draw(g, cell, mulberry(21 + cell * 31));
     g.restore();
@@ -258,14 +260,61 @@ function draw(g: G, cell: number, r: () => number): void {
       }
       break;
     }
-    case GORSE: // all spines: a stem of forking green thorns, thorns on the thorns
-      for (const [x, y, a, L] of [[0, 0, 0, 212], [0, -26, -0.66, 138], [0, -40, 0.66, 136], [0, -92, -0.5, 112], [0, -104, 0.5, 108], [0, -150, -0.35, 70], [0, -156, 0.38, 68]] as [number, number, number, number][]) {
-        twig(x, y, a, L, 4, 62, 0.02);
-        for (let t = 0.08; t < 1.0; t += 0.032) for (const s of [-1, 1]) {
-          const b = a + s * (0.75 + (r() - 0.5) * 0.6), l = (20 + r() * 16) * (1.05 - t * 0.35), px = x + Math.sin(a) * L * t, py = y - Math.cos(a) * L * t, v = 58 + r() * 70 + t * 44;
-          leaf(px, py, b, l, 2.2, v, 0, 0.25, 1);
-          for (const w of [-1, 1]) leaf(px + Math.sin(b) * l * 0.4, py - Math.cos(b) * l * 0.4, b + w * 0.8, l * 0.42, 1.6, v * 1.1, 0, 0.25, 1);
+    case GORSE: // all spines: a stem of stiff green thorns, thorns on the thorns, nothing soft about it
+      for (const [x, y, a, L] of [[0, 0, 0.02, 196], [0, -30, -0.80, 124], [0, -44, 0.80, 120], [0, -96, -0.62, 96], [0, -108, 0.62, 92]] as [number, number, number, number][]) {
+        twig(x, y, a, L, 3.4, 66, 0.04);
+        for (let t = 0.10; t <= 1.01; t += 0.052) for (const s of [-1, 1]) {
+          const b = a + s * (0.92 - t * 0.35 + (r() - 0.5) * 0.7), l = (30 + r() * 20) * (1.05 - t * 0.25), px = x + Math.sin(a) * L * t, py = y - Math.cos(a) * L * t, v = 62 + r() * 84 + t * 40;
+          leaf(px, py, b, l, 2.1, v, 0, 0.12, 1);
+          for (const w of [-1, 1]) for (const f of [0.3, 0.6]) leaf(px + Math.sin(b) * l * f, py - Math.cos(b) * l * f, b + w * 0.75, l * 0.36, 1.5, v * 1.15, 0, 0.12, 1);
         }
+      }
+      break;
+    case PEASTEM: // thorn or rod, and pea flowers crowded up the outer half of it
+      for (const [x, y, a, L] of [[0, 0, 0.02, 214], [-4, 0, -0.32, 196], [4, 0, 0.34, 190], [0, 0, -0.62, 150], [0, 0, 0.64, 148]] as [number, number, number, number][]) {
+        const [ex, ey] = twig(x, y, a, L, 3, 62);
+        for (let t = 0.08; t < 0.5; t += 0.04) for (const s of [-1, 1]) leaf(x + (ex - x) * t, y + (ey - y) * t, a + s * 0.7, 20, 2, 74 + r() * 50, 0, 0.2, 1);
+        for (let t = 0.44; t < 1.02; t += 0.052) for (const s of [-1, 1]) {
+          const px = x + (ex - x) * t + s * (6 + r() * 5), py = y + (ey - y) * t + (r() - 0.5) * 9, q = (1.2 - t * 0.45) * (0.8 + r() * 0.3), v = 96 + r() * 56;
+          over(px, py + 5, 14, 0.30);
+          g.fillStyle = grey(v); g.beginPath(); g.ellipse(px, py - 4 * q, 8.5 * q, 7 * q, s * 0.5, 0, 7); g.fill();
+          g.fillStyle = grey(v * 0.74); g.beginPath(); g.ellipse(px + s * 3, py + 2 * q, 6 * q, 4.6 * q, s * 0.5, 0, 7); g.fill();
+        }
+      }
+      break;
+    case LAVENDER: // a bare stalk and a tight spike of small flowers at the end of it, one ring a little below the rest
+      for (const [a, L] of [[-0.20, 214], [0.02, 246], [0.24, 204]]) {
+        const [ex, ey] = twig(0, 0, a, L, 3, 84);
+        for (const t of [0.60, 0.70, 0.735, 0.77, 0.805, 0.84, 0.875, 0.91, 0.945, 0.98]) for (const s of [-1, 1, -0.3, 0.4]) { g.fillStyle = grey(92 + r() * 86); g.beginPath(); g.ellipse(ex * t + s * 8.5, ey * t + (r() - 0.5) * 4, 6, 5, s * 0.8, 0, 7); g.fill(); }
+      }
+      break;
+    case TUFT: // a handful of a tall grass: fine blades from one foot, arching over at their ends
+      for (let k = 0; k < 74; k++) {
+        const x0 = (r() - 0.5) * 34, a = (r() - 0.5) * 0.95 + x0 * 0.008, L = 130 + r() * 112, v = 52 + r() * 96 + (k / 74) * 40, dry = r() < 0.3 ? 0.16 : 0.02, bow = a * (0.7 + r() * 0.9), w = 2.0 + r() * 1.4;
+        const ex = x0 + Math.sin(a) * L + bow * 60, ey = -Math.cos(a) * L + Math.abs(bow) * 40, mx = x0 + Math.sin(a) * L * 0.55, my = -Math.cos(a) * L * 0.66;
+        g.fillStyle = grey(v, dry); g.beginPath(); g.moveTo(x0 - w / 2, 0); g.quadraticCurveTo(mx - w / 2, my, ex, ey); g.quadraticCurveTo(mx + w / 2, my + 1, x0 + w / 2, 0); g.fill();
+        g.strokeStyle = grey(v, dry); g.lineWidth = 1.3; g.beginPath(); g.moveTo(x0, 0); g.quadraticCurveTo(mx, my, ex, ey); g.stroke();
+      }
+      break;
+    case SPIKES: // stiff round needles, straight as wire, fanning from one point: spinifex
+      for (let k = 0; k < 92; k++) {
+        const a = (r() - 0.5) * 2.0, L = 150 + r() * 92, v = 54 + r() * 80 + (k / 92) * 46;
+        const q = g.createLinearGradient(0, 0, Math.sin(a) * L, -Math.cos(a) * L); q.addColorStop(0, grey(v * 0.6)); q.addColorStop(0.7, grey(v)); q.addColorStop(1, grey(Math.min(235, v * 1.7), 0.10));
+        g.strokeStyle = q; g.lineWidth = 2; g.beginPath(); g.moveTo((r() - 0.5) * 14, 0); g.lineTo(Math.sin(a) * L, -Math.cos(a) * L); g.stroke();
+      }
+      break;
+    case JOINT: // a cholla's joint, all but hidden in its own pale spines
+      g.fillStyle = grey(64); g.beginPath(); g.ellipse(0, -126, 26, 116, 0, 0, 7); g.fill();
+      for (let k = 0; k < 520; k++) {
+        const y = -18 - r() * 216, s = (r() - 0.5) * 2, e = Math.sqrt(Math.max(0, 1 - ((y + 126) / 122) ** 2)), x = s * 24 * e, a = s * 1.25 + ((y + 126) / -122) * -0.0 + (r() - 0.5) * 0.7, up = 0.45 + (y < -205 ? 0.8 : 0), l = 20 + r() * 20, v = 104 + r() * 118;
+        g.strokeStyle = grey(v, 0.03); g.lineWidth = 1.5; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.sin(a) * l, y - Math.cos(a) * l * up); g.stroke();
+      }
+      break;
+    case HEADS: // small heads crowded into one mass, seen from above: rabbitbrush, goldenrod, elder
+      for (let k = 0; k < 150; k++) {
+        const a = k * 2.4, q = Math.sqrt((k + 0.5) / 150) * (100 + r() * 18), x = Math.cos(a) * q, y = -126 + Math.sin(a) * q, v = 84 + r() * 84;
+        over(x, y + 4, 12, 0.35);
+        for (let i = 0; i < 6; i++) { g.fillStyle = grey(v * (0.78 + r() * 0.45), 0.03); g.beginPath(); g.ellipse(x + (r() - 0.5) * 14, y + (r() - 0.5) * 14, 3.4, 4.6, r() * 3, 0, 7); g.fill(); }
       }
       break;
     case PEAS: // pea flowers in a loose cluster, hooded, each with its keel in its own shade

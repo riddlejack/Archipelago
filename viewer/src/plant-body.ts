@@ -46,7 +46,7 @@ export class Plant {
       for (const k of [0, 1, 2]) rings.push(Array.from({ length: K }, (_, i) => {
         const j = i * 2 + (k === 2 ? 1 : 0), a = turn[j], x = Math.cos(a), z = Math.sin(a), f = 0.72 + r() * 0.40, q = [foot, waist, brow][k][j] * [0.88, 1, 0.74][k] * out, y = k === 0 ? -0.04 * tall : k === 1 ? Math.min(0.46 * tall, above(x * q, z * q) * 0.7) : above(x * q, z * q) * (net ? 1 : 0.88), hue = k ? mixed(leaf, top, k * 0.4) : leaf, share = Math.max(0, y / tall);
         const [u, v] = onSheet(net ? NET : BODY, -0.86 + (j % 4) * 0.57, share * long);
-        return this.vert(x * q, y, z * q, new V(x + (r() - 0.5) * 0.5, [0.35, 0.9, 2.2][k], z + (r() - 0.5) * 0.5).normalize(), u, v, [hue[0] * f, hue[1] * f, hue[2] * f], -[0.12, 0.52, 1][k]);
+        return this.vert(x * q, y, z * q, new V(x + (r() - 0.5) * 0.5, [0.35, 0.9, 2.2][k], z + (r() - 0.5) * 0.5).normalize(), u, v, [hue[0] * f, hue[1] * f, hue[2] * f], -[0.26, 0.66, 1][k]);
       }));
       for (const [lo, hi] of [[rings[0], rings[1]], [rings[1], rings[2]]]) for (let i = 0; i < K; i++) { const e = (i + 1) % K; this.tri(lo[i], lo[e], hi[e], lo[i], hi[e], hi[i]); }
       const t = rings[2];
@@ -55,6 +55,18 @@ export class Plant {
     this.group(-2, hub);
     const o = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, z]) => this.vert(x * spread * 1.1, 0, z * spread * 1.1, UP, ...onSheet(BLOT, x, 0.5 + z * 0.5), [1, 1, 1], -1));
     this.tri(o[0], o[1], o[2], o[0], o[2], o[3]);
+  }
+
+  /** The dark inside of a close plant, so that no ground shows through it. */
+  core(tufts: { p: THREE.Vector3 }[], c: C3, r: R): void {
+    const K = 10, tall = Math.max(...tufts.map((t) => t.p.y)), wide = Math.max(...tufts.map((t) => Math.hypot(t.p.x, t.p.z))), mean = Array.from({ length: K }, (_, i) => {
+      const a = (i / K) * 6.283, d = tufts.filter((t) => t.p.y < tall * 0.6 && t.p.x * Math.cos(a) + t.p.z * Math.sin(a) > 0.86 * Math.hypot(t.p.x, t.p.z)).map((t) => Math.hypot(t.p.x, t.p.z)).sort((p, q) => q - p);
+      return d[Math.floor(d.length * 0.4)] ?? wide * 0.6;
+    }), at = onSheet(SOLID, 0, 0.5), row = (y: number, k: number, occ: number) => mean.map((m, i) => { const a = (i / K) * 6.283, q = m * k * (0.95 + r() * 0.1); return this.vert(Math.cos(a) * q, y * tall, Math.sin(a) * q, new V(Math.cos(a), 0.6, Math.sin(a)).normalize(), ...at, c, -occ); });
+    this.group(0.05, new V(0, 0, 0));
+    const rows = [row(0, 0.84, 0.15), row(0.34, 0.74, 0.35), row(0.58, 0.42, 0.45)], top = this.vert(0, 0.66 * tall, 0, UP, ...at, c, -0.5);
+    for (const [lo, hi] of [[rows[0], rows[1]], [rows[1], rows[2]]]) for (let i = 0; i < K; i++) { const e = (i + 1) % K; this.tri(lo[i], lo[e], hi[e], lo[i], hi[e], hi[i]); }
+    for (let i = 0; i < K; i += 2) this.tri(top, rows[2][i], rows[2][i + 1], top, rows[2][i + 1], rows[2][(i + 2) % K]);
   }
 
   /** A spray: its foot, the way it points, the way its width runs, and how the crown faces there. */
@@ -152,7 +164,7 @@ export class Plant {
 
 /** Every plant of a place in one picture of numbers, so that one draw can hold them all. Three texels a corner, 1024 corners to three rows. */
 export class Herbarium {
-  readonly plants: { first: number; ranks: Float32Array; radius: number; tall: number; solid: boolean }[] = [];
+  readonly plants: { first: number; ranks: Float32Array; radius: number; tall: number; solid: boolean; stiff: boolean }[] = [];
   private readonly parts: Float32Array[] = [];
   private n = 0;
 
@@ -161,7 +173,7 @@ export class Herbarium {
     const { corners, ranks } = p.quads(), whole = Math.ceil(ranks.length / PIECES) * PIECES, d = new Float32Array(whole * 48);
     d.set(corners);
     this.parts.push(d);
-    this.plants.push({ first: this.n, ranks, radius, tall, solid: p.solid });
+    this.plants.push({ first: this.n, ranks, radius, tall, solid: p.solid, stiff: p.stiff });
     this.n += whole;
     return this.plants.length - 1;
   }

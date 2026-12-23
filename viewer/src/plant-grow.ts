@@ -6,6 +6,7 @@ import { GOLDEN, Plant, UP, V, bend, dirOn, scale, type C3 } from './plant-body'
 import { LOOKS, shrubby, type Grown } from './plant-bush';
 import { BROAD, FROND, LITTER, SMALL, SOLID, STALK, TWIG, onSheet } from './plant-sheet';
 import { stone } from './plant-sward';
+import { bamboo, barrel, bracken, cholla, fanpalm, hummock, ocotillo, pricklypear, rosette, saguaro, tussock, yucca } from './plant-wild';
 
 /** A knee-high clump of thin stems from one root, leaning apart: young willow; or, with no leaf, dwarf birch in winter. */
 function wands(seed: number, leaf: C3, bare: boolean): Plant {
@@ -253,6 +254,19 @@ export function growPlants(form: string, seed: number, leaf: C3, extra: C3 | nul
   const at = (t: number) => h[0] + (h[1] - h[0]) * t, ways = (n: number, f: (s: number) => Plant, radius: number): Grown[] => Array.from({ length: n }, (_, i) => ({ plant: f(seed + i * 7), radius, tall: 0 }));
   if (form === 'sage') return [[0.12, 0.72], [0.42, 1.0], [0.62, 0.74], [0.95, 1.05]].map(([t, R], i) => shrubby(form, seed + i * 7, leaf, extra, at(t), R));
   if (form === 'fern') return ways(2, (s) => fern(s, leaf), 0.8);
+  if (form === 'tussock') return [0.25, 0.75].map((t, i) => tussock(seed + i * 7, leaf, extra, at(t)));
+  if (form === 'hummock') return [[0.2, 1.05], [0.75, 1.25]].map(([t, R], i) => hummock(seed + i * 7, leaf, extra, at(t), R));
+  if (form === 'bracken') return [0.3, 0.7].map((t, i) => bracken(seed + i * 7, leaf, at(t)));
+  if (form === 'rosette') return [[0.25, 0], [0.6, 1], [0.8, 0]].map(([t, thin], i) => rosette(seed + i * 7, leaf, i === 2 ? extra : null, at(t), thin));
+  if (form === 'yucca') return [0.12, 0.5, 0.9].map((t, i) => yucca(seed + i * 7, leaf, extra, at(t)));
+  if (form === 'pricklypear') return [0.2, 0.55, 0.9].map((t, i) => pricklypear(seed + i * 7, leaf, extra, at(t)));
+  if (form === 'cholla') return [0.35, 0.8].map((t, i) => cholla(seed + i * 7, leaf, extra, at(t)));
+  // a saguaro is past fifty before it has an arm; what never grows tall is an organ pipe's clump
+  if (form === 'saguaro') return [0.05, 0.45, 0.7, 0.95].map((t, i) => saguaro(seed + i * 7, leaf, extra, at(t), at(t) < 4 ? 0 : [0, 1, 3, 5][i], h[1] < 5));
+  if (form === 'barrel') return [0.15, 0.7].map((t, i) => barrel(seed + i * 7, leaf, extra, at(t)));
+  if (form === 'fanpalm') return [0.25, 0.75].map((t, i) => fanpalm(seed + i * 7, leaf, at(t)));
+  if (form === 'bamboo') return [0.3, 0.8].map((t, i) => bamboo(seed + i * 7, leaf, at(t)));
+  if (form === 'ocotillo') return [0.3, 0.8].map((t, i) => ocotillo(seed + i * 7, leaf, extra, at(t)));
   if (form === 'reed' || form === 'sedge') return ways(1, (s) => tuft(s, leaf, form === 'reed'), 0.4);
   if (form === 'wand' || form === 'twigs') return ways(3, (s) => wands(s, leaf, form === 'twigs'), 0.45);
   if (form === 'broad') return ways(2, (s) => broad(s, leaf), 0.6);
@@ -262,5 +276,5 @@ export function growPlants(form: string, seed: number, leaf: C3, extra: C3 | nul
   if (form === 'driftwood') return ways(3, (s) => driftwood(s), 0.5);
   if (b) return ways(1, (s) => bloom(b, s), 0.4);
   const o = LOOKS[form] ? form : 'shrub';
-  return [[0.2, 0.7], [0.75, 0.62]].map(([t, R], i) => shrubby(o, seed + i * 7, leaf, extra, at(t), R));
+  return [0.2, 0.75].map((t, i) => shrubby(o, seed + i * 7, leaf, extra, at(t), LOOKS[o].broad?.[i] ?? [0.7, 0.62][i]));
 }

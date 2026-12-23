@@ -21,6 +21,7 @@ type N = any;
 const PLOT = 16, FACTS = 10; // metres along a sown square; numbers a plant: x y z height, spin width tone which, slope across and down
 /** How far, in its own heights, before a plant starts to thin, how fast, and the least of it that is ever drawn. */
 const WHOLE = 4.2, FALL = 0.95, LEAST = 0.004, NEAR = 2.5; // within NEAR metres nothing thins sooner than that, however crowded the view
+const SHORT = 1.5; // a cactus' ribs are gone by the distance that a bush this tall loses its leaves
 const BUDGET = 400000; // triangles all of them may take, shadows and all; past it every plant thins sooner
 const CLEAR = 1.2; // metres left open where the photographer stood
 const FEW = 5; // pieces to one instance of the far draw
@@ -255,7 +256,8 @@ export class Plants {
     const id = look.z.mul(4).add((attribute('position', 'vec3') as N).x).toVar(), row = floor(id.div(1024)), col = int(id.sub(row.mul(1024)));
     const T = (k: number) => textureLoad(this.corners, ivec2(col, int(row.mul(3).add(k))), int(0)).toVar(), A = T(0), B = T(1), C = T(2);
     const three = (v: N) => vec3(mod(v, 256), mod(floor(v.div(256)), 256), floor(v.div(65536))).div(255), hue = three(B.x);
-    const away = length(this.shared.eye.sub(at.xyz)).toVar(), far = away.div(max1(at.w)).mul(mix(float(1), this.strain, clamp(away.sub(NEAR).div(NEAR * 4), 0, 1))), k0 = pow(far.div(WHOLE), -FALL).min(1).toVar(), solid = mod(C.w, 2).toVar(), stiff = step(1.5, C.w);
+    const solid = mod(C.w, 2).toVar(), stiff = step(1.5, C.w).toVar();
+    const away = length(this.shared.eye.sub(at.xyz)).toVar(), far = away.div(max1(at.w.min(mix(float(1e3), float(SHORT), stiff)))).mul(mix(float(1), this.strain, clamp(away.sub(NEAR).div(NEAR * 4), 0, 1))), k0 = pow(far.div(WHOLE), -FALL).min(1).toVar();
     const keep = mix(k0, k0.mul(k0.div(0.05).min(1)), solid).max(LEAST).toVar();
     // a spray leaves by shrinking, and those that stay grow to cover for it; what ranks 0 is the body of the thing, and keeps its size
     const size = smoothstep(keep, keep.mul(0.82), B.w.mul(0.985)).mul(mix(float(1), pow(keep, -0.33).min(mix(float(6), float(2.5), solid)), step(0.001, B.w).mul(step(0, B.z)))).toVar(); // wood keeps its length
@@ -269,7 +271,7 @@ export class Plants {
     // its shade lies on the ground, longer on the side away from the sun
     const sun = this.shared.sky.sunDir, cast = sun.xz.div(sun.y.max(0.3)).mul(at.w.mul(-0.42)).mul(smoothstep(0.02, 0.12, sun.y)).toVar();
     p.x.addAssign(cast.x.mul(shade).mul(step(0, dot(p.xz, cast)))); p.z.addAssign(cast.y.mul(shade).mul(step(0, dot(p.xz, cast))));
-    p.y.addAssign(dot(lie, p.xz).clamp(at.w.mul(-0.6).sub(shade.mul(3)), at.w.mul(0.6).add(shade.mul(3))).add(shade.mul(away.mul(0.0016).add(0.03))));
+    p.y.addAssign(dot(lie, p.xz).clamp(at.w.mul(-0.6).sub(shade.mul(3)), at.w.mul(0.6).add(shade.mul(3))).add(shade.mul(away.mul(0.0016).add(0.03).min(at.w.mul(0.22)))));
     // sun and shade fall on a spray as a whole, and not on its every leaf: taken where it is held, a little out from the crown
     const n = turn(three(A.w).mul(2).sub(1)).toVar(), leafy = step(0, B.z), held = turn(C.xyz.mul(k)).add(n.mul(at.w.min(1).mul(0.07)));
     const tint = mix(vec3(1.05, 1.0, 0.93), vec3(0.96, 1.0, 1.05), mod(look.x.mul(5.3), 1)); // no two of a kind are quite one colour
@@ -302,7 +304,7 @@ export class Plants {
     m.aoNode = vOcc.x.pow(0.7).mul(0.75).add(0.25); // light that reaches the middle has been from leaf to leaf
     m.receivedShadowPositionNode = vLit;
     // a crown is never dark right through: some sun comes on from leaf to leaf, more where it is open
-    m.receivedShadowNode = ((shade: N) => mix(vOcc.x.pow(1.5).mul(clamp(vOcc.y, 0, 1)).mul(0.24), float(1), shade).mul(f.sun)) as never;
+    m.receivedShadowNode = ((shade: N) => mix(vOcc.x.pow(1.5).mul(clamp(vOcc.y.mul(5), 0, 1)).mul(0.26), float(1), shade).mul(f.sun)) as never;
     m.shadowSide = THREE.DoubleSide;
     return m;
   }
@@ -357,7 +359,7 @@ export class Plants {
         const K = this.kinds[k], p = plot[k];
         if (d > K.reach) continue;
         for (let q = 0; q < p.length; q += FACTS) {
-          const L = Math.hypot(p[q] - e.x, p[q + 1] - e.y, p[q + 2] - e.z), h = p[q + 3], far = (L / h) * (1 + (this.strain.value - 1) * Math.min(1, Math.max(0, (L - NEAR) / (NEAR * 4)))), out = K.reach * Math.min(1, 0.45 + h * 0.6);
+          const L = Math.hypot(p[q] - e.x, p[q + 1] - e.y, p[q + 2] - e.z), h = p[q + 3], far = (L / (this.herbs.plants[p[q + 7]].stiff ? Math.min(h, SHORT) : h)) * (1 + (this.strain.value - 1) * Math.min(1, Math.max(0, (L - NEAR) / (NEAR * 4)))), out = K.reach * Math.min(1, 0.45 + h * 0.6);
           if (L > out) continue;
           // the pieces the shader keeps at this distance, which come first
           // what is but a few dots across stands for its neighbours too: some go, and those that stay are broader for it; in a crowd they go first, so that what is near can keep its leaves
