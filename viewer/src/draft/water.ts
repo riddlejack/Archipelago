@@ -71,7 +71,10 @@ export function water(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wind
     return 0;
   }, sheer = lines.length ? falls(plot, lines, named, broad, files) : null;
   // streams that are lines get two banks
-  const over = lines.length ? covered(plot) : null, gentle = (x: number, z: number): boolean => { const e = 12; return Math.hypot(plot.ground(x + e, z) - plot.ground(x - e, z), plot.ground(x, z + e) - plot.ground(x, z - e)) < 0.6 * 2 * e; };
+  // (nor where the map has the water itself as well as the line down its middle)
+  const over = lines.length ? covered(plot) : null;
+  if (over) for (const b of bodies) if (b.kind !== 'pool') for (const q of b.parts) if (q.ring === 0) fill(q.p, HALF, N, (j, a, e) => { over.fill(1, j * N + a, j * N + e + 1); });
+  const gentle = (x: number, z: number): boolean => { const e = 12; return Math.hypot(plot.ground(x + e, z) - plot.ground(x - e, z), plot.ground(x, z + e) - plot.ground(x, z - e)) < 0.6 * 2 * e; };
   for (const { p, w } of lines) for (const q of over ? open_(p, over, gentle) : [p]) {
     const ring = strip(q, w / 2);
     if (ring) bodies.push({ name: null, kind: 'river', runs: true, sea: false, parts: [{ p: [ring], ring: 0 }], area: (w * p.length) / 2, level: 0 });
@@ -104,6 +107,7 @@ export function water(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wind
     }
     if (!any) continue;
     list.forEach((b, i) => { if (!b.runs && !b.sea && sums[i].length && !b.level) b.level = +quantile(sums[i], 0.25).toFixed(2); });
+    if (!r && plot.living === 'city') evened(list.filter((b) => !b.runs && !b.sea && b.kind !== 'pool' && b.area < 4e5 && sums[num.get(b)! - 1].length));
     // a river's surface: the lowest of the ground across it, made even along it
     if (run.some(Boolean)) {
       const low = new Float32Array(n * n), sum = new Float32Array(n * n), reach = Math.max(1, Math.round((r ? 24 : 7) / l.cell));
@@ -166,7 +170,9 @@ export function water(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wind
     }
     return optics(got[0].length > 12 ? got.map(median) : CLEAR[b.kind] ?? CLEAR.lake);
   };
-  const running = still.filter((b) => b.runs), rest = still.filter((b) => !b.runs).slice(0, 230), sheet = (b: Body, k: number): void => {
+  const running = still.filter((b) => b.runs), near0 = (b: Body): number => Number(b.parts.some((q) => q.ring === 0)),
+    // (there is room for so many: what lies before one's feet comes before the lakes of the next province)
+    rest = still.filter((b) => !b.runs).sort((a, b) => near0(b) - near0(a) || b.area - a.area).slice(0, 230).sort((a, b) => b.area - a.area), sheet = (b: Body, k: number): void => {
     for (const { p, ring } of b.parts) {
       const l = lands[Math.min(2, ring)], side = b.runs ? (ring ? 160 : 24) : ring > 1 ? 4000 : 600;
       tiles(p, side, l.half, ring ? lands[ring - 1].half : 0, (tri) => {
@@ -262,6 +268,23 @@ function open_(p: Float64Array, over: Uint8Array, gentle: (x: number, z: number)
   }
   end();
   return any ? out : [p];
+}
+
+/** A town's canals are one water, which the map cuts up at every bridge: pieces that all but touch stand at one level. */
+function evened(list: Body[]): void {
+  const done = new Set<Body>(), at = list.map((b) => b.parts.filter((q) => q.ring === 0).flatMap((q) => { const o: number[] = [], p = q.p[0]; for (let i = 0; i < p.length; i += 2) { const j = (i + 2) % p.length, d = Math.hypot(p[j] - p[i], p[j + 1] - p[i + 1]), n = Math.max(1, Math.ceil(d / 8)); for (let k = 0; k < n; k++) o.push(p[i] + ((p[j] - p[i]) * k) / n, p[i + 1] + ((p[j + 1] - p[i + 1]) * k) / n); } return o; }));
+  const touch = (a: number[], b: number[]): boolean => { for (let i = 0; i < a.length; i += 2) for (let j = 0; j < b.length; j += 2) if (Math.abs(a[i] - b[j]) < 28 && Math.abs(a[i + 1] - b[j + 1]) < 28) return true; return false; };
+  for (const first of list) {
+    if (done.has(first)) continue;
+    const all = [first];
+    done.add(first);
+    for (let k = 0; k < all.length; k++) list.forEach((b, i) => { if (!done.has(b) && Math.abs(b.level - all[k].level) < 1.8 && touch(at[list.indexOf(all[k])], at[i])) { done.add(b); all.push(b); } });
+    // (what stands too high was measured off bridges and boats)
+    const l = all.map((b) => [b.level, Math.sqrt(b.area)]).sort((a, b) => a[0] - b[0]);
+    let left = l.reduce((s, q) => s + q[1], 0) * 0.35;
+    const level = l.find((q) => (left -= q[1]) <= 0)![0];
+    for (const b of all) b.level = level;
+  }
 }
 
 /** Two banks for a line. */
