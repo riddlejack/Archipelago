@@ -315,6 +315,13 @@ export function person(seed: number, place: Place, wish: Wish = {}): Person {
     helmet: () => { const site = style === 'hivis' || style === 'work'; set(site ? { hat: 'hard', ha: any([0xe8c020, 0xeceae5, 0xe07a1c, 0x2f5f9a]) } : style === 'snow' ? { hat: 'helmet', ha: any([0x17181a, 0xeceae5, 0x5d6166, 0x8a2c29, 0x2b5580]), hb: any([0xc87a2a, 0x3a6a8a, 0x6a4a8a]) } : { hat: 'bike', ha: any([0x17181a, 0x17181a, 0xeceae5, 0xb3403a, 0x2f5f9a, 0xc3d62f]) }); },
   };
   if (!O.bald) put[local as Cover]?.();
+  // whoever covers her hair mostly covers arms and legs as well: long sleeves, and a tunic over anything tight
+  if (f && !child && !wish.kit && /^(hijab|shayla|niqab)$/.test(O.hat) && has(0.94)) {
+    const was = TOPS[O.top], short = !!was && was.sleeve < 0.3;
+    if (/^(fDress|fSun|fShift)$/.test(O.top)) { O.top = 'fMaxi'; O.bottom = 'fLegs'; }
+    else if (short) { O.top = has(0.45) ? 'fTunic' : F > 22 ? 'fShirt' : 'fBlouse'; O.chest = false; }
+    if (/^(fShorts|fKnee|fPencil|fPleated|fLegs|fSkinny)$/.test(O.bottom) && TOPS[O.top].hem > 0.7) { O.bottom = has(0.3) ? 'fMaxiSkirt' : 'fWide'; O.a = of(hues('17181a:5 232c45:3 6b5a54:2 a3947a:2 e4dccb:1')); O.low = undefined; O.lowWeave = 0; }
+  }
   if (style === 'hivis' && O.hat === 'none' && has(0.6)) put.helmet!();
   if (style === 'chuba' && O.hat === 'none' && has(0.2)) put.sunhat!();
   if (style === 'deel' && O.hat === 'none') F < -4 ? put.fur!() : has(0.5) && put.cowboy!();
