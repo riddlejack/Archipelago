@@ -732,7 +732,7 @@ def colours(j: Job, rng, pitched: bool) -> dict:
         roof = roof * (.065 / roof.mean()) ** .8
     if skin == fa.BRICK:  # bricks are browner and darker than their name
         wall = (wall * .78 + float(wall @ (.21, .72, .07)) * .22) * .92
-    own, cover = np.random.default_rng(j.seed + 3), 0
+    own, cover = np.random.default_rng(j.seed + 3), p.get("cover") or 0
     if not pitched and roof_skin == fa.FELT and f.wall != fa.SHEDS and not p.get("look"):
         cover, tone = rooftops.skin(j, p, own)
         roof = tone if told is None else told
@@ -1079,9 +1079,10 @@ def raise_all(w, log) -> None:
         if any(s["name"] for s in shops):
             w.note("shop names", "mapped", "Overture Maps", f"{sum(bool(s['name']) for s in shops):,} real names; the signs they are painted on are invented")
     w.data["buildings"] = mesh
-    w.data["footprints"] = [(j.poly, j.height, j.near) for j in jobs]
-    w.data["footprint_keys"] = keys
-    w.data["footprint_laser"] = {k for j, k in zip(jobs, keys) if j.laser is not None}  # their roofs were measured: no photo knows better
+    stands = [i for i, j in enumerate(jobs) if not j.tags.get("bridge")]  # a bridge has air under it, and is in w.data["bridges"]
+    w.data["footprints"] = [(jobs[i].poly, jobs[i].height, jobs[i].near) for i in stands]
+    w.data["footprint_keys"] = [keys[i] for i in stands]
+    w.data["footprint_laser"] = {keys[i] for i in stands if jobs[i].laser is not None}  # their roofs were measured: no photo knows better
 
 
 SLENDER = {"tower", "chimney", "lighthouse", "monument", "silo", "church", "cathedral", "minaret", "bell_tower", "storage_tank", "water_tower", "windmill", "obelisk", "mosque"}

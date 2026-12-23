@@ -20,7 +20,7 @@ import { mulberry, noiseTexture } from './noise';
 import type { Sky } from './sky';
 import { lampLight } from './lamplight';
 import { CrownLight, shaded, through as seen } from './leaf-light';
-import { CARDS, CARD_TEXELS, KINDS, LIMBS, LIMB_AT, LRINGS, RINGS, RING_TEXELS, SPECIES, TEXELS, TRUNK_AT, bared, grove, grow, season, stand, turning, type Species } from './tree-grow';
+import { CARDS, CARD_TEXELS, CELL, KINDS, LIMBS, LIMB_AT, LRINGS, RINGS, RING_TEXELS, SPECIES, TEXELS, TRUNK_AT, bared, flowering, grove, grow, season, stand, turning, type Species } from './tree-grow';
 import { SHEET, leafSheet } from './tree-sheet';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -110,6 +110,7 @@ export class Trees {
     const t = new Date(doc.time.utc), day = (t.getTime() - Date.UTC(t.getUTCFullYear(), 0, 1)) / 864e5, s = season(doc.anchor.lat, doc.anchor.elevation, day);
     this.when = Array.from({ length: 200 }, (_, i) => season(doc.anchor.lat, doc.anchor.elevation + (i - 100) * 40, day));
     if (s.bare > 0.5) this.sorts = SPECIES.map((sp) => (turning(sp.id, 0) ? bared(sp) : sp));
+    this.sorts = this.sorts.map((sp) => flowering(sp.id, doc.anchor.lat, doc.anchor.elevation, day) ?? sp);
   }
 
   private plant(rec: Records): void {
@@ -152,7 +153,7 @@ export class Trees {
     const total = HEAD + this.present.length * ROWS * TEXELS, w = new Float32Array(WIDE * Math.ceil(total / WIDE) * 4);
     this.present.forEach((id, i) => {
       const sp = this.sorts[id];
-      w.set([sp.r, sp.h, sp.cards, sp.form === 'palm' ? 1 : 0, ...sp.bark[0], sp.skin, ...sp.bark[1], sp.through, sp.gloss, sp.base, sp === SPECIES[id] ? 0 : 1, stand(sp).wide], i * 16);
+      w.set([sp.r, sp.h, sp.cards, sp.form === 'palm' ? 1 : 0, ...sp.bark[0], sp.skin, ...sp.bark[1], sp.through, sp.gloss, sp.base, sp.cell === CELL.bare ? 1 : 0, stand(sp).wide], i * 16);
       for (let v = 0; v < VARS; v++) grow(sp, v, w, HEAD + (i * ROWS + v) * TEXELS);
       if (groves(sp)) grove(sp, [0, 1, 2].map((v) => HEAD + (i * ROWS + v) * TEXELS), w, HEAD + (i * ROWS + VARS) * TEXELS);
     });
@@ -179,7 +180,7 @@ export class Trees {
     const p = vec3(t0.x.mul(R), t0.y.mul(H), t0.z.mul(R)).add(t1.xyz.mul(g.y).add(t2.xyz.mul(g.z)).mul(bigger));
     const u = normalize(t1.xyz), v = normalize(t2.xyz), face = cross(u, v), open = unpackDir(t2.w);
     const n = normalize(open.add(face.mul(sign(dot(face, open))).mul(0.24)));
-    const slice = floor(t1.w.div(16)), cell = t1.w.sub(slice.mul(16)), k = unpack3(t0.w);
+    const slice = floor(t1.w.div(32)), cell = t1.w.sub(slice.mul(32)), k = unpack3(t0.w);
     const along = g.z.mul(0.5).add(0.5), y = select(slice.greaterThan(0.5), slice.sub(1).add(along).div(5), along);
     const pad = 0.006, st = vec2(g.y.mul(0.5 - pad).add(0.5).add(cell.mod(SHEET)), oneMinus(y.mul(1 - 2 * pad).add(pad)).add(floor(cell.div(SHEET)))).div(SHEET);
     return { p, n, u, v, uv: st, occ: k.x, tone: k.y, sway: k.z };
