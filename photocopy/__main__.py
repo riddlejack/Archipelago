@@ -482,6 +482,10 @@ def make(a):
     if getattr(a, "beds", None):
         w.data["told"] = {**(w.data.get("told") or {}), "beds": a.beds}
     build.build(w)
+    if a.houses:  # before the photo is looked at: what stands up in it is told from the houses behind it
+        from . import houses
+        houses.tell(w, houses.read(a.houses))
+        build.restand(w)
     left = wrong + w.data.pop("touches_wrong", [])
     for line in left:
         print(f"  touch left out: {line}", file=sys.stderr)
@@ -492,6 +496,8 @@ def make(a):
     print(f"\n{out}: {doc['bytes'] / 1e6:.1f} MB")
     if a.photo:
         _solve(w, Path(a.photo), a)
+        if a.houses:  # the photo may have taken some away, and what stood there before them can be told of too
+            _tell(w, a.houses, out)
     print(f"\nopen it: python -m photocopy view {out}")
 
 
@@ -627,11 +633,22 @@ def still(a):
         sys.exit(1)
 
 
+def _tell(w, file: Path, out: Path):
+    from . import build, bundle, houses
+    for line in houses.tell(w, houses.read(file)):
+        print("  " + line, file=sys.stderr)
+    build.restand(w)
+    doc = json.loads((out / "world.json").read_text())
+    bundle.write(w, out, doc["title"], doc["id"], doc["photos"], precise=doc["anchor"]["precise"])
+    save(w, out)
+    print(f"{len(w.data['fronts']['told'])} houses stand as you say")
+
+
 def tell_houses(a):
     """Lay the fronts a photo shows flat, to be looked at; or stand the houses again as somebody who has looked says they are."""
     from PIL import Image
 
-    from . import build, bundle, houses
+    from . import houses
     from .camera import Camera
     w = load(a.world)
     doc = json.loads((a.world / "world.json").read_text())
@@ -647,12 +664,7 @@ def tell_houses(a):
         for k, v in houses.WORDS.items():
             print(f"  {k:9} {v}")
     if a.file:
-        for line in houses.tell(w, houses.read(a.file)):
-            print("  " + line, file=sys.stderr)
-        build.restand(w)
-        bundle.write(w, a.world, doc["title"], doc["id"], doc["photos"], precise=doc["anchor"]["precise"])
-        save(w, a.world)
-        print(f"{len(w.data['fronts']['told'])} houses stand as you say")
+        _tell(w, a.file, a.world)
 
 
 def show_dossier(a):
@@ -810,6 +822,7 @@ def main(argv=None):
     q.add_argument("--rock", choices=("granite", "limestone", "karst", "sandstone", "basalt", "gneiss", "slate", "conglomerate", "tuff", "chalk"), help="the kind of rock the cliffs are made of, where the world's rock map has it wrong")
     q.add_argument("--touches", type=Path, metavar="FOLDER", help="corrections to lay over the build, if not in the world's own touches/ (photocopy/touches.py says what they can be)")
     q.add_argument("--alone", action="store_true", help="leave out what others have put right here (the shared world, earth/)")
+    q.add_argument("--houses", type=Path, metavar="FILE.json", help="what you have seen of some of the houses, to stand them by from the start (the words `photocopy houses` knows)")
     q.add_argument("--coarse", action="store_true", help="round the world's latitude and longitude to about a kilometre")
     camera_options(q)
     q.set_defaults(fn=make)

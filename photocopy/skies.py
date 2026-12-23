@@ -318,9 +318,13 @@ def _tidy(cloud: np.ndarray, el: np.ndarray, seen: np.ndarray | None = None) -> 
     remains of something that was painted out, and nobody misses it."""
     H, W = cloud.shape
     if seen is not None:
-        near, w = (cv2.GaussianBlur(a.astype(np.float32), (0, 0), 0.012 * W) for a in (seen & (cloud > 0.3), seen))
-        keep = np.clip((near / np.maximum(w, 1e-3) - 0.65) / 0.25, 0, 1)
-        cloud = cloud * np.maximum(cv2.GaussianBlur(cv2.erode(seen.astype(np.uint8), np.ones((3, 3), np.uint8), borderValue=1).astype(np.float32), (0, 0), 1), keep)
+        soft = lambda a: cv2.GaussianBlur(a.astype(np.float32), (0, 0), 0.012 * W)
+        w = np.maximum(soft(seen), 1e-3)
+        keep = np.clip((soft(seen & (cloud > 0.3)) / w - 0.65) / 0.25, 0, 1)
+        # (a thin veil goes on behind it as thin as it is round about; the edge of a solid cloud is not drawn out into one)
+        veil = np.minimum(cloud, soft(np.minimum(cloud, 0.3) * seen) / w * np.clip((soft(seen & (cloud > 0.08)) / w - 0.65) / 0.25, 0, 1))
+        sure = cv2.GaussianBlur(cv2.erode(seen.astype(np.uint8), np.ones((3, 3), np.uint8), borderValue=1).astype(np.float32), (0, 0), 1)
+        cloud = cloud * np.maximum(sure, keep) + veil * (1 - np.maximum(sure, keep))
     n, tag, stat, _ = cv2.connectedComponentsWithStats((cloud > 0.1).astype(np.uint8), connectivity=8)
     top = np.zeros(n, np.float32)
     np.maximum.at(top, tag.ravel(), el.ravel())

@@ -480,6 +480,11 @@ def _classes(w: World):
         if r == 0 and scan is not None:
             det = ndimage.zoom(scan.intensity, 2, order=1, grid_mode=True, mode="nearest")
         k = quays.pave(w, r, water.banks(w, r, k))
+        if r == 0 and w.data.get("bank_cut") is not None:  # nothing grows on the sheer of a bank
+            gy, gx = np.gradient(ground, grid.cell * (k.shape[0] == 2 * ground.shape[0]) + w.grids[0].cell * (k.shape[0] != 2 * ground.shape[0]))
+            raw = w.data["bank_cut"] & (np.hypot(gx, gy) > 1.05)
+            raw = raw if raw.shape == k.shape else raw.repeat(2, 0).repeat(2, 1)
+            k[raw & np.isin(k, (surface.GRASS, surface.SCRUB, surface.FOREST, surface.FIELD, surface.GRAVEL))] = surface.SOIL
         if r == 0:
             k = paving.yards(w, k, grid)
         c = water.damp(w, r, k, surface.colour(grid, k, sat, det, w.data["aerial"] if r == 0 else None))
@@ -1135,6 +1140,7 @@ def build(w: World, log=None) -> World:
     embank.lay(w)
     bridges.lay(w)
     cliffs.find(w)
+    water.cut_banks(w)
     drywall.lay(w)
     paving.lay(w)
     embank.sharp(w)

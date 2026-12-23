@@ -7,6 +7,7 @@ import {
   smoothstep, sqrt, step, texture, textureLoad, transformNormalToView, varying, vec2, vec3, vec4,
 } from './nodes';
 import { solid } from './casters';
+import { FOR_KEPT, FOR_LIVE } from './sun-maps';
 import type { Source, WorldDoc } from './load';
 import { sampleLayer, type Layers } from './terrain';
 import type { Sky } from './sky';
@@ -60,6 +61,9 @@ export class Buildings {
   rows!: Float32Array;
   spans!: Float32Array;
   stride = FACTS;
+  /** What throws the houses' shadows. Near by, where the sun's maps are drawn in every frame (sun-maps.ts), the houses are cut into squares a fifth as wide as those that are seen:
+   *  one basilica is a quarter of a million triangles, and a map 50 m wide would draw them all for one of its corners. */
+  readonly casters = new THREE.Group();
 
   static async load(src: Source, doc: WorldDoc, layers: Layers, sky: Sky, lent: Surfaces | null): Promise<Buildings> {
     const out = new Buildings(), b = doc.buildings;
@@ -108,11 +112,65 @@ export class Buildings {
       g.boundingBox = box;
       g.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
       const m = new THREE.Mesh(g, mat);
-      m.castShadow = m.receiveShadow = true;
+      m.receiveShadow = true;
       out.group.add(m);
+      if (WHOLE) { m.castShadow = true; continue; }
+      out.casters.add(caster(g, mat, FOR_KEPT));
+      if (list.length < 2 && k < 9000 || Math.hypot(box.getCenter(new THREE.Vector3()).x, box.getCenter(new THREE.Vector3()).z) > 1200) out.casters.add(caster(g, mat, FOR_LIVE));
+      else for (const part of finer(g, P3, index, list.map((i) => S.subarray(i * T, i * T + T)))) out.casters.add(caster(part, mat, FOR_LIVE));
     }
     return out;
   }
+}
+
+/** `?houseshadow=whole`: the houses throw their shadows by the same large squares that are seen. */
+const WHOLE = new URLSearchParams(globalThis.location?.search ?? '').get('houseshadow') === 'whole';
+/** metres across a square of what throws shadows near by */
+const FINE = 50;
+
+function caster(g: THREE.BufferGeometry, mat: THREE.Material, layer: number): THREE.Mesh {
+  const m = new THREE.Mesh(g, mat);
+  m.castShadow = true;
+  m.layers.set(layer);
+  return m;
+}
+
+/** A square of houses, cut into finer ones: a small house goes whole into the one it stands in, a great one is divided by its triangles.
+ *  They are stretches of the square's own list of corners, which is put in their order, so they take no room on the graphics card. */
+function finer(g: THREE.BufferGeometry, P: Float32Array, index: Uint32Array, spans: Float32Array[]): THREE.BufferGeometry[] {
+  const cells = new Map<number, { runs: Uint32Array[]; loose: number[]; box: THREE.Box3 }>(), v = new THREE.Vector3();
+  const cell = (x: number, z: number) => {
+    const key = Math.floor(x / FINE) * 4096 + Math.floor(z / FINE);
+    let c = cells.get(key);
+    if (!c) cells.set(key, (c = { runs: [], loose: [], box: new THREE.Box3() }));
+    return c;
+  };
+  for (const s of spans) {
+    const run = index.subarray(s[0], s[0] + s[1]);
+    if (Math.max(s[5] - s[2], s[7] - s[4]) < FINE * 0.8) {
+      const c = cell((s[2] + s[5]) / 2, (s[4] + s[7]) / 2);
+      c.runs.push(run);
+      c.box.expandByPoint(v.set(s[2], s[3], s[4])).expandByPoint(v.set(s[5], s[6], s[7]));
+    } else for (let i = 0; i < run.length; i += 3) {
+      const a = run[i] * 3, b = run[i + 1] * 3, d = run[i + 2] * 3, c = cell((P[a] + P[b] + P[d]) / 3, (P[a + 2] + P[b + 2] + P[d + 2]) / 3);
+      c.loose.push(run[i], run[i + 1], run[i + 2]);
+      for (const q of [a, b, d]) c.box.expandByPoint(v.set(P[q], P[q + 1], P[q + 2]));
+    }
+  }
+  const all = g.index!, ix = all.array as Uint32Array;
+  let k = 0;
+  return [...cells.values()].map(({ runs, loose, box }) => {
+    const part = new THREE.BufferGeometry(), from = k;
+    for (const r of runs) { ix.set(r, k); k += r.length; }
+    ix.set(loose, k);
+    k += loose.length;
+    for (const [q, a] of Object.entries(g.attributes)) part.setAttribute(q, a);
+    part.setIndex(all);
+    part.setDrawRange(from, k - from);
+    part.boundingBox = box;
+    part.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+    return part;
+  });
 }
 
 /** How many shops stand shut behind a roller by day: few in the north, many where they close at noon or where whole streets were poor; and how many of the rollers somebody has written on. */
@@ -278,7 +336,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         const arched1 = mod(floor(said.div(16)), 8).toVar(), vaulted = step(0.5, arched1).mul(step(abs(floors.sub(arched1).sub(iv)), 0.5)).toVar();
         const arch = mix(f5.w, float(2), vaulted).toVar();
         // a window bricked up long ago, told by every so many from the right
-        const each1 = mod(said, 8), blank1 = step(0.5, each1).mul(step(1.5, face)).mul(oneMinus(under)).mul(step(abs(mod(bays.sub(1).sub(iu), max(each1, 1)).sub(each1.sub(1))), 0.5)).toVar(), bricked = col.toVar();
+        const each1 = mod(said, 8), blank1 = step(0.5, each1).mul(step(1.5, face)).mul(oneMinus(under)).mul(step(abs(mod(bays.sub(1).sub(iu), max(each1, 1)).sub(each1.sub(1))), 0.5)).toVar(), bricked = col.toVar(), brickedN = N0.toVar();
         const crown = (x: N): N => { // how far the head of the opening drops at x
           const k = clamp(x.sub(x0.add(x1).mul(0.5)).div(ww.mul(0.5)), -1, 1), k2 = k.mul(k);
           return select(arch.lessThan(0.5), float(0), select(arch.lessThan(1.5), k2.mul(ww).mul(0.10), select(arch.lessThan(2.5), oneMinus(sqrt(max(oneMinus(k2), 0))).mul(ww).mul(0.5), abs(k).pow(1.61).mul(ww).mul(0.72))));
@@ -427,10 +485,10 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         col.assign(mix(col, mix(coat.mul(fres), coat.mul(cloth).mul(0.42).add(fres), hung), glass));
         rough.assign(mix(rough, mix(float(0.045), float(0.22), church), glass));
         metal.assign(mix(metal, oneMinus(hung), glass));
-        col.assign(mix(col, bricked.mul(0.92), pane.mul(blank1)));
-        N0.assign(normalize(mix(N0, gN, glass)));
+        col.assign(mix(col, bricked.mul(0.96), pane.mul(blank1)));
+        N0.assign(normalize(mix(mix(N0, gN, glass), brickedN, pane.mul(blank1))));
         sunny.assign(mix(sunny, sunPane, pane).mul(lit1));
-        ao.mulAssign(mix(float(1), shade.mul(0.5).add(0.45), pane)).mulAssign(oneMinus(jamb.mul(mix(float(0.35), float(0.5), inset)))).mulAssign(oneMinus(pane.mul(inset).mul(0.4)));
+        ao.mulAssign(mix(float(1), shade.mul(0.5).add(0.45), pane.mul(oneMinus(blank1.mul(0.7))))).mulAssign(oneMinus(jamb.mul(mix(float(0.35), float(0.5), inset)))).mulAssign(oneMinus(pane.mul(inset).mul(0.4)));
         // the front of a balcony cut into the wall: a parapet, glass or bars
         If(inset.greaterThan(0.5), () => {
           const zone1 = cover(fu, float(0), bw, du).mul(cover(fv, float(0), float(1.05), dv)).mul(inGrid).toVar(), top1 = cover(fv, float(0.99), float(1.05), dv);
@@ -648,7 +706,8 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
       const laid = lent ? step(0.5, rec(15).z).mul(max(pitched, flat)).toVar() : float(0);
       const amt = laid.oneMinus().mul(near).mul(select(pitched.add(wood).greaterThan(0.5), float(0.95), select(flat.greaterThan(0.5), float(0.6), float(0.15)))).toVar();
       const tone = texture(noiseTexture(), p.xz.div(17)).r.mul(0.35).add(0.82);
-      const base = mix(mix(roof, mix(trimC, f13.rgb, topped), tr), mix(mix(vec3(0.045, 0.047, 0.05), rec(4).rgb.mul(1.3).add(0.01), acc), mix(mix(vec3(0.17, 0.10, 0.055), vec3(0.24, 0.225, 0.20), clamp(rec(12).w, 0, 1)), vec3(0.33, 0.19, 0.085), clamp(rec(12).w.sub(1), 0, 1)), wood), max(iron, max(acc, wood)));
+      const ofWall = step(389.9, wallA.x).mul(step(wallA.x, 390.1)).mul(step(wallA.y, 0.02)).add(step(599.9, wallA.x).mul(step(0.5, wallA.y))).mul(tr).toVar(); // mouldings of the wall's own stone (buildings.OWN)
+      const base = mix(mix(roof, mix(mix(trimC, wall, ofWall), f13.rgb, topped), tr), mix(mix(vec3(0.045, 0.047, 0.05), rec(4).rgb.mul(1.3).add(0.01), acc), mix(mix(vec3(0.17, 0.10, 0.055), vec3(0.24, 0.225, 0.20), clamp(rec(12).w, 0, 1)), vec3(0.33, 0.19, 0.085), clamp(rec(12).w.sub(1), 0, 1)), wood), max(iron, max(acc, wood)));
       col.assign(base.mul(tone).mul(mix(vec3(1), s.tint, amt)));
       // a pitched roof ages in its own way: rows of tiles from different kilns, soot washed down the fall, lichen on the damp side
       const round = vec3(0).toVar(); // the lie of round tiles: across the fall, down it, and how plainly it is seen
@@ -726,12 +785,12 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         const cutAt = mix(vec2(dot(p, X), dot(p, Y).negate()), vec2(wallA.x, high1.negate()), round1).add(vec2(floor(seed.mul(64)).mul(0.731), 0)).toVar();
         const q = facing(lent, { layer: c.x.add(whole), metres: mix(abs(c.y), float(1.7), whole), depth: mix(c.z, c.z.mul(0.5), whole), level: c.w, grit: float(0), gritMetres: float(1) }, cutAt.add(vec2(own1.mul(1.31), own1.mul(3.7)).mul(whole)), vec3(dot(sun, X1), dot(sun, Y1), dot(sun, n)));
         const seamD = line(abs(fract(high1.div(2.3)).sub(0.5)).sub(0.5).mul(2.3), 0.009, dv).mul(whole).toVar();
-        col.mulAssign(mix(float(1), own1.mul(0.16).add(0.91), whole).mul(oneMinus(seamD.mul(0.45))));
+        col.mulAssign(mix(float(1), own1.mul(0.24).add(0.87), whole).mul(oneMinus(seamD.mul(0.6))));
         // the blocks of a column hardly tell apart across a square; what is carved is of one piece, dark where rain never washes it
-        col.mulAssign(mix(vec3(1), q.tint, mix(float(0.42), float(0.9), smoothstep(70, 8, dist)).mul(oneMinus(carved.mul(0.75)))));
+        col.mulAssign(mix(vec3(1), q.tint, mix(float(0.42), float(0.9), smoothstep(70, 8, dist)).mul(oneMinus(carved.mul(0.75))).mul(oneMinus(ofWall.mul(0.45)))));
         col.mulAssign(mix(vec3(1), mix(vec3(0.42, 0.39, 0.35), vec3(1.03), smoothstep(0.12, 0.72, day1)), carved));
         rough.assign(q.rough);
-        N0.assign(normalize(n.sub(X1.mul(q.slope.x).add(Y1.mul(q.slope.y)).mul(oneMinus(carved.mul(0.85))).mul(step(0.5, abs(c.y)).mul(0.6).add(0.4))))); // a sill or a lintel was rubbed smooth: it has the grain of its stone, not the lumps
+        N0.assign(normalize(n.sub(X1.mul(q.slope.x).add(Y1.mul(q.slope.y)).mul(oneMinus(carved.mul(0.85))).mul(step(0.5, abs(c.y)).mul(0.6).add(0.4)).mul(oneMinus(ofWall.mul(0.5)))))); // a sill or a lintel was rubbed smooth: it has the grain of its stone, not the lumps
         ao.mulAssign(mix(q.open, day1.mul(0.7).add(0.3), carved));
         sunny.mulAssign(mix(q.lit, float(1), carved));
       });
@@ -781,7 +840,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
             col.assign(mix(mix(col, trimC, rim1), mix(vec3(0.085, 0.066, 0.042), vec3(0.030, 0.026, 0.020), square), doorway));
             rough.assign(mix(float(0.9), float(0.45), max(floor1, doorway)));
             N0.assign(normalize(mix(n, vec3(0, 1, 0), floor1.mul(0.8))));
-            sunny.assign(lit2(vec3(Q, zQ))); ao.assign(out1.div(w1.mul(0.7).add(1)).negate().exp().mul(0.62).add(0.05));
+            sunny.assign(lit2(vec3(Q, zQ))); ao.assign(out1.div(w1.mul(0.8).add(1.5)).negate().exp().mul(0.72).add(0.10));
             // what is wider than a door can be is a way through: a vault, and at its far end the day in a court
             If(w1.greaterThan(5.1).and(h0.greaterThan(7.5)), () => {
               const deepV = float(15), t4 = min(leave(C1, vec2(0), vec2(w1, h0)), deepV.div(go1.z)).toVar(), V1 = C1.add(go1.xy.mul(t4)).toVar(), zV = go1.z.mul(t4).toVar(), end = step(deepV.sub(0.01), zV).toVar(), floorV = step(V1.y, 0.01).mul(oneMinus(end));
