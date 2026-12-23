@@ -229,7 +229,7 @@ MIX = {
     "britain": (("british semi", 4), ("london stock", 2)), "britain+": (("london stock", 6), ("modern infill", 1), ("postwar brick", 1)),
     "low": (("canal house", 3), ("british semi", 2)), "low+": (("canal house", 5), ("modern infill", 1), ("gruenderzeit", 1)),
     "north": (("nordic timber", 6), ("modern infill", .5)), "north+": (("nordic town", 5), ("modern infill", 1), ("panel slab", 1)),
-    "france": (("stone village", 3), ("german house", 2), ("italian stucco", 1)), "france+": (("haussmann", 7), ("old french town", 4), ("modern infill", .6), ("gruenderzeit", .5)),
+    "france": (("stone village", 3), ("old french town", 2), ("german house", 1), ("italian stucco", 1)), "france+": (("haussmann", 7), ("old french town", 4), ("modern infill", .6), ("gruenderzeit", .5)),
     "germany": (("german house", 6), ("modern infill", .6)), "germany+": (("gruenderzeit", 6), ("panel slab", 1), ("modern infill", 1)),
     "alps": (("alpine", 5), ("alpine timber", 3)), "alps+": (("alpine", 6), ("gruenderzeit", 1)),
     "east_europe": (("german house", 5), ("modern infill", .4)), "east_europe+": (("gruenderzeit", 4), ("stalinka", 2), ("panel slab", 2)),
