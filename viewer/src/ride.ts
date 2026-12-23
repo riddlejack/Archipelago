@@ -68,6 +68,11 @@ export class Ride {
   route: Way | null = null;
   /** the lane it is on */
   lane(): { lane: Lane; s: number } | null { return this.nearestLane(this.x, this.z, 40, this.yaw); }
+  /** The lane one is on, and then the closest of the others: at most six. */
+  lanes(): { lane: Lane; s: number }[] {
+    const own = this.lane(), all = (this.app.street.roads?.lanes ?? []).filter((l) => l !== own?.lane && (l.ridden || l.use !== 'bus') && !l.pocket && l.len >= 6).map((lane) => ({ lane, ...nearestOn(lane, this.x, this.z) })).filter((q) => q.d < 90).sort((a, b) => a.d - b.d);
+    return [...(own ? [own] : []), ...all.slice(0, 5)];
+  }
   private trunks: Map<number, number[]> | null = null;
   private readonly finger = { id: -1, x0: 0, y0: 0, x: 0, y: 0 };
   private bumped = 0;
