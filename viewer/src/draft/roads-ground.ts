@@ -1,4 +1,5 @@
 // THE GROUND UNDER THE STREETS: laid level across them (paving.py, _grade), and what each half metre of it is made of (surface.py, _roads).
+import { blur } from './raster';
 import { fill, type Field } from './roads-field';
 import { CARRIAGE, LOOSE, Line, type Road, type Way } from './roads-net';
 import type { Land, Plot } from './plot';
@@ -6,7 +7,7 @@ import type { Land, Plot } from './plot';
 const ASPHALT = 3, PAVING = 4, GRAVEL = 7, SOIL = 0, COBBLE = 12;
 
 /** Streets climb along their length and hardly at all across it, whatever a survey makes of the foot of the walls. */
-export function level(ways: Way[], land: Land, ground: Plot['ground']): void {
+export function level(ways: Way[], land: Land, ground: Plot['ground'], houses: ArrayLike<number>[][] = []): void {
   const { n, cell, half, h } = land, sum = new Float32Array(n * n), all = new Float32Array(n * n), near = new Float32Array(n * n), soft = 2.5;
   for (const q of ways) {
     const L = q.line.length, m = Math.max(3, Math.round(L / 2) + 1), reach = q.half + (q.kerbed ? 3.2 : 1.6), wide = q.town ? 2.5 : 5, y: number[] = [], p: [number, number][] = [], r: [number, number][] = [];
@@ -31,6 +32,16 @@ export function level(ways: Way[], land: Land, ground: Plot['ground']): void {
   for (let o = 0; o < n * n; o++) if (all[o] > 0) {
     const more = sum[o] / all[o] - h[o], keep = Math.min(0.15, Math.max(-0.15, more * 0.15)), t = near[o], same = Math.min(1, Math.max(0, (4 - Math.abs(more)) / 2));
     h[o] += Math.min(1.6, Math.max(-1.6, more - keep)) * t * t * (3 - 2 * t) * same;
+  }
+  if (!houses.length) return;
+  // Between houses a survey is guesswork: what it saw of stoops, sunk yards and walls is left as humps. People have made it even there.
+  const roof = new Float32Array(n * n);
+  for (const r of houses) fill(r, half, n, (j, a, b) => { roof.fill(1, j * n + a, j * n + b + 1); });
+  const thick = roof.slice(), even = h.slice() as Float32Array;
+  blur(thick, n, Math.round(9 / cell)); blur(even, n, Math.round(6 / cell));
+  for (let o = 0; o < n * n; o++) if (thick[o] > 0.08) {
+    const more = even[o] - h[o], t = Math.min(1, (thick[o] - 0.08) / 0.17) * (1 - near[o] * near[o]);
+    h[o] += more * t * Math.min(1, Math.max(0, (1.8 - Math.abs(more)) / 0.9));
   }
 }
 

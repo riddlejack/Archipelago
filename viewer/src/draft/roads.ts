@@ -32,7 +32,7 @@ export async function roads(plot: Plot): Promise<Roads> {
 
   // ---- ways, and the ground under them
   const ways = waysOf(drive, look), low = ways.filter((q) => !q.roads[0].r.up), high = ways.filter((q) => q.roads[0].r.up), knots = knotsOf(ways, HALF);
-  level(low, plot.lands[0], plot.ground);
+  level(low, plot.lands[0], plot.ground, houses.rings);
   const over = spans(high, all.filter((r) => r.up && !r.rail && !CARRIAGE.has(r.cls)), low, plot, wet), raised = new Map<Road, (s: number) => number>();
   for (const b of over) { if (b.way) { b.way.deck = b.deck; for (const { r, at } of b.way.roads) raised.set(r, (s) => b.deck(at + s)); } else raised.set(b.road, b.deck); }
 

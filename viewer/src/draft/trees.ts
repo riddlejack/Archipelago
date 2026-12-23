@@ -49,17 +49,24 @@ export function trees(plot: Plot, on: Grounds, sats: (Seen | null)[]): Part & { 
       for (const p of s.p) for (let i = 0; i + 3 < p.length; i += 2) { const d = Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]), step = Math.max(4.5, k.h[1] * k.r * 1.3); for (let t = step / 2; t < d; t += step * (0.92 + 0.16 * rnd())) { const x = p[i] + ((p[i + 2] - p[i]) * t) / d, z = p[i + 1] + ((p[i + 3] - p[i + 1]) * t) / d; if (!built(x, z) && !taken.has(cell(x, z))) { put(x, z, k, 0.85, 0); taken.add(cell(x, z)); } } }
     }
   }
-  const mapped = T.length;
+  // (a street is left alone if somebody has mapped its trees)
+  const known = new Map<number, number>(), patch = (x: number, z: number): number => Math.floor((x + 6000) / 12) * 1000 + Math.floor((z + 6000) / 12);
+  for (const t of T) known.set(patch(t.x, t.z), 1 + (known.get(patch(t.x, t.z)) ?? 0));
+  const told = (p: ArrayLike<number>): boolean => {
+    let n = 0, all = 0;
+    for (let i = 0; i + 3 < p.length; i += 2) { const d = Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]); all += d; for (let t = 6; t < d; t += 12) { const x = p[i] + ((p[i + 2] - p[i]) * t) / d, z = p[i + 1] + ((p[i + 3] - p[i + 1]) * t) / d; for (let a = -12; a <= 12; a += 12) for (let b = -12; b <= 12; b += 12) n += (known.get(patch(x + a, z + b)) ?? 0) / 3; } }
+    return n > all / 45;
+  };
 
   // ---- along the streets, where people plant them and the map is silent: fewer the narrower the street
-  const shy = mapped > 400 ? 0 : { city: 0.5, town: 0.4, country: 0.12, wild: 0 }[kit.kind] ?? 0.3;
+  const shy = { city: 0.55, town: 0.45, country: 0.12, wild: 0 }[kit.kind] ?? 0.3;
   if (shy) for (const s of plot.map.segment ?? []) {
     const c = String(s.props.class);
     if (s.kind !== 2 || !['primary', 'secondary', 'tertiary', 'residential', 'unclassified', 'living_street'].includes(c)) continue;
     const w = (kit.sections[c]?.w ?? 7) / 2 + 1.6, luck = dice(s.id, 'trees'), gap = 9 + 7 * dice(s.id, 'gap');
-    if (luck > shy * (c === 'residential' ? 1 : 1.35)) continue;
+    if (luck > shy * (c === 'residential' ? 1.2 : 1.35)) continue;
     const k = pick(street, s.p[0][0], s.p[0][1], 300);
-    for (const p of s.p) for (let i = 0; i + 3 < p.length; i += 2) {
+    for (const p of s.p) if (!told(p)) for (let i = 0; i + 3 < p.length; i += 2) {
       const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], d = Math.hypot(dx, dz);
       for (let t = gap / 2; t < d; t += gap) for (const e of [-1, 1]) {
         const x = p[i] + (dx * t) / d - (dz / d) * w * e, z = p[i + 1] + (dz * t) / d + (dx / d) * w * e, q = cls(x, z);
