@@ -684,7 +684,7 @@ STROKES = {"A": "0,0 .4,1 .8,0|.17,.36 .64,.36", "B": "0,0 0,1 .24,1 @.24,.76,.2
            "V": "0,1 .39,0 .78,1", "W": "0,1 .3,0 .56,.9 .82,0 1.12,1", "X": "0,0 .72,1|0,1 .72,0", "Y": "0,1 .36,.5 .72,1|.36,.5 .36,0", "Z": "0,1 .66,1 0,0 .66,0", "·": ".02,.44 .1,.58"}
 
 
-TIGHT = .12  # how much closer than usual letters may stand where there is not the room
+TIGHT = .09  # how much closer than usual letters may stand where there is not the room
 
 
 def _stroke(s: str) -> np.ndarray:
@@ -736,17 +736,17 @@ def inscribe(M, a, d, u, y, h, text, room=1e9, o=0.02, kind=IRON, back=None):
         words = [w for w in text.split("·") if w]
         size = lambda w: sum(max(_stroke(s)[:, 0].max() for s in STROKES[ch].split("|")) + .28 - TIGHT if ch in STROKES else .42 for ch in w)
         if told and len(told) == len(runs):  # it is known where they are cut
-            fit = min([h, *((q - p - .6) / size(w) for w, (p, q) in zip(told, runs))])
+            fit = min([h, *((q - p - .5) / size(w) for w, (p, q) in zip(told, runs))])
             if fit > .45 * h:
                 for (p, q), w in zip(runs, told):
-                    inscribe(M, a, d, (p + q) / 2, y + (h - fit) / 2, fit, w, min(q - p - .6, 1.5 * fit * size(w)), o + .03, kind, back)
+                    inscribe(M, a, d, (p + q) / 2, y + (h - fit) / 2, fit, w, min(q - p - .5, 1.5 * fit * size(w)), o + .03, kind, back)
                 return
         if len(runs) > 1 and len(words) >= len(runs):
-            fit, cuts = _set([size(w) for w in words], [(p + .3, q - .3) for p, q in runs], size("·"), h)
+            fit, cuts = _set([size(w) for w in words], [(p + .25, q - .25) for p, q in runs], size("·"), h)
             if fit > .55 * h:
                 for (p, q), i, k in zip(runs, cuts, cuts[1:]):
                     if k > i:
-                        inscribe(M, a, d, (p + q) / 2, y + (h - min(h, fit)) / 2, min(h, fit), "·".join(words[i:k]), min(q - p - .6, 1.5 * min(h, fit) * sum(size(w) for w in words[i:k])), o + .03, kind, back)
+                        inscribe(M, a, d, (p + q) / 2, y + (h - min(h, fit)) / 2, min(h, fit), "·".join(words[i:k]), min(q - p - .5, 1.5 * min(h, fit) * sum(size(w) for w in words[i:k])), o + .03, kind, back)
                 return
     signs = [[_stroke(s) for s in STROKES.get(ch, "").split("|") if s] for ch in text]
     wide = [max(g[:, 0].max() for g in got) + (.28 if len(got) > 1 or np.ptp(got[0][:, 0]) > .01 else .36) if got else .42 for got in signs]

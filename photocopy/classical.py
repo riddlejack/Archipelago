@@ -829,7 +829,8 @@ def raise_masses(j, M, A, look, rng, measured=False):
         M.__dict__.setdefault("turns", []).extend(t.a for s in S for t in S if math.dist(o.at(s.a, s.d, s.L), t.a) < 0.1 and np.dot(o.out(s.d), t.d) < -0.5)
         ms.roof(j, M, m, 0.0, near)
         if m.foot > g + 1:
-            ms.soffit(M, m)
+            with of_wall(M, look.grand or M.plain):
+                ms.soffit(M, m)
         H = m.eave - max(m.foot, g)
         if colonnade and (m.role == "deck" or m.foot > g + 2.5 and H < 6):
             for C in chains(S):
@@ -945,7 +946,8 @@ def raise_masses(j, M, A, look, rng, measured=False):
             e0 = rise * 0.42 * q.high / (x + 0.42 * q.high)  # its field is of the wall's stone
             f = [(*(c := d * v + n * (w.max() + beyond + 0.05)), y + e) for v, e in ((mid - x, 0.02), (mid + x, 0.02), (mid + x, e0), (mid, rise), (mid - x, e0))]
             M.face([(p[0], p[2], p[1]) for p in f], (n[0], 0, n[1]), BLANK, [(0.0, 0.0), (2 * x, 0.0), (2 * x, e0), (x, rise), (0.0, e0)])
-            o.arms(M, tuple(d * mid + np.array(o.out(d)) * (w.max() + beyond + 0.1)), y + 0.05 * rise, 0.84 * rise, o.out(d))
+            with of_wall(M):
+                o.arms(M, tuple(d * mid + np.array(o.out(d)) * (w.max() + beyond + 0.1)), y + 0.05 * rise, 0.84 * rise, o.out(d))
     if j.near and not colonnade and g - j.base > 0.5:
         steps(M, j, doorstep, front, min(g - j.base, 4.5))
     passages.open_all(M)

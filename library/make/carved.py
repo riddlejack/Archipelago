@@ -173,8 +173,9 @@ class Sheets:
 
     def __init__(self):
         self.p, self.n, self.t, self.many = [], [], [], 0
+        self.soot = []  # how much dirt lies in a sheet's own folds, which are too fine to shade one another
 
-    def add(self, G, round_=False, flip=False):
+    def add(self, G, round_=False, flip=False, soot=None):
         """A grid of points, rows by columns, seen from the side where rows go up and columns to the right. `round_`: the last column meets the first."""
         G = np.asarray(G, float)
         r, c = G.shape[:2]
@@ -183,21 +184,22 @@ class Sheets:
             k = np.concatenate([k, k[:, :1]], 1)
         a, b, d, e = (q.ravel() for q in (k[:-1, :-1], k[:-1, 1:], k[1:, 1:], k[1:, :-1]))
         t = np.concatenate([np.stack([a, b, d], 1), np.stack([a, d, e], 1)])
-        self.patch(G.reshape(-1, 3), t[:, ::-1] if flip else t)
+        self.patch(G.reshape(-1, 3), t[:, ::-1] if flip else t, soot)
 
-    def patch(self, p, t):
+    def patch(self, p, t, soot=None):
         g = np.cross(p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]])
         t, g = t[np.linalg.norm(g, axis=1) > 1e-9], g[np.linalg.norm(g, axis=1) > 1e-9]
         n = np.zeros_like(p)
         for i in range(3):
             np.add.at(n, t[:, i], g)
         self.p.append(p)
+        self.soot.append(np.zeros(len(p)) if soot is None else np.ravel(soot))
         self.n.append(n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9))
         self.t.append(t + self.many)
         self.many += len(p)
 
     def all(self):
-        return np.concatenate(self.p), np.concatenate(self.n), np.concatenate(self.t)
+        return np.concatenate(self.p), np.concatenate(self.n), np.concatenate(self.t), np.concatenate(self.soot)
 
 
 def spun(G, a):
@@ -233,14 +235,15 @@ def _leaf(M, at, foot, head, out, wide, lobes, cols, teeth=True):
     N = np.stack([T[:, 1], -T[:, 0]], -1) / np.linalg.norm(T, axis=1, keepdims=True)  # away from the bell
     v, u = np.linspace(0, 1, rows)[:, None], np.linspace(-1, 1, cols)[None]
     inlobe = (np.arange(rows) % len(each) / len(each))[:, None]
-    half = wide * np.interp(v, [0, .12, .45, .75, .92, 1], [.80, .98, 1.10, .90, .60, .24]) * edge[:, None]
+    half = wide * np.interp(v, [0, .12, .45, .75, .92, 1], [.80, .98, 1.10, .90, .52, .16]) * edge[:, None]
     # a stout rib up the middle; to each lobe a groove that runs out and up; the sides bend outward, away from the stone behind them
-    lift = .15 * np.exp(-(u / .22) ** 2) + .085 * np.cos(2 * np.pi * (inlobe - .5 + (1 - np.abs(u)) * .5)) * np.minimum(np.abs(u) * 2, 1) * (1 - .8 * v ** 3) + .07 * u ** 2 * np.sin(np.pi * np.clip(v * 1.15, 0, 1))
+    fold = np.cos(2 * np.pi * (inlobe - .5 + (1 - np.abs(u)) * .5)) * np.minimum(np.abs(u) * 2, 1)
+    lift = .15 * np.exp(-(u / .22) ** 2) + .085 * fold * (1 - .5 * v ** 3) + .07 * u ** 2 * np.sin(np.pi * np.clip(v * 1.15, 0, 1))
     G = np.empty((rows, cols, 3))
     G[..., 0] = half * u
     G[..., 1] = C[:, 1:] + N[:, 1:] * lift + .05 * wide * np.abs(u) * (inlobe > 0)  # the teeth point up
     G[..., 2] = C[:, :1] + N[:, :1] * lift
-    M.add(spun(G, at))
+    M.add(spun(G, at), soot=np.clip(-fold, 0, 1) * .75 + .20 * (np.abs(np.abs(u) - .33) < .05) if teeth else None)
     k = int(rows * .35)
     back = G[k:, :: 2 if cols > 5 else 1].copy()
     back[..., 1] -= N[k:, 1:] * .07
@@ -645,15 +648,17 @@ def leaned(P, foot, tip, tall, turn=0.):
 
 
 def tiara(P, c, k):
-    """A tall crown of three rings with a ball on it, k high."""
+    """A tall crown k high: a cap shaped like an egg, round it three coronets with leaves standing up from them, and on top a small ball."""
     q = (P - np.array(c, float)) / k
-    r = np.hypot(q[..., 0], q[..., 2])
-    y = q[..., 1]
-    d = (r - np.interp(y, [0, .35, .7, .92], [.30, .36, .26, .05])) * .8
-    for v, w in ((.04, .34), (.32, .39), (.58, .34)):
-        d = np.minimum(d, np.hypot(np.maximum(np.abs(r - w), 0), (y - v) * .8) - .045 - .02 * np.cos(np.arctan2(q[..., 0], q[..., 2]) * 8))
-    d = np.maximum(d, np.maximum(-y, y - .92))
-    return np.minimum(d, np.linalg.norm(q - (0, .97, 0), axis=-1) - .07) * k
+    r, a, y = np.hypot(q[..., 0], q[..., 2]), np.arctan2(q[..., 0], q[..., 2]), q[..., 1]
+    cap = lambda v: np.interp(v, [0, .12, .30, .48, .64, .78, .86, .90], [.27, .30, .315, .295, .245, .165, .09, .03])
+    d = np.maximum((r - cap(y)) * .8, np.maximum(-y, y - .90))
+    for v in (.03, .27, .51):
+        w = cap(v) + .028
+        d = np.minimum(d, np.hypot(r - w, y - v) - .028)
+        leaf = .10 * np.clip(np.cos(a * 8 + v * 9), 0, 1) ** .6  # the leaves on it
+        d = np.minimum(d, np.maximum(np.abs(r - w - .010) - .020, np.maximum(v - y, y - v - .035 - leaf)) * .7)
+    return np.minimum(d, np.linalg.norm(q - (0, .945, 0), axis=-1) - .055) * k
 
 
 def keys(P, c, k):
@@ -746,13 +751,13 @@ def dial(P):
         d = np.minimum(d, wing(P, (s * .400, .400, .035), (s * .730, .520, -.010), .22))
         d = np.minimum(d, wing(P, (s * .345, .410, .010), (s * .470, .700, -.040), .13, 2))
     # the crest: a scrolled shield with the crossed keys behind it and the crown on top, garlands hanging to the ring
-    d = np.minimum(d, keys(P, (0, .735, .02), .30))
+    d = np.minimum(d, keys(P, (0, .745, .035), .44))
     d = np.minimum(d, slab(P, (0, .655, 0), (.12, .030, .062), soft=.01))
     e = np.hypot(x / .085, (y - .715) / .070)
     d = np.minimum(d, np.maximum((e - 1) * .07, np.abs(z - .02) - .055))
     for s in (-1, 1):
         d = np.minimum(d, swag(P, (0, .665, .06), (s * .20, .600, .05), .03, .022) if s > 0 else swag(P, (-.20, .600, .05), (0, .665, .06), .03, .022))
-    return np.minimum(d, tiara(P, (0, .755, .01), .245))
+    return np.minimum(d, tiara(P, (0, .735, .01), .265))
 
 
 def shield(P):
@@ -865,9 +870,9 @@ def main():
         if i in "cq":
             cut_, solid = [], None
             for fine in (True, False):
-                p, n, t = (capital if i == "c" else flat_capital)(fine)
+                p, n, t, soot = (capital if i == "c" else flat_capital)(fine)
                 solid = p[t] if solid is None else solid
-                cut_.append((p, n, np.clip((daylight(p, n, solid) - .13) / .62, 0, 1) ** 1.35, t))  # soot lies wherever the rain does not get
+                cut_.append((p, n, np.clip((daylight(p, n, solid) - .13) / .62, 0, 1) ** 1.35 * (1 - soot), t))  # soot lies wherever the rain does not get
         for size, (p, n, a, f) in zip("nf", cut_ if i in "cq" else scrollwork() if i == "v" else carve(*job)):
             got |= {f"{size}{i}p": np.round(p * 20000 * scale).astype(np.int16), f"{size}{i}n": np.round(n * 127).astype(np.int8), f"{size}{i}a": np.round(a * 255).astype(np.uint8), f"{size}{i}t": f.astype(np.uint16)}
             print(i, size, len(p), len(f))
