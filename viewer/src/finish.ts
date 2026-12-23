@@ -138,8 +138,8 @@ export interface Finish {
   readonly spec: Required<FinishSpec>;
   /** 0..1, another each frame: turns the gather's noise, for a picture built up over frames. 0: it stands still. */
   readonly phase: { value: number };
-  /** How many stops the land in the last picture lay over the middle, on the whole; the sky counts as the middle. */
-  meter: (renderer: WebGPURenderer) => Promise<number>;
+  /** How many stops the land in the last picture lay over the middle, on the whole; the sky counts as the middle. And what share of the picture is bright: sky, or land in the sun. */
+  meter: (renderer: WebGPURenderer) => Promise<{ over: number; bright: number }>;
   dispose: () => void;
 }
 
@@ -539,9 +539,10 @@ export function makeFinish(scenePass: PassNode, camera: Camera, given: FinishSpe
       const { width: w, height: h } = wideA, px = (await renderer.readRenderTargetPixelsAsync(wideA, 0, 0, w, h)) as Uint16Array;
       // WebGPU fills every row up to 256 bytes, but the last: so not the whole length by the number of rows
       const row = (px.length - w * 4) / Math.max(1, h - 1);
-      let sum = 0, n = 0;
-      for (let y = 2; y < h; y += 5) for (let x = 2; x < w; x += 5) { sum += DataUtils.fromHalfFloat(px[y * row + x * 4 + 3]); n++; }
-      return sum / Math.max(1, n) - Math.log2(spec.middle);
+      const middle = Math.log2(spec.middle);
+      let sum = 0, n = 0, bright = 0;
+      for (let y = 2; y < h; y += 5) for (let x = 2; x < w; x += 5) { const v = DataUtils.fromHalfFloat(px[y * row + x * 4 + 3]); sum += v; n++; if (v > middle - 1) bright++; }
+      return { over: sum / Math.max(1, n) - middle, bright: bright / Math.max(1, n) };
     },
     dispose: () => {
       for (const t of targets) t.dispose();

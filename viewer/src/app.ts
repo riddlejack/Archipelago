@@ -233,6 +233,8 @@ export class App {
   private lost = 0;
   private readonly exposure = uniform(new THREE.Vector3(1, 1, 1));
   private readonly opened = uniform(1);
+  private beside = 1;
+  private besideNow = 1;
   private readonly graded = new Map<PhotoDoc, number>();
 
   /** How far the sky closes for it: rain that already fills the streets still lets one see the towers down the road. */
@@ -526,9 +528,11 @@ export class App {
    *  eye, or a phone, opens nearly all the way and lets the few patches of sun go pale. By night it is the lamps that say how
    *  dark it is, and an eye among bright windows and lit boards closes for them, so that they are the brightest thing there and the street is not. */
   private async meter(): Promise<void> {
-    const over = await this.finish.meter(this.renderer).catch(() => 0);
+    const { over, bright } = await this.finish.meter(this.renderer).catch(() => ({ over: 0, bright: 1 }));
     const dark = this.sky.darkness.value as number;
-    this.wide = 2 ** (Math.min(3, Math.max(-0.35, -0.5 * over, -0.85 * over - 0.5)) * (1 - dark) + Math.min(0, Math.max(-1.6, -0.6 * over)) * dark);
+    // where something bright is in view, what is dark beside it stays so; deep in a wood there is nothing to be dark beside
+    this.beside = THREE.MathUtils.smoothstep(bright, 0.04, 0.2);
+    this.wide = 2 ** (Math.min(3.4, Math.max(-0.35, -0.5 * over, -0.85 * over - 0.5 + 0.9 * (1 - this.beside))) * (1 - dark) + Math.min(0, Math.max(-1.6, -0.6 * over)) * dark);
   }
 
   /** A picture to keep, at any size: every pixel drawn in full `samples` times over, each time a part of a pixel aside, and the
@@ -609,8 +613,9 @@ export class App {
     if (!this.posing && !this.busy && !e && this.meters++ % 30 === 29 && !this.q.has('hold')) void this.meter();
     this.eye += (this.busy && !this.posing ? 1 - this.eye : (this.wide - this.eye) * (this.posing ? 1 : 0.035));
     this.exposure.value.copy(this.sky.balance).multiplyScalar(this.sky.exposure * this.eye);
-    this.finish.opened.value = Math.log2(Math.max(1, this.eye));
-    this.opened.value = Math.min(6, Math.max(1, this.eye) ** 1.5);
+    this.besideNow += (this.beside - this.besideNow) * (this.posing ? 1 : 0.035);
+    this.finish.opened.value = Math.log2(Math.max(1, this.eye)) * this.besideNow;
+    this.opened.value = 1 + (Math.min(3.4, Math.max(1, this.eye) ** 1.2) - 1) * this.besideNow;
     // where everything stands is worked out once a frame, and not again for each shadow map and mirror
     this.scene.updateMatrixWorld();
     this.scene.matrixWorldAutoUpdate = false;

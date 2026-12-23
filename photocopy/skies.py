@@ -335,6 +335,37 @@ def _tidy(cloud: np.ndarray, el: np.ndarray, seen: np.ndarray | None = None) -> 
     return cloud * faint * (1 - cv2.GaussianBlur(cv2.dilate(crumb[tag].astype(np.float32), k), (0, 0), 1.5))
 
 
+def _heaps(cloud: np.ndarray, lum: np.ndarray, sky: np.ndarray, el: np.ndarray, behind: np.ndarray, mend=None) -> tuple[np.ndarray, np.ndarray]:
+    """Fair-weather clouds with nothing round them: how solid, and how bright beside the whitest of them. The haze that a low sky
+    lies in hides its blue as thin cloud does, but it lies smooth and wide, so what even the clearest places at that height have is no
+    cloud. Behind a beam a solid cloud goes on from both its sides, in pieces of the same sky, and nothing else does."""
+    H, W = cloud.shape
+    h, w = 96, 128
+    share = cv2.resize(sky.astype(np.float32), (w, h), interpolation=cv2.INTER_AREA)
+    small = np.where(share > 0.5, cv2.resize(cloud * sky, (w, h), interpolation=cv2.INTER_AREA) / np.maximum(share, 1e-3), np.nan)
+    pad = np.pad(small, ((1, 1), (24, 24)), constant_values=np.nan)
+    near = np.lib.stride_tricks.sliding_window_view(pad, (3, 49)).reshape(h, w, -1)
+    some = np.isfinite(near).sum(-1) > 12
+    base = np.where(some, np.nanpercentile(np.where(some[..., None], near, 0), 12, axis=-1), 0).astype(np.float32)
+    base = cv2.resize(cv2.GaussianBlur(np.minimum(_carry(base, some)[..., 0], 0.4), (0, 0), 2), (W, H), interpolation=cv2.INTER_LINEAR)
+    solid = np.clip(((cloud - base) / (1 - base) - 0.1) / 0.5, 0, 1)
+    solid = solid * solid * (3 - 2 * solid)
+
+    seen, clear = solid, np.clip((cv2.distanceTransform(sky.astype(np.uint8), cv2.DIST_L2, 5) - 1) / 3, 0, 1)
+    soft = lambda a: cv2.GaussianBlur(a.astype(np.float32), (0, 0), 0.016 * W)
+    round_ = np.clip((soft(solid * clear) / np.maximum(soft(clear), 1e-3) - 0.5) / 0.15, 0, 1) * np.clip(soft(clear) / 0.12, 0, 1)
+    go_on = lambda a, w: _carry(a, w)[..., 0] if mend is None else weave.take(_carry(a, w)[..., 0], *mend, _carry)
+    on = np.clip((go_on(solid, clear) + round_ - 1.1) / 0.5, 0, 1)  # (its end is as ragged as cloud is)
+    solid = np.clip(solid * clear + on * behind * (1 - clear), 0, 1)
+    solid = cv2.GaussianBlur(solid, (0, 0), 0.7)
+
+    sure = (solid > 0.8) & sky
+    if sure.sum() < 50:
+        return solid, np.full_like(solid, 0.95)
+    light = np.sqrt(np.clip(lum / np.percentile(lum[sure], 92), 0, 1))  # (as the eye has it, so that forty steps are enough)
+    return solid, np.clip(go_on(light, clear * seen + 1e-4 * clear), 0.5, 1)
+
+
 def _sea(lum: np.ndarray, sky: np.ndarray) -> np.ndarray:
     """The strip of far sea that passes for sky: what lies under one straight, nearly level edge a little above where the sky ends."""
     H, W = sky.shape
@@ -561,6 +592,7 @@ def read(rgb: np.ndarray, line: np.ndarray, cam: Camera, far: tuple[np.ndarray, 
     if dusk:
         light = light * 0.3  # cloud after sunset is lit from nowhere
     # what stands before the sky is filled from round it
+    own = cloud
     mend = _mend(np.dstack([im, cloud * 200]), sky, behind)  # dark cloud and dark low sky look alike: say which is which
     light = _fill(np.where(cloud > 0.15, light, _smooth(light, np.maximum(held, 1e-4), 5)), sky, mend)
     cloud = _fill(cloud, sky, mend)
@@ -584,5 +616,6 @@ def read(rgb: np.ndarray, line: np.ndarray, cam: Camera, far: tuple[np.ndarray, 
     else:
         kind = _sort(cloud * lum, sky, el, side)
     if kind == "heap" and not dusk:  # the viewer has open sky of its own, so only clouds that were really seen need be brought
-        cloud, known = _tidy(cloud, el, sky if mend is None else sky | mend[2]), _trust(sky, mend, 0.025)
+        cloud, light = _heaps(own, lum, sky, el, behind, mend)
+        cloud, known = _tidy(cloud, el), _trust(sky, mend, 0.025)
     return Sky(kind, cover, high, cloud, light, known, _paint(rgb, sky, mend), ember=ember if dusk else None)

@@ -17,7 +17,7 @@ export const film = Fn(([light, exposure, opened]: [N, N, N]) => {
   c.assign(max(mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, DEEP), vec3(0)));
   const top = max(c.r, max(c.g, c.b)).toVar(), room = 1 - KNEE;
   // the veil a lens lays over everything, taken off again; softly, or shade on grass, which has a fifth of the sun's light, comes out black.
-  // It is a share of the scene's own light, so an eye that opens for the shade takes off as much more: dark roofs under a bright mountain stay dark
+  // It is a share of the scene's own light, so an eye that opens for the shade, with something bright in view, takes off as much more: dark roofs under a bright mountain stay dark
   const peak = top.mul(top).div(top.add(opened.mul(VEIL))).toVar();
   const bent = peak.lessThan(KNEE).select(peak, oneMinus(float(room * room).div(peak.add(room - KNEE)))).toVar();
   c.mulAssign(bent.div(max(top, 1e-6)));
