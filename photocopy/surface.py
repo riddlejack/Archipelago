@@ -282,6 +282,15 @@ def true_to(picture: np.ndarray, sat: np.ndarray, cell: float) -> np.ndarray:
     return np.clip(a * np.clip(far(sat) / np.maximum(far(a), 0.01), 0.3, 3), 0.005, 0.95)
 
 
+def sharper(c: np.ndarray, picture: np.ndarray, cell: float) -> np.ndarray:
+    """A ring's colours with the fields, tracks and single bushes of a finer picture of it from the air: its own colours, the picture's shades."""
+    n = picture.shape[0]
+    a = (picture.astype(np.float32) / 255) ** 2.2 + 0.004
+    s = 9 / (cell * c.shape[0] / n)
+    fine = np.clip(a / cv2.GaussianBlur(a, (0, 0), s), 0.35, 2.4)
+    return np.clip(cv2.resize(c.astype(np.float32), (n, n), interpolation=cv2.INTER_LINEAR) * fine, 0.004, 0.95)
+
+
 def opened(cell: float, wc: np.ndarray, seen: np.ndarray, top: np.ndarray | None = None) -> np.ndarray:
     """The land cover as fine as the picture from the air shows it: bare earth and gravel between the grass and the trees, green in the bare ground, and
     no wood where the laser found no crown."""

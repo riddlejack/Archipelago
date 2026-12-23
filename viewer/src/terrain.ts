@@ -301,7 +301,9 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     const rough = mix(M.rough, O.rough, k).toVar();
 
     const big = texture(noiseTexture(), p.xz.div(97)).r.sub(0.5).mul(0.22).add(texture(noiseTexture(), p.xz.div(23)).b.sub(0.5).mul(0.12)).mul(mid).add(1);
-    const seen = texture(colour, uv.add(astray)).rgb; // the colour goes with its kind of ground, whichever way that has crept
+    // (its rim gives up its finer grain in patches, so that no line shows where the next ring takes over)
+    const rim = g.index === 0 ? smoothstep(110, 10, float(half).sub(max(abs(p.x.sub(g.skin.cx)), abs(p.z.sub(g.skin.cz)))).add(texture(noiseTexture(), p.xz.div(61)).b.sub(0.5).mul(130))) : float(0);
+    const seen = texture(colour, uv.add(astray)).bias(rim.mul(2.4)).rgb; // the colour goes with its kind of ground, whichever way that has crept
     const col = (finer ? finer.colour(p.xz, seen) : seen).mul(tint).mul(big).toVar();
     if (marks) {
       const m = texture(marks, uv).mul(crisp ? smoothstep(120, 190, dist) : float(1)).toVar(); // near by it is laid as strips (paving.ts)

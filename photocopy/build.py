@@ -7,6 +7,7 @@ import json
 import math
 import re
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -209,7 +210,6 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
         try:
             for survey in lidar.surveys(fr)[:3]:
                 try:
-                    from concurrent.futures import ThreadPoolExecutor
                     with ThreadPoolExecutor(2) as ex:
                         a = ex.submit(lidar.fetch, survey, fr, near, 0.6, cx, cz)
                         b = ex.submit(lidar.fetch, survey, fr, mid, 4.5, 0, 0, 14_000_000)
@@ -314,16 +314,17 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
     except net.Unavailable as e:
         sats = [None] * len(w.grids)
         log(f"no satellite colour ({e})")
-    aerial = None
+    aerial = round_ = None
     if dem.in_us(lat, lon):
         try:
             aerial = imagery.naip(fr, Grid(near, 2048, cx, cz))
             if aerial is not None:
                 w.credits["naip"] = imagery.CREDIT["naip"]
                 w.note("near ground detail", "surveyed", "NAIP aerial imagery", "0.6 m")
+            round_ = imagery.naip(fr, Grid(mid, 3072))
         except net.Unavailable:
             pass
-    w.data.update(scans=scans, covers=covers, sats=sats, aerial=aerial, lidar_year=survey.year if scans[0] is not None else None)
+    w.data.update(scans=scans, covers=covers, sats=sats, aerial=aerial, aerial_round=None if round_ is None else np.round(round_ * 255).astype(np.uint8), lidar_year=survey.year if scans[0] is not None else None)
 
     try:
         w.data["weather"], w.credits["weather"] = weather.at(lat, lon, when)
