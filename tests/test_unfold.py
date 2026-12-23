@@ -257,3 +257,16 @@ def test_a_wood_is_told_from_open_ground_by_its_streaks():
     im = np.where(np.arange(600)[None] < 300, tall / tall.std(), flat / flat.std())
     got = woods(np.clip(110 + 35 * im, 0, 255).astype(np.uint8), (400, 600))
     assert np.median(got[60:340, 40:260]) > .9 and np.median(got[60:340, 340:560]) < .1
+
+
+def test_a_small_thing_by_itself_stands_at_one_distance():
+    from photocopy import unfold
+    q, alpha = np.full((60, 200), 1 / 400, np.float32), np.zeros((120, 400), np.uint8)
+    alpha[40:60, 60:76] = 255
+    q[20:30, 30:38] = 1 / 12
+    q[29, 30:38] = 1 / 60  # its lower edge trails off
+    alpha[90:120] = 255  # the bank below is no small thing
+    q[45:60] = np.linspace(1 / 30, 1 / 8, 15)[:, None]
+    out = unfold.lone(q, alpha)
+    assert np.allclose(out[20:30, 30:38], 1 / 12)
+    assert np.allclose(out[45:60], q[45:60])
