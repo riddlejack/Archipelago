@@ -327,6 +327,10 @@ def _bars(w, r: int, run: np.ndarray, over) -> np.ndarray | None:
     if np.median(w.ground[r][run]) + w.origin_elevation < 6:
         return None  # so near the sea it is the tide that comes and goes, over mud, and one day's picture says nothing of the next
     green, red = see
+    # over a bridge the satellite sees its deck, as gray as stones are: the river under it is as it is to either side
+    decks = [(b.outline.buffer(9), 1) for b in w.data.get("bridges") or [] if b.outline is not None]
+    if decks and (deck := surface.rasterize(decks, g) > 0).any() and (run & ~deck).any():
+        green, red = (np.where(run & deck, _spread(v, run & ~deck), v) for v in see)
     d, out = ndimage.distance_transform_edt(run) * g.cell, ndimage.distance_transform_edt(~run) * g.cell
     x, z = g.centres()
     calm = run & ~((green > .13) & (green > red * .8))  # foam is as bright as stones are
