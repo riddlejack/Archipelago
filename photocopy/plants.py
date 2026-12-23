@@ -478,7 +478,7 @@ def pack(w, out) -> dict:
     for m in w.data.get("gone", {}).values():
         low[(low <= 250) & m["low"]] = 251
     if (torn := w.data.get("raw")) is not None:  # nothing has had the time to root in a bank the river is cutting
-        low[(low <= 250) & torn] = 251
+        low[(low <= 250) & (torn if w.data.get("lip") is None else torn & ~w.data["lip"])] = 251
     fine, n = w.data["classes"][0].shape[0], low.shape[0]
     for r, c, *_ in w.data.get("trodden", {}).values():  # nothing stands on a track the photo shows
         on = ~np.isin(w.data["classes"][0][r, c], (surface.GRASS, surface.SCRUB, surface.FIELD, surface.FOREST))

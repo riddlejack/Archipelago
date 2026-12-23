@@ -829,7 +829,7 @@ def cut_banks(w) -> None:
     half = np.clip(.65 * np.maximum(g.cell, .8) * lean / T, .02, .2)  # a cell or two from its foot to its lip
     now = _stepped(over, T, step, lip, half)
     w.ground[0] = np.where(both, h, h + (now - over) * k).astype(h.dtype)
-    w.data["bank_shape"] = {n: v.astype(np.float32) for n, v in dict(over=over, T=T, step=step, lean=lean, k=np.where(both, 0, k), now=over + (now - over) * np.where(both, 0, k)).items()}
+    w.data["bank_shape"] = {n: v.astype(np.float16) for n, v in dict(over=over, T=T, step=step, lean=lean, k=np.where(both, 0, k), now=over + (now - over) * np.where(both, 0, k)).items()}
     sharp_banks(w)
 
 
@@ -850,7 +850,7 @@ def sharp_banks(w) -> None:
     f["bank"] = None
     g, c = w.grids[0], f["grid"]
     x, z = c.centres()
-    at = {n: g.sample(v, x, z) for n, v in s.items()}
+    at = {n: g.sample(v.astype(np.float32), x, z) for n, v in s.items()}
     if (at["k"] > .3).sum() * c.cell ** 2 < 4:
         return
     rng = np.random.default_rng(11)
@@ -870,7 +870,7 @@ def turfed(w, k: np.ndarray) -> np.ndarray:
     if s is None:
         return k
     q = k.shape[0] // g.n
-    big = lambda v: v if q == 1 else ndimage.zoom(v, q, order=1, grid_mode=True, mode="nearest")
+    big = lambda v: v if q == 1 else ndimage.zoom(v.astype(np.float32), q, order=1, grid_mode=True, mode="nearest")
     h, T, step, on = big(s["now"]), big(s["T"]), big(s["step"]), big(s["k"]) > .3
     wild = np.isin(k, (surface.GRASS, surface.SCRUB, surface.SOIL, surface.FIELD, surface.GRAVEL))
     top = h > T - .3 * step
@@ -879,6 +879,7 @@ def turfed(w, k: np.ndarray) -> np.ndarray:
     k = k.copy()
     k[raw & (wild | (k == surface.FOREST))] = surface.SOIL
     k[lip & np.isin(k, (surface.SOIL, surface.GRAVEL))] = surface.SCRUB
+    w.data["lip"] = lip[::q, ::q]
     return k
 
 
