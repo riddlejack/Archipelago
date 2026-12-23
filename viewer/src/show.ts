@@ -5,6 +5,7 @@ import { Rig, type Mode } from './controls';
 import type { PhotoDoc, Pose, ViewDoc } from './load';
 import { Marks } from './marks';
 import { standing } from './photo';
+import { Ride } from './ride';
 import { Sound } from './sound';
 import { Ui } from './ui';
 
@@ -18,9 +19,12 @@ export class Show {
   readonly marks: Marks;
   readonly ui: Ui;
   readonly sound: Sound;
+  readonly ride: Ride;
   private readonly taken: number;
   private ms: number;
   private stick = false;
+  /** somebody has said whether the day is to pass */
+  private chosen = false;
   /** how bright it was outside when the photo was taken */
   private dayThen = 1;
   private comparing = false;
@@ -35,16 +39,21 @@ export class Show {
     this.rig.still = calm;
     this.marks = new Marks(doc, app.terrain, url, document.body);
     this.sound = new Sound(app);
+    this.ride = new Ride(app, this.rig);
+    this.rig.driver = (dt, y, p) => { this.ride.glance(y, p); this.ride.update(dt); };
+    this.rig.claim = (_x, _y, e) => this.ride.press(e);
+    this.ride.onBump = () => this.sound.step('stone');
     this.ui = new Ui(doc, {
       photo: (d) => void this.open(d),
       view: (v) => void this.visit(v),
-      mode: (m) => this.go(m),
+      mode: (m) => (m === 'ride' ? void this.mountUp() : this.go(m)),
       stick: (on) => { this.stick = on; },
       people: (on) => { app.photo.people.value = on ? 1 : 0; },
       unfold: (on) => { app.photo.up.value = on ? 1 : 0; },
       names: (on) => { this.marks.labels = on; },
-      hour: (h) => this.hour(h),
-      asItWas: () => this.time(this.then(app.photo.current)),
+      hour: (h) => { this.pass(false); this.hour(h); },
+      pass: (on) => { this.chosen = true; this.pass(on); },
+      asItWas: () => { this.pass(false); this.time(this.then(app.photo.current)); },
       link: () => void this.link(),
       still: () => void this.still(),
       truth: (on) => { this.plain = on; },
@@ -55,6 +64,7 @@ export class Show {
     this.marks.onOpen = (d) => void this.open(d);
     this.rig.onMode = (m) => {
       this.ui.mode(m);
+      if (m !== 'ride' && this.ride.on) this.dismount();
       if (m !== 'stand' && this.comparing) this.leave();
     };
     this.rig.onTap = (x, y) => this.tap(x, y);
@@ -64,13 +74,16 @@ export class Show {
     addEventListener('keydown', (e) => {
       if (e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement).tagName === 'INPUT') return;
       const n = Number(e.key);
-      if (e.code === 'KeyF') this.go(this.rig.mode === 'air' ? 'walk' : 'air');
+      if (e.code === 'KeyR') { if (this.ride.on) this.go('walk'); else void this.mountUp(); }
+      else if (this.ride.on && this.riding(e.code)) e.preventDefault();
+      else if (e.code === 'KeyF') this.go(this.rig.mode === 'air' ? 'walk' : 'air');
       else if (e.code === 'KeyP') this.ui.pressed('photo');
       else if (e.code === 'KeyU') this.ui.pressed('unfold');
       else if (e.code === 'KeyN') this.ui.pressed('names');
       else if (e.code === 'KeyC') this.ui.pressed('truth');
       else if (e.code === 'KeyL') void this.expose();
       else if (e.code === 'KeyM') this.ui.pressed('sound');
+      else if (e.code === 'KeyT') this.ui.pressed('pass');
       else if (e.code === 'KeyH') document.body.toggleAttribute('data-ui');
       else if (e.code === 'Space' && app.photo.current) { e.preventDefault(); if (this.comparing) void this.sweep(this.lampAt > 0.5 ? 0 : 1); else void this.open(app.photo.current); }
       else if (n >= 1 && doc.photos[n - 1]) void this.open(doc.photos[n - 1]);
@@ -101,13 +114,30 @@ export class Show {
     this.ui.hour(this.localHour(), Math.abs(this.ms - this.then(this.app.photo.current)) < 60000);
   }
 
-  time(ms: number): void {
+  time(ms: number, slowly = false): void {
     this.ms = ms;
-    this.app.time(ms, ms === this.taken);
+    this.app.time(ms, ms === this.taken, slowly);
     this.ui.hour(this.localHour(), Math.abs(ms - this.then(this.app.photo.current)) < 60000);
     this.app.photo.dim.value = Math.min(1, 0.12 + 0.88 * this.app.sky.day.value / Math.max(0.2, this.dayThen));
     // the photo's colours only fit its own light
     this.app.photo.match.value = Math.max(0, 1 - Math.abs(ms - this.then(this.app.photo.current)) / HOUR) * MATCH;
+  }
+
+  /** a whole day in so many minutes, while it passes by itself */
+  private static readonly DAY = 24;
+  private passing = false;
+  private due = 0;
+  /** Let the day pass, or hold it. */
+  pass(on: boolean): void {
+    this.passing = on;
+    this.ui.passing(on);
+  }
+  private elapse(dt: number): void {
+    if (!this.passing || this.comparing || this.rig.flying) return;
+    this.due += dt;
+    if (this.due < 0.25) return;
+    this.time(this.ms + this.due * (1440 / Show.DAY) * 1000, true);
+    this.due = 0;
   }
 
   // ---------------------------------------------------------------- moving through it
@@ -228,7 +258,34 @@ export class Show {
     }
   }
 
+  /** Get on a bicycle, or whatever two wheels most people ride here, on the nearest street. */
+  async mountUp(led = false): Promise<void> {
+    if (this.rig.flying || this.ride.on) return;
+    this.leave();
+    const id = this.run, from = this.rig.pose();
+    if (!(await this.ride.start()) || this.run !== id) { this.ride.stop(); return this.ui.say('There is no room to ride here'); }
+    this.ride.led = led;
+    // where no photo holds the hour, the day goes by as one rides
+    if (!this.chosen && !this.app.doc.photos.length) this.pass(true);
+    const to = this.ride.pose;
+    this.rig.set(from, this.rig.mode);
+    await this.rig.fly(to, 'ride', Math.hypot(from.position[0] - to.position[0], from.position[2] - to.position[2]) < 12 ? 0.9 : undefined);
+    this.ui.tip(matchMedia('(pointer: coarse)').matches ? 'Hold a finger down to go, slide it to steer, pull it back to brake.' : 'W to go, A and D to steer, S to brake, Shift for all you have. V to see yourself, G to be taken along, B for the bell, R to get off.');
+    setTimeout(() => this.ui.tip(null), 9000);
+  }
+  private dismount(): void { this.ride.stop(); this.ui.dash(null); this.sound.ride = null; }
+  /** Keys that mean something else in the saddle. */
+  private riding(code: string): boolean {
+    const r = this.ride;
+    if (code === 'KeyV') r.own = !r.own;
+    else if (code === 'KeyG') { r.led = !r.led; this.ui.say(r.led ? 'Hands off. Steer to take over' : 'Yours to steer'); }
+    else if (code === 'KeyB') this.sound.bell();
+    else return code === 'Space';
+    return true;
+  }
+
   private tap(x: number, y: number): void {
+    if (this.ride.on) return;
     const { camera, terrain, renderer } = this.app, r = renderer.domElement.getBoundingClientRect();
     const d = new THREE.Vector3(((x - r.left) / r.width) * 2 - 1, 1 - ((y - r.top) / r.height) * 2, 0.5).unproject(camera).sub(camera.position).normalize();
     const hit = terrain.hit(camera.position, d, this.rig.mode === 'air' ? 20000 : 260);
@@ -252,6 +309,12 @@ export class Show {
   update(dt: number): void {
     for (const a of [...this.anims]) if (!a(dt)) this.anims.delete(a);
     this.rig.update(dt);
+    this.elapse(dt);
+    if (this.ride.on && this.rig.mode === 'ride') {
+      const r = this.ride;
+      this.ui.dash(r.v, r.street);
+      this.sound.ride = { v: Math.abs(r.v), pedalling: r.pushed, kind: r.kind, brake: r.brake, surface: r.surface };
+    }
     this.sound.update(dt);
     const a = this.app, L = a.photo;
     if (a.shutter.open.value && this.rig.moving) { a.shut(); this.ui.tip(null); }

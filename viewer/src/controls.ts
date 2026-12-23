@@ -4,7 +4,7 @@ import type { Pose } from './load';
 import { slide } from './photo';
 import type { Terrain } from './terrain';
 
-export type Mode = 'stand' | 'walk' | 'air';
+export type Mode = 'stand' | 'walk' | 'air' | 'ride';
 const D = Math.PI / 180;
 const EYE = 1.65;
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
@@ -27,6 +27,9 @@ export class Rig {
   /** Asked first about a press at (x, y); true keeps it from the rig (the lamp, a print). */
   claim: (x: number, y: number, e: PointerEvent) => boolean = () => false;
   onTap: (x: number, y: number) => void = () => {};
+  /** What moves the eye while riding (ride.ts), told how far the hand has turned the head. */
+  driver: ((dt: number, dyaw: number, dpitch: number) => void) | null = null;
+  held(code: string): boolean { return this.keys.has(code); }
   /** The last time a person touched anything, for cutting an intro short. */
   touched = 0;
   still = false;
@@ -180,7 +183,7 @@ export class Rig {
   }
 
   private scroll(v: number): void {
-    if (this.flight) return;
+    if (this.flight || this.mode === 'ride') return;
     if (this.mode !== 'air') {
       if (v <= 0) { // toward: a step forward
         this.vel.add(this.dir(this.yaw, 0).multiplyScalar(-v * 22));
@@ -233,6 +236,13 @@ export class Rig {
     if ((fwd || side || turn || rise) && this.mode === 'stand') this.setMode('walk');
     if (this.mode === 'stand') return;
 
+    if (this.mode === 'ride') {
+      const k = 1 - Math.exp(-dt * 14), y = this.dy * k, p = this.dp * k;
+      this.dy -= y; this.dp -= p;
+      this.off = [0, 0];
+      this.driver?.(dt, y, p);
+      return this.apply();
+    }
     const damp = 1 - Math.exp(-dt * 14);
     this.yaw += this.dy * damp + turn * dt * 70;
     this.dy *= 1 - damp;

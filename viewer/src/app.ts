@@ -197,8 +197,9 @@ export class App {
 
   /** the moment the sky is set to, once somebody has moved the clock */
   ms = 0;
-  /** Move the clock. The sky is worked out at once; the light it throws round corners follows when the hand rests. */
-  time(ms: number, exact = false): void {
+  /** Move the clock. The sky is worked out at once; the light it throws round corners follows when the hand rests, or while the
+   *  day passes by itself (`slowly`) every other second. */
+  time(ms: number, exact = false, slowly = false): void {
     const { lat, lon } = this.doc.anchor;
     this.ms = ms;
     this.sky.dark.when(ms);
@@ -206,6 +207,7 @@ export class App {
     this.street.hour(ms);
     this.light();
     const now = performance.now();
+    if (slowly && now - this.baked < 2000) return;
     if (now - this.baked > 90) { this.sky.bake(); this.baked = now; } else { clearTimeout(this.settle); this.settle = window.setTimeout(() => this.sky.bake(), 120); }
   }
   private settle = 0;
