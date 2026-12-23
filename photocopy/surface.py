@@ -487,6 +487,11 @@ def classify(grid: Grid, wc: np.ndarray | None, slope: np.ndarray, over: dict, s
     order.sort(key=lambda t: -t[0])
     base = rasterize([(g, m + 1) for _, g, m in order], grid)
     k = np.where(base > 0, base - 1, k).astype(np.uint8)
+    # what lies between a great square and the houses round it is floor too: a terrace, a flight of steps, a passage nobody drew
+    great = [(g.buffer(40), m + 1) for _, g, m in order if m in (COBBLE, PAVING) and g.area > 2500] if grid.cell <= 2 and wc is not None else []
+    if great:
+        round_ = rasterize(great, grid)
+        k = np.where((round_ > 0) & (base == 0) & (wc == 50) & (slope < .5), round_ - 1, k).astype(np.uint8)
     # steep ground sheds its soil; the threshold wanders so the edge is not a contour line
     rng = np.random.default_rng(1)
     wob = ndimage.gaussian_filter(rng.standard_normal(k.shape), max(1.0, 12 / grid.cell))
