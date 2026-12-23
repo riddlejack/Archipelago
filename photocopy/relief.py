@@ -159,8 +159,10 @@ def _picture(h: np.ndarray, cell: float) -> np.ndarray:
 
 
 def _near(w, a: dict) -> np.ndarray | None:
-    """Layered land's beds on the finer sheet, which the middle ring has too few points for."""
-    if not w.data.get("column"):
+    """Layered land's beds on the finer sheet, which the middle ring has too few points for; and every bush, wash and ledge, where a picture from the
+    air has them."""
+    air = w.data.get("aerial_sheet")
+    if not w.data.get("column") and air is None:
         return None
     g, o = a["grid"], w.grids[1]
     x, z = g.centres()
@@ -169,7 +171,8 @@ def _near(w, a: dict) -> np.ndarray | None:
     f = kinds.shape[0] / o.n
     j, i = (np.clip(np.rint((q + .5) * f - .5).astype(int), 0, kinds.shape[0] - 1) for q in o.rc(x, z))
     kinds = kinds[j, i]
-    return column.paint(w, g, a["ground"], dress.dress(was, kinds, dress.tints(w.data.get("seen", {}), w.data.get("witness"))), kinds)
+    c = column.paint(w, g, a["ground"], dress.dress(was, kinds, dress.tints(w.data.get("seen", {}), w.data.get("witness"))), kinds)
+    return c if air is None else surface.sharper(c, air, g.cell)
 
 
 def _far(w, a: dict) -> np.ndarray | None:

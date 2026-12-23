@@ -49,10 +49,10 @@ class Writer:
 
 def _colour(w: World, W: Writer, r: int) -> str:
     c = dress.dress(w.data["colours"][r], w.data["classes"][r], dress.tints(w.data.get("seen", {}), w.data.get("witness")))
-    if r == 1 and w.data.get("aerial_round") is not None:
-        c = surface.sharper(c, w.data["aerial_round"], w.grids[r].cell)
     if r == 1:
         c = column.paint(w, w.grids[1], w.ground[1], c, w.data["classes"][1])
+    if r == 1 and w.data.get("aerial_round") is not None:
+        c = surface.sharper(c, w.data["aerial_round"], w.grids[r].cell)
     if r < 2:
         c = surface.earthly(c, w.data["classes"][r])
     return W.image(f"colour{r}", srgb8(c), 90 if r != 1 else 84)
@@ -62,6 +62,11 @@ def growing(w: World, W: Writer, doc: dict) -> None:
     """Trees and low plants, without those a photo has shown are not there (unfold.py)."""
     T, tint = w.data["trees"], dress.tints(w.data.get("seen", {}), w.data.get("witness"))
     grown = len(T)
+    if any(m.get("kinds") for m in w.data.get("gone", {}).values()):
+        T = T.copy()
+        for m in w.data["gone"].values():
+            if q := m.get("kinds"):  # of the kind and in the light a photo has them (needles.py)
+                T[q["at"][:, None], [4, 5, 6, 7, 8, 11]] = q["look"]
     if grown and (more := [m["stood"] for m in w.data.get("gone", {}).values() if m.get("stood") is not None and m["stood"].shape[1] == T.shape[1]]):
         T = np.concatenate([T, *more])  # what an old photo saw standing
     if grown and (more := upright.hung(w)) is not None:
@@ -78,7 +83,7 @@ def growing(w: World, W: Writer, doc: dict) -> None:
         for m in w.data.get("gone", {}).values():
             if "share" in m:
                 size[:grown] = np.minimum(size[:grown], m["share"])
-        rec["a"] = np.column_stack([np.clip(T[:, 3] * size * 3, 1, 255), np.clip(T[:, 4] * unfold.slim(size) * 20, 1, 255), T[:, 5], rng.integers(0, 256, len(T))]).astype(np.uint8)
+        rec["a"] = np.column_stack([np.clip(T[:, 3] * size * 3, 1, 255), np.clip(T[:, 4] * unfold.slim(size, T[:, 3], T[:, 4]) * 20, 1, 255), T[:, 5], rng.integers(0, 256, len(T))]).astype(np.uint8)
         rec["c"][:, :3] = srgb8(T[:, 6:9] * tint.get("trees", 1))
         if T.shape[1] > 9:  # how far a far one stands from the next, metres, and 128 if snow lies under it
             rec["c"][:, 3] = np.clip(np.rint(T[:, 9]), 0, 127) + 128 * (T[:, 10] > 0)
@@ -270,8 +275,10 @@ def lends(w: World, photos: list) -> None:
 
 def _spans(w: World, W: Writer) -> dict | None:
     """What carries the bridges (kit.py): solid parts, and members one by one."""
-    m, out = w.data.get("spans"), {}
-    if not m:
+    m, out = w.data.get("spans") or {}, {}
+    if fence := w.data.get("fences"):  # (fences.py) apart, because a photo may bring its own
+        out["fences"] = dict(count=len(fence["members"]), file=W.bin("br_fences", fence["members"].T.astype(np.float32).T), groups=W.bin("br_fence_groups", fence["groups"]))
+    if not m and not out:
         return None
     if "index" in m:
         out["mesh"] = dict(vertices=len(m["position"]), **{k: W.bin(f"br_{k}", _near(m[k]) if k == "position" else m[k]) for k in ("position", "normal", "stuff", "colour", "size", "water", "arc", "index", "spans")})

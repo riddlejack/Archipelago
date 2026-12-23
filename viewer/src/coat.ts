@@ -1,8 +1,9 @@
 // What grows on rock: moss where it rains most days, on ledges and in seams first, thinning out over the open face. photocopy/stones.py says how much;
 // the moss itself is a surface of the library like any stone (library/make/growth.py).
-import { If, abs, dot, float, max, mix, smoothstep, texture, vec2, vec3 } from './nodes';
+import { If, abs, dot, float, max, mix, select, smoothstep, texture, vec2, vec3 } from './nodes';
 import type { Grain, Spot } from './grain';
 import { noiseTexture } from './noise';
+import { chance, dice } from './pick';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -22,9 +23,12 @@ export interface Coat { on: N; colour: N; grad: N; open: N; /** how far bare roc
  *  and `moved` where its relief has put it (grain.ts).
  *  `foot` is the metres a pixel covers, `dx` and `dy` the steps to the next pixels. */
 export function coat(d: CoatDoc, G: Grain, p: N, n: N, face: N, moved: Pick<Spot, 'p2' | 'n2' | 's2' | 'd2'>, open: N, dx: N, dy: N, foot: N): Coat {
-  // where it grows is read along the wall and up it, or from above, whichever it is
-  const flat = smoothstep(0.55, 0.8, abs(face.y)), side = max(abs(face.x), abs(face.z)), uv = mix(vec2(mix(p.z, p.x, smoothstep(0.35, 0.65, abs(face.z).div(max(side.add(0.001).mul(1.4), 0.1)))), p.y), p.xz, flat).toVar();
-  const at = (m: number, s = 0) => texture(noiseTexture(), uv.div(m).add(s));
+  // where it grows is read along the wall and up it, or from above: one of the three, never a place between them. Hundreds of metres lie between their numbers,
+  // and what turned a little ran through all of them, in rings
+  const flat = smoothstep(0.55, 0.8, abs(face.y)), side = max(abs(face.x), abs(face.z)), along = smoothstep(0.35, 0.65, abs(face.z).div(max(side.add(0.001).mul(1.4), 0.1)));
+  const top = (chance.on ? dice(4) : float(0.5)).lessThan(flat).toVar(), over = (chance.on ? dice(5) : float(0.5)).lessThan(along).toVar();
+  const laid = (q: N): N => select(top, q.xz, select(over, q.xy, q.zy)).toVar(), uv = laid(p), gx = laid(dx), gy = laid(dy);
+  const read = (uv: N, m: number, s = 0): N => texture(noiseTexture(), uv.div(m).add(s)).grad(gx.div(m), gy.div(m)), at = (m: number, s = 0): N => read(uv, m, s);
   const field = at(83), mid = at(17, 0.31), low = at(3.1, 0.67), fine = at(0.43, 0.13);
   const small = (l: N, f: N) => l.sub(0.5).mul(0.3).add(f.sub(0.5).mul(0.16));
   const sits = n.y.sub(face.y).mul(0.75).add(face.y.mul(0.8)).toVar(), seam = smoothstep(0.75, 0.25, open).mul(0.14);
@@ -33,7 +37,7 @@ export function coat(d: CoatDoc, G: Grain, p: N, n: N, face: N, moved: Pick<Spot
   // (in patches metres wide, as slope and shelter have it: smaller ones alone look like confetti)
   const soft = max(foot.mul(0.25), 0.03).min(0.2).toVar(), holds = smoothstep(-0.5, -0.12, n.y).toVar(), there = (q: N) => smoothstep(float(0.5).sub(soft), float(0.5).add(soft), q).mul(holds), on = there(s.add(small(low.r, fine.g))).toVar();
   // it is a hand thick and hangs over the rock below: its edge has a lit top and a dark underside
-  const reach = max(foot.mul(1.5), 0.05).toVar(), beside = (by: number) => { const up = uv.add(vec2(0, reach.mul(by))); return there(s.add(small(texture(noiseTexture(), up.div(3.1).add(0.67)).r, texture(noiseTexture(), up.div(0.43).add(0.13)).g))); };
+  const reach = max(foot.mul(1.5), 0.05).toVar(), beside = (by: number) => { const up = uv.add(vec2(0, reach.mul(by))); return there(s.add(small(read(up, 3.1, 0.67).r, read(up, 0.43, 0.13).g))); };
   const above = beside(1).toVar(), edge = above.sub(beside(-1)).mul(flat.oneMinus()).mul(smoothstep(0.2, 0.05, foot)).toVar();
   const dry = smoothstep(0.32, 0.82, field.g.mul(0.5).add(mid.r.mul(0.5)).add(sits.mul(0.25)));
   const colour = mix(vec3(...d.colours[0]), vec3(...d.colours[1]), dry).mul(low.g.mul(0.5).add(0.75)).mul(at(9.7, 0.53).b.mul(0.7).add(0.65)).toVar(), grad = vec3(0).toVar(), lies = float(1).toVar();

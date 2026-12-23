@@ -11,7 +11,7 @@ import { Decks } from './decks';
 import { cycleOf } from './person-gait';
 import { smooth } from './doings-cast';
 import { Rows } from './scooters';
-import { Riders } from './riders';
+import { Riders, type Placed } from './riders';
 import { fullness, parking, type Pick } from './parking';
 import { FOUR, colourOf } from './vehicle-choice';
 import { PLAIN, TWO, drawn, kindOf } from './vehicles';
@@ -45,7 +45,7 @@ const ALL = 45;
 const HALF = DT / 2;
 
 /** What somebody who rides through the place sits on, and where it is: the car's own fields say how it goes (traffic.ts). */
-export interface Mount { car: Car; at: CarAt }
+export interface Mount { car: Car; at: CarAt; placed?: Placed }
 
 /** Somebody who may have to make way: whether they can, and how far they are about to. */
 interface Aside { o: PersonAt; free: boolean; up: boolean; x: number; z: number; mx: number; mz: number }
@@ -101,6 +101,8 @@ export class Street {
   parked: readonly CarAt[] = [];
   /** whoever rides through the place, as the hand steers them (ride.ts) */
   rider: Mount | null = null;
+  /** somebody who waits at a kerb for the visitor (errands.ts) */
+  guest: PersonAt | null = null;
   /** how far a pavement stands over the ground */
   private lift: (x: number, z: number) => number = () => 0;
   /** how far the road does */
@@ -140,7 +142,7 @@ export class Street {
       s.crew();
       s.among();
     };
-    s.quiets = [...doc.photos.map((p) => ({ x: p.pose.position[0], z: p.pose.position[2], r: 26 })), ...(doc.stands ?? []).map(([x, z]) => ({ x, z, r: 12 }))];
+    s.quiets = [...doc.photos.map((p) => ({ x: p.pose.position[0], z: p.pose.position[2], r: 26 })), ...(doc.stands ?? []).map(([x, z]) => ({ x, z, r: 1.5 }))];
     s.quiet = s.quiets[0] ?? null; // where it opens
     const off = kept(doc), first = arrival(doc);
     s.crew = () => { s.walkers = new Walkers(walks, roads, s.traffic, terrain, s.now, doc.folk, off, first, doc.folk?.crush ? 11000 : undefined); };
@@ -246,6 +248,9 @@ export class Street {
     return { car, at: { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, kind: kind as CarKind, colour: 0, seed: 7919, lights: 1, brake: 0, speed: 0 } };
   }
 
+  /** Something that goes along on the visitor's own bicycle. */
+  saddled(o: THREE.Object3D): void { this.mounts?.group.add(o); }
+
   /** How far p is over the ground, or over or beside the deck of a bridge, which the ground knows nothing of. */
   over(p: THREE.Vector3): number {
     const g = Math.max(0, p.y - this.terrain.height(p.x, p.z));
@@ -337,8 +342,8 @@ export class Street {
   awnings: Trimmings['awnings'] = () => {};
   /** No car is drawn nearer the eye than this. */
   private readonly berth = 5;
-  /** Where a photographer stood, or a view was chosen from: while the eye is there no traffic comes by, as nobody takes a photo with a
-   *  van before the lens. */
+  /** Where a photographer stood: while the eye is there no traffic comes by, as nobody takes a photo with a van before the lens. A place
+   *  somebody only named has its street as it is, but for the lane they would be run over in. */
   private quiets: Quiet[] = [];
   private quiet: Quiet | null = null;
   private readonly eye = new THREE.Vector3(NaN, 0, 0);
@@ -398,8 +403,9 @@ export class Street {
       this.settle(o, aloft(c), c.y);
       this.mounts!.put(c, a, o, time, this.shownPeople);
     }, (): CarAt => ({ x: 0, y: 0, z: 0, yaw: 0, pitch: 0, kind: 'sedan', colour: 0, seed: 0, lights: 1, brake: 0, speed: 0 }));
-    if (this.rider) this.mounts.put(this.rider.car, 1, this.rider.at, time, this.shownPeople);
+    if (this.rider) this.mounts.put(this.rider.car, 1, this.rider.at, time, this.shownPeople, this.rider.placed);
     this.mounts.end();
+    if (this.guest && Math.hypot(this.guest.x - e.x, this.guest.z - e.z) < 260) this.shownPeople.push(this.guest);
   }
   /** Where one is `a` of the way through a step. */
   private between(c: Car, o: CarAt, a: number): void {
@@ -479,6 +485,7 @@ export class Street {
     for (const w of this.walkers.standing) see(w, 1, w.luck);
     let line = 0;
     for (let n = 0; line < 512 && (n += all[line]) <= (this.doc.folk?.crush ? FOOT_CRUSH : FOOT); line++);
+    line = Math.max(line, 1); // nobody close by is left out, though they alone be more than that
     this.doings?.show(camera, time, (k) => rank(k.d, k.luck) < line, out);
     // whoever stands in a crowd is there before those on their way come by and step round them
     const alone = out.length;

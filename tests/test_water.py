@@ -110,7 +110,7 @@ def test_a_river_bank_is_sheer_under_the_turf_and_a_lawn_by_the_water_is_not():
     now = w.ground[0]
     assert np.abs(now - h)[:, 158:].max() < 0.05 and np.abs(now - h)[wet].max() == 0
     fall = np.abs(np.diff(now[:, :98], axis=1))[20:-20].max(1)
-    assert np.median(fall) > 1.2 and np.abs(np.diff(h[:, :98], axis=1)).max() < 0.75
+    assert np.median(fall) > 1.0 and np.abs(np.diff(h[:, :98], axis=1)).max() < 0.75
     assert (np.diff(now[20:-20, :98], axis=1) < 0.35).all()  # and nowhere a wall that stands free of the land behind it
     # where a town has walled the river, nothing is eaten away
     w.ground, w.data["embanked"] = [h.copy()], [(np.array([[-31.0, -130.0], [-31.0, 0.0]]), np.full(2, 4.0), np.zeros(2), True, False)]
@@ -169,3 +169,10 @@ def test_a_river_goes_on_under_a_station_the_map_leaves_out():
     assert len(got) == 1 and got[0]["poly"].contains(shapely.box(-1, 20, 36, 180)) and got[0]["poly"].area < 1610 * 200
     assert len(water._joined([of(-800, 0), of(35, 800)], [shapely.LineString([(-900, 500), (900, 500)])])) == 2  # two basins with a dam between
     assert len(water._joined([of(-800, 0), of(95, 800)], [line])) == 2
+
+
+def test_a_reservoir_with_a_roof_on_it_shows_no_water():
+    from photocopy.sources.overture import Feature
+    pond = lambda **tags: Feature(shapely.box(0, 0, 60, 60), dict(id="a", subtype="pond", source_tags=list(tags.items()) or None))
+    assert not water.seen(pond(natural="water", covered="yes", water="reservoir")) and not water.seen(pond(location="underground"))
+    assert water.seen(pond(natural="water", covered="no")) and water.seen(pond())

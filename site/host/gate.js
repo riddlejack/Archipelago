@@ -1,4 +1,4 @@
-// A door before the site while it is not public: only who has the link gets in (`npm run preview:host`, README.md).
+// A door before the site while it is not public: only who has the link gets in (README.md, "Putting it up").
 // The link is https://HOST/?key=KEY. It leaves a cookie, so the address one shares afterwards holds no key.
 // For the public site: no `main` and no `run_worker_first` (wrangler.public.jsonc); the files are then served without any code, free of charge.
 const hex = async (s) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].map((b) => b.toString(16).padStart(2, '0')).join('');

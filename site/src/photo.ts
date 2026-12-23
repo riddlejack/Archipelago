@@ -1,0 +1,91 @@
+// A photo laid on the glass. Cameras and phones write into a picture where it was taken, which way it looked, how wide, and when: enough to stand on
+// that spot. It is read here, in the visitor's own browser. The picture itself goes nowhere, and neither does its place, but for the map that is asked for.
+import type { App } from '../../viewer/src/app';
+import type { Pose } from '../../viewer/src/load';
+import { el } from './dom';
+
+export interface Shot { lat: number; lon: number; /** degrees from north, null where the camera had no compass */ bearing: number | null; /** what its short and long side take in, degrees */ fov: [number, number] | null; tall: boolean; /** when, UTC */ ms: number | null; url: string }
+
+type Tags = Map<number, number[] | string>;
+/** What is written into a JPEG, HEIC, AVIF, PNG, WebP or TIFF: the same block of tags, somewhere in its first or last stretch. */
+function tags(d: DataView): Tags[] {
+  const at = begin(d);
+  if (at < 0) return [];
+  const le = d.getUint16(at) === 0x4949, u16 = (o: number) => d.getUint16(at + o, le), u32 = (o: number) => d.getUint32(at + o, le), size = [0, 1, 1, 2, 4, 8, 1, 1, 2, 4, 8, 4, 8];
+  const read = (o: number): Tags => {
+    const out: Tags = new Map();
+    if (!o || at + o + 2 > d.byteLength) return out;
+    for (let i = 0, n = Math.min(u16(o), 400); i < n; i++) {
+      const e = o + 2 + i * 12;
+      if (at + e + 12 > d.byteLength) break;
+      const tag = u16(e), type = u16(e + 2), count = u32(e + 4), long = (size[type] ?? 0) * count, from = long > 4 ? u32(e + 8) : e + 8;
+      if (!long || long > 4000 || at + from + long > d.byteLength) continue;
+      if (type === 2) { let t = ''; for (let k = 0; k < count; k++) { const c = d.getUint8(at + from + k); if (!c) break; t += String.fromCharCode(c); } out.set(tag, t.trim()); continue; }
+      const v: number[] = [];
+      for (let k = 0; k < Math.min(count, 8); k++) {
+        const p = from + k * size[type];
+        v.push(type === 3 ? u16(p) : type === 4 ? u32(p) : type === 9 ? d.getInt32(at + p, le) : type === 5 ? u32(p) / u32(p + 4) : type === 10 ? d.getInt32(at + p, le) / d.getInt32(at + p + 4, le) : d.getUint8(at + p));
+      }
+      out.set(tag, v);
+    }
+    return out;
+  };
+  const main = read(u32(4)), sub = (t: number) => read(Number((main.get(t) as number[] | undefined)?.[0] ?? 0));
+  return [main, sub(0x8769), sub(0x8825)];
+}
+/** Where the block begins, -1 if there is none. */
+function begin(d: DataView): number {
+  const tiff = (o: number) => o + 8 <= d.byteLength && ((d.getUint32(o) === 0x49492a00) || (d.getUint32(o) === 0x4d4d002a));
+  if (tiff(0)) return 0;
+  for (let o = 0; o + 14 < d.byteLength; o++) {
+    if (d.getUint8(o) !== 0x45 && d.getUint8(o) !== 0x65) continue;
+    const w = d.getUint32(o);
+    if (w === 0x45786966 && d.getUint16(o + 4) === 0 && tiff(o + 6)) return o + 6; // "Exif" and two noughts: JPEG, HEIC, AVIF
+    if (w === 0x45584946 && tiff(o + 8)) return o + 8; // WebP: "EXIF" and a length
+    if (w === 0x65584966 && tiff(o + 4)) return o + 4; // PNG: "eXIf"
+  }
+  return -1;
+}
+
+const D = Math.PI / 180, num = (t: Tags, k: number): number | null => { const v = t.get(k); return Array.isArray(v) && Number.isFinite(v[0]) ? v[0] : null; };
+const angle = (t: Tags, k: number, ref: number, minus: string): number | null => {
+  const v = t.get(k), r = t.get(ref);
+  if (!Array.isArray(v) || !v.slice(0, 3).every(Number.isFinite) || !v.length) return null;
+  const a = v[0] + (v[1] ?? 0) / 60 + (v[2] ?? 0) / 3600;
+  return typeof r === 'string' && r[0]?.toUpperCase() === minus ? -a : a;
+};
+const parts = (s: unknown): number[] | null => { const m = typeof s === 'string' ? /^(\d{4}):(\d\d):(\d\d)(?: (\d\d):(\d\d)(?::(\d\d))?)?/.exec(s) : null; return m ? m.slice(1).map((v) => Number(v ?? 0)) : null; };
+
+/** What a photo says of itself; null where it doesn't say where it was taken. */
+export async function shot(file: File): Promise<Shot | null> {
+  const most = 12e6, [main, sub, gps] = tags(new DataView(await file.slice(0, most).arrayBuffer()));
+  if (!gps) return null;
+  const lat = angle(gps, 2, 1, 'S'), lon = angle(gps, 4, 3, 'W');
+  if (lat === null || lon === null || (lat === 0 && lon === 0) || Math.abs(lat) > 85 || Math.abs(lon) > 180) return null;
+  const day = parts(gps.get(29)), hour = gps.get(7), when = parts(sub.get(0x9003)) ?? parts(main.get(0x0132)), zone = /^([+-])(\d\d):(\d\d)/.exec(String(sub.get(0x9011) ?? sub.get(0x9010) ?? ''));
+  let ms: number | null = null;
+  if (when) ms = Date.UTC(when[0], when[1] - 1, when[2], when[3], when[4], when[5] ?? 0) - (zone ? (zone[1] === '-' ? -1 : 1) * (Number(zone[2]) * 60 + Number(zone[3])) : Math.round(lon / 15) * 60) * 60000;
+  if (!zone && day && Array.isArray(hour) && hour.length === 3 && hour.every(Number.isFinite)) ms = Date.UTC(day[0], day[1] - 1, day[2], hour[0], hour[1], hour[2]);
+  const f35 = num(sub, 0xa405), f = f35 && f35 > 4 ? f35 : null, across = (mm: number) => (2 * Math.atan(mm / 2 / f!)) / D, turned = [5, 6, 7, 8].includes(num(main, 0x0112) ?? 1);
+  const wide = num(sub, 0xa002) ?? 0, high = num(sub, 0xa003) ?? 0, bearing = num(gps, 17);
+  return { lat, lon, bearing: bearing === null ? null : ((bearing % 360) + 360) % 360, fov: f ? [across(24), across(36)] : null, tall: turned ? wide >= high : high > wide, ms, url: URL.createObjectURL(file) };
+}
+
+/** Where the camera stood and how it looked, in a place that was made around that spot. */
+export function stand(app: App, s: Shot): Pose {
+  let vfov = 55;
+  if (s.fov) {
+    const [short, long] = s.fov, up = s.tall ? long : short, side = s.tall ? short : long;
+    // all of what the photo shows has to fit into the window
+    vfov = Math.max(up, (2 * Math.atan(Math.tan((side / 2) * D) * (innerHeight / innerWidth))) / D);
+  }
+  return { position: [0, app.terrain.height(0, 0) + 1.6, 0], yaw: s.bearing ?? app.doc.look ?? 0, pitch: 2, roll: 0, vfov: Math.max(20, Math.min(80, vfov)) };
+}
+
+/** The photo as a print in the corner, to hold beside the copy. A press makes it large, another small. */
+export function print(s: Shot): HTMLElement {
+  const b = el('button', { type: 'button', class: 'original', 'aria-label': 'Your photo. Press to enlarge it.', onclick: () => b.toggleAttribute('data-large') }), im = el('img', { src: s.url, alt: 'Your photo', draggable: 'false' });
+  im.addEventListener('error', () => b.remove()); // (not every browser can show every kind)
+  b.append(im);
+  return b;
+}

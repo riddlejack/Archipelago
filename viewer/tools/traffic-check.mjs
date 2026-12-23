@@ -39,7 +39,7 @@ const pick = (seed, fit, open) => ({ kind: M.kindOf((doc.traffic ?? M.PLAIN)[ope
 const plan = new M.Plan(ring, b, doc.decks); lap('plan of the buildings');
 const roads = new M.Roads(doc, plan); const walks = new M.Walks(doc, roads, ground, plan); roads.lay(); lap('streets');
 const full = M.parking(roads, ground, pick), slots = full.filter((s) => s.luck <= M.fullness(roads, 0.85, plan.density(s.x, s.z))); lap('parking');
-const stand = doc.stands?.length ? { x: doc.stands[0][0], z: doc.stands[0][1], r: 12 } : null; let closest = 99;
+const stand = doc.stands?.length ? { x: doc.stands[0][0], z: doc.stands[0][1], r: 1 } : null; let closest = 99;
 const T = new M.Traffic(roads, plan, hour, pick, { weekend: [0, 6].includes(here.getUTCDay()), riding: !alone, quiet: stand }), W = new M.Walkers(walks, roads, T, ground, hour); lap('traffic and walkers');
 const km = (l) => (l.reduce((a, b) => a + b.len, 0) / 1000).toFixed(1), many = (l) => { const m = {}; for (const k of l) m[k] = (m[k] ?? 0) + 1; return Object.entries(m).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${v} ${k}`).join(', ') || 'none'; };
 console.log(`${roads.roads.length} roads (${roads.roads.filter((r) => r.told).length} with their section told), ${roads.nodes.length} junctions (${many(roads.nodes.filter((q) => q.arms.length > 2 && !q.signal).map((q) => q.rule))}), ${roads.signals.length} sets of lights, ${km(roads.lanes)} km of lanes (${km(roads.lanes.filter((l) => l.driven))} driven; ${many(roads.lanes.map((l) => (l.pocket ? 'pockets' : l.shared === 1 ? 'shared' : l.shared ? 'by turns' : l.use)))}), ${roads.turns.length} turns, ${roads.crosses.length} crossings`);
@@ -55,7 +55,7 @@ const hit = (a, b) => { // two boxes overlap unless some side of one has all of 
   }
   return deep;
 };
-const bad = Object.fromEntries(['overlap', 'parked hit', 'jump', 'building', 'out of strip', 'off the road', 'walker hit', 'walker in the road', 'parked wrong', 'stands for nothing', 'by the photographer'].map((k) => [k, new Map()]));
+const bad = Object.fromEntries(['overlap', 'parked hit', 'jump', 'building', 'out of strip', 'off the road', 'walker hit', 'walker in the road', 'parked wrong', 'stands for nothing', 'stands on a crossing', 'by the photographer'].map((k) => [k, new Map()]));
 const note = (m, k, v, w) => { if (!bad[m].has(k) || bad[m].get(k)[0] < v) bad[m].set(k, [v, w]); };
 /** at the rim of the map, where things come and go */
 const edgy = (p) => Math.max(Math.abs(p.x - ring.cx), Math.abs(p.z - ring.cz)) > ring.half - 20;
@@ -105,6 +105,9 @@ for (let k = 0; k < seconds / M.DT; k++) {
     if (stand) { const d = Math.min(...q.map(([x, z]) => Math.hypot(x - stand.x, z - stand.z))); closest = Math.min(closest, d); if (d < stand.r - 0.5 && !M.aloft(c)) note('by the photographer', c.id, stand.r - d, [t, c.x, c.z, c.kind, c.turn ? 'turn' : 'lane']); }
     y.idle = c.v < 0.05 && !c.why ? (y.idle ?? 0) + M.DT : 0;
     if (y.idle > 1.5) note('stands for nothing', c.id, y.idle, [t, c.x, c.z, c.lane.road.c]);
+    const zebra = c.v < 0.05 && !c.two && roads.crosses.find((x) => !x.jay && !x.inner && (x.road === c.lane.road || x.road === c.turn?.to.road) && Math.abs(M.nearestOn(x.road.line, c.x, c.z).s - x.s) < c.len / 2 + 0.6 && M.nearestOn(x.road.line, c.x, c.z).d < x.road.w / 2);
+    y.over = zebra ? (y.over ?? 0) + M.DT : 0;
+    if (y.over > 2) note('stands on a crossing', c.id, y.over, [t, c.x, c.z, c.lane.road.c, c.why, c.turn ? 'turn' : `lane ${c.s.toFixed(0)} of ${c.lane.len.toFixed(0)}`, zebra.on ? 'somebody on it' : 'empty']);
     if (step > c.v * M.DT * 1.5 + 0.14) note('jump', c.id, step, [t, c.x, c.z, c.kind]);
     if (edgy(c)) continue;
     boxes.set(c, q); cells.add(c.x, c.z, c); samples++;

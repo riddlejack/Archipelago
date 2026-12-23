@@ -16,7 +16,7 @@ import shapely
 import shapely.ops
 
 from . import facades as fa
-from . import arches, drywall, embank, gates, paifang, quays, stairs, surface
+from . import arches, drywall, embank, fences, gates, paifang, quays, stairs, surface
 
 
 @dataclass
@@ -324,6 +324,7 @@ def things(w, raw) -> list[Thing]:
     out += [Thing("steps", shape, props) for shape, props in stairs.things(w)]
     out += [Thing("sea wall", shape, {**props, "sea": -w.origin_elevation}) for shape, props in quays.things(w)]
     out += [Thing("terrace wall", shape, {**props, "earth": drywall.earth(w, props["line"])}) for shape, props in drywall.things(w)]
+    out += [Thing("garden wall", shape, props) for shape, props in fences.things(w)]
     out += [Thing("embankment", shape, props) for shape, props in embank.things(w)]
     out += [Thing("bridge", shape, props) for shape, props in spans.things(w)]
     return out
@@ -412,6 +413,7 @@ def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", l
          "embankment": embank.stone(where, F),
          "sea wall": replace(F, walls=("#b3aea2",), skin=fa.CONCRETE, trim=("#c4bfb3",)),
          "terrace wall": replace(F, walls=("#8f8778", "#857c6c", "#988f7a"), skin=fa.DRYSTONE, trim=("#8a8578", "#7d786c"), accent=(p.get("earth") or "#6f6a50",)),
+         "garden wall": fences.look(p, where, F),
          "steps": replace(F, walls=("#cfc6b4", "#c9bfac"), skin=fa.STUCCO, roof=("#d2c9b8", "#cbc1af")) if p.get("wide", 0) > 18 and where in ("italy", "iberia", "france", "greece", "levant", "latin") else  # before a great front, of its own pale stone
          replace(F, walls=("#dedad0", "#e6e3da"), skin=fa.STUCCO, roof=("#cfccc4", "#c4c1b8")) if where in ("cyclades", "greece") else
          replace(embank.stone(where, F), roof=("#a89f90", "#9d9587", "#b0a899") if where in ("italy", "france", "iberia", "levant") else ("#8f8c85", "#989590", "#858279")),
@@ -524,6 +526,8 @@ def build(j, M, rng):
         return quays.raise_wall(j, M, l, rng)
     if l.what == "terrace wall":
         return drywall.raise_wall(j, M, l, rng)
+    if l.what == "garden wall":
+        return fences.raise_wall(j, M, l, rng)
     if l.what == "church":
         if l.grand and j.tags.get("parts") and j.laser is None:
             return classical.raise_palace(j, M, l, rng)

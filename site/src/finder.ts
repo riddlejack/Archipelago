@@ -1,7 +1,7 @@
 // The one field of the front page: type any place, and the globe turns to what the list under it has its finger on.
 import { address, Search, type Place } from './search';
 import { DATA } from './places';
-import { el, icon } from './dom';
+import { el } from './dom';
 
 const SKIP = new Set(['place', 'Coordinates']);
 
@@ -20,13 +20,13 @@ export class Finder {
 
   constructor(private readonly on: { pick(p: Place): void; look(p: Place | null): void; open(is: boolean): void }) {
     this.field = el('input', {
-      type: 'text', id: 'find', placeholder: 'Type any place or address', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'go', role: 'combobox', 'aria-label': 'Any place or address',
+      type: 'text', id: 'find', placeholder: 'Any place or address', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'go', role: 'combobox', 'aria-label': 'Any place or address',
       'aria-expanded': 'false', 'aria-controls': 'found', 'aria-autocomplete': 'list',
       oninput: () => void this.read(), onfocus: () => void this.search.warm(), onkeydown: (e: KeyboardEvent) => this.key(e),
     });
     this.list = el('ul', { id: 'found', role: 'listbox', 'aria-label': 'Places found' });
     this.note = el('p', { class: 'found-note', role: 'status' });
-    this.root = el('form', { class: 'finder', role: 'search', onsubmit: (e: Event) => { e.preventDefault(); void this.enter(); } }, el('div', { class: 'line' }, this.field, el('button', { class: 'enter', 'aria-label': 'Go there' }, icon('go'))), this.list, this.note);
+    this.root = el('form', { class: 'finder', role: 'search', onsubmit: (e: Event) => { e.preventDefault(); void this.enter(); } }, el('div', { class: 'line' }, this.field, el('button', { class: 'enter' }, 'Copy')), this.list, this.note);
   }
 
   private async read(): Promise<void> {
@@ -45,7 +45,7 @@ export class Finder {
     this.found = l;
     this.at = l.length ? 0 : -1;
     this.list.replaceChildren(...l.map((p, i) => {
-      const li = el('li', { role: 'option', id: `found-${i}` }, el('b', {}, p.name), el('span', {}, [p.where, SKIP.has(p.kind) || p.where === 'Coordinates' ? '' : p.kind].filter(Boolean).join(' · ')));
+      const li = el('li', { role: 'option', id: `found-${i}` }, el('b', {}, p.name), el('span', {}, [p.where, SKIP.has(p.kind) || p.where === 'Coordinates' ? '' : p.kind].filter(Boolean).join(', ')));
       li.addEventListener('pointerdown', (e) => e.preventDefault()); // (the field keeps the focus)
       li.addEventListener('click', () => this.choose(p));
       li.addEventListener('pointermove', () => { if (this.at !== i) this.move(i); });
@@ -84,7 +84,7 @@ export class Finder {
     const got = await address(text);
     if (n !== this.asked) return;
     const near = got.length ? got : await this.search.find(text);
-    this.note.textContent = got.length ? '' : near.length ? 'That address was not found. These come closest.' : 'Nothing by that name. Try the town, or paste a link from any map.';
+    this.note.textContent = got.length ? '' : near.length ? 'Couldn\u2019t find that address. These are the closest.' : 'Nothing by that name. Try the town, or paste a link from any map.';
     this.show(near);
     if (near[0]) this.on.look(near[0]);
   }

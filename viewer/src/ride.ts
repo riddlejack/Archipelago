@@ -8,6 +8,8 @@ import { hash, nearestOn, along, lampsAt, type At, type Lane, type Path, type Tu
 import type { CarAt } from './cars';
 import { SIZE } from './vehicles';
 import type { Mount } from './street';
+import { Cockpit } from './cockpit';
+import type { Way, Errands } from './errands';
 
 const G = 9.81, D = Math.PI / 180, STEP = 1 / 120;
 const clamp = (v: number, a: number, b: number): number => Math.max(a, Math.min(b, v));
@@ -45,7 +47,7 @@ export class Ride {
   pushed = 0;
   /** the street it is on, for whoever shows its name */
   street: string | null = null;
-  private x = 0; private y = 0; private z = 0;
+  x = 0; private y = 0; z = 0;
   /** radians as cars count them: 0 faces +z, toward +x */
   private yaw = 0;
   private lean = 0;
@@ -56,6 +58,14 @@ export class Ride {
   private readonly back = new THREE.Vector3();
   private left = 0;
   private mount: Mount | null = null;
+  private cockpit: Cockpit | null = null;
+  /** the hour on the phone, as the page tells it */
+  hour: () => number = () => 12;
+  /** an errand's way, for the phone and for being taken along it */
+  errands: Errands | null = null;
+  route: Way | null = null;
+  /** the lane it is on */
+  lane(): { lane: Lane; s: number } | null { return this.nearestLane(this.x, this.z, 40, this.yaw); }
   private trunks: Map<number, number[]> | null = null;
   private readonly finger = { id: -1, x0: 0, y0: 0, x: 0, y: 0 };
   private bumped = 0;
@@ -68,10 +78,15 @@ export class Ride {
     const { street, terrain } = this.app, p = this.rig.mode === 'air' ? this.rig.focus : this.rig.pos;
     this.kind = kind;
     this.mount = await street.mount(kind).catch(() => null);
+    this.fit();
     this.x = p.x; this.z = p.z; this.yaw = Math.PI - this.rig.yaw * D;
     this.way = null;
     const l = this.nearestLane(p.x, p.z, 120, this.yaw);
-    if (l) { const a = this.at(l.lane, l.s, this.edge(l.lane)); this.x = a.x; this.z = a.z; this.yaw = Math.atan2(a.dx, a.dz); }
+    // where the street is shut just there, the next free spot along it, before or behind
+    if (l) for (let d = 0; d < 60; d += 3) {
+      const a = [l.s + d, l.s - d].filter((s) => s >= 0 && s <= l.lane.len).map((s) => this.at(l.lane, s, this.edge(l.lane))).find((q) => this.open(q.x, q.z, null));
+      if (a) { this.x = a.x; this.z = a.z; this.yaw = Math.atan2(a.dx, a.dz); break; }
+    }
     if (!this.open(this.x, this.z, null)) return false;
     this.y = street.footing(this.x, this.z, this.rig.mode === 'air' ? terrain.height(this.x, this.z) + 9 : p.y);
     this.v = this.came = this.lean = this.steer = this.left = 0;
@@ -83,8 +98,18 @@ export class Ride {
     return true;
   }
 
+  /** A phone on the bars, where there are bars for one. */
+  private fit(): void {
+    this.cockpit?.hide();
+    if (!this.mount || (this.kind !== 'bicycle' && this.kind !== 'ebike')) return;
+    this.cockpit ??= new Cockpit(this.app);
+    this.app.street.saddled(this.cockpit.mesh);
+    this.mount.placed = this.cockpit.placed;
+  }
+
   stop(): void {
     this.on = false;
+    this.cockpit?.hide();
     this.app.street.rider = null;
     this.app.saddle = 0;
     this.finger.id = -1;
@@ -105,6 +130,7 @@ export class Ride {
   async resume(s: Ride['state']): Promise<void> {
     this.kind = s.kind;
     this.mount = await this.app.street.mount(s.kind).catch(() => null);
+    this.fit();
     Object.assign(this, { x: s.x, z: s.z, yaw: s.yaw, v: s.v, led: s.led, own: s.own, lean: s.lean, came: s.came });
     const l = s.aside === null ? null : this.nearestLane(s.x, s.z, 16, s.yaw), a = l && this.at(l.lane, l.s, s.aside!);
     if (a) { this.x = a.x; this.z = a.z; this.yaw += turnOf(Math.atan2(a.dx, a.dz) - s.yaw) * 0.5; }
@@ -234,7 +260,8 @@ export class Ride {
     if (Math.abs(x - r.cx) > r.half - 3 || Math.abs(z - r.cz) > r.half - 3) return false;
     const y = street.footing(x, z, by ?? terrain.height(x, z)), up = y > terrain.height(x, z) + 1.2;
     if (by !== null && (y - by > 0.75 || by - y > 1.3)) return false;
-    if (!up && (street.plan?.solid(x, z) || water?.near0?.wet(x, z))) return false;
+    // (a map's pond can spill over the street beside it: a lane is dry)
+    if (!up && (street.plan?.solid(x, z) || (water?.near0?.wet(x, z) && !street.roads?.lanes.some((l) => nearestOn(l, x, z).d < 4)))) return false;
     if (by === null) return true;
     if (!up && this.wood(x, z)) return false;
     return !this.car(x, z, y);
@@ -283,6 +310,7 @@ export class Ride {
     let best = 12;
     if (near) near.near(this.x, this.z, 12, (q) => { const d = Math.hypot(q.x - this.x, q.z - this.z); if (d < best && q.road.name) { best = d; this.street = q.road.name; } });
     if (best >= 12) this.street = null;
+    if (this.mount?.placed) this.cockpit?.tell({ x: this.x, z: this.z, yaw: this.yaw, v: this.v, street: this.street, miles: /^(US|GB|LR|MM)$/i.test(this.app.doc.place.cc ?? ''), hour: this.hour(), errand: this.errands?.told ?? null }, this.app.clock);
   }
 
   private eye(dt: number): void {
@@ -292,8 +320,8 @@ export class Ride {
     r.fov += (fov - r.fov) * (dt ? 1 - Math.exp(-dt * 2) : 1);
     if (this.own) {
       // the head stays more upright than the wheels, looks into the bend, and is carried along by the slope
-      const out = Math.sin(this.lean) * K.eye * 0.85;
-      r.pos.set(this.x + fx * K.ahead - fz * out, this.y + K.eye * Math.cos(this.lean) + this.slope * K.ahead + (this.kind === 'bicycle' || this.kind === 'ebike' ? 0.006 * Math.sin((this.came / 4.6) * 4 * Math.PI) * clamp(this.pushed, 0, 1) : 0), this.z + fz * K.ahead + fx * out);
+      const out = Math.sin(this.lean) * K.eye * 0.85, ahead = K.ahead - Math.sin(tilt * D) * K.eye * 0.25; // (the frame tips with the hill, and whoever sits on it goes a little of the way along)
+      r.pos.set(this.x + fx * ahead - fz * out, this.y + K.eye * Math.cos(this.lean) * Math.cos(tilt * D) + this.slope * K.ahead + (this.kind === 'bicycle' || this.kind === 'ebike' ? 0.006 * Math.sin((this.came / 4.6) * 4 * Math.PI) * clamp(this.pushed, 0, 1) : 0), this.z + fz * ahead + fx * out);
       r.yaw = yaw + this.look.yaw + this.steer * clamp(s / 3, 0, 1) * 9;
       r.pitch = clamp(tilt * (tilt < 0 ? 0.5 : 0.8) - 17 + this.look.pitch, -80, 75);
       r.roll = (this.lean / D) * 0.42;
@@ -378,6 +406,8 @@ export class Ride {
     // and it stops at a red light, as one does
     const n = w.lane?.node, g = n?.signal, arm = w.lane && n?.arms.find((q) => q.road === w.lane!.road && q.end === (w.lane!.dir ? 0 : 1));
     if (g && arm && lampsAt(g, arm.phase, this.app.clock) !== 0) { const to = w.lane!.stop - 0.6 - w.s; if (to > -1 && to < 5 + (this.v * this.v) / 5) want = Math.min(want, Math.sqrt(Math.max(0, to) * 4)); }
+    // whoever waits for something is where it stops
+    if (this.route && w.lane === this.route.lane) { const to = this.route.s - w.s; if (to > -4) want = Math.min(want, Math.sqrt(Math.max(0, to) * 3)); }
     if (this.v < want - 0.15) h.go = clamp((want - this.v) * 0.9, 0.25, 1);
     else if (this.v > want + 0.5 || want < 0.2) h.stop = clamp((this.v - want) * 0.55 + (want < 0.2 ? 0.2 : 0), 0, 1);
     // stuck against something for a while: begin again from the nearest street
@@ -387,6 +417,8 @@ export class Ride {
   private still = 0;
 
   private ahead: { of: object; to: { p: Path; lane: Lane | null; turn: Turn | null; s: number; off: number } | null } | null = null;
+  /** Choose anew at the next junction. */
+  reroute(): void { this.ahead = null; }
   /** What comes after a piece of the way; the same answer until it is taken. */
   private after(w: { p: Path; lane: Lane | null; turn: Turn | null }): { p: Path; lane: Lane | null; turn: Turn | null; s: number; off: number } | null {
     if (w.turn) return { p: w.turn.to, lane: w.turn.to, turn: null, s: 0, off: this.edge(w.turn.to) };
@@ -394,7 +426,7 @@ export class Ride {
     const l = w.lane!, fit = l.turns.filter((t) => t.to.use !== 'bus' && (t.to.ridden || t.to.driven));
     let sum = 0;
     const k = fit.map((t) => (t.hand === 0 ? 3.2 : 0.8) * (t.to.node.gate ? 0.05 : 1) * (0.4 + Math.min(1, t.to.len / 80)) * (t.to.use === 'cycle' ? 2.5 : 1) * (t.to.road.rank > 5 ? 0.1 : 1)).map((v) => (sum += v));
-    const r = hash(this.picks, 611) * sum, t = fit[k.findIndex((v) => v >= r)], back = l.road.lanes[l.dir ? 0 : 1]?.find((q) => q.use !== 'bus');
+    const r = hash(this.picks, 611) * sum, t = fit.find((q) => this.route?.turns.has(q)) ?? fit[k.findIndex((v) => v >= r)], back = l.road.lanes[l.dir ? 0 : 1]?.find((q) => q.use !== 'bus');
     const to = t ? { p: t, lane: null, turn: t, s: 0, off: 0 } : back ? { p: back, lane: back, turn: null, s: 0, off: this.edge(back) } : null;
     this.ahead = { of: w.p, to };
     return to;

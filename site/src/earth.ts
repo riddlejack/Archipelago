@@ -6,7 +6,7 @@ import type { Spot } from './places';
 
 const EARTH = 6371000, D = Math.PI / 180;
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const FONT = 'ui-sans-serif, -apple-system, "Segoe UI", "Helvetica Neue", Arial, sans-serif';
+const FONT = 'Franklin, "Helvetica Neue", Arial, sans-serif', INK = '#131313', PAPER = '#f4f4f2', GO = '#087a3c';
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
 export interface Light extends Spot { by: string[] }
@@ -21,6 +21,8 @@ export class Earth extends Atlas {
   private streets?: Streets;
   private drift = true;
   private held = 0;
+  private idle = 0;
+  private pass = -1;
   /** what is being gone to, or looked at from the search: marked on the ground */
   private mark: { lat: number; lon: number; since: number } | null = null;
   private pointer: [number, number] | null = null;
@@ -38,7 +40,7 @@ export class Earth extends Atlas {
     this.streets = new Streets(() => { this.dirty = true; });
     this.lat = 24;
     // the visitor's own side of the Earth, as near as the clock says
-    this.lon = -new Date().getTimezoneOffset() / 4 + (calm ? 0 : 24);
+    this.lon = -new Date().getTimezoneOffset() / 4;
     this.settle();
     this.lay();
     let last = performance.now();
@@ -53,7 +55,14 @@ export class Earth extends Atlas {
     setInterval(() => { if (!this.asleep) this.dirty = true; }, 30000);
   }
 
-  shine(l: Light[]): void { this.lights = l; this.dirty = true; }
+  /** Places that people have worked on are in color, and the color runs a little way round them. */
+  shine(l: Light[]): void {
+    this.lights = l;
+    this.globe.spots = l.map((q) => [Math.cos(q.lat * D) * Math.cos(q.lon * D), Math.cos(q.lat * D) * Math.sin(q.lon * D), Math.sin(q.lat * D), 0.115]);
+    this.dirty = true;
+  }
+  /** The lamp goes over the globe once, and shows it in color where it is. */
+  scan(): void { if (!calm && this.pass < 0) this.pass = 0; }
   write(l: Label[]): void { this.labels = l; this.dirty = true; }
 
   private settle(): void {
@@ -62,11 +71,11 @@ export class Earth extends Atlas {
   /** Where the whole globe hangs in the window, beside the words. */
   private lay(): void {
     const tall = this.h > this.w * 1.15;
-    this.rest = tall ? [0, this.h * 0.24] : [this.w * 0.2, this.h * 0.07];
+    this.rest = tall ? [this.w * 0.12, this.h * 0.25] : [this.w * 0.2, this.h * 0.285];
     if (!this.flight && !this.mark && !this.bound) { this.R = this.whole; this.settle(); }
     this.dirty = true;
   }
-  private get whole(): number { return this.h > this.w * 1.15 ? this.w * 0.64 : Math.min(this.h * 0.53, this.w * 0.36); }
+  private get whole(): number { return this.h > this.w * 1.15 ? Math.min(this.w * 0.74, this.h * 0.36) : Math.min(this.h * 0.52, this.w * 0.32); }
   protected override size(): void { super.size(); if (this.rest) this.lay(); }
 
   private live(dt: number, now: number): void {
@@ -78,8 +87,16 @@ export class Earth extends Atlas {
       this.dirty = true;
       if (s.t >= 1) this.slide = null;
     }
-    if (this.drift && !calm && !this.flight && this.R < this.whole * 1.3 && now - this.held > 4000) { this.lon += dt * 1.3; this.dirty = true; }
-    if (this.mark && !calm) this.dirty = true;
+    // it turns in steps, as if copied anew each time
+    if (this.drift && !calm && !this.flight && !this.mark && this.R < this.whole * 1.3 && now - this.held > 2500) { this.idle += dt; if (this.idle > 0.16) { this.lon += this.idle * 2; this.idle = 0; this.dirty = true; } }
+    if (this.mark && !calm && now - this.mark.since < 600) this.dirty = true;
+    if (this.pass >= 0) {
+      this.pass += dt / 1.5;
+      const r = this.cv.width / this.w, x = this.w / 2 + this.shift[0] + this.R * 1.25 * (this.pass * 2 - 1);
+      this.globe.lamp = this.pass < 1 ? [x * r, this.R * 0.13 * r] : [0, 0];
+      if (this.pass >= 1) this.pass = -1;
+      this.dirty = true;
+    }
   }
   private glide(to: [number, number], s: number): void { this.slide = { from: [...this.shift], to, t: 0, s: calm ? 0.01 : s }; }
 
@@ -184,7 +201,7 @@ export class Earth extends Atlas {
     if (!this.streets) return;
     const { g } = this, r = this.cv.width / this.w, v = this.view, px = v.px;
     // the picture of the Earth is coarse from near by, and makes way for the drawing
-    if (px > 0.0003) { g.globalAlpha = 0.64 * clamp((Math.log(px) + 8.1) / 1.6, 0, 1); g.fillStyle = '#0c1115'; g.fillRect(0, 0, this.w, this.h); g.globalAlpha = 1; }
+    if (px > 0.0003) { g.globalAlpha = clamp((Math.log(px) + 8.1) / 1.6, 0, 1); g.fillStyle = PAPER; g.fillRect(0, 0, this.w, this.h); g.globalAlpha = 1; }
     document.body.toggleAttribute('data-map', px > 0.0012); // (whose map it is, said while it is seen)
     if (px > 0.0012) {
       if (!this.flight) this.streets.want(v);
@@ -202,7 +219,7 @@ export class Earth extends Atlas {
     if (px < 0.00016 || px > 0.12 || this.bound) return;
     const all = clamp((Math.log(px) + 8.8) * 1.2, 0, 1), taken: number[][] = [], tall = this.h > this.w * 1.15, words = tall ? [this.w, 140] : [this.w * 0.05 + 540, this.h * 0.15 + 145]; // (where the search stands)
     g.textAlign = 'left'; g.textBaseline = 'middle'; g.lineJoin = 'round';
-    g.font = `500 12px ${FONT}`;
+    g.font = `650 13px ${FONT}`;
     for (const l of this.labels) {
       if (taken.length > 60) break;
       const [x, y, f] = this.project(l.lat, l.lon);
@@ -211,48 +228,50 @@ export class Earth extends Atlas {
       const w = g.measureText(l.name).width + 12;
       if (taken.some(([a, b, c]) => x < a + c + 14 && a < x + w + 14 && Math.abs(b - y) < 20)) continue;
       taken.push([x, y, w]);
-      g.globalAlpha = all * 0.95; g.fillStyle = '#f4f3ee'; g.beginPath(); g.arc(x, y, 1.8, 0, 7); g.fill();
-      g.strokeStyle = '#07090cc0'; g.lineWidth = 3; g.strokeText(l.name, x + 8, y); g.fillText(l.name, x + 8, y);
+      g.globalAlpha = all * 0.95; g.fillStyle = INK; g.fillRect(x - 2, y - 2, 4, 4);
+      g.strokeStyle = PAPER; g.lineWidth = 5; g.strokeText(l.name, x + 8, y); g.fillText(l.name, x + 8, y);
     }
     g.globalAlpha = 1;
   }
 
   private shining(): void {
     const { g } = this;
-    for (const l of this.lights) {
-      const [x, y, f] = this.project(l.lat, l.lon);
-      if (f < 0.02 || this.bound) continue;
-      const a = clamp(f * 5, 0, 1), glow = g.createRadialGradient(x, y, 0, x, y, 13);
-      glow.addColorStop(0, `rgba(201,255,240,${0.75 * a})`); glow.addColorStop(0.22, `rgba(201,255,240,${0.28 * a})`); glow.addColorStop(1, 'rgba(201,255,240,0)');
-      g.fillStyle = glow; g.fillRect(x - 13, y - 13, 26, 26);
-      g.fillStyle = `rgba(255,255,255,${a})`; g.beginPath(); g.arc(x, y, 1.7, 0, 7); g.fill();
-    }
     const n = this.near;
     if (!n) return;
     const [x, y] = this.project(n.lat, n.lon), who = n.by.length ? `made better by ${n.by.slice(0, 2).join(' and ')}${n.by.length > 2 ? ` and ${n.by.length - 2} more` : ''}` : 'built in full';
-    g.textBaseline = 'alphabetic'; g.lineJoin = 'round'; g.strokeStyle = '#07090cd0'; g.lineWidth = 4;
-    g.font = `500 14px ${FONT}`;
+    g.textBaseline = 'alphabetic';
+    g.font = `650 15px ${FONT}`;
     const side = x > this.w - 260 ? -1 : 1;
-    g.textAlign = side > 0 ? 'left' : 'right';
-    g.strokeText(n.name, x + 14 * side, y - 1); g.fillStyle = '#f4f3ee'; g.fillText(n.name, x + 14 * side, y - 1);
-    g.font = `400 12px ${FONT}`;
-    g.strokeText(who, x + 14 * side, y + 15); g.fillStyle = '#f4f3eecc'; g.fillText(who, x + 14 * side, y + 15);
+    const wide = g.measureText(n.name).width;
+    g.font = `450 14px ${FONT}`;
+    const box = Math.max(wide, g.measureText(who).width) + 24, left = side > 0 ? x + 12 : x - 12 - box;
+    g.fillStyle = INK; g.fillRect(left, y - 24, box, 48);
+    g.textAlign = 'left'; g.fillStyle = PAPER;
+    g.fillText(who, left + 12, y + 15);
+    g.font = `650 15px ${FONT}`;
+    g.fillText(n.name, left + 12, y - 4);
   }
 
   private target(m: { lat: number; lon: number; since: number }): void {
     const { g } = this, [x, y, f] = this.project(m.lat, m.lon);
     if (f < 0) return;
-    const t = calm ? 0.4 : ((performance.now() - m.since) / 1800) % 1;
-    g.lineWidth = 1.4;
-    g.strokeStyle = '#c9fff0'; g.globalAlpha = 1 - t; g.beginPath(); g.arc(x, y, 5 + 22 * t, 0, 7); g.stroke();
-    g.globalAlpha = 1; g.beginPath(); g.arc(x, y, 5, 0, 7); g.stroke();
+    // four corners, as on a page that is lined up to be copied, closing in on it
+    const t = calm ? 1 : Math.min(1, (performance.now() - m.since) / 500), r = 13 + 30 * (1 - t) ** 3;
+    if (this.bound && this.px > 0.02) return;
+    for (const [c, w] of [[PAPER, 6], [GO, 3]] as const) {
+      g.strokeStyle = c; g.lineWidth = w; g.beginPath();
+      for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { g.moveTo(x + a * r, y + b * (r - 8)); g.lineTo(x + a * r, y + b * r); g.lineTo(x + a * (r - 8), y + b * r); }
+      g.stroke();
+    }
   }
   private cross(x: number, y: number): void {
     const { g } = this;
-    g.strokeStyle = '#c9fff0'; g.lineWidth = 1.2; g.beginPath(); g.arc(x, y, 9, 0, 7);
-    for (const [a, b] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) { g.moveTo(x + a * 12, y + b * 12); g.lineTo(x + a * 19, y + b * 19); }
-    g.stroke();
-    g.font = `500 12.5px ${FONT}`; g.textAlign = 'left'; g.textBaseline = 'middle'; g.lineJoin = 'round';
-    g.strokeStyle = '#07090cd0'; g.lineWidth = 4; g.strokeText('Go here', x + 26, y); g.fillStyle = '#f4f3ee'; g.fillText('Go here', x + 26, y);
+    for (const [c, w] of [[PAPER, 6], [GO, 3]] as const) {
+      g.strokeStyle = c; g.lineWidth = w; g.beginPath();
+      for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { g.moveTo(x + a * 13, y + b * 5); g.lineTo(x + a * 13, y + b * 13); g.lineTo(x + a * 5, y + b * 13); }
+      g.stroke();
+    }
+    g.font = `650 15px ${FONT}`; g.textAlign = 'left'; g.textBaseline = 'middle';
+    g.fillStyle = GO; g.fillRect(x + 24, y - 14, g.measureText('Copy this spot').width + 20, 28); g.fillStyle = '#fff'; g.fillText('Copy this spot', x + 34, y + 1);
   }
 }

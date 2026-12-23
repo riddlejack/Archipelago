@@ -183,9 +183,10 @@ export function water(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wind
     const o = open(plot, seaCells), b = bodies.find((q) => q.sea)!, c = look(b);
     doc.sea = { level: +seaAt.toFixed(2), back: c.back, takes: c.takes, ...o, surf: null };
   }
-  const names = [...new Set(still.filter((b) => b.name && b.kind !== 'pool' && b.parts.some((q) => q.ring < 2)).map((b) => b.name))].slice(0, 2);
-  const near = bodies.flatMap((b) => (b.kind === 'pool' || b.area < 400 ? [] : b.parts.filter((q) => q.ring === 0).flatMap((q) => q.p))), shore = wet[0] && near.length ? { banks: near, wet: wet[0], level: stillLevel[0], firm: null, walls: [] } : null;
-  return { files, wet, shore, doc: { water: doc, ocean: sea ? { level: +seaAt.toFixed(2) } : null }, line: names.length ? names.join(', ') : sea ? 'The sea' : `${still.length} waters` };
+  const banks = bodies.flatMap((b) => (b.kind === 'pool' || b.area < 400 ? [] : b.parts.filter((q) => q.ring === 0).flatMap((q) => q.p))), shore = wet[0] && banks.length ? { banks, wet: wet[0], level: stillLevel[0], firm: null, walls: [] } : null;
+  // (told while the draft is made: what one can walk to, not the lakes beyond the hills)
+  const near = (b: Body) => b.parts.some((q) => q.ring < 2), names = [...new Set([bodies.some((b) => b.sea && near(b)) ? 'The sea' : null, ...still.filter((b) => b.name && b.kind !== 'pool' && near(b)).map((b) => b.name)].filter(Boolean))].slice(0, 2), few = still.filter(near).length;
+  return { files, wet, shore, doc: { water: doc, ocean: sea ? { level: +seaAt.toFixed(2) } : null }, line: names.length ? names.join(', ') : few ? `${few} without a name` : 'None close by' };
 }
 
 const nearSea = (own: Uint8Array, o: number, n: number): boolean => { const i = o % n, j = Math.floor(o / n); for (const r of [6, 16, 30]) for (const [a, b] of [[r, 0], [-r, 0], [0, r], [0, -r], [r, r], [-r, -r], [r, -r], [-r, r]]) { const q = i + a, k = j + b; if (q >= 0 && k >= 0 && q < n && k < n && own[k * n + q]) return true; } return false; };
