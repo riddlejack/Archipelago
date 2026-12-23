@@ -187,8 +187,9 @@ def _roof(F, x, half, deep, y, rise, lift, near, crest) -> None:
     _beam(F.M, (float(c[0]), float(c[1])), tuple(F.a), long(1) + .05, F.y + yr - .06, k + .1, k * .8, k * .5, PITCHED)
     for s in (-1, 1):  # the dragon that swallows the ridge, its tail curled inward
         r, cx = k * 1.5, x + s * (long(1) - k * .4)
-        t = np.linspace(-.35, 1.35, 9) * math.pi
-        F.rib([(cx + s * (r * .75 * math.cos(a) - r * .25), yr + k * .8 + r * .95 * (1 + math.sin(a - math.pi / 2)) * .8, 0) for a in t], np.linspace(k * 1.1, k * .25, len(t)), np.linspace(k * 1.2, k * .4, len(t)), PITCHED)
+        t = np.linspace(-.5, 1.15, 11) * math.pi
+        R = r * np.linspace(1, .55, len(t))
+        F.rib([(cx + s * q * .8 * math.cos(a), yr + k * .6 + r * .9 + q * .9 * math.sin(a), 0) for a, q in zip(t, R)], np.linspace(k * 1.1, k * .3, len(t)), np.linspace(k * 1.1, k * .35, len(t)), PITCHED)
     if crest and near:  # two dragons after the pearl
         r = rise * .20
         b = F.at(x, 0, 0)
