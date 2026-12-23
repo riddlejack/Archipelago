@@ -12,7 +12,7 @@ import { cycleOf } from './person-gait';
 import { smooth } from './doings-cast';
 import { Rows } from './scooters';
 import { Riders, type Placed } from './riders';
-import { fullness, parking, type Pick } from './parking';
+import { fullness, parked, parking, type Pick } from './parking';
 import { FOUR, colourOf } from './vehicle-choice';
 import { PLAIN, TWO, drawn, kindOf } from './vehicles';
 import { Walks, type Walk } from './walks';
@@ -163,10 +163,11 @@ export class Street {
       s.notes.push({ part: rails.cable ? 'cable cars' : 'trams', how: 'invented', source: 'Photocopy', detail: `${rails.count} on the tracks and with the stops the map has; when they come, how full they are and, but for the best known, their paint are made up` });
     }
 
-    if (s.traffic.cars.length || slots.length) {
+    const bays = parked(doc.bays ?? [], pick, byHour([0.1, 0.1, 0.1, 0.1, 0.1, 0.12, 0.2, 0.4, 0.6, 0.7, 0.72, 0.72, 0.72, 0.72, 0.7, 0.66, 0.6, 0.5, 0.42, 0.35, 0.28, 0.2, 0.15, 0.12], hour));
+    if (s.traffic.cars.length || slots.length || bays.length) {
       const cars = (s.cars = await Cars.load(sky, doc, (walls ??= wallsOf(doc.rings[0], plan, buildings, (x, z) => terrain.height(x, z)))));
       s.group.add(cars.group);
-      const home = byHour([1, 1, 1, 1, 1, 1, 0.95, 0.88, 0.8, 0.8, 0.82, 0.85, 0.85, 0.85, 0.85, 0.85, 0.85, 0.88, 0.92, 0.95, 1, 1, 1, 1], hour), parked: CarAt[] = [];
+      const home = byHour([1, 1, 1, 1, 1, 1, 0.95, 0.88, 0.8, 0.8, 0.82, 0.85, 0.85, 0.85, 0.85, 0.85, 0.85, 0.88, 0.92, 0.95, 1, 1, 1, 1], hour), standing: CarAt[] = [];
       slots.forEach((p, i) => {
         if (bikes.has(i)) return;
         if (p.luck > fullness(roads, home, plan.density(p.x, p.z))) return;
@@ -174,12 +175,18 @@ export class Street {
         const c: CarAt = { x: p.x, y: 0, z: p.z, yaw: p.yaw, pitch: 0, kind: p.kind as CarKind, colour: p.colour, seed: p.seed, lights: 0, brake: 0, speed: 0, steer: p.steer };
         s.settle(c);
         if (p.roll) { c.roll! += p.roll; c.y += (Math.abs(Math.sin(p.roll)) * p.wid) / 2; }
-        parked.push(c);
+        standing.push(c);
       });
-      cars.setParked(parked);
-      s.parked = parked;
-      await cars.ready([...parked, ...s.traffic.cars as { kind: CarKind; seed: number }[]]);
-      if (parked.length) s.notes.push({ part: 'parked cars', how: 'invented', source: 'Photocopy', detail: `${parked.length} in the bays each street has room for, as the country parks, clear of junctions, crossings, hydrants and stops` });
+      const kerbside = standing.length;
+      for (const p of bays) {
+        const c: CarAt = { x: p.x, y: 0, z: p.z, yaw: p.yaw, pitch: 0, kind: p.kind as CarKind, colour: p.colour, seed: p.seed, lights: 0, brake: 0, speed: 0 };
+        s.settle(c);
+        standing.push(c);
+      }
+      cars.setParked(standing);
+      s.parked = standing;
+      await cars.ready([...standing, ...s.traffic.cars as { kind: CarKind; seed: number }[]]);
+      if (kerbside) s.notes.push({ part: 'parked cars', how: 'invented', source: 'Photocopy', detail: `${kerbside} in the bays each street has room for, as the country parks, clear of junctions, crossings, hydrants and stops` });
       if (s.traffic.cars.length) s.notes.push({ part: 'traffic', how: 'invented', source: 'Photocopy', detail: `${s.traffic.cars.length} cars${s.traffic.riders.length ? ` and ${s.traffic.riders.length} on two wheels` : ''}, of the kinds the country drives and as many as the size of each road and the hour suggest, on the ${roads.left ? 'left' : 'right'}; lights where the map has them, their timing made up` });
     }
     const kit = s.traffic.riders.length || s.walkers.list.length || s.walkers.standing.length || doc.folk?.spots.length ? await heads : null;

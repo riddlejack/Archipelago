@@ -315,6 +315,162 @@ def capital(fine: bool):
     return M.all()
 
 
+def man(P, seed=0):
+    """Somebody of the last three centuries in a long coat and trousers, one hand at the lapel, the other by the side with a roll of paper. One high, looking along +z."""
+    x, y, z = P[..., 0], P[..., 1], P[..., 2]
+    up = lambda t, v: np.interp(y, t, v)
+    a = np.arctan2(x, z)
+    d = np.full(x.shape, 9.0, np.float32)
+    for s, fz, kz in ((-1, .045, .035), (1, -.012, .004)):  # one foot forward
+        hip, knee, foot = (s * .045, .50, 0), (s * .054, .28, kz), (s * .058, .05, fz)
+        d = blend(d, limb(P, hip, knee, .056, .041) - .003 * ridge(y * 60 + s * x * 40), .015)
+        d = blend(d, limb(P, knee, foot, .041, .034) - .004 * ridge(y * 75 + x * 50), .012)
+        d = blend(d, np.maximum(egg(P, (s * .064, .020, fz + .035), (.030, .030, .068)), -y + .003), .012)
+    rx = up([.26, .40, .50, .58, .66, .74, .80, .83, .86], [.120, .110, .098, .086, .098, .112, .104, .058, .036])
+    rz = up([.26, .40, .50, .58, .66, .74, .80, .83, .86], [.094, .086, .078, .066, .074, .076, .062, .046, .036])
+    body = np.sqrt((x / rx) ** 2 + ((z + .004) / rz) ** 2)
+    coat = (body - 1) * np.minimum(rx, rz) * .92 - up([.26, .50, .60, .62], [.010, .006, .002, 0]) * ridge(a * 5 + y * 3 + seed, .8)
+    coat = np.maximum(np.maximum(coat, .27 - y), y - .85)
+    open_ = np.where(z > .02, np.abs(x + .004) - up([.26, .54, .60, .80], [.052, .012, .006, .040]), 9)  # it falls open below the waist and over the shirt
+    shell = np.maximum(coat, -(coat + .014))
+    shell = np.maximum(shell, -open_ * .8)
+    vest = np.maximum((body - .93) * np.minimum(rx, rz) * .92, np.maximum(.46 - y, y - .85))
+    d = blend(d, vest, .006)
+    d = blend(d, shell, .004)
+    for s in (-1, 1):  # the lapels
+        d = blend(d, limb(P, (s * .046, .80, .050), (s * .012, .61, .074), .016, .008), .006)
+    for s, elbow, hand in ((-1, (-.158, .635, .006), (-.055, .700, .100)), (1, (.150, .630, -.018), (.150, .480, .040))):
+        fold = .004 * ridge(np.linalg.norm(P - np.array(elbow), axis=-1) * 85)
+        d = blend(d, limb(P, (s * .100, .775, -.004), elbow, .043, .033) - fold, .016)
+        d = blend(d, limb(P, elbow, hand, .033, .025) - fold, .010)
+        d = blend(d, egg(P, np.array(hand) + (np.array(hand) - np.array(elbow)) * .16, (.017, .022, .017)), .007)
+    d = np.minimum(d, limb(P, (.150, .455, -.03), (.150, .455, .10), .013, .013))
+    d = blend(d, limb(P, (0, .80, -.004), (0, .89, .010), .036, .030), .014)
+    d = blend(d, np.maximum(np.abs(y - .845) - .014, np.abs(np.hypot(x, z - .002) - .040) - .008), .006)  # a collar
+    H = P - np.array([0, .925, .016])
+    head = blend(egg(H, (0, .008, 0), (.045, .060, .054)), egg(H, (0, -.030, .018), (.032, .034, .036)), .020)
+    head = blend(head, limb(H, (0, .012, .050), (0, -.010, .063), .0055, .0095), .008)
+    for e in (-1, 1):
+        head = cut(head, egg(H, (e * .0175, .010, .056), (.0125, .0085, .011)), .007)
+        head = blend(head, egg(H, (e * .046, -.004, -.002), (.007, .015, .010)), .005)
+    head = blend(head, limb(H, (-.024, .021, .046), (.024, .021, .046), .006, .006), .007)
+    hair = egg(H, (0, .014, -.012), (.051, .060, .054)) - .004 * ridge(np.arctan2(H[..., 0], H[..., 2]) * 8 + H[..., 1] * 50)
+    head = blend(head, np.maximum(hair, H[..., 2] - .026), .006)
+    return blend(d, head, .010)
+
+
+def _four(P, legs, thick):
+    """The four legs of a beast, each through its joints from the body down to a foot."""
+    d = np.full(P.shape[:-1], 9.0, np.float32)
+    for joints in legs:
+        k = np.linspace(0, len(thick) - 1, len(joints))
+        r = np.interp(k, np.arange(len(thick)), thick)
+        leg = limb(P, joints[0], joints[1], r[0], r[1])
+        for i in range(1, len(joints) - 1):
+            leg = blend(leg, limb(P, joints[i], joints[i + 1], r[i], r[i + 1]), .010)
+        d = np.minimum(d, leg)
+    return d
+
+
+def rider(P):
+    """A man in a cloak on a walking horse. One high from its hooves to the crown of the rider's head, looking along +z."""
+    x, y, z = P[..., 0], P[..., 1], P[..., 2]
+    trunk = blend(egg(P, (0, .470, -.13), (.105, .112, .150)), egg(P, (0, .470, .10), (.098, .118, .135)), .10)
+    trunk = blend(trunk, egg(P, (0, .455, -.01), (.105, .105, .20)), .06)
+    d = blend(trunk, limb(P, (0, .520, .17), (0, .720, .300), .078, .050), .06)  # an arched neck
+    d = blend(d, limb(P, (0, .735, .300), (0, .620, .415), .047, .030), .022)  # and a head drawn in
+    d = blend(d, egg(P, (0, .607, .425), (.026, .026, .026)), .015)
+    d = blend(d, egg(P, (0, .700, .325), (.036, .046, .045)), .02)
+    for s in (-1, 1):
+        d = blend(d, limb(P, (s * .022, .765, .290), (s * .026, .812, .292), .012, .004), .006)
+        d = cut(d, egg(P, (s * .042, .722, .345), (.010, .008, .010)), .006)
+    mane = np.maximum(limb(P, (0, .580, .115), (0, .775, .262), .034, .024), np.abs(x) - .022) - .006 * ridge((y - z) * 90)
+    d = blend(d, mane, .010)
+    d = blend(d, _four(P, [[(.056, .42, -.17), (.060, .27, -.125), (.060, .175, -.235), (.060, .045, -.215), (.060, .015, -.195)], [(-.056, .42, -.15), (-.060, .28, -.075), (-.060, .175, -.150), (-.060, .045, -.105), (-.060, .015, -.085)],
+                           [(.054, .42, .15), (.056, .245, .160), (.056, .125, .155), (.056, .045, .150), (.056, .015, .165)], [(-.054, .42, .16), (-.056, .315, .270), (-.056, .205, .235), (-.056, .130, .215), (-.056, .100, .235)]], [.066, .037, .023, .017, .027]), .022)
+    tail = limb(P, (0, .530, -.265), (0, .400, -.340), .026, .036)
+    d = blend(d, blend(tail, limb(P, (0, .400, -.340), (0, .170, -.330), .036, .010), .02) - .006 * ridge(x * 130 + y * 14), .016)
+    d = blend(d, np.maximum(np.abs(trunk) - .010, np.maximum(np.abs(z + .02) - .095, .47 - y)), .006)  # a cloth under the saddle
+    # who rides
+    for s in (-1, 1):
+        d = blend(d, limb(P, (s * .050, .600, -.030), (s * .128, .500, .070), .044, .034), .016)
+        d = blend(d, limb(P, (s * .128, .500, .070), (s * .124, .345, .040), .032, .022), .010)
+        d = blend(d, egg(P, (s * .124, .322, .066), (.018, .015, .042)), .010)
+    chest = blend(egg(P, (0, .640, -.030), (.078, .110, .064)), egg(P, (0, .745, -.022), (.096, .080, .062)), .05)
+    chest = blend(chest, limb(P, (-.070, .800, -.022), (.070, .800, -.022), .036, .036), .04) - .004 * ridge(y * 70 + x * 40)
+    d = blend(d, chest, .02)
+    for s, elbow, hand in ((1, (.118, .690, -.010), (.050, .625, .085)), (-1, (-.128, .705, .000), (-.120, .700, .115))):
+        d = blend(d, limb(P, (s * .092, .795, -.022), elbow, .038, .030), .012)
+        d = blend(d, limb(P, elbow, hand, .029, .019), .008)
+        d = blend(d, egg(P, hand, (.018, .016, .018)), .006)
+    d = np.minimum(d, limb(P, (-.120, .690, .105), (-.120, .720, .185), .007, .007))
+    cape = np.maximum(limb(P, (0, .770, -.045), (0, .500, -.150), .092, .140) - .012 * ridge(x * 62 + 1), z + .036)
+    d = blend(d, np.maximum(cape, y - .815), .012)
+    d = blend(d, limb(P, (0, .800, -.020), (0, .880, -.012), .038, .032), .014)
+    H = (P - np.array([0, .918, -.006])) / .96
+    head = blend(egg(H, (0, .008, 0), (.045, .060, .054)), egg(H, (0, -.030, .018), (.032, .034, .036)), .020)
+    head = blend(head, limb(H, (0, .012, .050), (0, -.010, .063), .0055, .0095), .008)
+    head = blend(head, np.maximum(egg(H, (0, .016, -.012), (.053, .064, .056)) - .004 * ridge(H[..., 0] * 120), H[..., 2] - .026), .006) * .96
+    return blend(d, head, .008)
+
+
+def dog(P):
+    """A dog that sits and waits, one high to the tips of its ears."""
+    x, y, z = P[..., 0], P[..., 1], P[..., 2]
+    d = blend(egg(P, (0, .235, -.150), (.170, .200, .190)), limb(P, (0, .270, -.080), (0, .560, .070), .160, .135), .10)
+    d = blend(d, egg(P, (0, .480, .105), (.130, .160, .110)), .06)  # its chest
+    for s in (-1, 1):
+        d = blend(d, limb(P, (s * .085, .460, .100), (s * .080, .060, .150), .060, .040), .03)
+        d = blend(d, egg(P, (s * .080, .030, .185), (.048, .036, .066)), .02)
+        d = blend(d, egg(P, (s * .150, .170, -.075), (.070, .140, .150)), .03)
+        d = blend(d, egg(P, (s * .165, .034, .040), (.045, .036, .100)), .02)
+    d = blend(d, limb(P, (0, .590, .060), (0, .740, .100), .115, .100), .05)
+    head = blend(egg(P, (0, .800, .110), (.115, .105, .115)), limb(P, (0, .775, .180), (0, .755, .290), .058, .040), .05)
+    head = blend(head, egg(P, (0, .775, .325), (.022, .018, .018)), .012)
+    for s in (-1, 1):
+        ear = limb(P, (s * .070, .865, .085), (s * .088, .975, .090), .042, .010)
+        head = blend(head, cut(ear, egg(P, (s * .084, .915, .125), (.022, .040, .024)), .010), .02)
+        head = cut(head, egg(P, (s * .046, .822, .208), (.016, .011, .016)), .010)
+    d = blend(d, head, .04)
+    t = np.linspace(0, 1.45 * np.pi, 9)  # its tail curls over its back
+    q = [(.030 + .02 * k, .215 + .090 * np.sin(u), -.320 - .080 * np.cos(u) + .05) for k, u in enumerate(t)]
+    for a, b in zip(q, q[1:]):
+        d = blend(d, limb(P, a, b, .040, .038), .02)
+    return d - .0045 * ridge((y * 34 + 9 * np.abs(x)) + 1.6 * np.sin(z * 30), .8) * np.clip((.75 - y) * 6, 0, 1)
+
+
+def lion(P):
+    """A lion at rest with its head up, its paws before it. One high to the top of its mane."""
+    x, y, z = P[..., 0], P[..., 1], P[..., 2]
+    d = blend(egg(P, (0, .300, -.62), (.270, .290, .330)), limb(P, (0, .330, -.50), (0, .400, .16), .240, .250), .14)
+    for s in (-1, 1):
+        d = blend(d, egg(P, (s * .235, .230, -.62), (.115, .220, .270)), .05)  # haunches
+        d = blend(d, limb(P, (s * .270, .070, -.52), (s * .285, .060, -.26), .062, .068), .03)
+        d = blend(d, limb(P, (s * .180, .330, .15), (s * .185, .080, .23), .105, .078), .05)
+        d = blend(d, limb(P, (s * .185, .072, .20), (s * .180, .064, .66), .074, .064), .03)
+        paw = egg(P, (s * .180, .062, .72), (.082, .062, .098))
+        for k in (-1, 0, 1):
+            paw = cut(paw, limb(P, (s * .180 + k * .028 + .014, .10, .78), (s * .180 + k * .028 + .014, .0, .83), .006, .006), .010)
+        d = blend(d, paw, .02)
+    a = np.arctan2(x, y - .68)
+    mane = blend(egg(P, (0, .650, .220), (.300, .345, .240)), egg(P, (0, .420, .270), (.225, .270, .180)), .08)
+    r = np.hypot(x, y - .68)
+    mane -= .030 * ridge(a * 7 + 2.2 * np.sin(r * 16) + z * 7, .8) + .014 * ridge(a * 15 + r * 34 + z * 12, .8)
+    d = blend(d, mane, .03)
+    head = blend(egg(P, (0, .745, .390), (.150, .160, .150)), slab(P, (0, .690, .520), (.078, .070, .080), soft=.045), .05)
+    head = blend(head, limb(P, (0, .820, .500), (0, .735, .600), .034, .042), .03)
+    head = blend(head, egg(P, (0, .722, .612), (.046, .026, .022)), .012)
+    head = cut(head, limb(P, (-.052, .668, .595), (.052, .668, .595), .010, .010), .012)
+    head = blend(head, egg(P, (0, .618, .545), (.052, .042, .046)), .02)
+    for s in (-1, 1):
+        head = cut(head, egg(P, (s * .066, .796, .522), (.027, .017, .024)), .014)
+        head = blend(head, limb(P, (s * .030, .836, .515), (s * .098, .826, .490), .015, .012), .012)
+        head = blend(head, egg(P, (s * .150, .880, .330), (.046, .050, .030)), .02)
+    d = blend(d, head, .025)
+    d = blend(d, blend(limb(P, (.10, .20, -.92), (.33, .055, -.72), .040, .034), limb(P, (.33, .055, -.72), (.39, .050, -.38), .034, .040), .02), .02)
+    return np.maximum(d, -y + .002)
+
+
 def daylight(p, n, solid, reach=1.1, rays=48):
     """How much of the day reaches each point, 0 to 1: the share of ways out, the squarer the more, that meet no stone within reach."""
     k = np.arange(rays) + .5
@@ -382,22 +538,57 @@ def swag(P, a, b, sag, r):
     return (np.linalg.norm(P - c, axis=-1) - thick - r * .28 * np.cos(P[..., 0] / r * 3.1) * np.cos(P[..., 1] / r * 3.3 + 1)) * .75
 
 
+def wing(P, root, tip, wide):
+    """A feathered wing half open, from the shoulder to its tip; `wide` how far its feathers hang under its edge."""
+    root, tip = np.array(root, float), np.array(tip, float)
+    span = np.linalg.norm(tip - root)
+    along = (tip - root) / span
+    q = P - root
+    t, z = np.clip((q * along).sum(-1) / span, 0, 1), q[..., 2] - (tip[2] - root[2]) * np.clip((q * along).sum(-1) / span, 0, 1)
+    down = -(q[..., 1] - along[1] * (q * along).sum(-1)) + .10 * span * np.sin(np.pi * t)
+    long = wide * (.45 + .75 * t) * np.sqrt(np.clip(1.04 - t ** 6, 0, 1))
+    feather = ridge((q * along).sum(-1) / span * 46 - down * 40)
+    d = np.maximum(np.maximum(np.abs(z) - .012 - .010 * (1 - down / max(wide, 1e-3)).clip(0, 1), -down), np.maximum(down - long - .010 * feather, np.maximum(-(q * along).sum(-1), (q * along).sum(-1) - span)))
+    return np.minimum(d - .003 * feather, limb(P, root, tip, .024, .014)) * .8
+
+
 def dial(P):
-    """What frames a clock on a great roof: a moulded ring on a plinth, a robed figure leaning on it from either side, crossed keys and a crown above. One high."""
+    """What frames a clock on a great roof: a moulded ring on a plinth, an angel sitting against it on either side with a wing thrown out, garlands
+    climbing its shoulders, and crossed keys and a crown on top. One high, and as wide as a third more."""
     x, y, z = P[..., 0], P[..., 1], P[..., 2]
-    d = slab(P, (0, .045, 0), (.50, .045, .13), soft=.01)
-    d = np.minimum(d, slab(P, (0, .110, 0), (.45, .030, .115), soft=.008))
-    q = np.hypot(x, y - .425)
+    d = slab(P, (0, .045, 0), (.72, .045, .13), soft=.01)
+    d = np.minimum(d, slab(P, (0, .105, 0), (.62, .028, .115), soft=.008))
+    q, t = np.hypot(x, y - .425), np.arctan2(x, y - .425)
     d = np.minimum(d, np.maximum(np.maximum(q - .245, np.abs(z) - .075), -y))
     d = np.minimum(d, np.hypot(q - .262, z - .062) - .030)
     d = np.minimum(d, np.hypot(q - .218, z - .074) - .012)
-    d = np.minimum(d, slab(P, (0, .21, 0), (.20, .09, .085), soft=.02))
-    for s in (-1, 1):  # scrolls running down from the ring, and somebody on them
-        w = np.hypot(x - s * .33, y - .22)
-        d = np.minimum(d, np.maximum(w - .085 + .012 * ridge(w * 70, 1.2), np.abs(z) - .075))
-        d = blend(d, figure(leaned(P, (s * .385, .145, .045), -s * .30, .60, s * .45), side=s, right="out" if s > 0 else "breast", left="side" if s > 0 else "book", beard=False, woman=s < 0, seed=40 + s) * .60, .012)
-    d = np.minimum(d, keys(P, (0, .72, .03), .22))
-    return np.minimum(d, np.minimum(tiara(P, (0, .712, .0), .28), slab(P, (0, .70, 0), (.09, .03, .06), soft=.01)))
+    d = np.minimum(d, slab(P, (0, .21, 0), (.30, .09, .085), soft=.02))
+    for s in (-1, 1):
+        # leaves and fruit up the shoulders of the ring, a scroll at either end of them
+        lump = .016 * np.cos(t * 34) * np.cos(z * 60 + s) + .012 * np.cos(q * 90 + t * 9)
+        d = np.minimum(d, np.maximum(np.hypot((q - .325) * .9, z - .01) - .050 - lump, np.abs(np.abs(t) - .95) * .32 - .19) * .75)
+        for cx, cy, r in ((.150, .725, .062), (.40, .235, .100)):
+            w, a = np.hypot(x - s * cx, y - cy), np.arctan2(y - cy, s * (x - s * cx))
+            d = np.minimum(d, np.maximum(w - r + .012 * ridge(w * 70 + a, 1.2), np.abs(z) - .070))
+        # the angel: hips on the scroll, back to the ring, a knee drawn up, an arm along the clock, a wing out to the side
+        hip, neck = (s * .470, .235, .070), (s * .395, .455, .070)
+        body = blend(limb(P, hip, (s * .425, .350, .075), .062, .052), limb(P, (s * .425, .350, .075), neck, .054, .040), .03)
+        body = blend(body, limb(P, (s * .340, .432, .080), (s * .455, .430, .080), .026, .026), .02)
+        folds = .008 * ridge(x * 46 * s + y * 58)
+        for foot, knee, r in (((s * .690, .135, .100), (s * .610, .285, .125), .046), ((s * .560, .130, .150), (s * .520, .295, .170), .042)):
+            body = blend(body, limb(P, hip, knee, .058, r), .03)
+            body = blend(body, limb(P, knee, foot, r, .026), .015)
+        body = blend(body, limb(P, (s * .560, .240, .120), (s * .630, .150, .110), .062, .070), .03) - folds
+        for a, e, h in (((s * .345, .430, .085), (s * .262, .400, .120), (s * .215, .500, .110)), ((s * .455, .425, .085), (s * .535, .375, .130), (s * .580, .440, .165))):
+            body = np.minimum(body, blend(limb(P, a, e, .026, .021), limb(P, e, h, .021, .014), .01))
+        body = blend(body, limb(P, neck, (s * .400, .500, .078), .022, .020), .01)
+        body = np.minimum(body, egg(P, (s * .402, .535, .084), (.034, .044, .038)))
+        body = np.minimum(body, egg(P, (s * .400, .548, .072), (.042, .042, .042)) - .005 * np.cos(x * 210) * np.cos(y * 170))
+        d = np.minimum(d, body)
+        d = np.minimum(d, wing(P, (s * .430, .440, .030), (s * .760, .560, -.010), .15))
+        d = np.minimum(d, wing(P, (s * .390, .450, .020), (s * .330, .700, -.030), .10))
+    d = np.minimum(d, keys(P, (0, .74, .03), .27))
+    return np.minimum(d, np.minimum(tiara(P, (0, .725, .0), .27), slab(P, (0, .71, 0), (.11, .035, .06), soft=.01)))
 
 
 def shield(P):
@@ -493,12 +684,16 @@ def carve(shape, lo, hi, h, reach=1.0, near=NEAR, far=FAR):
 
 
 def main():
-    """All of them, or those named: 0 to 5 are figures, c the capital, k the clock, s the arms."""
+    """All of them, or those named: 0 to 5 are figures, c the capital, k the clock, s the arms, m a man in a coat, r a rider, d a dog, l a lion."""
     want = sys.argv[1:]
     got = dict(np.load(OUT)) if want else {}
     jobs = [(str(i), 1, lambda P, who=who: figure(P, **who), (-.30, -.02, -.19), (.24, 1.09, .23), 1 / FINE) for i, who in enumerate(CAST)]
-    jobs.append(("k", 1, dial, (-.66, -.02, -.30), (.66, 1.05, .30), 1 / 150, 1, 5200, 1500))
+    jobs.append(("k", 1, dial, (-.82, -.02, -.20), (.82, 1.05, .30), 1 / 150, 1, 7000, 1900))
     jobs.append(("s", 1, shield, (-.60, .02, -.14), (.60, 1.05, .20), 1 / 150, 1, 3600, 1100))
+    jobs.append(("m", 1, man, (-.24, -.02, -.16), (.24, 1.02, .20), 1 / FINE))
+    jobs.append(("r", .5, rider, (-.20, -.02, -.44), (.20, 1.02, .50), 1 / 170, 1, 5200, 1500))
+    jobs.append(("d", 1, dog, (-.28, -.02, -.46), (.28, 1.02, .40), 1 / 120, 1, 2000, 700))
+    jobs.append(("l", .5, lion, (-.46, -.02, -1.06), (.46, 1.06, .90), 1 / 110, 1, 4200, 1200))
     solid = None
     for i, scale, *job in [*jobs, ("c", .1)]:
         if want and i not in want:

@@ -593,6 +593,13 @@ const STAND = {
     p.arm(R, { at: mix3([0.27, 0.90, 0.05], [0.36 + 0.09 * w, 1.80 - 0.02 * Math.abs(w), 0.10], g), elbow: [0.9, -0.8, -0.1], fingers: [lerp(0, 0.05 + 0.45 * w, g), lerp(-1, 1, smooth(0.35, 0.75, g)), 0.1 + 0.8 * g * (1 - g) * 4 * 0.5], palm: [lerp(-1, 0, g), 0, g] });
     p.loose(L);
   }),
+  /** a phone held up over the heads of those in front, in both hands; now and then brought down to see what came of it */
+  photoHigh: act(48, 17, (p, u) => {
+    const g = keys(u, [[0.03, 0], [0.12, 1], [0.80, 1], [0.92, 0]]), w = sin(u, 3) * 0.012;
+    stand(p, u, 0.25, { chest: [0, -0.05 * g], head: [0.05 * sin(u, 2), lerp(0.36, -0.20, g)] });
+    p.arm(R, { at: mix3([0.075, 1.18, 0.27], [0.055 + w, 1.79 + w, 0.27], g), elbow: [0.9, -0.9, -0.1], fingers: [-0.05, 1, lerp(0.75, 0.12, g)], palm: [0, lerp(0.7, 0, g), -1] });
+    p.arm(L, { at: mix3([0.15, 1.06, 0.20], [0.085 - w, 1.81 + w, 0.275], g), elbow: [0.9, -0.9, -0.1], fingers: [-0.35, 0.9, lerp(0.6, 0.12, g)], palm: [-0.5, 0, -0.8] });
+  }, [OPEN, PHONE]),
   dance: act(40, 4, (p, u) => {
     const x = sin(u, 1), b = Math.abs(sin(u, 2)), t = sin(u, 1, 0.12);
     p.trunk([0.075 * x, PELVIS_Y - 0.035 - 0.035 * b, 0], [0.16 * t, 0.03, 0.10 * x], [-0.22 * t, 0.06, -0.09 * x], [0.12 * t, 0.06 + 0.05 * sin(u, 4), -0.05 * x]);

@@ -14,7 +14,7 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 from scipy import ndimage
 
-from . import bigwall, column, panels, relief, stones, strata, surface, upright
+from . import bigwall, blocks, column, panels, relief, stones, strata, surface, upright
 from .raster import Grid, closed, fill
 
 STEEP = (.85, 1.35)  # a slope is a face from here (40 degrees) and wholly one from here (53)
@@ -1204,6 +1204,7 @@ def _leave(w, face: dict, land: Grid) -> None:
 def skin(w, log=None) -> None:
     """Mesh every face near enough to matter: `w.data["cliffs"]`, and the ground drawn back behind them, `w.data["under"]`."""
     w.data["cliffs"], w.data["under"], w._brink, w._green = [], {}, None, None
+    w.data.pop("blocks", None)
     face = w.data["cliff"]
     if not any(face[r].any() for r in SHEETS):
         return
@@ -1310,6 +1311,9 @@ def skin(w, log=None) -> None:
         return got
     with ThreadPoolExecutor(4) as ex:
         tiles = [q for q in ex.map(one, zip(jobs, v)) if q is not None]
+    if rock.stone is None:  # (what was photographed breaks as it does there)
+        tiles = blocks.set_out(tiles, rock.lie, None if rock.lie or rock.courses < .1 else rock.dip)
+        w.data["blocks"] = True
     if w.data.get("upright") and not w.data.get("column") and b >= .5:
         _follow(w, tiles)
     w.data["cliffs"] = [q for q in (_tucked(w, q) for q in tiles) if q is not None]
@@ -1450,5 +1454,5 @@ def pack(w, out) -> dict | None:
         stone["way"] = out.bin("c_way", np.vstack(way).T)
         if "walls" in stone:
             stone["walls"]["who"] = out.bin("c_who", np.vstack(who).T)
-    return dict(bedded=round(rock.bedded, 2), beds=out.bin("c_bed", rock.strip()), pile=PILE, dip=[round(q, 4) for q in rock.dip],
+    return dict(bedded=round(rock.bedded, 2), **(dict(blocks=True) if w.data.get("blocks") else {}), beds=out.bin("c_bed", rock.strip()), pile=PILE, dip=[round(q, 4) for q in rock.dip],
                 weak=[[round(float(v), 2) for v in q] for q in rock.weak], layers=[[round(float(a), 2), round(float(b), 2)] for a, b in zip(rock.top, rock.hard)], **(dict(lie=[round(q, 4) for q in rock.lie]) if rock.lie else {}), tiles=meta, position=out.bin("c_pos", split(P)), normal=out.bin("c_nor", np.vstack(nor).T), colour=paint(w, out), quads=out.bin("c_quad", I), **(dict(stone=stone) if stone else {}))
