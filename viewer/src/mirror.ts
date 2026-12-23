@@ -4,8 +4,11 @@
 //
 // It is drawn small, and not every frame. A ray from the water is followed into it by its depth, a few steps toward where it lands, so
 // the picture holds for waves, for water a little above or below the level, and for an eye that has moved on a bit since.
+//
+// It used to cost as much as the frame itself, in every third frame on the move. So the ground has patches of its own for it, coarser,
+// only where the mirror looks, and none of the bed (terrain.ts `glass`), and grass, which stands lower than a wave is wide, is left out.
 import * as THREE from 'three/webgpu';
-import { MOVERS, NEARBY } from './sun-maps';
+import { FOR_MIRROR, MOVERS, NEARBY } from './sun-maps';
 import { Break, Fn, If, Loop, dot, float, int, renderGroup, texture, uniform, vec2, vec3, vec4 } from './nodes';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -45,7 +48,7 @@ export class Mirror {
     const d = (this.target.depthTexture = new THREE.DepthTexture(1, 1));
     d.type = renderer.reversedDepthBuffer ? THREE.FloatType : THREE.UnsignedIntType;
     this.camera.updateProjectionMatrix = () => this.project();
-    for (const l of [MOVERS, NEARBY]) this.camera.layers.enable(l); // people, cars, and the plants close by
+    for (const l of [MOVERS, NEARBY, FOR_MIRROR]) this.camera.layers.enable(l); // people, cars, the plants close by, and the ground as it is drawn here
   }
 
   /** Before anything chooses what to draw: whether the mirror will be drawn this frame, and where it looks. `level` is null with no water in view. */
@@ -114,6 +117,9 @@ export class Mirror {
     }
     c.projectionMatrixInverse.copy(M).invert();
   }
+
+  /** What it is about to see, and from which level up; null in a frame that does not draw it. */
+  get sees(): { view: THREE.Frustum; level: number } | null { return this.due ? { view: this.also.view, level: this.level.value } : null; }
 
   /** Draw it, if it is due. `with_` is the way the frame's own pass sees materials, so that none is built twice. */
   draw(scene: THREE.Scene, hide: THREE.Object3D[], height: number, clear: THREE.Color, with_: unknown): void {

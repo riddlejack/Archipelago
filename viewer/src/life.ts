@@ -41,8 +41,10 @@ class Site {
   private readonly sward: number[][];
   /** patches a herd or a flock already has: x, z, how wide */
   readonly taken: [number, number, number][] = [];
-  /** bushes about the eye: x, z, top, half their width */
-  private readonly bushes: [number, number, number, number][];
+  /** bushes about the eye: x, z, top, half their width, height */
+  private readonly scrub: [number, number, number, number, number][];
+  /** those of them that would hide the animal now being placed */
+  private bushes: [number, number, number, number, number][];
   private tri: { p: Float32Array; i: ArrayLike<number> }[] = [];
 
   constructor(readonly ground: PlantGround, readonly terrain: Terrain, trees: Trees, private readonly water: Water, plants: Plants, doc: WorldDoc) {
@@ -51,7 +53,8 @@ class Site {
     const first = shot ? undefined : doc.views?.[0], near = first && Math.max(Math.abs(first.x), Math.abs(first.z)) < ground.half * 0.7 ? first : undefined, x0 = near?.x ?? 0, z0 = near?.z ?? 0;
     this.eye.set(x0, terrain.height(x0, z0) + 1.6, z0);
     if (shot) this.eye.set(...shot.position);
-    this.bushes = plants.thickets(x0, z0, 90);
+    this.scrub = plants.thickets(x0, z0, 90);
+    this.bushes = this.scrub.filter((b) => b[4] > 0.6);
     this.look = shot ? shot.yaw : near?.yaw ?? doc.look ?? null;
     const p = doc.photos[0];
     this.sward = (doc.plants?.sward ?? []) as number[][];
@@ -128,7 +131,8 @@ class Site {
     this.near = small ? Math.min(CLEAR, Math.max(8, 6 + size * 36)) : CLEAR;
     this.berth = small ? 1.5 : 6;
     this.hides.clear();
-    if (small) this.sward.forEach((g, c) => { if (g[1] > 0.12 && g[0] > size * 1.1) this.hides.add(c); });
+    this.bushes = this.scrub.filter((b) => b[4] > (small ? size * 0.7 : 0.6));
+    if (small) this.sward.forEach((g, c) => { if (g[1] > 0.12 && g[0] > size * 0.6) this.hides.add(c); });
     return small;
   }
 

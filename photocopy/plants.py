@@ -166,7 +166,7 @@ def _calm(c: tuple) -> tuple:
     pure = float(np.clip(((g - b) / max(g, 1e-3) - .40) / .25, 0, 1)) * (g >= r)
     lum = .3 * r + .6 * g + .1 * b
     k = 1 + pure * (min(1.0, (.070 / max(lum, 1e-3)) ** .72) - 1)
-    return round(r * k, 4), round(g * k, 4), round(max(b, pure * .34 * g) * k, 4)
+    return round(r * k, 4), round(g * k, 4), round(max(b, pure * .28 * g) * k, 4)
 
 
 def _reeds(season: int, cold: float) -> tuple[float, float, float]:

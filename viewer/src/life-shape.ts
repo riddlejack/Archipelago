@@ -258,7 +258,7 @@ const FORMS: Record<string, Beast> = {
   goat: GOAT,
   sheep: { ...GOAT, len: 1.28, top: [[0, .76], [.03, .92], [.10, .985], [.24, 1.0], [.45, .985], [.65, .99], [.80, 1.0], [.90, .965], [.96, .88], [1, .74]], low: [[0, .62], [.05, .46], [.14, .38], [.28, .335], [.5, .315], [.72, .32], [.86, .35], [.94, .42], [1, .56]],
     wide: [[0, .10], [.04, .19], [.12, .235], [.25, .25], [.5, .262], [.68, .25], [.82, .22], [.93, .17], [1, .09]], box: .9, neck: { f: .89, y: .78, len: .34, a: [34, 52], deep: [.225, .150], wide: [.160, .118] }, head: { len: .43, jaw: .112, nose: .068, wide: .088, a: -40, crown: .8 },
-    ear: { len: .16, wide: .042, out: 84, up: -8 }, fore: fore(1.35, .9, .70), hind: hind(1.35, .95, .74), stance: [.10, .12], tail: { len: .22, r: .036, tip: .03, a: -96, droop: 0 }, stride: .52 },
+    ear: { len: .16, wide: .042, out: 84, up: -8 }, fore: fore(1.35, .9, .70), hind: hind(1.35, .95, .74), stance: [.10, .12], tail: { len: .25, r: .042, tip: .03, a: -128, droop: 30 }, stride: .52 },
   horse: HORSE,
   zebra: { ...HORSE, len: 1.10, low: swell(HORSE.low, -.03), neck: { ...HORSE.neck, len: .50, a: [32, 50], mane: .045 }, ear: { len: .15, wide: .034, out: 24, up: 56 }, tail: { len: .46, r: .018, tip: .030, a: -102, droop: 6 }, head: { ...HORSE.head, len: .40, jaw: .096 } },
   cattle: CATTLE,

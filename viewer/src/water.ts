@@ -69,6 +69,11 @@ export class Water {
   private readonly far = new FarShore();
   /** levels to look for near the eye: x, z, height */
   private readonly shores: number[] = [];
+  /** the water in pieces of some fifty metres: x, z, height, square metres */
+  private readonly pieces: number[] = [];
+  private mirrored = false;
+  /** the share of the picture that water fills, as far as it had to be counted */
+  share = 0;
   private readonly beat = uniform(0).setGroup(renderGroup);
   private readonly clock = uniform(0).setGroup(renderGroup);
   /** turns the grain of the reflections from frame to frame, where frames are gathered (temporal.ts) */
@@ -177,6 +182,7 @@ export class Water {
         takes.set([...q.takes, q.level === null ? 1 : 0], v * 4);
       }
       for (let v = 0, k = Math.max(1, Math.floor(n / 1500)); v < n; v += k) if (d.bodies[who[v]].area > 4000) w.shores.push(P[v * 3], P[v * 3 + 2], P[v * 3 + 1]);
+      w.cut(P, new Uint32Array(i), (v) => d.bodies[who[v]].area > 4000);
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(P, 3));
       g.setAttribute('back', new THREE.BufferAttribute(back, 4));
@@ -711,9 +717,12 @@ out.assign(vec3(e.at, 1));
   }
 
   /** Before anything chooses what to draw (mirror.ts). */
-  plan(camera: THREE.PerspectiveCamera, ready: boolean, still: boolean): void {
-    this.glass.plan(camera, ready && this.meshes.length && this.inView(camera) ? this.level(camera.position) : null, still);
+  plan(camera: THREE.PerspectiveCamera, ready: boolean, still: boolean, all = false): void {
+    this.glass.plan(camera, ready && this.meshes.length && (all || this.inView(camera)) ? this.level(camera.position) : null, still);
   }
+
+  /** What the mirror will look at in this frame, or null. */
+  get mirrors(): { view: THREE.Frustum; level: number } | null { return this.glass.sees; }
 
   /** The mirror's picture, just before the frame's own. */
   reflect(scene: THREE.Scene, height: number, sky: THREE.Object3D[], way: unknown): void {
@@ -723,16 +732,47 @@ out.assign(vec3(e.at, 1));
   }
   private readonly haze = new THREE.Color(0, 0, 0);
 
-  /** Is any water before the camera, near enough to make out what it mirrors? */
-  private inView(camera: THREE.PerspectiveCamera): boolean {
-    const s = this.shores, e = camera.position, d = camera.getWorldDirection(new THREE.Vector3()), l = Math.hypot(d.x, d.z);
-    if (l < 0.3) return true;
-    const c = Math.cos(Math.min(Math.PI, Math.atan(Math.tan((camera.fov * Math.PI) / 360) * Math.hypot(1, camera.aspect)) / Math.max(l, 0.3) + 0.1));
-    for (let i = 0; i < s.length; i += 3) {
-      const x = s[i] - e.x, z = s[i + 1] - e.z, r = Math.hypot(x, z);
-      if (r < 60 || (r < 4000 && x * d.x + z * d.z > c * r * l)) return true;
+  /** Cut the water's triangles into pieces small enough to say of each whether it is in view. */
+  private cut(P: Float32Array, index: Uint32Array, counts: (v: number) => boolean): void {
+    let all = 0;
+    const plan = (a: number, b: number, c: number) => Math.abs((P[b * 3] - P[a * 3]) * (P[c * 3 + 2] - P[a * 3 + 2]) - (P[c * 3] - P[a * 3]) * (P[b * 3 + 2] - P[a * 3 + 2])) / 2;
+    for (let t = 0; t < index.length; t += 3) if (counts(index[t])) all += plan(index[t], index[t + 1], index[t + 2]);
+    const side = Math.max(50, Math.sqrt(all / 6000)), cells = new Map<string, number[]>();
+    for (let t = 0; t < index.length; t += 3) {
+      const [a, b, c] = [index[t], index[t + 1], index[t + 2]];
+      if (!counts(a)) continue;
+      const long = Math.max(Math.hypot(P[a * 3] - P[b * 3], P[a * 3 + 2] - P[b * 3 + 2]), Math.hypot(P[b * 3] - P[c * 3], P[b * 3 + 2] - P[c * 3 + 2]), Math.hypot(P[c * 3] - P[a * 3], P[c * 3 + 2] - P[a * 3 + 2]));
+      const n = Math.ceil(long / side), size = plan(a, b, c) / (n * n), y = (P[a * 3 + 1] + P[b * 3 + 1] + P[c * 3 + 1]) / 3;
+      for (let i = 0; i < n; i++) for (let j = 0; j < n - i; j++) for (const up of j < n - i - 1 ? [1 / 3, 2 / 3] : [1 / 3]) {
+        const u = (i + up) / n, v = (j + up) / n, x = P[a * 3] + (P[b * 3] - P[a * 3]) * u + (P[c * 3] - P[a * 3]) * v, z = P[a * 3 + 2] + (P[b * 3 + 2] - P[a * 3 + 2]) * u + (P[c * 3 + 2] - P[a * 3 + 2]) * v;
+        const key = `${Math.floor(x / side)},${Math.floor(z / side)},${Math.round(y)}`, q = cells.get(key);
+        if (q) { q[0] += x * size; q[1] += z * size; q[2] += y * size; q[3] += size; } else cells.set(key, [x * size, z * size, y * size, size]);
+      }
     }
-    return false;
+    for (const [x, z, y, m] of cells.values()) if (m > 0) this.pieces.push(x / m, z / m, y / m, m);
+  }
+
+  /**
+   * Does water fill enough of the picture to show what it mirrors? The mirror costs a second drawing of the world, and it used to be
+   * paid for any water within four kilometres: for a thread of river far behind the trees, and for one at one's back.
+   */
+  private inView(camera: THREE.PerspectiveCamera): boolean {
+    const s = this.pieces, e = camera.position, M = camera.matrixWorld.elements, P = camera.projectionMatrix.elements;
+    const least = this.mirrored ? 0.003 : 0.004;
+    let share = 0;
+    for (let i = 0; i < s.length && share < least; i += 4) {
+      const x = s[i] - e.x, z = s[i + 1] - e.z, y = s[i + 2] - e.y, r = Math.hypot(x, y, z);
+      if (y >= 0) continue;
+      const ahead = -(x * M[8] + y * M[9] + z * M[10]), half = Math.sqrt(s[i + 3]) * 0.7;
+      if (ahead < -half || r > 6000) continue;
+      // the part of the piece inside the frame, by how far its middle stands from each edge
+      const across = 0.5 + (ahead - Math.abs(x * M[0] + y * M[1] + z * M[2]) * P[0]) / (2 * half * Math.hypot(1, P[0]));
+      const down = 0.5 + (ahead - Math.abs(x * M[4] + y * M[5] + z * M[6]) * P[5]) / (2 * half * Math.hypot(1, P[5]));
+      if (across <= 0 || down <= 0) continue;
+      share += Math.min(0.25, ((s[i + 3] * -y) / Math.max(r, half) ** 3) * P[0] * P[5] * 0.25) * Math.min(1, across) * Math.min(1, down);
+    }
+    this.share = share;
+    return (this.mirrored = share >= least);
   }
 
   /** How high the water nearest the eye stands. */

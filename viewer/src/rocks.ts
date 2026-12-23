@@ -46,7 +46,7 @@ export function usualRock(doc: WorldDoc): readonly number[] | null {
   return doc.materials?.list.find((q) => q.id === doc.cliffs?.kind)?.colour ?? null;
 }
 /** A river's stones come from everywhere up the valley, and most of that is the valley's own rock; dry, they are dusted paler than a clean break of it. */
-export const gathered = (any: number, rock: number): number => any ** 0.15 * Math.min(1, rock * 1.45) ** 0.85;
+export const gathered = (any: number, rock: number): number => any ** 0.08 * Math.min(1, rock * 1.15) ** 0.92;
 /** A river's worth of stone colours, the same as the gravel's: most are grey, some warm, a few pale or rusty. */
 const DYES = [[1, 1, 1.02], [0.8, 0.82, 0.86], [1.1, 1, 0.86], [1.55, 1.5, 1.42], [1.05, 0.78, 0.62], [0.62, 0.63, 0.66], [0.95, 1, 0.92]], SHARE = [0.34, 0.54, 0.74, 0.81, 0.88, 0.95, 1];
 const pick = (r: number): number => SHARE.findIndex((s) => r <= s);
