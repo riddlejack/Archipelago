@@ -10,6 +10,7 @@ import { dice, overland, survey, told, turn, type Files, type Kit, type Plot, ty
 import { roads } from './roads';
 import { seen } from './sat';
 import { trees } from './trees';
+import { vista } from './vistas';
 import { water } from './water';
 
 export type PartName = 'heights' | 'map' | 'colour' | 'ground' | 'houses' | 'roads' | 'trees' | 'water';
@@ -103,6 +104,9 @@ export async function make(lat: number, lon: number, o: { data: string; name?: s
   while (sun(lat, lon, ms).alt > aim && ms < noon + 9 * 3.6e6) ms += 6e5;
   const s = sun(lat, lon, ms), m = moon(lat, lon, ms), T = air?.feels ?? 20;
   if (kit.doc.plants) files['low.gzb'] = land.low;
+  // a canyon or a coast is first seen from where its view is, a town from its street
+  const best = vista(plot, land, wet.wet, s.az), views = [...(best ? [best] : []), ...(way.doc.views ?? [])].slice(0, 5);
+  mark('views');
   const { flora: _, ...own } = kit.doc, doc = {
     photocopy: 1, builder: 'draft', id: 'draft', title: o.name ?? null, place: { ...(o.name ? { locality: o.name } : {}), country: kit.place.country ?? '', cc: kit.cc },
     anchor: { lat, lon, elevation: +H.up.toFixed(1), precise: true }, time: { utc: new Date(ms).toISOString(), offset_h: offset(row.tz, ms, lon) },
@@ -111,7 +115,7 @@ export async function make(lat: number, lon: number, o: { data: string; name?: s
     air: null, toward_sun: null, kp: null, rings: land.rings, reliefs: [], ...own, column: null, snow: null, close: null,
     ...(kit.doc.plants ? { plants: { ...kit.doc.plants, low: { file: 'low.gzb', n: 1024 }, feed: undefined, shown: undefined } } : {}),
     streets: [], things: [], labels: [], photos: [], ocean: null,
-    ...wet.doc, ...way.doc, ...built.doc, ...green.doc,
+    ...wet.doc, ...way.doc, ...built.doc, ...green.doc, views,
     folk: kit.doc.folk ? { ...(kit.doc.folk as object), spots: spots(plot) } : undefined,
     peaks: peaks(plot, [...base, ...mid, ...far]), overlooked: [],
     receipt: [
