@@ -843,6 +843,25 @@ def by_the_frame(q: np.ndarray, stands: np.ndarray, far: float = 45.0) -> np.nda
     return np.where(near, ndimage.grey_dilation(more, footprint=ndimage.generate_binary_structure(2, 1)), 0).astype(np.uint8)
 
 
+def level(u: dict, image: np.ndarray, size: tuple[int, int]) -> np.ndarray:
+    """Which of the photo's ground is as good as flat, 0 to 255, for a picture of `size` (height, width): a road, sand, a mown lawn. Sagebrush and
+    tussocks, all leaf and shadow from hand to hand, are not: laid on the ground they are streaks to anybody who has moved a step."""
+    q, (h, w) = u["survey"], size
+    v = cv2.resize(image, (w, h), interpolation=cv2.INTER_AREA).astype(np.float32).mean(-1)
+    v = np.log(v + 6)
+    q = cv2.resize(q.astype(np.float32), (w, h), interpolation=cv2.INTER_LINEAR)
+    wide = u["camera"].f * w / u["camera"].width * q  # pixels to a metre
+    out, at = np.zeros((h, w), np.float32), np.array([6, 12, 24, 48, 96, 192, 384], float)
+    near = np.abs(np.log(np.maximum(wide, 1e-3))[..., None] - np.log(at)).argmin(-1)
+    for i, k in enumerate(at):
+        if not (m := near == i).any():
+            continue
+        band = cv2.GaussianBlur(v, (0, 0), max(.045 * k, .6)) - cv2.GaussianBlur(v, (0, 0), max(.3 * k, 1.2))
+        rough = np.sqrt(cv2.GaussianBlur(band * band, (0, 0), max(.35 * k, 2)))
+        out[m] = np.clip((.15 - rough[m]) / .06, 0, 1)
+    return (cv2.GaussianBlur(out, (0, 0), 2) * 255).astype(np.uint8)
+
+
 def _grown(q: np.ndarray, stands: np.ndarray, by: int = 3) -> tuple[np.ndarray, np.ndarray]:
     """What stands, carried on a little past its edge at the distance it has there, for the cut to fall in."""
     q, on = q.copy(), stands.copy()
@@ -881,7 +900,7 @@ def write(path, u: dict, world, image: np.ndarray | None = None, shown: dict | N
             round_ = got[2]
             known = known | round_
             a = np.where(cv2.resize(round_.astype(np.uint8), (a.shape[1], a.shape[0]), interpolation=cv2.INTER_NEAREST) > 0, 0, a).astype(np.uint8)
-        Image.fromarray(np.dstack([a, broken, a])).save(path.with_name(name), quality=88, method=5)
+        Image.fromarray(np.dstack([a, broken, level(u, image, a.shape)])).save(path.with_name(name), quality=88, method=5)
         more["cut"] = name
     v = (np.round(q / max(top, 1e-6) * 32767).astype(np.uint16) << 1) | known.astype(np.uint16)
     e = v.copy()

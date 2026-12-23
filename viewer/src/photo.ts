@@ -447,7 +447,7 @@ export class PhotoLayer {
         const stands = oneMinus(max(lies.mul(oneMinus(close)), ours)).mul(max(step(hit.z.mul(mix(float(1.12), float(0.8), close)), z), clear.mul(close))).mul(smoothstep(2.6, 3.4, hit.z)).mul(oneMinus(smoothstep(60, 90, hit.z)));
         // and the ground below its lens as far off as the photo still has a line or two for every quarter of a metre of it
         const drop = this.world.mul(vec4(0, 0, 0, 1)).y.sub(this.rise).sub(spot.y).toVar();
-        const lawn = ours.mul(lies).mul(oneMinus(wall)).mul(smoothstep(2, 4, this.focal.x.mul(this.wide).mul(max(drop, 0)).div(max(hit.z.mul(hit.z), 1)))).mul(away);
+        const lawn = ours.mul(lies).mul(oneMinus(wall)).mul(mix(float(1), texture(this.cut, hit.xy).level(0).b, this.sawing)).mul(smoothstep(2, 4, this.focal.x.mul(this.wide).mul(max(drop, 0)).div(max(hit.z.mul(hit.z), 1)))).mul(away);
         const cut = texture(this.cut, hit.xy).level(0).toVar();
         // what the frame has sawn through is whole only to somebody who stands where it was taken
         // (and with the photo put away it is left out even there: half a bush hangs over the river, a thistle has no foot. The place grows its own)
