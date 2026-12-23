@@ -153,7 +153,7 @@ export class Stage {
   arrived(a: App): void { this.wait?.(a); this.wait = null; }
   failed(why = ''): void { this.trouble = why; this.wait?.(null as never); this.wait = null; }
 
-  private drop(): void { const n = this.next; this.next = null; n?.frame.remove(); this.done(n?.files ?? null); }
+  private drop(): void { const n = this.next; this.next = null; n?.ready?.quit(); n?.frame.remove(); this.done(n?.files ?? null); }
 
   /** Go over into the next one. */
   async over(from: App, b: Baton): Promise<void> {
