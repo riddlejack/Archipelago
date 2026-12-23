@@ -7,6 +7,7 @@ import {
 import { LeafLight, through } from './leaf-light';
 import { mulberry, noiseTexture } from './noise';
 import { FOREST, GRASS, MOWN, SCRUB, SOIL } from './plant-ground';
+import type { PlantGround } from './plant-ground';
 import { ROWS, thin, type Shared } from './plant-sward';
 import { GREEN, STRAW, withered, type TuftSheet } from './plant-tuft';
 
@@ -176,7 +177,7 @@ export class Brink {
   /** where another draws the edge, turf and all (scar.ts) */
   taken: ((x: number, z: number) => boolean) | null = null;
 
-  constructor(private readonly S: Shared, sheet: TuftSheet) {
+  constructor(private readonly S: Shared & { ground: PlantGround }, sheet: TuftSheet) {
     const m = skin(S, sheet);
     this.near = new Lot(mat(22, 60, 60, 14, 1), 260, m, true);
     this.far = new Lot(mat(9, 14, 9, 4, 2.4), 900, m, false);
