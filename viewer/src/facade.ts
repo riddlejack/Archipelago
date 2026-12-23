@@ -501,6 +501,15 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
       const tone = texture(noiseTexture(), p.xz.div(17)).r.mul(0.35).add(0.82);
       const base = mix(mix(roof, trimC, tr), mix(mix(vec3(0.045, 0.047, 0.05), rec(4).rgb.mul(1.3).add(0.01), acc), vec3(0.17, 0.10, 0.055), wood), max(iron, max(acc, wood)));
       col.assign(base.mul(tone).mul(mix(vec3(1), s.tint, amt)));
+      // a pitched roof ages in its own way: rows of tiles from different kilns, soot washed down the fall, lichen on the damp side
+      If(pitched.greaterThan(0.5), () => {
+        const clay = smoothstep(1.3, 2.2, roof.r.div(roof.b.max(0.01))), tu = wallA.x.div(0.21), tv = wallA.y.div(0.34), seen1 = smoothstep(0.8, 0.25, max(fwidth(tu), fwidth(tv))), own2 = h2(floor(tu), floor(tv).add(seed.mul(37)));
+        const wash = texture(noiseTexture(), vec2(wallA.x.div(5.1), wallA.y.div(31)).add(seed)).r, blot = texture(noiseTexture(), wallA.xy.div(vec2(7.3, 9.1)).add(seed.mul(5))).g, spot = texture(noiseTexture(), wallA.xy.div(1.9).add(seed.mul(9))).b;
+        col.mulAssign(mix(float(1), mix(float(0.62), float(1.30), own2), seen1.mul(0.75).mul(clay)));
+        col.mulAssign(oneMinus(smoothstep(0.42, 0.85, wash).mul(0.42))).mulAssign(oneMinus(smoothstep(0.55, 0.9, blot).mul(0.30)));
+        const lichen = smoothstep(0.58, 0.78, spot.mul(0.55).add(blot.mul(0.45))).mul(h1(seed.add(73))).mul(clay).mul(0.55);
+        col.assign(mix(col, vec3(0.20, 0.19, 0.13), lichen));
+      });
       // a flat roof: rolls of felt, silver paint, gravel, white sheet, tiles, bare screed, paint or limewash, by kind
       const cover0 = rec(12).z.toVar(), rx = wallA.x.toVar(), ry = wallA.y.toVar(), wet = float(0).toVar(), rolled = vec3(0, 1, 0).toVar(), shine = float(0.9).toVar();
       If(flat.greaterThan(0.5).and(cover0.greaterThan(0.5)), () => {
