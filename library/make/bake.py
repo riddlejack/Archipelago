@@ -23,7 +23,9 @@ def begin(samples: int = 24) -> None:
     s.render.engine = "CYCLES"
     s.cycles.device = "CPU"
     s.cycles.samples = samples
+    s.render.threads_mode, s.render.threads = "FIXED", 1  # pack.py runs one of these a core
     s.cycles.use_denoising = False
+    s.render.use_persistent_data = True  # one twig is looked at from many sides
     s.cycles.use_adaptive_sampling = False
     s.cycles.max_bounces = 0
     s.cycles.pixel_filter_type = "GAUSSIAN"
@@ -93,8 +95,8 @@ def _nodes(mat):
     return t, e, node, math, attr
 
 
-def looks(veins: float = 0, ribs: int = 8, shade: float = .55, reach: float = .12):
-    """The three materials. veins: how much paler a leaf's midrib and `ribs` side veins are."""
+def looks(veins: float = 0, ribs: int = 8, shade: float = .55, reach: float = .12, under=(1, 1, 1)):
+    """The three materials. veins: how much paler a leaf's midrib and `ribs` side veins are. under: a leaf's back, against its face."""
     mats = {}
     # colour
     m = mats["colour"] = bpy.data.materials.new("colour")
@@ -108,11 +110,14 @@ def looks(veins: float = 0, ribs: int = 8, shade: float = .55, reach: float = .1
     vein = math("MULTIPLY", math("MULTIPLY", math("MAXIMUM", math("MAXIMUM", mid, 0.0), side), leaf), veins)
     noise = node("TexNoise", None, None, 9.0, 3.0).outputs[0]
     blotch = math("ADD", .80, math("MULTIPLY", noise, .40))
-    ao = node("AmbientOcclusion", None, reach, samples=6)
+    ao = node("AmbientOcclusion", None, reach, samples=2)
     ao.only_local = False
     dark = math("ADD", 1 - shade, math("MULTIPLY", ao.outputs[1], shade))
     k = math("MULTIPLY", math("MULTIPLY", blotch, dark), math("ADD", 1.0, vein))
-    mix = node("VectorMath", tint, None, operation="SCALE")
+    back = node("Mix", data_type="RGBA")
+    t.links.new(math("MULTIPLY", node("NewGeometry").outputs["Backfacing"], leaf), back.inputs[0])
+    back.inputs[6].default_value, back.inputs[7].default_value = (1, 1, 1, 1), (*under, 1)
+    mix = node("VectorMath", node("VectorMath", tint, back.outputs[2], operation="MULTIPLY").outputs[0], None, operation="SCALE")
     t.links.new(k, mix.inputs["Scale"])
     gamma = node("Gamma", mix.outputs[0], 1 / 2.2)  # kept as the eye steps, so that eight bits are enough
     t.links.new(gamma.outputs[0], e.inputs[0])
@@ -134,8 +139,16 @@ def looks(veins: float = 0, ribs: int = 8, shade: float = .55, reach: float = .1
     return mats
 
 
-def shoot(obj, mats, box, px: tuple[int, int], tmp: Path) -> dict[str, np.ndarray]:
-    """box: x0, y0, x1, y1 of what the picture takes in, seen from above."""
+def shoot(obj, mats, box, px: tuple[int, int], tmp: Path, ways: list | None = None):
+    """box: x0, y0, x1, y1 of what the picture takes in, seen from above. With `ways`, one set of pictures for each of them: how the thing is turned."""
+    if ways is not None:
+        import mathutils
+        sets: list[dict] = [{} for _ in ways]
+        for k, m in mats.items():
+            for w, got in zip(ways, sets):
+                obj.matrix_world = mathutils.Matrix(np.asarray(w).tolist())
+                got |= shoot(obj, {k: m}, box, px, tmp)
+        return sets
     s = bpy.context.scene
     cam = s.camera
     w, h = box[2] - box[0], box[3] - box[1]
@@ -148,6 +161,7 @@ def shoot(obj, mats, box, px: tuple[int, int], tmp: Path) -> dict[str, np.ndarra
     for k, m in mats.items():
         obj.data.materials.clear()
         obj.data.materials.append(m)
+        s.cycles.samples = many if k == "colour" else many // 2
         s.render.filepath = str(tmp / f"{k}.png")
         bpy.ops.render.render(write_still=True)
         out[k] = np.asarray(Image.open(s.render.filepath).convert("RGBA")).copy()

@@ -12,7 +12,7 @@ import numpy as np
 import shapely
 from PIL import Image
 
-from . import __version__, bigwall, bridges, buildings, calm, cliffs, close, column, dress, facing, folk, geo, library, life, paving, plants, relief, stones, surface, upright, water
+from . import __version__, bigwall, bridges, buildings, calm, cliffs, close, column, dress, facing, floor, folk, geo, library, life, paving, plants, relief, stones, surface, tufts, upright, water
 from .build import BUNDLE, World
 from .photo import zone
 from .raster import Grid
@@ -86,6 +86,7 @@ def growing(w: World, W: Writer, doc: dict) -> None:
             doc["trees"]["library"], size = library.lend(held, W.out)
             W.bytes += size
     doc["plants"] = plants.pack(w, W)
+    W.bytes += tufts.lend(doc["plants"], set(np.unique(w.data["classes"][0]).tolist()), W.out)
     doc["flora"] = doc["plants"].pop("flora", None)  # the names, for people; the viewer grows from the rest
 
 
@@ -266,6 +267,8 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
         W.bytes += facing.dress(w, doc, W.out)
         doc["buildings"] = _houses(W, m)
     growing(w, W, doc)
+    doc["floor"] = floor.lay(w)
+    W.bytes += floor.lend(doc["floor"], doc, W.out)
     doc["life"] = life.pack(w)
     rock = cliffs.pack(w, W)
     if rock:
