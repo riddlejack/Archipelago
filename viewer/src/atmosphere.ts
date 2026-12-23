@@ -224,3 +224,10 @@ export class Atmosphere {
     return out;
   }
 }
+
+/** What sky.ts keeps in its table, for a sun in one place: the clear sky, and the light of the air between here and things. */
+export type AirTables = { sky: Float32Array; near: Float32Array };
+export function airTables(o: { air: ConstructorParameters<typeof Atmosphere>[0]; sun: V3; w: number; h: number; a: number; far: number }): AirTables {
+  const air = new Atmosphere(o.air);
+  return { sky: air.table(o.sun, o.w, o.h), near: air.between(o.sun, o.w, o.a, o.far) };
+}

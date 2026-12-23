@@ -223,14 +223,14 @@ export class Layout {
     if (w.face === FRONT && w.bays > 0 && (f.belts || f.frieze > 0)) this.belts();
     // the line between floors stands out as much as it is drawn strong
     if (f.band >= 0.3 && !(f.band >= 0.9 && f.surround === 1)) for (let k = f.band >= 0.7 && w.face === FRONT ? 1 : 0; k <= w.floors - (w.f.out ? 1 : 0); k++) this.put('moulding', w.L / 2, w.first + k * w.storey, 0, w.L, 0.2, 0.05 + f.band * 0.09, mix(f.wall, f.trim, 0.94), SKIN.stone, 110);
-    // brackets under the cornice, in pairs or one by one
+    // brackets under the cornice, in pairs or one by one: they end where the wide mould begins, a third of the way down (buildings.py _wall), and stay behind its face
     if (w.face === FRONT && f.flat && f.brackets && f.out > 0.3 && w.L > 1.4) {
       // a tall one is built like an old temple's: at its foot three thin steps under a ledge, over them a frieze of sunk panels,
-      // wide and narrow by turns, and over every pier between the windows, and at the ends, a great console from frieze to gutter
-      const big = f.tall > 0.9, top = w.first + w.floors * w.storey + Math.max(f.tall, 0.2), foot = top - f.tall * (big ? 0.80 : 1.12), h = f.tall * (big ? 0.64 : 0.76), pairs = !big && this.house(22) < 0.4, n = big ? Math.max(1, Math.round(w.L / 1.9)) : Math.max(2, Math.round(w.L / (pairs ? 1.35 : 0.72))), a = big ? 0.24 : 0.16;
+      // wide and narrow by turns, and over every pier between the windows, and at the ends, a great console from the frieze to the underside of the gutter's mould
+      const big = f.tall > 0.9, top = w.first + w.floors * w.storey + Math.max(f.tall, 0.2), foot = top - f.tall * (big ? 0.80 : 1.12), h = f.tall * (big ? 0.46 : 0.77), pairs = !big && this.house(22) < 0.4, n = big ? Math.max(1, Math.round(w.L / 1.9)) : Math.max(2, Math.round(w.L / (pairs ? 1.35 : 0.72))), a = big ? 0.24 : 0.16;
       for (let i = 0; i <= n; i++) for (const e of pairs ? [-0.1, 0.1] : [0]) {
         const u = a + ((w.L - 2 * a) * i) / n + e;
-        if (u > 0.05 && u < w.L - 0.05) this.put('bracket', u, foot, 0, big ? 0.22 : 0.12, h, f.out * (big ? 0.86 : 0.92), f.crown as Rgb, SKIN.plain, 105);
+        if (u > 0.05 && u < w.L - 0.05) this.put('bracket', u, foot, 0, big ? 0.22 : 0.12, h, f.out * 0.8, f.crown as Rgb, SKIN.plain, 105);
       }
       if (big) {
         const y0 = top - f.tall * 1.03, step = f.tall * 0.052;

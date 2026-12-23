@@ -131,6 +131,15 @@ export class Trimmings {
     pools.mesh.visible = night && (pools.mesh.geometry as THREE.InstancedBufferGeometry).instanceCount > 0;
   }
 
+  /** The awnings one can stand under within `r` metres: the middle of each where it meets its wall, which way it looks, how wide and how deep it is. Those of squares not worked out yet are left out. */
+  awnings(x: number, z: number, r: number, each: (x: number, y: number, z: number, yaw: number, wide: number, deep: number) => void): void {
+    for (const s of this.near) {
+      const a = s.parts?.awning;
+      // (those over windows high up are of no use to anybody down here)
+      if (a) for (let i = 0; i < a.length; i += EACH) if (Math.hypot(a[i] - x, a[i + 2] - z) < r && a[i + 15] < 256 * 14) each(a[i], a[i + 1], a[i + 2], a[i + 3], a[i + 4], a[i + 6]);
+    }
+  }
+
   private work(s: Square): void {
     const c = Layout.cell();
     for (const r of s.walls) this.layout.dress(r, c);

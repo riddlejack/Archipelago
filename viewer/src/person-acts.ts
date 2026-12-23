@@ -216,6 +216,12 @@ const SEATS = {
     p.arm(R, { on: BONE.CHEST, at: [0.085, 1.105 + sc, 0.255], elbow: [0.5, -1, -0.2], fingers: [-0.42, 0.62, 0.66], palm: [0.02, 0.72, -0.62] });
     p.lap(L, 0.45, 0.6);
   }, [OPEN, PHONE]),
+  /** under an umbrella: it goes with the chest, which is kept upright for it */
+  sitBrolly: act(20, 13, (p, u) => {
+    seated(p, u, { hips: [0, -0.04], chest: [0.02 * sin(u, 1, 0.4), 0.015], head: [0.14 * sin(u, 1, 0.2) + 0.08 * sin(u, 2, 0.5), 0.10] });
+    p.arm(L, { on: BONE.CHEST, at: [0.135, 1.245, 0.155], elbow: [0.55, -1, -0.15], fingers: [-0.25, 0.9, -0.1], palm: [0, -0.1, -1] });
+    p.lap(R, 0.50, 0.7);
+  }, [FIST, OPEN]),
   sitTalkL: act(40, 11, talkSeat(1)),
   sitTalkR: act(40, 12, talkSeat(-1)),
   sitCross: act(20, 13, (p, u) => {

@@ -83,8 +83,10 @@ class Slots {
     this.mesh.visible = this.n > 0;
     if (this.over) { (this.over.geometry as THREE.InstancedBufferGeometry).instanceCount = n; this.over.visible = n > 0; }
     if (to <= from) return;
+    // what an update before this one meant to send and no picture has fetched yet goes along
+    const owed = this.buffer.updateRanges[0], start = Math.min(from, owed?.start ?? from), end = Math.max(to, owed ? owed.start + owed.count : to);
     this.buffer.clearUpdateRanges();
-    this.buffer.addUpdateRange(from, to - from);
+    this.buffer.addUpdateRange(start, end - start);
     this.buffer.needsUpdate = true;
   }
 }

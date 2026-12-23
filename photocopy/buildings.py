@@ -20,7 +20,7 @@ import shapely
 from scipy.spatial import cKDTree
 
 from . import carpentry, facades as fa, fronts
-from . import geo, oldtowers, once, roofs, rooftops, vernacular, victorian
+from . import geo, halls, oldtowers, once, roofs, rooftops, vernacular, victorian
 from . import houses as told_of
 from .facades import linear
 from .roofs import FLAT, Block, facets, rings, triangles
@@ -1232,6 +1232,7 @@ def raise_all(w, log) -> None:
     close = about.query_ball_point(mid, 50, return_length=True) if houses else np.zeros(len(raw), int)
     grounds: list[float] = []
     shore = carpentry.shoreline(w) if home else None
+    rails = halls.tracks(w)
     quay = vernacular.waterside(home) if shore else home
     for (p, poly, near, xy), beside, count, by in zip(raw, company, crowd, close):
         lone, apart = count < 30, by < 5
@@ -1286,6 +1287,8 @@ def raise_all(w, log) -> None:
                 fam = fa.FAMILIES[fam.steep]
             if fam.skin == fa.CLAPBOARD and (guess or seen or 0) > 16.5:  # nobody frames six floors in timber boards
                 fam = replace(fam, skin=fa.STUCCO, corners=0.0)
+            if near and poly.area > (300 if p.get("part") else 3000) and fam.wall in (fa.PUNCHED, fa.CLASSICAL, fa.CURTAIN) and (guess or seen or 9) < 26 and halls.station(p, poly, rails):
+                fam = halls.walls(fam, where, bool(p.get("part")) and not p.get("facade_material"))
             if not home or known.roofs:
                 fam = vernacular.roofed(fam, known, guess or seen or 8, w.place.get("cc") or "", np.random.default_rng(seed + 11))
             fam = known.painted(fam, "flats" if poly.area > 420 else "house", seed)
@@ -1337,6 +1340,8 @@ def raise_all(w, log) -> None:
         for i, e in zip(close, _surroundings(w, [(jobs[i].poly, jobs[i].ground + jobs[i].height) for i in close])):
             jobs[i].edges = e
     shops = _shops(w, jobs, close)
+    if halled := halls.plan(w, jobs):
+        w.note("roofs of stations and great sheds", "invented", "", f"{halled:,}: canopies along the tracks on the map, glazed arches, north lights and rooflights, as halls of that size have them; outline and height are the map's or the laser's")
     from . import fountains, screens
     w.data["screens"] = screens.hang(w, jobs, year)
     w.data["fountains"] = fountains.water(jobs)
