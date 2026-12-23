@@ -1,6 +1,7 @@
 import { App } from './app';
 import { Atlas, type AtlasDoc } from './atlas';
 import { Show } from './show';
+import { Stage } from './stage';
 import { stills } from './still';
 import { Taker } from './take';
 import { packed, type WorldDoc } from './load';
@@ -27,6 +28,11 @@ async function world(path: string, back: string | null): Promise<void> {
   await Promise.all([early, app.start()]);
   addEventListener('resize', () => app.resize());
   if (q.has('still')) { cover.remove(); return stills(app, q); }
+  if (q.has('joined')) { // the next place, opened out of sight by the one before (stage.ts)
+    app.show = new Show(app, null);
+    cover.remove();
+    return Stage.of(q)?.arrived(app);
+  }
   if (q.has('hold')) { // a script is driving: nothing moves unless it says so
     cover.remove();
     if (q.has('take')) return new Taker(app).all().then((s) => console.log(s)).catch(async (e) => { await fetch('take/trouble', { method: 'POST', body: `${e instanceof Error ? e.stack : e}` }); });
@@ -36,6 +42,7 @@ async function world(path: string, back: string | null): Promise<void> {
   app.show = new Show(app, back);
   app.run();
   await app.show.intro(() => { cover.dataset.gone = ''; setTimeout(() => cover.remove(), 700); }, pick(app.doc) ?? null);
+  if (q.has('ride')) await app.show.mountUp(q.get('ride') === 'led'); // `&ride` in the saddle at once, `&ride=led` taken along
 }
 
 /** The globe. */
@@ -67,6 +74,7 @@ async function open(): Promise<void> {
 
 open().catch((e) => {
   console.error(e);
+  if (q.has('joined')) Stage.of(q)?.failed();
   const why = `This world could not be opened. ${e instanceof Error ? e.message : e}`;
   status.textContent = why;
   // whoever waits for pictures of it is told so, and not left waiting

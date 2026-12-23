@@ -39,6 +39,18 @@ def suits(colour, bedded: float, hue: float = 1.) -> dict[str, float]:
     return out
 
 
+def _relief(w) -> float:
+    """Metres from the low ground to the high ground within six kilometres."""
+    if not getattr(w, "ground", None) or not getattr(w, "grids", None):
+        return 1e4
+    at = min((q for q in range(len(w.grids)) if w.grids[q].half >= 4000), default=len(w.grids) - 1)
+    g, h = w.grids[at], w.ground[at]
+    k = max(0, int((g.half - 6000) / g.cell))
+    h = h[k:h.shape[0] - k, k:h.shape[1] - k]
+    h = h[h + w.origin_elevation > .5]
+    return float(np.subtract(*np.percentile(h[::7], [97, 3]))) if h.size > 500 else 1e4
+
+
 def scores(w, colour, bedded: float) -> dict[str, float]:
     """How likely each kind is here, adding up to one: what a map or somebody says of the place (the fact `rock`), weighed by what is seen from above."""
     # (in a desert every rock wears the same rust, grey limestone and all)
@@ -47,6 +59,10 @@ def scores(w, colour, bedded: float) -> dict[str, float]:
     if told and told.how == "told" and told.value in KINDS:
         return {k: float(k == told.value) for k in KINDS}
     maps = (told and told.shares) or {}
+    if maps.get("karst") and maps.get("limestone"):  # the world's map can't tell them apart, but the land can: hard limestone stands up in mountains, marl is worn down to a plain
+        both, low = maps["karst"] + maps["limestone"], float(np.interp(_relief(w), [180, 450], [1, 0]))
+        hard = maps["karst"] / both * (1 - .8 * low)
+        maps = {**maps, "karst": both * hard, "limestone": both * (1 - hard)}
     score = {k: seen[k] * (maps.get(k, 0) + .03) for k in KINDS}
     total = sum(score.values())
     return {k: v / total for k, v in score.items()}

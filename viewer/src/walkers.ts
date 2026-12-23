@@ -178,6 +178,8 @@ export class Walkers {
   }
 
   private steps = 0;
+  /** how hard it rains: some make haste then */
+  hard = 0;
   /** strolling companies near any walk, by where they are now */
   private bands: Cells<Band> | null = null;
   private things: Round | null = null;
@@ -215,7 +217,7 @@ export class Walkers {
   private one(k: Walker, time: number): void {
     const w = k.walk;
     if (time < k.rest) { this.stay(k, time); return; }
-    let want = w.c === 'steps' ? k.pace * 0.55 : k.pace;
+    let want = (w.c === 'steps' ? k.pace * 0.55 : k.pace) * (this.hard > 0.2 ? (k.luck > 0.85 ? 1.45 : 1.08) : 1);
     for (const o of w.over) {
       const near = k.dir > 0 ? o.s0 : o.s1, far = k.dir > 0 ? o.s1 : o.s0, d = (near - k.s) * k.dir, past = (k.s - far) * k.dir, m = o.cross.arm?.cross ?? o.cross;
       if (k.cross === m) {

@@ -18,7 +18,7 @@ def cargo(k, x, y0, y1, z0, z1, skin="box", ribs=1.18, door="roll"):
     """The box of a lorry: panels between aluminium rails, seams, a door behind, lamps along its edges."""
     near, far = k.lod == NEAR, k.lod == FAR
     out = [(rim_box(x, y0, y1, z0, z1, .035 if near else 0), skin, False, FAR)]
-    for y, h in ((y0 + .05, .12), (y1 - .045, .09)):
+    for y, h in ((y0 + .05, .12), (y1 - .049, .09)):  # just under the roof, or the two would fight for it
         out.append((box(2 * x + .014, h, z1 - z0 + .010, .008 if near else 0, at=(0, y, (z0 + z1) / 2)), "alloy", False, FAR if y < (y0 + y1) / 2 else MID))
     for z in (z0 + .035, z1 - .035):
         out.append((box(2 * x + .018, y1 - y0 - .01, .085, .008 if near else 0, at=(0, (y0 + y1) / 2, z)), "alloy", False, MID))

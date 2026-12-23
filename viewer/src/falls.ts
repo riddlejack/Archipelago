@@ -96,8 +96,8 @@ export class Falls {
       // what falls in them: lumps with others in their shade, of two sizes, and to whoever stands near a third
       const a = this.weave.at(u, when, t, 0.8, 3.2).toVar(), b = this.weave.at(u.mul(1.07).add(9.1), when.add(1.7), t, 1.7, 2.6).toVar();
       const wide = max(length(dFdx(positionWorld)), length(dFdy(positionWorld))).toVar(), close = smoothstep(0.05, 0.012, wide).toVar(), d = vec4(0.5, 0.5, 0.5, 0).toVar();
-      If(close.greaterThan(0), () => { d.assign(this.weave.at(u.add(1.9), when.add(2.1), t, 0.27, 2)); });
-      const lump = a.z.sub(0.5).mul(0.66).add(b.z.sub(0.5).mul(0.66)).add(d.z.sub(0.5).mul(close).mul(0.55)).toVar();
+      If(close.greaterThan(0), () => { d.assign(this.weave.at(u.add(1.9), when.add(2.1), t, 0.27, 1.2)); });
+      const lump = a.z.sub(0.5).mul(0.66).add(b.z.sub(0.5).mul(0.66)).add(d.z.sub(0.5).mul(close).mul(0.8)).toVar();
       const much = column.sub(0.45).mul(4.2).add(rope.mul(mix(float(2.1), float(2.8), young))).add(pulse.mul(smoothstep(0.3, 1.8, t))).add(lump.mul(mix(float(1.5), float(0.5), young))).add(thread).add(0.25).toVar();
       much.addAssign(S.w.mul(13).add(lump.mul(2.4).mul(smoothstep(0.5, 2, t))).sub(1).min(0).mul(1.4)); // frayed at its sides
       const body = smoothstep(-0.35, 0.65, much).mul(smoothstep(0, 0.05, S.w)).mul(fore.select(float(1), float(0.7))).toVar();

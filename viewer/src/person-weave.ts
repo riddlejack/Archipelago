@@ -427,7 +427,7 @@ export function paintShoe(K: Paint, bare?: (skin: N) => void): void {
 }
 
 export function paintBag(K: Paint): void {
-  const { c, l, unpack, q, uv, seed, edge, line, rough, is } = K, code = l(15).y;
+  const { c, l, unpack, q, uv, seed, edge, line, rough, is } = K, said = l(15).y.toVar(), code = floor(said).mod(10).toVar(), sort = floor(said.div(10)).toVar();
   c.assign(unpack(l(4).x));
   rough.assign(0.62);
   If(is(Part.BAG), () => {
@@ -435,7 +435,12 @@ export function paintBag(K: Paint): void {
       // paper, brown or white, with a shop's mark on it
       const paper = select(fract(seed.mul(3.3)).lessThan(0.55), vec3(0.40, 0.27, 0.16), vec3(0.66, 0.65, 0.62));
       c.assign(mix(paper, c, edge(max(abs(q.z.add(0.03)).sub(0.045), abs(uv.y).sub(0.022))).mul(0.8)));
-    }).ElseIf(code.equal(7), () => { c.mulAssign(oneMinus(line(fract(uv.x).sub(0.5).abs().sub(0.5).mul(0.2), 0.002).mul(0.35))); rough.assign(0.45); })
+    }).ElseIf(code.equal(7), () => {
+      // an umbrella: a seam along each rib; or every other panel white
+      const rib = line(fract(uv.x).sub(0.5).abs().sub(0.5).mul(0.2), 0.002);
+      c.assign(mix(c, vec3(0.70, 0.69, 0.66), sort.equal(2).select(step(0.5, fract(floor(uv.x).mul(0.5))), 0)));
+      c.mulAssign(oneMinus(rib.mul(0.35))); rough.assign(0.42);
+    })
       .Else(() => { c.mulAssign(oneMinus(line(uv.y.sub(0.02), 0.002).mul(0.45)).mul(oneMinus(line(uv.y.add(0.075), 0.0016).mul(0.35)))); });
   }).Else(() => { c.mulAssign(0.82); If(code.equal(7), () => { c.assign(vec3(0.03)); }); });
 }

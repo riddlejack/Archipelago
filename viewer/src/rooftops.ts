@@ -189,6 +189,8 @@ export class Rooftops {
     if (!file) return out;
     const A = new Float32Array(await src.bin(file)), n = A.length / LINE, count = KINDS.map(() => 0);
     for (let i = 0; i < n; i++) count[A[i * LINE]]++;
+    // one paint for all of them: twenty kinds with one each took a second and a half to be put into words for the graphics card
+    const paint = out.material(sky);
     KINDS.forEach(([name, shape, reach, high, shadow, plain, change], k) => {
       if (!count[k]) return;
       const all = new Float32Array(count[k] * EACH);
@@ -207,7 +209,8 @@ export class Rooftops {
         buf.setUsage(THREE.DynamicDrawUsage);
         ['at', 'size', 'tint'].forEach((a, i) => g.setAttribute(a, new THREE.InterleavedBufferAttribute(buf, 4, i * 4)));
         g.instanceCount = 0;
-        const mesh = new THREE.Mesh(g, out.material(sky, reach));
+        const mesh = new THREE.Mesh(g, paint);
+        mesh.userData.reach = reach;
         mesh.name = `rooftops ${name}${near ? ' far' : ''}`;
         mesh.frustumCulled = mesh.visible = false;
         mesh.receiveShadow = true;
@@ -248,11 +251,13 @@ export class Rooftops {
     }
   }
 
-  private material(sky: Sky, reach: number): THREE.MeshStandardNodeMaterial {
+  private material(sky: Sky): THREE.MeshStandardNodeMaterial {
+    /** how far off its kind is seen, metres */
+    const reach = (uniform as N)(100).onObjectUpdate((f: { object: THREE.Object3D }) => (f.object.userData.reach as number) ?? 100);
     const m = solid(new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide })), at = attribute('at', 'vec4') as N, size = attribute('size', 'vec4') as N, anchor = attribute('anchor', 'vec3') as N;
     const cs = cos(at.w), sn = sin(at.w), ct = cos(size.w), st = sin(size.w);
     const turn = (v: N): N => vec3(v.x.mul(cs).add(v.z.mul(sn)), v.y, v.z.mul(cs).sub(v.x.mul(sn))), lean = (v: N): N => vec3(v.x, v.y.mul(ct).sub(v.z.mul(st)), v.y.mul(st).add(v.z.mul(ct)));
-    const local = anchor.mul(size.xyz).add(positionGeometry), seen = oneMinus(smoothstep(reach * 0.86, reach, length(at.xyz.sub(this.eye))));
+    const local = anchor.mul(size.xyz).add(positionGeometry), seen = oneMinus(smoothstep(reach.mul(0.86), reach, length(at.xyz.sub(this.eye))));
     m.positionNode = turn(lean(local).mul(seen)).add(at.xyz);
     const L = varying(local) as N, nl = varying(attribute('normal', 'vec3')) as N, nw = varying(turn(lean(attribute('normal', 'vec3') as N))) as N, tint = varying(attribute('tint', 'vec4')) as N, stuff = varying(attribute('stuff', 'vec2')) as N, S = varying(size.xyz) as N;
     const pN = property('vec3', 'rN'), pR = property('float', 'rR'), pM = property('float', 'rM'), pE = property('vec3', 'rE'), pA = property('float', 'rA');

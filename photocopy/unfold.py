@@ -881,6 +881,27 @@ def bushes(u: dict, world, reach: float = 32.0) -> np.ndarray:
     return np.array(out, np.float32).reshape(-1, 4)
 
 
+def ceiling(u: dict, world, reach: float = 40.0, cell: float = .5) -> dict | None:
+    """How tall a bush may be where the photo looks: whatever the world would grow there on its own must not hide what the photo has behind it.
+    A square of `n` cells whose corner is (`x`, `z`), row by row toward the south, a byte a cell: twentieths of a metre, or 255 where it does not say."""
+    c, n = u["camera"], round(2 * reach / cell)
+    x0, z0 = round(float(c.x) - reach, 2), round(float(c.z) - reach, 2)
+    X, Z = np.meshgrid(x0 + (np.arange(n) + .5) * cell, z0 + (np.arange(n) + .5) * cell)
+    away = np.hypot(X - c.x, Z - c.z)
+    r, q = np.nonzero((away < reach) & (away > 1))
+    y = np.asarray(world.height(X[r, q], Z[r, q], "ground"))
+    H = np.arange(.15, 1.96, .15)
+    u = dict(u, free=np.where(u["near"] > 0, u["near"], u["free"]))  # (over open ground `free` only says that nothing stands there)
+    seen, past = (np.stack(v) for v in zip(*(seen_through(u, np.column_stack([X[r, q], y + h, Z[r, q]]), 1.3) for h in H)))
+    # from the lowest height from which the photo sees past the place all the way up; a twig or a post somewhere before it is no bush there
+    clear = np.cumsum((seen & ~past)[::-1], 0)[::-1] <= .15 * len(H)
+    clear &= seen
+    top = np.where(clear.any(0), H[np.argmax(clear, 0)] - .1, np.inf)
+    out = np.full((n, n), 255, np.uint8)
+    out[r, q] = np.where(np.isfinite(top), np.round(np.minimum(top, 9) * 20), 255)
+    return dict(x=x0, z=z0, cell=cell, n=n, tops=base64.b64encode(out.tobytes()).decode()) if (out < 255).any() else None
+
+
 def overlooked(u: dict, world, reach: float = 160.0, cell: float = 2.5) -> dict | None:
     """Where the photo looks out over whatever would stand seven metres tall: no lamp and no pole is made up there. A square of `n` cells
     whose corner is (`x`, `z`), a bit a cell, row by row toward the south."""
