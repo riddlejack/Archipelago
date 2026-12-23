@@ -285,6 +285,10 @@ def _solve(w, path: Path, a):
     if _clear(w, ident, up):
         bundle.growing(w, bundle.Writer(out), doc)
         save(w, out)
+    if up and up["near"] is not None and "people" in d and (lots := people.apart(who, up["free"], up["camera"], w.height, d["people"]["distance"])):
+        Image.fromarray(lots[0]).save(out / f"photo-{ident}-apart.png")
+        d["people"]["apart"] = dict(file=f"photo-{ident}-apart.png", distances=lots[1])
+        print("  they stand " + ", ".join(f"{v:g}" for v in lots[1]) + " m off")
     if up and up["near"] is not None:
         d["unfold"] = unfold.write(out / f"unfold-{ident}.gzb", up, w)
     if sky is not None and night:
