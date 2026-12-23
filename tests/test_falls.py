@@ -1,0 +1,74 @@
+"""Waterfalls and steep rivers, on ground made up for the purpose."""
+import numpy as np
+import shapely
+from types import SimpleNamespace
+
+from photocopy import falls, water
+from photocopy.raster import Grid
+
+
+class Feature:
+    def __init__(self, geom, **props):
+        self.geom, self.props, self.name = geom, props, props.get("name")
+
+
+class Place:
+    """A plateau 40 m up that ends in a sheer step across the middle, with a stream running south over it."""
+
+    def __init__(self, slope=False):
+        self.grids = [Grid(128, 256, 0, 0), Grid(512, 128, 0, 0)]
+        self.ground = []
+        for g in self.grids:
+            x, z = np.broadcast_arrays(*g.centres())
+            step = np.clip((z + 30) / 60, 0, 1) if slope else (z > 0)
+            self.ground.append((40 * (1 - step) - z * .01).astype(np.float32))
+        line = Feature(shapely.LineString([(0, -120), (0, 120)]), id="s", **{"class": "river"})
+        mark = Feature(shapely.Point(0, 0), id="p", name="Test Falls", **{"class": "waterfall"})
+        self.data = dict(near=dict(water=[line, mark]), mid=dict(water=[]))
+        self.receipt = []
+
+    def note(self, *a):
+        self.receipt.append(a)
+
+    def height(self, x, z):
+        return self.grids[0].sample(self.ground[0], np.atleast_1d(x), np.atleast_1d(z))
+
+
+def test_a_stream_over_a_step_falls_from_brink_to_foot():
+    w = Place()
+    got = falls.find(w, [dict(poly=shapely.box(-6, -120, 6, 120), kind="river")])
+    assert len(got) == 1 and got[0]["name"] == "Test Falls"
+    f = got[0]
+    assert 34 < f["high"] < 43 and 8 < f["wide"] < 14 and f["way"][1] > .95
+    v = f["verts"].reshape(-1, 8)
+    assert np.isfinite(v).all() and v[:, 5].max() > .9  # it leaves the rock
+    # forty metres take a stone 2.9 seconds, and water no less
+    assert 2.4 < np.median(v[v[:, 7] == 1, 4]) < 5
+    assert f["tris"].max() < len(v)
+
+
+def test_level_ground_has_no_falls():
+    w = Place()
+    w.ground = [np.zeros_like(a) for a in w.ground]
+    assert falls.find(w, []) == []
+
+
+def test_a_named_fall_smeared_to_a_slope_is_stood_up_again():
+    w = Place(slope=True)
+    falls.plunge(w)
+    h = w.height(np.zeros(121), np.arange(-60, 61.0))
+    assert -np.diff(h).min() > 3 and abs(h[0] - 40.6) < .5 and abs(h[-1] + .6) < .5
+    assert w.receipt and w.receipt[0][1] == "inferred"
+
+
+def test_a_brook_beside_a_river_keeps_its_own_height():
+    wet, h = np.zeros((120, 80), bool), np.zeros((120, 80))
+    y, x = np.mgrid[:120, :80]
+    wet[:, 10:20] = True
+    h[:] = (120 - y) * .02
+    arm = (y > 58) & (y < 63) & (x >= 20) & (x < 75)
+    wet |= arm
+    h[arm] += (x[arm] - 20) * .4  # it comes down twenty metres on the way in
+    lev, u, v = water._run(wet, h, 1.0)
+    assert np.abs(lev - h)[wet].mean() < .6 and lev[60, 72] > 18 and lev[5, 15] < 4
+    assert np.isfinite(u[wet]).all() and np.isfinite(v[wet]).all()

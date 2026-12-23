@@ -61,6 +61,8 @@ def growing(w: World, W: Writer, doc: dict) -> None:
         rec["p"] = T[:, :3]
         rec["a"] = np.column_stack([np.clip(T[:, 3] * 3, 1, 255), np.clip(T[:, 4] * 20, 1, 255), T[:, 5], rng.integers(0, 256, len(T))]).astype(np.uint8)
         rec["c"][:, :3] = srgb8(T[:, 6:9] * tint.get("trees", 1))
+        if T.shape[1] > 9:  # how far a far one stands from the next, metres, and 128 if snow lies under it
+            rec["c"][:, 3] = np.clip(np.rint(T[:, 9]), 0, 127) + 128 * (T[:, 10] > 0)
         for m in w.data.get("gone", {}).values():
             rec["a"][m["trees"], 0] = 0
         # nearest first, so a device with less to spend can stop early
@@ -68,6 +70,7 @@ def growing(w: World, W: Writer, doc: dict) -> None:
         o = o[rec["a"][o, 0] > 0]
         doc["trees"] = dict(file=W.bin("trees", rec[o]), count=len(o))
     doc["plants"] = plants.pack(w, W)
+    doc["flora"] = doc["plants"].pop("flora", None)  # the names, for people; the viewer grows from the rest
 
 
 def repaint(w: World, W: Writer) -> None:
@@ -192,6 +195,7 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
     doc["sun"], doc["moon"] = dict(alt=round(alt, 3), az=round(az, 3)), dict(alt=round(ma, 2), az=round(mz, 2), lit=round(lit, 3))
     doc["look"] = w.look
     doc["views"] = w.data.get("views") or []
+    doc["stands"] = w.data.get("stands") or []
     doc["weather"] = w.data.get("weather")
     doc["kp"] = w.data.get("kp")
     doc["rings"], doc["reliefs"] = rings, relief.pack(w, W)

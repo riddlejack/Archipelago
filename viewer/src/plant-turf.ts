@@ -6,7 +6,8 @@ import {
   transformNormalToView, uniform, varyingProperty, vec2, vec3, vec4,
 } from './nodes';
 import { mulberry, noiseTexture } from './noise';
-import type { Shared } from './plant-sward';
+import { GRAVEL } from './plant-ground';
+import { patches, watered, type Shared } from './plant-sward';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -82,7 +83,7 @@ export class Turf {
       const want = float(0).toVar();
       for (const [x, z] of [[0, 0], [0.5, 0.5], [-0.5, 0.5], [0.5, -0.5], [-0.5, -0.5]]) {
         const A = row(c.add(vec2(x, z)), 0).toVar();
-        want.assign(max(want, smoothstep(0.35, 0.5, A.y).mul(select(q.z.greaterThan(1.5), step(A.x, 0.13), float(1)))));
+        want.assign(max(want, max(smoothstep(0.35, 0.5, A.y), smoothstep(0.6, 0.75, ground.siteNode(c.add(vec2(x, z))).feed)).mul(select(q.z.greaterThan(1.5), step(A.x, 0.13), float(1)))));
       }
       vUp.assign(g.up);
       vK.assign(k);
@@ -92,8 +93,9 @@ export class Turf {
       const p = positionWorld, dist = length(eye.sub(p)).toVar();
       const n1 = texture(noiseTexture(), p.xz.div(7.3).add(0.4)).toVar(), n2 = texture(noiseTexture(), p.xz.div(1.1)).toVar();
       // a step to one side, as the blades do, so that its edge is as ragged as theirs
-      const spot = p.xz.add(n2.rg.sub(0.5).mul(0.9)), A = row(spot, 0).toVar(), B = row(spot, 1).toVar(), C = row(spot, 2).toVar(), site = ground.siteNode(p.xz);
-      const low = step(A.x, 0.13).mul(step(0.4, A.y)), lush = smoothstep(14, 1.5, site.water).toVar();
+      const spot = ground.frayed(p.xz, n2.rg.sub(0.5)), A = row(spot, 0).toVar(), B = row(spot, 1).toVar(), C = row(spot, 2).toVar(), site = ground.siteNode(p.xz), kind = ground.classNode(spot).toVar();
+      watered(kind, A, B, C, site.feed);
+      const low = step(A.x, 0.13).mul(step(0.4, A.y)), lush = max(smoothstep(14, 1.5, site.water).mul(step(kind.toFloat().sub(GRAVEL).abs(), 0.5).oneMinus()), smoothstep(0.2, 0.9, site.feed).mul(0.8)).toVar();
       const lie = this.S.sky.wind.mul(0.0006).add(vec2(0.006, 0.004)).mul(vK);
       const s = texture(this.picture, p.xz.sub(lie).div(TILE)).toVar(), big = texture(this.picture, p.xz.div(TILE * 4.3)).toVar();
       const dens = A.y.mul(mix(mix(float(0.35), float(1.25), n1.g), float(1), low)).add(lush.mul(0.25)).mul(smoothstep(0.4, 0.66, normalize(vUp).y)).mul(step(0.05, site.water)).mul(step(0.5, site.free));
@@ -104,13 +106,14 @@ export class Turf {
       const most = mix(mix(float(0.55), float(1), smoothstep(0.62, 0.92, A.y)).mul(smoothstep(0.70, 0.88, normalize(vUp).y)), float(1), low);
       const stands = lies.sub(oneMinus(dens.min(most)).mul(mix(float(0.95), float(0.75), low))).sub(leave.mul(0.8)).sub(oneMinus(low).mul(mix(float(0.16), float(-0.10), smoothstep(0.6, 0.9, A.y)))).toVar();
       const under = ground.colourNode(p.xz).toVar(), lum = dot(under, vec3(0.3, 0.6, 0.1)).toVar();
-      const green = vec3(0.64, 1.02, 0.26).mul(min(lum, 0.12)), leaf = mix(under, green, max(C.x, lush.mul(0.55)));
+      const green = vec3(0.64, 1.02, 0.26).mul(min(lum, 0.12)), leaf = mix(under, green, max(C.x, lush.mul(0.55))).toVar();
       const litter = mix(vec3(1.36, 1.10, 0.70).mul(lum), vec3(1.42, 1.10, 0.66).mul(min(lum, 0.085)), low), dead = smoothstep(0.02, -0.02, big.g.sub(0.42).sub(B.z.mul(0.55))).mul(0.8).mul(oneMinus(lush.mul(0.7)));
+      leaf.mulAssign(mix(vec3(1), patches(n1, n2), low));
       const col = mix(max(mix(vec3(lum), leaf, 1.25), vec3(0.004)), litter, max(dead.mul(mix(float(1), float(0.45), low)), oneMinus(low).mul(mix(float(0.12), float(0.75), smoothstep(0.12, 0.45, B.z)))));
       // light gives out toward the soil; from afar only the mean of it is seen
       const depth = mix(mix(mix(float(0.92), float(0.42), low), float(1.25), vK), float(0.95), smoothstep(5, 16, dist));
       own.assign(normalize(normalize(vUp).add(vec3(s.b.sub(0.5), 0, s.a.sub(0.5)).mul(smoothstep(14, 3, dist).mul(0.9)))));
-      return vec4(col.mul(depth).mul(oneMinus(oneMinus(low).mul(smoothstep(0.5, 0.95, A.y)).mul(0.42))).mul(mix(float(0.45), float(1.15), s.g)), stands.sub(vK.mul(0.92)).mul(8).add(0.5));
+      return vec4(col.mul(depth).mul(oneMinus(oneMinus(low).mul(smoothstep(0.5, 0.95, A.y)).mul(0.42))).mul(mix(mix(float(0.45), float(0.10), low.mul(smoothstep(9, 3, dist))), mix(float(1.15), float(1.45), low.mul(smoothstep(9, 3, dist))), s.g)), stands.sub(vK.mul(0.92)).mul(8).add(0.5));
     })();
     m.alphaTest = 0.5;
     m.normalNode = transformNormalToView(own);
