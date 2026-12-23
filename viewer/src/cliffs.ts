@@ -1,7 +1,7 @@
 // Rock faces: meshes grown by photocopy/cliffs.py out of the surveyed slope, dressed in rock looked at from the side.
 import * as THREE from 'three/webgpu';
 import {
-  Fn, abs, attribute, cameraPosition, cross, dFdx, dFdy, dot, exp2, float, floor, fract, int, length, log2, max, min, mix, normalize, oneMinus, positionWorld, pow, property, select, smoothstep, sqrt, step, texture, transformNormalToView, varying, vec2, vec3, vec4,
+  Fn, abs, attribute, cameraPosition, cross, dFdx, dFdy, dot, exp2, float, floor, fract, int, length, log2, max, min, mix, normalize, oneMinus, positionWorld, pow, property, select, sign, smoothstep, sqrt, step, texture, transformNormalToView, varying, vec2, vec3, vec4,
 } from './nodes';
 import { solid } from './casters';
 import { RockLight, keeps } from './rock-light';
@@ -151,6 +151,11 @@ function rock(L: Layers, d: CliffsDoc, seen: THREE.Texture[] | null, own: THREE.
       const known = finer.lay(p.xz, n, open, finer.within(p.xz).mul(smoothstep(250, 900, dist)).mul(d.blocks ? 0.15 : 0.8)); // (the faces of its blocks are the mesh's own)
       open.assign(known.sky);
       n.assign(known.n);
+    }
+    if (d.blocks) {
+      // Its blocks end in flat faces and hard edges. The mesh has a corner every metre or two and turns softly from one to the next: a lip was a smudge five metres wide
+      const flat = normalize(cross(dFdx(p), dFdy(p))).toVar(), much = smoothstep(35, 90, dist).mul(smoothstep(900, 450, dist)).mul(0.65);
+      n.assign(normalize(mix(n, flat.mul(sign(dot(flat, n))), much.mul(smoothstep(0.35, 0.7, abs(dot(flat, n)))))));
     }
     const mid = smoothstep(4000, 300, dist).toVar();
     // nearer than this the photographed face has nothing finer to show, and the grain of any such rock takes over

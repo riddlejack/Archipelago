@@ -220,7 +220,7 @@ export function turf(p: N, seen: N, steep: N, stands: N, gully: N, foot: N, on: 
 /** How much scrub stands on open ground too far off for plants of their own, in shares of the squares below that have a bush: on scrub, on soil and
  *  gravel, on rock, on grass. */
 const SCRUBBY: Record<string, readonly [number, number, number, number]> = {
-  desert: [0.95, 0.8, 0.6, 0.6], mediterranean: [0.95, 0.45, 0.4, 0.2], steppe: [0.95, 0.2, 0.2, 0.25], alpine: [0.6, 0.12, 0.12, 0.05], heath: [0.7, 0.15, 0.1, 0.05], boreal: [0.7, 0.2, 0.15, 0.08],
+  desert: [0.95, 0.75, 0.75, 0.6], mediterranean: [0.95, 0.45, 0.4, 0.2], steppe: [0.95, 0.2, 0.2, 0.25], alpine: [0.6, 0.12, 0.12, 0.05], heath: [0.7, 0.15, 0.1, 0.05], boreal: [0.7, 0.2, 0.15, 0.08],
   temperate: [0.8, 0.2, 0.15, 0.05], tropic: [0.9, 0.4, 0.3, 0.1],
 };
 /** a square's side in metres, what of 5.2 m of a bush's breadth it has, its colour, and the share of the ground they cover where every square has one */
@@ -236,8 +236,9 @@ export const bushy = (climate: string): N => vec3(...(STANDS[climate] ?? LOOSE)[
 export function scrub(climate: string, sun: N, p: N, n: N, eye: N, foot: N, kind: N, green: N, much: N): { tint: N; n: N; on: N; lit: N } {
   const [bush, soil, rock, grass] = SCRUBBY[climate] ?? SCRUBBY.temperate, is = (k: number) => step(abs(kind.sub(k)), 0.5);
   const [SQUARE, broad, , cover] = STANDS[climate] ?? LOOSE;
+  const dry = climate === 'desert'; // there a slope of broken rock keeps water that a bare flat loses, and is the greener of the two
   const tint = vec3(1).toVar(), out = vec3(n).toVar(), on = float(0).toVar(), lit = float(1).toVar();
-  const share = is(10).mul(bush).add(is(0).add(is(7)).mul(soil)).add(is(6).mul(rock)).add(is(1).mul(grass)).mul(smoothstep(0.25, 0.6, n.y)).mul(mix(float(0.55), float(1.25), green)).mul(much).toVar();
+  const share = is(10).mul(bush).add(is(0).add(is(7)).mul(soil)).add(is(6).mul(rock)).add(is(1).mul(grass)).mul(smoothstep(0.25, 0.6, n.y)).mul(mix(float(0.55), float(1.25), green)).mul(dry ? smoothstep(0.97, 0.84, n.y).mul(0.75).add(0.65) : 1).mul(much).toVar();
   If(share.greaterThan(0.01), () => {
     const sight = normalize(p.sub(eye)).toVar(), lean = n.xz.div(max(n.y, 0.2)).negate().toVar(); // how much the ground rises to x and to z
     // what stands before this point stands nearer the eye

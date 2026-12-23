@@ -336,7 +336,7 @@ def _toe(land: np.ndarray, foot: np.ndarray, size: float) -> np.ndarray:
     H, W = land.shape
     lean = np.full(land.shape, np.nan, np.float32)  # metres out for every metre down
     lean[1:-1] = (land[:-2] - land[2:]) / (2 * size)
-    steep = np.nan_to_num(ndimage.uniform_filter(np.nan_to_num(lean, nan=9), (3, 5)), nan=9) < .9
+    steep = np.nan_to_num(ndimage.uniform_filter(np.nan_to_num(lean, nan=9), (3, 5)), nan=9) < .45  # (less than that is a slope of broken rock, which the land shows better by itself)
     out, on = np.zeros(land.shape, bool), foot >= 0
     for r in range(H - 1, -1, -1):
         below = on & (r < foot)
@@ -372,8 +372,8 @@ def _down(w, one: dict) -> None:
     shut |= toe
     # with nothing of it further down and no wall in the land either, the land's own rock (cliffs.py) knows more than what is made up here
     apart = ndimage.distance_transform_edt(~small) * f * c
-    hem = shut & ~small & ~other & (np.cumsum(small, 0) == 0) & (apart < 12) & ~toe
-    shut &= (np.cumsum(small, 0) > 0) | (apart < 12) | toe
+    hem = shut & ~small & ~other & (np.cumsum(small, 0) == 0) & (apart < 18) & ~toe
+    shut &= (np.cumsum(small, 0) > 0) | (apart < 18) | toe
     bay = (bay | toe) & shut & ~hem  # (and the land is left as it is where no wall is made)
     more = cv2.resize(shut.astype(np.uint8), (W * f, H * f), interpolation=cv2.INTER_NEAREST) > 0
     all_ = full.copy()
@@ -431,8 +431,8 @@ def _down(w, one: dict) -> None:
     off = on(one["off"].astype(np.float32) - lies, theirs[..., 0], 30) + lies
     if (hem | toe).any() and has.any():  # and at its loose end it goes in under the land's own rock
         last = np.arange(H)[:, None] - np.where(toe.any(0), toe.argmax(0), H)[None]
-        t = np.maximum(np.clip((apart - 3) / 8, 0, 1) * hem, np.clip(1 - last / 3, 0, 1) * toe) * has
-        off[:H * f, :W * f] -= 3 * cv2.GaussianBlur(cv2.resize((t * t * (3 - 2 * t)).astype(np.float32), (W * f, H * f), interpolation=cv2.INTER_LINEAR), (0, 0), .5 * f)
+        t = np.maximum(np.clip((apart - 1) / 9, 0, 1) * hem, np.clip(1 - last / 3, 0, 1) * toe) * has
+        off[:H * f, :W * f] -= 5 * cv2.GaussianBlur(cv2.resize((t * t * (3 - 2 * t)).astype(np.float32), (W * f, H * f), interpolation=cv2.INTER_LINEAR), (0, 0), .5 * f)
     rgb = np.exp(np.stack([on(np.log(np.maximum(one["rgb"][..., b].astype(np.float32), .004)), np.log(np.maximum(theirs[..., b + 1], .004))) for b in range(3)], -1))
     inner = np.zeros_like(full)
     inner[:H * f, :W * f] = cv2.resize(bay.astype(np.uint8), (W * f, H * f), interpolation=cv2.INTER_NEAREST) > 0
