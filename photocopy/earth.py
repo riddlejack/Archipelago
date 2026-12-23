@@ -1,0 +1,510 @@
+"""The shared world: what people and their agents have put right all over the Earth, as plain words in earth/.
+
+An improved place is one small file, earth/CELL/NAME/place.json, and holds nothing but words and numbers: where, how far it speaks for,
+who sent it, and a list of touches (touches.py). No picture, no built world, no code. Photocopy itself builds from it, so nothing that
+somebody sends can run on another's machine, and whatever makes Photocopy better makes every place in here better too.
+
+A touch belongs to a spot on the Earth and not to a world. Whoever builds any place gets every touch that lies in it (`laid`), so the
+street next to an improved one starts better as well.
+
+    {"photocopy": 1, "name": "Chefchaouen", "at": [35.16905, -5.2612], "within": 400, "by": ["somebody"], "terms": "CC0-1.0",
+     "view": {"at": [35.1690, -5.2612], "bearing": 110, "when": "2026-05-14T11:00"},
+     "sources": [{"url": "https://commons.wikimedia.org/wiki/File:...", "for": "the blue of the walls"}],
+     "touches": [{"fact": "house.wall_colour", "value": {"blue": 0.7, "white": 0.3}, "why": "eleven of fourteen fronts"}]}
+
+`read` takes such a file from a stranger: it knows every word that may stand in one, and says no to all the rest. `join` lays two
+people's work on one place together. What a file does to the look of a place is judged elsewhere (referee.py).
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import os
+import re
+import unicodedata
+from datetime import date, datetime
+from functools import lru_cache
+from pathlib import Path
+
+from . import almanac
+
+FORMAT = 1
+HOME = Path(os.environ.get("PHOTOCOPY_EARTH") or Path(__file__).resolve().parent.parent / "earth")
+BYTES, TOUCHES, SOURCES, HANDS = 160_000, 400, 24, 40  # the most a file may hold
+FAR = 1500  # metres: the most a place may speak for
+TERMS = "CC0-1.0"
+SLUG = re.compile(r"[a-z0-9]+(-[a-z0-9]+){0,9}")
+LOGIN = re.compile(r"[A-Za-z0-9](-?[A-Za-z0-9]){0,38}")
+HEX = re.compile(r"#[0-9a-fA-F]{6}")
+PATH = re.compile(r"earth/([ns]\d\d[ew]\d\d\d)/([a-z0-9-]{2,60})/place\.json")
+# where a source may lead: photos and facts that anybody may look at and use with a credit. Everything else can be told in words
+HOSTS = ("commons.wikimedia.org", "wikipedia.org", "wikidata.org", "openstreetmap.org", "geograph.org.uk", "geograph.ie", "inaturalist.org", "flickr.com", "archive.org", "loc.gov")
+SHUT = re.compile(r"google|goo\.gl|bing\.|apple\.com|street ?view|earth\.app", re.I)  # may be looked at, and not copied from
+MARKS = set(" .,;:'’‘“”\"()/%°+×&!?–-#=")
+ROCKS = ("granite", "limestone", "karst", "sandstone", "basalt", "gneiss", "slate", "conglomerate", "tuff", "chalk")
+
+
+class Refused(ValueError):
+    """What is wrong with a file, a line for each thing, in our own words. What a stranger wrote is never said back."""
+
+    def __init__(self, wrong: list[str]):
+        super().__init__("; ".join(wrong))
+        self.wrong = wrong
+
+
+# ------------------------------------------------------------------------------------------------ one value at a time
+
+class No(ValueError):
+    pass
+
+
+def text(v, most: int = 80, least: int = 1) -> str:
+    """Words for people to read, in any script. No markup, addresses, handles, or marks one cannot see."""
+    if not isinstance(v, str):
+        raise No("has to be words in quotes")
+    if not least <= len(v.strip()) <= most or v != v.strip():
+        raise No(f"has to be {least} to {most} letters long, with no space at either end")
+    if unicodedata.normalize("NFC", v) != v:
+        raise No("has letters put together from pieces; write them composed (NFC)")
+    odd = {c for c in v if c not in MARKS and unicodedata.category(c)[0] not in "LN" and unicodedata.category(c) not in ("Mn", "Mc")}
+    if odd:
+        raise No("may hold letters, numbers and plain punctuation only; not " + " ".join(sorted(f"U+{ord(c):04X}" for c in odd))[:60])
+    if re.search(r"https?:|www\.|\w\.(com|org|net|io|ru|cn|xyz)\b", v, re.I):
+        raise No("may not hold a link; links go under sources")
+    if re.search(r"(\w)\1{5}|(.)\2{8}", v) or sum(unicodedata.category(c) == "Mn" for c in v) > .5 * len(v):
+        raise No("does not read as words")
+    return v
+
+
+def number(low: float, high: float, whole: bool = False):
+    def f(v):
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or whole and v != int(v):
+            raise No("has to be a " + ("whole " if whole else "") + "number")
+        if not low <= v <= high:
+            raise No(f"has to lie between {low:g} and {high:g}")
+        return v
+    return f
+
+
+def among(*words):
+    def f(v):
+        if not isinstance(v, (str, bool)) or v not in words:
+            raise No("is one of: " + ", ".join(map(str, words)))
+        return v
+    return f
+
+
+def colour(v):
+    if not isinstance(v, str) or not HEX.fullmatch(v):
+        raise No("is a colour such as #c9d2cf")
+    return v
+
+
+def several(*kinds):
+    def f(v):
+        if not isinstance(v, list) or len(v) != len(kinds):
+            raise No(f"is a list of {len(kinds)}")
+        return [k(q) for k, q in zip(kinds, v)]
+    return f
+
+
+def shares(*words):
+    """One of the words, or a mix: {"white": 0.6, "blue": 0.4}."""
+    def f(v):
+        if isinstance(v, dict) and 1 <= len(v) <= len(words):
+            for k, s in v.items():
+                among(*words)(k)
+                number(0, 1000)(s)
+            if sum(v.values()) <= 0:
+                raise No("has to add up to more than nothing")
+            return v
+        if isinstance(v, str):
+            return among(*words)(v)
+        raise No("is one of these, or a mix of them with their shares: " + ", ".join(words))
+    return f
+
+
+def spot(v) -> str:
+    """'LAT,LON', as touches.py has it."""
+    if not isinstance(v, str) or not re.fullmatch(r"-?\d{1,2}(\.\d{1,8})?, ?-?\d{1,3}(\.\d{1,8})?", v):
+        raise No("is a place such as 41.14313,-8.61260")
+    la, lo = where(v)
+    if abs(la) > 85 or abs(lo) > 180:
+        raise No("is not a place on the map")
+    return v
+
+
+def where(v) -> tuple[float, float]:
+    la, lo = (float(q) for q in (v.split(",") if isinstance(v, str) else v))
+    return la, lo
+
+
+def clock(v) -> str:
+    if not isinstance(v, str) or not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", v):
+        raise No("is a time such as 19:30")
+    return v
+
+
+def day(v) -> str:
+    try:
+        d = date.fromisoformat(v)
+    except (TypeError, ValueError):
+        raise No("is a day such as 2026-07-19") from None
+    if d.year < 1850 or d > date.today():
+        raise No("has to be a day that has been")
+    return v
+
+
+def moment(v) -> str:
+    if not isinstance(v, str) or not re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d", v):
+        raise No("is a local time such as 2026-05-14T11:00")
+    day(v[:10]), clock(v[11:])
+    return v
+
+
+yes = among(True, False)
+
+
+# ------------------------------------------------------------------------------------------------ what may be said
+
+def facts() -> dict:
+    """The facts a shared place may put right, and what each may be. What the program measures (heights, climate, sightings) is not among them."""
+    from . import facades
+    out = {f"{home}.{t}": shares(*words) for t, (kinds, words) in almanac.TABLES.items() if kinds == almanac.HOMES for home in kinds}
+    out |= {f"road.{road}.{t}": shares(*words) for t, (kinds, words) in almanac.TABLES.items() if kinds == almanac.ROADS for road in kinds}
+    out |= {f"{home}.family": shares(*facades.FAMILIES) for home in almanac.HOMES[:2]}
+    return out | {"house.plot": number(2.5, 60), "beds": several(number(0, 90), number(0, 360)), "rock": among(*ROCKS)}
+
+
+def species(v) -> str:
+    from . import library
+    if library.stand_in(text(v, 60)) is None:
+        raise No("is no tree of the library: python -m photocopy library LAT,LON lists those that belong there")
+    return v
+
+
+def laid_in(v) -> str:
+    from . import facing
+    if not isinstance(v, str) or v not in facing.kinds():
+        raise No("is no wall material of the library")
+    return v
+
+
+@lru_cache(1)
+def grammar() -> dict[str, tuple[dict, dict]]:
+    """For each kind of touch: the words it must have, and those it may have."""
+    from . import facades, touches
+    metres = lambda a, b: number(a, b)
+
+    def parts(v):
+        from . import things
+        return things.check(v)
+    house = {"family": among(*facades.FAMILIES), "height": metres(2, 450), "floor": metres(2, 8), "ground": metres(2, 10), "bay": metres(.8, 12), "window": several(metres(.2, 8), metres(.2, 8), metres(0, 4)),
+             "heads": among("flat", "curved", "round"), "panes": several(number(1, 8, True), number(1, 8, True)), "hoods": among("plain", "frame", "lintel", "hood", "peak"), "wall": colour, "trim": colour, "sash": colour, "door": colour,
+             "laid": laid_in, "cornice": several(metres(0, 2.5), metres(0, 4)), "top": colour, "brackets": yes, "pediment": among("arch"), "blind": number(0, 12, True), "stripes": yes, "belts": yes, "frieze": metres(0, 4),
+             "arched": number(0, 40, True), "band": number(0, 1), "stairhead": yes, "escape": among(True, False, "black", "rust", "trim"), "shop": yes, "stoop": yes, "units": number(0, 1), "gone": yes}
+    return {
+        "fact": ({"fact": among(*facts()), "value": lambda v: v}, {}),
+        "road": ({"road": lambda v: spot(v) if re.match(r"-?\d", str(v)) and "," in str(v) else text(v, 80)}, {"surface": among(*touches.ROAD), "width": metres(1, 60)}),
+        "house": ({"house": spot}, house),
+        "plant": ({"plant": species, "at": spot}, {"height": metres(.5, 95), "crown": metres(.5, 40)}),
+        "clear": ({"clear": among("trees"), "at": spot}, {"within": metres(1, 40)}),
+        "thing": ({"thing": lambda v: text(v, 60, 2), "at": spot, "parts": parts}, {"turn": number(-360, 360), "instead": yes}),
+        # a crowd belongs to the day it came together, and is there when a world shows that day
+        "gathering": ({"gathering": lambda v: text(v, 70), "at": spot, "on": day, "from": clock, "to": clock, "people": number(20, 500_000, True)}, {"toward": spot, "seated": number(0, 1), "front": among("smart", "vestment", "vestment smart")}),
+    }
+
+
+def kind(t: dict) -> str | None:
+    some = [k for k in grammar() if k in t]
+    return some[0] if len(some) == 1 else None
+
+
+def touch(t) -> dict:
+    """One touch, if every word of it is known and means something."""
+    if not isinstance(t, dict):
+        raise No("has to be an object")
+    k = kind(t)
+    if k is None:
+        raise No("has to have exactly one of: " + ", ".join(grammar()))
+    must, may = grammar()[k]
+    if lost := [q for q in must if q not in t]:
+        raise No(f"a {k} needs {', '.join(lost)}")
+    if any(q not in must and q not in may and q != "why" for q in t):
+        raise No(f"a {k} may have only: " + ", ".join([*must, *may, "why"]))
+    if k in ("road", "house") and not any(q in may for q in t):
+        raise No(f"says nothing of the {k}")
+    for q, v in t.items():
+        try:
+            facts()[t["fact"]](v) if k == "fact" and q == "value" else text(v, 240) if q == "why" else (must | may)[q](v)
+        except No as e:
+            raise No(f"{q} {e}") from None
+    if "why" not in t:
+        raise No("needs a why: what was seen, and where")
+    if SHUT.search(t["why"]):
+        raise No("why: Google, Bing and Apple pictures may be looked at, but not copied from. Use an openly licensed photo or a source of your own")
+    return t
+
+
+# ------------------------------------------------------------------------------------------------ a whole file
+
+def cell(lat: float, lon: float) -> str:
+    """The folder of the whole degree a place lies in, by its south-west corner: n35w006."""
+    a, b = math.floor(lat), math.floor(lon)
+    return f"{'s' if a < 0 else 'n'}{abs(a):02d}{'w' if b < 0 else 'e'}{abs(b):03d}"
+
+
+def apart(a, b) -> float:
+    """Metres between two places."""
+    (la, lo), (lb, lp) = where(a), where(b)
+    return math.hypot((lb - la) * 111_195, ((lp - lo + 180) % 360 - 180) * 111_195 * math.cos(math.radians((la + lb) / 2)))
+
+
+def spots(t: dict) -> list[str]:
+    """Where on the map a touch points to."""
+    k = kind(t)
+    own = [t[k]] if k == "house" or k == "road" and re.match(r"-?\d", t[k]) and "," in t[k] else []
+    return own + [t[q] for q in ("at", "toward") if q in t]
+
+
+def _once(pairs):
+    out = {}
+    for k, v in pairs:
+        if k in out:
+            raise ValueError("the same word twice in one object")
+        out[k] = v
+    return out
+
+
+def _not(_):
+    raise ValueError("NaN and Infinity are not numbers here")
+
+
+def read(raw: bytes, path: str | None = None) -> dict:
+    """A place out of a file that anybody may have written. Raises Refused with everything that is wrong with it."""
+    if len(raw) > BYTES:
+        raise Refused([f"the file is larger than {BYTES // 1000} kB"])
+    if raw[:400].count(b"[") + raw[:400].count(b"{") > 100:
+        raise Refused(["nested too deep"])
+    try:
+        q = json.loads(raw.decode("utf-8"), object_pairs_hook=_once, parse_constant=_not)
+    except (UnicodeDecodeError, RecursionError, ValueError) as e:
+        raise Refused([f"not readable as JSON ({type(e).__name__}" + (f", line {e.lineno})" if isinstance(e, json.JSONDecodeError) else ")")]) from None
+    if not isinstance(q, dict):
+        raise Refused(["the file has to hold one object"])
+    wrong = []
+
+    def hold(name, f, must=True):
+        if name not in q:
+            if must:
+                wrong.append(f"{name} is missing")
+            return None
+        try:
+            return f(q[name])
+        except (No, TypeError, ValueError, KeyError) as e:
+            wrong.append(f"{name} {e if isinstance(e, No) else 'is not as it should be'}")
+
+    pair = lambda v: [number(-85, 85)(several(number(-85, 85), number(-180, 180))(v)[0]), v[1]]
+    if any(k not in ("photocopy", "name", "at", "within", "by", "terms", "view", "sources", "touches") for k in q):
+        wrong.append("there are words at the top of the file that mean nothing here")
+    hold("photocopy", among_numbers(FORMAT)), hold("name", lambda v: text(v, 60, 2)), hold("terms", among(TERMS))
+    at, reach = hold("at", pair), hold("within", number(30, FAR))
+
+    def hands(v):
+        if not isinstance(v, list) or not 1 <= len(v) <= HANDS or len({str(k).lower() for k in v}) != len(v) or not all(isinstance(k, str) and LOGIN.fullmatch(k) for k in v):
+            raise No(f"is a list of the GitHub names of those who made it, each once, {HANDS} at most")
+    hold("by", hands)
+
+    def view(v):
+        if not isinstance(v, dict) or any(k not in ("at", "bearing", "when") for k in v):
+            raise No("may have: at, bearing, when")
+        for k, f in (("at", pair), ("bearing", number(0, 360)), ("when", moment)):
+            if k in v:
+                try:
+                    f(v[k])
+                except No as e:
+                    raise No(f"{k} {e}") from None
+        if at and reach and "at" in v and apart(at, v["at"]) > reach:
+            raise No("stands outside the place")
+    hold("view", view, must=False)
+
+    def sources(v):
+        if not isinstance(v, list) or len(v) > SOURCES:
+            raise No(f"is a list of {SOURCES} at most")
+        for i, s in enumerate(v):
+            if not isinstance(s, dict) or "url" not in s or any(k not in ("url", "for") for k in s):
+                raise No(f"{i + 1} has a url, and may have a for")
+            m = re.fullmatch(r"https://([a-z0-9.-]+)/[A-Za-z0-9%/_.,:;()~+=&?!*'-]{1,300}", s["url"]) if isinstance(s["url"], str) else None
+            if not m or not any(m[1] == h or m[1].endswith("." + h) for h in HOSTS):
+                raise No(f"{i + 1} has to lead to one of {', '.join(HOSTS)}; any other source can be told in words, under why")
+            if "for" in s:
+                text(s["for"], 120)
+    hold("sources", sources, must=False)
+
+    T = q.get("touches")
+    if not isinstance(T, list) or not 1 <= len(T) <= TOUCHES:
+        wrong.append(f"touches is a list of 1 to {TOUCHES}")
+        T = []
+    good = []
+    for i, t in enumerate(T):
+        try:
+            touch(t)
+            if at and reach and any(apart(at, s) > reach for s in spots(t)):
+                raise No("points to a spot outside the place")
+            if any(same(t, o) for o in good):
+                raise No("speaks of the same thing as one before it")
+            good.append(t)
+        except No as e:
+            wrong.append(f"touch {i + 1}: {e}")
+    if path is not None:
+        m = PATH.fullmatch(path)
+        if not m or not SLUG.fullmatch(m[2]):
+            wrong.append("the file belongs in earth/CELL/NAME/place.json, NAME in small letters, numbers and single dashes")
+        elif at and m[1] != cell(*at):
+            wrong.append(f"by its place it belongs in earth/{cell(*at)}/")
+    if wrong:
+        raise Refused(wrong[:40])
+    return q
+
+
+def among_numbers(*few):
+    def f(v):
+        if isinstance(v, bool) or v not in few:
+            raise No("has to be " + " or ".join(map(str, few)))
+        return v
+    return f
+
+
+ORDER = ("fact", "road", "house", "plant", "clear", "thing", "gathering")
+
+
+def write(q: dict) -> str:
+    """The file as it is kept: the same words always in the same order, a touch a line, so that two people's lines seldom meet."""
+    say = lambda v: json.dumps(v, ensure_ascii=False)
+
+    def line(t):  # a part of a thing a line as well
+        if "parts" not in t:
+            return say(t)
+        return say({k: v for k, v in t.items() if k != "parts"})[:-1] + ', "parts": [\n' + ",\n".join(f"      {say(p)}" for p in t["parts"]) + "\n    ]}"
+    T = sorted(q["touches"], key=lambda t: (ORDER.index(kind(t)), str(t[kind(t)]), str(t.get("at"))))
+    L = [f"  {say(k)}: {say(q[k])}" for k in ("photocopy", "name", "at", "within", "by", "terms", "view") if k in q]
+    if q.get("sources"):
+        L.append('  "sources": [\n' + ",\n".join(f"    {say(s)}" for s in q["sources"]) + "\n  ]")
+    L.append('  "touches": [\n' + ",\n".join(f"    {line(t)}" for t in T) + "\n  ]")
+    return "{\n" + ",\n".join(L) + "\n}\n"
+
+
+# ------------------------------------------------------------------------------------------------ two people, one place
+
+NEAR = {"house": 6, "road": 10, "plant": 2, "clear": 3, "thing": 12, "gathering": 40}  # metres within which two touches mean the same thing
+
+
+def same(a: dict, b: dict) -> bool:
+    """Whether two touches speak of the same thing, whatever they say of it."""
+    k = kind(a)
+    if k != kind(b):
+        return False
+    if k == "fact":
+        return a["fact"] == b["fact"]
+    p, q = spots(a)[:1], spots(b)[:1]
+    if k == "road" and not (p and q):
+        return not p and not q and a["road"].casefold() == b["road"].casefold()
+    if k == "gathering" and a["on"] != b["on"]:
+        return False
+    return apart(p[0], q[0]) < NEAR[k]
+
+
+def join(base: dict | None, ours: dict | None, theirs: dict) -> tuple[dict, list[dict]]:
+    """What `theirs` changed since `base`, laid over `ours`: two who worked on one place at a time. Also the touches on which both have
+    changed their minds, each its own way: there the new one stands, for the judge to hold against the one there was."""
+    if ours is None:
+        return theirs, []
+    was = base["touches"] if base else []
+    out, met = list(ours["touches"]), []
+    find = lambda T, t: next((i for i, o in enumerate(T) if same(o, t)), None)
+    for t in theirs["touches"]:
+        if t in was:
+            continue
+        i = find(out, t)
+        if i is None:
+            if find(was, t) is not None:  # somebody has taken it out meanwhile
+                met.append(t)
+            out.append(t)
+        elif out[i] != t:
+            if out[i] not in was:
+                met.append(t)
+            out[i] = t
+    for t in was:
+        if find(theirs["touches"], t) is None and t in out:
+            out.remove(t)
+    q = dict(ours, touches=out)
+    for k in ("name", "within", "view"):
+        if k in theirs and theirs[k] != (base or {}).get(k):
+            q[k] = theirs[k]
+    low = {h.lower() for h in ours["by"]}
+    q["by"] = ours["by"] + [h for h in theirs["by"] if h.lower() not in low]
+    have = {s["url"] for s in ours.get("sources") or []}
+    if some := (ours.get("sources") or []) + [s for s in theirs.get("sources") or [] if s["url"] not in have]:
+        q["sources"] = some
+    return q, met
+
+
+# ------------------------------------------------------------------------------------------------ laid over a world
+
+def _round(lat: float, lon: float, reach: float) -> set[str]:
+    a, b = reach / 111_195, reach / 111_195 / max(math.cos(math.radians(lat)), .05)
+    return {cell(min(max(la, -89.9), 89.9), (lo + 180) % 360 - 180) for la in (lat - a, lat, lat + a) for lo in (lon - b, lon, lon + b)}
+
+
+def near(lat: float, lon: float, reach: float = 0, home: Path | None = None) -> list[dict]:
+    """The improved places that speak for a spot, or for anything within `reach` metres of it; the nearest last. Each knows its `id`."""
+    out = []
+    for c in _round(lat, lon, reach + FAR):
+        for p in sorted((home or HOME).glob(f"{c}/*/place.json")):
+            try:
+                q = read(p.read_bytes())
+            except (Refused, OSError):  # merged by an older or a newer Photocopy than this
+                continue
+            d = apart(q["at"], (lat, lon))
+            if d < reach + q["within"]:
+                out.append((d, dict(q, id=f"{c}/{p.parent.name}")))
+    return [q for _, q in sorted(out, key=lambda v: -v[0])]
+
+
+def laid(lat: float, lon: float, when: datetime | None = None, reach: float = 4096, home: Path | None = None) -> tuple[list[dict], list[dict]]:
+    """Every touch the shared world has for a place built here, those that go before the others last; and the places they come from.
+    A fact holds for the whole of a world, so it is taken only from a place that the world's middle lies in."""
+    out, used = [], []
+    for q in near(lat, lon, reach, home):
+        inside = apart(q["at"], (lat, lon)) < q["within"]
+        some = []
+        for t in q["touches"]:
+            k = kind(t)
+            if k == "fact" and not inside or k == "gathering" and (when is None or t["on"] != f"{when:%Y-%m-%d}"):
+                continue
+            if any(apart(s, (lat, lon)) > reach for s in spots(t)) or k == "road" and not spots(t) and apart(q["at"], (lat, lon)) > reach:
+                continue
+            some.append(t)
+        if some:
+            out += some
+            used.append(q)
+    return out, used
+
+
+def index(home: Path | None = None) -> list[dict]:
+    """The list of places for a map of them all, kept as earth/index.json."""
+    out = []
+    for p in sorted((home or HOME).glob("*/*/place.json")):
+        q = read(p.read_bytes(), f"earth/{p.parent.parent.name}/{p.parent.name}/place.json")
+        out.append(dict(id=f"{p.parent.parent.name}/{p.parent.name}", name=q["name"], at=q["at"], within=q["within"], by=q["by"], touches=len(q["touches"]), things=[t["thing"] for t in q["touches"] if "thing" in t],
+                        **({"view": q["view"]} if "view" in q else {})))
+    return out
+
+
+def keep_index(home: Path | None = None) -> int:
+    home = home or HOME
+    out = index(home)
+    home.mkdir(exist_ok=True)
+    (home / "index.json").write_text("[" + ",".join("\n" + json.dumps(q, ensure_ascii=False) for q in out) + "\n]\n", encoding="utf-8")
+    return len(out)

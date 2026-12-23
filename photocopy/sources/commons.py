@@ -12,7 +12,7 @@ import math
 import re
 import time
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 from .. import net
@@ -37,6 +37,7 @@ class Found:
     f35: float | None = None
     bearing: float | None = None
     when: str | None = None  # local clock, 2022-08-29T15:28:33
+    age: float | None = None  # days since this version of it was put up
 
     @property
     def credit(self) -> str:
@@ -76,14 +77,15 @@ def parse(doc: dict) -> list[Found]:
         look = _num(m.get("GPSImgDirection")) if m.get("GPSImgDirectionRef") != "M" else None
         out.append(Found(title=title, file=_plainly(i.get("thumburl") or i["url"]), full=_plainly(i["url"]), page=i.get("descriptionurl", ""), by=_plain(str(said.get("Artist", ""))) or "unknown", licence=lic,
                          lat=float(c["lat"]), lon=float(c["lon"]), width=int(i["width"]), height=int(i["height"]), f35=_num(m.get("FocalLengthIn35mmFilm")) or None,
-                         bearing=look, when=datetime.strptime(t[:19], "%Y:%m:%d %H:%M:%S").isoformat() if re.match(r"[12]\d{3}:\d\d:\d\d \d\d:\d\d:\d\d", t) else None))
+                         bearing=look, when=datetime.strptime(t[:19], "%Y:%m:%d %H:%M:%S").isoformat() if re.match(r"[12]\d{3}:\d\d:\d\d \d\d:\d\d:\d\d", t) else None,
+                         age=(datetime.now(timezone.utc) - datetime.fromisoformat(i["timestamp"])).total_seconds() / 86400 if i.get("timestamp") else None))
     return out
 
 
 def near(lat: float, lon: float, reach: float = 400, most: int = 100, patient: bool = True) -> list[Found]:
     """Every usable photo taken within `reach` metres. patient: wait a minute or two where Commons is busy."""
     q = dict(action="query", generator="geosearch", ggscoord=f"{lat:.5f}|{lon:.5f}", ggsradius=int(min(max(reach, 10), 10000)), ggsnamespace=6, ggslimit=most,
-             prop="imageinfo|coordinates", colimit="max", coprop="type", iiprop="url|size|mime|extmetadata|commonmetadata", iiurlwidth=WIDE,
+             prop="imageinfo|coordinates", colimit="max", coprop="type", iiprop="url|size|mime|timestamp|extmetadata|commonmetadata", iiurlwidth=WIDE,
              iiextmetadatafilter="LicenseShortName|Artist", format="json", formatversion=2, maxlag=5)
     for wait in (4, 12, 30, None) if patient else (4, None):  # it says that it is busy in an ordinary answer, which is not to be kept
         doc = json.loads(net.get(API, params=q, tries=6 if patient else 2, keep=lambda b: b'"error"' not in b[:200]))
@@ -95,9 +97,9 @@ def near(lat: float, lon: float, reach: float = 400, most: int = 100, patient: b
     return []
 
 
-def glance(p: Found) -> bytes:
-    """The picture small, only to be looked at."""
-    small = re.sub(r"/\d+px-", "/500px-", p.file)
+def glance(p: Found, wide: int = 500) -> bytes:
+    """The picture small, only to be looked at. They keep 500, 960 and 1280 ready."""
+    small = re.sub(r"/\d+px-", f"/{wide}px-", p.file)
     time.sleep(0.0 if net.kept(small) else 1.5)  # one at a time and in no hurry
     return net.get(small, tries=2)  # a world is waiting for it
 

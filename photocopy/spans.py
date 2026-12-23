@@ -1172,6 +1172,9 @@ def raise_all(w) -> None:
         rng = np.random.default_rng(int(abs(b.c[0][0] * 7 + b.c[-1][1] * 13)) + i)
         (greats.MAKE.get(b.more.get("build")) or MAKE[b.kind])(M, b, where, rng)
         out.join(M)
+    from . import things
+    if stood := things.stand(w, out):
+        w.note("things told in parts", "surveyed", "whoever looked", ", ".join(dict.fromkeys(stood)))
     w.data["spans"] = K.pack(out)
     if w.data["spans"] and any(s in (K.ROCK, K.STONE, K.RUBBLE) for s in np.unique(w.data["spans"].get("stuff", ()))):
         w.data["quarry"] = list(QUARRY.get(where, ("cornish-granite", "granite-ashlar")))
