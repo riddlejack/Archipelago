@@ -206,10 +206,10 @@ def flight(j, M, look, rng):
         for s in (side,) if half < 1.6 else (-1, 1):
             q = [(at[i] + n[i] * (half - 0.08) * s, float(y[i]) + 0.05) for i in ii]
             for c, h in q:
-                M.box(tuple(c), (1, 0), (0.02, 0.02), h - 0.2, h + 0.92, IRON)
+                M.box(tuple(c), (1, 0), (0.016, 0.016), h - 0.2, h + 0.92, IRON)
             for (c0, h0), (c1, h1) in zip(q, q[1:]):
                 t = (c1 - c0) / max(np.hypot(*(c1 - c0)), 1e-6)
                 for up in (0.92, 0.5):
-                    for o_, nn in (((-t[1] * 0.025, t[0] * 0.025), (-t[1], 0, t[0])), ((t[1] * 0.025, -t[0] * 0.025), (t[1], 0, -t[0]))):
-                        _put(M, [(c0[0] + o_[0], h0 + up - 0.03, c0[1] + o_[1]), (c1[0] + o_[0], h1 + up - 0.03, c1[1] + o_[1]), (c1[0] + o_[0], h1 + up + 0.02, c1[1] + o_[1]), (c0[0] + o_[0], h0 + up + 0.02, c0[1] + o_[1])], nn, IRON)
+                    for o_, nn in (((-t[1] * 0.017, t[0] * 0.017), (-t[1], 0, t[0])), ((t[1] * 0.017, -t[0] * 0.017), (t[1], 0, -t[0]))):
+                        _put(M, [(c0[0] + o_[0], h0 + up - 0.018, c0[1] + o_[1]), (c1[0] + o_[0], h1 + up - 0.018, c1[1] + o_[1]), (c1[0] + o_[0], h1 + up + 0.016, c1[1] + o_[1]), (c0[0] + o_[0], h0 + up + 0.016, c0[1] + o_[1])], nn, IRON)
     return float(y[-1]), False, True
