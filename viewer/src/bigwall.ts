@@ -2,6 +2,7 @@
 // how it is turned. Its corners are drawn as many as the distance asks for; what lies between two of them is in the pictures, and what is finer
 // than their pixels is the grain of such rock (grain.ts).
 import * as THREE from 'three/webgpu';
+import { RockLight, keeps } from './rock-light';
 import { solid } from './casters';
 import { Fn, attribute, cameraPosition, dFdx, dFdy, dot, float, length, max, normalize, positionWorld, property, smoothstep, texture, transformNormalToView, varying, vec3, vec4 } from './nodes';
 import type { Source } from './load';
@@ -124,7 +125,7 @@ export class BigWall {
 function rock(d: BigWallDoc, colour: THREE.Texture, turn: THREE.Texture, G: Grain | null, sun: N | null, far: Afar | null): THREE.MeshStandardNodeMaterial {
   const mat = solid(new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide }));
   const uv = varying(attribute('onWall', 'vec2')) as N, looks = varying(attribute('looks', 'vec3')) as N;
-  const pN = property('vec3', 'wN'), pR = property('float', 'wR'), pA = property('float', 'wA'), pL = property('float', 'wL');
+  const pN = property('vec3', 'wN'), pR = property('float', 'wR'), pA = property('float', 'wA'), pL = property('float', 'wL'), pW = property('vec3', 'wW'), pC = property('vec3', 'wC'), pO = property('vec3', 'wO'), pS = property('float', 'wS');
   mat.colorNode = Fn(() => {
     const p = vec3(positionWorld).toVar(), dx = dFdx(p).toVar(), dy = dFdy(p).toVar(), foot = max(length(dx), length(dy)).mul(0.5).add(length(dx).min(length(dy)).mul(0.5)).toVar();
     const t = texture(turn, uv).toVar(), F = normalize(vec3(looks.x, 0, looks.y)).toVar(), T = vec3(F.z, 0, F.x.negate()), q = t.rg.mul(2).sub(1).toVar();
@@ -140,6 +141,9 @@ function rock(d: BigWallDoc, colour: THREE.Texture, turn: THREE.Texture, G: Grai
     pL.assign(1);
     pA.assign(t.b);
     pN.assign(n);
+    pC.assign(col);
+    pW.assign(F);
+    pS.assign(1);
     if (G) {
       const g = G.lay({ p, n }, dx, dy, foot, float(d.px), sun), on = smoothstep(d.px * 1.6, d.px * 0.5, foot).toVar();
       col.mulAssign(g.tint.sub(1).mul(on).add(1));
@@ -148,6 +152,7 @@ function rock(d: BigWallDoc, colour: THREE.Texture, turn: THREE.Texture, G: Grai
       pL.assign(g.lit.sub(1).mul(on).add(1));
       pA.mulAssign(g.open.sub(1).mul(on).add(1));
     }
+    pO.assign(col);
     return vec4(col, 1);
   })();
   mat.receivedShadowPositionNode = positionWorld.add(vec3(looks.x, 0, looks.y).mul(length(positionWorld.sub(cameraPosition)).mul(0.004).add(0.3))) as never;
@@ -155,6 +160,6 @@ function rock(d: BigWallDoc, colour: THREE.Texture, turn: THREE.Texture, G: Grai
   mat.roughnessNode = pR;
   mat.aoNode = pA;
   mat.metalnessNode = float(0);
-  if (G && sun) mat.receivedShadowNode = ((shade: N) => shade.mul(pL)) as never;
+  keeps(mat, pS, () => new RockLight({ wall: pW, rock: pC, own: pO, open: pA, shade: pS, lit: pL }));
   return mat;
 }

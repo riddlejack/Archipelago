@@ -52,13 +52,13 @@
     {
      "metres": 2.7,
      "of": "Poly Haven, rock_face_03",
-     "depth": 0.0122,
-     "level": 0.557,
+     "depth": 0.0374,
+     "level": 0.6437,
      "files": {
       "colour": "granite-block.webp",
       "relief": "granite-block-relief.webp"
      },
-     "bytes": 400244
+     "bytes": 527494
     },
     {
      "metres": 0.32,
@@ -397,15 +397,15 @@
      }
     },
     {
-     "metres": 2.16,
-     "of": "Poly Haven, quarry_wall",
-     "depth": 0.0142,
-     "level": 0.6313,
+     "metres": 2.6,
+     "of": "Poly Haven, marble_cliff_02",
+     "depth": 0.0403,
+     "level": 0.5422,
      "files": {
       "colour": "gneiss-block.webp",
       "relief": "gneiss-block-relief.webp"
      },
-     "bytes": 853876
+     "bytes": 616344
     },
     {
      "metres": 0.32,

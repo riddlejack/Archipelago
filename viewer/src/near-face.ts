@@ -5,7 +5,7 @@ import * as THREE from 'three/webgpu';
 import {
   Fn, If, attribute, dot, float, int, ivec2, length, max, mix, normalize, positionLocal, positionGeometry, select, smoothstep, step, textureLoad, uniform, varyingProperty, vec2, vec3, vec4,
 } from './nodes';
-import { sharp } from './stone';
+import { BROAD, sharp } from './stone';
 import { REACH, type Grain } from './grain';
 import type { Skin } from './cliffs';
 
@@ -114,7 +114,7 @@ export class NearFace {
       const dist = length(p.sub(this.grain.eye)).toVar();
       at.assign(p.sub(big)); // where it stood before its big forms were given it
       const gap = max(length(P[1].xyz.sub(P[0].xyz)), length(P[3].xyz.sub(P[0].xyz))).div(own).toVar();
-      const seen = this.px ? sharp(float(this.px), length(bent.xz)) : null, known = seen ? select(w.z.mul(seen.on).greaterThan(0.5), seen.px, float(0)) : float(0);
+      const seen = this.px ? sharp(float(this.px * BROAD), length(bent.xz)) : null, known = seen ? select(w.z.mul(seen.on).greaterThan(0.5), seen.px, float(0)) : float(0);
       // Relief goes out the way the stone now faces, and no further than its bends allow: pushed the way the survey's wall faced, the sides of a ledge or
       // a crack slid over one another and stood there as torn flakes
       const bend = max(length(turns[0].sub(turns[2])).div(max(length(P[0].xyz.sub(P[2].xyz)), 0.05)), length(turns[1].sub(turns[3])).div(max(length(P[1].xyz.sub(P[3].xyz)), 0.05))).toVar();

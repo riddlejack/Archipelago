@@ -279,7 +279,7 @@ plain = lambda r: None
 kind("granite", "granite and its kin", ["granit", "granodiorit", "tonalit", "monzonit", "quartz diorit", "syenit", "plutonic", "intrusive", "diorit", "batholith", "leucogranit", "aplit", "pegmatit", "gabbro"], (.36, .33, .29), .88, dict(
     wall=(rock(scan, "marble_cliff_05", grey=.9), 1, lambda r: (quiet(r, .4, .4), sheets(r, 5.5, .08), cracks(r, .016, ((0, 1),)), streaks(r, .6, .5))),
     other=(rock(scan, "marble_cliff_04", grey=.9), None, lambda r: (quiet(r, .3, .35), sheets(r, 7, .10), cracks(r, .016, ((1, 3),)), streaks(r, .5, .5))),
-    block=(rock(scan, "rock_face_03", grey=.9), 1, lambda r: (quiet(r, .2, .3), crystals(r, True))),
+    block=(rock(scan, "rock_face_03", grey=.9), 1, lambda r: (quiet(r, .45, .35), sheets(r, .9, .011), crystals(r, True))),
     skin=(rock(scan, "dry_riverbed_rock", res="8k", cut=(SKIN, .345, .38), grey=.9), 1, crystals),
 ), True)
 
@@ -314,7 +314,7 @@ kind("basalt", "basalt and other dark lava", ["basalt", "mafic", "lava", "andesi
 kind("gneiss", "gneiss and other banded rock", ["gneiss", "migmatit", "metamorphic", "amphibolit", "granulit", "mangerit", "charnockit", "anorthosit", "orthogneiss", "paragneiss", "basement"], (.31, .295, .275), .85, dict(
     wall=(rock(scan, "marble_cliff_05", turn=1, grey=.6), 1.3, lambda r: (bands(r, .5, .7), streaks(r, .6, .4))),
     other=(rock(scan, "marble_cliff_02", grey=.6), None, lambda r: (bands(r, .5, .7), streaks(r, .6, .4))),
-    block=(rock(scan, "quarry_wall", grey=.6), 1.2, lambda r: bands(r, .07, .6)),
+    block=(rock(scan, "marble_cliff_02", cut=(2.6, .62, .55), turn=1, grey=.6), 1, lambda r: (quiet(r, .7, .7), bands(r, .07, .6))),
     skin=(rock(scan, "dry_riverbed_rock", res="8k", cut=(SKIN, .345, .38), turn=1, grey=.6), 1, lambda r: bands(r, .03, 1.0)),
 ))
 
