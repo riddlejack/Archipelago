@@ -63,15 +63,21 @@ export class Signs {
 
   private luck(...n: number[]): number { return hash(n[0] * 131 + (n[1] ?? 0), 400 + (n[2] ?? 0)); }
 
-  /** A post of the country's kind, its head `top` metres up. */
+  /** Posts of the country's kind; timber ones are for the open road, and towns that have them there use steel. */
+  private steel(x: number, z: number): boolean { return this.f.side.signs.post === 'wood' && this.f.side.american && this.town(x, z); }
+  private posts(x: number, z: number): ReturnType<Furniture['stock']> {
+    const { f } = this, { side } = f;
+    return this.steel(x, z) ? f.stock('town sign post', () => signPost({ ...side, signs: { ...side.signs, post: 'square_perforated', post_colour: 'steel' } })) : f.stock('sign post', () => signPost(side));
+  }
+  /** A post of that kind, its head `top` metres up. */
   post(x: number, y: number, z: number, yaw: number, top: number): number {
-    const s = this.f.stock('sign post', () => signPost(this.f.side));
+    const s = this.posts(x, z);
     s.add(x, y, z, yaw, { stretch: sink(top) });
     this.f.take(x, z, 0.2);
     return s.at.length / 4 - 1;
   }
   /** how far in front of its post's middle a board hangs */
-  private get out(): number { const { post, post_colour } = this.f.side.signs; return post === 'wood' || post_colour === 'wood' ? 0.076 : post === 'u_channel' ? 0.034 : post === 'square_perforated' ? 0.055 : 0.061; }
+  private out(x: number, z: number): number { const { post, post_colour } = this.f.side.signs; return this.steel(x, z) ? 0.055 : post === 'wood' || post_colour === 'wood' ? 0.076 : post === 'u_channel' ? 0.034 : post === 'square_perforated' ? 0.055 : 0.061; }
 
   /** One post with boards on it from the top down, the lowest of them `low` over the ground, and maybe one behind the first. */
   stand(at: { x: number; z: number }, dx: number, dz: number, faces: string[], low: number, node: Node | null = null, scale = 1, behind = ''): Stand {
@@ -80,9 +86,9 @@ export class Signs {
     const rows = boards.map((b) => ({ b, y: 0 })).reverse();
     for (const r of rows) { r.y = h + (r.b.h * scale) / 2; h += r.b.h * scale + 0.025; }
     const last = boards[0], top = h - 0.025 - (last.out === 'rect' ? -0.03 : last.out === 'up' || last.out === 'house' ? last.h * scale * 0.28 : last.out === 'diamond' ? last.h * scale * 0.15 : 0.03);
-    const post = this.post(at.x, y, at.z, yaw, top);
-    for (const r of rows) this.plates.face(r.b, { x: at.x + Math.sin(yaw) * this.out, y: y + r.y, z: at.z + Math.cos(yaw) * this.out, yaw, seed: hash(id, 405), roll: roll + (hash(id, 406) - 0.5) * 0.03 }, scale);
-    if (behind) this.plates.face(this.atlas.board(behind), { x: at.x - Math.sin(yaw) * this.out, y: y + rows[rows.length - 1].y, z: at.z - Math.cos(yaw) * this.out, yaw: yaw + Math.PI, seed: hash(id, 407), roll: -roll }, scale);
+    const post = this.post(at.x, y, at.z, yaw, top), out = this.out(at.x, at.z);
+    for (const r of rows) this.plates.face(r.b, { x: at.x + Math.sin(yaw) * out, y: y + r.y, z: at.z + Math.cos(yaw) * out, yaw, seed: hash(id, 405), roll: roll + (hash(id, 406) - 0.5) * 0.03 }, scale);
+    if (behind) this.plates.face(this.atlas.board(behind), { x: at.x - Math.sin(yaw) * out, y: y + rows[rows.length - 1].y, z: at.z - Math.cos(yaw) * out, yaw: yaw + Math.PI, seed: hash(id, 407), roll: -roll }, scale);
     this.f.count.signs += faces.length + (behind ? 1 : 0);
     const s = { x: at.x, z: at.z, y, top: h, yaw, node, post };
     this.stands.push(s);
@@ -92,7 +98,7 @@ export class Signs {
   /** Room for a post beside a road near s, on the pavement and clear of what is there; if it can be, with no pole before it for those who come from `to`. */
   room(r: Road, s: number, side: number, out = 0.5, r0 = 0.25, to: { dx: number; dz: number } | null = null): Spot | null {
     let any: Spot | null = null;
-    for (const d of [0, 0.8, -0.8, 1.6, -1.6, 2.6]) {
+    for (const d of [0, 0.8, -0.8, 1.6, -1.6, 2.6, -2.6, ...(to ? [3.4, -3.4] : [])]) {
       const q = this.f.kerb(r, s + d, side, out);
       if (!this.f.open(q.x, q.z, r) || !this.f.clear(q.x, q.z, r0)) continue;
       if (!to || this.seen(q, to)) return q;
@@ -188,8 +194,9 @@ export class Signs {
       const rows = to.filter(([a]) => a !== at).map(([a, s]): [Arm, string] => { const right = -a.dx * at.dz + a.dz * at.dx > 0; return [a, dot(a, at) < -0.8 ? `↑ ${s}` : right ? `${s} →` : `← ${s}`]; }), yaw = Math.atan2(at.dx, at.dz), c = Math.cos(yaw), z = Math.sin(yaw);
       const words = rows.map(([, s]) => this.atlas.word(s, hand)), w = Math.max(...words.map((t) => t.long)) * 0.15 + 0.3;
       if (!rows.length) return;
+      const out = this.out(k.x, k.z);
       for (const e of [-0.3, 0.3]) this.post(k.x + c * w * e, y, k.z - z * w * e, yaw, 1.5 + rows.length * (h + 0.02));
-      rows.forEach(([a], i) => { const [g, ink] = dress(a); this.plates.words(words[i], { x: k.x + z * this.out, y: y + 1.5 + (rows.length - i - 0.5) * (h + 0.012), z: k.z + c * this.out, yaw, seed: this.luck(n.id, i, 30) }, w, h, 0.15, g, ink, Edge.line); f.count.signs++; });
+      rows.forEach(([a], i) => { const [g, ink] = dress(a); this.plates.words(words[i], { x: k.x + z * out, y: y + 1.5 + (rows.length - i - 0.5) * (h + 0.012), z: k.z + c * out, yaw, seed: this.luck(n.id, i, 30) }, w, h, 0.15, g, ink, Edge.line); f.count.signs++; });
       return;
     }
     this.post(k.x, y, k.z, 0, 1.5 + to.length * (h + 0.03));
@@ -223,7 +230,9 @@ export class Signs {
     const { f } = this, { side } = f;
     for (const c of f.roads.crosses) {
       if (c.made || c.node?.signal || c.road.rank < 2 || side.priority === 'none' && c.id % 3) continue;
-      const r = c.road;
+      const r = c.road, arm = ([0, 1] as const).flatMap((e) => { const n = f.roads.nodes[e ? r.b : r.a], a = n.arms.find((o) => o.road === r && o.end === e); return a && n.arms.length > 2 && (e ? r.line.len - c.s : c.s) - a.cut < 8 ? [{ n, a }] : []; })[0];
+      // where the traffic stops or gives way anyway there is no more to tell it, and at a corner it is told now and then
+      if (arm && (arm.n.signal || givers(arm.n, side.priority).arms.includes(arm.a) || side.american && hash(c.id, 421) > 0.3)) continue;
       if (side.cc === 'GB' || side.cc === 'IE') { for (const e of [1, -1]) { const k = this.room(r, c.s + e * 1.7, e, 0.5); if (k) f.beacon(k, c.id * 2 + (e > 0 ? 1 : 0)); } continue; }
       for (const d of [1, -1]) { // each way it is driven
         if (r.oneway && r.oneway !== d || hash(c.id * 2 + d, 420) > 0.75 * side.order) continue;
@@ -274,7 +283,7 @@ export class Signs {
     const own = this.stands.filter((s) => s.node === n);
     const under = own[Math.floor(this.luck(n.id, 0, 21) * own.length)];
     let at: { x: number; z: number; y: number; top: number } | undefined = under;
-    if (under) f.stock('sign post', () => signPost(side)).more[under.post * 4 + 1] = sink(under.top + 0.02); // the same post, taller
+    if (under) this.posts(under.x, under.z).more[under.post * 4 + 1] = sink(under.top + 0.02); // the same post, taller
     else for (const a of [two[1][1], two[0][1]]) {
       const k = this.room(a.road, a.end ? a.road.line.len - a.cut - 0.4 : a.cut + 0.4, (a.end ? 1 : -1) * f.keep, 0.55);
       if (!k) continue;
