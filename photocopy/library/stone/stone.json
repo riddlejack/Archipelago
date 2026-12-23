@@ -120,13 +120,13 @@
     {
      "metres": 1.8,
      "of": "Poly Haven, rock_2",
-     "depth": 0.0667,
-     "level": 0.5591,
+     "depth": 0.0634,
+     "level": 0.5663,
      "files": {
       "colour": "limestone-block.webp",
       "relief": "limestone-block-relief.webp"
      },
-     "bytes": 757798
+     "bytes": 797502
     },
     {
      "metres": 0.32,
