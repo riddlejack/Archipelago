@@ -39,7 +39,8 @@ const pick = (seed, fit, open) => ({ kind: M.kindOf((doc.traffic ?? M.PLAIN)[ope
 const plan = new M.Plan(ring, b, doc.decks); lap('plan of the buildings');
 const roads = new M.Roads(doc, plan); const walks = new M.Walks(doc, roads, ground, plan); roads.lay(); lap('streets');
 const full = M.parking(roads, ground, pick), slots = full.filter((s) => s.luck <= M.fullness(roads, 0.85, plan.density(s.x, s.z))); lap('parking');
-const T = new M.Traffic(roads, plan, hour, pick, { weekend: [0, 6].includes(here.getUTCDay()), riding: !alone }), W = new M.Walkers(walks, roads, T, ground, hour); lap('traffic and walkers');
+const stand = doc.stands?.length ? { x: doc.stands[0][0], z: doc.stands[0][1], r: 12 } : null; let closest = 99;
+const T = new M.Traffic(roads, plan, hour, pick, { weekend: [0, 6].includes(here.getUTCDay()), riding: !alone, quiet: stand }), W = new M.Walkers(walks, roads, T, ground, hour); lap('traffic and walkers');
 const km = (l) => (l.reduce((a, b) => a + b.len, 0) / 1000).toFixed(1), many = (l) => { const m = {}; for (const k of l) m[k] = (m[k] ?? 0) + 1; return Object.entries(m).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${v} ${k}`).join(', ') || 'none'; };
 console.log(`${roads.roads.length} roads (${roads.roads.filter((r) => r.told).length} with their section told), ${roads.nodes.length} junctions (${many(roads.nodes.filter((q) => q.arms.length > 2 && !q.signal).map((q) => q.rule))}), ${roads.signals.length} sets of lights, ${km(roads.lanes)} km of lanes (${km(roads.lanes.filter((l) => l.driven))} driven; ${many(roads.lanes.map((l) => (l.pocket ? 'pockets' : l.shared === 1 ? 'shared' : l.shared ? 'by turns' : l.use)))}), ${roads.turns.length} turns, ${roads.crosses.length} crossings`);
 console.log(`hour ${hour.toFixed(1)}: ${T.cars.length} cars, ${T.riders.length} on two wheels, ${W.list.reduce((a, b) => a + b.size, 0)} walkers in ${W.list.length} parties on ${km(walks.walks)} km, ${W.standing.length} standing; ${slots.length} parked in ${full.length} places (${many(slots.map((s) => s.how))}); walks made: ${many(walks.walks.filter((w) => ['pavement', 'shoulder', 'gutter', 'jay'].includes(w.c)).map((w) => w.c))}`);
@@ -54,7 +55,7 @@ const hit = (a, b) => { // two boxes overlap unless some side of one has all of 
   }
   return deep;
 };
-const bad = Object.fromEntries(['overlap', 'parked hit', 'jump', 'building', 'out of strip', 'off the road', 'walker hit', 'walker in the road', 'parked wrong', 'stands for nothing'].map((k) => [k, new Map()]));
+const bad = Object.fromEntries(['overlap', 'parked hit', 'jump', 'building', 'out of strip', 'off the road', 'walker hit', 'walker in the road', 'parked wrong', 'stands for nothing', 'by the photographer'].map((k) => [k, new Map()]));
 const note = (m, k, v, w) => { if (!bad[m].has(k) || bad[m].get(k)[0] < v) bad[m].set(k, [v, w]); };
 /** at the rim of the map, where things come and go */
 const edgy = (p) => Math.max(Math.abs(p.x - ring.cx), Math.abs(p.z - ring.cz)) > ring.half - 20;
@@ -101,6 +102,7 @@ for (let k = 0; k < seconds / M.DT; k++) {
     const q = corners(c.x, c.z, c.yaw, c.len, c.wid), step = Math.hypot(c.x - c.ox, c.z - c.oz), y = tally.get(c);
     y.n++; y.way += c.v * M.DT; y.top = Math.max(y.top, c.v);
     if (c.v < 0.2) { y.still++; y.quiet += M.DT; y.why[c.why || 'nothing'] = (y.why[c.why || 'nothing'] ?? 0) + 1; if (y.quiet > y.most) y.most = y.quiet; } else y.quiet = 0;
+    if (stand) { const d = Math.min(...q.map(([x, z]) => Math.hypot(x - stand.x, z - stand.z))); closest = Math.min(closest, d); if (d < stand.r - 0.5 && !M.aloft(c)) note('by the photographer', c.id, stand.r - d, [t, c.x, c.z, c.kind, c.turn ? 'turn' : 'lane']); }
     y.idle = c.v < 0.05 && !c.why ? (y.idle ?? 0) + M.DT : 0;
     if (y.idle > 1.5) note('stands for nothing', c.id, y.idle, [t, c.x, c.z, c.lane.road.c]);
     if (step > c.v * M.DT * 1.5 + 0.14) note('jump', c.id, step, [t, c.x, c.z, c.kind]);
@@ -198,5 +200,6 @@ for (const p of plans) { const [file, x = 0, z = 0, half = 70] = p.split(','); d
 // a graze of a mirror or a foot over a kerb the map drew askew is no fault; more of it, or anything that would catch the eye, is
 const deep = { overlap: 0.35, jump: 1.2, 'parked hit': 0.3, 'out of strip': 0.3, 'parked wrong': 0.7, 'stands for nothing': 3 }, wrong = Object.entries(deep).filter(([k, v]) => [...bad[k].values()].some((q) => q[0] > v)).map(([k]) => k);
 if (onRoad / Math.max(1, walked) > 0.015) wrong.push('walker in the road');
+if (stand) { console.log(`nothing came nearer the first stand than ${closest.toFixed(1)} m`); if (closest < stand.r - 1.5) wrong.push('by the photographer'); }
 console.log(wrong.length ? `WRONG: ${wrong.join(', ')}` : 'all well');
 process.exit(wrong.length ? 1 : 0);

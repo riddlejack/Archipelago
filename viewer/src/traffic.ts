@@ -10,7 +10,9 @@ const FLOW: Record<string, number> = { motorway: 16, trunk: 15, primary: 11, sec
 export const byHour = (table: number[], hour: number): number => { const h = ((hour % 24) + 24) % 24, i = Math.floor(h); return table[i] + (table[(i + 1) % 24] - table[i]) * (h - i); };
 
 /** What holds somebody back, for whoever asks why they stand. */
-export type Why = '' | 'queue' | 'lights' | 'junction' | 'people' | 'oncoming' | 'no way';
+export type Why = '' | 'queue' | 'lights' | 'junction' | 'people' | 'oncoming' | 'no way' | 'quiet';
+/** A spot that no moving vehicle comes nearer than `r` metres. */
+export interface Quiet { x: number; z: number; r: number }
 
 export interface Car {
   id: number; kind: string; colour: number; len: number; wid: number; seed: number; keen: number;
@@ -63,7 +65,7 @@ export class Traffic {
 
   /** `most`: how many cars, and at most as many again on two wheels. `riding` leaves those out where there is no shape for them:
    *  nobody should wait behind what cannot be seen. */
-  constructor(readonly roads: Roads, built: Built, hour: number, pick: Pick, { most = 200, weekend = false, riding = true } = {}) {
+  constructor(readonly roads: Roads, built: Built, hour: number, pick: Pick, { most = 200, weekend = false, riding = true, quiet = null as Quiet | null } = {}) {
     const look = (this.look = { ...PLAIN, ...roads.doc.traffic });
     this.on = roads.lanes.map(() => []);
     this.by = roads.lanes.map(() => []);
@@ -71,6 +73,7 @@ export class Traffic {
     this.pending = roads.lanes.map(() => 0);
     this.holds = roads.nodes.map(() => []);
     this.entries = roads.lanes.filter((l) => (l.driven || l.ridden || l.bus) && !l.pocket && roads.nodes[l.dir ? l.road.b : l.road.a].gate);
+    this.hush(quiet);
     const lanes = roads.lanes.filter((l) => (l.driven || l.ridden) && l.use !== 'bus' && !l.pocket && l.len > 9), town = (l: Lane): number => { const p = along(l, l.len / 2, this.f); return Math.min(1, (l.road.deck ? shores(built, p.x, p.z) : built.density(p.x, p.z)) / 0.3); };
     const wish = lanes.map((l) => (l.use === 'cars' && l.driven ? (l.len / 100) * ((FLOW[l.road.c] ?? 1) / 2.7) * (0.25 + 0.75 * town(l)) : 0)), h = byHour(look.by_hour[weekend ? 1 : 0], hour), total = wish.reduce((a, b) => a + b, 0) * h;
     // the emptiest road in the hills has somebody on it now and then
@@ -89,6 +92,8 @@ export class Traffic {
       const at = hash(tries + salt, 77) * sum[sum.length - 1], l = lanes[sum.findIndex((v) => v >= at)], s = 4 + hash(tries + salt, 78) * Math.max(0.1, l.len - 9);
       const k = pick(seed++, (q) => TWO.has(q) === two && this.may(q, l), !l.road.town), [len, wid] = SIZE[k.kind] ?? SIZE.sedan;
       if (TWO.has(k.kind) !== two || !this.may(k.kind, l)) continue;
+      const z = this.shut.get(l);
+      if (z && s > z[0] - 60 && s < z[1] + len) continue;
       if ([...this.on[l.id], ...(two ? this.by[l.id] : [])].some((c) => Math.abs(c.s - s) < (c.len + len) / 2 + (two ? 1.5 : 5)) || (l.shared === 2 && this.meets(l))) continue;
       const c: Car = { id: i + salt, kind: k.kind, colour: k.colour, len, wid, seed: seed - 1, keen: 0.88 + hash(i + salt, 79) * 0.24, two, lane: l, turn: null, prev: [], plan: [], sure: 0, held: [], s, v: 0, brake: 0, came: 0, lat: 0, skew: 0,
         bias: (hash(i + salt, 81) - 0.5) * (1.15 - this.look.lane_discipline), tail: null, wait: 0, stuck: false, patience: 0, why: '', foe: -1, x: 0, z: 0, yaw: 0, ox: 0, oz: 0, oyaw: 0, y: 0, lean: 0, olean: 0, down: 0, odown: 0 };
@@ -101,6 +106,31 @@ export class Traffic {
       c.ox = c.x; c.oz = c.z; c.oyaw = c.yaw;
       i++;
     }
+  }
+
+  /** Keep clear of a spot, or of none: whoever is there already goes on, others go another way or wait short of it. */
+  hush(q: Quiet | null): void {
+    this.shut.clear();
+    for (const c of [...this.cars, ...this.riders]) c.plan.length = c.sure; // think again
+    if (!q) return;
+    const near = (p: Path, wide: number): void => {
+      let a = Infinity, b = -Infinity;
+      for (let s = 0; ; s = Math.min(p.len, s + 1)) {
+        along(p, s, this.f);
+        if (Math.hypot(this.f.x - q.x, this.f.z - q.z) < q.r + wide) { a = Math.min(a, s); b = s; }
+        if (s >= p.len) break;
+      }
+      if (b >= a) this.shut.set(p, [a, b]);
+    };
+    for (const l of this.roads.lanes) if (nearestOn(l, q.x, q.z).d < q.r + 6) near(l, Math.max(...l.room));
+    for (const l of this.roads.lanes) for (const t of l.turns) if (Math.hypot(t.node.x - q.x, t.node.z - q.z) < q.r + 60) near(t, 1.2);
+  }
+  private readonly shut = new Map<Path, [number, number]>();
+  /** Is a turn no way to take: it goes by the spot that is kept clear, or into a lane that does before there is room to stand? */
+  private barred(c: Car, t: Turn): boolean {
+    if (!this.shut.size) return false;
+    const z = this.shut.get(t.to);
+    return this.shut.has(t) || (!!z && z[0] < c.len + 3);
   }
 
   private roll(): number { return hash(this.rolls++, 4242); }
@@ -142,7 +172,7 @@ export class Traffic {
       if (c.two ? !t.to.ridden && t.to.use !== 'cars' : !(c.kind === 'bus' ? t.to.driven || t.to.bus : t.to.driven)) return 0;
       const fit = (this.may(c.kind, t.to) && !(c.two && !t.to.ridden) ? 1 : 0.0001) * (t.from.road.rank > 4 && !t.node.signal ? 1 / (1 + t.clash.size) : 1), // nobody weaves over a motorway for the fun of it
         strip = c.two && t.to.use === 'cycle' ? 5 : 1;
-      return k * ((FLOW[t.to.road.c] ?? 1) * (t.hand === 0 ? 2.2 : t.hand < 0 ? 1 : 0.7) * fit * strip * (!c.two && this.room(t.to) < c.len + 3 && t.to.stop > c.len + 1.4 ? 0.1 : 1) + 1e-6);
+      return k * (this.shut.size && (this.shut.has(t) || this.shut.has(t.to)) ? 1e-4 : 1) * ((FLOW[t.to.road.c] ?? 1) * (t.hand === 0 ? 2.2 : t.hand < 0 ? 1 : 0.7) * fit * strip * (!c.two && this.room(t.to) < c.len + 3 && t.to.stop > c.len + 1.4 ? 0.1 : 1) + 1e-6);
     };
     for (const [o, k] of from) for (const t of o.turns) sum += w(t, k);
     let r = this.roll() * sum;
@@ -201,6 +231,7 @@ export class Traffic {
       if (!t) return;
       if (t.from !== l) { if (n > c.sure) { c.plan.length = n; const own = this.choose(c, l, true); if (!own) return; c.plan.push(own); continue; } return; }
       const lamp = n > c.sure ? 0 : this.lamp(t.from, time); // too short a piece to stop in belongs to the lights before it
+      if (this.barred(c, t)) { c.stuck = true; c.why = 'quiet'; return; }
       // where the law lets them, those who turn to the kerb side go on red once they have stopped and looked
       const red = lamp === 2 && this.look.turn_on_red && t.hand < 0 && c.wait > 1.4 && !c.two;
       if ((lamp === 2 && !red) || (lamp === 1 && left > (c.v * c.v) / 7)) { c.stuck = true; c.why = 'lights'; return; }
@@ -392,6 +423,9 @@ export class Traffic {
       }
       return false;
     };
+    // short of the spot that is kept clear, but for whoever is too near it to stop
+    const quiet = (l: Lane, base: number): void => { const z = this.shut.get(l), g = z ? base + z[0] - half : 0; if (z && g > (c.v * c.v) / 9 - 0.3) see(g + 1, 0, 'quiet'); };
+    if (this.shut.size && !c.turn) quiet(c.lane, -c.s);
     let first = c.turn ? true : !scan(c.lane, -c.s), shown = !c.turn && zebra(c.lane, -c.s);
     if (c.tail) for (const o of this.on[c.tail.id]) { const d = o.s - this.across(c, c.tail); if (d > 0) see(d - (o.len + c.len) / 2, o.v, 'queue', o.id); }
     if (c.turn) for (const h of this.holds[c.turn.node.id]) if (h.car !== c && h.turn.from === c.turn.from) {
@@ -424,6 +458,7 @@ export class Traffic {
     if (c.turn) {
       if (scan(l, far)) first = false;
       shown = zebra(l, far);
+      if (this.shut.size) quiet(l, far);
       want = Math.min(want, Math.sqrt((l.v[0] * c.keen) ** 2 + 3.6 * far));
       far += l.len;
     }
@@ -449,6 +484,7 @@ export class Traffic {
       l = t.to;
       if (scan(l, far)) first = false;
       shown ||= zebra(l, far);
+      if (this.shut.size) quiet(l, far);
       far += l.len;
       i++;
     }
@@ -613,7 +649,7 @@ export class Traffic {
       for (const l of own) sum += w(l);
       let r = this.roll() * sum, l = own[0];
       for (const e of own) { r -= w(e); if (r <= 0) { l = e; break; } }
-      if (!l || this.room(l) < c.len + 9 || (l.shared === 2 && this.meets(l)) || this.by[l.id].some((e) => e.s < 6 + e.len)) return true;
+      if (!l || this.room(l) < c.len + 9 || (this.shut.get(l)?.[0] ?? 1e9) < 40 || (l.shared === 2 && this.meets(l)) || this.by[l.id].some((e) => e.s < 6 + e.len)) return true;
       c.lane = l; c.s = -c.len / 2 - 1; c.v = this.pace(c, l, 0) * 0.8; c.prev = []; c.turn = null; c.wait = 0; c.plan = []; c.sure = 0; c.lat = this.rest(c, l); c.skew = 0;
       (c.two ? this.by : this.on)[l.id].push(c);
       this.place(c);

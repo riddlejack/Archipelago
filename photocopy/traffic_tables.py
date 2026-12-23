@@ -660,6 +660,71 @@ def traffic(cc: str | None, rc: str | None = None, city: str | None = None) -> T
     return t
 
 
+# ------------------------------------------------------------------------------------------------ other years
+# The rows are of the twenties. What was about in another year is worked back from them by a few lines that hold for most of the
+# rich world: how much of today's share a kind of body had then, how old the cars were, what they were painted.
+_THEN = {
+    "suv": ((1965, .01), (1980, .04), (1990, .10), (1995, .16), (1998, .24), (2002, .36), (2008, .55), (2015, .78), (2021, 1)),
+    "minivan": ((1983, 0), (1990, .6), (1996, 1.1), (2005, 1.4), (2021, 1)),
+    "pickup_big": ((1960, .6), (1995, .8), (2021, 1)),
+    "ebike": ((2005, 0), (2013, .15), (2021, 1)),
+    "cargo_bike": ((1995, .1), (2010, .35), (2021, 1)),
+    "age": ((1970, .45), (1995, .67), (2010, .87), (2021, 1)),
+}
+_THEN["suv_small"] = _THEN["suv"]
+_ASIA_THEN = {"bicycle": ((1985, 14), (1995, 9), (2005, 3), (2014, 1)), "ebike": ((1998, 0), (2008, .8), (2014, 1))}  # China and Vietnam came to work by bicycle
+_PAINTED = {k: _one(v) for k, v in {
+    1972: dict(white=17, black=3, grey=4, silver=5, blue=17, red=13, green=14, brown=11, beige=11, yellow=7, orange=4),
+    1987: dict(white=20, black=8, grey=11, silver=11, blue=18, red=16, green=2.5, brown=6, beige=7, yellow=.7, orange=.4),
+    1995: dict(white=19, black=9, grey=7, silver=8, blue=15, red=17, green=13, brown=3, beige=7.5, yellow=.8, orange=.3),
+    2003: dict(white=16, black=13, grey=11, silver=21, blue=14, red=11, green=6, brown=1.6, beige=5, yellow=.8, orange=.6),
+}.items()}
+# liveries that are younger than the photograph: (country, town), kind, the first year of today's, and what there was before it
+_BEFORE = (
+    ("US", "new york", "taxi", 2013, "yellow"), ("US", "new york", "bus", 2016, "white/blue"), ("CN", "beijing", "taxi", 2005, "red .8, yellow"), ("JP", "tokyo", "taxi", 2017, "yellow .3, black .25, green, orange, white"),
+    ("DE", "", "taxi", 1971, "black"), ("MX", "mexico city", "taxi", 2008, "green/white .8, yellow/white"),
+)
+
+
+def _along(line, year: float) -> float:
+    return float(line[0][1] if year <= line[0][0] else next((b + (d - b) * (year - a) / (c - a) for (a, b), (c, d) in zip(line, line[1:]) if year <= c), line[-1][1]))
+
+
+def dated(t: Traffic, year: int, cc: str | None = None, city: str | None = None) -> Traffic:
+    """The same place's traffic as it was in another year."""
+    if year >= 2016:
+        return t
+    cc, then = (cc or "").upper(), dict(_THEN)
+    if cc in ("CN", "VN"):
+        then |= _ASIA_THEN
+
+    def back(bodies: dict) -> dict:
+        new = {k: v * _along(then[k], year) if k in then else v for k, v in bodies.items()}
+        # who drives one of those now drove a saloon, a hatchback or an estate
+        gone = sum(max(0, bodies[k] - new[k]) for k in ("suv", "suv_small", "minivan", "pickup_big") if k in bodies)
+        s, h = new.get("sedan", 0) + .01, new.get("hatch", 0) + .005
+        e = max(new.get("wagon", 0), .14 * (s + h))
+        for k, v in (("sedan", s), ("hatch", h), ("wagon", e)):
+            new[k] = new.get(k, 0) + gone * v / (s + h + e)
+        return _one(new)
+
+    d: dict = dict(bodies=back(t.bodies), bodies_open=back(t.bodies_open), livery=dict(t.livery))
+    if cc != "CU":  # there the cars of then are the cars of now
+        years = sorted(_PAINTED)
+        a = max([y for y in years if y <= year], default=years[0])
+        b = min([y for y in years if y > a], default=None)
+        p, q, u = _PAINTED[a], _PAINTED[b] if b else t.colours, (year - a) / ((b or 2016) - a)
+        d["colours"] = _one({k: p.get(k, 0) + (q.get(k, 0) - p.get(k, 0)) * min(1, max(0, u)) for k in {**p, **q}})
+        d["age"] = round(t.age * _along(then["age"], year), 1)
+        d["old_share"] = min(t.old_share, _old(d["age"]))
+    if year < 2007:  # nobody lent bicycles by the hour
+        d["livery"].pop("bicycle", None)
+    for c, town, kind, since, was in _BEFORE:
+        if c == cc and year < since and (not town or town == _name(city or "")):
+            d["livery"][kind] = _livery(was)
+    return replace(t, **d)
+
+
 # ------------------------------------------------------------------------------------------------ bridges
 def _strips(s: str) -> list[dict]:
     """"foot | motor 2 > | tram 2 | motor 1 <>" from one parapet to the other. > goes toward the end named, < away from it, <> is turned round by the hour, no sign is both ways."""

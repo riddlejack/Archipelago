@@ -16,7 +16,7 @@ import { fullness, parking, type Pick } from './parking';
 import { FOUR, colourOf } from './vehicle-choice';
 import { PLAIN, TWO, drawn, kindOf } from './vehicles';
 import { Walks, type Walk } from './walks';
-import { DT, Traffic, aloft, byHour, type Car } from './traffic';
+import { DT, Traffic, aloft, byHour, type Car, type Quiet } from './traffic';
 import { Walkers, type Stander, type Walker } from './walkers';
 import type { Buildings } from './facade';
 import type { WorldDoc } from './load';
@@ -111,10 +111,12 @@ export class Street {
     const pick = picker(doc), slots = parking(roads, terrain, pick), rows = new Rows(cc, roads, terrain, plan), bikes = rows.taken(slots);
     s.start = () => {
       for (const c of roads.crosses) c.on = c.want = c.cars = c.patience = 0;
-      s.traffic = new Traffic(roads, plan, s.now, pick, { weekend: [0, 6].includes(new Date(at.getTime() + doc.time.offset_h * 3.6e6).getUTCDay()), riding: s.riding });
+      s.traffic = new Traffic(roads, plan, s.now, pick, { weekend: [0, 6].includes(new Date(at.getTime() + doc.time.offset_h * 3.6e6).getUTCDay()), riding: s.riding, quiet: s.quiet });
       s.crew();
       s.among();
     };
+    s.quiets = [...doc.photos.map((p) => ({ x: p.pose.position[0], z: p.pose.position[2], r: 26 })), ...(doc.stands ?? []).map(([x, z]) => ({ x, z, r: 12 }))];
+    s.quiet = s.quiets[0] ?? null; // where it opens
     const off = kept(doc);
     s.crew = () => { s.walkers = new Walkers(walks, roads, s.traffic, terrain, s.now, doc.folk, off); };
     s.start();
@@ -217,11 +219,11 @@ export class Street {
    *  the first minutes, and later on, for a page left alone and come back to, at the last full minute. */
   private reach(time: number): void {
     const want = (): number => Math.ceil((time - this.t0) / HALF) + 1;
-    if (!this.k || want() < this.k - 1 || want() > this.k + 60 / HALF || (this.stale && (time === this.at || Math.abs(time - this.at) > 1))) {
+    if (!this.k || want() < this.k - 1 || want() > this.k + 60 / HALF || (this.stale && (this.again || time === this.at || Math.abs(time - this.at) > 1))) {
       if (this.k || this.stale) this.start();
       this.t0 = (time < 180 ? 0 : Math.floor(time / 60) * 60) - WARM * DT;
       this.k = 0;
-      this.stale = false;
+      this.stale = this.again = false;
     }
     // while the clock is dragged about, whoever is out at both hours goes on from where they were
     if (this.stale) { const was = this.walkers; this.crew(); this.walkers.follow(was); this.among(); this.stale = false; }
@@ -261,14 +263,31 @@ export class Street {
   private now = 12;
   private stale = false;
 
-  /** No car is drawn nearer the eye than this: whoever took a photo from the road had it to themselves for a moment. */
-  berth = 5;
+  /** No car is drawn nearer the eye than this. */
+  private readonly berth = 5;
+  /** Where a photographer stood, or a view was chosen from: while the eye is there no traffic comes by, as nobody takes a photo with a
+   *  van before the lens. */
+  private quiets: Quiet[] = [];
+  private quiet: Quiet | null = null;
+  private readonly eye = new THREE.Vector3(NaN, 0, 0);
+  /** Which of them the eye is at: within a few metres of it, and then until it has gone some way. */
+  private hush(e: THREE.Vector3): void {
+    const off = (q: Quiet): number => Math.hypot(q.x - e.x, q.z - e.z), was = this.quiet, now = was && off(was) < 8 ? was : this.quiets.reduce<Quiet | null>((a, q) => (off(q) < 4 && (!a || off(q) < off(a)) ? q : a), null);
+    // from one place to another in no time: the street there has been kept clear for a while already
+    const cut = !(this.eye.distanceTo(e) < 25);
+    this.eye.copy(e);
+    if (now === was) return;
+    this.quiet = now;
+    if (cut) { this.stale = true; this.again = true; } else this.traffic.hush(now);
+  }
+  private again = false;
 
   update(camera: THREE.PerspectiveCamera, time: number, height = innerHeight): void {
     if (!this.furniture) return;
     this.furniture.update(camera, time, height);
     if (!this.cars && !this.people) return;
     const e = camera.position;
+    this.hush(e);
     this.reach(time);
     if (this.cars) {
       const a = 1 - this.back(time, 1);
@@ -295,7 +314,7 @@ export class Street {
     if (!this.mounts) return;
     const e = camera.position, a = 1 - this.back(time, 1);
     this.mounts.begin(camera);
-    this.nearest(this.traffic.riders.filter((c) => c.s > -1e5 && Math.hypot(c.x - e.x, c.z - e.z) > (this.berth > 5 ? this.berth : 2)), e.x, e.z, RIDE_REACH, RIDERS, this.shownRiders, this.wheeling, (c: Car, o) => {
+    this.nearest(this.traffic.riders.filter((c) => c.s > -1e5 && Math.hypot(c.x - e.x, c.z - e.z) > 2), e.x, e.z, RIDE_REACH, RIDERS, this.shownRiders, this.wheeling, (c: Car, o) => {
       this.between(c, o, a);
       o.kind = c.kind as CarKind;
       this.settle(o, aloft(c), c.y);

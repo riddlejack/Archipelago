@@ -41,6 +41,8 @@ function draw(list: [string, number][], r: number): string {
   return list[list.length - 1][0];
 }
 const dice = (seed: number, salt: number): (() => number) => mulberry(Math.floor(seed * 7919) ^ salt);
+/** what works for its living and has changed little */
+const HEAVY = new Set<CarKind>(['box_truck', 'truck', 'bus', 'minibus', 'tram', 'rickshaw']);
 const T = (doc: WorldDoc): Partial<TrafficLook> => doc.traffic ?? {};
 /** Vehicles that drive and park like cars; two wheels are placed by scooters.ts, trams run on rails. */
 export const FOUR = new Set<string>(['city', 'hatch', 'sedan', 'wagon', 'suv_small', 'suv', 'minivan', 'pickup', 'pickup_big', 'van', 'box_truck', 'truck', 'bus', 'minibus', 'taxi', 'kei', 'keivan', 'rickshaw']);
@@ -79,23 +81,26 @@ export class Choice {
   private designs(kind: CarKind): [string, number][] {
     let l = this.by.get(kind);
     if (l) return l;
-    const cc = (this.doc.place.cc ?? '').toUpperCase(), year = (this.doc as { era?: number }).era ?? 2025, old = T(this.doc).old_share ?? 0.14, all = Object.entries(this.index).filter(([, d]) => !d.wheel);
+    const cc = (this.doc.place.cc ?? '').toUpperCase(), year = T(this.doc).year ?? this.doc.era ?? 2025, old = T(this.doc).old_share ?? 0.14, all = Object.entries(this.index).filter(([, d]) => !d.wheel);
     if (kind === 'taxi' && !all.some(([, d]) => d.kind === 'taxi' && (!d.where || d.where.split(' ').includes(cc)))) {
       // nothing made for the trade there: an ordinary car with a sign on its roof
-      l = ([['sedan', 0.6], ['suv_small', 0.33], ['minivan', 0.07]] as [CarKind, number][]).flatMap(([k, w]) => { const own = this.designs(k).slice().sort((a, b) => b[1] - a[1]).slice(0, 1); return own.map(([n]) => [`${n}+`, w] as [string, number]); });
+      l = ((year < 2008 ? [['sedan', 0.95], ['minivan', 0.05]] : [['sedan', 0.6], ['suv_small', 0.33], ['minivan', 0.07]]) as [CarKind, number][]).flatMap(([k, w]) => { const own = this.designs(k).slice().sort((a, b) => b[1] - a[1]).slice(0, 1); return own.map(([n]) => [`${n}+`, w] as [string, number]); });
       this.by.set(kind, l);
       return l;
     }
-    for (const k of [kind, ...(KIN[kind] ?? []), 'sedan' as CarKind]) {
+    // a kind nobody made yet gives way to its kin of that time; only of what has no such kin is the oldest there is taken
+    const kin = [kind, ...(KIN[kind] ?? []), 'sedan' as CarKind], tries = kin.map((k): [CarKind, boolean] => [k, HEAVY.has(kind)]);
+    for (const [k, any] of [...tries, ...kin.map((k): [CarKind, boolean] => [k, true])]) {
       const own = all.filter(([, d]) => d.kind === k && (!d.where || d.where.split(' ').includes(cc)));
       // a cab made for that country is the one it uses
       const local = kind === 'taxi' ? own.filter(([, d]) => d.where) : [], from = local.length ? local : own;
       if (!from.length) continue;
       l = from.map(([n, d]) => {
         const age = year - d.year;
-        return [n, d.share * (age < -3 ? 0 : age > 60 ? 0.0005 : age > 38 ? 0.03 * old : age > 18 ? 0.35 * old + 0.02 : age > 9 ? 0.55 + old : 1)] as [string, number];
+        // (where most cars are old, as in Havana, those of our grandfathers are still about)
+        return [n, d.share * (age < -3 ? 0 : age > 38 && old > 0.6 ? 1.2 : age > 60 ? 0.0005 : age > 38 ? 0.03 * old : age > 18 ? 0.35 * old + 0.02 : age > 9 ? 0.55 + old : 1)] as [string, number];
       });
-      if (!l.some(([, w]) => w > 0)) l = [[from.reduce((a, b) => (a[1].year < b[1].year ? a : b))[0], 1]];
+      if (!l.some(([, w]) => w > 0)) { if (!any) continue; l = [[from.reduce((a, b) => (a[1].year < b[1].year ? a : b))[0], 1]]; }
       break;
     }
     this.by.set(kind, (l ??= [[all[0][0], 1]]));

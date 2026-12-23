@@ -468,7 +468,6 @@ export class App {
     this.rocks.update(this.camera);
     this.life.held = this.clock; // still while a picture is taken
     this.life.update(this.camera);
-    this.street.berth = !this.exposing && this.photo.distance < 1.5 ? 26 : 5;
     this.street.update(this.camera, this.clock);
     this.trimmings.update(this.camera, this.clock);
     this.rooftops.update(this.camera);

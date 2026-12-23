@@ -32,16 +32,21 @@ def look(w) -> road_tables.Look:
     return road_tables.look(w.place.get("cc"), w.place.get("rc"))
 
 
-def traffic(w) -> traffic_tables.Traffic:
-    """The country's, and the city's own where the map knows its name under any of the levels it has."""
+def _city(w):
+    """The row, and the name it went by if it is a town's own."""
     p = w.place
     base = traffic_tables.traffic(p.get("cc"), p.get("rc"))
     for k in ("locality", "localadmin", "county", "macrohood", "neighborhood", "region"):
         for name in {p.get(k), (p.get(k) or "").removesuffix(" County").removeprefix("City of ")} - {None, ""}:
             t = traffic_tables.traffic(p.get("cc"), p.get("rc"), name)
             if t != base:
-                return t
-    return base
+                return t, name
+    return base, None
+
+
+def traffic(w) -> traffic_tables.Traffic:
+    """The country's, and the city's own where the map knows its name under any of the levels it has."""
+    return _city(w)[0]
 
 
 def _pick(shares: dict, u: float):
@@ -154,7 +159,14 @@ def rules(cc: str | None, rc: str | None = None) -> dict:
 
 def facts(w) -> dict:
     """What the viewer is told of the traffic: the place's row, and the rules that hold there."""
-    return asdict(traffic(w)) | dict(rules=rules(w.place.get("cc"), w.place.get("rc")))
+    from .buildings import era
+
+    (t, city), year = _city(w), era(w)
+    then = traffic_tables.dated(t, year, w.place.get("cc"), city)
+    if then is not t and not any(q["part"] == "vehicles" for q in w.receipt):
+        off = 100 * sum(then.bodies.get(k, 0) for k in ("suv", "suv_small"))
+        w.note("vehicles", "inferred", "Photocopy", f"kinds, ages, paint and liveries worked back from today's to {year}: about {off:.0f} in a hundred are off-roaders, and the cars are of that time's shapes; lorries, buses and trams are still today's")
+    return asdict(then) | dict(year=year, rules=rules(w.place.get("cc"), w.place.get("rc")))
 
 
 # ------------------------------------------------------------------------------------------------ bridges

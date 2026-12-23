@@ -30,6 +30,7 @@ export interface RoadLook {
 export interface TrafficLook {
   /** shares of what moves, by kind (KINDS), in a town and on a country road */
   bodies: Record<string, number>; bodies_open: Record<string, number>;
+  /** the year all this is of */ year?: number;
   age: number; old_share: number; dirt: number; colours: Record<string, number>;
   livery: Record<string, [share: number, body: string, second: string][]>;
   park: Record<string, number>; park_gap: number; full: number; against: number;
