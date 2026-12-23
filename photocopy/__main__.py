@@ -310,7 +310,7 @@ def _solve(w, path: Path, a):
         from . import cliffs, strata, surface, verge
         seen[ident] = chart
         w.data.setdefault("seen_rock", {})[ident] = stone = dress.rock(w, up, pixels, who, geo.sun(w.frame.lat, w.frame.lon, then))
-        stood, grown = strata.hold(w, ident, up, pixels, who, named), verge.lay(w, ident, up, pixels, sun=geo.sun(w.frame.lat, w.frame.lon, then))
+        stood, grown = strata.hold(w, ident, up, pixels, who, named, geo.sun(w.frame.lat, w.frame.lon, then)[0]), verge.lay(w, ident, up, pixels, sun=geo.sun(w.frame.lat, w.frame.lon, then))
         if stood or grown:
             if stood:
                 cliffs.skin(w)
@@ -330,7 +330,7 @@ def _solve(w, path: Path, a):
         d["people"]["apart"] = dict(file=f"photo-{ident}-apart.png", distances=lots[1])
         print("  they stand " + ", ".join(f"{v:g}" for v in lots[1]) + " m off")
     if up and up["near"] is not None and not grey:
-        d["unfold"] = unfold.write(out / f"unfold-{ident}.gzb", up, w, straight)
+        d["unfold"] = unfold.write(out / f"unfold-{ident}.gzb", up, w, straight, chart, geo.sun(w.frame.lat, w.frame.lon, then))
     if sky is not None and night:
         doc["receipt"] = [r for r in doc["receipt"] if r["part"] != "aurora"] + [dict(part="aurora", how="inferred", source="your photo",
                           detail="the sky in the frame is its own; " + ("aurora as strong as in it is made up all round" if sky.glow else "it shows none, so there is none"))]

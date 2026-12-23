@@ -16,7 +16,7 @@ import numpy as np
 from scipy import ndimage
 from shapely import Point as _POINT
 
-from . import net, solid
+from . import net, solid, sticks
 from .camera import Camera
 
 WEIGHTS = "https://github.com/fabio-sim/Depth-Anything-ONNX/releases/download/v2.0.0/depth_anything_v2_vits_dynamic.onnx"
@@ -570,7 +570,7 @@ def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None,
     body = ndimage.binary_opening(q > 0, np.ones((5, 5)))
     q[body & ~ndimage.binary_erosion(q > 0, border_value=1)] = 0
     log(f"  unfolded: {share:.0%} of what could be ground fits the network's reading, {(stands & (q > 0)).mean():.0%} of the frame stands up from it")
-    return dict(near=q, lies=lies & (q > 0), earth=earth, share=share, free=free, above=open_, camera=c, survey=floor, land=survey, measured=surveyed, walls=front & (q > 0) if walls else None, built=Q if walls else None, read=read if walls else None, sure=sure, wet=None if water is None else cv2.resize(water.astype(np.float32), (w, h), interpolation=cv2.INTER_LINEAR) > 0.5)
+    return dict(near=q, lies=lies & (q > 0), earth=earth, share=share, free=free, above=open_, camera=c, survey=floor, land=survey, measured=surveyed, walls=front & (q > 0) if walls else None, built=Q if walls else None, read=read if walls else None, sure=sure, flat=laid & (q > 0), wet=None if water is None else cv2.resize(water.astype(np.float32), (w, h), interpolation=cv2.INTER_LINEAR) > 0.5)
 
 
 def seen_through(u: dict, P: np.ndarray, slack: float = 1.45, before: bool = False) -> tuple[np.ndarray, np.ndarray]:
@@ -838,10 +838,11 @@ def _grown(q: np.ndarray, stands: np.ndarray, by: int = 3) -> tuple[np.ndarray, 
     return q, on
 
 
-def write(path, u: dict, world, image: np.ndarray | None = None) -> dict:
+def write(path, u: dict, world, image: np.ndarray | None = None, shown: dict | None = None, sun: tuple[float, float] | None = None) -> dict:
     """16-bit inverse depth in rows of differences; the lowest bit says that nothing is to stand up from the pixel: the world has it already, as ground or as a house, or it is the rim of something at the lens.
-    After them a byte a pixel: 1 on the fronts that keep the photo when it is put away (fronts.whole_fronts), which lie flat on their walls."""
-    kept = u.get("fronts")
+    After them a byte a pixel: 1 on the fronts that keep the photo when it is put away (fronts.whole_fronts), which lie flat on their walls, and
+    2 where a post or a rail is that stands in the world as itself (sticks.py)."""
+    kept, round_ = u.get("fronts"), None
     if kept is None:
         kept = np.zeros(u["near"].shape, bool)
     q = np.where(kept, u["built"], u["near"]) if kept.any() else u["near"]
@@ -857,10 +858,16 @@ def write(path, u: dict, world, image: np.ndarray | None = None) -> dict:
         known = known & ~(on & ~rim)
         a = cut_out(image, stands)
         broken = cv2.resize(cv2.dilate(by_the_frame(q, stands), np.ones((11, 11), np.uint8)) * 127, (a.shape[1], a.shape[0]), interpolation=cv2.INTER_NEAREST)
+        if u.get("flat") is not None and (got := sticks.stand(u, world, image, a, shown, sun)):
+            more["sticks"] = dict(file=path.stem + "-wood.webp", height=len(got[1]), each=got[0])
+            sticks.save(path.with_name(more["sticks"]["file"]), got[1])
+            round_ = got[2]
+            known = known | round_
+            a = np.where(cv2.resize(round_.astype(np.uint8), (a.shape[1], a.shape[0]), interpolation=cv2.INTER_NEAREST) > 0, 0, a).astype(np.uint8)
         Image.fromarray(np.dstack([a, broken, a])).save(path.with_name(name), quality=88, method=5)
-        more = dict(cut=name)
+        more["cut"] = name
     v = (np.round(q / max(top, 1e-6) * 32767).astype(np.uint16) << 1) | known.astype(np.uint16)
     e = v.copy()
     e[:, 1:] = v[:, 1:] - v[:, :-1]
-    path.write_bytes(gzip.compress(np.concatenate([(e >> 8).astype(np.uint8).ravel(), (e & 255).astype(np.uint8).ravel(), kept.astype(np.uint8).ravel()]).tobytes(), 9))
+    path.write_bytes(gzip.compress(np.concatenate([(e >> 8).astype(np.uint8).ravel(), (e & 255).astype(np.uint8).ravel(), (kept.astype(np.uint8) if round_ is None else np.where(round_, 2, kept).astype(np.uint8)).ravel()]).tobytes(), 9))
     return dict(file=path.name, width=int(q.shape[1]), height=int(q.shape[0]), top=top, **more)

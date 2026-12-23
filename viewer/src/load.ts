@@ -17,6 +17,9 @@ export interface Pose {
   /** shot out of a window: how many metres before the lens its own house reaches (photocopy/corners.py) */
   clear?: number;
 }
+/** a post, a pole or a rail that the photo shows, as a real one (photocopy/sticks.py): both ends, its thickness from one to the other, where its wood is */
+export interface Stick { a: [number, number, number]; b: [number, number, number]; r: number[]; row: number; long: number; past: number; rough: number }
+
 export interface PhotoDoc {
   /** the people in it, cut out, and how far from the camera they stood */
   /** `apart`: a picture whose shade says which lot of people each pixel is nearest to, counted from 1, and how far off each lot stands */
@@ -24,7 +27,7 @@ export interface PhotoDoc {
   /** one over the distance of each of its pixels (photocopy/unfold.py) */
   /** false: the houses in it have been told of, and stand on their own */
   fronts?: boolean;
-  unfold?: { file: string; width: number; height: number; top: number; cut?: string };
+  unfold?: { file: string; width: number; height: number; top: number; cut?: string; sticks?: { file: string; height: number; each: Stick[] } };
   id?: string; file: string; thumb?: string; width: number; height: number; title?: string; pose: Pose; when?: string; credit?: string; licence?: string; url?: string;
   fit?: { method: string; rms_px?: number; at_px?: number; median_px?: number; points?: number; confidence?: string };
   person?: { position: [number, number, number]; height: number; cutout?: string } | null;

@@ -63,18 +63,35 @@ def _step(a, b, x):
     return t * t * (3 - 2 * t)
 
 
-def openings(w, k: np.ndarray) -> np.ndarray:
-    """Land cover comes in ten-metre squares: what it calls forest is meadow wherever no tree was measured."""
+def _tall(w) -> np.ndarray | None:
+    """How high above the ground whatever covers it reaches, for the cells of the near ring."""
     s, leaf = (w.data.get("scans") or [None])[0], (w.data.get("canopy") or [None])[0]
     if s is None and leaf is None:
-        return k
+        return None
     n = w.grids[0].n
     tall = (np.zeros((n, n)) if leaf is None else leaf.top) if s is None else s.surface - s.ground
     if s is not None and not s.measured.all():
         tall = np.where(s.measured, tall, 9 if leaf is None else leaf.top)
-    wood = ndimage.binary_dilation(tall > 2.2, iterations=max(1, round(5 / w.grids[0].cell)))
-    k = k.copy()
-    k[(k == FOREST) & ~wood.repeat(2, 0).repeat(2, 1)] = GRASS
+    return tall
+
+
+def closed(w) -> np.ndarray | None:
+    """How far the crowns close over each cell of the near ring, 0 to 1: single pines on a slope shade no floor of needles between them."""
+    tall, cell = _tall(w), w.grids[0].cell
+    return None if tall is None else np.clip((ndimage.gaussian_filter((tall > 2.2).astype(np.float32), 7 / cell) - .2) / .4, 0, 1)
+
+
+def openings(w, k: np.ndarray) -> np.ndarray:
+    """Land cover comes in ten-metre squares: what it calls forest is meadow wherever no tree was measured, and bare earth where that is steep and dry."""
+    tall, cell = _tall(w), w.grids[0].cell
+    if tall is None:
+        return k
+    wood = ndimage.binary_dilation(tall > 2.2, iterations=max(1, round(1.5 / cell))) | ndimage.binary_dilation(tall > 2.2, iterations=max(1, round(5 / cell))) & (closed(w) > .3)
+    sy, sx = np.gradient(ndimage.gaussian_filter(w.ground[0], 1.5 / cell), cell)
+    k, bare = k.copy(), (k == FOREST) & ~wood.repeat(2, 0).repeat(2, 1)
+    k[bare] = GRASS
+    if climate(w.frame.lat, w.frame.lon, w.origin_elevation, {}) in ("steppe", "desert"):
+        k[bare & (np.hypot(sx, sy) > .6).repeat(2, 0).repeat(2, 1)] = SOIL
     return k
 
 
@@ -84,6 +101,8 @@ def floor(w, k: np.ndarray, c: np.ndarray) -> np.ndarray:
     if m.mean() < .001:
         return c
     g, lat = w.grids[0], abs(w.frame.lat)
+    if (shut := closed(w)) is not None:
+        m = m * (.15 + .85 * shut.repeat(2, 0).repeat(2, 1))
     m = ndimage.gaussian_filter(m.astype(np.float32), 1.5)[..., None]
     lay = 1 / g.cell
     hollow = ndimage.gaussian_filter(w.ground[0], 9 * lay) - w.ground[0]

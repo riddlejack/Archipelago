@@ -27,7 +27,7 @@ export class Herd {
   count = 0;
   private readonly geo = new THREE.InstancedBufferGeometry();
 
-  constructor(bodies: Body[], readonly plan: 'beast' | 'bird', readonly most: number, clock: N, under: Under, marks: Marks[]) {
+  constructor(bodies: Body[], readonly plan: 'beast' | 'bird', readonly most: number, clock: N, pixel: N, under: Under, marks: Marks[]) {
     const pts = bodies[0].flesh.pts, n = pts.length, tex = new Float32Array(n * ROWS * bodies.length * 4);
     bodies.forEach((b, s) => {
       const put = (row: number, i: number, v: readonly number[]) => tex.set(v, ((s * ROWS + row) * n + i) * 4);
@@ -53,7 +53,7 @@ export class Herd {
       return a;
     });
     this.geo.instanceCount = 0;
-    this.mesh = new THREE.Mesh(this.geo, plan === 'beast' ? beastSkin(t, clock, under) : birdSkin(t, clock, under));
+    this.mesh = new THREE.Mesh(this.geo, plan === 'beast' ? beastSkin(t, clock, under) : birdSkin(t, clock, pixel));
     this.mesh.frustumCulled = false;
     this.mesh.castShadow = plan === 'beast'; // a bird's shadow is too small and quick to be missed, and costs four more draws
     this.mesh.receiveShadow = true;
@@ -203,10 +203,9 @@ function beastSkin(tex: THREE.DataTexture, clock: N, under: Under): THREE.MeshSt
 /**
  * A bird. lifeA: the middle of its path x, y, z, its row. lifeB: the path's reach, how far it is drawn out, which way, turns a second (radians).
  * lifeC: where along it, how far beside and above the flock's middle, size. lifeD: how the path tilts, x and z; 0 flying 1 standing 2 afloat; seed.
- * Standing, lifeB is: how much it pecks, 0, the way it faces, 0.
+ * Standing, lifeB is: how much it pecks, 0, the way it faces, 0. `pixel` is how wide a pixel is a metre off.
  */
-function birdSkin(tex: THREE.DataTexture, clock: N, under: Under): THREE.MeshStandardNodeMaterial {
-  void under;
+function birdSkin(tex: THREE.DataTexture, clock: N, pixel: N): THREE.MeshStandardNodeMaterial {
   const v = varyings();
   const place = Fn(() => {
     const who = attribute('position', 'vec3') as N, A = attribute('lifeA', 'vec4') as N, B = attribute('lifeB', 'vec4') as N, C = attribute('lifeC', 'vec4') as N, E = attribute('lifeD', 'vec4') as N, row = int(A.w.add(0.5)).mul(ROWS).toVar(), vi = int(who.x.add(0.5)).toVar();
@@ -265,8 +264,10 @@ function birdSkin(tex: THREE.DataTexture, clock: N, under: Under): THREE.MeshSta
     v.pos.assign(vec4(rest.xyz, part));
     v.mark.assign(vec4(col.a, 0, 0, 0));
     v.occ.assign(nr.w);
-    const w = set(p.mul(S)).toVar();
-    return vec3(at.x.add(w.x), y.add(w.y), at.y.add(w.z));
+    const w = vec3(at.x, y, at.y).add(set(p.mul(S))).toVar();
+    // a wing seen edge on is thinner than a pixel and would break into dots: far off it is never drawn thinner than one
+    const least = min(length(w.sub(cameraPosition)).mul(pixel).mul(0.55), S.mul(0.05)).mul(wing).mul(flies);
+    return w.add(normalize(v.nor).mul(least));
   });
   return dress(place(), v, false);
 }
