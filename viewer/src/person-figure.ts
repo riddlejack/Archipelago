@@ -1,0 +1,77 @@
+// The figure under the clothes: how far a body's skin is from the middle of its trunk, of a leg and of an arm, by angle and
+// height. viewer/tools/bodies.py measured it on MakeHuman's base mesh and put it into bodies.bin, fetched once with the heads.
+import * as THREE from 'three/webgpu';
+import { packed } from './load';
+import { ARM_OUT, HIP_X, clamp, lerp, shoulder, smooth } from './person-rig';
+
+export type Frame = 'm' | 'f' | 'c';
+const { PI, sin, cos, floor, hypot, atan2 } = Math;
+export const AROUND = 24; // steps from the middle of the front to the middle of the back
+const LEG_N = 28, ARM_N = 20, FINE = 0.005;
+const at = (f: Frame, heavy: number): number => (f === 'm' ? 0 : f === 'f' ? 2 : 4) + (heavy > 0.5 ? 1 : 0);
+
+interface Table { t: Float32Array; rows: number[]; n: number; where: Float32Array; from: number; way: number }
+let trunkT: Table, legT: Table, armT: Table, coming: Promise<void> | null = null;
+/** The heights the trunk is kept at, falling. */
+export let ROWS: number[] = [];
+
+/** A row and a share of the next for any height, found without looking. */
+const table = (t: Float32Array, rows: number[], n: number): Table => {
+  const way = rows[1] > rows[0] ? 1 : -1, from = rows[0], N = Math.round(Math.abs(rows[rows.length - 1] - from) / FINE) + 1, where = new Float32Array(N);
+  for (let i = 0, k = 0; i < N; i++) { const y = from + way * i * FINE; while (k < rows.length - 2 && (y - rows[k + 1]) * way > 0) k++; where[i] = clamp(k + (y - rows[k]) / (rows[k + 1] - rows[k]), 0, rows.length - 1.0001); }
+  return { t, rows, n, where, from, way };
+};
+export function rowAt(T: Table, y: number): number {
+  const q = clamp((y - T.from) * T.way / FINE, 0, T.where.length - 1.001), i = floor(q);
+  return lerp(T.where[i], T.where[i + 1], q - i);
+}
+const ring = (T: Table, body: number, y: number, c: number, wrap: boolean): number => {
+  const r = rowAt(T, y), i = floor(r), v = r - i, j = floor(c), u = c - j, b = (body * T.rows.length + i) * T.n, j1 = wrap ? (j + 1) % T.n : Math.min(j + 1, T.n - 1);
+  return (T.t[b + j] * (1 - u) + T.t[b + j1] * u) * (1 - v) + (T.t[b + T.n + j] * (1 - u) + T.t[b + T.n + j1] * u) * v;
+};
+const turn = (a: number, n: number): number => { const q = a / (2 * PI); return Math.min((q - floor(q)) * n, n - 1e-6); };
+
+/** The trunk's skin at angle a (0 ahead, either side alike) and height y; below the crotch what cloth round both legs would touch. */
+export const trunk = (f: Frame, heavy: number, a: number, y: number): number => { let q = Math.abs(a) % (2 * PI); if (q > PI) q = 2 * PI - q; return ring(trunkT, at(f, heavy), y, (q / PI) * AROUND, false); };
+/** One row of it. */
+export const trunkRow = (f: Frame, heavy: number, i: number): Float32Array => { const b = (at(f, heavy) * trunkT.rows.length + i) * trunkT.n; return trunkT.t.subarray(b, b + trunkT.n); };
+export const trunkAt = (y: number): number => rowAt(trunkT, y);
+/** Where the middle of a leg is: both begin at the crotch as one. */
+export const legX = (y: number): number => HIP_X * smooth(0.832, 0.70, y);
+/** A leg's skin about that middle, + outward. */
+export const leg = (f: Frame, heavy: number, a: number, y: number): number => ring(legT, at(f, heavy), y, turn(a, LEG_N), true);
+/** An arm's, d down it from the shoulder. */
+export const arm = (f: Frame, heavy: number, d: number, a: number): number => ring(armT, at(f, heavy), d, turn(a, ARM_N), true);
+
+export const ARM_SPREAD = 0.026; // how far a heavy body holds its arms out
+/** A ring round the arm, d down it from the shoulder; the angle is 0 ahead and a quarter outward. */
+export function armRing(f: Frame, heavy: number, d: number, a: number, more: number, o: THREE.Vector3): void {
+  const [sx, sy, sz] = shoulder(f !== 'm'), r = arm(f, heavy, d, a) + more, u = sin(a) * r, n = cos(ARM_OUT), t = sin(ARM_OUT);
+  o.set(sx + t * d + n * u + heavy * ARM_SPREAD * smooth(-0.02, 0.2, d), sy - n * d + t * u, sz + cos(a) * r);
+}
+/** Out to the arm's own roundness, for what lies between it and the chest. */
+export function overShoulder(f: Frame, heavy: number, more: number, p: THREE.Vector3): void {
+  const [sx, sy, sz] = shoulder(f !== 'm'), n = cos(ARM_OUT), t = sin(ARM_OUT), x = p.x - sx, y = p.y - sy, d = t * x - n * y, u = n * x + t * y, w = p.z - sz, r = hypot(u, w);
+  if (u < -0.5 * r || r < 0.01) return;
+  const k = arm(f, heavy, d, atan2(u, w)) + more;
+  if (k > r) { const q = lerp(1, k / r, smooth(-0.5, 0.1, u / r)); p.x += n * u * (q - 1); p.y += t * u * (q - 1); p.z += w * (q - 1); }
+}
+
+/** Fetches it. `neck` is how thick the modelled heads' necks are where they end, which the trunk grows into. */
+export const loadFigure = (neck: (f: Frame, heavy: number, a: number, y: number) => number): Promise<void> => (coming ??= (async () => {
+  const r = await fetch(packed['people/bodies.bin'] ?? 'people/bodies.bin');
+  if (!r.ok) throw new Error(`bodies.bin: ${r.status}`);
+  const raw = await new Response(r.body!.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(), from = 4 + new DataView(raw).getUint32(0, true);
+  const doc = JSON.parse(new TextDecoder().decode(new Uint8Array(raw, 4, from - 4))) as { parts: Record<string, [number, string, number[]]>; metre: number; rows: number[]; legRows: number[]; armRows: number[] };
+  const part = (name: string, rows: number[]): Table => {
+    const [start, , shape] = doc.parts[name], n = shape[2], a = new Int16Array(raw, from + start, shape[0] * shape[1] * n), t = new Float32Array(a.length);
+    for (let i = 0, v = 0; i < a.length; i++) { v = i % n ? v + a[i] : a[i]; t[i] = v / doc.metre; }
+    return table(t, rows, n);
+  };
+  trunkT = part('trunk', (ROWS = doc.rows)); legT = part('leg', doc.legRows); armT = part('arm', doc.armRows);
+  for (const f of ['m', 'f', 'c'] as Frame[]) for (const h of [0, 1]) ROWS.forEach((y, i) => {
+    if (y < 1.44) return;
+    const row = trunkRow(f, h, i);
+    for (let k = 0; k <= AROUND; k++) { const a = (k * PI) / AROUND, fr = smooth(-0.2, 0.8, cos(a)); row[k] = lerp(row[k], neck(f, h, a, y) - 0.001, smooth(lerp(1.468, 1.447, fr), lerp(1.522, 1.494, fr), y)); }
+  });
+})().catch((e) => { coming = null; throw e; }));

@@ -3,8 +3,9 @@
 // A garment is a few measures and one shared grid of points, so a T-shirt, a sari's blouse and a coat to the ankle are the
 // same grid holding other numbers. Cloth is let fall from whatever stands out above it. Hats, shoes and bags: person-gear.ts.
 import * as THREE from 'three/webgpu';
-import { LEGS, Part, Set, TORSO, along, armRing, armSkin, bell, clamp, folds, grid, heavyBack, heavyFront, heavySide, hipSkin, legSkin, lerp, lobe, noise, pw, round, scalp, smooth, type Frame, type Point } from './person-form';
-import { BONE, HIP_X } from './person-rig';
+import { Part, Set, along, armRing, armSkin, bell, clamp, folds, grid, hipSkin, legSkin, lerp, lobe, noise, pw, round, scalp, smooth, type Frame, type Point } from './person-form';
+import { AROUND, ROWS, leg, legX, overShoulder, trunk, trunkAt, trunkRow } from './person-figure';
+import { BONE, HIP_X, shoulder } from './person-rig';
 
 const { sin, cos, abs, max, min, PI, hypot, sign, asin, exp } = Math;
 const V = THREE.Vector3;
@@ -117,71 +118,66 @@ const tops = Object.values(TOPS), bottoms = Object.values(BOTTOMS);
 
 // ------------------------------------------------------------------------------------------------ how cloth hangs
 
-/** the body with its two legs as one, at any height, as half width, front, back */
-function body(f: Frame, heavy: number, y: number, out: number[]): number[] {
-  const T = along(TORSO[f], y);
-  out[0] = T[1] + heavy * heavySide(y); out[1] = T[2] + T[4] + heavy * heavyFront(y); out[2] = T[3] - T[4] + heavy * heavyBack(y);
-  if (y < 0.88) {
-    const G = along(LEGS[f], y), k = smooth(0.88, 0.80, y), h = heavy * lerp(0.004, 0.020, smooth(0.45, 0.85, y));
-    out[0] = lerp(out[0], HIP_X + G[1] + h, k); out[1] = lerp(out[1], G[2] + G[4] + h, k); out[2] = lerp(out[2], G[3] - G[4] + h, k);
-  }
-  return out;
-}
-
-const HY0 = 1.54, HSTEP = 0.01, HN = 156, _b3 = [0, 0, 0];
 /** How far a point of cloth stands off the leg behind it: it falls by as much where the leg lies level. */
-function off(O: Hang, heavy: number, p: THREE.Vector3): number {
-  if (p.y > 0.98) return 0;
-  const [bx, bf, bb] = body(O.frame, heavy, p.y, _b3), R = hypot(p.x, p.z) || 1, s = abs(p.x) / R, c = abs(p.z) / R, d = p.z > 0 ? bf : bb;
-  // hips are oval; two legs side by side are flat before and behind and round at the sides
-  const oval = 1 / hypot(s / bx, c / d), w = bx - HIP_X, k = w / d, sy = c * k, A = s * s + sy * sy, legs = c > 0.02 && (d / c) * s < HIP_X ? d / c : (s * HIP_X + Math.sqrt(max(0, (s * HIP_X) ** 2 - A * (HIP_X * HIP_X - w * w)))) / A;
-  return max(0, R - lerp(oval, legs, smooth(0.88, 0.80, p.y)) - 0.008) * smooth(0.98, 0.90, p.y);
+const off = (O: Hang, heavy: number, p: THREE.Vector3): number => (p.y > 0.98 ? 0 : max(0, hypot(p.x, p.z) - trunk(O.frame, heavy, Math.atan2(p.x, p.z), p.y) - 0.008) * smooth(0.98, 0.90, p.y));
+
+const AN = AROUND + 1, SA = Float64Array.from({ length: AN }, (_, k) => sin((k * PI) / AROUND)), CA_ = Float64Array.from({ length: AN }, (_, k) => cos((k * PI) / AROUND)), chain = new Int16Array(AN + 2);
+/** Cloth is taut from one thing that stands out to the next: a ring, half of it, brought toward the least that goes round it without a hollow. */
+function taut(r: Float32Array, o: number, much: number): void {
+  // points in order of angle, one more at each end from the other half
+  const x = (k: number) => (k < 0 ? -SA[1] * r[o + 1] : k > AROUND ? -SA[AROUND - 1] * r[o + AROUND - 1] : SA[k] * r[o + k]), z = (k: number) => (k < 0 ? CA_[1] * r[o + 1] : k > AROUND ? CA_[AROUND - 1] * r[o + AROUND - 1] : CA_[k] * r[o + k]);
+  let n = 0;
+  for (let k = -1; k <= AN; k++) {
+    while (n > 1) { const a = chain[n - 2], b = chain[n - 1], ax = x(a), az = z(a); if ((x(b) - ax) * (z(k) - az) - (z(b) - az) * (x(k) - ax) >= 0) n--; else break; }
+    chain[n++] = k;
+  }
+  for (let i = 0; i < n - 1; i++) {
+    const a = chain[i], b = chain[i + 1];
+    if (b - a < 2) continue;
+    const ax = x(a), az = z(a), dx = x(b) - ax, dz = z(b) - az, top = ax * dz - az * dx;
+    for (let k = max(a + 1, 0); k < min(b, AN); k++) { const d = SA[k] * dz - CA_[k] * dx; if (abs(d) > 1e-6) hollow[k] = top / d; }
+    for (let k = max(a + 1, 0); k < min(b, AN); k++) if (hollow[k] > r[o + k]) r[o + k] += (hollow[k] - r[o + k]) * much;
+  }
 }
-const hung = new Map<Hang, Float64Array[]>();
-/** The cloth at every height, as half width, front, back. */
-function clothed(O: Hang, heavy: number): Float64Array {
+const hollow = new Float32Array(AN);
+const hung = new Map<Hang, Float32Array[]>();
+/** The cloth at every height, half way round: the figure and its ease, taut across what is hollow, let fall from what stands out. */
+function clothed(O: Hang, heavy: number): Float32Array {
   let l = hung.get(O);
   if (!l) hung.set(O, (l = []));
   if (l[heavy]) return l[heavy];
-  const T = (l[heavy] = new Float64Array(HN * 3)), slope = lerp(0.60, 0.015, O.fall ** 0.6) * HSTEP, from = O.from ?? 0.99, was = [0, 0, 0], q = [0, 0, 0];
-  for (let i = 0; i < HN; i++) {
-    const y = HY0 - i * HSTEP, B = body(O.frame, heavy, y, q), e = 0.0015 + O.ease * smooth(1.515, 1.42, y), fl = (O.flare ?? 0) * max(0, (from - y) / (from - O.hem)) ** 1.15;
-    for (let k = 0; k < 3; k++) {
+  const n = ROWS.length, T = (l[heavy] = new Float32Array(n * AN)), way = lerp(0.60, 0.015, O.fall ** 0.6), from = O.from ?? 0.99, was = new Float32Array(AN), much = clamp(O.ease * 45 - 0.1) * (0.55 + 0.45 * O.fall);
+  for (let i = 0; i < n; i++) {
+    const y = ROWS[i], o = i * AN, B = trunkRow(O.frame, heavy, i);
+    if (!O.ease) { T.set(B, o); continue; }
+    if (y < O.hem - 0.07) { T.copyWithin(o, o - AN, o); continue; }
+    const e = 0.0015 + O.ease * smooth(1.50, 1.40, y), slope = way * (ROWS[max(i - 1, 0)] - y), g = O.tie ? bell(y, O.tie, 0.045) : 0;
+    for (let k = 0; k < AN; k++) T[o + k] = B[k] + e;
+    if (much > 0 && y < 1.43 && y > 0.79) taut(T, o, much * smooth(1.43, 1.36, y));
+    for (let k = 0; k < AN; k++) {
+      let v = T[o + k];
       // it comes in under what it hangs from only as fast as it is cut to
-      let v = B[k] + e;
-      if (y < (k ? 1.36 : 1.38)) v = max(v, was[k] - slope * (k === 2 ? 1.6 : 1));
-      if (O.tie) { const g = bell(y, O.tie, 0.045); v = lerp(v, B[k] + 0.010 + O.ease * 0.25, g); }
-      if (O.ease === 0) v = B[k];
-      was[k] = v;
-      T[i * 3 + k] = v + fl * (k ? 1.05 : 1);
+      if (y < lerp(1.36, 1.29, SA[k])) v = max(v, was[k] - slope * (CA_[k] < 0 ? 1 - 0.6 * CA_[k] : 1));
+      if (g) v = lerp(v, B[k] + 0.010 + O.ease * 0.25, g);
+      was[k] = v; T[o + k] = v;
     }
+    const fl = (O.flare ?? 0) * max(0, (from - y) / (from - O.hem)) ** 1.15;
+    if (fl) for (let k = 0; k < AN; k++) T[o + k] += fl;
   }
   return T;
 }
-const C = [0, 0, 0];
-function ringAt(O: Hang, heavy: number, y: number): number[] {
-  const T = clothed(O, heavy), f = clamp((HY0 - y) / HSTEP, 0, HN - 1.001), i = Math.floor(f), k = f - i;
-  for (let c = 0; c < 3; c++) C[c] = T[i * 3 + c] * (1 - k) + T[i * 3 + 3 + c] * k;
-  return C;
-}
-
-/** What stands out of a plain ring: breasts, shoulder blades, the hollow of the back, the seat. */
-function relief(O: Hang, a: number, y: number): number {
-  const show = clamp(1 - O.ease * 28), over = clamp(1 - O.ease * 10); // through tight cloth, and through any
-  let d = 0;
-  if (O.frame === 'f') d += 0.024 * bell(y, 1.322, 0.050) * (lobe(a, 0.52, 0.36) + lobe(a, -0.52, 0.36)) * over - 0.008 * bell(y, 1.33, 0.05) * lobe(a, 0, 0.2) * show;
-  if (O.frame === 'm') {
-    d += 0.007 * bell(y, 1.355, 0.050) * (lobe(a, 0.45, 0.34) + lobe(a, -0.45, 0.34)) * over;
-    d += show * (-0.004 * bell(y, 1.35, 0.07) * lobe(a, 0, 0.12) - 0.004 * bell(y, 1.292, 0.012) * (lobe(a, 0.45, 0.3) + lobe(a, -0.45, 0.3)) - 0.003 * bell(y, 1.12, 0.10) * lobe(a, 0, 0.10) + 0.002 * bell(y, 1.12, 0.10) * (lobe(a, 0.28, 0.16) + lobe(a, -0.28, 0.16)));
-  }
-  d += 0.007 * bell(y, 1.37, 0.06) * (lobe(a, PI - 0.55, 0.35) + lobe(a, PI + 0.55, 0.35)) - 0.008 * bell(y, 1.26, 0.16) * lobe(a, PI, 0.22) * (1 - O.fall * 0.7);
-  return d + 0.012 * bell(y, 0.92, 0.055) * over * (lobe(a, PI - 0.5, 0.42) + lobe(a, PI + 0.5, 0.42) - 0.7 * lobe(a, PI, 0.16));
+/** How far a garment is from the middle at angle a and height y. */
+function wide(O: Hang, heavy: number, a: number, y: number): number {
+  const T = clothed(O, heavy), f = trunkAt(y), i = Math.floor(f), v = f - i;
+  let q = abs(a) % (2 * PI); if (q > PI) q = 2 * PI - q;
+  const c = min((q / PI) * AROUND, AROUND - 1e-6), j = Math.floor(c), u = c - j, o = i * AN + j;
+  return (T[o] * (1 - u) + T[o + 1] * u) * (1 - v) + (T[o + AN] * (1 - u) + T[o + AN + 1] * u) * v;
 }
 
 /** A point of a garment at angle a: 0 ahead, + to their left. */
 export function lies(O: Hang, heavy: number, a: number, y: number, o: THREE.Vector3): THREE.Vector3 {
-  const [rx, rf, rb] = ringAt(O, heavy, y), sn = sin(a), c = cos(a), ex = 2 / (y > 1.47 ? 2 : lerp(2, lerp(2.45, 2.12, smooth(1.2, 0.95, y)), smooth(1.47, 1.40, y))), d = relief(O, a, y);
-  return o.set(pw(sn, ex) * rx + sn * d, y, pw(c, ex) * (c >= 0 ? rf : rb) + c * d);
+  const r = wide(O, heavy, a, y);
+  return o.set(sin(a) * r, y, cos(a) * r);
 }
 const _a = new V(), _b = new V(), _c = new V(), _d = new V();
 /** Which way a garment faces there. */
@@ -191,8 +187,9 @@ function faces(O: Hang, heavy: number, a: number, y: number, o: THREE.Vector3): 
 }
 /** The angle at which a garment is this far from the middle. */
 function atX(O: Hang, heavy: number, x: number, y: number): number {
-  const [rx] = ringAt(O, heavy, y), e = y > 1.47 ? 1 : 1.18;
-  return asin(clamp((x / rx) ** e, 0, 0.99));
+  let was = 0;
+  for (let k = 1; k <= AROUND / 2; k++) { const a = (k * PI) / AROUND, q = sin(a) * wide(O, heavy, a, y); if (q >= x) return ((k - 1 + (x - was) / (q - was)) * PI) / AROUND; was = q; }
+  return PI / 2;
 }
 
 /** How high the neck hole's edge is over a point x from the middle. */
@@ -227,9 +224,11 @@ const tubes = (a: number, y: number, many: number, seed: number): number => { co
 
 function gapAt(O: Top, y: number): number { let i = 0; const l = O.open!; if (y >= l[0][0]) return l[0][1]; while (i < l.length - 2 && y < l[i + 1][0]) i++; return lerp(l[i][1], l[i + 1][1], clamp((l[i][0] - y) / (l[i][0] - l[i + 1][0]))); }
 
+/** How much of the shoulder goes with the arm: the chest and the sleeve agree on it, or they would part when an arm is lifted. */
+const shared = (x: number, y: number): number => 0.94 * smooth(0.100, 0.196, abs(x)) * smooth(1.25, 1.35, y);
 /** What the upper body carries: chest, arms and neck above, hips and thighs below. */
 function trunkSkin(x: number, y: number, hem: number): Point['s'] {
-  if (y > 1.17) return { a: BONE.CHEST, b: x > 0 ? BONE.UPPER_L : BONE.UPPER_R, c: BONE.HEAD, wb: 0.22 * smooth(0.13, 0.17, abs(x)) * smooth(1.30, 1.40, y), wc: 0.30 * smooth(1.485, 1.520, y) };
+  if (y > 1.17) return { a: BONE.CHEST, b: x > 0 ? BONE.UPPER_L : BONE.UPPER_R, c: BONE.HEAD, wb: shared(x, y), wc: 0.30 * smooth(1.485, 1.520, y) };
   if (y > 0.985) return { a: BONE.PELVIS, b: BONE.CHEST, c: BONE.PELVIS, wb: smooth(1.03, 1.17, y), wc: 0 };
   return hipSkin(x, y, lerp(0.13, 0.055, smooth(0.9, 0.62, y)), hem > 0.8 ? 0.75 : 1);
 }
@@ -273,22 +272,33 @@ grid(Part.TOP, Set.TOP, TC, TR, (m, heavy, c, r, _s, o) => {
     o.p.x *= q; o.p.z *= q; o.p.y += under === 1 ? 0.001 : 0.045;
   }
   y = o.p.y;
-  const pit = smooth(0.8, 0.98, abs(sn)) * bell(y, 1.31, 0.10);
+  const pit = smooth(0.8, 0.98, abs(sn)) * bell(y, 1.27, 0.05);
   o.ao = (1 - 0.40 * pit) * (1 - 0.22 * smooth(1.13, 0.98, y) * smooth(0.85, 1, abs(sn))) * (under ? 0.35 : 1) * (1 - 0.22 * clamp(-d * 90) * (deep ? 0 : 1)) * lerp(1, 0.75, smooth(0.8, 0.5, y)) * (deep ? 0.62 : 1);
-  if (lining) o.ao = 0.5;
+  if (lining) o.ao = 0.5; else if (!O.ease) o.ao = 1 - 0.40 * pit;
   o.u = a * 0.16754 + (lining ? 20 : deep ? 10 : 0); o.v = y; o.crease = O.quilt ? 0.35 : 0.35 * O.crumple + 0.45 * nearHem * O.crumple;
-  o.loose = y < 0.98 && O.hem < 0.88 ? off(O, heavy, o.p) : 0;
+  // above the waist: how near it is to where the sleeve is sewn on, 1 there and 0 inside it, where nothing is drawn
+  o.loose = y < 0.98 ? (O.hem < 0.88 ? off(O, heavy, o.p) : 0) : y > 1.2 && !under ? round_(O, heavy, a, y) : 1.5;
   o.s = trunkSkin(o.p.x, y, O.hem);
   return true;
 }, { cols: [0, 4, 8, 11, 14, 16, 18, 20, 22, 25, 28, 32, 36], rows: [1, 4, 6, 9, 14, 18, 22, 25, 28] }, { cols: [0, 9, 18, 27, 36], rows: [1, 5, 15, 28] });
 
 // --------------------------------------------- sleeves
 
-const SC = 14, SR = 20, _q = new V(), _n = new V();
+const AC = 16, SC = 18, SR = 20, _q = new V(), _n = new V();
 /** Where the arm hole is sewn: a loop on the garment from the shoulder's point round under the arm. */
 function hole(O: Top, heavy: number, a: number): [number, number] {
-  const up = sin(a), y = lerp(1.292 - O.ease * 0.9, 1.468, (up + 1) / 2);
-  return [PI / 2 - cos(a) * lerp(0.50, 0.62, smooth(0.6, -0.4, up)), y];
+  const up = sin(a), y = lerp(holeLow(O, heavy), seam(O.frame, heavy), (up * 1.09 + 1) / 2);
+  return [PI / 2 - cos(a) * 1.09 * lerp(0.50, 0.62, smooth(0.6, -0.4, up)), y];
+}
+function round_(O: Top, heavy: number, a: number, y: number): number {
+  const lo = holeLow(O, heavy), u = ((y - lo) / (seam(O.frame, heavy) - lo)) * 2 - 1;
+  return min(hypot((abs(abs(a) - PI / 2)) / lerp(0.50, 0.62, smooth(0.6, -0.4, u)), u), 1.5);
+}
+const holeLow = (O: Hang, heavy: number): number => (O.frame === 'm' ? 1.285 : 1.300) - heavy * 0.02 - O.ease * 0.9;
+const tip: Record<string, number> = {};
+/** How high the shoulder's point is, a little in from where the arm turns. */
+function seam(f: Frame, heavy: number): number {
+  return (tip[f + heavy] ??= (() => { const x = shoulder(f !== 'm')[0] - 0.014; let y = 1.52; while (y > 1.40 && trunk(f, heavy, PI / 2, y) < x) y -= 0.002; return y; })());
 }
 grid(Part.SLEEVE, Set.TOP, SC, SR, (m, heavy, c, r, side, o) => {
   const O = tops[m], a = round(c, SC) + PI / 2, last = SR - 2, under = max(0, r - last), rr = min(r, last), sn = sin(a), cz = cos(a), end = O.sleeve || 0.20, long = O.sleeve > 0.4;
@@ -311,23 +321,24 @@ grid(Part.SLEEVE, Set.TOP, SC, SR, (m, heavy, c, r, side, o) => {
   if (j < 1) {
     lies(O, heavy, ha, hy, _q);
     o.p.lerp(_q, 1 - j);
-    if (rr < 2) { faces(O, heavy, ha, hy, _n); if (rr === 0) o.p.addScaledVector(_n, O.sleeve ? -0.0015 : 0.0012); o.n = _n; if (rr === 1) _n.addScaledVector(_d.set(sn, 0, cz), 0.55).normalize(); }
+    if (rr) overShoulder(O.frame, heavy, more * j + O.ease * 0.6 * (1 - j) + 0.002, o.p);
+    if (rr < 2) { faces(O, heavy, ha, hy, _n); if (rr === 0) o.p.addScaledVector(_n, -0.001); o.n = _n; if (rr === 1) _n.addScaledVector(_d.set(sn, 0, cz), 0.55).normalize(); }
   }
-  const inner = smooth(0.1, -0.8, sn), T = trunkSkin(_q.x, hy, 1), A = armSkin(under > 1 ? d - 0.03 : d, side);
-  o.ao = (1 - 0.5 * inner * smooth(0.55, 0.05, d)) * (under ? 0.22 : 1) * (1 - 0.22 * clamp(-w * 140)); o.u = (a + side * 7) * 0.05; o.v = d; o.crease = O.quilt ? 0.3 : O.crumple * (0.3 + 0.7 * bell(d, 0.30, 0.09) + (long ? 0.4 * bell(d, end - 0.08, 0.06) : 0));
-  if (rr < 5) { const U = side > 0 ? BONE.UPPER_L : BONE.UPPER_R; o.s = { a: U, b: BONE.CHEST, c: U, wb: lerp(1 - T.wb, 0.28 * smooth(0.10, 0.0, d), smooth(0, 1, j)), wc: 0 }; } else o.s = A;
+  const inner = smooth(0.1, -0.8, sn), A = armSkin(under > 1 ? d - 0.03 : d, side);
+  o.ao = (1 - (O.sleeve ? 0.5 : 0.35) * inner * smooth(0.55, 0.05, d) * smooth(0, 4, rr)) * (under ? 0.22 : 1) * (1 - 0.22 * clamp(-w * 140)); o.u = (a + side * 7) * 0.05; o.v = d; o.crease = O.quilt ? 0.3 : O.crumple * (0.3 + 0.7 * bell(d, 0.30, 0.09) + (long ? 0.4 * bell(d, end - 0.08, 0.06) : 0));
+  if (rr < 7) { const U = side > 0 ? BONE.UPPER_L : BONE.UPPER_R, S = shared(o.p.x, o.p.y); o.s = { a: U, b: BONE.CHEST, c: U, wb: 1 - lerp(S, max(S, smooth(0.02, 0.12, d)), smooth(-0.5, 6, rr)), wc: 0 }; if (d > 0.24) o.s.wb = A.wb, o.s.b = A.b; } else o.s = A;
   return true;
-}, { cols: [0, 3, 5, 7, 9, 11, 14], rows: [0, 2, 5, 9, 11, 14, 18] }, { cols: [0, 5, 9, 14], rows: [0, 4, 18] }, { mirror: true });
+}, { cols: [0, 4, 6, 9, 12, 14, 18], rows: [0, 2, 5, 9, 11, 14, 18] }, { cols: [0, 6, 12, 18], rows: [0, 4, 18] }, { mirror: true });
 
-grid(Part.ARM, Set.TOP, 10, 9, (m, heavy, c, r, side, o) => {
+grid(Part.ARM, Set.TOP, AC, 9, (m, heavy, c, r, side, o) => {
   const O = tops[m], end = O.sleeve || 0.20;
   if (O.sleeve > 0.5) return false;
-  const a = round(c, 10) + PI / 2, d = lerp(end - (O.sleeve ? 0.05 : 0.02), 0.562, r / 9), bare = !O.sleeve;
+  const a = round(c, AC) + PI / 2, d = lerp(end - (O.sleeve ? 0.05 : 0.02), 0.562, r / 9), bare = !O.sleeve;
   armRing(O.frame, heavy, d, a, r === 9 ? -0.008 : bare ? -0.0005 : -0.001, o.p); // ending inside the hand
   o.ao = (1 - 0.45 * smooth(0.1, -0.8, sin(a)) * smooth(0.5, 0.05, d)) * (bare ? 1 : 1 - 0.5 * smooth(end + 0.03, end - 0.02, d)); o.u = a * 0.04; o.v = d; o.crease = 0;
   o.s = armSkin(d, side);
   return true;
-}, { cols: [0, 3, 7, 10], rows: [0, 4, 9] }, { cols: [0, 3, 7, 10], rows: [0, 9] }, { mirror: true });
+}, { cols: [0, 5, 11, 16], rows: [0, 4, 9] }, { cols: [0, 5, 11, 16], rows: [0, 9] }, { mirror: true });
 
 // --------------------------------------------- collars
 
@@ -402,34 +413,31 @@ grid(Part.COLLAR, Set.TOP, COL, CR, (m, heavy, c, row, _s, o) => {
 // ------------------------------------------------------------------------------------------------ trousers: each leg an outer half from the waist and an inner one from the crotch
 
 const CROTCH = 0.832, PR = 28, OUT = 14, IN = 6, PY = [1.015, 0.985, 0.95, 0.915, 0.875, CROTCH, 0.80, 0.76, 0.71], PZ = [0.66, 0.61, 0.565, 0.53, 0.50, 0.47, 0.43, 0.38, 0.33, 0.285, 0.24, 0.20, 0.165, 0.135, 0.108, 0.082, 0.055];
-const pantY = (r: number, end: number): number => (r < PY.length ? max(PY[r], end) : end > 0.4 ? lerp(0.71, end, min(((r - PY.length + 1) / (PR - 1 - PY.length)) * 1.35, 1)) : max(PZ[min(r - PY.length, 16)], end));
+const pantY = (r: number, end: number): number => (r < PY.length ? max(PY[r], end) : end > 0.4 ? lerp(0.71, end, (r - PY.length + 1) / (PR - PY.length)) : max(PZ[min(r - PY.length, 16)], end));
 function pant(m: number, heavy: number, phi: number, r: number, side: number, o: Point, inner: boolean): boolean {
   const O = bottoms[m];
   if (!O.leg) return false;
-  const [e0, e1, e2] = O.ease!, last = PR - 1, F = LEGS[O.frame], sn = abs(sin(phi)) < 1e-6 ? 0 : sin(phi), c = cos(phi), y = pantY(min(r, last), O.leg), bare = !e0 && !e1;
-  const B = along(F, y); let wide = y > 0.5 ? lerp(e1, e0, smooth(0.5, 0.8, y)) : lerp(e2, e1, smooth(O.leg, 0.5, y));
-  if (O.cuff) wide = lerp(e2, e1 * 0.9, smooth(O.leg + 0.02, O.leg + 0.11, y)) * (y < 0.5 ? 1 : 0) + (y < 0.5 ? 0 : wide);
-  const h = heavy * lerp(0.004, 0.020, smooth(0.45, 0.85, y));
-  // cloth falls from the thigh and the calf, and does not follow the hollow of the knee
-  const loose = e2 > 0.008 && !O.cuff, calf = y < 0.40 && loose ? along(F, 0.355) : B, k = loose ? smooth(0.355, 0.30, y) * 0.5 : 0;
-  const rx = max(B[1], lerp(B[1], calf[1], k)) + wide + h, rf = max(B[2], lerp(B[2], calf[2], k)) + wide + h, rb = max(B[3], lerp(B[3], calf[3], k)) + wide * 1.15 + h;
-  // the thighs' insides lie against each other for a hand's breadth
-  const lx = HIP_X + sn * (sn < 0 ? lerp(rx, max(rx, HIP_X), smooth(0.62, 0.72, y)) : rx), lz = B[4] + c * (c >= 0 ? rf : rb);
+  const [e0, e1, e2] = O.ease!, last = PR - 1, F = O.frame, sn = abs(sin(phi)) < 1e-6 ? 0 : sin(phi), c = cos(phi), y = pantY(min(r, last), O.leg), bare = !e0 && !e1;
+  let room = y > 0.5 ? lerp(e1, e0, smooth(0.5, 0.8, y)) : lerp(e2, e1, smooth(O.leg, 0.5, y));
+  if (O.cuff) room = lerp(e2, e1 * 0.9, smooth(O.leg + 0.02, O.leg + 0.11, y)) * (y < 0.5 ? 1 : 0) + (y < 0.5 ? 0 : room);
+  // cloth falls from the seat, the thigh and the calf, and does not follow the hollow of the knee
+  const loose = e2 > 0.008 && !O.cuff, cx = legX(y), full = bare ? 0 : 0.006 + e0 * 0.5;
+  const skin = (q: number, h: number): number => leg(F, heavy, q, h);
   if (y >= CROTCH) {
-    // the seat and hips, one half of one ring
-    const T = along(TORSO[O.frame], y), g = bare ? 0 : 0.006 + e0 * 0.5, w = T[1] + heavy * heavySide(y) * 0.8 + g, f = T[2] + heavy * heavyFront(y) * 0.5 + g * 0.7, bk = T[3] + heavy * heavyBack(y) + g * 0.7, e = 2 / 2.2;
-    o.p.set(inner ? 0 : pw(sn, e) * w, y, pw(c, e) * (c >= 0 ? f : bk));
-    const seat = 0.013 * bell(y, 0.915, 0.055) * (lobe(phi, PI - 0.5, 0.42) - 0.7 * lobe(phi, PI, 0.2));
-    o.p.x += sn * seat; o.p.z += c * seat;
+    const R = trunk(F, heavy, phi, y) + full;
+    o.p.set(inner ? 0 : sn * R, y, c * R);
   } else {
-    o.p.set(lx, y, lz);
-    const j = smooth(0.64, CROTCH - 0.01, y); // drawn together toward the crotch
-    if (j > 0) {
-      const T = along(TORSO[O.frame], CROTCH), w = T[1] + (bare ? 0 : 0.006) + e0 * 0.5, e = 2 / 2.2;
-      _a.set(sn >= 0 ? pw(sn, e) * w : 0, y, pw(c, e) * (c >= 0 ? T[2] : T[3]));
-      if (sn < 0) _a.y = y + 0.012 * (1 - abs(c));
-      o.p.lerp(_a, j);
+    let R = skin(phi, y);
+    if (loose) {
+      if (y < 0.40) R = lerp(R, max(R, skin(phi, 0.355)), smooth(0.355, 0.30, y) * 0.5);
+      else if (y < 0.68) R = max(R, skin(phi, min(y + 0.06, 0.70)) - 0.008);
     }
+    const more = y > 0.70 ? lerp(room, full, smooth(0.70, CROTCH, y)) : room, back = (q: number) => (q < 0 ? 1 - 0.15 * q : 1);
+    R += more * back(c);
+    // the thighs' insides lie against each other for a hand's breadth
+    o.p.set(cx + sn * R, y, c * R);
+    const j = inner ? smooth(0.70, CROTCH - 0.01, y) : 0; // drawn together toward the crotch
+    if (j) o.p.lerp(_a.set(cx * c * c, y + 0.012 * (1 - abs(c)), c * (skin(c > 0 ? 0 : PI, y) + more * back(sign(c)))), j);
     o.p.x = max(o.p.x, 0.0003);
   }
   const Q = (phi / PI) * 3;
@@ -444,11 +452,11 @@ function pant(m: number, heavy: number, phi: number, r: number, side: number, o:
     // it rests on the instep in front and hangs lower behind
     if (O.stack && e2 > 0.010) o.p.y += (0.014 * c + 0.002) * smooth(0.13, O.leg, y);
   }
-  o.loose = O.leg > 0.4 && y < 0.80 && !bare ? max(0, wide * 1.1 - 0.006) : 0;
+  o.loose = O.leg > 0.4 && y < 0.80 && !bare ? max(0, room * 1.1 - 0.006) : 0;
   if (r >= last) { d -= bare ? 0.002 : 0.008; o.p.y += 0.012; } // the hem's inside
-  const cx = y >= CROTCH ? 0 : HIP_X, q = hypot(o.p.x - cx, o.p.z) || 1;
+  const q = hypot(o.p.x - cx, o.p.z) || 1;
   o.p.x += ((o.p.x - cx) / q) * d; o.p.z += (o.p.z / q) * d;
-  o.ao = (1 - (y >= CROTCH ? 0 : 0.5 * smooth(0.1, -0.8, sn) * smooth(0.55, 0.78, y))) * (r >= last ? (bare ? 1 : 0.4) : 1) * (1 - 0.3 * smooth(0.16, 0.05, y)) * (1 - 0.2 * clamp(-d * 150));
+  o.ao = (1 - (y >= CROTCH ? 0 : 0.5 * smooth(0.1, -0.8, sn) * smooth(0.55, 0.78, y))) * (r >= last ? (bare ? 1 : 0.4) : 1) * (1 - (bare ? 0 : 0.3) * smooth(0.16, 0.05, y)) * (1 - 0.2 * clamp(-d * 150));
   o.u = (phi + 4) * 0.075; o.v = y; o.crease = bare ? 0 : 0.25 + 0.7 * bell(y, 0.49, 0.07) + 0.6 * bell(y, 0.82, 0.06) + (O.stack ? 0.6 * O.stack * smooth(0.24, 0.1, y) : 0);
   if (y > 0.66) { const H = hipSkin(o.p.x, y, 0.035, 1); o.s = side > 0 ? H : { ...H, b: BONE.THIGH_R, c: BONE.THIGH_L }; } else o.s = legSkin(y, side);
   return true;
@@ -489,10 +497,9 @@ grid(Part.SKIRT, Set.BOTTOM, KC, KR, (m, heavy, c, r, _s, o) => {
 grid(Part.LEG, Set.BOTTOM, 12, 14, (m, heavy, c, r, sd, o) => {
   const O = bottoms[m];
   if (!O.bare) return false;
-  const top = O.leg ? min(O.leg + (O.ease![1] ? 0.10 : 0.004), 0.80) : 0.80, a = round(c, 12), y = lerp(top, 0.070, r / 14), B = along(LEGS[O.frame], y), sn = sin(a), co = cos(a), h = heavy * lerp(0.004, 0.020, smooth(0.45, 0.85, y));
-  const cap = (O.frame === 'm' ? 0.004 : 0.003) * bell(y, 0.505, 0.022) * lobe(a, 0, 0.5) - 0.003 * bell(y, 0.465, 0.02) * lobe(a, 0, 0.7) + 0.0035 * bell(y, 0.082, 0.016) * (lobe(a, PI / 2, 0.4) + lobe(a, -PI / 2, 0.4));
-  o.p.set(HIP_X + sn * (B[1] + h + max(cap, 0) * abs(sn)), y, B[4] + co * ((co >= 0 ? B[2] : B[3]) + h + cap));
-  o.ao = (1 - (O.ease?.[1] ? 0.6 * smooth(top - 0.12, top, y) : 0)) * (1 - 0.35 * smooth(0.02, -0.03, o.p.x - HIP_X) * smooth(0.45, 0.7, y)); o.u = a * 0.05; o.v = y; o.crease = 0;
+  const top = O.leg ? min(O.leg + (O.ease![1] ? 0.10 : 0.004), 0.80) : 0.80, a = round(c, 12), y = lerp(top, 0.070, r / 14), R = leg(O.frame, heavy, a, y);
+  o.p.set(legX(y) + sin(a) * R, y, cos(a) * R);
+  o.ao = (1 - (O.ease?.[1] ? 0.6 * smooth(top - 0.12, top, y) : 0)) * (1 - 0.5 * smooth(0.1, -0.8, sin(a)) * smooth(0.55, 0.78, y)); o.u = a * 0.05; o.v = y; o.crease = 0;
   if (y > 0.60) { const H = hipSkin(o.p.x, max(y, 0.66), 0.035, 1), k = smooth(0.60, 0.70, y), T = sd > 0 ? BONE.THIGH_L : BONE.THIGH_R; o.s = { a: H.a, b: T, c: sd > 0 ? BONE.THIGH_R : BONE.THIGH_L, wb: lerp(1, H.wb, k), wc: H.wc * k }; } else o.s = legSkin(y, sd);
   return true;
 }, { cols: [0, 2, 4, 6, 8, 10, 12], rows: [0, 4, 6, 9, 14] }, { cols: [0, 4, 8, 12], rows: [0, 14] }, { mirror: true });
@@ -603,7 +610,7 @@ grid(Part.DRAPE, Set.DRAPE, DC, DR, (m, heavy, c, r, _s, o) => {
   if (D.round) {
     const O = D.round, i = abs(c - DC / 2), sd = sign(c - DC / 2) || 1, last = DR - 1, rr = min(r, last), under = r > last, sweep = (i / (DC / 2)) ** 1.05;
     let a = sweep * PI; const gapA = O.open ? 0.30 : 0; if (O.open) a = i < 1 ? 0 : gapA + (PI - gapA) * ((i - 1) / (DC / 2 - 1));
-    const hem = O.hem(a), f = rr / last, y = lerp(1.518, hem, f ** 1.25), sn = sin(a), co = cos(a), W = along(O.wide, y)[1] + heavy * 0.03, [bx, rf, rb] = ringAt(NOMINAL[D.frame], heavy, y);
+    const hem = O.hem(a), f = rr / last, y = lerp(1.518, hem, f ** 1.25), sn = sin(a), co = cos(a), W = along(O.wide, y)[1] + heavy * 0.03, bx = wide(NOMINAL[D.frame], heavy, PI / 2, y), rf = wide(NOMINAL[D.frame], heavy, 0, y), rb = wide(NOMINAL[D.frame], heavy, PI, y);
     // over the shoulders, then straight down off the arms, front and back
     const low = smooth(1.47, 1.30, y), z = (co >= 0 ? rf + 0.012 * low : rb + 0.012 * low) + O.off * smooth(1.52, 1.40, y), e = 2 / lerp(2, 2.2, low);
     o.p.set(sd * pw(sn, e) * max(W, bx + 0.01), y, pw(co, e) * z);

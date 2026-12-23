@@ -106,12 +106,14 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
       s3.assign(vec4(0, h.uv, h.crease)); s2.w.assign(smoothstep(1.545, 1.475, h.at.y)); code.assign(BONE.HEAD + BONE.CHEST * 32 + BONE.HEAD * 1024);
     });
     const y0 = s0.y.toVar(), ease = look(T, 8, row).x.toVar(), loose = floor(s3.x).div(1000).toVar();
+    // high on a top it is something else: how near the arm hole is
+    If(isV(Part.TOP).and(y0.greaterThan(0.98)), () => { extra.assign(vec4(loose, 0, 0, 0)); loose.assign(0); }).ElseIf(isV(Part.TOP), () => { extra.assign(vec4(2, 0, 0, 0)); });
     // hair lies flat under a hat
     If(isV(Part.HAIR).and(l0.w.greaterThan(0.5)), () => { p.assign(p.sub(vec3(0, 1.63, -0.012)).mul(mix(float(1), float(0.82), smoothstep(1.585, 1.63, p.y))).add(vec3(0, 1.63, -0.012))); });
     // whatever is worn below keeps inside what hangs over it, and trousers go into boots
     If(isV(Part.PANTS).or(isV(Part.SKIRT)).or(isV(Part.LEG)), () => {
       const open = step(9.5, look(T, 11, row).w).toVar();
-      p.subAssign(vec3(n.x.mul(step(0.002, abs(p.x))), n.yz).mul(smoothstep(lH.x.sub(0.035), lH.x.sub(0.004), y0).mul(step(lH.x, 0.8).mul(0.008).add(0.016)).mul(mix(float(1), float(0.3), open))));
+      p.subAssign(vec3(n.x.mul(step(0.002, abs(p.x))), n.yz).mul(smoothstep(lH.x.sub(0.035), lH.x.sub(0.004), y0).mul(step(lH.x, 0.8).mul(0.006).add(0.012)).mul(mix(float(1), float(0.3), open)).mul(step(0.001, ease))));
       const axis = vec2(p.x.sign().mul(HIP_X), -0.004).toVar();
       If(isV(Part.SKIRT), () => { p.xz.mulAssign(oneMinus(smoothstep(lH.x.sub(0.01), lH.x.add(0.05), y0).mul(0.07))); });
       If(isV(Part.LEG), () => { const end = fract(look(T, 11, row).z).mul(2); p.xz.assign(mix(p.xz, axis, smoothstep(end.min(lH.x), end.min(lH.x).add(0.07), y0).mul(0.45))); });
@@ -186,9 +188,9 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
       .ElseIf(is(Part.PANTS).or(is(Part.SKIRT)), () => { paintBottom(K);
     }).ElseIf(is(Part.LEG).or(is(Part.ARM)).or(is(Part.HAND)), () => {
       c.assign(flesh);
-      rough.assign(0.62);
+      rough.assign(0.60);
       If(is(Part.LEG), () => {
-        c.mulAssign(vec3(1.0, 0.98, 0.97).mul(oneMinus(smoothstep(0.03, 0.0, abs(y.sub(0.50))).mul(smoothstep(0.0, 0.04, q.z)).mul(0.10))));
+        c.mulAssign(oneMinus(smoothstep(0.03, 0.0, abs(y.sub(0.50))).mul(smoothstep(0.0, 0.04, q.z)).mul(0.10)));
         // socks, in shoes that hide the foot
         c.assign(mix(c, unpack(lE.w), step(y, mix(float(0.165), float(0.118), lG.w)).mul(foot.lessThan(ShoePaint.FLAT).or(foot.greaterThan(ShoePaint.SLIPPER)).select(1, 0))));
         If(lE.z.greaterThan(-0.5), () => { c.assign(mix(unpack(lE.z), unpack(lC.x), facing.pow(2).mul(0.16))); });
@@ -237,7 +239,7 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
   mat.maskNode = Fn(() => {
     const gone = vU.x.greaterThan(0.9).and(part.equal(Part.DRAPE).or(part.equal(Part.VEIL)).or(part.equal(Part.TOP).and(vU.x.lessThan(19.4)).and(q.y.lessThan(0.945).or(vU.x.greaterThan(10.6))))).toVar();
     const kind = l(7).y, slit = part.equal(Part.TOP).and(kind.greaterThan(3.5)).and(abs(q.x).greaterThan(0.08)).and(abs(q.z.add(0.004)).lessThan(select(kind.greaterThan(4.5), smoothstep(1.03, 0.25, q.y).mul(0.055), smoothstep(0.80, 0.50, q.y).mul(0.022))));
-    gone.assign(gone.or(slit));
+    gone.assign(gone.or(slit).or(part.equal(Part.TOP).and(vX.x.lessThan(0.97))));
     if (!near) return gone.not();
     // a lock is as many hairs as there are in its picture, and what is under the locks thins out toward its edge
     const lock = texture(kit.marks, vU.xy).r, loose = texture(noiseTexture(), vec2(vU.x.mul(27), vU.y.mul(1.6))).b, lash = part.equal(Part.EYE).and(vX.w.sub(Kind.LASH).abs().lessThan(0.5));

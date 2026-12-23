@@ -1,7 +1,8 @@
 // Adapted from slop-newyork (https://github.com/mrdoob/slop-newyork), MIT License, Copyright (c) 2026 Mr.doob
 // What goes on heads and feet and over shoulders: hats and wound cloth, scarves that cover the head, shoes and bare feet, bags.
 import * as THREE from 'three/webgpu';
-import { ARM_SPREAD, HEAD_Z, Part, Set, TORSO, along, bell, clamp, grid, heavyBack, heavyFront, heavySide, legSkin, lerp, lobe, noise, one, pw, round, scalp, smooth, type Frame } from './person-form';
+import { ARM_SPREAD, HEAD_Z, Part, Set, along, bell, clamp, grid, legSkin, lerp, lobe, noise, one, pw, round, scalp, smooth, type Frame } from './person-form';
+import { trunk } from './person-figure';
 import { lies, NOMINAL } from './person-cloth';
 import { ARM_OUT, BONE, FORE, HIP_X, UPPER, shoulder } from './person-rig';
 
@@ -256,8 +257,8 @@ grid(Part.BAG, Set.PROP, 16, 10, (m, heavy, c, r, _s, o) => {
 type P3 = [number, number, number];
 const strapLine = (kind: string, side: number, heavy: number): P3[] | null => {
   const g = (a: number, y: number, out: number, f: Frame = 'm'): P3 => {
-    const T = along(TORSO[f], y), s = sin(a), c = cos(a), w = T[1] + heavy * heavySide(y) + out, z = c > 0 ? T[2] + T[4] + heavy * heavyFront(y) + out : T[3] - T[4] + heavy * heavyBack(y) + out;
-    return [pw(s, 0.85) * w, y, pw(c, 0.85) * z];
+    const R = trunk(f, heavy, a, y) + out;
+    return [sin(a) * R, y, cos(a) * R];
   };
   if (/pack/.test(kind)) return [[side * 0.070, 1.43, -0.150], [side * 0.082, 1.498, -0.088], [side * 0.090, 1.518, -0.030], [side * 0.097, 1.492, 0.040], [side * 0.106, 1.44, 0.095], ...[1.38, 1.31, 1.24].map((y, i): P3 => g(side * (0.62 + i * 0.13), y, 0.024)), g(side * 1.45, 1.17, 0.026), g(side * 2.1, 1.12, 0.024), [side * 0.11, 1.085, -0.150]];
   if (kind === 'tote') return side > 0 ? [[0.235 + heavy * 0.05, 1.10, 0.015], [0.205, 1.22, 0.055], [0.165, 1.36, 0.075], [0.138, 1.462, 0.045], [0.128, 1.506, -0.015], [0.135, 1.470, -0.075], [0.160, 1.36, -0.120], [0.200, 1.22, -0.125], [0.225, 1.15, -0.130], [0.232, 1.12, -0.13], [0.235 + heavy * 0.05, 1.10, -0.13]] : null;

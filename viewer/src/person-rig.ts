@@ -19,7 +19,7 @@ export const TALL = 1.75;
 export const THIGH = 0.42, SHIN = 0.42, ANKLE = 0.08, HIP_X = 0.09, UPPER = 0.3, FORE = 0.255, ARM_OUT = 0.14, PELVIS_Y = 0.96;
 export const HIP_Y = ANKLE + SHIN + THIGH, SIDES = [1, -1];
 
-export const shoulder = (female: boolean): [number, number, number] => (female ? [0.165, 1.415, -0.015] : [0.185, 1.43, -0.015]);
+export const shoulder = (female: boolean): [number, number, number] => (female ? [0.163, 1.400, -0.015] : [0.182, 1.402, -0.015]);
 
 export function bindJoints(female: boolean): V3[] {
   const j: V3[] = [], [sx, sy, sz] = shoulder(female), ax = Math.sin(ARM_OUT), ay = Math.cos(ARM_OUT);
