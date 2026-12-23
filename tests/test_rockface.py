@@ -78,3 +78,14 @@ def test_the_sea_is_not_rock():
     c[:, 70:] = .3, .45, .5
     wet = rockface.bluer(c, np.ones((60, 80), np.float32))
     assert wet[:, 72:].all() and not wet[:, :60].any()
+
+
+def test_a_survey_gives_the_shape_where_photos_cannot():
+    x = z = np.arange(-60, 60) + .5
+    Z = np.broadcast_to(z[:, None], (120, 120))
+    h = np.clip((10 - Z) * 4, 0, 60)  # a slope of four in one that looks toward +z
+    f = rockface.hang([(-20, 5), (20, 5)], 1.0, 0, 70, seaward=(0, 80))
+    f = rockface.drape(f, h, x, z, reach=30)
+    assert np.isnan(f.stand[62:]).all()
+    P = f.points()[10:50]
+    assert np.abs((10 - P[..., 2]) * 4 - P[..., 1]).max() < .5

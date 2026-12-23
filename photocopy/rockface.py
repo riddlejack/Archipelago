@@ -121,6 +121,25 @@ def lay(f: Face, P: np.ndarray, err: np.ndarray, reach: float = 12.0) -> Face:
     return f
 
 
+def drape(f: Face, h: np.ndarray, x: np.ndarray, z: np.ndarray, reach: float = 60.0) -> Face:
+    """Fill a face's shape from a survey seen from above: at each height, the outermost ground that high. For walls that no
+    two photos can measure, or not as well as the survey does. Where the survey never reaches a height, nothing is known."""
+    cell = float(x[1] - x[0])
+    o = np.arange(reach, -reach - 1e-9, -cell / 2)  # from the outside in
+    q = f.path[None] + f.out[None] * o[:, None, None]
+    prof = ndimage.map_coordinates(h, [(q[..., 1] - z[0]) / cell, (q[..., 0] - x[0]) / cell], order=1, mode="nearest")
+    top = np.maximum.accumulate(prof, 0)
+    y = f.y0 + (np.arange(f.rows) + .5) * f.cell
+    f.stand = np.full(f.shape, np.nan, np.float32)
+    for j in range(len(f.path)):
+        i = np.searchsorted(top[:, j], y)  # the first step in that is as high as y
+        ok = (i > 0) & (i < len(o))
+        a, b = top[i[ok] - 1, j], top[i[ok], j]
+        f.stand[ok, j] = o[i[ok] - 1] - cell / 2 * (y[ok] - a) / np.maximum(b - a, 1e-6)
+    f.error = np.where(np.isfinite(f.stand), cell, np.nan).astype(np.float32)
+    return f
+
+
 def mend(f: Face, gap: float = .3, least: float = 0.0) -> Face:
     """Take away lone spikes, and patches under `least` square metres; close holes up to about `gap` metres."""
     b, _ = f.blur(f.stand, 1.0)
