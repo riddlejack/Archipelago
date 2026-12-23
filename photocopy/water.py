@@ -1257,7 +1257,7 @@ def ocean(seen: np.ndarray, estuary: bool = False) -> tuple[list, list]:
     return [round(float(v), 4) for v in R[i]], [round(float(v), 4) for v in a[i] + b[i]]
 
 
-def _seen(w, r: int, m: np.ndarray, part=(slice(None), slice(None))):
+def _seen(w, r: int, m: np.ndarray, part=(slice(None), slice(None)), share: float = 35):
     s = w.data["sats"][r]
     if s is None or m.sum() < 6:
         return None
@@ -1271,7 +1271,7 @@ def _seen(w, r: int, m: np.ndarray, part=(slice(None), slice(None))):
         red, dark = v[:, 0], near[1][part][m]
         v = np.maximum(v - np.clip(red - (red - dark) / .55, 0, None)[:, None], .001)
     v = v[v.max(1) < .3]  # not cloud, not glint
-    return np.percentile(v, 35, axis=0) if len(v) >= 6 else None
+    return np.percentile(v, share, axis=0) if len(v) >= 6 else None
 
 
 CLEAR = dict(sea=(.006, .022, .040), lake=(.012, .034, .034), river=(.0075, .0135, .0118))  # a river carries leaves' yellow, which takes the blue
@@ -1499,7 +1499,7 @@ def pack(w, out) -> dict | None:
     for key, qs in order:
         runs, laid, mine = key.startswith("runs"), False, []
         level = None if runs else qs[0]["level"]
-        colour = None
+        colour, muddy = None, runs and bool(w.data.get("held"))
         for r in (0, 1, 2):
             if spread[r] is None or (runs and r == 2):
                 continue
@@ -1519,7 +1519,8 @@ def pack(w, out) -> dict | None:
                 continue
             if colour is None:
                 wide = ndimage.distance_transform_edt(m) * g.cell
-                colour = _seen(w, r, wide > min(14, wide.max() * .6), sl)
+                # (between towers much of a river lies in their shadow, so its own colour is a brighter one than most of its pixels)
+                colour = _seen(w, r, wide > min(14, wide.max() * .6), sl, 55 if muddy else 35)
             # laid a little under its banks; the ground itself cuts the shoreline
             t = Affine(g.cell, 0, g.cx - g.half, 0, g.cell, g.cz - g.half)
             f = ndimage.binary_dilation(m, iterations=4 if r == 0 else 1)
@@ -1535,12 +1536,12 @@ def pack(w, out) -> dict | None:
         clear = np.array(CLEAR["river" if runs else "lake"])
         if colour is not None:  # ten-metre pixels see a river's bed and banks as well as its water
             mud = np.clip((colour[0] - .03) / .04, 0, 1)
-            trust = max(mud, .2 if runs else .7)
+            trust = max(mud, .9 if muddy else .2 if runs else .7)  # held behind a lock it has a colour one knows it by
             colour = clear * (1 - trust) + colour * trust
         back, takes = optics(colour if colour is not None else clear)
         if runs:  # it carries leaves' brown and grit too fine to see, which dim the bed before they show themselves
             takes = [round(v + .11, 4) for v in takes]
-            if w.data.get("held"):  # behind a lock or a dam mud hangs in it: a white disc is lost from sight about a metre down
+            if muddy:  # behind a lock or a dam mud hangs in it: a white disc is lost from sight about a metre down
                 takes = [round(max(v, .9 * v / min(takes)), 4) for v in takes]
         area = sum(q["poly"].area for q in qs)
         meta.append(dict(name=max(qs, key=lambda q: q["poly"].area)["name"], kind="river" if runs else qs[0]["kind"], level=None if level is None else round(level, 2), area=round(area),

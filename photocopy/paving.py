@@ -725,10 +725,15 @@ def _grade(w, streets: list[tuple], soft: float = 2.5, long: float = 2.5, own: f
         t = np.gradient(p, axis=0)
         t /= np.maximum(np.hypot(*t.T), 1e-6)[:, None]
         side = np.stack([-t[:, 1], t[:, 0]], 1)
-        y = np.median([w.height(*(p + side * o).T) for o in (-1, 0, 1)], axis=0)
+        y = np.array([w.height(*(p + side * o).T) for o in (-1, 0, 1)])
+        brink, y = np.ptp(y, axis=0) > 1.8, np.median(y, axis=0)  # drawn along the top of a wall by a map that is a step off: the street above or the quay below?
+        if brink.all():
+            continue
+        if brink.any():
+            y = np.interp(np.arange(n), np.flatnonzero(~brink), y[~brink])
         m = min(n - 1, round(long * 3.2))
         y = ndimage.gaussian_filter1d(np.pad(y, m, mode="reflect", reflect_type="odd"), long)[m:-m]  # its ends stay where the next street begins
-        at.append(p), up.append(y), broad.append(np.full(n, reach))
+        at.append(p), up.append(y), broad.append(np.where(brink, -9, reach))
     if not at:
         return
     at, up, broad = np.concatenate(at), np.concatenate(up), np.concatenate(broad)
