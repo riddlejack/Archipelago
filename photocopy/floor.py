@@ -27,7 +27,8 @@ def soil(kind: str, region: str, seen: np.ndarray, elev: float) -> str:
         return "dark-grit"
     if r > 2.0 * b and r > 1.42 * g and kind in ("tropic", "desert", "mediterranean", "steppe", "temperate"):
         return "red-earth"
-    return "dry-earth" if kind in ("desert", "steppe", "mediterranean") else "loam"
+    # (under a closed steppe the roots of its grasses have made a dark soil)
+    return "dry-earth" if kind in ("desert", "mediterranean") or kind == "steppe" and r + g + b > .5 else "loam"
 
 
 def wood(T: list, kind: str, season: int, damp: bool) -> tuple[str, str, float]:

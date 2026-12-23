@@ -86,8 +86,11 @@ export function tuftShape(ring: typeof TUFTS[number]): THREE.BufferGeometry {
 /** Leaves alive, and withered: what the satellite sees of dry grass is some of both. */
 const GREEN = [0.085, 0.125, 0.038], STRAW = [0.36, 0.27, 0.14];
 
-/** How much of the grass is dead where the ground is seen to be of this colour. */
-export const withered = (c: N): N => { const q = c.r.div(max(c.g, 1e-3)); return clamp(q.mul(GREEN[1]).sub(GREEN[0]).div(max(float(STRAW[0] - GREEN[0]).sub(q.mul(STRAW[1] - GREEN[1])), 0.02)), 0.02, 0.96); };
+/** the same where leaves are felted or waxed against the drought */
+const GREY = [0.112, 0.126, 0.066];
+
+/** How much of the grass is dead where the ground is seen to be of this colour, and its live leaves are `leaf`. */
+const withered = (c: N, leaf: N): N => { const q = c.r.div(max(c.g, 1e-3)); return clamp(q.mul(leaf.g).sub(leaf.r).div(max(float(STRAW[0]).sub(leaf.r).sub(q.mul(float(STRAW[1]).sub(leaf.g))), 0.02)), 0.02, 0.96); };
 
 export function tuftMaterial(ring: typeof TUFTS[number], S: Shared, sheet: TuftSheet): THREE.MeshStandardNodeMaterial {
   const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide }), { ground, sky } = S;
@@ -106,7 +109,8 @@ export function tuftMaterial(ring: typeof TUFTS[number], S: Shared, sheet: TuftS
     // tussocks stand apart, each a tuft or three; a turf is closed
     const cell = mix(float(0.24), float(0.52), A.w), line = floor(xz.y.div(cell)), shift = hash2(vec2(line, 17)).x, id = vec2(floor(xz.x.div(cell).add(shift)), line).toVar(), h = hash2(id).toVar();
     const hub = vec2(id.x.sub(shift), line).add(h.xy.mul(0.9).add(0.05)).mul(cell).toVar();
-    const root2 = mix(xz, hub, A.w.mul(0.8)).toVar();
+    const young = step(0.62, r.z).mul(smoothstep(0.35, 0.6, A.w)).toVar(); // seedlings between them
+    const root2 = mix(xz, hub, A.w.mul(mix(float(0.85), float(0.1), young))).toVar();
     // crops stand in rows
     const lane = floor(root2.x.div(max(B.w, 0.05))).add(0.5).mul(B.w).add(r.y.sub(0.5).mul(0.05));
     root2.x.assign(mix(root2.x, lane, step(0.01, B.w)));
@@ -118,14 +122,14 @@ export function tuftMaterial(ring: typeof TUFTS[number], S: Shared, sheet: TuftS
     // how tall it is here, and how broad with that
     const even = smoothstep(0.3, 0.05, A.x), mown = step(row.toFloat().sub(MOWN).abs(), 0.5).toVar();
     const seeded = step(r.w, B.y.mul(mix(float(1.2), float(5), n2.r)).min(0.8)).toVar();
-    const high = A.x.mul(1.3).mul(mix(mix(float(0.55), float(1.3), n1.g), float(1), even)).mul(mix(float(0.7), float(1.25), mix(r.x, h.x, A.w.mul(0.6)))).mul(lush.mul(0.45).add(1)).toVar();
+    const high = A.x.mul(1.3).mul(mix(mix(float(0.55), float(1.3), n1.g), float(1), even)).mul(mix(mix(float(0.7), float(0.5), A.w), float(1.3), mix(r.x, h.x, A.w.mul(0.7)))).mul(mix(float(1), float(0.55), young)).mul(lush.mul(0.45).add(1)).toVar();
     high.assign(mix(high, A.x.mul(1.05), mown));
     const wide = D.z.mul(high.div(D.y).clamp(0.3, 1.7)).mul(ring.stretch).toVar();
 
     // how much of the sward stands here: as many as close it, and none once they are too low to be made out
     const patchy = mix(float(0.55), float(1.4), n1.r).mul(mix(float(0.7), float(1.25), n2.g));
     const full = A.y.mul(mix(patchy, float(1), even)).mul(lush.mul(0.5).add(1)).toVar();
-    const tuft = step(h.z, full).mul(mix(float(0.55), float(1.1), h.x));
+    const tuft = max(step(h.z, full.mul(1.2)), young.mul(0.7)).mul(mix(float(0.7), float(1.2), h.x));
     const close = float(ring.cards > 1 ? 3.4 : 4.2).div(wide.mul(max(wide.div(ring.stretch), 0.24))).div(ring.per);
     const dens = mix(full, tuft, smoothstep(0.35, 0.75, A.w)).mul(close).mul(site.free).mul(smoothstep(0.35, 0.62, up.y)).mul(step(0.05, site.water)).mul(step(0, D.x));
     const seen = high.mul(S.px).div(dist).toVar(), keep = dens.mul(share(ring, dist)).mul(smoothstep(1.2, 4, seen));
@@ -151,9 +155,10 @@ export function tuftMaterial(ring: typeof TUFTS[number], S: Shared, sheet: TuftS
     // in dry country tussock differs from tussock, straw beside grey-green
     base.assign(mix(base, vec3(0.90, 1.06, 0.62).mul(min(lum, 0.13)).mul(1.15), C.z.mul(smoothstep(0.38, 0.62, mix(n1.b, h.x, 0.45))).mul(oneMinus(lush)).mul(0.7)));
     base.mulAssign(mix(vec3(1), patches(n2, texture(noiseTexture(), root2.div(1.1)).level(0)), mown));
-    const dry = max(withered(base), B.z).mul(oneMinus(lush.mul(0.6))).toVar();
+    const alive = mix(vec3(...(GREEN as [number, number, number])), vec3(...(GREY as [number, number, number])), C.z.mul(1.2).min(1)).toVar();
+    const dry = max(withered(base, alive), B.z).mul(oneMinus(lush.mul(0.6))).toVar();
     const some = clamp(dry.add(mix(r.w, h.y, A.w.mul(0.6)).sub(0.5).mul(0.55).mul(smoothstep(0, 0.3, dry)).mul(smoothstep(1, 0.7, dry))), 0.02, 0.97).toVar();
-    const ratio = vec3(STRAW[0] / GREEN[0], STRAW[1] / GREEN[1], STRAW[2] / GREEN[2]), leaf = base.div(mix(vec3(1), ratio, dry)).toVar();
+    const ratio = vec3(...(STRAW as [number, number, number])).div(alive).toVar(), leaf = base.div(mix(vec3(1), ratio, dry)).toVar();
     const tone = mix(float(0.80), float(1.22), r.x).mul(mix(float(0.88), float(1.13), h.x));
     vGreen.assign(leaf.mul(tone));
     vStraw.assign(vec4(leaf.mul(ratio).mul(tone), some));

@@ -105,8 +105,8 @@ def even(a: np.ndarray, sigma: float, share: float) -> np.ndarray:
 USUAL = {
     "leaf-litter": (.150, .092, .052), "leaf-mould": (.142, .096, .058), "pale-leaves": (.17, .118, .063), "winter-leaves": (.122, .087, .061),
     "laurel-litter": (.082, .060, .034), "needles": (.165, .108, .066), "moss-and-leaves": (.115, .108, .042), "dark-mould": (.045, .032, .019),
-    "loam": (.150, .108, .068), "dry-earth": (.27, .195, .125), "cracked-clay": (.42, .32, .215), "red-earth": (.25, .115, .055),
-    "dark-grit": (.085, .072, .054), "tilth": (.105, .069, .043), "turf": (.120, .135, .050), "thin-turf": (.110, .102, .045), "straw": (.34, .26, .155),
+    "loam": (.150, .108, .068), "dry-earth": (.25, .185, .122), "cracked-clay": (.42, .32, .215), "red-earth": (.25, .115, .055),
+    "dark-grit": (.085, .072, .054), "tilth": (.105, .069, .043), "turf": (.120, .135, .050), "thin-turf": (.110, .102, .045), "straw": (.27, .212, .132),
 }
 CALM = {"leaf-mould": .3, "leaf-litter": .25, "moss-and-leaves": .15}  # share of the difference in hue between leaf and leaf taken out
 
