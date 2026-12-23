@@ -83,6 +83,13 @@ class Family:
     loggias: float = 0.0  # chance
     rail: tuple = (SOLID,)
     steps: float = 0.0  # chance of setbacks
+    # what somebody who has seen the house says of it (houses.py)
+    crown: str = ""  # the colour of the cornice, or of a bare top with no cornice, where it is not that of the trim
+    pediment: str = ""  # "arch": a round gable over the middle of the cornice
+    blind: int = 0  # every how many windows one is bricked up; 0 none
+    stripes: bool = False  # string courses of a darker brick
+    told: bool = False  # its colours are to be taken as they are
+    arched: int = 0  # the floor, from the top, whose windows have round heads; 0 none
 
 
 def F(name, walls, **k):

@@ -63,6 +63,76 @@
    ]
   },
   {
+   "id": "brick-buff-face",
+   "name": "Buff face brick with thin tight joints, as on New York fronts from 1890 to 1930",
+   "for": {
+    "skin": "brick",
+    "families": [
+     "tenement",
+     "prewar apartments"
+    ],
+    "regions": [
+     "US",
+     "CA"
+    ],
+    "to": 1935
+   },
+   "colour": [
+    0.524,
+    0.3135,
+    0.1274
+   ],
+   "rough": 0.82,
+   "turns": false,
+   "sizes": [
+    {
+     "metres": 1.728,
+     "depth": 0.00688,
+     "level": 0.5016,
+     "files": {
+      "colour": "brick-buff-face.webp",
+      "relief": "brick-buff-face-relief.webp"
+     },
+     "bytes": 303586
+    }
+   ]
+  },
+  {
+   "id": "brick-white-face",
+   "name": "White and grey face brick, half glazed, sooted",
+   "for": {
+    "skin": "brick",
+    "families": [
+     "tenement",
+     "prewar apartments",
+     "postwar brick"
+    ],
+    "regions": [
+     "US",
+     "CA"
+    ]
+   },
+   "colour": [
+    0.4379,
+    0.397,
+    0.325
+   ],
+   "rough": 0.55,
+   "turns": false,
+   "sizes": [
+    {
+     "metres": 1.728,
+     "depth": 0.00674,
+     "level": 0.4922,
+     "files": {
+      "colour": "brick-white-face.webp",
+      "relief": "brick-white-face-relief.webp"
+     },
+     "bytes": 318282
+    }
+   ]
+  },
+  {
    "id": "stone-paris-limestone",
    "name": "Lutetian limestone ashlar with thin lime joints, as on the fronts of Paris",
    "for": {

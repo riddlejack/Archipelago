@@ -20,6 +20,7 @@ import shapely
 from scipy.spatial import cKDTree
 
 from . import facades as fa, fronts
+from . import houses as told_of
 from . import geo, roofs, rooftops
 from .facades import linear
 from .roofs import FLAT, Block, facets, rings, triangles
@@ -32,7 +33,7 @@ SHOP = 1
 
 ROW = 16  # numbers in a wall's row
 TALL = 27.0  # metres to the eaves from which a building counts as a tall one, some nine storeys
-FACTS = 52  # numbers in a building's record
+FACTS = 56  # numbers in a building's record
 
 NAMED = {"white": "#eceae4", "black": "#2b2b2d", "grey": "#8d8d8d", "gray": "#8d8d8d", "red": "#9c4637", "brown": "#7a5540", "beige": "#d9c8a7", "yellow": "#d9b968",
          "orange": "#c4793f", "green": "#6f8465", "blue": "#6b87a3", "pink": "#d8a59b", "silver": "#b9bcbf", "tan": "#cbb189", "maroon": "#6b2f2c"}
@@ -482,9 +483,12 @@ def _wall(j, M, b, p, q, d, L, pts, ts, ys, g, face, foot, k, along, style, rng,
     out, tall = f.cornice
     if j.near and b.kind == FLAT and out and face in (FRONT, SIDE) and (street or style["chance"][4] < 0.25) and L > 1:
         top = min(ys)
-        if out > 0.3:
-            M.ledge(p, q, top - tall, top - tall * 0.45, out * 0.35)
-            M.ledge(p, q, top - tall * 0.45, top + 0.04, out, back=0.3)
+        if out > 0.3:  # as an order has it: architrave, frieze, bed mould, corona, and the gutter's curve over all
+            for a, c, o in ((0, .10, .14), (.10, .15, .22), (.15, .55, .07), (.55, .60, .26), (.60, .66, .40), (.66, .86, .86), (.86, .92, .92)):
+                M.ledge(p, q, top - tall * (1 - a), top - tall * (1 - c), out * o)
+            M.ledge(p, q, top - tall * .08, top + 0.04, out, back=0.3)
+            if street and f.pediment:
+                _pediment(M, p, d, L, top, tall, out)
         else:
             M.ledge(p, q, top - tall, top + 0.04, out, back=0.3)
     if j.near and street and f.band >= 0.7 and g.floors >= 2 and L > 2:  # the line over the ground floor
@@ -521,6 +525,25 @@ def _stacks(j, M, p, d, L, g, n):
                 M.upright(s, t, y - .19, y + 1.06, y + 1.06, RAIL)
             M.level(q, y, TRIM)
             M.level(q, y - .19, TRIM, up=False)
+
+
+def _pediment(M, p, d, L, top, tall, out):
+    """A round gable standing on the middle of a cornice: a moulded rim, and a face set back in it."""
+    r, n = min(.27 * L, 2.6), 18
+    nx, nz = -d[1], d[0]
+    at = lambda s, y, o: (p[0] + d[0] * s + nx * o, y, p[1] + d[1] * s + nz * o)
+    a = np.linspace(math.pi, 0, n + 1)
+    flat, wide = .72, min(.3 * tall, .34)  # lower than a half circle
+    ring = lambda R: [(L / 2 + R * math.cos(t), top + flat * R * math.sin(t)) for t in a]
+    O, I, front, back, face = ring(r), ring(r - wide), out * .95, -.3, out * .25
+    for (s0, y0), (s1, y1), (S0, Y0), (S1, Y1) in zip(O, O[1:], I, I[1:]):
+        M.face([at(S0, Y0, front), at(S1, Y1, front), at(s1, y1, front), at(s0, y0, front)], (nx, 0.0, nz), TRIM)
+        k = math.hypot(s1 - s0, y1 - y0)
+        up = ((y0 - y1) / k, (s1 - s0) / k)
+        M.face([at(s0, y0, front), at(s1, y1, front), at(s1, y1, back), at(s0, y0, back)], (d[0] * up[0], up[1], d[1] * up[0]), TRIM)
+        M.face([at(S1, Y1, front), at(S0, Y0, front), at(S0, Y0, face), at(S1, Y1, face)], (-d[0] * up[0], -up[1], -d[1] * up[0]), TRIM)
+        M.face([at(L / 2, top, face), at(S1, Y1, face), at(S0, Y0, face)], (nx, 0.0, nz), TRIM)
+        M.face([at(L / 2, top, back), at(s0, y0, back), at(s1, y1, back)], (-nx, 0.0, -nz), TRIM)
 
 
 def _bays(j, M, p, d, L, g, n, door, rng) -> int:
@@ -685,7 +708,8 @@ def _dormers(j, M, b, rng):
 # --------------------------------------------------------------------------------------------------------- the whole place
 
 def record(f: fa.Family, j: Job, colour: dict, top: float, measured: bool, flat: bool, shop: bool, rng) -> list[float]:
-    """The numbers the shader knows a building by. The last twelve are the frame of a tall one, how it has weathered, what covers its roof."""
+    """The numbers the shader knows a building by. The last sixteen are the frame of a tall one, how it has weathered, what covers its roof,
+    and what somebody has told of it: the colour of its top, and its odd windows."""
     shutters = 1.0 if rng.random() < f.shutters else 0.0
     # centimetres out, a hundred times centimetres tall, and a hundred thousand if it is carried on brackets
     cornice = round(f.cornice[0] * 100) + 100 * round(f.cornice[1] * 100) + (100000 if f.brackets else 0) if flat else 0
@@ -695,7 +719,8 @@ def record(f: fa.Family, j: Job, colour: dict, top: float, measured: bool, flat:
     return [*colour["wall"], colour["skin"], *colour["roof"], colour["roof_skin"], *colour["trim"], 1.0 if shop else 0.0, *colour["sash"], f.wall,
             *colour["accent"], shutters, f.ww * rng.uniform(.94, 1.06), f.wh * rng.uniform(.95, 1.04), f.sill, f.arch, *f.panes, f.reveal, f.surround,
             cornice, band, f.base, f.gh, j.ground, top, j.base, 1.0 if j.near else 0.0, 1.0 if measured else (0.5 if j.tags.get("height") else 0.0), 1.0 if flat else 0.0, f.balcony, (j.seed % 997) / 997,
-            f.rhythm[0], f.proud, f.slab, f.pier, *colour["infill"], f.every[0], max(f.stain, .16 if fa.SINCE.get(f.name, 1900) < 1950 else .08), loggia(f, j.seed, j.near), colour["cover"], colour["boards"]]
+            f.rhythm[0], f.proud, f.slab, f.pier, *colour["infill"], f.every[0], max(f.stain, .16 if fa.SINCE.get(f.name, 1900) < 1950 else .08), loggia(f, j.seed, j.near), colour["cover"], colour["boards"],
+            *(linear(f.crown) if f.crown else (-1.0, 0.0, 0.0)), f.blind % 8 + 8 * f.stripes + 16 * f.arched]
 
 
 def weathered(clay, rng):
@@ -730,7 +755,7 @@ def colours(j: Job, rng, pitched: bool) -> dict:
         wall = (wall * .4 + float(wall @ (.21, .72, .07)) * np.array([1.03, 1.0, .94]) * .6) * (.58 if wall.mean() > .5 else 1.0)
     if roof_skin == fa.SLATE and told is not None and roof.mean() > .065:
         roof = roof * (.065 / roof.mean()) ** .8
-    if skin == fa.BRICK:  # bricks are browner and darker than their name
+    if skin == fa.BRICK and not f.told:  # bricks are browner and darker than their name
         wall = (wall * .78 + float(wall @ (.21, .72, .07)) * .22) * .92
     own, cover = np.random.default_rng(j.seed + 3), p.get("cover") or 0
     if not pitched and roof_skin == fa.FELT and f.wall != fa.SHEDS and not p.get("look"):
@@ -1031,6 +1056,9 @@ def raise_all(w, log) -> None:
             fam = fa.choose(p, guess or seen or 8, poly.area, where, rng, block, bool(lone), bool(count > 160), year)
             read = said.get(key) or {}
             fam = fronts.told(said.get(key), fam, where, (guess or seen or 8) >= 13.5, year)
+            fam = told_of.dressed(read, fam)
+            if read.get("told") and read.get("height"):
+                laser = None  # flown in another year, over another roof
             if read.get("height"):  # the photo saw how high it stands
                 guess, seen = read["height"], None
         if seen and fam.wall in (fa.PUNCHED, fa.CURTAIN):  # whole floors

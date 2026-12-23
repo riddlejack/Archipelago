@@ -1,7 +1,7 @@
 // What hangs on each wall, and where: read from the same rows the facade shader draws windows from, chosen by the
 // building's family, the country and the seed. Nothing here knows how any of it is drawn.
 import { ASPHALT } from './roads';
-import { BACK, FRONT, GARAGE, HOUSE, LOBBY, SHOPS, balconied, doorway, kept, lot, opening, readFacts, readWall, windowAt, type Facts, type Wall } from './openings';
+import { bricked, BACK, FRONT, GARAGE, HOUSE, LOBBY, SHOPS, balconied, doorway, kept, lot, opening, readFacts, readWall, windowAt, type Facts, type Wall } from './openings';
 import { CUT, TILE } from './trimmings-shapes';
 import { shown } from './signs';
 import type { WorldDoc } from './load';
@@ -147,7 +147,7 @@ export class Layout {
           if (o.sill > 0.2) this.put('ledge', u, y - (f.surround ? 0.12 : 0.055), 0, span, f.surround ? 0.12 : 0.055, deep, trim, stone, front ? 105 : 62);
         }
         if (front && f.surround) {
-          const wide = o.ww + 0.28, drop = f.arch === 1 ? o.ww * 0.1 : f.arch === 2 ? -o.ww * 0.5 : 0;
+          const wide = o.ww + 0.28, arch = f.arched && k === w.floors - f.arched ? 2 : f.arch, drop = arch === 1 ? o.ww * 0.1 : arch === 2 ? -o.ww * 0.5 : 0;
           if (f.surround >= 2) {
             if (drop) this.put('arch', u, top, 0, wide, 0.24, hoods ? 0.15 : 0.06, trim, stone, 75, { extra: drop });
             else if (hoods && !(under && w.mask)) {
@@ -158,6 +158,7 @@ export class Layout {
             } else this.put('ledge', u, top, 0, wide, 0.24, 0.05, trim, stone, 90);
           } else if (!drop) this.put('moulding', u, top + 0.02, 0, wide, 0.12, 0.09, trim, SKIN.plain, 80);
         }
+        if (bricked(w, i, k)) continue;
         // things that people put there
         const r = this.r(i, k), unit = w.ac && !shed;
         if (unit && us && !under && there !== 1 && o.ww > 0.74 && r < (front ? 0.13 : 0.2)) {
@@ -205,13 +206,13 @@ export class Layout {
     if (f.band >= 0.3 && !(f.band >= 0.9 && f.surround === 1)) for (let k = f.band >= 0.7 && w.face === FRONT ? 1 : 0; k <= w.floors - (w.f.out ? 1 : 0); k++) this.put('moulding', w.L / 2, w.first + k * w.storey, 0, w.L, 0.2, 0.05 + f.band * 0.09, mix(f.wall, f.trim, 0.94), SKIN.stone, 110);
     // brackets under the cornice, in pairs or one by one
     if (w.face === FRONT && f.flat && f.brackets && f.out > 0.3 && w.L > 1.4) {
-      const top = w.first + w.floors * w.storey + Math.max(f.tall, 0.2), foot = top - f.tall * 1.12, h = f.tall * 0.66, pairs = this.house(22) < 0.4, n = Math.max(2, Math.round(w.L / (pairs ? 1.35 : 0.72))), a = 0.16;
+      const top = w.first + w.floors * w.storey + Math.max(f.tall, 0.2), foot = top - f.tall * 1.12, h = f.tall * 0.76, pairs = this.house(22) < 0.4, n = Math.max(2, Math.round(w.L / (pairs ? 1.35 : 0.72))), a = 0.16;
       for (let i = 0; i <= n; i++) for (const e of pairs ? [-0.1, 0.1] : [0]) {
         const u = a + ((w.L - 2 * a) * i) / n + e;
-        if (u > 0.05 && u < w.L - 0.05) this.put('bracket', u, foot, 0, 0.12, h, f.out * 0.92, f.trim, SKIN.plain, 105);
+        if (u > 0.05 && u < w.L - 0.05) this.put('bracket', u, foot, 0, 0.12, h, f.out * 0.92, f.crown as Rgb, SKIN.plain, 105);
       }
       // small blocks between them
-      if (f.tall > 0.7) for (let i = 0, m = Math.round(w.L / 0.24); i < m; i++) this.put('ledge', ((i + 0.5) * w.L) / m, top - f.tall * 0.45 - 0.09, f.out * 0.3, 0.11, 0.09, f.out * 0.28, f.trim, SKIN.plain, 48);
+      if (f.tall > 0.7) for (let i = 0, m = Math.round(w.L / 0.24); i < m; i++) this.put('ledge', ((i + 0.5) * w.L) / m, top - f.tall * 0.45 - 0.09, f.out * 0.3, 0.11, 0.09, f.out * 0.28, f.crown as Rgb, SKIN.plain, 48);
     }
   }
 
