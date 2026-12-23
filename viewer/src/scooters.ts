@@ -10,6 +10,9 @@ const SHARE: [string, number, number][] = [
 export const twoWheeled = (cc: string): [share: number, motorcycles: number] => { const r = SHARE.find(([c]) => c.split(' ').includes(cc.toUpperCase())); return r ? [r[1], r[2]] : [0.02, 0.7]; };
 export const TINTS = [0xd9d9d5, 0x1b1c1e, 0x7d1c1a, 0x22365c, 0x83888c, 0xd9d9d5, 0x3a3f45, 0xa9b3b5, 0x1b1c1e, 0x1b1c1e, 0x54585c, 0x3f5650, 0x4d1a22, 0x25272a];
 
+/** what bicycles are painted: most are black where everybody has one to get about on */
+export const FRAMES = [0x17181a, 0x17181a, 0x1c1d1f, 0x2b2d30, 0x7d8386, 0x2b4f86, 0x9b2420, 0xd9d9d4, 0x2f5b4a, 0x5d3a2a, 0xc79a3a, 0x3c4a6a];
+
 /** Draws one with whatever kit it is handed: `tint` is that kit's word for the colour of the one drawn, `lamp` for what is lit after dark. */
 export type Draw = (k: Kit, near: boolean, tint?: number, lamp?: number) => void;
 
@@ -69,7 +72,11 @@ export const motorcycleOn: Draw = (k, near, tint = GLOW.tint, lamp = 0) => {
 /** Leaning on its stand. */
 export const motorcycle = (): Prop => both((k, near) => { motorcycleOn(k, near); k.lean(-0.15); }, 45, 150, 0.6, 1.1);
 
-export type Put = (kind: 'scooter' | 'motorcycle', x: number, z: number, yaw: number, tint: number) => void;
+/** How many bicycles stand about in a town, where people get about on them: against walls, along the water, by the kerb. After counts of what share of the
+ * ways people go is ridden (ITDP, Eurostat). */
+const PEDALS: [string, number][] = [['NL', 1], ['DK', 0.7], ['BE', 0.3], ['DE CH JP', 0.27], ['SE FI', 0.22], ['AT CN', 0.15], ['HU SI IT FR NO', 0.09], ['GB IE PL CZ EE LV LT', 0.05]];
+export const pedalled = (cc: string): number => PEDALS.find(([c]) => c.split(' ').includes(cc.toUpperCase()))?.[1] ?? 0;
+export type Put = (kind: 'scooter' | 'motorcycle' | 'bicycle', x: number, z: number, yaw: number, tint: number) => void;
 
 /** Rows of them: some instead of a parked car, some wherever a street has a strip to spare between its traffic and its walls. */
 export class Rows {
@@ -100,6 +107,35 @@ export class Rows {
     for (const i of which) {
       const s = slots[i], fx = Math.sin(s.yaw), fz = Math.cos(s.yaw), across = s.yaw + (s.side ? 1 : -1) * (Math.PI / 2) * (hash(i, 405) < 0.85 ? 1 : -1), full = this.few ? 0.1 + hash(i, 406) * 0.3 : 0.45 + hash(i, 406) * 0.5;
       for (let j = 0; j < 7; j++) if (hash(i * 9 + j, 407) < full) { const u = (j - 3) * 0.74; this.one(put, s.x + fx * u, s.z + fz * u, across); }
+    }
+  }
+
+  /** Bicycles left in a town's streets: one or two or a whole row together, along the walls or with their wheels to the kerb. */
+  bicycles(cc: string, put: Put, free: (x: number, z: number, road: Road) => boolean, span: (r: Road) => [number, number]): void {
+    const much = pedalled(cc);
+    if (!much) return;
+    const p: At = { x: 0, z: 0, dx: 0, dz: 0 };
+    for (const r of this.roads.roads) {
+      if (!['residential', 'living_street', 'unclassified', 'tertiary', 'secondary', 'primary', 'pedestrian', 'service'].includes(r.c) || r.line.len < 14) continue;
+      const [s0, s1] = span(r);
+      for (const side of [0, 1] as const) {
+        const walk = r.walls - r.w / 2, sign = side ? 1 : -1;
+        if (walk < 1.5) continue;
+        for (let s = s0 + hash(r.id * 2 + side, 420) * 7, run = 0; s < s1; run++) {
+          const id = r.id * 149 + side * 61 + run, busy = this.built.density(along(r.line, s, p).x, p.z), many = 1 + Math.floor(hash(id, 421) ** 2.2 * 11 * (0.4 + 0.6 * much));
+          if (hash(id, 422) < (0.12 + 0.72 * much) * Math.min(1, busy / 0.22)) {
+            // a row stands across, a few lean along the wall; and by the kerb where the pavement is broad enough to pass
+            const row = many > 3, kerb = walk > 2.9 && hash(id, 423) < 0.6, off = kerb ? r.w / 2 + (row ? 1.15 : 0.55) : r.walls - (row ? 1.05 : 0.4), gap = row ? 0.46 : 1.95;
+            for (let j = 0; j < many && s < s1; j++, s += gap) {
+              along(r.line, s, p);
+              const x = p.x - p.dz * off * sign, z = p.z + p.dx * off * sign, i = this.n++;
+              if (hash(i, 424) < 0.15 || this.built.solid(x, z) || this.ground.classAt(x, z) === ASPHALT || !free(x, z, r) || this.roads.crosses.some((c) => c.road === r && Math.abs(c.s - s) < 4)) continue;
+              put('bicycle', x, z, Math.atan2(p.dx, p.dz) + (row ? (Math.PI / 2) * (hash(i, 425) < 0.8 ? 1 : -1) : hash(i, 425) < 0.5 ? Math.PI : 0) + (hash(i, 426) - 0.5) * 0.3, FRAMES[Math.floor(hash(i, 427) * FRAMES.length)]);
+            }
+          }
+          s += 2 + hash(id, 428) * (9 + 16 * (1 - much));
+        }
+      }
     }
   }
 
