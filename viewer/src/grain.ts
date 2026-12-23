@@ -20,6 +20,9 @@ export const REACH = 26, WHOLE = 9;
 /** So much of the sun comes round into the shade of a crack from the rock about it. */
 const THROWN = 0.15;
 
+/** A picture laid on a face that looks further aside than this (a cosine) is pulled out long: that face is dressed by itself. */
+const SQUARE = 0.87;
+
 /** A photo shows the colour of a wall to the width of a hand, but says little of its shape: so much of the ledges of such rock is shown on what only photos measured (as light and shade: pushed out as well, they fold over the wall's own and stand there as shards). */
 const LEDGES = 0.6;
 
@@ -151,7 +154,7 @@ export class Grain {
       stands = at.s2 ?? at.n2;
       // (in the sides of a deep pit a facet can stand far from what its corners say, and is dressed by itself: a chip shows less than a smear)
       const flat = normalize(cross(dx, dy)).toVar(), turn = dot(flat, stands).toVar();
-      stands = select(abs(turn).lessThan(0.6), flat.mul(select(turn.lessThan(0), float(-1), float(1))), stands).toVar();
+      stands = select(abs(turn).lessThan(SQUARE), flat.mul(select(turn.lessThan(0), float(-1), float(1))), stands).toVar();
       ledge = smoothstep(0.78, 0.6, abs(dot(stands, face))).toVar();
       grad.assign(at.n.sub(at.n2).mul(ledge));
     }
@@ -164,6 +167,11 @@ export class Grain {
         const flat = normalize(cross(dx, dy)).toVar();
         If(abs(dot(flat, round)).greaterThan(0.5), () => { leant.assign(1); turned.assign(round); });
       });
+    }
+    // and never so far aslant that it is combed out into fur
+    if (!at.loose) {
+      const flat = normalize(cross(dx, dy)).toVar(), turn = dot(flat, turned).toVar();
+      If(abs(turn).lessThan(SQUARE), () => { leant.assign(1); turned.assign(flat.mul(select(turn.lessThan(0), float(-1), float(1)))); });
     }
     face = turned;
     const cut = at.photo ? 1 - LEDGES : 1, last = this.steps.length - 1, fine = pick(this.sides(p, stands, true)), now = at.loose ? fine : pick(this.sides(p, face, leant)), here = [dx, dy];

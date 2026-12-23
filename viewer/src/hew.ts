@@ -20,7 +20,7 @@ export interface HewDoc {
 }
 
 /** metres from the eye within which a square is at most so wide */
-const RINGS: readonly [number, number][] = [[130, 0.65], [220, 1.3], [360, 2.6]];
+const RINGS: readonly [number, number][] = [[45, 0.3], [130, 0.65], [220, 1.3], [360, 2.6]];
 /** and past those, out to where a ledge is still a few pixels of an outline; a mesh coarser than that keeps its own squares */
 const AFAR: readonly [number, number] = [950, 1.1], COARSE = 2.4;
 const CUTS = 8;
@@ -102,13 +102,13 @@ function slabs(doc: HewDoc): (x: number, y: number, z: number, cell: number, n: 
   }
 }
 
-/** Metres to a pixel of the ledges read off photographs, and how many directions the stone is laid along (photocopy/strata.py). */
-const LEDGE = 0.25, WAYS = 8;
+/** How many directions the stone is laid along (photocopy/strata.py). */
+const WAYS = 8;
 
 /** How far the beds of a photographed wall stand out, metres, where its picture shows them light and dark: the same picture in the same place as the
  *  shader hangs it (stone.ts). `way` is where the wall looks and how much of the second picture it wears, `who` the two of them. */
 export function shown(S: StoneDoc, bytes: Uint8Array): (x: number, y: number, z: number, way: number[], who: number[], cell: number) => number {
-  const size = S.ledges!.size, from: number[] = [];
+  const size = S.ledges!.size, LEDGE = S.ledges!.px ?? 0.25, from: number[] = [];
   size.reduce((n, [w, h], i) => { from[i] = n; return n + w * h; }, 0);
   const read = (i: number, px: number, u: number, y: number, round: boolean): number => {
     const [w, h] = size[i], k = px / LEDGE, r0 = (Math.abs(S.top - y) / LEDGE) % (2 * h), r = clamp(Math.min(r0, 2 * h - r0) - 0.5, 0, h - 1.001), c0 = u * k - 0.5;

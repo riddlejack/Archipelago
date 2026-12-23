@@ -1,7 +1,7 @@
 // Rock faces: meshes grown by photocopy/cliffs.py out of the surveyed slope, dressed in rock looked at from the side.
 import * as THREE from 'three/webgpu';
 import {
-  Fn, abs, attribute, cameraPosition, dFdx, dFdy, dot, exp2, float, floor, fract, int, length, log2, max, mix, normalize, oneMinus, positionWorld, pow, property, select, smoothstep, step, texture, transformNormalToView, varying, vec2, vec3, vec4,
+  Fn, abs, attribute, cameraPosition, dFdx, dFdy, dot, exp2, float, floor, fract, int, length, log2, max, min, mix, normalize, oneMinus, positionWorld, pow, property, select, smoothstep, sqrt, step, texture, transformNormalToView, varying, vec2, vec3, vec4,
 } from './nodes';
 import { solid } from './casters';
 import { RockLight, keeps } from './rock-light';
@@ -218,7 +218,8 @@ interface Laid { tint: N; lean: N; rough: N; open: N; lit: N }
 
 /** The very kind of rock it is, down to its crystals (grain.ts). Where a photograph shows the wall, only what is finer than its pixels. */
 function kindred(G: Grain, at: Spot, dx: N, dy: N, on: N, px: N, sun: N | null): Laid {
-  const foot = max(length(dx), length(dy)).mul(0.5).add(length(dx).min(length(dy)).mul(0.5)).toVar();
+  // (looked along, a face shows its grain still across the look: by its longer side alone a pixel would be all blur)
+  const long = max(length(dx), length(dy)).toVar(), foot = max(sqrt(long.mul(min(length(dx), length(dy)))), long.div(8)).toVar();
   const g = G.lay(at, dx, dy, foot, step(0.5, on).mul(px), sun);
   // only what turns it aside: the part along its own normal does nothing
   return { tint: g.tint, lean: g.grad.sub(at.n.mul(dot(g.grad, at.n))).negate(), rough: g.rough, open: g.open, lit: g.lit };
