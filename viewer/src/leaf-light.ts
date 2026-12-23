@@ -1,7 +1,7 @@
 // How light falls on leaves. Sand and rock only send light back; a leaf lets nearly as much through. So what stands in the
 // shade, or against the sun, is not a cut-out: it takes the sky on both its faces, and the far one comes through greener.
 import * as THREE from 'three/webgpu';
-import { clamp, dot, float, mix, normalize, normalView, normalWorld, positionViewDirection, pow, vec3 } from 'three/tsl';
+import { clamp, dot, float, max, mix, normalize, normalView, normalWorld, positionViewDirection, pow, smoothstep, vec3 } from 'three/tsl';
 import type { Sky } from './sky';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -10,7 +10,8 @@ type N = any;
 /** What a leaf does to the light that goes through it: the blue stays behind, and yellow and green come out. */
 const THROUGH = vec3(1.35, 1.40, 0.45);
 /** The colour that comes through a leaf of the colour `col`. What a pale one sends back it cannot let through as well. */
-export const through = (col: N): N => col.mul(THROUGH).div(col.g.mul(2.5).add(1));
+/** (a white petal has no green in it to keep the blue: it glows white) */
+export const through = (col: N): N => col.mul(mix(vec3(1.05), THROUGH, smoothstep(0.02, 0.4, col.g.sub(col.b).div(max(col.g, 1e-3))))).div(col.g.mul(2.5).add(1));
 /** Leaves hang every way at once, so a crown in the sun is darker than a wall of its leaves. */
 const SUNLIT = 0.80;
 /** How much of the light all round reaches a leaf or a bough that sees the share `open` of the sky. Light goes round inside a crown, so its shade is lighter than that share alone. */
