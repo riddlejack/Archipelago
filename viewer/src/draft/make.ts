@@ -62,6 +62,11 @@ function living(buildings: Shape[]): Living {
   return near > 0.2 && wide > 0.05 ? 'city' : near > 0.03 && wide > 0.045 ? 'suburb' : wide > 0.16 ? 'city' : 'country';
 }
 /** What is said of the land and not of the people, in a kit's papers. */
+/** What grows there; on the bare ground of a city people walk, and little comes up. */
+function trodden(kit: Kit): NonNullable<Kit['doc']['plants']> {
+  const p = kit.doc.plants!;
+  return kit.kind === 'city' ? { ...p, sward: p.sward.map((r, k) => (k === 0 || k === 7 ? [r[0], r[1] * 0.2, ...r.slice(2)] : r)) } : p;
+}
 const OF_LAND = ['plants', 'floor', 'life', 'flora', 'materials'] as const, LAND = new Set(['species', 'plants', 'animals', 'wild', 'grass', 'undergrowth', 'ground materials']);
 /** Where the wires have long gone under the streets of a town, however many still hang in its villages. */
 const BURIED = /^(FR|GB|IE|IT|ES|PT|DE|AT|CH|BE|LU|DK|NO|SE|FI|PL|CZ|SK|HU|SI|HR|EE|LV|LT|MC|SG|HK|MO|IL)$/;
@@ -194,7 +199,7 @@ export async function make(lat: number, lon: number, o: { data: string; name?: s
     sun: { alt: +s.alt.toFixed(3), az: +s.az.toFixed(3) }, moon: { alt: +m.alt.toFixed(2), az: +m.az.toFixed(2), lit: +m.lit.toFixed(3) }, look: null,
     weather: { temperature_2m: T, cloud_cover: 30, relative_humidity_2m: 48, dew_point_2m: T - 11, cloud_cover_low: 14, cloud_cover_mid: 6, cloud_cover_high: 22, precipitation: 0, snowfall: 0, snow_depth: 0, wind_speed_10m: air?.wind ?? 3, wind_direction_10m: 250, cloud_base: 1500, mixed_layer: 1500 },
     air: null, toward_sun: null, kp: null, rings: land.rings, reliefs: [], ...own, cliffs, column: land.column ? { beds: 'column.gzb', ...land.column.doc } : null, snow: null, close: null,
-    ...(kit.doc.plants ? { plants: { ...kit.doc.plants, low: { file: 'low.gzb', n: 1024 }, feed: undefined, shown: undefined } } : {}),
+    ...(kit.doc.plants ? { plants: { ...trodden(kit), low: { file: 'low.gzb', n: 1024 }, feed: undefined, shown: undefined } } : {}),
     streets: [], things: [], labels: [], photos: [], ocean: null,
     ...wet.doc, ...way.doc, ...built.doc, ...green.doc, views,
     stories: (o.stories ?? []).flatMap(({ title, text, lat: a, lon: b }) => { const [x, z] = frame.plan(a, b); return Math.max(Math.abs(x), Math.abs(z)) < 520 ? [{ title, text, x: +x.toFixed(1), y: +plot.ground(x, z).toFixed(1), z: +z.toFixed(1) }] : []; }),

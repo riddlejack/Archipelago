@@ -43,7 +43,7 @@ export type Aside = { sum: 'colour'; k: Uint8Array<ArrayBuffer>; n: number; cell
 export const work = (a: Aside): Uint8ClampedArray<ArrayBuffer> => (a.sum === 'colour' ? colour(a.k, a.n, a.cell, a.half, a.s, a.kit, a.ring, a.corner, a.beds, a.h) : sky(a.h, a.n, a.cell, a.roof, a.tall));
 
 export function ground(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wet: (Uint8Array | null)[], laid: { n: number; of: Uint8Array } | null): Grounds & { asides: { name: string; ask: Aside }[] } {
-  const { lands, kit } = plot, files: Files = {}, rings: Ring[] = [], classes: Uint8Array<ArrayBuffer>[] = [], asides: { name: string; ask: Aside }[] = [], low = new Uint8Array(1024 * 1024), month = kit.month, lat = plot.frame.lat, up = -plot.sea, [ex, ez] = plot.frame.corner;
+  const { lands, kit } = plot, earthen = EARTHEN.test(plot.kit.cc), files: Files = {}, rings: Ring[] = [], classes: Uint8Array<ArrayBuffer>[] = [], asides: { name: string; ask: Aside }[] = [], low = new Uint8Array(1024 * 1024), month = kit.month, lat = plot.frame.lat, up = -plot.sea, [ex, ez] = plot.frame.corner;
   // where houses stand, how thick
   const roof = new Uint8Array(1024 * 1024), H = RINGS[0].half;
   for (const b of plot.map.building ?? []) if (b.props.is_underground !== true) fill(b.p, H, 1024, (j, a, e) => { roof.fill(1, j * 1024 + a, j * 1024 + e + 1); });
@@ -67,7 +67,7 @@ export function ground(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wet
       if (t > 0.42 - (g > 0.55 ? 0 : 0.06)) continue;
       // among walls people pave the ground; round houses that stand by themselves it is a garden's
       const leafy = city ? g * 1.15 + (0.25 - t) * 0.7 + (wob - 0.5) * 0.25 - (dry ? 0.1 : 0) : g * 1.15 + (0.3 - t) * 1.1 + (wob - 0.5) * 0.5 - (dry ? 0.12 : 0);
-      k[o] = leafy > (city ? 0.58 : dry ? 0.42 : 0.24) ? GRASS : (leafy > (city ? 0.45 : 0.27) || t < 0.1 || (!city && t < 0.3)) && !(city && !EARTHEN.test(kit.cc)) ? SOIL : PAVING;
+      k[o] = leafy > (city ? 0.58 : dry ? 0.42 : 0.24) ? GRASS : (leafy > (city ? 0.45 : 0.27) || t < 0.1 || (!city && t < 0.3)) && !(city && !earthen) ? SOIL : city && earthen && t < 0.36 && wob > 0.36 ? SOIL : PAVING;
       if (k[o] === PAVING && from && r === 0 && from[(o >> 12) * 1024 + ((o & 2047) >> 1)] > 3) k[o] = dry ? SOIL : GRASS;
     }
     // ---- what the map says, the widest first
@@ -109,7 +109,7 @@ export function ground(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wet
     if (r === 0 && city && laid) {
       // nothing grows in the few steps between a street and the walls along it
       const wall = distance((o) => roof[o] > 0, 1024, 1, 5), way = distance((o) => { const c = laid.of[(o >> 10) * 4096 + (o & 1023) * 2]; return c === ASPHALT || c === PAVING || c === COBBLE; }, 1024, 1, 5);
-      for (let o = 0; o < k.length; o++) { const q = (o >> 12) * 1024 + ((o & 2047) >> 1); if ((k[o] === GRASS || k[o] === SOIL || k[o] === SCRUB) && !told[o] && (wall[q] < 1.2 || (wall[q] < 4 && way[q] < 4))) { k[o] = PAVING; low[q] = 0; } }
+      for (let o = 0; o < k.length; o++) { const q = (o >> 12) * 1024 + ((o & 2047) >> 1); if ((k[o] === GRASS || k[o] === SOIL || k[o] === SCRUB) && !told[o] && (wall[q] < 1.2 || (wall[q] < 4 && way[q] < 4 && !earthen))) { k[o] = PAVING; low[q] = 0; } }
     }
     // nobody paves a bank: what lies too steep to walk on is earth, or the rock under it
     if (r === 0) for (let j = 1; j < 1023; j++) for (let i = 1; i < 1023; i++) {
