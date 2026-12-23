@@ -172,7 +172,7 @@ function rock(L: Layers, d: CliffsDoc, seen: THREE.Texture[] | null, own: THREE.
     const moved = skin.p2 ? { p2: skin.p2, n2: skin.n2, s2: skin.s2, d2: [dFdx(skin.p2).toVar(), dFdy(skin.p2).toVar()] as [N, N] } : {};
     const now = vec3(skin.now).toVar(), ex = G ? dFdx(now).toVar() : dx, ey = G ? dFdy(now).toVar() : dy;
     const gk = G ? normalize(skin.gk.xyz).toVar() : null;
-    const laid = G ? kindred(G, { p: now, n: normalize(nk.xyz).toVar(), g: gk, b: normalize(skin.bk.xyz).toVar(), was: { p, g: gk, dx, dy }, ...moved }, ex, ey, real.on, real.px, sun) : blocks(L, p, n, dx, dy, dist, mid, close, S ? real.on : null);
+    const laid = G ? kindred(G, { p: now, n: normalize(nk.xyz).toVar(), g: gk, b: normalize(skin.bk.xyz).toVar(), was: { p, g: gk, dx, dy }, photo: true, ...moved }, ex, ey, real.on, real.px, sun) : blocks(L, p, n, dx, dy, dist, mid, close, S ? real.on : null);
     // beds thinner than the mesh can hold, printed plainer in some places than in others
     const plain = texture(noiseTexture(), vec2(dot(p.xz, vec2(0.7, 0.72)).div(170), p.y.div(90))).r.mul(1.5).add(0.1).clamp(0.25, 1).mul(S ? oneMinus(real.on) : 1).toVar();
     const bed = texture(strata, vec2((d.lie ? dot(p, vec3(...d.lie)) : p.y.add(dot(p.xz, vec2(...d.dip)))).add(nk.w.mul(1.1)).div(d.pile), 0.5)).toVar();

@@ -11,6 +11,7 @@ FARTHEST = 1500.0  # metres from the lens
 LOW = 5.0  # metres over the water: what stands higher was no river bed
 
 
+ISLET = 400.0  # square metres
 MOST, LEAST = 1.35, 150.0  # nothing may stand this much nearer than the ground; and the fewest square metres that are news
 
 
@@ -125,8 +126,17 @@ def read(w, u: dict, image: np.ndarray) -> dict | None:
     on = (d > 1) & (d < FARTHEST) & (px[:, 0] >= 0) & (px[:, 0] < S) & (px[:, 1] >= 0) & (px[:, 1] < h)
     i, j, px, d = i[on], j[on], px[on].astype(int), d[on]
     shows, open_ = seen[px[:, 1], px[:, 0]], near[px[:, 1], px[:, 0]] * d < MOST
+    # what rises from the lower edge of the frame is trees on the near bank, and the river runs on behind them
+    before = ~cv2.morphologyEx(seen.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8)).astype(bool)
+    top = np.where(before.all(0), 0, h - np.argmin(before[::-1], 0))
+    behind = (px[:, 1] >= top[px[:, 0]]) & (top[px[:, 0]] > .7 * h)
     wet[i, j] = shows & beside[i, j]
-    dry[i, j] = ~shows & open_ & now[i, j]
+    dry[i, j] = ~shows & open_ & now[i, j] & ~behind
+    # an islet of today's that the photo has water over is gone whole, however small
+    lab, n = ndimage.label(~now)
+    size = np.bincount(lab.ravel(), minlength=n + 1) * g.cell**2
+    asked, gone = (np.bincount(lab[i, j], v, minlength=n + 1) for v in (np.ones(len(i)), shows.astype(float)))
+    islets = ((size < ISLET) & (gone > .6 * np.maximum(asked, 1)) & (np.arange(n + 1) > 0))[lab]
     for m, of in ((wet, now), (dry, beside)):  # only what joins on to the bank of today, and is more than an edge drawn a little out
         m &= _tidy(ndimage.binary_opening, m)
         lab, n = ndimage.label(_tidy(ndimage.binary_closing, m))
@@ -134,6 +144,7 @@ def read(w, u: dict, image: np.ndarray) -> dict | None:
             size, joins = np.bincount(lab.ravel()) * g.cell**2, np.zeros(n + 1, bool)
             joins[np.unique(lab[ndimage.binary_dilation(of, iterations=4)])] = True
             m[:] = ((size > LEAST) & joins & (np.arange(n + 1) > 0))[lab]
+    wet |= islets
     return dict(seen=seen, grid=g, wet=wet, dry=dry, much=float((wet | dry).sum() * g.cell**2))
 
 

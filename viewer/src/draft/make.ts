@@ -3,42 +3,121 @@
 import type { WorldDoc } from '../load';
 import { sun, moon } from '../astro';
 import { Frame } from './frame';
-import { ground, type Aside } from './ground';
+import { EARTHEN, ground, join, type Aside } from './ground';
 import { heights } from './heights';
+import { infill } from './infill';
+import { embank } from './quays';
 import type { raise } from './helper';
-import { dice, overland, survey, told, turn, type Files, type Kit, type Plot, type Shape } from './plot';
+import { dice, overland, survey, told, turn, type Files, type Kit, type Living, type Plot, type Shape } from './plot';
 import { roads } from './roads';
 import { seen } from './sat';
+import { skyline, towers } from './towers';
+import { trams } from './trams';
 import { trees } from './trees';
-import { vista } from './vistas';
+import { bare } from './bare';
+import { below, vista } from './vistas';
 import { water } from './water';
+import { yards } from './yards';
 
 export type PartName = 'heights' | 'map' | 'colour' | 'ground' | 'houses' | 'roads' | 'trees' | 'water';
-export interface Step { part: PartName; done: number; say?: string }
-export interface Made { files: Files; doc: WorldDoc; took: Record<string, number> }
-interface KitRow { id: string; at: [number, number]; cc: string; kind: string; month: number; tz?: string }
+export interface Step { part: PartName; done: number; say?: string; /** what the place is called, once that is known */ name?: string }
+export interface Made { files: Files; doc: WorldDoc; /** which state of the library it names files of */ lib: string; took: Record<string, number> }
+interface KitRow { id: string; at: [number, number]; cc: string; eco: number; biome: number; kind: string; month: number; tz?: string }
+interface Table { step: number; north: number; west: number; rows: number[][] }
+/** What grows there is told by one kit (`cells`), how people build and live by another, as thickly as they do on the spot itself. */
+interface KitIndex { kits: KitRow[]; /** which state of the library's files goes with them */ lib?: string; /** what colours walls have: photocopy/hues.py */ hues?: Record<string, [number, [string, number][]]>; cells: Table; city?: Table; suburb?: Table; country?: Table }
 
 /** How far out houses and streets are fetched whole, metres. */
 const REACH = 1800;
 const NEAR = ['water', 'land', 'land_use', 'land_cover', 'infrastructure'], FAR = ['water', 'land', 'land_use', 'land_cover'];
 
 const json = async <T>(url: string): Promise<T> => { const r = await fetch(url); if (!r.ok) throw new Error(`${url}: ${r.status}`); return r.json() as Promise<T>; };
-let index: Promise<{ kits: KitRow[]; cells: { step: number; north: number; west: number; rows: number[][] } }> | null = null;
+let index: Promise<KitIndex> | null = null;
 
 /** So many at a time. */
 async function few(jobs: (() => Promise<unknown>)[], n: number): Promise<void> { await Promise.all(Array.from({ length: n }, async () => { for (let j = jobs.shift(); j; j = jobs.shift()) await j(); })); }
 
-/** The kit of a spot: photocopy/kits.py's `find`. */
-async function kitOf(data: string, lat: number, lon: number): Promise<{ kit: Kit; row: KitRow }> {
-  const { kits, cells: c } = await (index ??= json(`${data}kits/index.json`)), line = c.rows[Math.min(Math.floor((c.north - lat) / c.step), c.rows.length - 1)];
-  let j = Math.floor(((((lon - c.west) % 360) + 360) % 360) / c.step), row = kits[line[line.length - 2]];
-  for (let i = 0; i < line.length; i += 2) { j -= line[i + 1]; if (j < 0) { row = kits[line[i]]; break; } }
+/** The row of the kit of a spot in one table: photocopy/kits.py's `find`. */
+function find({ kits }: KitIndex, c: Table, lat: number, lon: number): KitRow {
+  const line = c.rows[Math.min(Math.floor((c.north - lat) / c.step), c.rows.length - 1)];
+  let j = Math.floor(((((lon - c.west) % 360) + 360) % 360) / c.step);
+  for (let i = 0; i < line.length; i += 2) { j -= line[i + 1]; if (j < 0) return kits[line[i]]; }
+  return kits[line[line.length - 2]];
+}
+async function open(data: string, row: KitRow): Promise<Kit> {
   const r = await fetch(`${data}kits/${row.id}.json`);
   if (!r.ok) throw new Error(`${row.id}: ${r.status}`);
-  const text = await r.text();
-  // all the pictures and shapes it names will be wanted by the page: they may as well be on their way while the rest is made
-  void few([...new Set(text.match(/[\w-]+(?:\.[\w-]+)*\.(?:gzb|webp)(?=")/g))].map((n) => () => fetch(`${data}lib/${n}`, { priority: 'low' }).then((q) => q.arrayBuffer()).catch(() => null)), 8);
-  return { kit: JSON.parse(text) as Kit, row };
+  return r.json() as Promise<Kit>;
+}
+/** All the pictures and shapes a kit names will be wanted by the page: they may as well be on their way while the rest is made. */
+const send = (data: string, kit: unknown): void => { void index!.then(({ lib = '' }) => few([...new Set(JSON.stringify(kit).match(/[\w-]+(?:\.[\w-]+)*\.(?:gzb|webp)(?=")/g))].map((n) => () => fetch(`${data}lib/${n}?${lib}`, { priority: 'low' }).then((q) => q.arrayBuffer()).catch(() => null)), 8)); };
+
+/** How people live on the spot, by how much of the ground is under roofs there and in the country round it. */
+function living(buildings: Shape[]): Living {
+  let near = 0, wide = 0;
+  for (const b of buildings) if (b.layer === 'building' && b.kind === 3) {
+    const d = Math.hypot(b.p[0][0], b.p[0][1]), a = Math.abs(turn(b.p[0])) / 2;
+    if (d < 350) near += a / 384845;
+    if (d < 1200) wide += a / 4523893;
+  }
+  return near > 0.2 && wide > 0.05 ? 'city' : near > 0.03 && wide > 0.045 ? 'suburb' : wide > 0.16 ? 'city' : 'country';
+}
+/** What is said of the land and not of the people, in a kit's papers. */
+/** A few steps on, where a trunk stood right before one's eyes. */
+function past(views: NonNullable<WorldDoc['views']>, trunks: number[][], plot: Plot): NonNullable<WorldDoc['views']> {
+  return views.map((v) => {
+    const a = (v.yaw * Math.PI) / 180, ux = Math.sin(a), uz = -Math.cos(a);
+    // how much of the picture trunks take, and low crowns one stands in
+    const shut = (s: number): number => trunks.reduce((sum, [x, z, w, r, h]) => {
+      const dx = x - v.x - ux * s, dz = z - v.z - uz * s, f = dx * ux + dz * uz, d = Math.hypot(dx, dz);
+      return d > 14 ? sum : sum + (f > 0.2 && Math.abs(dx * uz - dz * ux) < 0.75 * f + w ? Math.max(0, (2 * w + 0.12) / f - 0.05) : 0) + (d < r && h < 5 ? 1 : 0) + (d < 0.7 ? 1 : 0);
+    }, 0);
+    let best = 0, least = shut(0);
+    for (let s = 1; s <= 12 && least > 0.03; s += 0.5) { const q = shut(s) + s * 0.004; if (q < least - 0.02) { least = q; best = s; } }
+    if (!best) return v;
+    const x = v.x + ux * best, z = v.z + uz * best;
+    return { ...v, x: +x.toFixed(2), z: +z.toFixed(2), y: +(plot.ground(x, z) + 1.62).toFixed(2) };
+  });
+}
+/** What grows there; on the bare ground of a city people walk, and little comes up. */
+function trodden(kit: Kit): NonNullable<Kit['doc']['plants']> {
+  const p = kit.doc.plants!;
+  return kit.kind === 'city' ? { ...p, sward: p.sward.map((r, k) => (k === 0 || k === 7 ? [r[0], r[1] * 0.2, ...r.slice(2)] : r)) } : p;
+}
+const OF_LAND = ['plants', 'floor', 'life', 'flora', 'materials'] as const, LAND = new Set(['species', 'plants', 'animals', 'wild', 'grass', 'undergrowth', 'ground materials']);
+/** Where the wires have long gone under the streets of a town, however many still hang in its villages. */
+const BURIED = /^(FR|GB|IE|IT|ES|PT|DE|AT|CH|BE|LU|DK|NO|SE|FI|PL|CZ|SK|HU|SI|HR|EE|LV|LT|MC|SG|HK|MO|IL)$/;
+/** The kit of a spot: how houses, streets and people are there, with what grows there, out of one kit or two. */
+async function kitOf(data: string, lat: number, lon: number, land: KitRow, built: Promise<Shape[]>): Promise<{ kit: Kit; row: KitRow; how: Living }> {
+  const all = await index!, wild = open(data, land).then((k) => { send(data, [...OF_LAND.map((q) => k.doc[q]), k.trees]); return k; }), how = living(await built), table = all[how], row = table ? find(all, table, lat, lon) : land;
+  if (row.id === land.id) { const kit = await wild; send(data, kit); return { kit, row, how }; }
+  const [home, nature] = await Promise.all([open(data, row), wild]), far = (k: KitRow) => Math.hypot(k.at[0] - lat, (k.at[1] - lon) * Math.cos((lat * Math.PI) / 180));
+  // the same woods, or as near: one kit will do, and there is less to fetch
+  if (row.eco === land.eco || (row.biome === land.biome && far(row) < 1.5 * far(land) + 1)) { send(data, home); return { kit: { ...home, month: land.month }, row, how }; }
+  const kit: Kit = {
+    ...home, month: land.month, doc: { ...home.doc, ...Object.fromEntries(OF_LAND.map((q) => [q, nature.doc[q]])) }, trees: nature.trees, rock: nature.rock, ground: nature.ground,
+    receipt: [...home.receipt.filter((r) => !LAND.has(r.part)), ...nature.receipt.filter((r) => LAND.has(r.part))], credits: [...home.credits, ...nature.credits.filter((c) => !home.credits.some((q) => q.name === c.name))],
+  };
+  send(data, kit);
+  return { kit, row, how };
+}
+
+/** The colours people wrote down for walls near here, or in the country where nobody did that near here. */
+function seenWalls(all: KitIndex, lat: number, lon: number, cc: string): Kit['hues'] {
+  const near = all.hues?.[`${Math.floor(lat / 2) * 2},${Math.floor(lon / 2) * 2}`], got = near ?? all.hues?.[cc];
+  return got && { pot: got[1], weight: Math.min(0.7, got[0] / (got[0] + 700)), wide: !near, of: got[0] };
+}
+
+/** What people call the spot, off the map: its part of town, and its town. In English where there is such a name. */
+async function names(frame: Frame): Promise<{ part?: string; town?: string }> {
+  const all = (await survey(frame, 'divisions', ['division'], 9000, 12)).map(({ props: q, p }) => {
+    const of = (s: unknown) => { try { return JSON.parse(String(s)) as Record<string, never>; } catch { return {}; } }, n = of(q.names) as { primary?: string; common?: Record<string, string> };
+    return { name: n.common?.en ?? n.primary ?? '', sort: String(q.subtype), local: (of(q.local_type) as { en?: string }).en ?? '', d: Math.hypot(p[0][0], p[0][1]), much: Number(q['@prominence'] ?? 0) };
+  }).filter((q) => q.name && q.name.length < 40);
+  // (a square or an office's district is no part of town, and a city's middle lies further off than a village's)
+  const part = all.filter((q) => /hood$/.test(q.sort) && !/square|block/.test(q.local) && !/\d|district|board|ward$/i.test(q.name) && q.d < 1200).sort((a, b) => a.d - b.d)[0];
+  const town = all.filter((q) => q.sort === 'locality' && q.d < 1200 + q.much * 110).sort((a, b) => a.d / (4 + a.much) ** 1.7 - b.d / (4 + b.much) ** 1.7)[0];
+  return { part: part?.name.split('/')[0], town: town?.name };
 }
 
 /** Whether any of a thing lies so near the spot. */
@@ -49,27 +128,33 @@ function meets(s: Shape, r: number): boolean {
 }
 const count = (n: number, one: string, many = `${one}s`): string => `${n.toLocaleString('en')} ${n === 1 ? one : many}`;
 
-export async function make(lat: number, lon: number, o: { data: string; name?: string; /** a sum done beside the rest, and its answer as a picture */ aside: (a: Aside) => Promise<Blob>; /** the houses, put up beside the rest */ raise: typeof raise }, step: (s: Step) => void): Promise<Made> {
+export async function make(lat: number, lon: number, o: { data: string; name?: string; stories?: { title: string; text: string; lat: number; lon: number }[]; /** a sum done beside the rest, and its answer as a picture */ aside: (a: Aside) => Promise<Blob>; /** the houses, put up beside the rest */ raise: typeof raise }, step: (s: Step) => void): Promise<Made> {
   const frame = new Frame(lat, lon), t0 = performance.now(), took: Record<string, number> = {}, mark = (w: string) => { took[w] = Math.round(performance.now() - t0); };
-  const kitting = kitOf(o.data, lat, lon);
+  const rows = (index ??= json<KitIndex>(`${o.data}kits/index.json`)).then((all) => find(all, all.cells, lat, lon));
+  const called = names(frame).catch(() => ({}) as Awaited<ReturnType<typeof names>>).then((n) => { step({ part: 'map', done: 0, name: n.part ?? n.town }); return n; });
   let maps = 0;
   const asked = (p: Promise<Shape[]>): Promise<Shape[]> => p.then((v) => { step({ part: 'map', done: ++maps / 8 }); return v; });
+  const roofs = asked(survey(frame, 'buildings', ['building', 'building_part'], REACH, 14)), kitting = rows.then((row) => kitOf(o.data, lat, lon, row, roofs));
+  const beyond = towers(o.data, frame, REACH).catch(() => []);
   const surveys = Promise.all([
-    asked(survey(frame, 'buildings', ['building', 'building_part'], REACH, 14)), asked(survey(frame, 'transportation', ['segment'], REACH, 14)), asked(survey(frame, 'base', NEAR, REACH, 13)), asked(survey(frame, 'places', ['place'], 620, 14).catch(() => [])),
+    roofs, asked(survey(frame, 'transportation', ['segment'], REACH, 14)), asked(survey(frame, 'base', NEAR, REACH, 13)), asked(survey(frame, 'places', ['place'], 620, 14).catch(() => [])),
     asked(survey(frame, 'base', FAR, 4200, 12)), asked(survey(frame, 'base', FAR, 33000, 9)), asked(survey(frame, 'base', ['land_cover', 'water'], 131000, 7).catch(() => [])),
   ]);
-  const looking = kitting.then(({ kit }) => Promise.all([seen(frame, 4300, 860, kit.month, 20, 2), seen(frame, 33000, 660, kit.month, 160, 5)]).catch(() => [null, null])).then((s) => { mark('sat'); step({ part: 'colour', done: 1, say: s[0] ? `Sentinel-2, ${new Date(s[0].from[0]).toLocaleDateString('en', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}` : 'Colours of the region' }); return s; });
-  const [{ kit, row }, H, [buildings, segments, base, places, mid, far, hor]] = await Promise.all([
+  const looking = rows.then(({ month }) => Promise.all([seen(frame, 4300, 860, month, 20, 2), seen(frame, 33000, 660, month, 160, 5)]).catch(() => [null, null])).then((s) => { mark('sat'); step({ part: 'colour', done: 1, say: s[0] ? `Sentinel-2, ${new Date(s[0].from[0]).toLocaleDateString('en-US', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}` : 'Colors of the region' }); return s; });
+  const [{ kit, row, how }, H, [buildings, segments, base, places, mid, far, hor]] = await Promise.all([
     kitting.then((k) => { mark('kit'); return k; }),
-    heights(frame, (d) => step({ part: 'heights', done: d * 0.98 })).then((h) => { mark('heights'); step({ part: 'heights', done: 1, say: h.native < 3.4 ? `Measured by laser, a point every ${h.native < 1.6 ? 'metre' : `${Math.round(h.native)} metres`}` : h.native < 15 ? `Surveyed every ${Math.round(h.native)} metres` : 'Seen from space, a point every 30 metres' }); return h; }),
-    surveys.then((all) => { const s = all.map((l, i) => (i < 3 ? l.filter((q) => meets(q, REACH)) : l)); mark('map'); step({ part: 'map', done: 1, say: s[0].length + s[1].length ? `${count(s[0].filter((b) => b.layer === 'building').length, 'house')}, ${count(s[1].length, 'street')}` : 'No house and no street on the map' }); return s; }),
+    heights(frame, (d) => step({ part: 'heights', done: d * 0.98 })).then((h) => { mark('heights'); step({ part: 'heights', done: 1, say: h.native < 3.4 ? `Measured by laser, a point every ${h.native < 1.6 ? 'meter' : `${Math.round(h.native)} meters`}` : h.native < 15 ? `Surveyed every ${Math.round(h.native)} meters` : 'Seen from space, a point every 30 meters' }); return h; }),
+    surveys.then((all) => { const s = all.map((l, i) => (i < 3 ? l.filter((q) => meets(q, REACH)) : l)); mark('map'); step({ part: 'map', done: 1, say: s[0].length + s[1].length ? `${count(s[0].filter((b) => b.layer === 'building').length, 'house')}, ${count(s[1].length, 'street')}` : 'No houses or streets on the map' }); return s; }),
   ]);
+  join(H.lands);
+  kit.hues = seenWalls(await index!, lat, lon, kit.cc);
   const [sat, wide] = await looking;
   const map: Plot['map'] = {};
   for (const s of [...buildings, ...segments, ...base, ...places]) (map[s.layer] ??= []).push(s);
   // (what cooks underground gets no roof, and nobody walks on a tunnel)
   map.building = (map.building ?? []).filter((b) => b.props.is_underground !== true);
-  const plot: Plot = { frame, kit, seed: Math.floor(dice(lat.toFixed(4), lon.toFixed(4)) * 1e6), lands: H.lands, sea: -H.up, map, reach: REACH, ground: overland(H.lands) }, sats = [sat, sat, wide, wide], files: Files = {}, air = (kit.doc.folk as { air?: { feels: number; wind: number } } | undefined)?.air;
+  const roofed = H.native > 12 ? bare(H.lands, map.building, REACH) : 0;
+  const plot: Plot = { frame, kit, living: how, yards: null, shore: null, seed: Math.floor(dice(lat.toFixed(4), lon.toFixed(4)) * 1e6), lands: H.lands, sea: -H.up, map, reach: REACH, ground: overland(H.lands) }, sats = [sat, sat, wide, wide], files: Files = {}, air = (kit.doc.folk as { air?: { feels: number; wind: number } } | undefined)?.air;
   // the coarser maps say the least where the finer ones begin: each ring its own, the near one with the middle's under it
   const layers = [[...mid.filter((s) => s.layer === 'land_cover'), ...base], mid, far, hor];
 
@@ -77,11 +162,16 @@ export async function make(lat: number, lon: number, o: { data: string; name?: s
   Object.assign(files, wet.files); mark('water');
   step({ part: 'water', done: 1, say: wet.line });
   step({ part: 'roads', done: 0.1 });
+  const unseen = infill(plot);
+  plot.yards = yards(plot);
+  plot.shore = wet.shore;
+  embank(plot);
   const way = await roads(plot);
   Object.assign(files, way.files); mark('roads');
   step({ part: 'roads', done: 1, say: laidWith(kit) });
   step({ part: 'houses', done: 0.1 });
-  const raising = o.raise({ lat, lon, kit, seed: plot.seed, lands: H.lands, sea: plot.sea, map, reach: REACH });
+  const skies = skyline(await beyond, map.building);
+  const raising = o.raise({ lat, lon, kit, living: how, yards: plot.yards, shore: wet.shore && { ...wet.shore, banks: [], firm: null, walls: [] }, seed: plot.seed, lands: H.lands, sea: plot.sea, map: { ...map, building: [...map.building, ...skies] }, reach: REACH });
   raising.catch(() => null); // (whoever waits for it below hears of it)
   step({ part: 'ground', done: 0.1 });
   const land = ground(plot, layers, sats, wet.wet, way.surface);
@@ -102,32 +192,63 @@ export async function make(lat: number, lon: number, o: { data: string; name?: s
   let ms = noon;
   const top = sun(lat, lon, noon).alt, aim = Math.min(38, top * 0.72);
   while (sun(lat, lon, ms).alt > aim && ms < noon + 9 * 3.6e6) ms += 6e5;
+  // (deep in a valley that is long after the sun has gone behind the mountain: then as late as it still shines on the spot)
+  const dark = (t: number): boolean => {
+    const { alt, az } = sun(lat, lon, t), D = Math.PI / 180, u = Math.sin(az * D), v = -Math.cos(az * D), rise = Math.tan((alt - 1.5) * D);
+    let out = 0;
+    for (const [x, z] of [[0, 0], [90, 0], [-90, 0], [0, 90], [0, -90]]) { const y = plot.ground(x, z); for (let d = 60; d < 14000; d *= 1.07) if (plot.ground(x + u * d, z + v * d) - y > rise * d) { out++; break; } }
+    return out > 1;
+  };
+  for (let t = ms; t >= noon; t -= 6e5) if (!dark(t)) { ms = t; break; }
   const s = sun(lat, lon, ms), m = moon(lat, lon, ms), T = air?.feels ?? 20;
   if (kit.doc.plants) files['low.gzb'] = land.low;
   // a canyon or a coast is first seen from where its view is, a town from its street
-  const best = vista(plot, land, wet.wet, s.az), views = [...(best ? [best] : []), ...(way.doc.views ?? [])].slice(0, 5);
+  const best = vista(plot, land, wet.wet, s.az), falling = below(plot, land, wet.wet[0], wet.doc.water?.falls), views = [...(falling ? [falling] : []), ...(best ? [best] : []), ...past(way.doc.views ?? [], green.trunks, plot)].slice(0, 5);
   mark('views');
-  const { flora: _, ...own } = kit.doc, doc = {
-    photocopy: 1, builder: 'draft', id: 'draft', title: o.name ?? null, place: { ...(o.name ? { locality: o.name } : {}), country: kit.place.country ?? '', cc: kit.cc },
+  if (land.column) files['column.gzb'] = land.column.file;
+  const cliffs = stoneOf(kit, files);
+  const { part, town } = await called, rail = trams(way.rails, map.infrastructure ?? [], way.named, kit.cc ?? '', town ?? '', !!(kit.doc.traffic as { left?: boolean } | undefined)?.left);
+  const { flora: _, ...own } = kit.doc;
+  if (how === 'city' && EARTHEN.test(kit.cc)) { // nor is there turf in it where a town walks
+    const { floor, materials } = own as { floor?: Record<string, unknown[]>; materials?: { list: { id: string }[] } }, f = floor?.['0'], has = ['desert-ground', 'dry-earth', 'gravel'].find((q) => q !== f?.[0] && materials?.list.some((v) => v.id === q));
+    if (f?.[1] === 'thin-turf') own.floor = { ...floor, 0: [f[0], has ?? f[0], has ? 0.35 : 0, 0] } as typeof own.floor;
+  }
+  if (how === 'city' && own.roads && BURIED.test(kit.cc)) own.roads = { ...own.roads, wires: 0 };
+  const doc = {
+    photocopy: 1, builder: 'draft', id: 'draft', title: o.name ?? null, place: { ...(town || o.name ? { locality: town ?? o.name } : {}), ...(part ? { neighborhood: part } : {}), country: kit.place.country ?? '', cc: kit.cc },
     anchor: { lat, lon, elevation: +H.up.toFixed(1), precise: true }, time: { utc: new Date(ms).toISOString(), offset_h: offset(row.tz, ms, lon) },
     sun: { alt: +s.alt.toFixed(3), az: +s.az.toFixed(3) }, moon: { alt: +m.alt.toFixed(2), az: +m.az.toFixed(2), lit: +m.lit.toFixed(3) }, look: null,
     weather: { temperature_2m: T, cloud_cover: 30, relative_humidity_2m: 48, dew_point_2m: T - 11, cloud_cover_low: 14, cloud_cover_mid: 6, cloud_cover_high: 22, precipitation: 0, snowfall: 0, snow_depth: 0, wind_speed_10m: air?.wind ?? 3, wind_direction_10m: 250, cloud_base: 1500, mixed_layer: 1500 },
-    air: null, toward_sun: null, kp: null, rings: land.rings, reliefs: [], ...own, column: null, snow: null, close: null,
-    ...(kit.doc.plants ? { plants: { ...kit.doc.plants, low: { file: 'low.gzb', n: 1024 }, feed: undefined, shown: undefined } } : {}),
+    air: null, toward_sun: null, kp: null, rings: land.rings, reliefs: [], ...own, cliffs, column: land.column ? { beds: 'column.gzb', ...land.column.doc } : null, snow: null, close: null,
+    ...(kit.doc.plants ? { plants: { ...trodden(kit), low: { file: 'low.gzb', n: 1024 }, feed: undefined, shown: undefined } } : {}),
     streets: [], things: [], labels: [], photos: [], ocean: null,
-    ...wet.doc, ...way.doc, ...built.doc, ...green.doc, views,
+    ...wet.doc, ...way.doc, ...built.doc, ...green.doc, views, ...(rail ? { trams: rail.doc } : {}),
+    stories: (o.stories ?? []).flatMap(({ title, text, lat: a, lon: b }) => { const [x, z] = frame.plan(a, b); return Math.max(Math.abs(x), Math.abs(z)) < 520 ? [{ title, text, x: +x.toFixed(1), y: +plot.ground(x, z).toFixed(1), z: +z.toFixed(1) }] : []; }),
     folk: kit.doc.folk ? { ...(kit.doc.folk as object), spots: spots(plot) } : undefined,
     peaks: peaks(plot, [...base, ...mid, ...far]), overlooked: [],
     receipt: [
       { part: 'terrain', how: 'surveyed', source: 'Mapterhorn terrain tiles, from open national elevation surveys', detail: `a point every ${H.native < 2 ? H.native.toFixed(1) : Math.round(H.native)} m here` },
+      ...(roofed > 1 ? [{ part: 'ground under the town', how: 'inferred', source: 'Mapterhorn terrain tiles, Overture Maps', detail: `the survey was made from orbit and saw roofs: up to ${Math.round(roofed)} m of them are taken off, down to the lowest ground round about` }] : []),
       ...(sat ? [{ part: 'ground colour', how: 'surveyed', source: 'Contains modified Copernicus Sentinel-2 data', detail: sat.from.join(', ') }] : []),
+      ...(land.column ? [{ part: 'layers of the rock', how: 'surveyed', source: 'Mapterhorn terrain tiles and Copernicus Sentinel-2', detail: `${Math.round(land.column.tall)} m of beds laid back to where they formed; height alone tells ${Math.round(land.column.told * 100)}% of where cliffs stand` }] : []),
       { part: 'the draft', how: 'invented', source: 'Photocopy', detail: `made in this browser from the map; walls, windows, trees and people follow what is usual round ${kit.place.locality || kit.id}, and not what really stands here` },
+      ...(unseen ? [{ part: 'houses nobody has mapped', how: 'invented', source: 'Photocopy', detail: `${unseen} of them, along lanes where the map has only some of the houses` }] : []),
+      ...(skies.length ? [{ part: 'skyline', how: 'inferred', source: 'Overture Maps', detail: `${count(skies.length, 'tall building')} beyond the draft's edge, up to eleven kilometers off, as plain blocks of their mapped height` }] : []),
+      ...(rail ? [{ part: 'tram tracks', how: 'mapped', source: 'Overture Maps, OpenStreetMap', detail: `${rail.km.toFixed(1)} km of rail in the streets, with ${rail.doc.tracks.reduce((n, t) => n + t.stops.length, 0)} stops${rail.doc.tracks.some((t) => t.make === 'cable') ? ", among them San Francisco's cable cars" : ''}` }] : []),
       ...(way.doc.receipt ?? []), ...(built.doc.receipt ?? []), ...kit.receipt.filter((r) => r.part !== 'kit'),
     ],
     credits: [{ name: 'Overture Maps Foundation, © OpenStreetMap contributors (ODbL)', url: 'https://docs.overturemaps.org/attribution/' }, { name: 'Mapterhorn terrain tiles, from open national elevation surveys', url: 'https://mapterhorn.com/attribution' }, { name: 'Contains modified Copernicus Sentinel-2 data', url: 'https://registry.opendata.aws/sentinel-2-l2a-cogs/' }, ...kit.credits.filter((c) => !/Overture|Mapterhorn|Copernicus Sentinel-2 data$/.test(c.name))],
   } as unknown as WorldDoc;
   mark('all');
-  return { files, doc, took };
+  return { files, doc, lib: (await index!).lib ?? '', took };
+}
+
+/** What the rock is, for wherever the ground stands bare: a wall has its cracks and its grain, near and miles off. No cliff is built of its own here. */
+function stoneOf(kit: Kit, files: Files): WorldDoc['cliffs'] {
+  const { kind, bedded, weak } = (kit.rock ?? {}) as { kind?: string; bedded?: number; weak?: number[][] }, stones = kit.doc.materials as { list?: { id: string }[] } | undefined;
+  if (!kind || !stones?.list?.some((q) => q.id === kind)) return undefined;
+  files['no_cliffs.gzb'] = new Uint8Array(0); files['no_beds.gzb'] = new Uint8Array(64).fill(128);
+  return { kind, bedded: bedded ?? 0, ...(weak ? { weak } : {}), beds: 'no_beds.gzb', pile: 120, dip: [0, 0], tiles: [], position: 'no_cliffs.gzb', normal: 'no_cliffs.gzb', colour: 'no_cliffs.gzb', quads: 'no_cliffs.gzb' };
 }
 
 /** Hours ahead of Greenwich then and there. */
@@ -175,7 +296,7 @@ function peaks(plot: Plot, from: Shape[]): unknown[] {
 type Named = { name?: string; id?: string };
 const first = (l: unknown, n: number): string[] => (Array.isArray(l) ? (l as Named[]).map((q) => q.name ?? '').filter(Boolean).slice(0, n) : []);
 const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
-function laidWith(kit: Kit): string { const l = (kit.paving.skins.list as Named[]), r = kit.paving.runs[0]?.row[0], id = kit.paving.laid[r ?? 0], s = l.find((q) => q.id === id)?.name; return s ? cap(s) : 'Kerbs, paint and paving of the country'; }
+function laidWith(kit: Kit): string { const l = (kit.paving.skins.list as Named[]), r = kit.paving.runs[0]?.row[0], id = kit.paving.laid[r ?? 0], s = l.find((q) => q.id === id)?.name; return s ? cap(s.replace(/^footway (?=asphalt)/, '')) : 'Kerbs, paint and paving of the country'; }
 /** The builder's own words for a kind of house, as one would say them. */
 const SAID: Record<string, string> = { 'arid earth': 'houses of earth', 'andalusian white': 'white Andalusian houses', 'brazilian colonial': 'Brazilian colonial houses', 'cape dutch': 'Cape Dutch houses', 'colonial town': 'colonial town houses', cotswold: 'Cotswold stone', cycladic: 'white Cycladic houses', 'granite village': 'granite houses', 'half timbered': 'half-timbered houses', 'nordic town': 'Nordic town houses', 'old french town': 'old French town houses', 'portuguese town': 'Portuguese town houses', 'spanish town': 'Spanish town houses', 'curtain wall': 'glass offices', machiya: 'machiya', rorbu: 'rorbuer', 'tokyo pencil': 'narrow Tokyo buildings', 'nordland house': 'Nordland houses', 'falu cottage': 'red Falun cottages', 'southern porch house': 'porch houses of the South', 'iron clad house': 'iron-clad houses', 'iron hill house': 'iron-clad hill houses', 'aegean block': 'Aegean apartment houses', alpine: 'Alpine chalets', 'alpine timber': 'Alpine timber houses', 'apulian white': 'white houses of Apulia', 'block and tin': 'block houses under tin roofs', 'british semi': 'British semis', 'dales stone': 'stone houses of the Dales', 'florida block': 'Florida block houses', gruenderzeit: 'Gründerzeit houses', haussmann: 'Haussmann apartment houses', 'japan house': 'Japanese houses', 'levant stone': 'Levantine stone houses', 'log izba': 'log izbas', 'london stock': 'London stock brick', 'male block': 'narrow painted blocks', 'medina rose': 'rose-red medina houses', 'medina white': 'white medina houses', 'modern infill': 'new apartment houses', 'old tbilisi': 'balconied houses of old Tbilisi', 'panel slab': 'concrete panel blocks', 'postwar brick': 'postwar brick', provence: 'Provençal houses', queenslander: 'Queenslanders', 'ranch stucco': 'stucco ranch houses', 'rowhouse brick': 'brick rowhouses', 'scots tenement': 'Scottish tenements', 'sf edwardian': 'San Francisco Edwardians', 'sf stucco': 'stucco row houses', 'sf victorian': 'San Francisco Victorians', 'slab edge tower': 'concrete towers', stalinka: 'stalinkas', 'stone village': 'stone houses', 'terrace lace': 'terraces with iron lace', 'tiled front': 'tiled house fronts', 'town of the middle': 'plastered town houses', 'us house': 'clapboard houses', 'village villa': 'village houses', 'yemen tower': 'Yemeni tower houses', 'prewar apartments': 'prewar apartment houses', 'japanese house': 'Japanese houses', 'us ranch': 'ranch houses', 'office grid': 'offices', 'office ribbon': 'offices with bands of windows' };
 const NATIONS = /\b(andalusian|andean|apulian|australian|brazilian|breton|cape dutch|caribbean|dalmatian|flemish|french|german|huizhou|italian|javanese|khmer|mallorcan|newari|nordic|ottoman|portuguese|spanish|tuscan|tokyo|new england|tbilisi|walser)\b/g;

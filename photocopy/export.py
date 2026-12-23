@@ -227,6 +227,8 @@ def shareable(world: Path, place: str = "coarse") -> tuple[dict, dict[str, bytes
             v["name"] = f"View {i + 1}"
         for s in doc.get("streets") or []:
             s["n"] = None
+        for s in (doc.get("buildings") or {}).get("shops") or []:  # what is painted over a door names its street
+            s["n"] = None
         for b in (doc.get("water") or {}).get("bodies") or []:
             b["name"] = None
         for s in (doc.get("folk") or {}).get("spots") or []:
@@ -314,6 +316,8 @@ def html(world: Path, out: Path, place: str = "coarse", dist: Path = DIST) -> Pa
     head, body, code, rest = _inline_viewer(Path(dist))
     if not doc.get("screens"):  # what lit boards show is for places that have them
         rest = {n: raw for n, raw in rest.items() if not n.startswith("screens/")}
+    if not (doc.get("buildings") or {}).get("shops"):  # and what stands in shop windows, for those that have shops
+        rest = {n: raw for n, raw in rest.items() if not n.startswith("goods/")}
     title = doc.get("title") or "A place"
     head = re.sub(r"<title>.*?</title>", "", head, flags=re.S)
     files = {"world.json": json.dumps(doc, separators=(",", ":"), ensure_ascii=False).encode()} | files | rest

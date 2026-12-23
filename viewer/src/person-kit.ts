@@ -192,13 +192,15 @@ const line = (x: number, ...k: [number, number][]): number => { if (x <= k[0][0]
 /** How much of each shape somebody's head has, two to a number for the shaders: 14 numbers. The same sums as `share` in people.py. */
 export function faceOf(f: FaceOf): number[] {
   if (!kit) return new Array(WAYS / 2).fill(0);
-  const w = new Float32Array(WAYS), y = clamp(f.years, 1, 90), lo = clamp((0.2 - f.heavy) / 0.4), hi = clamp((f.heavy - 0.2) / 0.8);
+  const w = new Float32Array(WAYS), y = clamp(f.years, 1, 90);
+  // a face can be full on a thin body and the other way round
+  const full = f.heavy + f.luck() * 0.16, lo = clamp((0.2 - full) / 0.4), hi = clamp((full - 0.2) / 0.65);
   // nobody is the picture of a man or a woman
-  const male = f.female ? 0.02 + 0.13 * Math.abs(f.luck()) * 0.6 : 0.97 - 0.13 * Math.abs(f.luck()) * 0.6, age = [line(y, [1, 1], [10, 0]), line(y, [1, 0], [10, 1], [25, 0]), line(y, [10, 0], [25, 1], [90, 0]), line(y, [25, 0], [90, 1])], thick = [lo, 1 - lo - hi, hi];
+  const male = f.female ? 0.02 + 0.13 * Math.abs(f.luck()) * 0.6 : 0.97 - 0.13 * Math.abs(f.luck()) * 0.6, age = [line(y, [1, 1], [10, 0]), line(y, [1, 0], [10, 1], [25, 0]), line(y, [10, 0], [25, 1], [62, 0.34], [84, 0]), line(y, [25, 0], [62, 0.66], [84, 1])], thick = [lo, 1 - lo - hi, hi];
   let row = 0;
   const add = (k: number): void => { if (k) for (let i = 0; i < WAYS; i++) w[i] += who[row * WAYS + i] * k; row++; };
   for (let r = 0; r < 3; r++) for (let g = 0; g < 2; g++) for (let a = 0; a < 4; a++) for (let b = 0; b < 3; b++) add(f.build[r] * (g ? 1 - male : male) * age[a] * thick[b]);
-  for (const [, usual] of doc.luck) add(clamp(f.luck() * usual, -1, 1));
+  for (const [, usual] of doc.luck) add(clamp(f.luck() * usual * 1.25, -1, 1));
   const q = (i: number) => Math.round(clamp(w[i] * 0.5 + 0.5) * 4094);
   return Array.from({ length: WAYS / 2 }, (_, i) => q(i * 2) + q(i * 2 + 1) * 4096);
 }

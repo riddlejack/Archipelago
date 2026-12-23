@@ -41,7 +41,7 @@ async function world(path: string, back: string | null): Promise<void> {
   }
   app.show = new Show(app, back);
   app.run();
-  await app.show.intro(() => { cover.dataset.gone = ''; setTimeout(() => cover.remove(), 700); }, pick(app.doc) ?? null);
+  await app.show.intro(() => { cover.dataset.gone = ''; setTimeout(() => cover.remove(), 700); }, q.has('when') ? null : pick(app.doc) ?? null);
   if (q.has('ride')) await app.show.mountUp(q.get('ride') === 'led'); // `&ride` in the saddle at once, `&ride=led` taken along
 }
 

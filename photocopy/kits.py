@@ -16,7 +16,7 @@ whatever gets better in the builder gets better in the kits by baking them again
 from __future__ import annotations
 
 import argparse
-import gzip
+import hashlib
 import json
 import math
 import re
@@ -29,7 +29,7 @@ import numpy as np
 
 from . import buildings as B
 from . import facades as fa
-from . import geo, net, store, surface
+from . import geo, hues, net, squeeze, store, surface
 from .raster import Grid
 
 KIT = 1
@@ -54,7 +54,7 @@ class Built:
 
     def bin(self, name: str, kind, wide: int = 1, split: bool = False) -> np.ndarray:
         """An array of the world; `split` if it was laid down column after column."""
-        a = np.frombuffer(gzip.decompress((self.folder / name).read_bytes()), kind)
+        a = np.frombuffer(squeeze.unpack((self.folder / name).read_bytes()), kind)
         return a.reshape(wide, -1).T if split else a.reshape(-1, wide) if wide > 1 else a
 
     def classes(self) -> tuple[np.ndarray, float, float, float]:
@@ -224,7 +224,7 @@ def houses(w: Built, most: int = HOUSES) -> list[dict]:
         if keys and keys[i] in feet:
             corners = np.asarray(feet[keys[i]].exterior.coords)[:, :2]
         name = names[i] if i < len(names) else ""
-        out.append(dict(facts=f, family=name, use=_use(f, name, ground, floors + (first > .5), f[11] > 0), h=h, area=ground, wide=float(np.ptp(corners @ d)), deep=float(np.ptp(corners @ n_)),
+        out.append(dict(tall=bool(keys) and keys[i].endswith("/tall"), facts=f, family=name, use=_use(f, name, ground, floors + (first > .5), f[11] > 0), h=h, area=ground, wide=float(np.ptp(corners @ d)), deep=float(np.ptp(corners @ n_)),
                         floors=floors + (1 if first > .5 else 0), roof=shape, pitch=pitch, eaves=eaves, thick=thick, upstand=upstand, bay=float(front[1] / bays) if bays else 0.0, first=first,
                         storey=storey, crown=max(0.0, h + upstand - first - floors * storey), row=bool(bare > .3 * (wall + bare)), where=_where(keys[i] if keys else "", int(about[i])),
                         front=_side(R, B.FRONT), side=_side(R, B.SIDE), back=_side(R, B.BACK), items=_things(it[held[int(i)]], front, mid[i], f[33], rng) if held[int(i)] else []))
@@ -243,10 +243,12 @@ def _few(all_: list[dict], most: int, rng) -> list[dict]:
     of its part of town each stands for."""
     lots: dict[tuple, list] = defaultdict(list)
     for q in all_:
-        lots[q["where"], q["use"], q["family"], q["roof"]].append(q)
+        lots[q["where"], q["use"], q["family"], q["roof"], q["tall"]].append(q)
     if not lots:
         return []
-    total = Counter(q["where"] for q in all_)
+    total: Counter = Counter()
+    for q in all_:
+        total[q["where"]] += .2 if q["tall"] else 1
     want = {k: math.sqrt(len(v)) for k, v in lots.items()}
     order = sorted(lots, key=lambda k: -want[k])[:most]
     scale = most / sum(want[k] for k in order)
@@ -257,8 +259,33 @@ def _few(all_: list[dict], most: int, rng) -> list[dict]:
         v = sorted(v, key=lambda q: q["area"])
         for part in np.array_split(np.arange(len(v)), n):  # small and large ones alike
             q = v[int(rng.choice(part))]
-            out.append(q | dict(share=len(part) / total[k[0]]))
+            out.append({a: b for a, b in q.items() if a != "tall"} | dict(share=len(part) * (.2 if q["tall"] else 1) / total[k[0]]))
     return sorted(out, key=lambda q: (q["where"], -q["share"]))
+
+
+ROWS = {"rowhouse brick", "tenement", "brownstone", "creole house", "sf edwardian", "sf stucco", "sf victorian", "terrace lace", "london stock", "haussmann", "gruenderzeit", "slab edge tower", "prewar apartments", "modern infill"}
+
+
+def _detached(held: list[dict]) -> list[dict]:
+    """A suburb's houses, without those that nobody builds with a garden all round, unless there is hardly anything else."""
+    out = [q for q in held if not (q["where"] in ("street", "country") and (q["family"] in ROWS or q["use"] == "flats" or q["floors"] > 3))]
+    return held if sum(q["where"] == "street" for q in out) < 6 else _shared(out)
+
+
+def _low(held: list[dict]) -> list[dict]:
+    """An island's cubes: one floor or two, and the third is the neighbour's further up the hill. Their roofs are flat, to catch the rain."""
+    out = [q for q in held if (q["floors"] < 3 and q.get("roof", "flat") == "flat") or q["use"] not in ("house", "shop", "flats")]
+    return held if sum(q["use"] == "house" for q in out) < 6 else _shared(out)
+
+
+def _shared(out: list[dict]) -> list[dict]:
+    """With the shares of each part of a town making one again."""
+    for part in {q["where"] for q in out}:
+        total = sum(q["share"] for q in out if q["where"] == part)
+        for q in out:
+            if q["where"] == part:
+                q["share"] /= total
+    return out
 
 
 # ------------------------------------------------------------------------------------------------------------ trees, streets, ground
@@ -268,7 +295,7 @@ def trees(w: Built) -> dict:
     q = w.doc.get("trees")
     if not q:
         return dict(library=[], kinds=[])
-    rec = np.frombuffer(gzip.decompress((w.folder / q["file"]).read_bytes()), np.dtype([("p", "<f4", 3), ("a", "u1", 4), ("c", "u1", 4)]))
+    rec = np.frombuffer(squeeze.unpack((w.folder / q["file"]).read_bytes()), np.dtype([("p", "<f4", 3), ("a", "u1", 4), ("c", "u1", 4)]))
     k, cell, x0, z0 = w.classes()
     n = len(k)
     from scipy import ndimage
@@ -323,10 +350,11 @@ def streets(kit: dict, lib: Path) -> None:
     q, place = kit.get("paving"), type("Place", (), {})()
     if not q:
         q = kit["paving"] = dict(laid=[None] * 7, skins=dict(steep=2.0, list=[]), runs=[], carriage=[])
-    h = pv.habit(kit["cc"])
+    place.place = dict(kit["place"], cc=kit["cc"], rc=kit["rc"])
+    h = pv.habit(place)
     q["habit"] = short({k: v for k, v in vars(h).items() if k not in ("middle", "double", "zebra", "corners", "edge")})
     kinds = {k for k, _ in (*h.walk, *h.foot)} | {h.setts, pv.CONCRETE, pv.SETTS, pv.STONE, pv.BLOCKS, pv.TAR}
-    place.place, place.data = dict(kit["place"], cc=kit["cc"], rc=kit["rc"]), dict(kerb_runs=[[0, 0, k] for k in kinds])
+    place.data = dict(kerb_runs=[[0, 0, k] for k in kinds])
     q["laid"] = [a or b for a, b in zip(q["laid"], pv.laid_in(place))]
     q["skins"], _ = library.lend_surfaces("build", sorted({"pave-asphalt", *filter(None, q["laid"])}), lib)
 
@@ -397,11 +425,46 @@ def harvest(world, name: str | None = None, kind: str | None = None) -> dict:
     if said.get("folk"):
         said["folk"]["spots"] = []  # where they stand is the place's own
     eco = ecoregions.at(*at)[0]
+    if kind == "suburb":
+        held = _detached(held)
+    if held and _habit(doc["place"].get("cc"), doc["place"].get("rc"), *at)[0] == "cyclades":
+        held = _low(held)
     kit = dict(kit=KIT, id=name or ident(doc["place"], *at), at=list(at), cc=doc["place"].get("cc"), rc=doc["place"].get("rc"), eco=ecoregions.regions().index(eco), biome=eco.biome, kind=kind,
                place={k: doc["place"][k] for k in ("locality", "region", "country") if k in doc["place"]}, month=int(doc["time"]["utc"][5:7]), doc=said, paving=paving(w), sections=sections(w), trees=trees(w),
                rock={k: doc["cliffs"][k] for k in ("kind", "coat", "bedded", "weak") if k in doc["cliffs"]} if doc.get("cliffs") else None, houses=held, shops=[dict(k=s["k"], c=s["c"]) for s in doc.get("buildings", {}).get("shops", [])[:40]], ground=ground(w),
                receipt=[r for r in doc["receipt"] if r["part"] in SAID], credits=doc["credits"])
     return short(kit)
+
+
+def renew(kit: dict, lib: Path) -> None:
+    """Give a finished kit the library of today: its trees, twigs and surfaces as they are now, what the kit says of them and the files in `lib` alike."""
+    from . import library
+    have = library.assets()
+    own = [t["id"] for t in kit["trees"]["library"]]
+    if all(i in have for i in own):  # (the kinds count from the list's beginning, so none may be left out)
+        kit["trees"]["library"] = library.lend(own, lib)[0]
+    packs = {d.name: d for d in library.HOME.iterdir() if d.is_dir()}
+    fresh = {}
+    for kind, d in packs.items():
+        for q in (library.surfaces(kind).get("kinds") or [] if (d / f"{kind}.json").is_file() else []):
+            for z in q.get("sizes") or []:
+                fresh |= {f"{kind}_{f}": z for f in z.get("files", {}).values()}
+
+    def go(v):
+        if isinstance(v, dict):
+            for f in (v.get("files") or {}).values() if isinstance(v.get("files"), dict) else ():
+                if f in fresh:
+                    v.update({k: fresh[f][k] for k in ("metres", "depth", "level", "beds") if k in fresh[f]})
+            for q in v.values():
+                go(q)
+        elif isinstance(v, list):
+            for q in v:
+                go(q)
+    go(kit)
+    for f in named({k: kit[k] for k in ("doc", "paving", "trees")}):
+        kind, _, rest = f.partition("_")
+        if kind in packs and (packs[kind] / rest).is_file():
+            (lib / f).write_bytes((packs[kind] / rest).read_bytes())
 
 
 def save(kit: dict, folder: Path, out: Path) -> Path:
@@ -431,7 +494,7 @@ WOOD, SCRUB, GRASS, FIELD, TOWN, BARE = 10, 20, 30, 40, 50, 60  # WorldCover's n
 
 
 class Town:
-    """Streets, houses and what else a map has, drawn by rule. `kind` is city, town, country or wild. Every house carries in its name the part
+    """Streets, houses and what else a map has, drawn by rule. `kind` is city, town, suburb, country or wild. Every house carries in its name the part
     of the town it stands in (kit/centre/12), which is how `houses` knows it again."""
 
     def __init__(self, kind: str, rng):
@@ -456,7 +519,8 @@ class Town:
         c, s = math.cos(turn), math.sin(turn)
         self.n[part] += 1
         self.add("building", shapely.Polygon([(x + u * c - v * s, z + u * s + v * c) for u, v in q]), **({"height": None, "num_floors": None, "class": None, "subtype": None} | props))
-        self.features["building"][-1].props["id"] = f"kit/{part}/{self.n[part]}"
+        # (a city's blocks of many floors are here to be chosen where a map tells such heights; they say nothing of how common they are)
+        self.features["building"][-1].props["id"] = f"kit/{part}/{self.n[part]}" + ("/tall" if self.kind == "city" and part == "centre" and props.get("num_floors") and not props.get("class") else "")
 
     def block(self, part: str, x0, z0, x1, z1, wide: tuple, deep: tuple, gap: float = 0.0, **props):
         """Houses round a block, wall to wall (`gap` 0) or so far apart, their fronts on its four sides."""
@@ -478,6 +542,9 @@ class Town:
         """All of it. The names of the parts are those of the kit: centre, street, edge, country."""
         import shapely
         r, H = self.rng, HALF + 20
+        if self.kind == "suburb":
+            self._suburb()
+            return self.features
         big, village = self.kind == "city", self.kind in ("country", "wild")
         up = lambda lo, hi, sure=1.0: (lambda q: int(q.integers(lo, hi + 1)) if q.random() < sure else None)
         # the roads: one of each class that a country builds its own way
@@ -528,7 +595,7 @@ class Town:
                 if (i, k) == (2, 1):
                     self.block("centre", x0, z0, x1, z1, (16, 26), (13, 17), num_floors=up(*floors, .8))
                     continue
-                self.block("centre", x0, z0, x1, z1, *pick, num_floors=up(*((3, 6) if big else (2, 4)), .25))
+                self.block("centre", x0, z0, x1, z1, *pick, num_floors=up(4, 8, .8) if big and i % 2 else up(*((3, 6) if big else (2, 4)), .25))
         self.house("centre", 47, 130, 40, 22, **{"class": "townhall", "subtype": "civic", "height": 14.0})
         # west: streets of houses, close together near the middle and with gardens farther out
         for x0, x1, gap in ((-206, -159, 1.6), (-271, -224, 4.0), (-340, -289, 7.0)):
@@ -550,6 +617,50 @@ class Town:
         self._country()
         self._furnish(60 if big else 30)
         return self.features
+
+    def _suburb(self):
+        """Houses with a garden each, along streets that wind; one street of small shops and flats, and a mall with its halls by the big road."""
+        import shapely
+        r, H = self.rng, HALF + 20
+        self.road("primary", (-H, 0), (H, 0))
+        self.road("secondary", (0, -H), (0, H))
+        self.road("tertiary", (-H, -190), (H, -190))
+        self.road("unclassified", (-H, 190), (H, 190))
+        self.road("service", (120, 6), (120, 84), (260, 84))
+        self.road("motorway", (-H, -332), (H, -324))
+        for k, z in enumerate((-150, -100, -50, 50, 100, 150)):
+            east = z < 0
+            for side in (-1, 1) if east else (-1,):
+                xs = np.arange(12, H, 9.0)
+                bend = lambda x: z + 9 * math.sin(x / 47 + k)
+                self.road("residential", (0, z), *[(side * float(x), float(bend(x))) for x in xs])
+                for off in (-1, 1):
+                    x = 24.0
+                    while x < H - 24:
+                        wide, deep = r.uniform(11, 18), r.uniform(8, 12)
+                        turn = math.atan(9 / 47 * math.cos(x / 47 + k)) * side
+                        back = 7 + deep / 2 + 4
+                        cx, cz = side * (x + wide / 2), float(bend(x + wide / 2)) + off * back
+                        self.house("street", cx, cz, wide, deep, turn + (math.pi if off < 0 else 0), wide * r.uniform(.35, .5) if r.random() < .55 else 0, **{"class": "house", "subtype": "residential"} if r.random() < .5 else {})
+                        x += wide + r.uniform(5, 9)
+        for x0, x1, z in ((-150, -14, -1), (14, 110, -1), (-150, -14, 1)):  # the old middle of it, by the crossing
+            u = x0
+            while u < x1 - 8:
+                w, d = r.uniform(7, 14), r.uniform(11, 16)
+                self.house("centre", u + w / 2, z * (13 + d / 2), w, d, 0 if z > 0 else math.pi)
+                u += w + (0 if r.random() < .6 else r.uniform(2, 8))
+        self.house("centre", 150, -24, 16, 32, **{"class": "church", "subtype": "religious"})
+        for x, z, w, d, c, s in ((190, 110, 120, 26, "retail", "commercial"), (290, 110, 60, 45, "supermarket", "commercial"), (60, 40, 16, 24, "retail", "commercial"), (60, 78, 22, 14, "office", "commercial"),
+                                 (90, 140, 48, 24, "warehouse", "industrial"), (200, 160, 60, 20, "school", "education")):
+            self.house("edge", x, z, w, d, **{"class": c, "subtype": s}, num_floors=2 if c in ("school", "office") else None)
+        for j, x in enumerate((180, 215, 250, 285)):
+            self.house("edge", x, 40, 26, 13, num_floors=int(r.integers(2, 4)), **{"class": "apartments", "subtype": "residential"})
+        for x in range(-330, -20, 26):  # and older, smaller houses, close together
+            for z in (205, 230):
+                self.house("edge", x, z, r.uniform(7.5, 11), r.uniform(8, 11), math.pi if z == 230 else 0)
+        self.add("land_use", shapely.box(-340, -300, -160, -205), subtype="park", **{"class": "park"})
+        self._country()
+        self._furnish(30)
 
     def _village(self, up):
         r = self.rng
@@ -591,7 +702,7 @@ class Town:
         for x in range(-140, 141, 28):
             self.add("infrastructure", shapely.Point(x, 7), subtype="transit" if x % 5 else "pedestrian", **{"class": "street_lamp"})
         # a tree every dozen metres along some of the streets: the builder gives them the kinds that the country plants
-        for z, a, b, off in ((0, -330, 320, 8.5), (-95, -330, 140, 6.5), (95, -330, 330, 6.5)) if self.kind in ("city", "town") else ((0, -140, 140, 9),):
+        for z, a, b, off in ((0, -330, 320, 8.5), (-95, -330, 140, 6.5), (95, -330, 330, 6.5)) if self.kind in ("city", "town", "suburb") else ((0, -140, 140, 9),):
             for x in np.arange(a, b, 12.0):
                 for side in (-1, 1):
                     if min(abs(x - q) for q in (0, 37, -37, 75, -75, 150, -150, -215, -280, 190)) > 9 and self.rng.random() < .8:
@@ -766,6 +877,20 @@ ve-caracas 10.50 -66.91 city; ec-quito -0.22 -78.51 city; pe-lima -12.05 -77.04 
 br-salvador -12.97 -38.51 city; br-minas -20.39 -43.50 town; br-manaus -3.12 -60.02 town; br-cerrado -13.5 -47.5 wild; br-porto-alegre -30.03 -51.22 city; ar-buenos-aires -34.61 -58.39 city; ar-pampa -36.0 -62.0 country; ar-mendoza -32.89 -68.84 town
 ar-patagonia -46.5 -69.5 wild; cl-santiago -33.44 -70.65 city; cl-chiloe -42.48 -73.77 country; cl-atacama -23.2 -68.6 wild; au-sydney -33.87 151.20 city; au-melbourne -37.81 144.96 city; au-brisbane -27.47 153.02 city; au-perth -31.95 115.86 city
 au-outback -24.5 133.0 wild; au-darwin -12.46 130.84 town; au-nsw-country -33.3 149.1 country; nz-auckland -36.85 174.76 city; nz-otago -45.03 168.66 country; fj-suva -18.14 178.44 town
+us-ohio 39.96 -83.10 suburb; us-illinois-suburbs 41.77 -88.15 suburb; us-minnesota 44.93 -93.42 suburb; us-new-jersey 40.75 -74.30 suburb; us-massachusetts 42.38 -71.30 suburb; us-maryland 39.05 -77.10 suburb; us-carolina 35.78 -78.80 suburb
+us-georgia 34.02 -84.30 suburb; us-florida 28.40 -81.40 suburb; us-texas 33.03 -96.75 suburb; us-houston 29.75 -95.65 suburb; us-missouri 38.92 -94.68 suburb; us-colorado 39.60 -104.90 suburb; us-arizona 33.34 -111.86 suburb; us-orange-county 33.70 -117.82 suburb
+us-silicon-valley 37.36 -122.04 suburb; us-washington-suburbs 47.62 -122.06 suburb; us-salt-lake 40.56 -111.90 suburb; us-nevada 36.10 -115.27 suburb; ca-ontario 43.60 -79.75 suburb; ca-alberta 51.12 -114.20 suburb; ca-surrey 49.15 -122.80 suburb
+gb-surrey 51.34 -0.22 suburb; gb-midlands 52.42 -1.80 suburb; ie-dublin-suburbs 53.29 -6.33 suburb; au-sydney-suburbs -33.78 151.00 suburb; au-melbourne-suburbs -37.85 145.18 suburb; au-brisbane-suburbs -27.55 153.08 suburb; nz-suburbs -36.79 174.73 suburb
+de-taunus 50.20 8.58 suburb; fr-yvelines 48.80 2.05 suburb; nl-haarlemmermeer 52.31 4.69 suburb; se-suburbs 59.40 17.90 suburb; za-suburbs -26.05 28.02 suburb; it-venezia 45.4375 12.335 city; it-liguria 44.107 9.728 country; it-amalfi 40.628 14.485 country; ma-chefchaouen 35.169 -5.264 town; at-salzkammergut 47.562 13.649 country
+us-tetons 43.75 -110.70 wild; us-yellowstone 44.60 -110.50 wild; us-glacier 48.70 -113.72 wild; us-yosemite 37.74 -119.58 wild; us-zion 37.25 -112.95 wild; us-grand-canyon 36.06 -112.13 wild; us-sonoran 32.25 -111.15 wild; us-mojave 33.90 -116.10 wild
+us-big-sur 36.27 -121.80 wild; us-redwoods 41.30 -124.02 wild; us-olympic 47.85 -123.90 wild; us-cascades 46.80 -121.75 wild; us-smokies 35.60 -83.50 wild; us-badlands 43.85 -102.30 wild; us-everglades 25.40 -80.85 wild; us-ozarks 36.00 -93.30 wild
+us-great-basin 39.30 -117.00 wild; us-idaho 44.00 -114.80 wild; us-guadalupe 29.25 -103.30 wild; us-denali 63.50 -150.20 wild; us-kauai 22.15 -159.62 wild; us-hawaii-island 19.42 -155.25 wild; ca-banff 51.42 -116.20 wild; ca-newfoundland 49.60 -57.75 wild
+mx-baja 28.50 -113.60 wild; ar-chalten -49.30 -72.95 wild; ar-iguazu -25.68 -54.45 wild; pe-machu-picchu -13.16 -72.54 wild; pe-cordillera -9.05 -77.60 wild; br-chapada -12.60 -41.45 wild; br-pantanal -17.50 -57.00 wild; co-cocora 4.64 -75.48 wild
+cl-lakes -41.10 -72.40 wild; is-south 63.55 -19.40 wild; no-geiranger 62.10 7.10 wild; gb-lakes 54.45 -3.10 wild; gb-skye 57.40 -6.25 wild; ie-kerry 51.98 -9.75 wild; es-pirineos 42.65 0.05 wild; es-canarias 28.25 -16.60 wild; pt-madeira 32.75 -17.00 wild
+pt-acores 37.80 -25.50 wild; fr-corse 42.10 9.05 wild; fr-camargue 43.50 4.50 wild; ch-berner-oberland 46.58 7.95 wild; hr-plitvice 44.88 15.61 wild; gr-meteora 39.72 21.63 wild; no-finnmark 70.60 25.60 wild; ma-atlas 31.10 -7.90 wild; jo-wadi-rum 29.58 35.42 wild
+tz-serengeti -2.40 34.85 wild; tz-kilimanjaro -3.10 37.36 wild; za-kruger -24.40 31.50 wild; za-drakensberg -28.75 28.90 wild; bw-okavango -19.30 22.80 wild; zm-victoria-falls -17.92 25.86 wild; mg-baobabs -20.25 44.42 wild; rw-volcanoes -1.48 29.50 wild
+in-ladakh 34.15 77.55 wild; in-ghats 10.10 77.10 wild; cn-zhangjiajie 29.33 110.45 wild; cn-guilin 24.90 110.50 wild; cn-jiuzhaigou 33.20 103.90 wild; vn-halong 20.90 107.05 wild; jp-fuji 35.40 138.75 wild; jp-yakushima 30.33 130.52 wild; kg-tian-shan 42.20 78.20 wild
+au-ocean-road -38.66 143.10 wild; au-blue-mountains -33.72 150.31 wild; au-daintree -16.17 145.42 wild; au-tasmania -41.65 145.95 wild; au-kimberley -16.00 126.00 wild; nz-fiordland -44.67 167.93 wild; nz-tongariro -39.20 175.60 wild; nz-tekapo -43.95 170.45 wild
 """
 
 
@@ -780,6 +905,8 @@ STATES = dict(zip("ALA ASK ARI ARK CAL COL CNT DEL WDC FLA GEO HAW IDA ILL INI I
 def _habit(cc: str | None, rc: str | None, lat: float, lon: float, high: float = 0) -> tuple[str, str]:
     """How houses are built there, by the builder's own tables: the country's kind of street, and the region with houses of its own."""
     from . import vernacular
+    if cc == "GR" and rc is None and 36.2 < lat < 37.8 and 24.2 < lon < 26.1:
+        rc = "L"  # the Cyclades: nobody tells a cell of the index its region
     place = dict(cc=cc, rc=rc)
     home = vernacular.local(place, lat, lon)
     return fa.region(place, lat, lon, high), home.name if home else ""
@@ -788,9 +915,26 @@ def _habit(cc: str | None, rc: str | None, lat: float, lon: float, high: float =
 STEP = .5  # degrees a cell of the index
 
 
+# what a table of the index is for, and how many kilometres farther off a kit of each kind is counted for it
+FOR = {
+    "cells": dict(city=0, town=0, suburb=0, country=0, wild=0),  # what grows there and what the ground is
+    "city": dict(city=0, town=120, suburb=1500, country=1500, wild=9e3),  # how they build and live: where houses stand thick,
+    "suburb": dict(city=900, town=300, suburb=0, country=700, wild=9e3),  # where each has its garden,
+    "country": dict(city=1500, town=500, suburb=700, country=0, wild=2e3),  # and out among the fields
+}
+
+
+def stamp(out: Path) -> str:
+    """Changes whenever a file of the kits' library does: browsers keep those for long, and must not mix two states of it."""
+    h = hashlib.sha256()
+    for f in sorted((Path(out) / "lib").iterdir()):
+        h.update(f.name.encode() + hashlib.sha256(f.read_bytes()).digest())
+    return h.hexdigest()[:8]
+
+
 def index(out: Path) -> dict:
-    """kits/index.json: every kit, and for each half degree of the Earth the number of the one that is most like it. A row of cells runs from 180 W
-    to 180 E, rows from the north pole down, each written as kit, how many cells, kit, how many cells and so on."""
+    """kits/index.json: every kit, and for each half degree of the Earth the number of the one that is most like it, in four tables (`FOR`). A row of
+    cells runs from 180 W to 180 E, rows from the north pole down, each written as kit, how many cells, kit, how many cells and so on."""
     from . import folk
     from .bundle import zone
     from .sources import ecoregions, natives
@@ -802,41 +946,48 @@ def index(out: Path) -> dict:
     if not held:
         return {}
     names, realm = ecoregions.regions(), []
-    high = {k["id"]: 1000 if k["cc"] == "US" and (k["rc"] or "")[-2:] in fa.MOUNTAIN else 0 for k in held}
+    high = {k["id"]: 1000 if k["cc"] == "US" and (k["rc"] or "")[-2:] in fa.MOUNTAIN or "Alps" in names[k["eco"]].name else 0 for k in held}
     habits = [_habit(k["cc"], k["rc"], *k["at"], high[k["id"]]) for k in held]
     la, lo = (np.radians([k["at"][i] for k in held]) for i in (0, 1))
     eco, biome = np.array([k["eco"] for k in held]), np.array([k["biome"] for k in held])
     realm, wild, cc = np.array([names[e].realm for e in eco]), np.array([k["kind"] == "wild" for k in held]), np.array([k["cc"] or "" for k in held])
     street, own = np.array([h[0] for h in habits]), np.array([h[1] for h in habits])
+    far = {t: np.array([q[k["kind"]] for k in held], float) for t, q in FOR.items()}
     number = {r: i for i, r in enumerate(names)}
-    rows, seen = [], {}
+    tables: dict[str, list] = {t: [] for t in FOR}
     for i in range(int(180 / STEP)):
         lat = 90 - (i + .5) * STEP
-        row = []
+        rows: dict[str, list] = {t: [] for t in FOR}
         for j in range(int(360 / STEP)):
             lon = -180 + (j + .5) * STEP
             r, off = _land(lat, lon)
-            if r is None:  # open sea: whatever its neighbour to the west is
-                row.append(-1)
+            if r is None:  # open sea: whatever its neighbour is
+                for t in FOR:
+                    rows[t].append(-1)
                 continue
             c = folk.country(lat, lon) or ""
             state = next((STATES[q] for q in natives.lands(lat, lon) if q in STATES), None) if c == "US" else None
-            h = _habit(c, f"US-{state}" if state else None, lat, lon, 1000 if state in fa.MOUNTAIN else 0)
+            h = _habit(c, f"US-{state}" if state else None, lat, lon, 1000 if state in fa.MOUNTAIN or "Alps" in r.name else 0)
             a, b = math.radians(lat), math.radians(lon)
             km = 6371 * np.arccos(np.clip(np.sin(la) * math.sin(a) + np.cos(la) * math.cos(a) * np.cos(lo - b), -1, 1))
-            # how unlike each kit is, in kilometres: a country is worth so many, a kind of land so many more
-            much = km + 700 * (cc != c) + 900 * (street != h[0]) + 700 * (own != h[1]) + 150 * (eco != number[r]) + 900 * (biome != r.biome) + 700 * (realm != r.realm) + 150 * wild
-            row.append(int(much.argmin()))
-        rows.append(row)
-    a = np.array(rows)
+            # how unlike each kit is, in kilometres: another country is worth so many, another kind of land so many more; next door, neither says as much
+            near = np.clip(km / 160, .15, 1)
+            people = km + near * (1500 * (cc != c) + 900 * (street != h[0]) + 700 * (own != h[1]))
+            rows["cells"].append(int((km + near * (150 * (cc != c) + 150 * (eco != number[r]) + 900 * (biome != r.biome) + 700 * (realm != r.realm)) + 150 * wild).argmin()))
+            for t in list(FOR)[1:]:
+                rows[t].append(int((people + far[t]).argmin()))
+        for t in FOR:
+            tables[t].append(rows[t])
     from scipy import ndimage
-    at = ndimage.distance_transform_edt(a < 0, return_distances=False, return_indices=True)
-    a = a[tuple(at)]
-    runs = []
-    for row in a:
-        cut = np.concatenate([[0], np.flatnonzero(np.diff(row)) + 1, [len(row)]])
-        runs.append([int(v) for s, e in zip(cut, cut[1:]) for v in (row[s], e - s)])
-    doc = dict(kits=held, cells=dict(step=STEP, north=90, west=-180, rows=runs))
+    doc = dict(kits=held, lib=stamp(out), hues=json.loads(hues.FILE.read_text()))
+    for t, q in tables.items():
+        a = np.array(q)
+        a = a[tuple(ndimage.distance_transform_edt(a < 0, return_distances=False, return_indices=True))]
+        runs = []
+        for row in a:
+            cut = np.concatenate([[0], np.flatnonzero(np.diff(row)) + 1, [len(row)]])
+            runs.append([int(v) for s, e in zip(cut, cut[1:]) for v in (row[s], e - s)])
+        doc[t] = dict(step=STEP, north=90, west=-180, rows=runs)
     (Path(out) / "kits" / "index.json").write_text(json.dumps(doc, separators=(",", ":"), ensure_ascii=False))
     return doc
 
@@ -853,9 +1004,9 @@ def _land(lat: float, lon: float):
     return None, 0.0
 
 
-def find(doc: dict, lat: float, lon: float) -> dict:
-    """What a browser does with the index, for whoever wants to see it here."""
-    c = doc["cells"]
+def find(doc: dict, lat: float, lon: float, table: str = "cells") -> dict:
+    """What a browser does with one table of the index, for whoever wants to see it here."""
+    c = doc[table]
     row = c["rows"][min(int((c["north"] - lat) / c["step"]), len(c["rows"]) - 1)]
     j = int((lon - c["west"]) % 360 / c["step"])
     for k, n in zip(row[::2], row[1::2]):
@@ -881,11 +1032,11 @@ def _one(job) -> tuple[str, float, str]:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="photocopy.kits", description="Kits for the website's drafts.")
-    ap.add_argument("do", choices=("bake", "harvest", "all", "index", "streets"))
+    ap.add_argument("do", choices=("bake", "harvest", "all", "index", "streets", "renew"))
     ap.add_argument("world", nargs="?", type=Path)
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--at", action="append", default=[], help="LAT,LON")
-    ap.add_argument("--kind", default="town", choices=("city", "town", "country", "wild"))
+    ap.add_argument("--kind", default="town", choices=("city", "town", "suburb", "country", "wild"))
     ap.add_argument("--id")
     ap.add_argument("--month", type=int, help="1 to 12; else July in the north and January in the south")
     ap.add_argument("--jobs", type=int, default=1)
@@ -898,6 +1049,15 @@ def main(argv: list[str] | None = None) -> int:
                 kit = json.loads(f.read_text())
                 streets(kit, a.out / "lib")
                 f.write_text(json.dumps(kit, separators=(",", ":"), ensure_ascii=False))
+        return 0
+    if a.do == "renew":  # after the library or the colours of walls were made again; an afternoon's baking is not needed for that
+        for f in sorted((a.out / "kits").glob("*.json")):
+            if f.name != "index.json":
+                kit = json.loads(f.read_text())
+                renew(kit, a.out / "lib")
+                f.write_text(json.dumps(kit, separators=(",", ":"), ensure_ascii=False))
+        f = a.out / "kits" / "index.json"
+        f.write_text(json.dumps(json.loads(f.read_text()) | dict(lib=stamp(a.out), hues=json.loads(hues.FILE.read_text())), separators=(",", ":"), ensure_ascii=False))
         return 0
     if a.do == "harvest":
         kit = harvest(a.world, a.id)

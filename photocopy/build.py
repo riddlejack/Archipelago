@@ -21,7 +21,7 @@ from . import __version__, above, bigwall, blocks, bridges, cliffs, close, coast
 from . import buildings as B
 from .almanac import nature
 from .raster import Grid, fill
-from .sources import air, aurora, canopy, dem, gbif, heights, imagery, lidar, overture, weather
+from .sources import air, archive, aurora, canopy, dem, gbif, heights, imagery, lidar, overture, weather
 
 BUNDLE = 1
 
@@ -213,6 +213,15 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
     w.data["tops"] = {r: dems[r].height for r in (0, 1) if np.median(dems[r].native) > 10 and covers[r] is not None and (covers[r] == 50).mean() > .05}
     under = w.grids[1].window(wide)
     G.append(dem.bare(sheet, wide, *(None if a is None else a[under].repeat(4, 0).repeat(4, 1) for a in (leaves[1] and leaves[1].top, covers[1]))))
+    if covers[1] is not None and np.median(dems[1].native) > 5:  # a coarser survey round a fine one may be well off in a town
+        g, wider = w.grids[0], w.grids[1]
+        if got := dem.carried(dems[0], g, G[1], wider, ndimage.gaussian_filter((covers[1] == 50).astype(np.float32), 40 / wider.cell)):
+            off, sure = got
+            G[1] = G[1] - off
+            x, z = g.centres()
+            G[0] = (G[0] * sure + wider.sample(G[1], x, z) * (1 - sure)).astype(np.float32)
+            G[-1] = (G[-1] - wider.sample(off, *wide.centres())).astype(np.float32)
+            w.note("ground under the town", "inferred", "", f"where the finer survey ends the coarser one was up to {np.abs(off).max():.0f} m off; what it is off by was carried on under the houses")
     log(f"terrain {G[1].min():.0f} to {G[1].max():.0f} m")
 
     # --- LiDAR
@@ -365,6 +374,13 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
         w.data["weather"] = None
         w.note("sky and wind", "invented", "", "fair weather assumed: " + str(e))
     try:
+        w.data["year"] = archive.year(lat, lon, when)
+        w.credits["year"] = archive.CREDIT
+        w.note("the weather of other days", "surveyed", "ERA5 reanalysis", "hour by hour; how deep snow lies and where, and how soon it is cleared away, is worked out from what fell")
+    except net.Unavailable:
+        w.data["year"] = None
+        w.note("the weather of other days", "surveyed", "ERA5 reanalysis", "read when somebody asks for a day")
+    try:
         w.data["air"], same = air.at(lat, lon, when, (w.data["weather"] or {}).get("relative_humidity_2m"))
         w.credits["air"] = air.CREDIT
         w.note("haze", "surveyed" if same else "inferred", "GEFS-Aerosols", "that very day" if same else "what is usual there at that time of year")
@@ -468,6 +484,9 @@ def _classes(w: World):
             if r == 0 and (brow := surface.brow(ground, face, g.cell, w.data["sats"][0])).any():
                 brow = np.where(np.isin(k, (surface.GRASS, surface.FOREST, surface.SCRUB, surface.GRAVEL)), np.kron(brow, np.ones((2, 2), np.uint8)), 0)
                 k[brow == 1], k[brow == 2] = surface.SOIL, surface.SCRUB
+        if r < 2 and sand is not None and face is not None:
+            up = lambda q: np.kron(q, np.ones((2, 2), q.dtype)) if r == 0 else q
+            k = surface.to_the_foot(k, up(sand), up(face), up(ground) + w.origin_elevation, slope, grid.cell)
         if r == 0 and (leaf := upright.leaves(w)) is not None:
             k[np.kron(leaf, np.ones((2, 2), bool)) & np.isin(k, (surface.SAND, surface.SOIL, surface.ROCK, surface.GRAVEL, surface.GRASS))] = surface.SCRUB
         if (gone := w.data.get("behind", {}).get(r)) is not None:
@@ -498,6 +517,8 @@ def _classes(w: World):
             sat = surface.relight(sat, k, np.kron(ground, np.ones((2, 2), np.float32)) if r == 0 else ground, grid.cell)
         if sat is not None and sand is not None:
             sat = surface.beach(sat, k == surface.SAND)
+        if sat is not None and r < 2 and (sea := (w.data.get("sea") or {}).get(r)) is not None:
+            sat = surface.undyed(sat, np.kron(sea, np.ones((k.shape[0] // sea.shape[0],) * 2, bool)), g.cell * g.n / k.shape[0])
         det = None
         scan = w.data["scans"][r] if r < 2 else None
         if r == 0 and scan is not None:
@@ -610,6 +631,7 @@ def _trees(w: World):
     decks = [(b.outline.buffer(5 + np.clip((b.y - b.low).max() / 5, 0, 13)), 1) for b in w.data.get("bridges") or [] if b.outline is not None and (b.y - b.low).max() > 4]
     decks += [(q, 1) for b in w.data.get("bridges") or [] for q in spans.feet(b)]
     houses = ndimage.gaussian_filter(built[1].astype(np.float32), 5)
+    quarter = ndimage.gaussian_filter(built[1].astype(np.float32), 450 / g1.cell)  # (before decks and water, where no tree stands either, are counted in)
     for r, g in enumerate(w.grids[:2]):
         wet = (w.data.get("wet") or {}).get(r)
         if decks:
@@ -641,8 +663,6 @@ def _trees(w: World):
 
     def watered(T):
         return np.max([q.sample(a, T[:, 0], T[:, 1], 0) for q, a in wets], 0) if wets else np.zeros(len(T))
-
-    quarter = ndimage.gaussian_filter(built[1].astype(np.float32), 450 / g1.cell)
 
     def settled(T):
         """0 in open country to 1 among houses. A park in the middle of a city was planted too, and has the city's trees, not the wood that stood there before."""
@@ -1224,6 +1244,7 @@ def build(w: World, log=None) -> World:
     log("ground painted")
     column.find(w, log)
     blocks.crags(w)
+    relief.cleave(w)
     relief.settle(w)
     w.data.pop("lay")
     if strata.lay(w):

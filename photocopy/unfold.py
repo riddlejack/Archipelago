@@ -731,6 +731,10 @@ def as_they_were(u: dict, trees: np.ndarray, lost: np.ndarray, reach: float = 25
         on &= u["free"][y, x] * d < 1.35  # (and not hidden by something nearer)
         pic = woods(image, (h, w))
         thick = np.where(on, pic[y, x], 1)
+        px, d = c.project(T[:, :3] + np.array([[0, 1, 0]]) * .06 * T[:, 3:4])  # and it roots where its foot shows: not on the open ground before a wood
+        foot = on & (px[:, 0] >= 0) & (px[:, 0] < w) & (px[:, 1] >= 0) & (px[:, 1] < h)
+        x0, y0 = np.clip(px, 0, (w - 1, h - 1)).astype(int).T
+        thick = np.where(foot, np.minimum(thick, pic[y0, x0]), thick)
         luck = np.random.default_rng(5).random(len(far))
         # What grew on open ground is picked out one by one (stipple.py). A few upright
         # streaks by themselves on it are a clump of young ones.
@@ -798,6 +802,56 @@ def as_they_stood(u: dict, world, trees: np.ndarray, image: np.ndarray, reach: f
     new[:, 4] *= slim(share, new[:, 3], new[:, 4])
     new[:, 3] *= share
     return new[~lost & (new[:, 3] > 2)]
+
+
+def along_the_edge(u: dict, world, trees: np.ndarray, reach: float = 700.0) -> np.ndarray:
+    """The trees whose tops stand before the river along the lower edge of an old photo, their feet below it: on the near bank, and as tall as the
+    dark line they draw across the water. Rows like those of `trees`."""
+    from scipy.spatial import cKDTree
+    c, seen, none = u["camera"], u.get("river"), trees[:0]
+    leafy = trees[(trees[:, 3] > 4)]
+    if seen is None or len(leafy) < 50:
+        return none
+    H, W = seen.shape
+    c = c.scaled(W)
+    land = ~cv2.morphologyEx(seen.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8)).astype(bool)
+    top = np.where(land.all(0), 0, H - np.argmin(land[::-1], 0))  # the uppermost row of what joins on to the lower edge
+    top[top < .7 * H] = H + 1  # (there it goes on up the bank, and other things tell)
+    rng, g = np.random.default_rng(29), np.arange(-reach, reach, 4.0)
+    x, z = (v.ravel() for v in np.meshgrid(g, g))
+    x, z = c.x + x + rng.uniform(-1.6, 1.6, len(x)), c.z + z + rng.uniform(-1.6, 1.6, len(z))
+    y = np.asarray(world.height(x, z, "ground"))
+    px, d = c.project(np.column_stack([x, y, z]))
+    on = (d > 40) & (d < reach) & (px[:, 0] >= 0) & (px[:, 0] < W) & (px[:, 1] > .7 * H) & (px[:, 1] < 1.3 * H)
+    x, y, z, px, d = x[on], y[on], z[on], px[on], d[on]
+    grid, wet = world.grids[0], (world.data.get("water_wet") or [None])[0]
+    if wet is None or not len(x):
+        return none
+    i, j = (np.clip(np.rint(v).astype(int), 0, grid.n - 1) for v in grid.rc(x, z))
+    afloat, known = np.asarray(wet)[i, j] > 0, grid.contains(x, z)
+    part = px[:, 0].astype(int) * 40 // W  # the bank's own edge against the water, a fortieth of the frame at a time: only what rises over that is a tree
+    r, k = np.nonzero(np.asarray(wet) > 0)
+    X, Z = (np.broadcast_to(v, (grid.n, grid.n))[r, k] for v in grid.centres())
+    shore, far = c.project(np.column_stack([X, np.asarray(world.data["water_level"][0])[r, k], Z]))
+    on = (far > 40) & (far < reach) & (shore[:, 0] >= 0) & (shore[:, 0] < W)
+    edge = np.zeros(40)
+    np.maximum.at(edge, shore[on, 0].astype(int) * 40 // W, shore[on, 1])
+    dry = known & ~afloat & (px[:, 1] > np.maximum(edge[part], .9 * H)) & (edge[part] > 0)
+    x, y, z, px, d, part = x[dry], y[dry], z[dry], px[dry], d[dry], part[dry]
+    if not len(x):
+        return none
+    q = px[:, 0].astype(int)
+    ok = top[q] < edge[part] - .01 * H
+    tall = (px[:, 1] - top[q]) * d / c.f * rng.uniform(.7, 1.0, len(x))
+    ok &= (tall > 2) & (tall < 16) & (cKDTree(trees[:, [0, 2]]).query(np.column_stack([x, z]))[0] > .22 * tall)
+    x, y, z, tall = x[ok], y[ok], z[ok], tall[ok]
+    if not len(x):
+        return none
+    near, n = cKDTree(leafy[:, [0, 2]]).query(np.column_stack([x, z]), min(30, len(leafy)))
+    new = leafy[n[np.arange(len(x)), rng.integers(0, n.shape[1], len(x))]].copy()
+    new[:, 4] = np.minimum(new[:, 4] * tall / new[:, 3], .5 + .22 * tall)
+    new[:, 0], new[:, 1], new[:, 2], new[:, 3] = x, y, z, tall
+    return new
 
 
 def in_the_way(u: dict, world, reach: float = 90.0) -> np.ndarray | None:
@@ -1188,6 +1242,24 @@ def _grown(q: np.ndarray, stands: np.ndarray, by: int = 3) -> tuple[np.ndarray, 
     return q, on
 
 
+def _of_the_wood(q: np.ndarray, on: np.ndarray, reach: float = 90.0) -> np.ndarray:
+    """A few leaves of a far wood that were read as much nearer than the rest of it lie as far off as the rest: the photo's own trees are shown
+    only within `reach` metres, and a scrap of a crown would hang there by itself over the ones the world grows."""
+    q, near = q.copy(), on & (q > 1 / reach)
+    far = on & ~near
+    lab, n = ndimage.label(near)
+    size = np.bincount(lab.ravel(), minlength=n + 1)
+    for i, box in enumerate(ndimage.find_objects(lab), 1):
+        if size[i] > (.02 * q.shape[1]) ** 2:
+            continue
+        box = tuple(slice(max(v.start - 2, 0), v.stop + 2) for v in box)
+        own = lab[box] == i
+        rim = ndimage.binary_dilation(own, iterations=2) & ~own
+        if (rim & far[box]).sum() > .25 * rim.sum() and (d := np.median(q[box][rim & far[box]])) < .67 * np.median(q[box][own]):
+            q[box][own] = d
+    return q
+
+
 def write(path, u: dict, world, image: np.ndarray | None = None, shown: dict | None = None, sun: tuple[float, float] | None = None, logs: list[dict] | None = None) -> dict:
     """16-bit inverse depth in rows of differences; the lowest bit says that nothing is to stand up from the pixel: the world has it already, as ground or as a house, or it is the rim of something at the lens.
     After them a byte a pixel: 1 on the fronts that keep the photo when it is put away (fronts.whole_fronts), which lie flat on their walls, and
@@ -1218,6 +1290,7 @@ def write(path, u: dict, world, image: np.ndarray | None = None, shown: dict | N
         a = (a * (1 - cv2.resize(sprawl(q, u["camera"], stands & (cv2.resize(a, stands.shape[::-1], interpolation=cv2.INTER_AREA) > 60)), a.shape[::-1], interpolation=cv2.INTER_LINEAR))).astype(np.uint8)
         a = _swept(a, hand | ((q <= 0) & ~u["above"] & (u["survey"] > 1 / 12)), q, u["camera"].f)
         a = _browsed(a, u, q, world, image)
+        q = _of_the_wood(q, (q > 0) & ~known & (cv2.resize(a, (q.shape[1], q.shape[0]), interpolation=cv2.INTER_AREA) > 60))
         Image.fromarray(np.dstack([a, broken, level(u, image, a.shape)])).save(path.with_name(name), quality=88, method=5)
         more["cut"] = name
     v = (np.round(q / max(top, 1e-6) * 32767).astype(np.uint16) << 1) | known.astype(np.uint16)

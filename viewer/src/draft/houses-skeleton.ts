@@ -127,6 +127,10 @@ export function skeleton(rings: number[][], stop = Infinity): Skeleton | null {
   return null;
 
   function close(left: number[][] | null): Skeleton | null {
+    // nothing lies outside the outline: two walls a hair from parallel can meet a mile off, in a spike without any area
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (let i = 0; i < E; i++) { x0 = Math.min(x0, X[i]); x1 = Math.max(x1, X[i]); z0 = Math.min(z0, Z[i]); z1 = Math.max(z1, Z[i]); }
+    for (let k = E * 3; k < nodes.length; k += 3) if (!(nodes[k] > x0 - 0.1 && nodes[k] < x1 + 0.1 && nodes[k + 1] > z0 - 0.1 && nodes[k + 1] < z1 + 0.1)) return null;
     const faces: number[][] = [];
     let area = 0;
     for (let e = 0; e < E; e++) {

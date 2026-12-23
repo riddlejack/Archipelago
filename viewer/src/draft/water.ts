@@ -2,9 +2,10 @@
 // water.ts reads: which way it runs, how far the shore is. Has to be done before anything else stands on the ground.
 import { Earcut } from 'three/src/extras/Earcut.js';
 import type { WaterDoc } from '../water';
+import { falls, type Named, type Stream } from './falls';
 import { drop } from './frame';
-import type { Files, Part, Plot, Rgb, Shape } from './plot';
-import { turn, within } from './plot';
+import type { Files, Part, Plot, Rgb, Shape, Shore } from './plot';
+import { roadClass, told, turn, within } from './plot';
 import { at, blur, distance } from './raster';
 import { fill } from './roads-field';
 import type { Seen } from './sat';
@@ -15,7 +16,7 @@ const PURE = [0.35, 0.06, 0.02], CLEAR: Record<string, Rgb> = { sea: [0.006, 0.0
 const RUNS = new Set(['river', 'stream', 'canal', 'tidal_channel', 'ditch', 'drain', 'brook']);
 const NOT = new Set(['physical', 'spring', 'waterfall', 'wastewater', 'human_made/fish_pass']);
 
-export type Water = Part & { /** a ring's cells that lie under water */ wet: (Uint8Array | null)[]; line: string };
+export type Water = Part & { shore: Shore | null; /** a ring's cells that lie under water */ wet: (Uint8Array | null)[]; line: string };
 
 /** From the colour seen looking down: what the deep water sends back, and what a metre of it takes (water.py's `optics`). */
 function optics(seen: ArrayLike<number>): { back: number[]; takes: number[] } {
@@ -34,17 +35,18 @@ interface Body { name: string | null; kind: string; runs: boolean; sea: boolean;
 /** `layers`: the map's water, near, middle and far. */
 export function water(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wind: number): Water {
   const { lands } = plot, files: Files = {}, wet: (Uint8Array | null)[] = lands.map(() => null), seaAt = plot.sea;
-  const bodies: Body[] = [], lines: { p: Float64Array; w: number }[] = [], known = new Map<string, Body>();
+  const bodies: Body[] = [], named: Named[] = [], lines: Stream[] = [], known = new Map<string, Body>();
   let sea = false;
   layers.forEach((list, r) => {
     const half = lands[r].half, inner = r ? lands[r - 1].half : 0;
     for (const s of list) {
       const kind = tagOf(s), cls = String(s.props.class ?? kind);
+      if (s.kind === 1 && r < 2 && (kind === 'waterfall' || cls === 'waterfall')) named.push({ x: s.p[0][0], z: s.p[0][1], name: (s.props['@name'] as string) ?? null });
       if (NOT.has(kind) || NOT.has(cls) || s.props.is_intermittent === true && s.kind !== 3) continue;
       let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
       for (const p of s.p) for (let i = 0; i < p.length; i += 2) { x0 = Math.min(x0, p[i]); x1 = Math.max(x1, p[i]); z0 = Math.min(z0, p[i + 1]); z1 = Math.max(z1, p[i + 1]); }
       if (x0 > half || x1 < -half || z0 > half || z1 < -half) continue;
-      if (s.kind === 2) { if (r < 2 && RUNS.has(cls) && s.props.is_underground !== true) for (const p of s.p) lines.push({ p, w: BROAD[cls] ?? 2 }); continue; }
+      if (s.kind === 2) { if (r < 2 && RUNS.has(cls) && s.props.is_underground !== true) for (const p of s.p) lines.push({ p, w: BROAD[cls] ?? 2, big: cls === 'river' }); continue; }
       if (s.kind !== 3) continue;
       if (r && Math.max(Math.abs(x0), Math.abs(x1), Math.abs(z0), Math.abs(z1)) < inner) continue; // (the nearer ring has it)
       const ocean = kind === 'ocean' || cls === 'ocean' || cls === 'sea', area = Math.abs(turn(s.p[0])) / 2;
@@ -63,15 +65,21 @@ export function water(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wind
     for (let i = 0; i < p[0].length; i += 2) { const j = (i + 2) % p[0].length; round += Math.hypot(p[0][j] - p[0][i], p[0][j + 1] - p[0][i + 1]); }
     if (b.area < round * 45 && round > 900 && lines.some((l) => l.w > 8 && crosses(l.p, p[0]))) b.runs = true;
   }
+  // where they come to a brink they fall
+  const brinks = bodies.filter((b) => b.runs).flatMap((b) => b.parts), broad = (x: number, z: number, u: number, v: number): number => {
+    for (const { p } of brinks) if (within(p, x, z)) { let w = 1; for (const s of [-1, 1]) for (let d = 1; d < 90 && within(p, x + u * d * s, z + v * d * s); d++) w++; return w; }
+    return 0;
+  }, sheer = lines.length ? falls(plot, lines, named, broad, files) : null;
   // streams that are lines get two banks
-  for (const { p, w } of lines) {
-    const ring = strip(p, w / 2);
+  const over = lines.length ? covered(plot) : null, gentle = (x: number, z: number): boolean => { const e = 12; return Math.hypot(plot.ground(x + e, z) - plot.ground(x - e, z), plot.ground(x, z + e) - plot.ground(x, z - e)) < 0.6 * 2 * e; };
+  for (const { p, w } of lines) for (const q of over ? open_(p, over, gentle) : [p]) {
+    const ring = strip(q, w / 2);
     if (ring) bodies.push({ name: null, kind: 'river', runs: true, sea: false, parts: [{ p: [ring], ring: 0 }], area: (w * p.length) / 2, level: 0 });
   }
-  if (!bodies.length) return { files, doc: {}, wet, line: '' };
+  if (!bodies.length && !sheer) return { files, doc: {}, wet, line: '', shore: null };
 
   // ---- which cells are wet, whose they are, and at what level
-  const doc: WaterDoc = { bodies: [], wind, maps: [], reach: FAR }, pos: number[] = [], idx: number[] = [], who: number[] = [], runLevel: (Float32Array | null)[] = [null, null, null], seaCells: (Uint8Array | null)[] = [null, null, null], fresh = [false, false, false];
+  const doc: WaterDoc = { bodies: [], wind, maps: [], reach: FAR, ...(sheer ? { falls: sheer } : {}) }, pos: number[] = [], idx: number[] = [], who: number[] = [], runLevel: (Float32Array | null)[] = [null, null, null], seaCells: (Uint8Array | null)[] = [null, null, null], fresh = [false, false, false];
   const still = bodies.filter((b) => !b.sea).sort((a, b) => b.area - a.area), stillLevel: Float32Array[] = [];
   for (let r = 0; r < 3; r++) {
     const l = lands[r], n = l.n, mine = bodies.flatMap((b) => b.parts.filter((q) => q.ring === r || (q.ring === r + 1 && r < 2) || (q.ring < r && r === 1 && b.area > 600)).map((q) => ({ b, p: q.p })));
@@ -183,8 +191,10 @@ export function water(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wind
     const o = open(plot, seaCells), b = bodies.find((q) => q.sea)!, c = look(b);
     doc.sea = { level: +seaAt.toFixed(2), back: c.back, takes: c.takes, ...o, surf: null };
   }
-  const names = [...new Set(still.filter((b) => b.name && b.kind !== 'pool').map((b) => b.name))].slice(0, 2);
-  return { files, wet, doc: { water: doc, ocean: sea ? { level: +seaAt.toFixed(2) } : null }, line: names.length ? names.join(', ') : sea ? 'The sea' : `${still.length} waters` };
+  const banks = bodies.flatMap((b) => (b.kind === 'pool' || b.area < 400 ? [] : b.parts.filter((q) => q.ring === 0).flatMap((q) => q.p))), shore = wet[0] && banks.length ? { banks, wet: wet[0], level: stillLevel[0], firm: null, walls: [] } : null;
+  // (told while the draft is made: what one can walk to, not the lakes beyond the hills)
+  const near = (b: Body) => b.parts.some((q) => q.ring < 2), names = [...new Set([bodies.some((b) => b.sea && near(b)) ? 'The sea' : null, ...still.filter((b) => b.name && b.kind !== 'pool' && near(b)).map((b) => b.name)].filter(Boolean))].slice(0, 2), few = still.filter(near).length;
+  return { files, wet, shore, doc: { water: doc, ocean: sea ? { level: +seaAt.toFixed(2) } : null }, line: names.length ? names.join(', ') : few ? `${few} without a name` : 'None close by' };
 }
 
 const nearSea = (own: Uint8Array, o: number, n: number): boolean => { const i = o % n, j = Math.floor(o / n); for (const r of [6, 16, 30]) for (const [a, b] of [[r, 0], [-r, 0], [0, r], [0, -r], [r, r], [-r, -r], [r, -r], [-r, r]]) { const q = i + a, k = j + b; if (q >= 0 && k >= 0 && q < n && k < n && own[k * n + q]) return true; } return false; };
@@ -207,6 +217,51 @@ function crosses(line: Float64Array, ring: Float64Array): boolean {
     if (inn && ++yes > 2) return true;
   }
   return false;
+}
+
+const HALF = 512, N = 1024, BROADLY: Record<string, number> = { motorway: 11, trunk: 8, primary: 7, secondary: 6, tertiary: 4.5, residential: 3.6, unclassified: 3, living_street: 3, pedestrian: 3.5, service: 2, footway: 0.8, steps: 0.8, path: 0.6, cycleway: 1 };
+/** Where a street with no bridge, or a house, lies on the ground, metre by metre: a stream the map draws there runs in a pipe under it. */
+function covered(plot: Plot): Uint8Array {
+  const g = new Uint8Array(N * N), put = (r: ArrayLike<number>[]): void => fill(r, HALF, N, (j, a, b) => { g.fill(1, j * N + a, j * N + b + 1); });
+  for (const s of plot.map.building ?? []) if (s.kind === 3) put(s.p);
+  for (const s of plot.map.segment ?? []) {
+    const h = BROADLY[roadClass(s)];
+    if (s.kind !== 2 || !h || s.props.subtype !== 'road') continue;
+    const free = (told<{ values?: string[]; between?: [number, number] | null }[]>(s.props, 'road_flags') ?? []).filter((f) => f.values?.some((v) => v === 'is_bridge' || v === 'is_tunnel')).map((f) => f.between ?? [0, 1]);
+    for (const p of s.p) {
+      let L = 0, at = 0;
+      for (let i = 0; i + 3 < p.length; i += 2) L += Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]);
+      for (let i = 0; i + 3 < p.length; i += 2) {
+        const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], l = Math.hypot(dx, dz) || 1e-6, n = Math.ceil(l / 4), ox = (-dz / l) * h, oz = (dx / l) * h;
+        for (let k = 0; k < n; k++) {
+          const a = k / n, b = (k + 1) / n, m = (at + ((a + b) / 2) * l) / (L || 1);
+          if (free.some(([u, v]) => m > (u ?? 0) - 3 / L && m < (v ?? 1) + 3 / L)) continue;
+          const [x, z, u, v] = [p[i] + dx * a, p[i + 1] + dz * a, p[i] + dx * b, p[i + 1] + dz * b];
+          if (Math.max(Math.abs(x), Math.abs(z)) < HALF + 8) put([[x + ox, z + oz, u + ox, v + oz, u - ox, v - oz, x - ox, z - oz]]);
+        }
+        at += l;
+      }
+    }
+  }
+  return g;
+}
+/** What of a line runs in the open: its stretches of twelve metres and more that nothing covers. On a cliff it is a thread of water at most, and no sheet lies there nor on its ledges. */
+function open_(p: Float64Array, over: Uint8Array, gentle: (x: number, z: number) => boolean): Float64Array[] {
+  const out: Float64Array[] = [], hid = (x: number, z: number): boolean => { const i = Math.floor(x + HALF), j = Math.floor(z + HALF); return (i >= 0 && j >= 0 && i < N && j < N && over[j * N + i] === 1) || (!gentle(x, z) && (steep = true)); };
+  let steep = false, run: number[] = [], long = 0, any = false, lx = 0, lz = 0;
+  const end = (): void => { if (run.length && (run[run.length - 2] !== lx || run[run.length - 1] !== lz)) run.push(lx, lz); if (long >= (steep ? 70 : 12)) out.push(Float64Array.from(run)); run = []; long = 0; };
+  for (let i = 0; i + 3 < p.length; i += 2) {
+    const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 1.5));
+    for (let k = i ? 1 : 0; k <= n; k++) {
+      const x = p[i] + (dx * k) / n, z = p[i + 1] + (dz * k) / n;
+      if (hid(x, z)) { any = true; end(); continue; }
+      if (run.length) long += Math.hypot(x - lx, z - lz);
+      if (!run.length || k === n) run.push(x, z); // (its own corners, and where it comes out and goes in)
+      lx = x; lz = z;
+    }
+  }
+  end();
+  return any ? out : [p];
 }
 
 /** Two banks for a line. */

@@ -155,6 +155,23 @@ def test_the_ground_under_treetops():
     assert (dem.bare(laser, g, leaves, None) == seen.height).all()
 
 
+def test_what_a_coarse_survey_of_a_town_is_off_by_is_carried_on_past_the_fine_one():
+    from photocopy.raster import Grid
+    from photocopy.sources import dem
+    g, wide = Grid(256, 512), Grid(1024, 256)
+    x, z = g.centres()
+    X, Z = wide.centres()
+    kerbs = .1 * (np.random.default_rng(1).random(x.shape) - .5)
+    fine = dem.Ground(np.where(x < 100, kerbs, 9).astype(np.float32), np.ones(x.shape, np.float32), np.zeros(x.shape, bool), ["mapterhorn"])
+    assert dem.told(fine, g)[:, :300].mean() > .95 and not dem.told(fine, g)[:, 400:].any()  # though it goes by the fine one's name all over
+    town = np.ones(X.shape, np.float32)
+    off, sure = dem.carried(fine, g, np.full(X.shape, 9, np.float32), wide, town)
+    assert abs(wide.sample(off, np.array([0., 200.]), np.array([0., 0.])) - 9).max() < 1.5
+    assert sure[256, 100] == 1 and sure[256, 420] == 0
+    assert dem.carried(fine, g, np.full(X.shape, 9, np.float32), wide, town * 0) is None  # no town, nothing to say
+    assert dem.carried(fine, g, np.zeros(X.shape, np.float32), wide, town) is None  # and here the two agree
+
+
 def test_a_photo_older_than_the_satellite_still_gets_its_colours(monkeypatch):
     from photocopy.sources import imagery
     asked = []

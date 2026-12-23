@@ -23,9 +23,10 @@ KINDS = ("tank", "fan", "split", "duct", "pipe", "cowl", "skylight", "aerial", "
 K = {k: i for i, k in enumerate(KINDS)}
 
 # --- the skin of a flat roof. 0 is plain
-FELT, SILVER, GRAVEL, SHEET, TILES, SCREED, PAINT, LIME = range(1, 9)
+FELT, SILVER, GRAVEL, SHEET, TILES, SCREED, PAINT, LIME, SEDUM = range(1, 10)
 SKINS = {FELT: "#4a4845 #5c5853 #3e3d3c #55504a", SILVER: "#a0a1a0 #adada9 #94958f", GRAVEL: "#807d77 #8e8a83 #6f6c68 #878078", SHEET: "#b5b4ae #a5a49d #c0bfb8", TILES: "#a06d53 #a99078 #958c80 #b07f62",
-         SCREED: "#968f83 #a59d8e #878177", PAINT: "#647f6d #5b7867 #787e82 #865a4a", LIME: "#ddd8cb #d3ccbd"}
+         SCREED: "#968f83 #a59d8e #878177", PAINT: "#647f6d #5b7867 #787e82 #865a4a", LIME: "#ddd8cb #d3ccbd", SEDUM: "#6c7046"}
+GREEN = {"germany": .3, "low": .28, "alps": .25, "britain": .16, "north": .22, "france": .12, "us_west": .06, "us_east": .05, "nyc": .05, "sf": .06, "japan": .1}  # stonecrop grown on the roofs of what was built lately
 _NORTH = ((GRAVEL, 2), (FELT, 3), (SHEET, 1), (TILES, .3))
 _SOUTH = ((TILES, 4), (SCREED, 2), (SHEET, .5), (SILVER, .4))
 _HOT = ((SCREED, 4), (PAINT, 1), (TILES, 1), (FELT, .7))
@@ -46,6 +47,8 @@ RODS = {"arid": .35, "latin": .4, "levant": .3, "greece": .15, "tropics": .35, "
 
 def skin(j, p: dict, rng) -> tuple[int, np.ndarray]:
     """What a flat roof is covered with, and its colour."""
+    if j.family.wall == fa.CURTAIN and not p.get("roof_material") and j.poly.area > 300 and np.random.default_rng(j.seed + 41).random() < GREEN.get(j.where, 0):
+        return SEDUM, np.array(fa.linear(SKINS[SEDUM]))
     k = TOLD.get(p.get("roof_material")) or fa.pick(((GRAVEL, 3), (SHEET, 2), (FELT, 1)) if j.height > 27 and rng.random() < .5 else COVER.get(j.where, _NORTH), float(rng.random()))
     return k, fa.paint(SKINS[k].split(), rng, .08)
 
@@ -222,6 +225,7 @@ def _dress(j, M, r, crown, heads, rng, work):
             w = float(rng.uniform(1.55, 2.0))
             if s := r.spot(w * 2.2, w * 2.2, 20):
                 _tank(M, s, r.y(*s), r.y(*s) + rng.uniform(5.2, 7.6), w, rng)
+    fenced = area > 700 and tall > 7 and (work or tall > 14) and _compound(j, M, r, rng, d)
     # somebody lives up here: boards, plants, somewhere to sit
     flat_homes = not work and f.wall == fa.PUNCHED
     if j.family.stairhead and (flat_homes and crown and area > 70 and chance({"nyc": .17, "sf": .16, "us_east": .1, "us_west": .1, "italy": .22, "iberia": .2, "greece": .16, "levant": .12, "cyclades": .3, "latin": .12, "france": .06, "australia": .1, "se_asia": .1, "tropics": .1, "arid": .1, "britain": .06, "low": .08, "germany": .08})):
@@ -229,7 +233,7 @@ def _dress(j, M, r, crown, heads, rng, work):
     # machines
     shop = bool(j.shops)
     if work and area > 220 or area > 2500 or tall > 27 and area > 400 and rng.random() < .7:
-        for _ in range(int(min(4, 1 + area / 700) + min(26, max(0, area - 2500) / 350))):
+        for _ in range(int((0 if fenced else min(4, 1 + area / 700)) + min(26, max(0, area - 2500) / 350))):
             _plant(r, rng, grey, big=True)
         if area > 500 and rng.random() < .7:
             for _ in range(1 + (rng.random() < .5)):
@@ -308,6 +312,64 @@ def _dress(j, M, r, crown, heads, rng, work):
             q = p + (c - p) / max(np.hypot(*(c - p)), .1) * .45
             r.put("box", *q, (.34, .5, .34), pack("#8a8378", rng), up=-.05)
             r.put("rods", *q, (.2, rng.uniform(.8, 1.3), .2), pack("#6b3f2a", rng), up=.4)
+
+
+def afar(j, M, main) -> None:
+    """What can be seen of a roof from half a mile off: the machines of a big building behind their screen, and a head over the lifts of a high one."""
+    f, area = j.family, j.poly.area
+    c = j.poly.centroid
+    if area < 500 or j.height < 9 or math.hypot(c.x, c.y) > 1500 or f.wall == fa.SHEDS or j.tags.get("part") and j.min_height:
+        return
+    flats = [b for b in main if b.kind == FLAT and b.poly.area > 500]
+    if flats and (f.wall == fa.CURTAIN or f.name.startswith("office") or j.height > 18 or area > 2500):
+        rng = np.random.default_rng(j.seed + 2)
+        ang, _, _ = roofs.principal(j.poly)
+        d = (math.cos(ang), math.sin(ang))
+        b = max(flats, key=lambda q: q.poly.area)
+        for _ in range(2 if b.poly.area > 5000 else 1):
+            _compound(j, M, Roof(M, b, [], d, rng), rng, d)
+
+
+def _compound(j, M, r, rng, d) -> bool:
+    """Where a big building keeps its machines: a yard on the roof behind a screen of louvres, with coolers, fans and air handlers inside."""
+    from . import buildings as B
+    area = r.b.poly.area
+    half = min(math.sqrt(area * rng.uniform(.07, .13) * rng.uniform(1.8, 3)) / 2, 19.0)
+    wide = min(half * rng.uniform(.34, .52), 7.0)
+    mid = shapely.maximum_inscribed_circle(r.b.poly, 1.0)
+    for k in (1, .8, .62):
+        a, b = half * k, max(wide * k, 2.6)
+        s = r.spot(2 * a, 2 * b, 18, near=mid.coords[0], gap=.8)
+        if s:
+            break
+    else:
+        return False
+    y, high = r.y(*s), float(rng.uniform(2.5, 3.6))
+    e = (-d[1], d[0])
+    for u, v, w, t in ((0, -b, a, 0), (0, b, a, 0), (-a, 0, b, 1), (a, 0, b, 1)):  # the screen stands on posts, a hand off the roof
+        c = r.local(*s, u, v)
+        M.box(c, e if t else d, (w, .06), y + .3, y + high, B.LOUVRE, top=B.TRIM)
+        for q in np.linspace(-w, w, max(2, int(w / 1.6))) if j.near else ():
+            M.box(tuple(np.array(c) + np.array(e if t else d) * q), d, (.05, .05), y - .05, y + .35, B.IRON)
+    grey = lambda: pack(("#a9a9a4", "#8f918f", "#b8b5ab", "#c3c3bd")[int(rng.integers(4))], rng)
+    u = -a + 1.0
+    while u < a - 2.4:  # one behind the other along the yard
+        L = float(rng.uniform(2.4, 5.2))
+        if u + L > a - .8:
+            break
+        x, w, c = r.local(*s, u + L / 2, float(rng.uniform(-.25, .25))), min(2 * b - 2.0, float(rng.uniform(2.0, 3.4))), grey()
+        if j.near:
+            tall = float(rng.uniform(1.5, high - .5))
+            r.put("box", *x, (L, tall, w), c, up=.3)
+            for i in range(n := int(L // 1.4)):
+                for q in (-.25, .25) if w > 2.7 else (0,):
+                    r.put("fan", *r.local(*x, (i - (n - 1) / 2) * 1.35, q * w), (1.05, .3, 1.05), c, up=.3 + tall)
+        else:
+            M.box(x, d, (L / 2, w / 2), y, y + high - .7, B.SHEET, top=B.LEVEL)
+        u += L + float(rng.uniform(.7, 1.6))
+    if j.near:
+        r.put("duct", *r.local(*s, a + 1.6, 0), (3.0, .7, .9), grey(), up=.45)
+    return True
 
 
 def _plant(r, rng, grey, big):

@@ -11,6 +11,8 @@ import numpy as np
 from scipy import ndimage
 from scipy.spatial import cKDTree
 
+from .panels import one_rock
+
 CELL = .15  # metres: coarser than this it was no photograph, and is drawn from here
 LEAST = 2e4  # square metres
 WIDEST = 4096  # pixels of its picture
@@ -59,6 +61,7 @@ def bring(w, files) -> None:
         rgb = raw = np.nan_to_num(z["reflectance"].astype(np.float32), nan=.3).clip(.004, .95)
         seen = ndimage.binary_erosion(ok & (z["sure"] > 60), iterations=1)
         rgb = _faint(rgb, ok)
+        rgb = np.exp(one_rock([np.log(np.maximum(rgb, 1e-4))], [seen & ~z["plant"]], [cell])[0])
         _, (i, j) = ndimage.distance_transform_edt(~seen, return_indices=True)
         rgb = rgb[i, j]
         g = z["grain_m"][seen] if "grain_m" in z else np.array([cell])
