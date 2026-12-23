@@ -54,6 +54,21 @@ def test_low_houses_and_known_landmarks_stay_whole():
     assert [q is p for (q, _, _), p in zip(out, (low, high))] == [True, True] and list(marks) == [1]
 
 
+def test_a_town_hall_drawn_as_slices_of_glass_is_no_old_palace():
+    slices = [({"height": 4.0 * k + 4, "min_height": 4.0 * k, "facade_material": "glass"}, shapely.Point(20, 20 + k).buffer(22 - k)) for k in range(10)]
+    stone = [({**q, "facade_material": "stone"}, g) for q, g in slices]
+    for parts, skins in ((slices, 1), (stone, 0)):
+        w = W()
+        out, marks = skyline.sort(w, [(tower(parts, height=40.0), slices[0][1], True)], {0: {"what": "palace"}})
+        assert len([s for s in w.data["sheer"] if s["is_"] == "skin"]) == skins and len(marks) == 1 - skins
+
+
+def test_a_far_station_keeps_its_platforms():
+    low = [({"height": 8.0}, shapely.box(-150, -20, 150, 20)), *(({"height": 12.0}, shapely.box(-120, z - 4, 120, z + 4)) for z in (-12, 0, 12))]
+    assert skyline.tracks_between({"class": "train_station"}, low) and not skyline.tracks_between({"class": "office"}, low)
+    assert not skyline.tracks_between({"class": "train_station"}, [({"height": 30.0}, g) for _, g in low])
+
+
 def test_a_roof_by_a_listed_station_gets_pumps_and_a_price_board():
     feature = lambda g, name="", **k: NS(geom=g, props=k, name=name)
     roof, far = shapely.box(-10, -5, 10, 5), shapely.box(200, 0, 220, 10)

@@ -21,3 +21,16 @@ def test_it_stands_on_its_plinth(name):
     P = np.asarray(M.P)
     assert P[:, 1].max() == pytest.approx(6.0, abs=.25) and np.abs(P[:, [0, 2]]).max() < 5
     assert np.isfinite(np.asarray(M.N)).all()
+
+
+def test_the_arms_of_a_colonnade_carry_its_figures_on():
+    from photocopy import landmarks
+    posts = [({"height": 14.0}, shapely.Point(x, z).buffer(.8)) for x in range(2, 60, 4) for z in (2, 18)]
+    row = ({"name": "Colonnade", "class": "civic", "height": 17.0, "parts": posts}, shapely.box(0, 0, 60, 20))
+    arm = ({"height": 17.0}, shapely.box(-110, 4, 0, 16))
+    house = ({"height": 17.0, "class": "house"}, shapely.box(0, -12, 12, 0))
+    opposite = ({"name": "Colonnade", "class": "civic", "height": 17.0, "parts": posts}, shapely.box(0, 100, 60, 120))
+    out = {0: {"what": "palace"}, 3: {"what": "palace"}}
+    landmarks._arms([row, arm, house, opposite], [0, 1, 2, 3], out)
+    assert sorted(out) == [0, 1, 3] and np.allclose(out[1]["arm"], (0, 1), atol=.01)
+    assert landmarks.look("palace", {**arm[0], **out[1]}, "italy", 1900, 3, "IT", 41.9)[0].statues

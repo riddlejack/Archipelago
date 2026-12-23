@@ -362,7 +362,8 @@ export class Street {
     this.lit = own.length;
   }
   private at = NaN;
-  private offset = 0;
+  /** hours that the clocks there are before Greenwich's, on the day it is */
+  offset = 0;
   private now = 12;
   private stale = false;
 

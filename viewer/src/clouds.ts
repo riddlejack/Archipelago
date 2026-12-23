@@ -395,12 +395,15 @@ export class Clouds {
   }
 
   /** Go by the record of the hour. A heap stands on the air that the day has stirred up from the ground; cloud that begins far above that is a layer of its own. */
-  record(w: Record<string, number> | null): void {
+  record(w: Record<string, number> | null, held = false): void {
     const base = w?.cloud_base, low = (w?.cloud_cover_low ?? 0) / 100, mid = (w?.cloud_cover_mid ?? 0) / 100;
     if (!base) return;
     const stirred = w.mixed_layer === undefined || base < w.mixed_layer * 1.5 + 300;
     // (a high layer that shuts the whole sky is no flock but a sheet: grey, in folds, and to the eye much nearer than it is)
-    this.told = !stirred && mid > low ? mid > 0.8 ? { floor: Math.min(1700, base), sort: 'sheet' } : { floor: Math.min(6500, Math.max(2600, base)), sort: 'flock' } : { floor: Math.min(5500, Math.max(350, base)), sort: null };
+    const told: typeof this.told = !stirred && mid > low ? mid > 0.8 ? { floor: Math.min(1700, base), sort: 'sheet' } : { floor: Math.min(6500, Math.max(2600, base)), sort: 'flock' } : { floor: Math.min(5500, Math.max(350, base)), sort: null };
+    // (`held`: the hours go by, and cloud that hangs a little higher now is still the same cloud)
+    if (held && told.sort === this.told.sort && Math.abs(told.floor! / (this.told.floor || 1) - 1) < 0.2) return;
+    this.told = told;
     this.sort = this.told.sort;
     this.cover = -1;
   }

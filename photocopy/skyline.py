@@ -49,6 +49,16 @@ def worth(p: dict, parts) -> bool:
     return max([number(p.get("height")) or number(p.get("num_floors")) * 3.4, *(number(q.get("height")) for q, _ in parts)]) >= TALL
 
 
+def tracks_between(p: dict, sub) -> bool:
+    """A station whose every roof over a platform is a part of its own, not one great hall."""
+    return p.get("class") == "train_station" and len(sub or ()) > 3 and sum(g.area for q, g in sub if number(q.get("height")) < 16) > .7 * sum(g.area for _, g in sub)
+
+
+def _all_glass(sub) -> bool:
+    """Has somebody drawn it in parts, and nearly all of them of glass? Then it's no old palace, whatever its name (London's City Hall)."""
+    return len(sub or ()) > 3 and sum(g.area for q, g in sub if q.get("facade_material") == "glass") > .7 * sum(g.area for _, g in sub)
+
+
 def _wet_round(w, poly) -> float:
     """What share of the line nine metres off a building lies in water."""
     wet = (w.data.get("wet") or {}).get(0)
@@ -153,9 +163,8 @@ def sort(w, found: list[tuple[dict, object, bool]], marks: dict) -> tuple[list[t
             sheer.append(dict(is_="pontoon", g=poly, at=at, boat=p.get("class") == "houseboat", seed=sum(map(ord, p["id"]))))
             out.append(({**{k: v for k, v in p.items() if k != "parts"}, "part": True, "stands": at, "whole": 3.0, "height": 1.5, "num_floors": None, "roof_height": None, "roof_shape": "flat"}, poly.buffer(-1.6), near))
             continue
-        # a station whose every roof over a platform is a part of its own, not one great hall
-        platforms = p.get("class") == "train_station" and len(sub or ()) > 3 and sum(g.area for q, g in sub if number(q.get("height")) < 16) > .7 * sum(g.area for _, g in sub)
-        if i in marks and not platforms and not (marks[i].get("what") == "palace" and number(p.get("height")) > 70 and p.get("subtype") not in ("civic", "religious", "education") and p.get("class") not in ("civic", "public", "government")):
+        platforms = tracks_between(p, sub)
+        if i in marks and not platforms and not (marks[i].get("what") in ("palace", "hall") and _all_glass(sub) and worth(p, sub)) and not (marks[i].get("what") == "palace" and number(p.get("height")) > 70 and p.get("subtype") not in ("civic", "religious", "education") and p.get("class") not in ("civic", "public", "government")):
             kept[len(out)] = marks[i]
             out.append((p, poly, near))
             continue

@@ -14,7 +14,7 @@ export const SHOP_HIGH = 4.1;
 /** A wall's row, taken apart. */
 export interface Wall {
   row: number; b: number; L: number; ground: number; first: number; storey: number; floors: number; bays: number; face: number; low: number; units: number;
-  door: number; balcony: number; stoop: boolean; ac: boolean; escape: number; mask: number; deck: boolean; shop: number; x0: number; z0: number; dx: number; dz: number;
+  door: number; balcony: number; stoop: boolean; ac: boolean; escape: number; /** how many windows its landings run past, 0: as many as they need */ over: number; mask: number; deck: boolean; shop: number; x0: number; z0: number; dx: number; dz: number;
   /** width of a bay, and how high the house door stands over the ground */
   bw: number; lift: number; f: Facts;
 }
@@ -50,7 +50,7 @@ export function readWall(R: Float32Array, row: number, f: Facts): Wall {
   const o = row * ROW, at = (i: number): number => R[o + i], code = Math.round(at(7)), dress = Math.round(at(9)), L = Math.max(at(1), 0.3), bays = at(6), stoop = (dress >> 3) % 2 === 1;
   return {
     row, b: at(0), L, ground: at(2), first: at(3), storey: Math.max(at(4), 1), floors: at(5), bays, face: code % 4, low: (code >> 2) % 4, units: Math.max(1, code >> 5),
-    door: at(8), balcony: dress % 8, stoop, ac: (dress >> 4) % 2 === 1, escape: (dress >> 5) - 1, mask: Math.round(at(10)), deck: at(10) % 1 > 0.1, shop: Math.round(at(11)), x0: at(12), z0: at(13), dx: at(14), dz: at(15),
+    door: at(8), balcony: dress % 8, stoop, ac: (dress >> 4) % 2 === 1, escape: ((dress >> 5) & 15) - 1, over: dress >> 9, mask: Math.round(at(10)), deck: at(10) % 1 > 0.1, shop: Math.round(at(11)), x0: at(12), z0: at(13), dx: at(14), dz: at(15),
     bw: L / Math.max(bays, 1), lift: stoop ? 1.05 : 0, f,
   };
 }

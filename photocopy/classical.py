@@ -704,7 +704,9 @@ def raise_masses(j, M, A, look, rng, measured=False):
     q = Order(top, order if order and order < 0.95 * top else None)
     # figures along the top count in a mapped height
     figure = float(np.clip(0.105 * top, 1.8, 5.7)) if look.statues and near and top > 20 and j.tags.get("height") and not measured and not colonnade else 0.0
-    if figure:
+    if j.tags.get("arm") and near:  # its height leaves the figures out, as the colonnade's does
+        figure = 3.2
+    elif figure:
         drop, line = figure + 1.6, main.eave
         for m in A:
             if m.role == "column":
@@ -716,8 +718,10 @@ def raise_masses(j, M, A, look, rng, measured=False):
                 m.planes = m.block.planes = [(0, 0, m.eave)]
     # which way it faces: to its mapped columns, else to the street
     ctr = np.array([main.poly.centroid.x, main.poly.centroid.y])
-    front = None
-    if len(cols) and not colonnade:
+    front = j.tags.get("arm")
+    if front:
+        front = np.array(front)
+    elif len(cols) and not colonnade:
         v = spots.mean(0) - ctr
         front = v / max(np.hypot(*v), 1e-6)
     elif j.edges is not None and len(j.edges) == len(E[2]):
