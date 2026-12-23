@@ -67,6 +67,20 @@ export function dropColours(renderer: THREE.WebGPURenderer): void {
   };
 }
 
+/** Lists that change now and then (which trees, which signs, which passers-by) are marked DynamicDrawUsage, and three sends such a list to the graphics card
+ *  again, all of it, in every pass that draws from it, changed or not: 11 megabytes a frame in Times Square. Here it is sent when it has changed, which whoever
+ *  changes it has to say anyway (`needsUpdate`), and then only the stretch that has. `?lists=always` as three does it. */
+export function sendOnce(renderer: THREE.WebGPURenderer): void {
+  type Lists = { get(a: object): { version?: number }; update(a: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, type: number): void };
+  const lists = (renderer as unknown as { _attributes?: Lists })._attributes, update = lists?.update;
+  if (new URLSearchParams(location.search).get('lists') === 'always') return;
+  if (!lists || !update) return console.warn('this three.js keeps its lists elsewhere: they are sent in every pass');
+  lists.update = function (a, type) {
+    const had = lists.get(a).version, b = (a as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute ? (a as THREE.InterleavedBufferAttribute).data : a as THREE.BufferAttribute;
+    if (had === undefined || had < b.version) update.call(this, a, type);
+  };
+}
+
 const plain = new WeakMap<THREE.Material, THREE.Material>();
 /** Draw something of which only the depth is wanted: what is solid without its paint, what leaves no depth not at all. */
 export function depthOnly(renderer: THREE.WebGPURenderer, draw: () => void): void {
