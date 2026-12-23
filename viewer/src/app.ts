@@ -24,6 +24,7 @@ import { Trimmings } from './trimmings';
 import { Rooftops } from './rooftops';
 import { makeFinish, type Finish } from './finish';
 import { Shutter } from './shutter';
+import { MOVERS, type KeptSunShadow } from './kept-shadow';
 import { chance } from './pick';
 import { buildBlocksOnce, makeTemporal, markMoving, type Temporal } from './temporal';
 
@@ -83,6 +84,7 @@ export class App {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.NoToneMapping;
+    this.camera.layers.enable(MOVERS);
     this.sky = new Sky(this.scene, this.renderer, doc);
     chance.on = this.q.get('temporal') !== 'off' && this.q.get('pick') !== 'off';
     const layers = await detailLayers(new Source(''));
@@ -94,6 +96,7 @@ export class App {
     this.water = await Water.load(this.src, doc, this.sky, this.renderer);
     this.plants = await Plants.load(this.src, doc, this.sky, this.terrain, layers, this.water);
     this.terrain.shadeFor(this.sky.sun.shadow);
+    if (this.terrain.hiding) this.trees.height = (x, z) => this.terrain.height(x, z);
     this.rocks = Rocks.load(doc, this.plants, layers);
     this.life = Life.load(doc, this.terrain, this.plants, this.trees, this.water);
     this.paving = await Paving.load(this.src, doc, this.terrain, layers);
@@ -120,7 +123,7 @@ export class App {
     // light into colour, and the photo stuck to the world, for a pixel of the world as drawn
     const develop = (c: unknown) => {
       const shown = renderOutput(vec4(film(this.sky.glare.over(this.finish.apply(this.shutter.over(c), screenUV), screenUV, p.getTextureNode('depth')).rgb, this.exposure), 1), THREE.NoToneMapping, THREE.SRGBColorSpace);
-      return this.photo.over(shown.rgb, p.getTextureNode('depth').sample(screenUV).r, (d, own, lacks) => this.sky.low.over(d, own, lacks));
+      return this.photo.over(shown.rgb, p.getTextureNode('depth').sample(screenUV).r, (d, own, lacks, bare) => this.sky.low.over(d, own, lacks, bare));
     };
     if (this.q.get('temporal') !== 'off') {
       this.temporal = makeTemporal(p, this.camera, { shade: develop, spec: { sharpen: 0.6 } });
@@ -159,7 +162,7 @@ export class App {
   /** seconds the clock is behind the page's */
   private lost = 0;
   private readonly exposure = uniform(new THREE.Vector3(1, 1, 1));
-  private readonly graded = new Map<PhotoDoc, { gain: number; colour: number[] }>();
+  private readonly graded = new Map<PhotoDoc, number>();
 
   /** Run until the page goes: move, draw, and keep the pixels to what this machine can carry. */
   run(): void {
@@ -190,7 +193,7 @@ export class App {
   /** After the sun moves. */
   light(): void {
     this.finish.sun.value.copy(this.sky.sun.position).normalize();
-    this.finish.set({ middle: 0.16 / this.sky.exposure, sunLuminance: 0.17 / this.sky.exposure });
+    this.finish.set({ middle: 0.16 / this.sky.exposure, sunLuminance: 0.17 / this.sky.exposure, white: 0.6 / this.sky.exposure });
   }
 
   resize(w = innerWidth, h = innerHeight): void {
@@ -224,15 +227,15 @@ export class App {
     aim(this.camera, standing(d, this.camera.aspect, fill));
   }
 
-  /** Match the world's colours to the photo it stands behind. */
+  /** Open the shutter as far as the photo's was, and find what the photo's edit did to its colours. */
   async grade(): Promise<void> {
     const d = this.photo.current;
     if (!d) return;
     const done = this.graded.get(d);
-    this.sky.exposure *= (done?.gain ?? 1) / this.sky.gain;
-    this.sky.gain = done?.gain ?? 1;
+    this.sky.exposure *= (done ?? 1) / this.sky.gain;
+    this.sky.gain = done ?? 1;
     this.light();
-    if (done) return this.photo.regrade(done.colour);
+    if (done) return this.photo.refit();
     this.busy = true;
     const W = 96, H = Math.max(8, Math.round((96 * d.height) / d.width)), keep = this.camera.clone();
     const m = this.photo.match.value, f = this.photo.fade.value;
@@ -244,7 +247,7 @@ export class App {
     g.drawImage((await this.photo.load(d)).image as CanvasImageSource, 0, 0, W, H);
     const ph = g.getImageData(0, 0, W, H).data, open = this.sky.low.heaven;
     if (open) g.drawImage(open.image as CanvasImageSource, 0, 0, W, H);
-    const above = g.getImageData(0, 0, W, H).data, small = new Uint8Array(W * H * 4), sky = new Uint8Array(W * H), hills = new Uint8Array(W * H), near = new Uint8Array(W * H), way = new THREE.Vector3();
+    const above = g.getImageData(0, 0, W, H).data, small = new Uint8Array(W * H * 4), sky = new Uint8Array(W * H), near = new Uint8Array(W * H), way = new THREE.Vector3();
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       way.set(((x + 0.5) / W) * 2 - 1, 1 - ((y + 0.5) / H) * 2, 0.5).unproject(this.camera).sub(this.camera.position).normalize();
       const t = this.terrain.reach(this.camera.position, way);
@@ -253,7 +256,6 @@ export class App {
       sky[y * W + x] = held ? 2 : over ? 1 : 0;
       // nothing that stands before the photo's sky is to be mistaken for it
       if (over) for (let c = 0; c < 3; c++) ph[(y * W + x) * 4 + c] = above[(y * W + x) * 4 + c];
-      hills[y * W + x] = t > 5000 && t < Infinity ? 1 : 0;
       // where the frame is all housefront, that is what the photo has most to say about
       const p = way.multiplyScalar(t < 5000 ? t : 0).add(this.camera.position), wet = t < 5000 && (this.water?.top(p.x, p.z) ?? -1e9) > p.y - 0.05;
       near[y * W + x] = (t < 5000 && !held) || (t === Infinity && d.skyless) ? (wet ? 2 : 1) : 0;
@@ -274,14 +276,15 @@ export class App {
     };
     // first the shutter, then what is left
     await look();
-    const by = Math.min(1.7, Math.max(0.55, this.photo.brighter(small, sky, ph) ** 0.8));
+    // by day the light meter is as good a guide as the photo, whose editor may have lifted it; at night only the photo knows how long it was exposed
+    const most = 1.5 + 0.2 * (this.sky.darkness.value as number), by = Math.min(most, Math.max(1 / most, this.photo.brighter(small, sky, ph) ** 0.7));
     this.sky.gain *= by;
     this.sky.exposure *= by;
     this.light();
     await look();
     rt.dispose();
-    this.photo.fit(small, sky, ph, hills, near);
-    this.graded.set(d, { gain: this.sky.gain, colour: this.photo.graded() });
+    this.photo.fit(small, sky, ph, near);
+    this.graded.set(d, this.sky.gain);
     this.photo.match.value = m;
     this.photo.fade.value = f;
     this.camera.copy(keep);
@@ -329,6 +332,19 @@ export class App {
     c.updateProjectionMatrix();
   }
 
+  /** Tell the cliffs what the land hides, and the sun's far shadow map when it has to be drawn again (kept-shadow.ts). */
+  private behind(): void {
+    const { terrain, trees, seen } = this, kept = (this.sky.sun as { kept?: KeptSunShadow }).kept;
+    if (seen.land !== terrain.looks) this.cliffs.behind(terrain.horizon);
+    seen.land = terrain.looks;
+    if (!kept) return;
+    if (seen.trees !== trees.chosen) kept.stale = true;
+    seen.trees = trees.chosen;
+    kept.lively = this.street.beyond(this.camera.position, 160);
+    for (const g of this.street.goers) g.traverse((o) => { o.layers.set(MOVERS); });
+  }
+  private readonly seen = { land: -1, trees: -1 };
+
   /** A frame of a picture that is built up over many. */
   private built(t: Temporal, exposing: boolean): void {
     const { was, camera, renderer } = this;
@@ -349,6 +365,16 @@ export class App {
   }
 
   private posing = false;
+  /** How much wider an eye opens in a shaded street, or closes on a white beach, than the sun's height alone would have it; and where it is on the way there. */
+  private wide = 1;
+  private eye = 1;
+  private meters = 0;
+
+  /** Look at what is in view. Only part of the way: shade should still be felt as shade. By night it is the lamps that say how dark it is. */
+  private async meter(): Promise<void> {
+    const over = await this.finish.meter(this.renderer).catch(() => 0);
+    this.wide = 2 ** (Math.min(1, Math.max(-0.35, -0.5 * over)) * (1 - (this.sky.darkness.value as number)));
+  }
 
   /** A picture to keep, at any size: every pixel drawn in full `samples` times over, each time a part of a pixel aside, and the
    *  mean of them. What is thinner than a pixel comes out as faint as it is, where one frame has it there or not. */
@@ -366,6 +392,7 @@ export class App {
       for (let n = 0; n < samples; n++) {
         await new Promise((r) => requestAnimationFrame(r));
         this.draw();
+        if (!n) { await this.meter(); this.draw(); }
         g.drawImage(view, 0, 0);
         const px = g.getImageData(0, 0, width, height).data;
         for (let i = 0, j = 0; i < px.length; i += 4) { sum[j++] += px[i]; sum[j++] += px[i + 1]; sum[j++] += px[i + 2]; }
@@ -399,7 +426,10 @@ export class App {
     this.trimmings.update(this.camera, this.clock);
     this.rooftops.update(this.camera);
     this.photo.update(this.camera);
-    this.exposure.value.copy(this.sky.balance).multiplyScalar(this.sky.exposure);
+    this.behind();
+    if (!this.posing && !this.busy && !e && this.meters++ % 30 === 29 && !this.q.has('hold')) void this.meter();
+    this.eye += (this.busy && !this.posing ? 1 - this.eye : (this.wide - this.eye) * (this.posing ? 1 : 0.035));
+    this.exposure.value.copy(this.sky.balance).multiplyScalar(this.sky.exposure * this.eye);
     this.temporal ? this.built(this.temporal, !!e) : this.pipeline.render();
     if (!e || e !== this.exposing) return;
     this.shutter.add(this.renderer);

@@ -233,12 +233,18 @@ export class Rocks {
     for (let i = 0; i < 12; i++) { const r = 9 + 9 * (i % 3), a = i * 2.094 / 4 + i * 1.57, c = this.ground.classAt(x + Math.cos(a) * r, z + Math.sin(a) * r); if (c === PAVING || c === ASPHALT) n++; }
     return n > 1;
   }
+  /** Whether gravel here is the shoulder of a road and not a bar of the river: a road has one all along it, crushed fine. */
+  private verge(x: number, z: number): boolean {
+    for (let i = 0; i < 8; i++) { const r = 2.5 + 3 * (i % 2), a = i * 0.785, c = this.ground.classAt(x + Math.cos(a) * r, z + Math.sin(a) * r); if (c === ASPHALT || c === PAVING) return true; }
+    return false;
+  }
   /** How many of the most that ever lie here lie at xz, how round they are, and how deep they sit. */
   private lies(x: number, z: number, tier: number): { much: number; worn: boolean; deep: number; fell: boolean; most: number } | null {
     const g = this.ground, c = g.classAt(x, z), y = g.height(x, z);
     if (c < 0 || (tier === PEBBLES && c !== GRAVEL && c !== BED && c !== SAND) || g.built(x, z) || y < g.shoreline(x, z) - 1.4) return null;
     const k = this.fall.cell(x, z), fell = k < 0 ? 0 : this.fall.thick[k], w = g.nearWater(x, z), slope = g.slope(x, z), salt = y - this.sea;
-    const river = w < (c === GRAVEL ? 90 : 45) && salt > 0.4 && g.runs(x, z) > 0.12;
+    const river = w < (c === GRAVEL ? 90 : 45) && salt > 0.4 && g.runs(x, z) > 0.12 && !(c === GRAVEL && (this.verge(x, z) || y > g.shoreline(x, z) + 3.5)); // (nor is a path on the bank, high over the water)
+    if (tier === PEBBLES && c === GRAVEL && this.verge(x, z)) return null;
     if (w < 8 && this.paved(x, z)) return null; // between a town's quays the river has been cleared for boats
     if (salt < -3 || (salt > 0.4 && w < (river ? -9 : -0.5) && fell < 0.1)) return null;
     let much = 0, deep = 0.28, worn = false, most = 9;
@@ -346,7 +352,8 @@ export class Rocks {
       const snow = smoothstep(0.35, 0.65, own.y.add(near.r.sub(0.5).mul(0.3))).mul(vCol.w).mul(oneMinus(wet)).toVar();
       col.assign(mix(col, vec3(0.80, 0.82, 0.85), snow));
       own.assign(normalize(mix(own, vec3(0, 1, 0), snow.mul(0.5))));
-      rough.assign(mix(mix(float(0.9), float(0.34), wet), float(0.8), snow));
+      // a wet stone shines in the air; one under water does not, the light that would glance off it having gone the water's way
+      rough.assign(mix(mix(mix(float(0.9), float(0.34), wet), float(1), smoothstep(0.02, -0.10, positionWorld.y.sub(vFoot.z))), float(0.8), snow));
       // little sky reaches the crease where it meets the ground
       shut.assign(smoothstep(-0.05, 0.4, above).mul(0.45).add(0.55).mul(clamp(S.tint.g.mul(0.5).add(0.5), 0.55, 1)));
       return vec4(col, 1);

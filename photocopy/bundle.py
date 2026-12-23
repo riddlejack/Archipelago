@@ -12,7 +12,7 @@ import numpy as np
 import shapely
 from PIL import Image
 
-from . import __version__, bridges, buildings, calm, cliffs, close, column, dress, folk, geo, library, life, paving, plants, relief, stones, surface, upright, water
+from . import __version__, bridges, buildings, calm, cliffs, close, column, dress, facing, folk, geo, library, life, paving, plants, relief, stones, surface, upright, water
 from .build import BUNDLE, World
 from .photo import zone
 from .raster import Grid
@@ -235,6 +235,7 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
             doc["paving"] = laid
     m = w.data.get("buildings")
     if m:
+        W.bytes += facing.dress(w, doc, W.out)
         doc["buildings"] = _houses(W, m)
     growing(w, W, doc)
     doc["life"] = life.pack(w)
