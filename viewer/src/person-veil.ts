@@ -22,14 +22,14 @@ interface Veil {
 }
 const veil = (brow: [number, number], chin: [number, number], cheek: [number, number, number], off: number, bun: number, sag: [number, number], hem: [number, number, number], fold: number, more: Partial<Veil> = {}): Veil => ({ brow, chin, cheek, off, bun, sag, hem, fold, ...more });
 const VEILS: Record<string, Veil> = {
-  hijab: veil([1.700, 0.084], [1.520, 0.066], [0.0725, 1.610, 0.034], 0.007, 0.018, [0.060, 0.030], [1.285, 1.375, 1.300], 0.9),
-  shayla: veil([1.707, 0.080], [1.512, 0.052], [0.080, 1.610, 0.028], 0.010, 0.022, [0.045, 0.020], [1.255, 1.350, 1.230], 1.3),
+  hijab: veil([1.700, 0.084], [1.520, 0.066], [0.0725, 1.610, 0.034], 0.007, 0.018, [0.060, 0.030], [1.285, 1.405, 1.300], 0.9),
+  shayla: veil([1.707, 0.080], [1.512, 0.052], [0.080, 1.610, 0.028], 0.010, 0.022, [0.045, 0.020], [1.255, 1.395, 1.230], 1.3),
   headscarf: veil([1.712, 0.078], [1.518, 0.064], [0.0775, 1.612, 0.026], 0.007, 0.012, [0.070, 0.030], [1.375, 1.415, 1.330], 0.7),
-  niqab: veil([1.655, 0.094], [1.622, 0.104], [0.0560, 1.640, 0.070], 0.007, 0.018, [0.045, 0.020], [1.200, 1.340, 1.220], 0.9, { flat: true }),
-  dupatta: veil([1.735, 0.052], [1.420, 0.100], [0.092, 1.610, 0.014], 0.012, 0.026, [0.030, 0.010], [1.230, 1.310, 1.020], 1.4, { drop: true }),
-  keffiyeh: veil([1.716, 0.088], [1.360, 0.120], [0.096, 1.600, 0.034], 0.010, 0.008, [0.020, 0.010], [1.210, 1.320, 1.110], 1.6, { drop: true, who: 'm' }),
+  niqab: veil([1.655, 0.094], [1.622, 0.104], [0.0560, 1.640, 0.070], 0.007, 0.018, [0.045, 0.020], [1.200, 1.385, 1.220], 0.9, { flat: true }),
+  dupatta: veil([1.735, 0.052], [1.420, 0.100], [0.092, 1.610, 0.014], 0.012, 0.026, [0.030, 0.010], [1.230, 1.360, 1.020], 1.4, { drop: true }),
+  keffiyeh: veil([1.716, 0.088], [1.360, 0.120], [0.096, 1.600, 0.034], 0.010, 0.008, [0.020, 0.010], [1.210, 1.375, 1.110], 1.6, { drop: true, who: 'm' }),
   hood: veil([1.722, 0.100], [1.516, 0.080], [0.092, 1.620, 0.052], 0.020, 0.016, [0.030, 0.014], [1.455, 1.490, 1.462], 0.3, { who: 'm' }), pointed: veil([1.730, 0.098], [1.500, 0.070], [0.096, 1.610, 0.046], 0.022, 0.016, [0.030, 0.010], [1.440, 1.488, 1.420], 0.4, { point: 0.13, who: 'm' }),
-  habit: veil([1.704, 0.082], [1.518, 0.062], [0.0735, 1.610, 0.036], 0.010, 0.020, [0.040, 0.010], [1.340, 1.350, 1.090], 1.0), tagelmust: veil([1.668, 0.092], [1.606, 0.108], [0.0600, 1.636, 0.066], 0.010, 0.006, [0.060, 0.030], [1.360, 1.390, 1.380], 1.2, { flat: true, who: 'm' }),
+  habit: veil([1.704, 0.082], [1.518, 0.062], [0.0735, 1.610, 0.036], 0.010, 0.020, [0.040, 0.010], [1.340, 1.370, 1.090], 1.0), tagelmust: veil([1.668, 0.092], [1.606, 0.108], [0.0600, 1.636, 0.066], 0.010, 0.006, [0.060, 0.030], [1.360, 1.390, 1.380], 1.2, { flat: true, who: 'm' }),
 };
 const ringed = (v: [number, number, number], a: number): number => { const c = cos(a); return c > 0 ? lerp(v[1], v[0], c * c) : lerp(v[1], v[2], c * c); };
 
@@ -86,7 +86,9 @@ function under(f: Frame, heavy: number, a: number, y: number): number {
   let T = bodies.get(f + heavy);
   if (!T) {
     bodies.set(f + heavy, (T = new Float32Array((BA + 1) * BY)));
-    for (let i = 0; i < BY; i++) for (let j = 0; j <= BA; j++) { lies(NOMINAL[f], heavy, (j * PI) / BA, 1.55 - i * 0.016, _p); overShoulder(f, heavy, 0.016, _p); T[i * (BA + 1) + j] = hypot(_p.x, _p.z); }
+    for (let i = 0; i < BY; i++) for (let j = 0; j <= BA; j++) { lies(NOMINAL[f], heavy, (j * PI) / BA, 1.55 - i * 0.016, _p); overShoulder(f, heavy, 0.014, _p); T[i * (BA + 1) + j] = hypot(_p.x, _p.z); }
+    // over the dip between arm and chest
+    for (let pass = 0; pass < 3; pass++) { const Q = T.slice(); for (let i = 1; i < BY - 1; i++) for (let j = 0; j <= BA; j++) { const o = i * (BA + 1) + j, w = o - j; T[o] = max(Q[o] - 0.002, (Q[w + abs(j - 1)] + Q[w + BA - abs(BA - j - 1)] + Q[o - BA - 1] + Q[o + BA + 1]) / 4); } }
   }
   let q = abs(a) % (2 * PI); if (q > PI) q = 2 * PI - q;
   const c = min((q / PI) * BA, BA - 1e-4), r = clamp((1.55 - y) / 0.016, 0, BY - 1.001), i = floor(r), j = floor(c), u = c - j, v = r - i, o = i * (BA + 1) + j;
@@ -109,9 +111,9 @@ function lay(name: string, heavy: number): Cloth {
   const head = (w: THREE.Vector3): number => { let R = over(h, w) + E.off + (E.flat ? 0.006 * smooth(0.2, 0.7, w.z) * smooth(0.1, -0.2, w.y) : 0) + E.bun * max(0, -w.z) ** 2 * smooth(-0.75, -0.1, w.y) * smooth(0.6, 0.1, w.y); if (E.point) R += E.point * max(0, w.z * -0.80 + w.y * 0.60) ** 14; return R; };
   for (let c = 0; c < nc; c++) {
     // one that hangs open in front has nothing there: its columns begin at the opening's two edges
-    const i = abs(c - VC / 2), way = E.drop ? max(i - 1, 0) / (VC / 2 - 1) : 0, a = E.drop ? (c < VC / 2 ? -1 : 1) * lerp(0.50, PI, way) : round(c, VC), S = sin(a), C = cos(a), t = (1 - C) / 2, hem = ringed(E.hem, a);
+    const i = abs(c - VC / 2), way = E.drop ? max(i - 1, 0) / (VC / 2 - 1) : 0, a = E.drop ? (c < VC / 2 ? -1 : 1) * lerp(0.50, PI, way) : round(c, VC), S = sin(a), C = cos(a), t = (1 - C) / 2, hem = ringed(E.hem, a) + (E.fold > 0.5 ? 0.014 * sin(a + 0.7) + 0.009 * sin(3 * a + 1) : 0);
     let ey = C > 0 ? lerp(E.cheek[1], E.chin[0], C ** 1.4) : lerp(E.cheek[1], E.brow[0], (-C) ** 0.9), ez = lerp(E.cheek[2], C > 0 ? E.chin[1] : E.brow[1], C * C), ex = E.cheek[0] * pw(S, 0.85);
-    if (E.drop) { const w = [[0, 0.085, E.hem[0] + 0.004, 0.135], [0.12, 0.098, 1.37, 0.115], [0.24, 0.100, 1.468, 0.070], [0.36, 0.094, 1.545, 0.045], [0.52, 0.0915, 1.620, 0.030], [0.68, 0.082, 1.680, 0.050], [0.84, 0.050, E.brow[0] - 0.002, E.brow[1] - 0.012], [1, 0, E.brow[0], E.brow[1]]], r = along(w.map((q) => [-q[0], q[1], q[2], q[3]]), -way); ex = sign(S || 1) * r[1]; ey = r[2]; ez = r[3]; }
+    if (E.drop) { const w = [[0, 0.060, E.hem[0] + 0.004, 0.142], [0.12, 0.076, 1.37, 0.122], [0.24, 0.084, 1.468, 0.076], [0.36, 0.087, 1.545, 0.050], [0.52, 0.0875, 1.620, 0.034], [0.68, 0.082, 1.680, 0.050], [0.84, 0.050, E.brow[0] - 0.002, E.brow[1] - 0.012], [1, 0, E.brow[0], E.brow[1]]], r = along(w.map((q) => [-q[0], q[1], q[2], q[3]]), -way); ex = sign(S || 1) * r[1]; ey = r[2]; ez = r[3]; }
     e.set(ex, ey, ez);
     dE.copy(e).sub(HC0).normalize();
     const low = E.drop && ey < 1.53, near = E.flat && C > 0 ? head(dE) + 0.004 : skin(dE) + (E.drop ? 0.012 : E.flat ? 0.008 : 0.0035);

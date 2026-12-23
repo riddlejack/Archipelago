@@ -24,7 +24,7 @@ export interface Paint {
   /** fetches a texel of the person's row */ l: (k: number) => N; unpack: (f: N) => N;
   c: N; flesh: N; rough: N; slope: N; uv: N; q: N; ax: N; y: N; w: N; front: N; seed: N; fuzz: N; fine: N; near: boolean; facing: N;
   is: (k: number) => N; edge: (d: N, soft?: N | number) => N; line: (d: N, half: number) => N;
-  /** 1 on skin that a garment leaves bare */ bared: N;
+  /** 1 on skin that a garment leaves bare */ bared: N; /** how near the hole for the arm a place on a trunk is: 1 at its edge */ hole: N;
 }
 
 const rand = (v: N): N => fract(sin(dot(v, vec2(127.1, 311.7))).mul(43758.5453));
@@ -111,7 +111,7 @@ function torso(K: Paint): N {
 }
 
 export function paintTop(K: Paint): void {
-  const { c, l, unpack, q, ax, y, uv, w, front, seed, fine, edge, line, is, rough, slope, bared, flesh, near, fuzz } = K;
+  const { c, l, unpack, q, ax, y, uv, w, front, seed, fine, edge, line, is, rough, slope, bared, flesh, near, fuzz, hole } = K;
   const lC = l(2).toVar(), lD = l(3).toVar(), lF = l(5).toVar(), lG = l(6).toVar(), lH = l(7).toVar(), nk = l(10).toVar(), lX = l(11).toVar(), lZ = l(12).toVar();
   const cut = lF.x, cloth = lF.z.toVar(), hem = lH.x, cutIs = (k: number): N => cut.equal(k), body = is(Part.TOP), sleeve = is(Part.SLEEVE), collar = is(Part.COLLAR);
   const A = unpack(lC.z).toVar(), inner = unpack(lC.w).toVar(), B = unpack(lD.y).toVar(), C = unpack(lZ.w).toVar(), under = uv.x.greaterThan(0.9).toVar();
@@ -249,7 +249,7 @@ export function paintTop(K: Paint): void {
   If(body.and(open.not()), () => {
     const off = smoothstep(aa.negate(), aa, above).toVar();
     // a strap is this wide on the shoulder and runs out under the arm
-    If(straps.greaterThan(0), () => { const out = mix(nk.z.add(straps), float(0.215), smoothstep(1.45, 1.325, y).pow(1.6)), d = ax.sub(out); off.assign(max(off, smoothstep(aa.negate(), aa, d).mul(step(1.30, y)))); });
+    If(straps.greaterThan(0), () => { const out = mix(nk.z.add(straps), float(0.215), smoothstep(1.45, 1.325, y).pow(1.6)), d = ax.sub(out); off.assign(max(off, smoothstep(aa.negate(), aa, d).mul(step(1.30, y)), smoothstep(fwidth(hole).add(0.01), fwidth(hole).negate(), hole.sub(1.16)).mul(step(1.28, y)))); });
     If(nk.w.greaterThan(8), () => { const d = y.sub(1.495).add(q.x.sub(0.055).mul(-0.95)); off.assign(smoothstep(aa.mul(1.4).negate(), aa.mul(1.4), d)); });
     If(cutIs(Cut.SWIM), () => {
       const kind = lX.y, z = f0.select(1, 0), cup = length(vec2(ax.sub(0.076).div(0.072), y.sub(1.318).div(0.056))).sub(1).mul(0.055), band = abs(y.sub(1.276)).sub(0.010), rise = smoothstep(1.34, 1.50, y), st = abs(ax.sub(mix(float(0.080), float(0.098), rise))).sub(0.0065).max(float(1.33).sub(y));

@@ -7,7 +7,7 @@ import {
   textureLoad, transformNormalToView, varyingProperty, vec2, vec3, vec4,
 } from './nodes';
 import { TEX_W, Part, Set } from './person-body';
-import { BodyLight, Kind, headAt, paintFoot, paintHair, paintHand, paintHead, type Bare } from './person-face';
+import { BodyLight, bodyOf, Kind, headAt, paintFoot, paintHair, paintHand, paintHead, type Bare } from './person-face';
 import { HEAD_TEXELS, type Kit } from './person-kit';
 import { FOLD_H, FOLD_W, Fold, folds } from './person-figure';
 import { ARM_SPREAD } from './person-form';
@@ -207,8 +207,9 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
 
     // skin is less yellow than a picture of it
     const tone = unpack(lC.x), flesh = mix(vec3(dot(tone, vec3(0.3, 0.6, 0.1))), tone, 1.06).max(0.005).mul(0.94).toVar();
+    If(is(Part.HEAD).or(is(Part.EYE)).not(), () => { flesh.assign(bodyOf(flesh)); });
 
-    const K: Paint = { l, unpack, c, flesh, rough, slope, uv, q, ax, y, w, front, seed, fuzz, fine, near, facing, is, edge, line, bared }, B: Bare = { ...K, kit, clock: T.clock, x: vX, crease: vU.z, kinds, level };
+    const K: Paint = { l, unpack, c, flesh, rough, slope, uv, q, ax, y, w, front, seed, fuzz, fine, near, facing, is, edge, line, bared, hole: vX.x }, B: Bare = { ...K, kit, clock: T.clock, x: vX, crease: vU.z, kinds, level };
     If(is(Part.TOP).or(is(Part.SLEEVE)).or(is(Part.COLLAR)), () => { paintTop(K); })
       .ElseIf(is(Part.PANTS).or(is(Part.SKIRT)), () => { paintBottom(K);
     }).ElseIf(is(Part.LEG).or(is(Part.ARM)).or(is(Part.HAND)), () => {

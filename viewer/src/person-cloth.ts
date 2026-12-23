@@ -164,6 +164,11 @@ function clothed(O: Hang, heavy: number): Float32Array {
     const fl = (O.flare ?? 0) * max(0, (from - y) / (from - O.hem)) ** 1.15;
     if (fl) for (let k = 0; k < AN; k++) T[o + k] += fl;
   }
+  // from the waist over the hips in one line, not from bone to bone
+  if (O.ease) for (let pass = 0; pass < 3; pass++) for (let i = 2; i < n - 1; i++) {
+    const y = ROWS[i], o = i * AN; if (y > 1.03 || y < max(0.72, O.hem)) continue;
+    for (let k = 0; k < AN; k++) T[o + k] = max(T[o + k], (T[o + k - AN] + T[o + k + AN]) / 2);
+  }
   return T;
 }
 /** How far a garment is from the middle at angle a and height y. */
@@ -205,7 +210,7 @@ function edgeAt(O: Top, heavy: number, a: number): number {
 
 /** Which cloth a top creases like, and how much. */
 const folding = (O: Top): [Fold, number] => (!O.ease || O.quilt ? [Fold.NONE, 0]
-  : O.hem < 0.32 ? [Fold.ROBE, clamp(0.30 + 0.45 * O.pleat, 0, 1.1)]
+  : O.hem < 0.32 ? [Fold.ROBE, clamp(0.26 + 0.36 * O.pleat, 0, 0.85)]
     : O.hem < 0.75 ? (O.ease > 0.022 && O.sleeve > 0.4 ? [Fold.COAT, 0.45 + 0.6 * O.pleat] : [Fold.ROBE, clamp(0.30 + 0.45 * O.pleat, 0, 1.0)])
       : O.sleeve > 0.4 && (O.collar === 'hood' || O.collar === 'rib' || O.collar === 'roll') ? [Fold.KNIT, 0.9]
         : O.collar === 'lapel' ? [Fold.SHIRT, 0.55] : O.sleeve > 0.4 ? [Fold.SHIRT, 0.95] : [Fold.TEE, 0.95]);
@@ -355,7 +360,15 @@ grid(Part.ARM, Set.TOP, AC, 9, (m, heavy, c, r, side, o) => {
 // --------------------------------------------- collars
 
 const COL = 24, CR = 6, CA = [0, 0.13, 0.30, 0.46, 0.66, 0.92, 1.22, 1.55, 1.88, 2.2, 2.52, 2.84, PI];
-const neckAt = (f: Frame, a: number, y: number, o: THREE.Vector3): THREE.Vector3 => scalp(a, y, o, f === 'm' ? 1 : f === 'f' ? 0.84 : 0.78);
+/** The neck, at an angle about the trunk's middle and not about its own. */
+const neckAt = (f: Frame, a: number, y: number, o: THREE.Vector3): THREE.Vector3 => {
+  const thin = f === 'm' ? 1 : f === 'f' ? 0.84 : 0.78, A = abs(a);
+  let q = A;
+  for (let i = 0; i < 4; i++) { scalp(q, y, o, thin); q = clamp(q + A - Math.atan2(o.x, o.z), 0, PI); }
+  scalp(q, y, o, thin);
+  if (a < 0) o.x = -o.x;
+  return o;
+};
 const _e = new V(), _f = new V();
 /** How high a garment is where it is this far from the middle, on the shoulders. */
 function atR(O: Hang, heavy: number, a: number, R: number): number { let y = 1.52; while (y > 1.33 && wide(O, heavy, a, y) < R) y -= 0.004; return y; }
@@ -374,7 +387,7 @@ grid(Part.COLLAR, Set.TOP, COL, CR, (m, heavy, c, row, _s, o) => {
     o.p.x *= k; o.p.z *= k; o.p.y = y + out * smooth(1.42, 1.48, y);
   };
   /** by the neck, but never inside the shoulders it rises from */
-  const stand = (y: number, out: number): void => { neckAt(O.frame, a, y, _f); lies(O, heavy, a, min(y, 1.535), _e); const R = hypot(_f.x, _f.z), k = max(R + out, y < 1.535 ? hypot(_e.x, _e.z) + 0.0035 : 0) / R; o.p.set(_f.x * k, y, _f.z * k); };
+  const stand = (y: number, out: number): void => { neckAt(O.frame, a, y, _f); lies(O, heavy, a, min(y, 1.535), _e); const R = hypot(_f.x, _f.z), k = max(R + out, y < 1.535 ? hypot(_e.x, _e.z) + (kind === 'shirt' ? 0.005 + 0.009 * abs(sin(a)) : kind === 'lapel' ? 0.004 + 0.006 * abs(sin(a)) : 0.0035) : 0) / R; o.p.set(_f.x * k, y, _f.z * k); };
   o.ao = 1; o.u = a * 0.07; o.v = q * 0.05; o.crease = 0.15; o.n = null;
   if (kind === 'rib') {
     // a band round the neck hole
@@ -388,7 +401,9 @@ grid(Part.COLLAR, Set.TOP, COL, CR, (m, heavy, c, row, _s, o) => {
     if (r === 0) stand(top - 0.056, 0.004);
   } else if (kind === 'shirt' || kind === 'lapel') {
     // stands up, turns over and falls: a shirt's to two points, a jacket's into its lapels
-    const L_ = kind === 'lapel', turn = smooth(0.35, 1.9, A), top = y0 + lerp(L_ ? 0.012 : 0.014, 0.027, turn), end = y0 - (L_ ? lerp(0.026, 0.012, turn) : lerp(0.012, -0.003, turn)) - (L_ ? 0 : 0.040 * exp(-(CA[i] - 0.13) / 0.20)), off = L_ ? 0.005 + e * 0.12 : 0.003;
+    const L_ = kind === 'lapel', turn = smooth(0.35, 1.9, A), top = y0 + lerp(L_ ? 0.012 : 0.014, 0.027, turn), from = y0 - (L_ ? lerp(0.026, 0.012, turn) : lerp(0.012, 0.014, turn)) - (L_ ? 0 : 0.040 * exp(-(CA[i] - 0.13) / 0.20)), off = L_ ? 0.005 + e * 0.12 : 0.003,
+      // on the shoulder it ends by the neck, however flat that is
+      end = lerp(from, max(from, atR(O, heavy, a, hypot(neckAt(O.frame, a, 1.50, _f).x, _f.z) + 0.022)), smooth(0.5, 1.0, abs(sin(a))));
     const thick = L_ ? 0.0065 : 0.0075;
     if (i === 0 || (L_ && i < 2)) { lay(min(y0, 1.47) - 0.012, -0.006); o.ao = 0.5; }
     else if (r === 0) stand(y0 - 0.003, 0.0005);
@@ -411,7 +426,7 @@ grid(Part.COLLAR, Set.TOP, COL, CR, (m, heavy, c, row, _s, o) => {
     o.p.z += 0.006 * front; o.ao = lerp(1, 0.5, smooth(0.6, 1, q));
   } else {
     // a hood lying on the back: a roll that stands by the neck and falls outward, deepest behind
-    const side = smooth(0.35, 1.15, A), bk = smooth(0.35, -0.75, cos(a)), reach = hypot(neckAt(O.frame, a, 1.49, _f).x, _f.z) + lerp(0.052, 0.125, bk), rim = lerp(y0 + 0.006, lerp(1.516, 1.524, bk), side), end = lerp(y0 - 0.020, max(lerp(1.474, 1.352, bk ** 1.4), atR(O, heavy, a, reach)), side), fat = lerp(0.007, lerp(0.018, 0.046, bk), side), ru = 0.005 * folds((a / PI) * 4, q * 2.2, 8, 4) * bk;
+    const side = smooth(0.35, 1.15, A), bk = smooth(0.35, -0.75, cos(a)), reach = hypot(neckAt(O.frame, a, 1.49, _f).x, _f.z) + lerp(0.044, 0.112, bk), rim = lerp(y0 + 0.006, lerp(1.516, 1.524, bk), side), end = lerp(y0 - 0.020, max(lerp(1.474, 1.352, bk ** 1.4), atR(O, heavy, a, reach)), side), fat = lerp(0.007, lerp(0.014, 0.042, bk), side), ru = 0.005 * folds((a / PI) * 4, q * 2.2, 8, 4) * bk;
     if (r === 0) { if (side < 0.3) lay(rim - 0.012, 0.001); else stand(rim - 0.034, 0.004); }
     else if (r < 3) { if (side < 0.3) lay(rim - (r - 1) * 0.004, r === 1 ? fat * 0.8 : fat * 1.2); else stand(rim + (r - 1) * 0.004, 0.006 + e * 0.3 + (r === 1 ? 0.15 : 0.62) * fat); }
     else if (r === CR) lay(end, -0.003);
@@ -586,7 +601,11 @@ function onWay(l: P3[], t_: number, o: number[]): number[] {
 const DC = 26, DR = 24, e0 = [0, 0, 0], e1 = [0, 0, 0];
 function onStrip(D: Drape, heavy: number, u: number, v: number, o: THREE.Vector3): THREE.Vector3 {
   onWay(D.strip![0], v, e0); onWay(D.strip![1], v, e1);
-  const a = lerp(e0[0], e1[0], u), y = lerp(e0[1], e1[1], u) + 0.006 * sin(PI * u), out = lerp(e0[2], e1[2], u) + D.fold * 0.0045 * cos(u * PI * 2 * (D.many ?? 4)) * (0.6 + 0.4 * sin(v * 9 + u * 3));
+  const a = lerp(e0[0], e1[0], u);
+  let y = lerp(e0[1], e1[1], u) + 0.006 * sin(PI * u);
+  // round a neck it stays by the neck
+  if (D === DRAPES.scarf) y = lerp(y, max(y, atR(NOMINAL[D.frame], heavy, a, 0.100)), smooth(0.45, 0.9, abs(sin(a))) * smooth(1.36, 1.44, y));
+  const out = lerp(e0[2], e1[2], u) + D.fold * 0.0045 * cos(u * PI * 2 * (D.many ?? 4)) * (0.6 + 0.4 * sin(v * 9 + u * 3));
   lies(NOMINAL[D.frame], heavy, a, y, o);
   const R = hypot(o.x, o.z), k = (R + out) / R;
   o.x *= k; o.z *= k; o.y += out * smooth(1.40, 1.50, y);
