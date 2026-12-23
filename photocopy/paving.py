@@ -191,6 +191,11 @@ def _turned(line) -> float:
     return float(np.abs(np.diff(np.unwrap(np.arctan2(d[:, 1], d[:, 0])))).sum() / max(line.length, 1))
 
 
+def ledges(w) -> list:
+    """The walls that hold up a bank or a yard (embank.py): paving ends at them, or it would climb up their face as one bent sheet."""
+    return [shapely.LineString(q[0]).buffer(.4, cap_style="flat") for q in w.data.get("embanked") or [] if len(q[0]) > 1]
+
+
 def kerbs(w, plan: Plan) -> tuple[np.ndarray, list]:
     """(points, runs). A point: x, z, the way out over the pavement, how broad it is, how high, metres along, 1 where a
     wall ends it, and what `joints` adds: which way the slabs lie there, how far off their first joint is, and how high it is behind a kerb
@@ -214,6 +219,8 @@ def kerbs(w, plan: Plan) -> tuple[np.ndarray, list]:
     own = shapely.STRtree([s.geom for s in plan.roads])
     ok = {id(s) for s in plan.kerbed}
     houses = shapely.STRtree(plan.houses) if plan.houses else None
+    fronts, banks = (np.asarray(q, object) for q in (plan.houses, ledges(w)))
+    held_up = shapely.STRtree(banks) if len(banks) else None
     held = beds(plan, garden.outlines(w))
     w.data.setdefault("laid", []).extend((q, surface.SCRUB) for q in held)
     w.data["walled"] = held  # (`garden` plants them)
@@ -253,9 +260,15 @@ def kerbs(w, plan: Plan) -> tuple[np.ndarray, list]:
             if houses is not None:
                 a, b = houses.query(rays, predicate="intersects")
                 d = np.full(n, np.inf)
-                np.minimum.at(d, a, shapely.distance(pts[a], shapely.intersection(rays[a], np.asarray(plan.houses, object)[b])))
+                np.minimum.at(d, a, shapely.distance(pts[a], shapely.intersection(rays[a], fronts[b])))
                 wall = (d < np.where(np.isfinite(hit), wide, reach)).astype(float)
                 wide = np.where(wall > 0, d + .12, wide)
+            if held_up is not None:  # it is no broader for a wall that holds up a yard, but ends there
+                a, b = held_up.query(rays, predicate="intersects")
+                d = np.full(n, np.inf)
+                np.minimum.at(d, a, shapely.distance(pts[a], shapely.intersection(rays[a], banks[b])))
+                wall[d + .12 < wide] = 1
+                wide = np.minimum(wide, d + .12)
             if n > 5:  # no slivers up the gaps between houses
                 wide = np.minimum(wide, ndimage.grey_opening(wide, 5, mode="nearest") + .15)
             walled = np.zeros(n, bool) if held is None else good & shapely.dwithin(held, shapely.points(at + out * .6), .1)
@@ -707,8 +720,11 @@ def level(w, plan: Plan) -> None:
 
 def _paths(w) -> None:
     """A path across a hillside is a shelf cut into it, which a survey with a point every few metres has smoothed away."""
-    out = []
+    out, flights = [], []
     for s in w.data["near"].get("segment", []):
+        if s.props.get("class") == "steps" and s.geom.geom_type == "LineString" and 3 < s.geom.length < 140 and not surface.raised(s):
+            flights.append((s, max(surface.width_of(s) / 2, 1.3) + .3))  # every step lies level, and so does what is paved beside it
+            continue
         if s.props.get("class") not in ("footway", "path", "cycleway", "track", "pedestrian", "living_street") or s.props.get("subclass") in ("sidewalk", "crosswalk", "cycle_crossing") or \
                 s.geom.geom_type != "LineString" or s.geom.length < 4 or surface.raised(s):
             continue
@@ -724,22 +740,35 @@ def _paths(w) -> None:
             out.append((s, max(surface.width_of(s) / 2, .7) + .3))
     if out:
         _grade(w, out, 1.3)
+    if flights:
+        _smooth(w, [s.geom.buffer(reach + BESIDE) for s, reach in flights])
+        _grade(w, flights, 1.3, beside=BESIDE)
 
 
-def _grade(w, streets: list[tuple], soft: float = 2.5, long: float = 2.5, own: float = .15, most: float = 1.6) -> None:
+BESIDE = 3.5  # metres from a sidewalk or a flight of steps to a wall whose foot is at its height
+
+
+def _smooth(w, shapes: list) -> None:
+    """The finer survey has no say here: it is of steps, bins, parked cars and the bank behind."""
+    if (fine := w.data.get("close")) and shapes:
+        fine["more"] = fine["more"] * (1 - ndimage.gaussian_filter(surface.rasterize([(q, 1) for q in shapes], fine["grid"]).astype(np.float32), 1.5))
+
+
+def _grade(w, streets: list[tuple], soft: float = 2.5, long: float = 2.5, own: float = .15, most: float = 1.6, beside: float = 0) -> None:
     """Streets climb along their length and hardly at all across it, whatever a survey makes of the foot of the walls.
     Each with how far from its middle it is level, and maybe a line beside it that has its height; `soft` metres further out the ground is its own again. `long`: how far a
-    rise is drawn out, in steps of 1.5 m; `own`: how much of what the survey has across it stays; `most`: metres dug or filled."""
+    rise is drawn out, in steps of 1.5 m; `own`: how much of what the survey has across it stays; `most`: metres dug or filled;
+    `beside`: how far off a wall may stand whose foot is levelled as well, where they have no `soft` as broad as a street's."""
     at, up, broad = [], [], []
-    for s, reach, *beside in streets:
+    for s, reach, *by in streets:
         n = max(3, round(s.geom.length / 1.5) + 1)
         brink = np.zeros(n, bool)
         p = shapely.get_coordinates(shapely.line_interpolate_point(s.geom, np.linspace(0, s.geom.length, n)))[:, :2]
         t = np.gradient(p, axis=0)
         t /= np.maximum(np.hypot(*t.T), 1e-6)[:, None]
         side = np.stack([-t[:, 1], t[:, 0]], 1)
-        if beside:
-            y = w.height(*shapely.get_coordinates(shapely.line_interpolate_point(beside[0], shapely.line_locate_point(beside[0], shapely.points(p)))).T)
+        if by:
+            y = w.height(*shapely.get_coordinates(shapely.line_interpolate_point(by[0], shapely.line_locate_point(by[0], shapely.points(p)))).T)
         else:
             y = np.array([w.height(*(p + side * o).T) for o in (-1, 0, 1)])
             brink, y = np.ptp(y, axis=0) > 1.8, np.median(y, axis=0)  # drawn along the top of a wall by a map that is a step off: the street above or the quay below?
@@ -769,18 +798,25 @@ def _grade(w, streets: list[tuple], soft: float = 2.5, long: float = 2.5, own: f
     w.ground[0][near] += (np.clip(more - keep, -most, most) * t * t * (3 - 2 * t) * level).astype(w.ground[0].dtype)
     # and on out to the walls that line it, where a survey takes steps, stalls and the foot of a front for a bank of earth
     walls = [(q, 1) for f in w.data["near"].get("building", []) if not f.props.get("is_underground") for q in (f.geom.buffer(2.6).difference(f.geom.buffer(-2)),) if not q.is_empty]
-    if not walls or soft < 2:
+    if not walls or (soft < 2 and not beside):
         return
     foot = surface.rasterize(walls, g) > 0
     x, z = (q[foot] for q in g.centres())
     d, i = tree.query(np.column_stack([x, z]), k=6)
     i = np.minimum(i, len(at) - 1)
     k = 1 / np.maximum(d, .3) ** 3
-    more = (up[i] * k).sum(1) / k.sum(1) - w.ground[0][foot]
-    t = np.clip((broad[i[:, 0]] + 7.5 - d[:, 0]) / 2, 0, 1) * np.clip((2.4 - np.abs(more)) / .5, 0, 1)
+    level, far = (up[i] * k).sum(1) / k.sum(1), np.clip((broad[i[:, 0]] + (beside + 2 if beside else 7.5) - d[:, 0]) / 2, 0, 1)
     lift = np.zeros(w.ground[0].shape, np.float32)
-    lift[foot] = (more - np.clip(more * .15, -.15, .15)) * t
-    w.ground[0] += ndimage.gaussian_filter(lift, .8 / g.cell).astype(w.ground[0].dtype)
+    for turn in range(3 if beside else 1):  # what is smoothed takes a few turns to come down
+        more = level - w.ground[0][foot]
+        if not turn:
+            t = far * np.clip((2.4 - np.abs(more)) / .5, 0, 1)
+        lift[foot] = (more - np.clip(more * .15, -.15, .15)) * t
+        w.ground[0] += ndimage.gaussian_filter(lift, .8 / g.cell).astype(w.ground[0].dtype)
+    if beside and (fine := w.data.get("close")):
+        lift[:] = 0
+        lift[foot] = t
+        fine["more"] = fine["more"] * (1 - np.clip(g.sample(ndimage.gaussian_filter(lift, .5 / g.cell), *fine["grid"].centres()), 0, 1))
 
 
 def even(w, points: np.ndarray, runs: list) -> None:
@@ -794,10 +830,8 @@ def even(w, points: np.ndarray, runs: list) -> None:
             mid = shapely.LineString(k[a:b, :2] + k[a:b, 2:4] * wide[:, None] / 2) if b - a > 2 else None
             if mid is not None and mid.length > 6:
                 out.append((SimpleNamespace(geom=mid), float(np.median(wide)) / 2 + .2, shapely.LineString(k[a:b, :2] - k[a:b, 2:4] * .4)))
-    fine = w.data.get("close")
-    if fine and out:  # the finer survey is of the bank too
-        fine["more"] = fine["more"] * (1 - ndimage.gaussian_filter(surface.rasterize([(q.geom.buffer(reach + .3), 1) for q, reach, _ in out], fine["grid"]).astype(np.float32), 1.5))
-    _grade(w, out, .9, 1.8, most=2.8)
+    _smooth(w, [q.geom.buffer(reach + .3) for q, reach, _ in out])
+    _grade(w, out, .9, 1.8, most=2.8, beside=BESIDE)
 
 
 def sections(w, plan: Plan) -> None:
@@ -948,6 +982,7 @@ def yards(w, k: np.ndarray, grid) -> np.ndarray:
     if "paved" not in w.data:
         return k
     k, left = squares.rest(w, k, grid)
+    left = [g for g, _ in squares.apart([(g, 0) for g in left], ledges(w))]
     _, tint, h = _stone(w)
     laid = [q for q in h.walk if q[0] != TAR] + [q for q in h.foot if q[0] == STONE] or [(CONCRETE, 1)]
     houses = [q for f in w.data["near"].get("building", []) if not f.props.get("is_underground") for q in getattr(f.geom, "geoms", [f.geom]) if q.geom_type == "Polygon" and q.area > 12]
@@ -974,6 +1009,8 @@ def lay(w) -> None:
         found = [(p, k) for g, k in found for q in [g.difference(edge)] for p in getattr(q, "geoms", [q]) if p.geom_type == "Polygon" and p.area > 4]
     if lots := squares.aprons(w, plan):
         found = [(g, CONCRETE) for g in lots] + [(p, k) for g, k in found for p in getattr(g.difference(shapely.union_all(lots)), "geoms", [g.difference(shapely.union_all(lots))]) if p.geom_type == "Polygon" and p.area > 6]
+    if banks := ledges(w):
+        found = squares.apart(found, banks)
     points, runs = seen(w, points, runs, tint)
     more, also = lanes(w, plan, len(points), shapely.union_all([g for g, _ in found]) if found else None)
     w.data["kerb_runs"] = runs = runs + also
@@ -988,7 +1025,7 @@ def lay(w) -> None:
     for first, n, *_ in w.data["kerb_runs"]:
         k = w.data["kerbs"][first:first + n]
         strips_.append(shapely.Polygon(np.concatenate([k[:, :2], (k[:, :2] + k[:, 2:4] * k[:, 4:5])[::-1]])))
-    trodden = squares.apart(trodden, strips_)
+    trodden = squares.apart(trodden, strips_ + ledges(w))
     squares.lay(w, plan.houses, trodden, tint, h.high)
     w.data["laid"] += [(g.buffer(-.75), surface.PAVING) for g, _ in trodden]  # the ground's own cells are too coarse for its edge
     w.data["walks"] = [g for g, _ in trodden]
