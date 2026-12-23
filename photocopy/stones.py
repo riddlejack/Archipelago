@@ -24,11 +24,12 @@ def named(words: str) -> str | None:
     return best and best[1]
 
 
-def suits(colour, bedded: float) -> dict[str, float]:
-    """How well each kind's own cliffs go with what is seen from above: `colour` in linear light, `bedded` from 0, massive, to 1, in level beds."""
+def suits(colour, bedded: float, hue: float = 1.) -> dict[str, float]:
+    """How well each kind's own cliffs go with what is seen from above: `colour` in linear light, `bedded` from 0, massive, to 1, in level beds.
+    `hue` is how far its hue tells one kind from another."""
     def told(q):
         r, g, b = (max(float(v), 1e-3) for v in q)
-        return np.array([math.log(.21 * r + .72 * g + .07 * b) * .5, math.log(r / b), math.log(g / r) * 1.5])  # light, which soil and wet change most, then hue
+        return np.array([math.log(.21 * r + .72 * g + .07 * b) * .5, math.log(r / b) * hue, math.log(g / r) * 1.5 * hue])  # light, which soil and wet change most, then hue
     at, out = told(colour), {}
     for k in library.surfaces(PACK)["kinds"]:
         off = at - told(k["colour"])
@@ -38,7 +39,9 @@ def suits(colour, bedded: float) -> dict[str, float]:
 
 def scores(w, colour, bedded: float) -> dict[str, float]:
     """How likely each kind is here, adding up to one: what a map or somebody says of the place (the fact `rock`), weighed by what is seen from above."""
-    told, seen = w.fact("rock"), suits(colour, bedded)
+    # (in a desert every rock wears the same rust, grey limestone and all)
+    wet = w.fact("climate.wet")
+    told, seen = w.fact("rock"), suits(colour, bedded, float(np.clip((wet.value - .1) / .1, .3, 1)) if wet else 1.)
     if told and told.how == "told" and told.value in KINDS:
         return {k: float(k == told.value) for k in KINDS}
     maps = (told and told.shares) or {}

@@ -93,6 +93,9 @@ export class Grain {
       p = at.p2;
       [dx, dy] = at.d2 ?? [dFdx(p).toVar(), dFdy(p).toVar()];
       stands = at.s2 ?? at.n2;
+      // (in the sides of a deep pit a facet can stand far from what its corners say, and is dressed by itself: a chip shows less than a smear)
+      const flat = normalize(cross(dx, dy)).toVar(), turn = dot(flat, stands).toVar();
+      stands = select(abs(turn).lessThan(0.72), flat.mul(select(turn.lessThan(0), float(-1), float(1))), stands).toVar();
       ledge = smoothstep(0.78, 0.6, abs(dot(stands, face))).toVar();
       grad.assign(at.n.sub(at.n2).mul(ledge));
       face = select(ledge.greaterThan(0.5), stands, face).toVar();

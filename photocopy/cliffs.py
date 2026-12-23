@@ -566,7 +566,7 @@ def _tint(w, r: int, bedded: float) -> np.ndarray:
         l = q @ [.3, .6, .1]
         # dry grass and soil on the ledges are browner than the stone: only a strong colour is the rock's, or any in a desert
         cov, wet = w.data["covers"][r], w.fact("climate.wet")
-        dry = float(np.clip((.16 - wet.value) / .08, 0, 1)) if wet else 0.  # a desert, not a dry summer
+        dry = float(np.clip((.2 - wet.value) / .08, 0, 1)) if wet else 0.  # a desert, not a dry summer
         desert = 0 if cov is None else min(1, 1.6 * float(np.isin(cov[ndimage.binary_dilation(face, iterations=2)], (20, 60)).mean()))
         if dry > 0:
             # where it hardly rains nothing hides the ground, and what lies beside a wall came off it. A wall seen from above is blue with
