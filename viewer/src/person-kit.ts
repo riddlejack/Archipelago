@@ -8,7 +8,7 @@ import { HEAD_Z, along, clamp, lerp, smooth } from './person-form';
 type Kind = 'f4' | 'i2' | 'u2' | 'i1' | 'u1' | 'webp';
 interface Doc {
   parts: Record<string, [at: number, kind: Kind, shape: number[]]>;
-  head: number; eye: number; lash: number; glass: number; points: number; ways: number; mirror: number; metre: number;
+  head: number; eye: number; lash: number; glass: number; points: number; ways: number; metre: number;
   corners: string[][]; luck: [name: string, usual: number][]; poses: string[]; near: number[];
 }
 /** Points of a part, x y z one after another, which way they face, how open to the sky, and three or four numbers more. */
@@ -21,7 +21,7 @@ export interface Kit {
   /** how far each shape goes at most: metres, and of a normal */
   far: Float32Array; tilt: Float32Array;
   hands: Points[]; handNear: Uint16Array; handMid: Uint16Array; foot: Points; footNear: Uint16Array;
-  /** four faces side by side: what differs from plain skin, young man, young woman, old man, old woman; then brows, lips and beard beside eight locks of hair */
+  /** four half faces side by side: what differs from plain skin, young man, young woman, old man, old woman; then brows, lips and beard (hairs by rank: the more somebody has, the lower those that show) beside eight locks of hair */
   skin: THREE.Texture; marks: THREE.Texture;
 }
 
@@ -58,7 +58,7 @@ async function unpack(raw: ArrayBuffer): Promise<Kit> {
     return t;
   };
 
-  const n = doc.points, half = n, at = run<Int16Array>('at', n), facing = run<Int8Array>('facing', n), uv = run<Uint16Array>('uv', n), sky = part<Uint8Array>('sky'), tag = part<Uint8Array>('tag'), line = part<Uint8Array>('line'), beard = part<Uint8Array>('beard'), one = part<Uint16Array>('one'), size = part<Float32Array>('size'), ways = run<Int8Array>('ways', n), near = part<Uint16Array>('near');
+  const n = doc.points, half = n, at = run<Int16Array>('at', n), facing = run<Int16Array>('facing', n), uv = run<Uint16Array>('uv', n), sky = part<Uint8Array>('sky'), tag = part<Uint8Array>('tag'), line = part<Uint8Array>('line'), beard = part<Uint8Array>('beard'), one = part<Uint16Array>('one'), size = part<Float32Array>('size'), ways = run<Int8Array>('ways', n), near = part<Uint16Array>('near');
   who = part<Float32Array>('who');
   const P = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) { P[i * 3] = at[i] / doc.metre; P[i * 3 + 1] = at[n + i] / doc.metre + 1.5; P[i * 3 + 2] = at[2 * n + i] / doc.metre; }
@@ -79,13 +79,24 @@ async function unpack(raw: ArrayBuffer): Promise<Kit> {
       o[k] /= l; o[k + 1] /= l; o[k + 2] /= l;
     }
   };
+  // what lies next to what, to take the steps of so few whole numbers out of how a shape turns the skin
+  const beside: [number, number][] = [], count = new Float32Array(n), sum = new Float32Array(n * 3);
+  for (let i = 0; i < skin.length; i += 3) for (const [a, b] of [[0, 1], [1, 2], [2, 0]]) { const u = one[skin[i + a]], v = one[skin[i + b]]; beside.push([u, v]); count[u]++; count[v]++; }
+  const eased = (d: Float32Array): void => {
+    sum.fill(0);
+    for (const [u, v] of beside) for (let c = 0; c < 3; c++) { sum[u * 3 + c] += d[v * 3 + c]; sum[v * 3 + c] += d[u * 3 + c]; }
+    for (let i = 0; i < doc.head; i++) { const k = one[i]; if (k === i) for (let c = 0; c < 3; c++) d[i * 3 + c] = d[i * 3 + c] * 0.45 + (sum[i * 3 + c] / Math.max(count[i], 1)) * 0.55; }
+    for (let i = 0; i < doc.head; i++) { const k = one[i]; if (k !== i) for (let c = 0; c < 3; c++) d[i * 3 + c] = d[k * 3 + c]; else if (Math.abs(P[i * 3]) < 1e-5) d[i * 3] = 0; }
+  };
   normals(P, N0);
   for (let s = 0; s < SHAPES; s++) {
     const w = size[s] / 127, o = s * n * 3;
     for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) Q[i * 3 + c] = P[i * 3 + c] + ways[o + c * n + i] * w * 0.5;
     normals(Q, N1);
     let m = 1e-4;
-    for (let i = 0; i < doc.head * 3; i++) { const d = (N1[i] - N0[i]) * 2; turn[o + i] = d; if (Math.abs(d) > m) m = Math.abs(d); }
+    for (let i = 0; i < doc.head * 3; i++) N1[i] -= N0[i];
+    eased(N1);
+    for (let i = 0; i < doc.head * 3; i++) { const d = N1[i] * 2; turn[o + i] = d; if (Math.abs(d) > m) m = Math.abs(d); }
     tilt[s] = Math.min(m, 1.5);
   }
 
@@ -96,9 +107,9 @@ async function unpack(raw: ArrayBuffer): Promise<Kit> {
     const open = Math.max(sky[i], 215 * smooth(1.515, 1.490, y)), v = uv[n + i] / 65535, crease = y - hairline(Math.atan2(x, z - HEAD_Z));
     data[o] = (u16(x / 0.4 + 0.5) | (u16((y - 1.4) / 0.4) << 16)) >>> 0;
     data[o + 1] = (u16(z / 0.4 + 0.5) | (open << 16) | (((line[i] >> 4) | (beard[i] & 240)) << 24)) >>> 0;
-    data[o + 2] = (three((facing[i] / 127) * m, facing[n + i] / 127, facing[2 * n + i] / 127) | (tag[i] << 30)) >>> 0;
-    // the other cheek's picture is the other half of the tile; an eye is round
-    data[o + 3] = (Math.round((side && isEye ? 1 - uv[i] / 65535 : uv[i] / 65535) * 4095) | (Math.round((side && i < doc.eye && tag[i] === 0 && uv[i] < 64000 ? doc.mirror - v : v) * 4095) << 12) | (Math.round(clamp(crease / 0.12 + 0.5) * 255) << 24)) >>> 0;
+    data[o + 2] = (three((facing[i] / 8000) * m, facing[n + i] / 8000, facing[2 * n + i] / 8000) | (tag[i] << 30)) >>> 0;
+    // both cheeks have the one picture; an eye is round
+    data[o + 3] = (Math.round((side && isEye ? 1 - uv[i] / 65535 : uv[i] / 65535) * 4095) | (Math.round(v * 4095) << 12) | (Math.round(clamp(crease / 0.12 + 0.5) * 255) << 24)) >>> 0;
     for (let s = 0; s < SHAPES; s++) {
       const q = s * n * 3, r = tilt[s];
       data[o + 4 + s] = three((ways[q + i] / 127) * m, ways[q + n + i] / 127, ways[q + 2 * n + i] / 127);

@@ -25,6 +25,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 from scipy import ndimage
+from scipy.spatial import cKDTree
 
 DATA, PACK = Path(sys.argv[1]) / "data", Path(sys.argv[2])
 OUT = Path(__file__).resolve().parent.parent / "public" / "people"
@@ -96,7 +97,7 @@ def normals(P, T):
 
 HEAD_Z = -0.012
 SCALP = np.array([
-    [1.750, 0.004, -0.018, -0.030], [1.747, 0.026, 0.014, -0.056], [1.738, 0.0455, 0.042, -0.077], [1.722, 0.0615, 0.066, -0.093], [1.700, 0.0720, 0.082, -0.1025], [1.680, 0.0760, 0.0885, -0.106], [1.660, 0.0772, 0.0902, -0.1065],
+    [1.750, 0.004, -0.016, -0.030], [1.747, 0.026, 0.020, -0.056], [1.738, 0.0455, 0.050, -0.077], [1.722, 0.0615, 0.0725, -0.093], [1.700, 0.0720, 0.0862, -0.1025], [1.680, 0.0760, 0.0900, -0.106], [1.660, 0.0772, 0.0902, -0.1065],
     [1.640, 0.0765, 0.0865, -0.104], [1.620, 0.0745, 0.0845, -0.097], [1.600, 0.0722, 0.0852, -0.088], [1.580, 0.0688, 0.0862, -0.078], [1.560, 0.0640, 0.0862, -0.071], [1.545, 0.0596, 0.0850, -0.068], [1.532, 0.0560, 0.0830, -0.067],
     [1.523, 0.0550, 0.0740, -0.067], [1.516, 0.0550, 0.0580, -0.068], [1.508, 0.0550, 0.0470, -0.069], [1.490, 0.0560, 0.0410, -0.071], [1.465, 0.0590, 0.0400, -0.075], [1.440, 0.0620, 0.0400, -0.078]])[::-1]
 row = lambda y: [np.interp(y, SCALP[:, 0], SCALP[:, k]) for k in (1, 2, 3)]
@@ -164,7 +165,7 @@ def seated(P, neck):
     s = np.exp(np.mean(np.log([0.152 / wide, 0.194 / deep, 0.1155 / tall])))
     X = (P - [0, e[1], 0]) * s + [0, EYE_Y, 0]
     front = X[ON][(np.abs(X[ON][:, 0]) < 0.02) & (X[ON][:, 1] > 1.698) & (X[ON][:, 1] < 1.712)][:, 2].max()
-    X[:, 2] += 0.0788 - front  # the plain skull there, so that one brow goes over into the other without a step
+    X[:, 2] += row(1.705)[1] - front  # the plain skull there, so that one brow goes over into the other without a step
     m = skull_share(X)[:, None]
     X = X * (1 - m) + scalp_out(X) * m
     X = smoothed(X, smooth(1.655, 1.675, X[:, 1]) * smooth(1.728, 1.706, X[:, 1]) * smooth(0.020, 0.050, X[:, 2]), 140)
@@ -226,10 +227,13 @@ def slider(up, down):
 
 
 # the base mesh's middling people are a sullen lot, and its women have men's bones: what to give them all, and what to give women
-GRACE = [("mouthCorners", 0.50, 0), ("under", -0.15, 0), ("mouthOut", -0.15, 0), ("browLow", -0.10, -0.30), ("browOut", -0.10, -0.40), ("eyesBig", 0.10, 0.30), ("eyesOpen", 0.20, 0.20), ("jaw", 0, -0.35), ("chinWide", 0, -0.35), ("chinOut", 0, -0.15), ("noseWide", 0, -0.20), ("noseOut", 0, -0.20), ("noseBridge", 0, -0.20), ("lipUpper", 0, 0.12), ("cheekIn", 0, -0.2), ("browTilt", 0, 0.25)]
+GRACE = [("mouthCorners", 0.24, 0), ("under", -0.15, 0), ("mouthOut", -0.15, 0), ("browLow", -0.10, -0.30), ("browOut", -0.10, -0.40), ("eyesBig", 0.04, 0.18), ("eyesOpen", 0.05, 0.08), ("jaw", 0, -0.35), ("chinWide", 0, -0.35), ("chinOut", 0, -0.15), ("noseWide", 0, -0.20), ("noseOut", 0, -0.20), ("noseBridge", 0, -0.20), ("lipUpper", -0.05, 0.12), ("cheekIn", 0, -0.2), ("browTilt", 0, 0.25)]
+# and what years do to a face over what the base mesh says of them
+YEARS = {"baby": [("mouthWide", -0.35), ("noseOut", -0.15), ("cheeks", 0.15)], "child": [("mouthWide", -0.15), ("eyesBig", 0.10), ("cheeks", 0.15)], "young": [],
+         "old": [("lipUpper", -0.55), ("lipLower", -0.40), ("mouthCorners", -0.12), ("noseLong", 0.20), ("noseTip", -0.25), ("ears", 0.35), ("lobes", 0.50), ("bags", 0.45), ("fold", 0.30), ("cheeks", -0.20), ("eyesBig", -0.12), ("lived", 0.25)]}
 _by = {n: slider(u, d) for n, u, d, _ in LUCK}
 for (r, g, a, b), X in corners.items():
-    X += sum(_by[n] * (k + (w if g == "female" and a in ("young", "old") else 0)) for n, k, w in GRACE)
+    X += sum(_by[n] * (k + (w if g == "female" and a in ("young", "old") else 0)) for n, k, w in GRACE) + sum((_by[n] * k for n, k in YEARS[a]), 0)
 MIDDLE = np.mean([corners[r, g, "young", "averageweight"] for r in RACES for g in SEXES], 0)
 LUCK = [(n, u, d, round(s * MUCH, 3)) for n, u, d, s in LUCK]
 luck = np.array([slider(u, d) for _, u, d, _ in LUCK])
@@ -238,12 +242,30 @@ acts = np.array([unit("eye-left-closure"), 0.55 * unit("mouth-corner-puller") + 
 
 # ------------------------------------------------------------------------------------------------ the mesh: left half, no more points than a face needs
 
-TILE = (512, 1024)
+TILE, FINE = (384, 768), (512, 1024)  # of the skin, and of what is drawn on it hair by hair
 U0, U1, V0, V1 = 0.632, 1.0, 0.128, 0.838  # the part of the base mesh's skin that is the face
 
 
+AXIS = 0.96637 / 2  # where in it the middle of the face runs
+# the tile is one half of the face, down and across; what one looks at gets most of it
+_d0 = np.linspace(0, 1, 401)
+_d1 = 0.22 + smooth(0.36, 0.46, _d0) * smooth(1.0, 0.90, _d0)
+_d1 = np.concatenate([[0], np.cumsum(_d1[1:] + _d1[:-1])])
+_d1 = _d1 / _d1[-1]
+RIM_A, STEEP = 0.012, 4.0
+
+
 def tiled(uv):
-    return np.stack([(uv[..., 0] - U0) / (U1 - U0), (V1 - uv[..., 1]) / (V1 - V0)], -1)
+    """Where in the tile a point of the base mesh's skin is: across from the middle of the face, and down."""
+    down = np.interp((uv[..., 0] - U0) / (U1 - U0), _d0, _d1)
+    across = np.log1p(STEEP * np.abs(uv[..., 1] - AXIS) / ((V1 - V0) / 2)) / np.log1p(STEEP)
+    return np.stack([RIM_A + across * (1 - 2 * RIM_A), down], -1)
+
+
+def untiled(size):
+    """And back, for every pixel of it: where in the base mesh's skin."""
+    x, y = np.meshgrid((np.arange(size[0]) + 0.5) / size[0], (np.arange(size[1]) + 0.5) / size[1])
+    return np.interp(y, _d1, _d0) * (U1 - U0) + U0, AXIS + np.expm1(np.clip((x - RIM_A) / (1 - 2 * RIM_A), 0, 1) * np.log1p(STEEP)) / STEEP * (V1 - V0) / 2
 
 
 low = {v for f, _ in FACE for v in f if MIDDLE[v][1] < 1.452}
@@ -384,6 +406,13 @@ LASH = [(f, t) for f, t, g in zip(F, FT, FG) if g == "helper-l-eyelashes-2"]
 LASH_W = {}
 LASH_T = np.array([[LASH_W.setdefault((f[i], t[i]), len(LASH_W)) for i in tri] for f, t in LASH for tri in ((0, 1, 2), (0, 2, 3))])
 LASH_V, LASH_U = np.array([v for v, _ in LASH_W]), np.array([u for _, u in LASH_W])
+# with them go the teeth one sees when a mouth opens: the left half of the upper row, and the front of the lower
+_teeth = [f for f, g in zip(F, FG) if (g == "helper-upper-teeth" or g == "helper-lower-teeth" and MIDDLE[f][:, 2].mean() > 0.060) and MIDDLE[f][:, 0].mean() > 0]
+TOOTH_V = np.unique(_teeth)
+NH = len(LASH_V)
+LASH_T = np.concatenate([LASH_T, np.searchsorted(TOOTH_V, triangles([(f, f) for f in _teeth])[0]) + NH])
+LASH_V = np.concatenate([LASH_V, TOOTH_V])
+print(f"teeth: {2 * (len(LASH_T) - 0)} triangles with the lashes")
 NS, NE, NL = len(OF), len(DIRS), len(LASH_V)
 
 # glasses: the left half of a frame and what is in it, hung on where the eyes, the bridge of the nose and the ears are
@@ -469,8 +498,8 @@ G = np.concatenate([CP - MEAN, LP]) * care[None, :, None]
 G = G.reshape(len(G), -1)
 C = np.concatenate(crowd, 1)
 C0 = C - C.mean(0)
-X = C0 @ G
-U_, S_, Vh = np.linalg.svd(X - X.mean(0), full_matrices=False)
+_l, _q = np.linalg.eigh(C0.T @ C0)
+S_, Vh = np.linalg.svd((_q * np.sqrt(np.maximum(_l, 0))).T @ G, full_matrices=False)[1:]  # as of C0 @ G, which is a great deal bigger
 print("of all there is to see, the shapes hold", np.round(np.cumsum(S_ ** 2)[[3, 7, 11, 15, 19, 23, WAYS - 1]] / np.sum(S_ ** 2), 4))
 B = Vh[:WAYS]
 A = G @ B.T  # how much of each shape a corner or a stroke of luck brings
@@ -546,7 +575,7 @@ eye0, lash0, glass0 = nh, nh + NE, nh + NE + NL
 SRC, OF = OF[used], OF[used]
 UV = np.zeros((len(MEAN), 2))
 TAG = np.zeros(len(MEAN))  # 0 skin, 1 inside the mouth, 2 behind the lids
-LINE = np.zeros(len(MEAN))  # the edge of the lids, where lashes grow
+LINE = np.zeros(len(MEAN))  # the edge of the lids, where lashes grow, and where the lips meet
 PLAIN = (0.985, 0.02)  # a corner of the tile with nothing on it
 _lids = {v for v, u in W if u == -2}
 _lips = {v for v, u in W if u == -1}
@@ -554,13 +583,17 @@ for i, w in enumerate(used):
     v, u = W[w]
     UV[i] = tiled(VT[u]) if u >= 0 else PLAIN
     TAG[i] = {-1: 1, -2: 2}.get(u, 0)
-    LINE[i] = v in _lids
+    LINE[i] = v in _lids or v in _lips
 UV[eye0:lash0] = DIRS[:, :2] * 0.5 + 0.5
 _l = VT[LASH_U]
-UV[lash0:glass0] = (_l - _l.min(0)) / (_l.max(0) - _l.min(0))
+UV[lash0:lash0 + NH] = (_l - _l.min(0)) / (_l.max(0) - _l.min(0))
+_q = MIDDLE[TOOTH_V]  # along the row, and from gum to edge
+_up = np.isin(TOOTH_V, group("helper-upper-teeth"))
+for k in (True, False):
+    UV[lash0 + NH:glass0][_up == k] = np.stack([np.arctan2(_q[_up == k][:, 0], _q[_up == k][:, 2] - 0.030) / 1.6, (_q[_up == k][:, 1] - _q[_up == k][:, 1].min()) / np.ptp(_q[_up == k][:, 1]) * (1 if k else -1) * 0.5 + 0.5], 1)
+TAG[lash0 + NH:glass0] = 3
 UV[glass0:] = 0.5
 TAG[glass0 + 4 * RIM: glass0 + 5 * RIM + 1] = 1  # the lens
-MIRROR_V = (2 * V1 - 0.96637) / (V1 - V0)
 
 BIG = whole(MEAN)
 BIG_T = both(NEAR, len(MEAN))
@@ -575,6 +608,7 @@ _same = np.concatenate([_one, np.where(_same[_n:] < _n, _one, _one + _n)])
 N0 = normals(BIG, _same[BIG_T])[_same][:_n]
 N0[eye0:lash0] = DIRS / np.linalg.norm(DIRS, axis=1, keepdims=True)
 N0[lash0:glass0] = [0, 0.3, 0.95]
+N0[lash0 + NH:glass0] = (_q - [0, 0, 0.030]) * [1, 0, 1] / np.linalg.norm((_q - [0, 0, 0.030]) * [1, 0, 1], axis=1, keepdims=True)
 N0[glass0:] = normals(MEAN[glass0:], GLASS_T)
 
 
@@ -619,7 +653,7 @@ def drawn(uv, T, val, size):
     for t in T:
         (x0, y0), (x1, y1), (x2, y2) = q[t]
         a = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0)
-        if abs(a) < 1e-9 or max(x0, x1, x2) - min(x0, x1, x2) > w * 0.5:
+        if abs(a) < 1e-9 or max(x0, x1, x2) - min(x0, x1, x2) > w * 0.9:
             continue
         X0, X1, Y0, Y1 = max(int(min(x0, x1, x2) - 1), 0), min(int(max(x0, x1, x2) + 2), w), max(int(min(y0, y1, y2) - 1), 0), min(int(max(y0, y1, y2) + 2), h)
         if X0 >= X1 or Y0 >= Y1:
@@ -633,18 +667,21 @@ def drawn(uv, T, val, size):
     return im, hit
 
 
-FT_ = np.array([[(f[i], t[i]) for i in tri] for f, t in FACE if sheet(t) == 0 for tri in ((0, 1, 2), (0, 2, 3))])
+FT_ = np.array([[(f[i], t[i]) for i in tri] for f, t, k in keep if k == 0 for tri in ((0, 1, 2), (0, 2, 3))])
 _x = np.zeros((len(VT), 4))
 _x[FT_[..., 1].ravel(), :3] = MIDDLE[FT_[..., 0].ravel()]
 _x[FT_[..., 1].ravel(), 3] = skull_share(MIDDLE)[FT_[..., 0].ravel()]
+onward = lambda a, on: a[tuple(ndimage.distance_transform_edt(~on, return_distances=False, return_indices=True))]
 WHERE, ON_FACE = drawn(tiled(VT), FT_[..., 1], _x, TILE)
 px, py, pz = np.abs(WHERE[..., 0]), WHERE[..., 1], WHERE[..., 2]
 lin = lambda c: np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+_from = untiled(TILE)
 
 
 def tile_of(im):
-    w, h = im.size
-    return im.resize(TILE, Image.LANCZOS, box=(U0 * w, (1 - V1) * h, U1 * w, (1 - V0) * h))
+    a = np.asarray(im, float) / 255
+    h, w = a.shape[:2]
+    return np.stack([ndimage.map_coordinates(a[..., c], [(1 - _from[1]) * h - 0.5, _from[0] * w - 0.5], order=1, mode="nearest") for c in range(3)], -1)
 
 
 def blurred(a, s, w):
@@ -655,71 +692,116 @@ def blurred(a, s, w):
 cheek = ON_FACE & (pz > 0.03) & (py > 1.57) & (py < 1.67) & ((px > 0.02) | (py > 1.655))
 SKINS = [("young", "male"), ("young", "female"), ("old", "male"), ("old", "female")]
 sheets, lips = [], 0
+_hers = lin(tile_of(Image.open(PACK / "skins/young_caucasian_female/young_lightskinned_female_diffuse.png").convert("RGB")))
+_hers = _hers / np.median(_hers[cheek], 0)
 # where hair grows below the skull that is everybody's: before the ear, and the nape
 _a = np.degrees(np.arctan2(px, pz - HEAD_Z))
-grown = ndimage.gaussian_filter(np.where(ON_FACE, smooth(1.600, 1.622, py) * smooth(66, 76, _a) * smooth(97, 90, _a) + smooth(1.535, 1.560, py) * smooth(122, 138, _a), 0), 3)
+grown = ndimage.gaussian_filter(np.where(ON_FACE, smooth(1.600, 1.622, py) * smooth(66, 76, _a) * smooth(97, 90, _a) + smooth(1.535, 1.560, py) * smooth(122, 138, _a), 0), 6)
+_m = bell(px, 0, 0.030) * bell(py, 1.560, 0.017) * (pz > 0.05)
 for age, sex in SKINS:
-    c = lin(np.asarray(tile_of(Image.open(PACK / f"skins/{age}_caucasian_{sex}/{age}_lightskinned_{sex}_diffuse.png").convert("RGB")), float) / 255)
+    c = lin(tile_of(Image.open(PACK / f"skins/{age}_caucasian_{sex}/{age}_lightskinned_{sex}_diffuse.png").convert("RGB")))
     c = c / np.median(c[cheek], 0)
+    if (age, sex) != ("young", "female"):  # the others' lips are painted with teeth between them: hers do for all
+        c = c * (1 - smooth(0.3, 0.5, _m)[..., None]) + _hers * smooth(0.3, 0.5, _m)[..., None]
     # the light it was photographed in goes; what is left is the skin's own
-    wide = blurred(c, 40, ON_FACE)
+    wide = blurred(c, 90, ON_FACE)
     c = c / (wide.mean(-1, keepdims=True) ** 0.40 * wide ** 0.55)
     c = c / np.median(c[ON_FACE & (WHERE[..., 3] < 0.05) & (pz > 0.02) & (py > 1.56)], 0)
     # and on the forehead, which goes over into skin with nothing on it, more of it still
-    c = c / blurred(c, 11, ON_FACE) ** (0.85 * smooth(1.648, 1.664, py) * smooth(0.02, 0.05, pz))[..., None]
+    c = c / blurred(c, 24, ON_FACE) ** (0.85 * smooth(1.648, 1.664, py) * smooth(0.02, 0.05, pz))[..., None]
     if age == "young":
         red = c[..., 0] / np.maximum(c[..., 1], 1e-3)
         lips = lips + red / 2
     s_ = WHERE[..., 3:]
-    fine = c / np.maximum(blurred(c, 5, ON_FACE), 1e-3)
+    fine = c / np.maximum(blurred(c, 11, ON_FACE), 1e-3)
     s_ = np.maximum(s_, grown[..., None])
+    if age == "old":  # theirs shows further down, and what is left of the light is yellow and blue
+        s_ = np.maximum(s_, (smooth(60, 70, _a) * smooth(1.590, 1.612, py) * (1 - bell(_a, 100, 9) * smooth(1.655, 1.64, py)) + smooth(112, 124, _a) * smooth(1.525, 1.545, py)).clip(0, 1)[..., None])
+        c = c * 0.55 + 0.45 * c.mean(-1, keepdims=True) * [1.03, 0.99, 0.98]
     c = c * (1 - s_) + (1 + 0.14 * (fine - 1)) * s_  # no roots of anybody's hair
     # past the edge of the skin, at the mouth and between the lids, it goes on as at the edge
-    c = c[tuple(ndimage.distance_transform_edt(~ndimage.binary_erosion(ON_FACE, iterations=3), return_distances=False, return_indices=True))]
-    sheets.append(c)
-_m = bell(px, 0, 0.030) * bell(py, 1.560, 0.017) * (pz > 0.05)
-lips = smooth(1.12, 1.42, ndimage.gaussian_filter(lips, 1.0)) * smooth(0.25, 0.5, _m) * ON_FACE
+    sheets.append(onward(c, ndimage.binary_erosion(ON_FACE, iterations=4)))
+lips = smooth(1.14, 1.60, ndimage.gaussian_filter(lips, 2.2)) * smooth(0.25, 0.5, _m)
+lips = onward(lips, ndimage.binary_erosion(ON_FACE, iterations=3)) * smooth(0.15, 0.3, onward(_m, ON_FACE))
+lips = np.asarray(Image.fromarray(lips.astype("f4")).resize(FINE, Image.BICUBIC))
+
+# hairs, one by one: brows and beard. What is kept of each is its rank, so that a shader can say how many of them somebody has
+WHERE2, ON2 = drawn(tiled(VT), FT_[..., 1], _x, FINE)
+_front = ON2 & (WHERE2[..., 1] < 1.70) & (WHERE2[..., 1] > 1.48)
+_at = np.argwhere(_front)
+_tree = cKDTree(WHERE2[_front][:, :3])
+_hair = np.random.default_rng(11)
 
 
-def brow(n):
-    """The hairs of a pair of brows, where they lie on the face."""
-    to = {v: u for v, u in FT_.reshape(-1, 2)}
-    B_, on = [], False
-    for line in open(PACK / f"eyebrows/{n}/{n}.mhclo"):
-        s = line.split()
-        if s[:1] == ["verts"]:
-            on = True
-        elif on and len(s) >= 6:
-            i, w = [int(q) for q in s[:3]], [float(q) for q in s[3:6]]
-            B_.append(sum(tiled(VT[to[a]]) * b for a, b in zip(i, w)))
-        elif on and s and not s[0][0].isdigit():
-            break
-    vt, tri = [], []
-    for line in open(PACK / f"eyebrows/{n}/{n}.obj"):
-        s = line.split()
-        if s[:1] == ["vt"]:
-            vt.append([float(s[1]), 1 - float(s[2])])
-        elif s[:1] == ["f"]:
-            q = [[int(k) - 1 for k in p.split("/")[:2]] for p in s[1:]]
-            tri += [[q[0], q[i], q[i + 1]] for i in range(1, len(q) - 1)]
-    tri = np.array(tri)
-    uv, val = np.array(B_)[tri[..., 0].ravel()], np.array(vt)[tri[..., 1].ravel()]
-    at_, hit = drawn(uv, np.arange(len(uv)).reshape(-1, 3), val, (TILE[0] * 2, TILE[1] * 2))
-    a = np.asarray(Image.open(PACK / f"eyebrows/{n}/{n}.png").convert("RGBA"), float)[..., 3] / 255
-    v = ndimage.map_coordinates(a, [at_[..., 1] * a.shape[0] - 0.5, at_[..., 0] * a.shape[1] - 0.5], order=1) * hit
-    return v.reshape(TILE[1], 2, TILE[0], 2).mean((1, 3))
+def strokes(P, rank, width):
+    """Hairs as lines of points on the face (hairs x points x 3), drawn into the tile: each covers what ranks lower."""
+    d, i = _tree.query(P, k=4)
+    w = 1 / (d + 1e-5)
+    q = (_at[i] * w[..., None]).sum(2) / w.sum(2)[..., None]  # row and column
+    out = np.zeros(FINE[::-1])
+    n = P.shape[1]
+    for h in range(len(P)):
+        if d[h].max() > 0.004:
+            continue
+        for k in range(n - 1):
+            a, b = q[h, k], q[h, k + 1]
+            m = int(np.ceil(np.abs(b - a).max() * 1.5)) + 1
+            t = (np.arange(m) / m)[:, None]
+            c = a + (b - a) * t
+            r = width * (1 - ((k + t[:, 0]) / (n - 1)) ** 2 * 0.75)
+            y0, x0 = np.floor(c).astype(int).T
+            for dy in (-1, 0, 1, 2):
+                for dx in (-1, 0, 1, 2):
+                    y, x = y0 + dy, x0 + dx
+                    ok = (y >= 0) & (y < FINE[1]) & (x >= 0) & (x < FINE[0])
+                    v = rank[h] * np.clip(r + 0.5 - np.hypot(c[:, 0] - y, c[:, 1] - x), 0, 1)
+                    np.maximum.at(out, (y[ok], x[ok]), v[ok])
+    return out
 
 
-brows = np.maximum(brow("eyebrow002"), 0.8 * brow("eyebrow001"))
-# they were drawn for a frown: the ends by the nose go up, the others down
-_y = -np.gradient(py, axis=1)[ON_FACE & (np.abs(py - 1.65) < 0.012) & (px > 0.01) & (px < 0.05)]  # the face lies on its side in the picture
-_by = np.interp(px, [0.008, 0.024, 0.036, 0.054], [0.0020, 0.0006, 0.0, -0.0018]) / np.median(_y)
-brows = ndimage.map_coordinates(brows, [np.broadcast_to(np.arange(TILE[1])[:, None], (TILE[1], TILE[0])), np.arange(TILE[0]) + _by], order=1)
+def on_face(x, y):
+    """The point of the middle face at x, y, seen from the front."""
+    d, i = _flat.query(np.stack([x, y], -1), k=6)
+    w = 1 / (d + 1e-5)
+    return np.stack([x, y, (_fz[i] * w).sum(-1) / w.sum(-1)], -1)
+
+
+_fz = WHERE2[_front & (WHERE2[..., 2] > 0.02)][:, 2]
+_flat = cKDTree(WHERE2[_front & (WHERE2[..., 2] > 0.02)][:, :2])
+# a brow: from the inner end, level, up a little to two thirds of the way, and down to a point
+n = 330
+t = np.sort(_hair.random(n) ** 0.85)
+off = np.clip(_hair.normal(0, 0.45, n), -1, 1)
+half_ = np.interp(t, [0, 0.12, 0.45, 0.75, 1], [0.0022, 0.0034, 0.0031, 0.0021, 0.0008])
+bx = lambda t: 0.0125 + 0.0405 * t
+by = lambda t: np.interp(t, np.linspace(0, 1, 7), [1.6473, 1.6486, 1.6501, 1.6514, 1.6518, 1.6503, 1.6474])
+way = np.radians(np.interp(t, [0, 0.15, 0.45, 0.75, 1], [72, 52, 26, 2, -16])) - off * np.radians(np.interp(t, [0, 0.3, 1], [8, 24, 12])) + _hair.normal(0, 0.10, n)
+long_ = np.interp(t, [0, 0.3, 0.8, 1], [0.0050, 0.0072, 0.0068, 0.0040]) * _hair.uniform(0.75, 1.15, n)
+u = np.linspace(0, 1, 6)[None]
+x0, y0 = bx(t) + _hair.normal(0, 0.0004, n) - np.cos(way) * long_ * 0.35, by(t) + off * half_ - np.sin(way) * long_ * 0.35
+bend = way[:, None] - 0.45 * u
+P_ = on_face(x0[:, None] + np.cumsum(np.cos(bend), 1) * long_[:, None] / 6, y0[:, None] + np.cumsum(np.sin(bend), 1) * long_[:, None] / 6)
+rank = np.clip(1.0 - 0.62 * np.abs(off) ** 1.4 - 0.30 * _hair.random(n) - 0.25 * smooth(0.10, 0.0, t) - 0.12 * smooth(0.8, 1, t), 0.12, 1)
+brows = strokes(P_, rank, 0.36)
 # a beard: under the nose, round the mouth, over the jaw and a little way down the neck
-line_ = np.interp(px, [0, 0.026, 0.045, 0.060, 0.070, 0.078], [1.578, 1.577, 1.563, 1.572, 1.598, 1.640])
-beard = smooth(0.004, -0.006, py - line_) * smooth(1.500, 1.520, py) * smooth(-0.022, -0.006, pz) * (1 - smooth(0.076, 0.082, px))
-beard *= 1 - 0.75 * bell(px, 0, 0.0030) * smooth(1.565, 1.570, py) - 0.55 * bell(px, 0.018, 0.008) * bell(py, 1.545, 0.004)
-beard = np.clip(ndimage.gaussian_filter(beard * ON_FACE, 1.2) - ndimage.gaussian_filter(lips, 1.0) * 1.2, 0, 1)
+line_ = lambda x: np.interp(x, [0, 0.026, 0.045, 0.060, 0.070, 0.078], [1.578, 1.577, 1.563, 1.572, 1.598, 1.640])
+
+
+def beard_at(px, py, pz):
+    b = smooth(0.004, -0.006, py - line_(px)) * smooth(1.500, 1.520, py) * smooth(-0.022, -0.006, pz) * (1 - smooth(0.076, 0.082, px))
+    return b * (1 - 0.75 * bell(px, 0, 0.0030) * smooth(1.565, 1.570, py) - 0.55 * bell(px, 0.018, 0.008) * bell(py, 1.545, 0.004))
+
+
+beard = np.clip(ndimage.gaussian_filter(beard_at(*(np.abs(WHERE2[..., 0]), WHERE2[..., 1], WHERE2[..., 2])) * ON2, 2.5) - ndimage.gaussian_filter(lips, 2.0) * 1.2, 0, 1)
+_area = np.linalg.norm(np.cross(np.gradient(WHERE2[..., :3], axis=0), np.gradient(WHERE2[..., :3], axis=1)), axis=-1) * (beard > 0.05) * ndimage.binary_erosion(ON2, iterations=2)
+i = _hair.choice(_area.size, 4200, p=(_area / _area.sum()).ravel())
+R0 = WHERE2.reshape(-1, 4)[i, :3]
+lip = bell(R0[:, 0], 0.0, 0.030) * smooth(1.560, 1.566, R0[:, 1]) * (R0[:, 2] > 0.06)
+# down, and back along the jaw; outward from the middle over the lip
+go = np.stack([0.10 + 0.9 * lip * np.clip(R0[:, 0] / 0.016, 0.15, 1), -1 + 0.2 * lip, -0.35 * smooth(0.02, 0.05, R0[:, 0])], 1) + _hair.normal(0, 0.16, (len(R0), 3))
+go /= np.linalg.norm(go, axis=1, keepdims=True)
+long_ = 0.0030 * _hair.uniform(0.6, 1.3, len(R0))
+hairs = strokes(R0[:, None] + go[:, None] * (long_[:, None] * np.linspace(0, 1, 4))[..., None], np.clip(beard.ravel()[i] ** 0.5 * (1 - 0.72 * _hair.random(len(R0))), 0, 1), 0.52)
 
 
 # ------------------------------------------------------------------------------------------------ hands
@@ -985,16 +1067,16 @@ n8 = lambda n: np.round(np.clip(n, -1, 1) * 127)
 u8 = lambda x: np.round(np.clip(x, 0, 1) * 255)
 u16 = lambda x: np.round(np.clip(x, 0, 1) * 65535)
 POS = 8000  # to the metre: an eighth of a millimetre
-doc |= {"head": nh, "eye": eye0, "lash": lash0, "glass": glass0, "points": len(MEAN), "ways": WAYS, "mirror": MIRROR_V, "metre": POS,
+doc |= {"head": nh, "eye": eye0, "lash": lash0, "glass": glass0, "points": len(MEAN), "ways": WAYS, "metre": POS,
         "corners": [list(RACES), list(SEXES), list(AGES), list(BUILDS)], "luck": [[n, s] for n, _, _, s in LUCK], "poses": list(POSES)}
 put("at", steps(np.round((MEAN - [0, 1.5, 0]) * POS).T), "i2")
-put("facing", steps(n8(N0).T.astype(int)), "i1")
+put("facing", steps(np.round(N0 * 8000).T.astype(int)), "i2")
 put("uv", steps(u16(UV).T.astype(int)), "u2")
 put("sky", u8(AO), "u1")
 put("tag", TAG, "u1")
 put("line", u8(LINE), "u1")
 _b = np.zeros(len(MEAN))
-_b[:nh] = ndimage.map_coordinates(ndimage.gaussian_filter(beard, 3), [UV[:nh, 1] * TILE[1], UV[:nh, 0] * TILE[0]], order=1) * (TAG[:nh] == 0)
+_b[:nh] = ndimage.map_coordinates(ndimage.gaussian_filter(beard, 5), [UV[:nh, 1] * FINE[1], UV[:nh, 0] * FINE[0]], order=1) * (TAG[:nh] == 0)
 put("beard", u8(_b), "u1")
 put("one", _one[:nh], "u2")
 size_ = np.abs(MORPH).max((1, 2))
@@ -1026,7 +1108,7 @@ def picture(a, q):
 
 
 skin = picture(np.concatenate([np.sqrt(np.clip(c / 2, 0, 1)) for c in sheets], 1), 90)
-marks = picture(np.concatenate([np.stack([brows, lips, beard], -1), np.concatenate([locks, locks[..., :1] * 0], -1)], 1), 82)
+marks = picture(np.concatenate([np.stack([brows, lips, hairs], -1), np.concatenate([locks, locks[..., :1] * 0], -1)], 1), 82)
 for n, raw in (("skin", skin), ("marks", marks)):
     doc["parts"][n] = [sum(map(len, parts)), "webp", [len(raw)]]
     parts.append(raw + b"\0" * (-len(raw) % 4))

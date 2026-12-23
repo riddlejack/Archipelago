@@ -24,6 +24,8 @@ const three = (u: N): N => vec3(u.bitAnd(uint(1023)).toFloat(), u.shiftRight(uin
 const byte = (u: N, at: number): N => u.shiftRight(uint(at)).bitAnd(uint(255)).toFloat().div(255);
 const half = (u: N, at: number): N => u.shiftRight(uint(at)).bitAnd(uint(65535)).toFloat().div(65535);
 
+/** A number of somebody's own, 0 to 1. */
+const own = (seed: N, k: number): N => fract(sin(seed.mul(k)).mul(913.7));
 /** Eyes shut for a moment every five seconds or so. */
 const blinking = (clock: N, seed: N): N => { const t = fract(clock.mul(0.21).add(seed.mul(0.37))); return smoothstep(0.970, 0.982, t).mul(smoothstep(1.0, 0.986, t)); };
 
@@ -43,7 +45,7 @@ export function headAt(kit: Kit, clock: N, level: 0 | 1 | 2, from: N, kind: N, l
       // what the face is doing: lids, smile, mouth, brows
       const talk = step(1024, hands.mod(2048)).mul(smoothstep(-0.2, 0.3, sin(clock.mul(0.83).add(seed)))), say = sin(clock.mul(13).add(seed)).mul(0.5).add(sin(clock.mul(7.3).add(seed.mul(2.1))).mul(0.5)).add(0.35).clamp(0, 1).mul(talk);
       const mood = last.z, slow = sin(clock.mul(0.31).add(seed.mul(1.7))).mul(0.5).add(0.5);
-      w = vec4(blinking(clock, seed), mood.mul(slow.mul(0.6).add(0.4)), say.mul(0.55), talk.mul(slow).mul(0.6).add(mood.mul(0.15))).toVar();
+      w = vec4(max(blinking(clock, seed), own(seed, 3.7).mul(0.12).add(0.04).add(smoothstep(0.6, 0.95, look(8).w).mul(0.08))), mood.mul(slow.mul(0.6).add(0.4)), say.mul(0.55), talk.mul(slow).mul(0.6).add(mood.mul(0.15))).toVar();
     }
     const d = load(1 + t).toVar(), q = [w.x, w.y, w.z, w.w], c = [d.x, d.y, d.z, d.w];
     for (let i = 0; i < 4; i++) p.addAssign(three(c[i]).mul(q[i].mul(f[i])));
@@ -59,6 +61,7 @@ export function headAt(kit: Kit, clock: N, level: 0 | 1 | 2, from: N, kind: N, l
   // eyes turn together, now here, now there
   If(kind.sub(Kind.EYE).abs().lessThan(0.5), () => {
     const t = clock.mul(0.45).add(seed.mul(3.3)), k = floor(t), g = vec2(fract(sin(k.mul(12.99).add(seed)).mul(437.5)), fract(sin(k.mul(78.2).add(seed)).mul(375.8))).sub(0.5);
+    line.assign(uv.x); beard.assign(uv.y); // where on the ball it is, whichever way it looks
     uv.subAssign(g.mul(vec2(0.16, 0.05)));
   });
   return { p, n, at, sky: byte(a.y, 16), uv, crease: byte(a.w, 24).sub(0.5).mul(0.12), extra: vec4(line, beard, tag, kind) };
@@ -70,45 +73,71 @@ const noise = (uv: N): N => texture(noiseTexture(), uv);
 
 export function paintHead(B: Bare): void {
   const { l, unpack, c, flesh, uv, x, kit, near, rough, slope, q, w, seed, kinds, level } = B;
-  const lG = l(6).toVar(), lC = l(2), age = l(8).w.toVar(), hair = unpack(lC.y).toVar(), female = lG.w, line = x.x, tag = x.z, kind = x.w, luma = dot(flesh, vec3(0.3, 0.6, 0.1)).toVar(), dark = smoothstep(0.20, 0.06, luma).toVar();
-  const fx = abs(q.x).toVar(), fy = q.y, ahead = smoothstep(0.035, 0.055, q.z);
+  const lG = l(6).toVar(), lC = l(2), age = l(8).w.toVar(), hair = unpack(lC.y).toVar(), female = lG.w.toVar(), line = x.x, tag = x.z, kind = x.w, luma = dot(flesh, vec3(0.3, 0.6, 0.1)).toVar(), dark = smoothstep(0.20, 0.06, luma).toVar();
+  const fx = abs(q.x).toVar(), fy = q.y, ahead = smoothstep(0.035, 0.055, q.z), at = (cx: number, cy: number, rx: number, ry: number): N => smoothstep(1, 0, length(vec2(fx.sub(cx).div(rx), fy.sub(cy).div(ry)))).mul(ahead);
   If(kind.lessThan(0.5), () => {
-    const u = uv.x.clamp(0.006, 0.994), old = smoothstep(0.42, 0.80, age).toVar(), tile = (k: N): N => { const t = texture(kit.skin, vec2(u.add(k).mul(0.25), uv.y)).rgb; return t.mul(t).mul(2); };
-    const much = mix(tile(female), tile(female.add(2)), old).toVar();
-    // what colours pale skin shows less in dark, and the furrows show as much
-    const grey = dot(much, vec3(0.3, 0.6, 0.1));
+    const u = uv.x.clamp(0.004, 0.996).toVar(), old = smoothstep(0.42, 0.80, age).toVar(), few = smoothstep(0.24, 0.12, age).toVar(), tile = (k: N, du = 0, dv = 0): N => { const t = texture(kit.skin, vec2(u.add(k).add(du).mul(0.25), uv.y.add(dv))).rgb; return t.mul(t).mul(2); };
+    const much = mix(tile(female), tile(female.add(2)), old).toVar(), grey = dot(much, vec3(0.3, 0.6, 0.1)).toVar();
+    // what colours pale skin shows less in dark, and the furrows show as much; a child has none of either
+    much.assign(mix(much, vec3(grey.mul(0.5).add(0.5)), few.mul(0.55)));
     c.assign(flesh.mul(mix(much, mix(vec3(grey), much, 0.55).pow(vec3(0.8)), dark)));
+    // blood near the surface at the nose, the cheeks and the ears; pale round the eyes, or darker there in dark skin
+    const ear = smoothstep(0.0735, 0.079, fx).mul(smoothstep(1.665, 1.655, fy)), rosy = own(seed, 1.3).toVar(), blood = at(0, 1.597, 0.032, 0.026).mul(0.8).add(at(0.043, 1.600, 0.027, 0.024).mul(few.mul(0.5).add(0.65))).add(at(0, 1.533, 0.020, 0.014).mul(0.4)).add(ear.mul(0.75)).mul(rosy.mul(0.7).add(0.45)).min(1);
+    c.mulAssign(mix(vec3(1), mix(vec3(1.06, 0.84, 0.82), vec3(1.02, 0.90, 0.88), dark), blood));
+    c.mulAssign(mix(vec3(1), mix(vec3(0.95, 0.90, 0.92), vec3(0.80, 0.78, 0.80), dark), at(0.029, 1.628, 0.021, 0.018).mul(old.mul(0.4).add(own(seed, 2.1).mul(0.5)).add(0.25))));
+    c.mulAssign(mix(vec3(1), vec3(0.84, 0.82, 0.83), dark.mul(smoothstep(1.655, 1.70, fy)).mul(0.6)));
     kinds.x.assign(1);
-    rough.assign(mix(float(0.60), float(0.54), dark));
+    // some shine and some do not, and most at the brow and down the nose
+    const oily = own(seed, 4.9), zone = at(0, 1.62, 0.022, 0.050).max(at(0, 1.685, 0.050, 0.026));
+    rough.assign(mix(float(0.60), float(0.50), dark).sub(oily.mul(0.07)).sub(zone.mul(0.06)).add(old.mul(0.05)).add(ear.mul(0.08)));
     if (level < 2) {
-      const m = texture(kit.marks, vec2(u.mul(0.5), uv.y)).rgb.toVar();
+      const m = texture(kit.marks, vec2(u.mul(0.5), uv.y)).rgb.toVar(), wide = smoothstep(0.0004, 0.0020, w).toVar();
       // lips: redder on the pale, browner and pinker inside on the dark
-      const lips = m.g.mul(mix(float(0.75), float(0.95), female)), lip = mix(c.mul(vec3(0.92, 0.72, 0.71)), c.mul(vec3(0.96, 0.80, 0.82)), dark);
-      c.assign(mix(c, lip, lips)); rough.assign(mix(rough, float(0.46), lips));
+      const lips = m.g.mul(mix(float(0.62), float(0.85), female)).mul(mix(float(1), float(0.6), max(few, old))).toVar(), low = smoothstep(1.5625, 1.557, fy), lip = mix(c.mul(vec3(0.93, 0.74, 0.74)), mix(c.mul(vec3(0.72, 0.62, 0.66)), c.mul(vec3(1.10, 0.84, 0.86)), low), dark);
+      c.assign(mix(c, lip, lips)); rough.assign(mix(rough, float(0.42), lips.mul(0.8)));
       // stubble under the skin for any man, on it for some, a beard for others
-      const grain = near ? noise(vec2(q.x.mul(70), fy.mul(28)).add(seed)).b.toVar() : float(0.5), strand = near ? noise(vec2(q.x.mul(34), fy.mul(9)).add(seed)).b.toVar() : float(0.5), full = step(1.5, lG.x), some = step(0.5, lG.x).mul(oneMinus(full)), man = oneMinus(female).mul(smoothstep(0.16, 0.24, age));
-      const jaw = max(m.b, x.y.mul(0.9)).toVar();
-      c.assign(mix(c, mix(c.mul(vec3(0.70, 0.72, 0.76)), hair, 0.25), jaw.mul(man).mul(0.22)));
-      c.assign(mix(c, hair, jaw.mul(some).mul(smoothstep(0.30, 0.75, grain.add(jaw.mul(0.25)))).mul(0.72)));
-      const thick = smoothstep(0.16, 0.42, jaw.add(strand.sub(0.5).mul(0.34))).mul(full).mul(oneMinus(m.g.mul(1.6)).clamp(0, 1)).toVar();
-      c.assign(mix(c, hair.mul(strand.mul(1.1).add(0.40)), thick)); rough.assign(mix(rough, float(0.80), thick)); kinds.x.subAssign(thick);
-      if (near) slope.assign(vec2(strand.sub(0.5).mul(1.4), 0).mul(thick));
-      // brows
-      const slight = max(female, step(age, 0.16)).toVar(), brow = smoothstep(mix(float(0.10), float(0.22), slight), mix(float(0.62), float(0.85), slight), m.r).mul(mix(float(0.95), float(0.80), female)).mul(near ? noise(vec2(fx.mul(60).add(fy.mul(34)), fy.mul(26)).add(seed)).b.mul(0.7).add(0.62).clamp(0, 1) : 1);
-      c.assign(mix(c, hair.mul(0.55), brow.mul(mix(float(0.92), float(0.60), smoothstep(0.7, 0.9, age)))));
+      const strand = near ? noise(vec2(q.x.mul(34), fy.mul(9)).add(seed)).b.toVar() : float(0.5), full = step(1.5, lG.x).toVar(), some = step(0.5, lG.x).mul(oneMinus(full)), man = oneMinus(female).mul(smoothstep(0.16, 0.24, age));
+      const jaw = x.y.mul(oneMinus(m.g.mul(1.6)).clamp(0, 1)).toVar(), bristle = smoothstep(mix(float(0.42), float(0.12), wide), mix(float(0.62), float(0.42), wide), m.b);
+      c.assign(mix(c, mix(c.mul(vec3(0.72, 0.74, 0.78)), hair, 0.25), jaw.mul(man).mul(oneMinus(few)).mul(0.24)));
+      c.assign(mix(c, hair.mul(0.8), jaw.mul(some).mul(0.22).add(bristle.mul(some).mul(0.60)).clamp(0, 0.85)));
+      const thick = smoothstep(0.10, 0.36, jaw.add(strand.sub(0.5).mul(0.30))).mul(full).toVar();
+      c.assign(mix(c, hair.mul(strand.mul(0.9).add(0.35)), thick.mul(0.9))); rough.assign(mix(rough, float(0.80), thick)); kinds.x.subAssign(thick);
+      if (near) slope.assign(vec2(strand.sub(0.5).mul(1.0), 0).mul(thick));
+      // brows: so many of their hairs as somebody has
+      const bush = own(seed, 6.3), least = mix(bush.mul(-0.24).add(0.34), bush.mul(-0.24).add(0.46), female).mul(mix(float(1), float(0.40), wide)).toVar(), brow = smoothstep(least.sub(0.10), least.add(0.14), m.r).mul(mix(float(0.92), float(0.62), max(few, smoothstep(0.75, 0.95, age).mul(female))));
+      c.assign(mix(c, mix(hair.mul(0.55), c.mul(0.45), 0.4), brow.mul(mix(float(0.9), float(0.75), wide))));
+      if (near) {
+        // furrows and folds are as deep as they are dark
+        const g = vec3(0.3, 0.6, 0.1), over = (du: number, dv: number): N => dot(mix(tile(female, du, dv), tile(female.add(2), du, dv), old), g), deep = mix(float(0.7), float(2.0), old).mul(oneMinus(few.mul(0.8))).mul(oneMinus(thick)).mul(smoothstep(0.0022, 0.0006, w));
+        slope.addAssign(vec2(over(1.5 / 384, 0).sub(grey).mul(q.x.sign()), over(0, 1.5 / 768).sub(grey).negate()).mul(deep));
+        // lines down the lips
+        const pucker = noise(vec2(q.x.mul(52), fy.mul(5)).add(seed)).b.sub(0.5).mul(lips).toVar(); slope.x.addAssign(pucker.mul(0.6)); c.mulAssign(pucker.mul(0.22).add(1));
+        // freckles where the skin is pale enough, a mole or two on anybody, and the spots of age
+        const speck = noise(q.xy.mul(vec2(17, 17)).add(seed)).toVar(), pale = smoothstep(0.24, 0.34, luma).mul(step(own(seed, 5.5), 0.22)).mul(at(0, 1.612, 0.075, 0.040)), spots = smoothstep(0.60, 0.72, noise(q.xy.mul(7).add(q.z.mul(5)).add(seed.mul(1.7))).r).mul(smoothstep(0.62, 0.85, age));
+        c.mulAssign(mix(vec3(1), vec3(0.76, 0.62, 0.50), smoothstep(0.62, 0.74, speck.r).mul(pale).mul(0.7)));
+        c.mulAssign(mix(vec3(1), vec3(0.74, 0.64, 0.54), spots.mul(0.65).mul(oneMinus(thick))));
+        for (let i = 0; i < 2; i++) { const mx = own(seed, 7.1 + i).sub(0.5).mul(0.13), my = own(seed, 11.3 + i).mul(0.11).add(1.545), big = own(seed, 13.7 + i).pow(2).mul(0.0010).add(0.0005); c.assign(mix(c, c.mul(vec3(0.42, 0.32, 0.28)), smoothstep(big, big.mul(0.45), length(vec2(q.x.sub(mx), fy.sub(my)))).mul(ahead).mul(oneMinus(few)))); }
+      }
     } else c.mulAssign(oneMinus(smoothstep(0.020, 0.010, length(vec2(fx.sub(0.031), fy.sub(1.636).mul(1.4)))).mul(ahead).mul(0.45)));
-    // roots of hair, or hair cut to the skin
-    const edge = near ? noise(vec2(q.x.mul(15).add(q.z.mul(21)), fy.mul(11))).b.sub(0.5).mul(0.016) : float(0), shave = near ? noise(vec2(q.x.add(q.z).mul(60), fy.mul(60))).b.mul(0.5).add(0.62).clamp(0, 1) : float(0.9);
-    const roots = smoothstep(-0.006, 0.009, B.crease.add(edge)).mul(l(7).z).mul(shave).mul(select(abs(l(7).z.sub(0.45)).lessThan(0.01), smoothstep(1.722, 1.695, fy).mul(1.7), 1)).toVar();
-    c.assign(mix(c, hair.mul(0.85), roots)); kinds.x.mulAssign(oneMinus(roots.mul(0.7))); rough.assign(mix(rough, float(0.75), roots));
-    // the wet edge of the lid, and lashes at their roots
-    if (level < 2) { const rim = smoothstep(0.35, 0.95, line); c.mulAssign(mix(vec3(1), mix(vec3(0.42, 0.33, 0.32), vec3(0.20, 0.16, 0.15), female), rim.mul(mix(float(0.6), float(0.9), smoothstep(1.629, 1.634, fy))))); }
-    If(tag.greaterThan(0.5), () => { c.assign(select(tag.greaterThan(1.5), flesh.mul(vec3(0.75, 0.5, 0.45)), vec3(0.055, 0.016, 0.014))); kinds.x.assign(0); rough.assign(1); });
+    // roots of hair, or hair cut to the skin; at the edge they stand further apart, and a few finer ones before it
+    const shade = l(7).z.toVar(), side = smoothstep(0.052, 0.066, fx).toVar(), fine = near ? mix(noise(vec2(q.x.mul(46), fy.mul(7))).b, noise(vec2(fy.mul(42).add(q.z.mul(20)), q.z.mul(7).sub(fy.mul(4)))).b, side).toVar() : float(0.5), grain = near ? noise(vec2(q.x.add(q.z).mul(60), fy.mul(60))).b.mul(0.5).add(0.62).clamp(0, 1) : float(0.9);
+    const cr = B.crease.toVar(), thick = smoothstep(-0.004, 0.013, cr.add(fine.sub(0.5).mul(0.020))), wisp = near ? smoothstep(0.60, 0.72, fine).mul(smoothstep(-0.013, 0.002, cr)).mul(0.45) : float(0);
+    const roots = max(thick.mul(grain), wisp).mul(shade).mul(select(abs(shade.sub(0.45)).lessThan(0.01), smoothstep(1.722, 1.695, fy).mul(1.7), 1)).toVar();
+    c.assign(mix(c, mix(hair.mul(0.75), c.mul(hair).mul(1.6), 0.25), roots)); kinds.x.mulAssign(oneMinus(roots.mul(0.7))); rough.assign(mix(rough, float(0.75), roots));
+    if (level < 2) {
+      // the edge of the lids: lashes root along the upper one, the lower is pink and wet; and the dark where the lips meet
+      const rim = smoothstep(0.30, 0.95, line), upper = smoothstep(1.6290, 1.6335, fy), eyes = smoothstep(1.600, 1.608, fy);
+      c.mulAssign(mix(vec3(1), mix(mix(vec3(0.80, 0.55, 0.52), vec3(0.62, 0.52, 0.50), dark), mix(vec3(0.26, 0.20, 0.19), vec3(0.13, 0.10, 0.10), female.mul(oneMinus(few))), upper), rim.mul(eyes).mul(mix(float(0.55), float(1), upper))));
+      c.mulAssign(mix(vec3(1), vec3(0.36, 0.22, 0.21), smoothstep(0.25, 0.9, line).mul(oneMinus(eyes)).mul(0.9)));
+      c.mulAssign(mix(vec3(1), vec3(0.50, 0.36, 0.34), at(0.0245, 1.5625, 0.0075, 0.0055)));
+      rough.assign(mix(rough, float(0.30), smoothstep(0.55, 0.9, line).mul(eyes).mul(oneMinus(upper))));
+    }
+    If(tag.greaterThan(0.5), () => { c.assign(select(tag.greaterThan(1.5), flesh.mul(vec3(0.75, 0.5, 0.45)), mix(vec3(0.045, 0.012, 0.011), vec3(0.20, 0.065, 0.058), smoothstep(1.560, 1.550, fy)))); kinds.x.assign(0); rough.assign(0.8); });
     if (near) {
       // pores, seen only from close to
-      const fineness = smoothstep(0.0016, 0.0005, w), po = noise(uv.mul(vec2(11, 22))).toVar();
-      slope.addAssign(po.rg.sub(0.5).mul(0.22).mul(fineness).mul(old.mul(0.7).add(0.6)).mul(kinds.x.max(0)));
-      c.mulAssign(mix(float(1), po.b.mul(0.14).add(0.93), fineness));
+      const fineness = smoothstep(0.0016, 0.0005, w), round = q.x.atan(q.z.add(0.012)).mul(0.085).toVar(), po = noise(vec2(round, fy).mul(21)).toVar(), po2 = noise(vec2(round, fy).mul(50)).toVar();
+      slope.addAssign(po.rg.sub(0.5).mul(0.10).add(po2.rg.sub(0.5).mul(0.13)).mul(fineness).mul(old.mul(0.7).add(0.7)).mul(oneMinus(few.mul(0.7))).mul(kinds.x.max(0)));
+      c.mulAssign(mix(float(1), po2.b.mul(0.16).add(0.92), fineness)); rough.addAssign(po.b.sub(0.5).mul(0.14).mul(fineness));
     } else {
       // from further off glasses are paint
       If(lG.y.greaterThan(0.5), () => {
@@ -117,17 +146,27 @@ export function paintHead(B: Bare): void {
       });
     }
   }).ElseIf(kind.lessThan(1.5), () => {
-    const d = uv.sub(0.5).mul(2).toVar(), r = length(d).toVar(), soft = near ? w.mul(60).add(0.02) : float(0.08), h = l(7).w, turn = d.x.atan(d.y).mul(3.2);
-    const brown = vec3(0.075, 0.034, 0.014), pale = mix(vec3(0.13, 0.19, 0.24), vec3(0.15, 0.15, 0.06), fract(seed.mul(3.1))), iris = select(h.greaterThan(0.5).or(fract(seed.mul(7.3)).lessThan(0.55)), brown, pale);
-    const ray = near ? noise(vec2(turn, r.mul(0.7).add(seed))).b.mul(0.9).add(0.5) : float(1);
-    c.assign(vec3(0.47, 0.43, 0.405).mul(mix(vec3(1), vec3(0.88, 0.62, 0.52), smoothstep(0.55, 0.95, r))).mul(mix(float(1), float(0.86), smoothstep(0.35, 0.6, age))));
-    c.assign(mix(c, iris.mul(ray).mul(smoothstep(0.44, 0.34, r).mul(0.75).add(0.25)), smoothstep(soft.add(0.42), float(0.42).sub(soft), r)));
-    c.assign(mix(c, vec3(0.004), smoothstep(soft.add(0.17), float(0.17).sub(soft), r)));
-    // in the shade of the upper lid
-    c.mulAssign(mix(float(1), float(0.38), smoothstep(0.05, 0.42, d.y)));
-    rough.assign(0.07); kinds.z.assign(1);
-  }).ElseIf(kind.lessThan(2.5), () => { c.assign(hair.mul(0.18).add(0.004)); rough.assign(0.7); })
-    .Else(() => { c.assign(select(tag.greaterThan(0.5), vec3(0.010, 0.010, 0.012), select(fract(seed.mul(5.7)).lessThan(0.6), vec3(0.018, 0.015, 0.014), vec3(0.11, 0.055, 0.028)))); rough.assign(select(tag.greaterThan(0.5), 0.06, 0.32)); });
+    const d = uv.sub(0.5).mul(2).toVar(), on = x.xy.sub(0.5).mul(2).toVar(), r = length(d).toVar(), soft = near ? w.mul(45).add(0.015) : float(0.08), h = l(7).w, turn = d.x.atan(d.y).mul(3.2);
+    const brown = mix(vec3(0.050, 0.022, 0.010), vec3(0.095, 0.045, 0.018), own(seed, 8.3)), pale = mix(vec3(0.13, 0.19, 0.24), vec3(0.15, 0.15, 0.06), fract(seed.mul(3.1))), iris = select(h.greaterThan(0.5).or(fract(seed.mul(7.3)).lessThan(0.55)), brown, pale);
+    const ray = near ? noise(vec2(turn, r.mul(0.7).add(seed))).b.mul(1.1).add(0.42) : float(1);
+    // the white is not white: duller with age and in the dark-skinned, redder toward the corners
+    c.assign(mix(vec3(0.40, 0.365, 0.345), vec3(0.32, 0.27, 0.235), max(dark.mul(0.8), smoothstep(0.45, 0.9, age))).mul(mix(vec3(1), vec3(0.88, 0.58, 0.50), smoothstep(0.50, 0.85, abs(on.x)))));
+    c.assign(mix(c, iris.mul(ray).mul(smoothstep(0.50, 0.38, r).mul(0.80).add(0.20)).mul(d.y.mul(-0.9).add(1)), smoothstep(soft.add(0.475), float(0.475).sub(soft), r)));
+    c.assign(mix(c, vec3(0.003), smoothstep(soft.add(0.165), float(0.165).sub(soft), r)));
+    // in the shade of the upper lid and its lashes, and in the corners
+    c.mulAssign(mix(float(1), float(0.30), smoothstep(0.02, 0.46, on.y))); c.mulAssign(mix(float(1), float(0.55), smoothstep(0.45, 0.80, abs(on.x))));
+    // the sky in it
+    const up = normalize(vec3(on, 0.75)).toVar();
+    c.addAssign(vec3(0.05, 0.06, 0.07).mul(smoothstep(0.20, 0.32, up.y).mul(smoothstep(0.52, 0.40, up.y))).mul(smoothstep(0.55, 0.30, abs(up.x))));
+    rough.assign(0.06); kinds.z.assign(1);
+  }).ElseIf(kind.lessThan(2.5), () => {
+    c.assign(mix(hair, vec3(0.02), 0.6).mul(0.16).add(0.002)); rough.assign(0.7);
+    // teeth, with a line between one and the next, and gum above
+    If(tag.greaterThan(2.5), () => {
+      const g = fract(uv.x.mul(8)).sub(0.5).abs(), tall = uv.y.sub(0.5).abs().mul(2);
+      c.assign(mix(vec3(0.46, 0.40, 0.32), vec3(0.40, 0.31, 0.20), smoothstep(0.4, 0.9, age)).mul(smoothstep(0.5, 0.42, g).mul(0.5).add(0.5)).mul(smoothstep(0.95, 0.1, uv.x)).mul(0.62)); c.assign(mix(c, vec3(0.16, 0.05, 0.045), smoothstep(0.70, 0.80, tall))); rough.assign(0.25);
+    });
+  }).Else(() => { c.assign(select(tag.greaterThan(0.5), vec3(0.010, 0.010, 0.012), select(fract(seed.mul(5.7)).lessThan(0.6), vec3(0.018, 0.015, 0.014), vec3(0.11, 0.055, 0.028)))); rough.assign(select(tag.greaterThan(0.5), 0.06, 0.32)); });
 }
 
 export function paintHair(B: Bare): void {
