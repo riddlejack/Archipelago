@@ -55,6 +55,34 @@ How each kind of rock breaks, some metres of cliff, then a metre or two of it, t
 | [Sandstone Cracks](https://polyhaven.com/a/sandstone_cracks) | Rob Tuytel | sandstone (skin), chalk (skin) |
 | [Worn Rock Natural 01](https://polyhaven.com/a/worn_rock_natural_01) | Rob Tuytel and Dimitrios Savva | chalk (block) |
 
+## Cut stone (`photocopy/library/masonry/`)
+
+Walls of cut stone, brick, plaster and roofs. The walls of granite, limestone, Portland stone, travertine and brownstone are laid stone by stone by `library/make/masonry.py`; the faces of the rough
+ones are cut out of scans by [Poly Haven](https://polyhaven.com), all [CC0](https://polyhaven.com/license): free for any use, credit not required and gladly given. Rubble, dry stone, brick, tiles, slates
+and old plaster are whole scans. The shade each was photographed in and its own colour are divided out. Joints, chisel marks, crystals, shells and the holes in travertine are ours, grown from numbers.
+
+| scan | by | used for |
+| --- | --- | --- |
+| [Brick Wall 006](https://polyhaven.com/a/brick_wall_006) | Jan Burghardt | red brick (courses) |
+| [Castle Wall Slates](https://polyhaven.com/a/castle_wall_slates) | Rob Tuytel | rubble (courses) |
+| [Clay Roof Tiles 02](https://polyhaven.com/a/clay_roof_tiles_02) | Amal Kumar | clay tiles (courses) |
+| [Damaged Plaster](https://polyhaven.com/a/damaged_plaster) | Amal Kumar | old plaster (courses) |
+| [Grey Plaster 02](https://polyhaven.com/a/grey_plaster_02) | Rob Tuytel | old plaster (block), Roman stucco, the stains on Portland stone |
+| [Grey Roof Tiles 02](https://polyhaven.com/a/grey_roof_tiles_02) | Rob Tuytel | slate roof (courses) |
+| [Marble Cliff 05](https://polyhaven.com/a/marble_cliff_05) | Amal Kumar | the breaks of both rough granites (block) |
+| [Medieval Blocks 03](https://polyhaven.com/a/medieval_blocks_03) | Rob Tuytel | the stones of the limestone ashlar (courses) |
+| [Plastered Wall 03](https://polyhaven.com/a/plastered_wall_03) | Rob Tuytel | Roman stucco (courses) |
+| [Quarry Wall 02](https://polyhaven.com/a/quarry_wall_02) | Dimitrios Savva | dry stone and rubble (block) |
+| [Rock 01](https://polyhaven.com/a/rock_01) | Rob Tuytel | the fine grain of Portland stone, travertine, brick and tile (block) |
+| [Rock 04](https://polyhaven.com/a/rock_04) | Rob Tuytel | limestone ashlar (block) |
+| [Rock 06](https://polyhaven.com/a/rock_06) | Rob Tuytel | Cornish granite (courses) |
+| [Rock 08](https://polyhaven.com/a/rock_08) | Rob Tuytel | brownstone |
+| [Rock Surface](https://polyhaven.com/a/rock_surface) | Amal Kumar | Brooklyn granite (courses), slate roof (block) |
+| [Rock Wall 08](https://polyhaven.com/a/rock_wall_08) | Amal Kumar | dry stone (courses) |
+| [Rough Block Wall](https://polyhaven.com/a/rough_block_wall) | Rob Tuytel | the stones of both rough granites (courses) |
+| [Sandstone Blocks 05](https://polyhaven.com/a/sandstone_blocks_05) | Rob Tuytel | the stones of both rough granites (courses) |
+| [Yellow Brick](https://polyhaven.com/a/yellow_brick) | Rob Tuytel | London stock brick (courses) |
+
 ## Open data (`photocopy/sources/`)
 
 | what | credit it as | terms |

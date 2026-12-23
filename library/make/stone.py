@@ -249,13 +249,13 @@ def grow(name: str, size: str) -> Rock:
     return r
 
 
-def pack(s: Slab, h, col, usual, tilt=None):
-    """Shares of the usual colour, tilts and height, as eight-bit pictures of 1024 pixels. What is as broad as the tile itself is taken out, or it
-    would show how the tile repeats."""
+def pack(s: Slab, h, col, usual, tilt=None, even=.75):
+    """Shares of the usual colour, tilts and height, as eight-bit pictures of 1024 pixels. What is as broad as the tile itself is taken out (`even`
+    is how much of it), or it would show how the tile repeats."""
     small = lambda a: a.reshape(1024, s.n // 1024, 1024, s.n // 1024, *a.shape[2:]).mean((1, 3))
     lg = np.log(small(col) / usual)
     broad = np.stack([s.blur(np.log(col[..., k] / usual[k]), s.size / 7) for k in range(3)], -1)
-    lg -= .75 * small(broad)
+    lg -= even * small(broad)
     share = np.exp(lg)
     share /= share.mean((0, 1))
     broad = .6 * s.blur(h, s.size / 5)

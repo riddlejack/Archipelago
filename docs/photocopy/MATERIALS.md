@@ -36,10 +36,16 @@ world. For a surface (rock, bark, earth, plaster, brick):
 | `files.relief` | red and green the tilt, blue the height, tiling |
 | `depth` | metres from the lowest to the highest of that height |
 | `rough` | how rough, 0 to 1, or a fourth channel of the relief |
+| `beds` | in the `masonry` pack only, and only for walls laid of cut stone: metres up at which each course begins |
 | `source`, `licence` | if anything in it is not our own work. Our own or CC0 only |
 
 These are plain pictures in plain units, so the page, Blender, Unity and a `.glb` can all make their own material from them. A
 world lists what it holds under `materials`, by the same fields.
+
+The `masonry` pack (`library/make/masonry.py`) has two sizes a surface: `courses`, some metres of wall with its joints, x metres along
+it and y metres up, its beds level, and `block`, a metre of the stone's own face with no joint. Since the joints between two courses
+run straight across, a wall can slide each course sideways by its own amount (`beds` says where one begins), and then nothing tells where the
+square repeats. Soot under ledges, streaks and tide lines are left to the shader, which knows what stands above.
 
 ## Nearer and nearer
 
