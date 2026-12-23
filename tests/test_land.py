@@ -9,7 +9,7 @@ import shapely
 from scipy import ndimage
 
 import place  # noqa: F401  (puts the repository on the path)
-from photocopy import build, bundle, cliffs, coast, geo, gltf, relief, surface
+from photocopy import build, bundle, cliffs, column, coast, geo, gltf, relief, surface
 from photocopy.raster import Grid
 from photocopy.sources import overture
 
@@ -165,6 +165,31 @@ def test_beds_are_told_from_folds():
     benches = (np.floor(smooth / step) + np.clip((t - .5) / .3 + .5, 0, 1)) * step
     assert relief.layered(benches, g.cell) > .8
     assert relief.layered(smooth, g.cell) < .4
+
+
+def test_the_pile_of_beds_is_read_off_the_land():
+    """Benches that dip to the east, red where they stand as cliffs and pale where they lie as slopes, seen by a satellite ten metres to a pixel."""
+    g = Grid(2048, 512)
+    x, z = g.centres()
+    rng = np.random.default_rng(5)
+    rough = lambda metres: (lambda a: a / a.std())(ndimage.gaussian_filter(rng.standard_normal(x.shape), metres / g.cell))
+    smooth = 900 * np.exp(-np.hypot(x, z) / 1100) + 70 * rough(260)
+    step, dip = 80.0, .02
+    t = ((smooth + dip * x) / step) % 1
+    h = ((np.floor((smooth + dip * x) / step) + np.clip((t - .5) / .3 + .5, 0, 1)) * step - dip * x + 3 * rough(60)).astype(np.float32)
+    c = column.learn(h, x, z, g.cell)
+    assert c["told"] > .5 and c["dip"][0] == pytest.approx(dip, abs=.004) and abs(c["dip"][1]) < .004
+    s = c["low"] + (np.arange(len(c["hard"])) + .5) * column.BIN
+    at = np.abs((s / step) % 1 - .5)
+    known = c["much"] > 100
+    assert c["hard"][known & (at < .1)].mean() > .15 > 0 > c["hard"][known & (at > .35)].mean()
+    red, pale = np.array([.40, .16, .10]), np.array([.36, .33, .27])
+    kind = column._kind(h, g.cell)[..., None]
+    light, _ = column._light(h, g.cell, 60, 2.2)
+    sat = np.stack([ndimage.gaussian_filter((red * kind + pale * (1 - kind))[..., b], 5.5 / g.cell) for b in range(3)], -1) * light[..., None]
+    cliff, slope = column.colours(c, h, g.cell, sat.astype(np.float32), 60, 2.2)
+    ratio = lambda q, m: float(np.median((q[:, 0] / q[:, 2])[m]))
+    assert ratio(cliff, known & (at < .08)) > 2.4 and ratio(slope, known & (at > .4)) < 1.6
 
 
 def test_a_road_changes_its_surface_where_the_map_says():
@@ -394,3 +419,27 @@ def test_snow_lies_where_the_weather_record_says_so():
     assert at(68.35, 3, 380.0, snow_depth=0.0, temperature_2m=-6.0) == [False, False]
     assert at(47.6, 4, 380.0, snow_depth=0.4, temperature_2m=7.0) == [False, True]  # spring by the lake, winter above it
     assert at(47.6, 7, 380.0, snow_depth=0.4, temperature_2m=7.0) == [False, False]
+
+
+def test_the_newest_american_survey_lies_on_top(monkeypatch):
+    from photocopy.sources import dem, national
+    held = {"AZ_Rim_2019_B19": ["USGS_1M_12_x40y400_AZ_Rim_2019_B19.tif", "USGS_1M_12_x40y410_AZ_Rim_2019_B19.tif"], "AZ_NWRim_D25": ["USGS_1M_12_x40y400_AZ_NWRim_D25.tif"],
+            "OR_Coast_2020_D20": ["USGS_1M_12_x40y400_OR_Coast_2020_D20.tif"]}
+    asked = []
+
+    def listed(prefix, folders=False):
+        if folders:
+            return [f"{national.PROJECTS}{p}/" for p in held]
+        return [k for p, l in held.items() for k in (f"{national.PROJECTS}{p}/TIFF/{t}" for t in l) if k.startswith(prefix)]
+
+    def read(urls, frame, grid):
+        asked.append(urls[0].rsplit("/", 1)[1])
+        a = np.full((1, grid.n, grid.n), 2025.0 if "D25" in urls[0] else 2019.0)
+        a[0, :, : grid.n // 2] = np.nan if "D25" in urls[0] else 2019
+        return a
+    monkeypatch.setattr(national, "_listed", listed)
+    monkeypatch.setattr(dem, "read_cog", read)
+    a = national.america(geo.Frame(36.0591, -112.0593), Grid(512, 64))  # in the tile whose corner is 400, 4000 km
+    assert asked == ["USGS_1M_12_x40y400_AZ_NWRim_D25.tif", "USGS_1M_12_x40y400_AZ_Rim_2019_B19.tif"]
+    assert (a[:, :32] == 2019).all() and (a[:, 32:] == 2025).all()
+    assert national.america(geo.Frame(47, 8), Grid(512, 64)) is None
