@@ -22,6 +22,8 @@ export interface House {
   dome: '' | 'dome' | 'onion' | 'cone';
   /** no walls: a roof on posts */
   open: boolean;
+  /** a roof out on the water stands on a pontoon: the water's level there */
+  afloat: number | null;
   /** its garage; null where the plot tells who has one and it has none, undefined where nobody has said */
   garage?: Garage | null;
   /** how many of the pitched roofs there have a chimney */
@@ -82,9 +84,13 @@ export function raise(M: Mesh, h: House): boolean {
     for (const r of rings) for (let i = 0, n = r.length; i < n; i += 2) M.upright(r[i], r[i + 1], r[(i + 2) % n], r[(i + 3) % n], top, top + 0.35, top + 0.35, TRIM);
     M.level(rings, top + 0.35);
     M.level(rings, top, TRIM, false);
+    if (h.afloat !== null) {
+      for (const r of rings) for (let i = 0, n = r.length; i < n; i += 2) M.upright(r[i], r[i + 1], r[(i + 2) % n], r[(i + 3) % n], h.afloat - 0.6, h.afloat + 0.75, h.afloat + 0.75, TRIM);
+      M.level(rings, h.afloat + 0.75, TRIM);
+    }
     if (near) for (const e of edges) { // a post at each corner, and between them where they are far apart
       const n = Math.max(1, Math.round(e.L / 7)), at = (u: number): Pt => [e.x + e.dz * 0.35 + e.dx * u, e.z - e.dx * 0.35 + e.dz * u];
-      if (e.L > 1.5) for (let i = 0; i < n; i++) M.box(...at(0.35 + ((e.L - 0.7) * i) / n), e.dx, e.dz, 0.11, 0.11, h.base - 0.3, top, TRIM);
+      if (e.L > 1.5) for (let i = 0; i < n; i++) M.box(...at(0.35 + ((e.L - 0.7) * i) / n), e.dx, e.dz, 0.11, 0.11, h.afloat ?? h.base - 0.3, top, TRIM);
     }
     f[33] = top; f[37] = 1; f[28] = 0;
     return M.end(f, h.base, top);

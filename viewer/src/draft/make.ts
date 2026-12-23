@@ -23,7 +23,7 @@ export interface Made { files: Files; doc: WorldDoc; /** which state of the libr
 interface KitRow { id: string; at: [number, number]; cc: string; eco: number; biome: number; kind: string; month: number; tz?: string }
 interface Table { step: number; north: number; west: number; rows: number[][] }
 /** What grows there is told by one kit (`cells`), how people build and live by another, as thickly as they do on the spot itself. */
-interface KitIndex { kits: KitRow[]; /** which state of the library's files goes with them */ lib?: string; cells: Table; city?: Table; suburb?: Table; country?: Table }
+interface KitIndex { kits: KitRow[]; /** which state of the library's files goes with them */ lib?: string; /** what colours walls have: photocopy/hues.py */ hues?: Record<string, [number, [string, number][]]>; cells: Table; city?: Table; suburb?: Table; country?: Table }
 
 /** How far out houses and streets are fetched whole, metres. */
 const REACH = 1800;
@@ -79,6 +79,12 @@ async function kitOf(data: string, lat: number, lon: number, land: KitRow, built
   return { kit, row, how };
 }
 
+/** The colours people wrote down for walls near here, or in the country where nobody did that near here. */
+function seenWalls(all: KitIndex, lat: number, lon: number, cc: string): Kit['hues'] {
+  const near = all.hues?.[`${Math.floor(lat / 2) * 2},${Math.floor(lon / 2) * 2}`], got = near ?? all.hues?.[cc];
+  return got && { pot: got[1], weight: Math.min(0.7, got[0] / (got[0] + 700)), wide: !near, of: got[0] };
+}
+
 /** What people call the spot, off the map: its part of town, and its town. In English where there is such a name. */
 async function names(frame: Frame): Promise<{ part?: string; town?: string }> {
   const all = (await survey(frame, 'divisions', ['division'], 9000, 12)).map(({ props: q, p }) => {
@@ -118,6 +124,7 @@ export async function make(lat: number, lon: number, o: { data: string; name?: s
     surveys.then((all) => { const s = all.map((l, i) => (i < 3 ? l.filter((q) => meets(q, REACH)) : l)); mark('map'); step({ part: 'map', done: 1, say: s[0].length + s[1].length ? `${count(s[0].filter((b) => b.layer === 'building').length, 'house')}, ${count(s[1].length, 'street')}` : 'No houses or streets on the map' }); return s; }),
   ]);
   join(H.lands);
+  kit.hues = seenWalls(await index!, lat, lon, kit.cc);
   const [sat, wide] = await looking;
   const map: Plot['map'] = {};
   for (const s of [...buildings, ...segments, ...base, ...places]) (map[s.layer] ??= []).push(s);
