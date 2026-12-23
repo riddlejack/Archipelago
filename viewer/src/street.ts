@@ -151,7 +151,7 @@ export class Street {
       s.crew();
       s.among();
     };
-    s.quiets = [...doc.photos.map((p) => ({ x: p.pose.position[0], z: p.pose.position[2], r: 26 })), ...(doc.stands ?? []).map(([x, z]) => ({ x, z, r: 12 }))];
+    s.quiets = [...doc.photos.map((p) => ({ x: p.pose.position[0], z: p.pose.position[2], r: 26 })), ...(doc.stands ?? []).map(([x, z]) => ({ x, z, r: 1.5 }))];
     s.quiet = s.quiets[0] ?? null; // where it opens
     const off = kept(doc), first = arrival(doc);
     s.crew = () => { s.walkers = new Walkers(walks, roads, s.traffic, terrain, s.now, doc.folk, off, first, doc.folk?.crush ? 11000 : undefined); };
@@ -200,7 +200,7 @@ export class Street {
       low.push([x, z, h < 6 ? Math.max(0.4, Math.abs(crown) * (h < 3.5 ? 0.85 : 0.5)) : 0.4]);
     }
     setPanes([...boardPanes(doc.screens, (x, z) => terrain.height(x, z)), ...shopPanes(buildings, doc.buildings?.shop_row ?? 0)]);
-    const f = (s.furniture = new Furniture(doc, { height: (x, z) => s.ground(x, z, true), classAt: (x, z) => terrain.classAt(x, z), lift: (x, z) => s.lift(x, z) }, sky, roads, walks, plan, trunks, slots, rows, bikes)), n = f.count;
+    const f = (s.furniture = new Furniture(doc, { height: (x, z) => s.ground(x, z, true), classAt: (x, z) => terrain.classAt(x, z), lift: (x, z) => s.lift(x, z), under: (x, z) => (roads.decks.height(x, z) ?? -1e9) - terrain.height(x, z) > 1.1 }, sky, roads, walks, plan, trunks, slots, rows, bikes)), n = f.count;
     s.group.add(f.group);
     if (s.people) {
       s.site = new Site(doc, terrain, plan, water, [...low, ...stoops(doc, buildings, terrain)], f.benches, roads, (x, z, r) => f.clear(x, z, r), lift, s.decks);
@@ -352,8 +352,8 @@ export class Street {
   awnings: Trimmings['awnings'] = () => {};
   /** No car is drawn nearer the eye than this. */
   private readonly berth = 5;
-  /** Where a photographer stood, or a view was chosen from: while the eye is there no traffic comes by, as nobody takes a photo with a
-   *  van before the lens. */
+  /** Where a photographer stood: while the eye is there no traffic comes by, as nobody takes a photo with a van before the lens. A place
+   *  somebody only named has its street as it is, but for the lane they would be run over in. */
   private quiets: Quiet[] = [];
   private quiet: Quiet | null = null;
   private readonly eye = new THREE.Vector3(NaN, 0, 0);
@@ -499,6 +499,7 @@ export class Street {
     for (const w of this.walkers.standing) see(w, 1, w.luck);
     let line = 0;
     for (let n = 0; line < 512 && (n += all[line]) <= (this.doc.folk?.crush ? FOOT_CRUSH : FOOT); line++);
+    line = Math.max(line, 1); // nobody close by is left out, though they alone be more than that
     this.doings?.show(camera, time, (k) => rank(k.d, k.luck) < line, out);
     // whoever stands in a crowd is there before those on their way come by and step round them
     const alone = out.length;

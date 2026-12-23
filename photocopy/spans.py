@@ -1180,9 +1180,10 @@ def raise_all(w) -> None:
         rng = np.random.default_rng(int(abs(b.c[0][0] * 7 + b.c[-1][1] * 13)) + i)
         (greats.MAKE.get(b.more.get("build")) or MAKE[b.kind])(M, b, where, rng)
         out.join(M)
-    from . import elevated, skyline, things
+    from . import elevated, fences, skyline, things
     elevated.stand(w, out)
     skyline.stand(w, out)
+    fences.stand(w, out)
     if stood := things.stand(w, out):
         w.note("things told in parts", "surveyed", "whoever looked", ", ".join(dict.fromkeys(stood)))
     w.data["spans"] = K.pack(out)

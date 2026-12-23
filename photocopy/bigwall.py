@@ -214,10 +214,11 @@ def _cut(w, one: dict) -> None:
         flat = h.reshape(-1)
         was = flat[m]
         # land before its foot that stood higher than that foot would have hidden it from the scanner
-        flat[m] = np.where(d > np.where(seen[j], out[foot[j], j], 0) + 60, was, np.minimum(was, level)).astype(h.dtype)
-        for r, q in enumerate(w.ground):  # and what is seen of it through a gap is rock
+        before = d - np.where(seen[j], out[foot[j], j], 0)
+        flat[m] = np.where(before > 60, was, np.minimum(was, level)).astype(h.dtype)
+        for r, q in enumerate(w.ground):  # and what is seen of it through a gap is rock (but before its foot lies the slope that was always there)
             if q is h:
-                w.data.setdefault("behind", {}).setdefault(r, np.zeros(h.shape, bool)).reshape(-1)[m[flat[m] < was - 1]] = True
+                w.data.setdefault("behind", {}).setdefault(r, np.zeros(h.shape, bool)).reshape(-1)[m[(flat[m] < was - 1) & (before < 3)]] = True
 
 
 def zone(w, x: np.ndarray, z: np.ndarray, h: np.ndarray | None = None) -> np.ndarray:

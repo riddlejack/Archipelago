@@ -17,7 +17,7 @@ import shapely
 from scipy import ndimage
 from scipy.special import ndtri
 
-from . import falls, folk, fountains, geo, surface, things
+from . import channel, falls, folk, fountains, geo, surface, things
 from .raster import Grid
 
 RUNS = ("river", "stream", "canal")
@@ -240,6 +240,19 @@ def _spread(a: np.ndarray, m: np.ndarray) -> np.ndarray:
         return a
     i = ndimage.distance_transform_edt(~m, return_distances=False, return_indices=True)
     return a[tuple(i)]
+
+
+def seen(f) -> bool:
+    """Whether this water lies open to the sky: a town's reservoir often has a roof on it, and a stream a street."""
+    t = dict(f.props.get("source_tags") or [])
+    return not (t.get("covered") == "yes" or t.get("location") in ("underground", "indoor") or t.get("man_made") == "reservoir_covered" or t.get("tunnel") not in (None, "no"))
+
+
+def _streets(w, g: Grid) -> np.ndarray:
+    """Where a street or a path runs on the ground: no water stands there, whatever lies beside it."""
+    from . import bridges
+    on = [f.geom.buffer(max(bridges._wide(f) / 2, g.cell * .6)) for f in w.data["near"].get("segment", []) if f.geom.geom_type == "LineString" and not bridges._flags(f)]
+    return surface.rasterize([(q, 1) for q in on], g) > 0 if on else np.zeros((g.n, g.n), bool)
 
 
 def _bodies(w):
@@ -699,7 +712,8 @@ def fill(w) -> None:
                 piece, many = ndimage.label(dry & ndimage.binary_dilation(still, iterations=2))
                 ashore = np.unique(piece[ndimage.binary_dilation(~still, iterations=1) & (piece > 0) & (G > L + .6)])
                 dry &= ~still | np.isin(piece, ashore) & (not town)
-            low = (G < L + .06) & scan.measured & ~air
+            # (what lies a man's height below it is dry: a pond on a hill does not run down into the street)
+            low = (G < L + .06) & (G > L - 1.5) & scan.measured & ~air & ~_streets(w, g)
             if ocean is not None and ocean != "far":  # what lies lower on that side is the sea
                 low &= surface.rasterize([(ocean, 1)], g) == 0
             basin = np.isin(lab, [i + 1 for i, q in enumerate(out) if q["kind"] == "human_made" and q["poly"].area < 2500])  # a pool has a rim, and what lies lower round it is dry
@@ -713,6 +727,10 @@ def fill(w) -> None:
             low = _spread(lev, wet) - G
             hold = low + .05 - .02 * np.maximum(off - 12, 0)
             G = np.where(~wet & (off < 60) & (low < 1.5) & (hold > 0) & ~air, G + hold, G).astype(np.float32)
+        if r < 2 and (was := channel.then(w, g, wet, lev, G)) is not None:  # an old photo has it in another bed
+            now, more, G = was
+            lev, fx, fz = (np.where(more, _spread(q, wet), q) for q in (lev, fx, fz))
+            runs, wet = np.where(more, _spread(runs.astype(np.uint8), wet) > 0, runs) & now, now
         for f in over if r < 2 else []:  # a river draws down to the brink it falls over, and never stands above it
             lip = _lip(g, f, wet)
             if lip:
@@ -949,7 +967,8 @@ def cut_banks(w) -> None:
     # where it last came down, a few metres at a time, is not the same height all along
     rough = sum(a * (v := ndimage.gaussian_filter(rng.standard_normal(h.shape), m / g.cell)) / v.std() for a, m in ((.06, 1.3), (.07, 4)))
     T = np.maximum(T, .1)
-    step = np.minimum(.75 * T, 2.4) * np.clip(1 + 4 * rough, .5, 1.5)
+    # (roots hold a metre or so; the gravel and loam under them lie as loose earth lies, not much steeper than one can walk up)
+    step = np.minimum(.62 * T, 1.25) * np.clip(1 + 4 * rough, .5, 1.5)
     lip = 1 - .6 * step / T
     half = np.clip(.65 * np.maximum(g.cell, .8) * lean / T, .02, .2)  # a cell or two from its foot to its lip
     now = _stepped(over, T, step, lip, half)
@@ -1054,7 +1073,13 @@ def banks(w, r: int, k: np.ndarray) -> np.ndarray:
     up = lambda a: a if a.shape == k.shape else a.repeat(2, 0).repeat(2, 1)
     soft = np.isin(k, (surface.SOIL, surface.GRASS, surface.FOREST, surface.SCRUB, surface.FIELD, surface.ROCK, surface.BED))
     k = k.copy()
-    k[up(bare) & soft & ~up(both)] = surface.GRAVEL
+    # and the bare top of a bar, higher than the last flood came, is the same stones and grit: no loam lies there
+    gy, gx = np.gradient(ndimage.gaussian_filter(w.ground[r], 1), g.cell)
+    crown = up(near & (green < .03) & (np.hypot(gx, gy) < .22)) & (k == surface.SOIL)
+    lab, n = ndimage.label(crown | up(bare))
+    if n:
+        crown &= np.isin(lab, np.unique(lab[up(bare) & (lab > 0)]))
+    k[(up(bare) & soft | crown) & ~up(both)] = surface.GRAVEL
     if r == 0 and w.data.get("ocean"):
         sea = w.data["water_sea"][0]
         if sea is not None and sea.any():  # the strip the waves work, where the shore is gentle

@@ -1,0 +1,48 @@
+// Packs the built site with its data into one folder that opens on a computer with nothing but Node on it, or can be put on any static host.
+//   node site/tools/pack.mjs OUT --data DIR [--worlds DIR] [--earth DIR]
+// OUT/site is what a host serves. "Open Photocopy.command" (macOS, Linux) and "Open Photocopy.bat" (Windows) serve it here and open the browser.
+import { chmod, cp, mkdir, readdir, stat, writeFile } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = fileURLToPath(new URL('..', import.meta.url)), arg = (n) => { const i = process.argv.indexOf(`--${n}`); return i < 0 ? null : process.argv[i + 1]; }, out = process.argv[2];
+if (!out || out.startsWith('--') || !arg('data')) { console.error('node site/tools/pack.mjs OUT --data DIR [--worlds DIR] [--earth DIR]'); process.exit(1); }
+if ((await readdir(out).catch(() => [])).length) { console.error(`${out} is not empty`); process.exit(1); }
+const site = join(resolve(out), 'site');
+await mkdir(site, { recursive: true });
+await cp(join(here, 'dist'), site, { recursive: true });
+for (const d of ['kits', 'lib', 'places']) await cp(join(arg('data'), d), join(site, 'data', d), { recursive: true });
+for (const d of ['worlds', 'earth']) if (arg(d) && await stat(arg(d)).catch(() => null)) await cp(arg(d), join(site, d), { recursive: true });
+await writeFile(join(out, 'serve.mjs'), `// Serves the folder "site" to this computer only, and opens the browser on it.
+import { createReadStream } from 'node:fs';
+import { stat } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { spawn } from 'node:child_process';
+import { extname, join, normalize, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+const root = resolve(fileURLToPath(new URL('./site', import.meta.url))), TYPE = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.png': 'image/png', '.svg': 'image/svg+xml', '.txt': 'text/plain; charset=utf-8', '.woff2': 'font/woff2' };
+const server = createServer(async (q, r) => {
+  let path;
+  try { path = normalize(decodeURIComponent(new URL(q.url, 'http://x').pathname)); } catch { r.writeHead(400); return r.end(); }
+  const file = resolve(join(root, path === '/' ? 'index.html' : path)), s = file.startsWith(root + sep) ? await stat(file).catch(() => null) : null;
+  if (!s?.isFile()) { r.writeHead(404, { 'content-type': 'text/plain' }); return r.end('not here'); }
+  r.writeHead(200, { 'content-type': TYPE[extname(file)] ?? 'application/octet-stream', 'content-length': s.size, 'cache-control': 'no-cache' });
+  if (q.method === 'HEAD') r.end(); else createReadStream(file).pipe(r);
+});
+let port = 8484;
+server.on('error', (e) => { if (e.code === 'EADDRINUSE' && port < 8500) server.listen(++port, '127.0.0.1'); else throw e; });
+server.on('listening', () => {
+  const url = \`http://127.0.0.1:\${port}/\`;
+  console.log(\`Photocopy is at \${url}\\nClose this window to stop it.\`);
+  if (!process.env.QUIET) spawn(process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'explorer' : 'xdg-open', [url], { stdio: 'ignore' }).on('error', () => {});
+});
+server.listen(port, '127.0.0.1');
+`);
+await writeFile(join(out, 'Open Photocopy.command'), `#!/bin/bash -l
+cd "$(dirname "$0")"
+if ! command -v node >/dev/null; then echo "This needs Node: https://nodejs.org"; read -r; exit 1; fi
+exec node serve.mjs
+`);
+await chmod(join(out, 'Open Photocopy.command'), 0o755);
+await writeFile(join(out, 'Open Photocopy.bat'), '@cd /d "%~dp0"\r\n@node serve.mjs\r\n@pause\r\n');
+console.log(`${out} is ready`);

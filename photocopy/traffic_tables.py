@@ -618,7 +618,7 @@ CITIES: dict[str, dict] = {
 }
 
 _PLAIN = str.maketrans("áàâãäåāéèêëíìîïıíóòôõöōúùûüūçćñńłřšśžźĩũ", "aaaaaaaeeeeiiiiiioooooouuuuuccnnlrsszziu")
-_ALSO = {"new york city": "new york", "manhattan": "new york", "brooklyn": "new york", "queens": "new york", "the bronx": "new york", "bronx": "new york", "greater london": "london", "city of london": "london", "westminster": "london", "rio": "rio de janeiro", "ciudad de mexico": "mexico city",
+_ALSO = {"new york city": "new york", "brooklyn": "new york", "queens": "new york", "the bronx": "new york", "bronx": "new york", "greater london": "london", "city of london": "london", "westminster": "london", "rio": "rio de janeiro", "ciudad de mexico": "mexico city",
          "la habana": "havana", "krung thep maha nakhon": "bangkok", "bombay": "mumbai", "new delhi": "delhi", "old delhi": "delhi", "calcutta": "kolkata", "bangalore": "bengaluru", "saigon": "ho chi minh city", "roma": "rome", "milano": "milan", "napoli": "naples", "venezia": "venice", "firenze": "florence",
          "lisboa": "lisbon", "sevilla": "seville", "koebenhavn": "copenhagen", "kobenhavn": "copenhagen", "københavn": "copenhagen", "wien": "vienna", "munchen": "munich", "praha": "prague", "warszawa": "warsaw", "bucuresti": "bucharest", "athina": "athens", "beograd": "belgrade", "bruxelles": "brussels", "gent": "ghent",
          "goteborg": "gothenburg", "marrakesh": "marrakech", "fez": "fes", "denpasar": "ubud", "makati": "manila", "quezon city": "manila", "macau": "macao", "hoi an": "hoi an", "ulan bator": "ulaanbaatar", "washington, d.c.": "washington", "washington dc": "washington", "santiago de chile": "santiago", "wellington city": "wellington"}
@@ -629,6 +629,17 @@ def _name(s: str) -> str:
     return _ALSO.get(s, s)
 
 
+# the yellow cabs keep to Manhattan, and so do most black cars for hire
+CITIES["US-NY/Manhattan"] = {**CITIES["US-NY/New York"], "mix": {**CITIES["US-NY/New York"]["mix"], "taxi": .15, "suv": .27, "box_truck": .035, "bus": .025}, "livery": dict(taxi="yellow", bus="blue/white .5, blue/yellow", bicycle="blue .4, black .3, white, grey")}
+# How many cars fill a street is how many come by over how fast they go: where a city's middle crawls, the same street holds twice as many. After the
+# speeds navigators measure in the middle of cities (a town at its ease goes at 28 km/h or so); between those told, our estimate.
+_CRAWL = {"US-NY/Manhattan": 2, "US-NY/New York": 1.3, "US-CA/San Francisco": 1.3, "US-CA/Los Angeles": 1.2, "US-IL/Chicago": 1.3, "US-MA/Boston": 1.3, "US-DC/Washington": 1.2, "US-PA/Philadelphia": 1.3, "US-HI/Honolulu": 1.2,
+          "CA-ON/Toronto": 1.4, "CA-BC/Vancouver": 1.3, "MX-CMX/Mexico City": 1.8, "BR-SP/São Paulo": 1.5, "BR-RJ/Rio de Janeiro": 1.4, "CO-DC/Bogotá": 1.8, "PE-LMA/Lima": 1.9, "AR-C/Buenos Aires": 1.4, "CR-SJ/San José": 1.6, "GB-ENG/London": 1.9, "GB-SCT/Edinburgh": 1.4,
+          "IE-D/Dublin": 1.7, "FR-IDF/Paris": 1.6, "BE-BRU/Brussels": 1.5, "DE-BE/Berlin": 1.3, "DE-HH/Hamburg": 1.3, "IT-25/Milan": 1.6, "IT-62/Rome": 1.5, "IT-72/Naples": 1.5, "ES-CT/Barcelona": 1.4, "GR-I/Athens": 1.5, "HU-BU/Budapest": 1.4, "PL-14/Warsaw": 1.3,
+          "RU-MOW/Moscow": 1.5, "TR-34/Istanbul": 1.7, "EG-C/Cairo": 1.8, "IR-23/Tehran": 1.6, "KE-30/Nairobi": 1.8, "UG-102/Kampala": 1.8, "NG-LA/Lagos": 2, "GH-AA/Accra": 1.7, "ET-AA/Addis Ababa": 1.4, "IN-MH/Mumbai": 1.8, "IN-DL/Delhi": 1.5, "IN-WB/Kolkata": 2, "IN-KA/Bengaluru": 2,
+          "PK-SD/Karachi": 1.6, "BD-13/Dhaka": 2, "NP-P3/Kathmandu": 1.7, "LK-1/Colombo": 1.6, "TH-10/Bangkok": 1.8, "VN-HN/Hanoi": 1.6, "VN-SG/Ho Chi Minh City": 1.7, "ID-JK/Jakarta": 1.7, "PH-00/Manila": 2, "JP-13/Tokyo": 1.5, "JP-27/Osaka": 1.4, "KR-11/Seoul": 1.4, "HK/Hong Kong": 1.5, "TW-TPE/Taipei": 1.4}
+for _k, _v in _CRAWL.items():
+    CITIES[_k] = {**CITIES[_k], "busy": _v}
 _TOWNS: dict[tuple[str, str], str] = {(k[:2], _name(k.split("/", 1)[1])): k for k in CITIES}
 
 

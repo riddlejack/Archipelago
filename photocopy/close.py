@@ -128,6 +128,8 @@ def more(w, x, z) -> np.ndarray:
             out[m] = out[m] * (g.sample(q["quiet"].astype(np.float32), x[m], z[m], 0) < .5) + g.sample(q["edge"], x[m], z[m])
         if q.get("bank") is not None:  # and where a river has cut its bank the step is a sheer one (water.py)
             out[m] += g.sample(q["bank"], x[m], z[m])
+        if q.get("jut") is not None:  # further out or in than its survey had it, as a photo shows (brink.py)
+            out[m] += g.sample(q["jut"], x[m], z[m])
     return out
 
 

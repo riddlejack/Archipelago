@@ -641,8 +641,8 @@ def gather(w) -> SimpleNamespace:
     k = kin(p, a, strangers)
     s = street(p, a, strangers, close, fame)
     there = SimpleNamespace(**p.__dict__, strangers=strangers, close=close, fame=fame, walked=walked(p), full=full(p, strangers, fame), busy=s, throngs=[])
-    spots = folk_spots.find(w, there, a, h, k) if p.cc != "AQ" or strangers else []
-    return SimpleNamespace(place=p, air=a, hours=h, kin=k, street=s, strangers=strangers, close=close, fame=fame, spots=spots, throngs=there.throngs, crush=crush.find(w, p, a))
+    spots = folk_spots.tried(w, "everybody but those walking by", folk_spots.find, w, there, a, h, k) or [] if p.cc != "AQ" or strangers else []
+    return SimpleNamespace(place=p, air=a, hours=h, kin=k, street=s, strangers=strangers, close=close, fame=fame, spots=spots, throngs=there.throngs, crush=folk_spots.tried(w, "crowds", crush.find, w, p, a) or [])
 
 
 WHAT = "street work school leisure meals evening night worship beach sport market".split()
@@ -653,10 +653,9 @@ THEN = 2009  # clothes of before are not today's (viewer/src/person-past.ts)
 
 def describe(w) -> dict | None:
     """What the viewer reads (FolkDoc in viewer/src/folk.ts), or nothing if it could not be worked out."""
-    try:
-        q = gather(w)
-    except Exception as e:  # a place without people is still a place
-        w.note("people", "invented", "", f"none of the place's own: {type(e).__name__}: {e}")
+    from . import folk_spots
+    q = folk_spots.tried(w, "everybody of the place's own", gather, w)
+    if q is None:  # a place without people is still a place
         return None
     p, a = q.place, q.air
     used = [k for k in q.hours if k in WHAT or any(s["hours"] == k for s in q.spots)]

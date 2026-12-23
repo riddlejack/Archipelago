@@ -153,3 +153,9 @@ def test_few_ride_in_the_frost_but_where_everybody_does():
     assert ride(traffic_tables.chilled(norway, -10)) < .1 * ride(norway) and traffic_tables.chilled(norway, 20) is norway
     assert ride(traffic_tables.chilled(vietnam, 2)) > .95 * ride(vietnam)
     assert abs(sum(traffic_tables.chilled(norway, -10).bodies.values()) - 1) < .01
+
+
+def test_a_city_that_crawls_has_fuller_streets_and_manhattan_its_yellow_cabs():
+    here, island = traffic_tables.traffic("US", "US-NY", "New York"), traffic_tables.traffic("US", "US-NY", "Manhattan")
+    assert island.busy > here.busy > traffic_tables.traffic("US").busy
+    assert island.bodies["taxi"] > 2 * here.bodies["taxi"] and [c[1] for c in island.livery["taxi"]] == ["yellow"]
