@@ -1009,6 +1009,7 @@ def raise_all(w, log) -> None:
             if p.get("belled") and kin.tower:
                 kin = replace(kin, tower=None)
             p = {**p, "look": kin}
+            fam = fronts.painted(said.get(key), fam)
             guess = guess or float(np.clip(0.26 * math.sqrt(poly.area) + 6, 7, 21))
         else:
             fam = fa.choose(p, guess or seen or 8, poly.area, where, rng, block, bool(lone), bool(count > 160))
@@ -1081,6 +1082,7 @@ def raise_all(w, log) -> None:
     stands = [i for i, j in enumerate(jobs) if not j.tags.get("bridge")]  # a bridge has air under it, and is in w.data["bridges"]
     w.data["footprints"] = [(jobs[i].poly, jobs[i].height, jobs[i].near) for i in stands]
     w.data["footprint_keys"] = [keys[i] for i in stands]
+    w.data["footprint_laser"] = {keys[i] for i in stands if jobs[i].laser is not None}  # their roofs were measured: no photo knows better
 
 
 SLENDER = {"tower", "chimney", "lighthouse", "monument", "silo", "church", "cathedral", "minaret", "bell_tower", "storage_tank", "water_tower", "windmill", "obelisk", "mosque"}
@@ -1088,6 +1090,7 @@ SLENDER = {"tower", "chimney", "lighthouse", "monument", "silo", "church", "cath
 
 def _shops(w, jobs, close) -> list[dict]:
     """Give each named place on the map a stretch of the nearest street front. Returns the shops; jobs learn their rows."""
+    w.data.pop("shopfronts", None)  # told again each time the houses are raised
     places = []
     for f in w.data["near"].get("place", []):
         k = fa.shop_kind(f.props.get("basic_category"))
@@ -1147,4 +1150,9 @@ def _shops(w, jobs, close) -> list[dict]:
             jobs[job].shops.append((k, (q + 0.5) * L / units, len(out)))
             c = (fa.FASCIA[kind] if name else fa.PLAIN).split()
             out.append(dict(name=name, kind=kind, colour=c[int(rng.integers(len(c)))]))
+            if name:  # where its door is and which way it looks, for whoever sits outside it
+                a, b = (np.array(fronts[i].interpolate(t).coords[0][:2]) for t in ((q + 0.5) * L / units, (q + 0.6) * L / units))
+                u = (b - a)[::-1] * (1, -1) / math.hypot(*(b - a))
+                u = -u if jobs[job].poly.contains(shapely.Point(a + u * 0.3)) else u
+                w.data.setdefault("shopfronts", []).append((name, kind, float(a[0]), float(a[1]), float(u[0]), float(u[1])))
     return out

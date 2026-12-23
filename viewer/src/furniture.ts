@@ -45,6 +45,8 @@ export class Furniture {
   private readonly cc: string;
   private readonly rc: string;
   private readonly keep: number;
+  /** where the benches stand, for whoever sits on them */
+  readonly benches: { x: number; y: number; z: number; yaw: number }[] = [];
 
   constructor(private readonly doc: WorldDoc, private readonly ground: Ground, private readonly sky: Sky, private readonly roads: Roads, private readonly walks: Walks, private readonly built: Built, trunks: [number, number][] = [], slots: Slot[] = [], rows: Rows | null = null, bikes: Set<number> = new Set()) {
     this.cc = (doc.place.cc ?? '').toUpperCase();
@@ -78,7 +80,7 @@ export class Furniture {
     return s;
   }
   private take(x: number, z: number, r: number, lamp = false): void { this.taken.add(x, z, { x, z, r, lamp }); }
-  private clear(x: number, z: number, r: number): boolean {
+  clear(x: number, z: number, r: number): boolean {
     let ok = true;
     this.taken.near(x, z, r + 3, (t) => { if (Math.hypot(t.x - x, t.z - z) < r + t.r) ok = false; });
     return ok;
@@ -140,7 +142,7 @@ export class Furniture {
       const y = this.ground.height(at.x, at.z);
       if (!this.clear(at.x, at.z, k === 'bollard' ? 0.1 : k === 'racks' || k === 'bench' ? 0.75 : 0.3)) return;
       if (k === 'hydrant') this.stock('hydrant', () => P.hydrant(cc, rc)).add(at.x, y, at.z, at.yaw);
-      else if (k === 'bench') this.stock('bench', () => P.bench(cc)).add(at.x, y, at.z, at.yaw);
+      else if (k === 'bench') { this.stock('bench', () => P.bench(cc)).add(at.x, y, at.z, at.yaw); this.benches.push({ x: at.x, y, z: at.z, yaw: at.yaw }); }
       else if (k === 'bin') this.stock('bin', () => P.bin(cc)).add(at.x, y, at.z, at.yaw);
       else if (k === 'bollard') this.stock('bollard', () => P.bollard(cc)).add(at.x, y, at.z, at.yaw);
       else if (k === 'post') this.stock('post', () => P.letters(cc)).add(at.x, y, at.z, at.yaw);

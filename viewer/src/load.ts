@@ -24,6 +24,8 @@ export interface PhotoDoc {
   fit?: { method: string; rms_px?: number; at_px?: number; median_px?: number; points?: number; confidence?: string };
   person?: { position: [number, number, number]; height: number; cutout?: string } | null;
   old?: boolean;
+  /** how long its shutter stood open, seconds, where that was long enough to blur what moves */
+  shutter?: number;
   /** hardly any sky in the frame: what stands above the land is buildings or trees */
   skyless?: boolean;
   /** what its own sky held (photocopy/skies.py): the sort of cloud, how much of the sky, and a picture of it seen through the photo's own frame */
@@ -32,11 +34,13 @@ export interface PhotoDoc {
 /** What grows near the eye here (photocopy/plants.py says how it is chosen). Numbers by class are plants a square metre. */
 export interface PlantsDoc {
   kind: string; season: number; straw: number; scanned: boolean; sward: number[][];
-  bushes: { form: string; leaf: Rgb; h: [number, number]; per: Record<string, number>; wide: number; bloom: Rgb | null; wet: [number, number] | null; slope: number }[];
+  bushes: { form: string; leaf: Rgb; h: [number, number]; per: Record<string, number>; wide: number; bloom: Rgb | null; wet: [number, number] | null; slope: number; fed?: [number, number] | null }[];
   flowers: { form: string; colour: Rgb; eye: Rgb; size: number; h: [number, number]; per: Record<string, number>; months: [number, number] }[];
   edge: { reed: number; sedge: number; h: [number, number]; leaf: Rgb } | null;
   /** a byte a metre of the near ring: 0 nothing known, 1-250 a bush's height in cm, 254 cut grass, 255 built on */
   low?: { file: string; n: number };
+  /** the same squares: how well a river feeds what grows there, 0 to 255; on a bar, how far it is from bare stones to turf */
+  feed?: { file: string; n: number };
 }
 type Rgb = [number, number, number];
 export interface ViewDoc { name: string; x: number; y: number; z: number; yaw: number; pitch: number }
@@ -46,6 +50,8 @@ export interface WorldDoc {
   time: { utc: string; offset_h: number };
   sun: { alt: number; az: number }; moon: { alt: number; az: number; lit: number };
   weather: Record<string, number> | null;
+  /** who is about here and what they do */
+  folk?: import('./folk').FolkDoc;
   /** how disturbed the Earth's magnetic field was, 0 to 9; what aurora follows */
   kp?: number | null;
   rings: Ring[]; marks?: string;
@@ -69,6 +75,8 @@ export interface WorldDoc {
   look?: number | null;
   /** the best places round about to stand, best first */
   views?: ViewDoc[];
+  /** where somebody stands to look: x, z, eye height, compass bearing or null */
+  stands?: [number, number, number, number | null][];
   ocean: { level: number } | null;
   /** c class, w width, n name, p x y z ..., o one way: 1 along the line, -1 against it */
   streets: { c: string; w: number; n: string | null; p: number[]; o?: -1 | 1; /** it runs over a bridge */ b?: 1 }[];

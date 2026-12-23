@@ -901,7 +901,7 @@ def paint(w, out) -> str | None:
     from .bundle import srgb8
     if not w.data.get("cliffs"):
         return None
-    told, rock, col = dress.rocks(w.data.get("seen_rock", {}), w.data.get("seen", {})), w.data["rock"], []
+    told, rock, col = dress.rocks(w.data.get("seen_rock", {}), w.data.get("seen", {}), w.data.get("witness")), w.data["rock"], []
     for at, N, C, A, Q in w.data["cliffs"]:
         o = _order(len(at), Q)
         if told is not None:

@@ -5,16 +5,17 @@ from __future__ import annotations
 import numpy as np
 from scipy import ndimage
 
+from . import flora
 from .raster import Grid
 
 # The viewer's species, by look rather than by botany: each stands for whatever grows to that shape (viewer/src/tree-grow.ts).
-NAMES = ("oak", "spruce", "palm", "cypress", "shrub", "cottonwood", "aspen", "pine", "umbrella", "olive", "eucalyptus", "tropical", "willow", "dry",
+NAMES = ("oak", "spruce", "palm", "cypress", "shrub", "cottonwood", "aspen", "pine", "umbrella", "olive", "eucalyptus", "tropical", "willow", "dry", "juniper",
          "plane", "lime", "locust", "cherry", "jacaranda", "fig", "orange", "ginkgo", "elm")
-(OAK, SPRUCE, PALM, CYPRESS, SHRUB, COTTONWOOD, ASPEN, PINE, UMBRELLA, OLIVE, EUCALYPTUS, TROPICAL, WILLOW, DRY,
- PLANE, LIME, LOCUST, CHERRY, JACARANDA, FIG, ORANGE, GINKGO, ELM) = range(23)
+(OAK, SPRUCE, PALM, CYPRESS, SHRUB, COTTONWOOD, ASPEN, PINE, UMBRELLA, OLIVE, EUCALYPTUS, TROPICAL, WILLOW, DRY, JUNIPER,
+ PLANE, LIME, LOCUST, CHERRY, JACARANDA, FIG, ORANGE, GINKGO, ELM) = range(24)
 # a grown one's height, its crown's radius as a share of that, and how dark it is from above (0 pale, 1 dark)
-SHAPE = np.array([(15, .36, .45), (20, .14, 1.0), (10, .27, .3), (12, .085, .9), (2.4, .5, .4), (20, .15, .30), (13, .15, .2), (18, .18, .75), (15, .32, .7), (5.5, .42, .2), (22, .20, .5), (22, .27, .6),
-                  (3.8, .48, .3), (1.6, .6, .3),
+SHAPE = np.array([(15, .36, .45), (20, .14, 1.0), (10, .27, .3), (12, .085, .9), (2.4, .5, .4), (20, .19, .30), (13, .15, .2), (18, .18, .75), (15, .32, .7), (5.5, .42, .2), (22, .20, .5), (22, .27, .6),
+                  (3.8, .48, .3), (1.6, .6, .3), (4.6, .42, .7),
                   (18, .32, .35), (15, .26, .45), (12, .34, .2), (7, .38, .35), (12, .46, .4), (12, .43, .8), (4.4, .34, .7), (13, .21, .25), (15, .36, .45)])
 
 
@@ -61,28 +62,76 @@ def scatter(grid: Grid, weight: np.ndarray, per_ha: float, rng, limit: int) -> n
     return np.column_stack([x, z, grid.cell**2 / p[r, c]]).astype(np.float32)
 
 
-def spread(grid: Grid, height: np.ndarray, mask: np.ndarray, rng, limit: int, per: float = 1) -> np.ndarray:
-    """Trees for a canopy seen too coarsely to tell them apart: `per` or so a cell, as tall as the cell says, fewer
-    further out. The crown is all the canopy a record stands for; the viewer parts one too broad for its kind into several
-    trees. `mask`: where they stand, or the share of each cell they cover. Rows of x, z, height, crown radius."""
+def in_sight(grid: Grid, ground: np.ndarray, height: np.ndarray, eye: float) -> np.ndarray:
+    """How much each cell's treetops matter to somebody `eye` metres up at the origin: 1 in view, less the deeper behind a
+    ridge, never nothing, since people walk about."""
+    az, step = 1536, grid.cell
+    d = np.arange(grid.cell * 2, grid.half * 1.42, step)
+    a = np.arange(az) * 2 * np.pi / az
+    x, z = np.sin(a)[:, None] * d, np.cos(a)[:, None] * d
+    lie, tall = grid.sample(ground, x, z), grid.sample(height, x, z, 0)
+    up = np.maximum.accumulate((lie + .5 * tall - eye) / d, 1)
+    under = np.maximum(np.pad(up, ((0, 0), (1, 0)), constant_values=-9)[:, :-1] * d + eye - lie - tall, 0)
+    under = ndimage.minimum_filter(under, (3, 3), mode="wrap")
+    cx, cz = grid.centres()
+    i = np.rint(np.arctan2(cx, cz) / (2 * np.pi) * az).astype(int) % az
+    j = np.clip(np.rint((np.hypot(cx, cz) - d[0]) / step).astype(int), 0, len(d) - 1)
+    return np.clip(1 - (under[i, j] - 15) / 60, .07, 1)
+
+
+def apart(grid: Grid, ground: np.ndarray, height: np.ndarray, eye: float) -> np.ndarray:
+    """How far apart far trees may stand and still look the same from the origin, for a view a metre deep: further where the
+    ground is hidden or seen edge on, closer where a slope faces the eye."""
     x, z = grid.centres()
-    d = np.hypot(x, z)
-    keep = np.clip(900 / np.maximum(d, 1), 0.28, 1) if grid.cell < 20 else np.clip(3000 / np.maximum(d, 1), 0, 1) ** 2
-    p = mask * keep * per
-    p *= min(1, limit / max(p.sum(), 1))
-    n = np.floor(p + rng.random(p.shape)).astype(int)
-    r, c = np.nonzero(n)
-    r, c = np.repeat(r, n[r, c]), np.repeat(c, n[r, c])
-    h = height[r, c] * rng.uniform(0.72, 1.04, len(r))
-    out = np.column_stack([x[r, c] + (rng.random(len(r)) - 0.5) * grid.cell, z[r, c] + (rng.random(len(r)) - 0.5) * grid.cell, h, np.clip(np.sqrt(0.9 * grid.cell**2 * mask[r, c] / np.pi / p[r, c].clip(0.02, 1)), 1.2, WIDEST)])
-    return out.astype(np.float32)
+    d = np.maximum(np.hypot(x, z), 1)
+    gz, gx = np.gradient(ndimage.gaussian_filter(ground, max(1, 24 / grid.cell)), grid.cell)
+    rise = np.clip((gx * x + gz * z + eye - ground) / d, 0, 1.6)
+    return d / np.sqrt((.35 + rise) * in_sight(grid, ground, height, eye))
+
+
+def spread(rings: list, limit: int, rng) -> list[np.ndarray]:
+    """Trees for canopy seen too coarsely to tell one from the next. Each ring is its grid, metres to the leaves, the share of
+    each cell under them, and `apart`. They stand on shaken lattices, so that a wood closes with as few as may be: as close as
+    trees do near the eye, and further out by as much as keeps the whole under `limit`, each then a picture of several.
+    For each ring rows of x, z, height, crown radius, and how far it stands from the next."""
+    LEAST, MOST = 2.4, 48.0
+    natural = [np.maximum(.30 * h, LEAST) for _, h, _, _ in rings]
+    near = lambda q, k: np.clip(np.maximum(rings[q][3] * k, natural[q]), LEAST, MOST)
+    lo, hi = 1e-4, .1
+    for _ in range(24):
+        k = np.sqrt(lo * hi)
+        many = sum(float((share * g.cell**2 / near(q, k) ** 2).sum()) for q, (g, _, share, _) in enumerate(rings))
+        lo, hi = (k, hi) if many > limit * .87 else (lo, k)  # .87: what a lattice six ways round holds, against a square one
+    out = []
+    for q, (g, h, share, _) in enumerate(rings):
+        level = np.log2(near(q, hi) / LEAST) * 2
+        level = np.floor(level + rng.random(level.shape)).astype(int)
+        level[share <= 0] = -1
+        got = []
+        for i in range(max(0, int(level[share > 0].min(initial=0))), int(level.max(initial=-1)) + 1):
+            here = level == i
+            if not here.any():
+                continue
+            p = LEAST * 2 ** (i / 2)
+            rows, cols = np.nonzero(here.any(1))[0], np.nonzero(here.any(0))[0]
+            zs = np.arange(rows[0] * g.cell, (rows[-1] + 1) * g.cell, p * .866) - g.half + g.cz
+            xs = np.arange(cols[0] * g.cell, (cols[-1] + 1) * g.cell, p) - g.half + g.cx
+            for part in np.array_split(np.arange(len(zs)), max(1, len(zs) * len(xs) // 4_000_000)):
+                x = (xs[None, :] + (part[:, None] % 2) * p / 2 + (rng.random((len(part), len(xs))) - .5) * p * .7).ravel()
+                z = (zs[part][:, None] + (rng.random((len(part), len(xs))) - .5) * p * .7).ravel()
+                r, c = (np.floor(v + .5).astype(int) for v in g.rc(x, z))
+                ok = (r >= 0) & (c >= 0) & (r < g.n) & (c < g.n)
+                x, z, r, c = x[ok], z[ok], r[ok], c[ok]
+                ok = here[r, c] & (rng.random(len(r)) < share[r, c] * 1.1)
+                r, c = r[ok], c[ok]
+                got.append(np.column_stack([x[ok], z[ok], h[r, c] * rng.uniform(.74, 1.06, len(r)), np.full(len(r), min(p * .62, WIDEST)), np.full(len(r), p)]))
+        out.append(np.vstack(got).astype(np.float32) if got else np.zeros((0, 5), np.float32))
+    return out
 
 
 # ---------------------------------------------------------------------------------------------------- which tree is it
 
 MEDITERRANEAN = {"IT", "ES", "GR", "PT", "HR", "ME", "AL", "TR", "CY", "MT", "IL", "LB", "SY", "TN", "DZ", "MA", "LY", "MC", "SM", "VA", "GI", "PS", "JO", "FR", "SI", "BA", "MK"}
-AMERICA = {"US", "CA", "MX"}
-
 
 WIDEST = 12.7  # what the bundle's byte holds
 
@@ -94,50 +143,30 @@ def _mix(**share) -> np.ndarray:
     return w / w.sum()
 
 
-def flora(lat: float, lon: float, elev: float, cc: str | None, wooded: float) -> dict:
-    """What tends to grow round here: shares by species on ordinary ground, beside running water, and among houses, and how
-    tall trees get. `wooded` is the share of the land under trees, the best sign of rain there is without asking for one."""
-    a = abs(lat) + max(elev, 0) / 125  # climbing 125 m is like going a degree toward the pole
-    dry = float(np.clip((0.45 - wooded) / 0.35, 0, 1))
-    north = lat > 0
-    med = (cc in MEDITERRANEAN and 29 < lat < 45.2 and a < 50) or (cc == "US" and lon < -117 and 32 < lat < 40 and a < 46) or (cc == "CL" and -38 < lat < -30) or \
-          (cc == "ZA" and lat < -32 and lon < 21)
-    # few trees means little rain only where the land's interior is dry; elsewhere it means fields and streets
-    west = cc in AMERICA and lon < -100 and lat > 25
-    inland = west or (45 < lon < 115 and 30 < lat < 52) or (-72 < lon < -62 and -52 < lat < -28)
-    if cc == "AU" or (cc == "NZ" and a < 36):
-        if abs(lat) < 19 and a < 24:
-            return dict(land=_mix(eucalyptus=.5, tropical=.4, palm=.1), river=_mix(tropical=.6, palm=.25, willow=.15), town=_mix(palm=.3, tropical=.4, eucalyptus=.3), low="shrub", tall=0.9)
-        return dict(land=_mix(eucalyptus=.88, pine=.05, oak=.07), river=_mix(eucalyptus=.8, willow=.2), town=_mix(eucalyptus=.45, oak=.3, palm=.1, pine=.15), low="dry", tall=1 - 0.35 * dry)
-    if a < 24:
-        coast = elev < 60
-        if dry > 0.8:
-            return dict(land=_mix(olive=.6, oak=.2, palm=.2), river=_mix(palm=.55, tropical=.3, willow=.15), town=_mix(palm=.6, olive=.2, tropical=.2), low="dry", tall=.6)
-        return dict(land=_mix(tropical=.88 if not coast else .68, palm=.12 if not coast else .32), river=_mix(tropical=.7, palm=.3), town=_mix(palm=.45, tropical=.55), low="shrub", tall=1)
-    if med:
-        cold = float(np.clip((a - 43) / 5, 0, 1))  # up the hill the olives stop and oaks and pines go on
-        k = 1 - cold
-        if cc in AMERICA:
-            return dict(land=_mix(oak=.55, pine=.25 + .4 * cold, eucalyptus=.08 * k, dry=.08, spruce=.12 * cold), river=_mix(cottonwood=.4, willow=.2, oak=.3, eucalyptus=.1 * k),
-                        town=_mix(oak=.4, palm=.2 * k + .01, eucalyptus=.15 * k + .01, cypress=.08, pine=.17), low="dry", tall=.72)
-        return dict(land=_mix(oak=.46, pine=.24, umbrella=.09 * k + .005, olive=.14 * k + .005, cypress=.05 * k + .005), river=_mix(cottonwood=.45, willow=.2, oak=.35),
-                    town=_mix(umbrella=.20, cypress=.17, olive=.22, pine=.12, oak=.22, palm=.07 * k + .001), low="dry", tall=.66)
-    if a < (38 if west else 34):
-        if dry > (0.5 if west else 0.75):
-            return dict(land=_mix(olive=.65, palm=.15, dry=.2), river=_mix(palm=.4, cottonwood=.35, willow=.25), town=_mix(palm=.6, olive=.3, cypress=.1), low="dry", tall=.55)
-        return dict(land=_mix(oak=.46, pine=.34, tropical=.14, palm=.06), river=_mix(oak=.5, willow=.15, cottonwood=.2, tropical=.15), town=_mix(oak=.55, palm=.2, pine=.25), low="shrub", tall=.95)
-    if west or (dry > 0.6 and inland):
-        # dry country with cold winters: needles on the slopes, cottonwood and willow along the rivers, little between
-        high = float(np.clip((a - 50) / 12, 0, 1))
-        wet = (1.0 if lat > 42 and lon < -121 else float(np.clip((wooded - 0.5) / 0.3, 0, 1))) if west and lon < -115 else 0
-        return dict(land=_mix(pine=.62 - .27 * high, spruce=.18 + .42 * max(high, wet), aspen=.03 + .10 * high, oak=.10 * (1 - high) + .001, dry=.04), river=_mix(cottonwood=.70, willow=.12, aspen=.06, spruce=.02 + .12 * high, pine=.02),
-                    town=_mix(cottonwood=.35, oak=.25 * (1 - high) + .02, spruce=.25, pine=.13, aspen=.1), low="dry", tall=.95)
-    if a < 57:
-        fir = float(np.clip((a - 47) / 10, 0, 1))  # oakwood giving way to needles northward and uphill
-        return dict(land=_mix(oak=.72 - .42 * fir, aspen=.08 + .10 * fir, pine=.10 + .08 * fir, spruce=.04 + .34 * fir, cottonwood=.05), river=_mix(cottonwood=.30, willow=.22, oak=.36, aspen=.12),
-                    town=_mix(oak=.72, aspen=.12, spruce=.08, pine=.05, cypress=.03), low="shrub", tall=1 - .1 * fir)
-    cold = float(np.clip((a - 60) / 9, 0, 1))
-    return dict(land=_mix(spruce=.52, pine=.26 * (1 if north else .3) + .001, aspen=.20 + .3 * cold), river=_mix(aspen=.42, willow=.28, spruce=.24, cottonwood=.06), town=_mix(aspen=.5, spruce=.3, pine=.2), low="shrub", tall=.85 - .45 * cold)
+def _shares(T: list, else_: np.ndarray) -> np.ndarray:
+    """Real trees and their shares, summed by which of the viewer's species each looks like."""
+    w = np.zeros(len(NAMES))
+    for t, share in T:
+        w[NAMES.index(t.look)] += share
+    return w if w.any() else else_
+
+
+def growing(here: flora.Place, elev: float) -> dict:
+    """What grows round here at one height, from the ecoregion's own trees (`flora.trees`): shares by species on ordinary ground,
+    beside running water, and among houses, how tall trees get, and what the scrub of open country looks like."""
+    T = flora.trees(here, elev)
+    land = _shares(T["land"], _mix(willow=1))  # past the last trees only scrub is left
+    return dict(land=land, river=_shares(T["river"], land), town=_shares(T["town"], land), low=T["low"], tall=T["tall"])
+
+
+def by_height(here: flora.Place, elev: np.ndarray) -> dict:
+    """`growing` for each of many trees by the height each stands at: up a mountain the woods change."""
+    step = 100.0
+    at = np.rint(np.asarray(elev) / step).astype(int)
+    bands, i = np.unique(at, return_inverse=True)
+    every = [growing(here, b * step) for b in bands]
+    out = {k: np.array([f[k] for f in every])[i] for k in ("land", "river", "town")}
+    return out | dict(tall=np.array([f["tall"] for f in every])[i][:, None], low=np.array([NAMES.index(f["low"]) for f in every])[i])
 
 
 def _patches(x, z, k: int, rng) -> np.ndarray:
@@ -151,7 +180,7 @@ def _patches(x, z, k: int, rng) -> np.ndarray:
 
 
 def species(T: np.ndarray, fl: dict, river: np.ndarray, town: np.ndarray, dark: np.ndarray | None, rng, measured: int) -> np.ndarray:
-    """A species for each tree (rows of x, z, height, crown radius): what grows here, weighed by how tall and how slender it was
+    """A species for each tree (rows of x, z, height, crown radius): what grows there (`by_height`), weighed by how tall and how slender it was
     measured to be, how dark its wood is from above (needles are), whether it stands by a river (0 to 1) or among houses.
     measured: 0 nothing, 1 its height, 2 its height and crown."""
     river, town = river[:, None], town[:, None]
@@ -159,11 +188,11 @@ def species(T: np.ndarray, fl: dict, river: np.ndarray, town: np.ndarray, dark: 
     w = w * np.exp(1.7 * _patches(T[:, 0], T[:, 1], len(NAMES), rng))
     if measured:
         h, slim = np.maximum(T[:, 2:3], .5), np.log(T[:, 3:4] / np.maximum(T[:, 2:3], .5))
-        up = np.log(h / (SHAPE[:, 0] * max(fl["tall"], .8)))  # a young tree is shorter than its kind gets, never much taller
+        up = np.log(h / (SHAPE[:, 0] * np.maximum(fl["tall"], .8)))  # a young tree is shorter than its kind gets, never much taller
         w = w * np.exp(-.5 * (np.where(up > 0, up / .32, up / .75)) ** 2) * (np.exp(-.5 * ((slim - np.log(SHAPE[:, 1])) / .62) ** 2) if measured > 1 else 1)
         small = np.clip((5.5 - h) / 2, 0, 1)
         w[:, [WILLOW]] += small * river * .5
-        w[:, [NAMES.index(fl["low"])]] += np.clip((4 - h) / 1.5, 0, 1) * (1 - river) * .5
+        w[np.arange(len(T)), fl["low"]] += (np.clip((4 - h) / 1.5, 0, 1) * (1 - river) * .5)[:, 0]
     if dark is not None:
         w = w * np.exp(2.4 * (dark[:, None] - .5) * (SHAPE[:, 2] - .45))
     c = np.cumsum(w, 1)
@@ -181,7 +210,7 @@ def several(T: np.ndarray, kind: np.ndarray, grid: Grid, height: np.ndarray, rng
     h = grid.sample(height.astype(np.float32), x, z, 0) * rng.uniform(.86, 1.02, len(i))
     ok = h > np.maximum(2.6, T[i, 2] * .45)
     T = T.copy()
-    T[:, 3] = np.minimum(T[:, 3] / np.sqrt(n), usual * 1.3)
+    T[:, 3] = np.minimum(T[:, 3] / np.sqrt(n) * 1.08, usual * 1.4)
     more = np.column_stack([x, z, h, h * SHAPE[kind[i], 1] * np.exp(rng.normal(.05, .16, len(i)))])[ok]
     return np.vstack([T, more]).astype(np.float32), np.concatenate([kind, kind[i][ok]])
 
@@ -204,19 +233,19 @@ def cover(T: np.ndarray, grid: Grid, full: float = .85) -> np.ndarray:
 
 def gaps(T: np.ndarray, grid: Grid, height: np.ndarray, mask: np.ndarray, rng) -> np.ndarray:
     """Trees for the measured canopy that no drawn crown covers yet, so a closed wood stays closed: one in the middle of each
-    bare patch, as tall as the canopy is there and as broad as the patch, until only slivers are left. Rows of x, z, height, radius."""
+    bare patch, nearly as tall as the canopy is there and as broad as the patch, until only slivers are left. Rows of x, z, height, radius."""
     new = []
     have = cover(T, grid)
-    for least in (1.7, 1.2, .9):
+    for least in (2.2, 1.6, 1.15):
         left = mask & ~have
-        d = ndimage.distance_transform_edt(left) * grid.cell + rng.random(left.shape) * .05
-        r, c = np.nonzero(left & (d >= least) & (d >= ndimage.maximum_filter(d, max(3, int(3.4 / grid.cell) | 1))))
-        if len(r) < 8:
-            break
-        h = height[r, c] * rng.uniform(.88, 1.03, len(r))
+        d = np.minimum(ndimage.distance_transform_edt(left) * grid.cell, 3) + rng.random(left.shape) * .2  # a canopy seen without its tops is one wide gap
+        r, c = np.nonzero(left & (d >= least) & (d >= ndimage.maximum_filter(d, max(3, int(4.4 / grid.cell) | 1))))
+        if not len(r):
+            continue
+        h = height[r, c] * rng.uniform(.70, 1.0, len(r))
         x = (c + rng.random(len(c))) * grid.cell - grid.half + grid.cx
         z = (r + rng.random(len(r))) * grid.cell - grid.half + grid.cz
-        more = np.column_stack([x, z, h, np.clip(d[r, c] * 1.45, .11 * h, .20 * h + .6)]).astype(np.float32)
+        more = np.column_stack([x, z, h, np.clip(d[r, c] * 1.5, .15 * h, .26 * h + .6)]).astype(np.float32)
         new.append(more)
         have |= cover(more, grid)
     return np.vstack(new) if new else np.zeros((0, 4), np.float32)

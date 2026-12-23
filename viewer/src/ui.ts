@@ -15,6 +15,8 @@ const ICON: Record<string, string> = {
   receipt: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/>',
   link: '<path d="M10 14a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.700-5.700l-1.300 1.300M14 10a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.700 5.700l1.300-1.300"/>',
   still: '<path d="M4 7h4l1.500-2h5L16 7h4v12H4z"/><circle cx="12" cy="13" r="3.500"/>',
+  shutter: '<circle cx="12" cy="12" r="8.500"/><path d="M12 3.500l4 7M20 9.500h-8M18.500 17.500l-4-7M12 20.500l-4-7M4 14.500h8M5.500 6.500l4 7"/>',
+  truth: '<path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="3"/>',
   film: '<rect x="3" y="6" width="12" height="12" rx="2"/><path d="M15 11l6-3v8l-6-3z"/>',
   photo: '<rect x="4" y="5" width="16" height="14" rx="1.500"/><path d="M4 16l5-5 4 4 2-2 5 4"/>',
 };
@@ -38,6 +40,8 @@ export interface Handlers {
   asItWas(): void;
   link(): void;
   still(): void;
+  truth(on: boolean): void;
+  shutter(): void;
   film(): void;
 }
 
@@ -103,6 +107,8 @@ export class Ui {
     if (doc.photos.some((p) => p.unfold)) tool('unfold', 'Stand up what the photo shows (U)', (b) => on.unfold(flip(b))).setAttribute('aria-pressed', 'true');
     tool('names', 'Names (N)', (b) => on.names(flip(b))).setAttribute('aria-pressed', 'true');
     tool('receipt', 'What is real here', () => this.sheet.toggleAttribute('open'));
+    if (doc.photos.length) tool('truth', 'The colours of the place, not of the photo (C)', (b) => on.truth(flip(b)));
+    tool('shutter', 'Long exposure (L)', () => on.shutter());
     tool('still', 'Save a picture', () => on.still());
     if (typeof MediaRecorder !== 'undefined') tool('film', 'Film a short clip', () => on.film());
     tool('link', 'Copy a link to this exact view', () => on.link());

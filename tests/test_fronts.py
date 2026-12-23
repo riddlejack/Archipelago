@@ -115,3 +115,12 @@ def test_a_roof_line_is_measured_on_the_photo():
     over = fronts.tops(w, W, cam, u)
     assert abs(over["middle"] - 1.5) < 0.15
     assert abs(over["left"]) < 0.15 and abs(over["right"]) < 0.15
+
+
+def test_shops_and_what_photos_say_are_kept_apart(world):
+    from photocopy import build
+    # who sits outside which door is one list, what photos showed of the walls another, and raising the houses twice doubles neither
+    n = len(world.data.get("shopfronts", []))
+    assert isinstance(world.data.get("fronts", {}), dict)
+    build.restand(world)
+    assert len(world.data.get("shopfronts", [])) == n and isinstance(world.data.get("fronts", {}), dict)

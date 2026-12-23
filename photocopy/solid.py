@@ -1,4 +1,4 @@
-"""What the buildings of a world look like from a camera, as distances: every triangle of them, not their outlines on the map."""
+"""What stands in a world as a camera sees it, as distances: every triangle of its houses and rock faces, not their outlines on the map."""
 
 from __future__ import annotations
 
@@ -29,11 +29,21 @@ def _before(V: np.ndarray, close: float) -> np.ndarray:
 def draw(P: np.ndarray, index: np.ndarray, cam: Camera, close: float = CLOSE, chunk: int = 4_000_000) -> np.ndarray:
     """One over the distance along the view of the nearest triangle under each pixel of the camera's picture; 0 where there is none.
     That number runs evenly across a flat surface in a picture, so it is filled in from the corners alone."""
-    w, h = round(cam.width), round(cam.height)
-    out = np.zeros(w * h, np.float32)
     T = _before(((P - cam.position) @ cam.rotation())[index], close)
     q = 1 / -T[..., 2]
-    x, y = cam.cx + cam.f * T[..., 0] * q - 0.5, cam.cy - cam.f * T[..., 1] * q - 0.5
+    return _fill(cam.cx + cam.f * T[..., 0] * q - 0.5, cam.cy - cam.f * T[..., 1] * q - 0.5, q, round(cam.width), round(cam.height), 0.0, chunk)
+
+
+def roofs(P: np.ndarray, index: np.ndarray, g) -> np.ndarray:
+    """How high the triangles reach over every cell of a grid, seen from straight above; -inf where there are none."""
+    T = P[index]
+    y, x = g.rc(T[..., 0], T[..., 2])
+    return _fill(x, y, T[..., 1], g.n, g.n, -np.inf)
+
+
+def _fill(x: np.ndarray, y: np.ndarray, q: np.ndarray, w: int, h: int, nothing: float, chunk: int = 4_000_000) -> np.ndarray:
+    """The greatest of the triangles' values under each cell; `q` is that value at their corners."""
+    out = np.full(w * h, nothing, np.float32)
     area = (x[:, 1] - x[:, 0]) * (y[:, 2] - y[:, 0]) - (x[:, 2] - x[:, 0]) * (y[:, 1] - y[:, 0])
     x0, x1 = np.ceil(x.min(1)).clip(0, w), np.floor(x.max(1)).clip(-1, w - 1)
     y0, y1 = np.ceil(y.min(1)).clip(0, h), np.floor(y.max(1)).clip(-1, h - 1)
@@ -78,3 +88,25 @@ def houses(w, cam: Camera, reach: float = 300.0) -> np.ndarray | None:
     I = np.concatenate([index[int(S[i, 0]):int(S[i, 0] + S[i, 1])] for i in some]).reshape(-1, 3)
     own, I = np.unique(I, return_inverse=True)
     return draw(np.asarray(b["position"])[own].astype(float), I.reshape(-1, 3), cam, max(CLOSE, clear(w, cam) or 0))
+
+
+def cliffs(w, cam: Camera, reach: float = 400.0) -> np.ndarray | None:
+    """`draw` for the rock faces that have a skin of their own (cliffs.py)."""
+    P, Q, n = [], [], 0
+    for at, _, _, _, q in w.data.get("cliffs") or []:
+        lo, hi = at.min(0), at.max(0)
+        if len(q) and np.hypot(*np.maximum(np.maximum(lo - cam.position, cam.position - hi), 0)[[0, 2]]) < reach:
+            P.append(at)
+            Q.append(q + n)
+            n += len(at)
+    if not n:
+        return None
+    q = np.concatenate(Q)
+    out = draw(np.concatenate(P).astype(float), np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]]), cam)
+    return out if out.any() else None
+
+
+def standing(w, cam: Camera) -> np.ndarray | None:
+    """Houses and rock faces, whichever is nearer."""
+    some = [v for v in (houses(w, cam), cliffs(w, cam)) if v is not None]
+    return np.maximum.reduce(some) if some else None

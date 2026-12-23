@@ -52,7 +52,9 @@ export class Traffic {
       const p = along(l, l.len / 2, this.f), town = Math.min(1, built.density(p.x, p.z) / 0.3);
       return (l.len / 100) * ((FLOW[l.road.c] ?? 1) / 2.7) * (0.25 + 0.75 * town);
     });
-    const total = wish.reduce((a, b) => a + b, 0) * byHour(HOURS, hour), n = Math.round(Math.min(most, total));
+    const total = wish.reduce((a, b) => a + b, 0) * byHour(HOURS, hour);
+    // the emptiest road in the hills has somebody on it now and then
+    const open = lanes.reduce((s, l) => s + (l.road.rank > 1 ? l.len : 0), 0), n = Math.round(Math.min(most, Math.max(total, Math.min(3, open / 700))));
     if (!n) return;
     const sum: number[] = [];
     wish.reduce((a, b, i) => (sum[i] = a + b), 0);
