@@ -14,6 +14,7 @@ import { yonder } from './yonder';
 import type { Grain } from './grain';
 import { FOR_KEPT, FOR_LIVE, FOR_MIRROR, SunMaps } from './sun-maps';
 import { lampLight, thrownLight } from './lamplight';
+import { fill as buried } from './snow';
 import type { Floor } from './floor';
 import { GroundLight } from './leaf-light';
 import { loadStone, readStone, type StoneDoc } from './stone';
@@ -94,6 +95,7 @@ class RingMesh {
     this.classTex.needsUpdate = true;
 
     const mat = new THREE.MeshStandardNodeMaterial();
+    mat.userData.snow = 'open';
     const patch = attribute('cellAt', 'vec4') as N;
     const xz = patch.xy.add(positionLocal.xz.mul(patch.z));
     mat.positionNode = Fn(() => {
@@ -480,7 +482,7 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     // leaning ground turns its face from part of the sky, which the lighting knows; only what else hides it counts here
     // living and loose ground is matt; paving and rock shine a little
     pM.assign(select(main.lessThan(2.5).or(abs(main.sub(8)).lessThan(0.5)).or(abs(main.sub(10)).lessThan(0.5)).or(abs(main.sub(13)).lessThan(0.5)), float(0.22), float(0.7)));
-    pS.assign(open.mul(hides).div(n.y.mul(0.5).add(0.5)).min(1));
+    pS.assign(open.mul(max(hides, buried)).div(n.y.mul(0.5).add(0.5)).min(1));
     pC.assign(col);
     return vec4(col, 1);
   })();

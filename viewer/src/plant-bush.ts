@@ -4,7 +4,7 @@ import * as THREE from 'three/webgpu';
 import { mulberry } from './noise';
 import type { Great } from './plant-great';
 import { GOLDEN, Plant, UP, V, dirOn, mixed, petal, scale, type C3, type R } from './plant-body';
-import { BARK, BELLS, BIGLEAF, BLOT, BODY, BROAD, BROOM, CORYMB, CLIPPED, CREO, GORSE, HEADS, HEATH, HEATHER, LANCE, LAVENDER, MOPHEAD, NARROW, NEEDLE, NET, PANICLE, PEAS, PEASTEM, PETALS, ROSE, ROUND, SAGE, SAGE2, SALT, SMALL, SOLID, TWIG, WHORL, onSheet } from './plant-sheet';
+import { BARK, BELLS, BIGLEAF, BLOT, BODY, BROAD, BROOM, CORYMB, CLIPPED, CREO, GORSE, HEADS, HEATH, HEATHER, LANCE, LAVENDER, NARROW, NEEDLE, NET, PANICLE, PEAS, PEASTEM, PETALS, ROSE, ROUND, SAGE, SAGE2, SALT, SMALL, SOLID, TWIG, WHORL, onSheet } from './plant-sheet';
 
 export interface Grown { plant: Plant; radius: number; tall: number }
 type P3 = THREE.Vector3;
@@ -114,16 +114,14 @@ export const LOOKS: Record<string, Look> = {
   cushion: { ...PLAIN, dense: true, broad: [1.0, .9], lobes: 6, low: [-1, -.6], even: .60, rough: .02, gap: .056, cards: 4, len: [.08, .13], cells: [HEATH, ROUND, HEATH], up: .8, out: .5, gaps: .03, inner: .35, twigs: 50, tip: .0016, bloom: { cell: PETALS, share: .30, len: .05, aspect: .5, up: .5, above: .3, tuft: true } },
   // a broom of upright green stems, all much of a height, each ending in a flat gold head
   rabbitbrush: { ...PLAIN, dense: true, lobes: 5, low: [-.7, -.3], even: .74, rough: .035, gap: .070, cards: 3, len: [.17, .27], aspect: .34, cells: [NARROW, NARROW, BROOM], up: .75, out: .45, stray: .22, gaps: .12, dead: 0, inner: .15, feet: 6, spread: .10, crook: .16, wood: [.20, .185, .12], twigs: 120, foot: .66, vase: .55, lead: .10,
-    bloom: { cell: HEADS, share: 1, len: .088, aspect: .50, up: 1.2, above: .24, tuft: true, ball: true } },
+    bloom: { cell: HEADS, share: .78, len: .058, aspect: .50, up: 1.2, above: .38, tuft: true, ball: true } },
   heather: { ...PLAIN, dense: true, broad: [1.05, .9], lobes: 9, low: [-1.2, -.7], even: .62, rough: .022, gap: .046, cards: 3, len: [.085, .15], aspect: .42, cells: [HEATHER], up: .95, out: .40, stray: .30, gaps: .08, dead: .03, inner: .10, feet: 7, spread: .16, crook: .4, tip: .0013, wood: [.10, .075, .058], twigs: 60, foot: .55, lead: .20,
     bloom: { cell: BELLS, share: .78, len: .1, aspect: .4, up: 1, above: .30 } },
   gorse: { ...PLAIN, broad: [.8, .68], lobes: 8, low: [-.55, -.05], even: .50, rough: .06, gap: .088, cards: 4, len: [.11, .18], aspect: .47, cells: [GORSE], up: .55, out: .8, stray: .36, gaps: .12, dead: .02, inner: .25, wood: [.115, .088, .062], foot: .62, lead: .20, old: [.05, [.13, .095, .045]],
     bloom: { cell: PEAS, share: .34, len: .10, aspect: .46, up: .4, above: .15, tuft: true } },
   broom: { ...PLAIN, lobes: 6, low: [-.3, .05], even: .64, rough: .07, gap: .105, cards: 3, len: [.32, .50], aspect: .30, cells: [BROOM], up: .85, out: .35, stray: .24, gaps: .16, dead: 0, inner: .35, feet: 7, spread: .07, crook: .14, wood: [.115, .115, .058], twigs: 90, foot: .72, vase: .75, lead: .18,
     bloom: { cell: PEASTEM, share: .5, len: .1, aspect: .4, up: .6, above: .25 } },
-  // garden shrubs: hydrangea, a mound of broad leaves with a head on every shoot; and roses, upright, thorny and open below
-  hydrangea: { ...PLAIN, dense: true, broad: [.66, .58], lobes: 7, low: [-.55, -.1], even: .70, rough: .05, gap: .105, cards: 3, len: [.17, .25], aspect: .47, cells: [BROAD, BIGLEAF, BROAD], up: .5, out: .75, stray: .34, gaps: .06, dead: 0, inner: .22, feet: 8, spread: .10, crook: .2, wood: [.15, .12, .08], twigs: 60,
-    bloom: { cell: MOPHEAD, share: .60, len: .165, aspect: .5, up: .7, above: .34, tuft: true, ball: true } },
+  // roses, upright, thorny and open below
   rosebush: { ...PLAIN, broad: [.56, .50], lobes: 6, low: [.0, .25], even: .60, rough: .09, gap: .088, cards: 3, len: [.10, .16], aspect: .47, cells: [BROAD, SMALL, BROAD], up: .6, out: .65, stray: .42, gaps: .20, dead: 0, inner: .30, feet: 5, spread: .05, crook: .22, wood: [.085, .10, .045], twigs: 90,
     bloom: { cell: ROSE, share: .34, len: .082, aspect: .5, up: .9, above: .42, tuft: true, ball: true } },
   // thin dark wands from one foot, leaning out, their leaves near the ends, and daylight between them
@@ -222,7 +220,7 @@ export function shrubby(form: string, seed: number, leaf: C3, flower: C3 | null,
     }
     if (bloom && o.bloom?.tuft && !t.inner && t.p.y > o.bloom.above * H && r() < o.bloom.share) {
       const dir = t.way.clone().addScaledVector(UP, o.bloom.up).normalize(), len = o.bloom.len * (0.75 + r() * 0.5) * Math.min(1.4, big);
-      const c = scale(bloom, 0.75 + r() * 0.5, (r() - 0.5) * 0.10);
+      const c = o.bloom.cell === HEADS && r() < 0.3 ? mixed(leaf, bloom, 0.35 + r() * 0.3) : scale(bloom, 0.75 + r() * 0.5, (r() - 0.5) * 0.10); // (a head in three is still in bud)
       if (o.bloom.cup) {
         const x = new V(1, 0, 0).cross(dir).normalize(), z = dir.clone().cross(x), at = t.p.clone().addScaledVector(t.way, t.len * 0.30), open = 0.25 + r() * 0.45, rank = 0.02 + r() * 0.1;
         for (let q = 0; q < 26; q++) {
@@ -289,6 +287,7 @@ export function shrubby(form: string, seed: number, leaf: C3, flower: C3 | null,
   }
   // as tall and as wide as its leaves came out
   const high = Math.max(...live.map((t) => t.p.y + t.way.y * t.len * 0.4)), wide = Math.max(...live.map((t) => Math.hypot(t.p.x, t.p.z) + t.len * 0.2));
+  g.leafed = high / big; // (a wide bush has fewer sprays than it should, each larger)
   return { plant: g.sized(high), radius: wide / high, tall: high };
 }
 
@@ -332,7 +331,7 @@ export function hedge(seed: number, leaf: C3, flower: C3 | null, H: number, [lon
     const foot = p.clone().addScaledVector(dir, -len * 0.55);
     g.group(0.03 + r() * 0.96, foot);
     const bloom = flower && r() < 0.06;
-    g.card(foot, dir.multiplyScalar(len), wd, bloom ? PETALS : r() < 0.6 ? CLIPPED : SMALL, face, scale(leaf, k * 0.55), sky, bloom ? petal(flower) : scale(young ? mixed(leaf, [leaf[0] * 1.4, leaf[1] * 1.18, leaf[2]], 0.7) : leaf, k, (r() - 0.5) * 0.08), 0.6);
+    g.card(foot, dir.multiplyScalar(len), wd, bloom ? PETALS : r() < 0.9 ? CLIPPED : SMALL, face, scale(leaf, k * 0.55), sky, bloom ? petal(flower) : scale(young ? mixed(leaf, [leaf[0] * 1.4, leaf[1] * 1.18, leaf[2]], 0.7) : leaf, k, (r() - 0.5) * 0.08), 0.6);
   }
   return { plant: g.sized(H), radius: Math.hypot(hx, hz) / H, tall: H };
 }

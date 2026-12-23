@@ -60,7 +60,7 @@ class Bench {
     this.finish = makeFinish(p, this.camera, { reach: [0.2, 60], local: 0.24, middle: 0.55, sunLuminance: 1.3 });
     this.pipeline = new THREE.RenderPipeline(r);
     this.pipeline.outputColorTransform = false;
-    this.pipeline.outputNode = renderOutput(vec4(film(this.sky.glare.over(this.finish.apply(p, screenUV), screenUV, p.getTextureNode('depth')).rgb, this.exposure), 1), THREE.NoToneMapping, THREE.SRGBColorSpace);
+    this.pipeline.outputNode = renderOutput(vec4(film(this.sky.glare.over(this.finish.apply(p, screenUV), screenUV, p.getTextureNode('depth')).rgb, this.exposure, uniform(1)), 1), THREE.NoToneMapping, THREE.SRGBColorSpace);
   }
 
   /** The hours after the world's own. */
