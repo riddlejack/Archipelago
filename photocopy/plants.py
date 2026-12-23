@@ -366,6 +366,8 @@ def ground(w) -> tuple[np.ndarray, int]:
     if cut:
         out[(rasterize(cut, g) > 0) & (out < 60)] = 254
     foot = [(p.buffer(.7), 1) for p, _, near in w.data.get("footprints", []) if near]
+    from . import things
+    foot += [(q.buffer(.7), 1) for q in things.solid(w, .2)]  # (the rim of a fountain looks to a laser like a hedge)
     if foot:
         out[rasterize(foot, g, all_touched=True) > 0] = 255
     if walks := w.data.get("walks"):  # laid brick by brick, finer than the ground's classes know

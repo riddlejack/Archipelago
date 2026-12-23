@@ -54,3 +54,15 @@ def test_its_tar_is_cut_in_strips_that_follow_the_ground():
     w, plan = place([feature(shapely.box(-30, -20, 30, 20), **{"class": "parking"})])
     _, (q,) = carparks.lay(w, plan, [])
     assert max(b - a for a, b, *_ in q.x) <= carparks.LANE + .5 and abs(q.length - 60) < 1 and q.kind == carriage.TAR
+
+
+def test_the_rim_of_a_fountain_is_no_hedge():
+    from photocopy import plants
+    n = 64
+    rim = {"thing": "Fountain", "at": "0,0", "parts": [{"is": "round", "of": "stone", "colour": "#cccccc", "line": [[5, 0], [5, .8], [4.6, .8], [4.6, .1]]}]}
+    around = np.hypot(*np.meshgrid(np.arange(n) - 31.5, np.arange(n) - 31.5))
+    scan = SimpleNamespace(ground=np.zeros((n, n)), surface=np.where(abs(around - 5) < .8, .9, 0.) + np.where(abs(around - 20) < .8, .9, 0.), roof=np.zeros((n, n)))
+    g = SimpleNamespace(cx=0, cz=0, half=32, cell=1.0, n=n)
+    w = SimpleNamespace(data={"scans": [scan], "classes": [np.ones((n, n), np.uint8)], "touches": [rim]}, grids=[g], frame=SimpleNamespace(xz=lambda la, lo: (lo, la)))
+    low, _ = plants.ground(w)
+    assert (low[around < 5] == 255).all() and ((low > 60) & (low < 250)).sum() > 60  # the hedge further out stays

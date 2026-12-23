@@ -637,23 +637,23 @@ def over(w) -> list[tuple]:
     return out
 
 
-def solid(w) -> list:
-    """The ground under what each thing has standing higher than a person's knee, part by part: no tree comes up through it. What the
-    laser met on a pier or a spire looks to it much like a tree."""
-    out = []
-    for t in said(w):
-        try:
-            x, z = _spot(w, t)
-            for p in t["parts"]:
-                if p["is"] in ("flowers", "jet"):
-                    continue
-                k = moved(make([p]), float(t.get("turn", 0)), (x, 0, z))
-                top = max((v[1] for v in k.P), default=0)
-                if top > .5 and len(f := _foot(k)):
-                    out.append(shapely.MultiPoint(f).convex_hull)
-        except (KeyError, TypeError, ValueError, AttributeError):
-            continue
-    return out
+def solid(w, over: float = .5) -> list:
+    """The ground under what each thing has standing higher than a person's knee (`over`, in metres), part by part: no tree comes up through
+    it. What the laser met on a pier or a spire looks to it much like a tree."""
+    if (feet := w.data.get("feet")) is None:  # (it is asked twice, and takes its time)
+        feet = w.data["feet"] = []
+        for t in said(w):
+            try:
+                x, z = _spot(w, t)
+                for p in t["parts"]:
+                    if p["is"] in ("flowers", "jet"):
+                        continue
+                    k = moved(make([p]), float(t.get("turn", 0)), (x, 0, z))
+                    if len(f := _foot(k)):
+                        feet.append((max((v[1] for v in k.P), default=0), shapely.MultiPoint(f).convex_hull))
+            except (KeyError, TypeError, ValueError, AttributeError):
+                continue
+    return [q for top, q in feet if top > over]
 
 
 def instead(w) -> list[str]:
