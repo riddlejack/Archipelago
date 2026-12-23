@@ -8,15 +8,16 @@ import { Cut, HatPaint, Low, ShoePaint, Swim, Weave } from './person-weave';
 import type { AirDoc, Cover, KinDoc, Style } from './folk';
 import { mulberry } from './noise';
 import { faceOf } from './person-kit';
+import { past } from './person-past';
 
 /** Where and when: all that decides what people have on. */
-export interface Place { air: AirDoc; kin: KinDoc[]; cc: string }
+export interface Place { air: AirDoc; kin: KinDoc[]; cc: string; /** the year the world shows, when that is long enough ago to see it in the clothes */ year?: number }
 /** What is asked of somebody over what their seed would say. */
 export interface Wish {
   female?: boolean; child?: boolean; look?: string; kin?: string; wear?: Style; cover?: Cover; /** hands and back are needed for something else */ free?: boolean;
   /** whoever has the same number goes about together and is of one kind; of one blood they are alike to look at too */
   clan?: number; blood?: boolean; /** which of those they are, so that no two put on the same colour */ nth?: number;
-  /** years */ age?: number;
+  /** years */ age?: number; /** a motorcyclist's helmet */ crash?: boolean;
   /** a side's colours: shirt, trim, shorts, and the number on the back */
   kit?: readonly [shirt: number, trim: number, shorts: number, number: number];
 }
@@ -133,9 +134,10 @@ export function person(seed: number, place: Place, wish: Wish = {}): Person {
   const air = place.air, F = air.feels + bellish(r) * 5 - (old ? 2.5 : 0) - (f ? 0.8 : 0), rain = !air.snow && air.wet > 0.2, falls = air.snow && air.wet > 0.05, bright = air.sun > 0.45, photo = wish.look === 'photo';
   const plain = kin.bright, loud = (k = 1) => has((0.10 + 0.50 * plain) * k);
   let style: Style = wish.wear ?? likely(child ? kin.wear.c : f ? kin.wear.f : kin.wear.m, 'everyday');
-  if (photo && !wish.wear && style === 'beach') style = 'everyday';
+  if (!wish.wear && style === 'beach') style = 'everyday'; // bathing things are for where people bathe, which says so
   if (style === 'beach' && F < 19) style = 'everyday';
   if (style === 'snow' && F > 12) style = 'hike';
+  if ((place.year ?? 9999) < 1980 && /^(street|sport|hike)$/.test(style) && !wish.wear) style = 'everyday'; // nobody went about town in training clothes, or in a mountain jacket
 
   const O = {
     top: 'mTee', bottom: 'mStraight', drape: 'none', hat: 'none', shoe: 'sneaker', prop: 'none' as Person['prop'], cut: undefined as Cut | undefined, low: undefined as Low | undefined,
@@ -145,6 +147,7 @@ export function person(seed: number, place: Place, wish: Wish = {}): Person {
   const set = (o: Partial<typeof O>) => Object.assign(O, o);
 
   // ---- everyday clothes, by how warm it is
+  const was = past(place.year), first = was?.from ?? 9999;
   const topHue = () => (loud() ? mine(LIGHT2) : mine(LIGHT)), outHue = () => (has(0.04 + 0.34 * plain) ? mine(OUTER2) : mine(OUTER));
   const tee = (n: string) => { const p = r(); set({ top: n, A: topHue(), weave: p < 0.10 ? Weave.STRIPES : p < 0.42 ? Weave.PRINT : 0, B: 0 }); O.B = O.weave === Weave.STRIPES ? (O.A > 0x9a0000 ? of(hues('23283a 1b1b1d 8e2f2b 2f5f9a')) : 0xe2dfd6) : any([0xeae8e2, 0xeae8e2, 0x1b1b1d, 0x9a3a32, 0x2f4b7c, 0xc9a545]); if (O.weave === Weave.PRINT && Math.abs((O.A >> 16) - (O.B >> 16)) < 60) O.B = O.A >> 16 > 120 ? 0x1b1b1d : 0xe4e1d8; };
   const shirt = (n: string) => { const p = r(); set({ top: n, A: loud(0.5) ? mine(LIGHT2) : mine(SHIRT), weave: p < 0.20 ? Weave.CHECK : p < 0.36 ? Weave.PIN : p < 0.36 + 0.16 * plain && F > 20 ? Weave.LEAVES : 0 }); O.B = O.weave === Weave.PIN ? 0x3a4c70 : of(hues('23283a 1b1b1d 7a2c2a 2f4b7c 33463c')); O.C = 0xe6e2d8; if (O.weave === Weave.CHECK && (O.A >> 16) < 70) O.A = 0xc8c2b4; };
@@ -164,8 +167,26 @@ export function person(seed: number, place: Place, wish: Wish = {}): Person {
     if (F > 19) { if (f && has(0.35)) { set({ top: 'cDress', bottom: 'cLegs', A: c(), weave: has(0.5) ? Weave.FLOWERS : has(0.4) ? Weave.DOTS : 0, B: 0xf0e8da, C: 0x55654a }); } else { tee('cTee'); O.A = c(); O.weave = has(0.5) ? Weave.PRINT : has(0.3) ? Weave.STRIPES : 0; O.B = O.A >> 16 > 150 ? 0x27324a : 0xeae8e2; } }
     else if (F > 10) { knit(has(0.6) ? 'cHood' : 'cKnit'); O.A = c(); O.B = 0xe6e3da; } else { set({ top: F < 1 && has(0.4) ? 'cSki' : 'cPuffer', A: has(0.6) ? of(GIFT) : outHue(), chest: has(0.2), B: outHue() }); }
   };
+  /** the same, of a year gone by */
+  const before = (q: NonNullable<typeof was>) => {
+    const i = f ? 0 : 1, bold = has((0.12 + 0.30 * plain) * q.loud), strong = () => blend(mine(hues(q.bold)), 0x6a645c, 0.10 + 0.22 * r()), cloth = hues(q.cloth), k = one((f ? q.f : q.m)[F > 25 ? 0 : F > 18.5 ? 1 : F > 12 ? 2 : F > 5 ? 3 : 4]);
+    O.bottom = years > 58 && first >= 1970 ? (f ? one('fStraight:5 fWide:2') : one('mStraight:5 mDress:5')) : one(q.legs[i]);
+    if (!/Dress|Jogger|Legs/.test(O.bottom) && has(q.jeans[i] * (years > 58 ? 0.45 : 1))) { O.a = of(hues(q.denim)); O.low = Low.JEANS; } else O.a = O.bottom === 'fSkinny' || O.bottom === 'mJogger' ? of(TIGHT) : of(cloth);
+    if (/Shirt|Blouse|Short/.test(k)) {
+      shirt(k); if (bold) O.A = strong(); else if (O.A === 0x1c1d20) O.A = 0xe4dccb;
+      O.weave = has(q.check) ? Weave.CHECK : O.weave === Weave.CHECK ? 0 : O.weave;
+      // flannel: a strong ground, dark bars, a pale line
+      if (O.weave === Weave.CHECK && first >= 1970 && has(0.75)) { O.A = strong(); O.B = any([0x17181a, 0x1c2438, 0x2a1c16, 0xd8d2c2]); O.C = O.B === 0xd8d2c2 ? 0x1c2438 : 0xd8c890; }
+    } else if (/Tee|Tank|Polo/.test(k)) { tee(k); O.weave = k === 'mPolo' || has(q.print) ? O.weave || (k === 'mPolo' ? 0 : Weave.PRINT) : 0; if (bold) O.A = strong(); else if (O.A === 0x17181a && has(0.5) || (O.A & 255) < 60 && (O.A >> 16) > 140) O.A = 0xe4e0d6; if (O.weave && Math.abs((O.A >> 16) - (O.B >> 16)) < 60) O.B = O.A >> 16 > 120 ? 0x1b1b1d : 0xe4e1d8; }
+    else if (/Knit|Hood|Card|Roll/.test(k)) { knit(k); O.A = bold ? strong() : mine(KNIT); O.weave = k === 'fKnit' || k === 'mKnit' ? (has(0.22) ? Weave.STRIPES : 0) : 0; if (O.weave) O.B = strong(); }
+    else { outer(k); if (CUT[k] !== Cut.COAT) O.A = CUT[k] === Cut.SUIT && !f ? (first >= 1970 && has(0.5) ? mine(hues(q.outer)) : mine(SUIT)) : bold ? strong() : mine(hues(q.outer)); O.chest = CUT[k] === Cut.ZIP && has(q.two); if (O.chest) O.B = has(0.4) ? 0xe0dcd2 : strong(); O.inner = CUT[k] === Cut.SUIT || has(0.55) ? 0xe4e1d9 : has(0.5) ? of(hues('1b1b1e 5d6166 8a8c8e 2b3450')) : strong(); }
+    if (!f && years > 30 && F > 0 && F < 25 && !/Shirt/.test(O.top) && has(q.suits)) { const cold = F < 9; outer(cold ? one('mCoat:2 mCoatOpen:3') : 'mBlazer'); O.inner = 0xe9e7e1; O.B = of(TIE); O.weave = !cold && has(q.ties) ? Weave.TIE : 0; O.bottom = 'mDress'; O.low = undefined; O.a = !cold && has(0.8) ? O.A : of(cloth); O.shoe = 'leather'; }
+    if (f && has(q.skirts)) { if (F > 18.5 && has(0.5)) { dress(); if (first < 1962) O.top = has(first < 1946 ? 0.9 : 0.5) ? 'fMidi' : 'fDress'; } else { skirt(); O.bottom = one(q.skirt); O.pleats = O.bottom === 'fPleated' ? 44 : 0; if (!loud()) O.a = of(cloth); O.low = undefined; } }
+    if (F <= 12) O.scarf = has(F < 5 ? 0.4 : 0.2);
+  };
   const everyday = (young = false) => {
-    if (child) return kid();
+    if (child) { kid(); if (first < 1975 && /Puffer|Hood|Ski/.test(O.top)) knit('cKnit'); return; }
+    if (was) return before(was);
     const youth = young || years < 26, few = FEW_SHORTS.test(cc) ? 0.10 : cc === 'JP' || cc === 'KR' || cc === 'CN' ? 0.5 : 0.75;
     trousers();
     if (f) {
@@ -193,6 +214,7 @@ export function person(seed: number, place: Place, wish: Wish = {}): Person {
   const make: Partial<Record<Style, () => void>> = {
     smart: () => {
       if (child) return kid();
+      if (f && first < 1970) return everyday();
       if (way === 'haredi' && m) { set({ top: 'mBlazer', bottom: 'mDress', A: 0x111113, a: 0x111113, inner: 0xf0eeea, weave: 0, shoe: 'leather', shoeHex: 0x141313 }); return; }
       const cold = F < 9;
       if (f) { if (cold) { outer(one('fCoat:3 fCoatOpen:3 fTrench:1')); } else if (F > 22 || has(0.4)) { shirt(one('fBlouse:3 fShirt:2')); O.weave = 0; } else { outer('fBlazer'); O.weave = 0; } O.bottom = one('fStraight:5 fWide:3 fPencil:2 fSkinny:1'); O.a = O.top === 'fBlazer' && has(0.5) ? O.A : of(hues('15161a:6 23293a:3 3b3e44:2 a3947a:1')); if (O.bottom === 'fPencil') O.tights = F < 18 ? 0x18181b : -1; feet('flat:5 leather:2 sneaker:1'); }
@@ -292,6 +314,11 @@ export function person(seed: number, place: Place, wish: Wish = {}): Person {
     monk: () => { const lama = place.kin.some((k) => /tibet|bhutan|mongol/.test(k.way ?? '')) || way === 'nepal', east = /^(JP|KR|CN|TW|HK|VN)$/.test(cc), q = lama ? 0x5a1a24 : east ? of(hues('5d6166 8a7a62 6b5a44')) : cc === 'MM' ? 0x6a2218 : of(hues('b8601c:5 a84a18:3 c87a20:2')); O.bald = true; if (east && !lama) set({ top: 'mYukata', bottom: 'mLegs', A: q, B: q, C: blend(q, 0x14110e, 0.4), sash: 1.4, weave: 0 }); else if (f) set({ top: 'fMaxi', cut: Cut.PLAIN, bottom: 'fLegs', A: 0xd89aa0, B: 0xb8601c, drape: 'sash', da: 0xb8601c, weave: 0 }); else set({ top: 'mMonk', bottom: 'mLegs', A: q, B: q, weave: 0, drape: lama || has(0.5) ? 'sash' : 'none', da: blend(q, 0x1a0a0a, 0.12), drapeWeave: 0 }); if (child) set({ top: 'cTunic', cut: Cut.PLAIN, bottom: 'cLegs', A: q }); feet(lama ? 'leather:2 sneaker:2 sandal:1' : 'sandal:3 flipflop:3 bare:2', 0x4a2a1c); },
     habit: () => { if (m) return make.cassock!(); const q = any([0x1b1c20, 0x3a3f48, 0x23283a, 0x6b5a44, 0xd8d4ca]); set({ top: 'fHabit', cut: Cut.PLAIN, bottom: 'fLegs', A: q, weave: 0, hat: 'habit', ha: q === 0xd8d4ca ? 0x23283a : q, shoe: 'flat', shoeHex: 0x141313, tights: 0x1b1c20 }); },
     cassock: () => { if (f) return make.habit!(); set({ top: 'mCassock', bottom: 'mDress', A: 0x111113, a: 0x111113, C: has(0.8) ? 0x111113 : 0x7a1a4a, weave: 0, shoe: 'leather', shoeHex: 0x141313 }); },
+    vestment: () => {
+      if (f || child) return make.habit!();
+      const c = of(hues('f1eee6:5 e9e2d0:3 f4f1ea:3')), gold = 0xb8923e, bishop = has(0.45);
+      set({ top: 'mRobe', bottom: 'mLegs', A: c, B: blend(c, gold, 0.6), weave: 0, cut: Cut.PLAIN, drape: 'agbada', da: c, db: gold, dc: c, drapeWeave: 0, hat: bishop ? 'kippah' : 'none', ha: has(0.4) ? 0x8a1219 : 0x701c58, shoe: 'leather', shoeHex: 0x141313 });
+    },
   };
   (make[style] ?? everyday)();
 
@@ -321,7 +348,8 @@ export function person(seed: number, place: Place, wish: Wish = {}): Person {
     cowboy: () => set({ hat: 'cowboy', ha: F > 22 && has(0.6) ? 0xcfb988 : of(hues('2b2622:3 6b5440:3 cfc0a0:2 17181a:2')), hb: 0x2b1d14 }), bowler: () => (way === 'haredi' ? set({ hat: 'fedora', ha: 0x121214, hb: 0x1a1a1c }) : set({ hat: 'bowler', ha: of(hues('2b2018:4 17181a:3 6b5440:3 8a7a62:1')), hb: 0x141210 })), chullo: () => { const q = any(WOVEN); set({ hat: 'chullo', ha: q[0], hb: q[1], hc: q[2] }); },
     helmet: () => { const site = style === 'hivis' || style === 'work'; set(site ? { hat: 'hard', ha: any([0xe8c020, 0xeceae5, 0xe07a1c, 0x2f5f9a]) } : style === 'snow' ? { hat: 'helmet', ha: any([0x17181a, 0xeceae5, 0x5d6166, 0x8a2c29, 0x2b5580]), hb: any([0xc87a2a, 0x3a6a8a, 0x6a4a8a]) } : { hat: 'bike', ha: any([0x17181a, 0x17181a, 0xeceae5, 0xb3403a, 0x2f5f9a, 0xc3d62f]) }); },
   };
-  if (!O.bald) put[local as Cover]?.();
+  if (wish.crash) set({ hat: 'helmet', ha: any([0x17181a, 0x17181a, 0x2b2d31, 0xeceae5, 0x8a2c29, 0x2b4a7d, 0xb9bdc0, 0xc8a028]), hb: 0x0b0c0e });
+  else if (!O.bald) put[local as Cover]?.();
   // whoever covers her hair mostly covers arms and legs as well: long sleeves, and a tunic over anything tight
   if (f && !child && !wish.kit && /^(hijab|shayla|niqab)$/.test(O.hat) && has(0.94)) {
     const was = TOPS[O.top], short = !!was && was.sleeve < 0.3;
@@ -333,7 +361,11 @@ export function person(seed: number, place: Place, wish: Wish = {}): Person {
   if (style === 'chuba' && O.hat === 'none' && has(0.2)) put.sunhat!();
   if (style === 'deel' && O.hat === 'none') F < -4 ? put.fur!() : has(0.5) && put.cowboy!();
   const tops = TOPS[O.top] ? O.top : 'mTee', G = TOPS[tops], hooded = G.collar === 'hood';
-  if (O.hat === 'none' && !photo && !O.bald && !wish.kit) {
+  if (was && O.hat === 'none' && !child && !photo && !O.bald && !wish.kit && /^(everyday|smart|work|street)$/.test(style) && was.hats[f ? 0 : 1] && has(was.hatted[f ? 0 : 1] * (years > 40 || first >= 1970 ? 1 : 0.8))) {
+    const h = one(was.hats[f ? 0 : 1]);
+    if (h === 'fedora' || h === 'flat') set({ hat: h, ha: of(hues('3a3632:4 5b5a56:4 6b5a44:4 23262e:3 8a7d66:2')), hb: 0x1b1a1a }); else put[h as Cover]?.();
+  }
+  if (O.hat === 'none' && !photo && !O.bald && !wish.kit && style !== 'vestment') {
     const u = r();
     if (child) { if (F < 7 && u < 0.7) set({ hat: 'beanie', ha: of(GIFT) }); else if (F > 24 && bright && u < 0.25) put.cap!(); }
     else if (F < -9) { if (u < 0.30 && /^(RU|MN|KZ|CN|KG|UA|BY|FI|CA|US|GL)$/.test(cc)) put.fur!(); else if (u < 0.80) put.beanie!(); else if (hooded) set({ hat: 'hood' }); } else if (F < 1) { if (u < 0.55) put.beanie!(); else if (hooded && falls) O.hat = 'hood'; } else if (F < 8) { if (u < 0.22) put.beanie!(); }
@@ -347,8 +379,13 @@ export function person(seed: number, place: Place, wish: Wish = {}): Person {
   if (O.scarf && O.drape === 'none' && !/^(hijab|shayla|niqab|headscarf|dupatta|keffiyeh|tagelmust|hood)$/.test(O.hat)) { const c = loud(1.2) ? of(LIGHT2) : of(KNIT); set({ drape: 'scarf', da: c, db: blend(c, c >> 16 > 120 ? 0x1b1b1d : 0xe4dccb, 0.7), dc: 0xc8a878, drapeWeave: has(0.25) ? Weave.CHECK : 0 }); }
   if (F < 1 && has(F < -15 ? 0.97 : 0.75)) O.gloves = has(0.8) ? of(hues('141416:7 23283a:1 2e211a:1')) : of(KNIT);
 
+  if (first < 1962 && O.hat === 'cap') set({ hat: 'flat', ha: of(hues('3a3632:4 5b5a56:4 6b5a44:3')) });
   // ---- feet
-  if (O.shoeHex < 0 && O.shoe === 'sneaker' && !child && style !== 'sport' && style !== 'street' && !wish.kit) {
+  if (was && O.shoe === 'sneaker' && O.shoeHex < 0 && !child && !wish.kit && /^(everyday|smart|street|modest)$/.test(style) && F > -4 && !(F > 24 && has(0.2))) {
+    O.shoe = style === 'street' ? 'sneaker' : one(was.shoes[f ? 0 : 1]);
+    if (O.shoe === 'boot' && first >= 1989) O.shoeHex = of(hues('a87840:4 2b2622:5 5b3d28:3 141313:4')); else if (O.shoe === 'sneaker') O.shoeHex = has(0.7) ? 0xe6e3dc : of(CANVAS);
+  }
+  if (!(was && F > -4) && O.shoeHex < 0 && O.shoe === 'sneaker' && !child && style !== 'sport' && style !== 'street' && !wish.kit) {
     const k = r(), dressy = O.top === 'mBlazer' || /Coat/.test(O.top);
     if (air.snow && F < 3 && k < 0.34 || F < -15 && k < 0.7) O.shoe = 'snow'; else if (F < -4 || air.snow && F < 5) O.shoe = k < 0.62 ? 'boot' : k < 0.88 ? 'hiker' : 'sneaker'; else if (F > 24 && k < (FEW_SHORTS.test(cc) ? 0.5 : 0.24)) O.shoe = any(['sandal', 'sandal', 'flipflop']); else if (f && (O.bottom === 'fLegs' || /Skirt|Knee|Pencil|Pleat/.test(O.bottom))) O.shoe = k < 0.5 ? 'flat' : F < 14 ? 'tall' : 'sneaker'; else if (F < 12 && k < (f ? 0.42 : 0.24) && !/Shorts|Kit/.test(O.bottom)) O.shoe = 'boot'; else if (dressy && k < 0.75 || !f && years > 50 && k < 0.45) O.shoe = 'leather'; else if (f && k > 0.80) O.shoe = 'flat';
   }
@@ -363,12 +400,13 @@ export function person(seed: number, place: Place, wish: Wish = {}): Person {
   const rb = r(), longish = G.hem < 0.7 || O.drape !== 'none' && O.drape !== 'scarf', hasBag = O.prop !== 'none';
   if (!hasBag && !photo && !wish.kit) {
     if (style === 'hike') O.prop = rb < 0.75 ? (rb < 0.35 ? 'hikepack' : 'backpack') : 'none';
-    else if (child) O.prop = rb < 0.10 && !G.quilt ? 'backpack' : 'none'; else if (/snow|sport|beach|hivis|monk/.test(style)) O.prop = style === 'beach' && rb < 0.15 && O.swim === Swim.NONE ? 'tote' : 'none';
+    else if (child) O.prop = rb < 0.10 && !G.quilt ? 'backpack' : 'none'; else if (/snow|sport|beach|hivis|monk|vestment/.test(style)) O.prop = style === 'beach' && rb < 0.15 && O.swim === Swim.NONE ? 'tote' : 'none';
     else if (f) O.prop = rb < 0.22 ? (longish ? 'handbag' : 'tote') : rb < 0.40 ? 'handbag' : rb < 0.50 && !longish ? 'crossbody' : rb < 0.58 ? 'shopping' : rb < 0.66 + (years < 30 ? 0.08 : 0) && !longish ? 'backpack' : 'none';
     else O.prop = rb < (years < 35 ? 0.24 : 0.12) && !longish ? 'backpack' : rb < 0.30 ? 'shopping' : rb < 0.36 && !longish ? 'crossbody' : 'none';
     // a strap across the chest lies on a shirt, and would sink into anything thicker
     if (O.prop === 'crossbody' && /Hood|Puff|Coat|Park|Rain|Zip|Jacket|Knit|Blazer/.test(O.top)) O.prop = f ? 'handbag' : 'none';
   }
+  if (first < 1980 && /backpack|tote/.test(O.prop) && style !== 'hike') O.prop = f ? 'handbag' : 'none';
   if (/bundle|agbada|poncho|blanket|shawl|gilet/.test(O.drape) && O.prop !== 'umbrella' && O.prop !== 'none') O.prop = O.drape === 'gilet' ? O.prop : 'none';
 
   // ---- hair, beard, glasses
@@ -376,7 +414,7 @@ export function person(seed: number, place: Place, wish: Wish = {}): Person {
   let hair = child ? (f ? (coily ? (rh < 0.5 ? 'bun' : 'afro') : rh < 0.4 ? 'pony' : rh < 0.65 ? 'bob' : 'long') : coily ? 'buzz' : 'child')
     : f ? (coily ? (rh < 0.30 ? 'afro' : rh < 0.55 ? 'lowBun' : rh < 0.72 ? 'bun' : rh < 0.86 ? 'long' : 'buzz') : old ? (rh < 0.5 ? 'bob' : rh < 0.75 ? 'lowBun' : 'curly') : curly ? (rh < 0.5 ? 'wavy' : rh < 0.7 ? 'pony' : rh < 0.85 ? 'lowBun' : 'curly') : rh < 0.32 ? 'long' : rh < 0.46 ? 'wavy' : rh < 0.62 ? 'bob' : rh < 0.80 ? 'pony' : rh < 0.92 ? 'lowBun' : 'bun')
       : coily ? (rh < 0.68 ? 'buzz' : rh < 0.86 ? 'none' : 'curly') : '';
-  if (!hair) { const bald = smooth(28, 78, years) * [0.5, 0.42, 0.72][family], q = r(); hair = rh < bald * 0.45 ? 'none' : rh < bald ? 'thin' : curly ? (q < 0.5 ? 'curly' : q < 0.8 ? 'crop' : 'buzz') : q < 0.42 ? 'crop' : q < 0.72 ? 'sidePart' : q < 0.84 ? 'wavyMan' : q < 0.95 ? 'buzz' : 'curly'; }
+  if (!hair) { const bald = smooth(28, 78, years) * [0.5, 0.42, 0.72][family], q = r(); hair = rh < bald * 0.28 ? 'none' : rh < bald ? 'thin' : curly ? (q < 0.5 ? 'curly' : q < 0.8 ? 'crop' : 'buzz') : q < 0.42 ? 'crop' : q < 0.72 ? 'sidePart' : q < 0.84 ? 'wavyMan' : q < 0.95 ? 'buzz' : 'curly'; }
   // how it is worn now, by the young more than the old: shaved sides, a fringe, plaits
   const now = own(), young = smooth(58, 30, years);
   if (child) { if (f && coily) hair = now < 0.35 ? 'braids' : now < 0.6 ? 'puff' : now < 0.75 ? 'cornrows' : hair; else if (f && now < 0.25) hair = 'fringe'; else if (coily && now < 0.35) hair = 'coils'; }
@@ -389,9 +427,10 @@ export function person(seed: number, place: Place, wish: Wish = {}): Person {
     const two = /pollera|chuba/.test(style) || way === 'maya', south = /sari|salwar|kurta/.test(style);
     if (now < (style === 'pollera' ? 0.85 : two ? 0.6 : south ? (child ? 0.7 : old ? 0.2 : 0.48) : child ? 0.16 : old ? 0 : 0.045)) hair = two || (child && now < 0.5 * (south ? 0.7 : 0.16)) ? 'plaits' : 'plait';
   }
+  if (was && !child && !(f && (coily || old)) && !/^(none|thin|plait|plaits)$/.test(hair)) { const l = was.hair[f ? 0 : coily ? 2 : 1]; if (l && !(old && !f && first >= 1970)) hair = one(l); if (curl > 0.44 && !coily && /^(long|bob|fringe|sidePart|crop)$/.test(hair) && has(0.6)) hair = f ? 'curls' : 'curly'; }
   if (O.bald) hair = 'none';
   const bare = hair, hat = O.hat;
-  if (hat !== 'none') hair = UNDER[hat] ?? (['pony', 'bun', 'puff'].includes(hair) ? 'lowBun' : hair === 'fringe' ? 'long' : ['long', 'wavy', 'bob', 'lowBun', 'braids', 'locs', 'cornrows', 'plait', 'plaits'].includes(hair) ? hair : hair === 'none' ? 'none' : 'buzz');
+  if (hat !== 'none') hair = UNDER[hat] ?? (['pony', 'bun', 'puff'].includes(hair) ? 'lowBun' : hair === 'curls' ? 'wavy' : hair === 'fringe' ? 'long' : ['long', 'wavy', 'bob', 'lowBun', 'braids', 'locs', 'cornrows', 'plait', 'plaits'].includes(hair) ? hair : hair === 'none' ? 'none' : 'buzz');
   const beardy = way === 'sikh' || way === 'haredi' ? 1 : /pathan|pakistan|saudi|khaleej|oman/.test(way) || local === 'skullcap' ? 0.72 : family === 1 ? 0.10 : 0.34, rbz = r(), shaven = f || child || years < 18 || O.bald, whole = shaven ? 0 : rbz < beardy * 0.45 || beardy === 1 ? 2 : rbz < beardy ? 1 : 0;
   // of those with a beard some let it grow; a moustache, or that and a chin, where they are worn
   const trims = stir(seed, 0x1f35), tash = /^(IN|PK|BD|NP|LK|TR|IQ|SY|JO|EG|IR|AZ|MX|GT|HN|SV|BO|PE)$/.test(cc) ? 0.30 : 0.05, u = trims(), beard = shaven ? 0 : whole === 2 ? (beardy === 1 ? 2.35 + 0.6 * u : beardy > 0.5 ? 2 + 0.6 * u * u : u < 0.16 ? 4 : 2 + 0.3 * u * u) : u < tash * (0.5 + smooth(24, 50, years)) ? 3 : whole;

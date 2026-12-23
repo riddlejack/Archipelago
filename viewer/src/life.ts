@@ -142,7 +142,7 @@ class Site {
     if (c < 0 || Math.hypot(x - this.eye.x, z - this.eye.z) < this.near) return false;
     const w = g.nearWater(x, z), s = g.slope(x, z);
     if (on === 'water') return w < -1.8 && w > -400 && g.runs(x, z) < 2.6;
-    if (on === 'edge') return w > -1.6 && w < 0.7 && s < 0.5;
+    if (on === 'edge') return w > -1.6 && w < 0.7 && s < 0.5 && (this.level(x, z) ?? -1e9) - g.height(x, z) < 0.25; // where it can wade: not off a quay
     if (this.hides.has(c) || g.built(x, z) || !this.open(x, z)) return false;
     if (on === 'shore') return (c === SAND || c === ROCK || c === GRAVEL || c === GRASS || c === SCRUB || c === SOIL) && s < 0.7 && !this.wet(x, z) && this.shore(x, z, 26);
     if (on === 'haul') { const up = g.height(x, z) - this.sea; return (c === SAND || c === ROCK || c === GRAVEL) && s < 0.4 && up > 1.6 && up < 6 && !this.wet(x, z) && this.shore(x, z, 45); } // where seals lie: out of the waves' reach, and near enough to flee to them
@@ -203,6 +203,7 @@ export class Life {
   readonly group = new THREE.Group();
   /** seconds it has all been going on; a script may hold it at one moment */
   readonly clock = uniform(0).setGroup(renderGroup);
+  readonly pixel = uniform(0.001).setGroup(renderGroup);
   held: number | null = null;
   /** what was put where, for looking at: kind, count and the first one's place */
   readonly roll: { name: string; how: string; at: [number, number, number]; size: number }[] = [];
@@ -236,7 +237,7 @@ export class Life {
       const n = Math.min(list[plan].length / NUM, MOST[plan][1]);
       if (!n) continue;
       const under = (xz: unknown) => ground.groundNode(xz), M = plan === 'beast' ? marks : [];
-      const fine = new Herd(bodies[plan].map((b) => b(true)), plan, Math.min(n, MOST[plan][0]), L.clock, under, M), plain = new Herd(bodies[plan].map((b) => b(false)), plan, n, L.clock, under, M);
+      const fine = new Herd(bodies[plan].map((b) => b(true)), plan, Math.min(n, MOST[plan][0]), L.clock, L.pixel, under, M), plain = new Herd(bodies[plan].map((b) => b(false)), plan, n, L.clock, L.pixel, under, M);
       L.plans.push({ all: Float32Array.from(list[plan].slice(0, n * NUM)), n, tall: Float32Array.from(tall[plan]), px: new Float32Array(n), fine, plain, close: CLOSE[plan] });
       L.group.add(fine.mesh, plain.mesh);
     }
@@ -390,6 +391,7 @@ export class Life {
     if (!force && Math.abs(t - l.t) < 0.4 && Math.abs(e.x - l.x) + Math.abs(e.y - l.y) + Math.abs(e.z - l.z) < 1 && l.fov === camera.fov) return;
     l.t = t; l.x = e.x; l.y = e.y; l.z = e.z; l.fov = camera.fov;
     const px = innerHeight / (2 * Math.tan((camera.fov * Math.PI) / 360));
+    this.pixel.value = 1 / px;
     for (const p of this.plans) {
       const beast = p.fine.plan === 'beast';
       p.fine.clear(); p.plain.clear();
@@ -405,7 +407,8 @@ export class Life {
         p.fine.put(p.all, at * NUM);
         p.px[at] = -1;
       }
-      for (let i = 0; i < p.n; i++) if (p.px[i] > 0.8) p.plain.put(p.all, i * NUM);
+      // a bird in the air under four pixels from tip to tip reads as dirt on the picture
+      for (let i = 0; i < p.n; i++) if (p.px[i] > (beast || p.all[i * NUM + 14] === 1 ? 0.8 : 1.6)) p.plain.put(p.all, i * NUM);
       p.fine.done(); p.plain.done();
     }
   }

@@ -445,14 +445,17 @@ def read(w, cam: Camera, image: np.ndarray, u: dict | None = None, people: np.nd
             v = v / l * plain * math.exp((math.log(l) - e - usual) * settle)
             return np.maximum(v * min(1, 0.62 / float(v.max())), 0.012).round(4).tolist()
         got = paint(q["wall"])
-        if q["far"] and got[0] < 0.7 * got[2]:  # blue from a long way off is air and shade more often than paint
+        dim = q["far"] or m > 0 and not sunny[i] or sun is not None and sun[0] < 10
+        if dim and got[0] < 0.7 * got[2]:  # blue from a long way off, in the shade or at sunrise is air and light more often than paint
             continue
         t = out.setdefault(q["key"], {})
         t.update(wall=got, area=round(max(q["area"], t.get("area", 0)), 1))
         if q["kept"]:
             t["kept"] = True
         if q["trim"] is not None:
-            t["trim"] = paint(q["trim"])
+            trim = paint(q["trim"])
+            if not dim or trim[0] >= 0.7 * trim[2]:
+                t["trim"] = trim
         if q["grid"]:
             t.update(q["grid"])
     return out
@@ -669,7 +672,7 @@ def painted(t: dict | None, f: fa.Family) -> fa.Family:
         return f
     v = np.array(t["wall"])
     warm = math.log(v[0] / v[2])
-    if -0.1 < warm < 1.1:
+    if warm < 1.1:  # and no church is as blue as its shade at sunrise
         a = np.linspace(0, 0.45, 91)
         a = float(np.interp(max(warm, 0.05), np.log((1 + a) / (1 - 1.4 * a)), a))
         stone = np.array([1 + a, 1, 1 - 1.4 * a])

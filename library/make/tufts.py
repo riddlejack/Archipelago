@@ -231,7 +231,8 @@ def spike(H, rng, p, d, length, tint, rows=2, each=.0045, husk=(.011, .0036), aw
 
 
 def bunches(H, rng, p, d, tint, many=5, span=.45):
-    """The hanging clusters of red oat grass and thatching grass, along the last part of the stem."""
+    """The hanging clusters of red oat grass and thatching grass, along the last part of the stem: a few slim husks side by side, nodding on a
+    thread, with bent awns longer than they are. No two are equally ripe."""
     m = len(p)
     for i in range(many):
         f = 1 - span * (i / many) ** 1.1
@@ -240,13 +241,17 @@ def bunches(H, rng, p, d, tint, many=5, span=.45):
         at = p[a] + (p[b] - p[a]) * (k - a)
         z = rng.uniform(0, 2 * np.pi)
         out = np.array([np.cos(z), np.sin(z), .0])
-        ray, far = at + (out * .022 + UP * .012) * rng.uniform(.6, 1.4), None
-        hair(H, at, ray - at, np.linalg.norm(ray - at), np.asarray(tint) * .8, .0007)
-        for _ in range(rng.integers(5, 9)):
-            far = out * rng.uniform(.0, .9) + np.array([rng.normal(0, .5), rng.normal(0, .5), rng.uniform(-1.1, .1)])
-            scale(H, rng, ray, far, rng.uniform(.014, .030), rng.uniform(.0025, .0045), tint)
-            if rng.random() < .5:
-                hair(H, ray, far + rng.normal(0, .25, 3), rng.uniform(.03, .055), np.asarray(tint) * .7)
+        ray = at + (out * .016 + UP * .012) * rng.uniform(.5, 1.5)
+        ripe = np.asarray(tint) * rng.uniform(.55, 1.45)
+        hair(H, at, ray - at, np.linalg.norm(ray - at), ripe * .8, .0009)
+        hangs = out * rng.uniform(.25, .8) + UP * rng.uniform(-1.1, -.2)
+        for _ in range(rng.integers(3, 7)):
+            far = hangs + rng.normal(0, .20, 3)
+            start = ray + rng.normal(0, .0025, 3)
+            long = rng.uniform(.012, .022)
+            scale(H, rng, start, far, long, rng.uniform(.0018, .0030), ripe * rng.uniform(.7, 1.3))
+            if rng.random() < .6:
+                hair(H, start + far / np.linalg.norm(far) * long, far * [1, 1, .4] + rng.normal(0, .35, 3), rng.uniform(.022, .045), ripe * .7, .0008)
 
 
 GREEN, STALK, RIPE, RUST = np.array([1., 1, 1]), np.array([1.0, .95, .85]), np.array([1.1, .97, .80]), np.array([1.25, .78, .55])
@@ -348,14 +353,14 @@ def savanna(H, rng, S, seed):
     for _ in range(150):
         root = around(rng, .09)
         blade(H, rng, root, outward(rng, root, .09, .8), abs(rng.normal(.25, .25)), rng.uniform(.18, .50), rng.uniform(.0022, .0045), rng.uniform(.6, 2.6), 1.2, .5, tint=shade(rng, .16), turn=rng.random())
-    for _ in range(17 if seed else 7):
+    for _ in range(21 if seed else 7):
         root = around(rng, .07)
         L = rng.uniform(.62, .98) if seed else rng.uniform(.4, .7)
         p, d = stem(H, rng, root, outward(rng, root, .07, .7), rng.uniform(.0, .26), L, .0021, .35, STALK * [1.1, .95, .8], n=17)
         for k in rng.choice(np.arange(3, 12), 3, replace=False):  # leaves off its joints
             blade(H, rng, p[k], rng.uniform(0, 6.28), rng.uniform(.3, .7), rng.uniform(.10, .22), .0032, rng.uniform(.8, 2.0), 1., tint=shade(rng), turn=rng.random(), n=9)
         if seed:
-            bunches(H, rng, p, d, RUST * rng.uniform(.8, 1.25), rng.integers(4, 7), rng.uniform(.25, .5))
+            bunches(H, rng, p, d, RUST * rng.uniform(.8, 1.25), rng.integers(6, 11), rng.uniform(.25, .55))
 
 
 @kind("sedge", .50, .66, "sedge: keeled leaves in threes, bent over in the middle", "Carex Eriophorum Scirpus Juncus Schoenus Cyperus wet")

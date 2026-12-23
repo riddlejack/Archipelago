@@ -175,7 +175,7 @@ def test_a_site_does_not_move_in_with_somebody(bundle, dist, tmp_path):
 
 @pytest.fixture(scope="module")
 def glb(bundle, tmp_path_factory):
-    raw = gltf.glb(bundle, tmp_path_factory.mktemp("glb") / "x.glb").read_bytes()
+    raw = gltf.glb(bundle, tmp_path_factory.mktemp("glb") / "x.glb", look=False).read_bytes()  # the look needs a browser; the robot tries it (visit.mjs)
     magic, version, size, n, kind = struct.unpack("<IIIII", raw[:20])
     assert (magic, version, size, kind) == (0x46546C67, 2, len(raw), 0x4E4F534A)
     return json.loads(raw[20:20 + n]), raw[28 + n:]

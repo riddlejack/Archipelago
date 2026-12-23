@@ -307,6 +307,22 @@ ARMENIAN = re.compile(r"armen|եկեղեցի|georgian|ეკლესია|ტ�
 PLAIN = re.compile(r"baptist|methodist|gospel|pentecost|adventist|quaker|friends|jehovah|kingdom hall|evangel|missionary|assembly|nazarene|gmeinde|gemeinde|tabernacle|christian science", re.I)
 
 
+# words cut into a front, as anybody can read them there
+INSCRIBED = {"st peter's basilica": "IN HONOREM PRINCIPIS APOST PAVLVS V BVRGHESIVS ROMANVS PONT MAX AN MDCXII PONT VII", "pantheon": "M AGRIPPA L F COS TERTIVM FECIT",
+             "panthéon": "AUX GRANDS HOMMES LA PATRIE RECONNAISSANTE", "la madeleine": "D O M SVB INVOC S M MAGDALENAE"}
+
+
+def inscribed(tags: dict) -> str:
+    """What stands on its front, whatever language the map has its name in."""
+    names = tags.get("names") or {}
+    all_ = [tags.get("name"), names.get("primary"), *(dict(names.get("common") or []).values())]
+    plain = {str(n).lower().replace("saint ", "st ").replace("’", "'") for n in all_ if n}
+    return next((t for k, t in INSCRIBED.items() if k in plain), "")
+
+
+CHAPEL = re.compile(r"(the )?\w*\s?\b(cappella|chapelle|capilla|capela|ermita|kapelle|chapel)\b", re.I)
+
+
 def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", lat: float = 45.0) -> tuple[Look, fa.Family]:
     """The habits of a region for this kind of building, and the family that colours it."""
     r = np.random.default_rng(seed + 77)
@@ -317,7 +333,10 @@ def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", l
         from . import spans
         return Look(what), spans.family(p["bridge"], where, F)
     if what == "church":
-        return _church(name, p, where, area, r, pick, F, cc, lat)
+        l, f = _church(name, p, where, area, r, pick, F, cc, lat)
+        if p.get("class") == "chapel" or CHAPEL.match(p.get("name") or ""):  # the Sistine Chapel has no bell tower: at most a small bell hangs over the gable
+            l = replace(l, tower="" if l.tower and area < 400 else None)
+        return l, f
     if what in ("palace", "colonnade", "column", "obelisk", "synagogue"):
         base = fa.FAMILIES["civic"]
         warm = where in ("italy", "iberia", "latin", "greece", "levant", "arid", "france", "caucasus", "balkans")
@@ -325,13 +344,15 @@ def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", l
                     roof_skin=fa.TILE if warm else fa.SEAM, accent=("#8d979b", "#99a2a4") if warm else ("#7fa592", "#8a8f90"), cornice=(.7, 1.0))
         if what == "palace" and where == "italy" and p.get("facade_material") not in ("stone", "marble", "travertine", "limestone", "brick"):
             f = replace(f, walls=("#d3a876", "#cf9f6c", "#d9b98c", "#c99a72", "#dcc39a"), skin=fa.STUCCO)  # limewashed over brick, and only the frames and corners in stone
+        elif what in ("palace", "colonnade") and where == "italy" and p.get("facade_material") != "brick":
+            f = replace(f, walls=("#d0c0ac", "#d3c4b1", "#cbbba6"), trim=("#dcd4c5", "#d8cfbf"))  # travertine, as the great churches
         if what == "obelisk":
-            f = replace(f, walls=("#a98a7a", "#b59a8b", "#c2b5a5"), trim=("#cfc6b6",), skin=fa.CONCRETE)
+            f = replace(f, walls=("#a98a7a", "#b59a8b", "#c2b5a5"), trim=("#cfc6b6",), skin=fa.STUCCO)  # one smooth stone, without a joint
         if what == "synagogue":
             f = replace(f, walls=("#b98d68", "#c9ab84", "#a8755a"), skin=fa.BRICK, arch=2)
             return Look("church", tower=None, cap="dome", dome="dome" if area > 350 else "", sheet=True, rose=True, order=False, strips=True, quoins=False, cote=False, cross="none", pitch=.5, old=False, clock=False), f
         grand = area > 2500 or what == "colonnade"
-        return Look(what, order=True, columns=pick("corinthian", "corinthian", "ionic") if grand else pick("doric", "corinthian"), statues=grand and warm, portico=area > 500, ribs=True, sheet=True, arch=2, tower=None, cross="latin" if p.get("subtype") == "religious" else "none"), f
+        return Look(what, order=True, columns=pick("corinthian", "corinthian", "ionic") if grand else pick("doric", "corinthian"), statues=grand and warm, portico=area > 500, ribs=True, sheet=True, arch=2, tower=None, cross="latin" if p.get("subtype") == "religious" or what == "obelisk" and where == "italy" else "none"), f  # the popes set a cross on each of Rome's
     if what == "mosque":
         white = where in ("greece", "balkans", "se_asia", "tropics", "s_asia")
         f = replace(F, walls=("#e9e4d8", "#e2dac8") if white else ("#dcc9a2", "#d3bd93", "#e4d6b8"), skin=fa.ASHLAR if where == "greece" else fa.STUCCO, trim=("#ece6d8", "#dfd3b8"), accent=("#8d979b",) if where in ("greece", "balkans") else pick(("#3f8f7a",), ("#c9a23a",), ("#d9cfb8",), ("#4a90a0",)), cornice=(.35, .5), roof=("#8a8f90",), roof_skin=fa.SEAM, wh=2.6)
@@ -352,7 +373,8 @@ def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", l
          "embankment": embank.stone(where, F),
          "sea wall": replace(F, walls=("#b3aea2",), skin=fa.CONCRETE, trim=("#c4bfb3",)),
          "terrace wall": replace(F, walls=("#8f8778", "#857c6c", "#988f7a"), skin=fa.DRYSTONE, trim=("#8a8578", "#7d786c"), accent=(p.get("earth") or "#6f6a50",)),
-         "steps": replace(F, walls=("#dedad0", "#e6e3da"), skin=fa.STUCCO, roof=("#cfccc4", "#c4c1b8")) if where in ("cyclades", "greece") else
+         "steps": replace(F, walls=("#cfc6b4", "#c9bfac"), skin=fa.STUCCO, roof=("#d2c9b8", "#cbc1af")) if p.get("wide", 0) > 18 and where in ("italy", "iberia", "france", "greece", "levant", "latin") else  # before a great front, of its own pale stone
+         replace(F, walls=("#dedad0", "#e6e3da"), skin=fa.STUCCO, roof=("#cfccc4", "#c4c1b8")) if where in ("cyclades", "greece") else
          replace(embank.stone(where, F), roof=("#a89f90", "#9d9587", "#b0a899") if where in ("italy", "france", "iberia", "levant") else ("#8f8c85", "#989590", "#858279")),
          "windmill": replace(F, walls=("#efeadd", "#8a4a38", "#e4dccb"), skin=fa.STUCCO, trim=("#efeadd",), roof=("#4a4038",), accent=("#3b2a20",)),
          "greenhouse": replace(fa.FAMILIES["shed"], trim=("#e6e8e6",)),
@@ -402,7 +424,8 @@ def _church(name, p, where, area, r, pick, F, cc, lat):
         f = replace(F, walls=("#f1efe8", "#f3f1ea", "#8e3527", "#e6cf8f") if wood else ("#efebe0", "#e6dcc6", "#8d4a38"), skin=fa.DECK if wood else fa.STUCCO, trim=("#f4f2ea",), sash=("#f4f2ea",), roof=("#3f4145", "#4b4d52", "#5c4a42"), roof_skin=fa.SLATE, accent=("#6f9a86", "#3f4145"), cornice=(.12, .25), eaves=.3)
         return Look("church", cap="broach", slim=3.1, stem=1.0, tower="front", pitch=1.3, arch=2 if u < .6 else 3, white=wood, sheet=not wood, high=.5, glass=.3, tall=.85, stone=False, cock=not wood, clock=not wood), f
     if where == "italy" and (area > 4000 or p.get("facade_material") in ("stone", "marble", "travertine", "limestone")):
-        f = replace(F, walls=("#bda88a", "#c2ae92", "#b8a386"), skin=fa.ASHLAR, trim=("#d8cdb9", "#d3c7b2"), roof=("#a4603f", "#9a5a3c"), roof_skin=fa.TILE, accent=("#8d979b", "#99a2a4"), cornice=(.4, .6), eaves=.4)
+        # the walls of the great ones have kept their warm crust, the columns before them stand in the rain and are pale
+        f = replace(F, walls=("#bda58b", "#c0a98f", "#b9a187") if area > 4000 else ("#d0c0ac", "#d3c4b1", "#cbbba6"), skin=fa.ASHLAR, trim=("#dcd4c5", "#d8cfbf"), roof=("#a4603f", "#9a5a3c"), roof_skin=fa.TILE, accent=("#92948f", "#9b9b94"), cornice=(.4, .6), eaves=.4)
         return Look("church", cap="pyramid", slim=.75, stem=2.1, tower="beside", bells=2, open=True, pitch=.5, order=True, dome="dome" if big else "", sheet=True, ribs=True, glass=.22, high=.36, tall=1.15, quoins=False, aisles=big, grand=area > 4000, statues=area > 4000), f
     if where == "italy":
         f = replace(F, walls=("#d9b98a", "#dcc39a", "#e3d0a8", "#cfa67a", "#c9b28e") if u < .7 else ("#a86a4c", "#b0785a"), skin=fa.STUCCO if u < .7 else fa.BRICK, trim=("#e6dcc6", "#e0d3b8"), roof=("#a4603f", "#b0704c", "#9a5a3c"), roof_skin=fa.TILE, accent=("#8d979b", "#99a2a4"), cornice=(.4, .6), eaves=.4)

@@ -2,6 +2,7 @@ import { App } from './app';
 import { Atlas, type AtlasDoc } from './atlas';
 import { Show } from './show';
 import { stills } from './still';
+import { Taker } from './take';
 import { packed, type WorldDoc } from './load';
 
 const q = new URLSearchParams(location.search);
@@ -28,6 +29,7 @@ async function world(path: string, back: string | null): Promise<void> {
   if (q.has('still')) { cover.remove(); return stills(app, q); }
   if (q.has('hold')) { // a script is driving: nothing moves unless it says so
     cover.remove();
+    if (q.has('take')) return new Taker(app).all().then((s) => console.log(s)).catch(async (e) => { await fetch('take/trouble', { method: 'POST', body: `${e instanceof Error ? e.stack : e}` }); });
     if (q.has('show')) app.show = new Show(app, back);
     return;
   }

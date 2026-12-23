@@ -20,7 +20,7 @@ import shapely
 from scipy.spatial import cKDTree
 
 from . import carpentry, facades as fa, fronts
-from . import geo, roofs, rooftops, vernacular
+from . import geo, once, roofs, rooftops, vernacular
 from . import houses as told_of
 from .facades import linear
 from .roofs import FLAT, Block, facets, rings, triangles
@@ -239,15 +239,15 @@ def wall_row(M: Mesh, a, d, L, g: Grid, bays, face, low=0, attic=0, units=0, doo
     return M.row(0, L, g.ground, g.first, g.storey, g.floors, bays, face + 4 * low + 16 * attic + 32 * units, door, dress, mask, shop, a[0], a[1], d[0], d[1])
 
 
-def _match(p, q, E):
-    """Which outline edge a block's edge lies on, or -1."""
+def _match(p, q, E, off=0.08):
+    """Which outline edge a block's edge lies on, or no further from it than `off`; or -1."""
     a, d, L = E
     mx, mz = (p[0] + q[0]) / 2, (p[1] + q[1]) / 2
     rx, rz = mx - a[:, 0], mz - a[:, 1]
     t, s = rx * d[:, 0] + rz * d[:, 1], np.abs(-rx * d[:, 1] + rz * d[:, 0])
     dx, dz = q[0] - p[0], q[1] - p[1]
     l = math.hypot(dx, dz)
-    ok = (t > -0.05) & (t < L + 0.05) & (s < 0.08) & ((dx * d[:, 0] + dz * d[:, 1]) / l > 0.97)
+    ok = (t > -0.05) & (t < L + 0.05) & (s < off) & ((dx * d[:, 0] + dz * d[:, 1]) / l > 0.97)
     return int(np.argmin(np.where(ok, s, 9e9))) if ok.any() else -1
 
 
@@ -510,6 +510,9 @@ def _wall(j, M, b, p, q, d, L, pts, ts, ys, g, face, foot, k, along, style, rng,
     street = face == FRONT
     n = max(1, round(L / f.bay)) if L > 1.5 else 0
     tall = j.height > TALL
+    over = beside > foot + 0.55 * (min(ys) - foot)  # a neighbour covers most of it: what shows above that roof is a bare party wall
+    if over and f.wall == fa.PUNCHED and not street:
+        n = 0
     if tall and n and f.wall == fa.PUNCHED:  # it is seen from all round, and built the same all round
         n = 0 if face == SIDE and style["chance"][5] < 0.2 and beside > -1e8 and L < 14 else n
     elif face == SIDE and f.wall == fa.PUNCHED and j.near:
@@ -572,7 +575,7 @@ def _wall(j, M, b, p, q, d, L, pts, ts, ys, g, face, foot, k, along, style, rng,
     if j.near and f.loggia and f.rail[0] == fa.OUTSIDE and n and g.floors > 1:
         _stacks(j, M, p, d, L, g, n)
     out, tall = f.cornice
-    if j.near and b.kind == FLAT and out and face in (FRONT, SIDE) and (street or style["chance"][4] < 0.25) and L > 1:
+    if j.near and b.kind == FLAT and out and face in (FRONT, SIDE) and (street or style["chance"][4] < 0.25 and not over) and L > 1:
         top = min(ys)
         if out > 0.3:  # as an order has it: architrave, frieze, bed mould, corona, and the gutter's curve over all
             for a, c, o in ((0, .10, .14), (.10, .15, .22), (.15, .55, .07), (.55, .60, .26), (.60, .66, .40), (.66, .86, .86), (.86, .92, .92)):
@@ -619,14 +622,14 @@ def _stacks(j, M, p, d, L, g, n):
 
 
 def _pediment(M, p, d, L, top, tall, out):
-    """A round gable standing on the middle of a cornice: a moulded rim, and a face set back in it."""
-    r, n = min(.33 * L, 3.2), 22
+    """A round gable standing on the middle of a cornice: a thick moulded rim, a row of blocks under it, a face set deep in it; it is a board of tin with nothing behind it."""
+    r, n = min(.34 * L, 3.4), 24
     nx, nz = -d[1], d[0]
     at = lambda s, y, o: (p[0] + d[0] * s + nx * o, y, p[1] + d[1] * s + nz * o)
     a = np.linspace(math.pi, 0, n + 1)
     flat, wide = .5, min(.3 * tall, .34)  # lower than a half circle
     ring = lambda R: [(L / 2 + R * math.cos(t), top + flat * R * math.sin(t)) for t in a]
-    O, I, front, back, face = ring(r), ring(r - wide), out * .95, -.3, out * .25
+    O, I, front, back, face = ring(r), ring(r - wide), out * .85, -.25, .05
     for (s0, y0), (s1, y1), (S0, Y0), (S1, Y1) in zip(O, O[1:], I, I[1:]):
         M.face([at(S0, Y0, front), at(S1, Y1, front), at(s1, y1, front), at(s0, y0, front)], (nx, 0.0, nz), TRIM)
         k = math.hypot(s1 - s0, y1 - y0)
@@ -635,6 +638,18 @@ def _pediment(M, p, d, L, top, tall, out):
         M.face([at(S1, Y1, front), at(S0, Y0, front), at(S0, Y0, face), at(S1, Y1, face)], (-d[0] * up[0], -up[1], -d[1] * up[0]), TRIM)
         M.face([at(L / 2, top, face), at(S1, Y1, face), at(S0, Y0, face)], (nx, 0.0, nz), TRIM)
         M.face([at(L / 2, top, back), at(s0, y0, back), at(s1, y1, back)], (-nx, 0.0, -nz), TRIM)
+    mid, less = ring(r - wide * .55), ring(r - wide - .3)
+    for (s0, y0), (s1, y1), (S0, Y0), (S1, Y1) in zip(mid, mid[1:], less, less[1:]):  # a second step in the rim, and every other piece of it a block
+        k = math.hypot(s1 - s0, y1 - y0)
+        up = ((y0 - y1) / k, (s1 - s0) / k)
+        M.face([at(s0, y0, front + .07), at(s1, y1, front + .07), at(s1, y1, front), at(s0, y0, front)], (d[0] * up[0], up[1], d[1] * up[0]), TRIM)
+    for (s0, y0), (s1, y1), (S0, Y0), (S1, Y1) in list(zip(I, I[1:], less, less[1:]))[1:-1:2]:
+        M.face([at(S0, Y0, front * .7), at(S1, Y1, front * .7), at(s1, y1, front * .7), at(s0, y0, front * .7)], (nx, 0.0, nz), TRIM)
+        k = math.hypot(S1 - S0, Y1 - Y0)
+        up = ((Y0 - Y1) / k, (S1 - S0) / k)
+        M.face([at(S1, Y1, front * .7), at(S0, Y0, front * .7), at(S0, Y0, face), at(S1, Y1, face)], (-d[0] * up[0], -up[1], -d[1] * up[0]), TRIM)
+        for (a0, b0), (a1, b1), way in (((S0, Y0), (s0, y0), -1), ((s1, y1), (S1, Y1), 1)):
+            M.face([at(a0, b0, front * .7), at(a1, b1, front * .7), at(a1, b1, face), at(a0, b0, face)], (d[0] * way, 0.0, d[1] * way), TRIM)
 
 
 def _bays(j, M, p, d, L, g, n, door, rng) -> int:
@@ -824,7 +839,7 @@ def record(f: fa.Family, j: Job, colour: dict, top: float, measured: bool, flat:
             *colour["accent"], shutters, f.ww * rng.uniform(.94, 1.06), f.wh * rng.uniform(.95, 1.04), f.sill, f.arch, *f.panes, f.reveal, f.surround,
             cornice, band, f.base + 10 * round(10 * (f.dado[j.seed % len(f.dado)] if f.dado else 0)), f.gh, j.ground, top, j.base, 1.0 if j.near else 0.0, 1.0 if measured else (0.5 if j.tags.get("height") else 0.0), 1.0 if flat else 0.0, f.balcony, (j.seed % 997) / 997,
             f.rhythm[0], f.proud, f.slab, f.pier, *colour["infill"], f.every[0], max(f.stain, .16 if fa.SINCE.get(f.name, 1900) < 1950 else .08), loggia(f, j.seed, j.near), colour["cover"], colour["boards"],
-            *(linear(f.crown) if f.crown else (-1.0, 0.0, 0.0)), f.blind % 8 + 8 * f.stripes + 16 * f.arched]
+            *(linear(f.crown) if f.crown else (-1.0, 0.0, 0.0)), f.blind % 8 + 8 * f.stripes + 16 * (f.arched % 8) + 128 * f.peaked + 256 * f.belts + 512 * min(round(f.frieze * 10), 15) + 8192 * f.iron]
 
 
 def weathered(clay, rng):
@@ -1068,6 +1083,14 @@ def _surroundings(w, near: list[tuple[object, float]]) -> list[np.ndarray]:
         clear[si] = False
         face[i[(look > 0.75) & (dist < half + 26) & clear & (L[i] > 1.2)]] = FRONT
         face[i[(look > 0.2) & (look <= 0.75) & clear & (dist < half + 26)]] = SIDE
+    squares = [s.geom for s in w.data["near"].get("land_use", []) if s.props.get("class") in ("pedestrian", "plaza", "marketplace") and s.geom.area > 400]
+    if squares:  # a wall on a square is a front too, though no line of a road runs before it
+        for t in (0.25, 0.5, 0.75):
+            a = A + d * t
+            i = np.unique(shapely.STRtree(squares).query(shapely.points(a + N * 5.0), predicate="dwithin", distance=4.0)[0])
+            si, _ = tree.query(shapely.linestrings(np.stack([a[i] + N[i] * 0.8, a[i] + N[i] * 5.0], 1)), predicate="intersects")
+            i = np.setdiff1d(i, i[si])
+            face[i[L[i] > 1.2]] = FRONT
     ya, yb = w.height(A[:, 0], A[:, 1]), w.height(B[:, 0], B[:, 1])
     all_ = np.column_stack([face, beside, ya, yb, room])
     out, o = [], 0
@@ -1110,7 +1133,11 @@ def raise_all(w, log) -> None:
         from .bridges import supports
         towers = [shapely.union_all([b, *(p for p in supports(w) if p.intersects(b))]) for b in towers]
     decks = [b for b in w.data.get("bridges") or [] if b.outline is not None]
-    found = [q for q in _footprints(w) if q[0].get("class") != "bridge_structure" and not said.get(q[0]["id"], {}).get("gone")]
+    found = [q for q in _footprints(w) if q[0].get("class") != "bridge_structure"]
+    before = once.rows(w, found, said)
+    found = [q for q in found if not said.get(q[0]["id"], {}).get("gone")] + before
+    if before:
+        w.note("houses before the towers", "invented", "", f"{len(before)} old houses on the lots of what was built after the photo, as high as the row they stand in")
     for p, poly, near in _apart(w, found, landmarks.know(w, found)):
         poly = shapely.make_valid(poly.simplify(0.06 if p.get("what") else 0.25 if near else 0.8))
         if poly.geom_type != "Polygon":
@@ -1160,6 +1187,8 @@ def raise_all(w, log) -> None:
                 on = tree.query_nearest(c, max_distance=4, all_matches=False)
                 mean = grounds[int(on[0])] if len(on) else mean
             laser, height = None, p.get("height")
+        elif p.get("once"):
+            laser, height = None, p["height"]  # the laser came after it, and saw what stands there now
         else:
             laser, height = _laser(w, poly, mean, h if (h := p.get("height")) and h > (0 if what else 1.9) else None, near, bool(what))
         grounds.append(mean)

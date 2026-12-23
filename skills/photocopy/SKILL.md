@@ -18,7 +18,7 @@ Run everything from the repository's root. Nothing needs an account or a key.
     python -m photocopy view WORLD                    # open it
     python -m photocopy still WORLD --view photo --view "photo right=6 up=2 turn=-10" --view "photo over=0.5 down=35"   # look at it yourself
 
-A world takes one to three minutes and 10 to 25 MB, and lands in `worlds/`.
+A world takes two to five minutes and 20 to 40 MB, and lands in `worlds/`.
 
 ## 1. Where was it taken?
 
@@ -82,7 +82,10 @@ The program guesses what no map says, from what is usual round there, and it kee
     [{"fact": "house.wall_colour", "value": {"white": 0.6, "yellow": 0.3, "pink": 0.1}, "why": "seven of ten fronts"},
      {"road": "Rua das Flores", "surface": "stones", "width": 5},
      {"house": "41.14313,-8.61260", "floor": 3.6, "wall": "#c9d2cf", "hoods": "frame"},
-     {"plant": "Platanus × hispanica", "at": "41.1433,-8.6128", "height": 16}]
+     {"plant": "Platanus × hispanica", "at": "41.1433,-8.6128", "height": 16},
+     {"gathering": "the cup final on the big screen", "at": "41.1486,-8.6109", "toward": "41.1490,-8.6107", "from": "19:30", "to": "22:15", "people": 8000, "why": "the city's paper of that day"}]
+
+People are guessed from the season, the weekday, the weather and the hour. What nobody can guess is what else went on: search the web for the place and the date (a match, a Mass, a concert, a market, a protest) and write it down as a `gathering`; the square fills up for those hours, and the steps up to what all look at stay free. `"seated": 0.3` gives three in ten a chair, `"front": "smart"` puts guests dressed that way at the head of the steps. A few great ones, such as the Pope's Wednesday audience, are known already (photocopy/gatherings.py).
 
 Then run the same `make` again: the downloads are kept, and the touches are laid over the new build. Correct a fact before single houses, since everything of its kind follows. Say only what you saw in a photo or know from a source, and put that under `why`. Two rounds are usually enough; stop when the list no longer names anything you can see is wrong. If a guess is wrong the same way in many places, the table behind it is wrong: fix that.
 
@@ -112,10 +115,16 @@ Once the camera is locked the photo is also unfolded: each thing in it stands up
 ## 5. Handing it over
 
     python -m photocopy export WORLD                      # one HTML file, opens anywhere
-    python -m photocopy export WORLD --out place.glb      # for Blender, with the solved camera
+    python -m photocopy export WORLD --out place.glb      # the place with its solved camera, for most 3D programs
+    python -m photocopy export WORLD --out place.blend    # a Blender scene, lit, ready to render (needs Blender, or pip install bpy)
+    python -m photocopy export WORLD --out place.mp4      # a film from the photo's frame up and round (--seconds, --size, --samples, --engine eevee)
+    python -m photocopy export WORLD --to godot           # a game project; also --to unity and --to unreal
+    python -m photocopy export WORLD --out place.usdz     # USD (pip install usd-core)
     python -m photocopy export worlds --to site           # a folder for any web host: one world, or many on the globe
 
 For a site, `--url https://where.it/will/be` makes a posted link show the photo.
+
+All but the first and the last need a browser on this machine to carry the finished look (any Chrome, Chromium or Edge; `CHROME=` says where); without one they are plainer, and say so. They take 2 to 10 minutes; a film takes as long as Blender needs for each picture, so try `--seconds 2 --size 960 --samples 16` first. Unity and Unreal projects have not been tried in those programs yet: say so when you hand one over.
 
 An export rounds the location to about a kilometre and removes what the camera wrote into the photo. `--place exact` keeps it; `--place hidden` drops the names too. Never publish somebody's world for them. Say plainly that anyone who knows a place will recognise it, and ask before anything with their home in it goes online.
 

@@ -3,25 +3,36 @@
 // they are built: the joints run with the kerb and square to it, not with the compass.
 import * as THREE from 'three/webgpu';
 import {
-  Fn, abs, attribute, cameraPosition, dot, float, floor, fract, fwidth, int, length, max, min, mix, normalize, oneMinus, positionLocal, positionWorld, property, select, sin, smoothstep, step, texture,
+  Discard, Fn, abs, attribute, cameraPosition, dFdx, dFdy, dot, float, floor, fract, fwidth, int, length, max, min, mix, normalize, oneMinus, positionWorld, property, select, sign, sin, smoothstep, step, texture, uniformArray,
   transformNormalToView, vec2, vec3, vec4,
 } from './nodes';
 import { lampLight } from './lamplight';
 import { noiseTexture } from './noise';
-import { sampleLayer, type Layers } from './terrain';
+import { sampleLayer, type Layers, type Terrain } from './terrain';
+import { Bed, clear, layPaint, layRoad, smear, type CarriageDoc } from './carriage';
+import { Surfaces, type Surface } from './materials';
+import type { Horizon } from './horizon';
 import type { Ground } from './roads';
 import type { Ring, Source, WorldDoc } from './load';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
 
-export interface PavingDoc { points: number; kerbs: string; strips: number; paint: string; /** first point, how many, surface, tint, the kerb's two colours, length of a painted band, a number of its own */ runs: number[][] }
+export interface PavingDoc { carriage?: CarriageDoc; /** squares and terraces: photocopy/squares.py */ squares?: { points: number; at: string; index: string }; skins?: { steep: number; list: Surface[] }; /** the library's material for each kind of pavement */ laid?: (string | null)[]; points: number; kerbs: string; strips: number; paint: string; /** first point, how many, surface, tint, the kerb's two colours, length of a painted band, a number of its own */ runs: number[][]; /** studs for the blind: x, z, the way in, how long, how deep, how far in, colour, bars instead */ mats?: number[][] }
 
-const POINT = 8, STRIP = 6, TILE = 128;
+/** x, z, the way in, how broad, how high, metres along, a wall at its end, which way the slabs lie, how far off their first joint is, how high it is behind the kerb */
+const POINT = 11, TILE = 128;
 /** the kerb stone's width, and the channel water runs in before it */
 const STONE = 0.15, CHANNEL = 0.32;
 /** plain concrete among the close-up layers */
 const FINE = 23;
+
+/** how deep the slope behind a kerb let down is */
+const RAMP = 1.4;
+/** How high a pavement stands so far in from the road: a little more toward the wall, for the rain, and up from a kerb let down. */
+const rise = (high: number, full: number, off: number, end: number): number => high + (full - high) * Math.min(1, Math.max(0, off - STONE) / Math.max(0.3, Math.min(RAMP, end) - STONE)) + Math.min(0.05, Math.max(0, off - STONE) * 0.012);
+
+const STONES: [string, number][] = [['position', 3], ['normal', 3], ['at', 4], ['kerbA', 4], ['kerbB', 4], ['tint', 4], ['grid', 2]];
 
 /** Triangles gathered by where they are, so that what is behind one's back is not drawn. */
 class Tiles {
@@ -49,17 +60,39 @@ class Tiles {
 export class Paving {
   readonly group = new THREE.Group();
   private up: Uint8Array | null = null;
+  private road: Bed | null = null;
   private readonly n = 2048;
   private ring!: Ring;
+  private ground!: Ground;
 
-  static async load(src: Source, doc: WorldDoc, ground: Ground, layers: Layers): Promise<Paving> {
+  static async load(src: Source, doc: WorldDoc, terrain: Terrain, layers: Layers): Promise<Paving> {
     const p = new Paving(), d = doc.paving;
     p.ring = doc.rings[0];
+    p.ground = terrain;
     if (!d) return p;
-    const [kerbs, paint] = await Promise.all([src.bin(d.kerbs), src.bin(d.paint)]);
-    if (d.points) p.lay(new Float32Array(kerbs), d.runs, ground, layers);
-    if (d.strips) p.draw(new Float32Array(paint), ground, layers);
+    const c = doc.roads ? d.carriage : undefined;
+    const [kerbs, paint, road, index, S, square, tri] = await Promise.all([src.bin(d.kerbs), src.bin(d.paint), c && src.bin(c.at), c && src.bin(c.index), d.skins && Surfaces.load(src, d.skins.list, d.skins.steep), d.squares && src.bin(d.squares.at), d.squares && src.bin(d.squares.index)]);
+    p.up = new Uint8Array(p.n * p.n);
+    if (c && S) {
+      const r = layRoad(new Float32Array(road!), new Uint32Array(index!), c, terrain, doc.roads!, S, layers);
+      p.group.add(...r.meshes);
+      p.road = r.bed;
+    }
+    const stone = stoneMaterial(layers, S ?? null, d.laid ?? []);
+    if (d.points) p.lay(new Float32Array(kerbs), d.runs, terrain, stone, d.mats ?? []);
+    if (square && tri) p.open(new Float32Array(square), new Uint32Array(tri), terrain, stone);
+    if (S) terrain.sink((x, z) => p.under(x, z), 0.14);
+    if (d.strips && S) p.group.add(...layPaint(new Float32Array(paint), (x, z) => p.road?.height(x, z) ?? terrain.height(x, z) + 0.004, S));
     return p;
+  }
+
+  /** Leave out what the land and the houses hide, or with null nothing. */
+  behind(land: Horizon | null): void {
+    for (const m of this.group.children as THREE.Mesh[]) {
+      if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+      const b = m.geometry.boundingBox!;
+      m.visible = !land?.hides(b.min.x, b.min.z, b.max.x, b.max.z, b.max.y);
+    }
   }
 
   /** How far the pavement stands over the ground here. */
@@ -69,9 +102,9 @@ export class Paving {
     return i < 0 || j < 0 || i >= this.n || j >= this.n ? 0 : this.up[j * this.n + i] / 500;
   }
 
-  private lay(P: Float32Array, runs: number[][], ground: Ground, layers: Layers): void {
-    const tiles = new Tiles([['position', 3], ['normal', 3], ['at', 4], ['kerbA', 4], ['kerbB', 4], ['tint', 4]]);
-    const up = (this.up = new Uint8Array(this.n * this.n)), { cx, cz, half } = this.ring, cells = this.n / (half * 2);
+  private lay(P: Float32Array, runs: number[][], ground: Ground, stone: THREE.Material, mats: number[][]): void {
+    const tiles = new Tiles(STONES);
+    const up = this.up!, { cx, cz, half } = this.ring, cells = this.n / (half * 2);
     const mark = (x: number, z: number, h: number): void => {
       const i = Math.floor((x - cx + half) * cells), j = Math.floor((z - cz + half) * cells);
       if (i >= 0 && j >= 0 && i < this.n && j < this.n) up[j * this.n + i] = Math.max(up[j * this.n + i], Math.round(h * 500));
@@ -79,65 +112,90 @@ export class Paving {
     for (const [first, count, surface, r, g, b, kr, kg, kb, lr, lg, lb, band, seed] of runs) {
       // a lane paved from wall to wall, or across a square, has neither kerb nor channel
       let flat = true;
-      for (let i = first; i < first + count && flat; i++) flat = P[i * POINT + 5] < 0.05;
+      for (let i = first; i < first + count && flat; i++) flat = P[i * POINT + 10] < 0.05;
       for (let i = first; i < first + count - 1; i++) {
-        const o = i * POINT, q = o + POINT, t = tiles.at(P[o], P[o + 1]), base = t.n, more = Math.max(1, Math.ceil(Math.max(P[o + 4], P[q + 4]) / 1.8)), row = 8 + more + 1;
+        const o = i * POINT, q = o + POINT, t = tiles.at(P[o], P[o + 1]), base = t.n, let_ = P[o + 10] - P[o + 5] > 0.01 || P[q + 10] - P[q + 5] > 0.01 ? 1 : 0;
+        const more = Math.max(1, Math.ceil(Math.max(P[o + 4], P[q + 4]) / 1.8)) + let_, row = 8 + more + 1;
+        // the slabs lie one way from this row to the next
+        const cw = Math.cos(P[o + 8]), sw = Math.sin(P[o + 8]), v0 = P[o + 9] + STONE;
         for (const e of [o, q]) {
-          const x = P[e], z = P[e + 1], nx = P[e + 2], nz = P[e + 3], wide = P[e + 4], high = P[e + 5], s = P[e + 6], wall = P[e + 7];
+          const x = P[e], z = P[e + 1], nx = P[e + 2], nz = P[e + 3], wide = P[e + 4], high = P[e + 5], s = P[e + 6], wall = P[e + 7], full = P[e + 10];
           const end = Math.max(wide, STONE + 0.1), open = wall > 0.5 ? end : Math.max(STONE + 0.05, end - 0.5);
           // the ground's own lie here, which the pavement keeps
           const slope = (ax: number, az: number): number => (ground.height(x + nx * 0.3 + ax, z + nz * 0.3 + az) - ground.height(x + nx * 0.3 - ax, z + nz * 0.3 - az)) / 1.6;
           const ux = -slope(0.8, 0), uz = -slope(0, 0.8), l = Math.hypot(ux, 1, uz);
+          // the road is laid evener than the ground, and the kerb goes with it
+          const bed = (off: number): number | null => this.road?.height(x - nx * off, z - nz * off) ?? null, road = flat ? null : bed(0.06) ?? bed(0.15) ?? bed(0.3) ?? bed(0.6), by = road === null ? 0 : road + 0.03 - ground.height(x, z);
           const put = (off: number, h: number, part: number, face = false): void => {
-            const px = x + nx * off, pz = z + nz * off;
-            t.v.position.push(px, ground.height(px, pz) + h, pz);
+            const px = x + nx * off, pz = z + nz * off, tar = part === 0 && road !== null ? this.road!.height(px - nx * 0.01, pz - nz * 0.01) ?? road - 0.01 : null;
+            t.v.position.push(px, tar !== null ? tar + (off ? 0.007 : 0.02) : ground.height(px, pz) + by * Math.max(0, 1 - Math.max(0, off) / 1.6) + h, pz);
             if (face) t.v.normal.push(-nx, 0, -nz); else t.v.normal.push(ux / l, 1 / l, uz / l);
             t.v.at.push(s, off, part, surface);
             t.v.kerbA.push(kr, kg, kb, band);
             t.v.kerbB.push(lr, lg, lb, seed);
             t.v.tint.push(r, g, b, wall > 0.5 ? end - off : 9);
+            t.v.grid.push(px * cw + pz * sw, pz * cw - px * sw - v0);
             t.n++;
           };
+          const top = (off: number): number => rise(high, full, off, end);
           put(-CHANNEL, 0.006, 0); put(0, 0.022, 0);
-          put(0, 0.01, 1, true); put(0.015, high, 1, true);
+          put(0, -0.05, 1, true); put(0.015, high, 1, true);
           put(0.015, high, 2); put(STONE, high, 2);
-          for (let m = 0; m <= more; m++) { const off = STONE + ((open - STONE) * m) / more; put(off, high + Math.min(0.05, (off - STONE) * 0.012) - (m ? 0 : 0.004), 3); }
-          put(open, high + Math.min(0.05, (open - STONE) * 0.012), 3); put(end, wall > 0.5 ? high + Math.min(0.05, (end - STONE) * 0.012) : -0.05, 3);
+          const foot = let_ ? Math.min(RAMP, open) : STONE;
+          for (let m = 0; m <= more; m++) { const off = let_ && m === 0 ? STONE : foot + ((open - foot) * (m - let_)) / Math.max(1, more - let_); put(off, top(off) - (m ? 0 : 0.004), 3); }
+          put(open, top(open), 3); put(end, wall > 0.5 ? top(end) : -0.05, 3);
         }
         // strips between the two rows; the last is nothing where a wall ends it
         for (const k of [...(flat ? [] : [0, 2, 4]), ...Array.from({ length: more }, (_, m) => 6 + m), 7 + more]) t.index.push(base + k, base + k + row, base + k + 1, base + k + 1, base + k + row, base + k + row + 1);
         const W = P[o + 4], H = P[o + 5], len = Math.hypot(P[q] - P[o], P[q + 1] - P[o + 1]);
-        for (let f = 0; f < 1; f += 0.4 / Math.max(len, 0.4)) for (let w = 0.05; w < W; w += 0.4) mark(P[o] + (P[q] - P[o]) * f + P[o + 2] * w, P[o + 1] + (P[q + 1] - P[o + 1]) * f + P[o + 3] * w, H);
+        for (let f = 0; f < 1; f += 0.2 / Math.max(len, 0.2)) for (let w = 0.05; w < W; w += 0.2) mark(P[o] + (P[q] - P[o]) * f + P[o + 2] * w, P[o + 1] + (P[q + 1] - P[o + 1]) * f + P[o + 3] * w, rise(H + (P[q + 5] - H) * f, P[o + 10], w, W));
       }
     }
-    this.group.add(...tiles.meshes(stoneMaterial(layers)));
+    const meshes = tiles.meshes(stone);
+    this.group.add(...meshes);
+    if (!mats.length) return;
+    const near = new Set<string>(), key = (x: number, z: number): string => `${Math.round(x / 4)},${Math.round(z / 4)}`;
+    for (const [x, z] of mats) for (const a of [-2, 0, 2]) for (const b of [-2, 0, 2]) near.add(key(x + a, z + b));
+    const beds = meshes.map((m) => { const q = m.geometry.getAttribute('position').array, part = m.geometry.getAttribute('at').array; return new Bed(q, m.geometry.index!.array, (i) => part[i * 4 + 2] > 1.5 && near.has(key(q[i * 3], q[i * 3 + 2]))); });
+    this.group.add(...layMats(mats, (x, z) => { for (const b of beds) { const h = b.height(x, z); if (h !== null) return h; } return ground.height(x, z) + this.lift(x, z); }));
   }
 
-  private draw(S: Float32Array, ground: Ground, layers: Layers): void {
-    const tiles = new Tiles([['position', 3], ['normal', 3], ['at', 4]]);
-    for (let i = 0; i < S.length; i += STRIP) {
-      const [x0, z0, x1, z1, wide, colour] = S.subarray(i, i + STRIP), L = Math.hypot(x1 - x0, z1 - z0) || 1, dx = (x1 - x0) / L, dz = (z1 - z0) / L, t = tiles.at(x0, z0), h = wide / 2;
-      const long = Math.max(1, Math.ceil(L / 1.6)), across = Math.max(1, Math.ceil(wide / 1.6));
-      for (let a = 0; a <= long; a++) for (let c = 0; c <= across; c++) {
-        const s = (L * a) / long, v = -h + (wide * c) / across, x = x0 + dx * s - dz * v, z = z0 + dz * s + dx * v;
-        t.v.position.push(x, ground.height(x, z), z);
-        t.v.normal.push(0, 1, 0);
-        t.v.at.push(s, v + h, wide, colour);
-        if (a < long && c < across) {
-          const k = t.n + a * (across + 1) + c;
-          t.index.push(k, k + 1, k + across + 1, k + 1, k + across + 2, k + across + 1);
-        }
+  /** Squares and terraces, from edge to edge. A point: x, z, how high, along the courses, across them, what it is laid with, its colour. */
+  private open(P: Float32Array, index: Uint32Array, ground: Ground, stone: THREE.Material): void {
+    const tiles = new Tiles(STONES), had = new Map<string, number>(), { cx, cz, half } = this.ring, cells = this.n / (half * 2), up = this.up!, C = 9;
+    for (let i = 0; i < index.length; i += 3) {
+      const t = tiles.at(P[index[i] * C], P[index[i] * C + 1]), [a, b, c] = [0, 1, 2].map((k) => {
+        const o = index[i + k] * C, x = P[o], z = P[o + 1], key = `${index[i + k]} ${Math.floor(P[index[i] * C] / TILE)},${Math.floor(P[index[i] * C + 1] / TILE)}`;
+        let n = had.get(key);
+        if (n !== undefined) return n;
+        const ux = (ground.height(x - 1, z) - ground.height(x + 1, z)) / 2, uz = (ground.height(x, z - 1) - ground.height(x, z + 1)) / 2, l = Math.hypot(ux, 1, uz);
+        t.v.position.push(x, ground.height(x, z) + P[o + 2], z); t.v.normal.push(ux / l, 1 / l, uz / l);
+        t.v.at.push(P[o + 3], 2, 3, P[o + 5]); t.v.kerbA.push(0, 0, 0, 0); t.v.kerbB.push(0, 0, 0, 0); t.v.tint.push(P[o + 6], P[o + 7], P[o + 8], 9); t.v.grid.push(P[o + 3], P[o + 4]);
+        had.set(key, (n = t.n++));
+        return n;
+      });
+      t.index.push(a, b, c);
+      const [p, q, r] = [0, 1, 2].map((k) => index[i + k] * C), n = Math.ceil(Math.max(Math.hypot(P[q] - P[p], P[q + 1] - P[p + 1]), Math.hypot(P[r] - P[p], P[r + 1] - P[p + 1])) * cells * 1.5) + 1;
+      for (let u = 0; u <= n; u++) for (let v = 0; u + v <= n; v++) {
+        const at = (k: number): number => P[p + k] + ((P[q + k] - P[p + k]) * u + (P[r + k] - P[p + k]) * v) / n, col = Math.floor((at(0) - cx + half) * cells), row = Math.floor((at(1) - cz + half) * cells);
+        if (col >= 0 && row >= 0 && col < this.n && row < this.n) up[row * this.n + col] = Math.max(up[row * this.n + col], Math.round(at(2) * 500));
       }
-      t.n += (long + 1) * (across + 1);
     }
-    const meshes = tiles.meshes(paintMaterial(layers));
-    for (const m of meshes) m.renderOrder = -1; // before all else that can be seen through
-    this.group.add(...meshes);
+    this.group.add(...tiles.meshes(stone));
+  }
+
+  /** Is the ground covered here, and all round, by a road or by paving? */
+  private under(x: number, z: number): boolean {
+    for (const [a, b] of [[0, 0], [0.8, 0], [-0.8, 0], [0, 0.8], [0, -0.8]]) if (this.lift(x + a, z + b) <= 0 && (this.road?.height(x + a, z + b) ?? null) === null) return false;
+    return true;
+  }
+
+  /** How far the road lies over the ground here, or under it: risen to its middle for the rain, and evener than the ground. */
+  crown(x: number, z: number): number {
+    const h = this.road?.height(x, z) ?? null;
+    return h === null ? 0 : h - this.ground.height(x, z);
   }
 }
-
-/** Lifted a little more the farther off it is, or the ground's own triangles would come through. */
-const clear = (least: number): N => positionLocal.add(vec3(0, length(positionLocal.sub(cameraPosition)).mul(0.0006).add(least), 0));
 
 /** How far one is into the joint between slabs of this size, 0 to 1, and a number for the slab one stands on. `bond` shifts every other row by half. */
 const slabs = (p: N, size: N, gap: N, bond: N): { joint: N; id: N } => {
@@ -147,13 +205,13 @@ const slabs = (p: N, size: N, gap: N, bond: N): { joint: N; id: N } => {
   return { joint: max(line(near.x, soft.x), line(near.y, soft.y)), id: fract(sin(dot(floor(q), vec2(127.1, 311.7))).mul(43758.5453)) };
 };
 
-function stoneMaterial(layers: Layers): THREE.MeshStandardNodeMaterial {
+function stoneMaterial(layers: Layers, S: Surfaces | null, skins: (string | null)[]): THREE.MeshStandardNodeMaterial {
   const mat = new THREE.MeshStandardNodeMaterial({ metalness: 0 });
   mat.positionNode = clear(0);
-  const pN = property('vec3', 'pvN'), pR = property('float', 'pvR'), pC = property('vec3', 'pvC');
+  const pN = property('vec3', 'pvN'), pR = property('float', 'pvR'), pC = property('vec3', 'pvC'), pE = property('vec3', 'pvE');
   mat.colorNode = Fn(() => {
     const at = attribute('at', 'vec4').toVar(), tint = attribute('tint', 'vec4').toVar(), ka = attribute('kerbA', 'vec4').toVar(), kb = attribute('kerbB', 'vec4').toVar();
-    const p = positionWorld, s = at.x, t = at.y, part = floor(at.z.add(0.5)), kind = floor(at.w.add(0.5)).toVar(), dist = length(p.sub(cameraPosition)).toVar();
+    const p = positionWorld, s = at.x, t = at.y, G = attribute('grid', 'vec2').toVar(), part = floor(at.z.add(0.5)), kind = floor(at.w.add(0.5)).toVar(), dist = length(p.sub(cameraPosition)).toVar();
     const is = (k: number) => step(abs(kind.sub(k)), 0.5);
     const flat = select(abs(part.sub(1)).lessThan(0.5), vec2(s, p.y), p.xz).toVar(); // a kerb's face stands up
     const n1 = texture(noiseTexture(), flat.div(3.7)).b, n2 = texture(noiseTexture(), p.xz.div(17)).b, n3 = texture(noiseTexture(), flat.div(0.9)).r;
@@ -162,51 +220,94 @@ function stoneMaterial(layers: Layers): THREE.MeshStandardNodeMaterial {
     const size = vec2(1.52, 1.52).mul(is(0)).add(vec2(0.9, 0.6).mul(is(1))).add(vec2(0.4, 0.4).mul(is(2))).add(vec2(0.105, 0.105).mul(is(3))).add(vec2(1e4, 1e4).mul(is(4))).add(vec2(0.2, 0.1).mul(is(5))).add(vec2(0.75, 0.5).mul(is(6))).toVar();
     const gap = is(0).mul(0.005).add(is(1).mul(0.004)).add(is(2).mul(0.0035)).add(is(3).mul(0.008)).add(is(5).mul(0.003)).add(is(6).mul(0.005)).add(1e-4).toVar();
     const wob = vec2(n3, n1).sub(0.5).mul(is(3).mul(0.03));
-    const S = slabs(vec2(s, t.sub(STONE)).add(wob), size, gap, is(1).add(is(5)).add(is(6)).mul(0.5));
+    const J = slabs(G.add(wob), size, gap, is(1).add(is(5)).add(is(6)).mul(0.5));
     const vary = is(0).mul(0.10).add(is(1).mul(0.16)).add(is(2).mul(0.12)).add(is(3).mul(0.34)).add(is(5).mul(0.22)).add(is(6).mul(0.2)), shown = smoothstep(130, 25, dist);
     // here and there a slab was taken up and laid again
-    const mended = step(0.93, fract(S.id.mul(17.3))).mul(is(0).add(is(1)).add(is(6)).min(1)).mul(0.22);
     const tar = is(4);
     const base = mix(tint.rgb, vec3(0.085, 0.085, 0.087), tar);
-    const walk = base.mul(S.id.sub(0.5).mul(vary).mul(mix(float(0.35), float(1), shown)).add(1).sub(mended)).mul(oneMinus(S.joint.mul(0.55)))
-      .mul(mix(mix(vec3(1), fine.tint, 0.8), rock.tint, tar)).toVar();
+    // the library's own slabs, setts and blocks, laid along the street
+    const T = { tint: vec3(1).toVar(), slope: vec2(0).toVar(), rough: float(0.86).toVar(), on: 0 };
+    if (S && skins.some((q) => q && S.at(q) >= 0)) {
+      const which = (uniformArray(Array.from({ length: 7 }, (_, i) => Math.max(0, S.at(skins[i] ?? ''))), 'float') as N).element(int(kind)).toVar(), m = S.fact(S.metres, which).toVar(), q = G.div(m).toVar();
+      const r = S.read(which, q, dFdx(q), dFdy(q));
+      T.tint.assign(r.tint); T.slope.assign(r.slope); T.rough.assign(S.fact(S.rough, which)); T.on = 1;
+    }
+    const ruled = T.on ? is(0) : float(1); // concrete is poured, and only ruled into squares
+    const mended = step(0.93, fract(J.id.mul(17.3))).mul(is(0).add(is(1)).add(is(6)).min(1)).mul(T.on ? is(0) : 1).mul(0.22);
+    const walk = base.mul(J.id.sub(0.5).mul(vary).mul(ruled).mul(mix(float(0.35), float(1), shown)).add(1).sub(mended)).mul(oneMinus(J.joint.mul(0.55).mul(ruled)))
+      .mul(T.on ? T.tint : mix(mix(vec3(1), fine.tint, 0.8), rock.tint, tar)).toVar();
     // trodden dark, dirt gathered along walls, and old gum
     const gum = smoothstep(0.91, 0.96, texture(noiseTexture(), p.xz.div(9.7)).a).mul(smoothstep(25, 5, dist)).mul(is(0).add(is(1)).add(is(2)).min(1));
-    walk.mulAssign(n2.sub(0.5).mul(0.36).add(n1.sub(0.5).mul(0.22)).add(1).mul(oneMinus(gum.mul(0.3))).mul(mix(float(0.72), float(1), smoothstep(0, 0.45, tint.w))));
+    walk.mulAssign(n2.sub(0.5).mul(0.12).add(n1.sub(0.5).mul(0.08)).add(1).mul(oneMinus(gum.mul(0.3))).mul(mix(float(0.72), float(1), smoothstep(0, 0.45, tint.w))));
+    // kerbs and channels are cast of the same concrete, or cut from stone as fine
+    const cast = S?.at('pave-concrete') ?? -1, C = { tint: fine.tint as N, slope: vec2(0) as N };
+    if (S && cast >= 0) { const m = S.metres[cast], q = vec2(s, select(abs(part.sub(1)).lessThan(0.5), p.y, t)).div(m).toVar(), r = S.read(cast, q, dFdx(q), dFdy(q)); C.tint = r.tint; C.slope = r.slope; }
     // kerb stones a metre long, some painted in bands and the paint worn at the edge
     const stone = slabs(vec2(s, float(0.5)), vec2(mix(float(0.95), float(2.4), is(0)), float(1)), float(0.004), float(0));
     const banded = step(0.01, ka.w), second = step(0.5, fract(s.div(max(ka.w, 0.01).mul(2)))), coat = smoothstep(0.30, 0.52, n3.mul(0.5).add(n1.mul(0.5))).mul(banded);
     const paint_ = mix(ka.rgb.mul(1.35), kb.rgb, second);
-    const kerb = mix(ka.rgb.mul(stone.id.sub(0.5).mul(0.24).add(1)).mul(fine.tint), paint_, coat.mul(0.85)).mul(oneMinus(stone.joint.mul(0.5))).mul(n1.sub(0.5).mul(0.3).add(0.98)).toVar();
+    const kerb = mix(ka.rgb.mul(stone.id.sub(0.5).mul(0.24).add(1)).mul(C.tint), paint_, coat.mul(0.85)).mul(oneMinus(stone.joint.mul(0.5))).mul(n1.sub(0.5).mul(0.14).add(0.98)).toVar();
     kerb.mulAssign(mix(float(1), float(0.72), step(part, 1.5))); // the face takes the splashes
     // the channel: concrete by an American kerb, else the road's own tar under a line of silt
     const silt = smoothstep(-0.22, 0, t.add(n1.sub(0.5).mul(0.2)));
-    const channel = mix(vec3(0.082, 0.082, 0.084).mul(rock.tint), vec3(0.24, 0.235, 0.22).mul(fine.tint), is(0)).mul(oneMinus(silt.mul(0.42))).mul(n2.sub(0.5).mul(0.3).add(1));
+    const channel = mix(vec3(0.082, 0.082, 0.084).mul(rock.tint), vec3(0.24, 0.235, 0.22).mul(C.tint).mul(oneMinus(stone.joint.mul(0.5))), is(0)).mul(oneMinus(silt.mul(0.42))).mul(n2.sub(0.5).mul(0.14).add(1));
     const col = select(part.lessThan(0.5), channel, select(part.lessThan(2.5), kerb, walk)).toVar();
     const n = normalize(attribute('normal', 'vec3')).toVar(), rel = mix(fine.relief, rock.relief, tar).xy.mul(smoothstep(60, 6, dist)).mul(0.7);
-    pN.assign(normalize(n.add(vec3(rel.x, 0, rel.y))));
-    pR.assign(select(part.lessThan(0.5), float(0.9), select(part.greaterThan(2.5), float(0.86).sub(is(6).mul(0.22)).sub(is(2).mul(0.06)), float(0.82))));
+    // which way the street runs here, and which way is over the pavement
+    const px = dFdx(p), py = dFdy(p), sx = dFdx(G.x), sy = dFdy(G.x), tx = dFdx(G.y), ty = dFdy(G.y), hand = sign(sx.mul(ty).sub(sy.mul(tx)));
+    const A = normalize(px.mul(ty).sub(py.mul(tx)).mul(hand).add(vec3(1e-7, 0, 0))), B = normalize(py.mul(sx).sub(px.mul(sy)).mul(hand).add(vec3(0, 0, 1e-7)));
+    const lean = A.mul(T.slope.x.negate()).add(B.mul(T.slope.y)).mul(smoothstep(40, 4, dist).mul(0.8).add(0.1)), foot = step(2.5, part).mul(T.on);
+    pN.assign(normalize(n.add(mix(vec3(rel.x, 0, rel.y), lean, foot))));
+    pR.assign(select(part.lessThan(0.5), float(0.9), select(part.greaterThan(2.5), T.on ? T.rough : float(0.86).sub(is(6).mul(0.22)).sub(is(2).mul(0.06)), float(0.82))));
+    Discard(part.lessThan(0.5).and(kind.greaterThan(0.5)).and(float(T.on).greaterThan(0.5))); // only beside poured kerbs is the channel poured too; elsewhere the tar runs up to the stone
+    pE.assign(smear(p, oneMinus(pR).mul(1.4)));
     pC.assign(col);
     return vec4(col, 1);
   })();
   mat.normalNode = transformNormalToView(pN);
   mat.roughnessNode = pR;
-  mat.emissiveNode = pC.mul(lampLight(positionWorld));
+  mat.emissiveNode = pC.mul(lampLight(positionWorld)).add(pE);
   mat.side = THREE.DoubleSide;
   mat.shadowSide = THREE.FrontSide;
   return mat;
 }
 
-/** Road paint: thick where nobody drives, cracked and rubbed where they do. */
-function paintMaterial(layers: Layers): THREE.MeshStandardNodeMaterial {
-  const mat = new THREE.MeshStandardNodeMaterial({ metalness: 0, transparent: true, depthWrite: false });
-  mat.positionNode = clear(0.012);
-  const at = attribute('at', 'vec4'), p = positionWorld, colour = mix(vec3(0.60, 0.595, 0.57), vec3(0.60, 0.36, 0.035), step(0.5, at.w));
-  const worn = texture(noiseTexture(), p.xz.div(2.9)).b, chip = texture(noiseTexture(), p.xz.div(0.31)).b, grain = sampleLayer(layers, p.xz.div(1.3), int(3)).tint.g;
-  const edge = min(at.y, at.z.sub(at.y)).div(max(fwidth(at.y), 0.004)).clamp(0, 1);
-  const keep = smoothstep(0.20, 0.46, worn.mul(0.55).add(chip.mul(0.45)).add(grain.sub(1).mul(0.35)));
-  mat.colorNode = vec4(colour.mul(grain.mul(0.35).add(0.65)), edge.mul(keep.mul(0.62).add(0.26)).mul(smoothstep(190, 120, length(p.sub(cameraPosition)))));
-  mat.roughnessNode = float(0.72);
-  mat.emissiveNode = colour.mul(lampLight(p));
-  return mat;
+/** Colours of the mats, linear, in the order of photocopy/paving.py: none, yellow, buff, white, grey, red. */
+const MATS = [[0, 0, 0], [0.56, 0.38, 0.055], [0.40, 0.31, 0.19], [0.46, 0.45, 0.42], [0.17, 0.17, 0.17], [0.24, 0.065, 0.045]];
+
+/** Studs, or bars to follow, let into the pavement for those who find their way with their feet. */
+function layMats(mats: number[][], stand: (x: number, z: number) => number): THREE.Mesh[] {
+  const pos: number[] = [], nor: number[] = [], at: number[] = [], tint: number[] = [], index: number[] = [];
+  mats.forEach(([x, z, nx, nz, long, deep, off, colour, bars], i) => {
+    const n = pos.length / 3, L = bars ? 1 : 5, D = 2;
+    for (let a = 0; a <= L; a++) for (let b = 0; b <= D; b++) {
+      const u = (a / L - 0.5) * long, v = off + (deep * b) / D, px = x + nx * v - nz * u, pz = z + nz * v + nx * u;
+      pos.push(px, stand(px, pz) + 0.004, pz); nor.push(nx, 0, nz); at.push(u + long / 2, v - off, long, deep); tint.push(...MATS[colour], bars * 2 + ((i * 0.618) % 1));
+      if (a < L && b < D) { const q = n + a * (D + 1) + b; index.push(q, q + D + 1, q + 1, q + 1, q + D + 1, q + D + 2); }
+    }
+  });
+  const g = new THREE.BufferGeometry();
+  for (const [k, v, size] of [['position', pos, 3], ['normal', nor, 3], ['at', at, 4], ['tint', tint, 4]] as const) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(v), size));
+  g.setIndex(index);
+  const mat = new THREE.MeshStandardNodeMaterial({ metalness: 0, side: THREE.DoubleSide }), pN = property('vec3', 'mtN'), pC = property('vec3', 'mtC');
+  mat.positionNode = clear(0.002);
+  mat.colorNode = Fn(() => {
+    const at = attribute('at', 'vec4').toVar(), tint = attribute('tint', 'vec4').toVar(), p = positionWorld, inn = normalize(attribute('normal', 'vec3')).toVar(), bars = step(1, tint.w), w = max(fwidth(at.x), fwidth(at.y)).toVar(), near = smoothstep(0.03, 0.006, w).toVar();
+    // truncated domes 60 mm apart, 23 mm broad and flat on top; or four bars along
+    const c = fract(at.xy.div(0.06)).sub(0.5).mul(0.06), b = fract(at.y.div(0.075)).sub(0.5).mul(0.075), r = mix(length(c), abs(b), bars).toVar(), wide = mix(float(0.0125), float(0.017), bars);
+    const top = smoothstep(wide.add(w.mul(0.5)), wide.sub(0.005).sub(w.mul(0.5)), r).toVar(), flank = top.mul(oneMinus(top)).mul(4).mul(near).toVar(), away = mix(c.div(r.max(1e-4)), vec2(0, sign(b)), bars);
+    const across = vec3(inn.z.negate(), 0, inn.x);
+    pN.assign(normalize(vec3(0, 1, 0).add(across.mul(away.x).add(inn.mul(away.y)).mul(flank.mul(0.9)))));
+    const n = texture(noiseTexture(), p.xz.div(1.3)), f = texture(noiseTexture(), p.xz.div(0.21)), rim = smoothstep(0, 0.006, min(min(at.x, at.z.sub(at.x)), min(at.y, at.w.sub(at.y))));
+    const tread = n.b.sub(0.5).mul(0.35).add(f.b.sub(0.5).mul(0.25));
+    pC.assign(mix(tint.rgb, vec3(0.16, 0.15, 0.13), tread.add(0.30).clamp(0, 0.7)).mul(mix(float(0.86), top.mul(0.22).add(0.86), near)).mul(rim.mul(0.5).add(0.5)).mul(flank.mul(-0.2).add(1)));
+    return vec4(pC, 1);
+  })();
+  mat.normalNode = transformNormalToView(pN);
+  mat.roughnessNode = float(0.8);
+  mat.emissiveNode = pC.mul(lampLight(positionWorld));
+  const m = new THREE.Mesh(g, mat);
+  m.receiveShadow = true;
+  m.matrixAutoUpdate = false;
+  return [m];
 }

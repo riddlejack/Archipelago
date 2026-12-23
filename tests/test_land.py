@@ -443,3 +443,35 @@ def test_the_newest_american_survey_lies_on_top(monkeypatch):
     assert asked == ["USGS_1M_12_x40y400_AZ_NWRim_D25.tif", "USGS_1M_12_x40y400_AZ_Rim_2019_B19.tif"]
     assert (a[:, :32] == 2019).all() and (a[:, 32:] == 2025).all()
     assert national.america(geo.Frame(47, 8), Grid(512, 64)) is None
+
+
+def test_the_far_sheet_goes_to_where_the_peaks_are():
+    x, z = Grid(32768, 256).centres()
+    flat = np.zeros((256, 256))
+    peak = 2000 * np.exp(-((x + 19000) ** 2 + (z - 3000) ** 2) / 2e7)  # nineteen kilometres west
+    usual, there = relief.ahead(4096, 270), relief.ahead(4096, 270, peak, 32768)
+    assert there.contains(np.array([-19000.]), np.array([3000.]), 0).all() and not usual.contains(np.array([-19000.]), np.array([3000.]), 0).any()
+    bare = relief.ahead(4096, 270, flat, 32768)
+    assert abs(bare.cx - usual.cx) < 300 and abs(bare.cz - usual.cz) < 300
+    behind = relief.ahead(4096, 90, peak, 32768)  # nobody looks there
+    assert behind.cx > 0
+
+
+def test_pale_rock_on_a_warm_day_is_not_snow():
+    up = np.array([2100., 4800.])
+    at = lambda **h: build._thawed(SimpleNamespace(data=dict(weather=h), origin_elevation=2100.), up).tolist()
+    assert at(temperature_2m=20., snow_depth=0.) == [True, False]
+    assert at(temperature_2m=20., snow_depth=.3) == [False, False]
+    assert at() == [False, False]
+
+
+def test_the_floor_of_a_great_square_reaches_its_walls():
+    """A terrace that nobody drew, between St Peter's Square and the church, is paved; a garden drawn there stays one, and so does what lies further off."""
+    g = Grid(128, 256)
+    cover = np.full((256, 256), 50, np.uint8)
+    square, garden = shapely.box(-60, -40, 0, 40), shapely.box(4, -40, 30, -20)
+    over = {"land_use": [overture.Feature(square, {"class": "pedestrian"}), overture.Feature(garden, {"class": "garden"})]}
+    k = surface.classify(g, cover, np.zeros((256, 256), np.float32), over)
+    assert (k[120:136, 130:164] == surface.PAVING).all()
+    assert (k[92:104, 134:154] == surface.GRASS).all()
+    assert (k[100:150, 186:] != surface.PAVING).all()

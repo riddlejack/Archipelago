@@ -41,7 +41,7 @@ world: `cd viewer && npx vite`, then a world of yours with `&treerow=64` in its 
 | `make/leaves.py` | leaves, needles, petals, and twigs set with them, as plain meshes. Leaves sit round a twig as they do in nature, a golden angle from one to the next, turn to the light and hang by their own weight, no two alike |
 | `make/bake.py` | Blender takes pictures of a twig from thirteen sides, and of single leaves: colour, the way each point faces, and what each point is |
 | `make/crowns.py` | whole trees. Shoots grow towards free air inside the outline the species has, and join into boughs and limbs; each is as thick as what it carries asks, sags by its own weight, and twigs stand on its last ends |
-| `make/bark.py` | barks: scans made ready, and three that are drawn |
+| `make/bark.py` | barks: scans made ready, and six that are drawn after photographs (run it with no folder to make only those) |
 | `make/pack.py` | three specimens (from a field, from the edge of a wood, from inside one), two twigs and their leaves, squeezed into about a megabyte |
 | `make/portrait.py` | a finished `.glb` lit by the sun and the sky, for looking at |
 
@@ -89,9 +89,34 @@ python library/make/brush.py rosa-canina      # a few seconds; without a name, a
 Upper half: light, half grey being as usual, and the outline. Leaves have no hue of their own, because `photocopy/flora_plants.py` says what
 colour a species is in each month. Lower half: which way each point leans (red right, green up) and how it shines (blue).
 
+## Carved figures and capitals
+
+`photocopy/library/carved.npz` holds six robed figures, as they stand along the tops and in the niches of churches and palaces, what holds up a clock on a roofline, a coat of arms, and a leafy
+(Corinthian) capital, each twice: about 2,400 triangles for near, 700 for far. Every corner also knows how much daylight reaches it, which is what
+keeps the folds dark. They are modelled in [`make/carved.py`](make/carved.py) as solids that melt into one another, copied from nobody:
+
+```
+pip install numpy scipy fast-simplification
+python library/make/carved.py        # half a minute
+```
+
+A new figure is one line in `CAST`: the leg it stands on, what either hand does, a beard or a veil. `ornament.carved` puts them on a building.
+
 ## Ground and grass
 
 `photocopy/library/ground/` is soil, turf, needles, moss and fallen leaves, out of CC0 scans: one line each in [`make/ground.py`](make/ground.py).
 `photocopy/library/tuft/` is grass, ten kinds of tuft grown in Blender by [`make/tufts.py`](make/tufts.py): how many blades, how long, how they bend, what
 stands in seed. `python library/make/tufts.py CACHE savanna --look DIR` makes one in under a minute and draws a sheet of it to look at. How both are used is
 in [`docs/photocopy/MATERIALS.md`](../docs/photocopy/MATERIALS.md).
+
+## Vehicles
+
+`viewer/public/vehicles/` holds the cars, vans, buses and lorries every world draws from: ours, unbranded, CC0.
+
+```
+python library/make/vehicles.py sedan bus      # a minute or two each; without a name, all of them
+```
+
+It needs `numpy scipy scikit-image manifold3d fast-simplification embreex`. A body is a list of landmarks (bonnet, screen, roof, waist, wheels) in
+`vehicles_cars.py` or `vehicles_work.py`; `vehicles_shape.py` turns them into one smooth solid, and `vehicles_kinds.py` cuts the doors, lamps,
+grille and windows out of it and builds the cabin inside. Four levels are kept, from about 35,000 triangles at arm's length to 800 down the street.

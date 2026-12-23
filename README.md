@@ -2,18 +2,20 @@
 
 Give it a photo. It works out where the camera stood and which way it faced, builds that place from laser surveys, satellite pictures and open maps, and lines the two up so that from the exact spot the photo and the world are one picture. Then you can walk out of the frame.
 
-<!-- hero -->
+![Left, Ansel Adams' photograph of the Tetons and the Snake River. Right, the same place from the same spot, built by Photocopy. The ridges, the terrace and the river run on across the line between them.](docs/photocopy/pictures/adams-1942.jpg)
+
+*Left: Ansel Adams, "The Tetons and the Snake River", 1942 (public domain). Right: what `make` built from it and a rough guess at the place. It found his spot, his lens and his tilt by itself, and cut the woods back to their height in 1942.*
 
 No photo? A latitude and longitude is enough for your block or your town. A folder of photos becomes a globe, with every picture hanging over the spot it was taken.
 
 ## Try it
 
-    git clone https://github.com/riddlejack/archipelago && cd archipelago
+    git clone --depth 1 https://github.com/riddlejack/archipelago && cd archipelago
     pip install -e .
     python -m photocopy make holiday.jpg
     python -m photocopy view worlds/holiday
 
-Python 3.11 or later. No accounts, no keys, no graphics card to build with; a world takes one to three minutes.
+Python 3.11 or later and about 6 GB of free memory. No accounts, no keys, no graphics card to build with; a world takes two to five minutes. The download is some 330 MB: scanned stone, bark, earth and plants that every world draws on, and the six islands.
 
 **With an agent:** point Claude Code, Codex or any coding agent at this repository, hand it a photo and say "make this place". [The skill](skills/photocopy/SKILL.md) tells it how to find out where a photo was taken when the file does not say, how to check the match with its own eyes, and what to do when a photo is hard.
 
@@ -27,7 +29,7 @@ Python 3.11 or later. No accounts, no keys, no graphics card to build with; a wo
 | `still WORLD --view "photo right=5"` | a fine picture from any spot, saved to a file with no window open |
 | `plate WORLD PHOTO` | the photo over a named drawing of the view, to pin a hard one by two landmarks |
 | `view WORLD` | open one world, or a folder of them |
-| `export WORLD` | one HTML file to send to anybody, a GLB with the solved camera for Blender, or a website from a folder of worlds |
+| `export WORLD` | the place as one HTML file, a website, a Blender scene, a rendered film, a game project, GLB or USD: [see below](#take-it-with-you) |
 
 ## What you can do in there
 
@@ -39,7 +41,7 @@ Python 3.11 or later. No accounts, no keys, no graphics card to build with; a wo
 - **Leave the people in.** Whoever was in the picture goes on standing there, cut out, in the real place.
 - **Move the sun.** The light is the true light for that hour, day and spot. So are the moon and the dark.
 - **Hold the shutter open.** Press L and fifteen seconds of the place go into one picture: water turns smooth and cars draw lines of light. A photo that was itself a long exposure is met with one just as long.
-- **Go back.** An old photo of a street takes down the towers built since, and one of a valley clears the woods that have grown before the lens. Black and white works too: the photo stays grey, the place has its colours.
+- **Go back.** An old photo of a street takes down the towers built since, and one of a valley cuts its woods back to the height they had. Black and white works too: the photo stays grey, the place has its colours.
 - **Read the names** of the peaks and towers in view.
 - **See what is real.** Every world carries a receipt: what was surveyed, what was mapped, what was worked out from its surroundings and what was made up.
 - **Take it away** as a side-by-side still, a short film, a link to one exact view, or a single file.
@@ -48,7 +50,7 @@ Python 3.11 or later. No accounts, no keys, no graphics card to build with; a wo
 
 A phone's compass can be 45 degrees out inside a car. So the compass is only a hint. Photocopy marches rays out from the spot over the surveyed ground, 120 km in every direction, to get the skyline that must be there. It slides that skyline over the photo's edges at every quarter of a degree, every tilt and roll, and takes the one that fits and falls apart on either side. Then the whole outline of the place, ridges, tree tops, roofs, shores and roads, is drawn onto the photo's own edges until position, direction and lens settle. On clear mountain views it ends within a pixel at 1600 across. Every result comes with a picture of the lines over the photo, so you can judge for yourself.
 
-It also reads what each part of the photo shows, water, sand, rock, trees, houses, road, with a small network that runs on your machine, and turns the map under it until the kinds agree. On a river bank or a clifftop that finds the very spot, by how much of the water shows. Given Ansel Adams' 1942 picture of the Snake River and a guess, it walked 53 metres down the slope to where his river lies in the right place.
+It also reads what each part of the photo shows, water, sand, rock, trees, houses, road, with a small network that runs on your machine, and turns the map under it until the kinds agree. On a river bank or a clifftop that finds the very spot, by how much of the water shows. Given Ansel Adams' 1942 picture of the Snake River and a guess, it walked 45 metres down the slope to where his river lies in the right place.
 
 A street has no skyline worth the name. There it goes by the corners and roof lines of the houses, from every spot nearby and from the windows and roofs above it. It found by itself that a 1995 picture of Ludlow Street in New York was shot from fifteen metres up.
 
@@ -65,6 +67,24 @@ A wood, a wall, a hill in cloud: some photos give it too little. Those need two 
 | Sun, moon, sky | worked out for the minute, the air scattered in physical units |
 
 All open, all fetched for you and credited inside each world. Coverage differs: most of the United States has every tree at its measured height, while much of the world has mapped footprints on a 30 metre survey. The receipt says which you got.
+
+## Take it with you
+
+The browser is only where a place is made. The whole of it, with its finished walls, ground, trees, water and the light of that hour, goes wherever you work:
+
+| | |
+| --- | --- |
+| `export WORLD --out place.html` | one file anybody can open, with the network off |
+| `export WORLD --out place.blend` | a Blender scene with the photo behind the camera that took it, lit and ready to render |
+| `export WORLD --out place.mp4` | a film, rendered in Blender: it starts from your photo's own frame, rises and flies round |
+| `export WORLD --to godot` | a Godot project: press F5 and walk about on solid ground |
+| `export WORLD --to unity` | a folder to drag into a Unity project; it builds the scene by itself |
+| `export WORLD --to unreal` | a folder with a script that builds the level |
+| `export WORLD --out place.usdz` | USD, for Houdini, Maya, Omniverse or Quick Look (`pip install "photocopy-3d[usd]"`) |
+| `export WORLD --out place.glb` | GLB, for nearly everything else |
+| `export worlds --to site` | a folder for any web host, many worlds on one globe |
+
+Projects and films are sharpest within about a hundred metres of where the photo was taken: there every tree has its own bark, and those in reach every single leaf. `--detail 0.5` makes any of them lighter, and `--detail 2` finer and sharp for longer. Blender and Godot have been run on whole worlds. Unity's scripts were compiled against Unity's own libraries and Unreal's checked against its published interface, but neither has been opened in the program itself yet: if you try one, please say how it went. Waterfalls and the wind stay in the browser for now.
 
 ## Your photos stay yours
 

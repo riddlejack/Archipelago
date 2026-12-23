@@ -1,4 +1,5 @@
-"""Take a world somewhere else: one HTML file that opens anywhere, a folder for any web host, or a GLB with the solved camera for Blender.
+"""Take a world somewhere else: one HTML file that opens anywhere, a folder for any web host, a Blender scene or a film out of it,
+a project to walk around in for Godot, Unity or Unreal, or plain GLB and USD for everything else.
 
 People share these, so an export says less than the world it came from. Pictures lose everything that is not picture
 (EXIF, XMP, a phone's hidden video), files lose the names they had on somebody's disk, and the world's latitude and
@@ -386,46 +387,113 @@ def site(world: Path, out: Path, place: str = "coarse", url: str | None = None, 
 
 # ------------------------------------------------------------------------------------------------ commands
 
-def run(world: Path, out: Path | None = None, to: str | None = None, place: str = "coarse", detail: float = 1.0, card: bool = False, url: str | None = None) -> list[Path]:
+TO = {"html": "one page that opens in any browser", "site": "a folder for any web host", "glb": "the place with its cameras, for Blender and most else", "blend": "a Blender scene, lit and ready to render",
+      "film": "a short flight from the photo's own frame, rendered in Blender", "godot": "a project to walk around in", "unity": "a folder to drag into Assets", "unreal": "a folder with a script that builds the level",
+      "usd": "for Houdini, Maya, Omniverse, and an iPhone's Quick Look when small"}
+ENDS = {".html": "html", ".glb": "glb", ".blend": "blend", ".mp4": "film", ".usdz": "usd"}
+PROJECTS = ("godot", "unity", "unreal")
+
+
+def blender() -> list[str]:
+    """How to start Blender here: $BLENDER, one on the path, one where installers put it, or the bpy package."""
+    import importlib.util
+    import os
+    homes = [Path("/Applications/Blender.app/Contents/MacOS/Blender"), Path.home() / "Applications/Blender.app/Contents/MacOS/Blender",
+             *sorted(Path(os.environ.get("PROGRAMFILES", "/nowhere")).glob("Blender Foundation/Blender */blender.exe"), reverse=True)]
+    found = os.environ.get("BLENDER") or shutil.which("blender") or next((str(h) for h in homes if h.is_file()), None)
+    if found:
+        return [found, "-b", "--factory-startup", "--python-exit-code", "1", "--python"]
+    if importlib.util.find_spec("bpy"):
+        return [sys.executable]
+    raise CannotExport("Blender is not on this computer, or not where I looked. Get it at blender.org, or say where it is: BLENDER=/path/to/blender\n"
+                       "Or export a .glb and open it on a computer that has it.")
+
+
+def _in_blender(glb: Path, *how: str):
+    import subprocess
+    script = Path(__file__).with_name("open_in_blender.py")
+    if subprocess.run([*blender(), str(script), "--", str(glb), *how]).returncode:
+        raise CannotExport("Blender stopped before it was done; what it said is above")
+
+
+def run(world: Path, out: Path | None = None, to: str | None = None, place: str = "coarse", detail: float = 1.0, card: bool = False, url: str | None = None, film: list[str] = []) -> list[Path]:
     world = Path(world)
-    ends = Path(out).suffix.lower() if out else ""
-    to = to or {".glb": "glb", ".html": "html"}.get(ends) or ("html" if (world / "world.json").is_file() and not out else "site")
-    out = Path(out) if out else world.parent / (f"{world.name}-site" if to == "site" else f"{world.name}.{to}")
+    to = to or ENDS.get(Path(out).suffix.lower() if out else "") or ("html" if (world / "world.json").is_file() and not out else "site")
+    end = next((e for e, t in ENDS.items() if t == to), None)
+    out = Path(out) if out else world.parent / f"{world.name}{end or '-' + to}"
     if to == "site":
         return [site(world, out, place, url)]
     if to == "html":
         return [html(world, out, place)]
-    from . import gltf
-    made = [gltf.glb(world, out, place, detail=detail, card=card)]
-    helper = out.with_name("open_in_blender.py")
-    shutil.copyfile(Path(__file__).with_name("open_in_blender.py"), helper)
-    return made + [helper]
+    from . import engines, gltf
+    out.parent.mkdir(parents=True, exist_ok=True)
+    if to == "glb":
+        made = gltf.glb(world, out, place, detail=detail, card=card)
+        helper = out.with_name("open_in_blender.py")
+        shutil.copyfile(Path(__file__).with_name("open_in_blender.py"), helper)
+        return [made, helper]
+    if to in ("blend", "film"):
+        import tempfile
+        blender()  # better to hear that it is missing now than after ten minutes
+        with tempfile.TemporaryDirectory() as d:
+            _in_blender(gltf.glb(world, Path(d) / f"{engines.slug(world.name)}.glb", place, detail=detail, card=card), "--save" if to == "blend" else "--film", str(out.resolve()), *film)
+        frames = out.with_suffix("")
+        return [out if out.exists() or not frames.is_dir() else frames]
+    if to == "usd":
+        from .engines import usd
+        try:
+            usd.needed()
+        except RuntimeError as e:
+            raise CannotExport(str(e)) from e
+        return [usd.write(gltf.made(world, place, detail=detail, card=card)[0], out)]
+    if to not in PROJECTS:
+        raise CannotExport(f"to {to}? One of {', '.join(TO)}")
+    if out.is_file():
+        raise CannotExport(f"{out} is a file; a {to} project is a folder")
+    g, doc, files = gltf.made(world, place, detail=detail, walk=True)
+    if to == "unreal":  # which leaves out the colours at corners
+        from .engines.plain import uncolour
+        g = uncolour(g)
+    return [engines.lay_out(to, g, doc, files, out, keep=("place.tscn", "project.godot"))]
 
 
 def register(sub):
     """Add `export` to the command line."""
-    q = sub.add_parser("export", help="one HTML file to send to anybody, a folder for a web host, or a GLB for Blender")
+    import argparse
+    q = sub.add_parser("export", help="one HTML file to send to anybody, a website, a Blender scene or film, a Godot, Unity or Unreal project, GLB or USD",
+                       formatter_class=argparse.RawDescriptionHelpFormatter, epilog="--to:\n" + "\n".join(f"  {k:8}{v}" for k, v in TO.items()))
     q.add_argument("world", type=Path, help="a world, or a folder of them (as a site)")
-    q.add_argument("--to", choices=("html", "site", "glb"), help="guessed from --out; html for one world, site for a folder of them")
+    q.add_argument("--to", choices=TO, metavar="WHAT", help="see below. Guessed from --out (.html .glb .blend .mp4 .usdz); html for one world, site for a folder of them")
     q.add_argument("--out", type=Path)
     q.add_argument("--place", choices=PLACE, default="coarse", help="coarse: latitude and longitude to about a kilometre (the default). exact: as built. hidden: no names either")
-    q.add_argument("--detail", type=float, default=1.0, help="GLB only: 2 for twice as fine a ground and more whole trees, 0.5 for half")
-    q.add_argument("--card", action="store_true", help="GLB only: hang the photo itself in front of its camera")
+    q.add_argument("--detail", type=float, default=1.0, help="all but html and site: 2 for twice as fine a ground and more whole trees, 0.5 for half")
+    q.add_argument("--card", action="store_true", help="glb, blend and usd: hang the photo itself in front of its camera")
     q.add_argument("--url", help="site only: where it will be, so that links to it show the photo")
+    for k, h in (("seconds", "how long the flight is (10)"), ("size", "how wide its picture is (the photo's shape, up to 1920)"), ("samples", "how clean (64)"), ("engine", "cycles, or eevee, which is faster and plainer")):
+        q.add_argument(f"--{k}", help=f"film only: {h}")
     q.set_defaults(fn=_command)
+
+
+NEXT = {"blend": "open it in Blender: numpad 0 looks through the photo's camera, space plays the flight, F12 renders", "godot": "in Godot 4.3 or later: Import, pick project.godot, F5",
+        "unity": "drag the folder into Assets of a Universal 3D project (not yet tried in Unity itself)", "unreal": "File > Execute Python Script, open_in_unreal.py (not yet tried in Unreal itself)"}
 
 
 def _command(a):
     try:
-        made = run(a.world, a.out, a.to, a.place, a.detail, a.card, a.url)
+        made = run(a.world, a.out, a.to, a.place, a.detail, a.card, a.url, [x for k in ("seconds", "size", "samples", "engine") if getattr(a, k) for x in (f"--{k}", getattr(a, k))])
     except CannotExport as e:
         sys.exit(str(e))
     size = sum(f.stat().st_size for f in made[0].rglob("*") if f.is_file()) if made[0].is_dir() else made[0].stat().st_size
     print(f"{made[0]}: {size / 1e6:.1f} MB")
+    to = a.to or ENDS.get(made[0].suffix)
+    if to == "film":
+        return
     if a.place == "exact":
         print("  it carries the exact latitude and longitude")
     else:
         print("  photo metadata removed, " + ("latitude, longitude and names removed" if a.place == "hidden" else "location rounded to about a kilometre"))
         print("  the place is still itself: anybody who knows it can tell where it is")
-    if made[0].suffix == ".glb":
+    if to == "glb":
         print(f"  in Blender: blender --python {made[1]} -- {made[0]}   (or File > Import > glTF)")
+    elif to in NEXT:
+        print(f"  {NEXT[to]}")

@@ -79,22 +79,22 @@
     "by": "colour"
    },
    "colour": [
-    0.4783,
-    0.2838,
-    0.1098
+    0.5267,
+    0.3134,
+    0.1201
    ],
    "rough": 0.82,
    "turns": false,
    "sizes": [
     {
      "metres": 1.728,
-     "depth": 0.00858,
-     "level": 0.5761,
+     "depth": 0.00658,
+     "level": 0.4798,
      "files": {
       "colour": "brick-buff-face.webp",
       "relief": "brick-buff-face-relief.webp"
      },
-     "bytes": 288190
+     "bytes": 329942
     }
    ]
   },
@@ -115,22 +115,22 @@
     "by": "colour"
    },
    "colour": [
-    0.4399,
-    0.4006,
-    0.3275
+    0.449,
+    0.4083,
+    0.3331
    ],
    "rough": 0.55,
    "turns": false,
    "sizes": [
     {
      "metres": 1.728,
-     "depth": 0.00674,
-     "level": 0.4922,
+     "depth": 0.00614,
+     "level": 0.489,
      "files": {
       "colour": "brick-white-face.webp",
       "relief": "brick-white-face-relief.webp"
      },
-     "bytes": 321934
+     "bytes": 372472
     }
    ]
   },
@@ -880,22 +880,22 @@
     "skin": "clapboard"
    },
    "colour": [
-    0.7251,
-    0.6968,
-    0.6204
+    0.7342,
+    0.7061,
+    0.6289
    ],
    "rough": 0.6,
    "turns": false,
    "sizes": [
     {
-     "metres": 1.92,
-     "depth": 0.01622,
-     "level": 0.5306,
+     "metres": 2.88,
+     "depth": 0.01651,
+     "level": 0.5256,
      "files": {
       "colour": "wood-clapboard.webp",
       "relief": "wood-clapboard-relief.webp"
      },
-     "bytes": 84024
+     "bytes": 67656
     }
    ]
   },
@@ -1227,6 +1227,36 @@
       "relief": "pave-setts-fan-relief.webp"
      },
      "bytes": 641208
+    }
+   ]
+  },
+  {
+   "id": "pave-sampietrini",
+   "name": "Roman sampietrini, cubes of lava",
+   "for": {
+    "skin": "setts",
+    "regions": [
+     "IT",
+     "VA"
+    ]
+   },
+   "colour": [
+    0.1058,
+    0.098,
+    0.0884
+   ],
+   "rough": 0.62,
+   "turns": false,
+   "sizes": [
+    {
+     "metres": 1.5,
+     "depth": 0.02083,
+     "level": 0.6133,
+     "files": {
+      "colour": "pave-sampietrini.webp",
+      "relief": "pave-sampietrini-relief.webp"
+     },
+     "bytes": 384864
     }
    ]
   },

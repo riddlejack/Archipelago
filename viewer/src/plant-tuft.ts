@@ -10,7 +10,7 @@ import { LeafLight, through } from './leaf-light';
 import { mulberry, noiseTexture } from './noise';
 import { chance, dice } from './pick';
 import { GRAVEL, MOWN } from './plant-ground';
-import { pack, patches, placed, scatter, share, thin, watered, hash2, type Ring, type Shared } from './plant-sward';
+import { pack, patches, worn, placed, scatter, share, thin, watered, hash2, type Ring, type Shared } from './plant-sward';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -83,6 +83,8 @@ export function tuftShape(ring: typeof TUFTS[number]): THREE.BufferGeometry {
   return pack({ position: [p, 3], blade: [b, 3], rnd: [q, 4] }, idx);
 }
 
+/** The pictures hold their scans' own green, on the mean. The ground has that already, as it was seen here: taken twice it is a green no grass has. */
+const EVEN = [1.007, 0.916, 2.10] as const;
 /** Leaves alive, and withered: what the satellite sees of dry grass is some of both. */
 export const GREEN = [0.085, 0.125, 0.038], STRAW = [0.36, 0.27, 0.14];
 
@@ -124,16 +126,17 @@ export function tuftMaterial(ring: typeof TUFTS[number], S: Shared, sheet: TuftS
 
     // how tall it is here, and how broad with that
     const even = smoothstep(0.3, 0.05, A.x), mown = step(row.toFloat().sub(MOWN).abs(), 0.5).toVar();
+    const fine = texture(noiseTexture(), root2.div(1.1)).level(0).toVar(), bare = worn(n2, fine).mul(mown).toVar(); // where a lawn is walked on it is thin and low
     const seeded = step(r.w, B.y.mul(mix(float(1.2), float(5), n2.r)).min(0.8)).toVar();
     const high = A.x.mul(1.3).mul(mix(mix(float(0.55), float(1.3), n1.g), float(1), even)).mul(mix(mix(float(0.7), float(0.5), A.w), float(1.3), mix(r.x, h.x, A.w.mul(0.7)))).mul(mix(float(1), float(0.55), young)).mul(lush.mul(0.45).add(1)).toVar();
-    high.assign(mix(high, A.x.mul(1.05), mown));
-    const wide = D.z.mul(high.div(D.y).clamp(0.3, 1.7)).mul(ring.stretch).toVar();
+    high.assign(mix(high, A.x.mul(1.05).mul(bare.mul(-0.3).add(1)), mown));
+    const wide = D.z.mul(mix(high.div(D.y).clamp(0.3, 1.7), float(1.4), mown)).mul(ring.stretch).toVar();
 
     // how much of the sward stands here: as many as close it, and none once they are too low to be made out
     const patchy = mix(float(0.55), float(1.4), n1.r).mul(mix(float(0.7), float(1.25), n2.g));
-    const full = A.y.mul(mix(patchy, float(1), even)).mul(lush.mul(0.5).add(1)).toVar();
+    const full = A.y.mul(mix(patchy, float(1), even)).mul(lush.mul(0.5).add(1)).mul(bare.mul(-0.45).add(1)).toVar();
     const tuft = max(step(h.z, full.mul(1.2)), young.mul(0.7)).mul(mix(float(0.7), float(1.2), h.x));
-    const close = mix(float(1.15), float(1.0), smoothstep(0.1, 0.6, A.w)).mul(ring.cards > 1 ? 1 : 1.2).div(D.w.max(0.04)).div(wide.mul(max(wide.div(ring.stretch), 0.24))).div(ring.per);
+    const close = mix(float(1.15), float(1.0), smoothstep(0.1, 0.6, A.w)).mul(ring.cards > 1 ? 1 : 1.2).mul(mown.mul(0.8).add(1)).div(D.w.max(0.04)).div(wide.mul(max(wide.div(ring.stretch), 0.24))).div(ring.per);
     const dens = mix(full, tuft, smoothstep(0.35, 0.75, A.w)).mul(close).mul(site.free).mul(smoothstep(0.35, 0.62, up.y)).mul(step(0.05, site.water)).mul(step(0, D.x));
     const seen = high.mul(S.px).div(dist).toVar(), keep = dens.mul(share(ring, dist)).mul(smoothstep(1.2, 4, seen));
     const shown = clamp(keep.sub(rank).div(0.08), 0, 1).toVar(), tall = high.mul(mix(float(0.5), float(1), shown)).toVar();
@@ -157,17 +160,19 @@ export function tuftMaterial(ring: typeof TUFTS[number], S: Shared, sheet: TuftS
     const green = vec3(0.65, 1.02, 0.31).mul(min(lum, 0.12)), base = max(mix(under, green, max(C.x, lush.mul(0.55))), vec3(0.004)).toVar();
     // in dry country tussock differs from tussock, straw beside grey-green
     base.assign(mix(base, vec3(0.90, 1.06, 0.62).mul(min(lum, 0.13)).mul(1.15), C.z.mul(smoothstep(0.38, 0.62, mix(n1.b, h.x, 0.45))).mul(oneMinus(lush)).mul(oneMinus(B.z)).mul(0.7)));
-    base.mulAssign(mix(vec3(1), patches(n2, texture(noiseTexture(), root2.div(1.1)).level(0)), mown));
+    base.mulAssign(mix(vec3(1), patches(n2, fine), mown));
     const alive = mix(vec3(...(GREEN as [number, number, number])), vec3(...(GREY as [number, number, number])), C.z.mul(1.2).min(1)).toVar();
     const dry = max(withered(base, alive), B.z).mul(oneMinus(lush.mul(0.6))).toVar();
     const some = clamp(dry.add(mix(r.w, h.y, A.w.mul(0.6)).sub(0.5).mul(0.55).mul(smoothstep(0, 0.3, dry)).mul(smoothstep(1, 0.7, dry))), 0.02, 0.97).toVar();
     const ratio = vec3(...(STRAW as [number, number, number])).div(alive).toVar(), leaf = base.div(mix(vec3(1), ratio, dry)).toVar();
-    const tone = mix(float(0.80), float(1.22), r.x).mul(mix(float(0.88), float(1.13), h.x));
+    const tone = mix(float(0.74), float(1.28), r.x).mul(mix(float(0.84), float(1.18), h.x));
     vGreen.assign(leaf.mul(tone));
     // (part of the red seen from above was the earth's: withered grass is straw wherever it grows)
     const straw = mix(leaf.mul(ratio), vec3(...(STRAW as [number, number, number])).mul(0.8), dry.mul(0.6)).toVar();
     vStraw.assign(vec4(straw.mul(tone), some));
-    vHead.assign(mix(leaf.mul(vec3(1.6, 1.25, 1.5)), straw.mul(vec3(1.0, 0.92, 0.88)), smoothstep(0, 0.45, some)).mul(tone));
+    // tall grasses of hot country redden as they ripen, one stand before the next
+    const rust = smoothstep(0.30, 0.48, A.x).mul(smoothstep(0.36, 0.66, mix(n2.g, h.y, 0.6)));
+    vHead.assign(mix(leaf.mul(vec3(1.6, 1.25, 1.5)), straw.mul(mix(vec3(1.02, 0.96, 0.74), vec3(0.96, 0.78, 0.55), rust)), smoothstep(0, 0.45, some)).mul(tone));
     const picture = D.x.add(seeded.mul(2)).add(step(0.5, fract(r.z.mul(7.7).add(card.mul(0.5)))));
     vUV.assign(vec4(select(r.x.greaterThan(0.5), across, across.negate()).add(0.5), t, picture, seen));
     vSide.assign(side.mul(select(r.x.greaterThan(0.5), float(1), float(-1))));
@@ -180,16 +185,16 @@ export function tuftMaterial(ring: typeof TUFTS[number], S: Shared, sheet: TuftS
   const pCol = property('vec3', 'tuftCol'), pNor = property('vec3', 'tuftNor'), pAO = property('float', 'tuftAO'), pDead = property('float', 'tuftDead');
   m.colorNode = Fn(() => {
     const uv = vUV.xy.toVar(), layer = int(vUV.z.add(0.5)).toVar();
-    const a = texture(sheet.colour, uv).depth(layer).toVar(), f = texture(sheet.facts, uv).depth(layer).toVar();
+    const a = texture(sheet.colour, uv).depth(layer).bias(chance.on ? -1.1 : -0.4).toVar(), f = texture(sheet.facts, uv).depth(layer).bias(chance.on ? -1.1 : -0.4).toVar(); // (blades are finer than a dot: the frames of a view, not the picture's small sizes, take their mean)
     // what it is: a stem or a head, or a leaf that withers when its turn comes
     const leafy = smoothstep(0.14, 0.26, f.b), turn = clamp(f.b.sub(0.3).div(0.7), 0, 1), dead = smoothstep(-0.03, 0.03, vStraw.w.sub(oneMinus(turn))).toVar();
-    // (the scan's blades were alive: of the withered ones only light and dark are theirs)
-    const own = a.rgb.mul(a.rgb).mul(4).toVar(), pale = max(dead.mul(0.85), oneMinus(leafy).mul(0.6));
+    // (the scan's blades were alive: of the withered ones, and of stems and heads, only light and dark are theirs)
+    const own = a.rgb.mul(a.rgb).mul(4).mul(vec3(...EVEN)).toVar(), pale = max(dead, oneMinus(leafy));
     const col = mix(vHead, mix(vGreen, vStraw.rgb, dead), leafy).mul(mix(own, vec3(dot(own, vec3(0.3, 0.6, 0.1))), pale)).toVar();
     // in the picture its own leaves shade its foot; the neighbours do the rest
     const deep = smoothstep(0.02, 0.62, uv.y).toVar();
     pAO.assign(mix(float(1), deep.mul(0.75).add(0.25), vUp.w));
-    col.mulAssign(mix(float(1), deep.mul(0.62).add(0.55), vUp.w));
+    col.mulAssign(mix(float(1), deep.mul(0.74).add(0.45), vUp.w));
     const n = f.xy.mul(2).sub(1).toVar(), out = normalize(cross(vSide, vAlong));
     pNor.assign(normalize(vSide.mul(n.x).add(vAlong.mul(n.y)).add(out.mul(max(oneMinus(dot(n, n)), 0.01).sqrt()))));
     pDead.assign(max(dead, oneMinus(leafy)));
@@ -201,6 +206,7 @@ export function tuftMaterial(ring: typeof TUFTS[number], S: Shared, sheet: TuftS
     return vec4(pCol, step(edge, a.a));
   })();
   m.alphaTest = 0.5;
+  m.userData.tufts = sheet; // for take.ts
   m.normalNode = transformNormalToView(pNor);
   m.roughnessNode = mix(float(0.74), float(0.92), pDead);
   m.metalnessNode = float(0);

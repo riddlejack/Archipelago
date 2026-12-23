@@ -134,7 +134,7 @@ grid(Part.HAIR, Set.HAIR, HAIR_COLS, SHELL + HANG, (m, _w, c, r, _s, o) => {
   // the way hairs run here, for the light along them
   if (r < SHELL + HANG) { surface(H, a, min(r + 0.5, H.hang ? 15.9 : SHELL - 1), _t); surface(H, a, max(min(r, H.hang ? 15.9 : SHELL - 1) - 0.4, 0), _q); _t.sub(_q); if (_t.lengthSq() > 1e-8) o.x.copy(_t.normalize()); }
   return true;
-}, { cols: [0, 4, 8, 13, 17, 21, 26, 30, 34], rows: [0, 3, 8, 12, 16] }, { cols: [0, 9, 17, 25, 34], rows: [2, 16] });
+}, { cols: [0, 3, 6, 9, 12, 15, 17, 19, 22, 25, 28, 31, 34], rows: [0, 2, 4, 6, 8, 12, 16] }, { cols: [0, 4, 8, 13, 17, 21, 26, 30, 34], rows: [0, 2, 4, 6, 8, 16] });
 
 /** Down the middle of a plait: from where it is tied over the shoulder blades, and straight down from there. */
 function plaitAt(H: Hair, side: number, t: number, o: THREE.Vector3): THREE.Vector3 {
@@ -210,7 +210,7 @@ function lay(m: number): Float32Array {
   if (known) return known;
   const H = hairs[m], out = new Float32Array(LOCKS * DOWN * STEP), N = H.many ?? LOCKS, lift = H.lift!, curls = H.comb === 'curl', plait = H.locks![0] === Lock.PLAIT;
   const rnd = (i: number, s: number) => hash(i, s, 41 + m), last = DOWN - 1, pts = Array.from({ length: DOWN }, () => new V()), outs = Array.from({ length: DOWN }, () => new V());
-  let k = 0;
+  let k = 0, arch = 0;
   /** one more lock, along `pts`; thin ones are what lies at the edge */
   const put = (wide: number, high: number, thin = false): void => {
     if (k >= LOCKS) return;
@@ -243,7 +243,7 @@ function lay(m: number): Float32Array {
       outs[r].copy(q);
       // it starts in among the others, rises over them and comes down again; what is combed back from a high front stands up first
       const stands = H.comb === 'back' && H.shorn ? 0.011 * smooth(0.02, 0.07, _p.z) * sin(PI * clamp(t + 0.2)) : 0;
-      pts[r].copy(_p).addScaledVector(q, 0.0006 + lift * high * lerp(0.2, 1, smooth(1.05, 0.75, f)) * (1 - Math.exp(-s / 0.022)) * (H.comb === 'fore' ? 1 - 0.55 * t ** 2 : 1) + (f > 1 ? 0.0015 : 0) + stands);
+      pts[r].copy(_p).addScaledVector(q, 0.0006 + lift * high * lerp(0.2, 1, smooth(1.05, 0.75, f)) * (1 - Math.exp(-s / 0.022)) * (H.comb === 'fore' ? 1 - 0.55 * t ** 2 : 1) + (f > 1 ? 0.0015 : 0) + stands + arch * sin(PI * clamp(t * 0.85 + 0.05)));
       step(q, _p, go);
     }
     put(wide, high, thin);
@@ -328,6 +328,27 @@ function lay(m: number): Float32Array {
       pts[r].copy(_p).addScaledVector(outs[r], lerp(over || curls ? 0.0006 : -0.003, lift * high * low + 0.001, 1 - Math.exp(-far / 0.03)) + (curls ? 0.010 * sin(PI * t) * rnd(j, 12) : 0));
     }
     put(H.wide!, high);
+  }
+  // what no comb keeps down: a few hairs that stand off the rest, and where it is tied back, some that have come loose before the ears and at the nape
+  if (!curls && !plait && !H.back && H.top >= 0.008) {
+    for (let j = 0; j < 16; j++) {
+      const a = (((j * 0.618034 + 0.13) % 1) * 2 - 1) * PI, f = lerp(0.08, 0.72, rnd(j, 41));
+      if (H.shorn && f > H.shorn - 0.25) continue;
+      from(a, f, _d);
+      arch = lerp(0.0035, 0.0100, rnd(j, 42) ** 1.5);
+      run(j + 7000, _d.clone(), falls || H.comb === 'tied' ? 0.10 : H.len! * 1.1, 1, H.wide! * 0.5, 0.75, true);
+    }
+    arch = 0;
+    if (H.comb === 'tied') for (let j = 0; j < 13; j++) {
+      const s = j & 1 ? 1 : -1, nape = j > 5, a = s * (nape ? lerp(2.25, 2.95, rnd(j, 43)) : lerp(0.90, 1.06, rnd(j, 43))), L = nape ? lerp(0.03, 0.065, rnd(j, 44)) : lerp(0.045, 0.105, rnd(j, 44)), off = lerp(0.002, 0.009, rnd(j, 45)), sway = (rnd(j, 46) - 0.5) * 0.028;
+      from(a, 0.93, _d); toward(H, _d, _p); _n.set(_d.x, 0, _d.z).normalize(); _h.set(_n.z, 0, -_n.x);
+      for (let r = 0; r < DOWN; r++) {
+        const t = r / last;
+        outs[r].copy(_n);
+        pts[r].copy(_p).addScaledVector(_n, off * sin(PI * 0.6 * t) + 0.0012).addScaledVector(_h, sway * t * t + 0.004 * sin(5 * t + j)); pts[r].y -= L * t;
+      }
+      put(H.wide! * (nape ? 0.55 : 0.7), 0.6, true);
+    }
   }
   // along the hairline: short, thin, no two alike
   const lone = !falls && !(curls && H.side > 0.035);

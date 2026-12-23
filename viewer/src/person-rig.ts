@@ -1,11 +1,11 @@
 // Adapted from slop-newyork (https://github.com/mrdoob/slop-newyork), MIT License, Copyright (c) 2026 Mr.doob
 // The bones people are posed with, and how one pose is worked out: a trunk that is put somewhere and two-bone limbs that
 // reach. person-gait.ts walks with them, person-acts.ts does everything else.
-import * as THREE from 'three/webgpu';
+import { Matrix4, Quaternion, Vector3 } from './three-math';
 
-export const V = THREE.Vector3, Q = THREE.Quaternion;
-export type V3 = THREE.Vector3;
-export type Q4 = THREE.Quaternion;
+export const V = Vector3, Q = Quaternion;
+export type V3 = Vector3;
+export type Q4 = Quaternion;
 
 export const BONE = {
   PELVIS: 0, CHEST: 1, HEAD: 2, UPPER_L: 3, FORE_L: 4, UPPER_R: 5, FORE_R: 6, THIGH_L: 7, SHIN_L: 8, FOOT_L: 9, TOE_L: 10,
@@ -56,7 +56,7 @@ export function basis(up: V3, front: V3): Q4 {
   const y = up.clone().normalize(), z = front.clone().addScaledVector(y, -front.dot(y));
   if (z.lengthSq() < 1e-8) z.set(0, 0, 1).addScaledVector(y, -y.z);
   z.normalize();
-  return new Q().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new V().crossVectors(y, z), y, z));
+  return new Q().setFromRotationMatrix(new Matrix4().makeBasis(new V().crossVectors(y, z), y, z));
 }
 
 /** A first-order lag, run round a loop until it has forgotten where it started. */
@@ -77,7 +77,7 @@ export function handTurn(side: number, d: [number, number, number], n: [number, 
   const D = new V(...d).normalize(), N = new V(...n);
   N.addScaledVector(D, -N.dot(D)).normalize();
   const D0 = new V(side * Math.sin(ARM_OUT), -Math.cos(ARM_OUT), 0), N0 = new V(-side * Math.cos(ARM_OUT), -Math.sin(ARM_OUT), 0);
-  const to = new THREE.Matrix4().makeBasis(D, N, new V().crossVectors(D, N)), from = new THREE.Matrix4().makeBasis(D0, N0, new V().crossVectors(D0, N0));
+  const to = new Matrix4().makeBasis(D, N, new V().crossVectors(D, N)), from = new Matrix4().makeBasis(D0, N0, new V().crossVectors(D0, N0));
   return new Q().setFromRotationMatrix(to.multiply(from.transpose()));
 }
 
@@ -111,7 +111,7 @@ export class Body {
     const mid = root.clone().addScaledVector(d, l1 * c).addScaledVector(bend, l1 * Math.sqrt(Math.max(0, 1 - c * c))), end = root.clone().addScaledVector(d, dist);
     const qU = basis(root.clone().sub(mid), front), hinge = X.clone().applyQuaternion(qU);
     const y = mid.clone().sub(end).normalize(), z = new V().crossVectors(hinge, y).normalize();
-    const qL = new Q().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new V().crossVectors(y, z), y, z));
+    const qL = new Q().setFromRotationMatrix(new Matrix4().makeBasis(new V().crossVectors(y, z), y, z));
     this.put(upper, qU.multiply(qz(-tilt)), root);
     this.put(lower, qL.multiply(qz(-tilt)), mid);
     return end;
@@ -142,7 +142,9 @@ export class Body {
     const s = SIDES[i], U = BONE.UPPER_L + i * 2, q = bone < 0 ? new Q() : this.q[bone];
     const at = bone < 0 ? r.at.clone() : r.at.clone().sub(this.j[bone]).applyQuaternion(q).add(this.p[bone]), pole = r.pole.clone().applyQuaternion(q);
     // the arm's own front looks away from where the elbow points
-    const end = this.limb(U, U + 1, this.from(BONE.CHEST, U), at, UPPER, FORE, pole, pole.clone().negate(), s * ARM_OUT, 0.01);
+    // reaching across, a shoulder comes round and down with its arm
+    const over = bone === BONE.CHEST ? clamp((0.12 - s * r.at.x) / 0.18, 0, 1) : 0, root = this.from(BONE.CHEST, U).add(new V(-s * 0.016, -0.010, 0.014).multiplyScalar(over).applyQuaternion(q));
+    const end = this.limb(U, U + 1, root, at, UPPER, FORE, pole, pole.clone().negate(), s * ARM_OUT, 0.01);
     this.put(BONE.HAND_L + i, r.hand ? q.clone().multiply(r.hand) : this.q[U + 1], end);
   }
 

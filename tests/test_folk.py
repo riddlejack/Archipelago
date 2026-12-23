@@ -202,6 +202,53 @@ def test_the_document(town):
     assert [r for r in town.receipt if r["part"] == "people"][0]["how"] == "invented"
 
 
+def test_nobody_goes_about_town_in_bathing_things(town):
+    hot = _moved(town, 51.5, -.08, "GB", datetime(2025, 6, 20, 14, tzinfo=timezone.utc))
+    hot.data["weather"] = dict(place.WEATHER, temperature_2m=31.)
+    doc = folk.describe(hot)
+    assert all("beach" not in w for k in doc["kin"] for w in k["wear"].values())
+    assert {s["do"] for s in doc["spots"] if s.get("wear") == "beach"} <= {"sunbathe", "swim", "wade", "paddle", "surf", "play", "football", "promenade"}
+
+
+def test_people_dress_by_the_year_of_the_world(town):
+    old, now = _moved(town, 40.72, -73.99, "US", datetime(1995, 10, 14, 20, tzinfo=timezone.utc)), _moved(town, 40.72, -73.99, "US", datetime(2024, 10, 14, 20, tzinfo=timezone.utc))
+    assert folk.describe(old)["year"] == 1995 and "usual about 1995" in old.receipt[0]["detail"]
+    assert "year" not in folk.describe(now) and "usual now" in now.receipt[0]["detail"]
+
+
+def test_a_square_fills_up_for_what_goes_on_there(town):
+    w = _moved(town, 41.3, 2.1, "ES", datetime(2025, 7, 2, 18, tzinfo=timezone.utc))
+    at = lambda x, z: "{:.6f},{:.6f}".format(*w.frame.latlon(x, z))
+    w.data["touches"] = [{"gathering": "the final on a big screen", "at": at(50, 130), "toward": at(50, 158), "from": "21:00", "to": "0:15", "people": 3000, "seated": .2, "why": "the paper of the day"},
+                         {"gathering": "nobody said when", "at": at(50, 130), "people": 5}]
+    one, = folk.describe(w)["throngs"]
+    square = shapely.Polygon(np.reshape(one["area"], (-1, 2)))
+    assert square.is_valid and square.within(shapely.box(20, 100, 80, 160).buffer(48)) and square.contains(shapely.Point(50, 130))
+    assert (one["from"], one["to"], one["n"], one["seated"]) == (21, 24.25, 3000, .2) and abs(one["toward"][1] - 158) < 1
+    assert [r["source"] for r in w.receipt if r["part"] == "a gathering"] == ["the paper of the day"]
+    assert "throngs" not in folk.describe(town)
+
+
+def test_broad_steps_before_what_all_look_at_stay_free(town, monkeypatch):
+    from photocopy import gatherings, stairs
+    square, run = shapely.box(-40, -30, 100, 30), np.stack([np.linspace(0, -20, 60), np.zeros(60)], 1)
+    monkeypatch.setattr(stairs, "things", lambda w: [(shapely.box(-20, -25, 0, 25), dict(wide=50, run=(run, None, None))), (shapely.box(60, 28, 64, 30), dict(wide=2, run=(run[::-1], None, None)))])
+    low, top, at = gatherings._steps(town, square, (-60, 0))
+    assert low.bounds[0] > 0 and low.area > .85 * 100 * 60 and not low.intersects(shapely.box(60.5, 28.5, 63.5, 29.5))
+    assert top.within(shapely.box(-40, -25, -20, 25)) and top.contains(shapely.Point(at))
+    # nobody clears the square when what they look at is at the foot of the steps
+    low, top, _ = gatherings._steps(town, square, (90, 0))
+    assert top is None and not low.intersects(shapely.box(-19, -24, -1, 24))
+
+
+@pytest.mark.parametrize("when, what", [("2025-05-18", "Leo XIV"), ("2025-04-20", "Easter"), ("2025-04-13", "Palm"), ("2025-10-15", "audience"), ("2025-10-12", "Angelus"), ("2025-10-14", None), ("2025-01-15", None)])
+def test_what_is_known_to_gather_people(when, what):
+    from photocopy import gatherings
+    names = [k[8] for k in gatherings.KNOWN if k[0] == gatherings.PETER and gatherings._on(k[3], date.fromisoformat(when), 12.45)]
+    assert what in names[0] if what else not names
+    assert all(at in {k[0] for k in gatherings.KNOWN} for at in [*gatherings.FLAGS, *gatherings.FRONT])
+
+
 def test_it_never_fails_a_build():
     w = World(geo.Frame(-45., -140.), datetime(2025, 5, 1, tzinfo=timezone.utc), None)
     assert folk.describe(w) is None and w.receipt[-1]["how"] == "invented"

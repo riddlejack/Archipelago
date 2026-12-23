@@ -1,12 +1,11 @@
 // The sheet that brush, flowers and cacti are cut from: drawings of real sprays, leaves and skins, one to a cell, foot at
 // the bottom. Only what grows in this place is drawn. Smaller copies are made cell by cell, and each keeps as much leaf as
 // the full one, so that a spray far off is a solid small thing and not a flicker.
-import * as THREE from 'three/webgpu';
-import { mulberry } from './noise';
+import { mulberry } from './random';
 
 export const SAGE = 0, SMALL = 1, BROAD = 2, HEATH = 3, FROND = 4, STALK = 5, SOLID = 6, LITTER = 7, BODY = 8, NET = 9, TWIG = 10, BLOT = 11, SAGE2 = 12, PANICLE = 13, HEATHER = 14, BELLS = 15,
   NEEDLE = 16, GORSE = 17, PEAS = 18, BRACKEN = 19, ROUND = 20, NARROW = 21, BROOM = 22, CREO = 23, SWORD = 24, PAD = 25, SPINES = 26, RIB = 27, FAN = 28, PALMATE = 29, PLUME = 30, WOOL = 31,
-  BARK = 32, CORYMB = 33, CANE = 34, ARROW = 35, WHORL = 36, BIGLEAF = 37, PETALS = 38, LANCE = 39, TREFOIL = 40, BRACTS = 41, PINNA = 42, SPIKELET = 43, PEASTEM = 44, HEADS = 45, LAVENDER = 46, TUFT = 47, SPIKES = 48, JOINT = 49, DAISY = 50, LUPINE = 51, RACEME = 52, PADDLE = 53, PEA = 54;
+  BARK = 32, CORYMB = 33, CANE = 34, ARROW = 35, WHORL = 36, BIGLEAF = 37, PETALS = 38, LANCE = 39, TREFOIL = 40, BRACTS = 41, PINNA = 42, SPIKELET = 43, PEASTEM = 44, HEADS = 45, LAVENDER = 46, TUFT = 47, SPIKES = 48, JOINT = 49, DAISY = 50, LUPINE = 51, RACEME = 52, PADDLE = 53, PEA = 54, SALT = 55;
 
 const COLS = 8, CELL = 256;
 /** rows a corner's v is counted in; the sheet has as many as it needs */
@@ -36,16 +35,19 @@ export function unbroken(u: number, v: number): boolean {
   return false;
 }
 
-type G = CanvasRenderingContext2D;
+type G = OffscreenCanvasRenderingContext2D;
 const grey = (v: number, warm = 0) => `rgb(${v * (1 + warm)},${v},${v * (1 - warm)})`;
 
-/** rgb = light and hue over the leaf's own colour (half is 1), a = leaf. And `lean`: how each leaf of a library picture lies on its card, right
- *  and up, and how it shines; what is drawn here lies flat. */
-export function sprays(): { sheet: THREE.DataTexture; lean: THREE.DataTexture; rows: number } {
-  const rows = Math.max(1, Math.ceil(slots.size / COLS)), W = COLS * CELL, H = rows * CELL, cv = document.createElement('canvas');
-  cv.width = W;
-  cv.height = H;
-  const g = cv.getContext('2d', { willReadFrequently: true })!;
+/** What is to be drawn: which cell where, and the pictures at hand. */
+export interface SheetAsk { slots: Map<number, number>; shelf: [ImageBitmap, number][] }
+export const sheetAsk = (): SheetAsk => ({ slots, shelf });
+/** how many rows of cells it has, and its size */
+export const sheetSize = (cells = slots.size) => { const rows = Math.max(1, Math.ceil(cells / COLS)); return { rows, W: COLS * CELL, H: rows * CELL }; };
+
+/** The sheet as pixels, each smaller copy after it: rgb = light and hue over the leaf's own colour (half is 1), a = leaf. And `lean`: how each leaf
+ *  of a library picture lies on its card, right and up, and how it shines; what is drawn here lies flat. A worker does it (aside-jobs.ts). */
+export function sprayPixels({ slots, shelf }: SheetAsk): { sheet: ReturnType<typeof copies>; lean: Uint8Array<ArrayBuffer> } {
+  const { W, H } = sheetSize(slots.size), g = new OffscreenCanvas(W, H).getContext('2d', { willReadFrequently: true })!;
   g.lineCap = 'round';
   g.lineJoin = 'round';
   for (const [cell, k] of slots) {
@@ -53,35 +55,23 @@ export function sprays(): { sheet: THREE.DataTexture; lean: THREE.DataTexture; r
     const inset = WHOLE.includes(cell) ? 0 : 2; // a cut-out keeps clear of its neighbours; a skin goes to its very edge
     g.beginPath(); g.rect((k % COLS) * CELL + inset, Math.floor(k / COLS) * CELL + inset, CELL - inset * 2, CELL - inset * 2); g.clip();
     g.translate((k % COLS) * CELL + CELL / 2, Math.floor(k / COLS) * CELL + CELL - 4);
-    draw(g, cell, mulberry(21 + cell * 31));
+    draw(g, cell, mulberry(21 + cell * 31), shelf);
     g.restore();
   }
-  const base = new Uint8Array(g.getImageData(0, 0, W, H).data.buffer), t = new THREE.DataTexture(base, W, H);
-  t.mipmaps = copies(base, W, H, slots.size) as never;
-  t.magFilter = THREE.LinearFilter;
-  t.minFilter = THREE.LinearMipmapLinearFilter;
-  t.generateMipmaps = false;
-  t.anisotropy = 4;
-  t.needsUpdate = true;
-  const g2 = Object.assign(document.createElement('canvas'), { width: W, height: H }).getContext('2d', { willReadFrequently: true })!;
+  const sheet = copies(new Uint8Array(g.getImageData(0, 0, W, H).data.buffer), W, H, slots);
+  const g2 = new OffscreenCanvas(W, H).getContext('2d', { willReadFrequently: true })!;
   g2.fillStyle = 'rgb(128,128,0)';
   g2.fillRect(0, 0, W, H);
   for (const [cell, k] of slots) if (cell >= LIBRARY) {
     const [b, i] = shelf[cell - LIBRARY], n = b.height / 2;
     g2.drawImage(b, i * n, n, n, n, (k % COLS) * CELL, Math.floor(k / COLS) * CELL, CELL, CELL);
   }
-  const lean = new THREE.DataTexture(new Uint8Array(g2.getImageData(0, 0, W, H).data.buffer), W, H);
-  lean.magFilter = THREE.LinearFilter;
-  lean.minFilter = THREE.LinearMipmapLinearFilter;
-  lean.generateMipmaps = true;
-  lean.anisotropy = 4;
-  lean.needsUpdate = true;
-  return { sheet: t, lean, rows };
+  return { sheet, lean: new Uint8Array(g2.getImageData(0, 0, W, H).data.buffer) };
 }
 
 /** Half as large each time, no cell bleeding into the next, and each with the share of leaf that the drawing has. */
-function copies(base: Uint8Array, W: number, H: number, cells: number): { data: Uint8Array; width: number; height: number }[] {
-  const out = [{ data: base, width: W, height: H }], CUT = 0.34 * 255, whole: number[] = [], feathers = FEATHERS.map((c) => slots.get(c));
+function copies(base: Uint8Array<ArrayBuffer>, W: number, H: number, slots: Map<number, number>): { data: Uint8Array<ArrayBuffer>; width: number; height: number }[] {
+  const cells = slots.size, out = [{ data: base, width: W, height: H }], CUT = 0.34 * 255, whole: number[] = [], feathers = FEATHERS.map((c) => slots.get(c));
   for (let k = 0; k < cells; k++) { // the gaps take the leaves' mean colour, so that edges don't darken
     const x0 = (k % COLS) * CELL, y0 = Math.floor(k / COLS) * CELL, sum = [0, 0, 0, 0];
     let on = 0;
@@ -108,7 +98,7 @@ function copies(base: Uint8Array, W: number, H: number, cells: number): { data: 
     }
     // small enough and even a thin spray has to stay a mark on the screen
     if (n >= 4) for (let k = 0; k < cells; k++) {
-      const edge = outline.get(k), shut = Math.min(1, Math.max(0, 1.6 - n / 53)); // three dots from leaflet to leaflet: half shut; one and a half: one leaf
+      const edge = outline.get(k), shut = Math.min(1, Math.max(0, 1.6 - n / 53)) * (k === slots.get(BRACKEN) ? 0.45 : 1); // three dots from leaflet to leaflet: half shut; one and a half: one leaf
       if (edge && shut) {
         const f = CELL / n;
         for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
@@ -130,7 +120,7 @@ function copies(base: Uint8Array, W: number, H: number, cells: number): { data: 
   return out;
 }
 
-function draw(g: G, cell: number, r: () => number): void {
+function draw(g: G, cell: number, r: () => number, shelf: SheetAsk['shelf']): void {
   if (cell >= LIBRARY) {
     const [b, i] = shelf[cell - LIBRARY], n = b.height / 2;
     g.drawImage(b, i * n, 0, n, n, -CELL / 2, 4 - CELL, CELL, CELL);
@@ -168,25 +158,21 @@ function draw(g: G, cell: number, r: () => number): void {
     g.bezierCurveTo(wid, -len * blunt, wid * 0.9, -len * 0.3, 0, 0); g.fill();
     g.restore();
   };
-  /** the leaf of big sagebrush: a wedge that ends in three blunt teeth */
-  const toothed = (x: number, y: number, a: number, len: number, w: number, v: number, warm: number) => {
-    g.save();
-    g.translate(x, y); g.rotate(a);
-    g.fillStyle = shaded(w, v, warm, 1.14);
-    g.beginPath(); g.moveTo(-0.6, 0);
-    g.quadraticCurveTo(-w * 0.35, -len * 0.45, -w, -len * 0.86);
-    g.quadraticCurveTo(-w * 0.95, -len * 1.0, -w * 0.48, -len * 0.87);
-    g.quadraticCurveTo(-w * 0.32, -len * 1.06, 0, -len * 1.06);
-    g.quadraticCurveTo(w * 0.32, -len * 1.06, w * 0.48, -len * 0.87);
-    g.quadraticCurveTo(w * 0.95, -len * 1.0, w, -len * 0.86);
-    g.quadraticCurveTo(w * 0.35, -len * 0.45, 0.6, 0); g.fill();
-    g.restore();
-  };
-  const sageTuft = (x: number, y: number, a: number, k: number, lit: number, n = 15) => {
-    over(x + Math.sin(a) * 14 * k, y - Math.cos(a) * 14 * k + 7, 32 * k, 0.55);
+  /** one slender shoot in leaf: small narrow leaves close along it, those of its tip upright and pale */
+  const plume = (x: number, y: number, a: number, L: number, len: number, wid: number, lit: number, blunt = 0.72) => {
+    const [ex, ey] = twig(x, y, a, L, 1.6, 104, 0.04), n = Math.round(L / 2.3);
+    over(x + (ex - x) * 0.6 + 3, y + (ey - y) * 0.6 + 6, L * 0.45, 0.42);
     for (let i = 0; i < n; i++) {
-      const t = i / (n - 1), s = (i % 2 ? 1 : -1) * (1.15 - t * 0.95) * (0.55 + r() * 0.7), u = (t - 0.45) * 30 * k; // outer leaves first, the young ones at the tip last
-      toothed(x + Math.sin(a) * u, y - Math.cos(a) * u, a + s, (19 + r() * 17 - t * 3) * k, (2.7 + r() * 1.5) * k, lit * (74 + t * 66 + r() * 44), 0.01 + r() * 0.05);
+      const t = 0.06 + 0.94 * (i / n), s = i & 1 ? 1 : -1, l = len * (1.12 - t * 0.4) * (0.7 + r() * 0.6);
+      leaf(x + (ex - x) * t, y + (ey - y) * t, a + s * (0.95 - t * 0.6) * (0.5 + r() * 0.8), l, wid * (0.8 + r() * 0.45), lit * (72 + t * 62 + r() * 52), 0.01 + r() * 0.05, blunt, 1.12);
+    }
+  };
+  /** many of them from one twig, the outer ones first */
+  const plumes = (n: number, fan: number, len: number, wid: number, wood: number, blunt: number) => {
+    twig(0, 0, 0.03, 150, 3, wood); twig(0, -20, -fan * 0.9, 80, 2.2, wood); twig(0, -28, fan * 0.9, 84, 2.2, wood);
+    for (let k = 0; k < n * 2; k++) {
+      const q = k / (n * 2 - 1), s = k & 1 ? 1 : -1, side = s * (1 - q) ** 0.8, y = -14 - 118 * q * (0.6 + r() * 0.4);
+      plume(side * (14 + 44 * r()) * (0.4 + q), y, side * fan * (1.2 + r() * 0.5) + (r() - 0.5) * 0.16, 62 + r() * 44, len, wid, 0.70 + 0.34 * q + r() * 0.1, blunt || 0.72);
     }
   };
   const leafy = (n: number, len: number, wid: number, spread: number, lo: number, hi: number, blunt = 0.6) => {
@@ -203,22 +189,23 @@ function draw(g: G, cell: number, r: () => number): void {
     g.fillStyle = grey(eye); g.beginPath(); g.arc(x, y, rad * 0.24, 0, 7); g.fill();
   };
   switch (cell) {
-    case SAGE: // a leafy shoot of the year: tufts crowded up it, the longest leaves at its foot
-      twig(0, 0, 0.04, 190, 3, 84);
-      for (const [x, y, a, L] of [[0, -28, -0.75, 62], [1, -40, 0.72, 66], [2, -78, -0.62, 60], [3, -92, 0.62, 56], [4, -128, -0.45, 46], [5, -136, 0.5, 44]]) twig(x, y, a, L, 2.2, 84);
-      for (const [x, y, a, k, v] of [[-14, -26, -0.9, 0.9, 0.62], [20, -30, 0.9, 0.95, 0.66], [2, -60, 0.1, 1.0, 0.70], [-42, -72, -0.6, 1.05, 0.84], [48, -84, 0.62, 1.05, 0.88], [-12, -98, -0.4, 1, 0.84], [20, -112, 0.4, 1, 0.88], [-32, -128, -0.5, 1.05, 0.98], [37, -142, 0.5, 1.0, 1.02], [2, -150, 0, 1.05, 0.98], [-15, -168, -0.3, 1.05, 1.08], [24, -176, 0.3, 1.0, 1.10], [7, -204, 0.05, 1.12, 1.18]]) sageTuft(x, y, a, k, v);
+    case SAGE: // a branchlet of the year: slender shoots side by side, each a plume of leaves no longer than a fingernail is wide
+      plumes(9, 0.42, 15, 2.0, 84, 0);
       break;
-    case SAGE2: { // an older twig, forked, bare below, a tuft at each end
+    case SAGE2: { // an older twig: forked grey wood with daylight in it, and plumes at its ends
       const fork = (x: number, y: number, a: number, len: number, w: number, n: number) => {
         const [ex, ey] = twig(x, y, a, len, w, 96, 0.10);
-        if (n) for (const s of [-1, 1]) fork(ex, ey, a + s * (0.28 + r() * 0.34), len * (0.62 + r() * 0.24), w * 0.7, n - 1);
+        if (n) for (const s of [-1, 1]) fork(ex, ey, a + s * (0.24 + r() * 0.32), len * (0.62 + r() * 0.24), w * 0.7, n - 1);
         else ends.push([ex, ey, a]);
-        if (n === 1 && r() < 0.8) ends.push([ex, ey, a + (r() - 0.5)]);
+        if (n === 1) ends.push([x + (ex - x) * 0.6, y + (ey - y) * 0.6, a + (r() - 0.5)]);
       }, ends: [number, number, number][] = [];
-      fork(0, 0, 0.05, 78, 5, 3);
-      ends.sort((p, q) => p[1] - q[1]).reverse().forEach(([x, y, a]) => sageTuft(x, y, a * 0.8, 0.82 + r() * 0.3, 0.72 + r() * 0.42, 9));
+      fork(0, 0, 0.05, 62, 4.6, 3);
+      ends.sort((p, q) => p[1] - q[1]).reverse().forEach(([x, y, a]) => plume(x, y, a * 0.7, 62 + r() * 30, 14, 1.9, 0.72 + r() * 0.42));
       break;
     }
+    case SALT: // saltbush: blunt mealy leaves along straight pale shoots
+      plumes(8, 0.55, 17, 3.0, 128, 0.86);
+      break;
     case PANICLE: // sagebrush in flower and after: a thin wand of tiny drooping heads
       for (const [x0, a, L] of [[0, 0.03, 236], [-3, -0.16, 176], [4, 0.17, 150]]) {
         twig(x0, 0, a, L, 2.6, 96, 0.06);
@@ -272,21 +259,21 @@ function draw(g: G, cell: number, r: () => number): void {
         for (let q = 0.1; q < 0.95; q += 0.1) for (const w of [-1, 1]) leaf(Math.sin(a) * L * q, y - Math.cos(a) * L * q, a + w * 0.9, 7.5 * (1.1 - q * 0.8) + 2, 3.6, v * (0.85 + r() * 0.3), -0.02, 0.6);
       }
       break;
-    case PINNA: { // one side branch of a bracken frond: itself a feather of narrow lobed leaflets, broadest at its foot
-      twig(0, 0, 0, 248, 4, 104, 0.05);
-      for (let t = 0.05; t < 0.98; t += 0.046) for (const s of [-1, 1]) {
-        const L = 112 * (1 - t) ** 0.75 + 7, y = -t * 246, a = s * (1.28 - t * 0.35), v = 92 + r() * 48 + (s > 0 ? -12 : 12), n = Math.max(2, Math.round(L / 9));
-        leaf(0, y, a, L, Math.max(2.4, L * 0.05), v, -0.02, 0.4, 0.8);
-        for (let q = 0; q < n; q++) for (const w of [-1, 1]) { const f = (q + 0.5) / n; leaf(Math.sin(a) * L * f, y - Math.cos(a) * L * f, a + w * 1.15, 7.6 * (1.05 - f * 0.65), 3.2, v * (0.84 + r() * 0.3), -0.02, 0.85, 1); }
+    case PINNA: { // one side branch of a bracken frond: feathers in pairs along it, longest at its foot, each cut again into blunt lobes
+      twig(0, 0, 0, 244, 3.4, 112, 0.05);
+      for (let k = 16; k >= 0; k--) for (const s of [-1, 1]) {
+        const t = 0.045 + k * 0.057, L = 108 * (1 - t) ** 0.85 + 8, y = -t * 246, a = s * (1.22 - t * 0.42) + (r() - 0.5) * 0.08, v = 88 + r() * 44 + (s > 0 ? -14 : 14), n = Math.max(3, Math.round(L / 5.6));
+        leaf(0, y, a, L, Math.max(1.8, L * 0.030), v * 0.9, -0.02, 0.4, 1.2);
+        for (let q = 0; q < n; q++) for (const w of [-1, 1]) { const f = (q + 0.45) / n, long = (8.8 * (1 - f) ** 0.7 + 1.6) * (0.5 + 0.5 * L / 116); leaf(Math.sin(a) * L * f, y - Math.cos(a) * L * f, a + w * 0.98, long, 2.5, v * (0.82 + r() * 0.36), -0.02, 0.9, 1.1); }
       }
       break;
     }
     case BRACKEN: // the whole frond, for afar: a broad triangle of three feathers and more above them
-      twig(0, 0, 0, 246, 4.5, 110, 0.05);
-      for (let k = 0; k < 13; k++) for (const s of [-1, 1]) {
-        const t = 0.12 + (k / 13) ** 0.9 * 0.86, L = 122 * (1 - t) ** 0.85 + 5, y = -t * 246, a = s * (1.12 - t * 0.2), v = 88 + r() * 56 + (s > 0 ? -12 : 12);
-        for (let q = 0.04; q < 1; q += Math.min(0.25, 7 / L)) for (const w of [-1, 1]) leaf(Math.sin(a) * L * q, y - Math.cos(a) * L * q, a + w * 1.05, 17 * (1.1 - q) * (L / 122) ** 0.5 + 4, 2.7, v * (0.82 + r() * 0.3), -0.02, 0.6, 1);
-        twig(0, y, a, L, 1.8, 104, 0.05);
+      twig(0, 0, 0, 244, 3.6, 108, 0.05);
+      for (let k = 9; k >= 0; k--) for (const s of [-1, 1]) {
+        const t = 0.14 + k * 0.084, L = 120 * (1 - t) ** 0.85 + 6, y = -t * 246, a = s * (1.16 - t * 0.3), v = 88 + r() * 50 + (s > 0 ? -12 : 12);
+        for (let q = 0.02; q < 1; q += 5.4 / L) for (const w of [-1, 1]) leaf(Math.sin(a) * L * q, y - Math.cos(a) * L * q, a + w * 1.12, (15 * (1 - q) ** 0.8 + 3) * (0.45 + 0.55 * L / 126), 2.7, v * (0.82 + r() * 0.34), -0.02, 0.6, 1);
+        twig(0, y, a, L, 1.5, 104, 0.05);
       }
       break;
     case STALK: // a seeding or flowering stem

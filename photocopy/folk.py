@@ -15,7 +15,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from . import geo
+from . import buildings, geo
 from . import folk_tables as T
 from .sources import climate
 
@@ -459,8 +459,6 @@ def _dress(p, a, way: dict, visitor: bool = False) -> tuple[dict, dict]:
         if visitor:
             wild = max(0, 1 - 2.2 * t)
             plain = dict(smart=.03, street=.10 * (1 - wild), sport=.04, hike=.05 + .42 * wild)
-        if a.now > 27 and p.part in ("europe", "north-america", "oceania", "caribbean") or a.now > 27 and p.cc in ("BR", "ZA"):
-            plain["beach"] = .015
         own.update({k: v * left + own.get(k, 0) for k, v in plain.items()})
         own["everyday"] = max(1 - sum(own.values()), 0)
         wear[who] = own
@@ -642,11 +640,15 @@ def gather(w) -> SimpleNamespace:
     h = hours(p, a, strangers)
     k = kin(p, a, strangers)
     s = street(p, a, strangers, close, fame)
-    spots = folk_spots.find(w, SimpleNamespace(**p.__dict__, strangers=strangers, close=close, fame=fame, walked=walked(p), full=full(p, strangers, fame), busy=s), a, h, k) if p.cc != "AQ" or strangers else []
-    return SimpleNamespace(place=p, air=a, hours=h, kin=k, street=s, strangers=strangers, close=close, fame=fame, spots=spots)
+    there = SimpleNamespace(**p.__dict__, strangers=strangers, close=close, fame=fame, walked=walked(p), full=full(p, strangers, fame), busy=s, throngs=[])
+    spots = folk_spots.find(w, there, a, h, k) if p.cc != "AQ" or strangers else []
+    return SimpleNamespace(place=p, air=a, hours=h, kin=k, street=s, strangers=strangers, close=close, fame=fame, spots=spots, throngs=there.throngs)
 
 
 WHAT = "street work school leisure meals evening night worship beach sport market".split()
+
+
+THEN = 2009  # clothes of before are not today's (viewer/src/person-past.ts)
 
 
 def describe(w) -> dict | None:
@@ -664,12 +666,14 @@ def describe(w) -> dict | None:
     if not a.told:
         w.credits["climate"], w.credits["rain"] = climate.CREDIT, climate.RAIN
     said = "the weather of the hour" if a.told else "what the month is usually like"
+    year = buildings.era(w)
     week = "Sunday Monday Tuesday Wednesday Thursday Friday Saturday".split()[p.week]
-    w.note("people", "invented", "", f"every one of them. How they look and dress is what is usual now in {w.place.get('country') or 'this part of the world'}, in shares taken from censuses and surveys where there are any and judged where there are none; "
+    w.note("people", "invented", "", f"every one of them. How they look and dress is what {'was usual about ' + str(year) if year < THEN else 'is usual now'} in {w.place.get('country') or 'this part of the world'}, in shares taken from censuses and surveys where there are any and judged where there are none; "
            f"how many are about follows from the size of the place, {week}{', ' + p.feast if p.feast else ''}, the hour and {said}")
     if q.spots:
         n = sum(s["n"] for s in q.spots)
         w.note("what people do", "invented", "Overture Maps" if (w.data.get("near") or {}) else "", f"{len(q.spots)} places for it, where the map has benches, cafes, beaches, pitches, paths, fields, shores and temples; about {n:.0f} people there at the day's busiest")
-    return dict(air=dict(feels=round(a.now, 1), wind=round(a.wind, 1), wet=round(a.wet, 2), sun=round(a.sun, 2), snow=a.snow),
+    then = {**(dict(year=year) if year < THEN else {}), **(dict(throngs=q.throngs) if q.throngs else {})}
+    return dict(**then, air=dict(feels=round(a.now, 1), wind=round(a.wind, 1), wet=round(a.wet, 2), sun=round(a.sun, 2), snow=a.snow),
                 kin=[{k: v for k, v in g.items() if k != "look"} for g in q.kin],
                 hours={k: [round(float(v), 2) for v in q.hours[k]] for k in used}, street=q.street, day=day, spots=q.spots)

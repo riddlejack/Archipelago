@@ -62,6 +62,7 @@ export const STYLES = [
   'sari', 'sarong', // longyi, lungi, sarong, kain with a shirt or blouse
   'wrapper', // West and Central African printed cloth: wrapped skirt and top, or a dress
   'boubou', 'shuka', 'poncho', 'pollera', 'deel', 'chuba', 'aodai', 'yukata', 'hanbok', 'monk', 'habit', 'cassock',
+  'vestment', // what a priest or a bishop says Mass in, white
 ] as const;
 export type Style = (typeof STYLES)[number];
 
@@ -103,4 +104,22 @@ export interface FolkDoc {
   /** 0 Sunday .. 6 Saturday; rest is a day most people here are off work */
   day: { week: number; rest: boolean; month: number; feast?: string }; // feast: the holiday it is, by name
   spots: SpotDoc[];
+  /** the year the world shows, when it was built to match photos so old that clothes were others then */
+  year?: number;
+  /** what fills a whole square at some hour of this day (photocopy/gatherings.py); drawn by throng.ts */
+  throngs?: ThrongDoc[];
+}
+
+export interface ThrongDoc {
+  name: string;
+  /** the outline of where they are as x, z one after another, and the point all of them face */
+  area: number[]; toward: [number, number];
+  /** local hours; past midnight it is more than 24 */
+  from: number; to: number;
+  /** how many came, whether or not they all find room, and which share of them has a chair */
+  n: number; seated: number;
+  /** what share of them has brought a flag, and which: v or h for bands upright or lying, and their colours */
+  flags?: [number, string[]];
+  /** the place at the head of the steps before them, the middle of it, and how those are dressed who have chairs there: on the one side, and on the other */
+  stage?: { area: number[]; at: [number, number]; wear: Style[] };
 }

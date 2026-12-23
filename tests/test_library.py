@@ -15,7 +15,7 @@ ALL = library.assets()
 def test_every_entry_is_whole_and_small():
     head = json.loads((library.HOME / "index.json").read_text(encoding="utf-8"))
     assert head["licence"] == "CC0-1.0" and len(ALL) >= 70
-    assert {f.name for f in library.HOME.iterdir() if f.is_file()} == {"index.json"} | {f.name for k in ALL for f in library.files(k).values()}
+    assert {f.name for f in library.HOME.iterdir() if f.is_file()} == {"index.json", "carved.npz"} | {f.name for k in ALL for f in library.files(k).values()}
     for k, a in ALL.items():
         assert a["look"] in trees.NAMES, k
         assert sum(f.stat().st_size for f in library.files(k).values()) < 1_500_000, k
@@ -147,3 +147,12 @@ def test_shrubs_travel_with_the_world(tmp_path):
     assert sorted(f.name for f in tmp_path.iterdir()) == ["brush_pistacia-lentiscus.webp", "brush_rosa-canina.webp"]
     assert size == sum(f.stat().st_size for f in tmp_path.iterdir())
     assert rows["rosa-canina"]["bloom"]["share"] > 0 and "bloom" not in rows["pistacia-lentiscus"]
+
+
+def test_no_tree_stands_above_what_its_kind_grows_to():
+    T = np.array([[0, 0, 60, 8], [5, 0, 60, 8], [9, 0, 9, 3]], np.float32)
+    k = np.zeros(3, int)
+    got = trees.no_taller(T, k, 1.0, np.array([1., 0, 1]), np.random.default_rng(1))
+    usual = trees.SHAPE[0, 0]
+    assert got[0, 2] <= usual and got[1, 2] <= usual * 1.75 and np.array_equal(got[2], T[2])
+    assert got[0, 3] <= got[0, 2] * trees.SHAPE[0, 1] * 1.36
