@@ -126,7 +126,9 @@ export class Grain {
         });
         // once its own pixels are palms wide it is a blur, and only a hint of it stays under what is finer
         const w = show[i].mul(i === 0 ? 0.8 : 1).mul(i < last ? smoothstep(s.metres / 9000, s.metres / 2400, foot).mul(0.7).add(0.3) : 1).toVar();
-        tint.mulAssign(mix(vec3(1), c, w));
+        // a scan's cracks are dark in its colour as well as deep in its relief: here only the relief darkens them
+        const deep = smoothstep(0.46, 0.2, o).mul(i < last ? 0.7 : 0.35);
+        tint.mulAssign(mix(vec3(1), mix(c, max(c, 0.85), deep), w));
         grad.addAssign(g.mul(w).mul(i < last - 1 ? ledge.oneMinus() : 1));
         // a crack inside a crack is not darker for each size it is drawn in
         open.assign(min(open, mix(float(1), smoothstep(0.02, 0.62, o).mul(0.7).add(0.3), w)));
