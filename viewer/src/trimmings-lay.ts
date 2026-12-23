@@ -227,7 +227,7 @@ export class Layout {
     if (this.house(23) > (w.face === FRONT ? (us ? 0.2 : 0.65) : 0.6)) return;
     const right = this.house(24) < 0.5, last = Math.min(23, w.bays - 1), col = right ? last : 0;
     if (w.bays && ((w.mask >> col) & 1 || taken(0, col))) return;
-    const u = right ? w.L - 0.13 : 0.13, top = w.first + w.floors * w.storey - 0.15, foot = w.low === SHOPS ? w.first + 0.25 : this.level(u, 0.3) + 0.12, zinc = LACE.has(this.cc) || this.house(25) < 0.4, c: Rgb = zinc ? STEEL : mix(f.wall, f.trim, this.house(26));
+    const u = right ? w.L - 0.13 : 0.13, top = w.first + w.floors * w.storey - 0.15, foot = w.low === SHOPS ? w.first + 0.25 : this.level(u, 0.3) + 0.12, zinc = LACE.has(this.cc) || this.house(25) < 0.4, dark = f.wall[0] * 0.3 + f.wall[1] * 0.6 + f.wall[2] * 0.1 < 0.09, c: Rgb = dark ? mix([0.055, 0.036, 0.026], [0.16, 0.075, 0.04], this.house(26)) : zinc ? STEEL : mix(f.wall, f.trim, this.house(26)); // brown or copper on dark timber
     if (top - foot < 2) return;
     this.put('pole', u, foot, 0.10, 0.05, top - foot, 0.05, c, zinc ? SKIN.iron : SKIN.plain, 120);
     this.put('ledge', u, top - 0.02, 0.0, 0.22, 0.24, 0.2, c, zinc ? SKIN.iron : SKIN.plain, 90);

@@ -319,7 +319,7 @@
       "colour": "plaster-lime.webp",
       "relief": "plaster-lime-relief.webp"
      },
-     "bytes": 147502
+     "bytes": 144330
     }
    ]
   },
@@ -345,7 +345,7 @@
       "colour": "plaster-render.webp",
       "relief": "plaster-render-relief.webp"
      },
-     "bytes": 342192
+     "bytes": 342738
     }
    ]
   },
@@ -375,7 +375,7 @@
       "colour": "plaster-roughcast.webp",
       "relief": "plaster-roughcast-relief.webp"
      },
-     "bytes": 751474
+     "bytes": 750296
     }
    ]
   },
@@ -404,7 +404,7 @@
       "colour": "plaster-whitewash.webp",
       "relief": "plaster-whitewash-relief.webp"
      },
-     "bytes": 112174
+     "bytes": 111770
     }
    ]
   },
@@ -435,6 +435,40 @@
       "relief": "concrete-board-relief.webp"
      },
      "bytes": 178876
+    }
+   ]
+  },
+  {
+   "id": "rubble-coursed",
+   "name": "Small squared stones laid in courses, in lime",
+   "for": {
+    "skin": "rubble",
+    "families": [
+     "cotswold",
+     "tuscan stone",
+     "mallorcan stone",
+     "granite village",
+     "breton granite",
+     "dales stone"
+    ]
+   },
+   "colour": [
+    0.5189,
+    0.3924,
+    0.2158
+   ],
+   "rough": 0.92,
+   "turns": false,
+   "sizes": [
+    {
+     "metres": 2.2,
+     "depth": 0.02804,
+     "level": 0.5898,
+     "files": {
+      "colour": "rubble-coursed.webp",
+      "relief": "rubble-coursed-relief.webp"
+     },
+     "bytes": 388888
     }
    ]
   },
