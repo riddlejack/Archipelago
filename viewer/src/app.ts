@@ -195,9 +195,12 @@ export class App {
     return this.sky.like(d, this.src, this.sunAt(d));
   }
 
+  /** the moment the sky is set to, once somebody has moved the clock */
+  ms = 0;
   /** Move the clock. The sky is worked out at once; the light it throws round corners follows when the hand rests. */
   time(ms: number, exact = false): void {
     const { lat, lon } = this.doc.anchor;
+    this.ms = ms;
     this.sky.dark.when(ms);
     this.sky.set(exact ? this.doc.sun : sun(lat, lon, ms), exact ? this.doc.moon : moon(lat, lon, ms));
     this.street.hour(ms);

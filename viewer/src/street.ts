@@ -77,6 +77,9 @@ export class Street {
   }
   /** goes up when others of a great crowd throw shadows far off */
   get thronged(): number { return this.throng?.settled ?? 0; }
+  /** the cars, and the people, that were drawn last */
+  get passing(): readonly CarAt[] { return this.shownCars; }
+  get about(): readonly PersonAt[] { return this.shownPeople; }
   /** everybody and everything here that goes from place to place */
   get goers(): THREE.Object3D[] { return [this.cars, this.people, this.mounts].flatMap((q) => (q ? [q.group] : [])); }
   /** Whether anybody goes on two wheels: not if nobody can be drawn, for no car should wait behind what cannot be seen. */
