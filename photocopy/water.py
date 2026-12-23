@@ -956,7 +956,7 @@ def stumps(w) -> None:
     from . import folk
     if not w.data.get("held") or folk.where(w).town <= .55:
         return
-    wet, level = w.data["wet"].get(0), w.data["water_level"].get(0)
+    wet, level = w.data["wet"].get(0), w.data["water_level"][0]
     if wet is None or level is None:
         return
     h = w.ground[0]

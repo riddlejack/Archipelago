@@ -30,6 +30,7 @@ import { blind } from './person-look';
 import { Rain } from './rain';
 import { Street } from './street';
 import { Fountains } from './fountains';
+import { Sails } from './sails';
 import { Screens } from './screens';
 import { Trimmings } from './trimmings';
 import { Rooftops } from './rooftops';
@@ -74,6 +75,7 @@ export class App {
   trimmings!: Trimmings;
   screens!: Screens;
   fountains!: Fountains;
+  sails!: Sails;
   rooftops!: Rooftops;
   photo!: PhotoLayer;
   sticks = new Sticks();
@@ -163,9 +165,10 @@ export class App {
     this.trimmings = new Trimmings(doc, this.buildings, this.terrain, (x, z) => this.street.plan?.solid(x, z) ?? false, layers, this.sky, this.q.has('hold') || this.q.has('still'));
     this.screens = new Screens(doc, this.sky);
     this.fountains = new Fountains(doc, this.sky);
+    this.sails = new Sails(doc, this.sky, (x, z) => this.terrain.height(x, z));
     this.rooftops = await Rooftops.load(this.src, doc, this.sky);
     this.sticks = this.q.get('sticks') === 'off' ? new Sticks() : await Sticks.load(doc.photos, this.src);
-    this.scene.add(this.sticks.group, this.trimmings.group, this.screens.group, this.fountains.group, this.rooftops.group, this.terrain.group, this.paving.group, this.cliffs.group, this.buildings.group, this.buildings.casters, this.bridges.group, this.trees.group, this.plants.group, this.water.group, this.street.group, this.rocks.group, this.life.group);
+    this.scene.add(this.sticks.group, this.trimmings.group, this.screens.group, this.fountains.group, this.sails.group, this.rooftops.group, this.terrain.group, this.paving.group, this.cliffs.group, this.buildings.group, this.buildings.casters, this.bridges.group, this.trees.group, this.plants.group, this.water.group, this.street.group, this.rocks.group, this.life.group);
     this.sky.shade.over(this.terrain);
     this.sky.groundColour.value.copy(this.terrain.mean);
     await this.sky.like(doc.photos[0] ?? null, this.src, this.sunAt(doc.photos[0]));
@@ -217,7 +220,7 @@ export class App {
   /** Bring back the clouds of a photo's own sky. */
   under(d: PhotoDoc): Promise<void> {
     this.photo.sun.value = this.sunAt(d).alt;
-    return this.sky.like(this.weather ? null : d, this.src, this.sunAt(d)).then(() => this.sky.rain(this.closed(this.asked)));
+    return this.sky.like(this.weather ? null : d, this.src, this.sunAt(d)).then(() => this.sky.rain(this.asked));
   }
 
   /** the moment the sky is set to, once somebody has moved the clock */
@@ -248,13 +251,11 @@ export class App {
   private besideNow = 1;
   private readonly graded = new Map<PhotoDoc, number>();
 
-  /** How far the sky closes for it: rain that already fills the streets still lets one see the towers down the road. */
-  private closed(hard: number): number { return hard * 0.36; }
   /** Let it rain so hard (0 to 1) under a closed sky, or let it stop and give the sky back. `now`: with the street wet at once. */
   pour(hard: number, now = false): void {
     this.asked = hard;
     this.drops(now);
-    this.sky.rain(this.closed(hard));
+    this.sky.rain(hard);
     clearTimeout(this.settle);
     this.settle = window.setTimeout(() => this.sky.bake(), 120);
   }
@@ -740,6 +741,7 @@ export class App {
     this.trimmings.update(this.camera, this.clock);
     this.screens.update(this.clock);
     this.fountains.update(this.camera, this.clock);
+    this.sails.update(this.camera, this.clock);
     this.rooftops.update(this.camera);
     this.photo.update(this.camera);
     if (this.hollow) { this.hollow.whole = this.posing || this.q.has('hold'); this.sky.light(this.hollow); this.hollow.aim(this.camera, this.finish.sun.value); }

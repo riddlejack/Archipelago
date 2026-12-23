@@ -99,8 +99,8 @@ def lay(w) -> dict:
     out[SAND] = ["lava-gravel", "wet-sand", .10, .35] if black else ["sand", "desert-ground" if kind in ("desert", "steppe") else "pebble-beach", .12, .20]
     much = {q: v for q, v in shares(k).items() if q in out}
     laid = {int(q): [a, b, round(float(s), 2), own] for q, (a, b, s, own) in thrift(out, much).items()}
-    if w.data.get("bank_shape") is not None:  # where a river has cut its bank: earth with its stones in it, in its own colour, for from above it is a dark line
-        laid["bank"] = ["red-earth" if earth == "red-earth" else "dark-grit" if black else "dry-earth", earth, .3, .8]
+    if w.data.get("bank_shape") is not None:  # where a river has cut its bank: earth with its stones in it. Its colour is for the most part what bare earth has here (cliffs.pale)
+        laid["bank"] = ["red-earth" if earth == "red-earth" else "dark-grit" if black else "dry-earth", earth, .3, .35]
     return laid
 
 
