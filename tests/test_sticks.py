@@ -173,3 +173,20 @@ def test_a_post_the_rails_had_grown_into_is_found_without_them():
     seen = sticks._again(m > 0, sticks.find(m > 0), im)
     assert any(abs(s.a[0] - 937) < 6 and abs(s.r.mean() - 15) < 4 and abs(s.b[1] - 260) < 25 for s in seen)
     assert any(abs(s.a[0] - 900) < 6 and s.long > 480 for s in seen)
+
+
+def test_a_rail_somebody_pointed_at_stands_over_the_foot_of_its_fence():
+    from types import SimpleNamespace
+    from photocopy.camera import Camera
+    c = Camera(900, 600, y=1.7, f=700.0)
+    world = SimpleNamespace(height=lambda x, z: np.zeros(np.shape(np.atleast_1d(x))))
+    at = lambda *p: (lambda q: [float(q[0]) / 900, float(q[1]) / 600])(np.ravel(c.project(np.array([p]))[0]))
+    said = dict(logs=[[at(-3, 1.1, -12), at(2, 1.0, -10), 0.14], [at(2, 1.3, -10), at(2, 0, -10)]], foot=[at(-3, 0, -12), at(2, 0, -10)], photo="here")
+    logs, wrong = sticks.pointed([said, dict(logs=[[[0.1, 0.2], [7, 1]], "no"], photo="here"), dict(said, photo="elsewhere"), dict(fact="x")], "here")
+    assert len(logs) == 2 and len(wrong) == 2
+    u = dict(near=np.zeros((300, 450), np.float32), camera=c.scaled(450))
+    each, wood, taken = sticks.stand(u, world, np.full((600, 900, 3), 120, np.uint8), np.zeros((600, 900), np.uint8), said=logs)
+    ends = sorted(tuple(np.round(e, 1)) for s in each for e in (s["a"], s["b"]))
+    want = sorted([(-3, 1.1, -12), (2, 1.0, -10), (2, 1.3, -10), (2, 0, -10)])
+    assert np.abs(np.array(ends) - want).max() < 0.2
+    assert abs(np.mean(each[0]["r"]) - 0.07) < 0.005 and abs(np.mean(each[1]["r"]) - 0.055) < 0.005 and taken.any()

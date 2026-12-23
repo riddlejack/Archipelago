@@ -1111,7 +1111,7 @@ def _grown(q: np.ndarray, stands: np.ndarray, by: int = 3) -> tuple[np.ndarray, 
     return q, on
 
 
-def write(path, u: dict, world, image: np.ndarray | None = None, shown: dict | None = None, sun: tuple[float, float] | None = None) -> dict:
+def write(path, u: dict, world, image: np.ndarray | None = None, shown: dict | None = None, sun: tuple[float, float] | None = None, logs: list[dict] | None = None) -> dict:
     """16-bit inverse depth in rows of differences; the lowest bit says that nothing is to stand up from the pixel: the world has it already, as ground or as a house, or it is the rim of something at the lens.
     After them a byte a pixel: 1 on the fronts that keep the photo when it is put away (fronts.whole_fronts), which lie flat on their walls, and
     2 where a post or a rail is that stands in the world as itself (sticks.py)."""
@@ -1131,7 +1131,7 @@ def write(path, u: dict, world, image: np.ndarray | None = None, shown: dict | N
         known = known & ~(on & ~rim)
         a = cut_out(image, stands)
         broken = cv2.resize(cv2.dilate(by_the_frame(q, stands), np.ones((11, 11), np.uint8)) * 127, (a.shape[1], a.shape[0]), interpolation=cv2.INTER_NEAREST)
-        if u.get("flat") is not None and (got := sticks.stand(u, world, image, a, shown, sun)):
+        if (logs or u.get("flat") is not None) and (got := sticks.stand(u, world, image, a, shown, sun, logs)):
             more["sticks"] = dict(file=path.stem + "-wood.webp", height=len(got[1]), each=got[0])
             sticks.save(path.with_name(more["sticks"]["file"]), got[1])
             round_ = got[2]

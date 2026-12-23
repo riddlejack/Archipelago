@@ -2,6 +2,7 @@
 // clamps. Every board of an outline is one mesh near and one far, whatever is on it.
 import * as THREE from 'three/webgpu';
 import { Fn, abs, attribute, cameraPosition, clamp, cos, dot, float, floor, fract, length, max, min, mix, mod, normalize, oneMinus, positionGeometry, positionWorld, select, sin, smoothstep, sqrt, step, texture, transformNormalToView, varying, vec2, vec3, vec4 } from './nodes';
+import { lampShape, thrownLight } from './lamplight';
 import { noiseTexture } from './noise';
 import type { Glow } from './instances';
 import { CAP, REACH, type Board, type SignAtlas, type Word } from './sign-atlas';
@@ -152,7 +153,8 @@ function plateMaterial(atlas: SignAtlas, g: Glow, backColour: number): THREE.Mes
   // one in nine has a corner bent by something that backed into it, the rest are only not quite flat
   const curl = smoothstep(0.88, 1, luck(37.7)).mul(0.5).add(0.03), far = max(flat.x.mul(select(luck(5.3).lessThan(0.5), float(1), float(-1))).add(flat.y.mul(luck(9.1).sub(0.5))), 0);
   m.positionNode = Fn(() => turn(vec3(flat, positionGeometry.z.mul(kept).add(far.mul(far).mul(curl).mul(step(hue.w, 3.5))))).add(at.xyz))();
-  m.normalNode = transformNormalToView(normalize(varying(turn(attribute('normal', 'vec3')))));
+  const nW = normalize(varying(turn(attribute('normal', 'vec3')))) as N;
+  m.normalNode = transformNormalToView(nW);
 
   const p = varying(flat) as N, half = varying(size.xy.mul(0.5)) as N, part = varying(nudge.z) as N, front = oneMinus(step(0.5, part)), rect = varying(attribute('rect', 'vec4')) as N, h = varying(vec4(hue.xyz, mod(hue.w, 4))) as N, luck0 = varying(seed) as N;
   // the picture's face
@@ -184,7 +186,7 @@ function plateMaterial(atlas: SignAtlas, g: Glow, backColour: number): THREE.Mes
   m.metalnessNode = oneMinus(front).mul(oneMinus(s1.a)).mul(bare);
   // sheeting sends light back where it came from: at night boards stand out a little from what is round them
   const eye = normalize(cameraPosition.sub(positionWorld)), sees = max(dot(eye, varying(turn(vec3(0, 0, 1)))), 0);
-  m.emissiveNode = plain.mul(front).mul(sqrt(sees)).mul(g.sky.darkness).mul(g.screen).mul(0.055);
+  m.emissiveNode = plain.mul(front).mul(sqrt(sees)).mul(g.sky.darkness).mul(g.screen).mul(0.055).add(shown.mul(lampShape(positionWorld, nW, float(2.4)).add(thrownLight(positionWorld, nW, float(2.4)))));
   return m;
 }
 const sheetOf = (a: SignAtlas): N => { const s = a.board('stickers').spot; return vec4(s.x, s.y, s.w, s.h); };

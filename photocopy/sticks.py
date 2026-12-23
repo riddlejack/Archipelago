@@ -390,12 +390,12 @@ def _patched(lg: np.ndarray, ok: np.ndarray, wide: float) -> np.ndarray:
     return lg * w + made * (1 - w)
 
 
-def stand(u: dict, world, image: np.ndarray, alpha: np.ndarray, shown: dict | None = None, sun: tuple[float, float] | None = None) -> tuple[list[dict], np.ndarray, np.ndarray] | None:
+def stand(u: dict, world, image: np.ndarray, alpha: np.ndarray, shown: dict | None = None, sun: tuple[float, float] | None = None, said: list[dict] | None = None) -> tuple[list[dict], np.ndarray, np.ndarray] | None:
     """The sticks of one unfolded photo, stood up in the world: what the viewer draws them by, the picture of their wood, and which of the photo's
     distances they take the place of. `alpha` is what stands, 0 to 255, in the photo's own pixels; `shown`, what the photo says of the colours of the ground (dress.py),
-    and `sun` how high it stood and its bearing in degrees."""
+    and `sun` how high it stood and its bearing in degrees. `said` are the logs that somebody pointed at in the photo (`pointed`)."""
     q, flat, c = u["near"], u.get("flat"), u["camera"]
-    if flat is None or not flat.any():
+    if not said and (flat is None or not flat.any()):
         return None
     (h, w), (H, W) = q.shape, image.shape[:2]
     k = W / w
@@ -404,11 +404,15 @@ def stand(u: dict, world, image: np.ndarray, alpha: np.ndarray, shown: dict | No
     F = -c.rotation()[:, 2]
     gain = _light(c, shown, sun)
     out, strips, places = [], [], []
-    lone = _seen(_laddered([p for s in _again(mask, find(mask), image) for p in _parted(image, mask, s)]), q, flat, k)
+    told = [_told(t, c, world, W, H) for t in said or []]
+    lone = [] if flat is None or not flat.any() else _seen(_laddered([p for s in _again(mask, find(mask), image) for p in _parted(image, mask, s)]), q, flat, k)
     before = cv2.resize((q > 0).astype(np.float32), (W, H), interpolation=cv2.INTER_NEAREST) > 0
-    for s, near in _strapped(_crossed(_nailed(lone, mask), image, k * c.f), image):
+    found = _strapped(_crossed(_nailed(lone, mask), image, k * c.f), image) if lone else []
+    told = [(s, held if t["foot"] == [t["a"]] and (held := _held(s, found)) is not None else near) for (s, near), t in zip(told, said or [])]
+    for s, near in [f for f in found if not any(_same(f[0], t[0]) for t in told)] + told:
+        by_hand = any(s is t[0] for t in told)
         line = np.array([near[1] - near[0], near[0]])
-        got = wood(image, s, before & (alpha > 200))
+        got = wood(image, s, np.ones((H, W), bool) if by_hand else before & (alpha > 200))
         if got is None:
             continue
         strip, rough = got
@@ -419,17 +423,17 @@ def stand(u: dict, world, image: np.ndarray, alpha: np.ndarray, shown: dict | No
         size = 1 / (k * c.f * np.interp(T, [0, 1], near))  # metres a pixel, on the way from one end to the other
         rad, bend = s.r * size, (np.zeros(len(s.r)) if s.bend is None else s.bend) * size
         long = float(np.linalg.norm(E[1] - E[0]))
-        if not 0.7 < long < 40 or rad.max() > 0.6:
+        if not (0.2 if by_hand else 0.7) < long < 40 or rad.max() > 0.6:
             continue
         over = [float(e[1] - np.ravel(world.height(e[0], e[2]))[0]) for e in E]
         level = abs(E[1][1] - E[0][1]) < 0.3 * long
-        if max(over) < 0.55 or level and rad.mean() > 0.08 and (max(over) < 0.9 or max(over) < 1.8 and rad.max() > 1.55 * rad.min()):  # a bank of grass, the kerb
+        if not by_hand and (max(over) < 0.55 or level and rad.mean() > 0.08 and (max(over) < 0.9 or max(over) < 1.8 and rad.max() > 1.55 * rad.min())):  # a bank of grass, the kerb
             continue
         # a foot in the grass, or past the edge of the photo, stands on the ground all the same
-        on_past = _foot(E, bool(s.cut[0]), world)
+        on_past = 0.0 if by_hand else _foot(E, bool(s.cut[0]), world)
         few = lambda v: [round(float(x), 4) for x in np.interp(np.linspace(0, 1, min(len(v), 32)), T, v)]
         out.append(dict(a=[round(float(v), 3) for v in E[0]], b=[round(float(v), 3) for v in E[1]], r=few(rad), bend=few(bend), row=0,
-                         long=strip.shape[1], past=round(on_past, 3), rough=round(rough, 2), stands=on_past > 0 or min(over) < 2))
+                         long=strip.shape[1], past=round(on_past, 3), rough=round(rough, 2), stands=on_past > 0 or min(over) < 2, told=by_hand))
         strip = strip * gain
         strip *= min(1, 0.42 / max(float(np.median(strip.mean(-1))), 1e-3))  # (nothing that stands in the weather is whiter)
         strips.append(np.pad(strip, ((2, 2), (0, WIDE - strip.shape[1]), (0, 0)), mode="edge"))
@@ -439,9 +443,9 @@ def stand(u: dict, world, image: np.ndarray, alpha: np.ndarray, shown: dict | No
         over = cv2.resize(over, (w, h), interpolation=cv2.INTER_AREA) > 0
         yy, xx = np.nonzero(over)
         al = np.clip((((np.column_stack([xx, yy]) + 0.5) - ends[0]) @ (ends[1] - ends[0])) / ((ends[1] - ends[0]) ** 2).sum(), 0, 1)
-        same = np.abs(q[yy, xx] / np.polyval(line, al) - 1) < (0.12 if s.r.mean() > 2.5 * k else 0.3)  # (the distances of a thin one are half those of what is behind it)
+        same = np.ones(len(yy), bool) if by_hand else np.abs(q[yy, xx] / np.polyval(line, al) - 1) < (0.12 if s.r.mean() > 2.5 * k else 0.3)  # (the distances of a thin one are half those of what is behind it)
         places.append((yy[same], xx[same]))
-    whole = _built(out)
+    whole = [a or b for a, b in zip(_built(out), [s.pop("told") for s in out])]
     for s in out:
         s.pop("stands")
     out, strips, places = ([v for v, k in zip(some, whole) if k] for some in (out, strips, places))
@@ -479,6 +483,91 @@ def _of_one_wood(strips: list[np.ndarray], out: list[dict]) -> list[np.ndarray]:
         lg = lg.mean(-1, keepdims=True) + 0.4 * off + np.minimum(warm, 0.9) * np.array([0.34, 0.0, -0.34])
         done.append(np.minimum(np.exp(lg + to + 0.2 * (mid[i] - lum[i]) + 0.8 * tint[i]), 0.8).astype(np.float32))
     return done
+
+
+def pointed(touches: list[dict], ident: str) -> tuple[list[dict], list[str]]:
+    """The logs that somebody pointed at in one photo (touches.py), each with the line on the ground it stands over, and what could not be understood."""
+    out, wrong = [], []
+    spot = lambda e: (float(e[0]), float(e[1])) if len(e) == 2 and all(-0.02 <= float(v) <= 1.02 for v in e) else 1 / 0
+    for t in touches:
+        if "logs" not in t or t.get("photo") not in (None, ident):
+            continue
+        try:
+            foot = [spot(e) for e in t.get("foot") or []]
+        except (TypeError, ValueError, ZeroDivisionError):
+            wrong.append(f"the foot of a fence is a list of [across, down], from 0 to 1 of the photo: {str(t['foot'])[:80]}")
+            continue
+        for one in t["logs"]:
+            try:
+                wide = float(one[2] if len(one) > 2 else t.get("wide", 0.11))
+                a, b = sorted((spot(one[0]), spot(one[1])), key=lambda e: -e[1])
+                if not 0.01 < wide < 1.2 or a == b:
+                    raise ValueError
+            except (TypeError, ValueError, ZeroDivisionError):
+                wrong.append(f"a log is [[across, down], [across, down], metres thick], its two ends from 0 to 1 of the photo: {str(one)[:80]}")
+                continue
+            out.append(dict(a=a, b=b, wide=wide, foot=foot or [a]))
+    return out, wrong
+
+
+def _told(t: dict, c: Camera, world, W: int, H: int) -> tuple[Stick, np.ndarray]:
+    """One of those as a stick of the photo, and one over how far off its ends are. A rail is as far off as the ground under it, and that the line
+    of sight says far better than its own height would, which one hardly looks down on: the ends lie over the line of the feet."""
+    at = lambda e: np.array([e[0] * c.width, e[1] * H * c.width / W])
+    F, eye = -c.rotation()[:, 2], c.position
+    flat = lambda d: d[[0, 2]] / np.hypot(d[0], d[2])
+    feet = []
+    for e in t["foot"]:
+        d = np.ravel(c.rays(at(e)[None]))
+        s = np.geomspace(1, 300, 1500)
+        way = eye + s[:, None] * d
+        over = way[:, 1] - np.ravel(world.height(way[:, 0], way[:, 2]))
+        s = s[int(np.argmax(over <= 0))] if (over <= 0).any() else s[int(np.argmin(over))]
+        feet.append((eye + s * d)[[0, 2]])
+    feet = np.array(feet) - eye[[0, 2]]
+    if len(feet) == 1:  # one foot: it stands square to whoever looks at it
+        side = np.array([-feet[0][1], feet[0][0]]) / np.hypot(*feet[0])
+        feet = np.stack([feet[0] - side, feet[0] + side])
+    P, near = np.array([at(t["a"]), at(t["b"])]), []
+    for p in P:
+        d = np.ravel(c.rays(p[None]))
+        go, best = flat(d), None
+        for i, (m, n) in enumerate(zip(feet[:-1], feet[1:])):
+            M = np.column_stack([go, m - n])
+            if abs(np.linalg.det(M)) < 1e-3 * np.hypot(*(n - m)):
+                continue
+            far, along = np.linalg.solve(M, m)
+            miss = max(-along if i or along < 0 else 0, along - 1 if i < len(feet) - 2 or along > 1 else 0, 0)
+            if far > 0.5 and (best is None or miss < best[0]):
+                best = miss, far
+        far = best[1] if best else float(np.hypot(*feet.mean(0)))
+        near.append(1 / (far / np.hypot(d[0], d[2]) * float(d @ F)))
+    near = np.array(near)
+    r = t["wide"] / 2 * near * c.f * W / c.width
+    P = P * W / c.width
+    return Stick(P[0], P[1], np.linspace(r[0], r[1], 9).astype(np.float32)), near
+
+
+def _held(s: Stick, found: list[tuple[Stick, np.ndarray]]) -> np.ndarray | None:
+    """One over how far off its ends are where each of them meets a log that was found: a rail between two posts, a brace."""
+    near = []
+    for e in (s.a, s.b):
+        best = None
+        for o, theirs in found:
+            at = float(np.clip((e - o.a) @ (o.b - o.a) / o.long**2, 0, 1))
+            off = float(np.hypot(*(e - o.a - at * (o.b - o.a)))) - o.r.mean()
+            if off < 2 * s.r.mean() + 6 and (best is None or off < best[0]):
+                best = off, theirs[0] + at * (theirs[1] - theirs[0])
+        if best is None:
+            return None
+        near.append(best[1])
+    return np.array(near)
+
+
+def _same(s: Stick, o: Stick) -> bool:
+    """Whether two lie on each other in the photo for most of the shorter one."""
+    d, t = (o.b - o.a) / o.long, s.middle(np.linspace(0, 1, 30)) - o.a
+    return bool(((np.abs(t @ o.side) < 0.8 * max(s.r.mean(), o.r.mean())) & (t @ d > 0) & (t @ d < o.long)).mean() > 0.6 and s.long < 1.5 * o.long)
 
 
 def _seen(sticks: list[Stick], q: np.ndarray, flat: np.ndarray, k: float) -> list[tuple[Stick, np.ndarray | None]]:
@@ -692,6 +781,11 @@ def without(alpha: np.ndarray, taken: np.ndarray) -> np.ndarray:
     # nor scraps too small to be anything
     n, tag, stat, _ = cv2.connectedComponentsWithStats((left > 40).astype(np.uint8), connectivity=8)
     scrap = stat[:, cv2.CC_STAT_AREA] < (0.011 * W) ** 2
+    # nor a shaving of one of them, thin and beside it all the way
+    count = lambda on: np.bincount(tag[on], minlength=n)
+    thick = np.zeros(n)
+    np.maximum.at(thick, tag.ravel(), cv2.distanceTransform((left > 40).astype(np.uint8), cv2.DIST_L2, 3).ravel())
+    scrap |= (2 * thick < 0.0046 * W) & (count(cv2.dilate(of, size(11)) > 0) > 0.9 * stat[:, cv2.CC_STAT_AREA])
     scrap[0] = False
     left[cv2.dilate(scrap[tag].astype(np.uint8), np.ones((3, 3), np.uint8)) > 0] = 0
     return left
