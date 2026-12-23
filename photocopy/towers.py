@@ -238,6 +238,8 @@ def _alone(j, H, cap_name, rise):
 
 def bell_tower(j, M, look, rng):
     from . import churches
+    if j.tags.get("parts") and j.laser is None:  # its outline may take in the porch and the stairs beside it; which of it is the tower, the parts say
+        return churches.raise_church(j, M, look, rng)
     side = math.sqrt(j.poly.area)
     H = mapped(j) or (float(np.max(j.laser[2])) - j.ground if j.laser is not None else side * 4.2 + 6)
     rise = j.tags.get("roof_height") or min(side * look.slim, 0.42 * H)

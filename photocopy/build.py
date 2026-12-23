@@ -552,6 +552,9 @@ def _trees(w: World):
             continue
         h = s.surface - s.ground
         mask = (h > 2.4) & ~built[r] & (s.veg > (0.12 if r == 0 else 0.0))
+        pool = w.data.get("wet", {}).get(r)
+        if pool is not None:  # a bridge sends the laser back from as high as a wood does, and only mangroves (95) stand in the water
+            mask &= ~ndimage.binary_erosion(pool, iterations=max(1, int(9 / g.cell))) | (covers[r] == 95 if covers[r] is not None else False)
         if r == 0:
             mask = ndimage.binary_opening(mask, iterations=1)
         else:

@@ -12,7 +12,7 @@ import numpy as np
 import shapely
 from PIL import Image
 
-from . import __version__, bridges, cliffs, close, dress, folk, geo, library, life, paving, plants, relief, surface, water
+from . import __version__, bridges, calm, cliffs, close, dress, folk, geo, library, life, paving, plants, relief, surface, water
 from .build import BUNDLE, World
 from .photo import zone
 from .raster import Grid
@@ -231,6 +231,7 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
     wm = water.pack(w, W)
     if wm:
         doc["water"] = wm
+        calm.lay(w, doc)
     doc["ocean"] = dict(level=round(-w.origin_elevation, 2)) if w.data.get("ocean") else None
     if w.data.get("bridges"):
         doc["decks"] = bridges.pack(w)

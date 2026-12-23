@@ -33,7 +33,8 @@ class Glb:
 
     def __init__(self):
         self.doc = dict(asset=dict(version="2.0", generator=f"Photocopy {__version__}"), scene=0, scenes=[dict(nodes=[])], nodes=[], meshes=[], materials=[], textures=[],
-                        images=[], samplers=[dict(magFilter=9729, minFilter=9987, wrapS=33071, wrapT=33071), dict(magFilter=9729, minFilter=9987, wrapS=10497, wrapT=10497)],
+                        images=[], samplers=[dict(magFilter=9729, minFilter=9987, wrapS=33071, wrapT=33071), dict(magFilter=9729, minFilter=9987, wrapS=10497, wrapT=10497),
+                                  dict(magFilter=9729, minFilter=9987, wrapS=10497, wrapT=33648)],
                         accessors=[], bufferViews=[], cameras=[])
         self.parts: list[bytes] = []
         self.size = 0
@@ -62,8 +63,9 @@ class Glb:
         self.doc["accessors"].append(d)
         return len(self.doc["accessors"]) - 1
 
-    def texture(self, im: Image.Image | bytes, name: str, repeat: bool = False, quality: int = 88) -> int:
-        self.doc["textures"].append(dict(source=self.image(im, name, quality), sampler=1 if repeat else 0))
+    def texture(self, im: Image.Image | bytes, name: str, repeat: bool = False, quality: int = 88, turned: bool = False) -> int:
+        """`turned`: it repeats sideways, and upwards the other way up each time."""
+        self.doc["textures"].append(dict(source=self.image(im, name, quality), sampler=2 if turned else 1 if repeat else 0))
         return len(self.doc["textures"]) - 1
 
     def image(self, im: Image.Image | bytes, name: str, quality: int = 88) -> int:
@@ -374,10 +376,33 @@ def add_cliffs(g: Glb, b: Bundle, root: int):
         idx.append(np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]]))
         v, at = v + k, at + m
     N = N.astype(np.float32)
-    c = (C[:, :3] / 255.0) ** 2.2 * (C[:, 3:] / 255.0)  # glTF multiplies by linear colour
-    mat = g.material("Rock face", rough=0.95, both=True)
-    g.node("Rock faces", root, [g.primitive(np.concatenate(idx).astype(np.uint32), mat, POSITION=np.concatenate(pos).astype(np.float32),
-                                            NORMAL=N / np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-6), COLOR_0=c.astype(np.float32))])
+    N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-6)
+    c = ((C[:, :3] / 255.0) ** 2.2 * (C[:, 3:] / 255.0)).astype(np.float32)  # glTF multiplies by linear colour
+    P, T = np.concatenate(pos).astype(np.float32), np.concatenate(idx).astype(np.uint32)
+    plain, faces = np.ones(len(T), bool), []
+    if S := d.get("stone"):
+        # the photographed stone: a wall is read along the one of eight directions that runs nearest to it (strata.py)
+        way = b.bin(S["way"], np.int8).reshape(3, n).T.astype(np.float32) / 127
+        k = np.rint((np.arctan2(way[:, 1], way[:, 0]) + math.pi / 2) % math.pi / (math.pi / 8)).astype(int) % 8
+        plain = way[T, 2].mean(1) < .5
+        pic = (np.asarray(b.image(S["colour"]).convert("RGB"), np.float32) / 255) ** 2.2 / np.array(S["mean"], np.float32)
+        most = float(np.percentile(pic, 99.5))
+        tex = None if plain.all() else g.texture(Image.fromarray((np.clip(pic / most, 0, 1) ** (1 / 2.2) * 255 + .5).astype(np.uint8)), "Photographed stone", turned=True)
+        for q in range(8):
+            t = T[(k[T[:, 0]] == q) & ~plain]
+            if not len(t):
+                continue
+            use, i = np.unique(t, return_inverse=True)
+            a = q * math.pi / 8
+            along = P[use, 0] * math.cos(a) + P[use, 2] * math.sin(a) + S["slide"][q]
+            along -= S["wide"] * math.floor(float(along.min()) / S["wide"])
+            uv = np.column_stack([along / S["wide"], (S["top"] - P[use, 1]) / S["high"]]).astype(np.float32)
+            m = g.material("Photographed rock", tex, rough=0.95, both=True)
+            faces.append(g.primitive(i.reshape(-1, 3).astype(np.uint32), m, POSITION=P[use], NORMAL=N[use], TEXCOORD_0=uv, COLOR_0=np.clip(c[use] * most, 0, 1)))
+    if plain.any():
+        use, i = np.unique(T[plain], return_inverse=True)
+        faces.append(g.primitive(i.reshape(-1, 3).astype(np.uint32), g.material("Rock face", rough=0.95, both=True), POSITION=P[use], NORMAL=N[use], COLOR_0=c[use]))
+    g.node("Rock faces", root, faces)
 
 
 # ------------------------------------------------------------------------------------------------ water

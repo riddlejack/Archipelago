@@ -119,6 +119,28 @@ def test_cliffs_survive_being_packed(faced, tmp_path):
     assert np.allclose(lo, want, atol=.05)
 
 
+def test_an_export_wears_the_photographed_stone(faced, tmp_path):
+    from photocopy import strata
+    H, W = 96, 256
+    rows = np.linspace(.1, .5, H)[:, None, None] * np.ones((1, W, 3))  # light at the foot
+    rock = faced.data["rock"]
+    faced.data["stone"] = rock.stone = dict(rgb=rows.astype(np.float32), out=np.zeros((H, W), np.float32), top=60.0, px=1.0, slide=[7.0 * k for k in range(strata.WAYS)], true=True, mean=np.full(3, .3))
+    try:
+        doc = cliffs.pack(faced, bundle.Writer(tmp_path))
+    finally:
+        faced.data["stone"] = rock.stone = None
+    g = gltf.Glb()
+    gltf.add_cliffs(g, gltf.Bundle(dict(cliffs=doc), {f.name: f.read_bytes() for f in tmp_path.iterdir()}), g.node("root"))
+    d = g.doc
+    worn = [q for q in d["meshes"][0]["primitives"] if "TEXCOORD_0" in q["attributes"]]
+    assert worn and d["samplers"][d["textures"][0]["sampler"]] == dict(magFilter=9729, minFilter=9987, wrapS=10497, wrapT=33648)
+    read = lambda i: np.frombuffer(g.parts[d["accessors"][i]["bufferView"]], np.float32)[:d["accessors"][i]["count"] * int(d["accessors"][i]["type"][3:])].reshape(d["accessors"][i]["count"], -1)
+    for q in worn:
+        at, uv = read(q["attributes"]["POSITION"]), read(q["attributes"]["TEXCOORD_0"])
+        assert np.allclose(uv[:, 1], (60 - at[:, 1]) / H, atol=1e-3)
+    assert sum(d["accessors"][q["indices"]]["count"] for q in d["meshes"][0]["primitives"]) == 6 * sum(t["quads"] for t in doc["tiles"])
+
+
 def test_a_ball_is_meshed_round():
     n = 24
     p = np.indices((n, n, n)) - (n - 1) / 2

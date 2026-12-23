@@ -74,6 +74,10 @@ export class PhotoLayer {
   readonly match = uniform(0);
   /** 1 to show the place in its own colours on the photo's spot too, and the photo as it was before anybody edited it */
   readonly truth = uniform(0);
+  /** 1 on the photo's own spot, where it needs no distances and is laid on last, at the window's full sharpness (`print`); 0 a step away */
+  private readonly exact = uniform(0);
+  /** the camera as it stands, where `proj` may be that camera moved about within a pixel (temporal.ts) */
+  private readonly plain = uniform(new THREE.Vector4(1, 1, 0, 0));
   /** 1 to leave the people of the photo standing where they stood */
   readonly people = uniform(1);
   /** 1 to stand up what the photo shows, at its own distance, once one leaves the spot */
@@ -194,10 +198,18 @@ export class PhotoLayer {
   /** Call each frame, before drawing. */
   update(camera: THREE.PerspectiveCamera): void {
     const p = camera.projectionMatrix.elements;
-    this.proj.value.set(p[0], p[5], p[8], p[9]);
+    this.plain.value.set(p[0], p[5], p[8], p[9]);
+    this.proj.value.copy(this.plain.value);
     this.world.value.copy(camera.matrixWorld);
     this.nf.value.set(camera.near, camera.far);
     this.moved.value = camera.position.distanceTo(this.shot.position);
+    this.exact.value = this.truth.value > 0 ? 0 : 1 - THREE.MathUtils.smoothstep(this.moved.value, 0, 0.03);
+  }
+
+  /** The camera has since been moved within the pixel: what is laid on the world goes with it. */
+  shifted(camera: THREE.PerspectiveCamera): void {
+    const p = camera.projectionMatrix.elements;
+    this.proj.value.set(p[0], p[5], p[8], p[9]);
   }
 
   get distance(): number {
@@ -248,7 +260,8 @@ export class PhotoLayer {
 
   /**
    * The finished picture: `shown` is the world after its tone curve, `raw` the raw depth under a pixel. `heaven` lays
-   * the photo's own sky toward a direction over a colour, and past its edges what the colour lacks.
+   * the photo's own sky toward a direction over a colour, and past its edges what the colour lacks. Its alpha is how much of
+   * the pixel is the photo's. `print` comes after it.
    */
   over(shown: N, raw: N, heaven?: (d: N, own: N, lacks: N) => N): N {
     return Fn(() => {
@@ -318,7 +331,7 @@ export class PhotoLayer {
       const them = smoothstep(0.55, 0.95, cut.a).mul(step(pv, 1)).toVar(), paper = smoothstep(0.12, 0.4, cut.a).mul(off);
       const back = step(0, r.z); // from behind, the bare side of the paper
       own.assign(mix(own, mix(vec3(0.93, 0.925, 0.90), cut.rgb, them.mul(oneMinus(back))).mul(this.dim), max(them, paper).mul(here)));
-      const k = seen.mul(stays).mul(this.fade).mul(mix(this.behind, this.ahead, side));
+      const k = seen.mul(stays).mul(this.fade).mul(mix(this.behind, this.ahead, side)).mul(oneMinus(this.exact)).toVar();
       const col = mix(own, plainly(texture(this.picture, uv).rgb), k).toVar();
       // the photo unfolded: everything in it stood up at its own distance, as far round as the picture will bear
       // and with the photo put away, on the spot too, whatever stands there that no map knows of: a gate, a pine, a bank of sage
@@ -338,8 +351,26 @@ export class PhotoLayer {
         turn.mulAssign(mix(oneMinus(smoothstep(0.07, 0.16, abs(normalize(r).y.sub(normalize(p).y)))), float(1), lies));
         const ours = texture(this.near, floor(hit.xy.mul(this.fold.xy)).add(0.5).div(this.fold.xy)).level(0).g; // ground or a house, which the world has
         const stands = oneMinus(max(lies, ours)).mul(step(hit.z.mul(1.12), z)).mul(smoothstep(2.6, 3.4, hit.z)).mul(oneMinus(smoothstep(60, 90, hit.z)));
-        col.assign(mix(col, plainly(texture(this.picture, hit.xy).level(0).rgb).mul(this.dim), hit.w.mul(turn).mul(first).mul(whole).mul(mix(stands, float(1), away)).mul(some)));
+        const share = hit.w.mul(turn).mul(first).mul(whole).mul(mix(stands, float(1), away)).mul(some).toVar();
+        col.assign(mix(col, plainly(texture(this.picture, hit.xy).level(0).rgb).mul(this.dim), share));
+        k.assign(max(k, share));
       });
+      return vec4(col, k);
+    })();
+  }
+
+  /**
+   * Last of all, on the finished picture: the photo, where one stands on its own spot, and the lamp. There nothing has to be known of the
+   * world to lay the photo right, so it is not built up over frames with it, and is as sharp as the window.
+   */
+  print(shown: N): N {
+    return Fn(() => {
+      const at = screenUV, col = vec3(shown).toVar(), side = smoothstep(-0.0015, 0.0015, at.x.sub(this.lamp.x));
+      const ray = vec3(at.x.mul(2).sub(1).add(this.plain.z).div(this.plain.x), oneMinus(at.y.mul(2)).add(this.plain.w).div(this.plain.y), -1);
+      const q = this.toShot.mul(vec4(this.world.mul(vec4(ray, 0)).xyz, 0)).toVar(), qz = q.z.negate().toVar();
+      const uv = vec2(this.centre.x.add(q.x.div(max(qz, 1e-4)).mul(this.focal.x)), this.centre.y.sub(q.y.div(max(qz, 1e-4)).mul(this.focal.y))).toVar();
+      const inside = step(0, min(min(uv.x, oneMinus(uv.x)), min(uv.y, oneMinus(uv.y)))).mul(step(1e-3, qz));
+      col.assign(mix(col, texture(this.picture, uv).rgb, inside.mul(this.exact).mul(this.fade).mul(mix(this.behind, this.ahead, side))));
       // the lamp: a hard bright line, and its light spilling on the page
       const d = abs(at.x.sub(this.lamp.x));
       const glow = smoothstep(0.004, 0.0008, d).mul(1.2).add(smoothstep(0.10, 0, d).pow(2).mul(0.45)).mul(this.lamp.y);
