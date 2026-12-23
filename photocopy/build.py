@@ -7,10 +7,12 @@ import json
 import math
 import re
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+import cv2
 import numpy as np
 import shapely
 from scipy import ndimage
@@ -208,7 +210,6 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
         try:
             for survey in lidar.surveys(fr)[:3]:
                 try:
-                    from concurrent.futures import ThreadPoolExecutor
                     with ThreadPoolExecutor(2) as ex:
                         a = ex.submit(lidar.fetch, survey, fr, near, 0.6, cx, cz)
                         b = ex.submit(lidar.fetch, survey, fr, mid, 4.5, 0, 0, 14_000_000)
@@ -313,13 +314,14 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
     except net.Unavailable as e:
         sats = [None] * len(w.grids)
         log(f"no satellite colour ({e})")
-    aerial = None
+    aerial = round_ = None
     if dem.in_us(lat, lon):
         try:
             aerial = imagery.naip(fr, Grid(near, 2048, cx, cz))
             if aerial is not None:
                 w.credits["naip"] = imagery.CREDIT["naip"]
                 w.note("near ground detail", "surveyed", "NAIP aerial imagery", "0.6 m")
+            round_ = imagery.naip(fr, Grid(mid, 3072))
         except net.Unavailable:
             pass
     # a map draws a river between its banks; how much of that is stones at low water the infrared can tell, where no laser has
@@ -327,7 +329,7 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
     if any(f.geom.area > 4000 for f in w.data["mid"].get("water", []) if f.props.get("subtype") in water.RUNS and f.geom.geom_type in ("Polygon", "MultiPolygon")):
         seen_in = lambda g: imagery.green_and_infrared(fr, g, when.month, min(when.year, datetime.now().year))
         w.data["infrared"] = [None if scans[r] is not None else seen(lambda _, g: seen_in(g), w.grids[r]) for r in (0, 1)]
-    w.data.update(scans=scans, covers=covers, sats=sats, aerial=aerial, lidar_year=survey.year if scans[0] is not None else None)
+    w.data.update(scans=scans, covers=covers, sats=sats, aerial=aerial, aerial_round=None if round_ is None else np.round(round_ * 255).astype(np.uint8), lidar_year=survey.year if scans[0] is not None else None)
 
     try:
         w.data["weather"], w.credits["weather"] = weather.at(lat, lon, when)
@@ -950,6 +952,21 @@ def _unshade(w: World):
         w.data["sats"][r], w.data["covers"][r] = surface.unshade(sat, cover, w.ground[r], w.grids[r].cell, high, way, crown)
 
 
+def _covers(w: World):
+    """The land cover of the ground round the camera, as fine as anything seen from the air shows it."""
+    g, cov, sat, air = w.grids[0], w.data["covers"][0], w.data["sats"][0], w.data.get("aerial")
+    if cov is None:
+        return
+    seen = None
+    if air is not None and sat is not None:
+        seen = surface.true_to(cv2.resize(np.asarray(air, np.float32), cov.shape[::-1], interpolation=cv2.INTER_AREA), sat, g.cell)
+    cov = surface.settled(g.cell, cov, seen)
+    if seen is not None:
+        tall = (w.data.get("canopy") or [None])[0]
+        cov = surface.opened(g.cell, cov, seen, tall.top if tall is not None and w.data.get("lidar") is not None else None)
+    w.data["covers"][0] = cov
+
+
 def build(w: World, log=None) -> World:
     log = log or Log()
     roads.settle(w, log)
@@ -957,6 +974,7 @@ def build(w: World, log=None) -> World:
         surface.country(w.grids[r], w.data["covers"][r], w.data[scope])
     _houses_off(w)
     _unshade(w)
+    _covers(w)
     coast.shape(w)
     _stubs(w)
     _squares(w)

@@ -347,20 +347,22 @@ export class Show {
     this.ui.tip((await a.expose(s)) ? 'A long exposure. Move, or press L, to let time run again.' : null);
   }
 
-  /** The view as it is; standing at a photo, the photo and the place side by side. */
+  /** The view as it is, drawn finer than any screen; standing at a photo, the photo and the place side by side. */
   private async still(): Promise<void> {
-    const a = this.app, d = this.comparing ? a.photo.current : null, c = a.renderer.domElement;
-    const g = document.createElement('canvas').getContext('2d')!;
+    const a = this.app, d = this.comparing ? a.photo.current : null, own = a.renderer.domElement;
+    const g = document.createElement('canvas').getContext('2d')!, k = Math.max(1, 1920 / own.width), w = Math.round(own.width * k), hi = Math.round(own.height * k);
+    this.ui.tip('Drawing a fine picture. A moment.');
     if (d) {
-      const r = d.width / d.height, H = c.height, W = Math.round(Math.min(c.width, H * r)), h = Math.round(W / r), keep = this.lampAt, gap = Math.round(W * 0.012);
+      const r = d.width / d.height, W = Math.round(Math.min(w, hi * r)), h = Math.round(W / r), keep = this.lampAt, gap = Math.round(W * 0.012);
       const tall = r > 1.15;
       g.canvas.width = tall ? W : W * 2 + gap; g.canvas.height = tall ? h * 2 + gap : h;
       g.fillStyle = '#fbfaf6'; g.fillRect(0, 0, g.canvas.width, g.canvas.height);
       g.drawImage((await a.photo.load(d)).image as CanvasImageSource, 0, 0, W, h);
-      this.lampTo(0, 0); await a.steady();
-      g.drawImage(c, (c.width - W) / 2, (c.height - h) / 2, W, h, tall ? 0 : W + gap, tall ? h + gap : 0, W, h);
+      this.lampTo(0, 0);
+      g.drawImage(await a.still(w, hi), (w - W) / 2, (hi - h) / 2, W, h, tall ? 0 : W + gap, tall ? h + gap : 0, W, h);
       this.lampTo(keep, 0.35);
-    } else { await a.steady(); g.canvas.width = c.width; g.canvas.height = c.height; g.drawImage(c, 0, 0); }
+    } else { const c = await a.still(w, hi); g.canvas.width = w; g.canvas.height = hi; g.drawImage(c, 0, 0); }
+    this.ui.tip(null);
     g.canvas.toBlob((b) => b && this.save(b, `${this.slug()}.jpg`), 'image/jpeg', 0.93);
   }
 
