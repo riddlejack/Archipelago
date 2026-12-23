@@ -11,7 +11,7 @@ import { Decks } from './decks';
 import { cycleOf } from './person-gait';
 import { smooth } from './doings-cast';
 import { Rows } from './scooters';
-import { Riders } from './riders';
+import { Riders, type Placed } from './riders';
 import { fullness, parking, type Pick } from './parking';
 import { FOUR, colourOf } from './vehicle-choice';
 import { PLAIN, TWO, drawn, kindOf } from './vehicles';
@@ -46,7 +46,7 @@ const ALL = 45;
 const HALF = DT / 2;
 
 /** What somebody who rides through the place sits on, and where it is: the car's own fields say how it goes (traffic.ts). */
-export interface Mount { car: Car; at: CarAt }
+export interface Mount { car: Car; at: CarAt; placed?: Placed }
 
 /** Somebody who may have to make way: whether they can, and how far they are about to. */
 interface Aside { o: PersonAt; free: boolean; up: boolean; x: number; z: number; mx: number; mz: number }
@@ -106,6 +106,8 @@ export class Street {
   parked: readonly CarAt[] = [];
   /** whoever rides through the place, as the hand steers them (ride.ts) */
   rider: Mount | null = null;
+  /** somebody who waits at a kerb for the visitor (errands.ts) */
+  guest: PersonAt | null = null;
   /** how far a pavement stands over the ground */
   private lift: (x: number, z: number) => number = () => 0;
   /** how far the road does */
@@ -251,6 +253,9 @@ export class Street {
     const car = { id: 7919, kind, colour: 0x2f5b4a, seed: 7919, two: true, v: 0, brake: 0, came: 0, x: 0, z: 0, yaw: 0, ox: 0, oz: 0, oyaw: 0, y: 0, lean: 0, olean: 0, down: 1, odown: 1 } as Partial<Car> as Car;
     return { car, at: { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, kind: kind as CarKind, colour: 0, seed: 7919, lights: 1, brake: 0, speed: 0 } };
   }
+
+  /** Something that goes along on the visitor's own bicycle. */
+  saddled(o: THREE.Object3D): void { this.mounts?.group.add(o); }
 
   /** How far p is over the ground, or over or beside the deck of a bridge, which the ground knows nothing of. */
   over(p: THREE.Vector3): number {
@@ -429,8 +434,9 @@ export class Street {
       this.settle(o, aloft(c), c.y);
       this.mounts!.put(c, a, o, time, this.shownPeople);
     }, (): CarAt => ({ x: 0, y: 0, z: 0, yaw: 0, pitch: 0, kind: 'sedan', colour: 0, seed: 0, lights: 1, brake: 0, speed: 0 }));
-    if (this.rider) this.mounts.put(this.rider.car, 1, this.rider.at, time, this.shownPeople);
+    if (this.rider) this.mounts.put(this.rider.car, 1, this.rider.at, time, this.shownPeople, this.rider.placed);
     this.mounts.end();
+    if (this.guest && Math.hypot(this.guest.x - e.x, this.guest.z - e.z) < 260) this.shownPeople.push(this.guest);
   }
   /** Where one is `a` of the way through a step. */
   private between(c: Car, o: CarAt, a: number): void {

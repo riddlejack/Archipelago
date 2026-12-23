@@ -201,6 +201,13 @@ def make(ident: str, sp: dict, tmp: Path) -> dict:
         v = one.v
         return leaves.Mesh(np.column_stack([v[:, 1] / side, v[:, 0] * .96 + .02, v[:, 2]]).astype(np.float32), one.f[:, ::-1], one.uv, one.tint, one.what), side  # turned over in the swap, so its faces are too
 
+    def ended(one):
+        """A tuft of needles seen from its end, a star; and how far it reaches from its shoot."""
+        v = one.v
+        far = float(np.percentile(np.hypot(v[:, 1], v[:, 2]), 98))
+        return leaves.Mesh(np.column_stack([.5 + v[:, 2] / far / 2, -v[:, 1] / far / 2, v[:, 0] / far / 2]).astype(np.float32), one.f, one.uv, one.tint, one.what), far
+
+    star = sp.get("needle", {}).get("lie") == "tuft"
     for k in range(2 if dry or "flower" in sp else 1):
         # the first twig is the one that flowers: out of season the viewer has the second in its place
         bare = sp if k == 0 else {q: v for q, v in sp.items() if q != "flower"} | dict(dry=dry)
@@ -218,7 +225,10 @@ def make(ident: str, sp: dict, tmp: Path) -> dict:
         boxes.append(dict(lift=round(float(mid[2]), 4), sides=box))
         wide = []
         for j in range(3):  # single leaves, no two alike; the last is a truss where there are flowers
-            one, side = alone(leaves.petals(sp, np.random.default_rng(5)) if j == 2 and k == 0 and "flower" in sp else leaves.piece(bare, np.random.default_rng(5 + j)))
+            one = leaves.petals(sp, np.random.default_rng(5)) if j == 2 and k == 0 and "flower" in sp else leaves.piece(bare, np.random.default_rng(5 + j))
+            if j == 2 and star:
+                one, reach = ended(one)
+            one, side = alone(one)
             sheet.append((shoot(one, PX), (13 + j) % SHEET, 3))
             wide.append(round(side, 4))
         boxes[-1]["wide"] = wide
@@ -246,7 +256,7 @@ def make(ident: str, sp: dict, tmp: Path) -> dict:
     near = []
     for s in twigs:
         brush = "needle" in sp and sp["needle"].get("lie") != "flat" and not s.bloom.any()
-        most = int(UNITS / (2 if brush else 1 + 2.3 * s.bloom.mean()))
+        most = int(UNITS * (1.6 if "needle" in sp else 1) / (3 if star else 2 if brush else 1 + 2.3 * s.bloom.mean()))  # needles drawn too large to make up for the missing ones are seen
         pick = np.arange(len(s.at)) if len(s.at) <= most else np.sort(np.random.default_rng(2).choice(len(s.at), most, replace=False))
         grow = np.cbrt(len(s.at) / len(pick)) * np.ones((len(pick), 1))
         grow = grow * np.where(s.bloom[pick], sp.get("flower", {}).get("grow", 1), 1)[:, None]
@@ -257,6 +267,12 @@ def make(ident: str, sp: dict, tmp: Path) -> dict:
         if brush:
             across, again = [F[:, :, 1], F[:, :, 2]], np.tile(np.arange(len(pick)), 2)
         q = np.column_stack([s.at[pick][again], F[again][:, :, 0], np.vstack(across)])
+        if star:  # and one square to its shoot, near its end: from there a pine's tuft is a star. A viewer gives every third the third picture.
+            t = np.random.default_rng(4).uniform(0, math.pi, len(pick))[:, None]
+            a, b = F[:, :, 1] * np.cos(t) + F[:, :, 2] * np.sin(t), F[:, :, 2] * np.cos(t) - F[:, :, 1] * np.sin(t)
+            foot = s.at[pick]
+            q = np.stack([np.column_stack([foot, F[:, :, 0], a]), np.column_stack([foot, F[:, :, 0], b]), np.column_stack([foot + F[:, :, 0] * .74 - b * reach, b * 2 * reach, -a * 2 * reach])], 1).reshape(-1, 9)
+            again = np.repeat(np.arange(len(pick)), 3)
         near.append(np.clip(np.rint(q * 20000), -32767, 32767).astype("<i2").T.tobytes() + _u8(s.light[pick][again] / 2).tobytes() + bloom[again].astype(np.uint8).tobytes())
     wood = [[[round(float(q), 4) for i in np.linspace(0, len(p) - 1, 4).astype(int) for q in (*p[i], r[i])] for p, r in sorted(s.wood, key=lambda w: -w[1][0] * len(w[0]))[:18]] for s in twigs]
     head = json.dumps(dict(v=2, specimens=SPECIMENS, rings=RINGS, lrings=LRINGS, units=[len(x) // 20 for x in near], twigs=boxes, wood=wood), separators=(",", ":")).encode()

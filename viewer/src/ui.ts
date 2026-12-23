@@ -20,6 +20,7 @@ const ICON: Record<string, string> = {
   truth: '<path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="3"/>',
   pass: '<path d="M8 5.500v13l11-6.500z"/>',
   rain: '<path d="M7 14.500a4 4 0 0 1 .6-7.950 5 5 0 0 1 9.500 1.400A3.300 3.300 0 0 1 17 14.500M8.500 17l-1 3M12.500 17l-1 3M16.500 17l-1 3"/>',
+  errand: '<path d="M4 9l8-4 8 4v8l-8 4-8-4zM4 9l8 4 8-4M12 13v8M8 7l8 4"/>',
   film: '<rect x="3" y="6" width="12" height="12" rx="2"/><path d="M15 11l6-3v8l-6-3z"/>',
   sound: '<path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM15 9.200a4 4 0 0 1 0 5.600M17.600 6.600a7.700 7.700 0 0 1 0 10.800"/>',
   photo: '<rect x="4" y="5" width="16" height="14" rx="1.500"/><path d="M4 16l5-5 4 4 2-2 5 4"/>',
@@ -49,6 +50,7 @@ export interface Handlers {
   truth(on: boolean): void;
   shutter(): void;
   film(): void;
+  errand(): void;
   sound(on: boolean): void;
 }
 
@@ -63,14 +65,18 @@ export class Ui {
   private readonly toast = h('<div class="toast" role="status"></div>');
   private readonly hint = h('<div class="hint"></div>');
   private readonly speed = h('<div class="dash"><b></b><i></i><span></span></div>');
-  private readonly miles: boolean;
+  readonly miles: boolean;
   private readonly sheet: HTMLElement;
   private readonly buttons = new Map<string, HTMLButtonElement>();
   private readonly spots = new Map<ViewDoc, HTMLElement>();
+  private readonly card = h('<aside class="story" role="status"><b></b><p></p><small></small></aside>');
+  private cardAt = 0;
+  private sleep = 0;
   private toastAt = 0;
 
   constructor(readonly doc: WorldDoc, readonly on: Handlers, url: (f: string) => string, back: string | null = null) {
     document.body.append(this.over, this.root);
+    for (const e of ['pointermove', 'pointerdown', 'focusin']) addEventListener(e, () => this.wake(), { passive: true });
     this.miles = /^(US|GB|LR|MM)$/i.test(doc.place.cc ?? '');
     const place = [doc.place.locality ?? doc.place.county, doc.place.region, doc.place.country].filter((v, i, a) => v && a.indexOf(v) === i).join(', ');
     const head = h('<header><h1></h1><p></p></header>');
@@ -124,6 +130,7 @@ export class Ui {
     tool('receipt', 'What is real here', () => this.sheet.toggleAttribute('open'));
     if (doc.photos.length) tool('truth', 'The photo without its edit, in the colours of the place (C)', (b) => on.truth(flip(b)));
     tool('rain', 'Rain (K)', (b) => on.rain(flip(b))).setAttribute('aria-pressed', 'false');
+    tool('errand', 'Take something to somebody, by bicycle (E)', () => on.errand());
     tool('sound', 'Sound (M)', (b) => on.sound(flip(b))).setAttribute('aria-pressed', 'false');
     tool('shutter', 'Long exposure (L)', () => on.shutter());
     tool('still', 'Save a picture', () => on.still());
@@ -131,7 +138,7 @@ export class Ui {
     tool('link', 'Copy a link to this exact view', () => on.link());
     this.dock.append(this.strip, day, tools);
     this.sheet = this.receipt();
-    this.root.append(head, this.dock, this.knob, this.speed, this.hint, this.toast, this.sheet);
+    this.root.append(head, this.dock, this.knob, this.speed, this.hint, this.toast, this.card, this.sheet);
     if (!doc.photos.length && !doc.views?.length) this.strip.remove();
   }
 
@@ -174,6 +181,7 @@ export class Ui {
     this.buttons.get('air')!.setAttribute('aria-pressed', String(m === 'air'));
     this.buttons.get('ride')!.setAttribute('aria-pressed', String(m === 'ride'));
     this.root.toggleAttribute('data-riding', m === 'ride');
+    this.wake();
   }
 
   pressed(k: string): boolean {
@@ -192,6 +200,13 @@ export class Ui {
     const m = Math.round(v * 60) % 1440;
     this.time.textContent = `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
     this.dock.toggleAttribute('data-was', asItWas);
+  }
+
+  /** In the saddle the bar goes away until a hand moves: the phone sits just behind it. */
+  private wake(): void {
+    this.root.setAttribute('data-awake', '');
+    clearTimeout(this.sleep);
+    this.sleep = window.setTimeout(() => this.root.removeAttribute('data-awake'), 3500);
   }
 
   passing(on: boolean): void { this.buttons.get('pass')!.setAttribute('aria-pressed', String(on)); }
@@ -221,6 +236,16 @@ export class Ui {
     this.toast.setAttribute('data-on', '');
     clearTimeout(this.toastAt);
     this.toastAt = window.setTimeout(() => this.toast.removeAttribute('data-on'), ms);
+  }
+
+  /** What happened here, for as long as it takes to read. */
+  story(title: string, text: string, count: string): void {
+    const [a, b, c] = this.card.children as unknown as HTMLElement[];
+    a.textContent = title; a.hidden = !title;
+    b.textContent = text; c.textContent = count;
+    this.card.setAttribute('data-on', '');
+    clearTimeout(this.cardAt);
+    this.cardAt = window.setTimeout(() => this.card.removeAttribute('data-on'), 5000 + text.length * 65);
   }
 
   tip(text: string | null): void {

@@ -1,0 +1,11 @@
+{
+  "photocopy": 1,
+  "name": "Haight and Ashbury",
+  "at": [37.76997, -122.44684],
+  "within": 200,
+  "by": ["riddlejack"],
+  "terms": "CC0-1.0",
+  "touches": [
+    {"story": "On 6 October 1967 the Diggers carried a coffin down Haight Street to bury the hippie, at the end of the Summer of Love. The procession stopped at this corner and knelt.", "title": "The death of the hippie", "at": "37.76997,-122.44684", "why": "told in the University of California, Santa Cruz library's exhibition Love on Haight"}
+  ]
+}
