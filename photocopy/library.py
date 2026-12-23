@@ -211,8 +211,8 @@ def lend_twigs(held: list[str], out: Path) -> tuple[dict[str, dict], int]:
 
 
 def lend(held: list[str], out: Path) -> tuple[list[dict], int]:
-    """Copy entries into a world's own folder, so that it stands by itself. What the viewer is to know of each, and how many bytes they are."""
-    rows, size = [], 0
+    """Copy entries into a world's own folder, so that it stands by itself, and with them each bark they wear, once. What the viewer is to know of each, and how many bytes they are."""
+    rows, size, worn = [], 0, {}
     for ident in held:
         named = {}
         for part, f in files(ident).items():
@@ -222,7 +222,13 @@ def lend(held: list[str], out: Path) -> tuple[list[dict], int]:
             named[part] = to
             size += len(raw)
         a = assets()[ident]
-        rows.append(dict(id=ident, **{k: a[k] for k in a if k not in ("for", "size", "cover", "kind")}, files=named))
+        scan = a.get("scan")
+        if scan and scan not in worn:
+            raw, b = (HOME / "bark" / f"{scan}.webp").read_bytes(), barks()[scan]
+            (Path(out) / f"bark_{scan}.webp").write_bytes(raw)
+            size += len(raw)
+            worn[scan] = dict(file=f"bark_{scan}.webp", metres=[round(m, 3) for m in b["metres"]], depth=b["depth"])
+        rows.append(dict(id=ident, **{k: a[k] for k in a if k not in ("for", "size", "cover", "kind", "scan")}, **(dict(tile=worn[scan]) if scan else {}), files=named))
     return rows, size
 
 

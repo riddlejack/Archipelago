@@ -401,10 +401,12 @@ def spire(sp: dict, rng, open_: float) -> Tree:
                 v = unit(ax * (1 - k * .45) + out * side * k + np.array([0, b.get("dish", -.12) + rng.normal(0, .10), 0]))
                 u = np.cross([0, 1, 0], v)
             u = across(v, u + _any(rng) * b.get("rough", .30))
-            tree.card(p + v * size * .42, u * size * breadth, v * size * .5, .45 * shade + .55 * rng.random(), .35 + .4 * s, int(rng.random() * 2))
+            up = np.cross(u, v)
+            up = up * (1 if up[1] + d @ up * .5 > 0 else -1)
+            tree.twig(p - v * size * .06, v, up, size, breadth, .45 * shade + .55 * rng.random(), .35 + .4 * s, 0, None, rng.random() < .5)
     for j in range(8):
         v = unit([rng.normal(0, .3), 1, rng.normal(0, .3)])
-        tree.card(heart(h * (.93 + .05 * rng.random())), across(v, _any(rng)) * S * .16, v * S * .30, rng.random(), .8, j % 2)
+        tree.twig(heart(h * (.92 + .05 * rng.random())), v, _any(rng), S * .6, .3, rng.random(), .8, 0, None, j % 2 == 0)
     big.sort(key=lambda q: -q[2])
     tree.limbs = [(p, r) for p, r, _ in big[:LIMBS]]
     return tree
@@ -430,7 +432,7 @@ def column(sp: dict, rng, open_: float) -> Tree:
         d = np.array([math.cos(a), 0, math.sin(a)])
         v = unit(d * sp.get("fan", .42) + [0, 1, 0] + _any(rng) * .28)
         size = S * rng.uniform(.7, 1.2)
-        tree.card(o + d * q, across(v, np.cross(d, v) + _any(rng) * .6) * size * sp.get("breadth", .35), v * size * .5, rng.random(), .5 * t, int(rng.random() * 2), 0, d)
+        tree.twig(o + d * q - v * size * .5, v, d + _any(rng) * .4, size, sp.get("breadth", .35), rng.random(), .5 * t, 0, d, rng.random() < .5)
     return tree
 
 
