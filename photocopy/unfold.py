@@ -454,11 +454,11 @@ def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None,
     if water is not None:  # nor does what is mirrored in it stand anywhere
         wet = cv2.resize(water.astype(np.float32), (w, h), interpolation=cv2.INTER_LINEAR) > 0.5
         q[wet], lies[wet], earth[wet] = 0, False, False
-    if walls:  # scraps between the roofs, that were read as neither one house nor the next
+    if walls:  # scraps over and between the roofs, that were read as neither one house nor the next: the town has roofs, tanks and gables of its own
         loose = (q > 0) & ~front & ~lies
         bits, k = ndimage.label(loose)
         thick = ndimage.binary_opening(loose, np.ones((9, 9)))
-        small = np.bincount(bits.ravel(), thick.ravel(), k + 1) < 0.0025 * h * w
+        small = np.bincount(bits.ravel(), thick.ravel(), k + 1) < 0.03 * h * w
         small[np.unique(bits[ndimage.binary_dilation(lies, iterations=3)])] = False  # what stands on the ground may be a person or a post
         small[0] = False
         q[small[bits]] = 0
