@@ -49,14 +49,17 @@ One command turns a photo, or a bare latitude and longitude, into a folder any s
 | `library.py` | the finished trees in `photocopy/library/` (made by `library/make`, see `library/README.md`): which entry each real species is planted as, and `cast`, which gives every tree of a world its species. A world carries only the entries it wears, twelve at the most; column 11 of `w.data["trees"]` is the number of the entry, -1 for none, and a record's kind is that plus 64. A species with no entry and no kin is grown from its outline by `tree-grow.ts` |
 | `parts.py`, `match.py` | what each part of a photo shows (water, sand, rock, tree, house, road, person …) by a small segmentation network, fetched once and run here; and the map under the spot held against that all round the compass, for a direction, and from spots near by (`ashore`), for where on a bank the water shows as it does in the photo |
 | `unfold.py` | how far off everything in the photo is, scaled to the survey, so that what no map knows can stand up. Also which guessed trees the photo sees past |
-| `people.py` | who is in the photo, whole, and how far off they stand |
+| `people.py` | who is in the photo, whole, and how far off they stand: together, or in up to four lots by the ground at their shoes and what the depth network says (`apart`) |
+| `roads.py` | puts the map's open roads where the picture from the air shows them, a few metres over, before anything is built on them |
+| `tread.py` | the ground near the camera as the photo lays it: tracks, bare earth, sand and the grass's edge burnt into the near ring, in their own hue |
+| `calm.py` | how still a lake lay, by holding the photo against its own mirror image in the water |
 | `folk.py` | who would be about: `describe` writes the object in `viewer/src/folk.ts`. People and dress by country and region, clocks from the sun, the weekday, the prayers and the feasts, how busy it is. `folk_tables.py` is what it looks up; a rate in it is what is worn or done now |
 | `folk_spots.py` | where they do what they do, off the map and out of the built ground: every point is on open ground that a street or path leads to. `folk_show.py` prints a place's people and draws them on a plan: `python -m photocopy folk --at LAT,LON --when … --map plan.png` |
 | `sources/climate.py` | what a month is like anywhere, from weather stations boiled down to `climate.npz`; used when the hour's own weather is not known |
 | `dress.py` | what colour the photo saw each kind of ground, leaf and rock in, with the photo's edit worked out from the satellite's measured colours of all that is in view and taken off (`edit`, `left`); one rock colour for every cliff |
 | `witness.py` | the same question put to up to 24 openly licensed photos others took near by, none of them lined up: what they agree on is believed as far as they agree (`agree`). `--no-others` leaves it out |
 | `sources/commons.py` | openly licensed photos near a place, for `nearby`: tried one by one, kept only if they line up |
-| `views.py` | the best places round about to stand, by what can be seen from each; before a waterfall, back far enough to take it in |
+| `views.py` | the best places round about to stand, by what can be seen from each; before a waterfall, back far enough to take it in; on a great bridge, looking along it |
 | `skies.py` | the photo's sky: which of it is cloud, how bright, what sort, and how hazy the air was. By day cloud is told by its white, at dusk by its darkness; by night only the aurora is read. The depth network's outline of the sky (`unfold.heavens`) is what makes dark photos readable. Where hardly any sky shows, `guess()` tells sun from overcast by the light on things (shade beside sun is darker and bluer), and the weather record settles only what that leaves open |
 | `weave.py` | mends the sky behind trees, posts and lamps out of pieces of the same sky |
 | `shots.py` | a clean copy of the photo (no EXIF) and its pose |
