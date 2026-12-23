@@ -8,7 +8,7 @@ export const DT = 0.1;
 /** how many a lane of each kind of road carries at the busiest hour, for a hundred metres and about */
 const FLOW: Record<string, number> = { motorway: 16, trunk: 15, primary: 11, secondary: 9, tertiary: 6.5, unclassified: 4, residential: 3.4, living_street: 1, service: 0.6, unknown: 0.4 };
 /** A lane that leads to a ranch or two out in the country is empty nearly all day, whatever a town's street of that kind carries. */
-const flow = (r: { c: string; open: boolean }): number => (FLOW[r.c] ?? 1) * (r.open && (FLOW[r.c] ?? 1) < 3.9 ? 0.05 : 1);
+const flow = (r: { c: string; open: boolean; private: boolean }): number => (FLOW[r.c] ?? 1) * (r.open && (FLOW[r.c] ?? 1) < 3.9 ? 0.05 : 1) * (!r.private ? 1 : r.open ? 0.02 : 0.15);
 /** Where a town has more cars than can be drawn, the streets round the place itself have all of theirs, and those farther off go short. */
 export function crowd(wish: number[], far: number[], room: number): number[] {
   let a = 0, b = 1e6;

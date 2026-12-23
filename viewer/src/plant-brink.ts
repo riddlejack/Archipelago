@@ -7,6 +7,7 @@ import {
 import { LeafLight, through } from './leaf-light';
 import { mulberry, noiseTexture } from './noise';
 import { FOREST, GRASS, MOWN, SCRUB, SOIL } from './plant-ground';
+import type { PlantGround } from './plant-ground';
 import { ROWS, thin, type Shared } from './plant-sward';
 import { GREEN, STRAW, withered, type TuftSheet } from './plant-tuft';
 
@@ -173,8 +174,10 @@ export class Brink {
   private readonly far: Lot;
   private readonly plots = new Map<string, Float32Array>();
   private readonly ball = new THREE.Sphere();
+  /** where another draws the edge, turf and all (scar.ts) */
+  taken: ((x: number, z: number) => boolean) | null = null;
 
-  constructor(private readonly S: Shared, sheet: TuftSheet) {
+  constructor(private readonly S: Shared & { ground: PlantGround }, sheet: TuftSheet) {
     const m = skin(S, sheet);
     this.near = new Lot(mat(22, 60, 60, 14, 1), 260, m, true);
     this.far = new Lot(mat(9, 14, 9, 4, 2.4), 900, m, false);
@@ -213,7 +216,7 @@ export class Brink {
       // where the edge turns sharply a whole length of it would stick out into the air by a corner, at its rim or behind
       if ([-0.33, 0.33].some((e) => [0.12, 0.3].some((q) => Math.abs(H(x - dz * e - dx * q, z + dx * e - dz * q) - H(x, z)) > 0.24))) continue;
       if (c !== GRASS && c !== SCRUB && c !== FOREST && c !== SOIL && c !== MOWN) continue;
-      if (g.built(x, z) || g.built(x + dx, z + dz) || g.nearWater(x, z) < 0) continue;
+      if (g.built(x, z) || g.built(x + dx, z + dz) || g.nearWater(x, z) < 0 || this.taken?.(x, z)) continue;
       found.push([x, z, dx, dz, own, c]);
     }
     found.sort((a, b) => b[4] - a[4]);

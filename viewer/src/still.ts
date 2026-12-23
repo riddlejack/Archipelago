@@ -6,6 +6,7 @@
 //   beside=red_fox         a few steps from an animal that is there, by its name; back= says how many metres
 //   up= right= back=        metres, as seen from there;  over= metres above the ground instead of up
 //   turn= down= vfov=       degrees;  hour= the clock there
+//   life=off                without animals
 //   lay=1                   with the photo laid on the place;  colours=photo  the photo as it was edited, not as the place is
 
 import type { App } from './app';
@@ -69,6 +70,7 @@ export async function stills(app: App, q: URLSearchParams): Promise<void> {
     let body: Blob | string;
     try {
       await take(app, line, w / h);
+      app.life.group.visible = !/\blife=off\b/.test(line);
       const c = await app.still(w, h, samples || 24), { drawCalls, triangles } = app.renderer.info.render;
       const p = app.camera.position;
       console.info(`${line}: ${drawCalls} draws, ${triangles} triangles, from ${p.x.toFixed(1)}, ${p.y.toFixed(1)}, ${p.z.toFixed(1)}`);
