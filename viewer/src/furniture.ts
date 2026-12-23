@@ -600,7 +600,7 @@ export class Furniture {
     const d = Math.hypot(p[0] - q[0], p[2] - q[2]);
     // both ends keep their arms the same way round
     const f = p[3] * q[3] + p[4] * q[4] < 0 ? -1 : 1, own = Math.round(d * 10 + p[0] * 7);
-    list.forEach(([side, h, r, slack], i) => this.lines.push({ a: [p[0] + p[3] * side, p[1] + h, p[2] + p[4] * side], b: [q[0] + q[3] * side * f, q[1] + h, q[2] + q[4] * side * f], sag: slack * d * d * (0.8 + hash(i, own) * 0.45) + hash(i, own + 1) * (r > 0.01 ? 0.16 : 0.04), r }));
+    list.forEach(([side, h, r, slack], i) => this.lines.push({ a: [p[0] + p[3] * side, p[1] + h, p[2] + p[4] * side], b: [q[0] + q[3] * side * f, q[1] + h, q[2] + q[4] * side * f], sag: Math.min(Math.max(0.15, h - 4.3), slack * d * d * (0.8 + hash(i, own) * 0.45) + hash(i, own + 1) * (r > 0.01 ? 0.16 : 0.04)) /* a lorry goes under the loosest */, r }));
   }
   /** The line into a house. */
   private drop(k: Spot, y: number, r: Road, s: number, side: number, seed: number): void {

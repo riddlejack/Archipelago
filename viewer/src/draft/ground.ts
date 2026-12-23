@@ -20,13 +20,16 @@ const USE: Record<string, number> = {
   cliff: ROCK, breakwater: ROCK, groyne: ROCK, jetty: PAVING, mole: PAVING, quay: PAVING, marsh: GRASS, swamp: FOREST, tidalflat: SAND, mud: SOIL, salt_marsh: GRASS, reedbed: GRASS, saltmarsh: GRASS, flowerbed: SOIL, shrubbery: SCRUB, tundra: SCRUB };
 const LAID: Record<string, number> = { sett: COBBLE, cobblestone: COBBLE, unhewn_cobblestone: COBBLE, pebblestone: COBBLE, paving_stones: PAVING, bricks: PAVING, brick: PAVING, stone: PAVING, tiles: PAVING, asphalt: ASPHALT, concrete: ASPHALT, gravel: GRAVEL, fine_gravel: GRAVEL, compacted: GRAVEL, ground: SOIL, dirt: SOIL, earth: SOIL, unpaved: SOIL, grass: GRASS, wood: DECK, sand: SAND };
 /** where much of a town's ground is bare earth */
-const EARTHEN = /^(A[FO]|B[DFIJTWO]|C[DFGIMUV]|D[JZ]|E[GRTH]|G[AHMNQW]|HT|HN|I[DNQR]|JM|K[EHMG]|L[AKRSY]|M[AGLMNRWZ]|N[AEGIP]|P[EGHKY]|RW|S[DLNOSTYZV]|T[DGJLMNZ]|U[GZ]|V[EN]|YE|Z[AMW])$/;
+/** where towns are floored with earth */
+export const EARTHEN = /^(A[FO]|B[DFIJTWO]|C[DFGIMUV]|D[JZ]|E[GRTH]|G[AHMNQW]|HT|HN|I[DNQR]|JM|K[EHMG]|L[AKRSY]|M[AGLMNRWZ]|N[AEGIP]|P[EGHKY]|RW|S[DLNOSTYZV]|T[DGJLMNZ]|U[GZ]|V[EN]|YE|Z[AMW])$/;
 const OPEN = new Set(['pedestrian', 'plaza', 'marketplace', 'parking', 'playground', 'jetty', 'quay']);
 const SMALL_STONES = new Set('IT VA SM CZ SK PL AT DE HU LU BE DK SE LV LT EE PT'.split(' '));
 /** short grass that somebody cuts */
 const CUT = new Set(['grass', 'park', 'garden', 'lawn', 'village_green', 'cemetery', 'grave_yard', 'golf_course', 'fairway', 'green', 'pitch', 'recreation_ground']);
 const BUILT = new Set([ASPHALT, PAVING, COBBLE, ROOFTOP, DECK]);
 const LUM = [0.3, 0.6, 0.1];
+/** the hue of earth that people walk on: a satellite's point in a town is half roofs and trees, and tells only how light it is */
+const EARTH: Rgb = [0.30, 0.215, 0.15];
 /** what shows the beds under it on a slope */
 const OPEN_LAND = new Set([SOIL, GRASS, FOREST, ROCK, GRAVEL, SCRUB]);
 
@@ -128,7 +131,7 @@ export function ground(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wet
   const pile = beds(plot.frame, lands[1], sats[1]);
   for (let r = 0; r < 4; r++) {
     const l = lands[r], n = r === 0 ? 2048 : l.n;
-    asides.push({ name: `colour${r}`, ask: { sum: 'colour', k: classes[r], n, cell: (2 * l.half) / n, half: l.half, s: sats[r] ?? null, kit: kit.ground.colour, ring: r, corner: plot.frame.corner, beds: r < 2 ? pile : null, h: l.h } });
+    asides.push({ name: `colour${r}`, ask: { sum: 'colour', k: classes[r], n, cell: (2 * l.half) / n, half: l.half, s: sats[r] ?? null, kit: city && earthen && r < 2 ? { ...kit.ground.colour, trodden: EARTH } : kit.ground.colour, ring: r, corner: plot.frame.corner, beds: r < 2 ? pile : null, h: l.h } });
     const { file, min, max } = packed(l.h, l.n);
     files[`height${r}.gzb`] = file;
     if (r < 2) asides.push({ name: `sky${r}`, ask: { sum: 'sky', h: l.h as Float32Array<ArrayBuffer>, n: l.n, cell: l.cell, roof: r === 0 ? roof : null, tall: tops(plot) } });
@@ -180,8 +183,8 @@ function roads(plot: Plot, k: Uint8Array, n: number, half: number): void {
 
 const face = [0, 0, 0];
 /** A cliff from above is mostly the woods over it and under it, and its own shade: what looks green or blue there is given the rock's own hue, as light as it was. */
-function stony(c: number[], rock: ArrayLike<number>): void {
-  const [r, g, b] = c, sum = r + g + b, own = (rock[0] + rock[1] + rock[2]) / sum, much = Math.min(1, Math.max(0, (Math.max(g, b) - r) / sum - 0.005) / 0.06);
+function stony(c: number[], rock: ArrayLike<number>, least = 0): void {
+  const [r, g, b] = c, sum = r + g + b, own = (rock[0] + rock[1] + rock[2]) / sum, much = Math.min(1, Math.max(least, ((Math.max(g, b) - r) / sum - 0.005) / 0.06));
   for (let i = 0; i < 3; i++) c[i] += (rock[i] / own - c[i]) * much;
 }
 
@@ -205,6 +208,7 @@ function colour(k: Uint8Array, n: number, cell: number, half: number, s: Seen | 
       if (L[3].length < 12) { light[v] = 0; continue; }
       const mid = L.map((a) => a.sort((p, q) => p - q)[a.length >> 1]), trust = BUILT.has(v) ? 0.35 : v === SAND ? 0.95 : 0.85, base = kit[v] && !BUILT.has(v) ? kit[v] : ALBEDO[v];
       if (v === ROCK) stony(mid, base);
+      if (v === SOIL && kit.trodden) stony(mid, kit.trodden, 0.7);
       light[v] = mid[3];
       if (v === SNOW || v === BED) continue;
       const grey = (mid[0] + mid[1] + mid[2]) / 3, was = BUILT.has(v) ? [grey * 1.01, grey, grey * 0.985] : mid;
@@ -222,6 +226,7 @@ function colour(k: Uint8Array, n: number, cell: number, half: number, s: Seen | 
       if (S[q] >= 0 && S[q + 3] >= 0 && S[d] >= 0 && S[d + 3] >= 0) {
         const mix = (c: number) => (S[q + c] * (1 - p) + S[q + 3 + c] * p) * (1 - t) + (S[d + c] * (1 - p) + S[d + 3 + c] * p) * t, L = Math.max(1e-3, mix(0) * 0.3 + mix(1) * 0.6 + mix(2) * 0.1);
         let R = mix(0), G = mix(1), B = mix(2);
+        if (v === SOIL && kit.trodden) { face[0] = R; face[1] = G; face[2] = B; stony(face, kit.trodden, 0.7); [R, G, B] = face; }
         if (v === ROCK) { face[0] = R; face[1] = G; face[2] = B; stony(face, m); [R, G, B] = face; }
         if (v === SNOW) { const q2 = Math.min(1, Math.max(0.75, L / 0.34)); r = m[0] * q2; g = m[1] * q2; b = m[2] * q2; }
         else {

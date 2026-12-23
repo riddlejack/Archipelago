@@ -543,9 +543,9 @@ function faces(h: House, who: number, plan: Floorplan, near: Cells<Line>, square
 }
 
 /** Shops: those the map names, at the front nearest to where it puts them, and others where the kit's houses have them. */
-function trades(plot: Plot, made: House[], owner: Lot[]): { n: string | null; k: number; c: string }[] {
-  interface Front { h: House; e: Edge; have: { u: number; name: string; kind: number }[]; seed: number }
-  const cells = new Cells<Front>(16), fronts: Front[] = [], out: { n: string | null; k: number; c: string }[] = [], names = new Set<string>();
+function trades(plot: Plot, made: House[], owner: Lot[]): { n: string | null; k: number; c: string; t?: string }[] {
+  interface Front { h: House; e: Edge; have: { u: number; name: string; kind: number; t?: string }[]; seed: number }
+  const cells = new Cells<Front>(16), fronts: Front[] = [], out: { n: string | null; k: number; c: string; /** what the map calls it */ t?: string }[] = [], names = new Set<string>();
   made.forEach((h, i) => {
     if (h.far > 1 || h.hung || h.open || h.use === 'church' || h.use === 'mosque' || h.use === 'temple' || h.use === 'civic' || h.use === 'shed' || owner[i].from > 0.5) return;
     h.edges.forEach((e, j) => {
@@ -555,7 +555,7 @@ function trades(plot: Plot, made: House[], owner: Lot[]): { n: string | null; k:
       for (let u = 4; u < e.L + 8; u += 8) cells.add(e.x + e.dx * Math.min(u, e.L), e.z + e.dz * Math.min(u, e.L), f);
     });
   });
-  const places = (plot.map.place ?? []).map((s) => ({ s, conf: n0(s.props.confidence), name: String(s.props['@name'] ?? ''), kind: trade(String(s.props.basic_category ?? s.props.category ?? '').toLowerCase()) }))
+  const places = (plot.map.place ?? []).map((s) => ({ s, conf: n0(s.props.confidence), name: String(s.props['@name'] ?? ''), t: String(s.props.basic_category ?? s.props.category ?? '').toLowerCase() })).map((p) => ({ ...p, kind: trade(p.t) }))
     .filter((p) => p.kind >= 0 && p.name && p.name.length < 60 && p.conf > 0.55 && (p.s.props.operating_status ?? 'open') === 'open').sort((a, b) => b.conf - a.conf);
   for (const p of places) {
     const [x, z] = p.s.p[0], low = p.name.toLowerCase();
@@ -564,7 +564,7 @@ function trades(plot: Plot, made: House[], owner: Lot[]): { n: string | null; k:
     cells.near(x, z, 24, (q) => { const { e } = q, u = Math.min(e.L, Math.max(0, (x - e.x) * e.dx + (z - e.z) * e.dz)), d = Math.hypot(x - e.x - e.dx * u, z - e.z - e.dz * u); if (d < best) { best = d; f = q; at = u; } });
     if (!f || f.have.length >= Math.max(1, Math.min(30, Math.floor(f.e.L / 4.2)))) continue;
     names.add(low);
-    f.have.push({ u: at, name: p.name, kind: p.kind });
+    f.have.push({ u: at, name: p.name, kind: p.kind, t: p.t });
   }
   for (const f of fronts) {
     const { h, e } = f;
@@ -573,7 +573,7 @@ function trades(plot: Plot, made: House[], owner: Lot[]): { n: string | null; k:
       if (!h.kit.front[4] || e.L < 3 || roll(f.seed, 1) > (h.kit.where === 'centre' ? 0.6 : 0.3)) continue;
       f.have.push({ u: e.L / 2, name: '', kind: [7, 7, 3, 4, 6, 0, 1][Math.floor(roll(f.seed, 2) * 7)] });
     }
-    const units = Math.min(31, Math.max(f.have.length, Math.round(e.L / 6), 1)), slot: ({ name: string; kind: number } | null)[] = Array.from({ length: units }, () => null);
+    const units = Math.min(31, Math.max(f.have.length, Math.round(e.L / 6), 1)), slot: ({ name: string; kind: number; t?: string } | null)[] = Array.from({ length: units }, () => null);
     for (const s of f.have.sort((a, b) => a.u - b.u)) {
       const want = Math.min(units - 1, Math.max(0, Math.floor((s.u / e.L) * units)));
       let free = -1;
@@ -583,7 +583,7 @@ function trades(plot: Plot, made: House[], owner: Lot[]): { n: string | null; k:
     e.shops = units; e.shop = out.length; h.facts[11] = 1;
     slot.forEach((s, q) => {
       const name = s?.name || null, kind = s?.kind ?? f.have[0].kind, pot = name ? FASCIA[kind] : PLAIN;
-      out.push({ n: name, k: kind, c: `#${pot[Math.floor((name ? dice(name) : roll(f.seed, 30 + q)) * pot.length)]}` });
+      out.push({ n: name, k: kind, c: `#${pot[Math.floor((name ? dice(name) : roll(f.seed, 30 + q)) * pot.length)]}`, ...(s?.t ? { t: s.t } : {}) });
     });
   }
   return out;
