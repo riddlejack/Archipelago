@@ -117,4 +117,6 @@ export interface ThrongDoc {
   from: number; to: number;
   /** how many came, whether or not they all find room, and which share of them has a chair */
   n: number; seated: number;
+  /** what share of them has brought a flag, and which: v or h for bands upright or lying, and their colours */
+  flags?: [number, string[]];
 }

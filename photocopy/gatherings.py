@@ -23,6 +23,9 @@ DAYS = "mon tue wed thu fri sat sun".split()
 STANDING, SEATED = 1.9, 1.15  # people to a square metre: a crowd one can still get through, and rows of chairs
 
 PETER, ALTAR = (41.90217, 12.45690), (41.90216, 12.45505)
+# the flags people bring, plain ones that anybody can draw: v upright bands, h lying ones, from the pole out or from the top down
+WORLD = "v:009246,ffffff,ce2b37 v:d91023,ffffff,d91023 v:0055a4,ffffff,ef4135 h:ffffff,dc143c h:aa151b,f1bf00,aa151b h:fcd116,003893,ce1126 h:74acdf,ffffff,74acdf v:006847,ffffff,ce1126 h:000000,dd0000,ffce00 v:169b62,ffffff,ff883e h:ffffff,0039a6 v:fdda24,ef3340 v:008751,ffffff,008751"
+FLAGS = {PETER: (.0035, WORLD), (19.43260, -99.13320): (.02, "v:006847,ffffff,ce1126"), (43.31835, 11.33145): (.006, "h:000000,ffffff v:1b6e3c,f0c419 v:c8102e,ffffff h:12579b,f0c419"), (42.81825, -1.64425): (.004, "h:00843d,ffffff,d5002b")}
 # where; within how many metres of the world's middle; what they face, or None for the grandest thing in sight; the days: a date, a feast's rule
 # (folk_tables.FEASTS), or days of the week and months; from when to when; how many; how many of them on chairs; what it is; and who says so
 KNOWN = [
@@ -88,7 +91,7 @@ def find(w, L, p) -> list[dict]:
     from .folk_spots import _grand, ring
     out, d = [], p.local.date()
 
-    def add(x, z, toward, start, stop, n, seated, name, how, who):
+    def add(x, z, toward, start, stop, n, seated, name, how, who, flags=None):
         q = _place(L, x, z, n * (seated / SEATED + (1 - seated) / STANDING), toward)
         if q is None or q.area < 60:
             return
@@ -96,7 +99,7 @@ def find(w, L, p) -> list[dict]:
             c = q.representative_point()
             yaw, far = _grand(L, c.x, c.y), math.sqrt(q.area)
             toward = c.x + math.sin(yaw) * far, c.y + math.cos(yaw) * far
-        out.append({"name": name, "area": ring(q), "toward": [round(float(v), 1) for v in toward], "from": round(start, 2), "to": round(stop, 2), "n": int(n), "seated": round(seated, 2)})
+        out.append({"name": name, "area": ring(q), "toward": [round(float(v), 1) for v in toward], "from": round(start, 2), "to": round(stop, 2), "n": int(n), "seated": round(seated, 2), **({"flags": [flags[0], flags[1].split()]} if flags else {})})
         w.note("a gathering", how, who, f"{name}, from {int(start)}:{int(start % 1 * 60):02d} to {int(stop % 24)}:{int(stop % 1 * 60):02d}, {n:,} people there or as many as the place holds; who they are and where each one is, is made up")
 
     def here(at):
@@ -105,7 +108,7 @@ def find(w, L, p) -> list[dict]:
     for at, reach, toward, when, start, stop, n, seated, name, who in KNOWN:
         x, z = here(at)
         if math.hypot(x, z) < reach and not out and _on(when, d, p.lon):
-            add(x, z, here(toward) if toward else None, start, stop, n, seated, name, "surveyed" if when[:4].isdigit() else "inferred", who)
+            add(x, z, here(toward) if toward else None, start, stop, n, seated, name, "surveyed" if when[:4].isdigit() else "inferred", who, FLAGS.get(at))
     for t in w.data.get("touches") or []:
         if "gathering" not in t:
             continue

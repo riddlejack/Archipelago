@@ -795,12 +795,20 @@ def carriageway(w, geom, width: float) -> float:
 
 
 def pack(w) -> list[dict]:
-    """The decks for the viewer, which stands cars and people on them: x, y, z of the middle, half the width, the carriageway's two edges."""
+    """The decks for the viewer, which stands cars and people on them: x, y, z of the middle, half the width, the carriageway's two edges;
+    and what is for people alone, over the cars."""
     out = []
     for b in w.data.get("bridges") or []:
         a = np.column_stack([b.c[:, 0], b.y, b.c[:, 1], b.half])
         k = _thin(a)
         out.append(dict(p=np.round(a[k], 2).ravel().tolist(), road=[round(q, 2) for q in b.road] if b.road and not b.rail else None))
+        if lift := b.more.get("prom"):  # Brooklyn's boards, and the way round the middle shaft of each tower (greats.py)
+            from .spans import _main
+            a[:, 1], a[:, 3] = a[:, 1] + lift, b.more["planes"][1] - .35
+            out.append(dict(p=np.round(a[k], 2).ravel().tolist(), road=None, walk=True))
+            for t in _main(b, .22, 1300)[:2]:
+                s = np.linspace(t - 13, t + 13, 5)
+                out.append(dict(p=np.round(np.column_stack([b.at(s, 0), b.deck(s) + lift, np.full(5, 6.2)])[:, [0, 2, 1, 3]], 2).ravel().tolist(), road=None, walk=True))
     return out
 
 

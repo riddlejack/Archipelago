@@ -4,7 +4,7 @@
 // nearer or goes away. The nearest are drawn like everybody else in the street, those behind them in their far shape,
 // and the rest as a few faces each in the colours of their clothes.
 import * as THREE from 'three/webgpu';
-import { Fn, attribute, cos, float, int, ivec2, mix, normalize, positionWorld, select, sin, smoothstep, step, textureLoad, transformNormalToView, varying, vec3, vec4 } from './nodes';
+import { Fn, attribute, cos, faceDirection, float, int, ivec2, mix, normalize, positionWorld, renderGroup, select, sin, smoothstep, step, textureLoad, transformNormalToView, uniform, varying, vec2, vec3, vec4 } from './nodes';
 import { lampLight } from './lamplight';
 import { Area, type Site } from './doings-site';
 import { hash } from './roads';
@@ -15,7 +15,7 @@ import type { People, PersonAt, Crowd } from './people';
 type N = any;
 
 /** how far each way of drawing them reaches (m, at a 50 degree view), and how many of it at most */
-const NEAR = 32, NEARS = 420, MID = 95, MIDS = 5200, FARS = 30000;
+const NEAR = 32, NEARS = 420, MID = 95, MIDS = 5200, FARS = 14000, LAST = 140, LASTS = 60000;
 /** the squares they are kept in, metres; people as different from one another as a crowd has to be */
 const CELL = 9, FACES = 420;
 /** before it begins and after it ends, hours in which they come and go */
@@ -32,12 +32,14 @@ interface Cell {
   /** themselves, once somebody has come close */
   people?: PersonAt[];
 }
-interface Held { doc: ThrongDoc; area: Area; cells: Cell[]; chairs: THREE.InstancedMesh | null; seats: Float32Array; fence: THREE.InstancedMesh | null; share: number; r: number }
+interface Held { doc: ThrongDoc; area: Area; cells: Cell[]; chairs: THREE.InstancedMesh | null; seats: Float32Array; fence: THREE.InstancedMesh | null; flags: THREE.Mesh | null; share: number }
+
+interface Part { mesh: THREE.Mesh; geo: THREE.InstancedBufferGeometry; at: THREE.InstancedBufferAttribute[]; most: number }
 
 const WHO = 7;
 
 /** A few faces: legs, body with its arms, head and hair. `sat` is where each point goes on somebody sitting down, `of` what it is painted as. */
-function figure(): THREE.BufferGeometry {
+function figure(plain: boolean): THREE.BufferGeometry {
   const P: number[] = [], S: number[] = [], M: number[] = [], O: number[] = [], I: number[] = [];
   type Ring = [y: number, rx: number, rz: number, z: number, sy: number, sz: number, of: number];
   const tube = (n: number, cx: number, rings: Ring[]): void => {
@@ -50,10 +52,16 @@ function figure(): THREE.BufferGeometry {
     });
     for (let r = 0; r < rings.length - 1; r++) for (let i = 0; i < n; i++) { const a = v0 + r * n + i, b = v0 + r * n + ((i + 1) % n), d = a + n, e = b + n; I.push(a, b, d, b, e, d); }
   };
+  // where they are a dozen pixels tall a few sides will do
+  if (plain) {
+    tube(4, 0, [[0, 0.13, 0.08, 0, 0, 0.32, 4], [0.86, 0.17, 0.12, 0, 0.50, 0.10, 0]]);
+    tube(4, 0, [[0.84, 0.22, 0.15, 0, 0.50, 0, 1], [1.40, 0.27, 0.15, 0, 1.0, -0.03, 1], [1.50, 0.06, 0.07, 0, 1.10, -0.02, 2], [1.62, 0.09, 0.11, 0, 1.22, -0.01, 2.5], [1.75, 0.055, 0.07, -0.01, 1.35, -0.02, 3]]);
+  } else {
   // from the ground up; 0 trousers, 1 top, 2 skin, 3 hair, 4 shoes
   for (const x of [-0.092, 0.092]) tube(4, x, [[0, 0.055, 0.12, 0.03, 0, 0.36, 4], [0.09, 0.06, 0.07, -0.02, 0.09, 0.30, 0], [0.50, 0.075, 0.08, 0, 0.50, 0.36, 0], [0.90, 0.10, 0.11, 0, 0.54, 0.0, 0]]);
   tube(6, 0, [[0.80, 0.19, 0.125, 0, 0.50, 0.0, 1], [1.12, 0.205, 0.125, 0, 0.72, -0.02, 1], [1.36, 0.245, 0.125, 0, 0.96, -0.03, 1], [1.46, 0.155, 0.09, -0.01, 1.06, -0.03, 1], [1.50, 0.06, 0.06, 0, 1.10, -0.02, 2]]);
   tube(6, 0, [[1.50, 0.055, 0.06, 0.0, 1.10, -0.01, 2], [1.58, 0.066, 0.082, 0.012, 1.18, 0.002, 2], [1.66, 0.078, 0.097, 0.0, 1.26, -0.01, 2.5], [1.725, 0.066, 0.082, -0.01, 1.325, -0.02, 3], [1.755, 0.02, 0.025, -0.01, 1.355, -0.02, 3]]);
+  }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('sat', new THREE.Float32BufferAttribute(S, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(M, 3)); g.setAttribute('of', new THREE.Float32BufferAttribute(O, 1));
   g.setIndex(I);
@@ -79,17 +87,48 @@ const seat = (): THREE.BufferGeometry => boxes([[0, 0.455, 0, 0.44, 0.025, 0.42]
 /** What keeps a crowd in its place everywhere: a steel frame with bars, on two feet. */
 const barrier = (): THREE.BufferGeometry => boxes([[0, 1.08, 0, 2.2, 0.032, 0.032], [0, 0.20, 0, 2.2, 0.028, 0.028], [-1.09, 0.56, 0, 0.032, 1.08, 0.032], [1.09, 0.56, 0, 0.032, 1.08, 0.032], [-0.85, 0.02, 0, 0.05, 0.03, 0.62], [0.85, 0.02, 0, 0.05, 0.03, 0.62], ...Array.from({ length: 13 }, (_, i): [number, number, number, number, number, number] => [-0.94 + i * 0.1567, 0.64, 0, 0.014, 0.88, 0.014])]);
 
+/** Flags on poles held over heads, moving with the wind: bands of plain colours. */
+function flags(l: number[][], which: string[], clock: N): THREE.Mesh {
+  const geo = new THREE.InstancedBufferGeometry(), pole = boxes([[0, 1.95, 0, 0.022, 1.9, 0.022]]), cloth = new THREE.PlaneGeometry(1, 1, 10, 4).translate(0.5, -0.5, 0), n = pole.getAttribute('position').count, P: number[] = [...(pole.getAttribute('position').array as Float32Array)], M: number[] = [...(pole.getAttribute('normal').array as Float32Array)], U: number[] = new Array(n * 2).fill(-1);
+  P.push(...(cloth.getAttribute('position').array as Float32Array)); M.push(...(cloth.getAttribute('normal').array as Float32Array));
+  for (let i = 0; i < cloth.getAttribute('position').count; i++) U.push(cloth.getAttribute('position').getX(i), -cloth.getAttribute('position').getY(i));
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(M, 3)); geo.setAttribute('of', new THREE.Float32BufferAttribute(U, 2));
+  geo.setIndex([...(pole.index!.array as Uint16Array), ...[...(cloth.index!.array as Uint16Array)].map((i) => i + n)]);
+  const kinds = which.map((k) => { const c = k.slice(2).split(',').map((h) => new THREE.Color(`#${h}`)), three = c.length > 2 ? c : [c[0], c[0], c[c.length - 1]]; return { bands: c.length, up: k[0] === 'v' ? 1 : 0, c: three.flatMap((q) => [q.r, q.g, q.b]) }; });
+  const F = new Float32Array(l.length * 4), G = new Float32Array(l.length * 12);
+  // the bands' colours one after another, and in the fourth of each whether they stand upright and how many there are
+  l.forEach((q, i) => { F.set(q.slice(0, 4), i * 4); const k = kinds[q[4] % kinds.length]; for (let j = 0; j < 3; j++) G.set([...k.c.slice(j * 3, j * 3 + 3), j === 0 ? k.up : j === 1 ? k.bands : q[5]], i * 12 + j * 4); });
+  geo.setAttribute('ta', new THREE.InstancedBufferAttribute(F, 4));
+  const buf = new THREE.InstancedInterleavedBuffer(G, 12, 1);
+  ['fa', 'fb', 'fc'].forEach((k, j) => geo.setAttribute(k, new THREE.InterleavedBufferAttribute(buf, 4, j * 4)));
+  geo.instanceCount = l.length;
+  const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.8, metalness: 0, side: THREE.DoubleSide }), A = attribute('ta', 'vec4') as N, a = attribute('fa', 'vec4') as N, b = attribute('fb', 'vec4') as N, c = attribute('fc', 'vec4') as N, of = attribute('of', 'vec2') as N, on = step(-0.5, of.x);
+  const t = clock.mul(5.2).add(c.w.mul(40)), wave = (u: N): N => sin(u.mul(7).sub(t)).mul(u).mul(0.11), slope = cos(of.x.mul(7).sub(t)).mul(of.x).mul(0.5) as N;
+  const lean = sin(clock.mul(1.1).add(c.w.mul(30))).mul(0.10), p = attribute('position', 'vec3') as N, q = mix(p, vec3(of.x.mul(1.25), float(2.88).sub(of.y.mul(0.82)).sub(of.x.mul(of.x).mul(0.22)), wave(of.x)), on) as N;
+  const turn = (v: N): N => vec3(v.x.mul(cos(A.w)).add(v.z.mul(sin(A.w))), v.y, v.z.mul(cos(A.w)).sub(v.x.mul(sin(A.w))));
+  m.positionNode = turn(vec3(q.x.add(q.y.sub(1).mul(lean)), q.y.add(c.w.mul(0.5)), q.z.add(0.22))).add(A.xyz);
+  m.normalNode = transformNormalToView(normalize(varying(turn(mix(attribute('normal', 'vec3'), vec3(slope.negate(), 0.1, 1), on))))).mul(faceDirection) as N;
+  const uv = varying(of) as N, k = varying(vec2(a.w, b.w)) as N, r = mix(uv.y, uv.x, k.x), first = varying(a.xyz) as N, second = varying(b.xyz) as N, third = varying(c.xyz) as N;
+  // two bands share it in halves
+  const col = select(k.y.lessThan(2.5), mix(first, third, step(0.5, r)), mix(mix(first, second, step(0.3333, r)), third, step(0.6667, r))) as N;
+  m.colorNode = vec4(mix(vec3(0.42, 0.36, 0.28), col.mul(0.86), step(-0.5, uv.x)), 1);
+  const mesh = new THREE.Mesh(geo, m);
+  mesh.name = 'flags in the crowd'; mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = true;
+  return mesh;
+}
+
 export class Throng {
   readonly group = new THREE.Group();
   /** how many are here at this hour, and at the fullest */
   here = 0; size = 0;
   private readonly all: Held[] = [];
   private readonly mid: Crowd;
-  private readonly far: { mesh: THREE.Mesh; geo: THREE.InstancedBufferGeometry; at: THREE.InstancedBufferAttribute[] };
+  private readonly far: Part; private readonly last: Part;
   private readonly frustum = new THREE.Frustum();
   private readonly m = new THREE.Matrix4();
   private readonly was = new THREE.Matrix4();
   private readonly ball = new THREE.Sphere();
+  private readonly clock = uniform(0).setGroup(renderGroup);
   private frame = 0;
   private stale = true;
   /** The rows of the faces in this crowd, which are never given to anybody else. */
@@ -106,15 +145,18 @@ export class Throng {
       this.faces.push({ stand, sit, row: people.keep(stand) });
       people.keep(sit);
     }
-    const base = figure(), geo = new THREE.InstancedBufferGeometry();
-    geo.index = base.index;
-    for (const k of ['position', 'sat', 'normal', 'of']) geo.setAttribute(k, base.getAttribute(k));
-    const at = ['ta', 'tb'].map((k) => { const q = new THREE.InstancedBufferAttribute(new Float32Array(FARS * 4), 4).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute; geo.setAttribute(k, q); return q; });
-    geo.instanceCount = 0;
-    const mesh = new THREE.Mesh(geo, this.paint());
-    mesh.name = 'a crowd, far off'; mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.castShadow = true;
-    this.far = { mesh, geo, at };
-    this.group.add(mesh);
+    const mat = this.paint();
+    [this.far, this.last] = [FARS, LASTS].map((most, i): Part => {
+      const base = figure(i > 0), geo = new THREE.InstancedBufferGeometry();
+      geo.index = base.index;
+      for (const k of ['position', 'sat', 'normal', 'of']) geo.setAttribute(k, base.getAttribute(k));
+      const at = ['ta', 'tb'].map((k) => { const q = new THREE.InstancedBufferAttribute(new Float32Array(most * 4), 4).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute; geo.setAttribute(k, q); return q; });
+      geo.instanceCount = 0;
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.name = i ? 'a crowd, farthest' : 'a crowd, far off'; mesh.frustumCulled = mesh.visible = false; mesh.receiveShadow = true; mesh.castShadow = !i;
+      this.group.add(mesh);
+      return { mesh, geo, at, most };
+    });
     for (const d of docs) this.lay(d);
     this.hour(hour);
   }
@@ -145,7 +187,7 @@ export class Throng {
     const at = (a: number, b: number): [number, number] => [fx - ux * a + uz * b, fz - uz * a - ux * b];
     let a1 = 0, b0 = 0, b1 = 0, a0 = Infinity;
     for (let i = 0; i < doc.area.length; i += 2) { const x = doc.area[i] - fx, z = doc.area[i + 1] - fz, a = -(x * ux + z * uz), b = x * uz - z * ux; a0 = Math.min(a0, a); a1 = Math.max(a1, a); b0 = Math.min(b0, b); b1 = Math.max(b1, b); }
-    const big = area.size > 2500, clear = big ? 32 : 5, WIDE = 25, DEEP = 19, WAY = 3.2, MIDDLE = 6.5, seats = Math.round(doc.n * doc.seated);
+    const big = area.size > 2500, clear = big ? 32 : 5, WIDE = 25, DEEP = 19, WAY = 3.2, MIDDLE = 6.5, seats = Math.round(Math.min(doc.n, area.size * 1.4) * doc.seated);
     a0 = Math.max(a0, clear);
     const map = new Map<string, number[]>(), sat: number[] = [], posts: number[] = [], key = Math.round(area.size) % 997;
     const put = (x: number, z: number, y: number, on: boolean, k: number): void => {
@@ -156,7 +198,7 @@ export class Throng {
     const way = (b: number): boolean => { const c = Math.abs(b) - MIDDLE / 2; return big && (c < 0 || c % (WIDE + WAY) > WIDE); };
     let n = 0, k = key * 100000, block = 0;
     for (let a = a0; a < a1 && n < doc.n; block++) {
-      const end = big ? Math.min(a1, a + DEEP) : a1, first = a, chairs = n < seats, deep = chairs ? 0.92 : 0.70, wide = chairs ? 0.56 : 0.62;
+      const end = big ? Math.min(a1, a + DEEP) : a1, first = a, chairs = n < seats, deep = chairs ? 0.92 : 0.68, wide = chairs ? 0.56 : 0.60;
       for (let r = 0; a < end && n < doc.n; r++, a += deep) for (let b = b0 + (chairs || r % 2 ? 0 : wide / 2); b < b1 && n < doc.n; b += wide) {
         if (way(b)) continue;
         k++;
@@ -193,7 +235,12 @@ export class Throng {
     const chairs = sat.length ? new THREE.InstancedMesh(seat(), new THREE.MeshStandardNodeMaterial({ color: 0x6d7880, roughness: 0.55 }), Math.min(sat.length / 4, 3000)) : null;
     if (chairs) { chairs.name = 'rows of chairs'; chairs.castShadow = chairs.receiveShadow = true; chairs.frustumCulled = false; chairs.count = 0; this.group.add(chairs); }
     this.size += n;
-    this.all.push({ doc, area, cells, chairs, seats: new Float32Array(sat), fence, share: 0, r: CELL });
+    // whoever has a flag holds it up
+    const held: number[][] = [], brought = doc.flags;
+    if (brought) for (const c of cells) for (let i = 0; i < c.n; i++) { const o = i * WHO, w = c.who, k = Math.floor(w[o] * 13 + w[o + 2] * 7919); if (hash(k, 21) < brought[0]) held.push([w[o], w[o + 1] - (w[o + 5] ? 0.35 : 0), w[o + 2], hash(k, 22) * 0.7 + 0.4, Math.floor(hash(k, 23) * brought[1].length), hash(k, 24)]); }
+    const waved = held.length ? flags(held, brought![1], this.clock) : null;
+    if (waved) this.group.add(waved);
+    this.all.push({ doc, area, cells, chairs, seats: new Float32Array(sat), fence, flags: waved, share: 0 });
   }
 
   /** Move the clock: they come before it begins and are gone soon after it ends. */
@@ -205,6 +252,7 @@ export class Throng {
       q.share = s * s * (3 - 2 * s);
       if (q.fence) q.fence.visible = t > from - 5 && t < to + 3;
       if (q.chairs) q.chairs.visible = t > from - 5 && t < to + 3;
+      if (q.flags) q.flags.visible = q.share > 0.6;
       for (const c of q.cells) this.here += this.count(c, q.share);
     }
   }
@@ -230,7 +278,8 @@ export class Throng {
 
   /** Choose how each is drawn. The nearest are added to `out`, to be drawn like everybody else. */
   show(camera: THREE.PerspectiveCamera, time: number, out: PersonAt[]): void {
-    const { mid, far, frustum, ball } = this, e = camera.position, zoom = Math.max(0.4, Math.min(4, Math.tan((25 * Math.PI) / 180) / Math.tan((camera.fov * Math.PI) / 360)));
+    const { mid, far, last, frustum, ball } = this, e = camera.position, zoom = Math.max(0.4, Math.min(4, Math.tan((25 * Math.PI) / 180) / Math.tan((camera.fov * Math.PI) / 360)));
+    this.clock.value = time;
     const near: { d: number; c: Cell; i: number }[] = [], seen: { q: Held; c: Cell; d: number }[] = [];
     frustum.setFromProjectionMatrix(this.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
     const moved = this.stale || !this.m.equals(this.was);
@@ -255,24 +304,29 @@ export class Throng {
     if (!moved && ++this.frame % 9) return;
     this.stale = false;
     seen.sort((p, q) => p.d - q.d);
-    let m = 0, f = 0, chairs = 0;
-    const [A, B] = far.at.map((q) => q.array as Float32Array);
+    let m = 0, chairs = 0;
+    const n2 = [0, 0], into = [far, last].map((q) => q.at.map((q) => q.array as Float32Array));
     for (const { q, c, d } of seen) {
       const n = this.count(c, q.share), skip = close.get(c);
       if (d < MID * zoom && m + n <= MIDS) {
         if (!c.a || Math.abs(time - c.t) > 1.2 + hash(c.x, c.z) * 1.5) this.pose(c, time);
         if (skip) { for (let i = 0; i < n; i++) if (!skip.has(i)) { const o = i * 4, t = m++ * 4; for (let k = 0; k < 4; k++) { mid.a[t + k] = c.a![o + k]; mid.b[t + k] = c.b![o + k]; mid.c[t + k] = c.c![o + k]; } } }
         else { mid.a.set(c.a!.subarray(0, n * 4), m * 4); mid.b.set(c.b!.subarray(0, n * 4), m * 4); mid.c.set(c.c!.subarray(0, n * 4), m * 4); m += n; }
-      } else for (let i = 0; i < n && f < FARS; i++, f++) {
-        const o = i * WHO, w = c.who, t = f * 4, F = this.faces[w[o + 4]];
-        A[t] = w[o]; A[t + 1] = w[o + 1]; A[t + 2] = w[o + 2]; A[t + 3] = w[o + 3];
-        B[t] = F.row; B[t + 1] = w[o + 5]; B[t + 2] = 0.97 + (((w[o + 6] * 91.7) % 1) - 0.5) * 0.12;
+      } else {
+        const k = d < LAST * zoom && n2[0] + n <= FARS ? 0 : 1, [A, B] = into[k];
+        for (let i = 0; i < n && n2[k] < (k ? LASTS : FARS); i++) {
+          const o = i * WHO, w = c.who, t = n2[k]++ * 4;
+          A[t] = w[o]; A[t + 1] = w[o + 1]; A[t + 2] = w[o + 2]; A[t + 3] = w[o + 3];
+          B[t] = this.faces[w[o + 4]].row; B[t + 1] = w[o + 5]; B[t + 2] = 0.97 + (((w[o + 6] * 91.7) % 1) - 0.5) * 0.12;
+        }
       }
     }
     mid.draw(m);
-    far.geo.instanceCount = f;
-    far.mesh.visible = f > 0;
-    if (f) for (const q of far.at) { q.clearUpdateRanges(); q.addUpdateRange(0, f * 4); q.needsUpdate = true; }
+    [far, last].forEach((p, k) => {
+      p.geo.instanceCount = n2[k];
+      p.mesh.visible = n2[k] > 0;
+      if (n2[k]) for (const q of p.at) { q.clearUpdateRanges(); q.addUpdateRange(0, n2[k] * 4); q.needsUpdate = true; }
+    });
     for (const q of this.all) if (q.chairs?.visible) {
       const S = q.seats, turn = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1), v = new THREE.Vector3(), R = (CHAIR_REACH * zoom) ** 2, most = q.chairs.instanceMatrix.count;
       chairs = 0;
