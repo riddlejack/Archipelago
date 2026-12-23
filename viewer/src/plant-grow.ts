@@ -5,6 +5,7 @@ import { mulberry } from './noise';
 import { mixed, GOLDEN, Plant, UP, V, bend, dirOn, petal, scale, type C3 } from './plant-body';
 import { FLOWERS, wildflower } from './plant-bloom';
 import { great, type Great } from './plant-great';
+import { hydrangea } from './plant-hydrangea';
 import { LOOKS, dressed, hedge, shrubby, type BrushDoc, type Grown } from './plant-bush';
 import { BROAD, FROND, LITTER, PADDLE, SMALL, SOLID, STALK, TWIG, onSheet } from './plant-sheet';
 import { stone } from './plant-sward';
@@ -156,7 +157,7 @@ function stems(seed: number, leaf: C3): Plant {
 /** where a plain colour lies on the sheet */
 const FLAT = () => onSheet(SOLID, 0, 0.5);
 
-export interface Bloom { form: string; colour: C3; eye: C3; size: number; h: readonly [number, number]; leaf?: C3; /** how much of its season is over, 0 to 1 */ late?: number; name?: string }
+export interface Bloom { form: string; colour: C3; eye: C3; size: number; h: readonly [number, number]; leaf?: C3; /** how much of its season is over, 0 to 1 */ late?: number; /** it stands close with its like, in wide clumps */ closed?: boolean; name?: string }
 
 /** Flowers in a small stand, sizes in metres over the plant's mean height. */
 function bloom(b0: Bloom, seed: number): Plant {
@@ -295,6 +296,7 @@ function bloom(b0: Bloom, seed: number): Plant {
 export function growPlants(form: string, seed: number, leaf: C3, extra: C3 | null, b?: Bloom, h: readonly [number, number] = [0.5, 1.5], own?: { doc: BrushDoc; cells: number[] }, box?: readonly [number, number, number]): Grown[] {
   const at = (t: number) => h[0] + (h[1] - h[0]) * t, ways = (n: number, f: (s: number) => Plant, radius: number): Grown[] => Array.from({ length: n }, (_, i) => ({ plant: f(seed + i * 7), radius, tall: 0 }));
   if (box) return [0, 1, 2].map((i) => hedge(seed + i * 7, leaf, extra, h[1], box));
+  if (form === 'hydrangea') return [0.15, 0.5, 0.85].map((t, i) => hydrangea(seed + i * 7, leaf, extra, at(t), [.70, .62, .66][i]));
   if (form === 'sage') return [[0.12, 0.72], [0.42, 1.0], [0.62, 0.74], [0.95, 1.05]].map(([t, R], i) => shrubby(form, seed + i * 7, leaf, extra, at(t), R));
   if (form === 'fern') return ways(2, (s) => fern(s, leaf), 0.8);
   if (form === 'tussock') return [0.25, 0.75].map((t, i) => tussock(seed + i * 7, leaf, extra, at(t)));

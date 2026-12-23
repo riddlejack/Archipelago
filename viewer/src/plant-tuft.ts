@@ -161,14 +161,15 @@ export function tuftMaterial(ring: typeof TUFTS[number], S: Shared, sheet: TuftS
     // in dry country tussock differs from tussock, straw beside grey-green
     base.assign(mix(base, vec3(0.90, 1.06, 0.62).mul(min(lum, 0.13)).mul(1.15), C.z.mul(smoothstep(0.38, 0.62, mix(n1.b, h.x, 0.45))).mul(oneMinus(lush)).mul(oneMinus(B.z)).mul(0.7)));
     base.mulAssign(mix(vec3(1), patches(n2, fine), mown));
+    const wild = smoothstep(0.24, 0.45, A.x).mul(oneMinus(B.z)).toVar(), stand = n1.b.mul(0.55).add(n2.b.mul(0.45)).toVar(); // tall grass is many kinds, each in stands of its own: some still green, some red
     const alive = mix(vec3(...(GREEN as [number, number, number])), vec3(...(GREY as [number, number, number])), C.z.mul(1.2).min(1)).toVar();
-    const dry = max(withered(base, alive), B.z).mul(oneMinus(lush.mul(0.6))).toVar();
+    const dry = max(withered(base, alive), B.z).mul(oneMinus(lush.mul(0.6))).mul(oneMinus(smoothstep(0.50, 0.64, stand).mul(wild).mul(0.55))).toVar();
     const some = clamp(dry.add(mix(r.w, h.y, A.w.mul(0.6)).sub(0.5).mul(0.55).mul(smoothstep(0, 0.3, dry)).mul(smoothstep(1, 0.7, dry))), 0.02, 0.97).toVar();
     const ratio = vec3(...(STRAW as [number, number, number])).div(alive).toVar(), leaf = base.div(mix(vec3(1), ratio, dry)).toVar();
     const tone = mix(float(0.74), float(1.28), r.x).mul(mix(float(0.84), float(1.18), h.x));
     vGreen.assign(leaf.mul(tone));
     // (part of the red seen from above was the earth's: withered grass is straw wherever it grows)
-    const straw = mix(leaf.mul(ratio), vec3(...(STRAW as [number, number, number])).mul(0.8), dry.mul(0.6)).toVar();
+    const straw = mix(leaf.mul(ratio), vec3(...(STRAW as [number, number, number])).mul(0.8), dry.mul(0.6)).mul(mix(vec3(1), vec3(0.86, 0.62, 0.46), smoothstep(0.47, 0.34, stand).mul(wild).mul(0.75))).toVar();
     vStraw.assign(vec4(straw.mul(tone), some));
     // tall grasses of hot country redden as they ripen, one stand before the next
     const rust = smoothstep(0.30, 0.48, A.x).mul(smoothstep(0.36, 0.66, mix(n2.g, h.y, 0.6)));

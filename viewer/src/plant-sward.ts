@@ -11,7 +11,7 @@ import { noiseTexture } from './noise';
 import { BED, FOREST, GRAVEL, MOWN, PlantGround, ROCK, SAND, SCRUB, SOIL } from './plant-ground';
 import { gathered } from './rocks';
 import type { Sky } from './sky';
-import { FALLEN, STREWN, fallenMap, leafMaterial, leaves, type FallenDoc } from './plant-leaves';
+import { FALLEN, LYING, STREWN, fallenMap, leafMaterial, leaves, type FallenDoc } from './plant-leaves';
 import { TUFTS, tuftMaterial, tuftRow, tuftShape, type TuftSheet } from './plant-tuft';
 import type { Layers } from './terrain';
 import { STONES, type Cut, type Ring } from './sward-sums';
@@ -42,8 +42,8 @@ export function swardTable(d: PlantsDoc): THREE.DataTexture {
 
 /** The sward's first two rows as the river has changed them: on a bar next to nothing where floods wash it, seedlings above and turf at the top of it; elsewhere a meadow kept full and tall. */
 export function watered(row: N, A: N, B: N, C: N, feed: N): void {
-  const bar = step(row.toFloat().sub(GRAVEL).abs(), 0.5).toVar(), up = smoothstep(0.70, 1.04, feed).toVar(), rich = mix(smoothstep(0.1, 0.7, feed), up, bar).toVar();
-  A.assign(vec4(A.x.mul(mix(float(1), mix(float(1.15), float(1.7), bar), rich)), max(A.y, mix(rich.mul(0.98), up.mul(up).mul(1.05), bar)), mix(A.z, float(0.0050), rich), mix(A.w, float(0.42), rich)));
+  const bar = step(row.toFloat().sub(GRAVEL).abs(), 0.5).toVar(), up = smoothstep(0.42, 0.98, feed).toVar(), rich = mix(smoothstep(0.1, 0.7, feed), up, bar).toVar();
+  A.assign(vec4(A.x.mul(mix(float(1), mix(float(1.15), float(1.7), bar), rich)), max(A.y, mix(rich.mul(0.98), up.mul(up).mul(1.05).add(up.mul(0.10)), bar)), mix(A.z, float(0.0050), rich), mix(A.w, float(0.42), rich)));
   B.z.assign(B.z.mul(oneMinus(rich.mul(0.7))));
   C.x.assign(mix(C.x, float(0.35), rich));
 }
@@ -270,7 +270,7 @@ export class Sward {
     for (const r of TUFTS) add(r, has(r.size, false), tuftShape(r), tuftMaterial(r, S, sheet));
     if (fallen) {
       const { n } = fallen.doc, side = g.half * 2, map = fallenMap(fallen.doc, fallen.bytes);
-      for (const ring of [FALLEN, STREWN]) {
+      for (const ring of [FALLEN, LYING, STREWN]) {
         const k = Math.floor(side / ring.size), a = new Uint8Array(k * k);
         for (let j = 0; j < k; j++) for (let i = 0; i < k; i++) if (fallen.bytes[(Math.floor(((j + 0.5) / k) * n) * n + Math.floor(((i + 0.5) / k) * n)) * 4 + 3] > 3) a[j * k + i] = 1;
         add(ring, a, leaves(ring), leafMaterial(ring, S, map, g.x0, g.z0, side));
