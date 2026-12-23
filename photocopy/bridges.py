@@ -595,6 +595,11 @@ def lay(w) -> None:
         if b.kind == "boardwalk":
             y = np.maximum(y, b.low + .45)
         b.y = y
+    for i, b in enumerate(B):  # the laser met people, lamps and cars where a deck comes to the street: it ends as high as that
+        for e in (0, 1):
+            if b.more.get("seen") and (i, e) not in free and g.contains(*b.c[-e], 10).all() and .25 < abs(off := float(b.y[-e]) - landing(b, e)[0]) < 1.6:
+                far = np.clip((b.length - b.s if e else b.s) / min(18, b.length / 2), 0, 1)
+                b.y = b.y - off * (1 - far * far * (3 - 2 * far))
     _beside(B)
     from . import bascule, greats
     bascule.settle(w, B)
@@ -630,6 +635,8 @@ def _stacked(B, free) -> None:
                     good += 1
             if good and not bad:
                 b.more["seen"] = True
+                if i in lain:
+                    b.more["flush"] = True
                 left.remove(i)
 
 
@@ -843,7 +850,8 @@ def _dig(w, B) -> None:
         x, z = x[m], z[m]
         from scipy.spatial import cKDTree
         i = cKDTree(b.c).query(np.column_stack([x, z]))[1]
-        cap = b.y[i] - np.minimum(.12 + .25 * np.minimum(b.s[i], b.length - b.s[i]), .6)
+        end = np.minimum(b.s[i], b.length - b.s[i])
+        cap = b.y[i] - (np.minimum(.03 + .05 * end, .15) if b.more.get("flush") else np.minimum(.12 + .25 * end, .6))
         G = w.ground[0]
         G[m] = np.minimum(G[m], cap)
 
@@ -861,6 +869,19 @@ def deck_height(w, x, z):
             q[near] = np.fmax(q[near], b.deck(s))
             y = q.reshape(np.shape(x))
     return y
+
+
+def bare(w, k: np.ndarray) -> np.ndarray:
+    """Nothing grows under a deck that lies close over the ground: what a satellite saw green there stands on it, in tubs."""
+    g, B = w.grids[0], w.data.get("bridges") or []
+    m = surface.rasterize([(b.outline.buffer(.5), 1) for b in B] or [(shapely.box(9e6, 9e6, 9.1e6, 9.1e6), 1)], g) > 0
+    if not m.any():
+        return k
+    x, z = (q[m] for q in g.centres())
+    m[m] = deck_height(w, x, z) - w.ground[0][m] < 2.6
+    n = k.shape[0] // m.shape[0]
+    soft = np.isin(k, (surface.SOIL, surface.GRASS, surface.FOREST, surface.SCRUB, surface.FIELD))
+    return np.where(np.kron(m, np.ones((n, n), bool)) & soft, surface.PAVING, k).astype(k.dtype)
 
 
 def street_height(w, p):

@@ -485,9 +485,17 @@ def _stand_houses(M, b, a, z, form) -> None:
         way = 1 if v > 0 else -1
         reach = max(abs(float(spot.d @ (b.at(s, 1.0) - b.at(s)))) * l, abs(float(spot.n @ (b.at(s, 1.0) - b.at(s)))) * h)
         long = max(l, h) + .4
-        if abs(v) - reach > half - .5:
-            block(M, Place(b, s), -min(long, s), min(long, b.length - s), *sorted((way * (half - .6), way * (abs(v) - reach + .3))), foot, -.02, BLANK, top=False)
-            block(M, Place(b, s), -min(long, s), min(long, b.length - s), *sorted((way * (half - .6), way * (abs(v) - reach + .3))), -.1, .0, LEVEL)
+        # (from where the deck is narrowest there: the map's outline steps in round some of them)
+        k = b.s[(b.s < s + long) if s < b.length / 2 else (b.s > s - long)]
+        inner = min([half - .6, *(b.wide(k) - .3)])
+        if abs(v) - reach > inner:
+            for y0, y1, kind, top in ((foot, -.02, BLANK, False), (-.1, .0, LEVEL, True)):
+                block(M, Place(b, s), -min(long, s), min(long, b.length - s), *sorted((way * inner, way * (abs(v) - reach + .3))), y0, y1, kind, top=top)
+        # and the walk comes round the house from the street, over whatever lies under the street
+        land = (-s, -min(long, s) + .1) if s < b.length / 2 else (min(long, b.length - s) - .1, b.length - s)
+        if land[1] - land[0] > .5:
+            for y0, y1, kind, top in ((foot, -.02, BLANK, False), (-.1, .0, LEVEL, True)):
+                block(M, Place(b, s), *land, *sorted((way * inner, way * (abs(v) + reach))), y0, y1, kind, top=top)
         style(M, spot, max(min(l, 4.2), 1.5), max(min(h, 4.2), 1.5), foot)
         # its door, on the walk
         way = b.at(s) - np.asarray(c)

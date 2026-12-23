@@ -188,7 +188,7 @@ export const SHAPES: Record<Craft | `${Craft}-aboard`, () => Gear> = {
 /** Froth a hull leaves: a low wave from its bow to either side, and the churn of its screw. It lies on the water, and stays where it was made. */
 function wakeMaterial(): THREE.MeshStandardNodeMaterial {
   const m = new THREE.MeshStandardNodeMaterial({ transparent: true, depthWrite: false, metalness: 0, roughness: 0.85 });
-  const A = attribute('at', 'vec4') as N, B = attribute('of', 'vec4') as N, P = positionGeometry as N, c = cos(A.w), s = sin(A.w);
+  const A = attribute('at', 'vec4') as N, B = attribute('craft', 'vec4') as N, P = positionGeometry as N, c = cos(A.w), s = sin(A.w);
   const x = P.x.mul(B.y.mul(0.5).add(P.z.mul(B.x).mul(0.62)).add(1.2)), z = B.x.mul(0.5).sub(P.z.mul(B.x).mul(2.9));
   const w = A.xyz.add(vec3(x.mul(c).add(z.mul(s)), 0.03, z.mul(c).sub(x.mul(s))));
   m.positionNode = w.add(normalize(cameraPosition.sub(w)).mul(0.05)); // (a hair nearer than the water)
@@ -213,7 +213,7 @@ function wakeMesh(): THREE.Mesh {
   g.setAttribute('normal', new THREE.Float32BufferAttribute(p.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
   g.setIndex(ix);
   const buf = new THREE.InstancedInterleavedBuffer(new Float32Array(MOST * 8), 8, 1).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedInterleavedBuffer;
-  g.setAttribute('at', new THREE.InterleavedBufferAttribute(buf, 4, 0)); g.setAttribute('of', new THREE.InterleavedBufferAttribute(buf, 4, 4));
+  g.setAttribute('at', new THREE.InterleavedBufferAttribute(buf, 4, 0)); g.setAttribute('craft', new THREE.InterleavedBufferAttribute(buf, 4, 4));
   g.instanceCount = 0;
   const m = new THREE.Mesh(g, wakeMaterial());
   m.frustumCulled = false; m.receiveShadow = true; m.visible = false; m.renderOrder = 6; // after the water (water.ts)
