@@ -1,4 +1,4 @@
-"""Bark: `python library/make/bark.py FOLDER`. FOLDER keeps what is downloaded.
+"""Bark: `python library/make/bark.py FOLDER`. FOLDER keeps what is downloaded. Without one, only the drawn kinds are made again.
 
 The scans are Poly Haven's (polyhaven.com), given to the public domain (CC0). The few kinds it has no scan of (`DRAWN`) are worked
 out here after photographs of them. Out come, in photocopy/library/bark/:
@@ -110,56 +110,130 @@ def coconut(rng, X, Y, W, H):
     return height, .95 - .50 * dark - .55 * cracks + .42 * (pale - .5) + .25 * (fine - .5) + .30 * (hair - .5) + .30 * lichen, None
 
 
+def _scar(X, Y, x, y, a, b, wob):
+    """A branch scar a metres broad and b high: how far inside its eye, and how strong its brow is, the dark fold that hangs down on both sides of it."""
+    dx, dy = _spot(X, Y, x, y, a, b)
+    eye = np.clip(1.25 - np.hypot(dx, dy - .35 * dx**2) + wob, 0, 1)
+    brow = np.clip(1 - np.abs(dy - 1.5 + .85 * np.abs(dx) ** 1.35) / (.42 + .5 * np.abs(wob)) - .55 * np.clip(np.abs(dx) - .8, 0, 9) + wob * 1.3, 0, 1) * (np.abs(dx) < 2.6)
+    return eye, brow
+
+
 def aspen(rng, X, Y, W, H):
-    """Smooth and chalky, creased across, with black eyes where branches were and dark rough patches."""
-    crease = _noise(rng, W, H, 3, 60, 3)
-    lines = np.clip((.20 - crease) / .15, 0, 1) * (_noise(rng, W, H, 3, 7, 3) > .45)
-    c = 1.0 + .16 * (_noise(rng, W, H, 5, 3, 5) - .5) - .16 * lines
-    height = .55 + .06 * _noise(rng, W, H, 30, 40, 3) - .05 * lines
-    wob = (_noise(rng, W, H, 26, 26, 3) - .5) * .5
-    for i in range(7):
-        dx, dy = _spot(X, Y, rng.random(), rng.random(), rng.uniform(.035, .085), rng.uniform(.012, .024))
-        d = np.hypot(dx, dy - .5 * dx**2) + wob
-        eye = np.clip(1.35 - d, 0, 1)
-        brow = np.clip(1 - np.abs(np.hypot(dx * .62, dy * .7 + .75 - .15 * dx**2) - 1) / .22 + wob * .6, 0, 1) * (dy < .4)
-        c -= 1.0 * np.clip(eye * 1.6, 0, 1) + .55 * brow
-        height += .30 * np.clip(eye, 0, .6) - .2 * np.clip(eye - .6, 0, 1) + .12 * brow
-    for i in range(26):
-        dx, dy = _spot(X, Y, rng.random(), rng.random(), rng.uniform(.008, .03), rng.uniform(.0018, .004))
-        c -= .55 * np.clip(1.4 - np.hypot(dx, dy) + wob, 0, 1)
-    rough = np.clip((_noise(rng, W, H, 6, 5, 5) - .86) / .08, 0, 1)
-    return height + .12 * rough * _noise(rng, W, H, 40, 30, 3), np.clip(c - .5 * rough, .10, 1.3), None
+    """Smooth and chalky, faintly creased across, with black eyes where branches were, each its own size and with a dark fold for a brow, and here
+    and there a rough warty patch."""
+    crease = _noise(rng, W, H, 3, 120, 3)
+    lines = np.clip((.17 - crease) / .15, 0, 1) * (_noise(rng, W, H, 3, 12, 3) > .5)
+    c = 1.0 + .20 * (_noise(rng, W, H, 5, 6, 5) - .5) + .08 * (_noise(rng, W, H, 70, 140, 3) - .5) - .13 * lines
+    height = .55 + .06 * _noise(rng, W, H, 30, 80, 3) - .05 * lines
+    wob = (_noise(rng, W, H, 26, 52, 4) - .5) * .7
+    y = 0.0
+    while y < .97:  # one here, two close together there, then none for a while
+        x, big = rng.random(), rng.choice([.45, .7, 1.0, 1.5], p=[.3, .3, .28, .12]) * rng.uniform(.8, 1.2)
+        eye, brow = _scar(X, Y, x, y, .042 * big, .0135 * big, wob)
+        c -= 1.10 * np.clip(eye * 3.2 - .3, 0, 1) + .85 * np.clip(brow * 2.2 - .4, 0, 1)
+        height += .30 * np.clip(eye, 0, .6) - .25 * np.clip(eye - .6, 0, 1) + .14 * brow
+        y += rng.choice([.02, .05, .09, .17], p=[.25, .35, .3, .1]) * rng.uniform(.5, .95)
+    for _ in range(46):
+        dx, dy = _spot(X, Y, rng.random(), rng.random(), rng.uniform(.006, .035), rng.uniform(.0008, .0022))
+        c -= .50 * np.clip(1.4 - np.hypot(dx, dy) + wob, 0, 1)
+    rough = np.clip((_noise(rng, W, H, 5, 7, 5) - .84) / .08, 0, 1)
+    wart = _noise(rng, W, H, 46, 80, 3)
+    return height + .16 * rough * wart, np.clip(c - .75 * rough * np.clip(1.35 - wart, 0, 1), .08, 1.3), None
 
 
 def birch(rng, X, Y, W, H):
-    """White paper with short dark dashes across, curling here and there, and black rough diamonds."""
-    c = 1.0 + .10 * (_noise(rng, W, H, 4, 4, 5) - .5)
-    height = .55 + .05 * _noise(rng, W, H, 6, 90, 3)
-    wob = (_noise(rng, W, H, 40, 40, 3) - .5) * .6
-    for i in range(110):
-        dx, dy = _spot(X, Y, rng.random(), rng.random(), rng.uniform(.01, .06), rng.uniform(.0015, .0035))
-        d = np.clip(1.3 - np.hypot(dx, dy) + wob * .5, 0, 1)
-        c -= .60 * d; height += .06 * d
-    for i in range(5):
-        dx, dy = _spot(X, Y, rng.random(), rng.random(), rng.uniform(.05, .13), rng.uniform(.03, .08))
-        d = np.clip((1 - np.abs(dx) - np.abs(dy) + wob) * 2.5, 0, 1)
-        c = c * (1 - .9 * d); height += d * (.30 * _noise(rng, W, H, 34, 16, 4) - .05)
-    peel = np.clip((_noise(rng, W, H, 3, 14, 4) - .80) / .05, 0, 1)
-    return height + .1 * peel, np.clip(c - .12 * peel, .06, 1.2), peel
+    """Chalk-white paper with fine dark dashes across, scuffed and peeling here and there, broken by black rough diamonds that stand proud of it."""
+    c = 1.0 + .13 * (_noise(rng, W, H, 4, 8, 5) - .5) + .05 * (_noise(rng, W, H, 5, 160, 3) - .5)
+    height = .45 + .05 * _noise(rng, W, H, 6, 180, 3)
+    wob = (_noise(rng, W, H, 40, 80, 3) - .5) * .6
+    for _ in range(230):
+        dx, dy = _spot(X, Y, rng.random(), rng.random(), rng.uniform(.006, .05) * rng.uniform(.4, 1), rng.uniform(.0007, .0016))
+        d = np.clip(1.3 - np.hypot(dx, dy) + wob * .6, 0, 1)
+        c -= rng.uniform(.25, .6) * d; height += .05 * d
+    grain, edge = _noise(rng, W, H, 36, 34, 5), (_noise(rng, W, H, 14, 22, 5) - .5) * 1.5
+    black = np.zeros((H, W))
+    for _ in range(11):  # broad diamonds, most of them pointed below, with a crack running on from their ends
+        x, y, a = rng.random(), rng.random(), rng.choice([.05, .09, .16, .22], p=[.3, .35, .25, .1]) * rng.uniform(.8, 1.2)
+        dx, dy = _spot(X, Y, x, y, a, a * rng.uniform(.22, .42))
+        black = np.maximum(black, np.clip((1 - np.abs(dx) ** .85 - np.abs(dy) ** .9 + edge * .55) * 4, 0, 1))
+        black = np.maximum(black, np.clip((1 - np.hypot(dx / 1.9, dy / .16) + edge * .4) * 3, 0, 1))
+    c = c * (1 - black) + black * (.07 + .16 * np.clip(grain - .35, 0, 1))
+    height += black * (.62 * grain - .10)
+    peel = np.clip((_noise(rng, W, H, 3, 26, 4) - .80) / .05, 0, 1) * (1 - black)
+    curl = np.clip((_noise(rng, W, H, 3, 26, 4) - .92) / .02, 0, 1) * (1 - black)
+    return height + .1 * peel + .12 * curl, np.clip(c - .07 * peel - .22 * curl, .05, 1.2), peel * .45
 
 
-DRAWN = dict(coconut=(coconut, (.95, .95), .022, (.27, .245, .20)), aspen=(aspen, (.9, .9), .007, (.52, .50, .42)), birch=(birch, (.8, .8), .008, (.66, .63, .57)))
+def white_poplar(rng, X, Y, W, H):
+    """Smooth and pale, with small dark diamonds in rows across that run together here and there into dark stitching."""
+    c = 1.0 + .16 * (_noise(rng, W, H, 4, 8, 5) - .5) + .12 * (_noise(rng, W, H, 90, 180, 3) - .5)
+    height = .50 + .05 * _noise(rng, W, H, 60, 120, 3)
+    grain, edge = _noise(rng, W, H, 70, 120, 4), (_noise(rng, W, H, 34, 60, 4) - .5) * 1.3
+    dark = np.zeros((H, W))
+    for y in np.cumsum(rng.uniform(.007, .024, 150)):
+        if y > 1:
+            break
+        big, close, x = rng.uniform(.6, 1.6), rng.uniform(.026, .09), rng.random()
+        for i in range(int(rng.uniform(.25, .95) / close)):
+            a = .0135 * big * rng.lognormal(0, .42)
+            dx, dy = _spot(X, Y, (x + i * close * rng.uniform(.8, 1.2)) % 1, y + rng.normal(0, .0025), a, a * rng.uniform(.40, .70))
+            dark = np.maximum(dark, np.clip((1 - np.abs(dx) - np.abs(dy) + edge * .45) * 7, 0, 1))
+    c = c * (1 - dark) + dark * (.07 + .26 * grain)
+    return height + dark * (.55 * grain - .02), np.clip(c, .06, 1.25), None
+
+
+def plane(rng, X, Y, W, H):
+    """Flakes as large as a hand come away and leave a map: pale cream where they went last, olive where the light has reached it since, and the old
+    grey-brown skin standing a flake's thickness above both."""
+    def field(across, up):
+        f = _noise(rng, W, H, across, up, 6)
+        return f + .10 * (_noise(rng, W, H, 22, 40, 3) - .5)
+    old, mid = field(12, 15), field(14, 19)
+    old, mid = np.clip((old - .56) / .012, 0, 1), np.clip((mid - .47) / .014, 0, 1)
+    fine, speck = _noise(rng, W, H, 60, 110, 4), _noise(rng, W, H, 26, 50, 4)
+    cream, olive, brown = np.array([1.36, 1.29, 1.00]), np.array([.84, .86, .56]), np.array([.55, .48, .38])
+    c = cream * (1 - mid[..., None]) + olive * mid[..., None]
+    c = c * (1 - old[..., None]) + brown * old[..., None]
+    c = c * (1 + .22 * (fine - .5) + .16 * (speck - .5))[..., None]
+    rim = np.abs(ndimage.gaussian_filter(old, 2.2, mode="wrap") - .5) < .30  # a flake's shadowed edge
+    c = c * (1 - .28 * rim * (old < .5))[..., None]
+    crack = np.clip((.20 - _noise(rng, W, H, 16, 22, 4)) / .10, 0, 1) * old
+    pit = np.clip((_noise(rng, W, H, 50, 90, 2) - .90) / .06, 0, 1)
+    return .35 + .14 * mid + .40 * old - .22 * crack + .07 * fine - .1 * pit, np.clip(c * (1 - .45 * crack - .3 * pit)[..., None], .05, 1.6), None
+
+
+def beech(rng, X, Y, W, H):
+    """Smooth and grey as a hide, clouded with pale lichen, with fine level creases and now and then the low arch of an old branch."""
+    c = 1.0 + .30 * (_noise(rng, W, H, 4, 6, 6) - .5) + .10 * (_noise(rng, W, H, 60, 120, 3) - .5)
+    lichen = np.clip((_noise(rng, W, H, 7, 11, 6) - .60) / .10, 0, 1) * (.5 + .5 * _noise(rng, W, H, 40, 80, 3))
+    moss = np.clip((_noise(rng, W, H, 3, 4, 7) - .55) / .5, 0, 1) * _noise(rng, W, H, 30, 60, 4)
+    crease = np.clip((.14 - _noise(rng, W, H, 4, 90, 3)) / .12, 0, 1) * _noise(rng, W, H, 4, 9, 3)
+    height = .5 + .10 * _noise(rng, W, H, 5, 7, 4) + .05 * _noise(rng, W, H, 60, 100, 3) - .12 * crease
+    c = c + .16 * lichen - .24 * crease
+    wob = (_noise(rng, W, H, 20, 40, 4) - .5) * .5
+    for _ in range(4):
+        big = rng.uniform(.5, 1.3)
+        eye, brow = _scar(X, Y, rng.random(), rng.random(), .045 * big, .018 * big, wob)
+        c -= .30 * eye + .16 * brow; height += .22 * eye + .10 * brow
+    rgb = np.repeat(np.clip(c, .3, 1.5)[..., None], 3, 2) * (1 + moss[..., None] * np.array([-.16, .02, -.26]))
+    return height, rgb, None
+
+
+# how, metres across and up, metres from its lowest to its highest, its usual colour
+DRAWN = dict(coconut=(coconut, (.95, .95), .022, (.27, .245, .20)), aspen=(aspen, (1.0, 2.0), .008, (.52, .50, .42)), birch=(birch, (.9, 1.8), .014, (.66, .63, .57)), white_poplar=(white_poplar, (.9, 1.8), .008, (.46, .47, .40)),
+             plane_flaking=(plane, (1.0, 2.0), .006, (.36, .34, .25)), beech=(beech, (1.1, 2.2), .006, (.24, .24, .21)))
 
 
 def drawn(ident: str) -> dict:
     how, metres, depth, usual = DRAWN[ident]
     rng = np.random.default_rng(len(ident) * 7 + 1)
-    Y, X = np.mgrid[0:PX, 0:PX] / PX
-    height, c, warm = how(rng, X, 1 - Y - 1 / PX, PX, PX)
+    W, H = PX, round(PX * metres[1] / metres[0])
+    Y, X = np.mgrid[0:H, 0:W] / [[[H]], [[W]]]
+    height, c, warm = how(rng, X, 1 - Y - 1 / H, W, H)
     lo, hi = np.percentile(height, [.5, 99.5])
     height = np.clip((height - lo) / (hi - lo), 0, 1)
-    share = np.repeat(c[..., None], 3, 2)
-    hue = (_noise(rng, PX, PX, 6, 6, 4) - .5)[..., None] * [.10, 0, -.12]
+    share = np.repeat(c[..., None], 3, 2) if c.ndim == 2 else c / c.mean((0, 1)) * c.mean()
+    hue = (_noise(rng, W, H, 6, 6 * H // W, 4) - .5)[..., None] * [.10, 0, -.12]
     share = share * (1 + hue) * (1 if warm is None else 1 + warm[..., None] * np.array([.12, -.06, -.22]))
     share = np.clip(share / share.mean((0, 1)) * .5, 0, 1) ** (1 / 2.2)
     f = OUT / f"{ident}.webp"
@@ -167,13 +241,17 @@ def drawn(ident: str) -> dict:
     return dict(name=ident + " (drawn)", metres=list(metres), depth=depth, colour=list(usual), size=f.stat().st_size, source="photocopy", licence="CC0-1.0")
 
 
-def main(keep: Path) -> None:
+def main(keep: Path | None) -> None:
     OUT.mkdir(parents=True, exist_ok=True)
-    keep.mkdir(parents=True, exist_ok=True)
-    rows = {k: make(k, *v, keep) for k, v in BARKS.items()} | {k: drawn(k) for k in DRAWN}
+    if keep:
+        keep.mkdir(parents=True, exist_ok=True)
+        rows = {k: make(k, *v, keep) for k, v in BARKS.items()}
+    else:
+        rows = json.loads((OUT / "bark.json").read_text())["assets"]
+    rows |= {k: drawn(k) for k in DRAWN}
     (OUT / "bark.json").write_text(json.dumps(dict(photocopy_bark=1, licence="CC0-1.0", assets=rows), indent=1) + "\n")
     print(len(rows), sum(r["size"] for r in rows.values()) / 1e6, "MB")
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]))
+    main(Path(sys.argv[1]) if len(sys.argv) > 1 else None)
