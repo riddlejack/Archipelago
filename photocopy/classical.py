@@ -713,11 +713,11 @@ def raise_masses(j, M, A, look, rng, measured=False):
             z = np.array(a) @ d
             Q = np.array([*P, *M.__dict__.get("wings", ())]) if look.grand else P  # it runs on over the wings as far as the last giant flat column
             e, n = Q @ d, np.array(o.out(d))
-            flush = [(np.array(s.a) @ d, np.array(s.a) @ d + s.L, np.array(s.a) @ n) for m, S, C, ahead in runs if ahead for s in C if np.dot(o.out(s.d), n) > 0.99 and s.eave > y and abs(np.array(s.a) @ n - w.max()) < 4]
+            flush = [(np.array(s.a) @ d, np.array(o.at(s.a, s.d, s.L)) @ d, np.array(s.a) @ n, np.array(o.at(s.a, s.d, s.L)) @ n) for m, S, C, ahead in runs if ahead for s in C if np.dot(o.out(s.d), n) > 0.99 and s.eave > y and abs(np.array(s.a) @ n - w.max()) < 4]
             far = 1.1 * q.r
             across = float(e.max() - e.min()) + 2 * far
             o.inscribe(M, tuple(np.array(a) + k), d, float(0.5 * (e.max() + e.min()) - z), y - q.high * 0.645, q.high * 0.31, text, room=0.985 * across,
-                       back=lambda x: 0.0 if abs(x + z - mid) < 0.5 * float(np.hypot(*(np.array(b) - a))) + 0.6 else float(w.max() - max((v for u0, u1, v in flush if u0 - 0.3 < x + z < u1 + 0.3), default=w.max())))
+                       back=lambda x: 0.0 if abs(x + z - mid) < 0.5 * float(np.hypot(*(np.array(b) - a))) + 0.6 else float(w.max() - max((v0 + (v1 - v0) * (x + z - u0) / (u1 - u0) for u0, u1, v0, v1 in flush if u0 - 0.4 < x + z < u1 + 0.4), default=w.max())))
         o.pediment(M, a, b, y, min(0.36 * x, (min(t[1] for t in temple) - y) * 0.85), q.r * 0.8, q.high * 0.22)
         if look.grand and j.near:
             rise = min(0.36 * x, (min(t[1] for t in temple) - y) * 0.85)

@@ -106,7 +106,7 @@ def carved(M, name: str, c, y: float, way, scale, kind=TRIM):
     M.P += [tuple(q) for q in P.tolist()]
     M.dress(kind, len(P))
     M.N += [tuple(q) for q in N.tolist()]
-    M.U += [(CUT + 40 * a / 255, 0.0) for a in z[name + "a"].tolist()]
+    M.U += [(CUT + 40 * a / 255, 1.0 if getattr(M, "plain", False) else 0.0) for a in z[name + "a"].tolist()]
     M.K += [kind] * len(P)
     M.R += [0] * len(P)
     M.T += [tuple(q) for q in (z[name + "t"].astype(int) + o).tolist()]
@@ -197,9 +197,13 @@ def moulding(M, path, profile, closed=False, kind=TRIM, ends=True, own=0):
         for s, i, o in ((-1, 0, 0), (1, len(p) - 1, -1)):
             d = p[1] - p[0] if s < 0 else p[-1] - p[-2]
             d = d / math.hypot(*d) * s
-            q = [(p[i][0] + m[i][0] * r, y, p[i][1] + m[i][1] * r) for r, y in profile]
-            q = q if s < 0 else q[::-1]
-            M.face(q[::-1], (d[0], 0.0, d[1]), kind)
+            back = min(r for r, _ in profile)
+            Q = lambda r, y: (p[i][0] + m[i][0] * r, y, p[i][1] + m[i][1] * r)
+            for (r0, y0), (r1, y1) in zip(profile, profile[1:]):  # a slice for each piece that climbs: its outline goes in and out, and no fan of triangles would keep to it
+                if y1 - y0 > 1e-4 and max(r0, r1) - back > 1e-3:
+                    q = [Q(back, y0), Q(r0, y0), Q(r1, y1), Q(back, y1)]
+                    q = q[1:] if r0 - back < 1e-3 else q[:2] + q[2:3] if r1 - back < 1e-3 else q
+                    M.face(q if s > 0 else q[::-1], (d[0], 0.0, d[1]), kind)
 
 
 def slab(M, pts, y0, y1, kind=TRIM, top=None):

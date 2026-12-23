@@ -75,3 +75,14 @@ def test_a_great_dome_s_ribs_eyes_and_lantern_face_outward():
     g = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]])
     assert ((g * N[T].mean(1)).sum(1) > -1e-6).all()
     assert tip == 40 and P[:, 1].max() < 41 and U.max() < 655 and len(T) < 9000
+
+
+def test_the_end_of_a_moulding_keeps_to_its_outline():
+    M = buildings.Mesh()
+    o.moulding(M, [(0, 0), (10, 0)], [(-.1, 0), (.2, 0), (.2, 1), (1, 1.4), (1, 1.6), (-.1, 1.62)])  # a frieze under a cornice that stands far out
+    P, N, _, T = shape(M)
+    end = T[np.abs(N[T[:, 0], 0]) > .9]
+    q = P[end]
+    area = np.linalg.norm(np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0]), axis=1).sum() / 2
+    assert abs(area - 2 * (.3 + .4 * .7 + .2 * 1.1 + .02 * .55)) < 1e-6 and M.plain is False
+    assert not ((q[:, :, 1] < .9) & (np.abs(q[:, :, 2]) > .21)).any()
