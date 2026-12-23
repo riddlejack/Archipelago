@@ -101,7 +101,7 @@ function rock(L: Layers, d: CliffsDoc, seen: THREE.Texture[] | null, pile: Uint8
     }
     const mid = smoothstep(4000, 300, dist).toVar();
     // nearer than this the photographed face has nothing finer to show, and the grain of any such rock takes over
-    const px = S ? S.px : 0.05, close = smoothstep(1400 * px, 120 * px, dist).toVar();
+    const px = S?.px ?? 0.05, close = smoothstep(1400 * px, 120 * px, dist).toVar();
     // the photographed face, read along whichever two of eight directions run nearest to the wall
     const great = px >= 0.2; // seen from miles off: its stains are where they are
     const real = { on: float(0) as N, col: vec3(1) as N, tilt: vec3(0) as N, open: float(1) as N };
