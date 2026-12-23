@@ -131,7 +131,7 @@ def sort(w, found: list[tuple[dict, object, bool]], marks: dict) -> tuple[list[t
             kept[len(out)] = marks[i]
             out.append((p, poly, near))
             continue
-        platforms = near and p.get("class") == "train_station" and len(sub or ()) > 3  # each roof over a platform is a part of its own
+        platforms = p.get("class") == "train_station" and len(sub or ()) > 3  # each roof over a platform is a part of its own
         if not sub or not platforms and not worth(p, sub) and not any(number(q.get("roof_height")) > STEEP for q, _ in sub):
             out.append((p, poly, near))
             continue
@@ -157,7 +157,7 @@ def sort(w, found: list[tuple[dict, object, bool]], marks: dict) -> tuple[list[t
             continue
         glass = not platforms and any(q.get("facade_material") == "glass" for q, _ in parts) or p.get("facade_material") == "glass"
         lean = [q for q, _ in parts if q.get("roof_shape") == "skillion" and number(q.get("roof_height")) > 40]
-        pile = _pile(parts)
+        pile = _pile(parts) if not platforms else []
         glass = glass or bool(lean) or len(pile) > 3 and p.get("subtype") not in ("religious",) and p.get("facade_material") is None
         kin = {k: p.get(k) for k in ("class", "subtype", "names", "name")} | {"part": True, "kin": p["id"], "whole": whole, "stands": at}
         if glass:
