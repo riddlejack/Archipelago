@@ -13,7 +13,7 @@ from ..raster import Grid
 from .dem import read_cog
 
 HOST = "https://dataforgood-fb-data.s3.amazonaws.com/hrsl-cogs/hrsl_general/"
-CREDIT = ("Population: High Resolution Settlement Layer, Meta and CIESIN Columbia University (CC BY 4.0), source imagery © Maxar", "https://registry.opendata.aws/dataforgood-fb-hrsl/")
+CREDIT = ("Population: High Resolution Settlement Layer, Meta and CIESIN Columbia University (CC BY 4.0), source imagery © 2016 DigitalGlobe", "https://registry.opendata.aws/dataforgood-fb-hrsl/")
 STEP, WEST, NORTH = 1 / 3600, -180.00041666666667, 71.330694444444433
 
 
