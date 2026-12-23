@@ -18,6 +18,8 @@ One command turns a photo, or a bare latitude and longitude, into a folder any s
 | `build.py` | `gather` downloads, `build` makes ground, water, classes, buildings and trees; every part leaves a `note` for the receipt |
 | `surface.py`, `trees.py` | the ground's materials; trees from the canopy |
 | `buildings.py` | every building's mesh and the two tables the shader reads: a row of 16 numbers a wall, a record of 40 a building. `roofs.py` cuts laser points into clean planes, `facades.py` holds the families of facade and which streets of the world wear them |
+| `infill.py` | houses where the satellite map of buildings (`sources/heights.py`) sees roofs and no map has drawn any, packed in the lie of the walls round about |
+| `quays.py` | the wall a crowded town meets the sea with, the level ground behind it and the deep water in front |
 | `landmarks.py` | knows a landmark from its tags, name and region and hands it to `churches.py`, `classical.py` or `towers.py`, built from `masses.py` and `ornament.py` |
 | `plants.py` | what could grow here, by climate, month and the ground's class: swards, brush, flowers, the water's edge |
 | `water.py` | rivers, lakes and the sea: level, flow, depth, colour from the satellite, and what water does to its banks |

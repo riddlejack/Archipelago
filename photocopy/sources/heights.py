@@ -91,12 +91,14 @@ def read(frame: Frame, grid: Grid) -> Heights | None:
 def level(tall: np.ndarray, sure: np.ndarray, area: float) -> float | None:
     """How tall the building on an outline of `area` square metres is, from the pixels inside it. None where the map saw no building.
 
-    Set against 8,272 buildings of fifteen cities whose height or number of floors is known, the pixels that seven in ten lie
-    under do best. The map draws the lowest too low and the tallest too tall, and a neighbour's height spills over a small house."""
+    Set against 8,199 buildings of fifteen cities whose height or number of floors is known, the height that seven pixels in ten
+    lie under does best. The map draws the lowest too low, blocks of ten to twenty floors a sixth too tall and nothing over a
+    hundred metres, and a neighbour's height spills over a small house. With that put right, and `lift`'s correction for the
+    place, half of them come out within three metres of the truth. Now and then it misses a tower altogether."""
     if not tall.size or sure.mean() < .2 or (q := float(np.percentile(tall, 70))) < 2:
         return None
-    h = float(np.interp(q, (2, 4, 6, 12, 16, 25, 37, 57, 85, 100), (3.2, 4.6, 6.6, 11.8, 15.2, 21.8, 31, 45, 66, 78)))
-    most = 2 * math.sqrt(area)
+    h = float(np.interp(q, (2, 4, 6, 12, 16, 25, 37, 57, 75, 85, 95, 100), (3.2, 4.6, 6.6, 11.8, 15.2, 22, 32, 49, 64, 75, 87, 94)))
+    most = 2 * math.sqrt(area) if area < 250 else 99
     return h if h < most else most + (h - most) * .3
 
 
@@ -162,7 +164,7 @@ def lift(maps: list[Heights | None], near: list, mid: list) -> tuple[int, float]
     for f in near + mid:
         if (f.props.get("height") or 99) < 2 * (f.props.get("num_floors") or 0):
             f.props["height"] = None  # somebody wrote the floors down twice
-    filler, all_, close = _fillers(mid), {}, {id(f) for f in near}
+    filler, all_, close = _fillers(near + mid), {}, {id(f) for f in near}
     for f in near + mid:  # the near one first: it is the one that gets drawn
         if f.geom.geom_type in ("Polygon", "MultiPolygon"):
             all_.setdefault(f.props["id"], []).append(f)
