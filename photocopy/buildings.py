@@ -450,6 +450,8 @@ def stand(j: Job, M: Mesh, blocks: list[Block], rng):
         foot = j.floor - 0.32
     main = [b for b in blocks if not b.extra]
     level = _footing(j, info)
+    if level is not None:
+        foot -= 3.0  # rubble goes down to the rock, and a cliff falls away faster than its survey
     style = dict(chance=rng.random(6), project=rng.random() < f.projecting, balcony=f.balcony if rng.random() < f.balconies else 0, escape=rng.random() < f.escape,
                  frame=rng.random() < f.frame, porch=rng.random() < f.porch, flight=rng.random() < f.flight)
     for b in main:
