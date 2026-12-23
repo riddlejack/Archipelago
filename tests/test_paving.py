@@ -166,3 +166,12 @@ def test_a_path_across_a_cliff_is_a_narrow_shelf():
     e = np.linspace(-1, 1, 9)
     h = np.stack([w.height(np.full(9, q), -60 + e) for q in (-65, -55, -45)])
     assert np.ptp(h, axis=1).max() < .9  # where the slope had two metres
+
+
+def test_a_word_on_the_road_stands_clear_of_the_stop_line():
+    from photocopy import carriage, markings
+    P, q = markings.Paint(), carriage.Way(np.array([[0., 0], [40, 0]]), [[-3, 3, "cars", 0]], "residential", 0, True, .3, 3.0, "", [])
+    markings._word(P, q, "STOP", 10, 1.5, 1, .3, 2.0)
+    r = np.array([row[:4] for row in P.rows], float)
+    assert 9.9 < r[:, [0, 2]].min() and r[:, [0, 2]].max() < 12.5
+    assert np.hypot(r[:, 2] - r[:, 0], r[:, 3] - r[:, 1]).max() < .6
