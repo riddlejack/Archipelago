@@ -1638,28 +1638,70 @@ def submarine(S: Ship, L: float, B: float, stars: bool) -> None:
         S.rope((c - l * .3, top + 5.0, 0), (L * .05, top + 1.4, 0), .03, .3)
 
 
-def mapped(S: Ship, h: Hull, parts, plan) -> None:
-    """What the map has drawn on her part by part, with a ship's walls, rails and masts."""
+def mapped(S: Ship, h: Hull, parts) -> None:
+    """What the map has drawn on her part by part. Its outlines are kept for the houses; what stands for a turret, a funnel or a mast becomes one.
+    `parts`: from what height, to what, how much of that is its roof, whether it is black, which way it slopes down if it is a gun, and its outline."""
     deck = h.deck_at(h.L / 2)
-    rows = []
-    for lo, hi, dark, thin, gun, g in parts:
-        rows.append((max(lo, deck - .3), hi, dark, thin, gun, g))
-    summit = max([hi for lo, hi, d, t, gun, g in rows if not d and not t and not gun and g.area > 50], default=0)
-    for lo, hi, dark, thin, gun, g in rows:
-        if hi - lo < .4:
+    guns = [p for p in parts if p[4] is not None]
+    rest = [p for p in parts if p[4] is None and p[1] - max(p[0], deck) > .4]
+    slim = lambda p: p[5].area < 8 and p[1] - p[0] > 5 or p[5].area < 40 and p[2] > .3 * (p[1] - p[0]) and p[2] > 2
+    masts, rest = [p for p in rest if slim(p)], [p for p in rest if not slim(p)]
+    middle = lambda p: np.array(p[5].centroid.coords[0])
+
+    def under(at, top, but=None):  # what it stands on
+        q = shapely.Point(at)
+        return max([p[1] for p in rest if p is not but and p[1] < top - 1.5 and p[5].buffer(.3).covers(q)], default=h.deck_at(float(at[0])))
+    while guns:  # barrels that lie side by side are of one mounting, and what they grow out of is its house
+        near = [g for g in guns if abs(math.remainder(g[4] - guns[0][4], TAU)) < .4 and np.hypot(*(middle(g) - middle(guns[0]))) < 7.5]
+        guns = [g for g in guns if not any(g is q for q in near)]
+        c, way = np.mean([middle(g) for g in near], 0), near[0][4]
+        f = np.array([math.cos(way), math.sin(way)])
+        house = min((p for p in rest if 6 < p[5].area < 420 and -2 < float((c - middle(p)) @ f) < 14), key=lambda p: float(np.hypot(*(middle(p) - c))), default=None)
+        if house is None or np.hypot(*(middle(house) - c)) > 14:
+            S.mount(float(c[0]), max(near[0][1] - 2.5, h.deck_at(float(c[0]))), float(c[1]), way, .12, min(len(near), 2))
             continue
-        x, z = g.centroid.x, g.centroid.y
-        if gun is not None:
-            S.barrel((x, hi - .8, z), (math.cos(gun), .06, math.sin(gun)), 5.6, .16)
-        elif thin:
-            S.mast(x, lo, lo + (hi - lo) * .6, hi, 1.6, ((.2, 6.0), (.6, 3.0)), ((.4, "lantern"),)) if hi - lo > 9 else S.tube([(x, lo, z), (x, hi, z)], .14, 8)
-        elif dark and hi - lo > 4 and g.area < 90:
-            x0, z0, x1, z1 = g.bounds
-            S.funnel(x, lo, hi, max(x1 - x0, 1.5), max(z1 - z0, 1.2), .05, min(1.3, (hi - lo) * .15))
-        else:
-            q = np.asarray(g.simplify(.12).exterior.coords)[:-1]
-            top = hi > summit - .6 and hi - lo > 4
-            S.house(q, lo, hi, None, None, (hi - 1.45, hi - .5, x) if top else None, 1 if g.area > 30 else 0, rails=g.area > 9)
+        rest = [p for p in rest if p is not house]
+        q = shapely.get_coordinates(house[5]) - middle(house)
+        long, wide = float(np.ptp(q @ f)), float(np.ptp(q @ (-f[1], f[0])))
+        high = min(max(wide * .38, 2.2), 4.2)
+        foot = under(middle(house), house[1] + .5)
+        y = max(house[1] + .6 - high, foot + .3)
+        S.turret(*(float(v) for v in (middle(house)[0], y, middle(house)[1])), False, len(near), long, wide, high, wide * .0205, wide * .85, .08, way, max(y - foot, .2) + .2, wide > 9)
+    done = []
+    for lo, hi, up, dark, _, g in sorted(masts, key=lambda p: -p[5].area):
+        c = middle((lo, hi, up, dark, _, g))
+        if any(np.hypot(*(c - q)) < 4 for q in done):
+            continue
+        done.append(c)
+        top = max(p[1] for p in masts if np.hypot(*(middle(p) - c)) < 4)
+        foot = under(c, top)
+        if top - foot < 7:
+            S.tube([(c[0], foot, c[1]), (c[0], top, c[1])], .14, 8)
+            continue
+        n = len(S.H.members)
+        first = len(S.H.P)
+        S.mast(float(c[0]), foot, foot + (top - foot) * .6, top + 3, min(max(math.sqrt(g.area) * .6, 1.4), 3.2), ((.0, min(h.B * .7, 12)), (.55, 4.5)), ((.35, "lantern"),))
+        if abs(c[1]) > .2:  # a mast is made over the middle line and moved to where it stands
+            o = S.d * c[1]
+            for k in range(first, len(S.H.P)):
+                x, v, z = S.H.P[k]
+                S.H.P[k] = (x + float(o[0]), v, z + float(o[1]))
+            for k in range(n, len(S.H.members)):
+                m = list(S.H.members[k])
+                m[0], m[2], m[4], m[6] = (float(v) for v in (m[0] + o[0], m[2] + o[1], m[4] + o[0], m[6] + o[1]))
+                S.H.members[k] = tuple(m)
+    summit = max([p[1] for p in rest if p[5].area > 50], default=0)
+    for p in rest:
+        lo, hi, up, dark, _, g = p
+        x0, z0, x1, z1 = g.bounds
+        round_ = len(g.exterior.coords) > 7 and 4 * math.pi * g.area / g.length ** 2 > .74
+        foot = under(middle(p), hi, p)
+        if g.area < 130 and hi - foot > 1.5 * min(x1 - x0, z1 - z0) and hi - foot > 4.5 and (round_ or dark) and abs((z0 + z1) / 2) < h.B * .2:
+            S.funnel((x0 + x1) / 2, foot, hi, max(x1 - x0, 1.5), max(z1 - z0, 1.2), .06, min(1.3, (hi - foot) * .15))
+            continue
+        q = np.asarray(g.simplify(.12).exterior.coords)[:-1]
+        top = hi > summit - .6 and hi - lo > 4
+        S.house(q, max(lo, deck - .3) if lo > deck else h.deck_at((x0 + x1) / 2) - .3, hi, None, None, (hi - 1.45, hi - .5, (x0 + x1) / 2) if top else None, 1 if g.area > 30 else 0, rails=g.area > 9)
 
 
 # -------------------------------------------------------------------------------------------------- which ship, and where
@@ -1798,9 +1840,9 @@ def raise_warship(s: dict, name: str, near: bool | None = None) -> K.Kit | None:
             black = any(str(q.get(k) or "").lower() in ("#000000", "black") for k in ("roof_color", "facade_color"))
             gun = q.get("roof_shape") == "skillion" and g.area < 6
             t = math.radians(float(q.get("roof_direction") or 0))
-            v = np.array([math.sin(t), -math.cos(t)])
-            rows.append((lo, hi, black, not gun and g.area < 8 and hi - lo > 5, math.atan2(float(v @ d), float(v @ a)) if gun else None, g))
-        mapped(S, h, rows, own(poly))
+            v = -np.array([math.sin(t), -math.cos(t)])  # a barrel is drawn as a slope, high at the muzzle
+            rows.append((lo, hi, float(q.get("roof_height") or 0) if q.get("roof_shape") == "pyramidal" else 0.0, black, math.atan2(float(v @ d), float(v @ a)) if gun else None, g))
+        mapped(S, h, rows)
         _quarterdeck(S, h, .12 * L, "stars" if stars else "ensign")
         _forecastle(S, h, -1 if stars else 1, .84 * L)
     else:

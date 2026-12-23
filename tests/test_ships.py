@@ -79,3 +79,18 @@ def test_camouflage_meets_on_the_plate():
         area[c] = area.get(c, 0) + shapely.Polygon(p).area
     assert math.isclose(area["#111111"], 1) and math.isclose(area["#222222"], 6) and math.isclose(area["#aaaaaa"], 1)
     assert paint.at(4, 1, 1) == "#222222" and paint.at(4, 1, -1) == "#aaaaaa"
+
+
+def test_parts_the_map_has_become_guns_funnels_and_masts():
+    box = lambda x, z, l, w: shapely.box(x - l / 2, z - w / 2, x + l / 2, z + w / 2)
+    ship = outline(190, 20)
+    part = lambda g, **k: (k, shapely.affinity.rotate(g, 33, origin=(0, 0)))
+    parts = [part(box(150, 0, 9, 8), height=11.0), *[part(box(157, z, 4, .5), height=13.0, roof_shape="skillion", roof_height=2.0, roof_direction=33.0 - 90) for z in (-2, 0, 2)], part(box(120, 0, 20, 12), height=19.0), part(box(120, 0, 30, 14), height=11.0),
+             part(shapely.Point(90, 0).buffer(2.2), height=22.0), part(shapely.Point(110, 0).buffer(1.8), height=32.0, roof_shape="pyramidal", roof_height=13.0), part(box(70, 0, 20, 10), height=11.0), part(box(45, 0, 12, 9), height=11.0), part(box(30, 0, 10, 9), height=10.0)]
+    M = warship.raise_warship(dict(p=dict(name="HMS Example"), g=ship, parts=parts, at=0.0, colour=None), "HMS Example", True)
+    P = np.array(M.P)
+    far = P @ np.array([math.cos(math.radians(33)), 0, math.sin(math.radians(33))])
+    muzzles = far[(P[:, 1] > 9.5) & (P[:, 1] < 13) & (far > 157) & (far < 175)]
+    assert len(muzzles) > 60  # three barrels reach out before the turret
+    assert P[:, 1].max() > 33 and warship.SOOT in M.C  # a mast with its pole, and a funnel black at the top
+    assert len(M.T) + 12 * len(M.members) < 130000
