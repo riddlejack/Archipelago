@@ -456,12 +456,15 @@ def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None,
         q[wet], lies[wet], earth[wet] = 0, False, False
     if walls:  # scraps over and between the roofs, that were read as neither one house nor the next: the town has roofs, tanks and gables of its own
         loose = (q > 0) & ~front & ~lies
+        grounded, on = np.zeros_like(loose), np.ones(w, bool)  # what has the ground under it all the way down may be a person or a post
+        for y in range(h - 1, -1, -1):
+            on = np.where(loose[y], on, lies[y])
+            grounded[y] = loose[y] & on
+        grounded = ndimage.binary_dilation(grounded, iterations=3) & loose
         bits, k = ndimage.label(loose)
-        thick = ndimage.binary_opening(loose, np.ones((9, 9)))
-        small = np.bincount(bits.ravel(), thick.ravel(), k + 1) < 0.03 * h * w
-        small[np.unique(bits[ndimage.binary_dilation(lies, iterations=3)])] = False  # what stands on the ground may be a person or a post
-        small[0] = False
-        q[small[bits]] = 0
+        great = np.bincount(bits.ravel(), ndimage.binary_opening(loose, np.ones((9, 9))).ravel(), k + 1) > 0.03 * h * w
+        great[0] = False
+        q[loose & ~grounded & ~great[bits]] = 0
     if surveyed:  # nothing is seen through measured ground: a bush read as beyond the bank it grows on stands on the bank
         for i, box in enumerate(ndimage.find_objects(lab), 1):
             if box is None:
