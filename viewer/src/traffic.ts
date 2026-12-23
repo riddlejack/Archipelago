@@ -135,8 +135,8 @@ export class Traffic {
       }
       if (b >= a) this.shut.set(p, [a, b]);
     };
-    for (const l of this.roads.lanes) if (nearestOn(l, q.x, q.z).d < q.r + 6) near(l, Math.max(...l.room));
-    for (const l of this.roads.lanes) for (const t of l.turns) if (Math.hypot(t.node.x - q.x, t.node.z - q.z) < q.r + 60) near(t, 1.2);
+    for (const l of this.roads.lanes) if (nearestOn(l, q.x, q.z).d < q.r + 6) near(l, q.r < 3 ? -0.2 : Math.max(...l.room)); // who only stands in the street is passed on either side
+    for (const l of this.roads.lanes) for (const t of l.turns) if (Math.hypot(t.node.x - q.x, t.node.z - q.z) < q.r + 60) near(t, q.r < 3 ? -0.2 : 1.2);
   }
   private readonly shut = new Map<Path, [number, number]>();
   /** Is a turn no way to take: it goes by the spot that is kept clear, or into a lane that does before there is room to stand? */
@@ -177,8 +177,9 @@ export class Traffic {
   /** Which way next: mostly on, mostly along the bigger road, never into a lane there is no way out of. `own`: from this very lane, there being no time to change. */
   private choose(c: Car, l: Lane, own: boolean): Turn | null {
     if (l.node.gate) return null;
-    const from: [Lane, number][] = [[l, 1]];
-    if (!own && !c.two && l.len > 45) for (const o of this.roads.sides(l)) if (o.pocket || this.may(c.kind, o)) from.push([o, o.pocket ? 1 : 0.3]);
+    const z = this.shut.get(l), dead = !!z && !(c.lane === l && c.s > z[0]); // it does not get by in this lane
+    const from: [Lane, number][] = [[l, dead ? 1e-4 : 1]];
+    if ((!own || dead) && !c.two && l.len > 45) for (const o of this.roads.sides(l)) if (o.pocket || this.may(c.kind, o)) from.push([o, o.pocket ? 1 : this.shut.has(o) ? 1e-4 : 0.3]);
     let sum = 0;
     const w = (t: Turn, k: number): number => {
       if (t.two && !c.two) return 0;
@@ -200,7 +201,8 @@ export class Traffic {
   private think(c: Car, n: number): void {
     while (c.plan.length < n) {
       const l = c.plan.length ? c.plan[c.plan.length - 1].to : c.turn ? c.turn.to : c.lane, here = !c.plan.length && !c.turn;
-      const t = this.choose(c, l, here && l.len - c.s < 22) ?? (here && !c.two ? this.choose(c, l, false) : null); // where this lane leads nowhere, squeeze over into one that does
+      const near = here && l.len - c.s < 22 && !(this.shut.size && c.v < 1 && l.turns.every((q) => this.barred(c, q)));
+      const t = this.choose(c, l, near) ?? (here && !c.two ? this.choose(c, l, false) : null); // where this lane leads nowhere, squeeze over into one that does
       if (!t) return;
       c.plan.push(t);
     }
