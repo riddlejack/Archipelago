@@ -54,6 +54,7 @@ One command turns a photo, or a bare latitude and longitude, into a folder any s
 | `landmarks.py` | knows a landmark from its tags, name and region and hands it to `churches.py`, `classical.py` or `towers.py`, built from `masses.py` and `ornament.py`; figures and leafy capitals are `library/carved.npz` (made by `library/make/carved.py`) |
 | `skyline.py` | takes tall buildings apart into the map's 3D parts, near and miles off: walls with windows go back to `buildings.py`; slanted glass, spires, domes and piles of round slices are stood up from `kit.py` |
 | `forecourt.py` | a mapped roof beside a listed filling station becomes its canopy, with pumps, lamps and a price board in the brand's colours, no badge copied |
+| `oldtowers.py` | what a tower of before the war wears over its windows: a base of dressed stone, corner strips and pilasters, cornices, piers that run past the parapet, urns |
 | `ships.py` | museum ships and others that stay, which the map keeps as buildings: hull, boot top, deck, rails and portholes, with the mapped houses, guns, funnels and masts, or those a ship of that length has |
 | `fountains.py` | what kind of fountain a basin gets by its country and size, its stone, and where its jets, veils and pools are (the page moves the water: `fountains.ts`) |
 | `screens.py` | the bright squares of the world (Times Square, Piccadilly Circus, Shibuya and others) and where on their fronts the lit boards hang (`screens.ts` shows them, `screens-art.ts` paints what they show) |
