@@ -27,7 +27,7 @@ let lines = 0;
 page.on('console', (m) => { const t = m.text(); if (!/GPU stall|\[vite\]|ReadPixels/.test(t) && lines++ < 20) console.log(m.type(), t.slice(0, 1200)); });
 page.on('pageerror', (e) => console.log('error', e.stack.slice(0, 900)));
 await page.goto(`http://localhost:${opt.port}/?world=/@fs${resolve(opt.world)}/&hold${opt.gpu ? '' : '&webgl'}${opt.query}`);
-await page.waitForFunction(() => window.photocopy?.ready, null, { timeout: 120000 }).catch(() => console.log('the world did not open'));
+await page.waitForFunction(() => window.photocopy?.ready, null, { timeout: 300000 }).catch(() => console.log('the world did not open'));
 let i = 0;
 for (const s of steps.length ? steps : ['']) {
   const t = Date.now();
