@@ -82,6 +82,8 @@ export class Sky {
   private readonly iced = uniform(1).setGroup(renderGroup);
   private readonly aloftDir = uniform(new THREE.Vector3(0, 1, 0)).setGroup(renderGroup);
   private readonly skyLight = uniform(new THREE.Vector3()).setGroup(renderGroup);
+  /** the part of the ground's light that it has straight from the sun */
+  private sunny = 0;
   private readonly groundLight = uniform(new THREE.Vector3()).setGroup(renderGroup);
   /** What comes from all round, sky above and ground below, onto a face whose slope up is `y`. */
   around(y: N): N { return mix(this.groundLight, this.skyLight, y.mul(0.5).add(0.5)); }
@@ -92,6 +94,7 @@ export class Sky {
     this.hollowed = h.amount.value as number;
     h.sky.value.copy(this.skyLight.value);
     h.ground.value.copy(this.groundLight.value);
+    h.sunny.value = this.sunny;
     h.sun.value.copy(this.key.value);
     h.tone(this.white(), this.mild.value, this.balance);
   }
@@ -429,7 +432,8 @@ export class Sky {
     for (let i = 0; i < near.length; i += 4) for (let c = 0, g = (near[i] + near[i + 1] + near[i + 2]) / 3; c < 3; c++) px[W * H * 4 + i + c] = THREE.DataUtils.toHalfFloat((near[i + c] * sunny + (g - near[i + c]) * (1 - sunny) * 0.7) * (1 - over * 0.96) + grey * LID * [1, 1, 1.01][c] * over * 0.96 * (1 - near[i + 3]));
     this.table.needsUpdate = true;
     const T = air.sunlight([d.x, d.y, d.z]);
-    const veil = 1 - over * 0.99;
+    // thin high cloud lets the sun through and scatters part of it: shadows go softer and are better lit
+    const strewn = 0.28 * (this.high.value as number) * THREE.MathUtils.smoothstep(d.y, 0.05, 0.2) * (1 - over), veil = (1 - over * 0.99) * (1 - strewn);
     this.discLight.value.set(T[0], T[1], T[2]).multiplyScalar(SUN);
     const { air: own, haze } = air.near();
     this.extAir.value.set(...own);
@@ -484,6 +488,7 @@ export class Sky {
     const town = this.townGlow.value * night;
     const shut = 0.85 * (1 - over * over * 0.8);
     this.skyLight.value.set(mean[0] * SUN + 0.0014 * night + 0.0006 * town, mean[1] * SUN + green + 0.0021 * night + 0.0001 * town, mean[2] * SUN + 0.0030 * night - 0.0008 * town).multiplyScalar(shut);
+    for (let c = 0; c < 3; c++) this.skyLight.value.setComponent(c, this.skyLight.value.getComponent(c) + (T[c] * SUN * strewn * Math.max(0, d.y) * 0.5) / Math.PI);
     // the same lean from violet to blue for what it throws on things
     const lean = dusk * (1 - night);
     this.skyLight.value.multiply(new THREE.Vector3(1 - 0.18 * lean, 1 + 0.03 * lean, 1));
@@ -494,6 +499,7 @@ export class Sky {
     // white ground lights the clouds from below; a town keeps its streets dark
     const snow = THREE.MathUtils.smoothstep(this.told?.deep ?? 0, 0.002, 0.06) * (1 - 0.35 * this.townGlow.value), g = this.groundColour.value.clone().lerp(new THREE.Color(0.72, 0.74, 0.77), snow * 0.8);
     [g.r, g.g, g.b].forEach((a, c) => this.groundLight.value.setComponent(c, a * (T[c] * SUN * veil * Math.max(0, d.y) / Math.PI + mean[c] * SUN) + [0.0015, 0.0011, 0.0007][c] * town));
+    { const s = T[1] * SUN * veil * Math.max(0, d.y) / Math.PI; this.sunny = (g.g * s) / Math.max(1e-6, this.groundLight.value.y); }
     this.day.value = Math.min(1.2, E / 17);
     // and with the sun on the horizon a camera is set for the sky, not for the ground
     const low = THREE.MathUtils.smoothstep(d.y, -0.16, -0.04) * (1 - THREE.MathUtils.smoothstep(d.y, 0.05, 0.3));
