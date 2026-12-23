@@ -2,7 +2,7 @@
 // Beside them: the glow round every lamp, the wires, and what lies flat in the road.
 import * as THREE from 'three/webgpu';
 import {
-  Fn, abs, atan, attribute, cameraPosition, cameraWorldMatrix, clamp, cos, cross, dot, float, floor, fract, int, ivec2, length, max, min, mix, mod, normalize, oneMinus, positionGeometry, renderGroup, select, sin,
+  Fn, abs, atan, attribute, cameraPosition, cameraWorldMatrix, clamp, cos, cross, dot, exp2, float, floor, fract, int, ivec2, length, max, min, mix, mod, normalize, oneMinus, positionGeometry, renderGroup, select, sin,
   smoothstep, sqrt, step, texture, textureLoad, transformNormalToView, uniform, varying, vec2, vec3, vec4,
 } from './nodes';
 import { noiseTexture } from './noise';
@@ -19,7 +19,7 @@ export class Glow {
   readonly screen = uniform(1).setGroup(renderGroup) as N;
   /** metres a pixel covers, at one metre away */
   readonly pixel = uniform(0.001).setGroup(renderGroup) as N;
-  /** one texel for each thing that changes: 0 go, 1 amber, 2 stop; or for people 0 wait, 1 walk, 3 dark */
+  /** one texel for each thing that changes: 0 go, 1 amber, 2 stop; or for people 0 wait, 1 walk, 3 dark, and then the bars lit of the two figures that count down */
   readonly states: THREE.DataTexture;
   constructor(readonly sky: Sky, clocks: number, readonly america: boolean) {
     this.states = new THREE.DataTexture(new Uint8Array(Math.max(1, clocks) * 4), Math.max(1, clocks), 1);
@@ -27,12 +27,12 @@ export class Glow {
   }
   /** Is the lamp of this sort, on this clock, lit? */
   lit(glow: N, clock: N): N {
-    const s = floor(textureLoad(this.states, ivec2(int(clock.add(0.5)), 0), int(0)).r.mul(255).add(0.5)), is = (a: N, b: number): N => step(abs(a.sub(b)), 0.5);
-    return is(glow, GLOW.red).mul(is(s, 2)).add(is(glow, GLOW.amber).mul(is(s, 1))).add(is(glow, GLOW.green).mul(is(s, 0))).add(is(glow, GLOW.wait).mul(is(s, 0))).add(is(glow, GLOW.walk).mul(is(s, 1)));
+    const t = floor(textureLoad(this.states, ivec2(int(clock.add(0.5)), 0), int(0)).mul(255).add(0.5)), s = t.r, bar = glow.sub(GLOW.count), bars = select(bar.lessThan(6.5), t.g, t.b), one = step(0.25, fract(floor(bars.div(exp2(floor(mod(bar.add(0.5), 7)))).add(0.001)).mul(0.5))), is = (a: N, b: number): N => step(abs(a.sub(b)), 0.5);
+    return is(glow, GLOW.red).mul(is(s, 2)).add(is(glow, GLOW.amber).mul(is(s, 1))).add(is(glow, GLOW.green).mul(is(s, 0))).add(is(glow, GLOW.wait).mul(is(s, 0))).add(is(glow, GLOW.walk).mul(is(s, 1))).add(step(GLOW.count - 0.5, glow).mul(one));
   }
   hue(glow: N): N {
     const wait = this.america ? vec3(1, 0.30, 0.05) : vec3(1, 0.05, 0.02), walk = this.america ? vec3(0.9, 0.95, 1) : vec3(0.05, 1, 0.45);
-    return select(glow.lessThan(2.5), vec3(1, 0.02, 0.006), select(glow.lessThan(3.5), vec3(1, 0.26, 0.004), select(glow.lessThan(4.5), vec3(0.01, 0.85, 0.26), select(glow.lessThan(5.5), wait, walk))));
+    return select(glow.lessThan(2.5), vec3(1, 0.02, 0.006), select(glow.lessThan(3.5), vec3(1, 0.26, 0.004), select(glow.lessThan(4.5), vec3(0.01, 0.85, 0.26), select(glow.lessThan(5.5), wait, select(glow.lessThan(7.5), walk, wait)))));
   }
 }
 
@@ -45,25 +45,31 @@ export function propMaterial(g: Glow, glass = false): THREE.MeshStandardNodeMate
   const cs = cos(at.w), sn = sin(at.w), turn = (v: N): N => vec3(v.x.mul(cs).add(v.z.mul(sn)), v.y, v.z.mul(cs).sub(v.x.mul(sn)));
   m.positionNode = Fn(() => {
     const p = vec3(positionGeometry).toVar();
-    p.z.assign(select(p.z.greaterThan(0.4), p.z.sub(0.4).mul(more.y).add(0.4), p.z));
+    p.z.assign(select(p.z.greaterThan(0.4).and(more.y.greaterThan(0)), p.z.sub(0.4).mul(more.y).add(0.4), p.z));
     // feet go down into sloping ground
     p.y.assign(select(abs(p.y).lessThan(0.0005), float(-0.3), p.y));
+    // a post made too tall is let down to its height: what is over 1.2 m sinks, and no further than that
+    p.y.assign(select(p.y.greaterThan(1.2).and(more.y.lessThan(0)), max(p.y.add(more.y), 1.2), p.y));
+    // what one lamp shows in several shapes, one over another: those that are out lie behind the panel
+    if (g.america) { const c = attribute('stuff', 'vec3').z as N; p.z.subAssign(step(GLOW.wait - 0.5, c).mul(step(0.5, abs(c.sub(GLOW.tint)))).mul(oneMinus(clamp(g.lit(c, more.x), 0, 1))).mul(0.02)); }
     return turn(p).add(at.xyz);
   })();
   m.normalNode = transformNormalToView(normalize(varying(turn(attribute('normal', 'vec3')))));
   const tint = varying(unpack(more.z)) as N, glow = stuff.z;
-  m.colorNode = vec4(mix(paint, tint.mul(tint), step(GLOW.tint - 0.5, glow)), glass ? 0.22 : 1);
+  m.colorNode = vec4(mix(paint, tint.mul(tint), step(abs(glow.sub(GLOW.tint)), 0.5)), glass ? 0.22 : 1);
   m.roughnessNode = stuff.x;
   m.metalnessNode = stuff.y;
   if (glass) return m;
-  const code = attribute('stuff', 'vec3').z as N, lamp = step(abs(code.sub(GLOW.lamp)), 0.5), lens = step(1.5, code).mul(step(code, GLOW.tint - 0.5));
+  const code = attribute('stuff', 'vec3').z as N, lamp = step(abs(code.sub(GLOW.lamp)), 0.5), lens = step(1.5, code).mul(oneMinus(step(abs(code.sub(GLOW.tint)), 0.5)));
   const lampLight = unpack(more.z).mul(more.w).mul(g.sky.darkness).mul(5);
-  m.emissiveNode = varying(lampLight.mul(lamp).add(g.hue(code).mul(g.lit(code, more.x)).mul(lens).mul(1.25))).mul(g.screen);
+  m.emissiveNode = varying(lampLight.mul(lamp).add(g.hue(code).mul(g.lit(code, more.x)).mul(lens).mul(0.45))).mul(g.screen);
   return m;
 }
 
 /** Everything of one kind, wherever it stands. */
 export class Stock {
+  /** triangles drawn of it now */
+  triangles = 0;
   readonly at: number[] = [];
   readonly more: number[] = [];
   private readonly meshes: THREE.Mesh[] = [];
@@ -106,7 +112,9 @@ export class Stock {
       const l = L < r0 ? 0 : 1, k = n[l]++ * 4, a = this.bufs[l][0].array, b = this.bufs[l][1].array;
       for (let c = 0; c < 4; c++) { a[k + c] = A[i + c]; b[k + c] = M[i + c]; }
     }
+    this.triangles = 0;
     for (const l of [0, 1]) {
+      this.triangles += (n[l] * this.meshes[l].geometry.index!.count) / 3;
       this.meshes[l].visible = n[l] > 0;
       (this.meshes[l].geometry as THREE.InstancedBufferGeometry).instanceCount = n[l];
       if (!n[l]) continue;
@@ -180,30 +188,53 @@ export interface Plate { x: number; y: number; z: number; yaw: number; nx: numbe
 /** A round cover, a drain; and round a tree's trunk a square of soil, a longer bed of it, an iron grate. */
 export const enum Lid { cover, drain, soil, bed, iron }
 
+const FILLED = new Set('DE AT CH NL PL CZ LU DK HU SK SI'.split(' ')), OBLONG = new Set('GB IE HK SG MY'.split(' ')), STUDS = new Set('US CA AU NZ PH'.split(' '));
+/** How far the iron of a cover stands up at p, 0 to 1, by what each country casts on it. */
+function casting(p: N, cc: string): N {
+  const r = length(p) as N, a = atan(p.y, p.x) as N, on = (d: N, w: number): N => smoothstep(0.0016, -0.0016, abs(d).sub(w)), studs = (size: number, fill: number): N => { const c = abs(fract(p.div(size)).sub(0.5)); return smoothstep(fill / 2 + 0.05, fill / 2 - 0.05, max(c.x, c.y)); };
+  const seam = oneMinus(on(r.sub(0.302), 0.0035)), hole = oneMinus(smoothstep(0.013, 0.010, length(vec2(abs(p.x).sub(0.24), p.y))));
+  if (OBLONG.has(cc)) { // two halves meeting on a slant, chequered
+    const edge = max(abs(p.x).sub(0.30), abs(p.y).sub(0.22)), lid = smoothstep(-0.014, -0.018, edge), c = abs(fract(vec2(p.x.add(p.y), p.x.sub(p.y)).div(0.055)).sub(0.5)), split = oneMinus(on(p.x.mul(0.22).sub(p.y.mul(0.30)).div(0.372), 0.003));
+    return max(smoothstep(0.36, 0.30, max(c.x, c.y)).mul(lid).mul(split), step(-0.005, edge));
+  }
+  if (FILLED.has(cc)) { const cross = min(abs(p.x), abs(p.y)); return max(max(on(r.sub(0.28), 0.02), on(r.sub(0.33), 0.018)), on(r.sub(0.13), 0.012)).max(on(cross, 0.013).mul(step(r, 0.28))).mul(seam).mul(hole); }
+  if (cc === 'JP') { // a flower in a ring of waves
+    const petal = r.sub(cos(a.mul(5)).mul(0.055).add(0.135)), inner = r.sub(cos(a.mul(5).add(3.14)).mul(0.02).add(0.05)), wave = sin(a.mul(36)).mul(0.01).add(r).sub(0.25);
+    return max(max(on(petal, 0.007), on(inner, 0.006)), max(on(wave, 0.005), max(on(r.sub(0.285), 0.005), studs(0.024, 0.6).mul(step(petal, -0.012)).mul(step(0.012, inner))))).max(on(r.sub(0.33), 0.018)).mul(seam);
+  }
+  if (STUDS.has(cc)) return max(studs(0.045, 0.62).mul(step(r, 0.262)).mul(step(0.062, r)), max(on(r.sub(0.28), 0.012), max(on(r.sub(0.326), 0.018), on(r.sub(0.048), 0.006)))).mul(seam).mul(hole);
+  const spokes = abs(fract(a.div(6.2832).mul(24)).sub(0.5)).sub(0.5).negate().mul(r).mul(0.26);
+  return max(max(on(spokes, 0.0055).mul(step(0.10, r)).mul(step(r, 0.262)), max(on(r.sub(0.092), 0.006), on(r.sub(0.18), 0.006))), max(max(on(r.sub(0.275), 0.012), on(r.sub(0.326), 0.018)), studs(0.03, 0.55).mul(step(r, 0.08)))).mul(seam).mul(hole);
+}
+
 /** What lies flat in the street: covers, drains, and the squares that trees stand in. */
-export function plates(list: Plate[]): THREE.Mesh {
+export function plates(list: Plate[], cc: string): THREE.Mesh {
   const geo = quad(list.length, { at: [list.flatMap((h) => [h.x, h.y, h.z, h.yaw]), 4], lie: [list.flatMap((h) => [h.nx, h.nz, h.kind, h.seed]), 4] });
   geo.setIndex([0, 2, 1, 0, 3, 2]); // face up
-  const m = new THREE.MeshStandardNodeMaterial({ alphaTest: 0.5 });
+  const m = new THREE.MeshStandardNodeMaterial({ alphaTest: 0.5 }), grille = STUDS.has(cc) ? [0.46, 0.29] : [0.25, 0.25], oblong = OBLONG.has(cc), filled = FILLED.has(cc);
   const at = attribute('at', 'vec4') as N, lie = attribute('lie', 'vec4') as N, n = normalize(vec3(lie.x, 1, lie.y)), cs = cos(at.w), sn = sin(at.w);
-  const flat = positionGeometry.xy.mul(select(lie.z.lessThan(0.5), vec2(0.36, 0.36), select(lie.z.lessThan(1.5), vec2(0.42, 0.26), select(abs(lie.z.sub(3)).lessThan(0.5), vec2(1.05, 0.62), vec2(0.64, 0.64))))) as N, tree = step(1.5, lie.z) as N;
+  const flat = positionGeometry.xy.mul(select(lie.z.lessThan(0.5), vec2(0.36, 0.36), select(lie.z.lessThan(1.5), vec2(...grille), select(abs(lie.z.sub(3)).lessThan(0.5), vec2(1.05, 0.62), vec2(0.64, 0.64))))) as N, tree = step(1.5, lie.z) as N;
   const x = flat.x.mul(cs).add(flat.y.mul(sn)), z = flat.y.mul(cs).sub(flat.x.mul(sn)), w = at.xyz.add(vec3(x, x.mul(lie.x).add(z.mul(lie.y)).negate(), z)), d = cameraPosition.sub(w);
   // drawn a little toward the eye, so that ground a few millimetres off does not swallow it
   m.positionNode = select(length(d).lessThan(mix(float(70), float(180), tree)), w.add(n.mul(0.012)).add(d.mul(0.006)), vec3(0, -1e4, 0));
-  m.normalNode = transformNormalToView(varying(n));
   const p = varying(flat) as N, kind = varying(lie.z) as N, grate = step(0.5, kind), pit = step(1.5, kind), iron = step(3.5, kind), seed = varying(lie.w), r = length(p);
-  const cell = fract(p.div(0.052)).sub(0.5), bump = smoothstep(0.34, 0.24, max(abs(cell.x), abs(cell.y))).mul(step(r, 0.27)), rim = smoothstep(0.285, 0.29, r).mul(smoothstep(0.305, 0.30, r));
-  const cover = mix(vec3(0.035), vec3(0.075), bump).mul(oneMinus(rim.mul(0.85)));
-  const slot = step(0.45, fract(p.x.div(0.05))).mul(step(abs(p.x), 0.36)).mul(step(abs(p.y), 0.20)).mul(step(0.018, abs(p.y)));
+  // cast iron: what stands up is polished by tyres and shoes, what lies low holds the dirt
+  const slotAt = (q: N): N => smoothstep(0.30, 0.22, abs(fract(q.x.div(0.046)).sub(0.5))).mul(step(abs(q.x), grille[0] - 0.045)).mul(step(abs(q.y), grille[1] - 0.045)).mul(step(0.014, abs(abs(q.y).sub(grille[1] > 0.27 ? 0.085 : 0))));
+  const close = smoothstep(16, 5, length(cameraPosition.sub(varying(w)))) as N, high = (q: N): N => mix(casting(q, cc), oneMinus(slotAt(q)), grate), e = 0.0022, up = high(p) as N;
+  const lean = vec2(high(p.add(vec2(e, 0))).sub(high(p.sub(vec2(e, 0)))), high(p.add(vec2(0, e))).sub(high(p.sub(vec2(0, e))))).div(e * 2).mul(0.0035).mul(close).mul(oneMinus(pit)), c1 = varying(cs), s1 = varying(sn);
+  m.normalNode = transformNormalToView(normalize(varying(n).sub(vec3(c1, 0, s1.negate()).mul(lean.x)).sub(vec3(s1, 0, c1).mul(lean.y))));
+  const rust = texture(noiseTexture(), p.div(0.7).add(seed.mul(11))) as N, worn = mix(vec3(0.085, 0.080, 0.074), vec3(0.075, 0.052, 0.036), smoothstep(0.45, 0.75, rust.r).mul(0.7)), low = vec3(0.026, 0.023, 0.020).add(rust.g.mul(0.02));
+  const poured = vec3(0.20, 0.19, 0.17).mul(rust.b.mul(0.4).add(0.75)), cover = mix(filled ? mix(poured, low, step(0.302, r)) : low, worn, up);
+  const slot = slotAt(p);
   // trodden soil with last year's leaves in it, edged with stone; or rings of iron bars with soil between them and round the trunk
   const hx = mix(float(0.64), float(1.05), pit.mul(oneMinus(step(0.5, abs(kind.sub(3)))))), hy = mix(float(0.64), float(0.62), pit.mul(oneMinus(step(0.5, abs(kind.sub(3)))))), edge = max(abs(p.x).sub(hx), abs(p.y).sub(hy)).negate(), fine = texture(noiseTexture(), p.div(0.9).add(seed.mul(7))), wide = texture(noiseTexture(), p.div(3.1).add(seed.mul(3)));
   const soil = mix(vec3(0.050, 0.037, 0.025), vec3(0.115, 0.088, 0.060), fine.g.mul(0.6).add(wide.r.mul(0.4))).add(vec3(0.10, 0.070, 0.028).mul(smoothstep(0.72, 0.80, fine.b))).mul(mix(float(1), float(0.55), smoothstep(0.45, 0.15, r)));
   const setts = vec3(0.24, 0.235, 0.22).mul(fine.r.mul(0.5).add(0.7)).mul(mix(float(0.35), float(1), smoothstep(0.0, 0.012, min(edge, abs(edge.sub(0.095)))))), kerbed = step(edge, 0.095);
   const bars = step(0.42, fract(r.div(0.062))).mul(step(0.25, r)), spokes = step(abs(fract(atan(p.y, p.x).div(6.2832).mul(8)).sub(0.5)), float(0.035).div(r.max(0.1))).mul(step(0.23, r)), rimmed = max(step(edge, 0.05), step(abs(r.sub(0.24)), 0.018)), metal = clamp(max(max(bars, spokes), rimmed), 0, 1);
   const square = mix(mix(soil, setts, kerbed), mix(soil.mul(0.45), vec3(0.060, 0.056, 0.052), metal), iron);
-  m.colorNode = vec4(mix(mix(cover, mix(vec3(0.06), vec3(0.004), slot), grate).mul(seed.mul(0.5).add(0.75)), square, pit), select(grate.greaterThan(0.5), float(1), step(r, 0.345)));
-  m.roughnessNode = mix(float(0.55), mix(float(0.95), float(0.6), metal.mul(iron)), pit);
-  m.metalnessNode = mix(float(0.35), metal.mul(iron).mul(0.35), pit);
+  m.colorNode = vec4(mix(mix(cover, mix(worn, vec3(0.003), slot), grate).mul(seed.mul(0.4).add(0.8)), square, pit), select(grate.greaterThan(0.5), float(1), oblong ? step(max(abs(p.x).sub(0.30), abs(p.y).sub(0.22)), 0.02) : step(r, 0.345)));
+  m.roughnessNode = mix(mix(float(0.85), float(0.42), up), mix(float(0.95), float(0.6), metal.mul(iron)), pit);
+  m.metalnessNode = mix(up.mul(0.5), metal.mul(iron).mul(0.35), pit);
   const mesh = still(geo, m);
   mesh.receiveShadow = true;
   return mesh;
