@@ -263,7 +263,7 @@ bell heather | Erica cinerea | heather | #3e4a2c | .15-.4 | 1.1 | S.7 R.18 G.14 
 cross-leaved heath | Erica tetralix | heather | #55614a | .15-.4 | 1 | S.45 G.18 | heath:.8 england:.5 atlheath:.6 celtic:.2 | bloom=#cf98b0@7-9
 bracken | Pteridium aquilinum | bracken | #56752c | .5-1.4 | 1 | S.45 F.30 G.05 | celtic! england! heath:.6 atlheath! europe:.4 cantabria iberia:.2 medwest:.15 caucasus:.3 | aut=#96602c bare e=0-650
 common gorse | Ulex europaeus | gorse | #46592a | .7-2 | 1 | S.14 G.006 F.01 | celtic! england! atlheath! heath:.35 cantabria:.7 laurel:.4 nzsouth:.25 nznorth:.3 nztussock:.2 | bloom=#ddb118@2-6 e=0-600
-western gorse | Ulex gallii | gorse | #465a2b | .3-.8 | 1.2 | S.22 G.012 | celtic! atlheath:.8 heath:.2 | bloom=#ddb118@7-10 sea
+western gorse | Ulex gallii | gorse | #465a2b | .3-.8 | 1.2 | S.22 G.012 | celtic! atlheath:.8 heath:.2 | bloom=#ddb118@7-10
 bramble | Rubus fruticosus | shrub | #44602a | .5-1.4 | 1.4 | S.18 F.09 G.0025 | england! europe! celtic atlheath medwest:.35 cantabria:.7 balkans:.7 iberia:.2 caucasus:.6 nznorth:.2 nzsouth:.2 transcauc:.4 | bloom=#d9cfd4@6-8 aut=#7a4030 e=0-1100
 hawthorn | Crataegus monogyna | shrub | #46622b | 1.2-3.2 | .8 | S.05 F.02 G.0012 | england! europe! celtic! atlheath:.8 balkans! medwest:.3 pontic:.6 caucasus:.7 transcauc:.7 cantabria:.6 iberia:.3 | bloom=#dedede@5-6 aut=#80502c bare e=0-1300
 blackthorn | Prunus spinosa | shrub | #44592d | .9-2.4 | 1 | S.07 F.01 G.0012 | england europe! celtic:.8 atlheath balkans pontic! caucasus:.4 transcauc:.4 medwest:.2 | bloom=#dedede@3-4 aut=#8a7434 bare e=0-1100

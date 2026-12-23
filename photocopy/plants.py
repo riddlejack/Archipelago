@@ -244,8 +244,12 @@ def describe(w) -> dict:
     g_ = w.grids[0]
     by = box(g_.cx - g_.half, g_.cz - g_.half, g_.cx + g_.half, g_.cz + g_.half)
     fresh = sum(q["poly"].intersection(by).area for q in still if q["poly"].intersects(by)) > 1500  # more than a garden's pool
-    wet = dict(fresh=fresh, runs=water_runs(w), sea=shares["sea"] > .05, tide=share(95) > .02)
+    m, sea = w.grids[1], (w.data.get("water_sea") or [None, None])[1]
+    salt = sea is not None and bool((sea & (np.hypot(*m.centres()) < 900)).any())  # spray carries about so far
+    wet = dict(fresh=fresh, runs=water_runs(w), sea=salt, tide=share(95) > .02)
     got, blooms = flora.choose(here, elev, season, there, wet, w.data.get("records"))
+    if snow and there[SNOW] > .5:
+        blooms = []  # nothing flowers under it
     # climbing 125 m is like going a degree toward the pole
     bushes = _bushes(got, z, season, float(np.clip((abs(lat) + max(elev, 0) / 125 - 45) / 25, 0, 1)))
     flowers = _flowers(blooms, T[GRASS][0])
