@@ -69,10 +69,10 @@ export function fronts(plot: Plot, K: Kerbs, many: number, field: Field, solid: 
     }
     const far = [0];
     for (let i = 1; i < p.length; i++) far.push(far[i - 1] + Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]));
-    const L = far[far.length - 1], n = Math.max(1, Math.round(L / (long * 0.92))), at = (s: number): number[] => { let i = 0; while (i < far.length - 2 && far[i + 1] < s) i++; const t = Math.min(1, Math.max(0, (s - far[i]) / (far[i + 1] - far[i] || 1))); return [p[i][0] + (p[i + 1][0] - p[i][0]) * t, p[i][1] + (p[i + 1][1] - p[i][1]) * t]; };
-    for (let k = 0; k < n; k++) { const s = ((k + 0.5) * L) / n, [x, z] = at(s), a = at(s - long / 2), b = at(s + long / 2); rows.push(kind, x, z, h * (0.985 + 0.03 * dice(seed, k)), Math.atan2(b[1] - a[1], b[0] - a[0]) + (dice(k, seed) < 0.5 ? Math.PI : 0), 1, 0.92 + 0.16 * dice(seed, k, 'l')); }
+    const L = far[far.length - 1], n = Math.max(1, Math.ceil(L / (long * 0.96))), edge = Math.max(0, L - long) / 2, at = (s: number): number[] => { let i = 0; while (i < far.length - 2 && far[i + 1] < s) i++; const t = (s - far[i]) / (far[i + 1] - far[i] || 1); return [p[i][0] + (p[i + 1][0] - p[i][0]) * t, p[i][1] + (p[i + 1][1] - p[i][1]) * t]; };
+    for (let k = 0; k < n; k++) { const s = L / 2 + (n > 1 ? (2 * k) / (n - 1) - 1 : 0) * edge, [x, z] = at(s), a = at(s - long / 2), b = at(s + long / 2); rows.push(kind, x, z, h * (0.985 + 0.03 * dice(seed, k)), Math.atan2(b[1] - a[1], b[0] - a[0]) + (dice(k, seed) < 0.5 ? Math.PI : 0), 1, 0.92 + 0.16 * dice(seed, k, 'l')); }
     // a piece is in leaf along its sides alone: a thin one stands across either end, or one would look into the bare middle
-    for (const s of [0.05, L - 0.05]) { const [x, z] = at(s), a = at(s < L / 2 ? 0 : L - 0.3), b = at(s < L / 2 ? 0.3 : L); rows.push(kind + 1, x, z, h * 0.985, Math.atan2(b[1] - a[1], b[0] - a[0]) + Math.PI / 2, 1, 1); }
+    for (const s of [L / 2 - edge - long / 2 + 0.06, L / 2 + edge + long / 2 - 0.06]) { const [x, z] = at(s), a = at(s - 0.15), b = at(s + 0.15); rows.push(kind + 1, x, z, h * 0.985, Math.atan2(b[1] - a[1], b[0] - a[0]) + Math.PI / 2, 1, 1); }
   };
   const build = (style: Style, p: number[][], up: number, id: string, piers: boolean): void => {
     if (p.length < 2) return;
@@ -172,7 +172,7 @@ export function fronts(plot: Plot, K: Kerbs, many: number, field: Field, solid: 
           // between two gardens it runs on from the street to the houses; and behind their fronts a tall one keeps the back to themselves
           if (before && before.who >= 0 && before.who !== who) {
             const s = l[a], near = Math.min(far, before.far), other = wears(homes[before.who].id), kind = style !== 'open' ? style : other;
-            if (kind !== 'open' && near > 2.5) pieces(steps([s.x + s.u * 0.5, s.z + s.v * 0.5], [s.x + s.u * near, s.z + s.v * near], STEP), kind === 'both' ? 'hedge' : kind, up, id, false);
+            if (kind !== 'open' && near > (style !== 'open' && other !== 'open' ? 2.5 : 4.5)) pieces(steps([s.x + s.u * 0.5, s.z + s.v * 0.5], [s.x + s.u * near, s.z + s.v * near], STEP), kind === 'both' ? 'hedge' : kind, up, id, false);
             if (has.side) {
               const d = Math.max(far, before.far) + 1.4 + 2 * dice(id, 'back'), x = s.x + s.u * d, z = s.z + s.v * d, A = ray(x, z, -s.v, s.u, 8), B = ray(x, z, s.v, -s.u, 8);
               if (!solid(x, z) && A[1] + B[1] > 1.2 && A[1] < 8 && B[1] < 8) pieces(steps([x - s.v * (A[1] - 0.05), z + s.u * (A[1] - 0.05)], [x + s.v * (B[1] - 0.05), z - s.u * (B[1] - 0.05)], STEP), has.side, has.side === 'hedge' ? 1.6 : 1.75, id, false);
