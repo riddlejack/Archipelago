@@ -1,6 +1,7 @@
 """The rock library, and which of its kinds a place is given."""
 
 import json
+from datetime import datetime
 from types import SimpleNamespace
 
 import numpy as np
@@ -94,3 +95,11 @@ def test_beds_that_stand_on_end():
     assert level[0] > 4 * level[1] and on_end[1] > 4 * on_end[0]
     x, y, z = rock.laid(way, still, still)
     assert np.allclose(np.hypot(np.hypot(x, y), z), way)
+
+
+def test_moss_is_brown_in_spring_and_green_in_summer():
+    def at(month):
+        return stones.mossy(SimpleNamespace(frame=SimpleNamespace(lat=63.53, lon=-19.51), origin_elevation=20., when=datetime(2025, month, 15)))
+    spring, summer = at(3), at(7)
+    assert spring[1][0] > spring[1][1]
+    assert summer[1][1] > summer[1][0]

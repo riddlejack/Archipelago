@@ -12,6 +12,7 @@ import numpy as np
 
 from . import library
 from .almanac.rock import BEDS
+from .sources import climate
 
 PACK = "stone"
 KINDS = ("granite", "limestone", "karst", "sandstone", "basalt", "gneiss", "slate", "conglomerate", "tuff", "chalk")
@@ -70,6 +71,14 @@ def choose(w) -> tuple[str, str, str, str]:
 
 
 MOSS = ((.044, .062, .013), (.098, .082, .021))  # wet, and dried on top, in linear light
+SUMMER = ((.040, .066, .012), (.078, .088, .020))  # once it has grown, and grass and herbs with it
+
+
+def mossy(w) -> tuple:
+    """What grows on a wall is brown when the cold ends, and green from early summer until the cold comes back."""
+    now = climate.months(w.frame.lat, w.frame.lon, w.origin_elevation)["warm"][w.when.month - 1]
+    green = float(np.interp(now, [3, 9], [0, 1]))
+    return tuple(tuple(round(a + (b - a) * green, 4) for a, b in zip(p, q)) for p, q in zip(MOSS, SUMMER))
 
 
 def grown(w) -> float:
@@ -91,7 +100,7 @@ def lend(w, doc: dict, out) -> int:
     if (much := grown(w)) > .05:
         moss, little = library.lend_surfaces("growth", ["moss"], out)
         doc["materials"]["list"] += moss["list"]
-        doc["cliffs"]["coat"] = dict(kind="moss", much=much, colours=MOSS)
+        doc["cliffs"]["coat"] = dict(kind="moss", much=much, colours=mossy(w))
         size += little
         w.note("moss on the rock", "inferred", w.fact("climate.wet").source, f"it rains or snows on {w.fact('climate.wet').value:.0%} of days here; which ledges it sits on is drawn")
     w.note("kind of rock", how, source, "; ".join(q for q in (f"{lent['list'][0]['name']}: how it breaks and what it is like close by comes from the library, not from this place", more) if q))
