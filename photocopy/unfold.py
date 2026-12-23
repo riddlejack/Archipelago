@@ -113,8 +113,8 @@ def measured(world, x: float = 0.0, z: float = 0.0) -> bool:
     return n is not None and float(world.grids[0].sample(np.asarray(n, np.float32), x, z)) <= 3.0
 
 
-def _on_water(world, c: Camera, floor: np.ndarray) -> np.ndarray:
-    """Whether the ray through each pixel comes down on water."""
+def _on_water(world, c: Camera, floor: np.ndarray, over: float = -0.02) -> np.ndarray:
+    """Whether the ray through each pixel comes down on water, or no more than `over` metres above it."""
     h, w = floor.shape
     out = np.zeros((h // 2, w // 2), bool)
     f = floor[::2, ::2][:h // 2, :w // 2]
@@ -128,7 +128,7 @@ def _on_water(world, c: Camera, floor: np.ndarray) -> np.ndarray:
             done |= inside
             on = g.sample(np.asarray(wet, np.float32), P[inside, 0], P[inside, 2]) > 0.5
             if level is not None:  # the map's river takes in its bars, which stand out of it
-                on &= P[inside, 1] < g.sample(np.nan_to_num(np.asarray(level, np.float32), nan=1e4), P[inside, 0], P[inside, 2]) - 0.02
+                on &= P[inside, 1] < g.sample(np.nan_to_num(np.asarray(level, np.float32), nan=1e4), P[inside, 0], P[inside, 2]) + over
             out[r[inside], q[inside]] |= on
     return cv2.resize(out.astype(np.uint8), (w, h), interpolation=cv2.INTER_NEAREST) > 0
 
@@ -282,7 +282,7 @@ def by_crowns(world, c: Camera, q: np.ndarray, stands: np.ndarray) -> tuple[np.n
     return out, on
 
 
-def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None, people: np.ndarray | None = None, eye: float = 1.6, log=print) -> dict:
+def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None, people: np.ndarray | None = None, eye: float = 1.6, log=print, water: np.ndarray | None = None) -> dict:
     """Inverse depth of every pixel in metres (`near`; 0: sky, or too far or too close to stand), which of them it lays on the ground (`lies`), which show
     ground, laid there or not (`earth`),
     how far one sees through each (`free`) and what the ground alone would give (`survey`). Without enough ground to measure by, only the last."""
@@ -398,7 +398,7 @@ def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None,
             off = np.where(l2 > 0, np.abs(np.log((r2 + 1e-5) / (raw + 1e-5))), np.inf)
             take = rim & (off < best)
             best[take] = off[take]
-            q[take] = (raw * by[l2])[take]
+            q[take] = (np.maximum(raw, r2) * by[l2])[take]  # as near as the thing itself, not half way to what is behind it
     if surveyed:
         q[lies] = floor[lies]
         if (world.data.get("scans") or [None])[0] is not None:
@@ -450,7 +450,10 @@ def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None,
         q[hole] = read[hole]
         log(f"  the photo lies on {front.sum() / max(1, ((Q > 0) & ~above).sum()):.0%} of the walls in sight")
     # water goes on moving: the place's own, not a picture of it
-    q[_on_water(world, c, floor) & (q < 1.4 * floor)] = 0
+    q[_on_water(world, c, floor, -0.02 if surveyed else 0.7) & (q < 1.4 * floor)] = 0  # (a floor that is only the level at one's feet lies on the water, not under it)
+    if water is not None:  # nor does what is mirrored in it stand anywhere
+        wet = cv2.resize(water.astype(np.float32), (w, h), interpolation=cv2.INTER_LINEAR) > 0.5
+        q[wet], lies[wet], earth[wet] = 0, False, False
     if walls:  # scraps between the roofs, that were read as neither one house nor the next
         loose = (q > 0) & ~front & ~lies
         bits, k = ndimage.label(loose)

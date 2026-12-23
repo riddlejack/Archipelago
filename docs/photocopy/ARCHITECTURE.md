@@ -83,14 +83,14 @@ three's shader nodes without types: add names there when you need them.
 | --- | --- |
 | `app.ts` | opens a world, owns the renderer and the frame |
 | `load.ts` | the bundle's types and file reading |
-| `sky.ts`, `atmosphere.ts` | sun, sky, air, exposure. Light is in scene units with the sun above the air at 20. The air between here and things comes from the same sums as the sky, so far land fades into it without a seam |
+| `sky.ts`, `atmosphere.ts` | sun, sky, air, exposure. Light is in scene units with the sun above the air at 20. The air between here and things comes from the same sums as the sky, so far land fades into it without a seam. A white card that faces the sun comes out just under white and rock of a quarter grey in the middle; the balance of colours follows the light as a camera's does (`balance`), and `App.meter` opens the eye part of the way in a shaded street |
 | `clouds.ts` | clouds marched into a picture of the whole sky; the photo's own hang where its camera saw them |
 | `afterglow.ts` | whether a low sun's light gets in under the cloud: followed back through the cloud the weather record had toward the sun (`toward_sun` in world.json), and at the photo's own hour overruled by how red its clouds are (`sky.blush`) |
 | `shade.ts` | what far mountains and clouds keep the sun from. All standard materials have it already; for light worked out by hand, multiply the sun by `sky.shade.at(positionWorld)` |
 | `leaf-light.ts` | how light falls on anything thin: the sun and the sky come through leaves as well as off them, so shade and backlight stay green. Trees, bushes, undergrowth and grass all use it |
 | `night.ts` | stars, Milky Way, aurora (`tools/night.py` bakes the first two) |
-| `tone.ts` | light into colour, keeping its hue. In `photo.ts`, `fit()` learns the photo's colours for sky and far land point for point, and at the photo's own hour its own sky (`photo-*-heaven.webp`, posts and land painted out) is laid over ours |
-| `palette.ts` | how a photo's colours part between light and shade, learnt from the near ground and laid on the world's; how light a thing is stays as it is, but for the S-curve in `photo.ts` that widens the tones as far as the photo's go. Green keeps most of its lead there, or a photo of sand and sea would grey the leaves. All of this holds only on the photo's own spot: `truth`, and every step away, gives the land its own hues back and takes the edit off the photo too (`undo`). Sky, far land and water stay as the photo has them, since nothing else measured them that day |
+| `tone.ts` | light into colour, keeping its hue. The world takes no colour from a photo. It takes the hour, the cloud, the haze and within limits the shutter, and at the photo's own hour its sky (`photo-*-heaven.webp`, posts and land painted out) is laid over ours with its edit off |
+| `palette.ts`, `swatches.ts` | taking the edit off a photo: what lies between it and the world drawn from the same spot in the same light. First the steps from dark to bright, then the least lean and stretch of colour that makes the two spreads alike, then, if the photo is locked, each band of hues on its own. It is kept as a small table (`swatches.ts`), which `photo.ts` reads wherever the photo lies on the place from beside its spot, or on it with `truth` (C) |
 | `glare.ts` | the sun in the lens |
 | `terrain.ts` | ground rings, the finer square laid into the first of them, and their material |
 | `cliffs.ts` | the rock faces and their material: broken alike at every size, beds from a strip a few centimetres fine |
@@ -118,6 +118,7 @@ three's shader nodes without types: add names there when you need them.
 | `pick.ts` | one texture read where a blend would take many: each pixel throws dice every frame for its side, size and kind, and temporal.ts averages. Use it for any new blend of surfaces |
 | `shutter.ts` | long exposures: the mean of every frame drawn while it is open, with the brightest moment of passing lamps kept as a line. `App.expose` steps the clock through the seconds |
 | `photo.ts` | the photo laid over the world, exact from its own camera and stuck to surfaces from anywhere else; `strike` marches rays through its unfolded depth |
+| `still.ts` | pictures to keep: each view drawn many times over, every time part of a pixel aside, and the mean of them (`App.still`; the button in the page uses it too). `photocopy/still.py` opens the page out of sight and saves what it hands back |
 | `show.ts`, `controls.ts`, `ui.ts`, `marks.ts` | the opening, flying and walking, the buttons, prints and names in the air |
 | `globe.ts`, `atlas.ts` | the page of many worlds |
 
