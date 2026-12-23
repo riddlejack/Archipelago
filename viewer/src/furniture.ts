@@ -1,5 +1,6 @@
 // What stands on the pavement and where: things the map has, turned to face the road, and lamps, signs, wires and covers
 // put where that country would have them.
+import { BED } from './plant-ground';
 import * as THREE from 'three/webgpu';
 import * as P from './props';
 import * as S from './roadside-shapes';
@@ -111,10 +112,12 @@ export class Furniture {
   open(x: number, z: number, road: Road | null = null): boolean {
     if (this.built.solid(x, z) || this.before(x, z)) return false;
     if (this.up(x, z)) return true;
+    if (this.ground.classAt(x, z) === BED) return false; // a street drawn past the water's edge
     if (this.kerbed(x, z)) { const r = road ? null : this.roads.beside(x, z, 9); if (road || (r && r.d < r.road.drawn / 2 + 0.2)) return false; } // off the kerb, on the road
     return this.ground.classAt(x, z) !== ASPHALT || (road !== null && road.w < road.drawn);
   }
-  private up(x: number, z: number): boolean { return (this.ground.lift?.(x, z) ?? 0) > 0.012; }
+  /** On a kerbed pavement; carriageways laid in brick or stone stand a finger's breadth up too. */
+  private up(x: number, z: number): boolean { return (this.ground.lift?.(x, z) ?? 0) > 0.045; }
   /** Is there a pavement within three metres? */
   private kerbed(x: number, z: number): boolean {
     if (this.ground.lift) for (const r of [1.2, 2.8]) for (let a = 0; a < 8; a++) if (this.up(x + Math.sin((a * Math.PI) / 4) * r, z + Math.cos((a * Math.PI) / 4) * r)) return true;
@@ -134,7 +137,7 @@ export class Furniture {
     const { x, z, dx, dz } = this.p, real = r.walls < r.w / 2 + 2.9;
     let edge = r.w / 2;
     // where the stones are laid, the first of them; the map's widths are only near it
-    if (this.ground.lift) for (let o = Math.max(1, r.w / 2 - 1.2); o < r.drawn / 2 + 3; o += 0.12) if (this.up(x - dz * o * side, z + dx * o * side)) { edge = o; break; }
+    if (this.ground.lift) for (let o = Math.max(1, r.w / 2 - 1.2); o < r.drawn / 2 + 3; o += 0.12) if (this.up(x - dz * o * side, z + dx * o * side)) { edge = o + 0.3; break; } // it is known to half a metre, and is never nearer than it seems
     const off = Math.min(edge + out, real ? Math.max(r.walls, edge + 0.6) - 0.35 : 1e9);
     return { x: x - dz * off * side, z: z + dx * off * side, yaw: facing(dz * side, -dx * side) };
   }
