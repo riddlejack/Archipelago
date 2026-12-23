@@ -225,13 +225,16 @@ def _solve(w, path: Path, a):
     up = None
     if not a.flat and fit.confidence not in ("low", "none"):
         from . import unfold
-        from .parts import EARTH, ROAD, SAND, WATER
+        from .parts import BUSH, EARTH, GRASS, HILL, ROAD, ROCK, SAND, TREE, WATER
         from .net import Unavailable
         try:
             with Image.open(out / d["file"]) as flat:
                 pixels = np.asarray(flat.convert("RGB"))
             up = unfold.unfold(w, replace(fit.camera, k1=0.0), pixels, people=who, eye=a.eye, water=None if likely is None else likely[..., WATER],
                                open_ground=None if likely is None else likely[..., [WATER, ROAD, EARTH, SAND]].sum(-1))
+            if up["near"] is not None and likely is not None:
+                import cv2
+                up["leafy"] = cv2.resize(likely[..., [TREE, BUSH, GRASS, EARTH, ROCK, HILL]].sum(-1).astype(np.float32), up["near"].shape[::-1])
         except Unavailable as e:
             print(f"  the photo stays flat: {e}")
 
@@ -412,7 +415,7 @@ def _clear(w, ident: str, up: dict | None, old: bool = False, image=None) -> boo
     from . import unfold
     T = w.data["trees"]
     lost = unfold.gone(up, T, (w.data.get("scans") or [None])[0] is not None, old) if len(T) else np.zeros(0, bool)
-    gone[ident] = dict(trees=lost, low=unfold.bare(up, w), over=unfold.overlooked(up, w))
+    gone[ident] = dict(trees=lost, low=unfold.bare(up, w), over=unfold.overlooked(up, w), bushes=unfold.bushes(up, w))
     if old and len(T):  # the woods of its own day
         share, lost = unfold.as_they_were(up, T, lost, image=image)
         gone[ident].update(trees=lost, share=share, stood=unfold.as_they_stood(up, w, T[~lost], image) if image is not None else None)

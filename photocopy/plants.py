@@ -478,6 +478,16 @@ def pack(w, out) -> dict:
     for r, c, *_ in w.data.get("trodden", {}).values():  # nothing stands on a track the photo shows
         on = ~np.isin(w.data["classes"][0][r, c], (surface.GRASS, surface.SCRUB, surface.FIELD, surface.FOREST))
         low[r[on] * n // fine, c[on] * n // fine] = 255
+    shown = [m["bushes"] for m in w.data.get("gone", {}).values() if m.get("bushes") is not None and len(m["bushes"])]
+    if shown:  # bushes a photo shows stand where it shows them
+        S, g = np.concatenate(shown), w.grids[0]
+        r, c = g.rc(S[:, 0], S[:, 1])
+        r, c = np.round(r).astype(int), np.round(c).astype(int)
+        S, r, c = (v[(r > 0) & (c > 0) & (r < n - 1) & (c < n - 1)] for v in (S, r, c))
+        for i in (-1, 0, 1):
+            for j in (-1, 0, 1):
+                low[r + i, c + j] = np.where(low[r + i, c + j] <= 250, 251, low[r + i, c + j])
+        p["shown"] = [[round(float(v), 2) for v in q] for q in S]
     p["low"] = dict(file=out.bin("low", low), n=int(w.grids[0].n))
     if (leaves := w.data.get("fallen")) is not None:
         lin = np.clip(leaves[..., :3], 0, 1)

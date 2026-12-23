@@ -339,11 +339,13 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
         If(steep.greaterThan(0.004), () => {
           if (!lying) return old(1, steep);
           // earth is earth on a bank too; what lies loose on it does not stay there
-          If(lying.lies(q).greaterThan(0.5), () => {
-            const g = lying.read(q, spots[1], sx[1], sy[1], vec3(0, -1, 0));
+          const e = lying.bank(q).toVar();
+          If(lying.lies(e).greaterThan(0.5), () => {
+            const g = lying.read(e, spots[1], sx[1], sy[1], vec3(0, -1, 0));
             tint.addAssign(g.tint.mul(steep));
             rel.addAssign(vec4(0, 0, g.lean.mul(steep).mul(0.7)));
             rough.addAssign(g.rough.mul(steep));
+            self.assign(mix(self, vec4(g.own, lying.say(e).mul(near_)), steep));
           }).Else(() => old(1, steep));
         });
       });
