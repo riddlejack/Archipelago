@@ -554,10 +554,10 @@ def inscribe(M, a, d, u, y, h, text, room=1e9, o=0.02, kind=IRON, back=None):
     for x, w, got in zip(start, wide, signs):
         off, w = o, w - .28
         if back and got:  # a letter that would lie across a step in the wall moves to the side most of it is on
-            far = [back(u + (x + w * t - pen / 2) * h) for t in np.linspace(-.1, 1.1, 13)]
-            mid = far[6]
+            far = [back(u + (x + w * t - pen / 2) * h) for t in np.linspace(-.3, 1.3, 17)]  # and stands a little clear of it
+            mid = far[8]
             same = [abs(v - mid) < .02 for v in far]
-            x += (same[:6].count(False) - same[7:].count(False)) * w * .1
+            x += (same[:8].count(False) - same[9:].count(False)) * w * .1
             off = o - mid
         at_x.append(x)
         offs.append(off)
@@ -570,8 +570,10 @@ def inscribe(M, a, d, u, y, h, text, room=1e9, o=0.02, kind=IRON, back=None):
                 short = wide[a_] + .6 * gap - (at_x[b_] - at_x[a_])
                 if short <= 0 or moved[k + way]:
                     break
-                at_x[k + way] += way * short
                 k += way
+                at_x[k] += way * short
+                if back and signs[k]:
+                    offs[k] = o - min(back(u + (at_x[k] + (wide[k] - .28) * t - pen / 2) * h) for t in (0, .25, .5, .75, 1))
     for x, off, got in zip(at_x, offs, signs):
         lines += [(g + (x, 0), off) for g in got]
     for g, off in lines:
