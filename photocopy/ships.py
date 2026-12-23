@@ -37,6 +37,61 @@ def afloat(p: dict, poly) -> bool:
     return long > 24 and long > 3.4 * wide and poly.area < .92 * long * wide  # a street's end house of that name fills its box
 
 
+def water_at(w, poly) -> float:
+    """The height of the water a hull lies in, or of the ground it was drawn up on."""
+    c = poly.centroid
+    for g, wet, level in zip(w.grids[:2], w.data.get("water_wet") or [], w.data.get("water_level") or []):
+        if wet is None or level is None:
+            continue
+        x, z = g.centres()
+        x0, z0, x1, z1 = poly.buffer(6).bounds
+        near = (x > x0) & (x < x1) & (z > z0) & (z < z1) & (np.asarray(wet) > 0)
+        if near.sum() > 3:
+            return float(np.median(np.asarray(level)[near]))
+    return float(np.ravel(w.height(np.array([c.x]), np.array([c.y])))[0])
+
+
+def _plain(colour: str) -> str:
+    """Ship's paint is hardly a colour at all. What a map says of it is often one picked by eye against a blue sky."""
+    c = np.array([int(colour[k:k + 2], 16) for k in (1, 3, 5)], float)
+    if c.max() - c.min() > 70:
+        return colour  # really red, or green
+    c = c.mean() + (c - c.mean()) * .3
+    return "#%02x%02x%02x" % tuple(int(round(v)) for v in c)
+
+
+def _decks(H, g, y0: float, y1: float, out, away) -> None:
+    """What makes a block of steel a ship's house: a row of ports to every deck, the bridge's windows under the roof of the highest, a rail round the top."""
+    ring = np.asarray(shapely.geometry.polygon.orient(g.simplify(.1), 1).exterior.coords)[:, :2]
+    tall, bridge = y1 - y0, away and g.area > 60 and y1 - y0 > 4
+    rows = [(y0 + 2.6 * k + 1.55, .2, 2.4) for k in range(int(tall / 2.6))]
+    if bridge and rows:
+        rows[-1] = (y1 - 1.05, 0, 1.5)
+    for a, b in zip(ring, ring[1:]):
+        e, l = b - a, float(np.hypot(*(b - a)))
+        if l < 1.2:
+            continue
+        e = e / l
+        n = np.array([e[1], -e[0]])
+        if g.contains(shapely.Point((a + b) / 2 + n * .1)):
+            n = -n
+        N = (float(n[0]), 0.0, float(n[1]))
+        for u in range(max(1, math.ceil(l / 12))) if g.area > 9 else ():
+            q = [a + e * l * k / math.ceil(l / 12) for k in (u, u + 1)]
+            H.bar((q[0][0], y1, q[0][1]), (q[1][0], y1, q[1][1]), .02, 1.0, K.RAIL, ACCENT, size=.33)
+        if out.distance(shapely.Point((a + b) / 2 + n * .5)) < .01:
+            continue  # against the next house
+        for y, r, step in rows:
+            many = int((l - .8) / step)
+            for t in range(many):
+                c = a + e * (l / 2 + (t - (many - 1) / 2) * step) + n * .03
+                box = [(math.cos(q) * r, math.sin(q) * r) for q in np.arange(8) * math.pi / 4] if r else [(-.62, -.45), (.62, -.45), (.62, .45), (-.62, .45)]
+                P = [(float(c[0] + e[0] * i), float(y + j), float(c[1] + e[1] * i)) for i, j in box]
+                if float(np.cross(np.subtract(P[1], P[0]), np.subtract(P[2], P[0])) @ N) < 0:
+                    P = P[::-1]
+                H.face(P, N, IRON, [(0.0, 0.0)] * len(P))
+
+
 def _prism(M, g, y0: float, y1: float, kind, top=None, tuck: float = 0.0) -> None:
     """An outline raised. `tuck` draws its foot in, as a hull's is."""
     g = shapely.geometry.polygon.orient(g, 1)
@@ -95,8 +150,8 @@ def raise_ship(s: dict) -> K.Kit:
     p, poly, at = s["p"], s["g"], s["at"]
     name = str(p.get("name") or (p.get("names") or {}).get("primary") or "")
     war = bool(WAR.search(name))
-    grey = s["colour"] or ("#8b969c" if war else "#23282d")
-    house = s["colour"] or ("#8b969c" if war else "#e9e7df")
+    grey = _plain(s["colour"]) if s["colour"] else ("#8b969c" if war else "#23282d")
+    house = grey if s["colour"] else ("#8b969c" if war else "#e9e7df")
     H = K.Kit({BLANK: (K.METAL, grey, 0), ACCENT: (K.METAL, house, 0), TRIM: (K.WOOD, "#9a8f7c", 0), IRON: (K.METAL, "#1d1f22", 0)})
     parts = s["parts"]
     d, long, wide = _sides(poly)
@@ -115,6 +170,9 @@ def raise_ship(s: dict) -> K.Kit:
     for h, g in sides:
         _prism(H, g.simplify(.1), at + .55, at + h, BLANK, TRIM, tuck=.04)
     taken = {id(g) for _, g in ground}
+    houses = [(float(q.get("min_height") or 0), float(q["height"]), g) for q, g in parts if id(g) not in taken and 14 < g.area and str(q.get("roof_shape")) != "skillion"]
+    guns = shapely.union_all([g for q, g in parts if q.get("roof_shape") == "skillion" and g.area < 5] or [shapely.Point(1e6, 1e6)])
+    summit = max((y for _, y, g in houses if g.area > 60), default=0)
     if parts:
         for q, g in parts:
             if id(g) in taken:
@@ -136,18 +194,24 @@ def raise_ship(s: dict) -> K.Kit:
                     H.bar((c.x - x[0], at + y0 + (y1 - y0) * t, c.y - x[1]), (c.x + x[0], at + y0 + (y1 - y0) * t, c.y + x[1]), .12, None, K.ROD, ACCENT)
                 continue
             _prism(H, g.simplify(.05), at + y0, at + y1 - (up if q.get("roof_shape") == "pyramidal" else 0), IRON if dark else ACCENT)
+            if g.area > 14 and y1 - y0 > 1.8 and not dark and g.distance(guns) > 1 and g.area > .12 * g.length ** 1.5:
+                _decks(H, g, at + y0, at + y1, shapely.union_all([o for a, b, o in houses if o is not g and b > y1 - 1] or [shapely.Point(1e6, 1e6)]), y1 > summit - .5)
             if q.get("roof_shape") == "skillion" and g.area < 5:  # small, and sloping: the barrels of a turret
                 a = math.radians(float(q.get("roof_direction") or 0))
                 f = np.array([math.sin(a), -math.cos(a)])
                 H.bar((c.x, at + y1 - .9, c.y), (c.x + f[0] * 5.2, at + y1 - .35, c.y + f[1] * 5.2), .2, None, K.ROD, ACCENT)
     else:
-        for y0, y1, g, what in _bare(poly, war):
+        plain = _bare(poly, war)
+        hulltop = max(y for _, y, _, what in plain if what == "house") - .1
+        for y0, y1, g, what in plain:
             if g.is_empty or g.geom_type != "Polygon":
                 continue
             if what == "mast":
                 H.bar((g.centroid.x, at + y0, g.centroid.y), (g.centroid.x, at + y1, g.centroid.y), .34, None, K.ROD, ACCENT)
                 continue
             _prism(H, g, at + y0 - .1, at + y1, ACCENT)
+            if what == "house":
+                _decks(H, g, at + y0 - .1, at + y1, shapely.Point(1e6, 1e6), y1 > hulltop)
             if what == "funnel":
                 _prism(H, g.buffer(.05), at + y1 - (y1 - y0) * .14, at + y1 + .1, IRON)
     for h, g in sides:  # portholes along the plates, and rails round the deck

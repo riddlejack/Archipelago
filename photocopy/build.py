@@ -17,7 +17,7 @@ import numpy as np
 import shapely
 from scipy import ndimage
 
-from . import __version__, above, bigwall, bridges, cliffs, close, coast, column, dossier, drywall, embank, falls, flora, fronts, geo, infill, kerbside, library, life, net, paving, plants, quays, relief, roads, shelf, solid, spans, stairs, strata, surface, talus, touches, trees, upright, views, water
+from . import __version__, above, bigwall, bridges, cliffs, close, coast, column, dossier, drywall, embank, falls, flora, fronts, geo, infill, kerbside, library, life, net, paving, plants, quays, relief, roads, shelf, ships, solid, spans, stairs, strata, surface, talus, touches, trees, upright, views, water
 from . import buildings as B
 from .almanac import nature
 from .raster import Grid, fill
@@ -969,6 +969,21 @@ def _standing(w: World):
         w.ground[0] = np.where(on & (np.abs(h - low) > .35), low, h).astype(np.float32)
 
 
+def _afloat(w: World):
+    """Ships the map keeps among its buildings are no houses while the ground is made: the water goes on beneath them. Gives back what puts them back."""
+    kept = {k: w.data[k]["building"] for k in ("near", "mid") if w.data[k].get("building")}
+    for k, all_ in kept.items():
+        hulls = [f.geom for f in all_ if f.geom.geom_type == "Polygon" and ships.afloat(f.props, f.geom)]
+        if not hulls:
+            continue
+        w.data[k]["building"] = [f for f in all_ if not any(f.geom is q for q in hulls)]
+        g, h = w.grids[k == "mid"], w.ground[k == "mid"]
+        on = surface.rasterize([(q.buffer(4), 1) for q in hulls], g) > 0
+        if on.any() and on.mean() < .3:
+            w.ground[k == "mid"] = np.where(on, np.minimum(fill(np.where(on, np.nan, h)) - 1.5, h - 1), h).astype(np.float32)
+    return lambda: [w.data[k].__setitem__("building", v) for k, v in kept.items()]
+
+
 PAVED = ("pedestrian", "plaza", "marketplace", "pitch", "track", "stadium")
 
 
@@ -1119,6 +1134,7 @@ def build(w: World, log=None) -> World:
     log = log or Log()
     fresh = pickle.dumps({k: v for k, v in w.__dict__.items() if k[0] != "_"}, 5) if not w.data.get("strand") else None
     roads.settle(w, log)
+    aboard = _afloat(w)
     for r, scope in ((0, "near"), (1, "mid")):
         surface.country(w.grids[r], w.data["covers"][r], w.data[scope])
     dossier.learn(w)
@@ -1172,6 +1188,7 @@ def build(w: World, log=None) -> World:
     if strata.lay(w):
         log(f"the cliffs' stone as photographs show it: {len(w.data['walls'])} walls")
     cliffs.skin(w, log)
+    aboard()
     B.raise_all(w, log)
     spans.raise_all(w)
     if w.data.get("buildings"):
