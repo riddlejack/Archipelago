@@ -2,11 +2,11 @@
 // when it is in its day; the vertex shader does the rest: feet that hold the ground, necks that reach down to it, wings.
 import * as THREE from 'three/webgpu';
 import {
-  Fn, If, abs, atan, attribute, cameraPosition, clamp, cos, dot, float, floor, fract, int, ivec2, length, max, min, mix, normalize, oneMinus, positionWorld, select, sign, sin, smoothstep, sqrt, step, texture, textureLoad,
+  Fn, If, abs, atan, attribute, cameraPosition, clamp, cos, cross, dFdx, dFdy, dot, float, floor, fract, int, ivec2, length, max, min, mix, normalize, oneMinus, positionWorld, property, select, sign, sin, smoothstep, sqrt, step, texture, textureLoad,
   transformNormalToView, varyingProperty, vec2, vec3, vec4,
 } from './nodes';
 import { noiseTexture } from './noise';
-import { EAR, EYE, HORN, LEG, NECK, TAIL, type Body } from './life-shape';
+import { EAR, EYE, HEAD, HORN, LEG, NECK, TAIL, type Body } from './life-shape';
 import { BEAD, NAPE, SHANK, WINGL, WINGR } from './life-bird';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -16,7 +16,7 @@ export type Under = (xz: N) => { y: N; up: N };
 
 const ROWS = 5, FACTS = 9; // texel rows a body: place, normal, colour, resting place, facts
 export interface Marks { kind?: string; colour?: readonly number[] }
-export const MARKS: Record<string, number> = { stripe: 1, patch: 2, spot: 3, flank: 4, mosaic: 5, brindle: 6 };
+export const MARKS: Record<string, number> = { stripe: 1, patch: 2, spot: 3, flank: 4, mosaic: 5, brindle: 6, fleece: 7 };
 
 /** One draw: every species of a plan at one fineness, `most` of them at once. */
 export class Herd {
@@ -280,7 +280,27 @@ function dress(place: N, v: ReturnType<typeof varyings>, fur: boolean): THREE.Me
   // a feather is one sheet: from below it shows its under side
   // locks of hair, lying back and down; far off the picture's own small copies smooth them away
   const lie = vec2(P.x.mul(0.8).add(P.y.mul(0.35)), P.y.sub(P.x.mul(0.3)).add(P.z.mul(1.6))).toVar(), pile = noise(lie.mul(fur ? vec2(2.4, 7) : vec2(5, 5))).b.toVar(), pile2 = noise(lie.mul(fur ? vec2(2.4, 7) : vec2(5, 5)).add(0.37)).b.toVar();
-  const n0 = normalize(v.nor.add(vec3(pile.sub(0.5), pile2.sub(0.5), pile.sub(pile2)).mul(fur ? oneMinus(max(eye, hornlike)).mul(0.62) : 0.18))), sheet = float(fur ? 0 : 1).mul(step(199, v.mark.x)), n = n0.mul(mix(float(1), sign(dot(n0, cameraPosition.sub(positionWorld))), sheet));
+  const n0 = normalize(v.nor.add(vec3(pile.sub(0.5), pile2.sub(0.5), pile.sub(pile2)).mul(fur ? oneMinus(max(eye, hornlike)).mul(0.62) : 0.18))), sheet = float(fur ? 0 : 1).mul(step(199, v.mark.x)), n1 = n0.mul(mix(float(1), sign(dot(n0, cameraPosition.sub(positionWorld))), sheet));
+  // a fleece parts into locks, thick as two fingers, that hang from the back; x: how deep in a parting, y: which lock, z: where there is wool
+  const lean = property('vec2', 'lockLean'); // from the middle of its lock
+  const unroll = vec2(P.x.mul(27), atan(P.z, P.y.sub(0.60)).mul(4.4));
+  const locks = fur ? Fn(() => {
+    const part = v.pos.w, on = step(6.5, kind).mul(step(kind, 7.5)).mul(oneMinus(eye)).mul(select(part.greaterThan(HEAD - 0.5).and(part.lessThan(TAIL - 0.5)), float(0), float(1))).mul(smoothstep(0.36, 0.44, P.y)).mul(smoothstep(0.03, 0.17, length(vec2(P.z, P.y.sub(0.60))))).toVar(); // (where they would all meet, at the tail, they are felted)
+    const g0 = unroll, wild = noise(P.xy.add(P.z).mul(1.3)).rg.sub(0.5).mul(3.4), g = g0.add(wild).toVar(), blur = max(length(dFdx(g0)), length(dFdy(g0))).toVar();
+    const c = floor(g).toVar(), f = fract(g).toVar(), d1 = float(9).toVar(), d2 = float(9).toVar(), who = float(0).toVar();
+    lean.assign(vec2(0));
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+      const o = vec2(i, j), h = fract(sin(vec2(dot(c.add(o), vec2(127.1, 311.7)), dot(c.add(o), vec2(269.5, 183.3)))).mul(4375.5)).toVar(), to = f.sub(o.add(h.mul(0.85))).toVar(), d = length(to).toVar();
+      who.assign(select(d.lessThan(d1), h.x, who)); lean.assign(select(d.lessThan(d1), to, lean)); d2.assign(min(d2, max(d1, d))); d1.assign(min(d1, d));
+    }
+    const plain = smoothstep(0.35, 1.1, blur).toVar();
+    lean.mulAssign(oneMinus(plain));
+    return vec3(mix(smoothstep(0.34, 0.0, d2.sub(d1)), float(0.25), plain), mix(who, float(0.5), plain), on);
+  })().toVar() : null;
+  const n = locks ? Fn(() => { // each lock is a round of its own
+    const wool = locks.toVar(), p = positionWorld, sx = dFdx(p).toVar(), sy = dFdy(p).toVar(), r1 = cross(sy, n1).toVar(), r2 = cross(n1, sx).toVar(), hand = sign(dot(sx, r1)), way = (g: N) => { const w = dFdx(g).mul(r1).add(dFdy(g).mul(r2)).toVar(); return w.div(length(w).max(1e-9)).mul(hand); };
+    return normalize(n1.add(way(P.x).mul(lean.x).add(way(P.y).mul(lean.y).mul(sign(P.z).negate())).mul(wool.z).mul(0.7)));
+  })() : n1;
   m.colorNode = Fn(() => {
     const col = vec3(v.col.rgb).toVar(), mark = float(v.mark.x).toVar(), seed = float(v.col.a).toVar();
     // sampled first, outside any branch, so the picture's steps in size are right everywhere
@@ -303,9 +323,13 @@ function dress(place: N, v: ReturnType<typeof varyings>, fur: boolean): THREE.Me
               d2.assign(min(d2, max(d1, d))); d1.assign(min(d1, d));
             }
             on.assign(smoothstep(0.05, 0.13, d2.sub(d1)).mul(smoothstep(0.30, 0.48, P.y)));
-          }).Else(() => { on.assign(smoothstep(0.1, 0.8, sin(P.x.mul(75).add(mid.mul(9)))).mul(0.6).mul(step(v.pos.w, 1.5)).mul(smoothstep(0.45, 0.65, P.y)).mul(smoothstep(-0.05, 0.25, P.x))); });
+          }).ElseIf(kind.lessThan(6.5), () => { on.assign(smoothstep(0.1, 0.8, sin(P.x.mul(75).add(mid.mul(9)))).mul(0.6).mul(step(v.pos.w, 1.5)).mul(smoothstep(0.45, 0.65, P.y)).mul(smoothstep(-0.05, 0.25, P.x))); });
       });
       col.assign(mix(col, other.mul(hair.mul(0.5).add(0.75)), on));
+      // wool: each lock its own shade, clean and yellowish in the partings, stained by the ground underneath and behind
+      const soiled = smoothstep(0.56, 0.36, P.y).max(smoothstep(-0.50, -0.66, P.x).mul(0.6)).mul(big.mul(0.9).add(0.35)).min(1);
+      const wool = col.mul(locks!.y.sub(0.5).mul(0.22).add(1)).mul(mix(vec3(1), vec3(0.62, 0.54, 0.43), locks!.x)).mul(mix(vec3(1), vec3(0.60, 0.50, 0.38), soiled));
+      col.assign(mix(col, wool, locks!.z));
     } else {
       // feathers: vanes edge to edge across the wing, soft scales on the back
       const vane = fract(mark).toVar(), flight = step(199, mark).toVar();

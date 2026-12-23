@@ -3,15 +3,16 @@
 import * as THREE from 'three/webgpu';
 import {
   Fn, abs, attribute, clamp, cos, dot, float, floor, fract, int, ivec2, length, max, mix, normalize, oneMinus, positionWorld, property, renderGroup, select, sign, sin,
-  smoothstep, step, texture, textureLoad, time, transformNormalToView, uniform, varyingProperty, vec2, vec3, vec4,
+  smoothstep, step, texture, textureLoad, time, cross, dFdx, dFdy, transformNormalToView, uniform, varyingProperty, vec2, vec3, vec4,
 } from './nodes';
 import type { PlantsDoc } from './load';
 import { mulberry, noiseTexture } from './noise';
 import { BED, FOREST, GRAVEL, MOWN, PlantGround, ROCK, SAND, SCRUB, SOIL } from './plant-ground';
+import { gathered } from './rocks';
 import type { Sky } from './sky';
 import { FALLEN, fallenMap, leafMaterial, leaves, type FallenDoc } from './plant-leaves';
 import { TUFTS, tuftMaterial, tuftRow, tuftShape, type TuftSheet } from './plant-tuft';
-import { sampleLayer, type Layers } from './terrain';
+import type { Layers } from './terrain';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -28,7 +29,7 @@ const LEVEL = 0.058; // metres over the ground at which the small ones among the
 const HEAPS = [{ from: 0.012, to: 0.135, whole: 0.05 }, { from: 0.034, to: 0.135, whole: 9 }, { from: 0.078, to: 0.135, whole: 9 }];
 export const ROWS = 17;
 
-export interface Shared { eye: N; px: N; gust: (xz: N) => N; ground: PlantGround; sky: Sky; table: THREE.DataTexture }
+export interface Shared { eye: N; px: N; gust: (xz: N) => N; ground: PlantGround; sky: Sky; table: THREE.DataTexture; /** the usual colour of the country's rock, where that is known */ rock: readonly number[] | null }
 
 /** The builder's swards as a texture: height, fullness, width, tussocks; bend, seed, dry, rows; its own green, stones, how grey that green is; its tuft (plant-tuft.ts). */
 export function swardTable(d: PlantsDoc): THREE.DataTexture {
@@ -268,7 +269,7 @@ function heap(ring: Ring, { from, to, whole }: (typeof HEAPS)[number]): THREE.Bu
 
 function pebbles(ring: Ring): THREE.BufferGeometry {
   const n = Math.round(ring.per * ring.size ** 2), r = mulberry(ring.size * 3 + 5), at = scatter(n, r), far = ring.band[0] > 0;
-  const kinds = Array.from({ length: 5 }, () => (far ? lump(r, ring.band[0] < 10) : stone(1, r, 0.10))), vs = kinds[0].p.length / 3;
+  const kinds = Array.from({ length: far ? 5 : 8 }, () => (far ? lump(r, true) : stone(1, r, 0.05, 0.5 + 0.3 * r(), 0.95))), vs = kinds[0].p.length / 3;
   const p = new Float32Array(n * vs * 3), b = new Float32Array(n * vs * 3), nn = new Float32Array(n * vs * 3), q = new Float32Array(n * vs * 4), idx: number[] = [];
   for (let i = 0; i < n; i++) {
     const h = [r(), r(), r(), r()], k = kinds[i % kinds.length], o = i * vs;
@@ -292,23 +293,16 @@ export function placed(ring: Ring): { xz: N; r: N; rank: N } {
 
 export const share = (ring: Ring, d: N): N => smoothstep(ring.band[0], ring.band[1], d).mul(oneMinus(smoothstep(ring.band[2], ring.band[3], d)));
 
-/** Rock's own close-up pattern on a tinted stone. */
-export function stoneSkin(m: THREE.MeshStandardNodeMaterial, L: Layers, col: N, nor: N, wet: N, grain = 1): void {
-  const p = positionWorld, a = sampleLayer(L, p.xz.add(p.y.mul(vec2(0.8, 0.6))).div(1.7), int(float(ROCK))), own = property('vec3', 'stoneN');
-  m.colorNode = Fn(() => {
-    own.assign(normalize(normalize(nor).add(vec3(a.relief.x, 0, a.relief.y).mul(0.4 * grain))));
-    return vec4(col.mul(mix(vec3(1), a.tint, 0.7 * grain)).mul(mix(vec3(1), vec3(0.50, 0.42, 0.33), wet)), 1);
-  })();
-  m.normalNode = transformNormalToView(own);
-  m.roughnessNode = mix(float(0.88), float(0.32), wet);
-  m.metalnessNode = float(0);
-}
-
 /** The skin of a river's cobbles. The grain is the stone's own, `at` a place inside it and what kind it is of: most are speckled or plain, a few have veins or beds, each at its own slant. */
-function cobbleSkin(m: THREE.MeshStandardNodeMaterial, col: N, nor: N, wet: N, at: N): void {
+function cobbleSkin(m: THREE.MeshStandardNodeMaterial, col: N, nor: N, wet: N, at: N, lone?: { /** the ground's colour about it */ earth: N; /** metres over the ground */ up: N; /** 0 a river's stone, 1 one that broke off and never rolled */ broken: N }): void {
   const own = property('vec3', 'cobbleN');
   m.colorNode = Fn(() => {
-    const q = at.xyz.toVar(), kind = at.w.toVar(), n = normalize(nor).toVar(), a = abs(n).toVar(), k = a.mul(a).mul(a).toVar(), T = texture(noiseTexture());
+    const q = at.xyz.toVar(), kind = at.w.toVar(), n = normalize(nor).toVar();
+    if (lone) { // a broken stone has faces, not a round
+      const p = positionWorld, g = cross(dFdx(p), dFdy(p)).toVar(), f = g.div(length(g).max(1e-12)).toVar();
+      n.assign(normalize(mix(n, f.mul(select(dot(f, n).lessThan(0), float(-1), float(1))), lone.broken.mul(0.85))));
+    }
+    const a = abs(n).toVar(), k = a.mul(a).mul(a).toVar(), T = texture(noiseTexture());
     k.divAssign(k.x.add(k.y).add(k.z));
     // seen from three sides, so that nothing is drawn out down a steep one
     const grain = (f: number) => T.sample(q.zy.mul(f)).mul(k.x).add(T.sample(q.xz.mul(f)).mul(k.y)).add(T.sample(q.xy.mul(f)).mul(k.z)).toVar();
@@ -320,17 +314,20 @@ function cobbleSkin(m: THREE.MeshStandardNodeMaterial, col: N, nor: N, wet: N, a
     c.mulAssign(beds.mul(bedded).mul(0.16).add(1));
     // a vein of quartz in one of a dozen
     c.assign(mix(c, vec3(0.55, 0.53, 0.49), smoothstep(0.035, 0.012, abs(mid.b.sub(0.5))).mul(plain).mul(step(kind.mul(13).fract(), 0.2)).mul(0.6)));
+    // it lies in the ground, not on it: earth to an uneven line about its foot, and some of it dusted over the rest
+    if (lone) c.assign(mix(c, lone.earth.mul(0.85), smoothstep(0.024, 0.0, lone.up.add(mid.r.sub(0.5).mul(0.05)).add(fine.g.sub(0.5).mul(0.012))).mul(0.85).max(smoothstep(0.45, 0.62, mid.b).mul(0.35))));
     own.assign(normalize(n.add(vec3(fine.g, fine.b, fine.r).sub(0.5).mul(0.28).add(vec3(mica.g, mica.r, mica.b).sub(0.5).mul(0.45)))));
-    return vec4(c.mul(mix(vec3(1), vec3(0.42, 0.355, 0.275), wet)), 1);
+    return vec4(c.mul(mix(vec3(1), vec3(0.44, 0.40, 0.35), wet)), 1);
   })();
   m.normalNode = transformNormalToView(own);
-  m.roughnessNode = mix(float(0.92), float(0.2), wet);
+  m.roughnessNode = mix(float(0.92), float(0.34), wet);
   m.metalnessNode = float(0);
 }
 
-function pebbleMaterial(ring: Ring, S: Shared, L: Layers, packed = false): THREE.MeshStandardNodeMaterial {
+function pebbleMaterial(ring: Ring, S: Shared, terraced: boolean, packed = false): THREE.MeshStandardNodeMaterial {
   const m = new THREE.MeshStandardNodeMaterial(), { ground } = S, big = ring.band[0] > 0;
-  const vCol = varyingProperty('vec3', 'vStoneCol') as N, vNor = varyingProperty('vec3', 'vStoneNor') as N, vWet = varyingProperty('vec2', 'vStoneWet') as N, vAt = varyingProperty('vec4', 'vStoneAt') as N;
+  const vCol = varyingProperty('vec3', 'vStoneCol') as N, vNor = varyingProperty('vec3', 'vStoneNor') as N, vWet = varyingProperty('vec4', 'vStoneWet') as N, vEarth = varyingProperty('vec3', 'vStoneEarth') as N, vAt = varyingProperty('vec4', 'vStoneAt') as N;
+  const of = (any: number[]) => vec3(...(any.map((v, i) => (S.rock ? gathered(v, S.rock[i]) : v)) as [number, number, number]));
   m.positionNode = Fn(() => {
     const { xz, r, rank } = placed(ring), row = int(ground.classNode(xz.add(r.xy.sub(0.5)))).toVar();
     const site = ground.siteNode(xz), g = ground.groundNode(xz), dist = length(S.eye.sub(vec3(xz.x, g.y, xz.y)));
@@ -344,7 +341,10 @@ function pebbleMaterial(ring: Ring, S: Shared, L: Layers, packed = false): THREE
     if (packed) dens.assign(mix(dens, mix(float(1.08), float(0.12), smoothstep(0.60, 0.74, n1.g.mul(0.75).add(n2.g.mul(0.25))).mul(oneMinus(shore.mul(0.6)))).mul(smoothstep(-9, -5, site.water)).mul(site.free).mul(smoothstep(0.5, 0.75, g.up.y)), bar));
     const small = packed ? (attribute('rad', 'vec2') as N).x : big ? mix(float(0.045), float(0.17), r.z.pow(4)) : mix(float(0.016), float(0.115), r.z.pow(3.2));
     const shown = clamp(dens.mul(share(ring, dist)).sub(rank).div(0.06), 0, 1), size = small.mul(shown).toVar();
-    const a = r.w.mul(6.2832), c = cos(a), s = sin(a), v = attribute('blade', 'vec3') as N, n = attribute('normal', 'vec3') as N;
+    const a = r.w.mul(6.2832), c = cos(a), s = sin(a), v = (attribute('blade', 'vec3') as N).toVar(), n = (attribute('normal', 'vec3') as N).toVar();
+    // by a river every stone has been rolled round, and so have most on the terraces it has left; anywhere else they lie as they broke
+    const worn = step(fract(r.y.mul(9.1)), mix(float(terraced ? 0.65 : 0), float(1), smoothstep(30, 14, site.water))).toVar();
+    if (!packed && !big) { const ball = normalize(v).toVar(); v.assign(mix(v, ball.mul(vec3(1, 0.6, 1)), worn.mul(0.8))); n.assign(normalize(mix(n, normalize(ball.mul(vec3(1, 1.7, 1))), worn))); }
     // in a heap they lean on one another, the flat ones like tiles on a roof, tipped up the stream
     const lean = packed ? r.z.mul(r.z).mul(0.62).add(0.08).mul(bar).toVar() : float(0), kl = cos(lean), sl = sin(lean), way = packed ? n1.r.sub(0.5).mul(2.2).add(r.x.sub(0.5).mul(2.4)).toVar() : float(0), cw = cos(way), sw = sin(way);
     const tip = (q: N) => { if (!packed) return q; const u = q.x.mul(cw).add(q.z.mul(sw)).toVar(), v = q.z.mul(cw).sub(q.x.mul(sw)).toVar(), x = u.mul(kl).sub(q.y.mul(sl)).toVar(); return vec3(x.mul(cw).sub(v.mul(sw)), u.mul(sl).add(q.y.mul(kl)), x.mul(sw).add(v.mul(cw))); };
@@ -353,13 +353,15 @@ function pebbleMaterial(ring: Ring, S: Shared, L: Layers, packed = false): THREE
     const h1 = fract(r.y.mul(17.3)), hue = mix(mix(vec3(0.97, 1.0, 1.02), vec3(1.14, 1.0, 0.80), smoothstep(0.55, 0.75, r.y)), vec3(1.28, 0.92, 0.72), step(0.93, r.y));
     const tone = mix(mix(float(0.62), float(ring.size > 4 ? 0.72 : 0.58), bar), mix(float(1.25), float(ring.size > 4 ? 1.18 : 1.30), bar), r.x).mul(mix(float(1), float(0.5), step(0.90, h1))).mul(mix(float(1), float(1.7), step(h1, 0.05)));
     // (dry, they are dusted with the river's pale silt, and are the brightest ground in sight)
-    vCol.assign(mix(ground.colourNode(xz), mix(vec3(0.235, 0.222, 0.200), vec3(0.590, 0.545, 0.480), bar), mix(float(0.6), float(0.85), bar)).mul(mix(hue, vec3(1), bar.mul(0.45))).mul(tone).mul(mix(clamp(v.y.mul(0.6).add(0.75), 0.35, 1), smoothstep(-0.40, 0.10, v.y).mul(ring.size < 4 ? 0.62 : ring.size < 8 ? 0.52 : 0.40).add(ring.size < 4 ? 0.38 : ring.size < 8 ? 0.48 : 0.60), bar)));
+    vCol.assign(mix(ground.colourNode(xz), mix(of([0.235, 0.222, 0.200]), of([0.590, 0.545, 0.480]), bar), mix(float(0.6), float(0.85), bar)).mul(mix(hue, vec3(1), S.rock ? float(0.65) : bar.mul(0.45))).mul(tone).mul(mix(clamp(v.y.mul(0.6).add(0.75), 0.35, 1), smoothstep(-0.40, 0.10, v.y).mul(ring.size < 4 ? 0.62 : ring.size < 8 ? 0.52 : 0.40).add(ring.size < 4 ? 0.38 : ring.size < 8 ? 0.48 : 0.60), bar)));
     vNor.assign(normalize(spin(n).add(vec3(0, mix(float(0.6), float(ring.size > 4 ? 1.5 : 0.95), bar), 0)))); // light off the ground fills the shaded side of small things
-    vWet.assign(vec2(mix(smoothstep(0.5, -0.4, site.water), smoothstep(0.65, 0.05, site.water.add(r.y.sub(0.5).mul(0.5))), bar), v.y));
-    if (packed) vAt.assign(vec4(v.mul(small).add(r.xyz.mul(9)), r.y.mul(31.7).add(r.w.mul(5.3)).fract()));
-    return select(shown.lessThan(0.004), vec3(xz.x, g.y.sub(3), xz.y), vec3(xz.x, g.y, xz.y).add(spin(v).mul(size)).add(g.up.mul(size.mul(mix(float(-0.12), float(0.30), fract(r.x.mul(7.7)))).mul(oneMinus(bar)))).add(vec3(0, packed ? (attribute('rad', 'vec2') as N).y.mul(bar).mul(shown) : float(0), 0)));
+    const deep = mix(float(-0.24), float(0.08), fract(r.x.mul(7.7))).toVar(); // how it lies: a third to a half of it in the ground
+    vWet.assign(vec4(mix(smoothstep(0.5, -0.4, site.water), smoothstep(0.65, 0.05, site.water.add(r.y.sub(0.5).mul(0.5))), bar), v.y, v.y.add(deep).mul(size), oneMinus(worn)));
+    if (!packed) vEarth.assign(ground.colourNode(xz));
+    vAt.assign(vec4(v.mul(small).add(r.xyz.mul(9)), r.y.mul(31.7).add(r.w.mul(5.3)).fract()));
+    return select(shown.lessThan(0.004), vec3(xz.x, g.y.sub(3), xz.y), vec3(xz.x, g.y, xz.y).add(spin(v).mul(size)).add(g.up.mul(size.mul(deep).mul(oneMinus(bar)))).add(vec3(0, packed ? (attribute('rad', 'vec2') as N).y.mul(bar).mul(shown) : float(0), 0)));
   })();
-  if (packed) cobbleSkin(m, vCol, vNor, vWet.x, vAt); else stoneSkin(m, L, vCol, vNor, vWet.x, 0.3);
+  cobbleSkin(m, vCol, vNor, vWet.x, vAt, packed ? undefined : { earth: vEarth, up: vWet.z, broken: big ? float(0) : vWet.w });
   m.aoNode = packed ? smoothstep(-0.35, 0.15, vWet.y).mul(0.5).add(0.5) : smoothstep(-0.5, 0.35, vWet.y).mul(0.7).add(0.3);
   return m;
 }
@@ -399,8 +401,8 @@ export class Sward {
     }
     STONES.forEach((r, i) => {
       const a = has(r.size, true);
-      if (a.includes(2)) add(r, a, heap(r, HEAPS[i]), pebbleMaterial(r, S, layers, true), 2);
-      add(r, a, pebbles(r), pebbleMaterial(r, S, layers), 1);
+      if (a.includes(2)) add(r, a, heap(r, HEAPS[i]), pebbleMaterial(r, S, true, true), 2);
+      add(r, a, pebbles(r), pebbleMaterial(r, S, a.includes(2)), 1);
     });
   }
 
@@ -409,12 +411,12 @@ export class Sward {
   }
 }
 
-export const shared = (ground: PlantGround, sky: Sky, d: PlantsDoc): Shared => {
+export const shared = (ground: PlantGround, sky: Sky, d: PlantsDoc, rock: readonly number[] | null = null): Shared => {
   const eye = uniform(new THREE.Vector3()).setGroup(renderGroup), px = uniform(1000).setGroup(renderGroup);
   // gusts cross the ground with the wind, a dozen metres apart
   const gust = (xz: N): N => {
     const w = sky.wind.mul(time.mul(0.8));
     return texture(noiseTexture(), xz.sub(w).div(62)).level(0).r.mul(0.75).add(texture(noiseTexture(), xz.sub(w.mul(1.35)).div(19)).level(0).g.mul(0.35)).sub(0.12);
   };
-  return { eye, px, gust, ground, sky, table: swardTable(d) };
+  return { eye, px, gust, ground, sky, table: swardTable(d), rock };
 };

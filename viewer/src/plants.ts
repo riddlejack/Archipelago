@@ -6,7 +6,7 @@ import {
 } from './nodes';
 import type { Source, WorldDoc } from './load';
 import { mulberry } from './noise';
-import { FOREST, GRAVEL, GRASS, MOWN, OPEN, PlantGround, SAND } from './plant-ground';
+import { BED, FOREST, GRAVEL, GRASS, MOWN, OPEN, PlantGround, SAND } from './plant-ground';
 import { Herbarium, CORE, PIECES, SHELL, SHELL_IN } from './plant-body';
 import type { BrushDoc } from './plant-bush';
 import { growPlants, type Bloom } from './plant-grow';
@@ -15,6 +15,7 @@ import { LeafLight, shaded, through } from './leaf-light';
 import { Sward, shared, thin, type Shared } from './plant-sward';
 import { Brink } from './plant-brink';
 import { TuftSheet } from './plant-tuft';
+import { usualRock } from './rocks';
 import type { Sky } from './sky';
 import { FOR_KEPT, NEARBY } from './sun-maps';
 import type { Layers, Terrain } from './terrain';
@@ -157,7 +158,7 @@ export class Plants {
     p.sparse = d.sparse ?? 1;
     p.dry = (d.straw ?? 0) > 0.6;
     p.stands = doc.stands ?? [];
-    p.shared = shared(p.ground, sky, d);
+    p.shared = shared(p.ground, sky, d, usualRock(doc));
     const tufts = await TuftSheet.load(src, d.tufts ?? []);
     p.sward = new Sward(tufts, p.shared, layers, d.fallen ? { doc: d.fallen, bytes: new Uint8Array(await src.bin(d.fallen.file)) } : null);
     p.brink = new Brink(p.shared, tufts);
@@ -290,7 +291,7 @@ export class Plants {
           let s = 0;
           for (let k = 0; k < this.kinds.length; k++) {
             const K = this.kinds[k];
-            if (!K.seen || (K.wet && (water < K.wet[0] || water > K.wet[1] * (2.5 + 5 * green)))) continue;
+            if (!K.seen || (c === BED && !K.per[c]) || (K.wet && (water < K.wet[0] || water > K.wet[1] * (2.5 + 5 * green)))) continue;
             // the species whose height this is, on the ground it likes
             const w = (K.per[c] + 0.004) * (K.wet ? 3 : 1) * (K.dry ? 1 - 0.97 * green : K.wet || K.fed ? 1 : 0.15 + this.holds(k, x, z, c)) * Math.exp(-9 * Math.max(0, v / 100 - K.h[1]) ** 2);
             if (pass === 0) sum += w; else if (pick < 0 && (s += w) >= roll * sum) pick = k;
@@ -302,13 +303,16 @@ export class Plants {
     return out.map((v) => Float32Array.from(v));
   }
 
-  /** Every bush that hides a sheep within r metres of a spot: x, z, how high its top stands in the world, half its width. */
-  thickets(x: number, z: number, r: number): [number, number, number, number][] {
-    const g = this.ground, out: [number, number, number, number][] = [], at = (v: number, o: number) => Math.floor((v - o) / PLOT), side = Math.floor((g.half * 2) / PLOT);
+  /** what is too low to be made out in water (mirror.ts) */
+  get grass(): THREE.Object3D[] { return this.sward ? [this.sward.group] : []; }
+
+  /** Every bush that could hide an animal, however small, within r metres of a spot: x, z, how high its top stands in the world, half its width, its own height. */
+  thickets(x: number, z: number, r: number): [number, number, number, number, number][] {
+    const g = this.ground, out: [number, number, number, number, number][] = [], at = (v: number, o: number) => Math.floor((v - o) / PLOT), side = Math.floor((g.half * 2) / PLOT);
     for (let j = Math.max(0, at(z - r, g.z0)); j <= Math.min(side - 1, at(z + r, g.z0)); j++) for (let i = Math.max(0, at(x - r, g.x0)); i <= Math.min(side - 1, at(x + r, g.x0)); i++) {
       const key = j * side + i, plot = this.plots.get(key) ?? this.sow(i, j);
       this.plots.set(key, plot);
-      for (const p of plot) for (let k = 0; k < p.length; k += FACTS) if (p[k + 3] > 0.6) out.push([p[k], p[k + 2], p[k + 1] + p[k + 3] * 0.9, p[k + 3] * p[k + 5] * this.herbs.plants[p[k + 7]].radius * 0.85]);
+      for (const p of plot) for (let k = 0; k < p.length; k += FACTS) if (p[k + 3] > 0.12) out.push([p[k], p[k + 2], p[k + 1] + p[k + 3] * 0.9, p[k + 3] * p[k + 5] * this.herbs.plants[p[k + 7]].radius * 0.85, p[k + 3]]);
     }
     return out;
   }
