@@ -159,7 +159,7 @@ export class Trees {
     t.shoot(renderer); lap();
     t.stand(sky); lap();
     t.took = at.slice(1).map((v, i) => Math.round(v - at[i]));
-    if (row !== null) t.group.add(platform());
+    if (row !== null) { t.group.add(platform()); t.ground = () => {}; } // they stand on their own floor
     return t;
   }
 
@@ -240,7 +240,7 @@ export class Trees {
       const sp = this.sorts[id], bare = sp.cell === CELL.bare, pack = id < BANK ? null : this.packs[id - BANK], twig = this.sheet.drawn.get(sp.cell) ?? 0, tile = pack?.doc.tile;
       this.woody[i] = kinds[id].cards / sp.cards;
       w.set([sp.r, sp.h, sp.cards, sp.form === 'palm' ? 1 : 0, ...sp.bark[0], sp.skin, ...sp.bark[1], sp.through, sp.gloss, sp.base, bare ? 1 : 0, stand(sp).wide, ...(sp.bloom ?? sp.twig ?? [0.070, 0.052, 0.036]), 1.1, ...(sp.twig ?? [0.070, 0.052, 0.036]), pack?.units[0]?.n && !bare ? 1 : 0,
-        tile ? this.barks.layer.get(tile.file)! : -1, tile ? tile.metres[1] / tile.metres[0] : 1, tile?.depth ?? 0, tile ? pack.doc.flute ?? 0.03 : 0, pack && !pack.doc.frond && !bare ? 1 : 0, 0, this.rooms[i].at / this.high, this.rooms[i].tall / this.high,
+        tile ? this.barks.layer.get(tile.file)! : -1, tile ? tile.metres[1] / tile.metres[0] : 1, tile?.depth ?? 0, tile ? pack.doc.flute ?? 0.03 : 0, pack && !bare ? 1 : 0, 0, this.rooms[i].at / this.high, this.rooms[i].tall / this.high,
         ...(pack?.doc.upper ?? [0, 0, 0, 0]), ...(pack?.doc.under ?? [1.18, 1.12, 1.35]), pack?.doc.slim ?? 0.024], i * FACTS * 4);
       const wood = await aside('treeWood', { sp, pack: pack && { doc: pack.doc, raw: pack.raw, at: pack.at }, wear: pack ? this.sheet.packs[packs.indexOf(pack)] : [0, 0], twig, bare, grove: groves(sp) });
       w.set(wood.w, (HEAD + i * ROWS * TEXELS) * 4);
@@ -358,7 +358,7 @@ export class Trees {
         const c = mix(vec4(0.73, 0.73, 0.73, 0.6), this.tile(at, layer, gx, gy), smoothstep(0.02, 0.11, run.y).mul(0.65).add(0.35)).toVar(), k = pow(clamp(c.a.mul(1.25).sub(0.05), 0, 1), 0.8);
         // broad stains, so that no tile is seen to come again up a trunk
         const stain = look(0.41, 0.13).g.mul(0.55).add(0.72);
-        out.assign(vec4(pow(c.rgb, vec3(2.2)).mul(2).mul(this.higher(upper, y.add(look(0.5, 0.4).g.sub(0.5).mul(0.16)), mix(dark.rgb, light.rgb, k.mul(0.65).add(0.35)), k)).mul(stain), c.a));
+        out.assign(vec4(pow(c.rgb, vec3(2.2)).mul(2).mul(this.higher(upper, y, look(0.5, 0.4).g.sub(0.5).mul(0.16), mix(dark.rgb, light.rgb, k.mul(0.65).add(0.35)), k)).mul(stain), c.a));
       }).Else(() => {
         // furrows run up the trunk, broken here and there; plates are as wide as tall; smooth bark is scarred across
         const furrow = look(1, 0.20).g.mul(0.66).add(look(1, 0.42).b.mul(0.34)), plate = look(0.5, 0.5).g.mul(0.6).add(look(1.0, 1.1).b.mul(0.4));
@@ -372,13 +372,16 @@ export class Trees {
         out.assign(vec4(mix(dark.rgb, light.rgb, k), k));
       });
       // a branch no thicker than a finger still has a twig's skin
-      out.rgb.mulAssign(oneMinus(smoothstep(0.06, 0.17, run.y).oneMinus().mul(0.36).mul(step(upper.w, 1e-4)))); // limbs are darker than the trunk, but where a kind's upper bark is known
+      out.rgb.mulAssign(oneMinus(smoothstep(0.06, 0.17, run.y).oneMinus().mul(0.36).mul(step(abs(upper.w), 1e-4)))); // limbs are darker than the trunk, but where a kind's upper bark is known
       out.rgb.assign(mix(out.rgb, twig.mul(out.a.mul(0.3).add(0.75)), oneMinus(smoothstep(slim.mul(0.3), slim, run.y))));
       return out;
     })();
   }
   /** Another bark's colour from some height up: a birch white over its black foot, a pine orange, the green neck of a royal palm. */
-  private higher(upper: N, y: N, col: N, k: N): N { return mix(col, upper.rgb.mul(k.mul(0.35).add(0.65)), step(1e-4, upper.w).mul(smoothstep(-0.12, 0.12, y.div(max(upper.w, 1e-4)).sub(1)))); }
+  private higher(upper: N, y: N, wavers: N, col: N, k: N): N { // a height below nought: the edge is level and sharp, as under a royal palm's crown
+    const from = abs(upper.w), soft = step(0, upper.w), wide = mix(float(0.0015), float(0.12), soft);
+    return mix(col, upper.rgb.mul(k.mul(0.35).add(0.65)), step(1e-4, from).mul(smoothstep(wide.negate(), wide, y.add(wavers.mul(soft)).div(max(from, 1e-4)).sub(1))));
+  }
   private tile(at: N, layer: N, gx: N, gy: N, size = 1): N { return texture(this.barks.texture, at.mul(size)).depth(int(layer.add(0.5))).grad(gx.mul(size), gy.mul(size)); }
 
   /** How a photographed bark leans, near by: how fast it rises round the trunk and up it (metres a metre), and how dark its finest cracks are. */
