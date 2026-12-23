@@ -512,14 +512,14 @@ STROKES = {"A": "0,0 .36,1 .72,0|.16,.36 .56,.36", "B": "0,0 0,1 .36,1 .5,.88 .5
 
 def inscribe(M, a, d, u, y, h, text, room=1e9, o=0.02, kind=IRON, back=None):
     """Letters h high along a wall, centred u along it, their feet on y; smaller if there is not the room. `back` says how far the wall stands back at a place along it."""
-    pen, lines = 0.0, []
-    for ch in text:
-        got = [np.array([[float(v) for v in q.split(",")] for q in s.split()]) for s in STROKES.get(ch, "").split("|") if s]
-        lines += [g + (pen, 0) for g in got]
-        pen += (max(g[:, 0].max() for g in got) + .26) if got else .46
-    if not lines:
+    signs = [[np.array([[float(v) for v in q.split(",")] for q in s.split()]) for s in STROKES.get(ch, "").split("|") if s] for ch in text]
+    wide = [max(g[:, 0].max() for g in got) + .26 if got else .46 for got in signs]
+    if not any(signs):
         return
-    h = min(h, room / pen)
+    h = min(h, room / sum(wide))
+    gap = min(0.55, (room / h - sum(wide)) / len(text)) if room < 1e8 else 0.0  # on a long frieze they stand apart to fill it
+    start, pen = np.cumsum([0.0] + [w + gap for w in wide]), sum(wide) + gap * len(text)
+    lines = [g + (x, 0) for x, got in zip(start, signs) for g in got]
     n = out(d)
     for g in lines:
         off = o - (back(u + (float(g[:, 0].mean()) - pen / 2) * h) if back else 0.0)
@@ -671,6 +671,75 @@ def ribs(M, c, prof, count, w, kind=TRIM, start=0.0, proud=0.12):
         P = np.array([[(c[0] + ca * (r + nr * e) - sa * s * ww, y + ny * e, c[1] + sa * (r + nr * e) + ca * s * ww) for s, e in ((-1, 0), (-0.8, proud), (0.8, proud), (1, 0))] for r, y, nr, ny, ww in rows])
         N = np.array([[(ca * nr * u - sa * s, ny * u + 1e-3, sa * nr * u + ca * s) for s, u in ((-0.8, 0.6), (-0.25, 1), (0.25, 1), (0.8, 0.6))] for r, y, nr, ny, ww in rows])
         sheet(M, P, N / np.linalg.norm(N, axis=2, keepdims=True), kind)
+
+
+def great_ribs(M, c, prof, count, w, proud, kind=TRIM, start=0.0):
+    """The ribs of a great dome: a broad band with a narrower one raised on it, their edges sharp enough to throw a shadow."""
+    q = np.array(prof, float)
+    d = np.gradient(q, axis=0)
+    d /= np.maximum(np.hypot(d[:, 0], d[:, 1]), 1e-9)[:, None]
+    nr, ny = d[:, 1], -d[:, 0]
+    ww = w * (0.35 + 0.65 * q[:, 0] / q[0, 0])
+    cut = [(-1, -0.2), (-1, 0.55), (-0.52, 0.55), (-0.52, 1), (0.52, 1), (0.52, 0.55), (1, 0.55), (1, -0.2)]
+    for i in range(count):
+        a = start + i * TAU / count
+        ca, sa = math.cos(a), math.sin(a)
+        line = [np.column_stack([c[0] + ca * (q[:, 0] + nr * e * proud) - sa * s * ww, q[:, 1] + ny * e * proud, c[1] + sa * (q[:, 0] + nr * e * proud) + ca * s * ww]) for s, e in cut]
+        for (s0, _), (s1, _), A, B in zip(cut, cut[1:], line, line[1:]):
+            side = np.sign(s0) if s0 == s1 else 0
+            N = np.column_stack([-sa * side + 0 * nr, 0 * nr, ca * side + 0 * nr]) if side else np.column_stack([ca * nr, ny, sa * nr])
+            u = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(q, axis=0).T))])
+            sheet(M, np.stack([A, B], 1), np.stack([N, N], 1), kind, np.stack([np.column_stack([u * 0, u]), np.column_stack([u * 0 + 0.6, u])], 1))
+
+
+def eye(M, c, a, r, y, w, deep, kind=TRIM):
+    """A round window standing out of a dome under its own hood: `w` across, on the bearing `a`, `r` from the axis at height y."""
+    d = (math.sin(a), -math.cos(a))
+    base = (c[0] + math.cos(a) * r, c[1] + math.sin(a) * r)
+    n = (math.cos(a), 0.0, math.sin(a))
+    P = lambda s, h, e: (*(k := at(base, d, s * w, e))[:1], y + h * w, k[1])
+    arc = [(math.cos(t) * 0.5, 0.62 + math.sin(t) * 0.5) for t in np.linspace(0, math.pi, 9)]
+    ring = [(0.5, 0.0), *arc, (-0.5, 0.0)]
+    M.face([P(s, h, deep) for s, h in ring], n, kind)
+    for (s, h), (s1, h1) in zip(ring, ring[1:]):  # its cheeks and its vault, running back into the dome
+        m = ((h1 - h), -(s1 - s))
+        l = math.hypot(*m) or 1
+        M.face([P(s, h, deep), P(s, h, -w), P(s1, h1, -w), P(s1, h1, deep)], (d[0] * m[0] / l, m[1] / l, d[1] * m[0] / l), kind)
+    M.face([P(math.cos(t) * 0.30, 0.60 + math.sin(t) * 0.30, deep + 0.02) for t in np.linspace(0, TAU, 12, endpoint=False)], n, IRON)
+    hood = [(math.cos(t), math.sin(t)) for t in np.linspace(-0.25, math.pi + 0.25, 11)]
+    for (s, h), (s1, h1) in zip(hood, hood[1:]):
+        o0, o1 = 0.47, 0.64
+        m = ((s + s1) / 2, (h + h1) / 2)
+        e = deep + 0.22 * w
+        M.face([P(s * o0, 0.62 + h * o0, e), P(s * o1, 0.62 + h * o1, e), P(s1 * o1, 0.62 + h1 * o1, e), P(s1 * o0, 0.62 + h1 * o0, e)], n, kind)
+        for o, f in ((o1, 1), (o0, -1)):
+            M.face([P(s * o, 0.62 + h * o, e), P(s * o, 0.62 + h * o, 0), P(s1 * o, 0.62 + h1 * o, 0), P(s1 * o, 0.62 + h1 * o, e)][::f], (d[0] * m[0] * f, m[1] * f, d[1] * m[0] * f), kind)
+    M.box(at(base, d, 0, deep), d, (w * 0.62, w * 0.16), y - w * 0.14, y, kind)
+
+
+def great_lantern(M, c, r, y, h, pairs=16, kind=SHEET):
+    """The lantern of a great dome: a walk round its foot, columns in pairs before the piers, a crown of candlesticks,
+    and a hollow fluted spire. Returns the height of the spire's tip."""
+    foot, top, crown = y + h * 0.12, y + h * 0.46, y + h * 0.64
+    lathe(M, c, [(r * 1.22, y - h * 0.1), (r * 1.22, y + h * 0.03), (r * 1.30, y + h * 0.05), (r * 1.30, foot), (r * 1.24, foot), (r * 1.24, foot - h * 0.05), (r * 0.7, foot - h * 0.05)], 32, TRIM, crease=0.3)
+    lathe(M, c, [(r * 0.72, foot - h * 0.05), (r * 0.72, top)], 32, IRON)
+    for i in range(pairs):
+        a = (i + 0.5) * TAU / pairs
+        ca, sa = math.cos(a), math.sin(a)
+        d = (sa, -ca)
+        M.box((c[0] + ca * r * 0.80, c[1] + sa * r * 0.80), d, (r * 0.085, r * 0.12), foot - h * 0.05, top, TRIM)
+        for s in (-1, 1):
+            p = at((c[0] + ca * r * 0.98, c[1] + sa * r * 0.98), d, s * r * 0.062, 0)
+            lathe(M, p, [(r * 0.058, foot - h * 0.05), (r * 0.058, foot - h * 0.03), (r * 0.042, foot - h * 0.02), (r * 0.037, top - h * 0.035), (r * 0.062, top)], 8, TRIM, crease=0.5)
+        M.box((c[0] + ca * r * 0.98, c[1] + sa * r * 0.98), d, (r * 0.13, r * 0.09), top, top + h * 0.05, TRIM)
+        p = (c[0] + ca * r * 0.97, c[1] + sa * r * 0.97)  # and over each pair a candlestick
+        k = h * 0.15
+        lathe(M, p, [(r * 0.055, top + h * 0.05), (r * 0.03, top + h * 0.05 + k * 0.3), (r * 0.055, top + h * 0.05 + k * 0.5), (r * 0.022, top + h * 0.05 + k * 0.7), (r * 0.045, top + h * 0.05 + k * 0.88), (0.0, top + h * 0.05 + k * 1.1)], 6, TRIM, crease=1)
+    lathe(M, c, [(r * 0.70, top), (r * 0.96, top), (r * 0.96, top + h * 0.03), (r * 1.02, top + h * 0.05), (r * 0.80, top + h * 0.06), (r * 0.76, crown - h * 0.03), (r * 0.82, crown), (r * 0.6, crown + h * 0.01)], 32, TRIM, crease=0.3)
+    spire = [(r * 0.70, crown), (r * 0.42, crown + h * 0.09), (r * 0.24, crown + h * 0.19), (r * 0.14, crown + h * 0.28), (r * 0.10, y + h)]
+    lathe(M, c, spire, 32, kind, crease=1.0)
+    ribs(M, c, spire, pairs, r * 0.055, TRIM, proud=r * 0.05)
+    return y + h
 
 
 def drum(M, c, r, y0, y1, windows=8, fine=True, columns=False, arch=2, start=0.0, kind=BLANK, sides=None):

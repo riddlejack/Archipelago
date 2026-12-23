@@ -63,3 +63,15 @@ def test_every_inscription_has_its_letters():
     assert all(ch in o.STROKES or ch == " " for t in landmarks.INSCRIBED.values() for ch in t)
     assert landmarks.inscribed({"name": "Basilica di San Pietro", "names": {"common": {"en": "Saint Peter's Basilica"}}}).startswith("IN HONOREM")
     assert landmarks.inscribed({"name": "Pizzeria da Marco"}) == ""
+
+
+def test_a_great_dome_s_ribs_eyes_and_lantern_face_outward():
+    M = buildings.Mesh()
+    pr = o.dome_profile(21, 0, 25, 12, 5)
+    o.great_ribs(M, (0, 0), pr, 16, 1.1, .6)
+    o.eye(M, (0, 0), .4, 19, 8, 2.5, 1.1)
+    tip = o.great_lantern(M, (0, 0), 5, 25, 15)
+    P, N, U, T = shape(M)
+    g = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]])
+    assert ((g * N[T].mean(1)).sum(1) > -1e-6).all()
+    assert tip == 40 and P[:, 1].max() < 41 and U.max() < 655 and len(T) < 9000

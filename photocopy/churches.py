@@ -928,22 +928,19 @@ def cupola(j, M, A, m, look, front):
         room = [q for q in A if q is not m and q.foot >= y1 - 1 and q.poly.contains(shapely.Point(c))]
         pr = o.dome_profile(r * 0.985, y1, rise, 12 if big and first else 6, rr if lamp else 0)
         o.lathe(M, c, pr, max(12, n), skin)
-        if near and look.ribs and r > 2:
-            o.ribs(M, c, pr, 16 if big and first else 8, r * 0.042 + 0.05, skin, proud=0.05 + r * 0.022)
-            if big and first:  # rows of little windows between the ribs
-                for row, (t, s) in enumerate(((0.28, 1.0), (0.52, 0.8), (0.72, 0.6))):
-                    k = int(t * (len(pr) - 1))
-                    (ra, ya), (rb, yb) = pr[k], pr[k + 1]
-                    for i in range(16):
-                        a = (i + 0.5) * o.TAU / 16
-                        p = (c[0] + math.cos(a) * (ra + 0.05), c[1] + math.sin(a) * (ra + 0.05))
-                        dd = (math.sin(a), -math.cos(a))
-                        w = r * 0.045 * s
-                        M.box(p, dd, (w, w * 0.9), ya, ya + w * 2.4, TRIM)
-                        q = o.at(p, dd, 0, w * 0.92)
-                        M.upright(o.at(q, dd, -w * 0.6), o.at(q, dd, w * 0.6), ya + w * 0.35, ya + w * 1.9, ya + w * 1.9, IRON)
+        if near and look.ribs and big and first:  # stone ribs, the seams of the lead, and three rows of round windows under hoods
+            o.great_ribs(M, c, pr, 16, r * 0.052, r * 0.03)
+            for k in (-1, 0, 1):
+                o.ribs(M, c, pr, 16, 0.07, skin, start=(0.5 + k * 0.2) * o.TAU / 16, proud=0.07)
+            Y, R = [p[1] for p in pr], [p[0] for p in pr]
+            for t, s in ((0.30, 1.0), (0.62, 0.86), (0.86, 0.6)):
+                y, w = y1 + t * rise, r * 0.12 * s
+                for i in range(16):
+                    o.eye(M, c, (i + 0.5) * o.TAU / 16, float(np.interp(y + w, Y, R)), y, w, w * 0.45)
+        elif near and look.ribs and r > 2:
+            o.ribs(M, c, pr, 8, r * 0.042 + 0.05, skin, proud=0.05 + r * 0.022)
         if lamp and not room:
-            tip = o.lantern(M, c, r * 0.18, y1 + rise - 0.1, r * 0.85, 8, skin, near and (first or r > 5))
+            tip = o.great_lantern(M, c, r * 0.24, y1 + rise - 0.1, r * 0.74, kind=skin) if big and first else o.lantern(M, c, r * 0.18, y1 + rise - 0.1, r * 0.85, 8, skin, near and (first or r > 5))
         elif room:
             tip = None
     if near and tip is not None and not any(q.role == "pole" and q.poly.distance(shapely.Point(c)) < 1 for q in A):

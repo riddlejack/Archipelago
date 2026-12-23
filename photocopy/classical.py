@@ -255,10 +255,16 @@ def wall(M, j, s: Side, y1: float, q: Order, look, front: bool, near=True, axes=
         for i, u in enumerate(bays_ if not even and not narrow else []):
             if wide[i] - q.r * 1.7 > 2.2 and free(M, o.at(a, d, u), d, ey, min(wide[i] * 0.3, A * 0.42) + 0.6):  # not where the strips on either side leave no wall for it
                 o.opening(M, a, d, u, min(wide[i] * 0.3, A * 0.42), ey + A * 0.26, ey + A * 0.64, 0, HOLE, frame=0.28, proud=0.2)
+                if front and A > 6 and i % 2 == 0:
+                    gable(M, a, d, u, min(wide[i] * 0.3, A * 0.42) + 1.5, ey + A * 0.70)
         for u in done:
             if not free(M, o.at(a, d, u), d, ey, q.r * 1.7):
                 continue
-            o.strip(M, a, d, u, q.r * 1.7, ey + 0.05, y1 - A * 0.12, max(0.1, q.r * 0.2))
+            if front and A > 6:
+                o.pilaster(M, a, d, u, q.r * 1.7, ey + 0.05, y1 - A * 0.12, max(0.1, q.r * 0.2), rich=False)
+                head(M, a, d, u, q, A, y1 - A * 0.12)
+            else:
+                o.strip(M, a, d, u, q.r * 1.7, ey + 0.05, y1 - A * 0.12, max(0.1, q.r * 0.2))
     return done
 
 
@@ -520,7 +526,8 @@ def raise_masses(j, M, A, look, rng, measured=False):
                 o.column(M, c, foot, m.eave, r, look.columns, (front[1], -front[0]))
             continue
         if m.role == "lantern":
-            o.lantern(M, c, math.sqrt(m.poly.area / math.pi) * 0.86, m.foot - 0.6, m.peak - m.foot + 0.6, 12, o.SHEET, near)
+            r = math.sqrt(m.poly.area / math.pi) * 0.86
+            (o.great_lantern(M, c, r, m.foot - 0.6, m.peak - m.foot + 0.6) if near and r > 2.4 else o.lantern(M, c, r, m.foot - 0.6, m.peak - m.foot + 0.6, 12, o.SHEET, near))
             continue
         if m.role == "tower" and (m.cap or m.kind != roofs.FLAT) or m.role == "drum" and m.cap:
             if m.role == "tower":
@@ -636,13 +643,30 @@ def wall_attic(M, s: Side, y0, y1, q: Order, axes):
     if A < 2.5:
         return
     g = [0.0] + [x for x in axes if 1 < x < s.L - 1] + [s.L]
+    wide = [x1 - x0 for x0, x1 in zip(g, g[1:]) if x1 - x0 - q.r * 1.8 > 2.2]
     for x0, x1 in zip(g, g[1:]):
         if x1 - x0 - q.r * 1.8 > 2.2 and free(M, o.at(s.a, s.d, (x0 + x1) / 2), s.d, y0, min((x1 - x0) * 0.32, A * 0.36) + 0.7):  # not where the strips on either side leave no wall for it
             o.opening(M, s.a, s.d, (x0 + x1) / 2, min((x1 - x0) * 0.32, A * 0.36), y0 + A * 0.24, y0 + A * 0.64, 0, HOLE, frame=0.35, proud=0.25)
+            if A > 6 and x1 - x0 > 0.93 * max(wide) and min(wide) < 0.8 * max(wide):
+                gable(M, s.a, s.d, (x0 + x1) / 2, min((x1 - x0) * 0.32, A * 0.36) + 1.5, y0 + A * 0.70)
     for x in (min(max(x, q.r), s.L - q.r) for x in axes):
         if not free(M, o.at(s.a, s.d, x), s.d, y0, q.r * 1.8):
             continue
         o.pilaster(M, s.a, s.d, x, q.r * 1.8, y0 + 0.05, y1 - A * 0.1, 0.3, rich=False)
+        head(M, s.a, s.d, x, q, A, y1 - A * 0.1)
+
+
+def head(M, a, d, u, q: Order, A, y):
+    """What is carved under the ledge of a great attic's flat columns; the ledge's top at y."""
+    if A > 6 and q.r > 0.8 and o.afford(M, "heads", 1100, 40000):
+        h = min(q.r * 1.7, A * 0.2)
+        o.carved(M, "fs", o.at(a, d, u, 0.3), y - q.r * 0.5 - h, o.out(d), (h, h, h))
+
+
+def gable(M, a, d, u, w, y):
+    """Over the attic windows of the wide bays: a low gable with a small round window in it."""
+    o.pediment(M, o.at(a, d, u - w / 2), o.at(a, d, u + w / 2), y, w * 0.2, 0.3, 0.28)
+    o.opening(M, a, d, u, w * 0.2, y, y + w * 0.2, 2, HOLE, frame=0.2, proud=0.2, o=0.42)
 
 
 def pier(M, c, y0, y1, r, sides=10):
