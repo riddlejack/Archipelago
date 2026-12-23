@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 import shapely
 
-from photocopy import garden
+from photocopy import garden, paving
 from photocopy.sources.overture import Feature
 from photocopy.surface import ASPHALT, GRASS, SOIL
 from photocopy.raster import Grid
@@ -68,6 +68,20 @@ def test_a_bed_is_dug_and_planted_within_its_edge():
     assert len(A) > 20 and set(A[:, 0].astype(int)) == set(range(len(p["kinds"])))
     assert shapely.contains_xy(BED.geom, A[:, 1], A[:, 2]).all()
     assert any(n[0] == "garden beds" and n[1] == "inferred" for n in w.notes)
+
+
+def test_a_bed_walled_in_between_two_bends_is_planted_where_the_map_has_none():
+    w = _place({"land_use": [BED]})
+    w.data["walled"] = [shapely.box(8, 8, 30, 16)]
+    A = garden.plant(w)["stand"]
+    assert ((A[:, 1] > 19) & (A[:, 1] < 30)).sum() > 20  # beyond the bed the map has
+    assert "1 beds lie where the map has them and 1 between" in next(n[3] for n in w.notes if n[0] == "garden beds")
+
+
+def test_a_small_garden_behind_a_hedge_is_a_bed_and_no_pavement():
+    ring = shapely.box(-20, 20, -8, 30)
+    w = _place({"land_use": [Feature(ring, {"class": "garden"})], "infrastructure": [_hedge(ring.exterior.coords)]})
+    assert len(garden.hedged(w)) == 1 and paving.planted(w)[0].within(ring)
 
 
 def test_no_wild_bush_comes_up_among_what_is_planted():

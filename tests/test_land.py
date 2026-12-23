@@ -478,6 +478,11 @@ def test_the_far_sheet_goes_to_where_the_peaks_are():
     behind = relief.ahead(4096, 90, peak, 32768)  # nobody looks there
     assert behind.cx > 0
 
+    # from the rim of a canyon the buttes lie below the eye, and a far rim stands above it
+    rim = np.where(np.hypot(x, z) < 1500, 0., -1200.) + 2200 / (1 + np.exp((z + 25000) / 1200))
+    butte = rim + 700 * np.exp(-((x + 1000) ** 2 + (z + 8000) ** 2) / 1.2e6)
+    assert relief.ahead(4096, 0, butte, 32768).contains(np.array([-1000.]), np.array([-8000.]), 0).all()
+
 
 def test_pale_rock_on_a_warm_day_is_not_snow():
     up = np.array([2100., 4800.])
@@ -497,3 +502,12 @@ def test_the_floor_of_a_great_square_reaches_its_walls():
     assert (k[120:136, 130:164] == surface.PAVING).all()
     assert (k[92:104, 134:154] == surface.GRASS).all()
     assert (k[100:150, 186:] != surface.PAVING).all()
+
+
+def test_a_bright_beach_keeps_its_hue_where_the_satellite_runs_out_of_numbers():
+    rng = np.random.default_rng(3)
+    true = np.array([.42, .32, .17]) * rng.uniform(.25, 1, (80, 80, 1))
+    foam = rng.random((80, 80, 1)) ** 4 * .4
+    seen = np.minimum(true * (1 - foam) + .3 * foam, surface.FULL).astype(np.float32)
+    got = np.median(surface.beach(seen, np.ones((80, 80), bool)).reshape(-1, 3), 0)
+    assert abs(got[1] / got[0] - .32 / .42) < .05 and got[0] / got[2] > 2.2

@@ -198,7 +198,7 @@ export class Plants {
     p.corners = p.herbs.texture();
     const leafy = p.material(sky);
     p.close = new Bunch(PIECES, 12000, leafy, true);
-    p.far = new Bunch(FEW, TAKEN ? 120000 : 30000, leafy, false);
+    p.far = new Bunch(FEW, TAKEN ? 120000 : 75000, leafy, false);
     p.tall = new Bunch(PIECES, 8000, leafy, true, true);
     p.group.add(p.close.mesh, p.far.mesh, p.tall.mesh);
     return p;
@@ -326,8 +326,16 @@ export class Plants {
       const near = Math.min(...ways.map(tall)), fit = ways.filter((v) => tall(v) < near + 0.05);
       out[k].push(x, g.height(x, z) - 0.02 * h, z, h, spin, by, light, fit[Math.floor(Math.abs(spin) * 97) % fit.length], g.height(x + 0.5, z) - g.height(x - 0.5, z), g.height(x, z + 0.5) - g.height(x, z - 0.5));
     }
-    for (const [x, z, h, broad] of this.shown) {
-      if (Math.floor((x - g.x0) / PLOT) !== i || Math.floor((z - g.z0) / PLOT) !== j || g.classAt(x, z) < 0 || g.built(x, z) || g.nearWater(x, z) < 0.2) continue;
+    for (const q of this.shown) {
+      const [, , h, broad] = q;
+      let [x, z] = q;
+      if (Math.floor((x - g.x0) / PLOT) !== i || Math.floor((z - g.z0) / PLOT) !== j) continue;
+      // one that hangs over a drop has its foot in the turf behind the edge
+      for (let n = 0; n < 5 && g.slope(x, z) > 1.2; n++) {
+        const a = g.height(x + 0.3, z) - g.height(x - 0.3, z), b = g.height(x, z + 0.3) - g.height(x, z - 0.3), l = Math.hypot(a, b) || 1;
+        x += (a / l) * 0.2; z += (b / l) * 0.2;
+      }
+      if (g.classAt(x, z) < 0 || g.built(x, z) || g.nearWater(x, z) < 0.2) continue;
       const r = mulberry(Math.round(x * 100) * 7919 + Math.round(z * 100)), k = which(h, g.classAt(x, z), x, z, r());
       if (k >= 0) put(k, x, z, Math.min(h, this.kinds[k].h[1] * 1.45), r, broad, true);
     }
@@ -439,12 +447,19 @@ export class Plants {
     return m;
   }
 
+  /** How many times its triangles it may take, where a picture has time to be drawn; and how high that picture is, if not as the window. */
+  patience = 1;
+  high = 0;
+  private lastHigh = 0;
+
   update(camera: THREE.PerspectiveCamera, force = false): void {
     if (!this.ground) return;
+    const high = this.high || innerHeight, budget = BUDGET * this.patience;
     const e = camera.position, tan = Math.tan((camera.fov * Math.PI) / 360);
     this.shared.eye.value.copy(e);
-    this.shared.px.value = innerHeight / (2 * tan);
-    if (!force && this.last.distanceToSquared(e) < 0.16 && Math.abs(this.lastTurn.dot(camera.quaternion)) > 0.99996 && this.lastFov === camera.fov) return;
+    this.shared.px.value = high / (2 * tan);
+    if (!force && this.last.distanceToSquared(e) < 0.16 && Math.abs(this.lastTurn.dot(camera.quaternion)) > 0.99996 && this.lastFov === camera.fov && this.lastHigh === high) return;
+    this.lastHigh = high;
     this.last.copy(e);
     this.lastTurn.copy(camera.quaternion);
     this.lastFov = camera.fov;
@@ -456,9 +471,9 @@ export class Plants {
     for (let i = 0; i < (force ? 6 : 1); i++) {
       this.stand(e, force);
       const n = this.close.triangles * 2 + this.far.triangles;
-      const s = this.strain.value, want = Math.min(14, Math.max(zoom, s * (n / BUDGET) ** 0.9));
+      const s = this.strain.value, want = Math.min(14, Math.max(zoom, s * (n / budget) ** 0.9));
       // it settles over a few views, and holds still once it is near enough
-      if (Math.abs(want / s - 1) < 0.12 || (n < BUDGET && s === zoom)) break;
+      if (Math.abs(want / s - 1) < 0.12 || (n < budget && s === zoom)) break;
       this.strain.value = force ? want : s + (want - s) * 0.5;
       if (!force) { this.last.x = 1e9; break; }
     }

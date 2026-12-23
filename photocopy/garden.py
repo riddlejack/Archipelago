@@ -137,9 +137,24 @@ def _mapped(w):
     return w._garden
 
 
+def hedged(w) -> list:
+    """Small gardens with a hedge round them: beds, though the map has no word for that. No slab may lie there (`paving`)."""
+    return [b for b, kind, full in _mapped(w)[1] if full and kind == "garden"]
+
+
+def _beds(w) -> list:
+    """The map's beds, and those that `paving` walled in between the bends of a street, where the map has none."""
+    beds, walled = _mapped(w)[1], w.data.get("walled") or []
+    if not walled:
+        return beds
+    told = union_all([b.buffer(.3) for b, _, full in beds if full])
+    left = [q.buffer(-.15).difference(told).buffer(-.25).buffer(.25) for q in walled]
+    return beds + [(p, "walled", p.area < SPOT) for q in left for p in getattr(q, "geoms", [q]) if p.geom_type == "Polygon" and p.area > 1.5]
+
+
 def dig(w, k: np.ndarray, grid, c: np.ndarray | None = None):
     """Turn the ground of the beds: soil under bark, not lawn. Call it for the kinds of ground first, and with their colours after."""
-    beds = [(b, 1) for b, _, full in _mapped(w)[1] if full]
+    beds = [(b, 1) for b, _, full in _beds(w) if full]
     if not beds:
         return k if c is None else c
     if c is None:
@@ -174,7 +189,7 @@ def _run(line: np.ndarray, step: float) -> tuple[np.ndarray, np.ndarray]:
 def plant(w) -> dict | None:
     """Everything that was planted, each where it stands: `kinds`, and for each plant its kind, x, z, height, the way it is turned,
     how wide against how it was grown, and how light. None where the map knows of nothing."""
-    hedges, beds = _mapped(w)
+    hedges, beds = _mapped(w)[0], _beds(w)
     if not hedges and not beds:
         return None
     g, which, rng = w.grids[0], climate(w), np.random.default_rng(71)
@@ -213,13 +228,13 @@ def plant(w) -> dict | None:
             metres += long * .92 * len(p)
             rows.append(np.column_stack([np.full(len(p), by[key]), p, h * rng.normal(1, .012 if urban else .07, len(p)), a, np.ones(len(p)), rng.uniform(.92, 1.08, len(p))]))
     month = (w.when.month - 1 + (6 if w.frame.lat < 0 and abs(w.frame.lat) > 12 else 0)) % 12 + 1
-    choice, first, area, n_beds = _kinds(which, month), len(kinds), 0., 0
+    choice, first, area, n_beds, n_walled = _kinds(which, month), len(kinds), 0., 0, 0
     if beds and choice:
         for n, q in enumerate(choice):
             kinds.append({v: q[v] for v in ("form", "name", "latin", "leaf", "bloom", "h", "months")})
         share, apart = np.array([q["share"] for q in choice]), np.array([q["apart"] for q in choice])
         beds = sorted(beds, key=lambda b: b[0].centroid.x ** 2 + b[0].centroid.y ** 2)
-        for i, (b, _, full) in enumerate(beds):
+        for i, (b, sort, full) in enumerate(beds):
             if area > 9000:
                 break
             got = _fill(b, share, apart, np.random.default_rng(1000 + i), full)
@@ -228,7 +243,7 @@ def plant(w) -> dict | None:
             p, q = got[:, :2], got[:, 2].astype(int)
             ok = inside(p) & ~np.isin(at(p), HARD)
             p, q = p[ok], q[ok]
-            area, n_beds = area + b.area, n_beds + 1
+            area, n_beds, n_walled = area + b.area, n_beds + (sort != "walled"), n_walled + (sort == "walled")
             h = np.array([choice[v]["h"] for v in q]).reshape(-1, 2)
             rows.append(np.column_stack([q + first, p, h[:, 0] + (h[:, 1] - h[:, 0]) * rng.beta(2, 2, len(p)), rng.uniform(0, 2 * np.pi, len(p)), rng.uniform(.9, 1.15, len(p)), rng.uniform(.88, 1.12, len(p))]))
     A = np.concatenate(rows).astype(np.float32) if rows else np.zeros((0, 7), np.float32)
@@ -241,15 +256,15 @@ def plant(w) -> dict | None:
     kinds = [kinds[i] | dict(leaf=_calm(kinds[i]["leaf"])) for i in used]
     if metres:
         w.note("hedges", "mapped", "Overture infrastructure", f"{metres:,.0f} m of hedge stand where the map draws them; " + (f"{told} of them with the height it tells, the rest " if told else "") + ("as tall as the laser met them" if over is not None else "as tall as is usual") + "; which shrub each is of is inferred from the climate")
-    if n_beds:
+    if n_beds or n_walled:
         names = ", ".join(dict.fromkeys(q["name"] for q in kinds if q["form"] != "hedge"))
-        w.note("garden beds", "inferred", "Overture land use, the climate and the month", f"{n_beds} beds lie where the map has them; what is planted in them is what gardeners of such a climate plant most ({names}), and each plant's place is invented")
+        w.note("garden beds", "inferred", "Overture land use, the climate and the month", " and ".join([f"{n_beds} beds lie where the map has them"] * (n_beds > 0) + [f"{n_walled} between the bends of a street, where nothing says so"] * (n_walled > 0)) + f"; what is planted in them is what gardeners of such a climate plant most ({names}), and each plant's place is invented")
     return dict(kinds=kinds, stand=A)
 
 
 def clear(w, low: np.ndarray) -> None:
     """No wild bush comes up among what is planted: in the map of bushes that ground is marked as free of them."""
-    hedges, beds = _mapped(w)
+    hedges, beds = _mapped(w)[0], _beds(w)
     shapes = [(a.buffer(.9), 1) for a, _ in hedges] + [(b.buffer(.3), 1) for b, _, full in beds if full]
     if shapes:
         low[(rasterize(shapes, w.grids[0]) > 0) & (low != 255)] = 251

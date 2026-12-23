@@ -159,3 +159,20 @@ def test_a_fountain_basin_is_no_pond_and_a_small_pond_lies_at_the_height_the_fin
     assert [q["id"] for q in water._bodies(w)[0]] == ["c"]
     level = np.full(80, 3.2)
     assert water.fall_ok(level, whole=True) and not water.fall_ok(level) and not water.fall_ok(np.linspace(0, 4, 80), whole=True)
+
+
+def test_a_river_goes_on_under_a_station_the_map_leaves_out():
+    import shapely
+    of = lambda x0, x1, z0=0, z1=200: dict(poly=shapely.box(x0, z0, x1, z1), kind="river", cls="river", name=None, id=f"{x0}")
+    line = shapely.LineString([(-900, 100), (900, 90)])
+    got = water._joined([of(-800, 0), of(35, 800)], [line])
+    assert len(got) == 1 and got[0]["poly"].contains(shapely.box(-1, 20, 36, 180)) and got[0]["poly"].area < 1610 * 200
+    assert len(water._joined([of(-800, 0), of(35, 800)], [shapely.LineString([(-900, 500), (900, 500)])])) == 2  # two basins with a dam between
+    assert len(water._joined([of(-800, 0), of(95, 800)], [line])) == 2
+
+
+def test_a_reservoir_with_a_roof_on_it_shows_no_water():
+    from photocopy.sources.overture import Feature
+    pond = lambda **tags: Feature(shapely.box(0, 0, 60, 60), dict(id="a", subtype="pond", source_tags=list(tags.items()) or None))
+    assert not water.seen(pond(natural="water", covered="yes", water="reservoir")) and not water.seen(pond(location="underground"))
+    assert water.seen(pond(natural="water", covered="no")) and water.seen(pond())

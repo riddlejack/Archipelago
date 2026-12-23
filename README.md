@@ -15,7 +15,7 @@ No photo? A latitude and longitude is enough for your block or your town. A fold
     python -m photocopy make holiday.jpg
     python -m photocopy view worlds/holiday
 
-Python 3.11 or later and about 6 GB of free memory. No accounts, no keys, no graphics card to build with; a world takes two to five minutes. The download is some 330 MB: scanned stone, bark, earth and plants that every world draws on, and the six islands.
+Python 3.11 or later and about 6 GB of free memory. No accounts, no keys, no graphics card to build with; a world takes two to five minutes. The download is some 345 MB: scanned stone, bark, earth and plants that every world draws on, and the six islands.
 
 **With an agent:** point Claude Code, Codex or any coding agent at this repository, hand it a photo and say "make this place". [The skill](skills/photocopy/SKILL.md) tells it how to find out where a photo was taken when the file does not say, how to check the match with its own eyes, and what to do when a photo is hard.
 
@@ -35,7 +35,7 @@ Python 3.11 or later and about 6 GB of free memory. No accounts, no keys, no gra
 
 - **Slide between the photo and the place.** Drag the light across. They share every ridge and roofline.
 - **Walk out of the frame**, or rise above it, with the photo left hanging where it was taken.
-- **Step into the photo.** Walk away from the spot and what you photographed stands up where it stood: the gate, the tower, the tree, each at its own distance. Trees the builder only guessed at make way for the real ones.
+- **Step into the photo.** Walk away from the spot and what you photographed stands up where it stood: the gate, the tower, the tree, each at its own distance. Trees the builder only guessed at make way for the real ones. Snow lies in the gullies where it lay that day.
 - **Start from a place alone.** With no photo, it looks out from a hundred spots nearby, keeps the five with the best view, names what they face and opens at the first.
 - **See its real colours.** Most photos worth keeping have been edited. On their own spot they look as you left them; draw the photo off, step away or press C, and the edit comes off with it.
 - **Leave the people in.** Whoever was in the picture goes on standing there, cut out, in the real place.
@@ -44,6 +44,7 @@ Python 3.11 or later and about 6 GB of free memory. No accounts, no keys, no gra
 - **Hear it.** Press M: the cars that are there, that country's sirens, that region's birds at that hour, leaves, rain, sea, bells. None of it is a recording.
 - **Move the sun.** The light is the true light for that hour, day and spot. So are the moon and the dark.
 - **Let the day pass.** Press T and a whole day goes by in twenty-four minutes.
+- **Film your ride.** Press J while riding and again to stop: the clip is saved with its sound, ready to share.
 - **Let it rain.** Press K: the streets darken, puddles gather where the ground is low, and every lamp and lit window stands in them upside down.
 - **Hold the shutter open.** Press L and fifteen seconds of the place go into one picture: water turns smooth and cars draw lines of light. A photo that was itself a long exposure is met with one just as long.
 - **Go back.** An old photo of a street takes down the towers built since, and one of a valley cuts its woods back to the height they had and plants again the ones that have gone. Black and white works too: the photo stays grey, the place has its colours.
@@ -89,7 +90,7 @@ The browser is only where a place is made. The whole of it, with its finished wa
 | `export WORLD --out place.glb` | GLB, for nearly everything else |
 | `export worlds --to site` | a folder for any web host, many worlds on one globe |
 
-Projects and films are sharpest within about a hundred metres of where the photo was taken: there every tree has its own bark, and those in reach every single leaf. `--detail 0.5` makes any of them lighter, and `--detail 2` finer and sharp for longer. Blender and Godot have been run on whole worlds. Unity's scripts were compiled against Unity's own libraries and Unreal's checked against its published interface, but neither has been opened in the program itself yet: if you try one, please say how it went. Waterfalls and the wind stay in the browser for now.
+Projects and films are sharpest within about a hundred metres of where the photo was taken: there every tree has its own bark, and those in reach every single leaf. `--detail 0.5` makes any of them lighter, and `--detail 2` finer and sharp for longer. To have it sharpest somewhere else, fly there in the browser, copy the link to that view, and hand it to `--from`: that is where the first camera stands, too. Blender and Godot have been run on whole worlds. Unity's scripts were compiled against Unity's own libraries and Unreal's checked against its published interface, but neither has been opened in the program itself yet: if you try one, please say how it went. Waterfalls and the wind stay in the browser for now.
 
 ## Your photos stay yours
 

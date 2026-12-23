@@ -74,8 +74,8 @@ async function open(): Promise<void> {
 
 open().catch((e) => {
   console.error(e);
-  if (q.has('joined')) Stage.of(q)?.failed();
   const why = `This world could not be opened. ${e instanceof Error ? e.message : e}`;
+  if (q.has('joined')) Stage.of(q)?.failed(e instanceof Error ? e.message : String(e));
   status.textContent = why;
   // whoever waits for pictures of it is told so, and not left waiting
   if (q.has('still')) q.getAll('view').forEach((_, i) => { void fetch(`./still/${i}`, { method: 'POST', body: why }); });

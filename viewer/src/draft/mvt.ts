@@ -1,0 +1,98 @@
+// VECTOR TILES (Mapbox Vector Tile 2.1): their features as flat lists of numbers in the tile's own units.
+
+export type Props = Record<string, string | number | boolean>;
+/** kind: 1 points, 2 lines, 3 areas. Each part is x, y, x, y…; an area's rings are closed without saying the first point twice. */
+export interface Raw { kind: 1 | 2 | 3; props: Props; parts: number[][] }
+export interface Layer { extent: number; features: Raw[] }
+
+const text = new TextDecoder();
+
+/** What is said of each thing and never used here: most of a tile's text. */
+const IDLE = new Set(['sources', 'version', 'websites', 'socials', 'phones', 'emails', 'hierarchies', 'update_time', 'address_levels']);
+
+export function read(buf: ArrayBuffer, want?: Set<string>): Record<string, Layer> {
+  const b = new Uint8Array(buf), dv = new DataView(buf);
+  let p = 0;
+  const v = () => { let r = 0, m = 1, c; do { c = b[p++]; r += (c & 127) * m; m *= 128; } while (c > 127); return r; };
+  const skip = (w: number) => { if (w === 0) v(); else if (w === 2) { const n = v(); p += n; } else p += w === 1 ? 8 : 4; };
+  const str = (n: number) => text.decode(b.subarray(p, (p += n)));
+  const out: Record<string, Layer> = {};
+
+  const value = (end: number): string | number | boolean => {
+    let got: string | number | boolean = '';
+    while (p < end) {
+      const t = v();
+      switch (t >> 3) {
+        case 1: got = str(v()); break;
+        case 2: got = dv.getFloat32(p, true); p += 4; break;
+        case 3: got = dv.getFloat64(p, true); p += 8; break;
+        case 4: case 5: got = v(); break;
+        case 6: { const n = v(); got = n % 2 ? -(n + 1) / 2 : n / 2; break; }
+        case 7: got = v() !== 0; break;
+        default: skip(t & 7);
+      }
+    }
+    return got;
+  };
+
+  while (p < b.length) {
+    const t = v();
+    if (t >> 3 !== 3) { skip(t & 7); continue; }
+    const end = v() + p, keys: string[] = [], values: (string | number | boolean | undefined)[] = [], from: number[] = [], at: number[] = [];
+    let name = '', extent = 4096;
+    while (p < end) {
+      const f = v();
+      switch (f >> 3) {
+        case 1: name = str(v()); break;
+        case 2: { const n = v(); at.push(p, p + n); p += n; break; }
+        case 3: keys.push(str(v())); break;
+        case 4: { const e = v() + p; from.push(p, e); p = e; break; } // (read when something wants it)
+        case 5: extent = v(); break;
+        default: skip(f & 7);
+      }
+    }
+    if (want && !want.has(name)) { p = end; continue; }
+    const features: Raw[] = [];
+    for (let i = 0; i < at.length; i += 2) {
+      p = at[i];
+      const props: Props = {};
+      let kind = 0, g0 = 0, g1 = 0;
+      while (p < at[i + 1]) {
+        const f = v();
+        switch (f >> 3) {
+          case 2: { const e = v() + p;
+            while (p < e) {
+              const k = keys[v()], q = v();
+              if (IDLE.has(k)) continue;
+              if (values[q] === undefined) { const was = p; p = from[q * 2]; values[q] = value(from[q * 2 + 1]); p = was; }
+              props[k] = values[q]!;
+            }
+            break;
+          }
+          case 3: kind = v(); break;
+          case 4: { const n = v(); g0 = p; g1 = p += n; break; }
+          default: skip(f & 7);
+        }
+      }
+      if (!kind) continue;
+      const parts: number[][] = [];
+      let x = 0, y = 0, part: number[] = [];
+      p = g0;
+      while (p < g1) {
+        const c = v(), n = c >> 3;
+        if ((c & 7) === 7) continue;
+        for (let k = 0; k < n; k++) {
+          if ((c & 7) === 1 && (kind !== 1 || !part.length)) parts.push((part = []));
+          const dx = v(), dy = v();
+          x += dx % 2 ? -(dx + 1) / 2 : dx / 2;
+          y += dy % 2 ? -(dy + 1) / 2 : dy / 2;
+          part.push(x, y);
+        }
+      }
+      features.push({ kind: kind as 1 | 2 | 3, props, parts });
+    }
+    out[name] = { extent, features };
+    p = end;
+  }
+  return out;
+}

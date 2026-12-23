@@ -1,0 +1,50 @@
+// The light that rock throws on itself.
+//
+// A side turned from the sun is not lit by the sky alone. The sunlit wall it stands on fills part of what it sees and sends the sun on, in its own colour: a side square to its
+// wall sees wall over half its view. Without that light every crack and every shaded side goes black, and rock looks from the middle distance as if somebody had turned its
+// sharpness all the way up. In photographs of canyon and sea cliffs the darkest tenth of the rock is a sixth to a third as bright as the middle of it.
+import * as THREE from 'three/webgpu';
+import { clamp, dot, float, max, mix, normalView, normalize, positionViewDirection, select, transformNormalToView, vec3 } from './nodes';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type N = any;
+
+/** What a shadow lets through so that what fell on it can be told again afterwards. */
+const LEAST = 0.02;
+/** So much of the light there is on a wall in the sun there is about a place that lies in shade: something not far off always has the sun. */
+const ABOUT = 0.35;
+/** How rough broken stone is, 0 to 1. A rough thing is not shaded as plaster is: what turns away from the sun still shows the eye grains that face it, so it looks flatter, as the full moon
+ *  does. (Oren and Nayar 1994, in the form Fujii gave it.) */
+const ROUGH = 0.6, A = 1 / (1 + (0.5 - 2 / (3 * Math.PI)) * ROUGH), B = ROUGH * A;
+
+export interface Thrown {
+  /** which way the wall as a whole faces, in the world */
+  wall: N;
+  /** the colour of the rock about, and the rock's own */
+  rock: N; own: N;
+  /** how open it lies, 0 to 1: in a hollow there is rock all round */
+  open: N;
+  /** the shadow the world throws there, and what the stone's own cracks leave of the sun */
+  shade: N; lit: N;
+}
+
+export class RockLight extends THREE.PhysicalLightingModel {
+  constructor(private readonly t: Thrown) { super(); }
+  override direct(data: N, builder: N): void {
+    const { shade, lit, wall, rock, own, open } = this.t, { lightDirection, lightColor, reflectedLight } = data;
+    const sun = lightColor.div(max(shade, LEAST)).toVar();
+    super.direct({ ...data, lightColor: sun.mul(shade).mul(lit) }, builder);
+    const l = clamp(dot(normalView, lightDirection), 0, 1).toVar(), v = clamp(dot(normalView, positionViewDirection), 0, 1), s = dot(lightDirection, positionViewDirection).sub(l.mul(v)).toVar();
+    reflectedLight.directDiffuse.addAssign(sun.mul(shade).mul(lit).mul(own).mul(l).mul(s.div(select(s.greaterThan(0), max(max(l, v), 0.05), float(1))).mul(B).add(A - 1)).div(Math.PI));
+    const out = normalize(transformNormalToView(wall)).toVar();
+    const sees = clamp(dot(normalView, out).oneMinus().mul(0.5).add(float(open).oneMinus().mul(0.5)), 0, 0.75);
+    const there = max(dot(out, lightDirection), 0).mul(0.7).add(0.1).mul(mix(float(ABOUT), float(1), shade)); // some of the wall about has its own shadows on it
+    reflectedLight.directDiffuse.addAssign(sun.mul(there).mul(sees).mul(rock).mul(own).div(Math.PI));
+  }
+}
+
+/** Has a material's shadow kept in `shade`, for `RockLight` to use. */
+export function keeps(mat: THREE.MeshStandardNodeMaterial, shade: N, light: () => RockLight): void {
+  mat.receivedShadowNode = ((s: N) => { shade.assign(vec3(s).x); return max(vec3(s), LEAST); }) as never;
+  mat.setupLightingModel = () => light() as never;
+}

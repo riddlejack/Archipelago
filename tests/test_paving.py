@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 import shapely
 
-from photocopy import paving, stairs
+from photocopy import surface, paving, stairs
 from photocopy.raster import Grid
 from photocopy.sources.overture import Feature
 
@@ -109,3 +109,69 @@ def test_an_open_place_ends_at_the_kerb():
     assert (a[:-1, 4] <= paving.BORDER + 1e-6).all() and (a[:-1, 7] == 2).all() and (a[:, 5] > .1).all()  # it stands as high, and the place goes on behind it
     assert k[runs[0][0] + runs[0][1] - 1, 0] == a[0, 0]  # no gap between one and the next
     assert runs[0][-1] == runs[1][-1] == 1
+
+
+def test_tar_stops_at_a_brick_street():
+    side, drive = road([(-45, -80), (-45, 0)]), road([(45, 14), (45, 0)], "service")
+    w = town("IT", [side, drive])
+    for s in w.data["near"]["segment"][:2]:
+        s.props["road_surface"] = [{"value": "paving_stones", "between": None}]
+    paving.lay(w)
+    P, I, _ = w.data["carriage"]
+    tar = shapely.union_all([t for t in shapely.polygons(P[I][:, :, :2].astype(float)) if t.area > 1e-6])
+    for x in (-45, 45, -70):  # a side street that ends there, a drive, and no other
+        assert not tar.intersects(shapely.Point(x, 0).buffer(1.5))
+    assert tar.contains(shapely.Point(-45, -30)) and tar.contains(shapely.Point(0, 0))  # but the crossing is of tar
+    bricks = shapely.union_all([shapely.Polygon(np.concatenate([q[:, :2], (q[:, :2] + q[:, 2:4] * q[:, 4:5])[::-1]])) for r in w.data["kerb_runs"] if (q := rows(w, r))[:, 5].max() < .05])
+    assert bricks.contains(shapely.Point(-45, 0).buffer(1.5))
+
+
+def test_studs_lie_in_the_gaps_of_an_open_british_road():
+    long = [road([(-110, 100), (110, 100)], "primary")]
+    for cc, some in (("GB", True), ("FR", False)):
+        w = town(cc, long)
+        long[0].props["country"] = True
+        paving.lay(w)
+        kind, at = w.data["studs"]
+        assert bool(at) == some
+        if some:
+            p, dash = np.array(at), w.data["paint"]
+            assert kind == "iron" and abs(p[:, 1] - 100).max() < .2 and 17 < np.diff(np.sort(p[:, 0])).min() < 19
+            dash = dash[abs(dash[:, 1] - 100) < .2]
+            assert not any((min(a, b) - .3 < x < max(a, b) + .3) for x in p[:, 0] for a, b in dash[:, [0, 2]])
+
+
+def test_a_street_is_cut_by_an_area_with_bits_hanging_on_it(monkeypatch):
+    from shapely.geometry.base import BaseGeometry
+    whole = BaseGeometry.difference
+
+    def awkward(a, b, *more):  # as the library does with some streets round St Peter's Square
+        if b.geom_type == "GeometryCollection":
+            raise shapely.errors.GEOSException("Unable to determine overlay result geometry dimension")
+        return whole(a, b, *more)
+    monkeypatch.setattr(BaseGeometry, "difference", awkward)
+    square = shapely.GeometryCollection([shapely.box(0, 0, 4, 4), shapely.LineString([(6, 0), (6, 4)])])
+    line = shapely.LineString([(-2, 2), (9, 2)])
+    assert paving._less(line, square).length == pytest.approx(7)
+
+
+def test_a_path_across_a_cliff_is_a_narrow_shelf():
+    path = road([(-80, -60), (-30, -60)], "pedestrian")
+    w = town("IT", [path])
+    x, z = w.grids[0].centres()
+    x, z = np.broadcast_arrays(x, z)
+    w.ground[0] = np.where((x < -15) & (z < -30), (-60 - z) * 1.0, 0).astype(np.float32)
+    paving.lay(w)
+    assert 1.6 <= surface.width_of(path) <= 2.8
+    e = np.linspace(-1, 1, 9)
+    h = np.stack([w.height(np.full(9, q), -60 + e) for q in (-65, -55, -45)])
+    assert np.ptp(h, axis=1).max() < .9  # where the slope had two metres
+
+
+def test_a_word_on_the_road_stands_clear_of_the_stop_line():
+    from photocopy import carriage, markings
+    P, q = markings.Paint(), carriage.Way(np.array([[0., 0], [40, 0]]), [[-3, 3, "cars", 0]], "residential", 0, True, .3, 3.0, "", [])
+    markings._word(P, q, "STOP", 10, 1.5, 1, .3, 2.0)
+    r = np.array([row[:4] for row in P.rows], float)
+    assert 9.9 < r[:, [0, 2]].min() and r[:, [0, 2]].max() < 12.5
+    assert np.hypot(r[:, 2] - r[:, 0], r[:, 3] - r[:, 1]).max() < .6

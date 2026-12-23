@@ -212,6 +212,8 @@ export class App {
 
   /** the moment the sky is set to, once somebody has moved the clock */
   ms = 0;
+  /** The sun alone, between one step of a passing day and the next. */
+  creep(ms: number): void { this.sky.turn(sun(this.doc.anchor.lat, this.doc.anchor.lon, ms)); }
   /** Move the clock. The sky is worked out at once; the light it throws round corners follows when the hand rests, or while the
    *  day passes by itself (`slowly`) every other second. */
   time(ms: number, exact = false, slowly = false): void {
@@ -437,8 +439,8 @@ export class App {
   /** A photo out of a window stands inside a house: draw what lies beyond its walls, until the camera has left them behind. */
   private lean(): void {
     const own = this.photo.current?.pose, c = this.camera;
-    // with the nose against a cliff its blocks stand nearer than anything else may; a depth kept the other way round loses nothing by it
-    const least = this.cliffs.near?.squares && this.renderer.reversedDepthBuffer ? NEAR / 5 : NEAR;
+    // in the saddle one's own hands and sleeves are nearer than that too; with the nose against a cliff its blocks stand nearer than anything else may; a depth kept the other way round loses nothing by it
+    const least = (this.cliffs.near?.squares || blind.value > 0) && this.renderer.reversedDepthBuffer ? NEAR / 5 : NEAR;
     const near = own?.clear ? Math.max(least, own.clear - Math.hypot(c.position.x - own.position[0], c.position.y - own.position[1], c.position.z - own.position[2])) : least;
     if (Math.abs(near - c.near) < 1e-3) return;
     c.near = near;
@@ -546,6 +548,9 @@ export class App {
     const patience = this.trees.patience;
     this.trees.patience = Math.max(patience, 4);
     this.trees.update(camera, true);
+    this.plants.patience = 2.5;
+    this.plants.high = height;
+    this.plants.update(camera, true); // all at once: what comes up between one frame and the next is a smear
     try {
       for (let n = 0; n < samples; n++) {
         await new Promise((r) => requestAnimationFrame(r));
@@ -562,6 +567,9 @@ export class App {
       this.water.hold = flows;
       this.trees.patience = patience;
       this.trees.update(camera, true);
+      this.plants.patience = 1;
+      this.plants.high = 0;
+      this.plants.update(camera, true);
       this.busy = this.posing = false;
       this.temporal?.reset();
       this.resize();
