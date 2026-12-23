@@ -350,7 +350,7 @@ def pack(w, out) -> dict:
     fine, n = w.data["classes"][0].shape[0], low.shape[0]
     for r, c, *_ in w.data.get("trodden", {}).values():  # nothing stands on a track the photo shows
         on = ~np.isin(w.data["classes"][0][r, c], (surface.GRASS, surface.SCRUB, surface.FIELD, surface.FOREST))
-        low[r[on] * n // fine, c[on] * n // fine] = 251
+        low[r[on] * n // fine, c[on] * n // fine] = 255
     p["low"] = dict(file=out.bin("low", low), n=int(w.grids[0].n))
     if water_runs(w):
         p["feed"] = dict(file=out.bin("feed", (np.clip(w.data["feed"], 0, 1) * 255).astype(np.uint8)), n=int(w.grids[0].n))
