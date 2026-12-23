@@ -309,7 +309,7 @@ def draw(job: dict, home: Path, out: Path, soft: bool = False, at_once: int = 2,
     lost = {k: json.loads((out / k / "left-out.json").read_text(encoding="utf-8")) for k in sides}
     left = [v for v in lost["after"] if v not in lost["before"]]  # what a neighbour's touches missed is not this sender's doing
     (out / "left-out.json").write_text(json.dumps(left, ensure_ascii=False, indent=1), encoding="utf-8")
-    doc = dict(id=job["id"], views=views, unseen=unseen, dim=dim, left_out=len(left), bytes=[_weight(out / k) for k in sides], seconds=[round(t) for t in took], photos=have, ground=ground(place["at"], home))
+    doc = dict(id=job["id"], of=hashlib.sha256(job["text"].encode()).hexdigest(), views=views, unseen=unseen, dim=dim, left_out=len(left), bytes=[_weight(out / k) for k in sides], seconds=[round(t) for t in took], photos=have, ground=ground(place["at"], home))
     (out / "drawn.json").write_text(json.dumps(doc, indent=1))
     return doc
 
