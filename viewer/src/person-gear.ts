@@ -5,6 +5,7 @@ import { ARM_SPREAD, HEAD_Z, Part, Set, bell, clamp, grid, legSkin, lerp, lobe, 
 import { trunk } from './person-figure';
 import { HC0, anchor, skin } from './person-veil';
 import { ARM_OUT, BONE, FORE, HIP_X, UPPER, shoulder } from './person-rig';
+import { TOP } from './brolly';
 
 const { sin, cos, abs, max, min, PI, hypot, floor, sign } = Math;
 const V = THREE.Vector3;
@@ -175,7 +176,7 @@ function handPoint(woman: boolean, d: number, f: number, s: number, o: THREE.Vec
 
 export const PROPS = ['none', 'backpack', 'tote', 'handbag', 'shopping', 'crossbody', 'hikepack', 'umbrella'] as const;
 /** an umbrella's stick, from below the left fist to the middle of its top; it goes with the chest, as the arm that holds it does */
-const STICK = [[0.118, 1.215, 0.178], [0.118, 1.985, 0.060]];
+const STICK = [[0.118, 1.215, 0.178], [TOP[0] + 0.02, TOP[1], TOP[2]]];
 grid(Part.BAG, Set.PROP, 16, 10, (m, heavy, c, r, _s, o) => {
   if (!m) return false;
   const a = (c / 16) * PI * 2, w = (r / 10) * PI, S = sin(a), C = cos(a), kind = PROPS[m];
@@ -184,7 +185,7 @@ grid(Part.BAG, Set.PROP, 16, 10, (m, heavy, c, r, _s, o) => {
     // eight panels, drawn in between the ribs; the inside is the same again from below
     const under = r > 5, q = under ? (10 - r) / 5 : r / 5, rib = 1 - 0.055 * (c % 2) * q, R = 0.49 * sin(q * 1.22) / sin(1.22) * rib, y = 0.235 * (cos(q * 1.22) - 1) / (1 - cos(1.22)) + 0.012 * (c % 2) * q * q;
     const x = S * R, z = C * R;
-    o.p.set(STICK[1][0] - 0.02 + x, STICK[1][1] + y - z * 0.12 - (under ? 0.006 : 0), STICK[1][2] + z);
+    o.p.set(STICK[1][0] - 0.02 + x, STICK[1][1] + y - (under ? 0.006 : 0), STICK[1][2] + z);
     o.u = (c / 16) * 8; o.v = q; o.ao = under ? 0.45 : 1; o.crease = 0; o.s = one(BONE.CHEST);
     return true;
   }
@@ -206,7 +207,7 @@ grid(Part.BAG, Set.PROP, 16, 10, (m, heavy, c, r, _s, o) => {
     o.s = /pack/.test(kind) ? one(BONE.CHEST) : { a: BONE.PELVIS, b: BONE.CHEST, c: BONE.PELVIS, wb: 0.5, wc: 0 };
   }
   return true;
-}, { cols: [0, 4, 8, 12, 16], rows: [0, 3, 7, 10] });
+}, { cols: [0, 2, 4, 6, 8, 10, 12, 14, 16], rows: [0, 3, 5, 7, 10] }, { cols: [0, 2, 4, 6, 8, 10, 12, 14, 16], rows: [0, 3, 5, 10] });
 
 type P3 = [number, number, number];
 const strapLine = (kind: string, side: number, heavy: number): P3[] | null => {
