@@ -21,6 +21,7 @@ import type { Terrain } from './terrain';
 import type { Trees } from './trees';
 import { BED } from './plant-ground';
 import type { Water } from './water';
+import { wallsOf } from './vehicle-walls';
 import { Doings } from './doings';
 import { Site, kept } from './doings-site';
 import { stoops } from './stoops';
@@ -81,7 +82,7 @@ export class Street {
     const slots = roads.slots(terrain), rows = new Rows(cc, roads, terrain, plan), bikes = rows.taken(slots);
     s.start = () => {
       for (const c of roads.crosses) c.on = c.want = c.cars = c.patience = 0;
-      s.traffic = new Traffic(roads, plan, s.now, (seed) => pickCar(cc, seed));
+      s.traffic = new Traffic(roads, plan, s.now, (seed) => pickCar(doc, seed));
       s.crew();
       s.among();
     };
@@ -90,19 +91,20 @@ export class Street {
     s.start();
 
     if (s.traffic.cars.length || slots.length) {
-      s.cars = new Cars(sky, cc);
-      s.group.add(s.cars.group);
+      const cars = (s.cars = await Cars.load(sky, doc, wallsOf(doc.rings[0], plan, buildings, (x, z) => terrain.height(x, z))));
+      s.group.add(cars.group);
       const home = byHour([1, 1, 1, 1, 1, 1, 0.95, 0.88, 0.8, 0.8, 0.82, 0.85, 0.85, 0.85, 0.85, 0.85, 0.85, 0.88, 0.92, 0.95, 1, 1, 1, 1], hour), parked: CarAt[] = [];
       slots.forEach((p, i) => {
         if (bikes.has(i)) return;
         if (hash(i, 90) > (0.25 + 0.6 * Math.min(1, plan.density(p.x, p.z) / 0.3)) * home) return;
-        const pick = pickCar(cc, 20000 + i);
+        const pick = pickCar(doc, 20000 + i);
         if (pick.kind === 'bus') return;
         const off = (hash(i, 91) - 0.5) * 0.16, fx = Math.sin(p.yaw), fz = Math.cos(p.yaw), c: CarAt = { x: p.x + fx * off * 3 + fz * off, y: 0, z: p.z + fz * off * 3 - fx * off, yaw: p.yaw + (hash(i, 92) - 0.5) * 0.05, pitch: 0, kind: pick.kind, colour: pick.colour, seed: 20000 + i, lights: 0, brake: 0, speed: 0 };
         s.settle(c);
         parked.push(c);
       });
-      s.cars.setParked(parked);
+      cars.setParked(parked);
+      await cars.ready([...parked, ...s.traffic.cars]);
       if (parked.length) s.notes.push({ part: 'parked cars', how: 'invented', source: 'Photocopy', detail: `${parked.length} along kerbs wide enough to park at, clear of junctions, crossings, hydrants and stops` });
       if (s.traffic.cars.length) s.notes.push({ part: 'traffic', how: 'invented', source: 'Photocopy', detail: `${s.traffic.cars.length} cars, as many as the size of each road and the hour suggest, on the ${roads.left ? 'left' : 'right'}; lights where the map has them, their timing made up` });
     }
@@ -168,10 +170,10 @@ export class Street {
   private settle(c: CarAt, up = false): void {
     const at = (x: number, z: number): number => this.ground(x, z, up, false);
     const b = c.kind === 'bus' ? 3 : 1.35, fx = Math.sin(c.yaw) * b, fz = Math.cos(c.yaw) * b, h = at(c.x + fx, c.z + fz), k = at(c.x - fx, c.z - fz);
-    // where the ground also falls away sideways, better a wheel a little deep than one in the air
     const l = at(c.x + Math.cos(c.yaw) * 0.8, c.z - Math.sin(c.yaw) * 0.8), r = at(c.x - Math.cos(c.yaw) * 0.8, c.z + Math.sin(c.yaw) * 0.8);
-    c.y = (h + k) / 2 - Math.min(0.12, Math.abs(l - r) * 0.3);
+    c.y = (h + k) / 2;
     c.pitch = Math.atan2(h - k, 2 * b); // nose up
+    c.roll = Math.max(-0.2, Math.min(0.2, Math.atan2(l - r, 1.6))); // its left side up
   }
 
   /** Step the street up to a time. The same time finds the same street, whatever was asked for before: it begins at nought in

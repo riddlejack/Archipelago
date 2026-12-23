@@ -1,0 +1,105 @@
+// Which vehicle stands or drives where: by what the country's registers and streets say (doc.traffic, written by
+// photocopy/traffic_tables.py), its colours and liveries, how old its cars are, and the year the world shows.
+import type { WorldDoc } from './load';
+import type { TrafficLook } from './road-doc';
+import { mulberry } from './noise';
+import type { Design } from './vehicle-kit';
+
+/** Everything that may be on the road; photocopy/traffic_tables.py has the same names. */
+export const KINDS = ['city', 'hatch', 'sedan', 'wagon', 'suv_small', 'suv', 'minivan', 'pickup', 'pickup_big', 'van', 'box_truck', 'truck', 'bus', 'minibus', 'taxi', 'kei', 'keivan', 'rickshaw', 'motorcycle', 'scooter', 'bicycle', 'cargo_bike', 'ebike', 'cycle_rickshaw', 'tram'] as const;
+export type CarKind = (typeof KINDS)[number];
+/** Length and width on the road, metres. */
+export const SIZES: Record<CarKind, [number, number]> = {
+  city: [3.6, 1.64], hatch: [4.25, 1.8], sedan: [4.8, 1.86], wagon: [4.75, 1.84], suv_small: [4.55, 1.87], suv: [4.95, 1.98], minivan: [5.05, 1.98], pickup: [5.35, 1.88], pickup_big: [5.85, 2.05], van: [5.95, 2.05], box_truck: [7.4, 2.4], truck: [9.5, 2.5], bus: [12, 2.55], minibus: [7.1, 2.1],
+  taxi: [4.8, 1.86], kei: [3.4, 1.48], keivan: [3.4, 1.48], rickshaw: [2.7, 1.35], motorcycle: [2.1, 0.8], scooter: [1.85, 0.7], bicycle: [1.8, 0.6], cargo_bike: [2.4, 0.8], ebike: [1.8, 0.65], cycle_rickshaw: [2.7, 1.1], tram: [27, 2.45],
+};
+
+/** For a world that says nothing about its traffic. */
+const ANY: Record<string, number> = { sedan: 0.28, hatch: 0.2, suv_small: 0.22, suv: 0.1, minivan: 0.05, van: 0.07, pickup: 0.05, taxi: 0.03 };
+const COLOURS: Record<string, number> = { white: 0.28, black: 0.2, grey: 0.18, silver: 0.12, blue: 0.09, red: 0.07, green: 0.02, beige: 0.02, brown: 0.02 };
+/** What still counts as the same thing where a design is missing. */
+const KIN: Partial<Record<CarKind, CarKind[]>> = {
+  city: ['hatch', 'kei'], wagon: ['hatch', 'sedan'], suv: ['suv_small'], suv_small: ['suv'], minivan: ['suv', 'van'], pickup: ['pickup_big'], pickup_big: ['pickup'], box_truck: ['van'], truck: ['box_truck', 'van'], minibus: ['van', 'bus'], taxi: ['sedan'], kei: ['city', 'hatch'], keivan: ['van', 'kei'], hatch: ['suv_small', 'sedan'],
+};
+
+/** Paint as it leaves the works: a few of each. */
+const PAINTS: Record<string, number[]> = {
+  white: [0xe9eae8, 0xe2e2dc, 0xefefec, 0xdcdedc], black: [0x0b0c0e, 0x101215, 0x14151a], grey: [0x474b50, 0x32363b, 0x5a5e63, 0x3c4148, 0x6b7074], silver: [0x9fa3a6, 0xa9adb0, 0x8d9195, 0xb4b7b8], blue: [0x1c3660, 0x27497d, 0x17233d, 0x3d6290, 0x5f86a8], red: [0x8c1218, 0x6d0f16, 0xa5201c, 0x7a1a20],
+  green: [0x2b3a30, 0x3f5244, 0x5d6b58, 0x1f3a2c], brown: [0x4e3a2c, 0x5e4a3a, 0x3c2a24], beige: [0xb5a88f, 0xc7bca4, 0x9d8f76], yellow: [0xd8a21c, 0xe0b52a], orange: [0xb4551c, 0xc9641a],
+};
+/** What the colour words of a livery mean; HEX in traffic_tables.py. */
+const LIVERY: Record<string, number> = {
+  white: 0xeceded, black: 0x111317, grey: 0x5a5e63, silver: 0xa9adb0, blue: 0x27497d, red: 0xa5201c, green: 0x2f6b45, brown: 0x4e3a2c, beige: 0xcdbf9f, yellow: 0xf0ab12, orange: 0xdd6a1c, cream: 0xe5dcc3, pink: 0xd9437a, gold: 0xb99a4a, turquoise: 0x2a9d9a, purple: 0x4b2a55, lightblue: 0x7db2d6, indigo: 0x17203a, maroon: 0x5c1a22, lime: 0x8fbf2f,
+};
+const colour = (n: string): number => LIVERY[n] ?? (n.startsWith('#') ? parseInt(n.slice(1), 16) : 0x8d9296);
+
+export interface Look { design: string; /** which of its wheels */ wheel: number; /** the second colour of a livery, or -1 */ second: number }
+
+function draw(list: [string, number][], r: number): string {
+  let t = r * list.reduce((s, [, w]) => s + w, 0);
+  for (const [v, w] of list) if ((t -= w) < 0) return v;
+  return list[list.length - 1][0];
+}
+const dice = (seed: number, salt: number): (() => number) => mulberry(Math.floor(seed * 7919) ^ salt);
+const T = (doc: WorldDoc): Partial<TrafficLook> => doc.traffic ?? {};
+/** Vehicles that drive and park like cars; two wheels are placed by scooters.ts, trams run on rails. */
+const FOUR = new Set<string>(['city', 'hatch', 'sedan', 'wagon', 'suv_small', 'suv', 'minivan', 'pickup', 'pickup_big', 'van', 'box_truck', 'truck', 'bus', 'minibus', 'taxi', 'kei', 'keivan', 'rickshaw']);
+
+type Livery = [share: number, body: string, second: string];
+/** The same seed wears the same one, whoever asks. */
+const livery = (own: Livery[], seed: number): Livery => own[Number(draw(own.map((l, i) => [String(i), l[0]]), dice(seed, 0x1b873593)()))];
+
+/** A car such as might stand in a street of that place. */
+export function pickCar(doc: WorldDoc, seed: number): { kind: CarKind; colour: number } {
+  const r = dice(seed, 0x5bd1e995), t = T(doc), mix = Object.entries(t.bodies ?? ANY).filter(([k]) => FOUR.has(k)), kind = draw(mix.length ? mix : Object.entries(ANY), r()) as CarKind;
+  const own = t.livery?.[kind];
+  if (own?.length) return { kind, colour: colour(livery(own, seed)[1]) };
+  // what works for its living is mostly white
+  if (['van', 'box_truck', 'truck', 'minibus'].includes(kind) && r() < 0.7) return { kind, colour: PAINTS.white[Math.floor(r() * 4)] };
+  const shades = PAINTS[draw(Object.entries(t.colours ?? COLOURS), r())] ?? PAINTS.grey;
+  return { kind, colour: shades[Math.floor(r() * shades.length)] };
+}
+
+export class Choice {
+  /** driven on the left, by somebody who sits on the right */
+  readonly other: boolean;
+  private readonly by = new Map<CarKind, [string, number][]>();
+  private readonly seen = new Map<number, Look>();
+
+  constructor(private readonly doc: WorldDoc, private readonly index: Record<string, Design & { wheel?: boolean }>) {
+    const cc = (doc.place.cc ?? '').toUpperCase();
+    this.other = doc.traffic ? doc.traffic.wheel_right > 0.5 : ['GB', 'IE', 'JP', 'AU', 'NZ', 'IN', 'ZA', 'TH', 'HK', 'SG', 'MY'].includes(cc);
+  }
+
+  /** The designs of a kind that are about, and how common each is: by the year, and by how old the cars there are. */
+  private designs(kind: CarKind): [string, number][] {
+    let l = this.by.get(kind);
+    if (l) return l;
+    const cc = (this.doc.place.cc ?? '').toUpperCase(), year = (this.doc as { era?: number }).era ?? 2025, old = T(this.doc).old_share ?? 0.14, all = Object.entries(this.index).filter(([, d]) => !d.wheel);
+    for (const k of [kind, ...(KIN[kind] ?? []), 'sedan' as CarKind]) {
+      const own = all.filter(([, d]) => d.kind === k && (!d.where || d.where.split(' ').includes(cc)));
+      // a design made for that country is the one it uses
+      const local = own.filter(([, d]) => d.where), from = local.length ? local : own;
+      if (!from.length) continue;
+      l = from.map(([n, d]) => {
+        const age = year - d.year;
+        return [n, d.share * (age < -3 ? 0 : age > 60 ? 0.0005 : age > 38 ? 0.03 * old : age > 18 ? 0.35 * old + 0.02 : age > 9 ? 0.55 + old : 1)] as [string, number];
+      });
+      if (!l.some(([, w]) => w > 0)) l = [[from.reduce((a, b) => (a[1].year < b[1].year ? a : b))[0], 1]];
+      break;
+    }
+    this.by.set(kind, (l ??= [[all[0][0], 1]]));
+    return l;
+  }
+
+  look(kind: CarKind, seed: number): Look {
+    let k = this.seen.get(seed);
+    if (!k) {
+      const r = dice(seed, 0x2f0b4c47), design = draw(this.designs(kind), r()), own = T(this.doc).livery?.[kind];
+      const which = own?.length ? livery(own, seed) : null;
+      this.seen.set(seed, (k = { design, wheel: Math.floor(r() * 64), second: which?.[2] ? colour(which[2]) : -1 }));
+      if (this.seen.size > 4000) this.seen.clear();
+    }
+    return k;
+  }
+}
