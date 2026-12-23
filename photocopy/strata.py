@@ -856,6 +856,22 @@ def sample(stone: dict, what, x, y, z, nx, nz) -> np.ndarray:
     return got
 
 
+LEDGE = .25  # metres to a pixel of `ledges`
+
+
+def ledges(q: dict, round_: bool) -> np.ndarray:
+    """Which beds of a photographed wall stand out and which lie back, in centimetres over 128: the dark bands that run on along it are the hollows
+    under the ones that hold. What matching knows of them is a tenth of that and lost in its own noise; from the light alone comes where
+    they are, and how deep is a guess. The viewer moves the wall by it, so that its beds cut its outline as well (hew.ts)."""
+    import cv2
+    px, mode = q["px"], ("nearest", "wrap" if round_ else "nearest")
+    a = ndimage.gaussian_filter(q["out"].astype(np.float32), (.22 / px, .9 / px), mode=mode)
+    a -= ndimage.gaussian_filter(a, (1.3 / px, 2.0 / px), mode=mode)
+    a = np.clip(a * .26 / max(float(a.std()), 1e-4), -.9, .5)
+    H, W = a.shape
+    return np.clip(128.5 + 100 * cv2.resize(a, (max(2, round(W * px / LEDGE)), max(2, round(H * px / LEDGE))), interpolation=cv2.INTER_AREA), 0, 255).astype(np.uint8)
+
+
 def pack(w, out) -> dict | None:
     """The pictures the viewer dresses the cliffs in: colour, and a relief with its tilt along and up the wall and how deep it lies."""
     s = w.data.get("stone")
@@ -875,4 +891,6 @@ def pack(w, out) -> dict | None:
         size = panels.fit(hung)[1]
         doc["walls"] = dict(colour=out.image("c_walls", srgb8(panels.atlas(hung, size, lambda q: q["rgb"], s["mean"])), 90), relief=out.image("c_walls_relief", panels.atlas(hung, size, lambda q: relief(q, "nearest"), (128, 128, 230)).astype(np.uint8), 90),
                             size=[size[1], size[0]], each=[dict(run=[round(float(v), 5) for v in q["run"]], start=round(q["a0"], 3), px=q["px"], at=list(q["corner"]), size=[q["rgb"].shape[1], q["rgb"].shape[0]]) for q in hung])
+    held = [ledges(s, True), *(ledges(q, False) for q in hung or [])]
+    doc["ledges"] = dict(bin=out.bin("c_ledges", np.concatenate([q.ravel() for q in held])), size=[[q.shape[1], q.shape[0]] for q in held])
     return doc

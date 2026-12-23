@@ -34,6 +34,7 @@ def find(w, plan, kinds: dict, pick) -> list[tuple]:
         return []
     grass = [f.geom for f in near.get("land_use", []) + near.get("land", []) + near.get("water", []) if (f.props.get("class") or f.props.get("subtype")) in
              GREEN and f.geom.geom_type in ("Polygon", "MultiPolygon")]
+    grass += w.data.get("beds") or []
     # greenery on a square is on it; a park round a square is not
     size = max(q.area for q, _ in out)
     taken = [plan.asphalt.buffer(.02), *(h.buffer(-.15) for h in plan.houses), *(shapely.make_valid(g) for g in grass if g.area < size * .6)]
@@ -54,6 +55,32 @@ def find(w, plan, kinds: dict, pick) -> list[tuple]:
             keep.append((g, laid))
             area += g.area
     return keep
+
+
+FUEL = ("gas_station", "fueling_station", "truck_gas_station")
+
+
+def aprons(w, plan) -> list:
+    """The ground a filling station stands on: one plain slab from its shop to the kerb, square to its canopy, which the map has no
+    outline for."""
+    near, out = w.data["near"], []
+    spots = [f.geom for f in near.get("place", []) if f.geom.geom_type == "Point" and (f.props.get("basic_category") or "") in FUEL and (f.props.get("confidence") or 0) > .5]
+    roofs = [f for f in near.get("building", []) if f.geom.geom_type == "Polygon" and 40 < f.geom.area < 900]
+    if not spots or not roofs:
+        return out
+    for p in spots:
+        roof = min((f for f in roofs if f.geom.distance(p) < 24), key=lambda f: (f.props.get("class") not in ("roof", "carport"), f.geom.distance(p)), default=None)
+        if roof is None or roof.props.get("class") not in ("roof", "carport"):
+            continue
+        lot = shapely.minimum_rotated_rectangle(roof.geom).buffer(13, join_style="mitre").intersection(plan.box).difference(plan.asphalt.buffer(1.6))
+        others = [q.buffer(-.1) for q in plan.houses if q.intersects(lot) and not q.equals(roof.geom)]
+        lot = lot.difference(shapely.union_all(others + (w.data.get("beds") or [])))
+        if out:
+            lot = lot.difference(shapely.union_all(out))
+        for g in getattr(lot.buffer(-1.2).buffer(1.2), "geoms", [lot]):  # what lies beyond a street or behind a house is not its own
+            if g.geom_type == "Polygon" and g.distance(roof.geom) < .5:
+                out.append(g)
+    return out
 
 
 def heading(poly, fronts) -> tuple[float, float]:
@@ -124,6 +151,9 @@ def rest(w, k: np.ndarray, grid) -> tuple[np.ndarray, list]:
     stone = np.isin(k, (surface.PAVING, surface.COBBLE))
     near = w.data["near"]
     planted = surface.rasterize([(f.geom, 1) for f in near.get("land_use", []) + near.get("land", []) if (f.props.get("class") or f.props.get("subtype")) in GREEN and f.geom.geom_type in ("Polygon", "MultiPolygon")], grid) > 0
+    beds = [q for q in w.data.get("beds") or [] if q.area > 0]
+    if beds:
+        planted |= surface.rasterize([(q, 1) for q in beds], grid) > 0
     green = np.isin(k, (surface.GRASS, surface.SOIL, surface.SCRUB, surface.FOREST, surface.GRAVEL)) & ~planted
     at, count = ndimage.label(green)
     if count:
@@ -142,6 +172,9 @@ def rest(w, k: np.ndarray, grid) -> tuple[np.ndarray, list]:
     t = Affine(grid.cell, 0, grid.cx - grid.half, 0, grid.cell, grid.cz - grid.half)
     out = [shapely.geometry.shape(g) for g, v in shapes(left.astype(np.uint8), mask=left, transform=t) if v]
     out = [shapely.make_valid(g.simplify(.75).buffer(.5, join_style="mitre")) for g in out if g.area > 40]
+    if beds:
+        soil = shapely.union_all(beds)
+        out = [g.difference(soil) for g in out]
     out.sort(key=lambda g: g.distance(shapely.Point(0, 0)))
     keep, area = [], sum(g.area for g in w.data.get("open") or [])
     for g in out:

@@ -5,6 +5,9 @@ import { Rig, type Mode } from './controls';
 import type { PhotoDoc, Pose, ViewDoc } from './load';
 import { Marks } from './marks';
 import { standing } from './photo';
+import { Ride } from './ride';
+import { Sound } from './sound';
+import { inside, plan, spot, Stage, type Baton } from './stage';
 import { Ui } from './ui';
 
 const HOUR = 3600000;
@@ -16,9 +19,13 @@ export class Show {
   readonly rig: Rig;
   readonly marks: Marks;
   readonly ui: Ui;
+  readonly sound: Sound;
+  readonly ride: Ride;
   private readonly taken: number;
   private ms: number;
   private stick = false;
+  /** somebody has said whether the day is to pass */
+  private chosen = false;
   /** how bright it was outside when the photo was taken */
   private dayThen = 1;
   private comparing = false;
@@ -32,44 +39,70 @@ export class Show {
     this.rig = new Rig(app.camera, app.renderer.domElement, app.terrain);
     this.rig.still = calm;
     this.marks = new Marks(doc, app.terrain, url, document.body);
+    this.sound = new Sound(app);
+    this.ride = new Ride(app, this.rig);
+    this.rig.driver = (dt, y, p) => { this.ride.glance(y, p); this.ride.update(dt); };
+    this.rig.claim = (_x, _y, e) => this.ride.press(e);
+    this.ride.onBump = () => this.sound.step('stone');
+    doc.receipt.push({ part: 'rain when asked for', how: 'invented', source: 'Photocopy', detail: 'press K; puddles lie where the ground measured lowest, but it did not rain so at that hour unless the weather record says it did' });
+    doc.receipt.push({ part: 'sounds', how: 'invented', source: 'Photocopy', detail: 'worked out from what is there, the country, the month and the hour; none of them was recorded here' });
     this.ui = new Ui(doc, {
       photo: (d) => void this.open(d),
       view: (v) => void this.visit(v),
-      mode: (m) => this.go(m),
+      mode: (m) => (m === 'ride' ? void this.mountUp() : this.go(m)),
       stick: (on) => { this.stick = on; },
       people: (on) => { app.photo.people.value = on ? 1 : 0; },
       unfold: (on) => { app.photo.up.value = on ? 1 : 0; },
       names: (on) => { this.marks.labels = on; },
-      hour: (h) => this.hour(h),
-      asItWas: () => this.time(this.then(app.photo.current)),
+      hour: (h) => { this.pass(false); this.hour(h); },
+      pass: (on) => { this.chosen = true; this.pass(on); },
+      rain: (on) => app.pour(on ? 0.7 : 0),
+      asItWas: () => { this.pass(false); this.time(this.then(app.photo.current)); },
       link: () => void this.link(),
       still: () => void this.still(),
       truth: (on) => { this.plain = on; },
       shutter: () => void this.expose(),
       film: () => void this.film(),
+      sound: (on) => { if (on) void this.sound.start(); else this.sound.stop(); },
     }, url, back);
     this.marks.onOpen = (d) => void this.open(d);
     this.rig.onMode = (m) => {
       this.ui.mode(m);
+      if (m !== 'ride' && this.ride.on) this.dismount();
       if (m !== 'stand' && this.comparing) this.leave();
     };
     this.rig.onTap = (x, y) => this.tap(x, y);
     this.lampHandle();
+    if (app.q.has('sound')) this.listen();
+    if (app.q.has('rain')) { this.ui.pressed('rain'); app.pour(Number(app.q.get('rain')) || 0.7, true); }
+    if (app.q.has('day')) { this.chosen = true; this.pass(app.q.get('day') !== 'hold'); }
     this.hour(this.localHour(), false);
     addEventListener('keydown', (e) => {
       if (e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement).tagName === 'INPUT') return;
       const n = Number(e.key);
-      if (e.code === 'KeyF') this.go(this.rig.mode === 'air' ? 'walk' : 'air');
+      if (e.code === 'KeyR') { if (this.ride.on) this.go('walk'); else void this.mountUp(); }
+      else if (this.ride.on && this.riding(e.code)) e.preventDefault();
+      else if (e.code === 'KeyF') this.go(this.rig.mode === 'air' ? 'walk' : 'air');
       else if (e.code === 'KeyP') this.ui.pressed('photo');
       else if (e.code === 'KeyU') this.ui.pressed('unfold');
       else if (e.code === 'KeyN') this.ui.pressed('names');
       else if (e.code === 'KeyC') this.ui.pressed('truth');
       else if (e.code === 'KeyL') void this.expose();
+      else if (e.code === 'KeyM') this.ui.pressed('sound');
+      else if (e.code === 'KeyT') this.ui.pressed('pass');
+      else if (e.code === 'KeyK') this.ui.pressed('rain');
       else if (e.code === 'KeyH') document.body.toggleAttribute('data-ui');
       else if (e.code === 'Space' && app.photo.current) { e.preventDefault(); if (this.comparing) void this.sweep(this.lampAt > 0.5 ? 0 : 1); else void this.open(app.photo.current); }
       else if (n >= 1 && doc.photos[n - 1]) void this.open(doc.photos[n - 1]);
       else if (n >= 1 && doc.views?.[n - 1 - doc.photos.length]) void this.visit(doc.views[n - 1 - doc.photos.length]);
     });
+  }
+
+  /** `&sound` in the address: on at the first touch, for no page may make a noise before one. */
+  private listen(): void {
+    const off = () => { for (const t of ['pointerup', 'keydown'] as const) removeEventListener(t, first, true); };
+    const first = (e: Event) => { off(); if (!this.sound.on && !(e instanceof KeyboardEvent && e.code === 'KeyM') && !(e.target as Element).closest?.('[data-k="sound"]')) this.ui.pressed('sound'); };
+    for (const t of ['pointerup', 'keydown'] as const) addEventListener(t, first, true);
   }
 
   // ---------------------------------------------------------------- time and light
@@ -88,13 +121,95 @@ export class Show {
     this.ui.hour(this.localHour(), Math.abs(this.ms - this.then(this.app.photo.current)) < 60000);
   }
 
-  time(ms: number): void {
+  time(ms: number, slowly = false): void {
     this.ms = ms;
-    this.app.time(ms, ms === this.taken);
+    this.app.time(ms, ms === this.taken, slowly);
     this.ui.hour(this.localHour(), Math.abs(ms - this.then(this.app.photo.current)) < 60000);
     this.app.photo.dim.value = Math.min(1, 0.12 + 0.88 * this.app.sky.day.value / Math.max(0.2, this.dayThen));
     // the photo's colours only fit its own light
     this.app.photo.match.value = Math.max(0, 1 - Math.abs(ms - this.then(this.app.photo.current)) / HOUR) * MATCH;
+  }
+
+  /** a whole day in so many minutes, while it passes by itself */
+  private static readonly DAY = 24;
+  private passing = false;
+  private due = 0;
+  /** Let the day pass, or hold it. */
+  pass(on: boolean): void {
+    this.passing = on;
+    this.ui.passing(on);
+  }
+  private elapse(dt: number): void {
+    if (!this.passing || this.comparing || this.rig.flying) return;
+    this.due += dt;
+    if (this.due < 0.5) return;
+    this.time(this.ms + this.due * (1440 / Show.DAY) * 1000, true);
+    this.due = 0;
+  }
+
+  // ---------------------------------------------------------------- on into the next place (stage.ts)
+
+  private readonly stage = Stage.of(new URLSearchParams(location.search));
+  private looked = 0;
+  private leaving = false;
+  private baton(x = this.rig.pos.x, z = this.rig.pos.z): Baton {
+    const { rig, app, ride } = this, a = app.doc.anchor;
+    return { ...spot(a, x, z), up: a.elevation, mode: ride.on ? 'ride' : 'walk', pose: rig.pose(), ride: ride.on ? ride.state : null, keys: rig.holding, ms: this.ms, passing: this.passing, chosen: this.chosen, clock: app.clock, eye: app.used, sound: this.sound.on, rain: app.rain.hard, bare: !document.body.hasAttribute('data-ui') };
+  }
+  /** Look ahead for the edge, have what lies beyond it opened, and go over once there is more to see there than here. */
+  private onward(dt: number): void {
+    const { stage, rig, app, ride } = this;
+    if (!stage || this.leaving || (rig.mode !== 'ride' && rig.mode !== 'walk') || app.shutter.open.value) return;
+    if ((this.looked += dt) < 0.4) return;
+    this.looked = 0;
+    const r = app.doc.rings[0], { x, z } = rig.pos, way = ride.on ? ride.state.yaw : Math.PI - (rig.yaw * Math.PI) / 180, fx = Math.sin(way), fz = Math.cos(way), here = inside(r, x, z);
+    const n = stage.next?.ready;
+    if (n) {
+      const at = spot(app.doc.anchor, x, z), p = plan(n.doc.anchor, at.lat, at.lon);
+      if (inside(n.doc.rings[0], p.x, p.z) > Math.max(here, 40) + 12) {
+        this.leaving = true;
+        app.halt();
+        void stage.over(app, this.baton()).catch((e) => { console.warn(e); this.leaving = false; app.run(); });
+      }
+      return;
+    }
+    // metres to the edge the way one goes
+    const off = Math.min(fx ? (r.half + Math.sign(fx) * (r.cx - x)) / Math.abs(fx) : 1e9, fz ? (r.half + Math.sign(fz) * (r.cz - z)) / Math.abs(fz) : 1e9);
+    if (off > 460 && here > 200) return;
+    const to = Math.max(off, 0) + 170, a = spot(app.doc.anchor, x + fx * to, z + fz * to), seen = Math.max(0, off - 160);
+    void stage.ahead(a.lat, a.lon, app.src.base, this.baton(x + fx * seen, z + fz * seen));
+  }
+  /** Out of sight yet: stand where the other world will hand over, at its hour, and draw until nothing new is left to make. */
+  async warm(b: Baton): Promise<void> {
+    this.settle(b);
+    if (b.ride) await this.app.street.mount(b.ride.kind).catch(() => null);
+    this.app.carry(b.clock, b.eye);
+    const yaw = this.rig.yaw;
+    for (const d of [0, 95, 180, -95, 0]) { this.rig.yaw = yaw + d; this.rig.set(this.rig.pose(), 'stand'); await this.app.whole(); }
+  }
+  /** Take over from the other world, from this frame on. */
+  async take(b: Baton): Promise<void> {
+    this.settle(b);
+    this.chosen = b.chosen;
+    this.pass(b.passing);
+    if (b.ride) {
+      const p = this.rig.pos.clone();
+      this.rig.setMode('ride');
+      await this.ride.resume({ ...b.ride, x: p.x, z: p.z, y: b.ride.y + b.up - this.app.doc.anchor.elevation });
+    } else this.rig.setMode('walk');
+    this.rig.hold(b.keys);
+    this.ui.show(!b.bare);
+    this.app.carry(b.clock, b.eye);
+    if (b.sound) this.ui.pressed('sound');
+    if (this.app.q.has('hold')) return this.app.draw();
+    this.app.run();
+    for (let i = 0; i < 3; i++) await new Promise((r) => requestAnimationFrame(r));
+  }
+  private settle(b: Baton): void {
+    const p = plan(this.app.doc.anchor, b.lat, b.lon), y = b.pose.position[1] + b.up - this.app.doc.anchor.elevation;
+    this.rig.set({ ...b.pose, position: [p.x, y, p.z] }, 'stand');
+    this.time(b.ms);
+    if (b.rain !== this.app.rain.hard) { if (b.rain) this.ui.pressed('rain'); this.app.pour(b.rain, true); }
   }
 
   // ---------------------------------------------------------------- moving through it
@@ -215,7 +330,34 @@ export class Show {
     }
   }
 
+  /** Get on a bicycle, or whatever two wheels most people ride here, on the nearest street. */
+  async mountUp(led = false): Promise<void> {
+    if (this.rig.flying || this.ride.on) return;
+    this.leave();
+    const id = this.run, from = this.rig.pose();
+    if (!(await this.ride.start()) || this.run !== id) { this.ride.stop(); return this.ui.say('There is no room to ride here'); }
+    this.ride.led = led;
+    // where no photo holds the hour, the day goes by as one rides
+    if (!this.chosen && !this.app.doc.photos.length) this.pass(true);
+    const to = this.ride.pose;
+    this.rig.set(from, this.rig.mode);
+    await this.rig.fly(to, 'ride', Math.hypot(from.position[0] - to.position[0], from.position[2] - to.position[2]) < 12 ? 0.9 : undefined);
+    this.ui.tip(matchMedia('(pointer: coarse)').matches ? 'Hold a finger down to go, slide it to steer, pull it back to brake.' : 'W to go, A and D to steer, S to brake, Shift for all you have. V to see yourself, G to be taken along, B for the bell, R to get off.');
+    setTimeout(() => this.ui.tip(null), 9000);
+  }
+  private dismount(): void { this.ride.stop(); this.ui.dash(null); this.sound.ride = null; }
+  /** Keys that mean something else in the saddle. */
+  private riding(code: string): boolean {
+    const r = this.ride;
+    if (code === 'KeyV') r.own = !r.own;
+    else if (code === 'KeyG') { r.led = !r.led; this.ui.say(r.led ? 'Hands off. Steer to take over' : 'Yours to steer'); }
+    else if (code === 'KeyB') this.sound.bell();
+    else return code === 'Space';
+    return true;
+  }
+
   private tap(x: number, y: number): void {
+    if (this.ride.on) return;
     const { camera, terrain, renderer } = this.app, r = renderer.domElement.getBoundingClientRect();
     const d = new THREE.Vector3(((x - r.left) / r.width) * 2 - 1, 1 - ((y - r.top) / r.height) * 2, 0.5).unproject(camera).sub(camera.position).normalize();
     const hit = terrain.hit(camera.position, d, this.rig.mode === 'air' ? 20000 : 260);
@@ -239,6 +381,15 @@ export class Show {
   update(dt: number): void {
     for (const a of [...this.anims]) if (!a(dt)) this.anims.delete(a);
     this.rig.update(dt);
+    this.elapse(dt);
+    this.app.rain.step(dt, this.app.clock);
+    this.onward(dt);
+    if (this.ride.on && this.rig.mode === 'ride') {
+      const r = this.ride;
+      this.ui.dash(r.v, r.street);
+      this.sound.ride = { v: Math.abs(r.v), pedalling: r.pushed, kind: r.kind, brake: r.brake, surface: r.surface };
+    }
+    this.sound.update(dt);
     const a = this.app, L = a.photo;
     if (a.shutter.open.value && this.rig.moving) { a.shut(); this.ui.tip(null); }
     if (!this.comparing && L.current && this.rig.mode !== 'stand') {
