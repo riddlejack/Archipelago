@@ -156,7 +156,7 @@ function stems(seed: number, leaf: C3): Plant {
 /** where a plain colour lies on the sheet */
 const FLAT = () => onSheet(SOLID, 0, 0.5);
 
-export interface Bloom { form: string; colour: C3; eye: C3; size: number; h: readonly [number, number] }
+export interface Bloom { form: string; colour: C3; eye: C3; size: number; h: readonly [number, number]; leaf?: C3; /** how much of its season is over, 0 to 1 */ late?: number }
 
 /** Flowers in a small stand, sizes in metres over the plant's mean height. */
 function bloom(b0: Bloom, seed: number): Plant {

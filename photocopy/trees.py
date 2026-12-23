@@ -198,7 +198,7 @@ def species(T: np.ndarray, fl: dict, river: np.ndarray, town: np.ndarray, dark: 
         w[:, [WILLOW]] += small * river * .5
         w[np.arange(len(T)), fl["low"]] += (np.clip((4 - h) / 1.5, 0, 1) * (1 - river) * .5)[:, 0]
     if dark is not None:
-        w = w * np.exp(2.4 * (dark[:, None] - .5) * (SHAPE[:, 2] - .45))
+        w = w * np.exp(4.5 * (dark[:, None] - .5) * (SHAPE[:, 2] - .45))
     c = np.cumsum(w, 1)
     return np.argmax(c > rng.random((len(T), 1)) * c[:, -1:], 1)
 
@@ -285,3 +285,15 @@ def full_size(kind: np.ndarray, fl: dict, rng, ground=None) -> tuple[np.ndarray,
     h = SHAPE[kind, 0] * np.where(SHAPE[kind, 0] > 5, fl["tall"], 1) * np.exp(rng.normal(-.10, .24, n)) * np.where(rng.random(n) < .16, rng.uniform(.4, .8, n), 1)
     r = h * SHAPE[kind, 1] * np.exp(rng.normal(0, .16, n))
     return h, r if ground is None else np.maximum(r, np.minimum(np.sqrt(ground * 1.25 / np.pi), WIDEST))
+
+
+def no_taller(T: np.ndarray, kind: np.ndarray, tall: np.ndarray | float, town: np.ndarray, rng) -> np.ndarray:
+    """No tree stands far above what its kind grows to, and a town's, in its square of soil, hardly above the usual: beside a tower
+    the survey's cell is the tower. town: 0 in open country to 1 among houses. Heights and crowns, put right."""
+    usual = SHAPE[kind, 0] * np.where(SHAPE[kind, 0] > 5, tall, 1)
+    most = usual * (1.75 - .75 * town)
+    over = T[:, 2] > most
+    T = T.copy()
+    T[over, 2] = (most * rng.uniform(.68, 1, len(T)))[over]
+    T[over, 3] = np.minimum(T[:, 3], T[:, 2] * SHAPE[kind, 1] * 1.35)[over]
+    return T

@@ -9,6 +9,7 @@ from __future__ import annotations
 import math
 
 import numpy as np
+from scipy import ndimage
 
 from . import library
 from .almanac.rock import BEDS
@@ -81,6 +82,19 @@ def mossy(w) -> tuple:
     return tuple(tuple(round(a + (b - a) * green, 4) for a, b in zip(p, q)) for p, q in zip(MOSS, SUMMER))
 
 
+def _salt(w) -> float:
+    """How much of the cliffs, from 0 to 1, stands within the sea's spray: next to nothing green lives on such a face, however much it rains."""
+    data = getattr(w, "data", {})
+    sea, face = (data.get(q) or {} for q in ("sea", "cliff"))
+    sea, face = sea.get(0), face[0] if len(face) else None
+    if sea is None or face is None or not sea.any() or not face.any():
+        return 0.
+    near = ndimage.distance_transform_edt(~sea) * w.grids[0].cell < 120
+    if near.shape != face.shape:
+        near = near[::2, ::2][:face.shape[0], :face.shape[1]]
+    return float(np.interp(near[face].mean(), [.3, .8], [0, 1]))
+
+
 def grown(w) -> float:
     """How much of a wall moss and turf cover, from 0 to 1: they need rain on most days, and summers that are not hot. Where faces are
     broad enough for the satellite to have seen how green they are, there is no more of it than that: a wet mountain may be bare all the same."""
@@ -88,6 +102,7 @@ def grown(w) -> float:
     if not wet or not warm:
         return 0.
     can = float(np.clip((wet.value - .34) / .26, 0, 1) * np.interp(warm.value, [-6, 0, 14, 20], [0, 1, 1, .5]))
+    can *= 1 - .85 * _salt(w)
     return round(min(can, max(getattr(w, "data", {}).get("rock_grown", 1.), .15)), 2)  # (what sits in the seams is not seen from above)
 
 

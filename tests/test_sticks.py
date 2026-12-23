@@ -53,3 +53,11 @@ def test_the_wood_keeps_its_grain_and_not_its_shading():
     side = strip.mean((1, 2))
     assert side.max() < 1.25 * side.min()
     assert strip.std(1).mean() > 0.1 * strip.mean() and strip[..., 2].mean() < 1.1 * strip[..., 0].mean()
+
+
+def test_thin_ones_count_only_beside_a_post():
+    from photocopy import sticks
+    rail = dict(a=[0, 1, 0], b=[3, 1, 0], r=[.03, .03])
+    post = dict(a=[3, 0, 0], b=[3, 2, 0], r=[.09, .08])
+    stalks = [dict(a=[9 + k * .1, 0, 0], b=[9, 1, .3], r=[.02, .02]) for k in range(3)]
+    assert sticks._built([rail, *stalks, post]) == [True, False, False, False, True]

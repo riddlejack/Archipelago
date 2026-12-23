@@ -23,6 +23,7 @@ export class Floor {
   constructor(private readonly set: Surfaces, of: Record<string, [string, string, number, number]>, private readonly sun: N, sward: number[][] = []) {
     const rows = Array.from({ length: 16 }, (_, c) => { const r = of[c]; return r ? new THREE.Vector4(set.at(r[0]), set.at(r[1]), r[2], r[3]) : new THREE.Vector4(-1, -1, 0, 0); });
     const usual = set.list.flatMap((q) => q.sizes.map(() => q.colour));
+    set.second.forEach((to, i) => { usual[to] = usual[i]; });
     this.known = uniformArray([...rows, ...rows.map((_, c) => new THREE.Vector4(1 - 0.5 * Math.min(1, sward[c]?.[1] ?? 0) ** 1.5, 0, 0, 0)), ...set.metres.flatMap((m, i) => [new THREE.Vector4(m, set.depth[i], set.rough[i], 0), new THREE.Vector4(...usual[i], 0)])], 'vec4');
   }
 

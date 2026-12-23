@@ -341,7 +341,7 @@ def stand_clear(verts: np.ndarray, way, rock: np.ndarray, most: float = 9.0) -> 
             t = sa[np.abs(ya - q[i, j, 1]) < tall]
             t = t[t < out[i, j] + most]
             if len(t):
-                need[i, j] = max(np.quantile(t, .98) + .35 - out[i, j], 0)
+                need[i, j] = max(t.max() + 1.0 - out[i, j], 0)
     need = np.maximum.accumulate(need, 1) * np.clip((q[:, :1, 1] - q[..., 1]) / (.12 * max(np.ptp(q[..., 1]), 1)), 0, 1)  # but it lies on the brink
     need = np.maximum(ndimage.gaussian_filter(need, (1.2, 1.2), mode="nearest"), .7 * need)
     q[..., 0] += way[0] * need

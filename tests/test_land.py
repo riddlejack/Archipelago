@@ -463,3 +463,15 @@ def test_pale_rock_on_a_warm_day_is_not_snow():
     assert at(temperature_2m=20., snow_depth=0.) == [True, False]
     assert at(temperature_2m=20., snow_depth=.3) == [False, False]
     assert at() == [False, False]
+
+
+def test_the_floor_of_a_great_square_reaches_its_walls():
+    """A terrace that nobody drew, between St Peter's Square and the church, is paved; a garden drawn there stays one, and so does what lies further off."""
+    g = Grid(128, 256)
+    cover = np.full((256, 256), 50, np.uint8)
+    square, garden = shapely.box(-60, -40, 0, 40), shapely.box(4, -40, 30, -20)
+    over = {"land_use": [overture.Feature(square, {"class": "pedestrian"}), overture.Feature(garden, {"class": "garden"})]}
+    k = surface.classify(g, cover, np.zeros((256, 256), np.float32), over)
+    assert (k[120:136, 130:164] == surface.PAVING).all()
+    assert (k[92:104, 134:154] == surface.GRASS).all()
+    assert (k[100:150, 186:] != surface.PAVING).all()

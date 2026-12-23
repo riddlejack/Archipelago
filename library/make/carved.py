@@ -168,46 +168,176 @@ CAST = [dict(side=1, right="cross", left="side", seed=3), dict(side=-1, right="r
 TALL = 2.5  # of a capital, in radii of the neck it stands on
 
 
-def capital(P):
-    """How far each point lies from a leafy capital: a bell with two rows of eight leaves, a scroll under each corner of a hollow-sided slab.
-    Measured in radii of the shaft's neck; it stands on y = 0."""
-    x, y, z = P[..., 0], P[..., 1], P[..., 2]
-    r, a = np.hypot(x, z), np.arctan2(z, x)
-    up = lambda t, v: np.interp(y, t, v)
-    bell = up([0, .9, 1.7, 2.1, 2.5], [.98, 1.0, 1.10, 1.32, 1.36])
-    d = np.maximum((r - bell) * .9, np.maximum(-y, y - 2.18))
-    d = np.minimum(d, np.hypot(np.maximum(r - 1.02, 0), y - .06) - .07)  # the ring at its foot
-    for foot, head, out, wide, at in ((.10, 1.02, .34, .40, 0.), (.55, 1.62, .42, .37, np.pi / 8)):
-        b = (a - at + np.pi / 8) % (np.pi / 4) - np.pi / 8  # from the middle of the nearest leaf
-        s = b * np.clip(r, 1, 1.45)
-        t = (y - foot) / (head - foot)
-        way = bell + .06 + .05 * t + out * np.clip((t - .55) / .45, 0, 1) ** 2.2  # it bends out as it goes up
-        half = wide * np.interp(t, [-.1, .15, .5, .8, 1.0], [.92, 1.0, .96, .72, .42]) * (1 - .17 * ridge(t * 11.5, 1.4))  # lobes along its edge
-        vein = .045 * ridge((np.abs(s) * 1.0 + t * .55) * 17, .8) + .05 * np.exp(-(s / .045) ** 2)
-        leaf = np.maximum(np.abs(r - way) - .035 - vein, np.maximum(np.abs(s) - half, np.maximum(-t, t - 1) * (head - foot)))
-        curl = np.linalg.norm(np.stack([(r - way - .015) / 1.0, (y - head + .035) / .95, s / 2.4], -1), axis=-1) - .125 + .02 * ridge(s * 26)  # and rolls over at the tip
-        d = np.minimum(d, blend(leaf * .8, curl, .05))
-    # scrolls: a stalk rising to each corner, wound up under the slab
-    b = (a + np.pi / 2) % (np.pi / 2) - np.pi / 4
-    f, s = r * np.cos(b), r * np.sin(b)  # outward to the corner, and across
-    ry, rf = y - 1.84, f - 1.86
-    w = np.hypot(rf, ry)
-    wind = np.arctan2(ry, rf)
-    d = np.minimum(d, np.maximum(w - .32, np.abs(s) - .17 + .05 * ridge((w * 9 - wind / np.pi) * np.pi / 2, 1.2)))
-    stalk = np.abs(np.hypot(f - .96, (y - 2.16) * .72) - .88) - .10
-    d = np.minimum(d, np.maximum(np.maximum(stalk, np.abs(s) - .15), np.maximum(1.05 - y, np.maximum(1.0 - f, f - 1.84))))
-    c = (a + np.pi / 4) % (np.pi / 2) - np.pi / 4  # small scrolls meeting in the middle of each side, a flower over them
-    f, s = r * np.cos(c), r * np.sin(c)
-    w = np.hypot(np.abs(s) - .24, y - 1.84)
-    d = np.minimum(d, np.maximum(w - .23 + .03 * ridge(w * 24, 1.2), np.abs(f - 1.30) - .16))
-    d = np.minimum(d, np.linalg.norm(np.stack([f - 1.50, y - 2.30, s], -1), axis=-1) - .17 - .03 * np.cos(np.arctan2(y - 2.30, s) * 5))
+class Sheets:
+    """Curved sheets of points sewn into triangles: for what is too crisp to be carved out of a field."""
+
+    def __init__(self):
+        self.p, self.n, self.t, self.many = [], [], [], 0
+
+    def add(self, G, round_=False, flip=False):
+        """A grid of points, rows by columns, seen from the side where rows go up and columns to the right. `round_`: the last column meets the first."""
+        G = np.asarray(G, float)
+        r, c = G.shape[:2]
+        k = np.arange(r * c).reshape(r, c)
+        if round_:
+            k = np.concatenate([k, k[:, :1]], 1)
+        a, b, d, e = (q.ravel() for q in (k[:-1, :-1], k[:-1, 1:], k[1:, 1:], k[1:, :-1]))
+        t = np.concatenate([np.stack([a, b, d], 1), np.stack([a, d, e], 1)])
+        self.patch(G.reshape(-1, 3), t[:, ::-1] if flip else t)
+
+    def patch(self, p, t):
+        g = np.cross(p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]])
+        t, g = t[np.linalg.norm(g, axis=1) > 1e-9], g[np.linalg.norm(g, axis=1) > 1e-9]
+        n = np.zeros_like(p)
+        for i in range(3):
+            np.add.at(n, t[:, i], g)
+        self.p.append(p)
+        self.n.append(n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9))
+        self.t.append(t + self.many)
+        self.many += len(p)
+
+    def all(self):
+        return np.concatenate(self.p), np.concatenate(self.n), np.concatenate(self.t)
+
+
+def spun(G, a):
+    """A sheet drawn as (across, up, out) turned to face the way a, round the middle."""
+    x, y, z = np.moveaxis(np.asarray(G, float), -1, 0)
+    return np.stack([x * np.cos(a) + z * np.sin(a), y, z * np.cos(a) - x * np.sin(a)], -1)
+
+
+def _path(P, n):
+    """n points evenly along a line."""
+    P = np.asarray(P, float)
+    s = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(P, axis=0).T))])
+    return np.stack([np.interp(np.linspace(0, s[-1], n), s, P[:, i]) for i in range(2)], -1)
+
+
+def _leaf(M, at, foot, head, out, wide, rows, cols):
+    """One acanthus leaf: up along the bell, out, and rolled over at the tip; its edge cut into lobes, a vein to each."""
+    bell = lambda y: np.interp(y, [0, .9, 1.7, 2.1], [1.0, 1.03, 1.12, 1.3])
+    up = np.linspace(foot, head - .16, 24)
+    t = (up - foot) / (head - foot)
+    line = np.stack([bell(up) + .05 + .05 * t + out * np.clip((t - .35) / .65, 0, 1) ** 2 * .75, up], -1)
+    c, a = line[-1] + (.15, .02), np.linspace(np.pi * .93, -np.pi * .28, 14)
+    line = np.concatenate([line, np.stack([c[0] + .15 * np.cos(a), c[1] + .15 * np.sin(a)], -1)])
+    C = _path(line, rows)
+    T = np.gradient(C, axis=0)
+    N = np.stack([T[:, 1], -T[:, 0]], -1) / np.linalg.norm(T, axis=1, keepdims=True)  # away from the bell
+    v, u = np.linspace(0, 1, rows)[:, None], np.linspace(-1, 1, cols)[None]
+    lobes = 4.25
+    edge = np.abs(np.sin(np.pi * lobes * v)) ** .5
+    half = wide * np.interp(v, [0, .12, .45, .75, .92, 1], [.80, .98, 1.05, .82, .52, .20]) * (.70 + .36 * edge)
+    droop = .10 * np.sin(np.pi * np.clip(v * 1.3, 0, 1))  # its sides stand off the bell, or lie back
+    lift = .10 * np.exp(-(u / .22) ** 2) + .034 * np.cos(2 * np.pi * (v * lobes - .5 + (1 - np.abs(u)) * .9)) * np.minimum(np.abs(u) * 2, 1) - droop * u ** 2 * (v < .8)
+    G = np.empty((rows, cols, 3))
+    G[..., 0] = half * u
+    G[..., 1] = C[:, 1:] + N[:, 1:] * lift
+    G[..., 2] = C[:, :1] + N[:, :1] * lift
+    M.add(spun(G, at))
+    k = int(rows * .6)
+    back = G[k:].copy()
+    back[..., 1] -= N[k:, 1:] * .035
+    back[..., 2] -= N[k:, :1] * .035
+    M.add(spun(back, at), flip=True)
+
+
+def _scroll(M, turn, stalk, eye, r0, r1, turns, width, thick, steps, across=False, side=1):
+    """A ribbon that rises from the bell and winds itself up. It lies in the plane of up and out, or of up and across."""
+    start = np.arctan2(*(np.array(stalk[-1]) - eye)[::-1])
+    a = start - np.linspace(0, turns * 2 * np.pi, steps)
+    r = r0 + (r1 - r0) * np.linspace(0, 1, steps) ** .8
+    r[0] = np.hypot(*(np.array(stalk[-1]) - eye))
+    wind = np.stack([eye[0] + r * np.cos(a), eye[1] + r * np.sin(a)], -1)
+    line = np.concatenate([_path(stalk, max(3, steps // 3))[:-1], wind])
+    T = np.gradient(line, axis=0)
+    N = np.stack([-T[:, 1], T[:, 0]], -1) / np.linalg.norm(T, axis=1, keepdims=True)  # outward of the winding
+    thin = np.interp(np.linspace(0, 1, len(line)), [0, .3, 1], [1.2, 1.0, .55])[:, None] * thick
+    ring = np.array([(-1, 0), (-1, 1), (-.6, .6), (.6, .6), (1, 1), (1, 0)] if steps > 12 else [(-1, 0), (-1, 1), (1, 1), (1, 0)], float)
+    s, o = ring[:, 0][None] * width, ring[:, 1][None] * thin
+    f, y = line[:, :1] + N[:, :1] * o, line[:, 1:] + N[:, 1:] * o
+    # flat across every edge of the ribbon, round along it
+    put = lambda f, y, s: np.stack([side * f, y, np.broadcast_to(across, f.shape)], -1) + np.stack([0 * s, 0 * s, s], -1) if across else np.stack([np.broadcast_to(s, f.shape), y, f], -1)
+    for i in range(len(ring)):
+        j = (i + 1) % len(ring)
+        G = np.stack([put(f[:, i], y[:, i], np.broadcast_to(s[:, i], f[:, i].shape)), put(f[:, j], y[:, j], np.broadcast_to(s[:, j], f[:, j].shape))], 1)
+        M.add(spun(G, turn), flip=side < 0 if across else True)
+    # a web between the windings, and the eye
+    b = np.linspace(0, 2 * np.pi, 13 if steps > 12 else 7)[:-1]
+    for e in (-1, 1):
+        for q, w in ((r0 * .93, width * .5), (r1 * 1.25, width * 1.08)):
+            p = put(np.concatenate([[eye[0]], eye[0] + q * np.cos(b)]), np.concatenate([[eye[1]], eye[1] + q * np.sin(b)]), np.full(len(b) + 1, e * w))
+            k = np.arange(len(b))
+            t = np.stack([0 * k, 1 + k, 1 + (k + 1) % len(b)], 1)
+            p = spun(p, turn)
+            way = spun(np.array([0, 0, e]) if across else np.array([e, 0, 0]), turn)
+            if np.cross(p[t[0, 1]] - p[0], p[t[0, 2]] - p[0]) @ way < 0:
+                t = t[:, ::-1]
+            M.patch(p, t)
+
+
+def capital(fine: bool):
+    """A leafy capital: a bell with two rows of eight acanthus leaves, a scroll under each corner of a hollow-sided slab, two small ones and a
+    flower in the middle of each side. Measured in radii of the shaft's neck; it stands on y = 0."""
+    M = Sheets()
+    a = np.linspace(0, 2 * np.pi, 25 if fine else 9)[:-1]
+    turned = lambda rows: M.add([[(r * np.sin(q), y, r * np.cos(q)) for q in a] for r, y in rows], round_=True)
+    turned([(.98, .05), (1.0, .9), (1.10, 1.6), (1.30, 2.05), (1.36, 2.16)][:: 1 if fine else 2])
+    b = np.linspace(-np.pi / 2, np.pi / 2, 6 if fine else 3)
+    turned([(1.02 + .075 * np.cos(q), .06 + .075 * np.sin(q)) for q in b])
+    rows, cols = (18, 7) if fine else (6, 3)
+    for i in range(8):
+        _leaf(M, i * np.pi / 4, .08, 1.02, .30, .42, rows, cols)
+    for i in range(8):
+        _leaf(M, (i + .5) * np.pi / 4, .45, 1.64, .36, .34, rows, cols)
+    for i in range(4):
+        _scroll(M, (i + .5) * np.pi / 2, [(1.05, 1.15), (1.14, 1.6), (1.36, 1.96), (1.66, 2.12)], np.array([1.84, 1.83]), .30, .07, 1.7, .135, .075, 20 if fine else 8)
+        for e in (-1, 1):
+            _scroll(M, i * np.pi / 2, [(.52, 1.2), (.47, 1.65), (.38, 1.98)], np.array([.25, 1.87]), .19, .05, 1.35, .09, .05, 11 if fine else 6, across=1.36, side=e)
+        # the flower on the slab
+        u, v = np.linspace(0, 2 * np.pi, 16 if fine else 6)[:-1], np.linspace(1, 0, 3 if fine else 2)
+        M.add(spun([[((R := .25 * q * (.78 + .22 * np.cos(5 * w) * q)) * np.sin(w), 2.31 + R * np.cos(w), 1.50 + .10 * np.sin(np.pi * q ** .8) + .06 * (q == 0)) for w in u] for q in v], i * np.pi / 2), round_=True, flip=True)
     # the slab, its sides hollowed, its corners cut off
-    q = np.maximum(np.abs(x), np.abs(z))
-    n = np.minimum(np.abs(x), np.abs(z))
-    side = q - (1.42 + .20 * n ** 2)
-    step = np.interp(y, [2.14, 2.24, 2.30, 2.34, 2.5], [-.10, -.02, 0, .06, .07])
-    d = np.minimum(d, np.maximum(np.maximum(side - step, (q + n) / 1.4142 - 2.36 - step) * .85, np.maximum(2.14 - y, y - TALL)))
-    return d
+    edge = []
+    for i in range(4):
+        for s in np.linspace(-1.52, 1.52, 9 if fine else 5):
+            edge.append(spun(np.array([s, 0, 1.40 + .20 * s * s]), i * np.pi / 2))
+    edge = np.array(edge)
+    away = edge[:, [0, 2]] / np.linalg.norm(edge[:, [0, 2]], axis=1, keepdims=True)
+    lay = lambda y, o: np.stack([edge[:, 0] + away[:, 0] * o, np.full(len(edge), y), edge[:, 2] + away[:, 1] * o], -1)
+    for low, high in (((2.14, -.16), (2.16, -.10)), ((2.16, -.10), (2.29, -.04)), ((2.29, -.04), (2.29, .03)), ((2.29, .03), (2.36, .07)), ((2.36, .07), (TALL, .07))) if fine else (((2.14, -.12), (2.30, .02)), ((2.30, .02), (TALL, .07))):
+        M.add([lay(*low), lay(*high)], round_=True)
+    for y, o, flip in ((2.14, -.16, True), (TALL, .07, False)):
+        p = np.concatenate([[(0, y, 0)], lay(y, o)])
+        k = np.arange(len(edge))
+        t = np.stack([0 * k, 1 + k, 1 + (k + 1) % len(edge)], 1)
+        M.patch(p, t[:, ::-1] if flip else t)
+    return M.all()
+
+
+def daylight(p, n, solid, reach=1.1, rays=48):
+    """How much of the day reaches each point, 0 to 1: the share of ways out, the squarer the more, that meet no stone within reach."""
+    k = np.arange(rays) + .5
+    z, f = np.sqrt(1 - k / rays), k * 2.399963
+    D = np.stack([np.sqrt(1 - z * z) * np.cos(f), np.sqrt(1 - z * z) * np.sin(f), z], -1)
+    A, e1, e2 = solid[:, 0], solid[:, 1] - solid[:, 0], solid[:, 2] - solid[:, 0]
+    out = np.empty(len(p))
+    for i, (o, w) in enumerate(zip(p + n * .012, n)):
+        t = np.cross(w, (1, 0, 0) if abs(w[0]) < .7 else (0, 1, 0))
+        t /= np.linalg.norm(t)
+        d = D @ np.stack([t, np.cross(w, t), w])
+        close = np.linalg.norm(A - o, axis=1) < reach + .3
+        a, q1, q2 = A[close], e1[close], e2[close]
+        h = np.cross(d[:, None], q2[None])
+        det = (h * q1).sum(-1)
+        det = np.where(np.abs(det) < 1e-9, 1e-9, det)
+        s = o - a
+        u = (h * s).sum(-1) / det
+        q = np.cross(s, q1)
+        v = d @ q.T / det
+        far = (q * q2).sum(-1) / det
+        out[i] = 1 - ((u >= 0) & (v >= 0) & (u + v <= 1) & (far > 1e-3) & (far < reach)).any(1).mean()
+    return out
 
 
 def leaned(P, foot, tip, tall, turn=0.):
@@ -363,13 +493,23 @@ def carve(shape, lo, hi, h, reach=1.0, near=NEAR, far=FAR):
 
 
 def main():
-    got = {}
+    """All of them, or those named: 0 to 5 are figures, c the capital, k the clock, s the arms."""
+    want = sys.argv[1:]
+    got = dict(np.load(OUT)) if want else {}
     jobs = [(str(i), 1, lambda P, who=who: figure(P, **who), (-.30, -.02, -.19), (.24, 1.09, .23), 1 / FINE) for i, who in enumerate(CAST)]
-    jobs.append(("c", .1, capital, (-2.5, -.06, -2.5), (2.5, TALL + .08, 2.5), .034, 3, 3000, 1300))
     jobs.append(("k", 1, dial, (-.66, -.02, -.30), (.66, 1.05, .30), 1 / 150, 1, 5200, 1500))
     jobs.append(("s", 1, shield, (-.60, .02, -.14), (.60, 1.05, .20), 1 / 150, 1, 3600, 1100))
-    for i, scale, *job in jobs:
-        for size, (p, n, a, f) in zip("nf", carve(*job)):
+    solid = None
+    for i, scale, *job in [*jobs, ("c", .1)]:
+        if want and i not in want:
+            continue
+        if i == "c":
+            cut_ = []
+            for fine in (True, False):
+                p, n, t = capital(fine)
+                solid = p[t] if solid is None else solid
+                cut_.append((p, n, np.clip(daylight(p, n, solid) * 1.12, 0, 1), t))
+        for size, (p, n, a, f) in zip("nf", cut_ if i == "c" else carve(*job)):
             got |= {f"{size}{i}p": np.round(p * 20000 * scale).astype(np.int16), f"{size}{i}n": np.round(n * 127).astype(np.int8), f"{size}{i}a": np.round(a * 255).astype(np.uint8), f"{size}{i}t": f.astype(np.uint16)}
             print(i, size, len(p), len(f))
     np.savez_compressed(OUT, **got)
