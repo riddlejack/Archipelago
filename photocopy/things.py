@@ -403,7 +403,7 @@ def _part(p: dict) -> K.Kit:
         line = o.onion_profile(r, at[1], h) if shape == "onion" else [(r * (1 - k) ** .62, at[1] + h * k) for k in np.linspace(0, 1, 12)] if shape == "pointed" else o.dome_profile(r, at[1], h, 12)
         o.lathe(M, own, line, o.sides_for(r) if r < 6 else 48, BLANK, sweep=o.TAU, crease=1.2)
     elif s == "column":
-        o.column(M, own, at[1], at[1] + float(p["tall"]), float(p["wide"]) / 2, p.get("order", "doric"), fine=p.get("times", {}).get("n", 1) <= 24)
+        o.column(M, own, at[1], at[1] + float(p["tall"]), float(p["wide"]) / 2, p.get("order", "doric"), fine=p.get("times", {}).get("n", 1) <= 6)
     elif s == "loft":
         own = (float(p["rings"][0][3]), float(p["rings"][0][4])) if len(p["rings"][0]) > 3 else (0.0, 0.0)
         _loft(M, p)

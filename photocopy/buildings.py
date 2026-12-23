@@ -98,13 +98,13 @@ class Mesh:
         self.P, self.N, self.U, self.K, self.R, self.T, self.rows = [], [], [], [], [], [], []
         self.items: list[tuple] = []  # what stands on the roof (rooftops.py)
         self.lie = (0.0, 0.0, 1.0, 0.0)  # a middle and a way for flat roofs' coverings to run
-        self.plain = False  # while it is, mouldings are of the wall's own stone, not the paler kind (OWN)
+        self.plain = False  # while it is, mouldings are of the wall's own stone, not the paler kind (OWN); "half": of a colour between the two
         self.rows.append([0.0] * ROW)  # row 0: roofs, trim, all that is not a wall with openings
 
     def face(self, pts, n, kind, uv=None, row=0):
         """A flat convex face, its corners anticlockwise seen from the side n points to."""
         if self.plain and kind == TRIM:
-            uv = [(OWN, 0.0)] * len(pts)
+            uv = [(OWN if self.plain is True else OWN + 1, 0.0)] * len(pts)
         o = len(self.P)
         self.P += pts
         self.N += [n] * len(pts)

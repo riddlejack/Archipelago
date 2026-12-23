@@ -109,7 +109,7 @@ def sort(w, found: list[tuple[dict, object, bool]], marks: dict) -> tuple[list[t
             continue
         cover = shapely.union_all(ground)
         at = p.get("stands")
-        at = float(w.height(poly.centroid.x, poly.centroid.y)) if at is None else at
+        at = float(np.ravel(w.height(np.array([poly.centroid.x]), np.array([poly.centroid.y])))[0]) if at is None else at
         if p.get("roof_shape") in ("pyramidal", "cone") and number(p.get("roof_height")) > .8 * whole > 40:  # one great pyramid, however many slices somebody has put into it
             sheer.append(dict(is_="cap", g=shapely.make_valid(poly.simplify(.5)).convex_hull, low=0.0, high=whole, form="cone", of=K.STOREYS, colour=hue(p.get("facade_color")) or "#d8d4ca", at=at))
             out.append(({**{k: v for k, v in p.items() if k != "parts"}, "part": True, "stands": at, "whole": whole, "height": 4.0, "roof_height": None, "roof_shape": "flat"}, poly.buffer(-3), near))
