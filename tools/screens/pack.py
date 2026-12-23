@@ -34,7 +34,7 @@ def main(src: Path, out: Path, names: list[str]) -> None:
         im = Image.open(f)
         size = SIZES[min(SIZES, key=lambda k: abs(np.log(im.width / im.height / k)))]
         im = grade(im.resize(size, Image.LANCZOS), *GRADE.get(f.stem, ())).filter(ImageFilter.UnsharpMask(1, 40, 2))
-        im.save(out / f"{f.stem}.webp", quality=80, method=6)
+        im.save(out / f"{f.stem}.webp", quality=88, method=6)
         total += (out / f"{f.stem}.webp").stat().st_size
     print(f"{total / 1e6:.2f} MB")
 

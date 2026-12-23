@@ -2,7 +2,7 @@
 // mesh of boxes and one shader. A screen goes from picture to picture and gives its own light, by day too; a printed sheet stays
 // as it is and has lamps on it after dark. Close by a screen comes apart into its rows of diodes, as they do.
 import * as THREE from 'three/webgpu';
-import { Fn, attribute, clamp, float, floor, fract, fwidth, int, length, max, min, mix, mod, normalize, oneMinus, positionGeometry, positionViewDirection, renderGroup, select, sin, smoothstep, step, texture, transformNormalToView, uniform, varying, vec2, vec3 } from './nodes';
+import { Fn, attribute, clamp, float, floor, fract, fwidth, int, length, max, min, mix, mod, normalize, oneMinus, positionGeometry, positionViewDirection, pow, renderGroup, select, sin, smoothstep, step, texture, transformNormalToView, uniform, varying, vec2, vec3 } from './nodes';
 import { solid } from './casters';
 import type { Light } from './lamplight';
 import { Source, type WorldDoc } from './load';
@@ -117,10 +117,11 @@ export class Screens {
       return mix(mix(vec3(0.05, 0.052, 0.056), vec3(0.006), max(s.on, s.face)), picture(s).mul(0.82), paper);
     })();
     m.emissiveNode = Fn(() => {
-      const s = seen(), c = picture(s).toVar(), lit = oneMinus(show.z), blade = step(BLADE - 0.5, size.w).mul(step(size.w, BLADE + 0.5)), dark = this.sky.darkness as N;
+      const s = seen(), c = pow(picture(s), vec3(1.15)).toVar(), lit = oneMinus(show.z), blade = step(BLADE - 0.5, size.w).mul(step(size.w, BLADE + 0.5)), dark = this.sky.darkness as N;
       // rows of diodes, 16 mm from one to the next, for whoever is near enough to tell them apart
       const pitch = float(0.016), w = max(fwidth(s.metres.x), fwidth(s.metres.y)).div(pitch), cell = fract(s.metres.div(pitch)).sub(0.5), dot1 = smoothstep(0.46, 0.22, length(cell)).mul(2.6), dots = mix(dot1, float(1), smoothstep(0.18, 0.5, w));
-      // photographs have lights in them that are brighter than paper: what is nearly white goes beyond it, the middle stays
+      // photographs have lights in them that are brighter than paper: what is nearly white goes beyond it, the middle stays (and what is dark is a
+      // little darker, as on any wall of diodes)
       const top = max(c.r, max(c.g, c.b)), full = c.mul(top.mul(top).mul(top).mul(0.9).mul(oneMinus(blade)).add(1));
       // a diode looks straight ahead, and is dimmer from the side
       const square = clamp((positionViewDirection as N).dot(ahead), 0, 1), side = mix(float(0.6), float(1), smoothstep(0.05, 0.62, square)), dim = mix(float(1), side, lit.mul(oneMinus(blade)));

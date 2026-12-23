@@ -89,10 +89,12 @@ def perfume():
     floor = grain(stuff("floor", (.012, .006, .004), .03, coat=1), 3.2, .12, .01, 3)
     f = block("floor", (30, 30, .1), floor, at=(0, 0, -.05))
     drops(f, 260, (.004, .03), 3, .35, lambda q: abs(q[0]) < 1.4 and -1.3 < q[1] < .9 and not (abs(q[0]) < .53 and abs(q[1]) < .24))
-    wall(pool(256, 512, (.80, .17, .035), (.010, .002, .003), (.5, .64), .34), 3.2, (6, 8), -1.6, 1)
+    wall(pool(256, 512, (.34, .05, .018), (.008, .002, .003), (.5, .64), .36), 3.2, (6, 8), -1.6, 1)
+    card = wall(pool(128, 160, (1.5, .82, .30), (.55, .16, .03), (.42, .45), .95), .45, (1.05, 1.22), .03, 1)
+    card.visible_camera = card.visible_shadow = card.visible_glossy = False  # only what looks through the bottle sees it
     lamp((-2.4, -.6, 1.6), (0, 0, .7), (.3, 3), 26, (1, .93, .85))
     lamp((2.4, -.2, 1.4), (0, 0, .7), (.2, 3), 18, (1, .85, .7))
-    lamp((-2.2, -4.5, 3.4), (0, 0, 1.4), (.7, 2.4), 60, (1, .86, .68))
+    lamp((-1.5, -6.2, 2.3), (0, 0, 1.4), (1.8, 2.4), 150, (1, .88, .72))
     lamp((0, -1, 4), (0, 0, 1), (1.4, .5), 14)
     camera((.95, -6.6, 1.25), (0, 0, 1.13), 76, 8, (0, -.2, .9))
 
@@ -218,7 +220,7 @@ def can_label(top, low, ink) -> np.ndarray:
 
 
 def can(top, low, ink):
-    body = stuff("body", (1, 1, 1), .24, metal=.75, coat=.6, coat_rough=.06)
+    body = stuff("body", (1, 1, 1), .22, metal=.3, coat=.6, coat_rough=.06)
     drawn(body, can_label(top, low, ink))
     tin = grain(stuff("tin", (.86, .87, .88), .20, metal=1), 40, .03, .002)
     o = lathe("can", [(.285, .02), (.33, .10), (.33, 1.46), (.30, 1.56), (.275, 1.60)], body, 192, round_=.03)
@@ -305,9 +307,9 @@ def citrus():
         bpy.context.view_layer.update()
         skin = max((o for o in root.children_recursive if o.type == "MESH"), key=lambda o: len(o.data.vertices))
         before = set(bpy.data.objects)
-        drops(skin, 260, (.006, .035), 3, .45, mat=water)
+        drops(skin, 150, (.008, .034), 3, .55, mat=water)
         for o in set(bpy.data.objects) - before:
-            o.parent = root
+            o.parent, o.visible_shadow = root, False  # glass casts too dark a shadow here: it looked like mould
             o.matrix_parent_inverse = root.matrix_world.inverted()
         root.location = (0, 50, 0)
         kinds.append(root)
@@ -318,7 +320,7 @@ def citrus():
     for _ in range(130):
         s = .010 * (6 ** (r.random() ** 2.4))
         ball("drop", s, water, (r.uniform(-3.6, 3.6), r.uniform(-1.8, 1), r.uniform(-1.8, 1.8)), r.uniform(.85, 1.2, 3), 20)
-    sun((.9, 1.7, -1.1), 2.6, (1, .97, .9), 1)
+    sun((.9, 1.7, -1.1), 3.0, (1, .97, .9), 1)
     lamp((-3, -3, 3), (0, 0, 0), (2, 2), 130)
     lamp((3.5, -2, 1), (0, 0, 0), (.6, 3), 80)
     back((1, .85, .6), .45)
@@ -346,13 +348,26 @@ def tower():
     camera((0, -9, 2.2), (0, 0, 2.10), 76, 8, (0, -.4, 1.6))
 
 
+def mirror(n):
+    """A coat that throws the sky back and lets little through."""
+    g = n.nodes.new("ShaderNodeBsdfGlossy")
+    g.inputs["Color"].default_value, g.inputs["Roughness"].default_value = (.95, .72, .60, 1), .015
+    return g.outputs[0]
+
+
 @scene
 def shades():
     """Round sunglasses in low sun, the sky in them."""
     stage((512, 1024), 120)
-    wall(np.array([(.03, .10, .46), (.16, .18, .55), (.75, .22, .28), (1.0, .42, .10), (1.0, .60, .20)])[np.clip((np.linspace(0, 3.999, 512)).astype(int), 0, 3)][:, None] * (1 - np.linspace(0, 3.999, 512)[:, None, None] % 1) + np.array([(.03, .10, .46), (.16, .18, .55), (.75, .22, .28), (1.0, .42, .10), (1.0, .60, .20)])[np.clip((np.linspace(0, 3.999, 512)).astype(int), 0, 3) + 1][:, None] * (np.linspace(0, 3.999, 512)[:, None, None] % 1) * np.ones((1, 8, 1)), 5, (10, 9), -2.6, 1)
+    t, tones = np.linspace(0, 1, 512), np.array([(.03, .08, .42), (.20, .10, .46), (.80, .14, .22), (1.0, .36, .07), (1.0, .56, .16)])
+    t = t * t * (3 - 2 * t)
+    fall = np.stack([np.interp(t, np.linspace(0, 1, 5), tones[:, k]) for k in range(3)], -1)
+    wall(np.repeat(fall[:, None], 8, 1), 5, (10, 9), -2.6, 1)
     o = model("round_spectacles", "4k", (0, 0, 1.45), 1.75, (12, -14, 24), floor=False)
-    sky("the_sky_is_on_fire", 60, 1.4, "4k")
+    for m in {k.material for q in o.children_recursive if q.type == "MESH" for k in q.material_slots if "glass" in k.material.name.lower() or "lens" in k.material.name.lower()}:
+        n = m.node_tree
+        n.links.new(mirror(n), next(q for q in n.nodes if q.type == "OUTPUT_MATERIAL").inputs[0])
+    sky("the_sky_is_on_fire", 232, 1.5, "4k")
     lamp((-3, -3, 3.4), (0, 0, 1.4), (.6, 3), 120, (1, .9, .8))
     lamp((3, 1.5, 3), (0, 0, 1.4), (.6, 3), 160, (1, .5, .3))
     camera((0, -8, 1.5), (.12, 0, 1.52), 68, 8, (0, -.5, 1.45))
@@ -377,7 +392,7 @@ def coffee():
     stage((768, 768), 110, exposure=.15)
     linen = grain(stuff("linen", (.66, .58, .47), .9, sheen=.4), 90, .35, .01, 6)
     n = noise2(4, 14, .12, .7)
-    sheet("cloth", lambda u, v: ((u - .5) * 24, (v - .5) * 24, .035 * n((u - .5) * 24, (v - .5) * 24)), 480, 480, linen).location = (0, 0, -.05)
+    sheet("cloth", lambda u, v: ((u - .5) * 24, (v - .5) * 24, .016 * n((u - .5) * 24, (v - .5) * 24)), 480, 480, linen).location = (0, 0, -.05)
     china = stuff("china", (.88, .87, .84), .10, coat=1)
     lathe("saucer", [(0, .02), (.38, .02), (.42, .05), (.86, .15), (.88, .165), (.85, .175), (.42, .085), (0, .07)], china, 160, round_=.012)
     lathe("cup", [(0, .08), (.27, .08), (.29, .10), (.29, .13), (.42, .26), (.53, .52), (.555, .72), (.545, .735), (.53, .72), (.505, .52), (.40, .29), (.25, .17), (0, .16)], china, 160, round_=.012)
@@ -397,9 +412,9 @@ def coffee():
     x, y = np.meshgrid(np.linspace(-1, 1, N), np.linspace(-1, 1, N))
     wob = noise2(2, 18, .5, 3)(x, y) * .03
     X, Y = x + wob, y + wob * .8
-    veins = np.sin((np.abs(X) * 9 + Y * 15)) * .5 + .5
+    veins = np.sin((np.abs(X) * 11 + Y * 24)) * .5 + .5
     leaf = 1 - np.clip((np.hypot(X * 1.35, Y * 1.02) - .60) / .05, 0, 1)
-    milk = np.clip((veins - .42) * 5, 0, 1) * leaf * (np.abs(X) > .02)
+    milk = np.clip((veins - .46) * 4, 0, 1) * leaf * (np.abs(X) > .02)
     foam = np.clip(noise2(9, 30, 4, 20)(x, y) * .10 + .5, 0, 1)
     col = np.array([.30, .115, .03]) * (.75 + .5 * foam[:, :, None]) * (1 - milk[:, :, None]) + np.array([.86, .70, .48]) * milk[:, :, None]
     rim = np.clip((np.hypot(x, y) - .86) / .1, 0, 1)[:, :, None]
@@ -494,7 +509,7 @@ def phone():
         w, h, d = .76, 1.62, .085
         parts = [slab("frame", w, h, d, .12, frame, .012, 20), slab("bezel", w - .022, h - .022, .012, .112, black, .004, 20, (0, -d / 2 - .001, 0)), slab("rear", w - .02, h - .02, .012, .112, rear, .004, 20, (0, d / 2 + .001, 0))]
         shown = slab("shown", w - .055, h - .055, .002, .098, None, 0, 20, (0, -d / 2 - .0075, 0))
-        shown.data.materials.append(lit("picture", aurora(380, 800, seed, tones), 1.5))
+        shown.data.materials.append(lit("picture", aurora(380, 800, seed, tones), 1.2))
         parts.append(shown)
         eye = lathe("eye", [(0, 0), (.021, 0), (.021, .002), (0, .002)], black, 32)
         eye.location, eye.rotation_euler = (0, -d / 2 - .009, h / 2 - .075), (math.radians(90), 0, 0)
@@ -511,7 +526,7 @@ def phone():
             p.parent = e
         e.location, e.rotation_euler = at, [math.radians(a) for a in turn]
         return e
-    warm, cool = [(.02, .01, .10), (.45, .02, .50), (1.0, .16, .22), (1.0, .60, .20), (1, .9, .7)], [(.01, .02, .12), (.02, .12, .7), (.05, .7, .95), (.8, .95, 1)]
+    warm, cool = [(.02, .01, .16), (.16, .02, .55), (.80, .03, .42), (1.0, .22, .06), (1.0, .50, .10)], [(.01, .02, .12), (.02, .12, .7), (.05, .7, .95), (.8, .95, 1)]
     one((.62, -.2, 0), (6, -14, -24), 3, warm)
     one((1.62, .75, .10), (-4, -12, 158), 5, cool)
     lamp((-3, -2, 3.2), (1.4, 0, 0), (1, 4), 190, (.9, .9, 1))
@@ -702,13 +717,13 @@ def nightdrive():
     for i in range(260):
         col = [(1, .50, .14), (1, .75, .45), (.35, .65, 1), (1, .12, .10), (.2, .9, .8), (1, .2, .6)][int(r.choice(6, p=[.34, .26, .16, .1, .07, .07]))]
         d = r.uniform(22, 75)
-        ball("light", .055 * d / 20, stuff("l", col, glow=float(r.uniform(5, 26))), (r.uniform(-.62, .62) * d, d, .5 + r.random() ** 3.2 * d * .16), n=10)
+        ball("light", .055 * d / 20, stuff("l", col, glow=float(r.uniform(5, 26))), (r.uniform(-.62, .62) * d, d, .5 + r.random() ** 2.6 * d * .075), n=10)
     lamp((1.8, .5, 5), (2.2, 0, .5), (7, 1.2), 520, (.75, .86, 1))
     lamp((-3, -5, 3.2), (2, 0, .7), (4, .6), 420, (.7, .82, 1))
     lamp((-4, 5, 2.4), (2, 0, .6), (.5, 3), 900, (1, .45, .15))
     lamp((8, 3, 2.4), (2.4, 0, .6), (.5, 3), 900, (.25, .5, 1))
     back((.004, .007, .018), 1)
-    camera((-.3, -11, .85), (.1, 0, .92), 43, 1.2, (2, -1.2, .7))
+    camera((-.3, -11, .85), (.1, 0, .85), 43, 1.2, (2, -1.2, .7))
 
 
 # ------------------------------------------------------------------------------------------------ colour alone
@@ -738,16 +753,16 @@ def folds(size, seed: int, tones, lamps, cam, swirl: float = .55, exposure: floa
     """Thick shining colour, poured and folded over itself."""
     stage(size, 100, exposure=exposure)
     a, b, c = noise2(seed, 7, .05, .13), noise2(seed + 1, 7, .05, .13), noise2(seed + 2, 8, .06, .16)
-    N = 1100
+    N, W, D = 1700, 9.5, 7.6  # fine enough that no fold shows its steps
     def warp(x, y):
         u, v = x + 2.2 * swirl * a(x, y), y + 2.2 * swirl * b(x, y)
         return u + 1.0 * swirl * b(u * .9 + 7, v * .9), v + 1.0 * swirl * a(u * .9, v * .9 + 5)
     def at(u, v):
-        x, y = (u - .5) * 14, (v - .5) * 9
+        x, y = (u - .5) * W, (v - .5) * D
         p, q = warp(x, y)
         h = .30 * np.sin(p * 1.5 + 1.2 * c(p, q)) + .10 * np.sin(q * 1.6 + p * .7) + .035 * np.sin(p * 4.5 - q * .8)
         return x, y, h
-    x, y = np.meshgrid(np.linspace(-7, 7, 1400), np.linspace(4.5, -4.5, 900))
+    x, y = np.meshgrid(np.linspace(-W / 2, W / 2, 1500), np.linspace(D / 2, -D / 2, 1200))
     p, q = warp(x, y)
     f = np.sin(p * .85 + .6 * q + .8 * c(p, q)) * .5 + .5
     t = np.array(tones, float)
@@ -756,7 +771,7 @@ def folds(size, seed: int, tones, lamps, cam, swirl: float = .55, exposure: floa
     s = np.clip((k - i - .5) * 5 + .5, 0, 1)[:, :, None]
     m = stuff("paint", (1, 1, 1), .16, metal=.25, coat=1, coat_rough=.02)
     drawn(m, np.clip(t[i] * (1 - s) + t[i + 1] * s, 0, 1))
-    sheet("paint", at, N, round(N * .65), m)
+    sheet("paint", at, N, round(N * D / W), m)
     for l in lamps:
         lamp(*l)
     camera(*cam)
