@@ -291,3 +291,31 @@ def test_no_pole_is_made_up_where_the_photo_looks_over_it():
     on = np.unpackbits(np.frombuffer(base64.b64decode(o["bits"]), np.uint8))[:o["n"] ** 2].reshape(o["n"], o["n"])
     at = lambda x, z: on[int((z - o["z"]) / o["cell"]), int((x - o["x"]) / o["cell"])]
     assert at(40, -10) and not at(40, 10) and not at(-40, 0)
+
+
+def test_a_wood_felled_since_an_old_photo_stands_again():
+    from types import SimpleNamespace
+
+    from scipy import ndimage
+
+    from photocopy import surface, unfold
+    from photocopy.raster import Grid
+    from photocopy.camera import Camera
+    # an eye forty metres up; the photo is all wood on the left and all open ground on the right, and today trees stand only far off on the right
+    c, rng = Camera(600, 400, 0.0, 40.0, 0.0, 0, -8, 0, 500.0), np.random.default_rng(2)
+    n = rng.standard_normal((400, 600))
+    tall, flat = ndimage.gaussian_filter(n, (6, 1.2)), ndimage.gaussian_filter(n, (1.2, 6))
+    im = np.clip(110 + 35 * np.where(np.arange(600)[None] < 300, tall / tall.std(), flat / flat.std()), 0, 255).astype(np.uint8)
+    trees = np.zeros((400, 12), np.float32)
+    trees[:, 0], trees[:, 2], trees[:, 3], trees[:, 4] = rng.uniform(150, 260, 400), rng.uniform(-420, -300, 400), 12, 2.5
+    g = Grid(512, 512)
+    kinds = np.full((512, 512), surface.GRASS)
+    kinds[:, :240] = surface.BED  # a river takes no trees, whatever the photo looks like
+    w = SimpleNamespace(grids=[g], data=dict(classes=[kinds]), height=lambda x, z, what="ground": np.zeros(np.shape(x)))
+    Y, X = np.mgrid[0:400, 0:600]
+    R = c.rays(np.column_stack([X.ravel() + .5, Y.ravel() + .5]))
+    free = np.maximum(-R[:, 1] / 40 / (R @ -c.rotation()[:, 2]), 1 / 3000).reshape(400, 600).astype(np.float32)
+    got = unfold.as_they_stood(dict(camera=c, free=free, sure=None, wet=np.zeros((400, 600), bool)), w, trees, im, reach=600.0)
+    assert len(got) > 100 and got.shape[1] == 12
+    px = c.project(got[:, :3])[0]
+    assert (px[:, 0] < 330).all() and got[got[:, 2] > -500, 0].min() > -34

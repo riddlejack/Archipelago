@@ -708,6 +708,61 @@ def as_they_were(u: dict, trees: np.ndarray, lost: np.ndarray, reach: float = 25
     return share, lost
 
 
+def as_they_stood(u: dict, world, trees: np.ndarray, image: np.ndarray, reach: float = 2500.0) -> np.ndarray:
+    """The trees an old photo shows where none stand now: rows like those of `trees`, each the twin of one that still grows near by, and as
+    tall as the photo leaves room for."""
+    from . import surface
+    c = u["camera"]
+    none = trees[:0]
+    if u.get("wet") is None or len(trees) < 50:
+        return none
+    from scipy.spatial import cKDTree
+    rng = np.random.default_rng(11)
+    tall = trees[trees[:, 3] > 5]
+    if len(tall) < 50:
+        return none
+    step = float(np.clip(np.median(tall[:, 4]) * 1.9, 4, 9))
+    g = np.arange(-reach, reach, step)
+    x, z = (v.ravel() for v in np.meshgrid(g, g))
+    x, z = c.x + x + rng.uniform(-.4, .4, len(x)) * step, c.z + z + rng.uniform(-.4, .4, len(z)) * step
+    away = np.hypot(x - c.x, z - c.z)
+    m = (away > 60) & (away < reach)
+    x, z = x[m], z[m]
+    h, w = u["free"].shape
+    # only what the frame holds, before anything dear
+    y = np.asarray(world.height(x, z, "ground"))
+    px, d = c.project(np.column_stack([x, y, z]))
+    m = (d > 1) & (px[:, 0] >= 0) & (px[:, 0] < w) & (px[:, 1] >= -h * .05) & (px[:, 1] < h * 1.05)
+    x, y, z = x[m], y[m], z[m]
+    old, there = cKDTree(tall[:, [0, 2]]), cKDTree(trees[:, [0, 2]])
+    near, n = old.query(np.column_stack([x, z]), 60)
+    pick = n[np.arange(len(x)), rng.integers(0, 60, len(x))]
+    ok = (near[:, 0] < 400) & (there.query(np.column_stack([x, z]))[0] > step * .8)
+    x, y, z, pick = x[ok], y[ok], z[ok], pick[ok]
+    new = tall[pick].copy()
+    new[:, 0], new[:, 1], new[:, 2] = x, y, z
+    thick = np.ones(len(new), bool)
+    pic = woods(image, (h, w))
+    for up in (.1, .5):  # it takes trees at its foot and trees at its crown
+        px, d = c.project(new[:, :3] + np.array([[0, 1, 0]]) * up * new[:, 3:4])
+        on = (d > 1) & (px[:, 0] >= 0) & (px[:, 0] < w) & (px[:, 1] >= 0) & (px[:, 1] < h)
+        i, j = np.clip(px, 0, (w - 1, h - 1)).astype(int).T
+        thick &= on & (pic[j, i] > .8) & ~u["wet"][j, i] & (u["free"][j, i] * d < 2.5)
+    wide = np.ones(len(new), bool)  # not yet told by a finer ring
+    for r, g in enumerate(world.grids):
+        kinds = world.data["classes"][r]
+        by = kinds.shape[0] // g.n
+        inside = wide & g.contains(new[:, 0], new[:, 2])
+        i, j = (np.clip(np.rint(v).astype(int), 0, g.n - 1) for v in g.rc(new[inside, 0], new[inside, 2]))
+        thick[inside] &= ~np.isin(kinds[::by, ::by][i, j], (surface.BED, surface.ASPHALT, surface.PAVING, surface.ROCK, surface.SAND))
+        wide &= ~inside
+    new = new[thick]
+    share, lost = as_they_were(u, new, np.zeros(len(new), bool))
+    new[:, 3] *= share
+    new[:, 4] *= share ** .7
+    return new[~lost & (new[:, 3] > 2)]
+
+
 def in_the_way(u: dict, world, reach: float = 90.0) -> np.ndarray | None:
     """How much too high the ground of the near ring is, cell by cell, seeing what the photo saw over it; None where it is not.
 
