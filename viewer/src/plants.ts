@@ -9,6 +9,7 @@ import { mulberry } from './noise';
 import { ASPHALT, BED, FOREST, GRAVEL, GRASS, MOWN, OPEN, PlantGround, SAND } from './plant-ground';
 import { Herbarium, CORE, PIECES, SHELL, SHELL_IN } from './plant-body';
 import type { BrushDoc } from './plant-bush';
+import { FLOWERS } from './plant-bloom';
 import { growPlants, type Bloom } from './plant-grow';
 import { BESIDE, SHEET_ROWS, shelve } from './plant-sheet';
 import { sprays } from './plant-sprays';
@@ -129,6 +130,10 @@ export class Plants {
   private shown: readonly (readonly [number, number, number, number])[] = [];
   private dry = false;
   private stands: NonNullable<WorldDoc['stands']> = [];
+  /** what people planted, by the square it stands in: the numbers of its rows in `planted` */
+  private planted = new Float32Array(0);
+  private readonly beds = new Map<number, number[]>();
+  private bedKinds: number[] = [];
   private readonly kinds: Kind[] = [];
   private readonly herbs = new Herbarium();
   private corners!: THREE.DataTexture;
@@ -154,7 +159,7 @@ export class Plants {
     const p = new Plants(), d = doc.plants;
     if (!d) return p;
     const held = [...new Set(d.bushes.flatMap((b) => (b.brush ? [b.brush.file] : [])))];
-    const [colour, low, feed, ...twigs] = await Promise.all([src.bitmap(doc.rings[0].colour), d.low ? src.bin(d.low.file) : null, d.feed ? src.bin(d.feed.file) : null, ...held.map((f) => src.bitmap(f))]);
+    const [colour, low, feed, garden, ...twigs] = await Promise.all([src.bitmap(doc.rings[0].colour), d.low ? src.bin(d.low.file) : null, d.feed ? src.bin(d.feed.file) : null, d.garden ? src.bin(d.garden.file) : null, ...held.map((f) => src.bitmap(f))]);
     const cells = new Map(held.map((f, i) => [f, shelve(twigs[i])])); // before anything grows, for the sheet is drawn from what was grown
     p.ground = new PlantGround(terrain, doc, colour, low ? new Uint8Array(low) : null, feed ? new Uint8Array(feed) : null, water.near0);
     const stones = cutStones(p.ground);
@@ -181,6 +186,15 @@ export class Plants {
     const leaf = d.bushes.find((b) => b.form !== 'sage')?.leaf ?? [0.04, 0.07, 0.02];
     p.kind('litter', 12, [1, 1, 1], null, { per: { [FOREST]: 0.55 }, h: [0.75, 1.35], reach: 38, slope: 44, clear: 0.4 });
     p.kind('sapling', 14, leaf, null, { per: { [FOREST]: 0.035 }, h: [0.6, 2.6], reach: 120 });
+    if (d.garden && garden) {
+      const side = Math.floor((p.ground.half * 2) / PLOT);
+      p.planted = new Float32Array(garden);
+      p.bedKinds = d.garden.kinds.map((b, i) => (p.kind(b.form, 211 + i * 19, b.leaf, b.bloom, { per: {}, h: b.h, wide: b.box ? undefined : 1, reach: b.box ? 420 : b.h[1] > 0.6 ? 260 : 170, box: b.box }, FLOWERS.includes(b.form) && b.bloom ? { form: b.form, colour: b.bloom, eye: [0.30, 0.17, 0.02], size: b.form === 'tulip' ? 0.055 : 0.05, h: b.h, leaf: b.leaf } : undefined, undefined, true), p.kinds.length - 1));
+      for (let q = 0; q < p.planted.length; q += 7) {
+        const key = Math.floor((p.planted[q + 2] - p.ground.z0) / PLOT) * side + Math.floor((p.planted[q + 1] - p.ground.x0) / PLOT), l = p.beds.get(key);
+        if (l) l.push(q); else p.beds.set(key, [q]);
+      }
+    }
     p.corners = p.herbs.texture();
     const leafy = p.material(sky);
     p.close = new Bunch(PIECES, 12000, leafy, true);
@@ -191,13 +205,13 @@ export class Plants {
   }
 
   private kind(form: string, seed: number, leaf: readonly [number, number, number], extra: readonly [number, number, number] | null,
-    o: { per: Record<string, number>; h: readonly [number, number]; wide?: number; wet?: readonly [number, number] | null; fed?: readonly [number, number] | null; slope?: number; drift?: number; reach: number; clear?: number; flow?: readonly [number, number] }, b?: Bloom, own?: { doc: BrushDoc; cells: number[] }): void {
+    o: { per: Record<string, number>; h: readonly [number, number]; wide?: number; wet?: readonly [number, number] | null; fed?: readonly [number, number] | null; slope?: number; drift?: number; reach: number; clear?: number; flow?: readonly [number, number]; box?: readonly [number, number, number] }, b?: Bloom, own?: { doc: BrushDoc; cells: number[] }, given = false): void {
     const per = new Float32Array(17);
     for (const k of Object.keys(o.per)) per[+k] = o.per[k];
     const most = per.reduce((s, v) => Math.max(s, v), 0);
-    if (!most) return;
-    this.kinds.push({ form, plants: growPlants(form, seed, leaf, extra, b, o.h, own).map((v) => { v.plant.clings = MATS.includes(form); return this.herbs.add(v.plant, v.radius, v.tall); }), per, most, h: o.h, wide: o.wide ?? 1, bush: !!o.wide, wet: o.wet ?? null, fed: o.fed ?? null, slope: Math.tan(((o.slope ?? 38) * Math.PI) / 180),
-      drift: o.drift ?? 0, flow: o.flow ?? [0, 99], reach: o.reach, clear: o.clear ?? CLEAR, dry: DRY.includes(form), mat: ['heather', 'dwarf', 'cushion'].includes(form), seen: !!o.wide && o.h[1] > 0.6 && !UNSEEN.includes(form), seed: this.kinds.length * 101 + 7, drawn: 0 });
+    if (!most && !given) return;
+    this.kinds.push({ form, plants: growPlants(form, seed, leaf, extra, b, o.h, own, o.box).map((v) => { v.plant.clings ||= MATS.includes(form); return this.herbs.add(v.plant, v.radius, v.tall); }), per, most, h: o.h, wide: o.wide ?? 1, bush: !!o.wide, wet: o.wet ?? null, fed: o.fed ?? null, slope: Math.tan(((o.slope ?? 38) * Math.PI) / 180),
+      drift: o.drift ?? 0, flow: o.flow ?? [0, 99], reach: o.reach, clear: o.clear ?? CLEAR, dry: DRY.includes(form), mat: ['heather', 'dwarf', 'cushion'].includes(form), seen: !given && !!o.wide && o.h[1] > 0.6 && !UNSEEN.includes(form), seed: this.kinds.length * 101 + 7, drawn: 0 });
     this.reach = Math.max(this.reach, o.reach);
   }
 
@@ -306,6 +320,12 @@ export class Plants {
       }
       return pick;
     };
+    // what people planted stands where they put it
+    for (const q of this.beds.get(j * Math.floor((g.half * 2) / PLOT) + i) ?? []) {
+      const [n, x, z, h, spin, by, light] = this.planted.subarray(q, q + 7), k = this.bedKinds[n], ways = this.kinds[k].plants, tall = (v: number) => Math.abs(Math.log(h / (this.herbs.plants[v].tall || h)));
+      const near = Math.min(...ways.map(tall)), fit = ways.filter((v) => tall(v) < near + 0.05);
+      out[k].push(x, g.height(x, z) - 0.02 * h, z, h, spin, by, light, fit[Math.floor(Math.abs(spin) * 97) % fit.length], g.height(x + 0.5, z) - g.height(x - 0.5, z), g.height(x, z + 0.5) - g.height(x, z - 0.5));
+    }
     for (const [x, z, h, broad] of this.shown) {
       if (Math.floor((x - g.x0) / PLOT) !== i || Math.floor((z - g.z0) / PLOT) !== j || g.classAt(x, z) < 0 || g.built(x, z) || g.nearWater(x, z) < 0.2) continue;
       const r = mulberry(Math.round(x * 100) * 7919 + Math.round(z * 100)), k = which(h, g.classAt(x, z), x, z, r());
