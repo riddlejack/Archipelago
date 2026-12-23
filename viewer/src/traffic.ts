@@ -365,7 +365,7 @@ export class Traffic {
     const reach = 14 + half + c.v * 1.6 + (c.v * c.v) / (2 * COMFORT);
     this.think(c, c.sure + 1);
     // whoever is in front on a lane that begins `base` metres on, if they are in the way: two cars always are
-    const beside = (o: Car, lat: number): boolean => (!c.two && !o.two) || Math.abs(lat - c.lat) < (c.wid + o.wid) / 2 + (c.two && o.two ? 0.12 : 0.28);
+    const beside = (o: Car, lat: number, more = 0): boolean => (!c.two && !o.two) || Math.abs(lat - c.lat) < (c.wid + o.wid) / 2 + (c.two && o.two ? 0.2 : 0.28) + more;
     const scan = (l: Lane, base: number): boolean => {
       let near = false;
       for (const o of this.on[l.id]) { const d = base + o.s; if (o !== c && d > 0 && beside(o, o.lat)) { see(d - (o.len + c.len) / 2, o.v, 'queue', o.id); near = true; } }
@@ -406,6 +406,9 @@ export class Traffic {
     // a car and somebody on two wheels set out side by side and need not go the same way
     if (c.turn) for (const h of this.holds[c.turn.node.id]) if (h.car !== c && h.car.turn && h.turn.from === c.turn.from && (h.car.two || c.two)) {
       const o = h.car, ex = o.x - c.x, ez = o.z - c.z, fx = Math.sin(c.yaw), fz = Math.cos(c.yaw), f = ex * fx + ez * fz, long = (o.len + c.len) / 2;
+      // who is behind lets the other go; but nobody pulls across what comes up too fast to stop
+      const last = o.s > c.s || (o.s === c.s && o.id < c.id), hard = (q: Car): boolean => q.v > 7;
+      if (h.turn !== c.turn && (hard(o) !== hard(c) ? hard(o) : last) && this.crosses(c, o)) see(1, 0, 'queue', o.id);
       if (f > (c.two ? 0.1 : -0.4 * half) && f < long + 2 + c.v && Math.abs(ez * fx - ex * fz) < (o.wid + c.wid) / 2 + 0.3 && !this.ring(c, o)) see(f - long, o.v * Math.max(0, Math.cos(o.yaw - c.yaw)), 'queue', o.id);
     }
     // look along the way it will go: whoever is in front, the next bend, the next line it may not cross yet
@@ -421,7 +424,7 @@ export class Traffic {
       if (!t) { if (!l.node.gate) see(far - l.len + l.stop - half + 1.4, 0, 'no way'); break; }
       want = Math.min(want, Math.sqrt(t.v ** 2 + 3.6 * Math.max(0, far)));
       // whoever left this lane last is still in front, tail and all
-      for (const h of this.holds[t.node.id]) if (h.car !== c && h.turn.from === l && l === t.from) { const o = this.gone(h); if (o >= 0 && beside(h.car, h.car.lat)) see(far + o - (h.car.len + c.len) / 2, h.car.v, 'queue', h.car.id); }
+      for (const h of this.holds[t.node.id]) if (h.car !== c && h.turn.from === l && l === t.from) { const o = this.gone(h); if (o >= 0 && beside(h.car, h.car.lat, h.car.two && !c.two ? 0.6 : 0)) see(far + o - (h.car.len + c.len) / 2, h.car.v, 'queue', h.car.id); }
       if (i >= c.sure || t.from !== l) {
         line = far - l.len + l.stop - half;
         const gives = l.gives, pace = t.node.signal || t.node.arms.length < 3 ? 1e9 : gives === 2 ? 3 : gives === 1 ? (t.node.rule === 'right' ? 7 : 5) + c.v * 0.5 : t.clash.size ? 9 + c.v * 0.6 : 1e9;
@@ -466,7 +469,7 @@ export class Traffic {
         const need = (c.wid + o.wid) / 2 + 0.42, to = o.lat > lat ? o.lat - need : o.lat + need;
         if (to > lo - 0.05 && to < hi + 0.05) { lat = to; if (Math.abs(o.lat - c.lat) < need + 0.3) want = Math.min(want, o.v + 4.5); }
       }
-    } else if (!c.turn) lat = this.weave(c, lat);
+    } else lat = c.turn ? this.keep(c, c.turn, lat) : this.weave(c, lat);
     // somebody in the road is somebody to stop for, though not for ever
     const fx = Math.sin(c.yaw), fz = Math.cos(c.yaw), ahead_ = half + 2 + (c.v * c.v) / 5;
     let foot = false;
@@ -494,13 +497,49 @@ export class Traffic {
     if (c.tail && Math.abs(c.lat) + Math.abs(c.skew) * half < (c.lane.room[0] + c.lane.room[1] - c.wid) / 2 + 0.06) this.whole(c);
   }
 
+  /** Turning beside a car one keeps one's distance to it, and moves over to one's own place only once it is past. */
+  private keep(c: Car, t: Turn, lat: number): number {
+    const fx = Math.sin(c.yaw), fz = Math.cos(c.yaw), near = (o: Car): boolean => {
+      if (o === c) return false;
+      const ex = o.x - c.x, ez = o.z - c.z, f = ex * fx + ez * fz, right = -ex * fz + ez * fx;
+      return Math.abs(f) < (o.len + c.len) / 2 + 1.2 && Math.abs(right) < (o.wid + c.wid) / 2 + 0.9 && right > 0 === lat > c.lat;
+    };
+    // and by the end of it one is in the lane it leads to
+    const k = c.s / t.len, room = (i: 0 | 1): number => t.from.room[i] * (1 - k) + t.to.room[i] * k - c.wid / 2;
+    return Math.max(-room(0), Math.min(room(1), this.on[t.from.id].slice(0, 2).some(near) || this.holds[t.node.id].some((h) => h.turn.from === t.from && near(h.car)) ? c.lat : lat));
+  }
+
+  /** Where the road parts and both ways go on: is this the one toward the kerb (-1) or away from it (1)? */
+  private fork(t: Turn): -1 | 0 | 1 {
+    const o = t.from.turns.find((q) => !q.hand && !q.two && q.to.road !== t.to.road);
+    if (!o) return 0;
+    const a = along(t.to, Math.min(6, t.to.len), this.f), x = a.x, z = a.z, b = along(o.to, Math.min(6, o.to.len), this.r), n = along(t.from, t.from.len, this.f), right = -(x - b.x) * n.dz + (z - b.z) * n.dx;
+    return Math.abs(right) < 1.5 ? 0 : right > 0 === this.roads.left ? 1 : -1;
+  }
+
+  /** Two that left the line abreast and go different ways: would they touch within the next second or so? */
+  private crosses(c: Car, o: Car): boolean {
+    const t = c.turn!, u = o.turn!;
+    for (const s of [0.4, 0.8, 1.2, 1.7]) {
+      const a = along(t, c.s + c.v * s, this.f), ax = a.x - a.dz * c.lat, az = a.z + a.dx * c.lat, b = along(u, o.s + o.v * s, this.r), ex = b.x - b.dz * o.lat - ax, ez = b.z + b.dx * o.lat - az;
+      const long = (c.len + o.len) / 2 + 0.2, wide = (c.wid + o.wid) / 2 + 0.2, f = ex * a.dx + ez * a.dz, g = ex * b.dx + ez * b.dz, h = -ex * a.dz + ez * a.dx, i = -ex * b.dz + ez * b.dx;
+      if (Math.abs(f) < long && Math.abs(h) < wide && Math.abs(g) < long && Math.abs(i) < wide) return true;
+    }
+    return false;
+  }
+
   /** On two wheels one goes round what stands in the lane, and to the front between the cars where that is done. */
   private weave(c: Car, rest: number): number {
-    const l = c.lane, edge = (k: 0 | 1): number => (l.use === 'cycle' ? 0 : l.road.lanes[l.dir].length < 2 && l.road.bays[(l.dir ^ k) as 0 | 1] ? 0.15 : -0.12), a = -l.room[0] + c.wid / 2 + edge(0), b = l.room[1] - c.wid / 2 - edge(1), bold = PEDAL.has(c.kind) ? 0.7 : hash(c.id, 83) < this.look.filter ? 1 : 0;
+    const l = c.lane, kerb = this.roads.left ? 0 : 1, many = l.road.lanes[l.dir].length;
+    const edge = (k: 0 | 1): number => (l.use === 'cycle' ? 0 : l.road.bays[(l.dir ^ k) as 0 | 1] && (many < 2 || (k === kerb && l.index === many - 1)) ? 0.15 : -0.12), own = this.half(c, l), a = Math.max(own[0], -l.room[0] + c.wid / 2 + edge(0)), b = Math.min(own[1], l.room[1] - c.wid / 2 - edge(1)), bold = PEDAL.has(c.kind) ? 0.7 : hash(c.id, 83) < this.look.filter ? 1 : 0;
+    const beside = this.roads.sides(l).filter((o) => !o.pocket);
+    // about to turn off, one is on that side of the lane in good time, and does not cut across whoever goes on
+    const t = c.plan[0], off = t && l.use !== 'cycle' && l.len - c.s < 40 ? t.hand || this.fork(t) : 0, turns = off ? (off < 0 === (kerb === 1) ? b : a) : 0;
+    if (off) rest = rest + (turns - rest) * 0.8;
     // how far one gets along a line so far to the side, and whether one can move over to it from here
     const clear = (lat: number): number => {
       let free = 26;
-      for (const o of [...this.on[l.id], ...this.by[l.id], ...this.ghosts[l.id]]) {
+      for (const o of [...this.on[l.id], ...this.by[l.id], ...this.ghosts[l.id], ...beside.flatMap((q) => [...this.on[q.id], ...this.by[q.id]])]) {
         if (o === c) continue;
         const own = o.lane === l, d = (own ? o.s : this.across(o, l)) - c.s, at = own ? o.lat : this.aside(o, l), long = (o.len + c.len) / 2, wide = (o.wid + c.wid) / 2 + 0.1;
         if (d < -long - 0.3 || d > 30) continue;
@@ -512,10 +551,20 @@ export class Traffic {
     };
     let best = rest, top = -1e9;
     for (const q of bold ? [rest, a, b, a * 0.5 + b * 0.5, c.lat] : [rest, c.lat]) {
-      const lat = Math.max(a, Math.min(b, q)), f = clear(lat), v = f < 0 ? -1e6 : f * bold - Math.abs(lat - rest) * 2 - Math.abs(lat - c.lat) * 1.5;
+      const lat = Math.max(a, Math.min(b, q)), f = clear(lat), v = f < 0 ? -1e6 : f * bold - Math.abs(lat - rest) * (off ? 6 : 2) - Math.abs(lat - c.lat) * 1.5;
       if (v > top) { top = v; best = lat; }
     }
     return top < -1e5 ? c.lat : best;
+  }
+
+  /** Of a strip that both ways share one has the whole while nobody comes, and one's own half of it when somebody does. */
+  private half(c: Car, l: Lane): [number, number] {
+    const o = l.shared && l.road.lanes[1 - l.dir][0];
+    if (!o) return [-99, 99];
+    const at = l.r0 + (l.r1 - l.r0) * (c.s / l.len), go = Math.sign(l.r1 - l.r0), comes = (q: Car): boolean => { const d = (o.r0 + (o.r1 - o.r0) * (q.s / o.len) - at) * go; return d > -6 && d < 45; };
+    if (l.len - c.s > 20 && ![...this.on[o.id], ...this.by[o.id]].some(comes)) return [-99, 99];
+    const mid = (l.room[1] - l.room[0]) / 2, edge = mid - Math.sign(mid) * (c.wid / 2 + 0.12);
+    return mid > 0 ? [-99, edge] : [edge, 99];
   }
 
   /** Over to the next lane, where the way on lies there or it goes faster, once there is a gap. */
@@ -567,7 +616,8 @@ export class Traffic {
 
   /** A car lies between its two axles, each on its own piece of the way. */
   private place(c: Car): void {
-    const b = c.len * 0.29, p: Path = c.turn ?? c.lane;
+    // on two wheels one sweeps round where the map has a corner
+    const b = c.two ? 1.5 : c.len * 0.29, p: Path = c.turn ?? c.lane;
     const at = (s: number, out: At): void => {
       if (s < 0 && c.prev.length) {
         let i = 0;
