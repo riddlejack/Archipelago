@@ -38,10 +38,13 @@ _FROM = {surface.SOIL: EARTH, surface.GRASS: GREEN, surface.FOREST: GREEN, surfa
          surface.FIELD: GREEN, surface.SNOW: HILL, surface.SCRUB: GREEN, surface.BED: WATER, surface.COBBLE: ROAD, surface.PITCH: GREEN, surface.ROOFTOP: HOUSE, surface.DECK: ROAD}
 
 
+_last: list = []  # the maps of the world last looked at
+
+
 def _maps(w) -> list[tuple]:
     """For each ring its grid and the kind of every cell of ground, with whether what stands there is a house."""
-    if "_match" in w.__dict__:
-        return w.__dict__["_match"]
+    if _last and _last[0] is w.data["classes"][0]:
+        return _last[1]
     table = np.array([_FROM.get(i, GREEN) for i in range(256)], np.uint8)
     out = []
     for r, g in enumerate(w.grids):
@@ -52,7 +55,7 @@ def _maps(w) -> list[tuple]:
             kind[wet] = WATER
         feet = [(f.geom, 1) for f in w.data[("near", "mid")[r]].get("building", [])] if r < 2 else []
         out.append((g, kind, surface.rasterize(feet, g, all_touched=True) > 0 if feet else np.zeros(kind.shape, bool)))
-    w.__dict__["_match"] = out
+    _last[:] = [w.data["classes"][0], out]
     return out
 
 
@@ -167,3 +170,49 @@ def agree(w, c: Camera, said: tuple[np.ndarray, np.ndarray]) -> float:
     r = np.clip(np.rint((HIGH - e) / STEP).astype(int), 0, len(pano) - 1)
     k = pano[r, np.rint((a + c.yaw) / STEP).astype(int) % pano.shape[1]]
     return float((say.reshape(len(say), -1)[k, np.arange(len(k))] * much.ravel()).sum() / max(much.sum(), 1e-6))
+
+
+def shores(w, c: Camera, likely: np.ndarray, across: int = 128) -> float:
+    """How much of the water in the frame, in the photo or on the map, both of them show."""
+    v = likely
+    h, wide = v.shape[:2]
+    size = (across, max(4, round(across * h / wide)))
+    hide = cv2.resize(v[..., [parts.OTHER, parts.PERSON, parts.CAR, parts.BUSH]].sum(-1), size, interpolation=cv2.INTER_AREA) > .5
+    here = cv2.resize(v[..., parts.WATER], size, interpolation=cv2.INTER_AREA) > .5
+    pano = round_about(w, c.position)
+    a, e = _rays(size, c.f / c.width, c.cx / c.width, c.cy / c.width, c.pitch, c.roll)
+    there = (pano[np.clip(np.rint((HIGH - e) / STEP).astype(int), 0, len(pano) - 1), np.rint((a + c.yaw) / STEP).astype(int) % pano.shape[1]] == WATER).reshape(size[1], size[0])
+    either = (here | there) & ~hide
+    return float((here & there & ~hide).sum() / either.sum()) if either.sum() > 40 else 0.0
+
+
+def ashore(w, c: Camera, likely: np.ndarray, at: tuple[float, float], accuracy: float, log=print) -> Camera | None:
+    """The spot near a camera from which the water shows where the photo has it, or None if it is no better anywhere.
+
+    Mountains cannot tell a few metres; on a river bank or a clifftop a few metres hide the river or bare it."""
+    hold = likely[..., [parts.PERSON, parts.OTHER, parts.CAR]].sum(-1) > .5
+    if (likely[..., parts.WATER] > .5).mean() < .04 or hold.mean() > .35:
+        return None
+    from dataclasses import replace
+    up = c.y - w.footing(c.x, c.z)
+    put = lambda x, z: replace(c, x=x, z=z, y=w.footing(x, z) + up)
+    first = shores(w, c, likely)
+    reach, best = min(max(accuracy, 5.0), 14.0), (first, 0.0, c)
+    if first < .35:  # the map's water is not the photo's
+        return None
+    for step, r in ((2.0, reach), (.8, 1.7)):
+        x0, z0 = best[2].x, best[2].z
+        t = np.arange(-math.floor(r / step), math.floor(r / step) + 1) * step
+        for dx in t:
+            for dz in t:
+                q = put(x0 + dx, z0 + dz)
+                if math.hypot(q.x - at[0], q.z - at[1]) > 1.6 * reach or abs(q.y - c.y) > 3:
+                    continue
+                away = math.hypot(q.x - c.x, q.z - c.z)
+                v = shores(w, q, likely) - .004 * away
+                if v > best[0]:
+                    best = (v, away, q)
+    if best[0] < first + .03:
+        return None
+    log(f"  the water shows where the photo has it {best[1]:.1f} m away ({first:.0%} to {best[0]:.0%})")
+    return best[2]

@@ -249,7 +249,13 @@ def _solve(w, path: Path, a):
     w.data.setdefault("seen_rock", {}).pop(ident, None)
     if up and not a.old:
         from . import dress, surface
-        seen[ident] = dress.learn(w, up, pixels, who)
+        from .net import Unavailable
+        try:
+            from . import parts
+            named = parts.kinds(pixels)
+        except Unavailable:
+            named = None
+        seen[ident] = dress.learn(w, up, pixels, who, named)
         w.data.setdefault("seen_rock", {})[ident] = stone = dress.rock(w, up, pixels, who)
         t = dress.tints(seen)
         print("  colours from the photo: " + (", ".join(k if k == "trees" else surface.NAMES[k] for k in t) or "none") + (", the cliffs' rock" if stone else ""))

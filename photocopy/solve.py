@@ -849,6 +849,16 @@ def solve(world, image: np.ndarray, *, vfov: float | None = None, fov_known: boo
         r = np.abs(info["residual"])
         if len(r):
             log(f"  within {reach:g} px: median {np.median(r):.1f} px over {info['n']} points, moved {math.hypot(cam.x - at[0], cam.z - at[1]):.1f} m")
+    if likely is not None and drawn is seen and not fit.settled and horizon(seen, cam, world) > 0.4:
+        from . import match
+        moved = match.ashore(world, cam, likely, at, accuracy, log)
+        if moved is not None:
+            was, eye0 = cam, np.array([moved.x, moved.y, moved.z])
+            cam, again = refine(seen, moved, lines, angle | foc | dict(x=0.3, y=0.2, z=0.3), eye0, 4.5, P, rounds=3)
+            if horizon(seen, cam, world) < horizon(seen, was, world) - 0.08:
+                cam = was
+            else:
+                info = again
     if drawn is not seen:
         fit.cover_px = 2 * cover(world, hulls(seen, near), cam)[0]
     fit.camera = cam
