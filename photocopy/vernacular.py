@@ -12,7 +12,12 @@ plain daylight. A colour written twice is twice as common.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import hashlib
+import math
+from dataclasses import dataclass, replace
+
+import numpy as np
+import shapely
 
 from . import facades as fa
 from .facades import (ASHLAR, BRICK, CLAPBOARD, CONCRETE, DECK, DRYSTONE, EVEN, FELT, FRAME, HOOD, JULIET, LINTEL, NONE, PAIRS, RUBBLE, RUNNING, SEAM, SLAB, SLATE, STUCCO, TILE, TIMBER, TURNS, F)
@@ -44,17 +49,17 @@ HOUSES = (
     F("thatched cottage", "#e9e4d6 #ece8dc #e6dfcc #e3d8bd #96604b #efe6d0", skin=STUCCO, trim="#3a2c22 #efeadd", sash="#f2efe7 #3a2c22", accent=_COTTAGE, fh=2.35, gh=2.3, bay=2.9, ww=.95, wh=.95, sill=.8, panes=(2, 3), surround=NONE, reveal=.14, cornice=(0, 0),
       pitched=1, kind="hipped", pitch=1.15, eaves=.55, knee=.2, thick=.42, thatch=True, chimney=.95, frame=.4, boards=(0, 0, .1), roof=_THATCH, roof_skin=STUCCO),
     F("village villa", "#8f5a47 #96604b #864f3e #a06a54 #d9cdb2 #e3ddcc", skin=BRICK, trim="#efeadd", sash="#f2efe7", accent=_COTTAGE, fh=2.7, gh=2.8, bay=2.8, ww=1.15, wh=1.5, sill=.75, panes=(2, 2), arch=1, surround=LINTEL, reveal=.1, cornice=(0, 0), pitched=1, pitch=.85, eaves=.35, projecting=.4, chimney=.95, porch=.4, full=.05, gable=.4, roof="#4b4e54 #55575b #7d4a3a #8a5a48", roof_skin=SLATE),
-    F("cotswold", "#c3ab7c #b89f70 #cbb489 #ad9569 #bfa87c", skin=RUBBLE, trim="#d3c096 #c6b083", sash="#efeae0 #cfc8b4 #6f7f6a", accent="#4f5f4a #3a4a52 #6f7f6a #e9e6dc", fh=2.6, gh=2.6, bay=3.0, ww=1.2, wh=1.15, sill=.8, panes=(3, 2), surround=HOOD, reveal=.18, cornice=(0, 0), pitched=1, pitch=1.15, eaves=.12, knee=.3, chimney=.95, gable=.1, roof="#8f8469 #7d735c #9a8f76 #6f6a58", roof_skin=SLATE),
-    F("dales stone", "#8d8270 #7d7363 #988c78 #6f6759", skin=RUBBLE, trim="#a89b84 #b5a88f", sash="#f2efe7", accent=_COTTAGE, fh=2.6, gh=2.6, bay=2.9, ww=1.0, wh=1.25, sill=.8, panes=(2, 2), surround=LINTEL, reveal=.16, cornice=(0, 0), pitched=1, pitch=.7, eaves=.1, chimney=.95, gable=.05, roof="#6f6a5e #5f5c54 #7a7466", roof_skin=SLATE),
-    F("whitewashed cottage", "#eceae2 #efede6 #e6e3d8 #eceae2 #d9c9a0 #c9d2cf #c9a79c", skin=STUCCO, trim="#eceae2 #2b2b2d #dcd6c6", sash="#f2efe7", accent="#22405f #2f5a4a #6b2320 #2b2b2d #c0a040", fh=2.5, gh=2.5, bay=3.0, ww=.9, wh=1.15, sill=.8, panes=(2, 2), surround=NONE, reveal=.18, cornice=(0, 0), pitched=1, pitch=.85, eaves=.08, chimney=.95, gable=.05, roof="#4b4e54 #55575b #43464b", roof_skin=SLATE),
-    F("harled house", "#e6e2d6 #dcd6c6 #d3cbb8 #cfc8ba #e6d9bc", skin=STUCCO, trim="#a89f8f #8d8577", sash="#f2efe7", accent=_COTTAGE, fh=2.8, gh=2.8, bay=3.1, ww=1.0, wh=1.55, sill=.75, panes=(2, 2), surround=FRAME, reveal=.14, cornice=(0, 0), pitched=1, pitch=.9, eaves=.06, knee=.2, chimney=.95, gable=.05, roof="#4b4e54 #43464b #55575b", roof_skin=SLATE),
+    F("cotswold", "#c3ab7c #b89f70 #cbb489 #ad9569 #bfa87c", skin=RUBBLE, trim="#d3c096 #c6b083", sash="#efeae0 #cfc8b4 #6f7f6a", accent="#4f5f4a #3a4a52 #6f7f6a #e9e6dc", fh=2.6, gh=2.6, bay=3.0, ww=1.2, wh=1.15, sill=.8, panes=(3, 2), surround=HOOD, reveal=.18, cornice=(0, 0), pitched=1, pitch=1.15, eaves=.12, knee=.3, chimney=.95, gable=.1, thick=.09, roof="#8f8469 #7d735c #9a8f76 #6f6a58", roof_skin=SLATE),
+    F("dales stone", "#8d8270 #7d7363 #988c78 #6f6759", skin=RUBBLE, trim="#a89b84 #b5a88f", sash="#f2efe7", accent=_COTTAGE, fh=2.6, gh=2.6, bay=2.9, ww=1.0, wh=1.25, sill=.8, panes=(2, 2), surround=LINTEL, reveal=.16, cornice=(0, 0), pitched=1, pitch=.7, eaves=.1, chimney=.95, gable=.05, thick=.09, roof="#6f6a5e #5f5c54 #7a7466", roof_skin=SLATE),
+    F("whitewashed cottage", "#eceae2 #efede6 #e6e3d8 #eceae2 #d9c9a0 #c9d2cf #c9a79c", skin=STUCCO, trim="#eceae2 #2b2b2d #dcd6c6", sash="#f2efe7", accent="#22405f #2f5a4a #6b2320 #2b2b2d #c0a040", fh=2.5, gh=2.5, bay=3.0, ww=.9, wh=1.15, sill=.8, panes=(2, 2), surround=NONE, reveal=.18, cornice=(0, 0), pitched=1, pitch=.85, eaves=.08, chimney=.95, gable=.05, thick=.09, roof="#4b4e54 #55575b #43464b", roof_skin=SLATE),
+    F("harled house", "#e6e2d6 #dcd6c6 #d3cbb8 #cfc8ba #e6d9bc", skin=STUCCO, trim="#a89f8f #8d8577", sash="#f2efe7", accent=_COTTAGE, fh=2.8, gh=2.8, bay=3.1, ww=1.0, wh=1.55, sill=.75, panes=(2, 2), surround=FRAME, reveal=.14, cornice=(0, 0), pitched=1, pitch=.9, eaves=.06, knee=.2, chimney=.95, gable=.05, thick=.09, roof="#4b4e54 #43464b #55575b", roof_skin=SLATE),
     F("scots tenement", "#a8957a #9a8469 #8a7a66 #a0614c #b09c80 #94543f", skin=ASHLAR, trim="#b8a68a #a8957a", sash="#f2efe7 #3a3f3c", accent=_COTTAGE, fh=3.4, gh=3.6, bay=2.5, ww=1.1, wh=2.0, sill=.7, panes=(1, 2), surround=FRAME, reveal=.18, band=.4, cornice=(.35, .4), pitched=.85, pitch=.7, eaves=.1, projecting=.45, chimney=.95, gable=0, roof="#4b4e54 #55575b", roof_skin=SLATE),
     F("half timbered", "#e9e2d0 #e3d6b8 #e6dcc4 #d9b98a #c98f6b #d3a878 #b9c0a4 #e9e2d0", skin=STUCCO, trim="#3a2c22 #4a3728", sash="#efece2", accent="#4a6a4a #6b3a24 #3f5a6a #7a2f28", fh=2.6, gh=2.7, bay=2.0, ww=.85, wh=1.15, sill=.85, panes=(2, 2), surround=NONE, reveal=.08, shutters=.35, cornice=(0, 0),
       pitched=1, pitch=1.15, eaves=.3, knee=.3, gable=.6, frame=1, jetty=.28, chimney=.6, boards=(0, 0, .15), roof="#8e5238 #7d4634 #94614b #6f4a40", roof_skin=TILE),
     # --- France and the Low Countries
-    F("breton granite", "#9a9486 #8a8478 #a59f90 #7f7a6e #e6e3da", skin=RUBBLE, trim="#aaa496 #b5af9f", sash="#eeece2", accent="#3a5f7a #4f7a8a #7a2f28 #e6e3da", fh=2.7, gh=2.7, bay=3.3, ww=.95, wh=1.35, sill=.75, panes=(2, 3), surround=LINTEL, reveal=.2, shutters=.35, cornice=(0, 0), pitched=1, pitch=1.05, eaves=.05, knee=.3, chimney=.95, gable=0, roof="#4b4e54 #43464b #55575b", roof_skin=SLATE),
-    F("provence", "#d3b083 #dcbf96 #c99a6a #d9a679 #cdb08a #c9b48c #e3cfa8", skin=STUCCO, trim="#d8c9a8 #c9b48c", sash="#e8e2d2 #8fa3a0", accent="#8fa3a0 #7f9aa8 #9aa88a #a5b0a8 #7a5a48", fh=2.9, gh=3.1, bay=2.9, ww=.95, wh=1.5, sill=.7, panes=(2, 3), surround=FRAME, reveal=.25, shutters=.95, cornice=(.18, .2), pitched=.97, pitch=.32, eaves=.3, gable=.05, chimney=.6, roof="#b57f5a #a87350 #c08f6a #a0694a", roof_skin=TILE),
-    F("basque house", "#efece2 #ece8dc #efece2 #e6e0d0", skin=STUCCO, trim="#7a2a22 #3f5a3a #7a2a22", sash="#efece2", accent="#7a2a22 #7a2a22 #3f5a3a", fh=2.8, gh=2.9, bay=2.8, ww=1.0, wh=1.35, sill=.8, panes=(2, 2), surround=NONE, reveal=.14, shutters=.9, cornice=(0, 0), pitched=1, pitch=.45, eaves=.7, gable=.8, frame=.35, roof="#a8623f #9a5a3c", roof_skin=TILE),
+    F("breton granite", "#9a9486 #8a8478 #a59f90 #7f7a6e #e6e3da", skin=RUBBLE, trim="#aaa496 #b5af9f", sash="#eeece2", accent="#3a5f7a #4f7a8a #7a2f28 #e6e3da", fh=2.7, gh=2.7, bay=3.3, ww=.95, wh=1.35, sill=.75, panes=(2, 3), surround=LINTEL, reveal=.2, shutters=.35, cornice=(0, 0), pitched=1, pitch=1.05, eaves=.05, knee=.3, chimney=.95, gable=0, thick=.09, roof="#4b4e54 #43464b #55575b", roof_skin=SLATE),
+    F("provence", "#d0b188 #dabf9b #c59b70 #d5a77f #cbb08e #c7b490 #e1cfac", skin=STUCCO, trim="#d8c9a8 #c9b48c", sash="#e8e2d2 #8fa3a0", accent="#8fa3a0 #7f9aa8 #9aa88a #a5b0a8 #7a5a48", fh=2.9, gh=3.1, bay=2.9, ww=.95, wh=1.5, sill=.7, panes=(2, 3), surround=FRAME, reveal=.25, shutters=.95, cornice=(.18, .2), pitched=.97, pitch=.32, eaves=.3, gable=.05, chimney=.6, thick=.09, roof="#b57f5a #a87350 #c08f6a #a0694a", roof_skin=TILE),
+    F("basque house", "#efece2 #ece8dc #efece2 #e6e0d0", skin=STUCCO, trim="#7a2a22 #3f5a3a #7a2a22", sash="#efece2", accent="#7a2a22 #7a2a22 #3f5a3a", fh=2.8, gh=2.9, bay=2.8, ww=1.0, wh=1.35, sill=.8, panes=(2, 2), surround=NONE, reveal=.14, shutters=.9, cornice=(0, 0), pitched=1, pitch=.45, eaves=.7, gable=.8, frame=.35, thick=.09, roof="#a8623f #9a5a3c", roof_skin=TILE),
     F("flemish house", "#8a4a38 #96604b #b98a6a #e6dcc4 #d9c9a8 #7a4437", skin=BRICK, trim="#efeadd", sash="#f4f1e8 #2b3a34", accent="#17301f #1d2a3a #4f1a1a", fh=3.0, gh=3.3, bay=1.9, ww=1.0, wh=1.75, sill=.7, panes=(2, 2), surround=LINTEL, reveal=.1, cornice=(.15, .25), pitched=.95, pitch=1.1, eaves=.08, gable=.7, chimney=.7, roof="#8a5240 #6b3f33 #4b4d52", roof_skin=TILE),
     # --- the Alps and the middle of Europe
     F("salzkammergut", "#efeade #f1ede2 #ece7da #f1ede2 #e3cf9f #dcbf86 #c9a79c #d8d2c0", skin=STUCCO, trim="#e6e0d0 #6b4a30", sash="#efece2 #6b4a30", accent="#2f4034 #3f2c20 #4a5f4a #54392a #2f4034", fh=2.6, gh=2.7, bay=2.3, ww=.85, wh=1.15, sill=.8, panes=(2, 3), surround=FRAME, reveal=.18, shutters=.6, cornice=(0, 0),
@@ -64,26 +69,26 @@ HOUSES = (
     F("engadine house", "#e9e2d0 #e3d6b8 #dcc9a0 #e6dcc4 #d3b98a", skin=STUCCO, trim="#d8cdb4 #a89a80", sash="#e6e0d0 #54392a", accent="#54392a #3f5a3a", fh=2.7, gh=3.1, bay=3.0, ww=.85, wh=.95, sill=.95, panes=(2, 2), surround=FRAME, reveal=.42, shutters=.3, cornice=(0, 0), pitched=1, pitch=.45, eaves=.5, gable=.85, chimney=.8, roof="#6f6a62 #5c5852", roof_skin=SLATE),
     F("town of the middle", "#e3cf9f #d9b98a #e6dcc4 #c9b7a0 #d9a98a #c9cdb4 #b9c4c0 #e2c3a8 #d3d6cb #cf9a7a", skin=STUCCO, trim="#efe9d9", sash="#efeadd", accent="#4a3a2c #2f4a3a #5b231d", fh=3.1, gh=3.5, bay=2.3, ww=1.05, wh=1.65, sill=.75, panes=(2, 2), surround=HOOD, reveal=.16, band=.5, cornice=(.4, .45), pitched=1, pitch=.85, eaves=.2, gable=.35, chimney=.8, roof="#8e5238 #7d4634 #94614b", roof_skin=TILE),
     # --- Italy and its islands
-    F("ligurian tower", "#d9a48c #cf8f78 #d3b26a #d9bd80 #c97f64 #dcc9a0 #cbb98a #b98a5a #e0b8a4 #bf6f56 #d8cfb4 #aeb394", skin=STUCCO, trim="#e9dfc8 #dfd0b0", sash="#e8e2d2 #5b4030", accent="#24402f #2b4a36 #1f3a2c #2f4f3c", fh=3.0, gh=3.3, bay=2.35, ww=.92, wh=1.6, sill=.8, panes=(2, 3), surround=NONE, reveal=.18, shutters=.95, band=.32,
-      cornice=(.16, .22), pitched=.72, pitch=.26, eaves=.22, gable=.15, sides=.35, balcony=JULIET, balconies=.22, chimney=.5, stain=.6, roof="#a59d8c #989080 #b0a897 #8d8678 #a56a4c #b07a5a", roof_skin=SLATE),
-    F("venetian house", "#b5654c #c27a5a #a8553f #c98a64 #d3a878 #cbb08a #9a5a48 #d9c0a0", skin=STUCCO, trim="#e3dac4 #d8ceb8", sash="#5b4030 #e8e2d2", accent="#2f4a3a #4a3a2c #35503c", fh=3.3, gh=3.3, bay=2.3, ww=.95, wh=1.95, sill=.55, panes=(2, 3), arch=2, surround=FRAME, reveal=.16, shutters=.7, band=.2, base=.3, cornice=(.25, .25), pitched=.98, kind="hipped", pitch=.36, eaves=.25, chimney=.9, balcony=JULIET, balconies=.3, roof="#a8623f #9a5a3c #b57350 #8e5238", roof_skin=TILE),
-    F("burano house", "#c2402f #2f6fa8 #d99a2f #4f9a5a #b04f8a #d96a35 #e6c83f #5fa8b8 #8a4fa0 #d98aa0 #efeade", skin=STUCCO, trim="#efece2", sash="#efece2 #5b4030", accent="#2f5a3f #4a3a2c #22405f", fh=2.8, gh=2.9, bay=2.5, ww=.95, wh=1.45, sill=.8, panes=(2, 2), surround=FRAME, reveal=.14, shutters=.85, cornice=(0, 0), pitched=1, pitch=.36, eaves=.2, gable=0, chimney=.7, roof="#a8623f #9a5a3c #b57350", roof_skin=TILE),
-    F("tuscan stone", "#b8a27e #a8936f #c4b08c #9a8664 #d9bd8c #d3b083", skin=RUBBLE, trim="#c9b48c #a88a66", sash="#5b4030 #6f5a44", accent="#5b4030 #35503c #6b4a30", fh=3.0, gh=3.2, bay=3.3, ww=.95, wh=1.45, sill=.85, panes=(2, 2), arch=1, surround=LINTEL, reveal=.28, shutters=.45, cornice=(0, 0), pitched=1, pitch=.34, eaves=.45, gable=.1, chimney=.7, roof="#a56a4c #9a6044 #b07a5a #8e5840", roof_skin=TILE),
+    F("ligurian tower", "#d3a996 #c99a88 #cbb27c #d3bf92 #bd8672 #d8caaa #cfc2a2 #b3926c #d9bcae #b0705c #d6cfba #b0b39c #c9c3b2 #d8d2c2 #d3a996 #d8caaa", skin=STUCCO, trim="#e9dfc8 #dfd0b0", sash="#e8e2d2 #5b4030", accent="#24402f #2b4a36 #1f3a2c #2f4f3c", fh=3.0, gh=3.3, bay=2.35, ww=.92, wh=1.6, sill=.8, panes=(2, 3), surround=NONE, reveal=.18, shutters=.95, band=.32,
+      cornice=(.16, .22), pitched=.72, pitch=.26, eaves=.22, gable=.15, sides=.35, balcony=JULIET, balconies=.22, chimney=.5, stain=.3, thick=.09, roof="#a59d8c #989080 #b0a897 #8d8678 #a56a4c #b07a5a", roof_skin=SLATE),
+    F("venetian house", "#ac6853 #ba7d62 #9f5846 #c28c6c #cea980 #c8b190 #935d4d #d6c1a5", skin=STUCCO, trim="#e3dac4 #d8ceb8", sash="#5b4030 #e8e2d2", accent="#2f4a3a #4a3a2c #35503c", fh=3.3, gh=3.3, bay=2.3, ww=.95, wh=1.95, sill=.55, panes=(2, 3), arch=2, surround=FRAME, reveal=.16, shutters=.7, band=.2, base=.3, cornice=(.25, .25), pitched=.98, kind="hipped", pitch=.36, eaves=.25, chimney=.9, balcony=JULIET, balconies=.3, thick=.09, roof="#a8623f #9a5a3c #b57350 #8e5238", roof_skin=TILE),
+    F("burano house", "#c2402f #2f6fa8 #d99a2f #4f9a5a #b04f8a #d96a35 #e6c83f #5fa8b8 #8a4fa0 #d98aa0 #efeade", skin=STUCCO, trim="#efece2", sash="#efece2 #5b4030", accent="#2f5a3f #4a3a2c #22405f", fh=2.8, gh=2.9, bay=2.5, ww=.95, wh=1.45, sill=.8, panes=(2, 2), surround=FRAME, reveal=.14, shutters=.85, cornice=(0, 0), pitched=1, pitch=.36, eaves=.2, gable=0, chimney=.7, thick=.09, roof="#a8623f #9a5a3c #b57350", roof_skin=TILE),
+    F("tuscan stone", "#b8a27e #a8936f #c4b08c #9a8664 #d9bd8c #d3b083", skin=RUBBLE, trim="#c9b48c #a88a66", sash="#5b4030 #6f5a44", accent="#5b4030 #35503c #6b4a30", fh=3.0, gh=3.2, bay=3.3, ww=.95, wh=1.45, sill=.85, panes=(2, 2), arch=1, surround=LINTEL, reveal=.28, shutters=.45, cornice=(0, 0), pitched=1, pitch=.34, eaves=.45, gable=.1, chimney=.7, thick=.09, roof="#a56a4c #9a6044 #b07a5a #8e5840", roof_skin=TILE),
     F("apulian white", "#efece4 #f1efe8 #ece8dc #efece4 #e6dcc4", skin=STUCCO, trim="#d8c9a8 #e6dcc4", sash="#5b6f5a #7a5a3a #e8e2d2", accent="#4f6a5a #35608a #7a5a3a", fh=3.4, gh=3.5, bay=3.0, ww=.95, wh=1.75, sill=.3, panes=(2, 2), surround=FRAME, reveal=.28, cornice=(.12, .3), balcony=JULIET, balconies=.6, roof="#cfc8b8 #bdb6a6 #d8d2c4"),
     # --- Spain, Portugal and the islands
-    F("andalusian white", "#f1efe8 #efece4 #f3f1ea #efece4 #ece6d6", skin=STUCCO, trim="#f1efe8 #d8b06a #7f8f9a", sash="#5b4030 #4a3a2c", accent="#5b4030 #35503c #3a5f7a", fh=2.9, gh=3.1, bay=3.1, ww=.95, wh=1.6, sill=.3, panes=(2, 2), surround=NONE, reveal=.25, cornice=(0, 0), pitched=.7, pitch=.34, eaves=.18, gable=.05, balcony=JULIET, balconies=.7, sides=.4, chimney=.5, roof="#a87350 #b58460 #9a6044 #8e5840", roof_skin=TILE),
-    F("mallorcan stone", "#c4ab80 #b89f74 #cdb68c #d9c59c #c9a878", skin=RUBBLE, trim="#d3c096 #c4ab80", sash="#5b4030 #35503c", accent="#35503c #2f4a36 #5b4030", fh=3.0, gh=3.2, bay=3.3, ww=.95, wh=1.6, sill=.6, panes=(2, 2), surround=LINTEL, reveal=.28, shutters=.95, cornice=(0, 0), pitched=1, pitch=.32, eaves=.3, gable=.05, chimney=.6, roof="#b57f5a #a87350 #c08f6a", roof_skin=TILE),
-    F("portuguese town", "#efece4 #e9e4d6 #efece4 #d9c07a #cfd8d8 #a8bcc4 #d3a08c #b9c9b0 #8fa9ba", skin=STUCCO, trim="#d8d0be #c9bfa8", sash="#efeae0 #2f4a3a #6b2320", accent="#2f4a3a #6b2320 #22405f", fh=3.0, gh=3.2, bay=2.1, ww=.95, wh=1.85, sill=.12, panes=(2, 3), surround=FRAME, reveal=.16, band=.2, cornice=(.2, .3), pitched=.95, pitch=.42, eaves=.18, gable=0, sides=.3, balcony=JULIET, balconies=.75, chimney=.3, roof="#a8623f #b57350 #9a5a3c", roof_skin=TILE),
-    F("granite village", "#9a9282 #8a8272 #a89f8e #b3a992", skin=RUBBLE, trim="#aaa290 #b8af9b", sash="#f1efe8 #7a2f28 #2f4a3a", accent="#7a2f28 #2f4a3a #22405f", fh=2.7, gh=2.8, bay=3.1, ww=.9, wh=1.2, sill=.85, panes=(2, 2), surround=LINTEL, reveal=.24, cornice=(0, 0), pitched=1, pitch=.42, eaves=.2, chimney=.6, roof="#a56a4c #9a6044 #b07a5a", roof_skin=TILE),
+    F("andalusian white", "#f1efe8 #efece4 #f3f1ea #efece4 #ece6d6", skin=STUCCO, trim="#f1efe8 #d8b06a #7f8f9a", sash="#5b4030 #4a3a2c", accent="#5b4030 #35503c #3a5f7a", fh=2.9, gh=3.1, bay=3.1, ww=.95, wh=1.6, sill=.3, panes=(2, 2), surround=NONE, reveal=.25, cornice=(0, 0), pitched=.7, pitch=.34, eaves=.18, gable=.05, balcony=JULIET, balconies=.7, sides=.4, chimney=.5, thick=.09, roof="#a87350 #b58460 #9a6044 #8e5840", roof_skin=TILE),
+    F("mallorcan stone", "#c4ab80 #b89f74 #cdb68c #d9c59c #c9a878", skin=RUBBLE, trim="#d3c096 #c4ab80", sash="#5b4030 #35503c", accent="#35503c #2f4a36 #5b4030", fh=3.0, gh=3.2, bay=3.3, ww=.95, wh=1.6, sill=.6, panes=(2, 2), surround=LINTEL, reveal=.28, shutters=.95, cornice=(0, 0), pitched=1, pitch=.32, eaves=.3, gable=.05, chimney=.6, thick=.09, roof="#b57f5a #a87350 #c08f6a", roof_skin=TILE),
+    F("portuguese town", "#efece4 #e9e4d6 #efece4 #d9c07a #cfd8d8 #a8bcc4 #d3a08c #b9c9b0 #8fa9ba", skin=STUCCO, trim="#d8d0be #c9bfa8", sash="#efeae0 #2f4a3a #6b2320", accent="#2f4a3a #6b2320 #22405f", fh=3.0, gh=3.2, bay=2.1, ww=.95, wh=1.85, sill=.12, panes=(2, 3), surround=FRAME, reveal=.16, band=.2, cornice=(.2, .3), pitched=.95, pitch=.42, eaves=.18, gable=0, sides=.3, balcony=JULIET, balconies=.75, chimney=.3, thick=.09, roof="#a8623f #b57350 #9a5a3c", roof_skin=TILE),
+    F("granite village", "#9a9282 #8a8272 #a89f8e #b3a992", skin=RUBBLE, trim="#aaa290 #b8af9b", sash="#f1efe8 #7a2f28 #2f4a3a", accent="#7a2f28 #2f4a3a #22405f", fh=2.7, gh=2.8, bay=3.1, ww=.9, wh=1.2, sill=.85, panes=(2, 2), surround=LINTEL, reveal=.24, cornice=(0, 0), pitched=1, pitch=.42, eaves=.2, chimney=.6, thick=.09, roof="#a56a4c #9a6044 #b07a5a", roof_skin=TILE),
     # --- the Balkans, Greece, Turkey, the Caucasus
-    F("dalmatian stone", "#cbbd9f #d3c6aa #bfb092 #d9cdb2 #c4b596", skin=ASHLAR, trim="#ddd3bc #cbbd9f", sash="#e8e2d2 #35503c", accent="#35503c #2f4a36 #4a6f60 #35503c", fh=2.9, gh=3.1, bay=2.7, ww=.9, wh=1.35, sill=.8, panes=(2, 2), surround=FRAME, reveal=.24, shutters=.95, cornice=(.1, .15), pitched=1, kind="hipped", pitch=.45, eaves=.18, chimney=.6, roof="#b0694a #a56044 #bf7f5c", roof_skin=TILE),
+    F("dalmatian stone", "#cbbd9f #d3c6aa #bfb092 #d9cdb2 #c4b596", skin=ASHLAR, trim="#ddd3bc #cbbd9f", sash="#e8e2d2 #35503c", accent="#35503c #2f4a36 #4a6f60 #35503c", fh=2.9, gh=3.1, bay=2.7, ww=.9, wh=1.35, sill=.8, panes=(2, 2), surround=FRAME, reveal=.24, shutters=.95, cornice=(.1, .15), pitched=1, kind="hipped", pitch=.45, eaves=.18, chimney=.6, thick=.09, roof="#b0694a #a56044 #bf7f5c", roof_skin=TILE),
     F("ottoman house", "#ece6d6 #efeade #e6dcc4 #dcc79a #c99a7a #b9c0b0 #efeade", skin=STUCCO, trim="#4a3322 #5b4030 #efeade", sash="#4a3322 #efece2", accent="#4a3322 #5b4030", fh=2.8, gh=2.7, bay=1.6, ww=.8, wh=1.5, sill=.75, panes=(2, 3), surround=FRAME, reveal=.06, cornice=(0, 0), pitched=1, kind="hipped", pitch=.4, eaves=.75, jetty=.6, frame=.35, boards=(0, .1), chimney=.6, roof="#a05a40 #94523a #ad6a4c", roof_skin=TILE),
     F("tbilisi yard house", "#d9b9ac #c9a0a0 #b9c4cc #9fb0bd #d8cba8 #e0c98f #c9a582 #b7bfa9 #cdb7a3 #ae7058 #d3c6b4", skin=STUCCO, trim="#e6e0d0 #d8cfba #9fb0b4", sash="#5b4030 #e2dac6 #6b4a30", accent="#ece8dc #9fb4c0 #6f8f86 #6b4a30 #ece8dc #7a5a3a", fh=3.1, gh=3.0, bay=2.2, ww=.95, wh=1.9, sill=.55, panes=(2, 3), arch=1, surround=FRAME, reveal=.16,
       band=.2, cornice=(.25, .3), pitched=.97, kind="hipped", pitch=.36, eaves=.5, sides=.15, balcony=TIMBER, balconies=.85, ac=.12, chimney=.3, roof="#8a3f36 #7a4a42 #8f9496 #77797b #a05a42 #94604a", roof_skin=SEAM),
     # --- North Africa and the Near East
     F("medina rose", "#c07f5e #b87554 #c98c68 #ad6c4e #c4906e", skin=STUCCO, trim="#c98c68 #b87554", sash="#5b4030 #35604f", accent="#5b4030 #35604f #3f6f8a", fh=3.2, gh=3.4, bay=4.0, ww=.7, wh=1.0, sill=1.3, panes=(2, 2), arch=2, surround=NONE, reveal=.3, cornice=(.05, .25), sides=.2, roof="#b07a5c #a56f52 #bf8a6a", roof_skin=STUCCO),
     F("medina white", "#ece8dc #efece2 #e6e0d0 #dfe3e0 #ece8dc #dcc9a0", skin=STUCCO, trim="#ece8dc #cfd8dc", sash="#35608a #5b4030 #4f7a88", accent="#35608a #3f7a9a #5b4030 #35604f", fh=3.0, gh=3.2, bay=3.6, ww=.75, wh=1.15, sill=1.1, panes=(2, 2), arch=1, surround=NONE, reveal=.28, cornice=(.05, .2), sides=.25, roof="#d8d2c4 #c9c2b2 #dcd8cc"),
-    F("medina blue", "#7fa3c4 #8fb0cc #6f97bd #a3bed3 #dfe6ea #8aabc8", skin=STUCCO, trim="#8fb0cc #dfe6ea", sash="#35608a #5b4030", accent="#2f6aa0 #35608a #5b4030", fh=2.9, gh=3.0, bay=3.4, ww=.75, wh=1.1, sill=1.1, panes=(2, 2), arch=1, surround=NONE, reveal=.28, cornice=(0, 0), pitched=.4, pitch=.35, eaves=.2, sides=.25, roof="#a56a4c #94604a #b07a5a", roof_skin=TILE),
+    F("medina blue", "#7fa3c4 #8fb0cc #6f97bd #a3bed3 #dfe6ea #8aabc8", skin=STUCCO, trim="#8fb0cc #dfe6ea", sash="#35608a #5b4030", accent="#2f6aa0 #35608a #5b4030", fh=2.9, gh=3.0, bay=3.4, ww=.75, wh=1.1, sill=1.1, panes=(2, 2), arch=1, surround=NONE, reveal=.28, cornice=(0, 0), pitched=.4, pitch=.35, eaves=.2, sides=.25, thick=.09, roof="#a56a4c #94604a #b07a5a", roof_skin=TILE),
     F("red brick frame", "#9a5a42 #a5674c #8d5140 #a87258 #94604a #b9a68a", skin=BRICK, trim="#a59f92 #b0aa9c", sash="#7a5a3a #8d9194", accent="#4f6a5a #6a4a36 #3b4a55", fh=3.0, gh=3.4, bay=2.9, ww=1.05, wh=1.25, sill=.95, panes=(2, 2), surround=NONE, reveal=.12, cornice=(0, 0), proud=.05, slab=.22, pier=.13, every=(1, 2), sides=.15, balcony=SLAB, balconies=.55, ac=.2, stain=.5, shops=.4, roof="#a59d8e #8d8678"),
     F("yemen tower", "#a5714f #94634a #b08262 #8a5a44", skin=BRICK, trim="#efece2", sash="#efece2 #5b4030", accent="#5b4030", fh=2.9, gh=3.2, bay=2.4, ww=.85, wh=1.3, sill=.9, panes=(2, 2), arch=2, surround=FRAME, reveal=.2, band=.8, cornice=(.05, .3), roof="#c9b08a #b89f7c", roof_skin=STUCCO),
     # --- south and east of Asia
@@ -94,8 +99,8 @@ HOUSES = (
     F("stilt house", "#7a5f46 #6b5138 #8a6f54 #94836c #a87f54 #cfc9b8 #7f9a94", skin=DECK, trim="#efece2 #6b5138", sash="#6b4a30 #efece2", accent="#4f7a88 #6b4a30 #35604f", fh=2.6, gh=2.6, bay=2.4, ww=.9, wh=1.25, sill=.7, panes=(2, 2), surround=FRAME, reveal=.05, shutters=.6, cornice=(0, 0), pitched=1, pitch=.6, eaves=.7, gable=.5, legs=1.9, shore=1, porch=.7, boards=(.5, .8, 1), roof=_TIN + " #94604a", roof_skin=SEAM),
     F("javanese house", "#ece8dc #e3dcc8 #d9d6c6 #cfe0d6 #e6d9b0", skin=STUCCO, trim="#efece2 #6b4a30", sash="#6b4a30 #5b4030", accent="#6b4a30 #35604f", fh=2.9, gh=3.0, bay=3.0, ww=1.2, wh=1.4, sill=.8, panes=(3, 1), surround=FRAME, reveal=.1, cornice=(0, 0), pitched=1, kind="hipped", pitch=.62, eaves=.9, porch=.5, roof="#94503a #8a4a38 #a05c44 #7a4436", roof_skin=TILE),
     F("newari house", "#94543f #8a4c3a #a0614a #7d4436", skin=BRICK, trim="#4a3322 #5b4030", sash="#4a3322", accent="#4a3322", fh=2.5, gh=2.6, bay=2.0, ww=.95, wh=1.15, sill=.75, panes=(3, 3), surround=HOOD, reveal=.12, cornice=(0, 0), pitched=.7, pitch=.6, eaves=.9, gable=0, sides=.1, boards=(0, .1), roof="#94604a #8a5240 #7a4a3c", roof_skin=TILE),
-    F("hutong house", "#8d8a84 #807d77 #98948c #757169 #a59f94", skin=BRICK, trim="#7a2f28 #8d8a84", sash="#7a2f28 #3f5f4f", accent="#7a2320 #6b1f1c #4a3322", fh=3.0, gh=3.1, bay=3.0, ww=1.5, wh=1.5, sill=.85, panes=(4, 3), surround=NONE, reveal=.1, cornice=(0, 0), pitched=1, pitch=.62, eaves=.4, gable=0, sides=.05, roof="#6b6b6a #5f605f #77766f", roof_skin=TILE),
-    F("huizhou house", "#e6e3da #dcd8cc #efece4 #cfcabc", skin=STUCCO, trim="#4a4a4a #5b5b59", sash="#4a3322", accent="#4a3322 #2b2622", fh=3.0, gh=3.2, bay=3.4, ww=.8, wh=.95, sill=1.2, panes=(3, 2), surround=HOOD, reveal=.14, cornice=(.1, .3), pitched=.95, pitch=.55, eaves=.25, gable=0, sides=.1, roof="#4a4c4e #55565a #404244", roof_skin=TILE),
+    F("hutong house", "#8d8a84 #807d77 #98948c #757169 #a59f94", skin=BRICK, trim="#7a2f28 #8d8a84", sash="#7a2f28 #3f5f4f", accent="#7a2320 #6b1f1c #4a3322", fh=3.0, gh=3.1, bay=3.0, ww=1.5, wh=1.5, sill=.85, panes=(4, 3), surround=NONE, reveal=.1, cornice=(0, 0), pitched=1, pitch=.62, eaves=.4, gable=0, sides=.05, thick=.09, roof="#6b6b6a #5f605f #77766f", roof_skin=TILE),
+    F("huizhou house", "#e6e3da #dcd8cc #efece4 #cfcabc", skin=STUCCO, trim="#4a4a4a #5b5b59", sash="#4a3322", accent="#4a3322 #2b2622", fh=3.0, gh=3.2, bay=3.4, ww=.8, wh=.95, sill=1.2, panes=(3, 2), surround=HOOD, reveal=.14, cornice=(.1, .3), pitched=.95, pitch=.55, eaves=.25, gable=0, sides=.1, thick=.09, roof="#4a4c4e #55565a #404244", roof_skin=TILE),
     F("machiya", "#5a4636 #4a3a2e #6b5644 #3f3229 #8f8472 #cfc6b2", skin=DECK, trim="#4a3a2e #3f3229", sash="#4a3a2e #6b5644", accent="#3f3229 #4a3a2e", fh=2.6, gh=2.8, bay=1.9, ww=1.6, wh=1.35, sill=.6, panes=(8, 1), surround=NONE, reveal=.08, cornice=(0, 0), pitched=1, pitch=.45, eaves=.8, gable=0, sides=.05, boards=(0, .3), roof="#4a4d52 #55585c #3f4246", roof_skin=TILE),
     # --- Africa south of the Sahara
     F("block and tin", "#cdbfa5 #b9ab92 #d9cdb2 #a9a498 #c9a07a #b9c9b8 #d3b98a", skin=STUCCO, trim="#b9ab92 #cdbfa5", sash="#6a4a36 #3b4a55", accent="#3f6f8a #6a4a36 #4a6a4a", fh=2.7, gh=2.7, bay=3.2, ww=1.1, wh=1.05, sill=1.0, panes=(3, 1), surround=NONE, reveal=.1, cornice=(0, 0), pitched=1, pitch=.28, eaves=.35, stain=.6, roof="#a4a8ab #8f8a83 #8a6a55 #94604a #7a5a48", roof_skin=SEAM),
@@ -112,9 +117,9 @@ HOUSES = (
     F("florida block", "#ece6d6 #e3cfae #d9c4a0 #c9d8d2 #e6c4ae #d8dcc9 #f0ece0", skin=STUCCO, trim="#f1efe8", sash="#f1efe8 #8d9194", accent="#4f7a88 #5b4030 #f1efe8", fh=2.8, gh=2.8, bay=3.4, ww=1.6, wh=1.25, sill=.8, panes=(2, 2), surround=NONE, reveal=.08, cornice=(0, 0), pitched=1, pitch=.36, kind="hipped", eaves=.55, garage=.3, porch=.25, full=.4, roof="#7a736a #a8a59e #a8623f #6b6660", roof_skin=SLATE),
     F("prairie brick", "#8d5a45 #9a6a50 #a87f62 #7d4c3c #b59a7a", skin=BRICK, trim="#d8cfba #c9bfa8", sash="#ece6d6 #2b2b2d", accent="#1f1f21 #2f3a2e #5b231d", fh=2.8, gh=3.0, bay=2.6, ww=1.1, wh=1.5, sill=.75, panes=(1, 2), surround=LINTEL, reveal=.1, cornice=(0, 0), pitched=1, kind="hipped", pitch=.5, eaves=.55, chimney=.8, porch=.5, full=.6, roof="#5f5a52 #6b655c #7d5a4c", roof_skin=SLATE),
     # --- Latin America and the Caribbean
-    F("colonial town", "#c98a4f #b5523f #d9b45a #e6dcc4 #8fa9b8 #c97f6a #a5b08a #e3cf9f #9a4a42 #d98f5f #efece2", skin=STUCCO, trim="#ece6d6 #efece2", sash="#4a3322 #efece2", accent="#4a3322 #5b4030 #22405f #2f4a3a", fh=3.5, gh=3.9, bay=3.0, ww=1.05, wh=2.2, sill=.35, panes=(2, 3), surround=FRAME, reveal=.28, base=.5, cornice=(.18, .35), pitched=.35, pitch=.35, eaves=.3, gable=0, sides=.1, balcony=JULIET, balconies=.6, roof="#a56a4c #94604a #b07a5a", roof_skin=TILE),
-    F("brazilian colonial", "#f1efe8 #efece4 #f1efe8 #efece4 #e6d3a0", skin=STUCCO, trim="#2f5f8a #c9a040 #7a2f28 #35604f #22405f", sash="#f1efe8", accent="#2f5f8a #35604f #7a2f28 #c9a040", fh=3.3, gh=3.5, bay=2.3, ww=1.05, wh=1.9, sill=.6, panes=(3, 4), arch=1, surround=FRAME, reveal=.18, cornice=(.2, .25), pitched=1, pitch=.42, eaves=.55, gable=0, sides=.1, roof="#a56a4c #94604a #8a5240", roof_skin=TILE),
-    F("andean adobe", "#e6dfcc #d9c9a8 #b98f68 #a87f5a #ece6d6 #c9a078", skin=STUCCO, trim="#d8cfba #5b4030", sash="#4a3322 #35608a", accent="#35608a #4a3322 #35604f", fh=2.8, gh=3.0, bay=3.1, ww=.95, wh=1.35, sill=.85, panes=(2, 2), surround=NONE, reveal=.3, cornice=(0, 0), pitched=1, pitch=.45, eaves=.55, gable=0, sides=.15, balcony=TIMBER, balconies=.25, roof="#94604a #8a5240 #a56a4c", roof_skin=TILE),
+    F("colonial town", "#c98a4f #b5523f #d9b45a #e6dcc4 #8fa9b8 #c97f6a #a5b08a #e3cf9f #9a4a42 #d98f5f #efece2", skin=STUCCO, trim="#ece6d6 #efece2", sash="#4a3322 #efece2", accent="#4a3322 #5b4030 #22405f #2f4a3a", fh=3.5, gh=3.9, bay=3.0, ww=1.05, wh=2.2, sill=.35, panes=(2, 3), surround=FRAME, reveal=.28, base=.5, cornice=(.18, .35), pitched=.35, pitch=.35, eaves=.3, gable=0, sides=.1, balcony=JULIET, balconies=.6, thick=.09, roof="#a56a4c #94604a #b07a5a", roof_skin=TILE),
+    F("brazilian colonial", "#f1efe8 #efece4 #f1efe8 #efece4 #e6d3a0", skin=STUCCO, trim="#2f5f8a #c9a040 #7a2f28 #35604f #22405f", sash="#f1efe8", accent="#2f5f8a #35604f #7a2f28 #c9a040", fh=3.3, gh=3.5, bay=2.3, ww=1.05, wh=1.9, sill=.6, panes=(3, 4), arch=1, surround=FRAME, reveal=.18, cornice=(.2, .25), pitched=1, pitch=.42, eaves=.55, gable=0, sides=.1, thick=.09, roof="#a56a4c #94604a #8a5240", roof_skin=TILE),
+    F("andean adobe", "#e6dfcc #d9c9a8 #b98f68 #a87f5a #ece6d6 #c9a078", skin=STUCCO, trim="#d8cfba #5b4030", sash="#4a3322 #35608a", accent="#35608a #4a3322 #35604f", fh=2.8, gh=3.0, bay=3.1, ww=.95, wh=1.35, sill=.85, panes=(2, 2), surround=NONE, reveal=.3, cornice=(0, 0), pitched=1, pitch=.45, eaves=.55, gable=0, sides=.15, balcony=TIMBER, balconies=.25, thick=.09, roof="#94604a #8a5240 #a56a4c", roof_skin=TILE),
     F("unfinished brick", "#b0694a #a86044 #ba7656 #a05a40 #b8836a #c9bfae", skin=BRICK, trim="#a59f92 #b0aa9c", sash="#8d9194 #55585a #6a4a36", accent="#8d9194 #6a4a36 #3b4a55", fh=2.65, gh=2.8, bay=2.9, ww=1.2, wh=1.1, sill=.95, panes=(2, 1), surround=NONE, reveal=.1, cornice=(0, 0), proud=.03, slab=.2, pier=.11, every=(1, 2), sides=.3, stain=.5, roof="#a59d8e #8d8678 #a4a8ab"),
     F("iron hill house", "#c2583f #3f7a9a #d9a040 #4f8a6a #c98a9a #8a9ab0 #e6dcc4 #b04a42 #6fa0a8 #d9c07a", skin=SEAM, trim="#efece2", sash="#efece2", accent="#4a3322 #22405f #2f4a3a", fh=3.0, gh=3.1, bay=2.2, ww=.95, wh=1.75, sill=.55, panes=(2, 2), surround=FRAME, reveal=.06, cornice=(.3, .35), pitched=.8, pitch=.45, eaves=.2, projecting=.25, roof="#94604a #8f9496 #7a4a42 #a4a8ab", roof_skin=SEAM),
     F("caribbean cottage", "#e6cf7a #7fc0c0 #e69a9a #a8d0a0 #efece2 #8fb0d9 #e6a86a #c99ac0", skin=CLAPBOARD, trim="#f4f2ea", sash="#f4f2ea", accent="#2f7a8a #c2583f #35604f #f4f2ea", fh=2.8, gh=2.9, bay=2.2, ww=.95, wh=1.6, sill=.5, panes=(2, 3), surround=FRAME, reveal=.06, shutters=.9, cornice=(0, 0), pitched=1, pitch=.7, kind="hipped", eaves=.35, corners=.12, porch=.8, full=.9, roof="#a4a8ab #94493c #8f9496 #6f9a8a", roof_skin=SEAM),
@@ -122,6 +127,24 @@ HOUSES = (
     F("queenslander", "#e9e6dd #d7dcd8 #c9d2c0 #e5dcc9 #b9c4c0 #d9cba8", skin=CLAPBOARD, trim="#f4f2ea", sash="#f4f2ea", accent="#5b231d #2f4a3a #22303f", fh=3.0, gh=3.1, bay=2.4, ww=.95, wh=1.75, sill=.5, panes=(2, 2), surround=FRAME, reveal=.06, cornice=(0, 0), pitched=1, pitch=.6, kind="hipped", eaves=.4, corners=.12, legs=2.0, porch=1, full=1, roof="#a4a8ab #8f9496 #7a3f34 #6b7f78", roof_skin=SEAM),
     F("federation brick", "#94503a #8a4836 #a05c44 #7d4032", skin=BRICK, trim="#ece6d6 #e6dcc4", sash="#ece6d6", accent="#2f4a3a #4f1a1a #22303f", fh=3.1, gh=3.2, bay=3.0, ww=1.2, wh=1.6, sill=.7, panes=(2, 2), surround=FRAME, reveal=.1, cornice=(0, 0), pitched=1, pitch=.65, kind="hipped", eaves=.5, porch=.8, full=.55, chimney=.9, roof="#a05c40 #94523a #8a4a38 #6b6d6e", roof_skin=TILE),
 )
+
+
+def _bare(colours: tuple, keep: float = .74) -> tuple:
+    """The table's colours are those photos show, and a camera's curve deepens them. The viewer has such a curve of its own, so
+    paint goes in paler than it comes out."""
+    out = []
+    for h in colours:
+        c = _rgb(h)
+        grey = float(c @ (.3, .59, .11))
+        out.append("#%02x%02x%02x" % tuple(int(round(v)) for v in grey + (c - grey) * keep))
+    return tuple(out)
+
+
+def _rgb(h: str) -> np.ndarray:
+    return np.array([int(h[i:i + 2], 16) for i in (1, 3, 5)], float)
+
+
+HOUSES = tuple(replace(f, walls=_bare(f.walls), roof=_bare(f.roof), accent=_bare(f.accent)) for f in HOUSES)
 fa.FAMILIES.update((f.name, f) for f in HOUSES)
 
 
@@ -167,8 +190,8 @@ LOCALS = (
     L("Cornwall and the Welsh coast", "GB", ((49.8, 50.95, -6.5, -4.15), (51.6, 53.5, -5.4, -3.9), (54.3, 54.95, -3.7, -2.75)), "whitewashed cottage 5; dales stone 3; british semi 1", "harled house 3; whitewashed cottage 3; dales stone 2", "whitewashed cottage 3; dales stone 2", "1.5 1; 2 4", 5.0),
     L("the Scottish cities", "GB", ((55.8, 56.0, -4.45, -4.0), (55.88, 56.0, -3.4, -3.05)), "harled house 3; scots tenement 2; british semi 2", "scots tenement 8; modern infill 1", "harled house 1", "2 1", most=5),
     L("Scotland", "GB", (54.95, 61.0, -8.0, -0.5), "harled house 4; whitewashed cottage 3; dales stone 1", "harled house 2; scots tenement 3", "whitewashed cottage 3; harled house 3", "1.5 3; 2 2", 6.0),
-    L("the brick and thatch of the south", "GB", ((50.5, 51.5, -3.0, -.9),), "forest cottage 4; village villa 4; british semi 2; thatched cottage 1.6", "village villa 4; london stock 2; harled house 1", "forest cottage 4; thatched cottage 2.5; village villa 2", "1.5 3; 2 4", 5.5, 2.5),
-    L("the Weald and the east", "GB", ((50.7, 53.0, -.9, 1.8),), "forest cottage 3; village villa 3; british semi 3; half timbered .8; thatched cottage .4", "london stock 5; village villa 2; half timbered .6", "forest cottage 4; thatched cottage 1; half timbered 1", "1.5 1; 2 5", 5.5),
+    L("the brick and thatch of the south", "GB", ((50.5, 51.5, -3.0, -.9),), "forest cottage 4; village villa 4; british semi 2; thatched cottage 1.6", "village villa 4; london stock 2; harled house 1", "forest cottage 4; thatched cottage 2.5; village villa 2", "1.5 3; 2 4", 8.0, 2.5),
+    L("the Weald and the east", "GB", ((50.7, 53.0, -.9, 1.8),), "forest cottage 3; village villa 3; british semi 3; half timbered .8; thatched cottage .4", "london stock 5; village villa 2; half timbered .6", "forest cottage 4; thatched cottage 1; half timbered 1", "1.5 1; 2 5", 8.0),
     L("Ireland", "IE", (), "whitewashed cottage 4; harled house 3; british semi 1", "harled house 3; london stock 2; whitewashed cottage 1", "whitewashed cottage 3; harled house 1", "1 2; 1.5 1; 2 3", 6.0),
     # --- France
     L("Brittany", "FR", (47.2, 48.95, -5.2, -1.6), "breton granite 6; harled house 2", "breton granite 5; harled house 1", "breton granite 1", "1.5 3; 2 2", 6.5),
@@ -247,3 +270,120 @@ def local(place: dict, lat: float, lon: float) -> Local | None:
     """The region with houses of its own that a place lies in."""
     cc = (place or {}).get("cc") or ""
     return next((q for q in LOCALS if q.holds(cc, lat, lon)), None)
+
+
+def waterside(home: Local) -> Local:
+    """The same region at the edge of the water, where most houses are of the kinds that stand on posts."""
+    own = tuple((n, q) for n, q in home.low if fa.FAMILIES[n].shore)
+    if not own:
+        return home
+    k = 4 * sum(q for _, q in home.low) / sum(q for _, q in own)
+    mix = lambda old: (*((n, q * k) for n, q in own), *(o for o in old if not fa.FAMILIES[o[0]].shore))
+    return replace(home, low=mix(home.low), high=mix(home.high), lone=mix(home.lone))
+
+
+def storeys(home: Local, area: float, rng) -> float:
+    """How many floors a house nobody measured has; a half is a floor under the roof. Huts have one."""
+    if area < 28:
+        return 1.0
+    return float(fa.pick(home.storeys, float(rng.random())))
+
+
+def plots(raw: list[tuple], home: Local, read: dict) -> list[tuple]:
+    """Rows of houses that the map draws as one outline, cut to the width one house has there. A front that a photo has
+    read stays as it is, and so do halls, churches and blocks of flats."""
+    out = []
+    pairs = shapely.STRtree([r[1] for r in raw]).query([r[1] for r in raw], predicate="dwithin", distance=.6)
+    joined = np.bincount(pairs[0], minlength=len(raw)) > 1
+    for (p, poly, near, xy), touches in zip(raw, joined):
+        c, s, high = p.get("class"), p.get("subtype"), p.get("height") or (p.get("num_floors") or 0) * 3.1
+        whole = c in fa.HOLY | fa.CIVIC | fa.SHED | {"school", "hospital", "hotel", "office", "retail"} or s in ("civic", "religious", "industrial", "agricultural", "education", "medical", "outbuilding")
+        if whole or high > 22 or p["id"] in read or p.get("look") or p.get("what") or p.get("part") or poly.area < 11 * home.plot or poly.area > 6000 or (not near and math.hypot(poly.centroid.x, poly.centroid.y) > 1500):
+            out.append((p, poly, near, xy))
+            continue
+        rng = np.random.default_rng(int(hashlib.sha1(p["id"].encode()).hexdigest()[:8], 16) + 7)
+        cells = _cut(poly, home.plot, rng, 1.9 * home.plot if touches else 18.0)
+        if len(cells) < 2:
+            out.append((p, poly, near, xy))
+            continue
+        for i, q in enumerate(cells):
+            t = {**p, "id": f"{p['id']}/{i}", "row": True}
+            step = float(rng.choice([-1, 0, 0, 0, 1])) + float(rng.uniform(-.12, .12))
+            if t.get("num_floors"):
+                t["num_floors"] = max(1, t["num_floors"] + round(step))
+            for k in ("height", "seen_height"):
+                if t.get(k):
+                    t[k] = max(2.6, t[k] + step * (2.9 if t[k] > 7 else .9))
+            out.append((t, q, near, np.asarray(q.exterior.coords)[:-1, :2]))
+    return out
+
+
+def _cut(poly, plot: float, rng, alone: float) -> list:
+    """An outline cut across its length into houses, and once down its middle where two rows stand back to back."""
+    from .roofs import principal
+    ang, long, wide = principal(poly)
+    c, s = math.cos(ang), math.sin(ang)
+    P = np.asarray(poly.exterior.coords)[:, :2]
+    u, v = P @ (c, s), P @ (-s, c)
+    if long < alone:  # what stands by itself and is no longer than this is one house
+        return [poly]
+    n = max(2, round(long / plot))
+    A = np.linspace(u.min(), u.max(), n + 1)
+    A[1:-1] += rng.uniform(-.14, .14, n - 1) * long / n
+    A[0] -= 1
+    A[-1] += 1
+    rows = max(1, round(wide / 13.0))
+    B = np.linspace(v.min(), v.max(), rows + 1)
+    B[0] -= 1
+    B[-1] += 1
+    good, scraps = [], []
+    for a0, a1 in zip(A, A[1:]):
+        for b0, b1 in zip(B, B[1:]):
+            box = shapely.Polygon([(a * c - b * s, a * s + b * c) for a, b in ((a0, b0), (a1, b0), (a1, b1), (a0, b1))])
+            cell = poly.intersection(box)
+            for g in getattr(cell, "geoms", [cell]):
+                if g.geom_type == "Polygon" and g.area > .5:
+                    (good if g.area > 5 * plot * .7 else scraps).append(g)
+    for q in scraps:  # what is left over goes to the neighbour it shares most wall with
+        if not good:
+            return [poly]
+        k = max(range(len(good)), key=lambda i: good[i].buffer(.02).intersection(q.buffer(.02)).area)
+        g = shapely.union_all([good[k].buffer(.01, join_style="mitre"), q.buffer(.01, join_style="mitre")]).buffer(-.01, join_style="mitre")
+        if g.geom_type != "Polygon":
+            return [poly]
+        good[k] = g
+    return good
+
+
+def settle(f: fa.Family, r) -> fa.Family:
+    """What houses of one family differ in, beyond the numbers in the building's record."""
+    if f.name == "salzkammergut":  # plaster to the eaves, a boarded gable, or boards from the first or second floor up
+        return replace(f, band=float(r.choice([0, 2, 3, 3, 4, 4])))
+    if f.name == "male block":  # no two owners bought the same windows
+        kind = r.integers(5)
+        ww, wh, sill, panes = ((1.9, 1.35, .9, (3, 1)), (1.2, 1.3, .9, (2, 1)), (.9, 1.2, .95, (1, 1)), (1.7, 2.1, .15, (2, 1)), (2.3, 1.6, .7, (4, 1)))[kind]
+        return replace(f, ww=ww, wh=wh, sill=sill, panes=panes, bay=float(max(ww + .5, r.uniform(2.3, 3.6))), fh=float(r.uniform(2.75, 3.15)), balcony=int(r.choice([SLAB, RUNNING, JULIET])))
+    return f
+
+
+def repaint(jobs: list, pairs, hood) -> None:
+    """Give every house one of its family's colours, and never that of the house beside it. Where a family names no trim,
+    its mouldings are painted with the wall."""
+    near: list[list[int]] = [[] for _ in jobs]
+    for a, b in zip(*pairs):
+        if a != b:
+            near[a].append(int(b))
+    done: dict[int, np.ndarray] = {}
+    for i, j in enumerate(jobs):
+        f = j.family
+        if j.tags.get("look") or j.tags.get("thing") or f.name not in OWN and f.trim:
+            continue
+        taken = [done[k] for k in near[i] if k in done]
+        r = np.random.default_rng(j.seed + 8)
+        order = [f.walls[k] for k in r.permutation(len(f.walls))]
+        best = next((c for c in order if all(np.abs(_rgb(c) - t).sum() > 34 for t in taken)), order[0])
+        done[i] = _rgb(best)
+        j.family = replace(f, walls=(best,), trim=f.trim or (best,))
+
+
+OWN = {f.name for f in HOUSES}

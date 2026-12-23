@@ -88,7 +88,7 @@ class Family:
     sides: float = 0.7  # chance of windows in a side wall that others stand close to
     knee: float = 0.0  # wall over the top floor under the slope of the roof: a storey and a half
     corners: float = 0.0  # width of the boards down the corners of a timber house
-    thick: float = 0.17  # depth of the roof's edge
+    thick: float = 0.17  # depth of the roof's edge; under 0.12 the tiles end with no board before them
     thatch: bool = False  # that edge is the roof's own stuff
     jetty: float = 0.0  # metres the upper floors stand out over the ground floor
     frame: float = 0.0  # chance that the timbers show
@@ -318,15 +318,16 @@ def standing(mix, year: int | None):
     return [q for q in mix if SINCE.get(q[0], 0) <= (year or 9999)] or list(mix)
 
 
-def choose(p: dict, height: float, area: float, where: str, rng, block: float, lone: bool = False, town: bool = True, year: int | None = None) -> Family:
-    """What a building looks like, by what is known of it; `year` where the world is to be as it was."""
-    f = _choose(p, height, area, where, rng, block, lone, town)
+def choose(p: dict, height: float, area: float, where: str, rng, block: float, lone: bool = False, town: bool = True, year: int | None = None, home=None) -> Family:
+    """What a building looks like, by what is known of it; `year` where the world is to be as it was, `home` the region with
+    houses of its own that it lies in (vernacular.py)."""
+    f = _choose(p, height, area, where, rng, block, lone, town, home)
     if year and SINCE.get(f.name, 0) > year:
         f = FAMILIES[pick(standing(TALL[where] if height > 27 else MIX[where + "+" if height > 10 else where], year), float(rng.random()))]
     return f
 
 
-def _choose(p: dict, height: float, area: float, where: str, rng, block: float, lone: bool, town: bool) -> Family:
+def _choose(p: dict, height: float, area: float, where: str, rng, block: float, lone: bool, town: bool, home=None) -> Family:
     """`block` is a number shared by neighbours, so that a street has a character and not one of everything. `lone` buildings
     stand in open country: no town blocks there, and in the north all is timber. Outside a `town`
     the villages keep to houses, large ones too."""
@@ -334,6 +335,17 @@ def _choose(p: dict, height: float, area: float, where: str, rng, block: float, 
     r = float((rng.random() * 0.55 + block * 0.45 + rng.random() * 0.12) % 1)
     if c in HOLY or s == "religious" and c not in ("mosque", "temple", "synagogue", "shrine", "presbytery") and where not in ("s_asia", "arid"):
         return FAMILIES["church"]
+    if home:
+        low, high = (home.lone if lone else home.low), home.high
+        lead = FAMILIES[low[0][0]]
+        wooden = lead.skin in (DECK, CLAPBOARD)
+        if (c in CIVIC or s == "civic") and c not in ("castle", "palace") and area < 700 and height < 14:
+            return FAMILIES[pick(high, r)]
+        if c == "boathouse" and "sea house" in {n for n, _ in (*low, *high)}:
+            return FAMILIES["sea house"]
+        if (c in SHED or s in ("agricultural", "outbuilding")) and area < 500 and (wooden or where in ("alps", "north")):  # barns of the region's own boards
+            own = next((FAMILIES[n] for n, _ in (*low, *high) if FAMILIES[n].skin == DECK), lead)
+            return replace(FAMILIES["shed"], walls=own.walls, trim=own.trim, roof=own.roof, roof_skin=own.roof_skin, skin=DECK, pitched=1, pitch=own.pitch, corners=own.corners, shore=own.shore, boards=own.boards)
     if where == "alps" and area < 1200 and height < 16 and c not in ("castle", "palace") and (c in CIVIC or s == "civic"):
         return FAMILIES["alpine"]  # a village's museum and council sit in a house like the others
     if c in CIVIC and area > 250 and height > 6 or s in ("civic", "religious") and area > 400:
@@ -342,7 +354,7 @@ def _choose(p: dict, height: float, area: float, where: str, rng, block: float, 
         return replace(FAMILIES["shed"], walls=FAMILIES["alpine timber"].walls, trim=("#5a5148", "#54392a"), roof=FAMILIES["alpine"].roof, skin=DECK, pitched=.95, pitch=.6)
     if c in SHED or s in ("industrial", "agricultural", "outbuilding") or s == "commercial" and area > 1800 and height < 11:
         return replace(FAMILIES["shed"], walls=FAMILIES["nordic timber" if where == "north" else "log cabin"].walls, trim=FAMILIES["nordic timber" if where == "north" else "shed"].trim, skin=DECK, pitched=.9, pitch=.5) if where in ("mountain", "north") and area < 500 else FAMILIES["shed"]
-    if lone and where == "north" and height < 13 and m in (None, "wood") and s not in ("commercial", "transportation", "education", "medical"):
+    if not home and lone and where == "north" and height < 13 and m in (None, "wood") and s not in ("commercial", "transportation", "education", "medical"):
         f = FAMILIES["nordic cabin" if area < 75 or r < .45 else "nordic timber"]
         f = replace(f, roof_skin=SEAM, roof=FAMILIES["nordic cabin"].roof, pitch=.55)
         return replace(f, roof=("#5f6b3c", "#6a7040"), roof_skin=STUCCO, chimney=.4) if f.name == "nordic cabin" and rng.random() < .16 else f  # turf
@@ -365,6 +377,10 @@ def _choose(p: dict, height: float, area: float, where: str, rng, block: float, 
         return FAMILIES["cycladic"]
     if (s in ("commercial", "medical", "education") or c == "office") and height > 13 and area > 500 and rng.random() < 0.6:
         return FAMILIES[pick((("office ribbon", 2), ("office grid", 2), ("curtain wall", 1)), r)]
+    if home:
+        plain = c in ("house", "detached", "bungalow", "cabin", "farm", "semidetached_house", "static_caravan", "boathouse")
+        small = plain or lone and height < 12 or area < 180 and height < home.most * 3.1 or not town and area < 700 and height < 10.5
+        return FAMILIES[pick(low if small else high, r)]
     if c in ("house", "detached", "bungalow", "cabin", "farm", "semidetached_house", "static_caravan"):
         return FAMILIES[pick(MIX[where], r)]
     small = lone and height < 12 or area < 180 and height < 9.5 if where not in ("sf", "nyc") else height < 13.5
@@ -379,7 +395,8 @@ def settle(f: Family, seed: int) -> Family:
     r = np.random.default_rng(seed + 4)
     one = lambda t: (t[int(r.integers(len(t)))],) if t else t
     rhythm, every, rail, own = one(f.rhythm), one(f.every), one(f.rail), one(f.loggia)
-    return replace(f, rhythm=rhythm, every=every, rail=rail, loggia=own if r.random() < f.loggias else ())
+    f = replace(f, rhythm=rhythm, every=every, rail=rail, loggia=own if r.random() < f.loggias else ())
+    return vernacular.settle(f, r)
 
 
 # places with a front on the street, by the words in Overture's category
