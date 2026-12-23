@@ -80,19 +80,21 @@ export function yonder(p: N, n: N, eye: N, sun: N, foot: N, wood: N, town: N, ba
       const g = texture(noiseTexture(), p.xz.div(41)).g;
       col.assign(mix(col, vec3(0.05, 0.075, 0.03), found.oneMinus().mul(smoothstep(0.45, 0.6, g)).mul(0.8)));
     }).Else(() => {
-      const at = floor(p.xz.div(TREE)).toVar();
+      const at = floor(p.xz.div(TREE)).toVar(), lift = texture(noiseTexture(), p.xz.div(170)).r.sub(0.5).mul(7).min(1.5).toVar(); // stands of older trees over younger ones
+      // boughs, so that no crown is a ball: they push its edge about and turn its face
+      const bough = texture(noiseTexture(), vec2(p.x.add(p.z.mul(0.6)), p.z.sub(p.x.mul(0.6)).add(p.y.mul(2))).div(13)).rgb.sub(0.5).toVar();
       col.assign(base.mul(0.4));
       open.assign(0.5);
       for (let i = 0; i < 3; i++) {
         If(found.lessThan(0.5), () => {
-          const h = hash(at).toVar(), r = h.x.mul(1.6).add(3.9).toVar(), xz = at.add(0.5).add(h.yz.sub(0.5).mul(0.45)).mul(TREE).sub(p.xz).toVar();
-          const m = vec3(xz.x, dot(xz, lean).sub(r.mul(h.w.mul(0.9).add(0.25))), xz.y).toVar(); // its middle: some stand over the others
-          const along = dot(m, s).toVar(), off = m.sub(s.mul(along)).toVar(), miss = dot(off, off).toVar();
+          const h = hash(at).toVar(), r = h.x.mul(h.x).mul(2.6).add(3.3).toVar(), xz = at.add(0.5).add(h.yz.sub(0.5).mul(0.7)).mul(TREE).sub(p.xz).toVar();
+          const m = vec3(xz.x, dot(xz, lean).sub(r.mul(h.w.mul(1.3).add(0.1))).add(lift), xz.y).toVar(); // its middle: some stand over the others
+          const along = dot(m, s).toVar(), off = m.sub(s.mul(along)).toVar(), miss = dot(off, off).mul(bough.x.mul(1.5).add(1)).toVar();
           If(miss.lessThan(r.mul(r)).and(along.greaterThan(r.negate())), () => {
             found.assign(1);
             const hit = s.mul(along.sub(sqrt(r.mul(r).sub(miss)))).sub(m).div(r).toVar();
-            out.assign(normalize(hit.add(vec3(0, 0.25, 0))));
-            col.assign(base.mul(mix(vec3(0.95, 1, 0.9), vec3(1.5, 1.35, 1.2), h.y.mul(h.y))).mul(h.z.mul(0.5).add(0.85)));
+            out.assign(normalize(hit.add(vec3(0, 0.25, 0)).add(bough.mul(1.5))));
+            col.assign(base.mul(mix(vec3(0.95, 1, 0.9), vec3(1.4, 1.3, 1.15), h.y.mul(h.y))).mul(h.z.mul(0.5).add(0.85)).mul(bough.y.mul(1.1).add(1)));
             open.assign(hit.y.mul(0.35).add(0.7).clamp(0.4, 1));
           });
           at.addAssign(floor(p.xz.add(way.mul(TREE * (i + 1))).div(TREE)).sub(floor(p.xz.add(way.mul(TREE * i)).div(TREE))));
