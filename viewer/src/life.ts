@@ -141,6 +141,7 @@ class Site {
     if (on === 'edge') return w > -1.6 && w < 0.7 && s < 0.5;
     if (this.hides.has(c) || g.built(x, z) || !this.open(x, z)) return false;
     if (on === 'shore') return (c === SAND || c === ROCK || c === GRAVEL || c === GRASS || c === SCRUB || c === SOIL) && s < 0.7 && !this.wet(x, z) && this.shore(x, z, 26);
+    if (on === 'haul') { const up = g.height(x, z) - this.sea; return (c === SAND || c === ROCK || c === GRAVEL) && s < 0.4 && up > 1.6 && up < 6 && !this.wet(x, z) && this.shore(x, z, 45); } // where seals lie: out of the waves' reach, and near enough to flee to them
     if (this.wet(x, z) || w < 1.2 || g.height(x, z) < this.sea + 4) return false; // above the beach
     if (on === 'paving') return (c === PAVING || c === COBBLE) && s < 0.2;
     if (on === 'crag') return c !== ASPHALT && c !== PAVING && s > 0.12 && s < 1.05;
@@ -248,7 +249,7 @@ export class Life {
     // room to walk side on to the eye is the best way to be seen; on a crag good ground comes in scraps and a turn will do
     const shy = s.on === 'pasture' || small ? 0 : crag ? 80 : 30, side = Math.max(1.6, S * 1.7), room0 = (on: string, L: number, x: number, z: number) => this.loop(site, on, x, z, site.across(x, z) + 1.571, L, side) > 0.75;
     const seek = (on: string, L: number, shy: number) => site.find(r, (x, z) => site.suits(on, x, z, 6) && site.lonely(x, z, shy) && (!L || room0(on, L, x, z)), S * 0.8, best, crag ? 90 : small ? 9 : before ? 40 : 16, crag ? 420 : small ? 110 : 240, 1400, false, crag ? 0 : Math.min(long * 0.85 * Math.sqrt(s.count), 9));
-    const c = seek(s.on, crag ? 2 : 10, shy) ?? seek(s.on, 0, shy / 2) ?? (s.on === 'pasture' || s.on === 'bare' || small ? seek('grass', 0, shy) : null) ?? (small ? seek('rock', 0, shy) ?? seek('bare', 0, shy) : null);
+    const c = seek(s.on, crag ? 2 : 10, shy) ?? seek(s.on, 0, shy / 2) ?? (s.on === 'pasture' || s.on === 'bare' || (small && s.on !== 'haul') ? seek('grass', 0, shy) : null) ?? (small && s.on !== 'haul' ? seek('rock', 0, shy) ?? seek('bare', 0, shy) : null);
     if (!c) return false;
     const on = [s.on, 'grass', 'rock'].find((q) => site.suits(q, c[0], c[1], 6)) ?? 'bare', turnR = Math.max(1.6, S * 1.7) * (B.rear ? 2 : 1), across = site.across(c[0], c[1]) + (r() < 0.5 ? 1 : -1) * Math.PI / 2, placed: [number, number][] = [];
     // the way they face: side on to the eye if the ground lets them, and room to walk on

@@ -67,7 +67,7 @@ const FORMS: Record<string, Bird> = {
   duck: DUCK,
   merganser: { ...DUCK, bill: { len: .090, r: .012, hook: .5 }, head: .054, neck: { len: .12, r: .038, stand: .12 }, body: [.54, .104], stand: { ...DUCK.stand, neck: 74 }, draught: .50 },
   coot: { ...DUCK, bill: { len: .075, r: .018, hook: 0 }, head: .064, neck: { len: .08, r: .046, stand: .11 }, body: [.52, .150], tail: { len: .08, root: .05, tip: .04, fork: 0 }, draught: .40 },
-  ostrich: { ...HERON, bill: { len: .070, r: .020, hook: .1, flat: 1.3 }, head: .042, neck: { len: .50, r: .034, stand: .62 }, body: [.62, .215], tail: { len: .20, root: .07, tip: .10, fork: -.05 }, wing: { ...HERON.wing, span: 1.2, root: .34, wrist: .30 }, stand: { lean: 4, neck: 96, leg: .62, thick: .026, past: 0 }, trail: 0 },
+  ostrich: { ...HERON, bill: { len: .070, r: .020, hook: .1, flat: 1.3 }, head: .042, neck: { len: .50, r: .034, stand: .62 }, body: [.62, .215], tail: { len: .20, root: .07, tip: .10, fork: -.05 }, wing: { ...HERON.wing, span: 1.0, root: .30, wrist: .26, fore: 0 }, stand: { lean: 4, neck: 96, leg: .62, thick: .026, past: 0 }, trail: 0 },
   goose: { ...DUCK, bill: { len: .066, r: .021, hook: 0, flat: 1.2 }, head: .044, neck: { len: .26, r: .032, stand: .28 }, body: [.44, .112], wing: { span: 1.85, root: .25, wrist: .25, at: .42, fore: .07, sweep: 10, long: .86, open: .4, blunt: .25 }, fly: { arm: 7, hand: -2, beat: 32, hz: 3.4, share: 1, speed: 16 }, stand: { lean: 10, neck: 92, leg: .12, thick: .014, past: 0 } },
   swan: { ...DUCK, bill: { len: .070, r: .019, hook: 0, flat: 1.2 }, head: .034, neck: { len: .40, r: .027, stand: .48 }, body: [.42, .118], tail: { len: .09, root: .05, tip: .035, fork: -.06 }, wing: { span: 1.55, root: .24, wrist: .23, at: .42, fore: .06, sweep: 8, long: .84, open: .35, blunt: .25 }, fly: { arm: 7, hand: -2, beat: 30, hz: 2.9, share: 1, speed: 16 }, stand: { lean: 2, neck: 108, leg: .10, thick: .014, past: -.16 }, draught: .36 },
   heron: HERON,
@@ -257,6 +257,7 @@ function paintBird(f: Flesh, B: Bird, c: Dress, form: string, o: { ns: number; h
     } else if (p.part === NAPE && p.side === 9) k = tone(bill, dark, p.v < -.2 && p.t < .9 ? .25 : 0); else if (p.part === NAPE) {
       const q = (p.t - o.ns) / (1 - o.ns), h = ease(mix(o.hs, 1, -.35), mix(o.hs, 1, -.02), p.t);
       k = tone(neck, head, h);
+      if (form === 'ostrich') k = tone(breast, k, ease(.10, .22, q)); // feathered to the foot of its neck
       if (c.neck && form === 'duck') k = h > .5 ? head : neck;
       if (c.cap && p.v > .12 && p.t > mix(o.hs, 1, .02)) k = c.cap;
       if (c.mask && p.t > mix(o.hs, 1, .45) && Math.abs(p.v - .1) < .6) k = c.mask;
