@@ -80,30 +80,6 @@ class Slab:
         d, i = cKDTree(pts * [1, flat] % box, boxsize=box).query(q, k=k, workers=-1)
         return d.reshape(self.n, self.n, k).astype(F), i.reshape(self.n, self.n, k)
 
-    def broken(self, each, lean=.5, k=7, at=None, flat=1.0, hollow=False):
-        """A face of flat chips about `each` metres across that meet in sharp edges, each leaning by about `lean`. Metres."""
-        x, y = at or (self.x, self.y)
-        pts = self.seeds(each)
-        _, i = self.near(pts, k, (x, y), flat)
-        g = self.rng.normal(0, lean, (len(pts), 2)).astype(F)
-        o = (self.rng.uniform(-.35, .35, len(pts)) * each * lean).astype(F)
-        half, best = self.size / 2, None
-        for q in range(k):
-            j = i[..., q]
-            dx = (x - pts[j, 0].astype(F) + half) % self.size - half
-            dy = (y - pts[j, 1].astype(F) + half) % self.size - half
-            h = o[j] + g[j, 0] * dx + g[j, 1] * dy + 1.5 * lean * np.hypot(dx, dy * flat) * (-1 if hollow else 1)
-            best = h if best is None else (np.maximum(best, h) if hollow else np.minimum(best, h))
-        return (best - best.mean()).astype(F)
-
-    def crumble(self, big, small, lean=.5, keep=.8, **kw):
-        """Broken faces upon broken faces, from `big` to `small` metres, each half the last."""
-        h, e, a = np.zeros((self.n, self.n), F), big, 1.0
-        while e >= small and e > self.px * 3:
-            h += self.broken(e, lean * a, **kw)
-            e, a = e / 2.2, a * keep
-        return h
-
     # -------------------------------------------------------------------------------------------------- joints and beds
     def beds(self, thick, spread=.5, wave=.02, at=None):
         """Level beds of about `thick` metres. Gives which bed a point lies in, how far it is from the nearest plane between two, and how
@@ -117,124 +93,12 @@ class Slab:
         lo = y % self.size - edge[i]
         return i, np.minimum(lo, t[i] - lo).astype(F), (lo / t[i]).astype(F), t[i].astype(F)
 
-    def joints(self, bed, thick, ratio=1.4, spread=.45, wave=.02, x=None):
-        """Upright joints in each bed, about `ratio` times as far apart as it is thick, as beds do break. Gives a number for each block, how
-        far the nearest joint is, and where along its block a point lies (0 to 1)."""
-        x = self.x if x is None else x
-        who, near, along = np.zeros(bed.shape, np.int32), np.full(bed.shape, 9e9, F), np.zeros(bed.shape, F)
-        n = 0
-        for b in np.unique(bed):
-            m = bed == b
-            c = max(1, round(self.size / (float(thick[m][0]) * ratio)))
-            w = np.exp(self.rng.normal(0, spread, c))
-            w = w / w.sum() * self.size
-            edge, slide = np.r_[0, np.cumsum(w)][:-1], self.rng.uniform(0, self.size)
-            q = (x[m] + slide + wave * self.ring(self.y[m], self.size / 2, .02, .9)) % self.size
-            i = np.searchsorted(edge, q, side="right") - 1
-            lo = q - edge[i]
-            who[m], near[m], along[m] = n + i, np.minimum(lo, w[i] - lo), lo / w[i]
-            n += c
-        return who, near, along
-
-    def cuts(self, each, sets, ratio=.5, wave=.03, small=.02, least=.35):
-        """The face cut again and again along the directions `sets` (degrees over the level), each new crack ending at an older one, till pieces are
-        about `each` metres. Gives a number for each piece, how far the nearest crack is, and how old that is (0 the oldest, near 1 the youngest)."""
-        x, y = self.warp(self.size / 2, wave, small, .9)
-        x, y = x + .022 * self.size * self.ring(self.y, self.size, self.size / 3), y + .022 * self.size * self.ring(self.x, self.size, self.size / 3)  # so that the square's own edge is no straight line
-        X, Y = (x % self.size).ravel(), (y % self.size).ravel()
-        who = np.zeros(self.n**2, np.int32)
-        near = np.minimum(np.minimum(X, self.size - X), np.minimum(Y, self.size - Y)).astype(F)
-        age = np.full(self.n**2, .6, F)
-        count, todo = [1], [(np.arange(self.n**2), 0)]
-        while todo:
-            at, depth = todo.pop()
-            area = len(at) * self.px**2
-            if area < each**2 * self.rng.uniform(least, 2.2) or len(at) < 64:
-                continue
-            px, py = X[at], Y[at]
-            # across its longer way, as stone does
-            best = None
-            for a in self.rng.permutation(sets)[:3]:
-                r = math.radians(a + self.rng.normal(0, 7))
-                d = -math.sin(r) * px + math.cos(r) * py
-                w = np.ptp(d)
-                if best is None or w > best[0]:
-                    best = w, d, r
-            w, d, r = best
-            t = math.cos(r) * px + math.sin(r) * py
-            c = np.quantile(d[:: max(1, len(d) // 4000)], self.rng.uniform(.5 - ratio / 2, .5 + ratio / 2))
-            d = d - c + wave * .6 * self.ring(t, self.size / 3, small, 1.0) * min(1, w / each)
-            old = min(1, depth / 8)
-            s = np.abs(d)
-            m = s < near[at]
-            near[at] = np.where(m, s, near[at])
-            age[at] = np.where(m, old, age[at])
-            up = d > 0
-            who[at[up]] = count[0]
-            count[0] += 1
-            todo += [(at[up], depth + 1), (at[~up], depth + 1)]
-        q = (self.n, self.n)
-        return who.reshape(q), near.reshape(q), age.reshape(q)
-
     def each(self, who, lo=-1.0, hi=1.0, bell=False):
         """A number for every piece."""
         r = self.rng.normal(0, 1, who.max() + 1) if bell else self.rng.uniform(lo, hi, who.max() + 1)
         return r[who].astype(F)
 
-    def lean(self, who, much):
-        """Every piece tilted its own way, metres."""
-        g = self.rng.normal(0, much, (who.max() + 1, 2)).astype(F)
-        c = np.stack([np.angle(ndimage.mean(np.exp(2j * np.pi * q / self.size).real, who, np.arange(who.max() + 1)) + 1j * ndimage.mean(np.sin(2 * np.pi * q / self.size), who, np.arange(who.max() + 1))) / 2 / np.pi * self.size for q in (self.x, self.y)], 1).astype(F)
-        half = self.size / 2
-        return g[who, 0] * ((self.x - c[who, 0] + half) % self.size - half) + g[who, 1] * ((self.y - c[who, 1] + half) % self.size - half)
-
     # ------------------------------------------------------------------------------------------------------- weathering
-    def scabs(self, big, small, share, deep, edge=.002, rough=1.15, along=1.0, turn=0.0, field=None):
-        """Where the skin has come off: a `share` of the face lies `deep` metres lower behind a ragged edge. Gives metres (0 or less) and where."""
-        q = self.noise(big, small, rough, along, turn) if field is None else field
-        cut = float(np.quantile(q[::4, ::4], share))
-        slope = max(float(np.abs(np.gradient(q, self.px)[0]).mean()), 1e-6)
-        off = 1 - step(cut - edge * slope, cut + edge * slope, q)
-        return -deep * off, off
-
-    def pits(self, each, radius, spread=.5, deep=.6, share=1.0, flat=1.0, lip=0.0, where=None):
-        """Round holes about `radius` metres wide, a share of one every `each` metres. Metres (0 or less), and how far in one is."""
-        p = self.seeds(each)
-        r = (radius * np.exp(self.rng.normal(0, spread, len(p))) * (self.rng.random(len(p)) < share)).astype(F)
-        if where is not None:
-            j = (((self.size - p[:, 1]) / self.px).astype(int) % self.n, (p[:, 0] / self.px).astype(int) % self.n)
-            r *= where[j]
-        x, y = self.warp(radius * 4, radius * .22, radius * .3)
-        h, hole = np.zeros_like(x), np.zeros_like(x)
-        d, i = self.near(p, 3, (x, y), flat)
-        for k in range(3):
-            R = np.maximum(r[i[..., k]], 1e-9)
-            t = np.clip(1 - d[..., k] / R, 0, 1)
-            h = np.minimum(h, -deep * R * np.sqrt(t * (2 - t)))
-            hole = np.maximum(hole, step(0, .35, t))
-        return h, hole
-
-    def discs(self, each, radius, share=1.0, spread=.6, ragged=.25, where=None):
-        """Lichen: patches that grow outward from a point and stop where they meet. Gives how far in (0 outside, 1 the middle) and which."""
-        p = self.seeds(each)
-        r = (radius * np.exp(self.rng.normal(0, spread, len(p))) * (self.rng.random(len(p)) < share)).astype(F)
-        if where is not None:
-            j = (((self.size - p[:, 1]) / self.px).astype(int) % self.n, (p[:, 0] / self.px).astype(int) % self.n)
-            r *= where[j]
-        d, i = self.near(p, 4)
-        frill = 1 + ragged * self.noise(radius * .8, radius * .12, 1.0)
-        best, who = np.zeros((self.n, self.n), F), np.zeros((self.n, self.n), np.int32)
-        for k in range(4):
-            R = r[i[..., k]]
-            t = 1 - d[..., k] * frill / np.maximum(R, 1e-9)
-            m = t > best
-            best, who = np.where(m, t, best), np.where(m, i[..., k], who)
-        return best, who
-
-    def worn(self, h, metres, much=1.0):
-        """Edges rounded off and hollows left as they are, as rain does."""
-        s = self.blur(h, metres)
-        return h - much * np.maximum(h - s, 0)
 
     def hollow(self, h, metres):
         """How far below its surroundings a point lies, in shares of `metres`: over 0 in hollows, under 0 on edges."""
@@ -263,10 +127,10 @@ class Slab:
         return gx, gy
 
 
-def lit(s: Slab, h, colour, sun=(-.62, .55, .56), rough=.9, exposure=1.0, sky=.22):
-    """A photo of it by the sun and the sky, to judge it by."""
+def lit(s: Slab, h, colour, sun=(-.62, .55, .56), rough=.9, exposure=1.0, sky=.22, tilt=None):
+    """A photo of it by the sun and the sky, to judge it by. `tilt` are its slopes where they are known better than from the height."""
     L = np.array(sun) / np.linalg.norm(sun)
-    gx, gy = s.slope(h)
+    gx, gy = s.slope(h) if tilt is None else tilt
     n = np.stack([-gx, -gy, np.ones_like(gx)], -1)
     n /= np.linalg.norm(n, axis=-1, keepdims=True)
     shade = np.ones_like(h)

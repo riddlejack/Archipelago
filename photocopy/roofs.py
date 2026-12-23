@@ -297,6 +297,8 @@ def wings(poly) -> tuple[float, list[tuple[float, float, float, float]]]:
     """The footprint as a few rectangles in its own frame, largest first; one when nothing better fits."""
     ang, _, _ = principal(poly)
     turned = shapely.transform(poly, lambda p: np.column_stack(_uv(p, ang)))
+    if not turned.is_valid:  # a footprint whose walls touch or cross once it is turned: its largest sound part
+        turned = max(_parts(turned.buffer(0)), key=lambda q: q.area, default=shapely.box(*turned.bounds))
     todo, done = [turned], []
     while todo and len(todo) + len(done) < 7:
         p = todo.pop()

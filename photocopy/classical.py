@@ -17,7 +17,7 @@ from . import masses as ms
 from . import ornament as o
 from . import roofs
 from .masses import Side
-from .ornament import BLANK, HOLE, LEVEL, PITCHED, TIMBER, TRIM
+from .ornament import BLANK, GLASS, HOLE, LEVEL, PITCHED, TIMBER, TRIM
 
 
 def chains(S: list[Side], same=0.4) -> list[list[Side]]:

@@ -105,7 +105,11 @@ class Mesh:
         self.U += uv if uv is not None else [(0.0, 0.0)] * len(pts)
         self.K += [kind] * len(pts)
         self.R += [row] * len(pts)
+        self.dress(kind, len(pts))
         self.T += [(o, o + i, o + i + 1) for i in range(1, len(pts) - 1)]
+
+    def dress(self, kind, k):
+        """Told of every k corners as they come, by whoever adds them: kit.Kit keeps what they are made of."""
 
     def upright(self, a, b, y0, y1a, y1b, kind=BLANK, row=0, u0=0.0, y0b=None):
         """A wall from a to b, left to right seen from outside."""
@@ -261,6 +265,8 @@ def _offset(ring, out):
 
 def build_one(j: Job):
     poly = j.poly
+    if not poly.is_valid:  # walls that touch or cross: its largest sound part stands, and the town with it
+        j.poly = poly = max(roofs._parts(poly.buffer(0)), key=lambda q: q.area, default=shapely.Polygon())
     if poly.is_empty or poly.area < 4 and not j.tags.get("look"):
         return None
     rng = np.random.default_rng(j.seed)
@@ -538,6 +544,8 @@ def _wall(j, M, b, p, q, d, L, pts, ts, ys, g, face, foot, k, along, style, rng,
         carpentry.timbers(M, p, d, L, g, n, f, lambda u: float(np.interp(u / L, ts, ys)), TRIM, j.seed + k, low or jetty > .1)
     if street and n and j.near and style["porch"] and low == 0 and not mask and not tall:
         carpentry.porch(M, p, d, L, g, f, door, n, room, foot if j.floor is None else j.floor - .3, rng, _slope, TIMBER, TRIM)
+    if street and n and j.near and f.skirt and g.floors and low == 0 and not mask:
+        carpentry.skirt(M, p, d, L, g.first + .12, min(f.skirt, room - .3), _slope, TRIM)
     if j.near and f.loggia and f.rail[0] == fa.OUTSIDE and n and g.floors > 1:
         _stacks(j, M, p, d, L, g, n)
     out, tall = f.cornice
@@ -1078,6 +1086,7 @@ def raise_all(w, log) -> None:
     if towers:
         from .bridges import supports
         towers = [shapely.union_all([b, *(p for p in supports(w) if p.intersects(b))]) for b in towers]
+    decks = [b for b in w.data.get("bridges") or [] if b.outline is not None]
     found = [q for q in _footprints(w) if q[0].get("class") != "bridge_structure" and not said.get(q[0]["id"], {}).get("gone")]
     for p, poly, near in _apart(w, found, landmarks.know(w, found)):
         poly = shapely.make_valid(poly.simplify(0.06 if p.get("what") else 0.25 if near else 0.8))
@@ -1130,6 +1139,11 @@ def raise_all(w, log) -> None:
         else:
             laser, height = _laser(w, poly, mean, h if (h := p.get("height")) and h > (0 if what else 1.9) else None, near, bool(what))
         grounds.append(mean)
+        over = next((b for b in decks if b.outline.intersection(poly).area > .08 * poly.area), None)
+        if over is not None and height:  # what was measured is the bridge that passes over it
+            clear = float(over.deck(shapely.LineString(over.c).project(poly.centroid))) - mean
+            if clear > 7 and height > .55 * clear:
+                laser, height = None, float(np.clip(.25 * clear, 3.5, 14))
         slender = (height or 0) > 2.2 * math.sqrt(poly.area)
         if slender and not what and p.get("class") not in SLENDER and not p.get("num_floors") and not p.get("part"):
             laser, height = None, 4.0  # what was measured is the tree over a hut
@@ -1148,7 +1162,9 @@ def raise_all(w, log) -> None:
         else:
             if guess is None and not seen:  # its floors come first: a house of four is not of a kind that has two
                 floors = known.storeys(home, poly.area, count > 70 and beside > 1, np.random.default_rng(seed + 9))
-            fam = fa.choose(p, guess or seen or (floors * 2.9 + .5 if home else 8), poly.area, where, rng, block, bool(lone), bool(count > 160), year, quay if near and shore and shore(xy[:, 0], xy[:, 1])[0].min() < 9 else home, known.lean)
+            fam = fa.choose(p, guess or seen or (floors * 2.9 + .5 if home else 8), poly.area, where, rng, block, bool(lone), bool(count > 160), year, quay if near and shore and shore(xy[:, 0], xy[:, 1])[0].min() < 9 else home, known.lean, max(0.0, mean - base))
+            if not home:
+                fam = vernacular.roofed(fam, known, guess or seen or 8, w.place.get("cc") or "", np.random.default_rng(seed + 11))
             fam = known.painted(fam, "flats" if poly.area > 420 else "house", seed)
             read = said.get(key) or {}
             fam = fronts.told(said.get(key), fam, where, (guess or seen or 8) >= 13.5, year)

@@ -166,3 +166,28 @@ def test_what_somebody_saw_wins_over_every_count():
     say["house.wall"] = dict(value={"brick": 1})
     mix = dict(v.Counted(27.674, 85.429, fact).lean((("newari house", 1), ("painted concrete", 3)), "house"))
     assert mix["newari house"] > .95 * sum(mix.values())
+
+
+def test_a_country_without_a_region_takes_the_roofs_counted_there():
+    known = v.Counted(49.8, 24.0)  # Lviv
+    plain, rng = fa.FAMILIES["spanish town"], np.random.default_rng(1)
+    got = [v.roofed(plain, known, 6, "UA", rng) for _ in range(300)]
+    flat = known.shape["house"].shares["flat"]
+    assert abs(np.mean([f.pitched == 0 for f in got]) - flat) < .15
+    assert len({f.roof_skin for f in got}) > 1
+    assert v.roofed(fa.FAMILIES["church"], known, 6, "UA", rng) is fa.FAMILIES["church"]
+
+
+def test_tall_houses_are_not_all_boards():
+    home = v.local({"cc": "AT"}, 47.56, 13.65)
+    got = [fa._choose({}, 6, 120, "alps", np.random.default_rng(i), .5, False, True, home, fall=5) for i in range(200)]
+    assert all(f.skin != fa.DECK for f in got)
+
+
+def test_a_tall_building_is_not_a_tall_cottage():
+    home = v.local({"cc": "RU"}, 62.03, 129.73)  # Yakutsk
+    blocks = [fa._choose({}, 15, 900, "east_europe", np.random.default_rng(i), .5, False, True, home).name for i in range(100)]
+    assert not {"log izba", "german house"} & set(blocks)
+    home = v.local({"cc": "AU"}, -27.47, 153.02)  # Brisbane
+    blocks = [fa._choose({}, 20, 500, "australia", np.random.default_rng(i), .5, False, True, home).name for i in range(100)]
+    assert "queenslander" not in blocks
