@@ -954,8 +954,10 @@ def stumps(w) -> None:
     """At the walls of a river held level through a town, what the laser's metre grid has between the street and the bed is neither: a cell
     half on the wall. Drawn it is a lump of ground standing in the water before the wall. Those go down to the bed; a quay is broad and level, and stays."""
     from . import folk
-    wet, level = (w.data.get("wet") or {}).get(0), (w.data.get("water_level") or {}).get(0)
-    if not w.data.get("held") or wet is None or level is None or folk.where(w).town <= .55:
+    if not w.data.get("held") or folk.where(w).town <= .55:
+        return
+    wet, level = w.data["wet"].get(0), w.data["water_level"].get(0)
+    if wet is None or level is None:
         return
     h = w.ground[0]
     far, (i, j) = ndimage.distance_transform_edt(~wet, return_indices=True)
