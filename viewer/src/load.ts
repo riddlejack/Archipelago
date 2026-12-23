@@ -146,7 +146,7 @@ export interface WorldDoc {
   bays?: [number, number, number, 1 | -1][];
   ocean: { level: number } | null;
   /** c class, w width, n name, p x y z ..., o one way: 1 along the line, -1 against it */
-  streets: { c: string; w: number; n: string | null; p: number[]; o?: -1 | 1; /** it runs over a bridge */ b?: 1; /** through open country, no town near */ f?: 1; /** on a campus, its wires under the ground */ u?: 1; /** its strips from left to right: photocopy/lanes.py */ x?: [number, number, StripUse, -1 | 0 | 1][] }[];
+  streets: { c: string; w: number; n: string | null; p: number[]; o?: -1 | 1; /** it runs over a bridge */ b?: 1; /** through open country, no town near */ f?: 1; /** a private one */ v?: 1; /** on a campus, its wires under the ground */ u?: 1; /** its strips from left to right: photocopy/lanes.py */ x?: [number, number, StripUse, -1 | 0 | 1][] }[];
   /** how roads look here (road_tables.py) and what drives on them (traffic_tables.py) */
   roads?: import('./road-doc').RoadLook;
   traffic?: import('./road-doc').TrafficLook;

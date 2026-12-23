@@ -7,7 +7,7 @@ import json
 import math
 import re
 import sys
-from dataclasses import replace
+from dataclasses import asdict, replace
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -361,6 +361,9 @@ def _solve(w, path: Path, a):
             print(f"  snow on the mountains as this photo has it: {100 * white['mean']:.0f}% of the high ground it shows")
     elif had or seen.get(ident):
         bundle.repaint(w, bundle.Writer(out))
+    if had or seen.get(ident):  # and a photo that shows a road says what its tar is like
+        from . import lanes
+        doc["roads"] = asdict(lanes.look(w))
     if _clear(w, ident, up, a.old, pixels):
         bundle.growing(w, bundle.Writer(out), doc)
         save(w, out)
