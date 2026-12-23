@@ -131,7 +131,7 @@ def looks(veins: float = 0, ribs: int = 8, shade: float = .55, reach: float = .1
     if pleat:  # the blade between two ribs is a low roof, and the midrib lies in a groove
         off = math("ABSOLUTE", attr("across")[2])
         roof = math("PINGPONG", math("SUBTRACT", math("MULTIPLY", attr("along")[2], float(ribs)), math("MULTIPLY", math("MULTIPLY", off, math("ADD", .72, math("MULTIPLY", off, .28))), slant)), .5)
-        roof = math("SMOOTH_MIN", math("MULTIPLY", roof, 2.0), .8, .3)
+        roof = math("SMOOTH_MIN", math("MULTIPLY", roof, 5.0), .8, .4)  # nearly flat between them, with a crease at each
         height = math("MULTIPLY", math("MULTIPLY", roof, math("MINIMUM", math("DIVIDE", off, .12), 1.0)), math("GREATER_THAN", .1, math("ABSOLUTE", math("SUBTRACT", attr("what")[2], .70))))
         bump = node("Bump")
         bump.inputs["Strength"].default_value, bump.inputs["Distance"].default_value = 1, pleat

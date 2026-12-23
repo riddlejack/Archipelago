@@ -93,6 +93,18 @@ def test_leaves_lie_to_the_light_and_hang():
         assert np.einsum("nij,kj->nki", M, ahead)[..., 1].mean() < .15, k  # and their tips no higher than their feet, on the whole
 
 
+def test_a_palms_leaflet_hangs_in_one_piece():
+    """It is three pictures end to end, near enough its own length, and its tip is lower than its middle."""
+    for k in ("cocos-nucifera", "washingtonia-robusta", "phoenix-canariensis"):
+        for t in library.read(k)["twigs"]:
+            assert t["still"], k
+            foot, end = (v.reshape(-1, 3, 3) for v in (t["foot"], t["foot"] + t["ahead"]))
+            assert np.abs(end[:, :2] - foot[:, 1:]).max() < 1e-3, k
+            way = t["ahead"].reshape(-1, 3, 3)
+            way = way / np.linalg.norm(way, axis=2)[..., None]
+            assert (way[:, 0] * way[:, 2]).sum(1).mean() < .995, k  # a date palm's are stiff
+
+
 def test_wood_thins_from_the_foot_to_the_last_twig():
     for k, a in ALL.items():
         if a.get("dry"):  # a palm

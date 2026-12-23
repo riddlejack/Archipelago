@@ -44,6 +44,34 @@ def _running(w) -> float:
     return float(np.clip((.7 - dry) / .5, 0, 1))
 
 
+def _season(w, high: float) -> float:
+    """How full a river comes to its brink this month, as its breadth goes, about 1. What falls as snow on the land it drains runs off when that
+    melts, and breadth goes about as the square root of the water. `high`: the brink, in the world's metres."""
+    if not getattr(w, "when", None) or not getattr(w, "frame", None):
+        return 1.0
+    from .sources import climate
+    far = next((h for h in reversed(w.ground[:3]) if h is not None))
+    over = far[far > high]
+    w.credits["climate"] = climate.CREDIT
+    lat, lon = w.frame.lat, w.frame.lon
+    base, runs = w.origin_elevation + float(over.mean() if over.size else high), np.zeros(12)
+    for more in (0, 400, 900) if base > 500 else (0,):  # among mountains it comes from higher than this world reaches
+        m, snow, last = climate.months(lat, lon, base + more), 0.0, 0.0
+        for i in range(36):
+            warm, falls_ = float(m["warm"][i % 12]), 9 * 30.4 * float(m["wet"][i % 12])  # millimetres: a wet day brings about nine
+            white = np.clip((2 - warm) / 5, 0, 1)
+            snow += falls_ * white
+            melt = min(snow, 60 * max(warm, 0))
+            snow -= melt
+            out = max(falls_ * (1 - white) + melt - 6 * max(warm, 0), .06 * falls_)
+            last = .6 * out + .4 * last  # and some of it is a month on its way
+            if i > 23:
+                runs[i % 12] += last
+    x = w.when.month - 1 + (w.when.day - 15.5) / 30.5
+    now = np.interp(x, np.arange(-1, 13), runs[np.r_[11, np.arange(12), 0]])
+    return float(np.clip((now / max(runs.mean(), 1e-6)) ** .45, .7, 1.8))
+
+
 def _drops(w, lines, points):
     """Where a stream comes down as good as sheer: lip, foot, the fall between, and what stream it is."""
     out = []
@@ -121,7 +149,7 @@ def _across(w, lip, foot, way, kind, high):
     return (6.5 if kind == "river" else 2.4) * (1 + min(high, 60) / 120)
 
 
-def _sheet(w, lip, foot, high, kind, ring):
+def _sheet(w, lip, foot, high, kind, ring, moved=False):
     g = w.grids[ring]
     mid = (lip + foot) / 2
     # straight down the hill, as the slope about it lies; the mapped line only says where
@@ -136,6 +164,13 @@ def _sheet(w, lip, foot, high, kind, ring):
     way /= np.hypot(*way)
     n = np.array([-way[1], way[0]])
     wide = _across(w, lip, foot, way, kind, high)
+    if kind != "sometimes":
+        if "_season" not in w.data:
+            w.data["_season"] = _season(w, float(w.height(lip[:1], lip[1:])[0]))
+        season = w.data["_season"]
+        wide *= min(season, 1)  # the map has its brink as broad as it gets
+    else:
+        season = 1.0
     cols = int(np.clip(round(wide / (1.2 if ring == 0 else 3)), 3, 40)) + 1
     c = np.linspace(-wide / 2, wide / 2, cols)
     run = float(np.dot(down, way))
@@ -159,9 +194,16 @@ def _sheet(w, lip, foot, high, kind, ring):
     edge = np.clip(ndimage.median_filter(edge, 3, mode="nearest"), 2, len(s) - 4).astype(int)
     brim = H[np.arange(cols), np.maximum(edge - 1, 0)]
     level = np.percentile(brim, 30) + .25
-    wet = brim < level + (.9 if ring == 0 else 3)
+    wet = brim < level + (.9 if ring == 0 else 3) + 2 * max(season - 1, 0)  # and the more there is, the higher it stands there
     if wet.sum() < 2:
         return None
+    if not moved and wet[0] != wet[-1]:  # the map's line keeps to one side of the brink: the water goes on past this end, and the other lies dry
+        dry = int(np.argmax(wet)) if wet[-1] else -int(np.argmax(wet[::-1]))
+        if abs(dry) > .15 * cols:
+            by = n * dry * (c[1] - c[0])
+            better = _sheet(w, lip + by, foot + by, high, kind, ring, True)
+            if better is not None and better["wide"] > 1.1 * wet.mean() * wide and better["high"] > .85 * high:
+                return better
     floor = np.array([H[i, edge[i]:].min() for i in range(cols)])
     bottom = max(float(np.median(floor[wet])), float(np.median(brim[wet])) - high * 1.35)
     drop = float(np.median(brim[wet])) - bottom
@@ -279,6 +321,9 @@ def find(w, bodies) -> list[dict]:
             f["name"] = points[near[0][1]][2]
         out.append(f)
     del w.data["_running"]
+    season = w.data.pop("_season", 1.0)
+    if out and abs(season - 1) > .1:
+        w.note("falls this month", "inferred", "NOAA weather stations", ("fuller" if season > 1 else "thinner") + " than in most of the year, from the snow and rain of the months before")
     if still:
         w.note("dry falls", "inferred", "Overture Maps, NOAA weather stations", f"{still} on streams the map says dry up for part of the year; in this month, after so little rain, they are bare rock")
     return out

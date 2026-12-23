@@ -1296,6 +1296,25 @@ def _eikonal(slow: np.ndarray, fixed: np.ndarray, value: np.ndarray, cell: float
     return u
 
 
+def _let_in(wet: np.ndarray, f: int, toward: float) -> tuple[np.ndarray, np.ndarray]:
+    """How high a swell that comes from `toward` (radians) still stands behind the land here, as a share of the open sea's, on cells `f` times
+    as broad: over the spread of ways it comes from, those that no land bars. With where those cells are water."""
+    n = wet.shape[0] // f
+    m = wet[:n * f, :n * f].reshape(n, f, n, f).mean((1, 3)) > .4
+    i, j = np.indices(m.shape)
+    e, total = np.zeros(m.shape), 0.
+    for off, p in ((0, 1), (18, .9), (-18, .9), (36, .65), (-36, .65), (55, .35), (-55, .35)):
+        b = toward + math.radians(off)
+        free = np.ones(m.shape, bool)
+        for s in np.unique(np.geomspace(1.5, n, 90).round(1)):
+            ii, jj = np.round(i + math.cos(b) * s).astype(int), np.round(j - math.sin(b) * s).astype(int)
+            ok = (ii >= 0) & (jj >= 0) & (ii < n) & (jj < n)
+            free &= ~ok | m[np.clip(ii, 0, n - 1), np.clip(jj, 0, n - 1)]
+        e += p * free
+        total += p
+    return m, np.sqrt(_spread(e, m) / total)
+
+
 def waves(w, sea: dict, out) -> list | None:
     """How the swell comes in: when each crest arrives (it slows over shoals and bends toward the shore, by the wave's
     own law over the bed we have), how much of the open sea's swell gets there, how deep it is, and sand or rock."""
@@ -1337,22 +1356,13 @@ def waves(w, sea: dict, out) -> list | None:
         times[r] = t
         if r == 1:
             # what the land lets through, over the spread of ways a swell comes from
-            f = 4
-            m = wet.reshape(g.n // f, f, g.n // f, f).mean((1, 3)) > .4
-            i, j = np.indices(m.shape)
-            e, total = np.zeros(m.shape), 0.
-            for off, p in ((0, 1), (18, .9), (-18, .9), (36, .65), (-36, .65), (55, .35), (-55, .35)):
-                b = a + math.radians(off)
-                free = np.ones(m.shape, bool)
-                for s in np.unique(np.geomspace(1.5, m.shape[0], 90).round(1)):
-                    ii, jj = np.round(i + math.cos(b) * s).astype(int), np.round(j - math.sin(b) * s).astype(int)
-                    ok = (ii >= 0) & (jj >= 0) & (ii < m.shape[0]) & (jj < m.shape[1])
-                    free &= ~ok | m[np.clip(ii, 0, m.shape[0] - 1), np.clip(jj, 0, m.shape[1] - 1)]
-                e += p * free
-                total += p
-            e = np.sqrt(_spread(e, m) / total)
+            m, e = _let_in(wet, 4, a)
             share = Grid(g.half, m.shape[0], g.cx, g.cz), ndimage.gaussian_filter(e, 1.5)
         got = share[0].sample(share[1], x, z) if share else np.full(wet.shape, .4)  # no way in for the swell that the wider ring can see
+        if r == 0:  # and what a harbour's wall or a cove's horns keep out, which are too small for the wider ring
+            f = max(1, round(4 / g.cell))
+            m, e = _let_in(wet, f, a)
+            got = np.minimum(got, Grid(g.half, m.shape[0], g.cx, g.cz).sample(ndimage.gaussian_filter(e, 1.5), x, z))
         # sand or rock: mapped, or read from how steep the land behind the edge is
         dl, near = ndimage.distance_transform_edt(~wet, return_indices=True)[0] * g.cell, None
         rise = np.where((dl > 0) & (dl < 4 * g.cell + 6), np.clip(-deep, 0, 40) / np.maximum(dl, g.cell), np.nan)
@@ -1375,6 +1385,49 @@ def waves(w, sea: dict, out) -> list | None:
         maps[r] = dict(file=out.bin(f"w_surf{r}", np.stack([p.astype(np.uint8) for p in L])), n=side, waves=round(mid), fine=fine, deep=500 if r == 0 else 100)
     w.note("swell and surf", "inferred", "", "crests bent by the depth, broken where the water is shallow; the swell's size is guessed from how open the sea is")
     return maps
+
+
+def _whole(m: np.ndarray, cell: float) -> tuple[np.ndarray, list]:
+    """A river without the holes that stones and small bars make in it; and those: row, column, breadth in metres."""
+    lab, k = ndimage.label(~m)
+    if not k:
+        return m, []
+    n = np.arange(1, k + 1)
+    size = ndimage.sum_labels(np.ones_like(lab), lab, n) * cell**2
+    small = n[size < 400]
+    at = ndimage.center_of_mass(lab > 0, lab, small) if len(small) else []
+    return m | np.isin(lab, small), [(y, x, 2 * math.sqrt(size[i - 1] / math.pi)) for i, (y, x) in zip(small, at) if size[i - 1] < 150]
+
+
+def _along(n: np.ndarray, u: np.ndarray, cell: float, far: float = 60.0) -> np.ndarray:
+    """A pattern drawn out the way the water runs, as riffles lie."""
+    e = u / np.maximum(np.hypot(u[..., 0], u[..., 1]), 1e-3)[..., None]
+    y, x = np.mgrid[:n.shape[0], :n.shape[1]].astype(np.float32)
+    step = 4.0
+    while step < far:  # each time over twice as far
+        n = (n + ndimage.map_coordinates(n, [y - e[..., 1] * step / cell, x - e[..., 0] * step / cell], order=1, mode="nearest")) / 2
+        step *= 2
+    return n
+
+
+def _wakes(stones: list, u: np.ndarray, cell: float) -> np.ndarray:
+    """How white the water is behind the stones that stand in it, 0 to 1: a V that opens downstream from each and dies away."""
+    out = np.zeros(u.shape[:2])
+    for y, x, wide in stones:
+        v = u[int(y), int(x)]
+        speed = float(np.hypot(*v))
+        if speed < .4:
+            continue
+        e, far = v / speed, 7 * wide + 3
+        n = int(far / cell) + 2
+        sl = (slice(max(int(y) - n, 0), int(y) + n + 1), slice(max(int(x) - n, 0), int(x) + n + 1))
+        yy, xx = np.mgrid[sl]
+        dx, dz = (xx - x) * cell, (yy - y) * cell
+        down, side = dx * e[0] + dz * e[1], np.abs(dx * e[1] - dz * e[0])
+        arm = np.exp(-((side - .5 * wide - .16 * np.maximum(down, 0)) / (.5 + .12 * wide + .04 * np.maximum(down, 0))) ** 2)
+        t = arm * np.clip((down + .5 * wide) / (.5 * wide + .5), 0, 1) * np.clip(1 - down / far, 0, 1) * min(speed / 1.6, 1) * .55
+        out[sl] = np.maximum(out[sl], t)
+    return out
 
 
 def pack(w, out) -> dict | None:
@@ -1533,7 +1586,8 @@ def pack(w, out) -> dict | None:
             m = s > 0
             if m.any():
                 depth = np.maximum(levels[r] - w.ground[r], .05)
-                mid = np.median(depth[m])
+                # over a shoal it runs hardly slower than beside it: the river's own depth there drives it, not that of the one stone
+                depth = np.maximum(depth, .7 * ndimage.gaussian_filter(np.where(m, depth, 0), 6 / g.cell) / np.maximum(ndimage.gaussian_filter(m.astype(float), 6 / g.cell), .05))
                 # as fast as its fall and depth let it run (Manning), over a bed that is rougher the steeper it is (Jarrett 1984)
                 k = 9 if g.cell < 4 else 2.5  # a step in the survey is no rapid
                 fall = np.clip(ndimage.gaussian_filter(np.where(m, s, 0), k) / np.maximum(ndimage.gaussian_filter(m.astype(float), k), .05), 2e-5, .12)
@@ -1541,20 +1595,31 @@ def pack(w, out) -> dict | None:
                 v = np.clip(depth ** (2 / 3) * np.sqrt(fall) / rough, .05, 4)
                 # evenly from place to place: what the viewer carries along a ragged stream is torn to swirls
                 k = 4 if g.cell < 4 else 1
-                u = np.stack([ndimage.gaussian_filter(_spread(q / np.maximum(s, 1e-9) * v, m), k) for q in (fx, fz)], -1)
+                e = [_spread(q / np.maximum(s, 1e-9) * v, m) for q in (fx, fz)]
+                u = np.stack([ndimage.gaussian_filter(q, k) for q in e], -1)
+                # and more so out on a broad river, where a stone or a shoal would wind it up into rings
+                whole, stones = _whole(m, g.cell)
+                off = ndimage.distance_transform_edt(whole) * g.cell
+                if off.max() > 10:
+                    u += np.clip((off - 8) / 12, 0, 1)[..., None] * (np.stack([ndimage.gaussian_filter(q, 10 / g.cell) for q in e], -1) - u)
                 M[..., :2] = np.where((both | keep)[..., None], np.clip(128 + u * 31, 1, 255), 128)
                 # The first quarter says how far the bed is felt. A river leaves lying what stones it cannot roll, and those are about
                 # twelve times as large against its depth as it is steep (Shields): one that falls two metres in a kilometre slides by
                 # smooth however quick it is, and one that falls ten stands up over every stone and breaks, more at its riffles than
                 # in its pools. The rest is white of itself: a bed so steep that the water tumbles from stone to stone.
-                uneven = ndimage.gaussian_filter(np.random.default_rng(5).normal(size=m.shape), max(9 / g.cell, 1))
+                uneven = _along(ndimage.gaussian_filter(np.random.default_rng(5).normal(size=m.shape), max(6 / g.cell, 1)), u, g.cell)
                 felt = np.clip((fall * np.clip(1 + .6 * uneven / uneven.std(), .3, 2.2) - .002) / .014, 0, 1)
                 felt = ndimage.gaussian_filter(_spread(felt, m), k)
                 M[..., 3] = np.where(m, np.maximum(felt * 63, np.where(fall > .045, 64 + np.clip((fall - .045) / .05, 0, .8) * 191, 0)), 0)
+                if g.cell < 4 and stones:
+                    M[..., 3] = np.maximum(M[..., 3], np.where(m, (t := _wakes(stones, u, g.cell)) * 191 + 64 * (t > .02), 0))
             for f in w.data.get("falls") or []:  # where a fall comes down the pool is white, and it streams away from there
                 x, z = g.centres()
                 far = np.hypot(x - f["foot"][0], z - f["foot"][2]) - f["wide"] * .4
-                t = np.clip(1 - far / (4 + .22 * f["high"]), 0, 1) ** 1.3 * .9
+                # (what lands has dug the pool deep: it lies level and dark, and its bed is not felt)
+                if levels[r] is not None:
+                    M[..., 3] = M[..., 3] * (1 - np.clip(1.5 - far / (8 + .22 * f["high"]), 0, 1) * (np.abs(levels[r] - f["foot"][1]) < 4))
+                t = np.clip(1 - far / (3 + .10 * f["high"]), 0, 1) ** 1.3 * .9
                 # past the white the water still heaves and carries rags of foam, less and less the farther it has come
                 t = np.maximum(t, .3 * np.exp(-np.maximum(far, 0) / (5 + .4 * f["high"]))) * both
                 M[..., 3] = np.maximum(M[..., 3], np.where(t > .01, 64 + t * 191, 0))

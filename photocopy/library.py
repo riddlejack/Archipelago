@@ -404,7 +404,7 @@ def _wood(tubes: list, metres: list[float], flute: float, foot: float, tone: dic
         if j == 0 and trunk:
             y = np.maximum(line[:, 1:2], 0)
             root = np.exp(-y / (foot * 1.8))
-            folds = sum(a * np.cos(k * q + p + y * w / max(foot, .1)) for a, k, p, w in ((.5, 3, 1.1, .10), (.7, 5, .4, -.07), (.6, 7, 2.0, .05), (.4, 11, 5.0, .06)))
+            folds = sum(a * np.cos(k * q + p + y * w / max(foot, .1)) for a, k, p, w in ((.5, 3, 1.1, .10), (.7, 5, .4, -.07), (.6, 7, 2.0, .05), (.16, 11, 5.0, .06)))
             r = r * (1 + folds * (flute % 1 * (.6 + .4 * root) + .22 * root * min(1, flute % 1 / .03)))
             if flute >= 1:  # great roots that stand out as plates, as a kapok's
                 r += np.maximum(np.cos(5 * q + .4 + .5 * np.sin(2 * q)), 0) ** 6 * np.floor(flute) / 10 * foot * np.exp(-y / (foot * 2.4))
@@ -468,18 +468,20 @@ def _leaves(s: dict, rng, most: int, back=None, fruit=False) -> tuple[dict, dict
             continue
         M = np.stack([k["breadth"][m] * 2, k["length"][m] * 2, k["depth"][m] * 2], 2)  # twig to tree
         foot = k["middle"][m] - k["length"][m]
-        n = len(t["foot"])
+        n, still = len(t["foot"]), bool(t.get("still"))  # a palm's leaflet is three lengths of itself, and each stays where it is
         i, l = (x.ravel() for x in np.meshgrid(np.arange(len(m)), np.arange(n), indexing="ij"))
         if keep < 1:
-            hold = rng.random(len(i)) < keep
+            hold = rng.random(len(i)) < keep if not still else np.repeat(rng.random(len(i) // 3) < keep, 3)
             i, l = i[hold], l[hold]
-        grow = keep ** -.42 * np.clip(rng.lognormal(0, .14, len(i)), .6, 1.4)[:, None]
+        grow = keep ** -.42 * np.clip(rng.lognormal(0, .14, len(i)), .6, 1.4)[:, None] if not still else np.ones((len(i), 1))
+        broad = keep ** -.8 if still else 1
         at = foot[i] + np.einsum("nij,nj->ni", M[i], t["foot"][l])
         x = np.einsum("nij,nj->ni", M[i], t["ahead"][l]) * grow
-        y = np.einsum("nij,nj->ni", M[i], t["across"][l]) * grow
+        y = np.einsum("nij,nj->ni", M[i], t["across"][l]) * grow * broad
         L = np.linalg.norm(x, axis=1)[:, None]
         # its own way of hanging: tipped, rolled and curled unlike its fellows on the next twig
-        x = x + (rng.normal(0, .16, x.shape) - [0, .10, 0]) * L
+        if not still:
+            x = x + (rng.normal(0, .16, x.shape) - [0, .10, 0]) * L
         x *= L / np.linalg.norm(x, axis=1)[:, None]
         z = np.cross(x, y) * np.sign(np.linalg.det(M) + 1e-12)[i][:, None]  # half the twigs are mirrored, and their leaves would lie on their faces
         z /= np.maximum(np.linalg.norm(z, axis=1), 1e-9)[:, None]
@@ -488,9 +490,9 @@ def _leaves(s: dict, rng, most: int, back=None, fruit=False) -> tuple[dict, dict
         away = at * [1, 0, 1] / np.maximum(np.linalg.norm(at[:, [0, 2]], axis=1), .05)[:, None] * .75 + out[m][i] * .4 + [0, .5, 0]
         z = np.where(((z * away).sum(1) < -.03) & (rng.random(len(i)) < .93) & ~bloom, -1.0, 1.0)[:, None] * z
         wide = np.linalg.norm(y, axis=1)[:, None]
-        y = np.cross(z, x) / L * wide + z * wide * rng.normal(0, .22, (len(i), 1))
-        fold = np.abs(rng.normal(.22, .10, (len(i), 1))) * wide * .5 * ~bloom[:, None]
-        curl = rng.normal(.10, .07, (len(i), 1)) * L * ~bloom[:, None]
+        y = np.cross(z, x) / L * wide + z * wide * rng.normal(0, .22, (len(i), 1)) * (not still)
+        fold = np.abs(rng.normal(.22, .10, (len(i), 1)) * (not still) + .25 * still) * wide * .5 * ~bloom[:, None]
+        curl = rng.normal(.10, .07, (len(i), 1)) * L * ~bloom[:, None] * (not still)
         v = np.stack([at - y / 2 + z * fold, at, at + y / 2 + z * fold, at + x - y / 2 + z * (fold - curl), at + x - z * curl * .8, at + x + y / 2 + z * (fold - curl)], 1)
         tilt = (fold / wide * 2)
         nl, nr = z + y / wide * tilt, z - y / wide * tilt
@@ -503,9 +505,9 @@ def _leaves(s: dict, rng, most: int, back=None, fruit=False) -> tuple[dict, dict
         U = np.stack([np.stack([(col + .5 + e * .492 * flip) / 4, np.full(len(i), (row + (1 - (.006 + .988 * h)))) / 4], 1) for h in (0, 1) for e in (-1, 0, 1)], 1)
         U[..., 0] = (U[..., 0] + j) / len(s["twigs"])
         # age and place: old leaves inside are darker and bluer, young ones out at the ends lighter and yellower
-        tone = np.clip(.62 + .30 * k["tone"][m][i] + .22 * (t["light"][l] - 1) + rng.normal(0, .07, len(i)), .3, 1) * np.sqrt(np.clip(.45 + k["open"][m][i], 0, 1))
-        warm = rng.normal(0, .06, len(i)) + .10 * (k["tone"][m][i] - .5)
-        sick = np.where(rng.random(len(i)) < .012, .35, 0)
+        tone = np.clip(.62 + .30 * k["tone"][m][i] + .22 * (t["light"][l] - 1) + rng.normal(0, .07, len(i)) * (not still), .3, 1) * np.sqrt(np.clip(.45 + k["open"][m][i], 0, 1))
+        warm = rng.normal(0, .06, len(i)) * (not still) + .10 * (k["tone"][m][i] - .5)
+        sick = np.where(rng.random(len(i)) < .012, .35, 0) * (not still)
         tint = np.clip(np.stack([tone * (1 + warm + sick), tone, tone * (1 - warm * 1.5 - sick)], 1), 0, 1)
         tint[bloom] = np.clip(.8 + .2 * k["tone"][m][i], 0, 1)[bloom][:, None]
         if bloom.any() and fruit:  # round: as sixteen patches of three by two corners, wearing the middle of its picture

@@ -2,7 +2,7 @@
 // squares of ground sown once each, always the same way, from the builder's list of what grows here.
 import * as THREE from 'three/webgpu';
 import {
-  Fn, attribute, clamp, cos, cross, dFdx, dFdy, dot, float, floor, fract, int, ivec2, length, mix, mod, normalize, oneMinus, positionWorld, pow, renderGroup, sign, sin, smoothstep, step, texture, textureLoad, time, transformNormalToView, uniform, varyingProperty, vec2, vec3, vec4,
+  Fn, abs, attribute, clamp, cos, cross, dFdx, dFdy, dot, float, floor, fract, int, ivec2, length, mix, mod, normalize, oneMinus, positionWorld, pow, renderGroup, sign, sin, smoothstep, step, texture, textureLoad, time, transformNormalToView, uniform, varyingProperty, vec2, vec3, vec4,
 } from './nodes';
 import type { PlantsDoc, Source, WorldDoc } from './load';
 import { mulberry } from './noise';
@@ -13,7 +13,7 @@ import { FLOWERS } from './plant-bloom';
 import { growPlants, type Bloom } from './plant-grow';
 import { BESIDE, SHEET_ROWS, anew, shelve } from './plant-sheet';
 import { sprays } from './plant-sprays';
-import { LeafLight, shaded, through } from './leaf-light';
+import { BushLight, shaded, through } from './leaf-light';
 import { Sward, cutStones, shared, swardTable, thin, type Shared } from './plant-sward';
 import type { Turn } from './season-sums';
 import { Brink } from './plant-brink';
@@ -28,6 +28,8 @@ import type { Water } from './water';
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
 
+/** share of the light that a bush's leaves send back white */
+const WAXED = 0.05;
 const PLOT = 16, FACTS = 10; // metres along a sown square; numbers a plant: x y z height, spin width tone which, slope across and down
 /** How far, in its own heights, before a plant starts to thin, how fast, and the least of it that is ever drawn. */
 const WHOLE = 4.2, FALL = 0.95, LEAST = 0.004, NEAR = 2.5; // within NEAR metres nothing thins sooner than that, however crowded the view
@@ -527,21 +529,25 @@ export class Plants {
       vLit.assign(at.xyz.add(lit));
       return at.xyz.add(p).add(vec3(w.x, 0, w.y));
     })();
-    const s = texture(sheet, vUv).bias(-0.7), base = vCol.mul(s.rgb.mul(2)).mul(mix(float(0.80), float(1.05), vOcc.x));
+    const s = texture(sheet, vUv).bias(-0.7), own = texture(lean, vUv), base = vCol.mul(pow(s.rgb.mul(2).add(1e-4), vec3(step(1e-4, own.z).mul(0.45).add(1)))).mul(mix(float(0.80), float(1.05), vOcc.x));
     // a leaf of a library picture turns from its card the way it did when it was made
-    const l = texture(lean, vUv), px = dFdx(positionWorld), py = dFdy(positionWorld), ux = dFdx(vUv), uy = dFdy(vUv), side = sign(ux.x.mul(uy.y).sub(uy.x.mul(ux.y)));
+    const l = own, px = dFdx(positionWorld), py = dFdy(positionWorld), ux = dFdx(vUv), uy = dFdy(vUv), side = sign(ux.x.mul(uy.y).sub(uy.x.mul(ux.y)));
     const right = normalize(px.mul(uy.y).sub(py.mul(ux.y)).mul(side).add(1e-9)), up = normalize(px.mul(uy.x).sub(py.mul(ux.x)).mul(side).add(1e-9)), tilt = l.xy.mul(2).sub(1.004);
     const leaning = normalize(normalize(vNor).add(right.mul(tilt.x).add(up.mul(tilt.y)).mul(sign(dot(cross(right, up), vNor))).mul(1.15).mul(step(1e-4, l.z)))).toVar();
     // many leaves to a dot, and each hides the bright sky from the next: only a near one shines
     const shine = l.z.mul(oneMinus(smoothstep(0.6, 2.5, length(ux).mul(2048)))).toVar();
     const f = thin(sky, S.eye, leaning, vec3(0, 1, 0), base, vOcc.y.mul(vOcc.x.mul(0.6).add(0.4)), float(0.5), vOcc.y.mul(0.8), 0.45);
-    m.colorNode = vec4(f.col, s.a.mul(1.2).max(vOcc.z));
+    // a spray is flat, and one seen along its edge would stand there as a green stick
+    const along = abs(dot(normalize(cross(px, py).add(1e-12)), normalize(S.eye.sub(positionWorld)))), flat = smoothstep(0.16, 0.42, along.add(s.a.mul(0.08))).max(oneMinus(step(0.01, vOcc.y)));
+    m.colorNode = vec4(f.col, s.a.mul(1.2).mul(flat).max(vOcc.z));
     m.alphaTest = 0.4;
     m.normalNode = transformNormalToView(f.normal);
     m.roughnessNode = mix(float(0.85), float(0.42), shine);
     m.specularIntensityNode = mix(float(0.25), float(0.9), shine); // felted and matt: a plain surface this rough turns white against the sun
     m.metalnessNode = float(0);
-    m.setupLightingModel = () => new LeafLight(sky, through(f.col).mul(vOcc.y).mul(0.6)) as never;
+    // grey felt has its shine in its colour already
+    const wax = smoothstep(0.2, 0.55, vCol.g.sub(vCol.b).div(vCol.g.max(1e-3))).mul(vOcc.y.min(1)).mul(vOcc.x.mul(0.8).add(0.2)).mul(WAXED);
+    m.setupLightingModel = () => new BushLight(sky, through(f.col).mul(vOcc.y).mul(0.6), wax) as never;
     m.aoNode = shaded(vOcc.x, vOcc.y);
     m.receivedShadowPositionNode = vLit;
     // a crown is never dark right through: some sun comes on from leaf to leaf, more where it is open

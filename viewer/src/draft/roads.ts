@@ -20,7 +20,7 @@ const HALF = 512, N = 2048;
 const POINTS: Record<string, string> = { street_lamp: 'lamp', bench: 'bench', traffic_signals: 'signal', fire_hydrant: 'hydrant', waste_basket: 'bin', bollard: 'bollard', bus_stop: 'stop', post_box: 'post', power_pole: 'pole', utility_pole: 'pole', power_tower: 'pylon', communication_tower: 'mast', lighthouse: 'lighthouse', flagpole: 'flag', picnic_table: 'bench', bicycle_parking: 'racks' };
 const words = (s: Shape): Record<string, string> => told<Record<string, string>>(s.props, 'source_tags') ?? {};
 
-export type Roads = Part & { surface: { half: number; n: number; of: Uint8Array } };
+export type Roads = Part & { surface: { half: number; n: number; of: Uint8Array }; /** tram tracks in the open, and the streets by name */ rails: number[][]; named: { name: string | null; p: number[] }[] };
 
 export async function roads(plot: Plot): Promise<Roads> {
   const { kit } = plot, look = kit.doc.roads as RoadLook, traffic = kit.doc.traffic as TrafficLook, cc = kit.cc ?? '', H = habit(kit), files: Files = {}, doc: Partial<WorldDoc> = {};
@@ -125,9 +125,10 @@ export async function roads(plot: Plot): Promise<Roads> {
     ...(rows.length ? [{ part: 'road markings', how: 'inferred' as const, source: 'Overture Maps', detail: `${cross.length} crossings, ${crossings.length} of them mapped; lanes and lines as such roads have them in this country` }] : []),
     ...(climbs > 1 ? [{ part: 'steps', how: 'inferred' as const, source: 'Overture Maps', detail: `${Math.round(climbs)} m of climbing on streets that the map says are stairs` }] : []),
     ...(walls > 20 ? [{ part: 'walls along the streets', how: 'inferred' as const, source: 'Overture Maps, Mapterhorn', detail: `${Math.round(walls)} m where a street crosses a slope too steep to lie on without them` }] : []),
+    ...(bridges.boats ? [{ part: 'boats', how: 'invented' as const, source: 'Photocopy', detail: `${bridges.boats} along the quays, of the kinds that lie on such water there` }] : []),
     ...(over.length ? [{ part: 'bridges', how: 'inferred' as const, source: 'Overture Maps', detail: `${doc.decks?.length ?? 0}, plain slabs where the map has a road in the air: what they really look like is not known` }] : []),
   ];
-  return { files, doc, surface: { half: HALF, n: N, of } };
+  return { files, doc, surface: { half: HALF, n: N, of }, rails: all.filter((r) => r.rail && r.cls === 'tram' && !r.deep).map((r) => r.p), named: drive };
 }
 
 // ------------------------------------------------------------------------------------------------ for the traffic and whoever walks
@@ -162,6 +163,7 @@ function views(plot: Plot, on: Road[], houses: Houses, wet: (x: number, z: numbe
   type Spot = { x: number; z: number; yaw: number; score: number; name: string; pitch: number };
   const all: Spot[] = [], D = 180 / Math.PI, clear = (x: number, z: number, dx: number, dz: number) => Math.min(220, houses.ray(x, z, dx, dz, 220));
   // where one could stand, the likelier ones first: only those are looked out from
+  const doors = (plot.map.place ?? []).filter((q) => Number(q.props.confidence ?? 0) > 0.55 && q.p[0]).map((q) => q.p[0]);
   const maybe: { r: Road; l: Line; s: number; d: number; kind: number }[] = [];
   for (const r of on) {
     if (['motorway', 'trunk'].includes(r.cls) || r.sub === 'parking_aisle' || r.sub === 'driveway') continue;
@@ -179,11 +181,14 @@ function views(plot: Plot, on: Road[], houses: Houses, wet: (x: number, z: numbe
       // how far one sees that way, a little to the left and right of it too, and whether houses line it
       const c = Math.cos(0.12), e = Math.sin(0.12), far = Math.min(clear(x, z, u[0], u[1]), 1.5 * clear(x, z, u[0] * c - u[1] * e, u[1] * c + u[0] * e) + 30, 1.5 * clear(x, z, u[0] * c + u[1] * e, u[1] * c - u[0] * e) + 30);
       let lined = 0;
-      for (let k = 1; k <= 4; k++) { const q = [x + u[0] * k * 16, z + u[1] * k * 16]; for (const f of [-1, 1]) if (houses.ray(q[0], q[1], -u[1] * f, u[0] * f, 26) < Infinity) lined += 0.125; }
+      for (let k = 1; k <= 4; k++) { const q = [x + u[0] * k * 16, z + u[1] * k * 16]; for (const f of [-1, 1]) { const q0 = houses.ray(q[0], q[1], -u[1] * f, u[0] * f, 26); lined += q0 < 15 ? 0.15 : q0 < Infinity ? 0.1 : 0; } }
       // (a wall or a roof a step away fills the picture, however far one sees past it)
       let shut = 0;
       for (let k = -4; k <= 4; k++) { const a = k * 0.16, d = clear(x, z, u[0] * Math.cos(a) - u[1] * Math.sin(a), u[1] * Math.cos(a) + u[0] * Math.sin(a)); shut += Math.max(0, 1 - d / 6) / 9; }
-      const score = -2.2 * shut + 1.6 * Math.min(1, far / 110) + 1.3 * lined + kind - (far < 25 ? 1.5 : 0) - ((way > 0 ? l.length - s : s) < 20 ? 0.4 : 0) + 0.25 * dice(plot.seed, Math.round(x), Math.round(z));
+      // life: the shops and cafés one has before one
+      let busy = 0;
+      for (const q of doors) { const dx = q[0] - x, dz = q[1] - z, a = dx * u[0] + dz * u[1]; if (a > 4 && a < 60 && Math.abs(dz * u[0] - dx * u[1]) < 5 + 0.5 * a && Math.abs(dz * u[0] - dx * u[1]) < 18) busy += a < 35 ? 1 : 0.5; }
+      const score = 0.7 * Math.min(1, busy / 7) - 2.2 * shut + 1.6 * Math.min(1, far / 110) + 1.3 * lined + kind - (far < 25 ? 1.5 : 0) - ((way > 0 ? l.length - s : s) < 20 ? 0.4 : 0) + 0.25 * dice(plot.seed, Math.round(x), Math.round(z));
       const ahead = Math.min(far, 60), slope = Math.atan2(plot.ground(x + u[0] * ahead, z + u[1] * ahead) - plot.ground(x, z), ahead) * D;
       all.push({ x, z, yaw: (Math.atan2(u[0], -u[1]) * D + 360) % 360, score, name: r.name ? `Along ${r.name}` : 'Along the road', pitch: Math.max(-12, Math.min(14, slope * 0.7 + 3.2)) });
     }

@@ -4,6 +4,7 @@
 import { airTables } from './atmosphere';
 import { bulge } from './bulge';
 import { cliffTiles } from './cliff-sums';
+import { goodsPixels } from './goods-sums';
 import { ground } from './ground-sums';
 import { bubblePixels, heapPixels, noisePixels, strandPixels } from './noise-sums';
 import { patternPixels } from './pattern-sums';
@@ -20,6 +21,6 @@ import { soundOf } from './sound-bake';
 import { lacePixels, ripplePixels } from './wave-sums';
 
 export const JOBS = {
-  ground, surface, cutLayers, cliffTiles, bulge, treeWood, treeSheet, barkPixels, sprayPixels, heap, pebbles, patternPixels, bakePoses,
+  ground, surface, cutLayers, goodsPixels, cliffTiles, bulge, treeWood, treeSheet, barkPixels, sprayPixels, heap, pebbles, patternPixels, bakePoses,
   airTables, soundOf, noisePixels, bubblePixels, heapPixels, strandPixels, ripplePixels, lacePixels, unturn, thrownOpen, thrownCast, treeField, turnedPicture,
 };
