@@ -18,6 +18,8 @@ A thing has its own axes: metres to the right (x), up from the ground at `at` (y
             `sag` 0 to 1 hollows its slopes and `lift` turns its corners up by so many metres, as on a temple or a Chinese gate
     loft    a skin drawn over `rings` [[height, across, deep, x, z], ...] from the bottom up, each round, square or a `plan` [[x, z], ...] of its own from -1 to 1: a
             tower that narrows, leans or twists (a sixth number turns a ring), an egg, a sail
+    skin    a smooth sheet through a `grid` of points, rows of [[x, y, z], ...], bent on between them (`smooth` 1 to 8 steps from point to point): a bean, a shell, a steel ribbon.
+            `closed` true joins each row's end to its beginning, and a row whose points are all one is a tip; else `thick` is how thick the sheet is, to both sides of the points
     seats   rows of seats rising from an `inner` [across, deep] to an `outer` one, `foot`, `tall`, `rows`; `corner` 1 an oval to 0 a box, `start` and `sweep` for a part of it
     wall    `from` [x, z] `to` [x, z], `foot`, `tall`, `thick`, and a row of `holes`: `wide`, `tall`, `foot`, `every`, "head" flat, round or pointed;
             `bend` curves it round a middle so many metres behind it (as long as `from` to `to`; a full ring of radius 5 is 31.4 long)
@@ -118,6 +120,16 @@ def words() -> tuple[dict, dict[str, tuple[dict, dict]]]:
         if any(b[0] - a[0] < 1e-3 for a, b in zip(v, v[1:])):
             raise No("has to rise from ring to ring")
         return v
+
+    def grid(v):
+        if not isinstance(v, list) or not 2 <= len(v) <= 48 or not isinstance(v[0], list) or not 3 <= len(v[0]) <= 64 or any(not isinstance(r, list) or len(r) != len(v[0]) for r in v):
+            raise No("is 2 to 48 rows, each of the same 3 to 64 points")
+        return [[at3(q) for q in r] for r in v]
+
+    def yes(v):
+        if not isinstance(v, bool):
+            raise No("is true or false")
+        return v
     up, tall = number(-30, TALL), size(TALL)
     anywhere = {"of": among(*STUFF), "colour": colour}, {"stones": number(.05, 5), "turn": number(-360, 360), "times": times, "front": front}
     return anywhere, {
@@ -128,6 +140,7 @@ def words() -> tuple[dict, dict[str, tuple[dict, dict]]]:
         "column": ({"wide": size(12), "tall": tall}, {"at": at3, "order": among("doric", "corinthian")}),
         "roof": ({"size": several(size(), size()), "tall": tall}, {"at": at3, "hip": number(0, 1), "eave": number(0, 6), "sag": number(0, 1), "lift": number(0, 6)}),
         "loft": ({"rings": rings}, {"plan": form}),
+        "skin": ({"grid": grid}, {"closed": yes, "smooth": number(1, 8, True), "thick": number(.01, 5)}),
         "seats": ({"inner": several(size(), size()), "outer": several(size(), size()), "tall": tall, "rows": number(1, 60, True)}, {"foot": up, "at": at2, "corner": number(0, 1), "start": number(-360, 360), "sweep": number(5, 360)}),
         "wall": ({"from": at2, "to": at2, "tall": tall}, {"foot": up, "thick": size(30), "holes": holes, "bend": number(.5, WIDE)}),
         "bar": ({"from": at3, "to": at3, "wide": size(30)}, {"deep": size(30), "sort": among(*SORTS)}),
@@ -298,6 +311,47 @@ def _loft(M, p: dict) -> None:
             M.level([(q[0], q[2]) for q in P[i]], float(R[i, 0]), BLANK, up=over)
 
 
+def _sheet(M, p: dict) -> None:
+    """A smooth sheet through a grid of points. Its normals are the curve's own, and run on over the seam and over a tip."""
+    from scipy.interpolate import CubicSpline
+    G, k, closed = np.array(p["grid"], float), int(p.get("smooth", 4)), bool(p.get("closed"))
+    if closed:
+        G = np.concatenate([G, G[:, :1]], 1)
+    m, n = G.shape[:2]
+    end = lambda c: "not-a-knot" if c > 3 else "natural"
+    rows, cols = CubicSpline(np.arange(m), G, axis=0, bc_type=end(m)), lambda A: CubicSpline(np.arange(n), A, axis=1, bc_type="periodic" if closed else end(n))
+    v, u = np.linspace(0, m - 1, (m - 1) * k + 1), np.linspace(0, n - 1, (n - 1) * k + 1)
+    A, S = cols(rows(v)), cols(rows(v, 1))
+    P, N = A(u), np.cross(S(u), A(u, 1))
+    if closed:  # the seam's two edges are one line
+        P[:, -1], N[:, -1] = P[:, 0], N[:, 0]
+    N /= np.maximum(np.linalg.norm(N, axis=2, keepdims=True), 1e-12)
+    for i, j in ((0, 1), (-1, -2)):
+        if np.ptp(P[i], axis=0).max() < 1e-6:  # a tip: one normal, the mean of those round it
+            q = N[j].mean(0)
+            N[i] = q / max(np.linalg.norm(q), 1e-9)
+    far = np.linalg.norm(np.diff(P, axis=1), axis=2).sum(1).argmax()
+    U = np.stack(np.broadcast_arrays(np.concatenate([[0], np.linalg.norm(np.diff(P[far], axis=0), axis=1).cumsum()])[None], np.concatenate([[0], np.linalg.norm(np.diff(P.mean(1), axis=0), axis=1).cumsum()])[:, None]), 2)
+    if closed:
+        if float((N * (P - P.mean(1, keepdims=True))).sum()) < 0:
+            P, N, U = P[:, ::-1], -N[:, ::-1], U[:, ::-1]
+        o.sheet(M, P, N, BLANK, U)
+        for i, s in ((0, -1), (-1, 1)):
+            if np.ptp(P[i], axis=0).max() > 1e-6:  # an open end gets a lid
+                o.pane(M, P[i, :-1], BLANK, P[1 if i == 0 else -2].mean(0))
+        return
+    t = float(p.get("thick", .05)) / 2
+    A, B = P + N * t, P - N * t
+    o.sheet(M, A, N, BLANK, U)
+    o.sheet(M, B[:, ::-1], -N[:, ::-1], BLANK, U[:, ::-1])
+    for a, b, q in ((A[0], B[0], P[1] - P[0]), (A[-1], B[-1], P[-2] - P[-1]), (A[:, 0], B[:, 0], P[:, 1] - P[:, 0]), (A[:, -1], B[:, -1], P[:, -2] - P[:, -1])):
+        out = -q / np.maximum(np.linalg.norm(q, axis=1, keepdims=True), 1e-9)
+        E, W = np.stack([a, b]), np.stack([out, out])
+        if float((np.cross(E[1, :-1] - E[0, :-1], E[1, 1:] - E[0, :-1]) * out[:-1]).sum()) < 0:
+            E = E[::-1]
+        o.sheet(M, E, W, BLANK)
+
+
 def _bent_roof(M, at, size, tall: float, hip: float, eave: float, sag: float, lift: float) -> None:
     """The slopes hollow, the corners turned up: a sheet to each side, boards under it, and a fat ridge along every edge."""
     (x, y, z), (w, d) = at, (size[0] / 2 + eave, size[1] / 2 + eave)
@@ -424,6 +478,9 @@ def _part(p: dict) -> K.Kit:
     elif s == "loft":
         own = (float(p["rings"][0][3]), float(p["rings"][0][4])) if len(p["rings"][0]) > 3 else (0.0, 0.0)
         _loft(M, p)
+    elif s == "skin":
+        own = tuple(np.array(p["grid"], float).reshape(-1, 3).mean(0)[[0, 2]])
+        _sheet(M, p)
     elif s == "seats":
         M.wear[TRIM] = (K.CONCRETE, "#b4b0a6", 0)
         _seats(M, p)

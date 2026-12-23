@@ -26,7 +26,7 @@ ROUND, FLAT = (ROPE, CABLE, ROD), (RAIL, NET, FENCE)
 CELL = 480.0  # metres to a side of what is drawn in one go
 MEMBER = 12  # numbers a member
 FRONTS = 32  # a stuff from here up is a row of windows laid out by hand: the number of its Front, plus this
-MOST_FRONTS = 90  # of them in one world
+MOST_FRONTS = 220  # of them in one world: a stuff is one byte
 
 
 class Front(NamedTuple):
