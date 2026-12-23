@@ -8,7 +8,7 @@ What comes out, in photocopy/library/:
     <id>.webp      a sheet of 4 x 4 pictures for each twig (two sheets for a kind that flowers: with and without): the twig from
                    thirteen sides, then single leaves; their colour, and under it their outline. Colours are shares of the usual
                    leaf's, twig's or flower's (half grey is as usual), since the world has its own say in how green its trees
-                   are, and since nothing then shows where one runs into the other. A palm has whole fronds: a live one, a dead one
+                   are, and since nothing then shows where one runs into the other. A palm's two twigs are a length of a live frond and of a dead one (or whole fans)
     <id>.n.webp    the same half as large: red and green say which way each point faces, and blue what it is: twig, leaf, flower
     index.json     what there is, for whoever chooses: names, size, what it stands for, how much of the world it covers
 
@@ -77,16 +77,25 @@ def specimen(tree) -> bytes:
 
     def tubes(T):
         P, D, S, W, L, O = [], [], [], [], [], []
-        for p, r, *t in T:
-            d = t[0] if t else np.gradient(p, axis=0)
-            d = d / np.maximum(np.linalg.norm(d, axis=1), 1e-9)[:, None]
-            side = np.cross(d[0], [.31, .2, .93])
-            run = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))])
-            sides = []
-            for t in d:
-                side = side - t * (side @ t)
-                side /= max(np.linalg.norm(side), 1e-9)
-                sides.append(side)
+        ends = {tuple(p[-1]): j for j, (p, *_) in enumerate(T)}
+        done = {}
+
+        def turned(j):  # which way each ring's first corner points, and how far along it is: a length takes both from the one it goes on from, or a gap shows at the bend
+            if j not in done:
+                p, r, *t = T[j]
+                d = t[0] if t else np.gradient(p, axis=0)
+                d = d / np.maximum(np.linalg.norm(d, axis=1), 1e-9)[:, None]
+                before = ends.get(tuple(p[0]), j)
+                side, on = (np.cross(d[0], [.31, .2, .93]), 0) if before == j else (turned(before)[1][-1], turned(before)[2][-1])
+                sides = []
+                for t in d:
+                    side = side - t * (side @ t)
+                    side = side / max(np.linalg.norm(side), 1e-9)
+                    sides.append(side)
+                done[j] = d, sides, on + np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))])
+            return done[j]
+        for j, (p, r, *_) in enumerate(T):
+            d, sides, run = turned(j)
             P.append(p * share); D.append(d); S.append(sides); W.append(r / scale); L.append(run / scale); O.append(look(p)[1])
         return [i16(np.vstack(P), 8000), i16(np.column_stack([np.concatenate(W) * 100000, np.concatenate(L) * 4000]), 1)], [np.column_stack([_s8(np.vstack(D)), _u8(np.concatenate(O))]), np.column_stack([_s8(np.vstack(S)), np.zeros(sum(map(len, L)), np.uint8)])]
 
@@ -170,7 +179,7 @@ def standing(ident: str, sp: dict) -> tuple[bytes, list[int]]:
 def make(ident: str, sp: dict, tmp: Path) -> dict:
     import bake
     rng = np.random.default_rng(seeded(ident))
-    palm = sp["form"] == "palm"
+    dry = sp["form"] == "palm"  # its second kind of twig is a withered one
     twigs, boxes = [], []
     bake.begin(20)
     # how long one blade is in its unit's picture, and so how high it is pleated there, and in the whole twig's
@@ -192,41 +201,32 @@ def make(ident: str, sp: dict, tmp: Path) -> dict:
         v = one.v
         return leaves.Mesh(np.column_stack([v[:, 1] / side, v[:, 0] * .96 + .02, v[:, 2]]).astype(np.float32), one.f[:, ::-1], one.uv, one.tint, one.what), side  # turned over in the swap, so its faces are too
 
-    if palm:
-        sheet = []
-        for k in range(2):  # a frond is drawn as broad as it is long, and narrowed again by its card
-            m, _, _ = fitted(leaves.frond(sp, rng, dead=k == 1), None)
-            m.v[:, 0] *= .985 / np.ptp(m.v[:, 0])
-            sheet.append((shoot(m, PX * 2), k * 2, 0))
+    for k in range(2 if dry or "flower" in sp else 1):
+        # the first twig is the one that flowers: out of season the viewer has the second in its place
+        bare = sp if k == 0 else {q: v for q, v in sp.items() if q != "flower"} | dict(dry=dry)
+        s = leaves.spray(bare, rng)
+        m, s, _ = fitted(leaves.assemble(bare, s, rng), s)
+        mid = np.array([0, .5, float(np.percentile(m.v[:, 2], [1, 99]).mean())])
+        twigs.append(s)
+        sheet, box = [], []
+        ways = [turned(m, F, mid) for F in sides()]
+        o = bake.put(m)
+        for j, got in enumerate(bake.shoot(o, look(sp.get("long", sp["spray"]) / sp["spray"]), (-.5, 0, .5, 1), (PX, PX), tmp, [w for w, _ in ways])):
+            sheet.append((got, j % SHEET, j // SHEET))
+            box.append([round(q, 4) for q in ways[j][1]])
+        bake.drop(o)
+        boxes.append(dict(lift=round(float(mid[2]), 4), sides=box))
+        wide = []
+        for j in range(3):  # single leaves, no two alike; the last is a truss where there are flowers
+            one, side = alone(leaves.petals(sp, np.random.default_rng(5)) if j == 2 and k == 0 and "flower" in sp else leaves.piece(bare, np.random.default_rng(5 + j)))
+            sheet.append((shoot(one, PX), (13 + j) % SHEET, 3))
+            wide.append(round(side, 4))
+        boxes[-1]["wide"] = wide
         raw.append(sheet)
-        wide = [1.0]
-    else:
-        for k in range(2 if "flower" in sp else 1):
-            # the first twig is the one that flowers: out of season the viewer has the second in its place
-            bare = sp if k == 0 else {q: v for q, v in sp.items() if q != "flower"}
-            s = leaves.spray(bare, rng)
-            m, s, _ = fitted(leaves.assemble(bare, s, rng), s)
-            mid = np.array([0, .5, float(np.percentile(m.v[:, 2], [1, 99]).mean())])
-            twigs.append(s)
-            sheet, box = [], []
-            ways = [turned(m, F, mid) for F in sides()]
-            o = bake.put(m)
-            for j, got in enumerate(bake.shoot(o, look(sp["long"] / sp["spray"]), (-.5, 0, .5, 1), (PX, PX), tmp, [w for w, _ in ways])):
-                sheet.append((got, j % SHEET, j // SHEET))
-                box.append([round(q, 4) for q in ways[j][1]])
-            bake.drop(o)
-            boxes.append(dict(lift=round(float(mid[2]), 4), sides=box))
-            wide = []
-            for j in range(3):  # single leaves, no two alike; the last is a truss where there are flowers
-                one, side = alone(leaves.petals(sp, np.random.default_rng(5)) if j == 2 and k == 0 and "flower" in sp else leaves.piece(sp, np.random.default_rng(5 + j)))
-                sheet.append((shoot(one, PX), (13 + j) % SHEET, 3))
-                wide.append(round(side, 4))
-            boxes[-1]["wide"] = wide
-            raw.append(sheet)
     lin = lambda v: (v / 255.0) ** 2.2
     usual = []
     for low, high in ((133, 217), (0, 133), (217, 256)):  # leaf, twig, flower
-        px = np.vstack([lin(r["colour"][..., :3])[(r["what"][..., 0] >= low) & (r["what"][..., 0] < high) & (r["what"][..., 3] > 200)] for sheet in raw for r, x, y in sheet[:6]])
+        px = np.vstack([lin(r["colour"][..., :3])[(r["what"][..., 0] >= low) & (r["what"][..., 0] < high) & (r["what"][..., 3] > 200)] for sheet in raw[:1 if dry else 2] for r, x, y in sheet[:6]])
         usual.append(px.mean(0) if len(px) else np.full(3, .2))
     W = PX * SHEET
     colours, facts, cover = [], [], []
@@ -265,7 +265,7 @@ def make(ident: str, sp: dict, tmp: Path) -> dict:
     tidy = lambda v: [round(float(q), 4) for q in v]
     lin_hex = lambda h: [round(float(v), 4) for v in leaves.linear(h)]
     size = sum((OUT / f"{ident}{e}").stat().st_size for e in (".bin.gz", ".webp", ".n.webp"))
-    row = dict(name=sp["name"], latin=sp["latin"], kind="tree", look=sp["look"], h=sp["h"], r=sp["r"], sprays=min(n), leaf=tidy(usual[0]), twig=tidy(usual[1]), gloss=sp.get("gloss", .4), through=sp.get("through", .5), base=sp.get("base", .2), frond=palm,
+    row = dict(name=sp["name"], latin=sp["latin"], kind="tree", look=sp["look"], h=sp["h"], r=sp["r"], sprays=min(n), leaf=tidy(usual[0]), twig=tidy(usual[1]), gloss=sp.get("gloss", .4), through=sp.get("through", .5), base=sp.get("base", .2), dry=dry,
                **clad(sp), under=tidy(under(sp)), **(dict(backs=True) if "back" in sp else {}), skin=sp.get("skin", 0), size=size, cover=round(sum(cover[:6]) / 6, 3))
     if "autumn" in sp:
         row["autumn"] = [lin_hex(q) for q in sp["autumn"]]
@@ -288,10 +288,10 @@ def under(sp: dict) -> list[float]:
 
 
 def clad(sp: dict) -> dict:
-    """What its trunk wears: a bark, its colours, and where another colour takes over higher up (`upper`)."""
+    """What its trunk wears: a bark, its colours, and where another colour takes over higher up (`upper`, a height below nought where its edge is level and sharp)."""
     lin = lambda h: [round(float(v), 4) for v in leaves.linear(h)]
     up = sp.get("upper")
-    return dict(bark=[lin(sp["bark"][0]), lin(sp["bark"][1])], scan=scan(sp), flute=sp.get("flute", .03)) | {k: sp[k] for k in ("slim", "stretch") if k in sp} | (dict(fruit=True) if sp.get("flower", {}).get("ball") else {}) | (dict(upper=[*lin(up["colour"]), up["above"]]) if up else {})
+    return dict(bark=[lin(sp["bark"][0]), lin(sp["bark"][1])], scan=scan(sp), flute=sp.get("flute", .03)) | {k: sp[k] for k in ("slim", "stretch", "broad") if k in sp} | (dict(fruit=True) if sp.get("flower", {}).get("ball") else {}) | (dict(upper=[*lin(up["colour"]), up["above"] * (-1 if up.get("level") else 1)]) if up else {})
 
 
 def reshape(ident: str, sp: dict) -> dict:
