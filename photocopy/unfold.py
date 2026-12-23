@@ -742,11 +742,13 @@ def by_the_frame(q: np.ndarray, stands: np.ndarray, far: float = 45.0) -> np.nda
     lab, n = ndimage.label(ndimage.binary_dilation(near & ~leap, iterations=9) & (near | ~stands))  # a thistle's heads belong to it, however thin the stalk
     lab[~near] = 0
     h = 3
-    met = np.zeros(n + 1, int)
-    for side in (lab[:, :h], lab[:, -h:], lab[-h:]):
-        met += np.bincount(side.ravel(), minlength=n + 1)
-    met[0] = 0
-    return ndimage.binary_dilation((met > 6)[lab], iterations=2) & near
+    count = lambda part: np.bincount(part.ravel(), minlength=n + 1)
+    foot = count(lab[-h:]) > 6  # without its foot it hangs, however little is missing
+    # a bush cut down its middle is spoiled; a gate with one brace or a fence running out of the picture is still a gate
+    size, met = np.sqrt(count(lab)), np.maximum(count(lab[:, :h]), count(lab[:, -h:])) / h
+    met = foot | ((met > 2) & (met > 0.4 * size))
+    met[0] = False
+    return ndimage.binary_dilation(met[lab], iterations=2) & near
 
 
 def _grown(q: np.ndarray, stands: np.ndarray, by: int = 3) -> tuple[np.ndarray, np.ndarray]:
