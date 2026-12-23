@@ -2,11 +2,11 @@
 // mesh of boxes and one shader. A screen goes from picture to picture and gives its own light, by day too; a printed sheet stays
 // as it is and has lamps on it after dark. Close by a screen comes apart into its rows of diodes, as they do.
 import * as THREE from 'three/webgpu';
-import { Fn, attribute, clamp, float, floor, fract, fwidth, int, length, max, min, mix, mod, normalize, oneMinus, positionGeometry, renderGroup, select, sin, smoothstep, step, texture, transformNormalToView, uniform, varying, vec2, vec3 } from './nodes';
+import { Fn, attribute, clamp, float, floor, fract, fwidth, int, length, max, min, mix, mod, normalize, oneMinus, positionGeometry, positionViewDirection, renderGroup, select, sin, smoothstep, step, texture, transformNormalToView, uniform, varying, vec2, vec3 } from './nodes';
 import { solid } from './casters';
 import type { Light } from './lamplight';
-import type { WorldDoc } from './load';
-import { ROWS, SIDE, paint } from './screens-art';
+import { Source, type WorldDoc } from './load';
+import { ROWS, SIDE, album, paint } from './screens-art';
 import type { Sky } from './sky';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -21,23 +21,34 @@ export function boardLights(boards: Board[] | undefined): Light[] {
   return (boards ?? []).filter((b) => b[7] !== BLADE && b[1] - b[6] / 2 < 16).map(([x, , z, dx, dz, w, h, , printed, seed]) => ({ x: x - dz * 6, z: z + dx * 6, y: 8, ground: 0, lumen: Math.min(w * h, 90) * (printed ? 0.004 : 0.013), tone: tones[seed % tones.length] }));
 }
 
+function layers(data: Uint8Array, side: number, n: number): THREE.DataArrayTexture {
+  const map = new THREE.DataArrayTexture(data, side, side, n);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.generateMipmaps = true;
+  map.minFilter = THREE.LinearMipmapLinearFilter; map.magFilter = THREE.LinearFilter;
+  map.anisotropy = 8;
+  map.flipY = false;
+  map.needsUpdate = true;
+  return map;
+}
+
 export class Screens {
   readonly group = new THREE.Group();
   private readonly time = uniform(0).setGroup(renderGroup) as N;
   private readonly screen = uniform(1).setGroup(renderGroup) as N;
+  /** settled once their pictures are up; until then they are dark */
+  here: Promise<void> = Promise.resolve();
 
   constructor(doc: WorldDoc, private readonly sky: Sky) {
     const boards = doc.screens;
     if (!boards?.length) return;
     const there = new Date(Date.parse(doc.time.utc) + doc.time.offset_h * 3.6e6), cc = (doc.place?.cc ?? '').toUpperCase(), t = (doc.weather as Record<string, number> | null | undefined)?.temperature_2m, here = doc.place ?? {}, name = here.microhood ?? here.neighborhood ?? here.macrohood ?? here.locality ?? Object.values(here)[0] ?? '';
-    const album = paint(cc, { h: there.getUTCHours(), m: there.getUTCMinutes(), place: name.toUpperCase(), warm: t == null ? '' : cc === 'US' ? `${Math.round(t * 1.8 + 32)}°F` : `${Math.round(t)}°C` });
-    const map = new THREE.DataArrayTexture(album.data, SIDE, SIDE, album.count);
-    map.colorSpace = THREE.SRGBColorSpace;
-    map.generateMipmaps = true;
-    map.minFilter = THREE.LinearMipmapLinearFilter; map.magFilter = THREE.LinearFilter;
-    map.anisotropy = 8;
-    map.flipY = false;
-    map.needsUpdate = true;
+    const pic = texture(layers(new Uint8Array([9, 10, 13, 255]), 1, 1)) as N;
+    this.here = paint(cc, { h: there.getUTCHours(), m: there.getUTCMinutes(), place: name.toUpperCase(), warm: t == null ? '' : cc === 'US' ? `${Math.round(t * 1.8 + 32)}°F` : `${Math.round(t)}°C` }, new Source('')).then((data) => {
+      const was = pic.value as THREE.Texture;
+      pic.value = layers(data, SIDE, album.count);
+      was.dispose();
+    });
 
     const g = new THREE.InstancedBufferGeometry(), box = new THREE.BoxGeometry(1, 1, 1), n = boards.length, at = new Float32Array(n * 4), size = new Float32Array(n * 4), show = new Float32Array(n * 4);
     const starts: number[] = [];
@@ -61,7 +72,7 @@ export class Screens {
     g.setAttribute('position', box.attributes.position); g.setAttribute('normal', box.attributes.normal); g.setIndex(box.index);
     g.setAttribute('at', new THREE.InstancedBufferAttribute(at, 4)); g.setAttribute('size', new THREE.InstancedBufferAttribute(size, 4)); g.setAttribute('show', new THREE.InstancedBufferAttribute(show, 4));
     g.instanceCount = n;
-    const mesh = new THREE.Mesh(g, this.dress(map));
+    const mesh = new THREE.Mesh(g, this.dress(pic));
     mesh.name = 'screens';
     mesh.frustumCulled = false;
     mesh.castShadow = mesh.receiveShadow = true;
@@ -73,12 +84,13 @@ export class Screens {
     this.screen.value = 1 / this.sky.exposure;
   }
 
-  private dress(map: THREE.DataArrayTexture): THREE.Material {
+  private dress(map: N): THREE.Material {
     const m = solid(new THREE.MeshStandardNodeMaterial());
     const at = attribute('at', 'vec4') as N, size0 = attribute('size', 'vec4') as N, size = varying(size0) as N, show = varying(attribute('show', 'vec4')) as N, p0 = positionGeometry as N, q = varying(p0) as N, n0 = attribute('normal', 'vec3') as N, nl = varying(n0) as N;
     const X = vec3(at.w.cos(), 0, at.w.sin()), Z = vec3(at.w.sin().negate(), 0, at.w.cos()), turn = (v: N): N => X.mul(v.x).add(vec3(0, 1, 0).mul(v.y)).add(Z.mul(v.z));
     m.positionNode = turn(p0.mul(size0.xyz)).add(at.xyz);
-    m.normalNode = transformNormalToView(normalize(varying(turn(n0)) as N));
+    const ahead = transformNormalToView(normalize(varying(turn(n0)) as N)) as N;
+    m.normalNode = ahead;
     // a picture's place on its board, from the left and from the top, whichever side it is read from
     const seen = (): { uv: N; face: N; edge: N; on: N; metres: N } => {
       const back = step(nl.z, -0.5), blade = step(BLADE - 0.5, size.w).mul(step(size.w, BLADE + 0.5)), face = step(0.5, nl.z).add(back.mul(blade)).toVar();
@@ -102,17 +114,22 @@ export class Screens {
     };
     m.colorNode = Fn(() => {
       const s = seen(), paper = show.z.mul(s.on);
-      return mix(mix(vec3(0.05, 0.052, 0.056), vec3(0.012), s.on), picture(s).mul(0.82), paper);
+      return mix(mix(vec3(0.05, 0.052, 0.056), vec3(0.006), max(s.on, s.face)), picture(s).mul(0.82), paper);
     })();
     m.emissiveNode = Fn(() => {
       const s = seen(), c = picture(s).toVar(), lit = oneMinus(show.z), blade = step(BLADE - 0.5, size.w).mul(step(size.w, BLADE + 0.5)), dark = this.sky.darkness as N;
       // rows of diodes, 16 mm from one to the next, for whoever is near enough to tell them apart
       const pitch = float(0.016), w = max(fwidth(s.metres.x), fwidth(s.metres.y)).div(pitch), cell = fract(s.metres.div(pitch)).sub(0.5), dot1 = smoothstep(0.46, 0.22, length(cell)).mul(2.6), dots = mix(dot1, float(1), smoothstep(0.18, 0.5, w));
-      // panels as big as a door never match to a hair
-      const tile = floor(s.metres.div(0.96)), off = fract(sin(tile.x.mul(12.99).add(tile.y.mul(78.2)).add(show.w.mul(40))).mul(43758.5)).sub(0.5).mul(0.05).add(1);
+      // photographs have lights in them that are brighter than paper: what is nearly white goes beyond it, the middle stays
+      const top = max(c.r, max(c.g, c.b)), full = c.mul(top.mul(top).mul(top).mul(0.9).mul(oneMinus(blade)).add(1));
+      // a diode looks straight ahead, and is dimmer from the side
+      const square = clamp((positionViewDirection as N).dot(ahead), 0, 1), side = mix(float(0.6), float(1), smoothstep(0.05, 0.62, square)), dim = mix(float(1), side, lit.mul(oneMinus(blade)));
+      // panels as big as a door never match to a hair, and between two there is a gap as fine as one
+      const tile = floor(s.metres.div(0.96)), off = fract(sin(tile.x.mul(12.99).add(tile.y.mul(78.2)).add(show.w.mul(40))).mul(43758.5)).sub(0.5).mul(0.03).add(1);
+      const near = float(0.5).sub(fract(s.metres.div(0.96)).sub(0.5).abs()).mul(0.96), seam = mix(float(1), smoothstep(0.0005, 0.004, min(near.x, near.y)), smoothstep(0.02, 0.003, max(fwidth(s.metres.x), fwidth(s.metres.y))).mul(0.5).mul(oneMinus(blade)));
       const strong = mix(mix(float(0.92), float(1.25), dark), mix(float(0.22), float(1.15), dark), blade);
       const lamps = mix(float(1.15), float(0.5), s.uv.y).mul(dark).mul(0.55); // lamps on arms over a printed one
-      return c.mul(mix(dots, float(1), blade)).mul(off).mul(select(lit.greaterThan(0.5), strong, lamps)).mul(s.on).mul(this.screen);
+      return full.mul(mix(dots, float(1), blade)).mul(mix(off, float(1), blade)).mul(seam).mul(dim).mul(select(lit.greaterThan(0.5), strong, lamps)).mul(s.on).mul(this.screen);
     })();
     m.roughnessNode = mix(float(0.5), float(0.75), show.z);
     m.metalnessNode = float(0);
