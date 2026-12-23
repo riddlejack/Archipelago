@@ -352,7 +352,7 @@ def read(raw: bytes, path: str | None = None) -> dict:
             wrong.append(f"{name} {e if isinstance(e, No) else 'is not as it should be'}")
 
     pair = lambda v: [number(-85, 85)(several(number(-85, 85), number(-180, 180))(v)[0]), v[1]]
-    if any(k not in ("photocopy", "name", "at", "within", "by", "terms", "view", "sources", "touches") for k in q):
+    if any(k not in ("photocopy", "name", "at", "within", "by", "terms", "view", "world", "sources", "touches") for k in q):
         wrong.append("there are words at the top of the file that mean nothing here")
     hold("photocopy", among_numbers(FORMAT)), hold("name", lambda v: text(v, 60, 2)), hold("terms", among(TERMS))
     at, reach = hold("at", pair), hold("within", number(30, FAR))
@@ -373,7 +373,7 @@ def read(raw: bytes, path: str | None = None) -> dict:
                     raise No(f"{k} {e}") from None
         if at and reach and "at" in v and apart(at, v["at"]) > reach:
             raise No("stands outside the place")
-    hold("view", view, must=False)
+    hold("view", view, must=False), hold("world", yes, must=False)
 
     def sources(v):
         if not isinstance(v, list) or len(v) > SOURCES:
@@ -442,7 +442,7 @@ def write(q: dict) -> str:
             return say(t)
         return say({k: v for k, v in t.items() if k != "parts"})[:-1] + ', "parts": [\n' + ",\n".join(f"      {say(p)}" for p in t["parts"]) + "\n    ]}"
     T = sorted(q["touches"], key=lambda t: (ORDER.index(kind(t)), str(t[kind(t)]), str(t.get("at"))))
-    L = [f"  {say(k)}: {say(q[k])}" for k in ("photocopy", "name", "at", "within", "by", "terms", "view") if k in q]
+    L = [f"  {say(k)}: {say(q[k])}" for k in ("photocopy", "name", "at", "within", "by", "terms", "view", "world") if k in q]
     if q.get("sources"):
         L.append('  "sources": [\n' + ",\n".join(f"    {say(s)}" for s in q["sources"]) + "\n  ]")
     L.append('  "touches": [\n' + ",\n".join(f"    {line(t)}" for t in T) + "\n  ]")
@@ -495,7 +495,7 @@ def join(base: dict | None, ours: dict | None, theirs: dict) -> tuple[dict, list
         if find(theirs["touches"], t) is None and t in out:
             out.remove(t)
     q = dict(ours, touches=out)
-    for k in ("name", "within", "view"):
+    for k in ("name", "within", "view", "world"):
         if k in theirs and theirs[k] != (base or {}).get(k):
             q[k] = theirs[k]
     low = {h.lower() for h in ours["by"]}
@@ -568,7 +568,7 @@ def index(home: Path | None = None) -> list[dict]:
         except Refused:
             continue
         out.append(dict(id=f"{p.parent.parent.name}/{p.parent.name}", name=q["name"], at=q["at"], within=q["within"], by=q["by"], touches=len(q["touches"]), things=[t["thing"] for t in q["touches"] if "thing" in t],
-                        **({"view": q["view"]} if "view" in q else {}), **({"stories": told} if (told := _told(q)) else {})))
+                        **{k: q[k] for k in ("view", "world") if k in q}, **({"stories": told} if (told := _told(q)) else {})))
     return out
 
 

@@ -220,3 +220,11 @@ def test_no_tree_grows_through_a_landmark():
     w = SimpleNamespace(data={"trees": np.array([tree(.2, 0), tree(1.2, 0), tree(4, 0)], np.float32), "touches": [pier]}, frame=SimpleNamespace(xz=lambda *_: (0., 0.)), notes=[], note=lambda *a: None)
     touches.green(w)
     assert w.data["trees"][:, 0].tolist() == [4]
+
+
+def test_a_place_may_ask_for_a_world_of_its_own_and_keeps_that_when_it_is_written_again():
+    q = {"photocopy": 1, "name": "Town gate", "at": [35.1718, -5.2612], "within": 100, "by": ["somebody"], "terms": "CC0-1.0", "world": True, "sources": [],
+         "touches": [{"clear": "trees", "at": "35.1718,-5.2612", "why": "none there in any photo"}]}
+    assert earth.read(earth.write(earth.read(json.dumps(q).encode())).encode())["world"] is True
+    with pytest.raises(earth.Refused):
+        earth.read(json.dumps({**q, "world": "yes"}).encode())
