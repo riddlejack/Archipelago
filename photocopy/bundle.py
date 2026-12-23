@@ -224,6 +224,7 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
     doc["views"] = w.data.get("views") or []
     doc["stands"] = w.data.get("stands") or []
     doc["weather"] = w.data.get("weather")
+    doc["air"] = w.data.get("air")
     doc["toward_sun"] = w.data.get("toward_sun")
     doc["kp"] = w.data.get("kp")
     doc["rings"], doc["reliefs"] = rings, relief.pack(w, W)

@@ -16,10 +16,11 @@ import numpy as np
 import shapely
 from scipy import ndimage
 
-from . import __version__, bridges, cliffs, close, coast, column, drywall, embank, falls, flora, fronts, geo, infill, kerbside, library, life, net, paving, plants, quays, relief, roads, solid, stairs, strata, surface, trees, upright, views, water
+from . import __version__, above, bridges, cliffs, close, coast, column, dossier, drywall, embank, falls, flora, fronts, geo, infill, kerbside, library, life, net, paving, plants, quays, relief, roads, solid, stairs, strata, surface, touches, trees, upright, views, water
 from . import buildings as B
+from .almanac import nature
 from .raster import Grid, fill
-from .sources import aurora, canopy, dem, gbif, heights, imagery, lidar, overture, weather
+from .sources import air, aurora, canopy, dem, gbif, heights, imagery, lidar, overture, weather
 
 BUNDLE = 1
 
@@ -42,6 +43,10 @@ class World:
     def note(self, part: str, how: str, source: str, detail: str = ""):
         """how: surveyed (measured there), mapped (someone drew it), inferred (worked out), invented (made up to fill in)."""
         self.receipt.append(dict(part=part, how=how, source=source, detail=detail))
+
+    def fact(self, name: str):
+        """What the place's sheet of facts says of something, an agent's corrections first: dossier.py lists the names. None if nothing."""
+        return dossier.fact(self, name)
 
     def height(self, x, z, what="ground"):
         """Ground (or top) at world points, from the finest ring that holds them."""
@@ -136,7 +141,7 @@ def _peaks(w: World, feats) -> list[dict]:
 
 
 def gather(lat: float, lon: float, when: datetime, look: float | None = None, near: float = 512, mid: float = 4096, far: float = 32768, log=None,
-           use_lidar: bool = True, own: list | None = None) -> World:
+           use_lidar: bool = True, own: list | None = None, chosen: bool = False) -> World:
     log = log or Log()
     fr = geo.Frame(lat, lon)
     w = World(fr, when, look)
@@ -327,11 +332,19 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
 
     try:
         w.data["weather"], w.credits["weather"] = weather.at(lat, lon, when)
-        w.note("sky and wind", "surveyed", "ERA5 reanalysis" if w.credits["weather"] is weather.ERA5_CREDIT else "Open-Meteo reanalysis", "the hour of the photo")
+        w.note("sky and wind", "surveyed", "ERA5 reanalysis" if w.credits["weather"] is weather.ERA5_CREDIT else "Open-Meteo reanalysis",
+               f"a fair day the place really had: {when:%-d %B %Y}, {when:%H:%M} UTC" if chosen else "the hour of the photo")
         w.data["toward_sun"] = _toward_sun(lat, lon, when)
     except net.Unavailable as e:
         w.data["weather"] = None
         w.note("sky and wind", "invented", "", "fair weather assumed: " + str(e))
+    try:
+        w.data["air"], same = air.at(lat, lon, when, (w.data["weather"] or {}).get("relative_humidity_2m"))
+        w.credits["air"] = air.CREDIT
+        w.note("haze", "surveyed" if same else "inferred", "GEFS-Aerosols", "that very day" if same else "what is usual there at that time of year")
+    except net.Unavailable as e:
+        w.data["air"] = None
+        w.note("haze", "invented", "", "clean country air assumed: " + str(e))
     if aurora.latitude(lat, lon) > 45:  # nearer the equator it is hardly ever seen
         try:
             w.data["kp"] = aurora.kp(when)
@@ -345,8 +358,9 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
         w.credits["gbif"] = gbif.CREDIT
         log("recorded here: " + ", ".join(f"{len(g)} kinds of {q}" for q, g in w.data["records"].items()))
     except net.Unavailable as e:
-        w.data["records"] = {}
-        log(f"no species records ({e})")
+        w.data["records"], w.data["records_from"] = {g: nature.met(lat, lon, g, None if g == "plants" else when.month) for g in nature.GROUPS}, "iNaturalist"
+        w.credits["nature"] = nature.CREDIT
+        log("met round here: " + ", ".join(f"{len(g)} kinds of {q}" for q, g in w.data["records"].items()) + f", from the copy that ships with Photocopy ({e})")
     return w
 
 
@@ -988,6 +1002,11 @@ def build(w: World, log=None) -> World:
     roads.settle(w, log)
     for r, scope in ((0, "near"), (1, "mid")):
         surface.country(w.grids[r], w.data["covers"][r], w.data[scope])
+    dossier.learn(w)
+    touches.correct(w)
+    above.look(w)
+    dossier.unsaid(w)
+    log(f"facts about the place: {len(w.data['dossier'])}")
     _houses_off(w)
     _unshade(w)
     _covers(w)
@@ -1030,8 +1049,11 @@ def build(w: World, log=None) -> World:
     plants.grow(w)
     life.grow(w)
     _tops(w)
+    if touches.houses(w):
+        restand(w)
     w.data["views"] = views.find(w)
     if w.data["views"]:
         log("best views: " + "; ".join(v["name"] for v in w.data["views"]))
     _part(w)
+    touches.green(w)
     return w

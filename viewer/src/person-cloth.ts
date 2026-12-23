@@ -290,7 +290,7 @@ grid(Part.TOP, Set.TOP, TC, TR, (m, heavy, c, r, _s, o) => {
   const pit = smooth(0.8, 0.98, abs(sn)) * bell(y, 1.27, 0.05);
   o.ao = (1 - 0.40 * pit) * (1 - 0.22 * smooth(1.13, 0.98, y) * smooth(0.85, 1, abs(sn))) * (under ? 0.35 : 1) * (1 - 0.22 * clamp(-d * 90) * (deep ? 0 : 1)) * lerp(1, 0.75, smooth(0.8, 0.5, y)) * (deep ? 0.62 : 1);
   if (lining) o.ao = 0.5; else if (!O.ease) o.ao = 1 - 0.40 * pit;
-  o.u = a * 0.16754 + (lining ? 20 : deep ? 10 : 0); o.v = y; o.crease = O.quilt ? 0.35 : (deep ? 0.35 : 0.14) * O.crumple;
+  o.u = a * 0.16754 + (lining ? 20 : deep ? 10 : 0); o.v = y; o.crease = O.quilt ? 0.12 : (deep ? 0.35 : 0.14) * O.crumple;
   // above the waist: how near it is to where the sleeve is sewn on, 1 there and 0 inside it, where nothing is drawn
   o.loose = y < 0.98 ? (O.hem < 0.88 ? off(O, heavy, o.p) : 0) : y > 1.2 && !under ? round_(O, heavy, a, y) : 1.5;
   o.s = trunkSkin(o.p.x, y, O.hem);
@@ -322,6 +322,7 @@ grid(Part.SLEEVE, Set.TOP, SC, SR, (m, heavy, c, r, side, o) => {
   let more = lerp(up * (O.quilt || !long ? 0.85 : 0.6), across, w1), back = (aft ?? across) - across;
   if (long && (O.collar === 'hood' || O.collar === 'rib' || O.collar === 'roll' || O.quilt)) more -= min(up * 0.8, across) * smooth(end - 0.045, end - 0.028, d); // a ribbed cuff
   more *= lerp(0.40, 1, smooth(0, 0.17, d)); // it is cut close where it is sewn on
+  const point = O.sleeve ? smooth(0.1, 0.9, sn) : 0; more *= 1 - 0.65 * point * bell(d, 0.035, 0.045); // and closest over the shoulder's point, or it stands up as a corner
   if (O.sleeve === 0) more = 0;
   const Q = (a / PI) * 3;
   let w = 0.0060 * folds(Q, d * 21, 6, 51 + side) * bell(d, 0.30, 0.075) * (0.75 + 0.4 * cz) + 0.0050 * folds(Q, d * 24, 6, 61 + side) * bell(d, end - 0.075, 0.05) * (long ? 1 : 0.25) + 0.0030 * folds(Q, d * 9, 6, 71 + side) * smooth(0.05, 0.12, d);
@@ -338,11 +339,11 @@ grid(Part.SLEEVE, Set.TOP, SC, SR, (m, heavy, c, r, side, o) => {
   if (j < 1) {
     lies(O, heavy, ha, hy, _q);
     o.p.lerp(_q, 1 - j);
-    if (rr) overShoulder(O.frame, heavy, more * j + O.ease * 0.6 * (1 - j) + 0.002, o.p);
+    if (rr) overShoulder(O.frame, heavy, more * j + O.ease * lerp(0.6, 0.45, point) * (1 - j) + 0.002, o.p);
     if (rr === 0) { faces(O, heavy, ha, hy, _n); o.p.addScaledVector(_n, -0.001); o.n = _n; }
   }
   const inner = smooth(0.1, -0.8, sn), A = armSkin(under > 1 ? d - 0.03 : d, side);
-  o.ao = (1 - (O.sleeve ? 0.5 : 0.35) * inner * smooth(0.55, 0.05, d) * smooth(0, 4, rr)) * (under ? 0.22 : 1) * (1 - 0.22 * clamp(-w * 140)); o.u = (a + side * 7) * 0.05; o.v = rr < 5 ? shoulderDown(O.frame, o.p) : d; o.crease = O.quilt ? 0.3 : 0.14 * O.crumple;
+  o.ao = (1 - (O.sleeve ? 0.5 : 0.35) * inner * smooth(0.55, 0.05, d) * smooth(0, 4, rr)) * (under ? 0.22 : 1) * (1 - 0.22 * clamp(-w * 140)); o.u = (a + side * 7) * 0.05; o.v = rr < 5 ? shoulderDown(O.frame, o.p) : d; o.crease = O.quilt ? 0.12 : 0.14 * O.crumple;
   if (rr < 7) { const U = side > 0 ? BONE.UPPER_L : BONE.UPPER_R, S = shared(o.p.x, o.p.y); o.s = { a: U, b: BONE.CHEST, c: U, wb: 1 - lerp(S, max(S, smooth(0.02, 0.12, d)), smooth(-0.5, 6, rr)), wc: 0 }; if (d > 0.24) o.s.wb = A.wb, o.s.b = A.b; } else o.s = A;
   return true;
 }, { cols: [0, 4, 6, 9, 12, 14, 18], rows: [0, 2, 5, 9, 11, 14, 18] }, { cols: [0, 6, 12, 18], rows: [0, 4, 18] }, { mirror: true });
@@ -603,11 +604,12 @@ function onStrip(D: Drape, heavy: number, u: number, v: number, o: THREE.Vector3
   onWay(D.strip![0], v, e0); onWay(D.strip![1], v, e1);
   const a = lerp(e0[0], e1[0], u);
   let y = lerp(e0[1], e1[1], u) + 0.006 * sin(PI * u);
-  // round a neck it stays by the neck
-  if (D === DRAPES.scarf) y = lerp(y, max(y, atR(NOMINAL[D.frame], heavy, a, 0.100)), smooth(0.45, 0.9, abs(sin(a))) * smooth(1.36, 1.44, y));
+  // round a neck it stays by the neck, a soft roll that rests on the shoulders
+  const wound = D === DRAPES.scarf ? smooth(0.30, 0.85, abs(Math.atan2(sin(a), cos(a)))) * smooth(1.36, 1.44, y) : 0, roll = lerp(0.074, 0.104, u) + 0.013 * sin(PI * u);
+  if (wound) y = lerp(y, max(y, atR(NOMINAL[D.frame], heavy, a, roll) + 0.006), wound);
   const out = lerp(e0[2], e1[2], u) + D.fold * 0.0045 * cos(u * PI * 2 * (D.many ?? 4)) * (0.6 + 0.4 * sin(v * 9 + u * 3));
   lies(NOMINAL[D.frame], heavy, a, y, o);
-  const R = hypot(o.x, o.z), k = (R + out) / R;
+  const R = hypot(o.x, o.z), k = lerp(R + out, min(R + out, roll + out * 0.3), wound) / R;
   o.x *= k; o.z *= k; o.y += out * smooth(1.40, 1.50, y);
   return o;
 }

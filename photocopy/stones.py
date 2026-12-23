@@ -1,8 +1,8 @@
 """Which rock a place's cliffs are made of, and lending it to the world out of the library (library/make/stone.py).
 
 What was measured of a cliff ends at some size: a metre, or the pixel of a photo. Finer than that, the viewer draws the kind of rock it
-is (viewer/src/grain.ts). Which that is, the geological map says in broad terms (almanac/rock.py), and the colour from above and whether the
-slope lies in beds choose among what the map allows."""
+is (viewer/src/grain.ts). Which that is, a geological map says in broad terms, as the fact `rock` (dossier.py), and the colour from above and
+whether the slope lies in beds choose among what the map allows."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ import math
 import numpy as np
 
 from . import library
-from .almanac import rock as ROCK
+from .almanac.rock import BEDS
 
 PACK = "stone"
 KINDS = ("granite", "limestone", "karst", "sandstone", "basalt", "gneiss", "slate", "conglomerate", "tuff", "chalk")
@@ -32,38 +32,38 @@ def suits(colour, bedded: float) -> dict[str, float]:
     at, out = told(colour), {}
     for k in library.surfaces(PACK)["kinds"]:
         off = at - told(k["colour"])
-        out[k["id"]] = float(np.exp(-(off @ off) / .22) * (1 - .6 * abs(ROCK.BEDS[k["id"]] - bedded))) + .02
+        out[k["id"]] = float(np.exp(-(off @ off) / .22) * (1 - .6 * abs(BEDS[k["id"]] - bedded))) + .02
     return out
 
 
-def scores(w, colour, bedded: float) -> tuple[dict[str, float], dict]:
-    """How likely each kind is here, adding up to one, and what the map said."""
-    if isinstance(told := w.data.get("rock_kind"), str) and told in KINDS:  # somebody who knows has said
-        return {k: float(k == told) for k in KINDS}, {}
-    known = ROCK.at(w.frame.lat, w.frame.lon)
-    seen = suits(colour, bedded)
-    score = {k: seen[k] * (known["kinds"].get(k, 0) + .03) for k in KINDS}
+def scores(w, colour, bedded: float) -> dict[str, float]:
+    """How likely each kind is here, adding up to one: what a map or somebody says of the place (the fact `rock`), weighed by what is seen from above."""
+    told, seen = w.fact("rock"), suits(colour, bedded)
+    if told and told.how == "told" and told.value in KINDS:
+        return {k: float(k == told.value) for k in KINDS}
+    maps = (told and told.shares) or {}
+    score = {k: seen[k] * (maps.get(k, 0) + .03) for k in KINDS}
     total = sum(score.values())
-    return {k: v / total for k, v in score.items()}, known
+    return {k: v / total for k, v in score.items()}
 
 
 def usual(w, colour, bedded: float) -> np.ndarray:
     """The colour of the kinds of rock it can be, each by how likely it is. A wall is a sliver from above, and grass, dust and glare are most of what is seen there."""
-    score, _ = scores(w, colour, bedded)
+    score = scores(w, colour, bedded)
     return np.exp(sum(score[k["id"]] * np.log(np.maximum(k["colour"], 1e-3)) for k in library.surfaces(PACK)["kinds"]))
 
 
 def choose(w) -> tuple[str, str, str, str]:
     """The kind, and for the receipt how it is known, where from, and more of it."""
-    many = np.concatenate([t[2][:: max(1, len(t[2]) // 500)] for t in w.data["cliffs"]])
-    score, known = scores(w, w.data.get("rock_seen", np.median(many, 0)), w.data["rock"].bedded)
-    order = sorted(score, key=score.get, reverse=True)
-    if not known:
-        return order[0], "mapped", "whoever built this world", ""
-    if known["kinds"]:
-        w.credits["rock"] = ROCK.FINE if known["formations"] else ROCK.CREDIT
-    by = f"{known['formations'][0]['name']}, on a geological map" if known["formations"] else "world map of the rock at the surface" if known["kinds"] else ""
-    return order[0], "inferred", ", ".join(q for q in (by, "colour from above, and how the slope is stepped") if q), f"{score[order[0]]:.0%} sure; else {order[1]}"
+    told, seen = w.fact("rock"), w.data.get("rock_seen")
+    if seen is None:
+        seen = np.median(np.concatenate([t[2][:: max(1, len(t[2]) // 500)] for t in w.data["cliffs"]]), 0)
+    score = scores(w, seen, w.data["rock"].bedded)
+    first, second = sorted(score, key=score.get, reverse=True)[:2]
+    if told and told.how == "told" and told.value == first:
+        return first, "surveyed", told.source, told.detail
+    by = "colour from above, and how the slope is stepped"
+    return first, "inferred", f"{told.source}, {by}" if told else by, f"{score[first]:.0%} sure; else {second}"
 
 
 def lend(w, doc: dict, out) -> int:
