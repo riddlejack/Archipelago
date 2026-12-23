@@ -72,7 +72,7 @@ export function madeOf(r: Road): number {
   if (r.rail) return GRAVEL;
   if (CARRIAGE.has(r.cls) || r.cls === 'cycleway') return told >= 0 ? told : r.country && (r.cls === 'service' || r.cls === 'unknown') ? GRAVEL : ASPHALT;
   if (['track', 'path', 'bridleway'].includes(r.cls)) return told >= 0 && told !== ASPHALT ? told : r.country && r.cls === 'path' ? SOIL : GRAVEL;
-  return told >= 0 && told !== ASPHALT ? told : PAVING;
+  return told >= 0 && told !== ASPHALT ? told : r.country && r.cls === 'footway' ? GRAVEL : PAVING; // (nobody lays slabs through a wood)
 }
 
 const NOISE = 256;

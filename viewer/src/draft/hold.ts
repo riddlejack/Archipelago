@@ -76,7 +76,7 @@ export function shelves(plot: Plot, ways: readonly Way[], field: Field, houses: 
 
 /** The walls themselves. */
 export function hold(all: Hold[], cc: string, draw: Quad): number {
-  const { face, cap, stuff, course } = builtOf(cc);
+  const { face, cap, stuff, course: dressed } = builtOf(cc), course = Math.min(dressed, 12); // (field stones, not the great blocks of a quay)
   let long = 0;
   for (const w of all) {
     const m = w.p.length, at = (i: number, t: number, y: number): number[] => [w.p[i][0] + w.out[i][0] * t, y, w.p[i][1] + w.out[i][1] * t], quad = facing(draw), water = -1e5;

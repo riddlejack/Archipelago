@@ -128,7 +128,7 @@ function lots(plot: Plot): Lot[] {
   const make = (s: Shape, whole: Shape, part: boolean): Lot | null => {
     if (s.kind !== 3 || s.props.is_underground === true || !s.p.length) return null;
     const p0 = s.p[0], ax = p0[0], az = p0[1];
-    if (Math.hypot(ax, az) > plot.reach + 200) return null;
+    if (Math.hypot(ax, az) > plot.reach + 200 && !s.props['@far']) return null;
     const away = Math.hypot(ax, az), tol = away < NEAR ? 0.14 : 0.45, rings = [plain(p0, tol)];
     if (rings[0].length < 6) return null;
     let area = turn(rings[0]), cx = 0, cz = 0;
@@ -139,7 +139,7 @@ function lots(plot: Plot): Lot[] {
     cx = ax + cx / (3 * area); cz = az + cz / (3 * area);
     if (area > 0) flip(o);
     area = Math.abs(area) / 2;
-    if (Math.hypot(cx, cz) > plot.reach) return null;
+    if (Math.hypot(cx, cz) > plot.reach && !s.props['@far']) return null;
     for (const h of s.p.slice(1)) { const q = plain(h, tol), a = q.length < 6 ? 0 : turn(q) / 2; if (Math.abs(a) < (away < NEAR ? 9 : 60)) continue; if (a < 0) flip(q); rings.push(q); area -= Math.abs(a); }
     const far = Math.hypot(cx, cz), pr = s.props, told = n0(pr.height), from = n0(pr.min_height) || n0(pr.min_floor) * 3.1;
     let round = 0;

@@ -11,6 +11,7 @@ import type { raise } from './helper';
 import { dice, overland, survey, told, turn, type Files, type Kit, type Living, type Plot, type Shape } from './plot';
 import { roads } from './roads';
 import { seen } from './sat';
+import { skyline, towers } from './towers';
 import { trees } from './trees';
 import { vista } from './vistas';
 import { water } from './water';
@@ -103,6 +104,7 @@ export async function make(lat: number, lon: number, o: { data: string; name?: s
   let maps = 0;
   const asked = (p: Promise<Shape[]>): Promise<Shape[]> => p.then((v) => { step({ part: 'map', done: ++maps / 8 }); return v; });
   const roofs = asked(survey(frame, 'buildings', ['building', 'building_part'], REACH, 14)), kitting = rows.then((row) => kitOf(o.data, lat, lon, row, roofs));
+  const beyond = towers(o.data, frame, REACH).catch(() => []);
   const surveys = Promise.all([
     roofs, asked(survey(frame, 'transportation', ['segment'], REACH, 14)), asked(survey(frame, 'base', NEAR, REACH, 13)), asked(survey(frame, 'places', ['place'], 620, 14).catch(() => [])),
     asked(survey(frame, 'base', FAR, 4200, 12)), asked(survey(frame, 'base', FAR, 33000, 9)), asked(survey(frame, 'base', ['land_cover', 'water'], 131000, 7).catch(() => [])),
@@ -134,7 +136,8 @@ export async function make(lat: number, lon: number, o: { data: string; name?: s
   Object.assign(files, way.files); mark('roads');
   step({ part: 'roads', done: 1, say: laidWith(kit) });
   step({ part: 'houses', done: 0.1 });
-  const raising = o.raise({ lat, lon, kit, living: how, yards: plot.yards, shore: null, seed: plot.seed, lands: H.lands, sea: plot.sea, map, reach: REACH });
+  const skies = skyline(await beyond, map.building);
+  const raising = o.raise({ lat, lon, kit, living: how, yards: plot.yards, shore: null, seed: plot.seed, lands: H.lands, sea: plot.sea, map: { ...map, building: [...map.building, ...skies] }, reach: REACH });
   raising.catch(() => null); // (whoever waits for it below hears of it)
   step({ part: 'ground', done: 0.1 });
   const land = ground(plot, layers, sats, wet.wet, way.surface);
@@ -155,6 +158,14 @@ export async function make(lat: number, lon: number, o: { data: string; name?: s
   let ms = noon;
   const top = sun(lat, lon, noon).alt, aim = Math.min(38, top * 0.72);
   while (sun(lat, lon, ms).alt > aim && ms < noon + 9 * 3.6e6) ms += 6e5;
+  // (deep in a valley that is long after the sun has gone behind the mountain: then as late as it still shines on the spot)
+  const dark = (t: number): boolean => {
+    const { alt, az } = sun(lat, lon, t), D = Math.PI / 180, u = Math.sin(az * D), v = -Math.cos(az * D), rise = Math.tan((alt - 1.5) * D);
+    let out = 0;
+    for (const [x, z] of [[0, 0], [90, 0], [-90, 0], [0, 90], [0, -90]]) { const y = plot.ground(x, z); for (let d = 60; d < 14000; d *= 1.07) if (plot.ground(x + u * d, z + v * d) - y > rise * d) { out++; break; } }
+    return out > 1;
+  };
+  for (let t = ms; t >= noon; t -= 6e5) if (!dark(t)) { ms = t; break; }
   const s = sun(lat, lon, ms), m = moon(lat, lon, ms), T = air?.feels ?? 20;
   if (kit.doc.plants) files['low.gzb'] = land.low;
   // a canyon or a coast is first seen from where its view is, a town from its street
@@ -181,6 +192,7 @@ export async function make(lat: number, lon: number, o: { data: string; name?: s
       ...(land.column ? [{ part: 'layers of the rock', how: 'surveyed', source: 'Mapterhorn terrain tiles and Copernicus Sentinel-2', detail: `${Math.round(land.column.tall)} m of beds laid back to where they formed; height alone tells ${Math.round(land.column.told * 100)}% of where cliffs stand` }] : []),
       { part: 'the draft', how: 'invented', source: 'Photocopy', detail: `made in this browser from the map; walls, windows, trees and people follow what is usual round ${kit.place.locality || kit.id}, and not what really stands here` },
       ...(unseen ? [{ part: 'houses nobody has mapped', how: 'invented', source: 'Photocopy', detail: `${unseen} of them, along lanes where the map has only some of the houses` }] : []),
+      ...(skies.length ? [{ part: 'skyline', how: 'inferred', source: 'Overture Maps', detail: `${count(skies.length, 'tall building')} beyond the draft's edge, up to eleven kilometers off, as plain blocks of their mapped height` }] : []),
       ...(way.doc.receipt ?? []), ...(built.doc.receipt ?? []), ...kit.receipt.filter((r) => r.part !== 'kit'),
     ],
     credits: [{ name: 'Overture Maps Foundation, © OpenStreetMap contributors (ODbL)', url: 'https://docs.overturemaps.org/attribution/' }, { name: 'Mapterhorn terrain tiles, from open national elevation surveys', url: 'https://mapterhorn.com/attribution' }, { name: 'Contains modified Copernicus Sentinel-2 data', url: 'https://registry.opendata.aws/sentinel-2-l2a-cogs/' }, ...kit.credits.filter((c) => !/Overture|Mapterhorn|Copernicus Sentinel-2 data$/.test(c.name))],

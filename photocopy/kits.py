@@ -273,8 +273,8 @@ def _detached(held: list[dict]) -> list[dict]:
 
 
 def _low(held: list[dict]) -> list[dict]:
-    """An island's cubes: one floor or two, and the third is the neighbour's further up the hill."""
-    out = [q for q in held if q["floors"] < 3 or q["use"] not in ("house", "shop", "flats")]
+    """An island's cubes: one floor or two, and the third is the neighbour's further up the hill. Their roofs are flat, to catch the rain."""
+    out = [q for q in held if (q["floors"] < 3 and q.get("roof", "flat") == "flat") or q["use"] not in ("house", "shop", "flats")]
     return held if sum(q["use"] == "house" for q in out) < 6 else _shared(out)
 
 

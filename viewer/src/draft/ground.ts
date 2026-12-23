@@ -89,7 +89,7 @@ export function ground(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wet
       const a = Math.min(m - 2, Math.max(1, Math.floor(i / f))), b = Math.min(m - 2, Math.max(1, Math.floor(j / f))), q = b * m + a, c = k[o], x = (i + 0.5) * cell - l.half, z = (j + 0.5) * cell - l.half;
       const sl = Math.hypot(h[q + 1] - h[q - 1], h[q + m] - h[q - m]) / (2 * l.cell);
       if (!BUILT.has(c) && c !== SAND && c !== SNOW && sl > 0.62) {
-        const g = seen ? green(s!, x, z) : 0.4, hold = (c === FOREST ? 54 : 38) + 12 * g + 7 * (lumps(x - ex, z - ez, Math.max(12, cell * 3)) - 0.5);
+        const g = seen ? green(s!, x, z) : 0.4, hold = (c === FOREST ? 52 : 38) + 9 * g + 7 * (lumps(x - ex, z - ez, Math.max(12, cell * 3)) - 0.5);
         if (sl > Math.tan((hold * Math.PI) / 180)) k[o] = ROCK;
       } else if (c === PAVING && sl > 0.55) k[o] = SOIL;
       if (s) {
@@ -178,6 +178,13 @@ function roads(plot: Plot, k: Uint8Array, n: number, half: number): void {
   }
 }
 
+const face = [0, 0, 0];
+/** A cliff from above is mostly the woods over it and under it, and its own shade: what looks green or blue there is given the rock's own hue, as light as it was. */
+function stony(c: number[], rock: ArrayLike<number>): void {
+  const [r, g, b] = c, sum = r + g + b, own = (rock[0] + rock[1] + rock[2]) / sum, much = Math.min(1, Math.max(0, (Math.max(g, b) - r) / sum - 0.005) / 0.06);
+  for (let i = 0; i < 3; i++) c[i] += (rock[i] / own - c[i]) * much;
+}
+
 /** sRGB bytes with a fourth of nothing, ready for a canvas. */
 function colour(k: Uint8Array, n: number, cell: number, half: number, s: Seen | null, kit: Record<string, Rgb>, ring: number, [ex, ez]: readonly [number, number], pile: Beds | null, h: Float32Array): Uint8ClampedArray<ArrayBuffer> {
   const out = new Uint8ClampedArray(n * n * 4), mean = ALBEDO.map((a, c): Rgb => kit[c] ?? a), light = new Float32Array(16).fill(0.1);
@@ -197,6 +204,7 @@ function colour(k: Uint8Array, n: number, cell: number, half: number, s: Seen | 
       const L = lots[v];
       if (L[3].length < 12) { light[v] = 0; continue; }
       const mid = L.map((a) => a.sort((p, q) => p - q)[a.length >> 1]), trust = BUILT.has(v) ? 0.35 : v === SAND ? 0.95 : 0.85, base = kit[v] && !BUILT.has(v) ? kit[v] : ALBEDO[v];
+      if (v === ROCK) stony(mid, base);
       light[v] = mid[3];
       if (v === SNOW || v === BED) continue;
       const grey = (mid[0] + mid[1] + mid[2]) / 3, was = BUILT.has(v) ? [grey * 1.01, grey, grey * 0.985] : mid;
@@ -212,7 +220,9 @@ function colour(k: Uint8Array, n: number, cell: number, half: number, s: Seen | 
     if (s && light[v] > 0 && !(BUILT.has(v) && fine) && Math.abs(x) < s.half && Math.abs(z) < s.half) {
       const u = Math.min(s.n - 1.001, Math.max(0, ((x + s.half) / (2 * s.half)) * s.n - 0.5)), w = Math.min(s.n - 1.001, Math.max(0, ((z + s.half) / (2 * s.half)) * s.n - 0.5)), a = u | 0, e = w | 0, p = u - a, t = w - e, q = (e * s.n + a) * 3, d = q + s.n * 3, S = s.rgb;
       if (S[q] >= 0 && S[q + 3] >= 0 && S[d] >= 0 && S[d + 3] >= 0) {
-        const mix = (c: number) => (S[q + c] * (1 - p) + S[q + 3 + c] * p) * (1 - t) + (S[d + c] * (1 - p) + S[d + 3 + c] * p) * t, R = mix(0), G = mix(1), B = mix(2), L = Math.max(1e-3, R * 0.3 + G * 0.6 + B * 0.1);
+        const mix = (c: number) => (S[q + c] * (1 - p) + S[q + 3 + c] * p) * (1 - t) + (S[d + c] * (1 - p) + S[d + 3 + c] * p) * t, L = Math.max(1e-3, mix(0) * 0.3 + mix(1) * 0.6 + mix(2) * 0.1);
+        let R = mix(0), G = mix(1), B = mix(2);
+        if (v === ROCK) { face[0] = R; face[1] = G; face[2] = B; stony(face, m); [R, G, B] = face; }
         if (v === SNOW) { const q2 = Math.min(1, Math.max(0.75, L / 0.34)); r = m[0] * q2; g = m[1] * q2; b = m[2] * q2; }
         else {
           const rel = L / light[v], lift = rel < 0.62 ? (0.62 - (0.62 - rel) * 0.3) / rel : rel > 1.7 ? (1.7 + (rel - 1.7) * 0.3) / rel : 1, ml = m[0] * 0.3 + m[1] * 0.6 + m[2] * 0.1, own = BUILT.has(v) ? 0.5 : fine ? 0.62 : 0.78, f = (lift / light[v]) * ml;
