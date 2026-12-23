@@ -41,7 +41,7 @@ BUSHES: dict[str, dict] = {}
 
 
 def bush(name: str, latin: str, body: str, spray: float, long: float, shape: str, wide: float = 1, stands_for: tuple = (), flower: dict | None = None, look: dict | None = None, **k) -> None:
-    k = dict(gloss=dict(sclero=.75, shrub=.30, broadshrub=.40, sage=.12, rabbitbrush=.15, dwarf=.35, saltbush=.10, cushion=.20, creosote=.80)[body]) | k
+    k = dict(gloss=dict(sclero=.75, shrub=.30, broadshrub=.40, sage=.12, rabbitbrush=.15, dwarf=.35, saltbush=.10, cushion=.20, creosote=.80, protea=.30, gorse=.30, broom=.20, krummholz=.35, lavender=.15)[body]) | k
     ident = latin.lower().replace(" x ", " ").replace(" ", "-")
     k = dict(twig=linear("#6b5743"), open=.95, hang=.2, stalk=.1, fill=.60, thick=.0075, twigs=T(8, .42, .5)) | k
     BUSHES[ident] = k | dict(name=name, latin=latin, body=body, spray=spray, long=long, shape=shape, wide=wide, colour=np.array([.10, .10, .10]), stands_for=list(stands_for), truss=flower, look=look or {})
@@ -162,6 +162,23 @@ bush("beach naupaka", "Scaevola taccada", "shrub", .28, .14, "~obovate", 1.05, (
 bush("Phoenician juniper", "Juniperus phoenicea", "sclero", .17, .080, "~needle", 1.0, ("Juniperus *",), None, dict(up=.75, gaps=.10), scale=dict(wide=.020, side=(11, 5), angle=.55), twigs=T(10, .42, .45, sub=1, bare=.1), hang=0, open=.6, gloss=.2)
 bush("coast beard-heath", "Leucopogon parviflorus", "sclero", .15, .019, "~lance", 1.25, ("Leucopogon *", "Leptecophylla *", "Tasmannia *", "Prostanthera *", "Hypocalymma *"), F(.022, 12, 5, "~lance", 1.4, .24, spike=True), twigs=T(12, .42, .32, sub=1), hang=0, open=.65, gloss=.45, fill=.55)
 bush("neelakurinji", "Strobilanthes kunthiana", "shrub", .21, .070, "~ovate", 1.0, ("Strobilanthes *", "Cantua *"), F(.055, 9, 5, "~round", 1.3, .44, spike=True), teeth=14, opposite=True, twigs=T(6, .42, .46, sub=0), hang=.25, open=.95, gloss=.25)
+
+# ---------------------------------------------------------------------------------------- thorn scrub, proteas, dwarf pines, rosemary
+bush("sweet thorn", "Vachellia karroo", "gorse", .24, .085, "~oval", 1.0, ("Vachellia *", "Senegalia *", "Dichrostachys *", "Mimosa *", "Neltuma *"), F(.030, 34, 5, "~lance", .55, .30, dome=1.0), dict(gaps=.26, up=.35, out=.75, low=[-.10, .25], crook=.5),
+     sprig=dict(many=9, leaf=.33, open=1.1, thorns=.40, armed=.8, twig=.020, zig=.12, thorn=.012), compound=dict(pairs=4, size=.46, twice=8, pinna=.22), twigs=T(7, .42, .45, sub=0, crook=.3, bare=.1), hang=0, open=1.0, thick=.008, twig=linear("#7a5a48"))
+bush("wild jujube", "Ziziphus nummularia", "gorse", .20, .026, "~round", .95, ("Ziziphus *", "Balanites *", "Rhigozum *", "Discaria *", "Capparis *"), None, dict(gaps=.24, crook=.5), twigs=T(12, .44, .46, sub=1, angle=1.0, crook=.25), hang=.05, open=.95, gloss=.30, twig=linear("#9a8a76"))
+bush("peashrub", "Caragana microphylla", "gorse", .22, .055, "~oval", 1.0, ("Caragana *", "Sophora *"), F(.026, 2, 4, "~obovate", 1.1, .30), dict(up=.75, out=.5), compound=dict(pairs=6, size=.22), twigs=T(10, .38, .40, sub=0), hang=.05, open=.75, twig=linear("#8a7a4e"))
+bush("saltcedar", "Tamarix ramosissima", "broom", .36, .075, "~needle", 1.0, ("Tamarix *", "Haloxylon *", "Ammodendron *"), F(.055, 110, 5, "~round", 1.0, .40, spike=True), dict(len=[.26, .40], aspect=.46, up=.6, out=.55, stray=.35), scale=dict(wide=.016, side=(11, 5), angle=.42), twigs=T(12, .44, .42, sub=2, bare=.1, droop=.25), hang=.1, open=.55, gloss=.12, twig=linear("#7a4438"), thick=.005)
+bush("tree heath", "Erica arborea", "broom", .24, .008, "~lance", .55, ("Erica *", "Calytrix *", "Parastrephia *"), F(.050, 90, 5, "~round", 1.2, .42, spike=True), dict(len=[.20, .30], aspect=.46, up=.8, out=.45), twigs=T(26, .36, .30, sub=1, bare=.03), hang=0, open=.9, gloss=.15, fill=.62, quality=72)
+bush("common juniper", "Juniperus communis", "krummholz", .22, .070, "~needle", 1.0, ("Juniperus *",), None, dict(up=.55), needle=dict(many=60, long=.17, wide=.020, open=1.0, twig=.014), twigs=T(11, .42, .44, sub=1, bare=.05, clear=0), hang=0, open=.7, gloss=.35, twig=linear("#54402c"))
+bush("dwarf mountain pine", "Pinus mugo", "krummholz", .30, .14, "~needle", 1.0, ("Pinus *",), None, dict(up=1.0, out=.45, stray=.24, len=[.20, .30]), needle=dict(many=110, long=.36, wide=.0085, open=.75, lie="tuft", bare=.10, twig=.024), twigs=T(6, .40, .75, sub=0, bare=.45, clear=.3, end=2, up=.4), hang=-.1, open=.65, gloss=.35, twig=linear("#50402f"))
+bush("subalpine fir", "Abies lasiocarpa", "krummholz", .26, .085, "~needle", 1.0, ("Abies *", "Picea *", "Tsuga *", "Podocarpus *"), None, dict(up=.45, out=.85), needle=dict(many=60, long=.26, wide=.020, open=1.0, lie="flat", twig=.018), twigs=T(9, .44, .55, sub=1, bare=.05, clear=0, shape=.35, deep=.15, angle=.8), hang=0, open=.8, gloss=.35, twig=linear("#564a3e"))
+bush("rosemary", "Salvia rosmarinus", "lavender", .17, .026, "~needle", 2.6, ("Conospermum *", "Salvia mellifera"), None, dict(aspect=.46), twigs=T(24, .36, .30, sub=0, bare=.05), hang=0, open=.85, gloss=.40, fill=.6, twig=linear("#7a6a54"))
+bush("lavender", "Lavandula angustifolia", "lavender", .15, .038, "~lance", .62, ("Lavandula *",), None, dict(aspect=.42), opposite=True, twigs=T(9, .30, .22, sub=0, bare=.05), hang=0, open=.55, gloss=.10, fill=.55, twig=linear("#8a8a6a"))
+bush("Jerusalem sage", "Phlomis fruticosa", "lavender", .20, .065, "~ovate", .80, ("Phlomis *", "Salvia fruticosa", "Salvia officinalis"), None, dict(aspect=.48, up=.55, out=.7, stray=.32), opposite=True, twigs=T(6, .36, .34, sub=0), hang=.12, open=.9, gloss=.05, fill=.55, twig=linear("#8f8a70"))
+bush("sugarbush", "Protea repens", "protea", .24, .095, "~obovate", .60, ("Protea *", "Leucospermum *", "Leucadendron *", "Telopea *"), None, None, twigs=T(15, .26, .20, sub=0, bare=.12, end=5), hang=-.05, open=.72, gloss=.30, fill=.45, thick=.012, twig=linear("#643f36"))
+bush("showy banksia", "Banksia formosa", "protea", .26, .13, "~lance", 1.15, ("Banksia *", "Dryandra *", "Hakea *", "Grevillea *"), None, None, teeth=9, bite=.16, twigs=T(11, .28, .22, sub=0, bare=.2, end=6), hang=-.02, open=.95, gloss=.45, fill=.45, thick=.012, twig=linear("#5c4a3c"))
+
 
 
 def one_leaf(sp: dict, slits: int, rng) -> leaves.Mesh:

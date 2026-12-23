@@ -147,12 +147,14 @@ export const LOOKS: Record<string, Look> = {
 
 /** What the library has for a species (photocopy/library/brush): how its bush differs from the usual of its form, and its flowers. */
 export interface BrushDoc { file: string; look: Partial<Look> | Great; bloom?: { share: number; len: number; spike?: boolean; dome?: boolean } }
+/** bushes whose flowers are drawn here unless the library brings some */
+const OWN = ['protea', 'gorse', 'broom', 'lavender'];
 /** That, with `cells` its pictures' places: two twigs, and a truss if it has one. */
 export function dressed(form: string, d: BrushDoc, cells: number[], H: number): Look {
   // a low bush has shorter twigs, and they are not all leaf
   const o = LOOKS[form] ?? PLAIN, look: Look = { ...o, ...(d.look as Partial<Look>) }, k = Math.min(1, Math.max(0.45, (H / 1.1) ** 0.5));
   return { ...look, len: [look.len[0] * k, look.len[1] * k], gap: look.gap * k, cells: cells.slice(0, 2),
-    bloom: d.bloom && cells[2] ? { cell: cells[2], share: d.bloom.share, len: d.bloom.len, aspect: 0.5, up: 0.5, above: 0.2, tuft: true, face: !d.bloom.spike, dome: d.bloom.dome } : undefined };
+    bloom: d.bloom && cells[2] ? { cell: cells[2], share: d.bloom.share, len: d.bloom.len, aspect: 0.5, up: 0.5, above: 0.2, tuft: true, face: !d.bloom.spike, dome: d.bloom.dome } : OWN.includes(form) ? o.bloom : undefined };
 }
 
 /** One shrub, H metres tall and R of its own heights from its middle to its edge. */
