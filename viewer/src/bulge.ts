@@ -2,6 +2,7 @@
 // rock (grain.ts) is worked out here once for every corner, and moves it: outlines break up, and shoulders throw shadows on what is beside them.
 // Outward only, or the land behind would show. What a photograph or a scan has shown stays where it was measured.
 import * as THREE from 'three/webgpu';
+import { PATCH } from './grain';
 import { noiseTexture } from './noise';
 
 /** The broadest step as numbers: its heights, 0 to 1, and how it is laid (see `sides` and `bays` in grain.ts, which this must follow). */
@@ -11,6 +12,14 @@ const HOPS = 12; // corners from an open edge that still feel it
 
 const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const fract = (x: number) => x - Math.floor(x);
+
+/** `chaos` in grain.ts. */
+function chaos(i: number, j: number): [number, number, number] {
+  let a = fract(i * 0.1031), b = fract(j * 0.103), c = fract(i * 0.0973);
+  const d = a * (b + 33.33) + b * (a + 33.33) + c * (c + 33.33);
+  a += d; b += d; c += d;
+  return [fract((a + b) * c), fract((a + c) * b), fract((b + c) * a)];
+}
 
 /** A square that repeats, read between its points. */
 function reader(d: Float32Array, n: number): (u: number, v: number) => number {
@@ -27,16 +36,16 @@ function halve(d: Float32Array, n: number): Float32Array {
   return out;
 }
 
-let grey: { wave: (u: number, v: number) => number; rag: (u: number, v: number) => number } | null = null;
+let grey: { wave: (u: number, v: number) => number; billow: (u: number, v: number) => number; rag: (u: number, v: number) => number } | null = null;
 function noise(): NonNullable<typeof grey> {
   if (grey) return grey;
   const t = noiseTexture(), n = t.image.width as number, d = t.image.data as unknown as Uint16Array, one = (c: number) => Float32Array.from({ length: n * n }, (_, k) => THREE.DataUtils.fromHalfFloat(d[k * 4 + c]));
-  return (grey = { wave: reader(one(0), n), rag: reader(halve(one(2), n), n >> 1) });
+  return (grey = { wave: reader(one(0), n), billow: reader(one(1), n), rag: reader(halve(one(2), n), n >> 1) });
 }
 
 /** How high the step stands at a point that faces `n`, 0 to 1, read from squares `level` times halved. */
 function stands(b: Broad): (x: number, y: number, z: number, nx: number, ny: number, nz: number, level: number) => number {
-  const { wave, rag } = noise(), at: ((u: number, v: number) => number)[] = [];
+  const { wave, billow, rag } = noise(), at: ((u: number, v: number) => number)[] = [];
   for (let d = b.heights, n = b.side; n >= 2; d = halve(d, n), n >>= 1) at.push(reader(d, n));
   const L = b.turns ? undefined : b.lie, M = b.metres;
   const face = (x: number, y: number, z: number, T: number[], B: number[], over: number, h: (u: number, v: number) => number) => {
@@ -48,8 +57,20 @@ function stands(b: Broad): (x: number, y: number, z: number, nx: number, ny: num
       [T, B] = [T.map((t, i) => t * v - B[i] * u), T.map((t, i) => t * u + B[i] * v)];
     }
     const U = x * T[0] + y * T[1] + z * T[2] + over, V = -(x * B[0] + y * B[1] + z * B[2]);
-    const w = wave(U / (M * (b.turns ? 5.2 : 9)), V / (M * 5.2)) * (b.turns ? 7 : 5), q = (b.turns ? U * 0.66 + V * 0.84 : V) / (M * 0.83) + w, i = Math.floor(q), t = smooth(0.44, 0.56, q - i);
-    const bay = (k: number) => h((U / M) * (fract(k * 0.5) >= 0.5 ? 1 : -1) + fract(k * 0.75488), V / M + fract(k * 0.56984));
+    const u = U / M, v = V / M;
+    if (b.turns) {
+      const X = u / PATCH + (wave(u / 5.2, v / 5.2) - 0.5) * 1.6, Y = v / PATCH + (billow(u / 5.2, v / 5.2) - 0.5) * 1.6, I = Math.floor(X), J = Math.floor(Y);
+      let d1 = 9, d2 = 9, i1 = 0, j1 = 0, i2 = 0, j2 = 0;
+      for (let j = J - 1; j <= J + 1; j++) for (let i = I - 1; i <= I + 1; i++) {
+        const [p, q] = chaos(i, j), d = Math.hypot(i + p * 0.7 + 0.15 - X, j + q * 0.7 + 0.15 - Y);
+        if (d < d1) { d2 = d1; i2 = i1; j2 = j1; d1 = d; i1 = i; j1 = j; } else if (d < d2) { d2 = d; i2 = i; j2 = j; }
+      }
+      const patch = (i: number, j: number) => { const [p, q, r] = chaos(i + 71.5, j + 71.5); return h(u * (fract(r * 7) >= 0.5 ? 1 : -1) + p, v * (r >= 0.5 ? 1 : -1) + q); };
+      const t = (1 - smooth(0, 0.09, d2 - d1)) * 0.5;
+      return t > 0 ? patch(i1, j1) * (1 - t) + patch(i2, j2) * t : patch(i1, j1);
+    }
+    const q = v / 0.83 + wave(u / 9, v / 5.2) * 5, i = Math.floor(q), t = smooth(0.44, 0.56, q - i);
+    const bay = (k: number) => h(u * (fract(k * 0.5) >= 0.5 ? 1 : -1) + fract(k * 0.75488), v + fract(k * 0.56984));
     return t <= 0 ? bay(i) : t >= 1 ? bay(i + 1) : bay(i) * (1 - t) + bay(i + 1) * t;
   };
   return (x, y, z, nx, ny, nz, level) => {

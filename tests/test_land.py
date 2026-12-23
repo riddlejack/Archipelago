@@ -443,3 +443,11 @@ def test_the_newest_american_survey_lies_on_top(monkeypatch):
     assert asked == ["USGS_1M_12_x40y400_AZ_NWRim_D25.tif", "USGS_1M_12_x40y400_AZ_Rim_2019_B19.tif"]
     assert (a[:, :32] == 2019).all() and (a[:, 32:] == 2025).all()
     assert national.america(geo.Frame(47, 8), Grid(512, 64)) is None
+
+
+def test_pale_rock_on_a_warm_day_is_not_snow():
+    up = np.array([2100., 4800.])
+    at = lambda **h: build._thawed(SimpleNamespace(data=dict(weather=h), origin_elevation=2100.), up).tolist()
+    assert at(temperature_2m=20., snow_depth=0.) == [True, False]
+    assert at(temperature_2m=20., snow_depth=.3) == [False, False]
+    assert at() == [False, False]

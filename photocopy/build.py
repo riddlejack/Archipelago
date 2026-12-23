@@ -393,6 +393,14 @@ def _lying(w: World, up: np.ndarray) -> np.ndarray:
     return (h["temperature_2m"] - 0.0065 * (up - here) < 2.5) & (surface.warmth(w.frame.lat, w.when.month, up) < 2)
 
 
+def _thawed(w: World, up: np.ndarray) -> np.ndarray:
+    """Where the weather record knows of no snow and it was far too warm for any to have lasted: what is bright and grey there is pale rock."""
+    h, here = w.data.get("weather") or {}, w.origin_elevation
+    if h.get("temperature_2m") is None or h.get("snow_depth") is None or h["snow_depth"] > .01:
+        return np.zeros(up.shape, bool)
+    return h["temperature_2m"] - .0065 * (up - here) > 8
+
+
 def _classes(w: World):
     fine = Grid(w.grids[0].half, 2048, w.grids[0].cx, w.grids[0].cz)
     w.data["fine"] = fine
@@ -453,6 +461,7 @@ def _classes(w: World):
             snow = ndimage.binary_opening(snow, iterations=2) if r else snow
             # beaches and salt are as bright; snow needs a month cold enough for it at that height
             snow &= surface.freezing(w.frame.lat, w.when.month, ground.repeat(2, 0).repeat(2, 1) + w.origin_elevation if r == 0 else ground + w.origin_elevation)
+            snow &= ~_thawed(w, ground.repeat(2, 0).repeat(2, 1) + w.origin_elevation if r == 0 else ground + w.origin_elevation) | (False if cov is None else cov == 70)
             k[snow & (k != surface.ASPHALT)] = surface.SNOW
             k[_lying(w, (np.kron(ground, np.ones((2, 2), np.float32)) if r == 0 else ground) + w.origin_elevation) & (k != surface.ASPHALT)] = surface.SNOW
             sat = surface.relight(sat, k, np.kron(ground, np.ones((2, 2), np.float32)) if r == 0 else ground, grid.cell)

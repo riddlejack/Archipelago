@@ -2,7 +2,7 @@
 // that the geology of the place says, out of the library (library/make/stone.py): some metres of wall, drawn larger than life from afar; a block, a
 // metre or two of it; and the skin, half a millimetre a pixel. Each comes in once a fair part of it can be made out.
 import {
-  If, abs, atan, cos, cross, dFdx, dFdy, dot, float, floor, fract, length, log2, max, min, mix, mod, normalize, select, sin, smoothstep, step, texture, uniform, vec2, vec3,
+  If, abs, atan, cos, cross, dFdx, dFdy, dot, float, floor, fract, length, log2, max, min, mix, mod, normalize, select, sin, smoothstep, step, texture, uniform, vec2, vec3, vec4,
 } from './nodes';
 import { Vector3 } from 'three/webgpu';
 import { noiseTexture } from './noise';
@@ -15,6 +15,15 @@ type N = any;
 
 /** Metres from the eye at which the true relief of a wall is gone, and to which it is whole (near-face.ts). */
 export const REACH = 26, WHOLE = 9;
+
+/** How wide a patch of a rock without beds is, in squares. */
+export const PATCH = 0.8;
+/** Three numbers from 0 to 1 for a pair of whole ones, the same on every machine (bulge.ts does it too): a sine is not. */
+const chaos = (k: N): N => {
+  const p = fract(vec3(k.x, k.y, k.x).mul(vec3(0.1031, 0.103, 0.0973))).toVar();
+  p.addAssign(dot(p, p.yxz.add(33.33)));
+  return fract(p.xxy.add(p.yzz).mul(p.zyx));
+};
 
 /** Directions a wall can be read along, over half a turn. */
 const WAYS = 8;
@@ -85,12 +94,22 @@ export class Grain {
     return { T: T.mul(u.y).sub(B.mul(u.x)).toVar(), B: T.mul(u.x).add(B.mul(u.y)).toVar() };
   }
 
-  /** No two bays of a wall are alike: band after ragged band, each less than a square high, is laid from somewhere else in it, and half of them the other
-   *  way round (`z` is then -1). The bands of a rock in beds lie as the beds do, those of any other aslant. Both places, and how far over to the second. */
+  /** No two bays of a wall are alike: each is laid from somewhere else in the square, and half of them the other way round (`zw` are then -1). A rock in
+   *  beds has ragged bands, each less than a square high, that lie as the beds do. Any other has patches with no order in them: bands would run along
+   *  some slant of the square sooner or later, and show the same crack every few steps. Both places, and how far over to the second. */
   private bays(uv: N, metres: number): { a: N; b: N; t: N } {
-    const wave = texture(noiseTexture(), uv.div(vec2(metres * (this.turns ? 5.2 : 9), metres * 5.2))).level(0).r.mul(this.turns ? 7 : 5);
-    const q = (this.turns ? dot(uv, vec2(0.66, 0.84)) : uv.y).div(metres * 0.83).add(wave).toVar(), i = floor(q), t = smoothstep(0.44, 0.56, fract(q)).toVar();
-    const at = (k: N) => { const h = fract(k.mul(vec2(0.75488, 0.56984))); return vec3(h.x, h.y, step(0.5, fract(k.mul(0.5))).mul(2).sub(1)); };
+    const wave = texture(noiseTexture(), uv.div(vec2(metres * (this.turns ? 5.2 : 9), metres * 5.2))).level(0);
+    if (this.turns) {
+      const q = uv.div(metres * PATCH).add(wave.rg.sub(0.5).mul(1.6)).toVar(), c = floor(q).toVar(), near = vec3(9, 0, 0).toVar(), next = vec3(9, 0, 0).toVar();
+      for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) {
+        const k = c.add(vec2(x, y)).toVar(), h = chaos(k).toVar(), d = length(k.add(h.xy.mul(0.7).add(0.15)).sub(q)).toVar();
+        If(d.lessThan(near.x), () => { next.assign(near); near.assign(vec3(d, k)); }).ElseIf(d.lessThan(next.x), () => { next.assign(vec3(d, k)); });
+      }
+      const at = (k: N) => { const h = chaos(k.add(71.5)).toVar(); return vec4(h.xy, step(0.5, fract(h.z.mul(7))).mul(2).sub(1), step(0.5, h.z).mul(2).sub(1)); };
+      return { a: at(near.yz).toVar(), b: at(next.yz).toVar(), t: float(1).sub(smoothstep(0, 0.09, next.x.sub(near.x))).mul(0.5).toVar() };
+    }
+    const q = uv.y.div(metres * 0.83).add(wave.r.mul(5)).toVar(), i = floor(q), t = smoothstep(0.44, 0.56, fract(q)).toVar();
+    const at = (k: N) => { const h = fract(k.mul(vec2(0.75488, 0.56984))); return vec4(h.x, h.y, step(0.5, fract(k.mul(0.5))).mul(2).sub(1), 1); };
     return { a: at(i).toVar(), b: at(i.add(1)).toVar(), t };
   }
 
@@ -126,7 +145,7 @@ export class Grain {
           if (i === 0) { const soft = max(show[1].mul(s.metres / 40).div(foot), 1).toVar(); gx.mulAssign(soft); gy.mulAssign(soft); }
           if (chance.on) bay.t.assign(step(dice(3), bay.t));
           const lay = (at: N, w: N) => If(w.greaterThan(0.02), () => {
-            const over = vec2(at.z, 1), to = uv.mul(over).add(at.xy).toVar(), r = S.read(s.layer, to, gx.mul(over), gy.mul(over)), slope = r.slope.mul(over).toVar(), col = r.tint.toVar(), op = r.open.toVar();
+            const over = at.zw, to = uv.mul(over).add(at.xy).toVar(), r = S.read(s.layer, to, gx.mul(over), gy.mul(over)), slope = r.slope.mul(over).toVar(), col = r.tint.toVar(), op = r.open.toVar();
             If(known.greaterThan(0), () => {
               const b = S.broad(s.layer, to, level);
               col.assign(col.div(max(b.tint, 0.05)));
@@ -142,8 +161,8 @@ export class Grain {
             const L = vec3(dot(sun, q.T), dot(sun, q.B), dot(sun, n));
             If(L.z.greaterThan(0), () => {
               const level = max(log2(max(foot.div(s.metres / 1024), 1)), 0.5);
-              const at = select(bay.t.lessThan(0.5), bay.a, bay.b).toVar(), over = vec2(at.z, 1);
-              const shade = S.shadow(s.layer, uv.mul(over).add(at.xy), vec3(L.x.mul(at.z), L.yz), level, float(s.metres));
+              const at = select(bay.t.lessThan(0.5), bay.a, bay.b).toVar(), over = at.zw;
+              const shade = S.shadow(s.layer, uv.mul(over).add(at.xy), vec3(L.xy.mul(at.zw), L.z), level, float(s.metres));
               lit.mulAssign(mix(float(1), shade, show[i].mul(smoothstep(s.metres / 260, s.metres / 420, foot))));
             });
           });
@@ -177,7 +196,7 @@ export class Grain {
         for (const q of sides) If(q.w.greaterThan(0.02), () => {
           const uv = q.uv.div(s.metres).toVar(), bay = this.bays(q.uv, s.metres);
           const one = (at: N, w: N) => If(w.greaterThan(0.02), () => {
-            const over = vec2(at.z, 1), to = uv.mul(over).add(at.xy).toVar(), z = this.set.height(s.layer, to, level).toVar();
+            const over = at.zw, to = uv.mul(over).add(at.xy).toVar(), z = this.set.height(s.layer, to, level).toVar();
             If(known.greaterThan(0), () => { z.subAssign(this.set.height(s.layer, to, max(coarse, level))); });
             h.addAssign(z.mul(w));
             if (lean) { const b = this.set.broad(s.layer, to, max(level, 3)).slope.mul(over); g.addAssign(q.T.mul(b.x).add(q.B.mul(b.y)).mul(w)); }
