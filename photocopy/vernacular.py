@@ -58,6 +58,7 @@ HOUSES = (
     F("half timbered", "#e9e2d0 #e3d6b8 #e6dcc4 #d9b98a #c98f6b #d3a878 #b9c0a4 #e9e2d0", skin=STUCCO, trim="#3a2c22 #4a3728", sash="#efece2", accent="#4a6a4a #6b3a24 #3f5a6a #7a2f28", fh=2.6, gh=2.7, bay=2.0, ww=.85, wh=1.15, sill=.85, panes=(2, 2), surround=NONE, reveal=.08, shutters=.35, cornice=(0, 0),
       pitched=1, pitch=1.15, eaves=.3, knee=.3, gable=.6, frame=1, jetty=.28, chimney=.6, boards=(0, 0, .15), roof="#8e5238 #7d4634 #94614b #6f4a40", roof_skin=TILE),
     # --- France and the Low Countries
+    F("old french town", "#e3dccb #d9d1bf #ece6d8 #d6cfc2 #e6d9bc #cfcabf #dfd6c6 #e8e2d6", skin=STUCCO, trim="#e3dccb #d9d1bf", sash="#eeeade #d9d4c6 #cfd2cf", accent="#d6d2c6 #b9bdb9 #8f958f #6f6a60 #e3dfd4", fh=2.95, gh=3.7, bay=2.2, ww=1.0, wh=2.0, sill=.3, panes=(2, 3), surround=NONE, reveal=.2, shutters=.6, band=.3, cornice=(.28, .3), pitched=.95, pitch=.8, kind="mansard", eaves=0, balcony=JULIET, balconies=.75, chimney=.9, sides=.15, shops=.45, thick=.1, roof="#7b838a #6d757d #8a5a48 #7a4e3e", roof_skin=SEAM),
     F("breton granite", "#9a9486 #8a8478 #a59f90 #7f7a6e #e6e3da", skin=RUBBLE, trim="#aaa496 #b5af9f", sash="#eeece2", accent="#3a5f7a #4f7a8a #7a2f28 #e6e3da", fh=2.7, gh=2.7, bay=3.3, ww=.95, wh=1.35, sill=.75, panes=(2, 3), surround=LINTEL, reveal=.2, shutters=.35, cornice=(0, 0), pitched=1, pitch=1.05, eaves=.05, knee=.3, chimney=.95, gable=0, thick=.09, roof="#4b4e54 #43464b #55575b", roof_skin=SLATE),
     F("provence", "#d0b188 #dabf9b #c59b70 #d5a77f #cbb08e #c7b490 #e1cfac", skin=STUCCO, trim="#d8c9a8 #c9b48c", sash="#e8e2d2 #8fa3a0", accent="#8fa3a0 #7f9aa8 #9aa88a #a5b0a8 #7a5a48", fh=2.9, gh=3.1, bay=2.9, ww=.95, wh=1.5, sill=.7, panes=(2, 3), surround=FRAME, reveal=.25, shutters=.95, cornice=(.18, .2), pitched=.97, pitch=.32, eaves=.3, gable=.05, chimney=.6, thick=.09, roof="#b57f5a #a87350 #c08f6a #a0694a", roof_skin=TILE),
     F("basque house", "#efece2 #ece8dc #efece2 #e6e0d0", skin=STUCCO, trim="#7a2a22 #3f5a3a #7a2a22", sash="#efece2", accent="#7a2a22 #7a2a22 #3f5a3a", fh=2.8, gh=2.9, bay=2.8, ww=1.0, wh=1.35, sill=.8, panes=(2, 2), surround=NONE, reveal=.14, shutters=.9, cornice=(0, 0), pitched=1, pitch=.45, eaves=.7, gable=.8, frame=.35, thick=.09, roof="#a8623f #9a5a3c", roof_skin=TILE),
@@ -97,6 +98,7 @@ HOUSES = (
     F("male block", "#e9e7e0 #e2dfd6 #efede7 #d8d6cf #dcd8cc #cfcdc6 #e9e7e0 #c2bfb7 #efede7 #e3dcc8 #e6e2d8 #d9d2c0 #b5b2aa #a9a79f #dedbd2 #efede7 #c9c2b2 #b9c4c6 #d3b9a4 #a8c0c0 #c08a78 #9a9a96 #e0c48c", skin=STUCCO, trim="", sash="#55585a #8d9194 #3e4244 #d8d6ce", accent="#6a4a36 #3b4a55 #55585a #dcdad2", fh=2.95, gh=3.3, bay=2.5, ww=1.55, wh=1.5, sill=.75, panes=(2, 1), surround=NONE, reveal=.14, band=.25, cornice=(.05, .25),
       rhythm=(EVEN, PAIRS, TURNS), pitched=.06, pitch=.18, eaves=.2, sides=.18, balcony=SLAB, balconies=.8, ac=.4, shops=.6, stain=.6, roof="#a4a8ab #8f9496 #4f7f9a", roof_skin=SEAM),
     F("coral house", "#ece8dc #e3dcc8 #cfe0e2 #a9cfc4 #e6cf9a #d9b4a8 #ece8dc", skin=STUCCO, trim="#efece2", sash="#6a4a36 #4f7a88", accent="#4f7a88 #6a4a36 #4a7a58", fh=2.7, gh=2.8, bay=2.9, ww=1.05, wh=1.2, sill=.9, panes=(2, 2), surround=FRAME, reveal=.14, cornice=(0, 0), pitched=1, pitch=.35, kind="hipped", eaves=.5, porch=.35, roof=_TIN + " #5b8198 #94493c", roof_skin=SEAM),
+    F("khmer row house", "#ead9b8 #e6c9a4 #efe4cc #e3b893 #d9b48c #ece6d6 #e0c0a8", skin=STUCCO, trim="#efe6d2 #e9dcc0", sash="#6a4a36 #8d9194 #4a6a4a", accent="#6a4a36 #35604f #7a3a2c", fh=3.4, gh=3.7, bay=2.1, ww=1.25, wh=1.75, sill=.5, panes=(2, 2), surround=NONE, reveal=.12, cornice=(0, 0), pitched=.75, pitch=.5, eaves=.35, gable=.95, sides=.05, gallery=1.6, skirt=1.7, ac=.12, shops=.55, thick=.1, roof="#a5523c #94493c #8a5a48 #8f9496 #5b8198", roof_skin=SEAM),
     F("tube house", "#e6dcc4 #d9c9a0 #cfdcd2 #e3cf9f #e9e4d6 #c9b48c #b9c9d2 #dcb9a0", skin=STUCCO, trim="#efece2 #e6e0d0", sash="#6a4a36 #8d9194 #d8d6ce", accent="#6a4a36 #3b4a55 #35604f", fh=3.3, gh=3.7, bay=2.0, ww=1.5, wh=2.2, sill=.12, panes=(2, 2), surround=NONE, reveal=.14, band=.7, cornice=(.15, .35), pitched=.2, pitch=.3, sides=.05, balcony=RUNNING, balconies=.95, ac=.25, shops=.6, roof="#94493c #a4a8ab #a8a59e", roof_skin=SEAM),
     F("stilt house", "#7a5f46 #6b5138 #8a6f54 #94836c #a87f54 #cfc9b8 #7f9a94", skin=DECK, trim="#efece2 #6b5138", sash="#6b4a30 #efece2", accent="#4f7a88 #6b4a30 #35604f", fh=2.6, gh=2.6, bay=2.4, ww=.9, wh=1.25, sill=.7, panes=(2, 2), surround=FRAME, reveal=.05, shutters=.6, cornice=(0, 0), pitched=1, pitch=.6, eaves=.7, gable=.5, legs=1.9, shore=1, porch=.7, boards=(.5, .8, 1), roof=_TIN + " #94604a", roof_skin=SEAM),
     F("javanese house", "#ece8dc #e3dcc8 #d9d6c6 #cfe0d6 #e6d9b0", skin=STUCCO, trim="#efece2 #6b4a30", sash="#6b4a30 #5b4030", accent="#6b4a30 #35604f", fh=2.9, gh=3.0, bay=3.0, ww=1.2, wh=1.4, sill=.8, panes=(3, 1), surround=FRAME, reveal=.1, cornice=(0, 0), pitched=1, kind="hipped", pitch=.62, eaves=.9, porch=.5, roof="#94503a #8a4a38 #a05c44 #7a4436", roof_skin=TILE),
@@ -239,6 +241,7 @@ LOCALS = (
     L("the atolls", "MV", (), "coral house 1", "coral house 2; male block 1", "coral house 1", 0, 0, 4),
     L("the valley of Kathmandu", "NP", (27.6, 27.8, 85.2, 85.5), "newari house 5; painted concrete 2", "painted concrete 4; newari house 3; red brick frame 1", "newari house 1", 0, 6.0, 6),
     L("the towns of Vietnam", "VN", (), "tube house 5; tin roof house 1", "tube house 1", "tin roof house 2; javanese house 1", 0, 4.4, 7),
+    L("Cambodia", "KH", (), "khmer row house 5; stilt house 1; tropical concrete 1", "khmer row house 4; tropical concrete 2; tube house 1", "stilt house 4; tropical concrete 1", 0, 4.6, 5),
     L("the river and forest villages of south-east Asia", "KH LA MM TH MY BN", (), "stilt house 3; tropical concrete 3; shophouse 2", "", "stilt house 3; tropical concrete 1", 0, 0, 6),
     L("Java and Bali", "ID", (-9.0, -5.7, 105.0, 116.0), "javanese house 5; tropical concrete 1", "", "javanese house 1", 0, 0, 6),
     L("Indonesia's outer islands", "ID", (), "stilt house 2; block and tin 2; tropical concrete 1", "", "stilt house 1", 0, 0, 5),
@@ -339,7 +342,7 @@ SHINGLED = {"US", "CA"}  # where a roof written down as concrete or felt is asph
 def roofed(f: Family, known: Counted, height: float, cc: str, rng) -> Family:
     """A house of a country that has no region here, with a roof as they were counted round it. Tried on places left out of the
     count, that is right for 58 houses of 100, and the country's own mix of families for 37."""
-    if f.wall != fa.PUNCHED or f.name in ("church", "civic", "shed") or height > 24:
+    if f.wall != fa.PUNCHED or f.name in ("church", "civic", "shed") or height > 24 or f.brackets or f.cornice[0] >= .5:  # a grand front and its roof are one design
         return f
     kind = "house" if height < 10 else "flats"
     draw = lambda a, u: next((k for k, c in zip(a.shares, np.cumsum(list(a.shares.values()))) if u < c), max(a.shares, key=a.shares.get))
@@ -358,15 +361,19 @@ def roofed(f: Family, known: Counted, height: float, cc: str, rng) -> Family:
 
 
 def _toward(mix: tuple, of, shares: dict, sure: float, most: float) -> tuple:
+    """Recent kinds of building keep the share they had: what the count finds in an old street is not theirs, even where they are
+    the only ones of that stuff in the mix."""
+    new = lambda n: fa.SINCE.get(n, 0) >= 1980
     have: dict = {}
     for n, w in mix:
-        k = of(fa.FAMILIES[n])
-        have[k] = have.get(k, 0) + w
+        if not new(n):
+            k = of(fa.FAMILIES[n])
+            have[k] = have.get(k, 0) + w
     total, known = sum(have.values()), sum(shares.get(k, 0) for k in have)
     if len(have) < 2 or known < .15:  # it counted none of what is built here
         return mix
     t = min(most, max(0.0, (sure - .45) * 1.7))
-    return tuple((n, w * (1 - t + t * shares.get(k := of(fa.FAMILIES[n]), 0) / known / (have[k] / total))) for n, w in mix)
+    return tuple((n, w if new(n) else w * (1 - t + t * shares.get(k := of(fa.FAMILIES[n]), 0) / known / (have[k] / total))) for n, w in mix)
 
 
 def told(home: Local | None, fact) -> Local | None:
