@@ -302,6 +302,8 @@ def stand(u: dict, world, image: np.ndarray, alpha: np.ndarray, shown: dict | No
     # one is darker than the rest for lying in their shade more often than for its wood
     lum = np.array([np.log(np.median(v[..., 1])) for v in strips])
     strips = [v * np.exp(0.6 * max(0.0, np.median(lum) - k)) for v, k in zip(strips, lum)]
+    # nor is any timber out in the weather as dark as it looks against a bright sky
+    strips = [v * max(1.0, 0.14 / float(np.median(v.mean(-1)))) ** 0.9 for v in strips]
     return out, np.concatenate(strips), taken > 0
 
 

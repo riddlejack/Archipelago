@@ -600,7 +600,10 @@ def _tint(w, r: int, bedded: float) -> np.ndarray:
             w.data["rock_seen"] = broad[q]
             lum, kind = np.array([.3, .6, .1]), stones.usual(w, broad[q], bedded)
             own = broad[q] / (broad[q] @ lum)
-            return np.clip((own * .7 + kind / (kind @ lum) * .3) * (broad[q] @ lum), .06, .62)  # how pale it is was seen; its kind helps with the hue
+            # how pale it is was seen, and its kind helps with the hue; but where moss hides it, what was seen is mostly the moss
+            hid = .9 * stones.grown(w)
+            pale = np.exp(np.log(broad[q] @ lum) * (1 - hid) + np.log(kind @ lum) * hid) * (1 - .4 * hid)
+            return np.clip((own * .7 * (1 - hid) + kind / (kind @ lum) * (.3 + .7 * hid)) * pale, .04, .62)
     g, face = w.grids[r], w.data["cliff"][r]
     c, k = w.data["colours"][r], w.data["classes"][r]
     if c.shape[0] != g.n:
@@ -633,6 +636,7 @@ def _tint(w, r: int, bedded: float) -> np.ndarray:
         w.data["rock_seen"] = seen
         much = .3 if (broad & fair).sum() * g.cell**2 > 2e4 else .65
         much *= 1 - .8 * dry
+        much = max(much, .9 * stones.grown(w))  # where moss hides the wall, what was seen is the moss and the gravel at its foot
         out = np.exp(np.log(np.maximum(seen, 1e-3)) * (1 - much) + np.log(stones.usual(w, seen, bedded)) * much)
     out = out * (1 - .4 * stones.grown(w))  # a wall that is seldom dry is dark, and darker for what grows in its pores
     return np.clip(out, .04, .62)
@@ -651,7 +655,7 @@ def _mountain(w, r: int) -> np.ndarray | None:
     if len(v) * g.cell**2 < 4e4:
         return None
     green = v[:, 1] / v[:, 0]
-    w.data.setdefault("rock_grown", float(np.interp(np.median(green), [1.04, 1.75], [0, 1])))  # stones.grown
+    w.data.setdefault("rock_grown", float(np.interp(np.median(green), [1.03, 1.35], [0, 1])))  # stones.grown
     v = v[green <= max(np.percentile(green, 25), 1.02 * np.median(green[green <= np.percentile(green, 25)]))]
     lum = v @ np.array([.3, .6, .1])
     q = np.median(v[(lum >= np.percentile(lum, 30)) & (lum <= np.percentile(lum, 90))], 0)
