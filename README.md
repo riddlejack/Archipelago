@@ -44,6 +44,7 @@ Python 3.11 or later and about 6 GB of free memory. No accounts, no keys, no gra
 - **Hear it.** Press M: the cars that are there, that country's sirens, that region's birds at that hour, leaves, rain, sea, bells. None of it is a recording.
 - **Move the sun.** The light is the true light for that hour, day and spot. So are the moon and the dark.
 - **Let the day pass.** Press T and a whole day goes by in twenty-four minutes.
+- **Find stories.** Something true that happened on a corner is told when you come by, on foot or on wheels, and gold dots on the phone show where more are waiting. You and your agents write them, one line each, with where it was read.
 - **Run errands.** Press E and somebody a few streets away is waiting for flowers, soup or a forgotten key. The way there shows on your phone, along the real streets, and they wave from the kerb when you come. It works in every town.
 - **Film your ride.** Press J while riding and again to stop: the clip is saved with its sound, ready to share.
 - **See the real weather of any day.** Press O and pick a date back to 1940, or now: the sky, the haze, the wind and the rain of that very hour, out of the public record. If it snowed in the days before, it lies on roofs, cars and branches, the ploughs have been along the streets, and everybody is dressed for it. The hours of that day pass as they did. `&when=2020-12-17T09:30` in the address does the same, by the place's own clock, and so does `&when=now`.

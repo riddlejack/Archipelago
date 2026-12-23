@@ -74,10 +74,14 @@ export class Ui {
   private readonly sheet: HTMLElement;
   private readonly buttons = new Map<string, HTMLButtonElement>();
   private readonly spots = new Map<ViewDoc, HTMLElement>();
+  private readonly card = h('<aside class="story" role="status"><b></b><p></p><small></small></aside>');
+  private cardAt = 0;
+  private sleep = 0;
   private toastAt = 0;
 
   constructor(readonly doc: WorldDoc, readonly on: Handlers, url: (f: string) => string, back: string | null = null) {
     document.body.append(this.over, this.root);
+    for (const e of ['pointermove', 'pointerdown', 'focusin']) addEventListener(e, () => this.wake(), { passive: true });
     this.miles = /^(US|GB|LR|MM)$/i.test(doc.place.cc ?? '');
     const place = [doc.place.locality ?? doc.place.county, doc.place.region, doc.place.country].filter((v, i, a) => v && a.indexOf(v) === i).join(', ');
     const head = h('<header><h1></h1><p></p></header>');
@@ -146,7 +150,7 @@ export class Ui {
     tool('link', 'Copy a link to this exact view', () => on.link());
     this.dock.append(this.strip, day, tools);
     this.sheet = this.receipt();
-    this.root.append(head, this.dock, this.sky, this.knob, this.speed, this.hint, this.toast, this.sheet);
+    this.root.append(head, this.dock, this.sky, this.knob, this.speed, this.hint, this.toast, this.card, this.sheet);
     if (!doc.photos.length && !doc.views?.length) this.strip.remove();
   }
 
@@ -189,6 +193,7 @@ export class Ui {
     this.buttons.get('air')!.setAttribute('aria-pressed', String(m === 'air'));
     this.buttons.get('ride')!.setAttribute('aria-pressed', String(m === 'ride'));
     this.root.toggleAttribute('data-riding', m === 'ride');
+    this.wake();
   }
 
   pressed(k: string): boolean {
@@ -221,6 +226,13 @@ export class Ui {
   /** While the record is fetched. */
   reading(on: boolean): void { this.sky.toggleAttribute('data-busy', on); this.when.toggleAttribute('data-busy', on); }
 
+  /** In the saddle the bar goes away until a hand moves: the phone sits just behind it. */
+  private wake(): void {
+    this.root.setAttribute('data-awake', '');
+    clearTimeout(this.sleep);
+    this.sleep = window.setTimeout(() => this.root.removeAttribute('data-awake'), 3500);
+  }
+
   passing(on: boolean): void { this.buttons.get('pass')!.setAttribute('aria-pressed', String(on)); }
 
   /** How fast it goes, and along which street; null when nobody rides. */
@@ -248,6 +260,16 @@ export class Ui {
     this.toast.setAttribute('data-on', '');
     clearTimeout(this.toastAt);
     this.toastAt = window.setTimeout(() => this.toast.removeAttribute('data-on'), ms);
+  }
+
+  /** What happened here, for as long as it takes to read. */
+  story(title: string, text: string, count: string): void {
+    const [a, b, c] = this.card.children as unknown as HTMLElement[];
+    a.textContent = title; a.hidden = !title;
+    b.textContent = text; c.textContent = count;
+    this.card.setAttribute('data-on', '');
+    clearTimeout(this.cardAt);
+    this.cardAt = window.setTimeout(() => this.card.removeAttribute('data-on'), 5000 + text.length * 65);
   }
 
   tip(text: string | null): void {

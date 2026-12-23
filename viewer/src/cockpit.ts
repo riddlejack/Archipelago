@@ -6,9 +6,10 @@ import type { App } from './app';
 import { solid } from './casters';
 import { SCREEN } from './doings-props';
 import { reach } from './errands';
+import type { Stories } from './stories';
 
 /** What is told on it. */
-export interface Told { x: number; z: number; yaw: number; v: number; street: string | null; miles: boolean; hour: number; errand: { line: number[]; x: number; z: number; left: number } | null }
+export interface Told { x: number; z: number; yaw: number; v: number; street: string | null; miles: boolean; hour: number; errand: { line: number[]; x: number; z: number; left: number } | null; stories: Stories | null }
 
 const W = 640, H = Math.round((W * SCREEN.h) / SCREEN.w), SIDE = 196, EACH = 0.2, /** metres across the map */ ACROSS = 190;
 const WIDTH: Record<string, number> = { motorway: 13, trunk: 12, primary: 11, secondary: 10, tertiary: 9 };
@@ -87,6 +88,7 @@ export class Cockpit {
       g.strokeStyle = colour;
       for (const l of near) { g.lineWidth = l.wide + more; g.beginPath(); for (let i = 0; i < l.p.length; i += 2) if (i) g.lineTo(l.p[i], l.p[i + 1]); else g.moveTo(l.p[i], l.p[i + 1]); g.stroke(); }
     }
+    for (const q of t.stories?.all ?? []) { g.fillStyle = t.stories!.found.has(q) ? '#b7a98a' : '#f0a81c'; g.strokeStyle = '#ffffff'; g.lineWidth = 1.6; g.beginPath(); g.arc(q.x, q.z, 5, 0, 7); g.fill(); g.stroke(); }
     const e = t.errand;
     if (e) {
       for (const [colour, w] of [['#0d47a8', 7.5], ['#3b8bff', 5]] as const) { g.strokeStyle = colour; g.lineWidth = w; g.beginPath(); for (let i = 0; i < e.line.length; i += 2) if (i) g.lineTo(e.line[i], e.line[i + 1]); else g.moveTo(e.line[i], e.line[i + 1]); g.stroke(); }
