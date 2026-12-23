@@ -727,6 +727,23 @@ def cut_out(image: np.ndarray, stands: np.ndarray, reach: float = 3.0) -> np.nda
     return (np.where(held[lab], a, 0) * 255).astype(np.uint8)
 
 
+def by_the_frame(q: np.ndarray, stands: np.ndarray, far: float = 45.0) -> np.ndarray:
+    """What stands close by and is cut off by the left, right or bottom edge of the photo: half a bush, a thistle without its foot.
+    On the photo's own spot nobody can tell; from a few steps aside it hangs in the air, sawn through."""
+    near = stands & (q > 1 / far)
+    # (one thing ends where the distance leaps)
+    leap = np.abs(np.diff(np.log(np.maximum(q, 1e-4)), axis=1, prepend=0)) > 0.25
+    leap[:, 0] = False
+    lab, n = ndimage.label(ndimage.binary_dilation(near & ~leap, iterations=9) & (near | ~stands))  # a thistle's heads belong to it, however thin the stalk
+    lab[~near] = 0
+    h = 3
+    met = np.zeros(n + 1, int)
+    for side in (lab[:, :h], lab[:, -h:], lab[-h:]):
+        met += np.bincount(side.ravel(), minlength=n + 1)
+    met[0] = 0
+    return ndimage.binary_dilation((met > 6)[lab], iterations=2) & near
+
+
 def _grown(q: np.ndarray, stands: np.ndarray, by: int = 3) -> tuple[np.ndarray, np.ndarray]:
     """What stands, carried on a little past its edge at the distance it has there, for the cut to fall in."""
     q, on = q.copy(), stands.copy()
@@ -756,7 +773,9 @@ def write(path, u: dict, world, image: np.ndarray | None = None) -> dict:
         name = path.stem + "-cut.webp"
         q, on = _grown(q, stands)
         known = known & ~(on & ~rim)
-        Image.fromarray(cut_out(image, stands)).save(path.with_name(name), quality=82, method=5)
+        a = cut_out(image, stands)
+        broken = cv2.resize(ndimage.binary_dilation(by_the_frame(q, stands), iterations=5).astype(np.uint8) * 255, (a.shape[1], a.shape[0]), interpolation=cv2.INTER_NEAREST)
+        Image.fromarray(np.dstack([a, broken, a])).save(path.with_name(name), quality=88, method=5)
         more = dict(cut=name)
     v = (np.round(q / max(top, 1e-6) * 32767).astype(np.uint16) << 1) | known.astype(np.uint16)
     e = v.copy()
