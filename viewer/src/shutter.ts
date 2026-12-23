@@ -5,8 +5,8 @@ import { dot, max, mix, screenUV, smoothstep, texture, uniform, vec3, vec4 } fro
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
-/** A lamp is thousands of times brighter than what it lights, and the drawn one is not: this share of its brightest moment stays, however short. */
-const TRAIL = 0.55;
+/** A lamp is thousands of times brighter than what it lights, and the drawn one is not: its brightest moment stays, however short, and this many times over. */
+const TRAIL = 3.5;
 
 export class Shutter {
   /** 0 shut, as ever; 1 what has been gathered is shown */
@@ -27,7 +27,7 @@ export class Shutter {
 
   constructor(private readonly drawn: THREE.Texture) {
     const now = texture(drawn).sample(screenUV) as N, was = this.mean.sample(screenUV), top = this.peak.sample(screenUV);
-    const lit = now.rgb.mul(smoothstep(this.white.mul(0.7), this.white.mul(1.6), max(now.r, max(now.g, now.b))));
+    const lit = now.rgb.mul(smoothstep(this.white.mul(0.15), this.white.mul(0.6), max(now.r, max(now.g, now.b))));
     this.quads = [vec4(mix(was.rgb, now.rgb.min(4000), this.part), 1), vec4(mix(max(top.rgb, lit.min(4000)), lit.min(4000), this.part.greaterThan(0.999).select(1, 0)), 1)].map((node) => {
       const m = new THREE.NodeMaterial();
       m.fragmentNode = node as never;
