@@ -176,3 +176,16 @@ def test_a_reservoir_with_a_roof_on_it_shows_no_water():
     pond = lambda **tags: Feature(shapely.box(0, 0, 60, 60), dict(id="a", subtype="pond", source_tags=list(tags.items()) or None))
     assert not water.seen(pond(natural="water", covered="yes", water="reservoir")) and not water.seen(pond(location="underground"))
     assert water.seen(pond(natural="water", covered="no")) and water.seen(pond())
+
+
+def test_two_rings_of_a_river_meet_edge_to_edge(world, bundle):
+    import json
+    import shapely
+    from photocopy import squeeze
+    d = json.loads((bundle / "world.json").read_text(encoding="utf-8"))
+    q, r = d["water"], d["rings"][0]
+    read = lambda f, t: np.frombuffer(squeeze.unpack((bundle / f).read_bytes()), t).reshape(-1, 3)
+    T = read(q["position"], np.float32)[read(q["index"], np.uint32)][:, :, [0, 2]]
+    out = (np.maximum(abs(T[:, :, 0] - r["cx"]), abs(T[:, :, 1] - r["cz"])) > r["half"] + .05).any(1)  # what belongs to the outer rings
+    inside = np.maximum(abs(T[out][:, :, 0] - r["cx"]), abs(T[out][:, :, 1] - r["cz"])).min(1)
+    assert out.any() and not (inside < r["half"] - .05).any()

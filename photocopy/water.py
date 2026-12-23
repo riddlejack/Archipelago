@@ -1373,6 +1373,10 @@ def pack(w, out) -> dict | None:
         V = np.array([np.asarray(t.exterior.coords)[:3, :2] for t in tris]).reshape(-1, 2)
         U, inv = np.unique(np.round(V, 3), axis=0, return_inverse=True)
         y = still - geo.drop((U**2).sum(1)) if still is not None else w.grids[r].sample(spread[r], U[:, 0], U[:, 1])
+        if still is None and r and spread[r - 1] is not None:  # along the seam both have the nearer ring's level, or the bed shows in the step
+            o = w.grids[r - 1]
+            on = np.maximum(abs(U[:, 0] - o.cx), abs(U[:, 1] - o.cz)) < o.half + .01
+            y[on] = o.sample(spread[r - 1], U[on, 0], U[on, 1])
         T = inv.reshape(-1, 3)
         a, b, c = U[T[:, 0]], U[T[:, 1]], U[T[:, 2]]
         T = np.where(((b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (b[:, 1] - a[:, 1]) * (c[:, 0] - a[:, 0]) > 0)[:, None], T[:, ::-1], T)
@@ -1421,7 +1425,7 @@ def pack(w, out) -> dict | None:
             for s, v in features.shapes(f.astype(np.uint8), mask=f, transform=t):
                 p = shapely.geometry.shape(s).simplify(g.cell * 1.1)
                 if r:
-                    p = p.difference(boxes[r - 1].buffer(-.4 if r == 1 else -4))
+                    p = p.difference(boxes[r - 1])  # (edge to edge: where two sheets lie over each other the upper one finds the lower at once and shows a bare bed)
                 for part in getattr(p, "geoms", [p]):
                     laid |= lay(part, r, level)
             mine.append((r, sl, m))
@@ -1457,7 +1461,7 @@ def pack(w, out) -> dict | None:
             q = p.representative_point()
             body = int(near[int(np.clip((q.y - g.cz + g.half) / g.cell, 0, g.n - 1)), int(np.clip((q.x - g.cx + g.half) / g.cell, 0, g.n - 1))]) - 1
             if r:
-                p = p.difference(boxes[0].buffer(-.4))
+                p = p.difference(boxes[0])
             for part in getattr(p, "geoms", [p]):
                 if body < len(meta):
                     lay(part, r, None, body)
