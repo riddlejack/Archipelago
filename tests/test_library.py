@@ -78,3 +78,16 @@ def test_a_world_carries_the_trees_it_wears(tmp_path):
     rows, size = library.lend(["quercus-robur", "picea-abies"], tmp_path)
     assert size == sum(f.stat().st_size for f in tmp_path.iterdir()) and len(rows) == 2
     assert all((tmp_path / f).is_file() for r in rows for f in r["files"].values())
+
+
+def test_a_tree_is_as_wide_as_its_species_and_the_wood_stays_closed():
+    rng, held = np.random.default_rng(3), ["pinus-contorta", "quercus-robur"]
+    T = np.tile(np.array([[0, 0, 18, 18 * .22]], np.float32), (300, 1))  # one crown the laser saw, twice as wide as a lodgepole's
+    T[:, 0] = np.arange(300) * 20
+    cast = np.r_[np.zeros(100, int), np.ones(100, int), np.full(100, -1)]
+    P, i = library.grown(T, cast, held, np.ones(300, bool), rng)
+    assert (i[:300] == np.arange(300)).all() and (cast[i[300:]] == 0).all()  # only the slender ones share theirs
+    slim = library.assets()["pinus-contorta"]
+    assert np.allclose(P[:100, 3] / P[:100, 2], slim["r"] / slim["h"] * 1.25)
+    assert (P[100:200, 3] > T[100:200, 3]).all() and (P[200:300] == T[200:]).all()
+    assert len(P) - 300 >= 200 and np.hypot(P[300:, 0] - T[i[300:], 0], P[300:, 1]).max() <= 18 * .22 + 1e-3

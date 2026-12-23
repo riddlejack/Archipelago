@@ -58,7 +58,7 @@ def belongs(lat: float, lon: float, elev: float = 0.0) -> list[dict]:
 
 
 def cast(T: np.ndarray, kind: np.ndarray, place: flora.Place, elev: np.ndarray, river: np.ndarray, town: np.ndarray, rng) -> tuple[np.ndarray, list[str], dict[str, float]]:
-    """An entry for each tree (rows of x, z, height) whose outline is chosen: a number into the list that comes with it, -1 for
+    """An entry for each tree (rows of x, z, height, and crown radius if known) whose outline is chosen: a number into the list that comes with it, -1 for
     none; and the share of trees by Latin name. Like stands with like, as in a wood."""
     out, tally = np.full(len(T), -1), {}
     if not len(T) or not assets():
@@ -76,8 +76,13 @@ def cast(T: np.ndarray, kind: np.ndarray, place: flora.Place, elev: np.ndarray, 
             S = np.array(list(here.values()))
             r, c = river[i, None], town[i, None]
             w = S[:, 0] * (1 - r) * (1 - c) + S[:, 1] * r * (1 - .5 * c) + S[:, 2] * c * (1 - .5 * r) + 1e-6 * S.max(1)
+            slim = np.log(np.maximum(T[i, 3], .1) / T[i, 2]) if T.shape[1] > 3 else None
             for q, t in enumerate(here):
                 w[:, q] *= np.exp(1.6 * _patch(T[i, 0], T[i, 1], t.latin))
+                got = stand_in(t.latin)
+                if got and slim is not None:  # the slender ones where slender crowns were measured, and no species more of all than its share
+                    fit = np.exp(-.5 * ((slim - np.log(_slim(got[0]))) / .5) ** 2) + .05
+                    w[:, q] *= fit / fit.mean()
             c = np.cumsum(w, 1)
             pick = np.argmax(c > rng.random((len(i), 1)) * c[:, -1:], 1)
             for q, t in enumerate(here):
@@ -102,6 +107,29 @@ def cast(T: np.ndarray, kind: np.ndarray, place: flora.Place, elev: np.ndarray, 
             if like:
                 out[every == q] = held.index(like[0])
     return out, held, tally
+
+
+def _slim(ident: str) -> float:
+    """The crown's radius as a share of the height."""
+    a = assets()[ident]
+    return a["r"] / a["h"]
+
+
+def grown(T: np.ndarray, cast: np.ndarray, held: list[str], near: np.ndarray, rng) -> tuple[np.ndarray, np.ndarray]:
+    """The near trees (rows of x, z, height, crown radius) as wide as their species grow, for a slender one pulled wide is another
+    tree. Where one leaves much of the measured crown open, a few of its kind share it. The rows, and which old row each comes from."""
+    T, own = np.array(T, np.float32), np.array([_slim(k) for k in held] + [1.0])[cast]
+    i = np.nonzero(near & (cast >= 0))[0]
+    if not len(i):
+        return T, np.arange(len(T))
+    wide = T[i, 3] / (T[i, 2] * own[i])
+    n = np.where(T[i, 2] > 5, np.clip(np.rint((wide / 1.15) ** 2), 1, 4), 1).astype(int)
+    j = np.repeat(i, n - 1)
+    a, q = rng.random(len(j)) * 2 * np.pi, T[j, 3] * np.sqrt(rng.uniform(.25, 1, len(j)))
+    h = T[j, 2] * rng.uniform(.68, 1, len(j))
+    more = np.column_stack([T[j, 0] + np.cos(a) * q, T[j, 1] + np.sin(a) * q, h, h * own[j] * rng.uniform(.9, 1.2, len(j))])
+    T[i, 3] = T[i, 2] * own[i] * np.clip(wide, .74, 1.25)
+    return np.vstack([T, more]).astype(np.float32), np.concatenate([np.arange(len(T)), j])
 
 
 def _patch(x: np.ndarray, z: np.ndarray, name: str) -> np.ndarray:

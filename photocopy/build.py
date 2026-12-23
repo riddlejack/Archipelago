@@ -677,13 +677,19 @@ def _trees(w: World):
         green = np.clip((q[:, 1] - np.maximum(q[:, 0], q[:, 2])) / 0.02, 0, 1)[:, None]
         q = np.clip(q, 0.01, 0.14)
         col[m] = col[m] * (1 - 0.65 * green) + q * 0.65 * green
-    cast, held, tally = library.cast(T[:, :3], T[:, 4].astype(int), here, w.origin_elevation + y, watered(T), np.clip(g1.sample(houses, T[:, 0], T[:, 1], 0) * 6, 0, 1), rng)
+    cast, held, tally = library.cast(T[:, :4], T[:, 4].astype(int), here, w.origin_elevation + y, watered(T), np.clip(g1.sample(houses, T[:, 0], T[:, 1], 0) * 6, 0, 1), rng)
     w.data["library"], w.data["tree_names"] = held, tally
     if tally:
         few = [f"{n} {s:.0%}" for n, s in list(tally.items())[:8] if s >= .02]
         lone = [n for n, s in tally.items() if s >= .02 and not library.stand_in(n)]
         w.note("species", "inferred", "RESOLVE ecoregions, Kew's checklist", "most of what is in sight: " + ", ".join(few) + (f"; no finished model yet, so drawn by outline: {', '.join(lone)}" if lone else ""))
-    w.data["trees"] = np.column_stack([T[:, 0], y, T[:, 1], T[:, 2:5], col, T[:, 5], snow, cast]).astype(np.float32)
+    P, i = library.grown(T[:, :4], cast, held, T[:, 5] == 0, rng)
+    r, c = (np.clip(np.rint(v).astype(int), 0, g0.n - 1) for v in g0.rc(P[:, 0], P[:, 1]))
+    free = ~built[0][r, c] & ~np.isin(w.data["classes"][0][::2, ::2][r, c], (surface.ASPHALT, surface.PAVING, surface.BED, surface.PITCH))
+    keep = free | (np.arange(len(P)) < len(T)) | ~g0.contains(P[:, 0], P[:, 1])
+    P, i = P[keep], i[keep]
+    lift = np.where(np.arange(len(P)) < len(T), 0, w.height(P[:, 0], P[:, 1]) - w.height(T[i, 0], T[i, 1]))
+    w.data["trees"] = np.column_stack([P[:, 0], y[i] + lift, P[:, 1:], T[i, 4], col[i], T[i, 5], snow[i], cast[i]]).astype(np.float32)
 
 
 def _stands(w: World) -> list[list]:
