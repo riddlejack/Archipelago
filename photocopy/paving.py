@@ -596,13 +596,13 @@ def _stone(w):
     return lambda x, z: SETTS if small else _pick([q for q in h.foot if q[0] != TAR] or h.foot, luck(x, z)), tint, h
 
 
-def seen(w, points: np.ndarray, runs: list, tint) -> list:
+def seen(w, points: np.ndarray, runs: list, tint) -> tuple[np.ndarray, list]:
     """The pavements along the kerbs, cut in pieces where somebody has seen the ground laid with something else right up to the kerb."""
     told = [(q["geom"], TAR if q["laid"] == "asphalt" else MAPPED.get(q["laid"])) for q in w.data.get("grounds") or []]
     told = [q for q in told if q[1] is not None]
     if not told or not len(points):
-        return runs
-    out = []
+        return points, runs
+    out, P, at = [], [], 0
     for r in runs:
         p = points[r[0]:r[0] + r[1]]
         mid, now = p[:, :2] + p[:, 2:4] * p[:, 4:5] / 2, np.full(len(p), -1)
@@ -612,8 +612,10 @@ def seen(w, points: np.ndarray, runs: list, tint) -> list:
         for a, b in zip(cut, cut[1:]):
             if b > a:
                 i = now[a]
-                out.append([r[0] + a, b - a + 1, *r[2:]] if i < 0 else [r[0] + a, b - a + 1, told[i][1], *tint(told[i][1], *mid[(a + b) // 2]), *r[6:]])
-    return out
+                out.append([at, b - a + 1, *(r[2:] if i < 0 else [told[i][1], *tint(told[i][1], *mid[(a + b) // 2]), *r[6:]])])
+                P.append(p[a:b + 1])  # each piece has its own points, the last of one lying on the first of the next
+                at += b - a + 1
+    return np.concatenate(P), out
 
 
 def yards(w, k: np.ndarray, grid) -> np.ndarray:
@@ -639,9 +641,10 @@ def lay(w) -> None:
     w.data["laid"] = []  # ground that is paved now, whatever the picture from space made of it
     points, runs = kerbs(w, plan)
     stone, tint, h = _stone(w)
+    points, runs = seen(w, points, runs, tint)
     found = squares.find(w, plan, MAPPED, stone)
     more, also = lanes(w, plan, len(points), shapely.union_all([g for g, _ in found]) if found else None)
-    w.data["kerb_runs"] = runs = seen(w, points, runs, tint) + also
+    w.data["kerb_runs"] = runs = runs + also
     w.data["kerbs"] = joints(w, plan, np.concatenate([points, more]).astype(np.float32), runs)
     w.data.pop("squares", None)
     squares.lay(w, plan.houses, found, tint, h.high)
