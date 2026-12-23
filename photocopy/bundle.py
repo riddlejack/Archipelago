@@ -186,6 +186,8 @@ def _street(w: World, s, c: str, over, q) -> dict:
         out["o"] = way
     if s.props.get("apart"):
         out["f"] = 1  # through open country, no town near
+    if any(f.props.get("class") in ("university", "college", "hospital") and f.geom.distance(shapely.Point(q[len(q) // 2, 0], q[len(q) // 2, 2])) < 12 for f in w.data["near"].get("land_use", [])):
+        out["u"] = 1  # on a campus the wires went under the ground long ago
     if section := (lanes.on_bridge(w, s) if over else None) or s.props.get("section"):
         out["x"] = section
     if over:
