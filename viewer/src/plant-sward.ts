@@ -444,10 +444,10 @@ function cobbleSkin(m: THREE.MeshStandardNodeMaterial, col: N, nor: N, wet: N, a
     // a vein of quartz in one of a dozen
     c.assign(mix(c, vec3(0.55, 0.53, 0.49), smoothstep(0.035, 0.012, abs(mid.b.sub(0.5))).mul(plain).mul(step(kind.mul(13).fract(), 0.2)).mul(0.6)));
     own.assign(normalize(n.add(vec3(fine.g, fine.b, fine.r).sub(0.5).mul(0.28).add(vec3(mica.g, mica.r, mica.b).sub(0.5).mul(0.45)))));
-    return vec4(c.mul(mix(vec3(1), vec3(0.42, 0.355, 0.275), wet)), 1);
+    return vec4(c.mul(mix(vec3(1), vec3(0.44, 0.40, 0.35), wet)), 1);
   })();
   m.normalNode = transformNormalToView(own);
-  m.roughnessNode = mix(float(0.92), float(0.2), wet);
+  m.roughnessNode = mix(float(0.92), float(0.34), wet);
   m.metalnessNode = float(0);
 }
 
