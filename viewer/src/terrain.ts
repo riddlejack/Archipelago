@@ -6,6 +6,7 @@ import {
 } from './nodes';
 import type { Ring, Source, WorldDoc } from './load';
 import { noiseTexture } from './noise';
+import { chance, dice } from './pick';
 import type { Relief } from './relief';
 import { lampLight } from './lamplight';
 import { loadStone, readStone, type StoneDoc } from './stone';
@@ -19,7 +20,7 @@ const SHADE = 11; // the layer of what is drawn only into the sun's shadow maps
 const SHADE_REACH = 900;
 
 /** metres one tile of each layer covers (the order is photocopy/surface.py's) */
-export const TILE = [1.8, 2.2, 3.2, 1.3, 3.2, 3.0, 3.4, 1.6, 7.0, 6.0, 3.2, 3.0, 2.0, 1.8, 5.0, 1.2];
+export const TILE = [1.8, 2.2, 3.2, 1.3, 3.2, 3.0, 3.4, 2.1, 7.0, 6.0, 3.2, 3.0, 2.0, 1.8, 5.0, 1.2];
 
 export interface Layers { albedo: THREE.DataArrayTexture; relief: THREE.DataArrayTexture; crag: THREE.Texture }
 
@@ -258,7 +259,8 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     const stray = vec2(texture(noiseTexture(), p.xz.div(5.3)).b, texture(noiseTexture(), p.xz.div(5.3).add(0.37)).b).sub(0.5).add(vec2(texture(noiseTexture(), p.xz.div(1.1)).b, texture(noiseTexture(), p.xz.div(1.1).add(0.61)).b).sub(0.5).mul(0.14));
     const here = floor(textureLoad(g.classTex, ivec2(floor(uv.mul(cn))).clamp(ivec2(0), ivec2(cn - 1)), int(0)).r.mul(255).add(0.5)).toVar();
     const laid = max(max(step(abs(here.sub(3.5)), 0.6), step(abs(here.sub(12.5)), 0.6)), step(13.5, here));
-    const f = uv.mul(cn).sub(0.5).add(stray.mul(mix(float(2.6), float(0.25), laid)).mul(cn / (half * 2))).toVar(), i0 = floor(f), t = fract(f).toVar();
+    const astray = stray.mul(mix(float(1.4), float(0.25), laid)).div(half * 2).toVar();
+    const f = uv.add(astray).mul(cn).sub(0.5).toVar(), i0 = floor(f), t = fract(f).toVar();
     const id = (a: number, b: number) => floor(textureLoad(g.classTex, ivec2(i0).add(ivec2(a, b)).clamp(ivec2(0), ivec2(cn - 1)), int(0)).r.mul(255).add(0.5));
     const a = id(0, 0).toVar(), b = id(1, 0).toVar(), c = id(0, 1).toVar(), d = id(1, 1).toVar();
     const wa = oneMinus(t.x).mul(oneMinus(t.y)), wb = t.x.mul(oneMinus(t.y)), wc = oneMinus(t.x).mul(t.y), wd = t.x.mul(t.y);
@@ -279,7 +281,9 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
       const q = select(abs(cls.sub(11)).lessThan(0.5), float(bed), cls).toVar(); // a bed is the sand or the stones of its shore
       const s = tiles.element(int(q)).toVar();
       const tint = vec3(0).toVar(), rel = vec4(0).toVar(), rough = float(0).toVar();
-      [oneMinus(wall), wall].forEach((share, i) => If(share.greaterThan(0.004), () => {
+      // (one side of the two by its weight, pick.ts, or both)
+      const steep = chance.on ? step(dice(0), wall).toVar() : wall;
+      [oneMinus(steep), steep].forEach((share, i) => If(share.greaterThan(0.004), () => {
         const cuv = spots[i].div(s), gx = sx[i].div(s), gy = sy[i].div(s);
         const A = sampleLayer(L, cuv, int(q), [gx, gy]);
         const B = sampleLayer(L, cuv.mul(0.137).add(0.31), int(q), [gx.mul(0.137), gy.mul(0.137)]);
@@ -290,13 +294,16 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
       }));
       return { tint, rel, rough };
     };
-    const M = layer(main), O = layer(other);
     const k = smoothstep(0.3, 0.7, oneMinus(w)).mul(step(w, 0.999)).toVar();
+    // (and one kind of the two)
+    const M = layer(chance.on ? select(dice(1).lessThan(k), other, main) : main), O = chance.on ? M : layer(other);
     const tint = mix(M.tint, O.tint, k), rel = mix(M.rel, O.rel, k).toVar();
     const rough = mix(M.rough, O.rough, k).toVar();
 
     const big = texture(noiseTexture(), p.xz.div(97)).r.sub(0.5).mul(0.22).add(texture(noiseTexture(), p.xz.div(23)).b.sub(0.5).mul(0.12)).mul(mid).add(1);
-    const seen = texture(colour, uv).rgb;
+    // (its rim gives up its finer grain in patches, so that no line shows where the next ring takes over)
+    const rim = g.index === 0 ? smoothstep(110, 10, float(half).sub(max(abs(p.x.sub(g.skin.cx)), abs(p.z.sub(g.skin.cz)))).add(texture(noiseTexture(), p.xz.div(61)).b.sub(0.5).mul(130))) : float(0);
+    const seen = texture(colour, uv.add(astray)).bias(rim.mul(2.4)).rgb; // the colour goes with its kind of ground, whichever way that has crept
     const col = (finer ? finer.colour(p.xz, seen) : seen).mul(tint).mul(big).toVar();
     if (marks) {
       const m = texture(marks, uv).mul(crisp ? smoothstep(120, 190, dist) : float(1)).toVar(); // near by it is laid as strips (paving.ts)

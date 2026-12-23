@@ -190,7 +190,7 @@ function run(female: boolean, which: Run, out: Float32Array, row: number): void 
   const mid = duty * 0.5;
   for (let f = 0; f < WAY_FRAMES; f++) {
     const u = f / WAY_FRAMES, step2 = Math.cos(4 * Math.PI * (u - mid)), turn = Math.cos(2 * Math.PI * (u + 0.03)), side = Math.cos(2 * Math.PI * (u - mid));
-    const yaw = (fast ? 0.16 : 0.11) * turn, lean = fast ? 0.15 : 0.09;
+    const yaw = (fast ? 0.16 : 0.11) * turn, lean = fast ? 0.17 : 0.135;
     body.put(BONE.PELVIS, qy(-yaw).multiply(qz(0.045 * side)).multiply(qx(lean)), new V(0.012 * side, stand - (fast ? 0.070 : 0.058) - (fast ? 0.032 : 0.036) * step2, 0));
     SIDES.forEach((s, k) => {
       const q = foot((u + k * 0.5) % 1), g = body.leg(k, new V(s * spread, q.y, q.z), s * 0.06);
@@ -281,6 +281,8 @@ export function bakePoses(): Poses {
     for (const k of Object.keys(RUNS) as Run[]) run(female, k, data, at(k));
     for (const k of Object.keys(ACTS) as Act[]) bakeAct(k, female, data, at(k), BONES * 8);
   }
+  // what every graphics card is sure to take: over it nobody at all is drawn
+  if (rows > 8192) throw new Error(`${rows} rows of poses are too many`);
   const texture = new THREE.DataTexture(data, BONES * 2, rows, THREE.RGBAFormat, THREE.FloatType);
   texture.needsUpdate = true;
   return { texture, data, walkRow, idleRow, loops };

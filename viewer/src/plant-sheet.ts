@@ -10,11 +10,18 @@ export const SAGE = 0, SMALL = 1, BROAD = 2, HEATH = 3, FROND = 4, STALK = 5, SO
 
 const COLS = 8, CELL = 256;
 /** rows a corner's v is counted in; the sheet has as many as it needs */
-export const SHEET_ROWS = 8;
+export const SHEET_ROWS = 10;
 const WHOLE = [SOLID, BODY, BARK, SWORD, RIB];
 /** feathers, whose leaflets run together into one leaf once they are finer than the screen: left as they are they would glitter with every step */
 const FEATHERS = [FROND, PINNA, BRACKEN];
 const slots = new Map<number, number>();
+/** Cells from here on are pictures out of the library (library/make/brush.py), and not drawn here. */
+const LIBRARY = 1000;
+const shelf: [ImageBitmap, number][] = [];
+/** Put a library file's pictures at hand, two twigs and maybe a truss side by side: the cells they are now. */
+export function shelve(b: ImageBitmap): number[] {
+  return Array.from({ length: Math.round((b.width / b.height) * 2) }, (_, i) => LIBRARY + shelf.push([b, i]) - 1);
+}
 /** Where on the sheet a cell's (s, t) lies: s across from -1 to 1, t up from 0 to 1. */
 export function onSheet(cell: number, s: number, t: number): [number, number] {
   let k = slots.get(cell);
@@ -32,8 +39,9 @@ export function unbroken(u: number, v: number): boolean {
 type G = CanvasRenderingContext2D;
 const grey = (v: number, warm = 0) => `rgb(${v * (1 + warm)},${v},${v * (1 - warm)})`;
 
-/** rgb = light and hue over the leaf's own colour (half is 1), a = leaf. */
-export function sprays(): { sheet: THREE.DataTexture; rows: number } {
+/** rgb = light and hue over the leaf's own colour (half is 1), a = leaf. And `lean`: how each leaf of a library picture lies on its card, right
+ *  and up, and how it shines; what is drawn here lies flat. */
+export function sprays(): { sheet: THREE.DataTexture; lean: THREE.DataTexture; rows: number } {
   const rows = Math.max(1, Math.ceil(slots.size / COLS)), W = COLS * CELL, H = rows * CELL, cv = document.createElement('canvas');
   cv.width = W;
   cv.height = H;
@@ -55,7 +63,20 @@ export function sprays(): { sheet: THREE.DataTexture; rows: number } {
   t.generateMipmaps = false;
   t.anisotropy = 4;
   t.needsUpdate = true;
-  return { sheet: t, rows };
+  const g2 = Object.assign(document.createElement('canvas'), { width: W, height: H }).getContext('2d', { willReadFrequently: true })!;
+  g2.fillStyle = 'rgb(128,128,0)';
+  g2.fillRect(0, 0, W, H);
+  for (const [cell, k] of slots) if (cell >= LIBRARY) {
+    const [b, i] = shelf[cell - LIBRARY], n = b.height / 2;
+    g2.drawImage(b, i * n, n, n, n, (k % COLS) * CELL, Math.floor(k / COLS) * CELL, CELL, CELL);
+  }
+  const lean = new THREE.DataTexture(new Uint8Array(g2.getImageData(0, 0, W, H).data.buffer), W, H);
+  lean.magFilter = THREE.LinearFilter;
+  lean.minFilter = THREE.LinearMipmapLinearFilter;
+  lean.generateMipmaps = true;
+  lean.anisotropy = 4;
+  lean.needsUpdate = true;
+  return { sheet: t, lean, rows };
 }
 
 /** Half as large each time, no cell bleeding into the next, and each with the share of leaf that the drawing has. */
@@ -110,6 +131,11 @@ function copies(base: Uint8Array, W: number, H: number, cells: number): { data: 
 }
 
 function draw(g: G, cell: number, r: () => number): void {
+  if (cell >= LIBRARY) {
+    const [b, i] = shelf[cell - LIBRARY], n = b.height / 2;
+    g.drawImage(b, i * n, 0, n, n, -CELL / 2, 4 - CELL, CELL, CELL);
+    return;
+  }
   const twig = (x: number, y: number, a: number, len: number, w: number, v = 62, warm = 0.14): [number, number] => {
     g.strokeStyle = grey(v, warm);
     g.lineWidth = w;

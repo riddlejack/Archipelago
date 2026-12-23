@@ -1,7 +1,7 @@
 // What people do besides walk and stand about: sitting, eating, working, praying, swimming, playing. Each is a short loop
 // written as where the trunk is and where hands and feet go at a moment of it; the limbs follow (person-rig.ts). Lengths
 // are for somebody 1.75 m tall, whom everybody else is a larger or smaller copy of.
-import { ANKLE, ARM_OUT, BONE, Body, FORE, HIP_X, HIP_Y, PELVIS_Y, Q, SHIN, SIDES, THIGH, UPPER, V, basis, clamp, handTurn, lerp, qx, qy, qz, smooth, type Q4, type V3 } from './person-rig';
+import { BONES, ANKLE, ARM_OUT, BONE, Body, FORE, HIP_X, HIP_Y, PELVIS_Y, Q, SHIN, SIDES, THIGH, UPPER, V, basis, clamp, handTurn, lerp, qx, qy, qz, smooth, type Q4, type V3 } from './person-rig';
 
 type P3 = [number, number, number];
 /** turn to their left, bend forward, lean to their right */
@@ -31,6 +31,8 @@ const BEND = 1.15, TWIST = 1.9;
 export class Pose extends Body {
   /** how high the seat and the table are, as this body's size makes them */
   readonly seat: number; readonly table: number;
+  /** what is remembered of the arms while an act is gone through, and what is said of them the second time */
+  heard: Swing | null = null; said: Swing | null = null;
   constructor(female: boolean) {
     super(female);
     this.seat = female ? 0.505 : 0.468;
@@ -72,17 +74,21 @@ export class Pose extends Body {
     const s = SIDES[i], U = BONE.UPPER_L + i * 2, side = (a: P3): P3 => [s * a[0], a[1], a[2]], b = h.on;
     const at = b === undefined ? v3(side(h.at)) : v3(this.on(b, side(h.at))), pole = v3(side(h.elbow ?? [0.55, -1, -0.35])), root = this.from(BONE.CHEST, U);
     if (b !== undefined) pole.applyQuaternion(this.q[b]);
+    const chest = this.q[BONE.CHEST];
+    if (this.said) pole.copy(this.said.pole[i]).applyQuaternion(chest);
+    if (this.heard) { const d = at.clone().sub(root).normalize(); this.heard.pole[i].copy(pole).normalize().addScaledVector(d, -pole.clone().normalize().dot(d)).normalize().applyQuaternion(chest.clone().invert()); }
     const end = this.limb(U, U + 1, root, at, UPPER, FORE, pole, bent(root, at, pole, UPPER, FORE).negate(), s * 0.14, 0.01);
     let q = this.q[U + 1].clone();
-    if (h.fingers) { q = handTurn(s, side(h.fingers), side(h.palm ?? [-1, 0, 0])); if (b !== undefined) q.premultiply(this.q[b]); this.wind(U + 1, s, q); }
+    if (h.fingers) { q = handTurn(s, side(h.fingers), side(h.palm ?? [-1, 0, 0])); if (b !== undefined) q.premultiply(this.q[b]); this.wind(U + 1, i, q); }
     this.put(BONE.HAND_L + i, q, end);
   }
   /** Keeps a hand to what a wrist can do, and lets the forearm take half of how far it is turned over. */
-  private wind(fore: number, s: number, q: Q4): void {
-    const F = this.q[fore], D0 = new V(s * Math.sin(ARM_OUT), -Math.cos(ARM_OUT), 0), ax = D0.clone().applyQuaternion(F), d = D0.clone().applyQuaternion(q), a = ax.angleTo(d);
+  private wind(fore: number, i: number, q: Q4): void {
+    const s = SIDES[i], F = this.q[fore], D0 = new V(s * Math.sin(ARM_OUT), -Math.cos(ARM_OUT), 0), ax = D0.clone().applyQuaternion(F), d = D0.clone().applyQuaternion(q), a = ax.angleTo(d);
     if (a > BEND) q.premultiply(new Q().setFromAxisAngle(new V().crossVectors(d, ax).normalize(), a - BEND));
     // what is left once the bend is taken out is turn about the forearm
-    const r = F.clone().invert().multiply(q), t = 2 * Math.atan2(r.x * D0.x + r.y * D0.y + r.z * D0.z, r.w), w = t - Math.round(t / (2 * PI)) * 2 * PI, k = clamp(w, -TWIST, TWIST);
+    const r = F.clone().invert().multiply(q), t = 2 * Math.atan2(r.x * D0.x + r.y * D0.y + r.z * D0.z, r.w), w = t - Math.round(t / (2 * PI)) * 2 * PI, k = this.said ? this.said.turn[i] : clamp(w, -TWIST, TWIST);
+    if (this.heard) this.heard.turn[i] = k;
     if (k !== w) q.premultiply(new Q().setFromAxisAngle(ax, k - w));
     F.multiply(new Q().setFromAxisAngle(D0, k * 0.5));
   }
@@ -109,6 +115,44 @@ export class Pose extends Body {
   /** An arm left to hang, slightly bent. */
   loose(i: number, flex = 0.03, elbow = 0.22, out = 0.125, cross = 0): void { this.hang(i, flex, elbow, out, -SIDES[i] * cross); }
   knee(i: number): V3 { return this.p[BONE.SHIN_L + i * 4]; }
+}
+
+/** Where both elbows point, seen from the chest, and how far both forearms are turned over. */
+interface Swing { pole: V3[]; turn: number[] }
+/** An elbow or a wrist that would snap round from one frame to the next is given the frames about it to come round in. */
+function eased(l: Swing[], most: number): Swing[] {
+  const n = l.length;
+  for (const i of [0, 1]) for (let k = 0; k < 90; k++) {
+    let far = false;
+    const was = l.map((q) => ({ p: q.pole[i].clone(), t: q.turn[i] }));
+    for (let f = 0; f < n; f++) {
+      const a = was[(f + n - 1) % n], b = was[(f + 1) % n], c = was[f];
+      if (Math.max(a.p.angleTo(c.p), b.p.angleTo(c.p)) > most) { far = true; l[f].pole[i].copy(a.p).add(b.p).addScaledVector(c.p, 1.02).normalize(); }
+      if (Math.max(Math.abs(a.t - c.t), Math.abs(b.t - c.t)) > most) { far = true; l[f].turn[i] = (a.t + b.t + c.t) / 3; }
+    }
+    if (!far) break;
+  }
+  return l;
+}
+
+/** The same for a whole arm whose hand goes close by its own shoulder: what it does there it does over a few frames more, and its hand is a little off its mark in them. */
+function spread(p: Pose, l: { q: Q4[]; p: V3[] }[], most: number): void {
+  const n = l.length, C = BONE.CHEST;
+  for (const i of [0, 1]) {
+    const bones = [BONE.UPPER_L + i * 2, BONE.FORE_L + i * 2, BONE.HAND_L + i];
+    let any = false;
+    for (const b of bones) {
+      const q = l.map((o) => o.q[C].clone().invert().multiply(o.q[b]));
+      for (let k = 0; k < 90; k++) {
+        const was = q.map((o) => o.clone());
+        let far = false;
+        q.forEach((o, f) => { const a = was[(f + n - 1) % n], c = was[(f + 1) % n]; if (Math.max(a.angleTo(o), c.angleTo(o)) > most) { far = any = true; o.slerp(a.clone().slerp(c, 0.5), 0.6); } });
+        if (!far) break;
+      }
+      l.forEach((o, f) => o.q[b].copy(o.q[C]).multiply(q[f]));
+    }
+    if (any) for (const o of l) { p.q.splice(0, BONES, ...o.q); p.p.splice(0, BONES, ...o.p); const [u, f, h] = bones; o.p[f] = p.from(u, f); p.p[f] = o.p[f]; o.p[h] = p.from(f, h); }
+  }
 }
 
 /** The way a bent limb's first bone faces: square to it, on the side it bends to. */
@@ -429,7 +473,7 @@ const WORK = {
     handle(p, { butt: [-0.12 + 0.05 * x, 1.24, 0.24], head: [0.05 + 0.40 * x, 0.05 + lift, 0.92 - 0.06 * x * x] }, 0.34, 0.08);
   }, [FIST, FIST]),
   /** behind a stall: handing things over, taking money, waiting */
-  sell: act(52, 13, (p, u) => {
+  sell: act(44, 13, (p, u) => {
     const g = keys(u, [[0.05, 0], [0.13, 1], [0.21, 1], [0.31, 0]]), t = keys(u, [[0.40, 0], [0.47, 1], [0.53, 0.5], [0.60, 1], [0.70, 0]]);
     p.trunk([0.02 * sin(u), PELVIS_Y - 0.008, 0], [0, 0.05 + 0.10 * g], [-0.12 * g, 0.10 + 0.24 * g + 0.006 * sin(u, 4)], [0.25 * sin(u, 1, 0.4), 0.10 + 0.05 * t]);
     p.step(L, [0.12, ANKLE, 0.03], 0.16); p.step(R, [0.12, ANKLE, -0.02], 0.2);
@@ -437,6 +481,14 @@ const WORK = {
     p.arm(R, { at: [q[0], q[1] + 0.012 * sin(u, 8) * t, q[2]], elbow: [0.6, -1, -0.4], fingers: [-0.2, lerp(-0.1, 0.3, Math.max(g, t)), 0.9], palm: [-0.4 * t, lerp(-1, 0.9, Math.max(g, t)), 0] });
     p.arm(L, { at: [0.22, 1.0, 0.31], elbow: [0.7, -0.6, -0.6], fingers: [-0.3, -0.12, 0.9], palm: [0, -1, 0] });
   }),
+  /** over pots on a fire: round and round in one, a look into the next, and a ladleful out */
+  cook: act(40, 8, (p, u) => {
+    const lift = keys(u, [[0.56, 0], [0.66, 1], [0.76, 1], [0.88, 0]]), w = u * 7 * 2 * PI, stir = 1 - lift;
+    p.trunk([0.02 * sin(u), PELVIS_Y - 0.02, -0.03], [0, 0.10], [-0.10 + 0.25 * lift, 0.32 - 0.08 * lift], [0.25 * lift, 0.42 - 0.12 * lift]);
+    p.step(L, [0.13, ANKLE, 0.03], 0.16); p.step(R, [0.13, ANKLE, -0.05], 0.24);
+    p.arm(R, { at: [0.12 + 0.045 * Math.cos(w) * stir - 0.22 * lift, 1.07 + 0.10 * lift, 0.44 + 0.045 * Math.sin(w) * stir], elbow: [0.75, -0.8, -0.4], fingers: [-0.45, -0.25, 0.85], palm: [-0.5, -0.8, 0.1] });
+    p.arm(L, { at: mix3([0.24, 0.99, 0.34], [0.10, 1.08, 0.46], lift), elbow: [0.7, -0.7, -0.5], fingers: [-0.35, -0.1, 0.9], palm: mix3([0, -1, 0], [-0.3, 0.9, 0], lift) });
+  }, [OPEN, FIST]),
   /** in front of a stall: leaning in, picking something up, looking at it */
   browse: act(52, 14, (p, u) => {
     const in_ = keys(u, [[0, 0], [0.12, 1], [0.50, 0.9], [0.62, 0.25], [0.86, 0.2], [0.97, 0]]), g = keys(u, [[0.10, 0], [0.20, 1], [0.26, 0.8], [0.34, 1], [0.44, 1], [0.56, 0]]), up = keys(u, [[0.44, 0], [0.56, 1], [0.80, 1], [0.92, 0]]);
@@ -466,9 +518,23 @@ const ready = (p: Pose, u: number, o: { low?: number; chest?: number; hop?: numb
 
 const palms = (p: Pose, y: number, z: number): void => { for (const i of [L, R]) p.arm(i, { on: BONE.CHEST, at: [0.022, y, z], elbow: [0.9, -0.8, 0.05], fingers: [-0.03, 0.95, 0.28], palm: [-1, 0, 0] }); };
 
+/** Standing on a slope that climbs so much to their left and ahead: a foot on each height, the knee over the higher one bent. */
+function footing(p: Pose, u: number, side: number, ahead: number): void {
+  const F: P3[] = [[0.12, 0, 0.09], [0.12, 0, -0.07]], y = F.map((f, i) => side * SIDES[i] * f[0] + ahead * f[2]), low = Math.min(...y), lean = 0.02 * sin(u);
+  p.trunk([lean + (y[0] < y[1] ? 0.03 : -0.03), PELVIS_Y + low - 0.006, 0.01], [0, 0.03 + ahead * 0.2, 0], [0.03 * sin(u, 1, 0.2), 0.02 + ahead * 0.25 + 0.006 * sin(u, 2)], [0.24 * sin(u, 1, 0.3) + 0.1 * sin(u, 2), 0.03]);
+  for (const i of [L, R]) p.sole(i, [F[i][0], ANKLE + y[i], F[i][2]], [0.16, 0, 1], [-side * SIDES[i], 1, -ahead], [0.12, 0.35, 1]);
+  p.arm(L, { on: BONE.PELVIS, at: [0.205, 1.045, -0.035], elbow: [1, 0.1, -0.7], fingers: [-0.12, -0.42, 0.9], palm: [-1, -0.15, -0.1] });
+  p.loose(R);
+}
+
 const rodAt = (dip: number, swing = 0): Tool => ({ butt: [-0.17, 0.99, 0.02], head: [0.02 + swing, 1.13 + dip, 0.52] });
 
 const STAND = {
+  // where the ground climbs a quarter of a metre in one: ahead of them, behind them, to their left, to their right
+  slopeUp: act(10, 15, (p, u) => footing(p, u, 0, 0.25)),
+  slopeDown: act(10, 15, (p, u) => footing(p, u, 0, -0.25)),
+  slopeL: act(10, 15, (p, u) => footing(p, u, 0.25, 0)),
+  slopeR: act(10, 15, (p, u) => footing(p, u, -0.25, 0)),
   fish: act(40, 16, (p, u) => {
     // the rod in the right hand, its end under the forearm, the left on the reel; now and then lifted a little
     const tug = keys(u, [[0.42, 0], [0.47, 1], [0.52, 0.2], [0.56, 0.9], [0.64, 0]]), wind = keys(u, [[0.55, 0], [0.60, 1], [0.84, 1], [0.90, 0]]);
@@ -487,7 +553,7 @@ const STAND = {
     p.grip(R, r, a, mix3([0.2, 0.9, 0], [0.5, 0.6, 0.6], b), [0.6, -0.8, -0.3]);
     p.arm(L, { on: BONE.CHEST, at: [0.12 - 0.06 * b, 1.13 + 0.1 * b, 0.27], elbow: [0.6, -1, -0.4], fingers: [-0.7, 0.3, 0.45], palm: [-0.4, 0.3, -0.6] });
   }, [FIST, FIST]),
-  point: act(40, 9, (p, u) => {
+  point: act(32, 9, (p, u) => {
     const g = keys(u, [[0.05, 0], [0.16, 1], [0.52, 1], [0.66, 0]]);
     stand(p, u, -0.6, { chest: [-0.12 * g, 0.0], head: [keys(u, [[0.05, 0], [0.16, -0.22], [0.30, -0.22], [0.36, 0.5], [0.46, 0.5], [0.54, -0.2], [0.70, 0]]), 0.0] });
     const a = p.on(BONE.CHEST, [-0.345, 1.465, 0.51]), r = mix3([0.26, 0.90, 0.06], [-a[0], a[1] + 0.01 * sin(u, 5), a[2]], g);
@@ -507,7 +573,7 @@ const STAND = {
     p.arm(L, { at: [-0.10, 1.10, 0.36], elbow: [0.9, -0.5, 0.1], fingers: [-0.95, -0.12, 0.25], palm: [0, -1, 0] });
     p.arm(R, { at: [-0.05, 1.125, 0.40], elbow: [0.9, -0.5, 0.1], fingers: [-0.95, -0.12, 0.25], palm: [0, -1, 0] });
   }),
-  wave: act(40, 5, (p, u) => {
+  wave: act(32, 5, (p, u) => {
     const g = keys(u, [[0.02, 0], [0.16, 1], [0.74, 1], [0.90, 0]]), w = sin(u, 5) * g;
     stand(p, u, 0.5, { chest: [0, -0.01, -0.05 * g], head: [0, -0.03, 0.03 * w] });
     p.arm(R, { at: mix3([0.27, 0.90, 0.05], [0.36 + 0.09 * w, 1.80 - 0.02 * Math.abs(w), 0.10], g), elbow: [0.9, -0.8, -0.1], fingers: [lerp(0, 0.05 + 0.45 * w, g), lerp(-1, 1, smooth(0.35, 0.75, g)), 0.1 + 0.8 * g * (1 - g) * 4 * 0.5], palm: [lerp(-1, 0, g), 0, g] });
@@ -555,20 +621,20 @@ const STAND = {
     p.arm(L, { on: BONE.CHEST, at: [0.37 - 0.05 * k, 1.235 - 0.012 * k, 0.215], elbow: [0.5, -1, 0], fingers: [-0.15, 0.75, 0.55], palm: [-0.2, 0.55, -0.8] });
   }, [OPEN, OPEN]),
   /** slow, from foot to foot, as one does in a park in the morning */
-  taichi: act(52, 18, (p, u) => {
+  taichi: act(32, 18, (p, u) => {
     const x = keys(u, [[0, -1], [0.10, -1], [0.45, 1], [0.60, 1], [0.95, -1]]), t = keys(u, [[0.05, -1], [0.50, 1], [0.55, 1]]), a = 0.5 + 0.5 * t;
     p.trunk([0.17 * x, PELVIS_Y - 0.165 - 0.02 * (1 - x * x), 0], [0.42 * t, 0.02], [0.72 * t, 0.03], [0.85 * t, 0.02]);
     p.step(L, [0.31, ANKLE, 0], 0.45); p.step(R, [0.31, ANKLE, 0], 0.45);
     p.arm(L, { on: BONE.CHEST, at: [lerp(-0.06, 0.18, a), lerp(1.06, 1.38, a), lerp(0.28, 0.42, a)], elbow: [0.9, -0.8, 0.1], fingers: [lerp(-0.9, -0.2, a), lerp(0.05, 0.9, a), 0.4], palm: [lerp(0, -0.1, a), lerp(1, 0.2, a), lerp(-0.2, 1, a)] });
     p.arm(R, { on: BONE.CHEST, at: [lerp(0.18, -0.06, a), lerp(1.38, 1.06, a), lerp(0.42, 0.28, a)], elbow: [0.9, -0.8, 0.1], fingers: [lerp(-0.2, -0.9, a), lerp(0.9, 0.05, a), 0.4], palm: [lerp(-0.1, 0, a), lerp(0.2, 1, a), lerp(1, -0.2, a)] });
   }),
-  stretch: act(52, 14, (p, u) => {
+  stretch: act(36, 14, (p, u) => {
     const up = keys(u, [[0, 0], [0.14, 1], [0.78, 1], [0.94, 0]]), s = keys(u, [[0.16, 0], [0.30, 1], [0.38, 1], [0.54, -1], [0.62, -1], [0.76, 0]]);
     p.trunk([-0.05 * s, PELVIS_Y - 0.02, 0], [0, 0.02, 0.06 * s], [0, 0.0, 0.42 * s], [0, -0.05, 0.40 * s]);
     p.step(L, [0.21, ANKLE, 0], 0.2); p.step(R, [0.21, ANKLE, 0], 0.2);
     for (const i of [L, R]) {
       const a = p.on(BONE.CHEST, [SIDES[i] * 0.045, 1.955, 0.02]);
-      p.arm(i, { at: mix3([0.27, 0.90, 0.04], [a[0] * SIDES[i] + 0.14 * Math.sin(PI * up), a[1], a[2]], up), elbow: [1, -0.2, -0.25], fingers: [lerp(0, -0.6, up), lerp(-1, 0.8, smooth(0.3, 0.7, up)), 0.6 * Math.sin(PI * up)], palm: [-1, 0, 0.1] });
+      p.arm(i, { at: mix3([0.27, 0.90, 0.04], [a[0] * SIDES[i] + 0.42 * Math.sin(PI * up), a[1], a[2]], up), elbow: [1, -0.2, -0.25], fingers: [lerp(0, -0.6, up), lerp(-1, 0.8, smooth(0.3, 0.7, up)), 0.6 * Math.sin(PI * up)], palm: [-1, 0, 0.1] });
     }
   }),
 } satisfies Record<string, ActDef>;
@@ -640,12 +706,13 @@ const PLAY = {
     const x = keys(u, [[0, 0], [0.42, 0], [0.55, -1], [0.58, -1], [0.635, 0.05], [0.72, 1], [0.86, 1], [0.98, 0]]), b = Math.max(0, -x), f = Math.max(0, x), wag = (1 - b) * (1 - f) * 0.02 * sin(u, 6);
     p.trunk([-0.03 * b + 0.10 * f, PELVIS_Y - 0.09 + 0.07 * f, -0.10 + 0.08 * f], [-0.7 * b + 1.25 * f, 0.36 - 0.34 * f], [-1.45 * b + 1.75 * f, 0.64 - 0.6 * f], [0.05 + 1.25 * smooth(0.4, 1, f), 0.62 - 0.55 * smooth(0.3, 1, f)]);
     p.step(L, [0.20, ANKLE, 0], 0.25); p.step(R, [0.20, ANKLE + 0.09 * f, 0], 0.1 - 0.5 * f, 0.75 * f, -0.6 * f);
-    const rest: Tool = { butt: [0.03, 0.88, 0.20], head: [0.02 + wag * 2, 0.03, 0.74] }, up: Tool = { butt: [-0.30, 1.52, 0.02], head: [0.34, 1.95, -0.35] }, done: Tool = { butt: [0.22, 1.60, 0.02], head: [-0.10, 1.55, -0.85] };
+    const rest: Tool = { butt: [0.03, 0.88, 0.20], head: [0.02 + wag * 2, 0.03, 0.74] }, up: Tool = { butt: [-0.30, 1.52, 0.02], head: [0.34, 1.95, -0.35] }, done: Tool = { butt: [0.36, 1.45, 0.10], head: [0.0, 1.75, -0.60] };
     // the club goes round, not through
     const mid: Tool = { butt: [-0.32, 1.05, 0.26], head: [-1.1, 1.25, 0.3] }, through: Tool = { butt: [0.36, 1.05, 0.26], head: [1.2, 1.2, 0.3] };
     const path = (z: Tool, m: Tool, e: Tool, t: number) => mixTool(mixTool(z, m, clamp(t * 2)), e, clamp(t * 2 - 1)), t = x < 0 ? path(rest, mid, up, b) : path(rest, through, done, f), a = axisOf(t);
-    p.grip(L, between(t, 0.07), a, [-0.8, 0, 0], [0.7, -0.6, 0.2]);
-    p.grip(R, between(t, 0.17), a, [0.8, 0, 0], [0.7, -0.6, 0.2]);
+    // palms and elbows go round with the chest
+    const w = -1.45 * b + 1.75 * f, c = Math.cos(w), q = Math.sin(w), round = (x: number, z: number): [number, number] => [x * c + z * q, z * c - x * q];
+    for (const i of [L, R]) { const o = SIDES[i], [px, pz] = round(-0.8 * o, 0), [ex, ez] = round(0.7 * o, 0.2); p.grip(i, between(t, i ? 0.17 : 0.07), a, [px, 0, pz], [ex * o, -0.6, ez]); }
   }, [FIST, FIST]),
   /** a child's delight */
   cheer: act(32, 1.6, (p, u) => {
@@ -706,7 +773,7 @@ const WET = {
     }
   }),
   /** upright, head and shoulders out */
-  tread: act(40, 3.4, (p, u) => {
+  tread: act(32, 3.4, (p, u) => {
     const b = 0.018 * sin(u, 2);
     p.trunk([0.01 * sin(u), -0.565 + b, 0], [0, 0.10], [0.04 * sin(u), 0.14], [0.35 * sin(u, 1, 0.2), -0.02]);
     for (const i of [L, R]) {
@@ -725,7 +792,7 @@ const WET = {
     }
   }),
   /** standing on a board, y = 0 the water, the paddle on their right */
-  sup: act(40, 2.6, (p, u) => {
+  sup: act(32, 2.6, (p, u) => {
     const r = keys(u, [[0, 0], [0.18, 1], [0.60, -1], [0.92, 0]]), dip = keys(u, [[0.10, 0], [0.20, 1], [0.54, 1], [0.64, 0]]), f = 0.5 + 0.5 * r;
     p.trunk([-0.02, BOARD + PELVIS_Y - 0.075, -0.03], [-0.10 * r, 0.12 + 0.06 * f], [0.22 * r - 0.05, lerp(0.16, 0.40, f * dip)], [0.03, 0.12]);
     p.step(L, [0.18, BOARD + ANKLE, 0], 0.1); p.step(R, [0.18, BOARD + ANKLE, 0], 0.1);
@@ -734,7 +801,7 @@ const WET = {
     p.grip(R, between(t, 0.42), a, [0.8, 0, 0.3], [0.7, -0.6, -0.4]);
   }, [FIST, FIST]),
   /** sitting low in a kayak, y = 0 the water; both blades once a round */
-  kayak: act(40, 2.8, (p, u) => {
+  kayak: act(32, 2.8, (p, u) => {
     const x = sin(u), y = sin(u, 1, 0.25), s = 0.02;
     p.trunk([0.012 * x, s + 0.125, -0.10], [0.10 * y, 0.02], [0.42 * y, 0.14, 0.03 * x], [0.06 * y, 0.05]);
     for (const i of [L, R]) p.sole(i, [0.13, s + 0.10, 0.66], [0.15, 0.85, 0.35], [0, 0.35, -0.9], [0.45, 1, 0.2]);
@@ -742,6 +809,15 @@ const WET = {
     const m: P3 = [0, 0.60, 0.33], d = v3([1, -0.62 * x, 0.55 * y]).normalize(), ax: P3 = [d.x, d.y, d.z], at = (k: number): P3 => [m[0] + d.x * k, m[1] + d.y * k, m[2] + d.z * k];
     p.grip(L, at(0.31), ax, [0, -1, 0], [0.8, -0.8, -0.3]);
     p.grip(R, at(-0.31), ax, [0, -1, 0], [0.8, -0.8, -0.3]);
+  }, [FIST, FIST]),
+  /** on a bench in a boat, back to the bow, an oar in each hand: reach, in, lean back on them, out */
+  row: act(32, 3.2, (p, u) => {
+    const f = keys(u, [[0, 1], [0.10, 1], [0.48, 0], [0.56, 0], [0.96, 1]]), dip = keys(u, [[0.0, 0], [0.09, 1], [0.44, 1], [0.54, 0]]), y = p.seat;
+    p.trunk([0, y + 0.128, -0.02], [0, lerp(-0.18, 0.30, f)], [0, lerp(-0.26, 0.52, f)], [0.10 * sin(u), 0.06]);
+    p.step(L, [0.13, y - 0.42 + ANKLE, 0.62], 0.12, -0.35); p.step(R, [0.13, y - 0.42 + ANKLE, 0.62], 0.12, -0.35);
+    const at: P3 = [0.16 + 0.05 * f, y + 0.30 + 0.09 * dip + 0.05 * (1 - f), lerp(0.24, 0.74, f)];
+    p.grip(L, at, [1, -0.12, 0.25 - 0.6 * f], [0, -1, 0.1], [0.9, -0.7, -0.4]);
+    p.grip(R, [-at[0], at[1], at[2]], [1, 0.12, -0.25 + 0.6 * f], [0, -1, 0.1], [0.9, -0.7, -0.4]);
   }, [FIST, FIST]),
   /** sideways on a board, left foot first, going toward +z */
   surf: act(40, 5, (p, u) => {
@@ -801,8 +877,14 @@ export type Act = keyof typeof ACTS;
 /** One act's rows, for one sex. */
 export function bakeAct(name: Act, female: boolean, out: Float32Array, row: number, stride: number): void {
   const A: ActDef = ACTS[name], p = new Pose(female);
+  const arms = Array.from({ length: A.frames }, (_, f) => { p.heard = { pole: [new V(0, -1, 0), new V(0, -1, 0)], turn: [0, 0] }; A.make(p, f / A.frames); return p.heard!; });
+  const most = A.metres ? 0.5 : clamp((12 * A.seconds) / A.frames, 0.35, 0.8);
+  eased(arms, most);
+  p.heard = null;
+  const all = arms.map((a, f) => { p.said = a; A.make(p, f / A.frames); return { q: p.q.map((q) => q.clone()), p: p.p.map((v) => v.clone()) }; });
+  spread(p, all, most);
   for (let f = 0; f < A.frames; f++) {
-    A.make(p, f / A.frames);
+    p.q.splice(0, BONES, ...all[f].q); p.p.splice(0, BONES, ...all[f].p);
     p.write(out, (row + f) * stride, f ? (row + f - 1) * stride : -1);
   }
 }
