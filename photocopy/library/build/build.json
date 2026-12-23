@@ -1231,6 +1231,36 @@
    ]
   },
   {
+   "id": "pave-sampietrini",
+   "name": "Roman sampietrini, cubes of lava",
+   "for": {
+    "skin": "setts",
+    "regions": [
+     "IT",
+     "VA"
+    ]
+   },
+   "colour": [
+    0.1058,
+    0.098,
+    0.0884
+   ],
+   "rough": 0.62,
+   "turns": false,
+   "sizes": [
+    {
+     "metres": 1.5,
+     "depth": 0.02083,
+     "level": 0.6133,
+     "files": {
+      "colour": "pave-sampietrini.webp",
+      "relief": "pave-sampietrini-relief.webp"
+     },
+     "bytes": 384864
+    }
+   ]
+  },
+  {
    "id": "pave-calcada",
    "name": "Portuguese pavement, limestone cubes",
    "for": {

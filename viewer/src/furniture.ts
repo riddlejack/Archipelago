@@ -1,34 +1,52 @@
 // What stands on the pavement and where: things the map has, turned to face the road, and lamps, signs, wires and covers
 // put where that country would have them.
+import { BED } from './plant-ground';
 import * as THREE from 'three/webgpu';
 import * as P from './props';
+import * as S from './roadside-shapes';
 import { Rows, motorcycle, scooter } from './scooters';
 import { Glow, Lid, Stock, halos, plates, propMaterial, wires, type Halo, type Plate, type Wire } from './instances';
 import { castLamps, lampPower, type Light } from './lamplight';
 import { ASPHALT, PAVING, Cells, along, hash, lampsAt, walkAt, type Arm, type At, type Built, type Ground, type Node, type Road, type Roads, type Signal, type Slot } from './roads';
+import { paint, sideOf, type Side } from './roadside-look';
+import { UMBRELLA, leaves, pole, poleLook, strings, type Can, type Line } from './roadside-poles';
+import { openRoad } from './roadside-open';
+import { Signs } from './roadside-signs';
 import type { Walks } from './walks';
 import type { WorldDoc } from './load';
 import type { Sky } from './sky';
 
 const set = (s: string): Set<string> => new Set(s.split(' '));
-const AMERICA = set('US CA');
 const GRATES = set('FR BE LU CH ES PT IT AR UY CL CN KR SG AE QA'), LONG = set('US CA'); // who lays iron round a street tree, and who gives it a long bed of soil
-/** a slim column, signals before the junction */
-const EUROPE = set('GB IE FR DE NL BE LU ES PT IT CH AT DK SE NO FI IS PL CZ SK HU SI HR RS BA ME MK AL GR BG RO MD UA BY LT LV EE RU GE AM AZ TR CY MT MC AD SM LI XK MA TN DZ IL');
-/** lamps on the poles that carry the wires, signals lying on their side */
+/** old towns, with lanes too narrow for posts: lamps on the walls, or on wires between the houses. The table of roads does not say */
+const OLD = set('GB IE FR DE NL BE LU ES PT IT CH AT DK SE NO FI IS PL CZ SK HU SI HR RS BA ME MK AL GR BG RO MD UA BY LT LV EE RU GE AM AZ TR CY MT MC AD SM LI XK MA TN DZ IL');
 const EAST = set('JP KR TW');
-/** where wires still run overhead along ordinary streets */
-const WIRED = set('JP TW KR PH TH VN ID IN BD LK NP MM KH LA BR MX CO PE EC BO CL AR UY PY VE GT HN SV NI CR PA DO JM GE AM AZ UA TR RO BG GR AL MD RS MK AU NZ ZA NG GH KE EG LB');
 const WEST = set('US-CA US-WA US-OR US-HI US-NV US-AZ US-NM US-TX US-ID US-AK');
-const DARK_HEADS = set('US-CA US-NV US-AZ US-UT US-CO US-OR US-WA US-HI US-FL US-MD US-VA US-DC');
+/** diodes in most of their street lamps by now, whatever the table says of the country */
+const CHANGED = set('US-CA US-NY US-MA US-WA US-IL US-DC');
 
-interface Spot { x: number; z: number; yaw: number }
+/** which of seven bars make each figure: top, upper right, lower right, foot, lower left, upper left, middle */
+const BARS = [63, 6, 91, 79, 102, 109, 125, 7, 127, 111];
+/** Seconds still to go of the time to finish crossing in, or -1. As walkAt in roads.ts has it. */
+function walkLeft(g: Signal, phase: 0 | 1, width: number, time: number): number {
+  const t = (((time + g.offset) % g.cycle) + g.cycle) % g.cycle, half = g.cycle * g.split, u = phase ? t : t - half, len = phase ? half : g.cycle - half;
+  return walkAt(g, phase, width, time) === 2 ? Math.floor(len - 5 - u) : -1;
+}
+
+export interface Spot { x: number; z: number; yaw: number }
 const facing = (dx: number, dz: number): number => Math.atan2(dx, dz);
 
 export class Furniture {
   readonly group = new THREE.Group();
   /** how many of each came from the map and how many did not */
-  readonly count = { lamps: 0, filled: 0, mapped: 0, poles: 0, signals: 0, signs: 0, covers: 0, bikes: 0 };
+  readonly count = { lamps: 0, filled: 0, mapped: 0, poles: 0, signals: 0, signs: 0, covers: 0, bikes: 0, markers: 0, rails: 0, small: 0 };
+  /** how this country does it */
+  readonly side: Side;
+  readonly signs: Signs;
+  /** poles that lights hang from, for whatever else can be fixed to them */
+  readonly masts: { x: number; y: number; z: number; yaw: number; node: Node }[] = [];
+  /** things made in one piece, to be drawn as they are */
+  readonly whole: THREE.InstancedBufferGeometry[] = [];
   private readonly stocks = new Map<string, Stock>();
   /** every street lamp's light */
   readonly lights: Light[] = [];
@@ -38,56 +56,75 @@ export class Furniture {
   private readonly clocks: { g: Signal; phase: 0 | 1; width: number }[] = [];
   private readonly taken = new Cells<{ x: number; z: number; r: number; lamp: boolean }>(16);
   private readonly paths = new Cells<{ x: number; z: number; dx: number; dz: number; half: number }>(8);
-  private readonly glow: Glow;
+  readonly glow: Glow;
   private halo: THREE.Mesh | null = null;
   private last = new THREE.Vector3(1e9, 0, 0);
   private lastDir = new THREE.Vector3();
   private readonly p: At = { x: 0, z: 0, dx: 0, dz: 0 };
   private readonly cc: string;
   private readonly rc: string;
-  private readonly keep: number;
+  readonly keep: number;
   /** where the benches stand, for whoever sits on them */
   readonly benches: { x: number; y: number; z: number; yaw: number }[] = [];
 
-  constructor(private readonly doc: WorldDoc, private readonly ground: Ground, private readonly sky: Sky, private readonly roads: Roads, private readonly walks: Walks, private readonly built: Built, trunks: [number, number][] = [], slots: Slot[] = [], rows: Rows | null = null, bikes: Set<number> = new Set()) {
+  constructor(readonly doc: WorldDoc, readonly ground: Ground & { /** how far the pavement stands over the road here */ lift?(x: number, z: number): number }, private readonly sky: Sky, readonly roads: Roads, private readonly walks: Walks, readonly built: Built, trunks: [number, number][] = [], slots: Slot[] = [], rows: Rows | null = null, bikes: Set<number> = new Set()) {
     this.cc = (doc.place.cc ?? '').toUpperCase();
     this.rc = (doc.place.rc ?? '').toUpperCase();
     this.keep = roads.left ? -1 : 1;
+    this.side = sideOf(doc, roads.left);
+    this.signs = new Signs(this);
     for (const w of walks.walks) for (let s = 0; s <= w.len; s += 2) { along(w, s, this.p); this.paths.add(this.p.x, this.p.z, { ...this.p, half: w.half }); }
     for (const [x, z] of trunks) this.take(x, z, 0.35);
     this.mapped();
     this.signals();
-    this.signs();
+    this.signs.lay();
     this.poles();
     this.fill();
     if (rows) this.twoWheelers(rows, slots, bikes);
+    openRoad(this);
+    this.pavement();
     this.lids();
     this.pits(trunks);
 
-    this.glow = new Glow(sky, this.clocks.length, AMERICA.has(this.cc));
+    this.glow = new Glow(sky, this.clocks.length, this.side.american);
     const mat = propMaterial(this.glow), glass = propMaterial(this.glow, true);
     for (const [k, s] of this.stocks) s.build(k === 'glass' ? glass : mat, this.group);
+    for (const g of this.whole) { const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.castShadow = m.receiveShadow = true; this.group.add(m); }
+    this.signs.build();
     if (this.lines.length) this.group.add(wires(this.lines, this.glow));
-    if (this.covers.length) this.group.add(plates(this.covers));
+    if (this.covers.length) this.group.add(plates(this.covers, this.cc));
     if (this.glows.length) { this.halo = halos(this.glows, this.glow); this.group.add(this.halo); }
     if (this.lights.length) castLamps(this.lights, doc.rings[0]);
   }
 
   // ------------------------------------------------------------------------------------------------------- finding room
 
-  private stock(kind: string, make: () => P.Prop): Stock {
+  stock(kind: string, make: () => P.Prop): Stock {
     let s = this.stocks.get(kind);
     if (!s) this.stocks.set(kind, (s = new Stock(make())));
     return s;
   }
-  private take(x: number, z: number, r: number, lamp = false): void { this.taken.add(x, z, { x, z, r, lamp }); }
+  take(x: number, z: number, r: number, lamp = false): void { this.taken.add(x, z, { x, z, r, lamp }); }
   clear(x: number, z: number, r: number): boolean {
     let ok = true;
     this.taken.near(x, z, r + 3, (t) => { if (Math.hypot(t.x - x, t.z - z) < r + t.r) ok = false; });
     return ok;
   }
-  private open(x: number, z: number, road: Road | null = null): boolean {
-    return !this.built.solid(x, z) && !this.before(x, z) && (this.ground.classAt(x, z) !== ASPHALT || (road !== null && road.w < road.drawn));
+  open(x: number, z: number, road: Road | null = null): boolean {
+    if (this.built.solid(x, z) || this.before(x, z)) return false;
+    if (this.up(x, z)) return true;
+    if (this.ground.classAt(x, z) === BED) return false; // a street drawn past the water's edge
+    // off the kerb is on the road, this one's or another's
+    const r = this.roads.beside(x, z, 9), kerbed = this.kerbed(x, z);
+    if (kerbed && road || r && r.d < (kerbed ? r.road.drawn / 2 + 0.2 : r.road.w / 2)) return false;
+    return this.ground.classAt(x, z) !== ASPHALT || (road !== null && road.w < road.drawn);
+  }
+  /** On a kerbed pavement; carriageways laid in brick or stone stand a finger's breadth up too. */
+  private up(x: number, z: number): boolean { return (this.ground.lift?.(x, z) ?? 0) > 0.045; }
+  /** Is there a pavement within three metres? */
+  private kerbed(x: number, z: number): boolean {
+    if (this.ground.lift) for (const r of [1.2, 2.8]) for (let a = 0; a < 8; a++) if (this.up(x + Math.sin((a * Math.PI) / 4) * r, z + Math.cos((a * Math.PI) / 4) * r)) return true;
+    return false;
   }
   /** Right before the eyes of somebody standing where the world opens: nothing made up goes there. */
   private before(x: number, z: number): boolean {
@@ -98,10 +135,13 @@ export class Furniture {
     return false;
   }
   /** On the pavement beside a road, `out` metres from the kerb, looking at the road. */
-  private kerb(r: Road, s: number, side: number, out: number): Spot {
-    const real = r.walls < r.w / 2 + 2.9, off = Math.min(r.w / 2 + out, real ? r.walls - 0.35 : 1e9);
+  kerb(r: Road, s: number, side: number, out: number): Spot {
     along(r.line, s, this.p);
-    const { x, z, dx, dz } = this.p;
+    const { x, z, dx, dz } = this.p, real = r.walls < r.w / 2 + 2.9;
+    let edge = r.w / 2;
+    // where the stones are laid, the first of them; the map's widths are only near it
+    if (this.ground.lift) for (let o = Math.max(1, r.w / 2 - 1.2); o < r.drawn / 2 + 3; o += 0.12) if (this.up(x - dz * o * side, z + dx * o * side)) { edge = o + 0.3; break; } // it is known to half a metre, and is never nearer than it seems
+    const off = Math.min(edge + out, real ? Math.max(r.walls, edge + 0.6) - 0.35 : 1e9);
     return { x: x - dz * off * side, z: z + dx * off * side, yaw: facing(dz * side, -dx * side) };
   }
   /** The nearest spot that is neither road nor house. */
@@ -147,7 +187,7 @@ export class Furniture {
       else if (k === 'bin') this.stock('bin', () => P.bin(cc)).add(at.x, y, at.z, at.yaw);
       else if (k === 'bollard') this.stock('bollard', () => P.bollard(cc)).add(at.x, y, at.z, at.yaw);
       else if (k === 'post') this.stock('post', () => P.letters(cc)).add(at.x, y, at.z, at.yaw);
-      else if (k === 'pole') this.stock('pole', () => P.pole(!this.concrete(), false, EAST.has(cc))).add(at.x, y, at.z, at.yaw);
+      else if (k === 'pole') this.stock('pole 0', () => pole(this.side, 0)).add(at.x, y, at.z, at.yaw);
       else if (k === 'racks') this.rack(at, y, i);
       else return;
       this.count.mapped++;
@@ -202,14 +242,18 @@ export class Furniture {
   // --------------------------------------------------------------------------------------------------------------- lamps
 
   private style(at: { x: number; z: number }, r: Road | null): P.LampKind {
-    const { cc } = this;
-    if (!r) return AMERICA.has(cc) || !(EUROPE.has(cc) || cc === '') ? 'acorn' : 'column';
-    if (AMERICA.has(cc)) return 'cobra';
+    const { cc, side } = this, old = OLD.has(cc) || cc === '';
+    if (!r) return side.diamond && !EAST.has(cc) ? 'acorn' : old ? 'column' : 'acorn';
+    // the light is one thing for the length of a street
+    const white = side.lamp[1] === 'white' || CHANGED.has(this.rc) || side.lamp[1] === 'mixed' && hash([...(r.name ?? '')].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, r.name ? 7 : r.id), 660) < 0.5;
+    if (side.american) return white ? 'led' : 'cobra';
     // streets with walls close on both sides have no room for posts
     if (r.rank < 4 && r.walls < 3.2) return 'wall';
-    if (r.rank < 4 && r.walls < 4.6 && EUROPE.has(cc)) return 'span';
-    if (r.c === 'living_street' && EUROPE.has(cc)) return 'column';
-    return EUROPE.has(cc) || EAST.has(cc) || cc === '' ? 'slim' : 'cobra';
+    if (r.rank < 4 && r.walls < 4.6 && old) return 'span';
+    if (r.c === 'living_street' && old) return 'column';
+    if (side.lamp[0] === 'slim') return 'slim';
+    if (side.lamp[0] === 'globe' || side.lamp[0] === 'lantern') return 'column';
+    return white ? 'blade' : 'bracket';
   }
 
   private lamp(kind: P.LampKind, at: Spot, seed: number, dy = 0): void {
@@ -230,6 +274,12 @@ export class Furniture {
     return near;
   }
 
+  /** Would nobody have put lamps here? A road through open country has them where it goes through a village, not past a house. */
+  private dark(r: Road, s: number): boolean {
+    const at = (d: number): number => { const p = along(r.line, Math.max(0, Math.min(r.line.len, s + d)), this.p); return this.built.density(p.x, p.z); };
+    return r.open ? [-90, -45, 0, 45, 90].reduce((q, d) => q + at(d), 0) / 5 < 0.07 : at(0) < 0.03;
+  }
+
   /** Lamps where the map has none: along streets on alternate sides, and through parks. */
   private fill(): void {
     let id = 0;
@@ -237,13 +287,13 @@ export class Furniture {
     // corners first, being where light is wanted most: one, or two across from each other where there are signals
     for (const n of this.roads.nodes) {
       const arms = n.arms.filter((a) => a.road.rank > 0 && a.road.c !== 'motorway');
-      if (n.arms.length < 3 || arms.length < 2 || this.built.density(n.x, n.z) < 0.03) continue;
+      if (n.arms.length < 3 || arms.length < 2 || arms.every((a) => this.dark(a.road, a.end ? a.road.line.len : 0))) continue;
       let left = n.signal ? 2 : 1;
       for (const a of arms.sort((p, q) => q.road.rank - p.road.rank || p.road.id - q.road.id)) {
         if (!left) break;
-        const L = a.road.line.len, wired = this.side.get(a.road);
+        const L = a.road.line.len, wired = this.wiredOn.get(a.road);
         if (this.lit.has(a.road)) { left--; continue; }
-        const kind = this.style({ x: n.x, z: n.z }, a.road), at = this.kerb(a.road, a.end ? L - a.cut - 1.2 : a.cut + 1.2, wired ? -wired : (a.end ? 1 : -1) * this.keep, 0.55);
+        const kind = this.style({ x: n.x, z: n.z }, a.road), at = this.kerb(a.road, a.end ? L - a.cut - 4.6 : a.cut + 4.6, wired ? -wired : (a.end ? 1 : -1) * this.keep, 0.55);
         id++;
         if (kind === 'wall' || kind === 'span' || (known && this.mappedNear(at.x, at.z)) || !this.open(at.x, at.z, a.road) || !this.clear(at.x, at.z, 0.45) || this.lampNear(at.x, at.z, 15)) continue;
         this.lamp(kind, at, id + 7000);
@@ -252,15 +302,15 @@ export class Furniture {
       }
     }
     for (const r of this.roads.roads) {
-      const m = along(r.line, r.line.len / 2, this.p);
-      if (r.c === 'service' || r.c === 'unknown' || this.built.density(m.x, m.z) < 0.03) continue;
-      const kind = this.style(this.p, r), gap = { cobra: 36, slim: 31, acorn: 28, column: 24, wall: 22, span: 27, poled: 30 }[kind], both = r.w > 15;
-      const [s0, s1] = this.span(r, 2.5), n = Math.max(1, Math.round((s1 - s0) / gap)), wired = this.side.get(r), start = hash(r.id, 68) < 0.5 ? 1 : -1;
+      if (r.c === 'service' || r.c === 'unknown' || !r.open && this.dark(r, r.line.len / 2)) continue;
+      along(r.line, r.line.len / 2, this.p);
+      const kind = this.style(this.p, r), gap = { cobra: 36, led: 36, bracket: 33, blade: 33, slim: 31, acorn: 28, column: 24, wall: 22, span: 27, poled: 30 }[kind], both = r.w > 15;
+      const [s0, s1] = this.span(r, 2.5), n = Math.max(1, Math.round((s1 - s0) / gap)), wired = this.wiredOn.get(r), start = hash(r.id, 68) < 0.5 ? 1 : -1;
       if (s1 - s0 < 4) continue;
       for (let i = 0; i < n; i++) for (const e of both ? [0, 1] : [0]) {
         const s = s0 + ((i + 0.5 + (both && e ? 0.25 : 0)) / n) * (s1 - s0), side = both ? (e ? 1 : -1) : wired && !EAST.has(this.cc) ? -wired : i % 2 ? start : -start;
         id++;
-        if (this.lit.has(r)) continue; // its lamps hang on the wires' poles
+        if (this.lit.has(r) || r.open && this.dark(r, s)) continue; // its lamps hang on the wires' poles
         let at = this.kerb(r, s, side, 0.55), done = false;
         // where the map marks some lamps, a gap in them near by is more likely real
         if (known && this.mappedNear(at.x, at.z)) continue;
@@ -286,7 +336,8 @@ export class Furniture {
         // built-up on some side, or it is a wood and has none; and not in the light of a street
         if (Math.max(this.built.density(x, z), this.built.density(x + 90, z), this.built.density(x - 90, z), this.built.density(x, z + 90), this.built.density(x, z - 90)) < 0.08) continue;
         if (!this.open(x, z) || !this.clear(x, z, 0.5) || this.lampNear(x, z, 20)) continue;
-        const b = this.roads.beside(x, z, 16);
+        const b = this.roads.beside(x, z, 16), by = this.roads.beside(x, z, 60);
+        if (by?.road.open && this.built.density(x, z) < 0.08) continue; // a path in the country
         if (b && b.road.c !== 'service' && b.d < b.road.w / 2 + 8) continue;
         this.lamp(kind, { x, z, yaw: facing(dz * side, -dx * side) }, id);
         this.count.filled++;
@@ -299,18 +350,18 @@ export class Furniture {
   }
 
   /** The part of a road clear of its junctions. */
-  private span(r: Road, more: number): [number, number] {
+  span(r: Road, more: number): [number, number] {
     const cut = (n: Node, e: 0 | 1): number => n.arms.find((a) => a.road === r && a.end === e)!.cut;
     return [cut(this.roads.nodes[r.a], 0) + more, r.line.len - cut(this.roads.nodes[r.b], 1) - more];
   }
   /** Where the houses beside a road begin. */
-  private wall(r: Road, s: number, side: number, most: number): number {
+  wall(r: Road, s: number, side: number, most: number): number {
     along(r.line, s, this.p);
     for (let o = 0.6; o < most; o += 0.1) if (this.built.solid(this.p.x - this.p.dz * o * side, this.p.z + this.p.dx * o * side)) return o;
     return 0;
   }
-  private onWall(r: Road, s: number, side: number): Spot | null {
-    const o = this.wall(r, s, side, 5);
+  onWall(r: Road, s: number, side: number, most = 5): Spot | null {
+    const o = this.wall(r, s, side, most);
     if (!o) return null;
     const { x, z, dx, dz } = this.p;
     return { x: x - dz * (o - 0.05) * side, z: z + dx * (o - 0.05) * side, yaw: facing(dz * side, -dx * side) };
@@ -333,148 +384,230 @@ export class Furniture {
     const i = this.clocks.findIndex((c) => c.g === g && c.phase === phase && c.width === width);
     return i >= 0 ? i : this.clocks.push({ g, phase, width }) - 1;
   }
-  private head(x: number, y: number, z: number, dx: number, dz: number, clock: number, kind: string, make: () => P.Prop, across: boolean): void {
+  private head(x: number, y: number, z: number, dx: number, dz: number, clock: number, kind: string, make: () => P.Prop, across: boolean, lens: number): void {
     this.stock(kind, make).add(x, y, z, facing(dx, dz), { clock });
     for (let i = 0; i < 3; i++) {
-      const u = across ? (i - 1) * 0.3 : 0, v = across ? -0.18 : -0.2 - i * 0.3;
-      this.glows.push({ x: x + dz * u + dx * 0.15, y: y + v, z: z - dx * u + dz * 0.15, r: 0.36, power: 0.7, tone: [1, 1, 1], face: [dx, 0, dz], back: 0, glow: P.GLOW.red + i, clock });
+      const c = lens * 1.17, u = across ? (i - 1) * c * (this.roads.left ? -1 : 1) : 0, v = across ? -c / 2 : -c * (i + 0.5);
+      this.glows.push({ x: x + dz * u + dx * 0.15, y: y + v, z: z - dx * u + dz * 0.15, r: 0.16 + lens * 0.7, power: 0.7, tone: [1, 1, 1], face: [dx, 0, dz], back: 0, glow: P.GLOW.red + i, clock });
     }
     this.count.signals++;
   }
 
   /** Lights where the map has them, working the clock the traffic obeys. */
   private signals(): void {
-    const us = AMERICA.has(this.cc), east = EAST.has(this.cc) || this.cc === 'CN', europe = EUROPE.has(this.cc) || this.roads.left && !EAST.has(this.cc);
-    const dark = DARK_HEADS.has(this.rc) || !us, kind = `head${east ? ' across' : ''}`, make = (): P.Prop => P.head(dark ? 0x141617 : 0xd39a12, dark && !east, east);
-    for (const g of this.roads.signals) for (const n of g.nodes) for (const a of n.arms) {
-      const lanes = a.road.lanes[a.end ? 0 : 1];
-      if (a.road.line.len < 32 && this.roads.nodes[a.end ? a.road.a : a.road.b].signal === g) continue; // inside the junction
-      const tx = -a.dx, tz = -a.dz, rx = -tz * this.keep, rz = tx * this.keep;
-      if (a.cross) this.people(a, g);
-      if (!lanes.length || n.arms.length < 3) continue;
-      const clock = this.clock(g, a.phase, 0), L = a.road.line.len;
-      if (europe) {
-        // at the line, on the driver's own side; with two lanes or more, on the other side too
-        const s = a.end ? L - a.cut - 0.7 : a.cut + 0.7;
-        along(a.road.line, s, this.p);
-        const c = { ...this.p };
-        for (const k of lanes.length > 1 && a.road.oneway ? [1, -1] : [1]) {
-          const q = this.aside(c.x + rx * k * (a.road.w / 2 + 0.65), c.z + rz * k * (a.road.w / 2 + 0.65), 2.5);
-          if (!q) continue;
+    const { side } = this, { mount, housing, backplate } = side.signals, across = mount === 'horizontal', city = this.rc === 'US-NY' && /Manhattan|Brooklyn|Queens|Bronx|Staten|New York/.test(Object.values(this.doc.place).join(' '));
+    const wired = mount === 'wire' && side.american && !city, arm = mount === 'mast_arm' || across || mount === 'wire' && side.american, board = backplate[0] ? (backplate[1] === 'none' ? null : backplate[1]) : undefined;
+    const look = (lens: number, flat = false): S.HeadLook => ({ housing: paint(housing), board, across: flat, lens, left: this.roads.left }), big = `head${across ? ' across' : ''}`, make = (): P.Prop => S.head(look(0.3, across)), small = 'head small', less = (): P.Prop => S.head(look(side.diamond ? 0.3 : 0.21));
+    const grey = this.cc === 'ZA' || this.cc === 'NA' ? paint('yellow') : side.american ? P.GALV : ['GB', 'IE', 'HK'].includes(this.cc) ? 0x3a3d40 : 0x74797b;
+    for (const g of this.roads.signals) for (const n of g.nodes) {
+      const span = wired && n.arms.length > 2 ? this.spanWire(n) : null;
+      for (const a of n.arms) {
+        const lanes = a.road.lanes[a.end ? 0 : 1];
+        if (a.road.line.len < 32 && this.roads.nodes[a.end ? a.road.a : a.road.b].signal === g) continue; // inside the junction
+        const tx = -a.dx, tz = -a.dz, rx = -tz * this.keep, rz = tx * this.keep;
+        if (a.cross) this.people(a, g);
+        if (!lanes.length || n.arms.length < 3) continue;
+        const clock = this.clock(g, a.phase, 0), L = a.road.line.len;
+        const pole = (x: number, z: number): void => {
+          const q = this.aside(x, z, 2.5);
+          if (!q) return;
           const y = this.ground.height(q.x, q.z);
-          this.stock('signal post', () => P.post(3.35, 0x3a3f42)).add(q.x, y, q.z, facing(a.dx, a.dz));
-          this.head(q.x + a.dx * 0.1, y + 3.4, q.z + a.dz * 0.1, a.dx, a.dz, clock, kind, make, false);
+          this.stock('signal post', () => S.post(3.35, grey)).add(q.x, y, q.z, facing(a.dx, a.dz));
+          this.head(q.x + a.dx * 0.13, y + 3.36, q.z + a.dz * 0.13, a.dx, a.dz, clock, small, less, false, side.diamond ? 0.3 : 0.21);
           this.take(q.x, q.z, 0.4);
+        };
+        // beyond the junction
+        const opp = n.arms.find((o) => o !== a && o.dx * tx + o.dz * tz > 0.8), far = (): [number, number] => {
+          if (opp) { along(opp.road.line, opp.end ? opp.road.line.len - opp.cut - 0.2 : opp.cut + 0.2, this.p); return [this.p.x + rx * (opp.road.w / 2 + 0.75), this.p.z + rz * (opp.road.w / 2 + 0.75)]; }
+          const D = Math.max(...n.arms.filter((o) => o !== a).map((o) => o.road.w / 2)) + 1.3;
+          return [n.x + tx * D + rx * Math.min(a.road.w / 2, 3), n.z + tz * D + rz * Math.min(a.road.w / 2, 3)];
+        };
+        if (span) { this.hung(span, n, a, lanes.length, rx, rz, clock, big, make); continue; }
+        if (!arm) {
+          // at the line, on the driver's own side; with two lanes or more, on the other side too
+          along(a.road.line, a.end ? L - a.cut - 0.7 : a.cut + 0.7, this.p);
+          const c = { ...this.p }, o = a.road.w / 2 + 0.65;
+          for (const k of lanes.length > 1 && a.road.oneway ? [1, -1] : [1]) pole(c.x + rx * k * o, c.z + rz * k * o);
+          if (mount === 'post_far' || this.cc === 'GB' || this.cc === 'IE') pole(...far());
+          continue;
         }
-        continue;
+        const q = this.aside(...far());
+        if (!q) continue;
+        const y = this.ground.height(q.x, q.z), over = lanes.map((l) => { along(l, l.len, this.p); return (this.p.x - q.x) * -rx + (this.p.z - q.z) * -rz; }).filter((d) => d > 1.2 && d < 13), reach = Math.max(2.4, ...over) + 0.4, yaw = facing(-rx, -rz);
+        this.stock('mast', () => S.mast(city)).add(q.x, y, q.z, yaw, { stretch: reach - 0.4 });
+        for (const d of over) this.head(q.x - rx * d + a.dx * 0.13, y + (across ? 6.18 : 6.45), q.z - rz * d + a.dz * 0.13, a.dx, a.dz, clock, big, make, across, 0.3);
+        if (!across) this.head(q.x + a.dx * 0.25, y + 3.75, q.z + a.dz * 0.25, a.dx, a.dz, clock, big, make, false, 0.3);
+        this.masts.push({ x: q.x, y, z: q.z, yaw, node: n });
+        this.take(q.x, q.z, 0.45);
       }
-      // beyond the junction, on an arm over the lanes
-      const opp = n.arms.find((o) => o !== a && o.dx * tx + o.dz * tz > 0.8);
-      let bx: number, bz: number;
-      if (opp) {
-        along(opp.road.line, opp.end ? opp.road.line.len - opp.cut - 0.2 : opp.cut + 0.2, this.p);
-        bx = this.p.x + rx * (opp.road.w / 2 + 0.75); bz = this.p.z + rz * (opp.road.w / 2 + 0.75);
-      } else {
-        const D = Math.max(...n.arms.filter((o) => o !== a).map((o) => o.road.w / 2)) + 1.3;
-        bx = n.x + tx * D + rx * Math.min(a.road.w / 2, 3); bz = n.z + tz * D + rz * Math.min(a.road.w / 2, 3);
+    }
+    // the cupboard that runs them
+    for (const g of this.roads.signals) {
+      const a = g.nodes[0].arms.find((o) => o.road.rank > 0 && o.road.line.len > 20);
+      if (!a) continue;
+      for (const back of [5, 7, 9]) {
+        const k = this.kerb(a.road, a.end ? a.road.line.len - a.cut - back : a.cut + back, a.end ? 1 : -1, 0.95);
+        if (!this.open(k.x, k.z, a.road) || !this.clear(k.x, k.z, 0.5)) continue;
+        this.stock('cabinet', () => (side.american ? S.cabinet(0xa0a5a7, 0.62, 1.32, 0.44) : S.cabinet(0x6f7a72, 0.8, 1.15, 0.36))).add(k.x, this.ground.height(k.x, k.z), k.z, k.yaw + Math.PI);
+        this.take(k.x, k.z, 0.5); this.count.small++;
+        break;
       }
-      const q = this.aside(bx, bz);
-      if (!q) continue;
-      const y = this.ground.height(q.x, q.z), over = lanes.map((l) => { along(l, l.len, this.p); return (this.p.x - q.x) * -rx + (this.p.z - q.z) * -rz; }).filter((d) => d > 1.2 && d < 13), reach = Math.max(2.4, ...over) + 0.4;
-      this.stock('mast', P.mast).add(q.x, y, q.z, facing(-rx, -rz), { stretch: reach - 0.4 });
-      for (const d of over) this.head(q.x - rx * d + a.dx * 0.13, y + (east ? 6.1 : 6.35), q.z - rz * d + a.dz * 0.13, a.dx, a.dz, clock, kind, make, east);
-      if (!east) this.head(q.x + a.dx * 0.25, y + 3.75, q.z + a.dz * 0.25, a.dx, a.dz, clock, kind, make, false);
-      this.take(q.x, q.z, 0.45);
+    }
+  }
+
+  /** Two poles at corners across from each other with a cable between, as in the east and the south of America. */
+  private spanWire(n: Node): Wire | null {
+    const real = [...n.arms].sort((p, q) => Math.atan2(p.dz, p.dx) - Math.atan2(q.dz, q.dx)), at: { x: number; z: number }[] = [];
+    real.forEach((a, i) => {
+      const b = real[(i + 1) % real.length], s = Math.abs(a.dx * b.dz - a.dz * b.dx);
+      if (s < 0.4) return;
+      const u = (b.road.w / 2 + 2) / s, v = (a.road.w / 2 + 2) / s, q = this.aside(n.x + a.dx * u + b.dx * v, n.z + a.dz * u + b.dz * v, 3);
+      if (q) at.push(q);
+    });
+    let best: [{ x: number; z: number }, { x: number; z: number }] | null = null, long = 9;
+    for (const p of at) for (const q of at) { const d = Math.hypot(p.x - q.x, p.z - q.z); if (d > long) { long = d; best = [p, q]; } }
+    if (!best) return null;
+    const ends = best.map(({ x, z }) => {
+      const y = this.ground.height(x, z);
+      this.stock('span pole', () => S.post(8.4, 0x6b5b49, 0.15)).add(x, y, z, 0);
+      this.masts.push({ x, y, z, yaw: facing(n.x - x, n.z - z), node: n });
+      this.take(x, z, 0.4);
+      return [x, y + 7.7, z] as [number, number, number];
+    });
+    const w: Wire = { a: ends[0], b: ends[1], sag: long * 0.03, r: 0.008 };
+    this.lines.push(w, { a: [w.a[0], w.a[1] - 1.75, w.a[2]], b: [w.b[0], w.b[1] - 1.75, w.b[2]], sag: long * 0.012, r: 0.005 });
+    return w;
+  }
+  /** Lights for one arm on such a cable, over its own lanes. */
+  private hung(w: Wire, n: Node, a: Arm, lanes: number, rx: number, rz: number, clock: number, kind: string, make: () => P.Prop): void {
+    const la = (w.a[0] - n.x) * rx + (w.a[2] - n.z) * rz, lb = (w.b[0] - n.x) * rx + (w.b[2] - n.z) * rz, mid = a.road.oneway ? 0 : a.road.w * 0.22;
+    for (const e of [-1, 1]) {
+      const t = Math.max(0.1, Math.min(0.9, (mid + e * Math.max(0.9, lanes * 0.8) - la) / (lb - la || 1e-6))), x = w.a[0] + (w.b[0] - w.a[0]) * t, z = w.a[2] + (w.b[2] - w.a[2]) * t, y = w.a[1] + (w.b[1] - w.a[1]) * t - 4 * w.sag * t * (1 - t) - 0.32;
+      this.lines.push({ a: [x, y + 0.32, z], b: [x, y, z], sag: 0, r: 0.012 });
+      this.head(x, y, z, a.dx, a.dz, clock, kind, make, false, 0.3);
     }
   }
 
   /** A figure at each end of a crossing, for whoever is on the other side. */
   private people(a: Arm, g: Signal): void {
-    const c = a.cross!, us = AMERICA.has(this.cc), clock = this.clock(g, a.phase, Math.round(a.road.w * 2) / 2 || 1);
+    const c = a.cross!, us = this.side.american, clock = this.clock(g, a.phase, Math.round(a.road.w * 2) / 2 || 1);
     for (const side of [1, -1]) {
       const k = this.kerb(a.road, c.s + (a.end ? -1 : 1) * 1.9, side, 0.5), q = this.aside(k.x, k.z, 2);
       if (!q || !this.clear(q.x, q.z, 0.1)) continue;
       const y = this.ground.height(q.x, q.z), fx = Math.sin(k.yaw), fz = Math.cos(k.yaw);
-      this.stock('walk post', () => P.post(2.75, us ? 0x83888c : 0x3a3f42)).add(q.x, y, q.z, k.yaw);
-      this.stock('walk head', () => P.walkHead(us)).add(q.x + fx * 0.1, y + 2.75, q.z + fz * 0.1, k.yaw, { clock });
+      this.stock('walk post', () => S.post(2.75, us ? 0x83888c : 0x4a4f52)).add(q.x, y, q.z, k.yaw);
+      this.stock('walk head', () => S.walkHead(us)).add(q.x + fx * 0.1, y + 2.72, q.z + fz * 0.1, k.yaw, { clock });
+      if (us || hash(g.nodes[0].id, 450) < 0.6) {
+        // it faces those who wait along the kerb
+        const b = k.yaw + Math.PI / 2;
+        this.stock('button', () => S.button(this.side)).add(q.x, y, q.z, b);
+        if (us) this.signs.plates.face(this.signs.atlas.board('button'), { x: q.x + Math.sin(b) * 0.066, y: y + 1.24, z: q.z + Math.cos(b) * 0.066, yaw: b, seed: hash(this.count.signals, 451) });
+      }
       this.take(q.x, q.z, 0.35);
     }
   }
-
-  /** Who gives way where there are no lights. */
-  private signs(): void {
-    const us = AMERICA.has(this.cc);
-    for (const n of this.roads.nodes) {
-      if (n.signal || n.arms.length < 3 || this.built.density(n.x, n.z) < 0.015) continue;
-      const top = Math.max(...n.arms.map((a) => a.road.rank)), real = n.arms.filter((a) => a.road.rank > 0);
-      for (const a of real) {
-        if (!a.road.lanes[a.end ? 0 : 1].length || (a.road.rank === top && !(us && real.length > 2 && real.every((o) => o.road.rank === top)))) continue;
-        if (!us && top < 3) continue;
-        const k = this.kerb(a.road, a.end ? a.road.line.len - a.cut - 0.4 : a.cut + 0.4, (a.end ? 1 : -1) * this.keep, 0.55), q = this.aside(k.x, k.z, 1.5);
-        if (!q || !this.clear(q.x, q.z, 0.3)) continue;
-        this.stock('sign', us ? P.stopSign : P.giveWay).add(q.x, this.ground.height(q.x, q.z), q.z, facing(a.dx, a.dz));
-        this.take(q.x, q.z, 0.3);
-        this.count.signs++;
-      }
-    }
+  /** The globe that marks a British zebra. */
+  beacon(at: Spot, seed: number): void {
+    this.stock('beacon', S.beacon).add(at.x, this.ground.height(at.x, at.z), at.z, at.yaw, { tint: 0xff9a1e, power: 0.07 + hash(seed, 452) * 0.02 });
+    this.take(at.x, at.z, 0.3);
+    this.count.small++;
   }
 
   // ------------------------------------------------------------------------------------------------------ poles and wires
 
-  private concrete(): boolean { return !AMERICA.has(this.cc) && !set('AU NZ').has(this.cc); }
   /** which side of a road its poles are on, and the roads whose lamps hang on them */
-  private readonly side = new Map<Road, 1 | -1>();
+  private readonly wiredOn = new Map<Road, 1 | -1>();
   private readonly lit = new Set<Road>();
 
   private poles(): void {
-    const { cc, rc } = this, us = AMERICA.has(cc), lampsOnPoles = !us && WIRED.has(cc) && cc !== 'AU' && cc !== 'NZ';
-    if (!us && !WIRED.has(cc)) return;
-    const ends = new Map<string, number[]>(), wood = !this.concrete(), gap = cc === 'JP' || cc === 'TW' ? 30 : 37;
+    const { side } = this, us = side.american, look = poleLook(side), east = EAST.has(this.cc), lampsOnPoles = !us && look.arms > 0 && (east || look.swags || !look.material.startsWith('wood')), ribs = UMBRELLA.has(this.cc);
+    if (side.wires < 0.03) return;
+    const ends = new Map<string, number[]>(), wires1 = strings(side), high = leaves(side), row0 = (r: Road): number => (r.name ? [...r.name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7) : r.id);
     for (const r of this.roads.roads) {
-      const m = along(r.line, r.line.len / 2, this.p), town = this.built.density(m.x, m.z), side: 1 | -1 = -m.dz * 0.53 + m.dx * 0.85 >= 0 ? 1 : -1; // the same side the whole street long
-      if (r.rank < 1 || r.rank > (us ? 3 : 3) || r.oneway && r.w > 9 || town < 0.02 || r.walls < 2.6) continue;
-      if (us && !(WEST.has(rc) ? r.rank <= 2 || town < 0.25 : town < 0.22)) continue;
-      const [s0, s1] = this.span(r, 1.6), L = s1 - s0;
+      const m = along(r.line, r.line.len / 2, this.p), town = this.built.density(m.x, m.z), way: 1 | -1 = -m.dz * 0.53 + m.dx * 0.85 >= 0 ? 1 : -1, rural = town < 0.02 || r.open && this.dark(r, r.line.len / 2); // the same side the whole street long
+      if (r.rank < 1 || r.deck || r.rank > (rural ? 5 : 3) || r.oneway && r.w > 9 || r.walls < 2.6 || rural && r.rank < 2) continue;
+      // where the ground is worth most the wires went under it long ago; in the west of America later than in the east
+      if (us && town > (WEST.has(this.rc) ? (r.rank > 2 ? 0.25 : 1) : 0.22)) continue;
+      if (hash(row0(r), 661) > side.wires * (rural ? 0.75 : 1.15)) continue;
+      const [s0, s1] = this.span(r, 1.6), L = s1 - s0, gap = rural ? 52 : east ? 30 : us ? 40 : 35;
       if (L < 3) continue;
-      const n = L < 20 ? 0 : Math.max(1, Math.round(L / gap)), row: number[][] = [];
+      const n = L < 20 ? 0 : Math.max(1, Math.round(L / gap)), row: number[][] = [], out = rural ? 2.6 : 0.5;
       for (let i = 0; i <= n; i++) for (const d of [0, 1.5, -1.5, 3, -3]) {
-        const s = n ? s0 + (L * i) / n : (s0 + s1) / 2, k = this.kerb(r, s + d, side, 0.5);
-        if (!this.open(k.x, k.z, r) || !this.clear(k.x, k.z, 1.1)) continue;
-        const y = this.ground.height(k.x, k.z), can = hash(r.id * 17 + i, 70) < 0.3;
-        this.stock(can ? 'pole can' : 'pole', () => P.pole(wood, can, EAST.has(cc))).add(k.x, y, k.z, k.yaw);
+        const s = n ? s0 + (L * i) / n : (s0 + s1) / 2, k = this.kerb(r, s + d, way, out), id = r.id * 17 + i;
+        if (!this.open(k.x, k.z, r) || !this.clear(k.x, k.z, rural ? 0.6 : 1.1)) continue;
+        const y = this.ground.height(k.x, k.z), u = hash(id, 70), can: Can = ribs || rural && u > 0.1 || !look.arms ? 0 : us ? (u < 0.3 ? 1 : 0) : east ? (u < 0.28 ? 3 : u < 0.4 ? 1 : 0) : u < 0.18 ? 1 : 0;
+        this.stock(`pole ${can}`, () => pole(side, can)).add(k.x, y, k.z, k.yaw + (hash(id, 662) - 0.5) * 0.05);
+        if (look.swags && hash(id, 663) < 0.35 && !rural) this.stock('coil', S.coil).add(k.x, y, k.z, k.yaw + hash(id, 664) * 6.28);
         this.take(k.x, k.z, 0.35);
         this.count.poles++;
         row.push([k.x, y, k.z, Math.sin(k.yaw), Math.cos(k.yaw)]);
-        if (lampsOnPoles) { this.lamp('poled', k, r.id * 17 + i); this.count.filled++; this.lit.add(r); }
-        this.drop(k, y, r, s + d, side, r.id * 17 + i, wood);
+        if (lampsOnPoles && !rural) { this.lamp('poled', k, id); this.count.filled++; this.lit.add(r); }
+        if (!rural) { if (ribs) this.ribs(k, y + high, id); else this.drop(k, y + high, r, s + d, way, id); }
         break;
       }
       if (!row.length) continue;
-      this.side.set(r, side);
-      for (let i = 1; i < row.length; i++) this.string(row[i - 1], row[i], wood);
+      this.wiredOn.set(r, way);
+      for (let i = 1; i < row.length; i++) this.string(row[i - 1], row[i], wires1);
       ends.set(`${r.id}:0`, row[0]);
       ends.set(`${r.id}:1`, row[row.length - 1]);
     }
     // over the junctions, on to the next street
     for (const n of this.roads.nodes) for (const a of n.arms) for (const b of n.arms) {
       const p = ends.get(`${a.road.id}:${a.end}`), q = ends.get(`${b.road.id}:${b.end}`);
-      if (p && q && a.road.id < b.road.id && a.dx * b.dx + a.dz * b.dz < -0.93 && Math.hypot(p[0] - q[0], p[2] - q[2]) < 60) this.string(p, q, wood);
+      if (p && q && a.road.id < b.road.id && a.dx * b.dx + a.dz * b.dz < -0.93 && Math.hypot(p[0] - q[0], p[2] - q[2]) < 60) this.string(p, q, wires1);
     }
   }
-  private string(p: number[], q: number[], wood: boolean): void {
+  private string(p: number[], q: number[], list: Line[]): void {
     const d = Math.hypot(p[0] - q[0], p[2] - q[2]);
     // both ends keep their arms the same way round
-    const f = p[3] * q[3] + p[4] * q[4] < 0 ? -1 : 1;
-    P.strings(wood).forEach(([side, h, r], i) => this.lines.push({ a: [p[0] + p[3] * side, p[1] + h, p[2] + p[4] * side], b: [q[0] + q[3] * side * f, q[1] + h, q[2] + q[4] * side * f], sag: (i < 3 ? 0.00042 : 0.00065) * d * d + hash(i, Math.round(d * 10)) * 0.12, r }));
+    const f = p[3] * q[3] + p[4] * q[4] < 0 ? -1 : 1, own = Math.round(d * 10 + p[0] * 7);
+    list.forEach(([side, h, r, slack], i) => this.lines.push({ a: [p[0] + p[3] * side, p[1] + h, p[2] + p[4] * side], b: [q[0] + q[3] * side * f, q[1] + h, q[2] + q[4] * side * f], sag: slack * d * d * (0.8 + hash(i, own) * 0.45) + hash(i, own + 1) * (r > 0.01 ? 0.16 : 0.04), r }));
   }
   /** The line into a house. */
-  private drop(k: Spot, y: number, r: Road, s: number, side: number, seed: number, wood: boolean): void {
-    for (const e of [1, -1]) {
-      if (hash(seed, 72 + e) > 0.75) continue;
-      const o = this.wall(r, s + (hash(seed, 74) - 0.5) * 7, side * e, r.w / 2 + 11);
+  private drop(k: Spot, y: number, r: Road, s: number, side: number, seed: number): void {
+    for (const e of [1, -1]) for (const two of [0, 1]) {
+      if (hash(seed + two * 977, 72 + e) > (two ? 0.4 : 0.75)) continue;
+      const o = this.wall(r, s + (hash(seed + two * 977, 74) - 0.5) * 12, side * e, r.w / 2 + 11);
       if (!o) continue;
-      const x = this.p.x - this.p.dz * (o - 0.05) * side * e, z = this.p.z + this.p.dx * (o - 0.05) * side * e, h = wood ? 7.9 : 7.1;
-      this.lines.push({ a: [k.x, y + h, k.z], b: [x, this.ground.height(x, z) + 4.4 + hash(seed, 75) * 1.2, z], sag: 0.25 + o * 0.02, r: 0.008 });
+      const x = this.p.x - this.p.dz * (o - 0.05) * side * e, z = this.p.z + this.p.dx * (o - 0.05) * side * e;
+      this.lines.push({ a: [k.x, y, k.z], b: [x, this.ground.height(x, z) + 4.4 + hash(seed + two, 75) * 1.2, z], sag: 0.25 + o * 0.02, r: 0.008 });
+    }
+  }
+  /** Lines to every house round a pole. */
+  private ribs(k: Spot, y: number, seed: number): void {
+    for (let i = 0; i < 9; i++) {
+      const a = ((i + hash(seed, 680 + i) * 0.7) / 9) * Math.PI * 2, u = Math.sin(a), v = Math.cos(a);
+      for (let o = 3; o < 26; o += 0.4) if (this.built.solid(k.x + u * o, k.z + v * o)) { const x = k.x + u * (o - 0.1), z = k.z + v * (o - 0.1); if (o > 4.5) this.lines.push({ a: [k.x, y - (i % 3) * 0.06, k.z], b: [x, this.ground.height(x, z) + 4.7 + hash(seed, 690 + i) * 0.7, z], sag: 0.12 + o * 0.016, r: 0.005 }); break; }
+    }
+  }
+
+  // -------------------------------------------------------------------------------------------------------- small things
+
+  /** What else stands along the kerb of a town: something to pay for the parking with, cupboards, the morning's rubbish. */
+  private pavement(): void {
+    const { side } = this, at = new Date(this.doc.time.utc), hour = (at.getUTCHours() + at.getUTCMinutes() / 60 + this.doc.time.offset_h + 24) % 24, us = side.american, ny = this.rc === 'US-NY', bags = ny && (hour > 16.5 || hour < 7);
+    for (const r of this.roads.roads) {
+      const m = along(r.line, r.line.len / 2, this.p), town = this.built.density(m.x, m.z), shops = this.built.shops(m.x, m.z), [s0, s1] = this.span(r, 5);
+      if (r.rank < 1 || r.rank > 5 || r.deck || town < 0.05 || s1 - s0 < 12) continue;
+      const put = (kind: string, make: () => P.Prop, s: number, e: number, out: number, room: number, turn = 0, more = {}): boolean => {
+        const k = this.kerb(r, s, e, out);
+        if (!this.open(k.x, k.z, r) || !this.clear(k.x, k.z, room)) return false;
+        this.stock(kind, make).add(k.x, this.ground.height(k.x, k.z), k.z, k.yaw + turn, more);
+        this.take(k.x, k.z, room);
+        this.count.small++;
+        return true;
+      };
+      const paid = (r.bays[0] || r.bays[1]) && shops > 0.05 && hash(r.id, 460) < (us ? 0.75 : 0.5);
+      if (paid) for (const e of [1, -1]) if (r.bays[e > 0 ? 1 : 0]) {
+        if (us && !ny) for (let s = s0 + 3; s < s1 - 2; s += 6.2) put('meter', () => S.meter(side), s, e, 0.42, 0.12, Math.PI);
+        else for (let s = s0 + 8 + hash(r.id, 461 + e) * 14; s < s1; s += us ? 44 : 65) put('meter', () => S.meter({ ...side, american: false }), s, e, 0.6, 0.35, Math.PI);
+      }
+      if (!us && !EAST.has(this.cc) && side.priority !== 'none') for (let s = s0 + hash(r.id, 463) * 90, i = 0; s < s1; s += 90, i++) if (hash(r.id * 7 + i, 464) < 0.4) put('cupboard', () => S.cabinet(this.cc === 'GB' || this.cc === 'IE' ? 0x2c4a38 : 0x8d9188, 0.75, 1.1, 0.32), s, hash(r.id, 465) < 0.5 ? 1 : -1, 0.7, 0.55, Math.PI);
+      if (bags && r.rank < 5) for (const e of [1, -1]) for (let s = s0 + 2 + hash(r.id, 466 + e) * 12, i = 0; s < s1; s += 13 + hash(r.id * 11 + i, 468) * 22, i++) {
+        const u = hash(r.id * 11 + i * 2 + e, 469), blue = u < 0.22;
+        if (u < 0.72) put(blue ? 'sacks pale' : 'sacks', () => S.sacks(blue ? 0x9db0bb : 0x101113), s, e, 0.85, 0.85, hash(r.id * 11 + i, 470) * 0.6 - 0.3 + (i % 2 ? Math.PI : 0));
+      }
+      if (hash(r.id, 471) < 0.02) for (let i = 0; i < 3; i++) put('cone', S.cone, s0 + 6 + i * 1.6 + hash(r.id, 472) * 10, 1, 0.35, 0.2);
     }
   }
 
@@ -501,7 +634,9 @@ export class Furniture {
         along(r.line, s, this.p);
         const x = this.p.x - this.p.dz * off, z = this.p.z + this.p.dx * off, g = this.ground, e = 0.7;
         if (g.classAt(x, z) !== ASPHALT) return;
-        this.covers.push({ x, y: g.height(x, z), z, yaw: grate ? facing(-this.p.dz, this.p.dx) : hash(seed, 76) * 6.28, nx: (g.height(x - e, z) - g.height(x + e, z)) / (2 * e), nz: (g.height(x, z - e) - g.height(x, z + e)) / (2 * e), kind: grate ? Lid.drain : Lid.cover, seed: hash(seed, 77) });
+        // by the kerb only what lies toward the road tells how it leans: on the other side the pavement stands up
+        const { dx, dz } = this.p, h = g.height(x, z), to = off > 0 ? -1 : 1, up = (g.height(x + dx * e, z + dz * e) - g.height(x - dx * e, z - dz * e)) / (2 * e), over = (g.height(x - dz * e * to, z + dx * e * to) - h) * (to / e);
+        this.covers.push({ x, y: h + (grate ? 0.012 : 0), z, yaw: grate ? facing(-dz, dx) : hash(seed, 76) * 6.28, nx: dz * over - dx * up, nz: -dx * over - dz * up, kind: grate ? Lid.drain : Lid.cover, seed: hash(seed, 77) });
         this.count.covers++;
       };
       const n = Math.max(1, Math.round((s1 - s0) / 38));
@@ -520,12 +655,16 @@ export class Furniture {
     lampPower(this.sky);
     if (this.halo) this.halo.visible = this.sky.darkness.value > 0.01;
     // the lights change
-    const px = g.states.image.data as Uint8Array, blink = Math.floor(time * 2) % 2 === 0, us = AMERICA.has(this.cc);
+    const px = g.states.image.data as Uint8Array, blink = Math.floor(time * 2) % 2 === 0, us = this.side.american;
     let changed = false;
     this.clocks.forEach((c, i) => {
       let v: number = c.width ? walkAt(c.g, c.phase, c.width, time) : lampsAt(c.g, c.phase, time);
       if (c.width && v === 2) v = blink ? (us ? 0 : 1) : 3;
       if (px[i * 4] !== v) { px[i * 4] = v; changed = true; }
+      if (!us || !c.width) return;
+      // the seconds left to cross, once the hand has begun to flash
+      const left = walkLeft(c.g, c.phase, c.width, time), tens = left > 9 ? BARS[Math.floor(left / 10) % 10] : 0, ones = left >= 0 ? BARS[left % 10] : 0;
+      if (px[i * 4 + 1] !== tens || px[i * 4 + 2] !== ones) { px[i * 4 + 1] = tens; px[i * 4 + 2] = ones; changed = true; }
     });
     if (changed) g.states.needsUpdate = true;
 
@@ -535,5 +674,6 @@ export class Furniture {
     this.lastDir.copy(dir);
     const half = Math.atan(tan * Math.hypot(1, camera.aspect)) + 0.2, cosH = Math.cos(Math.min(half, Math.PI)), zoom = Math.min(3, Math.tan((25 * Math.PI) / 180) / tan);
     for (const s of this.stocks.values()) s.fill(e, dir, cosH, zoom);
+    this.signs.fill(e, dir, cosH, zoom);
   }
 }

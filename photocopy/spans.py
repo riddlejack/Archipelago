@@ -213,33 +213,7 @@ def floor(M, b: Bridge, where: str) -> float:
     lie(M, b, s, lambda q: -b.wide(q), a_, lambda q: np.interp(q, s, ramp), FLAGS)
     stand(M, b, s, z_, y - .02, y + ramp, TRIM, -1)
     stand(M, b, s, a_, y - .02, y + ramp, TRIM, 1)
-    if not boards:
-        lines(M, b, a, z, where)
-    return 0.0
-
-
-def lines(M, b, a, z, where):
-    """Paint: between the ways, and between the lanes of each."""
-    ways = [q for q in b.lines if q[2] not in ("rail", "footway", "cycleway", "path", "pedestrian", "steps", "service", "living_street") and q[4] > .3 * b.length]
-    if not ways or z - a < 5.4:
-        return
-    yellow = 1.0 if where in ("us_east", "us_west", "mountain", "sf", "nyc", "latin", "canada") else 0.0
-    n = max(1, int((z - a) / 3.25))
-    forth, back = any(q[3] >= 0 for q in ways), any(q[3] <= 0 for q in ways)
-    middle = n // 2 if forth and back else -1
-    w = (z - a) / n
-    if forth and back and n % 2:
-        middle = -1 if n == 1 else n // 2
-    for i in range(1, n):
-        v = a + w * i
-        if i == middle:
-            s = np.arange(1.0, b.length - .5, 6.0)
-            s = np.r_[s, b.length - .5] if len(s) else np.array([0.5, b.length - .5])
-            for d in (-.11, .11) if yellow else (0.0,):
-                lie(M, b, s, v + d - .06, v + d + .06, .012, PAINT, uv=(yellow, 0.0))
-        else:
-            for q in np.arange(1.5, b.length - 3, 9.0):
-                lie(M, b, np.array([q, min(q + 3.0, b.length)]), v - .06, v + .06, .012, PAINT, uv=(0.0, 0.0))
+    return 0.0  # its lanes and their paint are laid over it with the streets' own (carriage.py)
 
 
 def railing(M, b, style: str, base=0.0):

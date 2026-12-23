@@ -395,6 +395,21 @@ def _(t):
     return setts(t, Set(t, np.concatenate(S), .0085, .009, .05), GREYS, dome=.0035, edge=.008, level=.0011, deep=.009, moss=.25)
 
 
+def lava(t, col, much=1.0):
+    """Leucite lava from the Alban hills: close and dark, with a few pale specks, and shut bubbles in it."""
+    d, _ = strewn(t, .006, .0004, .0013, 3)
+    o, _ = strewn(t, .021, .0006, .0024, 2)
+    col = col * np.exp(much * (.05 * t.noise(.05, .003, .9) + .05 * t.noise(.0035, t.w / 410, 0)))[..., None]
+    return mix(col, lin("#8c8b88") * np.ones(3, np.float32), .32 * step(.2, .7, d) * much) * (1 - .30 * step(.1, .6, o))[..., None]
+
+
+@material("pave-sampietrini", "Roman sampietrini, cubes of lava", 1.5, "#565554", .62, dict(skin="setts", regions=["IT", "VA"]))
+def _(t):
+    r, n = t.rng(), 12
+    S = rows(t, r.uniform(.95, 1.05, n), lambda i, r: r.uniform(.112, .138, n), slop=.07, off=.0025, wander=.007)
+    return setts(t, Set(t, S, .010, .017, .05), [("#5a5958", .34), ("#525152", .28), ("#626160", .18), ("#4a4a4b", .11), ("#5c5754", .08), ("#6b6967", .01)], dome=.0052, edge=.013, rough=.55, deep=.012, level=.0018, tilt=.028, sand="#6f6656", moss=.3, vary=.10, stone=lava, ragged=.8, dirt=.35, film=.10, warm=.008)
+
+
 def limestone(t, col, much=1.0):
     """Close and pale, with veins of calcite, stylolites and bits of shell."""
     vein = np.clip(1 - np.abs(t.noise(.09, .003, .9)) / .035, 0, 1) * step(.2, 1.2, t.noise(.12, .02, 1))

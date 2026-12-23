@@ -6,9 +6,11 @@ year stands in KNOWN, with the few days of record. Whoever makes a world can loo
 protest, a market) and say so in a line of a file in WORLD/touches/ (touches.py):
 
     {"gathering": "the cup final on the big screen", "at": "LAT,LON", "from": "19:30", "to": "22:15", "people": 8000,
-     "toward": "LAT,LON", "seated": 0, "why": "local paper of that day"}
+     "toward": "LAT,LON", "seated": 0, "front": "smart", "why": "local paper of that day"}
 
-`at` is somewhere in the square, field or street, `toward` what they face. The viewer packs them (viewer/src/throng.ts).
+`at` is somewhere in the square, field or street, `toward` what they face. Where broad steps lead up to that, the public stays at their
+foot; `front` is how those are dressed who have the chairs at their head (STYLES in viewer/src/folk.ts), left out where nobody has.
+The viewer packs them (viewer/src/throng.ts).
 """
 
 from __future__ import annotations
@@ -17,6 +19,7 @@ import math
 import sys
 from datetime import date
 
+import numpy as np
 import shapely
 
 DAYS = "mon tue wed thu fri sat sun".split()
@@ -26,6 +29,8 @@ PETER, ALTAR = (41.90217, 12.45690), (41.90216, 12.45505)
 # the flags people bring, plain ones that anybody can draw: v upright bands, h lying ones, from the pole out or from the top down
 WORLD = "v:009246,ffffff,ce2b37 v:d91023,ffffff,d91023 v:0055a4,ffffff,ef4135 h:ffffff,dc143c h:aa151b,f1bf00,aa151b h:fcd116,003893,ce1126 h:74acdf,ffffff,74acdf v:006847,ffffff,ce1126 h:000000,dd0000,ffce00 v:169b62,ffffff,ff883e h:ffffff,0039a6 v:fdda24,ef3340 v:008751,ffffff,008751"
 FLAGS = {PETER: (.0035, WORLD), (19.43260, -99.13320): (.02, "v:006847,ffffff,ce1126"), (43.31835, 11.33145): (.006, "h:000000,ffffff v:1b6e3c,f0c419 v:c8102e,ffffff h:12579b,f0c419"), (42.81825, -1.64425): (.004, "h:00843d,ffffff,d5002b")}
+# who sits at the head of the steps when there are chairs below: bishops and priests in white, and those whom states have sent
+FRONT = {PETER: "vestment smart"}
 # where; within how many metres of the world's middle; what they face, or None for the grandest thing in sight; the days: a date, a feast's rule
 # (folk_tables.FEASTS), or days of the week and months; from when to when; how many; how many of them on chairs; what it is; and who says so
 KNOWN = [
@@ -86,12 +91,41 @@ def _place(L, x: float, z: float, room: float, toward=None):
     return L.cut(q)
 
 
+def _steps(w, q, toward):
+    """What is left of the square before a broad flight that leads up to what they face, the place at its head, and the middle of that.
+    Steps are kept free of people everywhere: nobody could get through, and whoever stood there would hide the rest."""
+    from . import stairs
+    if not getattr(w, "grids", None):
+        return q, None, None
+    q, top, at = shapely.Polygon(q.exterior), None, None  # what lies within it the viewer finds out by itself
+    for s, t in sorted(stairs.things(w), key=lambda f: -f[0].area):
+        if not s.intersects(q):
+            continue
+        a, b = t["run"][0][0], t["run"][0][-1]
+        e = (b - a) / max(float(np.hypot(*(b - a))), 1e-6)
+        n, far = np.array([-e[1], e[0]]), 400.0
+        beyond = lambda c, half: shapely.Polygon([c - n * half, c + n * half, c + n * half + e * far, c - n * half + e * far])
+        if top is None and t["wide"] > 12 and s.intersection(q).area > .5 * s.area and float(np.dot(np.asarray(toward) - b, e)) > 0:
+            low, high = _largest(q.difference(beyond(a - e * 2.5, far))), _largest(q.intersection(beyond(b + e * 1.5, t["wide"] / 2 - 1)))
+            if low is not None and low.area > .3 * q.area:
+                q, top = low, high
+                at = b + e * min(8.0, .3 * float(np.dot(np.asarray(toward) - b, e)))
+                continue
+        q = _largest(q.difference(s.buffer(.6))) or q
+    return q, top, at
+
+
+def _largest(q):
+    parts = [s for s in getattr(q, "geoms", [q]) if s.geom_type == "Polygon" and s.area > 12]
+    return max(parts, key=lambda s: s.area) if parts else None
+
+
 def find(w, L, p) -> list[dict]:
     """The gatherings of this day in reach, for the viewer: outline, what they face, hours, how many, how many of them seated."""
     from .folk_spots import _grand, ring
     out, d = [], p.local.date()
 
-    def add(x, z, toward, start, stop, n, seated, name, how, who, flags=None):
+    def add(x, z, toward, start, stop, n, seated, name, how, who, flags=None, front=None):
         q = _place(L, x, z, n * (seated / SEATED + (1 - seated) / STANDING), toward)
         if q is None or q.area < 60:
             return
@@ -99,7 +133,9 @@ def find(w, L, p) -> list[dict]:
             c = q.representative_point()
             yaw, far = _grand(L, c.x, c.y), math.sqrt(q.area)
             toward = c.x + math.sin(yaw) * far, c.y + math.cos(yaw) * far
-        out.append({"name": name, "area": ring(q), "toward": [round(float(v), 1) for v in toward], "from": round(start, 2), "to": round(stop, 2), "n": int(n), "seated": round(seated, 2), **({"flags": [flags[0], flags[1].split()]} if flags else {})})
+        q, top, at = _steps(w, q, toward)
+        stage = {"stage": {"area": ring(top), "at": [round(float(v), 1) for v in at], "wear": front.split()}} if front and seated and top is not None and top.area > 120 else {}
+        out.append({"name": name, "area": ring(q), "toward": [round(float(v), 1) for v in toward], "from": round(start, 2), "to": round(stop, 2), "n": int(n), "seated": round(seated, 2), **({"flags": [flags[0], flags[1].split()]} if flags else {}), **stage})
         w.note("a gathering", how, who, f"{name}, from {int(start)}:{int(start % 1 * 60):02d} to {int(stop % 24)}:{int(stop % 1 * 60):02d}, {n:,} people there or as many as the place holds; who they are and where each one is, is made up")
 
     def here(at):
@@ -108,14 +144,14 @@ def find(w, L, p) -> list[dict]:
     for at, reach, toward, when, start, stop, n, seated, name, who in KNOWN:
         x, z = here(at)
         if math.hypot(x, z) < reach and not out and _on(when, d, p.lon):
-            add(x, z, here(toward) if toward else None, start, stop, n, seated, name, "surveyed" if when[:4].isdigit() else "inferred", who, FLAGS.get(at))
+            add(x, z, here(toward) if toward else None, start, stop, n, seated, name, "surveyed" if when[:4].isdigit() else "inferred", who, FLAGS.get(at), FRONT.get(at))
     for t in w.data.get("touches") or []:
         if "gathering" not in t:
             continue
         try:
             at = [here([float(v) for v in t[k].split(",")]) if t.get(k) else None for k in ("at", "toward")]
             start, stop = _clock(t["from"]), _clock(t["to"])
-            add(*at[0], at[1], start, stop + (24 if stop < start else 0), max(1, int(t["people"])), min(max(float(t.get("seated", 0)), 0), 1), str(t["gathering"]), "surveyed", t.get("why") or "whoever looked it up")
+            add(*at[0], at[1], start, stop + (24 if stop < start else 0), max(1, int(t["people"])), min(max(float(t.get("seated", 0)), 0), 1), str(t["gathering"]), "surveyed", t.get("why") or "whoever looked it up", front=t.get("front"))
         except (KeyError, TypeError, ValueError, AttributeError) as e:
             print(f"  touch left out: a gathering needs at, from, to and people ({type(e).__name__}: {e}): {t}", file=sys.stderr)
     return out

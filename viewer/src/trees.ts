@@ -22,6 +22,7 @@ import {
 } from './nodes';
 import type { Source, WorldDoc } from './load';
 import { mulberry, noiseReady, noiseTexture } from './noise';
+import { finished } from './slim';
 import type { Sky } from './sky';
 import { lampLight } from './lamplight';
 import { CrownLight, shaded, through as seen } from './leaf-light';
@@ -64,7 +65,7 @@ const STOUT = 170;
 /** a recipe's green is a leaf as a photo shows it, held to the light; measured, a leaf gives back about a tenth of green light and less of the rest */
 const LEAF = 0.58;
 /** the far pictures: eight from the side, four from above, and one's size */
-const ROUND = 8, ABOVE = 4, COLS = ROUND + ABOVE, CW = 112, TALL = 168, TILT = 0.72, SS = 2, PAD = 1.10;
+const ROUND = 8, ABOVE = 4, COLS = ROUND + ABOVE, PHONE = matchMedia('(pointer: coarse)').matches, CW = PHONE ? 56 : 112, TALL = PHONE ? 72 : 168, TILT = 0.72, SS = 2, PAD = 1.10;
 
 const unpack3 = (v: N): N => { const a = floor(v.div(65536)), r = v.sub(a.mul(65536)), b = floor(r.div(256)); return vec3(a, b, r.sub(b.mul(256))).div(255); };
 /** A direction that points up, or level, as two numbers, and back. */
@@ -575,6 +576,7 @@ export class Trees {
     renderer.setClearColor(0x000000, 0);
     renderer.autoClear = false;
     const gen = this.atlas.texture;
+    renderer.initRenderTarget(this.atlas); // with room for its smaller copies, though they are not made yet
     gen.generateMipmaps = false;
     renderer.setRenderTarget(this.atlas);
     renderer.clear();
@@ -592,6 +594,7 @@ export class Trees {
     renderer.setClearColor(cc, ca);
     renderer.toneMapping = tm;
     renderer.autoClear = auto;
+    finished(gen);
     raw.dispose();
     for (const o of [...set.children, page] as THREE.Mesh[]) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); }
   }
