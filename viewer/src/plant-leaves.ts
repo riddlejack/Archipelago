@@ -16,6 +16,8 @@ type N = any;
 export interface FallenDoc { file: string; n: number }
 
 export const FALLEN: Ring = { size: 2, per: 100, rows: [], band: [-2, -1, 11, 18], face: 0 };
+/** further off, where a leaf is a dot or two: fewer, larger and flat */
+export const STREWN: Ring = { size: 8, per: 16, rows: [], band: [11, 18, 48, 75], face: 0 };
 
 export function fallenMap(d: FallenDoc, bytes: Uint8Array): THREE.DataTexture {
   const t = new THREE.DataTexture(bytes as Uint8Array<ArrayBuffer>, d.n, d.n);
@@ -25,8 +27,17 @@ export function fallenMap(d: FallenDoc, bytes: Uint8Array): THREE.DataTexture {
   return t;
 }
 
-/** A leaf is a square of nine points, for it curls. */
+/** A leaf is a square of nine points, for it curls; a far one has four. */
 export function leaves(ring: Ring): THREE.BufferGeometry {
+  if (ring === STREWN) {
+    const n = Math.round(ring.per * ring.size ** 2), r = mulberry(43), at = scatter(n, r), p = new Float32Array(n * 12), b = new Float32Array(n * 12), q = new Float32Array(n * 16), idx: number[] = [];
+    for (let i = 0; i < n; i++) {
+      const h = [r(), r(), r(), r()], o = i * 4;
+      for (let v = 0; v < 4; v++) { p.set(at.subarray(i * 3, i * 3 + 3), (o + v) * 3); q.set(h, (o + v) * 4); b.set([(v % 2) * 2 - 1, (v >> 1) * 2 - 1, 0], (o + v) * 3); }
+      idx.push(o, o + 2, o + 1, o + 1, o + 2, o + 3);
+    }
+    return pack({ position: [p, 3], blade: [b, 3], rnd: [q, 4] }, idx);
+  }
   const n = Math.round(ring.per * ring.size ** 2), r = mulberry(41), at = scatter(n, r), p = new Float32Array(n * 27), b = new Float32Array(n * 27), q = new Float32Array(n * 36), idx: number[] = [];
   for (let i = 0; i < n; i++) {
     const h = [r(), r(), r(), r()], o = i * 9;
@@ -45,7 +56,7 @@ export function leafMaterial(ring: Ring, S: Shared, map: THREE.DataTexture, x0: 
     // the wind has swept them together
     const n = texture(noiseTexture(), xz.div(5.3)).level(0), heaps = mix(float(0.22), float(2.3), smoothstep(0.38, 0.66, n.r.mul(0.6).add(n.g.mul(0.4))));
     const shown = clamp(here.a.mul(heaps).mul(1.15).mul(share(ring, dist)).mul(step(0, site.water)).sub(rank).div(0.05), 0, 1).toVar();
-    const size = mix(float(0.024), float(0.062), r.x.mul(r.x).mul(0.5).add(r.y.mul(0.5))).mul(shown).toVar(), b = attribute('blade', 'vec3') as N;
+    const size = mix(float(0.024), float(0.062), r.x.mul(r.x).mul(0.5).add(r.y.mul(0.5))).mul(shown).mul(ring === STREWN ? mix(float(1.35), float(2), smoothstep(18, 60, dist)) : 1).toVar(), b = attribute('blade', 'vec3') as N;
     const a = r.w.mul(6.2832), c = cos(a), s = sin(a), up = g.up, across = normalize(cross(up, vec3(s, 0, c))).toVar(), along = normalize(cross(across, up)).toVar();
     // curled along the midrib and at the tip, and none lies quite flat
     const curl = r.z.mul(0.75).add(0.10), tip = r.y.sub(0.35).mul(0.5), lift = abs(b.x).mul(curl).mul(0.8).add(b.y.mul(b.y).mul(tip)).add(b.x.mul(r.x.sub(0.5)).mul(0.8)).add(b.y.mul(r.z.sub(0.5)).mul(0.7));
