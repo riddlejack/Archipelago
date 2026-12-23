@@ -62,7 +62,7 @@ const footprints = (p: N, near: N): N => Fn(() => {
 function lay(m: THREE.MeshStandardNodeMaterial, kind: Lies): N {
   const p = positionWorld, n1 = texture(noiseTexture(), p.xz.div(6.1)).toVar(), n2 = texture(noiseTexture(), p.xz.div(0.77)).toVar(), n3 = texture(noiseTexture(), p.xz.div(43)).r;
   const patch = n1.b.mul(0.45).add(n2.r.mul(0.3)).add(n3.mul(0.25)).toVar(), up = normalWorld.y.toVar(), c = amount[kind];
-  const hold = kind === 'twigs' ? smoothstep(-0.1, 0.55, up) : kind === 'open' ? smoothstep(0.45, 0.72, up) : smoothstep(0.42, 0.75, up);
+  const hold = kind === 'twigs' ? smoothstep(0, 0.7, up).mul(0.9) : kind === 'open' ? smoothstep(0.45, 0.72, up) : smoothstep(0.42, 0.75, up);
   // what hangs over a place keeps it bare; the wind carries some in under the edge
   const dry = kind === 'twigs' || kind === 'road' ? float(0) : smoothstep(0.3, 0.6, over(p.add(vec3(n2.g.sub(0.5).mul(0.9), 0, n2.b.sub(0.5).mul(0.9))))).toVar();
   let much = c.mul(oneMinus(dry)).toVar();
