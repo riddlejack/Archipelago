@@ -64,6 +64,9 @@ export const enum Fold { NONE, JEANS, KNEE, SLEEVE, ELBOW, TEE, SHIRT, ROBE, COA
 export const FOLD_W = 256, FOLD_H = 512;
 /** Each after the other, four bytes a point, without the first layer. */
 export let folds: Uint8Array | null = null;
+/** Robes as they fell on somebody who sits, by which and how they sit (viewer/tools/robes.py): of each point where it is on the figure that stands, which way it
+ *  faces, how much of it goes with the chest, and how much sky it sees. Columns begin at the seam behind, rows at the neck or the waist. */
+export const robes = new Map<string, { rows: number; cols: number; t: Float32Array }>();
 let swells: Int8Array | null = null;
 const SR = 24, SC = 48;
 /** How far the large folds of hanging cloth stand out, metres: at angle a, v from its top (0) to its hem. */
@@ -79,7 +82,7 @@ export const loadFigure = (neck: (f: Frame, heavy: number, a: number, y: number)
   const r = await fetch(packed['people/bodies.bin'] ?? 'people/bodies.bin');
   if (!r.ok) throw new Error(`bodies.bin: ${r.status}`);
   const raw = await new Response(r.body!.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(), from = 4 + new DataView(raw).getUint32(0, true);
-  const doc = JSON.parse(new TextDecoder().decode(new Uint8Array(raw, 4, from - 4))) as { parts: Record<string, [number, string, number[]]>; metre: number; rows: number[]; legRows: number[]; armRows: number[]; folds?: string[] };
+  const doc = JSON.parse(new TextDecoder().decode(new Uint8Array(raw, 4, from - 4))) as { parts: Record<string, [number, string, number[]]>; metre: number; rows: number[]; legRows: number[]; armRows: number[]; folds?: string[]; robes?: string[] };
   const pictures = (doc.folds ?? []).map(async (n) => {
     const [start, , [size]] = doc.parts[`fold-${n}`], b = await createImageBitmap(new Blob([new Uint8Array(raw, from + start, size)], { type: 'image/webp' }), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
     const c = document.createElement('canvas'); c.width = FOLD_W; c.height = FOLD_H;
@@ -88,6 +91,7 @@ export const loadFigure = (neck: (f: Frame, heavy: number, a: number, y: number)
     return g.getImageData(0, 0, FOLD_W, FOLD_H).data;
   });
   if (pictures.length) { folds = new Uint8Array(FOLD_W * FOLD_H * 4 * pictures.length); (await Promise.all(pictures)).forEach((d, i) => folds!.set(d, i * FOLD_W * FOLD_H * 4)); }
+  for (const n of doc.robes ?? []) { const [start, , [rows, cols]] = doc.parts[`robe-${n}`], a = new Int16Array(raw, from + start, rows * cols * 8), t = new Float32Array(a.length); for (let i = 0; i < a.length; i++) t[i] = a[i] / 5000; robes.set(n, { rows, cols, t }); }
   if (doc.parts.swell) swells = new Int8Array(raw, from + doc.parts.swell[0], doc.parts.swell[2][0] * SR * SC);
   const part = (name: string, rows: number[]): Table => {
     const [start, , shape] = doc.parts[name], n = shape[2], a = new Int16Array(raw, from + start, shape[0] * shape[1] * n), t = new Float32Array(a.length);

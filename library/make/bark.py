@@ -279,15 +279,16 @@ def _cells(rng, X, Y, metres, across, up, wander=.35, jitter=.8):
     return edge * np.clip((gx + gy) / np.hypot(gx + 1e-9, gy * up / across / 1.2), .8, 4) if up > 2 * across else edge, k[:, 0].reshape(H, W), rng.random(n * m)
 
 
-def corky(rng, X, Y, W, H, metres=(1.4, 2.8), wide=.078, tall=.33, gap=.50, flat=.6):
+def corky(rng, X, Y, W, H, metres=(1.4, 2.8), wide=.062, tall=.36, gap=.50, flat=.6, cuts=.8):
     """An old cottonwood's: ridges of cork as broad as three fingers, that part and join again up the trunk, with dark furrows between, their backs cracked across into blocks."""
     edge, which, own = _cells(rng, X, Y, metres, wide, tall, .48, .85)
     fibre, grain = _noise(rng, W, H, 60, 28, 4), _noise(rng, W, H, 200, 160, 3)
-    edge = np.clip(edge + .20 * (fibre - .5) + .10 * (grain - .5), 0, 1)
+    edge = np.clip(edge + .13 * (fibre - .5) + .10 * (grain - .5), 0, 1)
     ridge = np.clip(edge / gap, 0, 1)
     ridge = ridge ** flat * (.86 + .14 * own[which])  # steep sides, broad backs, no two as high
-    small, bit, tone = _cells(rng, X, Y, metres, wide * .62, wide * .72, .6)
-    crack = np.clip((.16 - small) / .16, 0, 1) * np.clip((edge - .10) / .2, 0, 1) * np.clip((_noise(rng, W, H, 18, 36, 3) - .34) / .25, 0, 1)
+    small, bit, tone = _cells(rng, X, Y, metres, wide * 1.6, wide * 1.5, .5, .7)  # cut across, most of all, every hand's breadth or so
+    level = np.abs(np.gradient(ndimage.gaussian_filter(small, 3, mode="wrap"), axis=0)); level = level / (level + np.abs(np.gradient(ndimage.gaussian_filter(small, 3, mode="wrap"), axis=1)) + 1e-6)
+    crack = cuts * np.clip((.13 - small) / .13, 0, 1) * np.clip((level - .45) / .3, 0, 1) * np.clip((edge - .10) / .2, 0, 1) * np.clip((_noise(rng, W, H, 18, 36, 3) - .34) / .25, 0, 1)
     layer = _noise(rng, W, H, 60, 90, 4)
     height = .10 + .78 * ridge - .22 * crack + .08 * (fibre - .5) + .14 * (layer - .5) * ridge + .10 * (tone[bit] - .5) * ridge
     c = .34 + .74 * ridge - .34 * crack + .20 * (fibre - .5) + .30 * (layer - .5) + .22 * (grain - .5) + .10 * (own[which] - .5) + .16 * (tone[bit] - .5)
@@ -297,7 +298,7 @@ def corky(rng, X, Y, W, H, metres=(1.4, 2.8), wide=.078, tall=.33, gap=.50, flat
 
 def elm(rng, X, Y, W, H):
     """Flat grey ridges with their edges sharp, narrower than a cottonwood's and not so deep, that lean on one another in long lozenges."""
-    return corky(rng, X, Y, W, H, wide=.056, tall=.21, gap=.32, flat=.36)
+    return corky(rng, X, Y, W, H, wide=.043, tall=.34, gap=.42, flat=.5, cuts=.35)
 
 
 def honey_locust(rng, X, Y, W, H):

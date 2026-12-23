@@ -37,7 +37,7 @@ OUTLINES = {
     "~robur": [(0, .012), (.012, .035), (.045, .036), (.12, .055), (.185, .122), (.235, .150), (.275, .135), (.29, .062), (.335, .070), (.41, .195), (.47, .232), (.515, .205), (.525, .098), (.575, .108), (.655, .262), (.72, .292), (.765, .255), (.77, .132), (.815, .135), (.87, .195), (.915, .165), (.93, .115), (.965, .10), (.992, .05), (1, 0)],
     "red oak": [(0, .01), (.02, .03), (.06, .06), (.1, .088), (.13, .10), (.185, .145), (.235, .23), (.275, .305), (.285, .205), (.32, .115), (.385, .23), (.435, .355), (.46, .315), (.52, .33), (.58, .355), (.645, .405), (.62, .27), (.60, .16), (.62, .115), (.69, .155), (.75, .185), (.835, .225), (.815, .135), (.825, .085), (.89, .075), (.925, .078), (.94, .045), (1, 0)],
     "~aspen": [(0, .01), (-.015, .1), (.01, .22), (.08, .345), (.2, .43), (.36, .46), (.52, .43), (.68, .335), (.81, .205), (.895, .095), (.94, .04), (1, 0)],
-    "~cottonwood": [(0, .01), (-.02, .12), (-.015, .27), (.04, .4), (.13, .475), (.24, .485), (.38, .43), (.54, .32), (.69, .2), (.8, .105), (.885, .045), (.94, .018), (1, 0)],
+    "~cottonwood": [(0, .01), (-.02, .12), (-.015, .27), (.04, .4), (.13, .475), (.24, .485), (.38, .45), (.54, .362), (.69, .24), (.8, .13), (.885, .054), (.94, .02), (1, 0)],
     "~narrowleaf": [(0, .01), (.05, .045), (.14, .095), (.28, .14), (.42, .147), (.58, .122), (.74, .075), (.88, .028), (1, 0)],
     "~rhomb": [(0, .01), (.015, .12), (.07, .28), (.16, .39), (.26, .43), (.38, .40), (.54, .28), (.68, .17), (.8, .085), (.89, .035), (1, 0)],
     "~beech": [(0, .01), (.03, .07), (.11, .19), (.26, .3), (.45, .345), (.63, .325), (.79, .235), (.9, .115), (.965, .035), (1, 0)],
@@ -180,7 +180,7 @@ def blade(shape: str, colour, wide: float = 1, teeth: int = 0, bite: float = .01
 
 def _petiole(long: float, colour, rng) -> Mesh:
     """A leaf's stalk: never quite straight."""
-    t, y, z = np.linspace(0, 1, 7), rng.normal(0, .10) * long, rng.uniform(.04, .16) * long
+    t, y, z = np.linspace(0, 1, 7), rng.normal(0, .10) * long, rng.uniform(.04, .16) * long + rng.uniform(0, .5) * max(0, long - .25)  # a long one bows over under its leaf
     return rod(np.column_stack([t * long, y * np.sin(np.pi * t), z * np.sin(np.pi * t)]), [.0065, .005, .0042, .004, .0042, .0045, .005], colour, 4)
 
 
@@ -650,9 +650,9 @@ def leaflet(sp: dict, rng) -> Mesh:
         return blade("~lance", c, k.get("breadth", .5), fold=.5, curl=curl * rng.uniform(.7, 1.3), rng=rng, fine=3)
     # a fan is one pleated sheet from its hub to near its middle: there each finger is just as broad as the room it has. Then they part, and their ends hang
     m = blade("fan", c, k.get("span", 4.4) / k["leaflets"] * (.62 if dry else 1.26), fold=.45, curl=0, rng=rng)
-    t = np.clip(m.v[:, 0] - k.get("bends", .60) - rng.normal(0, .05), 0, 1)
-    m.v[:, 2] -= curl * rng.uniform(.6, 1.4) * t ** 1.35
-    m.v[:, 0] -= curl * .55 * t ** 1.6
+    t = np.clip(m.v[:, 0] - k.get("bends", .60) - rng.normal(0, .08), 0, 1)
+    m.v[:, 2] -= curl * rng.uniform(.6, 1.4) * t ** 1.6
+    m.v[:, 0] -= curl * .55 * t ** 1.9
     return m
 
 
@@ -661,7 +661,7 @@ def falls(sp: dict, x, much: float = 1) -> np.ndarray:
     k, dry, x = sp["frond"], sp.get("dry"), np.asarray(x, float)
     if "fan" in k:
         curl, t = k.get("tips", .35) * (.08 if dry else 1) * much, np.clip(x - k.get("bends", .60), 0, 1)
-        return np.stack([curl * .55 * t**1.6, curl * t**1.35], -1)
+        return np.stack([curl * .55 * t**1.9, curl * t**1.6], -1)
     curl = k.get("hang", .5) * (1.7 if dry else 1) * much
     return np.stack([.16 * curl**2 * x**3, curl * .6 * x**2], -1)
 
@@ -708,8 +708,8 @@ def plume(sp: dict, rng) -> Spray:
     if "fan" in k:
         n, stalk = k["leaflets"], k.get("stalk", .42)
         for i in range(n):
-            a = (i / (n - 1) - .5) * k.get("span", 4.4) * (.30 if dry else 1)  # a withered one has folded up like a fan, and hangs head down with its fingers straight
-            d = np.array([math.sin(a), math.cos(a), -.05 + .16 * abs(math.sin(a)) + rng.normal(0, .008 if not dry else .09)])
+            a = (i / (n - 1) - .5) * k.get("span", 4.4) * (.17 if dry else 1)  # a withered one has folded up like a fan, and hangs head down with its fingers straight
+            d = np.array([math.sin(a), math.cos(a), -.05 + .16 * abs(math.sin(a)) + rng.normal(0, .008 if not dry else .055)])
             put([0, stalk, 0], d, [0, 0, 1], (1 - stalk) * (1 - .14 * abs(a)) * rng.uniform(.93 if not dry else .80, 1.05))
             light[-1] = light[-1] * .35 + .65  # one leaf, so one colour, but for its pleats
         path = np.array([(0, stalk * t, 0) for t in np.linspace(0, 1, 5)])
@@ -723,4 +723,4 @@ def plume(sp: dict, rng) -> Spray:
             if dry:
                 d = d * [.55, 1, 1] + rng.normal(0, .22, 3) - [0, 0, .3]
             put([0, run * (i + .5 + .25 * s) / n, 0], d, [-.3 * s, 0, 1] + rng.normal(0, .12, 3), q * rng.uniform(.9, 1.04))
-    return Spray(np.array(at, float), np.array(turn), np.array(light), np.zeros(len(at), bool), [(np.array([(0, run * t, 0) for t in np.linspace(0, 1, 4)]), np.full(4, k.get("rib", .010) * q))])
+    return Spray(np.array(at, float), np.array(turn), np.array(light), np.zeros(len(at), bool), [(np.array([(0, run * t, 0) for t in np.linspace(0, 1, 4)]), np.full(4, 0.0 if "fern" not in k else k.get("rib", .010) * q))])  # its midrib is one of the tree's limbs, bent as a whole

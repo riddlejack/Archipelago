@@ -87,6 +87,9 @@ export interface Level { cols: number[]; rows: number[] }
 export interface Grid { part: Part; set: Set; side: number; cols: number; rows: number; at: At; near: boolean; mid?: Level; far?: Level; puff?: number;
   /** not a grid at all but `cols` + 1 loose points and the triangles between them, near and at the middle distance */ mesh?: [near: ArrayLike<number>, mid?: ArrayLike<number>, second?: ArrayLike<number>] }
 
+/** The crease of a point that belongs to a robe laid on somebody who sits, and up to 0.4 more or less by how far it is before or behind. */
+export const LAID = 5;
+
 export const grids: Grid[] = [];
 export const grid = (part: Part, set: Set, cols: number, rows: number, at: At, mid?: Level, far?: Level, o: { mirror?: boolean; near?: boolean; puff?: number; setR?: Set } = {}) => {
   for (const side of o.mirror ? [1, -1] : [1]) grids.push({ part, set: side < 0 ? o.setR ?? set : set, side, cols, rows, at, near: o.near ?? true, mid, far, puff: o.puff });

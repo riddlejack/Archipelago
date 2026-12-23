@@ -61,7 +61,7 @@ def bring(w, files) -> None:
         rgb = raw = np.nan_to_num(z["reflectance"].astype(np.float32), nan=.3).clip(.004, .95)
         seen = ndimage.binary_erosion(ok & (z["sure"] > 60), iterations=1)
         rgb = _faint(rgb, ok)
-        rgb = np.exp(one_rock([np.log(rgb)], [seen & ~z["plant"]], [cell])[0])
+        rgb = np.exp(one_rock([np.log(np.maximum(rgb, 1e-4))], [seen & ~z["plant"]], [cell])[0])
         _, (i, j) = ndimage.distance_transform_edt(~seen, return_indices=True)
         rgb = rgb[i, j]
         g = z["grain_m"][seen] if "grain_m" in z else np.array([cell])

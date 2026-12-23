@@ -222,6 +222,18 @@ const SEATS = {
     p.arm(L, { on: BONE.CHEST, at: [0.135, 1.245, 0.155], elbow: [0.55, -1, -0.15], fingers: [-0.25, 0.9, -0.1], palm: [0, -0.1, -1] });
     p.lap(R, 0.50, 0.7);
   }, [FIST, OPEN]),
+  // wide robes are laid over just these two (viewer/tools/robes.py), so arms and legs keep still, and only the head goes about
+  /** hands folded in the lap */
+  sitFold: act(20, 14, (p, u) => {
+    seated(p, u, { hips: [0, -0.14], chest: [0, -0.02], head: [0.10 * sin(u, 1, 0.4) + 0.06 * sin(u, 2, 0.1), 0.06], still: 0.3 });
+    p.arm(L, { on: BONE.CHEST, at: [0.092, 1.000, 0.232], elbow: [0.9, -0.8, -0.35], fingers: [-0.86, -0.22, 0.42], palm: [-0.2, -0.35, -0.9] });
+    p.arm(R, { on: BONE.CHEST, at: [0.100, 1.022, 0.258], elbow: [0.9, -0.8, -0.35], fingers: [-0.88, -0.30, 0.32], palm: [-0.2, -0.45, -0.85] });
+  }),
+  /** hands on the thighs, one further on than the other */
+  sitKnees: act(20, 15, (p, u) => {
+    seated(p, u, { hips: [0, -0.16], chest: [0, -0.06], head: [0.12 * sin(u, 1, 0.1) + 0.05 * sin(u, 2, 0.3), 0.04], still: 0.3 });
+    p.lap(L, 0.74, 0.22, 0.012); p.lap(R, 0.52, 0.55, 0.012);
+  }),
   sitTalkL: act(40, 11, talkSeat(1)),
   sitTalkR: act(40, 12, talkSeat(-1)),
   sitCross: act(20, 13, (p, u) => {

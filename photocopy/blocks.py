@@ -118,13 +118,15 @@ def crags(w) -> None:
     n /= np.linalg.norm(n, axis=1, keepdims=True)
     b = Blocks(lies(beds))
     out = np.zeros(len(p))
-    for part, most in ((1, min(.6 + .8 * native, 2.2)), (3, .6)):
+    for part, most, step, fin in ((1, min(.6 + .8 * native, 2.2), .6, 2.4), (2.6, min(.5 + .7 * native, 1.5), 1.3, 1.1)):  # (the small ones make its crest a saw)
         own, d, over = b.at(p * part + 500 * (part - 1))
         ids, c, m, off = b.planes(own, p, n)
+        if beds:  # beds on end wear each at its own pace: the hard ones stand out as fins, all along
+            off = off + fin / step * (chaos(ids & 65535, 33) - .5)
 
         def to(id):
             i = np.minimum(np.searchsorted(ids, id), len(ids) - 1)
-            t = np.clip(((c[i] - p) * m[i]).sum(1) / np.maximum(m[i, 1], .35), -most, most) + off[i] * most / 2.2
+            t = np.clip(((c[i] - p) * m[i]).sum(1) / np.maximum(m[i, 1], .35), -most, most) + off[i] * step
             return np.where((ids[i] == id) & np.isfinite(t), t, 0)
         t = .5 * (1 - np.clip(d / part / (.5 * g.cell), 0, 1))
         out += to(own) * (1 - t) + to(over) * t

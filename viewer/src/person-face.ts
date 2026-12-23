@@ -155,12 +155,23 @@ export function paintHead(B: Bare): void {
         for (let i = 0; i < 2; i++) { const mx = own(seed, 7.1 + i).sub(0.5).mul(0.13), my = own(seed, 11.3 + i).mul(0.11).add(1.545), big = own(seed, 13.7 + i).pow(2).mul(0.0010).add(0.0005); c.assign(mix(c, c.mul(vec3(0.42, 0.32, 0.28)), smoothstep(big, big.mul(0.45), length(vec2(q.x.sub(mx), fy.sub(my)))).mul(ahead).mul(oneMinus(few)))); }
       }
     } else c.mulAssign(oneMinus(smoothstep(0.020, 0.010, length(vec2(fx.sub(0.031), fy.sub(1.636).mul(1.4)))).mul(ahead).mul(0.45)));
+    // a brim keeps the sun off the brow, and off the nose where it reaches far; without one a hat still sits in its own shade
+    If(l(0).w.greaterThan(0.5), () => {
+      const code = fract(l(16).y).toVar(), all = step(0.25, code), brim = code.sub(all.mul(0.25)).mul(2).toVar(), over = mix(float(0.085).add(brim).sub(q.z).mul(smoothstep(-0.01, 0.05, q.z)), brim.add(0.012), all);
+      c.mulAssign(oneMinus(smoothstep(-0.022, 0.026, over.mul(1.05).sub(float(1.684).sub(fy))).mul(brim.greaterThan(0.01).select(0.62, 0))));
+      c.mulAssign(oneMinus(smoothstep(1.655, 1.690, fy).mul(0.35)));
+    });
     // roots of hair, or hair cut to the skin; at the edge they stand further apart, and a few finer ones before it
     const crop = select(fy.greaterThan(1.722), q.xz, vec2(q.x.atan(q.z.add(0.012)).mul(0.085), fy)).toVar();
     const shade = l(7).z.toVar(), side = smoothstep(0.052, 0.066, fx).toVar(), fine = near ? mix(noise(vec2(q.x.mul(46), fy.mul(7))).b, noise(vec2(fy.mul(42).add(q.z.mul(20)), q.z.mul(7).sub(fy.mul(4)))).b, side).toVar() : float(0.5), grain = near ? smoothstep(0.38, 0.62, noise(crop.mul(47)).b.add(noise(crop.yx.mul(vec2(131, 109))).g).mul(0.5)).sub(0.5).mul(smoothstep(0.0011, 0.0004, w)).mul(0.26).add(0.80) : float(0.9);
-    const cr = B.crease.toVar(), thick = smoothstep(-0.004, 0.013, cr.add(fine.sub(0.5).mul(0.020))), wisp = near ? smoothstep(0.60, 0.72, fine).mul(smoothstep(-0.013, 0.002, cr)).mul(0.45) : float(0);
-    const roots = max(thick.mul(grain), wisp).mul(shade).mul(select(abs(shade.sub(0.45)).lessThan(0.01), smoothstep(1.722, 1.695, fy).mul(1.7), 1)).toVar();
-    c.assign(mix(c, mix(hair.mul(0.75), c.mul(hair).mul(1.6), 0.25), roots)); kinds.x.mulAssign(oneMinus(roots.mul(0.7))); rough.assign(mix(rough, float(0.75), roots));
+    const cr = B.crease.toVar(), shorn = step(abs(shade.sub(0.82)), 0.01).mul(step(l(0).w, 0.5)).toVar(), thick = smoothstep(-0.004, mix(float(0.013), float(0.034), shorn), cr.add(fine.sub(0.5).mul(0.020))), wisp = near ? smoothstep(0.60, 0.72, fine).mul(smoothstep(-0.013, 0.002, cr)).mul(0.45) : float(0);
+    const roots = max(thick.mul(grain), wisp).mul(mix(shade, noise(crop.mul(29)).r.mul(0.5).add(0.36), shorn)).mul(select(abs(shade.sub(0.45)).lessThan(0.01), smoothstep(1.722, 1.695, fy).mul(1.7), 1)).toVar();
+    // a bald head: a horseshoe of what still grows, cut short; above it skin that is blotched by the sun, and shines
+    const bare = step(abs(shade.sub(0.2)), 0.02).mul(step(l(0).w, 0.5)).toVar(), sides = smoothstep(1.728, 1.694, fy).mul(smoothstep(0.050, 0.020, q.z)).mul(thick).toVar();
+    roots.assign(max(roots, sides.mul(bare).mul(step(0.28, own(seed, 21.3))).mul(grain).mul(0.52)));
+    const dome = bare.mul(smoothstep(1.690, 1.725, fy)).toVar(), blotch = noise(q.xz.mul(7).add(seed)).r.sub(0.5).toVar();
+    c.mulAssign(mix(vec3(1), mix(vec3(1.10, 0.96, 0.94), vec3(0.84, 0.78, 0.76), smoothstep(-0.16, 0.16, blotch)), dome.mul(0.8)));
+    c.assign(mix(c, mix(hair.mul(0.75), c.mul(hair).mul(1.6), 0.25), roots)); kinds.x.mulAssign(oneMinus(roots.mul(0.7))); rough.assign(mix(mix(rough, float(0.38), dome), float(0.75), roots));
     if (near) {
       // the edge of the lids: lashes root along the upper one, the lower is pink and wet; and the dark where the lips meet
       const rim = smoothstep(0.30, 0.95, line), upper = smoothstep(1.6290, 1.6335, fy), eyes = smoothstep(1.600, 1.608, fy);
@@ -211,6 +222,16 @@ export function paintHead(B: Bare): void {
 }
 
 export function paintHair(B: Bare): void {
+  strands(B);
+  const { l, unpack, c, q, seed, crease, kinds, flesh } = B, hair = unpack(l(2).y), lum = dot(hair, vec3(0.3, 0.6, 0.1)).toVar();
+  // among so many hairs light goes in and does not come out: black ones are blacker than anything worn; and what hangs down shades itself
+  c.mulAssign(smoothstep(0.012, 0.16, lum).mul(0.52).add(0.48));
+  c.mulAssign(smoothstep(1.42, 1.70, q.y).mul(0.30).add(0.70));
+  // the parting, not quite straight
+  const code = fract(l(16).y).toVar(), line = code.sub(0.25).add(sin(q.z.mul(70).add(seed)).mul(0.0016)), parted = step(0.15, code).mul(step(l(0).w, 0.5)).mul(smoothstep(0.0028, 0.0006, abs(q.x.sub(line))).mul(0.75)).mul(smoothstep(1.700, 1.722, q.y)).mul(smoothstep(-0.075, -0.045, q.z)).mul(step(crease, 1.9)).toVar();
+  c.assign(mix(c, flesh.mul(0.72), parted.mul(0.85))); kinds.y.mulAssign(oneMinus(parted));
+}
+function strands(B: Bare): void {
   const { l, unpack, c, uv, kit, near, rough, slope, q, seed, kinds, crease } = B, hair = unpack(l(2).y).toVar();
   c.assign(hair); rough.assign(select(l(8).y.greaterThan(0.5), 0.96, 0.82)); kinds.y.assign(1);
   if (!near) {
