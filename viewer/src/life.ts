@@ -142,7 +142,7 @@ class Site {
     if (c < 0 || Math.hypot(x - this.eye.x, z - this.eye.z) < this.near) return false;
     const w = g.nearWater(x, z), s = g.slope(x, z);
     if (on === 'water') return w < -1.8 && w > -400 && g.runs(x, z) < 2.6;
-    if (on === 'edge') return w > -1.6 && w < 0.7 && s < 0.5;
+    if (on === 'edge') return w > -1.6 && w < 0.7 && s < 0.5 && (this.level(x, z) ?? -1e9) - g.height(x, z) < 0.25; // where it can wade: not off a quay
     if (this.hides.has(c) || g.built(x, z) || !this.open(x, z)) return false;
     if (on === 'shore') return (c === SAND || c === ROCK || c === GRAVEL || c === GRASS || c === SCRUB || c === SOIL) && s < 0.7 && !this.wet(x, z) && this.shore(x, z, 26);
     if (on === 'haul') { const up = g.height(x, z) - this.sea; return (c === SAND || c === ROCK || c === GRAVEL) && s < 0.4 && up > 1.6 && up < 6 && !this.wet(x, z) && this.shore(x, z, 45); } // where seals lie: out of the waves' reach, and near enough to flee to them
