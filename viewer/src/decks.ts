@@ -4,8 +4,9 @@ import { Cells } from './roads';
 import type { WorldDoc } from './load';
 
 const KERB = 0.15;
+const WALKED = new Set(['foot', 'shared']);
 
-interface Piece { ax: number; az: number; ay: number; ah: number; dx: number; dz: number; dy: number; dh: number; len2: number; road: [number, number] | null; /** metres to the nearer end at its start and at its end */ s0: number; s1: number; whole: number }
+interface Piece { ax: number; az: number; ay: number; ah: number; dx: number; dz: number; dy: number; dh: number; len2: number; road: [number, number] | null; /** metres to the nearer end at its start and at its end */ s0: number; s1: number; whole: number; deck: NonNullable<WorldDoc['decks']>[number] }
 
 export class Decks {
   private readonly pieces = new Cells<Piece>(16);
@@ -14,13 +15,14 @@ export class Decks {
   constructor(doc: Pick<WorldDoc, 'decks'>) {
     const all = doc.decks ?? [];
     this.any = all.length > 0;
-    for (const { p, road } of all) {
+    for (const deck of all) {
+      const { p, road } = deck;
       let whole = 0, s = 0;
       for (let i = 4; i < p.length; i += 4) whole += Math.hypot(p[i] - p[i - 4], p[i + 2] - p[i - 2]);
       for (let i = 0; i + 7 < p.length; i += 4) {
         const dx = p[i + 4] - p[i], dz = p[i + 6] - p[i + 2], l = Math.hypot(dx, dz);
         if (l < 1e-3) continue;
-        const q: Piece = { ax: p[i], ay: p[i + 1], az: p[i + 2], ah: p[i + 3], dx, dz, dy: p[i + 5] - p[i + 1], dh: p[i + 7] - p[i + 3], len2: l * l, road, s0: s, s1: s + l, whole };
+        const q: Piece = { ax: p[i], ay: p[i + 1], az: p[i + 2], ah: p[i + 3], dx, dz, dy: p[i + 5] - p[i + 1], dh: p[i + 7] - p[i + 3], len2: l * l, road, s0: s, s1: s + l, whole, deck };
         s += l;
         // filed under every cell it touches, once each
         const seen = new Set<string>(), h = Math.max(q.ah, q.ah + q.dh);
@@ -32,21 +34,53 @@ export class Decks {
     }
   }
 
-  /** How high one stands on the highest deck over this spot, its pavement counted in; null where there is none. */
-  height(x: number, z: number, kerb = true): number | null {
-    if (!this.any) return null;
-    let best: number | null = null;
+  /** Every deck over or under this spot: how high it lies there, and how far right of its middle one is. */
+  private at(x: number, z: number, f: (q: Piece, v: number, t: number, y: number) => void): void {
+    if (!this.any) return;
     this.pieces.near(x, z, 0, (q) => {
       const t = ((x - q.ax) * q.dx + (z - q.az) * q.dz) / q.len2;
       if (t < -0.02 || t > 1.02) return;
       const l = Math.sqrt(q.len2), v = (-(x - q.ax) * q.dz + (z - q.az) * q.dx) / l;
-      if (Math.abs(v) > q.ah + q.dh * t + 0.05) return;
-      const s = q.s0 + (q.s1 - q.s0) * t, up = kerb && q.road && (v < q.road[0] || v > q.road[1]) ? KERB * Math.min(1, Math.min(s, q.whole - s) / 1.5) : 0, y = q.ay + q.dy * t + Math.max(0, up);
-      if (best === null || y > best) best = y;
+      if (Math.abs(v) <= q.ah + q.dh * t + 0.05) f(q, v, t, q.ay + q.dy * t);
+    });
+  }
+
+  /** How high one stands on the highest deck over this spot, its pavement counted in; null where there is none. Told about how
+   *  high they are (`by`), it is the deck nearest to that. On foot (`kerb`) one is up on whatever is raised for walkers there. */
+  height(x: number, z: number, kerb = true, by?: number): number | null {
+    let best: number | null = null;
+    this.at(x, z, (q, v, t, y) => {
+      if (kerb) {
+        const s = q.s0 + (q.s1 - q.s0) * t, own = q.deck.strips?.find((o) => o[2] > 0 && WALKED.has(o[3]) && v > o[0] - 0.05 && v < o[1] + 0.05);
+        if (own) y += own[2];
+        else if (q.road && (v < q.road[0] || v > q.road[1])) y += Math.max(0, KERB * Math.min(1, Math.min(s, q.whole - s) / 1.5));
+      }
+      if (best === null || (by === undefined ? y > best : Math.abs(y - by) < Math.abs(best - by))) best = y;
     });
     return best;
   }
 
   /** On the raised part of a deck, for walkers. */
   paved(x: number, z: number): boolean { const y = this.height(x, z); return y !== null && y > this.height(x, z, false)! + 0.01; }
+
+  /** May one walk here, on a deck that says what lies across it? Null where none does. */
+  walked(x: number, z: number, more = 0): boolean | null {
+    let may: boolean | null = null;
+    this.at(x, z, (q, v) => { if (q.deck.strips) may = may === true || q.deck.strips.some((o) => WALKED.has(o[3]) && v > o[0] - 0.1 + more && v < o[1] + 0.1 - more); });
+    return may;
+  }
+
+  /** In a lane for cars, on a deck that says where they are? */
+  driven(x: number, z: number): boolean {
+    let on = false;
+    this.at(x, z, (q, v) => { if (q.deck.strips && !q.deck.strips.some((o) => WALKED.has(o[3]) && v > o[0] && v < o[1]) && q.deck.strips.some((o) => (o[3] === 'cars' || o[3] === 'bus') && v > o[0] + 0.2 && v < o[1] - 0.2)) on = true; });
+    return on;
+  }
+
+  /** Kinds that may not go over this bridge, as traffic_tables.py calls them. */
+  barred(x: number, z: number): string[] {
+    let out: string[] = [];
+    this.at(x, z, (q) => { if (q.deck.barred?.length) out = q.deck.barred; });
+    return out;
+  }
 }

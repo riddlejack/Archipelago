@@ -37,4 +37,6 @@ export interface TrafficLook {
   jaywalk: number; walk_in_road: number; pavement_obstructed: number;
   cycle: Record<string, number>; cycle_colour: string | null; cycle_where: 'whole' | 'conflicts'; open_shoulder_walk: number; livestock: string[]; bus_lane: string | null;
   by_hour: [number[], number[]]; left: boolean; wheel_right: number; carless: boolean; see: string[]; sure: number;
+  /** what the law comes to here (photocopy/lanes.py, rules): metres kept clear by parked cars, and what is allowed */
+  rules?: { junction: number; crossing: number; hydrant: number; stop: number; driveway: number; against: boolean; pavement: boolean; hill: boolean; use_crossing: number; cross_anywhere: boolean; filter: boolean; bicycle_on_pavement: boolean };
 }

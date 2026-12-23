@@ -134,6 +134,7 @@ export class Walks {
       this.corners[s.a].walks.push(w);
       this.corners[s.b].walks.push(w);
       this.across(w, roads);
+      if (!w.deck && w.c !== 'living_street') this.middle(w, roads, ground);
       this.life(w);
     }
     this.squares(ground);
@@ -218,6 +219,23 @@ export class Walks {
       if (s >= w.len) break;
     }
     close(w.len);
+  }
+
+  /** What is left of it that lies on tar by a junction: the middle, between the arms, where no road's own crossing is. */
+  private middle(w: Walk, roads: Roads, ground: Ground): void {
+    const at: At = { x: 0, z: 0, dx: 0, dz: 0 }, end: At = { x: 0, z: 0, dx: 0, dz: 0 };
+    for (let s = 0, s0 = -1; ; s = Math.min(w.len, s + 0.5)) {
+      along(w, s, at);
+      const b = s < w.len && ground.classAt(at.x, at.z) === ASPHALT && !w.over.some((o) => s > o.s0 - 0.6 && s < o.s1 + 0.6) ? roads.beside(at.x, at.z, 14) : null;
+      const on = !!b && !b.road.deck && b.road.rank > 0 && b.d < b.road.w / 2 + 1 && [b.road.a, b.road.b].some((n) => Math.hypot(roads.nodes[n].x - at.x, roads.nodes[n].z - at.z) < b.road.w + 8);
+      if (on && s0 < 0) s0 = s;
+      if (!on && s0 >= 0) {
+        if (s - s0 > 1.4 && s - s0 < 40) { along(w, s0, end); const cross = roads.addInner(end, at); if (cross) w.over.push({ s0, s1: s, cross }); }
+        s0 = -1;
+      }
+      if (s >= w.len) break;
+    }
+    w.over.sort((p, q) => p.s0 - q.s0);
   }
 
   /** How many people use it: by what it is, what stands round it and what there is to buy. */
