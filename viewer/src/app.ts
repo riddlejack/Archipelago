@@ -361,7 +361,7 @@ export class App {
     if (!(maps instanceof SunMaps)) return;
     c.updateMatrixWorld();
     sun.updateMatrixWorld();
-    maps.above = Math.max(0, c.position.y - this.terrain.height(c.position.x, c.position.z));
+    maps.above = this.street?.over(c.position) ?? Math.max(0, c.position.y - this.terrain.height(c.position.x, c.position.z));
     maps.updateMatrices(sun, c);
   }
 

@@ -47,6 +47,16 @@ export class Decks {
     return best;
   }
 
+  /** How far off the nearest deck is that p stands on, beside or over, if within `most` metres. (A walk round a tower lies outside the deck's own edges.) */
+  from(p: { x: number; y: number; z: number }, most = 48): number {
+    let best = Infinity;
+    if (this.any) this.pieces.near(p.x, p.z, most, (q) => {
+      const l = Math.sqrt(q.len2), t = ((p.x - q.ax) * q.dx + (p.z - q.az) * q.dz) / q.len2, f = Math.min(1, Math.max(0, t)), v = (-(p.x - q.ax) * q.dz + (p.z - q.az) * q.dx) / l, up = p.y - q.ay - q.dy * f;
+      if (up > -1) best = Math.min(best, Math.hypot(up, Math.max(0, Math.abs(v) - q.ah - q.dh * f), (t - f) * l));
+    });
+    return best < most ? best : Infinity;
+  }
+
   /** On the raised part of a deck, for walkers. */
   paved(x: number, z: number): boolean { const y = this.height(x, z); return y !== null && y > this.height(x, z, false)! + 0.01; }
 }
