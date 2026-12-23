@@ -6,7 +6,7 @@ import { People, type PersonAt } from './people';
 import { loadKit } from './person-kit';
 import { Furniture } from './furniture';
 import { Plan } from './buildings-plan';
-import { PAVING, Roads, along, hash, type At } from './roads';
+import { ASPHALT, PAVING, Roads, along, hash, type At } from './roads';
 import { Decks } from './decks';
 import { cycleOf } from './person-gait';
 import { smooth } from './doings-cast';
@@ -33,6 +33,9 @@ const CAR_REACH = 420, CARS = 120, FOOT_REACH = 260, FOOT = 1000;
 const ALL = 45;
 /** walkers take their steps in two halves, one after the other */
 const HALF = DT / 2;
+
+/** Somebody who may have to make way: whether they can, and how far they are about to. */
+interface Aside { o: PersonAt; free: boolean; up: boolean; x: number; z: number; mx: number; mz: number }
 
 export class Street {
   readonly group = new THREE.Group();
@@ -316,6 +319,7 @@ export class Street {
     this.doings?.show(camera, time, (k) => rank(k.d, k.luck) < line, out);
     let used = 0;
     const put = (x: number, z: number, yaw: number, speed: number, phase: number, seed: number, pace: number, clan?: number, blood?: boolean, child?: boolean, female?: boolean, up = false): PersonAt => {
+      this.high[used] = up;
       const o = (pool[used++] ??= { x: 0, y: 0, z: 0, yaw: 0, speed: 0, phase: 0, seed: 0 }) as PersonAt;
       o.act = undefined; o.over = 0;
       o.x = x; o.y = this.ground(x, z, up); o.z = z; o.yaw = yaw; o.speed = speed; o.phase = phase; o.seed = seed; o.pace = pace; o.clan = clan; o.nth = undefined; o.blood = blood; o.child = child; o.female = female;
@@ -343,35 +347,56 @@ export class Street {
     }
     this.apart(out, out.length - used);
   }
-  private readonly order: { o: PersonAt; free: boolean; x: number; z: number }[] = [];
+  private readonly order: Aside[] = [];
+  /** which of those on the pavement are up on a bridge */
+  private readonly high: boolean[] = [];
+  private readonly meet: number[] = [];
   /** Nobody walks through anybody: whoever is on their way steps aside for those they meet, a little for one who does the same and
-   *  more for one who stands or is busy. How far depends only on where both are, so that it grows and goes as they pass. */
+   *  more for one who stands or is busy. How far depends only on where all are, so that it grows and goes as they pass. */
   private apart(out: PersonAt[], from: number): void {
-    const l = this.order, ROOM = 0.58;
-    for (let i = 0; i < out.length; i++) { const e = (l[i] ??= { o: out[i], free: false, x: 0, z: 0 }), o = out[i]; e.o = o; e.free = i >= from; e.x = o.x; e.z = o.z; }
+    const l = this.order, SHOULDERS = 0.58, CLOSE = 0.46;
+    for (let i = 0; i < out.length; i++) {
+      const o = out[i], e = (l[i] ??= { o, free: false, up: false, x: 0, z: 0, mx: 0, mz: 0 });
+      e.o = o; e.free = i >= from; e.up = e.free && this.high[i - from]; e.x = o.x; e.z = o.z;
+    }
     l.length = out.length;
     l.sort((p, q) => p.x - q.x);
-    for (let i = 0; i < l.length; i++) {
-      const p = l[i];
-      if (!p.free) continue;
-      const { o } = p, fx = Math.sin(o.yaw), fz = Math.cos(o.yaw), goes = o.speed > 0.05;
-      let mx = 0, mz = 0;
-      for (const step of [-1, 1]) for (let j = i + step; j >= 0 && j < l.length; j += step) {
-        const q = l[j], dx = q.x - p.x, dz = q.z - p.z;
-        if (Math.abs(dx) > 1.5) break;
-        if (Math.abs(dz) > 1.5 || Math.abs(q.o.y - o.y) > 1.2 || (o.clan !== undefined && o.clan === q.o.clan)) continue;
-        const both = q.free && (goes ? q.o.speed > 0.05 : q.o.speed <= 0.05) ? 0.5 : 1;
-        if (goes) {
-          // past the shoulder on whichever side is nearer already
-          const f = dx * fx + dz * fz, r = dx * fz - dz * fx, k = (ROOM - Math.abs(r)) * smooth(1.45, 0.45, Math.abs(f)) * both;
-          if (k > 0) { const w = r > 0 || (r === 0 && o.seed > q.o.seed) ? -k : k; mx += fz * w; mz -= fx * w; }
-        } else if (!q.free || q.o.speed <= 0.05) {
-          const d = Math.hypot(dx, dz) || 1e-3, k = (ROOM - d) * both;
-          if (k > 0) { mx -= (dx / d) * k; mz -= (dz / d) * k; }
-        }
-      }
-      const m = Math.hypot(mx, mz), k = m > 0.5 ? 0.5 / m : 1;
-      o.x += mx * k; o.z += mz * k;
+    // those near enough to meet, found once
+    const near = this.meet;
+    let n = 0;
+    for (let i = 0; i < l.length; i++) for (let j = i + 1; j < l.length && l[j].x - l[i].x < 1.9; j++) {
+      const p = l[i], q = l[j];
+      if ((p.free || q.free) && Math.abs(q.z - p.z) < 1.9 && Math.abs(q.o.y - p.o.y) < 1.2) { near[n++] = i; near[n++] = j; }
     }
+    const give = (p: Aside, q: Aside, turn: number): void => {
+      if (!p.free) return;
+      const { o } = p, dx = q.o.x - o.x, dz = q.o.z - o.z, goes = o.speed > 0.05, moves = q.o.speed > 0.05, both = q.free && goes === moves ? 0.5 : 1;
+      if (turn === 0 && goes) {
+        if (o.clan !== undefined && o.clan === q.o.clan) return;
+        // on whichever side is nearer already
+        const fx = Math.sin(o.yaw), fz = Math.cos(o.yaw), f = dx * fx + dz * fz, r = dx * fz - dz * fx, k = (SHOULDERS - Math.abs(r)) * smooth(1.45, 0.45, Math.abs(f)) * both;
+        if (k > 0) { const w = r > 0 || (r === 0 && o.seed > q.o.seed) ? -k : k; p.mx += fz * w; p.mz -= fx * w; }
+      } else if (goes || !q.free || !moves) {
+        const d = Math.hypot(dx, dz) || 1e-3, k = (CLOSE - d) * both;
+        if (k > 0) { p.mx -= (dx / d) * k; p.mz -= (dz / d) * k; }
+      }
+    };
+    // first past each other's shoulders; then whoever came too near to somebody else by it, their own company too, makes room again
+    for (let turn = 0; turn < 3; turn++) {
+      for (const p of l) p.mx = p.mz = 0;
+      for (let k = 0; k < n; k += 2) { const p = l[near[k]], q = l[near[k + 1]]; give(p, q, turn); give(q, p, turn); }
+      for (const p of l) this.aside(p, turn ? 0.25 : 0.5);
+    }
+  }
+  /** One step to the side, no further than the wall or the kerb. */
+  private aside(p: Aside, most: number): void {
+    const { o, mx, mz } = p, m = Math.hypot(mx, mz);
+    if (m < 1e-3) return;
+    const x = o.x, z = o.z, ux = mx / m, uz = mz / m, T = this.terrain, road = p.up || T.classAt(x, z) === ASPHALT;
+    const shut = (d: number): boolean => !!this.plan?.solid(x + ux * (d + 0.25), z + uz * (d + 0.25)) || (!road && T.classAt(x + ux * d, z + uz * d) === ASPHALT);
+    let far = Math.min(most, m);
+    if (shut(far)) { let h = far / 2; for (far = 0; h > 0.02; h /= 2) if (!shut(far + h)) far += h; }
+    o.x += ux * far; o.z += uz * far;
+    o.y += this.ground(o.x, o.z, p.up) - this.ground(x, z, p.up);
   }
 }
