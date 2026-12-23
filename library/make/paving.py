@@ -448,6 +448,16 @@ def _(t):
     return setts(t, B, [("#8a5848", .34), ("#7e5044", .24), ("#956654", .18), ("#704942", .13), ("#9d705d", .06), ("#604742", .05)], dome=.0012, edge=.0042, rough=.8, deep=.0052, level=.0008, tilt=.010, sand="#8d8068", moss=.45, vary=.07, stone=clay, ragged=.6, dirt=.6, film=.30)
 
 
+@material("pave-brick-herringbone", "Clay pavers, herringbone", 1.6, "#8a5644", .85, dict(skin="blocks"))
+def _(t):
+    S = herringbone(t, .10, 2)
+    r = t.rng()
+    S[:, :2] += r.normal(0, .0009, (len(S), 2))
+    S[:, 4] += r.normal(0, .006, len(S))
+    B = Set(t, S, .0045, .003, .006)
+    return setts(t, B, [("#96553f", .36), ("#8a4b39", .26), ("#a3634a", .18), ("#7a4438", .12), ("#ab7259", .05), ("#64443c", .03)], dome=.0012, edge=.0042, rough=.8, deep=.0052, level=.0011, tilt=.014, sand="#83735b", moss=.4, vary=.06, stone=clay, ragged=.6, dirt=.55, film=.24)
+
+
 @material("pave-klinker", "Dutch klinkers on edge, herringbone", 1.6, "#735b4f", .82, dict(skin="blocks", regions=["NL"]))
 def _(t):
     S = herringbone(t, .05, 4)

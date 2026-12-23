@@ -87,6 +87,7 @@ class Job:
     deck: object | None = None
     rail: list = field(default_factory=list)  # the deck's open sides
     plan: dict | None = None  # what a house shares with its row (victorian.py)
+    hour: float = 10.17  # what the clocks say
 
 
 OWN = 390.0  # how far along a moulding lies when it means: of the stone of the wall behind it (facade.ts)
@@ -301,14 +302,14 @@ def build_one(j: Job):
     a = roofs.principal(poly)[0]
     lie = (poly.centroid.x, poly.centroid.y, math.cos(a), math.sin(a))
     M = Mesh()
-    M.lie = lie
+    M.lie, M.hour = lie, j.hour
     from . import landmarks
     done = landmarks.build(j, M, rng)
     if done is None:
         if j.tags.get("thing"):
             return None  # a tower or a statue that cannot be told is left out: no house stands there
         M = Mesh()
-        M.lie = lie
+        M.lie, M.hour = lie, j.hour
         blocks, seen = shape(j, rng)
         stand(j, M, blocks, rng)
         done = (max(float(np.max(b.top(*np.asarray(b.poly.exterior.coords)[:, :2].T))) for b in blocks), seen, all(b.kind == FLAT for b in blocks))
@@ -906,8 +907,10 @@ def colours(j: Job, rng, pitched: bool) -> dict:
     roof, roof_skin = tag_colour(p.get("roof_color")), f.roof_skin if pitched else fa.FELT
     if roof is not None:  # mappers name a colour off a chart; weather dulls and darkens it
         roof = (roof * 0.5 + roof.mean() * 0.5) * 0.7
+    if f.roofed:
+        roof = np.array(linear(f.roof[j.seed % len(f.roof)]))
     told = roof
-    if p.get("roof_material") in ROOF_MATERIAL:
+    if p.get("roof_material") in ROOF_MATERIAL and not f.roofed:
         h, roof_skin = ROOF_MATERIAL[p["roof_material"]]
         roof = np.array(linear(h)) if roof is None else roof
     if roof is None:
@@ -917,7 +920,7 @@ def colours(j: Job, rng, pitched: bool) -> dict:
     wall = fa.paint(f.walls, rng) if wall is None else wall
     if skin == fa.RUBBLE and (wall_told or f.name not in vernacular.OWN):  # a mapper's name for fieldstone is always too warm and too bright
         wall = (wall * .4 + float(wall @ (.21, .72, .07)) * np.array([1.03, 1.0, .94]) * .6) * (.58 if wall.mean() > .5 else 1.0)
-    if roof_skin == fa.SLATE and told is not None and roof.mean() > .065:
+    if roof_skin == fa.SLATE and told is not None and not f.roofed and roof.mean() > .065:
         roof = roof * (.065 / roof.mean()) ** .8
     if skin == fa.BRICK and not f.told:  # bricks are browner and darker than their name
         wall = (wall * .78 + float(wall @ (.21, .72, .07)) * .22) * .92
@@ -988,7 +991,8 @@ def _footprints(w) -> list[tuple[dict, object, bool]]:
             parts.setdefault(p.props.get("building_id"), []).append(p)
 
     def split(p):
-        return [(q.props, pp) for q in parts.get(p["id"], []) for pp in getattr(q.geom, "geoms", [q.geom]) if pp.geom_type == "Polygon" and pp.area > 0.04] if p.get("has_parts") else []
+        use = {k: p[k] for k in ("subtype", "class") if p.get("subtype") == "commercial" and p.get(k)}  # a part does not say itself that it is of a block of shops
+        return [(use | q.props, pp) for q in parts.get(p["id"], []) for pp in getattr(q.geom, "geoms", [q.geom]) if pp.geom_type == "Polygon" and pp.area > 0.04] if p.get("has_parts") else []
     for f in w.data["near"].get("building", []) + w.data["mid"].get("building", []):
         p = f.props
         if p["id"] in seen or p.get("is_underground"):
@@ -1200,6 +1204,7 @@ def raise_all(w, log) -> None:
     # a map is right to half a metre, and a photo shows better how a house stands to its neighbours
     found = told_of.placed(found, said)
     before = once.rows(w, found, said)
+    under = [q for q in found if said.get(q[0]["id"], {}).get("thing")]
     found = [q for q in found if not said.get(q[0]["id"], {}).get("gone")] + before
     if before:
         w.note("houses before the towers", "invented", "", f"{len(before)} old houses on the lots of what was built after the photo, as high as the row they stand in")
@@ -1232,13 +1237,17 @@ def raise_all(w, log) -> None:
     mid = np.array([(r[1].centroid.x, r[1].centroid.y) for r in raw]).reshape(-1, 2)
     about = cKDTree(mid[:houses]) if houses else None
     crowd = about.query_ball_point(mid, 150, return_length=True) if houses else np.zeros(len(raw), int)
+    # downtown the blocks are so large that few of them stand within 150 m, and it is no open country for that
+    sizes, dense = np.array([r[1].area for r in raw[:houses]]), crowd >= 30
+    for i in np.flatnonzero(~dense & (crowd > 7)):
+        dense[i] = sizes[about.query_ball_point(mid[i], 150)].sum() > 12000
     close = about.query_ball_point(mid, 50, return_length=True) if houses else np.zeros(len(raw), int)
     grounds: list[float] = []
     shore = carpentry.shoreline(w) if home else None
     rails = halls.tracks(w)
     quay = vernacular.waterside(home) if shore else home
-    for (p, poly, near, xy), beside, count, by in zip(raw, company, crowd, close):
-        lone, apart = count < 30, by < 5
+    for (p, poly, near, xy), beside, count, by, thick in zip(raw, company, crowd, close, dense):
+        lone, apart = not thick, by < 5
         g = gh[o:o + len(xy)]
         o += len(xy)
         key = p["id"]
@@ -1336,7 +1345,10 @@ def raise_all(w, log) -> None:
             jobs[-1].floor, jobs[-1].posts, jobs[-1].deck, jobs[-1].rail = stilts
         keys.append(key)
     vernacular.repaint(jobs, pairs, hood)
+    from .bundle import zone
+    now = w.when.astimezone(zone(lat, w.frame.lon))
     for j in jobs:
+        j.hour = now.hour + now.minute / 60
         oldtowers.suit(j)
     close = [i for i, j in enumerate(jobs) if j.near and not j.tags.get("thing")]
     if close:
@@ -1399,8 +1411,8 @@ def raise_all(w, log) -> None:
     w.data["faces"] = [names[s[0]] for s in mesh["spans"]] if mesh else []  # for what they are faced with (facing.py)
     w.data["towers"] = mesh.pop("towers", {})  # for a photo to measure (fronts.towers)
     stands = [i for i, j in enumerate(jobs) if not j.tags.get("bridge") and not keys[i].startswith(("terrace wall/", "garden wall/"))]  # a bridge has air under it, and is in w.data["bridges"]; a terrace wall is ground
-    w.data["footprints"] = [(jobs[i].plan["stands"] if jobs[i].plan else jobs[i].poly, jobs[i].height, jobs[i].near) for i in stands]
-    w.data["footprint_keys"] = [keys[i] for i in stands]
+    w.data["footprints"] = [(jobs[i].plan["stands"] if jobs[i].plan else jobs[i].poly, jobs[i].height, jobs[i].near) for i in stands] + [(poly, p.get("height") or 8.0, near) for p, poly, near in under]
+    w.data["footprint_keys"] = [keys[i] for i in stands] + [p["id"] for p, _, _ in under]
     w.data["footprint_laser"] = {keys[i] for i in stands if jobs[i].laser is not None}  # their roofs were measured: no photo knows better
 
 
