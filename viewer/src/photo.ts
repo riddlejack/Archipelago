@@ -324,7 +324,9 @@ export class PhotoLayer {
       const by = smoothstep(-9, -3, this.sun).toVar(), real = max(max(this.truth, oneMinus(this.fade)), smoothstep(0.4, 14, this.moved)).mul(by).toVar();
       // at dusk what is bright and warm is a lamp, a lit window or a car gone by, and keeps its own colour
       const lamp = (c: N) => smoothstep(0.62, 0.85, c.r).mul(smoothstep(0.14, 0.34, c.r.sub(c.b))).mul(oneMinus(smoothstep(-1, 3, this.sun)));
-      const bare = (c: N, k: N) => c.add(this.undo.sample(c.mul(SCALE).add(SHIFT)).level(0).rgb.mul(k)).clamp(0, 1), plainly = (c: N) => bare(c, real.mul(lamp(c).oneMinus()));
+      const grown = (c: N, k: N) => c.add(this.undo.sample(c.mul(SCALE).add(SHIFT)).level(0).rgb.mul(k)).clamp(0, 1);
+      // (what a photo has in its deepest shade is mostly noise and tint, a violet hollow under every bush: there only the dark itself is kept)
+      const bare = (c: N, k: N) => { const v = grown(c, k).toVar(), l = v.dot(vec3(0.3, 0.6, 0.1)); return mix(v, vec3(l), smoothstep(0.24, 0.08, l).mul(k).mul(0.85)); }, plainly = (c: N) => bare(c, real.mul(lamp(c).oneMinus()));
       const own = shown.toVar();
 
       // where the photo's camera sees this point; what lies in the sky keeps its direction however far one walks
