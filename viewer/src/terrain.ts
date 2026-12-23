@@ -443,8 +443,8 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     // and all grass, seen from too far for its tufts, is mottled by what grows in it: here clover, there bents, there last year's
     const grassy = same(float(1)).add(same(float(10)).mul(0.7)).add(same(float(13)).mul(0.4)).min(1).mul(smoothstep(18, 60, dist)).toVar();
     If(grassy.greaterThan(0.01), () => {
-      const a = texture(noiseTexture(), p.xz.div(7.7)).rgb, b = texture(noiseTexture(), p.xz.div(31).add(0.3)).rgb;
-      col.mulAssign(a.r.sub(0.5).mul(0.55).add(b.g.sub(0.5).mul(0.4)).mul(grassy).add(1).max(0.4));
+      const a = texture(noiseTexture(), p.xz.div(7.7)).rgb, b = texture(noiseTexture(), p.xz.div(31).add(0.3)).rgb, c = texture(noiseTexture(), p.xz.div(1.9).add(0.6)).g;
+      col.mulAssign(a.r.sub(0.5).mul(0.5).add(c.sub(0.5).mul(0.6)).add(b.g.sub(0.5).mul(0.4)).mul(grassy).add(1).max(0.4));
       col.mulAssign(mix(vec3(1), vec3(1.16, 1.02, 0.86), b.r.sub(0.45).mul(2.4).clamp(-0.6, 1).mul(grassy).mul(0.7)));
     });
     const turfy = same(float(1)).add(same(float(10)).mul(0.6)).min(1).mul(smoothstep(0.95, 0.84, n.y)).mul(smoothstep(0.42, 0.6, n.y)).toVar();

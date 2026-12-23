@@ -56,7 +56,7 @@ export function leafMaterial(ring: Ring, S: Shared, map: THREE.DataTexture, x0: 
     vAt.assign(vec4(b.xy, r.y, r.z));
     const h = fract(r.x.mul(13.7).add(r.w.mul(3.1)));
     // some fell today, some last week and are brown
-    vCol.assign(mix(here.rgb.mul(mix(vec3(1.10, 0.72, 0.6), vec3(0.95, 1.10, 1.0), h)), vec3(0.135, 0.070, 0.030).mul(mix(float(0.6), float(1.4), h)), smoothstep(0.5, 0.85, fract(r.z.mul(5.3).add(r.y)))));
+    vCol.assign(mix(here.rgb.mul(mix(vec3(0.80, 0.62, 0.7), vec3(0.72, 0.90, 1.0), h)), vec3(0.135, 0.070, 0.030).mul(mix(float(0.6), float(1.4), h)), smoothstep(0.5, 0.85, fract(r.z.mul(5.3).add(r.y)))));
     const at = across.mul(b.x).add(along.mul(b.y)).add(up.mul(lift)).mul(size);
     return select(shown.lessThan(0.01), vec3(root.x, root.y.sub(3), root.z), root.add(at).add(up.mul(high.add(size.mul(0.12)).add(0.003))));
   })();
@@ -64,10 +64,10 @@ export function leafMaterial(ring: Ring, S: Shared, map: THREE.DataTexture, x0: 
   m.colorNode = Fn(() => {
     const p = vAt.xy.toVar(), kind = vAt.z, q = vec2(p.x, p.y.add(0.42)).toVar(), a = atan(q.x, q.y).toVar(), far = length(q).toVar();
     // maple: five points; oak: a paddle with rounded bays; the rest plain ovals
-    const lobes = abs(cos(a.mul(2.5))).pow(1.5), maple = lobes.mul(0.86).add(0.42).add(abs(fract(a.mul(5.6)).sub(0.5)).mul(0.13).mul(lobes)).mul(cos(a.mul(0.5)).mul(0.62).add(0.38)).mul(1.02);
+    const lobes = abs(cos(a.mul(2.5))).pow(1.25), maple = lobes.mul(0.76).add(0.52).add(abs(fract(a.mul(5.6)).sub(0.5)).mul(0.13).mul(lobes)).mul(cos(a.mul(0.5)).mul(0.62).add(0.38)).mul(0.92);
     const oval = (w: N) => oneMinus(p.y.mul(p.y)).max(0).sqrt().mul(w).sub(abs(p.x));
     const oak = oval(sin(p.y.mul(13)).mul(0.13).add(0.52).add(p.y.mul(0.14))), plain = oval(float(0.56).sub(p.y.mul(0.12)).add(sin(p.y.mul(60)).mul(0.012)));
-    const stalk = float(0.035).sub(abs(p.x)).mul(step(p.y, -0.5)), inside = max(select(kind.lessThan(0.45), maple.sub(far), select(kind.lessThan(0.7), oak, plain)), stalk).toVar();
+    const stalk = float(0.035).sub(abs(p.x)).sub(step(-0.5, p.y)), inside = max(select(kind.lessThan(0.45), maple.sub(far), select(kind.lessThan(0.7), oak, plain)), stalk).toVar();
     // the midrib and what leaves it
     const rib = smoothstep(0.045, 0.012, abs(p.x)), side = smoothstep(0.75, 1, cos(p.y.sub(abs(p.x).mul(0.8)).mul(26))).mul(0.5), blot = texture(noiseTexture(), p.mul(0.21).add(vAt.zw)).r;
     pCol.assign(vCol.mul(blot.mul(0.9).add(0.55)).mul(mix(float(1), float(1.35), max(rib, side.mul(0.6)))).mul(mix(float(0.75), float(1), smoothstep(0, 0.12, inside))));
