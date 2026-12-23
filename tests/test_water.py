@@ -112,6 +112,11 @@ def test_a_river_bank_is_sheer_under_the_turf_and_a_lawn_by_the_water_is_not():
     fall = np.abs(np.diff(now[:, :98], axis=1))[20:-20].max(1)
     assert np.median(fall) > 1.2 and np.abs(np.diff(h[:, :98], axis=1)).max() < 0.75
     assert (np.diff(now[20:-20, :98], axis=1) < 0.35).all()  # and nowhere a wall that stands free of the land behind it
+    # where a town has walled the river, nothing is eaten away
+    w.ground, w.data["embanked"] = [h.copy()], [(np.array([[-31.0, -130.0], [-31.0, 0.0]]), np.full(2, 4.0), np.zeros(2), True, False)]
+    water.cut_banks(w)
+    moved = np.abs(w.ground[0] - h)[:, 85:98].max(1)
+    assert moved[z[:, 0] < -10].max() < 0.05 and np.median(moved[(z[:, 0] > 10) & (z[:, 0] < 50)]) > 0.3
 
 
 def test_the_ground_behind_a_quay_wall_is_no_cut_bank():

@@ -53,6 +53,8 @@ export class Furniture {
   private readonly stocks = new Map<string, Stock>();
   /** every street lamp's light */
   readonly lights: Light[] = [];
+  /** how far night has fallen, 0 to 1 */
+  get night(): number { return this.sky.darkness.value; }
   private readonly glows: Halo[] = [];
   private readonly lines: Wire[] = [];
   private readonly covers: Plate[] = [];

@@ -313,3 +313,13 @@ def test_the_golden_gate_has_its_handrail_and_its_barrier():
         assert (rail & (side * e > 0)).sum() > 200
     box = (np.abs(side) < .05) & (over > .05) & (over < .9) & (m[:, 7] == kit.BAR)
     assert box.sum() > 5000 and np.linalg.norm(m[box, :3] - m[box, 3:6], axis=1).max() < 1.05
+
+
+def test_the_shrines_at_tower_bridges_arches_leave_the_way_open():
+    """Carved houses stand at the feet of the arches, beside the road and the pavements and not on them."""
+    b = bridge(L=326.0, half=9.0, piers=[125.0, 213.0], **facts("tower bridge"))
+    M = built(b, greats.tower_bridge)
+    P, S = np.asarray(M.P, float), np.asarray(M.S)
+    s, v, h = P[:, 0] * .6 + P[:, 2] * .8, P[:, 0] * -.8 + P[:, 2] * .6, P[:, 1] - 70
+    front = (S == kit.STONE) & (np.abs(s - 125) > 5.8) & (np.abs(s - 125) < 6.5) & (h > .8) & (h < 5) & (np.abs(v) < 8.3)  # standing out from the wall
+    assert front.sum() > 100 and np.abs(v[front]).min() > 6.5
