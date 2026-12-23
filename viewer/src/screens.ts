@@ -32,16 +32,27 @@ export class Screens {
   /** settled once their pictures are up; until then they are dark */
   here: Promise<void> = Promise.resolve();
 
+  /** What the boards say of the hour and the warmth, on another day than the one the world was made for. */
+  tell: (h: number, m: number, degrees?: number | null) => void = () => undefined;
+
   constructor(doc: WorldDoc, private readonly sky: Sky) {
     const boards = doc.screens;
     if (!boards?.length) return;
     const there = new Date(Date.parse(doc.time.utc) + doc.time.offset_h * 3.6e6), cc = (doc.place?.cc ?? '').toUpperCase(), t = (doc.weather as Record<string, number> | null | undefined)?.temperature_2m, here = doc.place ?? {}, name = here.microhood ?? here.neighborhood ?? here.macrohood ?? here.locality ?? Object.values(here)[0] ?? '';
     const pic = texture(layers(new Uint8Array([9, 10, 13, 255]), 1, 1)) as N;
-    this.here = paint(cc, { h: there.getUTCHours(), m: there.getUTCMinutes(), place: name.toUpperCase(), warm: t == null ? '' : cc === 'US' ? `${Math.round(t * 1.8 + 32)}°F` : `${Math.round(t)}°C` }, new Source('')).then((data) => {
-      const was = pic.value as THREE.Texture;
-      pic.value = layers(data, SIDE, album.count);
-      was.dispose();
-    });
+    let shows = '';
+    this.tell = (h, m, t) => {
+      const warm = t == null ? '' : cc === 'US' ? `${Math.round(t * 1.8 + 32)}°F` : `${Math.round(t)}°C`, says = `${h}${warm}`;
+      if (shows === says) return;
+      shows = says;
+      this.here = paint(cc, { h, m, place: name.toUpperCase(), warm }, new Source('')).then((data) => {
+        if (shows !== says) return;
+        const was = pic.value as THREE.Texture;
+        pic.value = layers(data, SIDE, album.count);
+        was.dispose();
+      });
+    };
+    this.tell(there.getUTCHours(), there.getUTCMinutes(), t);
 
     const g = new THREE.InstancedBufferGeometry(), box = new THREE.BoxGeometry(1, 1, 1), n = boards.length, at = new Float32Array(n * 4), size = new Float32Array(n * 4), show = new Float32Array(n * 4);
     const starts: number[] = [];
@@ -83,6 +94,7 @@ export class Screens {
 
   private dress(map: N): THREE.Material {
     const m = solid(new THREE.MeshStandardNodeMaterial());
+    m.userData.snow = false;
     const at = attribute('at', 'vec4') as N, size0 = attribute('size', 'vec4') as N, size = varying(size0) as N, show = varying(attribute('show', 'vec4')) as N, p0 = positionGeometry as N, q = varying(p0) as N, n0 = attribute('normal', 'vec3') as N, nl = varying(n0) as N;
     const X = vec3(at.w.cos(), 0, at.w.sin()), Z = vec3(at.w.sin().negate(), 0, at.w.cos()), turn = (v: N): N => X.mul(v.x).add(vec3(0, 1, 0).mul(v.y)).add(Z.mul(v.z));
     m.positionNode = turn(p0.mul(size0.xyz)).add(at.xyz);

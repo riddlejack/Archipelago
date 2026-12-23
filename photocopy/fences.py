@@ -14,6 +14,7 @@ import shapely
 
 from . import garden, kit as K, surface
 from .facades import region
+from .surface import COBBLE, PAVING
 
 MOST = 36_000   # members altogether; the nearest are kept
 REACH = 480.    # metres from the middle
@@ -53,13 +54,13 @@ def _tags(q) -> dict:
     return {str(k): str(v) for k, v in (t.items() if isinstance(t, dict) else t)}
 
 
-def said(q, open_: bool) -> str | None:
-    """What the map says one of them is made of."""
+def said(q, open_: bool, paved: bool = False) -> str | None:
+    """What the map says one of them is made of. On a square of stone a wooden fence is a low barrier for crowds, and not a garden's boards."""
     wall, t = q.props.get("class") == "wall", _tags(q)
     for k in ("fence_type", "fence", "wall", "material", "wall:type"):
         word = SAID.get(t.get(k, "").replace(" ", "_"))
         if t.get(k) == "wood" and not wall:
-            word = "rails" if open_ else "boards"
+            word = "rails" if open_ or paved else "boards"
         if word and wall == (word in WALLS):
             return word
     return None
@@ -71,12 +72,14 @@ def usual(todo: list, where: str) -> dict:
     h, out = HABIT.get(where, PLAIN), {}
     for wall in (False, True):
         for open_ in (False, True):
-            much: dict[str, float] = {}
+            much, all_ = {}, 0.
             for q, o, metres in todo:
-                if (q.props.get("class") == "wall") == wall and (wall or o == open_) and (word := said(q, o)):
-                    much[word] = much.get(word, 0) + metres
+                if (q.props.get("class") == "wall") == wall and (wall or o == open_):
+                    all_ += metres
+                    if word := said(q, o):
+                        much[word] = much.get(word, 0) + metres
             best = max(much, key=much.get) if much else None
-            out[wall, open_] = best if best and much[best] > 60 else h[2 * wall + open_]
+            out[wall, open_] = best if best and much[best] > max(60, .15 * all_) else h[2 * wall + open_]
     return out
 
 
@@ -85,6 +88,16 @@ def _street(w):
     homes = [q.geom for q in (w.data.get("near") or {}).get("building", [])]
     tree = shapely.STRtree(homes) if homes else None
     return lambda p: tree is not None and len(tree.query(shapely.points(*p), predicate="dwithin", distance=90)) >= 9
+
+
+def _paved(w, line: np.ndarray) -> bool:
+    """Does it stand on the stones of a square?"""
+    if not w.data.get("classes"):
+        return False
+    g, k = w.grids[0], w.data["classes"][0]
+    at = shapely.get_coordinates(shapely.line_interpolate_point(shapely.LineString(line), np.linspace(.05, .95, 9), normalized=True))
+    r, c = (np.clip((v * k.shape[0] / g.n).astype(int), 0, k.shape[0] - 1) for v in g.rc(at[:, 0], at[:, 1]))
+    return float(np.isin(k[r, c], (PAVING, COBBLE)).mean()) > .6
 
 
 def _cuts(w):
@@ -103,7 +116,7 @@ def lines(w) -> list[tuple[object, np.ndarray]]:
     """Each fence and wall near the eye, in the pieces that are left of it where roads and houses are."""
     g = w.grids[0]
     here = shapely.box(g.cx - g.half + 3, g.cz - g.half + 3, g.cx + g.half - 3, g.cz + g.half - 3).intersection(shapely.Point(g.cx, g.cz).buffer(REACH))
-    todo = [q for q in (w.data.get("near") or {}).get("infrastructure", []) if q.props.get("class") in ("fence", "wall") and q.geom.length > 1 and q.geom.intersects(here)]
+    todo = [q for q in (w.data.get("near") or {}).get("infrastructure", []) if q.props.get("class") in ("fence", "wall") and _tags(q).get("location") != "rooftop" and q.geom.length > 1 and q.geom.intersects(here)]
     if not todo:
         return []
     cuts = _cuts(w)
@@ -249,9 +262,12 @@ def plan(w) -> list[dict]:
     for i, (q, line) in enumerate(todo):
         seed = sum(map(ord, str(q.props.get("id") or i))) * 131 + int(long[i] * 10)
         rng = np.random.default_rng(seed)
-        sort = said(q, in_open[i]) or custom[q.props.get("class") == "wall", in_open[i]]
+        paved = not in_open[i] and _paved(w, line)
+        sort = said(q, in_open[i], paved) or custom[q.props.get("class") == "wall", in_open[i]]
         if sort in ("boards", "rails") and square is not None and shapely.LineString(line).intersection(square).length > .5 * long[i]:
             sort = "barrier"
+        elif paved and sort in ("boards", "wire", "netting", "mesh"):
+            sort = "iron"
         h = garden._metres(q.props.get("height") or _tags(q).get("height"))
         told += h is not None
         wall = sort in WALLS
@@ -260,7 +276,7 @@ def plan(w) -> list[dict]:
             r, c = (np.clip(np.rint(v).astype(int), 0, g.n - 1) for v in g.rc(p[:, 0], p[:, 1]))
             m = float(np.quantile(over[r, c], .4))
             h = m if .45 < m < 2.6 else None
-        h = float(np.clip(h or TALL[sort] * rng.uniform(.94, 1.06), .3, 6))
+        h = float(np.clip(h or (1.02 if paved and sort in ("iron", "rails") else TALL[sort]) * rng.uniform(.94, 1.06), .3, 6))
         y = w.height(p[:, 0], p[:, 1])
         top = y + h
         if len(top) > 4:  # a wall's top is laid to a line, and does not follow every bump

@@ -51,14 +51,23 @@ export class Rain {
   }
 
   get hard(): number { return this.want; }
-  /** Let it rain so hard, or stop; `now` without waiting for it. */
-  set(hard: number, now = false): void { this.want = hard; if (now) this.falling.value = this.wet.value = hard; }
+  /** Let it rain so hard, or stop; `now` without waiting for it. `damp`: how wet the ground is all the same, after a shower or when snow melts;
+   *  `white`: how much of open land, pavements and roads lies under snow, which is no mirror. */
+  set(hard: number, now = false, damp = 0, white: [number, number, number] = [0, 0, 0]): void {
+    this.want = hard;
+    this.damp = damp;
+    this.white.value.set(...white);
+    if (now) { this.falling.value = hard; this.wet.value = Math.max(hard, damp); }
+  }
+  private damp = 0;
+  private readonly white = uniform(new THREE.Vector3());
 
   /** Each frame. */
   step(dt: number, clock: number): void {
     const f = this.falling, w = this.wet, go = (v: number, to: number, s: number): number => { const n = to + (v - to) * Math.exp(-dt / s); return Math.abs(n - to) < 0.004 ? to : n; };
     f.value = go(f.value, this.want, 1.6);
-    w.value = go(w.value, Math.min(1, this.want * 1.6), this.want > w.value ? 3.5 : 14);
+    const aim = Math.max(Math.min(1, this.want * 1.6), this.damp);
+    w.value = go(w.value, aim, aim > w.value ? 3.5 : 14);
     this.time.value = clock % 600;
     if (f.value <= 0) return;
     // to one who goes, drops come from ahead
@@ -108,7 +117,7 @@ export class Rain {
       const inside = l.x.greaterThan(0.002).and(l.y.greaterThan(0.002)).and(l.x.lessThan(0.998)).and(l.y.lessThan(0.998));
       const n0 = normalize(cross(dFdx(p), dFdy(p))).toVar(), up = abs(n0.y);
       If(inside.and(far.lessThan(420)), () => {
-        const off = abs(p.y.sub(here.x).sub(this.base)), ground = oneLess(off, float(0.16).add(far.mul(0.0022))).mul(smoothstep(0.8, 0.93, up)).mul(wet).toVar();
+        const off = abs(p.y.sub(here.x).sub(this.base)), ground = oneLess(off, float(0.16).add(far.mul(0.0022))).mul(smoothstep(0.8, 0.93, up)).mul(wet).mul(float(1).sub(mix(mix(this.white.x, this.white.y, smoothstep(0.2, 0.5, here.z)), this.white.z, smoothstep(0.6, 0.95, here.z)))).toVar();
         If(ground.greaterThan(0.01), () => {
           const hard = smoothstep(0.2, 0.5, here.z), road = smoothstep(0.6, 0.95, here.z);
           const n1 = texture(noise, p.xz.mul(0.043)).r, n2 = texture(noise, p.xz.mul(0.31).add(0.37)).r;
@@ -165,12 +174,13 @@ export class Rain {
       // the drops between here and there: on three round walls about the eye, each a sheet of short streaks
       If(falling.greaterThan(0.01), () => {
         const flat = length(look.xz), az = atan(look.x, look.z), tall = look.y.div(max(flat, 0.05));
-        for (const [r, w, fall, much] of [[1.6, 0.010, 7.6, 0.55], [4.2, 0.017, 8.1, 0.5], [10, 0.032, 8.6, 0.42]] as const) {
+        // (as long as the eye keeps a drop: a hand's breadth or two close by, where a longer one would stand across a third of the picture)
+        for (const [r, w, fall, much, long] of [[1.6, 0.006, 7.6, 0.34, 0.13], [4.2, 0.013, 8.1, 0.44, 0.22], [10, 0.030, 8.6, 0.42, 0.34]] as const) {
           If(far.greaterThan(sqrt(float(1).add(tall.mul(tall))).mul(r)).and(abs(tall).lessThan(2.2)), () => {
             const side = vec2(look.z, look.x.negate()).div(max(flat, 0.05)), lean = dot(this.slant, side), y = tall.mul(r), u = az.mul(r).add(y.mul(lean)).div(w), col = floor(u), h1 = hash(vec2(col, r)), v = y.add(this.eye.y).add(time.mul(fall)).div(1.7).add(h1.mul(37)), row = floor(v), h2 = hash(vec2(col, row.add(r)));
-            const a = abs(fract(u).sub(0.5)), b = fract(v), line = smoothstep(0.5, 0.12, a).mul(smoothstep(0, 0.10, b)).mul(smoothstep(0.42, 0.16, b)).mul(select(h2.lessThan(falling.mul(0.16)), 1, 0)).mul(smoothstep(2.2, 1.2, abs(tall)));
+            const a = abs(fract(u).sub(0.5)), b = fract(v), line = smoothstep(0.5, 0.12, a).mul(smoothstep(0, long * 0.25, b)).mul(smoothstep(long, long * 0.4, b)).mul(select(h2.lessThan(falling.mul(0.19)), 1, 0)).mul(smoothstep(2.2, 1.2, abs(tall)));
             // a drop shows what is behind it upside down, so against a bright sky it is dark and before a dark wall it is bright
-            out.assign(mix(out, grey.mul(2.4).add(out.mul(0.35)), line.mul(much)));
+            out.assign(mix(out, grey.mul(2.1).add(out.mul(0.4)), line.mul(much)));
             moves.assign(select(line.greaterThan(0.15), min(moves, 0.2), moves));
           });
         }
