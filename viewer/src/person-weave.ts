@@ -16,7 +16,7 @@ export const enum Low { CHINO, JEANS, SHORTS, TIGHT, SKIRT, BRIEF, SPORT, CARGO,
 export const enum Weave { NONE, STRIPES, PRINT, CHECK, FLOWERS, OPEN, TIE, PIN, WAX, SHUKA, IKAT, BANDS, DOTS, BUTI, KUFIYA, BROCADE, LEAVES }
 export const enum Swim { NONE, BIKINI, ONE, BRA }
 /** Hats and shoes the paint has to know from one another. */
-export const enum HatPaint { PLAIN, KNIT, CAP, STRAW, FELT, HARD, WOUND, VEIL, AGAL, FUR, CHULLO, EMBROIDERED, SKI, BIKE, HABIT }
+export const enum HatPaint { PLAIN, KNIT, CAP, STRAW, FELT, HARD, WOUND, VEIL, AGAL, FUR, CHULLO, EMBROIDERED, SKI, BIKE, HABIT, MITRE }
 export const enum ShoePaint { SNEAKER, LEATHER, BOOT, FLAT, BARE, SANDAL, FLIPFLOP, SLIPPER, SNOW, SKI }
 
 /** What a painter is handed. */
@@ -388,6 +388,11 @@ export function paintHat(K: Paint): void {
       .ElseIf(codeIs(HatPaint.WOUND), () => {
         // layers that cross over the brow, each laid a little lower than the last
         const v = y.mul(1).sub(abs(ang).mul(0.030)).add(abs(q.x).mul(0.16)).mul(68), k = fract(v), shade = smoothstep(0.0, 0.16, k); c.mulAssign(shade.mul(0.34).add(0.68).add(k.mul(0.04))); slope.y.addAssign(k.sub(0.5).mul(-0.7).mul(smoothstep(0.4, 0.15, fwidth(v))));
+      }).ElseIf(codeIs(HatPaint.MITRE), () => {
+        // two stiff shields of silk: a woven band round the brow and one up the middle, a corded edge, and the silk gives a little between them
+        const across = abs(q.x), band = edge(abs(y.sub(1.712)).sub(0.0145)).max(edge(across.sub(0.0145)).mul(step(1.70, y))), cord = line(abs(y.sub(1.712)).sub(0.0145), 0.0016).mul(step(0.0130, across)).max(line(across.sub(0.0145), 0.0016).mul(step(1.7265, y))), v = select(across.lessThan(0.0145).and(y.greaterThan(1.7265)), vec2(q.x, y), vec2(ang.mul(0.09), y.sub(1.712))).mul(115).toVar(), knot = tri(v.x).add(tri(v.y)), pattern = step(abs(knot.sub(0.95)), 0.20).max(step(knot, 0.26)), n = texture(noiseTexture(), vec2(q.x.mul(3.1).add(seed), y.mul(2.2))).toVar();
+        c.mulAssign(n.b.mul(0.16).add(0.90)); slope.addAssign(n.rg.sub(0.5).mul(0.55));
+        const thread = mix(B, B.mul(0.42), mix(float(0.45), pattern, fine)); c.assign(mix(c, thread, band.mul(l(15).z.equal(0).select(1, 0)))); c.assign(mix(c, B.mul(0.55), cord.mul(0.8))); rough.assign(mix(float(0.72), float(0.50), band));
       }).ElseIf(codeIs(HatPaint.AGAL), () => { c.assign(vec3(0.012)); rough.assign(0.7); })
       .ElseIf(codeIs(HatPaint.FUR), () => { const n = texture(noiseTexture(), vec2(uv.x.mul(11), y.mul(9))); c.mulAssign(n.b.mul(1.3).add(0.35)); slope.assign(n.rg.sub(0.5).mul(1.8)); rough.assign(0.95); })
       .ElseIf(codeIs(HatPaint.EMBROIDERED), () => { const v = vec2(uv.x.mul(46), y.mul(62)), d = tri(v.x).add(tri(v.y)), on = step(abs(d.sub(0.9)), 0.22).max(step(d, 0.30)); c.assign(mix(c, B, mix(float(0.42), on, fine).mul(0.8))); });

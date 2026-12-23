@@ -1,9 +1,9 @@
 // Who each person is and what they put on: drawn from their seed, the kind of people they are of (folk.ts) and the air of
 // the day, and kept as one row of a small texture that the shaders in person-look.ts and person-weave.ts paint from.
 // Clothes are what is really worn: most of any crowd is in black, navy, grey, white, denim and beige.
-import { HAIR_NAMES } from './person-body';
+import { HAIRS, HAIR_NAMES } from './person-body';
 import { BOTTOM_NAMES, DRAPE_NAMES, TOPS, TOP_NAMES } from './person-cloth';
-import { HAT_NAMES, PROPS, SHOES } from './person-gear';
+import { HATS, HAT_NAMES, PROPS, SHOES } from './person-gear';
 import { Cut, HatPaint, Low, ShoePaint, Swim, Weave } from './person-weave';
 import type { AirDoc, Cover, KinDoc, Style } from './folk';
 import { mulberry } from './noise';
@@ -21,6 +21,8 @@ export interface Wish {
   /** it rains on them; and whether they have an umbrella over them, where that is not left to them */ rain?: boolean; brolly?: boolean;
   /** a side's colours: shirt, trim, shorts, and the number on the back */
   kit?: readonly [shirt: number, trim: number, shorts: number, number: number];
+  /** a bag on a strap across the chest */ strap?: boolean;
+  /** they sit, and this is how: a robe lies on them as it fell on somebody who sits like that (viewer/tools/robes.py) */ laid?: 'Fold' | 'Knees';
 }
 
 export interface Person {
@@ -95,7 +97,7 @@ const LOW: Record<string, Low> = {};
 for (const [l, c] of LOWS) for (const n of l.split(' ')) LOW[n] = c;
 const HEMS: Record<string, number> = { mShorts: 0.52, mTrunks: 0.60, mKit: 0.59, fShorts: 0.68, fKit: 0.64, cShorts: 0.54, fKnee: 0.48, fMidiSkirt: 0.27, fMaxiSkirt: 0.08, fSari: 0.045, fSarong: 0.09, mSarong: 0.105, mLungi: 0.50, fWrap: 0.11, fPollera: 0.42, fChima: 0.045, fCorte: 0.11, fPencil: 0.46, fPleated: 0.25 };
 const FEET: Record<string, ShoePaint> = { sneaker: ShoePaint.SNEAKER, leather: ShoePaint.LEATHER, boot: ShoePaint.BOOT, flat: ShoePaint.FLAT, bare: ShoePaint.BARE, sandal: ShoePaint.SANDAL, flipflop: ShoePaint.FLIPFLOP, slipper: ShoePaint.SLIPPER, hiker: ShoePaint.BOOT, snow: ShoePaint.SNOW, ski: ShoePaint.SKI, rubber: ShoePaint.BOOT, tall: ShoePaint.BOOT };
-export const HATPAINT: Record<string, HatPaint> = { beanie: HatPaint.KNIT, cap: HatPaint.CAP, straw: HatPaint.STRAW, conical: HatPaint.STRAW, sunhat: HatPaint.FELT, cowboy: HatPaint.FELT, fedora: HatPaint.FELT, bowler: HatPaint.FELT, fez: HatPaint.PLAIN, pakol: HatPaint.PLAIN, fur: HatPaint.FUR, chullo: HatPaint.CHULLO, helmet: HatPaint.SKI, bike: HatPaint.BIKE, hard: HatPaint.HARD, dastar: HatPaint.WOUND, turban: HatPaint.WOUND, big: HatPaint.WOUND, wrap: HatPaint.WOUND, gele: HatPaint.PLAIN, tagelmust: HatPaint.WOUND, keffiyeh: HatPaint.AGAL, habit: HatPaint.HABIT };
+export const HATPAINT: Record<string, HatPaint> = { mitre: HatPaint.MITRE, beanie: HatPaint.KNIT, cap: HatPaint.CAP, straw: HatPaint.STRAW, conical: HatPaint.STRAW, sunhat: HatPaint.FELT, cowboy: HatPaint.FELT, fedora: HatPaint.FELT, bowler: HatPaint.FELT, fez: HatPaint.PLAIN, pakol: HatPaint.PLAIN, fur: HatPaint.FUR, chullo: HatPaint.CHULLO, helmet: HatPaint.SKI, bike: HatPaint.BIKE, hard: HatPaint.HARD, dastar: HatPaint.WOUND, turban: HatPaint.WOUND, big: HatPaint.WOUND, wrap: HatPaint.WOUND, gele: HatPaint.PLAIN, tagelmust: HatPaint.WOUND, keffiyeh: HatPaint.AGAL, habit: HatPaint.HABIT };
 /** Hats that are cloth over the head: what is left of the hair under them. */
 export const UNDER: Record<string, string> = { hijab: 'none', shayla: 'none', niqab: 'none', habit: 'none', tagelmust: 'none', headscarf: 'none', dupatta: 'buzz', keffiyeh: 'none', pointed: 'buzz', hood: 'buzz', dastar: 'none', turban: 'none', big: 'none', wrap: 'none', gele: 'none', helmet: 'none' };
 
@@ -137,7 +139,7 @@ export function person(seed: number, place: Place, wish: Wish = {}): Person {
   const greys = smooth(-9, 26, years - [51, 47, 44][family] + bellish(r) * 11), dyed = f && years < 74 && has(0.55), hairHex = child || dyed ? any(HAIR[child && born > 1 ? Math.max(born, 3) : born]) : blend(any(HAIR[born]), any(GREY), greys);
   const up = child ? kin.tall[f ? 1 : 0] * (f ? 1.04 : 1) * (0.54 + (years - 3) * 0.0345) : years < 17 ? kin.tall[f ? 1 : 0] * (0.955 + (years - 14) * 0.015) : kin.tall[f ? 1 : 0] - Math.max(0, years - 55) * 0.0009;
   const height = child ? clamp(up * (1 + bellish(r) * 0.04), 0.88, 1.58) : up + (bellish(blood) * 0.6 + bellish(r) * 0.8) * 0.105;
-  const heavy = child ? clamp(kin.heavy * 0.5 - 0.1 + bellish(r) * 0.25, -0.05, 0.6) : clamp(kin.heavy * 0.60 - 0.12 + bellish(r) * 0.34 + smooth(22, 55, years) * 0.13 - (years < 25 ? 0.08 : 0) - smooth(70, 88, years) * 0.10, -0.14, 0.95);
+  const heavy = child ? clamp(kin.heavy * 0.5 - 0.1 + bellish(r) * 0.25, -0.05, 0.6) : clamp(kin.heavy * 0.60 - 0.12 + bellish(r) * 0.42 + smooth(22, 55, years) * (f ? 0.15 : 0.24) - (years < 25 ? 0.08 : 0) - smooth(70, 88, years) * 0.10, -0.14, 0.95);
 
   // ---- the weather as they feel it
   const air = place.air, F = air.feels + bellish(r) * 5 - (old ? 2.5 : 0) - (f ? 0.8 : 0), damp = !air.snow && air.wet > 0.2, falls = air.snow && air.wet > 0.05, bright = air.sun > 0.45, photo = wish.look === 'photo';
@@ -327,7 +329,7 @@ export function person(seed: number, place: Place, wish: Wish = {}): Person {
       if (f || child) return make.habit!();
       if (style === 'vestment' && has(0.16)) return make.choir!();
       const c = of(hues('f1eee6:5 e9e2d0:4 f4f1ea:3 e6dcc0:2 dcc994:1')), gold = any([0xb8923e, 0xb8923e, 0xa87c30, 0x8a2a30]), bishop = style === 'bishop';
-      set({ top: 'mAlb', bottom: 'mLegs', A: 0xf3f1ec, B: 0xe9e6de, weave: 0, cut: Cut.PLAIN, drape: 'chasuble', da: c, db: gold, dc: c, drapeWeave: 0, hat: bishop ? 'mitre' : has(0.14) ? 'kippah' : 'none', ha: bishop ? any([0xf1eee7, 0xf4f2ec, 0xe8e2d2]) : has(0.4) ? 0x8a1219 : 0x701c58, shoe: 'leather', shoeHex: 0x141313 });
+      set({ top: 'mAlb', bottom: 'mLegs', A: 0xf3f1ec, B: 0xe9e6de, weave: 0, cut: Cut.PLAIN, drape: 'chasuble', da: c, db: gold, dc: c, drapeWeave: 0, hat: bishop ? 'mitre' : has(0.14) ? 'kippah' : 'none', hb: gold, ha: bishop ? any([0xf1eee7, 0xf4f2ec, 0xe8e2d2]) : has(0.4) ? 0x8a1219 : 0x701c58, shoe: 'leather', shoeHex: 0x141313 });
     },
     bishop: () => make.vestment!(),
     choir: () => {
@@ -389,6 +391,9 @@ export function person(seed: number, place: Place, wish: Wish = {}): Person {
   if (style === 'hivis' && O.hat === 'none' && has(0.6)) put.helmet!();
   if (style === 'chuba' && O.hat === 'none' && has(0.2)) put.sunhat!();
   if (style === 'deel' && O.hat === 'none') F < -4 ? put.fur!() : has(0.5) && put.cowboy!();
+  // a robe lies as it fell on somebody who sits just so
+  if (wish.laid && /^(chasuble|surplice)$/.test(O.drape)) O.drape += wish.laid + (own() < 0.5 ? '2' : '');
+  if (wish.laid && /^(mAlb|mCassock)$/.test(O.top)) set({ top: `${O.top}In`, cut: O.top === 'mAlb' ? Cut.PLAIN : Cut.CASSOCK, bottom: `mGown${wish.laid}`, a: O.A, low: Low.SKIRT });
   const tops = TOPS[O.top] ? O.top : 'mTee', G = TOPS[tops], hooded = G.collar === 'hood';
   if (was && O.hat === 'none' && !child && !photo && !O.bald && !wish.kit && /^(everyday|smart|work|street)$/.test(style) && was.hats[f ? 0 : 1] && has(was.hatted[f ? 0 : 1] * (years > 40 || first >= 1970 ? 1 : 0.8))) {
     const h = one(was.hats[f ? 0 : 1]);
@@ -426,7 +431,8 @@ export function person(seed: number, place: Place, wish: Wish = {}): Person {
 
   // ---- what they carry
   const rb = r(), longish = G.hem < 0.7 || O.drape !== 'none' && O.drape !== 'scarf', hasBag = O.prop !== 'none';
-  if (!hasBag && !photo && !wish.kit) {
+  if (wish.strap && !hasBag && !photo && !longish && !child) O.prop = 'crossbody';
+  else if (!hasBag && !photo && !wish.kit) {
     if (style === 'hike') O.prop = rb < 0.75 ? (rb < 0.35 ? 'hikepack' : 'backpack') : 'none';
     else if (child) O.prop = rb < 0.10 && !G.quilt ? 'backpack' : 'none'; else if (/snow|sport|beach|hivis|monk|vestment|bishop|choir/.test(style)) O.prop = style === 'beach' && rb < 0.15 && O.swim === Swim.NONE ? 'tote' : 'none';
     else if (f) O.prop = rb < 0.22 ? (longish ? 'handbag' : 'tote') : rb < 0.40 ? 'handbag' : rb < 0.50 && !longish ? 'crossbody' : rb < 0.58 ? 'shopping' : rb < 0.66 + (years < 30 ? 0.08 : 0) && !longish ? 'backpack' : 'none';
@@ -459,7 +465,7 @@ export function person(seed: number, place: Place, wish: Wish = {}): Person {
   let hair = child ? (f ? (coily ? (rh < 0.5 ? 'bun' : 'afro') : rh < 0.4 ? 'pony' : rh < 0.65 ? 'bob' : 'long') : coily ? 'buzz' : 'child')
     : f ? (coily ? (rh < 0.30 ? 'afro' : rh < 0.55 ? 'lowBun' : rh < 0.72 ? 'bun' : rh < 0.86 ? 'long' : 'buzz') : old ? (rh < 0.5 ? 'bob' : rh < 0.75 ? 'lowBun' : 'curly') : curly ? (rh < 0.5 ? 'wavy' : rh < 0.7 ? 'pony' : rh < 0.85 ? 'lowBun' : 'curly') : rh < 0.32 ? 'long' : rh < 0.46 ? 'wavy' : rh < 0.62 ? 'bob' : rh < 0.80 ? 'pony' : rh < 0.92 ? 'lowBun' : 'bun')
       : coily ? (rh < 0.68 ? 'buzz' : rh < 0.86 ? 'none' : 'curly') : '';
-  if (!hair) { const bald = smooth(28, 78, years) * [0.5, 0.42, 0.72][family], q = r(); hair = rh < bald * 0.28 ? 'none' : rh < bald ? 'thin' : curly ? (q < 0.5 ? 'curly' : q < 0.8 ? 'crop' : 'buzz') : q < 0.42 ? 'crop' : q < 0.72 ? 'sidePart' : q < 0.84 ? 'wavyMan' : q < 0.95 ? 'buzz' : 'curly'; }
+  if (!hair) { const bald = smooth(28, 78, years) * [0.5, 0.42, 0.72][family], q = r(); hair = rh < bald * 0.18 ? 'none' : rh < bald ? 'thin' : curly ? (q < 0.5 ? 'curly' : q < 0.8 ? 'crop' : 'buzz') : q < 0.42 ? 'crop' : q < 0.72 ? 'sidePart' : q < 0.84 ? 'wavyMan' : q < 0.95 ? 'buzz' : 'curly'; }
   // how it is worn now, by the young more than the old: shaved sides, a fringe, plaits
   const now = own(), young = smooth(58, 30, years);
   if (child) { if (f && coily) hair = now < 0.35 ? 'braids' : now < 0.6 ? 'puff' : now < 0.75 ? 'cornrows' : hair; else if (f && now < 0.25) hair = 'fringe'; else if (coily && now < 0.35) hair = 'coils'; }
@@ -487,10 +493,12 @@ export function person(seed: number, place: Place, wish: Wish = {}): Person {
   // a young child's head is nearly as big as a grown-up's
   const headScale = child ? 1 + (1.75 / height - 1) * 0.62 : f ? 1.02 + (1.63 / height - 1) * 0.4 : 1 + (1.76 / height - 1) * 0.4;
   const cut = O.cut ?? CUT[tops] ?? Cut.PLAIN, low = O.low ?? LOW[O.bottom] ?? (G.hem < 0 ? Low.PLAIN : /Skirt|Knee|Pencil|Pleat|Gym|Sari|Sarong|Lungi|Wrap|Pollera|Chima|Corte/.test(O.bottom) ? Low.SKIRT : /Legs|none/.test(O.bottom) ? Low.PLAIN : Low.CHINO), N = G.neck, strap = STRAP[tops];
-  const collar = G.quilt ? (G.collar === 'hood' ? 2 : 3) : G.collar === 'hood' ? 1 : tops === 'fAodai' ? 5 : /Kurta|Kameez/.test(tops) ? 4 : 0, detail = O.chest ? 3 : clamp(O.sash, 0, 9.4), bag = PROPS.indexOf(O.prop), fold = O.drape === 'none' ? 0 : /waistcoat|gilet/.test(O.drape) ? 1 : O.drape.startsWith('vest') ? 2 : O.drape === 'agbada' ? 0.3 : O.drape === 'chasuble' ? 0.5 : /shawl|blanket|poncho|surplice/.test(O.drape) ? 0.4 : 0;
+  const collar = G.quilt ? (G.collar === 'hood' ? 2 : 3) : G.collar === 'hood' ? 1 : tops === 'fAodai' ? 5 : /Kurta|Kameez/.test(tops) ? 4 : 0, detail = O.chest ? 3 : clamp(O.sash, 0, 9.4), bag = PROPS.indexOf(O.prop), fold = O.drape === 'none' ? 0 : /waistcoat|gilet/.test(O.drape) ? 1 : O.drape.startsWith('vest') ? 2 : O.drape === 'agbada' ? 0.3 : O.drape.startsWith('chasuble') ? 0.5 : /shawl|blanket|poncho|surplice/.test(O.drape) ? 0.4 : 0;
+  // how far a brim reaches ahead, and whether all round; without a hat where the hair is parted
+  const brim = HATS[hat]?.brim, part = hat === 'none' ? HAIRS[hair]?.part : undefined;
   const row = [
     TOP_NAMES.indexOf(tops), (child || years > 60 ? 0 : r() * 0) + rings, HAIR_NAMES.indexOf(hair), HAT_NAMES.indexOf(hat),
-    SHOES.indexOf(O.shoe) + (f || child ? SHOES.length : 0), bag, heavy, headScale,
+    SHOES.indexOf(O.shoe) + (f || child ? SHOES.length : 0), bag, /[a-z](Fold|Knees)2?$/.test(O.drape) ? Math.min(heavy, 0.20) : heavy, headScale,
     pack(skin), pack(hairHex), pack(O.A), pack(O.inner),
     pack(O.a), pack(O.B), pack(O.shoeHex), pack(O.sole),
     pack(((c) => (cloth < 0 ? c : cloth))(of(BAG))), pack(O.ha), O.tights < 0 ? -1 : pack(O.tights), pack(O.sock),
@@ -505,7 +513,7 @@ export function person(seed: number, place: Place, wish: Wish = {}): Person {
     pack(O.da), pack(O.db), pack(O.dc), O.drapeWeave,
     pack(O.hb), pack(O.hc), O.hatWeave, fold,
     O.number, O.prop === 'umbrella' ? 7 + sort * 10 + opens(seed) : bag, O.ribbon, O.gloves < 0 ? -1 : pack(O.gloves),
-    tuck, O.under ? 1 : 0, /^(hood|pointed|hijab|shayla|niqab|habit|tagelmust)$/.test(hat) ? 1 : hat === 'headscarf' ? 0.4 : 0, Math.round(kin.face[0] * 63) * 64 + Math.round(kin.face[1] * 63),
+    tuck, (O.under ? 1 : 0) + (brim ? brim[0] * 2 + (brim[1] > 0.03 ? 0.25 : 0) : part !== undefined ? 0.25 + part : 0), /^(hood|pointed|hijab|shayla|niqab|habit|tagelmust)$/.test(hat) ? 1 : hat === 'headscarf' ? 0.4 : 0, Math.round(kin.face[0] * 63) * 64 + Math.round(kin.face[1] * 63),
     ...faceOf({ build: kin.face.map((v, i) => v * 0.35 + (i === family ? 0.65 : 0)), female: f, years, heavy, luck }), 0.12 + own() ** 1.6 * (child ? 0.8 : 0.55), hair === 'cornrows' ? 1 : 0,
   ];
   return { female: f, child, old, height, age: years / 90, build: kin.face, family, tone, curl, prop: O.prop, wears: { top: tops, bottom: O.bottom, drape: O.drape, hat, shoe: O.shoe, hair }, row, r: r() };

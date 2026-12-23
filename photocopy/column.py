@@ -233,18 +233,24 @@ def _raw(w, g: Grid) -> np.ndarray | None:
 def strip(c: dict, seed: int = 0, n: int = 4096) -> np.ndarray:
     """The pile from bottom to top as the viewer reads it at every pixel, finer than any map of the ground: how each step of it differs in colour
     from some ten metres about it (128 is not at all), and in a fourth channel how much steeper it stands (above 128). Three lines: bare rock, slopes,
-    and how the two differ at each height. A slope lies under what fell from the beds, so little of them shows in it. Beds thinner than the survey tells apart are made up, thick and thin as beds come."""
+    and how the two differ at each height. A slope lies under what fell from the beds, so little of them shows in it. Beds thinner than the survey tells apart are made up, thick and
+    thin as beds come: thin ones where the land steps down by turns, and few and thick in what stands as one great wall."""
     rng, m = np.random.default_rng(seed), c["colours"].shape[1]
     s = (np.arange(n) + .5) * m * BIN / n
     wide = 12 * n / (m * BIN)
     soft = lambda a, k: ndimage.gaussian_filter1d(a, k, axis=0, mode="nearest")
-    top = np.cumsum(np.exp(rng.normal(.55, .8, 4 * m)).clip(.6, 9))
-    bed = np.searchsorted(top, s)
-    own = rng.standard_normal(4 * m)[bed]
-    shut = np.exp(-((top[bed] - s) / .5) ** 2)
-    fine = own - soft(own, wide)
     at = np.arange(m) * BIN + BIN / 2
     hard = np.interp(s, at, c["hard"])
+    stands = soft(hard, wide)
+    thick = np.interp(stands, np.quantile(stands, [.5, .9]) + [0, 1e-6], [1, 4.5])
+    u = np.cumsum(1 / thick) * m * BIN / n
+    top = np.cumsum(np.exp(rng.normal(.55, .8, 4 * m)).clip(.6, 9))
+    bed = np.searchsorted(top, u)
+    holds = rng.standard_normal(4 * m + 1)
+    own, over = holds[bed], np.clip((holds[bed + 1] - holds[bed]) / 1.6, 0, 1)  # a bed that holds throws its shade on a weaker one under it
+    under = (top[bed] - u) * thick
+    shut = np.exp(-(under / .5) ** 2) * (.3 + .7 * over) + .6 * over * np.exp(-under / 1.3)
+    fine = own - soft(own, wide)
     lean = np.clip((hard - soft(hard, wide)) * 1.6 + .10 * fine - .35 * shut, -1, 1)
     out, sides = [], []
     for k, q in enumerate(c["colours"]):

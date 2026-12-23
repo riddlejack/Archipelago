@@ -159,7 +159,8 @@ export class Trams {
     g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('how', new THREE.Float32BufferAttribute(C, 3)); g.setIndex(I);
     g.setAttribute('normal', new THREE.Float32BufferAttribute(P.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
     // drawn a hair nearer than it is, so that the road under it does not come through
-    m.positionNode = at.add(off.div(length(off).max(0.01)).mul(length(off).mul(0.004).min(0.5)));
+    // (and lifted with the road, which is drawn higher the farther it is: `clear` in carriage.ts)
+    m.positionNode = at.add(off.div(length(off).max(0.01)).mul(length(off).mul(0.004).min(0.5))).add(vec3(0, length(off).mul(0.0008), 0));
     m.side = THREE.DoubleSide;
     m.colorNode = vec3(1, 0.97, 0.93).mul(how.x); m.roughnessNode = how.y; m.metalnessNode = how.z;
     m.emissiveNode = vec3(1, 0.97, 0.93).mul(how.x).mul(float(1).sub(how.z.mul(0.5))).mul(lampLight(positionWorld));

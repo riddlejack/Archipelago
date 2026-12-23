@@ -1,0 +1,400 @@
+#!/usr/bin/env python3
+"""Lay wide robes over somebody who sits, in Blender, and keep how they lie: what a priest wears at Mass, the white shirt of a
+choir, and the long gown under both.
+
+  python viewer/tools/robes.py POSES.json OUT [names]     needs Blender as a module (pip install bpy)
+
+No rule for bending cloth with the bones under it makes a robe fall over folded arms and off two knees, so here it is cut flat,
+dropped over the figure of bodies.bin in the very pose it is worn in (person-acts.ts sitFold and sitKnees), and let come to
+rest: once for each pose. `python viewer/tools/robes.py pack POSES.json OUT` then puts them into bodies.bin beside the figure, on the
+grids of person-cloth.ts: where each point is on the figure that stands, so that the bones of the pose bring it to where the
+cloth lay. POSES.json: npx esbuild viewer/tools/robes-poses.ts --bundle --platform=node | node > POSES.json
+After bodies.py has made a new figure this must be run again.
+"""
+import gzip
+import json
+import os
+import struct
+import sys
+import time
+from pathlib import Path
+
+import bpy
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from folds import DOC, PI, RAW, SHOULDER, _n, about, arm, leg, lerp, put, smooth, trunk, tube  # noqa: E402
+
+PELVIS, CHEST, HEAD, UPPER, THIGH = 0, 1, 2, (3, 5), (7, 11)
+SEAT, SIDES = 0.468, (1, -1)
+FINE = float(os.environ.get("FINE", 1))
+DOWN = lambda s: np.array([s * np.sin(0.14), -np.cos(0.14), 0])
+OUT = lambda s: np.array([s * np.cos(0.14), np.sin(0.14), 0])
+
+
+def turn(q, v):
+    u, w = np.asarray(q[:3]), q[3]
+    return v + 2 * np.cross(u, np.cross(u, v) + w * v)
+
+
+class Body:
+    """The figure in one pose, as bones that move the points of the figure that stands."""
+
+    def __init__(self, pose):
+        self.q, self.p, self.j = (np.array(pose[k]) for k in "qpj")
+
+    def bone(self, b, P):
+        return turn(self.q[b], P - self.j[b]) + self.p[b]
+
+    def of(self, P, *parts):
+        return sum(w[..., None] * self.bone(b, P) for b, w in parts)
+
+
+def grow(P, by):
+    """a ring's points further from its middle"""
+    m = P.mean(1, keepdims=True)
+    d = P - m
+    return m + d * (1 + by / np.maximum(np.linalg.norm(d, axis=-1, keepdims=True), 1e-4))
+
+
+def figure(B, f="m", more=0.0, out_=0.0, up=0.0):
+    """Trunk, arms with their sleeves, hands and legs, each a tube. `out_` turns the forearms outward at the elbow, `up` lifts them."""
+    out = []
+    a, y = np.meshgrid(np.arange(48) / 48 * 2 * PI, np.arange(1.50, 0.80, -0.015))
+    P = about(a, trunk(f, a, y) + 0.006 + more, y)
+    c = smooth(0.985, 1.17, y)
+    out.append(B.of(P, (CHEST, c), (PELVIS, 1 - c)))
+    for i, s in enumerate(SIDES):
+        U = UPPER[i]
+        a, d = np.meshgrid(np.arange(20) / 20 * 2 * PI * s, np.linspace(-0.03, 0.555, 40))
+        r = arm(f, np.maximum(d, 0), a * s) * np.sqrt(np.clip(1 - (np.minimum(d, 0) / 0.04) ** 2, 0.05, 1)) + 0.012 + more + 0.020 * smooth(0.25, 0.5, d)
+        at = SHOULDER[f] * [s, 1, 1]
+        P = at + d[..., None] * DOWN(s) + (np.sin(a) * r)[..., None] * OUT(s) * s * s + (np.cos(a) * r)[..., None] * np.array([0, 0, 1.0])
+        k = smooth(0.235, 0.365, d)
+        elbow = B.p[U + 1]
+
+        def swing(P, k):
+            t = (s * out_ * k)[..., None]
+            q = P - elbow
+            q = np.concatenate([q[..., :1] * np.cos(t) + q[..., 2:] * np.sin(t), q[..., 1:2] + (up * k)[..., None] * np.linalg.norm(q, axis=-1, keepdims=True) / 0.3, q[..., 2:] * np.cos(t) - q[..., :1] * np.sin(t)], -1)
+            return q + elbow
+
+        out.append(swing(B.of(P, (U, 1 - k), (U + 1, k)), k))
+        a, d = np.meshgrid(np.arange(16) / 16 * 2 * PI * s, np.linspace(-0.01, 0.185, 14))
+        r = np.sqrt(np.clip(1 - ((d - 0.085) / 0.102) ** 2, 0.02, 1))
+        P = B.j[15 + i] + d[..., None] * DOWN(s) + (np.sin(a) * r * 0.022)[..., None] * OUT(s) + (np.cos(a) * r * 0.044)[..., None] * np.array([0, 0, 1.0])
+        out.append(swing(B.bone(15 + i, P), np.ones(P.shape[:-1])))
+        a, y = np.meshgrid(np.arange(28) / 28 * 2 * PI, np.linspace(0.90, 0.03, 60))
+        T = THIGH[i]
+        P = about(a, np.maximum(leg(f, a, np.clip(y, 0.10, 0.80)), 0.02) + 0.004 + more, y, 0.0)
+        P[..., 0] += s * 0.09
+        k = smooth(0.60, 0.40, y)
+        bent = B.of(P, (T, 1 - k), (T + 1, k))
+        # a knee is round where two halves of a tube would cave in
+        out.append(grow(bent, 0.010 * np.exp(-((y - 0.50) / 0.07) ** 2)[..., None]))
+    return out
+
+
+def box(x, y, z, w, h, d):
+    P = np.array([[x + i * w / 2, y + j * h / 2, z + k * d / 2] for i in (-1, 1) for j in (-1, 1) for k in (-1, 1)])
+    return P, [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)]
+
+
+def shut(P):
+    """a tube with both its ends closed"""
+    n, m = P.shape[:2]
+    Q = np.concatenate([P.reshape(-1, 3), P[0].mean(0)[None], P[-1].mean(0)[None]])
+    top, low = n * m, n * m + 1
+    F = tube(P) + [(top, c, (c + 1) % m) for c in range(m)] + [(low, (n - 1) * m + (c + 1) % m, (n - 1) * m + c) for c in range(m)]
+    return Q, F
+
+
+def lay(start, rest, hold, solids, frames, mass=0.3, stiff=15.0, bend=0.5, gap=0.006, damp=3.0, own=0.004, moves=None):
+    """Drop a cloth that begins at `start` and is cut like `rest`; `moves` brings a solid in between two frames."""
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    o = put("cloth", [start], tube(start))
+    o.shape_key_add(name="Basis")
+    k = o.shape_key_add(name="cut")
+    k.data.foreach_set("co", np.stack([rest[..., 0], -rest[..., 2], rest[..., 1]], -1).astype(np.float32).ravel())
+    k.value = 0
+    g = o.vertex_groups.new(name="pin")
+    for i, w in enumerate(hold.ravel()):
+        if w > 0:
+            g.add([i], float(w), "REPLACE")
+    m = o.modifiers.new("cloth", "CLOTH")
+    s, c = m.settings, m.collision_settings
+    s.quality, s.mass, s.air_damping = 8, mass, damp
+    s.tension_stiffness = s.compression_stiffness = stiff
+    s.shear_stiffness, s.bending_stiffness = stiff * 0.3, bend
+    s.tension_damping = s.compression_damping = s.shear_damping = 5
+    s.vertex_group_mass, s.rest_shape_key = "pin", k
+    c.collision_quality, c.distance_min, c.use_self_collision, c.self_distance_min = 4, 0.002, own > 0, own
+    for i, (P, F) in enumerate(solids):
+        b = put(f"solid{i}", P if isinstance(P, list) else [P], F, SWING if isinstance(P, list) else None)
+        b.modifiers.new("hit", "COLLISION")
+        b.collision.thickness_outer, b.collision.thickness_inner, b.collision.cloth_friction, b.collision.damping = gap, 0.03, 8, 0.6
+        if moves and i in moves:
+            (f0, z0), (f1, z1) = moves[i]
+            for f, z in ((f0, z0), (f1, z1)):
+                b.location = (0, -z, 0)
+                b.keyframe_insert("location", frame=f)
+    scn = bpy.context.scene
+    scn.frame_start, scn.frame_end = 1, frames
+    m.point_cache.frame_start, m.point_cache.frame_end = 1, frames
+    t0 = time.time()
+    for f in range(1, frames + 1):
+        scn.frame_set(f)
+        if f % 15 == 0:
+            print(f"  {f} of {frames}, {time.time() - t0:.0f} s", flush=True)
+        # it settles in air that grows thick
+        if f == int(frames * 0.7):
+            s.air_damping = 8
+    e = o.evaluated_get(bpy.context.evaluated_depsgraph_get())
+    q = np.empty(len(e.data.vertices) * 3)
+    e.data.vertices.foreach_get("co", q)
+    q = q.reshape(-1, 3)
+    if not np.isfinite(q).all() or np.abs(q).max() > 4:
+        raise RuntimeError("the cloth flew off")
+    return np.stack([q[:, 0], q[:, 2], -q[:, 1]], 1).reshape(start.shape)
+
+
+# the forearms are held out to the sides until the cloth hangs, then laid in the lap on top of it, as one does who sits down in a robe
+SWING = (55, 88)
+WAY = [(1.75, 0.10), (1.75, 0.10), (1.2, 0.09), (0.6, 0.07), (0.2, 0.035), (0.0, 0.0)]
+
+
+def solids(B, back=True, swing=False):
+    if swing:
+        l = [([q[0] for q in g], g[0][1]) for g in zip(*[[shut(P) for P in figure(B, out_=a, up=u)] for a, u in WAY])]
+        l = [(P if np.abs(P[0] - P[-1]).max() > 1e-6 else P[0], F) for P, F in l]
+    else:
+        l = [shut(P) for P in figure(B)]
+    l.append(box(0, SEAT - 0.03, 0.0, 0.46, 0.05, 0.44))
+    if back:
+        l.append(box(0, 0.68, -0.262, 0.46, 0.36, 0.03))
+    return l
+
+
+def gown(B, nr=int(120 * FINE), nc=int(176 * FINE), wide=0.285):
+    """The gown under it all, from the waist: drawn over thighs and shins as a tube that bends at the knee, cut as a straight one."""
+    a, v = np.meshgrid(np.arange(nc) / nc * 2 * PI, np.linspace(0, 1, nr))
+    y = lerp(1.02, 0.015, v)
+    r = trunk("m", a, np.maximum(y, 0.80)) + 0.012
+    room = lerp(0.0, 1.0, v) ** 0.8
+    rx, rz = lerp(0.0, wide, 1), lerp(0.0, wide * 0.9, 1)
+    cut = about(a, lerp(r, 1.0 / np.hypot(np.sin(a) / rx, np.cos(a) / rz), room), y)
+    # the way it goes: down to the hips, out along the thighs, over the knee, and down
+    hip, knee, foot = B.p[PELVIS] + [0, -0.03, 0], (B.p[8] + B.p[12]) / 2, (B.p[9] + B.p[13]) / 2
+    top = B.of(cut[0], (CHEST, np.full(nc, 0.1)), (PELVIS, np.full(nc, 0.9)))
+    start = np.empty_like(cut)
+    s = np.linspace(0, 1, nr)
+    for i in range(nr):
+        t = s[i] * 0.945
+        # lengths along the way: 0.10 to the hips, 0.44 to the knee, the rest down
+        if t < 0.12:
+            c, ang = lerp(top.mean(0), hip, t / 0.12), lerp(0, 0.6, t / 0.12)
+        elif t < 0.50:
+            q = (t - 0.12) / 0.38
+            c, ang = lerp(hip, knee + [0, 0, -0.05], q), lerp(0.6, 1.5, smooth(0, 0.5, q))
+        elif t < 0.60:
+            q = (t - 0.50) / 0.10
+            c, ang = knee + np.array([0, -0.03 * q * q, -0.05 + 0.055 * np.sin(q * PI / 2)]), lerp(1.5, 0.06, q)
+        else:
+            q = (t - 0.60) / 0.345
+            c, ang = lerp(knee + [0, -0.03, 0.005], foot + [0, -0.01, 0.02], q), 0.06
+        ring = cut[i] - [0, y[i, 0], 0]
+        half = lerp(1.0, 0.80, float(smooth(0.05, 0.3, s[i])))
+        x, z = ring[:, 0], ring[:, 2] * half
+        # the front of the tube is on top of the thighs
+        start[i] = c + np.stack([x, z * np.sin(ang), z * np.cos(ang)], -1)
+    start[0] = top
+    hold = np.zeros((nr, nc))
+    hold[:2] = 1
+    # what one sits on cannot fall any more
+    body = solids(B, back=False)
+    start[..., 1] = np.maximum(start[..., 1], 0.02)
+    under = (start[..., 2] < 0.20) & (start[..., 1] < SEAT + 0.02)
+    start[..., 1] = np.where(under, SEAT + 0.012, start[..., 1])
+    return cut, lay(start, cut, hold, body, 90, mass=0.25, bend=0.35, gap=0.006)
+
+
+def over(B, reach, slope, gown_, nr=int(130 * FINE), nc=int(220 * FINE), **how):
+    """A round cloth with a hole for the head, `reach` metres long by angle, dropped over them."""
+    a, v = np.meshgrid(np.arange(nc) / nc * 2 * PI, np.linspace(0, 1, nr))
+    r0 = 1.0 / np.hypot(np.sin(a) / 0.092, np.cos(a) / 0.085)
+    d = v * reach(a)
+    P = about(a, r0 + d * np.cos(slope), 1.512 - 0.020 * np.cos(a) - 0.012 * np.abs(np.sin(a)) - d * np.sin(slope))
+    start = B.bone(CHEST, P)
+    hold = np.zeros((nr, nc))
+    hold[:2] = 1
+    S = solids(B, swing=True) + [(gown_.reshape(-1, 3), tube(gown_))]
+    n = len(S) - 2
+    return P, lay(start, P, hold, S, 125, moves={n: ((1, -0.6), (45, 0.0))}, **how)
+
+
+SHARE = lambda a: np.abs(np.sin(a))
+JOBS = {
+    # half way down the forearms at the sides, to the knees before and behind
+    "chasuble": (lambda a: lerp(1.10, 0.63, smooth(0.40, 0.92, SHARE(a))), 0.62),
+    "surplice": (lambda a: lerp(0.88, 0.58, smooth(0.35, 0.92, SHARE(a))), 0.66),
+}
+
+# ------------------------------------------------------------------------------------------------ into bodies.bin
+
+LAID = (49, 30), (33, 20)  # points round and down: DC + 1 and DR, KC + 1 and KR of person-cloth.ts, without the row that turns under
+SIDEWAYS = 0.22  # how much closer the columns stand at the sides, where the arms are: also there
+
+
+def soft(P, rows, cols):
+    """what is finer than the grid that is kept is taken out first"""
+    def pass_(P, sigma, axis, wrap):
+        n = int(np.ceil(sigma * 2.5))
+        k = np.exp(-0.5 * (np.arange(-n, n + 1) / max(sigma, 1e-3)) ** 2)
+        k /= k.sum()
+        if wrap:
+            return sum(w * np.roll(P, i, axis) for i, w in zip(range(-n, n + 1), k))
+        m, at = P.shape[axis], np.arange(P.shape[axis])
+        return sum(w * np.take(P, np.clip(at + i, 0, m - 1), axis) for i, w in zip(range(-n, n + 1), k))
+
+    return pass_(pass_(P, rows, 0, False), cols, 1, True)
+
+
+def sample(P, r, c):
+    i, j = np.minimum(np.floor(r).astype(int), len(P) - 2), np.floor(c).astype(int)
+    u, v = (r - i)[:, None, None], (c - j)[None, :, None]
+    n = P.shape[1]
+    at = lambda a, b: P[a][:, b % n]
+    return (at(i, j) * (1 - v) + at(i, j + 1) * v) * (1 - u) + (at(i + 1, j) * (1 - v) + at(i + 1, j + 1) * v) * u
+
+
+def facing(P):
+    a, b = np.roll(P, -1, 1) - np.roll(P, 1, 1), np.gradient(P, axis=0)
+    N = np.cross(b, a)
+    return N / np.maximum(np.linalg.norm(N, axis=-1, keepdims=True), 1e-9)
+
+
+def clear(Q, B, room=0.004):
+    """so wide a mesh cuts across the forearms the cloth went round: it is pushed off them, to whichever side it is on"""
+    start, Q = Q, Q.copy()
+    u, v = (g.ravel() for g in np.meshgrid(np.linspace(0, 1, 5), np.linspace(0, 1, 5)))
+    W = np.stack([(1 - u) * (1 - v), u * (1 - v), (1 - u) * v, u * v])
+    for _ in range(14):
+        S = np.einsum("ks,kijx->ijsx", W, np.stack([Q[:-1, :-1], Q[:-1, 1:], Q[1:, :-1], Q[1:, 1:]]))
+        push, most = np.zeros((4, *S.shape[:2], 3)), 0
+        for tube_ in (figure(B)[k][14:] for k in (1, 4)):
+            mid = tube_.mean(1)
+            wide = np.linalg.norm(tube_ - mid[:, None], axis=-1).mean(1) - 0.020 + room
+            d = S[..., None, :] - mid
+            l = np.linalg.norm(d, axis=-1)
+            n = (l - wide).argmin(-1)
+            at = np.take_along_axis(l, n[..., None], -1)[..., 0]
+            lack = np.maximum(wide[n] - at, 0)
+            most = max(most, lack.max())
+            away = np.take_along_axis(d, n[..., None, None], -2)[..., 0, :] / np.maximum(at, 1e-4)[..., None] * lack[..., None]
+            # each quad gives way to the worst of its points, its corners by their share in it
+            worst = lack.argmax(-1)
+            w = W.T[worst]
+            step = np.take_along_axis(away, worst[..., None, None], -2)[..., 0, :]
+            push += np.moveaxis(w / (w**2).sum(-1, keepdims=True), -1, 0)[..., None] * step
+        if most < 0.001:
+            break
+        add, n = np.zeros_like(Q), np.zeros(Q.shape[:2])
+        for k, (a, b) in enumerate([(0, 0), (0, 1), (1, 0), (1, 1)]):
+            to = slice(a, len(Q) - 1 + a), slice(b, Q.shape[1] - 1 + b)
+            add[to] += push[k]
+            n[to] += np.linalg.norm(push[k], axis=-1) > 0
+        add /= np.maximum(n, 1)[..., None]
+        add[:, 0] = add[:, -1] = (add[:, 0] + add[:, -1]) / 2
+        Q += add * 0.6
+    far = Q - start
+    far *= np.minimum(1, 0.015 / np.maximum(np.linalg.norm(far, axis=-1, keepdims=True), 1e-6))
+    Q = start + far
+    return Q
+
+
+def pack(poses, out):
+    from mathutils import Vector
+    from mathutils.bvhtree import BVHTree
+
+    rng = np.random.default_rng(7)
+    names, parts = [], []
+    for pose in ("sitFold", "sitKnees"):
+        B, under = Body(poses[pose]), np.load(out / f"gown-{pose}.npz")
+        # a second fall of the same robe, where there is one, so that neighbours differ
+        for name in ("gown", *JOBS, *(f"{n}2" for n in JOBS if (out / f"{n}2-{pose}.npz").exists())):
+            d = np.load(out / f"{name}-{pose}.npz")
+            P, cut, small = d["one"], d["cut"], name == "gown"
+            nc, nr = LAID[1 if small else 0]
+            r = np.linspace(0, 1, nr) ** (1.0 if small else 1.15) * (len(P) - 1)
+            # from the seam behind round to the front and back again
+            c = np.linspace(-PI, PI, nc)
+            c = (c if small else c + SIDEWAYS * np.sin(2 * c)) / (2 * PI) * P.shape[1] + P.shape[1]
+            S = soft(P, len(P) / nr * 0.33, P.shape[1] / nc * 0.33)
+            Q, N = sample(S, r, c), sample(facing(soft(P, 3.5, 3.5) if small else soft(P, 1.4, 1.4)), r, c)
+            N /= np.linalg.norm(N, axis=-1, keepdims=True)
+            if not small:
+                Q = clear(Q, B)
+            # how much of the sky each point sees past the cloth, the body and the chair
+            tris = []
+            pts = []
+            for V, F in [*solids(B), (P.reshape(-1, 3), tube(P))] + ([] if small else [(under["one"].reshape(-1, 3), tube(under["one"]))]):
+                tris += [tuple(i + sum(len(q) for q in pts) for i in f) for f in F]
+                pts.append(V)
+            T = BVHTree.FromPolygons(np.concatenate(pts).tolist(), tris)
+            sky = np.empty(Q.shape[:2])
+            for i in np.ndindex(sky.shape):
+                n = N[i]
+                D = rng.normal(size=(64, 3))
+                D = n + D / np.linalg.norm(D, axis=1, keepdims=True) * 0.98
+                D /= np.linalg.norm(D, axis=1, keepdims=True)
+                at = Q[i] + n * 0.012
+                up = 0.45 + 0.55 * np.clip(D[:, 1] * 2 + 0.6, 0, 1)
+                sky[i] = sum(u for u, q in zip(up, D) if T.ray_cast(Vector(at), Vector(q), 0.8)[0] is None) / up.sum()
+            # back to the figure that stands
+            chest = np.zeros(sky.shape) if small else smooth(0.72, 0.95, Q[..., 1])
+            R = np.stack([np.stack([turn(B.q[b], e) for e in np.eye(3)], -1) for b in (PELVIS, CHEST)])
+            M = R[0] * (1 - chest)[..., None, None] + R[1] * chest[..., None, None]
+            t = (B.p[PELVIS] - R[0] @ B.j[PELVIS]) * (1 - chest)[..., None] + (B.p[CHEST] - R[1] @ B.j[CHEST]) * chest[..., None]
+            I = np.linalg.inv(M)
+            stand, n = np.einsum("...ij,...j", I, Q - t), np.einsum("...ij,...j", I, N)
+            n /= np.linalg.norm(n, axis=-1, keepdims=True)
+            names.append(f"{name}-{pose}")
+            parts.append(np.concatenate([np.round(stand * 5000), np.round(n * 5000), np.round(chest * 5000)[..., None], np.round(sky * 5000)[..., None]], -1).astype("<i2"))
+            print(name, pose, "sky", round(float(sky.mean()), 2), "size", np.abs(Q).max(0).max(0).round(2), flush=True)
+    doc = {k: v for k, v in DOC.items() if k != "robes"}
+    old = {k: v for k, v in doc["parts"].items() if not k.startswith("robe-")}
+    end = max(at + int(np.prod(shape)) * {"i2": 2, "u2": 2}.get(kind.lstrip("<"), 1) for at, kind, shape in old.values())
+    body = bytearray(RAW[4 + _n:][:end])
+    doc["robes"] = names
+    for k, a in zip(names, parts):
+        while len(body) % 4:
+            body.append(0)
+        old[f"robe-{k}"] = [len(body), "i2", list(a.shape)]
+        body += a.tobytes()
+    doc["parts"] = old
+    head = json.dumps(doc, separators=(",", ":")).encode()
+    head += b" " * (-len(head) % 4)
+    to = Path(__file__).resolve().parent.parent / "public" / "people" / "bodies.bin"
+    to.write_bytes(gzip.compress(struct.pack("<I", len(head)) + head + bytes(body), 9, mtime=0))
+    print(to, to.stat().st_size, "bytes")
+
+
+if __name__ == "__main__":
+    if sys.argv[1] == "pack":
+        pack(json.loads(Path(sys.argv[2]).read_text()), Path(sys.argv[3]))
+        sys.exit()
+    poses, out = json.loads(Path(sys.argv[1]).read_text()), Path(sys.argv[2])
+    out.mkdir(parents=True, exist_ok=True)
+    for pose in ("sitFold", "sitKnees"):
+        B, at = Body(poses[pose]), out / f"gown-{pose}.npz"
+        if not at.exists():
+            cut, got = gown(B)
+            np.savez(at, cut=cut, one=got)
+            print(at.name, "done", flush=True)
+        under = np.load(at)["one"]
+        for name, (reach, slope) in JOBS.items():
+            if sys.argv[3:] and f"{name}-{pose}" not in sys.argv[3:]:
+                continue
+            cut, got = over(B, reach, slope, under, bend=0.8 if name == "chasuble" else 0.3)
+            np.savez(out / f"{name}-{pose}.npz", cut=cut, one=got)
+            print(name, pose, "done", flush=True)

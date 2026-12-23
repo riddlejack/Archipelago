@@ -213,6 +213,15 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
     w.data["tops"] = {r: dems[r].height for r in (0, 1) if np.median(dems[r].native) > 10 and covers[r] is not None and (covers[r] == 50).mean() > .05}
     under = w.grids[1].window(wide)
     G.append(dem.bare(sheet, wide, *(None if a is None else a[under].repeat(4, 0).repeat(4, 1) for a in (leaves[1] and leaves[1].top, covers[1]))))
+    if covers[1] is not None and np.median(dems[1].native) > 5:  # a coarser survey round a fine one may be well off in a town
+        g, wider = w.grids[0], w.grids[1]
+        if got := dem.carried(dems[0], g, G[1], wider, ndimage.gaussian_filter((covers[1] == 50).astype(np.float32), 40 / wider.cell)):
+            off, sure = got
+            G[1] = G[1] - off
+            x, z = g.centres()
+            G[0] = (G[0] * sure + wider.sample(G[1], x, z) * (1 - sure)).astype(np.float32)
+            G[-1] = (G[-1] - wider.sample(off, *wide.centres())).astype(np.float32)
+            w.note("ground under the town", "inferred", "", f"where the finer survey ends the coarser one was up to {np.abs(off).max():.0f} m off; what it is off by was carried on under the houses")
     log(f"terrain {G[1].min():.0f} to {G[1].max():.0f} m")
 
     # --- LiDAR
@@ -475,6 +484,9 @@ def _classes(w: World):
             if r == 0 and (brow := surface.brow(ground, face, g.cell, w.data["sats"][0])).any():
                 brow = np.where(np.isin(k, (surface.GRASS, surface.FOREST, surface.SCRUB, surface.GRAVEL)), np.kron(brow, np.ones((2, 2), np.uint8)), 0)
                 k[brow == 1], k[brow == 2] = surface.SOIL, surface.SCRUB
+        if r < 2 and sand is not None and face is not None:
+            up = lambda q: np.kron(q, np.ones((2, 2), q.dtype)) if r == 0 else q
+            k = surface.to_the_foot(k, up(sand), up(face), up(ground) + w.origin_elevation, slope, grid.cell)
         if r == 0 and (leaf := upright.leaves(w)) is not None:
             k[np.kron(leaf, np.ones((2, 2), bool)) & np.isin(k, (surface.SAND, surface.SOIL, surface.ROCK, surface.GRAVEL, surface.GRASS))] = surface.SCRUB
         if (gone := w.data.get("behind", {}).get(r)) is not None:
@@ -505,6 +517,8 @@ def _classes(w: World):
             sat = surface.relight(sat, k, np.kron(ground, np.ones((2, 2), np.float32)) if r == 0 else ground, grid.cell)
         if sat is not None and sand is not None:
             sat = surface.beach(sat, k == surface.SAND)
+        if sat is not None and r < 2 and (sea := (w.data.get("sea") or {}).get(r)) is not None:
+            sat = surface.undyed(sat, np.kron(sea, np.ones((k.shape[0] // sea.shape[0],) * 2, bool)), g.cell * g.n / k.shape[0])
         det = None
         scan = w.data["scans"][r] if r < 2 else None
         if r == 0 and scan is not None:
@@ -1230,6 +1244,7 @@ def build(w: World, log=None) -> World:
     log("ground painted")
     column.find(w, log)
     blocks.crags(w)
+    relief.cleave(w)
     relief.settle(w)
     w.data.pop("lay")
     if strata.lay(w):
