@@ -219,11 +219,18 @@ export function leaves(): THREE.BufferGeometry {
   const heart = (i: number, j: number): [V3, V3] => { const a = (i / 7) * Math.PI * 2, e = -0.9 + (j / 3) * 2.4, c = Math.cos(e) * 0.37; return [[Math.cos(a) * c, 0.45 + Math.sin(e) * 0.36, 0.5 - Math.sin(a) * c], o]; };
   s.look(0.32);
   for (let j = 0; j < 3; j++) for (let i = 0; i < 7; i++) s.face([heart(i, j), heart(i + 1, j), heart(i + 1, j + 1), heart(i, j + 1)]);
-  for (let i = 0; i < 84; i++) {
-    const a = r(i, 4) * 6.283, up = r(i, 2) * 1.5 - 0.5, c = Math.sqrt(Math.max(0, 1 - up * up)), q = 0.34 + r(i, 3) * 0.16, d = new THREE.Vector3(Math.sin(a) * c, up, Math.cos(a) * c), bloom = i % 6 === 0, l = bloom ? 0.034 : 0.06 + r(i, 6) * 0.045, w = bloom ? 0.034 : l * 0.5;
+  for (let i = 0; i < 150; i++) {
+    const a = r(i, 4) * 6.283, up = r(i, 2) * 1.5 - 0.5, c = Math.sqrt(Math.max(0, 1 - up * up)), q = 0.34 + r(i, 3) * 0.16, d = new THREE.Vector3(Math.sin(a) * c, up, Math.cos(a) * c), bloom = i % 9 === 0, l = bloom ? 0.026 : 0.034 + r(i, 6) * 0.032, w = bloom ? 0.026 : l * 0.46;
     const f = d.clone().add(new THREE.Vector3(r(i, 7) - 0.5, r(i, 8) * 0.9 - 0.2, r(i, 9) - 0.5)).normalize(), t = new THREE.Vector3().crossVectors(f, d).normalize(), k: V3 = [d.x * q, 0.46 + d.y * q, 0.5 + d.z * q];
     const at = (u: number, v: number): [V3, V3] => [k, [f.x * u + t.x * v, f.y * u + t.y * v, f.z * u + t.z * v]], n = d.clone().multiplyScalar(0.9).add(new THREE.Vector3(r(i, 10) - 0.5, r(i, 11), r(i, 12) - 0.5).multiplyScalar(0.7)).normalize().toArray() as V3;
-    s.look(0.6 + r(i, 13) * 0.55 * (0.7 + up * 0.4), bloom ? GLOW.bloom : 0).face([at(-l, 0), at(0, w), at(l, 0), at(0, -w)], n);
+    s.look(0.6 + r(i, 13) * 0.55 * (0.7 + up * 0.4), bloom ? GLOW.bloom : 0);
+    if (bloom) { s.face([at(-l, 0), at(0, w), at(l, 0), at(0, -w)], n); continue; }
+    // a leaf: folded along its rib, widest near the stalk, its tip hanging
+    const rib = (u: number, sag: number): [V3, V3] => { const [o0, e] = at(u, 0); return [o0, [e[0] - n[0] * sag, e[1] - n[1] * sag, e[2] - n[2] * sag]]; };
+    for (const v of [1, -1]) {
+      const m = t.clone().multiplyScalar(-0.35 * v).add(new THREE.Vector3(...n)).normalize().toArray() as V3, wide = at(-l * 0.25, w * v), mid = rib(l * 0.3, w * 0.35);
+      for (const half of [[rib(-l, 0), wide, mid], [wide, rib(l, w * 0.9), mid]]) s.face(v > 0 ? half : half.reverse(), m);
+    }
   }
   return s.done();
 }
