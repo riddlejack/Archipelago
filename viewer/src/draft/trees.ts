@@ -8,10 +8,10 @@ import type { Seen } from './sat';
 type Kind = Kit['trees']['kinds'][number];
 const MOST = 210_000;
 
-export function trees(plot: Plot, on: Grounds, sats: (Seen | null)[]): Part & { count: number } {
+export function trees(plot: Plot, on: Grounds, sats: (Seen | null)[]): Part & { count: number; /** x, z and how thick, of every trunk a street's length off */ trunks: number[][] } {
   const { kit, frame } = plot, by = (w: Kind['where']) => kit.trees.kinds.filter((k) => k.where === w && k.share > 0);
   const wood = by('wood'), street = by('street').length ? by('street') : wood, garden = by('garden').length ? by('garden') : street, scrub = by('scrub').length ? by('scrub') : wood;
-  if (!kit.trees.kinds.length) return { files: {}, doc: {}, count: 0 };
+  if (!kit.trees.kinds.length) return { files: {}, doc: {}, count: 0, trunks: [] };
   const T: { x: number; z: number; k: Kind; h: number; r: number; s: number; d: number; c: number }[] = [];
   // every tree is drawn by lot from where on Earth it stands, so that the drafts next to this one have the same
   const [ex, ez] = frame.corner;
@@ -125,7 +125,7 @@ export function trees(plot: Plot, on: Grounds, sats: (Seen | null)[]): Part & { 
     for (let c = 0; c < 3; c++) f.setUint8(o + 16 + c, Math.min(255, Math.round(t.k.colour[c] * t.c)));
     f.setUint8(o + 19, Math.min(127, Math.round(t.s)));
   }
-  return { files: { 'trees.gzb': raw }, doc: { trees: { file: 'trees.gzb', count: n, library: kit.trees.library as never } }, count: n };
+  return { files: { 'trees.gzb': raw }, doc: { trees: { file: 'trees.gzb', count: n, library: kit.trees.library as never } }, count: n, trunks: T.filter((t) => t.d < 420 * 420).map((t) => [t.x, t.z, t.h * 0.025, t.r, t.h]) };
 }
 
 /** Whether houses stand round a spot: the share of a ring of points that are built on. */

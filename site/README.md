@@ -15,7 +15,7 @@ What a host has to serve, beside `dist/`:
 | `worlds/index.json`, `worlds/…` | places built in full: `[{id, name, at, within, path, picture, version, built}]`, `path` from the page | `python -m photocopy publish` |
 | `earth/index.json` | places people have worked on, and who; `earth/<id>/before-1.jpg` and `after-1.jpg` if there are pictures of the difference | the review of places |
 
-The last two may be missing. `VITE_DATA=https://elsewhere/data/ npm run build` looks for the data on another host, which then has to allow this one (CORS).
+The last two may be missing. `VITE_DATA=https://elsewhere/data/ npm run build` looks for the data on another host, which then has to allow this one (CORS). `VITE_HOME=https://the.site npm run build` puts the picture of a link (`card.jpg`, made by `tools/card.py`) into the page's head.
 
 | file | |
 | --- | --- |

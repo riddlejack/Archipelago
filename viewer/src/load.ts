@@ -58,8 +58,12 @@ export interface PlantsDoc {
   bushes: { form: string; leaf: Rgb; h: [number, number]; per: Record<string, number>; wide: number; bloom: Rgb | null; wet: [number, number] | null; slope: number; fed?: [number, number] | null; brush?: import('./plant-bush').BrushDoc }[];
   flowers: { form: string; colour: Rgb; eye: Rgb; size: number; h: [number, number]; per: Record<string, number>; months: [number, number] }[];
   edge: { reed: number; sedge: number; h: [number, number]; leaf: Rgb } | null;
+  /** the same place in its twelve months, January first: how brown its wild grass and its lawns stand, how much of what fell from the trees still lies, the share of trees that drop their leaves.
+   *  `now` is the month it was made for. A month tells only what differs then; a bush: its form, leaf, flowers and which of `brushes` it wears */
+  year?: { now: number; wild: number[]; lawn: number[]; fallen: number[]; leafy: number; brushes: Record<string, import('./plant-bush').BrushDoc>;
+    months: { straw: number; sward?: number[][]; flowers?: PlantsDoc['flowers']; edge?: Rgb; bushes: ([string, Rgb, Rgb | null, string | null] | null)[] }[] };
   /** hedges and beds, each plant where it was put (photocopy/garden.py): seven floats for each, its kind, x, z, height, turn, width and lightness. `box`: how long and how broad a piece of hedge is, metres, and how ragged */
-  garden?: { kinds: { form: string; leaf: Rgb; bloom: Rgb | null; h: [number, number]; box?: [number, number, number] }[]; file: string };
+  garden?: { kinds: { form: string; leaf: Rgb; bloom: Rgb | null; h: [number, number]; /** the months it flowers in, and what it is in winter: green, twigs, gone */ months?: [number, number]; winter?: string; box?: [number, number, number] }[]; file: string };
   /** a byte a metre of the near ring: 0 nothing known, 1-250 a bush's height in cm, 254 cut grass, 255 built on */
   low?: { file: string; n: number };
   /** the same squares: how well a river feeds what grows there, 0 to 255; on a bar, how far it is from bare stones to turf */
@@ -98,7 +102,7 @@ export interface WorldDoc {
   close?: Pick<Ring, 'half' | 'cx' | 'cz' | 'cell' | 'height' | 'sky'> | null;
   buildings?: {
     vertices: number; triangles: number; count: number; walls: number; stride: number; position: string; origin: string; normal: string; uv: string; kind: string; index: string; building: string;
-    row: string; rows: string; facts: string; spans: string; shops: { n: string | null; k: number; c: string }[]; shop_row: number;
+    row: string; rows: string; facts: string; spans: string; shops: { n: string | null; k: number; c: string; /** what the map calls it */ t?: string }[]; shop_row: number;
     /** what stands on the roofs (photocopy/rooftops.py) */
     items?: string;
   };
