@@ -13,7 +13,7 @@ import numpy as np
 import shapely
 from scipy import ndimage, spatial
 
-from . import surface
+from . import cliffs, surface
 
 COARSE = 8.0  # metres between the survey's points from which on this is done
 CLIMB = {"motorway": .06, "trunk": .07, "primary": .08, "secondary": .1, "tertiary": .12}  # the steepest for long; else:
@@ -35,7 +35,7 @@ def _points(roads: list) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray
         pairs.append(np.stack([np.arange(n - 1), np.arange(1, n)], 1) + n0)
         n0 += n
     at = np.concatenate(at)
-    meet = spatial.cKDTree(at).query_pairs(1.0, output_type="ndarray")
+    meet = spatial.cKDTree(at).query_pairs(.75 * STEP, output_type="ndarray")  # where two cross, their nearest points can be this far apart
     return at, np.concatenate(side), np.concatenate(reach), np.concatenate(most), np.concatenate([*pairs, meet.reshape(-1, 2)])
 
 
@@ -87,17 +87,31 @@ def lay(ground: np.ndarray, g, at: np.ndarray, up: np.ndarray, reach: np.ndarray
     return out.reshape(ground.shape).astype(ground.dtype)
 
 
+def _coarse(w) -> list[int]:
+    """The sheets of ground that no better survey has: the first two rings, and the finer sheet that lies ahead on the second."""
+    return [r for r in (0, 1, cliffs.WIDE) if (r == cliffs.WIDE or r < len(w.ground)) and np.median(cliffs.native(w, r)) >= COARSE and w.data["scans"][1 if r == cliffs.WIDE else r] is None]
+
+
+def _bring(w, at: np.ndarray, up: np.ndarray, reach: np.ndarray) -> None:
+    for r in _coarse(w):
+        cliffs.put(w, r, lay(cliffs.ground(w, r), cliffs.grid(w, r), at, up, reach))
+
+
 def cut(w) -> None:
     """Every driven road of a world whose survey is too coarse to hold it."""
-    todo = [r for r in (0, 1) if r < len(w.ground) and np.median(w.data["native"][r]) >= COARSE and w.data["scans"][r] is None]
     roads = [s for s in w.data["mid"].get("segment", []) if s.props.get("class") in surface.CARRIAGE and s.props.get("subtype") == "road" and
              s.geom.geom_type == "LineString" and s.geom.length > 8 and not surface.raised(s)]
-    if not todo or not roads:
+    if not roads or not _coarse(w):
         return
-    at, up, reach = profile(roads, w.height)
+    at, up, reach = w.data["shelf"] = profile(roads, w.height)
     was = w.height(*at.T)
-    for r in todo:
-        w.ground[r] = lay(w.ground[r], w.grids[r], at, up, reach)
+    _bring(w, at, up, reach)
     near = w.grids[0].contains(*at.T)
     if near.any() and (much := float(np.quantile(np.abs(up - was)[near], .9))) > .8:
         w.note("roads on slopes", "inferred", "Overture Maps", f"brought to a climb a road can have, by up to {much:.0f} m, and the ground beside them to the road: the survey here is too coarse to show either")
+
+
+def again(w) -> None:
+    """Once more when the cliffs have been given back their edge, for they are drawn upright right across whatever ran up a slope."""
+    if kept := w.data.pop("shelf", None):
+        _bring(w, *kept)

@@ -1024,6 +1024,7 @@ def build(w: World, log=None) -> World:
     shelf.cut(w)
     falls.plunge(w)
     cliffs.sharpen(w)
+    shelf.again(w)
     strata.bring(w, w.data.get("wall_files") or [])
     upright.rounds(w, log)
     w.ground[1] = cliffs.plumb(w.ground[1], w.grids[1].cell)
