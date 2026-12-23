@@ -75,7 +75,9 @@ export class Traffic {
     this.entries = roads.lanes.filter((l) => (l.driven || l.ridden || l.bus) && !l.pocket && roads.nodes[l.dir ? l.road.b : l.road.a].gate);
     this.hush(quiet);
     const lanes = roads.lanes.filter((l) => (l.driven || l.ridden) && l.use !== 'bus' && !l.pocket && l.len > 9), town = (l: Lane): number => { const p = along(l, l.len / 2, this.f); return Math.min(1, (l.road.deck ? shores(built, p.x, p.z) : built.density(p.x, p.z)) / 0.3); };
-    const wish = lanes.map((l) => (l.use === 'cars' && l.driven ? (l.len / 100) * ((FLOW[l.road.c] ?? 1) / 2.7) * (0.25 + 0.75 * town(l)) : 0)), h = byHour(look.by_hour[weekend ? 1 : 0], hour) * (look.busy ?? 1), total = wish.reduce((a, b) => a + b, 0) * h;
+    // out in the country it is the land's cars that count, not the street's trade: few where they are old, or where most ride something smaller
+    const small = look.bodies_open.motorcycle + look.bodies_open.scooter || 0, far = Math.max(0.35, Math.min(1, (20 - (look.age ?? 12)) / 8, 1.1 - 1.5 * small));
+    const wish = lanes.map((l) => (l.use === 'cars' && l.driven ? (l.len / 100) * ((FLOW[l.road.c] ?? 1) / 2.7) * (l.road.open ? far : 1) * (0.25 + 0.75 * town(l)) : 0)), h = byHour(look.by_hour[weekend ? 1 : 0], hour) * (look.busy ?? 1), total = wish.reduce((a, b) => a + b, 0) * h;
     // the emptiest road in the hills has somebody on it now and then
     const open = lanes.reduce((s, l) => s + (l.road.rank > 1 && l.use === 'cars' ? l.len : 0), 0), all = Math.max(total, Math.min(3, open / 700));
     const share = (b: Record<string, number>): number => { let q = 0, s = 0; for (const k in b) { s += b[k]; if (TWO.has(k)) q += b[k]; } return q / (s || 1); }, two = riding ? share(look.bodies) : 0;
@@ -406,8 +408,9 @@ export class Traffic {
     const see = (g: number, v: number, w: Why = 'queue', who = -1): void => { if (g < gap) { gap = g; u = v; why = w; foe = who; } };
     const reach = 14 + half + c.v * 1.6 + (c.v * c.v) / (2 * COMFORT);
     this.think(c, c.sure + 1);
-    // whoever is in front on a lane that begins `base` metres on, if they are in the way: two cars always are
-    const beside = (o: Car, lat: number, more = 0): boolean => (!c.two && !o.two) || Math.abs(lat - c.lat) < (c.wid + o.wid) / 2 + (c.two && o.two ? 0.2 : 0.28) + more;
+    // whoever is in front on a lane that begins `base` metres on, if they are in the way: two cars always are, and
+    // whoever is on the way over from the next lane has all that lies between before them
+    const beside = (o: Car, lat: number, more = 0): boolean => (!c.two && !o.two) || (c.tail ? Math.max(Math.min(c.lat, 0) - lat, lat - Math.max(c.lat, 0)) : Math.abs(lat - c.lat)) < (c.wid + o.wid) / 2 + (c.two && o.two ? 0.2 : 0.28) + more;
     const scan = (l: Lane, base: number): boolean => {
       let near = false;
       for (const o of this.on[l.id]) { const d = base + o.s; if (o !== c && d > 0 && beside(o, o.lat)) { see(d - (o.len + c.len) / 2, o.v, 'queue', o.id); near = true; } }
@@ -415,6 +418,8 @@ export class Traffic {
       for (const o of this.ghosts[l.id]) { const d = base + this.across(o, l); if (o !== c && d > 0 && !c.two && !o.sure) near = true; if (o !== c && d > 0 && (!c.two || beside(o, this.aside(o, l)))) see(d - (o.len + c.len) / 2, o.v, 'queue', o.id); }
       return near;
     };
+    // and those on two wheels in the lane it is leaving
+    if (c.tail) for (const o of this.by[c.tail.id]) { const d = this.across(o, c.lane) - c.s; if (d > 0 && beside(o, this.aside(o, c.lane))) see(d - (o.len + c.len) / 2, o.v, 'queue', o.id); }
     // the first crossing on a lane where somebody is, or wants to be
     const zebra = (l: Lane, base: number): boolean => {
       for (const x of l.crosses) {

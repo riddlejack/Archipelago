@@ -18,6 +18,17 @@ export const mirrored = (x: Strip[]): Strip[] => x.map(([a, b, u, d]): Strip => 
 export const OVER = 2.5;
 /** a lane both ways use is wide enough for two cars to edge by each other from here on; anything narrower holds one way at a time */
 const PASS = 4.2;
+/** How sharp the sharpest bend of a line is, over a car's length: 1 over its radius, and nothing where that is broad. Two cars that meet
+ *  there need more room, as each cuts the corner. */
+function crook(p: Path): number {
+  const k = Math.max(1, Math.round(4 / p.step));
+  let most = 0;
+  for (let i = k; i < p.n - k; i++) {
+    const a = Math.atan2(p.x[i] - p.x[i - k], p.z[i] - p.z[i - k]), b = Math.atan2(p.x[i + k] - p.x[i], p.z[i + k] - p.z[i]);
+    most = Math.max(most, Math.abs(Math.atan2(Math.sin(b - a), Math.cos(b - a))) / (k * p.step));
+  }
+  return most > 1 / 16 ? most : 0;
+}
 const PARKABLE = new Set(['secondary', 'tertiary', 'residential', 'living_street', 'unclassified']);
 /** the more, the sooner it goes first where two meet */
 export const RANK: Record<string, number> = { motorway: 7, trunk: 6, primary: 5, secondary: 4, tertiary: 3, unclassified: 2, residential: 2, living_street: 1, service: 0, unknown: 0 };
@@ -505,7 +516,7 @@ export class Roads {
       }
       for (const [a, b, use, way] of mine) if (!way && use === 'cars') {
         // one strip for both ways: each to its own side of it, or by turns
-        const wide = b - a, o = wide >= PASS ? wide / 2 - 1.12 : 0, mid = (a + b) / 2, shared = o ? 1 : 2;
+        const wide = b - a, o = wide >= PASS + (r.line.len < 200 ? 6 * crook(r.line) : 0) ? wide / 2 - 1.12 : 0, mid = (a + b) / 2, shared = o ? 1 : 2;
         for (const d of [0, 1] as const) { const off = mid + o * keep * (d ? -1 : 1); r.lanes[d].push(put(d, 0, off, [off - a, b - off], 'cars', { shared })); }
       }
       for (const [a, b, use, way] of r.strips) {
