@@ -20,6 +20,13 @@ OLD = {"PT/Lisboa": .85, "PT/Lisbon": .85, "PT/Porto": 1.0, "US/New Orleans": 1.
        "GB/Blackpool": .2, "US/Memphis": 1.0, "US/Dallas": .8, "TR/İstanbul": .3, "HU/Budapest": .15, "CZ/Praha": .06, "AU/Melbourne": .12, "RO/București": .1, "HK/": 1.0, "US/Philadelphia": .6, "CA/Toronto": .03}
 
 
+# how the ones everybody knows are painted: body, and the second colour of the window band; others go by the livery in traffic_tables.py
+PAINT = {"PT/Lisboa": dict(old=("yellow", "white"), modern=("yellow", "white")), "PT/Lisbon": dict(old=("yellow", "white"), modern=("yellow", "white")), "PT/Porto": dict(old=("#7a3b1e", "cream")),
+         "IT/Milano": dict(old=("#d9a400", "cream"), modern=("green", "white")), "IT/Milan": dict(old=("#d9a400", "cream"), modern=("green", "white")), "US/New Orleans": dict(old=("#4a5a34", "#8a3a22")),
+         "US/San Francisco": dict(old=("green", "cream")), "BR/Rio de Janeiro": dict(old=("yellow", "cream")), "HK/": dict(old=("green", "cream")), "HU/Budapest": dict(old=("yellow", "white"), modern=("yellow", "white")),
+         "AU/Melbourne": dict(old=("#5b1f22", "cream"), modern=("white", "#6aa84a")), "CZ/": dict(old=("red", "cream"), modern=("red", "white")), "CH/Zürich": dict(modern=("#1f5fa8", "white")), "AT/Wien": dict(modern=("red", "white")), "AT/Vienna": dict(modern=("red", "white"))}
+
+
 def _pieces(w) -> list[np.ndarray]:
     """Every length of tram track on the ground, or on a bridge that streets run over too."""
     box, out, seen = shapely.box(-REACH, -REACH, REACH, REACH), [], set()
@@ -99,7 +106,8 @@ def find(w) -> dict | None:
     halts = [f for f in w.data["near"].get("infrastructure", []) if f.props.get("class") in ("stop_position", "platform", "bus_stop") and f.geom.length < 200]
     streets = [f for f in w.data["near"].get("segment", []) if f.props.get("subtype") == "road" and f.name]
     tree = shapely.STRtree([f.geom for f in streets])
-    town = next((v for k, v in OLD.items() if k.split("/")[0] == cc and (not k.split("/")[1] or k.split("/")[1] in (w.place.get("locality"), w.place.get("county")))), 0.0)
+    here = lambda t, other: next((v for k, v in t.items() if k.split("/")[0] == cc and (not k.split("/")[1] or k.split("/")[1] in (w.place.get("locality"), w.place.get("county")))), other)
+    town = here(OLD, 0.0)
     sf = cc == "US" and "San Francisco" in (w.place.get("locality"), w.place.get("county"))
     tracks, cable = [], 0.0
     for c in runs:
@@ -121,4 +129,4 @@ def find(w) -> dict | None:
     if not tracks:
         return None
     w.note("tram tracks", "mapped", "Overture Maps, OpenStreetMap", f"{sum(shapely.LineString(t['line']).length for t in tracks) / 1000:.1f} km of rail in the streets, with {sum(len(t['stops']) for t in tracks)} stops" + (", among them San Francisco's cable cars" if cable else ""))
-    return dict(tracks=tracks, old=town, left=cc in LEFT)
+    return dict(tracks=tracks, old=town, left=cc in LEFT, paint=here(PAINT, {}))
