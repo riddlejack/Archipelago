@@ -398,7 +398,7 @@ def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None,
             off = np.where(l2 > 0, np.abs(np.log((r2 + 1e-5) / (raw + 1e-5))), np.inf)
             take = rim & (off < best)
             best[take] = off[take]
-            q[take] = (r2 * by[l2])[take]  # as far off as the thing itself, not half way to what is behind it
+            q[take] = (np.maximum(raw, r2) * by[l2])[take]  # as near as the thing itself, not half way to what is behind it
     if surveyed:
         q[lies] = floor[lies]
         if (world.data.get("scans") or [None])[0] is not None:
