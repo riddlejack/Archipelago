@@ -427,8 +427,12 @@ export class Ride {
   private still = 0;
 
   private ahead: { of: object; to: { p: Path; lane: Lane | null; turn: Turn | null; s: number; off: number } | null } | null = null;
-  /** Choose anew at the next junction. */
-  reroute(): void { this.ahead = null; }
+  /** Choose anew at the next junction; and where a way is laid down that begins in another lane, over into that one. */
+  reroute(): void {
+    this.ahead = null;
+    const f = this.route?.from;
+    if (f && this.led && this.way?.p !== f.lane) this.way = { p: f.lane, lane: f.lane, turn: null, s: f.s, off: this.edge(f.lane) };
+  }
   /** What comes after a piece of the way; the same answer until it is taken. */
   private after(w: { p: Path; lane: Lane | null; turn: Turn | null }): { p: Path; lane: Lane | null; turn: Turn | null; s: number; off: number } | null {
     if (w.turn) return { p: w.turn.to, lane: w.turn.to, turn: null, s: 0, off: this.edge(w.turn.to) };
@@ -436,7 +440,7 @@ export class Ride {
     const l = w.lane!, fit = l.turns.filter((t) => t.to.use !== 'bus' && (t.to.ridden || t.to.driven));
     let sum = 0;
     const k = fit.map((t) => (t.hand === 0 ? 3.2 : 0.8) * (t.to.node.gate ? 0.05 : 1) * (0.4 + Math.min(1, t.to.len / 80)) * (t.to.use === 'cycle' ? 2.5 : 1) * (t.to.road.rank > 5 ? 0.1 : 1)).map((v) => (sum += v));
-    const r = hash(this.picks, 611) * sum, t = fit.find((q) => this.route?.turns.has(q)) ?? fit[k.findIndex((v) => v >= r)], back = l.road.lanes[l.dir ? 0 : 1]?.find((q) => q.use !== 'bus');
+    const r = hash(this.picks, 611) * sum, t = l.turns.find((q) => this.route?.turns.has(q)) ?? fit[k.findIndex((v) => v >= r)], back = l.road.lanes[l.dir ? 0 : 1]?.find((q) => q.use !== 'bus');
     const to = t ? { p: t, lane: null, turn: t, s: 0, off: 0 } : back ? { p: back, lane: back, turn: null, s: 0, off: this.edge(back) } : null;
     this.ahead = { of: w.p, to };
     return to;
