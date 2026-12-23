@@ -57,7 +57,7 @@ def test_a_place_gets_its_own_trees(place, latin):
 def test_casting_keeps_the_trees_and_holds_only_a_few_kinds():
     rng, here = np.random.default_rng(1), flora.at(48.86, 2.29)
     T = np.column_stack([rng.uniform(-400, 400, (3000, 2)), rng.uniform(1, 25, 3000)])
-    kind = rng.choice([trees.OAK, trees.SPRUCE, trees.PINE, trees.COTTONWOOD, trees.SHRUB], 3000)
+    kind = rng.choice([trees.OAK, trees.SPRUCE, trees.PINE, trees.COTTONWOOD, trees.LIME, trees.SHRUB], 3000)
     out, held, seen = library.cast(T, kind, here, np.full(3000, 40.), np.zeros(3000), np.full(3000, .5), rng)
     assert len(out) == 3000 and out.max() < len(held) <= library.MOST
     assert (out[T[:, 2] < library.SAPLING] < 0).all()
