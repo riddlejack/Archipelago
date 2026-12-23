@@ -192,15 +192,15 @@ function bloom(b0: Bloom, seed: number): Plant {
   const thistleHead = (c: THREE.Vector3, up: THREE.Vector3, k: number, open: number, rank: number) => {
     const R0 = S * k, dry = open < 0.35, [x, z] = face(c, up), at = c.clone().addScaledVector(up, R0 * 0.75);
     g.group(rank, c);
-    ball(at, R0 * 0.62, dry ? [.20, .145, .085] : [.105, .092, .055], 1.05, 1);
+    ball(at, R0 * (prickly ? 0.56 : 0.62), dry ? [.20, .145, .085] : prickly ? [.07, .072, .035] : [.105, .092, .055], 1.05, 1);
     // bracts stand off the bulb; above it the brush, purple while it is open, brown when it is done
-    const M = prickly ? 96 : 46, B0 = prickly ? 34 : 18;
+    const M = prickly ? 156 : 46, B0 = prickly ? 84 : 18; // (a true thistle's bulb is all bracts, broad ones that end in a spine)
     for (let i = 0; i < M; i++) {
-      const brush = i >= B0, a = i * GOLDEN, q = brush ? Math.sqrt((i - B0) / (M - B0)) : 0, lat = brush ? 0 : -0.35 + (i / B0) * 1.1;
+      const brush = i >= B0, a = i * GOLDEN, q = brush ? Math.sqrt((i - B0) / (M - B0)) : 0, lat = brush ? 0 : prickly ? -0.95 + (i / B0) * 1.85 : -0.35 + (i / B0) * 1.1;
       const out = x.clone().multiplyScalar(Math.cos(a)).addScaledVector(z, Math.sin(a)), s = up.clone().cross(out).normalize();
-      const from = brush ? at.clone().addScaledVector(up, R0 * 0.45).addScaledVector(out, R0 * 0.36 * q) : at.clone().addScaledVector(out, R0 * 0.6 * Math.cos(lat)).addScaledVector(up, R0 * 0.62 * Math.sin(lat));
-      const way = brush ? up.clone().addScaledVector(out, q * (0.35 + open * 0.9)).normalize() : out.clone().addScaledVector(up, 0.45 + lat * 0.5).normalize(), len = R0 * (brush ? 0.5 + open * 0.55 : 0.42), w = R0 * (brush ? (prickly ? 0.085 : 0.10) : 0.075);
-      const col = brush ? (dry ? scale([.34, .24, .15], 0.7 + r() * 0.6) : scale(b.colour, 0.65 + r() * 0.8)) : scale(dry ? [.26, .19, .11] : [.15, .14, .075], 0.8 + r() * 0.5), n = way.clone().add(out).normalize();
+      const from = brush ? at.clone().addScaledVector(up, R0 * 0.45).addScaledVector(out, R0 * (prickly ? 0.46 : 0.36) * q) : at.clone().addScaledVector(out, R0 * 0.6 * Math.cos(lat)).addScaledVector(up, R0 * 0.62 * Math.sin(lat));
+      const way = brush ? up.clone().addScaledVector(out, q * (prickly ? 0.7 + open * 1.1 : 0.35 + open * 0.9)).normalize() : out.clone().addScaledVector(up, 0.45 + lat * 0.5).normalize(), len = R0 * (brush ? 0.5 + open * 0.55 : 0.42), w = R0 * (brush ? (prickly ? 0.075 : 0.10) : prickly ? 0.15 : 0.075);
+      const col = brush ? (dry ? scale([.34, .24, .15], 0.7 + r() * 0.6) : scale(b.colour, 0.65 + r() * 0.8)) : scale(dry ? [.26, .19, .11] : prickly ? (r() < 0.4 ? [.12, .055, .07] : [.10, .115, .05]) : [.15, .14, .075], 0.7 + r() * 0.7), n = way.clone().add(out).normalize();
       const A = from.clone().addScaledVector(s, -w), B = from.clone().addScaledVector(s, w), T = from.clone().addScaledVector(way, len * (0.85 + r() * 0.3));
       g.tri(g.vert(A.x, A.y, A.z, n, ...FLAT(), scale(col, 0.7), 0.7), g.vert(B.x, B.y, B.z, n, ...FLAT(), scale(col, 0.7), 0.7), g.vert(T.x, T.y, T.z, n, ...FLAT(), scale(col, 1.2), 1));
     }
