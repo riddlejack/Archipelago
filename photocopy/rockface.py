@@ -121,6 +121,26 @@ def lay(f: Face, P: np.ndarray, err: np.ndarray, reach: float = 12.0) -> Face:
     return f
 
 
+def settle(line: np.ndarray, low: float, high: float, P: np.ndarray, err: np.ndarray, reach: float = 12.0, round: float = 3.0,
+           turns: int = 3, cell: float = .15) -> np.ndarray:
+    """A ring moved to the middle of what was measured, and rounded (`round` metres). A survey draws a stack's foot with sharp
+    corners; at a sharp corner a whole wedge of rock would share one column of the face, and stand out as a stripe."""
+    import cv2
+    for _ in range(turns):
+        f = lay(hang(line, cell, low, high, ring=True), P, err, reach)
+        s = np.where(f.error < .6, f.stand, np.nan)[int(f.rows * .3):int(f.rows * .8)]
+        known = np.isfinite(s).sum(0) > 3
+        if known.mean() < .1:
+            return line
+        s = np.where(known, np.nanmedian(np.where(known, s, 0), 0), np.nan)
+        at = np.arange(len(s))
+        s = np.interp(at, at[known], s[known], period=len(s)).astype(np.float32)
+        s = cv2.medianBlur(np.tile(s, 3)[None], 5)[0][len(s):2 * len(s)]
+        p = f.path + f.out * ndimage.gaussian_filter1d(s, round / 2 / cell, mode="wrap")[:, None]
+        line = ndimage.gaussian_filter1d(p, round / cell, axis=0, mode="wrap")[::4]
+    return line
+
+
 def drape(f: Face, h: np.ndarray, x: np.ndarray, z: np.ndarray, reach: float = 60.0) -> Face:
     """Fill a face's shape from a survey seen from above: at each height, the outermost ground that high. For walls that no
     two photos can measure, or not as well as the survey does. Where the survey never reaches a height, nothing is known."""
@@ -376,14 +396,20 @@ def steady(f: Face, seen: list[tuple[np.ndarray, np.ndarray]], looks: list, broa
     return out, drop.sum((1, 2)) / np.maximum(have.sum((1, 2)), 1)
 
 
-def calm(f: Face, along: float = 1.6, up: float = .06, step: float = .25) -> Face:
+def calm(f: Face, along: float = 1.6, up: float = .06, step: float = .25, guide: float | None = None) -> Face:
     """Take the lumps off a shape matched from photos. A stereo match is noisy in patches as wide as its window, while ledges
     run level for metres: so depths are averaged far along the wall and hardly at all up it, and only with depths on the same
-    side of a corner (`step` metres is where a corner begins)."""
+    side of a corner (`step` metres is where a corner begins). Which side a cell lies on is told from the rock `guide` metres
+    around it; left out, that and the rest follow from how far the points in a cell lie apart: photos from far away need more."""
     import cv2
     ok = np.isfinite(f.stand)
     if not ok.any():
         return f
+    if guide is None:
+        rough = np.nanmedian(f.error[ok]) if getattr(f, "error", None) is not None and np.isfinite(f.error[ok]).any() else 0
+        guide = float(np.clip(1.4 * (rough - .1), 0, .35))
+        guide = guide if guide > .04 else 0
+        up, step = max(up, guide / 2), max(step, guide * 1.5)
     pad = min(len(f.path) // 2, int(3 * along / f.cell)) if f.ring else 0
 
     def wide(a):
@@ -395,17 +421,18 @@ def calm(f: Face, along: float = 1.6, up: float = .06, step: float = .25) -> Fac
     def soft(a, x, y):
         return cv2.GaussianBlur(a, (0, 0), sigmaX=max(x / f.cell, .3), sigmaY=max(y / f.cell, .3))
     est = soft(o * w, 3, 3) / np.maximum(soft(w, 3, 3), 1e-6)
-    for x, y, by in ((along * 1.5, up * 4, step * 4), (along, up, step)):
+    for x, y, by, near in ((along * 1.5, up * 4, step * 4, guide * 1.5), (along, up, step, guide)):
         d = np.where(k, o - est, 0).astype(np.float32)  # what is left over, finer at every turn
+        side = soft(d * w, near, near * .7) / np.maximum(soft(w, near, near * .7), 1e-6) if near else cv2.medianBlur(d, 5)
         lo, hi = np.percentile(d[k], [1, 99])
         levels = np.arange(lo - by, max(hi, lo + by) + 2 * by, by, np.float32)
-        p = np.clip((np.where(k, cv2.medianBlur(d, 5), 0) - levels[0]) / by, 0, len(levels) - 1.001)
+        p = np.clip((np.where(k, side, 0) - levels[0]) / by, 0, len(levels) - 1.001)
         i = p.astype(int)
         top, low = np.zeros_like(o), np.zeros_like(o)
         for n, c in enumerate(levels):  # one depth at a time, so that a step in the rock is not averaged over
             share = np.where(i == n, 1 - (p - i), np.where(i == n - 1, p - i, 0)).astype(np.float32)
             if share.any():
-                q = w * np.exp(-.5 * ((d - c) / by) ** 2)
+                q = w * np.exp(-.5 * (((side if near else d) - c) / by) ** 2)
                 top += share * soft(q * d, x, y)
                 low += share * soft(q, x, y)
         est = np.where(k & (low > 1e-9), est + top / np.maximum(low, 1e-9), est).astype(np.float32)

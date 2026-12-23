@@ -268,6 +268,8 @@ def lay(rig: Rig, dots: stereo.Dots, folder: Path, line, ring: bool, low: float,
     near = (P[:, 0] > ends[0, 0]) & (P[:, 0] < ends[1, 0]) & (P[:, 2] > ends[0, 1]) & (P[:, 2] < ends[1, 1]) & (P[:, 1] > low - 3) & (P[:, 1] < high + 3)
     if near.sum() * .3 < 200:
         return None
+    if ring:
+        line = rockface.settle(line, low - 2, high + 2, P[near], dots.err[near], reach)
     f = rockface.hang(line, cell, low - 2, high + 2, ring=ring)
     f = rockface.mend(rockface.lay(f, P[near], dots.err[near], reach), gap=max(.3, 4 * cell), least=6.0)
     if np.isfinite(f.stand).mean() < .003:
