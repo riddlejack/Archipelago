@@ -100,7 +100,7 @@ def year(lat: float, lon: float, when: datetime) -> tuple[dict, np.ndarray]:
     start, hours = max(start, datetime(1940, 1, 2, tzinfo=timezone.utc)), 366 * 24 + BEFORE
     try:
         got = net.many(lambda n: series(LAND if n == "snow_depth" else ERA5, n, lat, lon, start, hours), ROWS)
-    except (IndexError, ValueError, TypeError, struct.error) as e:  # laid out in some new way, or cut short
+    except (ArithmeticError, IndexError, ValueError, TypeError, struct.error) as e:  # laid out in some new way, or cut short
         raise net.Unavailable(f"the record of that year cannot be read: {e}") from e
     if np.isnan(got[0]).mean() > .1:
         raise net.Unavailable("the record of that year has gaps")
