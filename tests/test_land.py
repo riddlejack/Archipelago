@@ -1,6 +1,7 @@
 """Cliffs, beaches, beds and roads, on made-up shores whose answers are known."""
 
 from datetime import datetime, timezone
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -245,3 +246,65 @@ def test_a_survey_that_goes_under_the_water_says_where_it_starts():
     rock = np.hypot(x + 110, z) < 5
     assert not sea[rock].any() and not sand[rock].any()
     assert (w.ground[0] + w.origin_elevation)[20, 10] < -2  # the bed is the survey's
+
+
+def _feature(geom, **props):
+    return SimpleNamespace(geom=geom, props=props)
+
+
+def test_a_rivers_cut_is_earth_and_a_crag_is_rock():
+    g = Grid(512, 1024)
+    x, z = g.centres()
+    river = {"water": [_feature(shapely.LineString([(-40, -500), (-40, 500)]), subtype="river")]}
+    for far, slope, earth in ((0, 1.2, True), (300, 1.2, False), (0, 4.0, False)):  # beside the water; far from it; too steep for earth
+        h = np.clip((x - far) * slope, 0, 16).astype(np.float32)
+        s = np.hypot(*np.gradient(h, g.cell))
+        assert cliffs._cuts(s > 1, h, s, river, g).any() == earth
+
+
+def test_a_cliffs_shadow_is_taken_out_of_the_satellites_colour():
+    g = Grid(512, 512)
+    x, z = g.centres()
+    h = np.where(x > 0, 60.0, 0.0).astype(np.float32)  # a wall that faces west, with the morning sun behind it
+    shade = (x <= 0) & (x > -60)
+    sat = np.where(shade[..., None], [.02, .025, .03], [.30, .24, .16]).astype(np.float32)
+    cover = np.where(shade, 10, 60).astype(np.uint8)
+    out, c = surface.unshade(sat, cover, h, g.cell, 45, np.pi / 2)
+    mid = (x < -15) & (x > -45) & (abs(z) < 300)
+    assert np.allclose(out[mid].mean(0), [.30, .24, .16], rtol=.12)
+    assert (c[mid] == 60).all()  # and no wood where it was only dark
+    assert np.array_equal(out[x < -100], sat[x < -100])
+    dark, _ = surface.unshade(sat, cover, h, g.cell, 45, -np.pi / 2)  # with the sun on the wall, what is dark there is dark by itself
+    assert np.allclose(dark[mid], sat[mid])
+
+
+def test_walls_stand_plumb_and_stay_in_place():
+    g = Grid(1024, 256)
+    x, z = g.centres()
+    h = (np.where(x + .4 * z > 0, 900.0, 0.0)).astype(np.float32)  # drawn in steps, since the cells lie square
+    out = cliffs.plumb(h, g.cell)
+    along = lambda q: np.abs(np.diff(q[100:150], axis=0)).max()
+    assert along(out) < .8 * along(h)
+    assert np.array_equal(out[np.abs(x + .4 * z) > 80], h[np.abs(x + .4 * z) > 80])
+    low = np.hypot(x, z).astype(np.float32) * .3
+    assert np.array_equal(cliffs.plumb(low, g.cell), low)
+
+
+def test_the_fine_sheet_goes_where_the_great_walls_are():
+    near = Grid(512, 1024, 256, 0)
+    n = Grid(4096, 256)
+    x, z = n.centres()
+    wall = np.where((x > 3400) & (abs(z) < 900), 900.0, 0.0)
+    usual = relief.stage(None, near, 4096, 90)
+    cx, cz = relief.stage(wall, near, 4096, 90)
+    assert usual[0] + 2048 < 3450 < cx + 2048 and abs(cz) < 600
+    assert cx - 2048 <= near.cx - near.half  # and the near ring still lies on it
+    assert np.allclose(relief.stage(np.zeros_like(wall), near, 4096, 90), usual, atol=32)
+
+
+def test_green_slopes_keep_their_soil():
+    g = Grid(128, 256)
+    slope = np.full((256, 256), np.tan(np.radians(49)), np.float32)
+    green, bare = (np.tile(np.array(c, np.float32), (256, 256, 1)) for c in ([.05, .08, .03], [.2, .18, .15]))
+    assert (surface.classify(g, None, slope, {}, green) == surface.ROCK).mean() < .2
+    assert (surface.classify(g, None, slope, {}, bare) == surface.ROCK).mean() > .8
