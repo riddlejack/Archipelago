@@ -202,8 +202,8 @@ export function bulge({ tiles, broad: b, noise, falls }: BulgeAsk): (CliffTile &
     const level = Math.max(0, Math.round(Math.log2((long * b.side) / b.metres))), G = g.gk!, W = g.wk;
     for (let k = 0; k < n; k++) {
       const x = P[k * 3], y = P[k * 3 + 1], z = P[k * 3 + 2], nx = G[k * 4] / 127, ny = G[k * 4 + 1] / 127, nz = G[k * 4 + 2] / 127;
-      // ledges stay level: things stand on them. A photographed face is where it is
-      const much = smooth(0.85, 0.6, ny) * (W ? 1 - Math.max(0, W[k * 4 + 2] / 127) : 1), room = Math.min(far[k] * SLANT, free(x, y, z));
+      // ledges stay level: things stand on them; and rock that leans back is worn, or looking along it one sees nothing but edges. A photographed face is where it is
+      const much = smooth(0.74, 0.44, ny) * (W ? 1 - Math.max(0, W[k * 4 + 2] / 127) : 1), room = Math.min(far[k] * SLANT, free(x, y, z));
       if (much <= 0 || room <= 0) continue;
       out[k] = Math.min(Math.max(0, high(x, y, z, nx, ny, nz, level) - foot) * b.depth * 0.8 * much, room);
     }
