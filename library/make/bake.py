@@ -95,10 +95,10 @@ def _nodes(mat):
     return t, e, node, math, attr
 
 
-def looks(veins: float = 0, ribs: int = 8, shade: float = .55, reach: float = .12, under=(1, 1, 1), pleat: float = 0):
+def looks(veins: float = 0, ribs: int = 8, shade: float = .55, reach: float = .12, under=(1, 1, 1), pleat: float = 0, rise: float = .27):
     """The three materials. veins: how much paler a leaf's midrib and `ribs` side veins are. under: a leaf's back, against its face.
-    pleat: how high the blade rises between its ribs, in shares of the picture."""
-    mats = {}
+    pleat: how high the blade rises between its ribs, in shares of the picture. rise: how far up the leaf a rib has climbed when it comes to the edge, in shares of the leaf."""
+    mats, slant = {}, ribs * rise
     # colour
     m = mats["colour"] = bpy.data.materials.new("colour")
     t, e, node, math, attr = _nodes(m)
@@ -106,8 +106,10 @@ def looks(veins: float = 0, ribs: int = 8, shade: float = .55, reach: float = .1
     leaf = math("LESS_THAN", math("ABSOLUTE", math("SUBTRACT", what, .70), 0.0), .1)
     off = math("ABSOLUTE", across)
     mid = math("SUBTRACT", 1.0, math("SMOOTH_MIN", math("DIVIDE", off, .055), 1.0, .2))
-    saw = math("PINGPONG", math("SUBTRACT", math("MULTIPLY", along, float(ribs)), math("MULTIPLY", off, 1.5)), .5)
-    side = math("MULTIPLY", math("GREATER_THAN", .055, saw), .55)
+    bow = math("MULTIPLY", off, math("ADD", .72, math("MULTIPLY", off, .28)))  # a rib leaves the midrib and bends on toward the tip
+    saw = math("PINGPONG", math("SUBTRACT", math("MULTIPLY", along, float(ribs)), math("MULTIPLY", bow, slant)), .5)
+    fine = math("SUBTRACT", .060, math("MULTIPLY", off, .042))  # thinner and thinner on its way
+    side = math("MULTIPLY", math("GREATER_THAN", fine, saw), .28)
     vein = math("MULTIPLY", math("MULTIPLY", math("MAXIMUM", math("MAXIMUM", mid, 0.0), side), leaf), veins)
     noise = node("TexNoise", None, None, 9.0, 3.0).outputs[0]
     blotch = math("ADD", .80, math("MULTIPLY", noise, .40))
@@ -128,7 +130,7 @@ def looks(veins: float = 0, ribs: int = 8, shade: float = .55, reach: float = .1
     faced = node("NewGeometry").outputs["Normal"]
     if pleat:  # the blade between two ribs is a low roof, and the midrib lies in a groove
         off = math("ABSOLUTE", attr("across")[2])
-        roof = math("PINGPONG", math("SUBTRACT", math("MULTIPLY", attr("along")[2], float(ribs)), math("MULTIPLY", off, 1.5)), .5)
+        roof = math("PINGPONG", math("SUBTRACT", math("MULTIPLY", attr("along")[2], float(ribs)), math("MULTIPLY", math("MULTIPLY", off, math("ADD", .72, math("MULTIPLY", off, .28))), slant)), .5)
         roof = math("SMOOTH_MIN", math("MULTIPLY", roof, 2.0), .8, .3)
         height = math("MULTIPLY", math("MULTIPLY", roof, math("MINIMUM", math("DIVIDE", off, .12), 1.0)), math("GREATER_THAN", .1, math("ABSOLUTE", math("SUBTRACT", attr("what")[2], .70))))
         bump = node("Bump")

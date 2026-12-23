@@ -846,10 +846,14 @@ def attic_window(M, a, d, u, w, y0, y1, A, off=0.0, grand=False, bells=False):
             o.pilaster(M, a, d, x, f * 1.9, y0 - A * 0.06, y1 + A * 0.12, 0.34, rich=False)
     if bells:
         o.moulding(M, [o.at(a, d, u - w / 2 - f * 4.8), o.at(a, d, u + w / 2 + f * 4.8)], [(0.3, y1 + A * 0.12), (0.36, y1 + A * 0.145), (0.62, y1 + A * 0.16), (0.62, y1 + A * 0.18), (0, y1 + A * 0.185)])
-        for i in range(1, 6):  # the frame the bells hang in
-            x = u + w * (i / 6 - 0.5)
-            M.ledge(o.at(a, d, x - 0.05, off), o.at(a, d, x + 0.05, off), y0, y1, 0.1, kind=TIMBER, ends=False)
-        M.ledge(o.at(a, d, u - w / 2, off), o.at(a, d, u + w / 2, off), y0 + (y1 - y0) * 0.55, y0 + (y1 - y0) * 0.6, 0.12, kind=TIMBER, ends=False)
+        h, r, c = y1 - y0, w * 0.27, o.at(a, d, u, off + 0.05)  # a great bell and the beam it hangs from; a rail before it
+        M.ledge(o.at(a, d, u - w / 2, off), o.at(a, d, u + w / 2, off), y1 - h * 0.17, y1 - h * 0.08, 0.12, kind=TIMBER, ends=False)
+        turn = math.atan2(o.out(d)[1], o.out(d)[0]) - math.pi / 2
+        o.lathe(M, c, [(r, y0 + h * 0.20), (r * 0.98, y0 + h * 0.24), (r * 0.80, y0 + h * 0.36), (r * 0.66, y0 + h * 0.54), (r * 0.60, y0 + h * 0.70), (r * 0.42, y0 + h * 0.79), (r * 0.12, y0 + h * 0.83)], 18, IRON, start=turn, sweep=math.pi, crease=0.9)
+        M.ledge(o.at(a, d, u - w / 2, off), o.at(a, d, u + w / 2, off), y0 + h * 0.13, y0 + h * 0.155, 0.1, kind=IRON, ends=False)
+        for i in range(1, 9):
+            x = u + w * (i / 9 - 0.5)
+            M.ledge(o.at(a, d, x - 0.02, off), o.at(a, d, x + 0.02, off), y0, y0 + h * 0.13, 0.09, kind=IRON, ends=False)
 
 
 def attic_pier(M, a, d, u, q: Order, ey, y1, A, grand=False):
@@ -876,9 +880,15 @@ def head(M, a, d, u, q: Order, A, y, out=0.3):
 
 
 def gable(M, a, d, u, w, y):
-    """Over the attic windows of the wide bays: a low gable with a small round window in it."""
+    """Over the attic windows of the wide bays: a low gable, and under it an oval window in its frame."""
     o.pediment(M, o.at(a, d, u - w / 2), o.at(a, d, u + w / 2), y, w * 0.2, 0.3, 0.28)
-    o.opening(M, a, d, u, w * 0.2, y, y + w * 0.2, 2, HOLE, frame=0.2, proud=0.2, o=0.42)
+    n, c, k = o.out(d), y - w * 0.012, 16
+    P = lambda t, r, q: (*(v := o.at(a, d, u + math.cos(t) * (w * 0.155 + r), q))[:1], c + math.sin(t) * (w * 0.082 + r), v[1])
+    T = [i * o.TAU / k for i in range(k)]
+    M.face([P(t, 0, 0.36) for t in T], (n[0], 0, n[1]), HOLE, [(21 + 0.5 + 0.4 * math.cos(t), 32.5 + 0.4 * math.sin(t)) for t in T])
+    for t, s in zip(T, T[1:] + T[:1]):
+        M.face([P(t, 0, 0.5), P(t, 0.26, 0.5), P(s, 0.26, 0.5), P(s, 0, 0.5)], (n[0], 0, n[1]), TRIM)
+        o.pane(M, [P(t, 0.26, 0.5), P(s, 0.26, 0.5), P(s, 0.26, 0), P(t, 0.26, 0)], TRIM, P(0, -w * 0.155, 0.25))
 
 
 def pier(M, c, y0, y1, r, sides=10):

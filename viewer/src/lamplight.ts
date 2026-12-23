@@ -1,18 +1,20 @@
 // The light street lamps throw, faked: one map of the near ring that anything can look its own light up in. Beside it on the same
 // sheet lies what sunlit walls throw across the street (thrown.ts), as ground shaders are short of places to bind more.
 import * as THREE from 'three/webgpu';
-import { Fn, If, clamp, dot, float, length, max, min, normalize, oneMinus, renderGroup, smoothstep, step, texture, uniform, vec2, vec3 } from './nodes';
+import { Fn, If, clamp, dot, float, length, max, min, normalize, mix, oneMinus, renderGroup, smoothstep, sqrt, step, texture, uniform, vec2, vec3, vec4 } from './nodes';
 import type { Ring } from './load';
 import type { Sky } from './sky';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
 
-const SIZE = 1024, PLAN = 512, WIDE = SIZE + PLAN;
+const SIZE = 1024, PLAN = 512, WIDE = SIZE + PLAN * 2;
 const sheet = new Uint8Array(WIDE * SIZE * 4);
 const blank = new THREE.DataTexture(new Uint8Array(4), 1, 1);
 blank.needsUpdate = true;
 const map = texture(blank) as N, frame = uniform(new THREE.Vector3(0, 0, 1e-9)).setGroup(renderGroup) as N, power = uniform(0).setGroup(renderGroup) as N;
+/** how strong a lamp is to an eye open as wide as this one */
+export const lampStrength = power;
 /** Lamps indoors, after dark: a surface emitting its own colour times this looks well lit, whatever the eye is open to. */
 export const indoors = uniform(0).setGroup(renderGroup) as N;
 
@@ -45,6 +47,12 @@ export function lampLight(p: N, above: N | null = null): N {
   return e.div(over.mul(over).add(1));
 }
 
+/** The lamps themselves, as what is polished mirrors them: light that comes along d to p, which is `above` metres over the ground. They all hang at one height here. */
+export function lampHeads(p: N, d: N, above: N, reach: N): N {
+  const t = max(float(7).sub(above), 0.5).div(max(d.y, 0.05)).toVar(), l = map.sample(lampAt(p.x.add(d.x.mul(t)), p.z.add(d.z.mul(t)))).level(0);
+  return l.rgb.mul(l.rgb).div(dot(l.rgb, l.rgb).add(1e-3)).mul(l.a.mul(l.a)).mul(step(t, min(reach, 70))).mul(power).mul(7);
+}
+
 /**
  * The same on something with a shape, somebody say, whose surface looks along n: the map is brighter toward a lamp, and how fast
  * tells how far aside it hangs. Lit from there, by what the ground throws back, and a little by everything round about.
@@ -63,23 +71,65 @@ export const lampShape = (at0: N, n0: N, above0: N): N => (Fn as N)(() => {
   return lamp;
 })();
 
+/**
+ * What a pane at p mirrors of the sunlit fronts across the street, looking along `ray`: their light, and in w how much of it is
+ * there, nought where the ray meets the sky, or a wall in the shade.
+ */
+export const mirrored = (at0: N, ray0: N, n0: N, above0: N): N => (Fn as N)(() => {
+  const p = vec3(at0).toVar(), ray = vec3(ray0).toVar(), n = vec3(n0).toVar(), above = max(float(above0), 0).toVar();
+  const uv = vec2(p.x.add(n.x.mul(1.2)).sub(frame.x), p.z.add(n.z.mul(1.2)).sub(frame.y)).mul(frame.z).toVar(), held = uv.clamp(0.5 / PLAN, 1 - 0.5 / PLAN).toVar(), inside = step(length(uv.sub(held)), 1e-6);
+  const at = (row: number): N => map.sample(vec2(held.x.mul(PLAN).add(SIZE).div(WIDE), held.y.mul(PLAN).add(row * PLAN).div(SIZE))).level(0);
+  const a = at(0).toVar(), b = at(1).toVar(), way = a.xy.mul(255).sub(128).div(127).toVar(), much = length(way).toVar(), to = way.div(much.max(1e-3)), far = max(b.w.mul(40), 1.5).toVar();
+  const speed = dot(ray.xz, to).toVar(), y = above.add(ray.y.mul(far.div(speed.max(0.05)))).toVar(), soft = far.mul(0.02).add(0.15);
+  const hit = smoothstep(a.z.mul(64).sub(soft), a.z.mul(64).add(soft), y).mul(oneMinus(smoothstep(a.w.mul(64).sub(soft), a.w.mul(64).add(soft), y))).mul(smoothstep(0.08, 0.25, speed)).mul(smoothstep(0.02, 0.05, much)).mul(inside);
+  return vec4(b.rgb.mul(b.rgb).mul(thrownKey).mul(0.75 / Math.PI), hit);
+})();
+
+/**
+ * How much of the sky before it a surface at p that looks along n still sees between the houses, 1 all of it. High on a front
+ * nearly everything, at its foot in a narrow street a sliver: so shade deepens on the way down.
+ */
+export const openSky = (at0: N, n0: N, above0: N): N => (Fn as N)(() => {
+  const p = vec3(at0).toVar(), n = vec3(n0).toVar(), above = max(float(above0), 0).toVar();
+  const uv = vec2(p.x.add(n.x.mul(1.2)).sub(frame.x), p.z.add(n.z.mul(1.2)).sub(frame.y)).mul(frame.z).toVar(), held = uv.clamp(0.5 / PLAN, 1 - 0.5 / PLAN).toVar(), inside = step(length(uv.sub(held)), 1e-6);
+  const at = (row: number): N => map.sample(vec2(held.x.mul(PLAN).add(SIZE + PLAN).div(WIDE), held.y.mul(PLAN).add(row * PLAN).div(SIZE))).level(0);
+  // to the east, south, west and north: the height of what stands highest against the sky there, and how far off it is
+  const high = at(0).mul(64).sub(above).max(0).toVar(), far = at(1).mul(40).max(1).toVar(), hid = high.div(sqrt(high.mul(high).add(far.mul(far)))).toVar();
+  const flat = vec4(max(n.x, 0), max(n.z, 0), max(n.x.negate(), 0), max(n.z.negate(), 0)).add(max(n.y, 0).mul(0.5)).toVar(), w = flat.mul(flat).toVar();
+  return mix(float(1), oneMinus(dot(hid, w).div(dot(w, vec4(1)).max(1e-3))), inside);
+})();
+
 export interface Light { x: number; y: number; z: number; ground: number; lumen: number; tone: [number, number, number] }
 
 /** Work the map out for these lamps. */
 export function castLamps(lights: Light[], ring: Ring): void {
-  const cell = (ring.half * 2) / SIZE, sum = new Float32Array(SIZE * SIZE * 3), x0 = ring.cx - ring.half, z0 = ring.cz - ring.half;
+  const cell = (ring.half * 2) / SIZE, sum = new Float32Array(SIZE * SIZE * 3), head = new Uint8Array(SIZE * SIZE), wide = Math.max(0.9, cell * 1.8), x0 = ring.cx - ring.half, z0 = ring.cz - ring.half;
   for (const l of lights) {
     const h = Math.max(2.5, l.y - l.ground), R = Math.min(26, h * 3.4), i0 = Math.max(0, Math.floor((l.x - R - x0) / cell)), i1 = Math.min(SIZE - 1, Math.ceil((l.x + R - x0) / cell));
     const j0 = Math.max(0, Math.floor((l.z - R - z0) / cell)), j1 = Math.min(SIZE - 1, Math.ceil((l.z + R - z0) / cell));
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
       const d2 = (x0 + (i + 0.5) * cell - l.x) ** 2 + (z0 + (j + 0.5) * cell - l.z) ** 2, edge = 1 - d2 / (R * R);
       if (edge <= 0) continue;
+      head[j * SIZE + i] = Math.max(head[j * SIZE + i], 255 * (1 - Math.sqrt(d2) / wide));
       // a lamp straight above, so that its light lies in a pool, faded to nothing at the edge
       const e = ((l.lumen * 81 * h) / (h * h + d2) ** 1.5 / 9) * edge, k = (j * SIZE + i) * 3;
       for (let c = 0; c < 3; c++) sum[k + c] += e * l.tone[c];
     }
   }
-  for (let j = 0; j < SIZE; j++) for (let i = 0; i < SIZE; i++) for (let c = 0; c < 3; c++) sheet[(j * WIDE + i) * 4 + c] = Math.min(255, Math.sqrt(sum[(j * SIZE + i) * 3 + c] / 2) * 255);
+  for (let j = 0; j < SIZE; j++) for (let i = 0; i < SIZE; i++) {
+    const k = j * SIZE + i, o = (j * WIDE + i) * 4;
+    for (let c = 0; c < 3; c++) sheet[o + c] = Math.min(255, Math.sqrt(sum[k * 3 + c] / 2) * 255);
+    sheet[o + 3] = head[k];
+  }
+  hang(ring);
+}
+
+/** What hides the sky from every place in the streets: heights, and under them distances. */
+export function openMap(high: Uint8Array, far: Uint8Array, ring: Ring): void {
+  for (let j = 0; j < PLAN; j++) {
+    sheet.set(high.subarray(j * PLAN * 4, (j + 1) * PLAN * 4), (j * WIDE + SIZE + PLAN) * 4);
+    sheet.set(far.subarray(j * PLAN * 4, (j + 1) * PLAN * 4), ((j + PLAN) * WIDE + SIZE + PLAN) * 4);
+  }
   hang(ring);
 }
 

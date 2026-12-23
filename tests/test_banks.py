@@ -51,3 +51,21 @@ def test_it_is_as_pale_as_seen_from_the_air():
     out = cliffs.pale(w, c)
     assert np.allclose(out[80:140, 212:220].mean() / .15, 1.5 ** 2.2, rtol=.1)
     assert np.allclose(out[:, 300:], .15)
+
+
+def test_a_dry_place_has_no_water_to_ask_about():
+    g, h, wet, air = _river()
+    c = np.full((512, 512, 3), .15, np.float32)
+    assert cliffs.pale(N(grids=[g], ground=[h], data=dict(wet={}, aerial=air)), c) is c
+    out = cliffs.pale(N(grids=[g], ground=[h], data=dict(bank={0: np.zeros_like(wet)}, wet={}, aerial=air, raw=np.zeros_like(wet))), c)
+    assert np.allclose(out, .15)
+
+
+def test_a_picture_older_than_the_bank_does_not_paint_it_green():
+    g, h, wet, air = _river()
+    air[80:120, 206:226] = (.35, .55, .3)  # the river has come this far since
+    w = N(grids=[g], ground=[h], data=dict(bank={0: np.zeros_like(wet)}, wet={0: wet}, aerial=air))
+    w.data["raw"] = np.zeros_like(wet)
+    w.data["raw"][20:90, 103:113] = True
+    out = cliffs.pale(w, np.full((512, 512, 3), .15, np.float32))[90:110, 210:222]
+    assert (out[..., 1] < 1.1 * out[..., 0]).all()

@@ -64,3 +64,18 @@ def test_a_photo_with_a_road_in_it_is_put_where_the_road_fits(world):
     got = match.on_road(world, given, likely, (x, z + 6), 6, lambda s: None)
     assert got is not None and abs(got.z - z) < 1.2 and abs(got.x - x) < 3
     assert match.on_road(world, true, likely, (x, z), 6, lambda s: None) is None
+
+
+def test_what_lies_along_a_town_street_does_not_move_it_from_between_its_houses():
+    g = Grid(200, 800, 0, 0)
+    streets = [[(-180, k), (180, k)] for k in (-90, 0, 90)] + [[(k, -180), (k, 180)] for k in (-90, 0, 90)]
+    corners = [(x, z) for x in (-180, -90, 0, 90) for z in (-180, -90, 0, 90)]
+    houses = [overture.Feature(shapely.box(a, b, a + 9, b + 14), {}) for x, z in corners for a in (x + 9.5, x + 71.5) for b in (z + 9.5, z + 40, z + 66.5)]
+    houses += [overture.Feature(shapely.box(a, b, a + 14, b + 9), {}) for x, z in corners for a in (x + 26, x + 46) for b in (z + 9.5, z + 71.5)]
+    # the light strip is the pavement, five metres off
+    light = [shapely.affinity.translate(shapely.LineString(q), 5, 5).buffer(2.6) for q in streets]
+    said = [_road(q) for q in streets]
+    near = dict(segment=said, building=houses)
+    amid = roads._amid(said, near)
+    assert amid is not None and np.hypot(*amid) < .5
+    assert roads.settle(SimpleNamespace(data=dict(aerial=_picture(g, light, np.random.default_rng(3)), near=near), grids=[g])) == 0
