@@ -462,7 +462,7 @@ export class Life {
     const [X, Y, Z, , R, S, W, w, from, side, up, , ex, ez, , seed] = o.subarray(k, k + NUM), th = t * w + from, p3 = th * 3 + W * 2;
     const x = Math.cos(th) * R + Math.cos(W - th) * S + Math.cos(p3) * R * 0.1, z = Math.sin(th) * R + Math.sin(W - th) * S + Math.sin(p3) * R * 0.1;
     const gx = (-Math.sin(th) * R + Math.sin(W - th) * S - Math.sin(p3) * R * 0.3) * w, gz = (Math.cos(th) * R - Math.cos(W - th) * S + Math.cos(p3) * R * 0.3) * w, pace = Math.max(Math.hypot(gx, gz), 0.001);
-    const nu = Math.abs(w) * 4.3 + 0.08, wide = Math.min(pace * 0.22, 3.2), off = side + Math.sin(t * nu + seed * 37) * wide;
+    const nu = Math.abs(w) * (4.3 - 2.8 * THREE.MathUtils.smoothstep(o[k + 11], 0.45, 0.8)) + 0.08, wide = Math.min(pace * 0.22, 3.2), off = side + Math.sin(t * nu + seed * 37) * wide;
     return [X + x - (gz / pace) * off, Y + ex * Math.cos(th) + ez * Math.sin(th) + up + Math.sin(t * nu * 0.63 + seed * 11) * wide * 0.35, Z + z + (gx / pace) * off];
   }
 
@@ -517,8 +517,12 @@ export class Life {
         p.fine.put(p.all, at * NUM);
         p.px[at] = -1;
       }
-      // a bird in the air under a dozen pixels from tip to tip reads as dirt on the picture
-      for (let i = 0; i < p.n; i++) if (p.px[i] > (beast || p.all[i * NUM + 14] === 1 ? 0.8 : 5.4)) p.plain.put(p.all, i * NUM);
+      // what is too small to be known for an animal reads as dirt on the picture: a bird in the air under a dozen pixels
+      // from tip to tip, or a small one on the ground or the water under five from head to foot. The latter grow in
+      for (let i = 0; i < p.n; i++) {
+        const k = i * NUM, aloft = !beast && p.all[k + 14] === 0, slight = !aloft && p.tall[i] < 0.75, grown = slight ? Math.min(1, Math.max(0, (p.px[i] - 4.6) / 2.4)) : 1;
+        if (p.px[i] > (aloft ? 5.4 : slight ? 4.7 : 0.8)) p.plain.put(p.all, k, 0.45 + 0.55 * grown);
+      }
       p.fine.done(); p.plain.done();
     }
   }
