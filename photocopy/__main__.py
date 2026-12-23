@@ -179,6 +179,8 @@ def _solve(w, path: Path, a):
         return fit
     ident = _ident(path)
     out = Path(a.out)
+    from . import build, bundle, close
+    nearer = fit.confidence not in ("low", "none") and close.follow(w, fit.camera.x, fit.camera.z)
     Image.fromarray(solve.overlay(fit)).save(out / f"check-{ident}.jpg", quality=88)
     d = shots.embed(out, im, fit, ident, title=a.title, when=s.utc or (json.loads((out / "world.json").read_text())["time"]["utc"] if a.fn is make else None), credit=a.credit, licence=a.licence, url=a.url, old=a.old)
     if who is not None and not getattr(a, "strangers", False):
@@ -228,8 +230,11 @@ def _solve(w, path: Path, a):
         print(f"  sky: night, aurora {100 * sky.glow:.0f}%" if night else f"  sky: {sky.kind}, {100 * sky.cover:.0f}% cloud, {100 * sky.high:.0f}% thin")
     doc = json.loads((out / "world.json").read_text())
     low = unfold.in_the_way(up, w) if up and not a.old else None
+    if nearer:
+        doc["close"] = close.pack(w, bundle.Writer(out))
+        doc["receipt"] = [r for r in doc["receipt"] if r["part"] != close.PART] + [w.receipt[-1]]
+        save(w, out)
     if low is not None:
-        from . import build, bundle
         print(f"  the ground near the camera comes down by up to {low.max():.1f} m, where the photo sees over it")
         build.carve(w, low, (up["camera"].x, up["camera"].z))
         doc = bundle.write(w, out, doc["title"], doc["id"], doc["photos"], precise=doc["anchor"]["precise"])
@@ -249,10 +254,8 @@ def _solve(w, path: Path, a):
         t = dress.tints(seen)
         print("  colours from the photo: " + (", ".join(k if k == "trees" else surface.NAMES[k] for k in t) or "none") + (", the cliffs' rock" if stone else ""))
     if had or seen.get(ident):
-        from . import bundle
         bundle.repaint(w, bundle.Writer(out))
     if _clear(w, ident, up):
-        from . import bundle
         bundle.growing(w, bundle.Writer(out), doc)
         save(w, out)
     if up and up["near"] is not None:
@@ -334,7 +337,7 @@ def make(a):
         sys.exit(f"{a.photo or 'This'} does not say where it was taken. Find out (ask, or work it out from what it shows) and pass --at LAT,LON")
     look = a.bearing if a.bearing is not None else (s.bearing if s else None)
     t = a.when or (datetime.fromisoformat(s.utc) if s and s.utc else None)
-    w = build.gather(*at, _local(*at, t), look, use_lidar=not a.no_lidar)
+    w = build.gather(*at, _local(*at, t), look, use_lidar=not a.no_lidar, own=a.ground)
     build.build(w)
     name = a.title or w.place.get("village") or w.place.get("locality") or w.place.get("county") or w.place.get("region") or "World"
     a.out = a.out or Path("worlds") / _slug(a.name or (Path(a.photo).stem if a.photo else name))
@@ -496,6 +499,7 @@ def main(argv=None):
     q.add_argument("--out", type=Path)
     q.add_argument("--name")
     q.add_argument("--no-lidar", action="store_true")
+    q.add_argument("--ground", type=Path, action="append", metavar="FILE.tif", help="a survey of the bare ground you have yourself, as a GeoTIFF; it goes before every other (repeat for more tiles)")
     q.add_argument("--coarse", action="store_true", help="round the world's latitude and longitude to about a kilometre")
     camera_options(q)
     q.set_defaults(fn=make)
