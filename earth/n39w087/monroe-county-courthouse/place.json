@@ -6,6 +6,7 @@
   "by": ["riddlejack"],
   "terms": "CC0-1.0",
   "view": {"at": [39.16655, -86.53365], "bearing": 320, "when": "2025-10-24T16:30"},
+  "world": true,
   "sources": [
     {"url": "https://www.flickr.com/photos/string_bass_dave/54047634021", "for": "south front, portico, monument, by string bass dave"},
     {"url": "https://www.flickr.com/photos/scutter/2837536395", "for": "south portico, by Scutter"},

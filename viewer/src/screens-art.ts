@@ -95,6 +95,19 @@ export const album: Album = (() => {
   return { count: many.reduce((a, b) => a + b, 0), first, many, of: [...PLAY.flat().map((c) => kin.indexOf(c.kin ?? c.file)), ...Array.from({ length: STANDS + 2 }, (_, i) => 100 + i)] };
 })();
 
+/** What a wall of faces shows (things.py, a part `screen`): portraits of our own modelled people, taken by tools/faces.mjs. */
+export const PORTRAITS = 8;
+export const portraits: Album = { count: PORTRAITS, first: Array(7).fill(0), many: Array(7).fill(PORTRAITS), of: Array.from({ length: PORTRAITS }, (_, i) => i) };
+export async function faces(src: Source): Promise<Uint8Array> {
+  const data = new Uint8Array(SIDE * SIDE * 4 * PORTRAITS), out = new OffscreenCanvas(SIDE, SIDE), o = out.getContext('2d', { willReadFrequently: true })!;
+  const pics = Array.from({ length: PORTRAITS }, (_, i) => src.bitmap(`screens/faces/${i + 1}.webp`).catch(() => null));
+  for (let i = 0; i < PORTRAITS; i++) {
+    const pic = await pics[i];
+    if (pic) { o.imageSmoothingQuality = 'high'; o.drawImage(pic, 0, 0, SIDE, SIDE); pic.close(); data.set(o.getImageData(0, 0, SIDE, SIDE).data, i * SIDE * SIDE * 4); }
+  }
+  return data;
+}
+
 /** One word's outline with the left upper corner of its ink at x, y. */
 function put(g: G, [, , d]: Ink, x: number, y: number, k: number, color: string): void {
   g.save();

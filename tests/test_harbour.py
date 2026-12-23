@@ -54,3 +54,23 @@ def test_a_boat_floats_at_its_line():
         k = harbour.boat(dict(at=(0.0, -3.0, 0.0), way=(1.0, 0.0), long=5.0, ashore=False, look=look, kind="south"))
         y = np.asarray(k.P)[:, 1]
         assert y.min() < -3.0 < y.max() < -1.0 and len(k.T) < 1500
+
+
+def test_boats_tie_up_along_the_canals_of_a_canal_town(monkeypatch):
+    monkeypatch.setattr(harbour.facades, "region", lambda *a: "low")
+    w, _ = cove(True)
+    x, z = w.grids[0].centres()
+    wet = np.abs(x) < 12
+    way = lambda geom, sort: NS(geom=geom, props={"subtype": sort, "class": sort})
+    bridge = NS(geom=shapely.LineString([(-40, 0), (40, 0)]), props={"subtype": "road", "class": "residential"})
+    houses = [NS(geom=shapely.box(a, b, a + 9, b + 9), props={}) for a in (-32, 22) for b in range(-110, 100, 11)]
+    w.data["near"].update(water=[way(shapely.box(-12, -120, 12, 120), "water"), way(shapely.LineString([(0, -120), (0, 120)]), "canal")], segment=[bridge], building=houses)
+    w.data.update(water_wet=[wet], water_level=[np.full(wet.shape, -1.5)], water_sea=[None])
+    w.grids[0].sample = lambda a, x, z: a[np.clip(np.rint(z + 127.5).astype(int), 0, 255), np.clip(np.rint(x + 127.5).astype(int), 0, 255)]
+    harbour.moor(w)
+    got = w.data["boats"]
+    assert len(got) > 12
+    for b in got:
+        assert 8 < abs(b["at"][0]) < 11.5 and abs(b["way"][1]) > .99 and abs(b["at"][2]) > 4 and b["bank"][0] * b["at"][0] > 0
+    ends = sorted((b["at"][2] - b["long"] / 2, b["at"][2] + b["long"] / 2) for b in got if b["at"][0] > 0)
+    assert all(p[1] < q[0] for p, q in zip(ends, ends[1:]))

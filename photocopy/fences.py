@@ -43,8 +43,8 @@ SAID = {
     **dict.fromkeys(("brick", "bricks"), "brick"), **dict.fromkeys(("concrete", "concrete_block", "cement_block", "jersey_barrier", "noise_barrier", "retaining_wall", "seawall"), "concrete"), "plaster": "plaster",
 }
 WALLS = ("concrete", "stone", "drystone", "brick", "plaster", "white")
-TALL = dict(wire=1.2, netting=1.15, mesh=1.8, iron=1.15, rails=1.25, boards=1.7, concrete=1.0, stone=1.1, drystone=1.25, brick=1.2, plaster=1.5, white=1.0)
-STEP = dict(wire=4.2, netting=3.0, mesh=3.0, iron=2.4, rails=2.8, boards=2.4)  # metres from post to post
+TALL = dict(wire=1.2, netting=1.15, mesh=1.8, iron=1.15, rails=1.25, boards=1.7, barrier=1.02, concrete=1.0, stone=1.1, drystone=1.25, brick=1.2, plaster=1.5, white=1.0)
+STEP = dict(wire=4.2, netting=3.0, mesh=3.0, iron=2.4, rails=2.8, boards=2.4, barrier=2.0)  # metres from post to post
 WOODS = ("#7a7064", "#857a6b", "#6d655b")  # weathered, as nearly all of them are
 TANNED = ("#8a7a5e", "#7d7056")
 
@@ -188,6 +188,17 @@ def _fence(M, sort: str, p: np.ndarray, y: np.ndarray, h: float, rng, steel: boo
             M.bar(at(i, -.2), at(i, h + .06), .05, sort=K.BOX, kind="iron")
         for i in range(n - 1):
             M.bar(at(i, .03 + h / 2), at(i + 1, .03 + h / 2), .03, h - .06, K.RAIL, "iron", up=(0, 1, 0), size=.125)
+    elif sort == "barrier":  # what keeps a crowd back on a square: two boards on trestles, one set beside another
+        for i in range(n - 1):
+            d = p[i + 1] - p[i]
+            d = d / max(float(np.hypot(*d)), 1e-6)
+            for t in (.08, .92):
+                q, g = p[i] + (p[i + 1] - p[i]) * t, y[i] + (y[i + 1] - y[i]) * t
+                M.bar((q[0], g, q[1]), (q[0], g + h, q[1]), .07, .07, sort=K.BOX, kind="rail")
+                M.bar((q[0] - d[1] * .34, g + .03, q[1] + d[0] * .34), (q[0] + d[1] * .34, g + .03, q[1] - d[0] * .34), .06, .06, sort=K.BOX, kind="rail")
+            a, b = p[i] + d * .02, p[i + 1] - d * .02
+            for up, tall in ((h - .08, .16), (h * .52, .13)):
+                M.bar((a[0], y[i] + up, a[1]), (b[0], y[i + 1] + up, b[1]), .035, tall, sort=K.BOX, kind="rail", up=(0, 1, 0))
     elif sort == "rails":
         for i in range(n):
             M.bar(at(i, -.3), at(i, h * rng.uniform(1.03, 1.10)), rng.uniform(.13, .17), sort=K.ROD, kind="post")
@@ -246,12 +257,16 @@ def plan(w) -> list[dict]:
     long = [float(shapely.LineString(line).length) for _, line in todo]
     custom = usual([(q, o, m) for (q, _), o, m in zip(todo, in_open, long)], where)
     metres, told = {}, 0
+    square = [q.geom for q in w.data["near"].get("land_use", []) if q.props.get("class") in ("pedestrian", "plaza") and q.geom.geom_type in ("Polygon", "MultiPolygon")]
+    square = shapely.union_all([shapely.make_valid(q).buffer(5) for q in square]) if square else None  # and the steps beside it
     for i, (q, line) in enumerate(todo):
         seed = sum(map(ord, str(q.props.get("id") or i))) * 131 + int(long[i] * 10)
         rng = np.random.default_rng(seed)
         paved = not in_open[i] and _paved(w, line)
         sort = said(q, in_open[i], paved) or custom[q.props.get("class") == "wall", in_open[i]]
-        if paved and sort in ("boards", "wire", "netting", "mesh"):
+        if sort in ("boards", "rails") and square is not None and shapely.LineString(line).intersection(square).length > .5 * long[i]:
+            sort = "barrier"
+        elif paved and sort in ("boards", "wire", "netting", "mesh"):
             sort = "iron"
         h = garden._metres(q.props.get("height") or _tags(q).get("height"))
         told += h is not None
@@ -271,7 +286,7 @@ def plan(w) -> list[dict]:
             top = top + rng.uniform(-.04, .06, len(top))
         out.append(dict(sort=sort, line=p, foot=y, top=top, high=h, seed=seed))
         metres[sort] = metres.get(sort, 0) + long[i]
-    names = dict(wire="wire", netting="sheep netting", mesh="chain link", iron="iron railings", rails="post and rail", boards="boards", concrete="concrete", stone="stone", drystone="dry stone", brick="brick", plaster="plastered", white="whitewashed")
+    names = dict(wire="wire", netting="sheep netting", mesh="chain link", iron="iron railings", rails="post and rail", boards="boards", barrier="crowd barriers", concrete="concrete", stone="stone", drystone="dry stone", brick="brick", plaster="plastered", white="whitewashed")
     w.note("fences and garden walls", "mapped", "Overture infrastructure", ", ".join(f"{m:,.0f} m {names[s]}" for s, m in sorted(metres.items(), key=lambda t: -t[1]))
            + f". Their lines are the map's, and so is the height of {told} of them; what the map does not say they are made of is like its neighbours, or as the country has it")
     return out

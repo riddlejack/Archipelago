@@ -4,7 +4,7 @@
 import * as THREE from 'three/webgpu';
 import {
   Break, Discard, Fn, If, Loop, abs, asin, attribute, dFdx, dFdy, cameraFar, cameraNear, cameraPosition, cameraProjectionMatrix, cameraProjectionMatrixInverse, cameraViewMatrix, clamp, cos, dot, exp, exp2, float, floor, fract,
-  interleavedGradientNoise, int, length, log2, max, min, mix, normalize, oneMinus, positionGeometry, positionWorld, pow, reflect, renderGroup, screenCoordinate, screenUV, select, sin,
+  interleavedGradientNoise, int, length, log2, max, min, mix, normalize, oneMinus, positionGeometry, positionWorld, pow, reflect, renderGroup, screenCoordinate, screenSize, screenUV, select, sin,
   smoothstep, sqrt, step, texture, uniform, uv, varying, vec2, vec3, vec4, viewportDepthTexture, viewportSharedTexture, atan,
 } from './nodes';
 import { Source, type WorldDoc } from './load';
@@ -18,6 +18,7 @@ import { iceMaterial } from './water-ice';
 import { Mirror } from './mirror';
 import { oneCopy } from './screen-copy';
 import type { Horizon } from './horizon';
+import { broadest } from './broad';
 import { FarShore, RIPPLE_HEIGHT, laceTile, rippleTile } from './water-waves';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -116,6 +117,8 @@ export class Water {
   /** tops of rivers and lakes near by, in squares of 16 m: x, y, z */
   private tops: Map<number, number[]> | null = null;
   private mesh: Float32Array | null = null;
+  /** x and z of every corner of the broadest lake's triangles, for whoever sails on it */
+  broad: Float32Array | null = null;
   /** How high still water stands in the near ring at a spot known to be wet; null where nobody knows. */
   top(x: number, z: number): number | null {
     const sea = (this.doc.water as WaterDoc | undefined)?.sea, cell = (v: number) => Math.floor(v / 16) + 4096;
@@ -203,6 +206,8 @@ export class Water {
       g.setAttribute('takes', new THREE.BufferAttribute(takes, 4));
       // what is frozen is drawn apart from what still moves
       const all = new Uint32Array(i), solid = (k: number) => d.bodies[who[all[k]]].ice !== undefined;
+      const wide = broadest(doc);
+      if (wide >= 0) w.broad = Float32Array.from(all.filter((_, k) => who[all[k - (k % 3)]] === wide).reduce((o: number[], v) => (o.push(P[v * 3], P[v * 3 + 2]), o), []));
       const some = (ice: boolean) => { const o: number[] = []; for (let k = 0; k < all.length; k += 3) if (solid(k) === ice) o.push(all[k], all[k + 1], all[k + 2]); return new THREE.BufferAttribute(new Uint32Array(o), 1); };
       const A = varying(attribute('back', 'vec4')) as N, B = varying(attribute('takes', 'vec4')) as N;
       for (const ice of [false, true]) {
@@ -739,6 +744,18 @@ out.assign(vec3(e.at, 1));
       const down = sqrt(oneMinus(oneMinus(V.y.mul(V.y)).div(1.777))), sunDown = sqrt(oneMinus(oneMinus(sky.sunDir.y.mul(sky.sunDir.y)).div(1.777)));
       const path = min(deep, float(400)).toVar(), T = exp(K.takes.add(milk.mul(0.9)).negate().mul(path.div(down).add(path.div(sunDown).mul(0.75)))).toVar();
       const bed = this.frame.sample(bent).rgb.toVar();
+      // Ripples and what floats in it spread the sun's light on its way down: a shadow on the bed is lost a few metres deep, and a boat does not hover over it.
+      const lost = smoothstep(0.7, 3, deep).mul(oneMinus(smoothstep(250, 600, dist))).mul(smoothstep(0.01, 0.04, max(T.x, max(T.y, T.z)))).toVar(); // (none where the bed is out of sight)
+      If(lost.greaterThan(0.01), () => {
+        const gx = dFdx(P.xz).toVar(), gy = dFdy(P.xz).toVar(), det = gx.x.mul(gy.y).sub(gx.y.mul(gy.x)).toVar(), turn = fract(interleavedGradientNoise(screenCoordinate.xy.add(31)).add(this.phase)).mul(Math.PI / 2).toVar();
+        const far = min(deep.mul(0.55), 2.4), sum = bed.toVar(), n = float(1).toVar(), k = float(1).div(select(det.abs().lessThan(1e-9), float(1e-9), det)).toVar();
+        for (let i = 0; i < 4; i++) {
+          const a = turn.add(i * Math.PI / 2), d = vec2(cos(a), sin(a)).mul(far).mul(i % 2 ? 1 : 0.55), px = vec2(d.x.mul(gy.y).sub(d.y.mul(gy.x)), d.y.mul(gx.x).sub(d.x.mul(gx.y))).mul(k);
+          const at = bent.add(px.div(screenSize)).toVar(), under = this.viewZ(at.clamp(0.001, 0.999)).greaterThan(zW.add(0.2)).and(at.x.greaterThan(0)).and(at.x.lessThan(1)).and(at.y.greaterThan(0)).and(at.y.lessThan(1));
+          If(under, () => { sum.addAssign(this.frame.sample(at).rgb); n.addAssign(1); });
+        }
+        bed.assign(mix(bed, sum.div(n), lost));
+      });
       // what is wet is darker than it was dry, and under a lake or a river everything soon wears a coat of algae and silt
       bed.mulAssign(K.sea ? mix(float(1), 0.8, smoothstep(0, 0.4, deep)) : mix(vec3(0.68, 0.62, 0.53), vec3(0.5), smoothstep(0, 0.6, deep)));
       // so a pale boulder does not shine up out of deep water

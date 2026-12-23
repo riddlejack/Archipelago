@@ -220,3 +220,27 @@ def test_no_tree_grows_through_a_landmark():
     w = SimpleNamespace(data={"trees": np.array([tree(.2, 0), tree(1.2, 0), tree(4, 0)], np.float32), "touches": [pier]}, frame=SimpleNamespace(xz=lambda *_: (0., 0.)), notes=[], note=lambda *a: None)
     touches.green(w)
     assert w.data["trees"][:, 0].tolist() == [4]
+
+
+def test_a_wall_of_light_hangs_where_its_part_says():
+    import math
+    from types import SimpleNamespace as N
+    from photocopy import things
+    part = {"is": "screen", "of": "metal", "colour": "#15181a", "size": [6.6, 14.3], "at": [2, .5, 3], "shows": "faces"}
+    w = N(data={"touches": [{"thing": "A fountain", "at": "41.0,-87.0", "turn": 90, "why": "", "parts": [part, {**part, "turn": 180}]}]}, frame=N(xz=lambda a, b: (100.0, 50.0)),
+          grids=[N(contains=lambda x, z, m: True)], height=lambda x, z: [7.0])
+    one, two = things.screens(w)
+    assert np.allclose(one[:7], [100 - 3, 7 + .5 + 7.15, 50 + 2, 0, 1, 6.6, 14.3]) and np.allclose(two[3:5], [0, -1]) and one[7] == 6 and one[9] != two[9]
+    # its light faces where the front of the thing does: with a turn of 90 degrees, west
+    turn = math.atan2(one[4], one[3])
+    assert np.allclose([-math.sin(turn), math.cos(turn)], [-1, 0])
+    with pytest.raises(earth.No):
+        things.check([{**part, "times": {"n": 2, "step": [1, 0, 0]}}])
+
+
+def test_a_place_may_ask_for_a_world_of_its_own_and_keeps_that_when_it_is_written_again():
+    q = {"photocopy": 1, "name": "Town gate", "at": [35.1718, -5.2612], "within": 100, "by": ["somebody"], "terms": "CC0-1.0", "world": True, "sources": [],
+         "touches": [{"clear": "trees", "at": "35.1718,-5.2612", "why": "none there in any photo"}]}
+    assert earth.read(earth.write(earth.read(json.dumps(q).encode())).encode())["world"] is True
+    with pytest.raises(earth.Refused):
+        earth.read(json.dumps({**q, "world": "yes"}).encode())
