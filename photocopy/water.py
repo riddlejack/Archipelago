@@ -1490,8 +1490,10 @@ def pack(w, out) -> dict | None:
             for f in w.data.get("falls") or []:  # where a fall comes down the pool is white, and it streams away from there
                 x, z = g.centres()
                 far = np.hypot(x - f["foot"][0], z - f["foot"][2]) - f["wide"] * .4
-                t = np.clip(1 - far / (4 + .22 * f["high"]), 0, 1) * both
-                M[..., 3] = np.maximum(M[..., 3], np.where(t > 0, 64 + t ** 1.3 * 171, 0))
+                t = np.clip(1 - far / (4 + .22 * f["high"]), 0, 1) ** 1.3 * .9
+                # past the white the water still heaves and carries rags of foam, less and less the farther it has come
+                t = np.maximum(t, .3 * np.exp(-np.maximum(far, 0) / (5 + .4 * f["high"]))) * both
+                M[..., 3] = np.maximum(M[..., 3], np.where(t > .01, 64 + t * 191, 0))
         M[..., 2] = np.where(both | keep, np.clip(b, 1, 255), 0)
         maps.append(dict(file=out.bin(f"w_map{r}", np.moveaxis(M, -1, 0)), n=g.n))
         if doc.get("sea") and r < 3:  # one sheet of water to a place: which of it is the sea's, and which a river's or a lake's
