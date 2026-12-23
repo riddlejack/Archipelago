@@ -47,6 +47,23 @@ def test_dry_ground_in_a_square_of_water_is_what_the_nearest_land_is():
     assert (out[:, 20:26] == 30).all() and (out[:, 26:] == 80).all()
 
 
+def test_snow_of_a_mountain_starts_where_it_lies_and_not_where_a_far_ring_dips_under_the_horizon():
+    from types import SimpleNamespace as S
+
+    n = 64
+    up = np.linspace(0, 1500, n)[:, None] * np.ones((1, n))
+    k = np.where(up > 1000, surface.SNOW, surface.ROCK)
+    k[:, ::3] = surface.ROCK
+    c = np.where((k == surface.SNOW)[..., None], surface.ALBEDO[surface.SNOW], np.array([.02, .05, .02]))
+    w = S(grids=[S(cell=8)] * 4, ground=[up, up, up, up - 900], data=dict(classes=[k] * 4, colours=[c] * 4))
+    doc = surface.patchy(w)
+    assert 800 < doc["low"] < 1050
+    grey = np.array(doc["bare"])
+    assert grey.min() > .05 and np.ptp(grey) < .1  # a shadow under a wood is no colour for rock
+    w.data["classes"] = [np.full((n, n), surface.ROCK)] * 4
+    assert surface.patchy(w) is None
+
+
 def test_no_dry_land_is_teal():
     c, k = np.full((64, 64, 3), (.14, .11, .07), np.float32), np.full((64, 64), surface.SOIL, np.uint8)
     c[20:30, 20:30] = (.01, .12, .14)

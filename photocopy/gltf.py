@@ -542,15 +542,16 @@ def add_grass(g: Glb, sheets: dict, P, N, on, green, straw, T) -> dict:
     v = 1 - (np.arange(p)[:, None, None] + .5) / p
     for i, u in enumerate(used):
         a, f = (np.asarray(Image.fromarray(q[u]).resize((p, p), Image.BOX), np.float32) / 255 for q in (pic, facts))
-        own, leafy, turn = (a[..., :3] * 2) ** 2, step(.14, .26, f[..., 2:3]), np.clip((f[..., 2:3] - .3) / .7, 0, 1)
+        own, leafy, turn = (a[..., :3] * 2) ** 2 * sheets["grass-even"], step(.14, .26, f[..., 2:3]), np.clip((f[..., 2:3] - .3) / .7, 0, 1)
         for j, some in enumerate(levels):
             dead = step(-.03, .03, some - (1 - turn))
-            head = G * [1.6, 1.25, 1.5] * (1 - step(0, .45, some)) + S * [1, .92, .88] * step(0, .45, some)
-            pale = np.maximum(dead * .85, (1 - leafy) * .6)
+            head = G * [1.6, 1.25, 1.5] * (1 - step(0, .45, some)) + S * [1.02, .96, .74] * step(0, .45, some)
+            pale = np.maximum(dead, 1 - leafy)
             c = (head * (1 - leafy) + (G * (1 - dead) + S * dead) * leafy) * (own * (1 - pale) + own @ np.array([[.3], [.6], [.1]]) * pale)
             deep = step(.02, .62, v)  # its own leaves shade its foot
-            c = c * (1 + full * (deep * .62 - .45)) * (1 + .4 * full * (deep * .75 - .75))
+            c = c * (1 + full * (deep * .74 - .55)) * (1 + .4 * full * (deep * .75 - .75))
             k = i * 4 + j
+            c = c * [.75, .75, .52]  # the viewer lights blades through each other, which takes blue out of them; set by eye against it
             out[k // across * p:(k // across + 1) * p, k % across * p:(k % across + 1) * p] = np.dstack([_shown(c * most), np.clip(a[..., 3] * 1.5 * 255, 0, 255).astype(np.uint8)])
     # a tuft is of one picture and one age, or its corners would lie on different ones
     k = which * 4 + np.abs(dry - levels).argmin(1)

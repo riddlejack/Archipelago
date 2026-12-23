@@ -30,6 +30,8 @@ import { Trimmings } from './trimmings';
 import { Rooftops } from './rooftops';
 import { makeFinish, type Finish } from './finish';
 import { slim } from './slim';
+import { Horizon } from './horizon';
+import { Roofs } from './roofs';
 import { SideBySide } from './side-by-side';
 import { Shutter } from './shutter';
 import { Hollow } from './hollow';
@@ -128,7 +130,7 @@ export class App {
     const [layers, reliefs] = await Promise.all([detailLayers(new Source('')), Relief.load(this.src, doc)]);
     const lying = surfaces && doc.floor ? new Floor(surfaces, doc.floor, this.sky.sunDir, doc.plants?.sward) : null;
     const on = doc.cliffs?.coat?.kind, moss = surfaces && on && surfaces.at(on) >= 0 ? new Grain(surfaces, on) : null;
-    const afar = this.q.get('afar') === 'off' ? null : await Afar.load(this.src, doc.column, surfaces, doc.cliffs?.kind, doc.plants?.kind ?? '', this.sky.sunDir);
+    const afar = this.q.get('afar') === 'off' ? null : await Afar.load(this.src, doc.column, surfaces, doc.cliffs?.kind, doc.plants?.kind ?? '', this.sky.sunDir, doc.snow, doc.cliffs?.bedded);
     const rest = Promise.all([Cliffs.load(this.src, doc, tiles, layers, reliefs, grain, this.sky.sunDir, afar, moss), Buildings.load(this.src, doc, layers, this.sky, lent), Bridges.load(this.src, doc, layers), trees]);
     rest.catch(() => undefined);
     this.terrain = await Terrain.load(this.src, doc, lands, layers, reliefs, afar, lying, grain);
@@ -141,6 +143,7 @@ export class App {
     if (this.terrain.hiding) this.trees.height = (x, z) => this.terrain.height(x, z);
     this.life = Life.load(doc, this.terrain, this.plants, this.trees, this.water);
     this.street = await Street.load(doc, this.terrain, this.sky, this.buildings, this.trees, this.water, (x, z) => this.paving.lift(x, z), (x, z) => this.paving.crown(x, z));
+    if (this.q.get('roofs') !== 'off' && this.terrain.hiding) Horizon.roofs = new Roofs(this.buildings, (x, z) => this.terrain.height(x, z));
     this.trimmings = new Trimmings(doc, this.buildings, this.terrain, (x, z) => this.street.plan?.solid(x, z) ?? false, layers, this.sky, this.q.has('hold'));
     this.rooftops = await Rooftops.load(this.src, doc, this.sky);
     this.sticks = this.q.get('sticks') === 'off' ? new Sticks() : await Sticks.load(doc.photos, this.src);
@@ -403,7 +406,10 @@ export class App {
   /** Tell the cliffs what the land hides, and the sun's far shadow map when it has to be drawn again (kept-shadow.ts). */
   private behind(): void {
     const { terrain, trees, plants, seen } = this, kept = (this.sky.sun as { kept?: KeptSunShadow }).kept;
-    if (seen.land !== terrain.looks) { this.cliffs.behind(terrain.horizon); this.water.behind(terrain.horizon); }
+    if (seen.land !== terrain.looks) { this.cliffs.behind(terrain.horizon); this.water.behind(terrain.horizon, (x, z) => terrain.height(x, z)); }
+    const mirrors = !!this.water.mirrors;
+    if (seen.land !== terrain.looks || seen.mirrors !== mirrors) for (const q of [this.bridges, this.paving]) q.behind(mirrors ? null : terrain.horizon);
+    seen.mirrors = mirrors;
     seen.land = terrain.looks;
     if (!kept) return;
     kept.hollow = this.hollow;
@@ -418,7 +424,7 @@ export class App {
     kept.lively[1] = off(ends[3] * 0.9);
     for (const g of [...this.street.goers, ...this.life.goers]) g.traverse((o) => { if (o.layers.mask === 1) o.layers.set(MOVERS); });
   }
-  private readonly seen = { land: -1, trees: -1, turns: -1, sown: 0 };
+  private readonly seen = { mirrors: false, land: -1, trees: -1, turns: -1, sown: 0 };
 
   /** A frame of a picture that is built up over many. */
   private built(t: Temporal, exposing: boolean): void {
@@ -515,6 +521,7 @@ export class App {
     this.rocks.update(this.camera);
     this.life.held = this.clock; // still while a picture is taken
     this.life.update(this.camera);
+    Horizon.now = this.terrain.hiding && !this.water.mirrors ? this.terrain.horizon : null;
     this.street.update(this.camera, this.clock);
     this.trimmings.update(this.camera, this.clock);
     this.rooftops.update(this.camera);

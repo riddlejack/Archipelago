@@ -17,7 +17,9 @@ import { SHADE, TILE, sampleLayer, type Layers } from './terrain';
 import type { Horizon } from './horizon';
 import type { Grain, Spot } from './grain';
 import { coat, type CoatDoc } from './coat';
+import { room } from './bulge';
 import { NearFace } from './near-face';
+import { Hew, type HewDoc } from './hew';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -25,7 +27,7 @@ const ROCK = 6;
 /** how many doublings lie between one size of broken rock and the next */
 const STEP = 1.6;
 
-export interface CliffsDoc {
+export interface CliffsDoc extends HewDoc {
   /** 0 one mass of rock, 1 flat beds */
   bedded: number;
   /** the pile of beds, bottom to top: colour, and which way the rock leans; how many metres it covers, and how it dips to x and z */
@@ -62,6 +64,8 @@ export class Cliffs {
   }
   /** the faces within reach of the eye, drawn with their true relief */
   near: NearFace | null = null;
+  /** what cuts the faces near the eye finer than they came (?hew=off: nothing) */
+  hew: Hew | null = null;
   /** walls that were scanned from the ground */
   great: BigWall[] = [];
 
@@ -87,7 +91,7 @@ export class Cliffs {
     if (grain) c.near = new NearFace(grain, seen ? (d.stone!.px ?? 0.05) : 0, (s) => rock(layers, d, seen, photo, pile, finer, s, grain, sun, null, moss));
     const mat = rock(layers, d, seen, photo, pile, finer, own, grain, sun, afar, moss);
     if (c.near) mat.positionNode = c.near.sunk(attribute('nk', 'vec4'));
-    let made: (CliffTile & { big?: Float32Array; bk?: Int8Array })[] = await tiles;
+    let made: (CliffTile & { big?: Float32Array; bk?: Int8Array; far?: Float32Array })[] = await tiles;
     if (grain && made.length) {
       const [broad, falls] = await Promise.all([grain.broad(), doc.water?.falls ? src.bin(doc.water.falls.verts) : null, noiseReady()]), { data, width: side } = noiseTexture().image;
       made = await aside('bulge', { tiles: made, broad, falls, noise: { data: data as unknown as Uint16Array, side } }, made.flatMap((t) => [t.xyz, t.nk, t.rgba, t.wk, t.ok, t.gk, t.idx].flatMap((a) => (a ? [a.buffer as ArrayBuffer] : []))));
@@ -112,11 +116,17 @@ export class Cliffs {
       c.group.add(m);
       c.tiles.push(m);
     }
+    if (grain && d.weak && made.length && new URLSearchParams(location.search).get('hew') !== 'off') {
+      const near = c.near, falls = doc.water?.falls ? new Float32Array(await src.bin(doc.water.falls.verts)) : null;
+      c.hew = new Hew(d, room(falls), (a, b) => near?.swap(a, b));
+      c.tiles.forEach((m, i) => c.hew!.add(m, made[i].far!));
+    }
     if (c.near) c.group.add(c.near.group);
     return c;
   }
 
   update(camera: THREE.PerspectiveCamera, tall: number): void {
+    this.hew?.update(camera.position);
     this.near?.update(camera, tall);
     for (const q of this.great) q.update(camera, tall);
   }

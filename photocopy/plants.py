@@ -31,7 +31,7 @@ SWARD = {
     FIELD:  (.45, 1.0, 7.0, .10, .35, .25, .20, .18),
     SCRUB:  (.27, .34, 3.2, .80, .42, .14, .50, 0),
     PITCH:  (.050, 1.0, 10.0, .00, .75, .00, .03, 0),
-    MOWN:   (.085, 1.0, 11.0, .05, .80, .00, .06, 0),
+    MOWN:   (.065, 1.0, 11.0, .05, .80, .00, .06, 0),
 }
 
 def bush(form, leaf, h, per, wide=1.0, bloom=None, wet=None, slope=46, fed=None, **name):
@@ -210,12 +210,13 @@ def _bushes(got: list, z: dict, season: int, cold: float) -> list[dict]:
     return out
 
 
-def _flowers(got: list, lift: float) -> list[dict]:
-    """The chosen flowers. One stands up out of the grass it grows in, as high as `lift`."""
+def _flowers(got: list, lift: float, season: float) -> list[dict]:
+    """The chosen flowers. One stands up out of the grass it grows in, as high as `lift`; `season` is the month, with its days behind the point."""
     out = []
     for q in got:
         h = q.h if q.h[1] > lift * 1.2 else (round(lift * .85, 2), round(lift * 1.35, 2))
-        out.append(dict(form=q.form, colour=q.colour, h=h, per={str(k): v for k, v in q.per.items()}, months=q.known["m"], eye=q.known.get("eye", (.30, .17, .02)), size=q.known.get("size", .03),
+        a, b = q.known["m"]
+        out.append(dict(form=q.form, colour=q.colour, h=h, per={str(k): v for k, v in q.per.items()}, months=q.known["m"], late=round(min(1, (season - a) % 12 / ((b - a) % 12 + 1)), 2), eye=q.known.get("eye", (.30, .17, .02)), size=q.known.get("size", .03),
                         leaf=q.leaf, name=q.name, latin=q.latin))
     return out
 
@@ -299,7 +300,7 @@ def describe(w) -> dict:
     if kind not in ("tropic", "desert", "steppe"):  # a closed green sward lets few bushes and mats of them in
         close = float(np.clip((.52 - straw) / .30, 0, 1))
         bushes = [b | dict(per=b["per"] | {str(GRASS): round(b["per"][str(GRASS)] * (1 - .85 * close), 5)}) if str(GRASS) in b["per"] else b for b in bushes]
-    flowers = _flowers(blooms, T[GRASS][0])
+    flowers = _flowers(blooms, T[GRASS][0], season + (w.when.day - 1) / 31)
     if kind != "desert":
         flowers = [q | dict(per={a: v * (1 - .85 * dry) for a, v in q["per"].items()}) for q in flowers]
     if wet["runs"] and not any(b["fed"] for b in bushes) and kind not in ("desert", "tropic"):
@@ -404,8 +405,10 @@ def fallen(w, season: int) -> np.ndarray | None:
     np.add.at(lay, (r, c), area)
     np.add.at(col, (r, c), hue * area[:, None])
     wide = float(np.median(T[:, 4])) / (2 * g.cell)
-    lay = ndimage.gaussian_filter(lay, wide)
-    col = ndimage.gaussian_filter(col, (wide, wide, 0)) / np.maximum(lay, 1e-6)[..., None]
+    # most lie under the crown they fell from, and some the wind has strewn a good way over the open ground
+    far = 45 / (2 * g.cell)
+    lay, col = (ndimage.gaussian_filter(v, (wide, wide, 0)[:v.ndim]) + .22 * ndimage.gaussian_filter(v, (far, far, 0)[:v.ndim]) + .05 * v.mean((0, 1)) for v in (lay, col))
+    col /= np.maximum(lay, 1e-6)[..., None]
     k = w.data["classes"][0]
     k = k[::k.shape[0] // n, ::k.shape[0] // n]
     lay = np.clip(lay * 1.1, 0, 1) * much * ~np.isin(k, (BED, SNOW, ROOFTOP, DECK)) * np.where(k == ASPHALT, .3, 1)

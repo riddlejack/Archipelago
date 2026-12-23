@@ -4,8 +4,10 @@
 //
 // It errs one way only. Rays that miss a peak hide less. The eye may move by `move` before the next look, so each stretch
 // of ground counts as that much lower, and as narrow as it would seem from there. A gap narrower than two rays (some ten
-// pixels) between two nearer hills may be missed.
+// pixels) between two nearer hills may be missed. Houses are looked over with it (roofs.ts), from a few steps off and every step of the
+// way, since a house is not found by looking at every twelfth metre (`?roofs=off`: land alone).
 import type * as THREE from 'three/webgpu';
+import { OUT, type Roofs } from './roofs';
 
 const RAYS = 384, FROM = 40, GROW = 1.12, FAR = 180_000;
 const STEPS = Math.ceil(Math.log(FAR / FROM) / Math.log(GROW));
@@ -17,9 +19,17 @@ const SPARE = 0.002;
 export class Horizon {
   private readonly high = new Float32Array(STEPS * RAYS).fill(-Infinity);
   private readonly row = new Float32Array(RAYS);
-  private x = 0; private y = 0; private z = 0;
+  x = 0; z = 0; private y = 0;
   private yaw = 0; private half = 0;
   on = false;
+  /** the houses about, for everyone who looks */
+  static roofs: Roofs | null = null;
+
+  /** the one to ask before drawing somebody or something small, if any (app.ts) */
+  static now: Horizon | null = null;
+
+  /** from where it looked last */
+  get eye(): { x: number; z: number } { return this; }
 
   /** `move`: how far the eye may go before the next look. */
   constructor(private readonly move = MOVE) {}
@@ -39,22 +49,58 @@ export class Horizon {
     this.half += wider;
     if (this.half > 1.4) this.on = false;
     if (!this.on) return;
-    const { high, row } = this, apart = (2 * this.half) / (RAYS - 1);
+    const { high, row } = this, apart = (2 * this.half) / (RAYS - 1), roofs = Horizon.roofs && Horizon.roofs.most > this.y + this.move ? Horizon.roofs : null;
+    for (let r = 0; r < RAYS; r++) { sin[r] = Math.sin(this.yaw - this.half + r * apart); cos[r] = Math.cos(this.yaw - this.half + r * apart); }
+    until.fill(Infinity);
+    if (roofs) this.town(roofs, apart);
     for (let s = 0, t = FROM; s < STEPS; s++, t *= GROW) {
-      for (let r = 0; r < RAYS; r++) {
-        const a = this.yaw - this.half + r * apart;
-        row[r] = (height(this.x + Math.sin(a) * t, this.z + Math.cos(a) * t) - this.y - this.move) / t;
-      }
+      for (let r = 0; r < RAYS; r++) row[r] = until[r] < t ? -Infinity : (height(this.x + sin[r] * t, this.z + cos[r] * t) - this.y - this.move) / t;
       const w = Math.min(RAYS, 1 + Math.ceil(this.move / t / apart)), at = s * RAYS;
       for (let r = 0; r < RAYS; r++) {
         let least = Infinity;
-        for (let q = Math.max(0, r - w); q <= Math.min(RAYS - 1, r + w); q++) if (row[q] < least) least = row[q];
+        for (let q = Math.max(0, r - w); q <= Math.min(RAYS - 1, r + w) && least > -Infinity; q++) if (row[q] < least) least = row[q];
+        if (roofs && t < OUT * GROW && houses[at + r] > least) least = houses[at + r];
         high[at + r] = s ? Math.max(high[at - RAYS + r], least) : least;
       }
     }
   }
 
-  /** Is a square of the world, no higher than `top`, behind the land? */
+  /** The same for the houses, into `houses`: how high they stand between one look and the next. A ray that has met a house higher than what
+   *  matters further off goes no further (`until`), once those to either side that ask for it have too. */
+  private town(roofs: Roofs, apart: number): void {
+    const { row } = this, most = roofs.most - this.y - this.move;
+    houses.fill(-Infinity);
+    best.fill(-Infinity);
+    for (let s = 0, t = 4, to = FROM; t < OUT; ) {
+      const at = s * RAYS, from = t, w = Math.min(RAYS, 1 + Math.ceil(this.move / from / apart)), enough = Math.min(STEEP, most / from);
+      // near by, where a step to the side turns the view, each stretch is taken by itself
+      const end = Math.min(to, from * 1.25);
+      let on = 0;
+      for (let r = 0, last = -Infinity; r < RAYS; r++) { // whoever is still looking needs those as far as w to either side
+        if (best[r] < enough) { for (let q = Math.max(last + 1, r - w, 0); q <= Math.min(RAYS - 1, r + w); q++) asked[on++] = q; last = Math.min(RAYS - 1, r + w); }
+      }
+      if (!on) { for (let r = 0; r < RAYS; r++) if (until[r] > from) until[r] = from; return; }
+      row.fill(-Infinity);
+      for (; t < end; t += t < 250 ? Math.min(2.5, t * 0.2) : 5) for (let k = 0; k < on; k++) {
+        const r = asked[k], up = roofs.at(this.x + sin[r] * t, this.z + cos[r] * t) - this.y - this.move;
+        if (up > -Infinity) { const v = up / (up > 0 ? t + this.move : from); if (v > row[r]) row[r] = v; }
+      }
+      for (let k = 0, q = 0; q < RAYS; q++) { if (k < on && asked[k] === q) k++; else if (until[q] === Infinity) until[q] = from; }
+      for (let r = 0; r < RAYS; r++) {
+        if (best[r] >= enough) continue;
+        let least = Infinity;
+        for (let q = Math.max(0, r - w); q <= Math.min(RAYS - 1, r + w) && least > -Infinity; q++) if (row[q] < least) least = row[q];
+        if (least > houses[at + r]) houses[at + r] = least;
+        if (least > best[r]) best[r] = least;
+      }
+      while (t >= to) { s++; to *= GROW; }
+    }
+  }
+
+  /** Is something this broad and high out of sight, and its shadow with it but for the longest? */
+  lost(x: number, z: number, top: number, wide: number): boolean { return this.hides(x - wide, z - wide, x + wide, z + wide, top); }
+
+  /** Is a square of the world, no higher than `top`, behind the land or the houses? */
   hides(x0: number, z0: number, x1: number, z1: number, top: number): boolean {
     if (!this.on) return false;
     const dx = Math.max(x0 - this.x, 0, this.x - x1), dz = Math.max(z0 - this.z, 0, this.z - z1), near = Math.hypot(dx, dz) - this.move;
@@ -74,5 +120,12 @@ export class Horizon {
     return true;
   }
 }
+
+/** what `town` found, by look and ray: no two look at once */
+const houses = new Float32Array(STEPS * RAYS);
+/** each ray's way, how high it has met houses, from where on it need not look, and who is to look */
+const sin = new Float64Array(RAYS), cos = new Float64Array(RAYS), best = new Float32Array(RAYS), until = new Float64Array(RAYS), asked = new Uint16Array(RAYS);
+/** past a house that stands this steep over the eye (19 degrees) nearly all is hidden, and what stands higher is drawn */
+const STEEP = 0.35;
 
 const turn = (a: number): number => a - Math.PI * 2 * Math.round(a / (Math.PI * 2));
