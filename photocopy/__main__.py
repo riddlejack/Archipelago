@@ -216,13 +216,13 @@ def _solve(w, path: Path, a):
     up = None
     if not a.flat and fit.confidence not in ("low", "none"):
         from . import unfold
-        from .parts import EARTH, GRASS, ROAD, SAND, WATER
+        from .parts import EARTH, ROAD, SAND, WATER
         from .net import Unavailable
         try:
             with Image.open(out / d["file"]) as flat:
                 pixels = np.asarray(flat.convert("RGB"))
             up = unfold.unfold(w, replace(fit.camera, k1=0.0), pixels, people=who, eye=a.eye, water=None if likely is None else likely[..., WATER],
-                               open_ground=None if likely is None else likely[..., [WATER, ROAD, EARTH, SAND, GRASS]].sum(-1))
+                               open_ground=None if likely is None else likely[..., [WATER, ROAD, EARTH, SAND]].sum(-1))
         except Unavailable as e:
             print(f"  the photo stays flat: {e}")
 
@@ -321,7 +321,7 @@ def _solve(w, path: Path, a):
         d["people"]["apart"] = dict(file=f"photo-{ident}-apart.png", distances=lots[1])
         print("  they stand " + ", ".join(f"{v:g}" for v in lots[1]) + " m off")
     if up and up["near"] is not None and not grey:
-        d["unfold"] = unfold.write(out / f"unfold-{ident}.gzb", up, w)
+        d["unfold"] = unfold.write(out / f"unfold-{ident}.gzb", up, w, straight)
     if sky is not None and night:
         doc["receipt"] = [r for r in doc["receipt"] if r["part"] != "aurora"] + [dict(part="aurora", how="inferred", source="your photo",
                           detail="the sky in the frame is its own; " + ("aurora as strong as in it is made up all round" if sky.glow else "it shows none, so there is none"))]
