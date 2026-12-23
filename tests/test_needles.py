@@ -59,3 +59,16 @@ def test_only_one_kind_grows_here():
 
 def test_which_have_needles():
     assert needles.of(["picea-abies", "quercus-robur", "juniperus-virginiana"]).tolist() == [True, False, True]
+
+
+def test_far_needles_behind_haze_are_still_needles(monkeypatch):
+    from photocopy import unfold
+    monkeypatch.setattr(unfold, "woods", lambda image, size: np.ones(size, np.float32))
+    u, T, image = _wood(np.random.default_rng(4))
+    # what is far off is drawn high in the frame: air lifts it until the farthest needles are lighter than the nearest leaves
+    px, d = u["camera"].project(T[:, :3])
+    lift = np.interp(np.arange(800), [px[:, 1].min(), px[:, 1].max()], [1.0, 0.0])[:, None, None]
+    near = np.clip(image * (.12 + 1.4 * lift ** 2), 0, 255).astype(np.uint8)
+    out, _ = needles.tell(u, T, near, HELD)
+    left, right = T[:, 0] < -15, (T[:, 0] > 15) & (d < 170)
+    assert (out[left, 11] == 0).mean() > .85 and (out[right, 11] == 1).mean() > .85

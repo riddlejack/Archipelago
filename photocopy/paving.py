@@ -88,7 +88,7 @@ BIG = ("motorway", "trunk", "primary", "secondary", "tertiary")
 
 
 # what a street of stones between kerbs is laid with, where a part of a country has its own
-BRICK = (.128, .080, .076)  # wine red to blue grey, and dark with a century of tyres
+BRICK = (.128, .077, .068)  # wine red to blue grey, and dark with a century of tyres
 STREET = {"US": (BLOCKS, BRICK), **dict.fromkeys(("US-NY", "US-NJ", "US-MA", "US-ME", "US-RI"), (SETTS, GREY))}
 
 
