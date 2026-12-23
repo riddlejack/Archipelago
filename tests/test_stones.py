@@ -60,6 +60,14 @@ def test_soft_limestone_lies_low_and_hard_limestone_stands_in_mountains(monkeypa
         assert stones.choose(w)[0] == kind
 
 
+def test_a_stair_of_flat_beds_is_not_karst(monkeypatch):
+    monkeypatch.setattr(rock, "named", lambda *a: [])
+    w = place(36.0591, -112.1093, (.30, .27, .22), 1., [])
+    assert stones.choose(w)[0] == "karst"
+    w.data["column"] = dict(beds=[1])
+    assert stones.choose(w)[0] != "karst"
+
+
 def test_a_wall_hardly_seen_has_its_rocks_colour(monkeypatch):
     monkeypatch.setattr(rock, "named", lambda *a: [])
     assert max(stones.usual(place(63.529, -19.513, (.2, .2, .19), .6, []), (.2, .2, .19), .6)) < .14
