@@ -359,3 +359,12 @@ def stand_clear(verts: np.ndarray, way, rock: np.ndarray, most: float = 9.0) -> 
 def gap(f: dict):
     """The ground a fall passes over, seen from above: no river lies there."""
     return shapely.MultiPoint(f["verts"][:, [0, 2]]).convex_hull.buffer(1.0 if f["ring"] == 0 else 3)
+
+
+def struck(w, x: np.ndarray, z: np.ndarray, wide: np.ndarray) -> np.ndarray:
+    """What would stand in a fall, or so near where it lands that the blast of it leaves only bare rock. `wide` is how far each reaches."""
+    hit = np.zeros(len(x), bool)
+    for f in w.data.get("falls") or []:
+        at, foot = shapely.points(x, z), shapely.Point(f["foot"][0], f["foot"][2])
+        hit |= (shapely.distance(gap(f), at) < .8 * wide) | (shapely.distance(foot, at) < .5 * f["wide"] + min(.1 * f["high"], 12) * f.get("flow", 1) + .5 * wide)
+    return hit
