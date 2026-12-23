@@ -139,3 +139,17 @@ def test_studs_lie_in_the_gaps_of_an_open_british_road():
             assert kind == "iron" and abs(p[:, 1] - 100).max() < .2 and 17 < np.diff(np.sort(p[:, 0])).min() < 19
             dash = dash[abs(dash[:, 1] - 100) < .2]
             assert not any((min(a, b) - .3 < x < max(a, b) + .3) for x in p[:, 0] for a, b in dash[:, [0, 2]])
+
+
+def test_a_street_is_cut_by_an_area_with_bits_hanging_on_it(monkeypatch):
+    from shapely.geometry.base import BaseGeometry
+    whole = BaseGeometry.difference
+
+    def awkward(a, b, *more):  # as the library does with some streets round St Peter's Square
+        if b.geom_type == "GeometryCollection":
+            raise shapely.errors.GEOSException("Unable to determine overlay result geometry dimension")
+        return whole(a, b, *more)
+    monkeypatch.setattr(BaseGeometry, "difference", awkward)
+    square = shapely.GeometryCollection([shapely.box(0, 0, 4, 4), shapely.LineString([(6, 0), (6, 4)])])
+    line = shapely.LineString([(-2, 2), (9, 2)])
+    assert paving._less(line, square).length == pytest.approx(7)
