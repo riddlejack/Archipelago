@@ -159,7 +159,7 @@ export class Street {
   private reach(time: number): void {
     const want = (): number => Math.ceil((time - this.t0) / HALF) + 1;
     if (!this.k || want() < this.k - 1 || want() > this.k + 60 / HALF || (this.stale && (time === this.at || Math.abs(time - this.at) > 1))) {
-      if (this.k) this.start();
+      if (this.k || this.stale) this.start();
       this.t0 = (time < 180 ? 0 : Math.floor(time / 60) * 60) - WARM * DT;
       this.k = 0;
       this.stale = false;

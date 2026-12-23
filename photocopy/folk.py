@@ -356,6 +356,8 @@ def hours(p, a, strangers: float = 0.) -> dict[str, np.ndarray]:
     out["sights"] = _span(9.4, 18, 1.2) * (.62 + .38 * np.maximum(_bump(11.3, 1.2), _bump(15.2, 1.7))) * rest * warm + .25 * stroll * _bump(dine + .6, 1.4)
     # where most of those about have come to see the place, its streets keep their hours
     out["street"] = (1 - strangers) * out["street"] / max(out["street"].max(), 1e-6) + strangers * (out["sights"] + .75 * stroll * _bump(dine + 1, 1.7) * warm)
+    # somebody is always on the way home or to an early shift
+    out["street"] = np.maximum(out["street"] / max(out["street"].max(), 1e-6), (.003 + .017 * town ** 2 + .02 * awake_city) * warm)
     low = _bump(dusk - .7, .75) if 0 < dusk < 24 else 0
     out["view"] = .5 * out["sights"] / max(out["sights"].max(), 1e-6) + low + .16 * (_bump(dawn + .4, .5) if 0 < dawn else 0)
     trade = {"east-asia": (6.2, .75), "south-east-asia": (6.3, .85), "south-asia": (10.5, .95), "middle-east": (10.8, .85), "gulf": (9.5, 1.2), "africa": (10.5, .25), "inner-asia": (11, .1), "latin-america": (10.6, .15), "caribbean": (9.5, .15)}.get(p.part, (10.8, 0))
