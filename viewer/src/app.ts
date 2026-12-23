@@ -29,6 +29,7 @@ import { Street } from './street';
 import { Trimmings } from './trimmings';
 import { Rooftops } from './rooftops';
 import { makeFinish, type Finish } from './finish';
+import { slim } from './slim';
 import { SideBySide } from './side-by-side';
 import { Shutter } from './shutter';
 import { Hollow } from './hollow';
@@ -102,6 +103,7 @@ export class App {
     buildBlocksOnce();
     castPlainly(this.renderer);
     dropColours(this.renderer);
+    slim(this.renderer);
     const kept = () => (this.sky.sun as { kept?: KeptSunShadow }).kept;
     this.shaders = new SideBySide(this.renderer, this.scene, () => { kept()?.forget(); this.hollow?.forget(); this.temporal?.reset(); }, () => { kept()?.stale(); this.hollow?.again(); });
     this.renderer.setClearColor(0x000000, 1);
