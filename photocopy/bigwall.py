@@ -60,7 +60,8 @@ def bring(w, files) -> None:
         _, (i, j) = ndimage.distance_transform_edt(~seen, return_indices=True)
         rgb = rgb[i, j]
         g = z["grain_m"][seen] if "grain_m" in z else np.array([cell])
-        one.update(full=full, plant=z["plant"], rgb=rgb.astype(np.float16), grain=max(float(np.median(g)), cell), smooth=float(z["shape_grain_m"]) if "shape_grain_m" in z else cell)
+        known = ndimage.binary_closing(np.pad(ok, 9), iterations=max(1, int(1 / cell)))[9:-9, 9:-9] & full
+        one.update(full=full, known=known, plant=z["plant"], rgb=rgb.astype(np.float16), grain=max(float(np.median(g)), cell), smooth=float(z["shape_grain_m"]) if "shape_grain_m" in z else cell)
         w.data["bigwalls"].append(one)
         by = {", ".join(str(c[k]) for k in ("author", "license") if c.get(k)) for c in (json.loads(str(z["credit"])) if "credit" in z else [])}
         w.note("the great wall", "surveyed", "", f"{full.sum() * cell**2 / 1e4:.0f} ha of it scanned from the ground in steps of {100 * cell:.0f} cm; " + "; ".join(sorted(by)))
@@ -216,8 +217,9 @@ def _down(w, one: dict) -> None:
     more = cv2.resize(shut.astype(np.uint8), (W * f, H * f), interpolation=cv2.INTER_NEAREST) > 0
     all_ = full.copy()
     all_[:H * f, :W * f] |= more
-    sure = ndimage.distance_transform_edt(full) * c > 2.5  # the last of it is half leaves
-    sure = sure if sure.any() else full
+    known = one["known"]
+    sure = ndimage.distance_transform_edt(np.pad(known, 1, constant_values=True))[1:-1, 1:-1] * c > 1.5  # the last of it is half leaves
+    sure = sure if sure.any() else known
     d, (i, j) = ndimage.distance_transform_edt(~sure, return_indices=True)
     d *= c
     # what is broad runs on smoothly from all round the gap; what is fine is the rock at its rim, turned over into it
@@ -239,13 +241,13 @@ def _down(w, one: dict) -> None:
         both[:H * f, :W * f][know[:H * f, :W * f]] = cv2.resize(b, (W * f, H * f), interpolation=cv2.INTER_LINEAR)[know[:H * f, :W * f]]
         broad = _through(both, sure | know, max(1, round(2.5 / c)))
         fine = np.where(sure, a - broad, 0)[mi, mj]
-        there, fine = np.where(full, a, a[i, j]), fine * (some * ok)
+        there, fine = np.where(sure, a, a[i, j]), fine * (some * ok)
         if over > 3:  # no step from one to the other, and none between what two points of the rim have to say
             soft = _through(np.where(d < over, there, 0), d < over, max(1, round(4 / c)))
             there = there + (soft + fine - there) * np.clip(d / 6, 0, 1)
         t = np.clip(d / over, 0, 1)
         t = np.where(on_ + d < 60, np.maximum(meet, t) if over <= 3 else meet, t * t * (3 - 2 * t))
-        return np.where(full, a, there + (broad + fine - there) * t)
+        return np.where(sure, a, there + (broad + fine - there) * t)
 
     off = on(one["off"].astype(np.float32), theirs[..., 0], 30)
     rgb = np.exp(np.stack([on(np.log(np.maximum(one["rgb"][..., b].astype(np.float32), .004)), np.log(np.maximum(theirs[..., b + 1], .004))) for b in range(3)], -1))
