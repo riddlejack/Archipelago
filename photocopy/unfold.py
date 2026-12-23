@@ -842,8 +842,8 @@ def bushes(u: dict, world, reach: float = 32.0) -> np.ndarray:
     if q is None or u.get("leafy") is None:
         return none
     on = (q > 0) & (u["leafy"] > .5) & ~u["flat"]
-    if u.get("land") is not None:  # (and nearer than the bare ground behind it: a meadow seen low is leaves all the way up too)
-        on &= q > 1.1 * u["land"]
+    if u.get("land") is not None:  # (and what is as far off as the bare ground is that ground: a meadow seen low is leaves all the way up too)
+        on &= np.abs(q - u["land"]) > .07 * u["land"]
     h, w = q.shape
     # (only a broad mass: a stalk or a post has an outline too)
     broad = max(3, round(.02 * w)) | 1
