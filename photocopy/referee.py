@@ -197,6 +197,14 @@ def stands(w, touches: list[dict], view: dict | None = None, most: int = VIEWS) 
         s["of"] = held(s["at"][:3], s["at"][3])
         for k in s["of"]:
             left.pop(k)
+    def aloft(q):  # its front and its top, and nothing in the way
+        t = touches[q["touch"]]
+        a, r = math.radians(180 + float(t.get("turn", 0) if "parts" in t else -45) - 15), max(1.25 * q["wide"], 1.7 * q["tall"], 20)
+        y = float(w.height(q["x"], q["z"])[0]) + .5 * q["tall"] + .55 * r
+        return dict(at=[q["x"] + r * math.sin(a), y, q["z"] - r * math.cos(a), math.degrees(a + math.pi) % 360, -28.0, 60.0], of=[q["touch"]], what="what was changed, from the air")
+    # a thing may be anything at all: it is always seen whole as well, since a wall or a tree can hide what a glimpse from the street does not tell
+    whole = [aloft(q) for q in T if "parts" in touches[q["touch"]]][:3]
+    out += whole
     while left and len(out) < most:
         best = None
         for q in list(left.values())[:12]:  # stand round each, near enough to see it whole, where a person can
@@ -218,10 +226,7 @@ def stands(w, touches: list[dict], view: dict | None = None, most: int = VIEWS) 
                 if best is None or n > best[0]:
                     best = n, dict(at=[*map(float, e), yaw, math.degrees(math.atan2(rise, d)), 60.0], of=got, what="what was changed, from the ground")
         if best is None:  # nowhere to stand: from the air, then
-            q = next(iter(left.values()))
-            r = max(1.3 * q["wide"], 1.6 * q["tall"], 22)
-            y = float(w.height(q["x"], q["z"], "top")[0]) + r * .8
-            best = 0, dict(at=[q["x"] + r * .7, y, q["z"] + r * .7, 315.0, -36.0, 55.0], of=[q["touch"]], what="what was changed, from the air")
+            best = 0, aloft(next(iter(left.values())))
         out.append(best[1])
         for k in best[1]["of"]:
             left.pop(k, None)

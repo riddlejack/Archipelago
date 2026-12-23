@@ -121,8 +121,9 @@ function skin(S: Shared, sheet: TuftSheet): THREE.MeshStandardNodeMaterial {
     // the broken edge: dark crumbs held in a net of fine roots
     const net = (k: number, turn: number) => oneMinus(smoothstep(0, 0.05, texture(noiseTexture(), vec2(uv.x.mul(k), uv.y.mul(k * 0.32)).add(uv.yx.mul(turn))).r.sub(0.5).abs()));
     const crumbs = texture(noiseTexture(), uv.mul(vec2(5.1, 2.3))).g.mul(texture(noiseTexture(), uv.mul(vec2(13, 6))).b).mul(2.6).add(0.2);
-    base.mulAssign(mix(float(1), crumbs, vUV.w));
-    base.assign(mix(base, vec3(0.20, 0.145, 0.095), max(max(net(1.7, 0.5), net(3.1, -0.9)), net(5.3, 1.4)).mul(vUV.w).mul(0.5)));
+    const torn = vUV.w.mul(smoothstep(0.42, 0.6, uv.y)).toVar(); // (its top is ground like that behind it)
+    base.mulAssign(mix(float(1), crumbs, torn));
+    base.assign(mix(base, vec3(0.20, 0.145, 0.095), max(max(net(1.7, 0.5), net(3.1, -0.9)), net(5.3, 1.4)).mul(torn).mul(0.5)));
     const lit = thin(sky, S.eye, vNor, vec3(0, 1, 0), base, alive, step(0.05, alive).mul(0.45), float(1));
     col.assign(lit.col);
     nor.assign(lit.normal);
@@ -179,7 +180,10 @@ export class Brink {
   }
 
   /** How well the grass of this kind of ground holds together as turf, 0 to 1: a meadow's does, and bunches of dry grass with bare earth between them hardly. */
-  private turf(c: number): number { const t = this.S.table.image.data as unknown as Float32Array; return Math.min(1, t[c * 4 + 1] * Math.max(0, 1 - 1.25 * t[c * 4 + 3]) * 1.7); }
+  private turf(c: number): number {
+    const t = this.S.table.image.data as unknown as Float32Array, thick = t[c * 4 + 1];
+    return Math.min(1, Math.max(thick * Math.max(0, 1 - 1.25 * t[c * 4 + 3]) * 1.7, thick > 0.5 ? 0.45 : 0)); // (dry turf holds on too, in pieces)
+  }
 
   /** The first picture of the tufts that grow on this kind of ground, or on grass. */
   private picture(c: number): number {
@@ -202,6 +206,8 @@ export class Brink {
       if (drop < DROP || rise > FLAT || rise < -0.25 || H(x, z) - H(x + dx * 2, z + dz * 2) < DEEP) continue;
       const own = drop - rise, before = edge(x - dx * 0.25, z - dz * 0.25, dx, dz), after = edge(x + dx * 0.25, z + dz * 0.25, dx, dz);
       if (before[0] - before[1] > own || after[0] - after[1] > own) continue;
+      // where the edge turns sharply a whole length of it would stick out into the air by a corner
+      if ([-0.3, 0.3].some((e) => Math.abs(H(x - dz * e - dx * 0.12, z + dx * e - dz * 0.12) - H(x, z)) > 0.28)) continue;
       const c = g.classAt(x - dx * 0.9, z - dz * 0.9);
       if (c !== GRASS && c !== SCRUB && c !== FOREST && c !== SOIL && c !== MOWN) continue;
       if (g.built(x, z) || g.built(x + dx, z + dz) || g.nearWater(x, z) < 0) continue;

@@ -847,7 +847,17 @@ def bushes(u: dict, world, reach: float = 32.0) -> np.ndarray:
     away = np.hypot(X - c.x, Z - c.z)
     i, j = np.nonzero((away < reach) & (away > 2.5))
     x, z = X[i, j], Z[i, j]
-    y = np.asarray(world.height(x, z, "ground"))
+    # each roots in the highest firm ground within a step: over the sheer of a bank hangs what stands on its lip
+    e, y, X0, Z0 = .3, np.full(len(x), -1e9), x.copy(), z.copy()
+    G = lambda a, b: np.asarray(world.height(x + a, z + b, "ground"))
+    for a, b in ((0, 0), (.7, 0), (-.7, 0), (0, .7), (0, -.7)):
+        v = G(a, b)
+        firm = (np.hypot(G(a + e, b) - G(a - e, b), G(a, b + e) - G(a, b - e)) / (2 * e) < .7) & (v > y + .15)
+        y, X0, Z0 = np.where(firm, v, y), np.where(firm, x + a, X0), np.where(firm, z + b, Z0)
+    firm = y > -1e8
+    i, j, x, z, y, X0, Z0 = (v[firm] for v in (i, j, x, z, y, X0, Z0))
+    if not len(x):
+        return none
     tall, go = np.zeros(len(x), np.float32), np.ones(len(x), bool)
     for up in np.arange(.1, 2.6, .1):
         px, d = c.project(np.column_stack([x, y + up, z]))
@@ -856,15 +866,18 @@ def bushes(u: dict, world, reach: float = 32.0) -> np.ndarray:
         go &= inside & on[a[:, 1], a[:, 0]]
         tall = np.where(go, up, tall)
     H = np.zeros((n, n), np.float32)
-    H[i, j] = np.where(tall < 1.5, tall, 0)  # further up than that and it is what stands in front that is seen
+    H[i, j] = np.where(tall < 2.45, np.minimum(tall, 1.35 * np.random.default_rng(7).uniform(.7, 1, len(tall))), 0)  # further up it is a tree, or something in front
+    at = np.zeros((n, n), int)
+    at[i, j] = np.arange(len(x))
     out = []
     while len(out) < 400:
         i, j = np.unravel_index(H.argmax(), H.shape)
         if (v := float(H[i, j])) < .3:
             break
         wide = float(np.clip(1.15 * v, .5, 1.6))
-        out.append((X[i, j], Z[i, j], v, wide))
-        H[np.hypot(X - X[i, j], Z - Z[i, j]) < wide * .6] = 0
+        k = at[i, j]
+        out.append((X0[k], Z0[k], v, wide))
+        H[np.hypot(X - X[i, j], Z - Z[i, j]) < wide * .7] = 0
     return np.array(out, np.float32).reshape(-1, 4)
 
 
