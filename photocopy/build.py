@@ -403,7 +403,7 @@ def _thawed(w: World, up: np.ndarray) -> np.ndarray:
 
 
 def _classes(w: World):
-    fine = Grid(w.grids[0].half, 2048, w.grids[0].cx, w.grids[0].cz)
+    fine = Grid(w.grids[0].half, 2 * w.grids[0].n, w.grids[0].cx, w.grids[0].cz)
     w.data["fine"] = fine
     K, C = [], []
     for r, g in enumerate(w.grids):
