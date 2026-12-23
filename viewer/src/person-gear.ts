@@ -37,17 +37,17 @@ export const HATS: Record<string, Hat> = {
   fedora: { edge: [1.692, 1.688, 1.674], crown: 1.800, off: 0.013, form: DRUM, brim: [0.056, 0.054, 0.052], droop: [0.008, -0.004, -0.010], pinch: 0.014 },
   bowler: { edge: [1.712, 1.712, 1.706], crown: 1.832, off: 0.004, form: [[0, 1], [0.34, 0.99], [0.62, 0.95], [0.80, 0.87], [0.90, 0.75], [0.95, 0.60], [0.97, 0.45], [0.985, 0.30], [0.995, 0.15], [1, 0]], brim: [0.034, 0.036, 0.034], droop: [0.002, -0.012, 0.002], perch: true },
   fez: { edge: [1.708, 1.704, 1.694], crown: 1.832, off: 0.007, form: DRUM.map(([r, h], i) => [r * lerp(0.80, 1, clamp((i - 3) / 6)), h] as [number, number]) },
-  kufi: { edge: [1.700, 1.692, 1.680], crown: 1.792, off: 0.008, form: DRUM }, skullcap: { edge: [1.706, 1.697, 1.680], crown: 1.767, off: 0.007 },
-  kippah: { edge: [1.722, 1.722, 1.722], crown: 1.762, off: 0.010, tip: 0.55 }, pakol: { edge: [1.700, 1.694, 1.682], crown: 1.768, off: 0.012, form: DRUM.map(([r, h]) => [r * 1.02, h] as [number, number]), band: [0.018, 0.034] },
-  fur: { edge: [1.676, 1.650, 1.630], crown: 1.800, off: 0.020, form: DRUM, band: [0.024, 0.075] }, chullo: { edge: [1.680, 1.578, 1.628], crown: 1.800, off: 0.011 },
+  kufi: { edge: [1.700, 1.690, 1.674], crown: 1.782, off: 0.008, form: DRUM }, skullcap: { edge: [1.706, 1.695, 1.676], crown: 1.771, off: 0.008 },
+  kippah: { edge: [1.731, 1.731, 1.731], crown: 1.763, off: 0.008, tip: 0.50 }, pakol: { edge: [1.690, 1.682, 1.668], crown: 1.764, off: 0.010, form: DRUM.map(([r, h]) => [r * 1.03, h] as [number, number]), band: [0.013, 0.034] },
+  fur: { edge: [1.674, 1.644, 1.626], crown: 1.796, off: 0.018, form: DRUM, band: [0.024, 0.075] }, chullo: { edge: [1.680, 1.578, 1.628], crown: 1.800, off: 0.011 },
   helmet: { edge: [1.690, 1.604, 1.598], crown: 1.782, off: 0.024 }, bike: { edge: [1.698, 1.678, 1.664], crown: 1.790, off: 0.026 }, hard: { edge: [1.698, 1.692, 1.680], crown: 1.796, off: 0.022, brim: [0.040, 0.010, 0.012], droop: [0.010, 0.004, 0.004] },
   toque: { edge: [1.692, 1.688, 1.676], crown: 1.900, off: 0.010, form: [[0, 0.98], [0.5, 1], [0.9, 0.99], [1.08, 0.93], [1.10, 0.80], [1.05, 0.62], [1, 0.42], [1, 0.28], [1, 0.14], [1, 0]] },
   dastar: { edge: [1.704, 1.640, 1.628], crown: 1.822, off: 0.024, form: [[0, 0.95], [0.30, 1], [0.56, 0.975], [0.78, 0.90], [0.93, 0.78], [1.02, 0.62], [1.06, 0.45], [1.05, 0.28], [1.03, 0.12], [1, 0]], pinch: -0.022 },
-  turban: { edge: [1.690, 1.676, 1.652], crown: 1.800, off: 0.030, form: PUFF }, big: { edge: [1.690, 1.672, 1.650], crown: 1.835, off: 0.052, form: PUFF },
+  turban: { edge: [1.682, 1.660, 1.636], crown: 1.792, off: 0.024, form: PUFF }, big: { edge: [1.680, 1.654, 1.632], crown: 1.812, off: 0.040, form: PUFF },
   wrap: { edge: [1.700, 1.664, 1.606], crown: 1.798, off: 0.015, tip: 0.05 }, gele: { edge: [1.700, 1.668, 1.612], crown: 1.880, off: 0.016, form: [[0, 0.70], [0.55, 0.84], [1.05, 0.98], [1.42, 1], [1.50, 0.88], [1.42, 0.70], [1.28, 0.50], [1.14, 0.30], [1.05, 0.14], [1, 0]] },
   // cloth over the head, some with something on top of it
   keffiyeh: { edge: [1.722, 1.720, 1.708], crown: 0, off: 0.028 }, hijab: { edge: [0, 0, 0], crown: 0, off: 0 }, shayla: { edge: [0, 0, 0], crown: 0, off: 0 }, headscarf: { edge: [0, 0, 0], crown: 0, off: 0 }, niqab: { edge: [0, 0, 0], crown: 0, off: 0 }, dupatta: { edge: [0, 0, 0], crown: 0, off: 0 },
-  hood: { edge: [0, 0, 0], crown: 0, off: 0 }, pointed: { edge: [0, 0, 0], crown: 0, off: 0 }, habit: { edge: [0, 0, 0], crown: 0, off: 0 }, tagelmust: { edge: [1.692, 1.672, 1.650], crown: 1.808, off: 0.036, form: PUFF },
+  hood: { edge: [0, 0, 0], crown: 0, off: 0 }, pointed: { edge: [0, 0, 0], crown: 0, off: 0 }, habit: { edge: [0, 0, 0], crown: 0, off: 0 }, tagelmust: { edge: [1.684, 1.660, 1.638], crown: 1.800, off: 0.030, form: PUFF },
 };
 export const HAT_NAMES = Object.keys(HATS);
 const hats = Object.values(HATS), _h = new V(), _i = new V(), _j = new V(), _k = new V();
@@ -69,8 +69,10 @@ grid(Part.HAT, Set.HAT, HC, HR, (m, _w, c, r, _s, o) => {
   }
   const form = H.form ?? DOME, f = form[min(r, 9)], edge = L + H.off;
   let R = edge * f[0], y = low + (H.crown - low) * f[1];
-  if (!H.perch) { scalp(a, min(y, 1.746), _i); R = max(R, (hypot(_i.x, _i.z - HEAD_Z) + H.off * 0.75) * smooth(1.79, 1.748, y)); }
+  if (!H.perch) { scalp(a, min(y, 1.746), _i); R = max(R, (hypot(_i.x, _i.z - HEAD_Z) + H.off * 0.75) * smooth(1.79, 1.748, y) * smooth(0.1, 0.5, f[0])); }
   if (H.band) R += H.band[0] * smooth(low + H.band[1] + 0.006, low + H.band[1] - 0.002, y);
+  // at its very edge it lies on the brow
+  if (!H.brim && !H.perch) R = lerp(min(R, L + 0.004), R, smooth(0, H.band ? 0.012 : 0.022, y - low));
   if (H.pinch) {
     // dented along the top; or a turban's peak over the brow
     if (H.pinch > 0) { y -= H.pinch * bell(f[0] * S, 0, 0.26) * smooth(0.8, 0.5, f[0]) * (0.6 + 0.4 * C); if (C > 0) R *= 1 - 0.13 * smooth(0.35, 0.9, f[1]) * lobe(abs(a), 0.75, 0.4); }
@@ -111,7 +113,7 @@ const veil = (brow: [number, number], chin: [number, number], cheek: [number, nu
 const VEILS: Record<string, Veil> = {
   hijab: veil([1.700, 0.084], [1.516, 0.060], [0.0725, 1.610, 0.034], 0.013, 0.024, [0.030, 0.020, 0.026], [1.285, 1.425, 1.300], 0.9),
   shayla: veil([1.707, 0.080], [1.478, 0.052], [0.080, 1.610, 0.028], 0.017, 0.026, [0.026, 0.026, 0.034], [1.255, 1.415, 1.230], 1.3),
-  headscarf: veil([1.708, 0.080], [1.508, 0.052], [0.0785, 1.612, 0.022], 0.012, 0.016, [0.016, 0.014, 0.024], [1.468, 1.482, 1.365], 0.6),
+  headscarf: veil([1.712, 0.078], [1.514, 0.060], [0.0775, 1.612, 0.026], 0.013, 0.018, [0.022, 0.016, 0.024], [1.375, 1.440, 1.330], 0.7),
   niqab: veil([1.655, 0.094], [1.622, 0.104], [0.0560, 1.640, 0.070], 0.013, 0.024, [0.062, 0.030, 0.026], [1.200, 1.400, 1.220], 0.9, { flat: true }),
   dupatta: veil([1.735, 0.052], [1.420, 0.100], [0.092, 1.610, 0.014], 0.022, 0.030, [0.040, 0.050, 0.044], [1.230, 1.330, 1.020], 1.4, { drop: true }),
   keffiyeh: veil([1.716, 0.088], [1.360, 0.120], [0.096, 1.600, 0.034], 0.018, 0.016, [0.048, 0.066, 0.056], [1.210, 1.340, 1.110], 1.6, { drop: true }),
@@ -141,10 +143,10 @@ grid(Part.VEIL, Set.HAT, VC, VR, (m, heavy, c, r, _s, o) => {
     _j.normalize();
     const ear = 0.014 * bell(_j.y, -0.12, 0.35) * smooth(0.75, 0.98, abs(_j.x)), rx = 0.0785 + E.off + ear, ry = _j.y > 0 ? 0.122 + E.off : 0.120, rz = _j.z > 0 ? 0.100 + E.off * 0.5 : 0.095 + E.off + E.bun * bell(_j.y, -0.15, 0.55);
     let R = 1 / sqrt((_j.x / rx) ** 2 + (_j.y / ry) ** 2 + (_j.z / rz) ** 2);
-    // clear of the head that is under it
-    for (let q = 0; q < 2; q++) { const y = HC0.y + _j.y * R; if (y > 1.745 || y < 1.53) break; const h = hypot(_j.x, _j.z) || 1e-3; scalp(Math.atan2(_j.x, _j.z), y, _k); R = max(R, (hypot(_k.x, _k.z - HEAD_Z) + E.off * 0.85) / h); if (R > 0.16) R = 0.16; }
     if (E.point) { const p = max(0, _j.z * -0.80 + _j.y * 0.60); R += E.point * p ** 14; }
     R = lerp(lerp(lE, R, smooth(0, 0.34, u)), lN, smooth(0.72, 1, u));
+    // clear of the head that is under it
+    for (let q = 0; q < 3; q++) { const y = HC0.y + _j.y * R, h = hypot(_j.x, _j.z); if (y > 1.747 || y < 1.53 || h < 0.05) break; scalp(Math.atan2(_j.x, _j.z), y, _k); R = min(max(R, (hypot(_k.x, _k.z - HEAD_Z) + E.off * lerp(0.55, 1, smooth(0, 0.2, u))) / h), 0.165); }
     if (E.flat && C > 0) { o.p.copy(_h).lerp(_i, u).add(HC0); o.p.z += 0.004 * sin(PI * u); if (C < 0.6) { _j.multiplyScalar(R).add(HC0); o.p.lerp(_j, 1 - C / 0.6); } }
     else if (low) o.p.copy(_h).lerp(_i, u).add(HC0);
     else o.p.copy(_j).multiplyScalar(R).add(HC0);
@@ -173,7 +175,7 @@ interface Shoe { slim: number; long: number; /** cut low, down to the sole's edg
 export const SHOE_KINDS: Record<string, Shoe> = {
   sneaker: { slim: 1.04, long: 1, shaft: 0.098, lift: 0.005 }, leather: { slim: 0.93, long: 1.05, shaft: 0.092 }, boot: { slim: 1.05, long: 1.02, shaft: 0.200, room: 0.0435 }, flat: { slim: 0.92, long: 1, low: true },
   bare: { slim: 1, long: 1, foot: true }, sandal: { slim: 1, long: 1, foot: true, lift: 0.002 }, flipflop: { slim: 1, long: 1, foot: true, lift: 0.002 }, slipper: { slim: 0.96, long: 1.06, low: true, toe: 0.016 },
-  hiker: { slim: 1.08, long: 1.03, shaft: 0.165, room: 0.0465, lift: 0.006 }, snow: { slim: 1.16, long: 1.04, shaft: 0.270, room: 0.0600, lift: 0.010 }, ski: { slim: 1.14, long: 1.05, shaft: 0.330, room: 0.0660, lift: 0.014 }, rubber: { slim: 1.08, long: 1.02, shaft: 0.350, room: 0.0600, lift: 0.004 }, tall: { slim: 0.94, long: 1.02, shaft: 0.400, room: 0.0540 },
+  hiker: { slim: 1.08, long: 1.03, shaft: 0.165, room: 0.0465, lift: 0.006 }, snow: { slim: 1.16, long: 1.04, shaft: 0.270, room: 0.0600, lift: 0.010 }, ski: { slim: 1.14, long: 1.05, shaft: 0.270, room: 0.0600, lift: 0.014 }, rubber: { slim: 1.08, long: 1.02, shaft: 0.350, room: 0.0600, lift: 0.004 }, tall: { slim: 0.94, long: 1.02, shaft: 0.400, room: 0.0540 },
 };
 export const SHOES = Object.keys(SHOE_KINDS);
 const shoes = Object.values(SHOE_KINDS);
@@ -187,7 +189,7 @@ grid(Part.SHOE, Set.SHOE, 14, 14, (m, _w, c, r, side, o) => {
   let lat = pw(C, 0.62) * b[1] * k * K.slim * (S < 0 ? 1.03 : 1 - 0.12 * S * S) * (K.toe ? 1 - 0.35 * smooth(0.13, 0.2, b[0]) : 1), y = S >= 0 ? mid + (top - mid) * S ** 0.85 : mid - (mid - b[3]) * (-S) ** 0.38;
   // the big toe side of a bare foot is the longer and the higher
   let z = b[0] * k * (b[0] > 0.1 ? K.long : 1) + (r === 0 ? -0.004 : r === 14 ? 0.003 : 0);
-  if (K.foot) { const big = smooth(0.03, -0.03, lat); z -= 0.026 * (1 - big) * smooth(0.10, 0.18, b[0]); y += (S > 0 ? 0.005 : 0) * big * bell(b[0], 0.165, 0.02); lat *= 1; if (lift && S < 0) lat *= 1.10; }
+  if (K.foot) { const big = end < 1 ? 0.5 : smooth(0.03, -0.03, lat); z -= 0.026 * (1 - big) * smooth(0.10, 0.18, b[0]); y += (S > 0 ? 0.005 : 0) * big * bell(b[0], 0.165, 0.02); lat *= 1; if (lift && S < 0) lat *= 1.10; }
   const inward = 0.007 * smooth(0.05, 0.2, b[0]);
   o.p.set(HIP_X + lat * end - inward, 0.08 + lerp(mid, y, end) + toe, z);
   o.n = null; o.ao = lerp(0.55, 1, smooth(0.0, 0.03, o.p.y)) * (S > 0 && !K.foot ? lerp(0.75, 1, smooth(0.03, 0.09, b[0])) : 1); o.u = o.p.x - HIP_X + inward; o.v = o.p.y; o.crease = 0;

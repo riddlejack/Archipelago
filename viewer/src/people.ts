@@ -160,8 +160,10 @@ export class People {
     for (const [at, set] of SHAPES) this.looks[row * LOOK_TEXELS * 4 + at] = this.shapes.slot(set, who.row[at]);
     this.looksTex.needsUpdate = true;
     const carries = who.prop === 'handbag' || who.prop === 'shopping', strap = /pack|tote/.test(who.prop);
-    const arm: ArmStyle = umbrella ? 'strap' : p.free ? 'swing' : carries ? 'bag' : who.prop === 'tote' ? 'strap' : strap && r < 0.35 ? 'strap' : who.child ? 'swing' : r < (cold ? 0.34 : 0.10) ? 'pockets' : r < (cold ? 0.44 : 0.20) ? 'pocket' : r > 0.86 ? 'phone' : 'swing';
-    const ways: IdleStyle[] = umbrella ? ['strap'] : p.free ? ['left', 'right', 'hip', 'behind'] : carries ? ['bag'] : strap && r < 0.6 ? ['strap', 'phone'] : who.child ? ['left', 'right', 'left', 'right', 'behind', 'talk'] : ['left', 'right', 'pockets', 'phone', 'phone', 'crossed', 'clasped', 'talk', 'hip', 'behind', 'pockets'];
+    // hands go behind the back or into pockets only where a garment lets them
+    const caped = /blanket|poncho|agbada|shawl/.test(who.wears.drape), pockets = !caped && !/Legs|Sari|Sarong|Wrap|Lungi|Chima|Skirt|Corte|Kit|Brief|Trunks/.test(who.wears.bottom);
+    const arm: ArmStyle = umbrella ? 'strap' : p.free ? 'swing' : carries ? 'bag' : who.prop === 'tote' ? 'strap' : strap && r < 0.35 ? 'strap' : who.child || caped ? 'swing' : pockets && r < (cold ? 0.34 : 0.10) ? 'pockets' : pockets && r < (cold ? 0.44 : 0.20) ? 'pocket' : r > 0.86 ? 'phone' : 'swing';
+    const ways: IdleStyle[] = umbrella ? ['strap'] : p.free ? ['left', 'right', 'hip', 'behind'] : carries ? ['bag'] : strap && r < 0.6 ? ['strap', 'phone'] : who.child ? ['left', 'right', 'left', 'right', 'behind', 'talk'] : ['left', 'right', 'pockets', 'phone', 'phone', 'crossed', 'clasped', 'talk', 'hip', 'behind', 'pockets'].filter((w) => (pockets || w !== 'pockets') && (!caped || !/hip|behind|crossed/.test(w)) && (who.wears.drape !== 'agbada' || /left|right/.test(w))) as IdleStyle[];
     const wish = p.look as IdleStyle, idle = IDLES.includes(wish) ? wish : ways[Math.floor(r2 * ways.length)];
     this.known.set(key, (k = { who, row, arm: ARMS.includes(wish as ArmStyle) ? (wish as ArmStyle) : arm, idle, walk: who.old ? 0 : -1, key }));
     this.rows[row] = k;

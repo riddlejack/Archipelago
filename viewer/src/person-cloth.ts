@@ -6,7 +6,7 @@ import * as THREE from 'three/webgpu';
 import { LEGS, Part, Set, TORSO, along, armRing, armSkin, bell, clamp, folds, grid, heavyBack, heavyFront, heavySide, hipSkin, legSkin, lerp, lobe, noise, pw, round, scalp, smooth, type Frame, type Point } from './person-form';
 import { BONE, HIP_X } from './person-rig';
 
-const { sin, cos, abs, max, min, PI, hypot, sign, asin } = Math;
+const { sin, cos, abs, max, min, PI, hypot, sign, asin, exp } = Math;
 const V = THREE.Vector3;
 
 // ------------------------------------------------------------------------------------------------ the measures
@@ -83,7 +83,7 @@ export const TOPS: Record<string, Top> = {
   // ---- loose and covered: a long blouse over trousers, a dress to the ankle
   fTunic: t('f', 0.018, 0.80, 0.600, L, [0.016, 0.018], 'none', 'crew', 0.7, 0.9, { flare: 0.028 }), fMaxi: t('f', 0.017, 0.68, 0.100, L, [0.016, 0.020], 'none', 'crew', 0.6, 1.2, { flare: 0.085 }), fSwim: t('f', 0.008, 0.62, 0.660, L, [0.006, 0.005], 'none', 'shut', 0.6, 0.7, { flare: 0.030 }), cTunic: t('c', 0.016, 0.85, 0.600, L, [0.015, 0.017], 'none', 'crew', 0.7, 0.9, { flare: 0.03 }),
   mRobe: t('m', 0.024, 0.86, 0.075, L + 0.006, [0.020, 0.024], 'shirt', 'band', 0.6, 0.9, { flare: 0.012 }), mKanzu: t('m', 0.026, 0.92, 0.075, L + 0.004, [0.024, 0.034], 'none', 'crew', 0.7, 1.2, { flare: 0.024 }), cRobe: t('c', 0.022, 0.92, 0.090, L, [0.020, 0.024], 'band', 'band', 0.6, 0.9, { flare: 0.015 }),
-  fAbaya: t('f', 0.034, 0.96, 0.045, L + 0.010, [0.034, 0.045, 0.070], 'none', 'crew', 0.4, 1.5, { flare: 0.060 }), mDjellaba: t('m', 0.036, 0.95, 0.120, L + 0.006, [0.034, 0.045, 0.055], 'none', 'vee', 0.6, 1.0, { flare: 0.030 }), fDjellaba: t('f', 0.030, 0.90, 0.090, L + 0.004, [0.028, 0.035, 0.045], 'none', 'vee', 0.5, 1.0, { flare: 0.036 }),
+  fAbaya: t('f', 0.034, 0.96, 0.060, L + 0.010, [0.034, 0.045, 0.070], 'none', 'crew', 0.4, 1.5, { flare: 0.060 }), mDjellaba: t('m', 0.036, 0.95, 0.120, L + 0.006, [0.034, 0.045, 0.055], 'none', 'vee', 0.6, 1.0, { flare: 0.030 }), fDjellaba: t('f', 0.030, 0.90, 0.090, L + 0.004, [0.028, 0.035, 0.045], 'none', 'vee', 0.5, 1.0, { flare: 0.036 }),
   fKaftan: t('f', 0.026, 0.88, 0.090, L - 0.05, [0.030, 0.060, 0.080], 'none', 'vee', 0.5, 1.2, { flare: 0.060 }), fBoubou: t('f', 0.055, 1, 0.080, 0.43, [0.075, 0.10, 0.17], 'none', 'boat', 0.6, 2.2, { flare: 0.110 }), mKaftan: t('m', 0.026, 0.92, 0.540, L, [0.024, 0.026], 'none', 'crew', 0.8, 1.0, { flare: 0.010 }),
   mKurta: t('m', 0.020, 0.84, 0.545, L - 0.004, [0.018, 0.020], 'band', 'band', 0.9, 0.9, { flare: 0.020 }), mKameez: t('m', 0.028, 0.94, 0.500, L, [0.024, 0.026], 'shirt', 'shirt', 0.9, 1.2, { flare: 0.030 }), fKameez: t('f', 0.012, 0.52, 0.510, 0.420, [0.012, 0.018], 'none', 'round', 0.6, 0.8, { flare: 0.034 }), cKurta: t('c', 0.018, 0.88, 0.560, L, [0.017, 0.019], 'band', 'band', 0.8, 0.8, { flare: 0.024 }),
   fCholi: t('f', 0.003, 0, 0.960, 0.215, [0.003, 0.004], 'none', 'scoop', 0.4, 0), fWrapTop: t('f', 0.010, 0.38, 0.905, 0.250, [0.016, 0.040, 0.030], 'none', 'boat', 0.4, 1.0, { flare: 0.036, from: 1.12 }), fKaba: t('f', 0.009, 0.36, 0.120, 0.230, [0.014, 0.034, 0.026], 'none', 'scoop', 0.4, 0.9, { flare: 0.030, from: 0.62 }),
@@ -103,13 +103,13 @@ const s = (frame: Frame, hem: number, flare: number, pleat: number, many = 8, mo
 export const BOTTOMS: Record<string, Bottom> = {
   none: { frame: 'm' }, mLegs: { frame: 'm', bare: true }, fLegs: { frame: 'f', bare: true }, cLegs: { frame: 'c', bare: true },
   mStraight: b('m', 0.048, [0.010, 0.016, 0.025], { stack: 1 }), mSlim: b('m', 0.056, [0.006, 0.010, 0.013], { stack: 1.2 }), mWide: b('m', 0.040, [0.018, 0.034, 0.050], { stack: 0.8 }), mDress: b('m', 0.042, [0.011, 0.018, 0.028], { stack: 0.5 }), mJogger: b('m', 0.090, [0.014, 0.024, 0.012], { cuff: true }), mCargo: b('m', 0.050, [0.018, 0.028, 0.030], { stack: 1.1 }),
-  mShorts: b('m', 0.520, [0.016, 0.030, 0.030]), mTrunks: b('m', 0.600, [0.016, 0.030, 0.034]), mKit: b('m', 0.590, [0.020, 0.036, 0.044]), mSalwar: b('m', 0.075, [0.040, 0.062, 0.030], { cuff: true }), mChuri: b('m', 0.060, [0.010, 0.006, 0.006], { stack: 1.6 }), mSkiPants: b('m', 0.045, [0.022, 0.034, 0.044], { stack: 0.5 }),
+  mShorts: b('m', 0.520, [0.016, 0.030, 0.030]), mTrunks: b('m', 0.600, [0.016, 0.030, 0.034]), mKit: b('m', 0.590, [0.020, 0.036, 0.044]), mSalwar: b('m', 0.075, [0.036, 0.046, 0.026], { cuff: true }), mChuri: b('m', 0.060, [0.010, 0.006, 0.006], { stack: 1.6 }), mSkiPants: b('m', 0.045, [0.022, 0.034, 0.044], { stack: 0.5 }),
   fSkinny: b('f', 0.090, [0.003, 0.003, 0.004]), fStraight: b('f', 0.070, [0.006, 0.012, 0.020], { stack: 0.7 }), fWide: b('f', 0.035, [0.014, 0.036, 0.058], { stack: 0.4 }), fFlare: b('f', 0.035, [0.004, 0.006, 0.052], { stack: 0.5 }), fMom: b('f', 0.110, [0.012, 0.018, 0.018]), fJogger: b('f', 0.090, [0.012, 0.022, 0.010], { cuff: true }),
-  fShorts: b('f', 0.680, [0.010, 0.026, 0.026]), fKit: b('f', 0.640, [0.014, 0.034, 0.034]), fBrief: b('f', 0.620, [0, 0, 0]), fSalwar: b('f', 0.075, [0.030, 0.050, 0.026], { cuff: true }), fChuri: b('f', 0.075, [0.004, 0.003, 0.004], { stack: 1.2 }), fSkiPants: b('f', 0.045, [0.016, 0.028, 0.038], { stack: 0.5 }),
+  fShorts: b('f', 0.680, [0.010, 0.026, 0.026]), fKit: b('f', 0.640, [0.014, 0.034, 0.034]), fBrief: b('f', 0.620, [0, 0, 0]), fSalwar: b('f', 0.075, [0.026, 0.036, 0.020], { cuff: true }), fChuri: b('f', 0.075, [0.004, 0.003, 0.004], { stack: 1.2 }), fSkiPants: b('f', 0.045, [0.016, 0.028, 0.038], { stack: 0.5 }),
   cShorts: b('c', 0.540, [0.016, 0.030, 0.030]), cLong: b('c', 0.055, [0.012, 0.018, 0.022], { stack: 0.9 }), cBrief: b('c', 0.620, [0.012, 0.022, 0.024]), cSkirt: s('c', 0.520, 0.075, 1.0, 16, { shape: 'knife' }),
   fKnee: s('f', 0.480, 0.060, 0.8, 9), fPencil: s('f', 0.460, 0, 0.12, 6, { fall: 0.35, shape: 'tube' }), fMidiSkirt: s('f', 0.270, 0.095, 1.3, 10), fMaxiSkirt: s('f', 0.080, 0.110, 1.4, 10), fPleated: s('f', 0.250, 0.075, 1.0, 22, { shape: 'knife' }), fGym: s('f', 0.520, 0.065, 1.0, 18, { shape: 'knife' }),
   fSari: s('f', 0.045, 0.040, 1.0, 9, { shape: 'sari', fall: 0.5 }), fSarong: s('f', 0.090, 0.006, 0.35, 7, { shape: 'fold', fall: 0.45 }), mSarong: s('m', 0.105, 0.012, 0.6, 7, { shape: 'fold', fall: 0.8, ease: 0.010 }), mLungi: s('m', 0.500, 0.020, 0.9, 8, { shape: 'fold', fall: 0.85, ease: 0.012 }),
-  fWrap: s('f', 0.110, 0.010, 0.5, 7, { shape: 'fold', fall: 0.55 }), fPollera: s('f', 0.420, 0.185, 1.3, 20, { fall: 0.9, ease: 0.03 }), fChima: s('f', 0.045, 0.230, 1.6, 12, { top: 1.285, from: 1.27, fall: 0.9 }), fCorte: s('f', 0.110, 0.030, 0.6, 9),
+  fWrap: s('f', 0.110, 0.010, 0.5, 7, { shape: 'fold', fall: 0.55 }), fPollera: s('f', 0.420, 0.170, 1.3, 20, { fall: 0.8, ease: 0.014, from: 0.95 }), fChima: s('f', 0.045, 0.230, 1.6, 12, { top: 1.285, from: 1.27, fall: 0.9 }), fCorte: s('f', 0.110, 0.030, 0.6, 9),
 };
 export const BOTTOM_NAMES = Object.keys(BOTTOMS);
 
@@ -128,14 +128,22 @@ function body(f: Frame, heavy: number, y: number, out: number[]): number[] {
   return out;
 }
 
-const HY0 = 1.54, HSTEP = 0.01, HN = 156;
+const HY0 = 1.54, HSTEP = 0.01, HN = 156, _b3 = [0, 0, 0];
+/** How far a point of cloth stands off the leg behind it: it falls by as much where the leg lies level. */
+function off(O: Hang, heavy: number, p: THREE.Vector3): number {
+  if (p.y > 0.98) return 0;
+  const [bx, bf, bb] = body(O.frame, heavy, p.y, _b3), R = hypot(p.x, p.z) || 1, s = abs(p.x) / R, c = abs(p.z) / R, d = p.z > 0 ? bf : bb;
+  // hips are oval; two legs side by side are flat before and behind and round at the sides
+  const oval = 1 / hypot(s / bx, c / d), w = bx - HIP_X, k = w / d, sy = c * k, A = s * s + sy * sy, legs = c > 0.02 && (d / c) * s < HIP_X ? d / c : (s * HIP_X + Math.sqrt(max(0, (s * HIP_X) ** 2 - A * (HIP_X * HIP_X - w * w)))) / A;
+  return max(0, R - lerp(oval, legs, smooth(0.88, 0.80, p.y)) - 0.008) * smooth(0.98, 0.90, p.y);
+}
 const hung = new Map<Hang, Float64Array[]>();
-/** The cloth at every height, as half width, front, back, and how far out of the leg's way it is there. */
+/** The cloth at every height, as half width, front, back. */
 function clothed(O: Hang, heavy: number): Float64Array {
   let l = hung.get(O);
   if (!l) hung.set(O, (l = []));
   if (l[heavy]) return l[heavy];
-  const T = (l[heavy] = new Float64Array(HN * 4)), slope = lerp(0.60, 0.015, O.fall ** 0.6) * HSTEP, from = O.from ?? 0.99, was = [0, 0, 0], q = [0, 0, 0];
+  const T = (l[heavy] = new Float64Array(HN * 3)), slope = lerp(0.60, 0.015, O.fall ** 0.6) * HSTEP, from = O.from ?? 0.99, was = [0, 0, 0], q = [0, 0, 0];
   for (let i = 0; i < HN; i++) {
     const y = HY0 - i * HSTEP, B = body(O.frame, heavy, y, q), e = 0.0015 + O.ease * smooth(1.515, 1.42, y), fl = (O.flare ?? 0) * max(0, (from - y) / (from - O.hem)) ** 1.15;
     for (let k = 0; k < 3; k++) {
@@ -145,16 +153,15 @@ function clothed(O: Hang, heavy: number): Float64Array {
       if (O.tie) { const g = bell(y, O.tie, 0.045); v = lerp(v, B[k] + 0.010 + O.ease * 0.25, g); }
       if (O.ease === 0) v = B[k];
       was[k] = v;
-      T[i * 4 + k] = v + fl * (k ? 1.05 : 1);
+      T[i * 3 + k] = v + fl * (k ? 1.05 : 1);
     }
-    T[i * 4 + 3] = y < 0.98 ? ((T[i * 4] - B[0]) + (T[i * 4 + 1] - B[1]) + (T[i * 4 + 2] - B[2])) / 3 * smooth(0.98, 0.90, y) : 0;
   }
   return T;
 }
-const C = [0, 0, 0, 0];
+const C = [0, 0, 0];
 function ringAt(O: Hang, heavy: number, y: number): number[] {
   const T = clothed(O, heavy), f = clamp((HY0 - y) / HSTEP, 0, HN - 1.001), i = Math.floor(f), k = f - i;
-  for (let c = 0; c < 4; c++) C[c] = T[i * 4 + c] * (1 - k) + T[i * 4 + 4 + c] * k;
+  for (let c = 0; c < 3; c++) C[c] = T[i * 3 + c] * (1 - k) + T[i * 3 + 3 + c] * k;
   return C;
 }
 
@@ -266,7 +273,7 @@ grid(Part.TOP, Set.TOP, TC, TR, (m, heavy, c, r, _s, o) => {
   const pit = smooth(0.8, 0.98, abs(sn)) * bell(y, 1.31, 0.10);
   o.ao = (1 - 0.40 * pit) * (1 - 0.22 * smooth(1.13, 0.98, y) * smooth(0.85, 1, abs(sn))) * (under ? 0.35 : 1) * (1 - 0.22 * clamp(-d * 90) * (deep ? 0 : 1)) * lerp(1, 0.75, smooth(0.8, 0.5, y)) * (deep ? 0.62 : 1);
   o.u = a * 0.16754 + (deep ? 10 : 0); o.v = y; o.crease = O.quilt ? 0.35 : 0.35 * O.crumple + 0.45 * nearHem * O.crumple;
-  o.loose = y < 0.98 && O.hem < 0.8 ? ringAt(O, heavy, y)[3] : 0;
+  o.loose = y < 0.98 && O.hem < 0.88 ? off(O, heavy, o.p) : 0;
   o.s = trunkSkin(o.p.x, y, O.hem);
   return true;
 }, { cols: [0, 4, 8, 11, 14, 16, 18, 20, 22, 25, 28, 32, 36], rows: [1, 4, 6, 9, 14, 18, 22, 25, 28] }, { cols: [0, 9, 18, 27, 36], rows: [1, 5, 15, 28] });
@@ -299,9 +306,8 @@ grid(Part.SLEEVE, Set.TOP, SC, SR, (m, heavy, c, r, side, o) => {
   o.n = null;
   if (j < 1) {
     lies(O, heavy, ha, hy, _q);
-    if (rr === 0) _q.x -= 0.0015;
     o.p.lerp(_q, 1 - j);
-    if (rr < 2) { faces(O, heavy, ha, hy, _n); o.n = _n; if (rr === 1) _n.addScaledVector(_d.set(sn, 0, cz), 0.55).normalize(); }
+    if (rr < 2) { faces(O, heavy, ha, hy, _n); if (rr === 0) o.p.addScaledVector(_n, O.sleeve ? -0.0015 : 0.0012); o.n = _n; if (rr === 1) _n.addScaledVector(_d.set(sn, 0, cz), 0.55).normalize(); }
   }
   const inner = smooth(0.1, -0.8, sn), T = trunkSkin(_q.x, hy, 1), A = armSkin(under > 1 ? d - 0.03 : d, side);
   o.ao = (1 - 0.5 * inner * smooth(0.55, 0.05, d)) * (under ? 0.22 : 1) * (1 - 0.22 * clamp(-w * 140)); o.u = (a + side * 7) * 0.05; o.v = d; o.crease = O.quilt ? 0.3 : O.crumple * (0.3 + 0.7 * bell(d, 0.30, 0.09) + (long ? 0.4 * bell(d, end - 0.08, 0.06) : 0));
@@ -326,9 +332,12 @@ const neckAt = (f: Frame, a: number, y: number, o: THREE.Vector3): THREE.Vector3
 const _e = new V(), _f = new V();
 grid(Part.COLLAR, Set.TOP, COL, CR, (m, heavy, c, row, _s, o) => {
   // those that turn over begin at the other end, so that every one is worked round the same way
-  const O = tops[m], kind = O.collar, r = kind === 'shirt' || kind === 'lapel' || kind === 'hood' ? CR - row : row, i = abs(c - COL / 2), slit = O.open && kind !== 'lapel' ? asin(clamp(gapAt(O, 1.49) / 0.062, 0, 0.95)) : 0, a = (slit + CA[i] * (1 - slit / PI)) * (sign(c - COL / 2) || 1), q = r / CR, front = max(0, cos(a)), back = max(0, -cos(a)), A = abs(a);
+  const O = tops[m], kind = O.collar, r = kind === 'shirt' || kind === 'lapel' || kind === 'hood' ? CR - row : row, i = abs(c - COL / 2), slit = !O.open ? 0 : kind === 'lapel' ? atX(O, heavy, max(gapAt(O, 1.45) - 0.010, 0.02), 1.45) - 0.13 : asin(clamp(gapAt(O, 1.49) / 0.062, 0, 0.95)), q = r / CR;
   if (kind === 'none' || kind === 'wrap') return false;
-  const y0 = edgeAt(O, heavy, a), e = O.ease;
+  let A = slit + CA[i] * (1 - slit / PI);
+  // the front edge of a shirt's collar runs out to its point
+  if (kind === 'shirt' && i) A += 0.30 * [0, 0, 0, 0.12, 0.62, 1, 1][r] * exp(-(CA[i] - 0.13) / 0.30);
+  const a = A * (sign(c - COL / 2) || 1), front = max(0, cos(a)), back = max(0, -cos(a)), y0 = edgeAt(O, heavy, a), e = O.ease;
   /** on the garment at height y, this far off it; never inside the neck */
   const lay = (y: number, out: number): void => {
     lies(O, heavy, a, y, o.p); neckAt(O.frame, a, max(y, 1.47), _f);
@@ -350,8 +359,8 @@ grid(Part.COLLAR, Set.TOP, COL, CR, (m, heavy, c, row, _s, o) => {
     if (r === 0) stand(top - 0.056, 0.004);
   } else if (kind === 'shirt' || kind === 'lapel') {
     // stands up, turns over and falls: a shirt's to two points, a jacket's into its lapels
-    const L_ = kind === 'lapel', turn = smooth(0.35, 1.9, A), top = y0 + lerp(L_ ? 0.012 : 0.020, 0.034, turn), end = y0 - (L_ ? 0.026 : 0.010) - (L_ ? 0 : 0.030 * lobe(A, 0.34, 0.20)), off = L_ ? 0.008 + e * 0.2 : 0.003;
-    const thick = L_ ? 0.012 : 0.010;
+    const L_ = kind === 'lapel', turn = smooth(0.35, 1.9, A), top = y0 + lerp(L_ ? 0.012 : 0.014, 0.027, turn), end = y0 - (L_ ? lerp(0.026, 0.012, turn) : lerp(0.012, -0.003, turn)) - (L_ ? 0 : 0.040 * exp(-(CA[i] - 0.13) / 0.20)), off = L_ ? 0.008 + e * 0.2 : 0.003;
+    const thick = L_ ? 0.012 : 0.0085;
     if (i === 0 || (L_ && i < 2)) { lay(min(y0, 1.47) - 0.012, -0.006); o.ao = 0.5; }
     else if (r === 0) stand(y0 - 0.003, 0.0005);
     else if (r === 1) stand(top - 0.003, off);
@@ -431,6 +440,7 @@ function pant(m: number, heavy: number, phi: number, r: number, side: number, o:
     // it rests on the instep in front and hangs lower behind
     if (O.stack && e2 > 0.010) o.p.y += (0.014 * c + 0.002) * smooth(0.13, O.leg, y);
   }
+  o.loose = O.leg > 0.4 && y < 0.80 && !bare ? max(0, wide * 1.1 - 0.006) : 0;
   if (r >= last) { d -= bare ? 0.002 : 0.008; o.p.y += 0.012; } // the hem's inside
   const cx = y >= CROTCH ? 0 : HIP_X, q = hypot(o.p.x - cx, o.p.z) || 1;
   o.p.x += ((o.p.x - cx) / q) * d; o.p.z += (o.p.z / q) * d;
@@ -461,13 +471,13 @@ grid(Part.SKIRT, Set.BOTTOM, KC, KR, (m, heavy, c, r, _s, o) => {
   } else if (sh === 'fold') {
     // one end laid over the other in front, or knotted
     const f = lobe(a, S.frame === 'm' ? 0 : 0.42, 0.16);
-    d += 0.012 * f * smooth(top, top - 0.05, y) + 0.008 * low * tubes(a, y, 7, 4) * S.pleat;
+    d += 0.012 * f * (S.frame === 'm' ? smooth(0.86, 0.78, y) : smooth(top, top - 0.05, y)) + 0.008 * low * tubes(a, y, 7, 4) * S.pleat;
   } else d += S.pleat * A * low * (0.75 * tubes(a, y, S.many ?? 9, 6) + 0.25 * cos(a * (S.many ?? 9) * 1.5 + 2 * sin(a * 3)));
   if (r > last) d -= 0.02;
   o.p.x += (o.p.x / R) * d; o.p.z += (o.p.z / R) * d;
   if (sh === 'fold') o.p.y += 0.03 * low ** 6 * smooth(0.1, -0.5, sn * co) * (r > last ? 0 : 1);
-  o.ao = (r > last ? 0.35 : 1) * (0.84 + 0.16 * clamp(d * 50 + 0.5)); o.u = a * lerp(0.15, 0.15 + fl, low); o.v = y; o.crease = sh === 'knife' ? 0.1 : 0.22;
-  o.loose = ringAt(S, heavy, y)[3];
+  o.ao = (r > last ? 0.35 : 1) * (0.84 + 0.16 * clamp(d * 50 + 0.5)); o.u = a * 0.16754 * (fl > 0.1 ? 2 : 1); o.v = y; o.crease = sh === 'knife' ? 0.1 : 0.22;
+  o.loose = off(S, heavy, o.p);
   o.s = y > 1.02 ? trunkSkin(o.p.x, y, 0.5) : hipSkin(o.p.x, y, lerp(0.12, 0.05, smooth(0.9, 0.62, y)), 1);
   return true;
 }, { cols: [0, 3, 6, 9, 12, 14, 16, 18, 20, 23, 26, 29, 32], rows: [0, 3, 6, 9, 11, 13] }, { cols: [0, 8, 16, 24, 32], rows: [0, 6, 13] });
@@ -500,13 +510,17 @@ interface Drape {
 const flip = (l: P3[]): P3[] => l.map(([a, y, o]) => [-a, y, o] as P3);
 /** a strip that goes over both shoulders is given for the left one, from the middle of the front */
 const both = (l: P3[]): P3[] => [...flip([...l]).reverse(), ...l.slice(1)];
-const CAPE = [[1.52, 0.070], [1.495, 0.112], [1.470, 0.165], [1.44, 0.210], [1.39, 0.246], [1.30, 0.268], [1.15, 0.285], [1.0, 0.298], [0.6, 0.31]];
+const CAPE = [[1.52, 0.070], [1.495, 0.112], [1.470, 0.165], [1.44, 0.210], [1.39, 0.243], [1.30, 0.258], [1.15, 0.268], [1.0, 0.274], [0.6, 0.280]];
 export const DRAPES: Record<string, Drape> = {
   none: { frame: 'm', fold: 0 },
   // a sari's end: from the right hip across to the left shoulder, and down the back
   pallu: { frame: 'f', fold: 0.8, many: 5, strip: [
-    [[-2.5, 1.12, 0.012], [-1.9, 1.135, 0.012], [-1.35, 1.165, 0.012], [-0.85, 1.235, 0.010], [-0.42, 1.345, 0.008], [0.02, 1.425, 0.008], [0.62, 1.478, 0.008], [1.25, 1.503, 0.008], [1.95, 1.495, 0.010], [2.62, 1.43, 0.012], [2.98, 1.30, 0.014], [3.05, 1.10, 0.022], [3.06, 0.90, 0.030], [3.05, 0.66, 0.034]],
-    [[-2.5, 0.975, 0.010], [-1.9, 0.975, 0.010], [-1.35, 0.985, 0.012], [-0.85, 1.01, 0.012], [-0.35, 1.075, 0.012], [0.15, 1.185, 0.012], [0.66, 1.315, 0.010], [1.18, 1.440, 0.010], [1.72, 1.462, 0.012], [2.06, 1.36, 0.014], [2.20, 1.24, 0.016], [2.22, 1.06, 0.026], [2.20, 0.86, 0.034], [2.22, 0.62, 0.038]]] },
+    [[-2.9, 1.01, 0.004], [-1.9, 1.10, 0.010], [-1.35, 1.165, 0.012], [-0.85, 1.235, 0.010], [-0.42, 1.345, 0.008], [0.02, 1.425, 0.008], [0.62, 1.478, 0.008], [1.25, 1.503, 0.008], [1.95, 1.495, 0.010], [2.62, 1.43, 0.012], [2.98, 1.30, 0.014], [3.05, 1.10, 0.022], [3.06, 0.90, 0.030], [3.05, 0.66, 0.034]],
+    [[-2.9, 0.975, 0.004], [-1.9, 0.975, 0.010], [-1.35, 0.985, 0.012], [-0.85, 1.01, 0.012], [-0.35, 1.075, 0.012], [0.15, 1.185, 0.012], [0.66, 1.315, 0.010], [1.18, 1.440, 0.010], [1.72, 1.462, 0.012], [2.06, 1.36, 0.014], [2.20, 1.24, 0.016], [2.22, 1.06, 0.026], [2.20, 0.86, 0.034], [2.22, 0.62, 0.038]]] },
+  /** the same with its end drawn over the head: it is lost under the veil */
+  palluUp: { frame: 'f', fold: 0.8, many: 5, strip: [
+    [[-2.9, 1.01, 0.004], [-1.9, 1.10, 0.010], [-1.35, 1.165, 0.012], [-0.85, 1.235, 0.010], [-0.42, 1.345, 0.008], [0.02, 1.425, 0.008], [0.62, 1.478, 0.006], [1.25, 1.500, 0.004], [1.95, 1.480, 0.004]],
+    [[-2.9, 0.975, 0.004], [-1.9, 0.975, 0.010], [-1.35, 0.985, 0.012], [-0.85, 1.01, 0.012], [-0.35, 1.075, 0.012], [0.15, 1.185, 0.012], [0.66, 1.315, 0.010], [1.18, 1.440, 0.008], [1.80, 1.440, 0.004]]] },
   // laid across the chest with both ends behind
   dupatta: { frame: 'f', fold: 0.9, many: 5, strip: [
     both([[0, 1.392, 0.008], [0.45, 1.418, 0.008], [0.85, 1.462, 0.008], [1.25, 1.500, 0.008], [1.8, 1.500, 0.010], [2.35, 1.448, 0.012], [2.62, 1.33, 0.014], [2.72, 1.15, 0.020], [2.75, 0.94, 0.030], [2.75, 0.72, 0.034]]),
@@ -519,9 +533,10 @@ export const DRAPES: Record<string, Drape> = {
   scarf: { frame: 'm', fold: 1, many: 3, strip: [
     [[0.05, 1.18, 0.018], [0.08, 1.26, 0.020], [0.14, 1.35, 0.024], [0.20, 1.44, 0.034], [0.7, 1.515, 0.040], [1.6, 1.545, 0.030], [2.4, 1.552, 0.026], [3.14, 1.552, 0.026], [3.9, 1.552, 0.026], [4.7, 1.545, 0.030], [5.5, 1.515, 0.040], [6.28, 1.485, 0.044], [6.7, 1.49, 0.034], [7.2, 1.50, 0.014]],
     [[0.42, 1.17, 0.018], [0.46, 1.25, 0.020], [0.50, 1.335, 0.022], [0.55, 1.405, 0.024], [0.9, 1.452, 0.024], [1.6, 1.482, 0.024], [2.4, 1.468, 0.026], [3.14, 1.462, 0.028], [3.9, 1.468, 0.026], [4.7, 1.482, 0.024], [5.4, 1.440, 0.026], [6.1, 1.405, 0.032], [6.7, 1.42, 0.028], [7.2, 1.45, 0.010]]] },
-  shawl: { frame: 'f', fold: 1.1, round: { wide: CAPE, off: 0.022, hem: (a) => 1.05 + 0.05 * abs(sin(a)) - 0.12 * max(0, -cos(a)), open: 0.075, arm: 0.75 } }, blanket: { frame: 'm', fold: 1.3, round: { wide: CAPE.map(([y, w]) => [y, w + (y < 1.45 ? 0.012 : 0)]), off: 0.028, hem: (a) => 0.72 + 0.04 * abs(sin(a)), open: 0.05, arm: 0.8 } },
+  shawl: { frame: 'f', fold: 1.1, round: { wide: CAPE, off: 0.022, hem: (a) => 1.05 + 0.05 * abs(sin(a)) - 0.12 * max(0, -cos(a)), open: 0.075, arm: 0.75 } }, blanket: { frame: 'm', fold: 1.3, round: { wide: CAPE.map(([y, w]) => [y, w + (y < 1.45 ? 0.006 : 0)]), off: 0.028, hem: (a) => 0.72 + 0.04 * abs(sin(a)), open: 0.05, arm: 0.8 } },
   poncho: { frame: 'm', fold: 0.8, round: { wide: CAPE, off: 0.026, hem: (a) => 0.80 + 0.17 * abs(sin(a)) ** 1.5, arm: 0.8 } },
-  agbada: { frame: 'm', fold: 2.0, many: 12, round: { wide: [[1.52, 0.072], [1.495, 0.120], [1.475, 0.180], [1.45, 0.232], [1.40, 0.262], [1.25, 0.285], [1.0, 0.300], [0.7, 0.31], [0.4, 0.315]], off: 0.040, hem: (a) => lerp(0.36, 1.02, smooth(0.80, 0.985, abs(sin(a)))), arm: 0.55 } },
+  // as wide as both arms, its sides open below the hands, the width lying in deep folds
+  agbada: { frame: 'm', fold: 2.4, many: 14, round: { wide: [[1.52, 0.072], [1.495, 0.118], [1.475, 0.170], [1.45, 0.218], [1.40, 0.250], [1.30, 0.274], [1.15, 0.306], [1.0, 0.336], [0.85, 0.356], [0.6, 0.345], [0.3, 0.325]], off: 0.044, hem: (a) => lerp(0.34, 0.83, smooth(0.70, 0.99, abs(sin(a)))), arm: 0.62 } },
   waistcoat: { frame: 'm', fold: 0.2, over: t('m', 0.026, 0.66, 0.905, 0, [0, 0], 'none', 'vee', 0, 0.2, { open: [[1.50, 0.060], [1.42, 0.058], [1.30, 0.030], [1.22, 0.006], [1.0, 0.006], [0.9, 0.030]] }) }, vest: { frame: 'm', fold: 0.3, over: t('m', 0.034, 0.88, 0.850, 0, [0, 0], 'none', 'vee', 0, 0.3, { open: [[1.50, 0.060], [1.30, 0.012], [0.85, 0.014]] }) }, vestF: { frame: 'f', fold: 0.3, over: t('f', 0.032, 0.84, 0.850, 0, [0, 0], 'none', 'vee', 0, 0.3, { open: [[1.50, 0.060], [1.30, 0.012], [0.85, 0.014]] }) },
   gilet: { frame: 'm', fold: 0, over: t('m', 0.044, 0.84, 0.885, 0, [0, 0], 'none', 'band', 0, 0, { quilt: 0.012, open: gap(0.045, 0.05, 0.07, 0.88) }) },
   apron: { frame: 'f', fold: 0.5, many: 5, strip: [[[-1.05, 1.06, 0.010], [-1.0, 0.98, 0.014], [-0.98, 0.9, 0.022], [-0.95, 0.8, 0.030], [-0.93, 0.7, 0.036], [-0.92, 0.6, 0.042], [-0.9, 0.52, 0.046]], [[1.05, 1.06, 0.010], [1.0, 0.98, 0.014], [0.98, 0.9, 0.022], [0.95, 0.8, 0.030], [0.93, 0.7, 0.036], [0.92, 0.6, 0.042], [0.9, 0.52, 0.046]]] },
@@ -586,9 +601,9 @@ grid(Part.DRAPE, Set.DRAPE, DC, DR, (m, heavy, c, r, _s, o) => {
     let a = sweep * PI; const gapA = O.open ? 0.30 : 0; if (O.open) a = i < 1 ? 0 : gapA + (PI - gapA) * ((i - 1) / (DC / 2 - 1));
     const hem = O.hem(a), f = rr / last, y = lerp(1.518, hem, f ** 1.25), sn = sin(a), co = cos(a), W = along(O.wide, y)[1] + heavy * 0.03, [bx, rf, rb] = ringAt(NOMINAL[D.frame], heavy, y);
     // over the shoulders, then straight down off the arms, front and back
-    const low = smooth(1.47, 1.30, y), z = (co >= 0 ? rf + 0.012 * low : rb + 0.012 * low) + O.off * smooth(1.52, 1.40, y), e = 2 / lerp(2, 2.5, low);
+    const low = smooth(1.47, 1.30, y), z = (co >= 0 ? rf + 0.012 * low : rb + 0.012 * low) + O.off * smooth(1.52, 1.40, y), e = 2 / lerp(2, 2.2, low);
     o.p.set(sd * pw(sn, e) * max(W, bx + 0.01), y, pw(co, e) * z);
-    const R = hypot(o.p.x, o.p.z), amp = D.fold * 0.010 * smooth(1.46, 1.15, y) * lerp(1, 1.6, smooth(1.1, 0.5, y)), d = amp * tubes(sd * a, y, D.many ?? 11, 8) - (under ? 0.012 : 0);
+    const R = hypot(o.p.x, o.p.z), amp = D.fold * 0.011 * smooth(1.47, 1.22, y) * lerp(1, 1.6, smooth(1.1, 0.5, y)), d = amp * max(tubes(sd * a, y, D.many ?? 11, 8), -0.25) - (under ? 0.012 : 0);
     o.p.x += (o.p.x / R) * d; o.p.z += (o.p.z / R) * d; if (under) o.p.y += 0.03;
     if (O.open && i < 1) { o.p.z -= 0.07; }
     o.u = sd * a * 0.22 + (O.open && i < 1 ? 999 : 0); o.v = y; o.ao = (under || (O.open && i < 1) ? 0.4 : 1) * (0.86 + 0.14 * clamp(0.5 + d * 40));
