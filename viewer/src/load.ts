@@ -46,6 +46,8 @@ export interface PlantsDoc {
   sparse?: number;
   /** bushes a photo shows, also where nothing taller than a knee would stand before a viewpoint: x, z, how tall, how broad */
   shown?: [number, number, number, number][];
+  /** squares in which a photo says how tall a bush may be, in twentieths of a metre, 255 where it does not (unfold.py, `ceiling`) */
+  ceiling?: { x: number; z: number; cell: number; n: number; tops: string }[];
   /** leaves that lie on the ground (plant-leaves.ts) */
   fallen?: import('./plant-leaves').FallenDoc;
   /** the tufts its grass is drawn with, and which of them each row of `sward` wears (photocopy/tufts.py) */

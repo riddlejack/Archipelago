@@ -125,6 +125,7 @@ export class Plants {
   private scanned = false;
   /** the share of the low bushes that stand where nothing taller was measured */
   private sparse = 1;
+  private tops: { x: number; z: number; cell: number; n: number; on: Uint8Array }[] = [];
   private shown: readonly (readonly [number, number, number, number])[] = [];
   private dry = false;
   private stands: NonNullable<WorldDoc['stands']> = [];
@@ -160,6 +161,7 @@ export class Plants {
     p.scanned = d.scanned;
     p.sparse = d.sparse ?? 1;
     p.shown = d.shown ?? [];
+    p.tops = (d.ceiling ?? []).map((o) => ({ ...o, on: Uint8Array.from(atob(o.tops), (c) => c.charCodeAt(0)) }));
     p.dry = (d.straw ?? 0) > 0.6;
     p.stands = doc.stands ?? [];
     p.shared = shared(p.ground, sky, d, usualRock(doc));
@@ -220,6 +222,16 @@ export class Plants {
     return n < 2 ? 1 : Math.min(2.6, (own(this.kinds[k]) / all) * n);
   }
 
+  /** How tall a bush may be here before it hides what a photo shows behind it, metres. */
+  private under(x: number, z: number): number {
+    let most = 9;
+    for (const o of this.tops) {
+      const i = Math.floor((x - o.x) / o.cell), j = Math.floor((z - o.z) / o.cell), v = i < 0 || j < 0 || i >= o.n || j >= o.n ? 255 : o.on[j * o.n + i];
+      if (v < 255) most = Math.min(most, v / 20);
+    }
+    return most;
+  }
+
   /** Sow one square of ground: a list for each kind, the same whenever it is asked for. */
   private sow(i: number, j: number): Float32Array[] {
     const g = this.ground, x0 = g.x0 + i * PLOT, z0 = g.z0 + j * PLOT, out: number[][] = this.kinds.map(() => []);
@@ -227,6 +239,8 @@ export class Plants {
     const put = (k: number, x: number, z: number, h: number, r: () => number, broad = 0, shown = false) => {
       const K = this.kinds[k], c = g.classAt(x, z), spin = r() * 6.283, turn = r();
       if (c < 0 || g.slope(x, z) > (broad ? 2.6 : K.slope)) return; // what was measured stands there, however steep
+      const top = shown ? 9 : this.under(x, z);
+      if (h > top) { if (top < 0.6 * Math.min(h, K.h[0]) || top < 0.15) return; h = top; }
       // of the ways this form was grown, one that is as broad for its height
       const as = broad / 2 / h, ways = K.plants, wide = (w: number) => this.herbs.plants[w].radius;
       const miss = (v: number, i: number) => (as ? Math.abs(Math.log(wide(v) / as)) : 0) + (this.herbs.plants[v].tall ? 0.8 * Math.abs(Math.log(h / this.herbs.plants[v].tall)) : 0) + ((turn * (i * 7 + 3)) % 1) * (as ? 0.15 : 0.45);
