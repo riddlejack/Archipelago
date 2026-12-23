@@ -92,6 +92,9 @@ export class Screens {
     this.screen.value = 1 / this.sky.exposure;
   }
 
+  /** While the street is drawn for its mirrors: a screen seen by day looks as bright as paper in the sun, but gives a quarter of its light, and no pane may glow with it. */
+  mirrored(yes: boolean): void { this.screen.value = (yes ? 0.25 + 0.75 * (this.sky.darkness.value as number) : 1) / this.sky.exposure; }
+
   private dress(map: N): THREE.Material {
     const m = solid(new THREE.MeshStandardNodeMaterial());
     m.userData.snow = false;
