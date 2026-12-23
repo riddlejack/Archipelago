@@ -234,12 +234,14 @@ def finish(i: str, q: dict, k: str, home: Path, out: Path, made_by: str, draw=pi
 
 # ------------------------------------------------------------------------------------------------ all of them
 
-def pairs(review: Path, out: Path, every: dict[str, dict]) -> str | None:
-    """The review's pictures, before and after, beside the id of the place they are of. Drawn by our own program from words, but looked at again here."""
+def pairs(review: Path, out: Path, every: dict[str, dict], home: Path) -> str | None:
+    """The review's pictures, before and after, beside the id of the place they are of. Drawn by our own program from words, but looked at again here,
+    and only taken if the words they were drawn from are the ones that came in: the review also draws what it then turns back."""
     from PIL import Image
     f = review / "drawn.json"
-    i = json.loads(f.read_text(encoding="utf-8")).get("id") if f.is_file() else None
-    if i not in every:
+    drawn = json.loads(f.read_text(encoding="utf-8")) if f.is_file() else {}
+    i = drawn.get("id")
+    if i not in every or drawn.get("of") != hashlib.sha256((home / i / "place.json").read_bytes()).hexdigest():
         return None
     to, n = out / "earth" / i, 0
     shutil.rmtree(to, ignore_errors=True)
@@ -307,7 +309,7 @@ def publish(names: list[str], out: Path, home: Path | None = None, all_: bool = 
     with ThreadPoolExecutor(max(1, jobs)) as ex:
         list(ex.map(one, [i for i in todo if i not in have]))
     if review:
-        pairs(review, out, every)
+        pairs(review, out, every, home)
     for i, q in known.items():
         if n := len(list((out / "earth" / i).glob("after-*.jpg"))):
             q["pairs"] = n

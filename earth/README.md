@@ -16,7 +16,7 @@ A robot reviews what is sent (`.github/workflows/places.yml`, from main, by the 
 | draw | builds the place without it and with it, and draws both from up to eight spots | nothing |
 | judge | asks Claude Code twice, blind, which is closer to real photos; it has no tools and fills in a form | the token for its owner's Claude plan |
 | act | works the rules out again and says what came of it, lets the place in, or fetches a person | the right to write here |
-| publish | builds the finished world of what came in, and of places near by that it reaches | nothing: it may only read |
+| publish (`worlds.yml`) | builds the finished world of what came in, and of places near by that it reaches | nothing: it may only read |
 | host | sends those worlds to the website's host, if there is one | the key for the host |
 
 It is off until these are set, under Settings, Secrets and variables, Actions:
@@ -52,7 +52,7 @@ To take a place out again, revert its commit.
 
 `python -m photocopy publish ID_OR_CELL...` (or `--all`) builds places into `site-out/`, a folder that any web host can serve: the worlds, `worlds/index.json` that lists them, `atlas.json` for the globe, and the review's pictures before and after. It builds a world again only if its words, a neighbour's touch that reaches it, or Photocopy itself have changed. `--dry-run` says what it would do.
 
-The robot does this for each place that comes in, and keeps the worlds with the run for 14 days (Actions, the run, `worlds`). To build some again, give their ids or cells, or `all`, to "Run workflow". A run begins no new world after 230 minutes and names what is left. No review starts while it builds.
+The robot does this for each place that comes in, and keeps the worlds with the run for 14 days (Actions, the run, `worlds`). To build some again, give their ids or cells, or `all`, to "Run workflow" of Worlds (`worlds.yml`). A run begins no new world after 230 minutes and names what is left. Reviews go on while it builds.
 
 Nothing is sent anywhere until these are set:
 

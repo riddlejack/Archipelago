@@ -1,5 +1,6 @@
 """The finished worlds: which are built again, what is left out of them, and a host made of paper."""
 import gzip
+import hashlib
 import io
 import json
 import shutil
@@ -140,14 +141,17 @@ def test_a_list_that_leads_elsewhere_is_not_followed(lab, bad):
 def test_the_reviews_pictures_come_along(lab, tmp_path):
     r = tmp_path / "review"
     r.mkdir()
-    (r / "drawn.json").write_text(json.dumps(dict(id=BLUE)))
+    drawn = dict(id=BLUE, of=hashlib.sha256((lab.home / BLUE / "place.json").read_bytes()).hexdigest())
+    (r / "drawn.json").write_text(json.dumps(dict(drawn, of="0" * 64)))  # drawn from words that were turned back
+    assert publish.pairs(r, lab.out, publish.places(lab.home), lab.home) is None and not (lab.out / "earth" / BLUE).exists()
+    (r / "drawn.json").write_text(json.dumps(drawn))
     for n in (1, 2):
         for side in ("before", "after"):
             Image.new("RGB", (32, 20)).save(r / f"{side}-{n}.jpg")
     lab.go(BLUE, review=r)
     assert lab.list()[BLUE]["pairs"] == 2 and Image.open(io.BytesIO((lab.out / "earth" / BLUE / "after-2.jpg").read_bytes())).size == (32, 20)
     (r / "drawn.json").write_text(json.dumps(dict(id="../../elsewhere")))
-    assert publish.pairs(r, lab.out, publish.places(lab.home)) is None
+    assert publish.pairs(r, lab.out, publish.places(lab.home), lab.home) is None
 
 
 def test_pages_wants_a_whole_site(lab, tmp_path, monkeypatch):
