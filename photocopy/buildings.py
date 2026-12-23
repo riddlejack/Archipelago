@@ -1085,11 +1085,12 @@ def _surroundings(w, near: list[tuple[object, float]]) -> list[np.ndarray]:
         face[i[(look > 0.2) & (look <= 0.75) & clear & (dist < half + 26)]] = SIDE
     squares = [s.geom for s in w.data["near"].get("land_use", []) if s.props.get("class") in ("pedestrian", "plaza", "marketplace") and s.geom.area > 400]
     if squares:  # a wall on a square is a front too, though no line of a road runs before it
-        out = mid + N * 5.0
-        i, _ = shapely.STRtree(squares).query(shapely.points(out), predicate="dwithin", distance=4.0)
-        i = np.unique(i)
-        si, _ = tree.query(shapely.linestrings(np.stack([mid[i] + N[i] * 0.8, out[i]], 1)), predicate="intersects")
-        face[np.setdiff1d(i, i[si])[L[np.setdiff1d(i, i[si])] > 1.2]] = FRONT
+        for t in (0.25, 0.5, 0.75):
+            a = A + d * t
+            i = np.unique(shapely.STRtree(squares).query(shapely.points(a + N * 5.0), predicate="dwithin", distance=4.0)[0])
+            si, _ = tree.query(shapely.linestrings(np.stack([a[i] + N[i] * 0.8, a[i] + N[i] * 5.0], 1)), predicate="intersects")
+            i = np.setdiff1d(i, i[si])
+            face[i[L[i] > 1.2]] = FRONT
     ya, yb = w.height(A[:, 0], A[:, 1]), w.height(B[:, 0], B[:, 1])
     all_ = np.column_stack([face, beside, ya, yb, room])
     out, o = [], 0
