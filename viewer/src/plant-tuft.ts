@@ -195,6 +195,8 @@ export function tuftMaterial(ring: typeof TUFTS[number], S: Shared, sheet: TuftS
     const deep = smoothstep(0.02, 0.62, uv.y).toVar();
     pAO.assign(mix(float(1), deep.mul(0.75).add(0.25), vUp.w));
     col.mulAssign(mix(float(1), deep.mul(0.74).add(0.45), vUp.w));
+    // (a turf too low to be made out is a skin again, as light as the ground it hands over to, and with as much of the sky on it)
+    col.mulAssign(mix(vec3(1.38, 1.38, 1.62), vec3(1), smoothstep(1.4, 9, vUV.w)));
     const n = f.xy.mul(2).sub(1).toVar(), out = normalize(cross(vSide, vAlong));
     pNor.assign(normalize(vSide.mul(n.x).add(vAlong.mul(n.y)).add(out.mul(max(oneMinus(dot(n, n)), 0.01).sqrt()))));
     pDead.assign(max(dead, oneMinus(leafy)));
