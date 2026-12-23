@@ -14,8 +14,9 @@ import { SHEET_ROWS, shelve, sprays } from './plant-sheet';
 import { LeafLight, shaded, through } from './leaf-light';
 import { Sward, shared, thin, type Shared } from './plant-sward';
 import { TuftSheet } from './plant-tuft';
+import { usualRock } from './rocks';
 import type { Sky } from './sky';
-import { NEARBY } from './sun-maps';
+import { FOR_KEPT, NEARBY } from './sun-maps';
 import type { Layers, Terrain } from './terrain';
 import type { Water } from './water';
 
@@ -42,6 +43,11 @@ interface Kind {
   seen: boolean; dry: boolean; mat: boolean; seed: number; drawn: number;
 }
 
+/** Metres: plants taller than this throw shadows from further off than `PAST` too, where the sun's far maps begin (or a little before). */
+const TALL = 1, PAST = 50;
+/** how much further to each side they are chosen than one sees, as a tangent */
+const AROUND = 0.25;
+
 /** One draw: many plants, each as many instances as it has pieces to show. */
 class Bunch {
   readonly mesh: THREE.Mesh;
@@ -49,7 +55,8 @@ class Bunch {
   private readonly facts: THREE.InstancedBufferAttribute[];
   n = 0;
 
-  constructor(readonly pieces: number, readonly cap: number, mat: THREE.Material, shades: boolean) {
+  /** `shades`: it throws shadows; `only`: and that is all it does, into the sun's far maps */
+  constructor(readonly pieces: number, readonly cap: number, mat: THREE.Material, shades: boolean, only = false) {
     const p = new Float32Array(pieces * 12), idx: number[] = [];
     for (let i = 0; i < pieces; i++) { for (let k = 0; k < 4; k++) p[(i * 4 + k) * 3] = i * 4 + k; idx.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3); }
     this.geo.setAttribute('position', new THREE.BufferAttribute(p, 3));
@@ -66,7 +73,7 @@ class Bunch {
     this.mesh.visible = false;
     this.mesh.receiveShadow = true;
     this.mesh.castShadow = shades;
-    if (shades) this.mesh.layers.set(NEARBY); // the sun's far maps need not know of it
+    if (shades) this.mesh.layers.set(only ? FOR_KEPT : NEARBY); // the sun's far maps need not know of all that is close
   }
 
   get triangles(): number { return this.n * this.pieces * 2; }
@@ -122,6 +129,11 @@ export class Plants {
   private corners!: THREE.DataTexture;
   private close!: Bunch;
   private far!: Bunch;
+  /** What is tall enough to throw a shadow that shows from beyond the sun's near maps (sun-maps.ts): without it willows across a river stood pale, and on nothing. */
+  private tall!: Bunch;
+  /** counts up when all the ground in view has been sown that a turn or a jump had brought up: kept shadows are out of date */
+  settled = 0;
+  private behind = false;
   private readonly plots = new Map<number, Float32Array[]>();
   private readonly last = new THREE.Vector3(1e9, 0, 0);
   private readonly lastTurn = new THREE.Quaternion(9, 0, 0, 0);
@@ -144,7 +156,7 @@ export class Plants {
     p.sparse = d.sparse ?? 1;
     p.dry = (d.straw ?? 0) > 0.6;
     p.stands = doc.stands ?? [];
-    p.shared = shared(p.ground, sky, d);
+    p.shared = shared(p.ground, sky, d, usualRock(doc));
     p.sward = new Sward(await TuftSheet.load(src, d.tufts ?? []), p.shared, layers, d.fallen ? { doc: d.fallen, bytes: new Uint8Array(await src.bin(d.fallen.file)) } : null);
     p.group.add(p.sward.group);
     d.bushes.forEach((b, i) => p.kind(b.form, 31 + i * 17, b.leaf, b.bloom, { per: b.per, h: b.h, wide: b.wide, wet: b.wet, fed: b.fed, slope: b.slope, reach: b.form === 'twigs' || b.form === 'stems' || b.form === 'broad' ? 90 : b.form === 'great' ? 160 : b.h[1] > 3 ? 520 : b.h[1] > 0.6 ? 360 : 220, clear: b.form === 'twigs' || b.form === 'stems' ? 0.6 : undefined }, undefined, b.brush && { doc: b.brush, cells: cells.get(b.brush.file)! }));
@@ -163,7 +175,8 @@ export class Plants {
     const leafy = p.material(sky);
     p.close = new Bunch(PIECES, 12000, leafy, true);
     p.far = new Bunch(FEW, 30000, leafy, false);
-    p.group.add(p.close.mesh, p.far.mesh);
+    p.tall = new Bunch(PIECES, 8000, leafy, true, true);
+    p.group.add(p.close.mesh, p.far.mesh, p.tall.mesh);
     return p;
   }
 
@@ -277,13 +290,13 @@ export class Plants {
     return out.map((v) => Float32Array.from(v));
   }
 
-  /** Every bush that hides a sheep within r metres of a spot: x, z, how high its top stands in the world, half its width. */
-  thickets(x: number, z: number, r: number): [number, number, number, number][] {
-    const g = this.ground, out: [number, number, number, number][] = [], at = (v: number, o: number) => Math.floor((v - o) / PLOT), side = Math.floor((g.half * 2) / PLOT);
+  /** Every bush that could hide an animal, however small, within r metres of a spot: x, z, how high its top stands in the world, half its width, its own height. */
+  thickets(x: number, z: number, r: number): [number, number, number, number, number][] {
+    const g = this.ground, out: [number, number, number, number, number][] = [], at = (v: number, o: number) => Math.floor((v - o) / PLOT), side = Math.floor((g.half * 2) / PLOT);
     for (let j = Math.max(0, at(z - r, g.z0)); j <= Math.min(side - 1, at(z + r, g.z0)); j++) for (let i = Math.max(0, at(x - r, g.x0)); i <= Math.min(side - 1, at(x + r, g.x0)); i++) {
       const key = j * side + i, plot = this.plots.get(key) ?? this.sow(i, j);
       this.plots.set(key, plot);
-      for (const p of plot) for (let k = 0; k < p.length; k += FACTS) if (p[k + 3] > 0.6) out.push([p[k], p[k + 2], p[k + 1] + p[k + 3] * 0.9, p[k + 3] * p[k + 5] * this.herbs.plants[p[k + 7]].radius * 0.85]);
+      for (const p of plot) for (let k = 0; k < p.length; k += FACTS) if (p[k + 3] > 0.12) out.push([p[k], p[k + 2], p[k + 1] + p[k + 3] * 0.9, p[k + 3] * p[k + 5] * this.herbs.plants[p[k + 7]].radius * 0.85, p[k + 3]]);
     }
     return out;
   }
@@ -381,9 +394,9 @@ export class Plants {
   /** Hand the graphics card the plants in view, each at the level its size on screen asks for. */
   private stand(e: THREE.Vector3, force: boolean): void {
     const g = this.ground, side = Math.floor((g.half * 2) / PLOT), ci = Math.floor((e.x - g.x0) / PLOT), cj = Math.floor((e.z - g.z0) / PLOT), R = Math.ceil(this.reach / PLOT);
-    this.close.n = this.far.n = 0;
+    this.close.n = this.far.n = this.tall.n = 0;
     for (const K of this.kinds) K.drawn = 0;
-    let sown = 0;
+    let sown = 0, late = false;
     for (let ring = 0; ring <= R; ring++) for (let j = -ring; j <= ring; j++) for (let i = -ring; i <= ring; i += Math.abs(j) === ring || ring === 0 ? 1 : ring * 2) {
       const a = ci + i, b = cj + j;
       if (a < 0 || b < 0 || a >= side || b >= side) continue;
@@ -392,17 +405,19 @@ export class Plants {
       this.ball.center.set(x, g.height(x, z) + 0.5, z);
       this.ball.radius = PLOT * 0.95;
       // what is just out of sight still throws its shadow in
-      if (d > 6 && !this.view.intersectsSphere(this.ball)) continue;
+      const seen = d <= 6 || this.view.intersectsSphere(this.ball);
+      // and the far maps are kept until the eye has turned by ten degrees
+      if (!seen) { this.ball.radius += d * AROUND; if (!this.view.intersectsSphere(this.ball)) continue; }
       const key = b * side + a;
       let plot = this.plots.get(key);
       if (!plot) {
-        if (sown >= 12 && !force && this.plots.size > 60) { this.last.x = 1e9; continue; } // the rest next frame
+        if (sown >= 12 && !force && this.plots.size > 60) { this.last.x = 1e9; late = true; continue; } // the rest next frame
         sown++;
         this.plots.set(key, (plot = this.sow(a, b)));
       }
       for (let k = 0; k < this.kinds.length; k++) {
         const K = this.kinds[k], p = plot[k];
-        if (d > K.reach) continue;
+        if (d > K.reach || (!seen && (K.h[1] * 1.8 < TALL || d + PLOT * 1.5 < PAST))) continue;
         for (let q = 0; q < p.length; q += FACTS) {
           const L = Math.hypot(p[q] - e.x, p[q + 1] - e.y, p[q + 2] - e.z), h = p[q + 3], far = (L / (this.herbs.plants[p[q + 7]].stiff ? Math.min(h, SHORT) : h)) * (1 + (this.strain.value - 1) * Math.min(1, Math.max(0, (L - NEAR) / (NEAR * 4)))), out = K.reach * Math.min(1, 0.45 + h * 0.6);
           if (L > out) continue;
@@ -414,12 +429,15 @@ export class Plants {
           let a = 0, b = R.length;
           while (a < b) { const m = (a + b) >> 1; if (R[m] * 0.985 <= keep) a = m + 1; else b = m; }
           const count = P.solid && dots < small && keep < SHELL_IN * 0.6 ? CORE : Math.max(a, Math.min(FEW, R.length)), now = h * Math.min(1, (out - L) / (out * 0.12)) * (K.bush ? stays * (K.mat ? 1 : Math.min(1.6, share ** -0.3)) : 1);
-          K.drawn += (count > 120 ? this.close : this.far).add(p, q, now, P.first + skip, count - skip, K.mat ? Math.min(3, share ** -0.5) : 1); // a mat runs into the next one, and gets no taller
+          if (h > TALL && L > PAST) this.tall.add(p, q, now, P.first + skip, count - skip);
+          if (seen) K.drawn += (count > 120 ? this.close : this.far).add(p, q, now, P.first + skip, count - skip, K.mat ? Math.min(3, share ** -0.5) : 1); // a mat runs into the next one, and gets no taller
         }
       }
     }
     if (this.plots.size > 4200) this.plots.clear();
-    for (const b of [this.close, this.far]) b.show();
+    if (this.behind && !late) this.settled++;
+    this.behind = late;
+    for (const b of [this.close, this.far, this.tall]) b.show();
   }
 
   /** What is being drawn, for checking the budget. */
