@@ -17,7 +17,7 @@ import numpy as np
 import shapely
 from scipy import ndimage
 
-from . import __version__, above, bigwall, bridges, cliffs, close, coast, column, dossier, drywall, embank, falls, flora, fronts, garden, geo, infill, kerbside, library, life, net, paving, plants, quays, relief, roads, shelf, ships, solid, spans, stairs, strata, surface, talus, touches, trees, upright, views, water
+from . import __version__, above, bigwall, blocks, bridges, cliffs, close, coast, column, dossier, drywall, embank, falls, flora, fronts, garden, geo, infill, kerbside, library, life, net, paving, plants, quays, relief, roads, shelf, ships, solid, spans, stairs, strata, surface, talus, touches, trees, upright, views, water
 from . import buildings as B
 from .almanac import nature
 from .raster import Grid, fill
@@ -1201,6 +1201,7 @@ def build(w: World, log=None) -> World:
     _classes(w)
     log("ground painted")
     column.find(w, log)
+    blocks.crags(w)
     relief.settle(w)
     w.data.pop("lay")
     if strata.lay(w):
