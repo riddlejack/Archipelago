@@ -207,7 +207,7 @@ export class Signs {
 
   private street(r: Road): void {
     const { f } = this, { side } = f, m = along(r.line, r.line.len / 2, this.p), town = this.town(m.x, m.z);
-    if (r.rank < 1 || r.rank > 5 || !town || r.line.len < 24 || r.w < 4.5) return; // (in a lane with no kerb a post would stand in the way)
+    if (r.rank < 1 || r.rank > 5 || r.deck || !town || r.line.len < 24 || r.w < 4.5) return; // (in a lane with no kerb a post would stand in the way; and nobody parks on a bridge)
     const [s0, s1] = f.span(r, 5), bays = r.bays[0] || r.bays[1], u = hash(r.id, 410), us = side.american;
     const kind = us ? (!bays ? 'nopark' : u < 0.3 ? 'nopark' : u < 0.75 ? 'nopark:B' : 'park') : u < 0.62 ? 'nopark' : u < 0.82 ? 'nopark:B' : 'park';
     const gap = us ? 31 : 55, share = us ? 0.85 : (bays ? 0.35 : 0.5) * side.order;
