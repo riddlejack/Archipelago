@@ -172,12 +172,12 @@ export class PhotoLayer {
   }
 
   private async unfolded(u: NonNullable<PhotoDoc['unfold']>, apart?: string): Promise<THREE.DataTexture> {
-    const b = new Uint8Array(await this.src.bin(u.file)), k = u.width * u.height, out = new Uint16Array(k * 4), q = new Float32Array(k), one = THREE.DataUtils.toHalfFloat(1);
+    const b = new Uint8Array(await this.src.bin(u.file)), k = u.width * u.height, out = new Uint16Array(k * 4), q = new Float32Array(k), one = THREE.DataUtils.toHalfFloat(1), two = THREE.DataUtils.toHalfFloat(2);
     for (let r = 0; r < u.height; r++) for (let c = 0, v = 0; c < u.width; c++) {
       const i = r * u.width + c;
       v = (v + (b[i] << 8) + b[k + i]) & 65535;
       out[i * 4] = THREE.DataUtils.toHalfFloat((q[i] = ((v >> 1) / 32767) * u.top));
-      out[i * 4 + 1] = v & 1 ? one : 0;
+      out[i * 4 + 1] = v & 1 ? (b[2 * k + i] ? two : one) : 0;
     }
     // a dashboard, a wall or somebody's sleeve cut off the bottom of the frame: how far down each column the photo goes
     const last = new Float32Array(u.width).fill(1);
@@ -400,11 +400,15 @@ export class PhotoLayer {
         const whole = mix(float(1), mix(wear(down, edge), smoothstep(0, 0.045, edge), steep(hit.xy)), lies);
         // seen from above, a row of trees is no wall with trees painted on it
         turn.mulAssign(mix(oneMinus(smoothstep(0.1, 0.24, abs(this.rise).div(max(hit.z, 1)))), float(1), lies));
-        const ours = texture(this.near, floor(hit.xy.mul(this.fold.xy)).add(0.5).div(this.fold.xy)).level(0).g; // ground or a house, which the world has
-        // a house keeps the front the photo has of it, wherever the photo was found to lie on its wall
-        const front = ours.mul(steep(hit.xy)).mul(lies).toVar(), plenty = smoothstep(BLURRED, CLEAR, fine(hit.xy)).toVar();
+        const known = texture(this.near, floor(hit.xy.mul(this.fold.xy)).add(0.5).div(this.fold.xy)).level(0).g.toVar(); // 1 ground or a house, which the world has; 2 a front the photo shows clean and whole
+        const ours = step(0.5, known).toVar(), wall = steep(hit.xy).toVar();
+        // a house keeps such a front when the photo is put away, and no other has any of the photo then
+        const front = step(1.5, known).mul(lies).toVar(), plenty = smoothstep(BLURRED, CLEAR, fine(hit.xy)).toVar();
         const stands = oneMinus(max(lies, ours)).mul(step(hit.z.mul(1.12), z)).mul(smoothstep(2.6, 3.4, hit.z)).mul(oneMinus(smoothstep(60, 90, hit.z)));
-        const share = hit.w.mul(turn).mul(first).mul(whole).mul(mix(max(stands, front), float(1), away)).mul(mix(float(1), plenty, front)).mul(some).toVar();
+        // and the ground as far off as the photo still has a line or two for every quarter of a metre of it
+        const drop = this.world.mul(vec4(0, 0, 0, 1)).y.sub(this.rise).sub(spot.y).toVar();
+        const lawn = ours.mul(lies).mul(oneMinus(wall)).mul(smoothstep(2, 4, this.focal.x.mul(this.wide).mul(abs(drop)).div(max(hit.z.mul(hit.z), 1)))).mul(away);
+        const share = hit.w.mul(turn).mul(first).mul(whole).mul(mix(max(max(stands, front), lawn), float(1), away.mul(this.fade))).mul(mix(float(1), plenty, front)).mul(some).toVar();
         col.assign(mix(col, plainly(texture(this.picture, hit.xy).level(0).rgb).mul(this.dim), share));
         k.assign(max(k, share));
       });

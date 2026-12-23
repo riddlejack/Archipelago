@@ -623,12 +623,17 @@ def mapped(u: dict, world) -> np.ndarray:
 
 
 def write(path, u: dict, world) -> dict:
-    """16-bit inverse depth in rows of differences; the lowest bit says that nothing is to stand up from the pixel: the world has it already, as ground or as a house, or it is the rim of something at the lens."""
-    q, top = u["near"], float(u["near"].max())
+    """16-bit inverse depth in rows of differences; the lowest bit says that nothing is to stand up from the pixel: the world has it already, as ground or as a house, or it is the rim of something at the lens.
+    After them a byte a pixel: 1 on the fronts that keep the photo when it is put away (fronts.whole_fronts), which lie flat on their walls."""
+    kept = u.get("fronts")
+    if kept is None:
+        kept = np.zeros(u["near"].shape, bool)
+    q = np.where(kept, u["built"], u["near"]) if kept.any() else u["near"]
+    top = float(q.max())
     hand = ndimage.binary_opening(q > 1 / 2.7, np.ones((3, 3)))  # a dashboard, a rail, a strap: its blurred edge belongs to nothing farther off
     rim = ndimage.binary_dilation(hand, iterations=max(2, q.shape[1] // 90))
-    v = (np.round(q / max(top, 1e-6) * 32767).astype(np.uint16) << 1) | (u["lies"] | mapped(u, world) | rim | (False if u.get("walls") is None else u["walls"])).astype(np.uint16)
+    v = (np.round(q / max(top, 1e-6) * 32767).astype(np.uint16) << 1) | (u["lies"] | mapped(u, world) | rim | (False if u.get("walls") is None else u["walls"]) | kept).astype(np.uint16)
     e = v.copy()
     e[:, 1:] = v[:, 1:] - v[:, :-1]
-    path.write_bytes(gzip.compress(np.concatenate([(e >> 8).astype(np.uint8).ravel(), (e & 255).astype(np.uint8).ravel()]).tobytes(), 9))
+    path.write_bytes(gzip.compress(np.concatenate([(e >> 8).astype(np.uint8).ravel(), (e & 255).astype(np.uint8).ravel(), kept.astype(np.uint8).ravel()]).tobytes(), 9))
     return dict(file=path.name, width=int(q.shape[1]), height=int(q.shape[0]), top=top)
