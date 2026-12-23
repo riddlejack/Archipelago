@@ -72,9 +72,11 @@ export type StripUse = 'cars' | 'turn' | 'bus' | 'cycle' | 'park' | 'angled' | '
 export interface WorldDoc {
   id: string; title: string | null; place: Record<string, string>;
   anchor: { lat: number; lon: number; elevation: number; precise: boolean };
-  time: { utc: string; offset_h: number };
+  time: { utc: string; offset_h: number; /** by its name in the tz database, for other days than the world's own */ zone?: string };
   sun: { alt: number; az: number }; moon: { alt: number; az: number; lit: number };
   weather: Record<string, number> | null;
+  /** the year of hours round it (weather.ts) */
+  year?: import('./weather').YearDoc | null;
   /** the haze of that hour (photocopy/sources/air.py): see Air in atmosphere.ts */
   air?: { near: number; depth: number; tint: [number, number, number]; white: [number, number, number] } | null;
   /** at dusk and dawn: how much cloud lay along the way to the sun, 0..1, at so many km, layer by layer */
@@ -239,7 +241,7 @@ export function files(doc: WorldDoc): Set<string> {
   const out = new Set<string>(), look = (v: unknown): void => {
     if (typeof v === 'string') { if (/^[\w-]+(\.[\w-]+)*\.(gzb|webp)$/.test(v)) out.add(v); } else if (v && typeof v === 'object') for (const x of Object.values(v)) look(x);
   };
-  for (const [k, v] of Object.entries(doc)) if (!['photos', 'files', 'receipt', 'credits', 'peaks', 'folk', 'streets', 'labels'].includes(k)) look(v);
+  for (const [k, v] of Object.entries(doc)) if (!['photos', 'files', 'receipt', 'credits', 'peaks', 'folk', 'streets', 'labels', 'year'].includes(k)) look(v);
   return out;
 }
 

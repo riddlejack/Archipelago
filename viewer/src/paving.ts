@@ -234,6 +234,7 @@ const gums = (p: N, busy: N, w: N): { much: N; pale: N } => {
 
 function stoneMaterial(layers: Layers, S: Surfaces | null, skins: (string | null)[]): THREE.MeshStandardNodeMaterial {
   const mat = new THREE.MeshStandardNodeMaterial({ metalness: 0 });
+  mat.userData.snow = 'paved';
   mat.positionNode = clear(0);
   const pN = property('vec3', 'pvN'), pR = property('float', 'pvR'), pC = property('vec3', 'pvC'), pE = property('vec3', 'pvE');
   mat.colorNode = Fn(() => {
@@ -348,6 +349,7 @@ function layMats(mats: number[][], stand: (x: number, z: number) => number): THR
   for (const [k, v, size] of [['position', pos, 3], ['normal', nor, 3], ['at', at, 4], ['tint', tint, 4]] as const) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(v), size));
   g.setIndex(index);
   const mat = new THREE.MeshStandardNodeMaterial({ metalness: 0, side: THREE.DoubleSide }), pN = property('vec3', 'mtN'), pC = property('vec3', 'mtC');
+  mat.userData.snow = 'paved';
   mat.positionNode = clear(0.002);
   mat.colorNode = Fn(() => {
     const at = attribute('at', 'vec4').toVar(), tint = attribute('tint', 'vec4').toVar(), p = positionWorld, inn = normalize(attribute('normal', 'vec3')).toVar(), bars = step(1, tint.w), w = max(fwidth(at.x), fwidth(at.y)).toVar(), near = smoothstep(0.03, 0.006, w).toVar();

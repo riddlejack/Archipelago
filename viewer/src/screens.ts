@@ -68,6 +68,7 @@ export class Screens {
 
   private dress(map: THREE.DataArrayTexture): THREE.Material {
     const m = solid(new THREE.MeshStandardNodeMaterial());
+    m.userData.snow = false;
     const at = attribute('at', 'vec4') as N, size0 = attribute('size', 'vec4') as N, size = varying(size0) as N, show = varying(attribute('show', 'vec4')) as N, p0 = positionGeometry as N, q = varying(p0) as N, n0 = attribute('normal', 'vec3') as N, nl = varying(n0) as N;
     const X = vec3(at.w.cos(), 0, at.w.sin()), Z = vec3(at.w.sin().negate(), 0, at.w.cos()), turn = (v: N): N => X.mul(v.x).add(vec3(0, 1, 0).mul(v.y)).add(Z.mul(v.z));
     m.positionNode = turn(p0.mul(size0.xyz)).add(at.xyz);

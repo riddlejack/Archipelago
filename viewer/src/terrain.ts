@@ -94,6 +94,7 @@ class RingMesh {
     this.classTex.needsUpdate = true;
 
     const mat = new THREE.MeshStandardNodeMaterial();
+    mat.userData.snow = 'open';
     const patch = attribute('cellAt', 'vec4') as N;
     const xz = patch.xy.add(positionLocal.xz.mul(patch.z));
     mat.positionNode = Fn(() => {

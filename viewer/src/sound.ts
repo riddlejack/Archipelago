@@ -210,17 +210,17 @@ export class Sound implements Ear {
 
   /** Look round, twice a second. */
   private look(): void {
-    const { app, air, x, z } = this, { doc } = app, w = doc.weather ?? {}, plan = app.street?.plan, ring = doc.rings[0], inside = Math.abs(x - ring.cx) < ring.half && Math.abs(z - ring.cz) < ring.half;
+    const { app, air, x, z } = this, { doc } = app, w = app.now?.record ?? doc.weather ?? {}, plan = app.street?.plan, ring = doc.rings[0], inside = Math.abs(x - ring.cx) < ring.half && Math.abs(z - ring.cz) < ring.half;
     if (this.wants.length) { const [what, seed] = this.wants[0]; if (this.desk!.get(what, seed)) this.wants.shift(); }
     this.over = app.street?.over(app.camera.position) ?? this.y - app.terrain.height(x, z);
     // the clock there: it goes on from where it was set
-    const ms = app.ms || Date.parse(doc.time.utc), at = new Date(ms + doc.time.offset_h * 3.6e6 + this.since * 1000), then = new Date(Date.parse(doc.time.utc) + doc.time.offset_h * 3.6e6);
+    const ms = app.ms || Date.parse(doc.time.utc), at = new Date(ms + app.offset(ms) * 3.6e6 + this.since * 1000), then = new Date(Date.parse(doc.time.utc) + doc.time.offset_h * 3.6e6);
     if (ms !== this.set) { this.set = ms; this.since = 0; this.rest = this.time; }
     this.hour = at.getUTCHours() + at.getUTCMinutes() / 60 + at.getUTCSeconds() / 3600;
     const s = sun(air.lat, air.lon, ms), m = at.getUTCMonth() + 1;
     air.sun = s.alt; air.rising = s.az < 180; air.month = air.lat < 0 ? ((m + 5) % 12) + 1 : m;
     const swing = (h: number): number => 4 * Math.cos(((h - 15) / 12) * Math.PI);
-    air.warm = (w.temperature_2m ?? 15) + swing(this.hour) - swing(then.getUTCHours()); air.wet = Math.max(air.warm > 1 ? w.precipitation ?? 0 : 0, 7 * (app.rain?.falling.value ?? 0) ** 1.5); air.wind = this.blow = w.wind_speed_10m ?? (doc.water as WaterDoc | undefined)?.wind ?? 3;
+    air.warm = (w.temperature_2m ?? 15) + (app.now ? 0 : swing(this.hour) - swing(then.getUTCHours())); air.wet = Math.max(air.warm > 1 ? w.precipitation ?? 0 : 0, 7 * (app.rain?.falling.value ?? 0) ** 1.5); air.wind = this.blow = w.wind_speed_10m ?? (doc.water as WaterDoc | undefined)?.wind ?? 3;
     this.toll();
     // walls round one, in twelve directions
     let hit = 0;

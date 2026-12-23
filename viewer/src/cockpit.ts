@@ -32,6 +32,7 @@ export class Cockpit {
     this.tex.colorSpace = THREE.SRGBColorSpace; this.tex.anisotropy = 8;
     this.tex.generateMipmaps = true; this.tex.minFilter = THREE.LinearMipmapLinearFilter;
     const m = solid(new THREE.MeshStandardNodeMaterial({ roughness: 0.16 }));
+    m.userData.snow = false;
     m.colorNode = vec3(0.012);
     m.emissiveNode = texture(this.tex).rgb.mul(float(this.glow));
     this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(SCREEN.w, SCREEN.h), m);

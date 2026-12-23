@@ -324,7 +324,8 @@ export class Water {
     return m;
   }
 
-  private blow(speed: number): void {
+  /** The wind over it, metres a second, the way it blows at the hour. */
+  blow(speed: number): void {
     const v = this.sky.wind.value, l = Math.hypot(v.x, v.y) || 1;
     this.wind.value.set((v.x / l) * speed, (v.y / l) * speed);
   }
