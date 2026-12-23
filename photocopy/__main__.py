@@ -352,7 +352,7 @@ def _ask_others(w, a) -> None:
     if a.no_others:
         return
     try:
-        if witness.gather(w) < 3:
+        if witness.gather(w, a.others) < 3:
             print("  too few photos by others here to check the colours by")
     except Unavailable as e:
         print(f"  colours not checked against others' photos: {e}")
@@ -534,6 +534,7 @@ def main(argv=None):
         g.add_argument("--people", help="your own mask of them, white over people")
         g.add_argument("--people-at", type=float, help="how far from the camera they stand, metres")
         g.add_argument("--no-people", action="store_true", help="do not look for people")
+        q.add_argument("--others", type=Path, metavar="FOLDER", help="photos of the same place by other people, to learn its true colours from, instead of asking Wikimedia Commons")
         q.add_argument("--no-others", action="store_true", help="do not look at openly licensed photos others took near by for the true colours of the place")
         q.add_argument("--flat", action="store_true", help="leave the photo a flat picture; do not stand up what it shows")
         g = q.add_argument_group("the label")

@@ -456,7 +456,8 @@ def in_the_way(u: dict, world, reach: float = 90.0) -> np.ndarray | None:
     h, w = free.shape
     r, q = (a.ravel() for a in np.mgrid[2:h:4, 2:w:4])
     d = c.rays(np.column_stack([q + 0.5, r + 0.5]))
-    long = np.minimum(0.5 / np.maximum(free[r, q], 1e-4) / (d @ -c.rotation()[:, 2]), reach)
+    # on a bank the survey sets the scale of the distances and only the brink has moved, so they are believed further out
+    long = np.minimum((0.5 if bank is None else 0.85) / np.maximum(free[r, q], 1e-4) / (d @ -c.rotation()[:, 2]), reach)
     least = np.full((g.n, g.n), np.inf, np.float32)
     t = 0.4
     while t < reach:

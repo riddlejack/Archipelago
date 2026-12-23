@@ -99,7 +99,7 @@ def glance(p: Found) -> bytes:
     """The picture small, only to be looked at."""
     small = re.sub(r"/\d+px-", "/500px-", p.file)
     time.sleep(0.0 if net.kept(small) else 1.5)  # one at a time and in no hurry
-    return net.get(small, tries=6)
+    return net.get(small, tries=2)  # a world is waiting for it
 
 
 def choose(found: list[Found], frame, most: int, have: list[tuple[float, float, float | None]] = ()) -> list[Found]:
