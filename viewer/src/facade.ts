@@ -467,18 +467,18 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         const warm = mix(mix(vec3(1.0, 0.56, 0.24), vec3(1, 0.80, 0.56), h1(rnd.add(8))), mix(vec3(1.0, 0.84, 0.64), vec3(0.86, 0.95, 1.0), white1), work).toVar();
         warm.assign(mix(warm, vec3(0.35, 0.55, 1.0), telly));
         // at home the light falls off from the lamp; at work it is much the same everywhere, but the lights themselves stand out in the ceiling
-        const lampAt1 = vec3(room.x.mul(h1(rnd.add(36)).mul(0.6).add(0.2)), mix(float(1.35), room.y.sub(0.35), step(0.5, h1(rnd.add(37)))), room.z.mul(h1(rnd.add(38)).mul(0.5).add(0.25))), off1 = hit.sub(lampAt1), fall = float(1.7).div(dot(off1, off1).add(0.55)).add(0.22).min(2.2);
-        const level = mix(h1(rnd.add(33)).mul(0.85).add(0.25).mul(mix(fall, float(0.35), telly)), h1(let1.add(33)).mul(0.5).add(0.5), work);
+        const lampAt1 = vec3(room.x.mul(h1(rnd.add(36)).mul(0.6).add(0.2)), mix(float(1.35), room.y.sub(0.35), step(0.5, h1(rnd.add(37)))), room.z.mul(h1(rnd.add(38)).mul(0.5).add(0.25))), off1 = hit.sub(lampAt1), fall = float(1.5).div(dot(off1, off1).add(0.6)).add(0.10).min(1.9);
+        const level = mix(h1(rnd.add(33)).pow(1.7).mul(0.95).add(0.10).mul(mix(fall, float(0.35), telly)), h1(let1.add(33)).mul(0.5).add(0.5), work);
         const grid1 = mix(float(2.4), float(3.0), step(0.5, h1(seed.add(43)))), rows1 = step(0.55, h1(seed.add(47))), az = dv.mul(V.z).div(max(abs(V.y), 0.05)).toVar(), wx = abs(fract(hx.div(grid1)).sub(0.5)).mul(grid1), wz = abs(fract(hit.z.div(grid1).add(0.3)).sub(0.5)).mul(grid1);
         const tube = cover(wx, float(-1), mix(float(0.6), float(9), rows1), du).mul(cover(wz, float(-1), mix(float(0.3), float(0.07), rows1), az)), blurred = smoothstep(grid1.mul(0.35), grid1.mul(0.9), max(du, az));
         const tubes = mix(tube, mix(float(0.12), float(0.05), rows1), blurred).mul(select(top1a, float(1), float(0))).mul(work).mul(mix(float(7), float(13), rows1)).toVar();
-        const inside = surf.mul(depthFade.mul(float(sky.day).mul(0.4))).add(surf.mul(level).mul(oneMinus(hit.z.div(room.z).mul(0.35))).add(tubes).mul(warm).mul(lampOn).mul(lamps.add(0.004))).toVar();
+        const inside = surf.mul(depthFade.mul(float(sky.day).mul(0.16))).add(surf.mul(level).mul(oneMinus(hit.z.div(room.z).mul(0.35))).add(tubes).mul(warm).mul(lampOn).mul(lamps.add(0.004))).toVar();
         // blinds and curtains
         const cl = h1(rnd.add(6)), drop = v1.sub(qy).div(wh), blind = step(drop, mix(cl.mul(1.15).sub(0.5), step(0.62, cl).mul(floor(h1(rnd.add(7)).mul(4)).mul(0.17).add(0.12)), work));
         const drape = step(min(qx.sub(x0), x1.sub(qx)).div(ww), h1(rnd.add(9)).mul(0.34).sub(0.06)).mul(oneMinus(blind)).mul(oneMinus(work));
         const cloth = mix(vec3(0.74, 0.71, 0.64), vec3(0.55, 0.50, 0.45), h1(rnd.add(12))).mul(mix(float(1), sin(qx.mul(70)).mul(0.12).add(0.9), drape.mul(near)));
         const hung = max(blind, drape).mul(oneMinus(church)).toVar(); // it hangs just behind the pane and takes the light of the street
-        inside.assign(mix(inside, cloth.mul(warm).mul(lampOn).mul(mix(h1(rnd.add(33)).mul(0.6).add(0.2), level.mul(0.5), work)).mul(lamps).mul(smoothstep(v0.sub(0.4), v1, qy).mul(0.5).add(0.6)), hung));
+        inside.assign(mix(inside, cloth.mul(warm).mul(lampOn).mul(mix(h1(rnd.add(33)).pow(1.7).mul(0.7).add(0.08), level.mul(0.5), work)).mul(lamps).mul(smoothstep(v0.sub(0.4), v1, qy).mul(0.5).add(0.6)), hung));
         // coloured glass, dull from outside by day and glowing from within at night
         const gem = h2(floor(qx.mul(5)), floor(qy.mul(4).add(floor(qx.mul(5)).mul(0.5)))), lead = max(line(abs(fract(qx.mul(5)).sub(0.5)).sub(0.5), 0.05, du.mul(5)), line(abs(fract(qy.mul(4)).sub(0.5)).sub(0.5), 0.05, dv.mul(4)));
         const jewel = mix(mix(vec3(0.04, 0.09, 0.42), vec3(0.45, 0.03, 0.03), step(0.35, gem)), mix(vec3(0.50, 0.32, 0.04), vec3(0.03, 0.26, 0.10), step(0.82, gem)), step(0.62, gem)).mul(oneMinus(lead.mul(0.9)));

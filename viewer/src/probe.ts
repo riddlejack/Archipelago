@@ -114,7 +114,7 @@ export class Probe {
   draw(scene: THREE.Scene, eye: THREE.Vector3, n: number, exposure: number, hide: THREE.Object3D[], look: ((c: THREE.PerspectiveCamera) => void) | null, way: unknown): void {
     const c = this.camera, t = this.round, r = this.renderer, old = r.getRenderTarget(), context = r.contextNode, auto = r.autoClear, bg = scene.background, clear = r.getClearColor(new THREE.Color() as never), alpha = r.getClearAlpha();
     const shown = hide.map((o) => o.visible), lights: { shadow: THREE.LightShadow; auto: boolean }[] = [];
-    if (!this.next) { c.position.copy(eye); this.was.copy(eye); this.stale = false; this.cap.value = 5 / exposure; }
+    if (!this.next) { c.position.copy(eye); this.was.copy(eye); this.stale = false; this.cap.value = 3 / exposure; }
     c.coordinateSystem = r.coordinateSystem;
     (c as unknown as { _reversedDepth: boolean })._reversedDepth = r.reversedDepthBuffer;
     c.updateProjectionMatrix();
