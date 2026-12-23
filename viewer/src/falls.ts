@@ -68,7 +68,7 @@ export class Falls {
       const need = mix(float(0.12), float(0.34), torn).add(oneMinus(side).mul(0.35)).add(rock.mul(torn).mul(0.05));
       const body = smoothstep(need.sub(0.16), need.add(0.20), strand).mul(mix(float(0.75), float(0.97), torn)).toVar();
       const veil = side.mul(0.62).mul(torn);
-      const alpha = max(body, veil).mul(smoothstep(0, 0.12, side)).mul(smoothstep(0, 0.02, down)).mul(smoothstep(1.0, 0.94, down)).toVar();
+      const alpha = max(body, veil).mul(smoothstep(0, 0.12, side)).mul(smoothstep(0, 0.02, down)).mul(smoothstep(1.0, 0.985, down)).toVar();
       If(alpha.lessThan(0.01), () => { Discard(); });
       const white = this.lit(positionWorld, normalize(nor)).mul(strand.mul(0.95).add(0.36).min(1.02)).mul(0.80).toVar();
       // whole water at the brink is dark and green, and shows the sky

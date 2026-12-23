@@ -189,12 +189,13 @@ def _sheet(w, lip, foot, high, kind, ring):
     for i in range(cols):
         q = path[i]
         d = np.concatenate([[0], np.cumsum(np.hypot(np.diff(q[:, 0]), np.diff(q[:, 1])))])
-        stop = max(2, int(np.argmax(q[:, 1] <= q[-1, 1] + .05 * (q[0, 1] - q[-1, 1]))) + 1)
+        stop = max(2, int(np.argmax(q[:, 1] <= q[-1, 1] + .015 * (q[0, 1] - q[-1, 1]))) + 1)
         at = np.linspace(0, d[stop - 1], rows)
         a = np.stack([np.interp(at, d[:stop], q[:stop, k]) for k in range(4)], -1)
         base = lip + n * c[i]
         V[i, :, 0], V[i, :, 2] = base[0] + way[0] * a[:, 0], base[1] + way[1] * a[:, 0]
         V[i, :, 1], V[i, :, 4], V[i, :, 5] = a[:, 1], a[:, 2], a[:, 3]
+    V[:, -1, 1] -= min(1.5, .05 * drop)  # and into the pool, wherever its surface lies
     # it frays toward its sides, and where a strip has no water
     side = ndimage.distance_transform_edt(np.pad(wet, 1))[1:-1] - .5
     V[..., 3] = c[:, None] + r.uniform(0, 50)

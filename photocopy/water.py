@@ -153,6 +153,7 @@ def _course(wet: np.ndarray, ground: np.ndarray, cell: float, mouth: np.ndarray,
     order = np.argsort(part, kind="stable")
     cuts = np.split(order, np.flatnonzero(np.diff(part[order])) + 1)
     Y, W, at = np.array([np.percentile(h[c], 25) for c in cuts]), np.array([len(c) for c in cuts], float), np.array([band[c[0]] for c in cuts])
+    size = W.copy()
     for m, v in sure:
         for i in np.unique(part[ids[m & wet]]):
             Y[i], W[i] = v, W[i] * 40
@@ -177,6 +178,13 @@ def _course(wet: np.ndarray, ground: np.ndarray, cell: float, mouth: np.ndarray,
         path = np.array(path[::-1])
         y = Y[path] if len(path) < 5 else ndimage.median_filter(Y[path], 3, mode="nearest")
         fit = _isotonic(y, W[path])
+        # it runs evenly over a few times its own breadth: the steps in a survey of water are not the water's
+        n = len(path)
+        if n > 8:
+            e = float(np.clip(np.median(size[path]) / 6, 2, 60))
+            pad = min(n - 1, int(3 * e))
+            even = ndimage.gaussian_filter1d(np.pad(fit, pad, mode="reflect", reflect_type="odd"), e)[pad:pad + n]
+            fit = np.maximum.accumulate(fit + np.clip(even - fit, -.35, .35))
         L[path] = np.maximum(fit, L[i]) if i >= 0 else fit
         done[path] = True
     out = np.zeros(wet.shape)
@@ -1030,7 +1038,8 @@ def pack(w, out) -> dict | None:
                 depth = np.maximum(levels[r] - w.ground[r], .05)
                 mid = np.median(depth[m])
                 # as fast as its fall and depth let it run (Manning), over a bed that is rougher the steeper it is (Jarrett 1984)
-                fall = np.clip(ndimage.gaussian_filter(np.where(m, s, 0), 3) / np.maximum(ndimage.gaussian_filter(m.astype(float), 3), .05), 2e-5, .12)
+                k = 9 if g.cell < 4 else 2.5  # a step in the survey is no rapid
+                fall = np.clip(ndimage.gaussian_filter(np.where(m, s, 0), k) / np.maximum(ndimage.gaussian_filter(m.astype(float), k), .05), 2e-5, .12)
                 rough = np.clip(.32 * fall ** .38 * depth ** -.16, .032, .25)
                 v = np.clip(depth ** (2 / 3) * np.sqrt(fall) / rough, .05, 4)
                 # evenly from place to place: what the viewer carries along a ragged stream is torn to swirls
