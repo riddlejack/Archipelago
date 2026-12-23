@@ -761,14 +761,15 @@ def _tile(w, r, rock: Rock, tint, x0: float, z0: float, side: float, v: float, l
 
 
 def facing(w, x, z) -> tuple[np.ndarray, np.ndarray]:
-    """Which way the wall about each point looks, on the whole: its own ledges do not turn it."""
-    out = []
+    """Which way the wall about each point looks, on the whole: its own ledges do not turn it, nor the corners of a mountainside that was seen from miles off."""
+    out, stone = [], w.data.get("stone")
+    broad = 7 if stone is None or stone["px"] < strata.FAR else max(7, 25 * stone["px"])
     for r in (0, WIDE):
         g = grid(w, r)
-        k = ("way", r)
+        k = ("way", r, broad)
         q = _cache.get(k)
         if q is None:
-            q = _cache[k] = np.gradient(ndimage.gaussian_filter(ground(w, r), 7 / g.cell), g.cell)
+            q = _cache[k] = np.gradient(ndimage.gaussian_filter(ground(w, r), broad / g.cell), g.cell)
         out.append([-g.sample(e, x, z) for e in q[::-1]])
     near = w.grids[0].contains(x, z, 2)
     nx, nz = (np.where(near, a, b) for a, b in zip(*out))

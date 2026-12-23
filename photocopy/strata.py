@@ -203,6 +203,9 @@ def mountains(w, u: dict, image: np.ndarray, people: np.ndarray | None = None, n
         good &= np.abs(np.log(cv2.remap(Z.astype(np.float32), (X + .5) * wd / W / k - .5, (R + .5) * h / H / k - .5, cv2.INTER_LINEAR) / np.maximum(d, 1))) < .06
         see = at[..., [0, 2]] - c.position[[0, 2]]
         across = np.abs((see * face[None]).sum(-1)) / np.maximum(np.hypot(see[..., 0], see[..., 1]), 1e-6)
+        # a shelf, or a corner that is turned away, would be smeared over the wall
+        flat = ndimage.gaussian_filter(o, 2)
+        good &= ndimage.maximum_filter((np.abs(np.gradient(flat, px, axis=0)) > 2.2) | (np.abs(np.gradient(flat, px, axis=1)) > 2.5), 5) == 0
         sure = good * np.clip(1.5 - d / fine / np.maximum(across, .05) / (4 * px), 0, 1)
         out.append(dict(rgb=rgb, sure=sure.astype(np.float32), top=top, px=px, path=way, face=face, stands=stands))
     return out
@@ -234,7 +237,7 @@ def read(file, frame, sea: float = 0.0) -> dict:
     else:
         face, path = np.column_stack([z["normal_east"], z["normal_south"]]), np.column_stack([X + z["path_east_m"], Y + z["path_south_m"]])
         stands, a, e, about = up("offset"), 0, len(path), None
-    px = PX * 2 ** max(0, round(math.log2(cell / PX) - .3))
+    px = PX * 2 ** max(0, round(math.log2(cell / PX) - .6))
     along = np.r_[0, np.cumsum(np.hypot(*np.diff(path[a:e], axis=0).T))]
     col = np.interp(np.arange(px / 2, along[-1], px), along, np.arange(a, e))
     H = int(len(sure) * cell / px)
@@ -270,11 +273,15 @@ def read(file, frame, sea: float = 0.0) -> dict:
 def bare(sheet: dict) -> np.ndarray:
     """Which of a flattened wall is stone: not what grows on it, not a hole in it, not the sky over it."""
     c, ok = sheet["rgb"].astype(np.float32), sheet["sure"] > .25
+    if sheet["px"] >= FAR:
+        c = ndimage.gaussian_filter(c, (2, 2, 0))  # green is woods there, and not the edge of a shadow
     L = c @ LUMA
     ok &= ~((c[..., 1] > c[..., 0] * 1.03) & (c[..., 1] > c[..., 2] * 1.12)) & (L > .005) & (c.min(-1) < .93)
     if ok.sum() < 100:
         return ok
     row = _rows(L, ok)
+    if sheet["px"] >= FAR:  # what is dark there is a stain, or a corner a hundred metres deep
+        return ndimage.binary_opening(ok, iterations=2)
     dark = ndimage.gaussian_filter((L < .34 * row[:, None]).astype(np.float32), .5 / PX) > .45
     ok &= ~dark
     k = max(1, round(.2 / PX))
@@ -333,7 +340,12 @@ def _alike(lg: np.ndarray, ok: np.ndarray, face: np.ndarray) -> np.ndarray:
         lg = lg - (mid[k] * (1 - t) + mid[(k + 1) % n] * t)[None].astype(np.float32)
     w = ok.astype(np.float32)
     slow = np.stack([ndimage.gaussian_filter(lg[..., k] * w, 60) for k in range(3)], -1) / np.maximum(ndimage.gaussian_filter(w, 60), 1e-3)[..., None]
-    return lg - .3 * (slow - np.median(lg[ok], 0) if ok.any() else 0)
+    if not ok.any():
+        return lg
+    all_ = np.median(lg[ok], 0)
+    off = lg - .3 * (slow - all_) - all_
+    light = (off @ LUMA)[..., None]
+    return (all_ + .75 * light + .4 * (off - light)).astype(np.float32)  # shade is darker and bluer than the stone in it
 
 
 # --------------------------------------------------------------------------------------------------- and along the coast
@@ -353,9 +365,9 @@ def _seam(e: np.ndarray) -> np.ndarray:
     return np.array(out[::-1])
 
 
-def relay(src: np.ndarray, ok: np.ndarray, wide: int, side: int = 300, lap: int = 80, seed: int = 0, slip: int = 6, fixed=None) -> np.ndarray:
+def relay(src: np.ndarray, ok: np.ndarray, wide: int, side: int = 300, lap: int = 80, seed: int = 0, slip: int | list = 6, fixed=None) -> np.ndarray:
     """`wide` columns of new wall, which run on from the last into the first, out of the pieces of `src` that are `ok`. A piece may move along
-    the wall as far as it likes and up or down it by `slip` pixels at most. `fixed` is wall that already stands, and where: the rest is fitted to it."""
+    the wall as far as it likes, and up or down it by `slip` pixels at most (or by one of those listed). `fixed` is wall that already stands, and where: the rest is fitted to it."""
     rng = np.random.default_rng(seed)
     src, ok = np.concatenate([src, src[:, ::-1]], 1), np.concatenate([ok, ok[:, ::-1]], 1)  # stone is as likely the other way round
     H, W, K = src.shape  # what comes after the three colours only goes along
@@ -391,7 +403,7 @@ def relay(src: np.ndarray, ok: np.ndarray, wide: int, side: int = 300, lap: int 
             t, much, best = pat[::2, ::2, :3] * m[..., None], m.sum(), []
             if much:
                 fm, ft = np.conj(fft.rfft(m, n, axis=1)), np.conj(fft.rfft(t, n, axis=1))
-            for dy in range(-slip, slip + 1, 2):
+            for dy in range(-slip, slip + 1, 2) if isinstance(slip, int) else slip:
                 r = y + dy
                 if r < 0 or r + side > H:
                     continue
@@ -405,7 +417,7 @@ def relay(src: np.ndarray, ok: np.ndarray, wide: int, side: int = 300, lap: int 
                 if near := [last[q] for q in (y, y - step) if q in last]:  # but not next to itself, or it looks folded
                     twin = np.min([np.abs(W - side - q - xs) for q in near], 0)
                     e = e + .3 * np.clip(1.5 - twin / side, 0, 1)
-                e = e + 1.2 * holes + .02 * (worn[xs + side] - worn[xs]) / side + .001 * abs(dy)
+                e = e + (1.2 if isinstance(slip, int) else 9) * holes + .02 * (worn[xs + side] - worn[xs]) / side + (.001 if isinstance(slip, int) else .00002) * abs(dy)
                 best += [(float(e[k]), r, int(xs[k])) for k in np.argpartition(e, min(4, len(e) - 1))[:4]]
             best.sort()
             best = [b for b in best if b[0] < best[0][0] * 1.15 + .003][:5]
@@ -629,7 +641,12 @@ def lay(w, seed: int = 0) -> dict | None:
         if ok.sum() < .4 * most:
             fair[:, a:b] = False  # good enough for where it stands, but no source for other walls
     keep = np.repeat([ok.sum() >= .4 * most for _, ok in got], np.diff(ends))
-    new = relay(src[:, keep], fair[:, keep], COLS, seed=seed, fixed=still)
+    how = {}
+    if px >= FAR:
+        from . import cliffs
+        if cliffs._bedded(w) < .5:  # one mass of rock has no beds to keep to
+            how = dict(side=140, lap=46, slip=[int(q) for q in np.linspace(-.8, .8, 33) * len(src)])
+    new = relay(src[:, keep], fair[:, keep], COLS, seed=seed, fixed=still, **how)
     rgb, new, out = np.exp(new[..., :3]), new[..., :3], new[..., 3]
     # a camera sees a crack as dark long before it can measure how deep it goes
     out = out + (.35 if px < FAR else .06) * np.minimum(carve(new, PX), .1) * px / PX

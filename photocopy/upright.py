@@ -21,7 +21,7 @@ def measure(w, land, log=None) -> None:
     w.data["upright"] = None
     walls, usual = [], []
     for s in [q for one in (w.data.get("walls") or {}).values() for q in one]:
-        if s.get("path") is None or s.get("stands") is None or s.get("about"):
+        if not s.get("true") or s.get("path") is None or s.get("stands") is None or s.get("about"):  # one photo takes the wall's place from the survey
             continue
         k = round(STEP / s["px"])
         H, W = (n // k * k for n in s["bare"].shape)
