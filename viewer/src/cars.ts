@@ -36,8 +36,9 @@ export interface CarAt {
 
 // ------------------------------------------------------------------------------------------------ drawing them
 
-/** Metres to which each level reaches: far, middle, near, and a speck; at a field of view of fifty degrees. */
-const REACH = [120, 34, 11, 600], SHADED = 260, LAMPS = 1500;
+/** Metres to which each level reaches: far, middle, near, and a speck; at a field of view of fifty degrees. (The far one has flat, blotched flanks
+ *  for anybody nearer than some sixty metres.) */
+const REACH = [120, 65, 11, 600], SHADED = 260, LAMPS = 1500;
 /** floats an instance: carA to carD of cars-material.ts */
 const F = 16, NAMES = ['carA', 'carB', 'carC', 'carD'];
 
