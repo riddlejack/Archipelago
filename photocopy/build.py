@@ -15,10 +15,10 @@ import numpy as np
 import shapely
 from scipy import ndimage
 
-from . import __version__, cliffs, close, coast, geo, life, net, plants, relief, surface, trees, views, water
+from . import __version__, cliffs, close, coast, fronts, geo, infill, life, net, plants, quays, relief, stairs, surface, trees, views, water
 from . import buildings as B
 from .raster import Grid, fill
-from .sources import aurora, canopy, dem, imagery, lidar, overture, weather
+from .sources import aurora, canopy, dem, gbif, heights, imagery, lidar, overture, weather
 
 BUNDLE = 1
 
@@ -94,6 +94,29 @@ def locate_names(frame: geo.Frame) -> dict:
     return out
 
 
+def towns(frame: geo.Frame) -> list[dict]:
+    """Villages, hamlets and city quarters within a few kilometres, nearest first."""
+    import pyarrow.compute as pc
+    import pyarrow.dataset as ds
+    idx, la, lo = overture.index(), frame.lat, frame.lon
+    cache = net.CACHE / "names" / f"{la:.4f}_{lo:.4f}_towns.json"
+    if cache.is_file():
+        return json.loads(cache.read_text())
+    d = ds.dataset(f"{overture.BUCKET}/release/{idx['release']}/theme=divisions/type=division", filesystem=overture._fs(), format="parquet")
+    k, kx = .03, .03 / max(math.cos(math.radians(la)), .1)
+    f = (pc.field("bbox", "xmin") > lo - kx) & (pc.field("bbox", "xmax") < lo + kx) & (pc.field("bbox", "ymin") > la - k) & (pc.field("bbox", "ymax") < la + k)
+    out = []
+    for r in d.to_table(columns=["names", "subtype", "class", "geometry"], filter=f).to_pylist():
+        if r["subtype"] not in ("locality", "neighborhood", "macrohood") or not (r["names"] or {}).get("primary"):
+            continue
+        g = shapely.from_wkb(r["geometry"])
+        x, z = frame.xz(g.y, g.x)
+        out.append(dict(name=(dict(r["names"].get("common") or {}).get("en") or r["names"]["primary"]), kind=r["class"] or r["subtype"], x=round(float(x), 1), z=round(float(z), 1)))
+    out.sort(key=lambda t: math.hypot(t["x"], t["z"]))
+    cache.write_text(json.dumps(out))
+    return out
+
+
 def _peaks(w: World, feats) -> list[dict]:
     """Named summits, moved onto the terrain's own highest point nearby."""
     out = []
@@ -119,7 +142,16 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
         w.place = locate_names(fr)
     except Exception as e:  # a world without a name is still a world
         log(f"no place name ({e})")
-    log("place: " + ", ".join(str(w.place[k]) for k in ("neighborhood", "locality", "region", "country") if k in w.place))
+    try:
+        w.data["towns"] = towns(fr)
+    except Exception as e:
+        w.data["towns"] = []
+        log(f"no names of villages ({e})")
+    for t in w.data["towns"]:  # the village stood in, where the map's smallest unit is a whole township
+        if t["kind"] in ("village", "town", "hamlet") and math.hypot(t["x"], t["z"]) < (400 if t["kind"] == "hamlet" else 1100):
+            w.place["village"] = t["name"]
+            break
+    log("place: " + ", ".join(str(w.place[k]) for k in ("neighborhood", "village", "locality", "region", "country") if k in w.place))
 
     # The near ring leans toward what the photo looks at, so detail is spent in front of the lens.
     cx = cz = 0.0
@@ -244,6 +276,16 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
     except (net.Unavailable, OSError) as e:
         w.data["near"], w.data["mid"] = {}, {}
         log(f"no map ({e})")
+    if w.data["near"]:
+        try:
+            if sky := heights.maps(fr, w.grids):
+                near_, mid_ = w.data["near"]["building"], w.data["mid"]["building"]
+                made = infill.fill(sky, w.data["near"], w.data["mid"])
+                n, k = heights.lift(sky, near_, mid_)
+                w.credits["heights"] = heights.CREDIT
+                log(f"heights of {n} more buildings from satellite pictures" + (f", times {k:.2f} to agree with the mapped ones" if abs(k - 1) > .02 else "") + (f"; {made} houses where no map has drawn any" if made else ""))
+        except (net.Unavailable, OSError) as e:
+            log(f"no satellite heights ({e})")
 
     # --- colour from above
     sats = []
@@ -294,6 +336,14 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
             w.note("aurora", "inferred", "Kp index, GFZ Potsdam", f"Kp {w.data['kp']:.1f} says where it can be seen on a dark night; its folds are made up")
         except net.Unavailable as e:
             w.note("aurora", "invented", "", "on a dark night, what a quiet one brings at this latitude: " + str(e))
+    try:
+        got = net.many(lambda q: gbif.seen(lat, lon, *q), [("birds", when.month), ("mammals", when.month), ("plants",)], 3)
+        w.data["records"] = dict(zip(("birds", "mammals", "plants"), got))
+        w.credits["gbif"] = gbif.CREDIT
+        log("recorded here: " + ", ".join(f"{len(g)} kinds of {q}" for q, g in w.data["records"].items()))
+    except net.Unavailable as e:
+        w.data["records"] = {}
+        log(f"no species records ({e})")
     return w
 
 
@@ -350,7 +400,7 @@ def _classes(w: World):
         scan = w.data["scans"][r] if r < 2 else None
         if r == 0 and scan is not None:
             det = ndimage.zoom(scan.intensity, 2, order=1, grid_mode=True, mode="nearest")
-        k = water.banks(w, r, k)
+        k = quays.pave(w, r, water.banks(w, r, k))
         c = water.damp(w, r, k, surface.colour(grid, k, sat, det, w.data["aerial"] if r == 0 else None))
         K.append(k)
         C.append(c)
@@ -391,6 +441,8 @@ def _maquis(w: World, built: list, fl: dict, rng) -> np.ndarray:
         wt = np.select([cov == 20, np.isin(k, (surface.ROCK, surface.SCRUB)), np.isin(cov, (10, 30, 60)) & np.isin(k, (surface.GRASS, surface.SOIL, surface.FOREST))], [1.0, .75, .35], 0.0)
         full = wt.copy()
         wt = np.where(built[r] | np.isin(k, (surface.ASPHALT, surface.PAVING, surface.BED, surface.SAND, surface.PITCH, surface.FIELD, surface.SNOW)), 0, wt)
+        if r in w.data.get("mole", {}):
+            wt[w.data["mole"][r]] = 0
         # it roots in the hollows and gives up where the rock is sheer
         hollow = ndimage.gaussian_filter(w.ground[r], 14 / g.cell) - w.ground[r]
         wt = wt * np.clip((1.9 - fall) / .8, 0, 1) * np.clip(.7 + .35 * hollow, .25, 1.4)
@@ -609,6 +661,24 @@ def carve(w: World, low: np.ndarray, at: tuple[float, float]) -> None:
     w.note("the brink", "inferred", "your photo", f"the ground was taken down by up to {low.max():.0f} m near the camera, where the photo sees over it")
 
 
+def restand(w: World) -> None:
+    """The buildings again, now that a photo has shown some of them (w.data["fronts"], fronts.py)."""
+    told = fronts.merge(w)
+    lots = w.data.setdefault("lots", {})  # the ground under what is not to stand there
+    lots.update({k: p for (p, _, _), k in zip(w.data["footprints"], w.data["footprint_keys"]) if told.get(k, {}).get("gone")})
+    w.data["lots"] = {k: p for k, p in lots.items() if told.get(k, {}).get("gone")}
+    about = {"roof shapes and heights", "building heights", "building outlines", "churches, palaces, towers and other landmarks", "facades", "shop names", "fronts", "buildings taken away"}
+    w.receipt = [r for r in w.receipt if r["part"] not in about]
+    B.raise_all(w, lambda _: None)
+    painted, counted = sum("wall" in t for t in told.values()), sum("bay" in t for t in told.values())
+    lower, gone = sum("height" in t for t in told.values()), len(w.data["lots"])
+    if painted:
+        w.note("fronts", "inferred", "your photo", f"{painted} in the photo have the colour it shows, and {counted} its windows, as many and as tall as it was possible to count")
+    if gone or lower:
+        w.note("buildings taken away", "inferred", "your photo", f"{gone} are left out and {lower} made lower, where the photo has open sky")
+    _tops(w)
+
+
 def _tops(w: World):
     """Ground plus everything standing on it, for the solver and for sky visibility."""
     w.top = [a.copy() for a in w.ground]
@@ -634,6 +704,9 @@ def _tops(w: World):
             m = g.contains(T[:, 0], T[:, 2], g.cell) & (T[:, 4] > g.cell * 0.4)
             rr, cc = g.rc(T[m, 0], T[m, 2])
             np.maximum.at(w.top[r], (np.rint(rr).astype(int), np.rint(cc).astype(int)), (T[m, 1] + T[m, 3] * 0.9))
+        if w.data.get("lots"):
+            bare = surface.rasterize([(p.buffer(g.cell), 1) for p in w.data["lots"].values()], g) > 0
+            w.top[r] = np.where(bare, w.ground[r], w.top[r]).astype(np.float32)
 
 
 def _stubs(w: World):
@@ -721,8 +794,10 @@ def build(w: World, log=None) -> World:
     _stubs(w)
     _squares(w)
     cliffs.sharpen(w)
+    stairs.climb(w)
     surface.fit_roads(w.data["near"].get("segment", []), w.data["near"].get("building", []), w.place.get("cc"))
     water.fill(w)
+    quays.lay(w)
     cliffs.find(w)
     _classes(w)
     log("ground painted")

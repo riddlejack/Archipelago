@@ -50,6 +50,8 @@ export class Sky {
   private readonly aloftDir = uniform(new THREE.Vector3(0, 1, 0)).setGroup(renderGroup);
   private readonly skyLight = uniform(new THREE.Vector3()).setGroup(renderGroup);
   private readonly groundLight = uniform(new THREE.Vector3()).setGroup(renderGroup);
+  /** What comes from all round, sky above and ground below, onto a face whose slope up is `y`. */
+  around(y: N): N { return mix(this.groundLight, this.skyLight, y.mul(0.5).add(0.5)); }
   private readonly drift = uniform(new THREE.Vector2()).setGroup(renderGroup);
   private readonly strands = strandTexture();
   private at: [{ alt: number; az: number }, { alt: number; az: number; lit: number }] | null = null;

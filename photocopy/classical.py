@@ -133,6 +133,8 @@ def wall(M, j, s: Side, y1: float, q: Order, look, front: bool, near=True, axes=
     grid = [i * L / n for i in range(n + 1)] if not axes else sorted(axes)
     if axes:
         grid = ([0.0] if grid[0] > q.bay * 0.45 else []) + grid + ([L] if L - grid[-1] > q.bay * 0.45 else [])
+        if len(axes) < 3:  # a wing beside the columns: its long stretches are cut into bays of their own
+            grid = [x for x0, x1 in zip(grid, grid[1:]) for x in np.linspace(x0, x1, max(1, round((x1 - x0) / (q.bay * 1.15))) + 1)[:-1]] + grid[-1:]
     base = max(g + q.base, low)
     Ho = cy - base
     narrow = L < q.bay * 0.62
@@ -173,6 +175,22 @@ def wall(M, j, s: Side, y1: float, q: Order, look, front: bool, near=True, axes=
             hi = min(hi, w * 2.3)
             y = base + (Ho - hi) * 0.42
             ms.windows(M, s, base, cy - 0.1, n, w, hi, y - base, look.arch if front and Ho > 5 else 0)
+    if three and not even and front and not narrow and max(wide, default=0) > 5:
+        most = max(wide)
+        inner = len(axes) >= 3
+        for i, (u, b) in enumerate(zip(bays, wide)):
+            if inner:
+                c = abs(u - L / 2) < 0.12 * L and b > 0.8 * most
+                kind = "middle" if c and all(abs(u - L / 2) <= abs(v - L / 2) for v in bays) else "narrow" if b < 0.78 * most else "window"
+                if b < 0.5 * most:
+                    continue  # two columns that stand close: plain wall between them
+            else:  # the free end of a wing is the one away from the columns
+                far = i == (0 if axes[0] > L / 2 else len(bays) - 1)
+                kind = "arch" if far else "niche" if b < 1.6 * q.bay else "window"
+            grand_bay(M, a, d, u, b, kind, low, base, Ho, q.r, near, i + j.seed % 2)
+        bays_, bays = bays, []
+    else:
+        bays_ = bays
     for i, (u, b) in enumerate(zip(bays, wide)):
         if narrow or not near and not three:
             break
@@ -233,11 +251,82 @@ def wall(M, j, s: Side, y1: float, q: Order, look, front: bool, near=True, axes=
         N = max(1, len(grid) - 1) if even else 0
         if N and not narrow:
             ms.windows(M, s, ey + 0.1, y1 - A * 0.14, N, w * 0.8, min(A * 0.36, w * 0.9), A * 0.24, 0)
-        for i, u in enumerate(bays if not even and not narrow else []):
+        for i, u in enumerate(bays_ if not even and not narrow else []):
             o.opening(M, a, d, u, w if even else min(wide[i] * 0.3, A * 0.42), ey + A * 0.26, ey + A * 0.64, 0, IRON, frame=0.28, proud=0.2)
         for u in done:
             o.strip(M, a, d, u, q.r * 1.7, ey + 0.05, y1 - A * 0.12, max(0.1, q.r * 0.2))
     return done
+
+
+def joined(C: list[Side]) -> list[Side]:
+    """One straight wall that the map cut in pieces is dressed as one."""
+    out: list[Side] = []
+    for s in C:
+        p = out[-1] if out else None
+        if p is not None and not s.party and not p.party and np.dot(p.d, s.d) > 0.999 and math.dist(o.at(p.a, p.d, p.L), s.a) < 0.5 and abs(p.eave - s.eave) < 0.4 and abs(p.low - s.low) < 1.5:
+            e = o.at(s.a, s.d, s.L)
+            L = math.dist(p.a, e)
+            out[-1] = Side(p.a, ((e[0] - p.a[0]) / L, (e[1] - p.a[1]) / L), L, max(p.low, s.low), min(p.eave, s.eave), max(p.peak, s.peak), False, max(p.face, s.face), p.i)
+        else:
+            out.append(s)
+    return out
+
+
+def grand_bay(M, a, d, u, b, kind, low, base, Ho, r, near, seed):
+    """One bay between giant columns, from the floor to the capitals. `kind`: middle, window, narrow, niche or arch."""
+    clear = b - 2 * r
+    rail = lambda: o.afford(M, "balconies", 1, 9)
+    door = lambda w, h, arch: o.opening(M, a, d, u, w, low - 0.2, low + h, arch, IRON, frame=w * 0.09, proud=0.3, sill=False, fine=near)
+
+    def window(w, y, h, form, balcony, proud=0.42):
+        o.opening(M, a, d, u, w, y, y + h, 2, IRON, frame=0.12, proud=0.08, fine=near)
+        for m in range(1, 5 if near else 1):  # its bars
+            o.moulding(M, [o.at(a, d, u - w / 2), o.at(a, d, u + w / 2)], [(0.07, y + h * m / 6), (0.07, y + h * m / 6 + 0.07)], ends=False)
+        if near:
+            for m in (-1, 0, 1):
+                M.ledge(o.at(a, d, u + m * w / 4 - 0.04), o.at(a, d, u + m * w / 4 + 0.04), y, y + h * 0.76, 0.08, ends=False)
+            aedicule(M, a, d, u, w * 1.05, y, h, form, proud, rail=balcony and rail())
+
+    def portal(w, h):  # small columns by the door, carrying a ledge
+        door(w, h, 0)
+        if near:
+            for e in (-1, 1):
+                o.column(M, o.at(a, d, u + e * w * 0.68, 0.45), low, low + h * 0.92, w * 0.085, "ionic", d, fine=False, sides=10)
+            o.moulding(M, [o.at(a, d, u - w * 0.86), o.at(a, d, u + w * 0.86)], [(0.6, low + h * 0.94), (0.66, low + h * 1.0), (1.0, low + h * 1.02), (1.0, low + h * 1.06), (0, low + h * 1.06)])
+
+    y = base + Ho * 0.615
+    if kind == "middle":
+        w = min(clear * 0.42, 3.9)
+        window(w, y - Ho * 0.01, min(Ho * 0.215, w * 2.3), 2, True, 0.6)
+        portal(min(clear * 0.52, 4.6), Ho * 0.40)
+    elif kind == "window":
+        w = min(clear * 0.36, 3.0)
+        window(w, y, min(Ho * 0.19, w * 2.2), 2 if seed % 2 else 1, True, 0.5)
+        o.opening(M, a, d, u, w * 1.0, base + Ho * 0.445, base + Ho * 0.50, 0, IRON, frame=0.32, proud=0.18, fine=near)
+        portal(min(clear * 0.50, 4.2), Ho * 0.33)
+    elif kind == "narrow":
+        w = min(clear * 0.46, 2.6)
+        window(w, y, min(Ho * 0.175, w * 2.2), 2, False)
+        if near:
+            o.balustrade(M, [o.at(a, d, u - w * 0.7, 0.45), o.at(a, d, u + w * 0.7, 0.45)], y - 0.1, h=1.15, fine=True, every=9)
+        o.opening(M, a, d, u, w * 1.1, base + Ho * 0.455, base + Ho * 0.50, 0, IRON, frame=0.30, proud=0.18, fine=near)
+        door(min(clear * 0.62, 3.0), Ho * 0.29, 0)
+    elif kind == "niche":
+        w = min(b * 0.24, 2.3)
+        for i, (v, h, k) in enumerate(((0.615, 0.155, 1.0), (0.10, 0.185, 1.25))):
+            niche(M, a, d, u, w * k, base + Ho * v, Ho * h, seed + i, near)
+            if near:
+                aedicule(M, a, d, u, w * k * 1.1, base + Ho * v, Ho * h, 1 + i, 0.38, fine=True)
+        o.opening(M, a, d, u, w * 1.3, base + Ho * 0.42, base + Ho * 0.50, 0, TRIM, frame=0.26, proud=0.2, fine=near)
+    else:  # the end: a passage the height of a house, and a window over it
+        w = min(b * 0.24, 2.7)
+        window(w, y, min(Ho * 0.175, w * 2.2), 1, True, 0.4)
+        W = min(b * 0.52, 5.8)
+        h = Ho * 0.40
+        o.opening(M, a, d, u, W, low - 0.2, low + h, 2, IRON, frame=W * 0.11, proud=0.35, sill=False, fine=near)
+        if near:
+            for e in (-1, 1):
+                o.pilaster(M, a, d, u + e * W * 0.68, W * 0.15, low, low + h - W * 0.45, 0.3, rich=False)
 
 
 def steps(M, j, S, F, drop):
@@ -446,7 +535,7 @@ def raise_masses(j, M, A, look, rng, measured=False):
     runs.sort(key=lambda r: not r[3])  # the front first: what one building may cost is spent there, and the rest gets plainer
     for m, S, C, ahead in runs:
         y1 = min(s.eave for s in C)
-        for s in sorted(C, key=lambda s: -float(np.dot(o.out(s.d), front))):
+        for s in sorted(joined(C), key=lambda s: -float(np.dot(o.out(s.d), front))):
             if s.party:
                 continue
             ahead_ = float(np.dot(o.out(s.d), front)) > 0.85

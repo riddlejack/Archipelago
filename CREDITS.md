@@ -4,7 +4,7 @@ Every world carries its own list of the data it used (`credits` in `world.json`,
 
 ## Surface textures (`viewer/public/detail/`)
 
-`viewer/tools/detail.py` bakes 24 close-up layers. Eight of them start from five scans by [Poly Haven](https://polyhaven.com), all [CC0](https://polyhaven.com/license): free for any use, credit not required and gladly given. Each has its own colour divided out, because in a world the colour is measured from above and only the grain comes from here.
+`viewer/tools/detail.py` bakes 25 close-up layers. Eight of them start from five scans by [Poly Haven](https://polyhaven.com), all [CC0](https://polyhaven.com/license): free for any use, credit not required and gladly given. Each has its own colour divided out, because in a world the colour is measured from above and only the grain comes from here.
 
 | scan | by | layers |
 | --- | --- | --- |

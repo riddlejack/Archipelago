@@ -126,11 +126,20 @@ def _depth(arr):
         print(f"  the depth network could not be fetched, so the solver goes by edges alone: {e}")
 
 
+def _likely(arr):
+    """What each part of the photo shows, or None without that network."""
+    from . import parts
+    try:
+        return parts.likely(arr, close=False)
+    except Unavailable as e:
+        print(f"  the network that names a photo's parts could not be fetched, so the solver goes without: {e}")
+
+
 def _solve(w, path: Path, a):
     """Read a photo, find its camera in the world, and put it in the bundle."""
     from PIL import Image
 
-    from . import photo, shots, solve
+    from . import corners, photo, shots, solve
     s = photo.read(path)
     im = photo.load(path)
     arr = np.asarray(im)
@@ -163,15 +172,20 @@ def _solve(w, path: Path, a):
             ignore = (busy > 0.5) | (0 if ignore is None else ignore) | (0 if who is None else who > 0.5)
         except Unavailable as e:
             print(f"  people not looked for: {e}")
-    fit = solve.solve(w, arr, near=_depth(arr), at=at, vfov=vfov, fov_known=known, bearing=a.bearing if a.bearing is not None else s.bearing, accuracy=a.accuracy or min(max(s.accuracy_m or 8, 3), 60),
-                      eye=a.eye, sky=mask(a.sky), ignore=ignore, pins=pins, lens=a.lens, tilt=a.tilt, roll=a.roll)
+    fit = solve.solve(w, arr, near=_depth(arr), likely=_likely(arr), at=at, vfov=vfov, fov_known=known, bearing=a.bearing if a.bearing is not None else s.bearing, accuracy=a.accuracy or min(max(s.accuracy_m or 8, 3), 60),
+                      eye=a.eye, sky=mask(a.sky), ignore=ignore, pins=pins, lens=a.lens, tilt=a.tilt, roll=a.roll, old=a.old)
+    if getattr(a, "strict", False) and fit.confidence in ("low", "none"):
+        print(f"{path.name}: does not line up, left out")
+        return fit
     ident = _ident(path)
     out = Path(a.out)
     from . import build, bundle, close
     nearer = fit.confidence not in ("low", "none") and close.follow(w, fit.camera.x, fit.camera.z)
     Image.fromarray(solve.overlay(fit)).save(out / f"check-{ident}.jpg", quality=88)
     d = shots.embed(out, im, fit, ident, title=a.title, when=s.utc or (json.loads((out / "world.json").read_text())["time"]["utc"] if a.fn is make else None), credit=a.credit, licence=a.licence, url=a.url, old=a.old)
-    if who is not None:
+    if own := corners.clear(w, fit.camera):
+        d["pose"]["clear"] = own
+    if who is not None and not getattr(a, "strangers", False):
         c = fit.camera
         people.cut(im, who).save(out / f"photo-{ident}-people.webp", quality=88, method=5)
         d["people"] = dict(file=f"photo-{ident}-people.webp", distance=a.people_at or people.distance(who, people.focal(c.vfov, arr.shape[0])))
@@ -227,13 +241,23 @@ def _solve(w, path: Path, a):
         build.carve(w, low, (up["camera"].x, up["camera"].z))
         doc = bundle.write(w, out, doc["title"], doc["id"], doc["photos"], precise=doc["anchor"]["precise"])
         save(w, out)
+    if fit.confidence not in ("low", "none") and _fronts(w, ident, fit, straight, up, above, who, then, a.old):
+        from . import bundle
+        doc = bundle.write(w, out, doc["title"], doc["id"], doc["photos"], precise=doc["anchor"]["precise"])
+        save(w, out)
     doc["photos"] = [p for p in doc["photos"] if p.get("id") != ident] + [d]
     seen = w.data.setdefault("seen", {})
     had = seen.pop(ident, None)
     w.data.setdefault("seen_rock", {}).pop(ident, None)
     if up and not a.old:
         from . import dress, surface
-        seen[ident] = dress.learn(w, up, pixels, who)
+        from .net import Unavailable
+        try:
+            from . import parts
+            named = parts.kinds(pixels)
+        except Unavailable:
+            named = None
+        seen[ident] = dress.learn(w, up, pixels, who, named)
         w.data.setdefault("seen_rock", {})[ident] = stone = dress.rock(w, up, pixels, who)
         t = dress.tints(seen)
         print("  colours from the photo: " + (", ".join(k if k == "trees" else surface.NAMES[k] for k in t) or "none") + (", the cliffs' rock" if stone else ""))
@@ -243,7 +267,7 @@ def _solve(w, path: Path, a):
         bundle.growing(w, bundle.Writer(out), doc)
         save(w, out)
     if up and up["near"] is not None:
-        d["unfold"] = unfold.write(out / f"unfold-{ident}.gzb", up)
+        d["unfold"] = unfold.write(out / f"unfold-{ident}.gzb", up, w)
     if sky is not None and night:
         doc["receipt"] = [r for r in doc["receipt"] if r["part"] != "aurora"] + [dict(part="aurora", how="inferred", source="your photo",
                           detail="the sky in the frame is its own; " + ("aurora as strong as in it is made up all round" if sky.glow else "it shows none, so there is none"))]
@@ -256,7 +280,8 @@ def _solve(w, path: Path, a):
                           detail=f"those in the frame are its own, {100 * sky.cover:.0f}% of its sky; {name} cloud like them is made up all round")]
     (out / "world.json").write_text(json.dumps(doc, separators=(",", ":"), ensure_ascii=False, default=float))
     c = fit.camera
-    print(f"\n{path.name}: {fit.method}, confidence {fit.confidence}, median {fit.median_px or 0:.1f} px of {solve.WORK}")
+    how = f"{fit.street:.0%} of the roof lines found" if fit.street is not None else f"median {fit.median_px or 0:.1f} px of {solve.WORK}"
+    print(f"\n{path.name}: {fit.method}, confidence {fit.confidence}, {how}")
     print(f"  bearing {c.yaw % 360:.1f}°, tilt {c.pitch:.1f}°, roll {c.roll:.1f}°, {c.hfov:.0f}° across, {fit.moved_m:.1f} m from the given spot")
     if s.bearing is not None and fit.confidence != "low" and abs((c.yaw - s.bearing + 180) % 360 - 180) > 15:
         print(f"  the phone's compass said {s.bearing:.0f}°; the place itself says {c.yaw % 360:.0f}°")
@@ -270,6 +295,28 @@ def _solve(w, path: Path, a):
         if lm:
             print("  landmarks here: " + ", ".join(p["name"] for p in sorted(lm, key=lambda p: math.hypot(p["x"], p["z"]))[:24]))
     return fit
+
+
+def _fronts(w, ident: str, fit, image, up: dict | None, above, people, then, old: bool) -> bool:
+    """What this photo shows of the buildings. True if that changes them."""
+    from . import build, fronts, geo
+    every = w.data.setdefault("fronts", {})
+    had = every.pop(ident, None)
+    if any("gone" in t or "height" in t for t in (had or {}).values()):
+        build.restand(w)  # what it took away before has to stand again to be looked at
+    if not w.data.get("footprints"):
+        return False
+    u = up or (dict(above=above, free=np.ones(above.shape, np.float32), near=None, share=0.0, camera=fit.camera.scaled(above.shape[1])) if above is not None else None)
+    t = fronts.read(w, fit.camera, image, u, people, geo.sun(w.frame.lat, w.frame.lon, then)[:2], old)
+    if not t and not had:
+        return False
+    if t:
+        every[ident] = t
+        say = [(sum("wall" in q for q in t.values()), "painted as the photo has them"), (sum("bay" in q for q in t.values()), "with their windows counted"),
+               (sum("height" in q for q in t.values()), "made lower"), (sum("gone" in q for q in t.values()), "taken away")]
+        print("  buildings: " + ", ".join(f"{n} {what}" for n, what in say if n))
+    build.restand(w)
+    return True
 
 
 def _clear(w, ident: str, up: dict | None) -> bool:
@@ -301,7 +348,7 @@ def make(a):
     t = a.when or (datetime.fromisoformat(s.utc) if s and s.utc else None)
     w = build.gather(*at, _local(*at, t), look, use_lidar=not a.no_lidar, own=a.ground)
     build.build(w)
-    name = a.title or w.place.get("locality") or w.place.get("county") or w.place.get("region") or "World"
+    name = a.title or w.place.get("village") or w.place.get("locality") or w.place.get("county") or w.place.get("region") or "World"
     a.out = a.out or Path("worlds") / _slug(a.name or (Path(a.photo).stem if a.photo else name))
     out = Path(a.out)
     doc = bundle.write(w, out, a.title or name, precise=not a.coarse)
@@ -316,6 +363,39 @@ def add(a):
     w = load(a.out)
     for p in a.photo:
         _solve(w, Path(p), a)
+
+
+def nearby(a):
+    """Photos others took here and gave away, each lined up from its own spot, with its credit. Only those that lock are kept."""
+    import copy
+
+    from .net import Unavailable
+    from .sources import commons
+    w = load(a.out)
+    doc = json.loads((a.out / "world.json").read_text())
+    found = commons.near(w.frame.lat, w.frame.lon, a.reach)
+    have = {p.get("url") for p in doc["photos"]}
+    took = [(p["pose"]["position"][0], p["pose"]["position"][2], p["pose"]["yaw"] % 360) for p in doc["photos"]]
+    pick = commons.choose([p for p in found if p.page not in have], w.frame, a.most * 3, took)
+    print(f"{len(found)} photos on Wikimedia Commons within {a.reach:.0f} m that anybody may use; trying up to {len(pick)}")
+    good, shut = 0, 0
+    for p in pick:
+        if good == a.most or shut == 2:
+            break
+        b = copy.copy(a)
+        b.title, b.credit, b.licence, b.url, b.strict, b.strangers = p.title, p.credit, p.licence, p.page, True, True
+        b.accuracy = 12 if p.bearing is not None else 40
+        try:
+            file = commons.fetch(p, a.out / "commons")
+        except (Unavailable, OSError) as e:
+            print(f"  {p.title}: {e}")
+            shut += 1
+            continue
+        try:
+            good += _solve(w, file, b).confidence not in ("low", "none")
+        except Exception as e:  # one bad picture should not cost the rest
+            print(f"  {p.title}: {type(e).__name__}: {e}")
+    print(f"\n{good} lined up. Their makers are named on each")
 
 
 def album(a):
@@ -346,7 +426,7 @@ def album(a):
             if not (out / "build.pkl").is_file():
                 w = build.gather(la, lo, _local(la, lo, datetime.fromisoformat(g[0].utc) if g[0].utc else None), g[0].bearing if len(g) == 1 else None)
                 build.build(w)
-                bundle.write(w, out, w.place.get("locality") or w.place.get("county") or w.place.get("region") or "World")
+                bundle.write(w, out, w.place.get("village") or w.place.get("locality") or w.place.get("county") or w.place.get("region") or "World")
                 save(w, out)
             w = load(out)
             have = {p["id"] for p in json.loads((out / "world.json").read_text())["photos"]}
@@ -439,6 +519,13 @@ def main(argv=None):
     q.add_argument("--at", type=_place, metavar="LAT,LON", help="where it was taken, if the photo does not say")
     camera_options(q)
     q.set_defaults(fn=add)
+
+    q = sub.add_parser("nearby", help="line up openly licensed photos others took here, from Wikimedia Commons")
+    q.add_argument("out", type=Path, metavar="WORLD")
+    q.add_argument("--most", type=int, default=4, help="how many to keep")
+    q.add_argument("--reach", type=float, default=400, help="how far from the middle of the world to look, metres")
+    camera_options(q)
+    q.set_defaults(fn=nearby)
 
     q = sub.add_parser("album", help="a folder of photos into a map of places to jump between")
     q.add_argument("photo", nargs="+", type=Path, help="photos, or folders of them")

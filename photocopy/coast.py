@@ -98,12 +98,14 @@ def _sand(sat: np.ndarray, cover: np.ndarray | None, sea: np.ndarray, cell: floa
 def shape(w) -> None:
     """Beaches and stacks put back in front of the map's coast, and everything else out there taken down to the sea.
     Leaves, for each ring, `w.data["dry"]`: what the sea must keep off though the map calls it ocean; `w.data["sea"]`; and `w.data["sand"]`."""
-    w.data["dry"], w.data["sand"], w.data["sea"], w.data["reef"] = {}, {}, {}, {}
+    w.data["dry"], w.data["sand"], w.data["sea"], w.data["reef"], w.data["mole"] = {}, {}, {}, {}, {}
     _, ocean = water._bodies(w)
     if ocean is None:
         return
     level = -w.origin_elevation
     beach, laid = 0.0, False
+    # breakwaters are heaps of stone in the sea, however pale the satellite saw them
+    moles = [f.geom for f in w.data["near"].get("infrastructure", []) + w.data["mid"].get("infrastructure", []) if f.props.get("class") in surface.MOLES and f.geom.area > 0]
     for r in (0, 1, cliffs.WIDE):
         g = cliffs.grid(w, r)
         if r == cliffs.WIDE:
@@ -116,6 +118,8 @@ def shape(w) -> None:
         curve = _curve(g)
         h = cliffs.ground(w, r) + curve - level  # above the sea
         rock = _stacks(h, sea, g.cell)
+        mole = surface.rasterize([(m, 1) for m in moles], g) > 0 if moles else np.zeros_like(sea)
+        rock |= mole & sea
         sand = np.zeros_like(sea) if sat is None else _sand(sat, cover, sea & ~rock, g.cell)
         fine = cliffs.native(w, r) <= 2.5
         walked = sea & fine
@@ -159,13 +163,18 @@ def shape(w) -> None:
         seam = ndimage.gaussian_filter((ndimage.binary_dilation(sea, iterations=1) & ~sea & (back < 60) & (new < 4)).astype(np.float32), 5 / g.cell)
         seam = np.clip(seam / max(float(seam.max()), 1e-6) * 2.5, 0, 1) * dry * np.clip((5 - new) / 2, 0, 1)
         new = new * (1 - seam) + ndimage.gaussian_filter(np.minimum(new, 5), 5 / g.cell) * seam
+        if mole.any():  # heaped as steep as big stones lie, with a lumpy top a man's height or two above the sea
+            lump = ndimage.gaussian_filter(np.random.default_rng(3).standard_normal(h.shape), max(1.6 / g.cell, .6))
+            heap = np.minimum(ndimage.distance_transform_edt(mole) * g.cell * .7, 2.6) * (1 + .22 * lump / max(float(lump.std()), 1e-6))
+            w.data["mole"][r] = mole
+            new = np.where(mole, np.where(h > 3.5, h, np.maximum(heap, .2)), new)
         cliffs.put(w, r, new - curve + level)
         w.data["dry"][r], w.data["sea"][r] = (rock | sand) & sea, sea & ~rock & ~sand
         gy, gx = np.gradient(ndimage.gaussian_filter(new, 1), g.cell)
         foot = ~sea & (new < 6) & (np.hypot(gx, gy) < .4) & (back < 80)  # and sand all the way in to whatever stops it
         if cover is not None:
             foot &= np.isin(cover, (30, 60, 80, 90, 100))
-        w.data["sand"][r] = ndimage.binary_opening(sand | low | foot, iterations=1) | sand | strand
+        w.data["sand"][r] = (ndimage.binary_opening(sand | low | foot, iterations=1) | sand | strand) & ~mole
         if r == 0:
             beach = float(sand.sum()) * g.cell**2
     if beach > 200:
