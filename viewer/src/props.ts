@@ -269,6 +269,40 @@ const saucer = (): LampShape => ({
   }, 45, 300, 2.2, 2.6), light: [0, 4.0, 0], lumen: 0.55, tone: WARM,
 });
 
+// capitals in strokes on a field 1 wide and 1.4 high, for what a smith writes into a lamp's arm
+const STROKES: Record<string, number[][]> = {
+  A: [[0, 0, 0.5, 1.4, 1, 0], [0.2, 0.5, 0.8, 0.5]], B: [[0, 0, 0, 1.4, 0.7, 1.35, 0.8, 1.05, 0.6, 0.76, 0, 0.72], [0.6, 0.76, 1, 0.4, 0.75, 0.04, 0, 0]], C: [[1, 1.15, 0.6, 1.4, 0.15, 1.2, 0, 0.7, 0.15, 0.2, 0.6, 0, 1, 0.25]],
+  D: [[0, 0, 0, 1.4, 0.6, 1.3, 1, 0.7, 0.6, 0.1, 0, 0]], E: [[1, 1.4, 0, 1.4, 0, 0, 1, 0], [0, 0.7, 0.7, 0.7]], F: [[1, 1.4, 0, 1.4, 0, 0], [0, 0.7, 0.7, 0.7]], G: [[1, 1.15, 0.6, 1.4, 0.15, 1.2, 0, 0.7, 0.15, 0.2, 0.6, 0, 1, 0.2, 1, 0.65, 0.6, 0.65]],
+  H: [[0, 0, 0, 1.4], [1, 0, 1, 1.4], [0, 0.7, 1, 0.7]], I: [[0.5, 0, 0.5, 1.4], [0.22, 0, 0.78, 0], [0.22, 1.4, 0.78, 1.4]], J: [[0.8, 1.4, 0.8, 0.3, 0.5, 0, 0.15, 0.2]], K: [[0, 0, 0, 1.4], [1, 1.4, 0, 0.6], [0.3, 0.85, 1, 0]], L: [[0, 1.4, 0, 0, 1, 0]],
+  M: [[0, 0, 0, 1.4, 0.5, 0.5, 1, 1.4, 1, 0]], N: [[0, 0, 0, 1.4, 1, 0, 1, 1.4]], O: [[0.5, 0, 0.1, 0.25, 0, 0.7, 0.1, 1.15, 0.5, 1.4, 0.9, 1.15, 1, 0.7, 0.9, 0.25, 0.5, 0]], P: [[0, 0, 0, 1.4, 0.8, 1.35, 1, 1.05, 0.8, 0.7, 0, 0.65]],
+  Q: [[0.5, 0, 0.1, 0.25, 0, 0.7, 0.1, 1.15, 0.5, 1.4, 0.9, 1.15, 1, 0.7, 0.9, 0.25, 0.5, 0], [0.6, 0.35, 1, -0.1]], R: [[0, 0, 0, 1.4, 0.8, 1.35, 1, 1.05, 0.8, 0.7, 0, 0.65], [0.5, 0.67, 1, 0]], S: [[0.95, 1.2, 0.5, 1.4, 0.05, 1.1, 0.5, 0.72, 0.95, 0.35, 0.5, 0, 0.05, 0.2]],
+  T: [[0, 1.4, 1, 1.4], [0.5, 1.4, 0.5, 0]], U: [[0.1, 1.4, 0.1, 0.35, 0.3, 0.05, 0.7, 0.05, 0.9, 0.35, 0.9, 1.4], [-0.1, 1.4, 0.3, 1.4], [0.7, 1.4, 1.1, 1.4]], V: [[0, 1.4, 0.5, 0, 1, 1.4]], W: [[0, 1.4, 0.25, 0, 0.5, 1, 0.75, 0, 1, 1.4]], X: [[0, 0, 1, 1.4], [0, 1.4, 1, 0]], Y: [[0, 1.4, 0.5, 0.7, 1, 1.4], [0.5, 0.7, 0.5, 0]], Z: [[0, 1.4, 1, 1.4, 0, 0, 1, 0]],
+};
+/** A cast post bent over like a shepherd's crook, scrollwork in the bend (with initials, if its owner has them there), and a glass bowl hung from it under a brim. */
+export const crook = (colour = 0x1d2220, letters = '') => (): LampShape => ({
+  ...both((k, near) => {
+    const n = near ? 16 : 5, x = 0, R = 0.37, top = 5.27;
+    k.paint(colour, 0.42, 0.25);
+    if (near) {
+      k.turned([[0.155, 0], [0.155, 0.05], [0.125, 0.09], [0.112, 0.14], [0.105, 1.02], [0.125, 1.05], [0.125, 1.1], [0.1, 1.14], [0.115, 1.2], [0.1, 1.27], [0.062, 1.36], [0.056, 3.2], [0.066, 3.22], [0.066, 3.27], [0.054, 3.3], [0.05, 4.42], [0.085, 4.5], [0.09, 4.56], [0.06, 4.62], [0.075, 4.7], [0.044, 4.76]], 0, 0, n);
+      for (let i = 0; i < 12; i++) { const t = (i * Math.PI) / 6; k.bar([[Math.cos(t) * 0.112, 0.15, Math.sin(t) * 0.112], [Math.cos(t) * 0.104, 1.0, Math.sin(t) * 0.104]], 0.011, 0.01, 4); } // its flutes
+      k.bar([[-0.18, 3.245, 0], [0.18, 3.245, 0]], 0.012, 0.012, 6); // where the ladder leans
+    } else k.turned([[0.14, 0], [0.105, 0.15], [0.105, 1.2], [0.056, 1.36], [0.05, 4.4], [0.08, 4.56], [0.044, 4.76]], 0, 0, n);
+    k.bar([[0, 4.7, 0], ...arc(near ? 18 : 5, (t): V3 => [0, top + Math.sin(t * Math.PI) * R, R - Math.cos(t * Math.PI) * R]), [0, 5.1, 2 * R]], 0.036, 0.03, near ? 10 : 4);
+    if (near) {
+      const curl = (y: number, z: number, r: number, from: number, turns: number): void => { k.bar(arc(16, (t) => { const q = from + t * turns * Math.PI * 2, s = r * (1 - t * 0.72); return [x, y + Math.sin(q) * s, z + Math.cos(q) * s]; }), 0.012, 0.008, 5); };
+      k.bar(arc(14, (t) => [x, 5.2 - Math.sin(t * Math.PI) * 0.17 - t * 0.02, 0.05 + t * 0.62]), 0.013, 0.01, 5);
+      curl(5.48, 0.3, 0.09, 0, 1.3); curl(5.46, 0.47, 0.075, Math.PI, -1.3); curl(5.06, 0.11, 0.065, Math.PI / 2, 1.25); curl(4.98, 0.24, 0.055, Math.PI, 1.25); curl(5.12, 0.62, 0.05, 0, -1.2);
+      if (!letters) { curl(5.27, 0.24, 0.1, 0, 1.4); curl(5.27, 0.5, 0.1, Math.PI, -1.4); }
+      const tall = 0.235, wide = 0.15, gap = 0.055, all = letters.length * wide + (letters.length - 1) * gap;
+      [...letters].forEach((c, i) => { const z0 = R - all / 2 + i * (wide + gap); for (const s of STROKES[c] ?? []) k.bar(Array.from({ length: s.length / 2 }, (_, j): V3 => [x, 5.13 + (s[j * 2 + 1] / 1.4) * tall, z0 + s[j * 2] * wide]), 0.014, 0.014, 5); });
+    }
+    k.turned([[0.225, 4.905], [0.23, 4.92], [0.13, 4.965], [0.085, 5.01], [0.08, 5.06], [0.045, 5.1], [0.045, 5.14], [0, 5.15]], 0, 2 * R, near ? 22 : 7);
+    k.paint(0xece4cd, 0.35, 0, GLOW.lamp).turned([[0, 4.655], [0.06, 4.665], [0.125, 4.73], [0.155, 4.82], [0.165, 4.905]], 0, 2 * R, near ? 20 : 7);
+    k.paint(colour, 0.42, 0.25).turned([[0, 4.62], [0.028, 4.635], [0.03, 4.665]], 0, 2 * R, near ? 8 : 4);
+  }, 45, 320, 3, 3.2), light: [0, 4.8, 0.74], lumen: 0.6, tone: WARM,
+});
+
 const lantern = (k: Kit, near: boolean, y: number, z: number, x0 = 0): void => {
   k.paint(IRON, 0.5, 0.35);
   if (near) for (const [x, w] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) k.bar([[x0 + x * 0.1, y, z + w * 0.1], [x0 + x * 0.165, y + 0.42, z + w * 0.165]], 0.011, 0.011, 4);
@@ -323,7 +357,7 @@ const poled = (): LampShape => ({
     k.paint(0xf4f4ee, 0.3, 0, GLOW.lamp).box(0.14, 0.03, 0.46, 0, 5.405, 1.15);
   }, 40, 300, 5.3, 1.3), light: [0, 5.35, 1.15], lumen: 0.5, tone: WHITE,
 });
-export const LAMPS = { cobra: cobra(false), led: cobra(true), bracket: bracket(false), blade: bracket(true), slim, acorn, saucer, column, candelabrum, wall, span, poled };
+export const LAMPS = { cobra: cobra(false), led: cobra(true), bracket: bracket(false), blade: bracket(true), slim, acorn, saucer, crook: crook(), column, candelabrum, wall, span, poled };
 export type LampKind = keyof typeof LAMPS;
 
 // ------------------------------------------------------------------------------------------------------------ the rest

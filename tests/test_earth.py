@@ -138,6 +138,23 @@ def test_a_bed_of_flowers_stays_inside_its_edge():
         things.check([bed | {"colours": []}])
 
 
+def test_lamps_that_somebody_has_seen():
+    t = {"lamps": "39.1667,-86.5257", "line": [[0, 0], [12.5, -30]], "sort": "crook", "colour": "#1c5a43", "letters": "IU", "why": "seen from the air"}
+    assert earth.touch(t) == t and earth.spots(t) == ["39.1667,-86.5257"]
+    for wrong in ({"sort": "laser"}, {"letters": "BUY"}, {"letters": "<b"}, {"line": []}, {"line": [[0, 900]]}):
+        with pytest.raises(earth.No):
+            earth.touch(t | wrong)
+
+
+def test_a_face_that_leans_still_looks_out():
+    eight = [[1, .4], [.4, 1], [-.4, 1], [-1, .4], [-1, -.4], [-.4, -1], [.4, -1], [1, -.4]]
+    for top in (.3, .9, 1.3):
+        k = things.make(things.check([{"is": "prism", "of": "stone", "colour": "#cccccc", "line": eight, "tall": .1, "top": top}]))
+        P, T = np.asarray(k.P, float), np.asarray(k.T, int)
+        n = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]])
+        assert ((P[T].mean(1) - [0, .05, 0]) * n).sum(1).min() > 0
+
+
 def test_ground_that_somebody_has_seen():
     t = {"patch": "39.1665,-86.5266", "line": [[-5, -5], [5, -5], [5, 5], [-5, 5]], "laid": "bricks", "colour": "#87503f", "why": "seen from the air"}
     assert earth.touch(t) == t and earth.spots(t) == ["39.1665,-86.5266"]

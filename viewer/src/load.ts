@@ -127,7 +127,7 @@ export interface WorldDoc {
   decks?: { p: number[]; road: [number, number] | null; /** for people only: cars go under it */ walk?: boolean; /** where on it one walks, if that is known: metres to the right */ foot?: [number, number];
     /** what lies across it: from, to (metres right of its middle), metres over the deck, use, lanes along it and back (lanes.py, strips_of) */
     strips?: [number, number, number, StripUse | 'shared', number, number][]; /** kinds that may not go over it */ barred?: string[] }[];
-  things: [string, number, number, number][];
+  things: [string, number, number, number, { sort: string; colour?: string; letters?: string }?][];
   /** which lamps stand along the footpaths, where somebody has looked */
   lamps?: string;
   labels: { name: string; kind: string; x: number; y: number; z: number }[];

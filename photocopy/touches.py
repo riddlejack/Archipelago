@@ -32,8 +32,9 @@ import shapely
 
 from . import almanac, dossier
 
-KINDS = ("fact", "road", "patch", "house", "plant", "clear", "thing", "gathering")
+KINDS = ("fact", "road", "patch", "house", "lamps", "plant", "clear", "thing", "gathering")
 ROAD = {**{k: k for k in ("paved", "gravel")}, "stones": "paving_stones", "bricks": "bricks", "concrete": "concrete_plates", "earth": "dirt", "unpaved": "unpaved"}
+LAMPS = ("acorn", "saucer", "crook", "column", "candelabrum", "slim")  # what stands along footpaths and in parks (viewer/src/props.ts)
 GROUND = ("bricks", "stone", "sett", "concrete", "asphalt", "gravel", "dirt", "grass")  # as mappers call them
 
 
@@ -80,6 +81,7 @@ def _known(name: str) -> tuple | None:
 def correct(w) -> None:
     """Before anything is built: facts and roads."""
     w.data.pop("grounds", None)
+    w.data.pop("lamps", None)
     told = dict(w.data.get("told") or {})  # what the command itself said
     for t in w.data.get("touches") or []:
         if name := t.get("fact"):
@@ -97,6 +99,10 @@ def correct(w) -> None:
             x, z = _at(w, t["patch"])
             p = shapely.make_valid(shapely.Polygon([(x + float(a), z + float(b)) for a, b in t["line"]]))
             w.data.setdefault("grounds", []).append(dict(geom=p, laid=t["laid"], colour=t.get("colour")))
+        elif "lamps" in t:
+            x, z = _at(w, t["lamps"])
+            how = {k: t[k] for k in ("sort", "colour", "letters") if k in t}
+            w.data.setdefault("lamps", []).extend((x + float(a), z + float(b), how) for a, b in t["line"])
     w.data["told"] = told
     if told:
         w.note("facts corrected", "surveyed", "whoever looked", "; ".join(f"{k}: {dossier.fact(w, k).value}" + (f" ({v['why']})" if isinstance(v, dict) and v.get("why") else "") for k, v in told.items()))
@@ -145,6 +151,10 @@ def green(w) -> None:
     from . import library
     T, held, rows = w.data["trees"], w.data.setdefault("library", []), []
     keep = np.ones(len(T), bool)
+    if len(T) and (held_by := by_hand.solid(w)):
+        reach = np.clip(T[:, 3] * .06, .4, 1.4)  # a crown needs a little room beside a wall
+        for i, _ in zip(*shapely.STRtree(held_by).query(shapely.points(T[:, 0], T[:, 2]), predicate="dwithin", distance=reach)):
+            keep[i] = False
     for t in w.data.get("touches") or []:
         if not ("plant" in t or "clear" in t):
             continue

@@ -49,9 +49,10 @@ In order of how much each one changes, so begin at the top:
 2. **`road`**: a street by its name or a point on it: `surface`, `width`.
 3. **`house`**: one house by a point inside it: `height`, `floor`, `wall`, `laid` (what the wall is built of), `roof` (its colour), `covered` (with what), `trim`, `family`, `window`, `cornice`, ... `"gone": true` for one that is not there any more.
 4. **`patch`**: a stretch of ground by its corners, `line`, in metres east and south of its spot: `laid` with bricks, stone, sett, concrete, asphalt, gravel, dirt or grass, and its `colour`. The fact `walk.blocks` is the colour of the bricks they walk on everywhere there, `walk.bond` how they lie (`running`, `herringbone`), `walk.lamps` which lamps stand along the footpaths (`acorn`, `saucer`, `column`, `candelabrum`, `slim`).
-5. **`plant`** and **`clear`**: one tree that matters, or trees that are not there. `python -m photocopy library LAT,LON` lists what grows here.
-6. **`thing`**: a landmark that the program does not know, told in parts (below).
-7. **`gathering`**: a crowd that came together on a day (`on`, `from`, `to`, `people`). It shows only in worlds of that day, and a person checks it.
+5. **`lamps`**: lamp posts that stand along paths, each `[metres east, metres south]` of the spot in `line` (up to 120), of one `sort`: `acorn`, `saucer`, `crook` (bent over like a shepherd's staff; it takes a `colour` and one or two initials, `letters`), `column`, `candelabrum`, `slim`. They turn to the nearest path by themselves.
+6. **`plant`** and **`clear`**: one tree that matters, or trees that are not there. `python -m photocopy library LAT,LON` lists what grows here.
+7. **`thing`**: a landmark that the program does not know, told in parts (below).
+8. **`gathering`**: a crowd that came together on a day (`on`, `from`, `to`, `people`). It shows only in worlds of that day, and a person checks it.
 
 `place check` names every word that may stand in each. Correct a fact before single houses: everything of its kind follows.
 

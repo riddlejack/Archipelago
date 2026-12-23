@@ -175,11 +175,11 @@ yes = among(True, False)
 
 def facts() -> dict:
     """The facts a shared place may put right, and what each may be. What the program measures (heights, climate, sightings) is not among them."""
-    from . import facades
+    from . import facades, touches
     out = {f"{home}.{t}": shares(*words) for t, (kinds, words) in almanac.TABLES.items() if kinds == almanac.HOMES for home in kinds}
     out |= {f"road.{road}.{t}": shares(*words) for t, (kinds, words) in almanac.TABLES.items() if kinds == almanac.ROADS for road in kinds}
     out |= {f"{home}.family": shares(*facades.FAMILIES) for home in almanac.HOMES[:2]}
-    return out | {"walk.blocks": colour, "walk.bond": among("running", "herringbone"), "walk.lamps": among("acorn", "saucer", "column", "candelabrum", "slim"), "house.plot": number(2.5, 60), "beds": several(number(0, 90), number(0, 360)), "rock": among(*ROCKS)}
+    return out | {"walk.blocks": colour, "walk.bond": among("running", "herringbone"), "walk.lamps": among(*touches.LAMPS), "house.plot": number(2.5, 60), "beds": several(number(0, 90), number(0, 360)), "rock": among(*ROCKS)}
 
 
 def species(v) -> str:
@@ -213,6 +213,21 @@ def outline(v) -> list:
     return v
 
 
+def posts(v) -> list:
+    """Where things of one kind stand, in metres east and south of their spot."""
+    if not isinstance(v, list) or not 1 <= len(v) <= 120:
+        raise No("is a list of 1 to 120 places, [metres east, metres south] of the spot")
+    for q in v:
+        several(number(-300, 300), number(-300, 300))(q)
+    return v
+
+
+def initials(v) -> str:
+    if not isinstance(v, str) or not re.fullmatch(r"[A-Z]{1,2}", v):
+        raise No("is one or two capitals, as they are wrought into the arm of a lamp")
+    return v
+
+
 @lru_cache(1)
 def grammar() -> dict[str, tuple[dict, dict]]:
     """For each kind of touch: the words it must have, and those it may have."""
@@ -231,6 +246,7 @@ def grammar() -> dict[str, tuple[dict, dict]]:
         "road": ({"road": lambda v: spot(v) if re.match(r"-?\d", str(v)) and "," in str(v) else text(v, 80)}, {"surface": among(*touches.ROAD), "width": metres(1, 60)}),
         "house": ({"house": spot}, house),
         "patch": ({"patch": spot, "line": outline, "laid": among(*touches.GROUND)}, {"colour": colour}),
+        "lamps": ({"lamps": spot, "line": posts, "sort": among(*touches.LAMPS)}, {"colour": colour, "letters": initials}),
         "plant": ({"plant": species, "at": spot}, {"height": metres(.5, 95), "crown": metres(.5, 40)}),
         "clear": ({"clear": among("trees"), "at": spot}, {"within": metres(1, 40)}),
         "thing": ({"thing": lambda v: text(v, 60, 2), "at": spot, "parts": parts}, {"turn": number(-360, 360), "instead": yes}),
@@ -288,7 +304,7 @@ def apart(a, b) -> float:
 def spots(t: dict) -> list[str]:
     """Where on the map a touch points to."""
     k = kind(t)
-    own = [t[k]] if k in ("house", "patch") or k == "road" and re.match(r"-?\d", t[k]) and "," in t[k] else []
+    own = [t[k]] if k in ("house", "patch", "lamps") or k == "road" and re.match(r"-?\d", t[k]) and "," in t[k] else []
     return own + [t[q] for q in ("at", "toward") if q in t]
 
 
@@ -408,7 +424,7 @@ def among_numbers(*few):
     return f
 
 
-ORDER = ("fact", "road", "patch", "house", "plant", "clear", "thing", "gathering")
+ORDER = ("fact", "road", "patch", "house", "lamps", "plant", "clear", "thing", "gathering")
 
 
 def write(q: dict) -> str:
@@ -429,7 +445,7 @@ def write(q: dict) -> str:
 
 # ------------------------------------------------------------------------------------------------ two people, one place
 
-NEAR = {"house": 6, "road": 10, "patch": 2, "plant": 2, "clear": 3, "thing": 12, "gathering": 40}  # metres within which two touches mean the same thing
+NEAR = {"house": 6, "road": 10, "patch": 2, "lamps": 2, "plant": 2, "clear": 3, "thing": 12, "gathering": 40}  # metres within which two touches mean the same thing
 
 
 def same(a: dict, b: dict) -> bool:
