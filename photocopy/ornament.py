@@ -46,22 +46,24 @@ def sides_for(r: float, fine: bool = True) -> int:
 
 def pane(M, pts, kind, away=None):
     """A flat face in space. `away` is a point it faces from; roofs hang their tiles from its top edge."""
-    p = np.asarray(pts, float)
-    n = np.zeros(3)
-    for i in range(1, len(p) - 1):
-        n += np.cross(p[i] - p[0], p[i + 1] - p[0])
-    l = np.linalg.norm(n)
+    p = [tuple(map(float, q)) for q in pts]  # (plain numbers: a town has millions of these, and an array of three is slow)
+    x0, y0, z0 = p[0]
+    nx = ny = nz = 0.0
+    for (ax, ay, az), (bx, by, bz) in zip(p[1:], p[2:]):
+        ax, ay, az, bx, by, bz = ax - x0, ay - y0, az - z0, bx - x0, by - y0, bz - z0
+        nx, ny, nz = nx + ay * bz - az * by, ny + az * bx - ax * bz, nz + ax * by - ay * bx
+    l = math.sqrt(nx * nx + ny * ny + nz * nz)
     if l < 1e-6:
         return
-    n /= l
-    if away is not None and np.dot(p.mean(0) - np.asarray(away, float), n) < 0:
-        p, n = p[::-1], -n
-    h = math.hypot(n[0], n[2])
-    t = np.array([n[2] / h, 0.0, -n[0] / h]) if h > 1e-3 else np.array([1.0, 0.0, 0.0])
-    b = np.cross(n, t)
-    c = p.mean(0)
-    u0, v0 = float(c @ t) // 8 * 8 - 80, float(c @ b) // 8 * 8 - 80
-    M.face([tuple(q) for q in p], tuple(n), kind, [(float(q @ t) - u0, -(float(q @ b) - v0) + 160) for q in p])
+    nx, ny, nz, k = nx / l, ny / l, nz / l, len(p)
+    cx, cy, cz = sum(q[0] for q in p) / k, sum(q[1] for q in p) / k, sum(q[2] for q in p) / k
+    if away is not None and (cx - away[0]) * nx + (cy - away[1]) * ny + (cz - away[2]) * nz < 0:
+        p, nx, ny, nz = p[::-1], -nx, -ny, -nz
+    h = math.hypot(nx, nz)
+    tx, tz = (nz / h, -nx / h) if h > 1e-3 else (1.0, 0.0)
+    bx, by, bz = ny * tz, nz * tx - nx * tz, -ny * tx
+    u0, v0 = (cx * tx + cz * tz) // 8 * 8 - 80, (cx * bx + cy * by + cz * bz) // 8 * 8 - 80
+    M.face(p, (nx, ny, nz), kind, [(q[0] * tx + q[2] * tz - u0, -(q[0] * bx + q[1] * by + q[2] * bz - v0) + 160) for q in p])
 
 
 def sheet(M, P, N, kind, uv=None):

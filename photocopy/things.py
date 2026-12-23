@@ -533,7 +533,7 @@ def _slab(M, face, put, t: float, back: float, strips=None) -> None:
     for g in _cut(face, strips):
         for tri in triangles(g):
             for s, off in ((t, back), (back, t)):
-                away = put(float(np.mean([q[0] for q in tri])), float(np.mean([q[1] for q in tri])), off)
+                away = put(sum(q[0] for q in tri) / 3, sum(q[1] for q in tri) / 3, off)
                 o.pane(M, [put(q[0], q[1], s) for q in tri], BLANK, away)
         for ring in (g.exterior, *g.interiors):  # its edges, and the cheeks of its openings
             q = np.array(ring.coords)
