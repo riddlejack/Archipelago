@@ -7,6 +7,12 @@
   "terms": "CC0-1.0",
   "view": {"at": [39.167, -86.52395], "bearing": 350, "when": "2025-10-24T16:30"},
   "touches": [
+    {"road": "39.165245,-86.522788", "surface": "concrete", "width": 3.3, "why": "pale concrete in the state's 7.5 cm aerial photos of 2025 and 2026"},
+    {"road": "39.166217,-86.522067", "surface": "bricks", "why": "red brick in the state's 7.5 cm aerial photos of 2025 and 2026"},
+    {"road": "39.166535,-86.522234", "surface": "bricks", "why": "red brick in the state's 7.5 cm aerial photos of 2025 and 2026"},
+    {"road": "39.166560,-86.524927", "surface": "bricks", "why": "red brick in the state's 7.5 cm aerial photos of 2025 and 2026"},
+    {"road": "39.166847,-86.523650", "surface": "concrete", "width": 2.9, "why": "pale concrete in the state's 7.5 cm aerial photos of 2025 and 2026"},
+    {"road": "39.166901,-86.525850", "surface": "bricks", "why": "red brick in the state's 7.5 cm aerial photos of 2025 and 2026"},
     {"thing": "Indiana Memorial Union, part 1", "at": "39.167436,-86.524199", "turn": 0, "instead": true, "why": "Wings, eaves, ridges, parapets, gables and the 30 m hotel tower by the 2026 laser; hotel's north and east fronts and court from open photos; windows of the south front and the west end guessed after them", "parts": [
       {"is": "roof", "of": "slate", "colour": "#6a6c69", "size": [34.7, 16.7], "at": [-25.3, 9.6, -19.9], "tall": 9},
       {"is": "roof", "of": "slate", "colour": "#6a6c69", "size": [27.5, 15.5], "at": [21.7, 12.4, -20.15], "tall": 8.5},

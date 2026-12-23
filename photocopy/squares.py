@@ -59,7 +59,9 @@ def find(w, plan, kinds: dict, pick) -> list[tuple]:
 def apart(some: list, taken: list) -> list:
     """Outlines, each without what lies under `taken` or under one before it: two stones cannot lie in one place."""
     out = []
-    held = np.asarray([g for g in taken if not g.is_empty] + [g for g, _ in some], object)
+    whole = lambda g: g if g.is_valid else g.buffer(0)  # a strip along a tight bend crosses itself
+    some = [(whole(g), laid) for g, laid in some]
+    held = np.asarray([whole(g) for g in taken if not g.is_empty] + [g for g, _ in some], object)
     tree, first = shapely.STRtree(held), len(held) - len(some)
     for i, (g, laid) in enumerate(some):
         hit = [k for k in tree.query(g, predicate="intersects") if k < first + i] if not g.is_empty else []

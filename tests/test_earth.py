@@ -129,6 +129,15 @@ def test_a_thing_is_drawn_the_right_way_out():
     assert len(things.make(things.check([{"is": "jet", "of": "glass", "colour": "#e8eef0", "from": [0, 1, 0], "to": [2, .5, 0], "tall": 1.5, "wide": .08}])).members) > 4
 
 
+def test_a_bed_of_flowers_stays_inside_its_edge():
+    bed = {"is": "flowers", "of": "glass", "line": [[0, 0], [4, 0], [4, 2], [0, 2]], "foot": .4, "tall": .5, "wide": .45, "colour": "#4c6b34", "colours": ["#d8a21c", "#a3202c"]}
+    k = things.make(things.check([bed]))
+    p = things._foot(k)
+    assert len(p) > 1000 and p[:, 0].min() > -.3 and p[:, 0].max() < 4.3 and p[:, 1].min() > -.3 and p[:, 1].max() < 2.3
+    with pytest.raises(earth.No):
+        things.check([bed | {"colours": []}])
+
+
 def test_ground_that_somebody_has_seen():
     t = {"patch": "39.1665,-86.5266", "line": [[-5, -5], [5, -5], [5, 5], [-5, 5]], "laid": "bricks", "colour": "#87503f", "why": "seen from the air"}
     assert earth.touch(t) == t and earth.spots(t) == ["39.1665,-86.5266"]

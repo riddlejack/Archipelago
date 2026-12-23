@@ -104,6 +104,8 @@ def laid_in(w) -> list[str | None]:
         own[SETTS] = "pave-sampietrini"
     if cc == "ES" and "arcelona" in (w.place.get("locality") or ""):
         own[SMALL] = "pave-panot-flor"
+    if (told := w.fact("walk.bond") if hasattr(w, "fact") else None) is not None:
+        own[BLOCKS] = {"herringbone": "pave-brick-herringbone", "running": "pave-brick"}[told.value]
     return [own.get(k, SKIN[k]) if k in met else None for k in range(7)]
 
 

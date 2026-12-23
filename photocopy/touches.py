@@ -33,7 +33,7 @@ import shapely
 from . import almanac, dossier
 
 KINDS = ("fact", "road", "patch", "house", "plant", "clear", "thing", "gathering")
-ROAD = {**{k: k for k in ("paved", "gravel")}, "stones": "paving_stones", "earth": "dirt", "unpaved": "unpaved"}
+ROAD = {**{k: k for k in ("paved", "gravel")}, "stones": "paving_stones", "bricks": "bricks", "concrete": "concrete_plates", "earth": "dirt", "unpaved": "unpaved"}
 GROUND = ("bricks", "stone", "sett", "concrete", "asphalt", "gravel", "dirt", "grass")  # as mappers call them
 
 
@@ -85,7 +85,7 @@ def correct(w) -> None:
         if name := t.get("fact"):
             v = t.get("value")
             choices, given = _known(name), list(v) if isinstance(v, dict) else [v]
-            if name not in w.data["dossier"] and choices is None and name not in ("house.plot", "beds", "walk.blocks"):
+            if name not in w.data["dossier"] and choices is None and name not in ("house.plot", "beds", "walk.blocks", "walk.bond", "walk.lamps"):
                 _complain(w, f"no fact is called {name!r}")
             elif choices and (odd := [k for k in given if k not in choices]):
                 _complain(w, f"{name}: not {', '.join(map(str, odd))}; it is one of {', '.join(choices)}")

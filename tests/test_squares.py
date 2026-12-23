@@ -69,3 +69,9 @@ def test_footpaths_are_laid_in_what_the_map_or_somebody_says():
     assert of(paving.CONCRETE).intersection(of(paving.BLOCKS)).area < 1e-6 and not shapely.union_all([g for g, _ in got]).contains(shapely.Point(-25, 10))
     _, tint, _ = paving._stone(w)
     assert tint(paving.BLOCKS, 1, 1)[0] > 1.8 * tint(paving.BLOCKS, 1, 1)[2] and tint(paving.BLOCKS, -20, 0)[0] < 1.3 * tint(paving.BLOCKS, -20, 0)[2]
+
+
+def test_a_strip_that_crosses_itself_is_still_taken_away():
+    bow = shapely.Polygon([(0, 0), (4, 4), (4, 0), (0, 4)])
+    left = squares.apart([(shapely.box(-1, -1, 5, 5), 1)], [bow, shapely.box(0, 0, 1, 1)])
+    assert left and all(g.is_valid for g, _ in left)

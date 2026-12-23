@@ -255,6 +255,7 @@ export class Furniture {
 
   private style(at: { x: number; z: number }, r: Road | null): P.LampKind {
     const { cc, side } = this, old = OLD.has(cc) || cc === '';
+    if (!r && this.doc.lamps && this.doc.lamps in P.LAMPS) return this.doc.lamps as P.LampKind; // somebody has looked
     if (!r && old && this.great(at.x, at.z)) return 'candelabrum';
     if (!r) return side.diamond && !EAST.has(cc) ? 'acorn' : old ? 'column' : 'acorn';
     // the light is one thing for the length of a street
@@ -281,7 +282,7 @@ export class Furniture {
     const hex = (Math.round(Math.sqrt(shape.tone[0]) * 255) << 16) | (Math.round(Math.sqrt(shape.tone[1]) * 255) << 8) | Math.round(Math.sqrt(shape.tone[2]) * 255);
     this.stock(`lamp ${kind}`, () => shape).add(at.x, y, at.z, at.yaw, { tint: hex, power });
     this.lights.push({ x, y: y + ly, z, ground: this.ground.height(x, z), lumen: shape.lumen * power, tone: shape.tone });
-    const down = kind !== 'acorn' && kind !== 'column' && kind !== 'candelabrum' && kind !== 'wall';
+    const down = kind !== 'acorn' && kind !== 'saucer' && kind !== 'column' && kind !== 'candelabrum' && kind !== 'wall';
     this.glows.push({ x, y: y + ly, z, r: down ? 0.95 : 0.7, power: power * (down ? 1.1 : 0.8), tone: shape.tone, face: down ? [0, -1, 0] : [0, 0, 0], back: down ? 0.45 : 1, glow: P.GLOW.lamp, clock: 0 });
     this.take(at.x, at.z, 0.35, true);
   }
@@ -323,7 +324,7 @@ export class Furniture {
     for (const r of this.roads.roads) {
       if (r.c === 'service' || r.c === 'unknown' || !r.open && this.dark(r, r.line.len / 2)) continue;
       along(r.line, r.line.len / 2, this.p);
-      const kind = this.style(this.p, r), gap = { cobra: 36, led: 36, bracket: 33, blade: 33, slim: 31, acorn: 28, column: 24, candelabrum: 28, wall: 22, span: 27, poled: 30 }[kind], both = r.w > 15;
+      const kind = this.style(this.p, r), gap = { cobra: 36, led: 36, bracket: 33, blade: 33, slim: 31, acorn: 28, saucer: 28, column: 24, candelabrum: 28, wall: 22, span: 27, poled: 30 }[kind], both = r.w > 15;
       const [s0, s1] = this.span(r, 2.5), n = Math.max(1, Math.round((s1 - s0) / gap)), wired = this.wiredOn.get(r), start = hash(r.id, 68) < 0.5 ? 1 : -1;
       if (s1 - s0 < 4) continue;
       for (let i = 0; i < n; i++) for (const e of both ? [0, 1] : [0]) {
@@ -353,7 +354,7 @@ export class Furniture {
         const { dx, dz } = this.p, off = w.half + 0.5, x = this.p.x - dz * off * side, z = this.p.z + dx * off * side;
         id++;
         // built-up on some side, or it is a wood and has none; and not in the light of a street
-        if (Math.max(this.built.density(x, z), this.built.density(x + 90, z), this.built.density(x - 90, z), this.built.density(x, z + 90), this.built.density(x, z - 90)) < 0.08) continue;
+        if (Math.max(this.built.density(x, z), this.built.density(x + 90, z), this.built.density(x - 90, z), this.built.density(x, z + 90), this.built.density(x, z - 90)) < (this.doc.lamps ? 0.02 : 0.08)) continue;
         if (!this.open(x, z) || !this.clear(x, z, 0.5) || this.overlooked(x, z) || this.lampNear(x, z, 20)) continue;
         const b = this.roads.beside(x, z, 16), by = this.roads.beside(x, z, 60);
         if (by?.road.open && this.built.density(x, z) < 0.08) continue; // a path in the country

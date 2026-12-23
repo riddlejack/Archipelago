@@ -7,6 +7,8 @@
   "terms": "CC0-1.0",
   "view": {"at": [39.16695, -86.52265], "bearing": 350, "when": "2025-10-24T16:30"},
   "touches": [
+    {"road": "39.166619,-86.522288", "surface": "bricks", "why": "red brick in the state's 7.5 cm aerial photos of 2025 and 2026"},
+    {"road": "39.166901,-86.525786", "surface": "bricks", "why": "red brick in the state's 7.5 cm aerial photos of 2025 and 2026"},
     {"thing": "Indiana Memorial Union, part 5", "at": "39.167436,-86.524199", "turn": 0, "instead": false, "why": "Tower 16.2 m square, corner parapets 34.5 m over the steps, middle ones 33.3, set-offs on the north at 18.1 and 14.8 m, by the 2026 laser; windows, porch and carving counted on open photos; the rest as for the first part", "parts": [
       {"is": "wall", "of": "stone", "colour": "#cfc6b2", "stones": 0.45, "from": [2.16, -23.3], "to": [-2.16, -23.3], "foot": 31.09, "tall": 2.45, "thick": 0.5},
       {"is": "block", "of": "stone", "colour": "#cdc4b0", "stones": 0.45, "size": [1.1, 0.22, 0.5], "at": [1.95, 33.54, -23.3]},

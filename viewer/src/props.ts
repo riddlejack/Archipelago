@@ -258,6 +258,17 @@ const acorn = (): LampShape => ({
   }, 45, 300, 2.2, 2.6), light: [0, 3.88, 0], lumen: 0.5, tone: WARM,
 });
 
+/** American campuses since the sixties: a plain dark post with a wide shallow bowl of frosted glass on it, under a flat lid. */
+const saucer = (): LampShape => ({
+  ...both((k, near) => {
+    k.paint(0x2b2622, 0.5, 0.35).bar([[0, 0, 0], [0, 3.72, 0]], 0.057, 0.057, near ? 16 : 5);
+    if (near) k.turned([[0.13, 0], [0.13, 0.02], [0.07, 0.035]], 0, 0, 16).paint(0x1c1a18, 0.6, 0.3).box(0.055, 0.15, 0.01, 0, 0.55, -0.056);
+    k.paint(0x231f1c, 0.5, 0.3).turned([[0.057, 3.62], [0.075, 3.66], [0.08, 3.78], [0.135, 3.82], [0.14, 3.88], [0.12, 3.885]], 0, 0, near ? 18 : 6);
+    k.paint(0xe9dfc4, 0.42, 0, GLOW.lamp).turned([[0.13, 3.86], [0.33, 3.875], [0.4, 3.93], [0.405, 3.99], [0.385, 4.14]], 0, 0, near ? 28 : 9);
+    k.paint(0x3a3633, 0.55, 0.3).turned([[0.395, 4.135], [0.4, 4.165], [0.3, 4.2], [0, 4.225]], 0, 0, near ? 28 : 9);
+  }, 45, 300, 2.2, 2.6), light: [0, 4.0, 0], lumen: 0.55, tone: WARM,
+});
+
 const lantern = (k: Kit, near: boolean, y: number, z: number, x0 = 0): void => {
   k.paint(IRON, 0.5, 0.35);
   if (near) for (const [x, w] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) k.bar([[x0 + x * 0.1, y, z + w * 0.1], [x0 + x * 0.165, y + 0.42, z + w * 0.165]], 0.011, 0.011, 4);
@@ -312,7 +323,7 @@ const poled = (): LampShape => ({
     k.paint(0xf4f4ee, 0.3, 0, GLOW.lamp).box(0.14, 0.03, 0.46, 0, 5.405, 1.15);
   }, 40, 300, 5.3, 1.3), light: [0, 5.35, 1.15], lumen: 0.5, tone: WHITE,
 });
-export const LAMPS = { cobra: cobra(false), led: cobra(true), bracket: bracket(false), blade: bracket(true), slim, acorn, column, candelabrum, wall, span, poled };
+export const LAMPS = { cobra: cobra(false), led: cobra(true), bracket: bracket(false), blade: bracket(true), slim, acorn, saucer, column, candelabrum, wall, span, poled };
 export type LampKind = keyof typeof LAMPS;
 
 // ------------------------------------------------------------------------------------------------------------ the rest
