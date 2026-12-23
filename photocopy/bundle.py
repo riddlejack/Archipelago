@@ -49,12 +49,12 @@ class Writer:
 
 def _colour(w: World, W: Writer, r: int) -> str:
     c = relief.bands(w, w.data["colours"][r], w.ground[r], w.grids[r].cell) if r == 1 else w.data["colours"][r]
-    return W.image(f"colour{r}", srgb8(dress.dress(c, w.data["classes"][r], dress.tints(w.data.get("seen", {})))), 90)
+    return W.image(f"colour{r}", srgb8(dress.dress(c, w.data["classes"][r], dress.tints(w.data.get("seen", {}), w.data.get("witness")))), 90)
 
 
 def growing(w: World, W: Writer, doc: dict) -> None:
     """Trees and low plants, without those a photo has shown are not there (unfold.py)."""
-    T, tint = w.data["trees"], dress.tints(w.data.get("seen", {}))
+    T, tint = w.data["trees"], dress.tints(w.data.get("seen", {}), w.data.get("witness"))
     if len(T):
         rng = np.random.default_rng(3)
         rec = np.zeros(len(T), dtype=[("p", "<f4", 3), ("a", "u1", 4), ("c", "u1", 4)])

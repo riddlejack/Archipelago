@@ -130,3 +130,12 @@ def test_an_edited_photo_gives_the_same_paint():
     ratio = lambda v: np.log([v[0] / v[1], v[2] / v[1]])
     assert np.abs(ratio(pushed) - ratio(plain)).max() > 0.2
     assert np.abs(ratio(mended) - ratio(plain)).max() < 0.08
+
+
+def test_shops_and_what_photos_say_are_kept_apart(world):
+    from photocopy import build
+    # who sits outside which door is one list, what photos showed of the walls another, and raising the houses twice doubles neither
+    n = len(world.data.get("shopfronts", []))
+    assert isinstance(world.data.get("fronts", {}), dict)
+    build.restand(world)
+    assert len(world.data.get("shopfronts", [])) == n and isinstance(world.data.get("fronts", {}), dict)

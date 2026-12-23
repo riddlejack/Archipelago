@@ -348,6 +348,19 @@ def _f35(path):
     return float(Image.open(path).getexif().get_ifd(ExifTags.IFD.Exif).get(ExifTags.Base.FocalLengthIn35mmFilm) or 28)
 
 
+def _ask_others(w, a) -> None:
+    """What colour things here really are, from the photos of others. The world does without if they can't be had."""
+    from . import witness
+    from .net import Unavailable
+    if a.no_others:
+        return
+    try:
+        if not witness.gather(w):
+            print("  nobody else's photos to check the colours by")
+    except Unavailable as e:
+        print(f"  colours not checked against others' photos: {e}")
+
+
 def make(a):
     from . import build, bundle, photo
     s = photo.read(a.photo) if a.photo else None
@@ -358,6 +371,7 @@ def make(a):
     t = a.when or (datetime.fromisoformat(s.utc) if s and s.utc else None)
     w = build.gather(*at, _local(*at, t), look, use_lidar=not a.no_lidar, own=a.ground)
     build.build(w)
+    _ask_others(w, a)
     name = a.title or w.place.get("village") or w.place.get("locality") or w.place.get("county") or w.place.get("region") or "World"
     a.out = a.out or Path("worlds") / _slug(a.name or (Path(a.photo).stem if a.photo else name))
     out = Path(a.out)
@@ -436,6 +450,7 @@ def album(a):
             if not (out / "build.pkl").is_file():
                 w = build.gather(la, lo, _local(la, lo, datetime.fromisoformat(g[0].utc) if g[0].utc else None), g[0].bearing if len(g) == 1 else None)
                 build.build(w)
+                _ask_others(w, a)
                 bundle.write(w, out, w.place.get("village") or w.place.get("locality") or w.place.get("county") or w.place.get("region") or "World")
                 save(w, out)
             w = load(out)
@@ -522,6 +537,7 @@ def main(argv=None):
         g.add_argument("--people", help="your own mask of them, white over people")
         g.add_argument("--people-at", type=float, help="how far from the camera they stand, metres")
         g.add_argument("--no-people", action="store_true", help="do not look for people")
+        q.add_argument("--no-others", action="store_true", help="do not look at openly licensed photos others took near by for the true colours of the place")
         q.add_argument("--flat", action="store_true", help="leave the photo a flat picture; do not stand up what it shows")
         g = q.add_argument_group("the label")
         for k in ("title", "credit", "licence", "url"):

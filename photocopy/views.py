@@ -155,6 +155,38 @@ def _streets(w, reach: float) -> list[tuple]:
     return out
 
 
+def _falls(w, reach: float) -> list[tuple]:
+    """Looks at the waterfalls, each from dry open ground before its foot, back far enough to take all of it in."""
+    out = []
+    wet = {r: m for r, m in w.data.get("wet", {}).items() if m is not None}
+    for q in w.data.get("falls") or []:
+        foot, high = np.array(q["foot"], float), float(q["high"])
+        if high < 4 or math.hypot(foot[0], foot[2]) > 1.6 * reach + 2 * high:
+            continue
+        way, best = math.atan2(q["way"][0], -q["way"][1]), None
+        lip = np.array([foot[0], q["top"], foot[2]])
+        for back in (1.6, 2.0, 1.3, 2.6, 3.4, 1.0):
+            for side in (0, 18, -18, 36, -36, 54, -54):
+                a, d = way + math.radians(side), back * max(high, 9)
+                x, z = foot[0] + d * math.sin(a), foot[2] - d * math.cos(a)
+                y, top = float(w.height(x, z)[0]), float(w.height(x, z, "top")[0])
+                near = w.height(x + np.array([2.0, -2, 0, 0]), z + np.array([0, 0, 2.0, -2]))
+                r = 0 if w.grids[0].contains(x, z, 5) else 1
+                if top - y > .5 or np.abs(near - y).max() > 1.6 or r in wet and w.grids[r].sample(wet[r].astype(np.float32), np.array([x]), np.array([z]))[0] > .05:
+                    continue
+                yaw = math.degrees(math.atan2(foot[0] - x, z - foot[2])) % 360
+                f = sight.fan(w, np.array([x, y + EYE, z]), yaw - 6, yaw + 6, STEP, far=6000)
+                P = lip + (foot - lip) * np.array([.02, .25, .5, .75, .95])[:, None]
+                seen = float(np.mean(f.sees(P, 2.0)))
+                v = 1.6 * seen - .25 * abs(back - 1.8) - .006 * abs(side) - .3 * min(abs(y - foot[1]) / max(high, 9), 1)
+                if seen > .55 and (best is None or v > best[0]):
+                    best = v, x, z, yaw, math.degrees(math.atan2(foot[1] + .5 * high - y - EYE, d)), f
+        if best:
+            v, *spot = best
+            out.append((2.6 + v + .8 * min(math.log2(high / 4) / 4, 1.2) - .4 * math.hypot(foot[0], foot[2]) / reach, *spot, q.get("name")))
+    return out
+
+
 def _name(w, yaw, water, f, held: float = 0) -> str:
     """What the look is of: a named summit or building in the middle of it, else the water, else only the way it faces."""
     best, (x, y, z) = None, f.eye
@@ -203,6 +235,10 @@ def find(w, reach: float = 380, many: int = 5) -> list[dict]:
         if w.look is not None:
             v -= .9 * float(np.clip((_between(yaw, w.look) - 20) / 60, 0, 1))
         rows.append((float(v), x, z, yaw % 360, 0.0, 12.0, street or ""))
+    for v, x, z, yaw, up, _, name in _falls(w, reach):
+        if w.look is not None:
+            v -= .9 * float(np.clip((_between(yaw, w.look) - 20) / 60, 0, 1))
+        rows.append((v, x, z, yaw, 0.0, up, (name or "The waterfall",)))
     rows.sort(key=lambda r: -r[0])
     out, names = [], set()
     for v, x, z, yaw, wet, level, f in rows:
@@ -210,14 +246,14 @@ def find(w, reach: float = 380, many: int = 5) -> list[dict]:
             break
         if any(math.hypot(x - o["x"], z - o["z"]) < 90 and _between(yaw, o["yaw"]) < 80 or math.hypot(x - o["x"], z - o["z"]) < 25 for o in out):
             continue
-        road = isinstance(f, str)
+        road, fall = isinstance(f, str), isinstance(f, tuple)
         if road and sum(o["name"].startswith("Along ") for o in out) == 3:
             continue
-        name = f"Along {f or 'the street'}" if road else _name(w, yaw, wet, f, float(_village(f, houses)[int(_between(f.az, yaw).argmin())]))
+        name = f"Along {f or 'the street'}" if road else f[0] if fall else _name(w, yaw, wet, f, float(_village(f, houses)[int(_between(f.az, yaw).argmin())]))
         if name in names:
             continue
         names.add(name)
-        out.append(dict(name=name, x=round(float(x), 2), z=round(float(z), 2), y=round(float(w.height(x, z)[0]) + EYE, 2), yaw=round(yaw, 1), pitch=round(float(np.clip(level * .35 - 1, -7, 9)), 1), score=round(v, 3)))
+        out.append(dict(name=name, x=round(float(x), 2), z=round(float(z), 2), y=round(float(w.height(x, z)[0]) + EYE, 2), yaw=round(yaw, 1), pitch=round(float(np.clip(level - 3, -15, 40) if fall else np.clip(level * .35 - 1, -7, 9)), 1), score=round(v, 3)))
         if len(out) == many:
             break
     return out

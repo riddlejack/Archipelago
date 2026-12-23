@@ -950,7 +950,6 @@ def raise_all(w, log) -> None:
     where = fa.region(w.place, lat, lon, w.origin_elevation)
     from . import landmarks
     raw = []
-    w.data["shopfronts"] = []  # where the shops open on the street, for whoever sits outside them (folk_spots.py)
     said = fronts.merge(w)
     found = [q for q in _footprints(w) if not said.get(q[0]["id"], {}).get("gone")]
     for p, poly, near in _apart(w, found, landmarks.know(w, found)):
@@ -1090,6 +1089,7 @@ SLENDER = {"tower", "chimney", "lighthouse", "monument", "silo", "church", "cath
 
 def _shops(w, jobs, close) -> list[dict]:
     """Give each named place on the map a stretch of the nearest street front. Returns the shops; jobs learn their rows."""
+    w.data.pop("shopfronts", None)  # told again each time the houses are raised
     places = []
     for f in w.data["near"].get("place", []):
         k = fa.shop_kind(f.props.get("basic_category"))

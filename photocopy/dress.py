@@ -127,10 +127,11 @@ def edit(one: dict, hue: tuple[float, float], but=None) -> tuple[np.ndarray, flo
 
 
 def unedited(one: dict, seen: np.ndarray) -> np.ndarray:
-    """What to multiply a linear colour in a photo by to have it as it is, going by the things in the photo whose colour is known."""
+    """What to multiply a linear colour in a photo by to have it as it is, going by the ground in it, whose colour is known.
+    Leaves have no say in what a wall is painted: they shine with the sky's blue, whatever the edit."""
     hue, off = _parts(seen)[1:], np.zeros(2)
     for _ in range(3):  # what it was before the edit says which part of the edit was its
-        e, sure = edit(one, hue - off)
+        e, sure = edit(one, hue - off, "trees")
         off = e * sure
     return np.exp([-off[0], 0.0, -off[1]])
 
@@ -204,20 +205,27 @@ def _shared(one: dict) -> float | None:
     return a[np.searchsorted(np.cumsum(a[:, 1]), a[:, 1].sum() / 2), 0] if len(a) else None
 
 
-def rocks(seen: dict, ground: dict):
-    """What to multiply a cliff by, given heights, from every photo's reading of it and of the ground; None if none has seen one."""
+def rocks(seen: dict, ground: dict, said: dict | None = None):
+    """What to multiply a cliff by, given heights, from every photo's reading of it and of the ground, and from what others' photos
+    of these cliffs agree on (witness.py); None if none has seen one."""
+    from .witness import agree
+    many = agree(said or {}).get("rock")
     much = [v["light"] - _shared(ground[k]) for k, v in seen.items() if v and ground.get(k) and _shared(ground[k]) is not None]
-    said = [left(ground.get(k) or {}, v["hue"], v.get("own", (0.05, -0.2)), most=1.5 * OFF) for k, v in seen.items() if v]  # a face is hardly seen from above: its measured colour is that of what fell off it
+    hues = [left(ground.get(k) or {}, v["hue"], v.get("own", (0.05, -0.2)), most=1.5 * OFF) for k, v in seen.items() if v]  # a face is hardly seen from above: its measured colour is that of what fell off it
     seen = [v for v in seen.values() if v]
-    if not seen:
+    if not seen and not many:
         return None
     n = np.array([v["n"] for v in seen], float) ** .5
-    r, b = np.average(said, axis=0, weights=n)
+    r, b = np.average(hues, axis=0, weights=n) if seen else (0.0, 0.0)
+    if many:
+        r, b = _agreed((r, b), many, 3 * OFF)
     m = np.exp([r, 0.0, b])
     m /= (m * LUMA).sum() / LUMA.sum()
     m *= np.exp(np.clip(.7 * np.mean(much), -.12, .55)) if much else 1  # dark may only be shade; bright can only be the stone
 
     def at(y: np.ndarray) -> np.ndarray:
+        if not seen:
+            return np.broadcast_to(m, (len(y), 3))
         beds = sum(k * np.stack([np.interp(y, v["y"], np.array(v["beds"])[:, q], 0, 0) for q in range(3)], -1) for k, v in zip(n, seen)) / n.sum()
         light = (beds @ LUMA)[:, None]  # half of that may be shade
         # one bed is redder than the next in the place too, but an edit draws them further apart
@@ -225,8 +233,16 @@ def rocks(seen: dict, ground: dict):
     return at
 
 
-def tints(seen: dict) -> dict:
-    """What to multiply each kind by, from every photo's reading."""
+def _agreed(one, many: tuple[np.ndarray, float], most: float) -> np.ndarray:
+    """A hue by one's own photos, drawn to what many people's agree on as far as they do."""
+    v, trust = many
+    return np.asarray(one) * (1 - trust) + np.clip(v * .9, -most, most) * trust
+
+
+def tints(seen: dict, said: dict | None = None) -> dict:
+    """What to multiply each kind by, from every photo's reading and from what others' photos of the place agree on (witness.py)."""
+    from .witness import agree
+    others = agree(said or {})
     sums: dict = {}
     for one in seen.values():
         lum, shared = [k for k in one if k != "trees"], _shared(one)
@@ -235,9 +251,14 @@ def tints(seen: dict) -> dict:
             s = sums.setdefault(k, [np.zeros(3), 0.0])
             s[0] += t * v[3] ** 0.5
             s[1] += v[3] ** 0.5
+    for k in others:
+        if k != "rock":
+            sums.setdefault(k, [np.zeros(3), 0.0])
     out = {}
     for k, (t, n) in sums.items():
-        l, a, b = np.clip(t / n, *((-1, 1) * np.array([[0.45, OFF, OFF]]).T).T)
+        l, a, b = np.clip(t / n if n else t, *((-1, 1) * np.array([[0.45, OFF, OFF]]).T).T)
+        if k in others:
+            a, b = _agreed((a, b), others[k], 1.5 * OFF)
         m = np.exp([a, 0.0, b])
         out[k] = (m * np.exp(l) / float((m * LUMA).sum() / LUMA.sum())).astype(np.float32)
     return out

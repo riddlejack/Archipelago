@@ -137,7 +137,7 @@ def _colour(w, a: dict) -> np.ndarray | None:
     if a["sat"] is None or w.data["sats"][2] is None:
         return None
     x, z = g.centres()
-    told = dress.dress(w.data["colours"][2], w.data["classes"][2], dress.tints(w.data.get("seen", {})))
+    told = dress.dress(w.data["colours"][2], w.data["classes"][2], dress.tints(w.data.get("seen", {}), w.data.get("witness")))
     j, i = (np.clip(np.rint(q).astype(int), 0, o.n - 1) for q in o.rc(x, z))
     s = surface.relight(a["sat"], w.data["classes"][2][j, i], a["ground"], g.cell)
     c = np.stack([o.sample(told[..., b], x, z) for b in range(3)], -1)
