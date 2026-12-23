@@ -6,7 +6,7 @@ import { CUT, TILE } from './trimmings-shapes';
 import { shown } from './signs';
 import type { WorldDoc } from './load';
 
-export const PARTS = ['box', 'ledge', 'moulding', 'arch', 'bracket', 'post', 'pole', 'windowUnit', 'fanUnit', 'awning', 'dish', 'lantern', 'swanNeck', 'leaves', 'sheet', 'board', 'pool'] as const;
+export const PARTS = ['box', 'ledge', 'moulding', 'arch', 'peak', 'bracket', 'post', 'pole', 'windowUnit', 'fanUnit', 'awning', 'dish', 'lantern', 'swanNeck', 'leaves', 'sheet', 'board', 'pool'] as const;
 export type Part = (typeof PARTS)[number];
 /** numbers for one thing: x y z yaw, width height depth shear, r g b code, pitch, out from the wall, extra, how far off it is seen + 256 x quarter metres over the ground */
 export const EACH = 16;
@@ -146,10 +146,12 @@ export class Layout {
           const deep = !f.surround ? 0.05 : hoods ? 0.13 : 0.10;
           if (o.sill > 0.2) this.put('ledge', u, y - (f.surround ? 0.12 : 0.055), 0, span, f.surround ? 0.12 : 0.055, deep, trim, stone, front ? 105 : 62);
         }
-        if (front && f.surround) {
+        const crowned = front && !facet && f.frieze > 0 && k === w.floors - 1; // the band over the top row is all the hood it has
+        if (front && f.surround && !crowned) {
           const wide = o.ww + 0.28, arch = f.arched && k === w.floors - f.arched ? 2 : f.arch, drop = arch === 1 ? o.ww * 0.1 : arch === 2 ? -o.ww * 0.5 : 0;
           if (f.surround >= 2) {
             if (drop) this.put('arch', u, top, 0, wide, 0.24, hoods ? 0.15 : 0.06, trim, stone, 75, { extra: drop });
+            else if (hoods && f.peaked) this.put('peak', u, top + 0.02, 0, wide + 0.12, 0.42, 0.15, trim, stone, 110);
             else if (hoods && !(under && w.mask)) {
               // a hood on two brackets
               this.put('moulding', u, top + 0.10, 0, wide + 0.10, 0.17, 0.19, trim, stone, 95);
@@ -199,9 +201,26 @@ export class Layout {
 
   // ------------------------------------------------------------------------------------------------- lines along the wall
 
+  /** What somebody told of: courses of darker brick at the feet and heads of the windows, and a smooth band over the top row. */
+  private belts(): void {
+    const { w } = this, f = w.f, usual = opening(w, false), dark = dim(f.wall, 0.34);
+    for (let k = 0; k < w.floors; k++) {
+      const y = w.first + k * w.storey, last = k === w.floors - 1;
+      if (f.belts) this.put('ledge', w.L / 2, y + usual.sill - 0.17, 0, w.L, 0.075, 0.03, dark, SKIN.brick, 90);
+      if (f.frieze > 0 && last) { this.put('ledge', w.L / 2, y + usual.sill + usual.wh, 0, w.L, f.frieze, 0.05, f.trim, SKIN.stone, 160); continue; }
+      let from = 0; // between the windows, under the ears of their hoods
+      for (let i = 0; f.belts && i <= w.bays; i++) {
+        const o = i < w.bays ? windowAt(w, i, k, usual) : null, to = o ? o.u - o.ww / 2 - 0.1 : w.L;
+        if (to - from > 0.1) this.put('ledge', (from + to) / 2, y + usual.sill + usual.wh - 0.31, 0, to - from, 0.075, 0.03, dark, SKIN.brick, 90);
+        if (o) from = o.u + o.ww / 2 + 0.1;
+      }
+    }
+  }
+
   private courses(): void {
     const { w } = this, f = w.f;
     if (w.face === BACK || f.type === 1 || f.type === 2) return;
+    if (w.face === FRONT && w.bays > 0 && (f.belts || f.frieze > 0)) this.belts();
     // the line between floors stands out as much as it is drawn strong
     if (f.band >= 0.3 && !(f.band >= 0.9 && f.surround === 1)) for (let k = f.band >= 0.7 && w.face === FRONT ? 1 : 0; k <= w.floors - (w.f.out ? 1 : 0); k++) this.put('moulding', w.L / 2, w.first + k * w.storey, 0, w.L, 0.2, 0.05 + f.band * 0.09, mix(f.wall, f.trim, 0.94), SKIN.stone, 110);
     // brackets under the cornice, in pairs or one by one
@@ -433,8 +452,8 @@ export class Layout {
       for (let i = 0, n = Math.round(w.storey / 0.26); i < n; i++) { const t = (i + 0.5) / n; this.put('ledge', v + way * (t - 0.5) * run, y + t * w.storey, 0.41, 0.17, 0.022, 0.53, c, SKIN.iron, 70); }
       if (this.r(90, k) < 0.16) this.pot(a + 0.35 + this.r(91, k) * (W - 0.7), y + 0.02, 0.62);
     }
-    const y0 = w.first + step, foot = Math.max(w.ground, this.level(a + 0.4, D)) + 2.75;
-    if (y0 - foot > 0.6) this.cut(CUT.ladder, a + 0.42, foot, D - 0.09, 0.44, y0 + 0.9 - foot, c, R);
+    const y0 = w.first + step, shop = w.low === SHOPS, foot = shop ? w.first - 0.25 : Math.max(w.ground, this.level(a + 0.4, D)) + 2.75; // over a shop it is kept drawn up, clear of the sign
+    if (shop || y0 - foot > 0.6) this.cut(CUT.ladder, a + 0.42, foot, D - 0.09, 0.44, y0 + (shop ? 1.9 : 0.9) - foot, c, R);
     if (w.f.flat) {
       const y = w.first + last * w.storey + step, top = w.first + w.floors * w.storey + Math.max(w.f.tall, 0.2) + 0.95, z = Math.min(0.98, Math.max(0.6, w.f.out + 0.12));
       if (top - y < 8) this.cut(CUT.ladder, b - 0.45, y, z, 0.42, top - y, c, R);

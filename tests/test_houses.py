@@ -3,11 +3,12 @@
 import json
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace as NS
 
 import numpy as np
 import shapely
 
-from photocopy import buildings, facades as fa, facing, houses, library
+from photocopy import buildings, facades as fa, facing, houses, library, once
 
 
 class W:
@@ -26,6 +27,27 @@ def test_words_become_a_house():
     f = houses.dressed(t, fa.FAMILIES["cast iron loft"])
     assert (f.name, f.fh, f.ww, f.wh, f.sill, f.skin, f.cornice, f.blind, f.told) == ("tenement", 3.5, .9, 2.0, .8, fa.BRICK, (.8, 2.0), 2, True)
     assert t["height"] == 17.4 and t["laid"] == "brick-buff-face"
+
+
+def test_hoods_belts_and_a_band_fit_in_one_number():
+    w = W()
+    assert houses.tell(w, [{"house": "1d38e925", "hoods": "peak", "belts": True, "frieze": .5, "blind": 2, "arched": 3}]) == []
+    f = houses.dressed(w.data["fronts"]["told"]["1d38e925-aa"], fa.FAMILIES["tenement"])
+    say = int(buildings.assemble([job(f)], ["a"])["facts"][0, 55])
+    assert f.surround == fa.HOOD and (say % 8, say >> 3 & 1, say >> 4 & 7, say >> 7 & 1, say >> 8 & 1, (say >> 9) / 10) == (2, 0, 3, 1, 1, .5)
+
+
+def test_a_row_of_old_houses_goes_on_over_the_lot_of_a_tower():
+    street = NS(geom=shapely.LineString([(-40, -5), (80, -5)]), props={"subtype": "road", "class": "residential"})
+    w = NS(data={"near": {"segment": [street]}, "fronts": {}})
+    row = [(dict(id=f"h{i}", height=17.0 + i % 2), shapely.box(x, 0, x + 8, 20), True) for i, x in enumerate((0, 8, 38, 46))]
+    tower = (dict(id="tower", height=64.0), shapely.box(16, 0, 38, 22), True)
+    got = once.rows(w, [*row, tower], {"tower": {"gone": True}})
+    assert len(got) == 3 and all(15 < p["height"] < 19 for p, _, _ in got)
+    assert all(q.distance(street.geom) < 5.1 for _, q, _ in got) and shapely.union_all([q for _, q, _ in got]).difference(tower[1]).area < 1e-6
+    assert once.rows(w, [*row, tower], {}) == []  # it stands
+    w.data["fronts"]["told"] = {"tower": {"gone": True}}
+    assert once.rows(w, [*row, tower], {"tower": {"gone": True}}) == []  # somebody knows the lot was empty
 
 
 def test_what_is_not_understood_is_said():

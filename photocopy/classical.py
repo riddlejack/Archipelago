@@ -253,8 +253,11 @@ def wall(M, j, s: Side, y1: float, q: Order, look, front: bool, near=True, axes=
         if N and not narrow:
             ms.windows(M, s, ey + 0.1, y1 - A * 0.14, N, w * 0.8, min(A * 0.36, w * 0.9), A * 0.24, 0)
         for i, u in enumerate(bays_ if not even and not narrow else []):
-            o.opening(M, a, d, u, w if even else min(wide[i] * 0.3, A * 0.42), ey + A * 0.26, ey + A * 0.64, 0, HOLE, frame=0.28, proud=0.2)
+            if wide[i] - q.r * 1.7 > 2.2 and free(M, o.at(a, d, u), d, ey, min(wide[i] * 0.3, A * 0.42) + 0.6):  # not where the strips on either side leave no wall for it
+                o.opening(M, a, d, u, min(wide[i] * 0.3, A * 0.42), ey + A * 0.26, ey + A * 0.64, 0, HOLE, frame=0.28, proud=0.2)
         for u in done:
+            if not free(M, o.at(a, d, u), d, ey, q.r * 1.7):
+                continue
             o.strip(M, a, d, u, q.r * 1.7, ey + 0.05, y1 - A * 0.12, max(0.1, q.r * 0.2))
     return done
 
@@ -592,10 +595,23 @@ def raise_masses(j, M, A, look, rng, measured=False):
         x = 1.6 * q.r + 0.5 * (u[len(u) // 2 + 1] - u[len(u) // 2 - 2])
         mid = 0.5 * (u[len(u) // 2 - 1] + u[len(u) // 2]) if len(u) % 2 == 0 else u[len(u) // 2]
         a, b = (tuple(d * v + np.array(o.out(d)) * w.max()) for v in (mid - x, mid + x))
+        from .landmarks import inscribed
+        if text := inscribed(j.tags):
+            k = np.array(o.out(d)) * (q.r * 0.42 + 0.06)
+            o.inscribe(M, tuple(np.array(a) + k), d, float(np.hypot(*(np.array(b) - a))) / 2, y - q.high * 0.62, q.high * 0.30, text, room=0.94 * float(u[-1] - u[0]))
         o.pediment(M, a, b, y, min(0.36 * x, (min(t[1] for t in temple) - y) * 0.85), q.r * 0.8, q.high * 0.22)
     if j.near and not colonnade and g - j.base > 0.5:
         steps(M, j, doorstep, front, min(g - j.base, 4.5))
     return max(m.peak for m in A), measured, all(m.kind == roofs.FLAT for m in A)
+
+
+def free(M, c, d, y, w) -> bool:
+    """Whether nothing hangs yet where something w wide is to hang on an upper wall: masses of one building overlap, and each is dressed by itself."""
+    had = M.__dict__.setdefault("hung", [])
+    if any(math.hypot(c[0] - x, c[1] - z) < (w + v) / 2 - 0.05 and abs(y - t) < 2 and d[0] * e[0] + d[1] * e[1] > .9 for x, z, e, t, v in had):
+        return False
+    had.append((*c, d, y, w))
+    return True
 
 
 def wall_attic(M, s: Side, y0, y1, q: Order, axes):
@@ -605,10 +621,12 @@ def wall_attic(M, s: Side, y0, y1, q: Order, axes):
         return
     g = [0.0] + [x for x in axes if 1 < x < s.L - 1] + [s.L]
     for x0, x1 in zip(g, g[1:]):
-        if x1 - x0 > 3:
+        if x1 - x0 - q.r * 1.8 > 2.2 and free(M, o.at(s.a, s.d, (x0 + x1) / 2), s.d, y0, min((x1 - x0) * 0.32, A * 0.36) + 0.7):  # not where the strips on either side leave no wall for it
             o.opening(M, s.a, s.d, (x0 + x1) / 2, min((x1 - x0) * 0.32, A * 0.36), y0 + A * 0.24, y0 + A * 0.64, 0, HOLE, frame=0.35, proud=0.25)
-    for x in axes:
-        o.pilaster(M, s.a, s.d, min(max(x, q.r), s.L - q.r), q.r * 1.8, y0 + 0.05, y1 - A * 0.1, 0.3, rich=False)
+    for x in (min(max(x, q.r), s.L - q.r) for x in axes):
+        if not free(M, o.at(s.a, s.d, x), s.d, y0, q.r * 1.8):
+            continue
+        o.pilaster(M, s.a, s.d, x, q.r * 1.8, y0 + 0.05, y1 - A * 0.1, 0.3, rich=False)
 
 
 def pier(M, c, y0, y1, r, sides=10):

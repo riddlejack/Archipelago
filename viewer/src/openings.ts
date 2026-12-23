@@ -25,6 +25,8 @@ export interface Facts {
   rhythm: number; proud: number; slab: number; balconies: number;
   /** what somebody told of it: the colour of its cornice, every how many windows one is bricked up, which floor from the top has round heads */
   crown: number[]; blind: number; arched: number;
+  /** hoods cut to a low peak; dark courses at the feet and heads of the windows; the metres of smooth band over the top row */
+  peaked: boolean; belts: boolean; frieze: number;
 }
 
 export function readFacts(F: Float32Array, stride: number, b: number): Facts {
@@ -35,7 +37,8 @@ export function readFacts(F: Float32Array, stride: number, b: number): Facts {
     ww: at(20), wh: at(21), sill: at(22), arch: at(23), surround: at(27), band: at(29), base: at(30), top: at(33), near: at(35) > 0.5, flat: at(37) > 0.5, balcony: at(38), seed: at(39),
     out, tall: (Math.floor(c / 100) % 1000) / 100, brackets: c >= 100000,
     rhythm: stride > 40 ? at(40) % 8 : 0, proud: stride > 40 ? at(41) : 0, slab: stride > 40 ? at(42) : 0, balconies: stride > 40 ? Math.round(at(49)) : 0,
-    crown: told && at(52) >= 0 ? [at(52), at(53), at(54)] : [at(8), at(9), at(10)], blind: say % 8, arched: say >> 4,
+    crown: told && at(52) >= 0 ? [at(52), at(53), at(54)] : [at(8), at(9), at(10)], blind: say % 8, arched: (say >> 4) & 7,
+    peaked: ((say >> 7) & 1) > 0, belts: ((say >> 8) & 1) > 0, frieze: (say >> 9) / 10,
   };
 }
 

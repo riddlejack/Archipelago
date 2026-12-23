@@ -20,7 +20,7 @@ import shapely
 from scipy.spatial import cKDTree
 
 from . import carpentry, facades as fa, fronts
-from . import geo, roofs, rooftops, vernacular
+from . import geo, once, roofs, rooftops, vernacular
 from . import houses as told_of
 from .facades import linear
 from .roofs import FLAT, Block, facets, rings, triangles
@@ -820,7 +820,7 @@ def record(f: fa.Family, j: Job, colour: dict, top: float, measured: bool, flat:
             *colour["accent"], shutters, f.ww * rng.uniform(.94, 1.06), f.wh * rng.uniform(.95, 1.04), f.sill, f.arch, *f.panes, f.reveal, f.surround,
             cornice, band, f.base + 10 * round(10 * (f.dado[j.seed % len(f.dado)] if f.dado else 0)), f.gh, j.ground, top, j.base, 1.0 if j.near else 0.0, 1.0 if measured else (0.5 if j.tags.get("height") else 0.0), 1.0 if flat else 0.0, f.balcony, (j.seed % 997) / 997,
             f.rhythm[0], f.proud, f.slab, f.pier, *colour["infill"], f.every[0], max(f.stain, .16 if fa.SINCE.get(f.name, 1900) < 1950 else .08), loggia(f, j.seed, j.near), colour["cover"], colour["boards"],
-            *(linear(f.crown) if f.crown else (-1.0, 0.0, 0.0)), f.blind % 8 + 8 * f.stripes + 16 * f.arched]
+            *(linear(f.crown) if f.crown else (-1.0, 0.0, 0.0)), f.blind % 8 + 8 * f.stripes + 16 * (f.arched % 8) + 128 * f.peaked + 256 * f.belts + 512 * min(round(f.frieze * 10), 15)]
 
 
 def weathered(clay, rng):
@@ -1105,7 +1105,11 @@ def raise_all(w, log) -> None:
         from .bridges import supports
         towers = [shapely.union_all([b, *(p for p in supports(w) if p.intersects(b))]) for b in towers]
     decks = [b for b in w.data.get("bridges") or [] if b.outline is not None]
-    found = [q for q in _footprints(w) if q[0].get("class") != "bridge_structure" and not said.get(q[0]["id"], {}).get("gone")]
+    found = [q for q in _footprints(w) if q[0].get("class") != "bridge_structure"]
+    before = once.rows(w, found, said)
+    found = [q for q in found if not said.get(q[0]["id"], {}).get("gone")] + before
+    if before:
+        w.note("houses before the towers", "invented", "", f"{len(before)} old houses on the lots of what was built after the photo, as high as the row they stand in")
     for p, poly, near in _apart(w, found, landmarks.know(w, found)):
         poly = shapely.make_valid(poly.simplify(0.06 if p.get("what") else 0.25 if near else 0.8))
         if poly.geom_type != "Polygon":
@@ -1154,6 +1158,8 @@ def raise_all(w, log) -> None:
                 on = tree.query_nearest(c, max_distance=4, all_matches=False)
                 mean = grounds[int(on[0])] if len(on) else mean
             laser, height = None, p.get("height")
+        elif p.get("once"):
+            laser, height = None, p["height"]  # the laser came after it, and saw what stands there now
         else:
             laser, height = _laser(w, poly, mean, h if (h := p.get("height")) and h > (0 if what else 1.9) else None, near, bool(what))
         grounds.append(mean)

@@ -109,6 +109,9 @@ class Family:
     head: float = 0.0  # how high over the pavement the top row of windows ends, where a photo shows it (fronts.py)
     stairhead: bool = True  # boxes and tanks nobody saw may stand on its roof
     arched: int = 0  # the floor, from the top, whose windows have round heads; 0 none
+    peaked: bool = False  # the hoods over its windows are cut to a low peak
+    belts: bool = False  # darker courses at the feet and heads of the windows
+    frieze: float = 0.0  # metres of smooth band right over the top row of windows, in the trim's colour
 
 
 def F(name, walls, **k):
@@ -430,8 +433,8 @@ FASCIA = {0: "#6b1f1a #1f2a24 #2a211b #8a4a1c #18181a", 1: "#e3d7bd #3b2a20 #2f4
           5: "#caa9a4 #2a2a2c #e6e0d4 #5a7a7a", 6: "#1d3a6a #1f5a4a #a5261d #e6e3dc", 7: "#22303f #7a5a2c #2f4a3a #4a2030 #c9b48c", 8: "#1a1a1d #3a2c1e #22303f"}
 
 # what a shop's sign said before its name was on a map
-TRADES = {0: ("LUNCHEONETTE", "PIZZA", "COMIDAS CHINAS", "RESTAURANT", "COFFEE SHOP"), 1: ("COFFEE SHOP", "BAKERY", "DONUTS", "BAGELS"), 2: ("BAR", "BAR & GRILL", "LIQUORS", "WINES & LIQUORS"),
-          3: ("DELI GROCERY", "MEAT MARKET", "FRUIT & VEGETABLES", "BODEGA", "PICKLES"), 4: ("HOSIERY", "LEATHER GOODS", "SHOES", "MENS WEAR", "FABRICS"), 5: ("BARBER SHOP", "BEAUTY SALON", "UNISEX HAIR"),
+TRADES = {0: ("LUNCHEONETTE", "PIZZA", "COMIDAS CHINAS", "RESTAURANT", "COFFEE SHOP"), 1: ("COFFEE SHOP", "BAKERY", "DONUTS", "BAGELS"), 2: ("BAR", "BAR & GRILL", "TAVERN"),
+          3: ("DELI GROCERY", "MEAT MARKET", "FRUIT & VEGETABLES", "BODEGA", "PICKLES", "LIQUORS", "WINES & LIQUORS"), 4: ("HOSIERY", "LEATHER GOODS", "SHOES", "MENS WEAR", "FABRICS"), 5: ("BARBER SHOP", "BEAUTY SALON", "UNISEX HAIR"),
           6: ("PHARMACY", "LAUNDROMAT", "DRY CLEANERS", "CHECKS CASHED", "TRAVEL"), 7: ("HARDWARE", "FURNITURE", "LAMPS", "LUGGAGE", "ELECTRICAL SUPPLIES", "SHOE REPAIR", "PRINTING"), 8: ("HOTEL", "ROOMS", "REAL ESTATE")}
 
 PLAIN = "#d8d4c8 #b9b6ae #8d9194 #55585a #2b2b2d #6a4a36 #e6e3dc #7d8f99 #2f4a55 #7a2f28"  # fronts whose owner no map names

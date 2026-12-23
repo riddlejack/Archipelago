@@ -925,7 +925,7 @@ def cupola(j, M, A, m, look, front):
         pr = o.dome_profile(r * 0.985, y1, rise, 12 if big and first else 6, rr if lamp else 0)
         o.lathe(M, c, pr, max(12, n), skin)
         if near and look.ribs and r > 2:
-            o.ribs(M, c, pr, 16 if big and first else 8, r * 0.035 + 0.05, TRIM, proud=0.04 + r * 0.008)
+            o.ribs(M, c, pr, 16 if big and first else 8, r * 0.035 + 0.05, skin, proud=0.04 + r * 0.008)
             if big and first:  # rows of little windows between the ribs
                 for row, (t, s) in enumerate(((0.28, 1.0), (0.52, 0.8), (0.72, 0.6))):
                     k = int(t * (len(pr) - 1))
