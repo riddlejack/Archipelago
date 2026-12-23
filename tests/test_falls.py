@@ -124,3 +124,13 @@ def test_the_brink_is_one_smooth_line_and_time_runs_from_it():
     assert np.abs(np.diff(brink[wet])).max() < .6
     assert q[wet, 0, 4].max() < .15 and (np.diff(q[..., 4], axis=1) >= 0).all()
     assert (np.diff(q[wet][:, :, 7], axis=1) > 0).all() and q[0, 1, 7] < 1 / (q.shape[1] - 1)  # finer where it bends
+
+
+def test_nothing_stands_in_a_fall_or_in_its_blast():
+    w = Place()
+    w.data["falls"] = falls.find(w, [dict(poly=shapely.box(-6, -120, 6, 120), kind="river")])
+    f = w.data["falls"][0]
+    x, z = np.array([f["foot"][0], f["foot"][0] + 60, f["foot"][0]]), np.array([f["foot"][2], f["foot"][2], f["foot"][2] + 80])
+    assert falls.struck(w, x, z, np.full(3, 2.0)).tolist() == [True, False, False]
+    w.data["falls"] = []
+    assert not falls.struck(w, x, z, np.full(3, 2.0)).any()
