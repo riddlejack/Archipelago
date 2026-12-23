@@ -381,11 +381,11 @@ tree("royal palm", "Roystonea regia", "palm", 20, 4.1, .27, "#5c793f", "#7f9a45"
      slim=.04, skin=3, stubs=0, booted=.02, scan="palm_ringed", upper=dict(colour="#7d9a4c", above=.765, level=True), flute=.005)
 tree("Mexican fan palm", "Washingtonia robusta", "palm", 21, 2.5, .21, "#6b8046", "#a08e5c", ("#9a9082", "#56493d"), ("Washingtonia *", "Livistona *", "Copernicia *", "Trachycarpus *", "Chamaerops *", "Brahea *", "Pritchardia *"),
      form="palm", base=.82, leader=.93, lean=.03, flare=.7, keep=.62, sprays=130, spray=1.0,
-     frond=dict(fan=True, many=112, long=2.6, leaflets=64, span=4.4, stalk=.46, tips=2.2, open=3.6, young=1.4, dead=.52, old=-1.25, short=.95, skirt=3.4, stem="#7f9148", withered="#8c7857", bends=.52),
+     frond=dict(fan=True, many=112, long=2.6, leaflets=64, span=4.4, stalk=.46, tips=2.2, open=3.6, young=1.4, dead=.52, old=-1.25, short=.95, skirt=3.4, stem="#7f9148", withered="#877b67", bends=.52),
      skin=3, stubs=50, booted=.17, scan="palm_ringed", flute=.005)
 tree("cabbage palm", "Sabal palmetto", "palm", 12, 2.5, .20, "#6f8356", "#a08e5c", ("#8f8378", "#4c4039"), ("Sabal *", "Borassus *", "Corypha *", "Mauritia *", "Hyphaene *", "Bismarckia *", "Cordyline *", "Yucca *", "Pandanus *", "Dracaena *"),
      form="palm", base=.70, leader=.82, lean=.04, flare=.4, keep=.95, sprays=150, spray=1.0,
-     frond=dict(fan=True, many=50, long=2.3, leaflets=76, span=4.8, stalk=.45, tips=1.2, open=2.6, young=1.4, dead=.12, old=-1.15, short=.75, skirt=.5, stem="#838c55", withered="#9a8464"),
+     frond=dict(fan=True, many=50, long=2.3, leaflets=76, span=4.8, stalk=.45, tips=1.2, open=2.6, young=1.4, dead=.12, old=-1.15, short=.75, skirt=.5, stem="#838c55", withered="#94876f"),
      skin=0, stubs=90, booted=.35, scan="palm_ringed", flute=.005)
 tree("tree fern", "Dicksonia antarctica", "palm", 5, 2.5, .18, "#64874c", "#5a4632", ("#5a4234", "#21140e"), ("Cyathea *", "Dicksonia *", "Sphaeropteris *", "Alsophila *", "Cibotium *"),
      form="palm", base=.60, leader=.74, lean=.05, flare=.8, keep=1.0, sprays=440, spray=1.0,
