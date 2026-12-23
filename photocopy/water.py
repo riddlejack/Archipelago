@@ -987,7 +987,13 @@ def banks(w, r: int, k: np.ndarray) -> np.ndarray:
     up = lambda a: a if a.shape == k.shape else a.repeat(2, 0).repeat(2, 1)
     soft = np.isin(k, (surface.SOIL, surface.GRASS, surface.FOREST, surface.SCRUB, surface.FIELD, surface.ROCK, surface.BED))
     k = k.copy()
-    k[up(bare) & soft & ~up(both)] = surface.GRAVEL
+    # and the bare top of a bar, higher than the last flood came, is the same stones and grit: no loam lies there
+    gy, gx = np.gradient(ndimage.gaussian_filter(w.ground[r], 1), g.cell)
+    crown = up(near & (green < .03) & (np.hypot(gx, gy) < .22)) & (k == surface.SOIL)
+    lab, n = ndimage.label(crown | up(bare))
+    if n:
+        crown &= np.isin(lab, np.unique(lab[up(bare) & (lab > 0)]))
+    k[(up(bare) & soft | crown) & ~up(both)] = surface.GRAVEL
     if r == 0 and w.data.get("ocean"):
         sea = w.data["water_sea"][0]
         if sea is not None and sea.any():  # the strip the waves work, where the shore is gentle

@@ -156,14 +156,14 @@ def shores(w, k: np.ndarray, c: np.ndarray) -> np.ndarray:
     lines = np.interp(level, np.arange(400), np.clip(rng.standard_normal(400), -1.6, 1.6)) * np.clip(.55 + .6 * up(_noise(shape, [int(18 * m), int(6 * m)], 33)), 0, 1.3)
     bar = np.clip(up(ndimage.gaussian_filter(stones.astype(np.float32), .7)) * 1.6 - .3, 0, 1) * (k != BED)
     F = up(feed)
-    grit = 1 + .10 * _noise(k.shape, [3, 1], 34)
+    grit = 1 + .06 * _noise(k.shape, [3, 1], 34)
     tone = np.clip(1 + .17 * lines, .6, 1.45) * np.clip(grit, .7, 1.4)
     silt = _step(.7, 1.3, lines)[..., None] * .55
     s = c * tone[..., None]
-    s = s * (1 - silt) + np.array([.225, .190, .138]) * silt
-    s = s * np.array([.97, 1., 1.06]) * (1 - .42 * np.exp(-up(over) / .16 - up(d) / 9))[..., None]
+    s = s * (1 - silt) + np.array([.225, .204, .170]) * silt
+    s = s * np.array([.97, 1., 1.06]) * (1 - .42 * np.exp(-up(over) / .06 - up(d) / 1.8))[..., None]
     # stones first, then scattered seedlings with the grit between them, and turf only at the very back
-    green = (_step(.74, 1.08, F + .16 * up(_noise(shape, [int(5 * m), 2], 35))) * .7)[..., None]
+    green = (_step(.58, 1.02, F + .16 * up(_noise(shape, [int(5 * m), 2], 35))) * .7)[..., None]
     s = s * (1 - green) + np.array([.100, .112, .052]) * np.clip(grit, .8, 1.25)[..., None] * green
     c = c * (1 - bar[..., None]) + s * bar[..., None]
     # and the grass behind it, wherever the river waters it, is brighter than ten-metre pixels can say
