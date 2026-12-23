@@ -129,6 +129,8 @@ def test_in_the_heat_of_a_summer_day_few_of_a_herd_are_out():
     herd = lambda sun, month=8: [s["count"] for k in range(12) for s in life.choose(43.8, -110.5, "steppe", month, sun, dict(open=.8, river=.1), seed=k) if s["name"] == "elk"]
     assert max(herd(45)) <= 4 < 6 <= min(herd(12))
     assert min(herd(28, 10)) >= 6
+    out = lambda sun: [s for k in range(12) for s in life.choose(43.8, -110.5, "steppe", 8, sun, dict(open=.8, river=.1), seed=k) if s["name"] == "elk"]
+    assert all(s.get("shade") for s in out(45)) and not any(s.get("shade") for s in out(12)), "and those keep to the edge of the trees"
 
 
 def test_a_seal_met_once_in_a_while_lies_alone():

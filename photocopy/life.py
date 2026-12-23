@@ -667,6 +667,8 @@ def choose(lat: float, lon: float, kind: str, month: int, sun: float, near: dict
     book = {plan: rs if sum(r.count for r in rs) >= ENOUGH[plan] else [] for plan, rs in book.items()}
     most = {plan: max((r.count for r in rs), default=0) for plan, rs in book.items()}
     pool: dict[str, list] = {}
+    noon = sun > 25 and 5 <= season <= 9
+    lies_up = lambda s: noon and s["wild"] and s["form"] in ("deer", "elk", "mule", "roe", "moose")  # through a summer's day deer lie up in the trees
     for s in SPECIES:
         if s.get("dusk") and sun > 10 or s["slot"] == "perch" and s["night"] != (sun < 0):  # by night the rest are asleep among the leaves
             continue
@@ -682,6 +684,7 @@ def choose(lat: float, lon: float, kind: str, month: int, sun: float, near: dict
                 if near.get("town", 0) > .03 and s["form"] == "bear" or near.get("town", 0) > (.45 if s["slot"] == "crag" else .12):
                     continue
                 r *= 1.15 - .9 * min(1, near.get("farm", 0) * 2)
+                r *= .8 if lies_up(s) else 1  # what grazes in the open all day is likelier seen
             pool.setdefault(s["slot"], []).append((r, dict(s, met=met)))
             continue
         if book[kin] and s["name"] in LATIN:
@@ -706,6 +709,7 @@ def choose(lat: float, lon: float, kind: str, month: int, sun: float, near: dict
                 r *= 1.3
             r *= max(seen, .35 + 1.6 * near.get("farm", 0)) if not s["wild"] else 1.15 - .9 * min(1, near.get("farm", 0) * 2)
             r *= 1.4 if s["slot"] == "crag" and near.get("crag", 0) > .25 else 1
+            r *= .8 if lies_up(s) else 1
         if s["slot"] == "flock" and "sea" in s["needs"] and near.get("sea", 0) > .1:
             r *= 1.5
         pool.setdefault(s["slot"], []).append((r, s))
@@ -728,8 +732,8 @@ def choose(lat: float, lon: float, kind: str, month: int, sun: float, near: dict
             names.add(s["name"]); forms.add(s["form"])
             lo, hi = s["group"]
             count = int(rng.integers(lo, hi + 1))
-            if s["wild"] and s["form"] in ("deer", "elk", "mule", "roe", "moose") and sun > 25 and 5 <= season <= 9:
-                count = math.ceil(count * .4)  # through a summer's day deer lie up in the trees; the few that don't are what one sees
+            if lies_up(s):
+                count = math.ceil(count * .4)  # the few that don't are what one sees
             if s["on"] == "haul" and s.get("met"):  # where people come on a seal once in a while, one lies there and no colony
                 count = min(count, max(1, round(s["met"] / 5)))
             if night and s["plan"] == "bird" and slot != "perch":
@@ -751,6 +755,8 @@ def choose(lat: float, lon: float, kind: str, month: int, sun: float, near: dict
                 if isinstance(s["dress"].get("female"), dict):
                     d["female"] = _dress(s["dress"]["female"])
             else:
+                if lies_up(s):
+                    d["shade"] = True
                 horns, male = s["horns"], s["male"]
                 off = lambda h: h in SHED and within(season, SHED[h]) and s["form"] in ("deer", "elk", "mule", "roe", "moose", "reindeer")
                 if horns and not off(horns):

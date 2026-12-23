@@ -20,7 +20,7 @@ export interface Species {
   /** where it stands or floats: grass pasture crag bare paving rock shore edge water sea tree; or air */
   on: string; dress: Record<string, C3>;
   air?: 'soar' | 'loop' | 'dart' | 'line' | null; rest?: number; /** how many of those that rest do so in a tree */ perch?: number; female?: Record<string, C3>;
-  horns?: string; male?: { size: number; count: number; horns?: string }; marks?: Marks;
+  horns?: string; male?: { size: number; count: number; horns?: string }; marks?: Marks; /** out only at the edge of the trees */ shade?: boolean;
 }
 export interface LifeDoc { seed: number; species: Species[] }
 
@@ -179,6 +179,15 @@ class Site {
     return true;
   }
 
+  /** Whether trees stand within some twelve metres. */
+  edge(x: number, z: number): boolean {
+    for (const q of [6, 12]) for (let a = 0; a < 8; a++) {
+      const px = x + Math.cos(a * 0.7854) * q, pz = z + Math.sin(a * 0.7854) * q;
+      if (this.top(px, pz) > this.ground.height(px, pz) + 3 && !this.ground.built(px, pz)) return true;
+    }
+    return false;
+  }
+
   /** No house within r metres. */
   lonely(x: number, z: number, r: number): boolean {
     for (let q = 9; q <= r; q += 9) for (let a = 0; a < 12; a++) if (this.ground.built(x + Math.cos(a * 0.5236 + q) * q, z + Math.sin(a * 0.5236 + q) * q)) return false;
@@ -280,7 +289,7 @@ export class Life {
     const best = small ? 8 + S * 40 : crag ? 90 : before ? 34 + before * 16 + Math.min(S, 2.2) * 8 : 24 + Math.min(S, 2.2) * 9;
     // room to walk side on to the eye is the best way to be seen; on a crag good ground comes in scraps and a turn will do
     const shy = s.on === 'pasture' || small ? 0 : crag ? 80 : 30, side = Math.max(1.6, S * 1.7), room0 = (on: string, L: number, x: number, z: number) => this.loop(site, on, x, z, site.across(x, z) + 1.571, L, side) > 0.75;
-    const seek = (on: string, L: number, shy: number) => site.find(r, (x, z) => site.suits(on, x, z, 6) && site.lonely(x, z, shy) && (!L || room0(on, L, x, z)), S * 0.8, best, crag ? 90 : small ? 9 : before ? 40 : 16, crag ? 420 : small ? 110 : 240, 1400, false, crag ? 0 : Math.min(long * 0.85 * Math.sqrt(s.count), 9));
+    const seek = (on: string, L: number, shy: number) => site.find(r, (x, z) => site.suits(on, x, z, 6) && (!s.shade || site.edge(x, z)) && site.lonely(x, z, shy) && (!L || room0(on, L, x, z)), S * 0.8, best, crag ? 90 : small ? 9 : before ? 40 : 16, crag ? 420 : small ? 110 : 240, 1400, false, crag ? 0 : Math.min(long * 0.85 * Math.sqrt(s.count), 9));
     const c = seek(s.on, crag ? 2 : 10, shy) ?? seek(s.on, 0, shy / 2) ?? (s.on === 'pasture' || s.on === 'bare' || (small && s.on !== 'haul') ? seek('grass', 0, shy) : null) ?? (small && s.on !== 'haul' ? seek('rock', 0, shy) ?? seek('bare', 0, shy) : null);
     if (!c) return false;
     const on = [s.on, 'grass', 'rock'].find((q) => site.suits(q, c[0], c[1], 6)) ?? 'bare', turnR = Math.max(1.6, S * 1.7) * (B.rear ? 2 : 1), across = site.across(c[0], c[1]) + (r() < 0.5 ? 1 : -1) * Math.PI / 2, placed: [number, number][] = [];
