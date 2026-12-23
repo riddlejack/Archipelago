@@ -311,7 +311,7 @@ export class Taker {
     const t = this.app.trees as N;
     if (!t.count) return;
     const S = t.sheet, kinds = t.present.length, wide = 256, tall = 1024;
-    const about = { count: t.count, kinds: t.present.map((k: number) => t.sorts[k].name ?? `tree ${k}`), sheet: [S.colour.image.width, S.colour.image.height], facts: [S.facts.image.width, S.facts.image.height], cols: S.cols, rows: S.rows, atlas: [t.atlas.width, t.atlas.height], tall: t.tall, bark: [wide, tall, BARK], grown: GROWN,
+    const about = { count: t.count, kinds: t.present.map((k: number) => t.sorts[k].name ?? `tree ${k}`), sheet: [S.colour.image.width, S.colour.image.height], facts: [S.facts.image.width, S.facts.image.height], cols: S.cols, rows: S.rows, atlas: [t.atlas.width, t.atlas.height], bark: [wide, tall, BARK], grown: GROWN,
       // which library tree each kind is (none for one grown here), and whose twig, and which of its two, each quarter of the sheet shows
       library: t.present.map((k: number) => t.packs[k - BANK]?.doc.id ?? null), twigs: S.twigs.map((q: N) => (q ? [q[0].doc.id, q[1]] : null)) };
     await post('trees?part=about', JSON.stringify(about));

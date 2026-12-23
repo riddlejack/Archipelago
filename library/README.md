@@ -41,7 +41,7 @@ world: `cd viewer && npx vite`, then a world of yours with `&treerow=64` in its 
 | `make/leaves.py` | leaves, needles, petals, and twigs set with them, as plain meshes. Leaves sit round a twig as they do in nature, a golden angle from one to the next, turn to the light and hang by their own weight, no two alike |
 | `make/bake.py` | Blender takes pictures of a twig from thirteen sides, and of single leaves: colour, the way each point faces, and what each point is |
 | `make/crowns.py` | whole trees. Shoots grow towards free air inside the outline the species has, and join into boughs and limbs; each is as thick as what it carries asks, sags by its own weight, and twigs stand on its last ends |
-| `make/bark.py` | barks: scans made ready, and three that are drawn |
+| `make/bark.py` | barks: scans made ready, and six that are drawn after photographs (run it with no folder to make only those) |
 | `make/pack.py` | three specimens (from a field, from the edge of a wood, from inside one), two twigs and their leaves, squeezed into about a megabyte |
 | `make/portrait.py` | a finished `.glb` lit by the sun and the sky, for looking at |
 

@@ -14,7 +14,7 @@ export const through = (col: N): N => col.mul(THROUGH).div(col.g.mul(2.5).add(1)
 /** Leaves hang every way at once, so a crown in the sun is darker than a wall of its leaves. */
 const SUNLIT = 0.80;
 /** How much of the light all round reaches a leaf or a bough that sees the share `open` of the sky. Light goes round inside a crown, so its shade is lighter than that share alone. */
-export const shaded = (open: N, leaf: N): N => pow(open.clamp(0.12, 1), mix(float(0.50), float(0.42), leaf)).mul(mix(float(1.15), float(1.5), leaf));
+export const shaded = (open: N, leaf: N, least = 0.12): N => pow(open.clamp(least, 1), mix(float(0.50), float(0.42), leaf)).mul(mix(float(1.15), float(1.5), leaf));
 /** The share of a flat leaf's shine that a tuft of them keeps: each hides most of the bright sky from the next. */
 const WAX = 0.35;
 

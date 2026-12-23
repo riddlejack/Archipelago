@@ -405,32 +405,80 @@
   "aspen": {
    "name": "aspen (drawn)",
    "metres": [
-    0.9,
-    0.9
+    1.0,
+    2.0
    ],
-   "depth": 0.007,
+   "depth": 0.008,
    "colour": [
     0.52,
     0.5,
     0.42
    ],
-   "size": 31900,
+   "size": 88674,
    "source": "photocopy",
    "licence": "CC0-1.0"
   },
   "birch": {
    "name": "birch (drawn)",
    "metres": [
-    0.8,
-    0.8
+    0.9,
+    1.8
    ],
-   "depth": 0.008,
+   "depth": 0.014,
    "colour": [
     0.66,
     0.63,
     0.57
    ],
-   "size": 35668,
+   "size": 61424,
+   "source": "photocopy",
+   "licence": "CC0-1.0"
+  },
+  "white_poplar": {
+   "name": "white_poplar (drawn)",
+   "metres": [
+    0.9,
+    1.8
+   ],
+   "depth": 0.008,
+   "colour": [
+    0.46,
+    0.47,
+    0.4
+   ],
+   "size": 192514,
+   "source": "photocopy",
+   "licence": "CC0-1.0"
+  },
+  "plane_flaking": {
+   "name": "plane_flaking (drawn)",
+   "metres": [
+    1.0,
+    2.0
+   ],
+   "depth": 0.006,
+   "colour": [
+    0.36,
+    0.34,
+    0.25
+   ],
+   "size": 176202,
+   "source": "photocopy",
+   "licence": "CC0-1.0"
+  },
+  "beech": {
+   "name": "beech (drawn)",
+   "metres": [
+    1.1,
+    2.2
+   ],
+   "depth": 0.006,
+   "colour": [
+    0.24,
+    0.24,
+    0.21
+   ],
+   "size": 88952,
    "source": "photocopy",
    "licence": "CC0-1.0"
   }

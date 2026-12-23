@@ -76,6 +76,35 @@ def test_leaves_lie_under_the_tree_that_dropped_them():
     assert a[0, 0, 3] < .01 and a[:, 100 // 1 + 1:, 3].max(initial=0) == 0
 
 
+def test_the_wind_strews_a_few_leaves_out_over_the_open():
+    w = world()
+    near = w.data["trees"]
+    w.data["trees"] = np.repeat(near, 12, 0)
+    w.data["trees"][:, 2] = np.linspace(-60, 60, 12)
+    w.data["trees"][:, 0] = -60
+    a = plants.fallen(w, 11)[..., 3]
+    r, c = 32, 40  # some seventy metres from any of them
+    assert .003 < a[r, c] < .1 < a[r, 2]
+
+
+def test_a_lawn_lies_on_plain_earth_and_a_meadow_on_twigs():
+    k = np.full((256, 256), surface.GRASS, np.uint8)
+    got = []
+    for cut in (0, 254):
+        d = dict(plants=dict(kind="temperate", season=6, straw=.1, low=np.full((128, 128), cut, np.uint8)), classes=[k], colours=[np.full((256, 256, 3), .1, np.float32)])
+        w = SimpleNamespace(grids=[Grid(64, 256)], frame=SimpleNamespace(lat=40.77, lon=-73.97), origin_elevation=20, data=d)
+        got.append(floor.lay(w)[surface.GRASS][0])
+    assert got == ["turf", "thin-turf"]
+
+
+def test_a_flower_knows_how_much_of_its_season_is_over():
+    q = SimpleNamespace(form="lupine", colour=(.1, .1, .4), h=(.4, .9), per={}, known=dict(m=(6, 8)), leaf=(.1, .1, .1), name="", latin="")
+    late = [plants._flowers([q], .1, m)[0]["late"] for m in (6, 7.5, 8.9)]
+    assert late == [0, .5, .97]
+    q.known = dict(m=(11, 2))
+    assert plants._flowers([q], .1, 1)[0]["late"] == .5
+
+
 @pytest.mark.parametrize("season, look, lat, kind", [(6, "oak", 41, "temperate"), (11, "spruce", 41, "temperate"), (11, "oak", 10, "tropic")])
 def test_no_leaves_in_summer_under_spruce_or_in_the_tropics(season, look, lat, kind):
     assert plants.fallen(world(season, lat, look, kind), season) is None

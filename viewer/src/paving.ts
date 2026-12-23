@@ -11,6 +11,7 @@ import { noiseTexture } from './noise';
 import { sampleLayer, type Layers, type Terrain } from './terrain';
 import { Bed, clear, layPaint, layRoad, smear, type CarriageDoc } from './carriage';
 import { Surfaces, type Surface } from './materials';
+import type { Horizon } from './horizon';
 import type { Ground } from './roads';
 import type { Ring, Source, WorldDoc } from './load';
 
@@ -83,6 +84,15 @@ export class Paving {
     if (S) terrain.sink((x, z) => p.under(x, z), 0.14);
     if (d.strips && S) p.group.add(...layPaint(new Float32Array(paint), (x, z) => p.road?.height(x, z) ?? terrain.height(x, z) + 0.004, S));
     return p;
+  }
+
+  /** Leave out what the land and the houses hide, or with null nothing. */
+  behind(land: Horizon | null): void {
+    for (const m of this.group.children as THREE.Mesh[]) {
+      if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+      const b = m.geometry.boundingBox!;
+      m.visible = !land?.hides(b.min.x, b.min.z, b.max.x, b.max.z, b.max.y);
+    }
   }
 
   /** How far the pavement stands over the ground here. */
