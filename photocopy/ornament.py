@@ -151,7 +151,11 @@ def mitre(path, closed=False):
     p = np.asarray(path, float)
     k = len(p)
     e = (np.roll(p, -1, 0) - p) if closed else np.diff(p, axis=0)
-    e /= np.maximum(np.hypot(e[:, 0], e[:, 1]), 1e-9)[:, None]
+    l = np.hypot(e[:, 0], e[:, 1])
+    e /= np.maximum(l, 1e-9)[:, None]
+    for i in np.flatnonzero(l < 0.03):  # the same point twice looks no way of its own
+        if (l > 0.03).any():
+            e[i] = e[i - 1] if i else e[np.argmax(l > 0.03)]
     n = np.column_stack([-e[:, 1], e[:, 0]])
     m = np.zeros((k, 2))
     for i in range(k):

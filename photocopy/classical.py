@@ -369,10 +369,6 @@ def relief(M, a, d, u, w, y0, y1):
             for v in (-0.13, 0.13):
                 M.box(o.at(a, d, u + w * (side * 0.3 + v), 0.05), d, (h * 0.045, 0.05), y0, y0 + h * 0.8, TRIM)
             M.box(o.at(a, d, u + w * side * 0.3, 0.05), d, (w * 0.17, 0.07), y0 + h * 0.8, y0 + h * 0.9, TRIM, under=True)
-        elif k % 3 == 1:  # a tree
-            M.box(o.at(a, d, u + w * side * 0.42, 0.03), d, (h * 0.03, 0.04), y0, y0 + h * 0.6, TRIM)
-            for v, y, r in ((0, 0.72, 0.17), (-0.10, 0.62, 0.12), (0.09, 0.80, 0.12)):
-                o.lathe(M, o.at(a, d, u + w * side * 0.42 + v * h, 0.0), [(0, y0 + h * (y - r)), (h * r * 0.75, y0 + h * (y - r * 0.6)), (h * r, y0 + h * y), (h * r * 0.7, y0 + h * (y + r * 0.65)), (0, y0 + h * (y + r))], 9, TRIM, crease=3)
 
 
 def grand_bay(M, a, d, u, b, kind, low, base, Ho, r, near, seed):
@@ -506,6 +502,9 @@ def stepped(path, closed: bool, blocks: list[tuple[float, float, float, float]])
         ends = 0.0 if not closed and k == 2 else 2.2  # at a corner the ledges of both walls need their room
         cut = sorted({0.0, L, *(u for g in got for u in g[:2] if ends < u < L - ends)})
         rise = [max([f for u0, u1, f in got if u0 - 0.01 <= (a + b) / 2 <= u1 + 0.01], default=0.0) for a, b in zip(cut, cut[1:])]
+        for i in range(1, len(rise) - 1):
+            if cut[i + 1] - cut[i] < 0.9:  # no slit between two that all but touch
+                rise[i] = max(rise[i], min(rise[i - 1], rise[i + 1]))
         if ends:
             rise[0] = rise[-1] = 0.0
         out_.pop()
@@ -777,7 +776,7 @@ def raise_masses(j, M, A, look, rng, measured=False):
         mid = 0.5 * (u[len(u) // 2 - 1] + u[len(u) // 2]) if len(u) % 2 == 0 else u[len(u) // 2]
         a, b = (tuple(d * v + np.array(o.out(d)) * w.max()) for v in (mid - x, mid + x))
         from .landmarks import inscribed
-        if text := inscribed(j.tags):
+        if (text := inscribed(j.tags)) and M.__dict__.get("friezes"):
             k = np.array(o.out(d)) * (q.r * 0.42 + 0.06)
             z = np.array(a) @ d
             Q = np.array([*P, *M.__dict__.get("wings", ())]) if look.grand else P  # it runs on over the wings as far as the last giant flat column
@@ -787,11 +786,15 @@ def raise_masses(j, M, A, look, rng, measured=False):
                 for p, r in zip(path, path[1:]):
                     (u0, v0), (u1, v1) = ((np.array(c) @ d, np.array(c) @ n) for c in (p, r))
                     if u1 - u0 > 0.2 and abs(v1 - v0) < 0.05 * (u1 - u0) and abs(v0 - w.max()) < 4:
-                        flush.append((u0, u1, v0))
+                        flush.append((u0, u1, v0, v1))
+
+            def depth(x):  # of the pieces there, or nearest to it, the one in front
+                u0, u1, v0, v1 = max(flush, key=lambda f: (-max(f[0] - x, x - f[1], 0.0), f[2] + f[3]))
+                return v0 + (v1 - v0) * float(np.clip((x - u0) / (u1 - u0), 0, 1))
             far = 1.1 * q.r
             across = float(e.max() - e.min()) + 2 * far
             o.inscribe(M, tuple(np.array(a) + k), d, float(0.5 * (e.max() + e.min()) - z), y - q.high * 0.645, q.high * 0.31, text, room=0.985 * across,
-                       back=lambda x: float(w.max() - max((v for u0, u1, v in flush if u0 <= x + z <= u1), default=w.max())))
+                       back=lambda x: float(w.max() - depth(x + z)))
         beyond = q.r * 0.8 + M.__dict__.get("steps out", 0.0)
         o.pediment(M, a, b, y, min(0.36 * x, (min(t[1] for t in temple) - y) * 0.85), beyond, q.high * 0.22)
         if look.grand and j.near:
