@@ -41,7 +41,7 @@ BUSHES: dict[str, dict] = {}
 
 
 def bush(name: str, latin: str, body: str, spray: float, long: float, shape: str, wide: float = 1, stands_for: tuple = (), flower: dict | None = None, look: dict | None = None, **k) -> None:
-    k = dict(gloss=dict(sclero=.75, shrub=.30, broadshrub=.40)[body]) | k
+    k = dict(gloss=dict(sclero=.75, shrub=.30, broadshrub=.40, sage=.12, rabbitbrush=.15)[body]) | k
     ident = latin.lower().replace(" x ", " ").replace(" ", "-")
     k = dict(twig=linear("#6b5743"), open=.95, hang=.2, stalk=.1, fill=.60, thick=.0075, twigs=T(8, .42, .5)) | k
     BUSHES[ident] = k | dict(name=name, latin=latin, body=body, spray=spray, long=long, shape=shape, wide=wide, colour=np.array([.10, .10, .10]), stands_for=list(stands_for), truss=flower, look=look or {})
@@ -80,7 +80,13 @@ bush("kermes oak", "Quercus coccifera", "sclero", .18, .036, "~oval", 1.25, ("Qu
 bush("wild olive", "Olea europaea sylvestris", "sclero", .21, .052, "~lance", 1.15, ("Olea *", "Phillyrea *", "Eremophila *", "Leucadendron *", "Colliguaja *"), opposite=True, twigs=T(8, .42, .45), open=.85, hang=.05, twig=linear("#8a8272"))
 bush("caper", "Capparis spinosa", "shrub", .24, .045, "~round", 1.0, ("Capparis *", "Cercocarpus *"), F(.06, 1, 4, "~obovate", 2.2, .14), twigs=T(6, .46, .5), hang=.1)
 # ---------------------------------------------------------------------------------------- North America
-bush("western snowberry", "Symphoricarpos occidentalis", "shrub", .18, .042, "~oval", 1.35, ("Symphoricarpos *", "Shepherdia *", "Lespedeza *"), F(.025, 6, 5, "~oval", 1.2, .22), opposite=True, twigs=T(9, .42, .5), hang=.15)
+# grey three-toothed leaves no longer than a fingernail, in tufts up every shoot
+bush("big sagebrush", "Artemisia tridentata", "sage", .125, .0185, "~trident", .8, ("Artemisia *", "Seriphidium *"), twigs=T(30, .30, .42, sub=1, bare=.05, clear=0, vary=.3, angle=.5), fill=.62, open=.62, hang=-.05, thick=.0085, twig=linear("#5f594e"))
+# switches with leaves like threads, and flat heads of small gold brushes
+bush("rubber rabbitbrush", "Ericameria nauseosa", "rabbitbrush", .20, .042, "~needle", 1.0, ("Ericameria *", "Chrysothamnus *", "Artemisia filifolia", "Gutierrezia *"),
+     F(.055, 64, 9, "~lance", 1.3, .62), dict(aspect=.42), twigs=T(30, .30, .5, sub=1, bare=.1, clear=0), fill=.45, open=.45, hang=0, thick=.006, twig=linear("#66684f"))
+bush("Booth's willow", "Salix boothii", "shrub", .30, .052, "~willow", 1.25, ("Salix *",), None, dict(lead=.26, up=.80, out=.55, stray=.34, gaps=.34), twigs=T(17, .32, .45, sub=0, bare=.1, clear=.05, angle=.55), fill=.5, open=.75, hang=.2, thick=.0065, twig=linear("#55482e"))
+bush("western snowberry", "Symphoricarpos occidentalis", "shrub", .17, .030, "~oval", 1.3, ("Symphoricarpos *", "Shepherdia *", "Lespedeza *"), F(.025, 6, 5, "~oval", 1.2, .22), opposite=True, twigs=T(9, .42, .5, sub=1), hang=.15, fill=.5)
 bush("spicebush", "Lindera benzoin", "shrub", .28, .10, "~obovate", .95, ("Lindera *", "Litsea *", "Callicarpa *", "Asimina *", "Croton *"), twigs=T(7, .42, .5), hang=.3)
 bush("staghorn sumac", "Rhus typhina", "broadshrub", .52, .42, "~lance", 1.35, ("Rhus typhina", "Rhus glabra", "Rhus copallinum*", "Rhus chinensis", "Aralia *"), F(.14, 60, 5, "~round", 1.0, .16, spike=True), dict(gap=.24, cards=2, up=.35, out=.9, stray=.3, feet=4, low=[.10, .40], lobes=6, twigs=60), teeth=8, compound=dict(pairs=9, size=.24, angle=1.2), twigs=T(3, .30, .30, bare=.35), hang=.25, thick=.010, fill=.5)
 bush("skunkbush sumac", "Rhus trilobata", "shrub", .20, .045, "~fan", .9, ("Rhus aromatica", "Toxicodendron *", "Potentilla *", "Dasiphora *"), F(.03, 5, 5, "~round", 1.2, .25), twigs=T(9, .42, .5), compound=THREE_)

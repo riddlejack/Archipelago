@@ -355,11 +355,14 @@ def full_size(kind: np.ndarray, fl: dict, rng, ground=None) -> tuple[np.ndarray,
     return h, r if ground is None else np.maximum(r, np.minimum(np.sqrt(ground * 1.25 / np.pi), WIDEST))
 
 
-def no_taller(T: np.ndarray, kind: np.ndarray, tall: np.ndarray | float, town: np.ndarray, rng) -> np.ndarray:
+def no_taller(T: np.ndarray, kind: np.ndarray, tall: np.ndarray | float, town: np.ndarray, rng, giants: np.ndarray | None = None) -> np.ndarray:
     """No tree stands far above what its kind grows to, and a town's, in its square of soil, hardly above the usual: beside a tower
-    the survey's cell is the tower. town: 0 in open country to 1 among houses. Heights and crowns, put right."""
+    the survey's cell is the tower. town: 0 in open country to 1 among houses; giants: what the tallest species of each kind grows to
+    here, where it is known, as in a grove of redwoods. Heights and crowns, put right."""
     usual = SHAPE[kind, 0] * np.where(SHAPE[kind, 0] > 5, tall, 1)
     most = usual * (1.75 - .75 * town)
+    if giants is not None:
+        most = np.maximum(most, 1.35 * giants[kind] * (1 - town))
     over = T[:, 2] > most
     T = T.copy()
     T[over, 2] = (most * rng.uniform(.68, 1, len(T)))[over]
