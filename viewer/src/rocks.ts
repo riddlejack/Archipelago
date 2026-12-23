@@ -396,7 +396,7 @@ export class Rocks {
       col.assign(mix(col, vec3(0.80, 0.82, 0.85), snow));
       own.assign(normalize(mix(own, vec3(0, 1, 0), snow.mul(0.5))));
       // a wet stone shines in the air; one under water does not, the light that would glance off it having gone the water's way
-      rough.assign(mix(mix(mix(float(0.9), float(0.34), wet), float(1), smoothstep(0.02, -0.10, positionWorld.y.sub(vFoot.z))), float(0.8), snow));
+      rough.assign(mix(mix(mix(float(0.9), mix(float(0.34), float(0.62), vWorn), wet), float(1), smoothstep(0.02, -0.10, positionWorld.y.sub(vFoot.z))), float(0.8), snow));
       // little sky reaches the crease where it meets the ground
       shut.assign(smoothstep(-0.05, 0.4, above).mul(0.45).add(0.55).mul(clamp(S.tint.g.mul(0.5).add(0.5), 0.55, 1)).mul(open));
       return vec4(col, 1);
