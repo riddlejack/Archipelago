@@ -9,7 +9,7 @@ import { noiseTexture } from './noise';
 import { chance, dice } from './pick';
 import { Horizon, MOVE } from './horizon';
 import type { Relief } from './relief';
-import { scrub, type Afar } from './afar';
+import { bushy, scrub, type Afar } from './afar';
 import { lampLight } from './lamplight';
 import { loadStone, readStone, type StoneDoc } from './stone';
 
@@ -377,9 +377,9 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
       open.mulAssign(far.open);
       const foot = max(length(dx), length(dy)).mul(0.5).add(length(dx).min(length(dy)).mul(0.5));
       const green = smoothstep(0.82, 1.08, seen.g.div(max(seen.r, 0.004)));
-      const b = scrub(afar.climate, afar.sun, p, n, cameraPosition, foot, main, green, smoothstep(140, 320, dist).mul(smoothstep(5200, 3000, dist)));
+      const b = scrub(afar.climate, afar.sun, p, n, cameraPosition, foot, main, green, smoothstep(110, 260, dist).mul(smoothstep(5200, 3000, dist)));
       col.mulAssign(b.tint);
-      col.assign(mix(col, vec3(0.052, 0.062, 0.030).mul(texture(noiseTexture(), p.xz.div(29)).g.mul(0.9).add(0.55)), b.on));
+      col.assign(mix(col, bushy(afar.climate).mul(texture(noiseTexture(), p.xz.div(29)).g.mul(0.9).add(0.55)), b.on));
       up.assign(normalize(mix(up, b.n, b.on)));
     }
     const nn = normalize(up.add(vec3(rel.x, 0, rel.y)).add(mix(vec3(1, 0, 0), vec3(0, 0, 1), east).mul(rel.z)).sub(vec3(0, rel.w, 0)));
