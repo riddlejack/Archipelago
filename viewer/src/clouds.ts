@@ -17,14 +17,15 @@ import type { PhotoDoc, Source } from './load';
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
 
-/** Metres: the Earth's radius, and how far the patches that small cloud comes in repeat. */
-const EARTH = 6371000, PATCHES = 41000;
-/** Metres: where cloud begins, and the size of the tiling noises. A flock is the small high sort that dapples the sky. */
+const EARTH = 6371000; // metres
+/** Metres: where cloud begins if nobody has recorded it, and the size of the tiling noises, the widest being the patches it comes in. A flock is the small high sort that dapples the sky. */
 const SORTS = {
-  heap: { floor: 1400, heaps: 30000, bubbles: 2100, froth: 390 },
-  sheet: { floor: 1100, heaps: 30000, bubbles: 2100, froth: 390 },
-  flock: { floor: 4200, heaps: 7600, bubbles: 1000, froth: 230 },
+  heap: { floor: 1400, heaps: 30000, bubbles: 2100, froth: 390, patches: 137000 },
+  sheet: { floor: 1100, heaps: 30000, bubbles: 2100, froth: 390, patches: 137000 },
+  flock: { floor: 4200, heaps: 7600, bubbles: 1000, froth: 230, patches: 41000 },
 };
+/** The country that cloud gathers over lies askew to the heaps, so that nowhere do both repeat together. */
+const ASKEW = [0.8, 0.6];
 export type Sort = keyof typeof SORTS;
 /** Rows of the picture crowd toward the horizon, where cloud is small. */
 const CROWD = 0.75;
@@ -79,6 +80,8 @@ export class Clouds {
   readonly offset = new THREE.Vector2();
   /** what sort of cloud; null for whatever usually covers that much of the sky */
   private sort: Sort | null = null;
+  /** what the weather record says: how high cloud begins, and which sort it is */
+  private told: { floor: number | null; sort: Sort | null } = { floor: null, sort: null };
   private tiles = SORTS.heap;
 
   // the photo's own sky: what of it is cloud, how sure, and how bright; and which way its camera looked
@@ -107,6 +110,7 @@ export class Clouds {
   private readonly size2 = uniform(2100);
   private readonly size3 = uniform(390);
   private readonly patchy = uniform(0);
+  private readonly patches = uniform(137000);
   /** the least stride through clear air, as a share of the way come: thin cloud slips between long ones */
   private readonly stride = uniform(0.007);
   private readonly thr = uniform(0.5);
@@ -174,16 +178,16 @@ export class Clouds {
   /** What the photo saw there: how much cloud, how bright, how sure. */
   private saw(p: N, h: N): N {
     const at = this.onto(p, h).toVar();
-    // past its edges the picture goes on mirrored while it fades, so there is no seam where the photo ends
+    // past its edges the picture goes on mirrored while it fades, so there is no seam where the photo ends; and soon, or a cloud and its mirror meet like the two sides of a roof
     const rim = max(abs(at.x), abs(at.y)), s = this.photo.sample(this.past(at.xy)).level(0).toVar();
-    return vec3(s.r, s.b, s.g.mul(smoothstep(1.7, 1.02, rim)).mul(at.z).mul(this.has));
+    return vec3(s.r, s.b, s.g.mul(smoothstep(mix(float(1.2), float(1.7), this.wide), 1, rim)).mul(at.z).mul(this.has));
   }
 
   /** The heap a place belongs to, before anything has bitten into it: its shape from the ground plan and the height alone. */
   private heap(q: N, h: N): N {
     const x = q.div(this.size1).mul(512).add(0.5), i = floor(x), f = fract(x);
     const w = texture(this.heaps, i.add(f.mul(f).mul(oneMinus(f.mul(2)).add(2))).sub(0.5).div(512)).level(0).r.toVar();
-    If(this.patchy.greaterThan(0), () => { w.addAssign(texture(this.heaps, q.div(PATCHES)).level(0).g.sub(0.5).mul(this.patchy)); });
+    If(this.patchy.greaterThan(0), () => { const far = vec2(q.x.mul(ASKEW[0]).sub(q.y.mul(ASKEW[1])), q.x.mul(ASKEW[1]).add(q.y.mul(ASKEW[0]))).div(this.patches); w.addAssign(texture(this.heaps, far).level(0).g.sub(0.5).mul(this.patchy)); });
     const v = clamp(w.sub(this.thr).mul(this.gain), this.least, this.cap).toVar();
     If(this.has.add(this.gap).greaterThan(0), () => {
       const p = q.sub(this.home).toVar(), s = this.saw(p, h).toVar();
@@ -346,7 +350,7 @@ export class Clouds {
   /** Put back the clouds a photo saw, or with null forget them. `sun` is the way to the sun it was taken by. */
   async like(d: PhotoDoc | null, src: Source, sun: THREE.Vector3): Promise<void> {
     const s = d?.sky;
-    this.sort = s && s.kind in SORTS ? (s.kind as Sort) : null;
+    this.sort = s && s.kind in SORTS ? (s.kind as Sort) : this.told.sort;
     const pic = s?.file ? await src.texture(s.file, false) : null;
     if (pic) { pic.generateMipmaps = false; pic.minFilter = THREE.LinearFilter; }
     const paint = pic && s?.paint ? await src.texture(s.paint, false) : null;
@@ -367,27 +371,43 @@ export class Clouds {
     this.cover = -1;
   }
 
+  /** Go by the record of the hour. A heap stands on the air that the day has stirred up from the ground; cloud that begins far above that is a layer of its own. */
+  record(w: Record<string, number> | null): void {
+    const base = w?.cloud_base, low = (w?.cloud_cover_low ?? 0) / 100, mid = (w?.cloud_cover_mid ?? 0) / 100;
+    if (!base) return;
+    const stirred = w.mixed_layer === undefined || base < w.mixed_layer * 1.5 + 300;
+    this.told = !stirred && mid > low ? { floor: Math.min(6500, Math.max(2600, base)), sort: 'flock' } : { floor: Math.min(5500, Math.max(350, base)), sort: null };
+    this.sort = this.told.sort;
+    this.cover = -1;
+  }
+
+  /** Whether the middle cloud of the record is the very heaps that stand on the day's warm air, as over any high dry country. */
+  get tallHeaps(): boolean { return this.told.floor !== null && this.told.sort === null; }
+
   /** The sort of cloud that covers this much of the sky: heaps while there is blue between them, then sheets. */
   private shape(cover: number): void {
     const c = Math.min(1, Math.max(0, cover)), flock = this.sort === 'flock';
     const sheet = this.sort === 'sheet' ? 1 : flock ? 0 : THREE.MathUtils.smoothstep(c, this.sort ? 0.75 : 0.5, this.sort ? 1 : 0.9);
     this.form++;
     this.tiles = SORTS[this.sort ?? 'heap'];
-    this.floor.value = this.tiles.floor;
-    this.size1.value = this.tiles.heaps;
-    this.size2.value = this.tiles.bubbles;
-    this.size3.value = this.tiles.froth;
-    this.patchy.value = flock ? 1.1 : 0;
+    this.floor.value = this.told.sort === this.sort || !flock ? this.told.floor ?? this.tiles.floor : this.tiles.floor;
+    // over hot dry country the floor is high and the heaps on it are larger, but not by as much: that is what makes a desert sky look tall
+    const grown = Math.min(1.9, Math.max(0.65, this.floor.value / this.tiles.floor)) ** 0.5;
+    this.size1.value = this.tiles.heaps * grown;
+    this.size2.value = this.tiles.bubbles * grown;
+    this.size3.value = this.tiles.froth * grown;
+    this.patches.value = this.tiles.patches;
+    this.patchy.value = flock ? 1.1 : 0.45 * (1 - sheet);
     this.stride.value = flock ? 0.003 : 0.007;
     this.gap.value = 1 - THREE.MathUtils.smoothstep(c, 0.7, 0.9);
     const lean = (a: number, b: number) => a + (b - a) * sheet;
-    this.tall.value = lean(900, 480);
+    this.tall.value = lean(900 * grown, 480);
     this.gain.value = lean(2.4, 1.5);
     this.cap.value = lean(1.2, 1.3);
     this.least.value = THREE.MathUtils.lerp(-9, 0.2, THREE.MathUtils.smoothstep(c, 0.9, 1) ** 0.1);
     this.rough.value = lean(0.9, 0.8);
-    this.froth.value = lean(0.28, 0.2);
-    this.crisp.value = lean(9, 3);
+    this.froth.value = lean(0.34, 0.2);
+    this.crisp.value = lean(5.5, 3);
     this.lumps.value = lean(0, 140);
     this.thick.value = lean(0.03, 0.018) + 0.016 * THREE.MathUtils.smoothstep(c, 0.9, 1);
     if (flock) {
@@ -410,7 +430,7 @@ export class Clouds {
    * for itself: rays are sent up through the bare heaps, and the level is moved until the right share of them is stopped.
    */
   private level(c: number): number {
-    const W = this.heaps.image.data as unknown as Uint8Array, rays: number[] = [], R = 600, H = 7, low = Math.sin(5 / 57.3), FLOOR = this.tiles.floor, HEAPS = this.tiles.heaps, patchy = this.patchy.value;
+    const W = this.heaps.image.data as unknown as Uint8Array, rays: number[] = [], R = 600, H = 7, low = Math.sin(5 / 57.3), FLOOR = this.floor.value, HEAPS = this.size1.value, FAR = this.patches.value, patchy = this.patchy.value;
     for (let i = 0; i < R; i++) {
       const y = low + ((i + 0.5) / R) * (1 - low), a = i * 2.399963, f = Math.sqrt(1 - y * y);
       for (let j = 0; j < H; j++) {
@@ -419,7 +439,7 @@ export class Clouds {
         const up = h / this.tall.value;
         // bubbles stand out about a sixth of the way on the whole
         const bulge = 0.16 * (this.rough.value * (0.25 + 0.75 * THREE.MathUtils.smoothstep(up, -0.1, 0.45)) + this.froth.value);
-        rays.push(W[at(HEAPS)] / 255 + (patchy ? (W[at(PATCHES) + 1] / 255 - 0.5) * patchy : 0) - (Math.max(0, up - 0.1) ** 1.4 - bulge) / this.gain.value);
+        rays.push(W[at(HEAPS)] / 255 + (patchy ? (W[(((Math.floor(((X * ASKEW[1] + Z * ASKEW[0]) / FAR) * 512) & 511) * 512 + (Math.floor(((X * ASKEW[0] - Z * ASKEW[1]) / FAR) * 512) & 511)) * 4) + 1] / 255 - 0.5) * patchy : 0) - (Math.max(0, up - 0.1) ** 1.4 - bulge) / this.gain.value);
       }
     }
     let lo = -1, hi = 2;
