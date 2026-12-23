@@ -72,6 +72,8 @@ def told(q) -> str:
     keep = "street work leisure meals evening night worship market sights".split()
     for k in keep:
         out.append(f"  {k:8} " + "".join("_.:-=+*#%@"[min(int(v * 9.99), 9)] for v in q.hours[k]) + f"  now {now[k]:.2f}")
+    for c in q.crush:
+        out.append(f"crowd: {c['name']}, {c['walk']:g} on foot to a metre of pavement and {c['stand']:g} standing to a square metre at its busiest, now {float(np.interp(p.hour, np.arange(25), [*c['hours'], c['hours'][0]])):.0%}")
     total: dict = {}
     for s in q.spots:
         n, m, k = total.get(s["do"], (0, 0, 0))
