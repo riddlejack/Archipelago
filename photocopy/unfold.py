@@ -13,6 +13,7 @@ import gzip
 import cv2
 import numpy as np
 from scipy import ndimage
+from shapely import Point as _POINT
 
 from . import net
 from .camera import Camera
@@ -389,10 +390,29 @@ def bare(u: dict, world, reach: float = 40.0) -> np.ndarray:
     return out | (away < 3.0)
 
 
-def write(path, u: dict) -> dict:
-    """16-bit inverse depth in rows of differences; the lowest bit says whether the pixel is ground."""
+def mapped(u: dict, world) -> np.ndarray:
+    """Which pixels belong to a building the map has, or lie within a cornice's reach of one: the world raises its own there."""
+    q, c = u["near"], u["camera"]
+    out = np.zeros(q.shape, bool)
+    feet = [f[0] for f in world.data.get("footprints") or []]
+    if not feet:
+        return out
+    from . import surface
+    g = world.grids[0]
+    near = surface.rasterize([(f.buffer(1.6), 1) for f in feet if f.distance(_POINT(c.x, c.z)) < 300], g) > 0
+    r, k = np.nonzero(q > 1 / 300)
+    d = c.rays(np.column_stack([k + 0.5, r + 0.5]))
+    P = c.position + d / (q[r, k] * (d @ -c.rotation()[:, 2]))[:, None]
+    on = g.contains(P[:, 0], P[:, 2], g.cell)
+    r, k, P = r[on], k[on], P[on]
+    out[r, k] = (g.sample(near.astype(np.float32), P[:, 0], P[:, 2]) > 0.5) & (P[:, 1] > np.asarray(world.height(P[:, 0], P[:, 2])) + 2.2)
+    return out
+
+
+def write(path, u: dict, world) -> dict:
+    """16-bit inverse depth in rows of differences; the lowest bit says whether the world has the pixel already, as ground or as a house."""
     q, top = u["near"], float(u["near"].max())
-    v = (np.round(q / max(top, 1e-6) * 32767).astype(np.uint16) << 1) | u["lies"].astype(np.uint16)
+    v = (np.round(q / max(top, 1e-6) * 32767).astype(np.uint16) << 1) | (u["lies"] | mapped(u, world)).astype(np.uint16)
     e = v.copy()
     e[:, 1:] = v[:, 1:] - v[:, :-1]
     path.write_bytes(gzip.compress(np.concatenate([(e >> 8).astype(np.uint8).ravel(), (e & 255).astype(np.uint8).ravel()]).tobytes(), 9))

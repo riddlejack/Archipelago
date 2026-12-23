@@ -378,6 +378,61 @@ def stand(world, U: Hulls, c: Camera, accuracy: float, eye: float) -> tuple[floa
     return min(first, key=lambda q: q[0])
 
 
+def far_and_near(world, seen: Seen, near: np.ndarray, f: list[float], at: tuple[float, float], accuracy: float, eyes: list[float], count: int = 6, bearing: float | None = None) -> list[dict]:
+    """Every direction, tilt and spot, by one question: is what looks near in the photo near from there, and what looks far, far?
+    A picture forty pixels wide is enough to ask it, so it can be asked a million times. It does not need a skyline: along a
+    street, or on a beach, it is what tells one way from another."""
+    H, W = seen.rgb.shape[:2]
+    k = (40, max(8, round(40 * H / W))) if W > H else (max(8, round(40 * W / H)), 40)
+    ok = cv2.resize(seen.hole.astype(np.float32), k, interpolation=cv2.INTER_AREA).ravel() < 0.3
+    a = np.sqrt(np.clip(cv2.resize(near, k, interpolation=cv2.INTER_AREA).ravel() / max(float(np.percentile(near, 98)), 1e-9), 0, 1.7))[ok]
+    if ok.sum() < 60 or a.std() < 1e-3:
+        return []
+    a = (a - a.mean()) / a.std()
+    u, v = np.meshgrid((np.arange(k[0]) + 0.5) / k[0] * W - W / 2, (np.arange(k[1]) + 0.5) / k[1] * H - H / 2)
+    u, v = u.ravel()[ok], v.ravel()[ok]
+    E = np.arange(-60, 60, 0.5)
+    ways = np.arange(0, 360, 3.0)
+    rays = []
+    for ff in f:
+        for p in range(-20, 21, 4):
+            c, s = math.cos(math.radians(p)), math.sin(math.radians(p))
+            x, y, z = u / ff, -v / ff * c + s, c + v / ff * s
+            az, el = np.degrees(np.arctan2(x, z)), np.degrees(np.arctan2(y, np.hypot(x, z)))
+            rays.append((ff, p, (np.round(az[None] + ways[:, None]).astype(int)) % 360, np.clip(((el + 60) / 0.5).astype(int), 0, len(E) - 1)))
+    step = max(accuracy / 3, 1.5)
+    n = int(1.2 * accuracy / step)
+
+    def one(q):
+        x, z, eye = q
+        F = sight.fan(world, np.array([x, world.footing(x, z) + eye, z]), 0, 359.5, 1.0, far=20000)
+        run = np.maximum.accumulate(F.elev, 1)
+        over = 1 / np.append(F.d, np.inf)
+        T = np.sqrt(np.minimum(np.stack([over[np.searchsorted(e, E)] for e in run]) * np.cos(np.radians(E)), 0.4)).astype(np.float32)
+        out = []
+        for ff, p, i, j in rays:
+            g = T[i, j[None]]
+            g = g - g.mean(1, keepdims=True)
+            r = (g @ a) / len(a) / np.maximum(g.std(1), 1e-3)
+            for b in np.argsort(-r)[:3]:
+                out.append(dict(yaw=float(ways[b]), pitch=float(p), roll=0.0, f=ff, score=float(r[b]), x=x, z=z, eye=eye))
+        return out
+
+    from concurrent.futures import ThreadPoolExecutor
+    spots = [(at[0] + i * step, at[1] + j * step, e) for i in range(-n, n + 1) for j in range(-n, n + 1) if math.hypot(i, j) <= n for e in eyes]
+    with ThreadPoolExecutor(4) as ex:
+        got = [b for q in ex.map(one, spots) for b in q]
+    doubt = lambda b: 0 if bearing is None or abs((b["yaw"] - bearing + 180) % 360 - 180) < 40 else 0.1  # a compass can be wrong, but seldom is
+    got.sort(key=lambda b: doubt(b) - b["score"])
+    best = []
+    for b in got:
+        if all(abs((b["yaw"] - q["yaw"] + 180) % 360 - 180) > 7 for q in best):
+            best.append(b)
+            if len(best) == count:
+                break
+    return best
+
+
 def depths(world, seen: Seen, c: Camera, near: np.ndarray | None, k: int = 36) -> float:
     """Whether what the photo makes look near is near from here, and its sky is sky: 0 to 1. A coarse look, no more: the
     network does not know a metre, only what lies behind what, and gates and people are not in the survey."""
@@ -695,6 +750,9 @@ def solve(world, image: np.ndarray, *, vfov: float | None = None, fov_known: boo
         shapes = [replace(seen, sky_y=y, sky_w=q) for y, q in ([skyline(seen.rgb, unfold.heavens(None, near))] if near is not None else [])] + [seen]
         shaped = sorted((b for F in fans for S in shapes for b in outlines(S, F.az, F.skyline, fs, cx, cy)), key=lambda b: -b["score"])
         found = found[:12] + [dict(b, score=b["score"] * 0.4) for b in shaped[:12]]
+        if near is not None:
+            some = far_and_near(world, seen, near, fs if fov_known else fs[1:8:2], (at[0], at[1]), accuracy, [eye] if eye < 3 else [0.8 * eye, eye, 1.2 * eye], bearing=bearing)
+            found += [dict(b, score=b["score"] * 0.2) for b in some]
         # the best few are each slid onto the edges, and the one that explains most of the outline wins
         U = hulls(seen, near) if near is not None else None
         tried = []
@@ -702,19 +760,19 @@ def solve(world, image: np.ndarray, *, vfov: float | None = None, fov_known: boo
             if any(abs((b["yaw"] - q["yaw"] + 180) % 360 - 180) < 1 and abs(b["pitch"] - q["pitch"]) < 1 and b["f"] == q["f"] for q in found[:i]):
                 continue
             c = replace(base, yaw=b["yaw"], pitch=b["pitch"], roll=b["roll"], f=b["f"])
+            if "x" in b:
+                c = replace(c, x=b["x"], z=b["z"], y=world.footing(b["x"], b["z"]) + b["eye"])
             half = math.degrees(math.atan(W / 2 / c.f)) + 6
             L = _outline(world, c, half, 0.06)
             for reach in (14, 7):
                 c, _ = refine(seen, c, lambda _: L, dict(yaw=2.0, pitch=2.0, roll=1.5, f=0.03 if fov_known else 0.12), c.position, reach, sky_only=False, rounds=2)
             tried.append(dict(b, camera=c, agree=agreement(seen, c, L), horizon=horizon(seen, c, world), depth=depths(world, seen, c, near), cover=cover(world, U, c)[0] if U else 0.0))
         tried.sort(key=lambda b: -b["agree"] - 0.5 * b["horizon"] - b["score"] - 0.8 * b["depth"] + b["cover"] / 40)
-        if tried and bearing is not None and tried[0]["horizon"] < 0.4 and tried[0]["agree"] < 0.15:
-            # nothing stands out: better the best reading near where the phone said it pointed than a chance match behind it
-            tried = [b for b in tried if abs((b["camera"].yaw - bearing + 180) % 360 - 180) < 35 and b["horizon"] > 0.2]
         if U and tried and tried[0]["horizon"] < 0.5 and not P:
             # far edges do not settle it: go and stand all round the spot, in each likely direction, and see what covers the photo's outlines
+            off = lambda b: 0 if bearing is None else abs((b["camera"].yaw - bearing + 180) % 360 - 180)
             some = []
-            for b in sorted(tried, key=lambda b: b["cover"] - 20 * b["depth"]):
+            for b in sorted(tried, key=lambda b: b["cover"] - 20 * b["depth"] + (10 if off(b) > 60 else 0)):
                 if all(abs((b["camera"].yaw - q["camera"].yaw + 180) % 360 - 180) > 2.5 for q in some):
                     some.append(b)
             for b in some[:6]:
@@ -731,6 +789,9 @@ def solve(world, image: np.ndarray, *, vfov: float | None = None, fov_known: boo
             if _covered(2 * stood[0]["cover"], lead):
                 tried = [stood[0]] + tried
                 fit.cover_px, fit.lead_px = 2 * stood[0]["cover"], lead
+        if tried and fit.cover_px is None and bearing is not None and tried[0]["horizon"] < 0.4 and tried[0]["agree"] < 0.15:
+            # nothing stands out: better the best reading near where the phone said it pointed than a chance match behind it
+            tried = [b for b in tried if abs((b["camera"].yaw - bearing + 180) % 360 - 180) < 35 and b["horizon"] > 0.2]
         for q in P:  # one pin cannot place a camera, but it can say which readings are wrong
             tried = [b for b in tried if math.hypot(*(b["camera"].project(np.array([q["world"]], float))[0][0] - q["px"])) < 60] or tried
         fit.debug["found"] = tried
