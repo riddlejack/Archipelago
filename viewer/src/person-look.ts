@@ -17,6 +17,7 @@ import { BONE } from './person-rig';
 import { Cut, Low, ShoePaint, paintBag, paintBottom, paintDrape, paintHat, paintShoe, paintTop, type Paint } from './person-weave';
 import { lampShape } from './lamplight';
 import { mulberry, noiseTexture } from './noise';
+import { TOP } from './brolly';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -70,7 +71,7 @@ function clothTexture(): THREE.DataArrayTexture {
 // ------------------------------------------------------------------------------------------------ shaders
 
 const HEART = vec3(0, 1.628, -0.012);
-export interface Tables { shapes: THREE.DataTexture; poses: THREE.DataTexture; looks: THREE.DataTexture; clock: N; kit: Kit }
+export interface Tables { shapes: THREE.DataTexture; poses: THREE.DataTexture; looks: THREE.DataTexture; clock: N; /** how hard it rains on them, 0 to 1 */ rain: N; kit: Kit }
 
 const qrot = (q: N, v: N): N => v.add(cross(q.xyz, cross(q.xyz, v).add(v.mul(q.w))).mul(2));
 
@@ -159,6 +160,15 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
       If(isV(Part.PANTS).and(lH.x.lessThan(0.8)).and(open.lessThan(0.5)), () => { p.xz.assign(mix(p.xz, axis, smoothstep(lH.x.sub(0.13), lH.x.add(0.05), y0).mul(0.34))); });
       If(isV(Part.PANTS).and(l16.x.greaterThan(0.1)), () => { p.xz.assign(mix(p.xz, axis, smoothstep(l16.x.add(0.03), l16.x.sub(0.03), p.y).mul(0.5))); });
     });
+    // an umbrella opens: from a roll along its stick, its ribs go out
+    If(isV(Part.BAG).and(look(T, 15, row).y.greaterThan(6.5)), () => {
+      const at = fract(look(T, 15, row).y), open = smoothstep(at, at.add(0.07), T.rain), out = p.xz.sub(vec2(TOP[0], TOP[2])).toVar(), q = length(out).div(0.49).toVar(), far = open.mul(open).mul(float(3).sub(open.mul(2)));
+      p.assign(mix(vec3(...TOP).add(vec3(out.x.mul(0.07), q.mul(-0.54), out.y.mul(0.07).add(q.mul(0.082)))), p, far));
+      // clear ones are drawn apart (brolly.ts)
+      if (level < 2) If(floor(look(T, 15, row).y.div(10)).equal(1), () => { p.assign(vec3(...TOP)); });
+    });
+    // far off nothing else is carried
+    if (level > 1) If(isV(Part.BAG).and(look(T, 15, row).y.lessThan(6.5)), () => { p.assign(vec3(0.05, 1, 0.05)); });
     // a bare waist goes into whatever begins there
     If(isV(Part.TOP).and(look(T, 5, row).x.equal(Cut.SWIM)), () => { p.xz.mulAssign(oneMinus(smoothstep(1.018, 0.985, y0).mul(0.08))); });
     // and a shirt inside a cloak
