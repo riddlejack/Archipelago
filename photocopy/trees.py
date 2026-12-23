@@ -308,17 +308,19 @@ def elbow_room(T: np.ndarray, kind: np.ndarray, alone: np.ndarray, near: float =
     return T
 
 
-def off_road(T: np.ndarray, alone: np.ndarray, roads: list[tuple], most: float = 2.5) -> np.ndarray:
-    """No trunk stands in the road, whose crown a laser saw reach over it. `roads`: a line each, and how far from it the first trunk may be.
+def off_road(T: np.ndarray, alone: np.ndarray, roads: list[tuple], most: float = 3) -> np.ndarray:
+    """No trunk stands in the road, whose crown a laser saw reach over it. `roads`: a line each, and how far from it the bark of the first trunk may be.
     One that is too near steps aside, or where that is more than `most` metres it goes: its crown is 0."""
     T = np.array(T, np.float32)
     if not roads or not len(T):
         return T
     lines, room = [q for q, _ in roads], np.array([r for _, r in roads])
-    tree = shapely.STRtree([q.buffer(r) for q, r in roads])
+    thick = np.clip(.022 * T[:, 2], .1, .8)  # half a trunk, where it goes into the ground
+    tree = shapely.STRtree(lines)
     for turn in range(3):  # out of one road, and maybe into the next
-        a, b = tree.query(shapely.points(T[:, 0].astype(float), T[:, 1].astype(float)), predicate="within")
-        on = alone[a] & (T[a, 3] > 0)
+        at = shapely.points(T[:, 0].astype(float), T[:, 1].astype(float))
+        a, b = tree.query(at, predicate="dwithin", distance=room.max() + .8)
+        on = alone[a] & (T[a, 3] > 0) & (shapely.distance(at[a], np.asarray(lines, object)[b]) < room[b] + thick[a])
         a, b = a[on], b[on]
         if not len(a):
             break
@@ -327,7 +329,7 @@ def off_road(T: np.ndarray, alone: np.ndarray, roads: list[tuple], most: float =
         p = T[a, :2].astype(float)
         foot = np.array([lines[k].interpolate(lines[k].project(shapely.Point(q))).coords[0][:2] for k, q in zip(b, p)])
         away, d = p - foot, np.hypot(*(p - foot).T)
-        out = room[b] + .05 - d
+        out = room[b] + thick[a] + .05 - d
         gone = (out > most) | (d < .05) | (turn == 2)
         T[a, :2] = np.where(gone[:, None], p, p + away / np.maximum(d, .05)[:, None] * out[:, None])
         T[a[gone], 3] = 0
