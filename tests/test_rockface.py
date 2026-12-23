@@ -156,3 +156,38 @@ def test_light_tells_a_ledge_from_a_stain():
     assert at[95:106].max() > .35 * .04 and abs(at.argmax() - 100) < 4
     rust = np.float32([.3, .25, .2]) * np.exp(-np.exp(-((y - 3) / .08) ** 2) * np.ones((1, W)))[..., None] ** np.float32([.2, .6, 1.4])
     assert np.abs(rockface.from_light(rust, np.ones((H, W)), cell)[0]).max() < .5 * at.max()
+
+
+def test_photos_find_the_bay_that_the_survey_missed():
+    """The survey hangs a flat curtain; the wall has a bay and a pillar, and three photos from different spots give them back."""
+    f = curtain(.1)
+    f.stand = np.zeros(f.shape, np.float32)
+    P = f.points()
+    x, y = P[..., 0], P[..., 1]
+    true = 1.0 * np.exp(-((x + 7) ** 2 + (y - 8) ** 2) / 12) - 1.2 * np.exp(-((x - 6) ** 2 / 8 + (y - 9) ** 2 / 20))
+    grain = ndimage.gaussian_filter(np.random.default_rng(3).normal(size=(500, 700)), 2)
+    grain = grain / grain.std()
+    shots, pics = [], []
+    for k, e in enumerate(([-22, 3, 45], [0, 2, 50], [24, 6, 44])):
+        s = shot(f"{k}", np.array(e, float), np.array([0, 8, 0], float), f=700, size=(900, 600))
+        Q = P + f.out[None, :, [0, 0, 1]] * np.float32([1, 0, 1]) * true[..., None]
+        u, v, _ = s.see(Q.reshape(-1, 3))
+        from scipy.interpolate import griddata
+        tone = .3 * np.exp(.35 * ndimage.map_coordinates(grain, [((y + 2) / .06).ravel() % 499, ((x + 21) / .06).ravel() % 699], order=1))
+        U, V = np.meshgrid(np.arange(900), np.arange(600))
+        im = griddata((u, v), tone, (U, V), method="linear", fill_value=.3).astype(np.float32)
+        shots.append(s), pics.append(np.repeat(im[..., None], 3, 2))
+    rockface.hone(f, shots, pics, fine=4, start=14, turns=5)
+    at = (np.abs(x) < 15) & (y > 3) & (y < 14)
+    miss = f.stand - true
+    assert np.abs(miss - np.median(miss[at]))[at].mean() < .35 * np.abs(true - np.median(true[at]))[at].mean()
+    assert np.corrcoef(f.stand[at], true[at])[0, 1] > .93
+
+
+def test_trees_before_a_wall_are_told_from_it():
+    f = rockface.hang([(-60, 0), (60, 0)], .5, 0, 100, seaward=(0, 80))
+    c = np.full((*f.shape, 3), .3, np.float32) * np.float32([1, .95, .85])
+    c[:60, 100:130] = [.04, .08, .03]
+    c[150:156, 40:60] = [.02, .02, .02]  # a dark hollow high up is rock
+    k = rockface.leafy(f, c, np.ones(f.shape), least=100)
+    assert k[:58, 102:128].all() and k.mean() < .1 and not k[150:156].any()

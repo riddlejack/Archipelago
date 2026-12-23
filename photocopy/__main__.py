@@ -50,6 +50,12 @@ def save(w, out: Path):
     d = {k: v for k, v in w.__dict__.items() if k[0] != "_"}  # what a search keeps for itself is not part of the world
     d["frame"] = (w.frame.lat, w.frame.lon)
     store.write(out / "build.pkl", d)
+    (out / "dossier.json").write_text(_facts(w), encoding="utf-8")
+
+
+def _facts(w) -> str:
+    from . import dossier
+    return json.dumps({**(w.data.get("dossier") or {}), **{k: dossier.fact(w, k)._asdict() for k in w.data.get("told") or {}}}, ensure_ascii=False, indent=1)
 
 
 def load(out: Path):
@@ -422,14 +428,25 @@ def make(a):
         sys.exit(f"{a.photo or 'This'} does not say where it was taken. Find out (ask, or work it out from what it shows) and pass --at LAT,LON")
     look = a.bearing if a.bearing is not None else (s.bearing if s else None)
     t = a.when or (datetime.fromisoformat(s.utc) if s and s.utc else None)
-    w = build.gather(*at, _local(*at, t), look, use_lidar=not a.no_lidar, own=a.ground)
+    when, chosen = _local(*at, t), False
+    if t is None and not s:  # nobody has said when: a real day with weather worth seeing the place in
+        from .sources import weather
+        if day := weather.fair(*at, when):
+            when, chosen = day, True
+            print(f"  no hour was asked for: a fair day it really had, {when:%-d %B %Y}")
+    w = build.gather(*at, when, look, use_lidar=not a.no_lidar, own=a.ground, chosen=chosen)
     w.data["wall_files"] = [str(q) for q in getattr(a, "wall", None) or []]
-    w.data["rock_kind"] = getattr(a, "rock", None)
-    build.build(w)
-    _ask_others(w, a)
     name = a.title or w.place.get("village") or w.place.get("locality") or w.place.get("county") or w.place.get("region") or "World"
     a.out = a.out or Path("worlds") / _slug(a.name or (Path(a.photo).stem if a.photo else name))
     out = Path(a.out)
+    from . import touches
+    w.data["touches"], wrong = touches.read(getattr(a, "touches", None) or out / "touches")
+    if getattr(a, "rock", None):
+        w.data["told"] = {**(w.data.get("told") or {}), "rock": a.rock}
+    build.build(w)
+    for line in wrong + w.data.pop("touches_wrong", []):
+        print(f"  touch left out: {line}", file=sys.stderr)
+    _ask_others(w, a)
     doc = bundle.write(w, out, a.title or name, precise=not a.coarse)
     save(w, out)
     print(f"\n{out}: {doc['bytes'] / 1e6:.1f} MB")
@@ -598,6 +615,37 @@ def tell_houses(a):
         print(f"{len(w.data['fronts']['told'])} houses stand as you say")
 
 
+def show_dossier(a):
+    """The sheet of facts: of a built world, or in some ten seconds of any place on Earth."""
+    from . import dossier
+    if a.world:
+        w = load(a.world)
+    elif a.at:
+        w = dossier.scout(*a.at, _local(*a.at, a.when))
+    else:
+        sys.exit("which place? A world, or --at LAT,LON")
+    if a.json:
+        print(_facts(w))
+    else:
+        print(dossier.brief(w))
+
+
+def show_review(a):
+    """Where a careful look at a built world pays most, with real photos beside it."""
+    from . import review
+    from . import still as st
+    w = load(a.world)
+    shots = []
+    if a.draw:
+        at = a.world / "review"
+        at.mkdir(exist_ok=True)
+        for i, got in enumerate(st.take(a.world, [f"view={k + 1}" for k in range(a.draw)], (960, 640), 4)):
+            if isinstance(got, bytes):
+                shots.append(at / f"view-{i + 1}.jpg")
+                shots[-1].write_bytes(got)
+    print(review.sheet(w, a.world, a.most, shots, not a.no_photos))
+
+
 def show_folk(a):
     from . import folk, folk_show
     if a.world:
@@ -719,6 +767,7 @@ def main(argv=None):
     q.add_argument("--ground", type=Path, action="append", metavar="FILE.tif", help="a survey of the bare ground you have yourself, as a GeoTIFF; it goes before every other (repeat for more tiles)")
     q.add_argument("--wall", type=Path, action="append", metavar="FILE.npz", help="a cliff's face as it was matched across many photos (repeat for more)")
     q.add_argument("--rock", choices=("granite", "limestone", "karst", "sandstone", "basalt", "gneiss", "slate", "conglomerate", "tuff", "chalk"), help="the kind of rock the cliffs are made of, where the world's rock map has it wrong")
+    q.add_argument("--touches", type=Path, metavar="FOLDER", help="corrections to lay over the build, if not in the world's own touches/ (photocopy/touches.py says what they can be)")
     q.add_argument("--coarse", action="store_true", help="round the world's latitude and longitude to about a kilometre")
     camera_options(q)
     q.set_defaults(fn=make)
@@ -775,6 +824,20 @@ def main(argv=None):
     q.add_argument("--samples", type=int, default=24, help="how many times each pixel is drawn")
     q.add_argument("--soft", action="store_true", help="draw without a graphics card: slow, and the same picture")
     q.set_defaults(fn=still)
+
+    q = sub.add_parser("dossier", help="what is known of a place before anybody looks: walls, roofs, roads, rock, plants, each with how sure it is; of a built world, or in ten seconds of any place on Earth")
+    q.add_argument("world", nargs="?", type=Path)
+    q.add_argument("--at", type=_place, metavar="LAT,LON")
+    q.add_argument("--when", type=_when, help="local time, e.g. 2025-07-15T16:30")
+    q.add_argument("--json", action="store_true", help="every number, for a program")
+    q.set_defaults(fn=show_dossier)
+
+    q = sub.add_parser("review", help="where a careful look at a world pays most: what fills the picture and is least sure, beside real photos from round there")
+    q.add_argument("world", type=Path)
+    q.add_argument("--most", type=int, default=8, help="how many things to ask about")
+    q.add_argument("--draw", type=int, default=0, metavar="N", help="also draw the world's N best views, to look at beside the photos")
+    q.add_argument("--no-photos", action="store_true", help="don't ask Wikimedia Commons")
+    q.set_defaults(fn=show_review)
 
     q = sub.add_parser("folk", help="who would be about in a place, what they do and where; of a built world, or of any place without building it")
     q.add_argument("world", nargs="?", type=Path)

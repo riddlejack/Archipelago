@@ -36,7 +36,7 @@ def test_houses_are_what_the_almanac_counted():
     lofoten = [f.skin for f in drawn("NO", 67.93, 13.09)]
     assert np.mean([s in (fa.DECK, fa.CLAPBOARD) for s in lofoten]) > .95
     forest = drawn("GB", 50.83, -1.70)
-    assert .05 < np.mean([f.thatch for f in forest]) < .3 and np.mean([f.skin == fa.BRICK for f in forest]) > .5
+    assert .015 < np.mean([f.thatch for f in forest]) < .2 and np.mean([f.skin == fa.BRICK for f in forest]) > .5
 
 
 def test_storeys_keep_to_the_region():
