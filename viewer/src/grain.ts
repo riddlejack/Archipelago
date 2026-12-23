@@ -7,7 +7,8 @@ import {
 import { Vector3 } from 'three/webgpu';
 import { noiseTexture } from './noise';
 import { chance, dice } from './pick';
-import type { Surfaces } from './materials';
+import type { Broad } from './bulge';
+import { SIDE, type Surfaces } from './materials';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -57,7 +58,8 @@ export class Grain {
   /** How much each size shows where a pixel covers `foot` metres: it comes in once a fair part of it can be made out, and the one
    *  drawn larger than life stays as its broad forms alone, those that are wider than what the wall itself has. */
   private shows(foot: N): N[] {
-    const [a, ...rest] = this.steps.map((s) => smoothstep(s.metres / 110, s.metres / 420, foot));
+    // (the wall's own cracks stay in till they are a pixel's breadth: without them it is clay)
+    const [a, ...rest] = this.steps.map((s, i) => (i === 1 ? smoothstep(s.metres / 28, s.metres / 160, foot) : smoothstep(s.metres / 110, s.metres / 420, foot)));
     return [a, ...rest];
   }
 
@@ -88,7 +90,7 @@ export class Grain {
   private bays(uv: N, metres: number): { a: N; b: N; t: N } {
     const wave = texture(noiseTexture(), uv.div(vec2(metres * (this.turns ? 5.2 : 9), metres * 5.2))).level(0).r.mul(this.turns ? 7 : 5);
     const q = (this.turns ? dot(uv, vec2(0.66, 0.84)) : uv.y).div(metres * 0.83).add(wave).toVar(), i = floor(q), t = smoothstep(0.44, 0.56, fract(q)).toVar();
-    const at = (k: N) => { const h = fract(sin(k.mul(vec2(127.1, 311.7))).mul(43.7585)); return vec3(h.x, h.y, step(0.5, fract(k.mul(0.5))).mul(2).sub(1)); };
+    const at = (k: N) => { const h = fract(k.mul(vec2(0.75488, 0.56984))); return vec3(h.x, h.y, step(0.5, fract(k.mul(0.5))).mul(2).sub(1)); };
     return { a: at(i).toVar(), b: at(i.add(1)).toVar(), t };
   }
 
@@ -195,6 +197,13 @@ export class Grain {
       } else skin.assign(high(this.sides(p2, n2), false).mul(by));
     }));
     return { p2, n2, s2: normalize(face.sub(all)), skin };
+  }
+
+  /** Its broadest step as numbers, for the wall's own shape (bulge.ts). */
+  broad(): Broad {
+    const s = this.steps[0], side = SIDE / 8, from = this.set.relief.image.data as unknown as Uint8Array, o = s.layer * SIDE * SIDE * 4, heights = new Float32Array(side * side);
+    for (let j = 0; j < SIDE; j++) for (let i = 0; i < SIDE; i++) heights[(j >> 3) * side + (i >> 3)] += from[o + (j * SIDE + i) * 4 + 2] / (64 * 255);
+    return { heights, side, metres: s.metres, depth: s.depth, turns: this.turns, ways: WAYS, lie: this.lie };
   }
 
   /** The deepest and highest it may stand, metres. */

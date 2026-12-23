@@ -14,6 +14,7 @@ import { SHADE, TILE, sampleLayer, type Layers } from './terrain';
 import type { Horizon } from './horizon';
 import type { Grain, Spot } from './grain';
 import { coat, type CoatDoc } from './coat';
+import { bulge } from './bulge';
 import { NearFace } from './near-face';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -74,7 +75,7 @@ export class Cliffs {
     const [photo, whose] = S?.walls ? await Promise.all([loadWalls(src, S.walls), src.bin(S.walls.who)]) : [null, null];
     const O = whose && new Uint8Array(whose);
     const n = d.tiles.reduce((s, t) => s + t.points, 0), pile = new Uint8Array(beds), finer = reliefs.find((q) => q.doc.ring === 1 && q.fine && q.doc.native < 4) ?? null;
-    const own: Skin = { nk: varying(attribute('nk', 'vec4')), paint: varying(attribute('paint', 'vec4')), way: seen ? varying(attribute('way', 'vec4')) : null, who: photo ? (varying(attribute('who', 'vec2')) as N).setInterpolation('flat') : null, gk: grain || afar ? varying(attribute('gk', 'vec4')) : null, at: positionWorld };
+    const own: Skin = { nk: varying(attribute('nk', 'vec4')), paint: varying(attribute('paint', 'vec4')), way: seen ? varying(attribute('way', 'vec4')) : null, who: photo ? (varying(attribute('who', 'vec2')) as N).setInterpolation('flat') : null, gk: grain || afar ? varying(attribute('gk', 'vec4')) : null, at: grain ? positionWorld.sub(varying((attribute('gk', 'vec4') as N).xyz.mul(attribute('big', 'float')))) : positionWorld };
     if (grain) c.near = new NearFace(grain, seen ? (d.stone!.px ?? 0.05) : 0, (s) => rock(layers, d, seen, photo, pile, finer, s, grain, sun, null, moss));
     const mat = rock(layers, d, seen, photo, pile, finer, own, grain, sun, afar, moss);
     if (c.near) mat.positionNode = c.near.sunk(attribute('nk', 'vec4'));
@@ -123,6 +124,7 @@ export class Cliffs {
       c.tiles.push(m);
     }
     faces(made, afar);
+    if (grain) bulge(made, grain.broad(), room(doc.water?.falls ? new Float32Array(await src.bin(doc.water.falls.verts)) : null));
     if (c.near) c.group.add(c.near.group);
     return c;
   }
@@ -131,6 +133,13 @@ export class Cliffs {
     this.near?.update(camera, tall);
     for (const q of this.great) q.update(camera, tall);
   }
+}
+
+/** How far a wall may stand out at a place, metres: nothing where water falls down it, or at the photographer's elbow. `falls` has eight numbers a corner. */
+function room(falls: Float32Array | null): (x: number, y: number, z: number) => number {
+  const off = new URLSearchParams(location.search).get('bulge') === '0', wet = new Set<number>(), key = (x: number, z: number) => Math.round(x / 3) * 65536 + Math.round(z / 3);
+  if (falls) for (let i = 0; i < falls.length; i += 8) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) wet.add(key(falls[i] + a * 3, falls[i + 2] + b * 3));
+  return (x, _y, z) => (off || wet.has(key(x, z)) ? 0 : Math.max(0, Math.hypot(x, z) - 9) * 0.4);
 }
 
 /** Gives every corner the way the mesh itself faces there, `gk`. The survey's `nk` is finer, and says how the light falls; but stone laid on by it
