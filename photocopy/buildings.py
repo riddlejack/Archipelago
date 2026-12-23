@@ -873,8 +873,10 @@ def colours(j: Job, rng, pitched: bool) -> dict:
     roof, roof_skin = tag_colour(p.get("roof_color")), f.roof_skin if pitched else fa.FELT
     if roof is not None:  # mappers name a colour off a chart; weather dulls and darkens it
         roof = (roof * 0.5 + roof.mean() * 0.5) * 0.7
+    if f.roofed:
+        roof = np.array(linear(f.roof[j.seed % len(f.roof)]))
     told = roof
-    if p.get("roof_material") in ROOF_MATERIAL:
+    if p.get("roof_material") in ROOF_MATERIAL and not f.roofed:
         h, roof_skin = ROOF_MATERIAL[p["roof_material"]]
         roof = np.array(linear(h)) if roof is None else roof
     if roof is None:
@@ -884,7 +886,7 @@ def colours(j: Job, rng, pitched: bool) -> dict:
     wall = fa.paint(f.walls, rng) if wall is None else wall
     if skin == fa.RUBBLE and (wall_told or f.name not in vernacular.OWN):  # a mapper's name for fieldstone is always too warm and too bright
         wall = (wall * .4 + float(wall @ (.21, .72, .07)) * np.array([1.03, 1.0, .94]) * .6) * (.58 if wall.mean() > .5 else 1.0)
-    if roof_skin == fa.SLATE and told is not None and roof.mean() > .065:
+    if roof_skin == fa.SLATE and told is not None and not f.roofed and roof.mean() > .065:
         roof = roof * (.065 / roof.mean()) ** .8
     if skin == fa.BRICK and not f.told:  # bricks are browner and darker than their name
         wall = (wall * .78 + float(wall @ (.21, .72, .07)) * .22) * .92
