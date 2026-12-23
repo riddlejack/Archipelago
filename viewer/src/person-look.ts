@@ -211,7 +211,7 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
     If(isV(Part.VEIL), () => { p.xz.addAssign(normalize(p.xz).mul(ease.sub(0.010).max(0).mul(smoothstep(1.54, 1.46, p.y)))); });
     If(isV(Part.COLLAR).and(l16.z.greaterThan(0.5)), () => { p.assign(vec3(0, 1.45, -0.01)); });
     // what only throws a shadow keeps under the skin of who is drawn in full
-    if (level) p.addAssign(n.mul(level === 1 ? select(C.y.mod(4096).greaterThan(2047), float(-0.004), float(0.0025)) : 0.006));
+    if (level) p.addAssign(n.mul(level === 1 ? select(C.y.mod(4096).greaterThan(2047), select(free, float(-0.016), float(-0.004)), float(0.0025)) : 0.006));
     if (level) If(isV(Part.VEIL), () => { p.addAssign(n.mul(level === 1 ? 0.007 : 0.014)); });
     if (level > 1) If(isV(Part.HAT), () => { p.addAssign(n.mul(0.007)); });
     If(head.or(isV(Part.HAIR)).or(isV(Part.HAT)).or(isV(Part.VEIL).and(p.y.greaterThan(1.52))), () => { p.assign(p.sub(vec3(0, 1.52, -0.012)).mul(l1.w).add(vec3(0, 1.52, -0.012))); });

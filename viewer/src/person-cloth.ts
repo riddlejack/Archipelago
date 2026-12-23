@@ -430,12 +430,12 @@ grid(Part.COLLAR, Set.TOP, COL, CR, (m, heavy, c, row, _s, o) => {
     o.p.z += 0.006 * front; o.ao = lerp(1, 0.5, smooth(0.6, 1, q));
   } else {
     // a hood lying on the back: a roll that stands by the neck and falls outward, deepest behind
-    const side = smooth(0.35, 1.15, A), bk = smooth(0.35, -0.75, cos(a)), reach = hypot(neckAt(O.frame, a, 1.49, _f).x, _f.z) + lerp(0.044, 0.112, bk), rim = lerp(y0 + 0.006, lerp(1.516, 1.524, bk), side), end = lerp(y0 - 0.020, max(lerp(1.474, 1.352, bk ** 1.4), atR(O, heavy, a, reach)), side), fat = lerp(0.007, lerp(0.014, 0.042, bk), side), ru = 0.005 * folds((a / PI) * 4, q * 2.2, 8, 4) * bk;
+    const side = smooth(0.35, 1.15, A), bk = smooth(0.35, -0.75, cos(a)), low = smooth(0.0, -1.0, cos(a)) ** 1.6, reach = hypot(neckAt(O.frame, a, 1.49, _f).x, _f.z) + lerp(0.044, 0.112, bk), rim = lerp(y0 + 0.006, lerp(1.516, 1.524, bk), side), end = lerp(y0 - 0.020, max(lerp(1.478, 1.340, low), atR(O, heavy, a, reach) - 0.05 * low), side), fat = lerp(0.007, lerp(0.014, 0.042, bk), side), ru = 0.005 * folds((a / PI) * 4, q * 2.2, 8, 4) * bk;
     if (r === 0) { if (side < 0.3) lay(rim - 0.012, 0.001); else stand(rim - 0.034, 0.004); }
     else if (r < 3) { if (side < 0.3) lay(rim - (r - 1) * 0.004, r === 1 ? fat * 0.8 : fat * 1.2); else stand(rim + (r - 1) * 0.004, 0.006 + e * 0.3 + (r === 1 ? 0.15 : 0.62) * fat); }
     else if (r === CR) lay(end, -0.003);
     else {
-      const u = (r - 3) / 2; lay(lerp(rim - 0.010, end + 0.012, 0.25 + u * 0.75), fat * [1, 1.15, 1.05][r - 3] + ru); _e.copy(o.p);
+      const u = (r - 3) / 2; lay(lerp(rim - 0.010, end + 0.012, 0.25 + u * 0.75), fat * [1, 1.1, 0.72][r - 3] + ru); _e.copy(o.p);
       if (side >= 0.3 && r === 3) { stand(rim - 0.008, 0.008 + e * 0.3 + fat); if (hypot(o.p.x, o.p.z) < hypot(_e.x, _e.z) && _e.y > rim - 0.02) o.p.copy(_e); }
     }
     o.crease = 0.6; o.ao = r === 0 ? 0.4 : r === 1 ? 0.7 : r === CR ? lerp(0.85, 0.35, bk) : 1;
@@ -636,7 +636,7 @@ function laid(name: string, heavy: number, c: number, r: number, last: number, o
   const v = min(r, last - 1) / (last - 1), a0 = (c / (R.cols - 1) - 0.5) * 2 * PI, a = last === KR ? a0 : a0 + 0.22 * sin(2 * a0), k = (min(r, last - 1) * R.cols + c) * 8, t = R.t, big = heavy * smooth(0, 0.3, v) * (last === KR ? 0.004 : lerp(0.032, 0.012, smooth(0.30, 0.55, v))) + (last === KR ? 0 : 0.005 * smooth(0.22, 0.35, v));
   _n.set(t[k + 3], t[k + 4], t[k + 5]);
   o.p.set(t[k], t[k + 1], t[k + 2]).addScaledVector(_n, big);
-  o.n = _n; o.ao = 0.18 + 0.82 * t[k + 7] ** 1.8;
+  o.n = _n; o.ao = 0.30 + 0.70 * t[k + 7] ** 1.8;
   [o.u, o.v] = flat(a, v); o.crease = LAID + cos(a) * 0.4;
   o.s = { a: BONE.PELVIS, b: BONE.CHEST, c: BONE.PELVIS, wb: t[k + 6], wc: 0 };
   return true;
