@@ -460,10 +460,11 @@ export function makeFinish(scenePass: PassNode, camera: Camera, given: FinishSpe
           const own: N = min(was.div(lum), vec3(2.5)).mul(0.32);
           const back: N = min(own.mul(g.rgb), was.mul(0.7).add(0.004));
           // occlusion keeps a coloured surface's colour: light between two reds is red
-          const left: N = g.a;
+          // (a cloud of spray writes no depth: the cracks of the rock behind it are no darker for being looked for through it)
+          const shows: N = c.a.clamp(0, 1), left: N = mix(float(1), g.a, shows);
           const kept: N = mix(vec3(left), sqrt(vec3(left)), min(was.div(lum).sub(1).max(0), vec3(1)).mul(0.35)).toVar();
           if (spec.hollow) kept.mulAssign(pow(spec.hollow.warm, vec3(left.oneMinus().clamp(0, 1).mul(0.8))));
-          c.rgb.assign(was.mul(kept).add(back));
+          c.rgb.assign(was.mul(kept).add(back.mul(shows)));
           const stops: N = u.middle.sub(w4.a).mul(u.local).clamp(-0.45, 0.7);
           c.rgb.mulAssign(exp2(stops));
         });

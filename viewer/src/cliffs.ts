@@ -11,7 +11,7 @@ import { aside } from './aside';
 import { BigWall } from './bigwall';
 import type { Relief } from './relief';
 import { noiseReady, noiseTexture } from './noise';
-import { loadStone, loadWalls, readStone, readWalls, type StoneDoc } from './stone';
+import { loadStone, loadWalls, readStone, readWalls, sharp, type StoneDoc } from './stone';
 import { chance, dice } from './pick';
 import { SHADE, TILE, sampleLayer, type Layers } from './terrain';
 import type { Horizon } from './horizon';
@@ -156,11 +156,13 @@ function rock(L: Layers, d: CliffsDoc, seen: THREE.Texture[] | null, own: THREE.
     const px = S?.px ?? 0.05, close = smoothstep(1400 * px, 120 * px, dist).toVar();
     // the photographed face, read along whichever two of eight directions run nearest to the wall
     const great = px >= 0.2; // seen from miles off: its stains are where they are
-    const real = { on: float(0) as N, col: vec3(1) as N, tilt: vec3(0) as N, open: float(1) as N };
+    const real = { on: float(0) as N, col: vec3(1) as N, tilt: vec3(0) as N, open: float(1) as N, px: float(0) as N };
     if (S) {
-      const face = own ? readWalls(S, seen!, own, p, way.xy, who, way.w) : readStone(S, seen!, p, way.xy);
+      const m = normalize(G ? skin.bk.xyz : nk.xyz).toVar();
+      const face = own ? readWalls(S, seen!, own, p, way.xy, who, way.w, m) : readStone(S, seen!, p, way.xy, m), fine = sharp(face.px, face.square);
       const broad = texture(noiseTexture(), vec2(dot(p.xz, vec2(0.71, 0.70)).div(310), p.y.div(150))).rg.sub(0.5).toVar(); // no two bays quite alike
-      real.on = way.z.clamp(0, 1).toVar();
+      real.on = way.z.clamp(0, 1).mul(fine.on).toVar();
+      real.px = fine.px.toVar();
       real.col = face.col.mul(broad.x.mul(great ? 0.08 : 0.35).add(1)).mul(vec3(broad.y.mul(great ? 0.03 : 0.14).add(1), 1, broad.y.mul(great ? -0.03 : -0.14).add(1))).toVar();
       real.tilt = face.tilt;
       real.open = face.open;
@@ -169,7 +171,7 @@ function rock(L: Layers, d: CliffsDoc, seen: THREE.Texture[] | null, own: THREE.
     const moved = skin.p2 ? { p2: skin.p2, n2: skin.n2, s2: skin.s2, d2: [dFdx(skin.p2).toVar(), dFdy(skin.p2).toVar()] as [N, N] } : {};
     const now = vec3(skin.now).toVar(), ex = G ? dFdx(now).toVar() : dx, ey = G ? dFdy(now).toVar() : dy;
     const gk = G ? normalize(skin.gk.xyz).toVar() : null;
-    const laid = G ? kindred(G, { p: now, n: normalize(nk.xyz).toVar(), g: gk, b: normalize(skin.bk.xyz).toVar(), was: { p, g: gk, dx, dy }, ...moved }, ex, ey, real.on, S ? px : 0, sun) : blocks(L, p, n, dx, dy, dist, mid, close, S ? real.on : null);
+    const laid = G ? kindred(G, { p: now, n: normalize(nk.xyz).toVar(), g: gk, b: normalize(skin.bk.xyz).toVar(), was: { p, g: gk, dx, dy }, ...moved }, ex, ey, real.on, real.px, sun) : blocks(L, p, n, dx, dy, dist, mid, close, S ? real.on : null);
     // beds thinner than the mesh can hold, printed plainer in some places than in others
     const plain = texture(noiseTexture(), vec2(dot(p.xz, vec2(0.7, 0.72)).div(170), p.y.div(90))).r.mul(1.5).add(0.1).clamp(0.25, 1).mul(S ? oneMinus(real.on) : 1).toVar();
     const bed = texture(strata, vec2((d.lie ? dot(p, vec3(...d.lie)) : p.y.add(dot(p.xz, vec2(...d.dip)))).add(nk.w.mul(1.1)).div(d.pile), 0.5)).toVar();
@@ -210,7 +212,7 @@ function rock(L: Layers, d: CliffsDoc, seen: THREE.Texture[] | null, own: THREE.
 interface Laid { tint: N; lean: N; rough: N; open: N; lit: N }
 
 /** The very kind of rock it is, down to its crystals (grain.ts). Where a photograph shows the wall, only what is finer than its pixels. */
-function kindred(G: Grain, at: Spot, dx: N, dy: N, on: N, px: number, sun: N | null): Laid {
+function kindred(G: Grain, at: Spot, dx: N, dy: N, on: N, px: N, sun: N | null): Laid {
   const foot = max(length(dx), length(dy)).mul(0.5).add(length(dx).min(length(dy)).mul(0.5)).toVar();
   const g = G.lay(at, dx, dy, foot, step(0.5, on).mul(px), sun);
   // only what turns it aside: the part along its own normal does nothing

@@ -451,6 +451,8 @@ def _classes(w: World):
                 k[brow == 1], k[brow == 2] = surface.SOIL, surface.SCRUB
         if r == 0 and (leaf := upright.leaves(w)) is not None:
             k[np.kron(leaf, np.ones((2, 2), bool)) & np.isin(k, (surface.SAND, surface.SOIL, surface.ROCK, surface.GRAVEL, surface.GRASS))] = surface.SCRUB
+        if (gone := w.data.get("behind", {}).get(r)) is not None:
+            k[np.kron(gone, np.ones((k.shape[0] // gone.shape[0],) * 2, bool))] = surface.ROCK
         if face is not None and r < 2:
             k = talus.lay(w, r, k, None if w.data["sats"][r] is None else surface.greenness(w.data["sats"][r], g.cell))
         wet = w.data.get("wet", {}).get(r)
@@ -478,12 +480,17 @@ def _classes(w: World):
         if r == 0 and scan is not None:
             det = ndimage.zoom(scan.intensity, 2, order=1, grid_mode=True, mode="nearest")
         k = quays.pave(w, r, water.banks(w, r, k))
+        if r == 0 and w.data.get("bank_cut") is not None:  # nothing grows on the sheer of a bank
+            gy, gx = np.gradient(ground, grid.cell * (k.shape[0] == 2 * ground.shape[0]) + w.grids[0].cell * (k.shape[0] != 2 * ground.shape[0]))
+            raw = w.data["bank_cut"] & (np.hypot(gx, gy) > 1.05)
+            raw = raw if raw.shape == k.shape else raw.repeat(2, 0).repeat(2, 1)
+            k[raw & np.isin(k, (surface.GRASS, surface.SCRUB, surface.FOREST, surface.FIELD, surface.GRAVEL))] = surface.SOIL
         if r == 0:
             k = paving.yards(w, k, grid)
         c = water.damp(w, r, k, surface.colour(grid, k, sat, det, w.data["aerial"] if r == 0 else None))
         if r == 0 and w.data.get("terraces") is not None:  # a dry stone wall is all joints: greyer and darker than the ground it holds up
             m = walls & (k == surface.ROCK)
-            c[m] = (c[m] * .3 + c[m].mean(1, keepdims=True) * .7) * .5
+            c[m] = (c[m] * .3 + c[m].mean(1, keepdims=True) * .7) * .72
         c = talus.paint(w, r, c, k)
         if r == 0:
             c = plants.shores(w, k, plants.floor(w, k, c))
@@ -1133,6 +1140,7 @@ def build(w: World, log=None) -> World:
     embank.lay(w)
     bridges.lay(w)
     cliffs.find(w)
+    water.cut_banks(w)
     drywall.lay(w)
     paving.lay(w)
     embank.sharp(w)

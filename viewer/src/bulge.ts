@@ -200,10 +200,18 @@ export function bulge({ tiles, broad: b, noise, falls }: BulgeAsk): (CliffTile &
     const m = Math.min(I.length / 6, 400), by = Math.floor(I.length / 6 / m) * 6;
     for (let i = 0; i < m; i++) { const p = I[i * by] * 3, q = I[i * by + 1] * 3; long += Math.hypot(P[p] - P[q], P[p + 1] - P[q + 1], P[p + 2] - P[q + 2]) / m; }
     const level = Math.max(0, Math.round(Math.log2((long * b.side) / b.metres))), G = g.gk!, W = g.wk;
+    // near a lip nothing is pushed out, for there it would go up as well: teeth along a brink
+    let lip = new Float32Array(n);
+    for (let k = 0; k < n; k++) lip[k] = G[k * 4 + 1] / 127;
+    for (let hop = 0; hop < 2; hop++) {
+      const next = lip.slice();
+      for (let i = 0; i < I.length; i += 6) { const v = round(I, i), top = Math.max(lip[v[0]], lip[v[1]], lip[v[2]], lip[v[3]]); for (const k of v) if (top > next[k]) next[k] = top; }
+      lip = next;
+    }
     for (let k = 0; k < n; k++) {
       const x = P[k * 3], y = P[k * 3 + 1], z = P[k * 3 + 2], nx = G[k * 4] / 127, ny = G[k * 4 + 1] / 127, nz = G[k * 4 + 2] / 127;
-      // ledges stay level: things stand on them. A photographed face is where it is
-      const much = smooth(0.85, 0.6, ny) * (W ? 1 - Math.max(0, W[k * 4 + 2] / 127) : 1), room = Math.min(far[k] * SLANT, free(x, y, z));
+      // ledges stay level: things stand on them; and rock that leans back is worn, or looking along it one sees nothing but edges. A photographed face is where it is
+      const much = smooth(0.74, 0.44, ny) * smooth(0.95, 0.65, lip[k]) * (W ? 1 - Math.max(0, W[k * 4 + 2] / 127) : 1), room = Math.min(far[k] * SLANT, free(x, y, z));
       if (much <= 0 || room <= 0) continue;
       out[k] = Math.min(Math.max(0, high(x, y, z, nx, ny, nz, level) - foot) * b.depth * 0.8 * much, room);
     }
