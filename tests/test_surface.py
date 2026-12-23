@@ -70,3 +70,14 @@ def test_no_dry_land_is_teal():
     c[40:50, 40:50] = (.05, .09, .02)  # grass may be green
     got = surface.earthly(c, k)
     assert got[25, 25, 0] > got[25, 25, 2] and np.allclose(got[45, 45], c[45, 45]) and np.allclose(got[0, 0], c[0, 0])
+
+
+def test_rock_at_a_wood_s_edge_is_the_hue_of_the_rock():
+    k = np.full((256, 256), surface.FOREST, np.uint8)
+    k[:, :128] = surface.ROCK
+    c = np.where((k == surface.ROCK)[..., None], np.array([.30, .29, .27]), np.array([.05, .08, .03])).astype(np.float32)
+    c[:, 120:128] = (.12, .18, .11)  # a square of the satellite's with some of both
+    out = surface.bare_edges(c, k, 1.0)
+    assert np.all(out[50:200, 124, 1] < 1.08 * out[50:200, 124, 0])
+    assert np.allclose(out[50:200, 124] @ [.3, .6, .1], c[50:200, 124] @ [.3, .6, .1], rtol=.02)
+    assert np.allclose(out[:, 128:], c[:, 128:]) and np.allclose(out[:, :100], c[:, :100])
