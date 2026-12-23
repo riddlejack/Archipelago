@@ -319,3 +319,15 @@ def test_a_wood_felled_since_an_old_photo_stands_again():
     assert len(got) > 100 and got.shape[1] == 12
     px = c.project(got[:, :3])[0]
     assert (px[:, 0] < 330).all() and got[got[:, 2] > -500, 0].min() > -34
+
+
+def test_trees_by_guesswork_beside_the_lens_and_far_off_at_once():
+    from photocopy import unfold
+    from photocopy.camera import Camera
+    c = Camera(300, 200, 0.0, 1.6, 0.0, 0, 0, 0, 250.0)
+    trees = np.array([[2.5, 0, -3, 9, 2.4], [1, 0, -15, 9, 2], [-8, 0, -40, 12, 3], [10, 0, -90, 12, 3]], np.float32)
+    u = dict(camera=c, free=np.full((200, 300), 1 / 200, np.float32), near=np.zeros((200, 300), np.float32))
+    for old in (False, True):
+        for surveyed in (False, True):
+            assert unfold.gone(u, trees, surveyed, old).shape == (4,)
+    assert unfold.gone(u, trees, False)[1:].all()  # the photo sees two hundred metres

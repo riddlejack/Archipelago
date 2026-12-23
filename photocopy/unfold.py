@@ -596,6 +596,7 @@ def gone(u: dict, trees: np.ndarray, surveyed: bool, old: bool = False) -> np.nd
         ball = np.array([(0, 0.95, 0), (0, 0.7, 0), (0, 0.45, 0)] + [(q * np.cos(t), f, q * np.sin(t)) for f, q in ((0.45, 0.8), (0.65, 0.8), (0.8, 0.6), (0.92, 0.3)) for t in a])
         T = trees[near]
         P = np.stack([T[:, None, 0] + ball[:, 0] * T[:, None, 4], T[:, None, 1] + ball[:, 1] * T[:, None, 3], T[:, None, 2] + ball[:, 2] * T[:, None, 4]], -1)
+        crown = P
         inside, through = (v.reshape(P.shape[:2]) for v in seen_through(u, P.reshape(-1, 3)))
         inside = inside & ~seen_through(u, P.reshape(-1, 3), 0.8, before=True)[1].reshape(P.shape[:2])  # what somebody stands before says nothing
         out[near] |= (inside.sum(1) >= 3) & (through.sum(1) > 0.6 * inside.sum(1))
@@ -627,7 +628,7 @@ def gone(u: dict, trees: np.ndarray, surveyed: bool, old: bool = False) -> np.nd
                     upper = into & (rank <= np.maximum(reach, 1)[:, None] * 0.4 + 1)
                     out[near[tall]] |= (reach >= 4) & ((past_ & upper).sum(1) >= 0.85 * upper.sum(1))
         if not surveyed:  # a tree thrown in by guesswork, where the photo has a real one to stand up
-            inside, past = (v.reshape(P.shape[:2])[:, :3] for v in seen_through(u, P.reshape(-1, 3), 0.62))
+            inside, past = (v.reshape(crown.shape[:2])[:, :3] for v in seen_through(u, crown.reshape(-1, 3), 0.62))
             out[near] |= (inside.sum(1) >= 2) & (past.sum(1) >= 2)
         # its crown may be lost among others; the ground where its trunk would stand is plain to see
         up = np.array([0.3, 0.8, 1.3, 1.8, 2.3])
