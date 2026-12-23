@@ -497,5 +497,14 @@ def index(home: Path | None = None) -> list[dict]:
     out = []
     for p in sorted((home or HOME).glob("*/*/place.json")):
         q = read(p.read_bytes(), f"earth/{p.parent.parent.name}/{p.parent.name}/place.json")
-        out.append(dict(id=f"{p.parent.parent.name}/{p.parent.name}", name=q["name"], at=q["at"], within=q["within"], by=q["by"], touches=len(q["touches"]), **({"view": q["view"]} if "view" in q else {})))
+        out.append(dict(id=f"{p.parent.parent.name}/{p.parent.name}", name=q["name"], at=q["at"], within=q["within"], by=q["by"], touches=len(q["touches"]), things=[t["thing"] for t in q["touches"] if "thing" in t],
+                        **({"view": q["view"]} if "view" in q else {})))
     return out
+
+
+def keep_index(home: Path | None = None) -> int:
+    home = home or HOME
+    out = index(home)
+    home.mkdir(exist_ok=True)
+    (home / "index.json").write_text("[\n" + ",\n".join(json.dumps(q, ensure_ascii=False) for q in out) + "\n]\n", encoding="utf-8")
+    return len(out)
