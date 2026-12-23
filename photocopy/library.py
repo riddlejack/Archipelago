@@ -237,14 +237,15 @@ def surfaces(kind: str) -> dict:
     return json.loads((HOME / kind / f"{kind}.json").read_text())
 
 
-def lend_surfaces(kind: str, held: list[str], out: Path, finest: bool = False) -> tuple[dict, int]:
-    """Copy surfaces of a pack into a world's own folder: the world's `materials`, and how many bytes they are. `finest`: only each one's smallest size."""
+def lend_surfaces(kind: str, held: list[str], out: Path, finest: bool = False, only: int | None = None) -> tuple[dict, int]:
+    """Copy surfaces of a pack into a world's own folder: the world's `materials`, and how many bytes they are. `finest`: only each one's smallest size;
+    `only`: that one, counted from the coarsest."""
     pack, rows, size = surfaces(kind), [], 0
     for q in pack["kinds"]:
         if q["id"] not in held:
             continue
         sizes = []
-        for z in q["sizes"][-1:] if finest else q["sizes"]:
+        for z in q["sizes"][-1:] if finest else q["sizes"] if only is None else [q["sizes"][only]]:
             named = {}
             for part, f in z["files"].items():
                 raw = (HOME / kind / f).read_bytes()

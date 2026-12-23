@@ -31,6 +31,16 @@ export class LeafLight extends THREE.PhysicalLightingModel {
   }
 }
 
+/** The ground. `keeps` is how much of a flat surface's shine it has: blades, litter and crumbs hide the bright low sky from each other, or every field would go grey toward the horizon. */
+export class GroundLight extends THREE.PhysicalLightingModel {
+  constructor(private readonly keeps: N) { super(); }
+  override indirectSpecular(builder: N): void {
+    super.indirectSpecular(builder);
+    builder.context.reflectedLight.indirectSpecular.mulAssign(this.keeps);
+    builder.context.reflectedLight.directSpecular.mulAssign(this.keeps);
+  }
+}
+
 /** A tree's or a bush's crown. `front` and `back` are how much of the sun gets to the side facing it, and through to the other. */
 export class CrownLight extends LeafLight {
   constructor(sky: Sky, private readonly own: N, glow: N, private readonly gloss: N, private readonly front: N = float(1), private readonly back: N = float(1)) { super(sky, glow); }
