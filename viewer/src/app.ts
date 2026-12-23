@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { castPlainly, dropColours } from './casters';
+import { castPlainly, dropColours, sendOnce } from './casters';
 import { pass, renderOutput, screenUV, time, uniform, vec4 } from './nodes';
 import { film } from './tone';
 import { noiseTexture } from './noise';
@@ -25,7 +25,11 @@ import { Show } from './show';
 import { moon, sun } from './astro';
 import { Paving } from './paving';
 import { posesAhead } from './people';
+import { blind } from './person-look';
+import { Rain } from './rain';
 import { Street } from './street';
+import { Fountains } from './fountains';
+import { Screens } from './screens';
 import { Trimmings } from './trimmings';
 import { Rooftops } from './rooftops';
 import { makeFinish, type Finish } from './finish';
@@ -64,11 +68,14 @@ export class App {
   paving!: Paving;
   street!: Street;
   trimmings!: Trimmings;
+  screens!: Screens;
+  fountains!: Fountains;
   rooftops!: Rooftops;
   photo!: PhotoLayer;
   sticks = new Sticks();
   finish!: Finish;
   shutter!: Shutter;
+  rain!: Rain;
   show: Show | null = null;
   ready = false;
   /** seconds, for everything that moves; runs with the clock unless the page is held */
@@ -105,6 +112,7 @@ export class App {
     buildBlocksOnce();
     castPlainly(this.renderer);
     dropColours(this.renderer);
+    sendOnce(this.renderer);
     slim(this.renderer);
     const kept = () => (this.sky.sun as { kept?: KeptSunShadow }).kept;
     this.shaders = new SideBySide(this.renderer, this.scene, () => { kept()?.forget(); this.hollow?.forget(); this.temporal?.reset(); }, () => { kept()?.stale(); this.hollow?.again(); });
@@ -146,9 +154,11 @@ export class App {
     this.street = await Street.load(doc, this.terrain, this.sky, this.buildings, this.trees, this.water, (x, z) => this.paving.lift(x, z), (x, z) => this.paving.crown(x, z));
     if (this.q.get('roofs') !== 'off' && this.terrain.hiding) Horizon.roofs = new Roofs(this.buildings, (x, z) => this.terrain.height(x, z));
     this.trimmings = new Trimmings(doc, this.buildings, this.terrain, (x, z) => this.street.plan?.solid(x, z) ?? false, layers, this.sky, this.q.has('hold'));
+    this.screens = new Screens(doc, this.sky);
+    this.fountains = new Fountains(doc, this.sky);
     this.rooftops = await Rooftops.load(this.src, doc, this.sky);
     this.sticks = this.q.get('sticks') === 'off' ? new Sticks() : await Sticks.load(doc.photos, this.src);
-    this.scene.add(this.sticks.group, this.trimmings.group, this.rooftops.group, this.terrain.group, this.paving.group, this.cliffs.group, this.buildings.group, this.buildings.casters, this.bridges.group, this.trees.group, this.plants.group, this.water.group, this.street.group, this.rocks.group, this.life.group);
+    this.scene.add(this.sticks.group, this.trimmings.group, this.screens.group, this.fountains.group, this.rooftops.group, this.terrain.group, this.paving.group, this.cliffs.group, this.buildings.group, this.buildings.casters, this.bridges.group, this.trees.group, this.plants.group, this.water.group, this.street.group, this.rocks.group, this.life.group);
     this.sky.shade.over(this.terrain);
     this.sky.groundColour.value.copy(this.terrain.mean);
     await this.sky.like(doc.photos[0] ?? null, this.src, this.sunAt(doc.photos[0]));
@@ -165,6 +175,9 @@ export class App {
     const p = (this.world = pass(this.scene, this.camera, { samples: 0 }));
     if (this.q.get('hollow') !== 'off') this.hollow = new Hollow();
     this.finish = makeFinish(p, this.camera, { reach: [0.2, 60], local: 0.24, middle: 0.55, sunLuminance: 1.3, hollow: this.hollow });
+    this.rain = new Rain(p, this.renderer, this.camera, this.sky, this.terrain, this.street, doc.rings[0]);
+    this.street.hard = () => this.rain.falling.value;
+    this.street.awnings = (x, z, r, each) => this.trimmings.awnings(x, z, r, each);
     this.photo = new PhotoLayer(this.src);
     this.photo.sun.value = this.sunAt(doc.photos[0]).alt;
     this.shutter = new Shutter(p.getTextureNode('output'));
@@ -193,17 +206,23 @@ export class App {
   /** Bring back the clouds of a photo's own sky. */
   under(d: PhotoDoc): Promise<void> {
     this.photo.sun.value = this.sunAt(d).alt;
-    return this.sky.like(d, this.src, this.sunAt(d));
+    return this.sky.like(d, this.src, this.sunAt(d)).then(() => this.sky.rain(this.closed(this.rain.hard)));
   }
 
-  /** Move the clock. The sky is worked out at once; the light it throws round corners follows when the hand rests. */
-  time(ms: number, exact = false): void {
+  /** the moment the sky is set to, once somebody has moved the clock */
+  ms = 0;
+  /** Move the clock. The sky is worked out at once; the light it throws round corners follows when the hand rests, or while the
+   *  day passes by itself (`slowly`) every other second. */
+  time(ms: number, exact = false, slowly = false): void {
     const { lat, lon } = this.doc.anchor;
+    this.ms = ms;
     this.sky.dark.when(ms);
-    this.sky.set(exact ? this.doc.sun : sun(lat, lon, ms), exact ? this.doc.moon : moon(lat, lon, ms));
+    if (!slowly) this.sky.set(exact ? this.doc.sun : sun(lat, lon, ms), exact ? this.doc.moon : moon(lat, lon, ms));
+    else if (!this.sky.glide(sun(lat, lon, ms), moon(lat, lon, ms))) return;
     this.street.hour(ms);
     this.light();
     const now = performance.now();
+    if (slowly && now - this.baked < 2000) return;
     if (now - this.baked > 90) { this.sky.bake(); this.baked = now; } else { clearTimeout(this.settle); this.settle = window.setTimeout(() => this.sky.bake(), 120); }
   }
   private settle = 0;
@@ -211,6 +230,31 @@ export class App {
   private lost = 0;
   private readonly exposure = uniform(new THREE.Vector3(1, 1, 1));
   private readonly graded = new Map<PhotoDoc, number>();
+
+  /** How far the sky closes for it: rain that already fills the streets still lets one see the towers down the road. */
+  private closed(hard: number): number { return hard * 0.36; }
+  /** Let it rain so hard (0 to 1) under a closed sky, or let it stop and give the sky back. `now`: with the street wet at once. */
+  pour(hard: number, now = false): void {
+    this.rain.set(hard, now);
+    this.sky.rain(this.closed(hard));
+    clearTimeout(this.settle);
+    this.settle = window.setTimeout(() => this.sky.bake(), 120);
+  }
+
+  /** Go by another world's clock from here on, with eyes as used to the light as they were there (stage.ts). */
+  carry(clock: number, eye: number): void { this.clock = clock; this.lost = performance.now() / 1000 - clock; this.eye = eye; }
+  get used(): number { return this.eye; }
+  halt(): void { this.renderer.setAnimationLoop(null); }
+  /** Let go of the graphics card and all that lies on it. */
+  quit(): void {
+    this.halt();
+    this.show?.sound.stop();
+    this.show = null;
+    this.busy = true;
+    const b = this.renderer.backend as unknown as { device?: { destroy(): void }; gl?: WebGL2RenderingContext };
+    this.scene.clear();
+    if (b.device) b.device.destroy(); else b.gl?.getExtension('WEBGL_lose_context')?.loseContext();
+  }
 
   /** Run until the page goes: move, draw, and keep the pixels to what this machine can carry. */
   run(): void {
@@ -385,6 +429,9 @@ export class App {
     this.life.update(c, true);
   }
 
+  /** metres round the eye where people have no head and chest: in the saddle, for one's own */
+  set saddle(m: number) { blind.value = m; }
+
   /** A photo out of a window stands inside a house: draw what lies beyond its walls, until the camera has left them behind. */
   private lean(): void {
     const own = this.photo.current?.pose, c = this.camera;
@@ -541,6 +588,8 @@ export class App {
     Horizon.now = this.terrain.hiding && !this.water.mirrors ? this.terrain.horizon : null;
     this.street.update(this.camera, this.clock);
     this.trimmings.update(this.camera, this.clock);
+    this.screens.update(this.clock);
+    this.fountains.update(this.camera, this.clock);
     this.rooftops.update(this.camera);
     this.photo.update(this.camera);
     if (this.hollow) { this.hollow.whole = this.posing || this.q.has('hold'); this.sky.light(this.hollow); this.hollow.aim(this.camera, this.finish.sun.value); }

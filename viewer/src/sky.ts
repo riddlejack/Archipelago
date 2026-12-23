@@ -6,7 +6,8 @@ import {
 } from './nodes';
 import { SunLight } from 'three/addons/lights/SunLight.js';
 import { reaches, recorded, supposed } from './afterglow';
-import { Atmosphere, PLAIN } from './atmosphere';
+import { aside } from './aside';
+import { Atmosphere, PLAIN, type AirTables } from './atmosphere';
 import { mulberry, noiseTexture, strandTexture } from './noise';
 import { Clouds, reach } from './clouds';
 import { Glare } from './glare';
@@ -53,6 +54,10 @@ export class Sky {
   private readonly moonLit = uniform(0).setGroup(renderGroup);
   /** how much light the clouds leave to the air under them, 1 on a fair day */
   private readonly airLit = uniform(1);
+  /** how much of a town's light the air sends back, beside what as much haze would: a raindrop lets nearly all of it straight on, so a wet night stays dark */
+  private readonly sent = uniform(1).setGroup(renderGroup);
+  /** the part of what the air takes that is falling rain */
+  private drops = 0;
   /** the part of the sky that low cloud covers */
   readonly cover = uniform(0.3);
   readonly high = uniform(0.2);
@@ -154,6 +159,7 @@ export class Sky {
     const rh = w?.relative_humidity_2m ?? 55;
     // what the photo's far ridges say of the air near the ground comes first; then the record of that day
     const near = this.doc.air?.near ?? 1.6e-5 * swell(rh) + wet(w?.precipitation ?? 0);
+    this.drops = this.doc.air?.near ? 0 : wet(w?.precipitation ?? 0);
     // though a photo printed pale can pass for a hazy one, so it is not let stray far from the record
     this.haze = s?.air ? THREE.MathUtils.clamp(Atmosphere.hazeFor(s.air, Math.max(0, this.doc.anchor.elevation)), near / 2.5, near * 2.5) : near;
     this.high.value = s ? s.high ?? 0 : w ? (w.cloud_cover_high ?? 0) / 100 : 0.25;
@@ -169,7 +175,8 @@ export class Sky {
     this.low.pour(s > 0);
     if (s > 0) {
       this.cover.value = THREE.MathUtils.lerp(Math.max(this.cover.value, 0.9), 1, Math.min(1, s * 4));
-      this.haze = Math.max(this.haze, wet(12 * s)); // (12 mm in an hour is a downpour)
+      this.haze += Math.max(0, wet(12 * s) - this.drops); // (12 mm in an hour is a downpour)
+      this.drops = Math.max(this.drops, wet(12 * s));
       this.high.value = 0;
     }
     this.setFor = -1; // the light is worked out again before the next frame
@@ -215,7 +222,7 @@ export class Sky {
     // what a dark sky still holds: airglow, and the town's lamps on its haze
     const y = max(d.y, 0);
     const base = mix(vec3(0.0013, 0.0017, 0.0025), vec3(0.00035, 0.00055, 0.0011), sqrt(y));
-    const town = vec3(0.025, 0.0185, 0.0125).mul(exp(y.mul(-5))).mul(this.townGlow);
+    const town = vec3(0.025, 0.0185, 0.0125).mul(exp(y.mul(-5))).mul(this.townGlow).mul(this.sent);
     return base.add(town).mul(this.night);
   }
 
@@ -291,17 +298,42 @@ export class Sky {
     })();
   }
 
+  private air(): ConstructorParameters<typeof Atmosphere>[0] { return { ...PLAIN, ...this.doc.air, near: this.haze, altitude: Math.max(0, this.doc.anchor.elevation) }; }
+  private kept: Atmosphere | null = null;
+  private atmosphere(): Atmosphere {
+    const a = this.air();
+    return this.kept && JSON.stringify(this.kept.air) === JSON.stringify(a) ? this.kept : (this.kept = new Atmosphere(a));
+  }
+  /** the sky's colours, worked out aside for a sun about as high as it is */
+  private worked: AirTables | null = null;
+  private workedFor = NaN;
+  private working = false;
+  /** The same as `set` for a sun that goes its way by itself: the long sums, which hang on how high it stands and change slowly, are done aside
+   *  and come a moment late, while the sun and the light it throws are where they are to be. False until the first of them are there. */
+  glide(sun: { alt: number; az: number }, moon: { alt: number; az: number; lit: number }): boolean {
+    if (!this.working && !(Math.abs(sun.alt - this.workedFor) < (Math.abs(sun.alt) < 12 ? 0.12 : 0.5))) {
+      const d = dirOf(sun.alt, sun.az);
+      this.working = true;
+      aside('airTables', { air: this.air(), sun: [d.x, d.y, d.z], w: W, h: H, a: A, far: FAR }).then((t) => { this.worked = t; this.workedFor = sun.alt; }, () => undefined).finally(() => { this.working = false; });
+    }
+    if (!this.worked) return false;
+    this.set(sun, moon, this.worked);
+    return true;
+  }
+
   /** Put the sun and moon somewhere and work the sky out again. */
-  set(sun: { alt: number; az: number }, moon: { alt: number; az: number; lit: number }): void {
+  set(sun: { alt: number; az: number }, moon: { alt: number; az: number; lit: number }, worked: AirTables | null = null): void {
+    if (!worked) this.workedFor = NaN; // (moved by hand: what was worked out belongs to another hour)
     const d = dirOf(sun.alt, sun.az), md = dirOf(moon.alt, moon.az);
     this.at = [{ ...sun }, { ...moon }];
     this.setFor = this.cover.value;
+    this.sent.value = 1 - 0.85 * Math.min(1, this.drops / this.haze);
     this.sunDir.value.copy(d);
     this.moonDir.value.copy(md);
     this.moonLit.value = moon.lit;
     const over = THREE.MathUtils.smoothstep(this.cover.value, 0.72, 1);
-    const air = new Atmosphere({ ...PLAIN, ...this.doc.air, near: this.haze, altitude: Math.max(0, this.doc.anchor.elevation) });
-    const t = air.table([d.x, d.y, d.z], W, H);
+    const air = this.atmosphere();
+    const t = worked ? worked.sky.slice() : air.table([d.x, d.y, d.z], W, H);
     // three colours cannot tell the blue that ozone leaves overhead after sunset from violet, so lean it back
     const dusk = THREE.MathUtils.smoothstep(-d.y, 0.0, 0.06);
     if (dusk > 0) for (let j = H / 2; j < H; j++) {
@@ -320,7 +352,7 @@ export class Sky {
     for (let i = (H / 2) * W * 4; i < t.length; i += 4) { mr += t[i]; mg += t[i + 1]; mb += t[i + 2]; }
     const n = (H / 2) * W, gloom = 1 - 0.55 * Math.min(1, this.falling * 3), grey = ((mr + mg + mb) / 3 / n) * 0.95 * gloom; // (rain cloud is deep)
     for (let i = 0; i < t.length; i += 4) for (let c = 0; c < 3; c++) px[i + c] = THREE.DataUtils.toHalfFloat(t[i + c] * (1 - over * 0.96) + grey * [1, 1, 1.01][c] * over * 0.96);
-    const near = air.between([d.x, d.y, d.z], W, A, FAR), sunny = 1 - 0.6 * THREE.MathUtils.smoothstep(this.cover.value, 0.5, 0.95); // the air before far mountains, and before far cloud, lies in the clouds' shade too
+    const near = worked ? worked.near : air.between([d.x, d.y, d.z], W, A, FAR), sunny = 1 - 0.6 * THREE.MathUtils.smoothstep(this.cover.value, 0.5, 0.95); // the air before far mountains, and before far cloud, lies in the clouds' shade too
     this.airLit.value = over + (1 - over) * sunny;
     for (let i = 0; i < near.length; i += 4) for (let c = 0, g = (near[i] + near[i + 1] + near[i + 2]) / 3; c < 3; c++) px[W * H * 4 + i + c] = THREE.DataUtils.toHalfFloat((near[i + c] * sunny + (g - near[i + c]) * (1 - sunny) * 0.7) * (1 - over * 0.96) + grey * [1, 1, 1.01][c] * over * 0.96 * (1 - near[i + 3]));
     this.table.needsUpdate = true;

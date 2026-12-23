@@ -13,6 +13,7 @@ from dataclasses import replace
 
 import numpy as np
 import shapely
+import shapely.ops
 from scipy import ndimage
 
 from . import bridges, quays, surface
@@ -311,6 +312,55 @@ def lay(w) -> None:
         w.note("quays and retaining walls", "surveyed" if fine else "inferred", "", f"{total:,.0f} m of wall, " + ("where the survey has the ground step up inside the town; their stone is the country's usual" if fine else "along the river's mapped banks inside the town, as high as the streets behind"))
 
 
+def afar(w) -> None:
+    """The quays of the rest of the town, past the near square, in the ground of eight metre cells: one wall along the water as high as the streets behind
+    it, set out over the water by as much as such a ground slopes there, and paved back to where it is level."""
+    g, wet = w.grids[1], (w.data.get("wet") or {}).get(1)
+    levels, mid = w.data.get("water_level") or [], w.data["mid"]
+    if wet is None or not wet.any() or len(levels) < 2 or levels[1] is None or not mid.get("building"):
+        return
+    roofs = surface.rasterize([(f.geom, 1) for f in mid["building"] if f.geom.geom_type in ("Polygon", "MultiPolygon")], g) > 0
+    size = lambda metres: int(metres / g.cell) | 1
+    dry = 1 - ndimage.uniform_filter(wet.astype(np.float32), size(240))
+    town = ndimage.uniform_filter(roofs.astype(np.float32), size(240)) / np.maximum(dry, .25) > .2
+    green = [(f.geom, 1) for k in ("land_use", "land") for f in mid.get(k, []) if f.geom.area > 0 and f.props.get("class") in ("park", "grass", "wood", "forest", "scrub", "wetland", "beach", "sand", "garden", "meadow", "farmland", "nature_reserve", "golf_course")]
+    soft = surface.rasterize(green, g) > 0 if green else np.zeros_like(wet)
+    lab, n = ndimage.label(wet)
+    wide = np.r_[0, np.bincount(lab.ravel(), minlength=n + 1)[1:]][lab] * g.cell**2 > 2e4  # a river or a dock, not a pond
+    d = ndimage.gaussian_filter((wet & wide).astype(np.float32), .8)
+    D = .5 - d
+    x, z = g.centres()
+    n0 = w.grids[0]
+    out = np.maximum(np.abs(x - n0.cx), np.abs(z - n0.cz)) > n0.half - 14  # the near square has its own
+    step = (np.abs(D) < .34) & (d > .02) & town & out & (ndimage.uniform_filter(soft.astype(np.float32), 5) < .4)
+    lines = _lines(D, step, g) if step.any() else []
+    if not lines:
+        return
+    G, L = w.ground[1], levels[1]
+    i, j = ndimage.distance_transform_edt(~wet, return_distances=False, return_indices=True)
+    L = L[i, j]
+    back = ndimage.distance_transform_edt(~wet) * g.cell
+    i, j = ndimage.distance_transform_edt(~((back > 14) & (back < 44)), return_distances=False, return_indices=True)
+    top = np.clip(ndimage.gaussian_filter(G[i, j], 3), L + 1.6, L + 7)
+    by = ~wet & (surface.rasterize([(shapely.LineString(c).buffer(13), 1) for c in lines], g) > 0)
+    w.ground[1] = np.where(by, top, G).astype(np.float32)
+    w.data["made_ground"] = {**(w.data.get("made_ground") or {}), 1: by | (w.data.get("made_ground") or {}).get(1, False)}
+    total, reach = 0.0, .42 * g.cell
+    for c in lines:
+        ln = shapely.LineString(c)
+        ln = ln.offset_curve(-reach).simplify(.6)  # the high ground is on its left
+        for ln in getattr(ln, "geoms", [ln]):
+            many = max(1, math.ceil(ln.length / 60))
+            for k in range(many) if ln.length > 12 else ():
+                q = np.asarray(shapely.ops.substring(ln, k / many, (k + 1) / many, normalized=True).coords)[:, :2]
+                if len(q) > 1:
+                    y = g.sample(top, *q.T)
+                    w.data["embanked"].append((q, y, g.sample(L, *q.T) - 1.2, True, True, 2 * reach + .6))
+            total += ln.length
+    if total:
+        w.note("quays farther off", "inferred", "", f"{total:,.0f} m of wall along the water inside the town, as high as the streets behind")
+
+
 def _ground(k: dict, v: np.ndarray, x: np.ndarray, z: np.ndarray, now: np.ndarray, over: float) -> tuple[np.ndarray, np.ndarray]:
     """The ground beside walls, level up to them: v is how far each point is from the nearest line. The high ground begins `over`
     metres behind it: between points a metre apart the ground is a ramp, and the wall has to hide it."""
@@ -383,12 +433,12 @@ def things(w):
         return
     over = [f.geom.buffer(surface.width_of(f) / 2) for f in w.data["near"].get("segment", []) if f.geom.geom_type == "LineString"]
     over = shapely.STRtree(over) if over else None
-    for q, y1, y0, under, way in w.data["embanked"]:
+    for q, y1, y0, under, way, *far in w.data["embanked"]:
         ln = shapely.LineString(q)
         crossed = over is not None and len(over.query(ln, predicate="crosses")) > 0
         fall = float(np.median(y1 - y0)) - (1.2 if under else 0)
-        broad = _broad(w, q, y1)
-        yield ln.buffer(.4, cap_style="flat", join_style="mitre"), {"line": q, "tops": y1, "broad": broad, "feet": y0, "rail": fall > RAIL and not crossed and not way, "under": under, "embankment": True}
+        broad = far[0] if far else _broad(w, q, y1)
+        yield ln.buffer(.4, cap_style="flat", join_style="mitre"), {"line": q, "tops": y1, "broad": broad, "feet": y0, "rail": fall > RAIL and not crossed and (not way or bool(far)), "under": under, "embankment": True}
 
 
 def _broad(w, q: np.ndarray, y1: np.ndarray) -> float:

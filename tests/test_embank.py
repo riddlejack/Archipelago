@@ -46,3 +46,24 @@ def test_open_country_has_no_walls():
     before = w.ground[0].copy()
     embank.lay(w)
     assert not w.data["embanked"] and np.array_equal(before, w.ground[0])
+
+
+def test_a_river_miles_off_has_walls_too():
+    w = quay(3.0)
+    far = Grid(2048, 512)
+    x, z = far.centres()
+    wet = abs(x) < 60
+    w.grids.append(far)
+    w.ground.append(np.where(wet, -8, np.interp(abs(x), [60, 90], [-4.6, 0])).astype(np.float32))
+    w.data["wet"][1] = wet
+    w.data["water_level"].append(np.full(wet.shape, -5., np.float32))
+    w.data["embanked"] = []
+    w.data["mid"] = {"building": [Feature(shapely.box(s * a, b, s * (a + 30), b + 34) if s > 0 else shapely.box(-a - 30, b, -a, b + 34), {"class": "apartments"})
+                                  for s in (-1, 1) for a in (80, 130, 180, 230) for b in range(-2000, 2000, 50)]}
+    embank.afar(w)
+    walls = w.data["embanked"]
+    assert sum(np.hypot(*np.diff(line, axis=0).T).sum() for line, *_ in walls) > 5000
+    for line, top, foot, under, way, broad in walls:
+        assert np.all(abs(line[:, 1]) > 200) and np.all(abs(abs(line[:, 0]) - 57) < 5) and np.all(top > -3.5) and np.all(foot < -5)
+    behind = far.sample(w.ground[1], np.array([-66., 66.]), np.array([900., 900.]))
+    assert np.all(behind > -3.5)  # the ground is up to the wall's height behind it, no beach
