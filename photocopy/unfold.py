@@ -384,6 +384,10 @@ def unfold(world, cam: Camera, image: np.ndarray, sky: np.ndarray | None = None,
                 q[box][m] *= min(float(np.percentile((survey[box][hid] / q[box][hid]), 80)), 2.0) * 1.03
     # a rim whose thing is gone goes too
     q[(lab == 0) & ~lies & ~ndimage.binary_dilation((q > 0) & ((lab > 0) | lies), iterations=5)] = 0
+    # between a thing and the brink it grows on a crack may be left, through which one would see down to the river
+    away, (r, i) = ndimage.distance_transform_edt(q == 0, return_indices=True)
+    beside = q[r, i]
+    q = np.where((q == 0) & (away < 0.022 * h) & ~above & (floor < 0.6 * beside) & (free > 0.6 * beside) & (free < 1.7 * beside), beside, q)
     if people is not None:
         q[cv2.resize(ndimage.maximum_filter(people, 9).astype(np.float32), (w, h)) > 0.3] = 0  # they have a print of their own
     q[(q > 1 / NEAR) | (q < 1 / FAR)] = 0
