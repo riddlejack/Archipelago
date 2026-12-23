@@ -22,7 +22,7 @@ export interface PhotoDoc {
   /** one over the distance of each of its pixels (photocopy/unfold.py) */
   /** false: the houses in it have been told of, and stand on their own */
   fronts?: boolean;
-  unfold?: { file: string; width: number; height: number; top: number };
+  unfold?: { file: string; width: number; height: number; top: number; cut?: string };
   id?: string; file: string; thumb?: string; width: number; height: number; title?: string; pose: Pose; when?: string; credit?: string; licence?: string; url?: string;
   fit?: { method: string; rms_px?: number; at_px?: number; median_px?: number; points?: number; confidence?: string };
   person?: { position: [number, number, number]; height: number; cutout?: string } | null;
@@ -87,6 +87,7 @@ export interface WorldDoc {
   bridges?: import('./bridges').BridgesDoc;
   trees?: { file: string; count: number; library?: import('./tree-bank').BankDoc[] };
   cliffs?: import('./cliffs').CliffsDoc;
+  bigwalls?: import('./bigwall').BigWallDoc[];
   /** surfaces lent by the library (materials.ts): `steep` is the slope that the full swing of a tilt stands for */
   materials?: { steep: number; list: import('./materials').Surface[] };
   column?: import('./afar').ColumnDoc | null;

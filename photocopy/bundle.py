@@ -12,7 +12,7 @@ import numpy as np
 import shapely
 from PIL import Image
 
-from . import __version__, bridges, buildings, calm, cliffs, close, column, dress, facing, floor, folk, geo, library, life, paving, plants, relief, stones, surface, tufts, upright, water
+from . import __version__, bigwall, bridges, buildings, calm, cliffs, close, column, dress, facing, floor, folk, geo, library, life, paving, plants, relief, stones, surface, tufts, upright, water
 from .build import BUNDLE, World
 from .photo import zone
 from .raster import Grid
@@ -62,6 +62,8 @@ def growing(w: World, W: Writer, doc: dict) -> None:
     T, tint = w.data["trees"], dress.tints(w.data.get("seen", {}), w.data.get("witness"))
     grown = len(T)
     if grown and (more := upright.hung(w)) is not None:
+        T = np.concatenate([T, more])
+    if grown and (more := bigwall.hang(w)) is not None:
         T = np.concatenate([T, more])
     if len(T):
         rng = np.random.default_rng(3)
@@ -272,6 +274,8 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
     if rock:
         doc["cliffs"] = rock
         W.bytes += stones.lend(w, doc, W.out)
+    if great := bigwall.pack(w, W):
+        doc["bigwalls"] = great
     wm = water.pack(w, W)
     if wm:
         doc["water"] = wm

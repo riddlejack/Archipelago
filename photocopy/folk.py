@@ -662,7 +662,7 @@ def describe(w) -> dict | None:
     if p.feast:
         day["feast"] = p.feast
     if not a.told:
-        w.credits["climate"] = climate.CREDIT
+        w.credits["climate"], w.credits["rain"] = climate.CREDIT, climate.RAIN
     said = "the weather of the hour" if a.told else "what the month is usually like"
     week = "Sunday Monday Tuesday Wednesday Thursday Friday Saturday".split()[p.week]
     w.note("people", "invented", "", f"every one of them. How they look and dress is what is usual now in {w.place.get('country') or 'this part of the world'}, in shares taken from censuses and surveys where there are any and judged where there are none; "
