@@ -9,7 +9,7 @@ import { spilt, type Pane } from './spill';
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
 
-const SIZE = 1024, PLAN = 512, WIDE = SIZE + PLAN * 2;
+const SIZE = 1024, PLAN = 512, WIDE = SIZE + PLAN * 3;
 const sheet = new Uint8Array(WIDE * SIZE * 4);
 const blank = new THREE.DataTexture(new Uint8Array(4), 1, 1);
 blank.needsUpdate = true;
@@ -21,10 +21,12 @@ export const indoors = uniform(0).setGroup(renderGroup) as N;
 
 /** the sun's own light on what faces it, kept here for what the walls throw on */
 export const thrownKey = uniform(new THREE.Vector3()).setGroup(renderGroup) as N;
+/** and what a sunlit pavement sends up */
+export const floorKey = uniform(new THREE.Vector3()).setGroup(renderGroup) as N;
 const lampAt = (x: N, z: N): N => vec2(x.sub(frame.x).mul(frame.z).clamp(0, 1 - 0.5 / SIZE).mul(SIZE / WIDE), z.sub(frame.y).mul(frame.z));
 
 /**
- * What sunlit walls round about throw on a surface at p that looks along n, `above` metres over the ground, as the sun stands
+ * What sunlit walls and pavements round about throw on a surface at p that looks along n, `above` metres over the ground, as the sun stands
  * now. Multiply by the colour of what it falls on. It is even over a metre or two: ask at the surface, no matter how rough.
  */
 export const thrownLight = (at0: N, n0: N, above0: N): N => (Fn as N)(() => {
@@ -35,8 +37,12 @@ export const thrownLight = (at0: N, n0: N, above0: N): N => (Fn as N)(() => {
   const a = at(0).toVar(), b = at(1).toVar(), way = a.xy.mul(255).sub(128).div(127).toVar(), much = length(way).toVar(), far = max(b.w.mul(40), 1.5).toVar();
   const low = a.z.mul(64).sub(above).toVar(), high = a.w.mul(64).sub(above).toVar(), farLow = length(vec2(far, low)).toVar(), farHigh = length(vec2(far, high)).toVar();
   const upright = max(dot(n.xz, way), 0).mul(max(high.div(farHigh).sub(low.div(farLow)), 0)), level = max(n.y, 0).mul(much).mul(max(far.div(length(vec2(far, max(low, 0)))).sub(far.div(length(vec2(far, max(high, 0))))), 0));
+  // the pavement: from below, so that a wall sees half of it, a lintel's underside all and the ground none; less from high up
+  const flat = vec4(max(n.x, 0), max(n.z, 0), max(n.x.negate(), 0), max(n.z.negate(), 0)).add(max(n.y.negate(), 0).mul(0.5)).toVar(), w = flat.mul(flat).toVar();
+  const under = dot(map.sample(vec2(held.x.mul(PLAN).add(SIZE + PLAN * 2).div(WIDE), held.y.mul(PLAN).div(SIZE))).level(0), w).div(dot(w, vec4(1)).max(1e-3));
+  const up = floorKey.mul(under).mul(oneMinus(n.y).clamp(0, 2)).mul(oneMinus(above.div(length(vec2(above, 12)))));
   // half of it, as a wall sees it, and a third more for what goes to and fro between the two
-  return b.rgb.mul(b.rgb).mul(thrownKey).mul(upright.add(level)).mul(smoothstep(0.012, 0.03, much)).mul(inside).mul((0.5 * 1.33) / Math.PI);
+  return b.rgb.mul(b.rgb).mul(thrownKey).mul(upright.add(level)).mul(smoothstep(0.012, 0.03, much)).add(up).mul(inside).mul((0.5 * 1.33) / Math.PI);
 })();
 
 /** Light from lamps falling at p, which is `above` metres over the ground. Multiply by the colour of what it falls on. */
@@ -170,11 +176,12 @@ export function openMap(high: Uint8Array, far: Uint8Array, ring: Ring): void {
   hang(ring);
 }
 
-/** Lay out what sunlit walls throw: two plans, one under the other, right of the lamps. */
-export function thrownMap(a: Uint8Array, b: Uint8Array, ring: Ring): void {
+/** Lay out what sunlit walls throw, two plans, one under the other, right of the lamps; and what pavements do, right of all. */
+export function thrownMap(a: Uint8Array, b: Uint8Array, floor: Uint8Array, ring: Ring): void {
   for (let j = 0; j < PLAN; j++) {
     sheet.set(a.subarray(j * PLAN * 4, (j + 1) * PLAN * 4), (j * WIDE + SIZE) * 4);
     sheet.set(b.subarray(j * PLAN * 4, (j + 1) * PLAN * 4), ((j + PLAN) * WIDE + SIZE) * 4);
+    sheet.set(floor.subarray(j * PLAN * 4, (j + 1) * PLAN * 4), (j * WIDE + SIZE + PLAN * 2) * 4);
   }
   hang(ring);
 }

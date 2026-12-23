@@ -4,7 +4,8 @@
 // Worked out on a plan of the near ring, for one place of the sun at a time. Every stretch of wall with sun on it, from the line
 // of shade up to its top, is written into the cells before it: which way it lies and how wide it stands there, between which
 // heights it is lit, how far off it is and what colour. A shader then needs two looks at the plan and the height it is at.
-import { openMap, thrownKey, thrownMap } from './lamplight';
+// Pavement in the sun does the same for the shaded fronts along it, from below: a third look tells how much of it lies before them.
+import { floorKey, openMap, thrownKey, thrownMap } from './lamplight';
 import type { Buildings } from './facade';
 import type { Ring } from './load';
 import type { Sky } from './sky';
@@ -12,6 +13,8 @@ import { aside } from './aside';
 import { PLAN, thrownCast, thrownOpen } from './thrown-sums';
 
 const EACH = 16, STRETCH = 6;
+/** how much light a street's floor sends back: stone, worn asphalt and dust, one with another */
+const PAVED = 0.28;
 
 export class Thrown {
   private readonly cell: number;
@@ -55,11 +58,11 @@ export class Thrown {
     }
     if (moved > 0.025 && !this.busy || now && this.busy) {
       this.at[0] = d.x; this.at[1] = d.y; this.at[2] = d.z;
-      const ask = { W, tops, cell, x0, z0, sun: [d.x, d.y, d.z] as [number, number, number] }, turn = ++this.turn;
-      const take = (m: ReturnType<typeof thrownCast>): void => { if (turn !== this.turn) return; thrownMap(m.a, m.b, ring); this.laid = true; this.busy = false; };
+      const ask = { W, tops, feet, cell, x0, z0, sun: [d.x, d.y, d.z] as [number, number, number] }, turn = ++this.turn;
+      const take = (m: ReturnType<typeof thrownCast>): void => { if (turn !== this.turn) return; thrownMap(m.a, m.b, m.floor, ring); this.laid = true; this.busy = false; };
       this.busy = true;
       if (now) take(thrownCast(ask)); else void aside('thrownCast', ask).then(take, (e: unknown) => { this.busy = false; console.warn('light between houses:', e); });
     }
-    if (this.laid) thrownKey.value.copy(this.sky.key.value); // nothing is thrown before there is a plan of it
+    if (this.laid) { thrownKey.value.copy(this.sky.key.value); floorKey.value.copy(this.sky.key.value).multiplyScalar(PAVED * Math.max(0, d.y)); } // nothing is thrown before there is a plan of it
   }
 }
