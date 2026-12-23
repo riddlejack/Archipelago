@@ -96,6 +96,7 @@ export const withered = (c: N, leaf: N): N => { const q = c.r.div(max(c.g, 1e-3)
 
 export function tuftMaterial(ring: typeof TUFTS[number], S: Shared, sheet: TuftSheet): THREE.MeshStandardNodeMaterial {
   const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide }), { ground, sky } = S;
+  m.userData.snow = 'twigs';
   const vGreen = varyingProperty('vec3', 'vTuftGreen') as N, vStraw = varyingProperty('vec4', 'vTuftStraw') as N, vHead = varyingProperty('vec3', 'vTuftHead') as N;
   const vUV = varyingProperty('vec4', 'vTuftUV') as N, vSide = varyingProperty('vec3', 'vTuftSide') as N, vAlong = varyingProperty('vec3', 'vTuftAlong') as N, vUp = varyingProperty('vec4', 'vTuftUp') as N;
   m.positionNode = Fn(() => {

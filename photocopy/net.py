@@ -89,14 +89,14 @@ def get(url: str, *, params: dict | None = None, cache: bool = True, timeout: fl
 
 
 def piece(url: str, start: int, length: int, tries: int = 4) -> bytes | None:
-    """`length` bytes of a large file from `start`, cached. None when the file is not there."""
+    """`length` bytes of a large file from `start` (or the last ones of it: -length), cached. None when the file is not there."""
     p = cache_path(f"{url}#{start}+{length}")
     if p.is_file():
         return p.read_bytes()
     last: Exception | None = None
     for attempt in range(tries):
         try:
-            r = session().get(url, headers={"Range": f"bytes={start}-{start + length - 1}"}, timeout=60)
+            r = session().get(url, headers={"Range": f"bytes={start}-{start + length - 1}" if start >= 0 else f"bytes={start}"}, timeout=60)
             if r.status_code in (403, 404):
                 return None
             if r.status_code != 206:

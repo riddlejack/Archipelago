@@ -17,6 +17,7 @@ import { Probe } from './probe';
 import { Shade, ShadedSun } from './shade';
 import { SunMaps, asOne } from './sun-maps';
 import type { PhotoDoc, Source, WorldDoc } from './load';
+import type { Hour } from './weather';
 
 /** Brightness of the sun above the air, in scene units. Everything lit in the scene follows from it. */
 export const SUN = 20;
@@ -57,6 +58,8 @@ export class Sky {
   private readonly airLit = uniform(1);
   /** how much of a town's light the air sends back, beside what as much haze would: a raindrop lets nearly all of it straight on, so a wet night stays dark */
   private readonly sent = uniform(1).setGroup(renderGroup);
+  /** how much of the air is falling snow, 0 to 1: with a town under it all of the sky glows then, and not only what lies low */
+  private readonly flurry = uniform(0).setGroup(renderGroup);
   /** the part of what the air takes that is falling rain */
   private drops = 0;
   /** the part of the sky that low cloud covers */
@@ -120,10 +123,7 @@ export class Sky {
 
     const w = doc.weather;
     this.amount(null);
-    if (w?.wind_speed_10m !== undefined) {
-      const a = ((w.wind_direction_10m + 180) * Math.PI) / 180;
-      this.wind.value.set(Math.sin(a) * w.wind_speed_10m, -Math.cos(a) * w.wind_speed_10m);
-    }
+    this.blow();
     this.townGlow.value = doc.buildings ? Math.min(1, doc.buildings.count / 5000) : 0;
 
     const q = new URLSearchParams(location.search), seed = mulberry(Math.round((doc.anchor.lat + doc.anchor.lon * 7) * 1000));
@@ -154,9 +154,41 @@ export class Sky {
     scene.fogNode = this.fog();
   }
 
+  /** the weather of another hour than the world's own (weather.ts), while somebody has asked for it */
+  private told: Hour | null = null;
+  private get record(): WorldDoc['weather'] { return this.told ? this.told.record : this.doc.weather; }
+  private blow(): void {
+    const w = this.record;
+    if (w?.wind_speed_10m === undefined) return;
+    const a = ((w.wind_direction_10m + 180) * Math.PI) / 180;
+    this.wind.value.set(Math.sin(a) * w.wind_speed_10m, -Math.cos(a) * w.wind_speed_10m);
+  }
+
+  /** Go by the weather of this hour, or by the world's own again with null. May be called as often as the hour changes: cloud changes by steps, each of
+   *  which dissolves into the next, and the light is worked out again only when there is something to see of it. */
+  weather(h: Hour | null): void {
+    const was = this.told, near = this.haze, high = this.high.value, own = this.falling;
+    if (!h && !was) return;
+    if (h) {
+      const r = { ...h.record };
+      for (const k of ['cloud_cover_low', 'cloud_cover_mid', 'cloud_cover_high']) r[k] = Math.round(r[k] / 2.5) * 2.5;
+      // haze in steps of a twentieth
+      const step = 1.05 ** Math.round(Math.log(h.haze) / Math.log(1.05));
+      h = { ...h, record: r, haze: step, drops: (h.drops * step) / h.haze };
+    }
+    this.told = h;
+    this.blow();
+    if (own) this.low.pour(false);
+    this.low.record(this.record, !!was && !!h);
+    this.falling = 0;
+    this.amount(this.under ?? null);
+    if (own) this.rain(own);
+    if (!was || !h || Math.abs(was.deep - h.deep) > 0.005 || near !== this.haze || Math.abs(high - this.high.value) > 0.02) this.setFor = -1;
+  }
+
   /** How much cloud there is: by the photo's own sky, or the weather of the hour, or a fair day. */
   private amount(d: PhotoDoc | null): void {
-    const w = this.doc.weather, s = d?.sky?.cover === undefined ? null : d.sky;
+    const w = this.record, s = this.told || d?.sky?.cover === undefined ? null : d.sky;
     this.cover.value = Math.min(1, s ? s.cover! : w ? Math.max((w.cloud_cover_low ?? 0) / 100, ((w.cloud_cover_mid ?? 0) / 100) ** (this.low?.tallHeaps ? 1 : 1.3)) : 0.28);
     const rh = w?.relative_humidity_2m ?? 55;
     // what the photo's far ridges say of the air near the ground comes first; then the record of that day
@@ -164,6 +196,7 @@ export class Sky {
     this.drops = this.doc.air?.near ? 0 : wet(w?.precipitation ?? 0);
     // though a photo printed pale can pass for a hazy one, so it is not let stray far from the record
     this.haze = s?.air ? THREE.MathUtils.clamp(Atmosphere.hazeFor(s.air, Math.max(0, this.doc.anchor.elevation)), near / 2.5, near * 2.5) : near;
+    if (this.told) { this.haze = this.told.haze; this.drops = this.told.drops; }
     this.high.value = s ? s.high ?? 0 : w ? (w.cloud_cover_high ?? 0) / 100 : 0.25;
   }
 
@@ -224,7 +257,7 @@ export class Sky {
     // what a dark sky still holds: airglow, and the town's lamps on its haze
     const y = max(d.y, 0);
     const base = mix(vec3(0.0013, 0.0017, 0.0025), vec3(0.00035, 0.00055, 0.0011), sqrt(y));
-    const town = vec3(0.0042, 0.0031, 0.0022).mul(this.cover.mul(0.9).add(0.7)).mul(exp(y.mul(-5))).mul(this.townGlow).mul(this.sent);
+    const town = vec3(0.0042, 0.0031, 0.0022).mul(this.cover.mul(0.9).add(0.7)).mul(exp(y.mul(this.flurry.mul(4.3).sub(5)))).mul(this.townGlow).mul(this.sent);
     return base.add(town).mul(this.night);
   }
 
@@ -302,7 +335,12 @@ export class Sky {
     })();
   }
 
-  private air(): ConstructorParameters<typeof Atmosphere>[0] { return { ...PLAIN, ...this.doc.air, near: this.haze, altitude: Math.max(0, this.doc.anchor.elevation) }; }
+  private air(): ConstructorParameters<typeof Atmosphere>[0] {
+    const a = { ...PLAIN, ...(this.told ? this.told.air : this.doc.air), near: this.haze, altitude: Math.max(0, this.doc.anchor.elevation) };
+    // drops and flakes take all colours alike, and send nearly all of it on
+    if (this.told) { const k = Math.min(1, this.drops / this.haze); a.tint = a.tint.map((t) => t + (1 - t) * k) as typeof a.tint; a.white = a.white.map((t) => t + (0.99 - t) * k) as typeof a.white; }
+    return a;
+  }
   private kept: Atmosphere | null = null;
   private atmosphere(): Atmosphere {
     const a = this.air();
@@ -339,7 +377,9 @@ export class Sky {
     const d = dirOf(sun.alt, sun.az), md = dirOf(moon.alt, moon.az);
     this.at = [{ ...sun }, { ...moon }];
     this.setFor = this.cover.value;
-    this.sent.value = 1 - 0.85 * Math.min(1, this.drops / this.haze);
+    const drip = this.told && this.told.snowfall > 0 && !this.falling ? this.told.rain / (this.told.rain + this.told.snowfall) : 1; // (a flake throws a town's light about, a drop lets it by)
+    this.flurry.value = 1 - drip;
+    this.sent.value = 1 - 0.3 * this.flurry.value - 0.85 * drip * Math.min(1, this.drops / this.haze);
     this.sunDir.value.copy(d);
     this.moonDir.value.copy(md);
     this.moonLit.value = moon.lit;
@@ -362,7 +402,7 @@ export class Sky {
     const px = this.table.image.data as unknown as Uint16Array;
     let mr = 0, mg = 0, mb = 0;
     for (let i = (H / 2) * W * 4; i < t.length; i += 4) { mr += t[i]; mg += t[i + 1]; mb += t[i + 2]; }
-    const n = (H / 2) * W, gloom = 1 - 0.55 * Math.min(1, this.falling * 3), grey = ((mr + mg + mb) / 3 / n) * 0.95 * gloom; // (rain cloud is deep)
+    const n = (H / 2) * W, deepest = this.told ? Math.min(1, this.told.rain / 3 + this.told.snowfall / 9) : 0, gloom = 1 - 0.55 * Math.min(1, Math.max(this.falling * 3, deepest)), grey = ((mr + mg + mb) / 3 / n) * 0.95 * gloom; // (rain cloud is deep)
     for (let i = 0; i < t.length; i += 4) for (let c = 0; c < 3; c++) px[i + c] = THREE.DataUtils.toHalfFloat(t[i + c] * (1 - over * 0.96) + grey * [1, 1, 1.01][c] * over * 0.96);
     const near = worked ? worked.near : air.between([d.x, d.y, d.z], W, A, FAR), sunny = 1 - 0.6 * THREE.MathUtils.smoothstep(this.cover.value, 0.5, 0.95); // the air before far mountains, and before far cloud, lies in the clouds' shade too
     this.airLit.value = over + (1 - over) * sunny;
@@ -431,7 +471,8 @@ export class Sky {
     // cloud has no blue of its own to throw on the ground either
     const pall = (mean[0] + mean[1] + mean[2]) / 3;
     for (let c = 0; c < 3; c++) mean[c] = THREE.MathUtils.lerp(mean[c], pall, over * 0.97);
-    const g = this.groundColour.value;
+    // white ground lights the clouds from below; a town keeps its streets dark
+    const snow = THREE.MathUtils.smoothstep(this.told?.deep ?? 0, 0.002, 0.06) * (1 - 0.35 * this.townGlow.value), g = this.groundColour.value.clone().lerp(new THREE.Color(0.72, 0.74, 0.77), snow * 0.8);
     [g.r, g.g, g.b].forEach((a, c) => this.groundLight.value.setComponent(c, a * (T[c] * SUN * veil * Math.max(0, d.y) / Math.PI + mean[c] * SUN) + [0.0015, 0.0011, 0.0007][c] * town));
     this.day.value = Math.min(1.2, E / 17);
     // and with the sun on the horizon a camera is set for the sky, not for the ground
@@ -439,7 +480,7 @@ export class Sky {
     // A white card that faces the sun should come out just under white, and rock of middling grey in the middle: so the meter
     // reads what faces the sun as well as what lies flat, or a low sun would bleach every wall it strikes.
     const facing = E + this.sun.intensity * (1 - Math.max(0, this.sun.position.y) * 0.8), meter = Math.sqrt(E * facing);
-    const open = 0.128 * Math.pow(17 / meter, 0.95) * (1 - 0.34 * low);
+    const open = 0.128 * Math.pow(17 / meter, 0.95) * (1 - 0.34 * low) * (1 + snow * over * (1 - night)); // (left to itself a camera makes snow under cloud grey, and whoever holds it opens it up)
     this.exposure = open * this.gain;
     // sunlight has lost blue on its way down, and an eye or a camera takes what it falls on for white all the same; the gold of a low sun it lets stand
     const lit = [0, 1, 2].map((c) => T[c] * veil + mean[c] * Math.PI * 0.5), grey1 = 0.2126 * lit[0] + 0.7152 * lit[1] + 0.0722 * lit[2], trust = 0.6 * THREE.MathUtils.smoothstep(d.y, 0.02, 0.6);
@@ -455,7 +496,7 @@ export class Sky {
 
   /** The share of a low sun's light that gets in under the cloud, to the cloud overhead and to the ice above it. By day, all. */
   private afterglow(d: THREE.Vector3, az: number): [number, number] {
-    const day = THREE.MathUtils.smoothstep(d.y, 0.05, 0.2), sky = this.under?.sky, w = this.doc.weather, t = this.doc.toward_sun;
+    const day = THREE.MathUtils.smoothstep(d.y, 0.05, 0.2), sky = this.told ? undefined : this.under?.sky, w = this.record, t = this.told ? null : this.doc.toward_sun;
     if (day >= 1) return [1, 1];
     // at its own hour the photo has the last word: it shows whether the cloud burned
     const then = sky?.blush === undefined ? 0 : THREE.MathUtils.smoothstep(d.dot(this.low.sunThen), 0.9945, 0.9986);

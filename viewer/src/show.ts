@@ -1,4 +1,5 @@
 // The show: the photo on the glass, the lamp passing over it, and the place coming out the other side.
+import { Weather, moment, words } from './weather';
 import * as THREE from 'three/webgpu';
 import type { App } from './app';
 import { Rig, type Mode } from './controls';
@@ -39,7 +40,8 @@ export class Show {
 
   constructor(readonly app: App, back: string | null = null) {
     const { doc, src } = app, url = (f: string) => src.url(f);
-    this.taken = this.ms = Date.parse(doc.time.utc);
+    this.taken = Date.parse(doc.time.utc);
+    this.ms = app.now?.ms ?? this.taken;
     this.rig = new Rig(app.camera, app.renderer.domElement, app.terrain);
     this.rig.still = calm;
     this.marks = new Marks(doc, app.terrain, url, document.body);
@@ -55,6 +57,10 @@ export class Show {
     this.rig.claim = (_x, _y, e) => this.ride.press(e);
     this.ride.onBump = () => this.sound.step('stone');
     doc.receipt.push({ part: 'rain when asked for', how: 'invented', source: 'Photocopy', detail: 'press K; puddles lie where the ground measured lowest, but it did not rain so at that hour unless the weather record says it did' });
+    if (!doc.year) { // (one that brings no year along reads each day from the public archive)
+      doc.receipt.push({ part: 'the weather of other days', how: 'surveyed', source: 'ERA5 reanalysis', detail: 'hour by hour, when somebody asks for a day; how deep snow lies and where is worked out from what fell' });
+      doc.credits.push({ name: "Other days' weather: ERA5, ERA5-Land and CAMS, Copernicus, as kept by Open-Meteo.com (CC BY 4.0)", url: 'https://open-meteo.com/en/license' });
+    }
     doc.receipt.push({ part: 'errands', how: 'invented', source: 'Photocopy', detail: 'a game; the streets are the real ones, but nobody there is waiting for anything' });
     doc.receipt.push({ part: 'sounds', how: 'invented', source: 'Photocopy', detail: 'worked out from what is there, the country, the month and the hour; none of them was recorded here' });
     this.ui = new Ui(doc, {
@@ -68,7 +74,8 @@ export class Show {
       hour: (h) => { this.pass(false); this.hour(h); },
       pass: (on) => { this.chosen = true; this.pass(on); },
       rain: (on) => app.pour(on ? 0.7 : 0),
-      asItWas: () => { this.pass(false); this.time(this.then(app.photo.current)); },
+      date: (d) => { this.pass(false); void this.date(d); },
+      asItWas: () => { this.pass(false); if (app.weather) void this.date(null); else this.time(this.then(app.photo.current)); },
       link: () => void this.link(),
       still: () => void this.still(),
       truth: (on) => { this.plain = on; },
@@ -89,6 +96,8 @@ export class Show {
     if (app.q.has('rain')) { this.ui.pressed('rain'); app.pour(Number(app.q.get('rain')) || 0.7, true); }
     if (app.q.has('day')) { this.chosen = true; this.pass(app.q.get('day') !== 'hold'); }
     this.hour(this.localHour(), false);
+    this.tell();
+    if (app.now) this.chosen = true;
     addEventListener('keydown', (e) => {
       if (e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement).tagName === 'INPUT') return;
       const n = Number(e.key);
@@ -105,6 +114,7 @@ export class Show {
       else if (e.code === 'KeyM') this.ui.pressed('sound');
       else if (e.code === 'KeyT') this.ui.pressed('pass');
       else if (e.code === 'KeyK') this.ui.pressed('rain');
+      else if (e.code === 'KeyO') this.ui.pressed('when');
       else if (e.code === 'KeyH') document.body.toggleAttribute('data-ui');
       else if (e.code === 'Space' && app.photo.current) { e.preventDefault(); if (this.comparing) void this.sweep(this.lampAt > 0.5 ? 0 : 1); else void this.open(app.photo.current); }
       else if (n >= 1 && doc.photos[n - 1]) void this.open(doc.photos[n - 1]);
@@ -122,7 +132,7 @@ export class Show {
   // ---------------------------------------------------------------- time and light
 
   private localHour(ms = this.ms): number {
-    return (((ms / HOUR + this.app.doc.time.offset_h) % 24) + 24) % 24;
+    return (((ms / HOUR + this.app.offset(ms)) % 24) + 24) % 24;
   }
 
   /** When a photo was taken; the world's own hour where nobody knows. */
@@ -131,7 +141,7 @@ export class Show {
   }
 
   private hour(h: number, move = true): void {
-    if (move) { const t = this.then(this.app.photo.current); this.time(t + (h - this.localHour(t)) * HOUR); };
+    if (move) { const t = this.app.weather ? this.ms : this.then(this.app.photo.current); this.time(t + (h - this.localHour(t)) * HOUR); };
     this.ui.hour(this.localHour(), Math.abs(this.ms - this.then(this.app.photo.current)) < 60000);
   }
 
@@ -139,9 +149,44 @@ export class Show {
     this.ms = ms;
     this.app.time(ms, ms === this.taken, slowly);
     this.ui.hour(this.localHour(), Math.abs(ms - this.then(this.app.photo.current)) < 60000);
+    this.tell();
     this.app.photo.dim.value = Math.min(1, 0.12 + 0.88 * this.app.sky.day.value / Math.max(0.2, this.dayThen));
     // the photo's colours only fit its own light
     this.app.photo.match.value = Math.max(0, 1 - Math.abs(ms - this.then(this.app.photo.current)) / HOUR) * MATCH;
+  }
+
+  // ---------------------------------------------------------------- the weather of a date
+
+  /** Show the place as it was on a date and at an hour by its own clocks: "2020-12-17T09:30", "2020-12-17" at the hour it is now, or "now"; null for the
+   *  weather it was made with. False if nobody has a record of that. This is what a page round the world calls (`photocopy.show.date`). */
+  async date(said: string | null): Promise<boolean> {
+    const a = this.app, run = ++this.dating;
+    if (said === null) {
+      if (!a.weather) return true;
+      await a.date(null);
+      this.time(this.then(a.photo.current));
+      return true;
+    }
+    if (said.length === 10) said += `T${new Date(this.localHour() * HOUR).toISOString().slice(11, 16)}`;
+    const ms = moment(a.doc, said);
+    this.ui.reading(true);
+    try {
+      const w = Number.isFinite(ms) ? a.weather?.has(ms) ? a.weather : await Weather.load(a.doc, a.src, ms).catch(() => null) : null;
+      if (run !== this.dating) return false;
+      if (!w) { this.ui.say('No record of the weather was found for that day.', 5000); return false; }
+      if (this.comparing) this.leave();
+      a.photo.fade.value = 0;
+      this.chosen = true;
+      await a.date(ms, w);
+      this.time(ms);
+      return true;
+    } finally { this.ui.reading(false); this.tell(); }
+  }
+  private dating = 0;
+  /** What day it is there and what weather. */
+  private tell(): void {
+    const { now, offset } = { now: this.app.now, offset: this.app.offset(this.ms) };
+    this.ui.weather(new Date(this.ms + offset * HOUR).toISOString().slice(0, 10), now && words(now, this.ui.miles));
   }
 
   /** a whole day in so many minutes, while it passes by itself */
@@ -168,7 +213,7 @@ export class Show {
   private leaving = false;
   private baton(x = this.rig.pos.x, z = this.rig.pos.z): Baton {
     const { rig, app, ride } = this, a = app.doc.anchor;
-    return { ...spot(a, x, z), up: a.elevation, mode: ride.on ? 'ride' : 'walk', pose: rig.pose(), ride: ride.on ? ride.state : null, keys: rig.holding, ms: this.ms, passing: this.passing, chosen: this.chosen, clock: app.clock, eye: app.used, sound: this.sound.on, rain: app.rain.hard, bare: !document.body.hasAttribute('data-ui') };
+    return { ...spot(a, x, z), up: a.elevation, mode: ride.on ? 'ride' : 'walk', pose: rig.pose(), ride: ride.on ? ride.state : null, keys: rig.holding, ms: this.ms, passing: this.passing, chosen: this.chosen, clock: app.clock, eye: app.used, sound: this.sound.on, rain: app.asked, date: app.weather ? new Date(this.ms + app.offset(this.ms) * HOUR).toISOString().slice(0, 16) : null, bare: !document.body.hasAttribute('data-ui') };
   }
   /** Look ahead for the edge, have what lies beyond it opened, and go over once there is more to see there than here. */
   private onward(dt: number): void {
@@ -225,7 +270,8 @@ export class Show {
     const p = plan(this.app.doc.anchor, b.lat, b.lon), y = b.pose.position[1] + b.up - this.app.doc.anchor.elevation;
     this.rig.set({ ...b.pose, position: [p.x, y, p.z] }, 'stand');
     this.time(b.ms);
-    if (b.rain !== this.app.rain.hard) { if (b.rain) this.ui.pressed('rain'); this.app.pour(b.rain, true); }
+    if (b.date) void this.date(b.date);
+    if (b.rain !== this.app.asked) { if (b.rain) this.ui.pressed('rain'); this.app.pour(b.rain, true); }
   }
 
   // ---------------------------------------------------------------- moving through it
@@ -282,6 +328,7 @@ export class Show {
     this.ui.lamp(null);
     this.ui.tip(null);
     this.ui.current(d);
+    if (a.weather) await this.date(null); // (a photo is seen in its own weather)
     const there = standing(d, a.camera.aspect);
     if (a.photo.current !== d) {
       if (!cut) await this.animate(0.3, (k) => { a.photo.fade.value = (1 - k) * a.photo.fade.value; });
@@ -407,6 +454,7 @@ export class Show {
     this.rig.update(dt);
     this.elapse(dt);
     this.app.rain.step(dt, this.app.clock);
+    this.app.snow.step(dt, this.app.clock);
     this.onward(dt);
     if (!this.comparing) { const p = this.rig.pos; this.stories.update(dt, p.x, p.z, this.rig.mode === 'air' ? 99 : p.y - this.app.terrain.height(p.x, p.z)); }
     if (this.ride.on && this.rig.mode === 'ride') {
