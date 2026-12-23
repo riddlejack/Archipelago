@@ -200,7 +200,7 @@ export const sacks = (hue: number): Prop => both((k, near) => {
     k.sack(kitchen ? r * 0.8 : r, kitchen ? h * 0.85 : h, x, y, z, i * 1.9 + 0.7, near ? 40 : 8);
   });
   // boxes trodden flat and tied, leaning on the heap
-  k.paint(0x8d6f4c, 0.9).box(0.62, 0.44, 0.05, -1.12, 0.23, -0.2, -0.24, 0.5).paint(0x9a7c57, 0.9).box(0.5, 0.52, 0.035, -1.1, 0.26, -0.27, -0.24, 0.45);
+  for (let i = 0; i < 4; i++) k.paint([0x7d6a52, 0x8a775d, 0x74614b, 0x82705a][i], 0.9).box(0.62 - i * 0.05, 0.44 + (i % 2) * 0.07, 0.008, -1.06 - i * 0.012, 0.225 + (i % 2) * 0.034, -0.2 - i * 0.016, -0.42, 0.5 - i * 0.05);
 }, 22, 110, 0.4, 1);
 export const cone = (): Prop => both((k, near) => {
   const n = near ? 18 : 7;

@@ -121,7 +121,7 @@ export class Kit {
   }
   /** A full sack of thin plastic knotted at the neck: it hangs on what is in it, and is creased all over. */
   sack(r: number, h: number, x: number, y: number, z: number, seed: number, n: number): this {
-    const F: [number, number][] = [[0, 0.55], [0.03, 0.9], [0.18, 1.05], [0.38, 1], [0.58, 0.84], [0.74, 0.58], [0.86, 0.27], [0.94, 0.09], [0.98, 0.07], [1.05, 0.15], [1.12, 0.21]];
+    const F: [number, number][] = [[0, 0.86], [0.03, 0.99], [0.18, 1.05], [0.38, 1], [0.58, 0.84], [0.74, 0.58], [0.86, 0.27], [0.94, 0.09], [0.98, 0.07], [1.05, 0.15], [1.12, 0.21]];
     const rows = n > 12 ? n >> 1 : 7, lean = Math.sin(seed * 2.3) * r * 0.4, over = Math.cos(seed * 3.1) * r * 0.4, p: number[] = [], ix: number[] = [];
     const of = (i: number): number => { const v = Math.sin(seed * 12.9898 + i * 78.233) * 43758.5453; return v - Math.floor(v); };
     const wide = (t: number): number => { const i = Math.min(F.length - 2, Math.max(0, F.findIndex((q) => q[0] >= t) - 1)), [t0, w0] = F[i], [t1, w1] = F[i + 1], u = Math.min(1, Math.max(0, (t - t0) / (t1 - t0))); return w0 + (w1 - w0) * u * u * (3 - 2 * u); };

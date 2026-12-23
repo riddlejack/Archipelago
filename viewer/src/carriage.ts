@@ -300,15 +300,20 @@ function paintMaterial(S: Surfaces): THREE.MeshStandardNodeMaterial {
     PAINTS.forEach((c, i) => colour.addAssign(vec3(c[0], c[1], c[2]).mul(step(abs(code.sub(i)), 0.5))));
     colour.assign(mix(colour, vec3(0.115, 0.108, 0.10), step(1.4, at.z).mul(0.42))); // a whole lane of colour is driven dull within a year
     const n9 = noise(p.xz.div(2.3)).toVar(), n4 = noise(p.xz.div(0.41)).toVar(), n0 = noise(p.xz.div(0.093)).b;
+    // a whole lane of it: rubbed black in long streaks where the wheels run, dripped on between them, cracked with the tar below, and dug up in places and never painted again
+    const lane = step(1.4, at.z).toVar(), wheel = smoothstep(0.42, 0.12, abs(abs(at.y).sub(0.95))).toVar(), streak = noise(vec2(at.x.div(11), at.y.div(0.62))).b.mul(0.6).add(noise(vec2(at.x.div(3.1), at.y.div(0.19))).g.mul(0.4)).toVar();
+    const bay = floor(at.x.div(17)), dug = fract(sin(vec3(bay.mul(12.99), bay.mul(78.23), bay.mul(37.71)).add(code)).mul(43758.5453)).toVar(), hole = abs(vec2(at.x.div(17).fract().sub(0.5).mul(17).sub(dug.x.sub(0.5).mul(9)), at.y.sub(dug.y.sub(0.5).mul(1.6)))).sub(vec2(dug.z.mul(1.6).add(0.5), dug.x.mul(0.35).add(0.35)));
+    const patch = lane.mul(step(max(hole.x, hole.y), 0)).mul(step(0.62, fract(dug.z.mul(7.7)))).toVar(), veins = noise(p.xz.div(7.3)).b.add(n4.b.sub(0.5).mul(0.05)).toVar(), torn = lane.mul(smoothstep(0.006, 0.0025, abs(veins.sub(0.5)))).mul(near).mul(step(0.42, n9.r)).toVar();
+    const rubbed = lane.mul(wheel.mul(0.55).add(0.25)).mul(smoothstep(0.32, 0.72, streak)).toVar(), dripped = lane.mul(smoothstep(0.62, 0.80, n4.r.mul(0.5).add(n9.g.mul(0.5)))).mul(smoothstep(0.8, 0.2, abs(at.y))).toVar();
     // how much of it is gone, and what goes first
-    const gone = min(of.x, 0.8), first = n4.b.mul(0.42).add(n0.mul(0.30)).add(n9.g.mul(0.28)).add(T.height.mul(60).clamp(-0.12, 0.12).negate().mul(near)).toVar(), soft = mix(float(0.16), float(0.055), near);
+    const gone = min(of.x.add(rubbed.mul(0.28)), 0.8), first = n4.b.mul(0.42).add(n0.mul(0.30)).add(n9.g.mul(0.28)).add(T.height.mul(60).clamp(-0.12, 0.12).negate().mul(near)).toVar(), soft = mix(float(0.16), float(0.055), near);
     const keep = smoothstep(gone.mul(0.62).add(0.10).sub(soft), gone.mul(0.62).add(0.10).add(soft), first.mul(0.9).add(0.14));
     const fine = of.y, half = at.z.mul(0.5), w = fwidth(at.y).max(0.0008), rim = clamp(half.sub(abs(at.y)).div(w).add(0.5), 0, 1), thin = at.z.div(max(least, at.z));
     void fine;
     const grime = mix(float(1), float(0.72), gone.mul(0.8)).mul(n9.b.sub(0.5).mul(0.18).add(1)).mul(mix(vec3(1), T.tint, 0.38));
-    pC.assign(colour.mul(grime));
-    pR.assign(float(0.62).add(gone.mul(0.2)));
-    return vec4(pC, rim.mul(thin).mul(keep.mul(0.94).add(0.03)));
+    pC.assign(mix(colour.mul(grime).mul(n9.g.sub(0.5).mul(lane).mul(0.3).add(1)), vec3(0.050, 0.047, 0.046).mul(T.tint), rubbed.mul(0.62).add(dripped.mul(0.4)).min(0.8)));
+    pR.assign(float(0.62).add(gone.mul(0.2)).add(lane.mul(0.12)).sub(rubbed.mul(0.16)));
+    return vec4(pC, rim.mul(thin).mul(keep.mul(0.94).add(0.03)).mul(oneMinus(patch)).mul(oneMinus(torn.mul(0.8))));
   })();
   mat.normalNode = transformNormalToView(vec3(0, 1, 0));
   mat.roughnessNode = pR;

@@ -125,7 +125,8 @@ export class Stock {
   }
 }
 
-const quad = (n: number, sets: Record<string, [number[], number]>): THREE.InstancedBufferGeometry => {
+/** A flat square, one for each of `n`. */
+export const quad = (n: number, sets: Record<string, [number[], number]>): THREE.InstancedBufferGeometry => {
   const g = new THREE.InstancedBufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
   g.setIndex([0, 1, 2, 0, 2, 3]);
@@ -133,7 +134,7 @@ const quad = (n: number, sets: Record<string, [number[], number]>): THREE.Instan
   g.instanceCount = n;
   return g;
 };
-const still = (g: THREE.BufferGeometry, m: THREE.Material): THREE.Mesh => {
+export const still = (g: THREE.BufferGeometry, m: THREE.Material): THREE.Mesh => {
   const mesh = new THREE.Mesh(g, m);
   mesh.frustumCulled = false;
   return mesh;
