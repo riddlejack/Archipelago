@@ -108,6 +108,8 @@ export class Clouds {
   readonly day = new THREE.Vector3(0, 1, 0);
   /** how far past the photo's edges its own colours go on: only where nothing drawn could carry them on */
   private readonly wide = uniform(0);
+  /** 1 where the photo's sky is heaps on plain blue */
+  private readonly fair = uniform(0);
 
   // what the picture being drawn is of
   private readonly size1 = uniform(30000);
@@ -183,9 +185,9 @@ export class Clouds {
   /** What the photo saw there: how much cloud, how bright, how sure. */
   private saw(p: N, h: N): N {
     const at = this.onto(p, h).toVar();
-    // past its edges the picture goes on mirrored while it fades, so there is no seam where the photo ends
+    // well inside its edges made-up cloud begins to take over, so that nothing is cut off there or drawn out; by night the picture goes on past them, mirrored
     const rim = max(abs(at.x), abs(at.y)), s = this.photo.sample(this.past(at.xy)).level(0).toVar();
-    return vec3(s.r, s.b, s.g.mul(smoothstep(mix(float(1.18), float(1.7), this.wide), 1, rim)).mul(at.z).mul(this.has));
+    return vec3(s.r, s.b, s.g.mul(smoothstep(mix(float(0.98), float(1.7), this.wide), mix(float(0.7), float(1), this.wide), rim)).mul(at.z).mul(this.has));
   }
 
   /** The heap a place belongs to, before anything has bitten into it: its shape from the ground plan and the height alone. */
@@ -193,11 +195,15 @@ export class Clouds {
     const x = q.div(this.size1).mul(512).add(0.5), i = floor(x), f = fract(x);
     const w = texture(this.heaps, i.add(f.mul(f).mul(oneMinus(f.mul(2)).add(2))).sub(0.5).div(512)).level(0).r.toVar();
     If(this.patchy.greaterThan(0), () => { const far = vec2(q.x.mul(ASKEW[0]).sub(q.y.mul(ASKEW[1])), q.x.mul(ASKEW[1]).add(q.y.mul(ASKEW[0]))).div(this.patches); w.addAssign(texture(this.heaps, far).level(0).g.sub(0.5).mul(this.patchy)); });
+    const p = q.sub(this.home).toVar();
+    // the sun keeps a gap: the nearer to it, the higher a heap must stand to be there, so the gap has the outline of heaps. Cut out of the finished cloud it was a round hole
+    If(this.gap.greaterThan(0), () => {
+      const near = smoothstep(0.86, 1, dot(normalize(vec3(p.x, h.add(this.floor), p.y)), this.then)).toVar();
+      w.subAssign(near.mul(this.gap).mul(texture(this.heaps, q.div(this.size1).mul(5.3).add(0.37)).level(0).r.sub(0.5).mul(1.1).add(0.95)));
+    });
     const v = clamp(w.sub(this.thr).mul(this.gain), this.least, this.cap).toVar();
-    If(this.has.add(this.gap).greaterThan(0), () => {
-      const p = q.sub(this.home).toVar(), s = this.saw(p, h).toVar();
-      const sun = dot(normalize(vec3(p.x, h.add(this.floor), p.y)), this.then);
-      v.subAssign(smoothstep(0.972, 0.996, sun).mul(this.gap).mul(3));
+    If(this.has.greaterThan(0), () => {
+      const s = this.saw(p, h).toVar();
       v.assign(mix(v, s.x.sub(0.42).mul(2.4).add(clamp(v, -0.5, 0.5).mul(0.25)), s.z));
     });
     return v.sub(pow(max(h.div(this.tall).sub(0.1), 0), 1.4));
@@ -309,8 +315,10 @@ export class Clouds {
   over(d: N, own: N, lacks: N, bare: (c: N) => N): N {
     const h = this.tall.mul(0.28), at = this.onto(d.xz.mul(reach(max(d.y, 0), this.floor.add(h))).add(this.now).sub(this.home), h).toVar();
     const uv = this.past(at.xy).toVar(), rim = max(abs(at.x), abs(at.y));
-    const near = mix(own, own.add(lacks.sample(uv).rgb), smoothstep(1.9, 1, rim).mul(at.z).mul(this.painted).mul(oneMinus(this.aged)));
-    return mix(near, bare(this.paint.sample(uv).level(0).rgb), smoothstep(0.1, 0.7, this.photo.sample(uv).level(0).g).mul(smoothstep(this.wide.mul(0.45).add(1), this.wide.mul(0.2).add(0.8), rim)).mul(at.z).mul(this.painted).mul(oneMinus(this.aged)));
+    const near = mix(own, own.add(lacks.sample(uv).rgb), smoothstep(1.9, 1, rim).mul(at.z).mul(this.painted).mul(oneMinus(this.aged)).mul(oneMinus(this.fair)));
+    // of a fair day's sky only the clouds are taken: its blue is a smooth thing that needs no picture, and in the picture there are specks and seams on it
+    const s = this.photo.sample(uv).level(0).toVar(), what = mix(float(1), smoothstep(0.15, 0.45, s.r), this.fair);
+    return mix(near, bare(this.paint.sample(uv).level(0).rgb), smoothstep(0.1, 0.7, s.g).mul(what).mul(smoothstep(this.wide.mul(0.45).add(1), this.wide.mul(0.6).add(0.6), rim)).mul(at.z).mul(this.painted).mul(oneMinus(this.aged)));
   }
 
   /** Its cloud as this picture holds cloud: lit as the photo had it while its own sun is up; later, thin cloud bright and thick cloud grey. */
@@ -363,6 +371,7 @@ export class Clouds {
     this.paint.value = paint ?? this.blank;
     this.painted.value = paint ? 1 : 0;
     this.wide.value = s?.glow ? 1 : 0;
+    this.fair.value = s?.kind === 'heap' ? 1 : 0;
     this.photo.value = pic ?? this.blank;
     this.has.value = pic ? 1 : 0;
     this.then.value.copy(sun);
@@ -381,7 +390,8 @@ export class Clouds {
     const base = w?.cloud_base, low = (w?.cloud_cover_low ?? 0) / 100, mid = (w?.cloud_cover_mid ?? 0) / 100;
     if (!base) return;
     const stirred = w.mixed_layer === undefined || base < w.mixed_layer * 1.5 + 300;
-    this.told = !stirred && mid > low ? { floor: Math.min(6500, Math.max(2600, base)), sort: 'flock' } : { floor: Math.min(5500, Math.max(350, base)), sort: null };
+    // (a high layer that shuts the whole sky is no flock but a sheet: grey, in folds, and to the eye much nearer than it is)
+    this.told = !stirred && mid > low ? mid > 0.8 ? { floor: Math.min(1700, base), sort: 'sheet' } : { floor: Math.min(6500, Math.max(2600, base)), sort: 'flock' } : { floor: Math.min(5500, Math.max(350, base)), sort: null };
     this.sort = this.told.sort;
     this.cover = -1;
   }

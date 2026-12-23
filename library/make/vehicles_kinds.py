@@ -1,0 +1,393 @@
+"""Dressing a body: its windows, lamps, doors, grille, mirrors and seats, by a table of where they are. See vehicles_shape.py for the frames:
+`side` outlines are (z, y), `top` ones (z, x), nose and tail ones (u, y) with u running along the bumper from the middle and on round the corner.
+"""
+from __future__ import annotations
+
+from types import SimpleNamespace as NS
+
+import numpy as np
+
+import vehicles as V
+from vehicles import FAR, MID, NEAR, SPECK, Build
+from vehicles_shape import CS, M, Body, C, Skin, Wrap, above, ahead, band, box, curve, lathe, mf, poly, rounded, side, tube
+
+RND = mf.JoinType.Round
+grow = lambda c, d: c.offset(d, RND, quality=16)
+
+
+def shape(p, r=0.0):
+    return p if isinstance(p, CS) else poly(p, r)
+
+
+def arc(z, y, r, a0, a1, n=12):
+    t = np.radians(np.linspace(a0, a1, n))
+    return [(z + np.cos(a) * r, y + np.sin(a) * r) for a in t]
+
+
+# ------------------------------------------------------------------------------------------------ dressing a body
+
+def arches(k: Build, d):
+    b = k.b; w = b.w0
+    if max(b.axles) > b.zf:  # it runs on rails, its wheels under its skirts
+        return
+    seg = {NEAR: 48, MID: 24, FAR: 10}[k.lod]
+    for z in b.axles:
+        y = b.wheel[0] - b.arch_drop
+        c = M.cylinder(w, b.arch, b.arch, seg).rotate((0, 90, 0)).translate((d.wheelX - b.wheel[1] - .06, y, z))
+        # and open below
+        c = c + M.cube((w, y, b.arch * 1.96)).translate((d.wheelX - b.wheel[1] - .06, -.01, z - b.arch * .98))
+        k.hole(c, "liner")
+
+
+def hollow(k: Build, d):
+    """The cabin: the skin let in by a hand's breadth."""
+    if k.lod == FAR:
+        return
+    f, r, floor = d.cabin
+    if k.lod == MID:  # from there one sees no lower than the seats
+        floor = max(floor, d.belt_y - .06)
+    s = k.tag(k.skin.solid(max(300, k.n // 6), level=-.042), "trim", True)
+    roof = d.liner
+    lo = k.tag(M.cube((3, roof - floor, f - r)).translate((-1.5, floor, r)), "trim")
+    hi = k.tag(M.cube((3, 3, f - r)).translate((-1.5, roof, r)), "liner")
+    inn = (s ^ lo)
+    k.pieces = [[m - inn, q] for m, q in k.pieces]
+    s2 = k.tag(k.skin.solid(max(300, k.n // 6), level=-.042), "liner", True)
+    k.pieces = [[m - (s2 ^ hi), q] for m, q in k.pieces]
+
+
+def windows(k: Build, d):
+    """Side glass, one black band with panes let into it, a screen and a back window."""
+    out = [shape(p, r) for p, r in d.band]
+    for c, (p, r) in zip(out, d.band):
+        if d.trimmed and k.lod >= MID:
+            k.rim(side(grow(c, .011) - grow(c, -.001)), d.trimmed, .003, .01, 2)
+        k.sink(side(c.simplify(.03) if k.speck else c), "gloss", .003, "rubber")
+    for p, r, *t in d.panes[:0 if k.speck else None]:
+        c = shape(p, r)
+        tint = t[0] if t else "glass"
+        if k.lod == FAR:
+            k.flush(side(c), tint); continue
+        k.hole(side(c, d.wall), "rubber"); k.cover(side(c, d.wall), tint, .007)
+    for frame, p, r, *t in d.screens:
+        c = poly(p, r)
+        cut = dict(top=lambda c: above(c, d.belt_y), nose=lambda c: k.nose(c, .3), tail=lambda c: k.back(c, .3), front=lambda c: ahead(c, max(.5, k.b.zf - 2.5), k.b.zf + 1), rear=lambda c: ahead(c, k.b.zr - 1, min(-.5, k.b.zr + 2.5)), side=lambda c: side(c, d.wall))[frame]
+        tint = t[0] if t else "glass"
+        if k.lod == FAR:
+            k.flush(cut(c), tint); continue
+        k.sink(cut(grow(c, t[1] if len(t) > 1 else .028)), "gloss", .003, "rubber")
+        k.hole(cut(c), "rubber"); k.cover(cut(c), tint, .005)
+
+
+def gaps(k: Build, d, w=.0050):
+    if k.lod == FAR:
+        return
+    w = w if k.lod == NEAR else .0075
+    for frame, pts, *o in d.gaps:
+        r = o[0] if o else .03; closed = len(o) > 1 and o[1]
+        c = pts - grow(pts, -w) if isinstance(pts, CS) else band(pts, w, closed, r)
+        cut = dict(side=lambda c: side(c, .45), top=lambda c: above(c, d.belt_y - .25), nose=lambda c: k.nose(c, .2, .1), tail=lambda c: k.back(c, .2, .1))[frame](c)
+        k.sink(cut, "gap", .013)
+
+
+def patches(k: Build, d):
+    """Bare plastic and other colours, level with the paint or let in a little."""
+    for frame, p, r, mat, deep in d.patches:
+        c = shape(p, r)
+        if k.lod == FAR and (mat == "paint" or c.area() < .06) or k.speck and mat != "paint2":
+            continue
+        cut = dict(side=lambda c: side(c, .45), top=lambda c: above(c, d.belt_y - .3), nose=lambda c: k.nose(c, .3), tail=lambda c: k.back(c, .3))[frame](c)
+        k.flush(cut, mat) if not deep else k.sink(cut, mat, deep)
+
+
+def grille(k: Build, d):
+    for g in d.grilles[:1 if k.lod == FAR else None]:
+        W = k.nose if g.get("at", "nose") == "nose" else k.back
+        c = shape(g["p"], g.get("r", .02))
+        if g.get("frame"):
+            fw = g.get("fw", .012)
+            k.rim(W(grow(c, fw) - grow(c, -.002)), g["frame"], .005, .02)
+        if k.lod == MID:
+            k.flush(W(c), "gap")
+        else:
+            k.sink(W(c), "gap", g.get("deep", .05), "plastic")
+        x0, y0, x1, y1 = c.bounds()
+        st = g.get("style", "bars"); mat = g.get("mat", "gloss")
+        if k.lod == FAR or not st:
+            if k.lod == FAR and g.get("frame"):
+                k.flush(W(c), "plastic")
+            continue
+        cuts = []
+        n = g.get("n", 5)
+        if st in ("bars", "mesh"):
+            t = g.get("t", .010)
+            for i in range(n):
+                y = y0 + (y1 - y0) * (i + .5) / n
+                cuts.append(CS.square((x1 - x0 + .2, t)).translate((x0 - .1, y - t / 2)))
+        if st in ("mesh", "posts"):
+            t = g.get("t2", g.get("t", .010)); m = g.get("m", 14)
+            for i in range(m + 1):
+                x = (x1) * i / m
+                cuts.append(CS.square((t, y1 - y0 + .1)).translate((x - t / 2, y0 - .05)))
+        if k.lod == MID and st == "mesh":
+            cuts = cuts[:n]
+        plan = CS.batch_boolean(cuts, mf.OpType.Add) ^ c
+        if k.lod == MID:
+            k.flush(W(plan), mat)
+            for y, t in g.get("chrome", []):
+                k.flush(W(CS.square((x1 + .3, t)).translate((-.1, y - t / 2)) ^ c), g.get("frame") or "chrome")
+            continue
+        a = k.tag(k.skin.solid(k.n // 2, g.get("in_", .010)), mat, True)
+        z = k.tag(k.skin.solid(k.n // 2, g.get("in_", .010) + .014), "drop", True)
+        k.half.append((a - z) ^ k.tag(W(plan), mat))
+        for y, t in g.get("chrome", []):
+            cc = CS.square((x1 + .3, t)).translate((-.1, y - t / 2)) ^ c
+            a2 = k.tag(k.skin.solid(k.n // 2, .002), g.get("frame") or "chrome", True)
+            z2 = k.tag(k.skin.solid(k.n // 2, .02), "drop", True)
+            k.half.append((a2 - z2) ^ k.tag(W(cc), g.get("frame") or "chrome"))
+
+
+def lamps(k: Build, d):
+    """A pit in the body with bowls, projectors and light guides in it, under a clear cover that follows the skin."""
+    for g in d.lamps:
+        W = k.nose if g["at"] == "nose" else k.back
+        c = shape(g["p"], g.get("r", .015))
+        cut = W(c, .5, .12)
+        rear = g["at"] == "tail"
+        if g.get("flank"):  # round the corner, where the bumper's own direction no longer reaches
+            cut = cut + side(poly(g["flank"], g.get("r", .015)), .55)
+        if k.lod == FAR:
+            k.flush(cut, "tail" if rear else "reflector"); continue
+        deep = g.get("deep", .055 if not rear else .035)
+        inside = g.get("mat", "gloss" if not rear else "tail")
+        if k.lod == MID or rear:
+            k.flush(cut, inside)
+            for mat, pts, w, *o in g.get("lines", []):
+                k.flush(W(band(pts, w * 1.2, False, 0) ^ grow(c, -.003), .5, .1), mat)
+            for mat, p, *o in g.get("panes", []):
+                k.flush(W(shape(p) ^ grow(c, -.003), .5, .1), mat)
+            for kind, u, y, r, *o in g.get("bits", []):
+                k.flush(W(CS.circle(r, 7).translate((u, y)) ^ grow(c, -.003), .5, .1), "beam" if kind == "projector" else "reflector" if kind == "bowl" else "beam")
+            continue
+        k.sink(cut, inside, deep, inside)
+        k.cover(cut, g.get("cover", "lens" if not rear else "lens"), .003)
+        for kind, u, y, r, *o in g.get("bits", []):
+            x, _ = W.at(u, -(o[0] if o else .030)); s = W.s
+            z = s * (_deep(k.b, float(x), y, s) - (o[0] if o else .030))
+            seg = 24 if k.lod == NEAR else 10
+            if kind == "projector":
+                k.add(lathe([(r * .78, 0), (r, .010), (r * 1.08, .012), (r * 1.08, -.03), (r * .78, -.03)], seg).rotate((0, -90 * s, 0)).translate((x, y, z)), "chrome")
+                k.add(M.sphere(r * .8, seg).scale((1, 1, .55)).translate((x, y, z - s * .008)), "beam")
+            elif kind == "bowl":  # an old round or square one: a deep mirror with a bulb
+                t = np.linspace(0, 1, 7 if k.lod == NEAR else 4)
+                prof = [(r * q, -.05 * (1 - q * q) + .012) for q in t] + [(r * q, -.05 * (1 - q * q) + .006) for q in t[::-1]]
+                m = lathe(prof, seg).rotate((0, -90 * s, 0))
+                if len(o) > 1:
+                    m = m.scale((o[1], 1, 1))
+                k.add(m.translate((x, y, z)), "reflector")
+                k.add(M.sphere(r * .2, 8).translate((x, y, z - s * .012)), "beam")
+            elif kind == "led":
+                k.add(box(r * 2, .020, .02, .004, at=(x, y, z)), "beam")
+        for mat, pts, w, *o in g.get("lines", []):
+            q = band(pts, w, False, .02) ^ grow(c, -.003)
+            dp = o[0] if o else .010
+            a = k.tag(k.skin.solid(k.n // 2, dp), mat, True)
+            z = k.tag(k.skin.solid(k.n // 2, dp + .010), "drop", True)
+            k.half.append((a - z) ^ k.tag(W(q, .5, .1), mat))
+        for mat, p, *o in g.get("panes", []):
+            q = shape(p, .006) ^ grow(c, -.003)
+            dp = o[0] if o else .010
+            a = k.tag(k.skin.solid(k.n // 2, dp), mat, True)
+            z = k.tag(k.skin.solid(k.n // 2, dp + .008), "drop", True)
+            k.half.append((a - z) ^ k.tag(W(q, .5, .1), mat))
+
+
+def handles(k: Build, d):
+    for z, y, *o in d.handles:
+        mat = o[0] if o else "paint"
+        x = float(k.b.flank(np.float32(y), np.float32(z)))
+        if k.lod == NEAR:
+            k.sink(side(poly([(z - .055, y - .022), (z + .055, y - .022), (z + .055, y + .022), (z - .055, y + .022)], .02), .5), mat if mat != "chrome" else "paint", .011)
+        L = .205
+        n0, n1 = (np.array([float(k.b.flank(np.float32(y), np.float32(z + e))) for e in (-L / 2, L / 2)]))
+        m = box(.016, .026, L, .0075 if k.lod == NEAR else 0, seg=8) if k.lod == NEAR else box(.014, .024, L)
+        k.add(m.rotate((0, np.degrees(np.arctan2(n1 - n0, L)), 0)).translate(((n0 + n1) / 2 + .012, y, z)), mat)
+
+
+def mirrors(k: Build, d):
+    if not d.mirror or k.speck:
+        return
+    z, y, *o = d.mirror
+    w, h, t = o[0] if o else (.225, .135, .10); mat = o[1] if len(o) > 1 else "paint"; reach = o[2] if len(o) > 2 else .045
+    yb = y - .03
+    x = k.b.w0
+    for q in (y,):
+        # the glasshouse at that height
+        lo, hi = 0.0, 1.4
+        for _ in range(24):
+            m = (lo + hi) / 2
+            lo, hi = (m, hi) if float(k.b(np.float32(m), np.float32(q), np.float32(z))) < 0 else (lo, m)
+        x = lo
+    cx = x + reach + w / 2
+    if k.lod == FAR:
+        k.half.append(k.tag(box(w, h, t, at=(cx, y, z)), mat)); return
+    r = min(h, t) * .46
+    seg = 16 if k.lod == NEAR else 8
+    s = M.sphere(r, seg)
+    # fuller toward the front, cut flat behind, a little smaller outside
+    pts = [s.translate((sx * (w / 2 - r), sy * (h / 2 - r) * (1 if sx < 0 else .8) + (.008 if sx > 0 else 0), t / 2 - r - (.03 if sx > 0 else 0))) for sx in (-1, 1) for sy in (-1, 1)]
+    pts += [M.cube((.004, .004, .004), True).translate((sx * (w / 2 - .004), sy * (h / 2 - .006) * (1 if sx < 0 else .86) + (.006 if sx > 0 else 0), -t / 2)) for sx in (-1, 1) for sy in (-1, 1)]
+    head = M.batch_hull(pts)
+    back = box(w - .035, h - .035, .02, 0, at=(0, 0, -t / 2))
+    turn = lambda m: m.rotate((0, -7, 0)).translate((cx, y, z))
+    k.half.append(k.tag(turn(head), mat) - k.tag(turn(back), "plastic"))
+    k.half.append(k.tag(turn(box(w - .038, h - .038, .004, at=(0, 0, -t / 2 + .009))), "mirror"))
+    k.add(M.batch_hull([box(.02, .03, .05, at=(x - .01, y - h * .32, z + .01)), box(.03, .03, .05, at=(x + reach + .02, y - h * .3, z))]), "plastic")
+
+
+def cabin(k: Build, d):
+    """Seats, a dash, a wheel: what shows through the glass."""
+    if k.lod == FAR or not d.seats:
+        return
+    near = k.lod == NEAR; seg = 10 if near else 4
+    r = .05 if near else 0
+    for i, (z, y, w, back, x) in enumerate(d.seats):
+        # z of the hip, y of the cushion, width of one seat, height of the back, x of its middle (0: a bench)
+        lean = 16 if i == 0 else 20
+        for X in ((x,) if x else (0,)):
+            W = w if x else w
+            k.add(box(W, .15, .50, r, (X, y - .075, z + .16), seg), "seat", not x)
+            k.add(box(W * .96, back, .13, r, (0, back / 2, 0), seg).rotate((-lean, 0, 0)).translate((X, y - .04, z - .10)), "seat", not x)
+            top, zz = y - .04 + (back + .10) * np.cos(np.radians(lean)), z - .10 - (back + .10) * np.sin(np.radians(lean))
+            for hx in ((X,) if x else (-.36, .36)):
+                k.add(box(.25, .17, .09, .04 if near else 0, (hx, top, zz), seg), "seat", not x)
+    if d.dash:
+        z, y, w = d.dash  # rear edge of its top, height, half width
+        L = min(.55, k.b.zf - .28 - z)
+        prof = [(z + L, y - .05), (z + .02, y), (z - .06, y - .06), (z - .02, y - .30), (z + L, y - .30)]
+        k.add(side(poly(prof, .02 if near else 0), -w, w), "dash", True)
+        k.add(box(.24, .15, .02, .006 if near else 0, (0, y + .02, z - .03), 6).rotate((0, 0, 0)), "screen", True) if d.modern and near else None
+        k.add(box(.22, .16, .62, .03 if near else 0, (0, y - .43, z - .38), seg), "dash", True)
+    if d.wheel:
+        x, y, z = d.wheel  # of the wheel's hub; the page mirrors what is `whole` where they drive on the left
+        R, n = .185, 28 if near else 12
+        rim = CS.circle(.0145, 8 if near else 4).translate((R, 0)).revolve(n)
+        parts = [rim, M.cylinder(.05, .055, .05, n // 2, True)]
+        for a in (0, 180, 270):
+            parts.append(box(R, .035, .02, 0, (R / 2, 0, 0)).rotate((0, 0, a)))
+        k.add(M.batch_boolean(parts, mf.OpType.Add).rotate((24, 0, 0)).translate((x, y, z)), "dash", True)
+    if d.inner_mirror:
+        z, y = d.inner_mirror
+        k.add(box(.23, .06, .02, .01 if near else 0, (0, y, z), 6), "plastic", True)
+
+
+def small(k: Build, d):
+    for m, mat, whole, least in d.extras(k) if d.extras else []:
+        k.add(m, mat, whole, least)
+
+
+def underside(k: Build, d):
+    b = k.b
+    y = float(b.sill(0.0)) if b.sill.k else float(b.sill(np.zeros(1))[0])
+    c = M.cube((3, .6, b.zf - b.zr + 1)).translate((-1.5, y - .6 + .035, b.zr - .5))
+    k.flush(c, "under")
+
+
+def dress(d, name):
+    b = d.body
+    skin = Skin(b, d.grid)
+    levels = []
+    for lod in (NEAR, MID, FAR, SPECK):
+        k = Build(b, skin, min(lod, FAR) if lod == SPECK else lod, (d.tris[0] * 2 // 5, *d.tris[1:]) if lod == SPECK else d.tris, d.most)
+        k.speck = lod == SPECK
+        k.nose, k.back = Wrap(b, d.nose_y, True), Wrap(b, d.tail_y, False)
+        arches(k, d)
+        if d.first:
+            d.first(k)
+        hollow(k, d)
+        underside(k, d)
+        patches(k, d)
+        grille(k, d)
+        lamps(k, d)
+        windows(k, d)
+        gaps(k, d)
+        handles(k, d)
+        mirrors(k, d)
+        cabin(k, d)
+        small(k, d)
+        wheels = seen_wheels(b, d)
+        levels += V.finish(k, 160, wheels)
+    lamp = lambda W, u, y: [round(float(W.at(u)[0]), 3), round(y, 3), round(float(W.at(u)[1]), 3)]
+    plate = lambda W, y, out=0: [(p := _plate(b, y, W.s))[0], round(p[1] + out * W.s, 3), 0 if out else p[2]]
+    info = dict(kind=d.kind, year=d.year, zf=b.zf, zr=b.zr, half=round(b.w0 + b.flare[0], 3), high=round(d.high, 3), axles=list(b.axles), wheelR=b.wheel[0], wheelW=b.wheel[1], wheelX=d.wheelX, wheels=d.wheels,
+                head=lamp(k.nose, *d.head), tail=lamp(k.back, *d.taillight), plates=[plate(k.nose, d.plates[0]), plate(k.back, d.plates[1], d.plate_out)], seat=[round(float(v), 3) for v in (d.driver or (0, 0, 0))], roof=d.sign, floor=round(float(b.sill(np.zeros(1))[0]), 3), share=d.share)
+    if d.where:
+        info["where"] = d.where
+    if getattr(d, "zr_all", None):  # there is more of it behind the body
+        x, y, z = d.tail_at
+        info.update(zr=d.zr_all, tail=[x, y, z], plates=[info["plates"][0], [.70, z - .03, 0]], half=1.2 if d.kind == "box_truck" else 1.27)
+    if getattr(d, "route", None):
+        info["route"] = d.route
+    if getattr(d, "three", False):
+        info["three"] = True
+    return info, levels
+
+
+def _deep(b, x, y, s):
+    """How far along the car the skin is at x and y, at the nose (1) or the tail (-1)."""
+    lo, hi = 0.0, 9.0
+    for _ in range(30):
+        m = (lo + hi) / 2
+        lo, hi = (m, hi) if float(b(np.float32(x), np.float32(y), np.float32(s * m))) < 0 else (lo, m)
+    return lo
+
+
+def _plate(b, y, s):
+    """Where a number plate goes: height, z of the skin there, and its lean."""
+    def z(yy):
+        lo, hi = 0.0, 8.0
+        for _ in range(30):
+            m = (lo + hi) / 2
+            lo, hi = (m, hi) if float(b(np.float32(0), np.float32(yy), np.float32(s * m))) < 0 else (lo, m)
+        return lo
+    a, c = z(y - .05), z(y + .05)
+    return [round(y, 3), round(max(z(y), (a + c) / 2) * s, 3), round(float(np.arctan2(a - c, .1)), 3)]
+
+
+def seen_wheels(b, d):
+    """Plain drums in the arches, to shade them by."""
+    out = []
+    for z in b.axles:
+        for s in (-1, 1):
+            m = M.cylinder(b.wheel[1], b.wheel[0], b.wheel[0], 20).rotate((0, 90, 0)).translate((d.wheelX - b.wheel[1], b.wheel[0], z)).to_mesh()
+            t = np.asarray(m.vert_properties)[:, :3][np.asarray(m.tri_verts)] * [s, 1, 1]
+            out.append(t)
+    return np.concatenate(out)
+
+
+def design(**k):
+    d = NS(plate_out=0, most=.2, kind="sedan", year=2018, where=None, share=1, grid=.011, tris=(420, 900, 3600), first=None, band=[], panes=[], screens=[], gaps=[], patches=[], grilles=[], lamps=[], handles=[], mirror=None, seats=[], dash=None, wheel=None, inner_mirror=None, extras=None,
+           modern=True, trimmed=None, belt_y=.8, wall=.3, nose_y=.5, tail_y=.6, plates=(.42, .7), sign=None, driver=None, wheels=["w_five"], high=1.45, liner=1.15)
+    d.__dict__.update(k)
+    return d
+
+
+def wipers(k, z0, y0, rake=27, w=1, base=(.03, -.55), L=(.62, .50)):
+    """Two blades at rest along the foot of the screen."""
+    out = []
+    if k.lod != NEAR:
+        return out
+    b = k.b
+    for x0, l in zip(base, L):
+        pts = []
+        for t in (0, .5, 1):
+            x = x0 + l * t
+            z = z0 + .015 - .10 * t - .06 * x * x
+            # onto the screen
+            lo, hi = .5, 2.6
+            for _ in range(24):
+                m = (lo + hi) / 2
+                lo, hi = (m, hi) if float(b(np.float32(x), np.float32(m), np.float32(z))) < 0 else (lo, m)
+            pts.append((x, lo + .012, z))
+        out.append((tube(pts, .007, 5), "plastic", True, NEAR))
+    return out

@@ -5,6 +5,7 @@ from __future__ import annotations
 import gzip
 import json
 import math
+from dataclasses import asdict
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -12,7 +13,7 @@ import numpy as np
 import shapely
 from PIL import Image
 
-from . import __version__, bigwall, bridges, buildings, calm, cliffs, close, column, dress, facing, floor, folk, geo, library, life, paving, plants, relief, stones, surface, tufts, upright, water
+from . import __version__, bigwall, bridges, buildings, calm, cliffs, close, column, dress, facing, floor, folk, geo, lanes, library, life, paving, plants, relief, stones, surface, tufts, upright, water
 from .build import BUNDLE, World
 from .photo import zone
 from .raster import Grid
@@ -54,6 +55,8 @@ def _colour(w: World, W: Writer, r: int) -> str:
         c = surface.sharper(c, w.data["aerial_round"], w.grids[r].cell)
     if r == 1:
         c = column.paint(w, w.grids[1], w.ground[1], c, w.data["classes"][1])
+    if r < 2:
+        c = surface.earthly(c, w.data["classes"][r])
     return W.image(f"colour{r}", srgb8(c), 90 if r != 1 else 84)
 
 
@@ -61,6 +64,8 @@ def growing(w: World, W: Writer, doc: dict) -> None:
     """Trees and low plants, without those a photo has shown are not there (unfold.py)."""
     T, tint = w.data["trees"], dress.tints(w.data.get("seen", {}), w.data.get("witness"))
     grown = len(T)
+    if grown and (more := [m["stood"] for m in w.data.get("gone", {}).values() if m.get("stood") is not None and m["stood"].shape[1] == T.shape[1]]):
+        T = np.concatenate([T, *more])  # what an old photo saw standing
     if grown and (more := upright.hung(w)) is not None:
         T = np.concatenate([T, more])
     if grown and (more := bigwall.hang(w)) is not None:
@@ -89,6 +94,7 @@ def growing(w: World, W: Writer, doc: dict) -> None:
         if held:
             doc["trees"]["library"], size = library.lend(held, W.out)
             W.bytes += size
+    doc["overlooked"] = [m["over"] for m in w.data.get("gone", {}).values() if m.get("over")]
     doc["plants"] = plants.pack(w, W)
     W.bytes += tufts.lend(doc["plants"], floor.shares(w.data["classes"][0]), W.out)
     doc["flora"] = doc["plants"].pop("flora", None)  # the names, for people; the viewer grows from the rest
@@ -114,7 +120,10 @@ def _marks(w: World, n: int = 4096) -> np.ndarray:
     g = Grid(w.grids[0].half, n, w.grids[0].cx, w.grids[0].cz)
     white, yellow = np.zeros((n, n), np.uint8), np.zeros((n, n), np.uint8)
     F = 16  # sub-pixel bits for cv2
-    for x0, z0, x1, z1, width, colour in w.data.get("paint", ()):
+    for x0, z0, x1, z1, a, b, colour, *_ in w.data.get("paint", ()):
+        if colour > paving.YELLOW:
+            continue
+        width = (a + b) / 2
         r, c = g.rc(np.array([x0, x1]), np.array([z0, z1]))
         # a line finer than a pixel is drawn fainter instead
         cv2.polylines(yellow if colour == paving.YELLOW else white, [np.round(np.column_stack([c, r]) * F).astype(np.int32)], False, int(255 * min(1, width / g.cell)), max(1, round(width / g.cell)), cv2.LINE_AA, 4)
@@ -124,10 +133,21 @@ def _marks(w: World, n: int = 4096) -> np.ndarray:
 def _paving(w: World, W: Writer) -> dict | None:
     """Kerbs and pavements, and the paint: see paving.py for what the numbers are."""
     k, p = w.data.get("kerbs"), w.data.get("paint")
-    if k is None or not len(k) and not len(p):
+    if k is None or not len(k) and not len(p) and not w.data.get("carriage") and not w.data.get("squares"):
         return None
-    return dict(points=len(k), kerbs=W.bin("p_kerbs", k.astype(np.float32)), runs=[[int(v) if i < 3 else round(float(v), 3) for i, v in enumerate(r)] for r in w.data["kerb_runs"]],
+    out = dict(laid=paving.laid_in(w), points=len(k), kerbs=W.bin("p_kerbs", k.astype(np.float32)), runs=[[int(v) if i < 3 else round(float(v), 3) for i, v in enumerate(r)] for r in w.data["kerb_runs"]],
                 strips=len(p), paint=W.bin("p_paint", p.astype(np.float32)))
+    if w.data.get("squares"):
+        points, tri = w.data["squares"]
+        out["squares"] = dict(points=len(points), at=W.bin("p_squares", points), index=W.bin("p_squares_i", tri))
+    if mats := w.data.get("mats"):
+        out["mats"] = [[round(float(v), 3) for v in q] for q in mats]
+    if road := w.data.get("carriage"):
+        points, tri, rows = road
+        out["carriage"] = dict(points=len(points), at=W.bin("p_road", points), index=W.bin("p_road_i", tri), streets=rows)
+    out["skins"], more = library.lend_surfaces("build", sorted({"pave-asphalt", *(["pave-concrete"] if len(k) else []), *filter(None, out["laid"])}), W.out)
+    W.bytes += more
+    return out
 
 
 def _streets(w: World) -> list[dict]:
@@ -146,17 +166,34 @@ def _streets(w: World) -> list[dict]:
             xy = np.asarray(l.simplify(0.4).segmentize(12).coords)[:, :2]
             y = w.height(xy[:, 0], xy[:, 1])
             if over:
-                deck = bridges.deck_height(w, xy[:, 0], xy[:, 1])
+                deck = bridges.street_height(w, xy)
                 if np.isfinite(deck).mean() < .5:
                     continue
                 y = np.where(np.isfinite(deck), deck, y)
-            out.append(dict(c=c, w=round(surface.width_of(s), 1), n=s.name, p=np.round(np.column_stack([xy[:, 0], y, xy[:, 1]]), 2).ravel().tolist()))
-            if way := surface.one_way(s):
-                out[-1]["o"] = way
-            if over:
-                out[-1]["b"] = 1
-                if c in surface.CARRIAGE:
-                    out[-1]["w"] = round(max(out[-1]["w"], bridges.carriageway(w, s.geom, 0)), 1)
+            run = np.hypot(*np.diff(xy, axis=0).T)
+            step = np.abs(np.diff(y))
+            cliff = np.flatnonzero((step > 2.5) & (step > .3 * run)) + 1 if over else []  # no road goes up a wall: where its deck was not found, it ends
+            for q in np.split(np.column_stack([xy[:, 0], y, xy[:, 1]]), cliff):
+                if len(q) > 1 and np.hypot(*np.diff(q[:, ::2], axis=0).T).sum() >= 8:
+                    out.append(_street(w, s, c, over, q))
+    return out
+
+
+def _street(w: World, s, c: str, over, q) -> dict:
+    """One line of a street for the viewer: x, y, z along it, how wide, which way, what lies across it, and whether it is on a bridge."""
+    out = dict(c=c, w=round(surface.width_of(s), 1), n=s.name, p=np.round(q, 2).ravel().tolist())
+    if way := surface.one_way(s):
+        out["o"] = way
+    if s.props.get("apart"):
+        out["f"] = 1  # through open country, no town near
+    if section := (lanes.on_bridge(w, s) if over else None) or s.props.get("section"):
+        out["x"] = section
+    if over:
+        out["b"] = 1
+        if c in surface.CARRIAGE and section:
+            out["w"] = round(section[-1][1] - section[0][0], 1)
+        elif c in surface.CARRIAGE:
+            out["w"] = round(max(out["w"], bridges.carriageway(w, s.geom, 0)), 1)
     return out
 
 
@@ -294,6 +331,7 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
         doc["decks"] = bridges.pack(w)
         if held := _spans(w, W):
             doc["bridges"] = held
+    doc["roads"], doc["traffic"] = asdict(lanes.look(w)), lanes.facts(w)
     doc["streets"], doc["things"], doc["labels"] = _streets(w), _things(w), _labels(w)
     doc["peaks"] = [dict(name=p["name"], x=round(p["x"], 1), y=round(p["y"], 1), z=round(p["z"], 1), elevation=p.get("elevation")) for p in w.data["peaks"]]
     doc["photos"] = photos or []

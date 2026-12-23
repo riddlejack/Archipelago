@@ -18,6 +18,7 @@ func _ready() -> void:
 	get_window().title = facts.title
 	light()
 	dress($World)
+	eye.make_current() # the place's file brings cameras of its own, and one of those would be looked through
 	go(0)
 	$Screen/Help.text = "WASD to walk, Shift to run, Space to jump, F to fly, mouse to look, Esc to let the mouse go" + ("\n1 to %d: where the photos were taken    C: lay the photo over it" % facts.stands.size() if facts.photos else "")
 	get_tree().create_timer(9).timeout.connect($Screen/Help.hide)
@@ -29,10 +30,10 @@ func _ready() -> void:
 		get_tree().quit()
 	elif "--walk" in said:
 		await wait(5)
-		var from := walker.position
+		var from := get_viewport().get_camera_3d().global_position
 		Input.action_press("ui_up")
 		await get_tree().create_timer(float(said[said.find("--walk") + 1])).timeout
-		print("walked ", snappedf(from.distance_to(walker.position), .1), " m, on the ground: ", walker.is_on_floor())
+		print("walked ", snappedf(from.distance_to(get_viewport().get_camera_3d().global_position), .1), " m, on the ground: ", walker.is_on_floor())
 		get_tree().quit()
 
 
@@ -107,14 +108,21 @@ func dress(n: Node) -> void:
 				s.backlight_enabled = true
 				s.backlight = Color(.35, .4, .2)
 			if s.resource_name.begins_with("Rock ") and facts.has("rock"): # the stone itself, for whoever stands close
-				s.detail_enabled = true
-				s.detail_uv_layer = BaseMaterial3D.DETAIL_UV_2
-				s.detail_blend_mode = BaseMaterial3D.BLEND_MODE_MUL
-				s.detail_albedo = load("res://rock-share.jpg")
-				s.detail_normal = load("res://rock-relief.jpg")
-				s.uv2_scale = Vector3.ONE / facts.rock.metres
-				var k: float = facts.rock.most
-				s.albedo_color = Color(k, k, k).linear_to_srgb() # its picture holds a share of what is most
+				var r := ShaderMaterial.new()
+				r.shader = load("res://rock.gdshader")
+				r.set_shader_parameter("colour", s.albedo_texture)
+				r.set_shader_parameter("relief", s.normal_texture)
+				r.set_shader_parameter("dull", s.roughness_texture)
+				var metres := Vector2.ONE
+				var most := Vector2.ZERO
+				for k in mini(facts.rock.size(), 2):
+					metres[k] = facts.rock[k].metres
+					most[k] = facts.rock[k].most
+					r.set_shader_parameter("share_%d" % (k + 1), load("res://rock-share-%d.jpg" % (k + 1)))
+					r.set_shader_parameter("relief_%d" % (k + 1), load("res://rock-relief-%d.jpg" % (k + 1)))
+				r.set_shader_parameter("metres", metres)
+				r.set_shader_parameter("most", most)
+				n.set_surface_override_material(i, r)
 			if s.resource_name.begins_with("Water"):
 				var w: ShaderMaterial = load("res://water.tres").duplicate()
 				w.set_shader_parameter("deep", s.albedo_color)

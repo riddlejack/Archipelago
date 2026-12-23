@@ -4,8 +4,9 @@
 import * as THREE from 'three/webgpu';
 import {
   Fn, If, abs, attribute, cameraPosition, clamp, cos, cross, dot, exp, float, floor, fract, fwidth, int, ivec2, length, max, mix, normalWorld, normalize, oneMinus, positionWorld, property, select, sin, smoothstep, step, texture,
-  textureLoad, transformNormalToView, varyingProperty, vec2, vec3, vec4,
+  textureLoad, transformNormalToView, varying, varyingProperty, vec2, vec3, vec4,
 } from './nodes';
+import { solid } from './casters';
 import { TEX_W, Part, Set } from './person-body';
 import { BodyLight, bodyOf, Kind, headAt, paintFoot, paintHair, paintHand, paintHead, type Bare } from './person-face';
 import { HEAD_TEXELS, type Kit } from './person-kit';
@@ -72,6 +73,8 @@ const qrot = (q: N, v: N): N => v.add(cross(q.xyz, cross(q.xyz, v).add(v.mul(q.w
 
 /** Per person: pa = x y z yaw, pb = the two frames of the pose, how far between them, scale, pc = look, hands, a standing frame and how much of it. */
 export const pa = () => attribute('pa', 'vec4') as N, pb = () => attribute('pb', 'vec4') as N, pc = () => attribute('pc', 'vec4') as N;
+/** pt = how far they lean over to their right and back with what they ride, and whether they ride at all. */
+const pt = () => attribute('pt', 'vec3') as N;
 
 const pose = (T: Tables, bone: N, k: number, row: N): N => textureLoad(T.poses, ivec2(bone.mul(2).add(k), row), int(0));
 
@@ -90,7 +93,7 @@ function boneAt(T: Tables, bone: N, B: N, C: N): { q: N; t: N } {
 const look = (T: Tables, k: number, row: N): N => textureLoad(T.looks, ivec2(int(k), row), int(0));
 
 export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardNodeMaterial {
-  const mat = new THREE.MeshStandardNodeMaterial({ metalness: 0 }), near = level === 0, kit = T.kit;
+  const mat = solid(new THREE.MeshStandardNodeMaterial({ metalness: 0 })), near = level === 0, kit = T.kit;
   if (level === 1) mat.side = THREE.DoubleSide; // where a sleeve meets the chest so few points leave a slit, and cloth behind it is better than sky
   const vP = varyingProperty('vec4', 'pP') as N, vN = varyingProperty('vec3', 'pN') as N, vU = varyingProperty('vec4', 'pU') as N, vA = varyingProperty('vec3', 'pA') as N, vW = varyingProperty('float', 'pW') as N, vX = varyingProperty('vec4', 'pX') as N;
 
@@ -164,6 +167,7 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
     // what only throws a shadow keeps under the skin of who is drawn in full
     if (level) p.addAssign(n.mul(level === 1 ? select(C.y.greaterThan(2047), float(-0.004), float(0.0025)) : 0.006));
     if (level) If(isV(Part.VEIL), () => { p.addAssign(n.mul(level === 1 ? 0.007 : 0.014)); });
+    if (level > 1) If(isV(Part.HAT), () => { p.addAssign(n.mul(0.007)); });
     If(head.or(isV(Part.HAIR)).or(isV(Part.HAT)).or(isV(Part.VEIL).and(p.y.greaterThan(1.52))), () => { p.assign(p.sub(vec3(0, 1.52, -0.012)).mul(l1.w).add(vec3(0, 1.52, -0.012))); });
     const wb = s2.w.toVar(), wc = fract(s3.x).toVar(), wa = oneMinus(wb.add(wc)).toVar(), b1 = code.div(32).mod(32).toVar(), b2 = code.div(1024).toVar();
     const a = boneAt(T, code.mod(32), B, C), out = qrot(a.q, p).add(a.t).mul(wa).toVar(), no = qrot(a.q, n).mul(wa).toVar(), axis = isV(Part.HAIR).select(extra.xyz, vec3(0, 1, 0)).toVar(), up = qrot(a.q, axis).mul(wa).toVar();
@@ -194,7 +198,8 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
       out.subAssign(nn.mul(lie)); out.y.subAssign(lie.mul(oneMinus(abs(nn.y)).mul(0.55)));
     });
     out.y.assign(max(out.y, float(0.010)).toVar());
-    const cs = cos(A.w), sn = sin(A.w), turn = (v: N) => vec3(v.x.mul(cs).add(v.z.mul(sn)), v.y, v.z.mul(cs).sub(v.x.mul(sn)));
+    const tilt = pt(), cr = cos(tilt.x), sr = sin(tilt.x), cp = cos(tilt.y), sp = sin(tilt.y), over = (v: N) => { const x = v.x.mul(cr).sub(v.y.mul(sr)), y = v.y.mul(cr).add(v.x.mul(sr)); return vec3(x, y.mul(cp).add(v.z.mul(sp)), v.z.mul(cp).sub(y.mul(sp))); };
+    const cs = cos(A.w), sn = sin(A.w), turn = (q: N) => { const v = over(q); return vec3(v.x.mul(cs).add(v.z.mul(sn)), v.y, v.z.mul(cs).sub(v.x.mul(sn))); };
     vP.assign(vec4(s0.xyz, s0.w));
     vU.assign(vec4(s3.yzw, at.w));
     vN.assign(turn(normalize(no)));
@@ -299,6 +304,8 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
   if (near) mat.setupLightingModel = () => new BodyLight(worn, kinds, vA) as never;
   mat.aoNode = ao;
   mat.emissiveNode = worn.mul(lampShape(positionWorld, normalWorld, q.y)).mul(ao);
+  // whoever rides goes by too fast to be built up over frames (temporal.ts)
+  mat.userData.moves = varying(pt().z);
   return mat;
 }
 

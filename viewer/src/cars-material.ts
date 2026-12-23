@@ -1,241 +1,155 @@
-// The one shader every car wears: it reads the painted sheet from the side, the ends and above, and traces what can be
-// seen through the glass.
-//
-// The traced cabin (seats, wheel, driver) is adapted from js/cars.js of slop-newyork
-// (https://github.com/mrdoob/slop-newyork), MIT License, Copyright (c) 2026 Mr.doob.
+// The one shader every vehicle and wheel wears, and the glass over it. A point knows what it is made of; what that looks like is
+// a row of a table here. Paint is a coloured coat, some of it with metal flake, under clear lacquer, and what the lacquer
+// mirrors is the street (vehicle-street.ts).
 import * as THREE from 'three/webgpu';
 import {
-  positionWorld,
-  Fn, If, abs, attribute, cameraPosition, clamp, cos, dot, float, floor, fract, length, max, min, mix, normalize, oneMinus, property, reflect, select, sin, smoothstep, sqrt, step,
-  texture, transformNormalToView, uniform, varying, vec2, vec3, vec4, renderGroup,
+  Fn, If, abs, attribute, cameraPosition, clamp, cos, dot, float, floor, fract, int, length, max, mix, normalize, oneMinus, positionWorld, property, reflect, renderGroup, select, sin, smoothstep, step,
+  texture, transformNormalToView, uniform, uniformArray, varying, vec2, vec3, vec4,
 } from './nodes';
-import { PART, type Level, type Shape } from './cars-body';
-import { SHEET, TRIM_SHEET, wheelsFor, type PlateStyle, type Region, type Sheet } from './cars-paint';
+import { solid } from './casters';
+import { MAT } from './vehicle-kit';
+import { SHEET, plateSheet, type PlateStyle } from './vehicle-plates';
+import { drop, heaven, street, streetLight, type Setting } from './vehicle-street';
 import { noiseTexture } from './noise';
-import type { Sky } from './sky';
 import { lampLight } from './lamplight';
+import type { Sky } from './sky';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
 
 /** What the materials of one Cars share. `unit` is the light that comes out as white on screen. */
-export interface Shared { sky: Sky; unit: N; trim: THREE.DataTexture; plate: PlateStyle; rhd: boolean }
-export const shared = (sky: Sky, trim: THREE.DataTexture, plate: PlateStyle, rhd: boolean): Shared => ({ sky, unit: uniform(4).setGroup(renderGroup), trim, plate, rhd });
+export interface Shared { sky: Sky; unit: N; sheet: THREE.DataTexture; dirt: N; tar: N; rows: N }
 
-/** Turns a vector of the car's own frame into the world's: nose up by `pitch`, then round to `yaw`. */
-export function toWorld(v: N, yaw: N, pitch: N): N {
-  const cp = cos(pitch), sp = sin(pitch), cy = cos(yaw), sy = sin(yaw), y = v.y.mul(cp).add(v.z.mul(sp)), z = v.z.mul(cp).sub(v.y.mul(sp));
-  return vec3(v.x.mul(cy).add(z.mul(sy)), y, z.mul(cy).sub(v.x.mul(sy)));
+/** By material: colour, how rough; how far a metal, how much lacquer, how much dirt it takes. The paints' colours come with each car. */
+const LOOKS: Record<string, [r: number, g: number, b: number, rough: number, metal: number, coat: number, dirt?: number]> = {
+  paint: [1, 1, 1, 0.42, 0, 1, 1], paint2: [1, 1, 1, 0.42, 0, 1, 1], white: [0.66, 0.66, 0.64, 0.38, 0, 0.6, 1], box: [0.62, 0.62, 0.60, 0.5, 0, 0.25, 1],
+  gloss: [0.006, 0.006, 0.007, 0.16, 0, 0.8, 0.6], plastic: [0.020, 0.020, 0.021, 0.58, 0, 0, 1], rubber: [0.017, 0.0168, 0.0165, 0.82, 0, 0, 0.45], chrome: [0.66, 0.67, 0.69, 0.09, 1, 0, 0.5],
+  alloy: [0.50, 0.51, 0.525, 0.28, 0.9, 0.25, 0.55], steel: [0.10, 0.10, 0.105, 0.45, 0.4, 0, 1], disc: [0.20, 0.185, 0.17, 0.38, 0.9, 0], gap: [0.006, 0.006, 0.006, 0.9, 0, 0],
+  trim: [0.036, 0.035, 0.034, 0.8, 0, 0], liner: [0.26, 0.25, 0.235, 0.95, 0, 0], seat: [0.040, 0.040, 0.042, 0.85, 0, 0], dash: [0.017, 0.017, 0.018, 0.72, 0, 0], screen: [0.012, 0.012, 0.013, 0.12, 0, 0],
+  glass: [0.010, 0.012, 0.012, 0.05, 0, 1, 0.3], tinted: [0.006, 0.006, 0.006, 0.05, 0, 1, 0.3], lens: [0.30, 0.31, 0.32, 0.08, 0.3, 1, 0.4], reflector: [0.58, 0.59, 0.61, 0.20, 0.95, 0], beam: [0.62, 0.65, 0.68, 0.1, 0.3, 0.5], drl: [0.42, 0.44, 0.46, 0.30, 0, 0.3],
+  tail: [0.20, 0.007, 0.008, 0.16, 0, 1, 0.5], tail_lit: [0.36, 0.010, 0.012, 0.24, 0, 0.6, 0.5], amber: [0.34, 0.085, 0.006, 0.24, 0, 0.6, 0.5], reverse: [0.50, 0.50, 0.50, 0.24, 0, 0.6, 0.5],
+  under: [0.008, 0.008, 0.008, 0.95, 0, 0], skin: [0.40, 0.25, 0.18, 0.6, 0, 0], cloth: [0.05, 0.055, 0.08, 0.9, 0, 0], hair: [0.02, 0.014, 0.01, 0.8, 0, 0],
+  sign: [0.7, 0.6, 0.4, 0.4, 0, 0.3], mirror: [0.72, 0.74, 0.76, 0.03, 1, 0], plate_f: [1, 1, 1, 0.42, 0, 0, 0.7], plate_r: [1, 1, 1, 0.42, 0, 0, 0.7],
+};
+
+export function shared(sky: Sky, plate: PlateStyle, dirt: number, tar: [number, number, number]): Shared {
+  const n = Object.keys(MAT).length, a = Array.from({ length: n * 2 }, () => new THREE.Vector4());
+  for (const [k, i] of Object.entries(MAT)) { const [r, g, b, rough, metal, coat, d] = LOOKS[k]; a[i * 2].set(r, g, b, rough); a[i * 2 + 1].set(metal, coat, d ?? 0, 0); }
+  return { sky, unit: uniform(4).setGroup(renderGroup), sheet: plateSheet(plate), dirt: uniform(dirt), tar: uniform(new THREE.Vector3(...tar)), rows: uniformArray(a, 'vec4') };
+}
+
+/** Turns a vector of the car's own frame into the world's: leaned by `roll`, nose up by `pitch`, then round to `yaw`. */
+export function toWorld(v: N, yaw: N, pitch: N, roll: N = float(0)): N {
+  const cr = cos(roll), sr = sin(roll), x0 = v.x.mul(cr).sub(v.y.mul(sr)), y0 = v.x.mul(sr).add(v.y.mul(cr));
+  const cp = cos(pitch), sp = sin(pitch), cy = cos(yaw), sy = sin(yaw), y = y0.mul(cp).add(v.z.mul(sp)), z = v.z.mul(cp).sub(y0.mul(sp));
+  return vec3(x0.mul(cy).add(z.mul(sy)), y, z.mul(cy).sub(x0.mul(sy)));
 }
 export function toCar(v: N, yaw: N, pitch: N): N {
   const cp = cos(pitch), sp = sin(pitch), cy = cos(yaw), sy = sin(yaw), x = v.x.mul(cy).sub(v.z.mul(sy)), z = v.x.mul(sy).add(v.z.mul(cy));
   return vec3(x, v.y.mul(cp).sub(z.mul(sp)), v.y.mul(sp).add(z.mul(cp)));
 }
 
-const u1 = (v: number): N => uniform(v);
-const u4 = (a: number, b: number, c: number, d: number): N => uniform(new THREE.Vector4(a, b, c, d));
+/** A colour kept in one number, as it is written. */
+const unpacked = (v: N): N => { const c = vec3(floor(v.div(65536)), floor(v.div(256)).mod(256), v.mod(256)).div(255); return c.mul(c).mul(c.mul(0.305306011).add(0.682171111)).add(c.mul(0.012522878)); };
+/** Metres to a wall and its height, in one number. */
+export const wall = (far: number, high: number): number => Math.round(Math.min(99, high)) * 100 + Math.min(99, far);
 
-/** Where a point of a region falls on the sheet, kept half a texel inside it. */
-function placed(r: Region): (a: N, b: N) => N {
-  const sx = r.w / (r.a1 - r.a0) / SHEET.w, sy = -r.h / (r.b1 - r.b0) / SHEET.h;
-  const k = u4(sx, sy, r.x / SHEET.w - r.a0 * sx, r.y / SHEET.h - r.b1 * sy), lim = u4((r.x + 2) / SHEET.w, (r.y + 2) / SHEET.h, (r.x + r.w - 2) / SHEET.w, (r.y + r.h - 2) / SHEET.h);
-  return (a, b) => clamp(vec2(a, b).mul(k.xy).add(k.zw), lim.xy, lim.zw);
+/**
+ * Instance attributes of a body: carA = x y z yaw; carB = pitch, roll, lamps + 2 * brake, seed; carC = paint, speed;
+ * carD = second colour, wall to the left, wall to the right, somebody at the wheel. Of a wheel: carA and carB as the car's;
+ * carC = x of its outer face (below zero on the right), its height, z, scale; carD = turn, steer, width's scale, second.
+ */
+function frame(k: Shared, wheel: boolean) {
+  const A = attribute('carA', 'vec4'), B = attribute('carB', 'vec4'), C = attribute('carC', 'vec4'), D = attribute('carD', 'vec4'), P = attribute('position', 'vec3'), nor = attribute('nor', 'vec4'), part = attribute('part', 'vec4');
+  const id = int(part.x.mul(255).add(0.5)), one = k.rows.element(id.mul(2)), two = k.rows.element(id.mul(2).add(1)), is = (n: string): N => step(abs(part.x.mul(255).sub(MAT[n])), 0.25);
+  const turned = (v: N): N => {
+    if (!wheel) return v;
+    // spun about its axle, set round to the other side of the car, and steered
+    const s = sin(D.x), c = cos(D.x), a = vec3(v.x, v.y.mul(c).sub(v.z.mul(s)), v.y.mul(s).add(v.z.mul(c))), e = C.x.sign(), b = vec3(a.x.mul(e), a.y, a.z.mul(e)), q = sin(D.y), r = cos(D.y);
+    return vec3(b.x.mul(r).add(b.z.mul(q)), b.y, b.z.mul(r).sub(b.x.mul(q)));
+  };
+  const body = wheel ? turned(P.mul(vec3(D.z, C.w, C.w))).add(C.xyz) : P;
+  // nobody at the wheel: they are folded away into a point
+  const crew = wheel ? float(0) : max(is('skin'), max(is('cloth'), is('hair'))).mul(oneMinus(D.w));
+  const placed = select(crew.greaterThan(0.5), vec3(0, 0.5, 0), body);
+  const position = toWorld(placed, A.w, B.x, B.y).add(A.xyz), normal = toWorld(turned(nor.xyz), A.w, B.x, B.y);
+  return { A, B, C, D, P, nor, part, one, two, is, position, normal, placed };
 }
 
-const pick = (list: number[], t: N): N => {
-  const c = (h: number) => { const q = new THREE.Color(h); return vec3(q.r, q.g, q.b); };
-  let v = c(list[0]);
-  for (let i = 1; i < list.length; i++) v = mix(v, c(list[i]), step(i, t.mul(list.length)));
-  return v;
-};
-const TRIMS = [0x19191b, 0x2c2c2e, 0x7c6f5c, 0x38383a], SKINS = [0xb98a70, 0x80584a, 0xcfa890, 0x553a30, 0x9c705a], CLOTHES = [0x1a1c22, 0x4a5060, 0x2a3a5a, 0x8a8478, 0x5a2a2a];
-
-/** What a ray that enters the glass at o along d meets: rgb, and how much of it is the far side's daylight. */
-function cabin(sh: Shape, sheet: Sheet, side: (a: N, b: N) => N, o: N, d: N, hash: N, driver: N, rhd: boolean): N {
-  const s = sh.spec, c = s.cabin, bus = s.bus;
-  const beltF = c ? sh.belt(c.cowl) : { x: 1.22, y: bus!.glass[0] }, beltR = c ? sh.belt(s.cargo ? c.cowl : c.deck) : beltF, mid = c ? sh.cabin((c.roofFront + c.roofRear) / 2) : null;
-  const belt = u1((beltF.y + beltR.y) / 2), xi = u1(Math.min(beltF.x, beltR.x) - 0.07), floorY = u1(bus ? 0.36 : sh.body(0, false).sill + 0.12), roofY = u1(mid ? mid.railY + mid.h - 0.07 : 2.7);
-  const zFront = u1(c ? c.cowl : s.zFront - 0.4), zBack = u1(s.bulkhead ?? (c ? c.deck : s.zRear + 0.4)), deckY = u1(s.bulkhead !== undefined ? 9 : beltR.y + 0.02);
-  const dashTop = belt.add(0.05), dashRear = u1(bus ? s.zFront - 0.9 : s.seats[0] + 0.8), hand = rhd ? -1 : 1;
-  const far = float(1e4), sgn = step(0, d).mul(2).sub(1), inv = vec3(1).div(d.add(sgn.mul(1e-5)));
-  const ahead = (t: N) => select(t.greaterThan(0), t, far);
-  return Fn(() => {
-    // the box: far side, floor or ceiling, front or back
-    const tSide = ahead(sgn.x.mul(xi).sub(o.x).mul(inv.x)).toVar(), tUp = ahead(select(d.y.greaterThan(0), roofY, floorY).sub(o.y).mul(inv.y)).toVar(), tEnd = ahead(select(d.z.greaterThan(0), zFront, zBack).sub(o.z).mul(inv.z)).toVar();
-    const best = min(tSide, min(tUp, tEnd)).toVar(), h = o.add(d.mul(best)).toVar();
-    const isSide = step(tSide, min(tUp, tEnd)), isUp = step(tUp, min(tSide, tEnd)).mul(oneMinus(isSide));
-    // the far windows are the near ones: ask the sheet
-    const pane = texture(sheet.texture, side(h.z, h.y)).level(1);
-    const open = mix(mix(select(d.z.greaterThan(0), step(dashTop, h.y), step(deckY, h.y)), float(0), isUp), smoothstep(0.3, 0.6, pane.b.sub(max(pane.r, pane.g))), isSide).toVar();
-    const outside = mix(vec3(0.10, 0.10, 0.095), vec3(0.34, 0.37, 0.41), smoothstep(-0.05, 0.22, d.y));
-    const trim = pick(TRIMS, hash).toVar(), pale = step(0.5, hash).mul(step(hash, 0.75)).mul(0.5).add(0.5);
-    const shell = mix(mix(trim.mul(0.5).add(0.012), vec3(0.28, 0.27, 0.25).mul(pale), step(0, d.y).mul(isUp)), vec3(0.015), step(d.y, 0).mul(isUp));
-    const col = mix(shell.mul(0.42), outside, open).toVar();
-    const hit = (t: N, v: N) => {
-      const near = step(t, best);
-      best.assign(mix(best, t, near));
-      col.assign(mix(col, v.mul(0.42), near));
-      open.assign(open.mul(oneMinus(near)));
-    };
-    const tTop = ahead(dashTop.sub(o.y).mul(inv.y));
-    hit(select(o.z.add(d.z.mul(tTop)).greaterThan(dashRear).and(d.y.lessThan(0)), tTop, far), vec3(0.018));
-    const seatX = xi.mul(0.5);
-    for (let row = 0; row < 3; row++) {
-      const zs = u1(s.seats[row] ?? -99), t = ahead(zs.sub(o.z).mul(inv.z)), q = o.add(d.mul(t)), ax = abs(q.x), rise = row ? 0.08 : 0.12;
-      const back = step(ax, xi.sub(0.03)).mul(step(row && !bus ? -1 : bus ? 0.35 : 0.1, ax)).mul(step(floorY.add(0.12), q.y)).mul(step(q.y, belt.add(rise)));
-      const rest = step(abs(ax.sub(row ? xi.mul(0.58) : seatX)), row ? 0.1 : 0.115).mul(step(belt.add(rise + 0.04), q.y)).mul(step(q.y, belt.add(rise + 0.2)));
-      hit(select(max(back, rest).greaterThan(0.5), t, far), trim.mul(mix(float(1), float(0.8), rest)));
-    }
-    const z0 = u1(s.seats[0]);
-    {
-      const at = vec3(seatX.mul(hand), belt, z0.add(0.62)), nW = vec3(0, 0.45, -0.893), den = dot(d, nW), t = ahead(dot(at.sub(o), nW).div(select(abs(den).greaterThan(1e-4), den, float(1e-4)))).toVar();
-      const q = o.add(d.mul(t)).sub(at), r = length(q), on = step(abs(r.sub(0.17)), 0.016).add(step(r, 0.055)).add(step(abs(q.y), 0.014).mul(step(r, 0.17)));
-      hit(select(on.greaterThan(0.5), t, far), vec3(0.012));
-    }
-    const ball = (at: N, r: N) => {
-      const oc = o.sub(at).div(r), dd = d.div(r), a = dot(dd, dd), b = dot(oc, dd), q = b.mul(b).sub(a.mul(dot(oc, oc).sub(1)));
-      return select(q.greaterThan(0), ahead(b.negate().sub(sqrt(max(q, 0))).div(a)), far);
-    };
-    // someone at the wheel, and now and then somebody beside them, when the car is running
-    for (const [i, x] of [hand, -hand].entries()) If(driver.mul(i ? step(0.62, fract(hash.mul(7.31))) : 1).greaterThan(0.5), () => {
-      const who = fract(hash.mul(11.7 + i * 5.3)), head = vec3(seatX.mul(x), belt.add(0.27), z0.add(0.18)), tH = ball(head, vec3(0.078, 0.115, 0.095));
-      const hair = max(step(head.y.add(0.045), o.y.add(d.y.mul(tH))), step(o.z.add(d.z.mul(tH)), head.z.sub(0.03)));
-      // eyes, brows and a mouth, no more than one makes out through the glass; the roof keeps the light off the brow
-      const f = o.add(d.mul(tH)).sub(head).div(vec3(0.078, 0.115, 0.095)).toVar(), fx = abs(f.x);
-      const eyes = step(abs(fx.sub(0.40)), 0.17).mul(step(abs(f.y.sub(0.10)), 0.065)), brow = step(abs(fx.sub(0.42)), 0.24).mul(step(abs(f.y.sub(0.27)), 0.045)), mouth = step(fx, 0.27).mul(step(abs(f.y.add(0.47)), 0.035));
-      const features = max(eyes, max(brow, mouth.mul(0.5))).mul(step(0.2, f.z)).mul(0.75), form = f.y.mul(-0.12).add(0.72).sub(smoothstep(0.55, 1, fx).mul(0.22));
-      hit(tH, mix(pick(SKINS, who).mul(form).mul(oneMinus(features)), vec3(0.015), hair));
-      hit(ball(vec3(seatX.mul(x), belt.sub(0.1), z0.add(0.08)), vec3(0.21, 0.3, 0.13)), pick(CLOTHES, fract(who.mul(3.7))));
-    });
-    return vec4(col, open);
-  })();
+function setting(k: Shared, f: ReturnType<typeof frame>, wheel: boolean): Setting {
+  const w = wheel ? varying(vec4(9, 8, 9, 8)) : varying(vec4(f.D.y.mod(100), floor(f.D.y.div(100)), f.D.z.mod(100), floor(f.D.z.div(100))));
+  const turn = varying(vec2(cos(f.A.w), sin(f.A.w))) as N;
+  // the point in the car's own frame, and how wide the car is
+  const at = varying(vec4(f.placed, 0.92)) as N;
+  return { left: vec3(turn.x, 0, turn.y.negate()), ahead: vec3(turn.y, 0, turn.x), walls: w, at, tar: k.tar };
 }
 
-/** Instance attributes: carA = x y z yaw; carB = pitch, turn of the wheels, lamps + 2 * brake, seed; carC = paint, speed. */
-export function carMaterial(sh: Shape, sheet: Sheet, k: Shared, level: Level): THREE.MeshStandardNodeMaterial {
-  const s = sh.spec, m = level ? new THREE.MeshPhysicalNodeMaterial() : new THREE.MeshStandardNodeMaterial();
-  const A = attribute('carA', 'vec4'), B = attribute('carB', 'vec4'), C = attribute('carC', 'vec4'), P = attribute('position', 'vec3'), kind = attribute('part', 'vec2');
-  const axF = u1(sh.axles[0]), axR = u1(sh.axles[1]), wr = u1(s.wheelRadius), seed = B.w;
-  const isWheel = step(abs(kind.x.sub((PART.TYRE + PART.WHEEL) / 2)), 0.6);
-  // no two cars of a kind are quite the same length or height
-  const vary = s.bus ? 0 : 1, stretch = vec3(1, fract(seed.mul(71.3)).sub(0.5).mul(0.045 * vary).add(1), fract(seed.mul(37.7)).sub(0.5).mul(0.07 * vary).add(1));
-  const spun = (v: N) => vec3(v.x, v.y.mul(cos(B.y)).sub(v.z.mul(sin(B.y))), v.y.mul(sin(B.y)).add(v.z.mul(cos(B.y))));
-  m.positionNode = Fn(() => {
-    const hub = vec3(0, wr, select(P.z.greaterThan(axF.add(axR).mul(0.5)), axF, axR));
-    const q = (level ? mix(P, spun(P.sub(hub)).add(hub), isWheel) : P).toVar();
-    return toWorld(q.mul(stretch), A.w, B.x).add(A.xyz);
-  })();
-  const nCar = attribute('normal', 'vec3'), nSpun = level ? mix(nCar, spun(nCar), isWheel) : nCar;
-  m.normalNode = transformNormalToView(normalize(varying(toWorld(nSpun, A.w, B.x))));
+export function carMaterial(k: Shared, wheel = false, far = false): THREE.MeshPhysicalNodeMaterial {
+  const m = solid(new THREE.MeshPhysicalNodeMaterial()), f = frame(k, wheel), { B, C, D, part, one, two, is } = f, s = setting(k, f, wheel), sky = k.sky;
+  m.positionNode = f.position;
+  // what throws the shadow is the middle level, whose skin lies now over and now under the near one's: let in a little, it cannot mottle it
+  m.castShadowPositionNode = f.position.sub(f.normal.mul(wheel ? 0.004 : 0.03));
+  const nW = varying(f.normal) as N;
+  // three's own step off the surface goes by an attribute that is not here
+  m.receivedShadowPositionNode = positionWorld.add(normalize(nW).mul(0.05)).add(vec3(sky.sunDir).mul(0.03));
+  m.normalNode = transformNormalToView(normalize(nW));
+  const plain = one, painted = is('paint'), second = is('paint2');
+  // some paint is plain, some has metal flake in it; black and white mostly plain
+  const seed = wheel ? B.w : fract(B.w.mul(53.7)), bright = wheel ? float(0) : dot(C.xyz, vec3(0.33)), flaked = wheel ? float(0) : painted.mul(step(0.30, seed)).mul(drop(0.62, 0.55, bright)).mul(smoothstep(0.004, 0.02, bright));
+  const base = varying(vec4(wheel ? plain.rgb : mix(mix(plain.rgb, C.xyz, painted), select(D.x.lessThan(0), C.xyz, unpacked(D.x)), second), plain.a)) as N;
+  const more = varying(vec4(mix(two.x, float(0.62), flaked), two.y, two.z, f.nor.w)) as N;
+  const lamps = wheel ? float(0) : fract(B.z.mul(0.5)).mul(2), brake = wheel ? float(0) : floor(B.z.mul(0.5).add(0.01));
+  const dark = sky.darkness, on = lamps.mul(dark);
+  // lamps, in shares of what comes out white
+  const glow = varying(wheel ? vec3(0) : vec3(1, 0.93, 0.82).mul(is('beam').mul(on.mul(8).add(lamps.mul(0.4))).add(is('drl').mul(lamps.mul(1.3).add(on.mul(1.2)))))
+    .add(vec3(1, 0.03, 0.025).mul(is('tail_lit').mul(on.mul(1.5).add(brake.mul(3.2))).add(is('tail').mul(on.mul(0.10).add(brake.mul(0.25))))))
+    .add(far ? vec3(1, 0.93, 0.82).mul(is('reflector')).mul(on.mul(3).add(lamps.mul(0.4))).add(vec3(1, 0.03, 0.025).mul(is('tail')).mul(on.mul(0.6).add(brake.mul(1.6)))) : vec3(0))
+    .add(vec3(1, 0.82, 0.5).mul(is('sign')).mul(lamps).mul(dark.mul(0.9).add(0.15)))) as N;
+  const kind = varying(vec4(is('plate_f').add(is('plate_r').mul(2)).add(is('sign').mul(part.w.add(3))), part.y, part.z, fract(sin(B.w.mul(127.1)).mul(43758.5)))) as N;
+  const dusty = varying(vec2(fract(B.w.mul(29.3)), B.w)) as N, flake = varying(flaked) as N, ribbed = varying(is('tail').add(is('tail_lit')).add(is('amber')).add(is('reverse'))) as N;
 
-  const p = varying(P) as N, n0 = varying(nCar) as N, id = varying(kind) as N, eye = varying(toCar(cameraPosition.sub(A.xyz), A.w, B.x)) as N, inst = varying(vec4(B.z, seed, C.w, 0)) as N, paint = varying(C.xyz) as N;
-  const side = placed(sheet.side), front = placed(sheet.front), rear = placed(sheet.rear), top = placed(sheet.top);
-  const zf = u1(s.zFront), zr = u1(s.zRear), zone = u1(s.bus ? 0.42 : 0.6), sill = u1(sh.body(0, false).sill);
-  const plateY = u4(s.plates[0], s.plates[1], k.plate.w / 2, k.plate.h / 2), wheelOf = wheelsFor(s), wheels = u4(wheelOf[0], wheelOf[1], 0, 0);
-  const T = { w: TRIM_SHEET.w, h: TRIM_SHEET.h };
-
-  // everything is worked out once, in the colour, and left for the rest to pick up
-  const pR = property('float', 'carRough'), pM = property('float', 'carMetal'), pE = property('vec3', 'carGlow'), pO = property('float', 'carShade'), pK = property('float', 'carCoat');
+  const pR = property('float', 'carRough'), pM = property('float', 'carMetal'), pE = property('vec3', 'carGlow'), pK = property('float', 'carCoat');
   m.colorNode = Fn(() => {
-    const n = normalize(n0).toVar(), hash = inst.y, ax = abs(p.x), lamps = fract(inst.x.mul(0.5)).mul(2).toVar(), brake = floor(inst.x.mul(0.5).add(0.01)).toVar();
-    const ahead = step(0, p.z), is = (q: number) => step(abs(id.x.sub(q)), 0.25);
-    const isBody = is(PART.BODY), isGlass = is(PART.GLASS), shell = isBody.add(isGlass);
-    // the sheet, three ways; all are read everywhere so that their mip levels hold
-    const S = texture(sheet.texture, side(p.z, p.y)).toVar(), u = ax.add(id.y);
-    const E = mix(texture(sheet.texture, rear(u, p.y)), texture(sheet.texture, front(u, p.y)), ahead).toVar();
-    const U = texture(sheet.texture, top(p.z, p.x)).toVar();
-    const inEnd = smoothstep(zone.negate(), zone.negate().add(0.05), max(p.z.sub(zf), zr.sub(p.z)));
-    const up = smoothstep(0.58, 0.8, n.y);
-    const ofBody = mix(mix(S, E, inEnd), s.bus ? vec4(0.8, 0.8, 0.8, 1) : U, up);
-    const ofGlass = mix(mix(E, U, smoothstep(0.15, 0.3, n.y)), S, smoothstep(0.45, 0.62, abs(n.x)));
-    const t = mix(ofBody, ofGlass, isGlass).toVar();
-    const glass = clamp(t.b.sub(max(t.r, t.g)).sub(0.04).mul(1.1), 0, 1).mul(oneMinus(t.a)).mul(shell).toVar();
-    // the key colour must not show where glass blends into its black edge
-    t.b.assign(mix(t.b.sub(glass), min(t.b.sub(glass), max(t.r, t.g).mul(1.4)), shell));
-    const bare = oneMinus(t.a).mul(shell).mul(oneMinus(glass)).toVar();
-    const lampW = smoothstep(0.72, 0.95, min(t.r, min(t.g, t.b))).mul(bare).mul(inEnd).mul(ahead), lampR = max(t.r.sub(t.g.mul(3.2)), 0).mul(bare).mul(oneMinus(ahead));
-    const bright = max(t.r, max(t.g, t.b));
-
-    // paint: some solid, some with metal flake in it
-    const flake = step(0.45, fract(hash.mul(53.7))).mul(smoothstep(0.004, 0.02, dot(paint, vec3(0.33)))).toVar();
-    // an edge between paint and trim holds some of each: white is taken for paint first
-    const sprayed = min(t.rgb, vec3(t.a)).toVar(), col = sprayed.mul(paint.mul(1.18)).add(t.rgb.sub(sprayed)).toVar();
-    const rough = mix(mix(float(0.75), float(0.16), smoothstep(0.10, 0.4, bright)), mix(float(0.5), float(0.36), flake), t.a).toVar();
-    const metal = mix(smoothstep(0.35, 0.6, min(t.r, min(t.g, t.b))).mul(0.75), flake.mul(0.5), t.a).toVar();
-    const coat = max(max(t.a, isGlass), smoothstep(0.08, 0.3, bright)).toVar();
-    // black round the windows is printed on the back of the glass
-    rough.assign(mix(rough, float(0.12), isGlass.mul(oneMinus(t.a))));
-    // an unlit lamp is a dark thing with a bright rim
-    col.mulAssign(oneMinus(lampW.mul(0.35).add(clamp(lampR.mul(3), 0, 1).mul(0.45))));
-
-    // plates
-    const pl = vec2(mix(p.x.negate(), p.x, ahead), p.y.sub(mix(plateY.y, plateY.x, ahead))), q = abs(pl).sub(plateY.zw);
-    const onEnd = smoothstep(0.45, 0.6, abs(n.z)).mul(isBody.add(s.cargo ? isGlass : 0)), pair = floor(fract(hash.mul(91.7)).mul(TRIM_SHEET.pairs)).mul(2).add(oneMinus(ahead));
-    const cell = vec2(pair.mod(4), floor(pair.div(4))), in01 = clamp(vec2(pl.x, pl.y.negate()).div(plateY.zw).mul(0.5).add(0.5), 0.004, 0.996);
-    const plate = texture(k.trim, cell.add(in01).mul(vec2(256, 128)).add(vec2(0, TRIM_SHEET.wheels + TRIM_SHEET.smears)).div(vec2(T.w, T.h)));
-    const edge = max(q.x, q.y), onPlate = smoothstep(0.003, -0.003, edge).mul(onEnd), frame = smoothstep(0.014, 0.008, edge).mul(onEnd);
-    col.assign(mix(mix(col, vec3(0.012), frame), plate.rgb, onPlate));
-    rough.assign(mix(rough, float(0.45), frame));
-    metal.mulAssign(oneMinus(frame));
-    coat.mulAssign(oneMinus(frame));
-
-    const route = vec3(0).toVar();
-    if (s.bus) {
-      const at = clamp(vec2(p.x.div(1.2).add(0.5), float(2.82).sub(p.y).div(0.3)), 0.01, 0.99), on = smoothstep(0.6, 0.58, abs(p.x)).mul(smoothstep(0.15, 0.14, abs(p.y.sub(2.67)))).mul(inEnd).mul(ahead).mul(oneMinus(up));
-      route.assign(texture(k.trim, vec2(at.x.mul(0.25).add(0.25), at.y.mul(64).add(960).div(1024))).rgb.mul(on));
+    const col = base.rgb.toVar(), rough = base.a.toVar(), metal = more.x.toVar(), coat = more.y.toVar(), glowing = glow.toVar(), L = length(positionWorld.sub(cameraPosition)).toVar(), p = s.at;
+    if (!wheel) {
+      // the picture on a plate
+      If(kind.x.greaterThan(0.5), () => {
+        const sign = step(2.5, kind.x), pair = floor(kind.w.mul(SHEET.pairs)).mul(2).add(step(1.5, kind.x)), cell = vec2(pair.mod(4), floor(pair.div(4))).mul(vec2(256, 128)), in01 = vec2(kind.y, oneMinus(kind.z));
+        const at = mix(cell.add(in01.mul(vec2(252, 124)).add(2)), in01.mul(vec2(252, 60)).add(vec2(step(3.5, kind.x).mul(256).add(2), SHEET.foot + 2)), sign).div(vec2(SHEET.w, SHEET.h));
+        const px = texture(k.sheet, at).level(clamp(L.mul(0.62).log2(), 0, 6)).rgb;
+        col.assign(px);
+        glowing.mulAssign(mix(vec3(1), px, sign));
+        // a small lamp over the hind one
+        glowing.addAssign(px.mul(step(1.5, kind.x)).mul(oneMinus(sign)).mul(varying(on)).mul(0.16));
+      });
     }
-
-    // wheels: the hub's own frame turns with the wheel, so the picture does too
-    const hub = select(p.z.greaterThan(axF.add(axR).mul(0.5)), axF, axR), wv = vec2(p.z.sub(hub), p.y.sub(wr)).div(wr).toVar(), rad = min(length(wv), 0.995);
-    const which = wheels.x.add(floor(fract(hash.mul(17.9)).mul(wheels.y).mul(0.999))), blur = smoothstep(3, 9, inst.z);
-    const sharp = texture(k.trim, vec2(which.mod(4), floor(which.div(4))).mul(256).add(clamp(wv.mul(vec2(1, -1)), -0.99, 0.99).mul(128).add(128)).div(vec2(T.w, T.h))).rgb;
-    const smear = texture(k.trim, vec2(rad, which.mul(8).add(TRIM_SHEET.wheels + 4).div(T.h))).level(0).rgb, wheel = mix(sharp, smear, blur);
-    const isTyre = is(PART.TYRE), isRim = is(PART.WHEEL), isTrim = is(PART.TRIM), isMirror = is(PART.MIRROR), isSign = is(PART.SIGN);
-    const lit = smoothstep(0.12, 0.35, wheel.g).mul(isRim);
-    const back = smoothstep(0.5, 0.65, n.z.negate()).mul(isMirror).mul(s.bus ? 0 : 1);
-    const other = wheel.mul(isRim).add(vec3(0.011).mul(isTyre)).add(vec3(0.013).mul(isTrim)).add(mix(paint, vec3(0.35, 0.38, 0.40), back).mul(isMirror));
-    const sign = texture(k.trim, vec2(clamp(p.x.mul(n.z.sign()).div(0.52).add(0.5), 0.01, 0.99).mul(0.25), clamp(oneMinus(p.y.sub(u1(s.sign ? 1.448 : 0)).div(0.14)), 0.02, 0.98).mul(64).add(960).div(1024))).rgb;
-    const face = mix(vec3(0.8, 0.72, 0.5), sign, smoothstep(0.5, 0.8, abs(n.z))).mul(isSign);
-    col.assign(mix(other.add(face), col, shell));
-    rough.assign(mix(mix(float(0.75), float(0.3), max(lit, max(isMirror, isSign))), rough, shell));
-    metal.assign(mix(max(lit.mul(0.8), back.mul(0.9)), metal, shell));
-    coat.assign(mix(isMirror, coat, shell));
-
-    // road dirt: low down, behind the wheels and up the tail, more on some cars than others
-    const dusty = fract(hash.mul(29.3)), much = dusty.mul(dusty).mul(0.75).add(0.10);
-    const grit = texture(noiseTexture(), vec2(p.z.add(p.x.mul(0.7)).mul(0.45).add(hash.mul(9)), p.y.mul(0.22))).b.mul(0.7).add(texture(noiseTexture(), vec2(p.z.mul(0.9), p.y.sub(p.x)).mul(0.13).add(hash)).g.mul(0.6)).sub(0.15);
-    const low = smoothstep(sill.add(0.5), sill.sub(0.03), p.y), tail = smoothstep(zr.add(0.25), zr.add(0.02), p.z).mul(smoothstep(1.15, 0.4, p.y)).mul(0.7);
-    const dirt = clamp(max(low, tail).mul(grit).mul(1.2), 0, 1).mul(much).mul(oneMinus(glass)).mul(oneMinus(isSign)).mul(mix(float(0.35), float(1), shell)).add(isTyre.add(isRim).mul(much).mul(0.14)).toVar();
-    col.assign(mix(col, vec3(0.135, 0.118, 0.094), dirt));
-    rough.assign(mix(rough, float(0.85), dirt));
-    coat.mulAssign(oneMinus(dirt));
-    metal.mulAssign(oneMinus(dirt));
-
-    // glass, and what is behind it
-    const seen = vec4(0.02, 0.022, 0.022, 0).toVar(), dir = normalize(p.sub(eye)).toVar();
-    if (level === 2) If(glass.greaterThan(0.01), () => { seen.assign(cabin(sh, sheet, side, p, dir, hash, lamps, k.rhd)); });
-    const tint = s.tinted ? mix(vec3(0.72, 0.78, 0.76), vec3(0.16, 0.17, 0.17), step(p.z, s.cabin!.pillars[0])) : vec3(0.72, 0.78, 0.76);
-    col.assign(mix(col, seen.rgb.mul(tint), glass));
-    rough.assign(mix(rough, float(0.04), glass));
-    coat.assign(mix(coat, float(1), glass));
-    metal.mulAssign(oneMinus(glass));
-
-    // the underside, and less sky the lower down
-    const under = smoothstep(-0.25, -0.6, n.y).mul(shell);
-    col.assign(mix(col, vec3(0.008), under));
-    pO.assign(mix(smoothstep(-0.1, 1.15, p.y).mul(0.72).add(0.28), float(1), smoothstep(0.2, 0.8, n.y)).mul(oneMinus(under.mul(0.8))));
-
-    // what a flank mirrors is the street, not the open sky the reflections are taken from
-    coat.mulAssign(mix(float(0.3), float(1), smoothstep(0.02, 0.5, reflect(dir, n).y)));
-
-    const dark = k.sky.darkness, on = lamps.mul(dark);
-    pE.assign(vec3(1, 0.93, 0.82).mul(lampW).mul(on.mul(9).add(lamps.mul(1.2)))
-      .add(vec3(1, 0.035, 0.03).mul(lampR).mul(on.mul(2.2).add(brake.mul(5))))
-      .add(sign.mul(isSign).mul(lamps).mul(dark.mul(0.9).add(0.1)))
-      .add(s.bus ? seen.rgb.mul(vec3(1, 0.94, 0.82)).mul(glass).mul(on).mul(5) : vec3(0))
-      .add(route.mul(lamps).mul(dark.mul(1.2).add(1.2)))
-      .mul(k.unit).add(col.mul(oneMinus(metal.mul(0.5))).mul(oneMinus(glass)).mul(lampLight(positionWorld, p.y)).mul(n.y.mul(0.35).add(0.65))));
-    pR.assign(rough);
+    if (!far) {
+      // flakes: each its own small mirror, seen only from close by
+      If(flake.mul(drop(float(2.6), float(1.2), L)).greaterThan(0.01), () => {
+        const g = texture(noiseTexture(), vec2(p.x.add(p.z), p.y.add(p.z.mul(0.7))).mul(31)).r.sub(0.5).mul(drop(float(2.6), float(0.9), L));
+        rough.addAssign(g.mul(0.12));
+        col.mulAssign(g.mul(0.30).add(1));
+      });
+      // a lamp's glass is ribbed inside
+      If(ribbed.greaterThan(0.5), () => {
+        const c = abs(fract(vec2(p.x.add(p.z), p.y).mul(110)).sub(0.5));
+        col.mulAssign(mix(float(1), max(c.x, c.y).mul(1.5).add(0.45), drop(float(5), float(2.5), L)));
+      });
+      // road dirt: low down, behind the wheels and up the tail, more on some cars than others
+      const take = more.z.mul(k.dirt).mul(dusty.x.pow(3).mul(1.6).add(0.15)), y = wheel ? p.y.mul(0.6) : p.y, u = vec2(p.z.add(p.x.mul(0.6)), p.y.add(p.x.mul(0.35)));
+      const grit = texture(noiseTexture(), u.mul(vec2(0.33, 0.24)).add(dusty.y.mul(9))).b.mul(0.6).add(texture(noiseTexture(), u.mul(1.7).add(dusty.y)).g.mul(0.4)).toVar();
+      // a film over all of it, thickest on what faces up, and splashes along the foot
+      const film = max(nW.y, 0).mul(0.10).add(0.05), splash = drop(float(0.58), float(0.14), y.add(grit.sub(0.5).mul(0.25))).mul(grit.mul(0.4).add(0.4)).mul(0.75);
+      const dirt = clamp(film.mul(grit.add(0.5)).add(splash).mul(take).mul(0.95), 0, 0.7).toVar();
+      col.assign(mix(col, vec3(0.16, 0.143, 0.118), dirt));
+      rough.assign(mix(rough, float(0.9), dirt));
+      coat.mulAssign(oneMinus(dirt.mul(1.1)).max(0));
+      metal.mulAssign(oneMinus(dirt));
+    }
+    // lamps stand overhead, and what comes in from the shops lies along a flank in patches
+    const pools = max(nW.y.mul(0.58).add(0.40), 0.06).mul(mix(texture(noiseTexture(), vec2(positionWorld.x.add(positionWorld.z).mul(0.055), positionWorld.y.mul(0.11).add(positionWorld.x.sub(positionWorld.z).mul(0.03)))).b.mul(0.8).add(0.6), float(1.1), max(nW.y, 0)));
+    pE.assign(glowing.mul(k.unit).add(col.mul(oneMinus(metal.mul(0.5))).mul(lampLight(positionWorld, p.y)).mul(pools).mul(more.w)));
+    pR.assign(clamp(rough, 0.03, 1));
     pM.assign(metal);
     pK.assign(coat);
     return vec4(col, 1);
@@ -243,13 +157,34 @@ export function carMaterial(sh: Shape, sheet: Sheet, k: Shared, level: Level): T
   m.roughnessNode = pR;
   m.metalnessNode = pM;
   m.emissiveNode = pE;
-  m.aoNode = pO;
-  if (m instanceof THREE.MeshPhysicalNodeMaterial) {
-    m.clearcoatNode = pK;
-    m.clearcoatNormalNode = m.normalNode;
-    m.clearcoatRoughnessNode = float(0.03);
-    // the lacquer does the shining; what lies under it, and bare plastic, hardly do
-    m.specularIntensityNode = mix(float(0.12), float(0.35), pK);
-  }
+  m.aoNode = more.w;
+  m.clearcoatNode = pK;
+  m.clearcoatNormalNode = m.normalNode;
+  m.clearcoatRoughnessNode = float(0.03);
+  // the lacquer does the shining; what lies under it, and bare plastic, hardly do
+  m.specularIntensityNode = mix(float(0.45), float(0.35), pK);
+  (m as N).envNode = streetLight(sky, () => s);
+  return m;
+}
+
+/** Glass one sees through: the darker and the more of a mirror, the more aslant one looks. */
+export function glassMaterial(k: Shared): THREE.MeshBasicNodeMaterial {
+  const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
+  const f = frame(k, false), s = setting(k, f, false), nW = varying(f.normal) as N, sky = k.sky;
+  // side glass, darkened glass, or the clear cover of a lamp
+  const tint = varying(f.is('glass').mul(0.24).add(f.is('tinted').mul(0.80)).add(f.is('lens').mul(0.05))) as N, dusty = varying(vec3(fract(f.B.w.mul(29.3)), f.B.w, f.nor.w)) as N;
+  m.positionNode = f.position;
+  m.colorNode = Fn(() => {
+    const V = normalize(positionWorld.sub(cameraPosition)).toVar(), n0 = normalize(nW).toVar(), n = n0.mul(select(dot(n0, V).greaterThan(0), float(-1), float(1))).toVar(), c = dot(n, V).negate().max(0.0).toVar();
+    const F = oneMinus(c).pow(5).mul(0.92).add(0.045).mul(mix(1, 1.6, c)).min(1).toVar(), r = normalize(reflect(V, n)).toVar();
+    const env = street(sky, s, r, float(0.06), heaven(r, float(0.06))).toVar();
+    // the sun itself
+    const glint = max(dot(r, sky.sunDir), 0).pow(1800).mul(90).add(max(dot(r, sky.sunDir), 0).pow(60).mul(0.08));
+    // dust on it catches the light
+    const film = k.dirt.mul(dusty.x.mul(0.9).add(0.1)).mul(texture(noiseTexture(), vec2(s.at.z.mul(0.6).add(dusty.y), s.at.y.mul(0.8))).b.mul(0.35).add(0.45)).mul(0.07);
+    const haze = sky.around(n.y).add(sky.key.mul(max(dot(n, sky.sunDir), 0)).div(Math.PI).mul(0.5)).add(lampLight(positionWorld, s.at.y)).mul(vec3(0.30, 0.29, 0.27));
+    const shut = clamp(tint.add(F).add(film), 0, 1);
+    return vec4(env.mul(F).mul(dusty.z.mul(0.5).add(0.5)).add(sky.key.mul(glint).mul(F).mul(0.35)).add(haze.mul(film)), shut);
+  })();
   return m;
 }

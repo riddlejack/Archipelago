@@ -1,5 +1,7 @@
 // Reads a world bundle: one JSON and a few gzipped arrays.
 import * as THREE from 'three/webgpu';
+import { aside } from './aside';
+import { heights } from './ground-sums';
 
 export interface Ring {
   half: number; cx: number; cz: number; cell: number;
@@ -15,6 +17,9 @@ export interface Pose {
   /** shot out of a window: how many metres before the lens its own house reaches (photocopy/corners.py) */
   clear?: number;
 }
+/** a post, a pole or a rail that the photo shows, as a real one (photocopy/sticks.py): both ends, its thickness from one to the other, where its wood is */
+export interface Stick { a: [number, number, number]; b: [number, number, number]; r: number[]; row: number; long: number; past: number; rough: number }
+
 export interface PhotoDoc {
   /** the people in it, cut out, and how far from the camera they stood */
   /** `apart`: a picture whose shade says which lot of people each pixel is nearest to, counted from 1, and how far off each lot stands */
@@ -22,7 +27,7 @@ export interface PhotoDoc {
   /** one over the distance of each of its pixels (photocopy/unfold.py) */
   /** false: the houses in it have been told of, and stand on their own */
   fronts?: boolean;
-  unfold?: { file: string; width: number; height: number; top: number; cut?: string };
+  unfold?: { file: string; width: number; height: number; top: number; cut?: string; sticks?: { file: string; height: number; each: Stick[] } };
   id?: string; file: string; thumb?: string; width: number; height: number; title?: string; pose: Pose; when?: string; credit?: string; licence?: string; url?: string;
   fit?: { method: string; rms_px?: number; at_px?: number; median_px?: number; points?: number; confidence?: string };
   person?: { position: [number, number, number]; height: number; cutout?: string } | null;
@@ -56,6 +61,7 @@ type Rgb = [number, number, number];
 export interface ViewDoc { name: string; x: number; y: number; z: number; yaw: number; pitch: number }
 export interface TowardSun { az: number; km: number[]; low: number[]; mid: number[]; high: number[] }
 
+export type StripUse = 'cars' | 'turn' | 'bus' | 'cycle' | 'park' | 'angled' | 'square' | 'half' | 'edge' | 'foot' | 'rail' | 'tram' | 'verge';
 export interface WorldDoc {
   id: string; title: string | null; place: Record<string, string>;
   anchor: { lat: number; lon: number; elevation: number; precise: boolean };
@@ -66,6 +72,8 @@ export interface WorldDoc {
   air?: { near: number; depth: number; tint: [number, number, number]; white: [number, number, number] } | null;
   /** at dusk and dawn: how much cloud lay along the way to the sun, 0..1, at so many km, layer by layer */
   toward_sun?: TowardSun | null;
+  /** squares in which a photo looks out over whatever would stand seven metres tall (unfold.py, `overlooked`) */
+  overlooked?: { x: number; z: number; cell: number; n: number; bits: string }[];
   /** who is about here and what they do */
   /** the year it is to look like, where that is before 2000 */
   era?: number;
@@ -109,9 +117,14 @@ export interface WorldDoc {
   stands?: [number, number, number, number | null][];
   ocean: { level: number } | null;
   /** c class, w width, n name, p x y z ..., o one way: 1 along the line, -1 against it */
-  streets: { c: string; w: number; n: string | null; p: number[]; o?: -1 | 1; /** it runs over a bridge */ b?: 1 }[];
+  streets: { c: string; w: number; n: string | null; p: number[]; o?: -1 | 1; /** it runs over a bridge */ b?: 1; /** through open country, no town near */ f?: 1; /** its strips from left to right: photocopy/lanes.py */ x?: [number, number, StripUse, -1 | 0 | 1][] }[];
+  /** how roads look here (road_tables.py) and what drives on them (traffic_tables.py) */
+  roads?: import('./road-doc').RoadLook;
+  traffic?: import('./road-doc').TrafficLook;
   /** the decks of bridges: x, y, z of the middle and half the width, station by station; and the two edges of the carriageway, metres to the right */
-  decks?: { p: number[]; road: [number, number] | null; /** for people only: cars go under it */ walk?: boolean; /** where on it one walks, if that is known: metres to the right */ foot?: [number, number] }[];
+  decks?: { p: number[]; road: [number, number] | null; /** for people only: cars go under it */ walk?: boolean; /** where on it one walks, if that is known: metres to the right */ foot?: [number, number];
+    /** what lies across it: from, to (metres right of its middle), metres over the deck, use, lanes along it and back (lanes.py, strips_of) */
+    strips?: [number, number, number, StripUse | 'shared', number, number][]; /** kinds that may not go over it */ barred?: string[] }[];
   things: [string, number, number, number][];
   labels: { name: string; kind: string; x: number; y: number; z: number }[];
   peaks?: { name: string; x: number; y: number; z: number; elevation: number | null }[];
@@ -143,26 +156,39 @@ export class Source {
     }
   }
 
+  private readonly early = new Map<string, Promise<Blob>>();
+
+  /** Ask now for files that will be wanted: they come side by side, while the page still works on others. */
+  ahead(names: Iterable<string>): void {
+    for (const n of names) if (!this.early.has(n) && !packed[n]) {
+      const p = this.track(this.get(n));
+      p.catch(() => undefined); // whoever wants it hears of it
+      this.early.set(n, p);
+    }
+  }
+  private async get(name: string): Promise<Blob> {
+    const r = await fetch(this.url(name));
+    if (!r.ok) throw new Error(`${name}: ${r.status}`);
+    return r.blob();
+  }
+  private take(name: string): Promise<Blob> {
+    const p = this.early.get(name);
+    this.early.delete(name);
+    return p ?? this.track(this.get(name));
+  }
+
   async json<T>(name: string): Promise<T> {
     const r = await fetch(this.url(name));
     if (!r.ok) throw new Error(`${name}: ${r.status}`);
     return r.json() as Promise<T>;
   }
 
-  bin(name: string): Promise<ArrayBuffer> {
-    return this.track((async () => {
-      const r = await fetch(this.url(name));
-      if (!r.ok) throw new Error(`${name}: ${r.status}`);
-      return new Response(r.body!.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
-    })());
+  async bin(name: string): Promise<ArrayBuffer> {
+    return new Response((await this.take(name)).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
   }
 
-  bitmap(name: string): Promise<ImageBitmap> {
-    return this.track((async () => {
-      const r = await fetch(this.url(name));
-      if (!r.ok) throw new Error(`${name}: ${r.status}`);
-      return createImageBitmap(await r.blob(), { colorSpaceConversion: 'none' });
-    })());
+  async bitmap(name: string): Promise<ImageBitmap> {
+    return createImageBitmap(await this.take(name), { colorSpaceConversion: 'none' });
   }
 
   async texture(name: string, srgb: boolean): Promise<THREE.Texture> {
@@ -174,31 +200,30 @@ export class Source {
     return t;
   }
 
+  /** heights read before, by file */
+  readonly lands = new Map<string, Float32Array>();
+
   async heights(h: Ring['height']): Promise<Float32Array> {
-    const b = new Uint8Array(await this.bin(h.file));
-    const n = h.n, k = n * n, out = new Float32Array(k), s = (h.max - h.min) / 65535;
-    for (let r = 0; r < n; r++) {
-      let v = 0;
-      for (let c = 0; c < n; c++) {
-        const i = r * n + c;
-        v = (v + (b[i] << 8) + b[k + i]) & 65535;
-        out[i] = h.min + v * s;
-      }
-    }
-    return out;
+    const was = this.lands.get(h.file);
+    if (was) return was;
+    return heights(new Uint8Array(await this.bin(h.file)), h.n, h.min, h.max);
   }
+}
+
+/** Every file of its own that a world is drawn from. Its photos come when they are looked at. */
+export function files(doc: WorldDoc): Set<string> {
+  const out = new Set<string>(), look = (v: unknown): void => {
+    if (typeof v === 'string') { if (/^[\w-]+(\.[\w-]+)*\.(gzb|webp)$/.test(v)) out.add(v); } else if (v && typeof v === 'object') for (const x of Object.values(v)) look(x);
+  };
+  for (const [k, v] of Object.entries(doc)) if (!['photos', 'receipt', 'credits', 'peaks', 'folk', 'streets', 'labels'].includes(k)) look(v);
+  return out;
 }
 
 /** The shared close-up layers (viewer/public/detail), cut from their sheets into array textures. */
 export async function detailLayers(src: Source): Promise<{ albedo: THREE.DataArrayTexture; relief: THREE.DataArrayTexture; crag: THREE.Texture }> {
   const cut = async (name: string) => {
     const bmp = await src.bitmap(name);
-    const N = 512, cols = bmp.width / N, rows = bmp.height / N, layers = Math.min(cols * rows, 26); // the last row is not full
-    const cv = new OffscreenCanvas(bmp.width, bmp.height);
-    const g = cv.getContext('2d', { willReadFrequently: true })!;
-    g.drawImage(bmp, 0, 0);
-    const data = new Uint8Array(N * N * 4 * layers);
-    for (let i = 0; i < layers; i++) data.set(g.getImageData((i % cols) * N, Math.floor(i / cols) * N, N, N).data, i * N * N * 4);
+    const N = 512, { data, layers } = await aside('cutLayers', { image: bmp, N, most: 26 }, [bmp]); // (the last row is not full)
     const t = new THREE.DataArrayTexture(data, N, N, layers);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.magFilter = THREE.LinearFilter;

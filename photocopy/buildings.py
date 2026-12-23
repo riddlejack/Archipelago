@@ -239,15 +239,15 @@ def wall_row(M: Mesh, a, d, L, g: Grid, bays, face, low=0, attic=0, units=0, doo
     return M.row(0, L, g.ground, g.first, g.storey, g.floors, bays, face + 4 * low + 16 * attic + 32 * units, door, dress, mask, shop, a[0], a[1], d[0], d[1])
 
 
-def _match(p, q, E):
-    """Which outline edge a block's edge lies on, or -1."""
+def _match(p, q, E, off=0.08):
+    """Which outline edge a block's edge lies on, or no further from it than `off`; or -1."""
     a, d, L = E
     mx, mz = (p[0] + q[0]) / 2, (p[1] + q[1]) / 2
     rx, rz = mx - a[:, 0], mz - a[:, 1]
     t, s = rx * d[:, 0] + rz * d[:, 1], np.abs(-rx * d[:, 1] + rz * d[:, 0])
     dx, dz = q[0] - p[0], q[1] - p[1]
     l = math.hypot(dx, dz)
-    ok = (t > -0.05) & (t < L + 0.05) & (s < 0.08) & ((dx * d[:, 0] + dz * d[:, 1]) / l > 0.97)
+    ok = (t > -0.05) & (t < L + 0.05) & (s < off) & ((dx * d[:, 0] + dz * d[:, 1]) / l > 0.97)
     return int(np.argmin(np.where(ok, s, 9e9))) if ok.any() else -1
 
 
@@ -622,14 +622,14 @@ def _stacks(j, M, p, d, L, g, n):
 
 
 def _pediment(M, p, d, L, top, tall, out):
-    """A round gable standing on the middle of a cornice: a thick moulded rim, a row of blocks under it, a face set deep in it, and a barrel of roof behind."""
-    r, n = min(.36 * L, 3.4), 24
+    """A round gable standing on the middle of a cornice: a thick moulded rim, a row of blocks under it, a face set deep in it; it is a board of tin with nothing behind it."""
+    r, n = min(.34 * L, 3.4), 24
     nx, nz = -d[1], d[0]
     at = lambda s, y, o: (p[0] + d[0] * s + nx * o, y, p[1] + d[1] * s + nz * o)
     a = np.linspace(math.pi, 0, n + 1)
-    flat, wide = .58, min(.36 * tall, .4)  # lower than a half circle
+    flat, wide = .5, min(.3 * tall, .34)  # lower than a half circle
     ring = lambda R: [(L / 2 + R * math.cos(t), top + flat * R * math.sin(t)) for t in a]
-    O, I, front, back, face = ring(r), ring(r - wide), out * .95, -2.4, -.35
+    O, I, front, back, face = ring(r), ring(r - wide), out * .85, -.25, .05
     for (s0, y0), (s1, y1), (S0, Y0), (S1, Y1) in zip(O, O[1:], I, I[1:]):
         M.face([at(S0, Y0, front), at(S1, Y1, front), at(s1, y1, front), at(s0, y0, front)], (nx, 0.0, nz), TRIM)
         k = math.hypot(s1 - s0, y1 - y0)

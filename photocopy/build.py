@@ -8,7 +8,7 @@ import math
 import pickle
 import time
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -478,6 +478,8 @@ def _classes(w: World):
         if r == 0 and scan is not None:
             det = ndimage.zoom(scan.intensity, 2, order=1, grid_mode=True, mode="nearest")
         k = quays.pave(w, r, water.banks(w, r, k))
+        if r == 0:
+            k = paving.yards(w, k, grid)
         c = water.damp(w, r, k, surface.colour(grid, k, sat, det, w.data["aerial"] if r == 0 else None))
         if r == 0 and w.data.get("terraces") is not None:  # a dry stone wall is all joints: greyer and darker than the ground it holds up
             m = walls & (k == surface.ROCK)
@@ -612,8 +614,20 @@ def _trees(w: World):
     def watered(T):
         return np.max([q.sample(a, T[:, 0], T[:, 1], 0) for q, a in wets], 0) if wets else np.zeros(len(T))
 
-    def kinds(T, sat, g, seen):
-        dark = None if sat is None else np.clip(1.5 - np.stack([g.sample(sat[..., b], T[:, 0], T[:, 1]) for b in range(3)], -1).sum(-1) / 0.16, 0, 1)
+    usual = {}
+
+    def kinds(T, r, seen):
+        sat, g = w.data["sats"][r], w.grids[r]
+        if r == 0 and w.data.get("aerial") is not None:  # fine enough to tell one crown from the next
+            sat, g = w.data["aerial"], replace(g, n=w.data["aerial"].shape[0])
+        dark = None
+        if sat is not None and len(T):
+            if r not in usual:
+                usual[r] = [ndimage.gaussian_filter(np.asarray(sat, np.float32).sum(-1), 2 / g.cell)]
+            v = g.sample(usual[r][0], T[:, 0], T[:, 1])
+            if len(usual[r]) == 1:  # needles are darker than leaves, but how dark either looks changes from one picture to the next
+                usual[r] += [np.median(v), max(np.ptp(np.percentile(v, (10, 90))), .25 * np.median(v))]
+            dark = np.clip(.5 + (usual[r][1] - v) / usual[r][2], 0, 1)
         up = trees.by_height(here, w.origin_elevation + w.height(T[:, 0], T[:, 1]))
         return trees.species(T, up, watered(T), np.clip(g1.sample(houses, T[:, 0], T[:, 1], 0) * 6, 0, 1), dark, rng, seen)
 
@@ -637,13 +651,13 @@ def _trees(w: World):
         T = trees.from_canopy(g, h, mask, 2.6)
         measured += len(T)
         if len(T):
-            k = kinds(T, w.data["sats"][r], g, 2)
+            k = kinds(T, r, 2)
             # the crowns as drawn must cover what the laser saw covered; small holes in a crown are the laser's, not the wood's
             over = ndimage.maximum_filter(h, 3) * ndimage.binary_closing(mask, np.ones((3, 3)))
             T, k = trees.several(T, k, g, over, rng)
             more = trees.gaps(T, g, over, (over > 2.6) & ~built[r], rng)
             if len(more):
-                T, k = np.vstack([T, more]), np.concatenate([k, kinds(more, w.data["sats"][r], g, 1)])
+                T, k = np.vstack([T, more]), np.concatenate([k, kinds(more, r, 1)])
             if shore is not None:
                 low = trees.scrub(g, np.where(built[r], 0, h), s.veg, shore, rng)
                 T, k = np.vstack([T, low]), np.concatenate([k, np.full(len(low), trees.WILLOW)])
@@ -666,17 +680,17 @@ def _trees(w: World):
             continue
         T = trees.from_canopy(g, h, share > 0, 2.6)
         if len(T):
-            k = kinds(T, w.data["sats"][r], g, 1)
+            k = kinds(T, r, 1)
             T, k = trees.several(T, k, g, h, rng)
             more = trees.gaps(T, g, h, share > 0, rng)
             if len(more):
-                T, k = np.vstack([T, more]), np.concatenate([k, kinds(more, w.data["sats"][r], g, 1)])
+                T, k = np.vstack([T, more]), np.concatenate([k, kinds(more, r, 1)])
             add(T, k)
             seen += len(T)
     rings = [(w.grids[r], h, share, trees.apart(w.grids[r], w.ground[r], np.where(share > .3, h, 0), float(w.height(0, 0)[0]) + 12)) for r, (h, share) in far.items()]
     for r, T in zip(far, trees.spread(rings, int(np.clip(290000 - sum(map(len, out)), 120000, 230000)), rng) if rings else []):
         if len(T):
-            add(T, kinds(T, w.data["sats"][r], w.grids[r], 1))
+            add(T, kinds(T, r, 1))
         if r < 2 and scans[r] is not None:
             measured += len(T)
         else:
@@ -723,7 +737,7 @@ def _trees(w: World):
         if not len(P):
             continue
         shrub = g.sample((c == 20).astype(np.float32), P[:, 0], P[:, 1], 0) > 0.5
-        k = np.where(shrub, trees.NAMES.index(fl["low"]), kinds(P, w.data["sats"][r], g, 0))
+        k = np.where(shrub, trees.NAMES.index(fl["low"]), kinds(P, r, 0))
         h, cr = trees.full_size(k, fl, rng, np.where(shrub, 0, P[:, 2] * g.sample(steep.astype(np.float32), P[:, 0], P[:, 1], 1)) if r else None)
         add(np.column_stack([P[:, :2], h, cr, np.where(shrub, 0, np.sqrt(P[:, 2])) if r else np.zeros(len(P))]), k)
         invented += len(P)
@@ -760,10 +774,14 @@ def _trees(w: World):
         w.note("mapped trees", "mapped", "Overture Maps", f"{len(own):,} where the map has them, {int((named >= 0).sum()):,} with their kind and {int(np.isfinite(own[:, 2]).sum()):,} with a height or girth; the rest take the kind of their street")
     r, c = (np.clip(np.rint(v).astype(int), 0, g0.n - 1) for v in g0.rc(lined[:, 0], lined[:, 1]))
     lined = lined[~built[0][r, c]]
+    if roads:  # nothing grows in the road itself
+        lane = shapely.STRtree([q.buffer(half + .3) for q, half in roads])
+        lined = np.delete(lined, np.unique(lane.query(shapely.points(lined[:, 0], lined[:, 1]), predicate="intersects")[0]), 0)
     T = np.vstack([T[~near], np.column_stack([lined, np.zeros(len(lined))])]).astype(np.float32)
     if not len(T):
         w.data["trees"] = np.zeros((0, 12), np.float32)
         return
+    T = trees.no_taller(T, T[:, 4].astype(int), float(np.max(fl["tall"])), np.clip(g1.sample(houses, T[:, 0], T[:, 1], 0) * 6, 0, 1), rng)
     N = T[g0.contains(T[:, 0], T[:, 1])]
     if len(N):
         U, k = trees.undergrowth(N, N[:, 4].astype(int), watered(N), rng)
@@ -1081,6 +1099,7 @@ def build(w: World, log=None) -> World:
     touches.correct(w)
     above.look(w)
     dossier.unsaid(w)
+    surface.open_roads(w)
     log(f"facts about the place: {len(w.data['dossier'])}")
     _houses_off(w)
     _unshade(w)

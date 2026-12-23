@@ -25,7 +25,7 @@ function mat(tufts: number, blades: number, roots: number, along: number, broad:
   const side: [number, number][] = [[-0.30, -0.05], [-0.12, -0.015], [-0.01, 0.002], [0.07, -0.006], [0.105, -0.028], [0.075, -0.055], [-0.02, -0.08], [-0.3, -0.13]];
   const wave = Array.from({ length: along + 1 }, () => [r(), r()]);
   for (let i = 0; i <= along; i++) for (const [k, [z, y]] of side.entries()) {
-    const x = (i / along - 0.5) * 0.66, out = k > 1 && k < 6 ? wave[i][0] * 0.09 - 0.04 : 0, deep = k > 3 ? 0.7 + wave[i][1] * 0.7 : 1;
+    const x = (i / along - 0.5) * 0.66, out = k > 1 && k < 6 ? wave[i][0] * 0.07 - 0.045 : 0, deep = k > 3 ? 0.7 + wave[i][1] * 0.7 : 1;
     p.push(x, y * deep, z + out);
     foot.push(x, z, -1, 0);
     const [a, b] = [side[Math.max(0, k - 1)], side[Math.min(side.length - 1, k + 1)]], q = Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -178,8 +178,8 @@ export class Brink {
     this.group.add(this.near.mesh, this.far.mesh);
   }
 
-  /** How much of this kind of ground its grass covers. */
-  private closed(c: number): number { return (this.S.table.image.data as unknown as Float32Array)[c * 4 + 1]; }
+  /** How well the grass of this kind of ground holds together as turf, 0 to 1: a meadow's does, and bunches of dry grass with bare earth between them hardly. */
+  private turf(c: number): number { const t = this.S.table.image.data as unknown as Float32Array; return Math.min(1, t[c * 4 + 1] * Math.max(0, 1 - 1.25 * t[c * 4 + 3]) * 1.7); }
 
   /** The first picture of the tufts that grow on this kind of ground, or on grass. */
   private picture(c: number): number {
@@ -211,18 +211,19 @@ export class Brink {
     const kept: typeof found = [];
     const lay = (x: number, y: number, z: number, wide: number, X: THREE.Vector3, Y: THREE.Vector3, down: number, c: number) => out.push(x, y, z, wide, X.x, X.y, X.z, r(), Y.x, Y.y, Y.z, down + 2 * (this.picture(c) + 1));
     const X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3();
-    for (const f of found) {
-      const [x, z, dx, dz] = f;
-      if (kept.some((q) => Math.hypot(q[0] - x, q[1] - z) < APART)) continue;
-      kept.push(f);
-      if (r() > 0.25 + 0.75 * Math.min(1, this.closed(f[5]) * 1.4)) continue; // where little grows little holds the edge, and here and there it has come away
+    for (const f of found) if (!kept.some((q) => Math.hypot(q[0] - f[0], q[1] - f[1]) < APART)) kept.push(f);
+    // where little grows little holds the edge, and here and there it has come away, some metres at a time: one piece alone hangs on to nothing
+    const holds = kept.filter(([x, z, , , , c]) => { const t = this.turf(c), run = 0.5 + 0.3 * Math.sin(x * 0.9 + 2 * Math.sin(z * 0.37)) + 0.2 * Math.sin(z * 1.3 + x * 0.5); return t > 0.35 && run < 0.15 + t; });
+    for (const f of holds) {
+      const [x, z, dx, dz] = f, turf = this.turf(f[5]), rim = Math.min(x - x0, z - z0, x0 + PLOT - x, z0 + PLOT - z) < 0.6;
+      if (!rim && !holds.some((q) => q !== f && Math.hypot(q[0] - x, q[1] - z) < APART * 1.9)) continue;
       const back = H(x - dx * 0.5, z - dz * 0.5), y = H(x, z), tilt = (r() - 0.5) * 0.24, flip = r() < 0.5 ? 1 : -1;
       // out: down the drop, a little; along: square to that, following the brink's own rise and fall
       Z.set(dx, Math.max(-0.35, (y - back) / 0.5) - r() * 0.12, dz).normalize();
       X.set(-dz, 0, dx).multiplyScalar(flip); X.y = tilt * 0.4; X.addScaledVector(Z, -X.dot(Z)).normalize();
       Y.crossVectors(Z, X); if (Y.y < 0) { X.negate(); Y.negate(); }
       lay(x + dx * 0.02, y + 0.012, z + dz * 0.02, 0.8 + r() * 0.4, X, Y, 0, f[5]);
-      if (r() > 0.16) continue;
+      if (turf < 0.6 || r() > 0.16) continue;
       // a sod that has let go lies where the bank grows less steep
       let d = 0.7, px = x + dx * d, pz = z + dz * d;
       while (d < 5 && H(px, pz) - H(px + dx * 0.5, pz + dz * 0.5) > 0.22) { d += 0.25; px = x + dx * d; pz = z + dz * d; }
@@ -232,7 +233,7 @@ export class Brink {
       const gx = H(px + 0.3, pz) - H(px - 0.3, pz), gz = H(px, pz + 0.3) - H(px, pz - 0.3), turn = (r() - 0.5) * 2.2;
       Y.set(-gx / 0.6 + (r() - 0.5) * 0.7, 1, -gz / 0.6 + (r() - 0.5) * 0.7).normalize();
       X.set(-dz * Math.cos(turn) + dx * Math.sin(turn), 0, dx * Math.cos(turn) + dz * Math.sin(turn)); X.addScaledVector(Y, -X.dot(Y)).normalize();
-      lay(px, H(px, pz) + 0.07, pz, 0.5 + r() * 0.5, X, Y, 1, f[5]);
+      lay(px, H(px, pz) + 0.03, pz, 0.5 + r() * 0.5, X, Y, 1, f[5]);
     }
     return Float32Array.from(out);
   }

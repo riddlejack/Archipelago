@@ -62,3 +62,11 @@ def test_snow_of_a_mountain_starts_where_it_lies_and_not_where_a_far_ring_dips_u
     assert grey.min() > .05 and np.ptp(grey) < .1  # a shadow under a wood is no colour for rock
     w.data["classes"] = [np.full((n, n), surface.ROCK)] * 4
     assert surface.patchy(w) is None
+
+
+def test_no_dry_land_is_teal():
+    c, k = np.full((64, 64, 3), (.14, .11, .07), np.float32), np.full((64, 64), surface.SOIL, np.uint8)
+    c[20:30, 20:30] = (.01, .12, .14)
+    c[40:50, 40:50] = (.05, .09, .02)  # grass may be green
+    got = surface.earthly(c, k)
+    assert got[25, 25, 0] > got[25, 25, 2] and np.allclose(got[45, 45], c[45, 45]) and np.allclose(got[0, 0], c[0, 0])

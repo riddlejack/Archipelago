@@ -459,8 +459,6 @@ def _dress(p, a, way: dict, visitor: bool = False) -> tuple[dict, dict]:
         if visitor:
             wild = max(0, 1 - 2.2 * t)
             plain = dict(smart=.03, street=.10 * (1 - wild), sport=.04, hike=.05 + .42 * wild)
-        if a.now > 27 and p.part in ("europe", "north-america", "oceania", "caribbean") or a.now > 27 and p.cc in ("BR", "ZA"):
-            plain["beach"] = .015
         own.update({k: v * left + own.get(k, 0) for k, v in plain.items()})
         own["everyday"] = max(1 - sum(own.values()), 0)
         wear[who] = own

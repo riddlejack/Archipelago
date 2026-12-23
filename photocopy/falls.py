@@ -201,6 +201,19 @@ def _sheet(w, lip, foot, high, kind, ring):
         if not live.any():
             break
     path = np.stack(path, 1)  # strip, step, (along, height, seconds, in the air)
+    # Where the wall turns out beside a fall, a strip let go there would only run down its corner: the water keeps to the hollow
+    # it has worn, and the outline on the map was drawn too broad.
+    j = np.argmin(np.abs(path[..., 1] - (bottom + .3 * drop)), 1)
+    past = path[np.arange(cols), j, 0]
+    past -= np.median(past[wet])
+    corner, keep = past > max(3, .07 * drop), wet.copy()
+    for order in (range(cols), range(cols - 1, -1, -1)):
+        for i in order:
+            if wet[i] and not corner[i]:
+                break
+            keep[i] = False
+    if keep.sum() >= max(2, .4 * wet.sum()):
+        wet = keep
     rows = int(np.clip(drop / (1.2 if ring == 0 else 4), 8, 44)) + 1
     V = np.zeros((cols, rows, 8), np.float32)
     for i in range(cols):
@@ -303,6 +316,37 @@ def plunge(w) -> None:
         done.append(near[3] or "a waterfall")
     if done:
         w.note("falls", "inferred", "Overture Maps", ", ".join(dict.fromkeys(done)) + ": the survey is too coarse to stand a rock face up, so it is made sheer between the surveyed brink and foot")
+
+
+def stand_clear(verts: np.ndarray, way, rock: np.ndarray, most: float = 9.0) -> np.ndarray:
+    """The sheet moved out past whatever `rock` has grown through it since it was let down over the smoother survey. Water thrown out by a
+    ledge stays out below it."""
+    V = verts.copy()
+    rows = int(np.argmax(V[1:, 7] == 0)) + 1
+    q = V.reshape(-1, rows, 8)
+    way = np.asarray(way) / np.hypot(*way)
+    n, o = np.array([-way[1], way[0]]), q[len(q) // 2, 0, [0, 2]]
+    side, out = (q[..., [0, 2]] - o) @ n, (q[..., [0, 2]] - o) @ way
+    a, s, y = (rock[:, [0, 2]] - o) @ n, (rock[:, [0, 2]] - o) @ way, rock[:, 1]
+    near = (a > side.min() - 2) & (a < side.max() + 2) & (y > q[..., 1].min() + 1) & (y < q[..., 1].max() + 1) & (s > out.min() - 2) & (s < out.max() + most)
+    if not near.any():
+        return V
+    a, s, y = a[near], s[near], y[near]
+    need = np.zeros(side.shape)
+    broad, tall = max(1.3, abs(side[1, 0] - side[0, 0]) * .8), max(1.0, np.ptp(q[..., 1]) / rows)
+    for i in range(len(q)):
+        by = np.abs(a - side[i, 0]) < broad
+        sa, ya = s[by], y[by]
+        for j in range(1, rows - 1):
+            t = sa[np.abs(ya - q[i, j, 1]) < tall]
+            t = t[t < out[i, j] + most]
+            if len(t):
+                need[i, j] = max(t.max() + 1.0 - out[i, j], 0)
+    need = np.maximum.accumulate(need, 1) * np.clip((q[:, :1, 1] - q[..., 1]) / (.12 * max(np.ptp(q[..., 1]), 1)), 0, 1)  # but it lies on the brink
+    need = np.maximum(ndimage.gaussian_filter(need, (1.2, 1.2), mode="nearest"), .7 * need)
+    q[..., 0] += way[0] * need
+    q[..., 2] += way[1] * need
+    return V
 
 
 def gap(f: dict):

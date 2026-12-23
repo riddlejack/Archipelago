@@ -177,8 +177,8 @@ export class Hew {
 
   private finer(t: Tile): THREE.BufferGeometry {
     const c = t.cuts, src = t.plain, I = src.index!.array as Uint32Array, quads = I.length / 6;
-    const P = src.getAttribute('position').array as Float32Array, G = src.getAttribute('gk').array as Int8Array, n = P.length / 3;
-    const rest = ['nk', 'paint', 'way', 'who', 'big'].map((name) => ({ name, a: src.getAttribute(name) as THREE.BufferAttribute | undefined })).filter((q) => q.a).map((q) => ({ name: q.name, a: q.a!.array as Float32Array, w: q.a!.itemSize, norm: q.a!.normalized }));
+    const P = src.getAttribute('position').array as Float32Array, G = src.getAttribute('bk').array as Int8Array, n = P.length / 3;
+    const rest = ['nk', 'paint', 'way', 'who', 'big', 'gk'].map((name) => ({ name, a: src.getAttribute(name) as THREE.BufferAttribute | undefined })).filter((q) => q.a).map((q) => ({ name: q.name, a: q.a!.array as Float32Array, w: q.a!.itemSize, norm: q.a!.normalized }));
     // how finely each edge on the rim may be cut: as finely as whoever is on its other side
     const mates = this.tiles.filter((q) => q !== t && q.plain.boundingBox!.intersectsBox(src.boundingBox!)), edgeCuts = new Map<number, number>();
     for (const [, [a, b]] of this.rim(t)) {
@@ -187,7 +187,7 @@ export class Hew {
       for (const q of mates) { const r = this.rim(q); if (at[0].some((x) => at[1].some((y) => at[2].some((z) => r.has(`${x},${y},${z}`))))) { k = q.cuts; break; } }
       edgeCuts.set(Math.min(a, b) * n + Math.max(a, b), Math.min(k, c)); // (0: nobody is, and the rock ends)
     }
-    const inner = c - 1, most = n + quads * (inner * inner + 4 * inner), xyz = new Float32Array(most * 3), base = new Float32Array(most * 3), dir = new Float32Array(most * 3), push = new Float32Array(most), dark = new Float32Array(most), deeps = new Float32Array(most);
+    const inner = c - 1, most = n + quads * (inner * inner + 4 * inner), xyz = new Float32Array(most * 3), base = new Float32Array(most * 3), dir = new Float32Array(most * 3), push = new Float32Array(most), dark = new Float32Array(most);
     const out = rest.map((q) => new (q.a.constructor as { new(n: number): Float32Array })(most * q.w));
     let count = n;
     const face = (k: number) => { const x = G[k * 4], y = G[k * 4 + 1], z = G[k * 4 + 2], l = Math.hypot(x, y, z) || 1; return [x / l, y / l, z / l]; };
@@ -203,7 +203,6 @@ export class Hew {
       v.forEach((k, i) => { const d = F[i][0] * (p[0] - P[k * 3]) + F[i][1] * (p[1] - P[k * 3 + 1]) + F[i][2] * (p[2] - P[k * 3 + 2]); for (let e = 0; e < 3; e++) r[e] += F[i][e] * d * f[i]; });
       const l = Math.hypot(N[0], N[1], N[2]) || 1;
       for (let e = 0; e < 3; e++) { N[e] /= l; base[o + e] = p[e] - 0.6 * r[e]; }
-      deeps[id] = v.reduce((s, k, i) => s + G[k * 4 + 3] * f[i], 0);
       rest.forEach((q, m) => { for (let e = 0; e < q.w; e++) { let s = 0; if (q.name === 'who') s = q.a[v[0] * q.w + e]; else v.forEach((k, i) => { s += q.a[k * q.w + e] * f[i]; }); out[m][id * q.w + e] = s; } });
       // things stand on ledges, so those stay; the rest moves level, for beds lie level
       const flat = Math.hypot(N[0], N[2]) || 1, much = smooth(0.8, 0.5, N[1]) * (1 - seen);
@@ -247,7 +246,7 @@ export class Hew {
     for (let k = 0; k < count; k++) if (push[k] === push[k]) for (let e = 0; e < 3; e++) xyz[k * 3 + e] = base[k * 3 + e] + dir[k * 3 + e] * push[k];
     for (const [k, a, b, f] of mids) for (let e = 0; e < 3; e++) xyz[k * 3 + e] = xyz[a * 3 + e] * (1 - f) + xyz[b * 3 + e] * f;
     // which way it faces now; and the light falls as the survey said, turned by as much
-    const sum = new Float32Array(count * 3), gk = new Int8Array(count * 4), nk = out[rest.findIndex((q) => q.name === 'nk')], paint = out[rest.findIndex((q) => q.name === 'paint')];
+    const sum = new Float32Array(count * 3), bk = new Int8Array(count * 4), nk = out[rest.findIndex((q) => q.name === 'nk')], paint = out[rest.findIndex((q) => q.name === 'paint')];
     for (let i = 0; i < idx.length; i += 3) {
       const a = idx[i] * 3, b = idx[i + 1] * 3, d = idx[i + 2] * 3, ux = xyz[b] - xyz[a], uy = xyz[b + 1] - xyz[a + 1], uz = xyz[b + 2] - xyz[a + 2], vx = xyz[d] - xyz[a], vy = xyz[d + 1] - xyz[a + 1], vz = xyz[d + 2] - xyz[a + 2];
       const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
@@ -260,14 +259,13 @@ export class Hew {
       let N = [sum[o] / l, sum[o + 1] / l, sum[o + 2] / l];
       if (rim.has(k) && push[k] === push[k]) N = this.leans(base, dir, k, cell, N);
       const q = k * 4, much = Math.min(1, Math.abs(push[k] || 0) * 4 + 0.6), M = [nk[q], nk[q + 1], nk[q + 2]].map((v, e) => (v / 127) * (1 - much) + N[e] * much), s = Math.hypot(M[0], M[1], M[2]) || 1;
-      for (let e = 0; e < 3; e++) { gk[q + e] = Math.round(N[e] * 127); nk[q + e] = Math.round((M[e] / s) * 127); }
-      gk[q + 3] = Math.round(deeps[k]); // (how the beds are laid there, afar.ts)
+      for (let e = 0; e < 3; e++) { bk[q + e] = Math.round(N[e] * 127); nk[q + e] = Math.round((M[e] / s) * 127); }
       paint[q + 3] *= 1 - 0.6 * Math.min(1, dark[k]);
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(xyz.slice(0, count * 3), 3));
     rest.forEach((q, m) => g.setAttribute(q.name, new THREE.BufferAttribute(out[m].slice(0, count * q.w), q.w, q.norm)));
-    g.setAttribute('gk', new THREE.BufferAttribute(gk, 4, true));
+    g.setAttribute('bk', new THREE.BufferAttribute(bk, 4, true));
     g.setIndex(new THREE.BufferAttribute(idx, 1));
     g.computeBoundingSphere();
     g.computeBoundingBox();

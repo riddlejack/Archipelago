@@ -15,7 +15,7 @@ No photo? A latitude and longitude is enough for your block or your town. A fold
     python -m photocopy make holiday.jpg
     python -m photocopy view worlds/holiday
 
-Python 3.11 or later. No accounts, no keys, no graphics card to build with; a world takes two to five minutes. The download is some 330 MB: scanned stone, bark, earth and plants that every world draws on, and the six islands.
+Python 3.11 or later and about 6 GB of free memory. No accounts, no keys, no graphics card to build with; a world takes two to five minutes. The download is some 330 MB: scanned stone, bark, earth and plants that every world draws on, and the six islands.
 
 **With an agent:** point Claude Code, Codex or any coding agent at this repository, hand it a photo and say "make this place". [The skill](skills/photocopy/SKILL.md) tells it how to find out where a photo was taken when the file does not say, how to check the match with its own eyes, and what to do when a photo is hard.
 
@@ -50,7 +50,7 @@ Python 3.11 or later. No accounts, no keys, no graphics card to build with; a wo
 
 A phone's compass can be 45 degrees out inside a car. So the compass is only a hint. Photocopy marches rays out from the spot over the surveyed ground, 120 km in every direction, to get the skyline that must be there. It slides that skyline over the photo's edges at every quarter of a degree, every tilt and roll, and takes the one that fits and falls apart on either side. Then the whole outline of the place, ridges, tree tops, roofs, shores and roads, is drawn onto the photo's own edges until position, direction and lens settle. On clear mountain views it ends within a pixel at 1600 across. Every result comes with a picture of the lines over the photo, so you can judge for yourself.
 
-It also reads what each part of the photo shows, water, sand, rock, trees, houses, road, with a small network that runs on your machine, and turns the map under it until the kinds agree. On a river bank or a clifftop that finds the very spot, by how much of the water shows. Given Ansel Adams' 1942 picture of the Snake River and a guess, it walked 53 metres down the slope to where his river lies in the right place.
+It also reads what each part of the photo shows, water, sand, rock, trees, houses, road, with a small network that runs on your machine, and turns the map under it until the kinds agree. On a river bank or a clifftop that finds the very spot, by how much of the water shows. Given Ansel Adams' 1942 picture of the Snake River and a guess, it walked 45 metres down the slope to where his river lies in the right place.
 
 A street has no skyline worth the name. There it goes by the corners and roof lines of the houses, from every spot nearby and from the windows and roofs above it. It found by itself that a 1995 picture of Ludlow Street in New York was shot from fifteen metres up.
 

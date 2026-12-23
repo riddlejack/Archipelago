@@ -1,6 +1,7 @@
 // Draws what people have with them: one mesh for each kind of thing and level of detail, filled again every frame with
 // whichever are in reach. Nothing is made while it runs.
 import * as THREE from 'three/webgpu';
+import { solid } from './casters';
 import { Fn, attribute, cos, cross, faceDirection, float, floor, mix, mod, normalize, positionGeometry, positionWorld, select, sin, step, transformNormalToView, varying, vec3, vec4 } from './nodes';
 import { indoors, lampLight } from './lamplight';
 import { GEAR, type Gear, type GearName } from './doings-props';
@@ -11,7 +12,7 @@ type N = any;
 const unpack = (h: N): N => vec3(floor(h.div(65536)), floor(mod(h.div(256), 256)), mod(h, 256)).div(255);
 
 function material(): THREE.MeshStandardNodeMaterial {
-  const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide });
+  const m = solid(new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide }));
   const at = attribute('at', 'vec4') as N, rot = attribute('rot', 'vec4') as N, more = attribute('more', 'vec4') as N, spin = attribute('spin', 'vec3') as N, stuff = varying(attribute('stuff', 'vec3')) as N;
   const turn = (v: N): N => v.add(cross(rot.xyz, cross(rot.xyz, v).add(v.mul(rot.w))).mul(2));
   // wheels and cranks go round by how far the thing has rolled
@@ -28,7 +29,7 @@ function material(): THREE.MeshStandardNodeMaterial {
     return turn(v);
   })();
   m.normalNode = transformNormalToView(normalize(varying(n))).mul(faceDirection);
-  const paint = varying(attribute('paint', 'vec3')) as N, one = varying(unpack(more.x)) as N, two = varying(unpack(more.y)) as N, own = step(stuff.z, 0.5), second = step(1.5, stuff.z).mul(step(stuff.z, 2.5)), alight = step(2.5, stuff.z);
+  const paint = varying(attribute('paint', 'vec3')) as N, one = varying(unpack(more.x)) as N, two = varying(unpack(more.y)) as N, own = step(stuff.z, 0.5).add(step(3.5, stuff.z)), second = step(1.5, stuff.z).mul(step(stuff.z, 2.5)), alight = step(2.5, stuff.z);
   const dye = mix(one.mul(one), two.mul(two), second) as N, col = paint.mul(mix(dye, vec3(1), own)).toVar();
   m.colorNode = vec4(col, 1);
   m.roughnessNode = stuff.x;

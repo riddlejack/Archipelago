@@ -2,6 +2,7 @@
 // how it is turned. Its corners are drawn as many as the distance asks for; what lies between two of them is in the pictures, and what is finer
 // than their pixels is the grain of such rock (grain.ts).
 import * as THREE from 'three/webgpu';
+import { solid } from './casters';
 import { Fn, attribute, cameraPosition, dFdx, dFdy, dot, float, length, max, normalize, positionWorld, property, smoothstep, texture, transformNormalToView, varying, vec3, vec4 } from './nodes';
 import type { Source } from './load';
 import type { Afar } from './afar';
@@ -121,7 +122,7 @@ export class BigWall {
 }
 
 function rock(d: BigWallDoc, colour: THREE.Texture, turn: THREE.Texture, G: Grain | null, sun: N | null, far: Afar | null): THREE.MeshStandardNodeMaterial {
-  const mat = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide });
+  const mat = solid(new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide }));
   const uv = varying(attribute('onWall', 'vec2')) as N, looks = varying(attribute('looks', 'vec3')) as N;
   const pN = property('vec3', 'wN'), pR = property('float', 'wR'), pA = property('float', 'wA'), pL = property('float', 'wL');
   mat.colorNode = Fn(() => {

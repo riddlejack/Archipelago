@@ -212,9 +212,12 @@ def zone(w, x: np.ndarray, z: np.ndarray, h: np.ndarray | None = None) -> np.nda
         if h is not None:
             shown, k = one.get("whole", one["full"]), max(1, round(1 / one["cell"]))
             small = ndimage.maximum_filter(shown[::k, ::k], 9)  # four metres past its rim
-            top = len(small) - 1 - small[::-1].argmax(0)
-            i, q = np.floor((ndimage.maximum_filter(h, 5).reshape(-1)[m] - one["y"]) / one["cell"] / k).astype(int), np.minimum(j // k, small.shape[1] - 1)
-            on &= (i > top[q]) | small[np.clip(i, 0, len(small) - 1), q] & (i >= 0)
+            # (a steep square of land goes through many rows of the wall: it is the wall's if most of them are, and else shows in the gap)
+            row = lambda y: np.floor((y.reshape(-1)[m] - one["y"]) / one["cell"] / k).astype(int)
+            lo, hi, q = row(ndimage.minimum_filter(h, 3)), row(ndimage.maximum_filter(h, 3)), np.minimum(j // k, small.shape[1] - 1)
+            top, sums = len(small) - 1 - small[::-1].argmax(0), np.pad(np.cumsum(small, 0), ((1, 0), (0, 0)))
+            upto = lambda i: sums[np.clip(i, 0, len(small)), q] + np.maximum(0, i - 1 - top[q])
+            on &= upto(hi + 1) - upto(lo) > .6 * (hi + 1 - lo)
         out.reshape(-1)[m[on]] = True
     return out
 
