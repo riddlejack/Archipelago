@@ -55,6 +55,7 @@ export class Show {
       names: (on) => { this.marks.labels = on; },
       hour: (h) => { this.pass(false); this.hour(h); },
       pass: (on) => { this.chosen = true; this.pass(on); },
+      rain: (on) => app.pour(on ? 0.7 : 0),
       asItWas: () => { this.pass(false); this.time(this.then(app.photo.current)); },
       link: () => void this.link(),
       still: () => void this.still(),
@@ -72,6 +73,7 @@ export class Show {
     this.rig.onTap = (x, y) => this.tap(x, y);
     this.lampHandle();
     if (app.q.has('sound')) this.listen();
+    if (app.q.has('rain')) { this.ui.pressed('rain'); app.pour(Number(app.q.get('rain')) || 0.7, true); }
     if (app.q.has('day')) { this.chosen = true; this.pass(app.q.get('day') !== 'hold'); }
     this.hour(this.localHour(), false);
     addEventListener('keydown', (e) => {
@@ -87,6 +89,7 @@ export class Show {
       else if (e.code === 'KeyL') void this.expose();
       else if (e.code === 'KeyM') this.ui.pressed('sound');
       else if (e.code === 'KeyT') this.ui.pressed('pass');
+      else if (e.code === 'KeyK') this.ui.pressed('rain');
       else if (e.code === 'KeyH') document.body.toggleAttribute('data-ui');
       else if (e.code === 'Space' && app.photo.current) { e.preventDefault(); if (this.comparing) void this.sweep(this.lampAt > 0.5 ? 0 : 1); else void this.open(app.photo.current); }
       else if (n >= 1 && doc.photos[n - 1]) void this.open(doc.photos[n - 1]);
@@ -150,7 +153,7 @@ export class Show {
   private leaving = false;
   private baton(x = this.rig.pos.x, z = this.rig.pos.z): Baton {
     const { rig, app, ride } = this, a = app.doc.anchor;
-    return { ...spot(a, x, z), up: a.elevation, mode: ride.on ? 'ride' : 'walk', pose: rig.pose(), ride: ride.on ? ride.state : null, keys: rig.holding, ms: this.ms, passing: this.passing, chosen: this.chosen, clock: app.clock, eye: app.used, sound: this.sound.on, bare: !document.body.hasAttribute('data-ui') };
+    return { ...spot(a, x, z), up: a.elevation, mode: ride.on ? 'ride' : 'walk', pose: rig.pose(), ride: ride.on ? ride.state : null, keys: rig.holding, ms: this.ms, passing: this.passing, chosen: this.chosen, clock: app.clock, eye: app.used, sound: this.sound.on, rain: app.rain.hard, bare: !document.body.hasAttribute('data-ui') };
   }
   /** Look ahead for the edge, have what lies beyond it opened, and go over once there is more to see there than here. */
   private onward(dt: number): void {
@@ -205,6 +208,7 @@ export class Show {
     const p = plan(this.app.doc.anchor, b.lat, b.lon), y = b.pose.position[1] + b.up - this.app.doc.anchor.elevation;
     this.rig.set({ ...b.pose, position: [p.x, y, p.z] }, 'stand');
     this.time(b.ms);
+    if (b.rain !== this.app.rain.hard) { if (b.rain) this.ui.pressed('rain'); this.app.pour(b.rain, true); }
   }
 
   // ---------------------------------------------------------------- moving through it
@@ -377,6 +381,7 @@ export class Show {
     for (const a of [...this.anims]) if (!a(dt)) this.anims.delete(a);
     this.rig.update(dt);
     this.elapse(dt);
+    this.app.rain.step(dt, this.app.clock);
     this.onward(dt);
     if (this.ride.on && this.rig.mode === 'ride') {
       const r = this.ride;

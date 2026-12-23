@@ -17,7 +17,7 @@ type RideState = Ride['state'];
 export interface Baton {
   lat: number; lon: number; up: number;
   mode: 'ride' | 'walk'; pose: Pose; ride: RideState | null; keys: string[];
-  ms: number; passing: boolean; chosen: boolean; clock: number; eye: number; sound: boolean; bare: boolean;
+  ms: number; passing: boolean; chosen: boolean; clock: number; eye: number; sound: boolean; rain: number; bare: boolean;
 }
 
 const D = Math.PI / 180, A = 6378137, E2 = 0.00669437999014;
@@ -88,7 +88,7 @@ export class Stage {
       this.drop();
       const doc = this.root.document, frame = doc.createElement('iframe'), u = new URL(this.root.location.href);
       u.hash = '';
-      for (const k of ['photo', 'ride', 'sound', 'day']) u.searchParams.delete(k);
+      for (const k of ['photo', 'ride', 'sound', 'day', 'rain']) u.searchParams.delete(k);
       u.searchParams.set('world', typeof w === 'string' ? w : './');
       u.searchParams.set('joined', '');
       this.giving = typeof w === 'string' ? null : w;

@@ -295,7 +295,7 @@ export class Ride {
       const out = Math.sin(this.lean) * K.eye * 0.85;
       r.pos.set(this.x + fx * K.ahead - fz * out, this.y + K.eye * Math.cos(this.lean) + this.slope * K.ahead + (this.kind === 'bicycle' || this.kind === 'ebike' ? 0.006 * Math.sin((this.came / 4.6) * 4 * Math.PI) * clamp(this.pushed, 0, 1) : 0), this.z + fz * K.ahead + fx * out);
       r.yaw = yaw + this.look.yaw + this.steer * clamp(s / 3, 0, 1) * 9;
-      r.pitch = clamp(tilt * (tilt < 0 ? 0.5 : 0.8) - 12 + this.look.pitch, -80, 75);
+      r.pitch = clamp(tilt * (tilt < 0 ? 0.5 : 0.8) - 11 + this.look.pitch, -80, 75);
       r.roll = (this.lean / D) * 0.42;
       return;
     }

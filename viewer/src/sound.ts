@@ -210,7 +210,7 @@ export class Sound implements Ear {
     const s = sun(air.lat, air.lon, ms), m = at.getUTCMonth() + 1;
     air.sun = s.alt; air.rising = s.az < 180; air.month = air.lat < 0 ? ((m + 5) % 12) + 1 : m;
     const swing = (h: number): number => 4 * Math.cos(((h - 15) / 12) * Math.PI);
-    air.warm = (w.temperature_2m ?? 15) + swing(this.hour) - swing(then.getUTCHours()); air.wet = air.warm > 1 ? w.precipitation ?? 0 : 0; air.wind = this.blow = w.wind_speed_10m ?? (doc.water as WaterDoc | undefined)?.wind ?? 3;
+    air.warm = (w.temperature_2m ?? 15) + swing(this.hour) - swing(then.getUTCHours()); air.wet = Math.max(air.warm > 1 ? w.precipitation ?? 0 : 0, 7 * (app.rain?.falling.value ?? 0) ** 1.5); air.wind = this.blow = w.wind_speed_10m ?? (doc.water as WaterDoc | undefined)?.wind ?? 3;
     this.toll();
     // walls round one, in twelve directions
     let hit = 0;

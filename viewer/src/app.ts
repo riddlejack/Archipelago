@@ -26,6 +26,7 @@ import { moon, sun } from './astro';
 import { Paving } from './paving';
 import { posesAhead } from './people';
 import { blind } from './person-look';
+import { Rain } from './rain';
 import { Street } from './street';
 import { Trimmings } from './trimmings';
 import { Rooftops } from './rooftops';
@@ -70,6 +71,7 @@ export class App {
   sticks = new Sticks();
   finish!: Finish;
   shutter!: Shutter;
+  rain!: Rain;
   show: Show | null = null;
   ready = false;
   /** seconds, for everything that moves; runs with the clock unless the page is held */
@@ -165,6 +167,7 @@ export class App {
     const p = (this.world = pass(this.scene, this.camera, { samples: 0 }));
     if (this.q.get('hollow') !== 'off') this.hollow = new Hollow();
     this.finish = makeFinish(p, this.camera, { reach: [0.2, 60], local: 0.24, middle: 0.55, sunLuminance: 1.3, hollow: this.hollow });
+    this.rain = new Rain(p, this.renderer, this.camera, this.sky, this.terrain, this.street, doc.rings[0]);
     this.photo = new PhotoLayer(this.src);
     this.photo.sun.value = this.sunAt(doc.photos[0]).alt;
     this.shutter = new Shutter(p.getTextureNode('output'));
@@ -217,6 +220,18 @@ export class App {
   private lost = 0;
   private readonly exposure = uniform(new THREE.Vector3(1, 1, 1));
   private readonly graded = new Map<PhotoDoc, number>();
+
+  private dry = -1;
+  /** Let it rain so hard (0 to 1) under a sky that has closed, or let it stop and give the sky back. `now`: with the street wet at once. */
+  pour(hard: number, now = false): void {
+    const c = this.sky.cover;
+    if (hard > 0 && this.dry < 0) this.dry = c.value;
+    this.rain.set(hard, now);
+    c.value = hard > 0 ? Math.max(this.dry, 0.9 + 0.1 * hard) : this.dry >= 0 ? this.dry : c.value;
+    if (hard <= 0) this.dry = -1;
+    clearTimeout(this.settle);
+    this.settle = window.setTimeout(() => this.sky.bake(), 120);
+  }
 
   /** Go by another world's clock from here on, with eyes as used to the light as they were there (stage.ts). */
   carry(clock: number, eye: number): void { this.clock = clock; this.lost = performance.now() / 1000 - clock; this.eye = eye; }
