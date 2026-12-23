@@ -68,6 +68,15 @@ def test_paint_keeps_its_hue_and_its_order(seen):
     assert right @ fronts.LUMA > 2 * (left @ fronts.LUMA)
 
 
+def test_a_wall_too_far_for_its_windows_still_gives_its_colour():
+    cam = Camera(1200, 800, 6.0, 7.0, 170.0, 0, 1, 0, 900.0)  # four and a half pixels a metre
+    im, sky = picture(cam)
+    got = fronts.read(street(), cam, im, dict(above=sky, free=np.ones(sky.shape, np.float32), near=None, camera=cam))
+    left, right = np.array(got["left"]["wall"]), np.array(got["right"]["wall"])
+    assert left[0] > 1.6 * left[2] and right @ fronts.LUMA > 1.6 * (left @ fronts.LUMA)
+    assert not any("bay" in t for t in got.values())
+
+
 def test_a_cornice_of_another_colour_is_found(seen):
     trim = np.array(seen[1]["middle"]["trim"])
     assert trim @ fronts.LUMA > 2 * np.array(seen[1]["middle"]["wall"]) @ fronts.LUMA
