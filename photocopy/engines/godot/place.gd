@@ -109,8 +109,6 @@ func dress(n: Node) -> void:
 				s.backlight = Color(.35, .4, .2)
 			if s.resource_name.begins_with("Leaves") or s.resource_name.begins_with("Trees far") or s.resource_name.begins_with("Ground"):
 				s.metallic_specular = .12 # living and loose ground is matt; held low, a plain surface would wear the sky
-			if s.resource_name == "Leaves of grass":
-				s.albedo_color = Color(.62, .62, .62).linear_to_srgb() # blades stand in each other's shade, too fine for the sun's shadows here
 			if s.resource_name.begins_with("Rock ") and facts.has("rock"): # the stone itself, for whoever stands close
 				var r := ShaderMaterial.new()
 				r.shader = load("res://rock.gdshader")

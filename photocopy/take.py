@@ -461,6 +461,8 @@ class _Handler(serve.Handler):
 
     def take_leaves(self, a, raw):
         self.taken.leaves[a["part"]] = np.frombuffer(raw, np.uint8).reshape(-1, int(a["width"]), 4)
+        if "even" in a:  # what takes the scan's own green off its blades
+            self.taken.leaves["grass-even"] = np.array([float(v) for v in a["even"].split(",")])
 
     def take_sky(self, a, raw):
         h = int(a["height"])
