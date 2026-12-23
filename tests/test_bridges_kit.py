@@ -92,3 +92,13 @@ def test_a_lookout_is_level_and_hangs_from_the_rock():
     M = built(b, spans.lookout)
     y = [m[i] for m in M.members for i in (1, 5)]
     assert min(y) > 45 and max(y) < 72  # nothing reaches for the valley floor
+
+
+def test_a_footprint_that_crosses_itself_still_gets_a_roof():
+    from shapely.geometry import Polygon
+    from photocopy import roofs
+
+    bow = Polygon([(0, 0), (20, 0), (20, 8), (9, 8), (9, 20), (12, 20), (12, 14), (0, 21)])
+    assert not bow.is_valid
+    _, rects = roofs.wings(bow)
+    assert rects and all(c > a and d > b for a, b, c, d in rects)
