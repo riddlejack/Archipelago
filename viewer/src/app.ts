@@ -8,6 +8,7 @@ import { Cliffs } from './cliffs';
 import { Grain } from './grain';
 import { Surfaces } from './materials';
 import { Relief } from './relief';
+import { Bridges } from './bridges';
 import { Buildings } from './facade';
 import { Trees } from './trees';
 import { Plants } from './plants';
@@ -40,6 +41,7 @@ export class App {
   terrain!: Terrain;
   cliffs!: Cliffs;
   buildings!: Buildings;
+  bridges!: Bridges;
   trees!: Trees;
   plants!: Plants;
   water!: Water;
@@ -89,6 +91,7 @@ export class App {
     const surfaces = doc.materials && this.q.get('rock') !== 'old' ? await Surfaces.load(this.src, doc.materials.list, doc.materials.steep) : null;
     const grain = surfaces && doc.cliffs?.kind && surfaces.at(doc.cliffs.kind) >= 0 ? new Grain(surfaces, doc.cliffs.kind) : null;
     [this.terrain, this.cliffs, this.buildings, this.trees] = await Promise.all([Terrain.load(this.src, doc, layers, reliefs), Cliffs.load(this.src, doc, layers, reliefs, grain, this.sky.sunDir), Buildings.load(this.src, doc, layers, this.sky), Trees.load(this.src, doc, this.sky, this.renderer)]);
+    this.bridges = await Bridges.load(this.src, doc, layers);
     this.water = await Water.load(this.src, doc, this.sky, this.renderer);
     this.plants = await Plants.load(this.src, doc, this.sky, this.terrain, layers, this.water);
     this.terrain.shadeFor(this.sky.sun.shadow);
@@ -98,7 +101,7 @@ export class App {
     this.street = await Street.load(doc, this.terrain, this.sky, this.buildings, this.trees, this.water, (x, z) => this.paving.lift(x, z));
     this.trimmings = new Trimmings(doc, this.buildings, this.terrain, (x, z) => this.street.plan?.solid(x, z) ?? false, layers, this.sky, this.q.has('hold'));
     this.rooftops = await Rooftops.load(this.src, doc, this.sky);
-    this.scene.add(this.trimmings.group, this.rooftops.group, this.terrain.group, this.paving.group, this.cliffs.group, this.buildings.group, this.trees.group, this.plants.group, this.water.group, this.street.group, this.rocks.group, this.life.group);
+    this.scene.add(this.trimmings.group, this.rooftops.group, this.terrain.group, this.paving.group, this.cliffs.group, this.buildings.group, this.bridges.group, this.trees.group, this.plants.group, this.water.group, this.street.group, this.rocks.group, this.life.group);
     this.sky.shade.over(this.terrain);
     this.sky.groundColour.value.copy(this.terrain.mean);
     await this.sky.like(doc.photos[0] ?? null, this.src, this.sunAt(doc.photos[0]));
@@ -208,6 +211,11 @@ export class App {
     return this.renderer.getDrawingBufferSize(new THREE.Vector2()).y * (this.world?.getResolutionScale() ?? 1);
   }
 
+  /** metres a drawn pixel covers, a metre away */
+  private metres(c: THREE.PerspectiveCamera): number {
+    return 2 / (c.projectionMatrix.elements[5] * Math.max(this.tall(), 1));
+  }
+
   pose(p: Pose): void {
     aim(this.camera, p);
   }
@@ -310,6 +318,7 @@ export class App {
   prepare(c: THREE.PerspectiveCamera): void {
     this.terrain.update(c);
     this.cliffs.update(c, this.tall());
+    this.bridges.update(c.position, this.metres(c));
     if (this.sky.update(c)) this.light();
     this.trees.update(c, true);
     this.plants.update(c, true);
@@ -360,6 +369,7 @@ export class App {
     if (e) this.clock = e.from + (e.seconds * e.n) / e.frames;
     else if (!this.q.has('hold')) this.clock = performance.now() / 1000 - this.lost;
     this.cliffs.update(this.camera, this.tall());
+    this.bridges.update(this.camera.position, this.metres(this.camera));
     this.terrain.update(this.camera, this.photo.fade.value > 0 || !this.show || this.show.rig.mode === 'stand' ? undefined : 0.0022);
     if (this.sky.update(this.camera)) this.light();
     this.trees.update(this.camera);

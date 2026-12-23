@@ -26,14 +26,14 @@ OLD = {"france", "italy", "iberia", "britain", "low", "germany", "alps", "east_e
 
 # name, country: what it is. spans are the openings between abutments; tower is metres over the deck; paint is the colour of its metal
 FAMOUS: list[tuple[str, str, dict]] = [
-    (r"golden gate bridge", "US", dict(kind="suspension", tower=152, main=1280, side=343, deck=77, paint="#b8402c")),
-    (r"brooklyn bridge", "US", dict(kind="suspension", tower=48, main=486, deck=43, side=284, towers="stone", stays=True, paint="#9c9078", stone="#a09a8e")),
+    (r"golden gate bridge", "US", dict(kind="suspension", tower=150, main=1280, side=343, deck=77, towers="deco", planes=(13.72,), truss=(-8.0, -.4), panel=7.62, every=15.24, cable=.92, near=3.0, fender=True, lamps=True, paint="#b0412f", stone="#a8a296")),
+    (r"brooklyn bridge", "US", dict(kind="suspension", tower=48, main=486, deck=43, side=284, towers="stone", stays=True, planes=(13.2, 3.1), panel=2.29, every=2.29, cable=.40, near=6.0, land=4.5, prom=4.3, paint="#9a7b66", stone="#857c6d")),
     (r"manhattan bridge", "US", dict(kind="suspension", tower=62, main=448, side=221, deck=45, paint="#4f7390")),
     (r"williamsburg bridge", "US", dict(kind="suspension", tower=60, main=488, side=182, paint="#7b5c55")),
     (r"george washington bridge", "US", dict(kind="suspension", tower=118, main=1067, side=190, deck=69, paint="#8f979b")),
     (r"verrazz?ano", "US", dict(kind="suspension", tower=140, main=1298, side=370, deck=74, paint="#8f979b")),
     (r"bay bridge", "US", dict(kind="suspension", tower=90, main=704, side=354, paint="#8f979b")),
-    (r"tower bridge", "GB", dict(kind="towers", tower=50, paint="#5f93b3", stone="#b7ab93")),
+    (r"tower bridge", "GB", dict(kind="towers", build="tower bridge", tower=54, paint="#2f86ad", stone="#94897a")),
     (r"westminster bridge", "GB", dict(kind="ribs", spans=7, paint="#4c7a5a")),
     (r"lambeth bridge", "GB", dict(kind="ribs", spans=5, paint="#9a3b32")),
     (r"southwark bridge", "GB", dict(kind="ribs", spans=5, paint="#5c8a75")),
@@ -746,6 +746,19 @@ def deck_height(w, x, z):
             q[near] = np.fmax(q[near], b.deck(s))
             y = q.reshape(np.shape(x))
     return y
+
+
+TIDES = {"GB": 5.0, "IE": 3.6, "FR": 5.0, "BE": 4.2, "NL": 2.6, "DE": 3.0, "PT": 2.8, "KR": 4.5, "IN": 3.5, "AU": 1.6, "NZ": 2.2, "CA": 3.0, "BR": 1.6, "US": 1.7, "JP": 1.3, "CN": 2.5, "NO": 1.6, "IS": 3.0}
+STILL = {"IT", "GR", "HR", "ME", "AL", "TR", "BG", "RO", "MT", "CY", "IL", "LB", "TN", "SE", "FI", "EE", "LV", "LT", "PL", "GE", "HU", "CZ", "AT", "CH"}
+
+
+def tide(w) -> float:
+    """How far the water at the foot of a pier goes up and down, metres: spring tides near the sea, else what a river's level leaves on its walls."""
+    cc = (w.place.get("cc") or "").upper()
+    levels = [b.more["water"] + w.origin_elevation for b in w.data.get("bridges") or [] if "water" in b.more]
+    if not levels or min(levels) > 7 or cc in STILL or cc in ("FR", "ES") and w.frame.lon > 3 and w.frame.lat < 45:
+        return .4
+    return TIDES.get(cc, 1.4)
 
 
 def carriageway(w, geom, width: float) -> float:

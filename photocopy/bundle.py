@@ -190,6 +190,18 @@ def _houses(W: Writer, m: dict) -> dict:
                 shops=m.get("shops") or [], shop_row=m.get("shop_row", 0), **(dict(items=W.bin("b_items", m["items"])) if len(m.get("items", ())) else {}))
 
 
+def _spans(w: World, W: Writer) -> dict | None:
+    """What carries the bridges (kit.py): solid parts, and members one by one."""
+    m, out = w.data.get("spans"), {}
+    if not m:
+        return None
+    if "index" in m:
+        out["mesh"] = dict(vertices=len(m["position"]), **{k: W.bin(f"br_{k}", m[k]) for k in ("position", "normal", "stuff", "colour", "size", "water", "index", "spans")})
+    if "members" in m:
+        out["members"] = dict(count=len(m["members"]), file=W.bin("br_members", m["members"].T.astype(np.float32).T), groups=W.bin("br_groups", m["groups"]))
+    return out | dict(tide=bridges.tide(w))
+
+
 def write(w: World, out: Path, title: str | None = None, ident: str | None = None, photos: list | None = None, precise: bool = True) -> dict:
     W = Writer(out)
     fine: Grid = w.data["fine"]
@@ -239,6 +251,8 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
     doc["ocean"] = dict(level=round(-w.origin_elevation, 2)) if w.data.get("ocean") else None
     if w.data.get("bridges"):
         doc["decks"] = bridges.pack(w)
+        if held := _spans(w, W):
+            doc["bridges"] = held
     doc["streets"], doc["things"], doc["labels"] = _streets(w), _things(w), _labels(w)
     doc["peaks"] = [dict(name=p["name"], x=round(p["x"], 1), y=round(p["y"], 1), z=round(p["z"], 1), elevation=p.get("elevation")) for p in w.data["peaks"]]
     doc["photos"] = photos or []
