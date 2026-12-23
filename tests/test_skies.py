@@ -141,6 +141,11 @@ def test_a_fair_sky_is_rid_of_crumbs_and_of_the_shine_on_the_glass():
     assert out[85, 130] == pytest.approx(0.8, abs=0.01)
     assert out[38:48, 298:308].max() < 0.05 and out[30:90, 250:290].max() < 0.01
     assert out[283, 305] > 0.6
+    seen = np.ones_like(cloud, bool)
+    seen[60:160, 130:138] = False  # a post, before the cloud and before the blue under it
+    cloud[110:160, 126:142] = np.where(seen[110:160, 126:142], 0, 0.5)  # and the smear that filling it left
+    out = skies._tidy(cloud, el, seen)
+    assert out[85, 134] > 0.7 and out[130:160, 134].max() < 0.05
 
 
 def test_the_sky_behind_a_tree_is_mended_with_its_own_kind():
