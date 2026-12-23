@@ -54,10 +54,11 @@ What photos taught, and what is easy to get wrong:
 * The back of a leaf is paler than its face, on some kinds nearly white (`back`): that is what flickers in a white poplar or an olive.
 * A lobed leaf has a rib to every lobe and folds along each (`HANDS` in `leaves.py`: maple, plane, fig). One rib makes every leaf an oak's.
 * Bark changes up the trunk: a pine is grey at the foot and orange above, a cottonwood furrowed below and smooth and pale above (`upper`).
-
 * A limb is not a smooth bow. Where a side branch leaves, the limb turns the other way (`elbow`), and several stems grow out of one foot.
 * A feathered leaf is mostly gaps. If its leaflets are as broad as the space between them, from three metres it is a paddle, and the crown is solid.
 * A flower is a handful of round petals with a deeper throat, not a ragged scrap; a fruit is a ball (`flower=dict(ball=True, ...)`).
+* A leaf is not paper. Its ribs leave the midrib at a slant and bend toward the tip (`rise`), the blade stands up a little between them (`pleat`: .018 is a
+  leaf, .032 is corrugated iron), and it shines (`gloss`). On beech, hornbeam and elm the leaves lie in two flat rows (`ranks`).
 * A trunk doesn't widen like a skirt. It goes over into separate roots, and a kapok's stand out as plates (the whole part of `flute`, in tenths).
 
 ## What a pack is
@@ -79,6 +80,7 @@ gives way to the other.
 
 Further off a whole tree is one card with a picture of the specimen, taken as the world opens. That picture knows how near each part of the crown
 is, and so it shades itself by where the sun is: hollows between boughs are dark, and the side turned from the sun too.
+A still (`App.still`) has time, so there trees stay trees twice as far out and carry more of their leaves (`patience` in `viewer/src/trees.ts`).
 
 ## Shrubs and great-leaved herbs
 
