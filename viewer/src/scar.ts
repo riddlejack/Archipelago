@@ -44,6 +44,8 @@ class Line {
     const v = (k: number, c: number) => q[Math.min(n - 1, Math.max(0, k)) * 3 + c] / 100, tx = v(i + 2, 0) - v(i - 1, 0), tz = v(i + 2, 1) - v(i - 1, 1), l = Math.hypot(tx, tz) || 1;
     return { x: v(i, 0) * (1 - a) + v(i + 1, 0) * a, z: v(i, 1) * (1 - a) + v(i + 1, 1) * a, ox: -tz / l, oz: tx / l, tall: v(i, 2) * (1 - a) + v(i + 1, 2) * a };
   }
+  /** How sharply the edge stands out into the air here: 0 where it runs straight or bends in, 1 at a corner of a metre or less. */
+  juts(s: number): number { const a = this.at(Math.max(0, s - 0.6)), b = this.at(Math.min(this.long, s + 0.6)); return smooth(0.25, 1.1, (b.x - a.x) * (b.ox - a.ox) + (b.z - a.z) * (b.oz - a.oz)); }
   /** Whether a place is within a metre of the stretch from `a` to `b`. */
   near(x: number, z: number, a: number, b: number): boolean { for (let s = a; s <= b; s += 0.5) { const q = this.at(s); if (Math.hypot(q.x - x, q.z - z) < 1) return true; } return false; }
 
@@ -56,23 +58,26 @@ class Line {
     for (let u = -0.45; u <= 2.4; u += 0.075) { most = Math.max(most, top - h(u)); slope.push(most); }
     const own = (v: number) => { let i = 0; while (i < slope.length - 1 && slope[i] < v) i++; const a = i ? slope[i - 1] : 0, b = slope[i]; return -0.45 + 0.075 * (i ? i - 1 + (b > a ? Math.min(1, (v - a) / (b - a)) : 1) : 0); };
     const long = wavy(s / 1.7, id, 1) * 0.6 + wavy(s / 0.6, id, 2) * 0.4;
-    const tall = Math.max(0.3, Math.min(p.tall, most)), lip = own(0.45 * tall) + (0.09 + 0.22 * long) * end;
+    const tall = Math.max(0.3, Math.min(p.tall, most)), juts = this.juts(s);
+    // no more of it hangs than roots can hold, a hand or two; a corner has nothing to hold it on either side, and goes first
+    const lip = own((0.42 - 0.24 * juts) * tall) + (0.07 + 0.13 * long) * end * (1 - juts);
     // (it comes away a clod at a time, and where one has just gone there is a notch)
-    const gone = smooth(0.16, 0.24, wavy(s / 0.42, id, 11)) * 0.13, rag = (wavy(s / 0.17, id, 3) * 0.09 + wavy(s / 0.06, id, 4) * 0.035 - gone) * end, thick = 0.075 + 0.07 * wavy(s / 0.35, id, 5);
+    const gone = smooth(0.16, 0.24, wavy(s / 0.42, id, 11)) * 0.13, rag = (wavy(s / 0.17, id, 3) * 0.09 + wavy(s / 0.06, id, 4) * 0.035 - gone) * end, thick = 0.15 + 0.10 * wavy(s / 0.35, id, 5);
     const out: number[][] = [], put = (u: number, y: number, light: number, flat: number, deep: number) => out.push([u, y, light, flat, deep]);
     // the turf, from where it lies on the ground to where it hangs
     for (const t of fine ? [0, 0.25, 0.5, 0.75, 0.92] : [0, 0.6]) {
-      const u = -0.6 + (lip + rag + 0.6) * t, sag = 0.05 * t * t + 0.03 * wavy(s / 0.25, u * 4, 6) * t;
+      const u = -0.6 + (lip + rag + 0.6) * t, sag = 0.10 * t ** 4 + 0.03 * wavy(s / 0.25, u * 4, 6) * t;
       put(u, Math.max(h(u) + 0.012 * smooth(0, 0.2, t), top - sag) - (t ? 0 : 0.03), 1, 1, 0);
     }
-    put(lip + rag, top - 0.05 - 0.35 * thick, 0.85, 0.5, thick * 0.5);
-    put(lip + rag - 0.035 * end, top - 0.05 - thick, 0.4, 0, thick);
+    put(lip + rag, top - 0.10 - 0.3 * thick, 0.85, 0.5, thick * 0.5);
+    put(lip + rag - 0.02 * end, top - 0.08 - 0.7 * thick, 0.65, 0, thick * 0.8);
+    put(lip + rag * 0.6 - 0.05 * end, top - 0.08 - thick, 0.45, 0, thick);
     // the face: hollowed under the roots, broken into clods, and further out below, where it has not yet all come away
     const from = thick + 0.09, to = tall * (1.02 + 0.25 * long), n = fine ? 20 : 4;
     let u = lip, y = top;
     for (let k = 0; k <= n; k++) {
       const v = from + (to - from) * (k / n) ** (fine ? 0.9 : 1), f = v / to;
-      const hollow = (0.13 + 0.12 * wavy(s / 0.9, id, 8)) * end * smooth(0, 0.22, f) * (1 - 0.85 * smooth(0.35, 1.02, f));
+      const hollow = (0.09 + 0.10 * wavy(s / 0.9, id, 8)) * end * smooth(0, 0.22, f) * (1 - 0.85 * smooth(0.35, 1.02, f));
       const beds = 0.035 * wavy((top - v) * 7, id, 9), rough = fine ? 0.13 * clods(s / 0.31, (top - v) / 0.22, id) + 0.05 * clods(s / 0.10, (top - v) / 0.08, id + 3) : 0;
       const ribs = 0.11 * wavy(s / 0.7 + v * 0.3, v * 0.7, id + 5);
       u = Math.max(own(v) + 0.02 * end - 0.06 * (1 - end), lip - hollow - 0.02 + (beds + ribs + rough) * end * smooth(0, 0.12, f));
