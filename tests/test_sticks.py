@@ -214,3 +214,20 @@ def test_a_chip_of_wood_beside_a_log_goes_with_it():
     a[300:330, 600:630] = 255  # a sign further on
     left = sticks.without(a, of)
     assert not left[:, :500].any() and left[315, 615]
+
+
+def test_a_brace_lies_on_the_side_of_the_rails_the_photo_has_it():
+    r = lambda v: np.full(8, float(v))
+    rails = [(sticks.Stick(np.array([100., y]), np.array([500., y]), r(8)), np.array([.1, .1])) for y in (120., 200., 280.)]
+    brace = (sticks.Stick(np.array([140., 330.]), np.array([460., 70.]), r(8)), np.array([.1, .1]))
+    for first in (True, False):
+        im = np.full((400, 600, 3), 200, np.uint8)
+        for what in ("rails", "brace") if first else ("brace", "rails"):
+            if what == "brace":
+                cv2.line(im, (140, 330), (460, 70), (60, 60, 60), 16)
+            else:
+                for s, _ in rails:
+                    cv2.line(im, tuple(s.a.astype(int).tolist()), tuple(s.b.astype(int).tolist()), (120, 120, 120), 16)
+        got = sticks._braced([*rails, brace], im, 800.)
+        assert all((n == m).all() for (_, n), (_, m) in zip(got[:3], rails))
+        assert (got[3][1].mean() > .101) == first and (got[3][1].mean() < .099) == (not first)
