@@ -569,8 +569,9 @@ def _wall(j, M, b, p, q, d, L, pts, ts, ys, g, face, foot, k, along, style, rng,
             told = j.tags.get("told") or {}
             at, on = told.get("landing"), told.get("escape")
             at = at.get(faces(*d)) if isinstance(at, dict) else at
+            at, over = (at[0], int(at[1]) - int(at[0]) + 1) if isinstance(at, list) else (at, 0)
             if not isinstance(on, dict) or on.get(faces(*d)):
-                dress += 32 * (1 + (free[len(free) // 2] if at is None else min(max(int(at), 0), n - 1)))
+                dress += 32 * (1 + (free[len(free) // 2] if at is None else min(max(int(at), 0), n - 1, 14))) + 512 * min(max(over, 0), 6)
     elif face in (BACK, SIDE) and n and f.balcony in (fa.LOGGIA, fa.SLAB, fa.TIMBER) and style["balcony"] and face == BACK:
         dress = style["balcony"]
     if f.ac and n and style["chance"][3] < 0.8:
