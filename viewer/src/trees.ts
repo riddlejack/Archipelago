@@ -31,7 +31,7 @@ type N = any;
 
 const VARS = 3; // specimens of each species
 const ROWS = VARS + 1; // and a grove of them, which stands for a piece of far wood
-const WIDE = 1024, FACTS = 8, MANY = 80, HEAD = FACTS * MANY; // the texture of grown wood: a row of facts per species, then the specimens
+const WIDE = 1024, FACTS = 10, MANY = 80, HEAD = FACTS * MANY; // the texture of grown wood: a row of facts per species, then the specimens
 const TILE = 160; // metres of ground looked over at once
 const MOST = 330_000; // trees, once the far records are parted
 const PER = 1023; // trees along a row of the texture of trees, three texels each
@@ -184,7 +184,8 @@ export class Trees {
       const sp = this.sorts[id], bare = sp.cell === CELL.bare, pack = id < BANK ? null : this.packs[id - BANK], twig = this.sheet.drawn.get(sp.cell) ?? 0, tile = pack?.doc.tile;
       this.woody[i] = kinds[id].cards / sp.cards;
       w.set([sp.r, sp.h, sp.cards, sp.form === 'palm' ? 1 : 0, ...sp.bark[0], sp.skin, ...sp.bark[1], sp.through, sp.gloss, sp.base, bare ? 1 : 0, stand(sp).wide, ...(sp.bloom ?? sp.twig ?? [0.070, 0.052, 0.036]), 0, ...(sp.twig ?? [0.070, 0.052, 0.036]), pack?.units[0]?.n && !bare ? 1 : 0,
-        tile ? this.barks.layer.get(tile.file)! : -1, tile ? tile.metres[1] / tile.metres[0] : 1, tile?.depth ?? 0, tile ? pack.doc.flute ?? 0.03 : 0, pack && !pack.doc.frond && !bare ? 1 : 0, 0, 0, 0], i * FACTS * 4);
+        tile ? this.barks.layer.get(tile.file)! : -1, tile ? tile.metres[1] / tile.metres[0] : 1, tile?.depth ?? 0, tile ? pack.doc.flute ?? 0.03 : 0, pack && !pack.doc.frond && !bare ? 1 : 0, 0, 0, 0,
+        ...(pack?.doc.upper ?? [0, 0, 0, 0]), ...(pack?.doc.under ?? [1.18, 1.12, 1.35]), 0], i * FACTS * 4);
       for (let v = 0; v < VARS; v++) {
         const at = HEAD + (i * ROWS + v) * TEXELS;
         if (pack) unpack(pack, v, w, at, this.sheet.packs[packs.indexOf(pack)], bare ? { cards: sp.cards, cell: twig, grow: 1.2 } : undefined);
@@ -291,7 +292,7 @@ export class Trees {
    * A tree from the library wears a photograph of bark; one grown here has its bark made up.
    */
   private barkSkin(slot: N, run: N, y: N): N {
-    const s = int(slot.add(0.5)).div(ROWS).mul(FACTS), light = varying(this.at(s.add(1))), dark = varying(this.at(s.add(2))), layer = varying(this.at(s.add(6)).x);
+    const s = int(slot.add(0.5)).div(ROWS).mul(FACTS), upper = varying(this.at(s.add(8))), light = varying(this.at(s.add(1))), dark = varying(this.at(s.add(2))), layer = varying(this.at(s.add(6)).x);
     const skin = light.w, ang = uv().x.mul(run.z), up = run.x, at = vec2(ang, up), gx = dFdx(at), gy = dFdy(at), look = (u: number, v: number) => texture(noiseTexture(), at.mul(vec2(u, v))).grad(gx.mul(vec2(u, v)), gy.mul(vec2(u, v)));
     return Fn(() => {
       const out = vec4(0).toVar();
@@ -299,7 +300,7 @@ export class Trees {
         const c = this.tile(at, layer, gx, gy).toVar(), k = pow(clamp(c.a.mul(1.25).sub(0.05), 0, 1), 0.8);
         // broad stains, so that no tile is seen to come again up a trunk
         const stain = look(0.41, 0.13).g.mul(0.55).add(0.72);
-        out.assign(vec4(pow(c.rgb, vec3(2.2)).mul(2).mul(mix(dark.rgb, light.rgb, k.mul(0.65).add(0.35))).mul(stain), c.a));
+        out.assign(vec4(pow(c.rgb, vec3(2.2)).mul(2).mul(this.higher(upper, y.add(look(0.5, 0.4).g.sub(0.5).mul(0.16)), mix(dark.rgb, light.rgb, k.mul(0.65).add(0.35)), k)).mul(stain), c.a));
       }).Else(() => {
         // furrows run up the trunk, broken here and there; plates are as wide as tall; smooth bark is scarred across
         const furrow = look(1, 0.20).g.mul(0.66).add(look(1, 0.42).b.mul(0.34)), plate = look(0.5, 0.5).g.mul(0.6).add(look(1.0, 1.1).b.mul(0.4));
@@ -315,6 +316,8 @@ export class Trees {
       return out;
     })();
   }
+  /** Another bark's colour from some height up: a birch white over its black foot, a pine orange, the green neck of a royal palm. */
+  private higher(upper: N, y: N, col: N, k: N): N { return mix(col, upper.rgb.mul(k.mul(0.35).add(0.65)), step(1e-4, upper.w).mul(smoothstep(-0.12, 0.12, y.div(max(upper.w, 1e-4)).sub(1)))); }
   private tile(at: N, layer: N, gx: N, gy: N, size = 1): N { return texture(this.barks.texture, at.mul(size)).depth(int(layer.add(0.5))).grad(gx.mul(size), gy.mul(size)); }
 
   /** How a photographed bark leans, near by: how fast it rises round the trunk and up it (metres a metre), and how dark its finest cracks are. */
@@ -432,7 +435,9 @@ export class Trees {
     const n = near ? normalize(normalize(nW).add(uW.mul(nm.x).mul(0.4)).add(vW.mul(nm.y).mul(0.4))) : normalize(normalize(nW).mul(0.60).add(uW.mul(nm.x)).add(vW.mul(nm.y)).add(front.mul(sqrt(max(oneMinus(dot(nm, nm)), 0)).mul(0.35))));
     m.normalNode = transformNormalToView(n);
     const soft = smoothstep(0.40, 0.60, f.z), bloom = near ? petal : smoothstep(0.78, 0.92, f.z), leaf = soft.mul(oneMinus(bloom)), paint = pow(s.rgb.mul(1.3704), vec3(3.4)).mul(lit), head = slot.div(ROWS).mul(FACTS), bits = varying(this.at(head.add(5))).rgb, petals = varying(this.at(head.add(4))).rgb; // flowers let light through as leaves do
-    const col = mix(paint.mul(mix(bits, petals, bloom)), own.rgb.mul(hue(k.y)).mul(paint).mul(k.y.mul(0.40).add(0.80)).mul(mix(float(1), grain.mul(0.9).add(0.55), tiny.mul(0.7))), leaf);
+    // a single leaf shows its back to whoever stands under it; the pictures of twigs have theirs in them
+    const back = near ? mix(vec3(1), varying(this.at(head.add(9))).rgb, step(dot(cross(vW, uW), toEye), 0)) : vec3(1);
+    const col = mix(paint.mul(mix(bits, petals, bloom)), own.rgb.mul(hue(k.y)).mul(paint).mul(k.y.mul(0.40).add(0.80)).mul(mix(float(1), grain.mul(0.9).add(0.55), tiny.mul(0.7))).mul(back), leaf);
     const snow = snowed(vM.w, normalize(nW).y.add(k.y.mul(0.5)).sub(0.35).sub(own.w.mul(0.35)), k.x).toVar();
     // the card the sun sees is not the card the eye sees: a twig asks for its shade from a little sunward of itself
     m.receivedShadowPositionNode = positionWorld.add(vec3(sky.sunDir).mul(near ? float(0.3) : varying(L.round).mul(0.9)));

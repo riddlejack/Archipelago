@@ -342,6 +342,9 @@ def bark(ident: str, px: int = 1024):
     up = np.asarray(im.crop((0, h // 2, w, h)).convert("F").resize((px, px * h // 2 // w), Image.Resampling.LANCZOS), float) / 255
     # its own colours, darkest in the furrows
     light, dark = np.array(a["bark"][0]), np.array(a["bark"][1])
+    if "upper" in a:  # the picture holds the lighter of the two colours it has below and above; `_wood` takes it down to each
+        most = np.maximum(light, a["upper"][:3])
+        dark, light = dark * most / light, most
     k = np.clip(up * 1.25 - .05, 0, 1)[..., None] ** .8
     lin = share**2.2 * 2 * (dark + (light - dark) * (.35 + .65 * k))
     m = b["metres"][0] / px
@@ -351,8 +354,9 @@ def bark(ident: str, px: int = 1024):
     return Image.fromarray((_srgb(lin) * 255 + .5).astype(np.uint8)), Image.fromarray(((n * .5 + .5) * 255 + .5).astype(np.uint8)), b["metres"]
 
 
-def _wood(tubes: list, metres: list[float], flute: float, foot: float) -> dict:
-    """Trunk and limbs as one mesh with bark laid round them. flute: how deep the trunk's folds are, as a share of its radius."""
+def _wood(tubes: list, metres: list[float], flute: float, foot: float, change: tuple | None = None) -> dict:
+    """Trunk and limbs as one mesh with bark laid round them. flute: how deep the trunk's folds are, as a share of its radius.
+    change: its colour at the foot, its colour higher up, and at what height the one gives way to the other."""
     P, N, T, F, at = [], [], [], [], 0
     rng = np.random.default_rng(4)
     for j, (line, rad, way, _) in enumerate(tubes):
@@ -399,7 +403,13 @@ def _wood(tubes: list, metres: list[float], flute: float, foot: float) -> dict:
     a, b, c = P[F[:, 0]], P[F[:, 1]], P[F[:, 2]]
     back = (np.cross(b - a, c - a) * N[F[:, 0]]).sum(1) < 0
     F[back] = F[back][:, ::-1]
-    return dict(tri=F, POSITION=P.astype(np.float32), NORMAL=N.astype(np.float32), TEXCOORD_0=np.vstack(T).astype(np.float32))
+    out = dict(tri=F, POSITION=P.astype(np.float32), NORMAL=N.astype(np.float32), TEXCOORD_0=np.vstack(T).astype(np.float32))
+    if change:
+        low, high, y = change
+        a = np.arctan2(P[:, 2], P[:, 0])  # it gives way in tongues, not along a line
+        t = np.clip((P[:, 1] / y - 1 + .16 * np.sin(a * 3 + 1) + .10 * np.sin(a * 7 + P[:, 1] * 2)) / .3 + .5, 0, 1)[:, None]
+        out["COLOR_0"] = (np.column_stack([low + (high - low) * t, np.ones(len(P))]) * 255 + .5).astype(np.uint8)
+    return out
 
 
 def _curve(p: np.ndarray, s: np.ndarray) -> np.ndarray:
@@ -411,7 +421,7 @@ def _curve(p: np.ndarray, s: np.ndarray) -> np.ndarray:
     return .5 * (2 * b + (c - a) * f + (2 * a - 5 * b + 4 * c - d) * f**2 + (3 * b - a - 3 * c + d) * f**3)
 
 
-def _leaves(s: dict, rng, most: int) -> tuple[dict, dict]:
+def _leaves(s: dict, rng, most: int, back=None) -> tuple[dict, dict]:
     """Every leaf of every twig, folded along its midrib and hung a little its own way; and the twigs' own wood."""
     k = s["cards"]
     P, N, T, C, W, w0 = [], [], [], [], [], 0
@@ -430,7 +440,7 @@ def _leaves(s: dict, rng, most: int) -> tuple[dict, dict]:
         if keep < 1:
             hold = rng.random(len(i)) < keep
             i, l = i[hold], l[hold]
-        grow = keep ** -.4 * np.clip(rng.lognormal(0, .14, len(i)), .6, 1.4)[:, None]
+        grow = keep ** -.3 * np.clip(rng.lognormal(0, .14, len(i)), .6, 1.4)[:, None]
         at = foot[i] + np.einsum("nij,nj->ni", M[i], t["foot"][l])
         x = np.einsum("nij,nj->ni", M[i], t["ahead"][l]) * grow
         y = np.einsum("nij,nj->ni", M[i], t["across"][l]) * grow
@@ -468,6 +478,18 @@ def _leaves(s: dict, rng, most: int) -> tuple[dict, dict]:
             WT.append(shoot[:, 3][None] * np.linalg.norm(M[:, :, 1], axis=1)[:, None])
     q = np.arange(sum(len(p) for p in P) // 6)[:, None] * 6
     tri = np.concatenate([q + [0, 4, 1], q + [0, 3, 4], q + [1, 5, 2], q + [1, 4, 5]], 1).reshape(-1, 3)
+    if back is not None:  # a leaf whose two sides differ is two leaves, back to back, each seen from its own side only
+        n6 = len(tri) // 4 * 6
+        tri = np.vstack([tri, tri[:, ::-1] + n6])
+        for part in (P, T):
+            part.append(np.vstack(part))
+        N.append(-np.vstack(N))
+        under = np.vstack(C).copy()
+        most = np.maximum(back, 1)
+        for c in C:
+            c[:, :3] /= most
+        under[:, :3] *= np.asarray(back) / most
+        C.append(under)
     leaf = dict(tri=tri, POSITION=np.vstack(P).astype(np.float32), NORMAL=np.vstack(N).astype(np.float32), TEXCOORD_0=np.vstack(T).astype(np.float32), COLOR_0=(np.vstack(C) * 255 + .5).astype(np.uint8))
     p, r = np.vstack(WP), np.vstack(WT)  # three-sided, which is as round as a twig looks
     d = np.gradient(p, axis=1)
@@ -496,7 +518,7 @@ def _fronds(s: dict) -> dict:
                 COLOR_0=(np.repeat(np.column_stack([t, t, t, np.ones(n)]), 4, 0) * 255 + .5).astype(np.uint8))
 
 
-def glb(ident: str, out: Path, which: int = 0, sprays: int | None = None, leaves: int = 110_000) -> int:
+def glb(ident: str, out: Path, which: int = 0, sprays: int | None = None, leaves: int = 130_000) -> int:
     """One tree as a .glb that Blender, Unity, Unreal, Godot or three.js opens: every leaf by itself, folded and cut out, and wood in
     photographed bark. `leaves` is the most it may have, `sprays` the most twigs; those that stay grow to cover for the rest. How many triangles it has."""
     from .gltf import Glb
@@ -504,16 +526,21 @@ def glb(ident: str, out: Path, which: int = 0, sprays: int | None = None, leaves
     if sprays and sprays < len(s["cards"]["middle"]):
         grow = (len(s["cards"]["middle"]) / sprays) ** .44
         s["cards"] = {k: v[:sprays] * (grow if k in ("breadth", "length", "depth") else 1) for k, v in s["cards"].items()}
-    wear = g.material("Leaves", g.texture(pictures(ident), "Leaves"), rough=.62, cut=True, both=True)
+    wear = g.material("Leaves", g.texture(pictures(ident), "Leaves"), rough=.62, cut=True, both=not a.get("backs"))
     if a.get("frond"):
         meshes = [(_fronds(s), wear)]
     else:
-        leaf, twig = _leaves(s, np.random.default_rng(7), leaves)
+        back = np.array(a.get("under", (1, 1, 1)))
+        leaf, twig = _leaves(s, np.random.default_rng(7), leaves, back if a.get("backs") else None)
         meshes = [(leaf, wear), (twig, g.material("Twigs", colour=tuple(np.round(a["twig"], 4).tolist()), rough=.9))]
     colour, lean, metres = bark(ident)
     skin = g.material("Bark", g.texture(colour, "Bark", repeat=True), rough=.92)
     g.doc["materials"][skin]["normalTexture"] = dict(index=g.texture(lean, "Bark relief", repeat=True, quality=92))
-    meshes.append((_wood(s["tubes"], metres, a.get("flute", .03), float(np.median(s["tubes"][0][1]))), skin))
+    change = None
+    if "upper" in a:
+        low, high = np.array(a["bark"][0]), np.array(a["upper"][:3])
+        change = low / np.maximum(low, high), high / np.maximum(low, high), a["upper"][3] * a["h"]
+    meshes.append((_wood(s["tubes"], metres, a.get("flute", .03), float(np.median(s["tubes"][0][1])), change), skin))
     g.node(f"{a['name']} ({a['latin']})", None, [g.primitive(m.pop("tri"), w, **m) for m, w in meshes if len(m["POSITION"])])
     g.doc["asset"]["copyright"] = "CC0 1.0. Bark from photographs by Poly Haven (CC0)"
     g.write(Path(out))

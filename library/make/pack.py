@@ -1,4 +1,5 @@
 """One species, made and packed for the viewer: `python library/make/pack.py [id ...]` (all of them without names).
+With SHAPE=1 only how the tree stands is made again, which takes seconds.
 
 What comes out, in photocopy/library/:
 
@@ -39,7 +40,7 @@ from PIL import Image
 import leaves
 from crowns import FORMS, LIMBS, LRINGS, RINGS, SPRAYS, lit
 
-OUT = HERE.parents[1] / "photocopy" / "library"
+OUT = Path(os.environ.get("OUT") or HERE.parents[1] / "photocopy" / "library")  # OUT: somewhere else, to try things
 SPECIMENS, PX, SHEET = 3, 256, 4
 UNITS = 150  # most leaves of one twig that are drawn one by one
 
@@ -144,13 +145,26 @@ def picture(shots: dict, usual: list) -> tuple[np.ndarray, np.ndarray, np.ndarra
     return _u8(rgb), _u8(a[..., 0]), _u8(half(np.dstack([face, kind])))
 
 
-def turned(m: leaves.Mesh, F: np.ndarray, mid) -> tuple[leaves.Mesh, list[float]]:
-    """A twig as seen along F's last row and filling the picture, and that picture's middle (right and up from `mid`) and half its sides."""
+def turned(m: leaves.Mesh, F: np.ndarray, mid) -> tuple[np.ndarray, list[float]]:
+    """What turns a twig so that it is seen along F's last row and fills the picture, and that picture's middle (right and up from `mid`) and half its sides."""
     v = (m.v - mid) @ F.T
     lo, hi = np.percentile(v[:, :2], .15, 0), np.percentile(v[:, :2], 99.85, 0)
     c, half = (lo + hi) / 2, np.maximum((hi - lo) / 2 / .97, .02)
-    v = np.column_stack([(v[:, 0] - c[0]) / half[0] / 2, (v[:, 1] - c[1]) / half[1] / 2 + .5, v[:, 2]])
-    return leaves.Mesh(v.astype(np.float32), m.f, m.uv, m.tint, m.what), [*c.tolist(), *half.tolist()]
+    M = np.eye(4)
+    M[:3, :3] = F * np.array([.5 / half[0], .5 / half[1], 1])[:, None]
+    M[:3, 3] = M[:3, :3] @ -np.asarray(mid) + [-c[0] / half[0] / 2, .5 - c[1] / half[1] / 2, 0]
+    return M, [*c.tolist(), *half.tolist()]
+
+
+def standing(ident: str, sp: dict) -> tuple[bytes, list[int]]:
+    """Its specimens: one from the open field, one between, one from a closed wood; and how many twigs each has."""
+    body, n = b"", []
+    for k in range(SPECIMENS):
+        t = FORMS[sp["form"]](sp, np.random.default_rng(seeded(ident) + 7 * k), [1.0, .55, .15][k])
+        t.cards = t.cards[:SPRAYS]
+        body += specimen(t)
+        n.append(len(t.cards))
+    return body, n
 
 
 def make(ident: str, sp: dict, tmp: Path) -> dict:
@@ -159,7 +173,7 @@ def make(ident: str, sp: dict, tmp: Path) -> dict:
     palm = sp["form"] == "palm"
     twigs, boxes = [], []
     bake.begin(20)
-    mats = bake.looks(.45 if "shape" in sp and not sp.get("compound") else .15)
+    mats = bake.looks(.45 if "shape" in sp and not sp.get("compound") else .15, sp.get("ribs", 8), under=under(sp))
     raw: list[list] = []  # by sheet: (shots, column, row)
 
     def shoot(m, px):
@@ -191,10 +205,12 @@ def make(ident: str, sp: dict, tmp: Path) -> dict:
             mid = np.array([0, .5, float(np.percentile(m.v[:, 2], [1, 99]).mean())])
             twigs.append(s)
             sheet, box = [], []
-            for j, F in enumerate(sides()):
-                t, b = turned(m, F, mid)
-                sheet.append((shoot(t, PX), j % SHEET, j // SHEET))
-                box.append([round(q, 4) for q in b])
+            ways = [turned(m, F, mid) for F in sides()]
+            o = bake.put(m)
+            for j, got in enumerate(bake.shoot(o, mats, (-.5, 0, .5, 1), (PX, PX), tmp, [w for w, _ in ways])):
+                sheet.append((got, j % SHEET, j // SHEET))
+                box.append([round(q, 4) for q in ways[j][1]])
+            bake.drop(o)
             boxes.append(dict(lift=round(float(mid[2]), 4), sides=box))
             wide = []
             for j in range(3):  # single leaves, no two alike; the last is a truss where there are flowers
@@ -222,20 +238,19 @@ def make(ident: str, sp: dict, tmp: Path) -> dict:
     OUT.mkdir(parents=True, exist_ok=True)
     Image.fromarray(np.hstack(colours)).save(OUT / f"{ident}.webp", quality=76, method=6)
     Image.fromarray(np.hstack(facts)).save(OUT / f"{ident}.n.webp", quality=84, method=6)
-    # specimens: one from the open field, one between, one from a closed wood
-    body, n = b"", []
-    for k in range(SPECIMENS):
-        t = FORMS[sp["form"]](sp, np.random.default_rng(seeded(ident) + 7 * k), [1.0, .55, .15][k])
-        t.cards = t.cards[:SPRAYS]
-        body += specimen(t)
-        n.append(len(t.cards))
+    body, n = standing(ident, sp)
     near = []
     for s in twigs:
-        pick = np.arange(len(s.at)) if len(s.at) <= UNITS else np.sort(np.random.default_rng(2).choice(len(s.at), UNITS, replace=False))
-        grow = np.cbrt(len(s.at) / len(pick))
+        most = int(UNITS / (1 + 2.3 * s.bloom.mean()))
+        pick = np.arange(len(s.at)) if len(s.at) <= most else np.sort(np.random.default_rng(2).choice(len(s.at), most, replace=False))
+        grow = np.cbrt(len(s.at) / len(pick)) * np.ones((len(pick), 1))
         grow = grow * np.where(s.bloom[pick], sp.get("flower", {}).get("grow", 1), 1)[:, None]
-        q = np.column_stack([s.at[pick], s.turn[pick][:, :, 0] * grow, s.turn[pick][:, :, 1] * grow])
-        near.append(np.clip(np.rint(q * 20000), -32767, 32767).astype("<i2").T.tobytes() + _u8(s.light[pick] / 2).tobytes() + s.bloom[pick].astype(np.uint8).tobytes())
+        F, bloom = s.turn[pick] * grow[..., None], s.bloom[pick]
+        # a truss of flowers is no leaf: three pictures of it, crossed, so that it is round from everywhere
+        across = [F[:, :, 1]] + [F[bloom][:, :, 1] * math.cos(t) + F[bloom][:, :, 2] * math.sin(t) for t in (math.pi / 3, 2 * math.pi / 3)]
+        again = np.concatenate([np.arange(len(pick)), np.tile(np.nonzero(bloom)[0], 2)])
+        q = np.column_stack([s.at[pick][again], F[again][:, :, 0], np.vstack(across)])
+        near.append(np.clip(np.rint(q * 20000), -32767, 32767).astype("<i2").T.tobytes() + _u8(s.light[pick][again] / 2).tobytes() + bloom[again].astype(np.uint8).tobytes())
     wood = [[[round(float(q), 4) for i in np.linspace(0, len(p) - 1, 4).astype(int) for q in (*p[i], r[i])] for p, r in sorted(s.wood, key=lambda w: -w[1][0] * len(w[0]))[:18]] for s in twigs]
     head = json.dumps(dict(v=2, specimens=SPECIMENS, rings=RINGS, lrings=LRINGS, units=[len(x) // 20 for x in near], twigs=boxes, wood=wood), separators=(",", ":")).encode()
     head += b" " * (-len(head) % 4)
@@ -244,7 +259,7 @@ def make(ident: str, sp: dict, tmp: Path) -> dict:
     lin_hex = lambda h: [round(float(v), 4) for v in leaves.linear(h)]
     size = sum((OUT / f"{ident}{e}").stat().st_size for e in (".bin.gz", ".webp", ".n.webp"))
     row = dict(name=sp["name"], latin=sp["latin"], kind="tree", look=sp["look"], h=sp["h"], r=sp["r"], sprays=min(n), leaf=tidy(usual[0]), twig=tidy(usual[1]), gloss=sp.get("gloss", .4), through=sp.get("through", .5), base=sp.get("base", .2), frond=palm,
-               bark=[lin_hex(sp["bark"][0]), lin_hex(sp["bark"][1])], scan=scan(sp), flute=sp.get("flute", .03), skin=sp.get("skin", 0), size=size, cover=round(sum(cover[:6]) / 6, 3))
+               **clad(sp), under=tidy(under(sp)), **(dict(backs=True) if "back" in sp else {}), skin=sp.get("skin", 0), size=size, cover=round(sum(cover[:6]) / 6, 3))
     if "autumn" in sp:
         row["autumn"] = [lin_hex(q) for q in sp["autumn"]]
     if "flower" in sp:
@@ -260,10 +275,37 @@ def scan(sp: dict) -> str:
     return sp.get("scan") or {1: "zelkova", 3: "palm_ringed", 4: "bluegum"}.get(sp.get("skin", 0)) or {"spruce": "pine_knotted", "pine": "pine", "cypress": "cypress", "juniper": "cedar", "oak": "ridged", "willow": "willow", "cottonwood": "willow_old", "palm": "palm"}.get(sp["look"], "furrowed")
 
 
+def under(sp: dict) -> list[float]:
+    """The back of a leaf against its face: `back` if the species is known for it, else a little paler and greyer, as most are."""
+    return (leaves.linear(sp["back"]) / sp["colour"]).tolist() if "back" in sp else [1.18, 1.12, 1.35]
+
+
+def clad(sp: dict) -> dict:
+    """What its trunk wears: a bark, its colours, and where another colour takes over higher up (`upper`)."""
+    lin = lambda h: [round(float(v), 4) for v in leaves.linear(h)]
+    up = sp.get("upper")
+    return dict(bark=[lin(sp["bark"][0]), lin(sp["bark"][1])], scan=scan(sp), flute=sp.get("flute", .03)) | (dict(upper=[*lin(up["colour"]), up["above"]]) if up else {})
+
+
+def reshape(ident: str, sp: dict) -> dict:
+    """Only how the tree stands, its twigs and pictures as they were: a few seconds, for trying things."""
+    f = OUT / f"{ident}.bin.gz"
+    raw = gzip.decompress(f.read_bytes())
+    head = json.loads(raw[4:4 + struct.unpack_from("<I", raw)[0]])
+    near = raw[len(raw) - 20 * sum(head["units"]):]
+    body, _ = standing(ident, sp)
+    f.write_bytes(gzip.compress(raw[:4 + struct.unpack_from("<I", raw)[0]] + body + near, 9, mtime=0))
+    row = json.loads((OUT / "index.json").read_text())["assets"][ident]
+    row.pop("upper", None)
+    return row | dict(h=sp["h"], r=sp["r"], base=sp.get("base", .2)) | clad(sp)
+
+
 def _one(ident: str) -> tuple[str, dict]:
     from species import SPECIES
+    if os.environ.get("SHAPE"):
+        return ident, reshape(ident, SPECIES[ident])
     with tempfile.TemporaryDirectory() as tmp:
-        return ident, make(ident, SPECIES[ident], Path(tmp))
+        return ident, make(ident, leaves.grouped(SPECIES[ident]), Path(tmp))
 
 
 def main(names: list[str]) -> None:

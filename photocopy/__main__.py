@@ -596,7 +596,7 @@ def show_library(a):
     if a.glb:
         a.glb.mkdir(parents=True, exist_ok=True)
         for k in dict.fromkeys(r["asset"] for r in rows if r["asset"]):
-            n = library.glb(k, a.glb / f"{k}.glb", sprays=a.sprays)
+            n = library.glb(k, a.glb / f"{k}.glb", sprays=a.sprays, leaves=a.leaves)
             print(f"{a.glb / k}.glb: {n:,} triangles", file=sys.stderr)
 
 
@@ -706,7 +706,8 @@ def main(argv=None):
     q.add_argument("--find", metavar="WORDS", help="only those whose name, Latin name or kin match")
     q.add_argument("--json", action="store_true", help="for programs")
     q.add_argument("--glb", type=Path, metavar="FOLDER", help="also write them there as .glb files, for Blender, Unity, Unreal, Godot or three.js")
-    q.add_argument("--sprays", type=int, help="thin the leaves of those files to so many cards a tree (at most 2800)")
+    q.add_argument("--leaves", type=int, default=130_000, help="the most leaves a tree in those files may have, each of 4 triangles")
+    q.add_argument("--sprays", type=int, help="the most twigs a tree in those files may have (at most 2800)")
     q.set_defaults(fn=show_library)
 
     from . import export

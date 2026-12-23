@@ -11,6 +11,8 @@ type Rgb = [number, number, number];
 export interface BankDoc {
   id: string; name: string; latin: string; look: string; h: number; r: number; sprays: number; leaf: Rgb; gloss: number; through: number; base: number; frond?: boolean; bark: [Rgb, Rgb]; skin: number;
   autumn?: Rgb[]; flower?: Rgb; months?: [number, number]; twig: Rgb; flute?: number;
+  /** the back of a leaf against its face; and the colour of the bark higher up, with the share of the height it begins at */
+  under?: Rgb; upper?: [number, number, number, number];
   /** the photographed bark it wears: one tile's file, how many metres it covers across and up, and how deep its furrows are */
   tile?: { file: string; metres: [number, number]; depth: number };
   files: { shape: string; image: string; facts: string };

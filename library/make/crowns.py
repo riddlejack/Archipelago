@@ -101,7 +101,7 @@ def _places(sp, rng, heart, base, h, R, n):
     clouds = sp.get("clouds")
     if clouds:  # heads of foliage at the ends of bare limbs, each as far from the rest as may be
         m = clouds["many"]
-        t = (np.arange(m) + rng.uniform(.1, .9, m)) / m
+        t = clouds.get("from", 0) + (1 - clouds.get("from", 0)) * (np.arange(m) + rng.uniform(.1, .9, m)) / m
         a = np.arange(m) * 2.39996 + rng.normal(0, .5, m)
         hub = at(t, a, rng.uniform(clouds.get("near", .45), .84, m))
         size = clouds["size"] * R * rng.uniform(.7, 1.3, m) * (.55 + .45 * outline(t))
@@ -126,6 +126,8 @@ def broad(sp: dict, rng, open_: float) -> Tree:
     h, R = sp["h"], sp["r"]
     tree = Tree(h, R)
     base = h * sp.get("base", .22) * (1.35 - .8 * open_ if sp.get("base", .22) < .45 else 1.1 - .15 * open_)  # a kind that stands on a tall bare trunk does so anywhere
+    if sp.get("base", .22) >= .14 and h > 8 and not sp.get("strands"):  # where people and deer walk under it, nothing grows lower than they reach
+        base = max(base, 2.6 + sp["spray"] * .4)
     lead, many = sp.get("leader", .45), sp.get("stems", 1) > 1
     top = base + (h - base) * lead if lead < .9 else h * .985
     heart = _heart(sp, rng, h, top)
@@ -277,7 +279,8 @@ def broad(sp: dict, rng, open_: float) -> Tree:
     mid = heart(base + (h - base) * .40)
     shade = {}
     strands = sp.get("strands")
-    for i, end, c in zip(slim, ends, each):
+    for q in rng.permutation(len(slim)) if strands else range(len(slim)):
+        i, end, c = slim[q], ends[q], each[q] if not strands else 1 + (ends[q] and rng.random() < .5)
         key = tuple((pos[i] // (R * .28)).astype(int))
         patch = shade.setdefault(key, rng.random())
         turn = rng.uniform(0, 6.283)
@@ -307,7 +310,7 @@ def broad(sp: dict, rng, open_: float) -> Tree:
                 reach = min(strands["long"] * rng.uniform(.45, 1.15), foot_[1] - h * strands.get("clear", .03) * rng.uniform(.5, 3))
                 p, d = foot_, unit(v * [1, .4, 1] + away * .5)
                 while reach > size * .45 and len(tree.cards) < m:
-                    d = unit(d * [.38, 1, .38] + [0, -strands.get("fall", 1.1), 0] + _any(rng) * .06)
+                    d = unit(d * [.62, 1, .62] + [0, -strands.get("fall", .9), 0] + _any(rng) * .06)
                     tree.twig(p, d, away + _any(rng) * .5, size, breadth, tone, sway + .2, 0, away, rng.random() < .5)
                     p = p + d * size * .93
                     reach -= size * .93

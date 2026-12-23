@@ -26,9 +26,9 @@ def stage(path: str, samples: int = int(os.environ.get('SAMPLES', 40))):
     s = bpy.context.scene
     s.render.engine = "CYCLES"
     s.cycles.device, s.cycles.samples, s.cycles.use_denoising = "CPU", samples, True
-    s.cycles.max_bounces, s.cycles.transparent_max_bounces, s.cycles.use_adaptive_sampling = 4, 24, True
+    s.cycles.max_bounces, s.cycles.diffuse_bounces, s.cycles.transparent_max_bounces, s.cycles.use_adaptive_sampling = 6, 5, 24, True
     s.view_settings.view_transform = "AgX"
-    s.view_settings.look, s.view_settings.exposure = "AgX - Medium High Contrast", .75
+    s.view_settings.look, s.view_settings.exposure = "AgX - Base Contrast", .75
     w = bpy.data.worlds.new("sky")
     s.world, w.use_nodes = w, True
     w.node_tree.nodes["Background"].inputs[0].default_value = (.42, .58, .86, 1)
@@ -53,6 +53,11 @@ def stage(path: str, samples: int = int(os.environ.get('SAMPLES', 40))):
             t.links.remove(cut)
             b.inputs["Alpha"].default_value = 1
             t.links.new(b.outputs[0], mix.inputs[1]); t.links.new(tr.outputs[0], mix.inputs[2])
+            if m.use_backface_culling:  # a leaf with a back of its own is two, and each is there from one side only
+                g, seen = t.nodes.new("ShaderNodeNewGeometry"), t.nodes.new("ShaderNodeMath")
+                seen.operation = "SUBTRACT"
+                t.links.new(edge.outputs[0], seen.inputs[0]); t.links.new(g.outputs["Backfacing"], seen.inputs[1])
+                edge = seen
             t.links.new(edge.outputs[0], hole.inputs[0]); t.links.new(clear.outputs[0], hole.inputs[1]); t.links.new(mix.outputs[0], hole.inputs[2]); t.links.new(hole.outputs[0], out)
     bpy.ops.mesh.primitive_circle_add(vertices=64, radius=600, fill_type="NGON")
     g = bpy.data.materials.new("ground")
@@ -88,10 +93,12 @@ def shots(path: str, out: str, views: list[str], px: int = int(os.environ.get('P
             to = mid + mathutils.Vector((R * .25, 0, H * .72))
             at = to + mathutils.Vector((-.2, -1, -.25)).normalized() * (R + max(5, R * 1.3))
         elif v == "twig":
-            cam.data.angle = math.radians(36)
-            q = leafy[np.argsort(leafy[:, 2])[len(leafy) // 3]]
-            to = mathutils.Vector(q)
-            at = to + mathutils.Vector((-.35, -1, -.12)).normalized() * 2.4
+            # the outermost leaves on the sunny side, at arm's length and a little below the eye's own height in the crown
+            cam.data.angle = math.radians(40)
+            look = np.array([-.48, -.86, .10])
+            some = leafy[(leafy[:, 2] > np.percentile(leafy[:, 2], 15)) & (leafy[:, 2] < np.percentile(leafy[:, 2], 60))]
+            to = mathutils.Vector(some[np.argsort(some @ look)[int(len(some) * .985)]])
+            at = to + mathutils.Vector(look) * 1.7
         elif v == "trunk":
             cam.data.angle = math.radians(40)
             low = P[(P[:, 2] > 1) & (P[:, 2] < 2) & (np.linalg.norm(P[:, :2], axis=1) < R * .6)]
