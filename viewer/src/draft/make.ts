@@ -53,14 +53,18 @@ async function open(data: string, row: KitRow): Promise<Kit> {
 /** All the pictures and shapes a kit names will be wanted by the page: they may as well be on their way while the rest is made. */
 const send = (data: string, kit: unknown): void => { void index!.then(({ lib = '' }) => few([...new Set(JSON.stringify(kit).match(/[\w-]+(?:\.[\w-]+)*\.(?:gzb|webp)(?=")/g))].map((n) => () => fetch(`${data}lib/${n}?${lib}`, { priority: 'low' }).then((q) => q.arrayBuffer()).catch(() => null)), 8)); };
 
+/** Where people have lawns: streets of houses lie as thick there as a small town's middle does elsewhere, and are none. */
+const LAWNS = /^(US|CA|AU|NZ|ZA|GB|IE)$/;
 /** How people live on the spot, by how much of the ground is under roofs there and in the country round it. */
-function living(buildings: Shape[]): Living {
-  let near = 0, wide = 0;
+function living(buildings: Shape[], cc: string): Living {
+  let near = 0, wide = 0, homes = 0, n = 0;
   for (const b of buildings) if (b.layer === 'building' && b.kind === 3) {
     const d = Math.hypot(b.p[0][0], b.p[0][1]), a = Math.abs(turn(b.p[0])) / 2;
-    if (d < 350) near += a / 384845;
+    if (d < 350) { near += a / 384845; n++; if (a < 480) homes += a / 384845; }
     if (d < 1200) wide += a / 4523893;
   }
+  // (a house to itself or one of a pair, in the midst of miles of the same; terraces stand closer, and shops and halls are larger)
+  if (near > 0.03 && near < 0.28 && wide > 0.12 && n < 1150 && homes > 0.6 * near && LAWNS.test(cc)) return 'suburb';
   return near > 0.2 && wide > 0.05 ? 'city' : near > 0.03 && wide > 0.045 ? 'suburb' : wide > 0.16 ? 'city' : 'country';
 }
 /** What is said of the land and not of the people, in a kit's papers. */
@@ -95,7 +99,7 @@ const OF_LAND = ['plants', 'floor', 'life', 'flora', 'materials'] as const, LAND
 const BURIED = /^(FR|GB|IE|IT|ES|PT|DE|AT|CH|BE|LU|DK|NO|SE|FI|PL|CZ|SK|HU|SI|HR|EE|LV|LT|MC|SG|HK|MO|IL)$/;
 /** The kit of a spot: how houses, streets and people are there, with what grows there, out of one kit or two. */
 async function kitOf(data: string, lat: number, lon: number, land: KitRow, built: Promise<Shape[]>): Promise<{ kit: Kit; row: KitRow; how: Living }> {
-  const all = await index!, wild = open(data, land).then((k) => { send(data, [...OF_LAND.map((q) => k.doc[q]), k.trees]); return k; }), how = living(await built), table = all[how], row = table ? find(all, table, lat, lon) : land;
+  const all = await index!, wild = open(data, land).then((k) => { send(data, [...OF_LAND.map((q) => k.doc[q]), k.trees]); return k; }), how = living(await built, land.cc), table = all[how], row = table ? find(all, table, lat, lon) : land;
   if (row.id === land.id) { const kit = await wild; send(data, kit); return { kit, row, how }; }
   const [home, nature] = await Promise.all([open(data, row), wild]), far = (k: KitRow) => Math.hypot(k.at[0] - lat, (k.at[1] - lon) * Math.cos((lat * Math.PI) / 180));
   // the same woods, or as near: one kit will do, and there is less to fetch
@@ -231,7 +235,7 @@ export async function make(lat: number, lon: number, o: { data: string; name?: s
     sun: { alt: +s.alt.toFixed(3), az: +s.az.toFixed(3) }, moon: { alt: +m.alt.toFixed(2), az: +m.az.toFixed(2), lit: +m.lit.toFixed(3) }, look: null,
     weather: { temperature_2m: T, cloud_cover: 30, relative_humidity_2m: 48, dew_point_2m: T - 11, cloud_cover_low: 14, cloud_cover_mid: 6, cloud_cover_high: 22, precipitation: 0, snowfall: 0, snow_depth: 0, wind_speed_10m: air?.wind ?? 3, wind_direction_10m: 250, cloud_base: 1500, mixed_layer: 1500 },
     air: null, toward_sun: null, kp: null, rings: land.rings, reliefs: [], ...own, cliffs, column: land.column ? { beds: 'column.gzb', ...land.column.doc } : null, snow: null, close: null,
-    ...(kit.doc.plants ? { plants: { ...trodden(kit), low: { file: 'low.gzb', n: 1024 }, feed: undefined, shown: undefined } } : {}),
+    ...(kit.doc.plants ? { plants: { ...trodden(kit), low: { file: 'low.gzb', n: 1024 }, ...(way.hedges ? { garden: way.hedges } : {}), feed: undefined, shown: undefined } } : {}),
     streets: [], things: [], labels: [], photos: [], ocean: null,
     ...wet.doc, ...way.doc, ...built.doc, ...green.doc, views, ...(rail ? { trams: rail.doc } : {}),
     stories: (o.stories ?? []).flatMap(({ title, text, lat: a, lon: b }) => { const [x, z] = frame.plan(a, b); return Math.max(Math.abs(x), Math.abs(z)) < 520 ? [{ title, text, x: +x.toFixed(1), y: +plot.ground(x, z).toFixed(1), z: +z.toFixed(1) }] : []; }),
