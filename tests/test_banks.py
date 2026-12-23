@@ -40,3 +40,14 @@ def test_the_lip_is_no_bush():
     w = N(grids=[g], ground=[h], data=dict(scans=[scan], classes=[np.full((512, 512), surface.GRASS, np.uint8)]))
     low, n = plants.ground(w)
     assert low[60, 180] > 40 and n == 1
+
+
+def test_it_is_as_pale_as_seen_from_the_air():
+    g, h, wet, air = _river()
+    w = N(grids=[g], ground=[h], data=dict(bank={0: np.zeros_like(wet)}, wet={0: wet}, aerial=air))
+    w.data["raw"] = torn = np.zeros_like(wet)
+    torn[20:90, 103:113] = True
+    c = np.full((512, 512, 3), .15, np.float32)
+    out = cliffs.pale(w, c)
+    assert np.allclose(out[80:140, 212:220].mean() / .15, 1.5 ** 2.2, rtol=.1)
+    assert np.allclose(out[:, 300:], .15)

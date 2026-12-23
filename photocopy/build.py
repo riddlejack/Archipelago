@@ -492,7 +492,7 @@ def _classes(w: World):
             c[m] = (c[m] * .3 + c[m].mean(1, keepdims=True) * .7) * .72
         c = talus.paint(w, r, c, k)
         if r == 0:
-            c = plants.shores(w, k, plants.floor(w, k, c))
+            c = plants.shores(w, k, plants.floor(w, k, cliffs.pale(w, c)))
         K.append(k)
         C.append(c)
     w.data["classes"], w.data["colours"] = K, C
