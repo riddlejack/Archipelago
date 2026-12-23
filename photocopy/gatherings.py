@@ -30,7 +30,7 @@ PETER, ALTAR = (41.90217, 12.45690), (41.90216, 12.45505)
 WORLD = "v:009246,ffffff,ce2b37 v:d91023,ffffff,d91023 v:0055a4,ffffff,ef4135 h:ffffff,dc143c h:aa151b,f1bf00,aa151b h:fcd116,003893,ce1126 h:74acdf,ffffff,74acdf v:006847,ffffff,ce1126 h:000000,dd0000,ffce00 v:169b62,ffffff,ff883e h:ffffff,0039a6 v:fdda24,ef3340 v:008751,ffffff,008751"
 FLAGS = {PETER: (.0035, WORLD), (19.43260, -99.13320): (.02, "v:006847,ffffff,ce1126"), (43.31835, 11.33145): (.006, "h:000000,ffffff v:1b6e3c,f0c419 v:c8102e,ffffff h:12579b,f0c419"), (42.81825, -1.64425): (.004, "h:00843d,ffffff,d5002b")}
 # who sits at the head of the steps when there are chairs below: bishops and priests in white, and those whom states have sent
-FRONT = {PETER: "vestment smart"}
+FRONT = {PETER: "vestment formal"}
 # where; within how many metres of the world's middle; what they face, or None for the grandest thing in sight; the days: a date, a feast's rule
 # (folk_tables.FEASTS), or days of the week and months; from when to when; how many; how many of them on chairs; what it is; and who says so
 KNOWN = [
