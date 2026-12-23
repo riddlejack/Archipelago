@@ -11,6 +11,7 @@ the houses are lime-washed, that tree fell years ago. Each such thing is a line 
     {"gathering": "the cup final", "at": "LAT,LON", "from": "19:30", "to": "22:15", "people": 8000}    what filled the square that day (gatherings.py)
     {"footfall": 6000, "at": "LAT,LON", "to": "LAT,LON", "within": 30, "clock": "shops"}    a street or square with a crowd every day: people in its busiest hour (crush.py)
     {"thing": "the clock tower", "at": "LAT,LON", "turn": 12, "instead": true, "parts": [...]}    what the program has no way to make, told in parts (things.py)
+    {"story": "Ansel Adams was thrown to the ground here by the earthquake of 1906.", "at": "LAT,LON", "title": "A broken nose"}    something true that whoever comes by is told
     {"logs": [[[0.31, 0.62], [0.42, 0.60]]], "photo": "gate", "foot": [[0.30, 0.67], [0.43, 0.66]], "wide": 0.11}
 
 The last is for rails and posts in your photo that were not found: for each log its two ends, across and down WORLD/photo-gate.webp from 0 to 1, and
@@ -37,7 +38,8 @@ import shapely
 
 from . import almanac, dossier
 
-KINDS = ("fact", "road", "house", "plant", "clear", "thing", "gathering", "footfall", "logs")
+KINDS = ("fact", "road", "house", "plant", "clear", "thing", "gathering", "footfall", "logs", "story")
+STORY = 300  # letters
 ROAD = {**{k: k for k in ("paved", "gravel")}, "stones": "paving_stones", "earth": "dirt", "unpaved": "unpaved"}
 
 
@@ -79,6 +81,25 @@ def _known(name: str) -> tuple | None:
     if part == "road":
         return almanac.TABLES.get(rest.partition(".")[2], ((), None))[1]
     return None
+
+
+def stories(w) -> list[dict]:
+    """What there is to be told of spots here, for whoever comes by: true things only, with their source in `why`."""
+    out = []
+    for t in w.data.get("touches") or []:
+        if "story" not in t:
+            continue
+        try:
+            x, z = _at(w, t["at"])
+        except (KeyError, TypeError, ValueError):
+            _complain(w, f"a story needs \"at\": \"LAT,LON\": {json.dumps(t)[:80]}")
+            continue
+        said = " ".join(str(t["story"]).split())
+        if not said or len(said) > STORY:
+            _complain(w, f"a story is at most {STORY} letters long: {said[:60]}")
+        elif max(abs(x), abs(z)) < 520:
+            out.append(dict(title=str(t.get("title") or "")[:60], text=said, x=round(x, 1), y=round(float(np.ravel(w.height(x, z))[0]), 1), z=round(z, 1)))
+    return out
 
 
 def correct(w) -> None:

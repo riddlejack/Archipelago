@@ -10,6 +10,7 @@ import { SIZE } from './vehicles';
 import type { Mount } from './street';
 import { Cockpit } from './cockpit';
 import type { Way, Errands } from './errands';
+import type { Stories } from './stories';
 
 const G = 9.81, D = Math.PI / 180, STEP = 1 / 120;
 const clamp = (v: number, a: number, b: number): number => Math.max(a, Math.min(b, v));
@@ -63,6 +64,7 @@ export class Ride {
   hour: () => number = () => 12;
   /** an errand's way, for the phone and for being taken along it */
   errands: Errands | null = null;
+  stories: Stories | null = null;
   route: Way | null = null;
   /** the lane it is on */
   lane(): { lane: Lane; s: number } | null { return this.nearestLane(this.x, this.z, 40, this.yaw); }
@@ -310,7 +312,7 @@ export class Ride {
     let best = 12;
     if (near) near.near(this.x, this.z, 12, (q) => { const d = Math.hypot(q.x - this.x, q.z - this.z); if (d < best && q.road.name) { best = d; this.street = q.road.name; } });
     if (best >= 12) this.street = null;
-    if (this.mount?.placed) this.cockpit?.tell({ x: this.x, z: this.z, yaw: this.yaw, v: this.v, street: this.street, miles: /^(US|GB|LR|MM)$/i.test(this.app.doc.place.cc ?? ''), hour: this.hour(), errand: this.errands?.told ?? null }, this.app.clock);
+    if (this.mount?.placed) this.cockpit?.tell({ x: this.x, z: this.z, yaw: this.yaw, v: this.v, street: this.street, miles: /^(US|GB|LR|MM)$/i.test(this.app.doc.place.cc ?? ''), hour: this.hour(), errand: this.errands?.told ?? null, stories: this.stories }, this.app.clock);
   }
 
   private eye(dt: number): void {

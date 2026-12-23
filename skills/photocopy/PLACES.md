@@ -52,6 +52,8 @@ In order of how much each one changes, so begin at the top:
 5. **`thing`**: a landmark that the program does not know, told in parts (below).
 6. **`gathering`**: a crowd that came together on a day (`on`, `from`, `to`, `people`). It shows only in worlds of that day, and a person checks it.
 
+7. **`story`**: something true that happened at one spot, in at most 300 letters, with a `title`: whoever walks or rides by is told it. `why` names where it can be read. Nothing about people who are alive and not public, and your own words, not a copied sentence.
+
 `place check` names every word that may stand in each. Correct a fact before single houses: everything of its kind follows.
 
 ### A landmark in parts

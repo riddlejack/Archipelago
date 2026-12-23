@@ -216,6 +216,7 @@ def grammar() -> dict[str, tuple[dict, dict]]:
         "plant": ({"plant": species, "at": spot}, {"height": metres(.5, 95), "crown": metres(.5, 40)}),
         "clear": ({"clear": among("trees"), "at": spot}, {"within": metres(1, 40)}),
         "thing": ({"thing": lambda v: text(v, 60, 2), "at": spot, "parts": parts}, {"turn": number(-360, 360), "instead": yes}),
+        "story": ({"story": lambda v: text(v, touches.STORY, 12), "at": spot}, {"title": lambda v: text(v, 60, 2)}),
         # a crowd belongs to the day it came together, and is there when a world shows that day
         "gathering": ({"gathering": lambda v: text(v, 70), "at": spot, "on": day, "from": clock, "to": clock, "people": number(20, 500_000, True)}, {"toward": spot, "seated": number(0, 1), "front": among("smart", "vestment", "vestment smart")}),
     }
@@ -390,7 +391,7 @@ def among_numbers(*few):
     return f
 
 
-ORDER = ("fact", "road", "house", "plant", "clear", "thing", "gathering")
+ORDER = ("fact", "road", "house", "plant", "clear", "thing", "gathering", "story")
 
 
 def write(q: dict) -> str:
@@ -411,7 +412,7 @@ def write(q: dict) -> str:
 
 # ------------------------------------------------------------------------------------------------ two people, one place
 
-NEAR = {"house": 6, "road": 10, "plant": 2, "clear": 3, "thing": 12, "gathering": 40}  # metres within which two touches mean the same thing
+NEAR = {"house": 6, "road": 10, "plant": 2, "clear": 3, "thing": 12, "gathering": 40, "story": 5}  # metres within which two touches mean the same thing
 
 
 def same(a: dict, b: dict) -> bool:

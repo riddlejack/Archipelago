@@ -1,6 +1,7 @@
 """The almanac, the sheet of facts, roofs seen from above and corrections by hand: nothing here asks the network."""
 import json
 from datetime import datetime, timezone
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -91,6 +92,13 @@ def test_sheet_brief_and_correction():
     assert f.how == "told" and {k: s for k, s in f.shares.items() if s} == {"plaster": .75, "brick": .25} and f.shares["stone"] == 0
     assert w.data["near"]["segment"][0].props["road_surface"][0]["value"] == "paving_stones" and "road_surface" not in w.data["near"]["segment"][1].props
     assert len(w.data["touches_wrong"]) == 3
+
+
+def test_stories_are_told_where_they_happened():
+    flat = SimpleNamespace(frame=SimpleNamespace(xz=lambda la, lo: ((lo + 8) * 85000, (41 - la) * 111000)), height=lambda x, z: np.array([12.34]), data={"touches": [
+        dict(story="A  duel was\nfought here.", at="41.001,-8.001", title="Two shots", why="a plaque"), dict(story="x" * 400, at="41,-8"), dict(story="Far away.", at="41.2,-8"), dict(story="Nowhere.")]})
+    assert touches.stories(flat) == [dict(title="Two shots", text="A duel was fought here.", x=-85., y=12.3, z=-111.)]
+    assert len(flat.data["touches_wrong"]) == 2
 
 
 @pytest.mark.parametrize("sure,least,most", [(dict(earth=.5, gravel=.5), .95, 1), (dict(paved=1), 0, 0), (dict(paved=.5, stones=.5), .25, .75)])

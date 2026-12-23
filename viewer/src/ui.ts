@@ -69,6 +69,8 @@ export class Ui {
   private readonly sheet: HTMLElement;
   private readonly buttons = new Map<string, HTMLButtonElement>();
   private readonly spots = new Map<ViewDoc, HTMLElement>();
+  private readonly card = h('<aside class="story" role="status"><b></b><p></p><small></small></aside>');
+  private cardAt = 0;
   private toastAt = 0;
 
   constructor(readonly doc: WorldDoc, readonly on: Handlers, url: (f: string) => string, back: string | null = null) {
@@ -134,7 +136,7 @@ export class Ui {
     tool('link', 'Copy a link to this exact view', () => on.link());
     this.dock.append(this.strip, day, tools);
     this.sheet = this.receipt();
-    this.root.append(head, this.dock, this.knob, this.speed, this.hint, this.toast, this.sheet);
+    this.root.append(head, this.dock, this.knob, this.speed, this.hint, this.toast, this.card, this.sheet);
     if (!doc.photos.length && !doc.views?.length) this.strip.remove();
   }
 
@@ -224,6 +226,16 @@ export class Ui {
     this.toast.setAttribute('data-on', '');
     clearTimeout(this.toastAt);
     this.toastAt = window.setTimeout(() => this.toast.removeAttribute('data-on'), ms);
+  }
+
+  /** What happened here, for as long as it takes to read. */
+  story(title: string, text: string, count: string): void {
+    const [a, b, c] = this.card.children as unknown as HTMLElement[];
+    a.textContent = title; a.hidden = !title;
+    b.textContent = text; c.textContent = count;
+    this.card.setAttribute('data-on', '');
+    clearTimeout(this.cardAt);
+    this.cardAt = window.setTimeout(() => this.card.removeAttribute('data-on'), 5000 + text.length * 65);
   }
 
   tip(text: string | null): void {
