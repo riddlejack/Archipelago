@@ -1,6 +1,6 @@
 // What the sun does to a lens: a bloom of light round it, and the faint star its blades draw. Gone when something stands before it.
 import * as THREE from 'three/webgpu';
-import { Fn, If, abs, atan, clamp, cos, dot, float, max, min, normalize, oneMinus, pow, renderGroup, rtt, select, smoothstep, sqrt, uniform, vec2, vec3, vec4 } from './nodes';
+import { Fn, If, abs, atan, clamp, cos, dot, float, max, min, normalize, oneMinus, pow, renderGroup, rtt, select, smoothstep, sqrt, uniform, varying, vec2, vec3, vec4 } from './nodes';
 import { metres } from './photo';
 import type { Clouds } from './clouds';
 
@@ -31,8 +31,10 @@ export class Glare {
       const out = max(abs(mid.x.sub(0.5)), abs(mid.y.sub(0.5)));
       return vec4(sum.mul(this.low.at(this.way).a).mul(smoothstep(0.62, 0.5, out)).mul(select(s.z.lessThan(0), 1, 0)), 0, 0, 1);
     })(), 1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
+    // read at the corners of the screen: the pass that shows the world is at the limit of sixteen pictures a pixel (WebGPU)
+    const part = varying(shows.sample(vec2(0.5)).level(0).r) as N;
     return Fn(() => {
-      const c = vec4(colour).toVar(), sun = shows.sample(vec2(0.5)).level(0).r.mul(this.amount).toVar();
+      const c = vec4(colour).toVar(), sun = part.mul(this.amount).toVar();
       If(sun.greaterThan(0.0001), () => {
       const x = at.x.mul(2).sub(1).add(this.proj.z).div(this.proj.x), y = oneMinus(at.y.mul(2)).add(this.proj.w).div(this.proj.y);
       const d = normalize(vec3(x, y, -1)), a2 = max(oneMinus(dot(d, this.inView)).mul(2 * 57.3 * 57.3), 0).toVar(); // degrees from the sun, squared
