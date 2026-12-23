@@ -201,7 +201,7 @@ function ride(r: Rider, s: number, g: Gone): void {
 // ------------------------------------------------------------------------------------------------------- round and about
 
 /** A way round a few points and back to the first, with a stop at each. */
-class Route {
+export class Route {
   readonly total: number;
   private readonly t: number[] = []; private readonly d: number[] = [];
   readonly far: number;
@@ -210,6 +210,9 @@ class Route {
     p.forEach((a, i) => { const b = p[(i + 1) % p.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]); t += rests[i]; this.t.push(t); this.d.push(d); t += l / v + 0.8; d += l; });
     this.total = t; this.far = d;
   }
+  /** seconds since they got to stop i, and until they leave it */
+  since(time: number, i: number): number { return time - Math.floor(time / this.total) * this.total - (this.t[i] - this.rests[i]); }
+  left(time: number, i: number): number { return this.t[i] - (time - Math.floor(time / this.total) * this.total); }
   /** x, z, yaw, speed 0..1, metres gone, stop number */
   at(time: number, o: Float64Array): Float64Array {
     const n = this.p.length, laps = Math.floor(time / this.total), t = time - laps * this.total;
@@ -222,7 +225,7 @@ class Route {
   }
 }
 const O = new Float64Array(6);
-const clearWay = (a: [number, number], b: [number, number], ok: (x: number, z: number) => boolean): boolean => { const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.6); for (let i = 1; i <= n; i++) if (!ok(a[0] + ((b[0] - a[0]) * i) / n, a[1] + ((b[1] - a[1]) * i) / n)) return false; return true; };
+export const clearWay = (a: [number, number], b: [number, number], ok: (x: number, z: number) => boolean): boolean => { const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.6); for (let i = 1; i <= n; i++) if (!ok(a[0] + ((b[0] - a[0]) * i) / n, a[1] + ((b[1] - a[1]) * i) / n)) return false; return true; };
 /** Points to wander between, each in sight of the last. */
 function rove(area: Area, seed: number, n: number, reach: [number, number], ok: (x: number, z: number) => boolean): [number, number][] | null {
   const first = area.find(seed, ok, 60);

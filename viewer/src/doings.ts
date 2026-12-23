@@ -10,6 +10,7 @@ import { settle, type Ctx } from './doings-lay';
 import { travel } from './doings-lines';
 import type { Site } from './doings-site';
 import type { People, PersonAt } from './people';
+import type { Doable } from './person-gait';
 import { hash } from './roads';
 import { byHour } from './traffic';
 
@@ -50,7 +51,16 @@ export class Doings {
       parties.forEach((party, k) => { const m = party.people.length; this.all.push({ party, from: (n + m * hash(k, key)) / spot.n, table, here: false, d: 0, luck: Math.sqrt(hash(k, key + 2)), y: NaN, until: -Infinity }); n += m; });
       this.size += n;
     });
+    for (const { party } of this.all) if (!party.find) for (const p of party.people) p.brace = this.footing(p);
     this.hour(hour);
+  }
+
+  /** How somebody stands who stands on a slope: by which way it climbs as they face. */
+  private footing(p: PersonAt): Doable | undefined {
+    const e = 0.35, h = (x: number, z: number): number => this.site.height(p.x + x, p.z + z), gx = (h(e, 0) - h(-e, 0)) / (2 * e), gz = (h(0, e) - h(0, -e)) / (2 * e);
+    if (gx * gx + gz * gz < 0.13 * 0.13) return undefined;
+    const ahead = gx * Math.sin(p.yaw) + gz * Math.cos(p.yaw), left = gx * Math.cos(p.yaw) - gz * Math.sin(p.yaw);
+    return Math.abs(ahead) > Math.abs(left) ? (ahead > 0 ? 'slopeUp' : 'slopeDown') : left > 0 ? 'slopeL' : 'slopeR';
   }
 
   /** Move the clock: who is out follows the hour. */

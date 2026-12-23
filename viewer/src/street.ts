@@ -6,9 +6,11 @@ import { People, type PersonAt } from './people';
 import { loadKit } from './person-kit';
 import { Furniture } from './furniture';
 import { Plan } from './buildings-plan';
-import { Roads, hash } from './roads';
+import { Roads, along, hash, type At } from './roads';
+import { cycleOf } from './person-gait';
+import { smooth } from './doings-cast';
 import { Rows } from './scooters';
-import { Walks } from './walks';
+import { Walks, type Walk } from './walks';
 import { DT, Traffic, byHour, type Car } from './traffic';
 import { Walkers, type Stander, type Walker } from './walkers';
 import type { Buildings } from './facade';
@@ -238,6 +240,28 @@ export class Street {
   private static rank(d: number, luck: number): number { return d < ALL ? 0 : ALL + (d - ALL) * luck; }
 
   /** People go in ones, twos and small groups: two abreast where there is room, one behind the other where there is not. */
+  private readonly hills = new Map<number, Float32Array | null>();
+  /** How a walk climbs at each metre, or nothing where it is all but level. */
+  private hill(w: Walk): Float32Array | null {
+    let g = this.hills.get(w.id);
+    if (g === undefined) {
+      const n = Math.floor(w.len) + 1, h = new Float32Array(n), a: At = { x: 0, z: 0, dx: 0, dz: 0 };
+      for (let i = 0; i < n; i++) { along(w, i, a); h[i] = this.terrain.height(a.x, a.z); }
+      g = h.map((_, i) => { const p = Math.max(0, i - 2), q = Math.min(n - 1, i + 2); return (h[q] - h[p]) / Math.max(1, q - p); });
+      this.hills.set(w.id, g.some((v) => Math.abs(v) > 0.07) ? g : (g = null));
+    }
+    return g;
+  }
+  /** Walking up or down: feet that find the ground where it is, and a back that leans to it. */
+  private climb(o: PersonAt, g: number): void {
+    const s = this.people!.scale(o), k = smooth(0.06, 0.12, Math.abs(g)), way = g > 0.3 ? 'steep' : g > 0 ? 'up' : g < -0.29 ? 'drop' : 'down', still = 1 - smooth(0.1, 0.5, o.speed);
+    // one length of stride the whole way, a little short for the flat and a little long for the slope
+    o.pace = 1.3 * s; o.phase /= 0.94;
+    if (!k) return;
+    const turn = o.phase / (cycleOf(2) * s);
+    if (k > 0.5) { o.act = way; o.turn = turn; o.next = 'left'; o.nextTurn = 0; o.over = still; }
+    else { o.next = way; o.nextTurn = turn; o.over = k * (1 - still); }
+  }
   private crowd(camera: THREE.PerspectiveCamera, time: number): void {
     const e = camera.position, out = this.shownPeople, pool = this.walking, near = this.near, T = this.terrain, all = this.tally, { rank } = Street;
     near.length = out.length = 0;
@@ -261,10 +285,12 @@ export class Street {
     for (let n = 0; line < 512 && (n += all[line]) <= FOOT; line++);
     this.doings?.show(camera, time, (k) => rank(k.d, k.luck) < line, out);
     let used = 0;
-    const put = (x: number, z: number, yaw: number, speed: number, phase: number, seed: number, pace: number, clan?: number, blood?: boolean, child?: boolean, female?: boolean): void => {
+    const put = (x: number, z: number, yaw: number, speed: number, phase: number, seed: number, pace: number, clan?: number, blood?: boolean, child?: boolean, female?: boolean): PersonAt => {
       const o = (pool[used++] ??= { x: 0, y: 0, z: 0, yaw: 0, speed: 0, phase: 0, seed: 0 }) as PersonAt;
+      o.act = undefined; o.over = 0;
       o.x = x; o.y = T.height(x, z) + this.lift(x, z); o.z = z; o.yaw = yaw; o.speed = speed; o.phase = phase; o.seed = seed; o.pace = pace; o.clan = clan; o.blood = blood; o.child = child; o.female = female;
       out.push(o);
+      return o;
     };
     const A = [1 - this.back(time, 0), 1 - this.back(time, 1)];
     for (const n of near) {
@@ -272,13 +298,14 @@ export class Street {
       const w = n.o as Walker;
       if (!w.walk) { const s = n.o as Stander; put(s.x, s.z, s.yaw, 0, 0, s.seed, 1.3); continue; }
       const a = A[w.half], x = w.ox + (w.x - w.ox) * a, z = w.oz + (w.z - w.oz) * a, yaw = w.oyaw + Math.atan2(Math.sin(w.yaw - w.oyaw), Math.cos(w.yaw - w.oyaw)) * a, came = w.came - w.v * DT * (1 - a);
-      const wide = w.walk.half > 0.55 ? 1 : 0.35, fx = Math.sin(yaw), fz = Math.cos(yaw);
+      const hill = this.hill(w.walk), wide = w.walk.half > 0.55 ? 1 : 0.35, fx = Math.sin(yaw), fz = Math.cos(yaw);
       // some that go together are a family, the grown ones first; the rest are of an age
       const kids = w.size > 1 && hash(w.id, 95) < Math.min(0.55, this.young * 2.2) ? (w.size > 2 && hash(w.id, 96) < 0.6 ? 2 : 1) : 9;
       for (let i = 0; i < w.size; i++) {
         // side by side in pairs, the second pair a step behind
         const row = i >> 1, pair = w.size - row * 2 > 1, side = pair ? (i % 2 ? 0.33 : -0.33) * wide : 0, back = row * 0.95 + (pair && i % 2 ? (1 - wide) * 1.2 + hash(w.id, 93) * 0.22 : 0);
-        put(x - fz * side - fx * back, z + fx * side - fz * back, yaw, w.v, came + hash(w.id * 5 + i, 94) * 1.4, w.id * 7 + i * 131, w.pace, w.size > 1 ? w.id : undefined, kids < 9, i >= kids, kids < 9 && i < kids ? (kids > 1 ? i === 0 : hash(w.id, 97) < 0.7) : undefined);
+        const o = put(x - fz * side - fx * back, z + fx * side - fz * back, yaw, w.v, came + hash(w.id * 5 + i, 94) * 1.4, w.id * 7 + i * 131, w.pace, w.size > 1 ? w.id : undefined, kids < 9, i >= kids, kids < 9 && i < kids ? (kids > 1 ? i === 0 : hash(w.id, 97) < 0.7) : undefined);
+        if (hill) this.climb(o, hill[Math.max(0, Math.min(hill.length - 1, Math.round(w.s)))] * w.dir);
       }
     }
   }

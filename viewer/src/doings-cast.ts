@@ -74,13 +74,15 @@ export class Cast {
 
 export interface Role { p: PersonAt; seed: number; /** what they do when nothing is up, and what they do when it is their turn to speak */ calm: readonly Doable[]; say?: readonly Doable[] }
 const FADE = 1.0;
+/** ways of standing that want level ground */
+const UPRIGHT = new Set<Doable>(['left', 'right', 'pockets', 'crossed', 'clasped', 'hip', 'behind']);
 
 /** What somebody does in the k-th while. */
 function doing(l: readonly Role[], i: number, k: number, key: number): Doable {
-  const r = l[i];
+  const r = l[i], calm = (a: Doable): Doable => (r.p.brace && UPRIGHT.has(a) ? r.p.brace : a);
   // one speaks, and now and then nobody does
   if (r.say && l.length > 1) { const q = hash(k, key + 1); if (q < 0.86 && Math.floor((q / 0.86) * l.length) === i) return pick(r.say, hash(k + r.seed, 511)); }
-  return pick(r.calm, hash(Math.floor((k + (r.seed % 5)) / (l.length > 1 && r.say ? 3 : 1)) * 7 + r.seed, 512));
+  return calm(pick(r.calm, hash(Math.floor((k + (r.seed % 5)) / (l.length > 1 && r.say ? 3 : 1)) * 7 + r.seed, 512)));
 }
 /** A company passing the time: who does what changes every `long` seconds, one pose easing into the next. */
 export function live(l: readonly Role[], t: number, long: number, key: number): void {
@@ -126,9 +128,9 @@ export class Hands {
   }
   flat(yaw: number): THREE.Quaternion { return this.r.set(0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)); }
   put(n: GearName, x: number, y: number, z: number, yaw: number, one?: number, two?: number, size?: number, roll?: number, stretch?: number): void { this.things.put(n, x, y, z, this.flat(yaw), one, two, size, roll, stretch); }
-  /** A long tool in both hands: the right one `first` from its butt, the left further on. */
-  tool(n: GearName, p: PersonAt, first: number, one?: number): void {
-    const s = this.people.scale(p), l = this.grip(p, 0, this.left), r = this.grip(p, 1), d = this.dir.copy(l).sub(r);
+  /** A long tool in both hands: the right one `first` from its butt, the left further on, or the other way about. */
+  tool(n: GearName, p: PersonAt, first: number, one?: number, leftFirst = false): void {
+    const s = this.people.scale(p), l = this.grip(p, leftFirst ? 1 : 0, this.left), r = this.grip(p, leftFirst ? 0 : 1), d = this.dir.copy(l).sub(r);
     if (d.lengthSq() < 1e-4) return;
     d.normalize();
     this.things.put(n, r.x - d.x * first * s, r.y - d.y * first * s, r.z - d.z * first * s, this.aim(d, UP), one, undefined, s);

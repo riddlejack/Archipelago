@@ -35,6 +35,8 @@ export interface PersonAt {
   act?: Doable; turn?: number;
   /** what they are going over into, where in it, and how far they have got: 0 to 1 */
   next?: Doable; nextTurn?: number; over?: number;
+  /** how they stand where the ground is not level (doings.ts) */
+  brace?: Doable;
   /** no bags: both hands and the back are free for something else. False: nothing in the hands, but maybe on the back */
   free?: boolean;
   /** these stay the same person for as long as this object lives, so they need looking up only once */
