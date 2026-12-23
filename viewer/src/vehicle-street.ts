@@ -6,7 +6,7 @@ import { pmremTexture } from 'three/tsl';
 import {
   abs, clamp, dot, exp, float, floor, fract, fwidth, max, min, mix, nodeObject, oneMinus, positionWorld, sin, smoothstep, step, vec3,
 } from './nodes';
-import { indoors, lampLight } from './lamplight';
+import { indoors, lampHeads, lampLight } from './lamplight';
 import type { Sky } from './sky';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -45,11 +45,11 @@ export function street(sky: Sky, s: Setting, d: N, rough: N, heaven: N): N {
   const room = hash(floor(along.div(2.5)).add(floor(rise.div(3.3)).mul(17)).add(on.mul(3))), shop = drop(3.7, 3.3, rise).toVar(), lit = hash(floor(along.div(5)).add(on.mul(7)));
   const facing = max(dot(sky.sunDir, s.left).mul(on.negate()), 0), light = key.mul(facing).mul(0.55).add(sky.around(float(0)).mul(0.8)).toVar();
   const at = positionWorld.add(d.mul(tw));
-  const front = mix(wall.mul(light.add(lampLight(at, rise))), sky.around(float(0.6)).mul(0.10).add(vec3(1, 0.72, 0.42).mul(step(0.62, room)).mul(indoors).mul(0.35)), pane.mul(oneMinus(shop))).toVar();
+  const front = mix(wall.mul(light.add(lampLight(at, rise))), sky.around(float(0.6)).mul(0.10).add(vec3(1, 0.72, 0.42).mul(step(0.62, room)).mul(indoors).mul(0.9)), pane.mul(oneMinus(shop))).toVar();
   // a lit ceiling, and below it shelves and people in the way
-  const goods = mix(float(0.65), mix(hash(floor(along.div(0.55)).add(floor(rise.div(0.42)).mul(31))).mul(0.55).add(0.12), float(1.35), smoothstep(1.7, 2.3, rise)), crisp);
+  const goods = mix(float(0.65), mix(hash(floor(along.div(0.55)).add(floor(rise.div(0.42)).mul(31))).mul(0.55).add(0.12), float(1.35), smoothstep(1.7, 2.3, rise)), drop(0.5, 0.12, max(fuzz, fwidth(rise))));
   const window = box(fract(along.div(5)), 0.08, 0.92).mul(smoothstep(0.35, 0.6, rise)).mul(drop(3.1, 2.8, rise));
-  front.assign(mix(front, mix(wall.mul(light).mul(0.5), sky.around(float(0.4)).mul(0.13).add(mix(vec3(1, 0.80, 0.55), vec3(0.85, 0.93, 1), step(0.7, lit)).mul(step(0.35, lit)).mul(indoors).mul(goods)), window.mul(mix(float(0.7), float(1), crisp))), shop));
+  front.assign(mix(front, mix(wall.mul(light).mul(0.5), sky.around(float(0.4)).mul(0.13).add(mix(vec3(1, 0.80, 0.55), vec3(0.85, 0.93, 1), step(0.7, lit)).mul(step(0.35, lit)).mul(indoors).mul(goods).mul(3.2)), window.mul(mix(float(0.7), float(1), crisp))), shop));
 
   // cars at the kerb over there
   const tc = max(D.sub(3.4), 0.5).div(max(abs(side), 1e-3)), ac = dot(positionWorld, s.ahead).add(run.mul(tc)), yc = y.add(d.y.mul(tc)), car = fract(ac.div(5.9)), who = hash(floor(ac.div(5.9)).add(on.mul(5)));
@@ -60,7 +60,7 @@ export function street(sky: Sky, s: Setting, d: N, rough: N, heaven: N): N {
   const skyline = H.mul(house.mul(0.3).add(0.8)).toVar(), blur = max(fuzz.mul(0.8), 0.08);
   const standing = mix(front, coach, body), built = drop(skyline.add(blur), skyline.sub(blur), rise).mul(step(0.5, H));
   const over = mix(heaven, standing, built), low = drop(soft.mul(1.2).add(0.002), soft.mul(-1.2).sub(0.002), rise.div(max(tw, 1)));
-  return mix(over, mix(road, coach, body.mul(step(0, yc))), low);
+  return mix(over, mix(road, coach, body.mul(step(0, yc))), low).add(lampHeads(positionWorld, d, y, tw).mul(drop(0.4, 0.1, rough)));
 }
 
 /** The sky and the bare ground as something this rough mirrors them: the scene's own environment, whichever it is by then. */
@@ -80,7 +80,8 @@ class StreetNode extends THREE.TempNode {
     const heaven = env ? pmremTexture(env.value, dir, rough) : vec3(0.3);
     // what falls on a dull surface from all round is much the same with the houses in it
     if (rough.isConstNode || rough.node?.isConstNode) return heaven;
-    return street(this.sky, this.setting(), dir.toVar(), rough, heaven);
+    // lacquer is what one judges a car by: it mirrors a little more than its due
+    return street(this.sky, this.setting(), dir.toVar(), rough, heaven).mul(mix(float(1), float(1.5), drop(0.3, 0.1, rough)));
   }
 }
 export const streetLight = (sky: Sky, setting: () => Setting): N => nodeObject(new StreetNode(sky, setting));

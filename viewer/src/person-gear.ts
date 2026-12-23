@@ -3,10 +3,10 @@
 import * as THREE from 'three/webgpu';
 import { ARM_SPREAD, HEAD_Z, Part, Set, bell, clamp, grid, legSkin, lerp, lobe, noise, one, pw, round, scalp, smooth, type Frame } from './person-form';
 import { trunk } from './person-figure';
-import { anchor } from './person-veil';
+import { HC0, anchor, skin } from './person-veil';
 import { ARM_OUT, BONE, FORE, HIP_X, UPPER, shoulder } from './person-rig';
 
-const { sin, cos, abs, max, min, PI, hypot, floor } = Math;
+const { sin, cos, abs, max, min, PI, hypot, floor, sign } = Math;
 const V = THREE.Vector3;
 
 // ------------------------------------------------------------------------------------------------ hats
@@ -42,6 +42,8 @@ export const HATS: Record<string, Hat> = {
   fez: { edge: [1.708, 1.704, 1.694], crown: 1.832, off: 0.007, form: DRUM.map(([r, h], i) => [r * lerp(0.80, 1, clamp((i - 3) / 6)), h] as [number, number]) },
   kufi: { edge: [1.700, 1.690, 1.674], crown: 1.782, off: 0.008, form: DRUM }, skullcap: { edge: [1.706, 1.695, 1.676], crown: 1.771, off: 0.008 },
   kippah: { edge: [1.731, 1.731, 1.731], crown: 1.763, off: 0.008, tip: 0.50 }, pakol: { edge: [1.690, 1.682, 1.668], crown: 1.764, off: 0.010, form: DRUM.map(([r, h]) => [r * 1.03, h] as [number, number]), band: [0.013, 0.034] },
+  // a bishop's: two stiff panels, one before and one behind, each rising to a point
+  mitre: { edge: [1.700, 1.692, 1.680], crown: 1.965, off: 0.007 },
   fur: { edge: [1.674, 1.644, 1.626], crown: 1.796, off: 0.018, form: DRUM, band: [0.024, 0.075] }, chullo: { edge: [1.680, 1.578, 1.628], crown: 1.800, off: 0.011 },
   helmet: { edge: [1.690, 1.604, 1.598], crown: 1.782, off: 0.024 }, bike: { edge: [1.698, 1.678, 1.664], crown: 1.790, off: 0.026 }, hard: { edge: [1.698, 1.692, 1.680], crown: 1.796, off: 0.022, brim: [0.040, 0.010, 0.012], droop: [0.010, 0.004, 0.004] },
   toque: { edge: [1.692, 1.688, 1.676], crown: 1.900, off: 0.010, form: [[0, 0.98], [0.5, 1], [0.9, 0.99], [1.08, 0.93], [1.10, 0.80], [1.05, 0.62], [1, 0.42], [1, 0.28], [1, 0.14], [1, 0]] },
@@ -64,6 +66,16 @@ grid(Part.HAT, Set.HAT, HC, HR, (m, _w, c, r, _s, o) => {
   const low = ringed(H.edge, a);
   scalp(a, H.perch ? 1.70 : low, _h);
   const L = hypot(_h.x, _h.z - HEAD_Z), nx = _h.x / L, nz = (_h.z - HEAD_Z) / L;
+  if (name === 'kippah') {
+    // a small round of cloth that lies close on the back of the crown, every point of it on the skin right under it
+    const t = r > 9 ? 1 : (r / 9) ** 0.85, th = 0.56 * t, y = cos(th), z = sin(th) * C, q = H.tip!;
+    _h.set(sin(th) * S, y * cos(q) + z * sin(q), z * cos(q) - y * sin(q));
+    let far = 0;
+    for (let k = 0; k < 6; k++) far += skin(_i.set(_h.x + 0.13 * cos((k * PI) / 3), _h.y, _h.z + 0.13 * sin((k * PI) / 3)).normalize()) / 6; // the skull is round, its mesh is not quite
+    o.p.copy(HC0).addScaledVector(_h, far + (r > 9 ? -0.004 : 0.0065 - 0.003 * smooth(0.8, 1, t)));
+    o.loose = (anchor(_i.set(0, 0.150 * cos(q), -0.150 * sin(q)).add(HC0)) + 0.5) / 1000; o.v = 1.76 - 0.06 * t; o.ao = r > 9 ? 0.5 : 1;
+    return true;
+  }
   if (!H.crown) {
     // two cords one upon the other
     const w = (r / HR) * PI * 2 + 0.6, two = 1 + 0.22 * cos(2 * w), R = L + 0.016 - 0.012 * cos(w) * two * 0.9, y = low + 0.002 + 0.0165 * sin(w);
@@ -90,6 +102,12 @@ grid(Part.HAT, Set.HAT, HC, HR, (m, _w, c, r, _s, o) => {
   // it sits on this head: each column goes with the brow, the temple or the nape under it
   scalp(a, 1.695, _j); o.loose = (anchor(_j) + 0.5) / 1000;
   o.p.set(nx * R, y, HEAD_Z + nz * R - (name === 'beanie' ? 0.012 * smooth(1.70, 1.775, y) : 0));
+  if (name === 'mitre' && r < 10) {
+    // up from the brow the ring goes flat; row 1 is its rim, highest in the middle, and row 0 the cloth folded in between the panels
+    const t = r ? (9 - r) / 8 : 1, half = 0.092 + 0.012 * sin(PI * 0.6 * t), rim = low + (H.crown - low) * (r ? 1 - 0.50 * abs(S) ** 1.15 : 0.50), k = smooth(0, 0.75, t);
+    y = lerp(low, rim, t);
+    o.p.set(lerp(nx * edge, S * half, k), y, HEAD_Z + lerp(nz * edge, r ? sign(C) * (0.030 + 0.046 * (1 - t)) * abs(C) ** 0.5 : 0, k));
+  }
   o.v = y;
   if (r > 9) {
     const t = (r - 9) / (HR - 9), B = H.brim;

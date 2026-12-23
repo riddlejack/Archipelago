@@ -11,6 +11,7 @@ import { wall } from './cars-material';
 import { makeFinish } from './finish';
 import { buildBlocksOnce } from './temporal';
 import { moon, sun } from './astro';
+import { castLamps, lampPower } from './lamplight';
 
 export interface Ask { name?: string; kind?: CarKind; seed?: number; colour?: number; x: number; z: number; yaw?: number; lights?: 0 | 1; brake?: 0 | 1; speed?: number; steer?: number; parked?: boolean; pitch?: number; roll?: number; second?: number }
 
@@ -53,6 +54,8 @@ class Bench {
     if (H) for (const s of [-1, 1]) add(new THREE.BoxGeometry(3, 0.15, 130), [0.27, 0.262, 0.25], s * (D - 1.5), 0.0);
     this.cars = await Cars.load(this.sky, doc, { sides: (x) => (H ? [wall(D - x, H), wall(D + x, H)] : [wall(60, 4), wall(60, 4)]), hides: () => false });
     this.scene.add(this.cars.group);
+    castLamps(Array.from({ length: 12 }, (_, i) => ({ x: (i % 2 ? 1 : -1) * (D - 4.6), y: 7.6, z: (i - 6) * 14 + 5, ground: 0, lumen: 1, tone: (i % 3 ? [1, 0.72, 0.42] : [1, 0.93, 0.82]) as [number, number, number] })), { half: 200, cx: 0, cz: 0 } as never);
+    lampPower(this.sky);
     const p = pass(this.scene, this.camera, { samples: 0 });
     this.finish = makeFinish(p, this.camera, { reach: [0.2, 60], local: 0.24, middle: 0.55, sunLuminance: 1.3 });
     this.pipeline = new THREE.RenderPipeline(r);
@@ -66,6 +69,7 @@ class Bench {
     this.sky.dark.when(ms);
     this.sky.set(sun(lat, lon, ms), moon(lat, lon, ms));
     this.sky.bake();
+    lampPower(this.sky);
   }
 
   /** Stand these cars there: by design (`name`), or by kind and seed. */

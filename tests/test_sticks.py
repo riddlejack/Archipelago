@@ -114,3 +114,23 @@ def test_of_two_that_cross_the_one_whose_edges_run_on_lies_in_front():
     for first in (True, False):
         near = sticks._crossed(pairs, picture(first), 800.)[1][1].mean()
         assert (near > .101) == first and (near < .099) == (not first)
+
+
+def test_a_short_post_strapped_beside_a_tall_one_is_a_log_of_its_own():
+    rng = np.random.default_rng(3)
+
+    def scene(short):
+        im = np.full((600, 400, 3), (120, 150, 100), np.uint8)
+        im[60:520, 180:220] = (125, 82, 50)
+        if short:
+            im[330:520, 222:262] = (125, 82, 50)
+            im[330:520, 220:222] = (50, 32, 20)
+        return np.clip(im + rng.normal(0, 4, im.shape), 0, 255).astype(np.uint8)
+
+    tall = sticks.Stick(np.array([200., 60.]), np.array([200., 520.]), np.full(9, 20.), (False, False))
+    found = sticks._strapped([(tall, np.array([.1, .1]))], scene(True))
+    assert len(found) == 2 and found[0][0] is tall
+    a, b = sorted((found[1][0].a, found[1][0].b), key=lambda v: v[1])
+    assert abs(a[1] - 330) < 20 and abs(b[1] - 519) < 12 and abs(a[0] - 241) < 5
+    assert abs(found[1][0].r.mean() - 20) < 4 and np.allclose(found[1][1], .1)
+    assert len(sticks._strapped([(tall, np.array([.1, .1]))], scene(False))) == 1

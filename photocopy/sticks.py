@@ -574,7 +574,7 @@ def _strapped(sticks: list[tuple[Stick, np.ndarray]], image: np.ndarray) -> list
                 wide = float(np.median(then))
                 if not (0.7 < here < 1.35 and 0.9 < wide - here < 2.3 and np.percentile(then, 75) - np.percentile(then, 25) < 1.0):
                     continue
-                if (wide - here) / 2 * r < 6:
+                if (wide - here) / 2 * r < 6:  # (a strip that thin is an edge, not a post)
                     continue
                 t += int(np.argmax(run[t:] > here + 0.7 * (wide - here)))
                 mid, half = way * (here + (wide - here) / 2) * r, (wide - here) / 2 * r
