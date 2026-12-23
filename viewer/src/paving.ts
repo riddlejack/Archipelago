@@ -267,14 +267,15 @@ function stoneMaterial(layers: Layers, S: Surfaces | null, skins: (string | null
     const batch = T.on ? lot.x.sub(0.5).mul(mix(float(0.24), float(0.52), plaza)).add(step(lot.y, 0.045).mul(0.2).mul(oneMinus(plaza))).add(1).mul(mix(float(1), chips.mul(1.7).add(0.85), ground)) : float(1);
     const ruled = T.on ? is(0) : float(1); // concrete is poured, and only ruled into squares
     // poured a few squares at a time, every pour its own grey, with a gap for the heat between one and the next
-    const P = slabs(G.add(vec2(0.76, 0)), vec2(6.08, 4.56), float(0.009), float(0)), of = fract(J.id.mul(71.7)).toVar(), new_ = is(0).mul(step(0.94, of)).toVar(), tarred = is(0).mul(step(of, 0.003)).toVar();
+    const P = slabs(G.add(vec2(0.76, 0)), vec2(6.08, 4.56), float(0.009), float(0)), of = fract(J.id.mul(71.7)).toVar(), new_ = is(0).mul(step(0.94, of)).toVar(), dug = fract(vec2(J.id.mul(57.3), J.id.mul(23.9))).mul(0.3).toVar(),
+      tarred = is(0).mul(step(0.982, fract(J.id.mul(83.1)))).mul(step(dug.x.add(0.06), J.in.x)).mul(step(J.in.x, dug.y.add(0.6))).mul(step(dug.y, J.in.y)).mul(step(J.in.y, dug.x.add(0.42))).toVar(); // dug up for a pipe, never just one slab of it
     const edge = min(J.near.x, J.near.y).toVar(), tooled = is(0).mul(smoothstep(0.062, 0.05, edge)).mul(smoothstep(0.03, 0.008, max(fwidth(G.x), fwidth(G.y)))).toVar(); // smoothed along the joint with an iron
     const bow = J.in.x.sub(0.5).mul(fract(J.id.mul(33.1)).sub(0.5)).add(texture(noiseTexture(), vec2(G.x.div(41), J.id)).b.sub(0.5).mul(0.42)).add(texture(noiseTexture(), vec2(G.x.div(8.3), J.id.add(0.3))).r.sub(0.5).mul(0.05));
     const off = J.in.y.sub(0.35).sub(fract(J.id.mul(9.7)).mul(0.3)).sub(bow).mul(size.y), steep = length(vec2(dFdx(off), dFdy(off))).div(max(length(vec4(dFdx(G), dFdy(G))).mul(0.71), 1e-6)).clamp(0.7, 3); // as wide where it runs steeply
     const split = is(0).mul(step(0.84, fract(J.id.mul(5.9)))).mul(oneMinus(smoothstep(0.0018, max(float(0.0045), fwidth(G.y).mul(1.2)), abs(off).div(steep)))).mul(smoothstep(26, 8, dist)).toVar();
     const mended = step(0.93, fract(J.id.mul(17.3))).mul(is(0).add(is(1)).add(is(6)).min(1)).mul(T.on ? is(0) : 1).mul(0.22);
     const walk = base.mul(J.id.sub(0.5).mul(vary).mul(ruled).mul(mix(float(0.35), float(1), shown)).add(1).sub(mended)).mul(oneMinus(J.joint.mul(0.62).mul(ruled)))
-      .mul(P.id.sub(0.5).mul(0.2).mul(is(0)).add(1)).mul(oneMinus(P.joint.mul(is(0)).mul(0.5))).mul(new_.mul(0.32).add(1)).mul(tooled.mul(0.07).add(1)).mul(oneMinus(split.mul(0.6)))
+      .mul(P.id.sub(0.5).mul(0.2).mul(is(0)).add(1)).mul(oneMinus(P.joint.mul(is(0)).mul(0.5))).mul(new_.mul(0.32).add(1)).mul(tooled.mul(0.07).add(1)).mul(is(0).mul(smoothstep(0.034, 0.004, edge)).mul(-0.2).add(1)).mul(oneMinus(split.mul(0.6)))
       .mul(mix(vec3(1), mix(vec3(1.025, 1, 0.965), vec3(0.98, 1, 1.02), fract(J.id.mul(41.3).add(P.id))), is(0)))
       .mul(T.on ? T.tint : mix(mix(vec3(1), fine.tint, 0.8), rock.tint, tar)).mul(mix(float(1), batch, is(1))).toVar();
     // trodden dark, dirt gathered along walls, and old gum
