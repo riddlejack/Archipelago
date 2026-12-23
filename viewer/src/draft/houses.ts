@@ -310,8 +310,10 @@ function paints(kit: Kit): { weight: number; pick: (u: number) => number[] | nul
   const own = kit.houses.filter((k) => PAINTED.has(k.facts[3]) && k.use !== 'tower').map((k) => [0, 1, 2].map((q) => Math.sqrt(k.facts[q]))), h = kit.hues;
   if (!h?.pot.length || own.length < 5) return { weight: 0, pick: () => null };
   const mid = [0, 1, 2].map((q) => own.reduce((a, c) => a + c[q], 0) / own.length), off = (c: number[]): number => Math.hypot(...c.map((v, q) => v - mid[q])), spread = own.reduce((a, c) => a + off(c), 0) / own.length;
+  // where they build in brick, a wall that people called brown or dark red is one, and no paint
+  const bricks = kit.houses.filter((k) => k.facts[3] === BRICK).length > 0.2 * kit.houses.length, clay = ([r, g, b]: number[]): boolean => bricks && r > g && g > b && b * b < 0.62 * r * r && 0.3 * r * r + 0.6 * g * g + 0.1 * b * b < 0.3;
   // (what is common somewhere in the country need not be so here)
-  const pot = h.pot.map(([c, w]) => ({ c: [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16) / 255), w })).filter((q) => !h.wide || off(q.c) < 2.4 * spread), all = pot.reduce((a, q) => a + q.w, 0);
+  const pot = h.pot.map(([c, w]) => ({ c: [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16) / 255), w })).filter((q) => !clay(q.c) && (!h.wide || off(q.c) < 2.4 * spread)), all = pot.reduce((a, q) => a + q.w, 0);
   return { weight: all ? h.weight * Math.min(1, Math.max(0, (spread - 0.06) / 0.07)) : 0, pick: (u) => { let left = u * all; for (const q of pot) if ((left -= q.w) <= 0) return q.c.map((v) => v * v); return pot[pot.length - 1].c.map((v) => v * v); } };
 }
 /** What towers are faced with, by how high they are: glass above all where they are highest, stone and brick among the lower ones; and each lot its own. */

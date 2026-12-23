@@ -26,7 +26,7 @@ const BRICKS: Record<string, string[]> = { GB: ['#8f4a37', '#a0563f', '#7d4434',
 const PALES: Record<string, string[]> = { GB: ['#7d6248', '#8d7a62', '#6f6456'], IE: ['#7d6248', '#8d7a62'], US: ['#9a7f60', '#8b8073', '#a88c68', '#7f766b'], CA: ['#9a7f60', '#8b8073'], AU: ['#8a8378', '#5f6660', '#c9c0ac', '#4f5558'] }, WHITE = '#e9e6dc';
 
 /** What a clipped hedge is of where winters are mild, where there are none, and where they are hard: its leaf's colour, how long it is, how it is set (HEDGES and LEAVES in photocopy/garden.py). */
-const LEAF: Record<string, [string, [number, number, number], number, number]> = { mild: ['privet', [0.056, 0.1055, 0.0296], 0.034, 2], warm: ['weeping fig', [0.0353, 0.1081, 0.0303], 0.06, 2], hard: ['yew', [0.0296, 0.0802, 0.0232], 0.022, 3] };
+const LEAF: Record<string, [string, [number, number, number], number, number]> = { mild: ['privet', [0.056, 0.1055, 0.0296], 0.034, 2], warm: ['orange jasmine', [0.0353, 0.1081, 0.0303], 0.036, 2], hard: ['yew', [0.0296, 0.0802, 0.0232], 0.022, 3] };
 type Hedges = NonNullable<import('../load').PlantsDoc['garden']>;
 export interface Fronts { hedges: Omit<Hedges, 'file'> | null; rows: Float32Array<ArrayBuffer>; /** metres of each, by the map and by custom */ told: number; made: number }
 
@@ -156,7 +156,7 @@ export function fronts(plot: Plot, K: Kerbs, many: number, field: Field, solid: 
         let b = a;
         while (b < l.length && l[b].who === who) b++;
         const some = l.slice(a, b), deep = some.map((s) => s.far).filter((d) => d > 0 && d < 19).sort((p, q) => p - q), far = deep[deep.length >> 1] ?? 0;
-        if (who >= 0 && far > 2 && (b - a) * STEP > 3) {
+        if (who >= 0 && far > 1.1 && (b - a) * STEP > 3) {
           const id = homes[who].id, style = wears(id), up = has.high * (0.85 + 0.35 * dice(id, 'high')), dug = some.some((s) => driven(s.x, s.z));
           if (style !== 'open') {
             // a gap for whoever comes on foot, unless they walk up the drive
