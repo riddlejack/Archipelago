@@ -122,7 +122,7 @@ export function person(seed: number, place: Place, wish: Wish = {}): Person {
   const f = wish.female ?? r() < kin.women, child = wish.child ?? false, m = !f, S = f ? 'f' : 'm';
   const ages = kin.ages, band = child ? 0 : 1 + weigh(ages.slice(1), wish.clan !== undefined && !wish.blood ? g() : r()), lived = wish.age ?? (child ? 3.5 + r() * 9 : band === 1 ? 14 + r() * 16 : band === 2 ? 30 + r() ** 1.15 * 30 : 60 + r() ** 1.6 * 27), years = wish.kit && lived > 44 ? 17 + (lived % 27) : lived, old = years > 63;
   const toneU = blood(), tone = clamp((weigh(kin.skin, toneU) + 0.5 + (blood() - 0.5) * 0.9 + (r() - 0.5) * 0.3) / 9, 0, 1), t9 = clamp(tone * 9 - 0.5, 0, 8), skin = blend(SKIN[Math.floor(t9)], SKIN[Math.min(8, Math.ceil(t9))], t9 % 1), dark = tone > 0.4;
-  const family = weigh(kin.face, blood()) as 0 | 1 | 2, curl = clamp((weigh(kin.curl, blood()) + r() * 0.9) / 3.6, 0, 1), fair = weigh(kin.hair, blood()), born = tone > 0.55 ? Math.min(fair, 1) : tone > 0.4 ? Math.min(fair, 2) : fair; // nobody dark is born blond
+  const family = weigh(kin.face, blood()) as 0 | 1 | 2, curl = clamp((weigh(kin.curl, blood()) + r() * 0.9) / 3.6, 0, kin.curl[3] > 0.02 ? 1 : 0.7), fair = weigh(kin.hair, blood()), born = tone > 0.55 ? Math.min(fair, 1) : tone > 0.4 ? Math.min(fair, 2) : fair; // nobody dark is born blond
   // grey comes at about forty-five, later where hair is black; some of it is dyed
   const greys = smooth(-9, 26, years - [51, 47, 44][family] + bellish(r) * 11), dyed = f && years < 74 && has(0.55), hairHex = child || dyed ? any(HAIR[child && born > 1 ? Math.max(born, 3) : born]) : blend(any(HAIR[born]), any(GREY), greys);
   const up = child ? kin.tall[f ? 1 : 0] * (f ? 1.04 : 1) * (0.54 + (years - 3) * 0.0345) : years < 17 ? kin.tall[f ? 1 : 0] * (0.955 + (years - 14) * 0.015) : kin.tall[f ? 1 : 0] - Math.max(0, years - 55) * 0.0009;
@@ -384,9 +384,14 @@ export function person(seed: number, place: Place, wish: Wish = {}): Person {
   else if (f) { if (curly && ['wavy', 'curly'].includes(hair) && now < 0.6) hair = 'curls'; else if (!curly && ['long', 'bob'].includes(hair) && now < 0.16 + 0.22 * young) hair = 'fringe'; }
   else if (coily) { if (hair === 'curly' || (hair === 'buzz' && now < 0.45 * young)) hair = now < 0.62 ? 'coils' : now < 0.8 ? 'locs' : 'cornrows'; }
   else if (['crop', 'sidePart', 'buzz', 'wavyMan'].includes(hair) && now < 0.42 * young) hair = now < 0.24 ? 'fade' : 'quiff';
+  // long straight hair in one plait down the back or in two, as is the way with what they wear
+  if (f && !coily && years > 4) {
+    const two = /pollera|chuba/.test(style) || way === 'maya', south = /sari|salwar|kurta/.test(style);
+    if (now < (style === 'pollera' ? 0.85 : two ? 0.6 : south ? (child ? 0.7 : old ? 0.2 : 0.48) : child ? 0.16 : old ? 0 : 0.045)) hair = two || (child && now < 0.5 * (south ? 0.7 : 0.16)) ? 'plaits' : 'plait';
+  }
   if (O.bald) hair = 'none';
   const bare = hair, hat = O.hat;
-  if (hat !== 'none') hair = UNDER[hat] ?? (['pony', 'bun', 'puff'].includes(hair) ? 'lowBun' : hair === 'fringe' ? 'long' : ['long', 'wavy', 'bob', 'lowBun', 'braids', 'locs', 'cornrows'].includes(hair) ? hair : hair === 'none' ? 'none' : 'buzz');
+  if (hat !== 'none') hair = UNDER[hat] ?? (['pony', 'bun', 'puff'].includes(hair) ? 'lowBun' : hair === 'fringe' ? 'long' : ['long', 'wavy', 'bob', 'lowBun', 'braids', 'locs', 'cornrows', 'plait', 'plaits'].includes(hair) ? hair : hair === 'none' ? 'none' : 'buzz');
   const beardy = way === 'sikh' || way === 'haredi' ? 1 : /pathan|pakistan|saudi|khaleej|oman/.test(way) || local === 'skullcap' ? 0.72 : family === 1 ? 0.10 : 0.34, rbz = r(), shaven = f || child || years < 18 || O.bald, whole = shaven ? 0 : rbz < beardy * 0.45 || beardy === 1 ? 2 : rbz < beardy ? 1 : 0;
   // of those with a beard some let it grow; a moustache, or that and a chin, where they are worn
   const trims = stir(seed, 0x1f35), tash = /^(IN|PK|BD|NP|LK|TR|IQ|SY|JO|EG|IR|AZ|MX|GT|HN|SV|BO|PE)$/.test(cc) ? 0.30 : 0.05, u = trims(), beard = shaven ? 0 : whole === 2 ? (beardy === 1 ? 2.35 + 0.6 * u : beardy > 0.5 ? 2 + 0.6 * u * u : u < 0.16 ? 4 : 2 + 0.3 * u * u) : u < tash * (0.5 + smooth(24, 50, years)) ? 3 : whole;
