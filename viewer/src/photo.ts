@@ -304,7 +304,13 @@ export class PhotoLayer {
         // the first level fills the left of the sheet, the others stand in a column beside it
         const at = cell.add(vec2(step(0.5, level).mul(this.sheet.x), step(0.5, level).mul(this.sheet.y).mul(oneMinus(exp2(level.negate().add(1))))));
         const v = textureLoad(this.steps, ivec2(int(at.x), int(at.y)), int(0)).rg.toVar();
-        If(v.x.greaterThanEqual(min(k0, k1)).and(v.y.lessThanEqual(max(k0, k1))), () => {
+        const met = v.x.greaterThanEqual(min(k0, k1)).and(v.y.lessThanEqual(max(k0, k1))).toVar();
+        // round what stands lies a rim of its distance with nothing in it, for the cut to fall in: what is behind shows through that
+        If(met.and(level.lessThan(0.5)), () => {
+          const mid = cell.add(0.5).div(this.fold.xy);
+          met.assign(max(texture(this.near, mid).level(0).g, texture(this.cut, mid).level(0).r).greaterThan(0.04));
+        });
+        If(met, () => {
           If(level.lessThan(0.5), () => {
             const m = mix(s, next, clamp(v.x.add(v.y).mul(0.5).sub(k0).div(safe(k1.sub(k0))), 0, 1)).toVar(), w = a.add(run.mul(m)).toVar();
             hit.assign(vec4(w.xy, w.w.div(max(w.z, 1e-6)), 1));
