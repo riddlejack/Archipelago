@@ -18,7 +18,7 @@ from .gltf import Glb, _cards
 #         twigs, sides each is drawn from, limbs, sides of the trunk, every how many of its rings; how far, metres, for a tree of 18 m
 LEVELS = ((2800, 0, 600, 40, 1, 12.0), (2000, 3, 170, 16, 1, 36.0), (800, 2, 34, 6, 1, 110.0), (240, 2, 8, 5, 2, 330.0))
 NAMES = ("in reach", "near", "middle", "far")
-IN_REACH, EVERY_LEAF = 6, 45_000  # so many different trees, and so many leaves on one, are drawn leaf by leaf
+IN_REACH, EVERY_LEAF, HIGH = 6, 60_000, 8.0  # so many different trees, so many leaves on one, and up to so many metres, are drawn leaf by leaf
 SIDES, PICTURES = (0, 3, 12), (13, 14, 15)  # of a library twig's pictures: round its stem, across that, and from its end; and single leaves
 WAYS, ROUND = 12, 8  # pictures of each specimen on the viewer's own sheet, those from the side first
 SNOW = np.array([.74, .77, .82])
@@ -26,7 +26,7 @@ BRIGHT = 1.45  # what a leaf's own tone may add
 
 
 def _three(v: np.ndarray) -> np.ndarray:
-    v = np.rint(v).astype(np.int64)
+    v = np.rint(np.nan_to_num(v)).astype(np.int64)
     return np.stack([v >> 16, v >> 8 & 255, v & 255], -1) / 255
 
 
@@ -57,6 +57,7 @@ class Grove:
         r, h, n = self.facts[slot // self.rows, 0, :3]
         T, own, k = self.wood[at:at + self.long], np.array([r, h, r]), float(np.cbrt(h * r * r))
         c = T[: int(n) * 3].reshape(-1, 3, 4)
+        c = c[(np.abs(c[:, 1, :3]).max(1) > 0) & (np.abs(c[:, 2, :3]).max(1) > 0)]  # not every specimen has as many as its kind may
         wears = np.rint(c[:, 1, 3]).astype(int)  # which quarter of a sheet, which fifth of a palm frond, and whether it is mirrored
         other, wears = wears >= 8192, wears % 8192
         u, v = c[:, 1, :3] * k, c[:, 2, :3] * k
@@ -79,7 +80,7 @@ def _tubes(S: dict, limbs: int, sides: int, skip: int, metres: float | None):
     """Trunk and limbs. `metres` of bark to a picture, or None where the tree knows it itself (photographed bark)."""
     P, N, U, T, at = [], [], [], [], 0
     for j, t in enumerate(S["tubes"][: limbs + 1]):
-        k, step = (sides, skip) if j == 0 else (max(3, sides // 2), max(1, skip))
+        k, step = (sides, skip) if j == 0 else (int(np.clip(t["thick"].max() * 90, 3, max(3, sides // 2))), max(1, skip))
         i = np.unique(np.append(np.arange(0, len(t["line"]), step), len(t["line"]) - 1))
         d, a = t["along"][i], t["side"][i]
         d, a = (v / np.maximum(np.linalg.norm(v, axis=1, keepdims=True), 1e-6) for v in (d, a))
@@ -161,12 +162,31 @@ def _leaves(S: dict, n: int, ways: int, where: dict[tuple, tuple], boxes: list):
     return P.reshape(-1, 3).astype(np.float32), np.tile(np.repeat(N, 4, 0), (m, 1)).astype(np.float32), U.reshape(-1, 2).astype(np.float32), colour, (T + np.arange(n * m)[:, None] * 4).reshape(-1, 3)
 
 
+def _reach(S: dict, ident: str, twigs: list, where: dict[tuple, tuple], boxes: list):
+    """The leaves of a tree in reach: every one by itself as high as someone under it sees them so, with the thin wood that holds them, and
+    above that its twigs as pictures."""
+    k = S["cards"]
+    count = np.array([len(t["foot"]) for t in library.read(ident)["twigs"]])[[twigs[o][1] for o in k["cell"] // 4]]
+    up = np.argsort(k["middle"][:, 1], kind="stable")
+    low = np.zeros(len(up), bool)
+    low[up[(np.cumsum(count[up]) <= EVERY_LEAF) & (k["middle"][up, 1] < HIGH)]] = True
+
+    def part(m):
+        return S | dict(cards={a: v[m] for a, v in k.items()})
+    leaf, wood = _each(part(low), ident, twigs, where) if low.any() else (None, None)
+    if not low.all():
+        P, N, U, C, T = _leaves(part(~low), math.ceil((~low).sum() * LEVELS[1][0] / LEVELS[0][0]), LEVELS[1][1], where, boxes)
+        more = dict(tri=T, POSITION=P, NORMAL=N, TEXCOORD_0=U, COLOR_0=C)
+        leaf = more if leaf is None else {a: np.concatenate([v, more[a] + (len(leaf["POSITION"]) if a == "tri" else 0)]) for a, v in leaf.items()}
+    return leaf, wood
+
+
 def _each(S: dict, ident: str, twigs: list, where: dict[tuple, tuple]):
-    """Every leaf of a tree in reach, and the thin wood that holds them."""
-    a, like = library.assets()[ident], library.read(ident)["twigs"]
+    """Every leaf of these twigs, and the thin wood that holds them."""
+    a, like = library.assets()[ident], [t | dict(wood=t["wood"][:3]) for t in library.read(ident)["twigs"]]
     own = S["cards"]["cell"] // 4
     cards = S["cards"] | dict(picture=np.array([twigs[o][1] for o in own]))
-    leaf, wood = library._leaves(dict(cards=cards, twigs=like), np.random.default_rng(7), EVERY_LEAF, np.array(a["under"]) if a.get("backs") else None)
+    leaf, wood = library._leaves(dict(cards=cards, twigs=like), np.random.default_rng(7), EVERY_LEAF * 2, np.array(a["under"]) if a.get("backs") else None)
     # as bright on the whole as the pictures of the same twigs
     c = leaf["COLOR_0"].astype(np.float32) / 255
     c[:, :3] *= _tint(cards).mean(0) / np.maximum(c[:, :3].mean(0), 1e-3)
@@ -377,9 +397,10 @@ def add(g: Glb, trees: dict, root: int, eyes: np.ndarray, detail: float) -> dict
                 else:
                     if ("twigs", kind) not in stuff:
                         stuff["twigs", kind] = g.material(f"Twigs, {G.names[kind]}", colour=tuple(G.facts[kind, 5, :3].round(4).tolist()), rough=.9)
-                    each, thin = _each(S, idents[kind], twig_of, where[k])
+                    each, thin = _reach(S, idents[kind], twig_of, where[k], boxes)
                     leaf = g.primitive(each.pop("tri"), 0, **each)
-                    wood.append(g.primitive(thin.pop("tri"), stuff["twigs", kind], **thin))
+                    if thin:
+                        wood.append(g.primitive(thin.pop("tri"), stuff["twigs", kind], **thin))
                 made[k, v, lod] = [leaf, *wood]
             if (k, s) not in stuff:
                 stuff[k, s] = g.material(f"Leaves, {name} {s + 1}", twigs, tuple(np.clip(tints[k][s] / gain[k], 0, 1).round(4).tolist()), rough=.7, cut=True, both=True)
