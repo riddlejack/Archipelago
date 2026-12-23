@@ -7,17 +7,17 @@
   "terms": "CC0-1.0",
   "view": {"at": [39.16843, -86.51945], "bearing": 85, "when": "2025-10-24T16:30"},
   "sources": [
-    {"url": "https://www.flickr.com/photos/cat-sidh/14170666954", "for": "the figure and three fish square from the west"},
-    {"url": "https://www.flickr.com/photos/helloeveryone123/4094049026", "for": "west side: steps, pier with plaque, basin wall"},
-    {"url": "https://www.flickr.com/photos/ipeguy/6818612193", "for": "west side with the basin empty"},
-    {"url": "https://www.flickr.com/photos/dwipf/55198545229", "for": "the figure from the south-west, jets"},
-    {"url": "https://www.flickr.com/photos/insideuits/20306667979", "for": "the figure's back from the east, plume"},
-    {"url": "https://www.flickr.com/photos/helloeveryone123/4094048548", "for": "a fish close by"},
-    {"url": "https://www.flickr.com/photos/helloeveryone123/4094048028", "for": "the small west fish, legs of the figure"},
-    {"url": "https://www.flickr.com/photos/alykat/55580976", "for": "the fish with its tail up"},
+    {"url": "https://www.flickr.com/photos/cat-sidh/14170666954", "for": "the figure and three fish square from the west, by Shelly"},
+    {"url": "https://www.flickr.com/photos/helloeveryone123/4094049026", "for": "west side: steps, pier with plaque, basin wall, by Showalter Fountain with the IU Auditori"},
+    {"url": "https://www.flickr.com/photos/ipeguy/6818612193", "for": "west side with the basin empty, by Showalter Fountain on the IU Bloomin"},
+    {"url": "https://www.flickr.com/photos/dwipf/55198545229", "for": "the figure from the south-west, jets, by David Wipf"},
+    {"url": "https://www.flickr.com/photos/insideuits/20306667979", "for": "the figure's back from the east, plume, by Bloomington Campus Photo"},
+    {"url": "https://www.flickr.com/photos/helloeveryone123/4094048548", "for": "a fish close by, by StevenW."},
+    {"url": "https://www.flickr.com/photos/helloeveryone123/4094048028", "for": "the small west fish, legs of the figure, by StevenW."},
+    {"url": "https://www.flickr.com/photos/alykat/55580976", "for": "the fish with its tail up, by On the campus of Indiana University in"},
     {"url": "https://www.flickr.com/photos/aliarda/281767059", "for": "height of the plume"},
-    {"url": "https://www.flickr.com/photos/aliarda/48945053081", "for": "steps, piers and basin"},
-    {"url": "https://www.flickr.com/photos/ipeguy/2411521861", "for": "the figure from the south"}
+    {"url": "https://www.flickr.com/photos/aliarda/48945053081", "for": "steps, piers and basin, by Ali Eminov"},
+    {"url": "https://www.flickr.com/photos/ipeguy/2411521861", "for": "the figure from the south, by Jeff Hart"}
   ],
   "touches": [
     {"thing": "Showalter Fountain, Venus's arms and head", "at": "39.168455,-86.519044", "turn": 0, "instead": false, "why": "Goes with the figure: raised arms, hands at 2.6 to 3 m by the laser, head and hair from open photos, face and hair only suggested", "parts": [

@@ -2,6 +2,7 @@
 import copy
 import json
 
+import numpy as np
 import pytest
 
 from photocopy import earth, place, things
@@ -194,3 +195,13 @@ def test_sending_from_a_fork(tmp_path):
     assert json.loads(f.read_text())["by"] == ["Anna"]
     changed = [w for m, w, _ in asked if m != "GET"]
     assert all(w.startswith(("repos/Anna/y", "repos/x/y/forks", "repos/x/y/pulls")) for w in changed)
+
+
+def test_no_tree_grows_through_a_landmark():
+    from types import SimpleNamespace
+    from photocopy import touches
+    tree = lambda x, z: [x, 0, z, 9, 2.5, 0, .1, .1, .1, 0, 0, 0]
+    pier = {"thing": "Pier", "at": "0,0", "parts": [{"is": "block", "of": "stone", "colour": "#cccccc", "size": [2, 8, 2], "at": [0, 0, 0]}], "why": "x"}
+    w = SimpleNamespace(data={"trees": np.array([tree(.2, 0), tree(1.2, 0), tree(4, 0)], np.float32), "touches": [pier]}, frame=SimpleNamespace(xz=lambda *_: (0., 0.)), notes=[], note=lambda *a: None)
+    touches.green(w)
+    assert w.data["trees"][:, 0].tolist() == [4]

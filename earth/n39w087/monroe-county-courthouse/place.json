@@ -7,7 +7,19 @@
   "terms": "CC0-1.0",
   "view": {"at": [39.16655, -86.53365], "bearing": 320, "when": "2025-10-24T16:30"},
   "sources": [
-    {"url": "https://www.flickr.com/photos/scutter/2838374080/", "for": "dome and crown"}
+    {"url": "https://www.flickr.com/photos/string_bass_dave/54047634021", "for": "south front, portico, monument, by string bass dave"},
+    {"url": "https://www.flickr.com/photos/scutter/2837536395", "for": "south portico, by Scutter"},
+    {"url": "https://www.flickr.com/photos/helloeveryone123/3999628316", "for": "group of figures over the south door, by StevenW."},
+    {"url": "https://www.flickr.com/photos/helloeveryone123/3998864701", "for": "south-east corner, east front, by StevenW."},
+    {"url": "https://www.flickr.com/photos/cindy47452/2892433284", "for": "whole building, by cindy47452"},
+    {"url": "https://www.flickr.com/photos/helloeveryone123/4023589330", "for": "courthouse from a corner, by StevenW."},
+    {"url": "https://www.flickr.com/photos/helloeveryone123/4023589028", "for": "north side windows, by StevenW."},
+    {"url": "https://www.flickr.com/photos/dmclean/42006772", "for": "dome, by DanMcLean"},
+    {"url": "https://www.flickr.com/photos/rjcox/5934913605", "for": "roofs and parapets, by rjcox"},
+    {"url": "https://www.flickr.com/photos/scutter/2838374080/", "for": "dome and crown"},
+    {"url": "https://www.flickr.com/photos/scutter/2837545593", "for": "drum, clocks, dome, by Scutter"},
+    {"url": "https://www.flickr.com/photos/elmada/6095146816", "for": "fish weathervane, by elmada"},
+    {"url": "https://www.flickr.com/photos/bhaberer/48022951327", "for": "Alexander Memorial, by b.haberer"}
   ],
   "touches": [
     {"house": "39.166274,-86.532867", "wall": "#b7986a", "laid": "brick-buff-face", "height": 9, "shop": false, "why": "Buskirk-Chumley Theater: buff brick; its walls stand 9.3 m high behind the front that is told as a thing: Flickr 13937040107; height by the laser of 2026"},

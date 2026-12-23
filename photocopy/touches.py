@@ -33,7 +33,7 @@ import shapely
 from . import almanac, dossier
 
 KINDS = ("fact", "road", "patch", "house", "lamps", "plant", "clear", "thing", "gathering")
-ROAD = {**{k: k for k in ("paved", "gravel")}, "stones": "paving_stones", "bricks": "bricks", "concrete": "concrete_plates", "earth": "dirt", "unpaved": "unpaved"}
+ROAD = {**{k: k for k in ("paved", "gravel")}, "stones": "paving_stones", "bricks": "bricks", "concrete": "concrete_plates", "asphalt": "paved", "earth": "dirt", "unpaved": "unpaved"}
 LAMPS = ("acorn", "saucer", "crook", "column", "candelabrum", "slim")  # what stands along footpaths and in parks (viewer/src/props.ts)
 GROUND = ("bricks", "stone", "sett", "concrete", "asphalt", "gravel", "dirt", "grass")  # as mappers call them
 
@@ -125,7 +125,10 @@ def _road(w, name: str, t: dict) -> None:
             if s := t.get("surface"):
                 if s not in ROAD:
                     return _complain(w, f"{name}: no surface {s!r}; there are {', '.join(ROAD)}")
-                f.props["road_surface"] = [dict(value=ROAD[s], between=None)]
+                foot = f.props.get("class") in ("footway", "path", "steps", "pedestrian")
+                f.props["road_surface"] = [dict(value=ROAD[s] if foot or s != "concrete" else "paved", between=None)]
+                if s in ("asphalt", "concrete"):
+                    f.props["poured"] = s  # which of the two a carriageway is, for what the map calls paved
             if t.get("width"):
                 f.props["width_rules"] = [dict(value=float(t["width"]), between=None)]
             done += 1
@@ -148,7 +151,7 @@ def houses(w) -> bool:
 
 def green(w) -> None:
     """Once the trees stand: what is planted and what is cleared."""
-    from . import library
+    from . import library, things as by_hand
     T, held, rows = w.data["trees"], w.data.setdefault("library", []), []
     keep = np.ones(len(T), bool)
     if len(T) and (held_by := by_hand.solid(w)):

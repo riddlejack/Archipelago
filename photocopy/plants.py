@@ -367,6 +367,8 @@ def ground(w) -> tuple[np.ndarray, int]:
     foot = [(p.buffer(.7), 1) for p, _, near in w.data.get("footprints", []) if near]
     if foot:
         out[rasterize(foot, g, all_touched=True) > 0] = 255
+    if walks := w.data.get("walks"):  # laid brick by brick, finer than the ground's classes know
+        out[rasterize([(q.buffer(.15), 1) for q in walks], g) > 0] = 255
     return out, n
 
 

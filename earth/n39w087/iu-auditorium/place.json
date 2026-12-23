@@ -7,10 +7,10 @@
   "terms": "CC0-1.0",
   "view": {"at": [39.16835, -86.51885], "bearing": 100, "when": "2025-10-24T16:30"},
   "sources": [
-    {"url": "https://www.flickr.com/photos/cat-sidh/14170666954", "for": "west front behind the fountain"},
-    {"url": "https://www.flickr.com/photos/aliarda/48945053081", "for": "west front"},
-    {"url": "https://www.flickr.com/photos/helloeveryone123/4094049026", "for": "window bays and piers"},
-    {"url": "https://www.flickr.com/photos/ipeguy/6818612193", "for": "five tall bays, narrow traceried windows"}
+    {"url": "https://www.flickr.com/photos/cat-sidh/14170666954", "for": "west front behind the fountain, by Shelly"},
+    {"url": "https://www.flickr.com/photos/aliarda/48945053081", "for": "west front, by Ali Eminov"},
+    {"url": "https://www.flickr.com/photos/helloeveryone123/4094049026", "for": "window bays and piers, by Showalter Fountain with the IU Auditori"},
+    {"url": "https://www.flickr.com/photos/ipeguy/6818612193", "for": "five tall bays, narrow traceried windows, by Showalter Fountain on the IU Bloomin"}
   ],
   "touches": [
     {"house": "39.164665,-86.515413", "roof": "#dcdad3", "covered": "roof-felt", "why": "Seen in the 2026 aerial photo only: white flat roof, partly paved in squares, 19.5 and 24.5 m."},

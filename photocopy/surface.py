@@ -306,7 +306,7 @@ def _roads(grid: Grid, k: np.ndarray, wc: np.ndarray | None, over: dict) -> np.n
             else:
                 m, rank = surf if surf not in (None, ASPHALT) else PAVING, 1
                 if fine and s.props.get("walk") and m == PAVING:  # laid stone by stone (paving.walks): here only what lies under it, clear of its edges
-                    w = max(w - .7, .3)
+                    w = max(w - 1.5, .3)
             if town and c in ("primary", "secondary", "tertiary", "residential", "unclassified", "living_street"):
                 roads.append((0, line.buffer(w / 2 + 2.4), PAVING + 1))
             if w >= grid.cell * 0.8 or fine:

@@ -6,6 +6,17 @@
   "by": ["riddlejack"],
   "terms": "CC0-1.0",
   "view": {"at": [39.167, -86.52395], "bearing": 350, "when": "2025-10-24T16:30"},
+  "sources": [
+    {"url": "https://www.flickr.com/photos/ipeguy/4544353742", "for": "the tower's south front, porch, windows, wings beside it, by hartjeff12"},
+    {"url": "https://www.flickr.com/photos/donbrr/48811080696", "for": "meadow side of the tower, terrace, double stair, flat parts, by DB's travels"},
+    {"url": "https://www.flickr.com/photos/donbrr/48810726518", "for": "top of the tower from the north-west, by DB's travels"},
+    {"url": "https://www.flickr.com/photos/wfiupublicradio/2211930527", "for": "north side at night, by Indiana Public Media"},
+    {"url": "https://www.flickr.com/photos/crgreene/2045538076", "for": "tower and dormers from the north-west, by crgreene"},
+    {"url": "https://www.flickr.com/photos/aliarda/43511302030", "for": "hotel tower and north front, canopy, flags, by ali eminov"},
+    {"url": "https://www.flickr.com/photos/96431046%40N05/8835975528", "for": "hotel gable and dormers from the north-east, by IU CISAB"},
+    {"url": "https://www.flickr.com/photos/wfiupublicradio/13854329134", "for": "hotel's east front, dormers, the middle's east gable, by Indiana Public Media"},
+    {"url": "https://www.flickr.com/photos/peterhoneyman/460854625", "for": "sunken court and its west wall, by peterhoneyman"}
+  ],
   "touches": [
     {"road": "39.165245,-86.522788", "surface": "concrete", "width": 3.3, "why": "pale concrete in the state's 7.5 cm aerial photos of 2025 and 2026"},
     {"road": "39.166217,-86.522067", "surface": "bricks", "why": "red brick in the state's 7.5 cm aerial photos of 2025 and 2026"},
