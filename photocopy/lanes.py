@@ -82,6 +82,10 @@ def section(s, t: traffic_tables.Traffic, town: bool, luck) -> list[list]:
         for side in (left, right):
             if shoulder:
                 put(side, shoulder, "edge")
+    elif "kerbs" in s.props:  # as somebody saw it
+        for side, k in zip((left, right), s.props["kerbs"]):
+            if k and room - DEEP[k] >= (LEAST if way else 2 * LEAST - .25):
+                put(side, DEEP[k], k)
     elif c in PARKS and luck(1) < PARKS[c]:
         # the street's own habit, and what of it there is room for; the near side of a street too narrow for both goes first
         kind = KIND[_pick(t.park, luck(2))]
@@ -92,25 +96,25 @@ def section(s, t: traffic_tables.Traffic, town: bool, luck) -> list[list]:
                 if room - DEEP[q] >= (need if q in ("park", "half") else 3.6 if way else 5.8) and (q in ("park", "half") or wide >= (10 if way else 13)):
                     put(side, DEEP[q], q)
                     break
-    lane = t.cycle.get("lane", 0) + t.cycle.get("track", 0) * .5
-    if town and c in ("primary", "secondary", "tertiary", "residential") and luck(4) < lane * (1.6 if c != "residential" else .4):
+    lane, told = t.cycle.get("lane", 0) + t.cycle.get("track", 0) * .5, s.props.get("lanes_told")
+    if town and not told and c in ("primary", "secondary", "tertiary", "residential") and luck(4) < lane * (1.6 if c != "residential" else .4):
         for side, d in ((right, 1), (left, -1)):
             d *= keep
             if (not way or side is (right if keep * way > 0 else left)) and room - 1.6 >= max(need, 2 * one if not way else one):
                 put(side, 1.6, "cycle", way or d)
     a, z = -wide / 2 + sum(q[0] for q in left), wide / 2 - sum(q[0] for q in right)
-    n = max(1, int(room / USUAL + .12))
+    n = min(told, max(1, int(room / 2.4))) if told else max(1, int(room / USUAL + .12))
     lanes: list[tuple[str, int]]
     if way:
-        lanes = [("cars", way)] * min(n, 5)
-    elif room < 2 * LEAST - .25:
+        lanes = [("cars", way)] * (n if told else min(n, 5))
+    elif room < 2 * LEAST - .25 or told == 1:
         lanes = [("cars", 0)]
     else:
         n = max(2, n)
-        middle = n >= 3 and n % 2 == 1 and town and c in BUSY + ("tertiary",)
+        middle = n >= 3 and n % 2 == 1 and town and (bool(told) or c in BUSY + ("tertiary",))
         half = min(n // 2, 4)
         lanes = [("cars", -keep)] * half + [("turn", 0)] * middle + [("cars", keep)] * half
-    if town and c in ("primary", "secondary") and t.bus_lane and luck(5) < .3:
+    if town and not told and c in ("primary", "secondary") and t.bus_lane and luck(5) < .3:
         if way and len(lanes) >= 3:
             lanes[-1 if keep * way > 0 else 0] = ("bus", way)
         elif not way and len(lanes) >= 4:

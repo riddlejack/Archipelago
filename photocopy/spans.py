@@ -24,7 +24,7 @@ STONES = {
 # what those stones are, in the library's `masonry` pack: rock-faced, and dressed
 QUARRY = {
     **dict.fromkeys(("france", "iberia", "balkans", "greece", "levant", "caucasus"), ("limestone-ashlar", "portland-stone")), "italy": ("travertine", "portland-stone"),
-    "britain": ("cornish-granite", "portland-stone"), "nyc": ("brooklyn-granite", "granite-ashlar"),
+    "britain": ("cornish-granite", "portland-stone"), "indiana": ("indiana-rock-face", "indiana-limestone"), "nyc": ("brooklyn-granite", "granite-ashlar"),
 }
 STEEL = {
     "france": ("#66736a", "#7d8682", "#5a665f"), "britain": ("#4f6f5c", "#6d7f88", "#8b3c34", "#5a6d7d"), "germany": ("#5f7a6a", "#7f8a8e", "#456a5a"), "low": ("#7d8a90", "#dfe3e2", "#4f6b60"),
@@ -1183,7 +1183,7 @@ def raise_all(w) -> None:
         w.note("things told in parts", "surveyed", "whoever looked", ", ".join(dict.fromkeys(stood)))
     w.data["spans"] = K.pack(out)
     if w.data["spans"] and any(s in (K.ROCK, K.STONE, K.RUBBLE) for s in np.unique(w.data["spans"].get("stuff", ()))):
-        w.data["quarry"] = list(QUARRY.get(where, ("cornish-granite", "granite-ashlar")))
+        w.data["quarry"] = list(QUARRY.get("indiana" if (w.place.get("region") or w.place.get("state")) in ("Indiana", "US-IN") else where, ("cornish-granite", "granite-ashlar")))
     known = [b.name for b in B if b.name and b.more.get("build" if b.kind == "towers" else "main")]
     if B:
         w.note("what carries the bridges", "invented", "photocopy", "rivets, lacing, stone courses and railings follow the kind of bridge" + (f"; the towers, spans and trusses of {', '.join(dict.fromkeys(known))} have their published sizes" if known else ""))

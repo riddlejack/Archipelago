@@ -1318,6 +1318,32 @@
    ]
   },
   {
+   "id": "pave-brick-herringbone",
+   "name": "Clay pavers, herringbone",
+   "for": {
+    "skin": "blocks"
+   },
+   "colour": [
+    0.25,
+    0.1082,
+    0.0709
+   ],
+   "rough": 0.85,
+   "turns": false,
+   "sizes": [
+    {
+     "metres": 1.6,
+     "depth": 0.011,
+     "level": 0.5918,
+     "files": {
+      "colour": "pave-brick-herringbone.webp",
+      "relief": "pave-brick-herringbone-relief.webp"
+     },
+     "bytes": 347862
+    }
+   ]
+  },
+  {
    "id": "pave-klinker",
    "name": "Dutch klinkers on edge, herringbone",
    "for": {

@@ -513,7 +513,7 @@ def repaint(jobs: list, pairs, hood) -> None:
         best = next((c for c in order if all(np.abs(_rgb(c) - t).sum() > 34 for t in taken)), order[0])
         done[i] = _rgb(best)
         roof, seen = f.roof, j.tags.get("roof_seen")
-        if seen and seen[3] > .5 and len(roof) > 1:  # of the colours this kind of roof has, the one nearest to what a satellite saw
+        if seen and seen[3] > .5 and len(roof) > 1 and not f.roofed:  # of the colours this kind of roof has, the one nearest to what a satellite saw
             roof = (min(roof, key=lambda c: float(np.abs(np.array(fa.linear(c)) - seen[:3]).sum())),)
         pale = f.skin == BRICK and done[i] @ (.3, .59, .11) > 172  # brick that has been painted: no brick keeps its own shade
         j.family = replace(f, walls=(best,), trim=f.trim or (best,), roof=roof, skin=STUCCO if pale else f.skin)
