@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import math
+import time
 from pathlib import Path
 
 import numpy as np
@@ -127,17 +128,19 @@ def _line(i: int, q: dict) -> str:
     return f"{i}. {f'{who}: {ask}' if who else ask[0].upper() + ask[1:]}. {q['share']:.0%} of the view, {q['sure']:.0%} sure. The program has: {says}.\n   {{\"fact\": \"{q['fact']}\", \"value\": ...}}"
 
 
-def photos(w, into: Path, most: int = 6, reach: float = 500) -> list[dict]:
-    """Openly licensed photos from round here to compare with, small enough to read many at once, with their makers' names."""
+def photos(w, into: Path, most: int = 6, reach: float = 500, wait: float = 40) -> list[dict]:
+    """Openly licensed photos from round here to compare with, small enough to read many at once, with their makers' names: as many as
+    come within `wait` seconds."""
+    until = time.monotonic() + wait
     from .sources import commons
-    found = commons.near(w.frame.lat, w.frame.lon, reach)
+    found = commons.near(w.frame.lat, w.frame.lon, reach, patient=False)
     into.mkdir(parents=True, exist_ok=True)
     out, by = [], {}
     x0 = lambda p: math.hypot(*(float(v) for v in w.frame.xz(p.lat, p.lon)))
     near = sorted(found, key=x0)
     order = [q for i, q in enumerate(near) if q.by not in {p.by for p in near[:i]}]  # everybody's nearest first, then their second
     for p in order + [q for q in near if q not in order]:
-        if len(out) >= most:
+        if len(out) >= most or time.monotonic() > until:
             break
         if by.get(p.by, 0) >= 2 or not .5 < p.width / p.height < 2.4:
             continue

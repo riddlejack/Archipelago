@@ -16,7 +16,7 @@ import numpy as np
 import shapely
 from scipy import ndimage
 
-from . import __version__, above, bridges, cliffs, close, coast, column, dossier, drywall, embank, falls, flora, fronts, geo, infill, kerbside, library, life, net, paving, plants, quays, relief, roads, solid, stairs, strata, surface, touches, trees, upright, views, water
+from . import __version__, above, bridges, cliffs, close, coast, column, dossier, drywall, embank, falls, flora, fronts, geo, infill, kerbside, library, life, net, paving, plants, quays, relief, roads, shelf, solid, stairs, strata, surface, touches, trees, upright, views, water
 from . import buildings as B
 from .almanac import nature
 from .raster import Grid, fill
@@ -1013,6 +1013,7 @@ def build(w: World, log=None) -> World:
     coast.shape(w)
     _stubs(w)
     _squares(w)
+    shelf.cut(w)
     falls.plunge(w)
     cliffs.sharpen(w)
     strata.bring(w, w.data.get("wall_files") or [])
