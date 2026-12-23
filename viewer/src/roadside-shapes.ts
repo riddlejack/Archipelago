@@ -192,13 +192,11 @@ export const meter = (s: Side): Prop => both((k, near) => {
 }, 22, 100, 0.8, 0.9);
 /** Sacks left out for the morning, knotted at the neck. */
 export const sacks = (hue: number): Prop => both((k, near) => {
-  const at: [number, number, number, number][] = [[-0.62, 0, 0.36, 0.4], [-0.1, 0.05, 0.4, 0.44], [0.48, -0.04, 0.37, 0.4], [0.02, -0.5, 0.36, 0.42], [-0.5, -0.46, 0.33, 0.36], [0.24, -0.12, 0.33, 0.9]];
-  at.slice(0, near ? 6 : 4).forEach(([x, z, r, h], i) => {
-    const y = i === 5 ? 0.36 : 0, t = h - y;
-    k.paint(i % 3 === 1 ? hue + 0x030303 : hue, 0.28);
-    const n = near ? 13 : 6;
-    k.turned([[0, y], [r * 0.8, y + 0.01], [r, y + t * 0.28], [r * 0.93, y + t * 0.6], [r * 0.5, y + t * 0.88], [0.06, y + t], [0.035, y + t + 0.05], [0.09, y + t + 0.12], [0, y + t + 0.1]], x, z, n, i * 1.3);
-    if (near) for (let j = 0; j < 7; j++) { const a = j * 0.9 + i; k.ball(r * 0.2, t * 0.3, r * 0.14, x + Math.cos(a) * r * 0.82, y + t * 0.45, z + Math.sin(a) * r * 0.82, 6); }
+  // x, z, how wide, how high it stands, and what it lies on
+  const at: [number, number, number, number, number][] = [[-0.72, 0.06, 0.34, 0.46, 0], [-0.16, 0.14, 0.38, 0.5, 0], [0.42, 0.05, 0.35, 0.44, 0], [0.95, -0.06, 0.3, 0.36, 0], [0.1, -0.42, 0.36, 0.46, 0], [-0.48, -0.44, 0.34, 0.42, 0], [0.66, -0.46, 0.31, 0.4, 0], [-0.4, -0.16, 0.32, 0.36, 0.3], [0.22, -0.16, 0.33, 0.38, 0.32]];
+  at.slice(0, near ? 9 : 6).forEach(([x, z, r, h, y], i) => {
+    k.paint(i % 3 === 1 ? hue + 0x040404 : hue, 0.36);
+    k.sack(r, h, x, y, z, i * 1.9 + 0.7, near ? 18 : 7);
   });
 }, 22, 110, 0.4, 1);
 export const cone = (): Prop => both((k, near) => {

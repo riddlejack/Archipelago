@@ -117,6 +117,21 @@ export class Kit {
     g.setIndex(Array.from({ length: p.length - 2 }, (_, i) => [0, i + 1, i + 2]).flat());
     return this.put(g, new THREE.Matrix4());
   }
+  /** A full sack knotted at the neck, slumped its own way. */
+  sack(r: number, h: number, x: number, y: number, z: number, seed: number, n: number): this {
+    const F: [number, number][] = [[0, 0.55], [0.03, 0.86], [0.2, 1.02], [0.42, 1], [0.62, 0.86], [0.78, 0.62], [0.89, 0.32], [0.95, 0.1], [0.99, 0.07], [1.1, 0.17], [1.07, 0]], p: number[] = [], ix: number[] = [], lean = Math.sin(seed * 2.3) * r * 0.32, over = Math.cos(seed * 3.1) * r * 0.32;
+    F.forEach(([t, w], i) => {
+      for (let j = 0; j < n; j++) {
+        const a = (j / n) * Math.PI * 2, slump = 1 + 0.13 * Math.sin(a * 2 + seed * 1.7 + t * 2) + 0.09 * Math.sin(a * 3 + seed * 4.1 - t * 5) + 0.05 * Math.sin(a * 5 + seed * 2.9 + t * 7), fold = 1 + 0.3 * Math.max(0, t - 0.45) * Math.sin(a * 7 + seed);
+        const R = r * w * slump * (t < 1.2 && i > 3 ? fold : 1), up = Math.min(1, t) ** 2;
+        p.push(x + Math.cos(a) * R + lean * up, y + t * h * (1 + 0.07 * Math.sin(a + seed * 5) * (t > 0.1 && t < 0.9 ? 1 : 0)), z + Math.sin(a) * R + over * up);
+      }
+      if (i) for (let j = 0; j < n; j++) { const a = (i - 1) * n + j, b = (i - 1) * n + ((j + 1) % n); ix.push(a, a + n, b, b, a + n, b + n); }
+    });
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex(ix); g.computeVertexNormals();
+    return this.put(g, new THREE.Matrix4());
+  }
   /** Four flat sides going from one size at y0 to another at y1. */
   taper(w0: number, d0: number, w1: number, d1: number, y0: number, y1: number, x = 0, z = 0): this {
     const p: number[] = [], n: number[] = [], ix: number[] = [], face = (q: V3[], m: V3): void => { const b = p.length / 3; for (const v of q) { p.push(v[0] + x, v[1], v[2] + z); n.push(...m); } ix.push(b, b + 1, b + 2, b, b + 2, b + 3); };

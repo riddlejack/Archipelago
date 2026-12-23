@@ -65,7 +65,7 @@ export class Furniture {
   /** where the benches stand, for whoever sits on them */
   readonly benches: { x: number; y: number; z: number; yaw: number }[] = [];
 
-  constructor(readonly doc: WorldDoc, readonly ground: Ground, private readonly sky: Sky, readonly roads: Roads, private readonly walks: Walks, readonly built: Built, trunks: [number, number][] = [], slots: Slot[] = [], rows: Rows | null = null, bikes: Set<number> = new Set()) {
+  constructor(readonly doc: WorldDoc, readonly ground: Ground & { /** how far the pavement stands over the road here */ lift?(x: number, z: number): number }, private readonly sky: Sky, readonly roads: Roads, private readonly walks: Walks, readonly built: Built, trunks: [number, number][] = [], slots: Slot[] = [], rows: Rows | null = null, bikes: Set<number> = new Set()) {
     this.cc = (doc.place.cc ?? '').toUpperCase();
     this.rc = (doc.place.rc ?? '').toUpperCase();
     this.keep = roads.left ? -1 : 1;
@@ -109,7 +109,16 @@ export class Furniture {
     return ok;
   }
   open(x: number, z: number, road: Road | null = null): boolean {
-    return !this.built.solid(x, z) && !this.before(x, z) && (this.ground.classAt(x, z) !== ASPHALT || (road !== null && road.w < road.drawn));
+    if (this.built.solid(x, z) || this.before(x, z)) return false;
+    if (this.up(x, z)) return true;
+    if (this.kerbed(x, z)) { const r = road ? null : this.roads.beside(x, z, 9); if (road || (r && r.d < r.road.drawn / 2 + 0.2)) return false; } // off the kerb, on the road
+    return this.ground.classAt(x, z) !== ASPHALT || (road !== null && road.w < road.drawn);
+  }
+  private up(x: number, z: number): boolean { return (this.ground.lift?.(x, z) ?? 0) > 0.012; }
+  /** Is there a pavement within three metres? */
+  private kerbed(x: number, z: number): boolean {
+    if (this.ground.lift) for (const r of [1.2, 2.8]) for (let a = 0; a < 8; a++) if (this.up(x + Math.sin((a * Math.PI) / 4) * r, z + Math.cos((a * Math.PI) / 4) * r)) return true;
+    return false;
   }
   /** Right before the eyes of somebody standing where the world opens: nothing made up goes there. */
   private before(x: number, z: number): boolean {
@@ -121,9 +130,12 @@ export class Furniture {
   }
   /** On the pavement beside a road, `out` metres from the kerb, looking at the road. */
   kerb(r: Road, s: number, side: number, out: number): Spot {
-    const real = r.walls < r.w / 2 + 2.9, off = Math.min(r.w / 2 + out, real ? r.walls - 0.35 : 1e9);
     along(r.line, s, this.p);
-    const { x, z, dx, dz } = this.p;
+    const { x, z, dx, dz } = this.p, real = r.walls < r.w / 2 + 2.9;
+    let edge = r.w / 2;
+    // where the stones are laid, the first of them; the map's widths are only near it
+    if (this.ground.lift) for (let o = Math.max(1, r.w / 2 - 1.2); o < r.drawn / 2 + 3; o += 0.12) if (this.up(x - dz * o * side, z + dx * o * side)) { edge = o; break; }
+    const off = Math.min(edge + out, real ? Math.max(r.walls, edge + 0.6) - 0.35 : 1e9);
     return { x: x - dz * off * side, z: z + dx * off * side, yaw: facing(dz * side, -dx * side) };
   }
   /** The nearest spot that is neither road nor house. */
