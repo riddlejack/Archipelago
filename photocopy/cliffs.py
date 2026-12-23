@@ -327,7 +327,7 @@ def find(w) -> None:
         near = [(q.geom.buffer(surface.width_of(q) / 2 + 1.5), 1) for q in scope.get("segment", []) if q.props.get("class") in surface.CARRIAGE and q.props.get("subtype") == "road" and not surface.raised(q)]
         no |= surface.rasterize(near, g) > 0
         no |= _stood(w, *g.centres(), STOOD)
-        no |= bigwall.zone(w, *g.centres())
+        no |= bigwall.zone(w, *g.centres(), h)
         w.data["bank"][r] = bank = banks(w, g, h, scope)
         no |= bank
         no |= (surface.rasterize([(q.geom.buffer(2), 1) for q in scope.get("building", [])], g) > 0) & (s < 2)

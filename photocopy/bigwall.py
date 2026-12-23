@@ -166,14 +166,18 @@ def _cut(w, one: dict) -> None:
         flat[m] = np.where(d > np.where(seen[j], out[foot[j], j], 0) + 60, was, np.minimum(was, level)).astype(h.dtype)
 
 
-def zone(w, x: np.ndarray, z: np.ndarray) -> np.ndarray:
-    """Where one of these walls stands, so that nothing else is made of the slope the survey has there."""
+def zone(w, x: np.ndarray, z: np.ndarray, h: np.ndarray | None = None) -> np.ndarray:
+    """Where one of these walls stands, so that nothing else is made of the slope the survey has there. With the ground `h`, what lies under the
+    wall's own foot is left out: that rock was not scanned, and is a cliff like any other."""
     x, z = np.broadcast_arrays(x, z)
     out = np.zeros(x.shape, bool)
     for one in w.data.get("bigwalls") or []:
         m, j, d = _of(one, x, z, 260)
         lo, hi = np.where(one["full"], one["off"], 1e9).min(0), np.where(one["full"], one["off"], -1e9).max(0)
         on = one["full"].any(0)[j] & (d > lo[j] - 6) & (d < hi[j] + 6)
+        if h is not None:
+            shown = one.get("whole", one["full"])
+            on &= ndimage.maximum_filter(h, 5).reshape(-1)[m] > (one["y"] + shown.argmax(0) * one["cell"])[j] + 1
         out.reshape(-1)[m[on]] = True
     return out
 

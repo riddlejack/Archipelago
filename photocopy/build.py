@@ -720,7 +720,15 @@ def _trees(w: World):
     # from the air a cliff's own edge passes for a tree as tall as the drop: nothing roots in a face, and on a steep slope less is tree than it seems
     lean = np.hypot(*(w.height(T[:, 0] + 2 * a, T[:, 1] + 2 * b) - w.height(T[:, 0] - 2 * a, T[:, 1] - 2 * b) for a, b in ((1, 0), (0, 1)))) / 4
     T[:, 2] = np.maximum(T[:, 2] - 1.6 * np.maximum(lean - .5, 0), np.minimum(T[:, 2], 1.8))
-    T = T[lean < 1.05 + .5 * rng.random(len(T))]
+    # outside a wood, what looks like a tree on a steep slope is as often the shadow of a ledge; and a broad crown there would stand half in the hill
+    open_ = np.ones(len(T), bool)
+    for r, g in reversed(list(enumerate(w.grids[:3]))):
+        if covers[r] is not None:
+            m, c = g.contains(T[:, 0], T[:, 1]), Grid(g.half, covers[r].shape[0], g.cx, g.cz)
+            open_[m] = ~np.isin(c.sample(covers[r], T[m, 0], T[m, 1], 0), (10, 95))
+    slim = np.where(open_, np.clip(1.4 - .8 * lean, .4, 1), 1)
+    T[:, 2:4] *= slim[:, None]
+    T = T[lean < np.where(open_, .6, 1.05) + .5 * rng.random(len(T))]
     T = T[~_drowned(w, T[:, 0], T[:, 1])]
     near = g0.contains(T[:, 0], T[:, 1])
     roads = [(q, surface.width_of(f) / 2) for f in w.data["near"].get("segment", []) if f.props.get("subtype") == "road" and f.props.get("class") in surface.CARRIAGE and not surface.raised(f)
