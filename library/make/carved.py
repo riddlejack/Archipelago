@@ -751,7 +751,7 @@ def dial(P):
         d = np.minimum(d, wing(P, (s * .400, .400, .035), (s * .730, .520, -.010), .22))
         d = np.minimum(d, wing(P, (s * .345, .410, .010), (s * .470, .700, -.040), .13, 2))
     # the crest: a scrolled shield with the crossed keys behind it and the crown on top, garlands hanging to the ring
-    d = np.minimum(d, keys(P, (0, .745, .035), .44))
+    d = np.minimum(d, keys(P, (0, .70, .035), .36))
     d = np.minimum(d, slab(P, (0, .655, 0), (.12, .030, .062), soft=.01))
     e = np.hypot(x / .085, (y - .715) / .070)
     d = np.minimum(d, np.maximum((e - 1) * .07, np.abs(z - .02) - .055))
