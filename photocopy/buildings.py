@@ -517,10 +517,11 @@ def _wall(j, M, b, p, q, d, L, pts, ts, ys, g, face, foot, k, along, style, rng,
     n = max(1, round(L / f.bay)) if L > 1.5 else 0
     tall = j.height > TALL
     over = beside > foot + 0.55 * (min(ys) - foot)  # a neighbour covers most of it: what shows above that roof is a bare party wall
-    if over and f.wall == fa.PUNCHED and not street:
+    step_ = "kin" in j.tags  # what stands beside it is another step of the same tower
+    if over and f.wall == fa.PUNCHED and not street and not step_:
         n = 0
     if tall and n and f.wall == fa.PUNCHED:  # it is seen from all round, and built the same all round
-        n = 0 if face == SIDE and style["chance"][5] < 0.2 and beside > -1e8 and L < 14 else n
+        n = 0 if face == SIDE and style["chance"][5] < 0.2 and beside > -1e8 and L < 14 and not step_ else n
     elif face == SIDE and f.wall == fa.PUNCHED and j.near:
         n = 0 if style["chance"][5] < 1 - f.sides and (beside > -1e8 or room < 3.5) else max(1, round(L / (f.bay * 1.5))) if n else 0
     low = door = mask = dress = shop = units = 0
@@ -541,7 +542,8 @@ def _wall(j, M, b, p, q, d, L, pts, ts, ys, g, face, foot, k, along, style, rng,
             dress += 8
         if style["escape"] and 3 <= g.floors <= 7 and L > 4.5:
             free = [c for c in range(n) if not mask >> c & 1 and c != 0] or [0]
-            dress += 32 * (1 + free[len(free) // 2])
+            at = (j.tags.get("told") or {}).get("landing")
+            dress += 32 * (1 + (free[len(free) // 2] if at is None else min(max(int(at), 0), n - 1)))
     elif face in (BACK, SIDE) and n and f.balcony in (fa.LOGGIA, fa.SLAB, fa.TIMBER) and style["balcony"] and face == BACK:
         dress = style["balcony"]
     if f.ac and n and style["chance"][3] < 0.8:
@@ -1275,6 +1277,8 @@ def raise_all(w, log) -> None:
             others = [raw[k][1] for k in tree.query(poly, predicate="dwithin", distance=4) if raw[k][1] is not poly]
             if stilts := carpentry.afloat(w, poly, fam, base, mean, g, shore, others, np.random.default_rng(seed + 6)):
                 mean = stilts[0]
+        if said_ := (said.get(key) or {}).get("told"):
+            p = {**p, "told": said_}
         jobs.append(Job(poly, base, mean, float(guess), p.get("min_height") or 0, p.get("num_floors"), p.get("roof_shape"), fam, seed, near, p, p.get("roof_height"),
                         p.get("roof_orientation") != "across", laser, where=where, relief=_relief(w, poly) if near and laser is None and not what and stilts is None and g.max() - g.min() > 2.2 else None, south=lat < 0))
         if stilts:
@@ -1400,9 +1404,18 @@ def _shops(w, jobs, close) -> list[dict]:
             free = min((s for s in range(units) if slot[s] is None), key=lambda s: abs(s - want))
             slot[free] = (name, kind)
         usual = have[0][2]
+        a, b = np.array(fronts[i].coords[0]), np.array(fronts[i].coords[-1])
+        looks = ("east", "south", "west", "north")[int(round(math.atan2(b[0] - a[0], -(b[1] - a[1])) / (math.pi / 2))) % 4]
+        rows = (jobs[job].tags.get("told") or {}).get("shops") or {}
+        if said := rows.get(looks) or rows.get(""):  # somebody has looked
+            from . import houses
+            slot = [(None if isinstance(s, str) else s[1], houses.trade(s if isinstance(s, str) else s[0]), s if isinstance(s, str) else s[0]) for s in said][:31]
+            units = len(slot)
         for q, it in enumerate(slot):
-            name, kind = it or (None, usual)
-            if long_ago:
+            name, kind, *sign = it or (None, usual)
+            if sign:
+                name = name or sign[0].upper()
+            elif long_ago:
                 told = np.random.default_rng((jobs[job].seed, 11, q))
                 name = str(told.choice(fa.TRADES[kind])) if english and told.random() < .72 else None
             rng = np.random.default_rng(int(hashlib.sha1((name or f"{jobs[job].seed}.{q}").encode()).hexdigest()[:8], 16))

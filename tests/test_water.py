@@ -117,3 +117,17 @@ def test_a_river_bank_is_sheer_under_the_turf_and_a_lawn_by_the_water_is_not():
     water.cut_banks(w)
     moved = np.abs(w.ground[0] - h)[:, 85:98].max(1)
     assert moved[z[:, 0] < -10].max() < 0.05 and np.median(moved[(z[:, 0] > 10) & (z[:, 0] < 50)]) > 0.3
+
+
+def test_the_ground_behind_a_quay_wall_is_no_cut_bank():
+    from types import SimpleNamespace
+    g = Grid(128, 256, 0, 0)
+    x, _ = np.broadcast_arrays(*g.centres())
+    wet = np.abs(x) < 30
+    h = np.where(wet, -2, np.clip((np.abs(x) - 30) * .7, 0, 4)).astype(np.float32)
+    wall = (np.array([[-30.5, -120.], [-30.5, 120.]]), 4.0, -2.0, False, False)
+    w = SimpleNamespace(grids=[g], ground=[h.copy()], place={"lat": 51.5}, data=dict(
+        wet={0: wet}, ice={0: None}, bank={0: ~wet}, water_level=[np.zeros_like(h)], water_flow=[(np.zeros_like(h), wet * 1.0)], covers=[np.full(h.shape, 30)], embanked=[wall]))
+    water.cut_banks(w)
+    moved = np.abs(w.ground[0] - h)
+    assert moved[20:-20, 95:98].max() < .05 < moved[20:-20, 158:166].max()  # the free bank over the way is cut

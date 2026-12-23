@@ -384,7 +384,9 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null): THREE.MeshS
       const look = normalize(cameraPosition.sub(p)), facing = abs(dot(look, n)).clamp(0, 1), glance = oneMinus(facing).pow(5).toVar();
       const blind = step(0.72, id2).mul(step(fract(y).oneMinus(), id.mul(0.7).add(0.2))).mul(s1).toVar();
       // it is a mirror first: what it gives back of the sky, tinted, and a little of the rooms
-      col.assign(mix(tone.mul(0.62), vec3(1), glance)); metal.assign(1);
+      // coated glass takes most of the blue out again, or a tower would be bluer than the sky it stands before
+      const grey = dot(tone, vec3(0.2126, 0.7152, 0.0722)).toVar();
+      col.assign(mix(mix(vec3(grey), tone, 0.35).mul(vec3(0.66, 0.60, 0.50)), vec3(1), glance)); metal.assign(1);
       const room = max(blind, slab.mul(0.55)).mul(0.5).mul(oneMinus(glance)).toVar();
       col.assign(mix(col, tone.mul(0.55), room)); metal.assign(oneMinus(room.mul(0.7)));
       rough.assign(mix(float(0.05), float(0.35), room));
