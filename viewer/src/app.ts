@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { castPlainly, dropColours, sendOnce } from './casters';
+import { onlySeen } from './houses-seen';
 import { pass, renderOutput, screenUV, time, uniform, vec4 } from './nodes';
 import { film } from './tone';
 import { noiseTexture } from './noise';
@@ -115,6 +116,7 @@ export class App {
     dropColours(this.renderer);
     sendOnce(this.renderer);
     slim(this.renderer);
+    onlySeen(this.renderer, (c) => (c === this.camera && this.terrain.hiding ? this.terrain.horizon : null));
     const kept = () => (this.sky.sun as { kept?: KeptSunShadow }).kept;
     this.shaders = new SideBySide(this.renderer, this.scene, () => { kept()?.forget(); this.hollow?.forget(); this.temporal?.reset(); }, () => { kept()?.stale(); this.hollow?.again(); });
     this.renderer.setClearColor(0x000000, 1);
@@ -587,7 +589,11 @@ export class App {
     const look = whole ? (v: THREE.PerspectiveCamera): void => { this.terrain.update(v); this.trees.update(v); this.plants.update(v); this.rocks.update(v); } : null;
     if (whole) for (const q of [this.bridges, this.paving]) q.behind(null);
     this.scene.updateMatrixWorld();
-    this.shaders.again(() => p.draw(this.scene, c, n, this.sky.exposure, [this.sky.dome, this.sky.dark.stars, this.water.group, this.life.group, ...this.plants.grass, ...this.street.movers], look, way));
+    // A square is 256 pixels wide, and blurred: what is on the roofs, a cornice's brackets and the paving far off come to nothing in it, and cost as much as in
+    // the frame itself. A picture to keep has it all (and ?probe=full always)
+    const off = (m: THREE.Object3D, far: number): boolean => { const b = (m as THREE.Mesh).geometry?.boundingBox; return !!b && b.distanceToPoint(c) > far; };
+    const small = whole || this.q.get('probe') === 'full' ? [] : [this.rooftops.group, this.trimmings.group, ...this.paving.group.children.filter((m) => off(m, 90)), ...this.bridges.group.children.filter((m) => off(m, 250)), ...this.buildings.group.children.filter((m) => off(m, 1200))];
+    this.shaders.again(() => p.draw(this.scene, c, n, this.sky.exposure, [this.sky.dome, this.sky.dark.stars, this.water.group, this.life.group, ...this.plants.grass, ...this.street.movers, ...small], look, way));
     this.camera.userData.also = also;
     if (whole) this.seen.land = -1;
   }

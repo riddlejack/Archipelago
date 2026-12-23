@@ -7,6 +7,7 @@ import {
   smoothstep, sqrt, step, texture, textureLoad, transformNormalToView, varying, vec2, vec3, vec4,
 } from './nodes';
 import { solid } from './casters';
+import { madeOf } from './houses-seen';
 import { FOR_KEPT, FOR_LIVE, type SunMaps } from './sun-maps';
 import type { Source, WorldDoc } from './load';
 import { sampleLayer, type Layers } from './terrain';
@@ -124,7 +125,11 @@ export class Buildings {
       out.casters.add(caster(g, mat, FOR_KEPT));
       const near = new THREE.Group();
       if (list.length < 2 && k < 9000 || Math.hypot(box.getCenter(new THREE.Vector3()).x, box.getCenter(new THREE.Vector3()).z) > 1200) near.add(caster(g, mat, FOR_LIVE));
-      else for (const part of finer(g, P3, index, list.map((i) => S.subarray(i * T, i * T + T)))) near.add(caster(part, mat, FOR_LIVE));
+      else {
+        const parts = finer(g, P3, index, list.map((i) => S.subarray(i * T, i * T + T)));
+        for (const part of parts) near.add(caster(part, mat, FOR_LIVE));
+        madeOf(m, parts.map((part) => ({ start: part.drawRange.start, count: part.drawRange.count, box: part.boundingBox! })));
+      }
       near.matrixAutoUpdate = near.matrixWorldAutoUpdate = false; // (they stand where they stand)
       out.near.push({ group: near, ball: g.boundingSphere });
       out.casters.add(near);
