@@ -11,7 +11,7 @@ import { noiseTexture } from './noise';
 import { BED, FOREST, GRAVEL, MOWN, PlantGround, ROCK, SAND, SCRUB, SOIL } from './plant-ground';
 import { gathered } from './rocks';
 import type { Sky } from './sky';
-import { FALLEN, fallenMap, leafMaterial, leaves, type FallenDoc } from './plant-leaves';
+import { FALLEN, STREWN, fallenMap, leafMaterial, leaves, type FallenDoc } from './plant-leaves';
 import { TUFTS, tuftMaterial, tuftRow, tuftShape, type TuftSheet } from './plant-tuft';
 import type { Layers } from './terrain';
 import { STONES, type Cut, type Ring } from './sward-sums';
@@ -173,7 +173,7 @@ function cobbleSkin(m: THREE.MeshStandardNodeMaterial, col: N, nor: N, wet: N, a
     // it lies in the ground, not on it: earth to an uneven line about its foot, and some of it dusted over the rest
     if (lone) c.assign(mix(c, lone.earth.mul(0.85), smoothstep(0.024, 0.0, lone.up.add(mid.r.sub(0.5).mul(0.05)).add(fine.g.sub(0.5).mul(0.012))).mul(0.85).max(smoothstep(0.45, 0.62, mid.b).mul(0.35))));
     own.assign(normalize(n.add(vec3(fine.g, fine.b, fine.r).sub(0.5).mul(0.28).add(vec3(mica.g, mica.r, mica.b).sub(0.5).mul(0.45)))));
-    return vec4(c.mul(mix(vec3(1), vec3(0.47, 0.37, 0.26), wet)), 1);
+    return vec4(c.mul(mix(vec3(1), vec3(0.34, 0.245, 0.16), wet)), 1);
   })();
   m.normalNode = transformNormalToView(own);
   m.roughnessNode = mix(float(0.92), float(0.34), wet);
@@ -215,7 +215,7 @@ function pebbleMaterial(ring: Ring, S: Shared, terraced: boolean, packed = false
     const h1 = fract(r.y.mul(17.3)), hue = mix(mix(vec3(0.97, 1.0, 1.02), vec3(1.14, 1.0, 0.80), smoothstep(0.55, 0.75, r.y)), vec3(1.28, 0.92, 0.72), step(0.93, r.y));
     const tone = mix(mix(float(0.62), float(ring.size > 4 ? 0.72 : 0.58), bar), mix(float(1.25), float(ring.size > 4 ? 1.18 : 1.30), bar), r.x).mul(mix(float(1), float(0.5), step(0.90, h1))).mul(mix(float(1), float(1.7), step(h1, 0.05)));
     // (dry, they are dusted with the river's pale silt, and are the brightest ground in sight)
-    vCol.assign(mix(ground.colourNode(xz), mix(of([0.235, 0.222, 0.200]), of([0.575, 0.553, 0.515]), bar), mix(float(0.6), float(0.85), bar)).mul(mix(hue, vec3(1), S.rock ? float(0.65) : bar.mul(0.62))).mul(tone).mul(mix(clamp(v.y.mul(0.6).add(0.75), 0.35, 1), smoothstep(-0.40, 0.10, v.y).mul(ring.size < 4 ? 0.62 : ring.size < 8 ? 0.52 : 0.40).add(ring.size < 4 ? 0.38 : ring.size < 8 ? 0.48 : 0.60), bar)));
+    vCol.assign(mix(ground.colourNode(xz), mix(of([0.230, 0.222, 0.208]), of([0.565, 0.553, 0.532]), bar), mix(float(0.6), float(0.85), bar)).mul(mix(hue, vec3(1), S.rock ? float(0.65) : bar.mul(0.62))).mul(tone).mul(mix(clamp(v.y.mul(0.6).add(0.75), 0.35, 1), smoothstep(-0.40, 0.10, v.y).mul(ring.size < 4 ? 0.62 : ring.size < 8 ? 0.52 : 0.40).add(ring.size < 4 ? 0.38 : ring.size < 8 ? 0.48 : 0.60), bar)));
     vNor.assign(normalize(mix(spin(n), n, card).add(vec3(0, mix(float(0.6), float(ring.size > 4 ? 1.5 : 0.95), bar), 0)))); // light off the ground fills the shaded side of small things
     const deep = mix(float(-0.24), float(0.08), fract(r.x.mul(7.7))).toVar(); // how it lies: a third to a half of it in the ground
     vWet.assign(vec4(mix(smoothstep(0.5, -0.4, site.water), smoothstep(0.65, 0.05, site.water.add(r.y.sub(0.5).mul(0.5))), bar), v.y, v.y.add(deep).mul(size), oneMinus(worn)));
@@ -269,9 +269,12 @@ export class Sward {
     };
     for (const r of TUFTS) add(r, has(r.size, false), tuftShape(r), tuftMaterial(r, S, sheet));
     if (fallen) {
-      const { n } = fallen.doc, side = g.half * 2, k = Math.floor(side / FALLEN.size), a = new Uint8Array(k * k);
-      for (let j = 0; j < k; j++) for (let i = 0; i < k; i++) if (fallen.bytes[(Math.floor(((j + 0.5) / k) * n) * n + Math.floor(((i + 0.5) / k) * n)) * 4 + 3] > 3) a[j * k + i] = 1;
-      add(FALLEN, a, leaves(FALLEN), leafMaterial(FALLEN, S, fallenMap(fallen.doc, fallen.bytes), g.x0, g.z0, side));
+      const { n } = fallen.doc, side = g.half * 2, map = fallenMap(fallen.doc, fallen.bytes);
+      for (const ring of [FALLEN, STREWN]) {
+        const k = Math.floor(side / ring.size), a = new Uint8Array(k * k);
+        for (let j = 0; j < k; j++) for (let i = 0; i < k; i++) if (fallen.bytes[(Math.floor(((j + 0.5) / k) * n) * n + Math.floor(((i + 0.5) / k) * n)) * 4 + 3] > 3) a[j * k + i] = 1;
+        add(ring, a, leaves(ring), leafMaterial(ring, S, map, g.x0, g.z0, side));
+      }
     }
     STONES.forEach((r, i) => {
       const a = has(r.size, true);

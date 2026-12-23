@@ -45,11 +45,11 @@ beargrass | Xerophyllum tenax | lily | #dcd8c2/#5c6b45 | .6-1.3 | 1 | F.10 S.08 
 glacier lily | Erythronium grandiflorum | lily | #e2bf1e | .15-.30 | 1 | G.45 F.15 S.15 | nrockies cascade rockies:.6 rockalp:.6 | m=5-7 size=.05
 Colorado blue columbine | Aquilegia coerulea | bell | #9aa6d6 | .3-.6 | 1 | F.08 G.06 R.05 S.04 | rockies:.7 rockalp:.7 | m=6-8 size=.055
 heartleaf arnica | Arnica cordifolia | disc | #ddb01c | .2-.45 | 1 | F.30 | rockies nrockies:.8 | m=6-7 size=.05 eye=#c08a10
-alpine forget-me-not | Eritrichium nanum | clover | #5a7fd0 | .03-.08 | 1 | G.35 R.15 S.2 | alpalp:.4 | m=6-7 size=.03
-hairy forget-me-not | Eritrichium villosum | clover | #5a7fd0 | .03-.08 | 1 | G.35 R.15 S.2 | altaialp:.4 | m=6-7 size=.03
-alpine forget-me-not | Eritrichium argenteum | clover | #5a7fd0 | .03-.08 | 1 | G.35 R.15 S.2 | rockalp! | m=6-7 size=.03
+alpine forget-me-not | Eritrichium nanum | mossy | #5a7fd0 | .03-.08 | 1 | G.35 R.15 S.2 | alpalp:.4 | m=6-7 size=.03
+hairy forget-me-not | Eritrichium villosum | mossy | #5a7fd0 | .03-.08 | 1 | G.35 R.15 S.2 | altaialp:.4 | m=6-7 size=.03
+alpine forget-me-not | Eritrichium argenteum | mossy | #5a7fd0 | .03-.08 | 1 | G.35 R.15 S.2 | rockalp! | m=6-7 size=.03
 alpine sunflower | Hymenoxys grandiflora | disc | #e0b21a/#6a7258 | .10-.28 | 1 | G.28 R.12 S.15 | rockalp! | m=6-8 size=.06
-moss campion | Silene acaulis | clover | #cf6aa6 | .03-.06 | 1 | G.30 R.28 S.2 V.1 | rockalp tundra alpalp scotalp iceland fell:.6 cascade:.4 | m=6-8 size=.045
+moss campion | Silene acaulis | mossy | #cf6aa6 | .03-.06 | 1 | G.30 R.28 S.2 V.1 | rockalp tundra alpalp scotalp iceland fell:.6 cascade:.4 | m=6-8 size=.045
 sky pilot | Polemonium viscosum | bell | #6a62b8 | .10-.25 | 1 | R.12 G.10 V.08 | rockalp sierralp:.6 | m=6-8 size=.03
 alpine avens | Geum rossii | disc | #dcb41e/#4d6233 | .08-.22 | 1 | G.5 S.3 R.08 | rockalp | m=6-8 size=.03 aut=#a03a1c
 planeleaf willow | Salix planifolia | dwarf | #536a38 | .3-1.0 | .8 | G.16 S.4 | rockalp rockies:.3 borealna:.3 | aut=#b08a2c bare t=-500..300
@@ -253,12 +253,12 @@ wood cranesbill | Geranium sylvaticum | disc | #9668b4 | .3-.7 | 1 | G.20 F.10 S
 globeflower | Trollius europaeus | tulip | #dcc12a | .3-.7 | 1 | G.12 | alps fell! taiga:.5 balkans:.3 celtic:.15 | m=5-7 size=.035
 common cottongrass | Eriophorum angustifolium | cotton | #e0e0dc | .2-.5 | 1 | G.25 S.06 | heath! iceland! tundra! fell taiga borealna aleutian scotalp siberia:.7 celtic:.3 | m=6-8 size=.035
 nootka lupine | Lupinus nootkatensis | lupine | #6a62bb | .4-.9 | 1 | G.55 V.7 S.3 T.5 | iceland! aleutian! pnw:.2 | m=6-7 size=.016 nat
-wild thyme | Thymus praecox | clover | #a8589a | .03-.08 | 1 | G.35 R.25 V.12 S.1 | iceland! celtic:.6 scotalp heath:.4 england:.3 alps:.5 | m=6-8 size=.03
+wild thyme | Thymus praecox | mossy | #a8589a | .03-.08 | 1 | G.35 R.25 V.12 S.1 | iceland! celtic:.6 scotalp heath:.4 england:.3 alps:.5 | m=6-8 size=.03
 harebell | Campanula rotundifolia | bell | #8288d2 | .15-.4 | 1 | G.16 S.08 R.08 | heath! celtic alps taiga:.8 iceland:.6 fell:.6 scotalp england:.5 europe:.6 atlheath:.4 siberia:.3 cantabria:.4 | m=6-9 size=.022
 western harebell | Campanula petiolata | bell | #8288d2 | .15-.4 | 1 | G.16 S.08 R.08 | rockies:.5 nrockies:.6 borealna:.3 palouse:.3 | m=6-9 size=.022
 mountain harebell | Campanula lasiocarpa | bell | #7a80cc | .05-.15 | 1 | G.12 R.1 | tundra aleutian japalp:.7 | m=6-8 size=.028 lon=130..-110
 Arctic poppy | Papaver radicatum | poppy | #dfd05a | .08-.22 | 1 | V.14 R.10 T.12 G.08 | polar! tundra! iceland:.4 fell:.1 | m=6-8 size=.035
-purple saxifrage | Saxifraga oppositifolia | clover | #ae559e | .02-.05 | 1 | R.25 V.18 G.1 T.15 | polar! tundra alpalp:.7 iceland:.5 scotalp:.3 fell:.4 | m=5-7 size=.03
+purple saxifrage | Saxifraga oppositifolia | mossy | #ae559e | .02-.05 | 1 | R.25 V.18 G.1 T.15 | polar! tundra alpalp:.7 iceland:.5 scotalp:.3 fell:.4 | m=5-7 size=.03
 Arctic lupine | Lupinus arcticus | lupine | #5f63bd | .2-.45 | 1 | G.2 S.12 F.08 | borealna! tundra:.8 | m=6-7 size=.014 lon=-180..-100
 tall Jacob's ladder | Polemonium acutiflorum | bell | #7070c4 | .3-.6 | 1 | G.12 S.08 F.05 | tundra:.7 borealna:.6 siberia fell:.2 | m=6-8 size=.022
 Arctic sweet coltsfoot | Petasites frigidus | umbel | #dcd4d2 | .15-.4 | 1 | G.12 | tundra polar:.3 borealna:.3 aleutian:.5 | m=5-7 size=.05

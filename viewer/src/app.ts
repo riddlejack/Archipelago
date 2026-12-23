@@ -463,6 +463,7 @@ export class App {
     seen.land = terrain.looks;
     if (!kept) return;
     kept.hollow = this.hollow;
+    kept.settled = (maps) => this.buildings.shade(maps);
     if (seen.trees !== trees.chosen) kept.stale(seen.turns === trees.turns);
     seen.trees = trees.chosen;
     seen.turns = trees.turns;
@@ -512,10 +513,11 @@ export class App {
   private eye = 1;
   private meters = 0;
 
-  /** Look at what is in view. Only part of the way: shade should still be felt as shade. By night it is the lamps that say how dark it is. */
+  /** Look at what is in view. Only part of the way: shade should still be felt as shade. But under a closed forest nothing else is in sight, and there an
+   *  eye, or a phone, opens nearly all the way and lets the few patches of sun go pale. By night it is the lamps that say how dark it is. */
   private async meter(): Promise<void> {
     const over = await this.finish.meter(this.renderer).catch(() => 0);
-    this.wide = 2 ** (Math.min(1, Math.max(-0.35, -0.5 * over)) * (1 - (this.sky.darkness.value as number)));
+    this.wide = 2 ** (Math.min(3, Math.max(-0.35, -0.5 * over, -0.85 * over - 0.7)) * (1 - (this.sky.darkness.value as number)));
   }
 
   /** A picture to keep, at any size: every pixel drawn in full `samples` times over, each time a part of a pixel aside, and the
@@ -588,6 +590,9 @@ export class App {
     if (!this.posing && !this.busy && !e && this.meters++ % 30 === 29 && !this.q.has('hold')) void this.meter();
     this.eye += (this.busy && !this.posing ? 1 - this.eye : (this.wide - this.eye) * (this.posing ? 1 : 0.035));
     this.exposure.value.copy(this.sky.balance).multiplyScalar(this.sky.exposure * this.eye);
+    // where everything stands is worked out once a frame, and not again for each shadow map and mirror
+    this.scene.updateMatrixWorld();
+    this.scene.matrixWorldAutoUpdate = false;
     this.shaders.again(() => {
       const m = this.water.mirrors;
       if (m) {
@@ -598,6 +603,7 @@ export class App {
       }
       this.temporal ? this.built(this.temporal, !!e) : this.pipeline.render();
     });
+    this.scene.matrixWorldAutoUpdate = true;
     if (!e || e !== this.exposing) return;
     this.shutter.add(this.renderer);
     if (++e.n < e.frames) return;
