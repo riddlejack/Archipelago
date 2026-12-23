@@ -25,3 +25,23 @@ def test_land_covers_lose_their_ten_metre_squares():
     top[40:60, 40:60] = 9
     out = surface.opened(1.0, wood, np.broadcast_to(np.float32([.05, .09, .035]), (n, n, 3)), top)
     assert out[50, 50] == 10 and out[150, 150] == 30
+
+
+def test_a_shadow_in_the_picture_from_the_air_is_not_the_colour_of_the_ground():
+    rng = np.random.default_rng(3)
+    grass = np.array([.46, .47, .36], np.float32) * (1 + .05 * rng.standard_normal((200, 200, 1)).astype(np.float32))
+    seen = grass.copy()
+    seen[80:104, 60:140] = grass[80:104, 60:140] * [.28, .33, .46]  # behind a row of trees: dark, and lit by the sky alone
+    out = surface.sunlit(seen, .5)
+    shade, about = out[84:100, 64:136].mean((0, 1)), out[:60].mean((0, 1))
+    assert np.all(np.abs(shade / about - 1) < .15)
+    assert np.allclose(out[:60], seen[:60], atol=.01)  # and what lay in the sun is left as it was
+
+
+def test_dry_ground_in_a_square_of_water_is_what_the_nearest_land_is():
+    cover = np.full((40, 40), 30, np.uint8)
+    cover[:, 20:] = 80
+    wet = np.zeros((40, 40), bool)
+    wet[:, 26:] = True
+    out = surface.ashore(cover, wet)
+    assert (out[:, 20:26] == 30).all() and (out[:, 26:] == 80).all()
