@@ -30,6 +30,8 @@ const STONES: Ring[] = [
   { size: 4, per: 4.5, rows: [], band: [5, 8, 17, 23], face: 0, stone: true },
   { size: 8, per: 2.5, rows: [], band: [17, 23, 40, 62], face: 0, stone: true },
 ];
+/** The same three on a river's bar, where they lie packed: radii from and to, metres, and the smallest that has a shape of its own and not just a top. */
+const HEAPS = [{ from: 0.016, to: 0.17, whole: 0.05 }, { from: 0.036, to: 0.17, whole: 0.13 }, { from: 0.075, to: 0.18, whole: 9 }];
 const LIGHT = 0.42; // tiles where nothing is fuller than this draw only the first half of their blades
 const ROWS = 17, MIN_PX = 1.15;
 
@@ -94,7 +96,7 @@ class Tiles {
   constructor(readonly ring: Ring, readonly any: Uint8Array, readonly side: number, mat: THREE.Material, shape: THREE.BufferGeometry, readonly want = 0) {
     for (const k of Object.keys(shape.attributes)) this.geo.setAttribute(k, shape.getAttribute(k));
     // the blades come in the order they are dropped in, so the first half is a thinner sward
-    this.geo.index = want === 1 ? new THREE.BufferAttribute(shape.index!.array.slice(0, Math.floor(shape.index!.count / 6) * 3), 1) : shape.index;
+    this.geo.index = want === 1 && !ring.stone ? new THREE.BufferAttribute(shape.index!.array.slice(0, Math.floor(shape.index!.count / 6) * 3), 1) : shape.index;
     const R = Math.ceil(ring.band[3] / ring.size) + 1, o: [number, number, number][] = [];
     for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) {
       const d = Math.hypot(Math.max(0, Math.abs(i) - 1), Math.max(0, Math.abs(j) - 1)) * ring.size;
@@ -175,8 +177,8 @@ const pack = (a: Record<string, [Float32Array, number]>, idx: number[]): THREE.B
   return g;
 };
 
-/** A water-worn stone: a ball pushed about by a few broad waves. */
-export function stone(detail: number, r: () => number, rough = 0.16, flat = 0.62): { p: Float32Array; n: Float32Array; idx: number[] } {
+/** A water-worn stone: a ball pushed about by a few broad waves. `block`, 0 to 1: how much of the broken block it once was is left. */
+export function stone(detail: number, r: () => number, rough = 0.16, flat = 0.62, block = 0): { p: Float32Array; n: Float32Array; idx: number[] } {
   const ico = new THREE.IcosahedronGeometry(1, detail), src = ico.getAttribute('position'), key = new Map<string, number>(), v: THREE.Vector3[] = [], idx: number[] = [];
   for (let i = 0; i < src.count; i++) {
     const q = new THREE.Vector3().fromBufferAttribute(src, i).normalize(), k = `${q.x.toFixed(3)},${q.y.toFixed(3)},${q.z.toFixed(3)}`;
@@ -184,9 +186,11 @@ export function stone(detail: number, r: () => number, rough = 0.16, flat = 0.62
     idx.push(key.get(k)!);
   }
   const wave = Array.from({ length: 6 }, (_, i) => ({ d: new THREE.Vector3(r() - 0.5, r() - 0.5, r() - 0.5).normalize(), f: 1.4 + i * 0.75, a: r() * 6.28, k: rough / (1 + i * 0.45) }));
-  const sx = 0.8 + r() * 0.4;
+  const sx = 0.8 + r() * 0.4, faces = block ? Array.from({ length: 7 }, () => ({ n: new THREE.Vector3(r() - 0.5, (r() - 0.5) * 0.8, r() - 0.5).normalize(), d: 0.72 + r() * 0.2 })) : [];
   for (const q of v) {
-    const k = wave.reduce((s, w) => s + Math.sin(q.dot(w.d) * w.f * 2 + w.a) * w.k, 1);
+    let cut = 1;
+    for (const f of faces) { const c = q.dot(f.n); if (c > f.d) cut = Math.min(cut, f.d / c); }
+    const k = wave.reduce((s, w) => s + Math.sin(q.dot(w.d) * w.f * 2 + w.a) * w.k, 1) * (1 + (cut - 1) * block);
     q.multiplyScalar(k).set(q.x * sx, q.y * flat, q.z / sx);
   }
   const g = new THREE.BufferGeometry();
@@ -209,6 +213,50 @@ function lump(r: () => number, round: boolean): { p: Float32Array; n: Float32Arr
   }
   const n = p.map((v, i) => { const k = Math.floor(i / 3); return i % 3 === 1 ? (k ? (round && k <= K ? 0.8 : 0.45) : 1) : k ? v * (round && k <= K ? 0.8 : 0.9) : 0; });
   return { p: Float32Array.from(p), n: Float32Array.from(n), idx };
+}
+
+/**
+ * A tile of river bar as floods leave it: a heap, with no floor to be seen. The largest lie first, near enough to touch, then every
+ * gap is filled with the largest that still goes in, down to `from`. x, y (0 to 1 along the tile), radius in metres, largest first.
+ * It goes on over the tile's edges.
+ */
+export function heaped(size: number, from: number, to: number, r: () => number): [number, number, number][] {
+  const out: [number, number, number][] = [], cell = to * 2, n = Math.max(1, Math.floor(size / cell)), c = size / n, grid: number[][] = Array.from({ length: n * n }, () => []);
+  const wrap = (v: number) => v - Math.round(v / size) * size, at = (v: number) => ((v % n) + n) % n;
+  const STEPS = Math.max(2, Math.round(Math.log(to / from) / 0.14));
+  for (let k = 0; k <= STEPS; k++) {
+    // a curve without a break in it, and more tries the smaller they get: gaps are many and hard to hit
+    const q = to * (from / to) ** (k / STEPS), tries = Math.round((size * size * 0.9) / (q * q));
+    // every size has as much of the ground as the next, as in any river's gravel; the smallest take what is left
+    const part = k === STEPS ? 1e9 : size * size * 0.068;
+    for (let i = 0, lain = 0; i < tries && lain < part; i++) {
+      const x = r() * size, y = r() * size, rad = q * (0.88 + r() * 0.24), a = Math.floor(x / c), b = Math.floor(y / c);
+      let free = true;
+      for (let v = -1; v <= 1 && free; v++) for (let u = -1; u <= 1 && free; u++) for (const o of grid[at(b + v) * n + at(a + u)]) {
+        const p = out[o];
+        // a small one tucks itself under the round of a large one
+        if (Math.hypot(wrap(p[0] - x), wrap(p[1] - y)) < p[2] * 0.93 + rad * 0.72) { free = false; break; }
+      }
+      if (!free) continue;
+      grid[at(b) * n + at(a)].push(out.length);
+      out.push([x, y, rad]);
+      lain += Math.PI * rad * rad;
+    }
+  }
+  return out.map(([x, y, v]) => [x / size, y / size, v]);
+}
+
+/** One of those tiles to draw: what is large enough has a body, the rest a top. `rnd.w` is which way it lies and `rad` how large it is. */
+function heap(ring: Ring, { from, to, whole }: (typeof HEAPS)[number]): THREE.BufferGeometry {
+  const r = mulberry(ring.size * 5 + 11), all = heaped(ring.size, from, to, r);
+  const large = Array.from({ length: 12 }, (_, i) => stone(1, r, 0.10 + 0.05 * (i % 4), 0.46 + 0.42 * r(), i % 3 ? 0.35 + r() * 0.5 : 0)), small = Array.from({ length: 6 }, () => lump(r, ring.band[0] < 10)), tiny = Array.from({ length: 6 }, () => lump(r, false));
+  const p: number[] = [], b: number[] = [], nn: number[] = [], q: number[] = [], w: number[] = [], idx: number[] = [];
+  all.forEach(([x, y, rad], i) => {
+    const k = rad > whole ? large[i % 12] : (rad > from * 1.9 ? small : tiny)[i % 6], o = p.length / 3, h = [r(), r(), r(), r()], rank = r();
+    for (let v = 0; v < k.p.length / 3; v++) { p.push(x, y, rank); q.push(...h); w.push(rad); b.push(k.p[v * 3], k.p[v * 3 + 1], k.p[v * 3 + 2]); nn.push(k.n[v * 3], k.n[v * 3 + 1], k.n[v * 3 + 2]); }
+    for (const j of k.idx) idx.push(o + j);
+  });
+  return pack({ position: [Float32Array.from(p), 3], blade: [Float32Array.from(b), 3], normal: [Float32Array.from(nn), 3], rnd: [Float32Array.from(q), 4], rad: [Float32Array.from(w), 1] }, idx);
 }
 
 function pebbles(ring: Ring): THREE.BufferGeometry {
@@ -334,14 +382,14 @@ export function stoneSkin(m: THREE.MeshStandardNodeMaterial, L: Layers, col: N, 
   const p = positionWorld, a = sampleLayer(L, p.xz.add(p.y.mul(vec2(0.8, 0.6))).div(1.7), int(float(ROCK))), own = property('vec3', 'stoneN');
   m.colorNode = Fn(() => {
     own.assign(normalize(normalize(nor).add(vec3(a.relief.x, 0, a.relief.y).mul(0.4 * grain))));
-    return vec4(col.mul(mix(vec3(1), a.tint, 0.7 * grain)).mul(mix(float(1), float(0.5), wet)), 1);
+    return vec4(col.mul(mix(vec3(1), a.tint, 0.7 * grain)).mul(mix(vec3(1), vec3(0.50, 0.42, 0.33), wet)), 1);
   })();
   m.normalNode = transformNormalToView(own);
   m.roughnessNode = mix(float(0.88), float(0.32), wet);
   m.metalnessNode = float(0);
 }
 
-function pebbleMaterial(ring: Ring, S: Shared, L: Layers): THREE.MeshStandardNodeMaterial {
+function pebbleMaterial(ring: Ring, S: Shared, L: Layers, packed = false): THREE.MeshStandardNodeMaterial {
   const m = new THREE.MeshStandardNodeMaterial(), { ground } = S, big = ring.band[0] > 0;
   const vCol = varyingProperty('vec3', 'vStoneCol') as N, vNor = varyingProperty('vec3', 'vStoneNor') as N, vWet = varyingProperty('vec2', 'vStoneWet') as N;
   m.positionNode = Fn(() => {
@@ -351,20 +399,27 @@ function pebbleMaterial(ring: Ring, S: Shared, L: Layers): THREE.MeshStandardNod
     // on a river's bed they show along its margin; in deep water they are the bed's own business
     const shore = smoothstep(26, 1, site.water).toVar(), n2 = texture(noiseTexture(), xz.div(3.7).add(0.3)).level(0).toVar();
     // thick where the water sorts them, in drifts and streaks further up
-    const dens = textureLoad(S.table, ivec2(row, int(2)), int(0)).y.mul(mix(smoothstep(0.42, 0.72, n1.g).mul(smoothstep(0.3, 0.6, n2.r)).mul(0.75).add(0.06), smoothstep(0.15, 0.5, n2.r).mul(0.7).add(0.4), shore)).mul(smoothstep(-9, -5, site.water)).mul(site.free).mul(smoothstep(0.5, 0.75, g.up.y));
-    const small = big ? mix(float(0.045), float(0.17), r.z.pow(4)) : mix(float(0.016), float(0.115), r.z.pow(3.2));
+    const dens = textureLoad(S.table, ivec2(row, int(2)), int(0)).y.mul(mix(smoothstep(0.42, 0.72, n1.g).mul(smoothstep(0.3, 0.6, n2.r)).mul(0.75).add(0.06), smoothstep(0.15, 0.5, n2.r).mul(0.7).add(0.4), shore)).mul(smoothstep(-9, -5, site.water)).mul(site.free).mul(smoothstep(0.5, 0.75, g.up.y)).toVar();
+    const bar = packed ? smoothstep(0.5, 0.95, textureLoad(S.table, ivec2(row, int(2)), int(0)).y).toVar() : float(0);
+    // a bar is stones and nothing else, but for where the last of a flood has dropped its sand in the lee
+    if (packed) dens.assign(mix(dens, mix(float(1.08), float(0.12), smoothstep(0.60, 0.74, n1.g.mul(0.75).add(n2.g.mul(0.25))).mul(oneMinus(shore.mul(0.6)))).mul(smoothstep(-9, -5, site.water)).mul(site.free).mul(smoothstep(0.5, 0.75, g.up.y)), bar));
+    const small = packed ? (attribute('rad', 'float') as N) : big ? mix(float(0.045), float(0.17), r.z.pow(4)) : mix(float(0.016), float(0.115), r.z.pow(3.2));
     const shown = clamp(dens.mul(share(ring, dist)).sub(rank).div(0.06), 0, 1), size = small.mul(shown).toVar();
     const a = r.w.mul(6.2832), c = cos(a), s = sin(a), v = attribute('blade', 'vec3') as N, n = attribute('normal', 'vec3') as N;
-    const spin = (q: N) => vec3(q.x.mul(c).sub(q.z.mul(s)), q.y, q.x.mul(s).add(q.z.mul(c)));
+    // in a heap they lean on one another, the flat ones like tiles on a roof, tipped up the stream
+    const lean = packed ? r.z.mul(0.42).add(0.05).mul(bar).toVar() : float(0), kl = cos(lean), sl = sin(lean), way = packed ? n1.r.sub(0.5).mul(2.2).add(r.x.sub(0.5).mul(1.6)).toVar() : float(0), cw = cos(way), sw = sin(way);
+    const tip = (q: N) => { if (!packed) return q; const u = q.x.mul(cw).add(q.z.mul(sw)).toVar(), v = q.z.mul(cw).sub(q.x.mul(sw)).toVar(), x = u.mul(kl).sub(q.y.mul(sl)).toVar(); return vec3(x.mul(cw).sub(v.mul(sw)), u.mul(sl).add(q.y.mul(kl)), x.mul(sw).add(v.mul(cw))); };
+    const spin = (q: N) => tip(vec3(q.x.mul(c).sub(q.z.mul(s)), q.y, q.x.mul(s).add(q.z.mul(c))).toVar());
     // greys for the most part, some tan, a few rusty, a few all but black or white
     const h1 = fract(r.y.mul(17.3)), hue = mix(mix(vec3(0.97, 1.0, 1.02), vec3(1.14, 1.0, 0.80), smoothstep(0.55, 0.75, r.y)), vec3(1.28, 0.92, 0.72), step(0.93, r.y));
     const tone = mix(float(0.62), float(1.25), r.x).mul(mix(float(1), float(0.5), step(0.90, h1))).mul(mix(float(1), float(1.7), step(h1, 0.05)));
-    vCol.assign(mix(ground.colourNode(xz), vec3(0.235, 0.222, 0.200), 0.6).mul(hue).mul(tone).mul(clamp(v.y.mul(0.6).add(0.75), 0.35, 1)));
+    // (dry, they are dusted with the river's pale silt, and are the brightest ground in sight)
+    vCol.assign(mix(ground.colourNode(xz), mix(vec3(0.235, 0.222, 0.200), vec3(0.335, 0.320, 0.295), bar), mix(float(0.6), float(0.72), bar)).mul(hue).mul(tone).mul(clamp(v.y.mul(0.6).add(0.75), 0.35, 1)));
     vNor.assign(normalize(spin(n).add(vec3(0, 0.6, 0)))); // light off the ground fills the shaded side of small things
-    vWet.assign(vec2(smoothstep(0.5, -0.4, site.water), v.y));
-    return select(shown.lessThan(0.004), vec3(xz.x, g.y.sub(3), xz.y), vec3(xz.x, g.y, xz.y).add(spin(v).mul(size)).add(g.up.mul(size.mul(mix(float(-0.12), float(0.30), fract(r.x.mul(7.7)))))));
+    vWet.assign(vec2(mix(smoothstep(0.5, -0.4, site.water), smoothstep(1.5, 0.3, site.water.add(r.y.sub(0.5).mul(0.5))), bar), v.y));
+    return select(shown.lessThan(0.004), vec3(xz.x, g.y.sub(3), xz.y), vec3(xz.x, g.y, xz.y).add(spin(v).mul(size)).add(g.up.mul(size.mul(mix(float(-0.12), float(0.30), fract(r.x.mul(7.7)))))).add(vec3(0, small.mul(bar).mul(0.10), 0)));
   })();
-  stoneSkin(m, L, vCol, vNor, vWet.x, 0.3);
+  stoneSkin(m, L, vCol, vNor, vWet.x, packed ? 0.8 : 0.3);
   m.aoNode = smoothstep(-0.5, 0.35, vWet.y).mul(0.7).add(0.3);
   return m;
 }
@@ -385,9 +440,9 @@ export class Sward {
       if (!a) {
         const n = Math.floor((g.half * 2) / size), k = Math.max(1, size / 4);
         any.set(key, (a = new Uint8Array(n * n)));
-        for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) for (let q = 0; q <= size && !(stone && a[j * n + i]); q += k) for (let p = 0; p <= size; p += k) {
+        for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) for (let q = 0; q <= size && !(stone && a[j * n + i] === 2); q += k) for (let p = 0; p <= size; p += k) {
           const x = g.x0 + i * size + p, z = g.z0 + j * size + q, c = g.classAt(x, z);
-          if (c >= 0 && (stone ? table[(ROWS * 2 + c) * 4 + 1] > 0.05 && g.nearWater(x, z) > -10 : table[c * 4 + 1] > 0.004)) { a[j * n + i] = Math.max(a[j * n + i], stone || (table[c * 4 + 1] <= LIGHT && g.feed(x, z) < 0.55) ? 1 : 2); if (stone) break; }
+          if (c >= 0 && (stone ? table[(ROWS * 2 + c) * 4 + 1] > 0.05 && g.nearWater(x, z) > -10 : table[c * 4 + 1] > 0.004)) a[j * n + i] = Math.max(a[j * n + i], (stone ? !g.bar(x, z) : table[c * 4 + 1] <= LIGHT && g.feed(x, z) < 0.55) ? 1 : 2);
         }
       }
       return a;
@@ -397,7 +452,12 @@ export class Sward {
     this.group.add(this.turf.mesh);
     for (const r of [...GRASSES, ...STONES]) {
       const a = has(r.size, !!r.stone), mat = r.stone ? pebbleMaterial(r, S, layers) : grassMaterial(r, S), shape = r.stone ? pebbles(r) : blades(r);
-      for (const want of !r.stone && r.size < 16 ? [2, 1] : [0]) {
+      if (r.stone && a.includes(2)) {
+        const t = new Tiles(r, a, Math.sqrt(a.length), pebbleMaterial(r, S, layers, true), heap(r, HEAPS[STONES.indexOf(r)]), 2);
+        this.tiles.push(t);
+        this.group.add(t.mesh);
+      }
+      for (const want of r.stone ? [1] : r.size < 16 ? [2, 1] : [0]) {
         const t = new Tiles(r, a, Math.sqrt(a.length), mat, shape, want);
         this.tiles.push(t);
         this.group.add(t.mesh);
