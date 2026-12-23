@@ -332,8 +332,8 @@ def raw(w) -> np.ndarray | None:
 def pale(w, c: np.ndarray) -> np.ndarray:
     """The colours of the near ring with that bank as pale as the picture from the air has it. The satellite saw it in one square with the river
     and the plain; the plain says what light the finer picture was taken in."""
-    torn, air, wet, g = w.data.get("raw"), w.data.get("aerial"), w.data["wet"][0], w.grids[0]
-    if torn is None or air is None:
+    torn, air, wet, g = w.data.get("raw"), w.data.get("aerial"), w.data["wet"].get(0), w.grids[0]
+    if torn is None or air is None or wet is None:  # no water near, no bank
         return c
     n = c.shape[0]
     up = lambda m: np.kron(m, np.ones((n // g.n,) * 2, bool))

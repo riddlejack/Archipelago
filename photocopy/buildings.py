@@ -324,10 +324,14 @@ def shape(j: Job, rng) -> tuple[list[Block], bool]:
         x, z, y, cell = j.laser
         if len(y) >= 10:
             return roofs.measured(j.poly, x, z, y, cell, j.ground), True
-    if j.plan and j.plan["top"] == "gable":
-        way = next((np.roll(r, -1, 0) - r)[k] for r in rings(j.poly) for k in [int((j.edges[:, 0] == FRONT).argmax())])
-        wide = math.hypot(*way)
-        return roofs.inferred(j.poly, j.ground + j.height, "gabled", 2 * j.rise / wide, way=(-way[1] / wide, way[0] / wide)), j.plan["surveyed"]
+    if j.plan and j.plan["top"] == "gable":  # one ridge from the street to the back
+        R = rings(j.poly)[0]
+        k = int((j.edges[:, 0] == FRONT).argmax())
+        d = R[(k + 1) % len(R)] - R[k]
+        wide = math.hypot(*d)
+        d, s, eave = d / wide, 2 * j.rise / wide, j.ground + j.height
+        a, b = float(R[k] @ d), float(R[k] @ d) + wide
+        return [Block(j.poly, [(s * d[0], s * d[1], eave - s * a), (-s * d[0], -s * d[1], eave + s * b)], roofs.GABLE)], j.plan["surveyed"]
     kind = {"gambrel": "gabled", "saltbox": "gabled", "half_hipped": "hipped", "onion": "dome", "sawtooth": "flat", "spherical": "dome"}.get(j.shape, j.shape)
     if kind is None:
         kind = f.kind if rng.random() < f.pitched and j.poly.area < 1400 and j.height < 26 else "flat"
@@ -1348,7 +1352,7 @@ def raise_all(w, log) -> None:
     w.data["faces"] = [names[s[0]] for s in mesh["spans"]] if mesh else []  # for what they are faced with (facing.py)
     w.data["towers"] = mesh.pop("towers", {})  # for a photo to measure (fronts.towers)
     stands = [i for i, j in enumerate(jobs) if not j.tags.get("bridge") and not keys[i].startswith("terrace wall/")]  # a bridge has air under it, and is in w.data["bridges"]; a terrace wall is ground
-    w.data["footprints"] = [(jobs[i].poly, jobs[i].height, jobs[i].near) for i in stands]
+    w.data["footprints"] = [(jobs[i].plan["stands"] if jobs[i].plan else jobs[i].poly, jobs[i].height, jobs[i].near) for i in stands]
     w.data["footprint_keys"] = [keys[i] for i in stands]
     w.data["footprint_laser"] = {keys[i] for i in stands if jobs[i].laser is not None}  # their roofs were measured: no photo knows better
 

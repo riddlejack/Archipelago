@@ -25,12 +25,18 @@ BLANK, TRIM, ACCENT, GLASS, LEVEL, WALL, PITCHED, IRON = 3, 4, 6, 11, 2, 0, 1, 5
 FRONT, SIDE, BACK = 3, 2, 1
 
 # how these houses are painted: the boards, the mouldings, the panels between them
-SCHEMES = tuple(tuple(s.split()) for s in (
-    "#8f8f78 #ece6d4 #55513f", "#dfc07a #f4f0e6 #a13a2c", "#d5d8df #f3f3f1 #8790bd", "#93b4bf #f0f1ee #6d79ac", "#b9aa88 #f3eddc #c08f38", "#7f9789 #ece7d6 #6a332c",
-    "#cbb8a6 #f1ebdf #7b3d38", "#ece6d8 #fbf8f0 #8f7440", "#97a9b6 #eff0ec #2f4a66", "#d3a48e #f4ede2 #5b7a74", "#e2dfd6 #f7f5ef #48565c", "#a9b496 #f1eddf #7a4a30", "#bfa3a8 #f3ece6 #5f3f56", "#6f8794 #e9e8df #c9a24c"))
+SCHEMES = tuple(tuple(v.split()) for v in (
+    "#8f8f78 #ece6d4 #4b4838", "#dfc07a #f4f0e6 #7c3228", "#d5d8df #f3f3f1 #757da6", "#a9c0c4 #f0f1ee #5f6a96", "#b9aa88 #f3eddc #96753f", "#7f9789 #ece7d6 #5f3029",
+    "#cbb8a6 #f1ebdf #6d3833", "#ece6d8 #fbf8f0 #7d673c", "#97a9b6 #eff0ec #2c4359", "#d3a48e #f4ede2 #516b66", "#e2dfd6 #f7f5ef #414c52", "#a9b496 #f1eddf #6b4430", "#bfa3a8 #f3ece6 #54394c", "#6f8794 #e9e8df #a0864a",
+    "#d4ceb0 #efe9d6 #5a5b42", "#8c9a58 #ece5cd #5d3b2a"))
 
 
 # ------------------------------------------------------------------------------------------------------ which houses, in which rows
+
+def _hex(c: str) -> tuple:
+    r, g, b = (int(c[k:k + 2], 16) for k in (1, 3, 5))
+    return (r + g + b) / 3 * .6, (r - g) * 1.5, (g - b) * 1.5  # how light it is counts for less than its hue
+
 
 def _lot(j) -> dict | None:
     """The front of a narrow house: the way it runs, its width and depth, and where it stands. None for what is no such house."""
@@ -51,9 +57,8 @@ def _lot(j) -> dict | None:
     n = np.array([-d[1], d[0]])
     a, b = R @ d, R @ n
     wide, deep = float(np.ptp(a)), float(np.ptp(b))
-    other = max([l for l, i in ways if abs(W[i] @ d) < .4], default=0.0)
     e = j.edges[street & (W @ d > .97)]
-    return dict(d=d, n=n, u=float(a.min()), o=float(b.max()), wide=wide, deep=deep, room=float(np.median(e[:, 4])), other=other, seed=j.seed)
+    return dict(d=d, n=n, u=float(a.min()), o=float(b.max()), wide=wide, deep=deep, room=float(np.median(e[:, 4])), seed=j.seed)
 
 
 def _ridge(j, q) -> tuple[float, float, bool] | None:
@@ -96,11 +101,10 @@ def plan(w, jobs: list, pairs) -> int:
         q["fit"], q["gabled"] = fit, gabled
         high = fit[0] if fit else j.height
         narrow = 4.6 < q["wide"] < 9.4 and q["deep"] > 7 and j.poly.area > .6 * q["wide"] * q["deep"] and 5.5 < high < 14.5 and j.poly.area < 300
-        q["corner"] = q["other"] > 5 and j.shape in ("hipped", "gabled", None) and j.poly.area < 300 and 6 < j.height < 16
-        if narrow and not (q["corner"] and j.shape == "hipped") and q["room"] > 1.2:
-            lots[i] = q
-        elif q["corner"] and j.shape == "hipped":
+        if j.shape == "hipped" and 60 < j.poly.area < 300 and 6 < j.height < 16:
             lots[i] = {**q, "lone": True}
+        elif narrow and q["room"] > 1.2:
+            lots[i] = q
     up = {i: i for i in lots}
 
     def root(i):
@@ -138,10 +142,10 @@ def plan(w, jobs: list, pairs) -> int:
             continue
         if not lone and gabled and len(r) < 2 and not lead[0] and jobs[r[0]].shape != "gabled":
             continue
-        shared = dict(flip=bool(own.random() < .3), square=bool(own.random() < (.15 if gabled else .45)), deep=.95 if lots[r[0]]["wide"] > 5.4 else .75)
+        shared = dict(flip=bool(own.random() < .3), square=bool(own.random() < (0 if gabled else .45)), deep=.95 if lots[r[0]]["wide"] > 5.4 else .75)
         fits = [lots[i]["fit"] for i in r if lots[i]["fit"]]
         eave = float(np.median([f[0] for f in fits])) if fits else None
-        rise = float(np.clip(np.median([f[1] - f[0] for f in fits]), .38 * lots[r[0]]["wide"], .62 * lots[r[0]]["wide"])) if fits else .47 * lots[r[0]]["wide"]
+        rise = float(np.clip(np.median([f[1] - f[0] for f in fits]), .42 * lots[r[0]]["wide"], .62 * lots[r[0]]["wide"])) if fits else .47 * lots[r[0]]["wide"]
         for i in r:
             j, q = jobs[i], lots[i]
             mine = q["fit"][0] if q["fit"] else j.height
@@ -149,17 +153,44 @@ def plan(w, jobs: list, pairs) -> int:
                 mine = eave
             taken = {done[k] for k in touch.get(i, []) if k in done}
             free = [k for k in np.random.default_rng(j.seed + 21).permutation(len(SCHEMES)).tolist() if k not in taken]
+            said = str(j.tags.get("facade_color") or "")
+            if len(said) == 7 and said[0] == "#":  # a mapper has seen the boards: the mouldings and panels that go with them
+                free.sort(key=lambda k: sum((a - b) ** 2 for a, b in zip(_hex(SCHEMES[k][0]), _hex(said))))
             done[i] = free[0]
             wall, trim, panel = SCHEMES[free[0]]
             c = j.poly.centroid
-            fine = c.x ** 2 + c.y ** 2 < 170 ** 2
+            fine = c.x ** 2 + c.y ** 2 < 240 ** 2
             f = replace(fa.FAMILIES["sf victorian"], walls=(wall,), trim=(trim,), accent=(panel,), stoop=0.0, garage=0.0, flight=0.0, told=True)
-            made = _corner(w, j, q, f) if lone else _narrow(w, j, q, f, gabled, mine, rise)
+            made = _corner(w, j, q, f, jobs) if lone else _narrow(w, j, q, f, gabled, mine, rise)
             if made is None:
                 continue
-            jobs[i] = replace(made, plan={**made.plan, **shared, "fine": fine, "seed": j.seed})
+            stands = j.poly
+            if not lone:  # nothing grows or parks where the stair comes down
+                mid = q["wide"] * (1 - .205 if shared["flip"] else .205)
+                run = min(max(q["room"] - 2.1, .8), 3.8)
+                P = lambda u, o: tuple(q["d"] * (q["u"] + u) + q["n"] * (q["o"] + o))
+                stands = shapely.union_all([j.poly, shapely.Polygon([P(mid - 1.05, -1), P(mid + 1.05, -1), P(mid + 1.05, run), P(mid - 1.05, run)])])
+            jobs[i] = replace(made, plan={**made.plan, **shared, "fine": fine, "seed": j.seed, "stands": stands if stands.geom_type == "Polygon" else j.poly})
             count += 1
     return count
+
+
+def _edges(w, j, body) -> tuple[np.ndarray, np.ndarray]:
+    """What is known of each edge of the outline, for an outline cut from it."""
+    R = rings(body)[0]
+    D = np.roll(R, -1, 0) - R
+    L = np.maximum(np.hypot(*D.T), 1e-6)
+    old, od = np.concatenate(rings(j.poly)), np.concatenate([np.roll(r, -1, 0) - r for r in rings(j.poly)])
+    ol = np.maximum(np.hypot(*od.T), 1e-6)
+    on = np.column_stack([-od[:, 1], od[:, 0]]) / ol[:, None]
+    E = np.zeros((len(R), 5))
+    for i in range(len(R)):
+        m, nn = R[i] + D[i] / 2, np.array([-D[i][1], D[i][0]]) / L[i]
+        t = np.clip(((m - old) * od).sum(1) / ol ** 2, 0, 1)
+        far = np.hypot(*(m - old - od * t[:, None]).T) + np.where(on @ nn > .8, 0, 50)
+        E[i] = j.edges[int(far.argmin())]
+    E[:, 2], E[:, 3] = w.height(R[:, 0], R[:, 1]), w.height(np.roll(R[:, 0], -1), np.roll(R[:, 1], -1))
+    return R, E
 
 
 def _narrow(w, j, q, f, gabled, eave, rise):
@@ -172,23 +203,13 @@ def _narrow(w, j, q, f, gabled, eave, rise):
     if body.geom_type != "Polygon" or not body.is_valid or body.area < 25:
         return None
     body = shapely.Polygon(body.exterior.coords)
-    R = rings(body)[0]
+    R, E = _edges(w, j, body)
     D = np.roll(R, -1, 0) - R
     L = np.hypot(*D.T)
-    old, od = np.concatenate(rings(j.poly)), np.concatenate([np.roll(r, -1, 0) - r for r in rings(j.poly)])
-    ol = np.maximum(np.hypot(*od.T), 1e-6)
-    mids, on = old + od / 2, np.column_stack([-od[:, 1], od[:, 0]]) / ol[:, None]
     k = int(np.where(D @ d / np.maximum(L, 1e-6) > .98, L, 0).argmax())
     if L[k] < wide * .9:
         return None
-    E = np.zeros((len(R), 5))
-    for i in range(len(R)):
-        m, nn = R[i] + D[i] / 2, np.array([-D[i][1], D[i][0]]) / max(L[i], 1e-6)
-        t = np.clip(((m - old) * od).sum(1) / ol ** 2, 0, 1)
-        far = np.hypot(*(m - old - od * t[:, None]).T) + np.where(on @ nn > .8, 0, 50)
-        E[i] = j.edges[int(far.argmin())]
-        E[i, 0] = FRONT if i == k else min(E[i, 0], SIDE)
-        E[i, 2:4] = w.height(np.array([R[i][0], R[(i + 1) % len(R)][0]]), np.array([R[i][1], R[(i + 1) % len(R)][1]]))
+    E[:, 0] = np.where(np.arange(len(R)) == k, FRONT, np.minimum(E[:, 0], SIDE))
     E[k, 1], E[k, 4] = -1e9, q["room"] + deep
     # the ground from the wall out, before either half of the front
     o = np.arange(0, 9.01, .5)
@@ -200,37 +221,76 @@ def _narrow(w, j, q, f, gabled, eave, rise):
                    tags={**j.tags, "roof_orientation": None} if "roof_orientation" in j.tags else j.tags, plan=dict(top="gable" if gabled else "flat", walk=walk, surveyed=j.laser is not None))
 
 
-def _corner(w, j, q, f):
-    """A house on a corner: hipped, with a turret where its two streets meet."""
+def _round(j) -> tuple[np.ndarray, float, float] | None:
+    """A turret that the outline shows: three sides or more, about as long as one another, each turned an eighth from the last.
+    Its middle, how far its corners are from it, and which way one of them lies."""
     R = rings(j.poly)[0]
-    if len(R) != len(np.concatenate(rings(j.poly))):
+    n = len(R)
+    D = np.roll(R, -1, 0) - R
+    L = np.hypot(*D.T)
+    a = np.arctan2(D[:, 1], D[:, 0])
+    turn = (np.roll(a, -1) - a + math.pi) % math.tau - math.pi  # at the end of each edge; outward corners turn below nought
+    for i in range(n):
+        k = 0
+        while k < n - 1 and -1.15 < turn[(i + k) % n] < -.5 and 1.1 < L[(i + k) % n] < 3 and 1.1 < L[(i + k + 1) % n] < 3:
+            k += 1
+        if k >= 2 and max(e := [L[(i + m) % n] for m in range(k + 1)]) < 1.7 * min(e):
+            p = np.array([R[(i + m) % n] for m in range(k + 2)])
+            c = np.linalg.lstsq(np.column_stack([2 * p, np.ones(len(p))]), (p ** 2).sum(1), rcond=None)[0][:2]
+            r = float(np.hypot(*(p - c).T).mean())
+            if 1.2 < r < 2.8:
+                return c, r, math.atan2(*(p[1] - c)[::-1])
+    return None
+
+
+def _open(w, j, q, jobs) -> np.ndarray | None:
+    """The way to a second street, beside the one the house fronts on."""
+    roads = [s.geom for s in (w.data["near"].get("segment") or []) if s.props.get("subtype") == "road" and s.props.get("class") not in ("service", "footway", "steps", "path", "cycleway")] if hasattr(w, "data") else []
+    if not roads:
         return None
     c = np.array(j.poly.centroid.coords[0])
-    nose = j.poly.convex_hull
-    H = rings(nose)[0]
-    D = np.roll(H, -1, 0) - H
-    L = np.hypot(*D.T)
-    W = D / np.maximum(L, 1e-6)[:, None]
-    ang = math.atan2(q["d"][1], q["d"][0])
-    # the two streets' ways out, and the outline's furthest point toward both
-    streets = [np.array([-v[1], v[0]]) for v in (np.roll(rings(j.poly)[0], -1, 0) - rings(j.poly)[0])[j.edges[:, 0] == FRONT]]
-    streets = [v / max(np.hypot(*v), 1e-6) for v in streets if np.hypot(*v) > 1.5]
-    second = [v for v in streets if abs(v @ q["n"]) < .4]
-    if not second or L.max() < 4:
+    for d in (q["d"], -q["d"], q["n"], -q["n"]):
+        if d @ q["n"] > .7:
+            continue
+        reach = float((np.concatenate(rings(j.poly)) @ d).max() - c @ d)
+        ray = shapely.LineString([c + d * (reach + .5), c + d * (reach + 16)])
+        if any(ray.intersects(g) for g in roads) and not any(ray.intersects(k.poly) for k in jobs if k is not j and k.near and abs(k.poly.centroid.x - c[0]) + abs(k.poly.centroid.y - c[1]) < 60):
+            return d
+    return None
+
+
+def _corner(w, j, q, f, jobs):
+    """A house on a corner: hipped, with a turret where the outline shows one, or where its two streets meet."""
+    if len(rings(j.poly)) > 1:
         return None
-    way = q["n"] + second[0]
-    at = H[int((H @ way).argmax())]
-    r = min(1.75, .24 * min(q["wide"], q["deep"]))
-    c = at - (q["n"] + second[0]) * r * .55
-    fam = replace(f, pitch=.75, kind="hipped", pitched=1.0, projecting=1.0)
+    side, seen = _open(w, j, q, jobs), _round(j)
+    if side is None and seen is None:
+        return None
+    wide, deep = q["wide"], q["deep"]
+    if seen:
+        c, R, ang = seen
+    else:
+        H = rings(j.poly.convex_hull)[0]
+        r = min(1.75, .24 * min(wide, deep))
+        c, R, ang = H[int((H @ (q["n"] + side)).argmax())] - (q["n"] + side) * r * .55, r / math.cos(math.pi / 8), math.atan2(q["d"][1], q["d"][0]) + math.pi / 8
+    # the house without its porches and bays, which the map has drawn round
+    body = j.poly.buffer(-1.3, join_style="mitre").buffer(1.3, join_style="mitre").simplify(.2)
+    if body.geom_type != "Polygon" or body.area < .7 * j.poly.area:
+        body = j.poly
+    P, E = _edges(w, j, body)
+    if side is not None:
+        D = np.roll(P, -1, 0) - P
+        n = np.column_stack([-D[:, 1], D[:, 0]]) / np.maximum(np.hypot(*D.T), 1e-6)[:, None]
+        E[(n @ side > .9) & (np.hypot(*D.T) > 1.2), 0] = FRONT
     height = j.height
     if j.laser is not None:
         x, z, y = j.laser[:3]
-        wide = shapely.minimum_rotated_rectangle(j.poly).exterior.coords
-        short = min(math.dist(wide[0], wide[1]), math.dist(wide[1], wide[2]))
+        box = shapely.minimum_rotated_rectangle(body).exterior.coords
+        short = min(math.dist(box[0], box[1]), math.dist(box[1], box[2]))
         ridge = float(np.quantile(y, .96)) - j.ground
         height = float(np.clip(ridge - .75 * short / 2, ridge - 4.5, ridge - 1.5))
-    return replace(j, laser=None, relief=None, family=fam, shape="hipped", height=height, plan=dict(top="corner", c=(float(c[0]), float(c[1])), r=float(r), ang=ang, surveyed=j.laser is not None))
+    fam = replace(f, pitch=.75, kind="hipped", pitched=1.0, projecting=1.0, band=.8)
+    return replace(j, poly=body, edges=E, laser=None, relief=None, family=fam, shape="hipped", height=height, plan=dict(top="corner", c=(float(c[0]), float(c[1])), r=float(R), ang=float(ang), surveyed=j.laser is not None))
 
 
 # ------------------------------------------------------------------------------------------------------ the front
@@ -269,7 +329,7 @@ class Front:
         A, B = (self.at(*b), self.at(*a)) if self.flip else (self.at(*a), self.at(*b))
         l = math.dist(A, B)
         g = Grid(y, y, storey, floors, y + storey * floors)
-        self.M.upright(A, B, y, g.top, g.top, WALL, wall_row(self.M, A, ((B[0] - A[0]) / l, (B[1] - A[1]) / l), l, g, 1, FRONT))
+        self.M.upright(A, B, y, g.top, g.top, WALL, wall_row(self.M, A, ((B[0] - A[0]) / l, (B[1] - A[1]) / l), l, g, 2 if l > 2.6 else 1, FRONT))
 
     def box(self, u0, u1, o0, o1, y0, y1, kind=TRIM, top=None, under=True):
         self.M.box(self.at((u0 + u1) / 2, (o0 + o1) / 2), self.d, ((u1 - u0) / 2, (o1 - o0) / 2), y0, y1, kind, top, under)
@@ -303,7 +363,7 @@ class Front:
         a = [(c - r * math.cos(t), spring + rise * math.sin(t)) for t in np.linspace(0, math.pi, n + 1)]
         for (x0, h0), (x1, h1) in zip(a, a[1:]):
             self.flat([(x0, h0), (x1, h1), (x1, y1), (x0, y1)], o, kind)
-            self.face([(x1, h1, o - thick), (x1, h1, o), (x0, h0, o), (x0, h0, o - thick)][::-1], ((h1 - h0) * (1 if x0 < c else 1), -(x1 - x0), 0), kind)
+            self.face([(x1, h1, o - thick), (x1, h1, o), (x0, h0, o), (x0, h0, o - thick)], (h1 - h0, -(x1 - x0), 0), kind)
         w = min(.13, (y1 - spring - rise) * .9 + .05)
         ring = [(c - (r + w) * math.cos(t), spring + (rise + w) * math.sin(t)) for t in np.linspace(0, math.pi, n + 1)]
         for q0, q1, g0, g1 in zip(a, a[1:], ring, ring[1:]):
@@ -370,7 +430,10 @@ def front(j, M, p, q, d, L, foot, top, room):
     F.wall((0, 0), (L, 0), foot, first)
     F.wall((0, 0), (E, 0), first, first + storey)
     if floors > 1:
-        F.glazed((0, 0), (E, 0), first + storey, storey, floors - 1)
+        a, b, y = E / 2 - .66, E / 2 + .66, first + storey  # one window over the porch, in a case of its own
+        F.wall((0, 0), (a, 0), y, top - crown)
+        F.wall((b, 0), (E, 0), y, top - crown)
+        F.glazed((a, 0), (b, 0), y, storey, floors - 1)
     F.wall((E, 0), (L, 0), first, top)
     F.wall((0, 0), (E, 0), top - crown, top)
     for u in (0, L - corner):
@@ -390,6 +453,11 @@ def front(j, M, p, q, d, L, foot, top, room):
     head = min(f.sill + f.wh, storey - .28)
     for k in range(floors):
         y = first + k * storey
+        if k:
+            for u in (E / 2 - .62, E / 2 + .5):
+                F.box(u, u + .12, 0, .05, y + f.sill - .05, y + head + .02, TRIM, under=False)
+            F.box(E / 2 - .7, E / 2 + .7, 0, .06, y + head + .02, y + head + .17)
+            F.box(E / 2 - .76, E / 2 + .76, 0, .14, y + head + .17, y + head + .24)
         for a, b in sides:
             B = _facet(F, a, b)
             l, w = B.L, .13 if math.dist(a, b) > 1.5 else .10
@@ -400,8 +468,8 @@ def front(j, M, p, q, d, L, foot, top, room):
                 m = max(1, round((l - .1) / .75)) if fine else 1
                 e = (l - .12) / m
                 for i in range(m):
-                    B.panel(.06 + i * e + .03, .06 + (i + 1) * e - .03, y + .1, y + f.sill - .16, .0)
-            B.panel(w + .04, l - w - .04, y + head + .16, y + storey - (.34 if k < floors - 1 else .06), .0)
+                    B.panel(.06 + i * e + .06, .06 + (i + 1) * e - .06, y + .15, y + f.sill - .2, .0)
+            B.panel(w + .1, l - w - .1, y + head + .2, min(y + head + .46, y + storey - (.38 if k < floors - 1 else .08)), .0)
         F.moulding(bay, [(0, y + f.sill - .13), (.09, y + f.sill - .1), (.11, y + f.sill - .03), (0, y + f.sill)])
     if s["square"]:
         for u in (b0, b1):
@@ -471,7 +539,7 @@ def _porch(F, f, r, E, out, first, y1, g0, foot, fine):
     for o, t in ((out, .16), (out - .16, .0)):
         if t:
             F.arch(mid - half, mid + half, spring + .04, y1, o, t, BLANK, 12 if fine else 7)
-            for u0, u1 in ((0, mid - half), (mid + half, E)):
+            for u0, u1 in ((max(mid - half - .3, 0), mid - half), (mid + half, min(mid + half + .3, E))):
                 F.box(u0, u1, o - t, o, spring + .04, y1, BLANK)
     if fine:  # leaves carved in the corners over the arch
         for s in (-1, 1):
@@ -517,7 +585,9 @@ def _stair(F, E, out, first, foot, n, riser, tread, ground, fine):
             q = [(u, ya - .02, a), (u, yb - .02, b), (u, yb + .06, b), (u, ya + .06, a)]
             F.face(q if k < 0 else q[::-1], (k, 0, 0), TRIM)
         c, y = F.at((u0 + u1) / 2, end + .08), ground(end)
-        orn.lathe(F.M, c, [(.17, low), (.17, y + 1.0), (.19, y + 1.03), (.19, y + 1.08), (.15, y + 1.12), (.1, y + 1.22), (0, y + 1.27)], 12 if fine else 8, BLANK)
+        own, F.M.plain = F.M.plain, True  # painted as the boards are
+        F.M.turned(c, [(.17, low), (.17, y + 1.0), (.19, y + 1.03), (.19, y + 1.08), (.15, y + 1.12), (.1, y + 1.22), (0, y + 1.27)], 12 if fine else 8)
+        F.M.plain = own
 
 
 def _garage(F, u0, u1, y0, y1):
@@ -578,7 +648,7 @@ def _eaves(F, L, E, out, top, crown, b0, b1, cant, fine):
                 F.face(q if k < 0 else q[::-1], (k, 0, 0), TRIM)
         for (o0, h0), (o1, h1) in zip(z[:5], z[1:5]):
             l = math.hypot(o1 - o0, h1 - h0)
-            F.face([(u, h0, o0), (u + .1, h0, o0), (u + .1, h1, o1), (u, h1, o1)][::-1], (0, -(o1 - o0) / l, (h1 - h0) / l), TRIM)
+            F.face([(u, h0, o0), (u + .1, h0, o0), (u + .1, h1, o1), (u, h1, o1)], (0, -(o1 - o0) / l, (h1 - h0) / l), TRIM)
 
 
 def _gable(F, L, out, top, rise, r, fine):
@@ -678,7 +748,7 @@ def turret(j, M, foot, eave):
     from .buildings import Grid, wall_row
     f, s = j.family, j.plan
     c, R, fine = s["c"], s["r"], s["fine"]
-    p = orn.ngon(c, R / math.cos(math.pi / 8), 8, s["ang"] + math.pi / 8)
+    p = orn.ngon(c, R, 8, s["ang"])
     top, g0 = eave + .45, j.ground
     H = top - .7 - g0
     floors = max(1, round((H - 1.6) / 3.5))
