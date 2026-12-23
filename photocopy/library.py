@@ -322,7 +322,9 @@ def pictures(ident: str):
     n = im.shape[0] // 2
     what = np.asarray(Image.open(f["facts"]).convert("RGB").resize((im.shape[1], n), Image.Resampling.NEAREST), float)[..., 2:] / 255
     usual = np.where(what > .85, a.get("flower", a["twig"]), np.where(what > .5, a["leaf"], a["twig"]))
-    return Image.fromarray((np.dstack([_srgb(im[:n] ** 2.2 * 2 * usual), im[n:, :, :1]]) * 255 + .5).astype(np.uint8), "RGBA")
+    if a.get("backs"):  # its corners' colours stop at 1, so the picture is as bright as the paler side, and `_leaves` takes that off the face
+        usual = usual * np.maximum(a["under"], 1)
+    return Image.fromarray((np.dstack([_srgb(np.minimum(im[:n] ** 2.2 * 2 * usual, 1)), im[n:, :, :1]]) * 255 + .5).astype(np.uint8), "RGBA")
 
 
 @functools.lru_cache(1)
@@ -481,8 +483,8 @@ def _leaves(s: dict, rng, most: int, back=None) -> tuple[dict, dict]:
     if back is not None:  # a leaf whose two sides differ is two leaves, back to back, each seen from its own side only
         n6 = len(tri) // 4 * 6
         tri = np.vstack([tri, tri[:, ::-1] + n6])
-        for part in (P, T):
-            part.append(np.vstack(part))
+        P.append(np.vstack(P) - np.vstack(N) * .0006)  # not in one place, or a renderer that knows no culling would show now one, now the other
+        T.append(np.vstack(T))
         N.append(-np.vstack(N))
         under = np.vstack(C).copy()
         most = np.maximum(back, 1)

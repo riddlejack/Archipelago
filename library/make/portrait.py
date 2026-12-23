@@ -45,7 +45,7 @@ def stage(path: str, samples: int = int(os.environ.get('SAMPLES', 40))):
             tr, mix, lit = t.nodes.new("ShaderNodeBsdfTranslucent"), t.nodes.new("ShaderNodeMixShader"), t.nodes.new("ShaderNodeHueSaturation")
             lit.inputs["Hue"].default_value, lit.inputs["Value"].default_value, lit.inputs["Saturation"].default_value = .485, 1.7, 1.15
             t.links.new(c, lit.inputs["Color"]); t.links.new(lit.outputs[0], tr.inputs[0])
-            mix.inputs[0].default_value = .38
+            mix.inputs[0].default_value = .55 if m.use_backface_culling else .38  # a leaf with a back of its own is two, and light goes through both
             out, cut = b.outputs[0].links[0].to_socket, b.inputs["Alpha"].links[0]
             clear, hole, edge = t.nodes.new("ShaderNodeBsdfTransparent"), t.nodes.new("ShaderNodeMixShader"), t.nodes.new("ShaderNodeMath")
             edge.operation, edge.inputs[1].default_value = "GREATER_THAN", .45
@@ -53,11 +53,6 @@ def stage(path: str, samples: int = int(os.environ.get('SAMPLES', 40))):
             t.links.remove(cut)
             b.inputs["Alpha"].default_value = 1
             t.links.new(b.outputs[0], mix.inputs[1]); t.links.new(tr.outputs[0], mix.inputs[2])
-            if m.use_backface_culling:  # a leaf with a back of its own is two, and each is there from one side only
-                g, seen = t.nodes.new("ShaderNodeNewGeometry"), t.nodes.new("ShaderNodeMath")
-                seen.operation = "SUBTRACT"
-                t.links.new(edge.outputs[0], seen.inputs[0]); t.links.new(g.outputs["Backfacing"], seen.inputs[1])
-                edge = seen
             t.links.new(edge.outputs[0], hole.inputs[0]); t.links.new(clear.outputs[0], hole.inputs[1]); t.links.new(mix.outputs[0], hole.inputs[2]); t.links.new(hole.outputs[0], out)
     bpy.ops.mesh.primitive_circle_add(vertices=64, radius=600, fill_type="NGON")
     g = bpy.data.materials.new("ground")
