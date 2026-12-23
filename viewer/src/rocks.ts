@@ -233,12 +233,18 @@ export class Rocks {
     for (let i = 0; i < 12; i++) { const r = 9 + 9 * (i % 3), a = i * 2.094 / 4 + i * 1.57, c = this.ground.classAt(x + Math.cos(a) * r, z + Math.sin(a) * r); if (c === PAVING || c === ASPHALT) n++; }
     return n > 1;
   }
+  /** Whether gravel here is the shoulder of a road and not a bar of the river: a road has one all along it, crushed fine. */
+  private verge(x: number, z: number): boolean {
+    for (let i = 0; i < 8; i++) { const r = 2.5 + 3 * (i % 2), a = i * 0.785, c = this.ground.classAt(x + Math.cos(a) * r, z + Math.sin(a) * r); if (c === ASPHALT || c === PAVING) return true; }
+    return false;
+  }
   /** How many of the most that ever lie here lie at xz, how round they are, and how deep they sit. */
   private lies(x: number, z: number, tier: number): { much: number; worn: boolean; deep: number; fell: boolean; most: number } | null {
     const g = this.ground, c = g.classAt(x, z), y = g.height(x, z);
     if (c < 0 || (tier === PEBBLES && c !== GRAVEL && c !== BED && c !== SAND) || g.built(x, z) || y < g.shoreline(x, z) - 1.4) return null;
     const k = this.fall.cell(x, z), fell = k < 0 ? 0 : this.fall.thick[k], w = g.nearWater(x, z), slope = g.slope(x, z), salt = y - this.sea;
-    const river = w < (c === GRAVEL ? 90 : 45) && salt > 0.4 && g.runs(x, z) > 0.12;
+    const river = w < (c === GRAVEL ? 90 : 45) && salt > 0.4 && g.runs(x, z) > 0.12 && !(c === GRAVEL && this.verge(x, z));
+    if (tier === PEBBLES && c === GRAVEL && this.verge(x, z)) return null;
     if (w < 8 && this.paved(x, z)) return null; // between a town's quays the river has been cleared for boats
     if (salt < -3 || (salt > 0.4 && w < (river ? -9 : -0.5) && fell < 0.1)) return null;
     let much = 0, deep = 0.28, worn = false, most = 9;
