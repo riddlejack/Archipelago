@@ -37,11 +37,12 @@ async function take(app: App, line: string, aspect: number): Promise<void> {
     if (v.length < 5 || !v.every(Number.isFinite)) throw new Error(`not a place to stand: ${w.get('at')}`);
     p = { position: [v[0], v[1], v[2]], yaw: v[3], pitch: v[4], roll: 0, vfov: v[5] || 48 };
   } else if (w.has('beside')) {
-    const name = w.get('beside')!.replaceAll('_', ' '), a = app.life.roll.find((q) => q.name === name);
+    const name = w.get('beside')!.replaceAll('_', ' '), a = app.life.visit(name);
     if (!a) throw new Error(`no ${name} here; there are: ${[...new Set(app.life.roll.map((q) => q.name))].join(', ') || 'no animals'}`);
     // from the side its photographer stands on, looking down on it a little, over the grass
     const from = d?.pose.position ?? app.camera.position.toArray(), away = Math.hypot(from[0] - a.at[0], from[2] - a.at[2]) || 1, far = n('back', 1.5 + a.size * 5), ux = (from[0] - a.at[0]) / away, uz = (from[2] - a.at[2]) / away;
     const x = a.at[0] + ux * far, z = a.at[2] + uz * far, y = Math.max(app.terrain.height(x, z) + 0.3, a.at[1]) + a.size * 0.5 + far * 0.22;
+    if (a.how === 'swimming') app.clock = app.life.held ?? app.clock;
     return void app.pose({ position: [x, y, z], yaw: Math.atan2(-ux, uz) / RAD, pitch: Math.atan2(a.at[1] + a.size * 0.5 - y, far) / RAD, roll: 0, vfov: n('vfov', 32) });
   } else {
     const v = doc.views?.[n('view', 1) - 1];

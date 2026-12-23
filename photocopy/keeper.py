@@ -33,13 +33,16 @@ from .place import REPO, _gh
 ROBOT = os.environ.get("PLACES_ROBOT", "github-actions[bot]")
 MARK = "photocopy/place"  # the robot's verdict on a commit, one for each pull request that has it. Only who may write to the repository can set one
 JUDGED = re.compile(r"<!-- judged [0-9a-f]{40} ([A-Za-z0-9-]{1,39}) -->")
+RESTED = "<!-- the judge rests -->"
 A_DAY, EACH = int(os.environ.get("PLACES_A_DAY") or 20), 5  # places judged in a day: in all, and by one sender
 YOUNG = 7  # days: what an account made since then sends is drawn only when a person asks for it
 PATIENCE = 60  # seconds one file may take to read
 NEW = "it comes from an account made this week. A maintainer can have it drawn: Actions, Places, Run workflow, with the number of this pull request"
 GONE = "it was changed or closed while it was being looked at. The new version gets its own turn"
-STATES = {"merged": "success", "ready": "success", "person": "pending", "change": "failure"}
-SHORT = {"merged": "in the shared world", "ready": "closer to the real place; a maintainer has the last word", "person": "a person has to look at it", "change": "not yet: see the comment"}
+STATES = {"merged": "success", "ready": "success", "person": "pending", "change": "failure", "later": "pending"}
+SHORT = {"merged": "in the shared world", "ready": "closer to the real place; a maintainer has the last word", "person": "a person has to look at it", "change": "not yet: see the comment",
+         "later": "drawn; the judge is resting and looks at it later"}
+REST = 3  # hours in which nothing is drawn after the judge had no time; twice as many after the second time in a day, and so on
 
 
 class Hub:
@@ -84,6 +87,11 @@ class Hub:
         """What the robot has said already of this commit of this pull request."""
         some = self.pages(f"commits/{pr['head']['sha']}/statuses")  # the newest first
         return next((s["state"] for s in some if s["context"] == f"{MARK}/{pr['number']}"), None)
+
+    def waits(self, pr: dict) -> bool:
+        """Whether the last word on it was `later`."""
+        some = self.pages(f"commits/{pr['head']['sha']}/statuses")
+        return next((s.get("description") == SHORT["later"] for s in some if s["context"] == f"{MARK}/{pr['number']}"), False)
 
 
 @contextmanager
@@ -149,9 +157,14 @@ def pick(hub: Hub, folder: Path, only: int | None = None, home: Path = earth.HOM
     now = datetime.now(timezone.utc)
     since = (now - timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
     done: Counter = Counter()
+    rests = []
     for c in hub.pages(f"issues/comments?since={since}&sort=created&direction=desc", 30):
-        if (c.get("user") or {}).get("login") == ROBOT and c["created_at"] >= since and (m := JUDGED.search(c["body"] or "")):
-            done[m[1].lower()] += 1
+        if (c.get("user") or {}).get("login") == ROBOT and c["created_at"] >= since:
+            if m := JUDGED.search(c["body"] or ""):
+                done[m[1].lower()] += 1
+            elif RESTED in (c["body"] or ""):
+                rests.append(datetime.fromisoformat(c["created_at"].replace("Z", "+00:00")))
+    tired = bool(rests) and now - max(rests) < timedelta(hours=REST * len(rests))  # one judge for all: no other place and no new version wakes it
     prs = [hub.get(f"pulls/{int(only)}")] if only else hub.open()
     turns, queue = Counter(done), []
     for p in prs:
@@ -161,7 +174,8 @@ def pick(hub: Hub, folder: Path, only: int | None = None, home: Path = earth.HOM
     out = dict(turned=[], pr=None, job=None)
     for _, n, p in sorted(queue, key=lambda q: q[:2]):
         sha, who = p["head"]["sha"], p["user"]["login"]
-        if not only and hub.verdict(p):
+        waits = not only and hub.waits(p)
+        if not only and hub.verdict(p) and not waits:
             continue
         job = examine(hub, p, home)
         if job is None:
@@ -169,9 +183,9 @@ def pick(hub: Hub, folder: Path, only: int | None = None, home: Path = earth.HOM
         tag = dict(number=n, sha=sha, by=who)
         if job["state"] != "draw":
             out["turned"].append(dict(tag, state=job["state"], why=job["why"]))
-        elif not only and (sum(done.values()) >= A_DAY or done[who.lower()] >= EACH):
-            continue  # its turn comes tomorrow
-        elif not only and (now - datetime.fromisoformat(hub.call(f"users/{quote(who)}")["created_at"].replace("Z", "+00:00"))).days < YOUNG:
+        elif not only and (tired or sum(done.values()) >= A_DAY or done[who.lower()] >= EACH):
+            continue  # its turn comes later
+        elif not only and not waits and (now - datetime.fromisoformat(hub.call(f"users/{quote(who)}")["created_at"].replace("Z", "+00:00"))).days < YOUNG:
             out["turned"].append(dict(tag, state="person", why=[NEW]))
         else:
             out["pr"], out["job"] = tag, job
@@ -189,18 +203,22 @@ def say(hub: Hub, tag: dict, state: str, why: list[str], judged: bool = False):
     """The verdict on the commit, and one comment. Every word of it is ours: nothing a sender or a judge wrote is ever said again here."""
     run = os.environ.get("GITHUB_RUN_ID")
     where = f"https://github.com/{hub.repo}/actions/runs/{run}" if run else None
+    mark = lambda: hub.send(f"statuses/{tag['sha']}", dict(state=STATES[state], context=f"{MARK}/{tag['number']}", description=SHORT[state], **({"target_url": where} if where else {})))
     L = {"merged": ["This is now the place everybody gets. Thank you."],
          "ready": ["The review found this closer to the real place. A maintainer has the last word: approving this pull request lets it in."],
          "person": ["Thank you for working on this place. The review leaves it to a person, because:"],
-         "change": ["Thank you for working on this place. It is not in yet, because:"]}[state]
-    L += ["", *(f"- {w[0].upper()}{w[1:]}." for w in why)] if why else []
+         "change": ["Thank you for working on this place. It is not in yet, because:"],
+         "later": ["Thank you for working on this place. It is drawn and in order. The judge is resting and takes it up again by itself; there is nothing you need to do."]}[state]
+    L += ["", *(f"- {w[0].upper()}{w[1:]}." for w in why)] if why and state != "later" else []
     if state == "change":
         L += ["", "Push a new version to this branch and it is looked at again. `python -m photocopy place try FILE` shows what the review sees."]
     if where and judged:
         L += ["", f"Its pictures, before and after, are kept with [the review]({where})."]
-    if judged:  # whatever came of it, it had its turn
+    if state == "later":
+        L += ["", RESTED]
+    elif judged:  # whatever came of it, it had its turn
         L += ["", f"<!-- judged {tag['sha']} {tag['by']} -->"]
-    hub.send(f"statuses/{tag['sha']}", dict(state=STATES[state], context=f"{MARK}/{tag['number']}", description=SHORT[state], **({"target_url": where} if where else {})))
+    mark()
     hub.send(f"issues/{tag['number']}/comments", dict(body="\n".join(L)))
 
 

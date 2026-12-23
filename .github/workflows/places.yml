@@ -8,7 +8,8 @@
 #   PLACES             on: the clock runs. Without it only "Run workflow" does
 #   PLACES_AUTOMERGE   on: what the review finds better is merged by itself. Without it a maintainer approves each
 #   PLACES_A_DAY       how many places are judged in a day at most (20)
-#   the environment `judge`, with the secret ANTHROPIC_API_KEY. Without it every place waits for a person, with its pictures drawn
+#   the environment `judge`, with the secret CLAUDE_CODE_OAUTH_TOKEN (from `claude setup-token`): the judge is Claude Code, on its owner's
+#                      own Claude plan and never at API prices. Without it every place waits for a person, with its pictures drawn
 name: Places
 
 on:
@@ -84,7 +85,7 @@ jobs:
     name: Judge
     needs: draw
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     environment: judge
     permissions:
       contents: read
@@ -93,17 +94,19 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/setup-python@v5
         with: { python-version: "3.13", cache: pip, cache-dependency-path: pyproject.toml }
-      - run: pip install -e . "anthropic==2.25.0"
+      - run: pip install -e .
+      - run: npm install -g @anthropic-ai/claude-code@2.1.357  # one version, tried by hand; it gets no tools (referee.py)
       - uses: actions/download-artifact@v4
         with: { name: drawn, path: review }
       - uses: actions/download-artifact@v4
         with: { name: asked, path: review }
       - name: Ask twice, blind
         env:
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
         run: |
-          if [ -z "$ANTHROPIC_API_KEY" ]; then echo "No key: a person has to judge this one"; else python -m photocopy.referee judge --dir review; fi
+          if [ -z "$CLAUDE_CODE_OAUTH_TOKEN" ]; then echo "Nobody lent a judge: a person has to look at this one"; else python -m photocopy.referee judge --dir review; fi
       - uses: actions/upload-artifact@v4
+        if: always()
         with: { name: verdict, path: review/verdict.json, if-no-files-found: ignore }
 
   act:
@@ -129,12 +132,15 @@ jobs:
         if: needs.draw.result == 'success'
         with: { name: drawn, path: drawn }
       - uses: actions/download-artifact@v4
-        if: needs.judge.result == 'success'
+        if: needs.judge.result == 'success' || needs.judge.result == 'failure'
         continue-on-error: true
         with: { name: verdict, path: verdict }
       - env:
           GH_TOKEN: ${{ github.token }}
           PLACES_AUTOMERGE: ${{ vars.PLACES_AUTOMERGE }}
+          JUDGE: ${{ needs.judge.result }}
         run: |
+          # the judge's job broke before it could ask: that is not the sender's doing
+          if [ "$JUDGE" = failure ] && [ ! -f verdict/verdict.json ]; then mkdir -p verdict; echo '{"later": true}' > verdict/verdict.json; fi
           for f in drawn/drawn.json verdict/verdict.json; do if [ -f "$f" ]; then cp "$f" review/; fi; done
           python -m photocopy.keeper act --dir review
