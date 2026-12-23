@@ -79,12 +79,12 @@ def windows(k: Build, d):
         k.hole(cut(c), "rubber"); k.cover(cut(c), tint, .005)
 
 
-def gaps(k: Build, d, w=.0036):
+def gaps(k: Build, d, w=.0052):
     """The shut lines, all of one width: two doors that share an edge share its line. Their sides are painted, so a gap is the car's own
     colour in shadow and not a black line; from further off one broad faint line does for a narrow dark one, which would break into dashes."""
     if k.lod == FAR:
         return
-    w = w if k.lod == NEAR else .008
+    w = w if k.lod == NEAR else .010
     for frame, pts, *o in d.gaps:
         r = o[0] if o else .03; closed = len(o) > 1 and o[1]
         c = grow(pts, w / 2) - grow(pts, -w / 2) if isinstance(pts, CS) else band(pts, w, closed, r)
@@ -101,7 +101,7 @@ def patches(k: Build, d):
     """Bare plastic and other colours, level with the paint or let in a little."""
     for frame, p, r, mat, deep in d.patches:
         c = shape(p, r)
-        if k.lod == FAR and (mat == "paint" or c.area() < .06) or k.speck and mat != "paint2":
+        if k.lod == FAR and (mat in ("paint", "seam") or c.area() < .06) or k.speck and mat != "paint2" or k.lod < NEAR and c.area() < .003:
             continue
         cut = dict(side=lambda c: side(c, .45), top=lambda c: above(c, d.belt_y - .3), nose=lambda c: k.nose(c, .3), tail=lambda c: k.back(c, .3))[frame](c)
         k.flush(cut, mat) if not deep else k.sink(cut, mat, deep)
@@ -167,9 +167,9 @@ def lamps(k: Build, d):
         k.lit += cut
         if k.lod == FAR:
             k.flush(cut, "tail" if rear else "reflector"); continue
-        deep = g.get("deep", .055 if not rear else .035)
+        deep = g.get("deep", .070 if not rear else .024)
         inside = g.get("mat", "steel" if not rear else "tail")
-        if k.lod == MID or rear:
+        if k.lod == MID:
             k.flush(cut, inside)
             for mat, pts, w, *o in g.get("lines", []):
                 k.flush(W(band(pts, w * 1.2, False, 0) ^ grow(c, -.003), .5, .1), mat)
@@ -177,7 +177,7 @@ def lamps(k: Build, d):
                 k.flush(W(shape(p) ^ grow(c, -.003), .5, .1), mat)
             for kind, u, y, r, *o in g.get("bits", []):
                 k.flush(W(CS.circle(r, 7).translate((u, y)) ^ grow(c, -.003), .5, .1), "beam" if kind == "projector" else "reflector" if kind == "bowl" else "beam")
-            if not rear and k.lod == MID:  # without glass over it a lamp is two dots in a hole
+            if not rear:  # without glass over it a lamp is two dots in a hole
                 k.cover(cut, "lens", -.002)
             continue
         k.sink(cut, inside, deep, inside)
@@ -214,22 +214,34 @@ def lamps(k: Build, d):
 
 
 def handles(k: Build, d):
+    """A grip that stands off the door over a dish let into it. The dish is in the car's own colour in shadow, or nobody would read it from across the
+    street. A `flush` one lies level with the door, and only its outline shows."""
+    L, near = .215, k.lod == NEAR
     for z, y, *o in d.handles:
         mat = o[0] if o else "paint"
-        x = float(k.b.flank(np.float32(y), np.float32(z)))
-        if k.lod == NEAR:
-            k.sink(side(poly([(z - .055, y - .022), (z + .055, y - .022), (z + .055, y + .022), (z - .055, y + .022)], .02), .5), mat if mat != "chrome" else "paint", .011)
-        L = .205
+        if mat == "flush":
+            c = poly([(z - .105, y - .016), (z + .105, y - .012), (z + .105, y + .016), (z - .105, y + .016)], .010)
+            k.sink(side(grow(c, .0035), .5), "seam", .010, coarse=True)
+            if near:
+                k.rim(side(c, .5), "paint", -.001, .009)
+            continue
+        dish = poly([(z - .075, y - .034), (z + .070, y - .034), (z + .080, y + .018), (z - .085, y + .018)], .022)
+        k.sink(side(dish, .5), "seam", .016 if near else .010)
         n0, n1 = (np.array([float(k.b.flank(np.float32(y), np.float32(z + e))) for e in (-L / 2, L / 2)]))
-        m = box(.016, .026, L, .0075 if k.lod == NEAR else 0, seg=8) if k.lod == NEAR else box(.014, .024, L)
-        k.add(m.rotate((0, np.degrees(np.arctan2(n1 - n0, L)), 0)).translate(((n0 + n1) / 2 + .012, y, z)), mat)
+        r = .0065 if near else 0
+        b = lambda x, w, h, q: box(w, h, .022, r, (x, .004, q), 6)
+        parts = [M.batch_hull([b(.027, .013, .029, -.072), b(.029, .013, .031, .066)])]
+        for e in (-1, 1):
+            parts.append(M.batch_hull([b(.027, .013, .029, e * .069), b(.002, .012, .024, e * (L / 2 - .011))]))
+        m = M.batch_boolean(parts, mf.OpType.Add) if near else M.batch_hull([box(.012, .028, .15, at=(.028, .004, 0)), box(.010, .024, L, at=(0, .004, 0))])
+        k.add(m.rotate((0, np.degrees(np.arctan2(n1 - n0, L)), 0)).translate(((n0 + n1) / 2, y, z)), mat)
 
 
 def mirrors(k: Build, d):
     if not d.mirror or k.speck:
         return
     z, y, *o = d.mirror
-    w, h, t = o[0] if o else (.225, .135, .10); mat = o[1] if len(o) > 1 else "paint"; reach = o[2] if len(o) > 2 else .045
+    w, h, t = o[0] if o else (.250, .165, .125) if d.year > 2004 else (.230, .140, .105); mat = o[1] if len(o) > 1 else "paint"; reach = o[2] if len(o) > 2 else .045
     yb = y - .03
     x = k.b.w0
     for q in (y,):
@@ -251,9 +263,12 @@ def mirrors(k: Build, d):
     head = M.hull_points(np.concatenate(pts))
     back = box(w - .035, h - .035, .02, 0, at=(0, 0, -t / 2))
     turn = lambda m: m.rotate((0, -7, 0)).translate((cx, y, z))
+    if mat == "paint" and d.year > 2004:  # its foot is bare plastic, as most are
+        cut = box(1, .2, 1, at=(0, -h * .27 - .1, 0)).rotate((0, 0, -4))
+        k.half.append(k.tag(turn(head ^ cut), "plastic") - k.tag(turn(back), "plastic")); head = head - cut
     k.half.append(k.tag(turn(head), mat) - k.tag(turn(back), "plastic"))
     k.half.append(k.tag(turn(box(w - .038, h - .038, .004, at=(0, 0, -t / 2 + .009))), "mirror"))
-    k.add(M.batch_hull([box(.02, .03, .05, at=(x - .01, y - h * .32, z + .01)), box(.03, .03, .05, at=(x + reach + .02, y - h * .3, z))]), "plastic")
+    k.add(M.batch_hull([box(.02, .05, .09, at=(x - .012, y - h * .42, z + .015)), box(.03, .035, .06, at=(x + reach + .03, y - h * .34, z))]), "plastic")
 
 
 def cabin(k: Build, d):
