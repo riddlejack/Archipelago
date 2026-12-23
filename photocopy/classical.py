@@ -281,10 +281,14 @@ def wall(M, j, s: Side, y1: float, q: Order, look, front: bool, near=True, axes=
             ms.windows(M, s, ey + 0.1, y1 - A * 0.14, N, w * 0.8, min(A * 0.36, w * 0.9), A * 0.24, 0)
         for i, u in enumerate(bays_ if not even and not narrow else []):
             if wide[i] - q.r * 1.7 > 2.2 and free(M, o.at(a, d, u), d, ey, min(wide[i] * 0.3, A * 0.42) + 0.6):  # not where the strips on either side leave no wall for it
+                eye = front and A > 6 and (kinds[i] == "window" if kinds else i % 2 == 0)
                 k = {"arch": 1.2, "niche": 0.72}.get(kinds[i], 1.0) if kinds else 1.0  # bells hang behind the great ones at the ends
-                attic_window(M, a, d, u, min(wide[i] * 0.3, A * 0.42) * k, ey + A * (0.45 - 0.19 * k), ey + A * (0.45 + 0.19 * k), A, PALE if kinds and look.grand else 0.0, bool(kinds) and look.grand, bool(kinds) and kinds[i] == "arch")
-                if front and A > 6 and (kinds[i] == "window" if kinds else i % 2 == 0):
-                    gable(M, a, d, u, min(wide[i] * 0.3, A * 0.42) + 1.5, ey + A * 0.70)
+                w1, h1 = min(wide[i] * 0.3, A * 0.42) * k, A * 0.19 * k
+                if eye:  # a low wide one leaves room for what is over it
+                    w1, h1 = min(w1 * 1.12, wide[i] * 0.36), A * 0.135
+                attic_window(M, a, d, u, w1, ey + A * 0.45 - h1 - (A * 0.05 if eye else 0), ey + A * 0.45 + h1 - (A * 0.05 if eye else 0), A, PALE if kinds and look.grand else 0.0, bool(kinds) and look.grand, bool(kinds) and kinds[i] == "arch")
+                if eye:
+                    gable(M, a, d, u, w1 + 1.7, ey + A * 0.60)
         for u in done:
             if not free(M, o.at(a, d, u), d, ey, q.r * 1.7):
                 continue
@@ -893,9 +897,11 @@ def wall_attic(M, s: Side, y0, y1, q: Order, axes, grand=False):
         if grand and len(g) > 5 and abs((x0 + x1) / 2 - s.L / 2) < 0.06 * s.L:
             continue  # behind the great gable
         if x1 - x0 - q.r * 1.8 > 2.2 and free(M, o.at(s.a, s.d, (x0 + x1) / 2), s.d, y0, min((x1 - x0) * 0.32, A * 0.36) + 0.7):  # not where the strips on either side leave no wall for it
-            attic_window(M, s.a, s.d, (x0 + x1) / 2, min((x1 - x0) * 0.32, A * 0.36), y0 + A * 0.24, y0 + A * 0.64, A, PALE if grand else 0.0, grand)
-            if A > 6 and x1 - x0 > 0.93 * max(wide) and min(wide) < 0.8 * max(wide):
-                gable(M, s.a, s.d, (x0 + x1) / 2, min((x1 - x0) * 0.32, A * 0.36) + 1.5, y0 + A * 0.70)
+            eye = A > 6 and x1 - x0 > 0.93 * max(wide) and min(wide) < 0.8 * max(wide)
+            w1 = min((x1 - x0) * 0.36, A * 0.42) if eye else min((x1 - x0) * 0.32, A * 0.36)
+            attic_window(M, s.a, s.d, (x0 + x1) / 2, w1, y0 + A * (0.25 if eye else 0.24), y0 + A * (0.52 if eye else 0.60), A, PALE if grand else 0.0, grand)
+            if eye:
+                gable(M, s.a, s.d, (x0 + x1) / 2, w1 + 1.7, y0 + A * 0.60)
     for x in (min(max(x, q.r), s.L - q.r) for x in axes):
         if not free(M, o.at(s.a, s.d, x), s.d, y0, q.r * 1.8):
             continue
@@ -965,15 +971,30 @@ def head(M, a, d, u, q: Order, A, y, out=0.3):
 
 
 def gable(M, a, d, u, w, y):
-    """Over the attic windows of the wide bays: a low gable, and under it an oval window in its frame."""
-    o.pediment(M, o.at(a, d, u - w / 2), o.at(a, d, u + w / 2), y, w * 0.2, 0.3, 0.28)
-    n, c, k = o.out(d), y - w * 0.012, 16
-    P = lambda t, r, q: (*(v := o.at(a, d, u + math.cos(t) * (w * 0.155 + r), q))[:1], c + math.sin(t) * (w * 0.082 + r), v[1])
-    T = [i * o.TAU / k for i in range(k)]
-    M.face([P(t, 0, 0.36) for t in T], (n[0], 0, n[1]), IRON)  # open to the dark behind it: a pane that small would only flash
-    for t, s in zip(T, T[1:] + T[:1]):
-        M.face([P(t, 0, 0.5), P(t, 0.26, 0.5), P(s, 0.26, 0.5), P(s, 0, 0.5)], (n[0], 0, n[1]), TRIM)
-        o.pane(M, [P(t, 0.26, 0.5), P(s, 0.26, 0.5), P(s, 0.26, 0), P(t, 0.26, 0)], TRIM, P(0, -w * 0.155, 0.25))
+    """Over the attic windows of the wide bays: a low gable broken in the middle, where a round eye sits in its wreath, and a moulded sill under it all."""
+    r, rise, k, n = w * 0.115, w * 0.22, 0.26, o.out(d)
+    P = lambda x, yy, q: (*(v := o.at(a, d, u + x, q))[:1], yy, v[1])
+    o.moulding(M, [o.at(a, d, u - w / 2 - 0.2), o.at(a, d, u + w / 2 + 0.2)], [(0.3, y - 0.12), (0.42, y - 0.1), (0.62, y - 0.02), (0.62, y + 0.08), (0, y + 0.1)])
+    for e in (-1, 1):
+        x0, x1 = e * (w / 2 + 0.22), e * r * 1.75
+        y0, y1 = y + 0.08, y + 0.08 + rise * (1 - 3.5 * r / w)
+        M.face([P(x0, y0, 0.32), P(x1, y0, 0.32), P(x1, y1, 0.32)][::e * -1], (n[0], 0, n[1]), TRIM)
+        q = [(0.34, 0), (0.62, k * 0.35), (0.72, k), (0, k * 1.15)]
+        A, B = [P(x0, y0 + v, t) for t, v in q], [P(x1, y1 + v, t) for t, v in q]
+        for i in range(3):
+            o.pane(M, [A[i], B[i], B[i + 1], A[i + 1]], TRIM, P((x0 + x1) / 2, (y0 + y1) / 2 + k * 0.4, 0.1))
+        M.face([P(x1, y0, 0), P(x1, y0, 0.32), P(x1, y1, 0.34), *B[1:]][::e], (-d[0] * e, 0, -d[1] * e), TRIM)  # where it breaks off
+    c, m = y + 0.1 + r * 1.42, 18
+    R = lambda t, rr, q: P(math.cos(t) * rr, c + math.sin(t) * rr, q)
+    T = [i * o.TAU / m for i in range(m)]
+    M.face([R(t, r, 0.2) for t in T], (n[0], 0, n[1]), IRON)  # open to the dark behind it: a pane that small would only flash
+    ring = [(1.0, 0.2), (1.0, 0.46), (1.12, 0.5), (1.16, 0.62), (1.34, 0.68), (1.50, 0.58), (1.54, 0.3), (1.54, 0)]
+    for i, (t, z) in enumerate(zip(T, T[1:] + T[:1])):
+        f, g = (1 + 0.035 * (j % 2) for j in (i, i + 1))  # the leaves of the wreath
+        for h, ((r0, q0), (r1, q1)) in enumerate(zip(ring, ring[1:])):
+            f0, g0, f1, g1 = (v if 3 <= x <= 5 else 1.0 for v, x in ((f, h), (g, h), (f, h + 1), (g, h + 1)))
+            mid = (t + z) / 2 if z > t else t + math.pi / m
+            o.pane(M, [R(t, r * r0 * f0, q0), R(z, r * r0 * g0, q0), R(z, r * r1 * g1, q1), R(t, r * r1 * f1, q1)], TRIM, R(mid, r * 1.27, 0.2) if h else R(mid, r * 1.3, 0.33))
 
 
 def pier(M, c, y0, y1, r, sides=10):
