@@ -17,6 +17,33 @@ Soil, asphalt and gravel are thousands of drawn stones dropped on a tile. The ot
 
 To bake them again: `cd islands/site && npm run islands:restore`, which fetches the scans, then `python viewer/tools/detail.py islands/site/public/_islands/_textures`.
 
+## Trees and shrubs (`photocopy/library/`)
+
+Every tree, shrub, twig, leaf and flower in it is ours: drawn by the recipes in `library/make/` and baked with [Blender](https://www.blender.org). No scan, photo or model of anybody else's went in. They are given to the public domain ([CC0](https://creativecommons.org/publicdomain/zero/1.0/)). Which species to make first was counted from Overture Maps places; none of that data is in the files.
+
+## Rock (`photocopy/library/stone/`)
+
+How each kind of rock breaks, some metres of cliff and then a metre or two of it, comes from scans by [Poly Haven](https://polyhaven.com), all
+[CC0](https://polyhaven.com/license): free for any use, credit not required and gladly given. `library/make/stone_scan.py` fetches them. Each has its own colour divided out. The finest size, crystals and
+grains and lichen, and all of the conglomerate, is ours, grown from numbers by `library/make/stone.py`.
+
+| scan | by | used for |
+| --- | --- | --- |
+| [Cliff Side](https://polyhaven.com/a/cliff_side) | James Ray Cock, Jenelle van Heerden and Dario Barresi | sandstone (block) |
+| [Dark Rock 02](https://polyhaven.com/a/dark_rock_02) | Amal Kumar | basalt (block) |
+| [Marble Cliff 01](https://polyhaven.com/a/marble_cliff_01) | Amal Kumar | basalt (wall) |
+| [Marble Cliff 02](https://polyhaven.com/a/marble_cliff_02) | Amal Kumar | karst (wall), gneiss (wall) |
+| [Marble Cliff 03](https://polyhaven.com/a/marble_cliff_03) | Amal Kumar | sandstone (wall), tuff (wall) |
+| [Marble Cliff 04](https://polyhaven.com/a/marble_cliff_04) | Amal Kumar | slate (wall) |
+| [Marble Cliff 05](https://polyhaven.com/a/marble_cliff_05) | Amal Kumar | granite (wall) |
+| [Marble Cliff 06](https://polyhaven.com/a/marble_cliff_06) | Amal Kumar | limestone (wall), chalk (wall) |
+| [Marble Rock 01](https://polyhaven.com/a/marble_rock_01) | Amal Kumar | limestone (block), karst (block) |
+| [Marble Rock 02](https://polyhaven.com/a/marble_rock_02) | Amal Kumar | chalk (block) |
+| [Marble Rock 03](https://polyhaven.com/a/marble_rock_03) | Amal Kumar | slate (block) |
+| [Rock Face](https://polyhaven.com/a/rock_face) | Greg Zaal and Dario Barresi | tuff (block) |
+| [Rock Face 03](https://polyhaven.com/a/rock_face_03) | Dario Barresi and Rico Cilliers | granite (block) |
+| [Rock Face 04](https://polyhaven.com/a/rock_face_04) | Dimitrios Savva | gneiss (block) |
+
 ## Open data (`photocopy/sources/`)
 
 | what | credit it as | terms |
@@ -52,6 +79,8 @@ To bake them again: `cd islands/site && npm run islands:restore`, which fetches 
 ## People (`viewer/public/people/`)
 
 `viewer/tools/people.py` bakes the heads, hands and bare feet of the crowd from [MakeHuman](http://www.makehumancommunity.org): its base mesh (© 2020 Data Collection AB), the targets that give it every descent, age, sex and build, and the weights of its rig, all as they come with [MPFB](https://github.com/makehumancommunity/mpfb2), and four skins and two pairs of eyebrows from the MakeHuman system assets. MakeHuman's code is AGPL and MPFB's GPL, and none of it is here; what is used are their assets, which they have released as [CC0](https://creativecommons.org/publicdomain/zero/1.0/). No head is of anybody: each is a mixture of those shapes by chance. The hair is drawn by `people.py` and laid by `viewer/src/person-hair.ts`.
+
+`viewer/tools/bodies.py` measures the bodies on the same base mesh and targets, and takes the creases of jeans, T-shirts and shirts from normal maps of the MakeHuman system assets (CC0, as each file says). The folds of everything else are cloth that `viewer/tools/folds.py` hung on that figure in [Blender](https://www.blender.org); nothing of Blender itself is here.
 
 ## Code and networks
 

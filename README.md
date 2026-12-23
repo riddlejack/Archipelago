@@ -24,6 +24,7 @@ Python 3.11 or later. No accounts, no keys, no graphics card to build with; a wo
 | `album FOLDER` | many photos, sorted into places, on one globe |
 | `add WORLD PHOTO` | another photo in a world you have |
 | `nearby WORLD` | what other people have photographed there: openly licensed pictures from Wikimedia Commons, each lined up and credited |
+| `still WORLD --view "photo right=5"` | a fine picture from any spot, saved to a file with no window open |
 | `plate WORLD PHOTO` | the photo over a named drawing of the view, to pin a hard one by two landmarks |
 | `view WORLD` | open one world, or a folder of them |
 | `export WORLD` | one HTML file to send to anybody, a GLB with the solved camera for Blender, or a website from a folder of worlds |

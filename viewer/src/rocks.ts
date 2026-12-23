@@ -2,12 +2,13 @@
 // boulders of a river. Where it lies is worked out from the shape of the land, since nobody has mapped single rocks.
 import * as THREE from 'three/webgpu';
 import {
-  Fn, abs, attribute, clamp, cos, dFdx, dFdy, dot, float, floor, int, ivec2, max, mix, normalize, oneMinus, positionWorld, property, select, sin, smoothstep, texture, textureLoad,
+  Fn, abs, attribute, clamp, cos, dFdx, dFdy, dot, float, floor, int, ivec2, max, mix, normalize, oneMinus, positionWorld, property, select, sin, smoothstep, step, texture, textureLoad,
   transformNormalToView, varyingProperty, vec3, vec4,
 } from './nodes';
 import type { WorldDoc } from './load';
 import { mulberry, noiseTexture } from './noise';
 import { GRASS, GRAVEL, OPEN, ROCK, SAND, SCRUB, SOIL, type PlantGround } from './plant-ground';
+import { ASPHALT, PAVING } from './roads';
 import type { Plants } from './plants';
 import { sampleLayer, type Layers } from './terrain';
 
@@ -23,11 +24,19 @@ const TIERS = [
   { from: 0.16, to: 0.45, plot: 8, reach: 55, per: 2.6 },
   { from: 0.45, to: 1.3, plot: 24, reach: 170, per: 0.34 },
   { from: 1.3, to: 5.5, plot: 64, reach: 700, per: 0.034 },
+  { from: 0.055, to: 0.16, plot: 4, reach: 15, per: 46 }, // what a river bar is paved with, for whoever stands on it
 ] as const;
+const PEBBLES = 3;
 const STEEPEST = 2.4; // the slope of the size curve: for each rock twice as wide, five half as wide
 /** Finer to coarser: how finely a ball is cut, how tall on screen it must be, and how many may be drawn. */
 const LEVELS = [{ cut: 9, px: 190, most: 30, shade: true }, { cut: 3, px: 40, most: 320, shade: true }, { cut: 1, px: 8, most: 1500, shade: true }, { cut: 0, px: 2, most: 3200, shade: false }];
-const LAST = LEVELS.length - 1;
+const SMALL = [{ cut: 3, px: 70, most: 160, shade: true }, { cut: 1, px: 20, most: 1500, shade: false }, { cut: 0, px: 3, most: 7000, shade: false }];
+/** The small and the large are counted apart, so that a carpet of the one never crowds out the other. */
+interface Lot {
+  levels: typeof LEVELS; tiers: number[]; heaps: Heap[];
+  /** how much taller than usual a rock must stand on screen to be drawn, so that a scree costs no more than a beach */
+  strain: number;
+}
 
 const GREY = [1.08, 1, 0.86];
 /** A river's worth of stone colours, the same as the gravel's: most are grey, some warm, a few pale or rusty. */
@@ -194,15 +203,13 @@ export class Rocks {
   private fall!: Fall;
   private sea = -1e9;
   private bare = BARE.temperate;
-  private readonly heaps: Heap[] = [];
+  private readonly lots: Lot[] = [{ levels: LEVELS, tiers: [2, 1, 0], heaps: [], strain: 1 }, { levels: SMALL, tiers: [PEBBLES], heaps: [], strain: 1 }];
   private readonly plots: Map<number, Float32Array>[] = TIERS.map(() => new Map());
   private readonly last = { p: new THREE.Vector3(1e9, 0, 0), q: new THREE.Quaternion(9, 0, 0, 0), fov: 0 };
   private readonly view = new THREE.Frustum();
   private readonly m = new THREE.Matrix4();
   private readonly round = new THREE.Sphere();
   private readonly tint = new THREE.Color();
-  /** how much taller than usual a rock must stand on screen to be drawn, so that a scree costs no more than a beach */
-  private strain = 1;
 
   static load(doc: WorldDoc, plants: Plants, layers: Layers): Rocks {
     const R = new Rocks(), ground = plants['ground'] as PlantGround | undefined;
@@ -212,24 +219,31 @@ export class Rocks {
     R.bare = BARE[doc.plants?.kind ?? ''] ?? BARE.temperate;
     R.fall = new Fall(ground, R.sea);
     const shapes = Array.from({ length: SHAPES }, (_, i) => breaks(i));
-    for (const l of LEVELS) {
+    for (const lot of R.lots) for (const l of lot.levels) {
       const h = new Heap(l.cut, l.most, l.shade, shapes, (t) => R.skin(t, layers, MOSS[doc.plants?.kind ?? ''] ?? 0));
-      R.heaps.push(h);
+      lot.heaps.push(h);
       R.group.add(h.mesh);
     }
     return R;
   }
 
+  /** Is there made ground at the water's edge about here? */
+  private paved(x: number, z: number): boolean {
+    let n = 0;
+    for (let i = 0; i < 12; i++) { const r = 9 + 9 * (i % 3), a = i * 2.094 / 4 + i * 1.57, c = this.ground.classAt(x + Math.cos(a) * r, z + Math.sin(a) * r); if (c === PAVING || c === ASPHALT) n++; }
+    return n > 1;
+  }
   /** How many of the most that ever lie here lie at xz, how round they are, and how deep they sit. */
   private lies(x: number, z: number, tier: number): { much: number; worn: boolean; deep: number; fell: boolean; most: number } | null {
     const g = this.ground, c = g.classAt(x, z), y = g.height(x, z);
-    if (c < 0 || g.built(x, z) || y < g.shoreline(x, z) - 1.4) return null;
+    if (c < 0 || (tier === PEBBLES && c !== GRAVEL && c !== BED && c !== SAND) || g.built(x, z) || y < g.shoreline(x, z) - 1.4) return null;
     const k = this.fall.cell(x, z), fell = k < 0 ? 0 : this.fall.thick[k], w = g.nearWater(x, z), slope = g.slope(x, z), salt = y - this.sea;
-    const river = w < 45 && salt > 0.4 && g.runs(x, z) > 0.12;
+    const river = w < (c === GRAVEL ? 90 : 45) && salt > 0.4 && g.runs(x, z) > 0.12;
+    if (w < 8 && this.paved(x, z)) return null; // between a town's quays the river has been cleared for boats
     if (salt < -3 || (salt > 0.4 && w < (river ? -9 : -0.5) && fell < 0.1)) return null;
     let much = 0, deep = 0.28, worn = false, most = 9;
     if (c === ROCK || c === GRAVEL || c === SOIL || c === SCRUB || c === GRASS || c === FOREST || c === SAND || c === SNOW || c === BED) much = c === SAND ? fell * smooth(0.35, 0.9, fell) * 0.5 : fell * (c === FOREST || c === GRASS ? 0.6 : 1);
-    if (c === SAND && salt < 9) much *= 0.12 + 0.5 * smooth(0.75, 1, fell); // the sea clears a beach, or buries what fell on it, but for the foot of the cliff
+    if (c === SAND && salt < 9) much *= 0.02 + 0.4 * smooth(0.88, 1, fell); // the sea clears a beach, or buries what fell on it, but for the foot of the cliff
     const byFall = much;
     if (slope < 1.5) {
       // country rock shows in clusters: a ledge here, clean ground there
@@ -243,11 +257,12 @@ export class Rocks {
       // and as big as the current can roll them: a slow river has gravel, a torrent has boulders
       const push = smooth(1.1, 2.6, g.runs(x, z));
       const near = w < 0 ? smooth(-9, -1, w) * 0.7 : 1 - smooth(4, 45, w) * 0.8, streak = drifts(x / 11, z / 11, 3) * 0.6 + drifts(x / 4, z / 4, 8) * 0.4;
-      const bed = c === GRAVEL || c === SAND || c === BED ? 1 : c === SOIL ? 0.5 : w < 5 ? 0.3 : 0, lay = bed * near * (tier === 0 ? 0.03 + 0.5 * smooth(0.46, 0.72, streak) : tier === 1 ? push * (0.05 + 0.4 * smooth(0.52, 0.75, streak)) : push * 0.12);
-      if (lay > much) { much = lay; worn = true; deep = 0.24; most = 0.3 + push * 9; }
+      const bed = c === GRAVEL || c === SAND || c === BED ? 1 : c === SOIL ? 0.5 : w < 5 ? 0.3 : 0, lay = bed * near * (tier === PEBBLES ? 0.35 + 0.65 * smooth(0.30, 0.55, streak) : tier === 0 ? 0.16 + 0.8 * smooth(0.40, 0.70, streak) : tier === 1 ? push * (0.05 + 0.4 * smooth(0.52, 0.75, streak)) : push * 0.12);
+      if (lay > much || tier === PEBBLES) { much = lay; worn = true; deep = 0.24 + 0.15 * drifts(x * 7, z * 7, 4); most = 0.3 + push * 9; }
     }
     // along a rocky coast the sea has piled up what it could not carry off
     if (salt > -2 && salt < 2.4 && (c === ROCK || c === GRAVEL) && much < 0.5) much = Math.max(much, 0.5 * smooth(0.42, 0.62, drifts(x / 17, z / 17, 21)));
+    if (tier === PEBBLES && !worn) return null;
     return much > 0.002 ? { much, worn, deep, fell: byFall >= much && byFall > 0.02, most } : null;
   }
 
@@ -258,29 +273,31 @@ export class Rocks {
       const x = x0 + r() * T.plot, z = z0 + r() * T.plot, roll = r(), u = r(), spin = r() * 6.283, flat = 0.78 + r() * 0.4, which = r(), tone = r(), lean = r() * 6.283;
       const lie = this.lies(x, z, t);
       if (!lie || roll > lie.much) continue;
+      const flatness = lie.worn ? 0.5 + (flat - 0.78) * 0.9 : flat; // a river rolls its stones flat, and lays them down that way
       const size = (T.from ** -STEEPEST + u * (T.to ** -STEEPEST - T.from ** -STEEPEST)) ** (-1 / STEEPEST);
       if (size > lie.most) continue;
       // nothing guessed may stand in front of what the photo looks at, nor on the photographer's toes
       if (Math.hypot(x, z) < CLEAR + size * 1.6 || (size > 0.35 && g.mark(x, z) === OPEN)) continue;
       // it lies on its lowest side, so that no edge hangs in the air
-      const y = Math.min(g.height(x, z), g.height(x + size * 0.3, z), g.height(x - size * 0.3, z), g.height(x, z + size * 0.3), g.height(x, z - size * 0.3)) + size * (0.36 - lie.deep) * flat;
+      const y = Math.min(g.height(x, z), g.height(x + size * 0.3, z), g.height(x - size * 0.3, z), g.height(x, z + size * 0.3), g.height(x, z - size * 0.3)) + size * (0.36 - lie.deep) * flatness;
       const k = this.fall.cell(x, z), from = lie.fell && k >= 0 && this.fall.off[k] >= 0 ? this.fall.middle(this.fall.off[k]) : [x, z];
       g.seenAt(from[0], from[1], this.tint);
-      // where grass covers it the ground's colour is not the stone's: go most of the way to plain grey-buff of the same brightness
-      const c = g.classAt(from[0], from[1]), L = Math.min(0.42, Math.max(0.085, this.tint.r * 0.3 + this.tint.g * 0.6 + this.tint.b * 0.1)), own = c === ROCK || c === GRAVEL || c === SAND ? 0.8 : 0.2, k0 = (0.72 + tone * 0.5) * (own > 0.5 ? 1 : Math.max(1, 0.17 / L));
+      // seen from above a steep face is mostly its own shade, so what fell off it is never as dark as that;
+      // and where grass covers it the ground's colour is not the stone's: go most of the way to plain grey-buff of the same brightness
+      const c = g.classAt(from[0], from[1]), seen = this.tint.r * 0.3 + this.tint.g * 0.6 + this.tint.b * 0.1, L = Math.min(0.42, Math.max(lie.fell ? 0.19 : 0.085, seen)), lift = Math.max(1, L / Math.max(seen, 0.02)), own = c === ROCK || c === GRAVEL || c === SAND ? 0.8 : 0.2, k0 = (0.72 + tone * 0.5) * (own > 0.5 ? 1 : Math.max(1, 0.17 / L));
       // a river has gathered its stones from everywhere, so they go by its own mix and not by the bank they lie on
-      const dyed = DYES[lie.worn ? pick(tone) : 0], pale = lie.worn ? Math.max(L, 0.15) : L, keep = lie.worn ? 0.25 : own, hue = lie.worn ? 0.82 + which * 0.36 : k0;
-      const mixed = (v: number, i: number) => (v * keep + pale * GREY[i] * (1 - keep)) * hue * (lie.worn ? dyed[i] : 1);
+      const dyed = DYES[lie.worn ? pick(tone) : 0], pale = lie.worn ? Math.max(L, 0.15) * 1.18 : L, keep = lie.worn ? 0.25 : own, hue = lie.worn ? 0.82 + which * 0.36 : k0;
+      const mixed = (v: number, i: number) => (v * lift * keep + pale * GREY[i] * (1 - keep)) * hue * (lie.worn ? dyed[i] : 1);
       const wet = Math.max(g.shoreline(x, z), this.sea > -1e8 && g.height(x, z) < this.sea + 4 ? this.sea + 0.7 : -1e9);
       const shape = lie.worn ? SHAPES - 1 - Math.floor(which * ROUND) : Math.floor(which * (SHAPES - ROUND));
-      out.push(x, y, z, size * 0.5, spin, flat, lean, shape + (g.classAt(x, z) === SNOW ? 0.5 : 0), mixed(this.tint.r, 0), mixed(this.tint.g, 1), mixed(this.tint.b, 2), wet);
+      out.push(x, y, z, size * 0.5, spin, flatness, lean, shape + (g.classAt(x, z) === SNOW ? 0.5 : 0), mixed(this.tint.r, 0), mixed(this.tint.g, 1), mixed(this.tint.b, 2), wet);
     }
     return Float32Array.from(out);
   }
 
   private skin(shapes: THREE.DataTexture, L: Layers, moss: number): THREE.MeshStandardNodeMaterial {
     const m = new THREE.MeshStandardNodeMaterial(), own = property('vec3', 'rockN'), rough = property('float', 'rockR'), shut = property('float', 'rockAo');
-    const vNor = varyingProperty('vec3', 'vLooseNor') as N, vCol = varyingProperty('vec4', 'vLooseCol') as N, vFoot = varyingProperty('vec3', 'vLooseFoot') as N, vAt = varyingProperty('vec3', 'vLooseAt') as N;
+    const vNor = varyingProperty('vec3', 'vLooseNor') as N, vCol = varyingProperty('vec4', 'vLooseCol') as N, vFoot = varyingProperty('vec3', 'vLooseFoot') as N, vAt = varyingProperty('vec3', 'vLooseAt') as N, vWorn = varyingProperty('float', 'vLooseWorn') as N;
     m.positionNode = Fn(() => {
       const A = attribute('rockA', 'vec4') as N, B = attribute('rockB', 'vec4') as N, C = attribute('rockC', 'vec4') as N;
       const row = floor(B.w).mul(2).toVar(), i = (attribute('position', 'vec3') as N).x;
@@ -292,6 +309,7 @@ export class Rocks {
       const p = turn(p0.mul(squash)).mul(A.w).toVar(), w = A.xyz.add(p).toVar(), g = this.ground.groundNode(w.xz);
       vNor.assign(turn(n0.div(squash)));
       vCol.assign(vec4(C.rgb, B.w.sub(floor(B.w)).mul(2)));
+      vWorn.assign(step(SHAPES - ROUND - 0.5, B.w));
       vFoot.assign(vec3(w.y.sub(g.y), A.w, C.w));
       // the grain goes with the stone, not with the land, or neighbours would share it
       vAt.assign(p.add(vec3(fractish(A.x), fractish(A.z), fractish(A.x.add(A.z))).mul(19)));
@@ -303,13 +321,18 @@ export class Rocks {
       const flat = (v: N) => select(side, v.zy, select(top, v.xz, v.xy));
       const spread = float(1 / 2.3), uv = flat(q).mul(spread).toVar(), g1 = flat(dx).mul(spread).toVar(), g2 = flat(dy).mul(spread).toVar();
       const S = sampleLayer(L, uv, int(ROCK), [g1, g2]), F = sampleLayer(L, uv.mul(4.3), int(ROCK), [g1.mul(4.3), g2.mul(4.3)]);
-      const rel = S.relief.xy.mul(0.55).add(F.relief.xy.mul(0.4)).toVar();
+      // what water has carried is rubbed smooth: it keeps its speckle and a vein or two, and none of the breaks
+      const raw = oneMinus(vWorn.mul(0.82)).toVar(), rel = S.relief.xy.mul(0.55).add(F.relief.xy.mul(0.4)).mul(raw).toVar();
       const bump = select(side, vec3(0, rel.y, rel.x), select(top, vec3(rel.x, 0, rel.y), vec3(rel.x, rel.y, 0)));
       own.assign(normalize(n.add(bump)));
       const near = texture(noiseTexture(), uv.mul(0.61)).toVar(), wide = texture(noiseTexture(), positionWorld.xz.div(3.7).add(positionWorld.y.div(5))).toVar();
-      const col = vCol.rgb.mul(mix(vec3(1), S.tint, 0.85)).mul(mix(vec3(1), F.tint, 0.5)).mul(mix(float(0.86), float(1.14), near.r)).toVar();
-      // beds in the stone, a hand apart
-      col.mulAssign(sin(q.y.mul(13).add(near.g.mul(5))).mul(0.05).add(1));
+      const col = vCol.rgb.mul(mix(vec3(1), S.tint, raw.mul(0.85))).mul(mix(vec3(1), F.tint, raw.mul(0.5))).mul(mix(float(0.86), float(1.14), near.r)).toVar();
+      // beds in the stone, a hand apart and none too even
+      const bed = sin(q.y.mul(13).add(near.g.mul(9)).add(wide.g.mul(11))).toVar();
+      col.mulAssign(bed.mul(raw).mul(0.035).add(1));
+      const speck = texture(noiseTexture(), uv.mul(9.7)).r.sub(0.5).add(texture(noiseTexture(), uv.mul(23)).b.sub(0.5)).toVar();
+      col.mulAssign(speck.mul(vWorn).mul(0.30).add(1));
+      col.mulAssign(smoothstep(0.985, 1, bed).mul(vWorn).mul(step(0.55, wide.r)).mul(0.5).add(1));
       // pale crusts on what faces the weather, and moss in the damp
       const up = smoothstep(0.1, 0.8, own.y).toVar(), lum = dot(col, vec3(0.3, 0.6, 0.1)).toVar();
       col.assign(mix(col, vec3(1.08, 1.06, 0.92).mul(lum.mul(1.35)), smoothstep(0.58, 0.72, near.b).mul(up.mul(0.6).add(0.15))));
@@ -335,30 +358,32 @@ export class Rocks {
   }
 
   update(camera: THREE.PerspectiveCamera, force = false): void {
-    if (!this.heaps.length) return;
+    if (!this.lots[0].heaps.length) return;
     const e = camera.position, l = this.last;
     if (!force && l.p.distanceToSquared(e) < 0.25 && Math.abs(l.q.dot(camera.quaternion)) > 0.99995 && l.fov === camera.fov) return;
     l.p.copy(e); l.q.copy(camera.quaternion); l.fov = camera.fov;
     camera.updateMatrixWorld();
     this.view.setFromProjectionMatrix(this.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
     const px = innerHeight / (2 * Math.tan((camera.fov * Math.PI) / 360));
-    for (let i = 0; i < (force ? 5 : 1); i++) {
-      const over = this.pile(e, px, force), s = this.strain;
-      this.strain = Math.min(12, Math.max(1, over > 1 ? s * Math.min(2, over ** 0.6 * 1.05) : over < 0.7 ? s * 0.93 : s));
-      if (this.strain === s) break;
-      if (!force) { l.p.x = 1e9; break; } // settle over the next frames
-      if (over <= 1) break;
+    for (const lot of this.lots) {
+      for (let i = 0; i < (force ? 5 : 1); i++) {
+        const over = this.pile(lot, e, px, force), s = lot.strain;
+        lot.strain = Math.min(12, Math.max(1, over > 1 ? s * Math.min(2, over ** 0.6 * 1.05) : over < 0.7 ? s * 0.93 : s));
+        if (lot.strain === s) break;
+        if (!force) { l.p.x = 1e9; break; } // settle over the next frames
+        if (over <= 1) break;
+      }
+      for (const h of lot.heaps) h.show();
     }
-    for (const h of this.heaps) h.show();
   }
 
   /** Choose what to draw. Returns how many wanted drawing for each one there was room for. */
-  private pile(e: THREE.Vector3, px: number, force: boolean): number {
-    const g = this.ground, H = this.heaps;
+  private pile(lot: Lot, e: THREE.Vector3, px: number, force: boolean): number {
+    const g = this.ground, H = lot.heaps, LEVELS = lot.levels, LAST = LEVELS.length - 1;
     let want = 0, sown = 0;
     for (const h of H) h.n = 0;
-    for (let t = TIERS.length - 1; t >= 0; t--) {
-      const T = TIERS[t], reach = Math.min(T.reach, (T.to * px) / (LEVELS[LAST].px * this.strain)), side = Math.floor((g.half * 2) / T.plot), ci = Math.floor((e.x - g.x0) / T.plot), cj = Math.floor((e.z - g.z0) / T.plot), R = Math.ceil(reach / T.plot), plots = this.plots[t];
+    for (const t of lot.tiers) {
+      const T = TIERS[t], reach = Math.min(T.reach, (T.to * px) / (LEVELS[LAST].px * lot.strain)), side = Math.floor((g.half * 2) / T.plot), ci = Math.floor((e.x - g.x0) / T.plot), cj = Math.floor((e.z - g.z0) / T.plot), R = Math.ceil(reach / T.plot), plots = this.plots[t];
       for (let ring = 0; ring <= R; ring++) for (let j = -ring; j <= ring; j++) for (let i = -ring; i <= ring; i += Math.abs(j) === ring || ring === 0 ? 1 : ring * 2) {
         const a = ci + i, b = cj + j;
         if (a < 0 || b < 0 || a >= side || b >= side) continue;
@@ -369,12 +394,12 @@ export class Rocks {
         if (d > T.to * 3 && !this.view.intersectsSphere(this.round)) continue;
         let p = plots.get(b * side + a);
         if (!p) {
-          if (sown > 1500 && !force) { this.last.p.x = 1e9; continue; } // the rest next frame
+          if (sown > 2500 && !force) { this.last.p.x = 1e9; continue; } // the rest next frame
           sown += T.per * T.plot * T.plot;
           plots.set(b * side + a, (p = this.sow(t, a, b)));
         }
         for (let q = 0; q < p.length; q += FACTS) {
-          const L = Math.hypot(p[q] - e.x, p[q + 1] - e.y, p[q + 2] - e.z), size = p[q + 3], tall = (size * 2 * px) / Math.max(L, 0.3), least = LEVELS[LAST].px * this.strain;
+          const L = Math.hypot(p[q] - e.x, p[q + 1] - e.y, p[q + 2] - e.z), size = p[q + 3], tall = (size * 2 * px) / Math.max(L, 0.3), least = LEVELS[LAST].px * lot.strain;
           if (tall < least || L > T.reach) continue;
           want++;
           let l = 0;
@@ -393,7 +418,8 @@ export class Rocks {
   }
 
   stats(): { drawn: number[]; triangles: number; strain: number } {
-    return { drawn: this.heaps.map((h) => h.n), triangles: this.heaps.reduce((s, h, i) => s + h.n * h.triangles * (LEVELS[i].shade ? 2 : 1), 0), strain: this.strain };
+    const all = this.lots.flatMap((l) => l.heaps.map((h, i) => ({ h, two: l.levels[i].shade ? 2 : 1 })));
+    return { drawn: all.map(({ h }) => h.n), triangles: all.reduce((s, { h, two }) => s + h.n * h.triangles * two, 0), strain: this.lots[0].strain };
   }
 }
 

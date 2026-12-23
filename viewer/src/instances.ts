@@ -2,9 +2,10 @@
 // Beside them: the glow round every lamp, the wires, and what lies flat in the road.
 import * as THREE from 'three/webgpu';
 import {
-  Fn, abs, attribute, cameraPosition, cameraWorldMatrix, clamp, cos, cross, dot, float, floor, fract, int, ivec2, length, max, min, mix, mod, normalize, oneMinus, positionGeometry, renderGroup, select, sin,
-  smoothstep, sqrt, step, textureLoad, transformNormalToView, uniform, varying, vec2, vec3, vec4,
+  Fn, abs, atan, attribute, cameraPosition, cameraWorldMatrix, clamp, cos, cross, dot, float, floor, fract, int, ivec2, length, max, min, mix, mod, normalize, oneMinus, positionGeometry, renderGroup, select, sin,
+  smoothstep, sqrt, step, texture, textureLoad, transformNormalToView, uniform, varying, vec2, vec3, vec4,
 } from './nodes';
+import { noiseTexture } from './noise';
 import { GLOW, type Prop } from './props';
 import type { Sky } from './sky';
 
@@ -175,26 +176,34 @@ export function wires(list: Wire[], g: Glow): THREE.Mesh {
   return mesh;
 }
 
-export interface Plate { x: number; y: number; z: number; yaw: number; nx: number; nz: number; grate: boolean; seed: number }
+export interface Plate { x: number; y: number; z: number; yaw: number; nx: number; nz: number; kind: Lid; seed: number }
+/** A round cover, a drain; and round a tree's trunk a square of soil, a longer bed of it, an iron grate. */
+export const enum Lid { cover, drain, soil, bed, iron }
 
-/** Iron covers and drains, flat in the road. */
+/** What lies flat in the street: covers, drains, and the squares that trees stand in. */
 export function plates(list: Plate[]): THREE.Mesh {
-  const geo = quad(list.length, { at: [list.flatMap((h) => [h.x, h.y, h.z, h.yaw]), 4], lie: [list.flatMap((h) => [h.nx, h.nz, h.grate ? 1 : 0, h.seed]), 4] });
+  const geo = quad(list.length, { at: [list.flatMap((h) => [h.x, h.y, h.z, h.yaw]), 4], lie: [list.flatMap((h) => [h.nx, h.nz, h.kind, h.seed]), 4] });
   geo.setIndex([0, 2, 1, 0, 3, 2]); // face up
   const m = new THREE.MeshStandardNodeMaterial({ alphaTest: 0.5 });
   const at = attribute('at', 'vec4') as N, lie = attribute('lie', 'vec4') as N, n = normalize(vec3(lie.x, 1, lie.y)), cs = cos(at.w), sn = sin(at.w);
-  const flat = positionGeometry.xy.mul(mix(vec2(0.36, 0.36), vec2(0.42, 0.26), lie.z)) as N;
+  const flat = positionGeometry.xy.mul(select(lie.z.lessThan(0.5), vec2(0.36, 0.36), select(lie.z.lessThan(1.5), vec2(0.42, 0.26), select(abs(lie.z.sub(3)).lessThan(0.5), vec2(1.05, 0.62), vec2(0.64, 0.64))))) as N, tree = step(1.5, lie.z) as N;
   const x = flat.x.mul(cs).add(flat.y.mul(sn)), z = flat.y.mul(cs).sub(flat.x.mul(sn)), w = at.xyz.add(vec3(x, x.mul(lie.x).add(z.mul(lie.y)).negate(), z)), d = cameraPosition.sub(w);
   // drawn a little toward the eye, so that ground a few millimetres off does not swallow it
-  m.positionNode = select(length(d).lessThan(70), w.add(n.mul(0.012)).add(d.mul(0.006)), vec3(0, -1e4, 0));
+  m.positionNode = select(length(d).lessThan(mix(float(70), float(180), tree)), w.add(n.mul(0.012)).add(d.mul(0.006)), vec3(0, -1e4, 0));
   m.normalNode = transformNormalToView(varying(n));
-  const p = varying(flat) as N, grate = step(0.5, varying(lie.z)), seed = varying(lie.w), r = length(p);
+  const p = varying(flat) as N, kind = varying(lie.z) as N, grate = step(0.5, kind), pit = step(1.5, kind), iron = step(3.5, kind), seed = varying(lie.w), r = length(p);
   const cell = fract(p.div(0.052)).sub(0.5), bump = smoothstep(0.34, 0.24, max(abs(cell.x), abs(cell.y))).mul(step(r, 0.27)), rim = smoothstep(0.285, 0.29, r).mul(smoothstep(0.305, 0.30, r));
   const cover = mix(vec3(0.035), vec3(0.075), bump).mul(oneMinus(rim.mul(0.85)));
   const slot = step(0.45, fract(p.x.div(0.05))).mul(step(abs(p.x), 0.36)).mul(step(abs(p.y), 0.20)).mul(step(0.018, abs(p.y)));
-  m.colorNode = vec4(mix(cover, mix(vec3(0.06), vec3(0.004), slot), grate).mul(seed.mul(0.5).add(0.75)), select(grate.greaterThan(0.5), float(1), step(r, 0.345)));
-  m.roughnessNode = float(0.55);
-  m.metalnessNode = float(0.35);
+  // trodden soil with last year's leaves in it, edged with stone; or rings of iron bars with soil between them and round the trunk
+  const hx = mix(float(0.64), float(1.05), pit.mul(oneMinus(step(0.5, abs(kind.sub(3)))))), hy = mix(float(0.64), float(0.62), pit.mul(oneMinus(step(0.5, abs(kind.sub(3)))))), edge = max(abs(p.x).sub(hx), abs(p.y).sub(hy)).negate(), fine = texture(noiseTexture(), p.div(0.9).add(seed.mul(7))), wide = texture(noiseTexture(), p.div(3.1).add(seed.mul(3)));
+  const soil = mix(vec3(0.050, 0.037, 0.025), vec3(0.115, 0.088, 0.060), fine.g.mul(0.6).add(wide.r.mul(0.4))).add(vec3(0.10, 0.070, 0.028).mul(smoothstep(0.72, 0.80, fine.b))).mul(mix(float(1), float(0.55), smoothstep(0.45, 0.15, r)));
+  const setts = vec3(0.24, 0.235, 0.22).mul(fine.r.mul(0.5).add(0.7)).mul(mix(float(0.35), float(1), smoothstep(0.0, 0.012, min(edge, abs(edge.sub(0.095)))))), kerbed = step(edge, 0.095);
+  const bars = step(0.42, fract(r.div(0.062))).mul(step(0.25, r)), spokes = step(abs(fract(atan(p.y, p.x).div(6.2832).mul(8)).sub(0.5)), float(0.035).div(r.max(0.1))).mul(step(0.23, r)), rimmed = max(step(edge, 0.05), step(abs(r.sub(0.24)), 0.018)), metal = clamp(max(max(bars, spokes), rimmed), 0, 1);
+  const square = mix(mix(soil, setts, kerbed), mix(soil.mul(0.45), vec3(0.060, 0.056, 0.052), metal), iron);
+  m.colorNode = vec4(mix(mix(cover, mix(vec3(0.06), vec3(0.004), slot), grate).mul(seed.mul(0.5).add(0.75)), square, pit), select(grate.greaterThan(0.5), float(1), step(r, 0.345)));
+  m.roughnessNode = mix(float(0.55), mix(float(0.95), float(0.6), metal.mul(iron)), pit);
+  m.metalnessNode = mix(float(0.35), metal.mul(iron).mul(0.35), pit);
   const mesh = still(geo, m);
   mesh.receiveShadow = true;
   return mesh;

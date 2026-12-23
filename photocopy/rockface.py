@@ -376,6 +376,75 @@ def steady(f: Face, seen: list[tuple[np.ndarray, np.ndarray]], looks: list, broa
     return out, drop.sum((1, 2)) / np.maximum(have.sum((1, 2)), 1)
 
 
+def calm(f: Face, along: float = 1.6, up: float = .06, step: float = .25) -> Face:
+    """Take the lumps off a shape matched from photos. A stereo match is noisy in patches as wide as its window, while ledges
+    run level for metres: so depths are averaged far along the wall and hardly at all up it, and only with depths on the same
+    side of a corner (`step` metres is where a corner begins)."""
+    import cv2
+    ok = np.isfinite(f.stand)
+    if not ok.any():
+        return f
+    pad = min(len(f.path) // 2, int(3 * along / f.cell)) if f.ring else 0
+
+    def wide(a):
+        return np.concatenate([a[:, -pad:], a, a[:, :pad]], 1) if pad else a
+    o, k = wide(np.where(ok, f.stand, 0).astype(np.float32)), wide(ok)
+    e = wide(np.nan_to_num(f.error, nan=1.0)) if getattr(f, "error", None) is not None else np.full(o.shape, .1)
+    w = np.where(k, 1 / np.clip(e, .06, 1) ** 2 / 100, 0).astype(np.float32)
+
+    def soft(a, x, y):
+        return cv2.GaussianBlur(a, (0, 0), sigmaX=max(x / f.cell, .3), sigmaY=max(y / f.cell, .3))
+    est = soft(o * w, 3, 3) / np.maximum(soft(w, 3, 3), 1e-6)
+    for x, y, by in ((along * 1.5, up * 4, step * 4), (along, up, step)):
+        d = np.where(k, o - est, 0).astype(np.float32)  # what is left over, finer at every turn
+        lo, hi = np.percentile(d[k], [1, 99])
+        levels = np.arange(lo - by, max(hi, lo + by) + 2 * by, by, np.float32)
+        p = np.clip((np.where(k, cv2.medianBlur(d, 5), 0) - levels[0]) / by, 0, len(levels) - 1.001)
+        i = p.astype(int)
+        top, low = np.zeros_like(o), np.zeros_like(o)
+        for n, c in enumerate(levels):  # one depth at a time, so that a step in the rock is not averaged over
+            share = np.where(i == n, 1 - (p - i), np.where(i == n - 1, p - i, 0)).astype(np.float32)
+            if share.any():
+                q = w * np.exp(-.5 * ((d - c) / by) ** 2)
+                top += share * soft(q * d, x, y)
+                low += share * soft(q, x, y)
+        est = np.where(k & (low > 1e-9), est + top / np.maximum(low, 1e-9), est).astype(np.float32)
+    o = est
+    o = o[:, pad:o.shape[1] - pad] if pad else o
+    f.stand = np.where(ok, o, np.nan).astype(np.float32)
+    return f
+
+
+def from_light(colour: np.ndarray, sure: np.ndarray, cell: float, fine: float = 1.0, slope: float = -.75, hollow: float = .9,
+               doubt: float = .3, limit: float = .3) -> tuple[np.ndarray, np.ndarray]:
+    """The small relief that a photo shows by its light, in metres, and the shade that it explains (natural logarithms).
+
+    Light on rock comes mostly from above, so the underside of a ledge is darker (`slope`: how much for a slope of one), and a
+    pit sees less of the sky (`hollow`). Turned round, that gives the shape finer than `fine` metres, where matching photos
+    gives none. What changes in hue as well is a stain and is left out. This is an estimate, never a measurement."""
+    import cv2
+    m = (sure > 0).astype(np.float32)
+    ok = m > 0
+    if ok.sum() < 100:
+        return np.zeros(m.shape, np.float32), np.zeros(m.shape, np.float32)
+
+    def broad(a, s):
+        return cv2.GaussianBlur(np.where(ok, a, 0).astype(np.float32), (0, 0), s) / np.maximum(cv2.GaussianBlur(m, (0, 0), s), 1e-3)
+    lg = np.log(np.clip(colour, 2e-3, 1))
+    s = fine / 2.355 / cell
+    d, r = (np.where(ok, a - broad(a, s), 0) for a in (lg.mean(-1), lg[..., 0] - lg[..., 2]))
+    d = np.clip(d - (d[ok] * r[ok]).sum() / max((r[ok] ** 2).sum(), 1e-6) * r, -.8, .5)
+    D = np.pad(d, 32, mode="reflect")
+    F = np.fft.rfft2(D)
+    wy, wx = 2 * np.pi * np.fft.fftfreq(D.shape[0], cell)[:, None], 2 * np.pi * np.fft.rfftfreq(D.shape[1], cell)[None]
+    w = np.hypot(wx, wy)
+    G = 1j * slope * wy + hollow * w
+    back = np.conj(G) / (np.abs(G) ** 2 + (doubt * np.maximum(w, 1)) ** 2)
+    h, shade = (np.fft.irfft2(F * q, D.shape)[32:-32, 32:-32].astype(np.float32) for q in (back, back * G))
+    h = np.where(ok, h - broad(h, s), 0)
+    return (limit * np.tanh(h / limit)).astype(np.float32), np.where(ok, shade, 0).astype(np.float32)
+
+
 def _middle(a: np.ndarray, w: np.ndarray) -> np.ndarray:
     """The weighted middle over the first axis; NaN where nothing has weight."""
     o = np.argsort(a, 0)

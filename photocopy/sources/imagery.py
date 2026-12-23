@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from concurrent.futures import ThreadPoolExecutor
 import re
 
 import numpy as np
@@ -46,7 +47,7 @@ def scenes(tile: str, month: int, year: int, want: int = 3) -> list[tuple[float,
     """Clear scenes over an MGRS square from the given month (or its neighbours) of recent years: (cloud %, url base)."""
     zone, band, sq = tile[:-3].lstrip("0"), tile[-3], tile[-2:]
     found: list[tuple[float, str]] = []
-    years = sorted(range(2018, year + 1), key=lambda y: abs(y - year))
+    years = sorted(range(2018, max(year, 2023) + 1), key=lambda y: abs(y - year))  # a photo older than the satellite gets its first years
     for spread in (0, 1, -1):
         for y in years[:5]:
             m = (month - 1 + spread) % 12 + 1
@@ -126,9 +127,18 @@ def naip(frame: Frame, grid: Grid) -> np.ndarray | None:
     mx, my = to.transform(float(lo), float(la))
     k = 1 / math.cos(math.radians(float(la)))
     r = grid.half * k * 1.02
-    raw = net.get(NAIP, params=dict(bbox=f"{mx - r},{my - r},{mx + r},{my + r}", bboxSR=3857, imageSR=3857, size="4000,4000", format="jpgpng",
-                                    bandIds="0,1,2", f="image"), timeout=120)
-    im = np.asarray(Image.open(io.BytesIO(raw)).convert("RGB")).astype(np.float32) / 255
+    # (the server gives up on a big piece of country at once: it is asked for two kilometres at a time)
+    n = max(1, math.ceil(grid.half / 1100))
+    side, px = 2 * r / n, 4000 // n if n > 1 else 4000
+
+    def part(q):
+        i, j = q
+        x0, y1 = mx - r + i * side, my + r - j * side
+        raw = net.get(NAIP, params=dict(bbox=f"{x0},{y1 - side},{x0 + side},{y1}", bboxSR=3857, imageSR=3857, size=f"{px},{px}", format="jpgpng", bandIds="0,1,2", f="image"), timeout=120 if n == 1 else 45)
+        return np.asarray(Image.open(io.BytesIO(raw)).convert("RGB"))
+    with ThreadPoolExecutor(4) as ex:
+        parts = list(ex.map(part, [(i, j) for j in range(n) for i in range(n)]))
+    im = np.concatenate([np.concatenate(parts[j * n:j * n + n], 1) for j in range(n)]).astype(np.float32) / 255
     if im.std() < 0.01:
         return None
     x, z = grid.centres()

@@ -14,7 +14,9 @@ from dataclasses import dataclass, replace
 import cv2
 import numpy as np
 import shapely
+from scipy import ndimage
 
+from . import dress
 from . import facades as fa
 from .camera import Camera
 
@@ -192,9 +194,10 @@ def _cap(f: np.ndarray, ok: np.ndarray, sky: np.ndarray, wall: np.ndarray, head:
     return c if np.linalg.norm((_lab(c) - _lab(wall))[0] * (0.7, 1, 1)) > 11 else None
 
 
-def read(w, cam: Camera, image: np.ndarray, u: dict | None = None, people: np.ndarray | None = None, sun: tuple[float, float] | None = None, old: bool = False) -> dict:
+def read(w, cam: Camera, image: np.ndarray, u: dict | None = None, people: np.ndarray | None = None, sun: tuple[float, float] | None = None, old: bool = False, chart: dict | None = None) -> dict:
     """By building: `wall` and `trim` colours (linear, in plain light), `bay`, `ww`, `fh`, `wh` in metres, a new `height`, or `gone`.
-    `image` is the photo with its lens's bending taken out, `cam` its camera, `u` what unfold.py made of it."""
+    `image` is the photo with its lens's bending taken out, `cam` its camera, `u` what unfold.py made of it, `chart` how it has the colours of the ground against what they measure (dress.learn):
+    a photo whose oranges were pushed pushes the oranges of its walls as well, and that much is taken off again."""
     cam = replace(cam.scaled(image.shape[1]), k1=0.0)
     W = walls(w, cam)
     if not W:
@@ -221,7 +224,8 @@ def read(w, cam: Camera, image: np.ndarray, u: dict | None = None, people: np.nd
             continue
         away = float(np.hypot(*((a.p + a.q) / 2 - (cam.x, cam.z))))
         square = abs(np.dot((a.p + a.q) / 2 - (cam.x, cam.z), a.n)) / away
-        if cam.f / away * square < 7:  # pixels a metre along it
+        grain = cam.f / away * square  # pixels a metre along it
+        if grain < 3:
             continue
         f, at, ok = flat(image, cam, a)
         j = np.clip((at * s).astype(int), 0, (ids.shape[1] - 1, ids.shape[0] - 1))
@@ -255,15 +259,15 @@ def read(w, cam: Camera, image: np.ndarray, u: dict | None = None, people: np.nd
         if len(r) < FINE:
             continue
         r, c = slice(r[0], r[-1] + 1), slice(c[0], c[-1] + 1)
-        g = windows(f[r, c], body[r, c])
+        g = windows(f[r, c], body[r, c]) if grain >= 7 else None  # its colour carries further than its windows
         sure = g is not None and (g["score"] > 0.08 and g["lead"] > 1.07 or g["score"] > 0.12 and g["lead"] > 1.04) and g["mask"].shape[1] / FINE > 1.7 * g["bay"]
         between = f[r, c][body[r, c] & ~g["mask"]] if sure else f[body]
         wall = _usual(between)
-        if not _paint(wall, between):
+        if not _paint(wall, between) or _lab(wall)[0, 0] < 12:  # and what is black in a photo is a hole or deep shade, whatever its paint
             continue
         dark.append(np.percentile(_linear(f[body]), 1, axis=0))
         facing = 0.0 if light is None else max(0.0, float(np.dot(light, a.n)))
-        seen.append(dict(key=a.key, area=float(body.sum()) / FINE**2, wall=wall, trim=_cap(f[:, c], mine[:, c], sky[:, c], wall, r.start + int(np.flatnonzero(g["mask"].any(1))[0]) if sure else None, over), facing=facing, grid={k: v for k, v in g.items() if k != "mask"} if sure else None))
+        seen.append(dict(key=a.key, far=grain < 7, area=float(body.sum()) / FINE**2, wall=wall, trim=_cap(f[:, c], mine[:, c], sky[:, c], wall, r.start + int(np.flatnonzero(g["mask"].any(1))[0]) if sure else None, over), facing=facing, grid={k: v for k, v in g.items() if k != "mask"} if sure else None))
     tall = {k: float(h) for (_, h, _), k in zip(w.data["footprints"], w.data["footprint_keys"])}
     for key, over in tops(w, W, cam, u).items():
         t = out.setdefault(key, {})
@@ -295,11 +299,16 @@ def read(w, cam: Camera, image: np.ndarray, u: dict | None = None, people: np.nd
             v = np.maximum(_linear(rgb) - veil, 1e-4)
             if shade:  # only the blue of the sky falls there
                 v = v / SKYLIGHT
+            if chart:
+                v = v * dress.unedited(chart, v)
             l = max(float(v @ LUMA), 1e-4)
             v = v / l * plain * math.exp((math.log(l) - e - usual) * settle)
             return np.maximum(v * min(1, 0.62 / float(v.max())), 0.012).round(4).tolist()
+        got = paint(q["wall"])
+        if q["far"] and got[0] < 0.7 * got[2]:  # blue from a long way off is air and shade more often than paint
+            continue
         t = out.setdefault(q["key"], {})
-        t.update(wall=paint(q["wall"]), area=round(max(q["area"], t.get("area", 0)), 1))
+        t.update(wall=got, area=round(max(q["area"], t.get("area", 0)), 1))
         if q["trim"] is not None:
             t["trim"] = paint(q["trim"])
         if q["grid"]:
@@ -396,6 +405,71 @@ def tops(w, W: list[Wall], cam: Camera, u: dict | None) -> dict:
     return out
 
 
+def towers(w, u: dict | None) -> dict:
+    """By building: how its tower stands in the photo, where the photo has it clear of what is behind: `side`, how wide its shaft is;
+    `eave`, how high in the world the shaft ends and the spire begins; and `peak`, the tip of that. The map knows none of the three."""
+    if u is None or (r := u.get("read") if u.get("read") is not None else u.get("near") if _trusted(u) else None) is None:
+        return {}
+    c, (h, wide), out = u["camera"], r.shape, {}
+    fwd = -c.rotation()[:, 2]
+    for key, some in (w.data.get("towers") or {}).items():
+        for x, z, side, ang, eave, peak in some:
+            base = float(w.height(x, z)[0])
+            px, d = c.project(np.array([[x, y, z] for y in (base, eave, peak)]))
+            far = float(d[1])
+            if not 20 < far < 600 or side * c.f / far < 9 or not 0 <= px[1, 0] < wide:
+                continue
+            on = (r * far > 0.72) & (r * far < 1.45)
+            row = lambda y: int(np.clip(round(y), 0, h - 1))
+            guess, mid = side * c.f / far, px[1, 0]
+            runs, at, lost = [], mid, 0  # from under its eave up: the stretch of pixels as far off as it is, that goes on from the last one
+            start = row(px[1, 1] + 0.35 * (px[0, 1] - px[1, 1]))
+            for y in range(start, -1, -1):
+                k = int(round(np.clip(at, 0, wide - 1)))
+                near = np.flatnonzero(on[y, max(k - round(guess * .6), 0):k + round(guess * .6) + 1])
+                if not len(near):
+                    lost += 1
+                    if lost > 3:
+                        break
+                    continue
+                k = max(k - round(guess * .6), 0) + int(near[np.argmin(np.abs(near - min(k, round(guess * .6))))])
+                off = np.flatnonzero(~on[y, :k])
+                a = off[-1] + 1 if len(off) else 0
+                off = np.flatnonzero(~on[y, k:])
+                b = k + off[0] if len(off) else wide
+                lost = 0
+                runs.append((y, a, b))
+                if b - a < 2.2 * guess:
+                    at = (a + b) / 2
+            R = np.array(runs, float)
+            if len(R) < 8 or R[-1, 0] < 3:  # its tip is not in the frame
+                continue
+            n = R[:, 2] - R[:, 1]
+            free = n < 2.2 * guess
+            first = len(n) - int(np.argmin(np.r_[free[::-1], False]))  # from here up it stands clear of the roofs
+            R, n = R[first:], ndimage.median_filter(n[first:], 5)
+            if len(n) < max(8, guess):
+                continue
+            shaft = float(np.median(n[:max(4, round(.25 * len(n)))]))
+            under = np.flatnonzero(n > 0.92 * shaft)
+            tip = len(n) - 1
+            e = int(under[-1])
+            # seen from a corner a square is wider than its side
+            turn = math.atan2(z - c.z, x - c.x) - ang
+            broad = shaft * far / c.f / (abs(math.cos(turn)) + abs(math.sin(turn)))
+            if not 0.5 < broad / side < 1.8 or e < 0.3 * shaft:
+                continue
+
+            def up(i, nearer):
+                v = c.rays(np.array([[(R[i, 1] + R[i, 2]) / 2, R[i, 0] + 0.5]]))[0]
+                return float(c.y + v[1] * (far - nearer) / float(v @ fwd))
+            y0, y1 = up(e, broad / 2), up(tip, 0.0)
+            if y1 - y0 > 6.5 * broad or y0 - base < 1.2 * broad:
+                continue
+            out.setdefault(key, []).append([round(v, 2) for v in (x, z, broad, y0, max(y1, y0))])
+    return out
+
+
 def _region(w) -> float:
     """How much of the light an ordinary front of these parts gives back."""
     where = fa.region(w.place, w.frame.lat, w.frame.lon, w.origin_elevation)
@@ -415,7 +489,7 @@ def merge(w) -> dict:
     return out
 
 
-def told(t: dict | None, f: fa.Family, where: str, tall: bool) -> fa.Family:
+def told(t: dict | None, f: fa.Family, where: str, tall: bool, year: int | None = None) -> fa.Family:
     """A building's family once the photo has had its say: the region's own that comes nearest, then the measured numbers."""
     if not t or "wall" not in t or f.wall != fa.PUNCHED:
         return f
@@ -427,10 +501,11 @@ def told(t: dict | None, f: fa.Family, where: str, tall: bool) -> fa.Family:
     def far(g: fa.Family) -> float:
         d = min(np.linalg.norm((_lab(_srgb(np.array(fa.linear(c))))[0] - lab) * (0.6, 1, 1)) for c in g.walls) / 16
         d += 0.7 * (brick and g.skin in (fa.STUCCO, fa.CONCRETE)) + 0.7 * (warm < 6 and g.skin == fa.BRICK)
+        d += 0.9 * (lab[0] > 62 and max(_lab(_srgb(np.array(fa.linear(c))))[0][0] for c in g.walls) < 60)  # bare timber goes grey, never as pale as plaster
         if "bay" in t:
             d += abs(math.log(g.bay / t["bay"])) / 0.35 + abs(math.log(g.ww / t["ww"])) / 0.5 + abs(math.log(g.fh / t["fh"])) / 0.3
         return d
-    mix = [fa.FAMILIES[n] for n, _ in fa.MIX[where + "+" if tall else where]]
+    mix = [fa.FAMILIES[n] for n, _ in fa.standing(fa.MIX[where + "+" if tall else where], year)]
     if f.name in {g.name for g in mix}:
         best = min(mix, key=far)
         if far(best) < far(f) - 0.4:
@@ -444,8 +519,19 @@ def told(t: dict | None, f: fa.Family, where: str, tall: bool) -> fa.Family:
 
 
 def painted(t: dict | None, f: fa.Family) -> fa.Family:
-    """A landmark keeps its make, and takes the colour of its stone from the photo."""
-    return replace(f, walls=(_hex(np.array(t["wall"])),)) if t and "wall" in t else f
+    """A landmark keeps its make, and takes the colour of its stone from the photo: as warm and as bright as that is. Between
+    green and purple stones hardly differ, and photos do, so there it is held to the line from white marble to brown sandstone."""
+    if not t or "wall" not in t:
+        return f
+    v = np.array(t["wall"])
+    warm = math.log(v[0] / v[2])
+    if -0.1 < warm < 1.1:
+        a = np.linspace(0, 0.45, 91)
+        a = float(np.interp(max(warm, 0.05), np.log((1 + a) / (1 - 1.4 * a)), a))
+        stone = np.array([1 + a, 1, 1 - 1.4 * a])
+        v = stone * float(v @ LUMA) / float(stone @ LUMA)
+    trim = np.minimum((v + float(v @ LUMA)) / 2 * 1.2, 0.72)  # dressed stone, washed whiter by the rain
+    return replace(f, walls=(_hex(v),), trim=(_hex(trim),))
 
 
 def _srgb(v: np.ndarray) -> np.ndarray:

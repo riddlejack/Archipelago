@@ -126,3 +126,33 @@ def test_a_branch_and_an_evening_glow_are_not_the_rock():
     assert (out[2][1][41:45, 60:240] == 0).mean() > .95 and gone[0] < .02
     left = np.abs(np.log(out[4][0] / rock))[:, 285:315][out[4][1][:, 285:315] > 0]
     assert left.mean() < .3 * np.abs(glow[0, 285:315]).mean()
+
+
+def test_lumps_go_and_ledges_stay():
+    f = curtain()
+    H, W = f.shape
+    r = np.random.default_rng(1)
+    up = np.arange(H)[:, None] * f.cell
+    true = .3 * ((up % 3) > 1.5) + 2.0 * (np.arange(W)[None] > W // 2)  # ledges, and one corner
+    lumps = ndimage.gaussian_filter(r.normal(size=(H, W)), .25 / f.cell)
+    f.stand = (true + .12 * lumps / lumps.std()).astype(np.float32)
+    f.error = np.full((H, W), .1, np.float32)
+    before = f.stand - true
+    f = rockface.calm(f)
+    after = f.stand - true
+    inside = np.s_[10:-10, 10:-10]
+    assert after[inside].std() < .66 * before[inside].std()
+    assert np.median(f.stand[:, W // 2 + 5] - f.stand[:, W // 2 - 5]) > 1.8
+
+
+def test_light_tells_a_ledge_from_a_stain():
+    cell, H, W = .03, 200, 260
+    y = np.arange(H)[:, None] * cell
+    ledge = .04 * np.exp(-((y - 3) / .08) ** 2) * np.ones((1, W))  # stands 4 cm out
+    lum = np.exp(-.75 * np.gradient(ledge, cell, axis=0))
+    c = np.float32([.3, .25, .2]) * lum[..., None]
+    h, shade = rockface.from_light(c, np.ones((H, W)), cell)
+    at = h[:, 40:-40].mean(1)
+    assert at[95:106].max() > .35 * .04 and abs(at.argmax() - 100) < 4
+    rust = np.float32([.3, .25, .2]) * np.exp(-np.exp(-((y - 3) / .08) ** 2) * np.ones((1, W)))[..., None] ** np.float32([.2, .6, 1.4])
+    assert np.abs(rockface.from_light(rust, np.ones((H, W)), cell)[0]).max() < .5 * at.max()

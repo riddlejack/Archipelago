@@ -8,7 +8,10 @@ the middle one of their answers is believed. None of them needs to be lined up f
 
 from __future__ import annotations
 
+import hashlib
 import io
+import json
+from pathlib import Path
 
 import numpy as np
 
@@ -73,8 +76,8 @@ def ask(image: np.ndarray, named: tuple[np.ndarray, np.ndarray], own: dict) -> d
     return out or None
 
 
-def gather(w, log=print) -> int:
-    """Look up what is to be had and keep each photo's say in the world. How many spoke."""
+def _commons(w, most: int):
+    """Small openly licensed pictures from round about, one by one: the picture, its page and its maker."""
     from PIL import Image
 
     from .sources import commons
@@ -86,25 +89,58 @@ def gather(w, log=print) -> int:
         by[p.by] = by.get(p.by, 0) + 1
         if by[p.by] <= 3:
             pick.append(p)
-    own, said, shut, why = measured(w), {}, 0, ""
-    for p in pick[: 2 * MOST]:
-        if len(said) == MOST or shut >= 3:
-            break
+    lost = 0
+    for p in pick[:2 * most]:
         try:
-            im = np.asarray(Image.open(io.BytesIO(commons.glance(p))).convert("RGB"))
+            yield Image.open(io.BytesIO(commons.glance(p))), p.page, p.by
         except (net.Unavailable, OSError) as e:
-            shut += 3 if "left alone" in str(e) else 1  # asked to wait longer than a build should
-            why = str(e)
+            lost += 3 if "left alone" in str(e) else 1  # asked to wait longer than a build should
+            if lost >= 3:
+                raise net.Unavailable("Wikimedia Commons is busy; run `make` again another time to have them asked" if "429" in str(e) or "left alone" in str(e) else str(e)[:120]) from e
+
+
+def _folder(at: Path, most: int):
+    """The photos in a folder, a maker's first before anybody's second. `credits.json` there may name them: [{"file", "author", "page"}]."""
+    from PIL import Image
+    said = {}
+    if (at / "credits.json").is_file():
+        said = {q["file"]: q for q in json.loads((at / "credits.json").read_text())}
+    turn, rows = {}, []
+    for f in sorted(p for p in at.iterdir() if p.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp")):
+        by = str(said.get(f.name, {}).get("author") or f.stem)
+        turn[by] = turn.get(by, 0) + 1
+        rows.append((turn[by], hashlib.sha1(f.name.encode()).hexdigest(), f, by))
+    for n, _, f, by in sorted(rows, key=lambda r: r[:2])[:4 * most]:
+        if n > 3:
+            return
+        try:
+            yield Image.open(f), str(said.get(f.name, {}).get("page") or f.name), by
+        except OSError:
             continue
-        a = ask(im, parts.kinds(im, close=False), own)
-        if a:
-            said[p.page] = a | {"by": p.by}
+
+
+def gather(w, folder: Path | None = None, log=print) -> int:
+    """Keep the say of each of other people's photos in the world: those in `folder`, or what Wikimedia Commons has. How many spoke."""
+    most = 80 if folder else MOST  # those are at hand
+    own, said = measured(w), {}
+    try:
+        for im, page, by in _folder(folder, most) if folder else _commons(w, most):
+            im = im.convert("RGB")
+            im.thumbnail((640, 640))
+            im = np.asarray(im)
+            a = ask(im, parts.kinds(im, close=False), own)
+            if a:
+                said[page] = a | {"by": by}
+            if len(said) == most:
+                break
+    except net.Unavailable as e:
+        if not said:
+            raise
+        log(f"others' photos: {e}")
     w.data["witness"] = said
-    if shut >= 3:
-        log(f"others' photos: {why}")
     if agree(said):
         n = len({a["by"] for a in said.values()})
-        w.note("true colours", "surveyed", "Wikimedia Commons", f"what {len(said)} openly licensed photos by {n} people agree on, each with its own edit worked out and taken off")
+        w.note("true colours", "surveyed", "photos you gathered" if folder else "Wikimedia Commons", f"what {len(said)} photos by {n} people agree on, each with its own edit worked out and taken off")
         log(f"colours checked against {len(said)} photos by {n} people")
     return len(said)  # fewer than three say nothing, but another day there may be more
 

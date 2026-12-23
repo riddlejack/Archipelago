@@ -1,13 +1,11 @@
-// The leaf sheet: fifteen sprays drawn when the world opens, one for each kind of foliage. Each stands on its twig, foot at
+// The leaf sheet: twenty-one sprays drawn when the world opens, one for each kind of foliage. Each stands on its twig, foot at
 // the bottom of its square. Red is how light a leaf is (under about a quarter it is twig), green and blue the way it is
-// tilted, alpha where there is any. Its smaller copies are made here too, each holding the same share of leaf as the first,
-// so a crown neither thins nor thickens as it goes away.
-import * as THREE from 'three/webgpu';
+// tilted, alpha where there is any. `sheetOf` in tree-bank.ts lays them out with the library's and makes the smaller copies.
 import { mulberry } from './noise';
 import { CELL } from './tree-grow';
 
-export const SHEET = 4;
-type Leaf = 'delta' | 'round' | 'lobed' | 'lance' | 'oval';
+export const SHEET = 5;
+type Leaf = 'delta' | 'round' | 'lobed' | 'lance' | 'oval' | 'palmate' | 'heart' | 'fan';
 interface Spray {
   /** leaf: shape, length and width in 384ths of the square */
   leaf: Leaf; len: number; wid: number;
@@ -17,10 +15,11 @@ interface Spray {
   gap: number; off: number; hang?: number;
 }
 
-export function leafSheet(size = 384): THREE.DataTexture {
+export function leafSheet(size: number): Uint8Array {
   const S = size / 384, cv = document.createElement('canvas');
   cv.width = cv.height = size * SHEET;
-  const g = cv.getContext('2d', { willReadFrequently: true })!, r = mulberry(4);
+  const g = cv.getContext('2d', { willReadFrequently: true })!;
+  let r = mulberry(4);
   g.lineCap = 'round';
   const ink = (tone: number, nx: number, ny: number) => `rgb(${Math.round(255 * Math.min(1, Math.max(0, tone)))},${Math.round(127.5 + 127 * Math.max(-1, Math.min(1, nx)))},${Math.round(127.5 + 127 * Math.max(-1, Math.min(1, ny)))})`;
 
@@ -31,7 +30,11 @@ export function leafSheet(size = 384): THREE.DataTexture {
     else if (shape === 'round') g.bezierCurveTo(-L * 0.02, s * W * 0.72, L * 0.86, s * W * 0.72, L, 0);
     else if (shape === 'oval') { g.quadraticCurveTo(L * 0.35, s * W * 0.95, L, 0); }
     else if (shape === 'lance') { g.quadraticCurveTo(L * 0.42, s * W * 1.0, L, 0); }
-    else { // three lobes a side
+    else if (shape === 'heart') { g.bezierCurveTo(-L * 0.10, s * W * 0.20, -L * 0.10, s * W * 0.62, L * 0.22, s * W * 0.60); g.quadraticCurveTo(L * 0.66, s * W * 0.48, L * 1.04, 0); }
+    else if (shape === 'fan') { g.lineTo(L * 0.30, s * W * 0.06); g.lineTo(L * 0.80, s * W * 0.72); g.quadraticCurveTo(L * 1.05, s * W * 0.40, L * 0.98, s * W * 0.08); g.lineTo(L * 0.78, 0); }
+    else if (shape === 'palmate') { // a plane's or a maple's: two broad points a side and one ahead
+      g.lineTo(L * 0.04, s * W * 0.20); g.lineTo(-L * 0.02, s * W * 0.52); g.lineTo(L * 0.22, s * W * 0.42); g.lineTo(L * 0.42, s * W * 0.76); g.lineTo(L * 0.52, s * W * 0.32); g.lineTo(L * 0.72, s * W * 0.26); g.lineTo(L, 0);
+    } else { // three lobes a side
       g.lineTo(L * 0.10, s * W * 0.18); g.lineTo(L * 0.16, s * W * 0.46); g.lineTo(L * 0.34, s * W * 0.26);
       g.lineTo(L * 0.50, s * W * 0.58); g.lineTo(L * 0.62, s * W * 0.24); g.lineTo(L * 0.84, s * W * 0.32); g.lineTo(L, 0);
     }
@@ -57,6 +60,7 @@ export function leafSheet(size = 384): THREE.DataTexture {
     g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke();
   };
   const cell = (i: number, draw: () => void) => {
+    r = mulberry(4 + i * 7); // its own chance, so that a new picture leaves the others as they were
     g.save();
     g.beginPath();
     g.rect((i % SHEET) * size + 3, Math.floor(i / SHEET) * size + 3, size - 6, size - 6);
@@ -174,6 +178,47 @@ export function leafSheet(size = 384): THREE.DataTexture {
     line(0, 0, 0, -372, 5, 0.62);
   });
 
+  cell(CELL.plane, spray({ leaf: 'palmate', len: 39, wid: 37, twigs: 9, angle: 0.95, reach: 0.40, sub: 2, gap: 22, off: 9, hang: 0.2 }));
+  cell(CELL.heart, spray({ leaf: 'heart', len: 25, wid: 26, twigs: 10, angle: 0.85, reach: 0.41, sub: 3, gap: 15, off: 8, hang: 0.3 }));
+  cell(CELL.fan, spray({ leaf: 'fan', len: 25, wid: 30, twigs: 9, angle: 0.75, reach: 0.40, sub: 2, gap: 11, off: 9, hang: 0.25 }));
+  cell(CELL.feather, () => { // leaves of many leaflets, hung along each twig
+    const leafy = (x: number, y: number, a: number, L: number, tone: number, tx: number, ty: number) => {
+      const n = Math.round(L / 7.5), bend = (r() - 0.5) * 0.5;
+      for (let i = 0; i < n; i++) {
+        const nx = x + Math.cos(a) * 7.5, ny = y + Math.sin(a) * 7.5;
+        line(x, y, nx, ny, 1.6, 0.2); x = nx; y = ny; a += bend / n;
+        if (i) for (const s of [-1, 1]) leaf('lance', x, y, a + s * 1.12, 15 * Math.sin(Math.PI * (0.25 + 0.65 * (i / n))) + 3, 5.6, tone * (0.85 + 0.3 * r()), tx, ty);
+      }
+    };
+    const all: (() => void)[] = [];
+    line(0, 0, 0, -290, 5, 0.13);
+    for (let k = 0; k < 34; k++) {
+      const t = 0.12 + 0.86 * (k / 34), s = k % 2 ? 1 : -1, a = -Math.PI / 2 + s * (0.95 - 0.45 * t + (r() - 0.5) * 0.5), q = r(), tx = (r() - 0.5) * 1.1, ty = (r() - 0.5) * 1.1, run = r() < 0.55 ? 40 + 60 * r() : 0, L = 70 + 55 * r();
+      all.push(() => { const x = Math.cos(a) * run, y = -300 * t + Math.sin(a) * run; line(0, -300 * t, x, y, 2.6, 0.13); leafy(x, y, a + (r() - 0.5) * 0.7, L, 0.30 + 0.55 * q, tx, ty); });
+    }
+    for (const f of all) f();
+  });
+  cell(CELL.blossom, () => { // bunches of small flowers along bare twigs
+    const flower = (x: number, y: number, R: number, v: number) => {
+      const nx = (r() - 0.5) * 1.2, ny = (r() - 0.5) * 1.2, sq = 0.6 + 0.4 * r(), a0 = r() * 6.28;
+      for (let i = 0; i < 5; i++) {
+        const a = a0 + i * 1.2566;
+        g.fillStyle = ink(v * (0.88 + 0.2 * r()), nx + Math.cos(a) * 0.25, ny - Math.sin(a) * 0.25);
+        g.beginPath(); g.ellipse(x + Math.cos(a) * R * 0.52, y + Math.sin(a) * R * 0.52 * sq, R * 0.50, R * 0.40, a, 0, 6.29); g.fill();
+      }
+      g.fillStyle = ink(v * 0.62, nx, ny); g.beginPath(); g.arc(x, y, R * 0.18, 0, 6.29); g.fill();
+    };
+    line(0, 0, 0, -320, 5, 0.12);
+    for (let k = 0; k < 15; k++) {
+      const t = 0.08 + 0.88 * (k / 15), s = k % 2 ? 1 : -1, a = -Math.PI / 2 + s * (0.9 - 0.35 * t) * (0.8 + 0.4 * r()), L = 150 * (1.1 - 0.55 * t) * (0.6 + 0.5 * r());
+      line(0, -320 * t, Math.cos(a) * L, -320 * t + Math.sin(a) * L, 2.8, 0.12);
+      for (let j = 0; j < 7; j++) {
+        const q = 0.12 + 0.88 * ((j + r()) / 7), v = 0.55 + 0.42 * r();
+        for (let i = 0; i < 4; i++) flower(Math.cos(a) * L * q + (r() - 0.5) * 30, -320 * t + Math.sin(a) * L * q + (r() - 0.5) * 30, 8.5 + 3.5 * r(), v * (0.85 + 0.25 * r()));
+      }
+    }
+  });
+
   cell(CELL.bare, () => { // winter: twigs on twigs
     const grow = (x: number, y: number, a: number, L: number, w: number, n: number) => {
       const steps = Math.max(3, Math.round(L / 16)), v = 0.42 + 0.40 * r();
@@ -189,44 +234,7 @@ export function leafSheet(size = 384): THREE.DataTexture {
   });
 
   // straight colours with the holes filled by a middling leaf, so small copies keep their colour at the edges
-  const N = size * SHEET, im = g.getImageData(0, 0, N, N).data, base = new Uint8Array(im.buffer);
+  const N = size * SHEET, base = new Uint8Array(g.getImageData(0, 0, N, N).data.buffer);
   for (let i = 0; i < base.length; i += 4) if (base[i + 3] < 24) { base[i] = 135; base[i + 1] = base[i + 2] = 128; }
-  const mips = [{ data: base, width: N, height: N }];
-  const CUT = 128, want = new Float32Array(SHEET * SHEET);
-  const cover = (d: Uint8Array, n: number, c: number, k: number) => {
-    const q = n / SHEET, x0 = (c % SHEET) * q, y0 = Math.floor(c / SHEET) * q;
-    let s = 0;
-    for (let y = y0; y < y0 + q; y++) for (let i = (y * n + x0) * 4 + 3, e = i + q * 4; i < e; i += 4) if (d[i] * k >= CUT) s++;
-    return s / (q * q);
-  };
-  for (let c = 0; c < SHEET * SHEET; c++) want[c] = cover(base, N, c, 1);
-  let soft = base; // each copy is halved from the unsharpened one above it
-  for (let n = N >> 1; n >= SHEET * 3; n >>= 1) {
-    const m = n * 2, d = new Uint8Array(n * n * 4);
-    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-      const a = (y * 2 * m + x * 2) * 4, b = a + 4, c = a + m * 4, e = c + 4, o = (y * n + x) * 4;
-      const wa = soft[a + 3] + 2, wb = soft[b + 3] + 2, wc = soft[c + 3] + 2, we = soft[e + 3] + 2, w = wa + wb + wc + we;
-      for (let k = 0; k < 3; k++) d[o + k] = (soft[a + k] * wa + soft[b + k] * wb + soft[c + k] * wc + soft[e + k] * we) / w;
-      d[o + 3] = w / 4 - 2;
-    }
-    soft = d;
-    const sharp = d.slice();
-    for (let c = 0; c < SHEET * SHEET; c++) {
-      if (!want[c]) continue;
-      let lo = 0.3, hi = 5;
-      for (let i = 0; i < 9; i++) { const k = (lo + hi) / 2; if (cover(d, n, c, k) < want[c]) lo = k; else hi = k; }
-      const q = n / SHEET, x0 = (c % SHEET) * q, y0 = Math.floor(c / SHEET) * q;
-      for (let y = y0; y < y0 + q; y++) for (let x = x0; x < x0 + q; x++) { const i = (y * n + x) * 4 + 3; sharp[i] = Math.min(255, d[i] * hi); }
-    }
-    mips.push({ data: sharp, width: n, height: n });
-  }
-  const t = new THREE.DataTexture(base, N, N);
-  t.mipmaps = mips as never;
-  t.magFilter = THREE.LinearFilter;
-  t.minFilter = THREE.LinearMipmapLinearFilter;
-  t.generateMipmaps = false;
-  t.anisotropy = 4;
-  t.colorSpace = THREE.NoColorSpace;
-  t.needsUpdate = true;
-  return t;
+  return base;
 }

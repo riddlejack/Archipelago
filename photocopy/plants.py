@@ -11,7 +11,7 @@ import numpy as np
 from scipy import ndimage
 from shapely import box
 
-from . import flora, water
+from . import flora, library, surface, water
 from .sources import ecoregions, natives
 from .surface import ASPHALT, BED, COBBLE, DECK, FIELD, FOREST, GRASS, GRAVEL, PAVING, PITCH, ROCK, ROOFTOP, SAND, SCRUB, SNOW, SOIL, rasterize
 
@@ -169,6 +169,12 @@ def _calm(c: tuple) -> tuple:
     return round(r * k, 4), round(g * k, 4), round(max(b, pure * .34 * g) * k, 4)
 
 
+def _reeds(season: int, cold: float) -> tuple[float, float, float]:
+    """The colour of reeds and sedge in a month as the north counts it: where winters bite, last year's stand as dry straw until May."""
+    dry = cold * float(np.interp(season, [1, 3, 5, 6, 9, 10, 11, 12], [1, 1, .55, 0, .1, .5, .85, 1]))
+    return tuple(round(a + (b - a) * dry, 3) for a, b in zip((.060, .088, .026), (.300, .225, .115)))
+
+
 def _bushes(got: list, z: dict, season: int, cold: float) -> list[dict]:
     """The chosen brush as the viewer reads it, dressed for the month."""
     out = []
@@ -176,8 +182,10 @@ def _bushes(got: list, z: dict, season: int, cold: float) -> list[dict]:
     for q in got:
         leaf, bloom = flora.dressed(q, season, cold)
         bare = leaf == flora.TWIG and q.form in ("shrub", "broadshrub")
-        out.append(bush("twigs" if bare else q.form, _calm(leaf), q.h, many[q], q.wide, bloom, q.known.get("wet"), q.known.get("slope", 46), SETTLED if q.known.get("fed") else None,
-                        name=q.name, latin=q.latin))
+        own = None if bare else library.twigs(q.latin, q.form)
+        form = "twigs" if bare else library.brush()[own]["body"] if own else q.form
+        out.append(bush(form, _calm(leaf), q.h, many[q], q.wide, bloom, q.known.get("wet"), q.known.get("slope", 46), SETTLED if q.known.get("fed") else None,
+                        name=q.name, latin=q.latin, **(dict(brush=own) if own else {})))
     return out
 
 
@@ -272,7 +280,7 @@ def describe(w) -> dict:
     edge = None
     if pools and kind != "desert" and abs(lat) < 68:
         area = sum(q["poly"].area for q in still) / max(sum(q["poly"].area for q in pools), 1)
-        edge = dict(reed=round(1.1 * area, 2) if elev < 2300 else 0.0, sedge=.55, h=(1.1, 2.1), leaf=(.060, .088, .026))
+        edge = dict(reed=round(1.1 * area, 2) if elev < 2300 else 0.0, sedge=.55, h=(1.1, 2.1), leaf=_reeds(season, float(np.clip((abs(lat) + max(elev, 0) / 125 - 36) / 8, 0, 1))))
     called = lambda T: [dict(name=q.name, latin=q.latin) for q in T]
     names = dict(ecoregion=here.region.name, biome=ecoregions.BIOMES[here.region.biome], realm=here.region.realm, how="inferred", source=ecoregions.CREDIT[0],
                  trees=flora.timber(here, elev, wet["runs"] or fresh, 8), grasses=turf["names"], shrubs=called(got), flowers=called(blooms),
@@ -341,7 +349,14 @@ def pack(w, out) -> dict:
     low = p["low"].copy()
     for m in w.data.get("gone", {}).values():
         low[(low <= 250) & m["low"]] = 251
+    fine, n = w.data["classes"][0].shape[0], low.shape[0]
+    for r, c, *_ in w.data.get("trodden", {}).values():  # nothing stands on a track the photo shows
+        on = ~np.isin(w.data["classes"][0][r, c], (surface.GRASS, surface.SCRUB, surface.FIELD, surface.FOREST))
+        low[r[on] * n // fine, c[on] * n // fine] = 255
     p["low"] = dict(file=out.bin("low", low), n=int(w.grids[0].n))
     if water_runs(w):
         p["feed"] = dict(file=out.bin("feed", (np.clip(w.data["feed"], 0, 1) * 255).astype(np.uint8)), n=int(w.grids[0].n))
+    rows, size = library.lend_twigs([b["brush"] for b in p["bushes"] if b.get("brush")], out.out)
+    out.bytes += size
+    p["bushes"] = [b | dict(brush=rows[b["brush"]]) if b.get("brush") else b for b in p["bushes"]]
     return p

@@ -5,6 +5,8 @@ import { Source, detailLayers, type PhotoDoc, type Pose, type WorldDoc } from '.
 import { Sky } from './sky';
 import { Terrain } from './terrain';
 import { Cliffs } from './cliffs';
+import { Grain } from './grain';
+import { Surfaces } from './materials';
 import { Relief } from './relief';
 import { Buildings } from './facade';
 import { Trees } from './trees';
@@ -21,6 +23,11 @@ import { Trimmings } from './trimmings';
 import { Rooftops } from './rooftops';
 import { makeFinish, type Finish } from './finish';
 import { Shutter } from './shutter';
+import { chance } from './pick';
+import { buildBlocksOnce, makeTemporal, markMoving, type Temporal } from './temporal';
+
+/** Pixels of the world drawn a frame while it is built up over frames, to begin with: fewer than a sharp screen has. */
+const DRAWN = 2_200_000;
 
 export class App {
   readonly q = new URLSearchParams(location.search);
@@ -50,7 +57,12 @@ export class App {
   /** seconds, for everything that moves; runs with the clock unless the page is held */
   clock = 0;
   private busy = false;
+  /** pixels a CSS pixel, a side: what the world is drawn at (`temporal`), or without it the window */
   private ratio = Math.min(devicePixelRatio, 2);
+  /** the picture built up over frames, smooth and as sharp as the window from fewer pixels; null under ?temporal=off */
+  private temporal: Temporal | null = null;
+  private world!: ReturnType<typeof pass>;
+  private readonly was = { at: new THREE.Vector3(1e9, 0, 0), turn: new THREE.Quaternion(), marked: new WeakSet<object>(), frames: 0 };
   private baked = 0;
   private slow = { t: 0, n: 0, wait: 0, top: 9 };
   private pipeline!: THREE.RenderPipeline;
@@ -65,13 +77,18 @@ export class App {
     const canvas = document.getElementById('view') as HTMLCanvasElement;
     this.renderer = new THREE.WebGPURenderer({ canvas, antialias: true, forceWebGL: this.q.has('webgl'), powerPreference: 'high-performance', reversedDepthBuffer: !this.q.has('norev') } as never);
     await this.renderer.init();
+    buildBlocksOnce();
+    this.renderer.setClearColor(0x000000, 1);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.NoToneMapping;
     this.sky = new Sky(this.scene, this.renderer, doc);
+    chance.on = this.q.get('temporal') !== 'off' && this.q.get('pick') !== 'off';
     const layers = await detailLayers(new Source(''));
     const reliefs = await Relief.load(this.src, doc);
-    [this.terrain, this.cliffs, this.buildings, this.trees] = await Promise.all([Terrain.load(this.src, doc, layers, reliefs), Cliffs.load(this.src, doc, layers, reliefs), Buildings.load(this.src, doc, layers, this.sky), Trees.load(this.src, doc, this.sky, this.renderer)]);
+    const surfaces = doc.materials && this.q.get('rock') !== 'old' ? await Surfaces.load(this.src, doc.materials.list, doc.materials.steep) : null;
+    const grain = surfaces && doc.cliffs?.kind && surfaces.at(doc.cliffs.kind) >= 0 ? new Grain(surfaces, doc.cliffs.kind) : null;
+    [this.terrain, this.cliffs, this.buildings, this.trees] = await Promise.all([Terrain.load(this.src, doc, layers, reliefs), Cliffs.load(this.src, doc, layers, reliefs, grain, this.sky.sunDir), Buildings.load(this.src, doc, layers, this.sky), Trees.load(this.src, doc, this.sky, this.renderer)]);
     this.water = await Water.load(this.src, doc, this.sky, this.renderer);
     this.plants = await Plants.load(this.src, doc, this.sky, this.terrain, layers, this.water);
     this.terrain.shadeFor(this.sky.sun.shadow);
@@ -93,12 +110,22 @@ export class App {
 
     this.pipeline = new THREE.RenderPipeline(this.renderer);
     this.pipeline.outputColorTransform = false;
-    const p = pass(this.scene, this.camera, { samples: 0 });
-    this.finish = makeFinish(p, this.camera, { reach: [0.2, 60], middle: 0.55, sunLuminance: 1.3 });
+    const p = (this.world = pass(this.scene, this.camera, { samples: 0 }));
+    this.finish = makeFinish(p, this.camera, { reach: [0.2, 60], local: 0.24, middle: 0.55, sunLuminance: 1.3 });
     this.photo = new PhotoLayer(this.src);
+    this.photo.sun.value = this.sunAt(doc.photos[0]).alt;
     this.shutter = new Shutter(p.getTexture('output'));
-    const shown = renderOutput(vec4(film(this.sky.glare.over(this.finish.apply(this.shutter.over(p), screenUV), screenUV, p.getTextureNode('depth')).rgb, this.exposure), 1));
-    this.pipeline.outputNode = vec4(this.photo.over(shown.rgb, p.getTextureNode('depth').sample(screenUV).r, (d, own, lacks) => this.sky.low.over(d, own, lacks)).rgb, 1);
+    // light into colour, and the photo stuck to the world, for a pixel of the world as drawn
+    const develop = (c: unknown) => {
+      const shown = renderOutput(vec4(film(this.sky.glare.over(this.finish.apply(this.shutter.over(c), screenUV), screenUV, p.getTextureNode('depth')).rgb, this.exposure), 1), THREE.NoToneMapping, THREE.SRGBColorSpace);
+      return this.photo.over(shown.rgb, p.getTextureNode('depth').sample(screenUV).r, (d, own, lacks) => this.sky.low.over(d, own, lacks));
+    };
+    if (this.q.get('temporal') !== 'off') {
+      this.temporal = makeTemporal(p, this.camera, { shade: develop, spec: { sharpen: 0.6 } });
+      p.contextNode = this.temporal.context;
+      this.ratio *= Math.min(1, Math.max(0.5, Math.sqrt(DRAWN / (innerWidth * innerHeight)) / this.ratio));
+    }
+    this.pipeline.outputNode = vec4(this.photo.print((this.temporal ? this.temporal.picture(screenUV) : develop(p)).rgb).rgb, 1);
     this.resize();
     this.light();
     this.ready = true;
@@ -112,6 +139,7 @@ export class App {
 
   /** Bring back the clouds of a photo's own sky. */
   under(d: PhotoDoc): Promise<void> {
+    this.photo.sun.value = this.sunAt(d).alt;
     return this.sky.like(d, this.src, this.sunAt(d));
   }
 
@@ -128,7 +156,7 @@ export class App {
   private settle = 0;
   /** seconds the clock is behind the page's */
   private lost = 0;
-  private readonly exposure = uniform(1);
+  private readonly exposure = uniform(new THREE.Vector3(1, 1, 1));
   private readonly graded = new Map<PhotoDoc, { gain: number; colour: number[] }>();
 
   /** Run until the page goes: move, draw, and keep the pixels to what this machine can carry. */
@@ -152,7 +180,7 @@ export class App {
     const ms = (s.t / s.n) * 1000;
     s.t = s.n = 0;
     if (s.wait > 0) s.wait--;
-    const lo = 0.55, hi = Math.min(devicePixelRatio, 2);
+    const lo = this.temporal ? 0.4 : 0.55, hi = Math.min(devicePixelRatio, 2);
     if (ms > 21 && this.ratio > lo) { s.top = this.ratio; this.ratio = Math.max(lo, this.ratio * Math.max(0.72, Math.sqrt(17 / ms))); s.wait = 14; this.resize(); }
     else if (ms < 17.6 && s.wait === 0 && this.ratio < Math.min(hi, s.top * 0.97)) { this.ratio = Math.min(hi, this.ratio * 1.08); s.wait = 3; this.resize(); }
   }
@@ -160,14 +188,24 @@ export class App {
   /** After the sun moves. */
   light(): void {
     this.finish.sun.value.copy(this.sky.sun.position).normalize();
-    this.finish.set({ middle: 0.16 / this.sky.exposure, sunLuminance: 0.4 / this.sky.exposure });
+    this.finish.set({ middle: 0.16 / this.sky.exposure, sunLuminance: 0.17 / this.sky.exposure });
   }
 
   resize(w = innerWidth, h = innerHeight): void {
-    this.renderer.setPixelRatio(this.q.has('hold') ? 1 : this.ratio);
+    const want = this.q.has('hold') || this.q.has('still') ? 1 : this.ratio;
+    if (this.temporal) { // the window stays sharp down to where the world is drawn at half its size
+      const window = this.q.has('hold') || this.q.has('still') ? 1 : Math.min(devicePixelRatio, 2, want * 2);
+      this.renderer.setPixelRatio(window);
+      this.world.setResolutionScale(Math.min(1, want / window));
+    } else this.renderer.setPixelRatio(want);
     this.renderer.setSize(w, h);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+  }
+
+  /** how many pixels tall the world is drawn */
+  private tall(): number {
+    return this.renderer.getDrawingBufferSize(new THREE.Vector2()).y * (this.world?.getResolutionScale() ?? 1);
   }
 
   pose(p: Pose): void {
@@ -222,6 +260,7 @@ export class App {
     const up = !!(this.renderer.backend as unknown as { isWebGLBackend?: boolean }).isWebGLBackend;
     const look = async () => {
       this.renderer.setRenderTarget(rt);
+      this.temporal?.reset(); // measured as it is now, not as it was at the last exposure
       this.draw();
       this.renderer.setRenderTarget(null);
       const px = (await this.renderer.readRenderTargetPixelsAsync(rt, 0, 0, W * 4, H * 4)) as Uint8Array;
@@ -270,6 +309,7 @@ export class App {
 
   prepare(c: THREE.PerspectiveCamera): void {
     this.terrain.update(c);
+    this.cliffs.update(c, this.tall());
     if (this.sky.update(c)) this.light();
     this.trees.update(c, true);
     this.plants.update(c, true);
@@ -287,11 +327,64 @@ export class App {
     c.updateProjectionMatrix();
   }
 
+  /** A frame of a picture that is built up over many. */
+  private built(t: Temporal, exposing: boolean): void {
+    const { was, camera, renderer } = this;
+    // what moves by itself says so, and keeps a short memory (temporal.ts)
+    if (was.frames++ % 40 === 0) for (const g of [this.water.group, this.life.group, ...this.street.movers]) g.traverse((o) => {
+      for (const m of [(o as THREE.Mesh).material ?? []].flat()) if (!was.marked.has(m)) { was.marked.add(m); markMoving(m); }
+    });
+    // another place altogether has nothing to remember, and a frame of a long exposure is held by the shutter alone
+    if (exposing || this.posing || was.at.distanceTo(camera.position) > 60 || was.turn.angleTo(camera.quaternion) > 0.4) t.reset();
+    was.at.copy(camera.position);
+    was.turn.copy(camera.quaternion);
+    const size = renderer.getDrawingBufferSize(new THREE.Vector2()), s = this.world.getResolutionScale();
+    t.begin(renderer, Math.max(1, Math.floor(size.x * s)), Math.max(1, Math.floor(size.y * s)), exposing || this.posing || (this.shutter.open.value as number) > 0);
+    this.photo.shifted(camera);
+    this.finish.phase.value = chance.turn.value = t.phase.value;
+    this.pipeline.render();
+    t.end();
+  }
+
+  private posing = false;
+
+  /** A picture to keep, at any size: every pixel drawn in full `samples` times over, each time a part of a pixel aside, and the
+   *  mean of them. What is thinner than a pixel comes out as faint as it is, where one frame has it there or not. */
+  async still(width: number, height: number, samples = 24): Promise<HTMLCanvasElement> {
+    const { renderer, camera } = this, view = renderer.domElement, sum = new Uint32Array(width * height * 3);
+    const out = document.createElement('canvas'), g = out.getContext('2d', { willReadFrequently: true })!;
+    out.width = width; out.height = height;
+    this.busy = this.posing = true;
+    renderer.setPixelRatio(1);
+    this.world.setResolutionScale(1);
+    renderer.setSize(width, height, false);
+    camera.aspect = width / height;
+    camera.updateProjectionMatrix();
+    try {
+      for (let n = 0; n < samples; n++) {
+        await new Promise((r) => requestAnimationFrame(r));
+        this.draw();
+        g.drawImage(view, 0, 0);
+        const px = g.getImageData(0, 0, width, height).data;
+        for (let i = 0, j = 0; i < px.length; i += 4) { sum[j++] += px[i]; sum[j++] += px[i + 1]; sum[j++] += px[i + 2]; }
+      }
+      const im = g.createImageData(width, height);
+      for (let i = 0, j = 0; i < im.data.length; i += 4) { for (let c = 0; c < 3; c++) im.data[i + c] = Math.round(sum[j++] / samples); im.data[i + 3] = 255; }
+      g.putImageData(im, 0, 0);
+    } finally {
+      this.busy = this.posing = false;
+      this.temporal?.reset();
+      this.resize();
+    }
+    return out;
+  }
+
   draw(): void {
     this.lean();
     const e = this.exposing;
     if (e) this.clock = e.from + (e.seconds * e.n) / e.frames;
-    else if (!this.q.has('hold')) this.clock = performance.now() / 1000 - this.lost;
+    else if (!this.q.has('hold') && !this.q.has('still') && !this.posing) this.clock = performance.now() / 1000 - this.lost;
+    this.cliffs.update(this.camera, this.tall());
     this.terrain.update(this.camera, this.photo.fade.value > 0 || !this.show || this.show.rig.mode === 'stand' ? undefined : 0.0022);
     if (this.sky.update(this.camera)) this.light();
     this.trees.update(this.camera);
@@ -299,12 +392,13 @@ export class App {
     this.water.update(this.camera);
     this.rocks.update(this.camera);
     this.life.update(this.camera);
+    this.street.berth = !this.exposing && this.photo.distance < 1.5 ? 26 : 5;
     this.street.update(this.camera, this.clock);
     this.trimmings.update(this.camera, this.clock);
     this.rooftops.update(this.camera);
     this.photo.update(this.camera);
-    this.exposure.value = this.sky.exposure;
-    this.pipeline.render();
+    this.exposure.value.copy(this.sky.balance).multiplyScalar(this.sky.exposure);
+    this.temporal ? this.built(this.temporal, !!e) : this.pipeline.render();
     if (!e || e !== this.exposing) return;
     this.shutter.add(this.renderer);
     if (++e.n < e.frames) return;

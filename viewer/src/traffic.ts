@@ -26,6 +26,9 @@ export interface Car {
 
 const COMFORT = 2.2;
 
+/** Is it on a bridge, or just coming to one? */
+export const aloft = (c: Car): boolean => (c.turn ? c.turn.from.road.deck || c.turn.to.road.deck : c.lane.road.deck);
+
 export class Traffic {
   readonly cars: Car[] = [];
   /** cars on each lane, first in front */
@@ -34,7 +37,7 @@ export class Traffic {
   private readonly holds: { car: Car; turn: Turn }[][];
   private readonly entries: Lane[];
   /** people near a road, for drivers to look out for */
-  feet = new Cells<{ x: number; z: number; v: number }>(12);
+  feet = new Cells<{ x: number; z: number; v: number; walk?: { deck: boolean } }>(12);
   private outside: { car: Car; till: number }[] = [];
   private rolls = 0;
   private readonly f: At = { x: 0, z: 0, dx: 0, dz: 0 };
@@ -285,7 +288,7 @@ export class Traffic {
     const fx = Math.sin(c.yaw), fz = Math.cos(c.yaw), ahead_ = half + 2 + (c.v * c.v) / 5;
     let foot = false;
     if (c.patience >= 0) this.feet.near(c.x + fx * (half + 3), c.z + fz * (half + 3), 5, (o) => {
-      if (!o.v) return;
+      if (!o.v || (o.walk?.deck ?? false) !== aloft(c)) return;
       const ex = o.x - c.x, ez = o.z - c.z, f = ex * fx + ez * fz, h = Math.abs(ez * fx - ex * fz);
       if (f > half - 0.6 && f < ahead_ && h < c.wid / 2 + 0.3) { see(f - half - 0.4, 0); foot = true; }
     });

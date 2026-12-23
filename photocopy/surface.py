@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 
+import cv2
 import numpy as np
 import shapely
 from scipy import ndimage
@@ -234,6 +235,90 @@ def beach(sat: np.ndarray, sand: np.ndarray) -> np.ndarray:
     return np.where(sand[..., None], own * k, sat).astype(np.float32)
 
 
+TOLD = (10, 20, 30, 40, 60, 90, 95, 100)  # land covers that may change places where they meet: woods, scrub, grass, fields, bare ground, marsh, mangrove, moss
+
+
+def settled(cell: float, wc: np.ndarray, picture: np.ndarray | None = None) -> np.ndarray:
+    """The land cover with its ten-metre squares undone. Within a square's width of where two covers meet, each spot goes to the one it looks like in
+    the picture from the air, as each looks round there; without a picture the line wanders, as such lines do."""
+    if cell > 5:
+        return wc
+    r = 10 / cell
+    kinds = [v for v in TOLD if (wc == v).sum() > 30]
+    free = np.isin(wc, kinds)
+    if len(kinds) < 2:
+        return wc
+    lie = wc.astype(np.uint8)
+    size = 2 * int(round(1.1 * r)) + 1
+    meets = free & (ndimage.maximum_filter(np.where(free, lie, 0), size) != ndimage.minimum_filter(np.where(free, lie, 255), size))
+    blur = lambda v, m: cv2.GaussianBlur(v.astype(np.float32), (0, 0), m / cell)
+    rng = np.random.default_rng(5)
+    best, out = np.full(wc.shape, -np.inf, np.float32), wc.copy()
+    if picture is not None:
+        p = cv2.GaussianBlur(np.log(np.clip(picture, 0.01, 1)).astype(np.float32), (0, 0), max(0.7 / cell, 0.4))
+        look = np.dstack([p.mean(-1), 1.6 * (p[..., 0] - p[..., 1]), 1.6 * (p[..., 2] - p[..., 1])])
+    for v in kinds:
+        m = wc == v
+        say = np.log(blur(m, 6) + 0.01)
+        w = [cv2.resize(rng.standard_normal([max(2, int(np.ceil(n * cell / d)) + 1) for n in wc.shape]).astype(np.float32), wc.shape[::-1], interpolation=cv2.INTER_CUBIC) for d in (9, 3.5)]
+        say += (0.25 if picture is not None else 0.8) * w[0] + (0.15 if picture is not None else 0.45) * w[1]
+        if picture is not None:
+            sure = m & ~meets
+            sure = sure if sure.sum() > 300 else m
+            near, all_ = blur(sure, 30), look[sure].mean(0)
+            sure = sure.astype(np.float32)
+            of = np.dstack([(blur(look[..., b] * sure, 30) + 0.02 * all_[b]) / (near + 0.02) for b in range(3)])
+            say -= np.minimum((((look - of) / (0.28, 0.12, 0.12)) ** 2).sum(-1), 9) / 2 * 0.8
+        say = blur(say, 0.8)
+        take = meets & (say > best)
+        best[take], out[take] = say[take], v
+    return out
+
+
+def true_to(picture: np.ndarray, sat: np.ndarray, cell: float) -> np.ndarray:
+    """A picture from the air as reflectance: its display curve undone, and its colours those the satellite measured there, over every fifteen metres."""
+    a = np.clip(picture, 0, 1).astype(np.float32) ** 2.2
+    far = lambda v: cv2.GaussianBlur(v.astype(np.float32), (0, 0), 16 / cell)
+    return np.clip(a * np.clip(far(sat) / np.maximum(far(a), 0.01), 0.3, 3), 0.005, 0.95)
+
+
+def sharper(c: np.ndarray, picture: np.ndarray, cell: float) -> np.ndarray:
+    """A ring's colours with the fields, tracks and single bushes of a finer picture of it from the air: its own colours, the picture's shades."""
+    n = picture.shape[0]
+    a = (picture.astype(np.float32) / 255) ** 2.2 + 0.004
+    s = 9 / (cell * c.shape[0] / n)
+    fine = np.clip(a / cv2.GaussianBlur(a, (0, 0), s), 0.35, 2.4)
+    return np.clip(cv2.resize(c.astype(np.float32), (n, n), interpolation=cv2.INTER_LINEAR) * fine, 0.004, 0.95)
+
+
+def opened(cell: float, wc: np.ndarray, seen: np.ndarray, top: np.ndarray | None = None) -> np.ndarray:
+    """The land cover as fine as the picture from the air shows it: bare earth and gravel between the grass and the trees, green in the bare ground, and
+    no wood where the laser found no crown."""
+    if cell > 2:
+        return wc
+    v = cv2.GaussianBlur(seen, (0, 0), 0.9 / cell)
+    green, light = 2 * v[..., 1] / np.maximum(v[..., 0] + v[..., 2], 1e-4), v @ np.array([0.3, 0.6, 0.1], np.float32)
+    out, wild = wc.copy(), np.isin(wc, (10, 20, 30, 60, 100))
+    # dry grass is as pale as earth, so earth has to stand out from what is round it
+    about = cv2.GaussianBlur(light, (0, 0), 14 / cell)
+    bare = wild & (green < 1.14) & (light > 0.09) & (light > 1.12 * about)
+    lush = wild & (green > 1.22)
+    if top is not None:
+        crown = top > 2.5
+        clear = (wc == 10) & (cv2.distanceTransform((~crown).astype(np.uint8), cv2.DIST_L2, 3) * cell > 3)
+        out[clear] = 30
+        bare &= ~crown
+    else:
+        bare &= wc != 10
+    out[bare] = 60
+    out[lush & (wc == 60)] = 30
+    # nothing smaller than a table
+    for m, was in ((out == 60) & (wc != 60), np.where(wc == 10, 30, wc)), ((out == 30) & (wc == 60), wc):
+        small = m & ~(cv2.morphologyEx(m.astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8)) > 0)
+        out[small] = was[small]
+    return out
+
+
 def classify(grid: Grid, wc: np.ndarray | None, slope: np.ndarray, over: dict, sat: np.ndarray | None = None, bank: np.ndarray | None = None) -> np.ndarray:
     """The material of every cell: land cover, then land use, then roads and paths, then what is too steep to hold soil: rock,
     or bare earth where `bank` says there is no rock."""
@@ -366,16 +451,34 @@ def terraces(h: np.ndarray, cell: float, sat: np.ndarray | None = None) -> tuple
     one above another. A rough slope has steep places too, but not a flat one below each."""
     slope = lambda s: np.hypot(*np.gradient(ndimage.gaussian_filter(h, s / cell), cell))
     fine, broad = slope(.5), slope(6)
-    rise = (fine > 1.3 * broad + .1) & (fine > .8)
-    tread = fine < .55 * broad
+    rise = (fine > 1.2 * broad + .06) & (fine > .7)
+    tread = fine < .65 * broad
     k = max(3, int(24 / cell) | 1)
     share = lambda m: ndimage.uniform_filter(m.astype(np.float32), k)
     lab, n = ndimage.label(rise, np.ones((3, 3)))
     rise &= np.array([0] + [np.hypot(*(b.stop - b.start for b in q)) for q in ndimage.find_objects(lab)])[lab] * cell > 9
-    land = (broad > .25) & (broad < 1.3) & (share(rise) > .06) & (share(tread) > .10)
+    land = (broad > .25) & (broad < 1.3) & (share(rise) > .05) & (share(tread) > .10)
     if sat is not None:  # sea rocks come in steps as well, and nothing grows on them
         land &= greenness(sat, cell) > .1
     return rise & land, ndimage.binary_closing(land, iterations=max(1, int(4 / cell)))
+
+
+def brow(h: np.ndarray, face: np.ndarray, cell: float, sat: np.ndarray | None = None) -> np.ndarray:
+    """The rounded shoulder over a high cliff: earth on its way down, too steep for turf and still too flat for rock. 1 where it is bare,
+    2 where scrub holds on."""
+    out = np.zeros(h.shape, np.uint8)
+    if not face.any() or cell > 2:
+        return out
+    k = int(40 / cell) | 1
+    lo, hi = ndimage.minimum_filter(h, k), ndimage.maximum_filter(h, k)
+    slope = np.hypot(*np.gradient(ndimage.gaussian_filter(h, 1.5 / cell), cell))
+    wob = ndimage.gaussian_filter(np.random.default_rng(3).standard_normal(h.shape), 1.6 / cell)
+    wob /= max(float(wob.std()), 1e-6)
+    m = ~face & (hi - lo > 18) & (h - lo > .6 * (hi - lo)) & (ndimage.distance_transform_edt(~face) * cell < 24) & (slope > .36 + .06 * wob)
+    if sat is not None:
+        m &= greenness(sat, cell) < .5
+    out[m] = np.where(wob[m] > .5, 2, 1)
+    return out
 
 
 def greenness(sat: np.ndarray, cell: float) -> np.ndarray:
@@ -385,10 +488,8 @@ def greenness(sat: np.ndarray, cell: float) -> np.ndarray:
     return np.clip((g / np.maximum(r, .004) - .98) / .12, 0, 1)
 
 
-def unshade(sat: np.ndarray, cover: np.ndarray | None, ground: np.ndarray, cell: float, high: float, way: float, crown=None):
-    """Colour and cover with the shadows that hills and cliffs threw on the satellite's morning taken out. `high` degrees up stood the sun, toward `way` (radians
-    from north). What lay in the shade gets the light its lit neighbours had, band by band, since shade is blue as well as dark; and what the
-    map took for woods or water only because it was dark is what lies next to it in the light."""
+def shadow(ground: np.ndarray, cell: float, high: float, way: float) -> np.ndarray:
+    """Where the land itself stands before the sun, `high` degrees up toward `way` (radians from north)."""
     k = max(1, round(4 / cell))
     n = ground.shape[0] // k * k
     h = ground[:n, :n].reshape(n // k, k, n // k, k).mean((1, 3)) if k > 1 else ground
@@ -400,13 +501,21 @@ def unshade(sat: np.ndarray, cover: np.ndarray | None, ground: np.ndarray, cell:
         a, b = slice(max(0, -i), min(h.shape[0], h.shape[0] - i)), slice(max(0, -j), min(h.shape[1], h.shape[1] - j))
         over[a, b] = np.maximum(over[a, b], h[a.start + i:a.stop + i, b.start + j:b.stop + j] - d * t - h[a, b])
     dark = over > .6
+    if k > 1:
+        dark = np.pad(np.kron(dark, np.ones((k, k), bool)), ((0, ground.shape[0] - n), (0, ground.shape[1] - n)), mode="edge")
+    return dark
+
+
+def unshade(sat: np.ndarray, cover: np.ndarray | None, ground: np.ndarray, cell: float, high: float, way: float, crown=None):
+    """Colour and cover with the shadows that hills and cliffs threw on the satellite's morning taken out. `high` degrees up stood the sun, toward `way` (radians
+    from north). What lay in the shade gets the light its lit neighbours had, band by band, since shade is blue as well as dark; and what the
+    map took for woods or water only because it was dark is what lies next to it in the light."""
+    dark = shadow(ground, cell, high, way)
     if not dark.any():
         return sat, cover
     f = max(1, round(8 / cell))
     down = lambda q: q[: q.shape[0] // f * f, : q.shape[1] // f * f].reshape(q.shape[0] // f, f, q.shape[1] // f, f).mean((1, 3))
     up = lambda q: np.pad(ndimage.zoom(q, f, order=1, grid_mode=True, mode="nearest"), ((0, sat.shape[0] % f), (0, sat.shape[1] % f)), mode="edge") if f > 1 else q
-    if k > 1:
-        dark = np.pad(np.kron(dark, np.ones((k, k), bool)), ((0, sat.shape[0] - n), (0, sat.shape[1] - n)), mode="edge")
     # its pixels are ten metres wide, and lie up to as much again beside where they should
     off = ndimage.distance_transform_edt(~dark) * cell
     lum = sat @ np.array([.3, .6, .1], np.float32)

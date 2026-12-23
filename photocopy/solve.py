@@ -24,7 +24,7 @@ WORK = 1600  # the long side, in pixels, everything is measured at
 @dataclass
 class Fit:
     camera: Camera
-    method: str  # exif | given | skyline | edges | corners | pins
+    method: str  # exif | given | skyline | edges | corners | coast | pins
     rms_px: float | None = None  # at WORK pixels on the long side
     median_px: float | None = None
     points: int = 0
@@ -58,6 +58,8 @@ class Fit:
             return "none"
         if self.method in ("given", "corners"):
             return "medium"
+        if self.method == "coast":
+            return "high" if self.median_px < 8 and self.margin > 0.2 else "medium"
         if self.cover_px is not None and _covered(self.cover_px, self.lead_px):
             return "medium"  # the right place and direction; how the near ground lies is only as good as the survey
         if self.horizon > 0.62 and self.margin > 0.03 or self.explained > 0.30 and self.margin > 0.08:
@@ -606,7 +608,7 @@ def _clear(world, seen: Seen, cam: Camera, accuracy: float, log) -> Camera:
 
 # ------------------------------------------------------------------------------------------------ sliding onto the edges
 
-NAMES = ("x", "y", "z", "yaw", "pitch", "roll", "f")
+NAMES = ("x", "y", "z", "yaw", "pitch", "roll", "f", "kx", "ky")
 
 
 def _slide(seen: Seen, uv: np.ndarray, n: np.ndarray, reach: float) -> tuple[np.ndarray, np.ndarray]:
@@ -697,12 +699,12 @@ def refine(seen: Seen, cam: Camera, lines, sigma: dict, eye0: np.ndarray, reach:
 
 
 def solve(world, image: np.ndarray, *, vfov: float | None = None, fov_known: bool = False, bearing: float | None = None, bearing_sigma: float = 15.0, accuracy: float = 8.0, eye: float = 1.6,
-          at: tuple[float, float] = (0.0, 0.0), centre: tuple[float, float] | None = None, sky: np.ndarray | None = None, ignore: np.ndarray | None = None, pins: list | None = None, guess: Camera | None = None, lens: bool = False, tilt: float | None = None, roll: float = 0.0, near: np.ndarray | None = None, likely: np.ndarray | None = None, old: bool = False, log=print) -> Fit:
+          at: tuple[float, float] = (0.0, 0.0), centre: tuple[float, float] | None = None, sky: np.ndarray | None = None, ignore: np.ndarray | None = None, pins: list | None = None, guess: Camera | None = None, lens: bool = False, tilt: float | None = None, roll: float = 0.0, near: np.ndarray | None = None, likely: np.ndarray | None = None, old: bool = False, log=print, straightened: bool = False) -> Fit:
     """`at` is the given spot in world metres (east, south). `pins` are dicts with `world` (x, y, z) and `px` (x, y in the photo's own pixels).
     `near` is the depth network's reading of the photo (unfold.nearness): a second opinion on where the sky is, and a rough one on what is far.
     `likely` is what each part of it shows (parts.likely), which is compared with what the map has all round.
     `old` says that some of what the map has may have been built since."""
-    from . import corners, unfold
+    from . import corners, seaside, unfold
     h, w = image.shape[:2]
     s = WORK / max(h, w)
     H, W = round(h * s), round(w * s)
@@ -742,6 +744,15 @@ def solve(world, image: np.ndarray, *, vfov: float | None = None, fov_known: boo
             fit.camera, there = cam, nudged
         fit.explained, fit.horizon = there, horizon(seen, fit.camera, world)
         return fit
+
+    if guess is None and not P and (shore := seaside.shoreline(seen.rgb, ignore)):
+        k = shore.width / W
+        some = seaside.find(world, shore, f0 * k, fov_known, at, accuracy, eye, (cx * k, cy * k), bearing, bearing_sigma, log)
+        if some and seaside.sure(*some[1:]):
+            fit.camera, fit.method, fit.median_px, fit.points = some[0].scaled(W), "coast", some[1] / k, len(shore.x)
+            fit.margin, fit.moved_m = some[2] / seaside.OUT, math.hypot(some[0].x - at[0], some[0].z - at[1])
+            fit.explained, fit.horizon = agreement(seen, fit.camera, lines(fit.camera)), horizon(seen, fit.camera, world)
+            return fit
 
     # --- which way
     if guess is None and len(P) < 2:
@@ -870,6 +881,8 @@ def solve(world, image: np.ndarray, *, vfov: float | None = None, fov_known: boo
     if likely is not None and drawn is seen and not fit.settled and horizon(seen, cam, world) > 0.4:
         from . import match
         moved = match.ashore(world, cam, likely, at, accuracy, log)
+        if moved is None and not any(math.hypot(q["world"][0] - cam.x, q["world"][2] - cam.z) < 400 for q in P):
+            moved = match.on_road(world, cam, likely, at, accuracy, log)
         if moved is not None:
             was, eye0 = cam, np.array([moved.x, moved.y, moved.z])
             cam, again = refine(seen, moved, lines, angle | foc | dict(x=0.3, y=0.2, z=0.3), eye0, 4.5, P, rounds=3)
@@ -877,6 +890,14 @@ def solve(world, image: np.ndarray, *, vfov: float | None = None, fov_known: boo
                 cam = was
             else:
                 info = again
+    if straightened and not P and len(info["residual"]) > 400:
+        found = drawn is not seen
+        where = replace(cam, x=at[0], z=at[1], y=world.footing(*at) + eye) if found else cam
+        got = _straightened(world, seen, hulls(seen, near) if found else None, cam, where, lines, angle | foc | (dict(x=4.0, y=0.7, z=4.0) if found else move),
+                            np.array([where.x, where.y, where.z]), log)
+        if got:
+            (cam, info), drawn = got, seen
+            log("  its perspective was straightened by hand; taken back")
     if drawn is not seen:
         fit.cover_px = 2 * cover(world, hulls(seen, near), cam)[0]
     fit.camera = cam
@@ -899,6 +920,67 @@ def solve(world, image: np.ndarray, *, vfov: float | None = None, fov_known: boo
     fit.moved_m = math.hypot(cam.x - at[0], cam.z - at[1])
     fit.debug.update(info=info)
     return fit
+
+
+def _drape(world, U: Hulls, c: Camera, sigma: dict, rounds: int = 8) -> Camera:
+    """The camera eased until the world's outlines lie on the photo's and the photo's on the world's, each drawn to its nearest, from forty pixels off
+    down to eight."""
+    from scipy.spatial import cKDTree
+    h, w = U.edge.shape
+    first, names = c, list(sigma)
+    E = [np.column_stack(np.nonzero(m)[::-1]) * 2.0 + 1 for m in (U.edge & U.top, U.edge & ~U.top)]
+    T = [cKDTree(e) if len(e) > 9 else None for e in E]
+    for it in range(rounds):
+        reach = 40 * 0.2 ** (it / (rounds - 1))
+        half = math.degrees(math.atan(w / c.f)) + 8
+        L = _dry(world, sight.silhouettes(sight.fan(world, c.position, c.yaw - half, c.yaw + half, max(0.1, half / 110), far=30000)))
+        uv, d = c.project(L.P)
+        ok = (d > 0.5) & (uv > -20).all(1) & (uv < (2 * w + 20, 2 * h + 20)).all(1)
+        at = np.clip((uv / 2).astype(int), 0, (w - 1, h - 1))
+        ok &= ~U.hole[at[:, 1], at[:, 0]]
+        P, K, uv = L.P[ok], np.minimum(L.kind[ok], 1), uv[ok]
+        A, B, W = [], [], []
+        for q in (0, 1):
+            p, u = P[K == q], uv[K == q]
+            if len(p) < 10 or T[q] is None:
+                continue
+            for a, b, off in ((p, *(lambda D, i: (E[q][i], D))(*T[q].query(u))), (*(lambda D, i: (p[i], E[q], D))(*cKDTree(u).query(E[q])),)):
+                A.append(a), B.append(b), W.append((off < 3 * reach) / len(a))
+        if not A:
+            return c
+        A, B, W = np.concatenate(A), np.concatenate(B), np.sqrt(400 * np.concatenate(W))
+        now = c
+        make = lambda v: replace(now, **{k: getattr(now, k) * math.exp(q * s) if k == "f" else getattr(now, k) + q * s for (k, s), q in zip(sigma.items(), v)})
+
+        def cost(v):
+            m = make(v)
+            e = ((m.project(A)[0] - B) ** 2).sum(1) / reach**2
+            strayed = [(math.log(getattr(m, k) / getattr(first, k)) if k == "f" else getattr(m, k) - getattr(first, k)) / sigma[k] for k in names]
+            return np.append(W * np.sqrt(np.log1p(e)), strayed)
+        c = make(least_squares(cost, np.zeros(len(names)), x_scale=0.3, max_nfev=25).x)
+    return c
+
+
+def _straightened(world, seen: Seen, U: Hulls | None, cam: Camera, start: Camera, lines, sigma: dict, eye0: np.ndarray, log) -> tuple[Camera, dict] | None:
+    """A photo whose uprights were set upright by hand, or a leaning horizon pulled level, is no lens's picture any more: it grows toward one side. The
+    camera with that growth free, if the photo's edges clearly ask for it."""
+    good = lambda c: agreement(seen, c, lines(c)) + horizon(seen, c, world)
+
+    def eased(c, sigma):
+        if U is not None:
+            c = _drape(world, U, c, sigma)
+        for reach in (16, 8, 5) if U is not None else (22, 12, 5):
+            c, i = refine(seen, c, lines, sigma, eye0, reach, rounds=2)
+        return good(c), c, i
+    was = good(cam)
+    if was > 1.7:
+        return None
+    was = max(was, eased(start, sigma)[0])
+    best = max((eased(replace(start, kx=kx, ky=ky), sigma | dict(kx=0.25, ky=0.25)) for kx, ky in ((-0.3, 0), (0.3, 0), (0, -0.3), (0, 0.3))), key=lambda q: q[0])
+    now, c, info = best
+    grows = math.hypot(c.kx * c.width, c.ky * c.height) / c.f
+    log(f"  straightened by hand? {grows:.0%} would explain {now / 2:.0%} of the edges, against {was / 2:.0%}")
+    return (c, info) if now > was + 0.1 and grows > 0.06 else None
 
 
 def _shuffle(world, seen: Seen, cam: Camera, lines, accuracy: float, eye: float, log) -> Camera:

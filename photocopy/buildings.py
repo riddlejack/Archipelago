@@ -273,7 +273,7 @@ def build_one(j: Job):
         done = (max(float(np.max(b.top(*np.asarray(b.poly.exterior.coords)[:, :2].T))) for b in blocks), seen, all(b.kind == FLAT for b in blocks))
     if not M.T:
         return None
-    return *M.arrays(), *done, M.items
+    return *M.arrays(), *done, M.items, j.tags.get("towers")
 
 
 def shape(j: Job, rng) -> tuple[list[Block], bool]:
@@ -732,7 +732,7 @@ def colours(j: Job, rng, pitched: bool) -> dict:
         roof = roof * (.065 / roof.mean()) ** .8
     if skin == fa.BRICK:  # bricks are browner and darker than their name
         wall = (wall * .78 + float(wall @ (.21, .72, .07)) * .22) * .92
-    own, cover = np.random.default_rng(j.seed + 3), 0
+    own, cover = np.random.default_rng(j.seed + 3), p.get("cover") or 0
     if not pitched and roof_skin == fa.FELT and f.wall != fa.SHEDS and not p.get("look"):
         cover, tone = rooftops.skin(j, p, own)
         roof = tone if told is None else told
@@ -757,10 +757,13 @@ def assemble(jobs: list[Job], keys: list[str], workers: int | None = None) -> di
     out = {k: [] for k in ("position", "normal", "uv", "kind", "row", "index", "building", "rows", "facts", "spans")}
     nv = nt = nr = 0
     things: list[tuple] = []
+    told: dict = {}
     for j, key, r in zip(jobs, keys, res):
         if r is None:
             continue
-        P, N, U, K, R, T, rows, top, seen, flat, items = r
+        P, N, U, K, R, T, rows, top, seen, flat, items, towers = r
+        if towers and j.near and j.laser is None:
+            told[key] = towers
         i = len(out["facts"])
         things += items
         rng = np.random.default_rng(j.seed + 1)
@@ -780,7 +783,7 @@ def assemble(jobs: list[Job], keys: list[str], workers: int | None = None) -> di
         return {}
     spans = out.pop("spans")
     facts = np.array(out.pop("facts"), np.float32)
-    return {k: np.concatenate(v) for k, v in out.items()} | dict(facts=facts, spans=spans, items=np.array(things, np.float32).reshape(-1, rooftops.EACH))
+    return {k: np.concatenate(v) for k, v in out.items()} | dict(facts=facts, spans=spans, items=np.array(things, np.float32).reshape(-1, rooftops.EACH), towers=told)
 
 
 def _footprints(w) -> list[tuple[dict, object, bool]]:
@@ -944,19 +947,32 @@ def _surroundings(w, near: list[tuple[object, float]]) -> list[np.ndarray]:
     return out
 
 
+def era(w: World) -> int:
+    """The year the houses are to look like: the world's own, or that of the old photos it was built to match."""
+    old = w.data.get("eras") or {}
+    return min(w.when.year, max(old.values())) if old else w.when.year
+
+
 def raise_all(w, log) -> None:
     """Every building of a world: w.data gets `buildings` (the mesh), `footprints` and `footprint_keys`."""
     lat, lon = w.frame.lat, w.frame.lon
     where = fa.region(w.place, lat, lon, w.origin_elevation)
     from . import landmarks
     raw = []
-    said = fronts.merge(w)
-    found = [q for q in _footprints(w) if not said.get(q[0]["id"], {}).get("gone")]
+    said, year = fronts.merge(w), era(w)
+    # the foot of a hung bridge's tower is on the map as a house; the bridge brings its own
+    towers = [b.outline for b in w.data.get("bridges") or [] if b.kind in ("suspension", "stayed", "towers", "anchorage") and b.outline is not None]
+    if towers:
+        from .bridges import supports
+        towers = [shapely.union_all([b, *(p for p in supports(w) if p.intersects(b))]) for b in towers]
+    found = [q for q in _footprints(w) if q[0].get("class") != "bridge_structure" and not said.get(q[0]["id"], {}).get("gone")]
     for p, poly, near in _apart(w, found, landmarks.know(w, found)):
         poly = shapely.make_valid(poly.simplify(0.06 if p.get("what") else 0.25 if near else 0.8))
         if poly.geom_type != "Polygon":
             poly = max((q for q in getattr(poly, "geoms", []) if q.geom_type == "Polygon"), key=lambda q: q.area, default=None)
         if poly is None or poly.area < 3:
+            continue
+        if any(poly.intersection(b).area > .6 * poly.area for b in towers):
             continue
         xy = np.asarray(poly.exterior.coords)[:-1]
         raw.append((p, shapely.Polygon(poly.exterior.coords, [h for h in poly.interiors if shapely.Polygon(h).area > 6]), near, xy))
@@ -1008,13 +1024,13 @@ def raise_all(w, log) -> None:
             kin, fam = landmarks.look(what, p, where, poly.area, seed, w.place.get("cc") or "", lat)
             if p.get("belled") and kin.tower:
                 kin = replace(kin, tower=None)
-            p = {**p, "look": kin}
+            p = {**p, "look": kin, "seen_towers": (said.get(key) or {}).get("towers")}
             fam = fronts.painted(said.get(key), fam)
             guess = guess or float(np.clip(0.26 * math.sqrt(poly.area) + 6, 7, 21))
         else:
-            fam = fa.choose(p, guess or seen or 8, poly.area, where, rng, block, bool(lone), bool(count > 160))
+            fam = fa.choose(p, guess or seen or 8, poly.area, where, rng, block, bool(lone), bool(count > 160), year)
             read = said.get(key) or {}
-            fam = fronts.told(said.get(key), fam, where, (guess or seen or 8) >= 13.5)
+            fam = fronts.told(said.get(key), fam, where, (guess or seen or 8) >= 13.5, year)
             if read.get("height"):  # the photo saw how high it stands
                 guess, seen = read["height"], None
         if seen and fam.wall in (fa.PUNCHED, fa.CURTAIN):  # whole floors
@@ -1056,7 +1072,8 @@ def raise_all(w, log) -> None:
             mesh["rows"] = np.vstack([W, S])
         mesh["shops"] = [dict(n=s["name"], k=s["kind"], c=s["colour"]) for s in shops]
         mesh["shop_row"] = first
-        q, n = mesh["facts"][:, 36], len(mesh["facts"])
+        q = mesh["facts"][[not s[0].startswith("terrace wall/") for s in mesh["spans"]], 36]
+        n = len(q)
         m, h = int((q == 1).sum()), int((q == 0.5).sum())
         if m:
             w.note("roof shapes and heights", "surveyed", "USGS LiDAR", f"{m:,} of {n:,} buildings")
@@ -1071,7 +1088,7 @@ def raise_all(w, log) -> None:
         w.note("building outlines", "mapped", "Overture Maps", f"{n - plots:,}")
         if plots:
             w.note("building outlines", "inferred", heights.CREDIT[0], f"{plots:,} houses where satellite pictures show buildings and no map has drawn any: where one ends and the next begins is guessed, and boxes drawn by a machine were let out to meet their neighbours")
-        if marks := sum(bool(j.tags.get("look")) for j in jobs):
+        if marks := sum(bool(j.tags.get("look")) and j.tags.get("what") != "terrace wall" for j in jobs):
             w.note("churches, palaces, towers and other landmarks", "invented", "", f"{marks:,}: outline, mapped parts and height are real where the map or the laser has them; mouldings, windows, caps and statues follow the kind of building and the region")
         w.note("facades", "invented", "", "windows, doors, balconies, colours and the shops without a name follow each building's type, height and region, not its real face")
         if len(mesh["items"]):
@@ -1079,9 +1096,11 @@ def raise_all(w, log) -> None:
         if any(s["name"] for s in shops):
             w.note("shop names", "mapped", "Overture Maps", f"{sum(bool(s['name']) for s in shops):,} real names; the signs they are painted on are invented")
     w.data["buildings"] = mesh
-    w.data["footprints"] = [(j.poly, j.height, j.near) for j in jobs]
-    w.data["footprint_keys"] = keys
-    w.data["footprint_laser"] = {k for j, k in zip(jobs, keys) if j.laser is not None}  # their roofs were measured: no photo knows better
+    w.data["towers"] = mesh.pop("towers", {})  # for a photo to measure (fronts.towers)
+    stands = [i for i, j in enumerate(jobs) if not j.tags.get("bridge") and not keys[i].startswith("terrace wall/")]  # a bridge has air under it, and is in w.data["bridges"]; a terrace wall is ground
+    w.data["footprints"] = [(jobs[i].poly, jobs[i].height, jobs[i].near) for i in stands]
+    w.data["footprint_keys"] = [keys[i] for i in stands]
+    w.data["footprint_laser"] = {keys[i] for i in stands if jobs[i].laser is not None}  # their roofs were measured: no photo knows better
 
 
 SLENDER = {"tower", "chimney", "lighthouse", "monument", "silo", "church", "cathedral", "minaret", "bell_tower", "storage_tank", "water_tower", "windmill", "obelisk", "mosque"}

@@ -333,10 +333,12 @@ def hours(p, a, strangers: float = 0.) -> dict[str, np.ndarray]:
         meals = meals * np.where((HOUR > dawn - 1) & (HOUR < dusk - .1), 1 - .95 * p.fast, 1) + 1.1 * _bump(dusk + .6, .8)
     out["meals"] = meals * np.maximum(sit, .15 * (a.feels > 5))
     out["evening"] = (_span(min(stop + 1 - 1.5 * p.rest, dusk - 1.2), bed - .6, 1.4) * (.55 + .45 * _bump(dine + 1.6, 1.6))) * warm
+    out["halqa"] = _span(max(dusk - 3.5, 14.5), bed - .3, 1.6) * (.6 + .4 * _bump(dusk + 1.5, 2)) * warm
     out["night"] = _span(dine + 1, bed + 2.2, 1.6) * (.45 + .55 * _bump(min(dine + 3.2, bed), 2.0))
     out["worship"] = np.zeros(24)
     out["mosque"], out["church"] = prayers(p, a), (_bump(7.8 if p.cc in ("ET", "ER") else 9.4 if p.part == "africa" else 10.6, 1.5 if p.part == "africa" else 1.0) + .45 * _bump(18.4, .7) if p.week == 0 or (p.feast and not p.pious) else .5 * _bump(8.2, .8) + .6 * _bump(18.2, .8) + .16 * _span(9, 18))
     out["temple"] = _bump(dawn + .9, 1.1) + .8 * _bump(dusk + .3, 1.0) + .30 * _span(dawn, dusk + 1.5)
+    out["dusk"] = _bump(dusk + .35, .55) if 0 < dusk < 24 else np.zeros(24)
     out["synagogue"] = _bump(9.8, 1.2) if p.week == 6 else _bump(dusk - .4, .7) if p.week == 5 else .6 * _bump(7.2, .7) + .6 * _bump(dusk, .6)
     main = "mosque" if p.pious else "temple" if p.rc == "ID-BA" else "synagogue" if p.cc == "IL" else "temple" if p.cc in ("IN", "NP", "BT", "LK", "MM", "TH", "LA", "KH", "MN", "JP", "TW", "CN", "VN", "MU", "KR", "HK", "MO") else "church"
     out["worship"] = out[main]
@@ -354,6 +356,8 @@ def hours(p, a, strangers: float = 0.) -> dict[str, np.ndarray]:
     out["sights"] = _span(9.4, 18, 1.2) * (.62 + .38 * np.maximum(_bump(11.3, 1.2), _bump(15.2, 1.7))) * rest * warm + .25 * stroll * _bump(dine + .6, 1.4)
     # where most of those about have come to see the place, its streets keep their hours
     out["street"] = (1 - strangers) * out["street"] / max(out["street"].max(), 1e-6) + strangers * (out["sights"] + .75 * stroll * _bump(dine + 1, 1.7) * warm)
+    # somebody is always on the way home or to an early shift
+    out["street"] = np.maximum(out["street"] / max(out["street"].max(), 1e-6), (.003 + .017 * town ** 2 + .02 * awake_city) * warm)
     low = _bump(dusk - .7, .75) if 0 < dusk < 24 else 0
     out["view"] = .5 * out["sights"] / max(out["sights"].max(), 1e-6) + low + .16 * (_bump(dawn + .4, .5) if 0 < dawn else 0)
     trade = {"east-asia": (6.2, .75), "south-east-asia": (6.3, .85), "south-asia": (10.5, .95), "middle-east": (10.8, .85), "gulf": (9.5, 1.2), "africa": (10.5, .25), "inner-asia": (11, .1), "latin-america": (10.6, .15), "caribbean": (9.5, .15)}.get(p.part, (10.8, 0))
@@ -597,6 +601,11 @@ def pull(w, p) -> tuple[float, float, float]:
     return float(np.clip(v, 0, .93)), n / ((2 * w.grids[0].half / 100) ** 2) / 5., 1 - math.exp(-drawn / 45)
 
 
+def full(p, strangers: float, fame: float) -> float:
+    """`town` where people go to look: a famous village has a city's crowd in its three streets."""
+    return max(p.town, min(1.35 * fame ** 2 * strangers ** .5, 1))
+
+
 def walked(p) -> float:
     """1 where one goes on foot, less where one drives to the next corner."""
     return 1. if p.city in WALKED else CARS.get(p.cc, 1.)
@@ -604,7 +613,7 @@ def walked(p) -> float:
 
 def street(p, a, strangers: float, close: float, fame: float) -> float:
     """How busy pavements are beside a usual town's at the same hour; the hour itself is in `hours`."""
-    k = np.interp(p.town, [0, .3, .6, 1], [.30, .6, 1, 1.55]) * CROWDED.get(p.part, 1.)
+    k = np.interp(full(p, strangers, fame), [0, .3, .6, 1], [.30, .6, 1, 1.55]) * CROWDED.get(p.part, 1.)
     k *= walked(p)
     k *= np.interp(close, [0, .2, 1, 3, 10], [.75, .9, 1, 1.15, 1.4])
     k *= 1 + max(strangers - .1, 0) * (.5 + .9 * fame)
@@ -631,7 +640,7 @@ def gather(w) -> SimpleNamespace:
     h = hours(p, a, strangers)
     k = kin(p, a, strangers)
     s = street(p, a, strangers, close, fame)
-    spots = folk_spots.find(w, SimpleNamespace(**p.__dict__, strangers=strangers, close=close, fame=fame, walked=walked(p), busy=s), a, h, k) if p.cc != "AQ" or strangers else []
+    spots = folk_spots.find(w, SimpleNamespace(**p.__dict__, strangers=strangers, close=close, fame=fame, walked=walked(p), full=full(p, strangers, fame), busy=s), a, h, k) if p.cc != "AQ" or strangers else []
     return SimpleNamespace(place=p, air=a, hours=h, kin=k, street=s, strangers=strangers, close=close, fame=fame, spots=spots)
 
 

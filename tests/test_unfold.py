@@ -5,6 +5,7 @@ import numpy as np
 import pytest
 
 from photocopy import unfold as U
+from photocopy.camera import Camera
 
 POST = 14.0
 
@@ -106,3 +107,72 @@ def test_an_edited_photo_does_not_repaint_the_place():
     # the cliff beside them: its rock keeps its own colour too
     rock = dict(light=0.2, hue=[float(x) for x in push((0.1, -0.3))], own=[0.1, -0.3], beds=None, n=20000)
     assert np.abs(dress.left(one, rock["hue"], rock["own"], most=0.24)).max() < 0.12
+
+
+def test_a_wood_across_the_river_stands_upright():
+    from types import SimpleNamespace
+
+    from photocopy import unfold
+    from photocopy.camera import Camera
+    # twenty metres of trees begin a hundred metres off; the network has their tops leaning a third farther back
+    c = Camera(300, 200, 0.0, 2.0, 0.0, 0, 4, 0, 400.0)
+    height = lambda x, z, what="ground": np.where((np.asarray(z, float) < -100) & (what == "top"), 20.0, 0.0) * np.ones(np.shape(np.atleast_1d(x)))
+    w = SimpleNamespace(height=lambda x, z, what="ground": np.atleast_1d(height(x, np.atleast_1d(z), what)))
+    Y, X = np.mgrid[0:200, 0:300]
+    top, foot = c.project(np.array([[0, 20.0, -100.0]]))[0][0, 1], c.project(np.array([[0, 0.0, -100.0]]))[0][0, 1]
+    stands = (Y > top) & (Y < foot - 2)
+    lean = 1 / (100 * (1 + 0.33 * (foot - Y) / (foot - top)))
+    q = np.where(stands, lean, 0).astype(np.float32)
+    out, on = unfold.by_crowns(w, c, q, stands)
+    assert on[stands].mean() > 0.97
+    P = c.rays(np.column_stack([X[on] + .5, Y[on] + .5]))
+    z = P[:, 2] / (P @ -c.rotation()[:, 2]) / out[on]
+    assert np.abs(z + 100).max() < 4
+
+
+def test_nothing_is_seen_through_measured_ground(stood):
+    u = stood["u"]
+    if u["measured"]:
+        stands = (u["near"] > 0) & ~u["lies"]
+        assert (u["land"][stands] > 1.3 * u["near"][stands]).mean() < 0.05
+
+
+def test_a_bank_that_faces_the_camera_wears_the_photo(world, camera, monkeypatch):
+    """Brush on a cut bank, which the network reads as beyond it: the photo stands on the bank, not behind it or nowhere."""
+    h, w = 420, 630
+    truth = U.ground
+
+    def ground(world, c, px, *more):
+        q = truth(world, c, px, *more)
+        return np.where((px[:, 0] < 0.3 * c.width) & (px[:, 1] > 0.6 * c.height), 1 / 6, q)
+    c = camera.scaled(w)
+    c.cy, c.height = c.cy * h / c.height, h
+    Y, X = np.mgrid[0:h, 0:w] + 0.5
+    near = truth(world, c, np.column_stack([X.ravel(), Y.ravel()])).reshape(h, w)
+    bank = (X < 0.3 * w) & (Y > 0.6 * h)
+    near[bank] = 1 / 9
+    monkeypatch.setattr(U, "ground", ground)
+    monkeypatch.setattr(U, "nearness", lambda image: (near * 7.3).astype(np.float32))
+    world = replace(world, data={**world.data, "scans": [object(), None]})
+    u = U.unfold(world, camera, np.zeros((h, w, 3), np.uint8), log=lambda s: None)
+    on = u["near"][int(0.68 * h):h - 8, 8:int(0.27 * w)]
+    assert u["measured"] and (np.abs(1 / np.maximum(on, 1e-6) - 6) < 0.4).mean() > 0.95
+
+
+def test_a_gate_the_network_bends_stands_up_straight():
+    """Two posts and a beam nine metres off, turned a little, read as leaning and bulging."""
+    from scipy import ndimage
+    c = Camera(x=0, y=1.6, z=0, yaw=0, pitch=0, roll=0, f=500, cx=400, cy=300, width=800, height=600)
+    m = np.zeros((600, 800), bool)
+    m[100:400, 200:216] = m[100:400, 600:616] = m[110:124, 200:616] = True
+    x = (np.arange(800) + .5 - 400) / 500
+    true = np.broadcast_to((1 + .3 * x) / 9, m.shape)  # an upright plane
+    y = np.linspace(0, 1, 600)[:, None]
+    bent = np.where(m, true * (1 + .12 * np.sin(5 * y)), 0).astype(np.float32)
+    lab, n = ndimage.label(m)
+    q = bent.copy()
+    assert U._upright(q, lab, ndimage.find_objects(lab), np.bincount(lab.ravel()), c) == 1
+    off = lambda v: np.abs(v[m] / true[m] - 1)
+    assert off(q).max() < .1 < off(bent).max()  # its foot on the ground sets the rest right
+    for post in (slice(200, 216), slice(600, 616)):  # and each post as far off at its top as at its foot
+        assert np.ptp(q[130:390, post].mean(1)) < 1e-4

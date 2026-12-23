@@ -274,8 +274,7 @@ def lay(rig: Rig, dots: stereo.Dots, folder: Path, line, ring: bool, low: float,
         return None
     if ground is not None:  # what no two photos measured keeps the survey's shape
         f = rockface.bridge(f, rockface.drape(rockface.hang(line, cell, low - 2, high + 2, ring=ring), *ground, reach=reach).stand)
-    b, w = f.blur(f.stand, .25)
-    f.stand = np.where(np.isfinite(f.stand), b, np.nan).astype(np.float32)
+    f = rockface.calm(f)
     seen, by = [], []
     others = solid(P[dots.err < .5])
     f.data["normals"] = f.normals()
@@ -304,6 +303,9 @@ def lay(rig: Rig, dots: stereo.Dots, folder: Path, line, ring: bool, low: float,
         seen, moved = rockface.nudge(f, seen, colour, looks)
         colour, count, apart, looks = rockface.agree(seen)
         f.data["moved"] = moved
+    if len(seen) > 2:  # a branch in front or a patch of evening sun is one photo's, not the rock's
+        seen, f.data["dropped"] = rockface.steady(f, seen, looks)
+        colour, count, apart, looks = rockface.agree(seen)
     best = np.max([w for _, w in seen], 0)
     sure = np.clip(best * 2, 0, 1) * np.clip(1.3 - apart / .5, 0, 1) * np.where(count >= 3, 1, np.where(count == 2, .7, .35))
     sure = np.where(np.isfinite(f.stand), sure, 0)
@@ -313,6 +315,11 @@ def lay(rig: Rig, dots: stereo.Dots, folder: Path, line, ring: bool, low: float,
         s = rig.shots[n]
         grain = np.where(w > .05, np.minimum(grain, np.linalg.norm(f.points() - s.eye, axis=-1) / s.f), grain)
     f.data["grain"] = np.maximum(grain, f.cell)
+    f.data["light"] = np.zeros(f.shape, np.float32)
+    if cell < .3:  # ledges and pits too small to be matched still show by their light
+        f.data["light"], shade = rockface.from_light(colour, np.where(sure > .2, sure, 0), cell)
+        f.stand = f.stand + f.data["light"]
+        colour = colour * np.exp(-.4 * shade)[..., None]
     f.data.update(colour=colour, sure=sure, count=count, by=by, looks=looks, credit=[dict(file=n, **(credits or {}).get(n, {})) for n in by])
     return f
 
@@ -378,6 +385,6 @@ def recover(folder: Path, out: Path, frame=None, survey=None, known: dict[str, S
     out.mkdir(parents=True, exist_ok=True)
     for i, f in enumerate(faces):
         rockface.save(f, out / f"face-{i}.npz", f.data["colour"], f.data["sure"], f.data["credit"], (frame.lat, frame.lon, 0.0) if frame else (0, 0, 0),
-                      grain_m=f.data["grain"].astype(np.float16))
+                      grain_m=f.data["grain"].astype(np.float16), light_relief=f.data["light"].astype(np.float16))
     (out / "photos.json").write_text(json.dumps(sorted({c["file"] for f in faces for c in f.data["credit"]}), indent=1))
     return faces

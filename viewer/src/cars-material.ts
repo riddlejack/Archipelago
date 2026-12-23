@@ -48,7 +48,7 @@ const pick = (list: number[], t: N): N => {
   for (let i = 1; i < list.length; i++) v = mix(v, c(list[i]), step(i, t.mul(list.length)));
   return v;
 };
-const TRIMS = [0x19191b, 0x2c2c2e, 0x7c6f5c, 0x38383a], SKINS = [0xc68863, 0x8a5535, 0xe0b090, 0x5a3424, 0xa96f4c], CLOTHES = [0x1a1c22, 0x4a5060, 0x2a3a5a, 0x8a8478, 0x5a2a2a];
+const TRIMS = [0x19191b, 0x2c2c2e, 0x7c6f5c, 0x38383a], SKINS = [0xb98a70, 0x80584a, 0xcfa890, 0x553a30, 0x9c705a], CLOTHES = [0x1a1c22, 0x4a5060, 0x2a3a5a, 0x8a8478, 0x5a2a2a];
 
 /** What a ray that enters the glass at o along d meets: rgb, and how much of it is the far side's daylight. */
 function cabin(sh: Shape, sheet: Sheet, side: (a: N, b: N) => N, o: N, d: N, hash: N, driver: N, rhd: boolean): N {
@@ -100,7 +100,11 @@ function cabin(sh: Shape, sheet: Sheet, side: (a: N, b: N) => N, o: N, d: N, has
     for (const [i, x] of [hand, -hand].entries()) If(driver.mul(i ? step(0.62, fract(hash.mul(7.31))) : 1).greaterThan(0.5), () => {
       const who = fract(hash.mul(11.7 + i * 5.3)), head = vec3(seatX.mul(x), belt.add(0.27), z0.add(0.18)), tH = ball(head, vec3(0.078, 0.115, 0.095));
       const hair = max(step(head.y.add(0.045), o.y.add(d.y.mul(tH))), step(o.z.add(d.z.mul(tH)), head.z.sub(0.03)));
-      hit(tH, mix(pick(SKINS, who), vec3(0.015), hair));
+      // eyes, brows and a mouth, no more than one makes out through the glass; the roof keeps the light off the brow
+      const f = o.add(d.mul(tH)).sub(head).div(vec3(0.078, 0.115, 0.095)).toVar(), fx = abs(f.x);
+      const eyes = step(abs(fx.sub(0.40)), 0.17).mul(step(abs(f.y.sub(0.10)), 0.065)), brow = step(abs(fx.sub(0.42)), 0.24).mul(step(abs(f.y.sub(0.27)), 0.045)), mouth = step(fx, 0.27).mul(step(abs(f.y.add(0.47)), 0.035));
+      const features = max(eyes, max(brow, mouth.mul(0.5))).mul(step(0.2, f.z)).mul(0.75), form = f.y.mul(-0.12).add(0.72).sub(smoothstep(0.55, 1, fx).mul(0.22));
+      hit(tH, mix(pick(SKINS, who).mul(form).mul(oneMinus(features)), vec3(0.015), hair));
       hit(ball(vec3(seatX.mul(x), belt.sub(0.1), z0.add(0.08)), vec3(0.21, 0.3, 0.13)), pick(CLOTHES, fract(who.mul(3.7))));
     });
     return vec4(col, open);
