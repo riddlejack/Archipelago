@@ -49,7 +49,7 @@ export function headAt(kit: Kit, clock: N, level: 0 | 1 | 2, from: N, kind: N, l
       // what the face is doing: lids, smile, mouth, brows
       const talk = step(1024, hands.mod(2048)).mul(smoothstep(-0.2, 0.3, sin(clock.mul(0.83).add(seed)))), say = sin(clock.mul(13).add(seed)).mul(0.5).add(sin(clock.mul(7.3).add(seed.mul(2.1))).mul(0.5)).add(0.35).clamp(0, 1).mul(talk);
       talks.assign(talk); const mood = last.z, slow = sin(clock.mul(0.31).add(seed.mul(1.7))).mul(0.5).add(0.5);
-      w = vec4(max(blinking(clock, seed), own(seed, 3.7).mul(0.11).sub(0.01).add(smoothstep(0.6, 0.95, look(8).w).mul(0.08))), mood.mul(slow.mul(0.6).add(0.4)).add(0.24), say.mul(0.62).sub(oneMinus(talk).mul(0.10)), talk.mul(slow).mul(0.6).add(mood.mul(0.15)).add(0.22)).toVar();
+      w = vec4(max(blinking(clock, seed), own(seed, 3.7).mul(0.11).sub(0.01).add(smoothstep(0.6, 0.95, look(8).w).mul(0.08))), mood.mul(slow.mul(0.6).add(0.4)).add(0.18), say.mul(0.62).sub(oneMinus(talk).mul(0.10)), talk.mul(slow).mul(0.6).add(mood.mul(0.15)).add(0.22)).toVar();
     }
     const d = load(1 + t).toVar(), q = [w.x, w.y, w.z, w.w], c = [d.x, d.y, d.z, d.w];
     for (let i = 0; i < 4; i++) p.addAssign(three(c[i]).mul(q[i].mul(f[i])));
