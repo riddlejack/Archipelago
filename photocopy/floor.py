@@ -49,9 +49,9 @@ def wood(T: list, kind: str, season: int, damp: bool, drenched: bool = False) ->
     autumn = 9 <= season <= 12
     if kind == "tropic":
         return ("dark-mould", "laurel-litter", .45) if damp else ("laurel-litter", "straw", .40)
-    if drenched and kind != "tropic":  # moss over all of it, and what fell last where it is thin
-        return "moss-and-leaves", "needles" if needle > .4 else leaves, .28
     leaves = "laurel-litter" if green > .5 * leafy else ("pale-leaves" if pale > .5 * leafy else "leaf-litter") if autumn else "winter-leaves" if season <= 4 else "leaf-mould"
+    if drenched:  # moss over all of it, and what fell last where it is thin
+        return "moss-and-leaves", "needles" if needle > .4 else leaves, .28
     if needle > .6:
         return "needles", "moss-and-leaves" if damp else "dry-earth" if kind in ("desert", "steppe") else "leaf-mould", .35
     if needle > .25:

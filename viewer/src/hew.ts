@@ -3,6 +3,7 @@
 // given what such rock is like and no survey sees, since it lies under the brinks: beds that hold stand out, the weak ones between them are eaten
 // back, the last hard bed makes a cap, and joints cut it all into bays. It is worked out from the place alone, so the same wall is the same every time.
 import * as THREE from 'three/webgpu';
+import { ease } from './bulge';
 import type { StoneDoc } from './stone';
 
 export interface HewDoc {
@@ -19,6 +20,7 @@ export interface HewDoc {
 /** metres from the eye within which a square is at most so wide */
 const RINGS: readonly [number, number][] = [[130, 0.65], [220, 1.3], [360, 2.6]];
 const CUTS = 8;
+const WIDE = 4; // metres
 /** how much of a wall of each kind stands in courses (photocopy/cliffs.py) */
 const COURSES: Record<string, number> = { basalt: 0.55, sandstone: 0.55, limestone: 0.5, karst: 0.3, tuff: 0.4, conglomerate: 0.35, chalk: 0.3 };
 const TRIANGLES = 700_000;
@@ -73,7 +75,7 @@ function slabs(doc: HewDoc): (x: number, y: number, z: number, cell: number, n: 
     }
     return packs;
   };
-  const small = lay(gather(1.1), 1, 0.7, 3), great = lay(gather(5), 2.4, 2.4, 50);
+  const small = lay(gather(1.1), 1, 0.7, 3), great = lay(gather(5), 2.4, 1.6, 50);
   return (x, y, z, cell, n) => { const a = small(x, y, z, cell, n), g = great(x, y, z, cell, n); return [a[0] + g[0], clamp(a[1] + g[1])]; };
 
   function lay(packs: number[][], size: number, most: number, salt: number): (x: number, y: number, z: number, cell: number, n: number[]) => [number, number] {
@@ -84,8 +86,8 @@ function slabs(doc: HewDoc): (x: number, y: number, z: number, cell: number, n: 
       let i = 0, e = M - 1;
       while (i < e) { const m = (i + e) >> 1; if (packs[m][0] < s) i = m + 1; else e = m; }
       // metres of bed that one square goes across, and no step comes sharper than that
-      const turn = Math.sqrt(Math.max(0, 1 - (n[0] * b[0] + n[1] * b[1] + n[2] * b[2]) ** 2)), soft = Math.max(size > 1 ? 0.7 * turn : 0.14, 1.1 * cell * turn);
-      const edge = Math.max(size > 1 ? 0.7 : 0.14, 1.1 * cell), u = along[0] * x + along[2] * z + 0.5 * wave(x / 7, y / 7 + 3, z / 7), v = up[0] * x + up[1] * y + up[2] * z + 0.5 * wave(x / 7 + 4, y / 7, z / 7);
+      const turn = Math.sqrt(Math.max(0, 1 - (n[0] * b[0] + n[1] * b[1] + n[2] * b[2]) ** 2)), soft = Math.max((size > 1 ? 1.9 : 0.4) * turn, 0.14, 1.3 * cell * turn); // (nor steeper than about one to one: what juts out further than it is wide is a spike)
+      const edge = Math.max(size > 1 ? 1.9 : 0.4, 1.3 * cell), u = along[0] * x + along[2] * z + 0.5 * wave(x / 7, y / 7 + 3, z / 7), v = up[0] * x + up[1] * y + up[2] * z + 0.5 * wave(x / 7 + 4, y / 7, z / 7);
       const stands = (k: number): [number, number, number] => {
         const [top, hard, thick] = packs[k], a = pieces(u, size * (3.5 + 6 * chaos(k, salt)), edge, k * 7 + salt), c = pieces(v, size * (3 + 7 * chaos(k, salt + 1)), edge, k * 7 + salt + 1);
         return [clamp((size > 1 ? 0.4 : 0.26) * thick, 0.12, most) * (1.5 * (hard - 0.5) + 1.1 * (a[0] - 0.5) + 1.1 * (c[0] - 0.5)) * clamp((thick / Math.max(0.1, cell * turn) - 0.7) / 1.2), Math.min(a[1], c[1]), top - thick];
@@ -172,9 +174,59 @@ interface Tile {
 
 const near = (q: number) => { const r = q * 8, i = Math.round(r), d = r - i; return Math.abs(d) > 0.4 ? [i, i + Math.sign(d)] : [i]; };
 
+/** Where corners were pushed past one another a face lies on its back, and hangs out of the wall as a torn ribbon. Those go back, by halves, until it
+ *  lies as it did; but not the corners that another tile shares. */
+export function unfold(idx: ArrayLike<number>, base: Float32Array, xyz: Float32Array, dir: Float32Array, push: Float32Array, held: ReadonlySet<number>): number {
+  const n = [0, 0, 0], m = [0, 0, 0], over = new Uint8Array(push.length);
+  const facing = (P: Float32Array, i: number, o: number[]) => {
+    const a = idx[i] * 3, b = idx[i + 1] * 3, d = idx[i + 2] * 3, ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[d] - P[a], vy = P[d + 1] - P[a + 1], vz = P[d + 2] - P[a + 2];
+    o[0] = uy * vz - uz * vy; o[1] = uz * vx - ux * vz; o[2] = ux * vy - uy * vx;
+    return Math.hypot(o[0], o[1], o[2]);
+  };
+  let left = 0;
+  for (let turn = 0; turn < 6; turn++) {
+    left = 0;
+    over.fill(0);
+    for (let i = 0; i < idx.length; i += 3) {
+      const p = facing(base, i, n), q = facing(xyz, i, m);
+      if (n[0] * m[0] + n[1] * m[1] + n[2] * m[2] < -0.15 * p * q) { left++; for (let e = 0; e < 3; e++) over[idx[i + e]] = 1; }
+    }
+    if (!left) break;
+    for (let k = 0; k < push.length; k++) if (over[k] && push[k] === push[k] && !held.has(k)) { push[k] *= 0.5; for (let e = 0; e < 3; e++) xyz[k * 3 + e] = base[k * 3 + e] + dir[k * 3 + e] * push[k]; }
+  }
+  return left;
+}
+
+/** No corner stands further out than `most` metres for each metre to the next one: a step as wide as one square is drawn as a spike. The corners that
+ *  another tile shares stay, and the rest settle between them. */
+export function settle(idx: ArrayLike<number>, base: Float32Array, push: Float32Array, held: ReadonlySet<number>, most: number): void {
+  const E: number[] = [], room: number[] = [], stays = new Uint8Array(push.length);
+  for (const k of held) stays[k] = 1;
+  for (let i = 0; i < idx.length; i += 3) for (let e = 0; e < 3; e++) {
+    const a = idx[i + e], b = idx[i + ((e + 1) % 3)];
+    if (a > b || push[a] !== push[a] || push[b] !== push[b]) continue; // (an edge has a triangle on either side, and goes the other way in the second)
+    E.push(a, b);
+    room.push(most * Math.hypot(base[a * 3] - base[b * 3], base[a * 3 + 1] - base[b * 3 + 1], base[a * 3 + 2] - base[b * 3 + 2]));
+  }
+  for (let turn = 0; turn < 12; turn++) {
+    let worst = 0;
+    for (let q = 0; q < room.length; q++) {
+      const i = turn & 1 ? room.length - 1 - q : q, a = E[i * 2], b = E[i * 2 + 1], d = push[a] - push[b], over = Math.abs(d) - room[i];
+      if (over <= 0) continue;
+      worst = Math.max(worst, over);
+      const by = Math.sign(d) * over, all = stays[a] ? (stays[b] ? 0 : 1) : stays[b] ? 0 : 0.5; // the share that the second one moves
+      push[b] += by * all;
+      if (!stays[a]) push[a] -= by * (1 - all);
+    }
+    if (worst < 0.02) break;
+  }
+}
+
 export class Hew {
   private readonly tiles: Tile[] = [];
   private readonly brink = new Map<number, number>();
+  /** which way the rock looks as a whole, summed up every few metres */
+  private readonly broad = new Map<number, [number, number, number]>();
   private readonly carve: ReturnType<typeof carver>;
   /** its beds stand on end */
   private readonly ends: boolean;
@@ -195,7 +247,28 @@ export class Hew {
     for (let i = 0; i < m; i++) { const p = I[i * by] * 3, q = I[i * by + 1] * 3; cell += Math.hypot(P[p] - P[q], P[p + 1] - P[q + 1], P[p + 2] - P[q + 2]) / m; }
     this.tiles.push({ mesh, plain: g, cell, cuts: 0, far });
     for (let k = 0; k < P.length; k += 3) { const id = Hew.key(P[k], P[k + 2]), y = this.brink.get(id); if (y === undefined || y < P[k + 1]) this.brink.set(id, P[k + 1]); }
+    const B = g.getAttribute('gk')?.array as Int8Array | undefined;
+    if (this.ends && B) for (let k = 0; k < far.length; k++) {
+      const id = Hew.node(Math.round(P[k * 3] / WIDE), Math.round(P[k * 3 + 1] / WIDE), Math.round(P[k * 3 + 2] / WIDE)), q = this.broad.get(id) ?? [0, 0, 0];
+      for (let e = 0; e < 3; e++) q[e] += B[k * 4 + e];
+      this.broad.set(id, q);
+    }
   }
+
+  /** Which way the rock about a place looks, all its bumps taken together. Two corners side by side are pushed out alike by it, in whichever tile they are. */
+  private looks(x: number, y: number, z: number): [number, number, number] {
+    const i = Math.floor(x / WIDE), j = Math.floor(y / WIDE), k = Math.floor(z / WIDE), n: [number, number, number] = [0, 0, 0];
+    for (let c = 0; c < 8; c++) {
+      const a = i + (c & 1), b = j + ((c >> 1) & 1), d = k + (c >> 2), q = this.broad.get(Hew.node(a, b, d));
+      if (!q) continue;
+      const w = ((1 - Math.abs(x / WIDE - a)) * (1 - Math.abs(y / WIDE - b)) * (1 - Math.abs(z / WIDE - d))) / (Math.hypot(q[0], q[1], q[2]) || 1);
+      for (let e = 0; e < 3; e++) n[e] += q[e] * w;
+    }
+    const l = Math.hypot(n[0], n[1], n[2]) || 1;
+    return [n[0] / l, n[1] / l, n[2] / l];
+  }
+
+  private static node(i: number, j: number, k: number): number { return ((i + 32768) * 65536 + k + 32768) * 4096 + (j & 4095); }
 
   /** The highest rock within a dozen metres. */
   private top(x: number, z: number): number {
@@ -254,7 +327,7 @@ export class Hew {
 
   private finer(t: Tile): THREE.BufferGeometry {
     const c = t.cuts, src = t.plain, I = src.index!.array as Uint32Array, quads = I.length / 6;
-    const P = src.getAttribute('position').array as Float32Array, G = src.getAttribute('bk').array as Int8Array, n = P.length / 3;
+    const P = src.getAttribute('position').array as Float32Array, G = src.getAttribute(this.ends && src.getAttribute('gk') ? 'gk' : 'bk').array as Int8Array, n = P.length / 3;
     const rest = ['nk', 'paint', 'way', 'who', 'big', 'gk'].map((name) => ({ name, a: src.getAttribute(name) as THREE.BufferAttribute | undefined })).filter((q) => q.a).map((q) => ({ name: q.name, a: q.a!.array as Float32Array, w: q.a!.itemSize, norm: q.a!.normalized }));
     // how finely each edge on the rim may be cut: as finely as whoever is on its other side
     const mates = this.tiles.filter((q) => q !== t && q.plain.boundingBox!.intersectsBox(src.boundingBox!)), edgeCuts = new Map<number, number>();
@@ -268,7 +341,7 @@ export class Hew {
     const out = rest.map((q) => new (q.a.constructor as { new(n: number): Float32Array })(most * q.w));
     let count = n;
     const face = (k: number) => { const x = G[k * 4], y = G[k * 4 + 1], z = G[k * 4 + 2], l = Math.hypot(x, y, z) || 1; return [x / l, y / l, z / l]; };
-    const W = rest.find((q) => q.name === 'way')?.a, O = rest.find((q) => q.name === 'who')?.a, B = rest.find((q) => q.name === 'gk')?.a, V = this.carve, cell = t.cell / c, held = c === 1 && !this.ends && t.cell < 1; // (a mesh that came this fine was carved where it was made)
+    const W = rest.find((q) => q.name === 'way')?.a, O = rest.find((q) => q.name === 'who')?.a, V = this.carve, cell = t.cell / c, held = c === 1 && !this.ends && t.cell < 1; // (a mesh that came this fine was carved where it was made)
     /** A corner of the new mesh, `f` of the way between four of the old. */
     const lay = (id: number, v: number[], f: number[], still: boolean): number => {
       const o = id * 3, p = [0, 0, 0], N = [0, 0, 0];
@@ -279,16 +352,19 @@ export class Hew {
       const r = [0, 0, 0];
       v.forEach((k, i) => { const d = F[i][0] * (p[0] - P[k * 3]) + F[i][1] * (p[1] - P[k * 3 + 1]) + F[i][2] * (p[2] - P[k * 3 + 2]); for (let e = 0; e < 3; e++) r[e] += F[i][e] * d * f[i]; });
       const l = Math.hypot(N[0], N[1], N[2]) || 1;
-      for (let e = 0; e < 3; e++) { N[e] /= l; base[o + e] = p[e] - 0.6 * r[e]; }
+      const round = 0.6 * smooth(0.76, 0.95, l); // (but not over a sharp corner, such as a brink: that would raise a pale sail over the turf)
+      for (let e = 0; e < 3; e++) { N[e] /= l; base[o + e] = p[e] - round * r[e]; }
       rest.forEach((q, m) => { for (let e = 0; e < q.w; e++) { let s = 0; if (q.name === 'who') s = q.a[v[0] * q.w + e]; else v.forEach((k, i) => { s += q.a[k * q.w + e] * f[i]; }); out[m][id * q.w + e] = s; } });
       // things stand on ledges, so those stay; the rest moves level where beds lie level, and straight out where they stand on end
-      const flat = Math.hypot(N[0], N[2]) || 1, steep = (this.ends ? smooth(0.95, 0.75, N[1]) : smooth(0.74, 0.44, N[1])), much = held ? 0 : steep * (1 - seen);
+      const flat = Math.hypot(N[0], N[2]) || 1, steep = (this.ends ? smooth(0.95, 0.75, N[1]) : smooth(0.74, 0.44, N[1])), carved = held ? 0 : steep * (1 - seen);
+      let much = carved;
       if (this.ends) { // (out of the wall as a whole: what its own bumps look towards would cross)
-        const D = [0, 1, 2].map((e) => (B ? v.reduce((s, k, i) => s + B[k * 4 + e] * f[i], 0) : N[e])), m = Math.hypot(D[0], D[1], D[2]) || 1;
-        for (let e = 0; e < 3; e++) dir[o + e] = D[e] / m;
+        const D = this.looks(base[o], base[o + 1], base[o + 2]);
+        for (let e = 0; e < 3; e++) dir[o + e] = D[e];
+        much *= smooth(0.15, 0.7, N[0] * D[0] + N[1] * D[1] + N[2] * D[2]); // (and what looks another way than all the rest would only be dragged along)
       } else { dir[o] = N[0] / flat; dir[o + 1] = 0; dir[o + 2] = N[2] / flat; }
       if (!still && much > 0) {
-        const [x, y, z] = [base[o], base[o + 1], base[o + 2]], [d, h] = V(x, y, z, this.top(x, z) - y, smooth(0.62, 0.3, N[1]), cell, N), room = Math.min(far * 0.45, this.free(x, y, z));
+        const [x, y, z] = [base[o], base[o + 1], base[o + 2]], [d, h] = V(x, y, z, this.top(x, z) - y, smooth(0.62, 0.3, N[1]), cell, N), room = Math.min(far * 0.45 * ease(far), this.free(x, y, z));
         push[id] = clamp(d, -Math.min(2, room), Math.min(2.6, room)) * much;
         dark[id] = h * Math.min(1, room) * much;
       }
@@ -327,8 +403,12 @@ export class Hew {
       for (let j = 1; j < c; j++) for (let i = 1; i < c; i++) { const x = i / c, y = j / c; grid[j * m + i] = lay(count++, v, [(1 - x) * (1 - y), x * (1 - y), x * y, (1 - x) * y], false); }
       for (let j = 0; j < c; j++) for (let i = 0; i < c; i++) { const a = grid[j * m + i], b = grid[j * m + i + 1], d = grid[(j + 1) * m + i], e = grid[(j + 1) * m + i + 1]; idx.set([a, b, e, a, e, d], w); w += 6; }
     }
+    const rim = new Set<number>();
+    for (const [key] of edgeCuts) for (const k of edges.get(key) ?? []) rim.add(k);
+    settle(idx, base, push, rim, this.ends ? 0.9 : 2.5);
     for (let k = 0; k < count; k++) if (push[k] === push[k]) for (let e = 0; e < 3; e++) xyz[k * 3 + e] = base[k * 3 + e] + dir[k * 3 + e] * push[k];
     for (const [k, a, b, f] of mids) for (let e = 0; e < 3; e++) xyz[k * 3 + e] = xyz[a * 3 + e] * (1 - f) + xyz[b * 3 + e] * f;
+    unfold(idx, base, xyz, dir, push, rim);
     // which way it faces now; and the light falls as the survey said, turned by as much
     const sum = new Float32Array(count * 3), bk = new Int8Array(count * 4), nk = out[rest.findIndex((q) => q.name === 'nk')], paint = out[rest.findIndex((q) => q.name === 'paint')];
     for (let i = 0; i < idx.length; i += 3) {
@@ -336,8 +416,6 @@ export class Hew {
       const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
       for (const k of [a, b, d]) { sum[k] += x; sum[k + 1] += y; sum[k + 2] += z; }
     }
-    const rim = new Set<number>();
-    for (const [key] of edgeCuts) for (const k of edges.get(key) ?? []) rim.add(k);
     for (let k = 0; k < count; k++) {
       const o = k * 3, l = Math.hypot(sum[o], sum[o + 1], sum[o + 2]) || 1;
       let N = [sum[o] / l, sum[o + 1] / l, sum[o + 2] / l];

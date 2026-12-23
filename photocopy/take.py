@@ -90,6 +90,7 @@ class Taken:
     pages: list[bool] = field(default_factory=list)  # whether each has holes in it
     sheets: dict[tuple[int, str], np.ndarray] = field(default_factory=dict)
     ground: list[dict] = field(default_factory=list)
+    walls: list[dict] = field(default_factory=list)  # those scanned from the ground: their colour, and which way they face along, up and out
     sky: np.ndarray | None = None  # light, floats, top row first, north in the middle
     exposure: float = 1.0
     eye: np.ndarray = None
@@ -441,7 +442,16 @@ class _Handler(serve.Handler):
             self.taken.ground.append(g["row"])
         # rows come as the page's own pictures do: from the foot up under WebGL
         im = np.frombuffer(raw, np.uint8).reshape(n, n, 4)
+        if a["part"] == "colour":
+            self.say(f"  ground, {2 * g['half']:,.0f} m wide")
         g["row"][a["part"]] = im[::-1] if self.ask.get("webgl") else im
+
+    def take_wall(self, a, raw):
+        i, w, h = int(a["n"]), int(a["width"]), int(a["height"])
+        if i == len(self.taken.walls):
+            self.taken.walls.append({})
+            self.say(f"  scanned wall {i + 1}, {w} by {h}")
+        self.taken.walls[i][a["part"]] = np.frombuffer(raw, np.uint8).reshape(h, w, 4).copy()
 
     def take_trees(self, a, raw):
         T, part, flip = self.taken.trees, a["part"], self.ask.get("webgl")

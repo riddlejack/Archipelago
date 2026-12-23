@@ -74,7 +74,8 @@ def read(w, camera, image: np.ndarray, people: np.ndarray | None = None, free: n
     import cv2
 
     from . import sight
-    c, (h, wd) = camera, image.shape[:2]
+    h, wd = image.shape[:2]
+    c = camera.scaled(wd)
     say, rows, vals = {}, [], []
     snowy = [r for r in range(1, min(len(w.grids), 3)) if w.data["sats"][r] is not None and (w.data["classes"][r] == SNOW).sum() >= 40]
     if not snowy:

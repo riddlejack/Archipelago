@@ -6,9 +6,8 @@ import * as P from './props';
 import * as S from './roadside-shapes';
 import { Rows, motorcycle, scooter } from './scooters';
 import { Glow, Lid, Stock, halos, plates, propMaterial, wires, type Halo, type Plate, type Wire } from './instances';
-import { castLamps, lampPower, type Light } from './lamplight';
+import { castLamps, lampPower, paned, type Light } from './lamplight';
 import { fountainLights } from './fountains';
-import { boardLights } from './screens';
 import { ASPHALT, PAVING, Cells, along, hash, lampsAt, walkAt, walkTime, type Arm, type At, type Built, type Ground, type Node, type Road, type Roads, type Signal, type Slot } from './roads';
 import { paint, sideOf, type Side } from './roadside-look';
 import { UMBRELLA, leaves, pole, poleLook, strings, type Can, type Line } from './roadside-poles';
@@ -76,7 +75,7 @@ export class Furniture {
   /** where the benches stand, for whoever sits on them */
   readonly benches: { x: number; y: number; z: number; yaw: number }[] = [];
 
-  constructor(readonly doc: WorldDoc, readonly ground: Ground & { /** how far the pavement stands over the road here */ lift?(x: number, z: number): number }, private readonly sky: Sky, readonly roads: Roads, private readonly walks: Walks, readonly built: Built, trunks: [number, number][] = [], slots: Slot[] = [], rows: Rows | null = null, bikes: Set<number> = new Set()) {
+  constructor(readonly doc: WorldDoc, readonly ground: Ground & { /** how far the pavement stands over the road here */ lift?(x: number, z: number): number; /** is there a bridge overhead? */ under?(x: number, z: number): boolean }, private readonly sky: Sky, readonly roads: Roads, private readonly walks: Walks, readonly built: Built, trunks: [number, number][] = [], slots: Slot[] = [], rows: Rows | null = null, bikes: Set<number> = new Set()) {
     this.cc = (doc.place.cc ?? '').toUpperCase();
     this.rc = (doc.place.rc ?? '').toUpperCase();
     this.keep = roads.left ? -1 : 1;
@@ -107,8 +106,8 @@ export class Furniture {
     for (const [kind, s] of this.stocks) { const r = FOOT.find(([k]) => k.test(kind))?.[1]; if (r) for (let i = 0; i < s.at.length; i += 4) dirty.push({ x: s.at[i], y: s.at[i + 1], z: s.at[i + 2], r, seed: hash(i, 91) }); }
     if (dirty.length) this.group.add(feet(dirty));
     if (this.glows.length) { this.halo = halos(this.glows, this.glow); this.group.add(this.halo); }
-    this.lights.push(...boardLights(doc.screens), ...fountainLights(doc.fountains));
-    if (this.lights.length) castLamps(this.lights, doc.rings[0]);
+    this.lights.push(...fountainLights(doc.fountains));
+    if (this.lights.length || paned()) castLamps(this.lights, doc.rings[0]);
   }
 
   // ------------------------------------------------------------------------------------------------------- finding room
@@ -135,6 +134,7 @@ export class Furniture {
   }
   open(x: number, z: number, road: Road | null = null): boolean {
     if (this.built.solid(x, z) || this.before(x, z)) return false;
+    if (road && !road.deck && this.ground.under?.(x, z)) return false; // what belongs to the street below would come up through the bridge
     if (this.up(x, z)) return true;
     if (this.ground.classAt(x, z) === BED) return false; // a street drawn past the water's edge
     // off the kerb is on the road, this one's or another's
@@ -163,7 +163,8 @@ export class Furniture {
     const { x, z, dx, dz } = this.p, real = r.walls < r.w / 2 + 2.9;
     let edge = r.w / 2;
     // where the stones are laid, the first of them; the map's widths are only near it
-    if (this.ground.lift) for (let o = Math.max(1, r.w / 2 - 1.2); o < r.drawn / 2 + 3; o += 0.12) if (this.up(x - dz * o * side, z + dx * o * side)) { edge = o + 0.3; break; } // it is known to half a metre, and is never nearer than it seems
+    // the kerb, which stands higher than a street of bricks or setts does; it is known to half a metre, and is never nearer than it seems
+    if (this.ground.lift) find: for (const high of [0.075, 0.045]) for (let o = Math.max(1, r.w / 2 - 1.2); o < r.drawn / 2 + 3; o += 0.12) if (this.ground.lift(x - dz * o * side, z + dx * o * side) > high) { edge = o + 0.3; break find; }
     const off = Math.min(edge + out, real ? Math.max(r.walls, edge + 0.6) - 0.35 : 1e9);
     return { x: x - dz * off * side, z: z + dx * off * side, yaw: facing(dz * side, -dx * side) };
   }

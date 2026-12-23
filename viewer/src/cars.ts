@@ -504,7 +504,7 @@ function beamMaterial(k: Shared): THREE.MeshBasicNodeMaterial {
     const head = lobe(-1).add(lobe(1)).mul(smoothstep(0.3, 1.8, z)).mul(drop(32, 20, z)); // not on its own nose
     const b = f.y.sub(p.z), e = p.x.div(1.4), tail = exp(e.mul(e).negate()).mul(smoothstep(0.12, 0.7, b)).mul(exp(b.max(0).div(-1.3))).mul(drop(1.4, 0.5, p.y));
     const inside = step(abs(p.x), 9).mul(step(abs(p.y), 3)).mul(step(far, 1000));
-    return vec4(vec3(1, 0.90, 0.74).mul(head).mul(5.5).add(vec3(1, 0.04, 0.03).mul(tail).mul(f.w.mul(3).add(1.2))).mul(inside).mul(k.sky.darkness), 0); // it hides nothing: markMoving takes the picture's alpha down by this one
+    return vec4(vec3(1, 0.90, 0.74).mul(head).mul(4).add(vec3(1, 0.04, 0.03).mul(tail).mul(f.w.mul(3).add(1.2))).mul(inside).mul(k.sky.lamplit), 0); // it hides nothing: markMoving takes the picture's alpha down by this one
   })();
   return m;
 }

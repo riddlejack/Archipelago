@@ -33,6 +33,7 @@ import { Screens } from './screens';
 import { Trimmings } from './trimmings';
 import { Rooftops } from './rooftops';
 import { makeFinish, type Finish } from './finish';
+import { nearLamps } from './glint';
 import { slim } from './slim';
 import { Horizon } from './horizon';
 import { Roofs } from './roofs';
@@ -174,7 +175,7 @@ export class App {
     this.pipeline.outputColorTransform = false;
     const p = (this.world = pass(this.scene, this.camera, { samples: 0 }));
     if (this.q.get('hollow') !== 'off') this.hollow = new Hollow();
-    this.finish = makeFinish(p, this.camera, { reach: [0.2, 60], local: 0.24, middle: 0.55, sunLuminance: 1.3, hollow: this.hollow });
+    this.finish = makeFinish(p, this.camera, { reach: [0.2, 60], local: 0.24, middle: 0.55, sunLuminance: 1.3, hollow: this.hollow, lamps: nearLamps });
     this.rain = new Rain(p, this.renderer, this.camera, this.sky, this.terrain, this.street, doc.rings[0]);
     this.street.hard = () => this.rain.falling.value;
     this.street.awnings = (x, z, r, each) => this.trimmings.awnings(x, z, r, each);
@@ -285,7 +286,7 @@ export class App {
   /** After the sun moves. */
   light(): void {
     this.finish.sun.value.copy(this.sky.sun.position).normalize();
-    this.finish.set({ middle: 0.16 / this.sky.exposure, sunLuminance: 0.17 / this.sky.exposure, white: 0.6 / this.sky.exposure });
+    this.finish.set({ middle: 0.16 / this.sky.exposure, sunLuminance: 0.17 / this.sky.exposure, white: 0.6 / this.sky.exposure, sunlit: 0.45 + 0.55 * this.sky.darkness.value }); // (what is bright after dark is not lit by the sun, and is hidden from its light like all else)
   }
 
   resize(w = innerWidth, h = innerHeight): void {
@@ -519,10 +520,12 @@ export class App {
   private meters = 0;
 
   /** Look at what is in view. Only part of the way: shade should still be felt as shade. But under a closed forest nothing else is in sight, and there an
-   *  eye, or a phone, opens nearly all the way and lets the few patches of sun go pale. By night it is the lamps that say how dark it is. */
+   *  eye, or a phone, opens nearly all the way and lets the few patches of sun go pale. By night it is the lamps that say how
+   *  dark it is, and an eye among bright windows and lit boards closes for them, so that they are the brightest thing there and the street is not. */
   private async meter(): Promise<void> {
     const over = await this.finish.meter(this.renderer).catch(() => 0);
-    this.wide = 2 ** (Math.min(3, Math.max(-0.35, -0.5 * over, -0.85 * over - 0.7)) * (1 - (this.sky.darkness.value as number)));
+    const dark = this.sky.darkness.value as number;
+    this.wide = 2 ** (Math.min(3, Math.max(-0.35, -0.5 * over, -0.85 * over - 0.7)) * (1 - dark) + Math.min(0, Math.max(-1.6, -0.6 * over)) * dark);
   }
 
   /** A picture to keep, at any size: every pixel drawn in full `samples` times over, each time a part of a pixel aside, and the
@@ -542,6 +545,9 @@ export class App {
     const patience = this.trees.patience;
     this.trees.patience = Math.max(patience, 4);
     this.trees.update(camera, true);
+    this.plants.patience = 2.5;
+    this.plants.high = height;
+    this.plants.update(camera, true); // all at once: what comes up between one frame and the next is a smear
     try {
       for (let n = 0; n < samples; n++) {
         await new Promise((r) => requestAnimationFrame(r));
@@ -558,6 +564,9 @@ export class App {
       this.water.hold = flows;
       this.trees.patience = patience;
       this.trees.update(camera, true);
+      this.plants.patience = 1;
+      this.plants.high = 0;
+      this.plants.update(camera, true);
       this.busy = this.posing = false;
       this.temporal?.reset();
       this.resize();

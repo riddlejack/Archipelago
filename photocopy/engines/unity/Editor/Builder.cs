@@ -15,7 +15,7 @@ namespace Photocopy
     public class Builder : AssetPostprocessor
     {
         const string Importer = "com.unity.cloud.gltfast"; // Unity's own reader of .glb files
-        static readonly string[] Solid = { "Ground, at the camera", "Ground, round the camera", "Ground, near", "Ground, middle", "Buildings", "Pavement", "Rock faces", "Rocks", "Street", "Bridges", "Posts and rails" };
+        static readonly string[] Solid = { "Ground, at the camera", "Ground, round the camera", "Ground, near", "Ground, middle", "Buildings", "Pavement", "Rock faces", "Great wall", "Rocks", "Street", "Bridges", "Posts and rails" };
         static readonly string[] Unshadowed = { "Trees far off", "Ground, far", "Ground, horizon", "Water" };
 
         // ------------------------------------------------------------------------------------ when the folder arrives
@@ -94,8 +94,8 @@ namespace Photocopy
             root.name = facts.title;
 
             List<Texture2D> photos = new List<Texture2D>();
-            for (int i = 1; AssetDatabase.LoadAssetAtPath<Texture2D>(home + "/photo-" + i + ".jpg") is Texture2D t; i++)
-                photos.Add(t);
+            foreach (Facts.Stand s in facts.stands)
+                photos.Add(string.IsNullOrEmpty(s.photo) ? null : AssetDatabase.LoadAssetAtPath<Texture2D>(home + "/" + s.photo));
             Dress(root, home);
             Light(facts, home);
             Camera eye = Somebody(out Walker walker);

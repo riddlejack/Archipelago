@@ -709,6 +709,8 @@ PLATES_BEFORE = {"US-NY": (2010, _WHITE), "US-NJ": (1993, dict(front=("blue", "y
 BLUE_BAND = 1999  # the year most of Europe's plates had got their blue end
 STUDS = {"JP": 1970, "GB": 1992, "AU": 1996}  # when studs for the blind came to crossings, where that is known
 STUDS_ELSEWHERE = 2002
+# studs of glass and iron, or of plastic, along the middle of the open road, one in every second gap: by country, or part of one where snow ploughs don't tear them out
+CATS_EYES = {**dict.fromkeys("GB IE HK CY MT".split(), "iron"), **dict.fromkeys("US-CA US-TX US-FL US-GA US-LA US-MS US-AL US-AZ US-SC".split(), "plastic")}
 
 
 def dated(at: Look, year: int, cc: str | None = None, rc: str | None = None) -> Look:

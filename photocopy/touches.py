@@ -11,6 +11,11 @@ the houses are lime-washed, that tree fell years ago. Each such thing is a line 
     {"gathering": "the cup final", "at": "LAT,LON", "from": "19:30", "to": "22:15", "people": 8000}    what filled the square that day (gatherings.py)
     {"footfall": 6000, "at": "LAT,LON", "to": "LAT,LON", "within": 30, "clock": "shops"}    a street or square with a crowd every day: people in its busiest hour (crush.py)
     {"thing": "the clock tower", "at": "LAT,LON", "turn": 12, "instead": true, "parts": [...]}    what the program has no way to make, told in parts (things.py)
+    {"logs": [[[0.31, 0.62], [0.42, 0.60]]], "photo": "gate", "foot": [[0.30, 0.67], [0.43, 0.66]], "wide": 0.11}
+
+The last is for rails and posts in your photo that were not found: for each log its two ends, across and down WORLD/photo-gate.webp from 0 to 1, and
+if it is not like the rest how thick it is, in metres. "foot" is where the fence meets the ground, a few points along it; without it a log hangs
+between the posts it meets, or its lower end stands on the ground. They become round wood with the photo's own grain (sticks.py).
 
 A correction to a fact (dossier.py lists their names) reaches everything built from it: say it there rather than house by house. The
 strongest word on houses is which kinds stand here, by their names in facades.FAMILIES:
@@ -32,7 +37,7 @@ import shapely
 
 from . import almanac, dossier
 
-KINDS = ("fact", "road", "house", "plant", "clear", "thing", "gathering", "footfall")
+KINDS = ("fact", "road", "house", "plant", "clear", "thing", "gathering", "footfall", "logs")
 ROAD = {**{k: k for k in ("paved", "gravel")}, "stones": "paving_stones", "earth": "dirt", "unpaved": "unpaved"}
 
 
