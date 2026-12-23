@@ -7,7 +7,7 @@
 // ones of the same sort carry on past its edges. Both hang on the cloud floor, so both go with the wind.
 import * as THREE from 'three/webgpu';
 import {
-  Break, Fn, If, Loop, abs, atan, clamp, cos, dot, exp, float, floor, fract, max, min, mix, normalize, oneMinus, pow, screenCoordinate, screenUV, select, sign,
+  Break, Fn, If, Loop, abs, atan, clamp, cos, dot, exp, float, floor, fract, max, min, mix, normalize, oneMinus, positionWorld, pow, screenCoordinate, select, sign,
   sin, smoothstep, sqrt, texture, texture3D, uniform, vec2, vec3, vec4,
 } from './nodes';
 import { bubbleTexture, heapTexture } from './noise';
@@ -34,6 +34,10 @@ const CROWD = 0.75;
 const QUICK = 256;
 /** What the sum in `level` misses, for none of the sky covered, a tenth, two tenths and so on: found by making the pictures and measuring them. */
 const TRIM = [0.034, 0.024, 0.025, 0.023, 0.023, 0.017, 0.012, -0.014, -0.078, -0.164, -0.25];
+
+/** Where in the picture a pixel of the tile being drawn lies, from the top left. The tile knows it, being laid where it is drawn. Asking the screen (screenUV)
+ *  goes by a size that is told apart from the drawing, and that has come late: the whole sky was then squeezed into a corner of its picture. */
+export const laid = (): N => vec2(positionWorld.x, oneMinus(positionWorld.y));
 
 /** Where in the picture a direction is: the zenith in the middle, the horizon round the edge of the square. */
 export function place(d: N): N {
@@ -237,7 +241,7 @@ export class Clouds {
 
   private march(): N {
     return Fn(() => {
-      const d = toward(screenUV).toVar();
+      const d = toward(laid()).toVar();
       const sum = vec3(0).toVar(), left = float(1).toVar();
       const top = this.floor.add(this.tall.mul(2.1));
       const t = reach(d.y, this.floor).toVar(), end = reach(d.y, top).toVar();
