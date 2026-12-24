@@ -63,12 +63,12 @@ const going = el('section', { class: 'going', 'aria-label': 'On the way' }, el('
 const maps = el('small', { class: 'maps' }, '© OpenStreetMap contributors, Overture Maps Foundation');
 const bar = el('i', {}), rule = el('div', { class: 'rule', 'aria-hidden': 'true' }, bar);
 
-const name = el('h2', {}), status = el('p', {}), ride = el('button', { type: 'button', class: 'tool', title: 'Be taken along the streets', onclick: () => void along() }, icon('ride'), el('span', {}, 'Ride'));
+const name = el('h2', {}), status = el('p', {}), ride = el('button', { type: 'button', class: 'tool', title: 'Ride along the streets', onclick: () => void along() }, icon('ride'), el('span', {}, 'Ride'));
 /** What to call a spot that was only pointed at: the town it lies in. */
 const called = (): string => { const p = app?.doc.place; return now?.spot.name || plain(p?.neighborhood ?? p?.locality ?? p?.county ?? ''); };
 const better = new Better(() => app, () => ({ name: called(), where: now?.where ?? '', lat: anchor().lat, lon: anchor().lon, link: address(app).replace(/#.*$/, ''), again: !!now?.work }), (open) => { document.body.toggleAttribute('data-better', open); stage.shown?.contentDocument?.body.toggleAttribute('data-side', open); call.setAttribute('aria-expanded', String(open)); });
 const call = el('button', { type: 'button', class: 'main', 'aria-expanded': 'false', onclick: () => better.show(!better.open) }, 'Make it better');
-const share = el('button', { type: 'button', class: 'tool', title: 'A link to this exact spot, way of looking and hour', onclick: () => void send() }, icon('share'), el('span', {}, 'Share'));
+const share = el('button', { type: 'button', class: 'tool', title: 'Copy a link to exactly this view', onclick: () => void send() }, icon('share'), el('span', {}, 'Share'));
 const head = el('header', { class: 'bar' }, el('div', { class: 'label' },
   el('button', { type: 'button', class: 'home', 'aria-label': 'Back to the globe', title: 'Back to the globe', onclick: () => home() }, icon('globe')),
   el('div', { class: 'here' }, name, status)), el('nav', { 'aria-label': 'This place' }, share, ride, call));
@@ -155,7 +155,7 @@ function route(): void {
 addEventListener('popstate', route);
 
 function go(s: Spot, where = '', photo?: Shot, when?: string): void {
-  if (Math.abs(s.lat) > 85) return say('Too close to the pole. The maps end before it.');
+  if (Math.abs(s.lat) > 85) return say('That is too close to the pole. The maps stop before it.');
   const spot = { name: plain(s.name), lat: at5(s.lat), lon: at5(s.lon) }, was = now;
   now = { spot, when } as Going;
   const to = address(null);
@@ -301,11 +301,11 @@ function trouble(e: unknown, me: Going): void {
   const why = e instanceof Error ? e.message : String(e), shows = !!document.createElement('canvas').getContext('webgl2');
   stage.close();
   app = null;
-  state.textContent = !navigator.onLine ? 'There is no connection, and the maps come over it.'
-    : !shows ? 'This browser cannot draw in 3D: WebGPU and WebGL 2 are both missing or turned off. A current Chrome, Edge, Firefox or Safari can.'
-    : /fetch|network|load failed|\b(403|404|429|5\d\d)\b/i.test(why) ? 'The open maps did not answer. They are public servers and may be busy.'
+  state.textContent = !navigator.onLine ? 'You are offline, and the maps have to be downloaded.'
+    : !shows ? 'This browser can’t draw 3D: WebGPU and WebGL 2 are both missing or turned off. A recent Chrome, Edge, Firefox or Safari will work.'
+    : /fetch|network|load failed|\b(403|404|429|5\d\d)\b/i.test(why) ? 'The map servers didn’t answer. They’re public and sometimes busy.'
     : /memory|device|lost|allocation/i.test(why) ? 'The graphics card ran out of room for this place. Closing other tabs often helps.'
-    : `This place could not be made. ${why.slice(0, 160)}`;
+    : `Couldn’t make this place. ${why.slice(0, 160)}`;
   bar.style.transform = 'scaleX(0)';
   acts.replaceChildren(...(shows ? [word('Try again', () => { now = null; void open(me.spot, me.where, location.hash, me.shot, me.when); })] : []), word('Choose another place', () => home()));
 }

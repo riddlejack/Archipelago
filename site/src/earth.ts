@@ -58,7 +58,7 @@ export class Earth extends Atlas {
   /** Places that people have worked on are in color, and the color runs a little way round them. */
   shine(l: Light[]): void {
     this.lights = l;
-    this.globe.spots = l.map((q) => [Math.cos(q.lat * D) * Math.cos(q.lon * D), Math.cos(q.lat * D) * Math.sin(q.lon * D), Math.sin(q.lat * D), 0.115]);
+    this.globe.color(l);
     this.dirty = true;
   }
   /** The lamp goes over the globe once, and shows it in color where it is. */
