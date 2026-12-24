@@ -4,7 +4,7 @@
 // corners of a mountainside: always as large as fills a few hundred pixels.
 import * as THREE from 'three/webgpu';
 import { If, abs, asin, atan, cos, dot, exp, exp2, float, floor, fract, int, length, log2, max, min, mix, normalize, pow, select, sin, smoothstep, step, texture, vec2, vec3, vec4 } from './nodes';
-import type { Source } from './load';
+import type { PlantsDoc, Source } from './load';
 import type { Surfaces } from './materials';
 import { noiseTexture } from './noise';
 import { chance, dice } from './pick';
@@ -32,9 +32,9 @@ const LEAST = 40; // metres a square of the stone covers at the least: smaller i
 const PIXELS = 330; // that it is wide on the screen
 
 export class Afar {
-  private constructor(private readonly stone: Surfaces | null, private readonly layer: number, private readonly beds: THREE.Texture | null, readonly column: ColumnDoc | null, readonly climate: string, readonly sun: N, readonly snow: SnowDoc | null, private readonly massive: boolean) {}
+  private constructor(private readonly stone: Surfaces | null, private readonly layer: number, private readonly beds: THREE.Texture | null, readonly column: ColumnDoc | null, readonly climate: string, readonly brush: Brush, readonly sun: N, readonly snow: SnowDoc | null, private readonly massive: boolean) {}
 
-  static async load(src: Source, column: ColumnDoc | null | undefined, stone: Surfaces | null, kind: string | undefined, climate: string, sun: N, snow?: SnowDoc | null, bedded = 1): Promise<Afar> {
+  static async load(src: Source, column: ColumnDoc | null | undefined, stone: Surfaces | null, kind: string | undefined, climate: string, bushes: PlantsDoc['bushes'] | undefined, sun: N, snow?: SnowDoc | null, bedded = 1): Promise<Afar> {
     const layer = stone && kind ? stone.at(kind) : -1;
     let t: THREE.DataArrayTexture | null = null;
     if (column) {
@@ -46,7 +46,7 @@ export class Afar {
       t.anisotropy = 8;
       t.needsUpdate = true;
     }
-    return new Afar(layer < 0 ? null : stone, layer, t, column ?? null, climate, sun, snow ?? null, !column && bedded < 0.5);
+    return new Afar(layer < 0 ? null : stone, layer, t, column ?? null, climate, brushOf(climate, bushes), sun, snow ?? null, !column && bedded < 0.5);
   }
 
   /** What to add to the height of a point at xz to have its height in the pile. */
@@ -243,15 +243,29 @@ const SCRUBBY: Record<string, readonly [number, number, number, number]> = {
 const STANDS: Record<string, readonly [number, number, readonly [number, number, number], number]> = { steppe: [1.8, 0.56, [0.128, 0.137, 0.103], 0.26] };
 const LOOSE = [5.2, 1, [0.052, 0.062, 0.030], 0.075] as const;
 
-/** The colour of one of them. */
-export const bushy = (climate: string): N => vec3(...(STANDS[climate] ?? LOOSE)[2]);
+/** The brush of a place as it looks from far off: as broad, as close and of the colour its own kinds are (photocopy/flora.py), so that a plain of sagebrush stays one to the horizon. */
+export interface Brush { square: number; broad: number; colour: readonly [number, number, number]; cover: number }
+export function brushOf(climate: string, bushes: PlantsDoc['bushes'] = []): Brush {
+  const [square, broad, colour, cover] = STANDS[climate] ?? LOOSE, sum = [0, 0, 0];
+  let all = 0, wide = 0, much = 0;
+  for (const b of bushes) {
+    if (b.h[1] < 0.45 || b.wet) continue;
+    const r = 0.225 * (b.h[0] + b.h[1]) * (b.wide ?? 1), per = Math.max(b.per[10] ?? 0, b.per[0] ?? 0), w = per * r * r;
+    all += w; wide += w * r; much += w * 1.9; b.leaf.forEach((v, i) => { sum[i] += w * v; });
+  }
+  if (all < 1e-3) return { square, broad, colour, cover };
+  // (between its leaves a bush is dark: it is less bright than they are)
+  const own = sum.map((v) => (v / all) * 0.72), open = ['desert', 'steppe', 'mediterranean', 'tropic'].includes(climate);
+  if (!open) return { square, broad, colour: colour.map((v, i) => (v + own[i]) / 2) as unknown as Brush['colour'], cover };
+  const size = Math.min(1.1, Math.max(0.42, (wide / all) * 1.35)), full = Math.min(0.28, Math.max(0.075, much));
+  return { square: size * Math.sqrt(2.6 / full), broad: size, colour: own as unknown as Brush['colour'], cover: full };
+}
 
 /** Bushes on a far hillside, thousands of them: one to a square of ground, or none. Each is a ball, met by the line of sight and by the sun's, so they
  *  stand up from the slope and throw shade on it for the price of a few sums; what is large enough to be seen as a ball is ragged with tufts and gaps. `kind` is the ground's (photocopy/surface.py), `green` how green it was seen.
  *  Gives the colour to multiply the ground's by, a normal, how much of a pixel is bush, and how light or dark a part of it this is. */
-export function scrub(climate: string, sun: N, p: N, n: N, eye: N, foot: N, kind: N, green: N, much: N): { tint: N; n: N; on: N; lit: N } {
+export function scrub(climate: string, { square: SQUARE, broad, cover }: Brush, sun: N, p: N, n: N, eye: N, foot: N, kind: N, green: N, much: N): { tint: N; n: N; on: N; lit: N } {
   const [bush, soil, rock, grass] = SCRUBBY[climate] ?? SCRUBBY.temperate, is = (k: number) => step(abs(kind.sub(k)), 0.5);
-  const [SQUARE, broad, , cover] = STANDS[climate] ?? LOOSE;
   const dry = climate === 'desert'; // there a slope of broken rock keeps water that a bare flat loses, and is the greener of the two
   const tint = vec3(1).toVar(), out = vec3(n).toVar(), on = float(0).toVar(), lit = float(1).toVar();
   // (level gravel is a river's bar or a beach: every flood clears it)

@@ -5,7 +5,7 @@
   "within": 120,
   "by": ["riddlejack"],
   "terms": "CC0-1.0",
-  "view": {"at": [41.89148, -87.59869], "bearing": 300, "when": "2025-09-20T09:30"},
+  "view": {"at": [41.89148, -87.59869], "bearing": 300, "when": "2025-09-10T09:30"},
   "world": true,
   "sources": [
     {"url": "https://en.wikipedia.org/wiki/Navy_Pier", "for": "what the hall is and its date"},

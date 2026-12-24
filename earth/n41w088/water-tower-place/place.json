@@ -5,7 +5,7 @@
   "within": 170,
   "by": ["riddlejack"],
   "terms": "CC0-1.0",
-  "view": {"at": [41.89722, -87.62432], "bearing": 52, "when": "2025-09-20T11:00"},
+  "view": {"at": [41.89722, -87.62432], "bearing": 52, "when": "2025-09-10T11:00"},
   "sources": [
     {"url": "https://en.wikipedia.org/wiki/Water_Tower_Place", "for": "height and storeys"},
     {"url": "https://commons.wikimedia.org/wiki/Category:Water_Tower_Place", "for": "the marble, the windows, the bands"},

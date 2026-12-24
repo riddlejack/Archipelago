@@ -40,6 +40,18 @@ def test_a_smeared_quay_becomes_a_wall_with_level_ground_behind_it(slope):
         assert w.height(np.full(40, s * 26.), z).max() < -4.5
 
 
+def test_a_house_built_out_over_the_water_has_the_wall_round_it():
+    w, house = quay(2.0), shapely.box(12, -20, 36, 20)
+    w.data["near"]["building"].append(Feature(house, {"id": "cafe", "class": "commercial"}))
+    deck = shapely.contains_xy(house.buffer(2.4, join_style="mitre"), *w.grids[0].centres())
+    w.ground[0][deck], w.data["decked"] = 0, deck  # as quays.stand leaves it; the survey has the river bed there
+    w.data["wet"][0] &= ~deck
+    embank.lay(w)
+    front = shapely.LineString([(9.6, -15), (9.6, 15)])
+    got = shapely.union_all([shapely.LineString(line).buffer(1.5) for line, *_ in w.data["embanked"]])
+    assert front.intersection(got).length > 25
+
+
 def test_open_country_has_no_walls():
     w = quay(3.0)
     w.data["near"]["building"] = w.data["near"]["building"][:2]
@@ -123,6 +135,12 @@ def test_a_building_that_stands_in_the_river_opens_the_bank_under_its_edge():
         w.data["wet"][0] = x < 0
         things.docks(w)
         assert "docked" not in w.data
+        z = np.broadcast_to(g.centres()[1], (g.n, g.n))  # a spur of the bank that runs out before the dock's floor goes with it
+        w.data["wet"][0] = (x < 0) & ~((abs(z) < 16) & (x > -13))
+        w.ground[0] = w.data["survey"] = np.where(w.data["wet"][0], -9, 0).astype(np.float32)
+        touch["parts"] = [{**dock, "size": [50, 12, 60], "at": [12, -11, 0]}, {**dock, "size": [12, .5, 60], "at": [4, -6, 0]}]
+        things.docks(w)
+        assert w.ground[0][(x < -3) & (abs(z) < 25)].max() < -8 and w.ground[0][x > 12].min() == 0
     finally:
         things.said, things._spot = things_said, spot
 
@@ -142,3 +160,11 @@ def test_people_stand_on_a_pavement_a_thing_lays_over_lower_ground(monkeypatch):
     at = lambda x: w.ground[0][tuple(int(round(float(v))) for v in g.rc(np.float64(x), np.float64(0)))]
     assert at(0) == pytest.approx(5.34, abs=.02)  # the top of the slab lies at 5.4
     assert at(40) == at(-40) == 5  # not under a roof, nor beside it
+    w.ground[0] = np.full((g.n, g.n), 5.0, np.float32)
+    bar = {"is": "bar", "of": "stone", "colour": "#999999", "from": [10.5, 0, -20], "to": [10.5, 0, 20], "wide": 1.0, "deep": .9}  # a kerb of stone along its edge, sunk in the ground, and a rail
+    rail = {**slab(1, -5.5), "size": [.9, .2, 18]}
+    wall = {"is": "block", "of": "stone", "colour": "#999999", "size": [1.0, 3, 40], "at": [10.5, -3.4, 0]}
+    touch["parts"] = [slab(.2, 0), wall, bar, rail]
+    things.floors(w)
+    across = [w.ground[0][tuple(int(round(float(v))) for v in g.rc(np.float64(q), np.float64(0)))] for q in np.arange(-8.5, 11)]
+    assert min(across) > 5.2 and max(across) < 5.45  # neither a ditch under the kerb nor a ridge under the rail

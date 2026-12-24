@@ -1060,7 +1060,7 @@ def lay(w) -> None:
     squares.lay(w, plan.houses, trodden, tint, h.high)
     w.data["laid"] += [(g.buffer(-.75), surface.PAVING) for g, _ in trodden]  # the ground's own cells are too coarse for its edge
     w.data["walks"] = [g for g, _ in trodden]
-    w.data["laid"] += [(q["geom"], surface.LAID_WITH[q["laid"]]) for q in w.data.get("grounds") or [] if q["laid"] in ("gravel", "dirt", "grass")]
+    w.data["laid"] += [(q["geom"], surface.LAID_WITH[q["laid"]]) for q in w.data.get("grounds") or [] if q["laid"] in ("gravel", "dirt", "sand", "grass")]
     w.data["paved"] = [plan.asphalt, *w.data["open"], *strips_, *(g for g, _ in trodden)]  # all that is covered already
     mine = {id(s) for s, _ in unkerbed(w, plan)} | {*stones(w, plan)}
     streets, decks = carriage.ways(w, plan, mine), carriage.over(w)

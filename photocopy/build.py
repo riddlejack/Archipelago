@@ -17,7 +17,7 @@ import numpy as np
 import shapely
 from scipy import ndimage
 
-from . import __version__, above, bigwall, blocks, bridges, cliffs, close, coast, column, dossier, drywall, elevated, embank, falls, flora, fronts, garden, geo, infill, kerbside, library, life, net, paving, plants, quays, relief, roads, shelf, ships, solid, spans, stairs, strata, surface, talus, things, touches, trees, upright, views, water
+from . import __version__, above, armour, bigwall, blocks, bridges, cliffs, close, coast, column, dossier, drywall, elevated, embank, falls, flora, fronts, garden, geo, infill, kerbside, library, life, net, paving, plants, quays, relief, roads, shelf, ships, solid, spans, stairs, strata, surface, talus, things, touches, trees, upright, views, water
 from . import buildings as B
 from .almanac import nature
 from .raster import Grid, fill
@@ -532,6 +532,8 @@ def _classes(w: World):
             k[np.kron(wet, np.ones((2, 2), bool)) if r == 0 else wet] = surface.BED
         if r == 0:
             k[(k == surface.PAVING) & (slope > (1.1 if bank is not None else .5))] = surface.ROCK if bank is None else surface.SOIL  # nobody lays flagstones up a bank
+            if walled := w.data.get("basins"):  # but a pool's floor and edge are laid, where a river has pebbles
+                k[(surface.rasterize([(p.buffer(1.2), 1) for p in walled], grid) > 0) & (k == surface.BED)] = surface.PAVING
             k = plants.openings(w, k)
             if (torn := cliffs.raw(w)) is not None:
                 w.data["raw"] = torn
@@ -560,7 +562,7 @@ def _classes(w: World):
         scan = w.data["scans"][r] if r < 2 else None
         if r == 0 and scan is not None:
             det = ndimage.zoom(scan.intensity, 2, order=1, grid_mode=True, mode="nearest")
-        k = quays.pave(w, r, water.banks(w, r, k))
+        k = armour.paint(w, r, quays.pave(w, r, water.banks(w, r, k)))
         if r == 0 and w.data.get("raw") is not None:  # the stones of the shore end where the bank goes up
             k[np.kron(w.data["raw"], np.ones((2, 2), bool)) & (k == surface.GRAVEL)] = surface.SOIL
         if r == 0:
@@ -571,6 +573,12 @@ def _classes(w: World):
             m = walls & (k == surface.ROCK)
             c[m] = (c[m] * .3 + c[m].mean(1, keepdims=True) * .7) * .72
         c = talus.paint(w, r, surface.bare_edges(c, k, grid.cell), k)
+        for q in w.data.get("grounds") or [] if r == 0 else []:  # sand, earth or gravel that somebody told the colour of: from above it was half shade
+            if q.get("colour") and q["laid"] in ("sand", "dirt", "gravel"):
+                m = surface.rasterize([(q["geom"], 1)], grid) > 0
+                if m.any():
+                    light = c[m] @ np.array([.3, .6, .1], np.float32)
+                    c[m] = B.fa.linear(q["colour"]) * np.clip(light / max(float(np.median(light)), 1e-3), .8, 1.25)[:, None]
         if r == 0:
             c = garden.dig(w, k, grid, plants.shores(w, k, plants.floor(w, k, cliffs.pale(w, c))))
         K.append(k)
@@ -680,6 +688,20 @@ def _drowned(w, x, z) -> np.ndarray:
     return out
 
 
+def _downtown(w, g, h, quarter) -> np.ndarray:
+    """Cells of a town, eight metres broad, that are mostly street, track, bridge or house: a street on two levels, a railway on stilts and
+    the foot of a tower all stand as high over the laser's ground as a wood does, and downtown closed with one."""
+    f = replace(g, n=g.n * 4)
+    near = [q for q in w.data["mid"].get("segment", []) if q.geom.geom_type in ("LineString", "MultiLineString")]
+    lines = [(q.geom.buffer((surface.width_of(q) if q.props.get("subtype") == "road" else 5) / 2 + 1.5), 1) for q in near
+             if q.props.get("class") in surface.CARRIAGE or q.props.get("subtype") == "rail" and surface.raised(q)]
+    solid = [(q.geom, 1) for q in w.data["mid"].get("building", []) if q.geom.geom_type in ("Polygon", "MultiPolygon")]
+    if not solid:
+        return np.zeros((g.n, g.n), bool)
+    taken = (surface.rasterize(lines + solid, f) > 0).reshape(g.n, 4, g.n, 4).mean((1, 3))
+    return (quarter > .15) & ((taken > .4) | (h > 32) | (taken > .15) & (h > 20))
+
+
 def _trees(w: World):
     rng = np.random.default_rng(7)
     g0, g1 = w.grids[0], w.grids[1]
@@ -770,7 +792,7 @@ def _trees(w: World):
                 H, share = _leaves(w, r)
                 h, mask = np.where(flown, h, H), np.where(flown, mask, np.where(built[r], 0, share))
         if r:
-            far[r] = h, np.where(g0.contains(*g.centres()), 0, mask).astype(np.float32)
+            far[r] = h, np.where(g0.contains(*g.centres()) | _downtown(w, g, h, quarter), 0, mask).astype(np.float32)  # (a share of it, past the survey's edge)
             continue
         T = trees.from_canopy(g, h, mask, 2.6)
         measured += len(T)
@@ -1279,6 +1301,7 @@ def build(w: World, log=None) -> World:
     _stubs(w)
     _standing(w)
     _squares(w)
+    things.lands(w)
     shelf.cut(w)
     falls.plunge(w)
     cliffs.sharpen(w)

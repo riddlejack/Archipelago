@@ -109,7 +109,7 @@ export class Screens {
         for (let j = 0; j < 3; j++) c[j] = much * (one[j] * (1 - f) + two[j] * f);
         // the walls and the air round it send it back paler than it came
         const gray = c[0] * 0.25 + c[1] * 0.6 + c[2] * 0.15;
-        for (let j = 0; j < 3; j++) c[j] += (gray - c[j]) * 0.35;
+        for (let j = 0; j < 3; j++) c[j] += (gray - c[j]) * 0.6;
       });
       tell(this.time.value as number);
       this.tells.push(tell);
@@ -119,18 +119,20 @@ export class Screens {
   /** What each board throws on the street: the mean colour of its picture, and of the next as that comes on. */
   private readonly tells: ((time: number) => void)[] = [];
 
-  update(time: number): void {
+  /** `eased`: how much wider than the sky asks the eye is open. In a shaded street by day it opens far, and a board's colours would all run to white, as they don't for a camera set between the two. */
+  update(time: number, eased = 1): void {
     this.time.value = time;
     for (const f of this.tells) f(time);
+    const dark = this.sky.darkness.value as number;
+    this.share = dark + (1 - dark) / Math.max(1, eased) ** 0.7;
     this.screen.value = this.share / this.sky.exposure;
   }
 
-  /** While the street is drawn for its mirrors: a screen seen by day looks as bright as paper in the sun, but gives a fifth of its light, and no pane may glow with it.
+  /** While the street is drawn for its mirrors: a screen seen by day looks as bright as paper in the sun, but gives an eighth of its light, and no pane may glow with it.
    *  `eased`: how much wider than the sky asks the eye is open. */
   mirrored(yes: boolean, eased = 1): void {
     const dark = this.sky.darkness.value as number;
-    this.share = yes ? dark + ((1 - dark) * 0.2) / eased : 1;
-    this.screen.value = this.share / this.sky.exposure;
+    this.screen.value = (yes ? dark + ((1 - dark) * 0.12) / eased : this.share) / this.sky.exposure;
   }
   private share = 1;
 

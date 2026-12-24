@@ -89,6 +89,8 @@ def _heart(sp, rng, h, top):
 def _trunk(tree, sp, heart, top, foot, keep: float):
     """A trunk that goes on to the top of the tree. keep: how thick it still is there."""
     f = (np.arange(RINGS) / (RINGS - 1)) ** 1.25
+    if sp.get("nod"):  # its tip needs rings of its own to bow over
+        f = np.concatenate([(np.arange(RINGS - 7) / (RINGS - 7)) ** 1.25 * (1 - sp["nod"]), np.linspace(1 - sp["nod"], 1, 7)])
     y = -.02 * tree.h + (top + .02 * tree.h) * f
     up = np.maximum(y, 0)
     bulge = sp.get("bulge", 0) * np.sin(np.pi * np.clip(up / top, 0, 1)) ** 1.5
@@ -180,7 +182,7 @@ def broad(sp: dict, rng, open_: float) -> Tree:
     if spokes:  # the trunk ends here, and so many limbs leave it all round, at this angle over the level, bare until they are well out
         may[:] = False
         for i in range(spokes[0]):
-            a, up, last = (i + rng.uniform(-.25, .25)) / spokes[0] * 6.283, spokes[1] * rng.uniform(.75, 1.25), stem - 1
+            a, up, last = (i + rng.uniform(-.25, .25)) / spokes[0] * 6.283, spokes[1] * rng.uniform(.9, 1.2), stem - 1
             p, d, reach = pos[last], np.array([math.cos(a) * math.cos(up), math.sin(up), math.sin(a) * math.cos(up)]), max(3, int(R * spokes[2] * rng.uniform(.7, 1.1) / step))
             for j in range(reach):
                 d = unit(d + rng.normal(0, .10, 3))
@@ -372,7 +374,7 @@ def broad(sp: dict, rng, open_: float) -> Tree:
         if len(r) > 2:
             r[-2] *= .7
         paths.append((np.vstack([pos[p:p + 1], pos[path]]) if p >= 0 else pos[path], np.concatenate([[min(rad[p], r[0] * 1.9)], [min(r[0] * 1.18, rad[p])], r[1:]]) if p >= 0 else r))
-    tree.limbs = _pieces(paths)
+    tree.limbs = _pieces([_collar(*q, tree.trunk) for q in paths])
     tree.drawn = cKDTree(_along([tree.trunk[0], *(q[0] for q in tree.limbs)]))  # from here on twigs begin on wood that is there to be seen
 
     # twigs: on everything thin, along it and at its ends
@@ -444,7 +446,30 @@ def broad(sp: dict, rng, open_: float) -> Tree:
     return tree
 
 
-def _leader(tree: Tree, heart, top: float, S: float, breadth: float, rng) -> list:
+def _nod(tree: Tree, heart, y0: float, way: float, turn: float = 1.6) -> None:
+    """The young tip of a hemlock or a deodar bows over to one side: everything above `y0` is laid along an arc."""
+    u = np.linspace(0, 1, 60)
+    arc, side = turn * u ** 1.3, np.array([math.cos(way), 0, math.sin(way)])
+    top = tree.trunk[0][-1, 1]
+    run = np.concatenate([[0], np.cumsum(np.diff(u))]) * (top - y0)
+    over, rise = (np.concatenate([[0], np.cumsum((f(arc[1:]) + f(arc[:-1])) / 2 * np.diff(run))]) for f in (np.sin, np.cos))
+
+    def bow(p, v=None):
+        t = p[1] - y0
+        if t <= 0:
+            return (p, v) if v is not None else p
+        a = float(np.interp(t, run, arc))
+        about = lambda q: q + side * (q @ side) * (math.cos(a) - 1) - np.array([0, (q @ side) * math.sin(a), 0]) + np.array([0, q[1] * (math.cos(a) - 1), 0]) + side * q[1] * math.sin(a)
+        foot = heart(p[1])
+        q = np.array([foot[0], y0, foot[2]]) + side * float(np.interp(t, run, over)) + np.array([0, float(np.interp(t, run, rise)), 0]) + about(p - foot)
+        return (q, about(v)) if v is not None else q
+
+    tree.trunk = (np.array([bow(p) for p in tree.trunk[0]]), tree.trunk[1])
+    tree.limbs = [(np.array([bow(p) for p in q[0]]), *q[1:]) for q in tree.limbs]
+    tree.cards = [(bow(c[0]), bow(c[0], c[1])[1], bow(c[0], c[2])[1], *c[3:7], bow(c[0], np.asarray(c[7], float))[1] if c[7] is not None else None) for c in tree.cards]
+
+
+def _leader(tree: Tree, heart, top: float, S: float, breadth: float, rng, wide=None) -> list:
     """The year's shoot and the young whorls under it, which cover a trunk that runs on past its last boughs: without them it ends as a bare pole."""
     C = np.array([c[0] for c in tree.cards])
     on = np.hypot(*(C - np.array([heart(y) for y in C[:, 1]]))[:, [0, 2]].T) < S * .8
@@ -455,12 +480,36 @@ def _leader(tree: Tree, heart, top: float, S: float, breadth: float, rng) -> lis
         f, a = (top - y) / S, rng.uniform(0, 6.28)
         for j in range(5):
             d = np.array([math.cos(a + j * 1.257), .75 + rng.normal(0, .15), math.sin(a + j * 1.257)])
-            tree.twig(heart(y), d, [0, 1, 0] + _any(rng) * .3, S * min(.9, .16 + .30 * f) * rng.uniform(.8, 1.15), breadth, rng.random(), .8, 0, d * [1, .5, 1], j % 2 == 0)
+            tree.twig(heart(y), d, [0, 1, 0] + _any(rng) * .3, min(S * min(.9, .16 + .30 * f), max(S * .16, 1.15 * wide(y)) if wide else 9) * rng.uniform(.8, 1.15), breadth, rng.random(), .8, 0, d * [1, .5, 1], j % 2 == 0)
         y += S * .24
     for j in range(3):  # one spike, and two shorter beside it
         tree.twig(heart(top) - np.array([0, S * .2, 0]), np.array([0, 1, 0]) + _any(rng) * (.05 if j == 0 else .3), _any(rng), S * (.52 if j == 0 else .24), breadth * (.3 if j == 0 else .6), rng.random(), .85, 0, np.array([0, 1, 0]), j % 2 == 0)
     tree.cards, spare = held, tree.cards
     return spare
+
+
+def _collar(line, r, trunk) -> tuple:
+    """A stout limb swells where it leaves the trunk. It is drawn from the trunk's middle, so its swelling has to begin at the bark and not in there."""
+    if r[-1] > .5 or len(line) < 3 or r[1] < .1:
+        return line, r
+    own = r[2]
+    i = int(np.linalg.norm(trunk[0] - line[0], axis=1).argmin())
+    if np.linalg.norm(trunk[0][i] - line[0]) > trunk[1][i]:
+        return line, r  # it grows from another limb
+    s = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(line, axis=0), axis=1))])
+    fine = np.linspace(0, s[-1], 400)
+    along = np.column_stack([np.interp(fine, s, line[:, k]) for k in range(3)])
+    away = np.linalg.norm(along[:, None] - trunk[0][None], axis=2) - trunk[1][None]
+    out = fine[np.argmax(away.min(1) > 0)]  # where its middle comes out of the bark
+    if out <= 0 or out > s[-1] * .5:
+        return line, r
+    at = np.concatenate([[0, out * .55, out], out + own * np.array([.55, 1.2, 2.2])])
+    rest = s > at[-1] + own * .6
+    if not rest.any():
+        return line, r
+    at = np.concatenate([at, s[rest]])
+    size = np.interp(at, s, np.concatenate([[own, own], r[2:]])) * (1 + .75 * np.exp(-np.maximum(at - out, 0) / (own * .8)))
+    return np.column_stack([np.interp(at, s, line[:, k]) for k in range(3)]), np.minimum(size, trunk[1][i])
 
 
 def _pieces(paths) -> list:
@@ -521,6 +570,9 @@ def spire(sp: dict, rng, open_: float) -> Tree:
         L = R * float(outline(t)) * float(np.clip(lobe(a, t), .35, 1.6)) * rng.uniform(.72, 1.12) + .02 * R
         if rng.random() < b.get("lost", .08):
             L *= .4
+        gone = "dead" in b and t < .4 and rng.random() < b["dead"]  # some of its lowest boughs are dead: bare and short
+        if gone:
+            L *= .6
         o, d = heart(y), np.array([math.cos(a), 0, math.sin(a)])
         el = low + (high - low) * t**1.4 + rng.normal(0, .12)
         sag, lift = b.get("sag", .25) * (1 - .6 * t), b.get("tip", .2)
@@ -528,7 +580,8 @@ def spire(sp: dict, rng, open_: float) -> Tree:
         r0 = b.get("thick", .011) * L + .006
         big.append((np.array([line(s) for s in np.linspace(0, 1, LRINGS)]), .003 + r0 * (1 - np.linspace(0, 1, LRINGS)) ** .8, L))  # it ends as a bud
         k = max(3, L / R)
-        spots += [(i, line, L, t, d)]
+        if not gone:
+            spots += [(i, line, L, t, d)]
     room = np.array([max(.12, s[2] / R) ** b.get("fill", 1.35) for s in spots])
     each = np.maximum(3, np.round(room / room.sum() * m)).astype(int)
     bare = b.get("bare", .12)
@@ -558,12 +611,14 @@ def spire(sp: dict, rng, open_: float) -> Tree:
             up = np.cross(u, v)
             up = up * (1 if up[1] + d @ up * .5 > 0 else -1)
             tree.twig(p, v, up, size, breadth, .45 * shade + .55 * rng.random(), .35 + .4 * s, 0, None, rng.random() < .5)
-    spare = _leader(tree, heart, h * .985, S * .75, breadth * .8, rng)
+    spare = _leader(tree, heart, h * .985, S * .75, breadth * .8, rng, lambda y: R * float(outline((y - base) / (h * .985 - base))))
     if len(tree.cards) > SPRAYS - len(spare):
         tree.cards = [tree.cards[i] for i in np.sort(rng.permutation(len(tree.cards))[:SPRAYS - len(spare)])]
     tree.cards += spare
     big.sort(key=lambda q: -q[2])
     tree.limbs = [(p, r) for p, r, _ in big[:LIMBS]]
+    if sp.get("nod"):
+        _nod(tree, heart, h * (1 - sp["nod"]), rng.uniform(0, 6.283))
     return tree
 
 
