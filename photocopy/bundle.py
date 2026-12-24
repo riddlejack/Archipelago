@@ -13,7 +13,7 @@ import numpy as np
 import shapely
 from PIL import Image
 
-from . import __version__, bigwall, boats, bridges, buildings, calm, cliffs, close, column, dress, elevated, facing, floor, folk, geo, lanes, library, life, paving, plants, relief, scar, squeeze, stones, surface, things, touches, trams, tufts, unfold, upright, water
+from . import __version__, bigwall, boats, bridges, buildings, calm, cliffs, close, column, docks, dress, elevated, facing, floor, folk, geo, lanes, library, life, paving, plants, relief, scar, squeeze, stones, surface, things, touches, trams, tufts, unfold, upright, water
 from .build import BUNDLE, World
 from .photo import zone
 from .raster import Grid
@@ -195,7 +195,7 @@ def _streets(w: World) -> list[dict]:
         for l in getattr(ln, "geoms", [ln]):
             if l.geom_type != "LineString" or l.length < 8:
                 continue
-            xy = np.asarray(l.simplify(0.4).segmentize(12).coords)[:, :2]
+            xy = np.asarray(l.simplify(0.15).segmentize(12).coords)[:, :2]
             y = w.height(xy[:, 0], xy[:, 1])
             if over:
                 deck = bridges.street_height(w, xy)
@@ -255,6 +255,7 @@ def _things(w: World) -> list:
         if k and f.geom.geom_type == "Point" and g.contains(f.geom.x, f.geom.y, 3):
             out.append([k, round(f.geom.x, 2), round(float(w.height(f.geom.x, f.geom.y)[0]), 2), round(f.geom.y, 2)])
     out += [["column", round(x, 2), round(float(w.height(x, z)[0]), 2), round(z, 2)] for x, z in elevated.columns(w) if g.contains(x, z, 3)]
+    out += [["docks", round(x, 2), round(float(w.height(x, z)[0]), 2), round(z, 2), how] for x, z, how in docks.stations(w) if not broad.contains(shapely.Point(x, z))]
     return out
 
 

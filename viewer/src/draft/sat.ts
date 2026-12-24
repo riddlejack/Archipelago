@@ -96,6 +96,18 @@ async function square(url: string, l: Level, k: number): Promise<Uint8Array | nu
 
 export interface Seen { half: number; n: number; /** red, green, blue one after another, 0 to 1; less than 0 where nothing was seen */ rgb: Float32Array; from: string[] }
 
+/** Whether a cloud or thick haze lay over the middle of a picture: even what is darkest there, roofs, leaves and water, is bright, and nothing has a hue. */
+function veiled(rgb: Float32Array, n: number, half: number): boolean {
+  const lum: number[] = [], w = Math.min(n >> 1, Math.round((1100 / half) * (n / 2))), step = Math.max(1, Math.round(w / 40));
+  let hue = 0;
+  for (let j = (n >> 1) - w; j < (n >> 1) + w; j += step) for (let i = (n >> 1) - w; i < (n >> 1) + w; i += step) {
+    const o = (j * n + i) * 3, a = rgb[o], b = rgb[o + 1], c = rgb[o + 2];
+    if (a < 0) continue;
+    lum.push(a * 0.3 + b * 0.6 + c * 0.1); hue += (Math.max(a, b, c) - Math.min(a, b, c)) / Math.max(a, b, c, 1e-3);
+  }
+  return lum.length > 100 && hue / lum.length < 0.15 && lum.sort((p, q) => p - q)[Math.floor(lum.length / 10)] > 0.13;
+}
+
 /** The ground's colour on a square round the spot. `most`: how many of the archive's pictures to look at. */
 export async function seen(frame: Frame, half: number, n: number, month: number, fine: number, most: number): Promise<Seen | null> {
   const rgb = new Float32Array(n * n * 3).fill(-1), from: string[] = [], south = frame.lat < 0;
@@ -105,7 +117,7 @@ export async function seen(frame: Frame, half: number, n: number, month: number,
   const lots = await Promise.all([...ids.values()].slice(0, most + 2).map((s) => clear(s.id, s.zone, south, month).catch(() => [])));
   // the clearest of each square, then the second of each
   const order = [0, 1, 2].flatMap((k) => lots.map((l) => l[k]).filter((s) => s && s.bad < (k ? 40 : 90))).slice(0, most * 2);
-  let used = 0;
+  let used = 0, held = 0, spare: { rgb: Float32Array; got: number; date: string } | null = null; // (the clearest one with a cloud before the spot, for want of a better)
   for (const s of order) {
     if (left < n * n * 0.01 || used >= most) break;
     const url = `${s.base}TCI.tif`;
@@ -132,6 +144,7 @@ export async function seen(frame: Frame, half: number, n: number, month: number,
         }));
       }
       await Promise.all(jobs);
+      const was = rgb.slice();
       let got = 0;
       for (let j = 0, o = 0; j < n; j++) for (let i = 0; i < n; i++, o++) {
         if (rgb[o * 3] >= 0) continue;
@@ -143,8 +156,16 @@ export async function seen(frame: Frame, half: number, n: number, month: number,
         for (let c = 0; c < 3; c++) rgb[o * 3 + c] = (((px[p + c] * (1 - sx) + px[p + 3 + c] * sx) * (1 - sy) + (px[w + c] * (1 - sx) + px[w + 3 + c] * sx) * sy) / 255) * FULL;
         got++;
       }
+      if (got && veiled(rgb, n, half)) {
+        spare ??= { rgb: rgb.slice(), got, date: s.date }; rgb.set(was);
+        if (++held > 2) break;
+        // two more are looked at: where it never freezes those of half a year later, for the rains last months
+        if (held === 1 && Math.abs(frame.lat) < 25) { const dry = await Promise.all([...ids.values()].slice(0, 2).map((q) => clear(q.id, q.zone, south, ((month + 5) % 12) + 1).catch(() => []))); order.splice(order.indexOf(s) + 1, 0, ...dry.flatMap((l) => l.slice(0, 1)).filter((q) => q.bad < 40)); }
+        continue;
+      }
       if (got) { left -= got; used++; from.push(s.date); }
     } catch (e) { console.warn('draft: a satellite picture could not be read', e); }
   }
+  if (spare) { let got = 0; for (let o = 0; o < rgb.length; o += 3) if (rgb[o] < 0 && spare.rgb[o] >= 0) { for (let c = 0; c < 3; c++) rgb[o + c] = spare.rgb[o + c]; got++; } if (got > 0.02 * n * n) from.push(spare.date); left -= got; }
   return left > n * n * 0.6 ? null : { half, n, rgb, from };
 }

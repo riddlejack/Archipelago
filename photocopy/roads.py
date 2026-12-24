@@ -164,3 +164,75 @@ def settle(w, log=lambda s: None) -> float:
     if far:
         log(f"roads: the map lay {far:.1f} m beside the picture from the air, moved")
     return far
+
+
+OFF = .5  # metres a road may lie beside a corner of the map's line, which is only a point somebody set on a curve
+TURN = math.radians(48)  # what turns by more at one point is a corner that people drive round, not a curve
+
+
+def _round(a, b, c, most) -> np.ndarray | None:
+    """The curve that takes a road past the corner b, from as far out as its two legs give and `most` allows; None where it hardly turns."""
+    u, v = b - a, c - b
+    l, m = np.hypot(*u), np.hypot(*v)
+    if min(l, m) < .5:
+        return None
+    u, v = u / l, v / m
+    turn = abs(math.atan2(u[0] * v[1] - u[1] * v[0], u @ v))
+    if not .006 < turn < TURN:
+        return None
+    t = min(l / 2, m / 2, 45.0, 4 * most / turn)
+    k = np.linspace(0, 1, max(2, math.ceil(turn / .03), math.ceil(2 * t / 6)) + 1)[:, None]
+    return (b - u * t) * (1 - k) ** 2 + 2 * b * k * (1 - k) + (b + v * t) * k ** 2
+
+
+def ease(w) -> int:
+    """Roads run in curves. The map has a point every so often on them and straight lines between, so that kerbs and paint would turn at each
+    point; here every such point becomes a bend as long as fits. Where two pieces of one road meet, the bend goes on through."""
+    segs = [s for s in w.data["near"].get("segment", []) if s.props.get("subtype") == "road" and s.props.get("class") in surface.CARRIAGE and s.geom.geom_type == "LineString"
+            and not surface.raised(s) and s.geom.length > 1]
+    line = {id(s): np.asarray(s.geom.coords, float)[:, :2] for s in segs}
+    ends: dict[tuple, list] = {}
+    for s in segs:
+        for e in (0, -1):
+            ends.setdefault(tuple(np.round(line[id(s)][e], 1)), []).append((s, e))
+    held = {k for s in w.data["near"].get("segment", []) if surface.raised(s) and s.geom.geom_type == "LineString" for p in (s.geom.coords[0], s.geom.coords[-1]) for k in [tuple(np.round(p[:2], 1))]}
+    tails: dict[tuple, np.ndarray] = {}  # (road, end): what its last stretch becomes
+    n = 0
+    for key, met in ends.items():
+        if key in held or len(met) < 2:
+            continue
+        # the two of them that go on most nearly straight are one road
+        best = None
+        for i, (s, e) in enumerate(met):
+            for o, f in met[:i]:
+                if o is s:
+                    continue
+                p, q = line[id(s)], line[id(o)]
+                a, b, c = p[1 if e == 0 else -2], p[e], q[1 if f == 0 else -2]
+                u, v = b - a, c - b
+                d = (u @ v) / max(np.hypot(*u) * np.hypot(*v), 1e-9)
+                if best is None or d > best[0]:
+                    best = d, (s, e), (o, f), a, b, c
+        if best is None or best[0] < math.cos(TURN * .7) or (arc := _round(*best[3:], OFF if len(met) == 2 else OFF / 2)) is None:
+            continue
+        m = len(arc) // 2
+        if len(arc) % 2 == 0:
+            arc = np.insert(arc, m, (arc[m - 1] + arc[m]) / 2, axis=0)
+        n += 1
+        for s, e in met:
+            tails[id(s), e] = arc[m][None]  # whoever else ends here comes along
+        (s, e), (o, f) = best[1], best[2]
+        tails[id(s), e], tails[id(o), f] = arc[:m + 1], arc[m:][::-1]  # each from its own side to where they meet
+    for s in segs:
+        p = line[id(s)]
+        out = [tails[id(s), 0][::-1] if (id(s), 0) in tails else p[:1]]
+        for i in range(1, len(p) - 1):
+            arc = _round(p[i - 1], p[i], p[i + 1], OFF)
+            n += arc is not None
+            out.append(p[i:i + 1] if arc is None else arc)
+        out.append(tails[id(s), -1] if (id(s), -1) in tails else p[-1:])
+        c = np.vstack(out)
+        c = c[np.r_[True, np.hypot(*np.diff(c, axis=0).T) > .05]]
+        if len(c) > 1:
+            s.geom = shapely.LineString(c)
+    return n

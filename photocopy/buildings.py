@@ -1432,7 +1432,7 @@ def raise_all(w, log) -> None:
             if guess is None and not seen:  # its floors come first: a house of four is not of a kind that has two
                 floors = known.storeys(home, poly.area, count > 70 and beside > 1, np.random.default_rng(seed + 9))
                 floors = min(floors, 3) if lone or apart else floors
-            if poly.area < 45 and not home and not p.get("facade_material") and any(q.distance(poly) < 2 for q in w.data.get("open") or ()):
+            if poly.area < 45 and (not home or w.place.get("cc") in ("US", "CA")) and not p.get("facade_material") and any(q.distance(poly) < 2 for q in w.data.get("open") or ()):
                 p = {**p, "facade_material": "glass", "roof_shape": "flat", "roof_height": None}  # a kiosk on a square in a city: no small house with chimneys
             if near and laser and (guess or 0) > 27 and not p.get("part") and _steep(laser):
                 p = {**p, "sloped": True}

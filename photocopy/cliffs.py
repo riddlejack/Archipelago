@@ -1371,6 +1371,8 @@ def skin(w, log=None) -> None:
     if rock.stone is None:  # (what was photographed breaks as it does there)
         tiles = blocks.set_out(tiles, rock.lie, None if rock.lie or rock.courses < .1 else rock.dip)
         w.data["blocks"] = True
+    if w.data.get("bigwalls"):
+        tiles = [(bigwall.tuck(w, at).astype(at.dtype), *rest) for at, *rest in tiles]
     if w.data.get("upright") and not w.data.get("column") and b >= .5:
         _follow(w, tiles)
     w.data["cliffs"] = [q for q in (_tucked(w, q) for q in tiles) if q is not None]
