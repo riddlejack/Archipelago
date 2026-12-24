@@ -14,6 +14,7 @@ import { UMBRELLA, leaves, pole, poleLook, strings, type Can, type Line } from '
 import { openRoad } from './roadside-open';
 import { Signs } from './roadside-signs';
 import { HALF, Iron, feet, sheets, type Foot, type Sheet } from './sidewalk-iron';
+import type { Floor } from './floor';
 import { Maps, PITCH, POST, dock, hire, kiosk, wand, type Post, type Station } from './docks';
 import type { Walks } from './walks';
 import type { WorldDoc } from './load';
@@ -87,7 +88,7 @@ export class Furniture {
   /** where the benches stand, for whoever sits on them */
   readonly benches: { x: number; y: number; z: number; yaw: number }[] = [];
 
-  constructor(readonly doc: WorldDoc, readonly ground: Ground & { /** how far the pavement stands over the road here */ lift?(x: number, z: number): number; /** is there a bridge overhead? */ under?(x: number, z: number): boolean }, private readonly sky: Sky, readonly roads: Roads, private readonly walks: Walks, readonly built: Built, trunks: [number, number][] = [], slots: Slot[] = [], rows: Rows | null = null, bikes: Set<number> = new Set(), stations: Station[] = []) {
+  constructor(readonly doc: WorldDoc, readonly ground: Ground & { /** how far the pavement stands over the road here */ lift?(x: number, z: number): number; /** is there a bridge overhead? */ under?(x: number, z: number): boolean; /** the earth that lies about */ lying?: Floor | null }, private readonly sky: Sky, readonly roads: Roads, private readonly walks: Walks, readonly built: Built, trunks: [number, number][] = [], slots: Slot[] = [], rows: Rows | null = null, bikes: Set<number> = new Set(), stations: Station[] = []) {
     this.cc = (doc.place.cc ?? '').toUpperCase();
     this.rc = (doc.place.rc ?? '').toUpperCase();
     this.keep = roads.left ? -1 : 1;
@@ -113,7 +114,7 @@ export class Furniture {
     for (const g of this.whole) { const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.castShadow = m.receiveShadow = true; this.group.add(m); }
     this.signs.build();
     if (this.lines.length) this.group.add(wires(this.lines, this.glow));
-    if (this.covers.length) this.group.add(plates(this.covers, this.cc));
+    if (this.covers.length) this.group.add(plates(this.covers, this.cc, this.ground.lying));
     if (this.sheets.length) this.group.add(sheets(this.sheets));
     const dirty: Foot[] = [];
     for (const [kind, s] of this.stocks) { const r = FOOT.find(([k]) => k.test(kind))?.[1]; if (r) for (let i = 0; i < s.at.length; i += 4) dirty.push({ x: s.at[i], y: s.at[i + 1], z: s.at[i + 2], r, seed: hash(i, 91) }); }
