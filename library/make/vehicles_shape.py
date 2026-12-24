@@ -97,6 +97,8 @@ class Body:
     flare: tuple = (0.018, 0.16)  # how far the wings swell over the wheels, and how far past the arches that runs out
     arch: float = 0.0  # radius of the arches
     arch_drop: float = 0.0  # how far their middle is under the hub
+    ribs: list = field(default_factory=list)  # pressed into the bonnet: (x by z, how high, how wide, strength by z)
+    press: list = field(default_factory=list)  # let in to an end: (1 nose or -1 tail, x0, x1, (its foot at x0, at x1), (its head there), how deep, how soft)
     more: object = None  # anything else: f(x, y, z, d) to d
     power: float = 2.6
     soft: float = 1.0  # how far the long curves are rubbed down: less for one drawn with a ruler
@@ -110,8 +112,18 @@ class Body:
                 setattr(self, k, curve(v, {"roof": 0.05 + 0.03 * self.soft, "half": 0.20 * self.soft, "top": 0.12 * self.soft, "nose": 0.02, "tail": 0.02, "cab": 0.20, "drop": 0.15, "k_rail": 0.15, "k_side": 0.15}.get(k, 0.03)))
         self.section = curve(self.section, 0.032)
         self.creases = [(curve(y, 0.25), d, a, b, curve(s, 0.12)) for y, d, a, b, s in self.creases]
+        self.ribs = [(curve(x, 0.15), d, w, curve(s, 0.10)) for x, d, w, s in self.ribs]
         self.arch = self.arch or self.wheel[0] + 0.045
         self.w0 = float(np.max(self.half(np.linspace(self.zr, self.zf, 99))))
+
+    def _pressed(self, ax, y, end):
+        t = 0
+        step = lambda v: (v := np.clip(v + .5, 0, 1)) * v * (3 - 2 * v)
+        for e, x0, x1, foot, head, deep, soft in self.press:
+            if e == end:
+                q = np.clip((ax - x0) / max(x1 - x0, 1e-3), 0, 1)
+                t = t + deep * step((ax - x0) / soft if x0 > 0 else 1.0) * step((x1 - ax) / soft) * step((y - foot[0] - (foot[1] - foot[0]) * q) / soft) * step((head[0] + (head[1] - head[0]) * q - y) / soft)
+        return t
 
     def flank(self, y, z):
         x = self.half(z) - self.section(y)
@@ -128,10 +140,15 @@ class Body:
         ax, w = np.abs(x), self.w0
         side = ax - self.flank(y, z)
         r = ax / w
-        up = y - (self.top(z) - self.drop(z) * r ** self.power)
+        top = self.top(z) - self.drop(z) * r ** self.power
+        for x0, h, wide, s in self.ribs:
+            top = top + ridge(ax - x0(z), h, wide, wide * .5) * s(z)
+        up = y - top
         d = rmax(side, up, self.k_side(z))
         fz = self.nose(y) - self.nose_plan[0] * r * r - self.nose_plan[1] * r ** self.nose_plan[2]
         rz = self.tail(y) + self.tail_plan[0] * r * r + self.tail_plan[1] * r ** self.tail_plan[2]
+        if self.press:
+            fz, rz = fz - self._pressed(ax, y, 1), rz + self._pressed(ax, y, -1)
         ends = np.maximum(z - fz, rz - z)
         # an end meets the flank in a wide corner and the bonnet in a tighter one
         t = np.clip((up - side) / 0.30 + 0.5, 0, 1)

@@ -431,6 +431,9 @@ def stand(u: dict, world, image: np.ndarray, alpha: np.ndarray, shown: dict | No
         level = abs(E[1][1] - E[0][1]) < 0.3 * long
         if not by_hand and (max(over) < 0.55 or level and rad.mean() > 0.08 and (max(over) < 0.9 or max(over) < 1.8 and rad.max() > 1.55 * rad.min())):  # a bank of grass, the kerb
             continue
+        hue = np.median((strip * gain).reshape(-1, 3), 0)
+        if not by_hand and hue[1] > .95 * hue[0] and hue[1] > 1.3 * hue[2]:  # no wood is green: stalks and brush in a row
+            continue
         # a foot in the grass, or past the edge of the photo, stands on the ground all the same
         on_past = _foot(E, not by_hand and bool(s.cut[0]), world)
         few = lambda v: [round(float(x), 4) for x in np.interp(np.linspace(0, 1, min(len(v), 32)), T, v)]
@@ -475,9 +478,10 @@ def _of_one_wood(strips: list[np.ndarray], out: list[dict]) -> list[np.ndarray]:
     level = np.clip(level, np.log(np.interp(tint[:, 0] - tint[:, 2], [.5, 1.0], [.15, .08])), np.log(.34))
     # a rail or a brace no thicker than an arm has gone silver all through, long before a post does: what a lens has of it is mostly its own shaded side
     old = np.clip((GREYS[1] - stout) / (GREYS[1] - GREYS[0]), 0, 1)
+    old *= [np.linalg.norm(np.subtract(s["b"], s["a"])) > .6 if "a" in s else 1 for s in out]  # (a strap or a hook is no wood)
     silver = np.log(SILVER) - np.log(SILVER).mean()
-    level = level + old * np.maximum(np.log(np.mean(SILVER) * .8) - level, 0)
-    tint = tint + (.65 * old)[:, None] * (silver - tint)
+    level = level + old * np.maximum(np.log(np.mean(SILVER) * .95) - level, 0)
+    tint = tint + (.8 * old)[:, None] * (silver - tint)
     done = []
     for i, v in enumerate(strips):
         by = np.clip(lum[i] - level[i], -1, 1.2)
@@ -835,9 +839,23 @@ def without(alpha: np.ndarray, taken: np.ndarray) -> np.ndarray:
     # and a shaving that something else hangs from: what lies close along a log goes, and what is left of the rest keeps its own edge
     close = cv2.dilate(of, size(2 * SHAVED * W / k)) > 0
     own = cv2.morphologyEx(((left > 40) & ~close).astype(np.uint8), cv2.MORPH_OPEN, size(2))
-    left[close & (cv2.dilate(own, size(6)) == 0)] = 0
+    left[close & (cv2.dilate(own, size(2)) == 0) & ~_hung(left > 40, of, int(2 * SHAVED * W))] = 0
     left[cv2.dilate(scrap[tag].astype(np.uint8), np.ones((3, 3), np.uint8)) > 0] = 0
+    _, tag, stat, _ = cv2.connectedComponentsWithStats((left > 40).astype(np.uint8), connectivity=8)  # (which leaves crumbs)
+    left[(stat[:, cv2.CC_STAT_AREA] < (0.011 * W) ** 2)[tag] & (tag > 0)] = 0
     return left
+
+
+def _hung(on: np.ndarray, of: np.ndarray, band: int) -> np.ndarray:
+    """What runs straight away from the nearest log for three times as far as a shaving is thick: the letters of a sign right up to their beam."""
+    far = cv2.GaussianBlur(cv2.distanceTransform((of == 0).astype(np.uint8), cv2.DIST_L2, 5), (0, 0), 2)
+    way = np.round(np.arctan2(cv2.Sobel(far, cv2.CV_32F, 0, 1), cv2.Sobel(far, cv2.CV_32F, 1, 0)) / (np.pi / 4)).astype(int) % 4
+    line = np.eye(3 * band, dtype=np.uint8)
+    lines = np.ones((1, 3 * band), np.uint8), line, np.ones((3 * band, 1), np.uint8), line[::-1]
+    out = np.zeros(on.shape, bool)
+    for i, q in enumerate(lines):
+        out |= (way == i) & (cv2.morphologyEx(on.astype(np.uint8), cv2.MORPH_OPEN, np.ascontiguousarray(q)) > 0)
+    return out
 
 
 def _foot(E: np.ndarray, cut: bool, world) -> float:
