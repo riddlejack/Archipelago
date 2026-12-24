@@ -66,11 +66,14 @@ What photos taught, and what is easy to get wrong:
 * A flower is a handful of round petals with a deeper throat, not a ragged scrap; a fruit is a ball (`flower=dict(ball=True, ...)`).
   `twigs` is the share of twigs in flower (half, unless you say), `girth` how stout a spike of flowers stands. A trumpet's lobes begin at its rim (`mouth`), and it hangs its head (`nod`).
   `heart` is the cone in the middle of a magnolia's; every third of its petals lies open.
+  `stamens` instead of petals makes a powder puff (an ʻōhiʻa's), a `ball` of which there are `many` a truss of berries (a rowan's), and `plumb` lets a spike hang straight down however its twig lies (a wingnut's strings).
 * Twigs don't grow only at the ends. Short shoots stand along the limbs too (`shoots`), or the inside of the crown is bare poles.
 * A palm's frond is no picture. It bends in one arch under its own weight, and is made of as many short lengths as its leaflets ask, so that each leaflet hangs
   by itself with sky beside it (`frond`: `leaflets` to a side, each `leaflet` of the frond long, `twist`, `nuts`; `plumy`: leaflets in two planes, as on a royal palm). A fan is one
   pleated sheet to its middle, and then fingers that hang from `bends` on. `stubs`, `booted`: how many feet of old fronds, and over what share of the stem; `neck`: how
   far it swells under the crown.
+* A hemlock is known from afar by its tip, which bows over: `nod` says how much of it. A black spruce by its lowest boughs, of which some are `dead`.
+* A stout limb swells where it leaves the trunk. Without that it looks stuck on, most of all on a baobab.
 * Twigs begin on wood that is drawn, and a limb's lengths share their rings. A gap of a centimetre is seen from arm's length.
 * A column (Italian cypress, Lombardy poplar) wears its twigs on its skin, as evenly as tiles: `skin_share` is how many of them sit there. By chance alone it gets slits one sees through.
 * `pollard`: a tree cut back to its knuckles every winter. `spokes` are its arms; each forks once and ends in fists, and straight shoots stand out of

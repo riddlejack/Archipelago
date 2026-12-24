@@ -72,6 +72,9 @@ OUTLINES = {
     "encina": [(0, .01), (.02, .12), (.08, .21), (.17, .27), (.225, .315), (.25, .29), (.36, .315), (.42, .35), (.445, .315), (.55, .31), (.61, .335), (.63, .29), (.73, .245), (.785, .255), (.80, .205), (.88, .13), (.925, .12), (.935, .07), (1, 0)],
     "~blue oak": [(0, .012), (.05, .05), (.14, .12), (.24, .17), (.33, .185), (.40, .18), (.50, .215), (.58, .235), (.65, .215), (.73, .225), (.80, .22), (.86, .17), (.92, .145), (.97, .08), (1, 0)],
     "~white oak": [(0, .01), (.10, .03), (.2, .065), (.27, .14), (.31, .15), (.335, .11), (.36, .065), (.42, .13), (.5, .25), (.55, .265), (.575, .19), (.565, .085), (.62, .11), (.7, .23), (.77, .26), (.795, .18), (.775, .085), (.83, .10), (.9, .155), (.945, .13), (.935, .065), (.975, .055), (1, 0)],
+    "~nire": [(0, .01), (.03, .11), (.10, .23), (.20, .30), (.28, .29), (.36, .34), (.48, .37), (.56, .345), (.64, .35), (.76, .30), (.84, .235), (.91, .20), (.97, .10), (1, 0)],
+    "~sycomore": [(0, .01), (-.04, .08), (-.045, .19), (.02, .30), (.14, .375), (.32, .40), (.50, .395), (.68, .35), (.82, .265), (.92, .16), (.975, .07), (1, 0)],
+    "~konara": [(0, .012), (.06, .04), (.16, .10), (.30, .175), (.46, .235), (.60, .255), (.72, .235), (.83, .165), (.92, .075), (1, 0)],
     "~fan": [(0, .01), (.10, .03), (.28, .13), (.44, .36), (.52, .56), (.66, .60), (.80, .50), (.90, .33), (.95, .16), (.955, .06), (.80, 0)],
 }
 
@@ -288,7 +291,7 @@ def compound(sp: dict, rng) -> Mesh:
                 m = _comb(c * rng.uniform(.85, 1.15), k["twice"], rng, min(k.get("pinna", .19), room * .42 / size))
             else:
                 m = make()
-                m.v[:, 1] *= float(np.clip(room * .93 / max(np.ptp(m.v[:, 1]) * L, 1e-6), .55, 1))
+                m.v[:, 1] *= float(np.clip(room * .80 / max(np.ptp(m.v[:, 1]) * L, 1e-6), .55, 1))
             parts.append(m.moved(frame([math.cos(a), math.sin(a), rng.normal(-.05, .1)], [rng.normal(0, .2), rng.normal(0, .2), 1]) * L, at))
     if k.get("end", True) and not k.get("twice"):
         parts.append(make().moved(frame([1, 0, -.3], [0, 0, 1]) * size, line(.97)))
@@ -422,11 +425,14 @@ def petals(sp: dict, rng) -> Mesh:
     throat = linear(k["throat"]) / c if "throat" in k else np.array([.86, .80, .78])
     if k.get("ball") and k["many"] > 1:  # a truss of berries, each on its stalk
         for i in range(k["many"]):
-            t, a = 1.45 * (i + .5) / k["many"], i * 2.39996  # round, open only where the stalk comes in: its berries hide their stalks
-            wide, r = k.get("girth", .2), .8 + .2 * rng.random()
-            at = np.array([.52 + wide * .8 * r * (1 - t), wide * r * math.sqrt(max(1 - (1 - t) ** 2, 0)) * math.cos(a), wide * r * math.sqrt(max(1 - (1 - t) ** 2, 0)) * math.sin(a)]) + rng.normal(0, k["size"] * .2, 3)
-            v, size = np.linspace(0, math.pi, 5), k["size"] * rng.uniform(.85, 1.1)
-            m = rod([at + [size * (1 - math.cos(q)), 0, 0] for q in v], (size * np.sin(v).clip(.08)).tolist(), c * rng.uniform(.82, 1.12), 7)
+            t, a = 1.8 * (i + .5) / k["many"], i * 2.39996  # round, open only where the stalk comes in: its berries hide their stalks
+            wide, r = k.get("girth", .2), (.72 if i % 3 == 2 else 1) * rng.uniform(.88, 1.08)
+            round_ = wide * r * math.sqrt(max(1 - (1 - t) ** 2, 0))
+            at = np.array([.52 + wide * .72 * r * (1 - t), round_ * math.cos(a), round_ * math.sin(a)]) + rng.normal(0, k["size"] * .4, 3)
+            v, size = np.linspace(0, math.pi, 7), k["size"] * rng.uniform(.85, 1.1)
+            out = unit(at - [.44, 0, 0])
+            m = rod([at + out * size * (1 - math.cos(q)) for q in v], (size * np.sin(v).clip(.05)).tolist(), c * rng.uniform(.80, 1.15), 8)
+            m.tint *= np.repeat([.45, .62, .85, 1.0, 1.08, 1.0, .22], 8)[:, None].astype(np.float32)  # dark at its foot, and a dark star where its flower was
             m.what[:] = FLOWER
             parts += [m] if i % 4 else [m, rod([(.30, 0, 0), at], .004, sp["twig"] * .6, 3)]
         return join([*parts, rod([(0, 0, 0), (.30, 0, 0)], .010, sp["twig"], 4)])
@@ -435,6 +441,21 @@ def petals(sp: dict, rng) -> Mesh:
         m = rod([(.12 + k["size"] * (1 - math.cos(q)), 0, k["size"] * .9) for q in v], (k["size"] * np.sin(v).clip(.05)).tolist(), c, 16)
         m.what[:] = FLOWER
         return join([m, rod([(0, 0, 0), (.14, 0, k["size"] * .9)], .02, sp["twig"], 3)])
+    if k.get("stamens"):  # a powder puff: threads that stand out of one spot, so close that its heart is solid
+        foot, R = np.array([.42, 0, 0]), k["size"]
+        v = np.linspace(0, math.pi * .62, 6)
+        heart = rod([foot + [R * .5 * (1 - math.cos(math.pi - q)) - R * .5, 0, 0] for q in v[::-1]], (R * .52 * np.sin(v[::-1]).clip(.1)).tolist(), c * .62, 9)
+        heart.what[:] = FLOWER
+        parts += [heart, rod([(0, 0, 0), foot], .012, sp["twig"], 4)]
+        for i in range(k["stamens"]):
+            t, a = (i + .5) / k["stamens"], i * 2.39996
+            q = 1.75 * math.sqrt(t)  # to the sides as well as ahead, never quite straight
+            d = np.array([math.cos(q), math.sin(q) * math.cos(a), math.sin(q) * math.sin(a)])
+            tip = foot + (d + rng.normal(0, .09, 3)) * R * rng.uniform(.82, 1.1)
+            m = rod([foot + d * R * .3, foot + d * R * .72 + rng.normal(0, .02, 3) * R, tip], [.011, .010, .014], c * rng.uniform(.8, 1.25), 3)
+            m.what[:] = FLOWER
+            parts.append(m)
+        return join(parts)
     for i in range(k["many"]):
         t = (i + .5) / k["many"]
         a = i * 2.39996
