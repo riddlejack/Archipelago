@@ -269,6 +269,9 @@ def guess(p: dict, poly, parts: list, at: float, style: dict) -> Scheme | None:
     corners = np.asarray(poly.exterior.coords)[:, :2]
     if poly.area < 900 or len(corners) < 60 or poly.exterior.length < 1.12 * shapely.simplify(poly, 3.0).exterior.length:
         return None  # no teeth along its walls: no buttresses
+    if len(parts) > 40:
+        return None  # somebody drew it whole
+    unsaid = [(q, g) for q, g in parts if not q.get("height")]
     parts = [(q, max(getattr(g, "geoms", [g]), key=lambda h: h.area)) for q, g in parts if q.get("height") and g.area < .6 * poly.area]
     ang, *_ = principal(poly)
     d = np.array([math.cos(ang), math.sin(ang)])
@@ -299,10 +302,12 @@ def guess(p: dict, poly, parts: list, at: float, style: dict) -> Scheme | None:
         mid = float(np.median(((lo + hi) / 2)[ok]))
     reach = base / 2
     # the transept: a stretch that is much broader, between .25 and .75 of the way
-    arms = [(a, b) for a, b in _runs(wide > max(1.35 * base, .72 * wide.max())) if .22 * len(us) < (a + b) / 2 < .72 * len(us) and 5 < (b - a + 1) / 2 < 22]
-    if not arms or reach < 6.5:
+    # (many a French one reaches out only a few metres beyond its aisles, or not at all)
+    arms = next((r for least in (max(1.35 * base, .72 * wide.max()), base + 8, base + 5, base + 3)
+                 if (r := [(a, b) for a, b in _runs(wide > least) if .22 * len(us) < (a + b) / 2 < .72 * len(us) and 5 < (b - a + 1) / 2 < 22])), [])
+    if reach < 6.5 or not arms and p.get("class") != "cathedral":
         return None
-    a, b = max(arms, key=lambda r: r[1] - r[0])
+    a, b = max(arms, key=lambda r: r[1] - r[0], default=(int(.55 * len(us)) - 14, int(.55 * len(us)) + 14))
     high = lambda f: max((n(q["height"]) - (n(q.get("roof_height")) if f else 0) for q, g in parts if q.get("roof_shape") == "gabled" and _box(g)[1] > 6), default=0.0)
     half = float(np.clip(min((_box(g)[2] / 2 for q, g in parts if q.get("roof_shape") == "gabled" and _box(g)[1] > 6), default=.5 * reach), 3.8, 7.6))
     half = min(half, reach - 3.4)
@@ -321,13 +326,18 @@ def guess(p: dict, poly, parts: list, at: float, style: dict) -> Scheme | None:
     wa = max(out - 1.4, half + 3)
     long = edge if square else max(edge - math.sqrt(max(1 - .55 ** 2, 0)) * out, x + w + 4)
     # heights: what is told, or as high for its breadth as such churches are
-    tower = max(((q, g) for q, g in parts if 60 < g.area < 420 and _box(g)[1] < 1.6 * _box(g)[2] and n(q["height"]) - n(q.get("roof_height")) > 1.0 * high(1)), key=lambda t: n(t[0]["height"]), default=None)
-    tips = [n(q["height"]) for q, g in parts if g.area < 40 and n(q["height"]) > 1.15 * max(high(0), 20)]
+    if 0 < high(0) < 3.2 * half:  # (a round number of somebody's)
+        parts = [(q, g) for q, g in parts if n(q["height"]) > 3.2 * half]
+    along = lambda g: float(np.array(g.centroid.coords[0]) @ e) - west
+    tall = [(q, g) for q, g in parts if 40 < g.area < 420 and _box(g)[1] < 1.6 * _box(g)[2] and n(q["height"]) - n(q.get("roof_height")) > max(high(1), 18)]
+    fore = [(q, g) for q, g in tall if along(g) < .22 * len(us) / 2 and n(q["height"]) > 1.2 * max(high(0), 24)]
+    tower = max(((q, g) for q, g in tall if g.area > 60 and abs(along(g) - x) < 15), key=lambda t: n(t[0]["height"]), default=None)
+    tips = [n(q["height"]) for q, g in parts if g.area < 40 and abs(along(g) - x) < 15 and n(q["height"]) > 1.15 * max(high(0), 20)]
     ridge = high(0) or float(np.clip(5.2 * half, 22, 42))
     eave = high(1) if high(0) else ridge - 1.2 * half
     said = n(p.get("height"))
-    if not high(0) and not tower and not tips and said > 14:
-        ridge = said if said < 1.5 * ridge else ridge
+    if not high(0) and not tower and not tips and .62 * ridge < said < 1.5 * ridge:  # (the map often has 12 to 18 m for one of forty)
+        ridge = said
         eave = ridge - 1.2 * half
     if ridge - eave < half:  # (a roof told too flat)
         eave = ridge - 1.15 * half
@@ -361,7 +371,26 @@ def guess(p: dict, poly, parts: list, at: float, style: dict) -> Scheme | None:
                 chapels.append((long + at_ * math.cos(t), at_ * math.sin(t), r_, (choir or ([(0, .5 * eave)],))[0][0][1] * .92))
     steps = levels(reach - 1.5, eave)
     c = e * west + s * mid
-    return Scheme(c, e, at, long, half, eave, ridge, steps, (x, w, *top), [], steps[0][0], 5.0, fleche, lantern, square, chapels, style, choir=choir, plain=bool(low), helm=helm or 0.0)
+    # the west front: a pair of towers where the map has them, or where a French cathedral of this size is as broad at its front as behind it
+    towers, off = [], [float(np.array(g.centroid.coords[0]) @ s) - mid for _, g in fore]
+    if len(fore) == 1:  # (its twin has often lost its height)
+        for q, g in unsaid:
+            if 40 < g.area < 420 and along(g) < .22 * len(us) / 2 and (v := float(np.array(g.centroid.coords[0]) @ s) - mid) * off[0] < 0 and abs(v + off[0]) < 3:
+                fore, off = [*fore, (fore[0][0], g)], [*off, v]
+                break
+    if fore and not min(off) < -4 < 4 < max(off):
+        return None  # (one great tower in the middle is another kind of church)
+    if fore or style.get("pair") and not tower and poly.area > 2400 and np.median(wide[16:30]) > .86 * base:
+        size = float(np.clip(1.08 * math.sqrt(np.median([g.area for _, g in fore])) if fore else reach - half, 7, 11.5))
+        first = int(np.argmax(wide > .8 * base)) / 2 + size / 2  # (steps and porches stand before it)
+        out_ = max(half + size / 2 - .5, reach - 1 - size / 2)
+        for side in (-1, 1):
+            own = [q for (q, _), v in zip(fore, off) if v * side > 0]
+            tip = max((n(q["height"]) for q in own), default=1.5 * ridge)
+            stump = min((n(q["height"]) - n(q.get("roof_height")) for q in own), default=tip)
+            towers.append(Tower(first, side * out_, size, size, stump, tip if tip > stump + 6 else stump, 0.0))
+    front = (max(steps[0][0], towers[0].b / 2 + abs(towers[0].v)), towers[0].u + towers[0].a / 2) if towers else (steps[0][0], 5.0)
+    return Scheme(c, e, at, long, half, eave, ridge, steps, (x, w, *top), towers, *front, fleche, lantern, square, chapels, style, choir=choir, plain=bool(low), helm=helm or 0.0)
 
 
 def _ground(w, poly, share: float = 80) -> float:
@@ -1256,8 +1285,10 @@ def find(w, p: dict, poly, parts, at: float | None) -> Scheme | None:
     if S is None or len(S.towers) != 2 and not (S.lantern and not S.towers) or not S.cross or S.ridge - S.eave < 1.1 * S.half:
         if p.get("class") not in ("church", "cathedral", "abbey", "monastery", "basilica") or w.data.get("lidar") is not None and not parts:
             return None  # (a laser knows better)
-        S = guess(p, poly, parts, max(at, _ground(w, poly)), style | {"front": "gable", "rose": 0, "lead": "#5f666c"})
+        S = guess(p, poly, parts, max(at, _ground(w, poly)), style | {"front": "gable", "rose": 0, "lead": "#5f666c", "pair": cc == "FR" and p.get("class") == "cathedral"})
         if S:
+            if S.towers:
+                S.style["rose"] = 5.0
             S.under = poly
             S.low = float(np.clip(_ground(w, poly.buffer(1.5), 3) - S.y - 1, -24, -.6))
         return S

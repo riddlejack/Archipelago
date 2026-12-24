@@ -109,3 +109,22 @@ def test_a_church_is_read_off_its_outline(turn):
 def test_a_plain_hall_is_no_great_church():
     assert gothic.guess(dict(height=20), shapely.box(0, 0, 60, 20), [], 0.0, {}) is None
     assert gothic.guess(dict(height=20), shapely.union_all([shapely.box(0, 0, 60, 20), *[shapely.box(u, -1, u + 1, 21) for u in range(2, 58, 5)]]), [], 0.0, {}) is None, "no arms"
+
+
+def test_a_french_cathedral_from_its_outline_has_two_towers_and_shallow_arms():
+    box, style = shapely.box, dict(front="gable", rose=0, pair=True)
+    teeth = [box(u - .6, -18.6, u + .6, 18.6) for u in range(3, 70, 5)]
+    g = shapely.union_all([box(0, -17, 70, 17), box(40, -20.5, 54, 20.5), shapely.Point(70, 0).buffer(17), *teeth])
+    known = {"class": "cathedral", "height": 14.6}
+    S = gothic.guess(known, g, [], 0.0, style)
+    assert abs(S.cross[0] - 47) < 2 and S.ridge > 30, "arms that hardly show, and nobody believes a cathedral 15 m high"
+    assert len(S.towers) == 2 and S.towers[0].v == -S.towers[1].v and all(t.top > S.ridge for t in S.towers)
+    assert S.wide >= abs(S.towers[0].v) + S.towers[0].b / 2 - .01
+    assert np.isfinite(np.array(gothic.raise_(S, False).P)).all()
+    assert not gothic.guess(known, g, [], 0.0, {**style, "pair": False}).towers, "only where they are usual, or told"
+    told = [(dict(height=60, roof_height=20), box(1, 5, 11, 15)), ({}, box(1, -15, 11, -5))]
+    T = gothic.guess(known, g, told, 0.0, {**style, "pair": False}).towers
+    assert [t.tip for t in T] == [60, 60], "one of the two has often lost its height"
+    middle = [(dict(height=97), box(0, -8, 16, 8))]
+    assert gothic.guess(known, g, middle, 0.0, style) is None, "one great tower before the nave is another kind of church"
+    assert gothic.guess(known, g, told * 25, 0.0, style) is None, "somebody drew it whole"
