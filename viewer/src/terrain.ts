@@ -388,6 +388,19 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     // (its rim gives up its finer grain in patches, so that no line shows where the next ring takes over)
     const rim = g.index === 0 ? smoothstep(110, 10, float(half).sub(max(abs(p.x.sub(g.skin.cx)), abs(p.z.sub(g.skin.cz)))).add(texture(noiseTexture(), p.xz.div(61)).b.sub(0.5).mul(130))) : float(0);
     const seen = texture(colour, uv.add(astray)).bias(rim.mul(2.4)).rgb.toVar(); // the colour goes with its kind of ground, whichever way that has crept
+    if (afar?.column && g.ring.cell <= 8) {
+      // Red rock ends at pale rubble within a pace. In the colours it is a glow some metres wide, for what sees from above blurs the two; here each side takes its own as far as a ragged line.
+      // (`hue`: how red a colour is, whatever light it has)
+      const hue = (c: N): N => c.r.sub(c.b).div(c.r.add(c.g).add(c.b).max(0.01)), by = (v: N): N => (texture(colour, uv.add(astray).add(v.div(half * 2))) as N).level(0).rgb, d = 5;
+      If(dist.lessThan(2600), () => {
+        const lean = vec2(hue(by(vec2(d, 0))).sub(hue(by(vec2(-d, 0)))), hue(by(vec2(0, d))).sub(hue(by(vec2(0, -d))))).toVar(), much = length(lean).toVar();
+        If(much.greaterThan(0.05), () => {
+          const way = lean.div(much).mul(d * 1.3).toVar(), more = by(way).toVar(), less = by(way.negate()).toVar(), lo = hue(less).toVar(), wander = texture(noiseTexture(), p.xz.div(29)).g.sub(0.5).mul(0.9).add(texture(noiseTexture(), p.xz.div(5.3)).r.sub(0.5).mul(0.6));
+          const at = hue(seen).sub(lo).div(max(hue(more).sub(lo), 0.02)).add(wander).toVar(), soft = smoothstep(0.3, 3, length(dx).max(length(dy))).mul(0.4).add(0.06);
+          seen.assign(mix(seen, mix(less, more, smoothstep(float(0.5).sub(soft), float(0.5).add(soft), at)), smoothstep(0.05, 0.1, much)));
+        });
+      });
+    }
     const lain = vec4(seen, 1).toVar(), gully = float(0).toVar(); // as it was seen, with its snow
     // (what is laid, wooded or under water has no such patches)
     const open_ = (q: number) => step(abs(main.sub(q)), 0.5), wintry = open_(0).add(open_(1)).add(open_(6)).add(open_(7)).add(open_(9)).add(open_(10)).min(1).toVar();
@@ -478,12 +491,12 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
       up.assign(normalize(up.sub(far.grad)));
       open.mulAssign(far.open);
     }
-    if (afar && !afar.column) { // the green on a mountain wall has edges
-      const foot = max(length(dx), length(dy)).mul(0.5).add(length(dx).min(length(dy)).mul(0.5)), on = smoothstep(150, 420, dist).mul(smoothstep(0.93, 0.82, n.y)).mul(same(float(2)).oneMinus()).mul(wintry);
-      col.assign(turf(p, col, n.y.sub(up.y), up.y, gully.add(texture(normal, lies).level(3).z.sub(nt.z)), foot, on));
-    }
     // which way the slope falls on the whole, over a hundred metres and more, and how far this spot lies in a hollow of it
     const whole = texture(normal, lies).level(Math.max(0, Math.log2(130 / g.ring.cell))).toVar(), sunk = texture(normal, lies).level(3).z.sub(nt.z).toVar(), down = g.index > 0 ? downhill(p.xz, vec3(whole.x.sub(0.5), 0, whole.y.sub(0.5))) : undefined;
+    if (afar && !afar.column) { // the green on a mountain wall has edges
+      const foot = max(length(dx), length(dy)).mul(0.5).add(length(dx).min(length(dy)).mul(0.5)), on = smoothstep(150, 420, dist).mul(smoothstep(0.93, 0.82, n.y)).mul(same(float(2)).oneMinus()).mul(wintry);
+      col.assign(turf(p, col, n.y.sub(up.y), up.y, gully.add(sunk), foot, on, down));
+    }
     // a snowy mountainside is lit by the snow across from it too: a fifth of what a slope faces is other white slopes, and that adds up to 1 / (1 - 0.82 / 5)
     const drifts = wild?.snow ? vec3(...wild.snow.white).mul(mix(float(1), float(1.2), smoothstep(0.97, 0.85, n.y))) : null;
     if (wild?.snow) {

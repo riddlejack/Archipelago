@@ -235,8 +235,9 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
         tops = []
     horns = summits.missing(tops, [(g, d.height, d.native) for g, d in zip(w.grids[1:3], dems[1:3])])
     for d, g in (*zip(dems, w.grids), (sheet, wide), (hills, far_off)):
-        d.height = summits.put_back(d.height, d.native, g, horns)
+        d.height = summits.fluted(summits.put_back(d.height, d.native, g, horns), d.native, g)
     if horns:
+        w.data["horns"] = [(q.x, q.z, q.reach) for q in horns]
         named = [f"{q.name or 'a summit'} (+{q.lift:.0f} m)" for q in sorted(horns, key=lambda q: math.hypot(q.x, q.z))]
         w.note("summits", "inferred", "OpenStreetMap", f"{len(horns)} that the survey from orbit cut short are as high as the map says: {', '.join(named[:5])}")
         log(f"summits put back: {len(horns)}, {', '.join(named[:3])}")
@@ -353,7 +354,7 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
     w.data["ahead"] = relief.seat(far_off, hills, None, e0)
     def finer(fr, g):
         d = dem.ground(fr, g, cc, own)
-        d.height = summits.put_back(d.height, d.native, g, horns)
+        d.height = summits.fluted(summits.put_back(d.height, d.native, g, horns), d.native, g)
         return d
     relief.crisp(w, lambda g: seen(finer, g))
 

@@ -1114,6 +1114,10 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         col.assign(wall.mul(blocks1.x.mul(0.30).add(0.80)).mul(oneMinus(joint1.mul(0.4))).mul(oneMinus(soot1))); rough.assign(0.9); metal.assign(0); emit.assign(vec3(0));
         sunny.assign(smoothstep(-0.03, 0.03, mouth).mul(step(0.02, sun1.z)));
         ao.assign(mix(float(0.95), float(0.42), smoothstep(0, 1, Q.z.div(R1))).mul(mix(float(1), float(0.75), ball)));
+        // (a wide one stands in a wall that holds a slope up, and is filled in with that wall's rough stone, damp in the middle: plain, it was a sheet of gray card)
+        const rubble1 = step(2.3, w1).mul(oneMinus(floor1)).toVar(), row1 = floor(Q.y.div(0.26).add(texture(noiseTexture(), vec2(Q.x, Q.y).div(3.1)).b)).toVar(), along1 = Q.x.add(Q.z.mul(0.6)).div(0.44).add(row1.mul(0.37)).toVar();
+        const each1 = fract(sin(row1.mul(12.9898).add(floor(along1).mul(78.233))).mul(43758.5453)), rim1 = smoothstep(0.42, 0.5, abs(fract(along1).sub(0.5))).max(smoothstep(0.40, 0.5, abs(fract(Q.y.div(0.26).add(texture(noiseTexture(), vec2(Q.x, Q.y).div(3.1)).b)).sub(0.5))));
+        col.mulAssign(mix(float(1), each1.mul(0.5).add(0.6).mul(oneMinus(rim1.mul(0.45))).mul(blocks1.y.mul(0.5).add(0.62)), rubble1));
       }).ElseIf(kind.greaterThan(18.5), () => { // an opening with nothing in it: its own thickness, then a porch or a dark window behind (ornament.opening says how wide and high it is)
         const w1 = floor(wallA.x.div(20)).mul(0.25).max(0.25).toVar(), h0 = floor(wallA.y.div(32)).max(1).toVar(), at1 = vec2(mod(wallA.x, 20), mod(wallA.y, 32)).toVar(), tall = step(4.6, h0).toVar();
         const go1 = vec3(dot(view, T), view.y, dot(view, n).negate().max(0.03)).toVar(), sun1 = vec3(dot(sky.sunDir, T), sky.sunDir.y, dot(sky.sunDir, n)).toVar();

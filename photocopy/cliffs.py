@@ -16,7 +16,7 @@ import numpy as np
 import shapely
 from scipy import ndimage
 
-from . import bigwall, blocks, column, facades, folk, net, panels, relief, stones, strata, surface, upright
+from . import bigwall, blocks, column, facades, facets, folk, net, panels, relief, stones, strata, summits, surface, upright
 from .raster import Grid, closed, fill
 from .sources import imagery
 
@@ -94,6 +94,8 @@ def sharpen(w) -> None:
             c = np.maximum(c, np.clip((crowded - .6) / .2, 0, 1) * np.clip((H / (1.3 * n) - .75) / .4, 0, 1))
             x, z = g.centres()
             c = ndimage.gaussian_filter(c, .4 * n / g.cell) * (nat == n) * np.clip(np.hypot(x, z) / (1.5 * n + 4) - .5, 0, 1)  # not under the photographer's feet
+            for hx, hz, wide in w.data.get("horns") or []:  # nor on a summit put back (summits.py): it has its walls already, and would lose its point
+                c = c * np.clip(np.hypot(x - hx, z - hz) / wide * 2 - 1.6, 0, 1)
             # a fan of fallen rock at the foot, a face, and a rounded lip
             u = np.clip((t - .5) / .30 + .5, 0, 1)
             u = u * u * (3 - 2 * u)
@@ -454,7 +456,9 @@ def find(w) -> None:
         if sat is not None:  # a hillside seen green from above has its soil yet, and the steps in it are terrace walls and not crags
             wide = ndimage.gaussian_filter(h, 5 / g.cell)
             wide = np.hypot(*np.gradient(wide, g.cell))
-            no |= (surface.greenness(sat, g.cell) > .5) & (wide < 1.35) & (s < 2.4) & ~rocks
+            # (a survey from orbit irons a wall flat: what still leans over 45 degrees in it is rock with bushes on its ledges)
+            flat = native(w, r) >= summits.COARSE
+            no |= (surface.greenness(sat, g.cell) > .5) & (wide < np.where(flat, 1.05, 1.35)) & (s < np.where(flat, 1.6, 2.4)) & ~rocks
         if r == 0 and np.median(w.data["native"][0]) <= 1.2:
             walls, land = surface.terraces(h, g.cell, sat)
             if (sea := w.data.get("sea", {}).get(0)) is not None and sea.any():  # rocks by the water are no terraces, green as the shallows look
@@ -468,7 +472,7 @@ def find(w) -> None:
         leaf = [None if q is None else (q.top > 3.5) & (q.cover > .3) for q in leaf[:2]]
         leaf = leaf[0] if r == 0 else over_sheet(w, leaf[1])
         if leaf is not None:
-            no |= (ndimage.gaussian_filter(leaf.astype(np.float32), 5 / g.cell) > .45) & (s < 2.4)
+            no |= (ndimage.gaussian_filter(leaf.astype(np.float32), 5 / g.cell) > .45) & (s < np.where(native(w, r) >= summits.COARSE, 1.9, 2.4))
         m = closed(m & ~no, 1) & ~no
         gap, n = ndimage.label(~m)  # a shelf in the middle of a face is part of it
         shelf = (np.bincount(gap.ravel()) * g.cell**2 < 500)[gap] & ~m & ~no
@@ -1318,7 +1322,7 @@ def perched(w, most: int = 9000) -> np.ndarray | None:
         d = p[Q].astype(float)
         each = np.linalg.norm(np.cross(d[:, 2] - d[:, 0], d[:, 3] - d[:, 1]), axis=1).sum() / 2 / len(p)  # square metres of wall to a point
         n = N[:, :3] / np.maximum(np.linalg.norm(N[:, :3].astype(float), axis=1, keepdims=True), 1e-6)
-        m = on & (rng.random(len(p)) < likely[i, j] * each * 1.5 * np.interp(n[:, 1], [-.1, .1, .6], [0, .7, 1.7]))
+        m = on & (rng.random(len(p)) < likely[i, j] * each * 4.5 * np.interp(n[:, 1], [-.1, .1, .6], [0, .7, 1.7]))
         at.append(p[m].astype(float)), up.append(n[m])
     if not at or not sum(map(len, at)):
         return None
@@ -1547,6 +1551,8 @@ def skin(w, log=None) -> None:
         tiles = [q for q in ex.map(one, zip(jobs, v)) if q is not None]
     if rock.stone is None:  # (what was photographed breaks as it does there)
         was, tiles = tiles, blocks.set_out(tiles, rock.lie, None if rock.lie or rock.courses < .1 else rock.dip, _room(w))
+        if pile := w.data.get("column"):
+            tiles = facets.cut(tiles, lambda x, y, z: column.stands(pile, x, y, z))
         _give_way(w, was, tiles)
         w.data["blocks"] = True
     if w.data.get("bigwalls"):
