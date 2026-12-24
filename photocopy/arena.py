@@ -532,26 +532,22 @@ class Arena:
 
     def pocks(self, rows, S, foot, arch, attic: float, ruin: float) -> None:
         """The holes where the clamps of bronze between the stones were dug out: ragged, deep, as wide as a hand is long, a dozen and more on every pier and up the
-        cheeks of its arches, thickest along the joints; and the rain's dark tail under some."""
+        cheeks of its arches, thickest along the joints."""
         if ruin < .2:
             return
         rng = np.random.default_rng(3)
-        dark, dim = (self.stone[0], _mix(self.stone[1], "#15110d", .93), 5.1), (self.stone[0], _mix(self.stone[1], "#2a231b", .42), 5.1)
+        dark, dim = (self.stone[0], _mix(self.stone[1], "#1d1711", .84), 5.1), (self.stone[0], _mix(self.stone[1], "#3a3126", .40), 5.1)
         each = self.stone[2] or .6
         thick = min(2.7, self.long * .4)
 
         def hole(at, away, size: float) -> None:
             """`at` gives the place in space of a point across and up from the hole's middle, so far out of the wall."""
-            a = np.arange(6) * o.TAU / 6 + rng.uniform(-.35, .35, 6)
-            q = size * rng.uniform(.6, 1.25, 6)
-            w, h = rng.uniform(.8, 1.3), rng.uniform(.7, 1.1)
-            self.wear(dim)
-            self.quad([at(w * d * 1.32 * math.cos(t), h * d * 1.32 * math.sin(t) - size * .12, .006) for t, d in zip(a, q)], away)
-            if rng.random() < .3:
-                n = size * rng.uniform(4, 9)
-                self.quad([at(-size * .5, 0, .004), at(size * .5, 0, .004), at(size * .12, -n, .004), at(-size * .2, -n * .9, .004)], away)
-            self.wear(dark)
-            self.quad([at(w * d * math.cos(t), h * d * math.sin(t), .012) for t, d in list(zip(a, q))[1:]], away)
+            a = np.arange(7) * o.TAU / 7 + rng.uniform(-.2, .2, 7)
+            q = size * (1 + .22 * np.sin(2 * a + rng.uniform(0, o.TAU)) + rng.uniform(-.14, .14, 7))
+            w, h = rng.uniform(.75, 1.2), rng.uniform(.75, 1.15)
+            for tint, wide, up, out in ((dim, 1.25, -.10, .006), (dark, .82, .10, .012)):  # the broken rim, and the depth, darkest under its upper edge
+                self.wear(tint)
+                self.quad([at(w * d * wide * math.cos(t), h * d * wide * math.sin(t) + size * up, out) for t, d in zip(a, q)], away)
 
         for i, those in enumerate(rows):
             h, y0 = S[i], float(foot[i])
