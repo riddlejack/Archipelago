@@ -413,7 +413,8 @@ def _castle(w):
         yaw = math.degrees(math.atan2(m[0] - x, z - m[1])) % 360
         az = (np.degrees(np.arctan2(c[:, 0] - x, z - c[:, 1])) - yaw + 180) % 360 - 180
         return float((seen * a).sum() / a.sum()), yaw, float(np.ptp(az)) + math.degrees(a.mean() / d.min()), *(math.degrees(math.atan2(float(y) - q.eye[1], float(d.mean()))) for y in (top.max(), foot.min()))
-    of.name = next((f.name for f in [*walls, *w.data["near"].get("place", [])] if f.name and castles.NAME.search(f.name) and f.geom.distance(shapely.Point(0, 0)) < 60), "The castle")
+    named = [f for f in [*walls, *w.data["near"].get("place", [])] if f.name and castles.NAME.search(f.name) and f.geom.distance(shapely.Point(0, 0)) < 60]
+    of.name = max(named, key=lambda f: ("castle" in (f.props.get("class"), f.props.get("basic_category")), f.props.get("confidence") or 0, -len(f.name))).name if named else "The castle"
     return of
 
 
@@ -612,7 +613,9 @@ def _found(w, reach: float, many: int) -> list[dict]:
         az, sky = f.az, f.skyline
         v = v - .45 * math.hypot(x, z) / reach - .5 * min(abs(float(w.height(x, z)[0])) / 80, 1)  # still the place that was asked for
         v = v + 1.2 * _city(f, walls)
-        if castle and (k := castle(x, z, f))[0] > .3:  # a great view with the castle in it is the best there is
+        if castle and (k := castle(x, z, f))[0] <= .3:  # out of its own windows
+            v = v - 1
+        elif castle:  # a great view with the castle in it is the best there is
             v = v + 1.8 * k[0] * min(k[2] / 18, 1) * np.clip((40 - _between(az, k[1])) / 20, 0, 1)
         if len(signs) and np.hypot(*(signs - (x, z)).T).min() < 10:
             v = v + .6
