@@ -350,8 +350,8 @@ plain = lambda r: None
 
 kind("granite", "granite and its kin", ["granit", "granodiorit", "tonalit", "monzonit", "quartz diorit", "syenit", "plutonic", "intrusive", "diorit", "batholith", "leucogranit", "aplit", "pegmatit", "gabbro"], (.36, .33, .29), .88, dict(
     # (whole for tens of metres, and what comes off it comes in shells: few steps, long joints)
-    wall=(rock(scan, "marble_cliff_05", grey=.9), 1, lambda r: (quiet(r, .5, .5), sheets(r, 5.5, .10), facets(r, 4.6, .26, .06, (84, 90, 5, 38), .010, .14), lichen(r, .22, .5, .6), grime(r, .10, (.03, .12, .4)), streaks(r, .5, .6))),
-    other=(rock(scan, "marble_cliff_04", grey=.9), None, lambda r: (quiet(r, .4, .45), sheets(r, 7, .12), facets(r, 4.2, .28, .06, (80, 88, 4, -40), .010, .22), lichen(r, .26, .5, .6), grime(r, .10, (.03, .12, .4)), streaks(r, .45, .6))),
+    wall=(rock(scan, "marble_cliff_05", grey=.9), 1, lambda r: (quiet(r, .5, .5), sheets(r, 5.5, .10), facets(r, 4.6, .26, .06, (84, 90, 87, 81, 6), .010, .14), lichen(r, .22, .5, .6), grime(r, .10, (.03, .12, .4)), streaks(r, .5, .6))),
+    other=(rock(scan, "marble_cliff_04", grey=.9), None, lambda r: (quiet(r, .4, .45), sheets(r, 7, .12), facets(r, 4.2, .28, .06, (80, 88, -86, 84, 4), .010, .20), lichen(r, .26, .5, .6), grime(r, .10, (.03, .12, .4)), streaks(r, .45, .6))),
     block=(rock(scan, "rock_face_03", grey=.9), 1, lambda r: (quiet(r, .35, .4), facets(r, 1.7, .045, .05, (84, 90, 5, 40), .0022, .16), lichen(r, .035, .5, .35), grime(r, .12), crystals(r, True, .85))),
     skin=(rock(scan, "dry_riverbed_rock", res="8k", cut=(SKIN, .345, .38), grey=.9), 1, lambda r: (quiet(r, .45, .55), crystals(r))),  # (it breaks clean through its crystals: with the scan's own pits it was bark)
 ), True)
@@ -392,7 +392,7 @@ kind("sandstone", "sandstone", ["sandstone", "arenit", "arkos", "quartzit", "gre
     skin=(rock(scan, "sandstone_cracks", res="8k", cut=(SKIN, .3, .3), grey=.3), 1, lambda r: beds(r, .03, .002, slot=.0, fine=.12, tint=.14)),
 ))
 
-kind("basalt", "basalt and other dark lava", ["basalt", "mafic", "lava", "andesit", "volcanic", "dolerit", "diabase", "trachy", "phonolit", "dacit", "tholeiit", "flood basalt", "scoria"], (.094, .083, .069), .86, dict(
+kind("basalt", "basalt and other dark lava", ["basalt", "mafic", "lava", "andesit", "volcanic", "dolerit", "diabase", "trachy", "phonolit", "dacit", "tholeiit", "flood basalt", "scoria"], (.098, .090, .080), .86, dict(
     # (as it cooled it shrank, and cracked upright and across into rough blocks; rain has rusted it, and it is brown by day where a fresh break is black)
     wall=(rock(scan, "marble_cliff_01", grey=.8), 1.4, lambda r: (quiet(r, .7, .7), facets(r, 1.0, .26, .16, (76, 88, -82, 5, 14), .014, .5), over(r, rock(scan, "rock_face_03", grey=.8), .8, .4), lichen(r, .16, .35, .7), grime(r, .17, (.03, .12, .4)), streaks(r, .5, .6))),
     other=(rock(scan, "marble_cliff_03", turn=1, grey=.8), None, lambda r: (quiet(r, .6, .7), facets(r, .8, .22, .16, (80, -86, 3, 12, -74), .014, .55), over(r, rock(scan, "dark_rock_02", grey=.8), .7, .4), lichen(r, .14, .35, .7), grime(r, .17, (.03, .12, .4)), streaks(r, .5, .6))),
