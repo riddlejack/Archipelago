@@ -98,5 +98,5 @@ def test_a_long_bridge_is_seen_from_the_shore_and_not_from_its_deck():
     line = shapely.LineString([(0, -700), (0, 700)])
     got = overlook.beside(g, h, np.where(wet, 80, 30), line, np.zeros((0, 2)))
     assert got and overlook.BESIDE[0] < abs(got[0]) < overlook.BESIDE[1] + 1 and abs(got[1]) > 440 and not got[2]
-    assert overlook.beside(g, h, np.where(wet, 80, 30), line, np.array([[-300.0, 500.0]]))[2]  # a viewpoint on the map
+    assert overlook.beside(g, h, np.where(wet, 80, 30), line, np.array([[-400.0, 760.0]]))[2]  # a viewpoint on the map
     assert overlook.beside(g, h, np.full(h.shape, 80), line, np.zeros((0, 2))) is None  # nowhere to stand
