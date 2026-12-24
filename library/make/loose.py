@@ -366,6 +366,44 @@ def sand(size, metres, usual):
     return g
 
 
+def prints(metres, each, seed, deep=.011) -> tuple[np.ndarray, np.ndarray]:
+    """What feet leave in dry sand, about one to every `each` metres square: a heel and a ball that go under, the sand they pushed out in a rim about them, and all of it slumped, for dry
+    sand holds no edge. Later ones tread out the earlier. The shape and how fresh each place is, 0 to 1."""
+    rng, n = np.random.default_rng(seed), N // 2
+    px, h, fresh = metres / n, np.zeros((n, n), F), np.zeros((n, n), F)
+    m = int(.24 / px)
+    v, u = np.mgrid[-m:m + 1, -m:m + 1].astype(F) * px
+    way = rng.uniform(0, math.pi)
+    for k in range(max(1, round((metres / each) ** 2))):
+        y, x = rng.integers(0, n, 2)
+        a, long = way + rng.normal(0, .55) + math.pi * rng.integers(0, 2), rng.uniform(.8, 1.12)
+        p, q = (u * math.cos(a) + v * math.sin(a)) / long, (-u * math.sin(a) + v * math.cos(a)) / long * rng.choice([-1, 1])
+        ball, heel = np.hypot((p - .055) / .078, (q - .006) / .046), np.hypot((p + .085) / .046, q / .034)
+        d = -np.log(np.exp(-4 * ball) + np.exp(-4 * heel)) / 4  # (the two run into one another at the waist of the sole)
+        on = np.clip(1.75 - d, 0, 1) ** .7
+        shape = -np.clip(1.12 - d, 0, .5) / .5 + .42 * np.exp(-((d - 1.28) / .2) ** 2) * (1 + .5 * np.sin(3 * np.arctan2(q, p) + rng.uniform(0, 6)))
+        i, j = np.ix_((y + np.arange(-m, m + 1)) % n, (x + np.arange(-m, m + 1)) % n)
+        h[i, j] = h[i, j] * (1 - .8 * on) + shape * deep * rng.uniform(.45, 1.1)
+        fresh[i, j] = np.maximum(fresh[i, j] * .97, on * rng.uniform(.2, 1))
+    soft = lambda f, wide: cv2.resize(ndimage.gaussian_filter(f, wide / px, mode="wrap"), (N, N), interpolation=cv2.INTER_CUBIC)
+    return soft(h, .004), soft(fresh, .02)
+
+
+@kind("trodden-sand", "sand trodden by many feet", ["trodden sand", "footpath sand", "court of sand"], (.40, .315, .215), (5.0, 1.7, .5),
+      (("sand_02", "rocks_ground_01"),) * 3, rough=.96)
+def trodden(size, metres, usual):
+    s = Slab(N, metres, 60 + size)
+    g = lay(real("sand_02", metres / N * 1.4, grey=.3, like=usual, level=.012), metres, 61 + size, whole=False, piece=.25)
+    h, fresh = prints(metres, (.21, .20, .24)[size], 62 + size)
+    # (what is trodden daily is firm and gray with dust, and only between do prints stand clear)
+    firm = np.clip(.5 + .7 * s.noise(metres * .4, metres * .05), 0, 1)
+    g = with_shape(g, h * (1 - .75 * firm) + .004 * min(1, metres / 2) * s.noise(metres * .3, .09, .7), .05 * s.noise(metres / 4, metres / 40) + np.clip(h / .011, -1, 1) * .06 * (1 - firm) - .05 * firm)
+    stone = lambda rng: any_of(usual, .3)(rng) * (rng.uniform(.62, .85) if rng.random() < .5 else 1.05)
+    where = np.clip(.3 + .45 * s.noise(metres * .25, .06) + .35 * firm, .03, 1)
+    g = strew(g, real("rocks_ground_01", (.003, .0015, .0008)[size], grey=.6), ((.008, .030), (.004, .020), (.002, .009))[size], (.11, .038, .017)[size], 63, sink=(.02, .3), tint=stone, where=where, full=.8)
+    return strew(g, real("rocks_ground_01", .0005, grey=.6), ((.02, .06), (.014, .045), (.009, .02))[size], (.34, .17, .11)[size], 64, sink=(.15, .45), tint=stone, where=where, full=.8)
+
+
 @kind("wet-sand", "wet sand, ribbed by the tide", ["wet sand", "tidal flat", "tidalflat", "mudflat", "foreshore"], (.185, .15, .108), (5.0, 1.7, .5), (("sand_03",),) * 3, rough=.55, turns=False)
 def wet(size, metres, usual):
     s = Slab(N, metres, 1 + size)

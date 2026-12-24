@@ -96,6 +96,13 @@ export class Rows {
   taken(slots: Slot[]): Set<number> {
     const out = new Set<number>();
     slots.forEach((s, i) => { const run = this.few ? i : Math.floor(i / 3), town = this.built.density(s.x, s.z), k = this.few ? Math.max(0, Math.min(1, (town - 0.12) / 0.15)) : Math.max(0.15, Math.min(1, town / 0.25)); if (hash(run, 401) < this.share * 0.8 * k) out.add(i); });
+    // (where half of what is ridden has two wheels no street is seen without a row of them: one stands in the first view)
+    const v = this.roads.doc.views?.[0], ahead = (s: Slot): number => { const a = (v!.yaw * Math.PI) / 180, dx = s.x - v!.x, dz = s.z - v!.z, f = dx * Math.sin(a) - dz * Math.cos(a); return f > 11 && f < 42 && Math.abs(dx * Math.cos(a) + dz * Math.sin(a)) < 4 + 0.4 * f ? f : 0; };
+    if (v && this.share > 0.3 && !slots.some((s, i) => out.has(i) && ahead(s))) {
+      let best = 99, at = -1;
+      slots.forEach((s, i) => { const f = ahead(s); if (f && Math.abs(f - 18) < best) { best = Math.abs(f - 18); at = i; } });
+      if (at >= 0) for (const i of [at, at + 1]) if (i < slots.length && Math.hypot(slots[i].x - slots[at].x, slots[i].z - slots[at].z) < 9) out.add(i);
+    }
     return out;
   }
 
@@ -154,8 +161,8 @@ export class Rows {
         const strip = r.w / 2 - (lane > 1 ? r.w / 4 : 0) - 1.15, sign = side ? 1 : -1;
         const [way, off, gap, on] = strip > 1.75 ? [Math.PI / 2, r.w / 2 - 1.0, 0.74, true] : strip > 1.2 ? [0.75, r.w / 2 - 0.72, 0.95, true] : strip > 0.62 ? [0.08, r.w / 2 - 0.36, 2.05, true] : [0, 0, 0, false];
         for (let s = s0 + hash(r.id * 2 + side, 410) * 6, run = 0; s < s1; run++) {
-          const id = r.id * 131 + side * 57 + run, many = 2 + Math.floor(hash(id, 411) ** 2 * 14), busy = this.built.density(along(r.line, s, p).x, p.z);
-          if (hash(id, 412) < this.share * Math.min(1, busy / 0.22) * (bustle.length && crushAt(bustle, p.x, p.z, 'walk') ? 1.7 : 1)) for (let j = 0; j < many && s < s1; j++, s += gap) {
+          const id = r.id * 131 + side * 57 + run, many = (r.known ? 5 : 2) + Math.floor(hash(id, 411) ** 2 * 14), busy = this.built.density(along(r.line, s, p).x, p.z);
+          if (hash(id, 412) < this.share * (r.known ? 2 : 1 /* (a main street that is looked at) */) * Math.min(1, busy / 0.22) * (bustle.length && crushAt(bustle, p.x, p.z, 'walk') ? 1.7 : 1)) for (let j = 0; j < many && s < s1; j++, s += gap) {
             along(r.line, s, p);
             let out = off, turn = way;
             if (!gap) {

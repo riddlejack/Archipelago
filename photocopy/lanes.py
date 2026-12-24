@@ -37,6 +37,8 @@ def year(w) -> int:
 def look(w) -> road_tables.Look:
     place = getattr(w, "place", None) or {}
     at = road_tables.dated(road_tables.look(place.get("cc"), place.get("rc")), year(w), place.get("cc"), place.get("rc"))
+    if place.get("rc") == "US-NY" and _city(w)[1] in ("New York", "Manhattan"):  # the city hangs its lights from steel arms, the state from wires
+        at = replace(at, signals={**at.signals, "mount": "mast_arm"})
     if seen := w.data.get("seen"):  # a photo that shows a road says what colour it is
         on = w.data["classes"][0] == surface.ASPHALT
         if on.any() and (own := dress.tarmac(seen, np.median(w.data["colours"][0][on], 0))) is not None:

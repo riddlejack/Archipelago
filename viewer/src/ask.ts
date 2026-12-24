@@ -1,11 +1,11 @@
 // ASKED FOR AGAIN: files over a line that now and then fails.
 export class Missing extends Error {}
 
-/** What `read` makes of a file, asked for again if the line fails: one lost request among hundreds must not cost a visitor the whole place. */
-export async function ask<T>(url: string, read: (r: Response) => Promise<T>, init: RequestInit = {}): Promise<T> {
+/** What `read` makes of a file, asked for again if the line fails: one lost request among hundreds must not cost a visitor the whole place. `by`: under which address it is asked for, the first time and after each failure. */
+export async function ask<T>(url: string, read: (r: Response) => Promise<T>, init: RequestInit = {}, by: (go: number) => string = () => url): Promise<T> {
   for (let go = 0; ; go++) {
     try {
-      const r = await fetch(url, init);
+      const r = await fetch(by(go), init);
       if (r.status === 404 || r.status === 403) throw new Missing(`${url}: ${r.status}`);
       if (!r.ok) throw new Error(`${r.status}`);
       return await read(r);

@@ -46,10 +46,12 @@ interface Lot {
 }
 
 const GREY = [1.08, 1, 0.86];
-/** The usual colour of the rock a country is made of (linear), where its geology is known; and where its walls were photographed, theirs, a little paler as a clean break is. */
+/** The usual colour of the rock a country is made of (linear), where its geology is known; and where its walls were photographed, theirs, a little paler as a clean break is; or that of its walls as they are drawn. */
 export function usualRock(doc: WorldDoc): readonly number[] | null {
   const wall = doc.cliffs?.stone?.mean;
   if (wall) return wall.map((c) => Math.min(0.75, c * 1.3));
+  const face = doc.cliffs?.shown; // (what has lain there for a hundred years has the weather of the wall on it, not the colour of a clean break)
+  if (face) return face;
   return doc.materials?.list.find((q) => q.id === doc.cliffs?.kind)?.colour ?? null;
 }
 /** Whether that rock was once lava. */
@@ -311,6 +313,11 @@ export class Rocks {
       const lone = tier === 2 && c !== ROCK && slope < 0.18 && !this.craggy(x, z) ? 0.04 : 1;
       const show = own * lone * (0.10 + 1.3 * smooth(0.46, 0.72, d)) * 0.42;
       if (show > much && !(c !== ROCK && this.wayside(x, z))) { much = show; deep = 0.33; }
+    }
+    // stones on a slope no river could lay them on came down it: broken ones of every size, thicker in some streaks than in others, and the largest at the foot
+    if (c === GRAVEL && !river && slope > 0.35 && tier !== PEBBLES && !this.wayside(x, z)) {
+      const strewn = smooth(0.35, 0.55, slope) * smooth(1.5, 1.1, slope) * (0.16 + 0.5 * smooth(0.40, 0.70, drifts(x / 9, z / 9, 9) * 0.6 + drifts(x / 3.5, z / 3.5, 4) * 0.4));
+      if (strewn > much) { much = strewn; deep = 0.36; }
     }
     for (const f of this.feet) {
       const d = Math.hypot(x - f.x, z - f.z);

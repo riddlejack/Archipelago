@@ -6,14 +6,14 @@
 // Switch: ?hewn=here cuts on the page's thread, as a browser does that can't start the worker.
 import * as THREE from 'three/webgpu';
 import Hewer from './hew-worker?worker&inline';
-import { Hew, REST, meet, widthOf, type Cut, type Known, type Rock, type Wall } from './hew';
+import { Hew, REST, loose, meet, widthOf, type Cut, type Known, type Rock, type Wall } from './hew';
 import type { HewAnswer, HewAsk } from './hew-worker';
 
 /** metres from the eye within which a square is at most so wide */
 const RINGS: readonly [number, number][] = [[24, 0.15], [45, 0.3], [130, 0.65], [220, 1.3], [360, 2.6]];
 /** and past those, out to where a ledge is still a few pixels of an outline; a mesh coarser than that keeps its own squares */
 const AFAR: readonly [number, number] = [950, 1.1], COARSE = 2.4;
-const CUTS = 8;
+const CUTS = 8, FINE = 0.6;
 const TRIANGLES = 700_000;
 /** squares the worker has at once: the one it cuts, and the next */
 const DEEP = 2;
@@ -27,6 +27,8 @@ interface Tile {
 
 export class Hewn {
   private readonly tiles: Tile[] = [];
+  /** it comes away in blocks, and those have chips at every size */
+  private readonly free: boolean;
   private readonly last = new THREE.Vector3(1e9, 0, 0);
   private todo: Tile[] = [];
   /** triangles that have been added */
@@ -47,6 +49,7 @@ export class Hewn {
   /** `changed` is told of every tile that gets another mesh. */
   constructor(private readonly wall: Wall, private readonly changed: (from: THREE.BufferGeometry, to: THREE.BufferGeometry) => void) {
     const q = new URLSearchParams(location.search);
+    this.free = loose(wall.doc);
     if (typeof Worker !== 'undefined' && q.get('hewn') !== 'here' && q.get('aside') !== 'off') try {
       this.worker = new Hewer();
       this.worker.onmessage = (e: MessageEvent<HewAnswer>) => this.took(e.data);
@@ -161,7 +164,8 @@ export class Hewn {
       // (what has been cut stays so a little longer than it takes to be cut)
       const back = t.cuts ? 1.15 : 1, ring = RINGS.find(([r]) => d < r * back) ?? (d < AFAR[0] * back ? AFAR : undefined);
       let cuts = ring ? 1 : 0;
-      while (ring && (ring !== AFAR || t.cell < COARSE) && cuts < CUTS && t.cell / cuts > ring[1] * 1.4) cuts *= 2;
+      // (a mesh in courses that came this fine has all its ledges, and near-face.ts cuts it for its grain: squares of a hand's breadth, thousands to a stride, left that no reach)
+      while (ring && (this.free || t.cell > FINE) && (ring !== AFAR || t.cell < COARSE) && cuts < CUTS && t.cell / cuts > ring[1] * 1.4) cuts *= 2;
       const n = (t.plain.index!.count / 3) * cuts * cuts;
       if (cuts > 1 && sum + n > TRIANGLES) cuts = 1; else if (cuts > 1) sum += n;
       return { t, cuts };

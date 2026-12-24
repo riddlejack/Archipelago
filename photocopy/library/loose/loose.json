@@ -275,6 +275,58 @@
    ]
   },
   {
+   "id": "trodden-sand",
+   "name": "sand trodden by many feet",
+   "for": [
+    "trodden sand",
+    "footpath sand",
+    "court of sand"
+   ],
+   "colour": [
+    0.4,
+    0.315,
+    0.215
+   ],
+   "rough": 0.96,
+   "turns": true,
+   "follows": "own",
+   "sizes": [
+    {
+     "metres": 5.0,
+     "of": "Poly Haven, sand_02 and rocks_ground_01",
+     "depth": 0.0354,
+     "level": 0.5493,
+     "files": {
+      "colour": "trodden-sand-0.webp",
+      "relief": "trodden-sand-0-relief.webp"
+     },
+     "bytes": 514792
+    },
+    {
+     "metres": 1.7,
+     "of": "Poly Haven, sand_02 and rocks_ground_01",
+     "depth": 0.0323,
+     "level": 0.5409,
+     "files": {
+      "colour": "trodden-sand-1.webp",
+      "relief": "trodden-sand-1-relief.webp"
+     },
+     "bytes": 741702
+    },
+    {
+     "metres": 0.5,
+     "of": "Poly Haven, sand_02 and rocks_ground_01",
+     "depth": 0.0211,
+     "level": 0.6334,
+     "files": {
+      "colour": "trodden-sand-2.webp",
+      "relief": "trodden-sand-2-relief.webp"
+     },
+     "bytes": 723736
+    }
+   ]
+  },
+  {
    "id": "wet-sand",
    "name": "wet sand, ribbed by the tide",
    "for": [

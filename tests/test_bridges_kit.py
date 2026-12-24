@@ -691,3 +691,76 @@ def test_nothing_grows_round_tower_bridges_piers():
         assert at(b.at(t, 36)) == surface.GRAVEL
     b.more["water"] = -1e4  # over dry land they stay as they were
     assert (bridges.bare(w, was.copy()) != surface.BED).all()
+
+
+def high_one(drop, length=150.0, span=15.0):
+    s = np.linspace(0, length, 40)
+    c = np.column_stack([s, np.zeros(40)])
+    return bridges.Bridge(s=s, c=c, n=np.tile([0, 1.0], (40, 1)), half=np.full(40, 4.0), y=np.zeros(40), low=-drop * np.clip(np.minimum(s, length - s) / 25, .02, 1), road=(-3, 3), kind="arch", name="Viaduct", tags={}, more={"span": span})
+
+
+def test_piers_too_tall_are_held_by_a_second_row_of_arches():
+    def looking_down(drop):  # square metres of stone facing the ground, well below the deck: the undersides of lower arches
+        M = kit.Kit(kit.skins(spans.family(b := high_one(drop), "france", FAMILIES["church"])))
+        spans.arch(M, b, "france", np.random.default_rng(1))
+        P, T = np.asarray(M.P), np.asarray(M.T)
+        n = np.asarray(M.N)[T].mean(1)
+        return ((n[:, 1] < -.7) & (P[T][:, :, 1].max(1) < -.35 * drop)).sum()
+    assert looking_down(25) == 0
+    assert looking_down(58) > 30
+
+
+def test_rondas_bridge_stands_in_the_river_on_two_piers():
+    s = np.linspace(0, 66, 34)
+    b = bridges.Bridge(s=s, c=np.column_stack([s - 33, np.zeros(34)]), n=np.tile([0, 1.0], (34, 1)), half=np.full(34, 5.1), y=np.zeros(34), low=np.full(34, -84.0), road=(-3.5, 3.5), name="Puente Nuevo", tags={}, kind="arch", more={"build": "ronda", "mid": 33.0, "street": 0.0})
+    M = kit.Kit(kit.skins(spans.family(b, "iberia", FAMILIES["church"])))
+    greats.MAKE["ronda"](M, b, "iberia", np.random.default_rng(1))
+    P, T = np.asarray(M.P), np.asarray(M.T)
+    Q = P[T]
+    n = np.cross(Q[:, 1] - Q[:, 0], Q[:, 2] - Q[:, 0])
+    front = (np.abs(n[:, 2]) > .9 * np.linalg.norm(n, axis=1)) & (Q[:, :, 2].min(1) > 4)
+
+    def stone(x, y):
+        """Whether one of its walls stands at this place on its front."""
+        a, b_, c = (Q[front][:, i, :2] for i in range(3))
+        side = lambda p, q: (q[:, 0] - p[:, 0]) * (y - p[:, 1]) - (q[:, 1] - p[:, 1]) * (x - p[:, 0])
+        k = np.stack([side(a, b_), side(b_, c), side(c, a)])
+        return bool(((k >= 0).all(0) | (k <= 0).all(0)).any())
+    for e in (1, -1):
+        assert all(stone(e * 13.3, y) for y in (-5, -20, -30, -60, -81)), "a pier from the river to the road"
+        assert not stone(e * 25, -8) and stone(e * 25, -2) and stone(e * 25, -20), "a side arch"
+    assert not any(stone(0.3, y) for y in (-15, -40, -64, -75, -80)) and all(stone(.3, y) for y in (-3, -11.8, -67)), "two arches, one over the other"
+    # what is seen from outside faces outward
+    assert (np.sign(n[:, 2]) == np.sign(np.asarray(M.N)[T][:, 0, 2]))[np.abs(n[:, 2]) > .5 * np.linalg.norm(n, axis=1)].mean() > .999
+
+
+def test_the_ridge_a_survey_makes_of_rondas_bridge_is_taken_out():
+    from photocopy import ronda
+    s = np.linspace(0, 58, 30)
+    b = bridges.Bridge(s=s, c=np.column_stack([s - 29, np.zeros(30)]), n=np.tile([0, 1.0], (30, 1)), half=np.full(30, 5.1), y=np.zeros(30), low=np.zeros(30), road=(-3.5, 3.5), name="Puente Nuevo", tags={}, kind="arch", more={"build": "ronda"},
+                       outline=shapely.box(-29, -5, 29, 5))
+    x = np.arange(-60, 61, 1.0)
+    X, Z = np.meshgrid(x, x)
+    gorge = -80 * np.clip((30 - np.abs(X)) / 12, 0, 1)
+    ground = np.where(np.abs(Z) < 7, np.maximum(gorge, -1.0), gorge)
+    from photocopy.raster import Grid
+    grid = Grid(60.5, 121)
+    w = SimpleNamespace(grids=[grid], ground=[ground])
+    w.height = lambda px, pz: w.ground[0][np.clip(np.round(np.asarray(pz) + 60).astype(int), 0, 120), np.clip(np.round(np.asarray(px) + 60).astype(int), 0, 120)]
+    ronda.settle(w, [b])
+    assert b.length > 65 and abs(b.more["mid"] - b.length / 2) < 1.5
+    assert w.height(0, 0) < -75 and w.height(25, 0) < -16 and w.height(36, 0) == 0
+    small = bridges.Bridge(s=s, c=np.column_stack([s - 29, np.zeros(30) + 40]), n=b.n[:30], half=np.full(30, 5.1), y=np.zeros(30), low=np.zeros(30), road=None, name="Puente Nuevo", tags={}, kind="arch", more={"build": "ronda"})
+    w.ground[0] = np.full((121, 121), -4.0)
+    ronda.settle(w, [small])
+    assert "build" not in small.more, "another bridge of that name, over a small river"
+
+
+def test_an_old_railway_viaduct_is_masonry():
+    def kind(**tags):
+        b = high_one(55, 290)
+        b.road, b.rail, b.tags = None, True, {"bridge": "viaduct", "class": "viaduct", "bridge:structure": "arch", **tags}
+        return bridges._kind(b, "france", {})
+    assert kind(start_date="1863", heritage="2") == ("arch", {"span": 17})  # Morlaix
+    assert kind()[0] == "arch"
+    assert kind(material="steel")[0] == "ribs" and kind(start_date="1998")[0] == "ribs"

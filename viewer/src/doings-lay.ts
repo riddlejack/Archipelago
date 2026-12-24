@@ -3,7 +3,8 @@
 import * as THREE from 'three/webgpu';
 import type { FolkDoc, SpotDoc } from './folk';
 import type { People, PersonAt } from './people';
-import type { Doable } from './person-gait';
+import { HEEL, STAIR } from './person-acts';
+import { cycleOf, type Doable } from './person-gait';
 import { ASPHALT, PAVING, hash } from './roads';
 import { BRIGHT, Cast, PALE, QUIET, live, pick, sit, smooth, steady, turnBy, wrap, type Hands, type Party, type Role } from './doings-cast';
 import type { Things } from './doings-gear';
@@ -34,6 +35,7 @@ export function nudge(x: number, z: number, reach: number, ok: (x: number, z: nu
 class Places {
   private readonly order: number[];
   readonly area: Area | null;
+  get spot(): SpotDoc { return this.s; }
   constructor(private readonly s: SpotDoc, private readonly key: number) {
     const m = (s.at?.length ?? 0) / 3;
     this.order = Array.from({ length: m }, (_, i) => i).sort((a, b) => hash(a, key + 601) - hash(b, key + 601));
@@ -217,6 +219,122 @@ const sitting: Make = (c, cast, at, i, seed, most) => {
   c.site.take(p[0], p[1], 0.35 + some.length * 0.28);
   const steep = c.site.slope(p[0], p[1]) > 0.2, R = l.map((q, k) => ({ p: q, seed: q.seed, calm: (low[k] ? (q.child ? ['sitDangle'] : ['sit', 'sitLean', 'sitPhone', 'sitLean']) : steep ? ['kneesUp'] : pick([['tailor'], ['kneesUp', 'tailor'], ['legsOut', 'kneesUp'], ['tailor', 'kneesUp']], hash(q.seed, 669))) as Doable[], say: (n > 1 && !q.child ? [low[k] ? (k < n / 2 ? 'sitTalkL' : 'sitTalkR') : 'tailorTalk'] : undefined) as Doable[] | undefined })).filter((r) => some.includes(r.p));
   return party(p[0], p[1], 1.2, some, (t) => { live(R, t, n > 1 ? 9 : 24, seed); l.forEach((q, k) => { if (low[k]) sit(q, c.people, base[k], 0.468); }); });
+};
+/** What is taken on each flight of steps: the row, from where to where across it. */
+const FLIGHTS = new WeakMap<Places, [row: number, from: number, to: number][]>();
+/** On the broad steps of a square: companies side by side, the larger ones on two treads, with room for a back between one row and the next. A way up the middle stays free, and
+ *  now and then somebody goes up or down it. A few stand at the top. */
+const steps: Make = (c, cast, at, i, seed, most) => {
+  const { flight, at: mid } = at.spot;
+  if (!flight || !mid) return null;
+  const [y, wide, n, up, run] = flight, yaw = mid[2], R = hash(seed, 671), way = wide > 6 ? 0.65 : 0, side = wide / 2 - 0.45;
+  if (!FLIGHTS.has(at)) FLIGHTS.set(at, []);
+  const taken = FLIGHTS.get(at)!;
+  /** `a` metres to the left of the middle and `b` up from the front of the lowest tread */
+  const spot = (a: number, b: number): [number, number] => { const [u, v] = turnBy(yaw, a, -b); return [mid[0] + u, mid[1] + v]; };
+  if (way && i % 13 === 5) { // somebody on their way
+    const p = cast.one(seed, { child: false, free: true }), s = c.people.scale(p), long = (n - 1) * run, go = 0.42 + 0.12 * R, rest = 14 + 40 * hash(seed, 672), T = 2 * (long / go + rest), a = (hash(seed, 673) - 0.5) * 0.5, [x, z] = spot(0, long / 2);
+    return party(x, z, long / 2 + 1, [p], (t) => {
+      const q = (((t / T + R) % 1) + 1) % 1 * T, half = T / 2, rises = q < half, w = rises ? q : q - half, d = Math.min(w * go, long), b = rises ? d : long - d, walks = d < long;
+      [p.x, p.z] = spot(a + (rises ? 0.25 : -0.25), b); p.y = y + (b / run) * up; p.yaw = yaw + (rises === walks ? Math.PI : 0); p.speed = 0; p.over = 0;
+      if (walks) { p.act = rises ? (up / run > 0.3 ? 'steep' : 'up') : up / run > 0.29 ? 'drop' : 'down'; p.turn = d / (cycleOf(2) * 0.8 * s); } else steady(p, rises ? 'hip' : 'left', t);
+    }, { y: y + (n * up) / 2 });
+  }
+  const stands = i % 9 === 2, l = cast.company(seed, Math.min(5, most), stands ? {} : { free: false }, stands ? 0.4 : 0.2), m = l.length, rows = !stands && m > 3 ? 2 : 1, each = Math.ceil(m / rows), broad = each * 0.6;
+  // every one sits so near the edge that the heels are clear of the tread behind them, and as many treads up as the legs are long
+  const high = up > 0.42, legs = (q: PersonAt): [seat: number, treads: number, back: number] => {
+    const s = c.people.scale(q), seat = (high ? (q.female || q.child ? 0.505 : 0.468) : STAIR) * s, heel = (high ? 0.385 : HEEL) * s, k = Math.max(1, Math.min(Math.round(seat / up), Math.floor((heel - 0.03) / run) + 1));
+    return [seat, k, Math.max(0.03, Math.min(0.2, run * 0.5, heel - (k - 1) * run - 0.01))];
+  }, foot = (a: number, row: number): number => c.site.height(...spot(a, row * run - 0.5));
+  // the row they sit in, and where along it: tried a few times
+  let row = 0, a = 0, ok = false;
+  for (let k = 0; k < 14 && !ok; k++) {
+    row = stands ? n - 1 : 1 + Math.floor(hash(seed + k * 31, 674) ** 1.15 * (n - 1 - (rows > 1 ? 2 : 0)));
+    const free = side - way - broad / 2;
+    if (free < 0) return null;
+    a = way ? (way + broad / 2 + hash(seed + k * 31, 675) * (free - broad / 2)) * (hash(seed + k * 31, 676) < 0.5 ? -1 : 1) : (hash(seed + k * 31, 675) * 2 - 1) * Math.max(0, side - broad / 2);
+    ok = Math.abs(a) + broad / 2 <= side + 0.01 && [row, ...(rows > 1 ? [row + 2] : [])].every((r) => taken.every(([q, from, to]) => Math.abs(q - r) * run > 0.95 || a + broad / 2 + 0.25 < from || a - broad / 2 - 0.25 > to))
+      // before the lowest treads the feet are on the ground, which may lie higher or lower there
+      && (stands || row >= Math.round(STAIR / up) || [-1, 1].every((e) => Math.abs(foot(a + (e * broad) / 2, row) - (y + (row - Math.round(STAIR / up)) * up)) < 0.09));
+  }
+  const [x, z] = spot(a, row * run);
+  if (!ok || c.site.seen(x, z, broad / 2)) return null;
+  for (let r = 0; r < rows; r++) taken.push([row + r * 2, a - broad / 2, a + broad / 2]);
+  const base: number[] = [];
+  l.forEach((q, k) => {
+    const r = Math.floor(k / each), of = Math.min(each, m - r * each), u = a + ((k % each) - (of - 1) / 2) * 0.6 + (hash(q.seed, 677) - 0.5) * 0.08, b = (row + r * 2) * run + (stands ? run / 2 : legs(q)[2]);
+    [q.x, q.z] = spot(u, b);
+    q.yaw = yaw + (of > 1 ? -((k % each) - (of - 1) / 2) * 0.2 : 0) + (hash(q.seed, 678) - 0.5) * 0.35;
+    const at_ = row + r * 2, top = y + at_ * up;
+    if (stands) { q.y = base[k] = top; return; }
+    const [seat, treads] = legs(q), under = at_ >= treads ? top - treads * up : foot(u, at_);
+    q.y = base[k] = under + (top - under - seat) * (at_ >= treads ? 0.85 : 0.3);
+  });
+  const S: Role[] = l.map((q, k) => {
+    const left = k % each > 0;
+    if (stands) return { p: q, seed: q.seed, calm: q.child ? KID : ['photo', 'left', 'hip', 'right', 'crossed'], say: ['talk', 'point'] };
+    return high ? { p: q, seed: q.seed, calm: ['sit', 'sitLean', 'sitPhone', 'sitLean'], say: q.child ? undefined : [left ? 'sitTalkR' : 'sitTalkL'] }
+      : { p: q, seed: q.seed, calm: ['sitStair', 'sitStairLean', hash(q.seed, 679) < 0.5 ? 'sitStairPhone' : 'sitStairLean'], say: q.child ? undefined : [left ? 'sitStairTalkR' : 'sitStairTalkL'] };
+  });
+  return party(x, z, broad / 2 + 0.6, l, (t) => { live(S, t, m > 1 ? 8 : 22, seed); l.forEach((q, k) => { q.y = base[k]; }); }, { y: y + row * up });
+};
+/** Up on round terraces: some go up the stairs or come down, some walk along a balustrade, and most stand at it and look out, or back at what the terraces carry. */
+const terrace: Make = (c, cast, at, i, seed, most) => {
+  const { rings, ways, at: mid } = at.spot;
+  if (!rings || !ways || !mid) return null;
+  const [low, core, ...told] = rings, R = hash(seed, 681), TREAD = 0.335;
+  let y = low;
+  const tiers = told.flatMap((r, k) => (k % 2 ? [] : [{ r, high: told[k + 1], y: (y += told[k + 1]), foot: r + 0.08 + TREAD * Math.max(2, Math.round(told[k + 1] / 0.155)), in: told[k + 2] ?? core }]));
+  const spot = (a: number, r: number, off = 0): [number, number] => [mid[0] + Math.sin(a) * r + Math.cos(a) * off, mid[1] + Math.cos(a) * r - Math.sin(a) * off];
+  if (i % 10 < 3) { // on the stairs, from the ground to the top and down again
+    // (most take the great ones)
+    const some = [682, 695, 696].map((q) => 2 * Math.floor(hash(seed, q) * (ways.length / 2))), j = some.reduce((p, q) => (ways[q + 1] > ways[p + 1] ? q : p)), a = ways[j], wide = ways[j + 1], lane = wide >= 5 ? wide * 0.325 : wide * 0.24, l = cast.company(seed, wide >= 5 ? Math.min(2, most) : 1, { free: true }, 0.4);
+    // corners of the way: how far out, how high, and how far one has come there
+    const way: [r: number, y: number, d: number][] = [[tiers[0].foot + 4, low, 0]];
+    const to = (r: number, h: number): void => { const [q, , d] = way[way.length - 1]; way.push([r, h, d + q - r]); };
+    tiers.forEach((t) => { to(t.foot, t.y - t.high); to(t.r, t.y); });
+    to(Math.max(tiers[tiers.length - 1].in + 1.5, tiers[tiers.length - 1].r - 5), y);
+    const long = way[way.length - 1][2], go = 0.52 + 0.12 * R, rest = 15 + 45 * hash(seed, 683), T = 2 * (long / go + rest), mean = spot(a, (way[0][0] + way[way.length - 1][0]) / 2);
+    return party(...mean, long / 2 + 2, l, (time) => {
+      const q = (((time / T + R) % 1) + 1) % 1 * T, half = T / 2, rises = q < half, w = rises ? q : q - half, d = Math.min(w * go, long);
+      l.forEach((p, k) => {
+        const e = Math.max(0, Math.min(long, (rises ? d : long - d) + (d < long ? (rises ? -1 : 1) * k * 0.22 : 0))), n = Math.max(1, way.findIndex((v) => v[2] >= e)), [r0, y0, d0] = way[n - 1], [r1, y1, d1] = way[n], f = (e - d0) / (d1 - d0 || 1), climbs = y1 - y0 > 0.1;
+        [p.x, p.z] = spot(a, r0 + (r1 - r0) * f, (rises ? lane : -lane) + (l.length > 1 ? (k - 0.5) * 0.62 : 0)); p.y = y0 + (y1 - y0) * f; p.over = 0;
+        const walks = d < long;
+        p.yaw = a + (rises === walks ? Math.PI : 0) + (walks ? 0 : (k - 0.5) * 0.5); p.speed = 0;
+        if (!walks) { steady(p, k ? 'hip' : 'photo', time); return; }
+        const s = c.people.scale(p);
+        if (climbs) { p.act = rises ? 'steep' : 'drop'; p.turn = e / (cycleOf(2) * 0.8 * s) * (rises ? 1 : -1); } else { p.act = undefined; p.speed = go; p.pace = 1.3 * s; p.phase = d; }
+      });
+    }, { y: (low + y) / 2 });
+  }
+  // the rest keep between two of its stairs
+  const k = Math.min(tiers.length - 1, Math.floor(hash(seed, 684) * (tiers.length + 0.4))), t = tiers[k], up = tiers[k + 1], edge = t.r - 0.72, turns = ways.flatMap((v, n) => (n % 2 ? [] : [[((v % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI), ways[n + 1]]])).sort((p, q) => p[0] - q[0]);
+  const n = Math.floor(hash(seed, 685) * turns.length), [a0, w0] = turns[n], [a1, w1] = turns[(n + 1) % turns.length], from = a0 + (w0 / 2 + 0.9) / t.r, till = a1 + (n + 1 < turns.length ? 0 : 2 * Math.PI) - (w1 / 2 + 0.9) / t.r;
+  if ((till - from) * t.r < 4) return null;
+  if (i % 10 < 6) { // along the balustrade and back
+    const l = cast.company(seed, Math.min(2, most), { free: false }, 0.4), inner = up ? up.r + 0.9 : t.in + 2.5, r = Math.min(edge - 1, inner + (edge - 1 - inner) * (0.35 + 0.65 * hash(seed, 686))), all = (till - from) * r, long = Math.min(all, 18 + 30 * hash(seed, 687)), start = from + ((all - long) * hash(seed, 688)) / r, v = 0.75 + 0.3 * hash(seed, 689), rest = 6 + 20 * hash(seed, 690), T = 2 * (long / v + rest);
+    return party(...spot(start + long / 2 / r, r), long / 2 + 1, l, (time) => {
+      const q = (((time / T + R) % 1) + 1) % 1 * T, half = T / 2, on = q < half, w = on ? q : q - half, d = Math.min(w * v, long), a = start + (on ? d : long - d) / r, walks = d < long;
+      l.forEach((p, m) => {
+        const s = c.people.scale(p);
+        [p.x, p.z] = spot(a, r + (l.length > 1 ? (m - 0.5) * 0.66 : 0)); p.y = t.y; p.over = 0;
+        p.yaw = walks ? a + (on ? Math.PI / 2 : -Math.PI / 2) : a + (m - 0.5) * 0.6; p.speed = walks ? v : 0;
+        if (walks) { p.act = undefined; p.pace = 1.3 * s; p.phase = d; } else steady(p, m ? 'left' : 'photo', time);
+      });
+    }, { y: t.y });
+  }
+  const l = cast.company(seed, Math.min(4, most), { free: false }, 0.35), back = !up && hash(seed, 691) < 0.4, wide = l.length * 0.68;
+  // a free piece of the balustrade
+  if (!FLIGHTS.has(at)) FLIGHTS.set(at, []);
+  const taken = FLIGHTS.get(at)!, room = (till - from) * t.r - wide;
+  let a = 0, ok = false;
+  for (let g = 0; g < 10 && !ok && room > 0; g++) { a = from + (wide / 2 + room * hash(seed + g * 31, 692)) / t.r; ok = taken.every(([q, p0, p1]) => q !== k || a * t.r + wide / 2 + 0.5 < p0 || a * t.r - wide / 2 - 0.5 > p1); }
+  if (!ok) return null;
+  taken.push([k, a * t.r - wide / 2, a * t.r + wide / 2]);
+  l.forEach((p, m) => { const b = a + ((m - (l.length - 1) / 2) * 0.68) / t.r; [p.x, p.z] = spot(b, edge - hash(p.seed, 693) * 0.25); p.y = t.y; p.yaw = b + (back ? Math.PI : 0) + (hash(p.seed, 694) - 0.5) * 0.7; });
+  const S = roles(l, (p) => (p.child ? KID : ['photo', 'left', 'hip', 'right', 'crossed', 'behind']), () => ['point', 'talk']);
+  return party(...spot(a, edge), wide / 2 + 0.6, l, (time) => live(S, time, 12, seed), { y: t.y });
 };
 const guard: Make = (c, cast, at, i, seed) => {
   const p = at.get(i, 3, (x, z) => c.site.free(x, z, 0.35));
@@ -535,7 +653,7 @@ function waiters(c: Ctx, spot: SpotDoc, tables: Party[], key: number): Party[] {
   return out;
 }
 
-const MAKES: Partial<Record<SpotDoc['do'], Make>> = { bench, cafe, talk, wait, queue, look, photo, guard, perform, fish, stall, market, sunbathe, picnic, camp, sit: sitting, pray, farm, dig, herd, exercise, golf };
+const MAKES: Partial<Record<SpotDoc['do'], Make>> = { bench, cafe, talk, wait, queue, look, photo, guard, perform, fish, stall, market, sunbathe, picnic, camp, sit: sitting, steps, terrace, pray, farm, dig, herd, exercise, golf };
 
 /** Fill a spot with parties until as many are there as its busiest hour has. */
 export function settle(c: Ctx, spot: SpotDoc, key: number): Party[] {

@@ -1,0 +1,18 @@
+{
+  "photocopy": 1,
+  "name": "Izamal",
+  "at": [20.93135, -89.0181],
+  "within": 600,
+  "by": ["riddlejack"],
+  "terms": "CC0-1.0",
+  "sources": [
+    {"url": "https://commons.wikimedia.org/wiki/File:Biblioteca_Izamal.JPG", "for": "golden walls, white trim, flat roofs behind a low parapet, one floor"},
+    {"url": "https://commons.wikimedia.org/wiki/File:31AIzamal.JPG", "for": "a street by the convent, yellow on both sides"},
+    {"url": "https://en.wikipedia.org/wiki/Izamal", "for": "most walls in town are painted egg-yolk yellow"}
+  ],
+  "touches": [
+    {"fact": "house.family", "value": {"colonial town": 1}, "why": "rows of low plastered fronts with tall doors straight on the pavement, in the photos of the streets round the convent"},
+    {"fact": "house.roof_shape", "value": {"flat": 0.95, "gabled": 0.05}, "why": "no roof shows above the parapets in the same photos"},
+    {"fact": "house.wall_colour", "value": {"yellow": 0.92, "white": 0.08}, "why": "every street front in the photos is painted golden yellow, with white round doors and corners"}
+  ]
+}

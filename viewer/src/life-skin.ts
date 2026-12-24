@@ -27,7 +27,7 @@ export const MARKS: Record<string, number> = { stripe: 1, patch: 2, spot: 3, fla
 /** One draw: every species of a plan at one fineness, `most` of them at once. */
 export class Herd {
   readonly mesh: THREE.Mesh;
-  /** the dark on the ground below each of them; beasts alone have one */
+  /** the dark on the ground below each of them; of the birds those that stand on it */
   readonly shade?: THREE.Mesh;
   readonly at: THREE.InstancedBufferAttribute[];
   readonly triangles: number;
@@ -63,17 +63,16 @@ export class Herd {
     this.geo.instanceCount = 0;
     this.mesh = new THREE.Mesh(this.geo, plan === 'beast' ? beastSkin(t, clock, under) : birdSkin(t, clock, pixel, sky));
     this.mesh.frustumCulled = false;
-    this.mesh.castShadow = plan === 'beast'; // a bird's shadow is too small and quick to be missed, and costs four more draws
+    this.mesh.castShadow = plan === 'beast'; // of the birds only the near ones have one (life.ts): further off it is too small and quick to be missed, and costs four more draws
     this.mesh.receiveShadow = true;
     this.mesh.visible = false;
-    if (plan !== 'beast') return;
     const g = (this.flat = new THREE.InstancedBufferGeometry());
     g.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, -1, 1, 0, -1, 1, 0, 1, -1, 0, 1], 3));
     g.setIndex([0, 2, 1, 0, 3, 2]);
     ['lifeA', 'lifeB', 'lifeC', 'lifeD'].forEach((k, i) => g.setAttribute(k, this.at[i]));
     g.instanceCount = 0;
-    this.shade = new THREE.Mesh(g, underneath(t, clock, under));
-    this.shade.name = 'beasts contact';
+    this.shade = new THREE.Mesh(g, plan === 'beast' ? underneath(t, clock, under) : beneath(under));
+    this.shade.name = plan === 'beast' ? 'beasts contact' : 'birds contact';
     this.shade.renderOrder = 2;
     this.shade.frustumCulled = this.shade.visible = false;
   }
@@ -241,7 +240,23 @@ function underneath(tex: THREE.DataTexture, clock: N, under: Under): THREE.MeshB
     const see = cameraPosition.sub(p).toVar(), far = length(see).toVar();
     return p.add(see.div(far).mul(far.mul(0.006).add(0.03).min(0.3))); // a little toward the eye, out of the grass
   })();
-  m.colorNode = Fn(() => { const r = length(spot.xy); return vec4(vec3(0), smoothstep(1, mix(float(0.1), float(0.55), spot.z), r).mul(mix(float(0.34), float(0.62), spot.z))); })();
+  m.colorNode = Fn(() => { const r = length(spot.xy); return vec4(vec3(0), oneMinus(smoothstep(mix(float(0.1), float(0.55), spot.z), 1, r)).mul(mix(float(0.34), float(0.62), spot.z))); })();
+  return m;
+}
+
+/** The dark under a bird that stands on the ground: without it a vulture on a lawn looks pasted there. One on a roof or a rail, in the air or afloat has none. */
+function beneath(under: Under): THREE.MeshBasicNodeMaterial {
+  const m = flat(new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide })), spot = varyingProperty('vec2', 'vLifeSpot') as N;
+  m.userData.lies = true;
+  m.positionNode = Fn(() => {
+    const A = attribute('lifeA', 'vec4') as N, B = attribute('lifeB', 'vec4') as N, C = attribute('lifeC', 'vec4') as N, E = attribute('lifeD', 'vec4') as N, g = (attribute('position', 'vec3') as N).xz, up = normalize(under(A.xz).up).toVar();
+    const on = step(0.5, E.z).mul(step(E.z, 1.5)).mul(C.y), q = g.mul(vec2(0.55, 0.40)).mul(C.w).mul(on).toVar(), c = cos(B.z), n = sin(B.z);
+    spot.assign(g);
+    const o = vec2(q.x.mul(c).sub(q.y.mul(n)), q.x.mul(n).add(q.y.mul(c))).toVar(), p = vec3(A.x.add(o.x), A.y.sub(o.dot(up.xz).div(max(up.y, 0.3))).add(0.012), A.z.add(o.y)).toVar();
+    const see = cameraPosition.sub(p).toVar(), far = length(see).toVar();
+    return p.add(see.div(far).mul(far.mul(0.006).add(0.02).min(0.3)));
+  })();
+  m.colorNode = Fn(() => vec4(vec3(0), oneMinus(smoothstep(0.15, 1, length(spot))).mul(0.66)))();
   return m;
 }
 
@@ -249,7 +264,7 @@ function underneath(tex: THREE.DataTexture, clock: N, under: Under): THREE.MeshB
  * A bird. lifeA: the middle of its path x, y, z, its row. lifeB: the path's reach, how far it is drawn out, which way, turns a second (radians).
  * lifeC: where along it, how far beside and above the flock's middle, size. lifeD: how the path tilts, x and z; 0 flying 1 standing 2 afloat 3 swimming; seed.
  * A swimmer's height above the middle is the seconds from one breath to the next instead.
- * Standing, lifeB is: how much it pecks, 0, the way it faces, 0. `pixel` is how wide a pixel is a metre off.
+ * Standing, lifeB is: how much it pecks, 0, the way it faces, 0, and lifeC's second is 1 on the ground, 0 on a perch. `pixel` is how wide a pixel is a metre off.
  */
 function birdSkin(tex: THREE.DataTexture, clock: N, pixel: N, sky: Sky): THREE.MeshStandardNodeMaterial {
   const v = varyings();
@@ -338,8 +353,8 @@ function dress(place: N, v: ReturnType<typeof varyings>, fur: boolean, sky?: Sky
   const kind = floor(v.occ.div(2).add(0.01)), occ = v.occ.sub(kind.mul(2)), P = v.pos.xyz, noise = (q: N) => texture(noiseTexture(), q);
   const eye = step(-2.5, v.mark.x).mul(step(v.mark.x, -1.5)), hornlike = step(v.mark.x, -2.5), wet = step(v.mark.x, -4.5);
   // a feather is one sheet: from below it shows its under side
-  // locks of hair, lying back and down; far off the picture's own small copies smooth them away
-  const lie = vec2(P.x.mul(0.8).add(P.y.mul(0.35)), P.y.sub(P.x.mul(0.3)).add(P.z.mul(1.6))).toVar(), pile = noise(lie.mul(fur ? vec2(2.4, 7) : vec2(5, 5))).b.toVar(), pile2 = noise(lie.mul(fur ? vec2(2.4, 7) : vec2(5, 5)).add(0.37)).b.toVar();
+  // locks of hair, lying back and down (counted from the spine outward on both sides: counted straight across, they ran in rings on one flank); far off the picture's own small copies smooth them away
+  const lie = vec2(P.x.mul(0.8).add(P.y.mul(0.35)), P.y.sub(P.x.mul(0.3)).sub(abs(P.z).mul(0.7))).toVar(), pile = noise(lie.mul(fur ? vec2(2.4, 7) : vec2(5, 5))).b.toVar(), pile2 = noise(lie.mul(fur ? vec2(2.4, 7) : vec2(5, 5)).add(0.37)).b.toVar();
   const n0 = normalize(v.nor.add(vec3(pile.sub(0.5), pile2.sub(0.5), pile.sub(pile2)).mul(fur ? oneMinus(max(eye, hornlike)).mul(0.62).mul(v.hair) : 0.18))), sheet = float(fur ? 0 : 1).mul(step(199, v.mark.x)), side = sign(dot(n0, cameraPosition.sub(positionWorld))), n1 = n0.mul(mix(float(1), side, sheet));
   // a fleece parts into locks, thick as two fingers, that hang from the back; x: how deep in a parting, y: which lock, z: where there is wool
   const lean = property('vec2', 'lockLean'); // from the middle of its lock

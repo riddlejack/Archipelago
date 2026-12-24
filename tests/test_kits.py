@@ -71,6 +71,8 @@ def test_a_city_drives_as_the_city_whose_ward_it_is_named_after():
     london = dict(id="gb-london", kind="city", cc="GB", rc="GB-ENG", doc=dict(traffic=said("GB", "GB-ENG")))
     kits._drive(london)
     assert london["doc"]["traffic"]["busy"] == 1.9 and london["doc"]["traffic"]["bodies"]["bus"] > said("GB", "GB-ENG")["bodies"]["bus"]
+    # and a town that has its kit from there, but lies far from it, drives as the country does
+    assert london["beyond"]["busy"] == 1 and london["beyond"]["bodies"] == said("GB", "GB-ENG")["bodies"]
     village = dict(london, kind="country", doc=dict(traffic=said("GB", "GB-ENG")))
     kits._drive(village)
     assert village["doc"]["traffic"]["busy"] == 1
@@ -125,6 +127,24 @@ def test_pines_and_spruces_stand_in_gardens_and_not_in_a_pavement():
     only = {"trees": {"library": lib, "kinds": [dict(kind=64, where="street", share=1.0)]}}
     kits._pits(only)
     assert len(only["trees"]["kinds"]) == 1
+
+
+def test_a_street_has_the_trees_that_were_counted_there(tmp_path):
+    def kit(*at, kind="city"):
+        lib = [dict(library.assets()[i], id=i) for i in ("quercus-ilex", "olea-europaea")]
+        kinds = [dict(kind=64, where="street", share=1.0, colour=[70, 80, 50]), dict(kind=65, where="garden", share=1.0)]
+        return {"at": list(at), "kind": kind, "trees": {"library": lib, "kinds": kinds}}
+
+    meknes = kit(33.895, -5.544)
+    assert kits._counted(meknes, tmp_path)
+    own = meknes["trees"]["library"]
+    street = {own[k["kind"] - 64]["id"]: k["share"] for k in meknes["trees"]["kinds"] if k["where"] == "street"}
+    assert max(street, key=street.get) == "citrus-aurantium" and "quercus-ilex" not in street and abs(sum(street.values()) - 1) < .01
+    assert [own[k["kind"] - 64]["id"] for k in meknes["trees"]["kinds"] if k["where"] == "garden"] == ["olea-europaea"]
+    assert all((tmp_path / f).is_file() for t in own for f in t["files"].values())
+    assert not kits._counted(meknes, tmp_path)  # once is enough
+    # nobody has counted there, and the country has no streets of trees
+    assert not kits._counted(kit(33.0, -4.0), tmp_path) and not kits._counted(kit(33.895, -5.544, kind="country"), tmp_path)
 
 
 def test_a_small_american_town_has_a_main_street_of_shops():

@@ -2,7 +2,7 @@
 // whole near ring drives, wherever the camera is, so that what happens depends on the time alone.
 import { Cells, along, hash, lampsAt, type At, type Built, type Cross, type Lane, type Path, type Roads, type Signal, type Turn, nearestOn, shores } from './roads';
 import { BIG, PEDAL, PLAIN, SIZE, TWO } from './vehicles';
-import type { Pick } from './parking';
+import { alike, type Pick } from './parking';
 
 export const DT = 0.1;
 /** how many a lane of each kind of road carries at the busiest hour, for a hundred metres and about */
@@ -25,8 +25,11 @@ export interface Quiet { x: number; z: number; r: number }
 /** What whoever arrives looks out over, and which way: nobody drives across it in the first seconds, as a van right before the lens hides the place. Past it, along the way they look, all goes on;
  *  but a small street that they stand in themselves is empty as far as the eye takes it in, or a car comes at them out of the middle of the picture. */
 export interface Opening extends Quiet { dx: number; dz: number }
+interface Eye { x: number; z: number; dx: number; dz: number }
 /** That many seconds. */
 const ARRIVE = 5;
+/** On a great avenue a car eight meters off fills a quarter of the picture: its lanes right beside whoever arrives, as far ahead as `NEAR`, stay empty for so many seconds. */
+const WARY = 160, NEAR = 16;
 /** and how many metres of a small street before them nobody drives in then */
 const LOOK = 75;
 
@@ -126,7 +129,14 @@ export class Traffic {
     if (!n || !sum.length || !sum[sum.length - 1]) return;
     for (let i = 0, tries = 0, seed = 1000 + salt; i < n && tries < n * 8; tries++) {
       const at = hash(tries + salt, 77) * sum[sum.length - 1], l = lanes[sum.findIndex((v) => v >= at)], s = 4 + hash(tries + salt, 78) * Math.max(0.1, l.len - 9);
-      const k = pick(seed++, (q) => TWO.has(q) === two && this.may(q, l), !l.road.town), [len, wid] = SIZE[k.kind] ?? SIZE.sedan;
+      let k = pick(seed++, (q) => TWO.has(q) === two && this.may(q, l), !l.road.town);
+      // (a queue of three gray saloons is seen nowhere: of the cars about it none has both its shape and its paint, and few have the paint)
+      if (!two) {
+        along(l, s, this.f);
+        const about = this.cars.filter((c) => Math.hypot(c.x - this.f.x, c.z - this.f.z) < 32), same = (): boolean => about.some((c) => alike(c.colour, k.colour) && (c.kind === k.kind || Math.hypot(c.x - this.f.x, c.z - this.f.z) < 14));
+        for (let j = 0; j < 5 && !k.kind.includes('taxi') && same(); j++) k = pick(seed++, (q) => TWO.has(q) === two && this.may(q, l), !l.road.town);
+      }
+      const [len, wid] = SIZE[k.kind] ?? SIZE.sedan;
       if (TWO.has(k.kind) !== two || !this.may(k.kind, l)) continue;
       const z = this.shut.get(l);
       if (z && s > z[0] - (l.road.rank > 3 ? 4 : 60) && s < z[1] + len) continue;
@@ -167,18 +177,21 @@ export class Traffic {
   hush(q: Quiet | null): void {
     this.shut.clear();
     this.quiet = q;
+    const beside = (e: Eye): void => this.close({ x: e.x + (e.dx * NEAR) / 2, z: e.z + (e.dz * NEAR) / 2, r: Math.hypot(NEAR / 2, 9) }, (_p, great, path) => great && nearestOn(path, e.x, e.z).d < 9);
+    if (this.wary) beside(this.wary);
     for (const c of [...this.cars, ...this.riders]) c.plan.length = c.sure; // think again
     if (this.opening) {
       const o = this.opening, ex = o.x - o.dx * (o.r + 2), ez = o.z - o.dz * (o.r + 2);
       this.close(o, (p, great) => !great && Math.abs(p.dx * o.dx + p.dz * o.dz) < 0.7);
-      // (a great avenue goes on as ever, but for the lane that somebody stands in or right beside)
-      this.close({ x: ex + o.dx * 5, z: ez + o.dz * 5, r: 7 }, (_p, great, path) => great && nearestOn(path, ex, ez).d < 5);
+      // (a great avenue goes on as ever, but for the lanes that somebody stands in or right beside)
+      beside((this.wary = { x: ex, z: ez, dx: o.dx, dz: o.dz }));
       this.empty(o);
     }
     if (q) this.close(q);
   }
   private quiet: Quiet | null = null;
   private opening: Opening | null;
+  private wary: Eye | null = null;
   /** Shut the lanes of the small street somebody looks along, from right before them to where a car is small. */
   private empty(o: Opening): void {
     const ex = o.x - o.dx * (o.r + 2), ez = o.z - o.dz * (o.r + 2);
@@ -204,7 +217,9 @@ export class Traffic {
         if (Math.hypot(this.f.x - q.x, this.f.z - q.z) < q.r + wide) { a = Math.min(a, s); b = s; }
         if (s >= p.len) break;
       }
-      if (b >= a) this.shut.set(p, [a, b]);
+      if (b < a) return;
+      const had = this.shut.get(p); // (more than one may ask for the same lane: whoever stands there, and the view they came for)
+      this.shut.set(p, had ? [Math.min(a, had[0]), Math.max(b, had[1])] : [a, b]);
     };
     for (const l of this.roads.lanes) {
       const on = nearestOn(l, q.x, q.z);
@@ -430,6 +445,7 @@ export class Traffic {
 
   step(time: number): void {
     if (this.opening && time > ARRIVE) { this.opening = null; this.hush(this.quiet); }
+    if (this.wary && time > WARY) { this.wary = null; this.hush(this.quiet); }
     for (const c of this.cars) { c.ox = c.x; c.oz = c.z; c.oyaw = c.yaw; }
     for (const c of this.riders) { c.ox = c.x; c.oz = c.z; c.oyaw = c.yaw; }
     for (const l of this.roads.lanes) {

@@ -1,6 +1,9 @@
 """The good places to stand."""
 
+from types import SimpleNamespace
+
 import numpy as np
+import pytest
 import shapely
 
 from photocopy import build, views
@@ -362,3 +365,50 @@ def test_a_castle_whose_own_place_was_given_is_looked_at_from_outside(world):
     to = np.degrees(np.arctan2(spot.x - v["x"], v["z"] - spot.y))
     assert abs((to - v["yaw"] + 180) % 360 - 180) < 32 and np.hypot(v["x"] - spot.x, v["z"] - spot.y) > 60
     assert views._castle(world) is None  # nobody asked for one
+
+
+def test_a_chosen_spot_a_step_from_the_brink_of_a_quay_is_on_the_quay():
+    class Shore:
+        def __init__(self, height):
+            self.height = lambda x, z: height(np.atleast_1d(np.asarray(x, float)))
+    quay = Shore(lambda x: np.interp(x, [-1, 1], [-3.7, 0]))  # two metres of ramp, where in truth a wall stands at -1
+    assert [round(views._level(quay, x, 0), 2) for x in (3, 1, .6, .1)] == [0, 0, 0, 0]
+    assert [round(views._level(quay, x, 0), 2) for x in (-.6, -3)] == [-3.7, -3.7]
+    hill = Shore(lambda x: x * .8)
+    assert abs(views._level(hill, .5, 0) - .4) < 1e-9
+
+
+def test_a_cathedral_is_met_where_its_towers_stand():
+    dom = SimpleNamespace(props={"class": "cathedral"}, geom=shapely.box(-70, -30, 70, 30), name="Dom")
+    tower = SimpleNamespace(props={"height": 150}, geom=shapely.box(50, -20, 68, 20))
+    w = SimpleNamespace(place={"cc": "DE"}, data={"near": {"building_part": [tower]}})
+    assert views._front(w, dom, np.zeros(2), 150, 76) == pytest.approx([1, 0])
+    w.data["near"]["building_part"] = []
+    assert views._front(w, dom, np.zeros(2), 60, 76)[0] < 0  # nobody drew its towers: to the west, as most were laid out
+    dom.props["class"] = "castle"
+    assert not views._front(w, dom, np.zeros(2), 60, 76).any()
+
+
+def test_rocks_like_towers_are_what_one_looks_at():
+    from types import SimpleNamespace as NS
+    from photocopy import views
+    tall = lambda x, z: np.where(np.hypot(np.asarray(x) - 0, np.asarray(z) + 800) < 60, 120.0, 0.0)  # one rock 800 m to the north, and a long hill to the south
+    w = NS(data=dict(peaks=[dict(x=0.0, y=120.0, z=-800.0), dict(x=0.0, y=60.0, z=900.0)]), height=lambda x, z, what="ground": np.atleast_1d(tall(x, z) + np.clip((np.asarray(z) - 300) / 10, 0, 60)))
+    t = views._towers(w)
+    assert len(t) == 1 and t[0][3] > 100
+    f = NS(az=np.arange(0, 360, 5.0), eye=(0, 1.7, 0), sees=lambda P, tol: np.ones(len(P), bool))
+    v = views._rocks(f, t)
+    assert v[0] > .6 and v[36] == 0 and not views._rocks(f, t[:0]).any()
+
+
+def test_a_monastery_on_its_rock_is_what_one_looks_at():
+    """Meteora's first view had one cone of rock and no monastery."""
+    from types import SimpleNamespace as NS
+    rock = lambda x, z: 70.0 * (np.hypot(np.atleast_1d(np.asarray(x, float)) - 300, np.atleast_1d(np.asarray(z, float))) < 40)
+    place = lambda name, x, z, sure=.9: NS(name=name, geom=shapely.Point(x, z), props={"confidence": sure})
+    w = NS(height=lambda x, z, *_: rock(x, z), data={"near": {"place": [place("Holy Monastery of the Test", 300, 0), place("Monastery Street Café", 0, 300), place("Holy Monastery of the Test", 306, 4)]}})
+    P = views._perched(w)
+    assert len(P) == 1 and abs(P[0, 0] - 300) < 1 and P[0, 3] > 60, "one on a rock, and the café in the plain is none"
+    f = NS(az=np.arange(0, 360, 3.0), eye=np.array([0.0, 1.65, 0.0]), sees=lambda Q, by: np.ones(len(Q), bool))
+    v = views._cloisters(f, P)
+    assert v[30] > .6 and v[0] == 0 and v[90] == 0

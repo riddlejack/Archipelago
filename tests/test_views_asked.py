@@ -123,3 +123,24 @@ def test_a_long_church_is_seen_whole_and_by_the_height_of_its_towers(square):
     stood = [(*p, views._score(square, *p)[2]) for p in spots]
     [(v, x, z, *_, name)] = views._sights(square, stood, 380)
     assert name == "Notre-Dame" and (x, z) != spots[0] and v > 4
+
+
+def test_a_summit_with_a_name_in_many_languages_turns_the_first_look():
+    """The Matterhorn has a name in eighteen; the slope before one, higher in the sky, has none."""
+    from types import SimpleNamespace
+    az = np.arange(0, 360, views.STEP)
+    f = SimpleNamespace(az=az, eye=np.array([0.0, 1600.0, 0.0]), sees=lambda P, by: np.array([P[0, 2] < 0]))
+    horn, behind = dict(x=0.0, y=4478.0, z=-8500.0), dict(x=0.0, y=4478.0, z=8500.0)
+    v = views._famed([horn], f)
+    assert v[0] > 1 and v[views._between(az, 0) > 40].max() == 0 and views._famed([behind], f).max() == 0  # (hidden from here)
+
+
+def test_a_house_right_before_the_eye_bars_the_look_and_one_far_off_does_not():
+    az, d = np.arange(0, 360, 1.0), np.arange(1.5, 200, 1.0)
+    def fan(at, high):
+        e = np.full((len(az), len(d)), -5.0, np.float32)
+        e[:, d > at] = high
+        return views.sight.Fan(np.zeros(3), az, d, e, e)
+    assert views._barred(fan(12, 16), 20, 40) == 1
+    assert views._barred(fan(90, 16), 20, 40) == 0
+    assert views._barred(fan(12, 1), 350, 40) == 0  # (a garden wall below the eye)

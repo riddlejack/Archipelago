@@ -1,6 +1,7 @@
 // THE DRAFT'S HOUSES: every outline of the map gets the house of the kit that suits it best, stood on its own ground, turned to its
 // own street and as high as the map, or else its neighbours, say. photocopy/buildings.py does the same with more to go by; the
 // tables written here are its own (docs of the numbers are there and in facade.ts), so the viewer draws both alike.
+import { LAWNED } from './ground';
 import { boardOf, keeping, tenants, trade } from './trade-words';
 import { back, dice, roadClass, turn, within, type Kit, type KitHouse, type Part, type Plot, type Shape } from './plot';
 import { BUSTLE } from './crowds';
@@ -361,6 +362,8 @@ function company(all: Lot[]): Company[] {
 const RAW = /^(unfinished|raw|bare) brick/, EARTH = /^(medina|arid earth|adobe|kasbah|sahel|mud)/, CLAD = /^iron clad/;
 /** Houses that say where one is, in countries whose streets are otherwise full of plain walls that could stand anywhere. */
 const OWN = /^(half timbered|machiya|iron clad house|iron hill house|falu cottage|nordic timber|shophouse|yellow shophouse|brazilian colonial|colonial town|hanok|khmer row house|swahili house|ottoman house|spanish main house|creole house|canal house|flemish house|log izba|medina)/;
+/** and rows that a quarter is known by and mostly made of: a first view looks for them, though nobody has to sow them */
+const FAMED = /^(brownstone|terrace lace|sf victorian|sf edwardian|london stucco|bath stone terrace|haussmann|pera house|creole townhouse|gruenderzeit)$/;
 function chooser(plot: Plot) {
   const K = plot.kit.houses.filter((k) => k.facts.length > 60), fam = K.map((k) => dice(k.family) * 4294967296 | 0), bureau = K.map((k) => k.use !== 'tower' && ((k.facts[3] === ASHLAR && k.facts[0] > 0.35) || /office|curtain|loft|modern/.test(k.family))), wall = K.map((k) => bodyOf(k)), any = new Set(K.map((k) => k.use));
   const at = K.map((k) => PLACES.indexOf(k.where)), many = new Map<string, number>(), size = K.map((k) => Math.log(Math.max(k.area, 4)));
@@ -669,7 +672,8 @@ export async function houses(plot: Plot): Promise<Part & { /** where the houses 
     const top = ground + eave;
     if (l.from < 3) tops[l.who] = Math.max(tops[l.who], top);
     const hung = l.from > 1, stepped = roof === 'flat' && l.far < 2 && !l.part && !hung && !l.open && eave > 7 && !GLAZED.test(k.family) ? setBack(l, edges) : null;
-    made.push({ rings: stepped?.rings ?? l.rings, afloat: l.open ? drowned(l.x, l.z) : null, edges: stepped?.edges ?? edges, x: l.x, z: l.z, area: l.area, base: lo, ground, eave, rise: l.rise, span: l.span, foot: hung ? ground + l.from : lo - 0.4, hung, floors: l.floors && l.told ? Math.round(l.floors) : 0, roof, kit: k, facts: f, seed: l.seed, far: l.far, use: l.use === 'mosque' ? 'mosque' : l.use || (k.use === 'church' ? '' : k.use), way: [1, 0], open: l.open, stacks: east || Math.abs(plot.frame.lat) < 24 ? 0.03 : 0.62, dome: l.use === 'mosque' && MAGHREB.test(kit.cc) ? 'cone' : l.use !== 'church' || l.part ? '' : domed(kit.cc, l.area, roll(l.seed, 19)), garage: plot.yards ? plot.yards[l.s.id] ?? null : undefined, ...(covered && l.far === 0 && !l.part && !l.open && !hung && l.use !== 'church' && l.use !== 'mosque' && l.use !== 'temple' && l.use !== 'civic' && l.use !== 'shed' && plot.living === 'city' && roll(l.seed, 71) < covered.share ? { walk: covered } : {}) });
+    const over = covered(l.x, l.z);
+    made.push({ rings: stepped?.rings ?? l.rings, afloat: l.open ? drowned(l.x, l.z) : null, edges: stepped?.edges ?? edges, x: l.x, z: l.z, area: l.area, base: lo, ground, eave, rise: l.rise, span: l.span, foot: hung ? ground + l.from : lo - 0.4, hung, floors: l.floors && l.told ? Math.round(l.floors) : 0, roof, kit: k, facts: f, seed: l.seed, far: l.far, use: l.use === 'mosque' ? 'mosque' : l.use || (k.use === 'church' ? '' : k.use), way: [1, 0], open: l.open, stacks: east || Math.abs(plot.frame.lat) < 24 ? 0.03 : 0.62, dome: l.use === 'mosque' && MAGHREB.test(kit.cc) ? 'cone' : l.use !== 'church' || l.part ? '' : domed(kit.cc, l.area, roll(l.seed, 19)), garage: plot.yards ? plot.yards[l.s.id] ?? null : undefined, ...(over && l.far === 0 && !l.part && !l.open && !hung && l.use !== 'church' && l.use !== 'mosque' && l.use !== 'temple' && l.use !== 'civic' && l.use !== 'shed' && plot.living === 'city' && roll(l.seed, 71) < over.share ? { walk: over } : {}) });
     owner.push(l);
   });
   // ---- which way each wall looks
@@ -688,11 +692,12 @@ export async function houses(plot: Plot): Promise<Part & { /** where the houses 
   for (let r = 0; r < first; r++) if (R.a[r * ROW + 11] > 0) R.a[r * ROW + 11] += first - 1;
   for (const s of shops) { R.room(ROW); R.a.fill(0, R.n, R.n + ROW); R.a.set([...linear(s.c.slice(1)), s.k], R.n); R.n += ROW; }
   if (!M.count) return { files: {}, doc: {} };
+  const homely = plot.living === 'suburb' && LAWNED.test(plot.kit.cc);
   const files: Part['files'] = M.pack();
   if (M.items.length) files['b_items.gzb'] = Float32Array.from(M.items);
   const seen = made.filter((h, i) => h.facts[36] > 0 && owner[i].s.props['@measured']).length, told = made.filter((h) => h.facts[36] > 0).length - seen;
   return {
-    files, signs: made.filter((h) => OWN.test(h.kit.family) && h.area < 700 && Math.abs(h.x) < 480 && Math.abs(h.z) < 480).flatMap((h) => [Math.round(h.x), Math.round(h.z)]),
+    files, signs: made.filter((h) => (OWN.test(h.kit.family) || FAMED.test(h.kit.family) || (homely && h.kit.use === 'house' && h.area > 60)) && h.area < 700 && Math.abs(h.x) < 480 && Math.abs(h.z) < 480).flatMap((h) => [Math.round(h.x), Math.round(h.z)]),
     doc: {
       buildings: {
         vertices: M.K.n, triangles: M.I.n / 3, count: M.count, walls: first - 1, stride: F, position: 'b_pos.gzb', origin: 'b_org.gzb', normal: 'b_nor.gzb', uv: 'b_uv.gzb', kind: 'b_kind.gzb', index: 'b_idx.gzb', building: 'b_id.gzb',
@@ -783,10 +788,11 @@ function trades(plot: Plot, made: House[], owner: Lot[]): Shop[] {
   }
   // Where life is lived in the street every other ground floor is a shop, one roller shutter beside the next, though the map has heard of few of them;
   // elsewhere, houses between shops mostly have one as well.
-  const lively = plot.living === 'city' && BUSTLE.test(plot.kit.cc), among = keeping(plot);
+  const lively = plot.living === 'city' && BUSTLE.test(plot.kit.cc), among = keeping(plot), kept = new Map<string, [number, number][]>(), apart = lively ? 25 : 55;
+  for (const { have, e } of fronts) for (const { name, t, u } of have) if (name && t) kept.set(t, [...(kept.get(t) ?? []), [e.x + e.dx * u, e.z + e.dz * u]]);
   for (const f of fronts) {
     const { h, e, lot } = f, whole = lot.group === lot.s.id, own = dice(lot.s.id, 'shop'); // (fronts.ts leaves the wall away by the same draw)
-    if (!f.have.length && e.L >= 3 && h.kit.use !== 'tower' && (whole ? own : roll(f.seed, 3)) < among(lot.s)) f.have.push({ u: e.L / 2, name: '', kind: [7, 7, 3, 4, 6, 0, 1][Math.floor(roll(f.seed, 2) * 7)] });
+    if (!f.have.length && e.L >= 3 && (h.kit.use !== 'tower' || (lively && h.eave - h.ground < 34)) && (whole ? own : roll(f.seed, 3)) < among(lot.s)) f.have.push({ u: e.L / 2, name: '', kind: [7, 7, 3, 4, 6, 0, 1][Math.floor(roll(f.seed, 2) * 7)] });
     if (!f.have.length) {
       // the kit's house shows whether such a house has a shop; along quiet streets only some do
       if (!h.kit.front[4] || e.L < 3 || (whole && plot.living === 'city' && WALLED(plot.kit.cc) ? own * 2 : roll(f.seed, 1)) > (h.kit.where === 'centre' ? 0.6 : 0.3)) continue;
@@ -807,10 +813,13 @@ function trades(plot: Plot, made: House[], owner: Lot[]): Shop[] {
     let last = '';
     slot.forEach((s, q) => {
       // whom the map does not name has the trade over the door, most of them
+      // (and never a trade that somebody nearby has already: three butchers in one short street are none)
+      const x = e.x + (e.dx * e.L * (q + 0.5)) / units, z = e.z + (e.dz * e.L * (q + 0.5)) / units, held = (t: string): boolean => (kept.get(t) ?? []).some(([a, b]) => Math.hypot(a - x, b - z) < apart);
       let word = !s?.name && roll(f.seed, 60 + q) < 0.96 ? boardOf(plot.kit.cc, (k) => roll(f.seed, 100 + q * 7 + k)) : null;
-      if (word && word.name === last) word = boardOf(plot.kit.cc, (k) => roll(f.seed, 103 + q * 7 + k));
+      for (let j = 1; word && j < 6 && (word.name === last || held(word.t)); j++) word = boardOf(plot.kit.cc, (k) => roll(f.seed, 100 + j * 1009 + q * 7 + k));
       const name = s?.name || (word && word.name !== last ? word.name : null), kind = s?.name ? s.kind : word?.kind ?? s?.kind ?? f.have[0].kind, t = s?.name ? s.t : word?.t, pot = name ? FASCIA[kind] : PLAIN;
       last = name ?? '';
+      if (!s?.name && name && t) kept.set(t, [...(kept.get(t) ?? []), [x, z]]);
       out.push({ n: name, k: kind, c: `#${pot[Math.floor((name ? dice(name) : roll(f.seed, 30 + q)) * pot.length)]}`, ...(t ? { t } : {}), ...(!q && f.up.length ? { up: f.up } : {}) });
     });
   }

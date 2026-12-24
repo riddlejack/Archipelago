@@ -47,7 +47,8 @@ def mark(w, raw) -> int:
     seeds = sure + [f.geom for f in w.data["near"].get("place", []) if f.geom.geom_type == "Point" and f.props.get("basic_category") in KINDS and (f.props.get("confidence") or 0) >= .5 and _called(f.name or "", w.place.get("cc") or "")]
     seeds += [f.geom for k in ("land_use", "infrastructure") for f in w.data["near"].get(k, []) if f.props.get("class") == "castle"]
     seeds += [raw[i][1] for i in near if raw[i][0].get("class") == "castle"]
-    if not seeds:
+    hills = _hills(raw, near)
+    if not seeds and not hills:
         return 0
     G = np.array([raw[i][1] for i in near], object)
     tree, a, b = shapely.STRtree(G), *shapely.STRtree(G).query(G, predicate="dwithin", distance=3.0)
@@ -55,6 +56,11 @@ def mark(w, raw) -> int:
     free = [raw[i][0].get("class") in FREE and raw[i][0].get("subtype") in SORTS for i in near]
     paved = [f.geom for f in w.data["near"].get("land_use", []) if f.props.get("class") in ("pedestrian", "plaza") and f.geom.geom_type.endswith("Polygon")]
     done, n = set(), 0
+    for ward in hills:
+        done |= ward
+        n += _dress(w, raw, near, G, ward, paved, HILL.get(w.place.get("cc") or ""))
+        for k in ward:
+            _stand(w, raw, near[k])
     for s in seeds:
         first = [int(k) for k in tree.query(s, predicate="dwithin", distance=12) if free[k] and k not in done]
         if known := any(s is q for q in sure):  # Edinburgh's has a barracks, a hospital and a governor's house that touch nothing: the map has them down as sights
@@ -74,25 +80,69 @@ def mark(w, raw) -> int:
         # a castle has a tower and is more than one house, or those who list places are sure of it; all else that is called one is an inn, or a row of houses in Burg Street
         if len(ward) > 60 or not known and not any(_towered(raw[near[k]][0], G[k]) for k in ward) or sum(G[k].area for k in ward) < 400:
             continue
+        if known and len(ward) > 3:  # nobody has a town house inside a fortress: what stands among its ranges and is called nothing else is the garrison's
+            court = shapely.concave_hull(shapely.union_all([G[k] for k in ward]), ratio=.5)
+            ward |= {int(k) for k in tree.query(court, predicate="intersects") if free[k] and k not in done and G[k].area > 60 and raw[near[k]][0].get("name") is None and court.contains(G[k].centroid)}
         done |= ward
-        coat = _coat([(q, b) for k in ward for q, b in [(raw[near[k]][0], G[k]), *(raw[near[k]][0].get("parts") or [])]])
-        for k in ward:
-            p, *rest = raw[near[k]]
-            p = _capped(_clad({**p, "castle": True}, coat), G[k])
-            if not p.get("parts") and (p.get("height") or 0) > max(25, 6 * math.sqrt(G[k].area)):  # that is how high it stands over the sea, not over its rock
-                p["height"] = round(6 * math.sqrt(G[k].area), 1)
-            if w.place.get("cc") in ("US", "CA", "AU", "NZ") and G[k].area > 400 and any(GUNS.match(raw[near[m]][0].get("name") or "") for m in ward):
-                p = {**{k: v for k, v in p.items() if k != "parts"}, "guns": True}
-            if p.get("parts"):
-                p["parts"] = [(_capped(_clad({"roof_shape": "flat", **{k: v for k, v in q.items() if v is not None}, "castle": True}, {**coat, **{k: p[k] for k in COAT if p.get(k)}}), g), g) for q, g in p["parts"]]  # (a stage of a tower whose roof nobody told carries the next)
-            if (p.get("height") or 0) <= 8 and p.get("roof_shape") in (None, "flat") and not p.get("parts") and G[k].area > 200 and sum(q.intersection(G[k]).area for q in paved) > .7 * G[k].area:
-                p |= {"roof_shape": "flat", "roof_material": "paving"}  # an upper court on its own wall is walked on, and not roofed with slate
-                p.pop("roof_color", None)
-            raw[near[k]] = (p, *rest)
-            n += 1
+        n += _dress(w, raw, near, G, ward, paved)
     if n:
         w.note("castle", "mapped", "Overture places and buildings", f"{n} outlines wall to wall with the castle's name; their heights and roofs are the map's, their windows a castle's as a rule")
     return n
+
+
+def _dress(w, raw, near, G, ward: set, paved: list, plain: dict | None = None) -> int:
+    """Put the word on all outlines of one castle, and one coat of stone or plaster. `plain`: what it is when nobody has told."""
+    coat = {**(plain or {}), **_coat([(q, b) for k in ward for q, b in [(raw[near[k]][0], G[k]), *(raw[near[k]][0].get("parts") or [])]])}
+    for k in ward:
+        p, *rest = raw[near[k]]
+        p = _capped(_slated(_clad({**p, "castle": True}, coat)), G[k])
+        if not p.get("parts") and (p.get("height") or 0) > max(25, 6 * math.sqrt(G[k].area)):  # that is how high it stands over the sea, not over its rock
+            p["height"] = round(6 * math.sqrt(G[k].area), 1)
+        if w.place.get("cc") in ("US", "CA", "AU", "NZ") and G[k].area > 400 and any(GUNS.match(raw[near[m]][0].get("name") or "") for m in ward):
+            p = {**{k: v for k, v in p.items() if k != "parts"}, "guns": True}
+        if p.get("parts"):
+            p["parts"] = [(_capped(_clad({"roof_shape": "flat", **{k: v for k, v in q.items() if v is not None}, "castle": True}, {**coat, **{k: p[k] for k in COAT if p.get(k)}}), g), g) for q, g in p["parts"]]  # (a stage of a tower whose roof nobody told carries the next)
+        if (p.get("height") or 0) <= 8 and p.get("roof_shape") in (None, "flat") and not p.get("parts") and G[k].area > 200 and sum(q.intersection(G[k]).area for q in paved) > .7 * G[k].area:
+            p |= {"roof_shape": "flat", "roof_material": "paving"}  # an upper court on its own wall is walked on, and not roofed with slate
+            p.pop("roof_color", None)
+        raw[near[k]] = (p, *rest)
+    return len(ward)
+
+
+HILL = {"AT": {"facade_color": "#ded9cc", "facade_material": "plaster"}, "ES": {"facade_color": "#b98d69"}, "PT": {"facade_color": "#cdb998"}}  # Salzburg's is limed, the red earth of the Alhambra gave it its name
+
+
+def _hills(raw, near) -> list[set]:
+    """Whole hills of towers and ranges that nobody has called a castle: each house of the Hohensalzburg has a name of its own on the map (the granary, the armoury, the smith's tower) and stood
+    there as a street of town houses in pink and orange. Known by their towers, a few steps from one another and with much open ground between; a town with towers is thick with houses."""
+    named = [k for k, i in enumerate(near) if TOWER.search(raw[i][0].get("name") or "") and raw[i][1].area < 700]
+    if len(named) < 5:
+        return []
+    C = [raw[near[k]][1].centroid for k in named]
+    out = []
+    for q in shapely.get_parts(shapely.union_all(shapely.buffer(C, 65))):
+        own = [c for c in C if q.contains(c)]
+        whole = shapely.convex_hull(shapely.MultiPoint(own)).buffer(12)
+        inside = [k for k, i in enumerate(near) if whole.contains(raw[i][1].centroid)]
+        free = {k for k in inside if raw[near[k]][0].get("class") in FREE and raw[near[k]][0].get("subtype") in SORTS}
+        if len(own) >= 5 and len(inside) <= 120 and len(own) >= .15 * len(inside) and len(free) > .6 * len(inside) and sum(raw[near[k]][1].area for k in inside) < .42 * whole.area:
+            out.append(free)
+    return out
+
+
+def _stand(w, raw, i: int) -> None:
+    """How high a part of such a hill stands when nobody has said: the great hall over its wings, the towers over both, and what hangs on a steep side only as a wall."""
+    p, g, *rest = raw[i]
+    if p.get("height") or p.get("num_floors") or p.get("parts"):
+        return
+    side, y = math.sqrt(g.area), w.height(*shapely.get_coordinates(g).T)
+    if TOWER.search(p.get("name") or "") and g.area < 700:
+        high = min(max(15.0, 2.1 * side), 28.0)
+    elif float(np.ptp(y)) > 9:
+        high = 4.5
+    else:
+        high = 5.0 if side < 8 else 10.5 if side < 15 else 13.0 if side < 27 else 19.0
+    raw[i] = ({**p, "height": high}, g, *rest)
 
 
 ABBEY = re.compile(r"\babb(ey|aye|azia|adia|adía|atia(?:le?|ux)|tei)\b|\bmonast|\bpriory\b|\bprieur|\bkloster|\bstift\b|\bklasztor|\bconvento?\b|\bcertosa\b|\bchartreuse\b", re.I)
@@ -103,7 +153,9 @@ def cloisters(w, raw) -> int:
     from . import gothic
     near = [i for i, r in enumerate(raw) if r[2]]
     church = [i for i in near if raw[i][0].get("subtype") == "religious" and raw[i][1].area > 700 and ABBEY.search(" ".join([str(raw[i][0].get("name") or ""), str((raw[i][0].get("names") or {}).get("primary") or ""), str(((raw[i][0].get("names") or {}).get("rules") or ""))]))]
-    if not church:
+    # (and what leans on a great cathedral, a sacristy, a chapter room or its masons' yard, is no townhouse either)
+    minster = [i for i in near if i not in church and raw[i][0].get("class") in ("cathedral", "basilica") and raw[i][1].area > 2500]
+    if not church and not minster:
         return 0
     G = np.array([raw[i][1] for i in near], object)
     a, b = shapely.STRtree(G).query(G, predicate="dwithin", distance=1.5)
@@ -111,9 +163,13 @@ def cloisters(w, raw) -> int:
     own = [k for k, i in enumerate(near) if i not in church and not raw[i][0].get("castle") and G[k].area > 70 and raw[i][0].get("class") in (None, "religious", "church", "monastery", "abbey", "museum") and raw[i][0].get("subtype") in (None, "religious")
            and (raw[i][0].get("subtype") is None or not (raw[i][0].get("names") or {}).get("primary") or called(k))]
     n = 0
-    for i in church:
-        ward = {k for k in own if called(k) and G[k].distance(raw[i][1]) < 20}  # (the abbot's lodging across a court, by its name)
-        todo = [near.index(i), *ward]
+    for i in church + minster:
+        if i in minster:
+            ward, todo = {k for k, r in enumerate(near) if r != i and not raw[r][0].get("castle") and 20 < G[k].area < 700 and G[k].distance(raw[i][1]) < 1 and raw[r][0].get("subtype") in (None, "religious", "outbuilding", "residential")
+                          and raw[r][0].get("class") in (None, "house", "residential", "religious", "chapel", "shed", "roof") and not (raw[r][0].get("names") or {}).get("primary")}, []
+        else:
+            ward = {k for k in own if called(k) and G[k].distance(raw[i][1]) < 20}  # (the abbot's lodging across a court, by its name)
+            todo = [near.index(i), *ward]
         while todo:
             for k in b[a == todo.pop()]:
                 if (k := int(k)) in own and k not in ward and G[k].distance(raw[i][1]) < 45:
@@ -173,6 +229,11 @@ def railway(w, raw) -> int:
     return n
 
 
+def stronghold(w, walls) -> bool:
+    """A small walled place in France that held out in the Hundred Years' War was given the parapet of its day: solid, on a row of brackets (towers.brackets)."""
+    return bool(walls) and (w.place.get("cc") or "") in ("FR", "BE", "LU") and 400 < sum(q.length for q in walls) < 2500
+
+
 def on_walls(w, raw) -> int:
     """The towers in a town's wall look along it: they stand 2 or 3 m above it, and not as high as a tower that stands alone."""
     walls = [f.geom for f in w.data["near"].get("infrastructure", []) if f.props.get("class") in ("city_wall", "castle_wall")]
@@ -185,7 +246,7 @@ def on_walls(w, raw) -> int:
             continue
         same = any(strong[k].intersection(g).area > .5 * g.area for k in forts.query(g, predicate="intersects"))
         if same or p.get("class") is None and p.get("subtype") is None and TOWER.search(p.get("name") or ""):
-            raw[i] = ({**{k: v for k, v in p.items() if k not in ("parts", "has_parts")}, "rampart": True, "height": 9.5 if g.area < 220 else 8.0}, g, near, *rest)  # (the wall itself: 7 m, landmarks.things)
+            raw[i] = ({**{k: v for k, v in p.items() if k not in ("parts", "has_parts")}, "rampart": True, "height": 9.5 if g.area < 220 else 8.0, **({"battlements": "brackets"} if stronghold(w, walls) else {})}, g, near, *rest)  # (the wall itself: 7 m, landmarks.things)
             n += 1
     return n
 
@@ -195,12 +256,62 @@ def old_town(w, raw) -> int:
     walls = [f.geom for f in w.data["near"].get("infrastructure", []) if f.props.get("class") == "city_wall"]
     if not 400 < sum(q.length for q in walls) < 9000:  # (a wall as long as Xi'an's has a city of today within it)
         return 0
+    from . import gothic
     rim, n = shapely.concave_hull(shapely.union_all(walls), ratio=.3).buffer(5), 0
+    of = "stone" if gothic.local(w, rim.centroid.x, rim.centroid.y) else True
     for i, (p, g, near, *rest) in enumerate(raw):
         if near and rim.contains(g.centroid):
-            raw[i] = ({**p, "old_town": True}, g, near, *rest)
+            raw[i] = ({**p, "old_town": of}, g, near, *rest)
             n += 1
     return n
+
+
+DROP, REACH, STEP = 4.0, 30.0, 3.0  # metres: how far the ground has to fall in eight for an edge, how far from the houses it is looked for, and between two posts
+
+
+def enceinte(w, raw) -> list:
+    """A castle on a crag is closed all round: one wall along the edge of the rock, its top a walk that steps down with the ground, a turret where it turns.
+
+    The map has a piece of it here and there, or none. The edge is where the survey's ground falls away. Gives back (line, heights along it, turrets); on level
+    ground nothing, since there it may as well have had a moat, or a village at its door."""
+    ward = [g for p, g, near, *_ in raw if near and p.get("castle") and not p.get("guns")]
+    if len(ward) < 4:
+        return []
+    out, G = [], shapely.union_all([g.buffer(32) for g in ward])
+    for blob in getattr(G, "geoms", [G]):
+        own = [g for g in ward if g.intersects(blob)]
+        hull = shapely.union_all(own).convex_hull.buffer(6)
+        if len(own) < 4 or hull.area < 5000 or not bool(w.grids[0].contains(hull.centroid.x, hull.centroid.y, 40)):
+            continue
+        ring = shapely.geometry.polygon.orient(hull, 1.0).exterior
+        n = max(24, int(ring.length / STEP))
+        p = np.array([ring.interpolate(k / n, normalized=True).coords[0] for k in range(n)])
+        t = np.roll(p, -2, 0) - np.roll(p, 2, 0)
+        t /= np.maximum(np.hypot(*t.T), 1e-6)[:, None]
+        o = np.column_stack([t[:, 1], -t[:, 0]])
+        d = np.arange(-REACH, REACH + 9)
+        h = w.height((p[:, :1] + o[:, :1] * d).ravel(), (p[:, 1:] + o[:, 1:] * d).ravel()).reshape(n, -1)
+        fall = h[:, :-8] - h[:, 8:]
+        crag = fall.max(1) > DROP
+        if crag.mean() < .5:
+            continue
+        # the wall stands where the fall begins: at the first spot from which the ground goes down three fifths as fast as it ever does on that side
+        steep = np.where(crag[:, None], fall > np.maximum(.6 * fall.max(1), DROP)[:, None], False)
+        at = np.where(crag, d[steep.argmax(1)], 0.0)
+        near = [np.roll(at, k) for k in range(-4, 5)]
+        at = np.where(np.abs(at - np.median(near, 0)) > 7, np.median(near, 0), at)  # a wall runs straight past a notch in the rock
+        at = np.mean([np.roll(at, k) for k in range(-2, 3)], 0)
+        q = shapely.union_all([shapely.Polygon(p + o * at[:, None]).buffer(0), *[g.buffer(2.0, join_style="mitre") for g in own]]).buffer(17, join_style="mitre").buffer(-17, join_style="mitre").buffer(-3).buffer(3)
+        q = max(getattr(q, "geoms", [q]), key=lambda g: g.area).simplify(1.6)
+        xy = np.asarray(q.exterior.coords)[:-1]
+        turn = lambda i: math.degrees(abs((math.atan2(*(xy[(i + 1) % len(xy)] - xy[i])[::-1]) - math.atan2(*(xy[i] - xy[i - 1])[::-1]) + math.pi) % math.tau - math.pi))
+        posts, last = [], None
+        for i in range(len(xy)):
+            if turn(i) > 38 and (last is None or np.hypot(*(xy[i] - last)) > 26):
+                posts.append(xy[i])
+                last = xy[i]
+        out.append((q.exterior, posts))
+    return out
 
 
 def asked(w) -> list:
@@ -236,6 +347,16 @@ def _clad(p: dict, coat: dict) -> dict:
     own, all_ = ((q.get("facade_color") or "").strip().lower() for q in (p, coat))
     if (own == all_ or own in WHITE and all_ in WHITE) and not p.get("facade_material") and coat.get("facade_material"):  # (white like the rest of it, and nobody added that it is the same stone)
         p["facade_material"] = coat["facade_material"]
+    return p
+
+
+def _slated(p: dict) -> dict:
+    """Gray metal, says the map, and a satellite sees a roof as dark as slate: then it is slate or old lead, and no bright sheet."""
+    c, seen = p.get("roof_color") or "", p.get("roof_seen")
+    if p.get("roof_material") in (None, "metal") and re.fullmatch(r"#[0-9a-fA-F]{6}", c) and seen and seen[3] > .5 and sum(seen[:3]) / 3 < .15:
+        rgb = [int(c[i:i + 2], 16) for i in (1, 3, 5)]
+        if max(rgb) - min(rgb) < 45 and sum(rgb) > 270:
+            return {k: v for k, v in p.items() if k not in ("roof_color", "roof_material")}
     return p
 
 

@@ -190,13 +190,21 @@ def things(w) -> list[tuple[shapely.Polygon, dict]]:
         if y[-1] < y[0]:
             y, at, n = y[::-1], at[::-1], -n[::-1]
         y = np.maximum.accumulate(ndimage.gaussian_filter1d(y, 1.5))
-        if y[-1] - y[0] < 0.3 or (y[-1] - y[0]) / L > 1.3:
+        if y[-1] - y[0] < 0.3 or (y[-1] - y[0]) / L > 1.05 or _walled(w, at, float(y[-1])):
             continue
         shape = f.geom.buffer(wide / 2, cap_style="flat")
         if shape.geom_type == "Polygon" and shape.area > 0.5:
             low = [_was(w, *(at + n * (wide / 2 + .1) * o).T) for o in (-1, 1)]
             out.append((shapely.Polygon(shape.exterior), dict(run=(at, n, y), wide=wide, low=low, class_="steps", height=None, min_height=0.0, name=f.name, tags={})))
     return out
+
+
+def _walled(w, at: np.ndarray, top: float) -> bool:
+    """Do these steps end before a wall of rock? The map's line and the survey's cliff lie a few metres apart, and one climbed into the stone: where none of the ways on from the top is open, nobody built a stair."""
+    d = at[-1] - at[max(len(at) - 9, 0)]
+    a = math.atan2(d[1], d[0]) + np.radians([-100, -65, -35, 0, 35, 65, 100])
+    on = [_was(w, at[-1][0] + np.cos(a) * r, at[-1][1] + np.sin(a) * r) for r in (1.8, 3.2)]
+    return bool(np.max(on, axis=0).min() - top > 1.9)
 
 
 def _even(w, p: np.ndarray, wide: float) -> float:

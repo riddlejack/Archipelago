@@ -63,13 +63,13 @@
     {
      "metres": 0.32,
      "of": "Poly Haven, dry_riverbed_rock",
-     "depth": 0.0008,
-     "level": 0.5023,
+     "depth": 0.0009,
+     "level": 0.5274,
      "files": {
       "colour": "granite-skin.webp",
       "relief": "granite-skin-relief.webp"
      },
-     "bytes": 341034
+     "bytes": 468258
     }
    ]
   },
@@ -418,13 +418,13 @@
     {
      "metres": 0.32,
      "of": "Poly Haven, dry_riverbed_rock",
-     "depth": 0.0017,
-     "level": 0.5186,
+     "depth": 0.0015,
+     "level": 0.5113,
      "files": {
       "colour": "gneiss-skin.webp",
       "relief": "gneiss-skin-relief.webp"
      },
-     "bytes": 538076
+     "bytes": 484410
     }
    ]
   },

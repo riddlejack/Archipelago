@@ -41,3 +41,13 @@ def test_a_dark_wood_is_no_rock():
     s, *_ = _scan()
     assert fins.stand(s, np.full((N, N), 10, np.uint8), 1.0) is None
     assert fins.stand(s, None, 1.0) is None and fins.stand(s, np.full((N, N), 60, np.uint8), 8.0) is None
+
+
+def test_a_tower_built_after_the_satellite_passed_is_no_rock():
+    s, fin, *_ = _scan()
+    cover = np.full((N, N), 50, np.uint8)
+    cover[15:165, 45:110] = 60  # a cleared site in the middle of a city
+    assert fins.stand(s, cover, 1.0) is None
+    cover[:] = 60
+    cover[:40, 160:] = 50  # a lodge by the rocks
+    assert fins.stand(s, cover, 1.0)[fin].mean() > .95

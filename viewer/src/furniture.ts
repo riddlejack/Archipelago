@@ -196,7 +196,7 @@ export class Furniture {
     return false;
   }
   /** Right before the eyes of somebody standing where the world opens: nothing made up goes there. */
-  private before(x: number, z: number): boolean {
+  before(x: number, z: number): boolean {
     for (const v of this.doc.views ?? []) {
       const u = x - v.x, w = z - v.z, d = Math.hypot(u, w), a = (v.yaw * Math.PI) / 180, ahead = (u * Math.sin(a) - w * Math.cos(a)) / d;
       if (d < 1.2 || (d < 16 && ahead > (d < 6 ? 0.5 : 0.78))) return true;

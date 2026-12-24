@@ -74,10 +74,11 @@ export function yards(plot: Plot): Yards {
 }
 
 /** What a quiet street has beside its kerb: a walk along it, a strip of grass and then the walk, or no walk. */
-export function beside(q: { seed: number; cls: string }, plot: Plot): 'walk' | 'strip' | 'none' {
+export function beside(q: { seed: number; cls: string; name: string | null }, plot: Plot): 'walk' | 'strip' | 'none' {
   const w = WALKS[plot.kit.cc];
   if (!w || plot.living === 'city' || !QUIET.has(q.cls)) return 'walk';
-  const u = luckOf(+q.seed.toFixed(4))(21);
+  // (all streets without a name have the same: each piece of one is a street of its own to the map, and the walk changed its place where two of them met)
+  const u = luckOf(q.name ? +q.seed.toFixed(4) : 0.5)(21);
   return u < w[0] || (u < w[0] + w[1] && plot.walked?.has(+q.seed.toFixed(4))) ? 'strip' : u < w[0] + w[1] ? 'none' : 'walk';
 }
 
@@ -123,10 +124,10 @@ export interface Drives { /** where cars stand on them: x, z and which way they 
 /** The drives themselves, laid from the kerb to the garage; and the kerb let down for them. */
 export function drives(plot: Plot, all: Yards, field: Field, k: Kerbs, sq: { at: number[]; index: number[] }, half: number, high: number, solid: (x: number, z: number) => boolean): Drives {
   const out: Drives = { cars: [], mouths: [], rings: [] }, stone = HAVE[plot.kit.cc]?.[2], P = k.p, near = new Map<number, number[]>(), key = (x: number, z: number): number => Math.floor(x / 4) * 4096 + Math.floor(z / 4);
-  if (!stone) return out;
   k.runs.forEach(([first, n]) => { for (let i = first; i < first + n; i++) if (P[i * POINT + 5] > 0.05) { const q = key(P[i * POINT], P[i * POINT + 1]), l = near.get(q); if (l) l.push(i * POINT); else near.set(q, [i * POINT]); } });
   const round = (x: number, z: number): number[] => { const l: number[] = []; for (const a of [-4, 0, 4]) for (const b of [-4, 0, 4]) l.push(...(near.get(key(x + a, z + b)) ?? [])); return l; };
   for (const [id, g] of Object.entries(all)) {
+    if (!stone && !g.lane) continue;
     // out of the garage straight to the street
     let L = 0;
     const tx = -g.nz, tz = g.nx, w = g.half + 0.35, e = g.half - 0.1;
@@ -135,10 +136,11 @@ export function drives(plot: Plot, all: Yards, field: Field, k: Kerbs, sq: { at:
       if (Math.max(Math.abs(x), Math.abs(z)) > half - 8 || solid(x + tx * e, z + tz * e) || solid(x - tx * e, z - tz * e)) break;
       if (field.read(x, z) < 0.02) { L = s; break; }
     }
+    const q = L ? field.ways[field.who] : undefined;
     if (L < 4) { if (!L || field.ways[field.who]?.cls !== 'service') delete all[id]; continue; } // (one that no car could come to is none)
     const u = dice(id, 'drive');
-    let kind = stone[0][0], v = u;
-    for (const [s, n] of stone) { v -= n; if (v < 0) { kind = s; break; } }
+    let kind = g.lane ? TAR : stone![0][0], v = u;
+    if (!g.lane) for (const [s, n] of stone!) { v -= n; if (v < 0) { kind = s; break; } }
     const ex = g.x + g.nx * L, ez = g.z + g.nz * L, kerb = round(ex, ez).filter((o) => Math.hypot(P[o] - ex, P[o + 1] - ez) < w + 2.4), walk = kerb.length ? Math.max(...kerb.map((o) => P[o + 4])) : 0;
     for (const o of kerb) { const off = Math.abs((P[o] - ex) * tx + (P[o + 1] - ez) * tz); P[o + 5] = Math.min(P[o + 5], 0.02 + (P[o + 10] - 0.02) * Math.min(1, Math.max(0, (off - w) / 1.1))); }
     // behind a walk along the kerb it comes down from that; with grass there it runs on to the kerb itself
@@ -154,11 +156,13 @@ export function drives(plot: Plot, all: Yards, field: Field, k: Kerbs, sq: { at:
         if (i) for (let c = 0; c < m; c++) { const a = first + (i - 1) * (m + 1) + c, b = a + 1, d = a + m + 1, e = d + 1; sq.index.push(a, b, d, b, e, d); }
       }
     };
-    lay(0, mouth, kind, tint);
+    lay(g.lane ? -0.5 : 0, mouth, kind, tint); // (a lane that bends there leaves no gap)
     if (mouth < to) lay(mouth, to, CONCRETE, [0.36 * tone, 0.35 * tone, 0.325 * tone]);
     out.rings.push([-1, 1, 1, -1].flatMap((t, i) => { const s = i < 2 ? 0 : to; return [g.x + g.nx * s + tx * (w - IN) * t, g.z + g.nz * s + tz * (w - IN) * t]; }));
     out.mouths.push([ex, ez]);
-    if (L - walk > 6.4) for (const c of g.half > 2 ? [-1.2, 1.2] : [0]) if (dice(id, 'car', c) < 0.42) { const s = 3.1 + Math.min(3, L - walk - 6.2) * dice(id, 'back', c), out_ = dice(id, 'nose', c) < 0.75 ? -1 : 1; out.cars.push([g.x + g.nx * s + tx * c, g.z + g.nz * s + tz * c, Math.atan2(g.nx * out_, g.nz * out_)]); }
+    // (nobody parks across the walk, which may lie behind a strip of grass)
+    const room = L - (walk > 0.5 ? walk : q && beside(q, plot) === 'strip' ? STRIP + WALK + 0.3 : 0);
+    if (room > 5.5 && !g.lane) for (const c of g.half > 2 ? [-1.2, 1.2] : [0]) if (dice(id, 'car', c) < 0.42) { const s = 2.8 + Math.min(3, room - 5.5) * dice(id, 'back', c), out_ = dice(id, 'nose', c) < 0.75 ? -1 : 1; out.cars.push([g.x + g.nx * s + tx * c, g.z + g.nz * s + tz * c, Math.atan2(g.nx * out_, g.nz * out_)]); }
   }
   return out;
 }

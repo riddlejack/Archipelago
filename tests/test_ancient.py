@@ -203,9 +203,184 @@ def test_the_great_wall_follows_its_ridge_and_one_can_walk_on_it():
     assert ((face * N[T[:, 0]]).sum(1) > -1e-6).all()
 
 
+def test_who_types_in_a_spot_by_the_great_wall_stands_on_it():
+    from photocopy import greatwall
+    w = _wall()
+    height = w.height
+    w.height = lambda x, z, what="ground": height(x, z)
+    assert greatwall.views(w, 380) == []
+    greatwall.take(w)
+    greatwall.raised(w)
+    v, x, z, yaw, up, _, name = greatwall.views(w, 380)[0]
+    assert v > 5 and abs(z) < 1.5 and min(abs(yaw - 90), abs(yaw - 270)) <= 25 and name == "The Great Wall"
+
+
+def test_the_great_wall_stands_where_only_its_way_is_mapped():
+    from photocopy import greatwall
+    w = _wall()
+    (line,) = [f.geom for f in w.data["near"]["infrastructure"] if f.props["class"] == "city_wall"]
+    w.data["near"]["infrastructure"] = []
+    w.data["near"]["segment"] = [Feature(line, {"id": "s", "class": "steps", "names": {"primary": "长城"}}),
+                                 Feature(shapely.LineString([(-90, 70), (90, 70)]), {"id": "p", "class": "path", "names": {"primary": "长城墙外小道"}})]
+    greatwall.take(w)
+    assert [round(q.length) for q in w.data["great_wall"]["lines"]] == [round(line.length)]
+    assert [f.props["id"] for f in w.data["near"]["segment"]] == ["p"]
+
+
 def test_a_wall_called_great_elsewhere_is_left_alone():
     from photocopy import greatwall
     w = _wall()
     w.place["cc"] = "GB"
     greatwall.take(w)
     assert len(w.data["near"]["infrastructure"]) == 2 and greatwall.stand(w, kit.Kit()) == 0
+
+
+def test_a_gorge_told_as_cliff_joins_the_cliffs():
+    from types import SimpleNamespace
+    from photocopy import cliffs, livingrock, things
+    from photocopy.geo import Frame
+    from photocopy.raster import Grid
+    gorge = {"is": "slot", "of": "cliff", "colour": "#a5674c", "line": [[-20, 0], [0, 2], [20, 0]], "wide": 6, "tall": 30}
+    w = SimpleNamespace(frame=Frame(30.3222, 35.4517), grids=[Grid(256, 1024, 0, 0)], height=lambda x, z: np.zeros(np.shape(np.atleast_1d(x))),
+                        data={"touches": [{"thing": "a cleft", "at": "30.3222,35.4517", "parts": [gorge]}]})
+    assert not livingrock.tiles(w, cliffs.Rock(5, .35), np.array([.35, .18, .12]), lambda x, z: np.full(len(x), .3))  # (never among what is cut in blocks)
+    got = livingrock.tiles(w, cliffs.Rock(5, .35), np.array([.35, .18, .12]), lambda x, z: np.full(len(x), .3), worn=True)
+    P, N = (np.vstack([q[k] for q in got]) for k in (0, 1))
+    assert w.data["livingrock"] == sum(len(q[4]) for q in got) > 4000
+    assert all(q[4].max() == len(q[0]) - 1 for q in got)
+    middle = np.abs(P[:, 0]) < 12
+    assert np.abs(P[middle, 2] - 1.5).min() > 1  # one can walk through
+    assert (np.sign(N[middle, 2]) == -np.sign(P[middle, 2] - 1.5)).mean() > .8  # its walls look at each other
+    # and the rest of the things does not draw it again
+    assert livingrock.its(gorge) and not livingrock.its({**gorge, "of": "stone"})
+    assert len(things.make([gorge]).T) > 1000  # by itself it can still be looked at
+
+
+def test_a_board_takes_only_characters_it_can_write():
+    from photocopy import heaven
+    from photocopy.earth import No
+    assert heaven._known("祈年殿") == "祈年殿"
+    for bad in ("", "SALE", "祈年殿" * 3, 7):
+        with pytest.raises(No):
+            heaven._known(bad)
+
+
+def test_a_path_takes_the_colour_told_for_its_stones():
+    from photocopy import touches
+    way = Feature(shapely.LineString([(0, 0), (30, 0)]), {"subtype": "road", "class": "footway"})
+    w = SimpleNamespace(data={"near": {"segment": [way]}})
+    touches._at, was = (lambda w, at: (10.0, 1.0)), touches._at
+    try:
+        touches._road(w, "1,1", {"surface": "stones", "colour": "#bfab8a"})
+    finally:
+        touches._at = was
+    (one,) = w.data["grounds"]
+    assert one["laid"] == "stone" and one["colour"] == "#bfab8a" and one["geom"].contains(shapely.Point(15, .5))
+
+
+def test_a_field_of_stone_rows_gets_its_rows_and_one_stands_among_them():
+    from photocopy import megaliths, standing
+    w = world("FR")
+    w.data["near"] = {"land_use": [Feature(shapely.box(-90, -45, 90, 45), {"id": "k", "class": "grass", "names": {"primary": "Alignements de Kermario"}, "source_tags": {"archaeological_site": "megalith", "historic": "archaeological_site"}})]}
+    stones = standing.found(w)
+    assert 200 < len(stones) < 400 and {q["how"] for q in stones} == {"invented"}
+    z = np.array([q["poly"].centroid.y for q in stones])
+    assert np.ptp(z) > 60
+    M = kit.Kit()
+    assert standing.stand(w, M) == len(stones) and len(M.T) < 90_000 and "rows of stones" in w.said
+    (v, x, z, yaw, *_), = megaliths.views(w, 380)
+    assert v > 5 and min(abs(yaw - 90), abs(yaw - 270)) < 12
+
+
+def test_a_lawn_named_like_nothing_old_gets_no_stones():
+    from photocopy import megaliths
+    w = world("FR")
+    w.data["near"] = {"land_use": [Feature(shapely.box(-90, -45, 90, 45), {"id": "k", "class": "grass", "names": {"primary": "Rue des Alignements"}, "source_tags": {"landuse": "grass"}})]}
+    assert megaliths.find(w) == [] and megaliths.views(w, 380) == []
+
+
+def _maya():
+    """A square of an old city: a steep temple whose height is known on its east side, a mound on its west, a church with the same word in its name and a house."""
+    w = world("GT")
+    w.frame.lat, w.frame.lon, w.when = 17.2, -89.6, __import__("datetime").datetime(2025, 3, 20, 20, tzinfo=__import__("datetime").timezone.utc)
+    w.ground[0][:] = 0
+    height = w.height
+    w.height = lambda x, z, what="ground": height(x, z)
+    w.data["near"] = {"building": [
+        Feature(shapely.box(40, -20, 80, 20), {"id": "jaguar", "height": 47.0, "names": {"primary": "Templo del Gran Jaguar", "common": [("en", "Temple of the Great Jaguar")]}}),
+        Feature(shapely.box(-90, -15, -60, 15), {"id": "mound"}),
+        Feature(shapely.box(-90, 60, -60, 80), {"id": "church", "class": "church", "names": {"primary": "Templo de San Juan"}}),
+        Feature(shapely.box(90, 90, 100, 100), {"id": "h", "class": "house"})]}
+    return w, [w.data["near"]["building"][1]]
+
+
+def test_a_temple_of_the_maya_is_a_stepped_pyramid_whose_stairs_come_down_to_the_square():
+    from photocopy import teocalli
+    w, old = _maya()
+    palace = Feature(shapely.box(0, 70, 60, 110).difference(shapely.box(10, 80, 50, 111)), {"id": "palace", "names": {"primary": "Palacio"}})
+    w.data["near"]["building"].append(palace)
+    assert teocalli.take(w, "GT", old) == [palace]  # its walls stand, and it has no roof
+    w.data["near"]["building"].remove(palace)
+    assert [f.props["id"] for f in w.data["near"]["building"]] == ["church", "h"] and "stepped pyramids" in w.said
+    assert [q["kind"] for q in w.data["tombs"]] == ["teocalli", "stage"] and necropolis.dug(w) == []
+    parts, turn, middle = teocalli.told(w, w.data["tombs"][0])
+    M = things.moved(things.make(things.check(parts)), turn, (middle[0], 0, middle[1]))
+    P = np.asarray(M.P)
+    assert abs(P[:, 1].max() - 47) < .5 and 25 < parts[0]["tall"] < 35  # up to the comb on its roof
+    court, = teocalli.courts(w)
+    assert court.contains(shapely.Point(20, 0)) and not court.intersects(shapely.box(42, -18, 80, 18))
+    assert P[:, 0].min() < 39.5 and P[:, 0].max() < 80.5  # the stairs stand out to the west
+    out = kit.Kit()
+    assert necropolis.stand(w, out) == 2
+    (v, x, z, yaw, *_, name), = necropolis.views(w, 380)
+    assert v > 5 and x < 30 and name == "Temple of the Great Jaguar"
+
+
+def test_a_temple_in_peru_or_in_a_living_town_is_left_to_the_houses():
+    from photocopy import teocalli
+    w, old = _maya()
+    assert teocalli.take(w, "PE", old) == old and "tombs" not in w.data
+    assert teocalli.take(w, "GT", []) == [] and "tombs" not in w.data
+
+
+def test_the_map_s_own_terraces_are_the_pyramid_s():
+    from photocopy import teocalli
+    w, _ = _maya()
+    ring = lambda a, b, h: Feature(shapely.box(-a, -a, a, a).difference(shapely.box(-b, -b, b, b)), {"height": h})
+    w.data["near"] = {"building": [Feature(shapely.box(-120, -100, 100, 100), {"id": "sun", "names": {"primary": "Pirámide del Sol"}})],
+                      "building_part": [ring(100, 70, 16.0), ring(70, 40, 32.0), Feature(shapely.box(-40, -40, 40, 40), {"height": 48.0}), Feature(shapely.box(-119, -10, -101, 10), {"height": 8.0})]}
+    teocalli.take(w, "MX", [])
+    parts, turn, middle = teocalli.told(w, w.data["tombs"][0])
+    assert parts[0]["tiers"] == 2 and parts[0]["tall"] == 48 and np.allclose(parts[0]["size"], 200, atol=1) and np.allclose(middle, 0, atol=1) and len(parts) == 2
+    assert w.data["near"]["building_part"] == []
+
+
+def test_the_first_pyramid_rises_in_six_steps_and_is_looked_at_whole():
+    w, _ = _maya()
+    w.place = {"cc": "EG"}
+    w.data["near"] = {"building": [Feature(shapely.box(-50, -40, 50, 40), {"id": "z", "names": {"primary": "هرم زوسر المدرج", "common": [("en", "Pyramid of Djoser")]}})]}
+    necropolis.take(w, "EG", [])
+    (v, x, z, yaw, up, _, name), = necropolis.views(w, 380)
+    assert v > 5 and max(abs(x), abs(z)) > 60 and name == "Pyramid of Djoser" and 5 < up < 20
+    out = kit.Kit()
+    necropolis.stand(w, out)
+    P = np.asarray(out.P)
+    wide = lambda a, b: np.abs(P[(P[:, 1] > a) & (P[:, 1] < b)][:, 2]).max()
+    assert abs(wide(4.5, 6) - wide(6, 7.5)) < .5 and wide(4.5, 6) - wide(10, 14) > 3  # upright for a bench's height, then drawn in
+
+
+def test_a_front_too_rich_for_its_leaves_keeps_its_round_shafts():
+    row = [{"is": "column", "order": "corinthian", "wide": 1.0, "tall": 9, "at": [i * 3 - 150, 0, 0]} for i in range(100)]
+    k, P, _, T = made(*row)
+    one, near = made(row[0])[1], np.hypot(P[:, 0] - row[0]["at"][0], P[:, 2]) < 1.2
+    shaft = lambda Q, x: len({(round(a, 3), round(b, 3)) for a, h, b in Q if 2.5 < h < 5 and abs(a - x) < 1})
+    assert len(T) < things.PIECES < 100 * len(made(row[0])[3]) and shaft(P[near], -150) == shaft(one, -150) > 8
+
+
+def test_a_stone_traced_with_its_shadow_is_no_broader_than_such_stones_are():
+    from photocopy import standing
+    fat = shapely.box(0, 0, 4.2, 2.6)
+    q = standing._slim(dict(poly=fat, tall=6.7, n=0, thick=0., how="told"))
+    a, b = q.bounds[2] - q.bounds[0], q.bounds[3] - q.bounds[1]
+    assert 2.2 < a < 2.8 and 1.1 <= b < 1.8 and q.centroid.distance(fat.centroid) < 1e-6
+    assert standing._slim(dict(poly=fat, tall=1.2, n=0, thick=0., how="told")) is fat  # a fallen one, or a stump, lies as it is drawn

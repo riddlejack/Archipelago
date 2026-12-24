@@ -13,6 +13,7 @@ export interface Kit {
   /** cloud, damp and the height of the clouds' base on a fair day of its month (photocopy/kitsky.py) */ sky?: { rh: number; low: number; mid: number; high: number; base: number };
   kit: number; id: string; at: [number, number]; cc: string; rc: string; kind: string; month: number; /** the land's, as the ecoregions count them; 8 is temperate grassland */ biome: number; /** metres above the sea where the last trees stand; below it all where none grow */ line?: number; place: Record<string, string>;
   doc: Pick<WorldDoc, 'facing' | 'materials' | 'plants' | 'floor' | 'life' | 'roads' | 'traffic' | 'folk' | 'column'> & { flora?: unknown };
+  /** what its traffic is like away from the city it stands for (`_drive` in photocopy/kits.py) */ beyond?: Partial<NonNullable<WorldDoc['traffic']>>;
   paving: { laid: (string | null)[]; skins: { steep: number; list: unknown[] }; runs: { row: number[]; share: number }[]; carriage: number[][] };
   sections: Record<string, { w: number; x?: [number, number, string, -1 | 0 | 1][] }>;
   trees: { library: unknown[]; kinds: { kind: number; where: 'wood' | 'street' | 'garden' | 'scrub' | 'shore'; share: number; h: [number, number]; r: number; colour: Rgb }[] };
@@ -46,7 +47,7 @@ export interface Part { files: Files; doc: Partial<WorldDoc> }
 export const RINGS = [{ half: 512, n: 1024 }, { half: 4096, n: 1024 }, { half: 32768, n: 2048 }, { half: 131072, n: 1024 }] as const;
 
 /** The door of a garage: the middle of its foot, the way out of it, half its width; and how much of the wall is the garage's, to either side of that. */
-export interface Garage { x: number; z: number; nx: number; nz: number; half: number; a: number; b: number }
+export interface Garage { x: number; z: number; nx: number; nz: number; half: number; a: number; b: number; /** no garage, but the end of a lane that comes over the pavement to the street */ lane?: true }
 /** Whose garage it is: a house by its number on the map. */
 export type Yards = Record<string, Garage>;
 export type Living = 'city' | 'suburb' | 'country';
@@ -130,8 +131,9 @@ export function release(): Promise<string> {
 const open = new Map<string, PMTiles>();
 export const pm = (url: string): PMTiles => open.get(url) ?? (open.set(url, new PMTiles(url)), open.get(url)!);
 
-/** Everything of some layers of one theme within `half` metres of the spot. Of several zooms that would do, the one with the fewest bytes to fetch is taken. */
-export async function survey(frame: Frame, theme: string, layers: string[], half: number, zoom: number | number[]): Promise<Shape[]> {
+/** Everything of some layers of one theme within `half` metres of the spot. Of several zooms that would do, the one with the fewest bytes to fetch is taken. `later`: what
+ *  else is asked for comes first. */
+export async function survey(frame: Frame, theme: string, layers: string[], half: number, zoom: number | number[], later = false): Promise<Shape[]> {
   const file = pm(`${OVERTURE}${await release()}/${theme}.pmtiles`), want = new Set(layers), [, max] = await file.zooms();
   let u0 = 1, u1 = 0, v0 = 1, v1 = 0;
   for (const [x, y] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const [u, v] = merc(...frame.spot(x * half, y * half)); u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); }
@@ -142,7 +144,7 @@ export async function survey(frame: Frame, theme: string, layers: string[], half
   };
   const wrap = ([z, x, y]: [number, number, number]): [number, number, number] => [z, ((x % 2 ** z) + 2 ** z) % 2 ** z, y], ways = [zoom].flat().map((z) => cover(Math.min(z, max)));
   const sizes = ways.length > 1 ? await Promise.all(ways.map((l) => file.weigh(l.map(wrap)))) : [0], tiles = ways[sizes.indexOf(Math.min(...sizes))], z = tiles[0][0];
-  const jobs = tiles.map((t) => file.tile(...wrap(t)).then((b) => (b ? { x: t[1], y: t[2], got: read(b, want) } : null)));
+  const jobs = tiles.map((t) => file.tile(...wrap(t), later).then((b) => (b ? { x: t[1], y: t[2], got: read(b, want) } : null)));
   const pieces = new Map<string, { whole: Shape | null; parts: Shape[] }>();
   let bare = 0;
   for (const t of await Promise.all(jobs)) {
@@ -260,7 +262,9 @@ export function told<T>(props: Props, name: string): T | null {
 
 /** Where the wires have long gone under the streets of a town, however many still hang in its villages. */
 const BURIED = /^(FR|GB|IE|IT|ES|PT|DE|AT|CH|BE|LU|DK|NO|SE|FI|PL|CZ|SK|HU|SI|HR|EE|LV|LT|MC|SG|HK|MO|IL)$/;
+/** Where they went from the suburbs as well: no wooden pole stands in Munich's. */
+const SUNK = /^(DE|NL|DK|CH|AT|LU|SE|MC|SG|HK|MO)$/;
 /** And where at least the old towns that people travel to see are rid of them. */
 const SHOWN = /^(VN|CN|JP|KR|TW|MX|CO|EC|CU|PA|DO|PR|BR|HR|ME|MY|CA|UZ)$/;
 /** The share of streets with wires over them. */
-export const wiresOf = (plot: Plot): number => ((plot.living === 'city' && BURIED.test(plot.kit.cc)) || (plot.old && SHOWN.test(plot.kit.cc)) ? 0 : (plot.kit.doc.roads as { wires?: number } | undefined)?.wires ?? 0);
+export const wiresOf = (plot: Plot): number => ((plot.living === 'city' && BURIED.test(plot.kit.cc)) || (plot.living === 'suburb' && SUNK.test(plot.kit.cc)) || (plot.old && SHOWN.test(plot.kit.cc)) ? 0 : (plot.kit.doc.roads as { wires?: number } | undefined)?.wires ?? 0);

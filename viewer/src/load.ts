@@ -81,6 +81,7 @@ export interface TowardSun { az: number; km: number[]; low: number[]; mid: numbe
 export type StripUse = 'cars' | 'turn' | 'bus' | 'cycle' | 'park' | 'angled' | 'square' | 'half' | 'edge' | 'foot' | 'rail' | 'tram' | 'verge';
 export interface WorldDoc {
   id: string; title: string | null; place: Record<string, string>;
+  /** a draft whose first views are still being chosen: they, the hour and who is about come in `Source.rest` */ more?: boolean;
   /** where a river has cut its bank (photocopy/scar.py): x, z and the bare earth's height at each point of an edge, in centimetres */
   scars?: number[][] | null;
   anchor: { lat: number; lon: number; elevation: number; precise: boolean };
@@ -174,6 +175,7 @@ export interface WorldDoc {
   decks?: { p: number[]; road: [number, number] | null; /** for people only: cars go under it */ walk?: boolean; /** people come to see it, and walk over it for that */ sight?: boolean; /** where on it one walks, if that is known: metres to the right */ foot?: [number, number];
     /** what lies across it: from, to (metres right of its middle), metres over the deck, use, lanes along it and back (lanes.py, strips_of) */
     strips?: [number, number, number, StripUse | 'shared', number, number][]; /** kinds that may not go over it */ barred?: string[] }[];
+  /** in a draft: where bars are painted for people to cross. Elsewhere they walk over as they like, and no globe or sign stands there */ zebras?: [number, number][];
   things: [string, number, number, number, { sort: string; colour?: string; letters?: string }?][];
   /** which lamps stand along the footpaths, where somebody has looked */
   lamps?: string;
@@ -209,6 +211,9 @@ export class Source {
   total = 0;
   onProgress: (f: number) => void = () => {};
   constructor(readonly base: string) {}
+
+  /** the whole of a world's papers, where they came without its first views (`more`) */
+  rest?: Promise<WorldDoc>;
 
   /** where files lie that several worlds share (`files` in world.json), by name: seen from the world's folder, or from the site's root */
   private kept: Record<string, string> = {};

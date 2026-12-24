@@ -447,3 +447,23 @@ def test_facts_of_houses_are_judged_where_houses_stand(world, monkeypatch):
     assert all(np.hypot(a[0] - b[0], a[1] - b[1]) > 40 for i, a in enumerate(spots) for b in spots[:i])
     assert all(sum(s for k, s in review.seen(world, v["at"][0], v["at"][2], v["at"][1], v["at"][3], step=2.0).items() if k.startswith("house.")) > .02 for v in views)
     assert [referee.line(v) for v in views] == [referee.line(v) for v in referee.stands(world, told)[0]]
+
+
+def test_the_pictures_can_be_drawn_on_another_machine(tmp_path, monkeypatch):
+    from photocopy import still
+    views = [dict(at=[i, 1.7, 0, 90.0, 0.0, 50.0], of=[], what="x") for i in range(2)]
+    (tmp_path / "drawn.json").write_text(json.dumps(drawn(views=views)))
+    for k in ("before", "after"):
+        (tmp_path / k).mkdir()
+        (tmp_path / k / "of.txt").write_text(k)
+    asked = []
+
+    def take(world, lines, size, samples, soft):
+        asked.append((world.name, len(lines), soft))
+        yield from (b"\xff\xd8" + world.name.encode() for _ in lines)
+    monkeypatch.setattr(still, "take", take)
+    assert referee.pictures(tmp_path)["views"] == views
+    assert sorted(asked) == [("after", 2, False), ("before", 2, False)]
+    assert (tmp_path / "after-2.jpg").read_bytes().endswith(b"after") and (tmp_path / "before-1.jpg").read_bytes().endswith(b"before")
+    referee.pictures(tmp_path)  # what is drawn already is not drawn again
+    assert all(n == 0 for _, n, _ in asked[2:])

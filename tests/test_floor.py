@@ -36,6 +36,10 @@ def test_stones_by_a_river_are_a_rivers_stones():
     assert floor.stones(k, 1.0, False)[0] == "gravel"
     k[:, 110:130] = surface.BED
     assert floor.stones(k, 1.0, False)[0] == "river-stones"
+    fell = k == surface.GRAVEL
+    assert floor.stones(k, 1.0, False, fell)[0] == "gravel"  # under a cliff they are broken, not rolled
+    fell[:, 98:] = False
+    assert floor.stones(k, 1.0, False, fell)[0] == "river-stones"
 
 
 def test_a_roads_shoulder_is_crushed_fine(tmp_path):
@@ -115,6 +119,14 @@ def test_a_flower_knows_how_much_of_its_season_is_over():
     assert late == [0, .5, .97]
     q.known = dict(m=(11, 2))
     assert plants._flowers([q], .1, 1)[0]["late"] == .5
+
+
+def test_lupines_are_dry_stalks_once_the_rabbitbrush_flowers():
+    brush = [SimpleNamespace(known=dict(bloom=((.7, .5, .02), (8, 10))))]
+    lupine, yarrow = dict(months=(6, 8), late=.7, leaf=None), dict(months=(6, 9), late=.5, leaf=None)
+    now = plants._over([lupine, yarrow], brush, 8)
+    assert now[0]["late"] == 1 and now[0]["leaf"][0] > now[0]["leaf"][1] and now[1] == yarrow
+    assert plants._over([lupine], brush, 7) == [lupine]
 
 
 @pytest.mark.parametrize("season, look, lat, kind", [(6, "oak", 41, "temperate"), (11, "spruce", 41, "temperate"), (11, "oak", 10, "tropic")])
@@ -210,3 +222,9 @@ def test_ground_between_the_bushes_gets_back_the_light_they_took():
     assert np.allclose(spots[252, 252], spots[258, 258], rtol=.12) and spots[252, 252, 0] > 1.1 * spots[252, 252, 1]
     plants.bared(w("temperate", same := c.copy()))
     assert np.allclose(same, c)
+
+
+def test_a_trodden_walk_beside_a_moat_in_a_town_is_no_river_bar():
+    k = np.full((64, 64), surface.PAVING, np.uint8)
+    k[20:30], k[30:40] = surface.GRAVEL, surface.BED
+    assert floor.stones(k, 1.0, False)[0] == "walk-grit"

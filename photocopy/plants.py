@@ -269,6 +269,12 @@ def _flowers(got: list, lift: float, season: float) -> list[dict]:
     return out
 
 
+def _over(flowers: list[dict], brush: list, season: int) -> list[dict]:
+    """Once the brush that flowers last is out, what flowers in early summer is over: it stands in seed, on its dry stalks."""
+    autumn = [q.known["bloom"][1][0] for q in brush if "bloom" in q.known and flora.within(season, q.known["bloom"][1]) and 7 <= q.known["bloom"][1][0] <= season]
+    return [f | dict(late=1., leaf=[.215, .170, .090]) if autumn and 4 <= f["months"][0] < f["months"][1] <= max(autumn) else f for f in flowers]
+
+
 def withering(lat: float, lon: float, height: float) -> dict[str, list[float]]:
     """How brown grass stands in each month of the year there, 0 to 1: `wild` grass, that frost and drought both cure, and a `lawn`, that somebody
     waters. It browns within the month and comes back over two."""
@@ -390,6 +396,7 @@ def describe(w, month: int | None = None, straw: float | None = None) -> dict:
         close = float(np.clip((.52 - straw) / .30, 0, 1))
         bushes = [b | dict(per=b["per"] | {str(GRASS): round(b["per"][str(GRASS)] * (1 - .85 * close), 5)}) if str(GRASS) in b["per"] else b for b in bushes]
     flowers = _flowers(blooms, T[GRASS][0], season + (day - 1) / 31)
+    flowers = _over(flowers, got, season)
     if kind != "desert":
         flowers = [q | dict(per={a: v * (1 - .85 * dry) for a, v in q["per"].items()}) for q in flowers]
     if wet["runs"] and not any(b["fed"] for b in bushes) and kind not in ("desert", "tropic"):
@@ -473,7 +480,7 @@ def ground(w) -> tuple[np.ndarray, int]:
         out[built] = 255
     if trodden := [(q["geom"], 1) for q in w.data.get("grounds") or [] if q["laid"] in ("sand", "dirt", "gravel", "rock")]:
         out[(rasterize(trodden, g) > 0) & ((out < 60) | (out == 254))] = 255  # somebody has seen it bare
-    if dug := necropolis.feet(w):  # a cemetery that has been dug over for two hundred years, and walked over by millions
+    if dug := necropolis.dug(w):  # a cemetery that has been dug over for two hundred years, and walked over by millions
         out[(rasterize([(shapely.union_all([q.buffer(60) for q in dug]), 1)], g) > 0) & (out != 253)] = 255
     if (crust := geysers.bare(w, out.shape[0])) is not None:
         out[crust & ((out < 60) | (out == 254))] = 255  # what a hot spring has laid down feeds nothing
