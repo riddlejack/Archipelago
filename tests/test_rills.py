@@ -38,3 +38,5 @@ def test_brush_stands_along_them():
     lum = out @ [.3, .6, .1]
     assert lum[:, 100].mean() < .85 * lum[:, 60].mean() and np.allclose(out[:, 60], c[:, 60])
     assert rills.paint({"grid": g}, c) is c
+    fine = rills.paint({"grid": g, "rills": q}, np.kron(c, np.ones((2, 2, 1))).astype(np.float32))
+    assert fine.shape == (400, 400, 3) and (fine @ [.3, .6, .1])[:, 200].mean() < .9 * lum[:, 60].mean()

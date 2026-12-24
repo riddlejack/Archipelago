@@ -91,7 +91,9 @@ def paint(a: dict, c: np.ndarray, much: float = 1) -> np.ndarray:
     q = a.get("rills")
     if q is None:
         return c
-    cell = a["grid"].cell
+    cell = a["grid"].cell * q.shape[0] / c.shape[0]
+    if q.shape[0] != c.shape[0]:  # (a picture from the air is finer than the sheet it lies on)
+        q = ndimage.zoom(q, c.shape[0] / q.shape[0], order=1, grid_mode=True, mode="nearest")
     n = knolls.noise(q.shape, cell, ((.7, 4 * cell), (.7, 1.5 * cell)), 5)
     brush = np.clip((q - .28) / .2, 0, 1) * np.clip(.75 + .45 * n, 0, 1)
     light = (c @ np.array([.3, .6, .1], np.float32))[..., None]

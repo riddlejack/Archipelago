@@ -16,7 +16,7 @@ def land(rock="gneiss", lat=68.0, n=128):
     k = np.full((2 * n, 2 * n), surface.GRASS, np.uint8)
     k[:, n:] = surface.SCRUB
     w = SimpleNamespace(grids=[g], ground=[h.astype(np.float32)], frame=SimpleNamespace(lat=lat, lon=13.), origin_elevation=5., notes=[],
-                        data={"near": {}, "sats": [None], "stone": None}, fact=lambda q: SimpleNamespace(value=rock) if q == "rock" else None)
+                        data={"near": {}, "sats": [None], "stone": None, "canopy": [None] * 3}, fact=lambda q: SimpleNamespace(value=rock) if q == "rock" else None)
     w.note = lambda *a: w.notes.append(a)
     return w, h, k
 

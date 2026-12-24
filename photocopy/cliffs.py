@@ -12,6 +12,7 @@ import math
 from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
+import shapely
 from scipy import ndimage
 
 from . import bigwall, blocks, column, facades, folk, panels, relief, stones, strata, surface, upright
@@ -406,7 +407,7 @@ def find(w) -> None:
     """`w.data["cliff"][r]`: True on a rock face, for the near and middle rings (and the finer sheet), and `w.data["bank"][r]`
     where steep ground is only earth."""
     w.data["cliff"], w.data["cliff_steep"], w.data["bank"], earth = {}, {}, {}, False
-    cov1, sand1 = w.data["covers"][1], w.data.get("sand", {}).get(1)
+    cov1, sand1, beds = w.data["covers"][1], w.data.get("sand", {}).get(1), w.fact("beds") is not None and not w.data.get("column")
     for r in SHEETS:
         g, h = grid(w, r), ground(w, r)
         f = ndimage.gaussian_filter(h, .8)
@@ -415,6 +416,9 @@ def find(w) -> None:
         k = max(3, int(12 / g.cell) | 1)
         tall = ndimage.maximum_filter(f, k) - ndimage.minimum_filter(f, k)
         m = (s > 1.0) & (tall > (5 if r == 0 else 7))
+        if beds:  # each block has a top as well as a face
+            tops = (ndimage.gaussian_filter(s, 4 / g.cell) > 1.02) & (tall > 7) & ~m
+            m |= tops
         if np.median(native(w, r)) <= 2.5:
             m &= _sheer(s, g.cell)
         cov, sand = (w.data["covers"][0], w.data.get("sand", {}).get(0)) if r == 0 else (cov1, sand1)
@@ -424,10 +428,14 @@ def find(w) -> None:
         scope = w.data["near" if r == 0 else "mid"]
         rocks = _islets(w, g, h, scope)
         if cov is not None:  # a step in a town is a wall
-            no |= (ndimage.uniform_filter((cov == 50).astype(np.float32), max(3, int(40 / g.cell) | 1)) > .35) & ~rocks
+            no |= (ndimage.uniform_filter((cov == 50).astype(np.float32), max(3, int(40 / g.cell) | 1)) > (.5 if beds else .35)) & ~rocks
         near = [(q.geom.buffer(surface.width_of(q) / 2 + 1.5), 1) for q in scope.get("segment", []) if q.props.get("class") in surface.CARRIAGE and q.props.get("subtype") == "road" and not surface.raised(q)]
         no |= surface.rasterize(near, g) > 0
         no |= _stood(w, *g.centres(), STOOD)
+        if beds and r == 0:  # a path along the slope lies on ground and walls of its own
+            held = [(q.geom.buffer(surface.width_of(q) / 2 + 1), 1) for q in scope.get("segment", []) if q.geom.geom_type == "LineString" and not surface.raised(q)]
+            held += [(shapely.LineString(ln[0]).buffer(2), 1) for ln in w.data.get("embanked") or [] if len(ln[0]) > 1]
+            no |= surface.rasterize(held, g) > 0
         wets = w.data.get("wet") or {}
         if w.data.get("held") and (1 if r == WIDE else r) in wets and folk.where(w).town > .55:  # a river held level through a town runs between walls, not rocks
             wet, level = (over_sheet(w, np.asarray(q[1], np.float32)) if r == WIDE else q[0] for q in (w.data["wet"], w.data["water_level"]))
@@ -462,6 +470,8 @@ def find(w) -> None:
         m = closed(m & ~no, 1) & ~no
         gap, n = ndimage.label(~m)  # a shelf in the middle of a face is part of it
         shelf = (np.bincount(gap.ravel()) * g.cell**2 < 500)[gap] & ~m & ~no
+        if beds:
+            shelf |= tops & m
         m |= shelf
         lab, n = ndimage.label(m, np.ones((3, 3)))
         if n:
@@ -469,7 +479,8 @@ def find(w) -> None:
             size[0] = 0
             fit = size * g.cell**2 > (60 if r == 0 else 160)
             if r == 0 and np.median(w.data["native"][0]) <= 1.2:  # a slab that leans well back is all there in a survey as fine as this, and lies better as ground
-                fit &= np.bincount(lab.ravel(), s.ravel()) > 1.45 * np.maximum(size, 1)
+                # (unless it is known how its beds lie: then it breaks into blocks along them, however it leans, and a map of heights has them all smoothed)
+                fit &= np.bincount(lab.ravel(), s.ravel()) > (1.12 if beds else 1.45) * np.maximum(size, 1)
             if scanned.any():  # what goes on below a scanned wall is no small rock of its own
                 fit[np.unique(lab[ndimage.binary_dilation(scanned, iterations=2)])] = True
                 fit[0] = False

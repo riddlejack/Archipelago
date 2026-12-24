@@ -103,6 +103,22 @@ def test_a_rock_in_the_harbour_of_a_town_is_rock():
     assert m[stack < 9].mean() > .4 and not m[x > -30].any()
 
 
+def test_a_slope_of_known_beds_is_a_cliff_though_it_leans_back_but_no_path_across_it():
+    w = world(native=1.0)
+    g = w.grids[0]
+    x, z = g.centres()
+    w.ground[0] = (np.clip(x - 40, 0, 30) * 1.27 + .9 * np.sin(np.clip(x - 40, 0, 30)) + w.ground[0] * 0).astype(np.float32)  # as steep as 52 degrees, thirty metres of it, in small steps
+    on = (x > 46) & (x < 64) & (np.abs(z) < 60)
+    cliffs.find(w)
+    assert not w.data["cliff"][0][on].any()  # a survey this fine has it as ground
+    w.data["told"] = {"beds": (76., 315.)}
+    cliffs.find(w)
+    assert w.data["cliff"][0][on].mean() > .55
+    w.data["near"]["segment"] = [overture.Feature(shapely.LineString([(55, -100), (55, 100)]), {"id": "lane", "subtype": "road", "class": "footway"})]
+    cliffs.find(w)
+    assert not w.data["cliff"][0][(np.abs(x - 55) < 1) & (np.abs(z) < 60)].any()
+
+
 def test_the_face_is_found_and_only_the_face(faced):
     g, m = faced.grids[0], faced.data["cliff"][0]
     x, z = g.centres()

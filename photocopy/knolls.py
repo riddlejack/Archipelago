@@ -64,6 +64,10 @@ def show(w, r: int, k: np.ndarray) -> np.ndarray:
     if not np.isin(k, SOFT).any():
         return k
     held = kept(w, r, g, len(k))
+    leaves = (w.data.get("canopy") or [None] * 3)[r] if r < 3 else None
+    if leaves is not None and r and (w.data.get("scans") or [None] * 2)[min(r, 1)] is None:  # a wood with no tree in it that anybody measured is a smooth dark square
+        s_ = k.shape[0] // g.n
+        k = np.where((k == surface.FOREST) & np.kron(ndimage.gaussian_filter(leaves.cover.astype(np.float32), 5 / g.cell) < .06, np.ones((s_, s_), bool)), surface.SCRUB, k).astype(k.dtype)
     k = np.where(held, k, ragged(k, g.cell / s, seed)).astype(k.dtype)
     if not scraped(w):
         return k
@@ -107,5 +111,5 @@ def paint(w, r: int, c: np.ndarray, k: np.ndarray) -> np.ndarray:
     rock = np.asarray([.20, .195, .18] if stone is None else stone, np.float32)
     rock = .5 * rock + .5 * (rock @ lum) * np.array([1.03, 1.0, .93], np.float32)  # (what the walls were seen in holds some green too)
     seen = c[m] @ lum
-    c[m] = .82 * rock * np.clip((seen / max(float(np.median(seen)), 1e-3)) ** .4, .75, 1.35)[:, None] + .1 * c[m]
+    c[m] = 1.15 * rock * np.clip((seen / max(float(np.median(seen)), 1e-3)) ** .4, .75, 1.35)[:, None] + .1 * c[m]
     return c
