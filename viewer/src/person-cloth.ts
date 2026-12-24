@@ -663,9 +663,10 @@ function laid(name: string, gown: boolean, heavy: number, c: number, r: number, 
   // after the hem comes one row more, turned in, which gives the edge its thickness
   const hem = R.rows - 1, row = min(r, hem), v = row / hem, a0 = (c / (R.cols - 1) - 0.5) * 2 * PI, a = gown ? a0 : a0 + 0.08 * sin(2 * a0), k = (row * R.cols + (w < 0 ? R.cols - 1 - c : c)) * 8, t = R.t;
   // (a gown keeps a little back where a robe lies over it)
-  const big = heavy * smooth(0, 0.3, v) * (gown ? 0.004 : lerp(0.032, 0.012, smooth(0.30, 0.55, v))) + (gown ? -0.006 * smooth(0.62, 0.50, v) : 0.005 * smooth(0.22, 0.35, v)) - (r > hem ? 0.002 : 0);
+  const big = heavy * smooth(0, 0.3, v) * (gown ? 0.004 : lerp(0.032, 0.012, smooth(0.30, 0.55, v))) + (gown ? -0.006 * smooth(0.62, 0.50, v) : 0.005 * smooth(0.22, 0.35, v)), e = k / 8 * 3;
   _n.set(w * t[k + 3], t[k + 4], t[k + 5]);
-  o.p.set(w * t[k], t[k + 1], t[k + 2]).addScaledVector(_n, big);
+  o.p.set(w * t[k], t[k + 1], t[k + 2]).addScaledVector(_n, r > hem ? -0.002 : 0);
+  o.p.x += w * R.out[e] * big; o.p.y += R.out[e + 1] * big; o.p.z += R.out[e + 2] * big;
   o.n = _n; o.ao = (0.45 + 0.55 * t[k + 7] ** 1.6);
   [o.u, o.v] = flat(a, v); o.crease = LAID + cos(a) * 0.4;
   o.s = { a: BONE.PELVIS, b: BONE.CHEST, c: BONE.PELVIS, wb: t[k + 6], wc: 0 };
