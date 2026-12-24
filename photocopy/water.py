@@ -673,7 +673,7 @@ def fill(w) -> None:
             if not m.any():
                 continue
             core = ndimage.binary_erosion(m, iterations=2)
-            h = (G + curve)[core if core.sum() > 12 else m]
+            h = (G + curve)[core if core.sum() > 12 else m] - (.22 if q["id"].startswith("told/") else 0)  # no survey knows of a pool that somebody told: it stands a step under the ground round it
             if "level" not in q:
                 fall = np.ptp(np.percentile(h, [8, 92]))
                 q["runs"] = q["kind"] in RUNS and (fall > .25 or q["kind"] == "river")
