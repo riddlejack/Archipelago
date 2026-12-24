@@ -1779,7 +1779,7 @@ def pack(w, out) -> dict | None:
         clear = np.array(CLEAR["river" if runs else "lake"])
         if colour is not None:  # ten-metre pixels see a river's bed and banks as well as its water
             mud, stones = np.clip((colour[0] - .03) / .04, 0, 1), _stones(colour, broad) if runs and not muddy else 0.
-            trust = max(mud, .9 if muddy else .2 if runs else .7) * (1 - stones)  # held behind a lock it has a colour one knows it by
+            trust = max(mud, .9 if muddy else .2 + .5 * np.clip((broad - 40) / 60, 0, 1) if runs else .7) * (1 - stones)  # held behind a lock it has a colour one knows it by
             flour = 0. if runs else _flour(colour)
             trust += (1 - trust) * flour
             colour = clear * (1 - trust) + colour * trust if muddy else _believed(colour, clear, trust, broad)
@@ -1906,5 +1906,5 @@ def pack(w, out) -> dict | None:
             T.append(f["tris"] + n)
             n += len(f["verts"])
         doc["falls"] = dict(verts=out.bin("w_falls", np.vstack(V).astype(np.float32)), index=out.bin("w_falls_i", np.vstack(T).astype(np.uint32)),
-                            each=[dict(name=f["name"], foot=f["foot"], way=f["way"], high=round(f["high"], 1), wide=round(f["wide"], 1), flow=round(f.get("flow", 1), 2)) for f in over])
+                            each=[dict(name=f["name"], foot=f["foot"], way=f["way"], high=round(f["high"], 1), wide=round(f["wide"], 1), flow=round(f.get("flow", 1), 2), **({"heart": f["heart"]} if f.get("heart") else {})) for f in over])
     return doc

@@ -262,12 +262,13 @@ def _great_fall(w, parts: list[dict], long: float, reach: float, wet: dict) -> l
     lips = np.array([[q["foot"][0], q["foot"][1] + t * q["high"], q["foot"][2]] for q in parts for t in (.3, .95)])
     way, best = np.sum([q["way"] for q in parts], 0), None
     way = math.atan2(way[0], -way[1])
+    built = shapely.STRtree([f.geom for k in ("near", "mid") for f in w.data[k].get("building", [])])
     for back in (.35, .5, .7, .9, 1.2):
         for side in range(-80, 81, 8):
             a, d = way + math.radians(side), back * long + high
             x, z = foot[0] + d * math.sin(a), foot[2] - d * math.cos(a)
             r = 0 if w.grids[0].contains(x, z, 5) else 1
-            if not w.grids[r].contains(x, z, 5):
+            if not w.grids[r].contains(x, z, 5) or len(built.query(shapely.Point(x, z), predicate="dwithin", distance=4)):
                 continue
             y, top = float(w.height(x, z)[0]), float(w.height(x, z, "top")[0])
             near = w.height(x + np.array([2.0, -2, 0, 0]), z + np.array([0, 0, 2.0, -2]))
@@ -278,7 +279,7 @@ def _great_fall(w, parts: list[dict], long: float, reach: float, wet: dict) -> l
             off = (at - yaw + 180) % 360 - 180
             f = sight.fan(w, np.array([x, y + EYE, z]), yaw - 45, yaw + 45, STEP * 2, far=6000)
             seen = float(np.mean(f.sees(lips, 3.0) & (np.abs(off) < 38)))
-            v = 1.6 * seen - .3 * abs(back - .6) - .002 * abs(side)
+            v = 1.6 * seen - .3 * abs(back - .6) - .002 * abs(side) - .5 * min(abs(y - foot[1] - high) / high, 1)  # level with the brink the whole curve lies open
             if seen > .4 and (best is None or v > best[0]):
                 best = v, x, z, yaw, math.degrees(math.atan2(foot[1] + .6 * high - y - EYE, d)), f
     if best is None:

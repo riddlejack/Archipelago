@@ -412,7 +412,7 @@ def _sheet(w, lip, foot, high, kind, ring, moved=False, part=None):
         near = np.flatnonzero(wet)[np.abs(np.arange(cols)[:, None] - np.flatnonzero(wet)[None]).argmin(1)]  # (a dry strip counts as the last wet one beside it)
         y = V[near, :, 1]
         level = ndimage.gaussian_filter1d(ndimage.maximum_filter1d(y, 2 * int(np.ceil(reach(1.5))) + 1, axis=0, mode="nearest"), max(reach(2), .5), axis=0, mode="nearest")
-        V[..., 1] += np.clip(level - y, 0, .8) * np.clip(1 - (y[:, :1] - y) / 5, 0, 1)
+        V[..., 1] += np.clip(level - y, 0, .4) * np.clip(1 - (y[:, :1] - y) / 5, 0, 1)
     if wet.any():  # air gets into it and it spreads as it falls, most at its sides
         spread = .14 * (c - c[wet].mean())
         if part:  # but not where it goes on in the next piece
@@ -427,7 +427,7 @@ def _sheet(w, lip, foot, high, kind, ring, moved=False, part=None):
         far = np.arange(cols, dtype=float)
         side = np.minimum(cols if part["joined"][0] else far, cols if part["joined"][1] else far[::-1])
     V[..., 3] = (part["start"] + wide / 2 - c if part else c + r.uniform(0, 50))[:, None]
-    V[..., 6] = np.minimum(np.where(wet, side, 0) / max(1.0, wet.sum() / 2), 1)[:, None]
+    V[..., 6] = np.minimum(np.where(wet, side, 0) / max(1.0, wet.sum() / 2), 1)[:, None] * (2 if part and part["long"] > 300 else 1)  # (up to 2 where a great river goes over metres deep)
     a = (np.arange(cols - 1)[:, None] * rows + np.arange(rows - 1)[None])[(wet[:-1] | wet[1:])].ravel()
     T = np.stack([a, a + 1, a + rows, a + rows, a + 1, a + rows + 1], -1).reshape(-1, 3)
     ends = V[wet, -1]
@@ -443,8 +443,9 @@ def find(w, bodies) -> list[dict]:
     w.data["_running"] = [q["poly"] for q in bodies]
     out, sometimes, still, great = [], None, 0, []
     for b in w.data.get("great") or []:
-        got = [_sheet(w, p["lip"], p["lip"] + p["way"] * .5 * b["high"], b["high"], "river", b["ring"], part=p) for p in _pieces(b)]
-        got = [dict(f, flow=1.0, known=True, great=round(b["long"])) for f in got if f is not None and f["high"] > 6]
+        parts = _pieces(b)
+        got = [_sheet(w, p["lip"], p["lip"] + p["way"] * .5 * b["high"], b["high"], "river", b["ring"], part=p) for p in parts]
+        got = [dict(f, flow=1.0, known=True, great=round(b["long"]), heart=round(math.sin(math.pi * (p["start"] + .5 * p["wide"]) / b["long"]) * min(1, b["long"] / 600), 2)) for f, p in zip(got, parts) if f is not None and f["high"] > 6]
         if got:
             great.append(shapely.LineString(b["line"]))
             out += got
@@ -590,5 +591,5 @@ def struck(w, x: np.ndarray, z: np.ndarray, wide: np.ndarray) -> np.ndarray:
     hit = np.zeros(len(x), bool)
     for f in w.data.get("falls") or []:
         at, foot = shapely.points(x, z), shapely.Point(f["foot"][0], f["foot"][2])
-        hit |= (shapely.distance(gap(f), at) < .8 * wide) | (shapely.distance(foot, at) < .5 * f["wide"] + min(.1 * f["high"], 12) * f.get("flow", 1) + .5 * wide)
+        hit |= (shapely.distance(gap(f), at) < .8 * wide + min(.05 * f["high"], 3)) | (shapely.distance(foot, at) < .5 * f["wide"] + min(.1 * f["high"], 12) * f.get("flow", 1) + .5 * wide)
     return hit
