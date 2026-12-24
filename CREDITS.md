@@ -227,6 +227,10 @@ The countries' are from [flag-icons](https://github.com/lipis/flag-icons) by Pan
 
 `viewer/tools/bodies.py` measures the bodies on the same base mesh and targets, and takes the creases of jeans, T-shirts and shirts from normal maps of the MakeHuman system assets (CC0, as each file says). The folds of everything else are cloth that `viewer/tools/folds.py` hung on that figure in [Blender](https://www.blender.org); nothing of Blender itself is here.
 
+## Pictures
+
+Ansel Adams, "The Tetons and the Snake River", 1942, in the README and in `docs/photocopy/examples/`: National Archives, Records of the National Park Service, [public domain](https://commons.wikimedia.org/wiki/File:Adams_The_Tetons_and_the_Snake_River.jpg).
+
 ## Code and networks
 
 [three.js](https://threejs.org), MIT, © 2010-2026 three.js authors. Its notice is written into every HTML export.

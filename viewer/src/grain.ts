@@ -69,12 +69,15 @@ export class Grain {
   private readonly steps: { layer: number; other?: number; metres: number; depth: number }[];
   private readonly turns: boolean;
   private readonly stain?: readonly [number, number, number];
+  /** there is iron in it, which comes out as rust */
+  private readonly iron: boolean;
 
   /** `lie` is which way the top of a bed looks, where they don't lie level. */
   constructor(readonly set: Surfaces, id: string, private readonly lie?: readonly [number, number, number]) {
     const k = set.at(id), it = set.list.find((q) => q.id === id)!, by = Math.min(GREAT, FAR / set.metres[k]);
     this.turns = !!it.turns;
     this.stain = it.stain;
+    this.iron = ['granite', 'gneiss', 'basalt', 'slate'].includes(id);
     this.steps = it.sizes.map((_, i) => ({ layer: k + i, other: set.second.get(k + i), metres: set.metres[k + i], depth: set.depth[k + i] }));
     this.steps.unshift({ layer: k, other: set.second.get(k), metres: this.steps[0].metres * by, depth: this.steps[0].depth * by });
     this.rough = set.rough[k];
@@ -106,7 +109,7 @@ export class Grain {
     const f = fract(atan(n.z, n.x.add(1e-5)).div(Math.PI).add(1.5)).mul(WAYS).add(rag.mul(0.5)).toVar(), k = floor(f), t = smoothstep(0.46, 0.54, fract(f)).toVar();
     const walls = [0, 1].map((i) => {
       const m = mod(k.add(i), WAYS).toVar(), a = m.mul(Math.PI / WAYS), T = vec3(cos(a), 0, sin(a)).toVar();
-      const B = leans ? normalize(vec3(0, 1, 0).sub(vec3(T.z.negate(), 0, T.x).mul(step(0, dot(n.xz, vec2(T.z.negate(), T.x))).mul(2).sub(1)).mul(leans))).toVar() : vec3(0, 1, 0), q = this.along(T, B);
+      const B = leans ? normalize(vec3(0, 1, 0).sub(vec3(T.z.negate(), 0, T.x).mul(step(0, dot(n.xz, vec2(T.z.negate(), T.x))).mul(2).sub(1)).mul(leans))).toVar() : vec3(0, 1, 0), q = this.along(T, B, leans);
       return { ...q, w: (i ? t : float(1).sub(t)).mul(float(1).sub(top)).toVar(), uv: vec2(dot(p, q.T).add(m.mul(17.3)), dot(p, q.B).negate()).toVar() };
     });
     const q = this.along(vec3(1, 0, 0), vec3(0, 0, -1));
@@ -114,11 +117,15 @@ export class Grain {
   }
 
   /** The two ways of a plane turned so that `B` runs from bed to bed, as they come out in it. */
-  private along(T: N, B: N): { T: N; B: N } {
+  private along(T: N, B: N, leans: N | null = null): { T: N; B: N } {
     if (!this.lie || this.turns) return { T, B };
     const b = vec3(...this.lie), q = vec2(dot(b, T), dot(b, B)).toVar(), u = q.div(max(length(q), 0.02)).toVar();
-    // (a plane that is itself a bed shows none; one that is nearly so still has them the way they lie, or level stripes would cross a bare slab)
-    u.assign(normalize(mix(vec2(0, 1), u, smoothstep(0.02, 0.08, length(q)))));
+    // A plane that is itself a bed shows no edges of others. Where beds stand on end such a wall is a bare slab, and what marks it runs down it, a little aslant: cracks, runs of water and
+    // the edges of what has slid off. Drawn by how the beds happen to cross it, level stripes went over it.
+    const steep = this.lie[1] ** 2 < 0.3, slab = steep ? normalize(vec2(1, 0.22)) : vec2(0, 1);
+    // (on a slope that turns this way and that they would run another way every few metres, like the rings in a knot of wood: there it all goes down the hill)
+    const more = steep && leans ? abs(leans).mul(0.45) : float(0);
+    u.assign(normalize(mix(slab.mul(step(0, dot(u, slab)).mul(2).sub(1)), u, smoothstep(more.add(steep ? 0.26 : 0.02), more.add(steep ? 0.46 : 0.08), length(q)))));
     return { T: T.mul(u.y).sub(B.mul(u.x)).toVar(), B: T.mul(u.x).add(B.mul(u.y)).toVar() };
   }
 
@@ -148,13 +155,27 @@ export class Grain {
     return { a: at(i, j).toVar(), b, t: float(1).sub(smoothstep(0, small ? 0.13 : 0.05, min(up, over))).mul(0.5).toVar() };
   }
 
-  /** Where two pieces meet the one that stands higher there covers the other, as one layer of stone lies over the next: laid over each other by an even share they are two pictures seen
-   *  through one another, and with a hard edge they are cut out of paper. `foot` as a share of the square. */
+  /** Where two pieces meet the one that stands higher there covers the other, over a hand's width: height, colour and tilt go over together along one line that bends with their broad
+   *  shapes. Told by every grain it would be a saw's edge, and told by nothing a ruled line. `foot` as a share of the square. */
   private joined(bay: { a: N; b: N; t: N }, s: { layer: number; other?: number }, uv: N, foot: N): void {
     If(bay.t.greaterThan(0), () => {
-      const level = clamp(log2(max(foot.mul(1024), 1)), 2, 7).toVar(), at = (q: N) => this.set.height(this.which(s, q), uv.mul(q.zw).add(q.xy), level).div(this.set.fact(this.set.depth, this.which(s, q)));
-      bay.t.assign(smoothstep(0.42, 0.58, bay.t.add(at(bay.b).sub(at(bay.a)).mul(1.4).clamp(-0.4, 0.4))));
+      const level = clamp(log2(max(foot.mul(1024), 1)), 5, 7).toVar(), at = (q: N) => this.set.height(this.which(s, q), uv.mul(q.zw).add(q.xy), level).div(this.set.fact(this.set.depth, this.which(s, q)));
+      bay.t.assign(smoothstep(0.36, 0.64, bay.t.add(at(bay.b).sub(at(bay.a)).mul(1.1).clamp(-0.3, 0.3))));
     });
+  }
+
+  /** What years of weather leave on a wall without beds, metres wide: black where water seeps down it, pale where it runs clean or a slab has gone, rust, and crusts of lichen. */
+  private weathered(now: Side[], dx: N, dy: N): N {
+    const wet = float(0).toVar(), pale = float(0).toVar(), rust = float(0).toVar(), crust = float(0).toVar();
+    for (const q of now) If(q.w.greaterThan(0.02), () => {
+      const cloud = (wide: number, tall: number, over: number) => { const m = vec2(wide, tall); return texture(noiseTexture(), q.uv.div(m).add(over)).grad(along(q, dx).div(m), along(q, dy).div(m)); };
+      const run = cloud(17, 118, 0.13).toVar(), patch = cloud(61, 74, 0.47).toVar(), spot = cloud(7.3, 8.9, 0.71).toVar();
+      wet.addAssign(smoothstep(0.53, 0.70, run.r.mul(0.6).add(run.b.mul(0.4))).mul(smoothstep(0.42, 0.58, patch.r)).mul(q.w));
+      pale.addAssign(smoothstep(0.52, 0.66, patch.b.mul(0.7).add(spot.r.mul(0.3))).mul(q.w));
+      rust.addAssign(smoothstep(0.55, 0.72, run.g.mul(0.5).add(spot.b.mul(0.5))).mul(smoothstep(0.48, 0.62, patch.g)).mul(q.w));
+      crust.addAssign(spot.g.sub(0.5).add(cloud(1.9, 2.3, 0.29).r.sub(0.5).mul(0.6)).mul(q.w));
+    });
+    return exp(crust.mul(0.55)).mul(pale.mul(0.24).add(1)).mul(mix(vec3(1), vec3(0.42, 0.42, 0.43), wet.mul(0.85))).mul(this.iron ? mix(vec3(1), vec3(1.10, 0.90, 0.68), rust.mul(0.6)) : vec3(1));
   }
 
   private which(s: { layer: number; other?: number }, at: N): Layer { return s.other === undefined ? s.layer : [s.layer, mix(float(s.layer), float(s.other), step(1, at.x)).toVar()]; }
@@ -260,6 +281,7 @@ export class Grain {
         spots.addAssign(cloud(11.3, 0.21).r.sub(0.5).mul(2.6).add(cloud(2.9, 0.57).r.sub(0.5).mul(2.6)).add(cloud(0.83, 0.83).g.sub(0.5).mul(1.6)).mul(q.w));
       });
       tint.mulAssign(exp(vec3(...this.stain).mul(spots).mul(select(known.greaterThan(0), float(0), float(1)))));
+      if (this.turns) tint.mulAssign(mix(vec3(1), this.weathered(now, dx, dy), select(known.greaterThan(0), float(0), float(1))));
     }
     // a face that has already turned from the survey's by a lot is not turned as much again
     grad.divAssign(max(dot(grad, grad).mul(0.12).add(1), 1));

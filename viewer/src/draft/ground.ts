@@ -128,6 +128,10 @@ export function ground(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wet
       // nothing grows in the few steps between a street and the walls along it (a wood the map has there is the crowns of a park over the way)
       const far = earthen ? 42 : 9, wall = distance((o) => roof[o] > 0, 1024, 1, far), way = distance((o) => { const c = laid.of[(o >> 10) * 4096 + (o & 1023) * 2]; return c === ASPHALT || c === PAVING || c === COBBLE; }, 1024, 1, far);
       for (let o = 0; o < k.length; o++) { const q = (o >> 12) * 1024 + ((o & 2047) >> 1); const tree = k[o] === FOREST, wide = tree ? 8 : 4; if (((k[o] === GRASS || k[o] === SOIL || k[o] === SCRUB) && !told[o] || tree) && (wall[q] < 1.2 || (wall[q] < wide && way[q] < wide && (!earthen || thick[q] > 0.3)))) { k[o] = PAVING; low[q] = 0; } }
+      // nor does a wood go on as a strip between two pavements: only where it is over 4 m wide somewhere near is there earth for it
+      const wood = (o: number): boolean => { const q = (o >> 10) * 4096 + (o & 1023) * 2; return k[q] === FOREST || k[q + 1] === FOREST || k[q + 2048] === FOREST || k[q + 2049] === FOREST; };
+      const deep = distance((o) => !wood(o), 1024, 1, 4), broad = distance((o) => deep[o] > 2, 1024, 1, 5);
+      for (let o = 0; o < k.length; o++) if (k[o] === FOREST) { const q = (o >> 12) * 1024 + ((o & 2047) >> 1); if (broad[q] > 3.5 && way[q] < 9) { k[o] = PAVING; low[q] = 0; } }
       // and where nobody sows lawns, what lies among shops and houses is walked, parked and swept on till it is bare and hard
       if (earthen) for (let j = 0, o = 0; j < n; j++) for (let i = 0; i < n; i++, o++) if (k[o] === GRASS || k[o] === SCRUB || k[o] === FIELD) {
         const q = (o >> 12) * 1024 + ((o & 2047) >> 1);

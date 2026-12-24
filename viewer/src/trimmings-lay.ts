@@ -12,7 +12,7 @@ export type Part = (typeof PARTS)[number];
 /** numbers for one thing: x y z yaw, width height depth shear, r g b code, pitch, out from the wall, extra, how far off it is seen + 256 x quarter metres over the ground */
 export const EACH = 16;
 /** what a solid is made of */
-export const SKIN = { plain: 0, stone: 1, timber: 2, iron: 3, gallery: 4, stucco: 5, brick: 6, cloth: 8, stripes: 9, slats: 10 };
+export const SKIN = { plain: 0, stone: 1, timber: 2, iron: 3, gallery: 4, stucco: 5, brick: 6, cloth: 8, stripes: 9, slats: 10, rubble: 11 };
 /** how a sign is made: painted, raised letters, a lit box, letters with light behind them, neon; +8 stands out from the wall, +16 is read upward */
 export const SIGN = { painted: 0, raised: 1, lit: 2, halo: 3, neon: 4, blade: 8, upright: 16 };
 
@@ -402,7 +402,7 @@ export class Layout {
     const { w } = this, f = w.f, door = this.level(u, 0.35);
     if (top - door < 0.11) return;
     const rich = top - door > 0.7, deep = rich ? 1.0 : 0.42, wide = half + (rich ? 0.12 : 0.05), brown = f.skin === 19 || f.skin === 16;
-    const c: Rgb = brown && light(f.wall) < 0.2 ? mix(f.wall, f.trim, 0.5) : [0.42, 0.40, 0.36], R = 110;
+    const c: Rgb = brown && light(f.wall) < 0.2 ? mix(f.wall, f.trim, 0.5) : [0.42, 0.40, 0.36], R = rich ? 340 : 110; // a tall flight tells from across a harbor
     const walk = (u1: number, o1: number, run: number, way: number, least = 1): { m: number; rise: number } => {
       // risers enough that none is too high, counted where the last one lands
       let m = least, h = 0;
@@ -448,11 +448,15 @@ export class Layout {
     const right = w.L - u - wide, left = u - wide, way = right >= left ? 1 : -1, have = Math.max(right, left) - 0.05, D = 1.12;
     let run = 0.28, a = walk(u + way * wide, D / 2, run, way);
     if ((a.m - 1) * run > have) { run = Math.max(0.2, have / Math.max(1, a.m - 1)); a = walk(u + way * wide, D / 2, run, way); }
+    // round the Mediterranean the flight is of fieldstone, or rendered with the house, under treads of cut slab
+    const old = LANES.has(this.cc) && f.type === 0, stony = old && this.house(49) < 0.6, body: Rgb = stony ? [0.27, 0.25, 0.22] : old ? dim(f.wall, 0.94) : c, under = stony ? SKIN.rubble : old ? SKIN.stucco : SKIN.stone;
     const base = low(0.1, D);
-    this.put('box', u, base, 0, wide * 2, top - base, D, c, SKIN.stone, R);
+    this.put('box', u, base, 0, wide * 2, top - base, D, body, under, R);
+    if (old) this.put('box', u, top - 0.05, -0.02, wide * 2 + 0.05, 0.055, D + 0.05, c, SKIN.stone, R);
     for (let i = 1; i < a.m; i++) {
       const v = u + way * (wide + (i - 0.5) * run), y = top - i * a.rise, g = Math.min(y - 0.05, Math.min(this.level(v, 0.1), this.level(v, D)) - 0.12);
-      this.put('box', v, g, 0, run + 0.03, y - g, D, c, SKIN.stone, R);
+      this.put('box', v, g, 0, run + (old ? 0 : 0.03), y - g, D, body, under, R);
+      if (old) this.put('box', v, y - 0.045, -0.02, run + 0.05, 0.05, D + 0.045, c, SKIN.stone, 60);
     }
     const long = (a.m - 1) * run, drop = a.rise / run, mid = u + way * (wide + long / 2), ir = pick([IRON, IRON, [0.02, 0.035, 0.028]], this.house(47));
     this.cut(CUT.bars, u, top, D - 0.05, wide * 2, 0.92, ir, 120);

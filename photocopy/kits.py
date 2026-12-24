@@ -355,7 +355,8 @@ def streets(kit: dict, lib: Path) -> None:
     if not q:
         q = kit["paving"] = dict(laid=[None] * 7, skins=dict(steep=2.0, list=[]), runs=[], carriage=[])
     place.place = dict(kit["place"], cc=kit["cc"], rc=kit["rc"])
-    place.frame = SimpleNamespace(lat=kit["at"][0], lon=kit["at"][1]) if kit.get("at") else None
+    if kit.get("at"):
+        place.frame = SimpleNamespace(lat=kit["at"][0], lon=kit["at"][1])
     h = pv.habit(place)
     q["habit"] = short({k: v for k, v in vars(h).items() if k not in ("middle", "double", "zebra", "corners", "edge")})
     kinds = {k for k, _ in (*h.walk, *h.foot)} | {h.setts, pv.CONCRETE, pv.SETTS, pv.STONE, pv.BLOCKS, pv.TAR}
@@ -919,7 +920,7 @@ def bake(lat: float, lon: float, kind: str = "town", month: int | None = None, o
 # land, has one near by; where one is missing, add a line. A kit's first two letters are its country.
 PLACES = """
 is-reykjavik 64.145 -21.93 town; is-highlands 64.6 -19.0 wild; no-lofoten 68.15 13.61 country; no-oslo 59.915 10.75 city; no-sogn 61.0 6.6 country; se-stockholm 59.32 18.07 city; se-dalarna 60.75 14.9 country; fi-helsinki 60.17 24.94 city
-fi-lapland 68.42 27.4 wild; dk-copenhagen 55.68 12.57 city; gl-nuuk 64.18 -51.72 country; ee-tallinn 59.437 24.745 town; lv-riga 56.95 24.11 city; gb-london 51.515 -0.13 city; gb-cotswolds 51.93 -1.72 country; gb-manchester 53.48 -2.24 city
+fi-lapland 68.42 27.4 wild; dk-copenhagen 55.68 12.57 city; gl-nuuk 64.18 -51.72 country; ee-tallinn 59.437 24.745 town; lv-riga 56.95 24.11 city; gb-london 51.545 -0.115 city; gb-cotswolds 51.93 -1.72 country; gb-manchester 53.48 -2.24 city
 gb-cornwall 50.21 -5.48 country; gb-edinburgh 55.95 -3.19 city; gb-highlands 57.27 -5.51 country; gb-norfolk 52.63 1.29 town; ie-dublin 53.345 -6.26 city; ie-galway 53.27 -9.05 country; fr-paris 48.857 2.352 city; fr-loire 47.41 0.69 town
 fr-brittany 48.10 -4.10 country; fr-alsace 48.08 7.36 town; fr-provence 43.53 5.45 town; fr-lyon 45.76 4.835 city; nl-amsterdam 52.37 4.89 city; be-ghent 51.05 3.72 town; de-berlin 52.52 13.405 city; de-frankfurt 50.11 8.68 city
 de-bavaria 48.14 11.58 city; de-odenwald 49.65 8.85 country; at-vienna 48.21 16.37 city; at-tyrol 47.27 11.39 country; ch-valais 46.09 7.78 country; ch-zurich 47.37 8.54 city; pl-warsaw 52.23 21.01 city; pl-mazury 53.8 21.57 country
@@ -1057,7 +1058,7 @@ def index(out: Path) -> dict:
     """kits/index.json: every kit, and for each quarter degree of the Earth the number of the one that is most like it, in four tables (`FOR`), asked where its largest town
     lies: a town in a basin has nothing of the mountains round it. A row of
     cells runs from 180 W to 180 E, rows from the north pole down, each written as kit, how many cells, kit, how many cells and so on. `old`: circles round single old
-    towns, which come before all of them: kit, latitude, longitude, kilometres."""
+    towns, which come before all of them: kit, latitude, longitude, kilometres, and a 1 for the middle of a big city that is not old."""
     from . import folk, oldtowns
     from .bundle import zone
     from .sources import ecoregions, natives, towns
@@ -1107,7 +1108,7 @@ def index(out: Path) -> dict:
             tables[t].append(rows[t])
     from scipy import ndimage
     row = {k["id"]: i for i, k in enumerate(held)}
-    old = [[row[q.kit], *spot] for q in oldtowns.TOWNS if q.kit in row for spot in q.spots]
+    old = [[row[q.kit], *spot, *([1] if q.core else [])] for q in oldtowns.TOWNS if q.kit in row for spot in q.spots]
     doc = dict(kits=held, old=old, crowds=crush.said(), lib=stamp(out), hues=json.loads(hues.FILE.read_text())) | halves(out)
     for t, q in tables.items():
         a = np.array(q)
@@ -1136,7 +1137,7 @@ def _land(lat: float, lon: float):
 def find(doc: dict, lat: float, lon: float, table: str = "cells") -> dict:
     """What a browser does with one table of the index, for whoever wants to see it here."""
     if table != "cells":
-        for k, la, lo, km in doc.get("old", ()):
+        for k, la, lo, km, *_ in doc.get("old", ()):
             if math.hypot(la - lat, (lo - lon) * math.cos(math.radians(lat))) * 111.2 < km:
                 return doc["kits"][k]
     c = doc[table]

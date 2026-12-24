@@ -11,10 +11,27 @@
 // The frame itself says which part of its drawing may be done so: again(draw), what is drawn anew every time. All else, a texture painted
 // once and kept, and any frame drawn outside of the two, waits for its shaders as three.js does by itself.
 //
-// Switch: ?shaders=wait has every shader waited for where it is first needed.
+// A FIRST PICTURE IN SLICES. Its first frame used to do everything at once: write a hundred and fifty shaders and hand the card a gigabyte of
+// pictures. On a slow Mac (GitHub's, 2026-12-24) that one call held the page for 14.5 s, half of it waiting for the card to take the pictures,
+// and only then did the browser begin to make shaders. So `whole` now goes there in steps, and the page lives on between them:
+//
+//   gather   a frame that is never shown makes ready what is new, for SLICE milliseconds, and passes over what is ready; the browser makes the
+//            first shaders while the page still writes the last
+//   send     large pictures (LARGE) get their room on the card at once, but what is in them follows one at a time, in the gaps
+//
+// The frames that count are drawn after that, as before.
+//
+// Switches: ?shaders=wait has every shader waited for where it is first needed. ?slices=off does the first frame in one go.
 import type * as THREE from 'three/webgpu';
 import { SPELL, breath, inSpells } from './breath';
 
+/** milliseconds of a frame that makes things ready; bytes of a picture that is sent by itself; milliseconds of sending between two frames */
+const SLICE = 70, LARGE = 1 << 18, SENDING = 24;
+/** how many of what is ready are gone over all the same in each pass, for the shadows and mirrors that they ask for */
+const ASKERS = 3;
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type N = any;
 type Ask = (o: { scene: unknown }, promises?: Promise<unknown>[] | null) => unknown;
 
 export class SideBySide {
@@ -24,6 +41,16 @@ export class SideBySide {
   /** shaders made in `whole`, and on the move */
   readonly made = { whole: 0, moving: 0 };
   private readonly on: boolean;
+  /** in slices: until when this frame may make things ready, how many it has, and whether it left any for the next */
+  private gather = false;
+  private until = 0;
+  private fresh = 0;
+  private left = false;
+  private pass: unknown = null;
+  private asked = 0;
+  /** pictures that have their room on the card, and not yet what belongs in it */
+  private readonly unsent = new Map<THREE.Texture, { options: unknown; mips: boolean }>();
+  private send: (t: THREE.Texture) => void = () => undefined;
 
   /** while things are brought in a few at a time: which have been, and since when this frame has been at it */
   private few: { had: Set<string>; since: number; left: number } | null = null;
@@ -55,6 +82,56 @@ export class SideBySide {
       }
       return out;
     };
+    if ((renderer.backend as N).isWebGPUBackend && new URLSearchParams(location.search).get('slices') !== 'off') this.slice(renderer as N, scene);
+  }
+
+  private slice(r: N, scene: THREE.Scene): void {
+    const { _objects: O, _textures: T, backend: b } = r, direct = r._renderObjectDirect, keys: unknown[] = [];
+    if (!O?.getChainMap || !T?.updateTexture || !direct) return;
+    const mine = this;
+    const wrapped = function (this: N, object: N, material: N, of: N, camera: N, lights: N, group: N, clipping: N, id: N) {
+      if (mine.mode === 'whole') {
+        keys[0] = object; keys[1] = material; keys[2] = this._currentRenderContext; keys[3] = lights;
+        const ready = O.getChainMap(id).get(keys) !== undefined;
+        if (!ready) {
+          if (mine.fresh && performance.now() > mine.until) { mine.left = true; return; }
+          mine.fresh++;
+        } else if (mine.gather && of === scene) {
+          if (mine.pass !== this._currentRenderContext) { mine.pass = this._currentRenderContext; mine.asked = 0; }
+          if (++mine.asked > ASKERS) return;
+        }
+      }
+      direct.call(this, object, material, of, camera, lights, group, clipping, id);
+    };
+    if (r._handleObjectFunction === direct) r._handleObjectFunction = wrapped;
+    r._renderObjectDirect = wrapped;
+
+    const data = b.updateTexture, mips = b.generateMipmaps, update = T.updateTexture;
+    b.updateTexture = function (t: N, options: N) {
+      if (mine.mode !== 'whole' || t.isRenderTargetTexture || t.isCubeTexture || !(options.width * options.height * (options.depth ?? 1) * 4 > LARGE)) return data.call(this, t, options);
+      mine.unsent.set(t, { options, mips: false });
+    };
+    b.generateMipmaps = function (t: N, ...more: N[]) {
+      const u = mine.unsent.get(t);
+      if (u) u.mips = true; else mips.call(this, t, ...more);
+    };
+    this.send = (t) => {
+      const u = this.unsent.get(t);
+      if (!u) return;
+      this.unsent.delete(t);
+      data.call(b, t, u.options);
+      if (u.mips) mips.call(b, t);
+      // slim.ts may have put a smaller one in its place: whoever holds the first has to look again
+      T.get(t).version = ++t.version;
+    };
+    // whoever paints with one before its turn has it sent at once
+    T.updateTexture = function (t: N, options?: N) { if (mine.unsent.has(t) && mine.mode !== 'whole') mine.send(t); return update.call(this, t, options); };
+  }
+
+  /** Send some of what waits, for so long. */
+  private sending(ms: number): void {
+    const from = performance.now();
+    for (const t of this.unsent.keys()) { this.send(t); if (performance.now() - from > ms) return; }
   }
 
   again(draw: () => void): void {
@@ -65,13 +142,26 @@ export class SideBySide {
   moving(frame: () => void): void { this.as('moving', frame); }
 
   async whole(frame: () => void): Promise<void> {
-    for (let i = 0; this.on && i < 8; i++) {
+    const next = () => new Promise((r) => requestAnimationFrame(r)); // three.js draws shadows once a browser frame
+    for (let i = 0, k = 0; this.on && i < 8 && k < 1000; k++) {
+      this.left = false; this.fresh = 0; this.until = performance.now() + SLICE;
       this.as('whole', frame);
-      if (!this.waits.size) return;
+      if (this.left || this.gather) {
+        this.gather = this.left; // (after the last slice comes a frame that counts)
+        this.sending(SENDING);
+        this.spoilt();
+        await next();
+        continue;
+      }
+      i++;
+      if (!this.waits.size && !this.unsent.size) return;
+      while (this.unsent.size) { this.sending(SENDING); await next(); }
       await Promise.all(this.waits);
       this.spoilt();
-      await new Promise((r) => requestAnimationFrame(r)); // three.js draws shadows once a browser frame
+      await next();
     }
+    this.gather = false;
+    while (this.unsent.size) this.sending(1e3);
     frame();
   }
 

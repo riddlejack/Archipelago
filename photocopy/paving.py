@@ -96,22 +96,23 @@ STREET = {"US": (BLOCKS, BRICK), **dict.fromkeys(("US-NY", "US-NJ", "US-MA", "US
 PART = {"US-NY": replace(US, tint=((.205, .20, .192), (.16, .158, .155), (.225, .22, .208), (.185, .182, .176)), slab=(.115, .115, .12), kerb=(.20, .198, .193), poured=False)}
 
 
-# the old middles of cities paved with York stone, or Caithness flags in Scotland: big slabs from the quarry, not from the mould (degrees, and how many km round)
-FLAGGED = ((51.512, -.125, 6.5), (51.381, -2.361, 1.6), (51.753, -1.255, 1.2), (52.205, .118, 1.0), (53.959, -1.081, 1.0), (55.951, -3.193, 2.2), (53.344, -6.262, 1.2))
-YORK = replace(UK, walk=((STONE, 4), (SLABS, 1)), tint=((.255, .236, .20), (.225, .212, .186), (.205, .198, .182)), foot=((STONE, 4), (SETTS, 1)))
-
-
-def flagged(w) -> bool:
-    f = getattr(w, "frame", None)
-    lat, lon = getattr(f, "lat", None), getattr(f, "lon", None)
-    return lat is not None and any(math.hypot(lat - a, (lon - o) * math.cos(math.radians(a))) * 111.2 < km for a, o, km in FLAGGED)
+# the middles of towns that keep to a stone of their own: latitude, longitude, kilometres round it
+YORK = replace(UK, walk=((STONE, 6), (SLABS, 1)), tint=((.222, .207, .177), (.186, .176, .156), (.24, .224, .193)), kerb=(.27, .265, .26), foot=((STONE, 4), (SETTS, 1)))
+MIDDLE = (
+    (51.5115, -.1330, 2.6, YORK), (51.5140, -.0880, 1.5, YORK), (51.4960, -.1650, 2.2, YORK),  # London: sawn York stone in three widths, laid in courses across the pavement, the kerb of granite
+    (51.3830, -2.3610, 1.0, replace(YORK, tint=((.215, .195, .165), (.185, .172, .152), (.235, .212, .176)))),  # Bath: Pennant stone
+    (55.9530, -3.1960, 1.6, replace(YORK, tint=((.215, .208, .19), (.18, .176, .165), (.24, .225, .195)))),  # Edinburgh: Caithness flags and Hailes stone
+    (51.7530, -1.2550, 1.2, YORK), (52.2050, .1180, 1.0, YORK), (53.9590, -1.0810, 1.0, YORK), (53.3440, -6.2620, 1.2, YORK),  # Oxford, Cambridge, York, Dublin
+)
 
 
 def habit(w) -> Habit:
+    at = getattr(w, "frame", None)
+    for la, lo, km, h in MIDDLE if at is not None else ():
+        if math.hypot(la - at.lat, (lo - at.lon) * math.cos(math.radians(at.lat))) * 111.2 < km:
+            return h
     if w.place.get("rc") == "US-NY" and strips.year(w) < road_tables.GRIMY:
         return replace(PART["US-NY"], tint=tuple(tuple(v * .66 for v in c) for c in PART["US-NY"].tint), kerb=tuple(v * .7 for v in PART["US-NY"].kerb))
-    if w.place.get("cc") in ("GB", "IE") and flagged(w):
-        return YORK
     return PART.get(w.place.get("rc") or "") or HABITS.get(w.place.get("cc") or "", AFRICA)
 
 

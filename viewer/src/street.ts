@@ -444,7 +444,7 @@ export class Street {
   hard: () => number = () => 0;
   /** what people can take shelter under (trimmings.ts) */
   awnings: Trimmings['awnings'] = () => {};
-  /** No car is drawn nearer the eye than this. */
+  /** No car's middle is drawn nearer the eye than this, and a lorry's not till all of it is as far off. */
   private readonly berth = 5;
   /** Where a photographer stood: while the eye is there no traffic comes by, as nobody takes a photo with a van before the lens. A place
    *  somebody only named has its street as it is, but for the lane they would be run over in. */
@@ -473,10 +473,11 @@ export class Street {
     if (!this.cars && !this.people && !this.trams) return;
     const e = camera.position;
     this.hush(e);
+    this.glance(camera);
     this.reach(time);
     if (this.cars) {
       const a = 1 - this.back(time, 1);
-      this.nearest(this.traffic.cars.filter((c) => c.s > -1e5 && Math.hypot(c.x - e.x, c.z - e.z) > (this.rider ? 1.5 : this.berth)), e.x, e.z, CAR_REACH, CARS, this.shownCars, this.moving, (c: Car, o) => {
+      this.nearest(this.traffic.cars.filter((c) => c.s > -1e5 && Math.hypot(c.x - e.x, c.z - e.z) > (this.rider ? 1.5 : this.berth + Math.max(0, c.len / 2 - 2.4))), e.x, e.z, CAR_REACH, CARS, this.shownCars, this.moving, (c: Car, o) => {
         this.between(c, o, a);
         o.kind = c.kind as CarKind; o.colour = c.colour; o.seed = c.seed; o.brake = c.brake; o.speed = c.v;
         this.settle(o, aloft(c), c.y);
@@ -575,6 +576,13 @@ export class Street {
     else { o.next = way; o.nextTurn = turn; o.over = k * (1 - still); }
   }
   /** People go in ones, twos and small groups: two abreast where there is room, one behind the other where there is not. */
+  /** Tell those on foot who is looked at: a little wider and further than they are drawn (crowd). */
+  private glance(camera: THREE.PerspectiveCamera): void {
+    const M = camera.matrixWorld.elements, fx = -M[8], fz = -M[10], n = Math.hypot(fx, fz), t = Math.tan((camera.fov * Math.PI) / 360), wide = Math.atan(t * Math.max(1, camera.aspect) * 1.1) + Math.asin(Math.min(1, Math.abs(M[9]))) + 0.35;
+    this.walkers.glance = Street.every ? null : { x: camera.position.x, z: camera.position.z, fx: fx / (n || 1), fz: fz / (n || 1), cos: wide > 1.5 || n < 0.5 ? -2 : Math.cos(wide), reach: FOOT_REACH * Math.max(1, Math.tan((25 * Math.PI) / 180) / t) + 30 };
+  }
+  private static readonly every = /[?&](hold|still|walkers=all)\b/.test(location.search);
+
   private crowd(camera: THREE.PerspectiveCamera, time: number): void {
     const e = camera.position, out = this.shownPeople, pool = this.walking, near = this.near, all = this.tally, { rank } = Street;
     near.length = out.length = 0;

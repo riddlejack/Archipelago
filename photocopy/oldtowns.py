@@ -105,6 +105,8 @@ HOUSES = (
       eaves=.1, gable=.8, shops=.65, sides=.3, roof=_TILES, roof_skin=TILE),
     F("quebec stone house", "#928c80 #878176 #a59f92 #e3ddd0 #9b9488 #7d776c", skin=RUBBLE, trim="#efece2 #e6e1d4", sash="#f2efe7", accent="#7a2a22 #22405f #2f5a46 #1f1f21", fh=2.9, gh=3.2, bay=2.5, ww=1.0, wh=1.65, sill=.7, panes=(2, 4), surround=FRAME, reveal=.2, shutters=.25, cornice=(.15, .2), pitched=1, pitch=1.15, eaves=.35,
       chimney=.9, shops=.55, sides=.4, roof="#8a3a32 #3f7f6f #55585a #7d4a40 #8f9496", roof_skin=SEAM),
+    F("london stucco", "#efe9da #f2eee2 #ebe4d2 #efe9da #f4f1e8 #e6dfcd", skin=STUCCO, trim="#f4f1e8 #efe9da", sash="#f2efe7", accent="#1a1a1c #17261f #1d2a3a #4f1a1a", fh=3.5, gh=3.9, bay=2.3, ww=1.05, wh=2.15, sill=.45, panes=(2, 3), surround=FRAME, reveal=.16, band=.8, base=.9,
+      cornice=(.45, .6), brackets=True, balcony=RUNNING, balconies=.7, porch=.8, pitched=.55, kind="mansard", pitch=.7, eaves=.05, chimney=.95, shops=.12, stain=.15, roof="#4b4e54 #55575b #3f4145", roof_skin=SLATE),
 )
 
 
@@ -118,6 +120,7 @@ class Old:
     high: str = ""
     plot: float = 0.0
     most: float = 4.0
+    core: bool = False  # the middle of a big city, which is not old and has towers: it has its own kit and houses, and no other rule for old towns counts there
 
     @property
     def boxes(self) -> tuple:
@@ -194,4 +197,10 @@ TOWNS = (
     O("cw-willemstad", ((12.1060, -68.9340, 2.0),), "town", "Willemstad", "antillean gable house 1", "antillean gable house 1", 8.0, 4),
     O("ca-quebec", ((46.8130, -71.2060, 1.6),), "town", "old Quebec", "quebec stone house 1", "quebec stone house 1", 9.0, 5),
     O("us-charleston", ((32.0770, -81.0920, 2.5),)),
+    # --- the middles of big cities, built otherwise than the streets round them
+    # (London's great estates of the 1840s in cream stucco, with a red brick later on; then the West End and the City, offices in white Portland stone)
+    O("gb-stucco-london", ((51.4968, -.1545, .75), (51.4893, -.1420, .7), (51.4955, -.1800, 1.1), (51.5135, -.1850, 1.1), (51.5290, -.1480, .6)), "city", "the stucco squares of London", "london stucco 5; red london brick 2; london stock 2",
+      "london stucco 5; red london brick 3; london stock 1; portland stone .5", 6.0, 12, True),
+    O("gb-central-london", ((51.5110, -.1420, 1.9), (51.4985, -.1300, 1.1), (51.5140, -.0880, 1.4), (51.5150, -.1130, 1.3)), "city", "central London", "london stock 4; portland stone 2; red london brick 2; london stucco 1",
+      "portland stone 5; red london brick 2; london stock 1.5; office grid .8; modern infill .8; london stucco .5; postwar brick .3", 7.0, 60, True),
 )

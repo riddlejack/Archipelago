@@ -1,5 +1,4 @@
 """The finished worlds: which are built again, what is left out of them, and a host made of paper."""
-import gzip
 import hashlib
 import io
 import json
@@ -11,7 +10,7 @@ import pytest
 from PIL import Image
 from test_earth import good
 
-from photocopy import earth, publish
+from photocopy import earth, publish, squeeze
 
 BLUE, NEXT = "n35w006/chefchaouen", "n35w006/next-door"
 
@@ -27,7 +26,7 @@ def small(q, home, out, patience=0):
     out.mkdir(parents=True)
     n = 4
     step = np.tile(np.array([0, 100, 100, 100]), (n, 1)).ravel()
-    (out / "height0.gzb").write_bytes(gzip.compress(bytes((step >> 8).astype(np.uint8)) + bytes((step & 255).astype(np.uint8))))
+    (out / "height0.gzb").write_bytes(squeeze.pack(np.concatenate([step >> 8, step & 255]).astype(np.uint8), n))
     Image.new("RGB", (8, 8), (90, 120, 60)).save(out / "colour0.webp")
     for f in ("build.pkl", "left-out.json", "dossier.json", "check-somebody.jpg"):
         (out / f).write_bytes(b"not for others")
