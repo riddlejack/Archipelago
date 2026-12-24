@@ -160,6 +160,8 @@ def grille(k: Build, d):
 def lamps(k: Build, d):
     """A pit in the body with bowls, projectors and light guides in it, under a clear cover that follows the skin."""
     k.lit = M()
+    under = k.tag(k.skin.solid(max(300, k.n // 2), .006), "drop")  # nothing in a lamp comes through its glass, however sharply the wing turns there
+    put = lambda m, mat: k.half.append(k.tag(m, mat) ^ under)
     for g in d.lamps:
         W = k.nose if g["at"] == "nose" else k.back
         c = shape(g["p"], g.get("r", .015))
@@ -190,18 +192,18 @@ def lamps(k: Build, d):
             z = s * (_deep(k.b, float(x), y, s) - (o[0] if o else .030))
             seg = 24 if k.lod == NEAR else 10
             if kind == "projector":
-                k.add(lathe([(r * .78, 0), (r, .010), (r * 1.08, .012), (r * 1.08, -.03), (r * .78, -.03)], seg).rotate((0, -90 * s, 0)).translate((x, y, z)), "chrome")
-                k.add(M.sphere(r * .8, seg).scale((1, 1, .55)).translate((x, y, z - s * .008)), "beam")
+                put(lathe([(r * .78, 0), (r, .010), (r * 1.08, .012), (r * 1.08, -.03), (r * .78, -.03)], seg).rotate((0, -90 * s, 0)).translate((x, y, z)), "chrome")
+                put(M.sphere(r * .8, seg).scale((1, 1, .55)).translate((x, y, z - s * .008)), "beam")
             elif kind == "bowl":  # an old round or square one: a deep mirror with a bulb
                 t = np.linspace(0, 1, 7 if k.lod == NEAR else 4)
                 prof = [(r * q, -.05 * (1 - q * q) + .012) for q in t] + [(r * q, -.05 * (1 - q * q) + .006) for q in t[::-1]]
                 m = lathe(prof, seg).rotate((0, -90 * s, 0))
                 if len(o) > 1:
                     m = m.scale((o[1], 1, 1))
-                k.add(m.translate((x, y, z)), "reflector")
-                k.add(M.sphere(r * .2, 8).translate((x, y, z - s * .012)), "beam")
+                put(m.translate((x, y, z)), "reflector")
+                put(M.sphere(r * .2, 8).translate((x, y, z - s * .012)), "beam")
             elif kind == "led":
-                k.add(box(r * 2, .020, .02, .004, at=(x, y, z)), "beam")
+                put(box(r * 2, .020, .02, .004, at=(x, y, z)), "beam")
         for mat, pts, w, *o in g.get("lines", []):
             q = band(pts, w, False, .02) ^ grow(c, -.003)
             dp = o[0] if o else .010

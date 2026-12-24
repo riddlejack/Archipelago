@@ -119,15 +119,22 @@ def heading(poly, fronts) -> tuple[float, float]:
 
 def lay(w, houses: list, found: list, tint, high: float) -> None:
     """w.data["squares"] gets `found`, on top of what it has: points (x, z, how high, along the courses, across them, what it is laid with,
-    its colour), and triangles. `high`: the kerb, which a square beside a street is level with."""
+    its colour), and triangles. `high`: the kerb, which a square beside a street is level with. An edge with nothing beside it as high comes down to the ground."""
     kerb = w.data["kerbs"]
     kerb = spatial.cKDTree(kerb[kerb[:, 10] > .05, :2]) if (kerb[:, 10] > .05).any() else None
     houses = np.asarray(houses, object)
     fronts = (shapely.STRtree(houses) if len(houses) else None, houses)
     walls = embank.cut(w) if found else None
+    beside = [*houses, *(g for g, _ in found), *(w.data.get("open") or []), *(w.data.get("walks") or []), *([walls] if walls is not None else [])]
+    for first, count, *_ in w.data.get("kerb_runs") or []:
+        k = w.data["kerbs"][int(first):int(first + count)].astype(float)
+        high_ = k[:, 10] > .05
+        beside += [shapely.polygons(np.stack([a[:2], b[:2], b[:2] + b[2:4] * b[4], a[:2] + a[2:4] * a[4]])) for a, b, on in zip(k[:-1], k[1:], high_[:-1] & high_[1:]) if on]
+    beside = np.asarray(beside, object)
+    held = shapely.STRtree(beside) if len(beside) else None
     old = w.data.get("squares")
     P, I, n = ([old[0]], [old[1]], len(old[0])) if old else ([], [], 0)
-    for g, laid in found:
+    for mine, (g, laid) in enumerate(found, len(houses)):
         way, off = heading(g, fronts)
         if walls is not None and walls.intersects(g):
             g = shapely.make_valid(g.difference(walls))
@@ -154,6 +161,10 @@ def lay(w, houses: list, found: list, tint, high: float) -> None:
         p = p / 500
         co, si = math.cos(way), math.sin(way)
         near = np.clip((14 - kerb.query(p)[0]) / 8, 0, 1) if kerb is not None else np.zeros(len(p))
+        rim = np.flatnonzero((near > 0) & (shapely.distance(shapely.boundary(g), shapely.points(p)) < .01))
+        if len(rim):
+            a, b = held.query(shapely.points(p[rim]), predicate="dwithin", distance=.35)
+            near[np.setdiff1d(rim, rim[a[b != mine]])] = 0
         P.append(np.column_stack([p, .012 + (high + .025) * near * near * (3 - 2 * near), p @ [co, si], p @ [-si, co] - off, np.full(len(p), laid), np.tile(tint(laid, *g.centroid.coords[0]), (len(p), 1))]).astype(np.float32))
         I.append(which.ravel().astype(np.uint32) + n)
         n += len(p)

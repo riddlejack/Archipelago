@@ -8,6 +8,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from scipy.spatial import cKDTree
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "library" / "make"))
@@ -115,3 +116,18 @@ def test_paint_mirrors_without_facets(car):
         off = np.degrees(np.arccos(np.clip(np.einsum("ij,ij->i", m, f / a[:, None]), -1, 1))); o = np.argsort(off)
         worst = off[o][np.searchsorted(np.cumsum(a[o]) / a.sum(), .9)]
         assert worst < most, (name, lod, round(float(worst), 1))
+
+
+def test_nothing_in_a_lamp_comes_through_its_glass(car):
+    """Bowls and bulbs stay behind the clear cover, also where the wing turns away sharply: once they hung out of 48 designs, up to 4 cm."""
+    _, p, k, t, n = read(car[0])
+    clear = t[np.isin(t[:, 0], np.flatnonzero(k == MATS.index("lens")))]
+    if not len(clear):
+        return
+    parts = [(1 - a - b, a, b) for a in np.linspace(0, 1, 7) for b in np.linspace(0, 1 - a, max(1, round((1 - a) * 6) + 1))]
+    q, out = (np.concatenate([sum(x[clear[:, i]] * w for i, w in enumerate(ws)) for ws in parts]) for x in (p, n))
+    out /= np.linalg.norm(out, axis=1)[:, None] + 1e-9
+    r = p[np.isin(k, [MATS.index("reflector"), MATS.index("beam")])]
+    d, i = cKDTree(q).query(r) if len(r) else (np.zeros(0), np.zeros(0, int))
+    over = ((r - q[i]) * out[i]).sum(1)[d < .12]
+    assert not len(over) or over.max() < .01, (car[0], "a lamp's inside stands out by", round(float(over.max()), 3))
