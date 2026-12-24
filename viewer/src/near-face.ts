@@ -1,13 +1,13 @@
 // The rock within reach. Around the eye every square of a cliff's mesh is drawn again as a fine grid whose corners the grain lifts and sinks, so that
 // ledges, cracks and pebbles stand out of the wall, hide one another and break its outline. Further off the lifting dies away and the plain mesh
-// takes over; under the fine one it is sunk out of sight, and still casts the shadow.
+// takes over; where the fine one lies the plain one is left out, and only casts the shadow.
 //
 // Which squares, and how finely, is chosen anew at every hand's breadth the eye goes. What a square is by itself (how wide, how bent, which corners and
 // edges it has in common with others) is worked out once and kept with its mesh (Sheet), as is its place in the list the card reads: a step beside
 // a wall took 30 thousandths of a second when it was all done again, and takes 3.
 import * as THREE from 'three/webgpu';
 import {
-  Fn, If, attribute, dot, float, int, ivec2, length, max, mix, normalize, positionLocal, positionGeometry, select, smoothstep, step, textureLoad, uniform, varyingProperty, vec2, vec3, vec4,
+  Fn, If, attribute, dot, float, int, ivec2, length, max, mix, normalize, positionLocal, positionGeometry, renderGroup, select, smoothstep, step, textureLoad, uniform, varyingProperty, vec2, vec3, vec4,
 } from './nodes';
 import { BROAD, sharp } from './stone';
 import { REACH, type Grain } from './grain';
@@ -17,7 +17,7 @@ import type { Skin } from './cliffs';
 type N = any;
 
 const CUTS = [2, 4, 8, 16, 32, 64]; // a square cut into so many each way
-const MOST = 4096; // squares drawn at once
+const MOST = 6144; // squares drawn at once
 const TRIANGLES = 300_000;
 const ROW = 20; // texels a square: for each corner its place (w: which way the mesh faces), its normal, its colour and which way the wall looks; then how far each stands out (bulge.ts), which way the mesh faces with that, how sharply it bends there, and how fine it is cut
 const pack = (G: Int8Array, v: number) => (G[v * 4] + 127) * 65536 + (G[v * 4 + 1] + 127) * 256 + G[v * 4 + 2] + 127;
@@ -187,11 +187,18 @@ export class NearFace {
     this.last.at.x = 1e9; // choose again
   }
 
-  /** Where the plain mesh goes: under the fine one, as deep as that may sink. */
+  /** Whether the fine one is drawn at a place, and the plain one is not. (That was sunk under it, as deep as its hollows may go. But on ledges thinner than that it came out again on
+   *  their other side: great flat shards at the feet of whoever stood on such a rim. Sheets of a mesh that lie closer than they are moved can't be moved, so it is left out.)
+   *  In the sun's maps and the water's mirror it is there, for those look at rock that the eye does not. */
+  readonly instead = (uniform as N)(0).setGroup(renderGroup).onRenderUpdate((frame: N) => (frame.camera === this.camera && this.group.visible ? this.full : 0));
+  private full = 0;
+  private camera: THREE.Camera | null = null;
+
+  /** Where the plain mesh casts its shadow from: so far under the fine one that it does not darken it all over. */
   sunk(nk: N): N {
     return Fn(() => {
       const p = vec3(positionLocal).toVar();
-      return p.sub(normalize(nk.xyz).mul(this.grain.near(p).mul(this.grain.most).add(smoothstep(REACH, REACH * 0.9, length(p.sub(this.grain.eye))).mul(0.015))));
+      return p.sub(normalize(nk.xyz).mul(this.grain.near(p).mul(Math.min(this.grain.most, 0.25))));
     })();
   }
 
@@ -249,15 +256,16 @@ export class NearFace {
   update(camera: THREE.PerspectiveCamera, tall: number): void {
     const eye = camera.position, L = this.last;
     this.pixel.value = (camera.fov * Math.PI) / 180 / tall;
+    const jumped = L.at.distanceTo(eye) > 3;
     if (L.at.distanceTo(eye) < 0.12 && L.turn.angleTo(camera.quaternion) < 0.06 && Math.abs(L.fov - camera.fov) < 2) return;
     L.at.copy(eye);
     L.turn.copy(camera.quaternion);
     L.fov = camera.fov;
     (this.grain.eye.value as THREE.Vector3).copy(eye);
-    this.choose(camera, tall);
+    this.choose(camera, tall, jumped);
   }
 
-  private choose(camera: THREE.PerspectiveCamera, tall: number): void {
+  private choose(camera: THREE.PerspectiveCamera, tall: number, jumped: boolean): void {
     const eye = camera.position, wide = new THREE.PerspectiveCamera(Math.min(150, camera.fov + 14), camera.aspect, 0.05, REACH * 2);
     wide.position.copy(eye);
     wide.quaternion.copy(camera.quaternion);
@@ -294,6 +302,10 @@ export class NearFace {
       whose[i] = S;
       far[i] = Math.max(Math.hypot(F[f] - eye.x, F[f + 1] - eye.y, F[f + 2] - eye.z) - F[f + 3], 0.15);
     }
+    // As far as all of them are among these the plain mesh is left out, and there the relief has died away. It comes back slowly, or it would swell and sink as the eye turns
+    this.full = n > MOST ? far[N - 1] : REACH;
+    const R0 = this.grain.reach.value as number;
+    this.grain.reach.value = jumped ? this.full : Math.min(this.full, R0 * 1.03);
     // cut to a few pixels a side, and coarser all round if that is too much
     for (let px = 6; ; px *= 1.25) {
       let sum = 0;
