@@ -5,9 +5,11 @@ from __future__ import annotations
 
 import math
 import re
+from dataclasses import replace
 
 import numpy as np
 import shapely
+import shapely.ops
 
 from . import buildings as B
 from . import eastern
@@ -46,7 +48,6 @@ def street(j) -> np.ndarray:
 
 def ordinary(j, M, rng, **k):
     """The plain house under or beside a tower: walls with the family's windows."""
-    from dataclasses import replace
     q = replace(j, laser=None, tags={**j.tags, "look": None}, **k)
     if q.base < q.ground - 2:  # on the rock's edge it has a blind footing under it, not more floors
         for ring in ms.rings(q.poly):
@@ -767,6 +768,18 @@ def mosque(j, M, look, rng):
     return top, j.laser is not None, False
 
 
+def _arms(poly, ang: float) -> list:
+    """An outline that closes round a court, cut through the middle of its sides, so that every piece can carry a roof with one ridge."""
+    out = [poly]
+    for hole in poly.interiors:
+        c, r = shapely.Polygon(hole).centroid, math.sqrt(poly.envelope.area) + poly.length
+        for a in (ang, ang + math.pi / 2):
+            d = (math.cos(a) * r, math.sin(a) * r)
+            line = shapely.LineString([(c.x - d[0], c.y - d[1]), (c.x + d[0], c.y + d[1])])
+            out = [q for g in out for q in shapely.ops.split(g, line).geoms if q.area > 4]
+    return out
+
+
 def temple(j, M, look, rng):
     """East Asia's tiers of sweeping roofs, Siam's steep ones, India's towers."""
     g, A = j.ground, j.poly.area
@@ -795,7 +808,11 @@ def temple(j, M, look, rng):
         P = [(1, 0), (1, .05), (.9, .06), (.9, .12), (.78, .13), (.78, .2), (.62, .21), (.6, .32), (.5, .44), (.3, .52), (.28, .54), (.3, .56), (.2, .57), (.12, .7), (.05, .85), (0, 1)]
         o.lathe(M, c, [(R * a, y0 if i == 0 else g + h * b) for i, (a, b) in enumerate(P)], o.sides_for(R, near), GILT if H and H > 15 else TRIM, crease=0.7)
         return g + h, False, False
-    slim = (H or 0) / math.sqrt(A) > 1.3
+    hall = j.tags.get("eastern")
+    if hall and hall.get("keep"):
+        from . import tenshu
+        return tenshu.raise_keep(j, M, rng)
+    slim = (H or 0) / math.sqrt(A) > 1.3 and not hall
     if slim or re.search(r"pagoda|tower|塔|tahoto|stupa", name, re.I) and A < 500:  # a pagoda
         side = math.sqrt(A)
         n = 5 if (H or side * 3.2) > side * 2.2 else 3
@@ -823,9 +840,9 @@ def temple(j, M, look, rng):
         for k in range(6):
             o.lathe(M, c, [(0, z + (g + h - z) * (.2 + .1 * k)), (s * (.17 - .015 * k), z + (g + h - z) * (.22 + .1 * k)), (0, z + (g + h - z) * (.24 + .1 * k))], 10, IRON, crease=3)
         return g + h, j.laser is not None, False
-    hall = j.tags.get("eastern")
     if hall and not eastern.oblong(j.poly):  # a gallery round a court
-        return ordinary(j, M, rng, height=.68 * min(H or 7, 10), rise=.32 * min(H or 7, 10), shape="gabled", min_height=0), False, False
+        h = min(H or 7, 10)
+        return max(ordinary(replace(j, poly=q), M, rng, height=.68 * h, rise=.32 * h, shape="gabled", min_height=0) for q in _arms(j.poly, ang)), False, False
     # a hall: walls set back behind posts, one or two sweeping roofs
     two = hall["great"] if hall else A > 330
     eave = float(np.clip((.13 * W + 3.4) if hall else (H or 0) * 0.45 if H else 0.22 * W + 2.4, 2.8, 9))
@@ -916,10 +933,11 @@ def irimoya(j, M, q, y, pitch, near):
     m = gable(g, y1 - 0.5, y1 - 0.15, W * 0.33 * pitch * 1.5, ang)
     ms.sides(j, [m], m, None, M, TRIM)
     ms.roof(j, M, m, 0.45, near)
+    cap = PITCHED if j.tags.get("eastern") else IRON  # (the ridge is laid of the same tiles)
     a, b = c - d * (L / 2 - W * 0.17), c + d * (L / 2 - W * 0.17)
-    M.box(c, d, (L / 2 - W * 0.17 + 0.4, 0.22), m.peak - 0.15, m.peak + 0.38, IRON)
+    M.box(c, d, (L / 2 - W * 0.17 + 0.4, 0.22), m.peak - 0.15, m.peak + 0.38, cap)
     for e in (a - d * .35, b + d * .35):
-        M.box(e, d, (0.2, 0.34), m.peak - 0.1, m.peak + 0.95, IRON)
+        M.box(e, d, (0.2, 0.34), m.peak - 0.1, m.peak + 0.95, cap)
     return m.peak + 0.9
 
 

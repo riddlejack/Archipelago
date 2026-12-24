@@ -23,6 +23,11 @@ HALL = re.compile(rf"(殿|宮|宫|堂|門|门|閣|阁|楼|樓|廟|庙|亭|軒|�
 NEW = re.compile(r"hotel|酒店|饭店|飯店|ホテル|旅館|hostel|店|厅|銀行|银行|病院|医院|會館|会館|会馆|学校|學校|学園|center|centre|中心|大厦|大廈|ビル|商场|駐車|停车|\d+\s*(号|號)?\s*(楼|樓|栋)|\b(shop|cafe|restaurant|museum store|ticket)\b|公寓|아파트|빌딩|호텔|병원|학교", re.I)
 WALL = re.compile(r"[墙牆塀]\d*$|담장$|\bwall\b", re.I)
 FREE = {None, "temple", "shrine", "monastery", "palace", "pagoda", "public", "civic", "museum", "gatehouse", "roof", "pavilion", "monument"}
+KEEP = re.compile(r"(城|天守閣?|castle)(?=[\s)）]|$)", re.I)
+TURRET = re.compile(rf"(櫓|多聞|多門|隅櫓|門|殿|蔵|御殿){END}")
+COPPER = re.compile(r"大阪城|osaka castle|名古屋城|nagoya castle", re.I)  # rebuilt under green copper
+BLACK = re.compile(r"松本城|matsumoto|熊本城|kumamoto|岡山城|okayama|松江城|matsue", re.I)  # with black boards under the plaster
+WARD = 170.0  # metres round a keep in which gates and turrets are its own
 NEAR = 45.0  # metres from one hall to the next of the same house
 
 
@@ -79,9 +84,29 @@ def halls(w, raw) -> dict[int, dict]:
     return out
 
 
+def keeps(w, raw) -> dict[int, dict]:
+    """A Japanese castle: its keep, and the turrets, gates and long houses on the walls round it."""
+    if (w.place.get("cc") or "") != "JP":
+        return {}
+    from . import tenshu
+    near, out = [i for i, r in enumerate(raw) if r[2] and not r[0].get("part") and not NEW.search(r[0].get("name") or "")], {}
+    for i in near:
+        p, g = raw[i][0], raw[i][1]
+        name = p.get("name") or ""
+        if not KEEP.search(name) or p.get("class") not in FREE | {"castle"} or p.get("subtype") not in (None, "civic", "entertainment") or not 90 < g.area < 3500:
+            continue
+        coat = dict(walls=("#e8e4d9", "#e4dfd3"), posts="#2f2b28" if (boards := bool(BLACK.search(name))) else "#4b392b", stone="#a29a8a", roof=("#6d9a86", "#65917e") if COPPER.search(name) else ("#565b5e", "#5d6265"))
+        for k in near:
+            q, b = raw[k][0], raw[k][1]
+            if k != i and k not in out and b.distance(g) < WARD and q.get("class") in FREE | {"castle"} and TURRET.search(q.get("name") or ""):
+                out[k] = {**coat, "great": False, "height": q.get("height") or rise(b)}
+        out[i] = {**coat, "great": True, "keep": True, "boards": boards, "height": p.get("height") or tenshu.height(g)}
+    return out
+
+
 def mark(w, raw) -> int:
     """Put `eastern` on the outlines that belong to such a house, and a height where the map has none."""
-    found = halls(w, raw)
+    found = halls(w, raw) | keeps(w, raw)
     for i, hall in found.items():
         p, *rest = raw[i]
         raw[i] = ({**p, "eastern": hall, "height": hall["height"]}, *rest)
@@ -92,4 +117,4 @@ def mark(w, raw) -> int:
 
 def family(f: fa.Family, p: dict) -> fa.Family:
     q = p["eastern"]
-    return replace(f, walls=q["walls"], trim=(q["stone"],), accent=(q["posts"],), roof=q["roof"], roof_skin=fa.TILE, skin=fa.STUCCO)
+    return replace(f, walls=q["walls"], trim=(q["stone"],), accent=(q["posts"],), roof=q["roof"], roof_skin=fa.TILE, skin=fa.STUCCO, chimney=0.0, sash=(q["posts"],))

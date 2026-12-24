@@ -36,7 +36,7 @@ def _towered(p: dict, g) -> bool:
 def mark(w, raw) -> int:
     """Put `castle` on the outlines of `raw` [(tags, outline, near, …)] that make up one, and steep caps on their towers. Returns how many there were."""
     near = [i for i, r in enumerate(raw) if r[2]]
-    if not near:
+    if not near or w.place.get("cc") in ("JP", "KR", "CN", "TW", "VN"):  # (their castles have neither teeth nor arrow slits: eastern.py)
         return 0
     sure = [f.geom for f in w.data["near"].get("place", []) if f.geom.geom_type == "Point" and f.props.get("basic_category") == "castle" and (f.props.get("confidence") or 0) >= .9 and _called(f.name or "", w.place.get("cc") or "")]
     seeds = sure + [f.geom for f in w.data["near"].get("place", []) if f.geom.geom_type == "Point" and f.props.get("basic_category") in KINDS and (f.props.get("confidence") or 0) >= .5 and _called(f.name or "", w.place.get("cc") or "")]

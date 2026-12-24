@@ -59,3 +59,19 @@ def test_halls_and_galleries_stand_as_high_as_they_are_said_to(poly):
     kin, f = landmarks.look("temple", p, "china", poly.area, 7, "CN", 39.9)
     top = build_one(Job(poly, 0.0, 0.0, p["height"], 0, None, None, fa.settle(f, 7), 7, True, {**p, "look": kin}))[0][:, 1].max()
     assert .75 * p["height"] < top < 1.3 * p["height"]
+
+
+def test_a_japanese_castle_is_a_keep_of_many_roofs_on_a_stone_foot():
+    from photocopy import castles, facades as fa, tenshu
+    from photocopy.buildings import Job, build_one
+    w = _world("JP")
+    raw = [({"id": "k", "name": "Himeji Castle (姫路城)", "height": 46.4, "num_floors": 6}, shapely.box(-16, -12, 16, 12), True), ({"id": "t", "name": "ちの櫓"}, shapely.box(60, 0, 76, 8), True),
+           ({"id": "h", "name": "Castle Hotel (ホテル姫路城)"}, shapely.box(90, 0, 120, 30), True), ({"id": "x"}, shapely.box(60, 40, 70, 50), True)]
+    assert castles.mark(w, raw) == 0 and eastern.mark(w, raw) == 2
+    p = raw[0][0]
+    assert p["eastern"]["keep"] and raw[1][0]["eastern"]["height"] < 12
+    assert tenshu.tiers(46.4, 6) == 5 and tenshu.tiers(20, None) == 2
+    kin, f = landmarks.look("temple", p, "japan", 768, 7, "JP", 34.8)
+    for near in (True, False):
+        top = build_one(Job(raw[0][1], 0.0, 0.0, 46.4, 0, None, None, fa.settle(f, 7), 7, near, {**p, "look": kin}))[0][:, 1].max()
+        assert 42 < top < 52
