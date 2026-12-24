@@ -121,7 +121,7 @@ export function surface(roads: Road[], field: Field, sheet: Float32Array, tars: 
   const order = (r: Road) => (CARRIAGE.has(r.cls) ? 2 + r.w / 100 : 1);
   for (const r of ground.filter((q) => !q.rail).sort((a, b) => order(a) - order(b))) {
     const m = madeOf(r), clean = m === ASPHALT && drawn.has(r);
-    stroke(r.p, Math.max(r.w / 2 - (clean ? 0.35 : 0), 0.45), m, clean ? 0 : m === PAVING || m === COBBLE ? 0.06 : 0.3);
+    stroke(r.p, Math.max(r.w / 2 - (clean ? 0.35 : 0), 0.45), m, clean ? 0 : m === PAVING || m === COBBLE || (m === ASPHALT && !r.country) ? 0.06 : 0.3);
     if (r.country && (m === GRAVEL || m === SOIL) && r.cls !== 'path' && r.w < 6 && r.w > 2.4) stroke(r.p, 0.42, 255, 0.2, (_, k) => wild[k] > -0.1); // grass between the wheels
   }
   // the rounded corners of the tar
