@@ -32,6 +32,7 @@ import type { Water } from './water';
 import { Trams } from './trams';
 import { wallsOf, type Walls } from './vehicle-walls';
 import { Doings } from './doings';
+import { Wares } from './wares';
 import { chooseGlints, chooseSheen, setSheen } from './glint';
 import { castLamps, setPanes } from './lamplight';
 import { boardPanes, shopPanes } from './spill';
@@ -75,6 +76,8 @@ export class Street {
   trams: Trams | null = null;
   /** everybody who is doing something other than walking down the street */
   doings: Doings | null = null;
+  /** what the shops have set out before their doors */
+  wares: Wares | null = null;
   /** those who fill a whole square at some hour (throng.ts) */
   throng: Throng | null = null;
   private boats: Boats | null = null;
@@ -258,6 +261,12 @@ export class Street {
       s.lamps();
       if (l.size) s.notes.push({ part: 'people', how: 'invented', source: 'Photocopy', detail: `${l.size} at the busiest, at ${[...new Set(doc.folk.spots.map((q) => q.do))].join(', ')}: made up, where the map and the hour suggest them` });
     }
+    if (buildings?.rows && doc.buildings?.shops.length && s.site) {
+      const site = s.site, bare = doc.folk?.crush?.some((c) => c.bare);
+      const w = (s.wares = new Wares(doc, buildings, (x, z) => site.height(x, z), (x, z, r) => { const c = terrain.classAt(x, z); return (c === PAVING || c === 12 || (c === 0 && bare === true)) && site.room(x, z, r) && !plan.solid(x, z); }, (x, z, r) => site.take(x, z, r)));
+      if (w.list.length) { s.group.add(w.group); w.hour(hour); s.notes.push({ part: 'goods before shops', how: 'invented', source: 'Photocopy', detail: `${w.list.length} crates, rails, boards and pots, by what each shop sells and how much is set out in that country` }); }
+      await breath();
+    }
     await breath();
     const crush = doc.folk?.crush ?? [], bid = doc.folk?.throngs ?? [];
     if ((bid.length || crush.some((c) => c.stand > 0)) && s.people && s.site) {
@@ -395,6 +404,7 @@ export class Street {
   hour(ms: number): void {
     const at = new Date(ms), h = (at.getUTCHours() + at.getUTCMinutes() / 60 + this.offset + 24) % 24;
     this.doings?.hour(h);
+    this.wares?.hour(h);
     this.throng?.hour(h);
     this.boats?.hour(h);
     this.lamps();
@@ -534,6 +544,7 @@ export class Street {
     if (this.mounts) this.mounts.group.visible = !yes;
     if (this.trains) this.trains.group.visible = !yes;
     if (this.doings) this.doings.group.visible = !yes;
+    if (this.wares) this.wares.group.visible = !yes;
     if (this.throng) this.throng.group.visible = !yes;
     if (this.boats) this.boats.group.visible = !yes;
     this.trams?.empty(yes);
@@ -611,6 +622,7 @@ export class Street {
     for (let n = 0; line < 512 && (n += all[line]) <= (this.doc.folk?.crush ? FOOT_CRUSH : FOOT); line++);
     line = Math.max(line, 1); // nobody close by is left out, though they alone be more than that
     this.doings?.show(camera, time, (k) => rank(k.d, k.luck) < line, out);
+    this.wares?.show(camera);
     // whoever stands in a crowd is there before those on their way come by and step round them
     const alone = out.length;
     this.throng?.show(camera, time, out);
