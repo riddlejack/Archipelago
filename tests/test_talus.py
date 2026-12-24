@@ -2,7 +2,8 @@
 
 import numpy as np
 
-from photocopy import bigwall, talus
+from photocopy import bigwall, surface, talus
+from photocopy.raster import Grid
 
 
 def test_it_lies_at_the_foot():
@@ -39,3 +40,17 @@ def test_it_lies_in_fans_under_the_gullies():
     row = thick[int(360 / cell)]
     inner = slice(40, 160)
     assert row[inner][gully[0][inner] < -.8].mean() > 1.8 * row[inner][gully[0][inner] > .8].mean()
+
+
+def test_the_square_at_a_walls_foot_is_the_slope_that_lies_against_it():
+    from types import SimpleNamespace
+    ring, fine = Grid(256, 64), Grid(128, 128, 0, 0)
+    x, _ = fine.centres()
+    h = np.where(x < -3, 80.0, np.where(x < 5, 40.0, 0)) + (10 - x) * .3
+    w = SimpleNamespace(data=dict(sheet=dict(grid=fine, ground=h.astype(np.float32)), column={"any": 1}))
+    k = np.full((64, 64), surface.ROCK, np.uint8)
+    flat = talus._at_walls(w, ring, k)
+    at = lambda v: int((v + 256) / 8)
+    assert flat[32, at(20)] and flat[32, at(-20)] and not flat[32, at(0)] and not flat[32, at(100)] and not flat[32, at(200)]
+    w.data["column"] = None
+    assert talus._at_walls(w, ring, k) is None

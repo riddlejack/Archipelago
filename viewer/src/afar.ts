@@ -3,7 +3,7 @@
 // (photocopy/column.py). And rock is cut up alike at every size, so the walls of the library's stone, drawn many times larger, are the cracks and
 // corners of a mountainside: always as large as fills a few hundred pixels.
 import * as THREE from 'three/webgpu';
-import { If, abs, asin, atan, cos, dot, exp, exp2, float, floor, fract, int, length, log2, max, min, mix, normalize, pow, select, sin, smoothstep, step, texture, vec2, vec3, vec4 } from './nodes';
+import { If, abs, asin, atan, cameraPosition, cos, dot, exp, exp2, float, floor, fract, int, length, log2, max, min, mix, normalize, pow, select, sin, smoothstep, step, texture, vec2, vec3, vec4 } from './nodes';
 import type { PlantsDoc, Source } from './load';
 import type { Surfaces } from './materials';
 import { noiseTexture } from './noise';
@@ -58,6 +58,48 @@ export class Afar {
   /** Where rock without beds is broken small, high, and where it stands in whole slabs, low. */
   private shattered(p: N): N {
     return texture(noiseTexture(), p.xz.add(p.y.mul(vec2(0.6, -0.8))).div(420)).r.mul(0.65).add(texture(noiseTexture(), p.xz.mul(vec2(1, -1)).add(p.y.mul(0.9)).div(131)).b.mul(0.35)).toVar();
+  }
+
+  /** A wall of level beds is a stair: every course stands out before the one over it or hangs over the one below, and is broken into blocks that do the same. No mesh is so fine from far off, and no
+   *  shadow map; but it is all level or upright, so where a block throws its shade on the next, and where its top shows, is a sum of a line or two. In three sizes, each for as long as it is wider than a pixel or
+   *  two. `s` is the height in the pile. */
+  private steps(p: N, n: N, s: N, foot: N, w: N, grad: N, open: N, tint: N): void {
+    const chaos = (q: N) => fract(sin(q.mul(12.9898)).mul(43758.5453));
+    const cut = (x: N, size: number, salt: N) => { // which piece of a line, and metres to either end of it
+      const u = x.div(size).toVar(), i = floor(u).toVar(), end = (i: N) => i.add(chaos(i.add(salt)).sub(0.5).mul(0.7)).toVar(), at = i.add(step(end(i.add(1)), u)).sub(step(u, end(i))).toVar();
+      return { at, below: u.sub(end(at)).mul(size).toVar(), above: end(at.add(1)).sub(u).mul(size).toVar() };
+    };
+    const out = normalize(vec2(n.x, n.z).add(vec2(1e-4, 0))).toVar(), sight = normalize(p.sub(cameraPosition)).toVar();
+    // along the wall, by whichever of two lines it follows more nearly
+    const ax = vec2(0.83, 0.56), bx = vec2(-0.56, 0.83), way = select(abs(dot(out, ax)).lessThan(abs(dot(out, bx))), ax, bx).toVar(), x = dot(p.xz, way).toVar();
+    const facing = dot(out, this.sun.xz).toVar(), lit = smoothstep(0.02, 0.2, facing).toVar(), drop = this.sun.y.div(facing.max(0.12)).clamp(0.1, 3).toVar(), aside = dot(way, this.sun.xz).div(facing.max(0.12)).clamp(-2.5, 2.5).toVar();
+    const over = sight.y.negate().max(0).div(dot(sight.xz, out).negate().max(0.2)).min(2.5).toVar(), soft = foot.mul(0.6).add(0.02).toVar();
+    // (a cliff has bays that are all steps, and others that broke off in one smooth face)
+    const rough = smoothstep(0.34, 0.62, texture(noiseTexture(), p.xz.div(97).add(0.23)).g.mul(0.7).add(texture(noiseTexture(), p.xz.add(p.y.mul(0.8)).div(41)).r.mul(0.3))).mul(0.6).add(0.4).toVar();
+    for (const [tall, wide, deep, salt] of [[11.5, 31, 5.2, 5.9], [4.1, 10, 2.2, 3.1], [1.35, 4.2, 0.75, 8.7]] as const) {
+      const shown = w.mul(smoothstep(tall * 0.32, tall * 0.12, foot)).toVar();
+      If(shown.greaterThan(0.02), () => {
+        const c = cut(s, tall, float(salt)), row = (i: N) => cut(x.add(i.mul(3.7)), wide, i.mul(5.3).add(salt)), me = row(c.at), up = row(c.at.add(1)), down = row(c.at.sub(1));
+        const holds = (i: N) => smoothstep(0.25, 0.75, chaos(i.mul(1.91).add(salt))).toVar(), stands = (i: N, k: N) => holds(i).mul(0.6).add(chaos(k.mul(2.33).add(i.mul(7.13)).add(salt)).mul(0.4)).mul(rough).mul(deep).toVar();
+        const own = stands(c.at, me.at), above = stands(c.at.add(1), up.at).sub(own).toVar(), below = stands(c.at.sub(1), down.at).sub(own).toVar(), third = stands(c.at.add(2), up.at.add(1)).sub(own).toVar();
+        const beside = stands(c.at, me.at.add(select(aside.greaterThan(0), float(1), float(-1)))).sub(own).toVar(), off = select(aside.greaterThan(0), me.above, me.below).toVar();
+        const by = (d: N) => smoothstep(soft.negate(), soft, d);
+        const cast = max(max(by(above.mul(drop).sub(c.above)).mul(step(0.02, above)), by(third.mul(drop).sub(c.above).sub(tall)).mul(step(0.02, third))), by(beside.mul(abs(aside)).sub(off)).mul(step(0.02, beside)).mul(0.9)).toVar();
+        const roof = exp(c.above.div(above.max(0.05)).negate()).mul(smoothstep(0.05, 0.4, above)).toVar(), top = by(below.mul(over).sub(c.below)).mul(step(0.05, below)).toVar();
+        const dark = max(cast.mul(lit).mul(0.74), roof.mul(0.5)).mul(top.oneMinus()).mul(shown).toVar();
+        tint.mulAssign(dark.oneMinus());
+        open.mulAssign(roof.mul(0.4).mul(shown).oneMinus());
+        // (the top of a step is lit from above and holds the dust of all that lies over it,
+        grad.addAssign(n.sub(vec3(0, 1, 0)).mul(top.mul(shown).mul(0.8)));
+        // and brush stands there, a dark dot here and there)
+        const dots = smoothstep(0.62, 0.7, texture(noiseTexture(), vec2(x, s).div(9.3).add(salt)).b).mul(smoothstep(0.7, 0.25, foot));
+        tint.mulAssign(mix(vec3(1), mix(vec3(1.16, 1.42, 1.55), vec3(0.42, 0.72, 0.66), dots), top.mul(shown).mul(0.85)));
+        // the brink of a step that stands out catches the light
+        tint.mulAssign(exp(c.above.div(soft.mul(1.5).add(0.12)).negate()).mul(smoothstep(-0.1, -0.7, above)).mul(shown).mul(0.16).add(1));
+        // what stands back is damp and stained, what stands out is washed by every rain
+        tint.mulAssign(own.div(deep).sub(0.45).mul(0.26).add(chaos(me.at.mul(4.1).add(c.at.mul(9.7))).sub(0.5).mul(0.14)).mul(shown).add(1));
+      });
+    }
   }
 
   /** Long joints that run through a whole wall, for `read`: of planes across `across`, about `size` metres apart, each as `wide` or half or twice that and `deep` as
@@ -204,6 +246,7 @@ export class Afar {
           const one = set(new THREE.Vector3(0.83, 0, 0.56), up, 72, 1.3, float(0.95), 2.3, { by }).toVar(), two = set(new THREE.Vector3(-0.56, 0, 0.83), up, 95, 1.1, float(0.9), 8.9, { by }).toVar();
           grad.addAssign(vec3(one.sub(0.5), 0, two.sub(0.5)).mul(0.5).mul(w).mul(calm));
           tint.mulAssign(one.add(two).sub(1).mul(0.16).mul(w).add(1));
+          this.steps(p, n, s, foot, w.mul(old.oneMinus()), grad, open, tint);
         });
       }
       if (this.massive) {

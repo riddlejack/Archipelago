@@ -293,7 +293,11 @@ class Laid {
           };
           const top = (off: number): number => (flat ? high + bow(s, off, end) : rise(high, full, off, end));
           const over = road === null ? 0.028 : 0; // stones run on under the channel
-          put(wall === LAWN ? -BROAD : -CHANNEL, 0.006 + over, 0); put(0, 0.022 + over, 0);
+          put(wall === LAWN ? -BROAD : -CHANNEL, 0.006 + over, 0);
+          // (the tar falls towards the kerb only from a narrow channel's lip on: a broad gutter lies over that bend)
+          const dip = wall === LAWN && road !== null ? Math.max(0, Math.max(bed(0.32) ?? -1e9, bed(0.2) ?? -1e9) - 0.014 - (bed(0.01) ?? road)) : 0;
+          put(0, 0.022 + over, 0);
+          if (dip > 0) { const y = t.v.position; y[y.length - 2] += dip; }
           put(0, -0.05, 1, 1); put(0.015, high, 1, 1);
           put(0.015, high, 2); put(STONE, high, 2);
           const foot = let_ ? Math.min(RAMP, open) : flat ? 0 : STONE; // (without a kerb the stones begin at the very edge: nothing else covers it where another street of stones runs by)

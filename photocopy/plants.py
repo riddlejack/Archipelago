@@ -8,10 +8,11 @@ and height of every low bush.
 from __future__ import annotations
 
 import numpy as np
+import shapely
 from scipy import ndimage
 from shapely import box
 
-from . import floor as underfoot, flora, garden, library, surface, trees, water
+from . import floor as underfoot, flora, garden, library, suburb, surface, trees, water
 from .sources import ecoregions, natives
 from .sources.climate import months
 from .surface import ASPHALT, BED, COBBLE, DECK, FIELD, FOREST, GRASS, GRAVEL, PAVING, PITCH, ROCK, ROOFTOP, SAND, SCRUB, SNOW, SOIL, rasterize
@@ -222,6 +223,16 @@ def _calm(c: tuple) -> tuple:
     return round(r * k, 4), round(g * k, 4), round(max(b, pure * .28 * g) * k, 4)
 
 
+def _quayed(w, pools: list) -> float:
+    """How much of the shore near by is a quay's wall, 0 to 1: along Venice's canals nothing roots."""
+    near = shapely.box(*(np.array([-1, -1, 1, 1]) * w.grids[0].half + np.array([w.grids[0].cx, w.grids[0].cz] * 2)))
+    walls = [shapely.LineString(np.asarray(q[0])[:, :2]) for q in w.data.get("embanked") or [] if len(q[0]) > 1]
+    if not walls:
+        return 0.0
+    shore = sum(q["poly"].boundary.intersection(near).difference(near.boundary.buffer(2)).length for q in pools)
+    return min(sum(q.intersection(near).length for q in walls) / max(shore, 1), 1.0)
+
+
 def _reeds(season: int, cold: float) -> tuple[float, float, float]:
     """The colour of reeds and sedge in a month as the north counts it: where winters bite, last year's stand as dry straw until May."""
     dry = cold * float(np.interp(season, [1, 3, 5, 6, 9, 10, 11, 12], [1, 1, .55, 0, .1, .5, .85, 1]))
@@ -386,7 +397,7 @@ def describe(w, month: int | None = None, straw: float | None = None) -> dict:
     if pools and kind != "desert" and abs(lat) < 68:
         area = sum(q["poly"].area for q in still) / max(sum(q["poly"].area for q in pools), 1)
         # a river held level through a town stands against walls, and nothing roots at their feet; nor do cattails stand in a tide
-        walled = w.data.get("held") or (w.data.get("tidal") and not fresh)
+        walled = w.data.get("held") or (w.data.get("tidal") and not fresh) or _quayed(w, pools) > .6
         edge = dict(reed=round(1.1 * area, 2) if elev < 2300 and not walled else 0.0, sedge=.0 if walled else .55, h=(1.1, 2.1), leaf=_reeds(season, float(np.clip((abs(lat) + max(elev, 0) / 125 - 36) / 8, 0, 1))))
     called = lambda T: [dict(name=q.name, latin=q.latin) for q in T]
     names = dict(ecoregion=here.region.name, biome=ecoregions.BIOMES[here.region.biome], realm=here.region.realm, how="inferred", source=ecoregions.CREDIT[0],
@@ -671,6 +682,8 @@ def pack(w, out) -> dict:
         low[r[on] * n // fine, c[on] * n // fine] = 255
     if w.data.get("paved"):  # nor on a road or between kerbs, whatever the ground's coarser map says lies there: no stone, no tuft in the gutter
         low[surface.rasterize([(q, 1) for q in w.data["paved"]], w.grids[0]) > 0] = 255
+    if strips := suburb.strips(w):  # a town mows between kerb and sidewalk
+        low[(low <= 253) & (surface.rasterize([(q, 1) for q in strips], w.grids[0]) > 0)] = 254
     shown = [m["bushes"] for m in w.data.get("gone", {}).values() if m.get("bushes") is not None and len(m["bushes"])]
     if shown:  # bushes a photo shows stand where it shows them
         S, g = np.concatenate([np.column_stack([q, np.zeros((len(q), 5 - q.shape[1]))]) for q in shown]), w.grids[0]

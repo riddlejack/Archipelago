@@ -177,6 +177,9 @@ function stoneMaterial(layers: Layers, S: Surfaces | null, skins: (string | null
     // poured a few squares at a time, every pour its own grey, with a gap for the heat between one and the next
     const P = slabs(G.add(vec2(0.76, 0)), vec2(6.08, 4.56), float(0.009), float(0)), of = fract(J.id.mul(71.7)).toVar(), new_ = is(0).mul(step(0.94, of)).toVar(), dug = fract(vec2(J.id.mul(57.3), J.id.mul(23.9))).mul(0.3).toVar(),
       tarred = is(0).mul(step(0.982, fract(J.id.mul(83.1)))).mul(step(dug.x.add(0.06), J.in.x)).mul(step(J.in.x, dug.y.add(0.6))).mul(step(dug.y, J.in.y)).mul(step(J.in.y, dug.x.add(0.42))).toVar(); // dug up for a pipe, never just one slab of it
+    // (squares.py numbers the courses of a sidewalk among gardens from a thousand: no pipe crosses there, and nobody stands about)
+    const garden = step(700, G.y).toVar();
+    tarred.mulAssign(oneMinus(garden));
     const edge = min(J.near.x, J.near.y).toVar(), tooled = is(0).mul(smoothstep(0.062, 0.05, edge)).mul(smoothstep(0.03, 0.008, max(fwidth(G.x), fwidth(G.y)))).toVar(); // smoothed along the joint with an iron
     const bow = J.in.x.sub(0.5).mul(fract(J.id.mul(33.1)).sub(0.5)).add(texture(noiseTexture(), vec2(G.x.div(41), J.id)).b.sub(0.5).mul(0.42)).add(texture(noiseTexture(), vec2(G.x.div(8.3), J.id.add(0.3))).r.sub(0.5).mul(0.05));
     const off = J.in.y.sub(0.35).sub(fract(J.id.mul(9.7)).mul(0.3)).sub(bow).mul(size.y), steep = length(vec2(dFdx(off), dFdy(off))).div(max(length(vec4(dFdx(G), dFdy(G))).mul(0.71), 1e-6)).clamp(0.7, 3); // as wide where it runs steeply
@@ -189,7 +192,7 @@ function stoneMaterial(layers: Layers, S: Surfaces | null, skins: (string | null
     // trodden dark, dirt gathered along walls, and old gum
     const feet = is(0).add(is(1)).add(is(2)).add(is(6)).min(1).toVar(), n4 = texture(noiseTexture(), p.xz.div(5.3)).toVar(), 
       // people stand and wait in some places, by a door, a corner, a stop, and that is where it lies thick; most of a pavement has hardly any
-      busy = smoothstep(0.5, 0.8, n4.g).mul(smoothstep(0.35, 0.7, texture(noiseTexture(), p.xz.div(1.7).add(0.37)).b)).mul(0.6).mul(step(0.35, fract(J.id.mul(29.3)))).add(0.002);
+      busy = smoothstep(0.5, 0.8, n4.g).mul(smoothstep(0.35, 0.7, texture(noiseTexture(), p.xz.div(1.7).add(0.37)).b)).mul(0.6).mul(step(0.35, fract(J.id.mul(29.3)))).add(0.002).mul(oneMinus(garden.mul(0.9)));
     const gum = gums(p.xz, busy.mul(feet), fwidth(p.xz).length()), spilt = smoothstep(0.74, 0.78, texture(noiseTexture(), p.xz.div(2.9)).g.add(n3.sub(0.5).mul(0.06))).mul(smoothstep(0.5, 0.56, n3.mul(0.3).add(n4.r.mul(0.7)))).mul(feet).toVar(); // (what dried there has a rim)
     walk.assign(mix(walk, vec3(0.052, 0.052, 0.054).mul(rock.tint), tarred));
     // each square is of one tone. What is dark on it is dirt, and dirt lies where the broom and the soles miss it: along the joints, deepest in the corners
