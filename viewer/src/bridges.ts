@@ -824,12 +824,12 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
       const patch = texture(noiseTexture(), vec2(u.div(1.9), v.div(1.4))).b.sub(0.5), slow = texture(noiseTexture(), vec2(u.div(37), v.div(61).add(0.31))).g.sub(0.5), wav = slow.mul(0.7).add(blot.sub(0.5).mul(0.25)).add(patch.mul(0.18)), top = float(tide).add(0.35).toVar(), h = above.add(wav).toVar(); // (a line drawn by the water: with fingers in it, it was a row of grass)
       const band = min(top.mul(0.24), 0.85).toVar(), wet = smoothstep(top.sub(band.mul(0.75)), top.sub(band.mul(1.5)), h).toVar(), damp = smoothstep(top.add(0.14), top.sub(0.10), h).mul(oneMinus(wet)).toVar(), silt = smoothstep(top.add(1.1), top.add(0.1), h).mul(oneMinus(max(wet, damp)));
       // it covers half the stones there, holds best along the joints, and thins out upwards
-      const grown = texture(noiseTexture(), vec2(u.div(7.3), v.div(3.7))).g.mul(0.55).add(texture(noiseTexture(), vec2(u.div(1.7).add(0.4), v.div(1.1))).b.mul(0.45)).add(seam.mul(0.22)).toVar(), weed = smoothstep(0.44, 0.60, grown.sub(smoothstep(top.sub(band.mul(0.6)), top.add(0.1), h).mul(0.16))).mul(damp).toVar();
+      const grown = texture(noiseTexture(), vec2(u.div(7.3), v.div(3.7))).g.mul(0.55).add(texture(noiseTexture(), vec2(u.div(1.7).add(0.4), v.div(1.1))).b.mul(0.30)).add(texture(noiseTexture(), vec2(u.div(0.47), v.div(0.39).add(0.7))).b.mul(0.15)).add(seam.mul(0.22)).toVar(), weed = smoothstep(0.34, 0.72, grown.sub(smoothstep(top.sub(band.mul(0.6)), top.add(0.1), h).mul(0.16))).mul(damp).toVar();
       col.assign(mix(col, col.mul(vec3(0.72, 0.68, 0.58)), silt.mul(0.5)));
       col.assign(mix(col, col.mul(vec3(0.52, 0.51, 0.44)), damp.mul(0.85)));
       col.assign(mix(col, mix(vec3(0.010, 0.013, 0.006), vec3(0.024, 0.029, 0.012), patch.add(0.5).clamp(0, 1)), weed.mul(0.82)));
       col.assign(mix(col, col.mul(0.17).add(vec3(0.003, 0.004, 0.002)), wet));
-      rough.assign(mix(rough, float(0.62), wet)); metal.mulAssign(oneMinus(wet)); tilt.mulAssign(oneMinus(wet.mul(0.6))); // (a film of water and slime lies level over the stones: in a low sun one that leans must not flash beside its neighbour)
+      rough.assign(mix(rough, float(0.76), wet)); metal.mulAssign(oneMinus(wet)); tilt.mulAssign(oneMinus(wet.mul(0.6))); // (a film of water and slime lies level over the stones: in a low sun one that leans must not flash beside its neighbour)
     });
     pN.assign(normalize(n.add(T.mul(tilt.x)).add(B.mul(tilt.y).mul(select(B.y.lessThan(0), float(-1), float(1))))));
     pR.assign(rough); pM.assign(metal); pA.assign(ao); pS.assign(sunny);
