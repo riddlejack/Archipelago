@@ -174,6 +174,7 @@ export interface WorldDoc {
   decks?: { p: number[]; road: [number, number] | null; /** for people only: cars go under it */ walk?: boolean; /** people come to see it, and walk over it for that */ sight?: boolean; /** where on it one walks, if that is known: metres to the right */ foot?: [number, number];
     /** what lies across it: from, to (metres right of its middle), metres over the deck, use, lanes along it and back (lanes.py, strips_of) */
     strips?: [number, number, number, StripUse | 'shared', number, number][]; /** kinds that may not go over it */ barred?: string[] }[];
+  /** in a draft: where bars are painted for people to cross. Elsewhere they walk over as they like, and no globe or sign stands there */ zebras?: [number, number][];
   things: [string, number, number, number, { sort: string; colour?: string; letters?: string }?][];
   /** which lamps stand along the footpaths, where somebody has looked */
   lamps?: string;
