@@ -241,3 +241,10 @@ def test_a_path_across_a_steep_hillside_stands_on_a_wall():
     out = float(np.median(np.concatenate([q[0][:, 1] for q in walls])))
     low, high = w.height(np.full(1, -50.), np.full(1, out + 1.2)), w.height(np.full(1, -50.), np.full(1, -60.))
     assert high - low > 1.2 and abs(high) < .3
+
+
+def test_old_london_is_paved_with_york_stone_and_its_suburbs_with_slabs():
+    at = lambda lat, lon: paving.habit(SimpleNamespace(place=dict(cc="GB"), frame=SimpleNamespace(lat=lat, lon=lon)))
+    assert at(51.5128, -.1235).walk[0][0] == paving.STONE
+    assert at(51.59, -.33) is paving.HABITS["GB"]
+    assert paving.habit(SimpleNamespace(place=dict(cc="GB"))) is paving.HABITS["GB"]

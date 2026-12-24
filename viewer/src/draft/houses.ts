@@ -24,6 +24,8 @@ function colour(v: unknown): number[] | null {
 }
 
 const SHAPES: Record<string, RoofShape> = { flat: 'flat', gabled: 'gabled', gambrel: 'gabled', saltbox: 'gabled', round: 'gabled', hipped: 'hipped', half_hipped: 'hipped', 'hipped-and-gabled': 'hipped', mansard: 'mansard', pyramidal: 'pyramidal', cone: 'pyramidal', dome: 'dome', spherical: 'dome', onion: 'onion', skillion: 'skillion', lean_to: 'skillion', sawtooth: 'flat' };
+/** Lands with a monsoon or rain all year, where paint has to last longer than it does. */
+const DAMP = /^(IN|BD|LK|NP|MM|TH|VN|KH|LA|PH|ID|MY|PG|NG|GH|CI|BJ|TG|LR|SL|GN|CM|CD|CG|GA|GQ|UG|RW|BI|KE|TZ|MZ|MG|EC|CO|VE|PA|CR|NI|HN|GT|SV|BZ|CU|DO|HT|JM|BR|SR|GY)$/, DRY = /^IN-(RJ|GJ)$/;
 const CHURCH = /^(church|cathedral|chapel|monastery|basilica|religious)$/, TEMPLE = /^(shrine|temple|synagogue|wayside_shrine)$/, EAST = /^(JP|KR|KP|CN|TW|HK|MO|VN|TH|LA|KH|MM|BT|MN|SG)$/, SHED = /^(warehouse|industrial|garage|garages|shed|hangar|barn|farm_auxiliary|carport|stable|sty|cowshed|greenhouse|hut|factory|storage_tank|silo|manufacture|boathouse|outbuilding|agricultural)$/;
 const CIVIC = /^(government|townhall|courthouse|library|museum|palace|civic|public|castle|train_station|stadium|grandstand|parliament)$/, HOME = /^(house|detached|semidetached_house|residential|bungalow|cabin|farm|terrace|villa|static_caravan|houseboat)$/, FLATS = /^(apartments|dormitory|hotel|hospital|school|college|university|kindergarten)$/, SHOPPY = /^(retail|commercial|supermarket|kiosk|service|shop)$/;
 /** What the map's words say a house is for; nothing if they don't. */
@@ -327,6 +329,8 @@ function chooser(plot: Plot) {
   K.forEach((k, i) => { for (const w of [kin(k, i), sort(k, i)]) many.set(w, (many.get(w) ?? 0) + k.share); });
   // how high people go on building in each manner: bare brick and mud end after a few floors, and what is taller is something else
   const known = plot.old ? own(plot.kit) : null;
+  // (the shops of a small American town are of brick behind a cornice, whatever its houses are of)
+  const street = /^(US|CA)$/.test(plot.kit.cc) && K.some((k) => k.use === 'shop' && k.roof === 'flat');
   const most = new Map<string, number>();
   K.forEach((k, i) => most.set(k.family, Math.max(most.get(k.family) ?? 0, wall[i])));
   const [ex, ez] = plot.frame.corner, like = K.map((k, i) => { const all = many.get(sort(k, i))!; return -0.3 * Math.log(k.share / all + 0.004) - 0.45 * Math.log(many.get(kin(k, i))! / all + 0.004); });
@@ -349,6 +353,7 @@ function chooser(plot: Plot) {
       else if (want && any.has(want)) { if (u !== want) s += want === 'church' || want === 'shed' || want === 'civic' ? 6 : u === 'church' || u === 'civic' || u === 'shed' ? 6 : 1; }
       else if (u === 'church' || u === 'civic') s += 9; else if (u === 'shed') s += (c.where > 0 && l.area > (c.where > 1 ? 1500 : 5000)) || (l.area < 26 && c.where > 1) ? 0.6 : c.where < 2 ? 6 : 3.4; else if (u === 'tower') s += (h || guess) > 30 ? 0 : 8;
       if (want === 'house' && u === 'flats' && l.area < 260) s += 1.5;
+      if (street && want === 'shop' && u === 'shop' && !pitched) s += k.roof === 'flat' ? -1.6 : 1.6;
       // (what stands on a whole plot of a city's middle, five floors and more, and is nobody's home, was built for offices: in pale stone or the plain grids of later)
       if (bureau[i] && l.area > 350 && guess > 13 && guess < 45 && (l.use === 'office' || l.use === 'shop' || !l.use) && plot.living === 'city') s -= 1.3;
       if (l.use === 'temple' && want === 'house' && k.roof === 'flat') s += 9;
@@ -468,6 +473,7 @@ export async function houses(plot: Plot): Promise<Part> {
   });
   // ---- which house, how high, on what ground
   const made: House[] = [], owner: Lot[] = [], F = kit.houses[0].facts.length, by: Record<string, KitHouse[]> = { flat: kit.houses.filter((k) => k.roof === 'flat'), sloped: kit.houses.filter((k) => k.roof !== 'flat') }, same = new Map<string, KitHouse[]>();
+  const damp = DAMP.test(kit.cc) && !DRY.test(kit.rc);
   for (const k of kit.houses) { const s = `${k.family}/${k.facts[3]}/${k.facts[56]}`; (same.get(s) ?? (same.set(s, []), same.get(s)!)).push(k); }
   const grounds = new Map<string, number>(), paint = paints(kit);
   // a house told in parts is one house: they are all built as the biggest of them is
@@ -545,6 +551,8 @@ export async function houses(plot: Plot): Promise<Part> {
     const painted = colour(l.s.props.facade_color ?? (l.part ? hues.get(l.group) : undefined)), roofed = colour(l.s.props.roof_color);
     // (no clay is fired blue or white: that wall was painted, and brick by brick no paint differs)
     if (painted && f[3] === BRICK && !(painted[0] > painted[1] && painted[1] > painted[2] && painted[2] < painted[0] * 0.62)) f[3] = RENDER;
+    // a monsoon writes on painted walls: black runs under every sill and parapet, worse from house to house as the last coat is longer ago
+    if (damp && (f[3] === RENDER || f[3] === 19)) f[48] = Math.max(f[48], 0.22 + 0.58 * roll(l.seed, 41) ** 1.6);
     // the lime plaster in the pack is a very old wall's: most are nearly flat, and only here and there one is as lumpy as that
     if (f[3] === RENDER && f[58] > 0.006) f[58] *= 0.16 + 0.6 * roll(l.seed, 29) ** 4;
     for (const q of [0, 1, 2]) f[q] = painted ? painted[q] : Math.min(0.85, f[q] * tone * (1 + warm * (1 - q)));

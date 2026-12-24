@@ -544,10 +544,11 @@ class Town:
     """Streets, houses and what else a map has, drawn by rule. `kind` is city, town, suburb, country or wild. Every house carries in its name the part
     of the town it stands in (kit/centre/12), which is how `houses` knows it again."""
 
-    def __init__(self, kind: str, rng):
-        self.kind, self.rng, self.n = kind, rng, Counter()
+    def __init__(self, kind: str, rng, main: bool = False):
+        self.kind, self.rng, self.n, self.main = kind, rng, Counter(), main  # `main`: its shops stand along a Main Street
         self.features: dict[str, list] = {k: [] for k in ("building", "building_part", "infrastructure", "land", "land_use", "water", "place", "segment")}
         self.taken: list = []
+        self.doors: list[tuple[float, float]] = []  # where a shop surely is
 
     def add(self, type_: str, geom, **props):
         from .sources.overture import Feature
@@ -696,6 +697,9 @@ class Town:
                         x += wide + r.uniform(5, 9)
         for x0, x1, z in ((-150, -14, -1), (14, 110, -1), (-150, -14, 1)):  # the old middle of it, by the crossing
             u = x0
+            if self.main and x0 < 0 and z < 0:
+                self._main_street(x0, x1, -13, -1)
+                continue
             while u < x1 - 8:
                 w, d = r.uniform(7, 14), r.uniform(11, 16)
                 self.house("centre", u + w / 2, z * (13 + d / 2), w, d, 0 if z > 0 else math.pi)
@@ -713,10 +717,22 @@ class Town:
         self._country()
         self._furnish(30)
 
+    def _main_street(self, x0: float, x1: float, z: float, side: int):
+        """The shops of an American town, however small it is: wall to wall, deep and narrow, two floors of brick or one, behind a cornice."""
+        r, u = self.rng, x0
+        while u < x1 - 5:
+            w, d = min(float(r.uniform(6.2, 9.5)), x1 - u), float(r.uniform(17, 26))
+            self.house("centre", u + w / 2, z + side * d / 2, w, d, 0 if side > 0 else math.pi, num_floors=int(r.choice([1, 2, 2, 2, 3])), **{"class": "retail", "subtype": "commercial"})
+            self.doors.append((u + w / 2, z + side * 1.0))
+            u += w
+
     def _village(self, up):
         r = self.rng
         for x0, x1, z, side in ((-140, -6, -9, -1), (8, 140, -9, -1), (-140, -6, 9, 1), (8, 140, 9, 1)):  # along the road, some wall to wall
             u = x0
+            if self.main and side < 0:
+                self._main_street(-78 if x0 < 0 else x0, x1 if x0 < 0 else 48, z, side)
+                continue
             while u < x1 - 8:
                 if min(abs(u + 5 - q) for q in (-90, 60)) < 13:  # where a side street comes in
                     u += 4
@@ -744,12 +760,18 @@ class Town:
             if r.random() < .5:
                 self.house("country", x - 17, z + 9, r.uniform(4, 6), r.uniform(3.5, 5), r.uniform(-.6, .6), **{"class": "hut"})
 
+    def _trade(self, x: float, z: float, i: int):
+        import shapely
+        self.add("place", shapely.Point(x, z), names=dict(primary=f"kit {i}", common=None), basic_category=("restaurant", "cafe", "grocery_store", "clothing_store", "bank", "pharmacy", "hotel", "bar", "hardware_store")[i % 9], confidence=.9, operating_status="open")
+
     def _furnish(self, places: int):
         """Shops and services by their trade, whose names no kit keeps, and a few things by the kerb."""
         import shapely
+        for i, (x, z) in enumerate(self.doors):
+            self._trade(x, z, i)
         for i in range(places):
             x, z = (float(self.rng.uniform(-140, 140)), 8.0 * (1 if i % 2 else -1))
-            self.add("place", shapely.Point(x, z), names=dict(primary=f"kit {i}", common=None), basic_category=("restaurant", "cafe", "grocery_store", "clothing_store", "bank", "pharmacy", "hotel", "bar", "hardware_store")[i % 9], confidence=.9, operating_status="open")
+            self._trade(x, z, i)
         for x in range(-140, 141, 28):
             self.add("infrastructure", shapely.Point(x, 7), subtype="transit" if x % 5 else "pedestrian", **{"class": "street_lamp"})
         # a tree every dozen metres along some of the streets: the builder gives them the kinds that the country plants
@@ -858,7 +880,7 @@ def synthetic(lat: float, lon: float, kind: str = "town", month: int | None = No
     w.place, sat = place or {}, None if sat is None else np.asarray(sat[0], np.float32)
     w.origin_elevation = max(float(up or 0), 2.0)
     rng = np.random.default_rng(int(abs(lat * 1000) + abs(lon * 1000)))
-    town = Town(kind, rng)
+    town = Town(kind, rng, w.place.get("cc") in ("US", "CA"))
     near = town.lay()
     fine = _cover(town, w.grids[0], cover, rng)
     wide = np.full((view.n, view.n), GRASS, np.uint8) if cover is None else np.where(cover == 80, GRASS, cover)
