@@ -512,3 +512,31 @@ def test_a_bright_beach_keeps_its_hue_where_the_satellite_runs_out_of_numbers():
     seen = np.minimum(true * (1 - foam) + .3 * foam, surface.FULL).astype(np.float32)
     got = np.median(surface.beach(seen, np.ones((80, 80), bool)).reshape(-1, 3), 0)
     assert abs(got[1] / got[0] - .32 / .42) < .05 and got[0] / got[2] > 2.2
+
+
+def _pile():
+    """A pile 600 m thick: slopes, a wall 120 m tall and grey under red beds, and a ledge of 20 m."""
+    n = 300
+    hard = np.full(n, -.1, np.float32)
+    hard[60:120], hard[180:190] = .4, .3
+    col = np.zeros((2, n, 3), np.float32) + np.array([.30, .20, .13], np.float32)
+    col[:, 60:120], col[:, 120:220] = (.30, .25, .20), (.36, .17, .10)
+    return dict(hard=hard, colours=col, much=np.full(n, 500.), low=0., gay=1.)
+
+
+def test_each_layer_has_its_own_beds():
+    c = _pile()
+    tall = column.walls(c["hard"])
+    assert 110 < tall[90] < 135 and 12 < tall[185] < 30 and tall[30] == tall[150] == tall[250] == 0
+    line = column.strip(c)[0, :, 0].astype(int)
+    lines = lambda a, b: (np.abs(np.diff(line[int(a / 600 * 4096):int(b / 600 * 4096)])) > 3).sum() / (b - a)
+    assert lines(140, 220) < .5 * lines(20, 100)
+
+
+def test_a_wall_is_washed_with_what_lies_above():
+    c = _pile()
+    out = column._washed(c, c["colours"])
+    red = lambda q: q[0] / q[1]
+    assert red(out[0, 90]) > 1.25 * red(c["colours"][0, 90])
+    np.testing.assert_allclose(out[0, 250], c["colours"][0, 250], rtol=.05)
+    np.testing.assert_allclose(out[1], c["colours"][1])
