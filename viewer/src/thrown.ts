@@ -5,12 +5,12 @@
 // of shade up to its top, is written into the cells before it: which way it lies and how wide it stands there, between which
 // heights it is lit, how far off it is and what colour. A shader then needs two looks at the plan and the height it is at.
 // Pavement in the sun does the same for the shaded fronts along it, from below: a third look tells how much of it lies before them.
-import { floorKey, hollowed, openMap, thrownKey, thrownMap } from './lamplight';
+import { TOWN, TOWN_HIGH, TOWN_SIDE, floorKey, hollowed, openMap, thrownKey, thrownMap, townMap } from './lamplight';
 import type { Buildings } from './facade';
 import type { Ring } from './load';
 import type { Sky } from './sky';
 import { aside } from './aside';
-import { PLAN, thrownCast, thrownOpen } from './thrown-sums';
+import { PLAN, thrownCast, thrownOpen, townPlan } from './thrown-sums';
 
 const EACH = 16, STRETCH = 6;
 /** how much light a street's floor sends back: stone, worn asphalt and dust, one with another */
@@ -30,6 +30,8 @@ export class Thrown {
   private turn = 0;
   private laid = false;
   private seen: '' | 'asked' | 'done' = '';
+  /** every wall as far as the glass of towers looks (across-town.ts), until the plan of them is laid out */
+  private town: Float32Array | null = null;
 
   constructor(private readonly ring: Ring, b: Buildings, count: number, private readonly sky: Sky) {
     const cell = (this.cell = (ring.half * 2) / PLAN), x0 = (this.x0 = ring.cx - ring.half), z0 = (this.z0 = ring.cz - ring.half), R = b.rows, F = b.facts, walls: number[] = [];
@@ -45,6 +47,15 @@ export class Thrown {
       for (let k = 0; k < n; k++) { const s = ((k + 0.5) * L) / n; walls.push(x + dx * s, z + dz * s, -dz, dx, L / n, foot, top, F[f] * glass, F[f + 1] * glass, F[f + 2] * glass); }
     }
     this.W = Float64Array.from(walls);
+    const far: number[] = [], reach = TOWN / 2;
+    let tall = false;
+    for (let r = 0; r < count; r++) {
+      const o = r * EACH, f = R[o] * b.stride, x = R[o + 12], z = R[o + 13], top = R[o + 3] + R[o + 4] * R[o + 5];
+      if (!(R[o + 1] > 0.8) || !(top > R[o + 2] + 2) || Math.abs(x - ring.cx) > reach || Math.abs(z - ring.cz) > reach) continue;
+      if (top - R[o + 2] > 30 && Math.abs(x - ring.cx) < ring.half && Math.abs(z - ring.cz) < ring.half) tall = true;
+      far.push(x, z, R[o + 14], R[o + 15], R[o + 1], R[o + 2], top, F[f], F[f + 1], F[f + 2]);
+    }
+    if (tall) this.town = Float32Array.from(far); // (a village has no such glass)
   }
 
   /** `now`: all at once and here, for a picture; otherwise in a worker, begun again when the sun has moved. */
@@ -56,6 +67,11 @@ export class Thrown {
       const ask = { tops, feet, cell }, take = (m: ReturnType<typeof thrownOpen>): void => { if (this.seen !== 'done') openMap(m.high, m.far, ring); this.seen = 'done'; };
       this.seen = 'asked';
       if (now) take(thrownOpen(ask)); else void aside('thrownOpen', ask).then(take, (e: unknown) => console.warn('light between houses:', e));
+    }
+    if (this.town) {
+      const ask = { walls: this.town, x: ring.cx, z: ring.cz, wide: TOWN, side: TOWN_SIDE, full: TOWN_HIGH }, take = (m: ReturnType<typeof townPlan>): void => townMap(m, ring.cx, ring.cz, ring);
+      this.town = null;
+      if (now) take(townPlan(ask)); else void aside('townPlan', ask).then(take, (e: unknown) => console.warn('glass over the roofs:', e));
     }
     if (moved > 0.025 && !this.busy || now && this.busy) {
       this.at[0] = d.x; this.at[1] = d.y; this.at[2] = d.z;
