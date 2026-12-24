@@ -266,6 +266,12 @@ def rest(w, k: np.ndarray, grid) -> tuple[np.ndarray, list]:
     t = Affine(grid.cell, 0, grid.cx - grid.half, 0, grid.cell, grid.cz - grid.half)
     out = [shapely.geometry.shape(g) for g, v in shapes(left.astype(np.uint8), mask=left, transform=t) if v]
     out = [shapely.make_valid(g.simplify(.75).buffer(.5, join_style="mitre")) for g in out if g.area > 40]
+    if known := [g for g in w.data.get("paved") or [] if not g.is_empty]:  # up to what is laid already, and along its own edge: traced from cells, two pavings met in teeth
+        tree = shapely.STRtree(known)
+        for i, g in enumerate(out):
+            if len(at := tree.query(g, "dwithin", 1.2)):
+                laid = shapely.union_all([shapely.make_valid(known[j]) for j in at])
+                out[i] = shapely.make_valid(g.union(g.buffer(1.2, join_style="mitre").intersection(laid.buffer(1.2))).difference(laid))
     if beds:
         soil = shapely.union_all(beds)
         out = [g.difference(soil) for g in out]
