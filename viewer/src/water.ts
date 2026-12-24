@@ -839,6 +839,8 @@ out.assign(vec3(e.at, 1));
           });
         });
         got.divAssign(float(rays));
+        // what is mirrored has the air of its whole way on it, down to the water and on
+        got.rgb.assign(max(got.rgb.sub(air.gained.mul(got.a)).div(max(air.left, 0.02)), 0));
         const show = smoothstep(0.028, 0.045, F).mul(about.min(1)).toVar();
         hit.z.assign(got.a.mul(show));
         seen.assign(seen.mul(oneMinus(hit.z)).add(got.rgb.mul(show)));

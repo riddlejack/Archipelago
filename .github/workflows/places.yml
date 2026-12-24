@@ -21,6 +21,10 @@ on:
       number:
         description: Look at this pull request, also if it was looked at before
         required: false
+      let_in:
+        description: Let it in at once if the review finds it better, as if you had approved it (for a place of your own, which GitHub lets you not approve)
+        type: boolean
+        default: false
 
 permissions: {}
 
@@ -140,7 +144,7 @@ jobs:
       - id: act
         env:
           GH_TOKEN: ${{ github.token }}
-          PLACES_AUTOMERGE: ${{ vars.PLACES_AUTOMERGE }}
+          PLACES_AUTOMERGE: ${{ inputs.number && inputs.let_in && 'on' || vars.PLACES_AUTOMERGE }}
           JUDGE: ${{ needs.judge.result }}
         run: |
           # the judge's job broke before it could ask: that is not the sender's doing

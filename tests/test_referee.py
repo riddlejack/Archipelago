@@ -48,6 +48,22 @@ def test_only_what_is_better_comes_in():
     assert d(once) == "change"  # the second judge, who had them the other way about, saw it differently
 
 
+def test_a_busy_photo_library_is_no_fault_of_the_place(tmp_path, monkeypatch):
+    from photocopy import net
+    from photocopy.sources import commons
+    def busy(*_, **__):
+        raise net.Unavailable("429")
+    monkeypatch.setattr(commons, "near", busy)
+    assert referee._gather(good(), tmp_path) == ([], True)
+    monkeypatch.setattr(commons, "near", lambda *_, **__: [])
+    assert referee._gather(good(), tmp_path) == ([], False)
+    assert referee.decide(job(), drawn(photos=[], busy=True))["state"] == "later" and referee.decide(job(), drawn(photos=[]))["state"] == "person"
+    (tmp_path / "drawn.json").write_text(json.dumps(drawn(photos=[], busy=True)))
+    monkeypatch.setattr(referee, "judge", lambda *_: pytest.fail("a judge was asked without photos"))
+    referee.main(["judge", "--dir", str(tmp_path)])
+    assert not (tmp_path / "verdict.json").exists()
+
+
 def test_a_place_grown_over_the_limit_can_still_be_improved_but_not_made_heavier(monkeypatch):
     part = {"is": "column", "of": "stone", "colour": "#b8946a", "order": "corinthian", "wide": 1.5, "tall": 12.9, "at": [0, 0, 0]}
     thing = lambda n: {"thing": "Colonnade", "at": "35.1690,-5.2634", "why": "x", "parts": [part] * n}
