@@ -337,6 +337,12 @@ const TERRACES: [RegExp, number][] = [
 function terraced(plot: Plot): number {
   const cc = plot.kit.cc, { lat, lon } = plot.frame;
   if (plot.living === 'country') return 0;
+  if (plot.old) { // (its own kit says it better than its country: Lijiang is all tiles, in a land of flat roofs)
+    const known = own(plot.kit);
+    let flat = 0, all = 0;
+    for (const k of plot.kit.houses) if (known.has(k.family)) { all += k.share; if (k.roof === 'flat') flat += k.share; }
+    return all && flat < 0.3 * all ? 0 : TERRACES.find(([c]) => c.test(cc))?.[1] ?? 0;
+  }
   // (the rainy coast of Kerala and Goa is tiled, and so are the hills)
   if (cc === 'IN' && ((lat < 16 && lon < 76.7) || lat > 30.9 || lon > 91)) return 0.35;
   return TERRACES.find(([c]) => c.test(cc))?.[1] ?? 0;
