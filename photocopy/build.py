@@ -20,7 +20,7 @@ import numpy as np
 import shapely
 from scipy import ndimage, special
 
-from . import __version__, above, apron, armour, bigwall, blocks, bridges, cliffs, close, coast, column, dossier, doubt, drywall, elevated, embank, falls, flora, foreshore, fronts, garden, geo, infill, kerbside, knolls, library, life, net, paving, plants, quays, relief, rills, roads, ruins, shelf, ships, solid, spans, stairs, strata, suburb, surface, talus, things, touches, tract, trees, upright, views, water
+from . import __version__, above, apron, armour, bigwall, blocks, bridges, cliffs, close, coast, column, dossier, doubt, drywall, elevated, embank, falls, flora, foreshore, fronts, garden, geo, infill, kerbside, knolls, library, life, net, paving, plants, quays, relief, rills, roads, ruins, shelf, ships, solid, spans, stairs, strata, sturdy, suburb, surface, talus, things, touches, tract, trees, upright, views, water
 from . import buildings as B
 from .almanac import nature
 from .raster import Grid, fill
