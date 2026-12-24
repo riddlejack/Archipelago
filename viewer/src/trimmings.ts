@@ -238,12 +238,12 @@ export class Trimmings {
           const d = oneMinus(abs(side)).mul(size).mul(0.5), r = min(min(size.x, min(size.y, size.z)).mul(0.28), 0.014), e = oneMinus(clamp(d.div(r), 0, 1)).mul(oneMinus(abs(nl))).mul(smoothstep(0.6, 2, r.div(dist.mul(0.0013))));
           n.assign(normalize(n.add(T.mul(e.x.mul(side.x.sign()))).add(B.mul(e.y.mul(side.y.sign()))).add(O.mul(e.z.mul(side.z.sign())))));
         });
-        const ax = abs(nl), at = select(ax.z.greaterThan(0.5), local.xy, select(ax.x.greaterThan(0.5), local.zy, local.xz)).add(vec2(seed.mul(7), seed.mul(13)));
-        const wood = is(SKIN.timber), lay = select(wood, float(15), select(is(SKIN.stucco), float(18), select(is(SKIN.brick), float(16), float(23))));
-        const s = sampleLayer(L, select(wood, select(size.x.greaterThan(size.y), at.yx, at), at).div(select(wood, float(1.1), float(1.7))), int(lay.add(0.5))), amt = select(skin.greaterThan(0.5).and(skin.lessThan(2.5)).or(skin.greaterThan(4.5).and(skin.lessThan(9.5))), float(0.9), float(0)).mul(smoothstep(60, 15, dist)).toVar();
+        const ax = abs(nl), rubble = is(SKIN.rubble), at = select(rubble, vec2(dot(p, select(ax.z.greaterThan(0.5), T, O)), p.y), select(ax.z.greaterThan(0.5), local.xy, select(ax.x.greaterThan(0.5), local.zy, local.xz)).add(vec2(seed.mul(7), seed.mul(13)))); // (masonry runs on from one step of a flight to the next)
+        const wood = is(SKIN.timber), lay = select(wood, float(15), select(is(SKIN.stucco), float(18), select(is(SKIN.brick), float(16), select(rubble, float(24), float(23)))));
+        const s = sampleLayer(L, select(wood, select(size.x.greaterThan(size.y), at.yx, at), at).div(select(wood, float(1.1), float(1.7))), int(lay.add(0.5))), amt = select(skin.greaterThan(0.5).and(skin.lessThan(2.5)).or(skin.greaterThan(4.5).and(skin.lessThan(9.5))).or(rubble), float(0.9), float(0)).mul(smoothstep(60, 15, dist)).toVar();
         col.mulAssign(mix(vec3(1), s.tint, amt));
         rough.assign(mix(rough, s.relief.z, amt));
-        const deep = amt.mul(select(wood.or(is(SKIN.brick)), float(0.6), float(0.14))); // sills and bands are of rubbed stone or smooth render
+        const deep = amt.mul(select(wood.or(is(SKIN.brick)), float(0.6), select(rubble, float(0.9), float(0.14)))); // sills and bands are of rubbed stone or smooth render
         n.assign(normalize(n.add(T.mul(s.relief.x.mul(deep))).sub(B.mul(s.relief.y.mul(deep)))));
         If(is(SKIN.iron), () => { rough.assign(0.48); });
         // a shutter: slats in a frame, each with its lower edge out, and the dark between them

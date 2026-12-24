@@ -427,13 +427,15 @@ def test_brooklyns_roads_end_against_steel():
     assert laid == [False, True]
 
 
-def test_tower_bridges_high_walks_are_a_close_lattice():
+def test_tower_bridges_high_walks_have_one_cross_to_a_bay():
+    """Counted on photographs from the river: thirty-two panels along the foot of each side, and over every one of them one wide cross."""
     b = bridge(L=326.0, half=9.0, piers=[125.0, 213.0], **facts("tower bridge"))
     M = built(b, greats.tower_bridge)
     ends = np.array([[*m[:3], *m[4:7]] for m in M.members], float)
     h0, h1 = ends[:, 1] - 70, ends[:, 4] - 70
-    leaning = (np.minimum(h0, h1) > 30.4) & (np.maximum(h0, h1) < 34.3) & (np.abs(h1 - h0) > 3)
-    assert leaning.sum() > 4 * 2 * 50  # four sides, two ways, more than fifty of each
+    leaning = (np.minimum(h0, h1) > 30.4) & (np.maximum(h0, h1) < 34.3) & (np.abs(h1 - h0) > 2.7)
+    assert leaning.sum() / (4 * 2) == 40  # four sides, two ways (this one spans 77 m, the real one 61)
+
 
 
 def test_openings_cut_in_a_gable_let_light_through():
@@ -459,7 +461,7 @@ def test_tower_bridges_hangers_land_behind_the_parapet():
     m = np.array([[*q[:3], *q[4:7], q[3], q[8]] for q in M.members], float)
     v = m[:, 0] * -.8 + m[:, 2] * .6
     high, up = np.abs(m[:, 4] - m[:, 1]), np.hypot(m[:, 0] - m[:, 3], m[:, 2] - m[:, 5]) < .01
-    rods = (m[:, 7] == kit.ROD) & up & (high > 3) & (np.abs(m[:, 6] - .15) < .01)
+    rods = (m[:, 7] == kit.ROD) & up & (high > 3) & (np.abs(m[:, 6] - greats.HANGER) < .01)
     assert rods.sum() > 30 and np.abs(v[rods]).max() < 8.7  # the parapet stands at 9
     assert m[rods][:, [1, 4]].min() >= 70  # and none hangs down over the edge
 
@@ -480,8 +482,8 @@ def test_the_galata_bridge_has_a_floor_beneath_and_an_opening():
     assert P[:, 1].max() > b.deck(245) + 9  # the towers
 
 
-def test_golden_gates_struts_have_eight_folds():
-    """Counted on photographs from its footway: eight ridges on either face of a cross beam, two metres and more apart."""
+def test_golden_gates_struts_have_ten_folds():
+    """Counted on photographs from its footway: nine points show on either face of a cross beam, a little under two metres apart."""
     b = bridge(L=2737.0, **facts("golden gate bridge"))
     M = kit.Kit(kit.skins(FAMILIES["church"]))
     t0 = 600.0
@@ -491,4 +493,4 @@ def test_golden_gates_struts_have_eight_folds():
     along, across = P @ np.array([at.d[0], 0, at.d[1]]), P @ np.array([at.n[0], 0, at.n[1]])
     there = (P[:, 1] > .23 * 152) & (P[:, 1] < .30 * 152) & (np.abs(across) < 9.4) & (along > 0)
     ridge = there & (along > along[there].max() - .02)
-    assert len(np.unique(across[ridge].round(1))) in (7, 8)  # (the outermost may lie behind a leg's edge)
+    assert len(np.unique(across[ridge].round(1))) in (9, 10)  # (the outermost may lie behind a leg's edge)

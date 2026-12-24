@@ -75,7 +75,7 @@ export class Furniture {
   private readonly clocks: { g: Signal; phase: 0 | 1; width: number }[] = [];
   private readonly taken = new Cells<{ x: number; z: number; r: number; lamp: boolean }>(16);
   private readonly paths = new Cells<{ x: number; z: number; dx: number; dz: number; half: number }>(8);
-  readonly glow: Glow;
+  glow!: Glow;
   private halo: THREE.Mesh | null = null;
   private maps: Maps | null = null;
   private readonly posts: Post[] = [];
@@ -88,39 +88,59 @@ export class Furniture {
   /** where the benches stand, for whoever sits on them */
   readonly benches: { x: number; y: number; z: number; yaw: number }[] = [];
 
-  constructor(readonly doc: WorldDoc, readonly ground: Ground & { /** how far the pavement stands over the road here */ lift?(x: number, z: number): number; /** is there a bridge overhead? */ under?(x: number, z: number): boolean; /** the earth that lies about */ lying?: Floor | null }, private readonly sky: Sky, readonly roads: Roads, private readonly walks: Walks, readonly built: Built, trunks: [number, number][] = [], slots: Slot[] = [], rows: Rows | null = null, bikes: Set<number> = new Set(), stations: Station[] = []) {
+  constructor(readonly doc: WorldDoc, readonly ground: Ground & { /** how far the pavement stands over the road here */ lift?(x: number, z: number): number; /** is there a bridge overhead? */ under?(x: number, z: number): boolean; /** the earth that lies about */ lying?: Floor | null }, private readonly sky: Sky, readonly roads: Roads, private readonly walks: Walks, readonly built: Built) {
     this.cc = (doc.place.cc ?? '').toUpperCase();
     this.rc = (doc.place.rc ?? '').toUpperCase();
     this.keep = roads.left ? -1 : 1;
     this.side = sideOf(doc, roads.left);
     this.signs = new Signs(this);
-    for (const w of walks.walks) for (let s = 0; s <= w.len; s += 2) { along(w, s, this.p); this.paths.add(this.p.x, this.p.z, { ...this.p, half: w.half }); }
+  }
+
+  /** Put everything where it belongs, and make it; it can be put down at every `yield` (breath.ts). */
+  *place(trunks: [number, number][] = [], slots: Slot[] = [], rows: Rows | null = null, bikes: Set<number> = new Set(), stations: Station[] = []): Generator<void, void> {
+    const { doc, built } = this;
+    for (const w of this.walks.walks) for (let s = 0; s <= w.len; s += 2) { along(w, s, this.p); this.paths.add(this.p.x, this.p.z, { ...this.p, half: w.half }); }
+    yield;
     for (const [x, z] of trunks) this.take(x, z, 0.35);
     this.mapped();
+    yield;
     for (const q of stations) this.station(q);
     this.signals();
+    yield;
     this.signs.lay();
+    yield;
     this.poles();
+    yield;
     this.fill();
+    yield;
     if (rows) this.twoWheelers(rows, slots, bikes);
+    yield;
     openRoad(this);
+    yield;
     this.pavement();
+    yield;
     this.lids();
+    yield;
     this.pits(trunks);
-
-    this.glow = new Glow(sky, this.clocks.length, this.side.american);
+    yield;
+    this.glow = new Glow(this.sky, this.clocks.length, this.side.american);
     const mat = propMaterial(this.glow), glass = propMaterial(this.glow, true);
-    for (const [k, s] of this.stocks) s.build(k === 'glass' ? glass : mat, this.group);
+    for (const [k, s] of this.stocks) { s.build(k === 'glass' ? glass : mat, this.group); yield; }
     for (const g of this.whole) { const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.castShadow = m.receiveShadow = true; this.group.add(m); }
     this.signs.build();
+    yield;
     if (this.lines.length) this.group.add(wires(this.lines, this.glow));
     if (this.covers.length) this.group.add(plates(this.covers, this.cc, this.ground.lying));
+    yield;
     if (this.sheets.length) this.group.add(sheets(this.sheets));
     const dirty: Foot[] = [];
     for (const [kind, s] of this.stocks) { const r = FOOT.find(([k]) => k.test(kind))?.[1]; if (r) for (let i = 0; i < s.at.length; i += 4) dirty.push({ x: s.at[i], y: s.at[i + 1], z: s.at[i + 2], r, seed: hash(i, 91) }); }
     if (dirty.length) this.group.add(feet(dirty));
+    yield;
     if (this.posts.length) this.group.add((this.maps = new Maps(doc, this.posts, (x, z) => built.solid(x, z))).mesh);
+    yield;
     if (this.glows.length) { this.halo = halos(this.glows, this.glow); this.group.add(this.halo); }
+    yield;
     this.lights.push(...fountainLights(doc.fountains));
     if (this.lights.length || paned()) castLamps(this.lights, doc.rings[0]);
   }
