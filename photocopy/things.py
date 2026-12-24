@@ -1176,6 +1176,10 @@ def treads(w, n: int = 2048) -> np.ndarray | None:
                 up = np.full((n, n), -1e4, np.float32) if up is None else up
                 y = a[1] - (v[0] * (X - a[0]) + v[2] * (Z - a[2])) / v[1]
                 up[j0:j1, i0:i1] = np.maximum(up[j0:j1, i0:i1], np.where(in_, y, -1e4))
+    if w.data.get("sunk") is not None:  # and the steps, whose ground lies out of sight under them
+        from . import stairs
+        climbs = stairs.treads(w, *np.meshgrid(left[0] + (np.arange(n) + .5) * cell, left[1] + (np.arange(n) + .5) * cell))
+        up = climbs if up is None else np.maximum(up, climbs)
     if up is None:
         return None
     r, c = np.nonzero(up > -1e3)
