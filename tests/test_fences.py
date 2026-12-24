@@ -59,6 +59,13 @@ def test_none_is_drawn_over_a_railing_or_a_wall_that_stands_already():
     assert fences.lines(_world(_line("fence", line)))
 
 
+def test_a_wall_the_map_draws_along_a_bridge_is_the_bridges_own_parapet():
+    deck = type("Deck", (), {"outline": shapely.box(-30, -8, 30, 8)})()
+    line = [(-30, 8.2), (30, 8.2)]
+    assert fences.lines(_world(_line("wall", line)))
+    assert not fences.lines(_world(_line("wall", line), bridges=[deck]))
+
+
 def test_posts_stand_at_ends_and_bends_and_no_further_apart_than_told():
     p = fences.posts(np.array([(0., 0), (10, 0), (10, 7)]), 3.)
     gap = np.hypot(*np.diff(p, axis=0).T)

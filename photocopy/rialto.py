@@ -70,8 +70,8 @@ def settle(w, B) -> None:
     turn = np.array([-t[1], t[0]])
     water = float(first.more.get("water") if first.more.get("water") is not None else first.low.min())
     crown = water + CROWN
-    street = [[float(q.y[i]) for q in (pair if pair[0] is not pair[1] else (first,)) for i in (0, -1) if ((q.c[i] - mid) @ t) * e > 0] for e in (-1, 1)]
-    bank = [float(np.clip((np.median(h) if h else water + 1.3) - crown, -6.7, -5.4)) for h in street]
+    side, out = np.array([-9.5, -4.5, 0, 4.5, 9.5]), np.array([3.5, 5, 7])
+    bank = [float(np.clip(np.median(w.height(*(mid + t * (e * (ROWS + out[:, None, None])) + turn * side[None, :, None]).reshape(-1, 2).T)) + .04 - crown, water + .35 - crown, -5.4)) for e in (-1, 1)]
     left, right = ([(e * a, y, z) for a, y, z in _treads(h)] for e, h in zip((-1, 1), bank))
     far = [_end(h)[0] for h in bank]
     at = [(-far[0] - .5, left[-1][2])] + [q for a, y, z in left[::-1] for q in ((a - .03, z), (a, y))] + [q for a, y, z in right for q in ((a, y), (a + .03, z))] + [(far[1] + .5, right[-1][2])]
@@ -159,6 +159,13 @@ def rialto(M, b, where, rng):
                 quad(M, [at(e * SPAN / 2, z, h) for z, h in ((-FACE, bed), (FACE, bed), (FACE, wet + .02), (-FACE, wet + .02))], (-e * at.d[0], 0, -e * at.d[1]), BLANK)
 
 
+def _curved(M, X, N, kind):
+    """A curved surface that shows the side its normals point to, whichever way its rows run."""
+    if np.cross(X[1, 0] - X[0, 0], X[0, 1] - X[0, 0]) @ N[0, 0] < 0:
+        X, N = X[::-1], N[::-1]
+    o.sheet(M, X, N, kind)
+
+
 def _stairs(M, at, bank):
     """A white stone along the edge of every step."""
     with wearing(M, TRIM=(K.STONE, "#c3beb3", WHOLE)):
@@ -166,6 +173,17 @@ def _stairs(M, at, bank):
             for a, y, z in _treads(h):
                 for v0, v1 in ((-FACE + .2, -FRONT), (-BACK, BACK), (FRONT, FACE - .2)) if a < ROWS else ((-FACE + .2, FACE - .2),):
                     block(M, at, *sorted((e * (a - .13), e * (a + .035))), v0, v1, z - .02, y + .012, TRIM)
+    # the landings are laid with big slabs of gray trachyte, as the streets of the town are
+    cuts = [(-FLAT, FLAT, 0.0)] + [(*sorted((e * (FLAT + k * BAY + (STEPS - 1) * TREAD + .035), e * (FLAT + (k + 1) * BAY - .13))), -(k + 1) * DROP) for e in (1, -1) for k in range(6)]
+    for a0, a1, y in cuts:
+        for v0, v1 in ((-FACE + .2, -FRONT), (-BACK, BACK), (FRONT, FACE - .2)) if a1 - a0 < 2 * FLAT else ((-FACE + .2, FACE - .2),):
+            n, m = max(1, round((v1 - v0) / 1.1)), max(1, round((a1 - a0) / 1.6))
+            for i in range(n):
+                for j in range(m):
+                    x0, x1 = (a0 + (a1 - a0) * (j + s) / m for s in (0, 1))
+                    z0, z1 = (v0 + (v1 - v0) * (i + s) / n for s in (0, 1))
+                    with wearing(M, LEVEL=(K.STONE, _shade("#7b7a77", 1 + .16 * (((i * 7 + j * 3 + round(a0 * 5)) % 11) / 10 - .5)), WHOLE)):
+                        quad(M, [at(x, z, y + .010) for x, z in ((x0 + .006, z0 + .006), (x1 - .006, z0 + .006), (x1 - .006, z1 - .006), (x0 + .006, z1 - .006))], (0, 1, 0), LEVEL)
 
 
 def _balustrade(M, at, P, face, f, knee, level, L):
@@ -228,7 +246,7 @@ def _row(M, at, P, f, e, L, stone, dark, rng):
         X = np.array([[P(e * a, walk(a) + 5.5 + r, q) for q, r in zip(v, rise)] for a in np.linspace(a0, a1, 7)])
         g = np.gradient(rise, v)
         N = np.array([[(-(at.n * f * s)[0], 1.0, -(at.n * f * s)[1]) for s in g]] * 7)
-        o.sheet(M, X, N / np.linalg.norm(N, axis=-1, keepdims=True), SHEET)
+        _curved(M, X, N / np.linalg.norm(N, axis=-1, keepdims=True), SHEET)
         for t in _triangles(np.column_stack([v, rise])):
             quad(M, [P(e * a1, walk(a1) + 5.5 + h, q) for q, h in t], (float(d[0]), 0.0, float(d[1])), SHEET)
         for a in np.arange(a0 + .4, a1, .9):
@@ -246,8 +264,10 @@ def _shop(M, Q, face, c, y, walk, dark, rng, inner):
             quad(M, [Q(x, h, -.36) for x, h in t], face, TIMBER)
     with wearing(M, TIMBER=dark):
         for h in np.arange(.06, w - .12, .115):  # louvres
-            q, r = (math.sqrt(w * w - k * k) - .01 for k in (h, h + .10))
+            q, r = (math.sqrt(w * w - k * k) - .04 for k in (h, h + .10))
             quad(M, [Q(c - q, spring + h, -.24), Q(c + q, spring + h, -.24), Q(c + r, spring + h + .10, -.33), Q(c - r, spring + h + .10, -.33)], (face[0], .6, face[2]), TIMBER)
+        hoop = shapely.Point(c, spring)
+        pierced(M, Q, face, hoop.buffer(w, quad_segs=10).difference(hoop.buffer(w - .11, quad_segs=10)).intersection(shapely.box(c - w, spring, c + w, spring + w)), -.18, -.36, TIMBER)
         for x in (-.45, .45):
             pierced(M, Q, face, shapely.box(c + x - .045, spring, c + x + .045, spring + math.sqrt(w * w - .25)), -.20, -.34, TIMBER)
     pierced(M, Q, face, shapely.box(c - w, spring - .15, c + w, spring), .10, -.40)
@@ -315,7 +335,7 @@ def _portico(M, at, P, face, f, stone):
     t, v = np.linspace(0, math.pi, 21), np.linspace(z0, z1, 5)
     X = np.array([[P(GATE * math.cos(k), SPRING + GATE * math.sin(k), z) for z in v] for k in t])
     N = np.array([[(-math.cos(k) * at.d[0], -math.sin(k), -math.cos(k) * at.d[1])] * len(v) for k in t])
-    o.sheet(M, X, N, BLANK)
+    _curved(M, X, N, BLANK)
     # the gable's cornice, which carries the roof
     for e in (1, -1):
         for up, thick, more, kind, col in ((.0, .20, .30, TRIM, None), (.20, .14, .46, TRIM, None), (.34, .05, .50, SHEET, LEAD)):
