@@ -636,6 +636,9 @@ def draw_in(w, by: float = .2) -> None:
     out = k[i[m], 2:4]
     off = ((P[m, :2] - k[i[m], :2]) * out).sum(1)
     P[m, :2] -= out * np.maximum(off + by, 0)[:, None].astype(P.dtype)
+    T = road[1]
+    a, b = P[T[:, 1], :2] - P[T[:, 0], :2], P[T[:, 2], :2] - P[T[:, 0], :2]
+    w.data["carriage"] = (P, T[a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0] < 0], *road[2:])  # slivers at the kerb that this turned over
 
 
 def _broad(w, at: np.ndarray, out: np.ndarray) -> np.ndarray:

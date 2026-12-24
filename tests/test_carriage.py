@@ -26,7 +26,7 @@ def triangles(P, T):
 
 
 def test_it_covers_the_road_once_and_looks_up():
-    w, P, T, rows = laid()
+    w, P, T, rows = laid("GB")
     t = triangles(P, T)
     a, b = P[T[:, 1], :2] - P[T[:, 0], :2], P[T[:, 2], :2] - P[T[:, 0], :2]
     assert (a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0] < 0).all()
@@ -35,16 +35,25 @@ def test_it_covers_the_road_once_and_looks_up():
     whole = road_.asphalt.intersection(road_.box)
     assert shapely.union_all(t).symmetric_difference(whole).area < .01 * whole.area
     assert shapely.area(t).sum() == pytest.approx(whole.area, rel=.01)  # nothing lies twice
+    w, P, T, rows = laid("US")  # a suburb: there the tar ends a hand's breadth inside, under a broad gutter
+    t = triangles(P, T)
+    a, b = P[T[:, 1], :2] - P[T[:, 0], :2], P[T[:, 2], :2] - P[T[:, 0], :2]
+    assert (a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0] < 0).all()
+    road_ = paving.Plan(w)
+    paving.kerbs(w, road_)
+    whole = road_.asphalt.intersection(road_.box)
+    assert .93 * whole.area < shapely.area(t).sum() < .97 * whole.area
 
 
-def test_every_point_knows_where_it_is_on_its_street():
-    w, P, T, rows = laid()
+@pytest.mark.parametrize("cc, off", [("GB", .05), ("US", .21)])  # (drawn in under the gutter of a suburb)
+def test_every_point_knows_where_it_is_on_its_street(cc, off):
+    w, P, T, rows = laid(cc)
     own = P[P[:, 8] != carriage.CODE["junction"]]
     assert (abs(own[:, 5]) <= own[:, 6] + .55).all()
     line = shapely.union_all([s.geom for s in w.data["near"]["segment"][:4]])
     near = np.hypot(*own[:, :2].T) > 8
     d = shapely.distance(shapely.points(own[near, :2].astype(float)), line)
-    assert abs(d - abs(own[near, 4])).max() < .05
+    assert abs(d - abs(own[near, 4])).max() < off
     assert own[:, 7].min() >= 0 and P[:, 9].max() < len(rows)
 
 
