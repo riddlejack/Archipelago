@@ -64,10 +64,15 @@ export const asidesOf = (doc: WorldDoc): Aside[] => [...asides(doc.buildings?.sh
 /** the plastic of a lit board and what is written on it */
 const BOXES: [Rgb, Rgb][] = [[[0.80, 0.79, 0.75], [0.36, 0.012, 0.012]], [[0.80, 0.79, 0.75], [0.015, 0.015, 0.02]], [[0.80, 0.79, 0.75], [0.012, 0.04, 0.22]], [[0.50, 0.015, 0.015], [0.85, 0.84, 0.80]], [[0.02, 0.02, 0.022], [0.80, 0.72, 0.45]], [[0.72, 0.44, 0.02], [0.10, 0.01, 0.01]], [[0.012, 0.10, 0.36], [0.85, 0.85, 0.83]], [[0.015, 0.20, 0.08], [0.85, 0.85, 0.80]]];
 
+/** Paper on a wall, bleached by some weeks of sun, and what is printed on it. */
+const BILLS: Rgb[] = [[0.62, 0.60, 0.53], [0.66, 0.60, 0.30], [0.60, 0.42, 0.36], [0.40, 0.52, 0.56], [0.64, 0.63, 0.58]], INKS: Rgb[] = [[0.42, 0.06, 0.04], [0.05, 0.10, 0.28], [0.07, 0.07, 0.07], [0.10, 0.26, 0.10], [0.50, 0.24, 0.03]];
+
 export class Layout {
   private readonly small = new Map<number, number[]>();
   private readonly over = new Map<number, number[]>();
   private readonly cc: string;
+  /** a hot dry corner of America, where many shops keep the sun off the pavement with a roof, as Australian ones do */
+  private readonly desert: boolean;
   private readonly shut: number;
   private readonly rails: number[];
   /** the houses that have a fire escape, by what tells one from another: its back has a record of its own (photocopy/flanks.py) */
@@ -81,6 +86,7 @@ export class Layout {
 
   constructor(private readonly doc: WorldDoc, private readonly rows: Float32Array, private readonly F: Float32Array, private readonly stride: number, private readonly ground: Place, private readonly solid: (x: number, z: number) => boolean) {
     this.cc = (doc.place.cc ?? '').toUpperCase();
+    this.desert = this.cc === 'US' && doc.anchor.lat < 37.5 && doc.anchor.lon < -98 && doc.anchor.lon > -116.8;
     asidesOf(doc).forEach((a, i) => { const to = a.up ? this.over : this.small; to.set(a.shop, [...(to.get(a.shop) ?? []), (doc.buildings?.shops.length ?? 0) + i]); });
     this.shut = shutBy(doc);
     [this.down] = rollers(doc);
@@ -164,6 +170,7 @@ export class Layout {
     if (w.low === LOBBY && w.face === FRONT) this.lobby();
     if (w.face === FRONT && w.door >= 0 && (w.low === HOUSE || w.low === GARAGE)) this.door();
     this.pipes(taken);
+    this.odds();
     this.roof();
   }
 
@@ -354,6 +361,53 @@ export class Layout {
     for (let y = foot + 1; y < top - 0.6; y += 2.1) this.put('ledge', u, y, 0, 0.14, 0.04, 0.16, dim(c, 0.8), SKIN.iron, 45);
   }
 
+  /** What hangs on a plain wall within reach: the meter and its pipe, a grating, a cable from house to house, and where walls are free to all, bills. */
+  private odds(): void {
+    const { w } = this, f = w.f, low = w.first > w.ground + 1 ? -1 : 0, high = low ? w.first - w.ground : w.storey;
+    if (f.type || high < 2.3 || w.L < 2.2 || w.low === SHOPS || w.low === LOBBY) return;
+    // the stretches between its windows and doors
+    const holes: [number, number][] = [];
+    if (w.bays > 0 && (!low || w.low === HOUSE || w.low === GARAGE)) for (let i = 0; i < w.bays; i++) {
+      if (i === w.door || (low && w.low === GARAGE)) { holes.push([(i + 0.5) * w.bw - 0.9, (i + 0.5) * w.bw + 0.9]); continue; }
+      if (!low && i < 24 && (w.mask >> i) & 1 || !kept(w, i, low)) continue;
+      const o = windowAt(w, i, low, opening(w, low < 0));
+      holes.push([o.u - o.ww / 2 - 0.15, o.u + o.ww / 2 + 0.15]);
+    }
+    holes.push([w.L - 0.35, 1e9]); holes.sort((a, b) => a[0] - b[0]);
+    const free = SPLIT.has(this.cc) && !/^(JP|KR|TW|SG|AE|QA|BH|OM|KW)$/.test(this.cc), top = w.ground + high, casing: Rgb[] = [[0.36, 0.36, 0.34], [0.52, 0.51, 0.47], [0.24, 0.27, 0.27], f.wall as Rgb];
+    let from = 0.35, met = 0;
+    for (const [a, b] of holes) {
+      const wide = a - from, n = Math.floor(wide / 3.6 + 0.6);
+      for (let i = 0; i < n; i++) {
+        const u = from + ((i + 0.5) * wide) / n, k = Math.round(u * 7), r = this.r(210, k), v = this.r(211, k);
+        if (wide < 0.8 || !this.free(u - 0.4, u + 0.4, 0.4)) continue;
+        const g = this.level(u, 0.3), c = casing[Math.floor(this.r(212, k) * casing.length)];
+        if (r < 0.34 && met < 2) { // a meter, with what feeds it
+          met++;
+          this.put('box', u, g + 0.95 + 0.4 * v, 0, 0.34 + 0.2 * v, 0.46, 0.15, c, SKIN.plain, 55);
+          this.put('ledge', u, g + 1.05 + 0.4 * v, 0.15, 0.2, 0.12, 0.004, [0.05, 0.05, 0.05], SKIN.plain, 25);
+          this.put('pole', u + 0.05, v < 0.6 ? g + 1.4 + 0.4 * v : g, 0.03, 0.022, v < 0.6 ? Math.max(0.4, top - g - 1.5 - 0.4 * v) : 1 + 0.4 * v, 0.022, dim(c, 0.8), SKIN.plain, 40);
+        } else if (r < 0.52) { // the breath of a kitchen or a cellar
+          const y = v < 0.5 ? g + 0.22 : g + Math.min(high - 0.35, 2.35);
+          this.put('ledge', u, y, 0, 0.30, 0.20, 0.018, dim(c, 0.9), SKIN.plain, 40);
+          for (let q = 0; q < 4; q++) this.put('ledge', u, y + 0.03 + q * 0.043, 0.016, 0.24, 0.016, 0.004, [0.02, 0.02, 0.02], SKIN.plain, 14);
+        } else if (r < (free ? 0.86 : 0.6) && wide > 1.4) { // bills, in a row or alone, the new one over the old
+          const many = 1 + Math.floor(v * Math.min(4, wide / n / 0.6)), size = 0.36 + 0.16 * this.r(213, k);
+          for (let q = 0; q < many; q++) {
+            const at = u + (q - (many - 1) / 2) * (size + 0.05), t = this.r(214, k * 5 + q), y = g + 1.15 + 0.3 * v + 0.06 * (t - 0.5), tone = BILLS[Math.floor(this.r(215, k + (v < 0.5 ? 0 : q)) * BILLS.length)];
+            this.put('ledge', at, y, 0.002, size, size * 1.42, 0.004 + 0.002 * q, tone, SKIN.plain, 60);
+            this.put('ledge', at, y + size * 1.0, 0.007 + 0.002 * q, size * 0.8, size * 0.2, 0.002, INKS[Math.floor(t * INKS.length)], SKIN.plain, 45);
+            this.put('ledge', at, y + size * 0.36, 0.007 + 0.002 * q, size * (0.5 + 0.3 * t), size * 0.5, 0.002, INKS[Math.floor(((t * 7) % 1) * INKS.length)], SKIN.plain, 45);
+            for (let l = 0; l < 3; l++) this.put('ledge', at, y + size * (0.08 + 0.08 * l), 0.007 + 0.002 * q, size * (0.7 - 0.12 * l), size * 0.03, 0.002, [0.06, 0.06, 0.07], SKIN.plain, 18);
+          }
+        }
+      }
+      from = Math.max(from, b);
+    }
+    // (where wires run along the fronts, not under the street)
+    if (free && w.L > 3 && this.house(41) < 0.6) for (let q = 0; q < 2; q++) this.put('ledge', w.L / 2, top - 0.16 - 0.07 * q - 0.05 * this.r(216, q), 0.012, w.L, 0.018, 0.018, [0.03, 0.03, 0.03], SKIN.plain, 45);
+  }
+
   // -------------------------------------------------------------------------------------------------------------- roofs
 
   private roof(): void {
@@ -389,8 +443,11 @@ export class Layout {
       if (grand) for (const e of [-1, 1]) this.put('bracket', u + e * (dw + 0.13), head - 0.36, 0, 0.13, 0.38, 0.34, f.trim, stone, 70);
     }
     if (f.surround >= 2 && this.house(40) < 0.6) for (const e of [-1, 1]) this.put('ledge', u + e * (dw + 0.09), sill, 0, 0.17, Math.min(dh + 0.6, w.first - sill - 0.04), 0.07, f.trim, stone, 60);
-    if (this.house(41) < (!this.cc || CARRIAGE.has(this.cc) ? 0.62 : 0.14)) {
-      const two = this.house(42) < 0.35, y = sill + 1.75;
+    // a warehouse that is flats and offices now has an awning out over its steps, and a lamp on either side
+    const loft = w.face === FRONT && f.type === 0 && w.storey > 3.55 && w.floors >= 4 && (this.cc === 'US' || this.cc === 'CA') && w.L > 14;
+    if (loft && this.house(96) < 0.7) this.marquee(u, Math.max(sill + dh + 0.12, this.level(u, 1.8) + 2.5), wide + 0.5, 2.2);
+    if (loft || this.house(41) < (!this.cc || CARRIAGE.has(this.cc) ? 0.62 : 0.14)) {
+      const two = loft || this.house(42) < 0.35, y = sill + 1.75;
       for (const e of two ? [-1, 1] : [this.house(43) < 0.5 ? -1 : 1]) {
         const v = u + e * (dw + 0.36);
         if (v < 0.12 || v > w.L - 0.12) continue;
@@ -408,17 +465,23 @@ export class Layout {
     }
   }
 
+  /** An awning on poles from a door out over the pavement. False where there is no room for one. */
+  private marquee(u: number, y: number, W: number, D: number): boolean {
+    if (!this.free(u - W / 2, u + W / 2, D)) return false;
+    const c: Rgb = pick([[0.015, 0.05, 0.03], [0.02, 0.025, 0.06], [0.10, 0.012, 0.018], [0.02, 0.02, 0.022], [0.012, 0.045, 0.16]], this.house(91));
+    this.put('box', u, y, 0, W, 0.32, D, c, SKIN.plain, 130);
+    this.across('box', u, y + 0.30, D / 2, D, 0.16, W * 0.62, c, SKIN.plain, 130);
+    for (const e of [0.15 - W / 2, W / 2 - 0.15]) { const p = this.level(u + e, D - 0.12); this.put('pole', u + e, p - 0.05, D - 0.12, 0.03, y - p + 0.1, 0.03, [0.42, 0.36, 0.22], SKIN.iron, 110); }
+    return true;
+  }
+
   /** What shelters the way into a tall building: a slab on rods, or an awning on poles out over the pavement. */
   private lobby(): void {
     const { w } = this, f = w.f, zone = w.first - w.ground, many = Math.max(1, Math.floor(w.L / 4.2 + 0.5)), W = w.L / many, u = (Math.floor(many / 2) + 0.5) * W;
     if (zone < 2.9 || w.L < 5) return;
     const g = this.level(u, 1), cloth = f.type === 0 && (this.cc === 'US' || this.cc === 'CA') && this.house(90) < 0.55, y = Math.max(g + 2.55, w.first - 0.75 - (cloth ? 0.9 : 0.1));
     if (cloth) {
-      const c: Rgb = pick([[0.015, 0.05, 0.03], [0.02, 0.025, 0.06], [0.10, 0.012, 0.018], [0.02, 0.02, 0.022]], this.house(91)), D = 2.6;
-      if (!this.free(u - 1.1, u + 1.1, D)) return;
-      this.put('box', u, y, 0, 2.1, 0.32, D, c, SKIN.plain, 130);
-      this.across('box', u, y + 0.30, D / 2, D, 0.16, 1.3, c, SKIN.plain, 130);
-      for (const e of [-0.95, 0.95]) { const p = this.level(u + e, D - 0.12); this.put('pole', u + e, p - 0.05, D - 0.12, 0.03, y - p + 0.1, 0.03, [0.42, 0.36, 0.22], SKIN.iron, 110); }
+      if (!this.marquee(u, y, 2.1, 2.6)) return;
     } else {
       const wide = Math.min(w.L - 0.6, W * (this.house(92) < 0.4 ? 3 : 1) + 0.5), D = 1.5 + this.house(93) * 0.9, c: Rgb = this.house(94) < 0.5 ? mix(f.trim, [0.4, 0.39, 0.36], 0.4) : [0.06, 0.062, 0.066];
       if (!this.free(u - wide / 2, u + wide / 2, D)) return;
@@ -775,7 +838,7 @@ export class Layout {
     const { w } = this, f = w.f, many = w.units, W = w.L / many, zone = Math.min(w.first - w.ground, SHOP_HIGH), over = w.ground + zone, first = this.doc.buildings!.shop_row, list = this.doc.buildings!.shops;
     if (zone < 2.2) return;
     const lip = over < w.first - 0.01 ? 0.09 : w.floors >= 2 && f.band >= 0.7 ? 0.24 : w.mask ? 0.32 : w.balcony ? 0.23 : 0.09, y0 = over - 0.95 + 0.09, y1 = over - lip;
-    const taken = this.upstairs(w.shop - first, many), roof = ROOFED.has(this.cc) ? this.canopy(y0) : null;
+    const taken = this.upstairs(w.shop - first, many), roof = ROOFED.has(this.cc) || (this.desert && this.house(86) < 0.6) ? this.canopy(y0) : null;
     for (let i = 0; i < many; i++) {
       const row = (w.shop + i) * 16, shop = w.shop + i - first, it = list[shop];
       if (!it) continue;

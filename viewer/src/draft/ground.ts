@@ -34,6 +34,11 @@ const BUILT = new Set([ASPHALT, PAVING, COBBLE, ROOFTOP, DECK]);
 const LUM = [0.3, 0.6, 0.1];
 /** the hue of earth that people walk on: a satellite's point in a town is half roofs and trees, and tells only how light it is */
 const EARTH: Rgb = [0.30, 0.215, 0.15];
+/** Where the ground is red, deeply weathered and full of iron (ferralsols, nitisols and red luvisols on the soil map of the world): south, north, west, east. As it lies
+ *  bare beside a road in Thika. */
+const RED: Rgb = [0.30, 0.115, 0.05], IRON = [[-1.7, 1.3, 34, 38], [-4.6, 2.6, 28.8, 34], [4.6, 11, -15, 15], [-13, 4.6, 12.5, 28.8], [-16.5, -9, 28.8, 36], [-22.5, -13, 45.5, 50], [8.3, 18.6, 73.2, 76.5], [12, 18.6, 76.5, 79.6], [11.2, 15, 106.2, 108.8],
+  [-26, -20, -54, -46.8], [-20, -12.5, -53, -44], [-28, -24, -57.4, -53.5], [2, 7.5, 95.2, 99.5]];
+const iron = (lat: number, lon: number): boolean => IRON.some(([a, b, c, d]) => lat > a && lat < b && lon > c && lon < d);
 /** what shows the beds under it on a slope */
 const OPEN_LAND = new Set([SOIL, GRASS, FOREST, ROCK, GRAVEL, SCRUB]);
 
@@ -116,7 +121,7 @@ function ways(plot: Plot): Uint8Array {
 
 /** The squares from the `first` to before the `last`: the near one waits for its streets (`laid`), the others are made meanwhile (helper.ts). */
 export function ground(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wet: (Uint8Array | null)[], laid: { n: number; of: Uint8Array } | null, houses: Roofs, first: number, last: number): Grounds & { asides: { name: string; ask: Aside }[] } {
-  const { lands, kit } = plot, earthen = EARTHEN.test(plot.kit.cc), files: Files = {}, rings: Ring[] = [], classes: Uint8Array<ArrayBuffer>[] = [], asides: { name: string; ask: Aside }[] = [], low = new Uint8Array(1024 * 1024), month = kit.month, lat = plot.frame.lat, up = -plot.sea, [ex, ez] = plot.frame.corner;
+  const { lands, kit } = plot, earthen = EARTHEN.test(plot.kit.cc), red = iron(plot.frame.lat, plot.frame.lon), files: Files = {}, rings: Ring[] = [], classes: Uint8Array<ArrayBuffer>[] = [], asides: { name: string; ask: Aside }[] = [], low = new Uint8Array(1024 * 1024), month = kit.month, lat = plot.frame.lat, up = -plot.sea, [ex, ez] = plot.frame.corner;
   // where houses stand, how thick
   const roof = houses.on, H = RINGS[0].half;
   const thick = Float32Array.from(roof);
@@ -245,7 +250,7 @@ export function ground(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wet
   const pile = first <= 1 && last > 1 ? beds(plot.frame, lands[1], sats[1]) : null;
   for (let r = first; r < last; r++) {
     const l = lands[r], n = r === 0 ? 2048 : l.n;
-    asides.push({ name: `colour${r}`, ask: { sum: 'colour', k: classes[r], n, cell: (2 * l.half) / n, half: l.half, s: sats[r] ?? null, kit: city && earthen && r < 2 ? { ...kit.ground.colour, trodden: EARTH } : kit.ground.colour, ring: r, corner: plot.frame.corner, beds: r < 2 ? pile : null, h: l.h } });
+    asides.push({ name: `colour${r}`, ask: { sum: 'colour', k: classes[r], n, cell: (2 * l.half) / n, half: l.half, s: sats[r] ?? null, kit: city && (earthen || red) && r < 2 ? { ...kit.ground.colour, trodden: red ? RED : EARTH } : kit.ground.colour, ring: r, corner: plot.frame.corner, beds: r < 2 ? pile : null, h: l.h } });
     const { file, min, max } = packed(l.h, l.n);
     files[`height${r}.gzb`] = file;
     if (r < 2) asides.push({ name: `sky${r}`, ask: { sum: 'sky', h: l.h as Float32Array<ArrayBuffer>, n: l.n, cell: l.cell, roof: r === 0 ? roof : null, tall: houses.tall } });
