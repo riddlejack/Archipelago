@@ -168,3 +168,12 @@ def test_a_deck_that_goes_in_under_a_house_does_not_climb_onto_its_roof():
     assert np.ptp(bridges._under_a_roof(roof)) < .5 and np.ptp(bridges._under_a_roof(roof[::-1])) < .5
     ramp = 5 + s * .05
     assert np.array_equal(bridges._under_a_roof(ramp), ramp)
+
+
+def test_a_room_under_a_ramp_ends_below_its_low_end():
+    from photocopy.buildings import _under
+    s = np.linspace(0, 80, 41)
+    b = bridges.Bridge(s=s, c=np.column_stack([s, 0 * s]), n=np.tile([0.0, 1.0], (41, 1)), half=np.full(41, 6.0), y=6 - s * .03, low=np.zeros(41), road=(-5, 5), name=None, tags={}, kind="beam", more={})
+    b.outline = shapely.box(0, -6, 80, 6)
+    assert abs(_under(b, shapely.box(20, -5, 50, 5)) - 4.5) < .02
+    assert abs(_under(b, shapely.box(20, -5, 50, 40)) - 4.5) < .02  # only what lies beneath it counts
