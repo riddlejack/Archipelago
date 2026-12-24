@@ -7,7 +7,7 @@ from __future__ import annotations
 import numpy as np
 from scipy import ndimage
 
-from . import surface
+from . import flora, surface
 
 SHEER, REST = 1.15, .55  # slopes: rock falls from what is steeper than the first, and rolls on over what is steeper than the second
 FAR = 420.0  # metres it rolls at most
@@ -37,8 +37,8 @@ def _roll(slope, gx, gz, cell: float, i, j, gives, seen, share: np.ndarray | Non
         x, z = x - u + v * k, z - v - u * k
 
 
-def heap(h: np.ndarray, cell: float, bare: np.ndarray) -> np.ndarray:
-    """How thickly the fallen rock lies in each square, 0 to 1. `bare` is the share of it that is rock and not soil."""
+def heap(h: np.ndarray, cell: float, bare: np.ndarray, least: float = .12) -> np.ndarray:
+    """How thickly the fallen rock lies in each square, 0 to 1. `bare` is the share of it that is rock and not soil, `least` how much lies between two fans of it for one in the middle."""
     gz, gx = np.gradient(ndimage.gaussian_filter(h, max(.6, 3 / cell)), cell)
     slope = np.hypot(gx, gz)
     j, i = np.nonzero((slope > SHEER) & (bare > .2))
@@ -51,7 +51,7 @@ def heap(h: np.ndarray, cell: float, bare: np.ndarray) -> np.ndarray:
     gone = np.zeros_like(out)
     _roll(slope, gx, gz, cell, i, j, gives, lambda a, b, t, go, g: np.add.at(gone, (b[t >= SHEER], a[t >= SHEER]), g[t >= SHEER]))
     gone = ndimage.gaussian_filter(gone, 4 / cell)
-    share = np.clip((gone / np.maximum(ndimage.gaussian_filter(gone, 45 / cell), 1e-3)) ** 1.5, .12, 3)
+    share = np.clip((gone / np.maximum(ndimage.gaussian_filter(gone, 45 / cell), 1e-3)) ** 1.5, least, 3)
 
     def rest(a, b, t, go, g):
         q = t < SHEER
@@ -70,7 +70,8 @@ def lay(w, r: int, k: np.ndarray, green: np.ndarray | None) -> np.ndarray:
     low = h[:n, :n].reshape(n // s, s, n // s, s).mean((1, 3))
     c = k[::k.shape[0] // g.n, ::k.shape[0] // g.n]
     rock = np.isin(c, (surface.ROCK, surface.SOIL, surface.GRAVEL)) | (np.hypot(*np.gradient(h, g.cell)) > 1.7)
-    thick = heap(low, g.cell * s, rock[:n, :n].reshape(n // s, s, n // s, s).mean((1, 3)))
+    thick = heap(low, g.cell * s, rock[:n, :n].reshape(n // s, s, n // s, s).mean((1, 3)),
+                 .6 if flora.climate(w.frame.lat, w.frame.lon, w.origin_elevation, {}) in ("steppe", "desert") else .12)  # (in a dry land nothing grows over it, and it lies along the whole foot)
     if thick.max() < .2:
         return k
     f = k.shape[0] / len(thick)

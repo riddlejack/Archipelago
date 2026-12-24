@@ -380,6 +380,11 @@ def lay(w) -> None:
         if b - a < 12 or np.median(k["top"][a:b] - k["foot"][a:b]) > 14 or np.median(np.abs(np.diff(ndimage.gaussian_filter1d(k["top"][a:b], 2)))) > .09:
             k["good"][a:b] = False
     k["good"] &= ~_crag(w, g, k, survey)
+    if (rock := w.data.get("foreshore")) is not None:  # nor does anybody wall up the back of a rock
+        behind = np.max([g.sample(rock.astype(np.float32), *(k["p"] + k["up"] * q).T) for q in (1.5, 3, 4.5, 6)], 0) > .5
+        for a, b in zip(k["at"], k["at"][1:]):
+            behind[a:b] = ndimage.median_filter(behind[a:b].astype(np.uint8), 9, mode="nearest") > 0
+        k["good"] &= ~behind
     k["top"] = np.where(k["under"], np.maximum(k["top"], g.sample(level, *k["p"].T) + 1.2), k["top"])  # no quay is built that the sea washes over
     if fine:
         lines = _outside(w, k)

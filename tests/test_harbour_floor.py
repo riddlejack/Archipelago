@@ -93,3 +93,20 @@ def test_a_rock_in_the_sea_keeps_the_sides_the_survey_has():
     land = (far < 4) | (x > 50)  # the map draws round its top; the mainland is no rock
     low = coast._flanks(h, ~land, 1.0)
     assert low[(far > 5) & (far < 10)].all() and not low[far > 12].any() and not low[land].any()
+
+
+def test_a_way_along_the_sea_is_level_and_has_no_arches():
+    from photocopy import ledge
+    n = 128
+    g = Grid(n / 2, n)
+    x, z = g.centres()
+    rock = 3.0 * np.exp(-((z / 7) ** 2))  # the survey has a rock beside the way
+    h = np.where(x < 0, -3, np.clip(x * 1.2, 0, 6) + rock * (x > 0)).astype(np.float32)
+    way = Feature(shapely.LineString([(3, a) for a in range(-60, 61, 4)]), {"class": "footway", "subtype": "road"})
+    w = world(h, np.zeros((n, n), np.uint8), {"segment": [way]})
+    w.data.update(wet={0: x < 0}, water_level=[np.zeros((n, n), np.float32)], embanked=[])
+    ledge.lay(w, h.copy())
+    walls = w.data["embanked"]
+    assert walls and all(q[3] and len(q) == 6 for q in walls)
+    tops = np.concatenate([q[1] for q in walls])
+    assert np.ptp(tops) < 1.2 and tops.min() > 1.3

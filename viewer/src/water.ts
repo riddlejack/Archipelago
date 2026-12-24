@@ -760,8 +760,8 @@ out.assign(vec3(e.at, 1));
       const cover = smoothstep(0.0, K.sea ? 0.045 : 0.025, straight).toVar();
       slope.mulAssign(cover.mul(0.85).add(0.15));
       // a canal between kerbs lies like glass, but where a breath of air touches it: patches a few metres long, of ripples as wide as a hand
-      const ruffled = K.sea ? float(0) : oneMinus(smoothstep(0.0006, 0.002, K.fetch)).mul(smoothstep(0.50, 0.60, texture(noiseTexture(), P.xz.div(vec2(11, 29)).add(this.clock.mul(0.004))).level(0).g)).toVar();
-      if (!K.sea) slope.addAssign(texture(noiseTexture(), P.xz.div(vec2(7.3, 3.1)).add(this.clock.mul(0.03))).rg.add(texture(noiseTexture(), P.xz.div(vec2(3.7, 1.9)).sub(this.clock.mul(0.05))).gr).sub(1).mul(0.055).mul(ruffled));
+      const ruffled = K.sea ? float(0) : oneMinus(smoothstep(0.0006, 0.002, K.fetch)).mul(smoothstep(0.44, 0.62, texture(noiseTexture(), P.xz.div(vec2(11, 29)).add(this.clock.mul(0.004))).level(0).g).mul(0.45).add(0.55)).toVar(); // (a breath of wind all over it, a little more here and there)
+      if (!K.sea) slope.addAssign(texture(noiseTexture(), P.xz.div(vec2(7.3, 3.1)).add(this.clock.mul(0.03))).rg.add(texture(noiseTexture(), P.xz.div(vec2(3.7, 1.9)).sub(this.clock.mul(0.05))).gr).sub(1).mul(0.024).mul(ruffled));
       const Nn = normalize(vec3(slope.x.negate(), 1, slope.y.negate())).toVar(), nView = cameraViewMatrix.mul(vec4(Nn.sub(vec3(0, 1, 0)), 0)).xy;
       const bent = screenUV.add(nView.mul(vec2(1, -1)).mul(clamp(straight, 0, 2.5)).mul(0.22).div(max(zW, 1).mul(0.6).add(0.6))).clamp(0.001, 0.999).toVar();
       // ripples too fine to draw each bend it their own way: the deeper a stone lies the more its outline is shaken, and at the waterline it is whole
