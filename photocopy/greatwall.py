@@ -21,7 +21,7 @@ NAME = re.compile(r"长城|長城|great wall of china|great wall\b", re.I)
 LANDS = {"CN"}
 HIGH, FOOT, WAY = 6.6, 3.45, 2.25  # metres: over the ridge, half its breadth at the foot, and half the way between the breastworks
 THICK, BREAST, MERLON, EVERY, GAP = .42, .85, 1.75, 2.35, .52  # of the breastwork: thickness, height at a gap and at a merlon, from one merlon to the next, how wide a gap is
-GRANITE, BRICK, PAVED = "#a49a8a", "#867d70", "#8c867b"
+GRANITE, BRICK, PAVED = "#aca292", "#968c7d", "#989285"
 STEP = 1.2  # metres along it between two sections
 STEEP = .17  # steeper than this the way is stairs
 
