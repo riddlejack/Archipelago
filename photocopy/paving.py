@@ -16,7 +16,7 @@ from shapely import ops
 from scipy import ndimage, spatial
 
 from . import facades as fa
-from . import carparks, carriage, embank, garden, lanes as strips, ledge, markings, road_tables, squares, surface
+from . import carparks, carriage, embank, garden, lanes as strips, ledge, markings, road_tables, squares, suburb, surface
 
 # what a pavement is laid with; viewer/src/paving.ts keeps the order
 CONCRETE, SLABS, SMALL, SETTS, TAR, BLOCKS, STONE, HERRING = range(8)
@@ -218,11 +218,14 @@ def kerbs(w, plan: Plan) -> tuple[np.ndarray, list]:
     wall ends it, and what `joints` adds: which way the slabs lie there, how far off their first joint is, and how high it is behind a kerb
     let down. A run: first point, how many, surface, its tint, the kerb's two colours and the length of a band."""
     empty = np.zeros((0, 8), np.float32), []
-    asphalt = plan.asphalt = shapely.union_all([s.geom.buffer(surface.width_of(s) / 2, cap_style="flat") for s in plan.roads])
+    asphalt, neck = suburb.edge(plan.roads, w.data.get("bulbs") or [])
+    plan.asphalt = asphalt
     if plan.knots:  # a corner is rounded for cars to turn
         round_ = asphalt.buffer(4.5).buffer(-4.5).intersection(shapely.union_all([shapely.Point(k).buffer(_mouth(v)) for k, v in plan.knots.items()]))
         asphalt = asphalt.union(round_).buffer(.05)
         w.data["corners"] = round_
+    if neck is not None:
+        w.data["corners"] = shapely.union_all([*w.data["bulbs"], neck, *([w.data["corners"]] if plan.knots else [])])
     foot = shapely.union_all(w.data.get("hems") or [])
     if foot.intersects(asphalt):  # a street over a quay ends at the wall (things.py)
         asphalt = shapely.union_all([q for q in getattr(asphalt.difference(foot), "geoms", [asphalt.difference(foot)]) if q.geom_type == "Polygon" and q.area > 12])
@@ -238,6 +241,7 @@ def kerbs(w, plan: Plan) -> tuple[np.ndarray, list]:
     shapely.prepare(lifted)
     own = shapely.STRtree([s.geom for s in plan.roads])
     ok = {id(s) for s in plan.kerbed}
+    grass = np.array([s.props.get("lawn") is not None for s in plan.roads])
     houses = shapely.STRtree(plan.houses) if plan.houses else None
     fronts, banks = (np.asarray(q, object) for q in (plan.houses, ledges(w)))
     held_up = shapely.STRtree(banks) if len(banks) else None
@@ -320,8 +324,10 @@ def kerbs(w, plan: Plan) -> tuple[np.ndarray, list]:
                     walled = np.roll(on, -turn)
                 wide = np.fmin(wide, np.maximum(d, .5))
                 wall[d < wide + .1] = 0
-            good &= (wide > .45) | walled
+            lawn = good & grass[i] & ~walled  # the kerb alone, and what is mown begins behind it
+            good &= (wide > .45) | walled | lawn
             wide[walled], wall[walled] = .3, 0
+            wide[lawn], wall[lawn] = .2, suburb.KERB
             high = np.where(walled, LOW, h.high)
             if (plain := good & ~walled).any() and walled.any():  # and the kerb comes up to it over some metres
                 high = np.where(walled, h.high + (LOW - h.high) * np.clip(spatial.cKDTree(at[plain]).query(at)[0] / 5, 0, 1), high)
@@ -447,7 +453,7 @@ def ramps(w, plan: Plan, spots: list) -> None:
         return
     tree = spatial.cKDTree(k[stand, :2])
     run = np.concatenate([np.full(r[1], i) for i, r in enumerate(w.data["kerb_runs"])])
-    taken = []
+    taken, walks = [], shapely.STRtree(w.data["walks"])
     for q, at in spots:
         if (q.seed * 11.7 + at * .0137) % 1 > h.ramps:
             continue
@@ -465,7 +471,7 @@ def ramps(w, plan: Plan, spots: list) -> None:
             m = np.flatnonzero((run == run[i]) & (np.hypot(*(k[:, :2] - c).T) < 3.4))
             off = np.abs((k[m, :2] - c) @ t)
             k[m, 5] = np.minimum(k[m, 5], .018 + (k[m, 10] - .018) * np.clip((off - .85) / 1.05, 0, 1))
-            if h.mat and k[i, 4] > 1.2:
+            if h.mat and (k[i, 4] > 1.2 or k[i, 7] == suburb.KERB and len(walks.query(shapely.Point(c + k[i, 2:4] * .5), predicate="within"))):
                 # where kerbs are cast on the spot the ramp runs out to the gutter, and the pad with it
                 w.data["mats"].append([*c, k[i, 2], k[i, 3], 1.5, *((.78, .03) if h.poured and h.walk[0][0] == CONCRETE else (.61, .2)), h.mat, 0])
     lots = squares.aprons(w, plan)
@@ -1201,6 +1207,7 @@ def yards(w, k: np.ndarray, grid) -> np.ndarray:
 def lay(w) -> None:
     """Work both out: w.data gets `kerbs`, `kerb_runs`, `paint` and the rounded `corners` that are road and not pavement."""
     w.data.pop("corners", None)
+    suburb.find(w)
     plan = Plan(w)
     before = w.ground[0].copy()
     level(w, plan)
@@ -1225,6 +1232,9 @@ def lay(w) -> None:
     w.data["kerb_runs"] = runs = runs + also
     w.data["kerbs"] = joints(w, plan, np.concatenate([points, more]).astype(np.float32), runs)
     even(w, w.data["kerbs"], runs)
+    suburb.let_down(w, w.data["kerbs"])
+    suburb.raise_(w, w.data["kerbs"])
+    w.data["laid"] += [(g, surface.GRASS) for g in suburb.lawns(w, w.data["kerbs"], plan)]
     w.data.pop("squares", None)
     squares.lay(w, plan.houses, found, tint, h.high)
     join(w, [g for g, _ in found])
@@ -1237,6 +1247,9 @@ def lay(w) -> None:
     w.data["sidewalks"] = [q for q, r in zip(strips_, w.data["kerb_runs"]) if w.data["kerbs"][r[0]:r[0] + r[1], 10].max() > .05]
     trodden = squares.apart(trodden, strips_ + ledges(w))
     squares.lay(w, plan.houses, trodden, tint, h.high)
+    beyond = squares.apart(suburb.walks(w, plan), [plan.asphalt, *plan.houses, *w.data["open"], *w.data["sidewalks"], *(g for g, _ in trodden), *ledges(w)])  # (those past a strip of grass)
+    squares.lay(w, plan.houses, beyond, tint, -.012, fronts=False)
+    trodden += beyond
     w.data["laid"] += [(g.buffer(-.75), surface.PAVING) for g, _ in trodden]  # the ground's own cells are too coarse for its edge
     w.data["walks"] = [g for g, _ in trodden]
     w.data["laid"] += [(q["geom"], surface.LAID_WITH[q["laid"]]) for q in w.data.get("grounds") or [] if q["laid"] in ("gravel", "dirt", "sand", "grass")]
