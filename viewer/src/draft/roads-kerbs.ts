@@ -6,7 +6,7 @@ import { within, type Plot, type Shape } from './plot';
 
 export const CONCRETE = 0, SLABS = 1, SMALL = 2, SETTS = 3, TAR = 4, BLOCKS = 5, STONE = 6;
 /** What color a stone is laid in: small ones are dyed red as easily as grey, but nobody dyes a poured slab. */
-export const dyed = (stone: number, t: number[]): number[] => (stone !== CONCRETE || t[0] < 1.45 * t[2] ? t : t.map((c) => 0.7 * ((t[0] + t[1] + t[2]) / 3 + 0.09) + 0.3 * c - 0.012));
+export const dyed = (stone: number, t: number[]): number[] => (stone !== CONCRETE || t[0] < 1.45 * t[2] ? t : t.map((c) => 0.88 * ((t[0] + t[1] + t[2]) / 3 + 0.09) + 0.12 * c - 0.012));
 export const LAID: Record<string, number> = { paving_stones: BLOCKS, sett: SETTS, cobblestone: SETTS, unhewn_cobblestone: SETTS, 'cobblestone:flattened': SETTS, pebblestone: SETTS, concrete_plates: CONCRETE, concrete: CONCRETE, 'concrete:plates': CONCRETE, bricks: BLOCKS, brick: BLOCKS, stone: STONE, marble: STONE, granite: STONE, tiles: STONE };
 const SMALL_STONES = new Set('IT VA SM CZ SK PL AT DE HU LU BE DK SE LV LT EE PT'.split(' '));
 const STEP = 1.1;
