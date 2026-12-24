@@ -447,7 +447,7 @@ export class Life {
     if (n < 1) return;
     const B = birdForm(s.form), how = s.air!, soar = how === 'soar', salt = s.on === 'shore', S = s.size;
     const reach = soar ? 22 + S * 12 : how === 'line' ? 110 : how === 'dart' ? 17 : 14 + S * 14, drawn = reach * (soar ? 0.12 : how === 'line' ? 0.55 : 0.42), span = reach + drawn + reach * 0.1 + (how === 'line' ? 12 : 6);
-    let pick: { x: number; z: number; y: number; ex: number; ez: number; way: number } | null = null, top = 0;
+    let pick: { x: number; z: number; y: number; ex: number; ez: number; way: number; wet: number } | null = null, top = 0;
     for (let i = 0; i < 160; i++) {
       const d = CLEAR + span * (how === 'line' ? 1 : 0.96) + (r() ** 1.7) * (soar ? 110 : how === 'line' ? 100 : 60), a = site.look !== null ? (site.look + (r() + r() - 1) * site.half * 0.6) * D : r() * 6.283, x = site.eye.x + Math.sin(a) * d, z = site.eye.z - Math.cos(a) * d, way = r() * 6.283;
       // what the path must clear, fitted by a tilted ring so that it follows a hillside
@@ -464,9 +464,11 @@ export class Life {
       floor += how === 'dart' ? 3.5 : soar ? 14 : 6;
       const y = Math.max(floor, site.eye.y + d * Math.tan((soar ? 7 + r() * 7 : how === 'line' ? 5 + r() * 5 : salt ? -7 + r() * 15 : -1 + r() * 9) * D)), up = Math.atan2(y - site.eye.y, d) / D;
       const w = site.worth(x, z, CLEAR + span + (soar ? 25 : 5), 60) * (site.sees(x, y, z) ? 1 : 0.1) * Math.exp(-(((up - (salt ? 3 : 7)) / 12) ** 2)) * (salt ? 0.25 + wet / N : 1);
-      if (w > top) { top = w; pick = { x, z, y, ex, ez, way }; }
+      if (w > top) { top = w; pick = { x, z, y, ex, ez, way, wet: wet / N }; }
     }
     if (!pick) return;
+    // a photo of a place holds one or two birds of prey and hardly more gulls or crows, over water half a dozen
+    n = Math.min(n, soar ? 2 + (s.form === 'vulture' ? 2 : 0) : how === 'loop' ? (pick.wet < 0.25 ? 3 : 6) : n);
     const turn = (B.fly.speed / Math.hypot(reach, drawn)) * (r() < 0.5 ? -1 : 1), start = r() * 6.283;
     for (let i = 0; i < n; i++) {
       let along = start, beside = 0, up = 0, a = reach, rate = turn;
@@ -547,11 +549,11 @@ export class Life {
         p.fine.put(p.all, at * NUM);
         p.px[at] = -1;
       }
-      // what is too small to be known for an animal reads as dirt on the picture: a bird in the air under a dozen pixels
+      // what is too small to be known for an animal reads as dirt on the picture: a bird in the air under a score of pixels (a swift a dozen)
       // from tip to tip, or a small one on the ground or the water under five from head to foot. The latter grow in
       for (let i = 0; i < p.n; i++) {
         const k = i * NUM, aloft = !beast && p.all[k + 14] === 0, slight = !aloft && p.tall[i] < 0.75, grown = slight ? Math.min(1, Math.max(0, (p.px[i] - 4.6) / 2.4)) : 1;
-        if (p.px[i] > (aloft ? 5.4 : slight ? 4.7 : 0.8)) p.plain.put(p.all, k, 0.45 + 0.55 * grown);
+        if (p.px[i] > (aloft ? (p.tall[i] > 0.35 ? 9 : 5.4) : slight ? 4.7 : 0.8)) p.plain.put(p.all, k, 0.45 + 0.55 * grown);
       }
       p.fine.done(); p.plain.done();
     }

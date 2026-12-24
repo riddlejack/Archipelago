@@ -408,7 +408,7 @@ function dress(place: N, v: ReturnType<typeof varyings>, fur: boolean, sky?: Sky
   m.roughnessNode = mix(mix(float(fur ? 0.86 : 0.74), float(0.5), hornlike), float(0.08), eye).sub(wet.mul(0.30));
   m.specularIntensityNode = mix(float(fur ? 0.28 : 0.4), float(1), max(eye, hornlike.mul(0.5)));
   m.metalnessNode = float(0);
-  if (sky) m.setupLightingModel = () => new FeatherLight(sky, pFeather.mul(v.mark.y).mul(0.55)) as never;
+  if (sky) m.setupLightingModel = () => new FeatherLight(sky, pFeather.mul(v.mark.y).mul(0.30)) as never;
   m.aoNode = occ;
   return m;
 }
