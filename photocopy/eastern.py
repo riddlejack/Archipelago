@@ -172,7 +172,7 @@ def keeps(w, raw) -> dict[int, dict]:
             g0 = raw[found.pop()][1]
             for k in near:
                 q, b = raw[k][0], raw[k][1]
-                if k != i and k not in out and (WALLED.search(q.get("name") or "") or q.get("class") == "castle") and b.distance(g0) < 60 and b.distance(g) < 700:
+                if k != i and k not in out and b.distance(g) < 700 and (b.distance(g0) < 60 and (WALLED.search(q.get("name") or "") or q.get("class") == "castle") or b.distance(g0) < 5 and not q.get("name") and q.get("class") in FREE and b.area < 700):
                     out[k] = {**coat, "great": False, "height": q.get("height") or rise(b)}
                     found.append(k)
         out[i] = {**coat, "great": True, "keep": True, "boards": boards, "height": p.get("height") or tenshu.height(g)}
