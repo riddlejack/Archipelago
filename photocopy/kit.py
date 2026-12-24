@@ -127,7 +127,7 @@ def pack(kit: Kit) -> dict | None:
         arc[turns] = -np.asarray(kit.U, np.float32)[turns, 0]
         fronts = {f: i for i, f in enumerate(dict.fromkeys(s for s in kit.S if isinstance(s, Front)))}
         S = np.array([(FRONTS + fronts[s] if fronts[s] < MOST_FRONTS else STOREYS) if isinstance(s, Front) else s for s in kit.S])
-        own = np.isin(S, (TILE, GLAZING, STOREYS, INLAY)) | (S >= FRONTS)  # rows of tiles and of panes are told where they lie, whichever way their face looks
+        own = np.isin(S, (TILE, GLAZING, STOREYS, INLAY)) | (S >= FRONTS) | (np.asarray(kit.F) < -2.5e4)  # rows of tiles and of panes are told where they lie, whichever way their face looks
         arc[own] = np.asarray(kit.U, np.float32)[own, 0]
         C = {c: linear(c) for c in set(kit.C)}
         col = np.array([C[c] for c in kit.C])

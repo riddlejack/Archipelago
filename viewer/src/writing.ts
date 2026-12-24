@@ -11,7 +11,7 @@ export function writing(any: boolean): THREE.Texture {
   g.fillStyle = '#000'; g.fillRect(0, 0, cv.width, cv.height);
   if (any) { // (a chisel's line is broader than a pen's)
     const line = new Path2D(LETTERS);
-    g.fillStyle = g.strokeStyle = '#fff'; g.lineJoin = 'round'; g.lineWidth = 4.5;
+    g.fillStyle = g.strokeStyle = '#fff'; g.lineJoin = 'round'; g.lineWidth = 3;
     g.fill(line); g.stroke(line);
   }
   const t = new THREE.CanvasTexture(cv as unknown as HTMLCanvasElement);

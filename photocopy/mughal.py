@@ -226,7 +226,10 @@ def _iwan(M, p: dict) -> tuple[float, float]:
                 many = max(round((u1 - u0) / (1.25 * t)), 1)
                 field = shapely.union_all([shapely.box(u0 + (u1 - u0) * i / many + .07 * t, low, u0 + (u1 - u0) * (i + 1) / many - .07 * t, high) for i in range(many)])
                 F.plate(g.difference(field), .24, trim, .0)
-                F.plate(field, .19, (K.CARVED, trim[1], .42 * t))
+                for one in shapely.get_parts(field):  # each panel tells where in it a corner lies: across from its middle, and up from its foot
+                    middle, since = (one.bounds[0] + one.bounds[2]) / 2, len(M.P)
+                    F.plate(one, .19, (K.CARVED, trim[1], high - low), told=lambda x, y: x - middle)
+                    M.F[since:] = [-3e4 - (q[1] - F.put(0, low, 0)[1]) for q in M.P[since:]]
         course(W, L, [(mid - half - rope, mid + half + rope)])
         for i, (c, d) in enumerate(zip(plan, plan[1:])):
             q0, q1 = (W.put(mid + q[0], 0, -q[1] * deep) for q in (c, d))
