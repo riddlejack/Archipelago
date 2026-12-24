@@ -90,7 +90,7 @@ export function hold(all: Hold[], cc: string, draw: Quad): number {
   const plain = /^(MA|DZ|TN|LY|EG)$/.test(cc), { face, cap, stuff, course: dressed } = plain ? { ...builtOf(cc), stuff: RENDERED, face: PLASTER } : builtOf(cc), course = Math.min(dressed, 12); // (field stones, not the great blocks of a quay)
   let long = 0;
   for (const w of all) {
-    const m = w.p.length, at = (i: number, t: number, y: number): number[] => [w.p[i][0] + w.out[i][0] * t, y, w.p[i][1] + w.out[i][1] * t], quad = facing(draw), water = -1e5;
+    const m = w.p.length, at = (i: number, t: number, y: number): number[] => [w.p[i][0] + w.out[i][0] * t, y, w.p[i][1] + w.out[i][1] * t], quad = facing(draw), water = -1e4;
     // its ends step down to the ground
     const top = w.road.map((r, i) => (w.steps ? w.far[i] + 0.09 : w.up ? Math.max(r + 0.35, w.far[i] + 0.12) : r + 0.8)), [a, b] = w.up ? [0.1, 0.55] : [1.1, 0.72], foot = w.road.map((r, i) => (w.up ? r - 0.6 : w.far[i] - 1.2));
     for (let i = 0; i + 1 < m; i++) {
