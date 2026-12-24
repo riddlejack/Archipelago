@@ -821,6 +821,51 @@ def floors(w) -> None:
         w.ground[0] = np.where(low > -1e3, np.minimum(w.ground[0], low), w.ground[0]).astype(w.ground[0].dtype)
 
 
+def docks(w) -> None:
+    """Where a building goes down to the water it stands in, with a dock under it or a round foot of its own, the bank under its edge
+    gives way: the survey saw its terrace from above, as high as the street, and would stand before the dock as a cliff."""
+    from .earth import No
+    g, wet = w.grids[0], w.data["wet"].get(0) if w.data.get("wet") else None
+    if wet is None or not wet.any() or not w.data.get("water_level") or w.data["water_level"][0] is None:
+        return
+    lab, n = ndimage.label(wet)
+    broad = np.r_[False, np.bincount(lab.ravel(), minlength=n + 1)[1:] * g.cell**2 > 3000][lab]  # not the pool on a square
+    if not broad.any():
+        return
+    level, under = w.data["water_level"][0], np.zeros((g.n, g.n), bool)
+    far, (i, j) = ndimage.distance_transform_edt(~broad, return_indices=True)
+    for t in said(w):
+        try:
+            x, z = _spot(w, t)
+            if not t.get("instead") or not g.contains(x, z, 60):
+                continue
+            M = moved(make(check(t["parts"])), float(t.get("turn", 0)), (x, float(w.height(x, z)[0]), z))
+        except (No, KeyError, TypeError, ValueError):
+            continue
+        P = np.asarray(M.P, float)[np.unique(np.asarray(M.T))] if len(M.T) else np.zeros((0, 3))
+        r, c = (np.clip(np.rint(q).astype(int), 0, g.n - 1) for q in g.rc(P[:, 0], P[:, 2]))
+        low = P[(P[:, 1] < level[i[r, c], j[r, c]] - 1) & (far[r, c] * g.cell < 30)]
+        if len(low) > 3 and (hull := shapely.MultiPoint(low[:, [0, 2]]).convex_hull).area > 60:
+            edge = _raster([(hull.buffer(2.5), 1)], g) & ~wet & (far * g.cell < 7)
+            if edge.any() and np.median((w.ground[0] - level[i, j])[edge]) > 4:  # (a low quay in front of it is one that people walk on)
+                under |= edge
+    if not under.any():
+        return
+    bed = level[i, j] - 2.5
+    for q in (w.ground[0], w.data["survey"]):
+        q[under] = np.minimum(q, bed)[under]
+    level[under] = level[i, j][under]
+    w.data["wet"][0] = wet | under
+    if w.data.get("water_wet") and w.data["water_wet"][0] is not None:
+        w.data["water_wet"][0] = w.data["water_wet"][0] | under
+    w.data["docked"] = under
+
+
+def _raster(shapes: list[tuple], g) -> np.ndarray:
+    from . import surface
+    return surface.rasterize(shapes, g) > 0
+
+
 def _heights(shapes: list[tuple], g):
     """The cells under flat pieces, by height: (height, which cells)."""
     from . import surface
