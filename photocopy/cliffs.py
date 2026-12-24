@@ -322,7 +322,8 @@ def raw(w) -> np.ndarray | None:
     if bank is None or wet is None or not (bank & ~wet).any():
         return None
     s = np.hypot(*np.gradient(ndimage.gaussian_filter(h, .8), g.cell))
-    by = ndimage.distance_transform_edt(~wet) * g.cell < 45
+    off, (i, j) = ndimage.distance_transform_edt(~wet, return_indices=True)
+    by, over = off * g.cell < 45, h - h[i, j]  # (and how far above that water)
     if w.data.get("sand", {}).get(0) is not None:
         by &= ~w.data["sand"][0]
     air = w.data.get("aerial")
@@ -344,7 +345,11 @@ def raw(w) -> np.ndarray | None:
     at = np.arange(1, n + 1)
     tall = ndimage.maximum(h, lab, at) - ndimage.minimum(h, lab, at) > 1.5
     sheer = (ndimage.mean(s > 1.5, lab, at) > .3) & (ndimage.maximum(h, lab, at) - ndimage.minimum(h, lab, at) > 5)  # no earth stands like that: it is the wall of a gorge
-    m = np.r_[False, tall & ~sheer & (ndimage.sum(m, lab, at) * g.cell**2 > 40)][lab]
+    torn = tall & ~sheer & (ndimage.sum(m, lab, at) * g.cell**2 > 40) & (ndimage.minimum(over, lab, at) < 6)  # what begins high above the water no water is eating: it is a hillside
+    sat = (w.data.get("sats") or [None])[0]
+    if air is None and sat is not None:  # where the satellite could see it, it saw it grown over
+        torn &= ~((ndimage.maximum(ndimage.distance_transform_edt(m), lab, at) * g.cell > 4) & (ndimage.mean(surface.greenness(sat, g.cell), lab, at) > .7))
+    m = np.r_[False, torn][lab]
     return m if m.any() else None
 
 
