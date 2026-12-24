@@ -16,6 +16,7 @@ import type { Source, WorldDoc } from './load';
 import type { Sky } from './sky';
 import { sampleLayer, type Layers } from './terrain';
 import { noiseTexture } from './noise';
+import { LINE, writing } from './writing';
 import { lampLight } from './lamplight';
 import { dice } from './pick';
 import { FRONTS, front, frontTable } from './front';
@@ -99,7 +100,7 @@ export class Bridges {
       cz.set([c8[i * 3], c8[i * 3 + 1], c8[i * 3 + 2], z8[i]], i * 4);
     }
     this.shine = polished(new Float32Array(pos), s8);
-    const at = new THREE.BufferAttribute(new Float32Array(pos), 3), NK = new THREE.BufferAttribute(nk, 4, true), CZ = new THREE.BufferAttribute(cz, 4, true), W = new THREE.BufferAttribute(w, 1), A = new THREE.BufferAttribute(arc, 1), index = new Uint32Array(idx), S = new Float32Array(sp), mat = solidMaterial(layers, B.tide, faces, sky, m.fronts ?? [], this.shine);
+    const at = new THREE.BufferAttribute(new Float32Array(pos), 3), NK = new THREE.BufferAttribute(nk, 4, true), CZ = new THREE.BufferAttribute(cz, 4, true), W = new THREE.BufferAttribute(w, 1), A = new THREE.BufferAttribute(arc, 1), index = new Uint32Array(idx), S = new Float32Array(sp), mat = solidMaterial(layers, B.tide, faces, sky, m.fronts ?? [], this.shine, writing(s8.some((t, i) => t === INLAY && z8[i] < 100)));
     for (let i = 0; i < S.length; i += 8) {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', at); g.setAttribute('nk', NK); g.setAttribute('cz', CZ); g.setAttribute('foot', W); g.setAttribute('arc', A);
@@ -264,7 +265,7 @@ const weathered = (paint: N, p: N, u: N, seed: N, joint: N = float(0.5)): N => {
   return mix(paint.mul(cloud.mul(0.16).add(0.92)).mul(run.mul(0.12).add(0.94)), vec3(0.115, 0.05, 0.026), rust.mul(0.4).mul(joint).add(smoothstep(0.45, 0.8, spot).mul(smoothstep(0.55, 1, joint)).mul(0.35)));
 };
 
-function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fronts: number[][], shine: Shine | null): THREE.MeshStandardNodeMaterial {
+function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fronts: number[][], shine: Shine | null, letters: THREE.Texture): THREE.MeshStandardNodeMaterial {
   const mat = solid(new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, shadowSide: THREE.BackSide }));
   const nk = varying(attribute('nk', 'vec4')) as N, cz = varying(attribute('cz', 'vec4')) as N, foot = varying(attribute('foot', 'float')) as N, arc = varying(attribute('arc', 'float')) as N;
   const pN = property('vec3', 'gN'), pR = property('float', 'gR'), pM = property('float', 'gM'), pA = property('float', 'gA'), pE = property('vec3', 'gE'), pS = property('float', 'gS'), table = fronts.length ? frontTable(fronts) : null;
@@ -424,18 +425,19 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
       col.mulAssign(oneMinus(seam.mul(mix(float(0.30), float(0.08), smoothstep(0.012, 0.05, px))))).mulAssign(oneMinus(max(line(su, 0.08, px), line(sv, 0.085, px)).mul(smoothstep(0.012, 0.03, px)).mul(smoothstep(0.14, 0.06, px)).mul(0.06))); // where heads are too small to draw, the band they make
       col.mulAssign(oneMinus(line(sv, 0.05, px).mul(smoothstep(0.03, 0.08, px)).mul(smoothstep(0.9, 0.3, px)).mul(upright).mul(0.15)));  // and of the level ones a faint line stays, as on photographs
       If(px.lessThan(0.034), () => {
-        const rv = off(v.add(step(0, su).mul(0.075)), 0.15).toVar(), ru = off(u, 0.15).toVar(), a = rivet(abs(su).sub(0.055), rv, r, px), b = rivet(ru, abs(sv).sub(0.06), r, px); // in two rows either side of a seam, the heads of one between those of the other
-        const cu = abs(su).sub(0.20).toVar(), at3 = rivet(off(cu, 0.09), off(abs(sv).sub(0.17), 0.075), r, px), splice = step(abs(cu), 0.135).mul(step(0.13, abs(sv))).mul(step(abs(sv), 0.36)).mul(step(0.45, h2(floor(u.div(U).add(0.5)), floor(v.div(V).add(0.5))))).toVar(); // and where a plate ends on the frame behind it, a close block of them
-        const ka = step(0.125, abs(off(v.sub(rv), V))), kb = step(0.11, abs(off(u.sub(ru), U))); // neither row runs on through the other's: by where a head's middle is, so that none is cut in two
-        tilt.assign(at3.tilt.mul(vec2(select(su.greaterThan(0), float(1), float(-1)), select(sv.greaterThan(0), float(1), float(-1)))).mul(splice)); tilt.addAssign(a.tilt.mul(vec2(select(su.greaterThan(0), float(1), float(-1)), 1)).mul(ka).add(b.tilt.mul(vec2(1, select(sv.greaterThan(0), float(1), float(-1)))).mul(kb)));
-        ao.mulAssign(oneMinus(max(at3.shade.mul(splice), max(a.shade.mul(ka), b.shade.mul(kb))).mul(0.45)));
-        const heads = max(at3.on.mul(splice), max(a.on.mul(ka), b.on.mul(kb))).toVar(), up = a.tilt.y.mul(ka).add(b.tilt.y.mul(kb)); // smooth and glossy, they gather the sky from all round
+        const rv = off(v, 0.1).toVar(), ru = off(u, 0.1).toVar(), a = rivet(abs(su).sub(0.055), rv, r, px), b = rivet(ru, abs(sv).sub(0.06), r, px); // close even rows either side of a seam, and nowhere else
+        const ka = step(0.105, abs(off(v.sub(rv), V))), kb = step(0.09, abs(off(u.sub(ru), U))); // neither row runs on through the other's: by where a head's middle is, so that none is cut in two
+        tilt.assign(a.tilt.mul(vec2(select(su.greaterThan(0), float(1), float(-1)), 1)).mul(ka).add(b.tilt.mul(vec2(1, select(sv.greaterThan(0), float(1), float(-1)))).mul(kb)));
+        ao.mulAssign(oneMinus(max(a.shade.mul(ka), b.shade.mul(kb)).mul(0.45)));
+        const heads = max(a.on.mul(ka), b.on.mul(kb)).toVar(), up = a.tilt.y.mul(ka).add(b.tilt.y.mul(kb)); // smooth and glossy, they gather the sky from all round
         col.mulAssign(up.mul(0.42).add(heads.mul(0.08)).add(1)); shine.assign(heads);
       });
       // thin plate buckles a little between its rivets, and a brush leaves its marks
       const lean = idp.sub(0.5).mul(2), bow = vec2(sin(su.mul(Math.PI * 2 / U)).mul(lean), sin(sv.mul(Math.PI * 2 / V * 2).add(idp.mul(6))).mul(0.7)).mul(0.030), dent = texture(noiseTexture(), vec2(u, v).div(3.1)).rg.sub(0.5).mul(mix(float(0.075), float(0.045), close)).mul(by.mul(0.85).add(0.15));
       const brush = texture(noiseTexture(), vec2(u.div(0.83), v.div(3.7))).b.sub(0.5).mul(smoothstep(0.012, 0.002, px));
       tilt.addAssign(bow.add(dent)).addAssign(vec2(brush.mul(0.05), 0));
+      col.mulAssign(brush.mul(0.13).add(texture(noiseTexture(), vec2(u.div(2.7).add(0.4), v.div(3.9))).r.sub(0.5).mul(0.15)).mul(close).add(1)); // laid on by hand, thicker here than there
+      col.assign(mix(col, col.add(vec3(0.06, 0.055, 0.05)), smoothstep(0.55, 0.8, fine).mul(down.mul(-5).exp()).mul(smoothstep(0.02, 0.07, down)).mul(upright).mul(close).mul(0.7))); // salt dries under a ledge
       // one plate laps over the next: its edge stands out by its thickness, and the paint has run thick into the corner under it
       const edgeU = smoothstep(0.010, 0.001, abs(su.sub(0.003))).mul(smoothstep(0.02, 0.004, px)).toVar(), edgeV = smoothstep(0.010, 0.001, abs(sv.add(0.003))).mul(smoothstep(0.02, 0.004, px)).toVar();
       tilt.addAssign(vec2(edgeU.mul(0.55), edgeV.mul(-0.55)));
@@ -547,7 +549,7 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
       col.mulAssign(mix(vec3(1), mix(vec3(0.94, 0.90, 0.86), vec3(0.72, 0.755, 0.80), pale), vein.mul(mix(float(0.5), float(0.62), pale)))).mulAssign(soft.mul(mix(float(0.34), float(0.10), pale)).mul(smoothstep(0.5, 0.1, px)).add(1));
       col.mulAssign(cloud.sub(0.5).mul(0.14).add(1)).mulAssign(oneMinus(smoothstep(0.55, 0.95, run).mul(mix(float(0.20), float(0.12), pale)))); // rain, and four hundred years of dust
       col.mulAssign(mix(vec3(1), vec3(0.93, 0.88, 0.80), smoothstep(0.55, 0.85, blot).mul(0.35).mul(pale)));
-      const speck = texture(noiseTexture(), vec2(u, v).div(0.09)).r.sub(0.5).mul(smoothstep(0.006, 0.001, px)).toVar(); // the crystals, from an arm's length
+      const speck = texture(noiseTexture(), vec2(u.mul(0.8).add(v.mul(0.6)), v.mul(0.8).sub(u.mul(0.6))).div(0.43)).b.add(texture(noiseTexture(), vec2(v, u).div(0.29)).b).sub(1).mul(0.7).mul(smoothstep(0.006, 0.001, px)).toVar(); // the crystals, from an arm's length (one small tile of them alone shows as a weave)
       col.mulAssign(speck.mul(0.16).add(1));
       col.assign(mix(col, col.mul(mix(vec3(0.42, 0.38, 0.34), vec3(0.16, 0.16, 0.17), dark)), joint));
       tilt.assign(vec2(id.sub(0.5), id2.sub(0.5)).mul(0.028).mul(seen).add(vec2(speck, blot.sub(0.5)).mul(0.05)));
@@ -558,14 +560,12 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
       const ink = mix(vec3(0.62, 0.58, 0.51), vec3(0.030, 0.036, 0.034), pale).toVar(), on = float(0).toVar(), petal = float(0).toVar();
       col.mulAssign(cloud.sub(0.5).mul(0.12).add(1)).mulAssign(oneMinus(smoothstep(0.6, 0.95, run).mul(0.12)));
       If(kind.lessThan(1.5), () => {
-        const tall = k.mul(2).toVar(), s = select(kind.lessThan(0.5), along, p.y).div(tall).toVar(), c = arc.toVar(), w = px.div(tall).toVar(); // a letter's height is one
-        const frame = max(line(c.sub(0.045), 0.011, w), line(c.sub(0.955), 0.011, w)), body = smoothstep(0.07, 0.09, c).mul(smoothstep(0.93, 0.91, c));
-        // tall strokes close together, some short, leaning the least bit; long bowls sweep under and over them, and small marks fill what is left
-        const ups = (each: number, seed: number, low: number, high: number): N => { const x = s.add(c.mul(0.03)).div(each).add(seed).toVar(), i = floor(x), g = h1(i.mul(0.613).add(seed)), h = h1(i.mul(0.377).add(seed * 3)); return line(fract(x).sub(g.mul(0.4).add(0.3)).mul(each), 0.0125, w).mul(step(0.3, h)).mul(step(h.mul(0.22).add(low), c)).mul(step(c, float(high).sub(g.mul(0.26)))); };
-        const bowl = (sx: number, sy: number, seed: number, low: number, high: number): N => { const f = texture(noiseTexture(), vec2(s.div(sx).add(seed), c.div(sy).add(seed * 2.3))).r.sub(0.5).toVar(), g = max(length(vec2(dFdx(f), dFdy(f))), 1e-5); return clamp(float(0.011).sub(abs(f)).div(max(g, 1e-4)).add(0.5), 0, 1).mul(step(low, c)).mul(step(c, high)); };
-        const dot2 = (): N => { const x = vec2(s, c).div(0.11).toVar(), i = floor(x), g = vec2(h2(i.x.mul(0.3), i.y.mul(0.7)), h2(i.y.mul(0.9), i.x.mul(0.2))); return clamp(float(0.016).sub(abs(fract(x).sub(g.mul(0.6).add(0.2)).x).add(abs(fract(x).sub(g.mul(0.6).add(0.2)).y)).mul(0.11)).div(w).add(0.5), 0, 1).mul(step(0.62, g.x)); };
-        on.assign(max(frame, max(max(ups(0.105, 0.0, 0.10, 0.72), ups(0.17, 5.3, 0.42, 0.96)), max(max(bowl(2.3, 2.9, 0.13, 0.1, 0.55), bowl(3.1, 3.7, 0.61, 0.4, 0.92)), dot2())).mul(body)));
-        on.assign(mix(float(0.27), on, smoothstep(0.09, 0.02, w)));
+        // The tops of the letters point away from the arch: up its right side the line is read upward, and down again on its left
+        const tall = k.mul(2).toVar(), c = arc.toVar(), w = px.div(tall).toVar(), out = dFdx(c).mul(dFdx(along)).add(dFdy(c).mul(dFdy(along))).toVar(); // the band's height is one
+        const s = select(kind.lessThan(0.5), along, select(out.greaterThan(0), p.y.negate(), p.y)).div(tall).toVar(), at = vec2(s.div(0.84 * LINE), c.sub(0.08).div(0.84)).toVar();
+        const frame = max(line(c.sub(0.03), 0.010, w), line(c.sub(0.97), 0.010, w)), body = step(0.08, c).mul(step(c, 0.92));
+        const cut = texture(letters, at).r.sub(0.5).mul(clamp(float(0.84 / 256).div(w), 1, 5)).add(0.5).clamp(0, 1); // (nearer than the picture is fine its edges stay sharp)
+        on.assign(max(frame, cut.mul(body)));
       }).ElseIf(kind.lessThan(3.5), () => {
         const each = size.sub(2).toVar(), g = vec2(abs(arc), p.y).div(each).toVar(), cell = floor(g).toVar(), q = fract(g).sub(0.5).toVar(), hand = mod(cell.x.add(cell.y), 2).mul(2).sub(1).toVar(), r = length(q).toVar(), w = px.div(each).toVar();
         const th = atan(q.y, q.x.mul(hand)).div(Math.PI * 2).toVar(), wave = r.mul(2.6).sub(th).toVar();
@@ -611,7 +611,7 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
 
     // what stands in water: black and wet as far as the tide comes, weed and barnacles above that, then a pale line of salt and silt
     If(above.lessThan(tide + 4).and(foot.greaterThan(-9e3)).and(stuff.lessThan(FRONTS - 0.5)), () => {
-      const patch = texture(noiseTexture(), vec2(u.div(1.9), v.div(1.4))).b.sub(0.5), slow = texture(noiseTexture(), vec2(u.div(37), v.div(61).add(0.31))).g.sub(0.5), rag = texture(noiseTexture(), vec2(u.div(0.83).add(v.div(7)), v.div(0.61))).r.sub(0.5), wav = slow.mul(0.55).add(blot.sub(0.5).mul(0.28)).add(patch.mul(0.42)).add(rag.mul(0.30)).mul(0.42), top = float(tide).add(0.35).toVar(), h = above.add(wav).toVar();
+      const patch = texture(noiseTexture(), vec2(u.div(1.9), v.div(1.4))).b.sub(0.5), slow = texture(noiseTexture(), vec2(u.div(37), v.div(61).add(0.31))).g.sub(0.5), rag = texture(noiseTexture(), vec2(u.div(0.83).add(v.div(7)), v.div(0.61))).r.sub(0.5), runs = smoothstep(0.52, 0.86, texture(noiseTexture(), vec2(u.div(3.7), v.div(29).add(0.6))).b).mul(0.34), wav = slow.mul(1.25).add(blot.sub(0.5).mul(0.35)).add(patch.mul(0.42)).add(rag.mul(0.30)).mul(0.55).sub(runs), top = float(tide).add(0.35).toVar(), h = above.add(wav).toVar();
       const wet = smoothstep(top.mul(0.78).add(0.12), top.mul(0.62), h).toVar(), weed = smoothstep(top.add(0.14), top.sub(0.06), h).mul(oneMinus(wet)).toVar(), silt = smoothstep(top.add(1.1), top.add(0.1), h).mul(oneMinus(max(wet, weed)));
       col.assign(mix(col, col.mul(vec3(0.72, 0.68, 0.58)), silt.mul(0.5)));
       col.assign(mix(col, mix(vec3(0.036, 0.046, 0.018), vec3(0.070, 0.080, 0.030), patch.add(rag).mul(0.8).add(0.5).clamp(0, 1)), weed.mul(rag.mul(0.5).add(0.72))));
@@ -736,7 +736,7 @@ function memberMaterial(shape: 0 | 1 | 2, L: Layers): THREE.MeshStandardNodeMate
       If(step(0.5, wide.w).mul(oneMinus(flag(sort, PIERCED))).greaterThan(0.5), () => { // RUSTY in greats.py: bare along its edges and about its ends, brown runs below them
         const up = step(0.5, abs(face.x)), e = select(up.greaterThan(0.5), wide.z, wide.y).mul(0.5), t = select(up.greaterThan(0.5), at.y.mul(wide.z), at.x.mul(wide.y)), rim = e.sub(abs(t)).max(0), rest = min(s, long.sub(s)).max(0), sx = s.add(seed.mul(31)), ty = t.add(face.x.mul(0.37)).add(face.y.mul(0.71)).add(seed.mul(11));
         const flake = texture(noiseTexture(), vec2(sx.div(1.9), ty.div(1.17))).g.mul(0.55).add(texture(noiseTexture(), vec2(sx, ty).div(0.67)).b.mul(0.45)), old = texture(noiseTexture(), vec2(sx.div(13), seed)).r.sub(0.5).mul(0.30), lies = step(0.5, face.y).mul(rim.mul(-9).exp()).mul(0.07); // some stretches are older than others; and rain stands along the edges of what lies flat
-        const more = rim.mul(-55).exp().mul(0.25).add(rest.mul(-9).exp().mul(0.16)).add(old).add(lies), f = flake.add(more).toVar(); // hardly ever in the middle of a plate
+        const more = rim.mul(-55).exp().mul(0.25).add(rest.mul(-9).exp().mul(0.16)).add(old).add(lies), f = flake.mul(0.8).add(more.mul(1.5)).toVar(); // from the edges and the ends inwards, never by itself in the middle of a plate
         const gone = smoothstep(1.0, 1.04, f), about = smoothstep(0.84, 1.02, f), runs = smoothstep(0.66, 0.90, texture(noiseTexture(), vec2(sx.div(0.9), ty.div(9))).b).mul(e.sub(t).max(0).mul(-5).exp()).mul(up).mul(0.42), wash = step(0.5, face.y).mul(smoothstep(0.50, 0.80, texture(noiseTexture(), vec2(sx.div(3.1), ty.div(1.3))).r)).mul(0.4);
         col.assign(mix(mix(col, col.mul(vec3(0.88, 0.64, 0.46)), max(max(about.mul(0.5), runs), wash)), mix(vec3(0.135, 0.054, 0.024), vec3(0.060, 0.026, 0.016), smoothstep(1.04, 1.18, f)), gone.mul(0.88)));
       });
@@ -794,8 +794,8 @@ function memberMaterial(shape: 0 | 1 | 2, L: Layers): THREE.MeshStandardNodeMate
       const turn = atan(at.y, at.x).div(Math.PI * 2);
       // strands lie round a rope; a great cable is wound in wire, and painted over
       const w = wide.y, lie = select(sort.equal(CABLE), off(s, 0.02).div(0.02), fract(s.div(w.mul(7)).add(turn).mul(6)).sub(0.5)), vis = smoothstep(select(sort.equal(CABLE), float(0.012), w.mul(0.5)), w.mul(0.1), px).mul(oneMinus(flag(sort, ROD)));
-      N0.assign(normalize(n.add(Dn.mul(lie.mul(select(sort.equal(CABLE), float(0.30), float(0.42))).mul(vis)))));
-      col.mulAssign(oneMinus(smoothstep(0.30, 0.5, abs(lie)).mul(select(sort.equal(CABLE), float(0.25), float(0.50))).mul(vis)));
+      N0.assign(normalize(n.add(Dn.mul(lie.mul(select(sort.equal(CABLE), float(0.10), float(0.42))).mul(vis)))));
+      col.mulAssign(oneMinus(smoothstep(0.30, 0.5, abs(lie)).mul(select(sort.equal(CABLE), float(0.10), float(0.50))).mul(vis)));
       const wire = off(s.div(w.mul(2.6)).sub(turn.mul(3)).mul(13), 1).toVar(), fine = smoothstep(w.mul(0.10), w.mul(0.02), px).mul(flag(sort, ROPE)); // and each strand is of wires, laid the other way
       col.mulAssign(oneMinus(smoothstep(0.22, 0.5, abs(wire)).mul(0.30).mul(fine))); N0.assign(normalize(N0.add(Dn.mul(wire.mul(0.30).mul(fine))))); // dark in the grooves between strands
       rough.assign(0.72);
@@ -803,6 +803,7 @@ function memberMaterial(shape: 0 | 1 | 2, L: Layers): THREE.MeshStandardNodeMate
       const to = p.sub(cameraPosition).toVar(), l = length(to).toVar(), e = l.mul(float(2).div(cameraProjectionMatrix.element(int(1)).element(int(1)).mul(screenSize.y))).toVar(), side = normalize(cross(Dn, to)).toVar();
       alpha.assign(line(dot(Rn.mul(at.x).add(Un.mul(at.y)), side).mul(w.add(e.mul(1.5))), w.mul(0.5), e));
       alpha.assign(alpha.pow(mix(float(0.72), float(1), max(smoothstep(0.35, 1.1, w.div(e)), smoothstep(0.24, 0.10, w.div(e)))))); // an eye, and a lens that sharpens, keep more of a thin dark line before the sky than its share of a pixel. Not of the farthest: they hang one behind another there, and together would be a slab
+      alpha.mulAssign(mix(mix(float(0.78), float(1), smoothstep(0.08, 0.42, w.div(e))), float(1), max(flag(sort, CABLE), flag(sort, ROD)))); // nor can one know here how many cross a pixel: Roebling's fans are lines with sky between them, so each gives up some
       col.mulAssign(mix(float(0.72), float(1), max(smoothstep(1.2, 5, w.div(e)), oneMinus(flag(sort, CABLE))))); // a round thing is dark along its edges and beneath, which a pixel holds along with its lit side
     } else {
       const h = wide.z, y = at.y.add(0.5).mul(h).toVar(), py = max(fwidth(y), 1e-4).toVar(), each = max(wide.w, 0.05);

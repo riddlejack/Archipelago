@@ -1,23 +1,26 @@
 // THE DRAFT, from a latitude and longitude to a whole world: what is fetched, in which order the parts are made, and the world.json that holds
 // them together. Runs in a worker (maker.ts) and gives back files, which index.ts turns into addresses for the page.
 import { lent } from './shelf';
+import type { CrushDoc } from '../crush';
 import { crowds, type Crowds } from './crowds';
 import type { WorldDoc } from '../load';
+import { EACH, afield, crossings } from './afield';
 import { measured, risen } from './rise';
 import { sun, moon } from '../astro';
 import { Frame } from './frame';
 import { EARTHEN, LAWNS, ground, join, type Aside } from './ground';
+import { framing } from './framing';
 import { heights } from './heights';
 import { infill } from './infill';
-import { embank } from './quays';
+import { embank, embankAfield } from './quays';
 import type { raise } from './helper';
-import { dice, overland, survey, told, turn, type Files, type Kit, type Living, type Plot, type Shape } from './plot';
-import { roads } from './roads';
+import { dice, overland, survey, told, turn, type Files, type Kit, type Living, type Plot, type Shape, wiresOf } from './plot';
+import { roads, type Roads } from './roads';
 import { seen } from './sat';
 import { skyline, towers } from './towers';
 import { trams } from './trams';
 import { trees } from './trees';
-import { bare } from './bare';
+import { bare, doorsteps } from './bare';
 import { below, hidden, vista } from './vistas';
 import { lidded, water } from './water';
 import { yards } from './yards';
@@ -32,6 +35,8 @@ interface KitIndex { kits: KitRow[]; /** old towns with a face of their own: kit
 
 /** How far out houses and streets are fetched whole, metres. */
 const REACH = 1800;
+/** and out to which they are blocks: the edge of the middle square, past which the ground itself stands at the height of its roofs (../yonder.ts) */
+const AFIELD = 4090;
 const NEAR = ['water', 'land', 'land_use', 'land_cover', 'infrastructure'], FAR = ['water', 'land', 'land_use', 'land_cover'];
 
 const json = async <T>(url: string): Promise<T> => { const r = await fetch(url); if (!r.ok) throw new Error(`${url}: ${r.status}`); return r.json() as Promise<T>; };
@@ -62,6 +67,27 @@ const wholes = async (): Promise<Set<string> | null> => { const w = halves ? (aw
 const send = (data: string, kit: unknown): void => { void Promise.all([index!, wholes()]).then(([{ lib = '' }, whole]) => few([...new Set(JSON.stringify(kit).match(/[\w-]+(?:\.[\w-]+)*\.(?:gzb|webp)(?=")/g))].map((n) => () => fetch(lent(data, n, lib, whole), { priority: 'low' }).then((q) => q.arrayBuffer()).catch(() => null)), 8)); };
 
 const VILLAS = /^(FR|BE|LU|NL|DE|AT|CH|DK|SE|NO|FI)$/;
+/** The share of the homes round the spot that stand wall to wall with another one. */
+function joined(buildings: Shape[]): number {
+  const near = buildings.filter((b) => b.layer === 'building' && b.kind === 3 && Math.hypot(b.p[0][0], b.p[0][1]) < 380).map((b) => b.p[0]), whose = new Map<number, number>();
+  // (each metre of a wall says whose it is, and -1 where two claim it)
+  const walk = (r: ArrayLike<number>, see: (key: number) => void): void => {
+    for (let k = 0; k < r.length; k += 2) {
+      const j = (k + 2) % r.length, dx = r[j] - r[k], dz = r[j + 1] - r[k + 1], n = Math.max(1, Math.ceil(Math.hypot(dx, dz)));
+      for (let t = 0; t < n; t++) see(Math.round(r[k] + (dx * t) / n) * 8192 + Math.round(r[k + 1] + (dz * t) / n));
+    }
+  };
+  near.forEach((r, i) => walk(r, (key) => { const w = whose.get(key); whose.set(key, w === undefined || w === i ? i : -1); }));
+  let homes = 0, held = 0;
+  for (const r of near) {
+    const a = Math.abs(turn(r)) / 2;
+    if (a < 45 || a > 480) continue;
+    let all = 0, both = 0;
+    walk(r, (key) => { all++; if (whose.get(key) === -1) both++; });
+    homes++; if (both > 0.12 * all) held++;
+  }
+  return homes ? held / homes : 1;
+}
 /** How people live on the spot, by how much of the ground is under roofs there and in the country round it. */
 function living(buildings: Shape[], cc: string): Living {
   let near = 0, wide = 0, homes = 0, n = 0;
@@ -70,6 +96,8 @@ function living(buildings: Shape[], cc: string): Living {
     if (d < 350) { near += a / 384845; n++; if (a < 480) homes += a / 384845; }
     if (d < 1200) wide += a / 4523893;
   }
+  // (houses with ground all round them, however close the lots: Boise, Seattle, Chicago's bungalows, Los Angeles. No town of terraces is like that)
+  if (near > 0.03 && near < 0.4 && wide > 0.12 && homes > 0.4 * near && LAWNS.test(cc) && joined(buildings) < 0.3) return 'suburb';
   // (a house to itself or one of a pair, in the midst of miles of the same; terraces stand closer, and shops and halls are larger)
   if (near > 0.03 && near < 0.28 && wide > 0.12 && n < 1150 && homes > 0.6 * near && LAWNS.test(cc)) return 'suburb';
   // (and on the continent, where a small town's streets would pass for one by that: nearly all of the roofs are small, and it goes on for miles)
@@ -77,8 +105,10 @@ function living(buildings: Shape[], cc: string): Living {
   return near > 0.2 && wide > 0.05 ? 'city' : near > 0.03 && wide > 0.045 ? 'suburb' : wide > 0.16 ? 'city' : 'country';
 }
 /** What is said of the land and not of the people, in a kit's papers. */
-/** A few steps on or back, where a trunk or low leaves were right before one's eyes; and last of all from where they still are. */
-function past(views: NonNullable<WorldDoc['views']>, trunks: number[][], plot: Plot): NonNullable<WorldDoc['views']> {
+/** The best four of many places to stand. From some it takes a few steps on or back, where a trunk or low leaves were right before one's eyes; and no one
+ *  wall may fill the picture. */
+function chosen(views: NonNullable<WorldDoc['views']>, trunks: number[][], plot: Plot, screens: Roads['screens'], busy: CrushDoc[]): NonNullable<WorldDoc['views']> {
+  const walls = framing(plot, screens);
   const held = views.map((v) => {
     const a = (v.yaw * Math.PI) / 180, ux = Math.sin(a), uz = -Math.cos(a);
     // how much of the picture trunks take, and low crowns one stands in
@@ -90,33 +120,50 @@ function past(views: NonNullable<WorldDoc['views']>, trunks: number[][], plot: P
     }, 1.2 * Math.max(0, hidden(plot, trunks, v.x + ux * s, v.z + uz * s, v.yaw, 20) - 0.35));
     // (not off the quay)
     const drowned = (s: number): boolean => !!plot.shore?.wet[Math.floor(v.z + uz * s + 512) * 1024 + Math.floor(v.x + ux * s + 512)] || plot.ground(v.x + ux * s, v.z + uz * s) < v.y - 1.62 - 0.4 - Math.abs(s) * 0.25;
-    let best = 0, least = shut(0);
-    for (let i = 2; i <= 36 && least > 0.03; i++) { const s = (i % 2 ? -0.25 : 0.5) * i, q = drowned(s) ? 99 : shut(s) + Math.abs(s) * 0.004; if (q < least - 0.02) { least = q; best = s; } }
+    const spoilt = (s: number): number => shut(s) + 4 * walls({ ...v, x: v.x + ux * s, z: v.z + uz * s });
+    let best = 0, least = spoilt(0);
+    for (let i = 2; i <= 36 && least > 0.03; i++) { const s = (i % 2 ? -0.25 : 0.5) * i, q = drowned(s) ? 99 : spoilt(s) + Math.abs(s) * 0.004; if (q < least - 0.02) { least = q; best = s; } }
     if (!best) return { v, least };
     const x = v.x + ux * best, z = v.z + uz * best;
     return { v: { ...v, x: +x.toFixed(2), z: +z.toFixed(2), y: +(plot.ground(x, z) + 1.62).toFixed(2) }, least };
   });
-  return [...held.filter((q) => q.least < 0.6), ...held.filter((q) => q.least >= 0.6)].map((q) => q.v);
+  // (and where people throng there is more to see than in an empty street)
+  const life = (v: { x: number; z: number }): number => Math.max(0, ...busy.map((c) => {
+    const [a, b, e = a, f = b] = c.at, dx = e - a, dz = f - b, t = Math.max(0, Math.min(1, ((v.x - a) * dx + (v.z - b) * dz) / (dx * dx + dz * dz || 1)));
+    return Math.hypot(v.x - a - dx * t, v.z - b - dz * t) < c.r + 5 ? 1.4 * Math.min(1, c.walk / 0.3) : 0;
+  }));
+  const all = held.map((q) => ({ ...q, worth: (q.v.score ?? 0) - 3 * q.least + life(q.v) })).sort((a, b) => b.worth - a.worth), got: typeof all = [], off = (q: (typeof all)[0], m: number) => got.every((g) => Math.hypot(g.v.x - q.v.x, g.v.z - q.v.z) > m);
+  for (const q of all) if (got.length < 4 && off(q, 45) && got.every((g) => g.v.name !== q.v.name)) got.push(q);
+  for (const q of all) if (got.length < 3 && off(q, 45)) got.push(q);
+  // (whoever comes to a town on the water is shown it)
+  const wet = (q: (typeof all)[0]): boolean => q.v.name.startsWith('Beside '), shore = all.find((q) => wet(q) && off(q, 20));
+  if (shore && got.length > 1 && !got.some(wet)) got.splice(1, got.length > 3 ? 1 : 0, shore);
+  return got.map((q) => q.v);
 }
 /** What grows there; on the bare ground of a city people walk, and little comes up. */
 function trodden(kit: Kit): NonNullable<Kit['doc']['plants']> {
   const p = kit.doc.plants!;
   // nor does what is wild outside: no cactus stands between a street and its shops
   const tame = <T extends { per: Record<string, number> }>(l: T[], lawn: number): T[] => l.map((s) => ({ ...s, per: Object.fromEntries(Object.entries(s.per).filter(([c]) => c !== '0' && c !== '7').map(([c, v]) => [c, c === '1' ? v * lawn : v])) }));
-  return kit.kind === 'city' ? { ...p, bushes: tame(p.bushes, 0.25), flowers: tame(p.flowers, 0.6), sward: p.sward.map((r, k) => (k === 0 || k === 7 ? [r[0], r[1] * 0.2, ...r.slice(2)] : r)) } : p;
+  return kit.kind === 'city' ? { ...p, bushes: tame(p.bushes, 0.25), flowers: tame(p.flowers, 0.6), sward: p.sward.map((r, k) => (k === 0 || k === 7 ? [r[0], r[1] * (EARTHEN.test(kit.cc) ? 0.06 : 0.2), ...r.slice(2)] : r)) } : p;
+}
+/** The animals of the land round it, but for what never comes between houses: no deer grazes on a city's square. */
+function tamed(kit: Kit): Kit['doc']['life'] {
+  const l = kit.doc.life as { species: { name: string; plan: string; size: number }[] };
+  if (kit.kind !== 'city' && kit.kind !== 'suburb') return kit.doc.life;
+  const least = kit.kind === 'city' ? 0.6 : 1.25;
+  return { ...l, species: l.species.filter((s) => s.plan !== 'beast' || s.size < least || (kit.cc === 'IN' && /^zebu/.test(s.name))) } as Kit['doc']['life'];
 }
 const OF_LAND = ['plants', 'floor', 'life', 'flora', 'materials'] as const, LAND = new Set(['species', 'plants', 'animals', 'wild', 'grass', 'undergrowth', 'ground materials']);
-/** Where the wires have long gone under the streets of a town, however many still hang in its villages. */
-const BURIED = /^(FR|GB|IE|IT|ES|PT|DE|AT|CH|BE|LU|DK|NO|SE|FI|PL|CZ|SK|HU|SI|HR|EE|LV|LT|MC|SG|HK|MO|IL)$/;
 /** The kit of a spot: how houses, streets and people are there, with what grows there, out of one kit or two. */
 async function kitOf(data: string, lat: number, lon: number, land: KitRow, built: Promise<Shape[]>): Promise<{ kit: Kit; row: KitRow; how: Living }> {
   const all = await index!, wild = open(data, land).then((k) => { send(data, [...OF_LAND.map((q) => k.doc[q]), k.trees]); return k; }), how = living(await built, land.cc), table = all[how], row = table ? find(all, table, lat, lon) : land;
   if (row.id === land.id) { const kit = await wild; send(data, kit); return { kit, row, how }; }
   const [home, nature] = await Promise.all([open(data, row), wild]), far = (k: KitRow) => Math.hypot(k.at[0] - lat, (k.at[1] - lon) * Math.cos((lat * Math.PI) / 180));
   // the same woods, or as near: one kit will do, and there is less to fetch
-  if (row.eco === land.eco || (row.biome === land.biome && far(row) < 1.5 * far(land) + 1)) { send(data, home); return { kit: { ...home, month: land.month, biome: land.biome }, row, how }; }
+  if (row.eco === land.eco || (row.biome === land.biome && far(row) < 1.5 * far(land) + 1)) { send(data, home); return { kit: { ...home, month: land.month, biome: land.biome, line: (await wild).line }, row, how }; }
   const kit: Kit = {
-    ...home, month: land.month, biome: land.biome, doc: { ...home.doc, ...Object.fromEntries(OF_LAND.map((q) => [q, nature.doc[q]])) }, trees: nature.trees, rock: nature.rock, ground: nature.ground,
+    ...home, month: land.month, biome: land.biome, line: nature.line, doc: { ...home.doc, ...Object.fromEntries(OF_LAND.map((q) => [q, nature.doc[q]])) }, trees: nature.trees, rock: nature.rock, ground: nature.ground,
     receipt: [...home.receipt.filter((r) => !LAND.has(r.part)), ...nature.receipt.filter((r) => LAND.has(r.part))], credits: [...home.credits, ...nature.credits.filter((c) => !home.credits.some((q) => q.name === c.name))],
   };
   send(data, kit);
@@ -159,6 +206,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   const roofs = asked(survey(frame, 'buildings', ['building', 'building_part'], REACH, 14)), kitting = rows.then((row) => kitOf(o.data, lat, lon, row, roofs));
   const thrifty = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData, rising = (thrifty ? Promise.resolve(null) : risen(o.data, frame, REACH)).catch((e) => { console.warn('draft: no measured heights', e); return null; });
   const beyond = towers(o.data, frame, REACH).catch(() => []);
+  const outer = thrifty ? Promise.resolve([]) : survey(frame, 'buildings', ['building'], AFIELD, 13).catch(() => []);
   const surveys = Promise.all([
     roofs, asked(survey(frame, 'transportation', ['segment'], REACH, 14)), asked(survey(frame, 'base', NEAR, REACH, 13)), asked(survey(frame, 'places', ['place'], halves ? 300 : 620, 14).catch(() => [])),
     asked(survey(frame, 'base', FAR, 4200, 12)), asked(survey(frame, 'base', FAR, 33000, [9, 8])), asked(survey(frame, 'base', ['land_cover', 'water'], 131000, [7, 6]).catch(() => [])),
@@ -181,7 +229,8 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   const seenHigh = await Promise.race([rising, new Promise<null>((f) => setTimeout(f, 2500, null))]), many = seenHigh ? measured(map.building, seenHigh) : 0;
   mark('rise');
   const roofed = H.native > 12 ? bare(H.lands, map.building, REACH) : 0;
-  const plot: Plot = { frame, kit, living: how, old, yards: null, shore: null, seed: Math.floor(dice(lat.toFixed(4), lon.toFixed(4)) * 1e6), lands: H.lands, sea: -H.up, map, reach: REACH, ground: overland(H.lands) }, sats = [sat, sat, wide, wide], files: Files = {}, air = (kit.doc.folk as { air?: { feels: number; wind: number } } | undefined)?.air;
+  if (H.native < 3.4 && how !== 'country') doorsteps(H.lands[0], map.building);
+  const plot: Plot = { frame, kit, living: how, old, yards: null, shore: null, seed: Math.floor(dice(lat.toFixed(4), lon.toFixed(4)) * 1e6), lands: H.lands, sea: -H.up, map, reach: REACH, sun: null, ground: overland(H.lands) }, sats = [sat, sat, wide, wide], files: Files = {}, air = (kit.doc.folk as { air?: { feels: number; wind: number } } | undefined)?.air;
   // the coarser maps say the least where the finer ones begin: each ring its own, the near one with the middle's under it
   const layers = [[...mid.filter((s) => s.layer === 'land_cover'), ...base], mid, far, hor];
   map.water = map.water?.filter((s) => !lidded(plot, s));
@@ -194,27 +243,6 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   plot.yards = yards(plot);
   plot.shore = wet.shore;
   embank(plot);
-  const way = await roads(plot);
-  Object.assign(files, way.files); mark('roads');
-  step({ part: 'roads', done: 1, say: laidWith(kit) });
-  step({ part: 'houses', done: 0.1 });
-  const skies = skyline(await beyond, map.building);
-  const raising = o.raise({ lat, lon, kit, living: how, old, yards: plot.yards, shore: wet.shore && { ...wet.shore, banks: [], firm: null, walls: [] }, seed: plot.seed, lands: H.lands, sea: plot.sea, map: { ...map, building: [...map.building, ...skies] }, reach: REACH });
-  raising.catch(() => null); // (whoever waits for it below hears of it)
-  step({ part: 'ground', done: 0.1 });
-  const land = ground(plot, layers, sats, wet.wet, way.surface);
-  Object.assign(files, land.files, way.rest(land.classes[0])); mark('ground');
-  const drawing = land.asides.map(({ name, ask }) => ({ name, got: o.aside(ask) }));
-  step({ part: 'ground', done: 1, say: groundOf(kit) });
-  const green = trees(plot, land, sats);
-  Object.assign(files, green.files); mark('trees');
-  step({ part: 'trees', done: 1, say: greenOf(kit, green.count) });
-  const built = await raising;
-  Object.assign(files, built.files); mark('houses');
-  step({ part: 'houses', done: 1, say: wallsOf(kit, map.building.length) });
-  for (const { name, got } of drawing) files[`${name}.webp`] = await got;
-  mark('pictures');
-
   // ---- the hour: an afternoon of the kit's own month, the sun some way down
   const year = new Date().getUTCFullYear() - (new Date().getUTCMonth() + 1 > kit.month ? 0 : 1), noon = Date.UTC(year, kit.month - 1, 12, 12) - lon * 240000;
   let ms = noon;
@@ -228,10 +256,38 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
     return out > 1;
   };
   for (let t = ms; t >= noon; t -= 6e5) if (!dark(t)) { ms = t; break; }
+  plot.sun = sun(lat, lon, ms);
+  const walls = embankAfield(plot, wet.far, REACH - 40);
+  const way = await roads(plot);
+  Object.assign(files, way.files); mark('roads');
+  step({ part: 'roads', done: 1, say: laidWith(kit) });
+  step({ part: 'houses', done: 0.1 });
+  const skies = skyline(await beyond, map.building);
+  const raising = o.raise({ lat, lon, kit, living: how, old, yards: plot.yards, shore: wet.shore && { ...wet.shore, banks: [], firm: null, walls: [] }, seed: plot.seed, lands: H.lands, sea: plot.sea, sun: plot.sun, map: { ...map, building: [...map.building, ...skies] }, reach: REACH });
+  raising.catch(() => null); // (whoever waits for it below hears of it)
+  step({ part: 'ground', done: 0.1 });
+  const land = ground(plot, layers, sats, wet.wet, way.surface);
+  Object.assign(files, land.files, way.rest(land.classes[0])); mark('ground');
+  const drawing = land.asides.map(({ name, ask }) => ({ name, got: o.aside(ask) }));
+  step({ part: 'ground', done: 1, say: groundOf(kit) });
+  const green = trees(plot, land, sats);
+  Object.assign(files, green.files); mark('trees');
+  step({ part: 'trees', done: 1, say: greenOf(kit, green.count) });
+  const built = await raising;
+  Object.assign(files, built.files); mark('houses');
+  step({ part: 'houses', done: 1, say: wallsOf(kit, map.building.length) });
+  const facts = built.files['b_facts.gzb'] as Float32Array | undefined, B = built.doc.buildings, blocks = facts && B ? afield(plot, await outer, facts, B.stride, built.files['b_spans.gzb'] as Float32Array, skies.map((t) => ({ x: (t.p[0][0] + t.p[0][4]) / 2, z: (t.p[0][1] + t.p[0][5]) / 2, r: Math.hypot(t.p[0][0] - t.p[0][4], t.p[0][1] - t.p[0][5]) / 2 + 4 })), REACH, AFIELD) : null;
+  const spans = crossings(plot, 512, REACH), yon = blocks || spans.length || walls.length ? Float32Array.from([...(blocks ?? []), ...spans, ...walls]) : null;
+  if (yon) files['afield.gzb'] = yon;
+  mark('afield');
+  for (const { name, got } of drawing) files[`${name}.webp`] = await got;
+  mark('pictures');
+
   const s = sun(lat, lon, ms), m = moon(lat, lon, ms), T = air?.feels ?? 20;
   if (kit.doc.plants) files['low.gzb'] = land.low;
   // a canyon or a coast is first seen from where its view is, a town from its street
-  const best = vista(plot, land, wet.wet, s.az, green.trunks), falling = below(plot, land, wet.wet[0], wet.doc.water?.falls), views = [...(falling ? [falling] : []), ...(best ? [best] : []), ...past(way.doc.views ?? [], green.trunks, plot)].slice(0, 5);
+  const busy = crowds(plot, (await index!).crowds);
+  const best = vista(plot, land, wet.wet, s.az, green.trunks), falling = below(plot, land, wet.wet[0], wet.doc.water?.falls), views = [...(falling ? [falling] : []), ...(best ? [best] : []), ...chosen(way.doc.views ?? [], green.trunks, plot, way.screens, busy)].slice(0, 5);
   mark('views');
   if (land.column) files['column.gzb'] = land.column.file;
   const cliffs = stoneOf(kit, files);
@@ -241,7 +297,10 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
     const { floor, materials } = own as { floor?: Record<string, unknown[]>; materials?: { list: { id: string }[] } }, f = floor?.['0'], has = ['desert-ground', 'dry-earth', 'gravel'].find((q) => q !== f?.[0] && materials?.list.some((v) => v.id === q));
     if (f?.[1] === 'thin-turf') own.floor = { ...floor, 0: [f[0], has ?? f[0], has ? 0.35 : 0, 0] } as typeof own.floor;
   }
-  if (how === 'city' && own.roads && BURIED.test(kit.cc)) own.roads = { ...own.roads, wires: 0 };
+  // among shops and where nobody keeps to a lane traffic crawls, and a street holds more of it (traffic_tables.py tells this only of the largest cities)
+  const drive = own.traffic;
+  if (how === 'city' && drive?.busy === 1 && (drive.lane_discipline ?? 1) < 0.45) own.traffic = { ...drive, busy: +(1.25 + Math.min(0.55, (map.place ?? []).filter((q) => Math.max(Math.abs(q.p[0][0]), Math.abs(q.p[0][1])) < 300).length / 300)).toFixed(2) };
+  if (own.roads) own.roads = { ...own.roads, wires: wiresOf(plot) } as typeof own.roads;
   const doc = {
     photocopy: 1, builder: 'draft', id: 'draft', title: o.name ?? null, place: { ...(town || o.name ? { locality: town ?? o.name } : {}), ...(part ? { neighborhood: part } : {}), country: kit.place.country ?? '', cc: kit.cc },
     anchor: { lat, lon, elevation: +H.up.toFixed(1), precise: true }, time: { utc: new Date(ms).toISOString(), offset_h: offset(row.tz, ms, lon), ...(row.tz ? { zone: row.tz } : {}) },
@@ -249,11 +308,12 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
     weather: { temperature_2m: T, cloud_cover: 30, relative_humidity_2m: 48, dew_point_2m: T - 11, cloud_cover_low: 14, cloud_cover_mid: 6, cloud_cover_high: 22, precipitation: 0, snowfall: 0, snow_depth: 0, wind_speed_10m: air?.wind ?? 3, wind_direction_10m: 250, cloud_base: 1500, mixed_layer: 1500 },
     air: null, toward_sun: null, kp: null, rings: land.rings, reliefs: [], ...own, cliffs, column: land.column ? { beds: 'column.gzb', ...land.column.doc } : null, snow: null, close: null,
     ...(kit.doc.plants ? { plants: { ...trodden(kit), low: { file: 'low.gzb', n: 1024 }, ...(way.hedges ? { garden: way.hedges } : {}), feed: undefined, shown: undefined } } : {}),
+    ...(kit.doc.life ? { life: tamed(kit) } : {}),
     streets: [], things: [], labels: [], photos: [], ocean: null,
-    ...wet.doc, ...way.doc, ...built.doc, ...green.doc, views, ...(rail ? { trams: rail.doc } : {}),
+    ...wet.doc, ...way.doc, ...built.doc, ...green.doc, ...(yon ? { afield: 'afield.gzb' } : {}), views, stands: views.map((v) => [v.x, v.z, v.y, v.yaw]), ...(rail ? { trams: rail.doc } : {}),
     stories: (o.stories ?? []).flatMap(({ title, text, lat: a, lon: b }) => { const [x, z] = frame.plan(a, b); return Math.max(Math.abs(x), Math.abs(z)) < 520 ? [{ title, text, x: +x.toFixed(1), y: +plot.ground(x, z).toFixed(1), z: +z.toFixed(1) }] : []; }),
     // (a kit's own crowds are its town's: where the draft lies, others are)
-    folk: kit.doc.folk ? { ...(kit.doc.folk as object), spots: spots(plot), throngs: undefined, crush: crowds(plot, (await index!).crowds) } : undefined,
+    folk: kit.doc.folk ? { ...(kit.doc.folk as object), spots: spots(plot), throngs: undefined, crush: busy } : undefined,
     peaks: peaks(plot, [...base, ...mid, ...far]), overlooked: [],
     receipt: [
       { part: 'terrain', how: 'surveyed', source: 'Mapterhorn terrain tiles, from open national elevation surveys', detail: `a point every ${H.native < 2 ? H.native.toFixed(1) : Math.round(H.native)} m here` },
@@ -263,6 +323,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
       { part: 'the draft', how: 'invented', source: 'Photocopy', detail: `made in this browser from the map; walls, windows, trees and people follow what is usual round ${kit.place.locality || kit.id}, and not what really stands here` },
       ...(unseen ? [{ part: 'houses nobody has mapped', how: 'invented', source: 'Photocopy', detail: `${unseen} of them, along lanes where the map has only some of the houses` }] : []),
       ...(skies.length ? [{ part: 'skyline', how: 'inferred', source: 'Overture Maps', detail: `${count(skies.length, 'tall building')} beyond the draft's edge, up to eleven kilometers off, as plain blocks of their mapped height` }] : []),
+      ...(blocks ? [{ part: 'houses past the near mile', how: 'inferred', source: 'Overture Maps', detail: `${count(blocks.length / EACH, 'block')} out to ${(AFIELD / 1000).toFixed(0)} km: their outlines are the map's, their heights and colors those of houses near by that are as large` }] : []),
       ...(rail ? [{ part: 'tram tracks', how: 'mapped', source: 'Overture Maps, OpenStreetMap', detail: `${rail.km.toFixed(1)} km of rail in the streets, with ${rail.doc.tracks.reduce((n, t) => n + t.stops.length, 0)} stops${rail.doc.tracks.some((t) => t.make === 'cable') ? ", among them San Francisco's cable cars" : ''}` }] : []),
       ...(way.doc.receipt ?? []), ...(built.doc.receipt ?? []), ...kit.receipt.filter((r) => r.part !== 'kit'),
     ],

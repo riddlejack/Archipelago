@@ -203,7 +203,7 @@ function rock(L: Layers, d: CliffsDoc, seen: THREE.Texture[] | null, own: THREE.
     const far = afar?.read(p, n, skin.gk.w.mul(63.5), dx, dy, float(1), S ? real.on.oneMinus() : float(1));
     // and between its blocks, where a photograph does not show them already
     const wideOf = max(length(dx), length(dy)).mul(0.5).add(length(dx).min(length(dy)).mul(0.5)).toVar(), faces = normalize(nk.xyz).toVar();
-    const parted = d.blocks && d.weak && loose(d as HewDoc) ? cracks(p, faces, wideOf, dx, dy, S ? real.on.mul(0.85).oneMinus() : float(1), d.lie) : d.weak && !d.lie ? clefts(p, faces, wideOf, dx, dy, S ? real.on.mul(0.25).oneMinus() : float(1), d.dip, gk ?? faces) : null;
+    const parted = d.blocks && d.weak && loose(d as HewDoc) ? cracks(p, faces, wideOf, dx, dy, S ? real.on.mul(0.85).oneMinus() : float(1), d.lie) : d.weak && !d.lie ? clefts(p, faces, wideOf, dx, dy, S ? real.on.mul(0.25).oneMinus() : float(1), d.dip, gk ?? faces, laid.open.mul(paint.a)) : null;
     const looks = normalize(far ? n.add(laid.lean).sub(far.grad) : n.add(laid.lean)).toVar(), lies = laid.open.mul(far ? far.open : 1).toVar();
     if (parted) {
       looks.assign(normalize(looks.add(parted.lean)));

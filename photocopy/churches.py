@@ -196,8 +196,9 @@ def plan(j, look, rng) -> list[Mass]:
         out[0].tags = {"cote": (P(x + q * 0.6, (v0 + v1) / 2), P(-q, 0))}
     if look.dome:  # over the crossing, or the middle
         cu = (halves[0].bounds[0] + halves[0].bounds[2]) / 2 if halves else (n0 + n1) / 2 if look.dome != "west" else (n0 + n1) / 2
-        r = float(np.clip((0.30 if look.dome == "cone" else 0.34) * w, 1.3, 13.0))
-        if halves:
+        great = look.grand or look.dome not in ("dome", "low")
+        r = float(np.clip((0.30 if look.dome == "cone" else 0.34 if great else 0.27) * w, 1.3, 13.0 if great else 6.5))
+        if halves and great:
             r = max(r, min(0.42 * (halves[0].bounds[2] - halves[0].bounds[0]), 0.42 * w))
         hd = r * {"cone": 2.5, "onion": 2.0, "dome": 1.1, "low": 0.8}[look.dome]
         rise = r * {"cone": 1.75, "onion": 2.9, "dome": 1.15, "low": 0.75}[look.dome]
@@ -906,7 +907,7 @@ def cupola(j, M, A, m, look, front):
     h, rise = y1 - y0, m.rise
     skin = SHEET if look.sheet else PITCHED
     first = m is max((q for q in A if q.role == "drum"), key=lambda q: q.poly.area, default=m)
-    big = r > 7
+    big = r > 7 and (look.grand or j.poly.area > 2600)  # columns, great ribs and a tall lantern are for a cathedral
     n = o.sides_for(r, near and (first or r > 5))
     seen = y1 - max(min(under, y1), m.foot)
     if h > 0.4:

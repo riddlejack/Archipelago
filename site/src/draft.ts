@@ -15,7 +15,7 @@ function lean(): boolean {
   if (line?.saveData || (matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600)) return true;
   // (what came out of the browser's cache has no size here, and tells nothing)
   const came = (performance.getEntriesByType('resource') as PerformanceResourceTiming[]).filter((r) => r.transferSize > 60e3 && r.responseEnd > r.responseStart).map((r) => (r.transferSize * 8) / (r.responseEnd - r.responseStart) / 1000);
-  return came.length ? Math.max(...came) < 30 : (line?.downlink ?? 10) < 5; // megabits a second
+  return came.length ? Math.max(...came) < 60 : (line?.downlink ?? 10) < 5; // megabits a second (a street in the small ones can hardly be told from one in the large)
 }
 
 export async function draft(lat: number, lon: number, o: Omit<Ask, 'data'>): Promise<Record<string, string>> {
