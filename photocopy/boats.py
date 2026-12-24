@@ -37,27 +37,42 @@ COUNTRY = {**dict.fromkeys("US CA AU NZ".split(), OPEN),
            **dict.fromkeys("FR NL BE LU DE DK SE NO FI PL CZ SK HU AT CH IT ES PT GB IE RU UA RS SI HR LV LT EE JP KR SG CN TW HK".split(), GLASS)}
 
 
-def _cross(poly, c, n, reach=400.0):
+def _banks(poly):
+    """The water's edge in its single straight pieces, in a tree, so that a town of a hundred islands costs no more than a river."""
+    ends = []
+    for q in getattr(poly, "geoms", [poly]):
+        for ring in (q.exterior, *q.interiors):
+            p = shapely.get_coordinates(ring)
+            ends.append(np.stack([p[:-1], p[1:]], 1))
+    ends = np.concatenate(ends)
+    return shapely.STRtree(shapely.linestrings(ends)), ends
+
+
+def _cross(poly, c, n, reach=400.0, banks=None):
     """How far the water goes to either side of each point, along n; nought where the point is not on water."""
-    out = np.zeros((len(c), 2))
+    tree, ends = banks or _banks(poly)
     shapely.prepare(poly)
     wet = shapely.contains_xy(poly, *c.T)
-    for i in np.flatnonzero(wet):
-        for k, sign in enumerate((-1, 1)):
-            cut = shapely.LineString([c[i], c[i] + sign * reach * n[i]]).intersection(poly)
-            first = min(getattr(cut, "geoms", [cut]), key=lambda q: q.distance(shapely.Point(c[i])))
-            out[i, k] = first.length
+    out = np.where(wet[:, None], reach, 0.0).repeat(2, 1)
+    on = np.flatnonzero(wet)
+    for k, sign in enumerate((-1, 1)):
+        far = sign * reach * n[on]
+        ray, j = tree.query(shapely.linestrings(np.stack([c[on], c[on] + far], 1)), predicate="intersects")
+        d, e, o = far[ray], ends[j, 1] - ends[j, 0], ends[j, 0] - c[on][ray]
+        den = d[:, 0] * e[:, 1] - d[:, 1] * e[:, 0]
+        t = np.divide(o[:, 0] * e[:, 1] - o[:, 1] * e[:, 0], den, out=np.ones(len(ray)), where=np.abs(den) > 1e-9)
+        np.minimum.at(out[:, k], on[ray], np.clip(t, 0, 1) * reach)
     return out
 
 
-def middle(poly, line) -> tuple[np.ndarray, np.ndarray]:
+def middle(poly, line, banks=None) -> tuple[np.ndarray, np.ndarray]:
     """The middle of the water along a mapped line, a point every few metres, and how wide it is there: nought where it is not."""
     s = np.linspace(0, line.length, max(3, round(line.length / STEP) + 1))
     c = shapely.get_coordinates(shapely.line_interpolate_point(line, s))
     for turn in range(3):
         t = np.gradient(ndimage.gaussian_filter1d(c, 3, axis=0, mode="nearest"), axis=0)
         n = np.stack([-t[:, 1], t[:, 0]], 1) / np.maximum(np.hypot(*t.T), 1e-6)[:, None]
-        side = _cross(poly, c, n)
+        side = _cross(poly, c, n, banks=banks)
         if turn < 2:
             c = c + n * np.clip((side[:, 1] - side[:, 0]) / 2, -25, 25)[:, None]
             c = ndimage.gaussian_filter1d(c, 2.5, axis=0, mode="nearest")
@@ -122,13 +137,13 @@ def lanes(w) -> list[dict]:
     water = _rivers(w)
     if water[0] is None or not water[1]:
         return []
-    out = []
+    out, banks = [], _banks(water[0])
     least = TIGHT if 45.2 < w.frame.lat < 45.6 and 12.0 < w.frame.lon < 12.7 else LEAST
     levels, ice = w.data.get("water_level") or [], w.data.get("ice") or []
     for line, name in sorted(_ways(water), key=lambda q: -q[0].length):
         if line.length < 200:
             continue
-        c, wide = _afloat(w, *middle(water[0], line))
+        c, wide = _afloat(w, *middle(water[0], line, banks))
         y = np.full(len(c), np.nan)
         shut = np.zeros(len(c), bool)
         for r in range(min(2, len(levels)) - 1, -1, -1):
