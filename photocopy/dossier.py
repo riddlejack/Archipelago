@@ -266,7 +266,7 @@ def unsaid(w) -> None:
             if p.get("subtype") != "road" or k is None or almanac.ROADS[k] not in DRIVEN or surface.raised(f):
                 continue
             had = p.get("road_surface") or []
-            if any(r.get("value") in surface.SURFACE and not r.get("guessed") for r in had):
+            if any(r.get("value") not in (None, "unknown") and not r.get("guessed") for r in had):  # bricks and slabs too, which only a touch tells of
                 continue
             kind = almanac.ROADS[k]
             said = fact(w, f"road.{kind}.surface")
