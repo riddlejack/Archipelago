@@ -527,6 +527,34 @@ def kept(raw: bytes, path: str | None = None) -> dict:
         KEPT.reset(was)
 
 
+def better(raw: bytes, path: str | None = None, now=None) -> dict:
+    """What somebody sends in, by the limits of today. If the place as merged (`now`, or a call that fetches it) is itself over them by now, whoever
+    improves it has the room it takes up, and no more."""
+    try:
+        return read(raw, path)
+    except Refused as e:
+        if not any("triangles" in w for w in e.wrong):
+            raise
+        said = e
+    from .things import measured
+    much = lambda q: sum(measured(t["parts"])[0] for t in q["touches"] if "parts" in t)
+    try:
+        if (now := now() if callable(now) else now) is None:
+            raise said
+        read(now, path)
+    except Refused as e:
+        if e is said:
+            raise
+    else:
+        raise said  # there is nothing old to make room for
+    try:
+        if much(q := kept(raw, path)) <= much(kept(now, path)):
+            return q
+    except Refused:
+        pass
+    raise said
+
+
 def near(lat: float, lon: float, reach: float = 0, home: Path | None = None) -> list[dict]:
     """The improved places that speak for a spot, or for anything within `reach` metres of it; the nearest last. Each knows its `id`."""
     out = []
@@ -578,7 +606,7 @@ def index(home: Path | None = None) -> list[dict]:
     out = []
     for p in sorted((home or HOME).glob("*/*/place.json")):
         try:
-            q = read(p.read_bytes(), f"earth/{p.parent.parent.name}/{p.parent.name}/place.json")
+            q = kept(p.read_bytes(), f"earth/{p.parent.parent.name}/{p.parent.name}/place.json")
         except Refused:
             continue
         out.append(dict(id=f"{p.parent.parent.name}/{p.parent.name}", name=q["name"], at=q["at"], within=q["within"], by=q["by"], touches=len(q["touches"]), things=[t["thing"] for t in q["touches"] if "thing" in t],
