@@ -389,6 +389,9 @@ def lay(w) -> None:
     wet = w.data["wet"].get(0) if w.data.get("wet") else None
     if fine and wet is not None and wet.any():  # and along the water, wherever a town's bank stands over it with no wall seen
         by = ndimage.distance_transform_edt(~_trodden(w, g)) * g.cell < 6 if city else None
+        if city:  # but not under a walk that a thing lays there: that one has an edge, and whoever stood near it would stand behind this wall's
+            from . import things as told
+            by &= ~ndimage.binary_dilation(told.walks(w), iterations=max(round(3 / g.cell), 1))
         D, edge = _mapped(w, g, town, wet, by)
         have = surface.rasterize([(shapely.LineString(c).buffer(2), 1) for c in lines], g) > 0 if lines else np.zeros_like(wet)
         high = ndimage.maximum_filter(np.where(wet, -1e4, survey), 7) - ndimage.minimum_filter(np.where(wet, level, 1e4), 7)
