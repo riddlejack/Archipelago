@@ -237,7 +237,30 @@ def measured(poly, x, z, y, cell: float, floor: float) -> list[Block]:
                 c = b.centroid
                 W, kind = [(0, 0, max(floor + 2.2, float(np.min([a * c.x + d * c.y + k for a, d, k in W]))))], FLAT
             blocks.append(Block(b.simplify(0.05), W, kind))
+    blocks = _whole(blocks, x, z, y)
     return blocks + _standing(blocks, x, z, y, u, v, ang, cell)
+
+
+def _whole(blocks: list[Block], x, z, y) -> list[Block]:
+    """A strip along a pitched roof that was taken for a flat one, or for one of its own, though it only carries that roof's slope on down to the
+    eaves: the ridge need not lie over the middle of a house."""
+    blocks = list(blocks)
+    for s in sorted(blocks, key=lambda b: b.poly.area):
+        c = np.asarray(s.poly.minimum_rotated_rectangle.exterior.coords)[:3] if s.kind in (FLAT, SHED) else None
+        if c is None or (thin := min(np.hypot(*np.diff(c, axis=0).T))) > 4:
+            continue
+        m = shapely.contains_xy(s.poly, x, z)
+        for g in blocks:
+            if g is s or g.kind not in (GABLE, HIP) or g.poly.area < 1.4 * s.poly.area or g.poly.buffer(.15).intersection(s.poly.exterior).length < .7 * s.poly.area / thin:
+                continue
+            q = np.asarray(s.poly.exterior.coords)
+            off = np.abs(y[m] - g.top(x[m], z[m])) if m.sum() > 5 else np.abs(s.top(q[:, 0], q[:, 1]) - g.top(q[:, 0], q[:, 1]))
+            both = s.poly.buffer(.06, join_style="mitre").union(g.poly.buffer(.06, join_style="mitre")).buffer(-.06, join_style="mitre")
+            if np.median(off) < .5 and both.geom_type == "Polygon" and not both.interiors:
+                blocks[next(i for i, b in enumerate(blocks) if b is g)] = Block(both.simplify(.08), g.planes, g.kind)
+                blocks = [b for b in blocks if b is not s]
+                break
+    return blocks
 
 
 def _join(leaves):

@@ -22,7 +22,7 @@ import shapely
 from scipy.spatial import cKDTree
 
 from . import carpentry, facades as fa, fronts
-from . import geo, gevels, halls, oldtowers, once, palazzi, roofs, rooftops, vernacular, victorian
+from . import geo, gevels, halls, oldtowers, once, palazzi, roofs, rooftops, suburb, vernacular, victorian
 from . import houses as told_of
 from .facades import linear
 from .roofs import FLAT, Block, facets, rings, triangles
@@ -355,6 +355,11 @@ def build_one(j: Job):
         M = Mesh()
         M.lie, M.hour = lie, j.hour
         blocks, seen = shape(j, rng)
+        if only := (j.tags.get("suburb") or {}).get("only"):  # the bricks before another house's front (suburb.py): built with it, and all but them left out
+            house = Mesh()
+            house.lie, house.hour, house.bricks = lie, j.hour, M
+            stand(replace(j, family=only), house, blocks, rng)
+            return (*M.arrays(), max(p[1] for p in M.P), seen, True, [], None) if M.T else None
         stand(j, M, blocks, rng)
         done = (max(float(np.max(b.top(*np.asarray(b.poly.exterior.coords)[:, :2].T))) for b in blocks), seen, all(b.kind == FLAT for b in blocks))
     if not M.T:
@@ -648,6 +653,9 @@ def _uphill(j, k, ground: float) -> float:
 def _wall(j, M, b, p, q, d, L, pts, ts, ys, g, face, foot, k, along, style, rng, beside, room=0.0):
     """One wall on the outside, dressed for the way it faces."""
     f = j.family
+    if face == FRONT and k in (j.tags.get("suburb") or {}).get("fronts", ()):
+        suburb.front(j, M, p, d, L, pts, ts, ys, g, foot, k, along, style, rng, room)
+        return
     peak = max(ys) - min(ys[0], ys[-1]) if len(ts) > 2 else 0
     street = face == FRONT
     n = max(1, round(L / f.bay)) if L > 1.5 else 0
@@ -1544,6 +1552,8 @@ def raise_all(w, log) -> None:
             if near and laser and (guess or 0) > 27 and not p.get("part") and _steep(laser):
                 p = {**p, "sloped": True}
             fam = fa.choose(p, p.get("whole") or guess or seen or (floors * 2.9 + .5 if home else 8), poly.area, where, rng, block, bool(lone), bool(count > 160), year, quay if near and shore and shore(xy[:, 0], xy[:, 1])[0].min() < 9 else home, known.lean, max(0.0, mean - base))
+            if key in (w.data.get("suburb") or ()) and not p.get("facade_material"):
+                fam = suburb.family(w, key, fam, guess or seen or 5, seed)
             if fam.steep and where == "sf" and laser and not p.get("facade_material") and _steep(laser):
                 fam = fa.FAMILIES[fam.steep]
             if fam.skin == fa.CLAPBOARD and (guess or seen or 0) > 16.5:  # nobody frames six floors in timber boards
@@ -1611,6 +1621,8 @@ def raise_all(w, log) -> None:
     if close:
         for i, e in zip(close, _surroundings(w, [(jobs[i].poly, jobs[i].ground + jobs[i].height) for i in close])):
             jobs[i].edges = e
+    if faced := suburb.fit(w, jobs, keys):
+        w.note("bricks on the fronts of subdivision houses", "invented", "", f"{faced:,}, before the ground floor only, as so many there have them")
     shops = _shops(w, jobs, close)
     if halled := halls.plan(w, jobs):
         w.note("roofs of stations and great sheds", "invented", "", f"{halled:,}: canopies along the tracks on the map, glazed arches, north lights and rooflights, as halls of that size have them; outline and height are the map's or the laser's")
@@ -1636,7 +1648,7 @@ def raise_all(w, log) -> None:
             mesh["rows"] = np.vstack([W, S])
         mesh["shops"] = [dict(n=s["name"], k=s["kind"], c=s["colour"], **({"t": s["trade"]} if s["trade"] else {})) for s in shops]
         mesh["shop_row"] = first
-        q = mesh["facts"][[not s[0].startswith(("terrace wall/", "garden wall/")) for s in mesh["spans"]], 36]
+        q = mesh["facts"][[not s[0].startswith(("terrace wall/", "garden wall/")) and not s[0].endswith("/bricks") for s in mesh["spans"]], 36]
         n = len(q)
         m, h = int((q == 1).sum()), int((q == 0.5).sum())
         if m:
@@ -1670,7 +1682,7 @@ def raise_all(w, log) -> None:
     names = {k: j.family.name for k, j in zip(keys, jobs)}
     w.data["faces"] = [names[s[0]] for s in mesh["spans"]] if mesh else []  # for what they are faced with (facing.py)
     w.data["towers"] = mesh.pop("towers", {})  # for a photo to measure (fronts.towers)
-    stands = [i for i, j in enumerate(jobs) if not j.tags.get("bridge") and not keys[i].startswith(("terrace wall/", "garden wall/"))]  # a bridge has air under it, and is in w.data["bridges"]; a terrace wall is ground
+    stands = [i for i, j in enumerate(jobs) if not j.tags.get("bridge") and not keys[i].startswith(("terrace wall/", "garden wall/")) and not keys[i].endswith("/bricks")]  # a bridge has air under it, and is in w.data["bridges"]; a terrace wall is ground
     w.data["footprints"] = [(jobs[i].plan["stands"] if jobs[i].plan else jobs[i].poly, jobs[i].height, jobs[i].near) for i in stands] + [(poly, p.get("height") or 8.0, near) for p, poly, near in under]
     w.data["footprint_keys"] = [keys[i] for i in stands] + [p["id"] for p, _, _ in under]
     w.data["footprint_kin"] = {keys[i]: k for i in stands if (k := jobs[i].tags.get("kin"))}  # which building each part of a tower belongs to

@@ -128,7 +128,7 @@ def country(grid: Grid, wc: np.ndarray | None, over: dict) -> None:
         on = grid.contains(x, z)
         x, z = (x[on], z[on]) if on.any() else (x, z)
         j, i = (np.clip(np.rint(a).astype(int), 0, grid.n - 1) for a in grid.rc(x, z))
-        s.props["country"] = bool(np.median(built[j, i]) < .12)
+        s.props["country"] = bool(np.median(built[j, i]) < .12) and not s.props.get("lots")  # (under its trees a leafy subdivision looks like a wood from above: suburb.py)
         s.props["apart"] = s.props["country"] and bool(np.median(about[j, i]) < .25)
 
 
@@ -238,6 +238,9 @@ def fit_roads(segments, buildings, cc: str | None) -> None:
         p.pop("fits", None)
         p.pop("tracks", None)
         wide = width_of(s)
+        if p.get("drive"):  # laid out from its garage (suburb.py)
+            p["fits"] = p["drive"]
+            continue
         told = any(r.get("value") for r in p.get("width_rules") or [])
         if not told and not p.get("open") and cc in WIDE_LANDS and c in WIDE and not raised(s):
             wide = min(WIDE[c], 9.5) if one_way(s) else WIDE[c]
