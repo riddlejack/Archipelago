@@ -8,7 +8,7 @@ import shapely
 
 from photocopy import garden, paving
 from photocopy.sources.overture import Feature
-from photocopy.surface import ASPHALT, GRASS, SOIL
+from photocopy.surface import ASPHALT, FIELD, GRASS
 from photocopy.raster import Grid
 
 
@@ -62,12 +62,23 @@ def test_a_hedge_leaves_the_road_free():
 def test_a_bed_is_dug_and_planted_within_its_edge():
     w = _place({"land_use": [BED]})
     k = garden.dig(w, w.data["classes"][0], Grid(64., 512))
-    assert (k == SOIL).sum() * .0625 == pytest.approx(32, rel=.2)
+    assert (k == FIELD).sum() * .0625 == pytest.approx(32, rel=.2)
     p = garden.plant(w)
     A = p["stand"]
     assert len(A) > 20 and set(A[:, 0].astype(int)) == set(range(len(p["kinds"])))
     assert shapely.contains_xy(BED.geom, A[:, 1], A[:, 2]).all()
     assert any(n[0] == "garden beds" and n[1] == "inferred" for n in w.notes)
+
+
+def test_nothing_wild_comes_up_in_a_bed_or_along_its_rim():
+    w = _place({"land_use": [BED]})
+    garden.dig(w, w.data["classes"][0], Grid(64., 512))
+    low = np.zeros((128, 128), np.uint8)
+    low[:, :64] = 255
+    garden.clear(w, low)
+    dug = w.data["dug"][::4, ::4]
+    assert (low[:, 64:][dug[:, 64:]] == 253).all() and (low[:, :64] == 255).all()
+    assert dug.sum() < (low == 253).sum() + dug[:, :64].sum() < 5 * dug.sum()
 
 
 def test_a_bed_walled_in_between_two_bends_is_planted_where_the_map_has_none():
