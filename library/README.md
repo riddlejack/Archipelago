@@ -66,7 +66,7 @@ What photos taught, and what is easy to get wrong:
 * A flower is a handful of round petals with a deeper throat, not a ragged scrap; a fruit is a ball (`flower=dict(ball=True, ...)`).
   `twigs` is the share of twigs in flower (half, unless you say), `girth` how stout a spike of flowers stands. A trumpet's lobes begin at its rim (`mouth`), and it hangs its head (`nod`).
   `heart` is the cone in the middle of a magnolia's; every third of its petals lies open.
-  `stamens` instead of petals makes a powder puff (an ʻōhiʻa's), a `ball` of which there are `many` a truss of berries (a rowan's), and `plumb` lets a spike hang straight down however its twig lies (a wingnut's strings).
+  `stamens` instead of petals makes a powder puff (an ʻōhiʻa's), a `ball` of which there are `many` a truss of berries (a rowan's), and `plumb` lets a spike hang straight down however its twig lies (a wingnut's strings), `stand` has it stand up (a horse chestnut's candles).
 * Twigs don't grow only at the ends. Short shoots stand along the limbs too (`shoots`), or the inside of the crown is bare poles.
 * A palm's frond is no picture. It bends in one arch under its own weight, and is made of as many short lengths as its leaflets ask, so that each leaflet hangs
   by itself with sky beside it (`frond`: `leaflets` to a side, each `leaflet` of the frond long, `twist`, `nuts`; `plumy`: leaflets in two planes, as on a royal palm). A fan is one
