@@ -66,7 +66,7 @@ def places(home: Path) -> dict[str, dict]:
     for f in sorted(home.glob("*/*/place.json")):
         i = f"{f.parent.parent.name}/{f.parent.name}"
         try:
-            out[i] = earth.read(f.read_bytes(), f"earth/{i}/place.json")
+            out[i] = earth.kept(f.read_bytes(), f"earth/{i}/place.json")
         except (earth.Refused, OSError):  # as earth.index has it: from an older or a newer Photocopy than this
             print(f"{i}: cannot be read; left as it is", file=sys.stderr)
     return out
