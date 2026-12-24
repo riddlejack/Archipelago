@@ -1302,6 +1302,27 @@ def lone(q: np.ndarray, alpha: np.ndarray, taken: np.ndarray | None = None) -> n
     return q
 
 
+def _adrift(q: np.ndarray, alpha: np.ndarray, survey: np.ndarray, taken: np.ndarray | None = None, share: float = .6) -> np.ndarray:
+    """What was cut out, less every small thing with nothing under it: the head of a thistle whose stalk was too thin to see, over a river far behind.
+    The ground at a thing's foot is as far off as the thing. What a log holds stays, a sign on its hooks, and so does what has the sky behind it."""
+    h, w = q.shape
+    on = cv2.resize((alpha > 40).astype(np.uint8), (w, h), interpolation=cv2.INTER_AREA) > 0
+    n, tag, stat, _ = cv2.connectedComponentsWithStats(on.astype(np.uint8), connectivity=8)
+    held = np.zeros_like(on) if taken is None else ndimage.binary_dilation(taken, iterations=5)
+    for i in range(1, n):
+        x, y, wide, tall, _ = stat[i]
+        if max(wide, tall) > .06 * w or min(x, y) < 3 or x + wide > w - 3 or y + tall > h - 3:
+            continue
+        box = np.s_[y - 3:y + tall + 3, x - 3:x + wide + 3]
+        own = tag[box] == i
+        v, under = q[box][own], survey[y + tall:y + tall + 3, x:x + wide]
+        if (v > 0).any() and not (held[box] & own).any() and (under > 0).all() and np.median(under) < share * np.median(v[v > 0]):
+            where = np.zeros_like(on)
+            where[box] = ndimage.binary_dilation(own) & ((tag[box] == 0) | own)
+            alpha = np.where(cv2.resize(where.astype(np.uint8), alpha.shape[::-1], interpolation=cv2.INTER_NEAREST) > 0, 0, alpha).astype(np.uint8)
+    return alpha
+
+
 def _grown(q: np.ndarray, stands: np.ndarray, by: int = 3) -> tuple[np.ndarray, np.ndarray]:
     """What stands, carried on a little past its edge at the distance it has there, for the cut to fall in."""
     q, on = q.copy(), stands.copy()
@@ -1359,6 +1380,7 @@ def write(path, u: dict, world, image: np.ndarray | None = None, shown: dict | N
             known = known | round_
             a = sticks.without(a, round_)
         q = lone(q, a, round_)
+        a = _adrift(q, a, u["survey"], round_)
         a = (a * (1 - cv2.resize(sprawl(q, u["camera"], stands & (cv2.resize(a, stands.shape[::-1], interpolation=cv2.INTER_AREA) > 60)), a.shape[::-1], interpolation=cv2.INTER_LINEAR))).astype(np.uint8)
         a = _swept(a, hand | ((q <= 0) & ~u["above"] & (u["survey"] > 1 / 12)), q, u["camera"].f)
         a = _browsed(a, u, q, world, image, by=round_)
