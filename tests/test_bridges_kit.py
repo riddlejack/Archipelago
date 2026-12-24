@@ -419,8 +419,8 @@ def test_brooklyns_capitals_end_in_the_broadest_slab():
     P = P[np.isin(S, (kit.STONE, kit.ROCK)) & (P[:, 0] * .6 + P[:, 2] * .8 < f["side"] + f["main"] / 2)]  # one tower
     s, high = P[:, 0] * .6 + P[:, 2] * .8, P[:, 1].max()
     broad = lambda y0, y1: np.ptp(s[(P[:, 1] > y0) & (P[:, 1] < y1)])
-    assert broad(high - .3, high + .1) > broad(high - 3.5, high - .9) + 1
-    assert broad(high - .3, high + .1) > broad(80, high - 8)
+    assert broad(high - 1.4, high + .1) > broad(high - 5.4, high - 3) + 1  # (its top slopes a little)
+    assert broad(high - 1.4, high + .1) > broad(80, high - 8)
 
 
 def test_the_golden_gate_has_its_handrail_and_its_barrier():
