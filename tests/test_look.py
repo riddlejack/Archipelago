@@ -1,0 +1,179 @@
+"""What an agent needs to tell a place in few words: landmarks found for it, short words that say much, and a picture of them in seconds."""
+
+import json
+from pathlib import Path
+from types import SimpleNamespace as NS
+
+import numpy as np
+import pytest
+import shapely
+
+from photocopy import earth, facades as fa, geo, houses, kerbside, look, scout, sketch, things, touches
+from photocopy.dossier import Fact
+from photocopy.sources import commons, flickr
+
+WING = {"is": "wing", "of": "plaster", "colour": "#c99c70", "size": [24, 12], "floors": 3, "floor": 3.5, "windows": {"wide": 1.1, "tall": 1.8, "every": 3, "frame": .2}, "roof": {"tall": 3, "hip": .4}}
+
+
+# ------------------------------------------------------------------------------------------------ a wing, and rows
+
+def test_a_wing_is_a_whole_building_in_one_part():
+    things.check([WING])
+    b = things.reach(things.make([WING]))
+    assert b[3] - b[0] == pytest.approx(24.9, abs=.4) and b[5] - b[2] == pytest.approx(12.9, abs=.4)  # its eaves hang over
+    assert b[4] == pytest.approx(13.5, abs=.2)
+
+
+def test_the_windows_of_every_wing_look_outward_wherever_it_stands():
+    """(a wall by itself looks away from the middle of its thing, and that of a wing round a court would look into the wing)"""
+    for at in ((0, 0, 0), (0, 0, -40), (30, 0, 10)):
+        front = next(q for q in things.unfold({**WING, "at": list(at)}) if q["is"] == "wall")
+        M = things.make([front])
+        assert things.reach(M)[5] > at[2] + 6.02  # the frames stand proud of the outer face, z 6 before its middle
+
+
+def test_rows_set_a_row_again_higher_up():
+    one = {"is": "block", "of": "stone", "colour": "#aaaaaa", "size": [1, 1, 1], "at": [0, 0, 0]}
+    M = things.make([{**one, "times": {"n": 3, "step": [2, 0, 0], "rows": [4, 3]}}])
+    assert things.reach(M)[3:5] == pytest.approx([4.5, 10], abs=.01) and things.weight(M) == 12 * things.weight(things.make([one]))
+
+
+# ------------------------------------------------------------------------------------------------ a grove
+
+def world():
+    g = geo.Frame(35.0, -106.0)
+    return NS(frame=g, data={}, height=lambda x, z, *_: np.zeros(np.shape(np.atleast_1d(x))), footing=lambda x, z: 0.0)
+
+
+def test_a_grove_is_many_trees_in_one_line_and_always_the_same_ones():
+    t = {"grove": {"Ulmus pumila": .7, "Picea pungens": .3}, "at": "35.0,-106.0", "within": 30, "count": 24, "height": [9, 15], "why": "the plaza"}
+    earth.touch(t)
+    held = [shapely.box(-5, -5, 5, 5)]
+    area, trees = touches._grove(world(), t, held)
+    assert 12 <= len(trees) <= 24 and {q[1] if isinstance(q[1], str) and " " in q[1] else q[0] for q in trees} == {"Ulmus pumila", "Picea pungens"}
+    spots = [shapely.Point(*[v for v in q if isinstance(v, (int, float))][:2]) for q in trees]
+    assert all(area.contains(p) and not held[0].contains(p) for p in spots)
+    assert min(a.distance(b) for i, a in enumerate(spots) for b in spots[:i]) > 1.5
+    assert touches._grove(world(), t, held)[1] == trees
+
+
+def test_a_grove_that_cannot_be_is_turned_back():
+    for wrong in ({"count": 900}, {"within": 500}, {"grove": {"Nosuchia plantii": 1}}):
+        with pytest.raises(earth.No):
+            earth.touch({"grove": "Ulmus pumila", "at": "35,-106", "why": "seen there", **wrong})
+
+
+# ------------------------------------------------------------------------------------------------ houses and streets
+
+def test_the_shape_of_a_roof_can_be_told():
+    w = NS(data={"footprint_keys": ["a1"], "footprints": [(shapely.box(0, 0, 8, 20), 17.0, True)]})
+    assert houses.tell(w, [{"house": "a1", "shape": "flat", "belfry": False}]) == []
+    assert w.data["fronts"]["told"]["a1"]["told"]["shape"] == "flat"
+    assert houses.tell(w, [{"house": "a1", "shape": "wavy"}])
+
+
+def test_roofs_take_the_colour_that_was_told():
+    from photocopy import vernacular
+    said = {"house.roof_colour": Fact("red", "told", "", 1.0, {"red": 1.0})}
+    known = vernacular.Counted(35, -106, said.get)
+    from photocopy import almanac
+    assert known.painted(fa.FAMILIES["adobe"], "house", 3).roof == (almanac.SWATCH["red"],)
+    assert vernacular.Counted(35, -106).painted(fa.FAMILIES["adobe"], "house", 3).roof == fa.FAMILIES["adobe"].roof
+
+
+def test_no_palms_on_a_high_plateau():
+    none = np.ones(len(kerbside.NAMES)) / len(kerbside.NAMES)
+    palm = kerbside.NAMES.index("palm") if "palm" in kerbside.NAMES else kerbside.PALM
+    assert kerbside.planted("US", 33.45, -112.07, none, 330)[palm] > .1  # Phoenix
+    assert kerbside.planted("US", 35.69, -105.94, none, 2130)[palm] < .01  # Santa Fe
+
+
+# ------------------------------------------------------------------------------------------------ a picture without a browser
+
+def test_a_sketch_shows_a_thing_from_four_sides(tmp_path):
+    from PIL import Image
+    ims = sketch.alone({"parts": [WING]}, size=(160, 120))
+    assert len(ims) == 4 and all(im.shape == (120, 160, 3) for im in ims)
+    wall = (np.abs(ims[1].astype(int) - ims[1][60, 80]).sum(-1) < 60).mean()
+    assert wall > .1  # it fills the frame, and is not lost in it
+    f = sketch.sheet([ims, ims[:2]], tmp_path / "s.jpg")
+    assert Image.open(f).width <= 1900
+
+
+def test_what_stands_nearer_hides_what_is_behind_it():
+    s = sketch.Soup()
+    for z, c in ((-20, (0, 0, .8)), (-10, (.8, 0, 0))):
+        s.add([[[-9, -9, z], [9, -9, z], [9, 9, z]], [[-9, -9, z], [9, 9, z], [-9, 9, z]]], c)
+    im = sketch.picture(s, sketch.lens((0, 0, 0, 0, 0), (40, 30)), shade=False)
+    assert im[15, 20, 0] > im[15, 20, 2] + 60
+
+
+# ------------------------------------------------------------------------------------------------ a world kept, and what is asked of it
+
+def test_a_world_is_built_again_when_what_it_is_made_of_changed(tmp_path):
+    p = {"at": [35.0, -106.0]}
+    (tmp_path / "home").mkdir()
+    mark = look.told(p, tmp_path / "home")
+    assert not look.kept(tmp_path, mark)
+    (tmp_path / "build.pkl").write_bytes(b"")
+    (tmp_path / "of.txt").write_text(mark)
+    assert look.kept(tmp_path, mark) and not look.kept(tmp_path, look.told({"at": [35.1, -106.0]}, tmp_path / "home"))
+
+
+def test_a_file_that_names_nobody_yet_is_read_where_it_is_written(tmp_path):
+    f = tmp_path / earth.cell(35.0, -106.0) / "here" / "place.json"
+    f.parent.mkdir(parents=True)
+    f.write_text(json.dumps({"photocopy": 1, "name": "Here", "at": [35.0, -106.0], "within": 300, "by": [], "terms": "CC0-1.0", "sources": [], "touches": [{"road": "35.0,-106.0", "surface": "gravel", "why": "seen there"}]}))
+    assert [q["name"] for q in earth.near(35.0, -106.0, 0, tmp_path)] == ["Here"]
+
+
+# ------------------------------------------------------------------------------------------------ landmarks and their photos
+
+def house(i, box, name=None, **p):
+    return NS(name=name, geom=shapely.box(*box), props={"id": i, "names": {"primary": name}, **p})
+
+
+def test_the_best_known_come_first_with_the_name_people_file_them_by():
+    w = NS(frame=geo.Frame(48.8, 14.3), place={"locality": "Krumlov"}, data={"near": {"building": [
+        house("a", (0, 0, 9, 9)), house("b", (40, 0, 70, 20), "Church of Saint Vitus", height=30), house("c", (-60, 0, -40, 20), "Town hall")]}})
+    la, lo = w.frame.latlon(55, 10)
+    top = scout.rank(w, [dict(name="Church of Saint Vitus (Krumlov)", files=300, lat=float(la), lon=float(lo)), dict(name="2019 in Krumlov", files=900, lat=float(la), lon=float(lo))], 5)
+    assert top[0]["name"] == "Church of Saint Vitus" and top[0]["files"] == ["Church of Saint Vitus (Krumlov)"]
+    assert not any("2019" in q["name"] for q in top)
+
+
+def test_a_draft_is_a_thing_that_can_be_sent_and_measures_what_the_map_does():
+    for p, kind in (({"height": 14.0, "num_floors": 4, "class": "hotel"}, "wing"), ({"height": 14.0, "class": "church"}, "prism")):
+        poly = shapely.affinity.rotate(shapely.box(-15, -6, 15, 6), -20, origin=(0, 0))
+        t = scout.draft("The hall", p, poly, "48.8,14.3", 340.0, (0.0, 0.0))
+        assert [q["is"] for q in t["parts"]] == [kind]
+        earth.touch({**t, "why": "seen there"})
+        b = things.reach(things.make(t["parts"]))
+        assert min(b[3] - b[0], b[5] - b[2]) == pytest.approx(12, abs=.3) or max(b[3] - b[0], b[5] - b[2]) > 33  # square to its own axes one way round
+
+
+def test_flickr_lends_only_what_its_maker_gave_away():
+    entry = lambda n, lic: f'''<entry><title>Plaza {n}</title><link rel="alternate" type="text/html" href="https://www.flickr.com/photos/a/{n}/"/><link rel="license" href="{lic}"/>
+      <link rel="enclosure" type="image/jpeg" href="https://live.staticflickr.com/1/{n}_x_b.jpg"/><author><name>Ann</name></author><category term="plaza"/></entry>'''
+    raw = f'''<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom">{entry(1, "https://creativecommons.org/licenses/by/2.0/deed.en")}{entry(2, "https://creativecommons.org/licenses/by-nc/2.0/deed.en")}{entry(3, "https://creativecommons.org/publicdomain/zero/1.0/deed.en")}{entry(4, "")}</feed>'''
+    got = flickr.parse(raw.encode())
+    assert [(p.title, p.licence, p.by) for p in got] == [("Plaza 1", "CC BY 2.0", "Ann"), ("Plaza 3", "CC0", "Ann")]
+
+
+def test_names_that_pictures_are_filed_under_come_with_their_spot(monkeypatch):
+    said = {"query": {"pages": [{"title": "Category:Small", "coordinates": [{"lat": 1, "lon": 2}], "categoryinfo": {"files": 3}}, {"title": "Category:Great", "coordinates": [{"lat": 1, "lon": 2}], "categoryinfo": {"files": 90}}, {"title": "Category:Nowhere"}]}}
+    monkeypatch.setattr(commons.net, "get", lambda *a, **k: json.dumps(said).encode())
+    assert [(q["name"], q["files"]) for q in commons.known(1, 2)] == [("Great", 90), ("Small", 3)]
+
+
+def test_a_host_that_turns_us_away_is_left_in_peace(monkeypatch):
+    asked = []
+
+    def busy(p):
+        asked.append(p)
+        raise scout.net.Unavailable("429")
+    found = [NS(page=str(i), by=str(i)) for i in range(9)]
+    monkeypatch.setattr(scout, "listed", lambda w, q, shut, most: [] if "commons" in shut else [(p, busy, "commons") for p in found])
+    shut: set = set()
+    assert scout.pictures(None, [{}, {}], shut, wait=5) == [[], []]
+    assert len(asked) == 3 and shut == {"commons"}

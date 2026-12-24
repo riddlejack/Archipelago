@@ -9,7 +9,6 @@ colours, the ground its map, trees are plain crowns, and the sun throws one hard
 from __future__ import annotations
 
 import math
-import sys
 from pathlib import Path
 
 import numpy as np
@@ -296,27 +295,11 @@ def views(w, cams: list[Camera]) -> list[np.ndarray]:
     return _each(one, cams)
 
 
-_now = None
-
-
 def _each(f, some: list) -> list:
-    """f of each, side by side where the machine can: a forked process has the world without being sent it."""
-    global _now
-    import multiprocessing as mp
-    import os
-    many = min(len(some), os.cpu_count() or 1, 4)
-    if many < 2 or "fork" not in mp.get_all_start_methods() or sys.platform == "darwin":
-        return [f(q) for q in some]
-    _now = f
-    try:
-        with mp.get_context("fork").Pool(many) as p:
-            return p.map(_do, some, 1)
-    finally:
-        _now = None
-
-
-def _do(q):
-    return _now(q)
+    """f of each, side by side: nearly all of a picture is numpy's work, which lets others go on meanwhile."""
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(4) as ex:
+        return list(ex.map(f, some))
 
 
 class Shots:

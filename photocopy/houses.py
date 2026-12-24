@@ -79,6 +79,9 @@ def tell(w, said: list[dict], who: str = "told") -> list[str]:
         if (f := q.get("family")) and f not in fa.FAMILIES:
             wrong.append(f"{q['house']}: no family {f!r}; there are {', '.join(fa.FAMILIES)}")
             q = {k: v for k, v in q.items() if k != "family"}
+        if (f := q.get("shape")) and f not in SHAPES:
+            wrong.append(f"{q['house']}: no roof is {f!r}; it is one of {', '.join(SHAPES)}")
+            q = {k: v for k, v in q.items() if k != "shape"}
         rows = q["shops"] if isinstance(q.get("shops"), dict) else {"": q.get("shops") or []}
         if odd := [s for row in rows.values() for s in row if trade(s if isinstance(s, str) else s[0]) is None]:
             wrong.append(f"{q['house']}: no trade {odd[0]!r}; there are {', '.join(t for v in fa.TRADES.values() for t in v)}")

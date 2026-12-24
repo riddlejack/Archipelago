@@ -307,11 +307,14 @@ class Counted:
         self.wall, self.roof, self.floors, self.shape = ({k: ask(t, k) for k in ("house", "flats")} for t in ("wall", "roof", "floors", "roof_shape"))
         # colours only as told: a mapper's word for one is too rough to paint a street with, that of somebody who compared is not
         self.colours = {k: f.shares for k in ("house", "flats") if (f := fact(f"{k}.wall_colour")) and f.how == "told"}
+        self.covers = {k: f.shares for k in ("house", "flats") if (f := fact(f"{k}.roof_colour")) and f.how == "told"}
 
         self.roofs = any(getattr(t[k], "how", "") == "told" for t in (self.roof, self.shape) for k in t)
 
     def painted(self, f: fa.Family, kind: str, seed: int) -> fa.Family:
-        """A house in one of the colours somebody saw here, if it is of a kind that is painted at all."""
+        """A house in one of the colours somebody saw here, if it is of a kind that is painted at all, and under a roof of one."""
+        if (roof := self.covers.get(kind) or self.covers.get("house")) and not f.thatch:
+            f = replace(f, roof=(almanac.SWATCH[fa.pick(tuple(roof.items()), float(np.random.default_rng(seed + 37).random()))],))
         mix = self.colours.get(kind) or self.colours.get("house")
         if not mix or f.skin not in (STUCCO, CONCRETE, CLAPBOARD):
             return f

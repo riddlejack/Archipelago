@@ -94,6 +94,13 @@ def draft(name: str, p: dict, poly, spot: str, turn: float, at) -> dict:
             if one.geom_type != "Polygon" or one.area < .5:
                 continue
             line = own_axes(one, at, turn)
+            (x0, z0), (x1, z1) = np.min(line, 0), np.max(line, 0)
+            if low == 0 and high >= 5 and one.area > .93 * (x1 - x0) * (z1 - z0) and min(x1 - x0, z1 - z0) > 5 and not re.search(r"church|chapel|cathedral|tower|temple|mosque", f"{p.get('class')} {q.get('class')}"):
+                floors, kind = int(q.get("num_floors") or max(1, round((high - max(rise, 0)) / 3.4))), q.get("roof_shape")
+                parts.append({"is": "wing", "of": stuff, "colour": look("facade_color") or MATERIAL.get(q.get("facade_material"), ("#cfc4ae",))[0], "size": [round(float(x1 - x0), 2), round(float(z1 - z0), 2)], "at": [round(float(x0 + x1) / 2, 2), 0, round(float(z0 + z1) / 2, 2)],
+                              "floors": floors, "floor": round((high - max(rise, 0)) / floors, 2), "windows": {"wide": 1.1, "tall": 1.7, "every": 3, "foot": .9},
+                              **({"roof": {"tall": round(rise, 1), "hip": ROOFS[kind], "colour": look("roof_color") or "#8a4a35"}} if rise > .5 and kind in ROOFS else {"parapet": .6})})
+                continue
             if len(line) > 80:
                 line = own_axes(one.simplify(.8), at, turn)[:80]
             one_ = {"is": "prism", "of": stuff, "colour": look("facade_color") or MATERIAL.get(q.get("facade_material"), ("#cfc4ae",))[0], "line": line, "foot": round(low, 1), "tall": round(high - low - max(rise, 0), 1)}

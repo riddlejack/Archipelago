@@ -9,6 +9,10 @@
 A thing has its own axes: metres to the right (x), up from the ground at `at` (y) and towards whoever looks at its front (z). With `turn`
 0 its front faces south; `turn` goes clockwise. "instead" takes away what the map has standing there ("part": only what lies under the thing). The parts (PARTS has every word):
 
+    wing    a whole building or a wing of one: `size` [across, deep], the middle of its foot on `at`, `floors` of `floor` metres each (the lowest `ground`), walls
+            `of` and in `colour`, rows of `windows` {wide, tall, every, foot, head, rise, panes, bars, frame} on every floor and side (or only on `sides`: front,
+            right, back, left), `roof` {tall, hip, eave, of, colour}, or flat with a `parapet`; `cornice` [proud, tall] in the colour `trim`. `foot` metres
+            of its walls go into the ground, for a slope. Say this first, and add only what makes the building itself: it is a dozen parts in one
     block   a box: `size` [across, up, deep], standing with the middle of its foot on `at` [x, y, z]; `top` 0.6 draws it in towards the top
     prism   any outline `line` [[x, z], ...] raised from `foot` by `tall`; `top` as for a block
     round   a turned thing: `line` [[radius, height], ...] from the bottom up, round `at` [x, z]; `sweep` for a part of the round, `lobes` and `deep` for flutes
@@ -35,7 +39,7 @@ A thing has its own axes: metres to the right (x), up from the ground at `at` (y
     saying  words brushed on a board, `tall` each, the middle of their foot on `at`; `says` is one of SAYINGS, read from right to left
 
 `turn` turns a part about its own spot. `times` repeats one: {"n": 12, "step": [2.4, 0, 0]} in a row, or {"n": 28, "round": [0, 0], "through": 180} about a
-point. A part `of` storeys may say how its windows are laid out: "front": {"bay": 1.5, "pier": 0.5, "storey": 3.9, "band": 1.1, "foot": 9, "deep": 0.4, "sunk": 0.7,
+point; "rows": [4, 3.2] besides sets that row four times, 3.2 m higher each time. A part `of` storeys may say how its windows are laid out: "front": {"bay": 1.5, "pier": 0.5, "storey": 3.9, "band": 1.1, "foot": 9, "deep": 0.4, "sunk": 0.7,
 "bars": 2, "glass": "#5b5046", "bands": "#3a3632"}, metres all but `sunk`: from pier to pier and how wide one is, from floor to floor and how much of that is wall,
 how high up the rows begin (below is a lobby, all glass), how far back the glass stands and what share of that the bands do, sheets of glass between two piers, and
 the colours of the glass and of the bands. Stone towers of the twenties have piers and sunk bands; `pier` 0 gives ribbon windows, `band` 0 glass from top to bottom.
@@ -570,7 +574,7 @@ def _wall(M, p: dict) -> None:
         return q[0], y0 + y, q[1]
     k = max(math.ceil(L / max(.35, .13 * R)), 2) if R else 1
     strips = [shapely.box(-1 if i == 0 else L * i / k, -9, L + 1 if i == k - 1 else L * (i + 1) / k, H + 20) for i in range(k)] if R else None
-    _slab(M, face, put, t, -t, strips)
+    _slab(M, face, put, t, -t, strips, bool(p.get("out")))
     if not cuts or not (h.get("panes") or h.get("ring")):
         return
     # the outer face is the one that looks away from the thing's own middle; a wall through the middle looks to the front
@@ -583,7 +587,7 @@ def _wall(M, p: dict) -> None:
             band = q.buffer(wide, join_style="mitre", mitre_limit=3).difference(q)
             low = 0.0 if h.get("sides") else springs - (.0 if head else wide)
             band = band.intersection(shapely.box(-1, max(low, foot if h.get("sides") else 0), L + 1, H + 20))
-            _slab(M, band, put, out * (t + proud), out * (t - .01), strips)
+            _slab(M, band, put, out * (t + proud), out * (t - .01), strips, True)
     if h.get("panes"):
         nx, ny = (int(v) for v in h["panes"])
         w = float(h.get("bar", .07))
@@ -603,7 +607,7 @@ def _wall(M, p: dict) -> None:
             lines += [shapely.box(x0, z0 + (z1 - z0) * i / ny - w / 2, x1, z0 + (z1 - z0) * i / ny + w / 2) for i in range(1, ny)]
             net = shapely.union_all([q.difference(q.buffer(-w * .8)), *[v.intersection(q) for v in lines]])
             M.wear = {BLANK: bars, TRIM: bars}
-            _slab(M, net, put, back + out * deep, back, strips)
+            _slab(M, net, put, back + out * deep, back, strips, True)
         M.wear = {BLANK: (stuff, colour, stones), TRIM: (stuff, colour, stones)}
 
 
@@ -612,11 +616,11 @@ def _cut(face, strips) -> list:
     return [g for q in ([face] if strips is None else [face.intersection(s) for s in strips]) for g in shapely.get_parts(q) if g.geom_type == "Polygon" and g.area > 1e-5]
 
 
-def _slab(M, face, put, t: float, back: float, strips=None) -> None:
-    """A flat shape with thickness, from `t` to `back` along the way the wall faces."""
+def _slab(M, face, put, t: float, back: float, strips=None, blind: bool = False) -> None:
+    """A flat shape with thickness, from `t` to `back` along the way the wall faces. `blind`: its back lies against something, and is not made."""
     for g in _cut(face, strips):
         for tri in triangles(g):
-            for s, off in ((t, back), (back, t)):
+            for s, off in ((t, back), (back, t))[:1 if blind else 2]:
                 away = put(sum(q[0] for q in tri) / 3, sum(q[1] for q in tri) / 3, off)
                 o.pane(M, [put(q[0], q[1], s) for q in tri], BLANK, away)
         for ring in (g.exterior, *g.interiors):  # its edges, and the cheeks of its openings
