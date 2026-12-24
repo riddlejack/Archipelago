@@ -74,3 +74,9 @@ def test_from_the_rim_of_a_gorge_one_looks_down_at_its_river(square):
 
 def test_from_a_cliff_by_the_sea_one_looks_out(square):
     assert views._gorges(square, _rim(square, False), 380) == []
+
+
+def test_a_windmill_is_known_by_its_name():
+    from photocopy import landmarks
+    assert {landmarks.told(n) for n in ("Nederwaard Molen No.2", "De Adriaan windmolen", "Moulin à vent de Moidrey", "Rose Hill Windmill")} == {"windmill"}
+    assert landmarks.told("Museum") == "palace" and landmarks.told("Smolensk") is None and landmarks.told("Restaurant De Molen") is None

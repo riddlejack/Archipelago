@@ -1092,7 +1092,9 @@ def windmill(j, M, look, rng):
     c, r0 = middle(j)
     g = j.ground
     south = look.portico  # round, white and thatched by the Mediterranean; a tall smock mill in the north
-    H = mapped(j) or (j.height if j.laser is not None else (7.5 if south else 14.0))
+    H = mapped(j) or (j.height if j.laser is not None else 0)
+    if H < 1.3 * r0 * 2:  # (from a satellite so thin a thing is hard to measure: Kinderdijk's stand 15 to 20 m high and came out at 3 to 8)
+        H = 7.5 if south else max(14.0, 3.6 * r0)
     r = min(r0, H * 0.32)
     n = 20 if south else 8
     y1 = g + H * (0.72 if south else 0.80)

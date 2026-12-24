@@ -74,6 +74,7 @@ class Look:
 
 WORDS = {
     "lighthouse": r"lighthouse|leuchtturm|vuurtoren|\bphare\b|\bfar(o|ol)?\b (de|del|di|do|da)\b|\bfaro\b|\bfarol\b|\bfyr(et|tårn|torn)?\b|\w+fyr\b|majakka|latarnia morska|svjetionik|фар\b|маяк|φάρος|灯台|燈塔|灯塔|등대|deniz feneri|\bviti\b",
+    "windmill": r"windmill|windm[üu]hle|\b\w*molen\b|moulin à vent|molin[oi] (de|a) vi?ento|väderkvarn|vindmølle|wiatrak|風車|ветряная мельница|ανεμόμυλος",
     "obelisk": r"obelis[ckq]|обелиск|オベリスク",
     "column": r"(trajan|triumph|victory|nelson|mari(en|an)|pest|plague|berlin).{0,12}(column|säule)|^colonna |^colonne (de|vend)|mariensäule|pestsäule|colonna (di|traiana)|columna (de|lui)|колонна",
     "colonnade": r"colonn?ad|colonnat|kolonn?ad|portico\b|\bstoa\b",
@@ -201,6 +202,8 @@ def know(w, raw) -> dict[int, dict]:
             free = c is None and s in (None, "civic", "religious", "entertainment", "education", "service")
             if own in ("lighthouse", "obelisk", "column"):
                 k = own if c in (None, "service", "monument", "tower", "public", "civic") and (own == "lighthouse" and A < 900 or A < 130) else None
+            elif own == "windmill":
+                k = own if 12 < A < 260 and c in (None, "service", "industrial", "agricultural", "house", "museum", "farm") else None
             elif own in ("church", "mosque", "temple", "synagogue"):
                 k = own if free and A > 60 else None
             elif own == "palace":
