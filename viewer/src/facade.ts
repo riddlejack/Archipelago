@@ -1225,10 +1225,10 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         const mirror = float(1).sub(abs(dot(view, n))).pow(5).mul(0.94).add(0.07).clamp(0, 1).toVar(), lamp = is(10), glazing = max(is(11), lamp);
         const course2 = line(abs(fract(p.y.div(0.075)).sub(0.5)).sub(0.5).mul(0.075), 0.006, dv).mul(near);
         col.assign(pale.mul(old.mul(0.5).add(0.72)).mul(oneMinus(seam.mul(0.35))).mul(washed.add(1)).mul(is(8)).add(vec3(0.95, 0.60, 0.18).mul(old.mul(0.25).add(0.8)).mul(is(9))).add(vec3(mirror).mul(glazing)).add(vec3(0.21, 0.075, 0.045).mul(old.mul(0.5).add(0.7)).mul(oneMinus(course2.mul(0.3))).mul(is(12))));
-        // the panes of an old church or palace: small, set in lead, pale with dust and with what light the blinds behind them throw back
+        // the panes of an old church or palace: small, set in lead, pale with dust and with what light the blinds behind them throw back. One differs from the next by a shade, whole stretches by more: a checkerboard would look like large pixels
         const leaded = is(11).mul(step(3.5, rec(3).w)).toVar(), leads = max(line(abs(fract(wallA.x.div(0.19)).sub(0.5)).sub(0.5).mul(0.19), 0.012, fwidth(wallA.x).max(1e-3)), line(abs(fract(wallA.y.div(0.24)).sub(0.5)).sub(0.5).mul(0.24), 0.012, fwidth(wallA.y).max(1e-3)));
         const each1 = h2(floor(wallA.x.div(0.19)), floor(wallA.y.div(0.24)));
-        col.assign(mix(col, vec3(0.235, 0.25, 0.265).mul(each1.mul(0.35).mul(near).add(0.82)).mul(oneMinus(leads.mul(0.62))), leaded));
+        col.assign(mix(col, vec3(0.215, 0.23, 0.245).mul(vec3(1.06, 1, 0.94).sub(1).mul(each1.mul(2).sub(1)).mul(near).add(1)).mul(each1.mul(0.13).mul(near).add(0.70)).mul(old.mul(0.5).add(0.75)).mul(oneMinus(leads.mul(0.62))), leaded));
         rough.assign(float(0.68).mul(is(8)).add(float(0.28).mul(is(9))).add(float(0.06).mul(glazing)).add(float(0.9).mul(is(12))));
         metal.assign(float(0.05).mul(is(8)).add(is(9)).add(glazing));
         metal.assign(mix(metal, float(0.12), leaded)); rough.assign(mix(rough, each1.mul(0.25).add(0.22), leaded));
