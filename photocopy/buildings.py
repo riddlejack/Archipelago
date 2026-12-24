@@ -1437,6 +1437,9 @@ def _apart(w, raw, marks) -> list[tuple[dict, object, bool]]:
             rest = poly.difference(shapely.union_all(low)) if low else poly
             if rest.area > .25 * poly.area:
                 bare = {k: v for k, v in p.items() if k != "parts"}
+                if not landmarks.civic(p) and (bell := next((q for q, g in sub if clock(q, g)), None)):  # the hall a belfry stands on was built with it: a few tall floors of the same stone under a steep roof
+                    bare.update({"castle": True, "range": True, "roof_shape": bare.get("roof_shape") or "hipped", "height": max(bare.get("height") or 0, 15.5), "num_floors": None},
+                                **{k: bell[k] for k in ("facade_color", "facade_material") if bell.get(k) and not bare.get(k)})
                 on = [g for q, g in sub if (q.get("min_height") or 0) > .8 * (p.get("height") or 1e9)]
                 if on and shapely.union_all(on).area > .5 * poly.area:  # the shaft of Prague's town hall: its gallery and its roof are drawn as parts, and stand on it
                     bare["roof_shape"] = "flat"
