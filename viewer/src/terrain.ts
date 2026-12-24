@@ -22,6 +22,7 @@ import { aside } from './aside';
 import type { Turn, Yard } from './season-sums';
 import { solid } from './casters';
 import { Q, type Ground } from './ground-sums';
+import type { Sheet } from './paving-sums';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -153,10 +154,8 @@ class RingMesh {
     return (h[k] * (1 - a) + h[k + 1] * a) * (1 - b) + (h[k + n] * (1 - a) + h[k + n + 1] * a) * b;
   }
 
-  /** Let the ground down where something else lies over it, as it is drawn only: `height` still says where it was. */
-  *sink(under: (x: number, z: number) => boolean, deep: number): Generator<void, void> {
-    const { cx, cz, half, cell } = this.ring, n = this.ring.height.n, h = new Float32Array(this.h);
-    for (let j = 0; j < n; j++, yield) for (let i = 0; i < n; i++) if (under(cx - half + (i + 0.5) * cell, cz - half + (j + 0.5) * cell)) h[j * n + i] -= deep;
+  /** Show the ground at other heights, let down where something else lies over it: `height` still says where it was. */
+  sink(h: Float32Array): void {
     this.heightTex.image.data = h;
     this.heightTex.needsUpdate = true;
   }
@@ -650,10 +649,13 @@ export class Terrain {
     return this.rings[this.rings.length - 1].height(x, z);
   }
 
-  /** Let the near ground down under a road that lies over it (paving.ts). */
-  *sink(under: (x: number, z: number) => boolean, deep: number): Generator<void, void> {
-    for (const r of [this.close, this.rings[0]]) if (r) yield* r.sink(under, deep);
+  /** The heights that `height` reads within so far of a spot, for sums done aside. */
+  sheets(x: number, z: number, far: number): Sheet[] {
+    const k = this.all.findIndex((r) => [-far, far].every((d) => r.holds(x + d, z + d)));
+    return this.all.slice(0, k < 0 ? undefined : k + 1).map(({ ring: { cx, cz, half, cell, height }, h }) => ({ cx, cz, half, cell, n: height.n, h }));
   }
+  /** what is let down under a road that lies over it (paving.ts): the near ground */
+  get sinks(): RingMesh[] { return this.close ? [this.close, this.rings[0]] : [this.rings[0]]; }
 
   /** Is this spot of the near ring a given material? */
   classAt(x: number, z: number): number {

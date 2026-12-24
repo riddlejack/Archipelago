@@ -14,95 +14,10 @@ import { noiseTexture } from './noise';
 import { heaped, wheels } from './snow';
 import { sampleLayer, type Layers } from './terrain';
 import type { RoadLook } from './road-doc';
-import type { Ground } from './roads';
+import { USE } from './paving-sums';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
-
-export interface CarriageDoc { points: number; at: string; index: string; /** seed, kind (0 tar, 1 concrete), how worn 0 to 1, whether in a town, how wide, its rank, whether on a bridge */ streets: number[][] }
-
-/** x, z, height, along, across, from the strip's middle, half the strip, from the kerb, use, street, to where one stops */
-const POINT = 11, GROUND = -9000, TILE = 128;
-export const USE = { cars: 0, turn: 1, bus: 2, cycle: 3, park: 4, angled: 5, square: 6, half: 7, edge: 8, tram: 9, junction: 10, verge: 11 } as const;
-/** the most a road rises toward its middle, for the rain to run off */
-export const CROWN = 0.036;
-const crown = (d: number): number => Math.min(CROWN, d * 0.03 - 0.034);
-
-export interface Road { meshes: THREE.Mesh[]; bed: Bed }
-
-export function* layRoad(P: Float32Array, index: Uint32Array, d: CarriageDoc, ground: Ground, look: RoadLook, S: Surfaces, layers: Layers): Generator<void, Road> {
-  const n = d.points, tiles = new Map<string, number[]>();
-  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), at = new Float32Array(n * 4), of = new Float32Array(n * 4), who = new Float32Array(n * 4);
-  const slope = (x: number, z: number, ax: number, az: number): number => (ground.height(x + ax, z + az) - ground.height(x - ax, z - az)) / 2;
-  // a paver rides over the lumps of a few hands' breadth that the ground has; by the kerb the two must meet
-  const lie = (x: number, z: number, much: number): number => { const h = ground.height(x, z); return much ? h + ((ground.height(x + 0.8, z) + ground.height(x - 0.8, z) + ground.height(x, z + 0.8) + ground.height(x, z - 0.8)) / 4 - h) * 0.75 * much : h; };
-  for (let i = 0; i < n; i++) {
-    if (!(i & 511)) yield;
-    const o = i * POINT, [x, z, y, s, t, v, hw, edge, use, street, stop] = P.subarray(o, o + POINT), own = y > GROUND, r = d.streets[street], wild = !own && !r[3],
-      // by a kerb the tar dips into the channel. With none it lies on the ground as a slab, and chips lie heaped against it, or the ground's own lumps would come up through both
-      up = use === USE.verge ? (edge > 0 ? 0.03 : 0) : wild ? Math.min(CROWN, edge * 0.03) + 0.045 : crown(own ? edge + 0.3 : edge);
-    pos[i * 3] = x; pos[i * 3 + 1] = (own ? y : lie(x, z, Math.min(1, Math.max(0, edge - 0.3) / 1.5))) + up; pos[i * 3 + 2] = z;
-    let nx = 0, nz = 0;
-    if (!own) { nx = -slope(x, z, 1, 0); nz = -slope(x, z, 0, 1); }
-    const l = Math.hypot(nx, 1, nz);
-    nor[i * 3] = nx / l; nor[i * 3 + 1] = 1 / l; nor[i * 3 + 2] = nz / l;
-    at[i * 4] = s; at[i * 4 + 1] = t; at[i * 4 + 2] = v; at[i * 4 + 3] = hw;
-    of[i * 4] = edge; of[i * 4 + 1] = use; of[i * 4 + 2] = Math.min(stop, 99); of[i * 4 + 3] = r[4];
-    who[i * 4] = r[0]; who[i * 4 + 1] = r[1]; who[i * 4 + 2] = r[2]; who[i * 4 + 3] = r[3] + r[6] * 2; // 1 in a town, 2 more on a bridge
-  }
-  for (let i = 0; i < index.length; i += 3) {
-    const a = index[i] * POINT, k = `${Math.floor(P[a] / TILE)},${Math.floor(P[a + 1] / TILE)}`;
-    let t = tiles.get(k);
-    if (!t) tiles.set(k, (t = []));
-    t.push(index[i], index[i + 1], index[i + 2]);
-  }
-  const mat = roadMaterial(look, S, layers), meshes: THREE.Mesh[] = [];
-  for (const t of tiles.values()) {
-    yield;
-    // each square has its own points, so that the card is sent no more than is seen
-    const map = new Map<number, number>(), idx = t.map((i) => { let k = map.get(i); if (k === undefined) map.set(i, (k = map.size)); return k; }), g = new THREE.BufferGeometry();
-    for (const [name, from, size] of [['position', pos, 3], ['normal', nor, 3], ['at', at, 4], ['kind', of, 4], ['who', who, 4]] as const) {
-      const a = new Float32Array(map.size * size);
-      for (const [i, k] of map) for (let c = 0; c < size; c++) a[k * size + c] = from[i * size + c];
-      g.setAttribute(name, new THREE.BufferAttribute(a, size));
-    }
-    g.setIndex(idx);
-    const m = new THREE.Mesh(g, mat);
-    m.receiveShadow = true;
-    m.matrixAutoUpdate = false;
-    meshes.push(m);
-  }
-  return { meshes, bed: new Bed(pos, index, (i) => P[i * POINT + 2] < GROUND && P[i * POINT + 8] !== USE.verge) }; // a bridge has decks.ts
-}
-
-/** Triangles filed under where they are: how high a road or a pavement truly is, for whatever stands or is painted on it. */
-export class Bed {
-  private readonly cells = new Map<number, number[]>();
-  constructor(private readonly pos: ArrayLike<number>, private readonly index: ArrayLike<number>, keep: (first: number) => boolean = () => true) {
-    for (let i = 0; i < index.length; i += 3) {
-      const a = index[i], b = index[i + 1], c = index[i + 2];
-      if (!keep(a)) continue;
-      const x = [a, b, c].map((q) => pos[q * 3]), z = [a, b, c].map((q) => pos[q * 3 + 2]);
-      for (let u = Math.floor(Math.min(...x) / 2); u <= Math.floor(Math.max(...x) / 2); u++) for (let v = Math.floor(Math.min(...z) / 2); v <= Math.floor(Math.max(...z) / 2); v++) {
-        const k = (u + 32768) * 65536 + v + 32768, l = this.cells.get(k);
-        if (l) l.push(i); else this.cells.set(k, [i]);
-      }
-    }
-  }
-
-  /** How high it lies here, or null beside it. */
-  height(x: number, z: number): number | null {
-    const l = this.cells.get((Math.floor(x / 2) + 32768) * 65536 + Math.floor(z / 2) + 32768), p = this.pos;
-    if (l) for (const i of l) {
-      const a = this.index[i] * 3, b = this.index[i + 1] * 3, c = this.index[i + 2] * 3, bx = p[b] - p[a], bz = p[b + 2] - p[a + 2], cx = p[c] - p[a], cz = p[c + 2] - p[a + 2], qx = x - p[a], qz = z - p[a + 2];
-      const det = bx * cz - cx * bz;
-      if (Math.abs(det) < 1e-7) continue;
-      const u = (qx * cz - cx * qz) / det, v = (bx * qz - qx * bz) / det;
-      if (u >= -1e-4 && v >= -1e-4 && u + v <= 1.0001) return p[a + 1] + (p[b + 1] - p[a + 1]) * u + (p[c + 1] - p[a + 1]) * v;
-    }
-    return null;
-  }
-}
 
 /** Lifted a little more the farther off it is, or the ground's own triangles would come through. */
 export const clear = (least: number): N => positionLocal.add(vec3(0, length(positionLocal.sub(cameraPosition)).mul(0.0006).add(least), 0));
@@ -134,7 +49,7 @@ const chips = (at: N, size: number, much: N, w: N): { on: N; pale: N } => {
   return { on: mix(one, much.mul(0.3), smoothstep(0.25, 0.7, w.div(size))), pale: h.x };
 };
 
-function roadMaterial(look: RoadLook, S: Surfaces, layers: Layers): THREE.MeshStandardNodeMaterial {
+export function roadMaterial(look: RoadLook, S: Surfaces, layers: Layers): THREE.MeshStandardNodeMaterial {
   const mat = new THREE.MeshStandardNodeMaterial({ metalness: 0 });
   mat.userData.snow = 'road';
   mat.positionNode = clear(0);
@@ -304,42 +219,8 @@ function roadMaterial(look: RoadLook, S: Surfaces, layers: Layers): THREE.MeshSt
 
 /** Colours of road paint, linear, in the order of photocopy/markings.py. */
 const PAINTS = [[0.53, 0.525, 0.505], [0.60, 0.355, 0.035], [0.34, 0.045, 0.035], [0.035, 0.11, 0.33], [0.025, 0.19, 0.09], [0.62, 0.2, 0.02], [0.13, 0.32, 0.5], [0.04, 0.33, 0.33], [0.15, 0.065, 0.025], [0.018, 0.018, 0.018], [0.17, 0.02, 0.018], [0.30, 0.52, 0.28]];
-export const STRIP = 12;
 
-/** Paint: ruler edges, for it is sprayed through a mask or laid hot between two shoes, and worn from within, first off the stones that
- *  stand highest and where the tyres run. */
-export function layPaint(P: Float32Array, stand: (x: number, z: number) => number, S: Surfaces): THREE.Mesh[] {
-  const tiles = new Map<string, { pos: number[]; nor: number[]; at: number[]; of: number[]; idx: number[]; n: number }>();
-  for (let i = 0; i < P.length; i += STRIP) {
-    const [x0, z0, x1, z1, w0, w1, colour, r0, r1, y0, y1, from] = P.subarray(i, i + STRIP), L = Math.hypot(x1 - x0, z1 - z0) || 1, dx = (x1 - x0) / L, dz = (z1 - z0) / L, own = y0 > GROUND, k = `${Math.floor(x0 / TILE)},${Math.floor(z0 / TILE)}`;
-    let t = tiles.get(k);
-    if (!t) tiles.set(k, (t = { pos: [], nor: [], at: [], of: [], idx: [], n: 0 }));
-    // broad bars bend with the road under them, or it would come through
-    const broad = Math.max(w0, w1) > 0.3, long = Math.max(1, Math.ceil(L / (broad ? 0.7 : 1.3))), across = Math.max(1, Math.ceil(Math.max(w0, w1) / (broad ? 0.45 : 1.6)));
-    for (let a = 0; a <= long; a++) for (let c = 0; c <= across; c++) {
-      const f = a / long, wide = w0 + (w1 - w0) * f, v = -wide / 2 + (wide * c) / across, x = x0 + dx * L * f - dz * v, z = z0 + dz * L * f + dx * v;
-      t.pos.push(x, own ? y0 + (y1 - y0) * f + CROWN : stand(x, z), z);
-      t.nor.push(-dz, 0, dx); // which way is across, for lines too fine to be seen from afar
-      t.at.push(from + L * f, v, wide, colour);
-      t.of.push(r0 + (r1 - r0) * f, L);
-      if (a < long && c < across) { const q = t.n + a * (across + 1) + c; t.idx.push(q, q + 1, q + across + 1, q + 1, q + across + 2, q + across + 1); }
-    }
-    t.n += (long + 1) * (across + 1);
-  }
-  const mat = paintMaterial(S);
-  return [...tiles.values()].map((t) => {
-    const g = new THREE.BufferGeometry();
-    for (const [name, a, size] of [['position', t.pos, 3], ['normal', t.nor, 3], ['at', t.at, 4], ['kind', t.of, 2]] as const) g.setAttribute(name, new THREE.BufferAttribute(new Float32Array(a), size));
-    g.setIndex(t.idx);
-    const m = new THREE.Mesh(g, mat);
-    m.receiveShadow = true;
-    m.matrixAutoUpdate = false;
-    m.renderOrder = -1; // before all else that can be seen through
-    return m;
-  });
-}
-
-function paintMaterial(S: Surfaces): THREE.MeshStandardNodeMaterial {
+export function paintMaterial(S: Surfaces): THREE.MeshStandardNodeMaterial {
   const mat = new THREE.MeshStandardNodeMaterial({ metalness: 0, transparent: true, depthWrite: false }), TAR = S.at('pave-asphalt');
   mat.userData.snow = 'road';
   const at = attribute('at', 'vec4'), of = attribute('kind', 'vec2'), side = attribute('normal', 'vec3');

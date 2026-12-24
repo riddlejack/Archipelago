@@ -191,6 +191,8 @@ export class App {
     rest.catch(() => undefined);
     this.terrain = await Terrain.load(this.src, doc, lands, layers, reliefs, afar, lying, grain);
     await breath();
+    const paving = Paving.load(this.src, doc, this.terrain, layers); // (aside, and the street waits for it)
+    paving.catch(() => undefined);
     this.water = await Water.load(this.src, doc, this.sky, this.renderer);
     await breath();
     this.plants = await Plants.load(this.src, doc, this.sky, this.terrain, layers, this.water);
@@ -198,7 +200,7 @@ export class App {
     await breath();
     this.rocks = Rocks.load(doc, this.plants, layers, grain, moss);
     await breath();
-    this.paving = await Paving.load(this.src, doc, this.terrain, layers);
+    this.paving = await paving;
     [this.cliffs, this.buildings, this.bridges, this.trees] = await rest;
     if (doc.trees) this.trees.ground((x, z) => this.terrain.height(x, z));
     if (this.terrain.hiding) this.trees.height = (x, z) => this.terrain.height(x, z);

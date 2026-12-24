@@ -6,12 +6,13 @@ import {
   Discard, Fn, abs, attribute, cameraPosition, cos, dFdx, dFdy, dot, float, floor, fract, fwidth, int, length, max, min, mix, normalize, oneMinus, positionWorld, property, select, sign, sin, smoothstep, step, texture, uniformArray,
   transformNormalToView, vec2, vec3, vec4,
 } from './nodes';
-import { breath, inSpells } from './breath';
 import { glints, sheen } from './glint';
 import { lampLight, thrownLight } from './lamplight';
 import { noiseTexture } from './noise';
 import { sampleLayer, type Layers, type Terrain } from './terrain';
-import { Bed, clear, layPaint, layRoad, type CarriageDoc } from './carriage';
+import { aside } from './aside';
+import { clear, paintMaterial, roadMaterial } from './carriage';
+import { Bed, POINTS, STONE, lifted, type CarriageDoc, type PavingGot, type Piece } from './paving-sums';
 import { Surfaces, type Surface } from './materials';
 import type { Horizon } from './horizon';
 import type { Ground } from './roads';
@@ -22,47 +23,8 @@ type N = any;
 
 export interface PavingDoc { carriage?: CarriageDoc; /** squares and terraces: photocopy/squares.py */ squares?: { points: number; at: string; index: string }; skins?: { steep: number; list: Surface[] }; /** the library's material for each kind of pavement */ laid?: (string | null)[]; points: number; kerbs: string; strips: number; paint: string; /** first point, how many, surface, tint, the kerb's two colours, length of a painted band, a number of its own */ runs: number[][]; /** studs for the blind: x, z, the way in, how long, how deep, how far in, colour, bars instead */ /** along the middle of the open road: x, z, yaw, is it yellow */ studs?: { kind: 'iron' | 'plastic'; at: number[][] }; mats?: number[][] }
 
-/** x, z, the way in, how broad, how high, metres along, a wall at its end, which way the slabs lie, how far off their first joint is, how high it is behind the kerb */
-const TILE = 128;
-/** what a kerb may be painted (the last is a wall faced with bricks): photocopy/paving.py KERB_PAINT */
-const PAINTED = [null, [0.36, 0.030, 0.026], [0.58, 0.36, 0.035], [0.035, 0.12, 0.33], [0.045, 0.21, 0.085], [0.56, 0.55, 0.52], [0.185, 0.092, 0.068]] as const, BRICK = 6;
-/** the kerb stone's width, and the channel water runs in before it */
-const STONE = 0.15, CHANNEL = 0.32;
 /** plain concrete among the close-up layers */
 const FINE = 23;
-
-/** how deep the slope behind a kerb let down is */
-const RAMP = 1.4;
-/** How high a pavement stands so far in from the road: a little more toward the wall, for the rain, and up from a kerb let down. */
-const rise = (high: number, full: number, off: number, end: number): number => high + (full - high) * Math.min(1, Math.max(0, off - STONE) / Math.max(0.3, Math.min(RAMP, end) - STONE)) + Math.min(0.05, Math.max(0, off - STONE) * 0.012);
-
-const STONES: [string, number][] = [['position', 3], ['normal', 3], ['at', 4], ['kerbA', 4], ['kerbB', 4], ['tint', 4], ['grid', 3]];
-
-/** Triangles gathered by where they are, so that what is behind one's back is not drawn. */
-class Tiles {
-  private readonly m = new Map<string, { v: Record<string, number[]>; index: number[]; n: number }>();
-  constructor(private readonly names: [string, number][]) {}
-  at(x: number, z: number): { v: Record<string, number[]>; index: number[]; n: number } {
-    const k = `${Math.floor(x / TILE)},${Math.floor(z / TILE)}`;
-    let t = this.m.get(k);
-    if (!t) this.m.set(k, (t = { v: Object.fromEntries(this.names.map(([n]) => [n, []])), index: [], n: 0 }));
-    return t;
-  }
-  *meshes(mat: THREE.Material): Generator<void, THREE.Mesh[]> {
-    const all: THREE.Mesh[] = [];
-    for (const t of this.m.values()) {
-      const g = new THREE.BufferGeometry();
-      for (const [n, size] of this.names) g.setAttribute(n, new THREE.BufferAttribute(new Float32Array(t.v[n]), size));
-      g.setIndex(t.index);
-      const m = new THREE.Mesh(g, mat);
-      m.receiveShadow = true;
-      m.matrixAutoUpdate = false;
-      all.push(m);
-      yield;
-    }
-    return all;
-  }
-}
 
 export class Paving {
   readonly group = new THREE.Group();
@@ -77,21 +39,47 @@ export class Paving {
     p.ring = doc.rings[0];
     p.ground = terrain;
     if (!d) return p;
-    const c = doc.roads ? d.carriage : undefined;
-    const [kerbs, paint, road, index, S, square, tri] = await Promise.all([src.bin(d.kerbs), src.bin(d.paint), c && src.bin(c.at), c && src.bin(c.index), d.skins && Surfaces.load(src, d.skins.list, d.skins.steep), d.squares && src.bin(d.squares.at), d.squares && src.bin(d.squares.index)]);
-    p.up = new Uint8Array(p.n * p.n);
-    if (c && S) {
-      const r = await inSpells(layRoad(new Float32Array(road!), new Uint32Array(index!), c, terrain, doc.roads!, S, layers));
-      p.group.add(...r.meshes);
-      p.road = r.bed;
-    }
+    const c = doc.roads && d.skins ? d.carriage : undefined;
+    const files = async (): Promise<PavingGot> => {
+      const [kerbs, paint, road, index, square, tri] = await Promise.all([src.bin(d.kerbs), src.bin(d.paint), c && src.bin(c.at), c && src.bin(c.index), d.squares && src.bin(d.squares.at), d.squares && src.bin(d.squares.index)]);
+      const { cx, cz, half } = p.ring;
+      // how far from the middle any of it lies, and a little more for what is laid beside a point: ground beyond that need not be sent along
+      let far = half;
+      for (const [file, of] of [[kerbs, d.runs.length ? kerbs.byteLength / 4 / d.runs.reduce((n, r) => Math.max(n, r[0] + r[1]), 0) : 0], [road, POINTS.road], [square, POINTS.square], [paint, POINTS.paint]] as const) {
+        if (!file || !of) continue;
+        const P = new Float32Array(file);
+        for (let i = 0; i < P.length; i += of) far = Math.max(far, Math.abs(P[i] - cx), Math.abs(P[i + 1] - cz));
+      }
+      const sheets = terrain.sheets(cx, cz, far + 60);
+      return aside('paved', {
+        sheets, sink: d.skins ? terrain.sinks.map((m) => terrain.all.indexOf(m)) : [], ring: { cx, cz, half }, n: p.n, road: road && index ? { points: road, index, doc: c! } : null, kerbs: d.points ? { points: kerbs, runs: d.runs, mats: d.mats ?? [] } : null,
+        squares: square && tri ? { points: square, index: tri } : null, paint: d.strips && d.skins ? paint : null,
+      });
+    };
+    const [got, S] = await Promise.all([files(), d.skins && Surfaces.load(src, d.skins.list, d.skins.steep)]);
+    p.up = got.up;
+    p.road = got.bed && new Bed(got.bed);
     const stone = stoneMaterial(layers, S ?? null, d.laid ?? []);
-    if (d.points) await inSpells(p.lay(new Float32Array(kerbs), d.runs, terrain, stone, d.mats ?? []));
-    if (square && tri) await inSpells(p.open(new Float32Array(square), new Uint32Array(tri), terrain, stone));
-    if (S) await inSpells(terrain.sink((x, z) => p.under(x, z), 0.14));
-    await breath();
-    if (d.strips && S) p.group.add(...layPaint(new Float32Array(paint), (x, z) => p.road?.height(x, z) ?? terrain.height(x, z) + 0.004, S));
+    if (got.road.length) p.add(got.road, roadMaterial(doc.roads!, S!, layers));
+    p.add(got.stones, stone);
+    if (got.mats) p.add([got.mats], matMaterial());
+    p.add(got.squares, stone);
+    if (got.paint.length) p.add(got.paint, paintMaterial(S!), -1); // (before all else that can be seen through)
+    got.sunk.forEach((h, i) => terrain.sinks[i].sink(h));
     return p;
+  }
+
+  private add(all: Piece[], mat: THREE.Material, order = 0): void {
+    for (const { lists, index } of all) {
+      const g = new THREE.BufferGeometry(), n = lists.position.length / 3;
+      for (const [k, a] of Object.entries(lists)) g.setAttribute(k, new THREE.BufferAttribute(a, a.length / n));
+      g.setIndex(new THREE.BufferAttribute(index, 1));
+      const m = new THREE.Mesh(g, mat);
+      m.receiveShadow = true;
+      m.matrixAutoUpdate = false;
+      m.renderOrder = order;
+      this.group.add(m);
+    }
   }
 
   /** Leave out what the land and the houses hide, or with null nothing. */
@@ -105,109 +93,7 @@ export class Paving {
 
   /** How far the pavement stands over the ground here. */
   lift(x: number, z: number): number {
-    if (!this.up) return 0;
-    const { cx, cz, half } = this.ring, s = this.n / (half * 2), i = Math.floor((x - cx + half) * s), j = Math.floor((z - cz + half) * s);
-    return i < 0 || j < 0 || i >= this.n || j >= this.n ? 0 : this.up[j * this.n + i] / 500;
-  }
-
-  private *lay(P: Float32Array, runs: number[][], ground: Ground, stone: THREE.Material, mats: number[][]): Generator<void, void> {
-    const tiles = new Tiles(STONES);
-    const up = this.up!, { cx, cz, half } = this.ring, cells = this.n / (half * 2);
-    const mark = (x: number, z: number, h: number): void => {
-      const i = Math.floor((x - cx + half) * cells), j = Math.floor((z - cz + half) * cells);
-      if (i >= 0 && j >= 0 && i < this.n && j < this.n) up[j * this.n + i] = Math.max(up[j * this.n + i], Math.round(h * 500));
-    };
-    const POINT = P.length / runs.reduce((n, r) => Math.max(n, r[0] + r[1]), 0); // the last, its paint, is not in older worlds
-    for (const [first, count, surface, r, g, b, kr, kg, kb, lr, lg, lb, band, seed, bare = 0] of runs) {
-      // a lane paved from wall to wall, or across a square, has neither kerb nor channel
-      let flat = true;
-      for (let i = first; i < first + count && flat; i++) flat = P[i * POINT + 10] < 0.05 || P[i * POINT + 8] === 8; // (8: a line of flat stones set into such a lane)
-      const own = flat ? -1 : seed + 2 * bare; // no kerb at all, or one the tar runs right up to
-      for (let i = first; i < first + count - 1; i++) {
-        if (!(i & 15)) yield;
-        const o = i * POINT, q = o + POINT, t = tiles.at(P[o], P[o + 1]), base = t.n, let_ = P[o + 10] - P[o + 5] > 0.01 || P[q + 10] - P[q + 5] > 0.01 ? 1 : 0;
-        const more = Math.max(1, Math.ceil(Math.max(P[o + 4], P[q + 4]) / (flat ? 0.9 : 1.8))) + let_, row = 8 + more + 1;
-        // the slabs lie one way from this row to the next
-        const cw = Math.cos(P[o + 8]), sw = Math.sin(P[o + 8]), v0 = P[o + 9] + STONE;
-        // where the slabs turn to follow the kerb the mason cuts them along one line, and every joint ends there
-        const turns = (k: number): boolean => k > first && k < first + count - 1 && (Math.abs(P[k * POINT + 8] - P[(k - 1) * POINT + 8]) > 0.004 || Math.abs(P[k * POINT + 9] - P[(k - 1) * POINT + 9]) > 0.02);
-        const cutHere = turns(i), cutNext = !cutHere && turns(i + 1), long = Math.max(0.05, Math.hypot(P[q] - P[o], P[q + 1] - P[o + 1]));
-        const paint = POINT > 11 ? PAINTED[P[o + 11]] : null, [cr, cg, cb] = paint ?? [kr, kg, kb];
-        for (const e of [o, q]) {
-          const x = P[e], z = P[e + 1], nx = P[e + 2], nz = P[e + 3], wide = P[e + 4], high = P[e + 5], s = P[e + 6], wall = P[e + 7], full = P[e + 10];
-          const end = Math.max(wide, STONE + 0.1), open = wall > 0.5 ? end : Math.max(STONE + 0.05, end - (flat ? 0.015 : 0.5)); // (stones that lie level with the tar beside them go down into it only at their very edge)
-          // the ground's own lie here, which the pavement keeps
-          const slope = (ax: number, az: number): number => (ground.height(x + nx * 0.3 + ax, z + nz * 0.3 + az) - ground.height(x + nx * 0.3 - ax, z + nz * 0.3 - az)) / 1.6;
-          const ux = -slope(0.8, 0), uz = -slope(0, 0.8), l = Math.hypot(ux, 1, uz);
-          // the road is laid evener than the ground, and the kerb goes with it
-          const bed = (off: number): number | null => this.road?.height(x - nx * off, z - nz * off) ?? null, road = flat ? null : bed(0.06) ?? bed(0.15) ?? bed(0.3) ?? bed(0.6), by = road === null ? 0 : road + 0.03 - ground.height(x, z);
-          const put = (off: number, h: number, part: number, face = false): void => {
-            const px = x + nx * off, pz = z + nz * off, tar = part === 0 && road !== null ? this.road!.height(px - nx * 0.01, pz - nz * 0.01) ?? road - 0.01 : null, meets = flat && (e === first * POINT || e === (first + count - 1) * POINT) ? this.road?.height(px, pz) ?? null : null; // (its last course lies flush with the tar it ends at)
-            t.v.position.push(px, meets !== null ? meets + (off > end - 0.01 ? -0.02 : 0.006) : tar !== null ? tar + (off ? 0.007 : 0.02) : ground.height(px, pz) + by * Math.max(0, 1 - Math.max(0, off) / 1.6) + h, pz);
-            if (face) t.v.normal.push(-nx, 0, -nz); else t.v.normal.push(ux / l, 1 / l, uz / l);
-            t.v.at.push(s, off, part, surface);
-            t.v.kerbA.push(cr, cg, cb, !paint ? band : P[o + 11] === BRICK ? -2 : -1);
-            if (paint) t.v.kerbB.push(kr, kg, kb, own); else t.v.kerbB.push(lr, lg, lb, own);
-            t.v.tint.push(r, g, b, wall > 0.5 && wall < 1.5 ? end - off : 9); // 2: no wall, but a yard as high
-            if (P[o + 8] > 7) t.v.grid.push(off, s + (off - wide / 2) * P[o + 9], 9 + wide); /* (more than 9: a street, and how broad) */ else t.v.grid.push(px * cw + pz * sw, pz * cw - px * sw - v0, e === o ? (cutHere ? 0 : cutNext ? long : 9) : cutHere ? long : cutNext ? 0 : 9);
-            t.n++;
-          };
-          const top = (off: number): number => rise(high, full, off, end);
-          const over = road === null ? 0.028 : 0; // stones run on under the channel
-          put(-CHANNEL, 0.006 + over, 0); put(0, 0.022 + over, 0);
-          put(0, -0.05, 1, true); put(0.015, high, 1, true);
-          put(0.015, high, 2); put(STONE, high, 2);
-          const foot = let_ ? Math.min(RAMP, open) : STONE;
-          for (let m = 0; m <= more; m++) { const off = let_ && m === 0 ? STONE : foot + ((open - foot) * (m - let_)) / Math.max(1, more - let_); put(off, top(off) - (m ? 0 : 0.004), 3); }
-          put(open, top(open), 3); put(end, wall > 0.5 ? top(end) : flat ? top(end) - 0.02 : -0.05, 3);
-        }
-        // strips between the two rows; the last is nothing where a wall ends it
-        for (const k of [...(flat ? [] : bare ? [2, 4] : [0, 2, 4]), ...Array.from({ length: more }, (_, m) => 6 + m), 7 + more]) t.index.push(base + k, base + k + row, base + k + 1, base + k + 1, base + k + row, base + k + row + 1);
-        const W = P[o + 4], H = P[o + 5], len = Math.hypot(P[q] - P[o], P[q + 1] - P[o + 1]);
-        for (let f = 0; f < 1; f += 0.2 / Math.max(len, 0.2)) for (let w = 0.05; w < W; w += 0.2) mark(P[o] + (P[q] - P[o]) * f + P[o + 2] * w, P[o + 1] + (P[q + 1] - P[o + 1]) * f + P[o + 3] * w, rise(H + (P[q + 5] - H) * f, P[o + 10], w, W));
-      }
-    }
-    yield;
-    const meshes = yield* tiles.meshes(stone);
-    this.group.add(...meshes);
-    if (!mats.length) return;
-    const near = new Set<string>(), key = (x: number, z: number): string => `${Math.round(x / 4)},${Math.round(z / 4)}`;
-    for (const [x, z] of mats) for (const a of [-2, 0, 2]) for (const b of [-2, 0, 2]) near.add(key(x + a, z + b));
-    const beds = meshes.map((m) => { const q = m.geometry.getAttribute('position').array, part = m.geometry.getAttribute('at').array; return new Bed(q, m.geometry.index!.array, (i) => part[i * 4 + 2] > 1.5 && near.has(key(q[i * 3], q[i * 3 + 2]))); });
-    this.group.add(...layMats(mats, (x, z) => { for (const b of beds) { const h = b.height(x, z); if (h !== null) return h; } return ground.height(x, z) + this.lift(x, z); }));
-  }
-
-  /** Squares and terraces, from edge to edge. A point: x, z, how high, along the courses, across them, what it is laid with, its colour. */
-  private *open(P: Float32Array, index: Uint32Array, ground: Ground, stone: THREE.Material): Generator<void, void> {
-    const C = 9;
-    [P, index] = yield* bend(P, index, C, ground);
-    const tiles = new Tiles(STONES), had = new Map<string, number>(), { cx, cz, half } = this.ring, cells = this.n / (half * 2), up = this.up!;
-    for (let i = 0; i < index.length; i += 3) {
-      if (!(i & 63)) yield;
-      const t = tiles.at(P[index[i] * C], P[index[i] * C + 1]), [a, b, c] = [0, 1, 2].map((k) => {
-        const o = index[i + k] * C, x = P[o], z = P[o + 1], key = `${index[i + k]} ${Math.floor(P[index[i] * C] / TILE)},${Math.floor(P[index[i] * C + 1] / TILE)}`;
-        let n = had.get(key);
-        if (n !== undefined) return n;
-        const ux = (ground.height(x - 1, z) - ground.height(x + 1, z)) / 2, uz = (ground.height(x, z - 1) - ground.height(x, z + 1)) / 2, l = Math.hypot(ux, 1, uz);
-        t.v.position.push(x, ground.height(x, z) + P[o + 2], z); t.v.normal.push(ux / l, 1 / l, uz / l);
-        t.v.at.push(P[o + 3], 2, 3, P[o + 5]); t.v.kerbA.push(0, 0, 0, 0); t.v.kerbB.push(0, 0, 0, 0); t.v.tint.push(P[o + 6], P[o + 7], P[o + 8], 9); t.v.grid.push(P[o + 3], P[o + 4], 9);
-        had.set(key, (n = t.n++));
-        return n;
-      });
-      t.index.push(a, b, c);
-      const [p, q, r] = [0, 1, 2].map((k) => index[i + k] * C), n = Math.ceil(Math.max(Math.hypot(P[q] - P[p], P[q + 1] - P[p + 1]), Math.hypot(P[r] - P[p], P[r + 1] - P[p + 1])) * cells * 1.5) + 1;
-      for (let u = 0; u <= n; u++) for (let v = 0; u + v <= n; v++) {
-        const at = (k: number): number => P[p + k] + ((P[q + k] - P[p + k]) * u + (P[r + k] - P[p + k]) * v) / n, col = Math.floor((at(0) - cx + half) * cells), row = Math.floor((at(1) - cz + half) * cells);
-        if (col >= 0 && row >= 0 && col < this.n && row < this.n) up[row * this.n + col] = Math.max(up[row * this.n + col], Math.round(at(2) * 500));
-      }
-    }
-    this.group.add(...(yield* tiles.meshes(stone)));
-  }
-
-  /** Is the ground covered here, and all round, by a road or by paving? */
-  private under(x: number, z: number): boolean {
-    for (const [a, b] of [[0, 0], [0.8, 0], [-0.8, 0], [0, 0.8], [0, -0.8]]) if (this.lift(x + a, z + b) <= 0 && (this.road?.height(x + a, z + b) ?? null) === null) return false;
-    return true;
+    return this.up ? lifted(this.up, this.n, this.ring, x, z) : 0;
   }
 
   /** How far the road lies over the ground here, or under it: risen to its middle for the rain, and evener than the ground. */
@@ -215,44 +101,6 @@ export class Paving {
     const h = this.road?.height(x, z) ?? null;
     return h === null ? 0 : h - this.ground.height(x, z);
   }
-}
-
-/** The triangles of a sheet, halved where the ground bends under one: an edge is cut by what lies at its own two ends and its middle, so the triangles on both sides agree. */
-export function* bend(P: Float32Array, index: Uint32Array, C: number, ground: { height(x: number, z: number): number }): Generator<void, [Float32Array, Uint32Array]> {
-  const more: number[] = [], age: number[] = [], out: number[] = [], cut = new Map<number, number>(), n = P.length / C, at = (i: number, k: number): number => (i < n ? P[i * C + k] : more[(i - n) * C + k]);
-  const high = new Map<number, number>(), h = (i: number): number => { let y = high.get(i); if (y === undefined) high.set(i, (y = ground.height(at(i, 0), at(i, 1)))); return y; };
-  const old = (i: number): number => (i < n ? 0 : age[i - n]); // how many halvings made it: three are enough, and slivers would go on for ever
-  const middle = (a: number, b: number): number => {
-    if (a > b) [a, b] = [b, a];
-    const key = a * 2 ** 26 + b, had = cut.get(key);
-    if (had !== undefined) return had;
-    let m = -1;
-    const now = Math.max(old(a), old(b)), x = (at(a, 0) + at(b, 0)) / 2, z = (at(a, 1) + at(b, 1)) / 2;
-    if (now < 3 && Math.hypot(at(a, 0) - at(b, 0), at(a, 1) - at(b, 1)) > 0.6 && Math.abs(ground.height(x, z) - (h(a) + h(b)) / 2) > 0.012) {
-      m = n + more.length / C;
-      age.push(now + 1);
-      for (let k = 0; k < C; k++) more.push((at(a, k) + at(b, k)) / 2);
-    }
-    cut.set(key, m);
-    return m;
-  };
-  const split = (a: number, b: number, c: number): void => {
-    const ab = middle(a, b), bc = middle(b, c), ca = middle(c, a), some = +(ab >= 0) + +(bc >= 0) + +(ca >= 0);
-    if (!some) out.push(a, b, c);
-    else if (some === 3) { split(a, ab, ca); split(ab, b, bc); split(ca, bc, c); split(ab, bc, ca); }
-    else if (ab < 0) { if (bc < 0) { split(a, b, ca); split(ca, b, c); } else if (ca < 0) { split(a, b, bc); split(a, bc, c); } else { split(ca, bc, c); split(a, b, bc); split(a, bc, ca); } }
-    else if (bc >= 0) { split(ab, b, bc); split(a, ab, bc); split(a, bc, c); }
-    else if (ca >= 0) { split(a, ab, ca); split(ab, b, c); split(ab, c, ca); }
-    else { split(a, ab, c); split(ab, b, c); }
-  };
-  for (let i = 0; i < index.length; i += 3) {
-    if (!(i & 1023)) yield;
-    split(index[i], index[i + 1], index[i + 2]);
-  }
-  if (!more.length) return [P, index];
-  const all = new Float32Array(P.length + more.length);
-  all.set(P); all.set(more, P.length);
-  return [all, new Uint32Array(out)];
 }
 
 /** How far one is into the joint between slabs of this size, 0 to 1, and a number for the slab one stands on. `bond` shifts every other row by half. */
@@ -406,23 +254,8 @@ function stoneMaterial(layers: Layers, S: Surfaces | null, skins: (string | null
   return mat;
 }
 
-/** Colours of the mats, linear, in the order of photocopy/paving.py: none, yellow, buff, white, grey, red. */
-const MATS = [[0, 0, 0], [0.56, 0.38, 0.055], [0.40, 0.31, 0.19], [0.46, 0.45, 0.42], [0.17, 0.17, 0.17], [0.24, 0.065, 0.045]];
-
 /** Studs, or bars to follow, let into the pavement for those who find their way with their feet. */
-function layMats(mats: number[][], stand: (x: number, z: number) => number): THREE.Mesh[] {
-  const pos: number[] = [], nor: number[] = [], at: number[] = [], tint: number[] = [], index: number[] = [];
-  mats.forEach(([x, z, nx, nz, long, deep, off, colour, bars], i) => {
-    const n = pos.length / 3, L = bars ? 1 : 5, D = 2;
-    for (let a = 0; a <= L; a++) for (let b = 0; b <= D; b++) {
-      const u = (a / L - 0.5) * long, v = off + (deep * b) / D, px = x + nx * v - nz * u, pz = z + nz * v + nx * u;
-      pos.push(px, stand(px, pz) + 0.004, pz); nor.push(nx, 0, nz); at.push(u + long / 2, v - off, long, deep); tint.push(...MATS[colour], bars * 2 + ((i * 0.618) % 1));
-      if (a < L && b < D) { const q = n + a * (D + 1) + b; index.push(q, q + D + 1, q + 1, q + 1, q + D + 1, q + D + 2); }
-    }
-  });
-  const g = new THREE.BufferGeometry();
-  for (const [k, v, size] of [['position', pos, 3], ['normal', nor, 3], ['at', at, 4], ['tint', tint, 4]] as const) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(v), size));
-  g.setIndex(index);
+function matMaterial(): THREE.Material {
   const mat = new THREE.MeshStandardNodeMaterial({ metalness: 0, side: THREE.DoubleSide }), pN = property('vec3', 'mtN'), pC = property('vec3', 'mtC');
   mat.userData.snow = 'paved';
   mat.positionNode = clear(0.002);
@@ -441,8 +274,5 @@ function layMats(mats: number[][], stand: (x: number, z: number) => number): THR
   mat.normalNode = transformNormalToView(pN);
   mat.roughnessNode = float(0.8);
   mat.emissiveNode = pC.mul(lampLight(positionWorld).add(thrownLight(positionWorld, vec3(0, 1, 0), float(0))));
-  const m = new THREE.Mesh(g, mat);
-  m.receiveShadow = true;
-  m.matrixAutoUpdate = false;
-  return [m];
+  return mat;
 }
