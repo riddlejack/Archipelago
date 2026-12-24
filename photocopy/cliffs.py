@@ -386,6 +386,22 @@ def _sheer(s: np.ndarray, cell: float) -> np.ndarray:
     return ndimage.uniform_filter((s > 1.4).astype(np.float32), max(3, int(18 / cell) | 1)) > .1
 
 
+def _islets(w, g: Grid, h: np.ndarray, scope: dict, most: float = 4000.) -> np.ndarray:
+    """Rocks that stand in the sea by themselves with nothing built on them, and their feet under water. They are rock however near a town they lie, and however
+    green the shallows around them look from above."""
+    out = np.zeros(h.shape, bool)
+    if not w.data.get("ocean"):
+        return out
+    who, n = ndimage.label(h > .4 - w.origin_elevation, np.ones((3, 3)))
+    if n < 2:
+        return out
+    every = np.arange(1, n + 1)
+    size = ndimage.sum_labels(np.ones_like(h), who, every) * g.cell**2
+    built = surface.rasterize([(q.geom.buffer(4), 1) for k in ("building", "segment") for q in scope.get(k, [])], g) > 0
+    fit = (size < most) & (size > 12) & (ndimage.maximum(h, who, every) > 2.5 - w.origin_elevation) & (ndimage.maximum(built, who, every) == 0)
+    return ndimage.binary_dilation(np.r_[False, fit][who], iterations=max(1, int(round(4 / g.cell))))
+
+
 def find(w) -> None:
     """`w.data["cliff"][r]`: True on a rock face, for the near and middle rings (and the finer sheet), and `w.data["bank"][r]`
     where steep ground is only earth."""
@@ -405,9 +421,10 @@ def find(w) -> None:
         if r == WIDE:
             cov, sand = over_sheet(w, cov), over_sheet(w, sand)
         no = np.zeros_like(m)
-        if cov is not None:  # a step in a town is a wall
-            no |= ndimage.uniform_filter((cov == 50).astype(np.float32), max(3, int(40 / g.cell) | 1)) > .35
         scope = w.data["near" if r == 0 else "mid"]
+        rocks = _islets(w, g, h, scope)
+        if cov is not None:  # a step in a town is a wall
+            no |= (ndimage.uniform_filter((cov == 50).astype(np.float32), max(3, int(40 / g.cell) | 1)) > .35) & ~rocks
         near = [(q.geom.buffer(surface.width_of(q) / 2 + 1.5), 1) for q in scope.get("segment", []) if q.props.get("class") in surface.CARRIAGE and q.props.get("subtype") == "road" and not surface.raised(q)]
         no |= surface.rasterize(near, g) > 0
         no |= _stood(w, *g.centres(), STOOD)
@@ -427,7 +444,7 @@ def find(w) -> None:
         if sat is not None:  # a hillside seen green from above has its soil yet, and the steps in it are terrace walls and not crags
             wide = ndimage.gaussian_filter(h, 5 / g.cell)
             wide = np.hypot(*np.gradient(wide, g.cell))
-            no |= (surface.greenness(sat, g.cell) > .5) & (wide < 1.35) & (s < 2.4)
+            no |= (surface.greenness(sat, g.cell) > .5) & (wide < 1.35) & (s < 2.4) & ~rocks
         if r == 0 and np.median(w.data["native"][0]) <= 1.2:
             walls, land = surface.terraces(h, g.cell, sat)
             if (sea := w.data.get("sea", {}).get(0)) is not None and sea.any():  # rocks by the water are no terraces, green as the shallows look

@@ -105,6 +105,8 @@ def crags(w) -> None:
     g, h, cls = w.grids[0], w.ground[0], w.data["classes"][0]
     k, native = len(cls) // g.n, float(np.median(w.data["native"][0]))
     rock = (cls == surface.ROCK).reshape(g.n, k, g.n, k).mean((1, 3)) > .5
+    bed = (cls == surface.BED).reshape(g.n, k, g.n, k).mean((1, 3)) > .5  # (a rock goes on under water, where the map has it as the bottom of the sea)
+    rock |= bed & (np.hypot(*np.gradient(ndimage.gaussian_filter(h, 1.2 / g.cell), g.cell)) > .5) & (ndimage.distance_transform_edt(~rock) * g.cell < 6)
     houses = surface.rasterize([(f.geom, 1) for f in w.data["near"].get("building", [])], g) > 0
     x, z = g.centres()
     f = ndimage.gaussian_filter(h, max(1.2, .7 * native) / g.cell)

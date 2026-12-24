@@ -259,7 +259,7 @@ export function brushOf(climate: string, bushes: PlantsDoc['bushes'] = []): Brus
   // (between its leaves a bush is dark: it is less bright than they are)
   const own = sum.map((v) => (v / all) * 0.72), open = ['desert', 'steppe', 'mediterranean', 'tropic'].includes(climate);
   if (!open) return { square, broad, colour: colour.map((v, i) => (v + own[i]) / 2) as unknown as Brush['colour'], cover };
-  const size = Math.min(1.1, Math.max(0.42, (wide / all) * 1.35)), full = Math.min(0.28, Math.max(0.075, much));
+  const size = Math.min(1.1, Math.max(0.42, (wide / all) * 1.35)), full = Math.min(0.28, Math.max(0.14, much));
   return { square: size * Math.sqrt(2.6 / full), broad: size, colour: own as unknown as Brush['colour'], cover: full };
 }
 
@@ -282,8 +282,9 @@ export function scrub(climate: string, { square: SQUARE, broad, cover }: Brush, 
     // patch would be left. There they are drawn as a crowd only.
     const whole = smoothstep(0.13, 0.28, down).toVar();
     const best = float(0).toVar(), shade = float(0).toVar(), of = vec4(0, 0, 0, 1).toVar(), across = normalize(vec3(sight.z.negate(), 0, sight.x)).toVar();
-    // they gather in some places and leave others bare
-    const thick = share.mul(texture(noiseTexture(), p.xz.div(61)).r.mul(1.6).add(0.2)).clamp(0, 1).toVar();
+    // they gather in some places and leave others bare, in clumps and in drifts: that is what is left of them from miles off
+    const drift = texture(noiseTexture(), p.xz.div(61)).r.mul(0.45).add(texture(noiseTexture(), p.xz.div(19).add(0.31)).g.mul(0.3)).add(texture(noiseTexture(), p.xz.div(370).add(0.67)).b.mul(0.35)).toVar();
+    const thick = share.mul(smoothstep(0.32, 0.76, drift).mul(1.75).add(0.08)).clamp(0, 1).toVar();
     for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
       const c = i0.add(vec2(a, b)).toVar(), h = fract(sin(vec4(dot(c, vec2(127.1, 311.7)), dot(c, vec2(269.5, 183.3)), dot(c, vec2(419.2, 371.9)), dot(c, vec2(57.3, 213.1)))).mul(43758.5)).toVar();
       const r = h.w.mul(h.w).mul(1.05).add(0.5).mul(broad).toVar(), at = c.add(0.5).add(h.xy.sub(0.5).mul(0.7)).mul(SQUARE).sub(p.xz).toVar();

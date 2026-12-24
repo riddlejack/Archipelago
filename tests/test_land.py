@@ -87,6 +87,22 @@ def faced():
     return w
 
 
+def test_a_rock_in_the_harbour_of_a_town_is_rock():
+    w = world(native=1.0)
+    g = w.grids[0]
+    x, z = g.centres()
+    stack = np.hypot(x + 85, z)
+    w.ground[0] = np.maximum(w.ground[0], np.clip((9 - stack) * 2.2, -3, 9) - w.origin_elevation).astype(np.float32)
+    w.data["covers"][0][:] = 50  # the town's own cover, up to the water and beyond
+    w.data["sats"][0][stack < 14] = (.03, .09, .05)  # weed and shallows, green from above
+    cliffs.find(w)
+    assert not w.data["cliff"][0][stack < 9].any()  # (a map that knows no sea can't tell)
+    w.data["ocean"] = True
+    cliffs.find(w)
+    m = w.data["cliff"][0]
+    assert m[stack < 9].mean() > .4 and not m[x > -30].any()
+
+
 def test_the_face_is_found_and_only_the_face(faced):
     g, m = faced.grids[0], faced.data["cliff"][0]
     x, z = g.centres()
