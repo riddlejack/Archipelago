@@ -495,6 +495,13 @@ def _church(name, p, where, area, r, pick, F, cc, lat):
     orth = bool(ORTHODOX.search(name))
     f = F
     L = Look("church")
+    if where == "pueblo":
+        if big and not PLAIN.search(name) and re.search(r"cathedral|basilica", name + str(p.get("class")), re.I):  # the bishop brought masons from France
+            f = replace(F, walls=("#c9ac7c", "#c2a272"), trim=("#d3bd93",), roof=("#5c5a52",), roof_skin=fa.SEAM)
+            return Look("church", tower="twin", cap="flat", slim=1.0, stem=1.0, pitch=.7, arch=2, rose=True, aisles=True, bells=2, glass=.24), f
+        f = replace(F, walls=("#b98f68", "#ad8059", "#c49c74", "#b98a62", "#c9a27c"), skin=fa.STUCCO, trim=("#e9e2d2",), roof=("#a8957c", "#9c8b74"), roof_skin=fa.FELT, sash=("#5b4030",), accent=("#4f8a94",), cornice=(0, .1), eaves=0)
+        plain = bool(PLAIN.search(name))
+        return Look("church", cap="mud", tower="" if plain or area < 170 else "twin" if u < .6 else "front", cote=not plain, cross="latin"), f
     if ARMENIAN.search(name) and (where == "caucasus" or re.search(r"armen", name, re.I)) or where == "caucasus" and not orth and not PLAIN.search(name) and cc in ("GE", "AM", ""):
         f = replace(F, walls=("#c9a877", "#c2a27e", "#cdb48a", "#b98d68"), trim=("#d6c096", "#cdb48a"), roof=("#7d7f80", "#8a7f70", "#6f7577"), roof_skin=fa.SEAM if big else fa.SLATE, accent=("#c79a35",) if p.get("class") == "cathedral" and big else ("#7d7f80", "#8a7f70"), cornice=(.35, .5), eaves=.25)
         return Look("church", tower=None, dome="cone", pitch=.72, tall=1.0, glass=.16, high=.42, arcade=True, plinth=True, cross="latin", sheet=True, lantern=False, cote=False), f
@@ -559,7 +566,7 @@ def build(j, M, rng):
     l = j.tags.get("look")
     if l is None:
         return None
-    from . import churches, classical, forecourt, towers
+    from . import churches, classical, forecourt, pueblo, towers
     if l.what == "filling station":
         return forecourt.filling_station(j, M, l, rng)
     if l.what == "triumphal arch":
@@ -584,6 +591,8 @@ def build(j, M, rng):
     if l.what == "church":
         if l.grand and j.tags.get("parts") and j.laser is None:
             return classical.raise_palace(j, M, l, rng)
+        if l.cap == "mud":
+            return pueblo.raise_mission(j, M, l, rng)
         return churches.raise_church(j, M, l, rng)
     if l.what in ("palace", "castle", "colonnade"):
         return classical.raise_palace(j, M, l, rng) if l.what != "castle" else towers.castle(j, M, l, rng)
