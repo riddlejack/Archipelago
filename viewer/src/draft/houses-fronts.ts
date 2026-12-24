@@ -1,0 +1,224 @@
+// WHAT STANDS BEFORE A HOUSE'S WALL AND MAKES IT ONE OF ITS COUNTRY: the timbers of a half-timbered front, the porch of an American or an
+// Australian one, the small roof over a Japanese ground floor, the stepped and curved gables of the Low Countries and the Hanse. As
+// photocopy/carpentry.py and photocopy/gevels.py build them for full worlds; what each kind of house has is told here by its family.
+import { BLANK, IRON, TIMBER, TRIM, WALL, type Mesh, type Pt } from './houses-mesh';
+import { roll, type Edge, type Grid } from './houses-raise';
+
+type V3 = [number, number, number];
+/** A flat piece of so many corners, facing n whichever way round they are told. */
+function face(M: Mesh, p: readonly V3[], n: V3, kind: number): void {
+  const [a, b, c] = p, u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+  const back = (u[1] * v[2] - u[2] * v[1]) * n[0] + (u[2] * v[0] - u[0] * v[2]) * n[1] + (u[0] * v[1] - u[1] * v[0]) * n[2] < 0, q = back ? [...p].reverse() : p, o = M.K.n;
+  for (const [x, y, z] of q) M.corner(x, y, z, n[0], n[1], n[2], 0, 0, kind, 0);
+  for (let i = 1; i + 1 < q.length; i++) M.tri(o, o + i, o + i + 1);
+}
+
+/** How often a house of these kinds shows the frame it is built on: the rest had it covered with render. */
+export const FRAMED: Record<string, number> = { 'half timbered': 0.86, 'thatched cottage': 0.4, 'basque house': 0.35, 'ottoman house': 0.3 };
+
+/** The frame of a half-timbered wall: posts beside the windows, sills, heads and braces, and the timbers of its gable. `top`: the wall's height along it; `from`: where it begins, over the shops where there are some. As carpentry.py has it. */
+export function timbers(M: Mesh, e: Edge, g: Grid, n: number, f: ArrayLike<number>, top: (u: number) => number, peak: number, seed: number, shops: boolean, sketch: boolean): void {
+  const L = e.L, nx = -e.dz, nz = e.dx, OFF = 0.02;
+  const bar = (u0: number, y0: number, u1: number, y1: number, wide: number): void => {
+    const l = Math.hypot(u1 - u0, y1 - y0);
+    if (l < 0.05) return;
+    const su = (-(y1 - y0) / l) * wide * 0.5, sy = ((u1 - u0) / l) * wide * 0.5, at = (u: number, y: number): [number, number, number] => [e.x + e.dx * u + nx * OFF, y, e.z + e.dz * u + nz * OFF];
+    M.flat4([at(u0 - su, y0 - sy), at(u1 - su, y1 - sy), at(u1 + su, y1 + sy), at(u0 + su, y0 + sy)], nx, 0, nz, TRIM);
+  };
+  const eave = Math.min(top(0), top(L)) - 0.1, foot = g.ground + 0.35, floors = Array.from({ length: g.floors }, (_, i) => g.first + i * g.storey).filter((y) => y < eave - 0.8);
+  // (a house of one row of windows has its ground floor at `first`)
+  const levels = shops || (floors[0] ?? Infinity) - foot < 1 ? floors : [foot, ...floors];
+  if (!levels.length || L < 1.6) return;
+  levels.push(Math.min(eave, g.first + g.floors * g.storey));
+  const m = Math.max(n, 1), bw = L / m, half = n ? f[20] * 0.53 + 0.09 : 9, posts = [0.1, L - 0.1];
+  if (sketch) for (let i = 1; i < m; i++) posts.push(i * bw);
+  else if (half * 2 < bw - 0.1) for (let i = 0; i < m; i++) posts.push((i + 0.5) * bw - half, (i + 0.5) * bw + half);
+  else for (let i = 1, k = Math.round(L / 1.25); i < k; i++) posts.push((L * i) / k);
+  posts.sort((a, b) => a - b);
+  for (const y of levels) bar(0, y, L, y, 0.2);
+  if (sketch) for (const u of posts) bar(u, levels[0], u, levels[levels.length - 1], 0.17);
+  for (let k = 0; k + 1 < levels.length && !sketch; k++) {
+    const y0 = levels[k], y1 = levels[k + 1], own = roll(seed, 80 + k);
+    if (y1 - y0 < 0.8) continue;
+    for (const u of posts) bar(u, y0, u, y1, 0.15);
+    const sill = (y0 === foot ? g.ground : y0) + f[22] - 0.08, head = sill + 0.16 + f[21];
+    for (let i = 0; i + 1 < posts.length; i++) {
+      const a = posts[i], b = posts[i + 1], glass = half * 2 < bw - 0.1 && Math.abs((((a + b) / 2 / bw) % 1) - 0.5) < 0.03 && Math.abs(b - a - 2 * half) < 0.02;
+      if (b - a < 0.3) continue;
+      if (sill - y0 > 0.35) bar(a, sill, b, sill, 0.13);
+      if (glass) {
+        if (y1 - head > 0.2) bar(a, head, b, head, 0.13);
+        // (under some windows a cross of two short timbers)
+        if (own < 0.3 && sill - y0 > 0.5) { bar(a, y0 + 0.08, b, sill - 0.05, 0.1); bar(a, sill - 0.05, b, y0 + 0.08, 0.1); }
+      } else if (b - a > 0.6 && roll(seed, 200 + k * 31 + i) < 0.7) { const out = a < L / 2; bar(out ? a : b, y0 + 0.1, out ? b : a, y1 - 0.1, 0.14); }
+    }
+  }
+  if (peak - eave < 1.5 || sketch) return;
+  const y = levels[levels.length - 1];
+  for (let u = (L / 2) % 1.15; u < L; u += 1.15) if (top(u) - y > 0.6) bar(u, y, u, top(u) - 0.15, 0.14);
+  for (let q = y + 1.7; q < peak - 0.7; q += 1.7) {
+    let a = -1, b = -1;
+    for (let i = 0; i <= 60; i++) if (top((L * i) / 60) > q + 0.1) { if (a < 0) a = (L * i) / 60; b = (L * i) / 60; }
+    if (b > a) bar(a, q, b, q, 0.15);
+  }
+}
+
+// ------------------------------------------------------------------------------------------------------------ porches
+
+/** How many houses of these kinds have a porch, and how many of those have it all along the front. */
+export const PORCH: Record<string, readonly [number, number]> = {
+  'nordland house': [0.25, 0.1], 'falu cottage': [0.4, 0.15], 'forest cottage': [0.45, 0.05], 'village villa': [0.4, 0.05], 'coral house': [0.35, 0.6], 'stilt house': [0.7, 0.6], 'javanese house': [0.5, 0.6], 'new england house': [0.3, 0.4], 'shingle cottage': [0.25, 0.6],
+  'craftsman bungalow': [0.95, 0.85], 'southern porch house': [0.95, 0.95], adobe: [0.35, 0.7], 'florida block': [0.25, 0.4], 'prairie brick': [0.5, 0.6], 'suburb house': [0.5, 0.22], 'suburb brick': [0.4, 0.12], 'caribbean cottage': [0.8, 0.9], queenslander: [1, 1], 'federation brick': [0.8, 0.55],
+};
+
+/** A roof on posts along a stretch of the front, u0 to u1, or over the door only, which is in the middle of the stretch's bay `door` of `n`. */
+export function porch(M: Mesh, e: Edge, g: Grid, u0: number, u1: number, door: number, n: number, foot: number, top: number, whole: boolean, seed: number, rail: boolean): void {
+  const L = u1 - u0;
+  if (L < 2.6 || e.room < 1.3) return;
+  const nx = -e.dz, nz = e.dx, deep = Math.min(e.room - 0.3, whole ? 2.1 : 1.4), way = u0 + ((Math.max(door, 0) + 0.5) * L) / Math.max(n, 1), a = whole ? u0 + 0.05 : Math.max(u0 + 0.05, way - 1.1), b = whole ? u1 - 0.05 : Math.min(u1 - 0.05, way + 1.1);
+  const at = (u: number, o: number): Pt => [e.x + e.dx * u + nx * o, e.z + e.dz * u + nz * o], y = g.ground;
+  const high = Math.min(g.floors ? g.first + (g.first - g.ground > 1.9 ? 0.1 : g.storey - 0.1) : top - 0.05, y + 3.6);
+  let fall = whole ? 0.3 : 0.55, low = high - deep * fall;
+  if (low - y < 1.95) { low = y + 1.95; fall = (high - low) / deep; }
+  if (fall < 0.06) return;
+  // the floor of boards
+  const q = [at(a, 0), at(b, 0), at(b, deep), at(a, deep)];
+  for (const [s, t] of [[3, 2], [0, 3], [2, 1]]) M.upright(q[s][0], q[s][1], q[t][0], q[t][1], foot, y + 0.1, y + 0.1, TIMBER);
+  M.level([q.flat() as number[]], y + 0.1, TIMBER);
+  const k = Math.max(1, Math.round((b - a) / 2.5)), [mx, mz] = at((a + b) / 2, deep - 0.12);
+  for (let i = 0; i <= k; i++) { const [x, z] = at(a + 0.1 + ((b - a - 0.2) * i) / k, deep - 0.12); M.box(x, z, e.dx, e.dz, 0.065, 0.065, y + 0.1, low - 0.05, TRIM); }
+  M.box(mx, mz, e.dx, e.dz, (b - a) / 2, 0.06, low - 0.22, low - 0.02, TRIM, TRIM, true);
+  // a rail, open where the steps come up
+  if (whole && (y - foot > 0.9 || roll(seed, 64) < 0.5)) for (const [s, t] of [[a + 0.1, way - 0.7], [way + 0.7, b - 0.1]]) {
+    if (t - s < 0.5) continue;
+    const [cx, cz] = at((s + t) / 2, deep - 0.12);
+    for (const h of [0.3, 0.95]) M.box(cx, cz, e.dx, e.dz, (t - s) / 2, 0.035, y + h, y + h + 0.07, TRIM, TRIM, true);
+    if (rail) for (let u = s + 0.15; u < t; u += 0.16) { const l = at(u - 0.018, deep - 0.12), r = at(u + 0.018, deep - 0.12); M.upright(l[0], l[1], r[0], r[1], y + 0.35, y + 0.97, y + 0.97, TRIM); }
+  }
+  eave(M, e, a - 0.22, b + 0.22, deep + 0.22, high, fall, 0.1);
+}
+
+/** A small roof that leans on the wall: its tiles, what is seen of it from under, and the boards round it. */
+function eave(M: Mesh, e: Edge, a: number, b: number, deep: number, high: number, fall: number, thick: number): void {
+  const nx = -e.dz, nz = e.dx, at = (u: number, o: number): Pt => [e.x + e.dx * u + nx * o, e.z + e.dz * u + nz * o], r = [at(a, 0), at(b, 0), at(b, deep), at(a, deep)], A = -fall * nx, B = -fall * nz, C = high - A * e.x - B * e.z, h = (p: Pt): number => A * p[0] + B * p[1] + C;
+  M.slope(r.flat() as number[], A, B, C);
+  face(M, r.map((p) => [p[0], h(p) - thick, p[1]]), [0, -1, 0], TRIM);
+  for (const [s, t] of [[3, 2], [0, 3], [2, 1]]) { const p = r[s], q = r[t]; M.upright(p[0], p[1], q[0], q[1], h(p) - thick, h(p) + 0.01, h(q) + 0.01, TRIM, 0, 0, h(q) - thick); }
+}
+
+/** How far the small roof over the ground floor comes out, on houses that have one all along the front. */
+export const SKIRT: Record<string, number> = { machiya: 0.95, 'machiya plaster': 0.95 };
+export function skirt(M: Mesh, e: Edge, g: Grid): void {
+  const deep = Math.min(SKIRT.machiya, e.room - 0.3);
+  if (e.L > 2 && deep > 0.4) eave(M, e, 0, e.L, deep, g.first + 0.42, 0.38, 0.08);
+}
+
+// ------------------------------------------------------------------------------------------------------------ gables
+
+type Ends = 'step' | 'neck' | 'bell' | 'spout';
+/** How many of a family's street gables are built up past the roof, and what they end in. */
+const HABITS: Record<string, [number, [Ends, number][]]> = {
+  'canal house': [0.95, [['neck', 4], ['bell', 3.5], ['spout', 2], ['step', 1.5]]],
+  'flemish house': [0.85, [['step', 5], ['spout', 2], ['bell', 1.5], ['neck', 0.5]]],
+  'town of the middle': [0.3, [['bell', 3], ['spout', 2], ['step', 2]]],
+};
+/** What the gable of this front ends in, or nothing. `peak`: where its tip is along it, and how high; `eave`: where its roof begins. */
+export function gable(family: string, L: number, peak: readonly [number, number], eave: number, ground: number, seed: number): Ends | null {
+  const habit = HABITS[family];
+  if (!habit || L < 3.2 || L > 12 || peak[1] - ground > 27 || Math.abs(peak[0] / L - 0.5) > 0.2 || peak[1] - eave < 1.3 || roll(seed, 66) > habit[0]) return null;
+  let u = roll(seed, 67) * habit[1].reduce((s, q) => s + q[1], 0);
+  const kind = habit[1].find((q) => (u -= q[1]) < 0)?.[0] ?? 'step';
+  return kind === 'neck' && L > 8.5 ? 'step' : kind;
+}
+/** One half of its outline, metres from the house's edge and height, from the edge to the middle. H: half its width; e, r: eave and ridge. */
+function side(kind: Ends, H: number, e: number, r: number): Pt[] {
+  const h = r - e;
+  if (kind === 'step') {
+    const n = Math.min(7, Math.max(3, Math.round(h / 0.75))), w = Math.min(0.55, 0.3 * H), out: Pt[] = [[0, e]];
+    for (let k = 0; k < n; k++) { const y = e + ((h + 0.25) * (k + 1)) / n; out.push([((H - w) * k) / n, y], [((H - w) * (k + 1)) / n, y]); }
+    return [...out, [H - w, r + 0.85], [H, r + 0.85]];
+  }
+  if (kind === 'neck') { const s = H - Math.min(1.7, Math.max(0.95, 0.44 * H)); return [[0, e], [0, e + 0.12], [s, e + (h * s) / H + 0.12], [s, r + 0.3], [H, r + 0.3]]; }
+  if (kind === 'bell') return [[0, e], [0, e + 0.22], ...([[0.08, 0.1], [0.16, 0.27], [0.23, 0.46], [0.31, 0.66], [0.4, 0.83], [0.5, 0.945], [0.62, 1.005], [0.7, 1.02]] as Pt[]).map(([x, y]): Pt => [x * H, Math.max(e + 0.22, e + h * y + 0.12)]), [0.7 * H, r + 0.32], [H, r + 0.32]];
+  const s = H - 0.42;
+  return [[0, e], [0, e + 0.5], [0.5, e + 0.5], [s, e + (h * s) / H + 0.38], [s, r + 0.78], [H, r + 0.78]];
+}
+/** The whole edge of the wall, left to right, never under the roof behind it. */
+export function outline(kind: Ends, L: number, [m, r]: readonly [number, number], e: number): Pt[] {
+  const roof = (s: number): number => (s < m ? e + ((r - e) * s) / m : r - ((r - e) * (s - m)) / (L - m)), all = [...side(kind, m, e, r), ...side(kind, L - m, e, r).reverse().map(([s, y]): Pt => [L - s, y])];
+  return all.map(([s, y]) => [s, Math.max(y, roof(s) + (y > e ? 0.05 : 0))]);
+}
+/** What makes a gable of the wall that goes up to that outline: its back, its coping, scrolls and crest, and the beam things are hoisted by. The wall itself is the house's. */
+export function crowned(M: Mesh, e_: Edge, kind: Ends, line: readonly Pt[], [m, r]: readonly [number, number], e: number, hoist: boolean): void {
+  const THICK = 0.32, STONE = 0.11, L = e_.L, nx = -e_.dz, nz = e_.dx, N: V3 = [nx, 0, nz], K: V3 = [-nx, 0, -nz], at = (s: number, y: number, o = 0): V3 => [e_.x + e_.dx * s + nx * o, y, e_.z + e_.dz * s + nz * o], flat = (s: number, o = 0): Pt => [e_.x + e_.dx * s + nx * o, e_.z + e_.dz * s + nz * o];
+  const roof = (s: number): number => (s < m ? e + ((r - e) * s) / m : r - ((r - e) * (s - m)) / (L - m)), slant = (s0: number, y0: number, s1: number, y1: number, way = 1): V3 => { const k = Math.hypot(s1 - s0, y1 - y0) || 1, a = ((y0 - y1) / k) * way, b = ((s1 - s0) / k) * way; return [e_.dx * a, b, e_.dz * a]; };
+  const less = (v: V3): V3 => [-v[0], -v[1], -v[2]];
+  for (let i = 0; i + 1 < line.length; i++) {
+    let [s0, y0] = line[i], [s1, y1] = line[i + 1];
+    if (s1 - s0 > 0.01) {
+      const p = flat(s1, -THICK), q = flat(s0, -THICK), low = Math.min(roof(s0), roof(s1)) - 0.3, level = Math.abs(y1 - y0) < 0.02, out = 0.07, back = -THICK - 0.05;
+      M.upright(p[0], p[1], q[0], q[1], low, y1, y0, BLANK);
+      const up = slant(s0, y0, s1, y1);
+      if (level) { s0 -= 0.05; s1 += 0.05; } // (a level one laps over the ends of its step)
+      const a = y0 + STONE, b = y1 + STONE;
+      y0 -= 0.02; y1 -= 0.02;
+      face(M, [at(s0, y0, out), at(s1, y1, out), at(s1, b, out), at(s0, a, out)], N, TRIM);
+      face(M, [at(s0, a, out), at(s1, b, out), at(s1, b, back), at(s0, a, back)], up, TRIM);
+      face(M, [at(s1, y1, back), at(s0, y0, back), at(s0, a, back), at(s1, b, back)], K, TRIM);
+      face(M, [at(s0, y0), at(s1, y1), at(s1, y1, out), at(s0, y0, out)], less(up), TRIM);
+      if (level) { face(M, [at(s0, y0, back), at(s0, y0, out), at(s0, a, out), at(s0, a, back)], [-e_.dx, 0, -e_.dz], TRIM); face(M, [at(s1, y1, out), at(s1, y1, back), at(s1, b, back), at(s1, b, out)], [e_.dx, 0, e_.dz], TRIM); }
+    } else if (Math.abs(y1 - y0) > 0.02) { const up = y1 > y0, p = flat(s0, up ? -THICK : 0), q = flat(s0, up ? 0 : -THICK), hi = Math.max(y0, y1); M.upright(p[0], p[1], q[0], q[1], Math.min(y0, y1), hi, hi, BLANK); }
+  }
+  const boss = (s: number, y: number, R: number, o: number): void => {
+    for (const [q, out, was] of [[R, o, 0], [R * 0.45, o + 0.05, o]]) {
+      const ring = Array.from({ length: 12 }, (_, k): V3 => at(s + Math.cos((k * Math.PI) / 6) * q, y + Math.sin((k * Math.PI) / 6) * q, out));
+      face(M, ring, N, TRIM);
+      for (let k = 0; k < 12; k++) { const a = (k * Math.PI) / 6, b = a + Math.PI / 6, c = Math.cos(a + 0.26), v = Math.sin(a + 0.26); face(M, [ring[(k + 1) % 12], ring[k], at(s + Math.cos(a) * q, y + Math.sin(a) * q, was), at(s + Math.cos(b) * q, y + Math.sin(b) * q, was)], [e_.dx * c, v, e_.dz * c], TRIM); }
+    }
+  };
+  /** The small pediment on top, a triangle or the segment of a circle. */
+  const crest = (w: number, y: number, h: number, peaked: boolean): void => {
+    const f = (a: number): Pt => [Math.sin(a) / Math.sin(1.25), (Math.cos(a) - Math.cos(1.25)) / (1 - Math.cos(1.25))], rim = (peaked ? [[-1, 0], [0, 1], [1, 0]] as Pt[] : Array.from({ length: 11 }, (_, i) => f(-1.25 + i * 0.25))).map(([x, v]): Pt => [m + x * w, y + v * h]), in_ = rim.map(([s, v]): Pt => [m + (s - m) * 0.76, y + (v - y) * 0.7 + 0.02]);
+    face(M, in_.map(([s, v]) => at(s, v, 0.02)).reverse(), N, TRIM);
+    face(M, rim.map(([s, v]) => at(s, v, -THICK)), K, TRIM);
+    for (let i = 0; i + 1 < rim.length; i++) {
+      const [s0, y0] = rim[i], [s1, y1] = rim[i + 1], [a0, b0] = in_[i], [a1, b1] = in_[i + 1], up = slant(s0, y0, s1, y1);
+      face(M, [at(a0, b0, 0.13), at(a1, b1, 0.13), at(s1, y1, 0.13), at(s0, y0, 0.13)], N, TRIM);
+      face(M, [at(s0, y0, 0.13), at(s1, y1, 0.13), at(s1, y1, -THICK), at(s0, y0, -THICK)], up, TRIM);
+      face(M, [at(a1, b1, 0.13), at(a0, b0, 0.13), at(a0, b0, 0.02), at(a1, b1, 0.02)], less(up), TRIM);
+    }
+  };
+  /** A slab of carved stone that fills the corner between the slope and the neck: a hollow curve that rolls up at its foot. */
+  const wing = (edge: number, neck: number, way: number): void => {
+    const a = edge + way * 0.1, lo = e + 0.28, hi = r - 0.12, p = Array.from({ length: 11 }, (_, i): Pt => { const t = i / 10, s = a + (neck - a) * t; return [s, Math.max(lo + (hi - lo) * (t < 1 ? 1 - Math.sqrt(Math.max(1 - t ** 2.2, 0)) * 0.92 : 1), roof(s) + 0.2 + 0.42 * Math.max(0, Math.sin(Math.PI * t)) ** 0.8)]; });
+    for (let i = 0; i < 10; i++) {
+      const [s0, y0] = p[i], [s1, y1] = p[i + 1], up = slant(s0, y0, s1, y1, way);
+      for (const [o, thick, n] of [[0.05, 0, N], [0.12, 0.13, N], [-0.16, 0, K]] as [number, number, V3][]) face(M, [at(s0, thick ? y0 - thick : roof(s0) - 0.15, o), at(s1, thick ? y1 - thick : roof(s1) - 0.15, o), at(s1, y1, o), at(s0, y0, o)], n, TRIM);
+      face(M, [at(s0, y0, 0.12), at(s1, y1, 0.12), at(s1, y1, -0.16), at(s0, y0, -0.16)], up, TRIM);
+      face(M, [at(s0, y0 - 0.13, 0.05), at(s1, y1 - 0.13, 0.05), at(s1, y1 - 0.13, 0.12), at(s0, y0 - 0.13, 0.12)], less(up), TRIM);
+    }
+    boss(edge + way * 0.34, lo + 0.12, 0.24, 0.15); boss(neck - way * 0.2, hi - 0.16, 0.17, 0.15);
+  };
+  const peak = Math.max(...line.map((q) => q[1])) + STONE;
+  if (kind === 'neck') {
+    const w = m - line.find((q) => q[1] > r + 0.2)![0];
+    wing(0, m - w, 1); wing(L, m + w, -1);
+    crest(w + 0.1, peak, L < 6 ? 0.42 : 0.55, L % 1 < 0.5);
+    M.ledge(flat(m - w), flat(m + w), r + 0.02, r + 0.16, 0.1);
+  } else if (kind === 'bell') { crest(0.3 * m + 0.08, peak, 0.34, false); boss(0.24, e + 0.3, 0.25, 0.1); boss(L - 0.24, e + 0.3, 0.25, 0.1); }
+  else if (kind === 'spout') M.ledge(flat(m - 0.42), flat(m + 0.42), r + 0.3, r + 0.4, 0.06);
+  if (hoist) { // the beam and its hook
+    const y = Math.min(Math.max(e + 2.05, r - 0.95), r - 0.25), [x, z] = flat(m, 0.42), [hx, hz] = flat(m, 0.8);
+    M.box(x, z, e_.dx, e_.dz, 0.085, 0.5, y, y + 0.2, TIMBER, TIMBER, true);
+    M.box(hx, hz, e_.dx, e_.dz, 0.018, 0.018, y - 0.22, y, IRON); M.box(hx, hz, e_.dx, e_.dz, 0.07, 0.018, y - 0.25, y - 0.21, IRON);
+  }
+}
+/** The wall up to that outline, between two spots of it. */
+export function walled(M: Mesh, e: Edge, line: readonly Pt[], from: number, u0: number, u1: number, kind: number, row: number): void {
+  for (let i = 0; i + 1 < line.length; i++) {
+    const [s0, y0] = line[i], [s1, y1] = line[i + 1], a = Math.max(s0, u0), b = Math.min(s1, u1);
+    if (s1 - s0 < 0.01 || b - a < 0.005) continue;
+    const y = (s: number): number => y0 + ((y1 - y0) * (s - s0)) / (s1 - s0);
+    M.upright(e.x + e.dx * a, e.z + e.dz * a, e.x + e.dx * b, e.z + e.dz * b, from, y(a), y(b), kind ?? WALL, row, a - u0);
+  }
+}
