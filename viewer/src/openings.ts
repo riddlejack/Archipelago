@@ -82,6 +82,9 @@ export function windowAt(w: Wall, bay: number, floor: number, o = opening(w, flo
 }
 
 /** Half the width of the house door, and its height. */
+/** Towns of lanes round the Mediterranean, where the stairs up to a door run along the house, not out across the way. */
+export const LANES = new Set(['IT', 'GR', 'ES', 'PT', 'HR', 'ME', 'AL', 'MT', 'TR', 'CY', 'MA', 'TN']);
+
 export function doorway(w: Wall): { dw: number; dh: number } {
   return { dw: Math.min(w.f.type >= 2.5 ? 0.78 : 0.52, w.bw * 0.42), dh: Math.min(w.f.type >= 2.5 ? 3 : 2.15, w.first - w.ground - w.lift - 0.35) };
 }

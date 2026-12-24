@@ -21,7 +21,7 @@ import shapely
 from scipy.spatial import cKDTree
 
 from . import carpentry, facades as fa, fronts
-from . import geo, gevels, halls, oldtowers, once, roofs, rooftops, vernacular, victorian
+from . import geo, gevels, halls, oldtowers, once, palazzi, roofs, rooftops, vernacular, victorian
 from . import houses as told_of
 from .facades import linear
 from .roofs import FLAT, Block, facets, rings, triangles
@@ -551,6 +551,10 @@ def stand(j: Job, M: Mesh, blocks: list[Block], rng):
                     out[-1] = 0.0 if flat else j.plan["deep"] + .2
                     victorian.front(replace(j, plan={**j.plan, "rise": float(max(ys) - eave)}), M, p, q, d, L, foot, eave, room)
                     continue
+                if j.tags.get("palazzo") and palazzi.looks(j, p, d, L):
+                    out[-1] = f.eaves if near else 0.0
+                    palazzi.front(M, j, p, d, L, foot, ys, ts, ground)
+                    continue
                 g = storeys(f, ground, eave, crown, j.floors if len(main) < 3 else None)
                 open_walls[i] = (foot, ys[0], ys[-1])
                 _wall(j, M, b, p, q, d, L, pts, ts, ys, g, int(face), foot, k, t0 * E[2][k], style, rng, beside, room)
@@ -626,6 +630,8 @@ def _wall(j, M, b, p, q, d, L, pts, ts, ys, g, face, foot, k, along, style, rng,
         door = (0 if style["chance"][1] < 0.5 else n - 1) if n < 5 else n // 2
         if rise := _uphill(j, k, g.ground):  # people come in where the street is level with the floor
             door = n - 1 if rise > 0 else 0
+        if j.floor is not None and k >= 0 and j.edges is not None and k < len(j.edges) and g.ground - max(float(j.edges[k][2]), float(j.edges[k][3])) > 2.7:
+            door = -1  # nobody comes in over a drop
         if style["project"] and g.floors >= 1 and L > 4.2 and g.first - g.ground > 2.2:
             mask = _bays(j, M, p, d, L, g, n, door, rng)
         dress = style["balcony"] if g.floors >= 1 or style["balcony"] == fa.TIMBER else 0
@@ -641,7 +647,7 @@ def _wall(j, M, b, p, q, d, L, pts, ts, ys, g, face, foot, k, along, style, rng,
                 dress += 32 * (1 + (free[len(free) // 2] if at is None else min(max(int(at), 0), n - 1, 14))) + 512 * min(max(over, 0), 6)
     elif face in (BACK, SIDE) and n and f.balcony in (fa.LOGGIA, fa.SLAB, fa.TIMBER) and style["balcony"] and face == BACK:
         dress = style["balcony"]
-    elif face in (BACK, SIDE) and n and f.balcony == fa.LONG and style["balcony"] and j.near and room > 2.5 and L > 3:
+    elif face in (BACK, SIDE) and n and f.balcony == fa.LONG and style["balcony"] and j.near and (room > 2.5 or beside > -1e8 and min(ys) - beside > 5.5) and L > 3:  # or it looks out over the roof below
         dress = style["balcony"]
     if f.ac and n and style["chance"][3] < 0.8:
         dress += 16
@@ -1510,6 +1516,7 @@ def raise_all(w, log) -> None:
         j.hour = now.hour + now.minute / 60
         oldtowers.suit(j)
     landmarks.lift(jobs)
+    palazzi.tell(w, jobs)
     close = [i for i, j in enumerate(jobs) if j.near and not j.tags.get("thing")]
     if close:
         for i, e in zip(close, _surroundings(w, [(jobs[i].poly, jobs[i].ground + jobs[i].height) for i in close])):

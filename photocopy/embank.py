@@ -517,14 +517,39 @@ def _broad(w, q: np.ndarray, y1: np.ndarray) -> float:
     return best
 
 
+def _great(M, ln, run, y1, y0) -> tuple[float, float] | None:
+    """Where a wall is high and long enough for boats to be drawn in under the square: a wide low arch in its highest stretch. Returns what it takes of the wall."""
+    from . import ornament as o
+    from .ornament import HOLE
+    if run[-1] < 11:
+        return None
+    s = np.linspace(4, run[-1] - 4, 24)
+    high = np.interp(s, run, np.asarray(y1) - np.asarray(y0))
+    u = float(s[np.argmax(high - .04 * abs(s - run[-1] / 2))])
+    H = float(np.interp(u, run, np.asarray(y1) - np.asarray(y0)))
+    if H < 4.6:
+        return None
+    h = min(4.4, H - 1.3)
+    w = float(np.clip(h * 1.5, h + .5, min(6.5, run[-1] * .5)))
+    at = lambda v: np.array([np.interp(v, run, ln[:, 0]), np.interp(v, run, ln[:, 1])])
+    a, b = at(u - w / 2), at(u + w / 2)
+    d = (b - a) / np.hypot(*(b - a))
+    n = np.array(o.out(d))
+    proud = max(max(float((at(v) - a) @ n) for v in np.linspace(u - w / 2 - .5, u + w / 2 + .5, 7)), 0) + .27  # clear of the wall where that bends outward
+    foot = float(max(np.interp(v, run, y0) for v in (u - w / 2, u, u + w / 2))) - .15
+    o.opening(M, tuple(a + n * proud), tuple(d), float(np.hypot(*(b - a))) / 2, round(w * 4) / 4, foot, foot + h, 2, HOLE, frame=.42, proud=.10, sill=False)
+    return u - w / 2 - .6, u + w / 2 + .6
+
+
 def _vaults(j, M, ln, y1, y0) -> None:
     """In a high wall of rough stone by a harbour or under a terrace: dark arched vaults where boats and nets are kept, and the spouts that drain it."""
     from . import ornament as o
     from .ornament import HOLE
     run = np.r_[0, np.cumsum(np.hypot(*np.diff(ln, axis=0).T))]
+    great = _great(M, ln, run, y1, y0)  # the harbour's own wall stands on one wide arch
     for i in range(len(ln) - 1):
         l = float(run[i + 1] - run[i])
-        if l < 1.6:
+        if l < 1.6 or great and great[0] < run[i + 1] and great[1] > run[i]:
             continue
         d, m = (ln[i + 1] - ln[i]) / l, ln[i]
         a = tuple(m + np.array(o.out(d)) * .25)
@@ -540,9 +565,9 @@ def _vaults(j, M, ln, y1, y0) -> None:
                 o.opening(M, a, d, u, .16, foot + (top - foot) * .45, foot + (top - foot) * .45 + .2, 0, HOLE, frame=.03, proud=.02, sill=False)
 
 
-def _railing(M, ln, y) -> None:
-    """Posts, a hand rail and two bars, as they stand along any harbour."""
-    from .buildings import IRON
+def _railing(M, ln, y, crossed=False) -> None:
+    """Posts, a hand rail and two bars, as they stand along any harbour; `crossed`: a white one with a cross in every bay, as round a square over the sea."""
+    from .buildings import IRON, TRIM
     for i in range(len(ln) - 1):
         l = float(np.hypot(*(ln[i + 1] - ln[i])))
         if l < .3:
@@ -551,6 +576,17 @@ def _railing(M, ln, y) -> None:
         for k in range(n):
             u, v = (k + .5) / n, y[i] + (y[i + 1] - y[i]) * (k + .5) / n
             c, p = ln[i] + d * l * u, ln[i] + d * l * k / n
+            if crossed:
+                M.box(tuple(p), tuple(d), (.05, .05), float(v) - .1, float(v) + 1.08, TRIM)
+                M.box(tuple(c), tuple(d), (l / n / 2, .045), float(v) + .98, float(v) + 1.05, TRIM, under=True)
+                M.box(tuple(c), tuple(d), (l / n / 2, .03), float(v) + .10, float(v) + .15, TRIM, under=True)
+                m = (-d[1], d[0])
+                for s in (-1, 1):
+                    e = d * (l / n / 2 - .05) * s
+                    P = [(c[0] - e[0], v + .12, c[1] - e[1]), (c[0] + e[0], v + .92, c[1] + e[1]), (c[0] + e[0], v + .99, c[1] + e[1]), (c[0] - e[0], v + .19, c[1] - e[1])][::s]
+                    for f in (1, -1):
+                        M.face([(x + m[0] * .02 * f, float(h), z + m[1] * .02 * f) for x, h, z in P[::f]], (m[0] * f, 0.0, m[1] * f), TRIM)
+                continue
             M.box(tuple(p), tuple(d), (.022, .022), float(v) - .1, float(v) + 1.02, IRON)
             for at, r in ((1.0, .022), (.66, .011), (.33, .011)):
                 M.box(tuple(c), tuple(d), (l / n / 2, r), float(v) + at - r, float(v) + at + r, IRON, under=True)
@@ -580,7 +616,7 @@ def raise_wall(j, M, look, rng):
     if j.family.skin == fa.RUBBLE:
         _vaults(j, M, ln, y1, y0)
     if iron:
-        _railing(M, ln, y1 + rail)
+        _railing(M, ln, y1 + rail, crossed=j.where == "italy" and float(np.max(y1 - y0)) > 4.6)
     # farther from the photographer the ground only comes up to its height a metre behind the wall: a walk of flagstones hides that
     broad = j.tags.get("broad", 2.8)
     N, F = ln - m * .2, ln - m * broad

@@ -265,6 +265,15 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         const where1 = texture(noiseTexture(), whole.div(vec2(23, 17)).add(seed.mul(3))).level(0).r, where2 = texture(noiseTexture(), whole.div(vec2(5.3, 7.9)).add(seed.mul(5))).level(0).g;
         const mended = smoothstep(0.60, 0.63, where1.mul(0.6).add(where2.mul(0.4))), blot = texture(noiseTexture(), vec2(u.div(7.1).add(seed), p.y.div(4.3))).b;
         col.mulAssign(mix(vec3(1), mix(vec3(0.86, 0.85, 0.84), vec3(1.10, 1.07, 1.04), mended).mul(blot.mul(0.34).add(0.83)), old.mul(0.8)));
+        // limewash by the sea: bleached here, damp there, gone over in patches with a bucket that never quite matched, and flaked down to gray render low on the wall
+        const washed = step(abs(f0.w.sub(18)), 0.5).mul(smoothstep(0.14, 0.30, rec(12).x)).toVar();
+        If(washed.greaterThan(0.01), () => {
+          const slow1 = texture(noiseTexture(), vec2(u.div(13).add(seed.mul(3)), p.y.div(9.5))).rgb.toVar(), quick1 = texture(noiseTexture(), vec2(u.div(3.1).add(seed.mul(11)), p.y.div(2.3))).rgb.toVar();
+          const again = smoothstep(0.575, 0.590, slow1.g.mul(0.72).add(quick1.r.mul(0.28))), bare = smoothstep(0.62, 0.635, slow1.b.mul(0.45).add(quick1.g.mul(0.55)).add(smoothstep(5, 0, y).mul(0.05))).toVar(), gray2 = dot(col, vec3(0.30, 0.59, 0.11));
+          col.mulAssign(mix(float(1), slow1.r.sub(0.5).mul(0.75).add(quick1.b.sub(0.5).mul(0.22)).add(1).clamp(0.72, 1.2), washed));
+          col.assign(mix(col, mix(col, vec3(gray2), 0.30).mul(1.12), again.mul(washed).mul(0.8)));
+          col.assign(mix(col, vec3(0.36, 0.33, 0.29).mul(quick1.r.mul(0.5).add(0.75)), bare.mul(washed).mul(0.85)));
+        });
         rough.assign(q.rough);
         // plaster is flat: what tells its years is stain and worn paint, not dents. Old lime plaster (the only one 2.2 m wide, and 14 mm deep in the pack) may be told to be flatter still
         const lime = abs(f0.w.sub(18)).lessThan(0.5), told = select(lime.and(abs(a.y.sub(2.2)).lessThan(0.01)), a.z.div(0.0139).clamp(0, 1), float(1)), dented = select(lime, min(told, 0.32), float(1)).toVar();

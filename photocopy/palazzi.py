@@ -13,7 +13,7 @@ import numpy as np
 import shapely
 
 from . import ornament as o
-from .ornament import BLANK, GLASS, HOLE, IRON, TIMBER, TRIM
+from .ornament import BLANK, HOLE, IRON, TRIM
 
 VENICE = (45.40, 45.47, 12.28, 12.38)
 BROAD = 14.0  # metres: a canal as wide as this is one that palaces were built to be seen from
@@ -29,11 +29,13 @@ def tell(w, jobs) -> None:
     if broad.is_empty:
         return
     shapely.prepare(broad)
+    wet, level = (w.data.get("water_wet") or [None])[0], (w.data.get("water_level") or [None])[0]
+    sea = float(np.median(np.asarray(level)[np.asarray(wet)])) if wet is not None and level is not None and np.asarray(wet).any() else -float(w.origin_elevation)
     many = 0
     for j in jobs:
         t = j.tags
         if j.near and not (t.get("look") or t.get("parts") or t.get("part") or j.plan or j.min_height) and j.height and j.height > 8.5 and j.poly.area > 70 and broad.dwithin(j.poly, 9):
-            j.tags = {**t, "palazzo": broad}
+            j.tags = {**t, "palazzo": (broad, sea)}
             many += 1
     if many:
         w.note("palace fronts", "invented", "", f"{many} houses on the great canals of Venice, by the height and width the map gives them")
@@ -41,9 +43,9 @@ def tell(w, jobs) -> None:
 
 def looks(j, p, d, L: float) -> bool:
     """Whether this wall is the one shown to the water."""
-    broad = j.tags.get("palazzo")
-    if broad is None or L < 5.5:
+    if not j.tags.get("palazzo") or L < 5.5:
         return False
+    broad = j.tags["palazzo"][0]
     n = (-d[1], d[0])
     return sum(shapely.contains_xy(broad, p[0] + d[0] * L * t + n[0] * k, p[1] + d[1] * L * t + n[1] * k) for t in (.25, .5, .75) for k in (4.0, 9.0)) >= 4
 
@@ -134,8 +136,9 @@ def row(M, a, d, u, w, y0, y1, many, arch, look, fine) -> None:
                     M.face(q, (n[0], 0, n[1]), TRIM)
 
 
-def front(M, j, p, d, L: float, foot: float, ys, ts, ground: float, sea: float) -> None:
-    """Dress one wall, p its left end seen from the water. `sea` is the water's height."""
+def front(M, j, p, d, L: float, foot: float, ys, ts, ground: float) -> None:
+    """Dress one wall, p its left end seen from the water."""
+    sea = j.tags["palazzo"][1]
     rng = np.random.default_rng(j.seed + 77)
     pts = [(p[0] + d[0] * L * t, p[1] + d[1] * L * t) for t in ts]
     for a, b, y0, y1 in zip(pts, pts[1:], ys, ys[1:]):
@@ -159,25 +162,29 @@ def front(M, j, p, d, L: float, foot: float, ys, ts, ground: float, sea: float) 
         rooms += [lo + (hi - lo) * (i + .5) / k + (.18 if lo == 0 else -.18) for i in range(k)]
     # white stone up to where the tide reaches, dark and green below that: the wall's own foot
     stone = float(np.clip(base - sea + (1.5 if look == "late" else .55), .8, 3.2))
-    o.moulding(M, [o.at(p, d, 0), o.at(p, d, L)], [(.10, foot), (.10, sea + stone - .10), (.17, sea + stone - .04), (.17, sea + stone + .04), (0, sea + stone + .08)])
+    gw = round(float(np.clip(L * .16, 1.5, 2.75)) * 4) / 4  # the gate's width
+    trio = L > 13 and look != "early"  # with a smaller one on either side
+    gap = gw / 2 + (2.1 if trio else .36)
+    o.moulding(M, [o.at(p, d, 0), o.at(p, d, L)], [(.10, foot), (.10, sea + stone), (0, sea + stone)])
+    for u0, u1 in ((0.0, mid - gap), (mid + gap, L)):
+        if u1 - u0 > .2:
+            o.moulding(M, [o.at(p, d, u0), o.at(p, d, u1)], [(.10, sea + stone - .10), (.17, sea + stone - .04), (.17, sea + stone + .04), (0, sea + stone + .08)])
     y = base
     for i, (kind, h) in enumerate(floors):
         top = y + h
         if kind == "gate":
-            gw = float(np.clip(L * .16, 1.5, 2.75))
-            gw = round(gw * 4) / 4
             gh = min(h * .82, gw * 1.75)
             o.opening(M, p, d, mid, gw, base - .1, base + gh, 2 if look != "early" else 4, HOLE, frame=.26, proud=.20, o=.10, sill=False, fine=True)
             for k in range(4):  # steps down into the water
                 b = base - .12 - k * .19
                 if b > sea - .35:
                     M.ledge(o.at(p, d, mid - gw / 2 - .35 - k * .1), o.at(p, d, mid + gw / 2 + .35 + k * .1), sea - 1.2, b, .42 + k * .34)
-            if L > 13 and look != "early":  # a second and a third gate beside the great one
+            if trio:  # a second and a third gate beside the great one
                 for e in (-1, 1):
                     o.opening(M, p, d, mid + e * (gw * .5 + 1.35), 1.0, base - .1, base + gh * .80, arch, HOLE, frame=.18, proud=.14, o=.10, sill=False, fine=True)
             for x in rooms:
                 w = 1.0
-                if abs(x - mid) > gw / 2 + (2.4 if L > 13 and look != "early" else 1.0):
+                if abs(x - mid) > gw / 2 + (2.4 if trio else 1.0):
                     y0 = base + h * .36
                     o.opening(M, p, d, x, w, y0, y0 + min(1.25, h * .34), 0, HOLE, frame=.16, proud=.09, fine=True)
                     if o.afford(M, "grilles", 1, 6):
@@ -219,5 +226,5 @@ def front(M, j, p, d, L: float, foot: float, ys, ts, ground: float, sea: float) 
         x = mid + (1 if q % 2 else -1) * (1.7 + .95 * (q // 2) + rng.uniform(-.1, .1))
         if .3 < x < L - .3:
             c = o.at(p, d, x, 2.1 + rng.uniform(-.25, .5))
-            if shapely.contains_xy(j.tags["palazzo"], *c):
+            if shapely.contains_xy(j.tags["palazzo"][0], *c):
                 pole(M, c, sea - 1.6, 1.6 + rng.uniform(2.2, 3.1), int(rng.integers(1 << 20)))

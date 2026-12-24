@@ -1,7 +1,7 @@
 // What hangs on each wall, and where: read from the same rows the facade shader draws windows from, chosen by the
 // building's family, the country and the seed. Nothing here knows how any of it is drawn.
 import { ASPHALT } from './roads';
-import { SHOP_HIGH, bricked, BACK, FRONT, GARAGE, HOUSE, LOBBY, SHOPS, SIDE, balconied, doorway, kept, lot, opening, readFacts, readWall, shutBy, shutLeaves, windowAt, type Facts, type Wall } from './openings';
+import { SHOP_HIGH, bricked, BACK, FRONT, GARAGE, LANES, HOUSE, LOBBY, SHOPS, SIDE, balconied, doorway, kept, lot, opening, readFacts, readWall, shutBy, shutLeaves, windowAt, type Facts, type Wall } from './openings';
 import { CUT, TILE } from './trimmings-shapes';
 import { shown } from './signs';
 import { GHOSTS, asides, type Aside } from './sign-words';
@@ -404,7 +404,7 @@ export class Layout {
     };
     const low = (a: number, b: number): number => Math.min(this.level(u - half, a), this.level(u + half, a), this.level(u - half, b), this.level(u + half, b)) - 0.12;
     const out = walk(u, deep, 0.29, 0), end = deep + (out.m - 1) * 0.29;
-    const room = (): boolean => { for (let o = 0.4; o <= end + 1.5; o += 0.5) { const [x, z] = this.at(u, o); if (this.ground.classAt(x, z) === ASPHALT) return false; } return this.free(u - half, u + half, end); };
+    const room = (): boolean => { if (LANES.has(this.cc) && f.type === 0) return false; for (let o = 0.4; o <= end + 1.5; o += 0.5) { const [x, z] = this.at(u, o); if (this.ground.classAt(x, z) === ASPHALT) return false; } return this.free(u - half, u + half, end); };
     if (!rich || room()) {
       const foot = low(0.1, deep);
       this.put('box', u, foot, 0, wide * 2, top - foot, deep, c, SKIN.stone, R);

@@ -500,14 +500,17 @@ def pediment(M, a, b, y, rise, o, h, kind=TRIM, statue=False, ledge=0.0):
 # ---------------------------------------------------------------------------------------------------- openings
 
 def arc(w, y0, y1, arch, n=8):
-    """The outline of an opening as (across, height), anticlockwise from its lower left. arch: 0 flat, 2 round, 3 pointed."""
+    """The outline of an opening as (across, height), anticlockwise from its lower left. arch: 0 flat, 2 round, 3 pointed, 4 pointed like a flame."""
     h = w / 2
-    if arch in (2, 3):
-        rise = h if arch == 2 else h * 1.45
+    if arch in (2, 3, 4):
+        rise = h if arch == 2 else h * 1.45 if arch == 3 else h * 1.7
         rise = min(rise, (y1 - y0) * 0.8)
         s = y1 - rise
         if arch == 2:
             t = [(h * math.cos(a), s + rise * math.sin(a)) for a in np.linspace(0, math.pi, n + 1)]
+        elif arch == 4:  # as in Venice: it swells out, turns inward, and ends in a tip like a flame's
+            t = [(h * (.5 + .5 * math.cos(math.pi * k)) ** .72 if k < 1 else 0.0, s + rise * k) for k in np.linspace(0, 1, max(n // 2, 4) + 1)]
+            t += [(-x, y) for x, y in t[-2::-1]]
         else:
             t = [(h * (1 - k) ** 0.62 if k < 1 else 0.0, s + rise * k) for k in np.linspace(0, 1, n // 2 + 1)]
             t += [(-x, y) for x, y in t[-2::-1]]
@@ -529,7 +532,9 @@ def opening(M, a, d, u, w, y0, y1, arch=2, kind=HOLE, frame=0.18, proud=0.10, o=
     elif kind is not None:  # without one it is a blind arch: a moulding alone
         # what lies behind is drawn by the page, which has to know how wide and high the opening is, and where in it each corner lies
         kx, ky, h = min(max(round(w * 4), 1), 31), min(max(round((y1 - y0) * 1.0), 1), 19), y1 - y0
-        M.face([P(x, y, 0.035) for x, y in q], (n[0], 0, n[1]), kind, [(kx * 20 + (x / w + .5) * kx / 4, ky * 32 + (y - y0) / h * ky) for x, y in q] if kind == HOLE else [(x + 2, y % 64) for x, y in q])
+        lay = lambda x, y: (kx * 20 + (x / w + .5) * kx / 4, ky * 32 + (y - y0) / h * ky) if kind == HOLE else (x + 2, y % 64)
+        for r in [[q[i + 1], q[i + 2], q[-1 - i], q[-i]] if i else [q[0], q[1], q[2], q[-1]] for i in range((len(q) - 1) // 2)] if arch == 4 else [q]:  # (that shape is hollow at its shoulders)
+            M.face([P(x, y, 0.035) for x, y in r], (n[0], 0, n[1]), kind, [lay(x, y) for x, y in r])
     if frame:
         g = arc(w + 2 * frame, y0, y1 + frame, arch, curve)
         m = len(q)
