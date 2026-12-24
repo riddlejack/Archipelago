@@ -67,6 +67,9 @@ function picker(doc: WorldDoc): Pick {
   return (seed, fit, out) => { const kind = kindOf(out ? open : town, seed, fit) ?? 'sedan'; return { kind, colour: colourOf(doc, kind as CarKind, seed) }; };
 }
 
+/** The plan of a street's houses, its roads, the steps before its doors, and how near its walls are (Street.begin). */
+export interface Begun { plan: Plan; roads: Roads; steps: ReturnType<typeof stoops>; walls: Walls }
+
 export class Street {
   readonly group = new THREE.Group();
   /** What here was made up, for the world's receipt. */
@@ -141,8 +144,20 @@ export class Street {
   private readonly shownCars: CarAt[] = [];
   private readonly shownPeople: PersonAt[] = [];
 
+  /** What a street begins with, for a world whose hour and crowd are not known yet: a draft tells them last (App.start), and this would be half a second for
+   *  which everybody waits then. Only what a crowd takes from the traffic asks for them, and then it is worked out again (`load`). */
+  static async begin(doc: WorldDoc, terrain: Terrain, buildings: Buildings | null): Promise<Begun> {
+    const plan = new Plan(doc.rings[0], buildings, doc.decks);
+    await breath();
+    const roads = new Roads(doc, plan);
+    await breath();
+    const steps = stoops(doc, buildings, terrain);
+    await breath();
+    return { plan, roads, steps, walls: wallsOf(doc.rings[0], plan, buildings, (x, z) => terrain.height(x, z)) };
+  }
+
   /** `buildings` keeps people out of walls and says where a place is busy; without it everywhere is open country. Nothing is put where `trees` has a trunk. */
-  static async load(doc: WorldDoc, terrain: Terrain, sky: Sky, buildings: Buildings | null = null, trees: Trees | null = null, water: Water | null = null, lift: (x: number, z: number) => number = () => 0, crown: (x: number, z: number) => number = () => 0): Promise<Street> {
+  static async load(doc: WorldDoc, terrain: Terrain, sky: Sky, buildings: Buildings | null = null, trees: Trees | null = null, water: Water | null = null, lift: (x: number, z: number) => number = () => 0, crown: (x: number, z: number) => number = () => 0, begun: Begun | null = null): Promise<Street> {
     const s = new Street();
     s.terrain = terrain;
     s.sky = sky;
@@ -151,7 +166,7 @@ export class Street {
     s.lift = lift;
     s.crown = crown;
     s.offset = doc.time.offset_h;
-    let walls: Walls | null = null;
+    let walls: Walls | null = begun?.walls ?? null;
     const overhead = (): void => {
       if (!doc.elevated?.tracks.length) return;
       s.group.add((s.trains = new Trains(doc, sky, (x, z) => terrain.height(x, z), walls)).group);
@@ -165,7 +180,8 @@ export class Street {
     const full = filled(doc), told = new Cells<[number, number, number]>(4);
     for (const q of full) { const [i0, i1, j0, j1] = [q[0] - q[2], q[0] + q[2], q[1] - q[2], q[1] + q[2]].map((v, k) => Math.floor((v + (k % 2 ? 0.25 : -0.25)) / 4)); for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) told.add(i * 4 + 2, j * 4 + 2, q); }
     const amid = (x: number, z: number): boolean => { let on = false; told.near(x, z, 0, (q) => { on ||= Math.hypot(q[0] - x, q[1] - z) < q[2] + 0.25; }); return on; };
-    const plan = (s.plan = new Plan(doc.rings[0], buildings, doc.decks)), roads = new Roads(doc, plan), steps = stoops(doc, buildings, terrain), hot = scalding(doc), walks = new Walks(plan, (x, z) => (water?.near0?.wet(x, z) ?? false) || hot(x, z), lift, amid,
+    if (begun && (doc.folk?.crush?.some((c) => c.scramble) || doc.folk?.spots.some((q) => q.road && q.at))) begun = { ...begun, roads: new Roads(doc, begun.plan) }; // (people who stand in the road take lanes from it)
+    const plan = (s.plan = begun?.plan ?? new Plan(doc.rings[0], buildings, doc.decks)), roads = begun?.roads ?? new Roads(doc, plan), steps = begun?.steps ?? stoops(doc, buildings, terrain), hot = scalding(doc), walks = new Walks(plan, (x, z) => (water?.near0?.wet(x, z) ?? false) || hot(x, z), lift, amid,
       (x, z) => { let on = !doc.springs?.vents.length && (water?.dry(x - 1.01, z - 1.01, x + 1.01, z + 1.01) ?? true); if (on) told.near(x, z, 0, () => { on = false; }); return on; });
     await breath();
     await inSpells(walks.find(doc, roads, terrain, steps));
@@ -173,7 +189,7 @@ export class Street {
     await breath();
     s.decks = roads.decks;
     s.roads = roads;
-    const first = arrival(doc), pick = picker(doc), rails = doc.trams?.tracks.length ? ((walls = wallsOf(doc.rings[0], plan, buildings, (x, z) => terrain.height(x, z))), new Trams(doc, sky, roads, (x, z, by) => s.footing(x, z, by), walls, [...doc.photos.map((p): [number, number] => [p.pose.position[0], p.pose.position[2]]), ...(doc.stands ?? []).map(([x, z]): [number, number] => [x, z]), [0, 0]])) : null, room = parking(roads, terrain, pick).filter((p) => !rails?.fouls(p.x, p.z, p.wid) && !first(p.x, p.z, 2.2)), hired = stations(doc, roads, room), slots = room.filter((p) => !hired.gone.has(p)), rows = new Rows(cc, roads, terrain, plan), bikes = rows.taken(slots);
+    const first = arrival(doc), pick = picker(doc), rails = doc.trams?.tracks.length ? ((walls ??= wallsOf(doc.rings[0], plan, buildings, (x, z) => terrain.height(x, z))), new Trams(doc, sky, roads, (x, z, by) => s.footing(x, z, by), walls, [...doc.photos.map((p): [number, number] => [p.pose.position[0], p.pose.position[2]]), ...(doc.stands ?? []).map(([x, z]): [number, number] => [x, z]), [0, 0]])) : null, room = parking(roads, terrain, pick).filter((p) => !rails?.fouls(p.x, p.z, p.wid) && !first(p.x, p.z, 2.2)), hired = stations(doc, roads, room), slots = room.filter((p) => !hired.gone.has(p)), rows = new Rows(cc, roads, terrain, plan), bikes = rows.taken(slots);
     // from a view somebody chose the street right ahead is clear for the first moment
     const v = doc.photos.length ? undefined : doc.views?.find((q) => q.told || q.score === undefined), a = ((v?.yaw ?? 0) * Math.PI) / 180, opening = v ? { x: v.x + Math.sin(a) * 12, z: v.z - Math.cos(a) * 12, r: 10, dx: Math.sin(a), dz: -Math.cos(a) } : null;
     s.start = () => {

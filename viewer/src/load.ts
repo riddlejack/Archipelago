@@ -202,7 +202,8 @@ export const packed: Record<string, string> = (globalThis as { __PHOTOCOPY__?: R
 
 /** The files of a draft, for a frame that was opened before they were made. */
 /** What a draft's place has in common with its neighbours, known some seconds before the draft is there (draft/make.ts). */
-export interface Coming { files: Record<string, string>; facing: Skins; materials: Skins; trees: import('./tree-bank').BankDoc[]; city: boolean }
+export interface Coming { files: Record<string, string>; facing: Skins; materials: Skins; trees: import('./tree-bank').BankDoc[]; city: boolean;
+  /** who lives there and what they drive */ life: Pick<WorldDoc, 'folk' | 'traffic'> & { cc: string } }
 interface Skins { list: import('./materials').Surface[]; steep?: number }
 export const hand = (files: Record<string, string>): void => { Object.assign(packed, files); };
 

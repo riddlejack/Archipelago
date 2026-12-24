@@ -31,7 +31,8 @@ import { NEAR, PhotoLayer, aim, standing } from './photo';
 import { Show } from './show';
 import { moon, sun } from './astro';
 import { Paving } from './paving';
-import { posesAhead } from './people';
+import { People, posesAhead } from './people';
+import { Cars } from './cars';
 import { loadKit } from './person-kit';
 import { blind } from './person-look';
 import { Rain } from './rain';
@@ -52,7 +53,7 @@ import { inParcels, type Parcels } from './parcel';
 import { slim } from './slim';
 import { Horizon } from './horizon';
 import { Roofs } from './roofs';
-import { atOnce, breath, unseen } from './breath';
+import { atOnce, between, breath, unseen } from './breath';
 import { SideBySide } from './side-by-side';
 import { Shutter } from './shutter';
 import { Snow } from './snow';
@@ -153,13 +154,22 @@ export class App {
     })());
   }
   /** What will grow, lie and stand in a world that is still being made: open its pictures now, while the page has nothing else to do. */
-  static ahead({ files, facing, materials, trees, city }: Coming): void {
+  static ahead({ files, facing, materials, trees, city, life }: Coming): void {
     hand(files);
     const src = new Source('');
     for (const { list } of [facing, materials]) squaresAhead(src, list);
     barksAhead(src, trees);
     if (city) goodsAhead();
+    // (what follows is work for the page itself, which has the globe or the plan of the streets to draw meanwhile. `?ahead=off` leaves it for later)
+    if (new URLSearchParams(location.search).get('ahead') === 'off') return;
+    const { cc, folk } = life, off = (): boolean => App.come;
+    void (async () => {
+      if (folk) await between(People.ahead(await loadKit(), { air: folk.air, kin: folk.kin, cc: cc.toUpperCase(), year: folk.year }), off);
+      await Cars.ahead(life, off);
+    })().catch((e: unknown) => console.warn('ahead of the world:', e));
   }
+  /** its papers are here */
+  private static come = false;
   private static begun: Promise<THREE.WebGPURenderer> | null = null;
   /** the close-up layers beside the page */
   private static shared(): ReturnType<typeof detailLayers> { return (App.layers ??= detailLayers(new Source(''))); }
@@ -168,6 +178,7 @@ export class App {
   async start(): Promise<void> {
     const doc = (this.doc = await this.src.json<WorldDoc>('world.json'));
     document.title = `${doc.title ?? 'Photocopy'} · Photocopy`;
+    App.come = true;
     this.src.ahead(files(doc));
     // (a draft hands itself over while its first views are still being chosen: what follows here down to the plants asks for none of them, nor for the hour
     // or who is about, and `later` is there before anything that does)
@@ -238,21 +249,24 @@ export class App {
     await breath();
     this.plants = await Plants.load(this.src, doc, this.sky, this.terrain, layers, this.water);
     this.terrain.shadeFor(this.sky.sun.shadow);
-    await later;
-    this.plants.seen(doc);
-    await breath();
-    this.rocks = Rocks.load(doc, this.plants, layers, grain, moss);
-    await breath();
     this.paving = await paving;
     [this.cliffs, this.buildings, this.bridges, this.trees] = await rest;
     if (doc.trees) this.trees.ground((x, z) => this.terrain.height(x, z));
     if (this.terrain.hiding) this.trees.height = (x, z) => this.terrain.height(x, z);
     await breath();
+    const roofs = this.q.get('roofs') !== 'off' && this.terrain.hiding ? new Roofs(this.buildings, (x, z) => this.terrain.height(x, z), this.bridges.parts, this.q.get('roofs') !== 'houses') : null;
+    await breath();
+    const begun = more && (doc.streets.length || doc.things.length) ? await Street.begin(doc, this.terrain, this.buildings) : null;
+    await later;
+    this.plants.seen(doc);
+    await breath();
+    this.rocks = Rocks.load(doc, this.plants, layers, grain, moss);
+    await breath();
     this.life = Life.load(doc, this.terrain, this.plants, this.trees, this.water, this.sky);
     await breath();
-    this.street = await Street.load(doc, this.terrain, this.sky, this.buildings, this.trees, this.water, (x, z) => this.paving.lift(x, z), (x, z) => this.paving.crown(x, z));
+    this.street = await Street.load(doc, this.terrain, this.sky, this.buildings, this.trees, this.water, (x, z) => this.paving.lift(x, z), (x, z) => this.paving.crown(x, z), begun);
     await breath();
-    if (this.q.get('roofs') !== 'off' && this.terrain.hiding) Horizon.roofs = new Roofs(this.buildings, (x, z) => this.terrain.height(x, z), this.bridges.parts, this.q.get('roofs') !== 'houses');
+    if (roofs) Horizon.roofs = roofs;
     await breath();
     this.trimmings = new Trimmings(doc, this.buildings, this.terrain, (x, z) => this.street.plan?.solid(x, z) ?? false, layers, this.sky, this.q.has('hold') || this.q.has('still'));
     await breath();
