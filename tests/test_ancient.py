@@ -367,3 +367,20 @@ def test_the_first_pyramid_rises_in_six_steps_and_is_looked_at_whole():
     P = np.asarray(out.P)
     wide = lambda a, b: np.abs(P[(P[:, 1] > a) & (P[:, 1] < b)][:, 2]).max()
     assert abs(wide(4.5, 6) - wide(6, 7.5)) < .5 and wide(4.5, 6) - wide(10, 14) > 3  # upright for a bench's height, then drawn in
+
+
+def test_a_front_too_rich_for_its_leaves_keeps_its_round_shafts():
+    row = [{"is": "column", "order": "corinthian", "wide": 1.0, "tall": 9, "at": [i * 3 - 150, 0, 0]} for i in range(100)]
+    k, P, _, T = made(*row)
+    one, near = made(row[0])[1], np.hypot(P[:, 0] - row[0]["at"][0], P[:, 2]) < 1.2
+    shaft = lambda Q, x: len({(round(a, 3), round(b, 3)) for a, h, b in Q if 2.5 < h < 5 and abs(a - x) < 1})
+    assert len(T) < things.PIECES < 100 * len(made(row[0])[3]) and shaft(P[near], -150) == shaft(one, -150) > 8
+
+
+def test_a_stone_traced_with_its_shadow_is_no_broader_than_such_stones_are():
+    from photocopy import standing
+    fat = shapely.box(0, 0, 4.2, 2.6)
+    q = standing._slim(dict(poly=fat, tall=6.7, n=0, thick=0., how="told"))
+    a, b = q.bounds[2] - q.bounds[0], q.bounds[3] - q.bounds[1]
+    assert 2.2 < a < 2.8 and 1.1 <= b < 1.8 and q.centroid.distance(fat.centroid) < 1e-6
+    assert standing._slim(dict(poly=fat, tall=1.2, n=0, thick=0., how="told")) is fat  # a fallen one, or a stump, lies as it is drawn

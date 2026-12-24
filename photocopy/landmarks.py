@@ -144,6 +144,14 @@ def clocked(p: dict, q: dict, g, cc: str = "") -> bool:
     return civic(p) or old and (bool(HALLS.search(p.get("name") or "")) or q.get("facade_material") in ("stone", "brick", "sandstone", "limestone")) and (p.get("height") or 0) < .5 * (q.get("height") or 0)
 
 
+def beneath(p: dict, bell: dict | None) -> dict:
+    """What the hall of a building p is like whose clock tower is `bell`: built with it, a few tall floors of the same stone under a steep roof. Bruges' had fronts of glass."""
+    if bell is None or civic(p):
+        return {}
+    return dict(castle=True, range=True, height=float(np.clip(p.get("height") or 0, 15.5, 19)), num_floors=None, roof_shape=p.get("roof_shape") if p.get("roof_shape") not in (None, "flat") else "hipped",
+                **{k: bell[k] for k in ("facade_color", "facade_material") if bell.get(k) and not p.get(k)})
+
+
 def civic(p: dict) -> bool:
     return p.get("subtype") in ("civic", "education") or p.get("class") in ("government", "townhall", "public", "civic", "courthouse", "university")
 
