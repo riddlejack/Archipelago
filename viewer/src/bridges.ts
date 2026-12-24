@@ -366,12 +366,14 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
       col.mulAssign(oneMinus(smoothstep(0.15, 0.75, n.y.negate()).mul(oneMinus(brick)).mul(0.42))); // rain never washes what hangs over: soot stays there
       rough.assign(mix(float(0.82), float(0.93), rock));
       If(stuff.equal(LICHEN), () => { // centuries of rain and heat: a black crust on all that faces the sky, down from every ledge in tongues, and pale rings of lichen on it; what hangs over stays bare
-        const field = texture(noiseTexture(), vec2(u.div(13), v.div(8.3))).r, tongue = texture(noiseTexture(), vec2(u.div(1.9), v.div(17))).b, rag = texture(noiseTexture(), vec2(u.div(1.3), v.div(0.9))).g, tiny = texture(noiseTexture(), vec2(u, v).div(0.31)).r, course = h1(row.mul(0.417).add(0.63));
-        const crust = smoothstep(0.40, 0.62, field.mul(0.42).add(tongue.mul(0.34)).add(rag.mul(0.24)).add(course.sub(0.5).mul(0.10)).add(n.y.mul(0.24)).add(tiny.sub(0.5).mul(smoothstep(0.03, 0.006, px)).mul(0.12))).toVar();
-        col.assign(mix(col, col.mul(vec3(0.27, 0.27, 0.28)).add(vec3(0.006)), crust.mul(0.80)));
-        const ring = texture(noiseTexture(), vec2(u, v).div(1.07).add(0.31)).g, spot = smoothstep(0.66, 0.74, ring.mul(0.75).add(tiny.mul(0.25))).mul(smoothstep(0.02, 0.006, px).mul(0.6).add(0.25)).toVar();
-        col.assign(mix(col, vec3(0.36, 0.37, 0.33), spot.mul(crust.mul(0.5).add(0.18))));
-        tilt.addAssign(vec2(tiny.sub(0.5), rag.sub(0.5)).mul(0.35).mul(smoothstep(0.02, 0.004, px)));
+        const field = texture(noiseTexture(), vec2(u.div(13), v.div(8.3))).r, tongue = texture(noiseTexture(), vec2(u.div(1.9), v.div(17))).b, rag = texture(noiseTexture(), vec2(u.div(1.3), v.div(0.9))).g, course = h1(row.mul(0.417).add(0.63));
+        const tiny = texture(noiseTexture(), vec2(u, v).div(0.37)).r, dust = texture(noiseTexture(), vec2(v, u).div(0.083).add(0.4)).b, close = smoothstep(0.03, 0.006, px).toVar(), touch = smoothstep(0.006, 0.0015, px).toVar();
+        // it grows in specks that run together, so its rim is a scatter of dots and nowhere a line
+        const crust = smoothstep(0.34, 0.68, field.mul(0.42).add(tongue.mul(0.30)).add(rag.mul(0.28)).add(course.sub(0.5).mul(0.10)).add(n.y.mul(0.22)).add(tiny.sub(0.5).mul(close).mul(0.42)).add(dust.sub(0.5).mul(touch).mul(0.40))).toVar();
+        col.assign(mix(col, col.mul(vec3(0.25, 0.25, 0.26)).add(vec3(0.006)), crust.mul(0.84)));
+        const ring = texture(noiseTexture(), vec2(u, v).div(0.71).add(0.31)).g, spot = smoothstep(0.56, 0.78, ring.mul(0.5).add(tiny.mul(0.32)).add(dust.mul(0.18))).mul(close.mul(0.7).add(0.15)).toVar();
+        col.assign(mix(col, vec3(0.34, 0.35, 0.30), spot.mul(crust.mul(0.45).add(0.12))));
+        tilt.addAssign(vec2(tiny.sub(0.5), dust.sub(0.5)).mul(0.40).mul(close));
         rough.assign(0.95);
       });
     }).ElseIf(stuff.equal(CONCRETE), () => { // ------------------------------------------ poured between boards, in lifts

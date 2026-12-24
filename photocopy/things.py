@@ -43,7 +43,8 @@ the colours of the glass and of the bands. Stone towers of the twenties have pie
 
     letters the name on a sign: `says` in capitals, `tall`, `at` [x, y, z] the middle of its foot, `wide` and `deep` a stroke; "down": true writes it downward.
             It may say only words of the place's own name; whatever else a sign says is left out.
-    statue  a robed figure `tall` high on a low block, the middle of its foot on `at` [x, y, z], one of the library's: `which`
+    statue  a robed figure `tall` high on a low block, the middle of its foot on `at` [x, y, z], one of the library's: `which`;
+            or "shows": "lion", "dog" or "rider", on a plinth of its own. It looks to the front, `turn` turns it
     ground  makes no stone but shapes the land: inside the outline `line` it lies `foot` above the ground at `at`, by `soft` metres of slope at its edge.
             `only` "up" or "down" leaves alone what is higher or lower already, `wild` makes it uneven by so many metres, as natural rock is. For a terrace,
             a court cut into a hill, a gorge the survey was too coarse to see. Cliffs, roads and water follow the shaped ground
@@ -76,6 +77,7 @@ from . import kit as K
 from . import mughal
 from . import ornament as o
 from . import paifang
+from . import towers
 from .buildings import BLANK, TRIM, triangles
 
 STUFF = {"rock": K.ROCK, "stone": K.STONE, "concrete": K.CONCRETE, "plate": K.PLATE, "slate": K.SLATE, "metal": K.METAL, "gold": K.GOLD, "glass": K.PANE, "wood": K.WOOD, "brick": K.BRICK, "rubble": K.RUBBLE,
@@ -209,7 +211,7 @@ def words() -> tuple[dict, dict[str, tuple[dict, dict]]]:
         "ground": ({"line": plan, "foot": number(-120, 160)}, {"soft": number(0, 80), "wild": number(0, 30), "only": among("up", "down")}),
         **mughal.words(number, several, among, colour, size),
         **khmer.words(number, several, among, colour, size, plan),
-        "statue": ({"tall": size(60)}, {"at": at3, "which": number(0, 99, True)}),
+        "statue": ({"tall": size(60)}, {"at": at3, "which": number(0, 99, True), "shows": among("saint", "lion", "dog", "rider")}),
         "letters": ({"says": says, "tall": size(30)}, {"at": at3, "wide": size(5), "deep": size(5), "down": yes}),
     }
 
@@ -703,7 +705,10 @@ def _part(p: dict) -> K.Kit:
         own = tuple(float(v) for v in p.get("at", (0, 0)))
         arena.build(M, p)
     elif s == "statue":
-        o.statue(M, own, at[1], float(p["tall"]), 0.0, int(p.get("which", 0)))
+        if (who := p.get("shows", "saint")) != "saint":
+            towers.beast(M, own, (0.0, 1.0), at[1], float(p["tall"]), who[0])
+        else:
+            o.statue(M, own, at[1], float(p["tall"]), 0.0, int(p.get("which", 0)))
     elif s in ("iwan", "chattri", "cupola"):
         own = mughal.build(M, p)
     elif s in ("podium", "gallery", "prasat", "stair", "naga"):

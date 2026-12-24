@@ -197,6 +197,18 @@ def of_whom(p: dict) -> str:
     return next((k for k, r in OF if r.search(said)), "m")
 
 
+def beast(M, c, f, y: float, H: float, who: str, low: float | None = None) -> None:
+    """A dog, a lion or a rider (d, l, r) that looks along `f`, on a plinth as long as itself: `H` with the plinth, which goes down to `low`."""
+    base = H * dict(d=.50, l=.46, r=.44)[who]
+    s, (l, w, back) = (H - base) * .99, dict(d=(.42, .26, .02), l=(1.02, .46, .08), r=(.50, .22, -.03))[who]
+    c1 = tuple(np.array(c) - np.array(f) * back * s)
+    M.box(c1, f, (l * s + .30 * s, w * s + .30 * s), y if low is None else low, y + base * 0.10, BLANK)
+    M.box(c1, f, (l * s + .08 * s, w * s + .08 * s), y + base * 0.08, y + base * 0.92, BLANK)
+    M.box(c1, f, (l * s + .14 * s, w * s + .14 * s), y + base * 0.90, y + base, BLANK, under=True)
+    k = s * (2 if who in "lr" else 1)  # the long ones are kept at half their size
+    o.carved(M, ("n" if o.afford(M, "figures", 5200, 36000) else "f") + who, c, y + base - .004 * s, f, (k, k, k))
+
+
 def statue(j, M, look, rng):
     """A figure, on its own pedestal when it stands on the ground."""
     c, _ = middle(j)
@@ -215,15 +227,8 @@ def statue(j, M, look, rng):
     who = of_whom(p)
     if who in "dlr":  # beasts, and those who ride them, lie along their plinths
         H = float(np.clip(high or dict(d=1.9, l=3.4, r=5.6)[who] * rng.uniform(.9, 1.1), 1.0, 24))
-        base = H * dict(d=.50, l=.46, r=.44)[who]
-        s, (l, w, back) = (H - base) * .99, dict(d=(.42, .26, .02), l=(1.02, .46, .08), r=(.50, .22, -.03))[who]
-        c1, y = tuple(np.array(c) - np.array(f) * back * s), j.ground
-        M.box(c1, f, (l * s + .30 * s, w * s + .30 * s), j.base - 0.4, y + base * 0.10, BLANK)
-        M.box(c1, f, (l * s + .08 * s, w * s + .08 * s), y + base * 0.08, y + base * 0.92, BLANK)
-        M.box(c1, f, (l * s + .14 * s, w * s + .14 * s), y + base * 0.90, y + base, BLANK, under=True)
-        k = s * (2 if who in "lr" else 1)  # the long ones are kept at half their size
-        o.carved(M, ("n" if o.afford(M, "figures", 5200, 36000) else "f") + who, c, y + base - .004 * s, f, (k, k, k))
-        return y + H, False, False
+        beast(M, c, f, j.ground, H, who, j.base - 0.4)
+        return j.ground + H, False, False
     H = float(np.clip(high or 3.4 + 1.2 * rng.random(), 1.2, 30))
     y, base = j.ground, H * 0.42
     w = float(np.clip(H * 0.15, 0.3, 2.4))

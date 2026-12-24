@@ -47,7 +47,14 @@ class Writer:
         return f.name
 
 
-WALLS = .55  # of the light of the sky that a wall of rock takes from the ground at its foot, how much it throws back there
+WALLS = .9  # of the light of the sky that a wall of rock takes from the ground at its foot, how much it throws back there
+
+
+def _walled(w: World, r: int) -> np.ndarray | None:
+    """How much light the walls of a gorge throw on its floor, as a share of the open sky's: the sun reaches them higher up. None where no ground lies so deep."""
+    g = w.grids[r]
+    deep = 1 - surface.sky_view(w.ground[r], g.cell, 80 if r == 0 else 40 * g.cell) if r < 2 else np.zeros(1)
+    return WALLS * np.maximum(deep - .25, 0) if deep.max() > .45 else None
 
 
 def _colour(w: World, W: Writer, r: int) -> str:
@@ -58,6 +65,10 @@ def _colour(w: World, W: Writer, r: int) -> str:
         c = surface.sharper(c, w.data["aerial_round"], w.grids[r].cell)
     if r < 2:
         c = surface.earthly(c, w.data["classes"][r])
+    if r < 2 and (seen := w.data.get("rock_seen")) is not None and (walls := _walled(w, r)) is not None:  # what falls there has the colour of the rock
+        dye = np.asarray(seen, np.float32) / max(float(np.dot(seen, (.2126, .7152, .0722))), 1e-3)
+        n = c.shape[0] // walls.shape[0]
+        c = c * (1 + np.kron(walls, np.ones((n, n), np.float32))[..., None] * (np.clip(dye, .4, 1.8) - 1) * .7).astype(np.float32)
     return W.image(f"colour{r}", srgb8(c), 90 if r != 1 else 84)
 
 
@@ -310,10 +321,9 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
     rings = []
     for r, g in enumerate(w.grids):
         c, k = w.data["colours"][r], w.data["classes"][r]
-        reach = 80 if r == 0 else 40 * g.cell
-        sky = surface.sky_view(w.top[r], g.cell, reach) if r < 2 else np.ones((g.n, g.n))
-        if r < 2 and (deep := 1 - surface.sky_view(w.ground[r], g.cell, reach)).max() > .4:  # the floor of a gorge is lit by its walls, which the sun reaches higher up
-            sky = np.minimum(sky + WALLS * np.maximum(deep - .25, 0), 1)
+        sky = surface.sky_view(w.top[r], g.cell, 80 if r == 0 else 40 * g.cell) if r < 2 else np.ones((g.n, g.n))
+        if (walls := _walled(w, r)) is not None:
+            sky = np.minimum(sky + walls, 1)
         rings.append(dict(half=g.half, cx=round(g.cx, 3), cz=round(g.cz, 3), cell=g.cell, height=W.u16(f"height{r}", w.data.get("under", {}).get(r, w.ground[r]), g.cell / 100 if r else 0),
                           colour=_colour(w, W, r), classes=dict(file=W.bin(f"class{r}", k), n=k.shape[0]),
                           sky=W.image(f"sky{r}", (np.clip(sky, 0, 1) * 255).astype(np.uint8), 80) if r < 2 else None))
