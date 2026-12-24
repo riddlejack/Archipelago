@@ -59,6 +59,11 @@ def rasterize(shapes, grid: Grid, dtype=np.uint8, all_touched=False, fill=0):
     from rasterio.features import rasterize as burn
     from rasterio.transform import Affine
     shapes = [(g, v) for g, v in shapes if g is not None and not g.is_empty]
+    if len(shapes) > 50:  # (each one is walked corner by corner: not those that lie outside)
+        lo = shapely.bounds(np.array([g for g, _ in shapes], object))
+        h = grid.half + 2 * grid.cell
+        inside = (lo[:, 2] > grid.cx - h) & (lo[:, 0] < grid.cx + h) & (lo[:, 3] > grid.cz - h) & (lo[:, 1] < grid.cz + h)
+        shapes = [q for q, k in zip(shapes, inside) if k]
     out = np.full((grid.n, grid.n), fill, dtype)
     if shapes:
         t = Affine(grid.cell, 0, grid.cx - grid.half, 0, grid.cell, grid.cz - grid.half)
@@ -651,7 +656,7 @@ def colour(grid: Grid, k: np.ndarray, sat: np.ndarray | None, detail: np.ndarray
             if pure.sum() < 30:
                 continue
             seen = np.median(sat[pure], 0)
-            trust = 0.35 if built else .97 if c == SAND else 0.85  # (a beach has been cleaned of surf and shade, and sand is as many colours as rock)
+            trust = 0.35 if built else .97 if c == SAND or c == ROCK and seen[0] > 1.35 * seen[1] else 0.85  # (a beach has been cleaned of surf and shade, and sand is as many colours as rock; and nothing but red rock is red)
             if c == ASPHALT and grid.cell < 8:
                 # a road is narrower than the pixel: what is seen of it is half pavement, roofs and glare
                 base[m] = ALBEDO[c] * np.clip(seen.mean() / .085, .85, 1.35)

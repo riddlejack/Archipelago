@@ -25,6 +25,7 @@ WALL = re.compile(r"[墙牆塀]\d*$|담장$|\bwall\b", re.I)
 FREE = {None, "temple", "shrine", "monastery", "palace", "pagoda", "public", "civic", "museum", "gatehouse", "roof", "pavilion", "monument"}
 KEEP = re.compile(r"(城|天守閣?|castle)(?=[\s)）]|$)", re.I)
 TURRET = re.compile(rf"(櫓|多聞|多門|隅櫓|門|殿|蔵|御殿){END}")
+WALLED = re.compile(rf"(櫓|多聞|多門|隅櫓|廊下)(入口)?{END}|の門{END}")  # no shrine and no school has one of those
 COPPER = re.compile(r"大阪城|osaka castle|名古屋城|nagoya castle", re.I)  # rebuilt under green copper
 BLACK = re.compile(r"松本城|matsumoto|熊本城|kumamoto|岡山城|okayama|松江城|matsue", re.I)  # with black boards under the plaster
 WARD = 170.0  # metres round a keep in which gates and turrets are its own
@@ -109,13 +110,17 @@ def halls(cc: str, raw) -> dict[int, dict]:
         house = [i for i in house if not (WALL.search(raw[i][0].get("name") or "") and not oblong(raw[i][1]) and raw[i][1].area > 1500)]  # (not the wall round it all)
         sizes = sorted(raw[i][1].area for i in house if oblong(raw[i][1]))
         coat = _coat(cc, emperor, " ".join(raw[i][0].get("name") or "" for i in own))
+        thrones = [i for i in house if i in own and oblong(raw[i][1]) and raw[i][1].area > 500 and THRONE.search(raw[i][0].get("name") or "")]
+        chief = max(thrones, key=lambda i: raw[i][1].area) if len(thrones) > 1 else -1  # the one that the whole palace leads up to: two roofs, one over the other, also in Seoul where it is no larger than a barn
         for i in house:
             g = raw[i][1]
-            great = oblong(g) and g.area > max(1200, 2.5 * sizes[len(sizes) // 2])
+            great = oblong(g) and g.area > max(1200, 2.5 * sizes[len(sizes) // 2]) or i == chief
             if (sub := raw[i][0].get("parts")) and max((q.get("height") or 0) for q, _ in sub) > 2:
-                out[i] = {**coat, "great": great, **drawn(g, sub)}
+                out[i] = {**coat, "great": great, **(own_ := drawn(g, sub)), **({"great": True, "height": max(own_["height"], rise(g, True))} if i == chief and "over" in own_ else {})}
             else:
                 out[i] = {**coat, "great": great, "height": raw[i][0].get("height") or rise(g, great)}
+            if i == chief:
+                out[i]["chief"] = shapely.convex_hull(shapely.union_all([raw[k][1] for k in own]))
     for i in near:  # one that stands by itself in its cloister, as Nara's Great Buddha Hall does
         p, g = raw[i][0], raw[i][1]
         if i not in out and THRONE.search(p.get("name") or "") and (p.get("class") in ("temple", "shrine", "monastery") or p.get("subtype") == "religious") and g.area > 120 and oblong(g):
@@ -136,6 +141,16 @@ def court(w):
     return w.data["eastern_court"]
 
 
+def unlit(w) -> list[tuple[float, float, float]]:
+    """Circles over a palace's courts: no street lamp stands before the throne hall."""
+    c = court(w)
+    if c is None:
+        return []
+    x, z = (v.ravel() for v in np.meshgrid(np.arange(c.bounds[0], c.bounds[2] + 30, 30.0), np.arange(c.bounds[1], c.bounds[3] + 30, 30.0)))
+    on = shapely.contains_xy(c, x, z)
+    return [(float(a), float(b), 22.0) for a, b in zip(x[on], z[on])]
+
+
 def keeps(w, raw) -> dict[int, dict]:
     """A Japanese castle: its keep, and the turrets, gates and long houses on the walls round it."""
     if (w.place.get("cc") or "") != "JP":
@@ -152,8 +167,38 @@ def keeps(w, raw) -> dict[int, dict]:
             q, b = raw[k][0], raw[k][1]
             if k != i and k not in out and b.distance(g) < WARD and q.get("class") in FREE | {"castle"} and (TURRET.search(q.get("name") or "") or not q.get("name") and b.distance(g) < 80 and b.area < 1200):
                 out[k] = {**coat, "great": False, "height": q.get("height") or rise(b)}
+        found = [k for k in near if k in out]
+        while found:  # the walls go on from turret to turret, round every ward: Himeji's west one lies two hundred metres from the keep
+            g0 = raw[found.pop()][1]
+            for k in near:
+                q, b = raw[k][0], raw[k][1]
+                if k != i and k not in out and b.distance(g) < 700 and (b.distance(g0) < 60 and (WALLED.search(q.get("name") or "") or q.get("class") == "castle") or b.distance(g0) < 5 and not q.get("name") and q.get("class") in FREE and b.area < 700):
+                    out[k] = {**coat, "great": False, "height": q.get("height") or rise(b)}
+                    found.append(k)
         out[i] = {**coat, "great": True, "keep": True, "boards": boards, "height": p.get("height") or tenshu.height(g)}
     return out
+
+
+GREAT = "castle stone"  # the family of its walls: facing.BROAD lays them of far larger stones than any other
+
+
+def wards(w):
+    """Where every wall that holds up ground is a Japanese castle's: of huge fitted stones, like the foot of its keep."""
+    if "castle_wards" not in w.data:
+        raw = outlines(w.data["near"], w.data["near"].get("building", []))
+        own = [raw[i][1].buffer(320 if q.get("keep") else 90) for i, q in keeps(w, raw).items()]
+        w.data["castle_wards"] = shapely.union_all(own) if own else None
+    return w.data["castle_wards"]
+
+
+def fitted(w, things: list) -> None:
+    """Say so on each such wall."""
+    if (about := wards(w)) is None:
+        return
+    for q in things:
+        if q.what in ("terrace wall", "embankment") or q.what == "garden wall" and q.props.get("sort") in ("stone", "drystone", "concrete"):
+            if about.intersects(q.poly):
+                q.props["fitted"] = True
 
 
 def mark(w, raw) -> int:
@@ -169,4 +214,4 @@ def mark(w, raw) -> int:
 
 def family(f: fa.Family, p: dict) -> fa.Family:
     q = p["eastern"]
-    return replace(f, walls=q["walls"], trim=(q["stone"],), accent=(q["posts"],), roof=q["roof"], roofed=True, roof_skin=fa.TILE, skin=fa.STUCCO, chimney=0.0, sash=(q["posts"],))
+    return replace(f, walls=q["walls"], trim=(q["stone"],), accent=(q["posts"],), roof=q["roof"], roofed=True, roof_skin=fa.TILE, skin=fa.BRICK if q.get("skin") == "brick" else fa.STUCCO, chimney=0.0, sash=(q["posts"],))

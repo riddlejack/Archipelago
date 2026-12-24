@@ -5,7 +5,7 @@ import type { Coming } from '../../viewer/src/load';
 import { DATA, type Story } from './places';
 
 export interface Step { part: 'heights' | 'map' | 'colour' | 'ground' | 'houses' | 'roads' | 'trees' | 'water'; done: number; say?: string; /** what the place is called */ name?: string }
-export interface Ask { data: string; half?: boolean; name?: string; stories?: Story[]; onStep?: (s: Step) => void; /** what the place has in common with its neighbours, long before the draft is there */ onKit?: (c: Coming) => void; signal?: AbortSignal }
+export interface Ask { data: string; half?: boolean; name?: string; stories?: Story[]; onStep?: (s: Step) => void; /** what the place has in common with its neighbours, long before the draft is there */ onKit?: (c: Coming) => void; /** all of it but its first views */ onStands?: (files: Record<string, string>) => void; signal?: AbortSignal }
 type Draft = (lat: number, lon: number, o: Ask) => Promise<Record<string, string>>;
 
 const real = import.meta.glob<{ draft: Draft; forget: (files: Record<string, string>) => void }>('../../viewer/src/draft/index.ts');

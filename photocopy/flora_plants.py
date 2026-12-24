@@ -268,7 +268,7 @@ red campion | Silene dioica | disc | #c86a9c | .3-.8 | 1 | F.12 S.08 G.04 | celt
 # ---- Britain and Ireland, western and central Europe
 bell heather | Erica cinerea | heather | #3e4a2c | .15-.4 | 1.1 | S.7 R.18 G.14 | heath! england:.7 celtic:.35 atlheath! cantabria:.6 | bloom=#a0407c@7-9
 cross-leaved heath | Erica tetralix | heather | #55614a | .15-.4 | 1 | S.45 G.18 | heath:.8 england:.5 atlheath:.6 celtic:.2 | bloom=#cf98b0@7-9
-bracken | Pteridium aquilinum | bracken | #7a9032 | .5-1.4 | 1 | S.8 F.45 G.05 | celtic! england! heath:.6 atlheath! europe:.4 cantabria iberia:.2 medwest:.15 caucasus:.3 | aut=#96602c bare e=0-650
+bracken | Pteridium aquilinum | bracken | #7a9032 | .8-1.5 | 1 | S.8 F.45 G.05 | celtic! england! heath:.6 atlheath! europe:.4 cantabria iberia:.2 medwest:.15 caucasus:.3 | aut=#96602c bare e=0-650
 common gorse | Ulex europaeus | gorse | #46592a | .7-2 | 1 | S.14 G.006 F.01 | celtic! england! atlheath! heath:.35 cantabria:.7 laurel:.4 nzsouth:.25 nznorth:.3 nztussock:.2 | bloom=#e6c42a@2-6 e=0-600
 western gorse | Ulex gallii | gorse | #465a2b | .3-.8 | 1.2 | S.22 G.012 | celtic! atlheath:.8 heath:.2 | bloom=#e6c42a@7-10
 bramble | Rubus fruticosus | shrub | #44602a | .5-1.4 | 1.4 | S.18 F.09 G.0025 | england! europe! celtic atlheath nznorth:.2 nzsouth:.2 | bloom=#d9cfd4@6-8 aut=#7a4030 e=0-1100
@@ -772,7 +772,7 @@ blue flax-lily | Dianella caerulea | iris | #6a78c8 | .3-.7 | 1 | F.12 S.08 G.03
 Tasman flax-lily | Dianella tasmanica | iris | #6a78c8 | .3-.7 | 1 | F.12 S.08 G.03 | tasmania:.4 aucoast:.5 | m=2-6 size=.02
 Christmas bells | Blandfordia nobilis | bell | #d05a24 | .3-.7 | 1 | S.05 G.05 | aueast | m=6-8 size=.03
 chocolate lily | Arthropodium strictum | lily | #a88cc8 | .2-.6 | 1 | G.16 F.10 S.06 | auwoodland! aucoast tasmania:.5 | m=3-6 size=.022
-yellow buttons | Chrysocephalum apiculatum | everlasting | #ddb01f/#8a957c | .1-.4 | 1 | G.22 S.12 F.08 T.08 | auwoodland! aucoast:.7 mallee! aualp:.4 aueast:.5 mulga:.4 | m=3-8 size=.022
+yellow buttons | Chrysocephalum apiculatum | everlasting | #ddb01f/#8a957c | .1-.4 | 1 | G.22 S.12 F.08 T.08 | auwoodland! aucoast:.7 mallee! aualp:.4 aueast:.5 mulga:.4 | m=3-8 size=.012
 billy buttons | Craspedia gracilis | clover | #dfb21c | .15-.45 | 1 | G.2 S.05 | aualp! tasalp:.6 | m=5-8 size=.028
 variable billy buttons | Craspedia variabilis | clover | #dfb21c | .15-.45 | 1 | G.2 S.05 | auwoodland:.4 | m=3-6 size=.026
 silver snow daisy | Celmisia asteliifolia | disc | #dedede/#8f9a88 | .1-.35 | 1 | G.35 S.18 R.05 | aualp! tasalp! | m=6-8 size=.05 eye=#cfa21e
@@ -792,7 +792,7 @@ Tasmanian Christmas bells | Blandfordia punicea | bell | #cc4326 | .3-.8 | 1 | G
 Tasmanian white flag iris | Diplarrena moraea | iris | #dedede | .3-.7 | 1 | G.09 F.06 S.07 | tasmania! aucoast:.4 | m=4-7 size=.05
 golden wattle | Acacia pycnantha | shrub | #5b7440 | 1-3.4 | .9 | S.06 F.05 G.004 | auwoodland! mallee:.7 aucoast:.2 | bloom=#e0b21c@1-4
 hop bush | Dodonaea viscosa angustissima | sclero | #617440 | .8-2.4 | .8 | S.09 F.04 G.004 | auwoodland mulga:.6 mallee! | 
-ruby saltbush | Enchylaena tomentosa | saltbush | #788672 | .2-.7 | 1.1 | S.12 T.06 G.02 F.08 | mallee mulga:.5 chenopod auwoodland:.3 kwongan:.1 | 
+ruby saltbush | Enchylaena tomentosa | saltbush | #80856c | .2-.7 | 1.1 | S.12 T.06 G.02 F.08 | mallee mulga:.5 chenopod auwoodland:.3 kwongan:.1 | 
 mallee eucalypt | Eucalyptus dumosa | sclero | #61734c | 1.4-3.6 | 1 | S.09 F.08 G.004 | mallee! | 
 porcupine grass | Triodia scariosa | hummock | #838758 | .3-.7 | 1 | S.18 F.16 T.05 G.03 A.05 | mallee! auwoodland:.05 | dry=#94905f
 broom honey-myrtle | Melaleuca uncinata | broom | #55694a | .9-2.6 | .9 | S.10 F.04 | mallee! kwongan:.6 | bloom=#d8d2a0@4-6
@@ -809,12 +809,12 @@ cowslip orchid | Caladenia flava | lily | #dfc636 | .1-.25 | 1 | F.12 S.08 | kwo
 soft spinifex | Triodia pungens | hummock | #7f8c55 | .25-.7 | 1.2 | S.30 A.22 T.24 G.24 R.14 V.10 F.10 | spinifex! topend:.15 | dry=#a09a5c lat=-27..-12 slope=58
 lobed spinifex | Triodia basedowii | hummock | #868a58 | .25-.7 | 1.1 | S.30 A.25 T.24 G.24 R.10 V.10 F.10 | spinifex! mulga:.15 | dry=#a69c62 slope=58
 curly spinifex | Triodia bitextura | hummock | #7f8a55 | .3-.9 | 1 | R.16 S.14 G.03 | topend:.6 | slope=62
-mulga scrub | Acacia aneura | shrub | #7a8670 | 1-3.4 | .8 | S.05 G.018 T.012 F.08 | mulga! spinifex:.5 mitchell:.1 | bloom=#d9b83a@1-12
+mulga scrub | Acacia aneura | shrub | #7c8162 | 1-3.4 | .8 | S.05 G.018 T.012 F.08 | mulga! spinifex:.9 mitchell:.1 | bloom=#d9b83a@1-12
 sandhill cane-grass | Zygochloa paradoxa | hummock | #8f9468 | .7-1.6 | 1 | A.09 | spinifex:.6 mulga! | lon=132..145
-silver cassia | Senna artemisioides | shrub | #7a8a72 | .6-1.8 | .9 | S.08 G.02 T.02 R.02 | mulga! spinifex mallee:.6 chenopod:.3 mitchell:.1 | bloom=#deb528@1-5
-crimson turkey bush | Eremophila latrobei | shrub | #75836a | .5-1.6 | .9 | S.09 T.02 G.02 R.02 | mulga! spinifex:.6 | bloom=#c04a5c@12-4
-honey grevillea | Grevillea eriostachya | broom | #7a8a6a | .9-2.4 | .9 | A.03 S.03 | spinifex! | bloom=#d9b82a@1-6
-holly grevillea | Grevillea wickhamii | shrub | #74866c | .9-2.8 | .8 | S.03 R.02 G.004 | spinifex:.8 topend:.5 | bloom=#c84a34@11-4
+silver cassia | Senna artemisioides | shrub | #80866a | .6-1.8 | .9 | S.08 G.02 T.02 R.02 | mulga! spinifex mallee:.6 chenopod:.3 mitchell:.1 | bloom=#deb528@1-5
+crimson turkey bush | Eremophila latrobei | shrub | #777f60 | .5-1.6 | .9 | S.09 T.02 G.02 R.02 | mulga! spinifex:.6 | bloom=#c04a5c@12-4
+honey grevillea | Grevillea eriostachya | broom | #7c8460 | .9-2.4 | .9 | A.03 S.03 | spinifex! | bloom=#d9b82a@1-6
+holly grevillea | Grevillea wickhamii | shrub | #788160 | .9-2.8 | .8 | S.03 R.02 G.004 | spinifex:.8 topend:.5 | bloom=#c84a34@11-4
 bladder saltbush | Atriplex vesicaria | saltbush | #8b9484 | .25-.7 | 1 | S.35 T.18 G.24 V.06 | chenopod! mulga:.3 mallee:.4 auwoodland:.05 | 
 pearl bluebush | Maireana sedifolia | saltbush | #929b8e | .4-1.1 | 1 | S.18 T.10 G.12 | chenopod! mallee:.5 mulga:.3 kwongan:.05 | 
 black bluebush | Maireana pyramidata | saltbush | #6d7a66 | .5-1.4 | .9 | S.10 T.06 G.06 | chenopod mulga:.15 | 

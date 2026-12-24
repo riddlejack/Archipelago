@@ -10,9 +10,28 @@ export async function gunzip(b: BlobPart): Promise<ArrayBuffer> {
   return new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
 }
 
-/** A piece of a file. */
-export const piece = (url: string, at: number, size: number, signal?: AbortSignal): Promise<ArrayBuffer> =>
-  ask(url, (r) => r.arrayBuffer(), { headers: { Range: `bytes=${at}-${at + size - 1}` }, signal });
+/** THE DOORS OF A STORE. The map, the satellite's pictures and the heights lie in Amazon's stores in Oregon, which speak the old HTTP: a browser fetches six
+ *  things at a time from one address and lets the rest wait, and a draft asks for four hundred pieces. The same store answers under several addresses, so the
+ *  pieces are shared out among them, each always by the same one (or what was fetched once would not be found again in the browser's own store). */
+const OREGON = 's3.us-west-2.amazonaws.com', DUAL = 's3.dualstack.us-west-2.amazonaws.com';
+/** Doors that were found shut: some networks let only the first name through. */
+const shut = new Set<string>();
+/** How to ask for what begins `at` so many bytes in a file: by a door of its own the first time, and by the file's first address if that one is shut. */
+export function door(url: string, at: number): (go: number) => string {
+  const m = /^https:\/\/(?:([\w-]+)\.)?s3(?:\.us-west-2)?\.amazonaws\.com\/(.*)$/s.exec(url);
+  if (!m || (!m[1] && !url.startsWith(`https://${OREGON}/`))) return () => url;
+  const store = m[1] ?? m[2].slice(0, m[2].indexOf('/')), rest = m[1] ? m[2] : m[2].slice(store.length + 1);
+  const all = [url, `https://${DUAL}/${store}/${rest}`];
+  if (m[1]) all.push(`https://${OREGON}/${store}/${rest}`, `https://${store}.${DUAL}/${rest}`);
+  let h = Math.imul(at % 4294967291, 2654435761) ^ at;
+  for (let i = Math.max(0, rest.length - 40); i < rest.length; i++) h = Math.imul(h ^ rest.charCodeAt(i), 16777619);
+  const own = all[((h ^ (h >>> 15)) >>> 0) % all.length], host = new URL(own).host;
+  return (go) => { if (go && own !== url) shut.add(host); return shut.has(host) ? url : own; };
+}
+
+/** A piece of a file. `later`: what else is asked for of the same store comes before it. */
+export const piece = (url: string, at: number, size: number, signal?: AbortSignal, later = false): Promise<ArrayBuffer> =>
+  ask(url, (r) => r.arrayBuffer(), { headers: { Range: `bytes=${at}-${at + size - 1}` }, signal, ...(later ? { priority: 'low' as const } : {}) }, door(url, at));
 
 /** Where a tile comes in the file's order: along a Hilbert curve, zoom after zoom. */
 export function tileId(z: number, x: number, y: number): number {
@@ -85,10 +104,10 @@ export class PMTiles {
   async weigh(l: [number, number, number][]): Promise<number> { return (await Promise.all(l.map((t) => this.find(...t)))).reduce((a, t) => a + (t?.size ?? 0), 0); }
 
   /** A tile's bytes, unpacked; null where the map has none. */
-  async tile(z: number, x: number, y: number): Promise<ArrayBuffer | null> {
+  async tile(z: number, x: number, y: number, later = false): Promise<ArrayBuffer | null> {
     const h = await this.head(), t = await this.find(z, x, y);
     if (!t) return null;
-    const b = await piece(this.url, t.at, t.size);
+    const b = await piece(this.url, t.at, t.size, undefined, later);
     return h.tiles === Packed.Gzip ? gunzip(b) : b;
   }
 }

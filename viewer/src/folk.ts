@@ -7,7 +7,7 @@ import type { CrushDoc } from './crush';
 /** Kinds of doing. `where` in a spot is points, an area or a line, whichever that doing needs. */
 export type Doing =
   // still, at points: [x, z, yaw]
-  | 'bench' | 'cafe' | 'wait' | 'photo' | 'look' | 'fish' | 'stall' | 'queue' | 'talk' | 'pray' | 'camp' | 'perform' | 'guard' | 'sit'
+  | 'bench' | 'cafe' | 'wait' | 'photo' | 'look' | 'fish' | 'stall' | 'queue' | 'talk' | 'pray' | 'camp' | 'perform' | 'guard' | 'sit' | 'steps'
   // anywhere in an area
   | 'sunbathe' | 'swim' | 'wade' | 'paddle' | 'surf' | 'picnic' | 'play' | 'football' | 'basketball' | 'tennis' | 'golf' | 'farm' | 'herd' | 'market' | 'stroll' | 'ski' | 'skate' | 'dig' | 'exercise'
   // along a line
@@ -86,6 +86,8 @@ export interface SpotDoc {
   at?: number[];
   /** these points lie in the middle of a street people take pictures from: no car is driven there */
   road?: boolean;
+  /** for 'steps': how high the lowest tread lies, how wide they are, how many, how much each climbs and goes back; `at` is the middle of the lowest one's front and the way down */
+  flight?: [y: number, wide: number, n: number, up: number, run: number];
   /** the outline of an area as x, z one after another */
   area?: number[];
   /** a way as x, z one after another */

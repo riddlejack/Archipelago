@@ -13,7 +13,7 @@ A robot reviews what is sent (`.github/workflows/places.yml`, from main, by the 
 | step | what it does | what it could do harm with |
 | --- | --- | --- |
 | look | reads the one file as data and refuses every word it does not know | nothing: it may only read |
-| draw | builds the place without it and with it, and draws both from up to eight spots | nothing |
+| build, draw | builds the place without it and with it, and draws both from up to eight spots, on one of the Macs that GitHub lends to public repositories: about 12 minutes. When no Mac does it, a slower machine takes an hour | nothing |
 | judge | asks Claude Code twice, blind, which is closer to real photos; it has no tools and fills in a form | the token for its owner's Claude plan |
 | act | works the rules out again and says what came of it, lets the place in, or fetches a person | the right to write here |
 | publish (`worlds.yml`) | builds the finished world of what came in, and of places near by that it reaches | nothing: it may only read |

@@ -422,7 +422,7 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
         col.mulAssign(speck.sub(0.5).mul(0.34).mul(smoothstep(0.012, 0.002, px)).add(1));
       });
       seam.assign(joint);
-      col.assign(mix(col, col.mul(mix(mix(mix(mix(float(0.72), float(0.60), dressed), mix(float(0.75), float(0.55), sunny), afar), float(0.74), lip), float(0.62), brick)), joint));
+      col.assign(mix(col, col.mul(mix(mix(mix(mix(float(0.72), float(0.60), dressed), mix(float(0.75), float(0.55), sunny), afar), float(0.74), lip), float(0.62), brick)), joint.mul(oneMinus(dressed.mul(oneMinus(rock)).mul(smoothstep(0.018, 0.045, px)).mul(0.7))))); // (past fifty metres one no longer sees the joints of cut stone, only that it is of stone: each block outlined was a drawing of a tower)
       col.mulAssign(oneMinus(under.mul(mix(float(0.16), float(0.62), sunny)).min(0.66)));
       tilt.mulAssign(oneMinus(joint.mul(dressed).mul(laid))); // mortar lies flat between two stones: the slope of their arrises carried on into it made two lines of one
       ao.mulAssign(oneMinus(smoothstep(rim.mul(0.5), 0, edge).mul(seen).mul(0.15).mul(max(rock, rubble))));
@@ -439,7 +439,7 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
       // crust under every ledge where none comes, reaching down in tongues, pale again where it runs over; what stands out is washed. The stone itself lies in level beds, with rows of pits
       const roman = step(foot, -1.5e4).mul(flag(stuff, LICHEN)).mul(oneMinus(max(heap, stood))).toVar();
       If(roman.greaterThan(0.5), () => {
-        const under = foot.negate().sub(2e4).toVar(), below = select(under.lessThan(0), under.add(4.4), under).toVar() /* over a row of brackets: the next ledge up is a cornice */, near = smoothstep(0.02, 0.004, px).toVar(), some = smoothstep(0.09, 0.02, px).toVar();
+        const unrobbed = step(foot, -2.15e4).toVar() /* a later wall, whose clamps nobody dug out (ronda.py) */, under = foot.negate().sub(2e4).sub(unrobbed.mul(2e3)).toVar(), below = select(under.lessThan(0), under.add(4.4), under).toVar() /* over a row of brackets: the next ledge up is a cornice */, near = smoothstep(0.02, 0.004, px).toVar(), some = smoothstep(0.09, 0.02, px).toVar();
         // (every tile of noise is some metres wide: a small one shows as a weave from across the street)
         const at = (a: number, b: number, c: number): N => texture(noiseTexture(), vec2(u.div(a).add(c), v.div(b).add(c * 1.7)));
         // (its colour drifts over many blocks, right across their joints: told block by block it was a patchwork)
@@ -472,7 +472,7 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
         ao.mulAssign(oneMinus(pit.mul(0.55).mul(nearer)));
         tilt.addAssign(vec2(rag.mul(0.10), beds.mul(0.35)).mul(near)).addAssign(vec2(slopeU, slopeV).mul(0.9).mul(nearer));
         // Everywhere the bronze clamps between its stones were dug out: scooped holes, a finger to a hand wide, on the joints and beside them, in swarms. Their roofs are black and their floors catch the light. The small stones of the attic had fewer
-        const upright = oneMinus(flat).mul(laid).mul(smoothstep(0.35, 1.3, below)).toVar(), swarm = smoothstep(0.36, 0.68, at(19, 23, 0.83).b.mul(0.55).add(at(11.7, 13.9, 0.21).g.mul(0.45))).mul(0.62).add(0.07).mul(upright).mul(smoothstep(0.42, 0.70, even).mul(0.72).add(0.28)).toVar();
+        const upright = oneMinus(flat).mul(laid).mul(oneMinus(unrobbed)).mul(smoothstep(0.35, 1.3, below)).toVar(), swarm = smoothstep(0.36, 0.68, at(19, 23, 0.83).b.mul(0.55).add(at(11.7, 13.9, 0.21).g.mul(0.45))).mul(0.62).add(0.07).mul(upright).mul(smoothstep(0.42, 0.70, even).mul(0.72).add(0.28)).toVar();
         If(swarm.greaterThan(0.02).and(px.lessThan(0.2)), () => {
           const right = step(0, dx).toVar(), jid = h2(k.add(right).mul(0.53).add(0.17), row.mul(0.71)).toVar(), across = ex.mul(select(right.greaterThan(0.5), float(-1), float(1))).toVar(), rise = dy.add(high.mul(0.5)).toVar();
           const pits: { d: N; r: N; up: N }[] = [];

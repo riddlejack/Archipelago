@@ -372,7 +372,9 @@ def choose(p: dict, height: float, area: float, where: str, rng, block: float, l
     new = lambda n: SINCE.get(n, 0) > 1914 or n in SUBURBAN
     if old and new(f.name) and p.get("facade_material") not in ("glass", "concrete", "metal") and height < STEEPLE:
         # nothing says that it is new, and round it hardly anything is: what a street there was made of before the First World War
-        if height > 27 and height > 1.9 * math.sqrt(area):  # the tower of a town hall or of a family that is long gone
+        if where == "italy" and p.get("num_floors") and height > max(13, 4.9 * p["num_floors"]) and area > 400 and (home is None or home.name != "Venice"):
+            return FAMILIES["palazzo"]  # floors so tall are a palace's, or those of the great houses put up round the squares after 1860
+        if height > 27 and height > 1.9 * math.sqrt(area) and area < 260 and not p.get("num_floors"):  # the tower of a town hall or of a family that is long gone
             return FAMILIES["castle tower"]
         for mix in (*((home.high, home.low) if home else ()), MIX[where + "+"], MIX[where]):
             if mix := [q for q in mix if not new(q[0])]:
@@ -401,12 +403,21 @@ def _choose(p: dict, height: float, area: float, where: str, rng, block: float, 
         # its great halls have few and tall floors, with windows two by two; its towers a slit here and there
         return FAMILIES["castle tower" if height > 1.9 * math.sqrt(area) and area < 260 else "castle hall" if height > 15 and area > 150 else "castle"]
     if where == "italy" and m in (None, "plaster", "stucco", "brick", "stone") and (home is None or home.name != "Venice") and TOWN_PALACE.match(p.get("name") or (p.get("names") or {}).get("primary") or "") and 6 < height < STEEPLE and area > 150:
+        if home is not None and home.name.startswith("Florence") and m in (None, "stone"):
+            # the great ones there are of brown sandstone in blocks, windows round-headed under a cornice as deep as a balcony; the lesser of straw-colored plaster
+            if m or area > 550:
+                return replace(FAMILIES["palazzo"], skin=ASHLAR, walls=("#bda67d", "#b39b72", "#c6b088"), trim=("#b5a07a", "#aa956e"), arch=2, surround=FRAME, eaves=1.3)
+            f = FAMILIES["florentine stucco"]
+            return replace(FAMILIES["palazzo"], walls=f.walls, trim=f.trim, accent=f.accent, eaves=1.2, cornice=(0, 0), brackets=False)
         return replace(FAMILIES["palazzo"], skin=ASHLAR, walls=("#cfc0a2", "#c9b896", "#d3c7b0")) if m == "stone" else FAMILIES["palazzo"]
     if c in HOLY or s == "religious" and c not in ("mosque", "temple", "synagogue", "shrine", "presbytery") and where not in ("s_asia", "arid"):
         return FAMILIES["church"]
     if home and p.get("old_town"):  # within the walls all are the region's own, however high they climb the hill: no flats, no offices
         home = replace(home, high=home.high if home.high and home.high[0][0] == home.low[0][0] else home.low, most=max(home.most, 9), work=(), lone=())
         lone = False
+        if p["old_town"] == "stone":  # where the rock is at the door nearly every wall is of it
+            own = lambda kinds: tuple(q for q in kinds if FAMILIES[q[0]].skin in (RUBBLE, ASHLAR, DRYSTONE)) or kinds
+            home = replace(home, low=own(home.low), high=own(home.high))
     if home:
         low, high = (home.lone if lone else home.low), home.high
         lead = FAMILIES[low[0][0]]
@@ -529,8 +540,9 @@ PLAIN = "#d8d4c8 #b9b6ae #8d9194 #55585a #2b2b2d #6a4a36 #e6e3dc #7d8f99 #2f4a55
 
 def shop_kind(category: str | None) -> int | None:
     c = (category or "").lower()
+    own = c.split("_")  # (a short word has to be one of its words: every public plaza, fountain and toilet was a pub with its name over the door)
     for k, words in SHOP_WORDS.items():
-        if any(w in c for w in words.split()):
+        if any(w in own or len(w) > 3 and w in c for w in words.split()):
             return k
     return None
 
