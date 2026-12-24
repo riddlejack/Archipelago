@@ -16,12 +16,14 @@ from . import bridges
 STEP = 10.0
 #: narrower than this two excursion boats cannot pass
 LEAST = 35.0
+#: but Venice was built for boats that pass at arm's length
+TIGHT = 22.0
 #: metres from the middle of the world within which a way must come, and beyond which none goes on
 NEAR, FAR = 900.0, 1500.0
 
 #: how high each kind stands over the water, and how deep in summer it must be out for it: degrees felt
-HIGH = dict(tour=3.9, taxi=2.9, glass=2.6, launch=2.3)
-WARM = dict(tour=(9, 17), taxi=(4, 12), glass=(3, 13), launch=(13, 21))
+HIGH = dict(tour=3.9, taxi=2.9, glass=2.6, launch=2.3, gondola=2.4, waterbus=3.5)
+WARM = dict(tour=(9, 17), taxi=(4, 12), glass=(3, 13), launch=(13, 21), gondola=(7, 17), waterbus=(-12, -6))
 
 WHITE, NAVY = "#eceae4", "#1f4f86"
 #: kind, boats to a kilometre of river in the busiest hour, colours: hull and band
@@ -29,7 +31,8 @@ OPEN = [("tour", 2.2, [(WHITE, NAVY), (WHITE, "#2b6ea3"), (WHITE, "#1d3557")]), 
 GLASS = [("glass", 2.2, [(WHITE, "#27496d"), (WHITE, "#7a1f22"), ("#23303d", WHITE)]), ("launch", 1.0, [(WHITE, "#2f6f8f"), ("#6d4a2c", WHITE)])]
 FERRY = [("launch", 2.2, [("#7a4e2b", "#2a6f97"), ("#2f5d7c", "#d9b23a"), (WHITE, "#b5402f")])]
 #: a town that has its own, by what the map calls the water: before the country's
-OWN = [(r"chicago river", "US", [("tour", 3.4, OPEN[0][2]), ("launch", 2.4, OPEN[1][2]), ("taxi", 1.4, [("#e8b417", "#17181a")])])]
+OWN = [(r"chicago river", "US", [("tour", 3.4, OPEN[0][2]), ("launch", 2.4, OPEN[1][2]), ("taxi", 1.4, [("#e8b417", "#17181a")])]),
+       (r"canal grande|grand canal|canal(e|azzo) (della giudecca|di san marco)|bacino", "IT", [("waterbus", 2.6, [(WHITE, "#16181b")]), ("gondola", 11.0, [("#0b0b0d", "#7c1420"), ("#0b0b0d", "#17181a"), ("#0b0b0d", "#1d2f55")]), ("launch", 4.0, [("#5f2f18", "#efe9dc"), ("#6d3a1c", "#efe9dc"), ("#3f5f55", WHITE)])])]
 COUNTRY = {**dict.fromkeys("US CA AU NZ".split(), OPEN),
            **dict.fromkeys("FR NL BE LU DE DK SE NO FI PL CZ SK HU AT CH IT ES PT GB IE RU UA RS SI HR LV LT EE JP KR SG CN TW HK".split(), GLASS)}
 
@@ -120,6 +123,7 @@ def lanes(w) -> list[dict]:
     if water[0] is None or not water[1]:
         return []
     out = []
+    least = TIGHT if 45.2 < w.frame.lat < 45.6 and 12.0 < w.frame.lon < 12.7 else LEAST
     levels, ice = w.data.get("water_level") or [], w.data.get("ice") or []
     for line, name in sorted(_ways(water), key=lambda q: -q[0].length):
         if line.length < 200:
@@ -144,7 +148,7 @@ def lanes(w) -> list[dict]:
                 s = shapely.line_locate_point(shapely.LineString(b.c), shapely.points(c[under]))
                 over[under] = np.fmin(over[under], b.deck(s) - bridges.depth(b) - y[under])
         # (a stone or a barge the survey met in the water stops nobody)
-        ok = ndimage.binary_closing(np.pad((wide >= LEAST) & ~np.isnan(y), 4), iterations=3)[4:-4] & ~shut & (np.hypot(*c.T) < FAR) & (over > HIGH["launch"] + .3)
+        ok = ndimage.binary_closing(np.pad((wide >= least) & ~np.isnan(y), 4), iterations=3)[4:-4] & ~shut & (np.hypot(*c.T) < FAR) & (over > HIGH["launch"] + .3)
         # a weir, or rapids: no boat goes over it (the laser's own mistakes on still water come to a metre over a hundred)
         if (dry := np.isnan(y)).all():
             continue
@@ -156,7 +160,7 @@ def lanes(w) -> list[dict]:
             if len(i) * STEP < 250 or np.hypot(*c[i].T).min() > NEAR or any(shapely.LineString(c[i]).buffer(12).contains(shapely.Point(*q)) for l in out for q in (l["line"][len(l["line"]) // 2],)):
                 continue
             keep = shapely.get_coordinates(shapely.LineString(c[i]).simplify(.5))
-            out.append(dict(line=np.round(keep, 1).tolist(), level=round(float(np.nanmedian(y[i])), 2), wide=round(float(max(np.percentile(wide[i], 12), LEAST)), 1), clear=round(float(min(over[i].min(), 99)), 1), name=name))
+            out.append(dict(line=np.round(keep, 1).tolist(), level=round(float(np.nanmedian(y[i])), 2), wide=round(float(max(np.percentile(wide[i], 12), least)), 1), clear=round(float(min(over[i].min(), 99)), 1), name=name))
     return out
 
 
@@ -187,7 +191,7 @@ def pack(w, folk: dict | None) -> dict | None:
                 bank = line.offset_curve(side * off)
                 if bank.geom_type == "LineString" and bank.length > 100:
                     folk["spots"].append(dict(do="row", n=round(1.6 * fair * float(np.interp(feels, [14, 24], [.2, 1])), 2), hours="leisure", line=np.round(shapely.get_coordinates(bank.simplify(2))[:40], 1).ravel().tolist()))
-    w.note("boats", "invented", "Photocopy", f"{', '.join(dict.fromkeys({'tour': 'open excursion boats', 'taxi': 'water taxis', 'glass': 'glazed excursion boats', 'launch': 'small launches'}[k['kind']] for k in kinds))} on {sum(shapely.LineString(q['line']).length for q in ways) / 1000:.1f} km of water: the kinds that ply such rivers there, moving by the clock")
+    w.note("boats", "invented", "Photocopy", f"{', '.join(dict.fromkeys({'tour': 'open excursion boats', 'taxi': 'water taxis', 'glass': 'glazed excursion boats', 'launch': 'small launches', 'gondola': 'gondolas', 'waterbus': 'water buses'}[k['kind']] for k in kinds))} on {sum(shapely.LineString(q['line']).length for q in ways) / 1000:.1f} km of water: the kinds that ply such rivers there, moving by the clock")
     for q in ways:
         q.pop("name")
     return dict(lanes=ways, kinds=kinds, seed=int(abs(math.floor(w.frame.lat * 1e4) * 31 + math.floor(w.frame.lon * 1e4)) % 99991))
