@@ -281,7 +281,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   const roofs = asked(survey(frame, 'buildings', ['building', 'building_part'], REACH, 14)), kitting = rows.then((row) => kitOf(o.data, lat, lon, row, roofs));
   const thrifty = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData, rising = (thrifty ? Promise.resolve(null) : risen(o.data, frame, REACH)).catch((e) => { console.warn('draft: no measured heights', e); return null; });
   const beyond = towers(o.data, frame, REACH).catch(() => []);
-  const outer = thrifty ? Promise.resolve([]) : survey(frame, 'buildings', ['building'], AFIELD, 13).catch(() => []);
+  const outer = thrifty ? Promise.resolve([]) : survey(frame, 'buildings', ['building'], AFIELD, 13, true).catch(() => []);
   const surveys = Promise.all([
     roofs, asked(survey(frame, 'transportation', ['segment'], REACH, 14)), asked(survey(frame, 'base', NEAR, REACH, 13)), asked(survey(frame, 'places', ['place'], halves ? 300 : 620, 14).catch(() => [])),
     asked(survey(frame, 'base', FAR, 4200, 12)), asked(survey(frame, 'base', FAR, 33000, [9, 8])), asked(survey(frame, 'base', ['land_cover', 'water'], 131000, [7, 6]).catch(() => [])),

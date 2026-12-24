@@ -130,8 +130,9 @@ export function release(): Promise<string> {
 const open = new Map<string, PMTiles>();
 export const pm = (url: string): PMTiles => open.get(url) ?? (open.set(url, new PMTiles(url)), open.get(url)!);
 
-/** Everything of some layers of one theme within `half` metres of the spot. Of several zooms that would do, the one with the fewest bytes to fetch is taken. */
-export async function survey(frame: Frame, theme: string, layers: string[], half: number, zoom: number | number[]): Promise<Shape[]> {
+/** Everything of some layers of one theme within `half` metres of the spot. Of several zooms that would do, the one with the fewest bytes to fetch is taken. `later`: what
+ *  else is asked for comes first. */
+export async function survey(frame: Frame, theme: string, layers: string[], half: number, zoom: number | number[], later = false): Promise<Shape[]> {
   const file = pm(`${OVERTURE}${await release()}/${theme}.pmtiles`), want = new Set(layers), [, max] = await file.zooms();
   let u0 = 1, u1 = 0, v0 = 1, v1 = 0;
   for (const [x, y] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const [u, v] = merc(...frame.spot(x * half, y * half)); u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); }
@@ -142,7 +143,7 @@ export async function survey(frame: Frame, theme: string, layers: string[], half
   };
   const wrap = ([z, x, y]: [number, number, number]): [number, number, number] => [z, ((x % 2 ** z) + 2 ** z) % 2 ** z, y], ways = [zoom].flat().map((z) => cover(Math.min(z, max)));
   const sizes = ways.length > 1 ? await Promise.all(ways.map((l) => file.weigh(l.map(wrap)))) : [0], tiles = ways[sizes.indexOf(Math.min(...sizes))], z = tiles[0][0];
-  const jobs = tiles.map((t) => file.tile(...wrap(t)).then((b) => (b ? { x: t[1], y: t[2], got: read(b, want) } : null)));
+  const jobs = tiles.map((t) => file.tile(...wrap(t), later).then((b) => (b ? { x: t[1], y: t[2], got: read(b, want) } : null)));
   const pieces = new Map<string, { whole: Shape | null; parts: Shape[] }>();
   let bare = 0;
   for (const t of await Promise.all(jobs)) {

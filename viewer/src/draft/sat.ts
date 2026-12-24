@@ -1,8 +1,8 @@
 // WHAT THE SATELLITE SAW: the colour of the ground from Sentinel-2, out of its open archive on AWS. The files hold the picture at several
 // sizes, cut in squares, so that a page can ask for the few it needs.
 import type { Frame } from './frame';
-import { ask, json } from '../ask';
-import { piece } from './pmtiles';
+import { ask } from '../ask';
+import { door, piece } from './pmtiles';
 
 const S2 = 'https://sentinel-cogs.s3.us-west-2.amazonaws.com/';
 /** What 255 stands for in its colour pictures: the share of light sent back. */
@@ -38,9 +38,9 @@ function squares(lat: number, lon: number): { zone: number; id: string }[] {
 
 interface Scene { base: string; bad: number; date: string; zone: number; south: boolean }
 const scenes = new Map<string, Promise<Scene[]>>();
-/** So many papers are read at a time, and no more once one of these tells of a sky as clear as this. (A square has 20 to 45 pictures to look through; for the
+/** So many papers are read at a time, and no more once one of them tells of a sky as clear as this: the longer one has looked, the less is asked. (A square has 20 to 45 pictures to look through; for the
  *  middle of London 245 papers were read, 22 kB each and six at a time, to choose two, and the whole draft waited two seconds for them.) */
-const PAPERS = 8, CLEAR = 4;
+const PAPERS = [8, 16, 40], CLEAR = [4, 6, 6];
 /** The pictures of a square in a month of the last years, the clearest first of those that were looked at. */
 function clear(id: string, zone: number, south: boolean, month: number): Promise<Scene[]> {
   const key = `${id}/${month}`;
@@ -51,8 +51,8 @@ function clear(id: string, zone: number, south: boolean, month: number): Promise
       const lists = await Promise.all(years.flatMap((y) => months.map((m) => ask(`${S2}?list-type=2&delimiter=/&prefix=sentinel-s2-l2a-cogs/${id}/${y}/${m}/`, (r) => r.text()).catch(() => ''))));
       const names = lists.flatMap((t) => [...t.matchAll(/<CommonPrefixes><Prefix>([^<]+)<\/Prefix>/g)].map(([, at]) => at));
       // (the newest year's come first)
-      while (names.length && !(out.length >= PAPERS && out.some((s) => s.bad < CLEAR))) await Promise.all(names.splice(0, PAPERS).map(async (at) => {
-        const name = at.replace(/\/$/, '').split('/').pop()!, j = await json<{ properties: Record<string, number | string> }>(`${S2}${at}${name}.json`).catch(() => null);
+      for (let k = 0; names.length && !(k && out.some((s) => s.bad < CLEAR[Math.min(k, 3) - 1])); k++) await Promise.all(names.splice(0, PAPERS[Math.min(k, 2)]).map(async (at) => {
+        const name = at.replace(/\/$/, '').split('/').pop()!, url = `${S2}${at}${name}.json`, j = await ask(url, (r) => r.json() as Promise<{ properties: Record<string, number | string> }>, {}, door(url, 0)).catch(() => null);
         if (!j) return;
         const q = j.properties;
         out.push({ base: S2 + at, zone, south, date: String(q.datetime ?? '').slice(0, 10), bad: Number(q['eo:cloud_cover'] ?? 100) + 0.8 * Number(q['s2:nodata_pixel_percentage'] ?? 0) });
@@ -124,32 +124,40 @@ export async function seen(frame: Frame, half: number, n: number, month: number,
   // the clearest of each square, then the second of each
   const order = [0, 1, 2].flatMap((k) => lots.map((l) => l[k]).filter((s) => s && s.bad < (k ? 40 : 90))).slice(0, most * 2);
   let used = 0, held = 0, spare: { rgb: Float32Array; got: number; date: string } | null = null; // (the clearest one with a cloud before the spot, for want of a better)
+  // what a picture has of the square: its points there, and where in them each point of the net lies
+  const K = 16, part = async (s: Scene) => {
+    const url = `${s.base}TCI.tif`, { levels, e0, n0 } = await head(url), l = [...levels].reverse().find((q) => q.cell <= fine) ?? levels[0];
+    // where each point of the square lies in the picture, on a coarse net
+    const X = new Float64Array((K + 1) ** 2), Y = new Float64Array((K + 1) ** 2);
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (let b = 0, o = 0; b <= K; b++) for (let a = 0; a <= K; a++, o++) {
+      const [e, m] = utm(s.zone, s.south, ...frame.spot(-half + (2 * half * a) / K, -half + (2 * half * b) / K));
+      X[o] = (e - e0) / l.cell - 0.5; Y[o] = (n0 - m) / l.cell - 0.5;
+      x0 = Math.min(x0, X[o]); x1 = Math.max(x1, X[o]); y0 = Math.min(y0, Y[o]); y1 = Math.max(y1, Y[o]);
+    }
+    const across = Math.ceil(l.w / l.side), cx0 = Math.max(0, Math.floor(x0)), cx1 = Math.min(l.w - 1, Math.ceil(x1) + 1), cy0 = Math.max(0, Math.floor(y0)), cy1 = Math.min(l.h - 1, Math.ceil(y1) + 1), W = cx1 - cx0 + 1, H = cy1 - cy0 + 1;
+    if (W < 2 || H < 2) return null;
+    const px = new Uint8Array(W * H * 3), jobs: Promise<void>[] = [];
+    for (let b = Math.floor(cy0 / l.side); b <= Math.floor(cy1 / l.side); b++) for (let a = Math.floor(cx0 / l.side); a <= Math.floor(cx1 / l.side); a++) {
+      jobs.push(square(url, l, b * across + a).then((t) => {
+        if (!t) return;
+        for (let y = Math.max(cy0, b * l.side); y <= Math.min(cy1, (b + 1) * l.side - 1); y++) {
+          const i0 = Math.max(cx0, a * l.side), i1 = Math.min(cx1, (a + 1) * l.side - 1), o = ((y - b * l.side) * l.side + (i0 - a * l.side)) * 3;
+          px.set(t.subarray(o, o + (i1 - i0 + 1) * 3), ((y - cy0) * W + i0 - cx0) * 3);
+        }
+      }));
+    }
+    await Promise.all(jobs);
+    return { px, X, Y, W, H, cx0, cy0 };
+  }, coming = new Map<Scene, ReturnType<typeof part>>(), fetched = (s: Scene): ReturnType<typeof part> => { let p = coming.get(s); if (!p) { coming.set(s, (p = part(s))); p.catch(() => null); } return p; };
+  // (far round the spot each square of the archive gives its own part, so that all of them are fetched at once: one after another they took three seconds over London)
+  if (spots.length > 1) order.slice(0, Math.min(most, lots.filter((l) => l.length).length)).forEach(fetched);
   for (const s of order) {
     if (left < n * n * 0.01 || used >= most) break;
-    const url = `${s.base}TCI.tif`;
     try {
-      const { levels, e0, n0 } = await head(url), l = [...levels].reverse().find((q) => q.cell <= fine) ?? levels[0];
-      // where each point of the square lies in the picture, on a coarse net
-      const K = 16, X = new Float64Array((K + 1) ** 2), Y = new Float64Array((K + 1) ** 2);
-      let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
-      for (let b = 0, o = 0; b <= K; b++) for (let a = 0; a <= K; a++, o++) {
-        const [e, m] = utm(s.zone, s.south, ...frame.spot(-half + (2 * half * a) / K, -half + (2 * half * b) / K));
-        X[o] = (e - e0) / l.cell - 0.5; Y[o] = (n0 - m) / l.cell - 0.5;
-        x0 = Math.min(x0, X[o]); x1 = Math.max(x1, X[o]); y0 = Math.min(y0, Y[o]); y1 = Math.max(y1, Y[o]);
-      }
-      const across = Math.ceil(l.w / l.side), cx0 = Math.max(0, Math.floor(x0)), cx1 = Math.min(l.w - 1, Math.ceil(x1) + 1), cy0 = Math.max(0, Math.floor(y0)), cy1 = Math.min(l.h - 1, Math.ceil(y1) + 1), W = cx1 - cx0 + 1, H = cy1 - cy0 + 1;
-      if (W < 2 || H < 2) continue;
-      const px = new Uint8Array(W * H * 3), jobs: Promise<void>[] = [];
-      for (let b = Math.floor(cy0 / l.side); b <= Math.floor(cy1 / l.side); b++) for (let a = Math.floor(cx0 / l.side); a <= Math.floor(cx1 / l.side); a++) {
-        jobs.push(square(url, l, b * across + a).then((t) => {
-          if (!t) return;
-          for (let y = Math.max(cy0, b * l.side); y <= Math.min(cy1, (b + 1) * l.side - 1); y++) {
-            const i0 = Math.max(cx0, a * l.side), i1 = Math.min(cx1, (a + 1) * l.side - 1), o = ((y - b * l.side) * l.side + (i0 - a * l.side)) * 3;
-            px.set(t.subarray(o, o + (i1 - i0 + 1) * 3), ((y - cy0) * W + i0 - cx0) * 3);
-          }
-        }));
-      }
-      await Promise.all(jobs);
+      const there = await fetched(s);
+      if (!there) continue;
+      const { px, X, Y, W, H, cx0, cy0 } = there;
       const was = rgb.slice();
       let got = 0;
       for (let j = 0, o = 0; j < n; j++) for (let i = 0; i < n; i++, o++) {
