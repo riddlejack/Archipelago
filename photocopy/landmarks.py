@@ -104,6 +104,7 @@ NEW = set("US CA AU NZ BR MX AE QA SA SG HK KR JP CN".split())
 # what a holy building with no more said of it most likely is, where it is not a church
 HERE = {**dict.fromkeys("MV PK BD AF IR IQ SY JO SA AE QA KW BH OM YE EG LY TN DZ MA EH MR ML NE TD SD SO DJ KM SN GM GN TR AZ UZ TM TJ KG KZ ID MY BN XK".split(), "mosque"),
         **dict.fromkeys("IN NP BT LK TH LA KH MM VN CN TW HK MO JP KR KP MN".split(), "temple"), "IL": "synagogue"}
+TILED_GATES = {"AT", "CH", "LI", "CZ", "DE", "HU", "SI", "SK", "PL", "LU"}
 EAST = re.compile(r"buddh|hindu|shiva|krishna|vishnu|ganesh|mandir|pagoda|zen\b|wat |shinto|sikh|jain|guru|taoist|confuc|dharma|dhamma|lama|tibet|[\u3040-\u9fff\uac00-\ud7af]", re.I)
 ZION = re.compile(r"israel|beth\b|shalom|sholom|emanu|sinai|zion|torah|jewish|hebrew|adath|shearith|b'?nai", re.I)
 GRAND = re.compile(r"palace|palazzo|palais|palast|palacio|capitol|parliament|court ?house|city hall|town ?hall|rathaus|opera|дворец|სასახლე", re.I)
@@ -265,6 +266,8 @@ def know(w, raw) -> dict[int, dict]:
             k = "canopy"
         if k is None and 0.2 < h <= 1.6 and c is None and any(q.get("dataset") == "OpenStreetMap" for q in p.get("sources") or []):
             k = "platform"
+        if k is None and c is None and s in (None, "civic") and p.get("name") and 14 <= A < 90 and h > 12 and slim > 2.4 and not p.get("num_floors") and cc in TILED_GATES:
+            k = "castle tower"  # the tower over a town's inner gate, whatever its name (Rothenburg's Roederbogen had been a house of six floors, five meters wide)
         if k is None and A < 40 and slim > 2.6 and s in (None, "civic", "monument") and p.get("roof_shape") == "pyramidal":
             k = "obelisk" if slim > 5 else None
         if k in ("church", "castle", "palace") and A < 9:
