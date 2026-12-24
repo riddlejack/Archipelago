@@ -23,16 +23,18 @@ from shapely.affinity import translate
 
 from . import facades as fa
 
-ROUND = {"plain": fa.NONE, "frame": fa.FRAME, "lintel": fa.LINTEL, "hood": fa.HOOD, "peak": fa.HOOD}
+ROUND = {"plain": fa.NONE, "frame": fa.FRAME, "lintel": fa.LINTEL, "hood": fa.HOOD, "peak": fa.HOOD, "bow": fa.HOOD}
 PAINT = {"black": 1, "rust": 2, "trim": 3}
+BOWED = .25  # in place of how its windows are arched: they are flat, and the hoods over them curved
 HEADS = {"flat": 0, "curved": 1, "round": 2}
 WORDS = {
     "house": "which: the start of its key, or LAT,LON", "family": "its kind, one of facades.FAMILIES", "height": "metres from the pavement to the top of the wall, cornice and all",
     "floor": "metres from one floor to the next", "ground": "metres from the pavement to the first floor above it", "bay": "metres from the middle of one window to the next",
-    "window": "[width, height, foot above the floor], metres", "heads": "flat, curved or round", "panes": "[across, up]", "hoods": "what is round a window: plain, frame, lintel, hood or peak",
+    "window": "[width, height, foot above the floor], metres", "heads": "flat, curved or round", "panes": "[across, up]", "hoods": "what is round a window: plain, frame, lintel, hood, peak or bow (a hood curved like a brow)",
     "wall": "colour, #rrggbb, as it is in plain daylight", "trim": "of the stone or iron round windows and doors", "sash": "of the window frames", "door": "of doors and shutters", "laid": "a wall material of the library, e.g. brick-buff-face",
     "roof": "colour of what covers it, as it is in plain daylight", "covered": "what covers its slopes: a roof material of the library, e.g. roof-slate",
     "cornice": "[how far it stands out, how tall], metres; 0 out: a bare strip of wall over the windows", "top": "colour of the cornice or that strip; a strip is brick where the colour is a brick's, render where it is a gray", "brackets": "true or false", "pediment": "arch: a round gable on the cornice",
+    "gable": "how a gable toward the street ends: plain (the roof itself), step, neck (between two carved wings), bell or spout, as in Holland and Flanders",
     "blind": "every how many windows one is bricked up", "blinds": "how many of its windows have a blind or a curtain drawn, 0 to 1", "stripes": "string courses of darker brick: true", "belts": "darker courses at the feet and heads of the windows: true", "frieze": "metres of smooth band right over the top windows, in the trim's colour", "arched": "which floor has round heads, counted from the top", "band": "0 to 1, how strong the line between floors is",
     "stairhead": "false: no box or tank stands on the roof", "escape": "a fire escape on the front: true or false, or true with its paint: black, rust or trim; for a corner house {\"east\": \"rust\"}, by where the front with it looks", "landing": "which window, counted from 0 at the left, the fire escape's landings begin at, or [first, last] of those they run past, or either by where the front looks", "shop": "true or false", "shops": "what the shops are, from left to right, each by its trade (DELI GROCERY, PHARMACY, BAR, SHOES ...) or as [trade, name on the sign]; for a corner house {\"north\": [...], \"west\": [...]}, by where each front looks", "stoop": "steps up to the door: true or false", "units": "0 to 1, windows with an air conditioner", "with": "the start of the key of the house next to it, when both are one building behind one front", "cross": "false: no cross on a church's spire", "moved": "[metres east, metres north] from where the map has it, half a metre or so",
     "gone": "true: it does not stand there",
@@ -150,6 +152,8 @@ def dressed(t: dict | None, f: fa.Family) -> fa.Family:
         n["arch"] = HEADS[q["heads"]]
     if "hoods" in q:
         n["surround"], n["peaked"] = ROUND[q["hoods"]], q["hoods"] == "peak"
+        if q["hoods"] == "bow" and not n.get("arch", f.arch):
+            n["arch"] = BOWED
     from . import facing
     for word, field in (("laid", "skin"), ("covered", "roof_skin")):
         if q.get(word) in facing.kinds():

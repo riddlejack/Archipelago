@@ -208,18 +208,18 @@ function crumbs(o: Built, L: Line, a: number, b: number): void {
 /** The river's own stones, round from their journey, where it laid them down with the earth: in the face, and on the heap at its foot. */
 function pebbles(o: Built, L: Line, a: number, b: number): void {
   const r = mulberry(L.id * 6101 + Math.round(a * 23)), v = new THREE.Vector3(), n = new THREE.Vector3(), turn = new THREE.Matrix4(), e = new THREE.Euler();
-  for (let i = 0, many = Math.round(26 * (b - a)); i < many; i++) {
+  for (let i = 0, many = Math.round(44 * (b - a)); i < many; i++) {
     const s = a + r() * (b - a), q = L.at(s), c = L.cut(s, true), low = r() < 0.4, k = low ? c.length - 7 + r() * 5 : 14 + r() ** 0.6 * 17, j = Math.min(c.length - 2, Math.floor(k));
     if (Math.min(s, L.long - s) < 0.6 || !low && wavy(s / 1.1, c[j][1] * 2.6, L.id + 41) < r() * 0.4 - 0.2) continue; // (in lenses)
-    const u = c[j][0] + (c[j + 1][0] - c[j][0]) * (k - j), y = c[j][1] + (c[j + 1][1] - c[j][1]) * (k - j), size = 0.014 + 0.062 * r() ** 2.6, own = r(), bed = own * 90, at = o.p.length / 3, PEBBLE = PEBBLES[size > 0.026 ? 1 : 0];
+    const u = c[j][0] + (c[j + 1][0] - c[j][0]) * (k - j), y = c[j][1] + (c[j + 1][1] - c[j][1]) * (k - j), size = 0.012 + 0.05 * r() ** 3.2, own = r(), bed = own * 90, at = o.p.length / 3, PEBBLE = PEBBLES[size > 0.026 ? 1 : 0];
     turn.makeRotationFromEuler(e.set((r() - 0.5) * 0.9, r() * 6.3, (r() - 0.5) * 0.9));
-    const wide = [1, 0.5 + 0.3 * r(), 0.7 + 0.3 * r()];
+    const wide = [1, 0.38 + 0.25 * r(), 0.6 + 0.3 * r()], sunk = size * (low ? 0.1 : 0.45 * r());
     for (let t = 0; t < PEBBLE.count; t++) {
       v.fromBufferAttribute(PEBBLE, t);
-      const m = size * (1 + 0.22 * wavy(v.x * 1.1 + bed, v.y * 1.1 + v.z * 0.9, 37));
+      const m = size * (1 + 0.5 * wavy(v.x * 1.1 + bed, v.y * 1.1 + v.z * 0.9, 37) - 0.12 * Math.max(Math.abs(v.x), Math.abs(v.y), Math.abs(v.z)));
       n.set(v.x / wide[0], v.y / wide[1], v.z / wide[2]).normalize().applyMatrix4(turn);
       v.set(v.x * wide[0], v.y * wide[1], v.z * wide[2]).applyMatrix4(turn).multiplyScalar(m);
-      o.p.push(q.x + q.ox * u + v.x, y + (low ? size * 0.25 : 0) + v.y, q.z + q.oz * u + v.z);
+      o.p.push(q.x + q.ox * (u - sunk) + v.x, y + (low ? size * 0.15 : 0) + v.y, q.z + q.oz * (u - sunk) + v.z);
       o.n.push(n.x, n.y, n.z);
       o.w.push(CLOD, own, 2 + own, 0.95 - 0.45 * smooth(0.3, -0.7, v.y / size));
       o.idx.push(at + t);
@@ -268,7 +268,7 @@ function skin(ground: PlantGround, lying: Floor | null): THREE.MeshStandardNodeM
     col.assign(mix(col, vec3(0.17, 0.125, 0.085), net(1.1, 0.4).max(net(2.3, -0.8)).mul(smoothstep(0.42, 0.10, deep)).mul(oneMinus(flat)).mul(oneMinus(clod)).mul(0.55)));
     // a stone keeps to its own colour, with the earth it lay in on it: greys, a few browns, one in ten white
     const stone = step(1.5, deep).mul(clod).toVar(), which = fract(what.y.mul(17.3)).toVar(), dirt = smoothstep(0.35, 0.62, broad.r.mul(0.4).add(fine.g.mul(0.6)));
-    const bare = mix(mix(vec3(0.13, 0.13, 0.125), vec3(0.27, 0.255, 0.23), fract(what.y.mul(5.7))), vec3(0.24, 0.175, 0.13), step(0.75, which)).toVar();
+    const bare = mix(mix(vec3(0.17, 0.167, 0.155), vec3(0.34, 0.32, 0.285), fract(what.y.mul(5.7))), vec3(0.24, 0.175, 0.13), step(0.75, which)).toVar();
     col.assign(mix(col, mix(mix(bare, vec3(0.5, 0.48, 0.44), step(0.92, which)).mul(fine.r.mul(0.5).add(0.75)), col, dirt.mul(0.7)), stone));
     lean.mulAssign(oneMinus(stone.mul(0.85)));
     // roots are brown, dead wood grey

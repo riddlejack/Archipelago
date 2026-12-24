@@ -13,7 +13,7 @@ import math
 import numpy as np
 
 from . import facades as fa
-from . import fronts, library, rooftops
+from . import flanks, fronts, library, rooftops
 
 PACK = "build"
 QUARRY = "masonry"  # cut stone and scanned walls (library/make/masonry.py), a pack of its own: whom each of them is for, as build.json says it of its own
@@ -85,6 +85,7 @@ def dress(w, doc: dict, out) -> int:
     m, faces = w.data.get("buildings"), w.data.get("faces")
     if not m or not faces or not (library.HOME / PACK / f"{PACK}.json").is_file():
         return 0
+    flanks.whole(m)
     F, cc = m["facts"][:, :BUILT], w.place.get("cc") or ""
     lo, hi = (np.array([s[i:i + 3] for s in m["spans"]], float) for i in (3, 6))
     mid, size = (lo + hi) / 2, hi - lo
@@ -105,6 +106,11 @@ def dress(w, doc: dict, out) -> int:
             want[side].append((skin, fit))
             if fit:
                 much[fit[0]] = much.get(fit[0], 0) + share
+    # the sides and backs of houses in a row are of common brick, whatever the front is of
+    bare = {i: (c, suited("brick", "tenement" if cc in ("US", "CA") else faces[i], cc, 1890, tuple(round(v, 2) for v in c))) for i, c in flanks.of(m, faces, cc).items()}
+    for i, (_, fit) in bare.items():
+        if fit:
+            much[fit[0]] = much.get(fit[0], 0) + .4 * seen[i]
     total = sum(much.values()) or 1
     held = [k for k in sorted(much, key=lambda k: -much[k]) if much[k] >= LEAST * total][:MOST]
     all_ = kinds()
@@ -147,6 +153,10 @@ def dress(w, doc: dict, out) -> int:
     paired = {int(at[q["id"]][0]) for q in lent["list"] if q["id"] in WHOLE and len(q["sizes"]) > 1}  # less than no metres a tile says that the next layer is the same stone uncut
     for i in range(len(F)):
         T[i, 12:16] = T[i, :4] * (1, -1 if int(T[i, 0]) in paired else 1, 1, 1) if F[i, 15] >= 3 and SKINS.get(int(F[i, 3])) == "ashlar" and T[i, 0] else [grain[0], *(grain[1][k] for k in ("metres", "depth", "level"))] if grain and SKINS.get(int(F[i, 3])) not in ("clapboard", "deck") else 0  # painted boards are planed smooth
+    grits = at.get(GRIT.get("brick", "grit-stone") or "")
+    laid = {i: [at[k][0], *(at[k][1][q] for q in ("metres", "depth", "level")), *((grits[0], grits[1]["metres"]) if grits else (0, 1))]
+            for i, (_, fit) in bare.items() if (k := next((k for k in fit if k in at), None))}
+    F, T = flanks.split(m, F, T, {i: c for i, (c, _) in bare.items()}, laid)
     m["facts"] = np.hstack([F, T])
     doc["facing"] = lent | ({"foot": foot} if foot else {})
     w.note("what walls and roofs are made of", "inferred", "", "by country, kind of building and its age: " + ", ".join(all_[k]["name"].split(",")[0].lower() for k in held))
