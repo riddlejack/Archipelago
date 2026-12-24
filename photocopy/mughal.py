@@ -412,6 +412,15 @@ def _crown(M, c, r: float, y: float, tall: float, stone, fine: bool, high: float
                 o.pane(M, [(c[0] + u, mid + v, c[1] + face * .02 * R) for u, v in (rim[i], rim[i + 1], hollow[i + 1], hollow[i])], BLANK, (c[0], mid, c[1] + face * 1e3))
 
 
+def _shell(M, c, line, sides: int):
+    """A dome turned from its outline."""
+    first = len(M.F)
+    o.lathe(M, c, line, sides, BLANK, sweep=o.TAU, crease=1.2)
+    if M.wear[BLANK][0] == K.MARBLE:  # its courses keep their height along the curve: laid by the metres they climb, they would be ribbons near the top
+        way = np.r_[0, np.cumsum([math.dist(a, b) for a, b in zip(line, line[1:])])]
+        M.F[first:] = (-5e4 - np.interp([q[1] for q in M.P[first:]], [q[1] for q in line], way)).tolist()
+
+
 def _cupola(M, p: dict) -> tuple[float, float]:
     x, y, z = (float(v) for v in p.get("at", (0, 0, 0)))
     r, h, d, stone = float(p["wide"]) / 2, float(p["tall"]), float(p.get("drum", 0)), M.wear[BLANK]
@@ -436,7 +445,7 @@ def _cupola(M, p: dict) -> tuple[float, float]:
             M.wear = {BLANK: stone, TRIM: stone}
         for k, w in ((.0, .05),) if r > 8 and d > 6 else ((.0, .05), (max(.58, 1 - 3.9 / d), .025), (.975, .022)):  # (the last one no more than a bead: dome and drum are one line)
             o.lathe(M, (x, z), [(.93 * r, y + k * d), ((.93 + w) * r, y + k * d + .1 * w * r), ((.93 + w) * r, y + k * d + .5 * w * r), (.93 * r, y + k * d + .7 * w * r)], n, BLANK, sweep=o.TAU)
-    o.lathe(M, (x, z), bulb(r, y + d, h, 26 if r > 8 else 18 if r > 2.5 else 12 if r > 1 else 8), n, BLANK, sweep=o.TAU, crease=1.2)
+    _shell(M, (x, z), bulb(r, y + d, h, 26 if r > 8 else 18 if r > 2.5 else 12 if r > 1 else 8), n)
     _crown(M, (x, z), r, y + d + h, float(p.get("finial", .28 * h)), stone, r > 1.5, h)
     return x, z
 
@@ -510,6 +519,6 @@ def _chattri(M, p: dict) -> tuple[float, float]:
     o.slab(M, ring(R * .97), y + .46 * H, y + .53 * H, BLANK)
     M.wear = {BLANK: top, TRIM: top}
     rd = .93 * R
-    o.lathe(M, (x, z), bulb(rd, y + .53 * H, .47 * H, 13 if fine else 9), 32 if R > 4 else 18 if fine else 12, BLANK, sweep=o.TAU, crease=1.2)
+    _shell(M, (x, z), bulb(rd, y + .53 * H, .47 * H, 13 if fine else 9), 32 if R > 4 else 18 if fine else 12)
     _crown(M, (x, z), rd, y + H, float(p.get("finial", .16 * H)), top, fine, .47 * H)
     return x, z
