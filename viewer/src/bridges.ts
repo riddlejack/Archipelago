@@ -413,12 +413,12 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
         const beds = texture(noiseTexture(), vec2(u.div(9.1).add(id.mul(5)), v.div(1.37).add(id2.mul(7)))).b.sub(0.5).toVar(), soft = at(1.9, 0.9, 0.62).r.sub(0.5).toVar();
         const nearer = smoothstep(0.006, 0.0015, px).toVar(), strung = smoothstep(0.50, 0.66, texture(noiseTexture(), vec2(u.div(3.7).add(id2.mul(5)), v.div(0.43).add(id.mul(3)))).b.mul(0.7).add(at(0.9, 0.7, 0.85).g.mul(0.3))).toVar();
         const pith = (du: number, dv: number): N => { const a = u.add(du), b = v.add(dv); return texture(noiseTexture(), vec2(a.div(0.23).add(id2), b.div(0.094).add(id))).b.mul(0.62).add(texture(noiseTexture(), vec2(a.div(0.13).add(id), b.div(0.061).add(id2))).b.mul(0.38)); };
-        const sunk = (h: N): N => smoothstep(0.60, 0.72, h.add(strung.mul(0.13)).sub(0.045)); // 0 on the face, 1 at the bottom of a hole
+        const sunk = (h: N): N => smoothstep(0.60, 0.72, h.add(strung.mul(0.15)).sub(0.135)); // 0 on the face, 1 at the bottom of a hole
         const pit = sunk(pith(0, 0)).toVar(), slopeU = sunk(pith(0.0025, 0)).sub(pit), slopeV = sunk(pith(0, 0.0025)).sub(pit);
         col.mulAssign(beds.mul(0.22).mul(some).add(1)).mulAssign(soft.mul(0.22).mul(near).add(1)).mulAssign(oneMinus(pit.mul(0.30).mul(nearer)));
-        col.mulAssign(oneMinus(strung.mul(0.07).mul(near).mul(oneMinus(nearer)))); // (from further off only their shade is left)
+        col.mulAssign(oneMinus(strung.mul(0.04).mul(near).mul(oneMinus(nearer)))); // (from further off only their shade is left)
         ao.mulAssign(oneMinus(pit.mul(0.55).mul(nearer)));
-        tilt.addAssign(vec2(rag.mul(0.10), beds.mul(0.35)).mul(near)).addAssign(vec2(slopeU, slopeV).mul(1.5).mul(nearer));
+        tilt.addAssign(vec2(rag.mul(0.10), beds.mul(0.35)).mul(near)).addAssign(vec2(slopeU, slopeV).mul(0.9).mul(nearer));
         rough.assign(0.92);
       });
       If(stuff.equal(LICHEN).and(roman.lessThan(0.5)), () => { // centuries of rain and heat: a black crust on all that faces the sky, down from every ledge in tongues, and pale rings of lichen on it; what hangs over stays bare
