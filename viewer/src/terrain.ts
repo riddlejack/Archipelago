@@ -15,7 +15,7 @@ import type { Grain } from './grain';
 import { FOR_KEPT, FOR_LIVE, FOR_MIRROR, SunMaps } from './sun-maps';
 import { lampLight, thrownLight } from './lamplight';
 import { fill as buried } from './snow';
-import type { Floor } from './floor';
+import { WALKED, worn, type Floor } from './floor';
 import { GroundLight } from './leaf-light';
 import { loadStone, readStone, type StoneDoc } from './stone';
 import { aside } from './aside';
@@ -97,6 +97,7 @@ class RingMesh {
 
     const mat = new THREE.MeshStandardNodeMaterial();
     mat.userData.snow = 'open';
+    mat.name = `ground${index}${ring === skin ? '' : 'sheet'}`; // (what tools/limits.mjs and the graphics card's own complaints call it)
     const patch = attribute('cellAt', 'vec4') as N;
     const xz = patch.xy.add(positionLocal.xz.mul(patch.z));
     mat.positionNode = Fn(() => {
@@ -111,7 +112,8 @@ class RingMesh {
       }
       return vec3(w.x, h.sub(positionLocal.y.mul(patch.z.mul(0.04).add(0.3))), w.y);
     })();
-    groundMaterial(mat, this, colour, normals(lie.normal, n), layers, marks, bed, finer, crisp, index > 0 ? stone : null, index > 0 ? afar : null, index > 1 ? null : floor_, index < 3 ? grain : null, afar);
+    // (what lies on the ground goes one ring further out than it did, but not beside the photographed stone: that would be more than sixteen textures)
+    groundMaterial(mat, this, colour, normals(lie.normal, n), layers, marks, bed, finer, crisp, index > 0 ? stone : null, index > 0 ? afar : null, index > 1 || (index === 1 && stone) ? null : floor_, index < 3 ? grain : null, afar);
     this.mesh = new THREE.Mesh(this.seen.geo, mat);
     this.mesh.frustumCulled = false;
     this.mesh.receiveShadow = true;
@@ -317,12 +319,26 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     // (beyond the near ring what lies on the ground is looked up only about the eye: most of it is seen from far off)
     const still = float(1).toVar(), by = (is: N): N => (g.index === 0 ? is : is.and(still.greaterThan(0.001)));
     if (g.index > 0) still.assign(smoothstep(260, 120, dist));
+    // the gravel of a road's shoulder is crushed fine
+    const wayside = float(0).toVar();
+    if (lying?.verges && g.index === 0) If(max(step(abs(main.sub(7)), 0.5), step(abs(other.sub(7)), 0.5)).mul(near_).greaterThan(0.003), () => {
+      for (let q = 0; q < 8; q++) {
+        const r = q % 2 ? 4 : 2, at = uv.add(vec2(Math.cos(q * 0.785) * r, Math.sin(q * 0.785) * r).div(half * 2));
+        wayside.assign(max(wayside, step(abs(textureLoad(g.classTex, ivec2(floor(at.mul(cn))).clamp(ivec2(0), ivec2(cn - 1)), int(0)).r.mul(255).sub(3)), 0.5)));
+      }
+    });
     const layer = (cls: N, on: N) => {
       const tint = vec3(0).toVar(), rel = vec4(0).toVar(), rough = float(0).toVar(), high = float(0.5).toVar(), self = vec4(0).toVar();
       If(on, () => {
         const q = select(abs(cls.sub(11)).lessThan(0.5), float(bed), cls).toVar(); // a bed is the sand or the stones of its shore
         const s = tiles.element(int(q)).toVar();
         const old = (i: number, share: N) => {
+          if (g.index > 1 ? grain : g.index > 0 && lying && grain) { // (rock, snow and what lies on the ground have taken the two places these would need: no more than a speckle is left for roads and squares out there)
+            const n = texture(noiseTexture(), spots[i].div(0.83)).rgb;
+            tint.addAssign(n.g.sub(0.5).mul(0.5).add(n.b.sub(0.5).mul(0.3)).mul(near).add(1).mul(share));
+            rough.addAssign(share.mul(0.9));
+            return;
+          }
           const cuv = spots[i].div(s), gx = sx[i].div(s), gy = sy[i].div(s);
           const A = sampleLayer(L, cuv, int(q), [gx, gy]);
           const B = sampleLayer(L, cuv.mul(0.137).add(0.31), int(q), [gx.mul(0.137), gy.mul(0.137)]);
@@ -334,7 +350,7 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
         If(oneMinus(steep).greaterThan(0.004), () => {
           if (!lying) return old(0, oneMinus(steep));
           If(by(lying.lies(q).greaterThan(0.5)), () => {
-            const g = lying.read(q, p.xz, dx.xz, dy.xz, ray), share = oneMinus(steep);
+            const e = lying.verges ? lying.verge(q, wayside).toVar() : q, g = lying.read(e, p.xz, dx.xz, dy.xz, ray), share = oneMinus(steep);
             tint.addAssign(mix(vec3(1), g.tint.mul(mix(vec3(0.42, 0.46, 0.55), vec3(1), g.lit)).mul(mix(float(1), lying.shade(q), shaded)), still).mul(share)); // (what the sun cannot reach has the sky)
             rel.addAssign(vec4(g.lean.mul(share).mul(still), 0, 0));
             rough.addAssign(g.rough.mul(share));
@@ -394,6 +410,14 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     // over a wood the picture from above shows crowns; what lies beneath them has a colour of its own
     const base = finer ? finer.colour(p.xz, seen) : seen;
     const col = (lying ? mix(mix(base, M.self.rgb, M.self.a), mix(base, O.self.rgb, O.self.a), k) : base).mul(tint).mul(big).toVar();
+    // worn turf shows the earth that feet have dried, paler and browner than what lies in the dark under a closed one
+    if (lying) {
+      const walked = same(float(1)).mul(shaded).mul(smoothstep(0.95, 1.10, seen.g.div(max(seen.r, 0.004)))).toVar();
+      If(walked.greaterThan(0.01), () => {
+        const on = worn(texture(noiseTexture(), p.xz.div(WALKED.wide).add(WALKED.on)), texture(noiseTexture(), p.xz.div(WALKED.fine))).mul(walked);
+        col.assign(mix(col, vec3(1.32, 0.98, 0.66).mul(col.dot(vec3(0.3, 0.6, 0.1)).mul(1.7).clamp(0.05, 0.13)), on.mul(0.85)));
+      });
+    }
     // gravel is stone, whatever little grows in it that the picture from the air has mixed with it: green in it goes grey,
     // while the warm rubble of a sandstone or an ochre limestone keeps its rock's own hue
     const stones = step(abs(here.sub(7)), 0.5).toVar();
