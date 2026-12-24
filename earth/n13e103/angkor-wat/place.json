@@ -116,9 +116,9 @@
       {"of": "stone", "colour": "#9a917f", "stones": 0.55, "is": "gallery", "from": [187.9, -24.0], "to": [187.9, 24.0], "foot": 4.6, "wide": 5.2, "tall": 6.0, "sides": ["windows", "windows"], "aisle": [0, 0], "dark": "#57514a", "every": 4.8},
       {"of": "stone", "colour": "#9a917f", "stones": 0.55, "is": "stair", "size": [3.4, 3.5999999999999996, 3.4], "at": [198.3, 1.0, 0.0], "cheeks": 1.4, "turn": -90}
     ]},
-    {"thing": "Great terrace of Angkor Wat", "at": "13.411909,103.866935", "why": "the low terrace of laterite the temple stands on, 1 m over the lawns", "parts": [
-      {"of": "stone", "colour": "#8d6a52", "stones": 0.55, "is": "podium", "line": [[-150.0, -182.0], [128.0, -182.0], [128.0, 62.0], [-150.0, 62.0]], "foot": -0.4, "tall": 1.4, "plain": true},
-      {"is": "ground", "line": [[-200.0, -210.0], [170.0, -210.0], [170.0, 90.0], [-200.0, 90.0]], "foot": 0, "soft": 25}
+    {"thing": "Great terrace of Angkor Wat", "at": "13.412451,103.864516", "why": "the low terrace of laterite the temple stands on, 1 m over the lawns. The survey took the roofs for ground: the temple stands level with the causeway, from where this is told", "parts": [
+      {"of": "stone", "colour": "#8d6a52", "stones": 0.55, "is": "podium", "line": [[112.0, -122.0], [390.0, -122.0], [390.0, 122.0], [112.0, 122.0]], "foot": -0.4, "tall": 1.4, "plain": true},
+      {"is": "ground", "line": [[57.0, -150.0], [398.0, -150.0], [398.0, 150.0], [57.0, 150.0]], "foot": 0, "soft": 25}
     ]},
     {"thing": "Library of Angkor Wat, inner north", "at": "13.412903,103.866104", "instead": true, "why": "a nave and two aisles on a high moulded base, stairs on four sides", "parts": [
       {"of": "stone", "colour": "#9a917f", "stones": 0.55, "is": "podium", "line": [[-4.6, -8.5], [4.6, -8.5], [4.6, -4.6], [11.0, -4.6], [11.0, 4.6], [4.6, 4.6], [4.6, 8.5], [-4.6, 8.5], [-4.6, 4.6], [-11.0, 4.6], [-11.0, -4.6], [-4.6, -4.6]], "foot": 1.0, "tall": 3.4, "steps": 1, "inward": 0.2},

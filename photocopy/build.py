@@ -557,6 +557,12 @@ def _classes(w: World):
             m = walls & (k == surface.ROCK)
             c[m] = (c[m] * .3 + c[m].mean(1, keepdims=True) * .7) * .72
         c = talus.paint(w, r, surface.bare_edges(c, k, grid.cell), k)
+        for q in w.data.get("grounds") or [] if r == 0 else []:  # sand, earth or gravel that somebody told the colour of: from above it was half shade
+            if q.get("colour") and q["laid"] in ("sand", "dirt", "gravel"):
+                m = surface.rasterize([(q["geom"], 1)], grid) > 0
+                if m.any():
+                    light = c[m] @ np.array([.3, .6, .1], np.float32)
+                    c[m] = B.fa.linear(q["colour"]) * np.clip(light / max(float(np.median(light)), 1e-3), .8, 1.25)[:, None]
         if r == 0:
             c = garden.dig(w, k, grid, plants.shores(w, k, plants.floor(w, k, cliffs.pale(w, c))))
         K.append(k)

@@ -43,6 +43,19 @@ the colours of the glass and of the bands. Stone towers of the twenties have pie
 
     letters the name on a sign: `says` in capitals, `tall`, `at` [x, y, z] the middle of its foot, `wide` and `deep` a stroke; "down": true writes it downward.
             It may say only words of the place's own name; whatever else a sign says is left out.
+    statue  a robed figure `tall` high on a low block, the middle of its foot on `at` [x, y, z], one of the library's: `which`
+    ground  makes no stone but shapes the land: inside the outline `line` it lies `foot` above the ground at `at`, by `soft` metres of slope at its edge.
+            `only` "up" or "down" leaves alone what is higher or lower already, `wild` makes it uneven by so many metres, as natural rock is. For a terrace,
+            a court cut into a hill, a gorge the survey was too coarse to see. Cliffs, roads and water follow the shaped ground
+
+Whole kinds of building that stand in many places have words of their own:
+
+    amphitheatre   a Roman one, whole or in ruins, from its two ovals and its number of bays: arena.py
+    iwan, chattri, cupola    the great niche, the domed kiosk and the swelling dome of Mughal India and Persia: mughal.py
+    podium, gallery, prasat, stair    platform, vaulted gallery, lotus tower and steep stair of the Khmer: khmer.py
+
+and stuffs: "marble" (slabs rubbed smooth, pale or red; `stones` a course's height, 2.5 more for joints laid in black), "inlay" (writing, vines or a
+cresting let into it), "lattice" (a pierced marble screen) and "carved" (stone cut all over in low relief).
 """
 
 from __future__ import annotations
@@ -923,7 +936,8 @@ def covered(w, shape, name: str | None = None) -> bool:
     if name and any(name.lower() in str(t.get("thing", "")).lower() and at.distance(shapely.Point(*_spot(w, t))) < 40 for t in said(w)):
         return True  # a large sculpture on three thin feet may have its point well outside them
     # (a row of spouts down the middle of a canal does not stand in the place of the canal)
-    return any(shape.area < 2.5 * hull.area and (hull.intersects(shape) and (hull.contains(at) or hull.intersection(shape).area > .5 * shape.area > 0) or hull.area < 400 and hull.distance(at) < 6) for hull, *_ in grounds(w))
+    much = lambda hull: hull.intersection(shape).area / shape.area if shape.area > 0 else 1.0
+    return any(hull.intersects(shape) and much(hull) > (.35 if hull.contains(at) else .5) or hull.area < 400 and hull.distance(at) < 6 and shape.area < 2.5 * hull.area for hull, *_ in grounds(w))
 
 
 def bare(w) -> list:

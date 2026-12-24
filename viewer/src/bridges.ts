@@ -297,7 +297,16 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
       // In the shade, and under a grey sky, nothing hangs out over a joint sharply enough to blacken it: the courses run together
       const sunny = smoothstep(0.02, 0.30, dot(n, sky.sunDir)).mul(smoothstep(0.98, 0.7, sky.cover)).toVar();
       run.assign(mix(run, float(0.45), afar.mul(0.7))); // (thin runs of rain are lost at that distance, and would only comb the stone)
-      run.assign(mix(run, texture(noiseTexture(), vec2(u.div(12.7).add(0.37), v.div(31))).b, oneMinus(max(rock, rubble)).mul(0.78))); // (down a smooth wall they run together into broad ones: fine ones look like the grain of wood)
+      run.assign(mix(run, texture(noiseTexture(), vec2(u.div(12.7).add(0.37), v.div(31))).b, max(oneMinus(max(rock, rubble)), oneMinus(laid)).mul(0.78))); // (down a smooth wall they run together into broad ones: fine ones look like the grain of wood)
+      // red sandstone that was carved where it stands, or left standing: its beds show as bands, from cream to plum, that swing up and down
+      const living = oneMinus(laid).mul(oneMinus(max(brick, rubble))).mul(smoothstep(2.1, 2.9, tone.r.div(max(tone.b, 0.02)))).toVar();
+      If(living.greaterThan(0.01), () => {
+        const sway = texture(noiseTexture(), vec2(u.div(23), v.div(31))).rg.sub(0.5).toVar(), h = p.y.add(sway.x.mul(3.4)).add(p.x.add(p.z).mul(0.045)).toVar();
+        const thick = texture(noiseTexture(), vec2(u.div(97), h.div(8.3))).r, thin = texture(noiseTexture(), vec2(u.div(61), h.div(2.1))).g, veins = texture(noiseTexture(), vec2(u.div(37), h.div(0.53))).b.sub(0.5).mul(smoothstep(0.08, 0.02, px));
+        const band = thick.mul(0.5).add(thin.mul(0.5)).add(veins.mul(0.25)).toVar();
+        col.mulAssign(mix(vec3(1), mix(vec3(0.72, 0.60, 0.60), vec3(1.16, 1.24, 1.26), smoothstep(0.34, 0.66, band)), living.mul(0.62)));
+        run.assign(mix(run, float(0.45), living.mul(0.5)));
+      });
       // From afar the upright joints of rough stone close up, and of the level ones only stretches show, where the course over them hangs out
       const dash = texture(noiseTexture(), vec2(u.div(14).add(row.mul(0.377)), row.mul(0.219))).r.mul(0.55).add(texture(noiseTexture(), vec2(u.div(7.3).add(row.mul(0.713)), row.mul(0.131))).r.mul(0.45)).toVar();
       const cut = (e: N): N => clamp(wide.sub(e).add(px.mul(0.5)).div(px), 0, 1), joint = max(cut(ey).mul(mix(float(1), smoothstep(0.44, 0.58, dash), afar)), cut(ex).mul(oneMinus(afar.mul(select(id2.greaterThan(0.45), float(0.05), float(0.5)))))).mul(seen).mul(near).toVar();

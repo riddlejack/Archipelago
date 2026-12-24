@@ -1,7 +1,7 @@
 // A place file's things alone, plainly lit, in seconds and before any world is built: for whoever is telling a landmark in parts.
 //   node tools/things.mjs ../earth/n41e012/colosseum/place.json /tmp/a.jpg "x,y,z,yaw,pitch,vfov" ...
 // Metres east, up and south of the place's first thing, as on the map; yaw 0 looks north, 90 east. --turned counts in that thing's own axes instead (0 looks at its
-// front). --size 1600x1000, --sun azimuth,height, --only WORD (the things whose name has it), --ground colour, --beside photo.jpg (put to the left of each).
+// front). --size 1600x1000, --sun azimuth,height, --only WORD (the things whose name has it), --ground colour.
 import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
 import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';

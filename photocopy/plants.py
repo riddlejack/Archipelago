@@ -430,6 +430,7 @@ def ground(w) -> tuple[np.ndarray, int]:
         n = int(((out > 0) & (out >= ndimage.maximum_filter(out, 3))).sum())
     cut = [(f.geom, 1) for f in w.data.get("near", {}).get("land_use", []) + w.data.get("near", {}).get("land", [])
            if (f.props.get("class") or f.props.get("subtype")) in MOWN_USE and f.geom.geom_type in ("Polygon", "MultiPolygon")]
+    cut += [(q["geom"], 1) for q in w.data.get("grounds") or [] if q["laid"] == "grass"]  # and a lawn that somebody told of
     if cut:
         out[(rasterize(cut, g) > 0) & (out < 60)] = 254
     foot = [(p.buffer(.7), 1) for p, _, near in w.data.get("footprints", []) if near]
@@ -441,6 +442,8 @@ def ground(w) -> tuple[np.ndarray, int]:
         town = ndimage.uniform_filter(built.astype(np.float32), max(3, round(90 / g.cell))) > .14
         out[town & (ndimage.distance_transform_edt(~built) * g.cell < 22) & (out < 60)] = 254
         out[built] = 255
+    if trodden := [(q["geom"], 1) for q in w.data.get("grounds") or [] if q["laid"] in ("sand", "dirt", "gravel")]:
+        out[(rasterize(trodden, g) > 0) & (out < 60)] = 255  # somebody has seen it bare
     if walks := w.data.get("walks"):  # laid brick by brick, finer than the ground's classes know
         out[rasterize([(q.buffer(.15), 1) for q in walks], g) > 0] = 255
     return out, n

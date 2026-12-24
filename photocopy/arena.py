@@ -467,6 +467,7 @@ class Arena:
         gate = {0, n // 2} | ({n // 4, n // 4 * 3} if n % 4 == 0 else set())
         up2 = y1 + (y2 - y1) * .62  # how high the seats lean against the second ring
         low = y1 * .60
+        whole, rise0 = seats > 0 and len(up) == n, float(foot[min(2, len(S))]) - .6
         for k in range(n):
             stone = {BLANK: self.stone, TRIM: self.stone}
             brick = {BLANK: self.core, TRIM: self.core}
@@ -474,6 +475,22 @@ class Arena:
             # the second ring, two storeys of arches and a wall of brick over them
             M.wear = stone
             self.arched(k, r1, r1 + t1, 0, y1, aw, .2, y1 * .66, 9, ring=(.4, .07), back=brick)
+            if seats > 0 and k not in gate:  # what carries the seats is solid behind the first two rings: nobody looks through it to the sand
+                p0, p1, away = self.q(k, r2), self.q(k + 1, r2), self.q(k, r2 + 5)
+                s_, top_ = (thick, rise0) if whole else (r1 + t1, podium + (inner - 1.1 - podium) * seats)
+                h_ = top_ + (podium - top_) * (r2 - s_) / (self.deep - .8 - s_) - .45  # up to the seats' underside
+                M.wear = brick
+                self.quad([(p0[0], -.2, p0[1]), (p1[0], -.2, p1[1]), (p1[0], h_, p1[1]), (p0[0], h_, p0[1])], (away[0], y1, away[1]))
+            if whole:  # the seats run on over it to the outer wall, and what is seen through the upper arches is the wall under them
+                at = lambda s_: rise0 + (podium - rise0) * (s_ - thick) / (self.deep - .8 - thick)
+                p0, p1 = (self.q(j, r1) for j in (k, k + 1))
+                self.quad([(p0[0], y1, p0[1]), (p1[0], y1, p1[1]), (p1[0], at(r1), p1[1]), (p0[0], at(r1), p0[1])], (*(self.q(k, r1 + 5)[:1]), y1, self.q(k, r1 + 5)[1]))
+                v = [self.q(k, thick - .1), self.q(k + 1, thick - .1), self.q(k + 1, r1), self.q(k, r1)]
+                self.quad([(v[0][0], rise0 - .5, v[0][1]), (v[1][0], rise0 - .5, v[1][1]), (v[2][0], at(r1) - .5, v[2][1]), (v[3][0], at(r1) - .5, v[3][1])], (v[0][0], rise0 + 40, v[0][1]))
+                self.string(k, r1, y1 - .75)
+                M.wear = stone
+                self.rows(k, thick - .05, self.deep - .8, rise0, podium, int((self.deep - thick) / .76))
+                continue
             self.arched(k, r1, r1 + t1, y1, y2, aw, y1 + .9, (y2 - y1) * .60, 9, ring=(.4, .07) if k % 3 else None, back=brick)
             for y in (y1, y2):
                 self.string(k, r1, y - .75)
@@ -483,9 +500,14 @@ class Arena:
                 self.solid(k, r1 + .08, r1 + t1 - .3, y2, tops, (1.5, 1.9, y2 + (inner - y2) * .52) if k % 2 else (1.1, 1.3, y2 + (inner - y2) * .45) if wild[k, 1] > .5 else None)
             # what carries the upper seats
             has = any(self.within(k, v) for v in vaults) if vaults is not None else soft[k] > ruin * .55
-            if seats > 0:
-                self.rows(k, r1 + t1, r3, up2 + 2.0 * seats, podium + (low - podium) * .2, int((r3 - r1) / .72))
-                self.rows(k, r3, self.deep - .8, podium + (low - podium) * .2 - .5, podium, max(int((self.deep - r3) / .72), 2))
+            if seats > 0:  # one slope, from the wall down to the sand
+                high_, foot_ = podium + (inner - 1.1 - podium) * seats, r1 + t1
+                self.rows(k, foot_, self.deep - .8, high_, podium, int((self.deep - foot_) / .76))
+                M.wear = brick
+                p0, p1, p2, p3 = self.q(k, foot_), self.q(k + 1, foot_), self.q(k + 1, foot_ + 3.2), self.q(k, foot_ + 3.2)
+                y_ = high_ + (podium - high_) * 3.2 / (self.deep - .8 - foot_) - .5
+                self.quad([(p0[0], high_ - .5, p0[1]), (p1[0], high_ - .5, p1[1]), (p2[0], y_, p2[1]), (p3[0], y_, p3[1])], (p0[0], high_ + 40, p0[1]))
+                self.quad([(p3[0], y1, p3[1]), (p2[0], y1, p2[1]), (p2[0], y_, p2[1]), (p3[0], y_, p3[1])], (*self.q(k, foot_ + 9)[:1], y1, self.q(k, foot_ + 9)[1]))
             else:
                 h1, h2 = up2 + .8, y1 + 1.4
                 M.wear = {BLANK: self.rough, TRIM: self.rough}
