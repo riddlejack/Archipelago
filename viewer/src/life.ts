@@ -22,6 +22,8 @@ export interface Species {
   on: string; dress: Record<string, C3>;
   air?: 'soar' | 'loop' | 'dart' | 'line' | null; rest?: number; /** how many of those that rest do so in a tree */ perch?: number; female?: Record<string, C3>;
   horns?: string; male?: { size: number; count: number; horns?: string }; marks?: Marks; /** out only at the edge of the trees */ shade?: boolean;
+  /** the share of them that lie down, chewing */ lying?: number; /** the young of the year: how many, and their size beside the grown */ young?: { count: number; size: number };
+  /** coats of other colours that run among them: what share, which */ coats?: [number, C3][];
 }
 export interface LifeDoc { seed: number; species: Species[] }
 
@@ -285,6 +287,7 @@ export class Life {
       const fine = new Herd(bodies[plan].map((b) => b(true)), plan, Math.min(n, MOST[plan][0]), L.clock, L.pixel, under, M, sky), plain = new Herd(bodies[plan].map((b) => b(false)), plan, n, L.clock, L.pixel, under, M, sky);
       L.plans.push({ all: Float32Array.from(list[plan].slice(0, n * NUM)), n, tall: Float32Array.from(tall[plan]), px: new Float32Array(n), fine, plain, close: CLOSE[plan] });
       L.group.add(fine.mesh, plain.mesh);
+      for (const h of [fine, plain]) if (h.shade) L.group.add(h.shade);
     }
     return L;
   }
@@ -308,19 +311,23 @@ export class Life {
       const a = across + (i ? (r() - 0.5) * (0.6 + i * 0.35) : 0), v = this.loop(site, on, c[0], c[1], a, L, turnR * side) ** 3 * (L + 6) * (0.3 + 0.7 * Math.abs(Math.cos(a - across))); // cubed: a short walk on good ground beats a long one over the edge
       if (v > room) { room = v; face = a; straight = L; hand = side; }
     }
+    const own = mulberry(Math.round(c[0] * 16) * 7919 + Math.round(c[1] * 16)), kept = s.lying !== undefined, sunk = Math.min(...B.low.map((q) => q[1])) - 0.015; // (dice of their own, so that nothing else in the world is thrown anew)
     const males = s.male?.count ?? 0, spread = long * 0.85 * Math.sqrt(s.count) + 1.5;
     // they drift the same way round at the same pace, though each steps off in its own time: a herd stays a herd
     const pace = 18 + r() * 9, steps = 2 + Math.floor(r() * 3);
     for (let i = 0, t = 0; i < s.count && t < 500; t++) {
       const a = r() * 6.283, q = Math.sqrt(r()) * spread * (1 + t / 250), u = Math.cos(a) * q * 1.5, v = Math.sin(a) * q * 0.8, x = i ? c[0] + Math.cos(face) * u - Math.sin(face) * v : c[0], z = i ? c[1] + Math.sin(face) * u + Math.cos(face) * v : c[1];
-      const h = face + (r() + r() - 1) * 0.45, turn = turnR * hand;
-      if (placed.some((p) => Math.hypot(p[0] - x, p[1] - z) < long * 1.15) || this.loop(site, on, x, z, h, straight, turn) < (t > 250 ? 0.6 : 0.95)) continue;
+      const h = face + (r() + r() - 1) * (kept ? 1.5 : 0.45), turn = turnR * hand;
+      if (placed.some((p) => Math.hypot(p[0] - x, p[1] - z) < long * 1.15) || (kept && !site.suits(on, x, z, long * 0.6)) || this.loop(site, on, x, z, h, straight, turn) < (t > 250 ? 0.6 : 0.95)) continue;
       if (t < 300 && !crag && (site.bushy(x, z, long * 0.3) || site.shows(x, z, S * 0.6, long * 0.4) < 0.8)) continue;
-      const male = i < males ? 1 : 0, size = S * (male ? s.male!.size : 0.93 + r() * 0.12);
+      const male = i < males ? 1 : 0, small = !male && i > 0 && i <= (s.young?.count ?? 0), size = S * (male ? s.male!.size : 0.93 + r() * 0.12) * (small ? s.young!.size * (0.9 + own() * 0.2) : kept ? 0.95 + own() * 0.12 : 1);
       const k = out.length;
       // deep in brush it mostly holds its head up: with that and its legs out of sight, a buffalo is only a dark log
       const calm = 0.16 + (male ? 0.2 : 0) + r() * 0.12, deep = Math.min(1, Math.max(0, (site.cover(x, z) / size - 0.25) / 0.2));
-      out.push(x, z, h, row + male, size, r(), (pace * size) / S, r(), straight, turn, steps, calm + (0.92 - calm) * deep, 0, 0, 0, 0);
+      const lies = own() < (s.lying ?? 0) && deep < 0.5 && Math.abs(site.ground.slope(x, z)) < 0.25;
+      let tint = [1, 1, 1], lot = own();
+      for (const [share, k] of s.coats ?? []) if ((lot -= share) < 0) { tint = k.map((v, j) => v / Math.max(s.dress.coat[j], 0.01)); break; }
+      out.push(x, z, h, row + male, size, r(), (pace * size) / S, r(), straight, turn, lies ? 0 : steps, calm + (0.92 - calm) * deep, tint[0], tint[1], tint[2], lies ? sunk : 0);
       if (t < 420 && placed.some((_, j) => this.meet(out, k, k - (j + 1) * NUM, B.stride, long * 0.8))) { out.length = k; continue; }
       tall.push(size * 1.2);
       placed.push([x, z]);

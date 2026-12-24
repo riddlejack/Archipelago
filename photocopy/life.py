@@ -324,8 +324,8 @@ SPECIES = [
           coat="#7a5f4a", belly="#b99a75", rump="#705743", neck="#8d5f3f", face="#4f4037", leg="#4a3a30", muzzle="#221c19", mane="#7a5f4a", tail="#40342b", horn="#444444"),
 
     # ---- kept ones
-    beast("sheep", "sheep", .72, "EU NZ AU LA ME EA IN", "temperate heath mediterranean alpine boreal steppe", needs="farm|open", group=(9, 15), rank=1.0, wild=False, on="pasture", marks=dict(kind="fleece", colour="#cfc6b1"),
-          coat="#cfc6b1", belly="#beb39c", rump="#cfc6b1", neck="#cfc6b1", face="#e2dccd", leg="#c4b9a4", muzzle="#6d5f55", mane="#cfc6b1", tail="#c9bfa9", horn="#8a7a5e"),
+    beast("sheep", "sheep", .72, "EU NZ AU LA ME EA IN", "temperate heath mediterranean alpine boreal steppe", needs="farm|open", group=(9, 15), rank=1.0, wild=False, on="pasture", marks=dict(kind="fleece", colour="#bfb49c"),
+          coat="#bfb49c", belly="#a4977f", rump="#b9ad94", neck="#c2b7a0", face="#bdb09b", leg="#94866f", muzzle="#54453d", mane="#bfb49c", tail="#b3a78f", horn="#8a7a5e"),
     beast("cow", "cattle", 1.42, "EU NA NZ AU LA EA", "temperate heath boreal steppe mediterranean", needs="farm|open", group=(5, 9), rank=1.05, wild=False, on="pasture", lat=(20, 66), marks=dict(kind="patch", colour="#1b1819"),
           coat="#e4dfd4", belly="#e6dfd3", rump="#e4dfd4", neck="#e4dfd4", face="#e4dfd4", leg="#e0d9cc", muzzle="#a98d82", mane="#e4dfd4", tail="#e9e4da", horn="#cfc4ac"),
     beast("brown cow", "cattle", 1.38, "EU", "temperate alpine boreal", needs="farm|open", group=(5, 8), rank=1.1, wild=False, on="pasture", lat=(43, 49), horns="cow",
@@ -631,6 +631,8 @@ LATIN = {  # a genus alone stands for any of its kinds: this body and coat do fo
     "Muscovy duck": "Cairina moschata", "upland goose": "Chloephaga picta", "weka": "Gallirallus australis", "southern lapwing": "Vanellus chilensis", "ostrich": "Struthio", "moorhen": "Gallinula", "eider": "Somateria mollissima",
     "night heron": "Nycticorax", "snowy egret": "Egretta thula", "grey seal": "Halichoerus", "harbour seal": "Phoca vitulina", "sea lion": "Zalophus|Otaria|Neophoca|Phocarctos|Arctocephalus|Eumetopias"}
 TWO_COATS = {"ptarmigan", "black-headed gull", "mountain hare", "laughing gull", "arctic fox"}  # in the table twice, for summer and winter
+STOCK = {"sheep": .3, "cow": .4, "brown cow": .4, "range cattle": .3, "zebu cattle": .4}  # the share lying down by day
+
 KEPT = {"sheep": "Ovis aries", "cow": "Bos taurus", "brown cow": "Bos taurus", "range cattle": "Bos taurus", "zebu cattle": "Bos taurus indicus|Bos indicus",
         "horse": "Equus caballus|Equus ferus caballus", "steppe horse": "Equus caballus|Equus ferus caballus"}  # few write stock down, so a record speaks for a kind and none says nothing
 SHY = {"bear": .05, "dolphin": .03, "porpoise": .03, "orca": .03}  # what is worth writing home about is met far less often than it is written down: its least share of the most met kind
@@ -769,6 +771,18 @@ def choose(lat: float, lon: float, kind: str, month: int, sun: float, near: dict
                     d["male"] = dict(size=male.get("size", 1), count=1 if count < 7 else 2, **({} if off(male["horns"]) else dict(horns=male["horns"])))
                 if s["marks"]:
                     d["marks"] = dict(kind=s["marks"]["kind"], colour=[round(v, 4) for v in linear(s["marks"]["colour"])])
+                if s["name"] in STOCK:  # kept beasts chew half the day away lying down, and nearly all the night
+                    d["lying"] = .8 if night else .15 if wet else STOCK[s["name"]]
+                if s["name"] == "sheep":
+                    if 4 <= season <= 9:  # lambs of the spring run with the flock until autumn
+                        lambs = round(count * .35)
+                        d["count"] = count = count + lambs // 2
+                        d["young"] = dict(count=lambs, size=round(.42 + .07 * (season - 4), 2))
+                    if lat > 56 and -26 < lon < 32:
+                        d["male"] = dict(size=1.05, count=3, horns="ewe")
+                    # the old breeds of the north come in every colour of wool; elsewhere one in thirty is dark
+                    north = lat > 56 and -26 < lon < 32
+                    d["coats"] = [[share * (.22 if north else .035), [round(v, 4) for v in linear(c)]] for share, c in ((.35, "#54402f"), (.35, "#2b2624"), (.30, "#8d877e"))]
             out.append(d)
     return out
 
