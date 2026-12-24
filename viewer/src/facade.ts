@@ -514,10 +514,10 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         // blinds and curtains
         // (whoever has a stretch of an office floor has the blinds of it at one height, or up, but for a desk here and there that the sun fell on: each
         // window with its own made a chequerboard of a tower)
-        const office1 = select(h1(rnd.add(13)).lessThan(0.16), floor(h1(rnd.add(7)).mul(4)).mul(0.17).add(0.12), step(0.42, h1(let1.add(9))).mul(floor(h1(let1.add(15)).mul(3)).mul(0.12).add(0.10)));
+        const office1 = select(h1(rnd.add(13)).lessThan(0.05), floor(h1(rnd.add(7)).mul(4)).mul(0.17).add(0.12), step(0.46, h1(let1.add(9))).mul(floor(h1(let1.add(15)).mul(3)).mul(0.12).add(0.10)));
         const cl = h1(rnd.add(6)), drop = v1.sub(qy).div(wh), seen1 = floor(said.div(32768)), blind = step(drop, select(seen1.greaterThan(0.5), select(cl.mul(6).lessThan(seen1.sub(1)), floor(h1(rnd.add(7)).mul(3)).mul(0.22).add(0.56), float(-1)), mix(cl.mul(1.15).sub(0.5), office1, work)));
         const drape = step(min(qx.sub(x0), x1.sub(qx)).div(ww), h1(rnd.add(9)).mul(0.26).add(0.10).mul(step(0.5, h1(rnd.add(27)))).sub(0.01)).mul(oneMinus(blind)).mul(oneMinus(work));
-        const cloth = mix(vec3(0.74, 0.71, 0.64), vec3(0.55, 0.50, 0.45), h1(rnd.add(12))).mul(mix(float(1), sin(qx.mul(70)).mul(0.12).add(0.9), drape.mul(near)));
+        const cloth = mix(vec3(0.74, 0.71, 0.64), vec3(0.55, 0.50, 0.45), mix(h1(rnd.add(12)), h1(seed.add(12)).mul(0.6).add(h1(rnd.add(12)).mul(0.15)), work)).mul(mix(float(1), sin(qx.mul(70)).mul(0.12).add(0.9), drape.mul(near)));
         const hung = max(blind, drape).mul(oneMinus(church)).toVar(); // it hangs just behind the pane and takes the light of the street
         inside.assign(mix(inside, cloth.mul(warm).mul(lampOn).mul(mix(h1(rnd.add(33)).pow(1.7).mul(0.7).add(0.08), level.mul(0.5), work)).mul(lamps).mul(smoothstep(v0.sub(0.4), v1, qy).mul(0.5).add(0.6)), hung));
         // coloured glass, dull from outside by day and glowing from within at night
@@ -528,7 +528,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         const wb = h2(iu.mul(3.1).add(seed), iv.mul(1.7)).sub(0.5).mul(0.012), wc = h2(iv.mul(2.3), iu.add(seed.mul(9))).sub(0.5).mul(0.012);
         const gN = normalize(n.add(T.mul(wb)).add(vec3(0, 1, 0).mul(wc))).toVar();
         const glass = pane.mul(oneMinus(frame)).mul(oneMinus(blank1)).toVar();
-        const coat = mix(vec3(1), wall.mul(2.6).clamp(0, 1.4), curtain).toVar();
+        const tinted = wall.mul(2.6).clamp(0, 1.4), coat = mix(vec3(1), mix(vec3(dot(tinted, vec3(0.3, 0.6, 0.1))), tinted, 0.62), curtain).toVar(); // (a tint in glass is a gray with a lean, never the color of a paint)
         const facing = float(1).sub(max(dot(view.negate(), n), 0)).pow(5);
         // (dark glass is dark for what lies behind it; its face mirrors the sky nearly as well as clear glass does, and aslant quite as well)
         const skin2 = mix(coat.max(vec3(0.46, 0.47, 0.50).mul(curtain)), vec3(1), smoothstep(0.02, 0.35, facing)).toVar();
@@ -574,7 +574,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         col.assign(mix(col, sash.mul(mix(float(0.75), float(1), shade)), pane.mul(frame)));
         rough.assign(mix(rough, float(0.5), pane.mul(frame)));
         // a blind takes the light of the street through the pane and sends it back through it; what the pane mirrors lies over that all the same
-        const veil = coat.mul(cloth).mul(mix(float(0.36), float(0.30), curtain)).mul(hung).toVar(), gloss = skin2.mul(fres).toVar();
+        const veil = coat.mul(mix(vec3(1), coat.min(1), curtain)).mul(cloth) /* in through the tint, and out through it */.mul(mix(float(0.36), float(0.30), curtain)).mul(hung).toVar(), gloss = skin2.mul(fres).toVar();
         col.assign(mix(col, veil.add(gloss), glass));
         rough.assign(mix(rough, mix(float(0.045), float(0.22), church), glass));
         metal.assign(mix(metal, gloss.g.div(veil.g.add(gloss.g).max(1e-4)), glass));
@@ -974,7 +974,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         const great1 = step(c.y, -0.01).mul(ofWall).toVar(); // but the wall's own blocks do, and in a great old front they come from many quarries
         const tint1 = max(q.tint, vec3(0.02)).toVar(), gray1 = dot(tint1, vec3(0.30, 0.59, 0.11)); // (a pale shaft was cut from the quarry's evenest beds: its layers show, but hardly in color)
         col.mulAssign(mix(vec3(1), pow(mix(tint1, vec3(gray1), whole.mul(0.55)), vec3(great1.mul(-0.40).add(1))), mix(mix(float(0.42), float(0.9), smoothstep(70, 8, dist)).mul(oneMinus(carved.mul(0.75))).mul(oneMinus(whole.mul(0.25))).mul(oneMinus(ofWall.mul(0.45))), float(0.72), great1)));
-        col.mulAssign(mix(vec3(1), mix(vec3(0.25, 0.23, 0.205), vec3(1.04), smoothstep(0.02, 0.62, day1)), carved));
+        col.mulAssign(mix(vec3(1), mix(vec3(0.40, 0.375, 0.34), vec3(1.04), smoothstep(0.0, 0.52, day1)), carved));
         // its mouldings likewise: what looks down is black, what looks up is washed, and the upright faces are streaked
         const run1 = texture(noiseTexture(), vec2(dot(p, mix(vec3(1, 0, 0), vec3(0, 0, 1), sideX)).div(0.9), p.y.div(19))).g, crust = max(smoothstep(0.15, 0.8, n.y.negate()).mul(0.8), smoothstep(0.50, 0.85, run1).mul(oneMinus(top1)).mul(0.24)).mul(great1.add(whole.mul(0.5)).min(1)).mul(oneMinus(carved)).toVar();
         col.mulAssign(mix(vec3(1), vec3(0.46, 0.42, 0.38), crust)).mulAssign(smoothstep(0.4, 0.95, n.y).mul(0.10).mul(great1).add(1));
