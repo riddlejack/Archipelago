@@ -114,7 +114,7 @@ export class Afar {
         const line = (k: number) => (texture(this.beds!, vec2(u, 0.5)) as N).depth(int(k)).grad(vec2(tall, 0), vec2(0, 0)), rock = line(0).toVar(), lean = rock.a.sub(0.502).mul(2).toVar(), differ = this.column!.lines === 3 ? line(2).toVar() : null;
         if (differ) old.assign(differ.a.sub(0.502).mul(2).clamp(0, 1));
         // a map of the ground rounds off its ledges: a hard bed stands bare where the slope as a whole does not, and a soft one lies back under rubble
-        const own = this.column!.lines === 3 ? select(bare.greaterThan(0.99), float(1), smoothstep(mix(float(0.90), float(0.84), away), mix(float(0.70), float(0.72), away), n.y.sub(lean.mul(away.mul(0.2).add(0.2))))).toVar() : bare;
+        const own = this.column!.lines === 3 ? select(bare.greaterThan(0.99), smoothstep(0.88, 0.68, n.y), smoothstep(mix(float(0.90), float(0.84), away), mix(float(0.70), float(0.72), away), n.y.sub(lean.mul(away.mul(0.2).add(0.2))))).toVar() : bare;
         if (this.column!.lines === 3) {
           // the thin beds show only where they stick out: each block has more or less of them, and a little higher or lower, or a wall is grained like wood from end to end
           const block = blocks!.block, wall = smoothstep(0.78, 0.6, n.y).mul(smoothstep(0.05, 0.16, foot)).mul(smoothstep(5, 2, foot)).mul(old.oneMinus()).toVar();
@@ -248,7 +248,7 @@ export function turf(p: N, seen: N, steep: N, stands: N, gully: N, foot: N, on: 
   const at = n(173, 0.31).g.sub(0.5).mul(0.85).add(n(57, 0.17).r.sub(0.5).mul(0.8)).add(n(17, 0.59).b.sub(0.5).mul(0.26)).add(n(5.3, 0.83).g.sub(0.5).mul(0.16)).add(steep.mul(1.5)).add(smoothstep(0.72, 0.45, stands).mul(0.45)).sub(gully.mul(0.8)).add(0.36).clamp(0.05, 0.95).toVar();
   const soft = smoothstep(1, 24, foot).mul(0.15).add(0.03), grows = smoothstep(soft.negate(), soft, share.sub(at)).toVar();
   // both keep the light the cell had, and together its hue
-  const rock = vec3(1.07, 1.0, 0.93).mul(light), grass = mix(seen, seen.mul(vec3(0.91, 1.06, 0.68)), 0.7).mul(0.74);
+  const rock = vec3(1.07, 1.0, 0.93).mul(light), dry = smoothstep(0.86, 1.0, seen.r.div(seen.g.max(1e-3))), grass = mix(seen, seen.mul(mix(vec3(0.91, 1.06, 0.68), vec3(0.88, 0.95, 0.98), dry)), 0.7).mul(0.74); // (withered heath is brown, and not a yellower green)
   return mix(seen, mix(mix(seen, rock, 0.75).mul(1.06), grass, grows), smoothstep(0.02, 0.2, share).mul(smoothstep(1.0, 0.9, share.mul(0.9))).mul(on));
 }
 
