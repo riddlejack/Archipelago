@@ -307,3 +307,18 @@ def test_raising_a_town_again_builds_only_the_houses_that_changed(monkeypatch):
     fresh = B.assemble(town(6), names, workers=1)
     assert all(np.array_equal(again[k], fresh[k]) for k in ("position", "index", "rows", "facts", "row"))
     B._RAISED.clear()
+
+
+def test_a_lodge_in_the_rockies_is_built_of_logs():
+    rng = np.random.default_rng(1)
+    kinds = lambda lone, **p: [fa.choose(p, 5, 90, "mountain", rng, b, lone=lone, town=not lone).name for b in np.linspace(0, 1, 60)]
+    assert kinds(True).count("log cabin") > 45 and kinds(False).count("us house") > 12
+
+
+def test_cabins_in_a_wood_have_the_woods_own_trees():
+    from photocopy import trees
+    at = lambda n: np.column_stack([np.arange(n) % 8, np.arange(n) // 8]) * 25.0
+    T = np.zeros((1, 4))
+    assert trees.wild(T, at(16), np.array([.7]))[0] == 1  # a lodge in the forest
+    assert trees.wild(T, at(16), np.array([.05]))[0] == 0  # a farm on the prairie
+    assert trees.wild(T, at(60), np.array([.7]))[0] == 0  # a village
