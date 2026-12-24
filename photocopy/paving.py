@@ -522,6 +522,11 @@ def _brick(w, plan: Plan, place) -> bool:
     return len(seen) > 30 and float(np.median(seen[:, 0] / seen[:, 1])) / plan.usual > 1.13
 
 
+def _dyed(s) -> tuple | None:
+    """The colour of a street's stones where somebody told it."""
+    return tuple(fa.linear(s.props["road_colour"])) if s.props.get("road_colour") else None
+
+
 def stones(w, plan: Plan) -> dict[int, tuple]:
     """The carriageways between kerbs that are paved with stones or bricks: which of them, and of what colour. The map folds the two together,
     and says nothing of a brick street in America; there the picture from the air tells."""
@@ -534,6 +539,9 @@ def stones(w, plan: Plan) -> dict[int, tuple]:
     said = lambda s: {r.get("value") for r in s.props.get("road_surface") or [] if not (redder and r.get("guessed"))}  # where one can look there is no need to guess
     bricks = {name(s) for s in plan.kerbed if redder.get(id(s), 1) > 1.13 and not said(s) - {"paving_stones", "unknown"}}
     for s in plan.kerbed:
+        if "bricks" in said(s) or s.props.get("road_colour") and "paving_stones" in said(s):  # somebody has looked: only they say bricks
+            told[id(s)] = BLOCKS if "bricks" in said(s) else usual[0], _dyed(s) or BRICK
+            continue
         if s.props["class"] in ("motorway", "trunk") or said(s) - {"paving_stones", "unknown"}:
             continue
         if name(s) in bricks:
@@ -668,7 +676,8 @@ def lanes(w, plan: Plan, first: int = 0, open_=None) -> tuple[np.ndarray, list]:
                 continue
             e = np.flatnonzero(np.diff(np.concatenate([[0], good.astype(int), [0]])))
             u = _seed(s)
-            tint = h.sett if laid == SETTS and h.sett else h.tint[int(u * 97) % len(h.tint)]
+            fired = laid == BLOCKS and any(r.get("value") == "bricks" for r in s.props.get("road_surface") or [])
+            tint = _dyed(s) or (BRICK if fired else h.sett if laid == SETTS and h.sett else h.tint[int(u * 97) % len(h.tint)])
             for a, b in zip(e[::2], e[1::2]):
                 if b - a < 4:
                     continue
