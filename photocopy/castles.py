@@ -178,7 +178,7 @@ def railway(w, raw) -> int:
 
 def stronghold(w, walls) -> bool:
     """A small walled place in France that held out in the Hundred Years' War was given the parapet of its day: solid, on a row of brackets (towers.brackets)."""
-    return (w.place.get("cc") or "") in ("FR", "BE", "LU") and 400 < sum(q.length for q in walls) < 2500
+    return bool(walls) and (w.place.get("cc") or "") in ("FR", "BE", "LU") and 400 < sum(q.length for q in walls) < 2500
 
 
 def on_walls(w, raw) -> int:

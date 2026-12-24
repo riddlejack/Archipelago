@@ -977,6 +977,10 @@ def temple(j, M, look, rng):
                 else:
                     o.opening(M, ia, dd, il * (e + 0.5) / k, min(1.7, il / k * 0.7), g + 0.6, g + eave * 0.78, 0, TIMBER, frame=0.1)
         M.ledge(o.at(a, dd, 0, -0.5), o.at(a, dd, l, -0.5), g + eave - 0.35, g + eave, 0.1, kind=ACCENT, ends=False)
+        if hall and hall.get("painted"):
+            deep = min(.17 * eave, 1.5)
+            for low, high, clear in ((deep, .56 * deep, -.36), (.48 * deep, .0, -.32)):  # two beams, one over the other, and the upper stands out
+                o.painted(M, o.at(a, dd, 0, clear), o.at(a, dd, l, clear), g + eave - low, g + eave - high, k)
     if look.tower == "chedi":  # Siam: two or three steep gables, one out of the other
         rise = W / 2 * 1.15
         y = g + eave
@@ -996,6 +1000,10 @@ def temple(j, M, look, rng):
         sweep_roof(M, q, y, min(1.7, .12 * W), W * 0.17, 0.62, near)
         q2 = [tuple(p) for p in np.array(q) - o.mitre(q, True) * W * 0.17]
         o.slab(M, q2, y + W * 0.05, y + W * 0.26, BLANK)
+        for a, b in zip(q2, q2[1:] + q2[:1]) if near and hall and hall.get("painted") else ():
+            l = math.dist(a, b)
+            dd = np.array([b[0] - a[0], b[1] - a[1]]) / l
+            o.painted(M, o.at(a, dd, 0, .06), o.at(a, dd, l, .06), y + W * .24 - min(.05 * W, 1.5), y + W * .24 - .05, max(1, round(l / 3.2)))
         q, y = q2, y + W * 0.24
     pitch = look.pitch
     if hall and H:  # as steep as it takes to come to the height that is known

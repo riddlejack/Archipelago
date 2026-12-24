@@ -1233,6 +1233,18 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         metal.assign(float(0.05).mul(is(8)).add(is(9)).add(glazing));
         metal.assign(mix(metal, float(0.12), leaded)); rough.assign(mix(rough, each1.mul(0.25).add(0.22), leaded));
         emit.assign(vec3(0.03, 0.036, 0.036).mul(float(sky.day)).mul(is(11)).mul(oneMinus(leaded)).mul(oneMinus(mirror)).add(vec3(1, 0.82, 0.5).mul(lamps.mul(6).add(float(sky.day).mul(0.25))).mul(lamp)));
+        // the painted beams of a palace (ornament.painted): bay by bay a long panel between two short ones, blue by turns with green, white and gold along every rim
+        If(is(8).mul(step(639, wallA.y)).greaterThan(0.5), () => {
+          const bay2 = wallA.x.div(10).toVar(), at2 = abs(fract(bay2).sub(0.5)).toVar(), up2 = wallA.y.sub(641).div(10).toVar(), du2 = fwidth(bay2).max(1e-4).toVar(), dv2 = fwidth(up2).max(1e-4).toVar();
+          const turn2 = step(0.5, fract(floor(bay2).mul(0.5))), blue2 = vec3(0.022, 0.066, 0.21), green2 = vec3(0.022, 0.125, 0.082), gold2 = vec3(0.62, 0.38, 0.10);
+          const slant = at2.sub(abs(up2.sub(0.5)).mul(0.05)).toVar(), mid2 = step(slant, 0.24), post2 = step(0.43, at2); // the long panel ends in a point
+          const ground2 = mix(blue2, green2, abs(mid2.sub(turn2)).max(post2.mul(turn2.oneMinus())));
+          const scrolls = texture(noiseTexture(), vec2(bay2.mul(3.7), up2.mul(0.85))).rg.toVar(), figure = smoothstep(0.075, 0.03, abs(scrolls.x.sub(0.5))).mul(smoothstep(0.42, 0.26, abs(up2.sub(0.5)))).mul(mid2.mul(0.55).add(0.35));
+          const rim2 = (q: N, w: number, d: N): N => smoothstep(d.mul(0.7).add(w), float(w).sub(d.mul(0.7)).max(0), abs(q)).mul(min(float(w).mul(2).div(d), 1));
+          const gilt = max(max(rim2(slant.sub(0.24), 0.007, du2), rim2(at2.sub(0.43), 0.007, du2)), max(rim2(up2.sub(0.06), 0.03, dv2), rim2(up2.sub(0.94), 0.03, dv2))).toVar(), white2 = max(rim2(slant.sub(0.262), 0.006, du2), rim2(at2.sub(0.41), 0.006, du2));
+          col.assign(mix(mix(mix(ground2, gold2, figure), vec3(0.62, 0.60, 0.54), white2.mul(0.85)), gold2, gilt.mul(0.9)).mul(old.mul(0.35).add(0.75)));
+          rough.assign(0.62); metal.assign(0); N0.assign(n);
+        });
         N0.assign(n);
       });
     });

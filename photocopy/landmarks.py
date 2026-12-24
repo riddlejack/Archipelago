@@ -400,7 +400,7 @@ def things(w, raw) -> list[Thing]:
     runs = [r for u in [shapely.union_all([q.buffer(3) for q in walls])] for r in getattr(u, "geoms", [u])] if walls else []
     rim = shapely.concave_hull(shapely.union_all(walls), ratio=.3) if walls else None
     small = castles.stronghold(w, walls)  # a stronghold that held out in the Hundred Years' War, and was given the parapet of its day
-    palace = [r[1] for r in raw if r[0].get("eastern")] if w.place.get("cc") in ("CN", "TW", "KR", "VN") else []
+    palace = [r[1] for r in raw if r[0].get("eastern")] if (getattr(w, "place", None) or {}).get("cc") in ("CN", "TW", "KR", "VN") else []
     palace = shapely.union_all(palace) if len(palace) > 5 else None
     for f in w.data["near"].get("infrastructure", []):
         p, c = f.props, f.geom.centroid
