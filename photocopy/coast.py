@@ -205,11 +205,12 @@ def shape(w) -> None:
             continue
         curve = _curve(g)
         h = cliffs.ground(w, r) + curve - level  # above the sea
-        rock = _stacks(h, sea, g.cell)
+        stacks = _stacks(h, sea, g.cell)  # (rocks no map has, found by their steep tops)
+        rock = stacks.copy()
         mole = surface.rasterize([(m, 1) for m in moles], g) > 0 if moles else np.zeros_like(sea)
         rock |= mole & sea
         if (sharp := cliffs.native(w, r) <= 2.5).any():
-            rock |= _flanks(h, sea, g.cell) & sharp
+            rock |= _flanks(h, sea & ~stacks, g.cell) & sharp
         town, pier = _town(w, g, sea)
         rock |= pier
         sand = np.zeros_like(sea) if sat is None else _sand(sat, cover, sea & ~rock, g.cell)
