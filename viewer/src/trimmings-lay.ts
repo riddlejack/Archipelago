@@ -39,6 +39,10 @@ const TOWERS = set('JP KR CN TW HK MO');
 const BOARDED = set('IN PK BD NP LK EG VN TH PH ID MY KH MM NG GH KE ET TZ UG MX PE EC BO CO GT PY DO TR IQ JO');
 /** where a roof hung from the front runs over the pavement from shop to shop */
 const ROOFED = set('AU NZ');
+/** Where a lamp on a bent neck hangs over a shop's name. */
+const NECKS = set('US CA GB IE FR BE NL LU DE AT CH DK SE NO FI IS IT ES PT MT AU NZ');
+/** Where nearly every shop has a printed sheet lit from behind for a board. */
+const SHEETS = set('IN PK BD NP LK TH LA KH VN MM ID PH MY CN KE TZ UG RW ET NG GH CI SN CM EG MA DZ TN BR PE BO CO EC');
 const LACE = set('GE AM AZ TR IR'), IRON_LACE = set('AU NZ');
 
 const IRON: Rgb = [0.012, 0.013, 0.015], STEEL: Rgb = [0.33, 0.34, 0.35], CASING: Rgb = [0.60, 0.59, 0.55];
@@ -756,7 +760,7 @@ export class Layout {
       const row = (w.shop + i) * 16, shop = w.shop + i - first, it = list[shop];
       if (!it) continue;
       const hue: Rgb = [this.rows[row], this.rows[row + 1], this.rows[row + 2]], kind = this.rows[row + 3], u = (i + 0.5) * W, r = (k: number): number => lot(shop, k, 11), dark = light(hue) < 0.2;
-      const made0 = pick(MADE_OF[kind] ?? [0], r(1)), how = made0 === SIGN.raised && (this.doc.era ?? 2026) < 2000 && r(17) < 0.75 ? SIGN.painted : made0, wide = W - 0.34, tall = y1 - y0, lamps = (how === SIGN.painted || (how === SIGN.raised && r(2) < 0.4)) && it.n;
+      const made0 = pick(MADE_OF[kind] ?? [0], r(1)), era = this.doc.era ?? 2026, how = SHEETS.has(this.cc) && era >= 1985 && r(17) < 0.6 ? SIGN.lit : made0 === SIGN.raised && era < 2000 && r(17) < 0.75 ? SIGN.painted : made0, wide = W - 0.34, tall = y1 - y0, lamps = (how === SIGN.painted || (how === SIGN.raised && r(2) < 0.4)) && it.n && NECKS.has(this.cc);
       let back: Rgb = hue, ink: Rgb = dark ? pick([[0.80, 0.76, 0.66], [0.85, 0.85, 0.83], [0.62, 0.42, 0.13], [0.80, 0.70, 0.45]], r(3)) : pick([[0.03, 0.03, 0.035], [0.04, 0.06, 0.13], [0.34, 0.03, 0.02], [0.05, 0.03, 0.02]], r(3));
       if (how === SIGN.lit) { back = r(4) < 0.5 ? [0.78, 0.77, 0.73] : light(hue) < 0.03 ? pick([[0.42, 0.02, 0.02], [0.02, 0.14, 0.36], [0.02, 0.25, 0.10], [0.62, 0.36, 0.02]], r(5)) : dim(hue, 1.3); ink = light(back) > 0.4 ? pick([[0.34, 0.012, 0.012], [0.012, 0.03, 0.15], [0.015, 0.015, 0.015], [0.01, 0.09, 0.03]], r(3)) : [0.85, 0.85, 0.82]; }
       if (how === SIGN.neon) { back = dim(hue, 0.35); ink = pick([[0.95, 0.10, 0.06], [0.95, 0.12, 0.40], [0.10, 0.60, 0.95], [0.98, 0.55, 0.18]], r(3)); }

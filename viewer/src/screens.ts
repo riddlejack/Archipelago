@@ -71,7 +71,7 @@ export class Screens {
       const round: number[] = [], beyond: [number, number][] = []; // those beside it, and those one sees in the same look
       for (const j of dealt) {
         const far = Math.hypot(boards[j][0] - b[0], boards[j][1] - b[1], boards[j][2] - b[2]) - (boards[j][5] + b[5]) / 2;
-        if (far < 12) round.push(j); else if (far < 170 && b[7] !== BLADE) beyond.push([j, 0.5 * (1 - far / 170) * Math.min(1, 0.15 + large(boards[j]) / 60)]);
+        if (far < 12) round.push(j); else if (far < 300 && b[7] !== BLADE) beyond.push([j, 0.5 * (1 - far / 300) * Math.min(1, 0.15 + large(boards[j]) / 60)]);
       }
       let mine = 0, least = Infinity;
       for (let c = 0; c < many; c++) {
