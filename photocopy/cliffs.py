@@ -441,7 +441,7 @@ def find(w) -> None:
         scope = w.data["near" if r == 0 else "mid"]
         rocks = _islets(w, g, h, scope)
         if cov is not None:  # a step in a town is a wall
-            no |= (ndimage.uniform_filter((cov == 50).astype(np.float32), max(3, int(40 / g.cell) | 1)) > (.5 if beds else .35)) & ~rocks & ~_waterside(w, r, g, m)
+            no |= (ndimage.uniform_filter((cov == 50).astype(np.float32), max(3, int(40 / g.cell) | 1)) > (.5 if beds else .35)) & ~rocks & ~_waterside(w, r, g, m) & ~_abyss(w, r, g, f, m)
         near = [(q.geom.buffer(surface.width_of(q) / 2 + 1.5), 1) for q in scope.get("segment", []) if q.props.get("class") in surface.CARRIAGE and q.props.get("subtype") == "road" and not surface.raised(q)]
         no |= surface.rasterize(near, g) > 0
         no |= _stood(w, *g.centres(), STOOD)
@@ -517,6 +517,16 @@ def find(w) -> None:
     w.data["bank"][1] = under_sheet(w, w.data["bank"][WIDE], "mean") > .4
     if earth:
         w.note("river banks", "inferred", "", "low cuts in flat ground beside a river are drawn as earth, not rock; their shape is the survey's")
+
+
+def _abyss(w, r, g, f, m) -> np.ndarray:
+    """Steep ground too high for anybody to have built it: Ronda stands to the very edge of its gorge on both sides, and those ninety metres are no retaining wall."""
+    if np.median(native(w, r)) > 5:  # (a survey from orbit has the houses themselves in it)
+        return np.zeros_like(m)
+    k = max(3, int(40 / g.cell) | 1)
+    drop = ndimage.maximum_filter(f, k) - ndimage.minimum_filter(f, k)
+    lab, n = ndimage.label(m & (drop > 28))
+    return (np.bincount(lab.ravel()) * g.cell**2 > 400)[lab] & (lab > 0) if n else np.zeros_like(m)
 
 
 def _shoulders(w) -> None:

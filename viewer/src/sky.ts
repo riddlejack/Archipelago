@@ -176,6 +176,8 @@ export class Sky {
   /** the weather of another hour than the world's own (weather.ts), while somebody has asked for it */
   private told: Hour | null = null;
   private get record(): WorldDoc['weather'] { return this.told ? this.told.record : this.doc.weather; }
+  /** how warm it is outside, degrees, and how damp, 0 to 1 */
+  get outside(): { warm: number; damp: number } { const w = this.record as Record<string, number> | null | undefined; return { warm: w?.temperature_2m ?? 12, damp: (w?.relative_humidity_2m ?? 60) / 100 }; }
   private blow(): void {
     const w = this.record;
     if (w?.wind_speed_10m === undefined) return;

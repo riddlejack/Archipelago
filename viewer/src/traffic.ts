@@ -115,6 +115,7 @@ export class Traffic {
     this.fill(lanes, total * (1 - two) - over > room ? crowd(theirs, lanes.map((l) => { const p = along(l, l.len / 2, this.f); return Math.hypot(p.x, p.z); }), room / Math.max(k, 1e-6)) : theirs, Math.round(room), pick, false);
     this.fill(lanes, wish.map((v, i) => (great[i] ? v : 0)), Math.round(Math.min(most * 0.9, over)), pick, false, 250000);
     this.hail();
+    if (two) { const w = lanes.map((l) => (l.ridden && l.road.known ? (l.len / 100) * lent(l.road) : 0)); this.fill(lanes, w, Math.round(Math.min(most / 3, w.reduce((a, b) => a + b, 0) * Math.min(1, h * 1.5) * two)), pick, true, 750000); }
     // on two wheels they keep to small streets and to their own strips more than cars do
     if (two) this.fill(lanes, lanes.map((l) => (l.ridden ? (l.len / 100) * (0.25 + 0.75 * town(l)) * (l.use === 'cycle' ? 6 : 1.5 + flow(l.road) * (l.road.cycles[l.dir] ? 0.05 : 0.35)) : 0)), Math.round(Math.min(most, all * two, (most * two) / Math.max(0.05, 1 - two))), pick, true);
   }
