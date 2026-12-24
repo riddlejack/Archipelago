@@ -79,8 +79,8 @@ function chipped(seed: number): Plant {
   }
   g.fixed(28);
   g.clings = true;
-  for (let i = 0; i < 46; i++) {
-    const a = r() * 6.283, b = r() * 6.283, q = Math.sqrt(r()) * 0.42, l = 0.010 + r() ** 1.5 * 0.030, half = Math.min(l * 0.6, 0.004 + r() * 0.008), at = new V(Math.cos(b) * q, 0.028 + r() * 0.010, Math.sin(b) * q), ax = new V(Math.cos(a) * l, (r() - 0.4) * l * 0.5, Math.sin(a) * l), w = new V(-Math.sin(a), (r() - 0.5) * 0.7, Math.cos(a)).multiplyScalar(half), n = new V().crossVectors(w, ax).normalize(), c = hue();
+  for (let i = 0; i < 60; i++) {
+    const a = r() * 6.283, b = r() * 6.283, q = Math.sqrt(r()) * 0.42, l = 0.004 + r() ** 3 * 0.044, half = Math.min(l * (0.25 + r() * 0.45), 0.002 + r() * 0.009), at = new V(Math.cos(b) * q, 0.028 + r() * 0.010, Math.sin(b) * q), ax = new V(Math.cos(a) * l, (r() - 0.4) * l * 0.5, Math.sin(a) * l), w = new V(-Math.sin(a), (r() - 0.5) * 0.7, Math.cos(a)).multiplyScalar(half), n = new V().crossVectors(w, ax).normalize(), c = hue();
     if (n.y < 0) n.negate();
     g.group(0.5 + r() * 0.5, at);
     const k = [[-1, -1], [1, -0.8], [1, 0.7], [-1, 1]].map(([s, t]) => g.vert(at.x + ax.x * s + w.x * t, at.y + ax.y * s + w.y * t, at.z + ax.z * s + w.z * t, n, ...onSheet(SOLID, 0, 0.5), scale(c, 0.9 + r() * 0.2), -0.95));
