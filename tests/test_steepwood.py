@@ -45,3 +45,20 @@ def test_rubble_in_a_dark_valley_has_the_colour_of_its_walls():
     cliffs._out_of_shade(w)
     assert (c[0, 0] == np.float32((.029, .031, .035))).all() and np.allclose(c[3], (.12, .1, .07))
     assert .08 < c[1].mean() < .12
+
+
+def test_a_laser_counts_for_more_than_the_map():
+    # the map calls the wall grass; the laser met trees on its northern half
+    w, x = _fiord(rise=2.0)
+    z = w.grids[0].centres()[1]
+    w.data["covers"][0][:] = 30
+    w.data["covers"][0][x < -20] = 10
+    trees = (x > 40) & (z < 0)
+    h = w.ground[0]
+    w.data["scans"] = [S(measured=np.ones(h.shape, bool), ground=h, surface=h + np.where(trees, 12, .3), veg=trees.astype(np.float32))]
+    steepwood.fill(w)
+    held = w.data["steepwood"][0]
+    assert held[(x > 60) & (z < -30)].mean() > .95 and held[(x > 60) & (z > 30)].mean() < .05
+    # nor does a bare wall have a wood because its first echo and its last lie apart
+    w.data["scans"][0].surface = h + 2.9
+    assert not steepwood.met(w, 0)[z > 30].any()

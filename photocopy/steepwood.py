@@ -7,6 +7,7 @@ import numpy as np
 from scipy import ndimage
 
 WET = (.36, .46)  # share of wet days from which on, and at which wholly
+CLING = 2.35  # as steep as trees were met by a laser all over a wall (Milford Sound: on half of what lies at 50 degrees, on nine tenths of what lies at 68, called grass by the map)
 STEEP, SHEER = .62, 1.75  # rise over run: where the map of heights begins to miss them, and where nothing roots any more
 
 
@@ -16,6 +17,19 @@ def much(w) -> float:
     if not wet or not warm:
         return 0.
     return float(np.interp(wet.value, WET, [0, 1]) * np.interp(warm.value, [6, 9], [0, 1]))
+
+
+def met(w, r: int) -> np.ndarray | None:
+    """Where on steep ground a laser met trees that stand close, as in a wood; None where such woods are not at home or no laser flew."""
+    scan, sat = (w.data.get("scans") or [None] * 2)[r] if r < 2 else None, (w.data.get("sats") or [None] * 2)[r]
+    if scan is None or sat is None or not much(w):
+        return None
+    g = w.grids[r]
+    slope = np.hypot(*np.gradient(ndimage.gaussian_filter(w.ground[r], .7), g.cell))
+    flown = ndimage.gaussian_filter(scan.measured.astype(np.float32), 6) > .15
+    tall = flown & (scan.veg > 0) & (scan.surface - scan.ground > 2.4 + .5 * np.minimum(slope, 3) * min(g.cell, 2))  # (on a slope the first echo and the last lie apart without any tree)
+    red, green = (ndimage.gaussian_filter(sat[..., i], max(8 / g.cell, .5)) for i in (0, 1))
+    return (ndimage.gaussian_filter(tall.astype(np.float32), max(5 / g.cell, .7)) > .42) & (green > 1.12 * np.maximum(red, .004)) & (slope > STEEP) & (slope < CLING)
 
 
 def fill(w) -> None:
@@ -32,7 +46,7 @@ def fill(w) -> None:
         # where a laser flew nothing has to be guessed: it met the trees. (Over Milford Sound they stand on 97% of what the map calls wood between 45 and 58 degrees.)
         scan = w.data["scans"][r] if r < 2 else None
         flown = np.zeros(cov.shape, bool) if scan is None else ndimage.gaussian_filter(scan.measured.astype(np.float32), 6) > .15
-        met = flown if scan is None else flown & (scan.surface - scan.ground > 2.4) & (scan.veg > 0)
+        close_ = met(w, r)
         slope = np.hypot(*np.gradient(ndimage.gaussian_filter(w.ground[r], .7), g.cell))
         tall = c.top / np.clip(c.cover, .35, 1) if r == 2 else c.top
         wood = cov == 10
@@ -47,7 +61,9 @@ def fill(w) -> None:
         edge = SHEER - .22 + .16 * rough / max(float(rough.std()), 1e-6)  # (slips and slabs break it, the more the steeper)
         new = ~flown & wood & grown & (tall < 2.5) & (slope > STEEP) & (slope < edge)
         new = ndimage.binary_opening(new, iterations=1) if g.cell < 6 else new
-        out[r] = new | (wood & grown & (met | (tall > 2.5)) & (slope > STEEP) & (slope < edge))
+        out[r] = new | (wood & grown & (tall > 2.5) & (slope > STEEP) & (slope < edge))
+        if close_ is not None:
+            out[r] |= close_
         if not new.any():
             continue
         h = usual * np.interp(slope, [STEEP, 1.2, SHEER], [.85, .6, .35]) * (.8 + .4 * rng.random(slope.shape))

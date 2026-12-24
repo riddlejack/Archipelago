@@ -128,8 +128,10 @@ export class Afar {
       const gape = chaos(which.mul(9.1).add(salt)).mul(1.1).add(0.45).mul(wide).mul(rag).mul(this.massive ? torn.mul(2.6).add(1).mul(t.mul(t.oneMinus()).mul(4).sqrt()).clamp(0.35, 2.2) : 1).toVar(), seen = max(foot.mul(0.75), gape).toVar();
       // (it narrows to nothing at both ends, its brinks are torn, and on one side, always the same, what has fallen in lies up against the wall: evenly wide and dark it was a worm)
       const off = min(lo, hi).mul(size).toVar(), heap = this.massive ? select(hi.lessThan(lo), exp(off.div(seen.mul(1.3)).negate()).mul(0.55), exp(off.div(seen).pow(4).negate())) : exp(off.div(seen).pow(6).negate());
+      // (what falls into a wide one jams in it, and a bridge of rubble and turf lies in the light: dark from end to end it was a stripe of paint)
+      const full = this.massive && wide > 3 ? smoothstep(0.36, 0.54, texture(noiseTexture(), vec2(dot(p, vec3(along)).div(wide * 11), which.mul(0.37).add(salt))).g).mul(0.7).add(0.3) : 1;
       // (a crack that is a pixel or two wide over half a mountain is a line drawn with a pen: only a cleft one can look into is seen from miles off)
-      const dark = heap.mul(gape.div(seen)).mul(this.massive ? smoothstep(1.3, 4, gape.div(max(foot, 0.01))) : 1).mul(holds).mul(deep).mul(w).mul(cuts).toVar();
+      const dark = heap.mul(gape.div(seen)).mul(this.massive ? smoothstep(1.3, 4, gape.div(max(foot, 0.01))) : 1).mul(holds).mul(deep).mul(full).mul(w).mul(cuts).toVar();
       open.mulAssign(dark.oneMinus());
       tint.mulAssign(dark.mul(0.75).oneMinus()); // (no sun gets down there either)
       if (lip) { // it lies at the bottom of a notch, one side of which has the sun and the other has not
@@ -292,10 +294,11 @@ export class Afar {
         const w = on.mul(face).mul(smoothstep(0.12, 0.4, foot)).toVar();
         If(w.greaterThan(0.01), () => {
           const broken = smoothstep(0.42, 0.68, this.shattered(p)).toVar(), set = this.joints(p, n, foot, this.whole ? w.mul(0.2) : w, open, tint);
-          // one or two clefts from the shoulder to the foot
-          set(new THREE.Vector3(0.74, 0.12, 0.66), new THREE.Vector3(-0.1, 0.99, -0.07), 230, 11, float(1), 5.3, { lip: grad, much: scanned ? 0 : 0.9, sway: 0.3 });
-          const one = set(new THREE.Vector3(0.80, 0.22, 0.56), new THREE.Vector3(-0.18, 0.97, -0.13), 88, 6.5, float(1), 1.3, { lip: grad, much: scanned ? 0 : 0.36 }).toVar();
-          const two = set(new THREE.Vector3(-0.55, 0.30, 0.78), new THREE.Vector3(0.17, 0.95, -0.25), 120, 7, float(1), 7.9, { lip: grad, much: scanned ? 0 : 0.45, sway: 0.4 }).toVar();
+          // one or two clefts from the shoulder to the foot, where it is a wall: down a slope that one can walk up they are gullies, and those the survey has
+          const wall = smoothstep(0.84, 0.64, n.y).toVar();
+          set(new THREE.Vector3(0.74, 0.12, 0.66), new THREE.Vector3(-0.1, 0.99, -0.07), 230, 11, wall, 5.3, { lip: grad, much: scanned ? 0 : 0.9, sway: 0.3 });
+          const one = set(new THREE.Vector3(0.80, 0.22, 0.56), new THREE.Vector3(-0.18, 0.97, -0.13), 88, 6.5, wall, 1.3, { lip: grad, much: scanned ? 0 : 0.36 }).toVar();
+          const two = set(new THREE.Vector3(-0.55, 0.30, 0.78), new THREE.Vector3(0.17, 0.95, -0.25), 120, 7, wall, 7.9, { lip: grad, much: scanned ? 0 : 0.45, sway: 0.4 }).toVar();
           const big = smoothstep(26, 9, foot.mul(12)).toVar(); // (what is under a dozen pixels wide fades into the slab)
           // (those that run across end at the steep ones, and go on a little higher or lower beyond: drawn through they were wires hung over the mountain)
           const slab = one.mul(5.3).add(two.mul(3.1)).toVar(), three = set(new THREE.Vector3(0.30, 0.93, -0.20), new THREE.Vector3(0.9, -0.25, 0.35), 34, 1.1, broken.mul(0.75).mul(big), 4.1, { by: slab }).toVar();
@@ -501,4 +504,34 @@ export function scree(sun: N, p: N, n: N, eye: N, foot: N, much: N): { tint: N; 
     tint.assign(vec3(mix(float(1.1).sub(shade.mul(0.62)), tone, on)));
   });
   return { tint, n: out, on };
+}
+
+/** Bare rock that lies level enough to walk on, seen from too far for its own texture: averaged, that is a beach. What says rock from there are the edges its beds end in, one over the next up the slope, the two
+ *  ways it is parted, open here and healed there, and the grey it weathers to, which rain and feet take off again. `foot` is a pixel on the ground, `tilt` which way the ground falls. All of it comes to 1 on the whole. */
+export function slabs(p: N, n: N, foot: N, on: N): { tint: N; tilt: N; open: N } {
+  const tint = vec3(1).toVar(), tilt = vec3(0).toVar(), open = float(1).toVar();
+  If(on.greaterThan(0.01), () => {
+    const a = texture(noiseTexture(), p.xz.div(23)).rgb.toVar(), b = texture(noiseTexture(), p.xz.div(5.3).add(0.41)).rgb.toVar(), c = texture(noiseTexture(), p.zx.div(71).add(0.17)).rgb.toVar();
+    const shade = float(0).toVar(), fall = n.xz.div(max(n.y, 0.3)).toVar(), steep = length(fall).toVar();
+    // the beds: one ends some way up the slope, and there is a step down to the next
+    for (const [thick, wander, much] of [[0.55, 1.5, 1], [2.1, 2.6, 0.8]] as const) {
+      const at = p.y.add(a.r.sub(0.5).mul(wander)).add(b.r.sub(0.5).mul(wander * 0.3)).div(thick).toVar(), wide = foot.mul(steep.add(0.04)).div(thick).toVar();
+      const f = fract(at).toVar(), clear = smoothstep(0.5, 0.12, wide).mul(smoothstep(0.03, 0.12, steep)).mul(much).mul(smoothstep(0.34, 0.52, mix(a.b, b.b, thick > 1 ? 0.2 : 0.6))).toVar();
+      const riser = smoothstep(0.26, 0.12, f).mul(smoothstep(0, wide.add(0.04), f)).mul(clear).toVar(); // (its foot is in the shade of what lies on it)
+      shade.addAssign(riser.mul(0.42).sub(clear.mul(0.42 * 0.17)));
+      tilt.addAssign(vec3(fall.x, 0, fall.y).div(max(steep, 0.05)).mul(riser.mul(0.75)));
+    }
+    // the joints: two sets, each running its own way right across the beds
+    for (const [x, z, apart, far] of [[0.87, 0.49, 2.9, 0], [-0.42, 0.91, 4.3, 0.37]] as const) {
+      const q = p.x.mul(x).add(p.z.mul(z)).add(a.g.sub(0.5).mul(3.4)).add(b.g.sub(0.5).mul(0.9)).div(apart).add(far).toVar(), line = floor(q), off = abs(fract(q).sub(0.5)).mul(apart).toVar();
+      const gape = fract(sin(line.mul(91.7).add(far * 50)).mul(4375.5)).mul(0.16).add(0.05).mul(smoothstep(0.36, 0.6, texture(noiseTexture(), p.zx.div(13).add(line.mul(0.37))).b)).toVar();
+      shade.addAssign(smoothstep(gape.add(foot.mul(0.7)), gape.mul(0.4), off).mul(gape.div(gape.add(foot.mul(0.7)).add(0.01))).mul(0.55)); // (one thinner than a pixel is as much fainter)
+    }
+    // old faces are grey with lichen, and pale where something came off or water runs
+    const old = smoothstep(0.38, 0.58, a.b.mul(0.45).add(b.b.mul(0.3)).add(c.b.mul(0.25))).toVar();
+    tint.assign(mix(vec3(1), mix(vec3(1.16, 1.13, 1.09), vec3(0.80, 0.82, 0.84), old).mul(b.g.sub(0.5).mul(0.3).add(1)).mul(float(1).sub(shade.clamp(-0.1, 0.72))), on));
+    tilt.mulAssign(on);
+    open.assign(mix(float(1), float(1).sub(shade.clamp(0, 0.6)), on));
+  });
+  return { tint, tilt, open };
 }

@@ -16,7 +16,7 @@ import numpy as np
 import shapely
 from scipy import ndimage
 
-from . import bigwall, blocks, column, eastern, embank, facades, facets, folk, livingrock, net, panels, relief, stones, strata, summits, surface, upright
+from . import bigwall, blocks, column, eastern, embank, facades, facets, folk, livingrock, net, panels, relief, steepwood, stones, strata, summits, surface, upright
 from .raster import Grid, closed, fill
 from .sources import imagery
 
@@ -502,6 +502,10 @@ def find(w) -> None:
         leaf = w.data.get("canopy") or [None] * 2  # woods hold on to very steep ground, and hide what is under them
         leaf = [None if q is None else (q.top > 3.5) & (q.cover > .3) for q in leaf[:2]]
         leaf = leaf[0] if r == 0 else over_sheet(w, leaf[1])
+        rooted = steepwood.met(w, 0 if r == 0 else 1)
+        if rooted is not None:  # (and what a laser met there counts for more than a map read from pictures)
+            rooted = rooted if r == 0 else over_sheet(w, rooted) > .5
+            leaf = rooted if leaf is None else (leaf > .5) | rooted
         if leaf is not None:
             if sat is not None and _desert(w):  # in dry country the map of leaves takes a crag for a tree, but no crag is green
                 leaf = leaf & (surface.greenness(sat, g.cell) > .35)
