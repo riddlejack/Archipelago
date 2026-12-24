@@ -740,7 +740,7 @@ export class Furniture {
       spots.add(x, z, { x, z });
       // by the kerb only what lies toward the road tells how it leans: on the other side the pavement stands up
       const { dx, dz } = this.p, h = g.height(x, z), to = off > 0 ? -1 : 1, up = (g.height(x + dx * e, z + dz * e) - g.height(x - dx * e, z - dz * e)) / (2 * e), over = (g.height(x - dz * e * to, z + dx * e * to) - h) * (to / e);
-      this.covers.push({ x, y: h + (grate ? 0.012 : 0), z, yaw: grate ? facing(-dz, dx) : hash(seed, 76) * 6.28, nx: dz * over - dx * up, nz: -dx * over - dz * up, kind, seed: hash(seed, 77) });
+      this.covers.push({ x, y: h + (grate ? 0.012 : 0), z, yaw: facing(-dz, dx) + (grate ? 0 : (hash(seed, 76) - 0.5) * 0.16), /* whoever cut round it cut along the street */ nx: dz * over - dx * up, nz: -dx * over - dz * up, kind, seed: hash(seed, 77) });
       this.count.covers++;
     };
     // where mains cross there is a lid for each of them, and a small one over every valve

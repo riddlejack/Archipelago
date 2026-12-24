@@ -129,7 +129,7 @@ export class Paving {
         const paint = POINT > 11 ? PAINTED[P[o + 11]] : null, [cr, cg, cb] = paint ?? [kr, kg, kb];
         for (const e of [o, q]) {
           const x = P[e], z = P[e + 1], nx = P[e + 2], nz = P[e + 3], wide = P[e + 4], high = P[e + 5], s = P[e + 6], wall = P[e + 7], full = P[e + 10];
-          const end = Math.max(wide, STONE + 0.1), open = wall > 0.5 ? end : Math.max(STONE + 0.05, end - (flat ? 0.05 : 0.5)); // (stones that lie level with the tar beside them go down into it only at their very edge)
+          const end = Math.max(wide, STONE + 0.1), open = wall > 0.5 ? end : Math.max(STONE + 0.05, end - (flat ? 0.015 : 0.5)); // (stones that lie level with the tar beside them go down into it only at their very edge)
           // the ground's own lie here, which the pavement keeps
           const slope = (ax: number, az: number): number => (ground.height(x + nx * 0.3 + ax, z + nz * 0.3 + az) - ground.height(x + nx * 0.3 - ax, z + nz * 0.3 - az)) / 1.6;
           const ux = -slope(0.8, 0), uz = -slope(0, 0.8), l = Math.hypot(ux, 1, uz);
@@ -153,7 +153,7 @@ export class Paving {
           put(0.015, high, 2); put(STONE, high, 2);
           const foot = let_ ? Math.min(RAMP, open) : STONE;
           for (let m = 0; m <= more; m++) { const off = let_ && m === 0 ? STONE : foot + ((open - foot) * (m - let_)) / Math.max(1, more - let_); put(off, top(off) - (m ? 0 : 0.004), 3); }
-          put(open, top(open), 3); put(end, wall > 0.5 ? top(end) : -0.05, 3);
+          put(open, top(open), 3); put(end, wall > 0.5 ? top(end) : flat ? top(end) - 0.02 : -0.05, 3);
         }
         // strips between the two rows; the last is nothing where a wall ends it
         for (const k of [...(flat ? [] : bare ? [2, 4] : [0, 2, 4]), ...Array.from({ length: more }, (_, m) => 6 + m), 7 + more]) t.index.push(base + k, base + k + row, base + k + 1, base + k + 1, base + k + row, base + k + row + 1);
@@ -228,7 +228,7 @@ const gums = (p: N, busy: N, w: N): { much: N; pale: N } => {
   let much: N = float(0), pale: N = float(0);
   for (const [size, turn] of [[0.31, 0], [0.19, 7.3]]) {
     const q = p.add(turn).div(size), c = floor(q), h = fract(sin(vec3(dot(c, vec2(127.1, 311.7)), dot(c, vec2(269.5, 183.3)), dot(c, vec2(419.2, 371.9)))).mul(43758.5453)).toVar();
-    const d = q.sub(c).sub(h.xy.mul(0.6).add(0.2)).mul(size), r = h.z.mul(h.z).mul(0.013).add(0.009), i = fract(h.x.mul(91.7).add(h.y.mul(37.3)));
+    const d = q.sub(c).sub(h.xy.mul(0.74).add(0.13)).mul(size), r = h.z.mul(h.z).mul(h.z).mul(0.017).add(0.007), i = fract(h.x.mul(91.7).add(h.y.mul(37.3)));
     const on = step(i, busy).mul(smoothstep(r.add(w), r.sub(w.max(0.0015)), length(d.mul(vec2(1, h.y.mul(0.5).add(0.8)))))).mul(r.div(w.max(1e-4)).min(1));
     pale = mix(pale, step(0.86, fract(h.z.mul(53.1))), step(much, on)); much = max(much, on);
   }
@@ -287,7 +287,9 @@ function stoneMaterial(layers: Layers, S: Surfaces | null, skins: (string | null
       .mul(mix(vec3(1), mix(vec3(1.025, 1, 0.965), vec3(0.98, 1, 1.02), fract(J.id.mul(41.3).add(P.id))), is(0)))
       .mul(T.on ? T.tint : mix(mix(vec3(1), fine.tint, 0.8), rock.tint, tar)).mul(mix(float(1), batch, is(1))).toVar();
     // trodden dark, dirt gathered along walls, and old gum
-    const feet = is(0).add(is(1)).add(is(2)).add(is(6)).min(1).toVar(), n4 = texture(noiseTexture(), p.xz.div(5.3)).toVar(), busy = smoothstep(0.3, 0.75, n4.g).mul(0.34).add(0.05);
+    const feet = is(0).add(is(1)).add(is(2)).add(is(6)).min(1).toVar(), n4 = texture(noiseTexture(), p.xz.div(5.3)).toVar(), 
+      // people stand and wait in some places, by a door, a corner, a stop, and that is where it lies thick; most of a pavement has hardly any
+      busy = smoothstep(0.5, 0.8, n4.g).mul(smoothstep(0.35, 0.7, texture(noiseTexture(), p.xz.div(1.7).add(0.37)).b)).mul(0.5).add(0.012);
     const gum = gums(p.xz, busy.mul(feet), fwidth(p.xz).length()), spilt = smoothstep(0.60, 0.74, texture(noiseTexture(), p.xz.div(2.9)).g).mul(smoothstep(0.45, 0.6, n3.mul(0.5).add(n4.r.mul(0.5)))).mul(feet).toVar();
     walk.assign(mix(walk, vec3(0.052, 0.052, 0.054).mul(rock.tint), tarred));
     walk.mulAssign(n2.sub(0.5).mul(0.22).add(n1.sub(0.5).mul(0.16)).add(n4.b.sub(0.5).mul(0.14)).add(1).mul(oneMinus(spilt.mul(0.24))));

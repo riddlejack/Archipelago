@@ -25,6 +25,9 @@ One command turns a photo, or a bare latitude and longitude, into a folder any s
 | `touches.py` | corrections by whoever looked, plain files in `WORLD/touches/` laid over every build: a fact, a road, a house (`houses.py`), a tree, a flower or a bush, the rails of a fence in your photo (`sticks.py`) |
 | `earth.py` | the shared world: improved places as plain words in `earth/`, laid over every world built near them. Reads a stranger's file and says no to every word it doesn't know; lays two people's work on one place together |
 | `things.py` | a landmark nobody has programmed, told in parts in a touch (`thing`): blocks, turned shapes, domes, columns, roofs, walls with openings, bars. Drawn with what bridges are drawn with (`kit.py`) |
+| `arena.py` | Roman amphitheatres from two ovals and a number of bays (`amphitheatre` in things.py): arcades, vaults, slope of seats, the cellars, and what time has left of it |
+| `mughal.py` | the pointed niche, the domed kiosk and the swelling dome of Mughal India and Persia (`iwan`, `chattri`, `cupola`) |
+| `khmer.py` | platforms, vaulted galleries, lotus towers, steep stairs and snake railings of Angkor (`podium`, `gallery`, `prasat`, `stair`, `naga`) |
 | `place.py` | the maker's side of the shared world: begin a place, check it, see it as the review will, send it (`skills/photocopy/PLACES.md`) |
 | `referee.py` | the review of a place: looks at the file, builds and draws without it and with it, asks blind judges which is closer to photos, and the rules for what comes of it |
 | `keeper.py` | the shared world's side on GitHub: picks what to review, answers, merges what may be merged (`.github/workflows/places.yml`, `earth/README.md`) |

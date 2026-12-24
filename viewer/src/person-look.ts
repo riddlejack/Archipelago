@@ -259,7 +259,8 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
     vX.assign(vec4(extra.xy, select(free, float(0), extra.z), extra.w));
     const place = turn(out).mul(B.w).add(A.xyz).toVar();
     // A strap, and a hood or collar on the back, lie on cloth that swells as it likes: they are drawn a little nearer, along the line of sight, so they never sink in.
-    if (level < 2) place.addAssign(normalize(cameraPosition.sub(place)).mul(select(isV(Part.STRAP), float(0.045), select(isV(Part.COLLAR), smoothstep(1.50, 1.45, y0).mul(smoothstep(-0.03, -0.06, s0.z)).mul(0.035).add(0.016), float(0)))));
+    // So is a robe that was laid over a gown, by less than a finger.
+    if (level < 2) place.addAssign(normalize(cameraPosition.sub(place)).mul(select(isV(Part.STRAP), float(0.045), select(free.and(isV(Part.DRAPE)), float(0.008), select(isV(Part.COLLAR), smoothstep(1.50, 1.45, y0).mul(smoothstep(-0.03, -0.06, s0.z)).mul(0.035).add(0.016), float(0))))));
     // and the neck of a robe lies over that collar
     if (level < 2) place.addAssign(normalize(cameraPosition.sub(place)).mul(select(free.and(isV(Part.DRAPE)), smoothstep(1.42, 1.46, s0.y).mul(0.022), float(0))));
     return place;
@@ -290,7 +291,7 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
     const tone = unpack(lC.x), flesh = mix(vec3(dot(tone, vec3(0.3, 0.6, 0.1))), tone, 1.06).max(0.005).mul(0.94).toVar();
     If(is(Part.HEAD).or(is(Part.EYE)).not(), () => { flesh.assign(bodyOf(flesh)); });
 
-    const K: Paint = { l, unpack, c, flesh, rough, slope, uv, q, ax, y, w, front, seed, fuzz, fine, near, facing, is, edge, line, bared, hole: vX.x }, B: Bare = { ...K, kit, clock: T.clock, x: vX, crease: vU.z, kinds, level };
+    const K: Paint = { l, unpack, c, flesh, rough, slope, uv, q, ax, y, w, front, seed, fuzz, fine, near, facing, is, edge, line, bared, hole: vX.x, laid: vU.z.lessThan(0.06).and(part.equal(Part.DRAPE)) }, B: Bare = { ...K, kit, clock: T.clock, x: vX, crease: vU.z, kinds, level };
     If(is(Part.TOP).or(is(Part.SLEEVE)).or(is(Part.COLLAR)), () => { paintTop(K); })
       .ElseIf(is(Part.PANTS).or(is(Part.SKIRT)), () => { paintBottom(K);
     }).ElseIf(is(Part.LEG).or(is(Part.ARM)).or(is(Part.HAND)), () => {
