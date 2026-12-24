@@ -387,3 +387,15 @@ def test_a_lake_milky_with_flour_is_believed():
     assert water._flour(np.array([.018, .094, .130])) == 1  # Moraine Lake in July
     assert water._flour(np.array([.012, .030, .035])) == 0  # deep and clear
     assert water._flour(np.array([.030, .050, .020])) == 0  # green with weed
+
+
+def test_a_lake_on_a_hillside_has_a_shore_and_a_cliff_goes_straight_in():
+    g = Grid(64, 128, 0, 0)
+    x, z = np.broadcast_arrays(*g.centres())
+    wet = x < 0
+    for steep, wall in ((.5, False), (1.6, True)):
+        G = np.where(wet, 0, 3 + steep * x).astype(np.float32)  # the survey stands three metres up where the map's shore is
+        now = water._eased(g, G, wet, np.zeros_like(wet), np.zeros(wet.shape))
+        edge, up = now[64, 64], now[64, 100]
+        assert (edge > 3) if wall else (edge < .5 and np.diff(now[64, 64:]).min() > 0)
+        assert abs(up - G[64, 100]) < .2
