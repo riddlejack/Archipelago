@@ -527,7 +527,7 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
     pE.assign(glow.add(col.mul(oneMinus(metal)).mul(lampLight(p.add(n.mul(1.2)), float(9)))));
     // a painted tower stands among its own sunlit steel and over a sunlit deck, and what they throw on its shaded side is as red as they are: without it, shade had only the blue of the sky
     const lit = oneMinus(flat).mul(oneMinus(dot(n, sky.sunDir).clamp(-1, 1))).mul(0.5).mul(oneMinus(sky.cover.mul(0.8))).mul(step(PLATE - 0.5, stuff)).mul(step(stuff, PLATE + 0.5));
-    pE.addAssign(col.mul(sky.key).mul(mix(vec3(0.24), col, 0.5)).mul(lit).mul(0.42 / Math.PI));
+    pE.addAssign(col.mul(sky.key).mul(mix(vec3(0.24), col, 0.5)).mul(lit).mul(0.85 / Math.PI));
     return vec4(max(col, vec3(0)), 1);
   })();
   mat.normalNode = transformNormalToView(pN);
