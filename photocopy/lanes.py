@@ -45,10 +45,16 @@ def look(w) -> road_tables.Look:
     return at
 
 
+#: a part of a town that has a row of its own, where the map gives the town's name and only the county tells which part
+PARTS = {("US-NY", "New York County"): "Manhattan"}
+
+
 def _city(w):
     """The row, and the name it went by if it is a town's own."""
     p = getattr(w, "place", None) or {}
     base = traffic_tables.traffic(p.get("cc"), p.get("rc"))
+    if part := PARTS.get((p.get("rc"), p.get("county"))):
+        return traffic_tables.traffic(p.get("cc"), p.get("rc"), part), part
     for k in ("locality", "localadmin", "county", "macrohood", "neighborhood", "region"):
         for name in {p.get(k), (p.get(k) or "").removesuffix(" County").removeprefix("City of ")} - {None, ""}:
             t = traffic_tables.traffic(p.get("cc"), p.get("rc"), name)
