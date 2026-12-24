@@ -190,7 +190,7 @@ def test_beginning_checking_and_going_on(tmp_path, monkeypatch):
     assert place.check(f) == [] and json.loads(f.read_text())["by"] == []
     f.write_text(json.dumps(good()))
     assert place.check(f) == [] and f.read_text() == earth.write(good())
-    monkeypatch.setattr(earth, "BYTES", len(f.read_bytes()) - 1)  # tight as somebody wrote it, too large once put in order
+    monkeypatch.setattr(earth, "BYTES", len(earth._said(good(), (",", ":")).encode()) - 1)  # tight as somebody wrote it, too large once put in order
     f.write_text(tight := json.dumps(good(), separators=(",", ":")), encoding="utf-8")
     assert "put in order" in place.check(f)[0] and f.read_text() == tight
     monkeypatch.undo()
@@ -264,6 +264,6 @@ def test_what_was_let_in_stays_though_its_columns_grew(monkeypatch):
 def test_a_file_that_may_just_go_in_comes_back_no_larger():
     from photocopy import earth
     part = {"is": "skin", "of": "stone", "colour": "#998877", "grid": [[[float(i), float(j), 0.25] for j in range(40)] for i in range(42)]}
-    q = {"photocopy": 1, "name": "A", "at": [1, 2], "by": ["a"], "touches": [{"thing": "x", "at": "1,2", "parts": [part] * 5}]}
+    q = {"photocopy": 1, "name": "A", "at": [1, 2], "by": ["a"], "touches": [{"thing": "x", "at": "1,2", "parts": [part] * 7}]}
     said = earth.write(q)
     assert len(said) <= earth.BYTES < len(earth._said(q, None)) and __import__("json").loads(said)["touches"] == q["touches"]
