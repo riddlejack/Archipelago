@@ -711,6 +711,9 @@ def _wall(j, M, b, p, q, d, L, pts, ts, ys, g, face, foot, k, along, style, rng,
         door = (0 if style["chance"][1] < 0.5 else n - 1) if n < 5 else n // 2
         if rise := _uphill(j, k, g.ground):  # people come in where the street is level with the floor
             door = n - 1 if rise > 0 else 0
+        if way_in := (j.tags.get("told") or {}).get("entrance"):  # a corner house has two fronts, and as a rule one door
+            way_in = way_in if isinstance(way_in, dict) else {way_in: door}
+            door = min(max(int(way_in[side_]), 0), n - 1) if (side_ := faces(*d)) in way_in else -1
         if j.floor is not None and k >= 0 and j.edges is not None and k < len(j.edges) and g.ground - max(float(j.edges[k][2]), float(j.edges[k][3])) > 2.7:
             door = -1  # nobody comes in over a drop
         if style["project"] and g.floors >= 1 and L > 4.2 and g.first - g.ground > 2.2:
