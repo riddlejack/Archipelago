@@ -859,12 +859,23 @@ def _tilt(w, x: float, y: float, z: float, yaw: float) -> float:
     return round(min(max(3.0, up / 2), 20.0), 1)
 
 
+def _level(w, x: float, z: float) -> float:
+    """How high the ground is that somebody stands on. Along the edge of a quay or a terrace the ground of whole metres is a ramp, hidden in the wall, and who chose
+    a spot a step from the railing would stand in it up to the chin: there it is the nearer of the two levels. A slope without a level at both ends stays as it is."""
+    y, a = float(w.height(x, z)[0]), np.arange(16) * math.pi / 8
+    h = w.height(x + np.sin(a) * [[1.8], [2.6]], z - np.cos(a) * [[1.8], [2.6]])
+    top, foot = np.sort(h, axis=None)[[-6, 5]]
+    if top - foot < 1 or not foot + .2 < y < top - .2 or min((np.abs(h - v) < .2).all(0).sum() for v in (top, foot)) < 3:
+        return y
+    return float(top if top - y <= y - foot else foot)
+
+
 def _stand(w, x: float, z: float) -> tuple[float, float, float]:
     """Where somebody stands who chose this spot, and how high. Over water that is the bridge there, a step in from its parapet, also where the place given for it lies
     a few metres beside it; else a boat. Never the river's bed."""
     wet, g = w.data.get("wet", {}).get(0), w.grids[0]
     if wet is None or not g.contains(x, z) or g.sample(wet.astype(np.float32), np.array([x]), np.array([z]))[0] < .5:
-        return x, z, float(w.height(x, z)[0])
+        return x, z, _level(w, x, z)
     at = shapely.Point(x, z)
     for b in sorted((b for b in w.data.get("bridges") or [] if b.outline is not None and not b.more.get("aloft") and b.outline.distance(at) < 6), key=lambda b: b.outline.distance(at)):
         deck = b.outline.buffer(-min(1.6, .4 * float(b.half.mean())))
