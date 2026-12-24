@@ -1433,6 +1433,9 @@ def _to_the_edge(w, k: np.ndarray, grid, left: list) -> tuple[np.ndarray, list, 
             good = ndimage.binary_opening(ndimage.binary_closing(np.pad(good, 6), iterations=4), iterations=3)[6:-6]
             e = np.flatnonzero(np.diff(np.concatenate([[0], good.astype(int), [0]])))
             lines += [shapely.LineString([a + t * max(m[u] - .25, 0) + out * squares.EDGE / 2, a + t * min(m[v - 1] + .25, long) + out * squares.EDGE / 2]) for u, v in zip(e[::2], e[1::2])]
+    if lines:  # it goes on for a step under the stone, whose own color would show through beside it
+        rows = surface.rasterize([(q.buffer(1.5), 1) for q in lines], grid) > 0
+        k = np.where(rows & ndimage.binary_dilation(k == surface.GRAVEL, iterations=3) & np.isin(k, (surface.PAVING, surface.COBBLE)), surface.GRAVEL, k).astype(k.dtype)
     return k, keep, lines
 
 
