@@ -2,7 +2,7 @@
 // them together. Runs in a worker (maker.ts) and gives back files, which index.ts turns into addresses for the page.
 import { lent } from './shelf';
 import type { CrushDoc } from '../crush';
-import { crowds, type Crowds } from './crowds';
+import { BUSTLE, crowds, type Crowds } from './crowds';
 import type { Coming, WorldDoc } from '../load';
 import { EACH, afield, crossings } from './afield';
 import { measured, risen } from './rise';
@@ -374,7 +374,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   }
   // among shops and where nobody keeps to a lane traffic crawls, and a street holds more of it (traffic_tables.py tells this only of the largest cities)
   const drive = own.traffic;
-  if (how === 'city' && drive?.busy === 1 && (drive.lane_discipline ?? 1) < 0.45) own.traffic = { ...drive, busy: +(1.25 + Math.min(0.55, (map.place ?? []).filter((q) => Math.max(Math.abs(q.p[0][0]), Math.abs(q.p[0][1])) < 300).length / 300)).toFixed(2) };
+  if (how === 'city' && drive?.busy === 1 && (drive.lane_discipline ?? 1) < 0.45) own.traffic = { ...drive, busy: +((BUSTLE.test(kit.cc) ? 2 : 1) * (1.25 + Math.min(0.55, (map.place ?? []).filter((q) => Math.max(Math.abs(q.p[0][0]), Math.abs(q.p[0][1])) < 300).length / 300))).toFixed(2) };
   if (own.roads) own.roads = { ...own.roads, wires: wiresOf(plot) } as typeof own.roads;
   const doc = {
     photocopy: 1, builder: 'draft', id: 'draft', title: o.name ?? null, place: { ...(town || o.name ? { locality: town ?? o.name } : {}), ...(part ? { neighborhood: part } : {}), country: kit.place.country ?? '', cc: kit.cc },

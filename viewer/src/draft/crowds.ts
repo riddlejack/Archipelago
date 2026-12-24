@@ -45,8 +45,9 @@ export function crowds(plot: Plot, known: Crowds | undefined): CrushDoc[] {
       const thick = Math.max((n * RUN) / Math.max(L, RUN * 0.6), untold && s.props.class === 'pedestrian' ? 9 : 0);
       if (thick < (main(s) ? MANY : FEW) || out.some((c) => c.at.length === 2 && Math.hypot(c.at[0] - (a[0] + a[2]) / 2, c.at[1] - (a[1] + a[3]) / 2) < c.r)) continue;
       // (some four hundred an hour past six doors, two thousand past thirty)
-      const walk = Math.min(2400, 45 * thick ** 1.12) / 3600 / 1.15;
-      runs.push({ n: thick * Math.min(L, 160), c: { name: String(s.props['@name'] ?? 'the street'), at: a.map((v) => +v.toFixed(1)), r: 9, walk: +walk.toFixed(3), stand: +Math.min(0.045, 0.012 + thick * 0.0012).toFixed(3), hours: known.clocks[plot.old ? 'sights' : 'shops'], ...(bustle ? { bare: true } : {}) } });
+      // (and where life is lived in the street two and three times that: a bazaar of Delhi's is full from wall to wall)
+      const full = bustle ? 2.4 : 1, walk = (full * Math.min(2400, 45 * thick ** 1.12)) / 3600 / 1.15;
+      runs.push({ n: thick * Math.min(L, 160), c: { name: String(s.props['@name'] ?? 'the street'), at: a.map((v) => +v.toFixed(1)), r: 9, walk: +walk.toFixed(3), stand: +(full * Math.min(0.045, 0.012 + thick * 0.0012)).toFixed(3), hours: known.clocks[plot.old ? 'sights' : 'shops'], ...(bustle ? { bare: true } : {}) } });
     }
   }
   return [...out, ...runs.sort((a, b) => b.n - a.n).slice(0, Math.max(0, MOST - out.length)).map((q) => q.c)];
