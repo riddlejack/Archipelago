@@ -23,7 +23,9 @@ def test_a_great_wall_gets_corners_and_scars_within_what_a_survey_misses():
     assert np.abs(d[0]).max() < .2 and np.abs(d[:, 0]).max() < .2  # its rim stays where it was measured
     assert (np.abs(np.diff(d, axis=0)).max(0) > .5).any()  # the sharp rim of an arch
     inner = d[60, 15:-15]
-    assert (np.abs(np.diff(inner, 2)) < .02).mean() > .5  # flat for the most part
+    assert (np.abs(np.diff(inner, 2)) < .02).mean() > .4  # flat between its corners and the sides of its bays
+    (flat, *_), = facets.cut([t], lambda x, y, z: np.full(x.shape, 120.0))
+    assert (np.abs(np.diff(flat[:, 2].reshape(120, -1)[60, 15:-15], 2)) < .02).mean() > .5 and flat[:, 2].min() > d.min()
     assert np.allclose(np.linalg.norm(N, axis=1), 1, atol=1e-4) and (N[:, 2] > 0).all()
 
 
