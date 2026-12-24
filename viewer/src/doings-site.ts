@@ -13,7 +13,7 @@ type XZ = [number, number];
 /** How far somebody arriving sees before the first face: nearer than this a stranger fills the window. */
 const ELBOW = 15;
 /** … and how far those who only walk through its picture. */
-const STRIDE = 12;
+const STRIDE = 16;
 /** The first picture of a place has a clear foreground: strangers begin where they are a part of the scene and nobody studies a face or a hand. */
 const FIRST = 25;
 /** `more`: so much further than usual. */

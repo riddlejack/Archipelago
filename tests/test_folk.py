@@ -7,6 +7,7 @@ import re
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 
 import numpy as np
 import pytest
@@ -406,6 +407,29 @@ def test_broad_steps_are_sat_on():
     folk_spots.treads(SimpleNamespace(w=w), S, p, None, None)
     (s,) = S.best()
     assert 60 < s["n"] < 110 and s["hours"] in p.clock and len(s["flight"]) == 5, "Times Square's are full when it is"
+
+
+def test_somebody_serves_behind_a_told_counter():
+    front = {"is": "block", "of": "wood", "colour": "#8a6a4a", "size": [4, 1.02, .45], "at": [0, 0, 2], "times": {"n": 2, "step": [6, 0, 0]}}
+    top = {"is": "block", "of": "metal", "colour": "#c9ccca", "size": [4.2, .05, .62], "at": [0, 1.02, 2.05], "times": {"n": 2, "step": [6, 0, 0]}}
+    w = bare(40.758, -73.9855, datetime(2026, 6, 4, 12))
+    w.height = lambda x, z: (10.,)
+    w.data["touches"] = [{"thing": "stalls", "at": "40.758,-73.9855", "parts": [front]}]
+    assert folk_spots.counters(w) == [], "a planter as high has no thin top"
+    w.data["touches"][0]["parts"] = [front, top]
+    ((floor, at),) = folk_spots.counters(w)
+    assert floor == 10 and len(at) == 2 and all(1.2 < z < 1.6 and abs(yaw) < .01 for _, z, yaw in at), "behind it, looking out over it"
+    assert abs(at[1][0] - at[0][0] - 6) < 1.5
+
+
+def test_nobody_stops_close_under_polished_steel():
+    from photocopy import crush
+    w = bare(41.88269, -87.62334, datetime(2026, 6, 4, 12))
+    w.height, w.note, w.data["touches"] = lambda x, z: (0.,), lambda *a: None, [{"thing": "ball"}]
+    with mock.patch.object(crush, "day", lambda *a: 1.), mock.patch("photocopy.things.mirrors", lambda w: [shapely.box(-6, -9, 6, 9)]):
+        out = crush.find(w, SimpleNamespace(lat=41.88269, lon=-87.62334), None)
+    (q,) = next(c for c in out if c["name"] == "the foot of the Bean")["off"]
+    assert max(q[::2]) == 10 and max(q[1::2]) == 13
 
 
 def test_visitors_go_up_on_the_terraces_of_an_altar_and_nobody_walks_about_inside_them():

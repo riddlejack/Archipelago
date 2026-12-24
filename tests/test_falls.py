@@ -264,3 +264,22 @@ def test_two_pieces_of_a_great_fall_meet_at_their_seam():
     A, B = one["verts"].reshape(9, 40, 8), other["verts"].reshape(9, 44, 8)
     assert np.abs(A[0, -1, :3] - B[-1, -1, :3]).max() < 0.01 and abs(A[0, -1, 2] - 4) < 0.01
     assert abs(A[-1, -1, 2] - 6) < 0.01 and abs(B[0, -1, 2] - 2) < 0.01  # what lies farther off stays
+
+
+def test_the_rock_comes_out_to_where_the_water_goes_over():
+    w = Place()
+    x, z = np.broadcast_arrays(*w.grids[0].centres())
+    w.data["falls"] = falls.find(w, [dict(poly=shapely.box(-6, -120, 6, 120), kind="river")])
+    f, lies = next(falls._brinks(w))
+    brow = lambda: [float(np.max(np.where(h > 38, z[:, 0], -99))) for h in w.ground[0].T[np.abs(x[0]) < 4]]
+    w.ground[0][(np.abs(x) < 2) & (z > -3)] = 0  # a notch three metres deep, which the survey sees where the spray hides the edge
+    before = brow()
+    falls.sill(w)
+    assert min(before) < -2 and min(brow()) > -1  # it is filled up to the line
+    short, high, past = lies(x, z)
+    under = (np.abs(x) < 4) & (short > 0) & (short < 4)
+    assert (w.ground[0][under] < high[under] + .3).all()  # and stands nowhere above the water
+    # so do the cliffs, whose brows are rounded off; what lies lower down the face, or far from the fall, stays
+    p = np.array([[0, high[128, 128] - 1.5, -1.0], [0, 20, -1.0], [60, 38, -1.0]])
+    q = falls.lipped(w, p)
+    assert abs(q[0, 1] - high[128, 128]) < .2 and (q[1:] == p[1:]).all()

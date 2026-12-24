@@ -450,7 +450,9 @@ def _slopes(j, M, main, rng, d):
         for i in range(rows):
             o = (i - (rows - 1) / 2) * 1.72 * math.cos(tilt)
             x, z = m.x + fall[0] * o, m.y + fall[1] * o
-            if g.buffer(-.6).contains(shapely.Point(x, z)):
+            across = lambda k: shapely.LineString([(x - fall[1] * k * .525, z + fall[0] * k * .525), (x + fall[1] * k * .525, z - fall[0] * k * .525)]).buffer(.8 * math.cos(tilt), cap_style="flat")
+            n = next((k for k in range(n, 1, -1) if g.buffer(-.1).contains(across(k))), 0)  # as many side by side as the slope is broad
+            if n:
                 add("panel", x, z, (n * 1.05, 1.0, 1.65), pack("#15181f", rng), turn, tilt, .12, n)
     elif rng.random() < {"france": .5, "germany": .45, "britain": .3, "low": .4, "alps": .2, "north": .4, "east_europe": .3, "sf": .3, "italy": .2, "nyc": .15}.get(where, .08):
         for i in range(1 + int(rng.random() < .5)):

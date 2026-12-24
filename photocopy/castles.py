@@ -93,6 +93,8 @@ def mark(w, raw) -> int:
 def _dress(w, raw, near, G, ward: set, paved: list, plain: dict | None = None) -> int:
     """Put the word on all outlines of one castle, and one coat of stone or plaster. `plain`: what it is when nobody has told."""
     coat = {**(plain or {}), **_coat([(q, b) for k in ward for q, b in [(raw[near[k]][0], G[k]), *(raw[near[k]][0].get("parts") or [])]])}
+    if not coat.get("facade_color") and w.place.get("cc") in ("GB", "IE"):  # rain and coal smoke on gray and pink stone; the evening sun does the rest (Edinburgh's barracks stood there in butter yellow)
+        coat["facade_color"] = "#aaa297"
     for k in ward:
         p, *rest = raw[near[k]]
         p = _capped(_slated(_clad({**p, "castle": True}, coat)), G[k])
@@ -107,6 +109,43 @@ def _dress(w, raw, near, G, ward: set, paved: list, plain: dict | None = None) -
             p.pop("roof_color", None)
         raw[near[k]] = (p, *rest)
     return len(ward)
+
+
+def _middle(poly) -> tuple[np.ndarray, float]:
+    """The line that a long thin outline runs along, and how broad it is."""
+    q = poly.exterior.segmentize(6.0)
+    c = shapely.get_coordinates(q)[:-1]
+    i, j = np.unravel_index(np.hypot(*(c[:, None] - c[None]).transpose(2, 0, 1)).argmax(), (len(c), len(c)))
+    i, j = min(i, j), max(i, j)
+    a, b = shapely.LineString(c[i:j + 1]), shapely.LineString(np.concatenate([c[j:], c[:i + 1]])[::-1])
+    n = max(int(a.length / 8), 1)
+    one = shapely.get_coordinates(shapely.line_interpolate_point(a, np.linspace(0, 1, n + 1), normalized=True))
+    other = shapely.get_coordinates(shapely.line_interpolate_point(b, b.project([shapely.Point(p) for p in one])))
+    return (one + other) / 2, 2 * poly.area / poly.exterior.length
+
+
+def curtains(w, raw: list) -> list:
+    """Walls between towers that the map holds for buildings: long, a few steps broad and without a word on what they are. The wall of the Kremlin stood there with three rows of sash windows, front doors and stoops."""
+    from .sources.overture import Feature
+    towers = [r[1] for r in raw if r[2] and TOWER.search(r[0].get("name") or "")]
+    if len(towers) < 3:
+        return raw
+    tree, out, things = shapely.STRtree(towers), [], w.data["near"].setdefault("infrastructure", [])
+    known, n = {f.props.get("id") for f in things}, 0
+    for r in raw:
+        p, poly, near = r[:3]
+        thin = near and poly.exterior.length > 60 and 2 * poly.area / poly.exterior.length < 6.5 and not poly.interiors
+        if not thin or p.get("name") or p.get("class") or p.get("subtype") or (p.get("height") or 6) > 20 or not len(tree.query(poly, predicate="dwithin", distance=4)):
+            out.append(r)
+            continue
+        line, broad = _middle(poly)
+        n += 1
+        if f"wall of {p['id']}" not in known:
+            own = {k: p[k] for k in ("facade_color", "facade_material") if p.get(k)}
+            things.append(Feature(shapely.LineString(line), {**own, "id": f"wall of {p['id']}", "class": "castle_wall", "height": p.get("height"), "thick": broad / 2}))
+    if n:
+        w.note("walls between towers", "mapped", "Overture buildings", f"{n} long thin outlines that run from tower to tower, as walls with teeth and no windows")
+    return out
 
 
 HILL = {"AT": {"facade_color": "#ded9cc", "facade_material": "plaster"}, "ES": {"facade_color": "#b98d69"}, "PT": {"facade_color": "#cdb998"}}  # Salzburg's is limed, the red earth of the Alhambra gave it its name

@@ -362,4 +362,11 @@ def find(w, p, a) -> list[dict]:
                 clock if clock in CLOCKS else "shops", str(t.get("name") or "the crowd there"), t.get("why") or "whoever looked it up", "surveyed")
         except (KeyError, TypeError, ValueError, AttributeError) as e:
             print(f"  touch left out: footfall needs a number of people an hour and at ({type(e).__name__}: {e}): {t}", file=sys.stderr)
-    return out[:8]
+    out = out[:8]
+    if out and w.data.get("touches"):
+        from . import things
+        for q in things.mirrors(w):  # nobody close under polished steel, or a giant lies in its curve
+            for c in out:
+                if _far((q.centroid.x, q.centroid.y), c["at"][:2], c["at"][-2:]) < c["r"] + 40:
+                    c.setdefault("off", []).append([round(float(v), 1) for xz in list(q.buffer(4, quad_segs=2).simplify(.3).exterior.coords)[:-1] for v in xz])
+    return out

@@ -116,13 +116,18 @@ def _flight(M, foot, head, half: float, low: float, high: float, fine: bool, car
     y = lambda k: low + (high - low) * k / n
     for k in range(n):
         for a, b in spans:
-            M.upright(P(L * k / n, a), P(L * k / n, b), y(k), y(k + 1), y(k + 1), TRIM)
+            p, q = P(L * k / n, a), P(L * k / n, b)
+            o.marble(M, [(p[0], y(k), p[1]), (q[0], y(k), q[1]), (q[0], y(k + 1), q[1]), (p[0], y(k + 1), p[1])], (-e[0], 0.0, -e[1]), 0)
             M.level([P(L * k / n, a), P(L * k / n, b), P(L * (k + 1) / n, b), P(L * (k + 1) / n, a)], y(k + 1), TRIM)
     lift = (high - low) / n
     slabs = [(-half, -half + cheek, lift + .06), (half - cheek, half, lift + .06)] + ([(-band, band, lift + .1)] if band else [])
     for a, b, up in slabs:  # the cheeks, and the carved slab in the middle
         q = [(*P(0, a), low + up), (*P(0, b), low + up), (*P(L, b), high + .02), (*P(L, a), high + .02)]
-        o.pane(M, [(v[0], v[2], v[1]) for v in q], TRIM, (q[0][0], low - 60, q[0][1]))
+        if band and a == -band:
+            slope = math.hypot(L, high - low)
+            o.marble(M, [(v[0], v[2], v[1]) for v in q], (-e[0] * (high - low) / slope, L / slope, -e[1] * (high - low) / slope), 3)
+        else:
+            o.pane(M, [(v[0], v[2], v[1]) for v in q], TRIM, (q[0][0], low - 60, q[0][1]))
         M.upright(P(0, a), P(0, b), low - .3, low + up, low + up, TRIM)
         M.upright(P(L, a), P(0, a), low - .3, high + .02, low + up, TRIM)
         M.upright(P(0, b), P(L, b), low - .3, low + up, high + .02, TRIM)
@@ -141,7 +146,10 @@ def build(M, hall: dict, g: float, y0: float, near: bool) -> None:
         P = _turned(q.simplify(.15).exterior.coords)
         below = max((k for k, b in steps if k < h - .3 and b.intersection(q).area > .5 * q.area), default=0.0)
         foot = y0 if below == 0 else g + below - .3
-        o.slab(M, P, foot, g + h, TRIM)
+        for a, b in zip(P, P[1:] + P[:1]):
+            if (L := math.dist(a, b)) > .05:
+                o.marble(M, [(a[0], foot, a[1]), (b[0], foot, b[1]), (b[0], g + h, b[1]), (a[0], g + h, a[1])], (-(b[1] - a[1]) / L, 0.0, (b[0] - a[0]) / L))
+        M.level(P, g + h, TRIM)
         if not near or h - below < .8:
             continue
         lo, hi = g + below, g + h
