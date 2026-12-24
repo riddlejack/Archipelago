@@ -3,7 +3,7 @@
 import * as THREE from 'three/webgpu';
 import { renderGroup, uniform } from './nodes';
 import { ABREAST, ARMS, BONE, BONES, FRAMES, IDLES, IDLE_FRAMES, IDLE_SECONDS, TALL, cycleOf, layPoses, type ArmStyle, type Doable, type IdleStyle } from './person-gait';
-import { PEOPLE_FULL, HANDS, NAMES, Set as Kind, Shapes } from './person-body';
+import { PEOPLE_FULL, HANDS, NAMES, Set as Kind, Shapes, stock } from './person-body';
 import type { Kit } from './person-kit';
 import { LAYINGS } from './person-rig';
 import { ClearUmbrellas, TOP } from './brolly';
@@ -164,7 +164,7 @@ export class People {
     this.place = typeof place === 'number' ? anyplace(place * 34 - 6) : place;
     this.looksTex = new THREE.DataTexture(this.looks, LOOK_TEXELS, MOST, THREE.RGBAFormat, THREE.FloatType);
     this.looksTex.needsUpdate = true;
-    const shapes = (this.shapes = new Shapes(kit, this.wanted(spots), this.room(spots))), T = { kit, shapes: shapes.texture, poses: this.poses.texture, looks: this.looksTex, clock: this.clock, rain: this.rain, snow: this.snow, sun: sky?.sunDir };
+    const shapes = (this.shapes = new Shapes(kit, People.wanted(spots, this.place), this.room(spots))), T = { kit, shapes: shapes.texture, poses: this.poses.texture, looks: this.looksTex, clock: this.clock, rain: this.rain, snow: this.snow, sun: sky?.sunDir };
     const make = (base: THREE.BufferGeometry, cap: number, material: THREE.Material, name: string, casts: boolean): Level => {
       const geo = new THREE.InstancedBufferGeometry();
       geo.index = base.index;
@@ -228,8 +228,11 @@ export class People {
     this.group.add(this.clear.mesh);
   }
 
+  /** Make those shapes before there is a world to walk about in, in pieces between two frames (breath.ts): `place` as it will be. */
+  static *ahead(kit: Kit, place: Place): Generator<void, void> { yield* stock(kit, People.wanted([], place)); }
+
   /** The shapes a crowd here is likely to have on, those of most of them first. */
-  private wanted(spots: readonly Worn[], place = this.place, sure?: Iterable<Person>, share = 1): Partial<Record<Kind, number[]>> {
+  private static wanted(spots: readonly Worn[], place: Place, sure?: Iterable<Person>, share = 1): Partial<Record<Kind, number[]>> {
     const count = new Map<Kind, Map<number, number>>(), see = (w: Wish, n: number, from: number, much: number): void => {
       for (let i = 0; i < n; i++) { add(person(from + i * 7, place, { ...w, child: i % 8 === 7 }).row, much); }
     }, add = (row: number[], much: number): void => { for (const [at, set] of SHAPES) { const m = count.get(set) ?? count.set(set, new Map()).get(set)!; m.set(row[at], (m.get(row[at]) ?? 0) + much); } };
@@ -245,7 +248,7 @@ export class People {
   /** How many of each kind of shape a crowd here has on at most, in any weather. */
   private room(spots: readonly Worn[]): Partial<Record<Kind, number>> {
     const most: Partial<Record<Kind, number>> = {};
-    for (const feels of [-14, -2, 7, 16, 28]) for (const [s, l] of Object.entries(this.wanted(spots, { ...this.place, air: { feels, wind: 2, wet: feels < 0 ? 0.5 : 0, sun: 0.6, snow: feels < 0 } }, undefined, 0.5))) most[Number(s) as Kind] = Math.max(most[Number(s) as Kind] ?? 0, l!.length);
+    for (const feels of [-14, -2, 7, 16, 28]) for (const [s, l] of Object.entries(People.wanted(spots, { ...this.place, air: { feels, wind: 2, wet: feels < 0 ? 0.5 : 0, sun: 0.6, snow: feels < 0 } }, undefined, 0.5))) most[Number(s) as Kind] = Math.max(most[Number(s) as Kind] ?? 0, l!.length);
     return most;
   }
 
@@ -361,7 +364,7 @@ export class People {
     if (!c) return;
     const t0 = performance.now(), place = { ...this.place, air: c.air };
     for (; c.went < MOST; c.went++) { if (performance.now() - t0 > ms) return; const k = this.rows[c.went]; if (k) c.who.set(k, this.dress(k.seed, k.ask, place)); }
-    if (!c.planned) { this.shapes.change(this.wanted(this.spots, place, c.who.values(), 0.5)); c.planned = true; return ms === Infinity ? this.changing(ms) : undefined; }
+    if (!c.planned) { this.shapes.change(People.wanted(this.spots, place, c.who.values(), 0.5)); c.planned = true; return ms === Infinity ? this.changing(ms) : undefined; }
     if (!this.shapes.ahead(ms)) return;
     this.shapes.turn();
     this.place.air = c.air;

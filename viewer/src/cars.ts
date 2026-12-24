@@ -9,7 +9,7 @@ import {
 import { dialled } from './vehicle-names';
 import { Kit, MAT, add, geometries, type Design, type Model, type Mould } from './vehicle-kit';
 import type { Walls } from './vehicle-walls';
-import { Choice, type CarKind, type Look } from './vehicle-choice';
+import { Choice, pickCar, type CarKind, type Look } from './vehicle-choice';
 import { plateStyle, type PlateStyle } from './vehicle-plates';
 import { carMaterial, glassMaterial, shared, toCar, toWorld, wall, type Shared } from './cars-material';
 import { adds } from './casters';
@@ -17,7 +17,7 @@ import { drop } from './vehicle-street';
 import { FOR_FIRST, FOR_SECOND, MOVE_LAST, MOVE_THIRD, SunMaps } from './sun-maps';
 import { lampLight } from './lamplight';
 import { metres } from './photo';
-import type { WorldDoc } from './load';
+import type { Coming, WorldDoc } from './load';
 import type { Sky } from './sky';
 
 export { pickCar } from './vehicle-choice';
@@ -111,6 +111,9 @@ interface Fleet { info: Design; wheels: string[]; levels: Slots[] }
 /** one that may throw a shadow: its design, the level it is drawn at, and where its record lies */
 interface Thrower { f: Fleet; look: Look; l: number; from: Float32Array; o: number; at: CarAt; turn: number }
 
+/** the models read by `Cars.ahead`, until a world takes them */
+let stable: Promise<Kit> | null = null;
+
 export class Cars {
   readonly group = new THREE.Group();
   readonly choice: Choice;
@@ -164,7 +167,20 @@ export class Cars {
 
   /** `walls` says how far off the houses stand to a car's left and right, as cars-material.ts packs it. */
   static async load(sky: Sky, doc: WorldDoc, walls: Walls = { sides: () => [wall(60, 5), wall(60, 5)], hides: () => false }): Promise<Cars> {
-    return new Cars(sky, doc, await Kit.open(), walls);
+    const kit = stable ?? Kit.open();
+    stable = null;
+    return new Cars(sky, doc, await kit, walls);
+  }
+  /** Read those that are common there before there is a street for them, in pieces between two frames (breath.ts). For one world: it goes on building on what was read. */
+  static async ahead({ cc, folk, traffic }: Coming['life'], off: () => boolean): Promise<void> {
+    if (!traffic) return;
+    const kit = await (stable = Kit.open()), doc = { place: { cc }, traffic, folk } as unknown as WorldDoc, choice = new Choice(doc, kit.index), often = new Map<string, number>();
+    for (let seed = 1; seed < 400; seed++) { const { design } = choice.look(pickCar(doc, seed).kind, seed); often.set(design, (often.get(design) ?? 0) + 1); }
+    for (const [name] of [...often].sort((a, b) => b[1] - a[1]).slice(0, 24)) {
+      if (off()) return;
+      const { info } = await kit.get(name.replace('+', ''), choice.other, true);
+      for (const w of new Set(info.wheels)) await kit.get(w, false, true);
+    }
   }
 
   /** Resolves once everything these cars need is here. */

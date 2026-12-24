@@ -1,8 +1,11 @@
 // One size of a surface of the library as texels, worked out aside (aside.ts) for materials.ts.
+import { unsealed, type Sealed } from './lean';
+
 export const SIDE = 1024;
 
 /** `tall`: how far it is from its lowest point to its highest, in tiles. */
-export function surface({ colour, relief, tall }: { colour: ImageBitmap; relief: ImageBitmap; tall: number }): { colour: Uint8ClampedArray; relief: Uint8Array } {
+export async function surface(ask: { colour: Sealed; relief: Sealed; tall: number }): Promise<{ colour: Uint8ClampedArray; relief: Uint8Array }> {
+  const [colour, relief] = await Promise.all([unsealed(ask.colour), unsealed(ask.relief)]), { tall } = ask;
   const p = pixels(relief), out = new Uint8Array(SIDE * SIDE * 4);
   if (relief.height === 3 * relief.width) { // three grey pictures under one another, since a lossy picture is sharp only in its grey
     const k = SIDE * SIDE * 4;
@@ -15,6 +18,7 @@ export function surface({ colour, relief, tall }: { colour: ImageBitmap; relief:
 function pixels(b: ImageBitmap): Uint8ClampedArray {
   const tall = Math.round((SIDE * b.height) / b.width), g = new OffscreenCanvas(SIDE, tall).getContext('2d', { willReadFrequently: true })!;
   g.drawImage(b, 0, 0, SIDE, tall);
+  b.close();
   return g.getImageData(0, 0, SIDE, tall).data;
 }
 
@@ -49,9 +53,11 @@ function hollows(p: Uint8Array, tall: number): void {
 }
 
 /** Pictures `N` a side cut out of a sheet of them, one after another, `most` at most. */
-export function cutLayers({ image, N, most }: { image: ImageBitmap; N: number; most: number }): { data: Uint8Array<ArrayBuffer>; layers: number } {
+export async function cutLayers({ image: sealed, N, most }: { image: Sealed; N: number; most: number }): Promise<{ data: Uint8Array<ArrayBuffer>; layers: number }> {
+  const image = await unsealed(sealed);
   const cols = image.width / N, rows = image.height / N, layers = Math.min(cols * rows, most), g = new OffscreenCanvas(image.width, image.height).getContext('2d', { willReadFrequently: true })!;
   g.drawImage(image, 0, 0);
+  image.close();
   const data = new Uint8Array(N * N * 4 * layers);
   for (let i = 0; i < layers; i++) data.set(g.getImageData((i % cols) * N, Math.floor(i / cols) * N, N, N).data, i * N * N * 4);
   return { data, layers };

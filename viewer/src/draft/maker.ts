@@ -30,9 +30,12 @@ function hire(): void {
   };
   hands.push(h);
 }
+/** Who has fetched what lies far off, and will be asked for its ground. */
+let far: Hired | null = null;
 /** One job to whoever has the least to do; done here if nobody can be had, or it failed there. */
 const lend: Lend = async <J extends Job>(job: J, ask: AskOf<J>, step?: (done: number) => void): Promise<Got<J>> => {
-  const by = hands.reduce<Hired | null>((a, b) => (a && a.busy <= b.busy ? a : b), null);
+  const by = job === 'afar' && far && hands.includes(far) ? far : hands.reduce<Hired | null>((a, b) => (a && a.busy <= b.busy ? a : b), null);
+  if (job === 'beyond') far = by;
   if (by) {
     by.busy++;
     const id = ++asked, d = await new Promise<Done>((done) => { out.set(id, { by, step, done }); by.worker.postMessage({ id, job, ask } satisfies Task); });

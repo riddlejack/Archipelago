@@ -2,6 +2,7 @@
 // into the very texture that tree-grow.ts writes, so that a tree costs the same whichever of the two it came from. And the
 // one sheet of pictures all of a world's trees share: twigs from the library beside those drawn when the world opens.
 import * as THREE from 'three/webgpu';
+import type { Sealed } from './lean';
 import type { Source } from './load';
 import { aside, before, later, once } from './aside';
 import { LRINGS, RINGS, type Species } from './tree-grow';
@@ -28,7 +29,7 @@ const TABLE = LEAVES * 3 + SIDES + 1;
 export const SIDES_AT = LEAVES * 3, WIDE_AT = SIDES_AT + SIDES;
 /** What a twig looks like, in shares of its length: from its thirteen sides the middle and half the breadth and height of each picture. */
 interface Twig { lift: number; sides: number[][]; wide: number[]; /** its leaves are lengths of a palm's leaflets, and stay just where they are */ still?: number }
-export interface Pack { doc: BankDoc; raw: ArrayBuffer; image: ImageBitmap; facts: ImageBitmap; at: number[]; twigs: Twig[]; units: { n: number; q: Int16Array; light: Uint8Array; bloom: Uint8Array }[] }
+export interface Pack { doc: BankDoc; raw: ArrayBuffer; image: Sealed; facts: Sealed; at: number[]; twigs: Twig[]; units: { n: number; q: Int16Array; light: Uint8Array; bloom: Uint8Array }[] }
 
 /**
  * Layout of a species' file, as library/make/pack.py writes it: a header (JSON), then each specimen as counts (sprays, limbs), then
@@ -39,7 +40,7 @@ export interface Pack { doc: BankDoc; raw: ArrayBuffer; image: ImageBitmap; fact
  */
 export async function openBank(src: Source, docs: BankDoc[]): Promise<Pack[]> {
   return Promise.all(docs.map(async (doc) => {
-    const [raw, image, facts] = await Promise.all([src.bin(doc.files.shape), src.bitmap(doc.files.image), src.bitmap(doc.files.facts)]);
+    const [raw, image, facts] = await Promise.all([src.bin(doc.files.shape), src.sealed(doc.files.image), src.sealed(doc.files.facts)]);
     const v = new DataView(raw), n = v.getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(raw, 4, n))) as { v: number; specimens: number; rings: number; lrings: number; units: number[]; twigs: Twig[] };
     if (head.v !== 2 || !head.twigs.length || head.rings !== RINGS || head.lrings !== LRINGS) throw new Error(`This world's trees (${doc.name}) are from another version of Photocopy. Make the world again.`);
     let o = 4 + n;
@@ -124,7 +125,7 @@ export function leafTable(sheet: Sheet): THREE.DataTexture {
 }
 
 const barks = (docs: BankDoc[]): { files: string[]; N: number } => { const files = [...new Set(docs.flatMap((d) => (d.tile ? [d.tile.file] : [])))]; return { files, N: files.length > (matchMedia('(pointer: coarse)').matches ? 5 : 14) ? 512 : 1024 }; };
-async function bark(src: Source, file: string, N: number): Promise<Uint8Array> { const image = await src.bitmap(file); return aside('barkPixels', { image, N }, [image]); }
+async function bark(src: Source, file: string, N: number): Promise<Uint8Array> { return aside('barkPixels', { image: await src.sealed(file), N }); }
 /** Open them before the world is there. */
 export function barksAhead(src: Source, docs: BankDoc[]): void { const { files, N } = barks(docs); for (const f of files) before(`bark ${f} ${N}`, () => bark(src, f, N)); }
 

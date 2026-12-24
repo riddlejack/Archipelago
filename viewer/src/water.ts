@@ -105,11 +105,12 @@ export class Water {
     const m = this.maps[0];
     if (!m) return null;
     const { n, px } = m;
+    if (this.nearest?.px === px) return this.nearest.map; // (a street asks a million times as it opens)
     const at = (x: number, z: number) => {
       const i = Math.floor(((x - m.cx) / m.half * 0.5 + 0.5) * n), j = Math.floor(((z - m.cz) / m.half * 0.5 + 0.5) * n);
       return i < 0 || j < 0 || i >= n || j >= n ? -1 : (j * n + i) * 4;
     };
-    return {
+    const map: NonNullable<Water['near0']> = {
       top: (x, z) => this.top(x, z),
       wet: (x, z) => { const k = at(x, z); return k >= 0 && px[k + 2] > 1; },
       // the edge itself is always slow: what counts is how fast the water runs a few steps out
@@ -119,7 +120,18 @@ export class Water {
         return v;
       },
     };
+    this.nearest = { px, map };
+    return map;
   }
+  /** Whether the near ring's map has no water anywhere in a square (as `near0.wet` would find at each of its spots). */
+  dry(x0: number, z0: number, x1: number, z1: number): boolean {
+    const m = this.maps[0];
+    if (!m) return true;
+    const { n, px } = m, at = (v: number, c: number) => Math.max(0, Math.min(n - 1, Math.floor(((v - c) / m.half * 0.5 + 0.5) * n)));
+    for (let j = at(z0, m.cz); j <= at(z1, m.cz); j++) for (let i = at(x0, m.cx); i <= at(x1, m.cx); i++) if (px[(j * n + i) * 4 + 2] > 1) return false;
+    return true;
+  }
+  private nearest: { px: ArrayLike<number>; map: NonNullable<Water['near0']> } | null = null;
 
   /** tops of rivers and lakes near by, in squares of 16 m: x, y, z */
   private tops: Map<number, number[]> | null = null;
