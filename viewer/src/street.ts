@@ -241,7 +241,7 @@ export class Street {
     await breath();
     const trunks: [number, number][] = [], low: [number, number, number][] = [], ring = doc.rings[0];
     if (trees?.data) for (let i = 0; i < trees.data.length; i += 12) {
-      const [x, , z, h, crown] = trees.data.subarray(i, i + 5);
+      const [x, , z, full, crown] = trees.data.subarray(i, i + 5), h = full - trees.sunk[i / 12];
       if (Math.abs(x - ring.cx) >= ring.half || Math.abs(z - ring.cz) >= ring.half) continue;
       if (h > 1.5) trunks.push([x, z]);
       // nobody stands in a bush, or with their head in a low tree
