@@ -353,6 +353,7 @@ def test_a_walk_a_step_over_a_city_river_has_a_kerb_of_stone_and_no_beach(monkey
         w.data["survey"] = np.where(x > 0, low, np.maximum(w.data["survey"], -5)).astype(np.float32)
         w.ground[0], w.data["held"] = np.where(w.data["wet"][0], -6, w.data["survey"]).astype(np.float32), city
         w.data["near"]["water"].append(Feature(shapely.box(-29, -256, 29, 256), {"id": "river", "class": "river", "subtype": "river"}))
+        w.data["near"]["land_use"] = [Feature(shapely.box(29, -256, 40, 256), {"id": "riverwalk", "class": "park", "subtype": "park"})]
         w.data["near"]["segment"].append(Feature(shapely.LineString([(33, -240), (33, 240)]), {"id": "walk", "class": "footway", "subtype": "road"}))
         embank.lay(w)
         return sum(np.hypot(*np.diff(line, axis=0).T).sum() for line, top, foot, under, way in w.data["embanked"] if under and np.all(abs(line[:, 0] - 30) < 2.5) and np.all(top < -3))

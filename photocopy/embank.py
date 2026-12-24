@@ -76,8 +76,9 @@ def _surveyed(w, g, town, roofs, survey) -> tuple[np.ndarray, np.ndarray]:
     return f - mid, step
 
 
-def _mapped(w, g, town, wet=None) -> tuple[np.ndarray, np.ndarray]:
-    """The same from the map alone, where a river, canal or dock runs between houses; or from the water as it lies (`wet`)."""
+def _mapped(w, g, town, wet=None, by=None) -> tuple[np.ndarray, np.ndarray]:
+    """The same from the map alone, where a river, canal or dock runs between houses; or from the water as it lies (`wet`).
+    `by`: where a park has a walk along the water, and so an edge of stone."""
     water, sorts = w.data["near"].get("water", []), ("river", "canal", "human_made")
     # many a canal is drawn as plain water, with the canal itself a line down its middle
     runs = shapely.union_all([f.geom for f in water if f.geom.geom_type in ("LineString", "MultiLineString") and f.props.get("subtype") in sorts])
@@ -97,6 +98,8 @@ def _mapped(w, g, town, wet=None) -> tuple[np.ndarray, np.ndarray]:
     d = d - np.sign(d) * g.cell / 2
     green = [(f.geom, 1) for k in ("land_use", "land") for f in w.data["near"].get(k, []) if f.geom.area > 0 and f.props.get("class") in ("park", "grass", "wood", "forest", "scrub", "wetland", "beach", "sand", "garden", "meadow", "farmland")]
     soft = surface.rasterize(green, g) > 0 if green else np.zeros_like(wet)
+    if by is not None:
+        soft &= ~by
     step = (np.abs(d) < 2.5) & (ndimage.uniform_filter(town.astype(np.float32), 15) > .30) & (ndimage.uniform_filter(soft.astype(np.float32), 9) < .35)
     return d.astype(np.float32), step
 
@@ -364,10 +367,11 @@ def lay(w) -> None:
     lines = _lines(D, step, g) if step.any() else []
     wet = w.data["wet"].get(0) if w.data.get("wet") else None
     if fine and wet is not None and wet.any():  # and along the water, wherever a town's bank stands over it with no wall seen
-        D, edge = _mapped(w, g, town, wet)
+        by = ndimage.distance_transform_edt(~_trodden(w, g)) * g.cell < 6 if city else None
+        D, edge = _mapped(w, g, town, wet, by)
         have = surface.rasterize([(shapely.LineString(c).buffer(2), 1) for c in lines], g) > 0 if lines else np.zeros_like(wet)
         high = ndimage.maximum_filter(np.where(wet, -1e4, survey), 7) - ndimage.minimum_filter(np.where(wet, level, 1e4), 7)
-        least = LEAST if not city else np.where(ndimage.distance_transform_edt(~_trodden(w, g)) * g.cell < 6, .55, LEAST)  # a walk along such a river lies a step over the water, with a kerb of stone
+        least = LEAST if by is None else np.where(by, .55, LEAST)  # a walk along such a river lies a step over the water, with a kerb of stone
         lines += _lines(D, edge & ~have & (high > least) & (high < 1e3) & (True if dock is None else ~dock), g)
     if not lines:
         return
