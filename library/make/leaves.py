@@ -30,6 +30,7 @@ OUTLINES = {
     "~petal": [(0, .03), (.2, .07), (.45, .18), (.68, .29), (.85, .29), (.95, .20), (1, .07), (.985, 0)],
     "~obovate": [(0, .01), (.12, .07), (.32, .17), (.55, .255), (.73, .265), (.88, .18), (1, 0)],
     "fan": [(0, .004), (.25, .122), (.52, .255), (.60, .27), (.72, .165), (.86, .055), (1, 0)],
+    "star": [(0, .004), (.20, .100), (.38, .188), (.47, .195), (.64, .135), (.84, .055), (1, 0)],  # one finger of a fan cut to its middle
     "~lance": [(0, .008), (.12, .05), (.32, .085), (.52, .085), (.74, .055), (.90, .022), (1, 0)],
     "~paddle": [(0, .012), (.05, .30), (.16, .44), (.40, .48), (.66, .46), (.84, .36), (.95, .17), (1, 0)],
     "~taro": [(.24, .012), (.10, .10), (0, .22), (.02, .33), (.16, .42), (.34, .42), (.56, .32), (.76, .18), (.92, .06), (1, 0)],
@@ -715,7 +716,7 @@ def leaflet(sp: dict, rng) -> Mesh:
     if not fan:
         return blade("~lance", c, k.get("breadth", .5), fold=.5, curl=curl * rng.uniform(.7, 1.3), rng=rng, fine=3)
     # a fan is one pleated sheet from its hub to near its middle: there each finger is just as broad as the room it has. Then they part, and their ends hang
-    m = blade("fan", c, k.get("span", 4.4) / k["leaflets"] * (.62 if dry else 1.26), fold=.45, curl=0, rng=rng)
+    m = blade(k["fan"] if k["fan"] in OUTLINES else "fan", c, k.get("span", 4.4) / k["leaflets"] * (.62 if dry else 1.26), fold=.45, curl=0, rng=rng)
     t = np.clip(m.v[:, 0] - k.get("bends", .60) - rng.normal(0, .08), 0, 1)
     m.v[:, 2] -= curl * rng.uniform(.6, 1.4) * t ** 1.6
     m.v[:, 0] -= curl * .55 * t ** 1.9
@@ -774,10 +775,10 @@ def plume(sp: dict, rng) -> Spray:
     if "fan" in k:
         n, stalk = k["leaflets"], k.get("stalk", .42)
         for i in range(n):
-            a = (i / (n - 1) - .5) * k.get("span", 4.4) * (.17 if dry else 1)  # a withered one has folded up like a fan, and hangs head down with its fingers straight
+            a = (i / (n - 1) - .5) * k.get("span", 4.4) * (k.get("folds", .17) if dry else 1)  # a withered one has folded up like a fan, and hangs head down with its fingers straight
             d = np.array([math.sin(a), math.cos(a), -.05 + .16 * abs(math.sin(a)) + rng.normal(0, .008 if not dry else .055)])
             put([0, stalk, 0], d, [0, 0, 1], (1 - stalk) * (1 - .14 * abs(a)) * rng.uniform(.93 if not dry else .80, 1.05))
-            light[-1] = light[-1] * .35 + .65  # one leaf, so one colour, but for its pleats
+            light[-1] = 1 + (light[-1] - 1) * k.get("pleats", .35)  # one leaf, so one colour, but for its pleats
         path = np.array([(0, stalk * t, 0) for t in np.linspace(0, 1, 5)])
         return Spray(np.array(at, float), np.array(turn), np.array(light), np.zeros(len(at), bool), [(path, np.linspace(.011, .007, 5))])
     q, run = length(k)

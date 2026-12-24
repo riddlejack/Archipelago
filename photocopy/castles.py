@@ -17,6 +17,7 @@ BURG = re.compile(r"(?!(?:hamburg|salzburg|freiburg|augsburg|würzburg|regensbur
 KINDS = {"castle", "historic_site", "palace", "monument", "landmark", "fort", "museum", "attraction"}  # what those who list places call one
 TOWERS = {"pyramidal", "onion", "cone", "dome"}
 COAT = ("facade_color", "facade_material", "roof_color", "roof_material")
+FREE, SORTS = (None, "castle", "palace", "museum", "tower", "chapel", "gatehouse"), (None, "civic", "entertainment", "military")  # what a wing of one is on the map
 FAR = 200.0  # metres from the name
 GREEN = re.compile(r"green|#00(80|ff)00|#0f0", re.I)
 
@@ -43,7 +44,7 @@ def mark(w, raw) -> int:
     G = np.array([raw[i][1] for i in near], object)
     tree, a, b = shapely.STRtree(G), *shapely.STRtree(G).query(G, predicate="dwithin", distance=3.0)
     next_ = [b[a == k] for k in range(len(near))]
-    free = [raw[i][0].get("class") in (None, "castle", "palace", "museum", "tower", "chapel", "gatehouse") and raw[i][0].get("subtype") in (None, "civic", "entertainment", "military") for i in near]
+    free = [raw[i][0].get("class") in FREE and raw[i][0].get("subtype") in SORTS for i in near]
     done, n = set(), 0
     for s in seeds:
         first = [int(k) for k in tree.query(s, predicate="dwithin", distance=12) if free[k] and k not in done]
@@ -68,6 +69,15 @@ def mark(w, raw) -> int:
     if n:
         w.note("castle", "mapped", "Overture places and buildings", f"{n} outlines wall to wall with the castle's name; their heights and roofs are the map's, their windows a castle's as a rule")
     return n
+
+
+def asked(w) -> list:
+    """The outlines of the castle whose own place was given, or nothing."""
+    here, near, cc = shapely.Point(0, 0), w.data["near"], w.place.get("cc") or ""
+    walls = [f for f in near.get("building", []) if f.geom.area > 25 and f.props.get("class") in FREE and f.props.get("subtype") in SORTS and f.geom.distance(here) < 130]
+    named = any(f.geom.distance(here) < 30 and (f.props.get("class") == "castle" or _called(f.name or "", cc)) for f in walls)
+    named = named or any(f.geom.distance(here) < 60 and f.props.get("basic_category") in KINDS and (f.props.get("confidence") or 0) >= .5 and _called(f.name or "", cc) for f in near.get("place", []))
+    return walls if named and sum(f.geom.area for f in walls) > 400 else []
 
 
 def _coat(said) -> dict:
