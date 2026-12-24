@@ -32,6 +32,21 @@ export function shown(name: string): string {
   return s;
 }
 
+/** Added to a shop's number, its name with the letters one under another, each standing upright, as East Asia writes on a tall board. */
+export const STACKED = 1 << 20;
+const EASTERN = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
+/** strokes and brackets that lie along the line, whichever way it runs */
+const ALONG = /[ー－〜~\-–—―（）()「」『』【】…]/u;
+
+/** The letters of a name for such a board, from the top down; none where it has to stay a line of writing. */
+export function stacked(name: string): string[] {
+  const s = shown(name);
+  if (!EASTERN.test(s)) return [];
+  // of a name in parts the first that is written so, without the branch behind it
+  const part = s.length > 9 ? s.split(/\s+/).find((q) => EASTERN.test(q) && q.length > 1) ?? s : s, all = [...part.replace(/\s+/g, '')];
+  return all.length <= 12 ? all : [];
+}
+
 interface Slot { shop: number; used: number; /** width over height, as it should look */ long: number; stamp: number }
 
 /** The names in use near the eye. */
@@ -92,12 +107,13 @@ export class Lettering {
       this.of.delete(this.slots[k].shop);
       this.slots[k].shop = -1;
     } else this.slots.push({ shop: -1, used: 0, long: 1, stamp: this.stamp });
-    this.slots[k] = { shop, ...(yield* this.write(k, this.names[shop] ?? '', FACES[this.faces[shop]])), stamp: this.stamp };
+    this.slots[k] = { shop, ...(yield* this.write(k, this.names[shop % STACKED] ?? '', FACES[this.faces[shop % STACKED]], shop >= STACKED)), stamp: this.stamp };
     this.of.set(shop, k);
     this.done = true;
   }
 
-  private *write(layer: number, name: string, face: Face): Generator<void, { used: number; long: number }> {
+  private *write(layer: number, name: string, face: Face, tower: boolean): Generator<void, { used: number; long: number }> {
+    if (tower) return yield* this.pile(layer, stacked(name), face);
     const g = this.g, loose = LOOSE.test(name), s = face.caps && loose ? name.toUpperCase() : name;
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.clearRect(0, 0, WIDE, TALL);
@@ -111,11 +127,37 @@ export class Lettering {
     g.fillStyle = '#000';
     g.fillText(s, 0, 0);
     yield;
-    const d = yield* measure(g.getImageData(0, 0, used, TALL).data, used, TALL, REACH), out = this.texture.image.data as Uint8Array, at = layer * WIDE * TALL;
+    yield* this.keep(layer, used);
+    return { used: used / WIDE, long: (wide + PAD * 2) / TALL };
+  }
+
+  /** Letters one under another. The board's writing runs upward, so the last comes first and each lies on its left side here. */
+  private *pile(layer: number, all: string[], face: Face): Generator<void, { used: number; long: number }> {
+    const g = this.g, tall = TALL - PAD * 2, step = tall * 1.04, wide = Math.max(8, all.length * step), narrow = Math.min(1, (WIDE - PAD * 2) / wide), used = Math.ceil(wide * narrow + PAD * 2);
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, WIDE, TALL);
+    g.font = face.font;
+    if ('letterSpacing' in g) g.letterSpacing = '0px';
+    g.textBaseline = 'alphabetic';
+    g.fillStyle = '#000';
+    all.forEach((c, i) => {
+      const m = g.measureText(c), l = m.actualBoundingBoxLeft, r = m.actualBoundingBoxRight, up = m.actualBoundingBoxAscent, down = m.actualBoundingBoxDescent, k = Math.min(1.1, tall / Math.max(SIZE * 0.92, l + r, up + down)), x = PAD + (all.length - i - 0.5) * step * narrow;
+      g.setTransform(narrow, 0, 0, 1, x, TALL / 2);
+      g.rotate(ALONG.test(c) ? Math.PI : Math.PI / 2);
+      g.scale(k, k);
+      g.fillText(c, (l - r) / 2, (up - down) / 2);
+    });
+    yield;
+    yield* this.keep(layer, used);
+    return { used: used / WIDE, long: (wide + PAD * 2) / TALL };
+  }
+
+  /** What is on the canvas, as how far each spot is from the rim of a letter, into a layer of the texture. */
+  private *keep(layer: number, used: number): Generator<void, void> {
+    const d = yield* measure(this.g.getImageData(0, 0, used, TALL).data, used, TALL, REACH), out = this.texture.image.data as Uint8Array, at = layer * WIDE * TALL;
     out.fill(0, at, at + WIDE * TALL);
     for (let y = 0; y < TALL; y++) out.set(d.subarray((TALL - 1 - y) * used, (TALL - y) * used), at + y * WIDE);
     this.texture.addLayerUpdate(layer);
     this.texture.needsUpdate = true;
-    return { used: used / WIDE, long: (wide + PAD * 2) / TALL };
   }
 }
