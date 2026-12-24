@@ -37,13 +37,13 @@
     {
      "metres": 20.0,
      "of": "Poly Haven, marble_cliff_05, marble_cliff_04",
-     "depth": 0.8843,
-     "level": 0.6124,
+     "depth": 0.5737,
+     "level": 0.5332,
      "files": {
       "colour": "granite-wall.webp",
       "relief": "granite-wall-relief.webp"
      },
-     "bytes": 558860,
+     "bytes": 576178,
      "other": {
       "colour": "granite-other.webp",
       "relief": "granite-other-relief.webp"
@@ -52,13 +52,13 @@
     {
      "metres": 2.7,
      "of": "Poly Haven, rock_face_03",
-     "depth": 0.065,
-     "level": 0.5581,
+     "depth": 0.1227,
+     "level": 0.5819,
      "files": {
       "colour": "granite-block.webp",
       "relief": "granite-block-relief.webp"
      },
-     "bytes": 545494
+     "bytes": 406050
     },
     {
      "metres": 0.32,
@@ -383,22 +383,22 @@
    ],
    "rough": 0.85,
    "stain": [
-    0.059,
-    0.059,
-    0.058
+    0.058,
+    0.058,
+    0.057
    ],
    "turns": true,
    "sizes": [
     {
      "metres": 20.0,
      "of": "Poly Haven, marble_cliff_05, marble_cliff_02",
-     "depth": 1.0167,
-     "level": 0.5458,
+     "depth": 0.9808,
+     "level": 0.7072,
      "files": {
       "colour": "gneiss-wall.webp",
       "relief": "gneiss-wall-relief.webp"
      },
-     "bytes": 935260,
+     "bytes": 926836,
      "other": {
       "colour": "gneiss-other.webp",
       "relief": "gneiss-other-relief.webp"
@@ -407,13 +407,13 @@
     {
      "metres": 2.7,
      "of": "Poly Haven, rock_face_03",
-     "depth": 0.1129,
-     "level": 0.6377,
+     "depth": 0.1127,
+     "level": 0.6335,
      "files": {
       "colour": "gneiss-block.webp",
       "relief": "gneiss-block-relief.webp"
      },
-     "bytes": 583812
+     "bytes": 494356
     },
     {
      "metres": 0.32,
@@ -519,37 +519,37 @@
    ],
    "rough": 0.92,
    "stain": [
-    0.147,
-    0.146,
-    0.14
+    0.141,
+    0.141,
+    0.139
    ],
    "turns": false,
    "sizes": [
     {
      "metres": 9.2,
      "of": "Poly Haven, marble_cliff_03, marble_cliff_05",
-     "depth": 0.3357,
-     "level": 0.5317,
+     "depth": 0.3355,
+     "level": 0.5292,
      "files": {
       "colour": "turbidite-wall.webp",
       "relief": "turbidite-wall-relief.webp"
      },
-     "bytes": 1053614,
+     "bytes": 979538,
      "other": {
       "colour": "turbidite-other.webp",
       "relief": "turbidite-other-relief.webp"
      }
     },
     {
-     "metres": 1.8,
-     "of": "Poly Haven, quarry_wall",
-     "depth": 0.0118,
-     "level": 0.6313,
+     "metres": 2.7,
+     "of": "Poly Haven, rock_face_03",
+     "depth": 0.0693,
+     "level": 0.6534,
      "files": {
       "colour": "turbidite-block.webp",
       "relief": "turbidite-block-relief.webp"
      },
-     "bytes": 843716
+     "bytes": 344410
     },
     {
      "metres": 0.32,
