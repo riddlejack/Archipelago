@@ -2,6 +2,7 @@
 // closed to cars and have a shop behind every door. How busy the other pavements are, the viewer works out from the street itself.
 import type { CrushDoc } from '../crush';
 import type { Plot, Shape } from './plot';
+import { windowed } from './trade-words';
 
 /** The index's list of famous crowds: name, places (one, or a street's two ends) as lat, lon, metres round it, walking, standing, which clock, a crossing where all go at once. */
 export type Famous = [string, number[], number, number, number, string, number[]?][];
@@ -26,7 +27,7 @@ export function crowds(plot: Plot, known: Crowds | undefined): CrushDoc[] {
     out.push({ name, at: p, r, walk, stand, hours: known.clocks[clock], ...(cross ? { scramble: at(cross) as [number, number] } : {}) });
   }
   // ---- streets of shops: the more doors, the more people
-  const shops = (plot.map.place ?? []).map((s) => s.p[0]), runs: { c: CrushDoc; n: number }[] = [], untold = plot.old && shops.length < 25; // (in China hardly a shop is on the map)
+  const shops = (plot.map.place ?? []).filter(windowed).map((s) => s.p[0]), runs: { c: CrushDoc; n: number }[] = [], untold = plot.old && shops.length < 25; // (in China hardly a shop is on the map)
   // (and in most of those hardly a stall is: there every fourth house keeps one)
   const bustle = plot.living === 'city' && BUSTLE.test(plot.kit.cc), few = bustle && shops.length < 400 ? (plot.map.building ?? []).filter((s) => s.kind === 3 && Math.max(Math.abs(s.p[0][0]), Math.abs(s.p[0][1])) < HALF).map((s) => s.p[0]) : [];
   const street = (s: Shape): boolean => s.kind === 2 && ((bustle && LANE.test(String(s.props.class))) || s.props.class === 'pedestrian' || (plot.old && s.props.class === 'living_street')), main = (s: Shape): boolean => s.kind === 2 && !street(s) && MAIN.test(String(s.props.class));
