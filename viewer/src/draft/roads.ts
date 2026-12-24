@@ -80,7 +80,9 @@ export async function roads(plot: Plot): Promise<Roads> {
   for (const r of drive) {
     r.kerbed = !['service', 'living_street', 'unknown'].includes(r.cls) && !r.up && !r.country && (NARROW.test(cc) && /^(residential|unclassified)$/.test(r.cls) ? r.w >= 6.2 : roomy(r)) && !!WALK[r.cls] && ![...r.said].some((v) => LOOSE.has(v));
     r.lawn = r.kerbed && edging(r, plot) !== 'walk';
-    r.x = section(r, traffic, r.kerbed || !r.country, trade(r));
+    const shops_ = trade(r);
+    if (shops_ > 1.5) r.full = +Math.min(0.82, 0.5 + 0.05 * shops_).toFixed(2);
+    r.x = section(r, traffic, r.kerbed || !r.country, shops_);
   }
 
   // ---- ways, and the ground under them
@@ -229,7 +231,7 @@ function streets(all: Road[], plot: Plot, raised: Map<Road, (s: number) => numbe
       const n = i ? Math.max(1, Math.ceil((s - at[i - 1]) / 12)) : 1;
       for (let k = i ? 1 : n; k <= n; k++) { const v = i ? at[i - 1] + ((s - at[i - 1]) * k) / n : s, [x, z] = l.at(v); p.push(+x.toFixed(2), +(up ? up(v) : plot.ground(x, z)).toFixed(2), +z.toFixed(2)); }
     });
-    out.push({ c: r.cls, w: r.w, n: r.name, p, ...(r.one ? { o: r.one } : {}), ...(up ? { b: 1 as const } : {}), ...(r.apart ? { f: 1 as const } : {}), ...(r.x ? { x: r.x } : {}) });
+    out.push({ c: r.cls, w: r.w, n: r.name, p, ...(r.one ? { o: r.one } : {}), ...(up ? { b: 1 as const } : {}), ...(r.apart ? { f: 1 as const } : {}), ...(r.full ? { s: r.full } : {}), ...(r.x ? { x: r.x } : {}) });
   }
   return out;
 }

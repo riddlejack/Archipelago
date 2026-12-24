@@ -4,10 +4,10 @@
 import { BUSTLE } from './crowds';
 import type { Plot, Shape } from './plot';
 
-// which words of a place's kind make it a shop: photocopy/facades.py's own
+// which words of a place's kind make it a shop: photocopy/facades.py's own, but a bank has desks in it like a hotel, not a chemist's shelves
 const TRADE = ['restaurant food diner bistro pizza sushi noodle burger steak eatery buffet deli sandwich', 'cafe coffee tea bakery ice_cream dessert patisserie donut juice smoothie', 'bar pub brewery wine nightlife lounge cocktail beer',
   'grocery supermarket convenience market butcher fishmonger liquor food_store greengrocer', 'clothing fashion shoe jewelry boutique apparel department_store accessories', 'salon barber beauty nail spa hair massage tattoo',
-  'bank atm pharmacy drugstore optician optical post_office laundr cleaner', 'store shop book hardware furniture flower florist gift toy electronics antique bicycle retail art_gallery gallery pet print', 'hotel hostel theatre cinema gym fitness yoga'].map((s) => s.split(' '));
+  'pharmacy drugstore optician optical laundr cleaner', 'store shop book hardware furniture flower florist gift toy electronics antique bicycle retail art_gallery gallery pet print', 'bank atm post_office hotel hostel theatre cinema gym fitness yoga'].map((s) => s.split(' '));
 export const trade = (word: string): number => TRADE.findIndex((w) => w.some((q) => word.includes(q)));
 
 /** Whether a place on the map is a shop with a window on the street, and not an office behind some door. */

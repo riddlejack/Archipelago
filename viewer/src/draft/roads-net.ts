@@ -35,7 +35,7 @@ export interface Road {
   alley?: boolean;
   /** through open country; and with no town round about either */
   country: boolean; apart: boolean;
-  said: Set<string>; seed: number; kerbed: boolean; /** grass comes up to its kerb */ lawn?: boolean; x: Strip[] | null; rail: boolean;
+  said: Set<string>; seed: number; kerbed: boolean; /** grass comes up to its kerb */ lawn?: boolean; /** how full of parked cars its kerb is by day, where it has shops */ full?: number; x: Strip[] | null; rail: boolean;
   /** places along it, in metres, where the map joins it to others */
   joins: { id: string; at: number }[];
 }
