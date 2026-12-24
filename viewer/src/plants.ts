@@ -827,7 +827,7 @@ export class Plants {
         let a = 0, b = R.length;
         while (a < b) { const m = (a + b) >> 1; if (R[m] * 0.985 <= keep) a = m + 1; else b = m; }
         // (of bracken only the upper fronds: one crown hides the underside of the next)
-        const count = P.solid && dots < small * (K.form === 'bracken' ? 2.6 : 1) && keep < SHELL_IN * 0.6 ? CORE : Math.max(a, Math.min(FEW, R.length)), now = h * Math.min(1, (out - L) / (out * 0.12)) * (K.bush ? stays * (K.mat ? 1 : Math.min(1.6, share ** -0.3)) : 1);
+        const count = P.solid && dots < small * (K.form === 'bracken' ? 2.6 : 1) && keep < SHELL_IN * 0.6 ? (K.form !== 'bracken' || L < 32 ? CORE : L < 80 ? 2 * FEW : FEW) : Math.max(a, Math.min(FEW, R.length)), now = h * Math.min(1, (out - L) / (out * 0.12)) * (K.bush ? stays * (K.mat ? 1 : Math.min(1.6, share ** -0.3)) : 1);
         if (h > TALL && L > PAST && L < K.reach) this.tall.add(p, q, now, P.first + skip, count - skip);
         if (past) K.drawn += this.yonder.add(p, q, now, P.first + skip, dots < 2.5 ? FEW : count - skip);
         else if (seen) K.drawn += (count > (K.bush && L < 24 ? 48 : 120) ? this.close : this.far).add(p, q, now, P.first + skip, count - skip, K.mat ? Math.min(3, share ** -0.5) : 1); // a mat runs into the next one, and gets no taller
