@@ -444,6 +444,28 @@ def test_the_shrines_at_tower_bridges_arches_leave_the_way_open():
     s, v, h = P[:, 0] * .6 + P[:, 2] * .8, P[:, 0] * -.8 + P[:, 2] * .6, P[:, 1] - 70
     front = (S == kit.STONE) & (np.abs(s - 125) > 5.8) & (np.abs(s - 125) < 6.5) & (h > .8) & (h < 5) & (np.abs(v) < 8.3)  # standing out from the wall
     assert front.sum() > 100 and np.abs(v[front]).min() > 6.5
+    # and nothing stands in their niches: the hood of the great arch once ran down through them
+    K = np.array([(a, b, 24 - a - b) for a, b in np.ndindex(25, 25) if a + b < 25]) / 24
+    T = np.asarray(M.T)
+    T = T[(np.abs(s[T] - 125) < 7).all(1) & (h[T].min(1) < 2.6) & (h[T].max(1) > .7)]
+    at = lambda q: np.einsum("kc,tc->tk", K, q[T])
+    s, v, h = np.abs(at(s) - 125) - 5.35, np.abs(np.abs(at(v)) - 7.42), at(h)
+    there = (v < .29) & (h > .95) & (h < 2.2)
+    assert (there & (s > .1) & (s < .3)).any() and not (there & (s > .42) & (s < .54)).any()
+
+
+def test_the_stones_of_neighbouring_rings_leave_no_gap():
+    """Each ring's joints lie over the middles of the next one's stones: straight ones would part from each other there."""
+    b, M = bridge(L=244.0, half=9.0, **facts("tower bridge")), kit.Kit(kit.skins(FAMILIES["church"]))
+    rim = np.array([(6.6 * np.cos(t), 2 + 6.6 * np.sin(t)) for t in np.linspace(0, np.pi, 31)])
+    greats._moulded_arch(M, greats.Place(b, 80), 1, 5.35, rim)
+    P, at = np.array(M.P), greats.Place(b, 80)
+    P -= at(0, 0, 0)
+    q, out = np.column_stack([P @ np.array([at.n[0], 0, at.n[1]]), P[:, 1]])[M.T], (P @ np.array([at.d[0], 0, at.d[1]]) - 5.35)[M.T]
+    stones = shapely.polygons(q[(np.abs(out - .085) > 1e-6).any(1)])  # (all but the mortar behind them)
+    stones = shapely.union_all(stones[shapely.area(stones) > 1e-7].tolist(), grid_size=1e-5)
+    ring = shapely.Polygon(np.vstack([rim * 1 + (rim - (0, 2)) / 6.6 * .02, (rim + (rim - (0, 2)) / 6.6 * 1.03)[::-1]])).intersection(shapely.box(-9, 3, 9, 12))
+    assert ring.difference(stones.buffer(.004)).area < .01  # .005 m between two of them is a joint
 
 
 def test_brooklyns_roads_end_against_steel():
