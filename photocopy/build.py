@@ -1258,6 +1258,7 @@ def build(w: World, log=None) -> World:
     _stubs(w)
     _standing(w)
     _squares(w)
+    things.lands(w)
     shelf.cut(w)
     falls.plunge(w)
     cliffs.sharpen(w)

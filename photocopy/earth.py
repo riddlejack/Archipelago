@@ -209,8 +209,11 @@ def outline(v) -> list:
     import shapely
     if not isinstance(v, list) or not 3 <= len(v) <= 80:
         raise No("is a list of 3 to 80 corners, [metres east, metres south] of the spot")
-    if not shapely.Polygon([several(number(-300, 300), number(-300, 300))(q) for q in v]).is_valid:
+    around = shapely.Polygon([several(number(-300, 300), number(-300, 300))(q) for q in v])
+    if not around.is_valid:
         raise No("has to be an outline that doesn't cross itself")
+    if around.area < .05:
+        raise No("goes round nothing: its corners are metres from the spot, not latitude and longitude")
     return v
 
 
