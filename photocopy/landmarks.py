@@ -337,6 +337,8 @@ def _ring(w, raw, walls) -> list[Thing]:
     ways = [s.geom.buffer(surface.width_of(s) / 2 + 1.0, cap_style="flat") for s in w.data["near"].get("segment", []) if s.props.get("class") in (*surface.CARRIAGE, "pedestrian", "footway") and not surface.raised(s)]
     ways = shapely.STRtree(ways) if ways else None
     for ring, posts in castles.enceinte(w, raw):
+        # (where the map knows most of it, only the gaps are filled; a stump here and there disappears in the new one)
+        known = had if had is not None and had.intersection(ring).length > .4 * ring.length else None
         c = shapely.Polygon(ring).centroid
         stone = {"stone": own} if (own := gothic.local(w, c.x, c.y)) else {}
         n, name = max(8, round(ring.length / 14)), f"ward/{c.x:.0f}/{c.y:.0f}"
@@ -345,7 +347,7 @@ def _ring(w, raw, walls) -> list[Thing]:
             for tree in (houses, ways):
                 if tree is not None and len(k := tree.query(s, predicate="intersects")):
                     s = s.difference(shapely.union_all(tree.geometries[k]))
-            s = s.difference(had) if had is not None else s
+            s = s.difference(known) if known is not None else s
             for q in getattr(s, "geoms", [s]):
                 if q.geom_type != "LineString" or q.length < 1.2:
                     continue
