@@ -398,27 +398,27 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
       // crust under every ledge where none comes, reaching down in tongues, pale again where it runs over; what stands out is washed. The stone itself lies in level beds, with rows of pits
       const roman = step(foot, -1.5e4).mul(flag(stuff, LICHEN)).toVar();
       If(roman.greaterThan(0.5), () => {
-        const below = foot.negate().sub(2e4).toVar(), near = smoothstep(0.02, 0.004, px).toVar(), some = smoothstep(0.09, 0.02, px).toVar();
+        const under = foot.negate().sub(2e4).toVar(), below = select(under.lessThan(0), under.add(4.4), under).toVar() /* over a row of brackets: the next ledge up is a cornice */, near = smoothstep(0.02, 0.004, px).toVar(), some = smoothstep(0.09, 0.02, px).toVar();
         // (every tile of noise is some metres wide: a small one shows as a weave from across the street)
         const at = (a: number, b: number, c: number): N => texture(noiseTexture(), vec2(u.div(a).add(c), v.div(b).add(c * 1.7)));
         const bay = at(37, 53, 0.1).r.toVar(), runs = at(13, 97, 0.3).b.toVar(), fine = at(5.7, 61, 0.7).b.toVar(), rag = at(4.7, 3.1, 0.2).b.sub(0.5).toVar();
         const reach = smoothstep(0.34, 0.72, runs.mul(0.55).add(bay.mul(0.45))).pow(1.5).mul(8).add(0.35).toVar();
         const crust = max(below.add(rag.mul(2.2)), 0).div(reach).negate().exp().mul(smoothstep(0.32, 0.62, bay.mul(0.65).add(runs.mul(0.35))).mul(0.8).add(0.2)).mul(fine.sub(0.5).mul(0.8).add(1)).clamp(0, 1).toVar();
         const washed = smoothstep(0.60, 0.80, fine).mul(crust).mul(smoothstep(0.5, 3, reach)).toVar();
-        col.mulAssign(mix(vec3(1.04, 1.02, 0.99), vec3(1.0, 0.94, 0.86), smoothstep(0.40, 0.70, at(11, 7.3, 0.55).r)));
+        col.mulAssign(mix(vec3(1.03, 1.02, 1.0), vec3(1.0, 0.96, 0.905), smoothstep(0.40, 0.70, at(11, 7.3, 0.55).r)));
         col.assign(mix(col, col.mul(vec3(0.30, 0.295, 0.29)), crust.mul(0.78)));
         col.assign(mix(col, vec3(0.50, 0.48, 0.43), washed.mul(0.40)));
         col.mulAssign(oneMinus(flat.mul(step(0, n.y)).mul(0.35))); // dust and moss on what faces the sky
-        // travertine is full of holes left by reeds: thumbnail long, strung out along its beds, thick in some and absent from others, with a cavern here and there
-        const beds = texture(noiseTexture(), vec2(u.div(9.1).add(id.mul(5)), v.div(1.37).add(id2.mul(7)))).b.sub(0.5).toVar();
-        const holes = (a: number, b: number, c: N): N => texture(noiseTexture(), vec2(u.div(a).add(c), v.div(b).add(c.mul(3)))).b;
-        const thick = beds.mul(0.9).add(holes(2.3, 0.71, id2).sub(0.5).mul(0.8)).toVar(), nearer = smoothstep(0.009, 0.0025, px).toVar();
-        const small = holes(0.53, 0.17, id2).mul(0.6).add(holes(0.31, 0.11, id).mul(0.4)).add(thick.mul(0.46)).toVar(), cavern = holes(1.7, 0.62, id).mul(0.75).add(small.mul(0.25)).add(thick.mul(0.12)).toVar();
-        const pit = max(smoothstep(0.635, 0.75, small).mul(nearer), smoothstep(0.735, 0.775, cavern).mul(near)).toVar();
-        col.mulAssign(beds.mul(0.34).mul(some).add(1)).mulAssign(oneMinus(pit.mul(id.mul(0.25).add(0.33))));
-        col.mulAssign(oneMinus(max(thick, 0).mul(0.30).mul(near).mul(oneMinus(nearer)))); // (from further off only their shade is left)
-        ao.mulAssign(oneMinus(pit.mul(0.5)));
-        tilt.addAssign(vec2(rag.mul(0.10), beds.mul(0.5).add(small.sub(0.5).mul(0.7).mul(nearer))).mul(near));
+        // travertine is full of holes left by reeds: a finger's breadth and less, strung out along some of its beds. They are hollows, not stains: only their shadow is dark
+        const beds = texture(noiseTexture(), vec2(u.div(9.1).add(id.mul(5)), v.div(1.37).add(id2.mul(7)))).b.sub(0.5).toVar(), soft = at(1.9, 0.9, 0.62).r.sub(0.5).toVar();
+        const nearer = smoothstep(0.006, 0.0015, px).toVar(), strung = smoothstep(0.50, 0.66, texture(noiseTexture(), vec2(u.div(3.7).add(id2.mul(5)), v.div(0.43).add(id.mul(3)))).b.mul(0.7).add(at(0.9, 0.7, 0.85).g.mul(0.3))).toVar();
+        const pith = (du: number, dv: number): N => { const a = u.add(du), b = v.add(dv); return texture(noiseTexture(), vec2(a.div(0.23).add(id2), b.div(0.094).add(id))).b.mul(0.62).add(texture(noiseTexture(), vec2(a.div(0.13).add(id), b.div(0.061).add(id2))).b.mul(0.38)); };
+        const sunk = (h: N): N => smoothstep(0.60, 0.72, h.add(strung.mul(0.13)).sub(0.045)); // 0 on the face, 1 at the bottom of a hole
+        const pit = sunk(pith(0, 0)).toVar(), slopeU = sunk(pith(0.0025, 0)).sub(pit), slopeV = sunk(pith(0, 0.0025)).sub(pit);
+        col.mulAssign(beds.mul(0.22).mul(some).add(1)).mulAssign(soft.mul(0.22).mul(near).add(1)).mulAssign(oneMinus(pit.mul(0.30).mul(nearer)));
+        col.mulAssign(oneMinus(strung.mul(0.07).mul(near).mul(oneMinus(nearer)))); // (from further off only their shade is left)
+        ao.mulAssign(oneMinus(pit.mul(0.55).mul(nearer)));
+        tilt.addAssign(vec2(rag.mul(0.10), beds.mul(0.35)).mul(near)).addAssign(vec2(slopeU, slopeV).mul(1.5).mul(nearer));
         rough.assign(0.92);
       });
       If(stuff.equal(LICHEN).and(roman.lessThan(0.5)), () => { // centuries of rain and heat: a black crust on all that faces the sky, down from every ledge in tongues, and pale rings of lichen on it; what hangs over stays bare
