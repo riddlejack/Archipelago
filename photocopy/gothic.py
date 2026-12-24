@@ -311,8 +311,8 @@ def tracery(x, w, y0, y1, many=2, bar=.13, foil=True):
     for i in range(n):
         holes.append(cusped(x - w / 2 + one * (i + .5), one / 2 - bar, y0 + .1, (y1 - w * .16) if n == 1 else spring + one * .38))
     if n > 1 and foil:
-        r = w * (.255 if n == 2 else .27)
-        holes.append(foils(x, head + (y1 - head) * .44, r, 4 if n == 2 else 6, math.pi / 4 if n == 2 else 0, 3))
+        r = w * (.205 if n == 2 else .235)
+        holes.append(foils(x, head + (y1 - head) * (.60 if n == 2 else .56), r, 4 if n == 2 else 6, math.pi / 4 if n == 2 else 0, 3))
         if n >= 4:
             for s in (-1, 1):
                 holes.append(foils(x + s * w * .25, spring + one * .72, one * .42, 4, math.pi / 4, 2))
@@ -443,7 +443,7 @@ def _flyer(M, S, u0, v0, u1, v1, y0, y1, thick=.85, lean=.55):
         quad(M, [P(0, top[0] - .1, k * c), P(10, top[10] - .1, k * c), P(10, top[10] + .18, k * c), P(0, top[0] + .18, k * c)], (s[0] * k, 0, s[1] * k), TRIM)
 
 
-def _pier(M, S, u, v, way, y1, long=3.4, thick=1.5, fine=True):
+def _pier(M, S, u, v, way, y1, long=2.9, thick=1.15, fine=True):
     """The pier a flyer leans on: three steps up, each with a sloping top, a gable to the street and a pinnacle. `way`: outward, in the church's axes."""
     way = np.array(way, float) / math.hypot(*way)
     side = np.array([-way[1], way[0]])
@@ -455,6 +455,8 @@ def _pier(M, S, u, v, way, y1, long=3.4, thick=1.5, fine=True):
             W = Wall(M, S, B, A)
         W.box(0, thick, y0, yt, -reach, 0, BLANK, top=.0)
         W.box(-.1, thick + .1, yt - .28, yt, -reach, .14, TRIM, top=.2)
+        if fine and yt - max(y0, 0) > 4:
+            blind(W, .12, thick - .12, max(y0, 0) + (1.4 if k else 2.6), yt - .8, 0, 9, .09)
         if k == 2 and fine:
             gablet(W, thick / 2, thick * .62, yt, thick * 1.5, -.9, .1, 2)
     p = q + way * (long * .55)
@@ -525,7 +527,7 @@ def body(M, S: Scheme, fine: bool) -> None:
                 u = a + (b - a) * i / n
                 if ct and i in ((n,) if b < ct[0] else (0,)):
                     continue  # there the transept stands
-                top = min(eave * .80, (high if not two else high) + 7.5)
+                top = min(eave * .76, high + 6.0)
                 _pier(M, S, u, s * (wa - 1.2), (0, s), top, fine=fine)
                 _flyer(M, S, u, s * (wa - .4), u, s * (h + .1), top - 1.0, eave - 2.6)
                 if fine and not two:
@@ -549,7 +551,7 @@ def body(M, S: Scheme, fine: bool) -> None:
         A, B = _ring(wa, uc, m), _ring(inner, uc, m)
         for (a, b), (c, d) in zip(zip(A, A[1:]), zip(B, B[1:])):
             _slope(M, S, [(a, low), (b, low), (d, low + .6), (c, low + .6)], LEVEL)
-    top = min(eave * .80, high + 7.5)
+    top = min(eave * .76, high + 6.0)
     ways = np.linspace(math.pi / 2, -math.pi / 2, k + 1)[1:-1]
     for t in ways:
         c, s = math.cos(t), math.sin(t)
@@ -985,7 +987,7 @@ def arms(M, S: Scheme, fine: bool) -> None:
             if l > S.steps[0][0] + .8:
                 a = (u + e * w, s * S.steps[0][0])
                 p, q = (a, b) if (e > 0) == (s < 0) else (b, a)
-                _bayed(M, S, p, q, -.6, high, 1, 2.2, 3, high - 2, 1, fine=fine, crown=False)
+                _bayed(M, S, p, q, -.6, high, 1, 3.0, 3, high - 2, 2, fine=fine, crown=False)
 
 
 def fleche(M, S: Scheme, fine: bool) -> None:
@@ -1049,7 +1051,7 @@ def raise_(S: Scheme, fine: bool = True) -> K.Kit:
     """The whole cathedral. `fine` False is for one seen from miles off."""
     st = S.style
     stone, trim, lead = st.get("stone", "#cbbfa4"), st.get("trim", "#d4c9af"), st.get("lead", "#7c8387")
-    M = K.Kit({BLANK: (K.STONE, stone, .40), TRIM: (K.STONE, trim, WHOLE), GLASS: (K.PANE, "#2a3036", 5), PITCHED: (K.METAL, lead, 0), LEVEL: (K.STONE, stone, .9), SHEET: (K.METAL, "#17181a", 0),
+    M = K.Kit({BLANK: (K.STONE, stone, .40), TRIM: (K.STONE, trim, WHOLE), GLASS: (K.PANE, "#39424a", 0), PITCHED: (K.METAL, lead, 0), LEVEL: (K.STONE, stone, .9), SHEET: (K.METAL, "#17181a", 0),
                TIMBER: (K.WOOD, "#4a2f22", .3), IRON: (K.METAL, "#2a2723", 0), GILT: (K.GOLD, "#c9a24a", 0)})
     body(M, S, fine)
     roofs(M, S, fine)
