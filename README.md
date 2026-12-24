@@ -15,7 +15,11 @@ No photo? A latitude and longitude is enough for your block or your town. A fold
     python -m photocopy make holiday.jpg
     python -m photocopy view worlds/holiday
 
-Python 3.11 or later and about 6 GB of free memory. No accounts, no keys, no graphics card to build with; a world takes two to five minutes. The download is some 345 MB: scanned stone, bark, earth and plants that every world draws on, and the six islands.
+No photo at hand? The one above comes along:
+
+    python -m photocopy make docs/photocopy/examples/adams-1942.jpg --at 43.754,-110.624 --accuracy 60 --bearing 264 --old --when 1942-06-05T17:30
+
+Python 3.11 or later and about 6 GB of free memory. No accounts, no keys, no graphics card to build with; a world takes two to five minutes, an old photo's some ten. The download is some 400 MB: scanned stone, bark, earth and plants that every world draws on, and the six islands.
 
 **With an agent:** point Claude Code, Codex or any coding agent at this repository, hand it a photo and say "make this place". [The skill](skills/photocopy/SKILL.md) tells it how to find out where a photo was taken when the file does not say, how to check the match with its own eyes, and what to do when a photo is hard.
 

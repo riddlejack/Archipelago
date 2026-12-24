@@ -138,6 +138,9 @@ def wanted() -> dict[str, set]:
     for k, w in flora.towns().items():
         for t in w:
             add(t.latin, "towns", k)
+    for *_, w in flora._cities():
+        for t in w:
+            add(t.latin, "towns", "cities")
     for f in flora.floras().values():
         add(flora.swards()[f.sward]["latin"], "grass", f.name)
     for realm in {r.realm for r in ecoregions.regions()}:

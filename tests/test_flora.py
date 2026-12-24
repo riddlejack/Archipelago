@@ -110,9 +110,18 @@ def test_the_catalogue_says_only_what_the_viewer_can_grow():
         assert set(q.floras) <= homes and q.per and 0 < q.h[0] < q.h[1]
         assert re.match(r"[A-Z][a-z-]+( |$)", q.latin), q.latin
         assert not q.flowers or "m" in q.known
-    looks = {t.look for w in flora.woods().values() for part in w.values() for t in part} | {t.look for T in flora.towns().values() for t in T}
+    looks = {t.look for w in flora.woods().values() for part in w.values() for t in part} | {t.look for T in (*flora.towns().values(), *(c[-1] for c in flora._cities())) for t in T}
     assert looks <= set(trees.NAMES)
     assert all(f.low in trees.NAMES and f.kind in "mediterranean alpine desert steppe boreal heath temperate tropic".split() for f in flora.floras().values())
+
+
+def test_a_famous_city_has_its_own_street_trees():
+    def town(lat, lon, elev):
+        return [t.latin for t, _ in flora.trees(flora.at(lat, lon), elev)["town"]]
+    seville, washington, hongkong, orleans, pretoria, atlanta = (town(*w) for w in ((37.39, -5.99, 10), (38.9, -77.03, 10), (22.29, 114.17, 10), (29.96, -90.07, 1), (-25.76, 28.23, 1371), (33.75, -84.39, 320)))
+    assert seville[0] == "Citrus x aurantium" and hongkong[0] == "Ficus microcarpa" and orleans[0] == "Quercus virginiana" and pretoria[0] == "Jacaranda mimosifolia"
+    assert "Sabal palmetto" not in washington and "Acer platanoides" not in atlanta and "Platanus x hispanica" not in hongkong
+    assert not {"Mangifera indica", "Delonix regia"} & set(pretoria)  # frost
 
 
 def test_brush_covers_as_much_as_it_should():
@@ -185,7 +194,7 @@ def _tables():
 
 def test_every_name_is_one_the_published_flora_knows():
     known = natives.species()
-    assert not ({latin for latin, *_ in _tables()} | {t.latin for T in flora.towns().values() for t in T}) - set(known)
+    assert not ({latin for latin, *_ in _tables()} | {t.latin for T in (*flora.towns().values(), *(c[-1] for c in flora._cities())) for t in T}) - set(known)
     assert known["Artemisia tridentata"][1] > {"WYO", "NEV"} and not known["Artemisia tridentata"][3]
 
 
