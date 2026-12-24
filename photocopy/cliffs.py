@@ -118,6 +118,19 @@ def sharpen(w) -> None:
         w.note("cliffs", "inferred", "", "the survey's points are too far apart to show a face; steep drops were given back their edge, within its own error")
 
 
+def blunt(h: np.ndarray, cell: float, but: np.ndarray | None = None) -> np.ndarray:
+    """A survey with a point a metre catches a block or a ledge with one point on its top, or two, and drawn from point to point it is a tent. On craggy ground whatever is narrower than
+    three cells is as high as what stands broad beside it, and so has a top. `but` is left alone: a needle that is known to be one."""
+    f = ndimage.gaussian_filter(h, .8)
+    k = max(3, int(12 / cell) | 1)
+    craggy = np.clip((ndimage.maximum_filter(f, k) - ndimage.minimum_filter(f, k) - 4) / 3, 0, 1)
+    if but is not None:
+        craggy = craggy * ~ndimage.binary_dilation(but, iterations=3)
+    if not craggy.any():
+        return h
+    return (h + (ndimage.grey_opening(h, (3, 3)) - h) * craggy).astype(h.dtype)
+
+
 def plumb(h: np.ndarray, cell: float, turns: int = 8) -> np.ndarray:
     """A wall a kilometre high is two or three cells wide on a coarse ring, and where the cells step along it, it is fluted from top to
     bottom, which low sun draws in black and white. Its contour lines are drawn tight, by half a cell at most, and nothing off the wall changes."""
@@ -481,6 +494,8 @@ def find(w) -> None:
         leaf = [None if q is None else (q.top > 3.5) & (q.cover > .3) for q in leaf[:2]]
         leaf = leaf[0] if r == 0 else over_sheet(w, leaf[1])
         if leaf is not None:
+            if sat is not None and _desert(w):  # in dry country the map of leaves takes a crag for a tree, but no crag is green
+                leaf = leaf & (surface.greenness(sat, g.cell) > .35)
             no |= (ndimage.gaussian_filter(leaf.astype(np.float32), 5 / g.cell) > .45) & (s < np.where(native(w, r) >= summits.COARSE, 1.9, 2.4))
         m = closed(m & ~no, 1) & ~no
         gap, n = ndimage.label(~m)  # a shelf in the middle of a face is part of it
@@ -1266,8 +1281,8 @@ def _paint(w, r, rock: Rock, tint, at, N, v: float, look, eat=None):
             bare = np.maximum(bare, .55)
         if look["lush"] is not None:  # and where the slopes about it are bare, a ledge is
             grows = grows * np.interp(look["land_grid"].sample(look["lush"], x, z), [.03, .25], [0, 1])
-        if (dome := (w.data.get("domes") or [None] * 2)[r]) is not None and dome.any():
-            grows = grows * (1 - g.sample(dome.astype(np.float32), x, z))
+        if (dome := (w.data.get("domes") or [None] * 2)[1]) is not None:
+            grows = grows * (1 - w.grids[1].sample(dome.astype(np.float32), x, z))
         bare = bare * (1 - grows)
         # the turf that rolls over a brink is the turf behind it, not the darkest green for miles
         about = np.clip(look["land_grid"].sample(look["turf"][..., 3], x, z) * 8, 0, 1)[:, None] * np.clip(1.5 - under / 6, 0, 1)[:, None]

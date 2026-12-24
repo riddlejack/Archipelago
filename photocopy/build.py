@@ -1674,6 +1674,8 @@ def build(w: World, log=None) -> World:
     shelf.cut(w)
     falls.plunge(w)
     cliffs.sharpen(w)
+    if np.median(w.data["native"][0]) <= 1.2:
+        w.ground[0] = cliffs.blunt(w.ground[0], w.grids[0].cell, w.data.get("fins"))
     shelf.again(w)
     big, near = bigwall.sort(w.data.get("wall_files") or [])
     strata.bring(w, near)

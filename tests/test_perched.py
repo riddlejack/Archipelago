@@ -42,3 +42,18 @@ def test_dry_grass_comes_down_over_the_brink_and_leaves_the_foot_bare():
     assert middle.min() == 0 and middle.max() > .8  # it ends along a ragged line
     N[:, 1] = -.4
     assert cliffs.matted(w, p, N).max() < .7 * m.max()  # hardly any under an overhang
+
+
+def test_a_block_with_one_point_of_the_survey_on_it_is_no_tent():
+    from photocopy import cliffs
+    h = np.zeros((60, 60), np.float32)
+    h[:, 30:] = -30  # a brink
+    h[20:26, 23:29] = 4  # a block, with a point of the next one on it
+    h[22, 26] = 7
+    h[40, 28] = 6
+    new = cliffs.blunt(h, 1.0)
+    assert new[22, 26] < 4.7 and new[40, 28] < 1 and (new[21:25, 24:28] > 3.5).all()
+    assert (new[:, 50:] == h[:, 50:]).all()
+    but = np.zeros(h.shape, bool)
+    but[40, 28] = True
+    assert cliffs.blunt(h, 1.0, but)[40, 28] == 6
