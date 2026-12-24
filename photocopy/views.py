@@ -830,7 +830,7 @@ def _found(w, reach: float, many: int) -> list[dict]:
             v -= .9 * float(np.clip((_between(yaw, w.look) - 20) / 60, 0, 1))
         rows.append((v, x, z, yaw, 0.0, up, (name or ("The waterfall" if up > 0 and not w.data.get("bridges") else "The bridge"), *down)))
     rows.sort(key=lambda r: -r[0])
-    out, names, less = [], set(), {}
+    out, names = [], set()
     for v, x, z, yaw, wet, level, f in rows:
         if out and v < max((o["score"] for o in out if o["name"] != home), default=v) - 1.6:
             break
@@ -852,8 +852,9 @@ def _found(w, reach: float, many: int) -> list[dict]:
                 off = (k[1] - yaw + 180) % 360 - 180
                 yaw, pitch = (yaw + off - float(np.clip(off, -8, 8))) % 360, min(pitch, k[4] + 16)
         one, against = frame.better(w, dict(name=name, x=round(float(x), 2), z=round(float(z), 2), y=round(y, 2), yaw=round(yaw, 1), pitch=round(pitch, 1), score=round(v, 3)), lambda X, Z: _open(w, X, Z))
-        out.append(one)
-        less[name] = .6 * min(against, 2)
+        if any(math.hypot(one["x"] - o["x"], one["z"] - o["z"]) < 25 for o in out):
+            continue
+        out.append(dict(one, score=round(one["score"] - .6 * min(against, 2), 3)))
         if len(out) == many + 3:
             break
-    return sorted(out, key=lambda o: less[o["name"]] - o["score"])[:many]
+    return sorted(out, key=lambda o: -o["score"])[:many]

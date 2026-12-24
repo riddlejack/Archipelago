@@ -15,8 +15,7 @@ from . import sight, surface
 
 LENS, ASPECT = 48.0, 1.6  # degrees from top to bottom, and the shape of a window
 LONG = (48.0, 40.0, 33.0)
-COLUMNS = 37
-STEPS = (3, 6, 10, 15, 21, 28)  # metres to walk
+STEPS = (4, 9, 16, 26)  # metres to walk
 FLOORS = (surface.ASPHALT, surface.PAVING, surface.GRASS, surface.PITCH, surface.DECK)
 
 
@@ -40,7 +39,7 @@ class Look:
     """The rays from one spot, from which every turn and lens within their fan is read."""
 
     def __init__(self, w, eye, yaw: float, spread: float = 58.0, far: float = 9000.0):
-        self.f = f = sight.fan(w, np.asarray(eye, float), yaw - spread, yaw + spread, 2.0, far=far)
+        self.f = f = sight.fan(w, np.asarray(eye, float), yaw - spread, yaw + spread, 3.0, far=far, grow=.012)
         self.yaw = yaw
         seen = f.elev > f.best + 1e-4
         i, j = np.nonzero(seen)
@@ -108,7 +107,7 @@ def better(w, v: dict, stand=None, walk: bool = True) -> tuple[dict, float]:
         return v, was
     spots = np.zeros((1, 2))
     if walk and stand is not None and up < 3:
-        a, r = np.meshgrid(np.radians(np.arange(0, 360, 30)), STEPS)
+        a, r = np.meshgrid(np.radians(np.arange(0, 360, 36)), STEPS)
         q = np.column_stack([(np.sin(a) * r).ravel(), (np.cos(a) * r).ravel()])
         spots = np.vstack([spots, q[stand(v["x"] + q[:, 0], v["z"] + q[:, 1])]])
     c = (P[:, [0, 2]] * k[:, None]).sum(0)  # the middle of it
