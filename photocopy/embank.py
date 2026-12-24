@@ -374,6 +374,10 @@ def lay(w) -> None:
     if walk is not None:  # the wall between a riverside walk and the water is as high as the walk, not as the street behind it
         low = k["under"] & (g.sample(ndimage.binary_dilation(walk).astype(np.float32), *(k["p"] + k["up"] * 1.2).T) > .4)
         k["top"] = np.where(low, np.minimum(k["top"], g.sample(level, *k["p"].T) + 1.35), k["top"])
+    for a, b in zip(k["at"], k["at"][1:]):  # a quay runs level past a rock or a hut that the survey has behind it
+        if k["under"][a:b].mean() > .6 and b - a > 20:
+            usual = ndimage.median_filter(k["top"][a:b], min(61, (b - a) | 1), mode="nearest")
+            k["top"][a:b] = ndimage.gaussian_filter1d(np.where(k["top"][a:b] > usual + .35, usual, k["top"][a:b]), 1.5, mode="nearest")
     # a cliff has no even top: a wall built to hold up a street has
     k["good"] = (k["top"] - k["foot"] > LEAST) & (k["top"] - np.where(k["under"], g.sample(level, *k["p"].T), k["foot"]) > .6)
     for a, b in zip(k["at"], k["at"][1:]):
@@ -812,7 +816,7 @@ def raise_wall(j, M, look, rng):
         _arcade(M, ln, y1, y0)
     elif working := j.family.skin == fa.RUBBLE and j.tags.get("under") and j.where not in harbour.SOUTH:
         _fenders(j, M, ln, y1, float(np.max(y0)))
-    elif j.family.skin == fa.RUBBLE:
+    elif j.family.skin == fa.RUBBLE and not j.tags.get("under"):  # (no cellar opens into the sea)
         _vaults(j, M, ln, y1, y0)
     if j.tags.get("kept") and not j.tags["rail"]:
         _railing(M, ln, y1 + rail)

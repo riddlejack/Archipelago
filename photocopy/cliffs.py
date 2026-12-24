@@ -1478,8 +1478,8 @@ def _aged(n: list, c: np.ndarray, x, y, z, under: np.ndarray, tall: np.ndarray) 
     # one patch ends at a joint or a bed: its edges are steps, not a fog
     brink = np.clip((19 + 16 * n[0](x / 52, x * 0, z / 52) + 4 * n[2](x / 7, y / 30, z / 7) - under) / 3.5, 0, 1) * np.clip(tall / 70, .3, 1)
     fresh = np.clip((n[0](x / 29, y / 44, z / 29) + .35 * n[1](x / 7, y / 11, z / 7) - .50) / .13, 0, 1)
-    own = lum[:, None] * np.array([1.22, 1.0, .77]) / np.dot([1.22, 1.0, .77], w) * 1.08
-    grey = (np.maximum(.88 * brink, .6 * fresh) * k)[:, None]
+    own = lum[:, None] * np.array([1.36, 1.0, .70]) / np.dot([1.36, 1.0, .70], w) * 1.1
+    grey = (np.maximum(.88 * brink, .48 * fresh) * k)[:, None]
     c = c * (1 - grey) + own * grey
     crust = np.clip((n[1](x / 3.1, y / 85, z / 3.1) * .8 + n[2](x / 8.5, y / 120, z / 8.5) * .7 - .30) / .22, 0, 1) * np.exp(-under / 75)
     wet = np.clip((n[2](x / 2.4, y / 34, z / 2.4) + .7 * n[0](x / 15, y / 26, z / 15) - .68) / .25, 0, 1)
