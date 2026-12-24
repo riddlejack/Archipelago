@@ -485,23 +485,27 @@ export class Throng {
     const maps = new Map<CrushDoc, { map: Map<string, number[]>; n: number }>(), done = new Set<string>(), stood = new Cells<{ x: number; z: number }>(5);
     for (const c of crush) {
       const R = c.r + EDGE * 2, xs = [c.at[0], c.at[2] ?? c.at[0]], zs = [c.at[1], c.at[3] ?? c.at[1]];
+      // round one thing to see that stands in the open they gather in knots, right under it, and the rest of the square is loosely dotted
+      let round = 0;
+      if (c.at.length === 2 && c.hours[11] > 0.9) for (let q = 0; q < 8; q++) if (open(xs[0] + Math.sin(q * 0.785) * 16, zs[0] + Math.cos(q * 0.785) * 16)) round++;
+      const knot = (x: number, z: number): number => (round < 5 ? 1 : 0.4 + 2.4 * Math.exp(-((Math.hypot(x - xs[0], z - zs[0]) / Math.max(14, c.r * 0.3)) ** 2)));
       // of the others only those that reach into this one's square have a say in it
       const box = (d: CrushDoc, r: number): number[] => [Math.min(d.at[0], d.at[2] ?? d.at[0]) - r, Math.max(d.at[0], d.at[2] ?? d.at[0]) + r, Math.min(d.at[1], d.at[3] ?? d.at[1]) - r, Math.max(d.at[1], d.at[3] ?? d.at[1]) + r];
       const own = box(c, R + G * 2), near = crush.filter((d) => { const b = box(d, d.r + EDGE * 4); return b[0] <= own[1] && b[1] >= own[0] && b[2] <= own[3] && b[3] >= own[2]; });
       for (let i = Math.floor((Math.min(...xs) - R) / G); i <= (Math.max(...xs) + R) / G; i++) for (let j = Math.floor((Math.min(...zs) - R) / G); j <= (Math.max(...zs) + R) / G; j++) {
-        const k = Math.abs(i * 7919 + j * 104729) % 9999991, x = (i + (hash(k, 14) - 0.5) * 0.8) * G, z = (j + (hash(k, 15) - 0.5) * 0.8) * G, at = crushAt(near, x, z, 'stand');
+        const k = Math.abs(i * 7919 + j * 104729) % 9999991, x = (i + (hash(k, 14) - 0.5) * 0.8) * G, z = (j + (hash(k, 15) - 0.5) * 0.8) * G, at = crushAt(near, x, z, 'stand'), much = at ? at.n * knot(x, z) : 0;
         // (most of a square is ruled out by its number alone: there never are more than three times as many as `n` says)
-        if (!at || at.by !== c || at.n < 0.004 || hash(k, 16) > ((at.n * MOST_THERE) / 2.15) * G * G || done.has(`${i},${j}`) || !open(x, z)) continue;
+        if (!at || at.by !== c || at.n < 0.004 || hash(k, 16) > ((much * MOST_THERE) / 2.5) * G * G || done.has(`${i},${j}`) || !open(x, z)) continue;
         done.add(`${i},${j}`);
         // room there and none here, by the way people gather; nobody stops in a passage, and those on their way have a lane
         let wide = 0;
         for (let q = 0; q < 16; q++) if (open(x + Math.sin(q * 0.785) * (q < 8 ? 2.2 : 4.4), z + Math.cos(q * 0.785) * (q < 8 ? 2.2 : 4.4))) wide++;
         let lane = 1;
         ways.near(x, z, 1.6, (w) => { const d = Math.hypot(w.x - x, w.z - z); if (d < w.r) lane = Math.min(lane, 0.12); });
-        const p = at.n * (0.8 + 1.8 * noise(x, z, 5) ** 1.4 + 0.8 * (noise(x, z, 23) - 0.4)) * smoothly(5, 14, wide) * lane;
+        const p = much * (0.8 + 1.8 * noise(x, z, 5) ** 1.4 + 0.8 * (noise(x, z, 23) - 0.4)) * smoothly(5, 14, wide) * lane;
         if (hash(k, 16) > (p / 2.5) * G * G) continue;
         // companies keep apart, the further the fewer there are: people who stand in an even row look like a fence
-        const gap = Math.min(5, 0.8 / Math.sqrt(at.n));
+        const gap = Math.min(5, 0.8 / Math.sqrt(much));
         let alone = true;
         stood.near(x, z, gap, (o) => { if (Math.hypot(o.x - x, o.z - z) < gap) alone = false; });
         if (!alone) continue;
