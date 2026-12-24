@@ -360,7 +360,9 @@ export class Sky {
     const thin = exp(deep.negate()).toVar(), t = mix(thin, vec3(dot(thin, vec3(1 / 3))), this.lid.mul(0.9)).toVar(), closed = oneMinus(t.y).toVar();
     // (the sky is printed lighter than it is; but air that a mountain a mile off is seen through is no sky yet, and printed so it would paint every shaded wall blue)
     const print = mix(float(1), this.printed(own.div(max(closed, 0.02))), smoothstep(0, 0.6, closed));
-    return { left: t, gained: own.mul(print).add(this.glow(vec3(d.x, 0.02, d.z)).mul(oneMinus(t))).toVar() };
+    // (down in a gorge the first of that air sees a strip of sky and dark walls: lit like the open country's it would lie over every shadow as milk)
+    const lit = mix(oneMinus(this.sunk), float(1), smoothstep(80, 600, dist));
+    return { left: t, gained: own.mul(print).mul(lit).add(this.glow(vec3(d.x, 0.02, d.z)).mul(oneMinus(t))).toVar() };
   }
 
   private air(): ConstructorParameters<typeof Atmosphere>[0] {
@@ -573,8 +575,25 @@ export class Sky {
     return this.low.ready();
   }
 
+  /** How high the ground stands somewhere, and how much of the sky walls of rock take from where the eye is: 0 in the open, near 1 in a cleft. */
+  ground: ((x: number, z: number) => number) | null = null;
+  private readonly sunk = uniform(0).setGroup(renderGroup);
+  private readonly sunkAt = new THREE.Vector3(NaN, 0, 0);
+  private gorge(p: THREE.Vector3): void {
+    if (!this.ground || p.distanceToSquared(this.sunkAt) < 1) return;
+    this.sunkAt.copy(p);
+    let open = 0;
+    for (let i = 0; i < 16; i++) {
+      let steep = 0;
+      for (let r = 4; r < 300; r *= 1.5) steep = Math.max(steep, (this.ground(p.x + Math.cos(i * Math.PI / 8) * r, p.z + Math.sin(i * Math.PI / 8) * r) - p.y) / r);
+      open += 1 / (1 + steep * steep) / 16;
+    }
+    this.sunk.value = 0.92 * THREE.MathUtils.smoothstep(1 - open, 0.3, 0.75);
+  }
+
   /** Call before drawing. True when the light had to be worked out again, because somebody changed how much cloud there is. */
   update(camera: THREE.PerspectiveCamera): boolean {
+    this.gorge(camera.position);
     this.dome.position.copy(camera.position);
     this.dome.scale.setScalar(camera.far * 0.999);
     this.dome.updateMatrixWorld();

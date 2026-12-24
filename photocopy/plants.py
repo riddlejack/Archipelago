@@ -467,7 +467,7 @@ def ground(w) -> tuple[np.ndarray, int]:
         out[town & (ndimage.distance_transform_edt(~built) * g.cell < 22) & (out < 60)] = 254
         out[built] = 255
     if trodden := [(q["geom"], 1) for q in w.data.get("grounds") or [] if q["laid"] in ("sand", "dirt", "gravel")]:
-        out[(rasterize(trodden, g) > 0) & (out < 60)] = 255  # somebody has seen it bare
+        out[(rasterize(trodden, g) > 0) & ((out < 60) | (out == 254))] = 255  # somebody has seen it bare
     if walks := w.data.get("walks"):  # laid brick by brick, finer than the ground's classes know
         out[rasterize([(q.buffer(.15), 1) for q in walks], g) > 0] = 255
     return out, n
