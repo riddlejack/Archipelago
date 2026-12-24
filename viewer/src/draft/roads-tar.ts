@@ -117,7 +117,7 @@ export function layTar(ways: Way[], tar: Field, field: Field, look: RoadLook, ha
     for (let b = 0; b <= N; b++) for (let a = 0; a <= N; a++) { const x1 = x0 + a * e, z1 = z0 + b * e, f = open(x1, z1); g.push([x1, z1]); fs.push(f); if (f > 0) any = true; }
     if (!any) continue;
     // (where its edge runs through a square, that is cut in four, or every corner has a notch in it)
-    const near = Math.hypot(x0, z0) < 160 ? 2 : 1;
+    const from = Math.hypot(x0, z0), near = from < 100 ? 2 : from < 220 ? 1 : 0;
     const part = (c: number[][], f: number[], deep: number): void => {
       if (f.every((v) => v <= 0)) return;
       if (deep < near && f.some((v) => v <= 0)) {
