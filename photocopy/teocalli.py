@@ -235,6 +235,8 @@ def take(w, cc: str, gone: list) -> list:
         for ring in ("mid", "far"):
             if isinstance(w.data.get(ring), dict):
                 w.data[ring]["building"] = [f for f in w.data[ring].get("building", []) if f.props.get("id") not in keys]
+        # nobody has set street lamps among them
+        w.data["dark"] = [*(w.data.get("dark") or []), *((*map(float, q["poly"].centroid.coords[0]), math.sqrt(q["poly"].area / math.pi) + 90) for q in done if q["kind"] == "teocalli")]
         drawn = sum(len(q["parts"]) > 3 for q in done)
         w.note("stepped pyramids", "inferred", "Overture buildings", f"{sum(q['kind'] == 'teocalli' for q in done)} pyramids and temples of an old site and {sum(q['kind'] == 'stage' for q in done)} low stages beside them stand on the map's outlines as terraces of stone; the map tells the terraces of {drawn}, "
                "and how high the others are, how many terraces they have and on which side their stairs climb is made up")
@@ -287,7 +289,7 @@ def told(w, q: dict) -> tuple[list[dict], float, np.ndarray]:
     to = np.subtract(porch.centroid.coords[0], c) if porch is not None else np.array(q.get("to", (-1.0, 0.0)))
     side = max(SIDES, key=lambda s: float(np.dot(_turned(*SIDES[s], turn), to)))
     tier, run = tall / n, (lb - top) / 2 / n
-    walk = min((.45 if steep else .3) * run, 5.0)
+    walk = min((.45 if steep else .34) * run, 7.0)
     part = {"is": "teocalli", "of": "weathered", "colour": colour(w), "stones": .34, "size": [round(la, 1), round(lb, 1)], "tall": round(tall, 2), "top": [round(top + la - lb, 1), round(top, 1)], "tiers": n,
             "batter": round((run - walk) / tier, 2), "which": int(abs(c[0] * 13 + c[1] * 7)) % 90,
             "stairs": {"sides": [side], "wide": round(float(np.clip(.16 * lb, 2.5, 18)), 1), "rail": round(float(np.clip(.02 * lb, .5, 1.8)), 1), "out": round(walk + .6, 1), "step": .3}}
@@ -306,3 +308,21 @@ def told(w, q: dict) -> tuple[list[dict], float, np.ndarray]:
         parts.append({**part, "size": [round(x1 - x0, 1), round(z1 - z0, 1)], "tall": h, "top": [round(.55 * (x1 - x0), 1), round(.55 * (z1 - z0), 1)], "tiers": max(1, round(h / 4)), "batter": .35, "at": [round((x0 + x1) / 2, 1), 0, round((z0 + z1) / 2, 1)],
                       "stairs": {**part["stairs"], "wide": round(.3 * min(x1 - x0, z1 - z0), 1), "out": 2.0}})
     return parts, turn, c
+
+
+def courts(w) -> list:
+    """The open ground before each one's stairs, which is mown and has no tree on it: the maps of leaf heights are ten metres coarse and let the wood run up to the first step."""
+    from .things import _turned
+    out = []
+    for q in w.data.get("tombs") or []:
+        if q["kind"] != "teocalli" or q["poly"].area < 250:
+            continue
+        (first, *_), turn, c = told(w, q)
+        side = first["stairs"]["sides"][0]
+        dx, dz = SIDES[side]
+        (W, D), far = first["size"], min(1.6 * first["tall"] + 8, 75)
+        wide, half = ((W, D) if dz else (D, W))
+        u, v = .6 * wide + 3, half / 2
+        ring = [(dx * d - dz * e, dz * d + dx * e) for d, e in ((v, -u), (v + far, -u * .8), (v + far, u * .8), (v, u))]
+        out.append(shapely.Polygon([_turned(*(p + c), turn, c) for p in np.array(ring)]))
+    return out

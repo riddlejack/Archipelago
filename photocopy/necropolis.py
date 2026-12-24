@@ -264,6 +264,8 @@ def views(w, reach: float) -> list[tuple]:
     out, sun = [], geo.sun(w.frame.lat, w.frame.lon, w.when)
     # nobody wants the corner of a house in it, nor to look along the top of a wall
     walls = shapely.STRtree([f.geom for f in w.data["near"].get("building", [])] + [f.geom for f in w.data["near"].get("infrastructure", []) if f.props.get("class") in ("wall", "retaining_wall", "fence")])
+    T = w.data.get("trees")
+    T = T[np.hypot(T[:, 0], T[:, 2]) < 3 * reach] if T is not None and len(T) else np.zeros((0, 12))
     for q in w.data.get("tombs") or []:
         c = q["poly"].centroid
         far = math.hypot(c.x, c.y)
@@ -291,13 +293,21 @@ def views(w, reach: float) -> list[tuple]:
                 if sun[0] > 0:  # with the sun behind one's shoulder
                     v += .4 * math.cos(math.radians(az - sun[1]))
                 if stairs is not None:  # a pyramid with stairs is looked at from where they come down
-                    v += 1.1 * max(-float(to @ stairs), 0)
+                    v += 1.8 * max(-float(to @ stairs), 0)
                 some.append((v, float(x), float(z), math.degrees(math.atan2(to[0], -to[1])) % 360, up / 2 + 1, to))
-        for v, x, z, yaw, up, to in sorted(some, key=lambda r: -r[0])[:12]:  # what lies between is looked at only from the likeliest
+        for v, x, z, yaw, up, to in sorted(some, key=lambda r: -r[0])[:16]:  # what lies between is looked at only from the likeliest
             side = np.array([-to[1], to[0]]) * half * .7
             P = np.array([[c.x + side[0] * j - to[0] * half * (1 - k), foot + tall * k, c.y + side[1] * j - to[1] * half * (1 - k)] for j in (-1, 0, 1) for k in (.06, .3, .7)])
-            seen = float(sight.fan(w, np.array([x, float(w.height(x, z)[0]) + 1.65, z]), yaw - 45, yaw + 45, 1, far=600, start=3).sees(P, 1.0).mean())
-            v += 1.6 * (seen - 1)
+            eye = np.array([x, float(w.height(x, z)[0]) + 1.65, z])
+            free = sight.fan(w, eye, yaw - 45, yaw + 45, 1, far=600, start=3).sees(P, 1.0)
+            if len(T):  # a crown on the way to it hides it, unless one looks through under the leaves
+                line = P - eye
+                t = np.clip(((T[:, None, 0] - x) * line[:, 0] + (T[:, None, 2] - z) * line[:, 2]) / (line[:, 0] ** 2 + line[:, 2] ** 2), 0, .97)
+                off = np.hypot(x + t * line[:, 0] - T[:, None, 0], z + t * line[:, 2] - T[:, None, 2])
+                y = eye[1] + t * line[:, 1] - T[:, None, 1]
+                free = free & ~((off < .85 * T[:, None, 4]) & (y > .15 * T[:, None, 3]) & (y < T[:, None, 3])).any(0)
+            seen = float(free.mean())
+            v += 2.4 * (seen - 1)
             if best is None or v > best[0]:
                 best = v, x, z, yaw, up, None, q["called"] or "The pyramid"
         if best:
