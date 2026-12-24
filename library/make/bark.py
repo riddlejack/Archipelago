@@ -302,20 +302,6 @@ def elm(rng, X, Y, W, H):
     return corky(rng, X, Y, W, H, wide=.043, tall=.34, gap=.42, flat=.5, cuts=.35)
 
 
-def honey_locust(rng, X, Y, W, H):
-    """Matt and grey brown, with small raised pores, split by a few long upright cracks whose edges have lifted from the trunk."""
-    metres = (1.2, 2.4)
-    edge, which, own = _cells(rng, X, Y, metres, .21, 1.1, .30)
-    there = np.clip((_noise(rng, W, H, 5, 4, 3) - .30) / .2, 0, 1)  # none runs the whole way
-    fray = .05 * (_noise(rng, W, H, 30, 24, 4) - .5)
-    crack, lip = np.clip((.045 - edge - fray) / .035, 0, 1) * there, np.exp(-((edge + fray - .11) / .06) ** 2) * there * (own[which] > .35)
-    c = 1.0 + .34 * (_noise(rng, W, H, 5, 7, 6) - .5) + .24 * (_noise(rng, W, H, 60, 40, 4) - .5) + .14 * (_noise(rng, W, H, 220, 300, 2) - .5)
-    height = .45 + .10 * _noise(rng, W, H, 6, 5, 4) + .10 * (_noise(rng, W, H, 70, 60, 4) - .5) + .34 * lip - .45 * crack
-    pore = np.clip((_noise(rng, W, H, 60, 260, 1) - .80) / .12, 0, 1)
-    c += .16 * pore; height += .08 * pore
-    return height, np.clip(c + .14 * lip - .62 * crack, .08, 1.5), None
-
-
 def beech(rng, X, Y, W, H):
     """Smooth and grey as a hide, clouded with pale lichen, with fine level creases and now and then the low arch of an old branch."""
     c = 1.0 + .30 * (_noise(rng, W, H, 4, 6, 6) - .5) + .12 * (_noise(rng, W, H, 60, 120, 3) - .5) + .12 * (_noise(rng, W, H, 220, 440, 2) - .5)
@@ -334,7 +320,7 @@ def beech(rng, X, Y, W, H):
 
 
 # how, metres across and up, metres from its lowest to its highest, its usual colour
-DRAWN = dict(elm=(elm, (1.4, 2.8), .026, (.25, .235, .21)), honey_locust=(honey_locust, (1.2, 2.4), .016, (.23, .20, .165)),
+DRAWN = dict(elm=(elm, (1.4, 2.8), .026, (.25, .235, .21)),
              coconut=(coconut, (.95, .95), .015, (.27, .245, .20)), aspen=(aspen, (1.0, 2.0), .008, (.52, .50, .42)), birch=(birch, (.9, 1.8), .014, (.66, .63, .57)), white_poplar=(white_poplar, (.5, 1.0), .004, (.46, .47, .40)),
              plane_flaking=(plane, (1.0, 2.0), .006, (.36, .34, .25)), beech=(beech, (1.1, 2.2), .006, (.24, .24, .21)), baobab=(baobab, (3.4, 6.8), .03, (.37, .33, .30)), boots=(boots, (1.2, 2.4), .05, (.30, .25, .19)), sequoia=(sequoia, (1.6, 3.2), .055, (.33, .19, .12)))
 
@@ -356,6 +342,19 @@ def drawn(ident: str) -> dict:
     return dict(name=ident + " (drawn)", metres=list(metres), depth=depth, colour=list(usual), size=f.stat().st_size, source="photocopy", licence="CC0-1.0")
 
 
+GREY = dict(pine_grey=("pine", .15))  # scans of ours again with their colour taken out but for that share: a black pine's plates have no salmon in them
+
+
+def grey(ident: str, rows: dict) -> dict:
+    of, share = GREY[ident]
+    a = np.asarray(Image.open(OUT / f"{of}.webp").convert("RGB")).astype(np.float32)
+    h, m = len(a) // 2, a.mean(2, keepdims=True)
+    a[:h] = (m + (a - m) * share)[:h]
+    f = OUT / f"{ident}.webp"
+    Image.fromarray((a + .5).astype(np.uint8)).save(f, quality=68, method=6)
+    return rows[of] | dict(name=rows[of]["name"] + " (greyed)", size=f.stat().st_size, colour=[round(sum(rows[of]["colour"]) / 3, 4)] * 3)
+
+
 def main(keep: Path | None, only: list[str] | None = None) -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     if keep:
@@ -363,11 +362,12 @@ def main(keep: Path | None, only: list[str] | None = None) -> None:
         rows = {k: make(k, *v, keep) for k, v in BARKS.items()}
     else:
         rows = json.loads((OUT / "bark.json").read_text())["assets"]
-    rows |= {k: drawn(k) for k in only or DRAWN}
+    rows |= {k: drawn(k) for k in only or DRAWN if k in DRAWN}
+    rows |= {k: grey(k, rows) for k in only or GREY if k in GREY}
     (OUT / "bark.json").write_text(json.dumps(dict(photocopy_bark=1, licence="CC0-1.0", assets=rows), indent=1) + "\n")
     print(len(rows), sum(r["size"] for r in rows.values()) / 1e6, "MB")
 
 
 if __name__ == "__main__":
-    names = [a for a in sys.argv[1:] if a in DRAWN]  # python bark.py boots coconut: draws only these again
+    names = [a for a in sys.argv[1:] if a in DRAWN or a in GREY]  # python bark.py boots coconut: draws only these again
     main(Path(sys.argv[1]) if len(sys.argv) > 1 and not names else None, names)

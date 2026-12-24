@@ -10,6 +10,7 @@ import { Fn, If, attribute, cos, dot, faceDirection, float, floor, fract, int, i
 import { lampLight } from './lamplight';
 import { Area, type Site } from './doings-site';
 import { Cells, PAVING, along, hash, type At } from './roads';
+import { GRAVEL, SAND } from './plant-ground';
 import { byHour } from './traffic';
 import { EDGE, crushAt, type CrushDoc } from './crush';
 import type { Walk } from './walks';
@@ -251,7 +252,7 @@ export class Throng {
       // nobody comes to this in bathing things
       if (k < FACES * 3 && /Bare|Swim/.test(people.who(seed).wears.top)) continue;
       i++;
-      const child = hash(k, 7) < 0.06;
+      const child = hash(k, 7) < 0.10;
       // a bag across the chest, for a third of them: one comes for hours
       this.face({ seed, child, strap: !child && i % 3 === 0 });
     }
@@ -457,7 +458,8 @@ export class Throng {
     const { site } = this, G = 1.3, ways = new Cells<{ x: number; z: number; r: number }>(4), a: At = { x: 0, z: 0, dx: 0, dz: 0 };
     for (const w of walks) if (w.crush) for (let s = 0; s <= w.len; s += 0.8) { along(w, s, a); ways.add(a.x, a.z, { x: a.x, z: a.z, r: Math.min(1.5, Math.max(0.5, w.half * 0.6)) }); }
     const noise = (x: number, z: number, m: number): number => { const u = x / m, v = z / m, i = Math.floor(u), j = Math.floor(v), s = (t: number): number => t * t * (3 - 2 * t), a = s(u - i), b = s(v - j), h = (p: number, q: number): number => hash(p * 7.3 + 5000, q * 3.1 + 900 + m); return (h(i, j) * (1 - a) + h(i + 1, j) * a) * (1 - b) + (h(i, j + 1) * (1 - a) + h(i + 1, j + 1) * a) * b; };
-    const open = (x: number, z: number): boolean => site.terrain.classAt(x, z) === PAVING && !site.plan.solid(x, z);
+    const level = (x: number, z: number): boolean => { const y = site.terrain.height(x, z); return Math.abs(site.terrain.height(x + 1, z) - y) < 0.35 && Math.abs(site.terrain.height(x, z + 1) - y) < 0.35; };
+    const open = (x: number, z: number): boolean => { const c = site.terrain.classAt(x, z); return (c === PAVING || ((c === SAND || c === GRAVEL) && level(x, z))) && !site.plan.solid(x, z) && site.footing(x, z); }; // (or trodden sand, as before the Treasury at Petra)
     const maps = new Map<CrushDoc, { map: Map<string, number[]>; n: number }>(), done = new Set<string>();
     for (const c of crush) {
       const R = c.r + EDGE * 2, xs = [c.at[0], c.at[2] ?? c.at[0]], zs = [c.at[1], c.at[3] ?? c.at[1]];

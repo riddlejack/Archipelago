@@ -340,7 +340,7 @@ def reshape(ident: str, sp: dict) -> dict:
     f.write_bytes(gzip.compress(raw[:4 + struct.unpack_from("<I", raw)[0]] + body + near, 9, mtime=0))
     row = json.loads((OUT / "index.json").read_text())["assets"][ident]
     row.pop("upper", None), row.pop("slim", None)
-    return row | dict(h=sp["h"], r=sp["r"], base=sp.get("base", .2)) | clad(sp)
+    return row | dict(h=sp["h"], r=sp["r"], base=sp.get("base", .2)) | {"for": sp["stands_for"]} | clad(sp)
 
 
 def pitched(ident: str, sp: dict) -> dict:

@@ -346,8 +346,9 @@ export function makeFinish(scenePass: PassNode, camera: Camera, given: FinishSpe
               const Q: N = P.add(nrm.mul(perPx.mul(1.5).add(0.01))).add(v.mul(s.mul(s).mul(3.4))).toVar(), zq: N = max(Q.z.negate(), 1e-3);
               const q: N = vec2(Q.x.div(zq).mul(uProj.x).sub(uProj.z).mul(0.5).add(0.5), float(0.5).sub(Q.y.div(zq).mul(uProj.y).sub(uProj.w).mul(0.5)));
               const under: N = zq.sub(nearAt(q));
+              // (nothing is known of what lies beyond the picture's edge: asked there, its last row threw bars of shade over the ground)
               // (what is met farther along may be a car, metres thick; the further off it stands, the softer its shadow)
-              found.assign(max(found, under.greaterThan(perPx.mul(2).add(0.015)).and(under.lessThan(s.mul(s).mul(3.7).add(0.3))).select(float(1).sub(s.mul(s).mul(0.7)), float(0))));
+              found.assign(max(found, under.greaterThan(perPx.mul(2).add(0.015)).and(under.lessThan(s.mul(s).mul(3.7).add(0.3))).and(abs(q.x.sub(0.5)).max(abs(q.y.sub(0.5))).lessThan(0.499)).select(float(1).sub(s.mul(s).mul(0.7)), float(0))));
             });
             cut.assign(found.mul(most));
           });
@@ -506,7 +507,9 @@ export function makeFinish(scenePass: PassNode, camera: Camera, given: FinishSpe
           const kept: N = mix(vec3(left), sqrt(vec3(left)), min(was.div(lum).sub(1).max(0), vec3(1)).mul(0.35)).toVar();
           // (a place that has lost half its sky has most of its light from walls and ground already)
           if (spec.hollow) kept.mulAssign(pow(spec.hollow.warm, vec3(left.oneMinus().mul(1.7).clamp(0, 1.1))));
-          c.rgb.assign(was.mul(kept).add(back.mul(shows)));
+          // a corner is never brighter than the open wall beside it, unless what stands before it sends more than that wall has: red rock glowed along every edge
+          const hid: N = left.oneMinus().toVar(), most: N = max(was, own.mul(g.rgb).div(hid.max(0.6))).mul(hid.mul(0.6).oneMinus());
+          c.rgb.assign(min(was.mul(kept).add(back.mul(shows)), most));
           // an eye that opened for a street in the shade holds back what stands in the sun beside it, as a phone does, or red brick there goes pink
           const over: N = u.middle.sub(uOpened).sub(w4.a).toVar();
           const stops: N = over.mul(u.local.div(uOpened.add(1))).clamp(-0.2, 0.7).add(over.add(1).min(0).mul(0.25).max(-0.8).mul(smoothstep(0.5, 2, uOpened)));
