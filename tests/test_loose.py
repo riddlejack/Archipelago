@@ -8,7 +8,7 @@ from photocopy import library
 
 PACK = library.surfaces("loose")
 SIZES = [(k["id"], i) for k in PACK["kinds"] for i in range(len(k["sizes"]))]
-WANTED = {"scree", "gravel", "river-stones", "pebble-beach", "sand", "wet-sand", "desert-ground", "lava-gravel"}
+WANTED = {"scree", "gravel", "river-stones", "pebble-beach", "sand", "trodden-sand", "wet-sand", "desert-ground", "lava-gravel"}
 
 
 def pictures(ident, i):
