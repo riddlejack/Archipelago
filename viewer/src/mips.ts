@@ -1,8 +1,9 @@
 // The smaller copies of a picture, made without render bundles.
 //
-// three.js records the drawing of each smaller copy into a render bundle, runs it once, and keeps it. In Safari's engine such a run now and
-// then hangs the graphics card: the system starts it anew and the page has lost its world. A single triangle gains nothing by
-// being recorded, so here it is drawn straight away; what comes out is the same. `?mips=bundles` leaves it to three.js.
+// three.js records the drawing of each smaller copy into a render bundle, runs it, and keeps it. In Safari's engine that now and then
+// hangs the graphics card: the system starts it anew, and the page has lost its world. Times Square went that way every time, at the
+// picture of the flags; Marrakech every second time. A single triangle gains nothing by being recorded, so here it is drawn straight
+// away, and what comes out is the same to the last bit (tests/pictures.mjs). `?mips=bundles` leaves it to three.js.
 import type * as THREE from 'three/webgpu';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

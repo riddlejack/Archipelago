@@ -473,6 +473,7 @@ export class Street {
     if (!this.cars && !this.people && !this.trams) return;
     const e = camera.position;
     this.hush(e);
+    this.glance(camera);
     this.reach(time);
     if (this.cars) {
       const a = 1 - this.back(time, 1);
@@ -575,6 +576,13 @@ export class Street {
     else { o.next = way; o.nextTurn = turn; o.over = k * (1 - still); }
   }
   /** People go in ones, twos and small groups: two abreast where there is room, one behind the other where there is not. */
+  /** Tell those on foot who is looked at: a little wider and further than they are drawn (crowd). */
+  private glance(camera: THREE.PerspectiveCamera): void {
+    const M = camera.matrixWorld.elements, fx = -M[8], fz = -M[10], n = Math.hypot(fx, fz), t = Math.tan((camera.fov * Math.PI) / 360), wide = Math.atan(t * Math.max(1, camera.aspect) * 1.1) + Math.asin(Math.min(1, Math.abs(M[9]))) + 0.35;
+    this.walkers.glance = Street.every ? null : { x: camera.position.x, z: camera.position.z, fx: fx / (n || 1), fz: fz / (n || 1), cos: wide > 1.5 || n < 0.5 ? -2 : Math.cos(wide), reach: FOOT_REACH * Math.max(1, Math.tan((25 * Math.PI) / 180) / t) + 30 };
+  }
+  private static readonly every = /[?&](hold|still|walkers=all)\b/.test(location.search);
+
   private crowd(camera: THREE.PerspectiveCamera, time: number): void {
     const e = camera.position, out = this.shownPeople, pool = this.walking, near = this.near, all = this.tally, { rank } = Street;
     near.length = out.length = 0;
