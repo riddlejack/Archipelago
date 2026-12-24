@@ -65,6 +65,9 @@ export class Falls {
     return mix(all, vec3(dot(all, vec3(0.2126, 0.7152, 0.0722))).mul(vec3(1.01, 1, 0.985)), 0.7);
   }
 
+  /** White water looks white in the last of the sun too, or nearly: what the low sun's own color is taken down by. */
+  private pale(): N { return mix(vec3(1), vec3(this.sky.key.y).div(vec3(this.sky.key).max(1e-4)).clamp(0.6, 1.6), 0.6); }
+
   /** Before and after the water's mirror is drawn. In it the cloud is as deep as its foot, and what stands nearer hides it. */
   mirror(on: boolean): void {
     this.mirrored.value = on ? 1 : 0;
@@ -107,7 +110,11 @@ export class Falls {
       much.assign(mix(min(much, float(-0.65)), much, smoothstep(0, 1, S.w.mul(mix(float(4.5), float(2.2), smoothstep(0, 0.6, down))).add(lump.mul(1.1).add(thread.mul(0.8)).add(rope.mul(0.8)).mul(mix(float(1), float(2.0), smoothstep(0, 0.5, down)))).add(0.1)))); // frayed at its sides, the strong ropes too
       // and thinner there, more in some places than in others, which fall with the water: no line runs down a side
       much.subAssign(smoothstep(0.28, 0, S.w).mul(smoothstep(0.02, 0.4, down)).mul(noise(60, 0.61, u, when.mul(0.23)).mul(1.4).add(0.35)).mul(float(1.6)));
-      const body = smoothstep(-0.4, 0.95, much).mul(smoothstep(0, 0.12, S.w)).mul(fore.select(float(1), float(0.6))).toVar();
+      // out at its sides it is torn: strands and shreds of white with rock between them, and no even film
+      const side = smoothstep(0.45, 0.12, S.w).mul(smoothstep(0.02, 0.15, down)).toVar(), hem = smoothstep(0, 0.1, S.w.add(lump.add(thread.mul(0.5)).mul(0.25)).sub(0.05)).mul(smoothstep(0, 0.03, S.w)).toVar();
+      const fine = noise(0.9, 0.37, q, when.mul(0.35).add(t.mul(0.12))).add(noise(2.3, 0.83, q, when.mul(0.2).add(t.mul(0.07)))).sub(1).toVar();
+      much.addAssign(side.mul(fine.mul(2.0).add(lump.mul(1.7).add(thread.mul(0.8)).add(0.05))));
+      const body = smoothstep(mix(float(-0.4), float(-0.15), side), mix(float(0.95), float(1.1), side), much).mul(hem).mul(fore.select(float(1), side.oneMinus().mul(0.6))).toVar();
       body.assign(body.max(smoothstep(0.6, 0.1, t).mul(smoothstep(0, 0.12, S.w)).mul(0.98))); // whole where it bends over: no sky shows through a river
       const mist = fore.select(smoothstep(0.4, 3.6, t).mul(smoothstep(-1.2, 0.8, much)).mul(a.y.mul(0.6).add(0.4)).mul(0.10), float(0)).mul(smoothstep(0.02, 0.4, S.w.add(lump.mul(0.25)))).toVar();
       const front = smoothstep(0, mix(float(0.9), float(0.1), smoothstep(0.93, 0.98, down)), this.viewZ(screenUV).sub(zv)).max(this.mirrored), near = smoothstep(0.3, 2.5, zv); // it wraps whatever stands in it, and has no S.w there
@@ -125,12 +132,12 @@ export class Falls {
       N0.y.assign(N0.y.abs());
       const A = normalize(cross(vec3(0, 1, 0), N0)), n = normalize(N0.sub(A.mul(a.w.mul(1.5).add(b.w).add(d.w.mul(close).mul(0.5)))).add(vec3(0, lump.mul(0.3), 0))).toVar();
       // (the map of shade is coarse, and takes the foot of a wall for the inside of the hill: ask well out from it)
-      const sunny = sky.shade ? sky.shade.at(P.add(normalize(vec3(N0.x, 0, N0.z)).mul(OUT))) : float(1), nl = dot(n, sky.sunDir).toVar(), back = clamp(dot(N0, sky.sunDir).negate(), 0, 1);
+      const sunny = sky.shade ? sky.shade.at(P.add(normalize(vec3(N0.x, 0, N0.z)).mul(OUT))) : float(1), nl = dot(normalize(n.add(vec3(0, 0.5, 0))), sky.sunDir).toVar() /* its drops are lit from above as well as from in front */, back = clamp(dot(N0, sky.sunDir).negate(), 0, 1);
       // light goes in and is thrown about: the lit side is soft, thin water glows from behind, the fullest columns are whitest, and what lies between or behind the lumps is dim
-      const own = clamp(ropes.mul(0.34).add(lump.mul(1.6)).add(0.68), 0.08, 1.15).mul(fore.select(float(1), float(0.72)));
+      const own = clamp(ropes.mul(0.34).add(lump.mul(1.6)).add(0.60), 0.08, 1.12).max(side.mul(2.5).min(1).mul(fine.mul(0.5).add(0.85))).mul(fore.select(float(1), mix(float(0.72), float(1), side)));
       const hollow = mix(float(0.40), own, body.div(body.add(mist).max(0.01))).toVar();
       const sun = sky.key.mul(sunny).mul(max(nl.mul(oneMinus(float(0.45))).add(0.45), 0).mul(0.8).add(back.mul(oneMinus(body).mul(0.5).add(0.12)))).mul(smoothstep(-0.02, 0.06, sky.sunDir.y));
-      const white = sun.div(Math.PI).add(this.round(n.y).mul(ALL)).mul(hollow).mul(WHITE).mul(vec3(0.95, 1, 1.05)).toVar(); // (light that goes from drop to drop loses a little of its red on the way)
+      const white = sun.mul(this.pale()).div(Math.PI).add(this.round(n.y).mul(ALL)).mul(hollow).mul(WHITE).toVar();
       // whole water at the brink is dark and green, and shows the sky
       const glass = sky.clear(vec3(0.01, 1, 0)).mul(vec3(0.10, 0.17, 0.17));
       return vec4(mix(glass, white, smoothstep(-0.5, -0.1, t.add(ropes.mul(0.25)))).mul(thick.div(alpha)), alpha);
@@ -233,7 +240,7 @@ export class Falls {
       If(alpha.lessThan(0.003), () => { Discard(); });
       const c = dot(ray, sky.sunDir).toVar(), day = sky.key.mul(smoothstep(-0.02, 0.06, sky.sunDir.y)).toVar();
       // drops throw most light onward, so spray blazes with the sun behind it; what has gone from drop to drop comes out every way
-      const ahead1 = float(0.55).add(clamp(c, 0, 1).pow(8).mul(1.7)), col = day.mul(vec3(0.93, 1, 1.09)).mul(glow.x).mul(ahead1).add(this.round(float(0.3)).mul(ALL).mul(glow.y).mul(mix(vec3(1), vec3(0.95, 1.0, 1.06), 0.5))).mul(SPRAY).mul(0.92).toVar();
+      const ahead1 = float(0.55).add(clamp(c, 0, 1).pow(8).mul(1.7)), col = day.mul(this.pale()).mul(glow.x).mul(ahead1).add(this.round(float(0.3)).mul(ALL).mul(glow.y).mul(mix(vec3(1), vec3(0.95, 1.0, 1.06), 0.5))).mul(SPRAY).mul(0.92).toVar();
       // the bow: red at 42.4 degrees from the point opposite the sun, violet at 40.6, brighter inside it than out, and best in thin spray
       const deg = c.negate().clamp(-1, 1).acos().mul(180 / Math.PI).toVar(), band = (at: number, w: number) => exp(deg.sub(at).div(w).pow(2).negate());
       const bow = vec3(band(42.1, 0.42), band(41.6, 0.4), band(41.1, 0.36).mul(0.9)).mul(0.85).add(smoothstep(42.6, 39, deg).mul(0.05));
