@@ -60,7 +60,7 @@ def mark(w, raw) -> int:
             p, *rest = raw[near[k]]
             p = _capped({**p, "castle": True}, G[k])
             if p.get("parts"):
-                p["parts"] = [(_capped({**q, "castle": True}, g), g) for q, g in p["parts"]]
+                p["parts"] = [(_capped({"roof_shape": "flat", **{k: v for k, v in q.items() if v is not None}, "castle": True}, g), g) for q, g in p["parts"]]  # (a stage of a tower whose roof nobody told carries the next)
             raw[near[k]] = (p, *rest)
             n += 1
     if n:

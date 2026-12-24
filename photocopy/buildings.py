@@ -1613,11 +1613,11 @@ def raise_all(w, log) -> None:
             pass
         elif not laser and p.get("roof_height"):
             guess = max(guess - p["roof_height"], 2.2)
-        elif not laser and p.get("height") and fam.pitched >= .9 and guess < 14 and fam.kind != "mansard":
+        elif not laser and p.get("height") and fam.pitched >= .9 and guess < 14 and fam.kind != "mansard" and p.get("roof_shape") != "flat":
             guess = max(2.4, guess - min(0.22 * math.sqrt(poly.area) * fam.pitch, guess * 0.35))  # mapped heights are to the ridge
-        elif not laser and p.get("height") and fam.pitched >= .9 and guess < 42 and fam.kind != "mansard" and where in fa.OLD_WORLD:
+        elif not laser and p.get("height") and fam.pitched >= .9 and guess < 42 and fam.kind != "mansard" and p.get("roof_shape") != "flat" and where in fa.OLD_WORLD:
             guess -= min(0.45 * roofs.principal(poly)[2] * fam.pitch, 7.5, guess * 0.3)
-        if home and near and not what and not laser and where in fa.OLD_WORLD and not read.get("height") and guess > 12:  # tower houses on a slope: about three times as high as wide, counted from the lowest ground
+        if home and near and not what and not laser and where in fa.OLD_WORLD and not read.get("height") and guess > 12 and not p.get("castle"):  # tower houses on a slope: about three times as high as wide, counted from the lowest ground
             guess = max(min(guess, 3.1 * roofs.principal(poly)[2] - (mean - base)), min(guess, 2 * fam.fh + fam.gh))
         if not what:
             fam = fa.settle(fam, seed)
