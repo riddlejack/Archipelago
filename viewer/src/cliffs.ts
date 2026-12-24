@@ -53,6 +53,18 @@ export interface CliffsDoc extends HewDoc {
  *  then which way it faces (`bk`) and where it is (`now`) with its big forms in it. */
 export interface Skin { nk: N; paint: N; way: N | null; who: N | null; gk: N; at: N; bk: N; now: N; p2?: N; n2?: N; s2?: N }
 
+/** How far water has rubbed the rock smooth at a point: wholly in a cleft whose way was told (`tight`: x and z by turns), and no longer a few metres off it. */
+function rubbed(tight: readonly number[]): (p: N) => N {
+  const each = Math.max(1, Math.ceil(tight.length / 2 / 12)), at: [number, number][] = [];
+  for (let i = 0; i < tight.length / 2; i += each) at.push([tight[i * 2], tight[i * 2 + 1]]);
+  at.push([tight[tight.length - 2], tight[tight.length - 1]]);
+  // (to the pieces of line between them, for they lie metres apart)
+  return (p) => {
+    const off = at.slice(1).map((b, i) => { const a = at[i], w = [b[0] - a[0], b[1] - a[1]], q = p.xz.sub(vec2(a[0], a[1])); return length(q.sub(vec2(w[0], w[1]).mul(dot(q, vec2(w[0], w[1])).div(Math.max(w[0] * w[0] + w[1] * w[1], 0.01)).clamp(0, 1)))); });
+    return smoothstep(12, 8, off.reduce((a, b) => min(a, b)));
+  };
+}
+
 /** What of it the cutting asks (hew.ts), without the lists that only a mesh is made from. */
 const plain = ({ bedded, kind, pile, dip, lie, weak, blocks, layers, whole, tight }: CliffsDoc): HewDoc => ({ bedded, kind, pile, dip, lie, weak, blocks, layers, whole, tight });
 
@@ -91,6 +103,7 @@ export class Cliffs {
     const S = d.stone;
     const seen = S ? await loadStone(src, S) : null;
     if (grain && S && !d.lie) grain.beds = roughness(S);
+    if (grain && d.tight) { const was = grain.beds, worn = rubbed(d.tight); grain.beds = (p) => (was ? was(p) : float(1)).mul(worn(p).mul(0.8).oneMinus()); }
     const photo = S?.walls ? await loadWalls(src, S.walls) : null;
     const pile = new Uint8Array(beds), finer = reliefs.find((q) => q.doc.ring === 1 && q.fine && q.doc.native < 4) ?? null;
     const own: Skin = { nk: varying(attribute('nk', 'vec4')), paint: varying(attribute('paint', 'vec4')), way: seen ? varying(attribute('way', 'vec4')) : null, who: photo ? (varying(attribute('who', 'vec2')) as N).setInterpolation('flat') : null, gk: grain || afar ? varying(attribute('gk', 'vec4')) : null, at: grain ? positionWorld.sub(varying((attribute('gk', 'vec4') as N).xyz.mul(attribute('big', 'float')))) : positionWorld, bk: grain ? varying(attribute('bk', 'vec4')) : null, now: positionWorld };
@@ -221,7 +234,7 @@ function rock(L: Layers, d: CliffsDoc, seen: THREE.Texture[] | null, own: THREE.
       S ? real.on.oneMinus() : afar.column ? smoothstep(0.88, 0.76, normalize(nk.xyz).y).max(ledge) : float(1), true);
     // and between its blocks, where a photograph does not show them already (but few in a great wall of one stone: there they hung like plumb lines, and from afar the one cluster left on it was handwriting)
     const wideOf = max(length(dx), length(dy)).mul(0.5).add(length(dx).min(length(dy)).mul(0.5)).toVar(), faces = normalize(nk.xyz).toVar();
-    const parted = d.blocks && d.weak && loose(d as HewDoc) ? cracks(p, faces, wideOf, dx, dy, S ? real.on.mul(0.85).oneMinus() : float(1), d.lie) : d.weak && !d.lie ? clefts(p, faces, wideOf, dx, dy, (S ? real.on.mul(0.25).oneMinus() : float(1)).mul(far ? far.mass.mul(smoothstep(120, 350, dist).mul(-0.28).sub(0.7)).add(1) : 1), d.dip, gk ?? faces, laid.open.mul(paint.a), !!afar?.column) : null;
+    const parted = d.blocks && d.weak && loose(d as HewDoc) ? cracks(p, faces, wideOf, dx, dy, (S ? real.on.mul(0.85).oneMinus() : float(1)).mul(d.tight ? rubbed(d.tight)(p).mul(0.85).oneMinus() : 1), d.lie) : d.weak && !d.lie ? clefts(p, faces, wideOf, dx, dy, (S ? real.on.mul(0.25).oneMinus() : float(1)).mul(far ? far.mass.mul(smoothstep(120, 350, dist).mul(-0.28).sub(0.7)).add(1) : 1), d.dip, gk ?? faces, laid.open.mul(paint.a), !!afar?.column) : null;
     const looks = normalize(far ? n.add(laid.lean).sub(far.grad) : n.add(laid.lean)).toVar(), lies = laid.open.mul(far ? far.open : 1).toVar();
     const whole = parted && d.coat ? looks.toVar() : looks; // (as if it were not cracked: plants root in a crack and close over it, and by its overhanging side it ran through the moss as a bare, pale worm. And on bare rock they are green lines along its cracks: so it goes by whichever of the two lies flatter)
     if (parted) {

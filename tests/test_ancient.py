@@ -219,7 +219,8 @@ def test_a_gorge_told_as_cliff_joins_the_cliffs():
     gorge = {"is": "slot", "of": "cliff", "colour": "#a5674c", "line": [[-20, 0], [0, 2], [20, 0]], "wide": 6, "tall": 30}
     w = SimpleNamespace(frame=Frame(30.3222, 35.4517), grids=[Grid(256, 1024, 0, 0)], height=lambda x, z: np.zeros(np.shape(np.atleast_1d(x))),
                         data={"touches": [{"thing": "a cleft", "at": "30.3222,35.4517", "parts": [gorge]}]})
-    got = livingrock.tiles(w, cliffs.Rock(5, .35), np.array([.35, .18, .12]), lambda x, z: np.full(len(x), .3))
+    assert not livingrock.tiles(w, cliffs.Rock(5, .35), np.array([.35, .18, .12]), lambda x, z: np.full(len(x), .3))  # (never among what is cut in blocks)
+    got = livingrock.tiles(w, cliffs.Rock(5, .35), np.array([.35, .18, .12]), lambda x, z: np.full(len(x), .3), worn=True)
     P, N = (np.vstack([q[k] for q in got]) for k in (0, 1))
     assert w.data["livingrock"] == sum(len(q[4]) for q in got) > 4000
     assert all(q[4].max() == len(q[0]) - 1 for q in got)
