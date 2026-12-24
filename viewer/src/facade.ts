@@ -542,9 +542,12 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         const many1 = floor(h2(iv.mul(1.3).add(seed.mul(71)), seed.mul(13)).mul(6)).add(3).toVar(), nth1 = floor(iu.add(floor(h1(iv.add(seed.mul(19))).mul(many1))).div(many1)).toVar(), let1 = h2(nth1.add(seed.mul(83)), iv.mul(2.1).add(seed.mul(5))).toVar();
         const from1 = nth1.mul(many1).sub(floor(h1(iv.add(seed.mul(19))).mul(many1))).sub(iu).mul(bw), left1 = mix(float(0), from1, work).toVar(), right1 = mix(bw, from1.add(many1.mul(bw)), work).toVar();
         const room = vec3(bw, ch, mix(mix(float(3.6), float(6), h1(rnd.add(1))), h1(let1.add(1)).mul(5).add(6.5), work)).toVar(), q = vec3(qx, qy, 0).toVar();
-        const tx = select(V.x.greaterThan(0), right1.sub(q.x), left1.sub(q.x)).div(select(abs(V.x).lessThan(1e-3), float(1e-3), V.x));
-        const ty = select(V.y.greaterThan(0), room.y.sub(q.y), q.y.negate()).div(select(abs(V.y).lessThan(1e-3), float(1e-3), V.y));
-        const tz = room.z.div(V.z), tt = min(tx, min(ty, tz)).toVar(), hit = q.add(V.mul(tt)).toVar(), hx = hit.x.add(iu.mul(bw)).toVar(), back1 = tt.equal(tz), level1 = tt.equal(ty), top1a = level1.and(V.y.greaterThan(0));
+        // (a ray all but level goes on the way it leans: handed to the other side it met the floor behind the eye, the root of what is below nought is no
+        // number, and a black line ran over every front in town at the height of the eye)
+        const leans = (v: N): N => select(v.greaterThan(0), max(v, 1e-3), min(v, -1e-3));
+        const tx = select(V.x.greaterThan(0), right1.sub(q.x), left1.sub(q.x)).div(leans(V.x));
+        const ty = select(V.y.greaterThan(0), room.y.sub(q.y), q.y.negate()).div(leans(V.y));
+        const tz = room.z.div(V.z), tt = min(tx, min(ty, tz)).max(0).toVar(), hit = q.add(V.mul(tt)).toVar(), hx = hit.x.add(iu.mul(bw)).toVar(), back1 = tt.equal(tz), level1 = tt.equal(ty), top1a = level1.and(V.y.greaterThan(0));
         const paint = mix(mix(vec3(0.62, 0.57, 0.48), mix(vec3(0.50, 0.55, 0.58), vec3(0.60, 0.46, 0.36), h1(rnd.add(2))), h1(rnd.add(4))), mix(vec3(0.58, 0.58, 0.56), vec3(0.46, 0.40, 0.32), step(0.7, h1(let1.add(3)))), work).toVar();
         const surf = select(back1, paint.mul(0.8), select(level1, select(V.y.greaterThan(0), vec3(0.72), mix(vec3(0.24, 0.16, 0.10), vec3(0.13, 0.14, 0.16), work)), paint)).toVar();
         // a picture on the back wall, furniture against it, a lamp under the ceiling; at work doors and cupboards, and desks before them
