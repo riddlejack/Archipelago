@@ -1,0 +1,26 @@
+{
+ "photocopy": 1,
+ "name": "Izamal",
+ "at": [
+  20.93135,
+  -89.0181
+ ],
+ "within": 600,
+ "by": [
+  "riddlejack"
+ ],
+ "terms": "CC0-1.0",
+ "sources": [
+  {
+   "url": "https://www.google.com/maps/place/Izamal",
+   "for": "the colours"
+  }
+ ],
+ "touches": [
+  {
+   "fact": "house.colour",
+   "value": "yellow",
+   "why": "it is the yellow city"
+  }
+ ]
+}
