@@ -452,6 +452,19 @@ function above(M: Mesh, h: House, shape: RoofShape, top: number, upstand: number
 
 /** A church's tower, a mosque's dome and minaret, where the map draws none. */
 function towers(M: Mesh, h: House, shape: RoofShape, top: number, peak: number): void {
+  // (a tower the map does know, or a storey of one: where its bells hang there are openings on every side, and narrow lights up the stair)
+  const body = top - h.foot, across = Math.sqrt(h.area);
+  if (h.use === 'church' && across < 13 && body > 5 && top - h.ground > 1.6 * across && top - h.ground > 13) {
+    const high = Math.min(6.5, body * 0.32, across * 0.9), y1 = top - Math.max(0.7, high * 0.22);
+    for (const e of h.edges) {
+      if (e.L < 1.5) continue;
+      const lights = e.L > 7 ? 3 : e.L > 3.4 ? 2 : 1, l = Math.min(0.75, (e.L / lights) * 0.24), at = (s: number): Pt => [e.x + e.dx * s - e.dz * 0.03, e.z + e.dz * s + e.dx * 0.03];
+      const cut = (s: number, w: number, y0: number, y: number): void => { const p = at(s - w), q = at(s + w); M.upright(p[0], p[1], q[0], q[1], y0, y, y, LOUVRE); };
+      for (let i = 0; i < lights; i++) cut(e.L / 2 + (i - (lights - 1) / 2) * l * 3.1, l, y1 - high, y1);
+      for (let y = y1 - high - 4.5; y > h.foot + 5 && y > h.ground + 5; y -= 6.5) cut(e.L / 2, 0.2, y - 1.5, y);
+    }
+    return;
+  }
   if (h.hung || h.area < 130 || shape === 'dome' || shape === 'onion') return;
   const front = h.edges.filter((e) => e.face === FRONT).sort((a, b) => b.L - a.L)[0] ?? h.edges[0], w = Math.min(3.4, Math.max(1.6, Math.sqrt(h.area) * 0.1)), left = roll(h.seed, 51) < 0.5;
   const s = left ? w + 0.1 : front.L - w - 0.1, inX = front.dz, inZ = -front.dx, x = front.x + front.dx * s + inX * (w + 0.1), z = front.z + front.dz * s + inZ * (w + 0.1);

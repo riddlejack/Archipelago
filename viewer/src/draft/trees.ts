@@ -8,9 +8,15 @@ import type { Seen } from './sat';
 type Kind = Kit['trees']['kinds'][number];
 const MOST = 210_000;
 
+/** the spruce, the cypress and the juniper among the plain shapes (NAMES in photocopy/trees.py) */
+const CONES = new Set([1, 3, 14]);
+
 export function trees(plot: Plot, on: Grounds, sats: (Seen | null)[]): Part & { count: number; /** x, z and how thick, of every trunk a street's length off */ trunks: number[][] } {
   // (in the towns of the tundra somebody keeps a birch or a larch alive here and there; nobody plants limes along the streets)
-  const { kit, frame } = plot, polar = kit.biome === 11, by = (w: Kind['where']) => kit.trees.kinds.filter((k) => k.where === w && k.share > 0 && !(polar && w !== 'wood' && k.r > 0.3));
+  const { kit, frame } = plot, polar = kit.biome === 11, hot = kit.biome === 1 || kit.biome === 2 || kit.biome === 7;
+  // (in the tropics no cone of dark needles stands in a yard, and no cherry that needs a winter to flower)
+  const fits = (k: Kind, w: Kind['where']): boolean => { const l = k.kind >= 64 ? (kit.trees.library as unknown as { id?: string; look?: string }[] | undefined)?.[k.kind - 64] : undefined; return !hot || !(/^prunus-(yedo|avium|serr)/.test(l?.id ?? '') || (w !== 'wood' && (CONES.has(k.kind) || /spruce|cypress|cedar|fir|juniper/.test(l?.look ?? '')))); };
+  const by = (w: Kind['where']) => kit.trees.kinds.filter((k) => k.where === w && k.share > 0 && !(polar && w !== 'wood' && k.r > 0.3) && fits(k, w));
   const wood = by('wood'), street = by('street').length ? by('street') : wood, garden = by('garden').length ? by('garden') : street, scrub = by('scrub').length ? by('scrub') : wood;
   if (!kit.trees.kinds.length) return { files: {}, doc: {}, count: 0, trunks: [] };
   const T: { x: number; z: number; k: Kind; h: number; r: number; s: number; d: number; c: number }[] = [];
@@ -20,7 +26,7 @@ export function trees(plot: Plot, on: Grounds, sats: (Seen | null)[]): Part & { 
   const from = (a: number, b: number, c = 0): void => { seed = (Math.imul(a, 374761393) + Math.imul(b, 668265263) + Math.imul(c, 1442695041)) | 0; seed = Math.imul(seed ^ (seed >>> 13), 1274126177); }, here = (x: number, z: number): void => from(Math.round((x - ex) / 3), Math.round((z - ez) / 3), 1);
   const rnd = () => { seed = (Math.imul(seed ^ (seed >>> 15), 2246822519) + 0x9e3779b9) | 0; const t = Math.imul(seed ^ (seed >>> 13), 3266489917); return ((t ^ (t >>> 16)) >>> 0) / 4294967296; };
   // (nobody plants a spruce in a pavement: it would keep its branches at everyone's knees; and few stand in small gardens, but where all the woods are of them)
-  const look = kit.trees.library as unknown as { look?: string }[] | undefined, dark = (k: Kind): boolean => k.kind >= 64 && /spruce|cypress|cedar|fir/.test(look?.[k.kind - 64]?.look ?? ''), leafy = (l: Kind[]): Kind[] => { const f = l.filter((k) => !dark(k)); return f.length ? f : l; };
+  const look = kit.trees.library as unknown as { look?: string }[] | undefined, dark = (k: Kind): boolean => CONES.has(k.kind) || k.kind >= 64 && /spruce|cypress|cedar|fir/.test(look?.[k.kind - 64]?.look ?? ''), leafy = (l: Kind[]): Kind[] => { const f = l.filter((k) => !dark(k)); return f.length ? f : l; };
   // (where its crown begins; what branches at one's knees is no street tree, and what stands in paving had its lower limbs taken off, or grew past them)
   const foot = (k: Kind): number => (k.kind >= 64 ? (kit.trees.library as unknown as { base?: number }[] | undefined)?.[k.kind - 64]?.base ?? 0.3 : 0.3);
   const planted = leafy(street).map((k) => (foot(k) * Math.max(6, Math.min(k.h[1], 12)) < 1.75 ? { ...k, share: k.share * 0.2 } : k)), tended = kit.biome === 5 || kit.biome === 6 ? garden : garden.map((k) => (dark(k) ? { ...k, share: k.share * 0.4 } : k));
