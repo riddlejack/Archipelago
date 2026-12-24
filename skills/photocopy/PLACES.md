@@ -37,7 +37,7 @@ What you send is one file, `earth/CELL/NAME/place.json`. It holds words and numb
 }
 ```
 
-`within` is how many metres round `at` the place speaks for (1500 at most). `view` is where a visitor first stands; `when` is local time. `"world": true` is for a city told in many small places: a finished world is built round this one, 1,024 m square, and the places within 450 m are shown in it instead of getting worlds of their own. Set the middles of neighbouring ones about 700 m apart and one can ride from one into the next. Leave `by` out and `send` fills it in.
+`within` is how many metres round `at` the place speaks for (1500 at most). `view` is where a visitor first stands; `when` is local time. `tilt` (degrees above the level) and `up` (metres above the ground) may be added where the best look is not from standing height. `"world": true` is for a city told in many small places: a finished world is built round this one, 1,024 m square, and the places within 450 m are shown in it instead of getting worlds of their own. Set the middles of neighbouring ones about 700 m apart and one can ride from one into the next. Leave `by` out and `send` fills it in.
 
 **Every touch needs a `why`**: what you saw, and where. Say only what you saw in a photo or know from a source.
 

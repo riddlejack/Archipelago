@@ -596,6 +596,7 @@ out.assign(vec3(e.at, 1));
   private material(K: Kind, told = false): THREE.NodeMaterial {
     const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: true, side: THREE.DoubleSide });
     if (K.sea && !told) m.positionNode = this.seaAt(true).at;
+    m.fog = false; // its own, below
     const sky = this.sky;
     m.colorNode = Fn(() => {
       const P = positionWorld.toVar(), here = this.near(P.xz).toVar();
@@ -760,7 +761,9 @@ out.assign(vec3(e.at, 1));
       const deep = select(zB.lessThan(zW), straight, zB.sub(zW).mul(dist.div(zW)).mul(V.y.abs().max(0.03))).toVar();
       const down = sqrt(oneMinus(oneMinus(V.y.mul(V.y)).div(1.777))), sunDown = sqrt(oneMinus(oneMinus(sky.sunDir.y.mul(sky.sunDir.y)).div(1.777)));
       const path = min(deep, float(400)).toVar(), T = exp(K.takes.add(milk.mul(0.9)).negate().mul(path.div(down).add(path.div(sunDown).mul(0.75)))).toVar();
-      const bed = this.frame.sample(bent).rgb.toVar();
+      // (what is drawn behind has the air on it already, and has it again with the water: it is taken off here)
+      const air = sky.between(), clean = (c: N): N => c.sub(air.gained).div(max(air.left, 0.02));
+      const bed = max(clean(this.frame.sample(bent).rgb), 0).toVar();
       // Ripples and what floats in it spread the sun's light on its way down: a shadow on the bed is lost a few metres deep, and a boat does not hover over it.
       const lost = smoothstep(0.7, 3, deep).mul(oneMinus(smoothstep(250, 600, dist))).mul(smoothstep(0.01, 0.04, max(T.x, max(T.y, T.z)))).toVar(); // (none where the bed is out of sight)
       If(lost.greaterThan(0.01), () => {
@@ -769,7 +772,7 @@ out.assign(vec3(e.at, 1));
         for (let i = 0; i < 4; i++) {
           const a = turn.add(i * Math.PI / 2), d = vec2(cos(a), sin(a)).mul(far).mul(i % 2 ? 1 : 0.55), px = vec2(d.x.mul(gy.y).sub(d.y.mul(gy.x)), d.y.mul(gx.x).sub(d.x.mul(gx.y))).mul(k);
           const at = bent.add(px.div(screenSize)).toVar(), under = this.viewZ(at.clamp(0.001, 0.999)).greaterThan(zW.add(0.2)).and(at.x.greaterThan(0)).and(at.x.lessThan(1)).and(at.y.greaterThan(0)).and(at.y.lessThan(1));
-          If(under, () => { sum.addAssign(this.frame.sample(at).rgb); n.addAssign(1); });
+          If(under, () => { sum.addAssign(max(clean(this.frame.sample(at).rgb), 0)); n.addAssign(1); });
         }
         bed.assign(mix(bed, sum.div(n), lost));
       });
@@ -836,6 +839,8 @@ out.assign(vec3(e.at, 1));
           });
         });
         got.divAssign(float(rays));
+        // what is mirrored has the air of its whole way on it, down to the water and on
+        got.rgb.assign(max(got.rgb.sub(air.gained.mul(got.a)).div(max(air.left, 0.02)), 0));
         const show = smoothstep(0.028, 0.045, F).mul(about.min(1)).toVar();
         hit.z.assign(got.a.mul(show));
         seen.assign(seen.mul(oneMinus(hit.z)).add(got.rgb.mul(show)));
@@ -859,12 +864,16 @@ out.assign(vec3(e.at, 1));
       const foam = sky.key.mul(sunny).mul(max(dot(normalize(vec3(slope.x.mul(-0.7), 1, slope.y.mul(-0.7))), sky.sunDir), 0)).add(sky.clear(vec3(0.01, 1, 0)).mul(2.2)).div(Math.PI).mul(froth.mul(0.80)).toVar();
       const col = mix(under, seen, F).add(glint).toVar();
       col.assign(mix(col, foam, white));
-      const bare = this.frame.sample(screenUV).rgb.toVar();
+      const dry = clean(this.frame.sample(screenUV).rgb).toVar(), bare = dry.toVar();
       if (K.sea) { // sand a wave has left: darker, and still shining
         const shine = float(0.02).add(pow(oneMinus(clamp(V.y, 0, 1)), 5).mul(0.6));
         bare.assign(mix(bare, bare.mul(0.60).mul(oneMinus(shine)).add(this.skyIn(normalize(vec3(V.x.negate(), V.y.add(0.02), V.z.negate())), float(0.25)).mul(shine)), wetSand.mul(0.9)));
       }
-      return vec4(mix(bare, col, cover.max(white.mul(smoothstep(0, 0.012, straight)))), 1);
+      // The skin covers no more than what it holds. Where it is empty the sand itself stands in the picture, as still and as shaded as the sand beside it
+      // (finish.ts and temporal.ts take whatever this covers for water); where it is only wet, by as much as that darkens it.
+      const wet = cover.max(white.mul(smoothstep(0, 0.012, straight))).toVar(), whole = mix(bare, col, wet).toVar(), left = whole.div(max(dry, 1e-5)).toVar();
+      const holds = K.sea ? max(wet, oneMinus(min(left.x, left.y, left.z))).clamp(0, 1).toVar() : wet;
+      return vec4(dry.add(whole.sub(dry).div(max(holds, 1e-3))).mul(air.left).add(air.gained), holds);
     })();
     return m;
   }

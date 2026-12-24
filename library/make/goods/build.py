@@ -14,6 +14,7 @@ import stage  # noqa: E402
 import again  # noqa: E402
 import dress  # noqa: E402
 import fine  # noqa: E402
+import fish  # noqa: E402
 import food  # noqa: E402
 import garden  # noqa: E402
 import house  # noqa: E402
@@ -36,6 +37,7 @@ PANELS = {
     "luggage": dict(low=dress.luggage_low, tall=dress.luggage_tall, wall=dress.luggage_wall),
     "florist": dict(low=garden.florist_low, tall=garden.florist_tall, wall=garden.florist_wall, low2=garden.florist_low2, tall2=garden.florist_tall2),
     "butcher": dict(low=meat.butcher_low, tall=meat.butcher_tall, wall=meat.butcher_wall, low2=meat.butcher_low2, tall2=meat.butcher_tall2),
+    "fish": dict(low=fish.fish_low, tall=fish.fish_tall, wall=fish.fish_wall, low2=fish.fish_low2, tall2=fish.fish_tall2),
     "toys": dict(low=play.toys_low, tall=play.toys_tall, wall=play.toys_wall, low2=play.toys_low2, tall2=play.toys_tall2),
 }
 for _kind, _panels in PANELS.items():  # a second front row for each
