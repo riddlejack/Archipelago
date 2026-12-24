@@ -116,7 +116,7 @@ function sword(g: Plant, foot: P3, d: P3, rise: number, len: number, half: numbe
   const side = new V(-d.z, 0, d.x), way = (t: number) => { const a = rise + (droop > 0 ? -droop : 0.25) * t; return new V(d.x * Math.cos(a), Math.sin(a), d.z * Math.cos(a)); }, path = [foot];
   for (let i = 1; i <= segs; i++) path.push(path[i - 1].clone().addScaledVector(way(i / segs), len / segs));
   g.group(rank, foot);
-  g.strap(path, (t) => half * (t < 0.35 ? 0.72 + 0.8 * t : Math.max(0.03, ((1 - t) / 0.65) ** 0.75)), side, (t) => scale(c, k * (0.66 + 0.42 * t)), (t) => occ * (0.35 + 0.65 * Math.min(1, t * 1.5)), cell, 0.42);
+  g.strap(path, (t) => half * (t < 0.35 ? 0.72 + 0.8 * t : Math.max(0.03, ((1 - t) / 0.65) ** 0.75)), side, (t) => scale(c, k * (0.40 + 0.66 * t)), (t) => occ * (0.35 + 0.65 * Math.min(1, t * 1.5)), cell, 0.42);
 }
 
 /** Agave, aloe, a yucca without its trunk: swords in a spiral, upright in the middle, level at the edge. */
@@ -125,7 +125,8 @@ export function rosette(seed: number, leaf: C3, bloom: C3 | null, H: number, thi
   for (let i = 0; i < n; i++) {
     const q = Math.sqrt((i + 0.5) / n), d = flat(i * GOLDEN + r() * 0.12), rise = 1.48 - q * (1.36 + r() * 0.14), len = L * (0.78 + 0.26 * Math.sin(q * 2.6)) * (0.93 + r() * 0.14), foot = new V(d.x * 0.10 * L * q, L * (0.05 + 0.10 * (1 - q)), d.z * 0.10 * L * q), old = q > 0.93 && r() < 0.6;
     tops.push({ p: foot.clone().addScaledVector(d, len * Math.cos(rise)).add(new V(0, len * Math.sin(rise) * 0.95, 0)), len: 0.05 }, { p: foot.clone().addScaledVector(d, len * 0.5 * Math.cos(rise)).add(new V(0, len * 0.5 * Math.sin(rise), 0)), len: 0.05 });
-    sword(g, foot, d, rise, len, len * (thin > 0.5 ? 0.024 : 0.098), old ? [.24, .19, .125] : scale(leaf, 0.86 + r() * 0.28, (r() - 0.5) * 0.06), ((i * 0.7549) % 1) * 0.8, 0.45 + 0.55 * (1 - q * 0.5), 0, thin > 0.5 ? 2 : 4);
+    sword(g, foot, d, rise, len, len * (thin > 0.5 ? 0.024 : 0.098), old ? [.21, .165, .11] : scale(leaf, ((thin > 0.5 ? 0.62 : 0.80) + r() * 0.24) * (1 - 0.42 * q * q), (r() - 0.5) * 0.06), ((i * 0.7549) % 1) * 0.8, 0.30 + 0.62 * (1 - q * 0.6), // (the low ones lie in the shade of the rest)
+      0, thin > 0.5 ? 2 : 4);
   }
   if (bloom) { // it flowers once, on a mast
     const T = H * (thin > 0.5 ? 1.0 : 2.6), base = new V(0, H * 0.3, 0), top = new V(gauss(r) * 0.12 * T, H * 0.5 + T, gauss(r) * 0.12 * T), pole = [base, base.clone().lerp(top, 0.33), base.clone().lerp(top, 0.7), top];
