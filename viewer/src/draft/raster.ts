@@ -3,27 +3,28 @@
 /** Metres from each cell to the nearest one that is marked, middle to middle (Felzenszwalb and Huttenlocher's two sweeps); `cap` where there is none so near. */
 export function distance(on: (o: number) => boolean, n: number, cell: number, cap: number): Float32Array<ArrayBuffer> {
   const top = (cap / cell) ** 2, d = new Float32Array(n * n), f = new Float64Array(n), v = new Int32Array(n), z = new Float64Array(n + 1);
-  // down the columns: plain counting
-  for (let i = 0; i < n; i++) {
-    let c = 1e6;
-    for (let j = 0, o = i; j < n; j++, o += n) { c = on(o) ? 0 : c + 1; d[o] = c; }
-    c = 1e6;
-    for (let j = n - 1, o = j * n + i; j >= 0; j--, o -= n) { c = d[o] === 0 ? 0 : c + 1; if (c < d[o]) d[o] = c; }
-  }
+  // down the columns and up again, a row at a time: plain counting
+  for (let i = 0; i < n; i++) d[i] = on(i) ? 0 : 1e6 + 1;
+  for (let o = n; o < n * n; o++) d[o] = on(o) ? 0 : d[o - n] + 1;
+  for (let i = 0, o = n * n - n; i < n; i++, o++) if (d[o] > 1e6 + 1) d[o] = 1e6 + 1;
+  for (let o = n * n - n - 1; o >= 0; o--) { const c = d[o + n] + 1; if (c < d[o]) d[o] = c; }
   for (let j = 0; j < n; j++) {
     const r = j * n;
-    let any = false;
-    for (let i = 0; i < n; i++) { const q = d[r + i]; f[i] = Math.min(top * 4, q * q); if (f[i] < top) any = true; }
-    if (!any) { d.fill(cap, r, r + n); continue; }
-    let k = 0;
-    v[0] = 0; z[0] = -Infinity; z[1] = Infinity;
-    for (let q = 1; q < n; q++) {
-      let s = (f[q] + q * q - f[v[k]] - v[k] * v[k]) / (2 * q - 2 * v[k]);
-      while (s <= z[k]) { k--; s = (f[q] + q * q - f[v[k]] - v[k] * v[k]) / (2 * q - 2 * v[k]); }
+    // (what is marked is its own nearest and only the ends of a run of it are anybody else's; what lies too far down its column is nobody's)
+    let k = -1, all = true;
+    for (let q = 0; q < n; q++) {
+      const c = d[r + q], e = c * c;
+      f[q] = e;
+      if (c) all = false; else if (q && q < n - 1 && !d[r + q - 1] && !d[r + q + 1]) continue;
+      if (e >= top) continue;
+      let s = -Infinity;
+      while (k >= 0) { s = (e + q * q - f[v[k]] - v[k] * v[k]) / (2 * q - 2 * v[k]); if (s > z[k]) break; k--; s = -Infinity; }
       v[++k] = q; z[k] = s; z[k + 1] = Infinity;
     }
+    if (k < 0) { d.fill(cap, r, r + n); continue; }
+    if (all) continue;
     k = 0;
-    for (let q = 0; q < n; q++) { while (z[k + 1] < q) k++; const w = q - v[k]; d[r + q] = Math.min(cap, Math.sqrt(w * w + f[v[k]]) * cell); }
+    for (let q = 0; q < n; q++) { while (z[k + 1] < q) k++; if (!f[q]) { d[r + q] = 0; continue; } const w = q - v[k]; d[r + q] = Math.min(cap, Math.sqrt(w * w + f[v[k]]) * cell); }
   }
   return d;
 }
@@ -31,13 +32,24 @@ export function distance(on: (o: number) => boolean, n: number, cell: number, ca
 /** Each cell the mean of the square round it, `r` cells each way; done twice it is all but a bell. Works in place. */
 export function blur(a: Float32Array, n: number, r: number, times = 2): Float32Array {
   if (r < 1) return a;
-  const line = new Float32Array(n), w = 2 * r + 1;
-  for (let t = 0; t < times; t++) for (const [step, jump] of [[1, n], [n, 1]]) for (let q = 0; q < n; q++) {
-    const o = q * jump;
-    let s = a[o] * (r + 1);
-    for (let i = 0; i < n; i++) line[i] = a[o + i * step];
-    for (let i = 1; i <= r; i++) s += line[Math.min(n - 1, i)];
-    for (let i = 0; i < n; i++) { a[o + i * step] = s / w; s += line[Math.min(n - 1, i + r + 1)] - line[Math.max(0, i - r)]; }
+  const line = new Float32Array(n), w = 2 * r + 1, sum = new Float64Array(n), rows = new Float32Array((r + 1) * n);
+  for (let t = 0; t < times; t++) {
+    for (let o = 0; o < n * n; o += n) {
+      let s = a[o] * (r + 1);
+      for (let i = 0; i < n; i++) line[i] = a[o + i];
+      for (let i = 1; i <= r; i++) s += line[Math.min(n - 1, i)];
+      for (let i = 0; i < n; i++) { a[o + i] = s / w; s += line[Math.min(n - 1, i + r + 1)] - line[Math.max(0, i - r)]; }
+    }
+    // the columns all at once, a row at a time (one after another they would each run through the whole of the memory): `rows` keeps the last r + 1 as they were
+    for (let q = 0; q < n; q++) sum[q] = a[q] * (r + 1);
+    for (let i = 1; i <= r; i++) { const o = Math.min(n - 1, i) * n; for (let q = 0; q < n; q++) sum[q] += a[o + q]; }
+    const last = new Float32Array(a.subarray(n * n - n, n * n));
+    for (let i = 0; i < n; i++) {
+      const o = i * n, here = (i % (r + 1)) * n, was = (Math.max(0, i - r) % (r + 1)) * n, far = i + r + 1, next = far * n;
+      rows.set(a.subarray(o, o + n), here);
+      if (far < n) for (let q = 0; q < n; q++) { const s = sum[q]; a[o + q] = s / w; sum[q] = s + (a[next + q] - rows[was + q]); }
+      else for (let q = 0; q < n; q++) { const s = sum[q]; a[o + q] = s / w; sum[q] = s + (last[q] - rows[was + q]); }
+    }
   }
   return a;
 }

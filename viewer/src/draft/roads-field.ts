@@ -139,15 +139,28 @@ export function contours(g: Float32Array, half: number, n: number): number[][] {
 
 /** Whether the spots of a sheet lie in an area: even and odd crossings, row by row. Calls back with each run of cells. */
 export function fill(rings: ArrayLike<number>[], half: number, n: number, run: (row: number, from: number, to: number) => void): void {
-  const cell = (2 * half) / n;
-  let lo = Infinity, hi = -Infinity;
-  for (const p of rings) for (let i = 1; i < p.length; i += 2) { lo = Math.min(lo, p[i]); hi = Math.max(hi, p[i]); }
-  const cuts: number[] = [];
-  for (let j = Math.max(0, Math.ceil((lo + half) / cell - 0.5)); j <= Math.min(n - 1, Math.floor((hi + half) / cell - 0.5)); j++) {
-    const z = (j + 0.5) * cell - half;
+  const cell = (2 * half) / n, first = new Map<number, number>();
+  let top = n, end = -1;
+  // each side tells the rows it crosses where it does: `next` strings together those of one row, and `first` says where that begins
+  const at: number[] = [], next: number[] = [], cuts: number[] = [];
+  for (const p of rings) for (let i = 0, m = p.length, k = m - 2; i < m; k = i, i += 2) {
+    const a = p[i + 1], b = p[k + 1], lo = a < b ? a : b, hi = a < b ? b : a;
+    if (lo === hi) continue;
+    // (one row more at each end, for what is asked is asked of the row's own middle)
+    for (let j = Math.max(0, Math.floor((lo + half) / cell - 0.5)), to = Math.min(n - 1, Math.ceil((hi + half) / cell - 0.5)); j <= to; j++) {
+      const z = (j + 0.5) * cell - half;
+      if (a > z === b > z) continue;
+      const was = first.get(j);
+      first.set(j, at.length); next.push(was ?? -1);
+      at.push(((p[k] - p[i]) * (z - a)) / (b - a) + p[i]);
+      if (j < top) top = j;
+      if (j > end) end = j;
+    }
+  }
+  for (let j = top; j <= end; j++) {
     cuts.length = 0;
-    for (const p of rings) for (let i = 0, m = p.length, k = m - 2; i < m; k = i, i += 2) if (p[i + 1] > z !== p[k + 1] > z) cuts.push(((p[k] - p[i]) * (z - p[i + 1])) / (p[k + 1] - p[i + 1]) + p[i]);
-    cuts.sort((a, b) => a - b);
+    for (let q = first.get(j) ?? -1; q >= 0; q = next[q]) cuts.push(at[q]);
+    if (cuts.length === 2) { if (cuts[0] > cuts[1]) { const c = cuts[0]; cuts[0] = cuts[1]; cuts[1] = c; } } else if (cuts.length > 2) cuts.sort((a, b) => a - b);
     for (let c = 0; c + 1 < cuts.length; c += 2) { const a = Math.max(0, Math.ceil((cuts[c] + half) / cell - 0.5)), b = Math.min(n - 1, Math.floor((cuts[c + 1] + half) / cell - 0.5)); if (b >= a) run(j, a, b); }
   }
 }

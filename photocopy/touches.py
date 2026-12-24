@@ -5,6 +5,7 @@ the houses are lime-washed, that tree fell years ago. Each such thing is a line 
 
     {"fact": "house.wall", "value": {"plaster": 0.8, "brick": 0.2}, "why": "six of eight fronts in the photo"}
     {"road": "Rua das Flores", "surface": "stones", "width": 5.5}      a street by its name, or "LAT,LON" for the one nearest
+    {"road": "Palace Avenue", "surface": "bricks", "colour": "#8a4a3a"}    bricks are red if no colour is told; stones have one too
     {"road": "LAT,LON", "within": 20, "width": 9.3, "parking": "none"}    a stretch of it: 20 m up and down the street from there
     {"road": "LAT,LON", "block": true, "lanes": 2, "parking": {"north": "angled", "south": "parallel"}}    one block of it, between two crossings
     {"road": "Kirkwood Avenue", "wires": false}                        no poles and wires along it
@@ -48,6 +49,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 from copy import copy
 from pathlib import Path
 
@@ -216,6 +218,10 @@ def _road(w, name: str, t: dict) -> None:
                 f.props["road_surface"] = [dict(value=ROAD[s] if foot or s != "concrete" else "paved", between=None)]
                 if s in ("asphalt", "concrete"):
                     f.props["poured"] = s  # which of the two a carriageway is, for what the map calls paved
+            if t.get("colour"):
+                if not re.fullmatch("#[0-9a-fA-F]{6}", str(t["colour"])):
+                    return _complain(w, f"{name}: a colour is written like #8a4a3a")
+                f.props["road_colour"] = t["colour"]
             if t.get("width"):
                 f.props["width_rules"] = [dict(value=float(t["width"]), between=None)]
             if "wires" in t:

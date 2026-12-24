@@ -107,7 +107,7 @@ export interface WorldDoc {
   close?: Pick<Ring, 'half' | 'cx' | 'cz' | 'cell' | 'height' | 'sky'> | null;
   buildings?: {
     vertices: number; triangles: number; count: number; walls: number; stride: number; position: string; origin: string; normal: string; uv: string; kind: string; index: string; building: string;
-    row: string; rows: string; facts: string; spans: string; shops: { n: string | null; k: number; c: string; /** what the map calls it */ t?: string }[]; shop_row: number;
+    row: string; rows: string; facts: string; spans: string; shops: { n: string | null; k: number; c: string; /** what the map calls it */ t?: string; /** who has the floors over this wall's shops, told with the first of them */ up?: string[] }[]; shop_row: number;
     /** what stands on the roofs (photocopy/rooftops.py) */
     items?: string;
   };
@@ -188,6 +188,9 @@ export interface WorldDoc {
 /** Files packed inside a single-file export, by name; empty when the world is a folder. */
 export const packed: Record<string, string> = (globalThis as { __PHOTOCOPY__?: Record<string, string> }).__PHOTOCOPY__
   ?? (new URLSearchParams(location.search).has('joined') ? (parent as unknown as { photocopyStage?: { giving: Record<string, string> | null } }).photocopyStage?.giving : null) ?? {}; // (or handed to a frame by stage.ts)
+
+/** The files of a draft, for a frame that was opened before they were made. */
+export const hand = (files: Record<string, string>): void => { Object.assign(packed, files); };
 
 export class Source {
   done = 0;

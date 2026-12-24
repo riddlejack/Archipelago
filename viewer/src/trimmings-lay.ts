@@ -3,7 +3,7 @@
 import { ASPHALT } from './roads';
 import { SHOP_HIGH, bricked, BACK, FRONT, GARAGE, LANES, HOUSE, LOBBY, SHOPS, SIDE, balconied, doorway, kept, lot, opening, readFacts, readWall, shutBy, shutLeaves, windowAt, type Facts, type Wall } from './openings';
 import { CUT, TILE } from './trimmings-shapes';
-import { shown } from './signs';
+import { STACKED, shown, stacked } from './signs';
 import { GHOSTS, asides, type Aside } from './sign-words';
 import type { WorldDoc } from './load';
 
@@ -33,6 +33,12 @@ const SOME = set('GB IE US CA AU NZ LU DK SE NO FI PL CZ SK HU ES PT GR HR RS BA
 const SLABBED = set('IN PK BD NP LK MV');
 /** where a lantern by the front door is usual */
 const CARRIAGE = set('US CA GB IE FR BE LU NL DE AT CH LI DK SE NO FI IS IT ES PT MT CZ SK HU PL SI HR AU NZ ZA');
+/** where tall boards stand out from the walls over the shops, a tenant's name on each, its letters one under another */
+const TOWERS = set('JP KR CN TW HK MO');
+/** and where whoever is upstairs has a board across the wall under the windows */
+const BOARDED = set('IN PK BD NP LK EG VN TH PH ID MY KH MM NG GH KE ET TZ UG MX PE EC BO CO GT PY DO TR IQ JO');
+/** where a roof hung from the front runs over the pavement from shop to shop */
+const ROOFED = set('AU NZ');
 const LACE = set('GE AM AZ TR IR'), IRON_LACE = set('AU NZ');
 
 const IRON: Rgb = [0.012, 0.013, 0.015], STEEL: Rgb = [0.33, 0.34, 0.35], CASING: Rgb = [0.60, 0.59, 0.55];
@@ -48,10 +54,15 @@ const MADE_OF = [[SIGN.raised, SIGN.painted, SIGN.lit], [SIGN.painted, SIGN.rais
 export const faceOf = (kind: number, shop: number): number => pick(FACE_OF[kind] ?? FACE_OF[7], lot(shop, 1, 5));
 
 /** The small words on the signs of a world; the i-th is lettered after the last of the shops' names. */
-export const asidesOf = (doc: WorldDoc): Aside[] => asides(doc.buildings?.shops ?? [], (doc.place.cc ?? '').toUpperCase(), doc.era ?? new Date(doc.time.utc).getUTCFullYear(), (i, k) => lot(i, k, 11));
+export const asidesOf = (doc: WorldDoc): Aside[] => [...asides(doc.buildings?.shops ?? [], (doc.place.cc ?? '').toUpperCase(), doc.era ?? new Date(doc.time.utc).getUTCFullYear(), (i, k) => lot(i, k, 11)),
+  ...(TOWERS.has((doc.place.cc ?? '').toUpperCase()) || BOARDED.has((doc.place.cc ?? '').toUpperCase()) ? (doc.buildings?.shops ?? []).flatMap((s, shop) => (s.up ?? []).map((n) => ({ shop, text: shown(n), up: true }))) : [])];
+
+/** the plastic of a lit board and what is written on it */
+const BOXES: [Rgb, Rgb][] = [[[0.80, 0.79, 0.75], [0.36, 0.012, 0.012]], [[0.80, 0.79, 0.75], [0.015, 0.015, 0.02]], [[0.80, 0.79, 0.75], [0.012, 0.04, 0.22]], [[0.50, 0.015, 0.015], [0.85, 0.84, 0.80]], [[0.02, 0.02, 0.022], [0.80, 0.72, 0.45]], [[0.72, 0.44, 0.02], [0.10, 0.01, 0.01]], [[0.012, 0.10, 0.36], [0.85, 0.85, 0.83]], [[0.015, 0.20, 0.08], [0.85, 0.85, 0.80]]];
 
 export class Layout {
   private readonly small = new Map<number, number[]>();
+  private readonly over = new Map<number, number[]>();
   private readonly cc: string;
   private readonly shut: number;
   private readonly rails: number[];
@@ -66,7 +77,7 @@ export class Layout {
 
   constructor(private readonly doc: WorldDoc, private readonly rows: Float32Array, private readonly F: Float32Array, private readonly stride: number, private readonly ground: Place, private readonly solid: (x: number, z: number) => boolean) {
     this.cc = (doc.place.cc ?? '').toUpperCase();
-    asidesOf(doc).forEach((a, i) => this.small.set(a.shop, [...(this.small.get(a.shop) ?? []), (doc.buildings?.shops.length ?? 0) + i]));
+    asidesOf(doc).forEach((a, i) => { const to = a.up ? this.over : this.small; to.set(a.shop, [...(to.get(a.shop) ?? []), (doc.buildings?.shops.length ?? 0) + i]); });
     this.shut = shutBy(doc);
     this.rails = [CUT.bars, CUT.solid, (doc.era ?? 2000) < 2000 ? CUT.bars : CUT.glass, CUT.bars, CUT.solid];
     const n = doc.buildings!.shop_row;
@@ -448,8 +459,18 @@ export class Layout {
     const right = w.L - u - wide, left = u - wide, way = right >= left ? 1 : -1, have = Math.max(right, left) - 0.05, D = 1.12;
     let run = 0.28, a = walk(u + way * wide, D / 2, run, way);
     if ((a.m - 1) * run > have) { run = Math.max(0.2, have / Math.max(1, a.m - 1)); a = walk(u + way * wide, D / 2, run, way); }
+    // steps lead somewhere: where the ground breaks off at their foot or right beside them there are none, and the door opens on a little balcony
+    const last = u + way * (wide + (a.m - 1) * run), stand = top - (a.m - 1) * a.rise, edge = [0.7, 1.3].some((o) => stand - this.level(last + way * o, D / 2) > 0.45 + o * 0.5) && stand - this.level(last, D + 0.9) > 0.7;
+    if (a.m >= 22 || edge || top - this.level(u, D + 0.5) > 3.6) {
+      const ir = pick([IRON, IRON, [0.02, 0.035, 0.028]], this.house(47));
+      this.put('box', u, top - 0.14, -0.02, wide * 2 + 0.3, 0.14, 0.86, dim(f.wall, 0.9), SKIN.stucco, R);
+      this.cut(CUT.bars, u, top, 0.8, wide * 2 + 0.25, 0.95, ir, 260);
+      this.put('box', u, top + 0.93, 0.78, wide * 2 + 0.25, 0.04, 0.05, ir, SKIN.iron, 260);
+      for (const e of [-1, 1]) this.cut(CUT.bars, u + e * (wide + 0.12), top, 0.41, 0.82, 0.95, ir, 260, { side: true });
+      return;
+    }
     // round the Mediterranean the flight is of fieldstone, or rendered with the house, under treads of cut slab
-    const old = LANES.has(this.cc) && f.type === 0, stony = old && this.house(49) < 0.6, body: Rgb = stony ? [0.27, 0.25, 0.22] : old ? dim(f.wall, 0.94) : c, under = stony ? SKIN.rubble : old ? SKIN.stucco : SKIN.stone;
+    const old = LANES.has(this.cc) && f.type === 0, stony = old && (this.house(49) < 0.6 || top - stand > 1.5), body: Rgb = stony ? [0.27, 0.25, 0.22] : old ? dim(f.wall, 0.94) : c, under = stony ? SKIN.rubble : old ? SKIN.stucco : SKIN.stone;
     const base = low(0.1, D);
     this.put('box', u, base, 0, wide * 2, top - base, D, body, under, R);
     if (old) this.put('box', u, top - 0.05, -0.02, wide * 2 + 0.05, 0.055, D + 0.05, c, SKIN.stone, R);
@@ -459,11 +480,11 @@ export class Layout {
       if (old) this.put('box', v, y - 0.045, -0.02, run + 0.05, 0.05, D + 0.045, c, SKIN.stone, 60);
     }
     const long = (a.m - 1) * run, drop = a.rise / run, mid = u + way * (wide + long / 2), ir = pick([IRON, IRON, [0.02, 0.035, 0.028]], this.house(47));
-    this.cut(CUT.bars, u, top, D - 0.05, wide * 2, 0.92, ir, 120);
-    this.put('box', u, top + 0.9, D - 0.075, wide * 2, 0.04, 0.05, ir, SKIN.iron, 90);
-    this.cut(CUT.bars, u - way * wide, top, D / 2, D, 0.92, ir, 120, { side: true });
-    this.cut(CUT.bars, mid, top - (long * drop) / 2, D - 0.05, long, 0.92, ir, 120, { shear: -way * drop });
-    this.put('box', mid, top - (long * drop) / 2 + 0.9, D - 0.075, long, 0.04, 0.05, ir, SKIN.iron, 90, { shear: -way * drop });
+    this.cut(CUT.bars, u, top, D - 0.05, wide * 2, 0.92, ir, 260);
+    this.put('box', u, top + 0.9, D - 0.075, wide * 2, 0.04, 0.05, ir, SKIN.iron, 260);
+    this.cut(CUT.bars, u - way * wide, top, D / 2, D, 0.92, ir, 260, { side: true });
+    this.cut(CUT.bars, mid, top - (long * drop) / 2, D - 0.05, long, 0.92, ir, 260, { shear: -way * drop });
+    this.put('box', mid, top - (long * drop) / 2 + 0.9, D - 0.075, long, 0.04, 0.05, ir, SKIN.iron, 260, { shear: -way * drop });
   }
 
   private stairRail(v: number, top: number, deep: number, run: number, slope: number, end: number): void {
@@ -725,6 +746,7 @@ export class Layout {
     const { w } = this, f = w.f, many = w.units, W = w.L / many, zone = Math.min(w.first - w.ground, SHOP_HIGH), over = w.ground + zone, first = this.doc.buildings!.shop_row, list = this.doc.buildings!.shops;
     if (zone < 2.2) return;
     const lip = over < w.first - 0.01 ? 0.09 : w.floors >= 2 && f.band >= 0.7 ? 0.24 : w.mask ? 0.32 : w.balcony ? 0.23 : 0.09, y0 = over - 0.95 + 0.09, y1 = over - lip;
+    const taken = this.upstairs(w.shop - first, many), roof = ROOFED.has(this.cc) ? this.canopy(y0) : null;
     for (let i = 0; i < many; i++) {
       const row = (w.shop + i) * 16, shop = w.shop + i - first, it = list[shop];
       if (!it) continue;
@@ -747,7 +769,9 @@ export class Layout {
           const panel = Math.min(free, 1.9), high = Math.min(tall * 0.42, 0.34);
           this.put('board', mid + (j ? 1 : -1) * (long / 2 - 0.22 - panel / 2), y0 + (tall - high) / 2, 0, panel, high, depth + 0.004, [pack(back), pack(ink), how === SIGN.lit ? SIGN.lit : SIGN.raised], 0, 60, { code: high * 0.72, extra: id });
         });
-        if (lamps && !w.balcony) for (let j = 0, m = Math.max(2, Math.round(long / 1.7)); j < m; j++) {
+        // the edge of the roof over the pavement says it again, for those across the street
+        if (roof) this.put('board', mid, roof.y + 0.02, roof.out, Math.max(1, long + 0.2), roof.high - 0.04, 0.03, [pack(back), pack(ink), SIGN.painted], 0, 130, { code: roof.high * 0.86, extra: shop });
+        if (lamps && !w.balcony && !roof) for (let j = 0, m = Math.max(2, Math.round(long / 1.7)); j < m; j++) {
           const v = mid + ((j + 0.5) / m - 0.5) * long;
           if (Math.abs(Math.abs(v - u) - (W / 2 - 0.16)) < 0.6) continue; // (there a board may hang out over the pavement)
           this.put('swanNeck', v, y1 - 0.02, 0.02, 1, 1, 1, r(6) < 0.7 ? IRON : [0.02, 0.05, 0.035], SKIN.iron, 60);
@@ -757,19 +781,23 @@ export class Layout {
       // the top of an old shopfront is a cornice of its own
       if (lip < 0.2 && (r(7) < 0.7 || over < w.first)) this.put('moulding', u, y1 - 0.03, 0, W - 0.04, 0.12, 0.2, dim(hue, 0.9), SKIN.plain, 110);
       const g = this.level(u, 1.3), under = over - 0.98 - g, awn = [0.42, 0.5, 0.16, 0.45, 0.14, 0.2, 0.1, 0.28, 0.12][kind] ?? 0.2;
-      if (r(8) < awn && under > 2.35 && this.free(u - W / 2 + 0.3, u + W / 2 - 0.3, 1.2)) {
+      if (!roof && r(8) < awn && under > 2.35 && this.free(u - W / 2 + 0.3, u + W / 2 - 0.3, 1.2)) {
         const drop = Math.min(0.85, under - 2.2 + 0.25), c: Rgb = light(hue) < 0.02 ? pick([hue, [0.03, 0.10, 0.06], [0.22, 0.02, 0.02], [0.02, 0.05, 0.14]], r(9)) : hue;
         this.put('awning', u, y0 - 0.06 - drop, 0.02, W - 0.5, drop, 0.95 + r(10) * 0.45, c, r(11) < 0.35 ? SKIN.stripes : SKIN.cloth, 150);
       }
       if (!it.n) continue;
       // a board that stands out over the pavement, for whoever comes along it
-      const letters = shown(it.n).length;
-      if (r(12) < 0.45 && W > 2.4 && letters < 22 && [undefined, `${w.x0},${w.z0},${u}`].includes(this.hung.get(`${w.b}/${it.n}`))) {
+      const letters = shown(it.n).length, pile = TOWERS.has(this.cc) && w.floors > 0 && w.escape < 0 && !w.mask ? stacked(it.n).length : 0;
+      if (pile && r(12) < 0.8 && W > 1.9 && !this.hung.has(`${w.b}/${it.n}`)) {
+        this.hung.set(`${w.b}/${it.n}`, `${w.x0},${w.z0},${u}`);
+        const v = u + (r(13) < 0.5 ? -1 : 1) * (W / 2 - 0.16);
+        if (Math.abs(v - taken) > 0.7) this.tower(shop, v, pile, r);
+      } else if (r(12) < 0.45 && W > 2.4 && letters < 22 && [undefined, `${w.x0},${w.z0},${u}`].includes(this.hung.get(`${w.b}/${it.n}`))) {
         this.hung.set(`${w.b}/${it.n}`, `${w.x0},${w.z0},${u}`); // (one to a shop: round the corner its name stands over the window already)
-        const v = u + (r(13) < 0.5 ? -1 : 1) * (W / 2 - 0.16), tallOne = (kind === 8 || kind === 2 || kind === 0) && r(14) < (letters > 13 ? 0.8 : 0.45) && w.floors > 0 && zone > 3, made = how === SIGN.painted || how === SIGN.halo ? SIGN.raised : how;
+        const v = u + (r(13) < 0.5 ? -1 : 1) * (W / 2 - 0.16), tallOne = !roof && (kind === 8 || kind === 2 || kind === 0) && r(14) < (letters > 13 ? 0.8 : 0.45) && w.floors > 0 && zone > 3, made = how === SIGN.painted || how === SIGN.halo ? SIGN.raised : how;
         if (this.free(v - 0.1, v + 0.1, 1.05) && !(w.escape >= 0 && tallOne)) {
-          const sy = tallOne ? Math.min(3.1, w.storey * 0.92) : letters > 11 ? 0.42 : 0.5 + r(15) * 0.2, sx = tallOne ? 0.55 : (letters > 11 ? 1.05 : 0.8) + r(16) * 0.15, y = tallOne ? w.first + 0.25 : Math.max(this.level(v, 0.7) + 2.45, w.first + (r(18) < 0.45 && w.escape < 0 && !w.mask && !w.balcony && w.floors > 0 ? 0.3 : -1.15));
-          if (y + sy < w.first + w.floors * w.storey + 0.5 && !(w.mask && tallOne)) {
+          const sy = tallOne ? Math.min(3.1, w.storey * 0.92) : letters > 11 ? 0.42 : 0.5 + r(15) * 0.2, sx = tallOne ? 0.55 : (letters > 11 ? 1.05 : 0.8) + r(16) * 0.15, y = tallOne ? w.first + 0.25 : roof ? roof.y - sy - 0.12 : Math.max(this.level(v, 0.7) + 2.45, w.first + (r(18) < 0.45 && w.escape < 0 && !w.mask && !w.balcony && w.floors > 0 ? 0.3 : -1.15));
+          if (y + sy < w.first + w.floors * w.storey + 0.5 && !(w.mask && tallOne) && !(roof && y < this.level(v, 0.7) + 2.2)) {
             this.across('board', v, y, 0.16 + sx / 2, sx, sy, 0.13, [pack(back), pack(ink), made + SIGN.blade + (tallOne ? SIGN.upright : 0)], 0, 130, { code: tallOne ? 0.5 : Math.min(sy * 0.8, 0.42), extra: shop });
             for (const e of tallOne ? [0.12, 0.88] : [1.02]) this.put('ledge', v, y + sy * e, 0, 0.035, 0.035, tallOne ? 0.18 : sx + 0.2, IRON, SKIN.iron, 80);
           }
@@ -781,5 +809,58 @@ export class Layout {
         this.put('leaves', v, y + 0.42, 0.06, 0.55, 0.9, 0.5, [0.04, 0.085, 0.025], 0, 60, { extra: pack([0.05, 0.10, 0.03]) });
       }
     }
+  }
+
+  /** A shop's tall board in East Asia: a lit box that stands out from the wall over the pavement, from the first floor up as far as its name goes. */
+  private tower(shop: number, u: number, letters: number, r: (k: number) => number): void {
+    const { w } = this, sx = 0.62 + r(16) * 0.3, y = w.first + 0.2 + r(15) * 0.5, room = w.first + w.floors * w.storey - 0.3 - y, sy = Math.min(room, letters * sx * 0.86 + 0.35, 7.5);
+    if (sy < 1.6 || !this.free(u - 0.1, u + 0.1, sx + (w.balcony ? 1.4 : 0.3))) return;
+    const [back, ink] = pick(BOXES, r(19)), out = w.balcony ? 1.3 : 0.2;
+    this.across('board', u, y, out + sx / 2, sx, sy, 0.22, [pack(back), pack(ink), SIGN.lit + SIGN.blade + SIGN.upright], 0, 170, { code: sx * 1.12, extra: shop + STACKED });
+    for (let k = 0, m = Math.max(2, Math.round(sy / 1.6)); k < m; k++) this.put('ledge', u, y + sy * (0.08 + (0.84 * k) / (m - 1)), 0, 0.05, 0.05, out + 0.04, IRON, SKIN.iron, 70);
+  }
+
+  /** An Australian shopping street's roof over the pavement: flat, a hand and a half thick, held by rods from the wall, as deep as the pavement lets it. `top` is
+   *  where the boards over the windows begin. */
+  private canopy(top: number): { y: number; out: number; high: number } | null {
+    const { w } = this, high = 0.3 + this.house(87) * 0.12, L = w.L, foot = Math.max(this.level(0.2, 1.2), this.level(L / 2, 1.2), this.level(L - 0.2, 1.2));
+    if (L < 3 || w.balcony || this.house(88) > 0.9) return null;
+    const y = Math.max(top - high - 0.03, foot + 2.55), road = (d: number): boolean => [0.1, 0.5, 0.9].some((q) => { const [x, z] = this.at(L * q, d); return this.ground.classAt(x, z) === ASPHALT; });
+    if (y > top + 0.75) return null;
+    const out = [3.2, 2.8, 2.4, 2, 1.6].find((d) => !road(d * 0.5) && !road(d + 0.45) && this.free(0.4, L - 0.4, d + 0.1));
+    if (!out) return null;
+    const paint = pick<Rgb>([[0.62, 0.61, 0.57], [0.50, 0.46, 0.38], [0.10, 0.12, 0.13], [0.05, 0.10, 0.08], [0.24, 0.05, 0.04]], this.house(89));
+    this.put('box', L / 2, y, 0, L - 0.02, high, out, paint, SKIN.plain, 210);
+    this.put('box', L / 2, y - 0.012, 0.05, L - 0.12, 0.02, out - 0.12, [0.60, 0.60, 0.58], SKIN.slats, 90); // (its ceiling, of painted boards)
+    const rise = Math.min(1.5, w.first + w.floors * w.storey - y - high + 0.5);
+    if (rise > 0.7) for (let i = 0, m = Math.max(2, Math.round(L / 3.4)); i < m; i++) this.put('box', ((i + 0.5) / m) * L, y + high + rise, 0.02, 0.03, 0.03, Math.hypot(rise, out - 0.35), IRON, SKIN.iron, 60, { pitch: Math.atan2(rise, out - 0.35) });
+    return { y, out, high };
+  }
+
+  /** Those the map has over the shops of a wall: in East Asia their names stand one over another in a column of lit boxes at one end of it, elsewhere each has a
+   *  board across the wall under its windows. Gives where along the wall the column is. */
+  private upstairs(shop: number, many: number): number {
+    const { w } = this, who = this.over.get(shop) ?? [], r = (k: number, j = 0): number => lot(shop + j * 31, k, 13);
+    if (!who.length || w.floors < 1 || w.escape >= 0 || w.mask) return -1e9;
+    if (TOWERS.has(this.cc)) {
+      const u = r(1) < 0.5 ? 0.3 : w.L - 0.3, sx = 0.95 + r(2) * 0.35, h = 0.5 + r(3) * 0.28, y = w.first + 0.25, out = w.balcony ? 1.3 : 0.18, n = Math.min(who.length, Math.floor((w.floors * w.storey - 0.5) / h));
+      if (n < 1 || !this.free(u - 0.1, u + 0.1, sx + out)) return -1e9;
+      const same = r(4) < 0.4 ? pick(BOXES, r(5)) : null; // (some houses keep to one look for all of them)
+      for (let j = 0; j < n; j++) {
+        const [back, ink] = same ?? pick(BOXES, r(6, j));
+        this.across('board', u, y + j * h, out + sx / 2, sx, h - 0.03, 0.24, [pack(back), pack(ink), SIGN.lit + SIGN.blade], 0, 150, { code: h * 0.82, extra: who[j] });
+      }
+      this.across('box', u, y - 0.04, out + sx / 2, sx + 0.05, n * h + 0.05, 0.16, [0.30, 0.30, 0.31], SKIN.plain, 170);
+      for (let k = 0, m = Math.max(2, Math.round((n * h) / 1.6)); k < m; k++) this.put('ledge', u, y + n * h * (0.06 + (0.88 * k) / (m - 1)), 0, 0.06, 0.06, out + 0.04, IRON, SKIN.iron, 70);
+      return u;
+    }
+    if (w.balcony) return -1e9;
+    const W = w.L / many, sill = Math.min(0.85, opening(w, false).sill - 0.06);
+    if (sill < 0.4) return -1e9;
+    who.slice(0, many * Math.min(w.floors, 3)).forEach((id, j) => {
+      const [back, ink] = pick(BOXES, r(6, j)), wide = Math.min(W - 0.25, 2.2 + r(7, j) * 2.6), y = w.first + Math.floor(j / many) * w.storey;
+      this.put('board', ((j % many) + 0.5) * W + (r(8, j) - 0.5) * (W - 0.25 - wide), y + 0.03, 0, wide, sill, 0.09, [pack(back), pack(ink), r(9, j) < 0.6 ? SIGN.painted : SIGN.lit], 0, 150, { code: sill * 0.86, extra: id });
+    });
+    return -1e9;
   }
 }

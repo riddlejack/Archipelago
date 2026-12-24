@@ -107,6 +107,7 @@ EAST = re.compile(r"buddh|hindu|shiva|krishna|vishnu|ganesh|mandir|pagoda|zen\b|
 ZION = re.compile(r"israel|beth\b|shalom|sholom|emanu|sinai|zion|torah|jewish|hebrew|adath|shearith|b'?nai", re.I)
 GRAND = re.compile(r"palace|palazzo|palais|palast|palacio|capitol|parliament|court ?house|city hall|town ?hall|rathaus|opera|дворец|სასახლე", re.I)
 STANDS = re.compile(r"clock ?tower|bell ?tower|beffroi|belfort|campanile|carillon|glockenturm|uhrturm|rathausturm|rathaus|town ?hall|city hall|hôtel de ville|stadhuis|ayuntamiento|\bmunicip", re.I)
+KEEP = re.compile(r"\b(tower|keep|donjon|gate ?house|bergfried|wohnturm|torre|tour|turm|hrad|castle)\b", re.I)
 STRICT = {"lighthouse": "lighthouse", "castle": "castle", "mosque": "mosque", "synagogue": "synagogue"}
 
 
@@ -242,6 +243,8 @@ def know(w, raw) -> dict[int, dict]:
             k = None
         if k == "temple" and not EAST.search(p.get("name") or "") and cc not in ASIA:  # what a western congregation calls its house
             k = "synagogue" if ZION.search(p.get("name") or "") else "church"
+        if k in (None, "palace") and KEEP.search(p.get("name") or "") and A < 4000 and _turreted(p, poly):
+            k = "castle"  # the White Tower, not a block of flats with domes on it
         if k == "palace" and len(cols) < 6 and not GRAND.search(p.get("name") or "") and (h > 34 or A < 700 and h < 14 or c in ("library", "theatre", "theater") and cc in NEW):
             k = None  # that high, that small, or in that new a country, and it is more likely an ordinary building of its time and place
         if arches.known(p, A, h):
@@ -293,6 +296,26 @@ class Thing:
     what: str
     poly: object
     props: dict
+
+
+def _spouts(w, found: list[Thing]) -> None:
+    """Where the map has a point for every jet, in a pool or a square of them, each is a spout and no fountain with a basin of its own."""
+    some = [t for t in found if t.what == "fountain" and t.poly.area < 9 and t.props.get("class_") == "fountain"]
+    if not some:
+        return
+    c = shapely.centroid([t.poly for t in some])
+    pools = [f.geom for f in w.data["near"].get("water", []) if f.geom.area > 12]
+    wet = set(shapely.STRtree(pools).query(c, predicate="intersects")[0].tolist()) if pools else set()
+    tree, level, under = shapely.STRtree(c), (w.data.get("water_level") or [None])[0], (w.data.get("wet") or {}).get(0)
+    level = None if under is None else level
+    for i, t in enumerate(some):
+        n = len(tree.query(c[i], predicate="dwithin", distance=14))
+        if n > 2 or i in wet:
+            t.poly, t.props["spouts"] = t.poly.centroid.buffer(.5, quad_segs=3), n
+            if level is not None:  # it leaves the water, not the bed under it
+                r, k = (int(v) for v in np.clip(np.rint(np.ravel(w.grids[0].rc(c[i].x, c[i].y))), 0, w.grids[0].n - 1))
+                if under[r, k]:
+                    t.props["pool"] = float(level[r, k])
 
 
 def things(w, raw) -> list[Thing]:
@@ -366,6 +389,7 @@ def things(w, raw) -> list[Thing]:
         if shape.area < 0.5:
             shape = c.buffer(r, quad_segs=3)
         out.append(Thing(what, shape, props))
+    _spouts(w, out)
     for q in out:  # a row of them along one roof was carved from one stone
         if host := q.props.pop("host", None):
             q.props["company"] = len(host["saints"])
@@ -402,6 +426,16 @@ def inscribed(tags: dict) -> str:
 
 
 CHAPEL = re.compile(r"(the )?\w*\s?\b(cappella|chapelle|capilla|capela|ermita|kapelle|chapel)\b", re.I)
+
+
+def _turreted(p, poly) -> bool:
+    """Four square stone walls with a turret at three corners or more that rises over them: a strong tower."""
+    parts = p.get("parts") or []
+    body = max(parts, key=lambda q: q[1].area, default=None)
+    if body is None or body[1].area < .6 * poly.area or not 8 < (body[0].get("height") or 0) < 45 or "stone" not in str(body[0].get("facade_material") or p.get("facade_material")):
+        return False
+    turrets = [g for q, g in parts if 6 < g.area < 90 and (q.get("height") or 0) > body[0]["height"] + 2 and (q.get("min_height") or 0) < 1 and g.distance(body[1].exterior) < 1]
+    return len(turrets) >= 3
 
 
 def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", lat: float = 45.0) -> tuple[Look, fa.Family]:

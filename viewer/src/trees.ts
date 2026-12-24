@@ -37,8 +37,11 @@ import { FOR_FIRST, FOR_SECOND, FOR_THIRD, SunMaps } from './sun-maps';
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
 
-const WIDE = 1024, FACTS = 10, MANY = 80, HEAD = FACTS * MANY; // the texture of grown wood: a row of facts per species, then the specimens
+const WIDE = 1024, FACTS = 11, MANY = 80, HEAD = FACTS * MANY; // the texture of grown wood: a row of facts per species, then the specimens
 /** how the texture of grown wood is laid out, for whoever takes it out of here (take.ts, photocopy/grove.py) */
+const RAGS = 0.5; // how much of a crown's reach a gap may take
+/** how far a far tree's outline may be broken, by its look; what isn't named is a broadleaf, and those are broken most */
+const RAGGED: Record<string, number> = { spruce: 0.12, cypress: 0.1, palm: 0, pine: 0.6, juniper: 0.6, eucalyptus: 0.8, umbrella: 0.5 };
 export const GROWN = { cards: CARDS, rings: RINGS, limbs: LIMBS, along: LRINGS, facts: FACTS, head: HEAD, rows: ROWS };
 const MOST = 330_000; // trees, once the far records are parted
 /** sprays, limbs, trunk sides and ring step of each level; then of the two that only cast shadows. The first is for a tree one stands under. */
@@ -246,7 +249,7 @@ export class Trees {
       this.woody[i] = kinds[id].cards / sp.cards;
       w.set([sp.r, sp.h, sp.cards, sp.form === 'palm' ? 1 : 0, ...sp.bark[0], sp.skin, ...sp.bark[1], sp.through, sp.gloss, sp.base, bare ? 1 : 0, stand(sp).wide, ...(sp.bloom ?? sp.twig ?? [0.070, 0.052, 0.036]), 1.1, ...(sp.twig ?? [0.070, 0.052, 0.036]), pack?.units[0]?.n && !bare ? 1 : 0,
         tile ? this.barks.layer.get(tile.file)! : -1, tile ? tile.metres[1] / tile.metres[0] : 1, tile?.depth ?? 0, tile ? pack.doc.flute ?? 0.03 : 0, pack && !bare ? 1 : 0, 0, this.rooms[i].at / this.high, this.rooms[i].tall / this.high,
-        ...(pack?.doc.upper ?? [0, 0, 0, 0]), ...(pack?.doc.under ?? [1.18, 1.12, 1.35]), pack?.doc.slim ?? 0.024], i * FACTS * 4);
+        ...(pack?.doc.upper ?? [0, 0, 0, 0]), ...(pack?.doc.under ?? [1.18, 1.12, 1.35]), pack?.doc.slim ?? 0.024, bare ? 0 : RAGGED[pack?.doc.look ?? ''] ?? (sp.form === 'limbs' ? 1 : 0), 0, 0, 0], i * FACTS * 4);
       const wood = await aside('treeWood', { sp, pack: pack && { doc: pack.doc, raw: pack.raw, at: pack.at }, wear: pack ? this.sheet.packs[packs.indexOf(pack)] : [0, 0], twig, bare, grove: groves(sp, kinds) });
       w.set(wood.w, (HEAD + i * ROWS * TEXELS) * 4);
       w[(i * FACTS + 7) * 4 + 1] = wood.girth; // how stout the trunk is, for its folds
@@ -516,8 +519,10 @@ export class Trees {
     const H = a.w, R = abs(b.x), low = this.at(int(b.y.add(0.5)).div(ROWS).mul(FACTS).add(3)).y.toVar(), base = H.mul(low).mul(0.85), half = H.sub(base).mul(0.5), q = this.eye.sub(vec3(a.x, a.y.add(base).add(half), a.z));
     const k = max(length(q.div(vec3(R, half, R))), 1e-3), gap = k.sub(1).mul(length(q)).div(k).add(max(q.y.negate().sub(half).add(H.mul(0.14).mul(smoothstep(0.08, 0.16, low))), 0).mul(3));
     const room = min(float(3.2), H.mul(0.34));
-    return smoothstep(room.mul(0.30), room, gap);
+    return smoothstep(room.mul(0.30), room, gap).mul(step(this.apart, gap));
   }
+  /** Metres from the eye within which a crown is left out. What the glass of a street mirrors is drawn from the eye's own place (probe.ts), and a tree right beside it would fill windows a hundred metres off. */
+  readonly apart = uniform(0).setGroup(renderGroup) as N;
   /** Numbers from 0 to 1, one for every pixel or so, that belong to the picture `st` and not to the screen: they hold still in the world. */
   private grain(st: N): N {
     const px = max(max(length(dFdx(st)), length(dFdy(st))), 1e-6), cell = floor(st.div(exp2(floor(log2(px)))));
@@ -738,6 +743,23 @@ export class Trees {
     return { p, st, way, room, lean };
   }
 
+  /**
+   * No two crowns have one outline: some boughs were lost, others never had the light. A species has three specimens, so far off, where only the
+   * outline is seen, a stand of them would be a tray of eggs. Each tree draws its own picture in towards the middle of its crown here and there,
+   * by its own number, all round but at the trunk. How far to go on the picture (in shares of the card's half), and how deep in a gap that is.
+   */
+  private ragged(g: N, base: N, much: N, turned: N): N {
+    const own = fract(vec4(13.71, 29.33, 47.17, 71.93).mul(turned)).mul(6.283185), off = vec2(g.x, g.y.sub(base)), q = vec2(off.x, off.y.div(oneMinus(base))), t = atan(q.y, q.x);
+    const wave = sin(t.mul(2).add(own.x)).mul(0.35).add(sin(t.mul(3).add(own.y)).mul(0.45)).add(sin(t.mul(5).add(own.z)).mul(0.4)).add(sin(t.mul(9).add(own.w)).mul(0.28));
+    const gap = clamp(wave.add(0.2), 0, 1.2).mul(smoothstep(-0.97, -0.7, q.y.div(max(length(q), 1e-3)))).mul(much);
+    return vec3(off.mul(gap.mul(RAGS)), gap.mul(smoothstep(0.25, 0.8, length(q))));
+  }
+  /** What of it is one for a whole tree: how high its crown begins, and how broken it is, which it is not where the picture takes over from the leaves. */
+  private worn(a: N, head: N): N {
+    const edge = this.now.y.mul(this.staysNode(a.w));
+    return vec2(this.at(head.add(3)).y, this.at(head.add(10)).x.mul(smoothstep(edge, edge.mul(2.2), length(this.eye.sub(a.xyz)))));
+  }
+
   private farMaterial(sky: Sky): THREE.MeshStandardNodeMaterial {
     const m = solid(new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide }));
     m.userData.snow = 'twigs';
@@ -748,15 +770,18 @@ export class Trees {
     const page = (st: N) => texture(this.atlas.texture, st.flipY());
     m.maskShadowNode = page(varying(cast.st)).a.greaterThan(0.45);
     // Each part of the crown stands as near as the picture says, so it moves against what is behind it as one walks past.
-    const st0 = varying(see.st), room = varying(see.room), lean = varying(see.lean), gx = dFdx(st0), gy = dFdy(st0), sheet = vec2(COLS * 2 * CW, this.high);
+    const st0 = varying(see.st), room = varying(see.room), held = varying(vec4(see.lean, this.worn(a, head))), lean = held.xy, gx = dFdx(st0), gy = dFdy(st0), sheet = vec2(COLS * 2 * CW, this.high);
     const cell = (p: N) => floor(vec2(p.x.mul(COLS * 2), p.y.sub(room.x).div(room.y))), here = cell(st0).toVar(), still = (p: N) => texture(this.atlas.texture, p.flipY()).grad(gx.mul(0.6), gy.mul(0.6));
     const wide = max(max(length(gx.mul(sheet)), length(gy.mul(sheet))).mul(2), 16), broadly = (p: N) => texture(this.atlas.texture, p.flipY()).level(log2(wide)); // the lie of its boughs and not of every leaf
+        const odd = varying(vec4(oneMinus(this.dissolve(a, b)), this.at(head.add(3)).z, positionGeometry.y.mul(0.5).add(0.5), this.at(head.add(3)).x)), spin = varying(vec4(cos(b.w), sin(b.w), sign(b.x), b.w));
+    // where on the card this is, told from where it is on the sheet: a graphics card carries only sixteen things from corner to corner, and this has them
+    const rag = this.ragged(vec2(fract(st0.x.mul(COLS * 2)).sub(0.5).div(0.47), odd.z.mul(2).sub(1)), held.z, held.w, spin.w).toVar(), torn = st0.add(vec2(rag.x.mul(0.47 / (COLS * 2)), rag.y.mul(0.48).mul(room.y))).toVar();
     const st = Fn(() => {
-      const at = st0.toVar();
+      const at = torn.toVar();
       If(max(fwidth(st0.x).mul(sheet.x), fwidth(st0.y).mul(sheet.y)).lessThan(2.5), () => {
         for (let i = 0; i < 2; i++) {
           const q = broadly(at), d = broadly(at.add(vec2(0.5, 0))).z.div(max(q.a, 0.02)).sub(0.5).mul(2).mul(smoothstep(0.1, 0.5, q.a));
-          at.assign(st0.add(lean.mul(clamp(d, -1, 1)).mul(0.3)));
+          at.assign(torn.add(lean.mul(clamp(d, -1, 1)).mul(0.3)));
         }
       });
       return at;
@@ -764,7 +789,7 @@ export class Trees {
     const s = still(st).toVar(), n4 = still(st.add(vec2(0.5, 0))).toVar(), al = max(s.a, 0.02);
     // small copies average leaf with sky: ask less of them, so far crowns keep their fill
     const px = fwidth(st0).mul(sheet), lod = clamp(log2(max(px.x, px.y)), 0, 5);
-    const odd = varying(vec4(oneMinus(this.dissolve(a, b)), this.at(head.add(3)).z, positionGeometry.y.mul(0.5).add(0.5), this.at(head.add(3)).x)), fade = odd.x, grain = this.grain(st.mul(sheet));
+    const fade = odd.x, grain = this.grain(st.mul(sheet));
     // bare twigs are thinner than a texel: as many grains as there is twig
     const thin = odd.y;
     m.maskNode = cell(st).equal(here).all().and(s.a.greaterThan(mix(float(0.45).add(grain.sub(0.5).mul(min(fwidth(s.a), 0.6)).mul(0.8)), grain.mul(0.85).add(0.08), max(thin, clamp(lod.add(0.5), 0, 1).mul(1))))).and(fade.greaterThan(grain.mul(0.98)));
@@ -775,8 +800,8 @@ export class Trees {
     const way = varying(see.way), deep = n4.z.div(al);
     // and where a leaf is smaller than what the picture holds, light and shade still go from leaf to leaf
     const speck = mix(float(1), grain.mul(0.9).add(0.55), leaf.mul(oneMinus(lod.div(2).min(1))).mul(0.8));
-    const crowd = this.crowded(own.w, y), occ = pow(rgb.b, 0.8).mul(mix(float(1), speck, 0.7)).toVar();
-    const spin = varying(vec4(cos(b.w), sin(b.w), sign(b.x), b.w)), nt = unfolded(n4.xy.div(al).mul(2).sub(1)), nx = nt.x.mul(spin.z);
+    const crowd = this.crowded(own.w, y), occ = pow(rgb.b, 0.8).mul(mix(float(1), speck, 0.7)).mul(oneMinus(rag.z.mul(0.4))).toVar();
+    const nt = unfolded(n4.xy.div(al).mul(2).sub(1)), nx = nt.x.mul(spin.z);
     const nw = normalize(vec3(nx.mul(spin.x).sub(nt.z.mul(spin.y)), nt.y, nx.mul(spin.y).add(nt.z.mul(spin.x))));
     m.normalNode = transformNormalToView(nw);
     const dense = mix(float(1), crowd, 0.5).mul(mix(float(0.50), float(0.84), smoothstep(0.2, 0.55, dark))); // needles shade each other more than broad leaves do
