@@ -239,7 +239,7 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
         dry = False
     horns = summits.missing(tops, [(g, d.height, d.native) for g, d in zip(w.grids[1:3], dems[1:3])])
     for d, g in (*zip(dems, w.grids), (sheet, wide), (hills, far_off)):
-        d.height = summits.fluted(summits.brinks(summits.put_back(d.height, d.native, g, horns), d.native, g), d.native, g, dry)
+        d.height = summits.worn(d.height, d.native, g, horns, dry)
     if horns:
         w.data["horns"] = [(q.x, q.z, q.reach) for q in horns]
         named = [f"{q.name or 'a summit'} (+{q.lift:.0f} m)" for q in sorted(horns, key=lambda q: math.hypot(q.x, q.z))]
@@ -362,7 +362,7 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
     w.data["ahead"] = relief.seat(far_off, hills, None, e0)
     def finer(fr, g):
         d = dem.ground(fr, g, cc, own)
-        d.height = summits.fluted(summits.brinks(summits.put_back(d.height, d.native, g, horns), d.native, g), d.native, g, dry)
+        d.height = summits.worn(d.height, d.native, g, horns, dry)
         return d
     relief.crisp(w, lambda g: seen(finer, g))
 

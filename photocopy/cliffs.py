@@ -131,12 +131,12 @@ def blunt(h: np.ndarray, cell: float, but: np.ndarray | None = None) -> np.ndarr
     return (h + (ndimage.grey_opening(h, (3, 3)) - h) * craggy).astype(h.dtype)
 
 
-def plumb(h: np.ndarray, cell: float, turns: int = 8) -> np.ndarray:
+def plumb(h: np.ndarray, cell: float, turns: int = 8, astray: float = 0) -> np.ndarray:
     """A wall a kilometre high is two or three cells wide on a coarse ring, and where the cells step along it, it is fluted from top to
-    bottom, which low sun draws in black and white. Its contour lines are drawn tight, by half a cell at most, and nothing off the wall changes."""
+    bottom, which low sun draws in black and white. Its contour lines are drawn tight, by half a cell at most (or `astray` metres), and nothing off the wall changes."""
     gy, gx = np.gradient(ndimage.gaussian_filter(h, .7), cell)
     steep = np.hypot(gx, gy)
-    m = np.clip((ndimage.maximum_filter(steep, 3) - 1.1) / .7, 0, 1)
+    m = np.clip((ndimage.maximum_filter(steep, 3) - (.6 if astray else 1.1)) / .7, 0, 1)
     if not m.any():
         return h
     m = ndimage.gaussian_filter(m, 1).astype(np.float32)
@@ -151,7 +151,7 @@ def plumb(h: np.ndarray, cell: float, turns: int = 8) -> np.ndarray:
             xx = np.gradient(x, axis=1)
             q += .3 * k * (xx * y * y - 2 * yx * x * y + yy * x * x) / (x * x + y * y + 1e-3)
         out[box] = q
-    most = .5 * cell * steep
+    most = max(.5 * cell, astray) * steep
     return np.clip(out, h - most, h + most).astype(np.float32)
 
 
@@ -818,7 +818,8 @@ def _iron(c: np.ndarray) -> float:
 def _rusted(c: np.ndarray) -> np.ndarray:
     """Red rock as red as the ground under it, which is nothing but its crumbs. From above a pixel of ten metres on a wall holds blue shade and brush too, and salmon comes out as tan."""
     w = np.array([.3, .6, .1])
-    out = c * np.array([1.12, .96, .78]) ** _iron(c)
+    much = np.interp(c[0] / max(c[1], 1e-3), [1.35, 1.5, 1.8], [0, 1, 1.6])  # (measured on the spot, the sandstone of Uluru sends back five times as much red as blue: from orbit it is under three)
+    out = c * np.array([1.12, .96, .78]) ** much
     return out * ((c @ w) / (out @ w))
 
 

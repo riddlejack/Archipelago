@@ -171,7 +171,7 @@ def fluted(h: np.ndarray, native: np.ndarray, grid, dry: bool = False) -> np.nda
         x, z = (x0 + i * cell).astype(np.float32), (z0 + j * cell).astype(np.float32)
         for m in range(long):
             if m or way > 0:
-                wide += noise(tile[0], x, z, 46.0)
+                wide += noise(tile[0], x, z, 105.0 if dry else 46.0)
                 if m < long * 2 // 3:
                     thin += noise(tile[1], x, z, 19.0)
             c, r = np.clip(((x - x0) / cell + .5).astype(np.int32), 0, n - 1), np.clip(((z - z0) / cell + .5).astype(np.int32), 0, n - 1)
@@ -179,8 +179,28 @@ def fluted(h: np.ndarray, native: np.ndarray, grid, dry: bool = False) -> np.nda
     some = noise(tile[1], (x0 + i * cell) + 999, z0 + j * cell, 310.0) + .5  # deep here, hardly there
     wide, thin = np.abs(wide / max(wide.std(), 1e-6)), np.abs(thin / max(thin.std(), 1e-6))  # sharp where it is least: a gully; the ribs between are round
     d = np.zeros((n, n), np.float32)
-    d[j, i] = much[j, i] * (.35 + 1.3 * some) * (9 * (np.minimum(wide, 1.8) - .77) + (1.2 if dry else 3.2) * (np.minimum(thin, 1.8) - .77))
+    if dry:  # cut in, one here and one there, and nothing stuck on between them
+        d[j, i] = -much[j, i] * ((9 + 20 * some) * np.clip(1 - wide / .85, 0, 1) + (1 + 3 * some) * np.clip(1 - thin / .5, 0, 1))
+    else:
+        d[j, i] = much[j, i] * (.35 + 1.3 * some) * (9 * (np.minimum(wide, 1.8) - .77) + 3.2 * (np.minimum(thin, 1.8) - .77))
     if k > 1:
         d = ndimage.zoom(d, k, order=1, mode="nearest", grid_mode=True)
         d = np.pad(d, [(0, grid.n - d.shape[0]), (0, grid.n - d.shape[1])])
     return h + d.astype(h.dtype)
+
+
+def worn(h: np.ndarray, native: np.ndarray, grid, horns: list[Horn], dry: bool) -> np.ndarray:
+    """What such a survey makes of steep ground, mended. First goes what it adds: along a wall that runs askew to its rows it has a row of knobs, as far apart as its points. Then comes back
+    what it rounds off: summits, brinks and gullies. (A dome of the desert is round.)"""
+    if grid.cell <= 10 and (coarse := native >= COARSE).any():
+        from . import cliffs
+        k = max(1, round(8 / grid.cell))
+        n = grid.n // k
+        low = h[:n * k, :n * k].reshape(n, k, n, k).mean((1, 3)) if k > 1 else h
+        d = (cliffs.plumb(low, grid.cell * k, round(1000 / (grid.cell * k) ** 2) + 8, 12.0) - low).astype(np.float32)
+        if k > 1:
+            d = ndimage.zoom(d, k, order=1, mode="nearest", grid_mode=True)
+            d = np.pad(d, [(0, grid.n - d.shape[0]), (0, grid.n - d.shape[1])])
+        h = np.where(coarse, h + d, h).astype(h.dtype)
+    h = put_back(h, native, grid, horns)
+    return fluted(h if dry else brinks(h, native, grid), native, grid, dry)

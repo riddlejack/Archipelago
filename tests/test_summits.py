@@ -57,8 +57,8 @@ def test_a_dry_dome_is_grooved_from_crest_to_foot_and_no_cone_stands_on_the_plai
     wet, dry = (summits.fluted(h, COARSE, G, q) - h for q in (False, True))
     side = (X > 60) & (X < 150)
     assert np.abs(dry[X < -30]).max() < 1 and np.abs(wet[(X > -30) & (X < 5)]).max() < 3
-    rough = lambda d: np.abs(np.gradient(d, axis=1))[side].mean() / np.abs(np.gradient(d, axis=0))[side].mean()  # down the slope against across it
-    assert rough(dry) < .8 * rough(wet)
+    assert dry.max() < .01 and dry[side].min() < -6 and (dry[side] > -1).mean() > .3  # cut in, and nothing stuck on between
+    assert np.abs(np.diff(dry, axis=0))[:, 258:270].mean() > np.abs(np.diff(dry, axis=1))[:, 258:270].mean()  # (long down the slope)
 
 
 def test_gullies_are_the_same_in_every_ring():
@@ -91,3 +91,15 @@ def test_a_far_table_mountain_is_flat_up_to_its_edge_and_a_horn_keeps_its_point(
     top = r < 200
     assert summits.brinks(horn, far, g)[top] == pytest.approx(horn[top], abs=4)
     assert summits.brinks(table, np.ones_like(table), g) is table or np.array_equal(summits.brinks(table, np.ones_like(table), g), table)
+
+
+def test_a_wall_askew_to_the_surveys_rows_has_no_row_of_knobs():
+    from photocopy import cliffs
+    g = Grid(1024, 256)
+    x, z = g.centres()
+    out, along = (x + .5 * z) / 1.118, (z - .5 * x) / 1.118
+    wall = np.clip(out * 1.4, -100, 100)
+    knobs = (wall + 10 * np.sin(along * 2 * np.pi / 60) * np.exp(-(out / 50) ** 2)).astype(np.float32)
+    face = (np.abs(out) < 40) & (np.abs(x) < 800) & (np.abs(z) < 800)
+    even = cliffs.plumb(knobs, g.cell, 24, 12.0)
+    assert (even - wall)[face].std() < .45 * (knobs - wall)[face].std()
