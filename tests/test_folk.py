@@ -306,6 +306,17 @@ def test_a_working_harbour_has_people_by_its_boats(town):
     assert not [s for s in folk.gather(w).spots if s.get("wear") == "work" and s["do"] == "talk"]
 
 
+def test_before_a_great_sight_they_sit_on_the_grass(town, monkeypatch):
+    from photocopy import crush
+    lawn = shapely.box(-130, -45, 100, 60)
+    sitting = lambda: sum(s["n"] for s in folk.gather(copy.copy(town)).spots if s["do"] == "picnic" and shapely.Polygon(np.reshape(s["area"], (-1, 2))).centroid.within(lawn))
+    before, spot = sitting(), town.frame.latlon(0, -200)
+    monkeypatch.setattr(crush, "KNOWN", [((tuple(float(v) for v in spot),), 40, 2500, .1, "sights", "the great tower", "")])
+    assert sitting() > before + 100
+    monkeypatch.setattr(crush, "KNOWN", [((tuple(float(v) for v in spot),), 40, 2500, .1, "shops", "the great shop", "")])
+    assert sitting() < before + 30  # nobody sits down to look at a shop
+
+
 def test_far_people_have_their_own_trousers_on():
     """Who stands far off is painted from the same row of numbers as who stands near (person-dress.ts), and must take the right one: once it took the shirt's second colour."""
     src = Path(__file__).parents[1] / "viewer/src"
