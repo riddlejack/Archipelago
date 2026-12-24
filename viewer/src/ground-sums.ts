@@ -67,6 +67,12 @@ export function layOf(column: ColumnDoc, x: number, z: number): number {
   return (metres[k] * (1 - a) + metres[k + 1] * a) * (1 - b) + (metres[k + n] * (1 - a) + metres[k + n + 1] * a) * b;
 }
 
+/** The most that is ever added or taken off, in metres: a byte holds shares of this. (Half a metre to a step held 64 m at most, and beside a fault the beds lie farther off: the number ran over,
+ *  and a wall wore the colours of beds a hundred metres higher up.) */
+export function reachOf(column: ColumnDoc): number {
+  return column.lay.metres.reduce((a, m) => Math.max(a, Math.abs(m)), 63.5);
+}
+
 /** For every patch at every fineness, the lowest and the highest ground on it. */
 function spans(h: Float32Array, n: number): Float32Array[] {
   const w0 = n / Q, first = new Float32Array(w0 * w0 * 2), out = [first];
@@ -121,7 +127,7 @@ function slips(h: Float32Array, n: number, cell: number): [Float32Array[], Float
 
 /** x and z of the ground's normal, how much sky it sees, and where its rock was laid down (afar.ts). */
 function normals(h: Float32Array, { n, cell, half, cx, cz, column }: GroundAsk, sky: Uint8ClampedArray | null): Uint8Array<ArrayBuffer> {
-  const out = new Uint8Array(n * n * 4);
+  const out = new Uint8Array(n * n * 4), step = column ? 127 / reachOf(column) : 0;
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     const k = j * n + i;
     const gx = (h[j * n + Math.min(n - 1, i + 1)] - h[j * n + Math.max(0, i - 1)]) / (2 * cell), gz = (h[Math.min(n - 1, j + 1) * n + i] - h[Math.max(0, j - 1) * n + i]) / (2 * cell);
@@ -129,7 +135,7 @@ function normals(h: Float32Array, { n, cell, half, cx, cz, column }: GroundAsk, 
     out[k * 4] = 127.5 - gx * l * 127.5;
     out[k * 4 + 1] = 127.5 - gz * l * 127.5;
     out[k * 4 + 2] = sky ? sky[k * 4] : 255;
-    out[k * 4 + 3] = column ? 128 + layOf(column, cx - half + (i + 0.5) * cell, cz - half + (j + 0.5) * cell) * 2 : 128;
+    out[k * 4 + 3] = column ? 128 + layOf(column, cx - half + (i + 0.5) * cell, cz - half + (j + 0.5) * cell) * step : 128;
   }
   return out;
 }

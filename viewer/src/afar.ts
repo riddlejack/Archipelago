@@ -8,7 +8,7 @@ import type { PlantsDoc, Source } from './load';
 import type { Surfaces } from './materials';
 import { noiseTexture } from './noise';
 import { chance, dice } from './pick';
-import { layOf } from './ground-sums';
+import { layOf, reachOf } from './ground-sums';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -49,6 +49,11 @@ export class Afar {
     return new Afar(layer < 0 ? null : stone, layer, t, column ?? null, climate, brushOf(climate, bushes), sun, snow ?? null, !column && bedded < 0.5);
   }
 
+  /** What a full byte of `lay` is, in metres (ground-sums.ts). */
+  get reach(): number {
+    return this.column ? reachOf(this.column) : 63.5;
+  }
+
   /** What to add to the height of a point at xz to have its height in the pile. */
   lay(x: number, z: number): number {
     if (!this.column) return 0;
@@ -62,8 +67,8 @@ export class Afar {
 
   /** A wall of level beds is a stair: every course stands out before the one over it or hangs over the one below, and is broken into blocks that do the same. No mesh is so fine from far off, and no
    *  shadow map; but it is all level or upright, so where a block throws its shade on the next, and where its top shows, is a sum of a line or two. In three sizes, each for as long as it is wider than a pixel or
-   *  two. `s` is the height in the pile. */
-  private steps(p: N, n: N, s: N, foot: N, w: N, grad: N, open: N, tint: N): void {
+   *  two. `s` is the height in the pile, `mass` how much it is one great wall, which hardly steps. */
+  private steps(p: N, n: N, s: N, foot: N, w: N, mass: N, grad: N, open: N, tint: N): void {
     const chaos = (q: N) => fract(sin(q.mul(12.9898)).mul(43758.5453));
     const cut = (x: N, size: number, salt: N) => { // which piece of a line, and metres to either end of it
       const u = x.div(size).toVar(), i = floor(u).toVar(), end = (i: N) => i.add(chaos(i.add(salt)).sub(0.5).mul(0.7)).toVar(), at = i.add(step(end(i.add(1)), u)).sub(step(u, end(i))).toVar();
@@ -77,7 +82,7 @@ export class Afar {
     // (a cliff has bays that are all steps, and others that broke off in one smooth face)
     const rough = smoothstep(0.34, 0.62, texture(noiseTexture(), p.xz.div(97).add(0.23)).g.mul(0.7).add(texture(noiseTexture(), p.xz.add(p.y.mul(0.8)).div(41)).r.mul(0.3))).mul(0.6).add(0.4).toVar();
     for (const [tall, wide, deep, salt] of [[11.5, 31, 5.2, 5.9], [4.1, 10, 2.2, 3.1], [1.35, 4.2, 0.75, 8.7]] as const) {
-      const shown = w.mul(smoothstep(tall * 0.32, tall * 0.12, foot)).toVar();
+      const shown = w.mul(smoothstep(tall * 0.32, tall * 0.12, foot)).mul(mass.mul(-0.88).add(1)).toVar();
       If(shown.greaterThan(0.02), () => {
         const c = cut(s, tall, float(salt)), row = (i: N) => cut(x.add(i.mul(3.7)), wide, i.mul(5.3).add(salt)), me = row(c.at), up = row(c.at.add(1)), down = row(c.at.sub(1));
         const holds = (i: N) => smoothstep(0.25, 0.75, chaos(i.mul(1.91).add(salt))).toVar(), stands = (i: N, k: N) => holds(i).mul(0.6).add(chaos(k.mul(2.33).add(i.mul(7.13)).add(salt)).mul(0.4)).mul(rough).mul(deep).toVar();
@@ -141,7 +146,7 @@ export class Afar {
     const wide = (q: N) => dot(q, q).sqrt(), a = wide(dx).toVar(), b = wide(dy).toVar(), foot = max(a, b).mul(0.5).add(a.min(b).mul(0.5)).toVar();
     const s = this.column ? p.y.add(dot(p.xz, vec2(...this.column.dip))).add(lay).toVar() : p.y;
     // from miles off a layered land is its bands: they run on for as far as one can see, and no joint is as long as a bed
-    const away = smoothstep(0.7, 3, foot).toVar(), old = float(0).toVar(); // (`old`: rock without beds, under the lowest of them)
+    const away = smoothstep(0.7, 3, foot).toVar(), old = float(0).toVar(), mass = float(0).toVar(); // (`old`: rock without beds, under the lowest of them; `mass`: beds that stand as one great wall of one stone)
     const chaos = (q: N) => fract(sin(q.mul(12.9898)).mul(43758.5453));
     let blocks: { course: Record<string, N>; a: Record<string, N>; b: Record<string, N>; block: N } | null = null;
     If(on.greaterThan(0.01), () => {
@@ -158,7 +163,10 @@ export class Afar {
         const { low, high } = this.column!, u = s.sub(low).div(high - low).toVar(), tall = max(abs(dx.y), abs(dy.y)).div(high - low).toVar();
         // (a pile of a mile is a line of four thousand: a hand's breadth of rock is not in it, and close by it is let go)
         const line = (k: number) => (texture(this.beds!, vec2(u, 0.5)) as N).depth(int(k)).grad(vec2(tall, 0), vec2(0, 0)), rock = line(0).toVar(), lean = rock.a.sub(0.502).mul(2).toVar(), differ = this.column!.lines === 3 ? line(2).toVar() : null;
-        if (differ) old.assign(differ.a.sub(0.502).mul(2).clamp(0, 1));
+        if (differ) {
+          old.assign(differ.a.sub(0.502).mul(2).clamp(0, 1));
+          mass.assign(differ.a.sub(0.498).mul(-2).clamp(0, 1));
+        }
         // a map of the ground rounds off its ledges: a hard bed stands bare where the slope as a whole does not, and a soft one lies back under rubble
         const own = this.column!.lines === 3 ? smoothstep(mix(float(0.90), float(0.84), away), mix(float(0.70), float(0.72), away), n.y.sub(lean.mul(away.mul(0.2).add(0.2)))).toVar() : bare;
         if (meshed && this.column!.lines === 3) own.assign(max(own, bare));
@@ -166,7 +174,7 @@ export class Afar {
           // the thin beds show only where they stick out: each block has more or less of them, and a little higher or lower, or a wall is grained like wood from end to end
           const block = blocks!.block, wall = smoothstep(0.78, 0.6, n.y).mul(smoothstep(0.05, 0.16, foot)).mul(smoothstep(5, 2, foot)).mul(old.oneMinus()).toVar();
           const thin = (texture(this.beds!, vec2(u.add(block.sub(0.5).mul(2.6 / (high - low))), 0.5)) as N).depth(int(0)).grad(vec2(tall, 0), vec2(0, 0)), thick = (texture(this.beds!, vec2(u, 0.5)) as N).depth(int(0)).grad(vec2(max(tall, float(7 / (high - low))), 0), vec2(0, 0));
-          rock.assign(mix(rock, mix(thick, thin, chaos(block.mul(17.3)).pow(1.6).mul(0.95).add(0.1)), wall));
+          rock.assign(mix(rock, mix(thick, thin, chaos(block.mul(17.3)).pow(1.6).mul(0.95).add(0.1).mul(mass.mul(-0.75).add(1))), wall));
         }
         const q = mix(line(1), rock, own).toVar(), w = on.mul(smoothstep(0.03, 0.12, foot).mul(0.7).add(0.3)).toVar();
         tint.mulAssign(mix(vec3(1), pow(max(q.rgb.mul(255 / 128), 0.05), vec3(away.mul(0.55).add(1))), w));
@@ -180,7 +188,7 @@ export class Afar {
       if (this.stone) {
         const w = on.mul(face).mul(smoothstep(0.12, 0.4, foot)).toVar();
         // (a wall is not cracked as closely from end to end: that is wickerwork. Here it is shattered, and there one smooth slab)
-        if (this.beds) w.mulAssign(smoothstep(0.36, 0.62, texture(noiseTexture(), p.xz.add(p.y.mul(vec2(0.9, -0.7))).div(173)).g.mul(0.6).add(texture(noiseTexture(), p.xz.sub(p.y.mul(vec2(0.8, -1.1))).div(47)).r.mul(0.4))).mul(0.95).add(0.2));
+        if (this.beds) w.mulAssign(smoothstep(0.36, 0.62, texture(noiseTexture(), p.xz.add(p.y.mul(vec2(0.9, -0.7))).div(173)).g.mul(0.6).add(texture(noiseTexture(), p.xz.sub(p.y.mul(vec2(0.8, -1.1))).div(47)).r.mul(0.4))).mul(0.95).add(0.2).mul(mass.mul(-0.2).add(1)));
         If(w.greaterThan(0.01), () => {
           const S = this.stone!, rag = texture(noiseTexture(), p.xz.add(p.y.mul(0.7)).div(37)).b.sub(0.5), east = step(abs(n.z).add(rag.mul(0.2)), abs(n.x)).toVar();
           const T = mix(vec3(1, 0, 0), vec3(0, 0, 1), east).toVar(), flat = (d: N, y: N) => vec2(dot(d, T), y.negate());
@@ -222,14 +230,16 @@ export class Afar {
           const to = floor(atan(n.z, n.x).div(SIDE).add(block)).add(0.5).sub(block).mul(SIDE).add(block.sub(0.5).mul(0.12)).toVar(), flat = vec2(cos(to), sin(to)).mul(length(n.xz));
           // (along a wall that the sun only brushes, a face turned by a few degrees is lit or black: that is a coat of camouflage, and the wall's own stains and corners tell more)
           const calm = smoothstep(0.1, 0.45, abs(dot(n, this.sun))).mul(0.85).add(0.15).toVar();
-          grad.addAssign(vec3(n.x.sub(flat.x), 0, n.z.sub(flat.y)).mul(w).mul(calm));
+          // (nor has a great wall of one stone such blocks: there they were square stains)
+          const loose = mass.mul(-0.9).add(1).toVar();
+          grad.addAssign(vec3(n.x.sub(flat.x), 0, n.z.sub(flat.y)).mul(w).mul(calm).mul(loose));
           // the joints between them stand open, and a course that holds throws its shade on the weaker one under it
           const wide = max(foot.mul(0.8), 0.45), gap = (d: N) => exp(d.div(wide).pow(2).negate()), thin = float(0.45).div(wide);
           const hard = chaos(course.at.add(1).mul(1.91)), roof = float(8).sub(course.below).max(0).div(1.6).negate();
-          const slit = max(gap(a.edge), gap(b.edge)).mul(thin).mul(chaos(block.mul(11.9)).mul(0.8).add(0.2)).mul(w).toVar();
+          const slit = max(gap(a.edge), gap(b.edge)).mul(thin).mul(chaos(block.mul(11.9)).mul(0.8).add(0.2)).mul(w).mul(loose).toVar();
           open.mulAssign(slit.mul(0.75).oneMinus());
           tint.mulAssign(slit.mul(0.6).oneMinus()); // (no sun gets down there, and a wall that has it full in its face shows no other shade)
-          const under = exp(roof).mul(hard).mul(smoothstep(0.15, 0.6, chaos(block.mul(23.3)))).mul(w).mul(old.oneMinus()).toVar();
+          const under = exp(roof).mul(hard).mul(smoothstep(0.15, 0.6, chaos(block.mul(23.3)))).mul(loose).mul(w).mul(old.oneMinus()).toVar();
           open.mulAssign(under.mul(0.65).oneMinus());
           tint.mulAssign(under.mul(0.35).oneMinus());
           // here and there a block has fallen out, and left a hollow with a roof; and no two of them have weathered alike
@@ -239,14 +249,36 @@ export class Afar {
           const cave = gone.mul(exp(brow.div(2.6).negate())).mul(smoothstep(1, 6.5, min(a.edge, b.edge).add(torn).sub(brow.mul(0.5)))).toVar();
           open.mulAssign(cave.mul(0.7).oneMinus());
           tint.mulAssign(cave.mul(0.5).oneMinus());
-          tint.mulAssign(chaos(block.mul(53.1)).sub(0.5).mul(0.2).mul(w).mul(old.oneMinus()).add(1));
+          tint.mulAssign(chaos(block.mul(53.1)).sub(0.5).mul(0.2).mul(w).mul(old.oneMinus()).mul(loose).add(1));
           // and a few run through bed after bed, from the brink to the foot (close by cracks.ts has them, finer)
           const set = this.joints(p, n, foot, w.mul(smoothstep(0.3, 0.8, foot)), open, tint), up = new THREE.Vector3(0, 1, 0);
           const by = chaos(course.at.mul(3.7)).sub(0.5).mul(0.045).toVar(); // (and jog a little at each)
           const one = set(new THREE.Vector3(0.83, 0, 0.56), up, 72, 1.3, float(0.95), 2.3, { by }).toVar(), two = set(new THREE.Vector3(-0.56, 0, 0.83), up, 95, 1.1, float(0.9), 8.9, { by }).toVar();
           grad.addAssign(vec3(one.sub(0.5), 0, two.sub(0.5)).mul(0.5).mul(w).mul(calm));
           tint.mulAssign(one.add(two).sub(1).mul(0.16).mul(w).add(1));
-          this.steps(p, n, s, foot, w.mul(old.oneMinus()), grad, open, tint);
+          this.steps(p, n, s, foot, w.mul(old.oneMinus()), mass, grad, open, tint);
+        });
+      }
+      if (this.beds) {
+        // a great wall of one stone is not told by its beds but by what ran down it: dark curtains of varnish from its brink, some to the foot, and pale bays between where the face is fresh
+        const w = on.mul(face).mul(mass).mul(smoothstep(0.8, 0.6, n.y)).mul(smoothstep(20, 8, foot)).toVar();
+        If(w.greaterThan(0.01), () => {
+          const hem = texture(noiseTexture(), p.xz.add(p.y).div(29)).rg.sub(0.5).toVar();
+          const down = (x: N, broad: number, long: number, k: number) => (texture(noiseTexture(), vec2(x.add(hem.x.mul(broad * 0.05)).div(broad), s.add(hem.y.mul(long * 0.04)).div(long).add(k))) as N).toVar();
+          // (by whichever of two lines the wall follows more nearly, going over from one to the other)
+          const east = smoothstep(0.35, 0.65, abs(dot(normalize(vec2(n.x, n.z).add(vec2(1e-4, 0))), vec2(0.83, 0.56)))).toVar(), a = dot(p.xz, vec2(0.83, 0.56)).toVar(), b = dot(p.xz, vec2(-0.56, 0.83)).toVar();
+          const big = mix(down(a, 210, 2300, 0.13), down(b, 210, 2300, 0.57), east).toVar(), small = mix(down(a, 61, 900, 0.31), down(b, 61, 900, 0.77), east).toVar();
+          const dark = smoothstep(0.5, 0.66, big.r.mul(0.6).add(small.g.mul(0.4))).toVar(), pale = smoothstep(0.52, 0.68, big.b.mul(0.65).add(small.r.mul(0.35))).mul(dark.oneMinus()).toVar();
+          tint.mulAssign(mix(vec3(1), vec3(0.55, 0.48, 0.50), dark.mul(w).mul(0.9)).mul(mix(vec3(1), vec3(1.16, 1.13, 1.09), pale.mul(w))));
+          // and here and there a shell of it has come away from below, up to an arch: a shallow alcove, fresh inside, with its own roof's shade
+          const chaos = (q: N) => fract(sin(q.mul(12.9898)).mul(43758.5453)), x = select(east.greaterThan(0.5), b, a).toVar(), at = vec2(x.div(74), s.div(58).add(floor(x.div(74)).mul(0.37))).toVar(), i = floor(at).toVar();
+          const h = chaos(i.x.mul(3.17).add(i.y.mul(7.71)).add(step(0.5, east).mul(1.9))).toVar(), half = chaos(h.mul(5.3)).mul(17).add(8).toVar(), tall = half.mul(chaos(h.mul(9.1)).mul(0.9).add(0.8)).min(44).toVar();
+          const u = fract(at.x).sub(0.5).mul(74).add(chaos(h.mul(13.7)).sub(0.5).mul(22)).add(hem.y.mul(7)).div(half).toVar(), v = fract(at.y).mul(58).sub(6).add(hem.x.mul(6)).div(tall).toVar();
+          const roof = u.mul(u).oneMinus().max(0).sqrt().sub(v).mul(tall).toVar(), deep = half.mul(0.17).mul(v.clamp(0, 1)).toVar(), edge = foot.add(0.3).toVar();
+          const in_ = step(h, 0.42).mul(smoothstep(edge.negate(), edge, roof)).mul(smoothstep(1, 0.96, abs(u))).mul(smoothstep(0, 0.3, v)).mul(w).toVar();
+          const facing = dot(normalize(vec2(n.x, n.z).add(vec2(1e-4, 0))), this.sun.xz).toVar(), cast = smoothstep(edge, edge.negate(), roof.sub(deep.mul(this.sun.y.div(facing.max(0.15)).clamp(0.15, 3)))).mul(smoothstep(0.02, 0.2, facing)).toVar();
+          tint.mulAssign(mix(vec3(1), mix(vec3(1.13, 1.08, 1.05), vec3(0.34, 0.36, 0.44), cast), in_));
+          open.mulAssign(exp(roof.max(0).div(deep.add(0.5)).negate()).mul(in_).mul(0.5).oneMinus());
         });
       }
       if (this.massive) {

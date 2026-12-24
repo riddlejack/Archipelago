@@ -332,7 +332,8 @@ def _raw(w, g: Grid) -> np.ndarray | None:
 def strip(c: dict, seed: int = 0, n: int = 4096) -> np.ndarray:
     """The pile from bottom to top as the viewer reads it at every pixel, finer than any map of the ground: how each step of it differs in colour
     from some ten metres about it (128 is not at all), and in a fourth channel how much steeper it stands (above 128). Three lines: bare rock, slopes,
-    and how the two differ at each height, with how much the rock there has no beds in its fourth channel (128 is not at all). A slope lies under what fell from the beds, so little of them shows in it. Beds thinner than the survey tells apart are made up, thick and
+    and how the two differ at each height, with how much the rock there has no beds in its fourth channel (128 is not at all, and
+    less than that how much it is one great wall). A slope lies under what fell from the beds, so little of them shows in it. Beds thinner than the survey tells apart are made up, thick and
     thin as beds come: thin ones where the land steps down by turns, and few and thick in what stands as one great wall."""
     rng, m = np.random.default_rng(seed), c["colours"].shape[1]
     s = (np.arange(n) + .5) * m * BIN / n
@@ -361,7 +362,8 @@ def strip(c: dict, seed: int = 0, n: int = 4096) -> np.ndarray:
         d = np.exp((q - soft(q, wide)) * (1.2 - .7 * k) + ((.10 * fine - .28 * shut) * (1 - .85 * k))[:, None])
         out.append(np.column_stack([d * 128, 128 + 127 * lean * (1 - .5 * k)]))
         sides.append(soft(q, wide))
-    out.append(np.column_stack([np.exp(sides[0] - sides[1]) * 128, 128 + 127 * old]))
+    one = soft(np.interp(tall, [50, 110], [0, 1]), 3 * n / (m * BIN)) * (1 - old)  # (below 128: how much it stands as one great wall of one stone)
+    out.append(np.column_stack([np.exp(sides[0] - sides[1]) * 128, 128 + 127 * np.where(old > .02, old, -one)]))
     return np.clip(np.stack(out) + .5, 0, 255).astype(np.uint8)
 
 
