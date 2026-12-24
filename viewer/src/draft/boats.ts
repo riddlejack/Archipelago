@@ -109,7 +109,15 @@ function boat(draw: Quad, { x, y, z, c, L, B, kind, lot }: Boat): void {
     flat(-L * 0.24, L * 0.2, -B * 0.4, B * 0.4, 0.08, WOOD, tone('#4a3524'));
     box(-L * 0.1, -L * 0.03, B * 0.36, 0.08, 0.62, 0.06, PLASTER, tone(lot('seat') < 0.6 ? '#7a1f22' : '#1b1b1f'), tone(lot('seat') < 0.6 ? '#8d2a2a' : '#232327'));
     const e = run[n - 1], t = sheer[n - 1], steel = tone('#b9bec2');
-    for (const s of [1, -1]) draw([at(e - 0.12, s * 0.02, t - 0.75), at(e - 0.05, s * 0.02, t + 0.42), at(e + 0.16, s * 0.02, t + 0.34), at(e + 0.1, s * 0.02, t - 0.6)], y, METAL, steel, 0, [0, 1, 2, 3].map(() => [-c[1] * s, 0, c[0] * s]));
+// a blade bent like an S with a broad head, six teeth forward for the quarters of the town and one back for the Giudecca
+    const blade = off ? [[-0.12, -0.75, 0.06], [0.05, 0, 0.08], [0.08, 0.5, 0.14]] : [[-0.20, -0.78, 0.04], [-0.05, -0.5, 0.05], [0.03, -0.22, 0.055], [0.05, 0.06, 0.055], [0.02, 0.22, 0.06], [0.03, 0.31, 0.1], [0.08, 0.40, 0.155], [0.1, 0.48, 0.16], [0.07, 0.55, 0.1], [0.02, 0.58, 0.03]];
+    const plate = (p: number[][]): void => { for (const s of [1, -1]) draw((s > 0 ? p : [...p].reverse()).map(([a, h]) => at(e + a, s * 0.014, t + h)), y, METAL, steel, 0, p.map(() => [-c[1] * s, 0, c[0] * s])); };
+    for (let i = 1; i < blade.length; i++) {
+      const [a, h, w] = blade[i - 1], [b, k, v] = blade[i];
+      plate([[a - w, h], [b - v, k], [b + v, k], [a + w, h]]);
+      for (const s of [1, -1]) { const f = [at(e + a + s * w, -0.014, t + h), at(e + b + s * v, -0.014, t + k), at(e + b + s * v, 0.014, t + k), at(e + a + s * w, 0.014, t + h)]; draw(s > 0 ? f : f.reverse(), y, METAL, steel, 0, f.map(() => [c[0] * s, 0, c[1] * s])); }
+    }
+    if (!off) for (let i = 0; i < 7; i++) { const back = i > 5, h = back ? -0.12 : -0.46 + i * 0.105, a = back ? -0.2 : 0.03 - 0.6 * Math.max(0, -0.2 - h) ** 1.2; plate([[a, h], [a, h + 0.05], [a + 0.24, h + 0.05], [a + 0.24, h]]); }
     if (lot('cover') < 0.45) skin(T.slice(4, Math.round(n * 0.65)).map((_, k) => [-1, -0.5, 0, 0.5, 1].map((q) => at(run[k + 4], q * (half[k + 4] + 0.03), sheer[k + 4] + 0.05 + 0.32 * (1 - q * q)))), PLASTER, tone('#2f5f94'), -1);
     return;
   }
