@@ -146,7 +146,7 @@ def _vine(W: Wall, field, mid: float, w: float) -> None:
     hand = []
     x, y = mid, max((v for v in np.arange(y0, y1, .02 * w) if not field.contains(shapely.Point(mid, v))), default=y0)  # a bud stands over the point
     if y1 - y > .04 * w:
-        lily(np.array([mid, y + .02 * w]), math.pi / 2, .62 * (y1 - y), 1)
+        lily(np.array([mid, y + .025 * w]), math.pi / 2, .24 * (y1 - y), 1, True)
     for i, (x, y, r) in enumerate(rounds):
         near = min(range(i), key=lambda j: math.hypot(x - rounds[j][0], y - rounds[j][1]) - rounds[j][2] - r, default=None)
         way = 1 if near is None else -hand[near]
@@ -211,8 +211,12 @@ def _net(W: Wall, mid: float, half: float, rise: float, springs: float, deep: fl
         M.bar(W.put(u0, springs, s0), W.put(u1, springs, s1), .22, .26, K.BOX, BLANK)
     way = np.r_[0, np.cumsum(np.hypot(*(np.diff(plan, axis=0) * (1, deep)).T))]
 
+    sway = np.random.default_rng(3).random((levels + 1, 2 * across + 2, 2))
+
     def at(i: float, j: int):
         k, y = fine[2 * j][0] / half * 1.006, springs + fine[2 * j][1]
+        if 0 < j < folded and 1 < i < across - 1:  # no two of a size: the masons drew the net by hand
+            i, y = i + .34 * (sway[j, int(2 * i), 0] - .5), y + .26 * (sway[j, int(2 * i), 1] - .5) * rise / levels
         u = min(max(i / across, 0), 1)
         x0, d0 = (float(np.interp(u * way[-1], way, plan[:, q])) for q in (0, 1))
         t = min(j / 4, 1.0)
@@ -220,7 +224,7 @@ def _net(W: Wall, mid: float, half: float, rise: float, springs: float, deep: fl
         return np.array(W.put(mid + x * half * k, y, -.30 - d * (deep - .30) * k))
     heart = np.array(W.put(mid, springs + .2 * rise, -.35 * deep))
     lot = np.random.default_rng(5)
-    slab = lambda: W.wear((body[0], _tint(body[1], lot.uniform(.90, 1.05), lot.uniform(-.02, .05)), body[2]))
+    slab = lambda: W.wear((body[0], _tint(body[1], lot.uniform(.94, 1.03), lot.uniform(-.01, .03)), body[2]))
     out = lambda q, much: q + (q - heart) / np.linalg.norm(q - heart) * much
     face = lambda pts: o.pane(M, [tuple(map(float, v)) for v in pts], BLANK, tuple(2 * np.mean(pts, 0) - heart))
     for j in range(folded + 1):  # kites, whose middles lie deeper than their edges
@@ -274,7 +278,9 @@ def _iwan(M, p: dict) -> tuple[float, float]:
     r1, r2 = rect(m0, m1), rect(m0 + band, m1 + band)
     if band:
         W.plate(rect(0, 0).difference(r1), .10, margin, -.02)
-        if two:
+        if not two:
+            W.plate(rect(0, 0).difference(rect(.36 * m0, .36 * m1)), .24, margin, .09)
+        else:
             W.plate(r1.buffer(.05 * band + .07, join_style="mitre").intersection(rect(0, 0)).difference(r1), .13, trim, .0)
         lines = .05 * band
         across = lambda e: (lambda x, y: (x - e) / band)
@@ -292,7 +298,12 @@ def _iwan(M, p: dict) -> tuple[float, float]:
         e = m0 + band + max(lines, .06)
         inner = shapely.box(e, 0, L - e, top - m1 - band - max(lines, .06))
     else:
-        W.plate(rect(0, 0).difference(r1), .09, margin, -.02)
+        if not two and m0 > .3:  # three frames one in the other, each a step further back, and a thin dark line in the last
+            for a_, b_, s_ in ((0, .34, .30), (.34, .68, .18), (.68, 1, .07)):
+                W.plate(rect(a_ * m0, a_ * m1).difference(rect(b_ * m0, b_ * m1)), s_, margin, -.02)
+            W.plate(r1.buffer(.13, join_style="mitre").difference(r1.buffer(.08, join_style="mitre")).intersection(rect(0, 0)), .075, (K.PLASTER, STEM, 0), .07)
+        else:
+            W.plate(rect(0, 0).difference(r1), .09, margin, -.02)
         if two:
             W.plate(r1.buffer(.45 * m0, join_style="mitre").intersection(rect(0, 0)).difference(r1), .12, trim, .0)
         e, inner = m0, r1
@@ -318,7 +329,12 @@ def _iwan(M, p: dict) -> tuple[float, float]:
         W.plate(above.difference(solid), .0, trim)
     W.plate(ring, .12, trim, -.02)
     if w > 8:
-        W.plate(hole.buffer(rope * .6, join_style="mitre", mitre_limit=2).intersection(shapely.box(0, sill, L, top)).difference(hole.buffer(rope * .2, join_style="mitre", mitre_limit=2)), .20, trim, .1)
+        in_, out_ = hole.buffer(rope * .12, join_style="mitre", mitre_limit=2), hole.buffer(rope * .72, join_style="mitre", mitre_limit=2)
+        run = shapely.LineString([(mid - half, sill), *((mid - x, springs + y) for x, y in arch_line(half, rise, 18)), *((mid + x, springs + y) for x, y in arch_line(half, rise, 18)[-2::-1]), (mid + half, sill)])
+        since = len(M.P)  # a twisted rope of marble: the page draws its strands, told how far along it one is, and by `foot` how far across
+        W.plate(out_.intersection(shapely.box(0, sill, L, top)).difference(in_), .24, (K.CARVED, trim[1], .60 * rope), .1, told=lambda x, y: run.project(shapely.Point(x, y)))
+        flat = [((q[0] - W.a[0]) * W.d[0] + (q[2] - W.a[1]) * W.d[1], q[1] - W.foot) for q in M.P[since:]]
+        M.F[since:] = [-4.3e4 - min(max((hole.distance(shapely.Point(*q)) / rope - .12) / .60, 0), 1) for q in flat]
     if top < H - .05:  # the parapet, inlaid between two mouldings
         t = H - top
         W.plate(shapely.box(0, top, L, H), .06, (K.INLAY, margin[1], 4 + min(t * .5, .98)) if inlaid else margin, told=(lambda x, y: (y - top) / t) if inlaid else None)
@@ -348,9 +364,10 @@ def _iwan(M, p: dict) -> tuple[float, float]:
     if sill > .05:
         o.pane(M, [W.put(mid + x, sill, -y * deep) for x, y in plan], BLANK, W.put(mid, sill - 1, -.4 * deep))
     open_ = bool(p.get("open"))
+    blind = w <= 8 and springs - sill > 2 and p.get("windows", True) and not open_  # its walls are carved all over with panels
     for i, (c, d) in enumerate(zip(plan, plan[1:])):
         for j, ((k0, y0), (k1, y1)) in enumerate(zip(rows, rows[1:])):
-            if j == 0 and i == 2 and open_:
+            if j == 0 and (i == 2 and open_ or blind and 0 < i < 4):
                 continue
             at = lambda q, k, y: W.put(mid + q[0] * k, y, -q[1] * deep * k)
             q = [at(c, k0, y0), at(d, k0, y0), at(d, k1, y1), at(c, k1, y1)]
@@ -421,7 +438,13 @@ def _iwan(M, p: dict) -> tuple[float, float]:
                             continue
                         e = (x1 - x0) / 2
                         F.plate(shapely.box(x0, y0, x1, y1).difference(arched((x0 + x1) / 2, .80 * e, y0 + .2 * e, y1 - .95 * e, .72 * e, 3)), .07, trim, .0)
-        elif i == 1 and room > 2:
+        elif blind:  # rows of small arches in low relief: the page draws them, told how far along the wall one is, and by `foot` how far up
+            rows_ = max(round(room / 2.2), 1)
+            each = room / rows_ / 1.35
+            many, since = max(round(l / (.62 * each)), 1), len(M.P)
+            F.plate(shapely.box(0, sill, l, springs), .0, (K.CARVED, body[1], min(each, 5)), told=lambda x, y: x * many * .62 * each / l)
+            M.F[since:] = [-4e4 - (q[1] - foot - sill) for q in M.P[since:]]
+        if w <= 8 and i == 1 and room > 2:
             _screen(F, m, sill + .30 * room, min(.42 * l, 1.5), min(.40 * room, 2.0), trim, .0, False)
             F.plate(shapely.box(0, sill + .2 * room - .06, l, sill + .2 * room + .06), .08, trim, .0)
     return tuple((np.asarray(a, float) + b) / 2)
@@ -562,14 +585,16 @@ def _chattri(M, p: dict) -> tuple[float, float]:
         W.plate(face, -shaft * .55, stone)
     # the sloping eave all round, thick enough to be seen from below, on its brackets
     M.wear = {BLANK: eave, TRIM: eave}
-    e0, e1, y0, y1 = ring(R * .98), ring(R * (1.31 if walls else 1.42)), y + (.480 if walls else .475) * H, y + .405 * H
-    t = (.006 if walls else .012) * H
+    e0, e1, y0, y1 = ring(R * .98), ring(R * (1.20 if walls else 1.42)), y + (.472 if walls else .475) * H, y + (.420 if walls else .405) * H
+    t, dusk = (.006 if walls else .012) * H, (eave[0], _tint(eave[1], .62), eave[2])
     for i in range(n):
         j = (i + 1) % n
         up = [(*e0[i], y0), (*e0[j], y0), (*e1[j], y1), (*e1[i], y1)]
         q = [(u, v, w) for u, w, v in up]
         o.pane(M, q, BLANK, (x, y - 9 * H, z))
+        M.wear = {BLANK: dusk, TRIM: dusk}  # no rain washes what is under it
         o.pane(M, [(u, v - t, w) for u, v, w in q], BLANK, (x, y + 9 * H, z))
+        M.wear = {BLANK: eave, TRIM: eave}
         o.pane(M, [q[3], q[2], (q[2][0], q[2][1] - t, q[2][2]), (q[3][0], q[3][1] - t, q[3][2])], BLANK, (x, y1, z))
         (cx, cz), (dx, dz) = corners[i], e1[i]
         if walls:  # a row of small brackets close under it
@@ -577,7 +602,7 @@ def _chattri(M, p: dict) -> tuple[float, float]:
                 q, u = np.array(corners[i], float), np.array(corners[j], float)
                 m = q + (u - q) * (k + .5) / 6
                 f = (m - (x, z)) / math.hypot(*(m - (x, z)))
-                M.bar((m[0], y + .385 * H, m[1]), (m[0] + f[0] * .19 * R, y + .425 * H, m[1] + f[1] * .19 * R), .16, .30, K.BOX, BLANK)
+                M.bar((m[0], y + .385 * H, m[1]), (m[0] + f[0] * .13 * R, y + .428 * H, m[1] + f[1] * .13 * R), .16, .26, K.BOX, BLANK)
             continue
         M.bar((cx, y + .31 * H, cz), (cx + (dx - cx) * .72, y + .43 * H, cz + (dz - cz) * .72), shaft * .7, shaft * 1.1, K.BOX, BLANK)
     M.wear = {BLANK: stone, TRIM: stone}
