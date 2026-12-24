@@ -512,7 +512,7 @@ def _measured_castle(j, M, look, rng):
 
 
 def city_wall(j, M, look, rng):
-    """A length of town wall: two faces, a walk between them, battlements on both sides."""
+    """A length of town wall: two faces, a walk between them, battlements on both sides. One that is no higher than a garden's is plain."""
     ln, g = j.tags.get("line"), j.ground
     if ln is None or len(ln) < 2:
         return None
@@ -524,7 +524,7 @@ def city_wall(j, M, look, rng):
     for s, side in ((1, L), (-1, R[::-1])):
         for a, b in zip(side, side[1:]):
             M.upright(a, b, j.base - 0.6, y, y, BLANK)
-        if H > 3:
+        if j.tags.get("battlements", H > 5):
             o.battlements(M, side, y, h=1.3 if H > 5 else 0.7, thick=0.35, closed=False, step=1.7)
     for i in range(len(ln) - 1):
         M.level([tuple(L[i]), tuple(L[i + 1]), tuple(R[i + 1]), tuple(R[i])], y, TRIM)

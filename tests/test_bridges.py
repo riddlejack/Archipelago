@@ -216,3 +216,12 @@ def test_great_towers_stand_where_the_laser_saw_them():
             assert ("legs" in deck.more) == seen
             if seen:
                 assert np.allclose(deck.more["legs"][:2], (300, 300 + np.hypot(*(q - p))), atol=.1)
+
+
+def test_a_gangway_comes_down_to_a_float_and_not_to_the_bed():
+    w = valley([road([(-28, 0), (-14, 0)], "footway", road_flags=BRIDGE)], deep=4.0)
+    b = laid(w)[0]
+    y = float(b.y[int(np.argmax(b.c[:, 0]))])
+    level = float(w.data["water_level"][0].flat[0])
+    assert level + .3 < y < level + 1.2
+    assert float(b.y[int(np.argmin(b.c[:, 0]))]) > y + .5

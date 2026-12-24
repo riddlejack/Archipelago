@@ -46,7 +46,7 @@ PLACES = """
 40.7359,-73.9906 90 3000 .04 bright|Union Square
 40.7255,-73.9967>40.7195,-74.0019 32 3000 .02 shops|Broadway in SoHo
 41.8980,-87.6242>41.8895,-87.6245 40 2600 .02 shops|the Magnificent Mile
-41.8827,-87.6233 55 1500 .17 sights|the Bean
+41.8827,-87.6233 55 1500 .12 sights|the Bean
 41.88149,-87.62374 42 1000 .042 sights|Crown Fountain
 41.8858,-87.6279>41.8769,-87.6275 32 2600 .02 shops|State Street
 41.8882,-87.6258>41.8870,-87.6336 14 1000 .10 sights|the Chicago Riverwalk
@@ -58,6 +58,8 @@ PLACES = """
 36.1707,-115.1430 150 4200 .072 nights|Fremont Street
 34.1017,-118.3405 110 2800 .046 sights|Hollywood Boulevard
 29.9545,-90.0690>29.9605,-90.0630 25 4000 .12 nights|Bourbon Street
+39.16654,-86.52703>39.16651,-86.52592 12 900 .004 shops|the Sample Gates
+39.16660,-86.5340>39.16656,-86.52745 10 600 .004 shops|Kirkwood Avenue
 36.1622,-86.7745>36.1600,-86.7785 30 4500 .06 nights|Lower Broadway
 42.3600,-71.0545 80 2500 .035 sights|Quincy Market
 47.6090,-122.3420 80 3400 .025 sights|Pike Place
