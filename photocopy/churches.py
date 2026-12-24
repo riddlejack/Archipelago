@@ -435,6 +435,11 @@ def dress(j, M, A, look, rng):
             continue
         if m.role == "column":
             c = m.poly.centroid
+            under = max((q.peak for q in A if q is not m and q.role not in ("column", "pole") and q.poly.distance(c) < 1), default=None)
+            if under is not None and m.eave > under + 2.5:  # nothing rests on it: a needle on a buttress or a corner, never a pillar
+                foot, side = max(m.foot, under - 1.0), math.sqrt(m.poly.area)
+                o.pinnacle(M, (c.x, c.y), front, float(np.clip(min(side, (m.eave - foot) / 7), .4, 2.4)), foot, m.eave - foot)
+                continue
             o.column(M, (c.x, c.y), m.foot if m.foot > ground + 1 else ground, m.eave, max(math.sqrt(m.poly.area / math.pi), (m.eave - m.foot) / 20), look.columns, fine=near)
             continue
         if m.role == "tower":
