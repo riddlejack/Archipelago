@@ -41,7 +41,7 @@ export class Herd {
       const put = (row: number, i: number, v: readonly number[]) => tex.set(v, ((s * ROWS + row) * n + i) * 4);
       b.flesh.pts.forEach((p, i) => {
         put(0, i, p.local); put(1, i, [p.n.x, p.n.y, p.n.z, p.occ]); const y = p.colour[0] * 0.3 + p.colour[1] * 0.6 + p.colour[2] * 0.1; // the eye's film makes every brown redder than it is
-        put(2, i, [...p.colour.map((c) => y + (c - y) * 0.8), p.mark]); put(3, i, [p.p.x, p.p.y, p.p.z, 0]);
+        put(2, i, [...p.colour.map((c) => y + (c - y) * 0.8), p.mark]); put(3, i, [p.p.x, p.p.y, p.p.z, b.flesh.pile?.[i] ?? 1]);
       });
       for (let i = 0; i < b.facts.length; i += 4) put(4, i / 4, b.facts.slice(i, i + 4));
       put(4, FACTS - 1, [MARKS[marks[s]?.kind ?? ''] ?? 0, ...(marks[s]?.colour ?? [0, 0, 0])]);
@@ -107,7 +107,7 @@ const bend = (L: N, a: N, b: N, t: N): N => {
 const cmul = (a: N, b: N): N => vec2(a.x.mul(b.x).sub(a.y.mul(b.y)), a.x.mul(b.y).add(a.y.mul(b.x)));
 
 const varyings = () => ({
-  nor: varyingProperty('vec3', 'vLifeNor') as N, col: varyingProperty('vec4', 'vLifeCol') as N, pos: varyingProperty('vec4', 'vLifePos') as N, mark: varyingProperty('vec4', 'vLifeMark') as N, occ: varyingProperty('float', 'vLifeOcc') as N,
+  nor: varyingProperty('vec3', 'vLifeNor') as N, col: varyingProperty('vec4', 'vLifeCol') as N, pos: varyingProperty('vec4', 'vLifePos') as N, mark: varyingProperty('vec4', 'vLifeMark') as N, occ: varyingProperty('float', 'vLifeOcc') as N, hair: varyingProperty('float', 'vLifeHair') as N,
 });
 
 /** Where a beast's day has got to: a look round, a few steps on along its loop of two straights and two half turns. */
@@ -126,7 +126,7 @@ const walk = (clock: N, A: N, B: N, C: N, stride: N) => {
 /**
  * A beast. lifeA: home x, z, the way it faces, its row. lifeB: size, where it is in its cycle, seconds a cycle, seed.
  * lifeC: the length of the straights of the loop it wanders, the radius of its ends (below 0 it turns left), steps it takes a cycle, how much it looks about.
- * lifeD: its own coat against that of its kind, as three factors, and how far it has let itself down to lie, in heights of its shoulder.
+ * lifeD: the colour of its own coat; then, before the point, how light its kind's coat is in thousandths (0: it wears that one), and after it how far it has let itself down to lie, in heights of its shoulder.
  */
 function beastSkin(tex: THREE.DataTexture, clock: N, under: Under): THREE.MeshStandardNodeMaterial {
   const v = varyings();
@@ -138,7 +138,7 @@ function beastSkin(tex: THREE.DataTexture, clock: N, under: Under): THREE.MeshSt
     const seed = B.w, S = B.x, hop = f3.w, stride = f5.w, duty = f7.z;
 
     // its day: head down, a look round, a few steps on. One that lies has its legs under it, out of sight in the ground, and its head up
-    const { day, u, wv, gait, curve, at, cy, sy } = walk(clock, A, B, C, stride), r1 = fract(sin(day.mul(12.99).add(seed.mul(78.2))).mul(4375.85)).toVar(), lies = step(0.01, W.w).toVar();
+    const { day, u, wv, gait, curve, at, cy, sy } = walk(clock, A, B, C, stride), r1 = fract(sin(day.mul(12.99).add(seed.mul(78.2))).mul(4375.85)).toVar(), sunk = fract(W.w).toVar(), lies = step(0.01, sunk).toVar();
     const go = smoothstep(0, 0.16, wv).mul(oneMinus(smoothstep(0.84, 1, wv))).mul(oneMinus(lies)).toVar();
     const watch = step(oneMinus(C.w), r1).toVar(); // some turns it never puts its head down at all
     const look = smoothstep(0.40, 0.45, u).mul(oneMinus(smoothstep(0.66, 0.72, u))).toVar(), alert = max(max(look, watch), lies).toVar();
@@ -216,12 +216,15 @@ function beastSkin(tex: THREE.DataTexture, clock: N, under: Under): THREE.MeshSt
     });
     v.nor.assign(vec3(n.x.mul(cy).sub(n.z.mul(sy)), n.y, n.x.mul(sy).add(n.z.mul(cy))));
     const col = load(2, vi).toVar();
-    v.col.assign(vec4(col.rgb.mul(fract(seed.mul(7.31)).mul(0.26).add(0.87)).mul(mix(vec3(1), W.xyz, step(-1.5, col.a))), seed)); // (its eyes and horns keep their own)
+    // a coat of its own colour, as light and dark from part to part as its kind's is; eyes and horns keep theirs
+    const plain = floor(W.w).div(1000).toVar(), light = dot(col.rgb, vec3(0.3, 0.6, 0.1)).div(max(plain, 0.001)).min(1.5), wears = mix(col.rgb, W.xyz.mul(light), step(-1.5, col.a).mul(step(0.0005, plain)));
+    v.col.assign(vec4(wears.mul(fract(seed.mul(7.31)).mul(0.26).add(0.87)), seed));
     v.pos.assign(vec4(rest.xyz, part));
     v.mark.assign(vec4(col.a, load(4, int(8)).yzw));
     v.occ.assign(nr.w.add(load(4, int(8)).x.mul(2))); // the pattern's number rides on the shade
+    v.hair.assign(rest.w);
     const w = p.mul(S).toVar();
-    return vec3(at.x.add(w.x.mul(cy)).sub(w.z.mul(sy)), base.add(w.y).sub(W.w.mul(S)), at.y.add(w.x.mul(sy)).add(w.z.mul(cy)));
+    return vec3(at.x.add(w.x.mul(cy)).sub(w.z.mul(sy)), base.add(w.y).sub(sunk.mul(S)), at.y.add(w.x.mul(sy)).add(w.z.mul(cy)));
   });
   return dress(place(), v, true);
 }
@@ -233,7 +236,7 @@ function underneath(tex: THREE.DataTexture, clock: N, under: Under): THREE.MeshB
   m.positionNode = Fn(() => {
     const A = attribute('lifeA', 'vec4') as N, B = attribute('lifeB', 'vec4') as N, C = attribute('lifeC', 'vec4') as N, W = attribute('lifeD', 'vec4') as N, row = int(A.w.add(0.5)).mul(ROWS).add(4), stride = textureLoad(tex, ivec2(int(5), row), int(0)).w, long = textureLoad(tex, ivec2(int(7), row), int(0)).y;
     const { at, cy, sy } = walk(clock, A, B, C, stride), g = (attribute('position', 'vec3') as N).xz, q = g.mul(vec2(long.mul(0.5).add(0.38), 0.62)).mul(B.x).toVar(), ground = under(at), up = normalize(ground.up).toVar();
-    spot.assign(vec3(g, step(0.01, W.w)));
+    spot.assign(vec3(g, step(0.01, fract(W.w))));
     const o = vec2(q.x.mul(cy).sub(q.y.mul(sy)), q.x.mul(sy).add(q.y.mul(cy))).toVar(), p = vec3(at.x.add(o.x), ground.y.sub(o.dot(up.xz).div(max(up.y, 0.3))).add(0.02), at.y.add(o.y)).toVar();
     const see = cameraPosition.sub(p).toVar(), far = length(see).toVar();
     return p.add(see.div(far).mul(far.mul(0.006).add(0.03).min(0.3))); // a little toward the eye, out of the grass
@@ -337,7 +340,7 @@ function dress(place: N, v: ReturnType<typeof varyings>, fur: boolean, sky?: Sky
   // a feather is one sheet: from below it shows its under side
   // locks of hair, lying back and down; far off the picture's own small copies smooth them away
   const lie = vec2(P.x.mul(0.8).add(P.y.mul(0.35)), P.y.sub(P.x.mul(0.3)).add(P.z.mul(1.6))).toVar(), pile = noise(lie.mul(fur ? vec2(2.4, 7) : vec2(5, 5))).b.toVar(), pile2 = noise(lie.mul(fur ? vec2(2.4, 7) : vec2(5, 5)).add(0.37)).b.toVar();
-  const n0 = normalize(v.nor.add(vec3(pile.sub(0.5), pile2.sub(0.5), pile.sub(pile2)).mul(fur ? oneMinus(max(eye, hornlike)).mul(0.62) : 0.18))), sheet = float(fur ? 0 : 1).mul(step(199, v.mark.x)), side = sign(dot(n0, cameraPosition.sub(positionWorld))), n1 = n0.mul(mix(float(1), side, sheet));
+  const n0 = normalize(v.nor.add(vec3(pile.sub(0.5), pile2.sub(0.5), pile.sub(pile2)).mul(fur ? oneMinus(max(eye, hornlike)).mul(0.62).mul(v.hair) : 0.18))), sheet = float(fur ? 0 : 1).mul(step(199, v.mark.x)), side = sign(dot(n0, cameraPosition.sub(positionWorld))), n1 = n0.mul(mix(float(1), side, sheet));
   // a fleece parts into locks, thick as two fingers, that hang from the back; x: how deep in a parting, y: which lock, z: where there is wool
   const lean = property('vec2', 'lockLean'); // from the middle of its lock
   const unroll = vec2(P.x.mul(27), atan(P.z, P.y.sub(0.60)).mul(4.4));
@@ -365,7 +368,7 @@ function dress(place: N, v: ReturnType<typeof varyings>, fur: boolean, sky?: Sky
     // sampled first, outside any branch, so the picture's steps in size are right everywhere
     const big = noise(P.xy.mul(0.42).add(vec2(seed.mul(3.7), P.z.mul(0.5).add(seed)))).r.toVar(), mid = noise(P.xy.mul(vec2(1.1, 1.9)).add(P.z.mul(1.3))).r.toVar(), hair = noise(vec2(P.x.mul(0.45).add(P.z.mul(0.7)), P.y.add(P.x.mul(0.2))).mul(fur ? 5 : 9)).r.toVar();
     if (fur) {
-      col.mulAssign(big.sub(0.5).mul(0.22).add(hair.sub(0.5).mul(0.34)).add(pile.sub(0.5).mul(0.9)).add(1));
+      col.mulAssign(big.sub(0.5).mul(0.22).add(hair.sub(0.5).mul(v.hair.mul(0.24).add(0.10))).add(pile.sub(0.5).mul(0.9).mul(v.hair)).add(1));
       const other = vec3(v.mark.yzw).toVar(), on = float(0).toVar(), body = step(v.pos.w, NECK + 0.5).toVar();
       If(kind.greaterThan(0.5).and(mark.greaterThan(-0.5)), () => {
         const t = mark.add(mid.sub(0.5).mul(0.5)).toVar();

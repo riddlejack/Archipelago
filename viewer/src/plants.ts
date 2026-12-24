@@ -22,7 +22,7 @@ import { Afield, type Soil } from './plant-afield';
 import { Wander } from './plant-wander';
 import { Brink } from './plant-brink';
 import { TuftSheet } from './plant-tuft';
-import { usualRock } from './rocks';
+import { molten, usualRock } from './rocks';
 import type { Sky } from './sky';
 import { FOR_KEPT, NEARBY } from './sun-maps';
 import type { Layers, Terrain } from './terrain';
@@ -216,7 +216,7 @@ export class Plants {
     p.tops = (d.ceiling ?? []).map((o) => ({ ...o, on: Uint8Array.from(atob(o.tops), (c) => c.charCodeAt(0)) }));
     p.dry = (d.straw ?? 0) > 0.6;
     p.stands = doc.stands ?? [];
-    p.shared = shared(p.ground, sky, d, usualRock(doc));
+    p.shared = shared(p.ground, sky, d, usualRock(doc), molten(doc));
     const tufts = await TuftSheet.load(src, d.tufts ?? []);
     const fell = d.fallen ? new Uint8Array(await src.bin(d.fallen.file)) : null;
     p.strewn = fell && { bytes: fell, n: d.fallen!.n };

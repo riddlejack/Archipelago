@@ -325,9 +325,9 @@ export class Life {
       // deep in brush it mostly holds its head up: with that and its legs out of sight, a buffalo is only a dark log
       const calm = 0.16 + (male ? 0.2 : 0) + r() * 0.12, deep = Math.min(1, Math.max(0, (site.cover(x, z) / size - 0.25) / 0.2));
       const lies = own() < (s.lying ?? 0) && deep < 0.5 && Math.abs(site.ground.slope(x, z)) < 0.25;
-      let tint = [1, 1, 1], lot = own();
-      for (const [share, k] of s.coats ?? []) if ((lot -= share) < 0) { tint = k.map((v, j) => v / Math.max(s.dress.coat[j], 0.01)); break; }
-      out.push(x, z, h, row + male, size, r(), (pace * size) / S, r(), straight, turn, lies ? 0 : steps, calm + (0.92 - calm) * deep, tint[0], tint[1], tint[2], lies ? sunk : 0);
+      let lot = own(), wears: C3 = [0, 0, 0], plain = 0;
+      for (const [share, k] of s.coats ?? []) if ((lot -= share) < 0) { const c = s.dress.coat; wears = k; plain = Math.max(1, Math.round((c[0] * 0.3 + c[1] * 0.6 + c[2] * 0.1) * 1000)); break; }
+      out.push(x, z, h, row + male, size, r(), (pace * size) / S, r(), straight, turn, lies ? 0 : steps, calm + (0.92 - calm) * deep, ...wears, plain + (lies ? sunk : 0));
       if (t < 420 && placed.some((_, j) => this.meet(out, k, k - (j + 1) * NUM, B.stride, long * 0.8))) { out.length = k; continue; }
       tall.push(size * 1.2);
       placed.push([x, z]);
