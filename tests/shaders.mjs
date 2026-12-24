@@ -1,7 +1,7 @@
 // Does every shader of a world work on a real graphics card? WebGL, which the robot visitor draws with, forgives what WebGPU
 // refuses: a name its language keeps for itself, a seventeenth picture in one pass. Then the thing is simply not drawn.
 // The world is opened on a card that draws nothing (mock-gpu.js) and looked at from its photos and all round, on foot and from the
-// air, by day, dusk and night. Every pipeline it asked for is then made for real by Chrome's own WebGPU, in software, with no more
+// air, by day, dusk and night, in snow and in rain, and from a bicycle. Every pipeline it asked for is then made for real by Chrome's own WebGPU, in software, with no more
 // allowed than WebGPU promises on every machine.
 //   node tests/shaders.mjs valley.html [more.html ...]          worlds saved as one file
 //   VIEWER=http://localhost:5199 node tests/shaders.mjs worlds/gate       a folder, by the viewer's own server (PHOTOCOPY_FS=1)
@@ -25,7 +25,7 @@ async function asked(world) {
   const trouble = [];
   page.on('pageerror', (e) => trouble.push(e.stack?.slice(0, 400) ?? String(e)));
   await page.addInitScript(mock);
-  const at = world.endsWith('.html') ? `file://${resolve(world)}?hold` : `${process.env.VIEWER}/?world=/@fs${resolve(world)}/&hold`;
+  const at = world.endsWith('.html') ? `file://${resolve(world)}?hold&show` : `${process.env.VIEWER}/?world=/@fs${resolve(world)}/&hold&show`;
   await page.goto(at + (process.env.WITH ?? ''), { waitUntil: 'commit' });
   await page.waitForFunction(() => window.photocopy?.ready || document.getElementById('status')?.textContent);
   if (!(await page.evaluate(() => window.photocopy?.ready))) {
@@ -50,6 +50,17 @@ async function asked(world) {
       await look(0, 60, 0, 0, 3);
       await look(0, 900, 0, 2, 9);
     }
+    // snow on everything, then a downpour; and off on a bicycle through it
+    const record = { temperature_2m: -2, relative_humidity_2m: 90, precipitation: 4, cloud_cover: 100, cloud_cover_low: 100, cloud_cover_mid: 100, cloud_cover_high: 100, wind_speed_10m: 4, wind_direction_10m: 200, visibility: 6000 };
+    const hour = (h) => ({ rain: 0, snowfall: 0, deep: 0, things: 0, twigs: 0, paved: 0, road: 0, wet: 1, haze: 1e-4, drops: 5e-5, air: null, high: 10, out: 0.6, sit: 0, record, folk: { feels: -5, wind: 4, wet: 0.5, sun: 0, snow: false }, ...h });
+    const winter = Date.UTC(new Date(t0).getUTCFullYear(), a.doc.anchor.lat > 0 ? 0 : 6, 20, 12) - (a.doc.anchor.lon / 15) * H;
+    const [snow, rain] = [hour({ snowfall: 3, deep: 0.2, things: 1, twigs: 1, paved: 0.7, road: 0.4, folk: { feels: -5, wind: 4, wet: 0, sun: 0, snow: true } }), hour({ rain: 6, record: { ...record, temperature_2m: 9 } })];
+    for (const h of [snow, rain]) {
+      await a.date(winter, { has: () => true, at: (ms) => ({ ...h, ms }) });
+      for (let q = 0; q < 4; q++) await look(...[spots.at(-1)[0], 1.7, spots.at(-1)[1]], (q * Math.PI) / 2, 0);
+      await look(0, 60, 0, 0, 3);
+    }
+    if (a.show && a.doc.streets?.length) { void a.show.mountUp(true); await draw(90); if (!a.show.ride.on) throw new Error('nobody got on the bicycle'); }
     await draw(3);
     return [...new Set(window.__gpu.pipes)];
   });

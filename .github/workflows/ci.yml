@@ -84,10 +84,14 @@ jobs:
           if-no-files-found: ignore
 
   shaders:
-    name: Shaders on a real card
+    name: Shaders on a real card, ${{ matrix.world }}
     if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        world: [valley, town]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -106,14 +110,15 @@ jobs:
         run: npm ci --no-audit --no-fund && npm run build
       - name: Build a world and pack it into one file
         run: |
-          python tests/make_world.py worlds/valley
-          photocopy export worlds/valley --out valley.html
+          python tests/make_world.py ${{ matrix.world == 'town' && '--town' || '' }} worlds/${{ matrix.world }}
+          photocopy export worlds/${{ matrix.world }} --out ${{ matrix.world }}.html
       - name: Every shader it asks for, made by Chrome's own WebGPU
         run: |
           npm install -g --no-audit --no-fund playwright-core@1.63.0
           playwright-core install --only-shell chromium
-          node tests/shaders.mjs valley.html
+          node tests/shaders.mjs ${{ matrix.world }}.html
       - name: The smaller copies of a picture are what three.js would make
+        if: matrix.world == 'valley'
         run: node tests/pictures.mjs
 
   islands:
