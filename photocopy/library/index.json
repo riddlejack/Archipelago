@@ -2639,6 +2639,69 @@
     "Lophozonia *"
    ]
   },
+  "fagus-sylvatica-crowded": {
+   "name": "crowded beech",
+   "latin": "Fagus sylvatica crowded",
+   "kind": "tree",
+   "look": "oak",
+   "h": 27,
+   "r": 4.6,
+   "sprays": 2500,
+   "leaf": [
+    0.0677,
+    0.1476,
+    0.0393
+   ],
+   "twig": [
+    0.1222,
+    0.0911,
+    0.0576
+   ],
+   "gloss": 0.42,
+   "through": 0.5,
+   "base": 0.46,
+   "dry": false,
+   "bark": [
+    [
+     0.2582,
+     0.2582,
+     0.2232
+    ],
+    [
+     0.107,
+     0.107,
+     0.0865
+    ]
+   ],
+   "scan": "beech",
+   "flute": 0.05,
+   "under": [
+    1.18,
+    1.12,
+    1.35
+   ],
+   "skin": 1,
+   "size": 529836,
+   "cover": 0.412,
+   "autumn": [
+    [
+     0.4621,
+     0.1946,
+     0.0296
+    ],
+    [
+     0.3712,
+     0.1144,
+     0.0232
+    ],
+    [
+     0.5711,
+     0.3231,
+     0.0452
+    ]
+   ],
+   "for": []
+  },
   "ficus-microcarpa": {
    "name": "Indian laurel",
    "latin": "Ficus microcarpa",
@@ -4805,6 +4868,54 @@
     "Pinus attenuata"
    ]
   },
+  "pinus-contorta-crowded": {
+   "name": "crowded lodgepole pine",
+   "latin": "Pinus contorta crowded",
+   "kind": "tree",
+   "look": "pine",
+   "h": 20,
+   "r": 1.9,
+   "sprays": 1528,
+   "leaf": [
+    0.1099,
+    0.1435,
+    0.048
+   ],
+   "twig": [
+    0.2051,
+    0.1328,
+    0.0611
+   ],
+   "gloss": 0.4,
+   "through": 0.2,
+   "base": 0.48,
+   "dry": false,
+   "bark": [
+    [
+     0.1559,
+     0.1095,
+     0.0844
+    ],
+    [
+     0.0232,
+     0.0144,
+     0.0116
+    ]
+   ],
+   "scan": "plane",
+   "flute": 0.03,
+   "stretch": 0.8,
+   "broad": 0.7,
+   "under": [
+    1.18,
+    1.12,
+    1.35
+   ],
+   "skin": 0,
+   "size": 542023,
+   "cover": 0.221,
+   "for": []
+  },
   "pinus-contorta-snag": {
    "name": "standing dead conifer",
    "latin": "Pinus contorta snag",
@@ -5756,6 +5867,75 @@
     0.3185,
     0.36
    ]
+  },
+  "populus-angustifolia-crowded": {
+   "name": "crowded cottonwood",
+   "latin": "Populus angustifolia crowded",
+   "kind": "tree",
+   "look": "cottonwood",
+   "h": 19,
+   "r": 2.7,
+   "sprays": 2172,
+   "leaf": [
+    0.1668,
+    0.2375,
+    0.0844
+   ],
+   "twig": [
+    0.4037,
+    0.3464,
+    0.2482
+   ],
+   "gloss": 0.4,
+   "through": 0.5,
+   "base": 0.33,
+   "dry": false,
+   "bark": [
+    [
+     0.3278,
+     0.305,
+     0.2542
+    ],
+    [
+     0.0742,
+     0.0545,
+     0.0395
+    ]
+   ],
+   "scan": "furrowed",
+   "flute": 0.03,
+   "upper": [
+    0.4508,
+    0.4125,
+    0.3185,
+    0.36
+   ],
+   "under": [
+    1.18,
+    1.12,
+    1.35
+   ],
+   "skin": 0,
+   "size": 521402,
+   "cover": 0.347,
+   "autumn": [
+    [
+     0.6867,
+     0.3968,
+     0.0252
+    ],
+    [
+     0.624,
+     0.3231,
+     0.0176
+    ],
+    [
+     0.7157,
+     0.4621,
+     0.0578
+    ]
+   ],
+   "for": []
   },
   "populus-deltoides": {
    "name": "eastern cottonwood",

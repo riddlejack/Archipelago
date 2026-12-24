@@ -295,6 +295,7 @@ def green(w) -> None:
         reach = np.clip(T[:, 3] * .06, .4, 1.4)  # a crown needs a little room beside a wall
         for i, _ in zip(*shapely.STRtree(held_by).query(shapely.points(T[:, 0], T[:, 2]), predicate="dwithin", distance=reach)):
             keep[i] = False
+        keep &= ~by_hand.mistaken(w, T)
     todo, planted = list(w.data.get("touches") or []), []
     for t in [t for t in todo if "grove" in t]:
         try:
