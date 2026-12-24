@@ -36,7 +36,7 @@ import { wallsOf, type Walls } from './vehicle-walls';
 import { Doings } from './doings';
 import { Wares } from './wares';
 import { chooseGlints, chooseSheen, setSheen } from './glint';
-import { castLamps, setPanes } from './lamplight';
+import { castLamps, paneGlow, setPanes } from './lamplight';
 import { boardPanes, shopPanes } from './spill';
 import { Site, arrival, eyes, kept } from './doings-site';
 import { Throng, stageWear } from './throng';
@@ -169,9 +169,11 @@ export class Street {
     s.decks = roads.decks;
     s.roads = roads;
     const pick = picker(doc), rails = doc.trams?.tracks.length ? ((walls = wallsOf(doc.rings[0], plan, buildings, (x, z) => terrain.height(x, z))), new Trams(doc, sky, roads, (x, z, by) => s.footing(x, z, by), walls, [...doc.photos.map((p): [number, number] => [p.pose.position[0], p.pose.position[2]]), ...(doc.stands ?? []).map(([x, z]): [number, number] => [x, z]), [0, 0]])) : null, room = parking(roads, terrain, pick).filter((p) => !rails?.fouls(p.x, p.z, p.wid)), hired = stations(doc, roads, room), slots = room.filter((p) => !hired.gone.has(p)), rows = new Rows(cc, roads, terrain, plan), bikes = rows.taken(slots);
+    // from a view somebody chose the street right ahead is clear for the first moment
+    const v = doc.photos.length ? undefined : doc.views?.find((q) => q.told || q.score === undefined), a = ((v?.yaw ?? 0) * Math.PI) / 180, opening = v ? { x: v.x + Math.sin(a) * 12, z: v.z - Math.cos(a) * 12, r: 10, dx: Math.sin(a), dz: -Math.cos(a) } : null;
     s.start = () => {
       for (const c of roads.crosses) c.on = c.want = c.cars = c.patience = 0;
-      s.traffic = new Traffic(roads, plan, s.now, pick, { weekend: [0, 6].includes(new Date(at.getTime() + doc.time.offset_h * 3.6e6).getUTCDay()), riding: s.riding, quiet: s.quiet });
+      s.traffic = new Traffic(roads, plan, s.now, pick, { weekend: [0, 6].includes(new Date(at.getTime() + doc.time.offset_h * 3.6e6).getUTCDay()), riding: s.riding, quiet: s.quiet, opening });
       s.crew();
       s.among();
       if (rails) { rails.reset(); s.track(); }
@@ -250,6 +252,7 @@ export class Street {
       setSheen(all);
     };
     throw_();
+    s.ring = ring;
     await breath();
     if (doc.screens?.length) s.told = () => { throw_(); s.lit = -1; s.lamps(); };
     const f = (s.furniture = new Furniture(doc, { height: (x, z) => s.ground(x, z, true), classAt: (x, z) => terrain.classAt(x, z), lift: (x, z) => s.lift(x, z), under: (x, z) => (roads.decks.height(x, z) ?? -1e9) - terrain.height(x, z) > 1.1, lying: terrain.lying }, sky, roads, walks, plan)), n = f.count;
@@ -265,7 +268,6 @@ export class Street {
       const l = (s.doings = new Doings(doc.folk, s.people, s.site, cc, Math.PI - (doc.sun.az * Math.PI) / 180, hour));
       s.among();
       s.group.add(l.group);
-      s.ring = doc.rings[0];
       s.lamps();
       if (l.size) s.notes.push({ part: 'people', how: 'invented', source: 'Photocopy', detail: `${l.size} at the busiest, at ${[...new Set(doc.folk.spots.map((q) => q.do))].join(', ')}: made up, where the map and the hour suggest them` });
     }
@@ -427,8 +429,10 @@ export class Street {
     if (!this.ring) return;
     const own = (this.doings?.all ?? []).flatMap((k) => (k.here && k.party.lamp ? [k.party.lamp] : []));
     // who is there comes and goes in one order, so that as many are the same
-    if (own.length !== this.lit) castLamps([...(this.furniture?.lights ?? []), ...own], this.ring);
-    this.lit = own.length;
+    // (what windows and boards throw beside the lamps follows the hour, in steps of an eighth)
+    const glow = paneGlow(this.sky), step = own.length + Math.round(Math.log(glow) * 8) / 100;
+    if (step !== this.lit) castLamps([...(this.furniture?.lights ?? []), ...own], this.ring, glow);
+    this.lit = step;
   }
   /** The lit boards show their pictures now: the pavement before them takes the colours. */
   told = (): void => undefined;
@@ -490,7 +494,7 @@ export class Street {
     if (!this.furniture) return;
     this.furniture.update(camera, time, height);
     chooseGlints(camera, this.furniture.lights, this.shownCars, this.furniture.night);
-    chooseSheen(camera, this.furniture.night);
+    chooseSheen(camera, this.furniture.night * paneGlow(this.sky));
     if (!this.people) this.boats?.update(camera, time, null);
     if (!this.cars && !this.people && !this.trams) return;
     const e = camera.position;

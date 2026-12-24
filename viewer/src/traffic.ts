@@ -22,6 +22,10 @@ export const byHour = (table: number[], hour: number): number => { const h = ((h
 export type Why = '' | 'queue' | 'lights' | 'junction' | 'people' | 'oncoming' | 'no way' | 'quiet';
 /** A spot that no moving vehicle comes nearer than `r` metres. */
 export interface Quiet { x: number; z: number; r: number }
+/** What whoever arrives looks out over, and which way: nobody drives across it in the first seconds, as a van right before the lens hides the place. Past it, along the way they look, all goes on. */
+export interface Opening extends Quiet { dx: number; dz: number }
+/** That many seconds. */
+const ARRIVE = 5;
 
 export interface Car {
   id: number; kind: string; colour: number; len: number; wid: number; seed: number; keen: number;
@@ -81,7 +85,7 @@ export class Traffic {
 
   /** `most`: how many cars, but for great bridges, and at most as many again on two wheels. `riding` leaves those out where there is no shape for them:
    *  nobody should wait behind what cannot be seen. */
-  constructor(readonly roads: Roads, built: Built, hour: number, pick: Pick, { most = 200, weekend = false, riding = true, quiet = null as Quiet | null } = {}) {
+  constructor(readonly roads: Roads, built: Built, hour: number, pick: Pick, { most = 200, weekend = false, riding = true, quiet = null as Quiet | null, opening = null as Opening | null } = {}) {
     const look = (this.look = { ...PLAIN, ...roads.doc.traffic });
     this.on = roads.lanes.map(() => []);
     this.by = roads.lanes.map(() => []);
@@ -89,6 +93,7 @@ export class Traffic {
     this.pending = roads.lanes.map(() => 0);
     this.holds = roads.nodes.map(() => []);
     this.entries = roads.lanes.filter((l) => (l.driven || l.ridden || l.bus) && !l.pocket && roads.nodes[l.dir ? l.road.b : l.road.a].gate);
+    this.opening = opening;
     this.hush(quiet);
     const lanes = roads.lanes.filter((l) => (l.driven || l.ridden) && l.use !== 'bus' && !l.pocket && l.len > 9), town = (l: Lane): number => { const p = along(l, l.len / 2, this.f); return Math.min(1, (l.road.deck ? shores(built, p.x, p.z) : built.density(p.x, p.z)) / 0.3); };
     // out in the country it is the land's cars that count, not the street's trade: few where they are old, or where most ride something smaller
@@ -152,8 +157,15 @@ export class Traffic {
   /** Keep clear of a spot, or of none: whoever is there already goes on, others go another way or wait short of it. */
   hush(q: Quiet | null): void {
     this.shut.clear();
+    this.quiet = q;
     for (const c of [...this.cars, ...this.riders]) c.plan.length = c.sure; // think again
-    if (!q) return;
+    if (this.opening) this.close(this.opening, (dx, dz) => Math.abs(dx * this.opening!.dx + dz * this.opening!.dz) < 0.7);
+    if (q) this.close(q);
+  }
+  private quiet: Quiet | null = null;
+  private opening: Opening | null;
+  /** Shut every lane and every way through a crossing that comes by a spot; of the lanes only those that run as `which` says. */
+  private close(q: Quiet, which?: (dx: number, dz: number) => boolean): void {
     const near = (p: Path, wide: number): void => {
       let a = Infinity, b = -Infinity;
       for (let s = 0; ; s = Math.min(p.len, s + 1)) {
@@ -163,8 +175,15 @@ export class Traffic {
       }
       if (b >= a) this.shut.set(p, [a, b]);
     };
-    for (const l of this.roads.lanes) if (nearestOn(l, q.x, q.z).d < q.r + 6) near(l, q.r < 3 ? -0.2 : Math.max(...l.room)); // who only stands in the street is passed on either side
-    for (const l of this.roads.lanes) for (const t of l.turns) if (Math.hypot(t.node.x - q.x, t.node.z - q.z) < q.r + 60) near(t, q.r < 3 ? -0.2 : 1.2);
+    for (const l of this.roads.lanes) {
+      const on = nearestOn(l, q.x, q.z);
+      if (on.d >= q.r + 6 || (which && (along(l, on.s, this.f), !which(this.f.dx, this.f.dz)))) continue;
+      near(l, q.r < 3 ? -0.2 : Math.max(...l.room)); // who only stands in the street is passed on either side
+    }
+    for (const l of this.roads.lanes) for (const t of l.turns) {
+      if (Math.hypot(t.node.x - q.x, t.node.z - q.z) >= q.r + 60 || (which && (along(t, nearestOn(t, q.x, q.z).s, this.f), !which(this.f.dx, this.f.dz)))) continue;
+      near(t, q.r < 3 ? -0.2 : 1.2);
+    }
   }
   private readonly shut = new Map<Path, [number, number]>();
   /** Is a turn no way to take: it goes by the spot that is kept clear, or into a lane that does before there is room to stand? */
@@ -379,6 +398,7 @@ export class Traffic {
   }
 
   step(time: number): void {
+    if (this.opening && time > ARRIVE) { this.opening = null; this.hush(this.quiet); }
     for (const c of this.cars) { c.ox = c.x; c.oz = c.z; c.oyaw = c.yaw; }
     for (const c of this.riders) { c.ox = c.x; c.oz = c.z; c.oyaw = c.yaw; }
     for (const l of this.roads.lanes) {

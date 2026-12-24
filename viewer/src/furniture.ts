@@ -7,7 +7,7 @@ import { Litter } from './litter';
 import * as S from './roadside-shapes';
 import { Rows, motorcycle, scooter } from './scooters';
 import { Glow, Lid, Stock, halos, plates, propMaterial, wires, type Halo, type Plate, type Wire } from './instances';
-import { castLamps, lampPower, paned, type Light } from './lamplight';
+import { castLamps, lampPower, paned, paneGlow, type Light } from './lamplight';
 import { fountainLights } from './fountains';
 import { ASPHALT, PAVING, Cells, along, hash, lampsAt, walkAt, walkTime, type Arm, type At, type Built, type Ground, type Node, type Road, type Roads, type Signal, type Slot } from './roads';
 import { paint, sideOf, type Side } from './roadside-look';
@@ -147,7 +147,7 @@ export class Furniture {
     if (this.glows.length) { this.halo = halos(this.glows, this.glow); this.group.add(this.halo); }
     yield;
     this.lights.push(...fountainLights(doc.fountains));
-    if (this.lights.length || paned()) castLamps(this.lights, doc.rings[0]);
+    if (this.lights.length || paned()) castLamps(this.lights, doc.rings[0], paneGlow(this.sky));
   }
 
   // ------------------------------------------------------------------------------------------------------- finding room
