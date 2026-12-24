@@ -444,7 +444,7 @@ export class Street {
   hard: () => number = () => 0;
   /** what people can take shelter under (trimmings.ts) */
   awnings: Trimmings['awnings'] = () => {};
-  /** No car is drawn nearer the eye than this. */
+  /** No car's middle is drawn nearer the eye than this, and a lorry's not till all of it is as far off. */
   private readonly berth = 5;
   /** Where a photographer stood: while the eye is there no traffic comes by, as nobody takes a photo with a van before the lens. A place
    *  somebody only named has its street as it is, but for the lane they would be run over in. */
@@ -476,7 +476,7 @@ export class Street {
     this.reach(time);
     if (this.cars) {
       const a = 1 - this.back(time, 1);
-      this.nearest(this.traffic.cars.filter((c) => c.s > -1e5 && Math.hypot(c.x - e.x, c.z - e.z) > (this.rider ? 1.5 : this.berth)), e.x, e.z, CAR_REACH, CARS, this.shownCars, this.moving, (c: Car, o) => {
+      this.nearest(this.traffic.cars.filter((c) => c.s > -1e5 && Math.hypot(c.x - e.x, c.z - e.z) > (this.rider ? 1.5 : this.berth + Math.max(0, c.len / 2 - 2.4))), e.x, e.z, CAR_REACH, CARS, this.shownCars, this.moving, (c: Car, o) => {
         this.between(c, o, a);
         o.kind = c.kind as CarKind; o.colour = c.colour; o.seed = c.seed; o.brake = c.brake; o.speed = c.v;
         this.settle(o, aloft(c), c.y);

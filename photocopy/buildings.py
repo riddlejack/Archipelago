@@ -621,6 +621,8 @@ def _wall(j, M, b, p, q, d, L, pts, ts, ys, g, face, foot, k, along, style, rng,
     door = -1
     if street and n:
         mine = sorted((u - along, r) for e, u, r in j.shops if e == k and -0.5 <= u - along <= L + 0.5)
+        if mine and j.floor is not None and 0 <= k < len(j.edges if j.edges is not None else ()) and g.ground - max(float(j.edges[k][2]), float(j.edges[k][3])) > .9:
+            mine = []  # a shop has its floor at the street, not up on a stone base
         if mine and L > 2.6 and g.first - g.ground > 2.2 or mine and g.floors == 0:
             low, units, shop = SHOP, min(31, len(mine)), 1 + mine[0][1]
         elif f.gh > 4.3 and j.height > 18 or f.wall == fa.CURTAIN or tall:
@@ -1219,6 +1221,16 @@ def _laser(w, poly, mean, height, near, tall=False):
     return (X[ok].astype(np.float64), Z[ok].astype(np.float64), y[ok].astype(np.float64), g.cell), med
 
 
+PARAPET = .85  # over a flat roof, with its coping
+
+
+def _under(deck, poly) -> float:
+    """How high the lowest bit of a bridge's deck lies over a house: a ramp comes down on one end of what stands beneath it."""
+    q = shapely.segmentize(poly.exterior, 3.0).intersection(deck.outline.buffer(.5))
+    at = shapely.get_coordinates(q) if not q.is_empty else np.array([[poly.centroid.x, poly.centroid.y]])
+    return float(np.min(deck.deck(shapely.line_locate_point(shapely.LineString(deck.c), shapely.points(at)))))
+
+
 def _too_high(height, area) -> bool:
     """Whether a small shelter was given the height of the tall building it stands at the foot of."""
     return bool(height) and area < 400 and height > 6 + .3 * math.sqrt(area)
@@ -1429,7 +1441,7 @@ def raise_all(w, log) -> None:
             if clear > 7 and height > .55 * clear:
                 laser, height = None, float(np.clip(.25 * clear, 3.5, 14))
             elif 2.8 < clear <= 7 and over.outline.intersection(poly).area > .4 * poly.area and not what:  # a room under the arches of a viaduct: a glazed front up to the deck, no house with steps
-                laser, height = None, max(clear - .7, 2.4)
+                laser, height = None, max(_under(over, poly) - mean - .7 - PARAPET, 2.4)
                 p = {**p, "facade_material": "glass", "roof_shape": "flat", "roof_height": None, "num_floors": 1}
         slender = (height or 0) > (1.5 if apart else 2.2) * math.sqrt(poly.area)  # towers stand among others
         if slender and not what and p.get("class") not in SLENDER and not p.get("num_floors") and not p.get("part"):

@@ -74,6 +74,43 @@ function witness() {
   wrap(window.GPUBuffer?.prototype, 'getMappedRange', null);
   wrap(window.GPUQueue?.prototype, 'writeBuffer', null);
   wrap(window.GPUQueue?.prototype, 'writeTexture', null);
+  // How long the card itself is at each batch of work it is handed. A system takes the card away from whoever holds it for seconds.
+  const long = (w.long = []), passes = (w.passes = { n: 0, ms: 0 }), lots = new Map();
+  let batch = 0;
+  const read = async (device, lot) => {
+    const { set, whose } = lot, size = whose.length * 16;
+    if (!size) return;
+    const got = device.createBuffer({ size, usage: 0x204 }), to = device.createBuffer({ size, usage: 0x9 }), e = device.createCommandEncoder(); // QUERY_RESOLVE | COPY_SRC, MAP_READ | COPY_DST
+    e.resolveQuerySet(set, 0, whose.length * 2, got, 0);
+    e.copyBufferToBuffer(got, 0, to, 0, size);
+    device.queue.submit([e.finish()]);
+    await to.mapAsync(1);
+    const t = new BigUint64Array(to.getMappedRange()), of = new Map();
+    whose.forEach((o, i) => { const ms = Number(t[i * 2 + 1] - t[i * 2]) / 1e6; if (!(ms >= 0 && ms < 60000)) return; passes.n++; passes.ms += ms; const b = of.get(o.batch) ?? { at: o.at, ms: 0, of: [] }; b.ms += ms; b.of.push([ms, o.name]); of.set(o.batch, b); });
+    for (const b of of.values()) long.push({ at: b.at, ms: Number(b.ms.toFixed(1)), passes: b.of.length, of: b.of.sort((x, y) => y[0] - x[0]).slice(0, 4).map(([ms, n]) => `${ms.toFixed(1)} ${n}`) });
+    long.sort((x, y) => y.ms - x.ms).splice(14);
+    set.destroy(); got.destroy(); to.destroy();
+  };
+  const E = window.GPUCommandEncoder?.prototype, make = D.createCommandEncoder;
+  D.createCommandEncoder = function (...a) { const e = make.apply(this, a); e.__of = this; e.__batch = ++batch; return e; };
+  for (const k of ['beginRenderPass', 'beginComputePass']) {
+    const f = E[k];
+    E[k] = function (d = {}) {
+      const device = this.__of;
+      if (!device?.features.has('timestamp-query') || d.timestampWrites) return f.call(this, d);
+      let lot = lots.get(device);
+      if (!lot || lot.whose.length === 512) {
+        if (lot) setTimeout(() => void read(device, lot).catch((e) => { w.untimed = String(e); }), 3000);
+        lots.set(device, lot = { set: device.createQuerySet({ type: 'timestamp', count: 1024 }), whose: [] });
+      }
+      const i = lot.whose.length, c = d.colorAttachments?.[0]?.view, z = c?.__of;
+      lot.whose.push({ batch: this.__batch, at: Math.round(performance.now()), name: `${this.label || ''} ${d.label ?? ''} ${z ? `${z.width}x${z.height} ${z.format}` : k === 'beginComputePass' ? 'compute' : 'depth'}` });
+      return f.call(this, { label: d.label, colorAttachments: d.colorAttachments, depthStencilAttachment: d.depthStencilAttachment, occlusionQuerySet: d.occlusionQuerySet, maxDrawCount: d.maxDrawCount, timestampWrites: { querySet: lot.set, beginningOfPassWriteIndex: i * 2, endOfPassWriteIndex: i * 2 + 1 } });
+    };
+  }
+  const T = window.GPUTexture.prototype, look = T.createView;
+  T.createView = function (...a) { const v = look.apply(this, a); v.__of = this; return v; };
+  window.__cardTimes = async () => { for (const [d, lot] of lots) { lots.delete(d); await read(d, lot).catch((e) => { w.untimed = String(e); }); } return { passes, long, untimed: w.untimed }; };
   const ask = window.GPUAdapter.prototype.requestDevice;
   window.GPUAdapter.prototype.requestDevice = async function (...a) {
     const d = await ask.apply(this, a);
@@ -131,7 +168,7 @@ async function draw(world) {
 }
 
 /** Runs in the page: how long a frame takes at the first view, and as somebody is taken for a ride. */
-async function clock(parts) {
+async function clock({ parts, tries }) {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), a = window.photocopy, s = a.show, faults = [], device = a.renderer.backend.device, canvas = a.renderer.domElement;
   const until = async (f, n) => { for (const t = performance.now(); performance.now() - t < n * 1000; await sleep(100)) if (f()) return; throw new Error('not in time'); };
   // what comes in late (shaders, pictures, plants) is no part of a frame: wait until frames are alike
@@ -191,6 +228,29 @@ async function clock(parts) {
     a.ratio = was; a.resize(); await time(10);
     without['all, again'] = again;
   }
+  // the same again with something changed by hand: [name, what to do, how to undo it], both with the page's world as `a`
+  const tried = {}, short = (t) => ({ ms: t.mid, page: t.pageMid, draws: t.draws, triangles: t.triangles });
+  if (tries) {
+    const plain = async (k) => { tried[k] = short(await time(40)); };
+    await plain('as it is');
+    for (const [name, to, back] of tries) {
+      try { new Function('a', to)(a); await time(6); tried[name] = short(await time(40)); } catch (e) { faults.push(`${name}: ${e}`); }
+      try { new Function('a', back)(a); await time(6); } catch (e) { faults.push(`${name}, back: ${e}`); }
+    }
+    await plain('as it is, again');
+  }
+  // what one frame asks of the card, and how long a tenth of a second of street life takes when nothing else is done
+  const asks = {};
+  if (device) {
+    const E = GPUCommandEncoder.prototype, Q = GPUQueue.prototype, kept = [], count = (o, f, k, by = () => 1) => { const was = o[f]; if (!was) return; kept.push([o, f, was]); o[f] = function (...x) { asks[k] = (asks[k] ?? 0) + by(...x); return was.apply(this, x); }; };
+    count(E, 'beginRenderPass', 'passes'); count(E, 'beginComputePass', 'compute'); count(Q, 'submit', 'submits'); count(Q, 'writeBuffer', 'writes');
+    for (const f of ['setPipeline', 'setBindGroup', 'setVertexBuffer', 'draw', 'drawIndexed', 'drawIndirect', 'drawIndexedIndirect']) count(GPURenderPassEncoder.prototype, f, f);
+    for (let k = 0; k < 20; k++) { s.update(1 / 60); a.draw(); await device.queue.onSubmittedWorkDone(); }
+    for (const [o, f, was] of kept) o[f] = was;
+    for (const k in asks) asks[k] /= 20;
+  }
+  const S = a.street, life = { people: S?.walkers?.list.length, cars: S?.traffic?.cars.length };
+  if (S?.reach) { const from = a.clock, t = performance.now(); for (let i = 1; i <= 50; i++) S.reach(from + i / 10); life.tenth = (performance.now() - t) / 50; life.cores = navigator.hardwareConcurrency; const u = performance.now(); let x = 0; for (let i = 0; i < 2e7; i++) x += Math.sin(i); life.sums = performance.now() - u + (x > 1e9 ? 1 : 0); }
   let ride, seen;
   try {
     a.run();
@@ -208,7 +268,7 @@ async function clock(parts) {
     gaps.sort((x, y) => x - y);
     seen = { fps: (1000 * gaps.length) / sum, slow: gaps[Math.floor(gaps.length * 0.95)], worst: gaps.at(-1), ratio: a.ratio, drawn: `${canvas.width}x${canvas.height}` };
   } catch (e) { faults.push(String(e)); }
-  return { webgpu: !!device, settled, still, without, ride, seen, faults };
+  return { webgpu: !!device, settled, still, without, tried, asks, life, ride, seen, faults };
 }
 
 /** With "whose": true, whose work the page does in a frame, standing and riding: milliseconds a frame by function. */
@@ -236,7 +296,7 @@ async function time(world, engine) {
     }
     const opened = sec(t0), busy = await whose(browser, page, engine, world.whose);
     log(`${world.name} in ${engine}: open after ${opened} s`);
-    return { opened, busy, ...(await within(420, page.evaluate(clock, !!world.parts))), trouble };
+    return { opened, busy, ...(await within(420, page.evaluate(clock, { parts: !!world.parts, tries: world.tries }))), trouble };
   } catch (e) {
     return { failed: String(e).slice(0, 300), says: await within(20, page.evaluate(() => document.getElementById('status')?.textContent)).catch(() => null), trouble };
   } finally { await within(20, browser.close()).catch(() => {}); }
@@ -258,7 +318,7 @@ async function fell(since) {
   let system = [];
   try {
     system = execSync(`log show --style compact --last ${Math.ceil((Date.now() - since) / 1000)}s --predicate '(process CONTAINS "WebKit" OR process == "kernel" OR process == "runningboardd") AND (eventMessage CONTAINS[c] "gpu" OR eventMessage CONTAINS[c] "metal" OR eventMessage CONTAINS "memorystatus" OR eventMessage CONTAINS[c] "jetsam")'`, { maxBuffer: 1 << 28, timeout: 60000 }).toString().split('\n')
-      .filter((l) => /error|fail|kill|crash|terminat|jetsam|memorystatus|exceed|hang|lost|timeout|limit/i.test(l)).slice(-25).map((l) => l.slice(0, 420));
+      .filter((l) => /error|fail|kill|crash|terminat|jetsam|memorystatus|exceed|hang|lost|timeout|limit/i.test(l)).filter((l, i, all) => all.findIndex((m) => m.slice(24).replace(/\d+/g, '') === l.slice(24).replace(/\d+/g, '')) === i).slice(0, 25).map((l) => l.slice(0, 420));
   } catch (e) { system = [String(e).slice(0, 200)]; }
   return { reports, system };
 }
@@ -277,8 +337,8 @@ async function opens(world, engine, query) {
     }
     const shot = await within(30, page.screenshot({ type: 'jpeg', quality: 80 })).catch(() => null);
     if (shot) await writeFile(join(out, `${world.name}${query.replace(/\W+/g, '-')}-${engine}.jpg`), shot);
-    const c = await card(page);
-    return { opened, card: c, failed: c?.lost ? 'the card was lost' : opened === null ? 'it did not open' : undefined, trouble, fell: c?.lost || opened === null ? await fell(since) : undefined };
+    const c = await card(page), work = await within(20, page.evaluate(() => window.__cardTimes?.())).catch(() => null);
+    return { opened, card: c, work, failed: c?.lost ? 'the card was lost' : opened === null ? 'it did not open' : undefined, trouble, fell: c?.lost || opened === null ? await fell(since) : undefined };
   } catch (e) { return { opened, failed: String(e).slice(0, 300), trouble }; } finally { await within(20, browser.close()).catch(() => {}); }
 }
 
@@ -321,7 +381,7 @@ async function visit(place, engine) {
     log(`${place.name} in ${engine}: open after ${opened} s, there after ${there} s`);
     const shot = await page.screenshot({ type: 'jpeg', quality: 88 }).catch(() => null);
     if (shot) await writeFile(join(out, `${place.name}${(place.query ?? '').replace(/\W+/g, '-')}-${engine}.jpg`), shot);
-    return { opened, there, profile, busy, ...(await within(420, frame.evaluate(clock, !!place.parts))), steps, trouble };
+    return { opened, there, profile, busy, ...(await within(420, frame.evaluate(clock, { parts: !!place.parts, tries: place.tries }))), steps, trouble };
   } catch (e) {
     return { failed: String(e).slice(0, 700), steps, trouble };
   } finally { await within(20, browser.close()).catch(() => {}); }
