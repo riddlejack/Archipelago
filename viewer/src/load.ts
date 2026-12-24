@@ -114,6 +114,8 @@ export interface WorldDoc {
   screens?: import('./screens').Board[];
   /** flags on their poles (photocopy/flags.py) */
   flags?: import('./flags').FlagRow[];
+  /** the houses past the near mile, as blocks (afield.ts) */
+  afield?: string;
   /** outlines, x z x z ..., of ground that a landmark brings with it (a fountain's pool): nobody puts up a post there */
   bare?: number[][];
   /** the moving water of fountains (photocopy/fountains.py) */

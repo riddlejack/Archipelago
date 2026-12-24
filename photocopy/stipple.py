@@ -9,24 +9,37 @@ import numpy as np
 
 WIDE = (3.0, 1.9, 1.2)  # metres across, the sizes looked for
 NEAREST, FARTHEST = 60.0, 1800.0  # metres from the lens
+STEP, MOST = .9, 12000  # metres from one low shrub to the next where the ground is dark with them, and how many a world can carry
 
 
-def spots(u: dict, image: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """The foot of each bush in the photo's own pixels with its breadth in metres (x, y, wide), and how far off along the lens's axis the ground is there."""
+def _big(a: np.ndarray, W: int, H: int) -> np.ndarray:
+    import cv2
+    return cv2.resize(a.astype(np.float32), (W, H))
+
+
+def _bare(u: dict, image: np.ndarray) -> np.ndarray:
+    """Ground that lies open: nothing before it, no water, and no standing wood."""
     import cv2
 
     from .unfold import woods
     H, W = image.shape[:2]
-    f, small = u["camera"].scaled(W).f, u["free"].shape
-    v = np.sqrt((image if image.ndim == 2 else image.mean(-1)).astype(np.float32) / 255 + .002)
-    big = lambda a: cv2.resize(a.astype(np.float32), (W, H))
-    land = big(np.maximum(u["land"], 0))
+    small = u["free"].shape
+    big = lambda a: _big(a, W, H)
     wood = woods(image, small)
-    # ground that lies open: nothing before it, no water, and no standing wood
+    land = big(np.maximum(u["land"], 0))
     bare = (big(u["free"]) < 1.35 * land) & (cv2.GaussianBlur(big(u["wet"]), (0, 0), W / 500) < .1) & ((big(wood) < .55) | (big(cv2.GaussianBlur(wood, (0, 0), small[1] / 28)) < .35))  # (one bush by itself is no wood)
-    bare = cv2.erode(bare.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+    return cv2.erode(bare.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+
+
+def spots(u: dict, image: np.ndarray, nearest: float = NEAREST) -> tuple[np.ndarray, np.ndarray]:
+    """The foot of each bush in the photo's own pixels with its breadth in metres (x, y, wide), and how far off along the lens's axis the ground is there."""
+    import cv2
+    H, W = image.shape[:2]
+    f = u["camera"].scaled(W).f
+    v = np.sqrt((image if image.ndim == 2 else image.mean(-1)).astype(np.float32) / 255 + .002)
+    land, bare = _big(np.maximum(u["land"], 0), W, H), _bare(u, image)
     out, ratio = [], 1.3
-    for far in NEAREST * ratio ** np.arange(np.ceil(np.log(FARTHEST / NEAREST) / np.log(ratio))):
+    for far in nearest * ratio ** np.arange(np.ceil(np.log(FARTHEST / nearest) / np.log(ratio))):
         band = bare & (land <= 1 / far) & (land > 1 / (far * ratio))
         if band.sum() < 200:
             continue
@@ -58,27 +71,79 @@ def spots(u: dict, image: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     return np.column_stack([S[:, 0], np.minimum(S[:, 1] + .35 * px, H - 1), S[:, 2]]), away
 
 
+def _told(u: dict, image: np.ndarray) -> float:
+    """How far off a step of the scrub is still some pixels wide, metres."""
+    return float(np.clip(u["camera"].scaled(image.shape[1]).f * STEP / 4, NEAREST, 700))
+
+
+def scrub(u: dict, world, image: np.ndarray) -> np.ndarray:
+    """The low growth nearer than `spots` are looked for: x, z, height of each shrub. On open ground near enough for a metre to be some pixels wide, a photo says of every
+    metre whether something dark stands on it, and what does stands close, in drifts and along old waterlines, not one here and one there."""
+    import cv2
+    H, W = image.shape[:2]
+    c, reach = u["camera"].scaled(W), _told(u, image)
+    n = np.arange(-reach, reach, STEP)
+    ahead = -c.rotation()[:, 2]
+    X, Z = (v.ravel() for v in np.meshgrid(c.x + n, c.z + n))
+    keep = ((X - c.x) * ahead[0] + (Z - c.z) * ahead[2] > NEAREST) & (np.hypot(X - c.x, Z - c.z) < reach)
+    rng = np.random.default_rng(23)
+    X, Z = (v[keep] + rng.uniform(-.42, .42, int(keep.sum())) * STEP for v in (X, Z))
+    if not len(X):
+        return np.zeros((0, 3))
+    px, d = c.project(np.column_stack([X, np.asarray(world.height(X, Z, "ground")) + .3, Z]))
+    x, y = px.astype(int).T
+    keep = (d > 1) & (x >= 0) & (x < W) & (y >= 0) & (y < H)
+    X, Z, d, x, y = (v[keep] for v in (X, Z, d, x, y))
+    bare, v = _bare(u, image), np.sqrt((image if image.ndim == 2 else image.mean(-1)).astype(np.float32) / 255 + .002)
+    keep = bare[y, x] & (np.abs(_big(np.maximum(u["land"], 0), W, H)[y, x] * d - 1) < .25)  # (what shows there is that ground itself)
+    X, Z, d, x, y = (q[keep] for q in (X, Z, d, x, y))
+    if not len(X):
+        return np.zeros((0, 3))
+    # as light as the pale ground about it: the lightest fifth of what lies within some metres, by the photo at a quarter of its size
+    m = c.f / np.median(d)
+    o = bare.astype(np.float32)
+    k = max(1, int(m / 2))
+    little = cv2.resize(np.where(bare, v, 0), (W // k, H // k), interpolation=cv2.INTER_AREA) / np.maximum(cv2.resize(o, (W // k, H // k), interpolation=cv2.INTER_AREA), .3)
+    pale = cv2.dilate(cv2.GaussianBlur(little, (0, 0), .8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (max(3, int(14 * m / k)) | 1, max(3, int(4 * m / k)) | 1)))
+    pale = _big(cv2.GaussianBlur(pale, (0, 0), 4 * m / k), W, H)[y, x]
+    tone = cv2.GaussianBlur(v, (0, 0), .35 * m)[y, x]
+    dark = (pale - tone) / np.maximum(pale, .05)
+    keep = dark > .15 + .15 * rng.random(len(dark))
+    X, Z, dark, near = X[keep], Z[keep], dark[keep], d[keep]
+    if len(X) > MOST:
+        o = np.sort(np.argsort(near)[:MOST])
+        X, Z, dark = X[o], Z[o], dark[o]
+    return np.column_stack([X, Z, (.45 + 2.2 * np.clip(dark - .15, 0, .4)) * np.minimum(rng.lognormal(0, .36, len(X)), 2.6)])
+
+
 def grown(u: dict, world, trees: np.ndarray, image: np.ndarray) -> np.ndarray:
-    """Rows like those of `trees`: a bush for each spot, the twin of a small broadleaf that grows near by."""
+    """Rows like those of `trees`: the scrub near enough to be told metre by metre, and beyond it a bush for each spot. By the water they are willows, if any grow here, and else twins of the small broadleaves near by."""
     from scipy.spatial import cKDTree
     if u.get("wet") is None or len(trees) < 50:
         return trees[:0]
-    S, away = spots(u, image)
-    if not len(S):
-        return trees[:0]
+    S, away = spots(u, image, _told(u, image))
+    low = scrub(u, world, image)
     c = u["camera"].scaled(image.shape[1])
-    ray = c.rays(S[:, :2])
+    ray = c.rays(S[:, :2]) if len(S) else np.zeros((0, 3))
     P = c.position + ray * (away / (ray @ -c.rotation()[:, 2]))[:, None]
-    leafy = np.ones(len(trees), bool)
+    rng = np.random.default_rng(17)
+    x, z, h = P[:, 0], P[:, 2], S[:, 2] * rng.uniform(.75, 1.15, len(S))
+    x, z, h = np.append(x, low[:, 0]), np.append(z, low[:, 1]), np.append(h, low[:, 2])
+    if not len(x):
+        return trees[:0]
+    leafy, willow = np.ones(len(trees), bool), np.zeros(len(trees), bool)
     if trees.shape[1] > 11 and (held := world.data.get("library")):
+        its = np.clip(trees[:, 11], 0, len(held) - 1).astype(int)
         broad = np.array([not any(q in str(name) for q in ("picea", "pinus", "abies", "pseudotsuga", "juniperus", "larix", "cedrus", "tsuga")) for name in held])
-        leafy = (trees[:, 11] >= 0) & broad[np.clip(trees[:, 11], 0, len(broad) - 1).astype(int)]
+        leafy = (trees[:, 11] >= 0) & broad[its]
+        willow = (trees[:, 11] >= 0) & np.array(["salix" in str(name) for name in held])[its]
     of = trees[leafy] if leafy.sum() >= 20 else trees
     of = of[of[:, 3] <= np.percentile(of[:, 3], 60)]
-    rng = np.random.default_rng(17)
-    k = min(12, len(of))
-    twin = cKDTree(of[:, [0, 2]]).query(P[:, [0, 2]], k)[1].reshape(len(P), -1)[np.arange(len(P)), rng.integers(0, k, len(P))]
-    new = of[twin].copy()
-    new[:, 0], new[:, 1], new[:, 2] = P[:, 0], np.asarray(world.height(P[:, 0], P[:, 2], "ground")), P[:, 2]
-    new[:, 3], new[:, 4] = S[:, 2] * rng.uniform(.75, 1.15, len(S)), S[:, 2] / 2
+    twin = lambda of, at: of[cKDTree(of[:, [0, 2]]).query(at, min(12, len(of)))[1].reshape(len(at), -1)[np.arange(len(at)), rng.integers(0, min(12, len(of)), len(at))]].copy()
+    at = np.column_stack([x, z])
+    new = twin(of, at)
+    if willow.any() and (some := rng.random(len(new)) < .75).any():
+        new[some] = twin(trees[willow], at[some])
+    new[:, 0], new[:, 1], new[:, 2] = x, np.asarray(world.height(x, z, "ground")), z
+    new[:, 3], new[:, 4] = h, h * rng.uniform(.5, .8, len(h))
     return new

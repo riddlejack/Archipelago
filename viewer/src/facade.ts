@@ -272,9 +272,9 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         const washed = step(abs(f0.w.sub(18)), 0.5).mul(smoothstep(0.14, 0.30, rec(12).x)).toVar();
         If(washed.greaterThan(0.01), () => {
           const slow1 = texture(noiseTexture(), vec2(u.div(13).add(seed.mul(3)), p.y.div(9.5))).rgb.toVar(), quick1 = texture(noiseTexture(), vec2(u.div(3.1).add(seed.mul(11)), p.y.div(2.3))).rgb.toVar();
-          const again = smoothstep(0.575, 0.590, slow1.g.mul(0.72).add(quick1.r.mul(0.28))), bare = smoothstep(0.62, 0.635, slow1.b.mul(0.45).add(quick1.g.mul(0.55)).add(smoothstep(5, 0, y).mul(0.05))).toVar(), gray2 = dot(col, vec3(0.30, 0.59, 0.11));
-          col.mulAssign(mix(float(1), slow1.r.sub(0.5).mul(0.75).add(quick1.b.sub(0.5).mul(0.22)).add(1).clamp(0.72, 1.2), washed));
-          col.assign(mix(col, mix(col, vec3(gray2), 0.30).mul(1.12), again.mul(washed).mul(0.8)));
+          const again = smoothstep(0.70, 0.73, slow1.b.mul(0.7).add(quick1.r.mul(0.3))), bare = smoothstep(0.81, 0.83, slow1.b.mul(0.45).add(quick1.r.mul(0.55)).add(smoothstep(4, 0, y).mul(0.11))).toVar(), gray2 = dot(col, vec3(0.30, 0.59, 0.11));
+          col.mulAssign(mix(float(1), slow1.r.sub(0.53).mul(0.55).add(quick1.b.sub(0.5).mul(0.10)).add(1).clamp(0.78, 1.15), washed));
+          col.assign(mix(col, mix(col, vec3(gray2), 0.16).mul(1.09), again.mul(washed).mul(0.8)));
           col.assign(mix(col, vec3(0.36, 0.33, 0.29).mul(quick1.r.mul(0.5).add(0.75)), bare.mul(washed).mul(0.85)));
         });
         rough.assign(q.rough);
@@ -517,10 +517,10 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         // blinds and curtains
         // (whoever has a stretch of an office floor has the blinds of it at one height, or up, but for a desk here and there that the sun fell on: each
         // window with its own made a chequerboard of a tower)
-        const office1 = select(h1(rnd.add(13)).lessThan(0.16), floor(h1(rnd.add(7)).mul(4)).mul(0.17).add(0.12), step(0.42, h1(let1.add(9))).mul(floor(h1(let1.add(15)).mul(3)).mul(0.12).add(0.10)));
+        const office1 = select(h1(rnd.add(13)).lessThan(0.05), floor(h1(rnd.add(7)).mul(4)).mul(0.17).add(0.12), step(0.46, h1(let1.add(9))).mul(floor(h1(let1.add(15)).mul(3)).mul(0.12).add(0.10)));
         const cl = h1(rnd.add(6)), drop = v1.sub(qy).div(wh), seen1 = floor(said.div(32768)), blind = step(drop, select(seen1.greaterThan(0.5), select(cl.mul(6).lessThan(seen1.sub(1)), floor(h1(rnd.add(7)).mul(3)).mul(0.22).add(0.56), float(-1)), mix(cl.mul(1.15).sub(0.5), office1, work)));
         const drape = step(min(qx.sub(x0), x1.sub(qx)).div(ww), h1(rnd.add(9)).mul(0.26).add(0.10).mul(step(0.5, h1(rnd.add(27)))).sub(0.01)).mul(oneMinus(blind)).mul(oneMinus(work));
-        const cloth = mix(vec3(0.74, 0.71, 0.64), vec3(0.55, 0.50, 0.45), h1(rnd.add(12))).mul(mix(float(1), sin(qx.mul(70)).mul(0.12).add(0.9), drape.mul(near)));
+        const cloth = mix(vec3(0.74, 0.71, 0.64), vec3(0.55, 0.50, 0.45), mix(h1(rnd.add(12)), h1(seed.add(12)).mul(0.6).add(h1(rnd.add(12)).mul(0.15)), work)).mul(mix(float(1), sin(qx.mul(70)).mul(0.12).add(0.9), drape.mul(near)));
         const hung = max(blind, drape).mul(oneMinus(church)).toVar(); // it hangs just behind the pane and takes the light of the street
         inside.assign(mix(inside, cloth.mul(warm).mul(lampOn).mul(mix(h1(rnd.add(33)).pow(1.7).mul(0.7).add(0.08), level.mul(0.5), work)).mul(lamps).mul(smoothstep(v0.sub(0.4), v1, qy).mul(0.5).add(0.6)), hung));
         // coloured glass, dull from outside by day and glowing from within at night
@@ -531,7 +531,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         const wb = h2(iu.mul(3.1).add(seed), iv.mul(1.7)).sub(0.5).mul(0.012), wc = h2(iv.mul(2.3), iu.add(seed.mul(9))).sub(0.5).mul(0.012);
         const gN = normalize(n.add(T.mul(wb)).add(vec3(0, 1, 0).mul(wc))).toVar();
         const glass = pane.mul(oneMinus(frame)).mul(oneMinus(blank1)).toVar();
-        const coat = mix(vec3(1), wall.mul(2.6).clamp(0, 1.4), curtain).toVar();
+        const tinted = wall.mul(2.6).clamp(0, 1.4), coat = mix(vec3(1), mix(vec3(dot(tinted, vec3(0.3, 0.6, 0.1))), tinted, 0.62), curtain).toVar(); // (a tint in glass is a gray with a lean, never the color of a paint)
         const facing = float(1).sub(max(dot(view.negate(), n), 0)).pow(5);
         // (dark glass is dark for what lies behind it; its face mirrors the sky nearly as well as clear glass does, and aslant quite as well)
         const skin2 = mix(coat.max(vec3(0.46, 0.47, 0.50).mul(curtain)), vec3(1), smoothstep(0.02, 0.35, facing)).toVar();
@@ -577,7 +577,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         col.assign(mix(col, sash.mul(mix(float(0.75), float(1), shade)), pane.mul(frame)));
         rough.assign(mix(rough, float(0.5), pane.mul(frame)));
         // a blind takes the light of the street through the pane and sends it back through it; what the pane mirrors lies over that all the same
-        const veil = coat.mul(cloth).mul(mix(float(0.36), float(0.30), curtain)).mul(hung).toVar(), gloss = skin2.mul(fres).toVar();
+        const veil = coat.mul(mix(vec3(1), coat.min(1), curtain)).mul(cloth) /* in through the tint, and out through it */.mul(mix(float(0.36), float(0.30), curtain)).mul(hung).toVar(), gloss = skin2.mul(fres).toVar();
         col.assign(mix(col, veil.add(gloss), glass));
         rough.assign(mix(rough, mix(float(0.045), float(0.22), church), glass));
         metal.assign(mix(metal, gloss.g.div(veil.g.add(gloss.g).max(1e-4)), glass));
@@ -884,8 +884,9 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
       // a small column beside a door, of gray marble with its streaks running round and down it (ornament.column, `marble`)
       const marble = tr.mul(step(399.9, wallA.x)).mul(step(wallA.x, 599.9)).mul(step(299.9, wallA.y)).toVar();
       If(marble.greaterThan(0.5), () => {
-        const w1 = texture(noiseTexture(), vec2(wallA.x.div(2.1), p.y.div(3.3))).rg, streaks = texture(noiseTexture(), vec2(wallA.x.div(1.7).add(p.y.mul(0.16)).add(w1.x.mul(0.35)), p.y.div(7).add(w1.y.mul(0.25)))).b;
-        col.assign(mix(vec3(0.17, 0.17, 0.172), vec3(0.50, 0.49, 0.465), smoothstep(0.28, 0.74, streaks.mul(0.7).add(w1.x.mul(0.3)))));
+        const w1 = texture(noiseTexture(), vec2(wallA.x.div(3.1), p.y.div(4.3))).rg, lie1 = wallA.x.div(1.9).add(p.y.mul(0.22)).add(w1.x.mul(0.16)); // broad soft clouds, and thin veins that all run one way
+        const cloud1 = texture(noiseTexture(), vec2(lie1.mul(0.6), p.y.div(9))).b, vein1 = texture(noiseTexture(), vec2(lie1.mul(1.3), p.y.div(11).add(w1.y.mul(0.10)))).r, thin1 = smoothstep(0.045, 0.0, abs(vein1.sub(0.5))).mul(smoothstep(0.35, 0.75, cloud1).mul(0.75).add(0.25));
+        col.assign(mix(mix(vec3(0.33, 0.33, 0.335), vec3(0.53, 0.52, 0.495), smoothstep(0.30, 0.66, cloud1)), vec3(0.20, 0.20, 0.21), thin1.mul(0.75)));
       });
       // the cornice of an old house is pressed iron: soot in its folds, and rust where the paint has let go
       const iron1 = topped.mul(tr).mul(step(0.155, rec(12).x)).toVar(), at1 = vec2(p.x.add(p.z), p.y).toVar();
@@ -946,7 +947,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         rolled.assign(normalize(vec3(r2.x, 1, r2.y)));
       }).Else(() => { col.mulAssign(mix(float(1), smoothstep(0.25, 0.75, texture(noiseTexture(), p.xz.div(9).add(seed)).g).mul(0.35).add(0.72), flat)); });
       col.mulAssign(mix(float(1), grime.mul(0.3).add(0.82), tr));
-      rough.assign(mix(float(0.86), s.relief.z, amt)); rough.assign(mix(rough, float(0.30), marble)); // (polished, and without a pore)
+      rough.assign(mix(float(0.86), s.relief.z, amt)); rough.assign(mix(rough, float(0.22), marble)); // (polished, and without a pore)
       const along = normalize(mix(vec3(1, 0, 0), T, step(0.02, abs(n.x).add(abs(n.z))))), fall = normalize(vec3(n.x.mul(n.y), n.y.mul(n.y).sub(1), n.z.mul(n.y)).add(vec3(0, 0, 1e-4)));
       N0.assign(normalize(mix(n, normalize(n.add(along.mul(s.relief.x)).add(fall.mul(s.relief.y))), amt)));
       N0.assign(normalize(mix(N0, n.add(along.mul(round.x)).add(fall.mul(round.y)), round.z)));
@@ -977,13 +978,13 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         const great1 = step(c.y, -0.01).mul(ofWall).toVar(); // but the wall's own blocks do, and in a great old front they come from many quarries
         const tint1 = max(q.tint, vec3(0.02)).toVar(), gray1 = dot(tint1, vec3(0.30, 0.59, 0.11)); // (a pale shaft was cut from the quarry's evenest beds: its layers show, but hardly in color)
         col.mulAssign(mix(vec3(1), pow(mix(tint1, vec3(gray1), whole.mul(0.55)), vec3(great1.mul(-0.40).add(1))), mix(mix(float(0.42), float(0.9), smoothstep(70, 8, dist)).mul(oneMinus(carved.mul(0.75))).mul(oneMinus(whole.mul(0.25))).mul(oneMinus(ofWall.mul(0.45))), float(0.72), great1)));
-        col.mulAssign(mix(vec3(1), mix(vec3(0.25, 0.23, 0.205), vec3(1.04), smoothstep(0.02, 0.62, day1)), carved));
+        col.mulAssign(mix(vec3(1), mix(vec3(0.40, 0.375, 0.34), vec3(1.04), smoothstep(0.0, 0.52, day1)), carved));
         // its mouldings likewise: what looks down is black, what looks up is washed, and the upright faces are streaked
         const run1 = texture(noiseTexture(), vec2(dot(p, mix(vec3(1, 0, 0), vec3(0, 0, 1), sideX)).div(0.9), p.y.div(19))).g, crust = max(smoothstep(0.15, 0.8, n.y.negate()).mul(0.8), smoothstep(0.50, 0.85, run1).mul(oneMinus(top1)).mul(0.24)).mul(great1.add(whole.mul(0.5)).min(1)).mul(oneMinus(carved)).toVar();
         col.mulAssign(mix(vec3(1), vec3(0.46, 0.42, 0.38), crust)).mulAssign(smoothstep(0.4, 0.95, n.y).mul(0.10).mul(great1).add(1));
         rough.assign(q.rough);
         N0.assign(normalize(n.sub(X1.mul(q.slope.x).add(Y1.mul(q.slope.y)).mul(oneMinus(carved.mul(0.85))).mul(step(0.5, abs(c.y)).mul(0.6).add(0.4)).mul(oneMinus(ofWall.mul(0.5)))))); // a sill or a lintel was rubbed smooth: it has the grain of its stone, not the lumps
-        ao.mulAssign(mix(q.open, smoothstep(0.02, 0.62, day1).mul(0.95).add(0.05), carved)); // a deep room falls to black beside a front in the sun
+        ao.mulAssign(mix(q.open, smoothstep(0.02, 0.62, day1).mul(0.78).add(0.22), carved)); // a deep room falls to black beside a front in the sun
         sunny.mulAssign(mix(q.lit, float(1), carved));
       });
       // what landmarks add: 8 domes and spires in sheet metal, 9 gilding, 10 a lighthouse's lit glass, 11 glass, 12 brick chimneys

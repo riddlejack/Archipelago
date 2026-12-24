@@ -20,6 +20,7 @@ import numpy as np
 
 from .buildings import linear
 from .flora_plants import BY_HAND, PLANTS
+from .flora_towns import CITIES
 from .flora_trees import TOWNS, TREES
 from .flora_where import EDGES, FLORAS, SWARDS
 from .sources import ecoregions, natives
@@ -199,6 +200,23 @@ def woods() -> dict[str, dict[str, list[Tree]]]:
 @functools.lru_cache(1)
 def towns() -> dict[str, list[Tree]]:
     return {k: _trees(v.replace("~", "")) for k, _, v in (line.partition(":") for line in TOWNS.strip().splitlines())}
+
+
+@functools.lru_cache(1)
+def _cities() -> list[tuple[float, float, float, list[Tree]]]:
+    out = []
+    for line in filter(None, CITIES.strip().splitlines()):
+        where, _, T = line.partition(":")
+        _, spot, km = where.split()
+        out.append((*map(float, spot.split(",")), float(km), _trees(T)))
+    return out
+
+
+def city(lat: float, lon: float) -> list[Tree] | None:
+    """What a famous city plants, if this is in one (flora_towns.py)."""
+    near = [(math.hypot(lat - a, (lon - o) * math.cos(math.radians(lat))) * 111.2 / km, T) for a, o, km, T in _cities()]
+    far, T = min(near, key=lambda n: n[0])
+    return T if far <= 1 else None
 
 
 @functools.lru_cache(1)
@@ -522,6 +540,9 @@ def trees(p: Place, elev: float) -> dict:
             for t, m in zip(T, much):
                 if m > 0:
                     out[part][t] = out[part].get(t, 0) + w / total * m / sum(much)
+    own = city(p.lat, p.lon)
+    if own:
+        out["town"] = {t: t.share for t in own}
     # nothing with a trunk stands on open tundra, on ice, or far above the last trees, not even where people live (Iqaluit, Longyearbyen, Everest's camps)
     above = elev - last_trees(p)
     if above > (0 if p.region.biome == 11 else 350):
