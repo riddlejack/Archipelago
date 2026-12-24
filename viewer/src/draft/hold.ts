@@ -161,10 +161,10 @@ export function terraces(k: Kerbs, of: Uint8Array, n: number, solid: Uint8Array,
       const at = ((): Spot | null => {
         if (Math.max(Math.abs(x), Math.abs(z)) > half - 24) return null;
         let free = 0;
-        for (let d = w + 0.3; d < w + 10; d += 0.4) { const q = made(x + ox * d, z + oz * d), c = cellOf(x + ox * d, z + oz * d); if (q === -2 || (c >= 0 && walk[c] && d > w + 1.6)) { free = d; break; } if (!open(q) || c < 0 || wet?.[c]) return null; }
+        for (let d = w + 0.3; d < w + 16; d += 0.4) { const q = made(x + ox * d, z + oz * d), c = cellOf(x + ox * d, z + oz * d); if (q === -2 || (c >= 0 && walk[c] && d > w + 1.6)) { free = d; break; } if (!open(q) || c < 0 || wet?.[c]) return null; }
         // (what is steeper than that is a hill, and a gentle rise is a slope one walks up)
-        const road = heightAt(land, x + ox * (w - 0.3), z + oz * (w - 0.3)), far = heightAt(land, x + ox * (free + 0.2), z + oz * (free + 0.2));
-        return free < w + 2.4 || far - road < Math.max(FEW * 0.7, 0.08 * (free - w)) || far - road > MANY ? null : { x, z, ox, oz, w, free, road, far };
+        const road = heightAt(land, x + ox * (w - 0.3), z + oz * (w - 0.3)), to = Math.min(free + 0.2, w + 8), far = heightAt(land, x + ox * to, z + oz * to);
+        return free < w + 2.4 || far - road < Math.max(FEW * 0.7, 0.08 * (to - w)) || far - road > MANY ? null : { x, z, ox, oz, w, free, road, far };
       })();
       if (at) { run.push(at); gap = 0; } else if (run.length && gap++ > 2) done();
     }
