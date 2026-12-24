@@ -274,7 +274,7 @@ def lay(w, plan, streets: list[Way], decks: list[Way]) -> np.ndarray:
                     if eyes and not q.town and q.bridge is None and big:
                         _eyes(P, q, free, v, look)
             elif pair & set(PARKED) and pair & set(DRIVEN):
-                if q.town and look.parking_marks != "none" and luck(q, 14) < {"line": .4, "box": .5, "T": .2}.get(look.parking_marks, .8) * (1 if big else .6):
+                if q.town and look.parking_marks != "none" and not (q.cls == "residential" and q.parts and q.parts[0][0].props.get("lawn")) and luck(q, 14) < {"line": .4, "box": .5, "T": .2}.get(look.parking_marks, .8) * (1 if big else .6):
                     P.along(q, free, v, .1, "white", None if look.parking_marks != "box" else (1, 1), old)
             elif "cycle" in pair and pair & set(DRIVEN):
                 P.along(q, free, v, .15, "white", None if luck(q, 15) < .7 else (1, 1), old)
