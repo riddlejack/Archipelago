@@ -167,3 +167,27 @@ def test_the_drive_goes_to_the_garage_and_without_one_there_is_no_garage():
     shape, tar, start, way, wide, _ = got[0]
     assert tar and tuple(start) == pytest.approx((3.2, 16)) and tuple(way) == pytest.approx((0, 1)) and 5 < wide < 6
     assert w.data["tract"]["0"] and not w.data["tract"]["60"]
+
+
+def test_a_hip_roof_with_a_strip_beside_it_is_one_roof():
+    """Straight cuts part it into slopes that would each end in a gable of its own."""
+    from photocopy import roofs as R
+    r = np.random.default_rng(4)
+    x, z = r.uniform(0, 18, 260), r.uniform(0, 12, 260)
+    hip = [(.45, 0, 5.0), (-.45, 0, 5 + .45 * 18), (0, .45, 5.0), (0, -.45, 5 + .45 * 12)]
+    whole = R.Block(shapely.box(0, 0, 18, 12), hip, R.HIP)
+    y = whole.top(x, z) + r.normal(0, .05, 260)
+    cut = [R.Block(shapely.box(0, 0, 6, 12), hip[:1], R.SHED), R.Block(shapely.box(6, 0, 12, 12), hip[2:], R.GABLE), R.Block(shapely.box(12, 0, 18, 12), hip[1:2], R.SHED)]
+    got = R._hipped(cut, x, z, y)
+    assert len(got) == 1 and got[0].kind == R.HIP and len(got[0].planes) == 4 and got[0].poly.area == pytest.approx(216, rel=.01)
+    lower = [cut[0], R.Block(shapely.box(6, 0, 18, 12), [(0, .45, 2.0), (0, -.45, 2 + .45 * 12)], R.GABLE)]  # a wing three metres lower is one of its own
+    assert len(R._hipped(lower, x, z, np.where(x < 6, lower[0].top(x, z), lower[1].top(x, z)))) == 2
+
+
+def test_a_wall_keeps_its_upper_floor_where_the_roof_slides_down_over_the_garage():
+    ring = B.rings(shapely.box(0, 0, 18, 12))[0]
+    slide = [(0, .45, 5.4), (0, -.45, 5.4 + .45 * 12), (-.45, 0, 2.6 + .45 * 18)]  # level at 5.4 m, and from x = 11.8 down to 2.6 m
+    got = B._slid(ring, slide)
+    assert len(got) == 6 and sorted(round(float(x), 1) for x, _ in got) == [0, 0, 11.8, 11.8, 18, 18]
+    assert len(B._slid(ring, [(.45, 0, 3), (-.45, 0, 3 + .45 * 18)])) == 4  # a gable is one wall
+    assert len(B._slid(ring, [(.45, 0, 5), (-.45, 0, 5 + .45 * 18), (0, .45, 5), (0, -.45, 5 + .45 * 12)])) == 4  # and so are those under a hip roof

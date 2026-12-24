@@ -242,3 +242,20 @@ def test_a_bridge_over_the_water_is_seen_from_the_quay(world):
         assert views._quays(world, b) == []
     finally:
         wet[:] = was
+
+
+def test_out_on_open_water_one_looks_from_a_boat(world, monkeypatch):
+    wet = world.data["wet"][0]
+    was = wet.copy()
+    try:
+        wet[:] = 1
+        boats = views._afloat(world, 380)
+        monkeypatch.setattr(views, "_candidates", lambda w, reach: np.zeros((0, 2)))
+        assert views._found(world, 380, 5)  # nobody can stand anywhere, and yet there is a first view
+        wet[:] = 0
+        assert views._afloat(world, 380)[0][:2] == (0, 0)  # no water on the map either: at least the spot itself
+    finally:
+        wet[:] = was
+    x, z, y = np.array(boats).T
+    assert 1 < len(boats) <= 40 and (np.hypot(x, z) < 380).all() and np.hypot(x[0], z[0]) <= np.hypot(x, z).max()
+    assert (y >= world.height(x, z) - .01).all()
