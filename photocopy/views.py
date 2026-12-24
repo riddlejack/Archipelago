@@ -620,8 +620,9 @@ def _sights(w, stood: list[tuple], reach: float, tops: dict | None = None) -> li
         tree, up = shapely.STRtree([f.geom.representative_point() for f in parts]), np.array([float(f.props["height"]) for f in parts])
         a, b = tree.query([f.geom for f in near], "contains")
         np.maximum.at(tall, a, up[b])
-        for i, k in sorted(zip(a, b), key=lambda q: up[q[1]]):
-            tips[int(i)] = parts[k].geom.centroid  # (Bruges' belfry stands at the front of its hall)
+        for i, k in zip(a, b):
+            if up[k] > .92 * tall[i]:  # (Bruges' belfry stands at the front of its hall; Cologne has two, and the nearer one rises higher in the picture)
+                tips.setdefault(int(i), []).append(parts[k].geom.centroid.coords[0][:2])
     if (scan := (w.data.get("scans") or [None])[0]) is not None:  # the laser knows how high the whole of it goes: over the middle of the Château Frontenac there is a court
         lab = surface.rasterize([(f.geom, i + 1) for i, f in enumerate(near)], w.grids[0], np.int32)
         up = np.where(lab > 0, scan.surface - scan.ground, 0)
@@ -675,9 +676,10 @@ def _sights(w, stood: list[tuple], reach: float, tops: dict | None = None) -> li
             seen = float(hit.mean())
             if seen < .6:
                 continue
-            up, down = (math.degrees(math.atan2(foot + h * k - q.eye[1], d)) for k in (1, 0))
-            v = 1.5 * seen + 1.0 * math.exp(-(max(abs(up - 32) - 9, 0) / 11) ** 2) - .3 * math.hypot(x, z) / reach
-            v += 1.3 * (float(hit[:, :2].mean()) - 1)  # with its doors and its foot, and not over the roof of the house in front (Cologne's stood behind the station)
+            tip = min(tips.get(i, [c]), key=lambda t: math.hypot(t[0] - x, t[1] - z))
+            up, down = math.degrees(math.atan2(foot + h - q.eye[1], math.hypot(tip[0] - x, tip[1] - z))), math.degrees(math.atan2(foot - q.eye[1], d))
+            v = 1.5 * seen + 1.0 * math.exp(-(max((up - 41) / 18, (23 - up) / 11, 0)) ** 2) - .3 * math.hypot(x, z) / reach
+            v += 1.8 * (float(hit[:, :2].mean()) - 1)  # with its doors and its foot, and not over the roof of the house in front (Cologne's stood behind the station)
             v -= 1.4 * _barred(q, math.degrees(math.atan2(to[0], -to[1])), min(45.0, .5 * d))
             v -= 1.5 * float(np.clip((wide - WIDE) / 45, 0, 1))  # all of it, and not a stretch of its flank: a cathedral is a hundred and thirty metres long
             if south and (i in halls or holy and dzong.NAME.search(f.name)):  # the front of a hall there faces south, with the court and its steps before it
@@ -692,8 +694,8 @@ def _sights(w, stood: list[tuple], reach: float, tops: dict | None = None) -> li
         if some:
             v, *spot = _pick(w, some)
             if tops is not None:
-                tip = tips.get(i, Point(*c))
-                tops[spot[0], spot[1]] = np.array([tip.x, foot + h, tip.y]), *size[spot[0], spot[1]]
+                tip = min(tips.get(i, [c]), key=lambda t: math.hypot(t[0] - spot[0], t[1] - spot[1]))
+                tops[spot[0], spot[1]] = np.array([tip[0], foot + h, tip[1]]), *size[spot[0], spot[1]]
             out.append((1.3 + v + .9 * min(math.log2(max(above, 1)) / 3, 1.2) + (.3 if grand else 0) + (.4 + min(low / 8, 1) if i in halls and halls[i]["great"] else 0) + ((1.5 if falls and f.props.get("class") not in SIGHTS else 3.2 if grand or f.geom.area > 1500 and h > 25 else 1.5) if asked else 0), *spot, f.name))
     return sorted(out, key=lambda r: -r[0])[:3]
 
@@ -1063,7 +1065,7 @@ def _found(w, reach: float, many: int) -> list[dict]:
         if (x, z) not in hung:
             one, against = frame.better(w, one, lambda X, Z: _open(w, X, Z))
             one = frame.forward(w, one)
-            if (x, z) in tops:
+            if fall and (x, z) in tops:  # (another look from the same spot, over the lake, keeps its lens)
                 one = frame.whole(one, *tops[x, z])
                 fronts[one["x"], one["z"]] = tops[x, z]
         if any(math.hypot(one["x"] - o["x"], one["z"] - o["z"]) < 25 for o in out):
