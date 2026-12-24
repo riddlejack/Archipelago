@@ -16,7 +16,7 @@ import numpy as np
 import shapely
 from scipy import ndimage
 
-from . import bigwall, blocks, column, eastern, embank, facades, facets, folk, livingrock, net, panels, relief, steepwood, stones, strata, summits, surface, upright
+from . import bigwall, blocks, column, crags, eastern, embank, facades, facets, folk, livingrock, net, panels, relief, steepwood, stones, strata, summits, surface, upright
 from .raster import Grid, closed, fill
 from .sources import imagery
 
@@ -75,11 +75,17 @@ def over_sheet(w, a: np.ndarray | None) -> np.ndarray | None:
 def sharpen(w) -> None:
     """Undo what a coarse survey does to a cliff. Its points straddle the drop, so the face comes out as a ramp as wide as they
     are far apart. Where the ramp is that steep, most of the drop is given back to its middle; long even slopes stay as they are."""
-    done, was = False, ground(w, WIDE)
+    done, was, mapped = False, ground(w, WIDE), 0.0
     for r in SHEETS:
         g, h, nat = grid(w, r), ground(w, r), w.data["sheet"]["native"] if r == WIDE else w.data["native"][r]
         if np.median(nat) < 3 or g.cell > 1.2 * np.max(nat):
             continue
+        upright = np.zeros(h.shape, np.float32)  # what the map drew needs no guess
+        if (blur := float(np.median(nat))) >= crags.BLUR and (seen := crags.drawn(w, g)) is not None:
+            h, new = crags.stand(h, blur, *seen, g.cell)
+            if new.any():
+                mapped += int(new.sum()) * g.cell**2 if r == WIDE else 0
+                upright = np.clip(ndimage.gaussian_filter(new.astype(np.float32), blur / 2 / g.cell) * 2, 0, 1)
         for n in np.unique(nat[nat >= 3]):
             R = max(1.6 * float(n), 2.5 * g.cell)
             k = int(round(R / g.cell)) * 2 + 1
@@ -96,6 +102,7 @@ def sharpen(w) -> None:
             c = ndimage.gaussian_filter(c, .4 * n / g.cell) * (nat == n) * np.clip(np.hypot(x, z) / (1.5 * n + 4) - .5, 0, 1)  # not under the photographer's feet
             for hx, hz, wide in w.data.get("horns") or []:  # nor on a summit put back (summits.py): it has its walls already, and would lose its point
                 c = c * np.clip(np.hypot(x - hx, z - hz) / wide * 2 - 1.6, 0, 1)
+            c = c * (1 - upright)
             # a fan of fallen rock at the foot, a face, and a rounded lip
             u = np.clip((t - .5) / .30 + .5, 0, 1)
             u = u * u * (3 - 2 * u)
@@ -112,7 +119,9 @@ def sharpen(w) -> None:
                 h = _out_to_sea(w, r, h, ndimage.binary_dilation(c > .3, iterations=2), float(n))
         put(w, r, h)
     done |= _crags(w)
-    if done:
+    if mapped > 2000:
+        w.note("cliffs on the map", "inferred", "OpenStreetMap", "brinks and bare rocks drawn there stand up as walls, as high as the survey says the ground lies on either side")
+    if done or mapped:
         # the middle ring moves with the sheet that lies on it
         w.ground[1] = (w.ground[1] + under_sheet(w, ground(w, WIDE) - was, "mean")).astype(np.float32)
         w.note("cliffs", "inferred", "", "the survey's points are too far apart to show a face; steep drops were given back their edge, within its own error")

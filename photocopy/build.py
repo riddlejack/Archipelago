@@ -1106,16 +1106,17 @@ def _trees(w: World):
         if covers[r] is not None:
             m, c = g.contains(T[:, 0], T[:, 1]), Grid(g.half, covers[r].shape[0], g.cx, g.cz)
             open_[m] = ~np.isin(c.sample(covers[r], T[m, 0], T[m, 1], 0), (10, 95))
+    clings = np.zeros(len(T), bool)  # (a wood that was met on a steep slope is one, whatever the map calls it: steepwood.py)
+    for r, held in reversed(list((w.data.get("steepwood") or {}).items())):
+        m = w.grids[r].contains(T[:, 0], T[:, 1])
+        clings[m] = w.grids[r].sample(held.astype(np.float32), T[m, 0], T[m, 1], 0) > .4
+    open_ &= ~clings
     about = np.max([np.abs(w.height(T[:, 0] + 8 * a, T[:, 1] + 8 * b) - w.height(T[:, 0], T[:, 1])) for a, b in ((1, 0), (.7, .7), (0, 1), (-.7, .7), (-1, 0), (-.7, -.7), (0, -1), (.7, -.7))], 0)
     stays = ~open_ | (about < 5 + 3 * rng.random(len(T)))
-    T, lean, open_ = T[stays], lean[stays], open_[stays]
+    T, lean, open_, clings = T[stays], lean[stays], open_[stays], clings[stays]
     slim = np.where(open_, np.clip(1.4 - .8 * lean, .4, 1), 1)
     T[:, 2:4] *= slim[:, None]
-    most = np.where(open_, .6, 1.05)
-    for r, held in reversed(list((w.data.get("steepwood") or {}).items())):
-        g = w.grids[r]
-        m = g.contains(T[:, 0], T[:, 1])
-        most[m] = np.where(g.sample(held.astype(np.float32), T[m, 0], T[m, 1], 0) > .4, steepwood.CLING, np.where(open_[m], .6, 1.05))
+    most = np.where(clings, steepwood.CLING, np.where(open_, .6, 1.05))
     T = T[lean < most + .5 * rng.random(len(T))]
     T = T[~_drowned(w, T[:, 0], T[:, 1])]
     near = g0.contains(T[:, 0], T[:, 1])

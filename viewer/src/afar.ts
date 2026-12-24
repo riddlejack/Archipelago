@@ -129,7 +129,7 @@ export class Afar {
       // (it narrows to nothing at both ends, its brinks are torn, and on one side, always the same, what has fallen in lies up against the wall: evenly wide and dark it was a worm)
       const off = min(lo, hi).mul(size).toVar(), heap = this.massive ? select(hi.lessThan(lo), exp(off.div(seen.mul(1.3)).negate()).mul(0.55), exp(off.div(seen).pow(4).negate())) : exp(off.div(seen).pow(6).negate());
       // (what falls into a wide one jams in it, and a bridge of rubble and turf lies in the light: dark from end to end it was a stripe of paint)
-      const full = this.massive && wide > 3 ? smoothstep(0.36, 0.54, texture(noiseTexture(), vec2(dot(p, vec3(along)).div(wide * 11), which.mul(0.37).add(salt))).g).mul(0.7).add(0.3) : 1;
+      const full = this.massive && wide > 3 ? smoothstep(0.38, 0.54, texture(noiseTexture(), vec2(dot(p, vec3(along)).div(wide * 34), which.mul(0.37).add(salt))).level(3).g).mul(0.7).add(0.3) : 1;
       // (a crack that is a pixel or two wide over half a mountain is a line drawn with a pen: only a cleft one can look into is seen from miles off)
       const dark = heap.mul(gape.div(seen)).mul(this.massive ? smoothstep(1.3, 4, gape.div(max(foot, 0.01))) : 1).mul(holds).mul(deep).mul(full).mul(w).mul(cuts).toVar();
       open.mulAssign(dark.oneMinus());
@@ -295,7 +295,7 @@ export class Afar {
         If(w.greaterThan(0.01), () => {
           const broken = smoothstep(0.42, 0.68, this.shattered(p)).toVar(), set = this.joints(p, n, foot, this.whole ? w.mul(0.2) : w, open, tint);
           // one or two clefts from the shoulder to the foot, where it is a wall: down a slope that one can walk up they are gullies, and those the survey has
-          const wall = smoothstep(0.84, 0.64, n.y).toVar();
+          const wall = smoothstep(0.72, 0.54, n.y).toVar();
           set(new THREE.Vector3(0.74, 0.12, 0.66), new THREE.Vector3(-0.1, 0.99, -0.07), 230, 11, wall, 5.3, { lip: grad, much: scanned ? 0 : 0.9, sway: 0.3 });
           const one = set(new THREE.Vector3(0.80, 0.22, 0.56), new THREE.Vector3(-0.18, 0.97, -0.13), 88, 6.5, wall, 1.3, { lip: grad, much: scanned ? 0 : 0.36 }).toVar();
           const two = set(new THREE.Vector3(-0.55, 0.30, 0.78), new THREE.Vector3(0.17, 0.95, -0.25), 120, 7, wall, 7.9, { lip: grad, much: scanned ? 0 : 0.45, sway: 0.4 }).toVar();
