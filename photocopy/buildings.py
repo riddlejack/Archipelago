@@ -215,7 +215,7 @@ def storeys(f: fa.Family, ground: float, eave: float, crown: float, told: int | 
     H = max(eave - ground, 1.0)
     use = max(H - crown, 1.0)
     n = max(1, round((use - f.gh) / f.fh) + 1) if f.gh else max(1, round(use / f.fh))
-    if told and 2.4 < H / told < (3.8 if f.fh < 3.1 else 5.6):  # low rooms are never as tall as a palace's, whatever the map counted
+    if told and 2.4 < H / told < (3.8 if f.fh < 3.1 else 5.6 if f.fh < 5 else 7.2):  # low rooms are never as tall as a palace's, whatever the map counted
         n = told
     whole = f.gh + (n - 1) * f.fh if f.gh else n * f.fh
     if not told and use > 1.13 * whole and use > .84 * (whole + f.fh) and not f.knee:  # rather one floor more than all of them stretched
@@ -1143,7 +1143,8 @@ def colours(j: Job, rng, pitched: bool) -> dict:
         wall = (wall * .4 + float(wall @ (.21, .72, .07)) * np.array([1.03, 1.0, .94]) * .6) * (.58 if wall.mean() > .5 else 1.0)
     if roof_skin == fa.SLATE and told is not None and not f.roofed and roof.mean() > .065:
         roof = roof * (.065 / roof.mean()) ** .8
-    if skin == fa.BRICK and not f.told:  # bricks are browner and darker than their name
+    if skin == fa.BRICK and not f.told:  # bricks are browner and darker than their name, and none is as red as "red" on a chart
+        wall = np.array([min(wall[0], .5), max(wall[1], wall[0] / 3.6), max(wall[2], wall[0] / 6.5)]) if wall[0] > wall[1] > wall[2] else wall
         wall = (wall * .78 + float(wall @ (.21, .72, .07)) * .22) * .92
     own, cover = np.random.default_rng(j.seed + 3), p.get("cover") or 0
     if not pitched and roof_skin == fa.FELT and f.wall != fa.SHEDS and not p.get("look"):
@@ -1292,7 +1293,8 @@ def _apart(w, raw, marks) -> list[tuple[dict, object, bool]]:
     for i, (p, poly, near) in enumerate(raw):
         sub = p.get("parts")
         if i in marks:
-            p = {**p, **marks[i]}
+            sub = _body(poly, sub) if sub and marks[i].get("what") == "church" else sub
+            p = {**p, **marks[i], **({"parts": sub} if sub else {})}
             for k in ("facade_color", "facade_material", "roof_color", "roof_material"):  # its largest coloured part speaks for it
                 if not p.get(k) and (t := [(g.area, str(q[k])) for q, g in sub or [] if q.get(k) and g.area > 14]):
                     p[k] = max(t)[1]

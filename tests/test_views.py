@@ -114,6 +114,19 @@ def test_a_great_tower_is_what_one_comes_for(world):
     assert abs((to - best["yaw"] + 180) % 360 - 180) < 6 and 50 < np.hypot(x - best["x"], z - best["z"]) < 500
 
 
+def test_the_tallest_there_are_are_looked_at_from_farther_off(world):
+    from photocopy.sources.overture import Feature
+    was = world.data["near"].get("building", [])
+    tower = Feature(shapely.box(-25, -25, 25, 25), {"names": {"primary": "Test Khalifa"}, "height": 600.0})
+    world.data["near"]["building"] = [*was, tower]
+    try:
+        best = views._sights(world, [], 380)
+    finally:
+        world.data["near"]["building"] = was
+    v, x, z, yaw, up, f, name = best[0]
+    assert name == "Test Khalifa" and 450 < np.hypot(x, z) < 960 and up > 10
+
+
 def test_a_view_that_people_chose_goes_first(world):
     la, lo = world.frame.lat, world.frame.lon
     at = [float(k) for k in world.frame.latlon(30.0, -20.0)]
@@ -259,3 +272,28 @@ def test_out_on_open_water_one_looks_from_a_boat(world, monkeypatch):
     x, z, y = np.array(boats).T
     assert 1 < len(boats) <= 40 and (np.hypot(x, z) < 380).all() and np.hypot(x[0], z[0]) <= np.hypot(x, z).max()
     assert (y >= world.height(x, z) - .01).all()
+
+
+def test_a_chosen_spot_beside_a_bridge_is_on_it_and_one_over_water_in_a_boat(world):
+    from photocopy.bridges import Bridge
+    wet, w = world.data["wet"][0], world
+    was, had, n = wet.copy(), w.data.get("bridges"), 40
+    s = np.linspace(0, 80, n)
+    b = Bridge(s=s, c=np.column_stack([s - 40, np.zeros(n)]), n=np.tile([0.0, 1.0], (n, 1)), half=np.full(n, 6.0), y=np.full(n, 60.0), low=np.zeros(n), road=None, name="Test Arch", tags={}, kind="arch")
+    b.outline = shapely.box(-40, -6, 40, 6)
+    here = [dict(name="Test Tower", at=[w.frame.lat, w.frame.lon], within=300, view=dict(at=[float(k) for k in w.frame.latlon(5.0, 8.5)], bearing=90))]
+    try:
+        w.data["places"], w.data["bridges"], wet[:] = here, [b], 1
+        v = views.told(w)[0][0]
+        assert v["y"] == 60 + views.EYE and abs(v["x"] - 5) < .1 and 4 < v["z"] < 5
+        w.data["bridges"] = []
+        v = views.told(w)[0][0]
+        assert abs(v["z"] - 8.5) < .1 and v["y"] >= float(w.height(v["x"], v["z"])[0]) + views.EYE - .01
+        w.data["bridges"], wet[:] = [b], 0  # on the bank under a bridge one stays on the bank
+        assert abs(views.told(w)[0][0]["z"] - 8.5) < .1
+    finally:
+        wet[:] = was
+        del w.data["places"]
+        w.data["bridges"] = had
+        if had is None:
+            del w.data["bridges"]
