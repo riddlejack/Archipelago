@@ -283,7 +283,7 @@ export function spot(s: Seen, x: number, z: number): Rgb {
 /** How green a spot was seen to be, 0 to 1. */
 export function green(s: Seen, x: number, z: number): number {
   const [r, g, b] = spot(s, x, z), sum = r + g + b;
-  return sum <= 0 ? 0.4 : Math.min(1, Math.max(0, ((2 * g - r - b) / sum + 0.02) / 0.22 + Math.max(0, 0.1 - (r + g) / 2) * 2.4));
+  return sum <= 0 ? 0.4 : Math.min(1, Math.max(0, ((2 * g - r - b) / sum + 0.02) / 0.22 + Math.max(0, 0.07 - (r + g) / 2) * 3.4));
 }
 
 /** The streets of the middle square, on its own cells: a share of each. */
@@ -331,7 +331,7 @@ function colour(k: Uint8Array, n: number, cell: number, half: number, s: Seen | 
       light[v] = mid[3];
       if (v === SNOW || v === BED) continue;
       const grey = (mid[0] + mid[1] + mid[2]) / 3, was = BUILT.has(v) ? [grey * 1.01, grey, grey * 0.985] : mid;
-      mean[v] = v === ASPHALT && cell < 8 ? (ALBEDO[v].map((a) => a * Math.min(1.35, Math.max(0.85, grey / 0.12))) as Rgb) : (base.map((b, a) => b * (1 - trust) + was[a] * trust) as Rgb);
+      mean[v] = v === ASPHALT && cell < 8 ? (ALBEDO[v].map((a) => a * Math.min(1.35, Math.max(0.85, grey / 0.085))) as Rgb) : (base.map((b, a) => b * (1 - trust) + was[a] * trust) as Rgb);
     }
   }
   const curve = new Uint8Array(4097);
@@ -347,7 +347,7 @@ function colour(k: Uint8Array, n: number, cell: number, half: number, s: Seen | 
         let R = mix(0), G = mix(1), B = mix(2);
         if (v === SOIL && kit.trodden) { face[0] = R; face[1] = G; face[2] = B; stony(face, kit.trodden, 0.7); [R, G, B] = face; }
         if (v === ROCK) { face[0] = R; face[1] = G; face[2] = B; stony(face, m); [R, G, B] = face; }
-        if (v === SNOW) { const q2 = Math.min(1, Math.max(0.75, L / 0.34)); r = m[0] * q2; g = m[1] * q2; b = m[2] * q2; }
+        if (v === SNOW) { const q2 = Math.min(1, Math.max(0.75, L / 0.24)); r = m[0] * q2; g = m[1] * q2; b = m[2] * q2; }
         else {
           const rel = L / light[v], lift = rel < 0.62 ? (0.62 - (0.62 - rel) * 0.3) / rel : rel > 1.7 ? (1.7 + (rel - 1.7) * 0.3) / rel : 1, ml = m[0] * 0.3 + m[1] * 0.6 + m[2] * 0.1, own = BUILT.has(v) ? 0.5 : fine ? 0.62 : 0.78, f = (lift / light[v]) * ml;
           r = r * (1 - own) + R * f * own; g = g * (1 - own) + G * f * own; b = b * (1 - own) + B * f * own;
