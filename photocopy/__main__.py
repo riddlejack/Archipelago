@@ -461,7 +461,7 @@ def _clear(w, ident: str, up: dict | None, old: bool = False, image=None) -> boo
     if old:
         from . import flats
         lost |= flats.bared(w, ident, T)
-    gone[ident] = dict(trees=lost, low=unfold.bare(up, w), over=unfold.overlooked(up, w), bushes=unfold.bushes(up, w, image=image) if not old else [], ceiling=None if old else unfold.ceiling(up, w))
+    gone[ident] = dict(trees=lost, low=unfold.bare(up, w), over=unfold.overlooked(up, w), bushes=unfold.bushes(up, w, image=image) if not old else [], ceiling=unfold.ceiling(up, w))
     from . import touches
     gone[ident]["set"], wrong = touches.in_front(w.data.get("touches") or [], ident, up["camera"], lambda x, z: w.height(x, z, "ground"))
     for line in wrong:
@@ -494,7 +494,7 @@ def _clear(w, ident: str, up: dict | None, old: bool = False, image=None) -> boo
             print(f"  {int((told[:, 11] != every[:, 11]).sum())} trees given needles or leaves, as the photo has them")
     if old and image is not None and len(T):
         q = gone[ident]
-        if len(edge := unfold.along_the_edge(up, w, np.concatenate([T[~q["trees"]], q["stood"]]))):  # (their kind is told by their outline, so after the needles)
+        if len(edge := unfold.along_the_edge(up, w, np.concatenate([T[~q["trees"]], q["stood"]]), image)):  # (their kind is told by their outline, so after the needles)
             q["stood"] = np.concatenate([q["stood"], edge])
             print(f"  {len(edge)} trees and bushes on the near bank, as tall as their line across the water")
     if len(T):

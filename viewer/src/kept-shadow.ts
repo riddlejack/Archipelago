@@ -13,7 +13,7 @@
 // drawn whole is not fetched at all. Nor is the colour that three keeps beside the depth, which nobody looks at (`onlyDepth`).
 import * as THREE from 'three/webgpu';
 import { SunShadowNode } from 'three/addons/lights/SunShadowNode.js';
-import { If, float, int, ivec2, mix, normalWorld, positionGeometry, positionView, renderGroup, shadowPositionWorld, smoothstep, textureLoad, uniform, varying, vec2, vec4 } from './nodes';
+import { If, abs, cross, dot, float, floor, int, ivec2, min, mix, normalWorld, normalize, oneMinus, positionGeometry, positionView, reference, renderGroup, select, shadowPositionWorld, smoothstep, sqrt, step, texture, textureLoad, uniform, varying, vec2, vec3, vec4 } from './nodes';
 import type { Hollow } from './hollow';
 import { onlyDepth } from './casters';
 import { LIVE, MAPS, OVER, type SunMaps } from './sun-maps';
@@ -30,6 +30,24 @@ const STRICT = new URLSearchParams(globalThis.location?.search ?? '').get('fartu
 const JUMP = STRICT ? 0 : 0.015;
 /** how far the eye may go, of how far the map reaches (6 m for the third on foot, 19 m for the fourth, more from high up): what is drawn of trees, roofs and the like follows it */
 const STEP = 0.027;
+
+/**
+ * The edge of a shadow, three squares of the map wide and the same for every pixel: four looks, each of which blends four squares, laid so that together
+ * they weigh the squares as a smooth hill does (Castano, "Shadow Mapping Summary", 2013). Three's own five looks lie on a disk only a square wide, turned
+ * from pixel to pixel; under a high sun each square is drawn out down a wall, and there its edge showed them one by one, like corrugated card.
+ *
+ * `slope` is how fast the surface itself comes nearer to the sun, across and down the map. Each look is asked at the depth the surface has over there:
+ * asked at one depth for all, a wall that the sun grazes stood in its own light, and lost a third of it in ribs.
+ */
+const soft = ({ depthTexture, shadowCoord, shadow, depthLayer }: N, slope: N): N => {
+  const size = vec2((reference as N)('mapSize', 'vec2', shadow).setGroup(renderGroup)).toVar(), at = shadowCoord.xy.mul(size).toVar(), middle = floor(at.add(0.5)).toVar(), s = at.add(0.5).sub(middle).toVar();
+  const w = [float(3).sub(s.mul(2)).toVar(), s.mul(2).add(1).toVar()], o = [float(2).sub(s).div(w[0]).sub(1.5).toVar(), s.div(w[1]).add(0.5).toVar()];
+  const look = (i: number, j: number): N => {
+    const to = middle.add(vec2(o[i].x, o[j].y)).div(size).toVar();
+    return (texture as N)(depthTexture, to).depth(depthLayer).compare(shadowCoord.z.add(dot(slope, to.sub(shadowCoord.xy)))).mul(w[i].x).mul(w[j].y);
+  };
+  return look(0, 0).add(look(1, 0)).add(look(0, 1)).add(look(1, 1)).div(16);
+};
 
 /** What the shadow of three's SunLight keeps to itself. */
 interface Maps {
@@ -139,17 +157,23 @@ export class KeptSunShadow extends (SunShadowNode as unknown as new (light: THRE
   }
 
   /** As three does it for its two maps, but that each is asked at its own distance off the surface (SunMaps.lifts). */
-  _setupCascades(builder: N, filterFn: N): N {
+  _setupCascades(builder: N): N {
     builder.observer.hasNode = true;
     const { shadow, shadowMap } = this as unknown as { shadow: Maps; shadowMap: THREE.RenderTarget };
     const at = (shadowPositionWorld as N).toVar(), n = (normalWorld as N).toVar(), deep = (positionView as N).z.negate().toVar(), sun = float(1).toVar('shadowValue');
+    // two ways along the surface, and how much of its slope to believe: edge on to the sun it has no end
+    const t = normalize(cross(n, mix(vec3(0, 1, 0), vec3(1, 0, 0), step(0.9, abs(n.y))))).toVar(), u = cross(n, t).toVar();
+    const c0 = abs(dot(n, (uniform as N)(new THREE.Vector3(0, 1, 0)).setGroup(renderGroup).onRenderUpdate((_: N, self: N) => self.value.setFromMatrixColumn(shadow._cameras[0].matrixWorld, 2).normalize()))).max(1e-3).toVar();
+    const trust = min(c0.mul(5).div(sqrt(oneMinus(c0.mul(c0)).max(1e-4))), 1).toVar();
     // from the back, so that each can blend with the one behind it
     for (let i = MAPS - 1; i >= 0; i--) {
       const m = (uniform as N)('mat4').setGroup(renderGroup).onRenderUpdate(() => shadow.getMatrix(i)), c = (uniform as N)('vec4').setGroup(renderGroup).onRenderUpdate(() => shadow._cascadeData[i]);
       const lift = (uniform as N)(0).setGroup(renderGroup).onRenderUpdate(() => shadow.lifts[i].value);
       If(deep.greaterThanEqual(c.x).and(deep.lessThan(c.y)), () => {
-        const shadowCoord = (this as N).setupShadowCoord(builder, m.mul(vec4(at.add(n.mul(lift)), 1)));
-        const one = (this as N).setupShadowFilter(builder, { filterFn, shadowTexture: shadowMap.texture, depthTexture: shadowMap.depthTexture, shadowCoord, shadow: (this as N)._filterShadow, depthLayer: int(i) });
+        const on = (p: N): N => (this as N).setupShadowCoord(builder, m.mul(vec4(p, 1))), p = at.add(n.mul(lift)).toVar(), shadowCoord = on(p).toVar();
+        const a = on(p.add(t)).sub(shadowCoord).toVar(), b = on(p.add(u)).sub(shadowCoord).toVar(), det = a.x.mul(b.y).sub(a.y.mul(b.x)).toVar();
+        const slope = vec2(a.z.mul(b.y).sub(b.z.mul(a.y)), b.z.mul(a.x).sub(a.z.mul(b.x))).div(select(abs(det).lessThan(1e-12), float(1e-12), det)).mul(trust).toVar();
+        const one = (this as N).setupShadowFilter(builder, { filterFn: (of: N) => soft(of, slope), shadowTexture: shadowMap.texture, depthTexture: shadowMap.depthTexture, shadowCoord, shadow: (this as N)._filterShadow, depthLayer: int(i) });
         sun.assign(mix(one, sun, smoothstep(c.z, c.y, deep)));
       });
     }

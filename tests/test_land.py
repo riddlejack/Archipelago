@@ -540,3 +540,16 @@ def test_a_wall_is_washed_with_what_lies_above():
     assert red(out[0, 90]) > 1.25 * red(c["colours"][0, 90])
     np.testing.assert_allclose(out[0, 250], c["colours"][0, 250], rtol=.05)
     np.testing.assert_allclose(out[1], c["colours"][1])
+
+
+def test_under_the_layers_lies_rock_without_beds():
+    rng = np.random.default_rng(3)
+    y = rng.uniform(0, 600, 120000)
+    d = np.where(y > 260, .3 * np.sign(np.sin(y / 9)), .3 * rng.standard_normal(len(y))) + .05 * rng.standard_normal(len(y))
+    old = column._bedless(y, d, 0., 300)
+    assert old[:110].min() > .8 and old[150:].max() < .2
+    c = {**_pile(), "old": old}
+    s = column.strip(c)
+    at = lambda m: int(m / 600 * 4096)
+    assert s[2, at(100), 3] > 240 and s[2, at(400), 3] < 135
+    assert np.ptp(s[0, at(20):at(85), 3].astype(int)) < 4 < np.ptp(s[0, at(330):at(420), 3].astype(int))
