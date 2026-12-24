@@ -398,7 +398,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         const ring = open(fu, fv, float(0.12), du, dv).mul(framed);
         const lintel = cover(fu, x0.sub(0.14), x1.add(0.14), du).mul(cover(fv, v1.sub(crown(fu)), v1.add(0.24).sub(crown(fu).mul(0.6)), dv)).mul(hooded);
         const shelf = cover(fu, x0.sub(0.12), x1.add(0.12), du).mul(cover(fv, v0.sub(0.12), v0, dv)).mul(step(0.5, sur));
-        const outer = max(ring, max(lintel, shelf)).mul(inGrid).mul(keep).mul(mix(float(0.6), float(1), step(1.5, face))).toVar();
+        const outer = max(ring, max(lintel, shelf)).mul(inGrid).mul(keep).toVar();
         const lines = cover(fv, float(0), float(0.2), dv).mul(step(0, cv)).mul(step(cv, floors.add(0.1))).mul(f7.y).mul(step(f7.y, 1.5)).mul(oneMinus(own)).mul(step(1.5, face));
         // the upper floors of an Alpine house boarded in dark wood: a band of 2 or more says from which floor up
         const boards = step(1.5, f7.y).mul(step(first.add(storey.mul(f7.y.sub(2))).sub(0.25), p.y)).toVar();
@@ -420,7 +420,8 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         N0.assign(normalize(mix(N0, n, clad.mul(cased).mul(0.85))));
         // half columns between the bays of a grand front
         const pil = classical.mul(oneMinus(own)).mul(step(1.5, face)).mul(step(1.5, bays)).toVar(), pu = min(fu, bw.sub(fu)).toVar(), shaft = cover(pu, float(-1), float(0.36), du).mul(pil).toVar();
-        col.assign(mix(col, trimC.mul(mix(float(0.88), float(1.04), grime)), max(outer.sub(win).max(0).mul(oneMinus(shed)), max(lines, shaft)).mul(0.94)));
+        // (a side or a back is painted plainer, and as solid: no boards show through)
+        col.assign(mix(col, mix(mix(wall, trimC, 0.7), trimC, step(1.5, face)).mul(mix(float(0.88), float(1.04), grime)), max(outer.sub(win).max(0).mul(oneMinus(shed)), max(lines, shaft)).mul(0.97)));
         N0.assign(mix(N0, n, max(outer.sub(win).max(0).mul(oneMinus(shed)), max(lines, shaft)).mul(0.9))); // dressed smooth, whatever the wall is laid in
         const bulge = select(fu.lessThan(bw.mul(0.5)), fu, fu.sub(bw)).div(0.36).clamp(-1, 1);
         N0.assign(normalize(mix(N0, n.add(T.mul(bulge.mul(0.9))), shaft)));

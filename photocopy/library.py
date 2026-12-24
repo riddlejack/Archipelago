@@ -223,6 +223,32 @@ def lend_twigs(held: list[str], out: Path) -> tuple[dict[str, dict], int]:
     return rows, size
 
 
+@functools.lru_cache(1)
+def hedges() -> dict[str, dict]:
+    """The faces of clipped hedges: made by library/make/hedges.py."""
+    f = HOME / "hedge" / "hedge.json"
+    return json.loads(f.read_text(encoding="utf-8"))["assets"] if f.is_file() else {}
+
+
+@functools.lru_cache(None)
+def face(latin: str) -> str | None:
+    """Whose face a hedge wears: its own, its nearest kin's, or None."""
+    latin = latin.replace("×", "x")
+    kin = [(99 if a["latin"] == latin else len(p.replace("*", "")), k) for k, a in hedges().items() for p in (a["latin"], *a["for"]) if fnmatchcase(latin, p)]
+    return max(kin)[1] if kin else None
+
+
+def lend_faces(held: list[str], out: Path) -> tuple[dict[str, dict], int]:
+    """The same for hedges: each one's picture, and how many metres that is across."""
+    rows, size = {}, 0
+    for ident in dict.fromkeys(held):
+        raw = (HOME / "hedge" / f"{ident}.webp").read_bytes()
+        (Path(out) / f"hedge_{ident}.webp").write_bytes(raw)
+        size += len(raw)
+        rows[ident] = dict(file=f"hedge_{ident}.webp", across=hedges()[ident]["across"])
+    return rows, size
+
+
 def lend(held: list[str], out: Path) -> tuple[list[dict], int]:
     """Copy entries into a world's own folder, so that it stands by itself, and with them each bark they wear, once. What the viewer is to know of each, and how many bytes they are."""
     rows, size, worn = [], 0, {}
@@ -345,7 +371,8 @@ def pictures(ident: str):
     what = np.asarray(Image.open(f["facts"]).convert("RGB").getchannel("B").filter(ImageFilter.MedianFilter(3)).resize((im.shape[1], n), Image.Resampling.NEAREST), float)[..., None] / 255  # packed hard, and so speckled
     if a.get("flower") and im.shape[1] > im.shape[0]:
         what[:, im.shape[1] // 2:] = np.minimum(what[:, im.shape[1] // 2:], .8)  # the second sheet is of twigs that don't flower
-    usual = np.where(what > .85, a.get("flower", a["twig"]), np.where(what > .47, a["leaf"], a["twig"]))
+    # petals let light through, which a plain material can't say: they are a little paler for it
+    usual = np.where(what > .85, np.multiply(a.get("flower", a["twig"]), 1.45 if a.get("flower") and not a.get("fruit") else 1), np.where(what > .47, a["leaf"], a["twig"]))
     if a.get("backs"):  # its corners' colours stop at 1, so the picture is as bright as the paler side, and `_leaves` takes that off the face
         usual = usual * np.where((what > .47) & (what <= .85), np.maximum(a["under"], 1), 1)
     return Image.fromarray((np.dstack([_srgb(np.minimum(im[:n] ** 2.2 * 2 * usual, 1)), im[n:, :, :1]]) * 255 + .5).astype(np.uint8), "RGBA")
@@ -523,6 +550,19 @@ def _leaves(s: dict, rng, most: int, back=None, fruit=False) -> tuple[dict, dict
         sick = np.where(rng.random(len(i)) < .012, .35, 0) * (not still)
         tint = np.clip(np.stack([tone * (1 + warm + sick), tone, tone * (1 - warm * 1.5 - sick)], 1), 0, 1)
         tint[bloom] = np.clip(.8 + .2 * k["tone"][m][i], 0, 1)[bloom][:, None]
+        if still:  # its three lengths are one leaflet, which bows: they share their lean where they meet, and each has a joint of its own halfway
+            by = lambda q: q.reshape(-1, 3, *q.shape[1:])
+            lean, run = by(nn), by(x / L)
+            lean[:, 1:, :3] = lean[:, :-1, 3:] = lean[:, 1:, :3] + lean[:, :-1, 3:]
+            nn = lean.reshape(nn.shape) / np.maximum(np.linalg.norm(lean, axis=3), 1e-9).reshape(len(nn), 6, 1)
+            ends = np.concatenate([run[:, :1], run[:, :-1] + run[:, 1:], run[:, -1:]], 1)
+            ends /= np.maximum(np.linalg.norm(ends, axis=2), 1e-9)[..., None]
+            half = lambda q: (q[:, :3] + q[:, 3:]) / 2
+            vm, nm, um = half(v) + ((ends[:, :-1] - ends[:, 1:]).reshape(-1, 3) * L / 8)[:, None], half(nn), half(U)
+            v, U = (np.concatenate([np.concatenate([q[:, :3], m], 1), np.concatenate([m, q[:, 3:]], 1)]) for q, m in ((v, vm), (U, um)))
+            nn = np.concatenate([np.concatenate([nn[:, :3], nm], 1), np.concatenate([nm, nn[:, 3:]], 1)])
+            nn /= np.maximum(np.linalg.norm(nn, axis=2), 1e-9)[..., None]
+            tint, bloom = np.tile(tint, (2, 1)), np.tile(bloom, 2)
         if bloom.any() and fruit:  # round: as sixteen patches of three by two corners, wearing the middle of its picture
             b = np.nonzero(bloom)[0]
             r = wide[b] * .47
