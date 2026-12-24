@@ -185,7 +185,7 @@ export class Fountains {
       const glint = pow(clamp(dot(ray, sky.sunDir), 0, 1), 900).mul(60).toVar();
       // through it the stained stone of the bottom, with the light the ripples gather playing on it
       const lit = sky.around(float(1)).mul(0.8).add(lampLight(P, float(0.4)).mul(1.5)).toVar(), play = pow(clamp(oneMinus(h0.sub(1.2).abs().mul(2.6)), 0, 1), 3).mul(0.55).add(0.75);
-      const bottom = vec3(0.20, 0.27, 0.25).mul(play).toVar(), foam = near.mul(smoothstep(0.42, 0.62, n(P.x.mul(1.3).add(T.mul(0.2)), P.z.mul(1.3)).mul(0.5).add(n(P.x.mul(3.7), P.z.mul(3.7).sub(T.mul(0.5))).mul(0.5)))).mul(0.65);
+      const bottom = vec3(0.20, 0.27, 0.25).mul(play).toVar(), foam = pow(near, 2.2).mul(smoothstep(0.44, 0.66, n(P.x.mul(1.7).add(P.z.mul(0.9)).add(T.mul(0.2)), P.z.mul(1.7).sub(P.x.mul(0.9))).mul(0.5).add(n(P.x.mul(2.3).sub(P.z.mul(3.1)), P.z.mul(2.3).add(P.x.mul(3.1)).sub(T.mul(0.4))).mul(0.5)))).mul(0.6);
       const W = this.white(P);
       rest.assign(mix(mix(bottom.mul(lit), sky.clear(ray), fres), W.sky, foam));
       return mix(bottom.mul(max(sky.sunDir.y, 0)).mul(oneMinus(fres)).add(glint.mul(fres).mul(Math.PI)), vec3(W.sun), foam);
