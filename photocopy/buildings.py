@@ -1743,6 +1743,8 @@ def raise_all(w, log) -> None:
             if what == "canopy" and _too_high(height, poly.area):
                 laser, height = None, None
         grounds.append(mean)
+        if what == "canopy" and near and np.ptp(np.quantile(g, (.06, .94))) > max(1.3, .17 * math.sqrt(poly.area)):
+            continue  # a roof on posts is put up on level ground: what stands over a hump of rock is level in the map alone
         over = next((b for b in decks if b.outline.intersection(poly).area > .08 * poly.area), None)
         if over is not None and height:  # what was measured is the bridge that passes over it
             clear = float(over.deck(shapely.LineString(over.c).project(poly.centroid))) - mean
