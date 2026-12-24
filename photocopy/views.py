@@ -598,6 +598,13 @@ def _front(w, f, c: np.ndarray, h: float, long: float) -> np.ndarray:
     return np.array([-.5, 0.0]) if w.place.get("cc") not in ("IT", "VA") else np.zeros(2)  # (Rome's face every way, St Peter's the east)
 
 
+def _barred(f, yaw: float, near: float) -> float:
+    """How far a house or a wall right before the eye stands across the middle of a look, 0 to 1: a cottage under Chartres hid all of the cathedral but its spires."""
+    m = np.abs((f.az - yaw + 180) % 360 - 180) < 15
+    up = f.elev[np.ix_(m, (f.d > 3) & (f.d < near))]
+    return float(np.clip((np.median(up.max(1)) - 3) / 10, 0, 1)) if up.size else 0.0
+
+
 def _sights(w, stood: list[tuple], reach: float, tops: dict | None = None) -> list[tuple]:
     """Looks at what a place is known by: something with a name that stands far above the houses about it, or a church or a castle, from as far off as one
     steps back to take it in. Whoever gave its very spot has asked for it, so it goes before all else there."""
@@ -671,6 +678,7 @@ def _sights(w, stood: list[tuple], reach: float, tops: dict | None = None) -> li
             up, down = (math.degrees(math.atan2(foot + h * k - q.eye[1], d)) for k in (1, 0))
             v = 1.5 * seen + 1.0 * math.exp(-((up - 30) / 13) ** 2) - .3 * math.hypot(x, z) / reach
             v += .9 * (float(hit[:, :2].mean()) - 1)  # with its doors and its foot, and not over the roof of the house in front (Cologne's stood behind the station)
+            v -= 1.4 * _barred(q, math.degrees(math.atan2(to[0], -to[1])), min(45.0, .5 * d))
             v -= 1.5 * float(np.clip((wide - WIDE) / 45, 0, 1))  # all of it, and not a stretch of its flank: a cathedral is a hundred and thirty metres long
             if south and (i in halls or holy and dzong.NAME.search(f.name)):  # the front of a hall there faces south, with the court and its steps before it
                 v += .8 * -to[1]

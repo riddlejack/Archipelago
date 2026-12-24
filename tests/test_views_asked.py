@@ -133,3 +133,14 @@ def test_a_summit_with_a_name_in_many_languages_turns_the_first_look():
     horn, behind = dict(x=0.0, y=4478.0, z=-8500.0), dict(x=0.0, y=4478.0, z=8500.0)
     v = views._famed([horn], f)
     assert v[0] > 1 and v[views._between(az, 0) > 40].max() == 0 and views._famed([behind], f).max() == 0  # (hidden from here)
+
+
+def test_a_house_right_before_the_eye_bars_the_look_and_one_far_off_does_not():
+    az, d = np.arange(0, 360, 1.0), np.arange(1.5, 200, 1.0)
+    def fan(at, high):
+        e = np.full((len(az), len(d)), -5.0, np.float32)
+        e[:, d > at] = high
+        return views.sight.Fan(np.zeros(3), az, d, e, e)
+    assert views._barred(fan(12, 16), 20, 40) == 1
+    assert views._barred(fan(90, 16), 20, 40) == 0
+    assert views._barred(fan(12, 1), 350, 40) == 0  # (a garden wall below the eye)
