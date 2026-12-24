@@ -82,6 +82,15 @@ def test_bumpers(car):
         assert ends[ends[:, 1] < .7, 0].max() < w + .005, (name, "bumper wider than the body")
 
 
+def test_streets_have_a_choice():
+    """Of the kinds a street of today is full of there are enough new designs that neighbours need not be twins; each has its row of measures."""
+    index = json.loads((KIT / "index.json").read_text())
+    for kind, least in dict(sedan=5, suv_small=5, suv=4, hatch=3, van=3, minivan=2, pickup=2).items():
+        own = [n for n, d in index.items() if d.get("kind") == kind and d["year"] > 2010]
+        assert len(own) >= least, (kind, own)
+        assert not [n for n in own if n not in CLASSES and n != "van"]
+
+
 @pytest.mark.parametrize("name", [f.stem for f in sorted(KIT.glob("w_*.bin"))])
 def test_tyres_are_round(name):
     """No flat on the tread that shows: between two corners it lies less than three millimetres inside the circle."""
