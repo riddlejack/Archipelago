@@ -76,7 +76,9 @@ def _peaks(frame):
     return out
 
 
-def _query(ty, frame, half, idx, classes=None):
+def _query(ty, frame, half, idx, classes=None, taller=None):
+    if taller:
+        return []
     if classes and "peak" in classes:
         return _peaks(frame)
     box = shapely.box(-half, -half, half, half)
