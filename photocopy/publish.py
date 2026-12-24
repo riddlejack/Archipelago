@@ -197,10 +197,13 @@ def make(q: dict, home: Path, out: Path, patience: float = PATIENCE):
     cmd += [f"--when={v['when']}"] if "when" in v else []
     cmd += [f"--bearing={v['bearing']}"] if "bearing" in v else []
     try:
-        got = subprocess.run(cmd, env={**os.environ, "PHOTOCOPY_EARTH": str(home.resolve())}, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=patience,
+        got = subprocess.run(cmd, env={**os.environ, "PHOTOCOPY_EARTH": str(home.resolve()), "PHOTOCOPY_THOROUGH": "1"}, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=patience,
                              cwd=Path(__file__).resolve().parent.parent)
     except subprocess.TimeoutExpired:
         raise Cannot(f"it was not built within {patience / 60:.0f} minutes") from None
+    for line in got.stdout.splitlines():
+        if line.startswith("    | no "):  # it stands without something that belongs to it
+            print(line, file=sys.stderr)
     if got.returncode:
         raise Cannot("\n".join(["it could not be built:", *(f"    | {line}" for line in got.stdout.strip().splitlines()[-12:])]))
 
