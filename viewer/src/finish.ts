@@ -138,8 +138,8 @@ export interface Finish {
   readonly spec: Required<FinishSpec>;
   /** 0..1, another each frame: turns the gather's noise, for a picture built up over frames. 0: it stands still. */
   readonly phase: { value: number };
-  /** In stops from the middle: the mean of the land as the sun and sky light it (`over`), its brightest tenth (`best`), and the mean light a camera would gather from it, with its shade on (`fill`); the sky counts as the middle. */
-  meter: (renderer: WebGPURenderer) => Promise<{ over: number; best: number; fill: number }>;
+  /** In stops from the middle: the mean of the land as the sun and sky light it (`over`), its brightest tenth (`best`), and the mean light a camera would gather from it, with its shade on (`fill`); the sky counts as the middle. `lost`: how many stops of light the shade takes off, one place with another. */
+  meter: (renderer: WebGPURenderer) => Promise<{ over: number; best: number; fill: number; lost: number }>;
   dispose: () => void;
 }
 
@@ -571,16 +571,18 @@ export function makeFinish(scenePass: PassNode, camera: Camera, given: FinishSpe
       // WebGPU fills every row up to 256 bytes, but the last: so not the whole length by the number of rows
       const row = (px.length - w * 4) / Math.max(1, h - 1);
       const middle = Math.log2(spec.middle);
-      const all: number[] = [], seen: number[] = [];
+      const all: number[] = [], seen: number[] = [], less: number[] = [];
       for (let y = 2; y < h; y += 5) for (let x = 2; x < w; x += 5) {
         const o = y * row + x * 4, v = DataUtils.fromHalfFloat(px[o + 3]) - middle;
         all.push(v);
-        seen.push(2 ** Math.min(v + DataUtils.fromHalfFloat(dim[o]), 1.5));
+        const lost = DataUtils.fromHalfFloat(dim[o]);
+        seen.push(2 ** Math.min(v + lost, 1.5));
+        less.push(lost);
       }
-      if (!all.length) return { over: 0, best: 0, fill: 0 };
+      if (!all.length) return { over: 0, best: 0, fill: 0, lost: 0 };
       all.sort((a, b) => a - b);
       const at = (q: number): number => all[Math.floor(q * (all.length - 1))], mean = (l: number[]): number => l.reduce((a, b) => a + b, 0) / l.length;
-      return { over: mean(all), best: (at(0.9) + at(0.95)) / 2, fill: Math.log2(mean(seen)) };
+      return { over: mean(all), best: (at(0.9) + at(0.95)) / 2, fill: Math.log2(mean(seen)), lost: mean(less) };
     },
     dispose: () => {
       for (const t of targets) t.dispose();
