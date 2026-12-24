@@ -965,6 +965,9 @@ def _tile(w, r, rock: Rock, tint, x0: float, z0: float, side: float, v: float, l
         cap = np.where(stack[0][I[0], I[2]], stack[3][I[0], I[2]] + .5, cap)
     worn = np.clip((cap - py) / 2.2, 0, 1)  # weather rounds the brink
     out = out * (.3 + .7 * worn) + .3 * (1 - worn)
+    if r == 0:
+        room = g.sample(_about(w, r, s, "room"), X, Z)[I[0], I[2]]
+        out = np.where(out > .2, .2 + (out - .2) * room, out)
     eaten = 0
     if not isinstance(bite, int):
         top, foot = (g.sample(_about(w, r, s, q), X, Z)[I[0], I[2]] for q in ("high", "low"))
@@ -1074,6 +1077,15 @@ def _about(w, r, s: float, what: str) -> np.ndarray:
         elif what == "sheer":  # how upright the wall by each cell is, whichever side of its brink the cell lies
             a = np.clip((ndimage.maximum_filter(np.hypot(*np.gradient(h, c)), int(1.5 / c) * 2 + 1) - 1.6) / 1.2, 0, 1)
             a = ndimage.gaussian_filter(a, 1.5 / c)
+        elif what == "room":  # how much of its relief a wall has room for: the walls of a cleft a few metres wide would swell until they met
+            k = int(round(24 / c)) * 2 + 1
+            floor = ndimage.minimum_filter(h, k)
+            low = h < floor + .35 * (ndimage.maximum_filter(h, k) - floor)
+            wide = ndimage.distance_transform_edt(ndimage.distance_transform_edt(low) * c <= 7) * c <= 9.5  # what a disc of 14 m across can lie in, and the corners it does not reach
+            a = np.where(ndimage.distance_transform_edt(~(low & ~wide)) * c < 5, .25, 1)
+            if r == 0 and w.data.get("cut"):  # nor does rock swell over the edge of what people cut into it
+                a = np.where(ndimage.distance_transform_edt(surface.rasterize([(q, 1) for q in w.data["cut"]], grid(w, r)) == 0) * c < 2.5, .1, a)
+            a = ndimage.gaussian_filter(a, 1.5 / c)
         elif what == "cap":
             k = int(round(2.4 / c))  # (what a slope climbs behind a point is no brink over it)
             j, i = np.mgrid[-k:k + 1, -k:k + 1]
@@ -1082,6 +1094,12 @@ def _about(w, r, s: float, what: str) -> np.ndarray:
             a = ndimage.gaussian_filter((ndimage.minimum_filter if what == "low" else ndimage.maximum_filter)(h, int(14 / c) * 2 + 1), 3 / c)
         _cache[k] = a
     return a
+
+
+def _room(w):
+    """How much of its relief a wall of the near ring has room for, asked at any place."""
+    g, a = grid(w, 0), _about(w, 0, _own(w, 0), "room")
+    return lambda x, z: np.where(g.contains(x, z, 2), g.sample(a, x, z), 1)
 
 
 def _own(w, r) -> float:
@@ -1371,7 +1389,7 @@ def skin(w, log=None) -> None:
     with ThreadPoolExecutor(4) as ex:
         tiles = [q for q in ex.map(one, zip(jobs, v)) if q is not None]
     if rock.stone is None:  # (what was photographed breaks as it does there)
-        was, tiles = tiles, blocks.set_out(tiles, rock.lie, None if rock.lie or rock.courses < .1 else rock.dip)
+        was, tiles = tiles, blocks.set_out(tiles, rock.lie, None if rock.lie or rock.courses < .1 else rock.dip, _room(w))
         _give_way(w, was, tiles)
         w.data["blocks"] = True
     if w.data.get("bigwalls"):
@@ -1552,7 +1570,7 @@ def pack(w, out) -> dict | None:
     if not tiles:
         return None
     rock = w.data["rock"]
-    meta, pos, nor, quad, way, who = [], [], [], [], [], []
+    meta, pos, nor, quad, way, who, wears = [], [], [], [], [], [], []
     for at, N, C, A, Q in tiles:
         lo, hi = at.min(0), at.max(0)
         step = float(max((hi - lo).max(), .01)) / 65535
@@ -1568,11 +1586,12 @@ def pack(w, out) -> dict | None:
             one, two, much = panels.who(rock.stone.get("panels"), at[o, 0], at[o, 2], nx, nz)
             way.append(np.rint(np.column_stack([nx, nz, A[o, 1], much]) * 127).astype(np.int8))
             who.append(np.column_stack([one, two]))
+            wears.append(np.where(much < .5, one, two))
         quad.append(np.diff(rank[Q].ravel(), prepend=0).astype(np.int32))
     P, I = np.vstack(pos), np.concatenate(quad)
     split = lambda a: np.concatenate([(a >> 8).astype(np.uint8).T.ravel(), (a & 255).astype(np.uint8).T.ravel()])
     _cache.clear()
-    stone = strata.pack(w, out) if rock.stone is not None else None
+    stone = strata.pack(w, out, (np.vstack([at[_order(len(at), Q)] for at, _, _, _, Q in tiles]), np.concatenate(wears))) if rock.stone is not None else None
     if stone:
         stone["way"] = out.bin("c_way", np.vstack(way).T)
         if "walls" in stone:

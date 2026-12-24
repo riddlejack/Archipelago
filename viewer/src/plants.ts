@@ -246,7 +246,7 @@ export class Plants {
     }
     const leaf = d.bushes.find((b) => b.form !== 'sage')?.leaf ?? [0.04, 0.07, 0.02];
     this.kind('litter', 12, [1, 1, 1], null, { per: { [FOREST]: 0.55 }, h: [0.75, 1.35], reach: 38, slope: 44, clear: 0.4 });
-    if (d.bushes.some((b) => DRY.includes(b.form))) this.kind('duff', 16, [1, 1, 1], null, { per: { 14: 1e-9 }, h: [0.75, 1.35], reach: 34, slope: 44, clear: 0.4 });
+    if (d.bushes.some((b) => DRY.includes(b.form))) this.kind('duff', 16, [1, 1, 1], null, { per: { 14: 1e-9 }, h: [0.75, 1.35], reach: 15, slope: 44, clear: 0.4 });
     this.kind('sapling', 14, leaf, null, { per: { [FOREST]: 0.035 }, h: [0.6, 2.6], reach: 120 });
     this.byHand = (d.set?.at ?? []).map(([k, ...at]) => [k + this.kinds.length, ...at]);
     d.set?.kinds.forEach((b, i) => this.kind(b.form, 311 + i * 23, b.colour ?? b.leaf, b.bloom ?? null, { per: {}, h: b.h, wide: b.colour ? undefined : b.wide, slope: 70, reach: b.form === 'jam' ? 420 : b.form === 'driftwood' ? 200 : 90, clear: 0 }, b.colour ? (b as Bloom) : undefined, b.brush && { doc: b.brush, cells: this.cells.get(b.brush.file)! }, true));
@@ -380,14 +380,14 @@ export class Plants {
       if (c < 0 || (g.slope(x, z) > (broad ? 2.6 : K.slope) && !(K.bush && rim(x, z)))) return; // what was measured stands there, however steep
       if (K.bush && !shown && raw(x, z) && !rim(x, z)) return;
       const gale = shown || broad || K.form === 'litter' ? 0 : g.blown(x, z); // the wind off the sea keeps it low, and it spreads instead
-      h *= 1 - 0.74 * gale;
+      h *= 1 - (K.bush ? 0.64 : 0.74) * gale;
       const top = shown ? 9 : this.under(x, z);
       if (h > top) { if (top < 0.6 * Math.min(h, K.h[0]) || top < 0.15) return; h = top; }
       // of the ways this form was grown, one that is as broad for its height
       const as = broad / 2 / h, ways = K.plants, wide = (w: number) => this.herbs.plants[w].radius;
       const miss = (v: number, i: number) => (as ? Math.abs(Math.log(wide(v) / as)) : 0) + (this.herbs.plants[v].tall ? 0.8 * Math.abs(Math.log(h / this.herbs.plants[v].tall)) : 0) + ((turn * (i * 7 + 3)) % 1) * (as ? 0.15 : 0.45);
       const w = ways.map((v, i) => [miss(v, i), v]).reduce((a, b) => (b[0] < a[0] ? b : a))[1];
-      const by = as ? Math.min(1.35, Math.max(0.85, as / wide(w))) : K.wide * (0.88 + r() * 0.3) * (1 + (K.bush ? 0.8 : 0.25) * gale);
+      const by = as ? Math.min(1.35, Math.max(0.85, as / wide(w))) : K.wide * (0.88 + r() * 0.3) * (1 + (K.bush ? 0.45 : 0.25) * gale);
       if (Math.hypot(x, z) < K.clear + (h > 0.4 && K.form !== 'thistle' ? h * wide(w) * by * 0.9 : 0)) return;
       // a verge is cut back before it hangs over the road
       if (h > 0.5 && !shown) for (let q = 0; q < 8; q++) { const a = q * 0.785, l = Math.max(0.5, h * wide(w) * by * 0.8); if (g.classAt(x + Math.cos(a) * l, z + Math.sin(a) * l) === ASPHALT) return; }
@@ -399,7 +399,7 @@ export class Plants {
       out[k].push(x, g.height(x, z) + (K.form === 'litter' ? 0.035 : -0.02 * h), z, h, spin, by, 0.86 + r() * 0.28, w, g.height(x + 0.5, z) - g.height(x - 0.5, z), g.height(x, z + 0.5) - g.height(x, z - 0.5));
       // what it has dropped lies under it, and trails off to the side that the wind blows to
       const lost = this.kinds.findIndex((q) => q.form === 'duff');
-      if (lost < 0 || !K.bush || !K.dry || h < 0.3 || [GRASS, FOREST].includes(c)) return;
+      if (lost < 0 || !K.bush || !K.dry || h < 0.3 || gale > 0.12 || [GRASS, FOREST].includes(c)) return;
       const own = mulberry(Math.round(x * 100) * 7919 + Math.round(z * 100));
       for (let n = 0; n < 2; n++) {
         const L = this.kinds[lost], size = Math.min(1.5, h * wide(w) * by * (1.5 - 0.5 * n)), off = h * wide(w) * by * n * (0.8 + own() * 0.5), a = 0.6 + (own() - 0.5) * 0.9, u = x + Math.cos(a) * off, v = z + Math.sin(a) * off;
@@ -429,7 +429,7 @@ export class Plants {
         // young willow comes in as the bar settles; brush stands thickest where the picture from above is darkest
         const more = K.fed ? Math.min(1, Math.max(0, (g.feed(x, z) - K.fed[0]) / (K.fed[1] - K.fed[0]))) ** 0.7 * (K.per[c] === K.most ? 1 : 0.6) : c === GRAVEL && K.bush && !K.wet ? Math.min(1, Math.max(0, (g.feed(x, z) - 0.7) * 3)) : K.seen || MATS.includes(K.form) ? g.shade(x, z) : K.form === 'twigs' || K.form === 'stems' ? 0.35 + 1.5 * Math.exp(-w / 12) : 1; // by a shore the wind keeps the snow thin
         const held = K.bush && !K.dry && !K.wet && !K.fed ? this.holds(k, x, z, c) : 1;
-        if (a * K.most * heath > per * (like + (1 - like) * Math.min(0.8, cut * 2)) * more * held * (1 + (heath > 1 ? 5 : 1.5) * gale) * (K.dry ? 1 - 0.95 * g.green(x, z) : 1)) continue;
+        if (a * K.most * heath > per * (like + (1 - like) * Math.min(0.8, cut * 2)) * more * held * (1 + (heath > 1 ? 4.5 : 1.5) * gale) * (K.dry ? 1 - 0.95 * g.green(x, z) : 1)) continue;
         put(k, x, z, short ? (K.dry ? 0.32 + 0.48 * s : 0.2 + 0.24 * s) : // (a laser goes through a sagebrush more often than not)
           (K.h[0] + (K.h[1] - K.h[0]) * Math.min(1, s * s * 0.65 + Math.max(0, d - 0.2) * 0.5)) * (K.fed && c === GRAVEL ? 0.16 + 0.6 * more ** 3 : 1), r); // (on bare stones they are this year's seedlings)
       }

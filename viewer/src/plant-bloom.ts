@@ -80,7 +80,7 @@ export function wildflower(b: Bloom, seed: number): Grown {
             const out = d.clone().addScaledVector(ax, pod ? 0.9 + r() * 0.5 : 0.35 + (1 - open) * 1.8 + r() * 0.2).normalize(), face = ax.clone().addScaledVector(out, -ax.dot(out)).addScaledVector(d, 0.2).normalize(), side = out.clone().cross(face).normalize(), c = pod ? scale(POD, 0.75 + r() * 0.5) : mixed(BUD, scale(own, 0.78 + r() * 0.5, (r() - 0.5) * 0.16), open);
             g.group(0.03 + ((k * 0.37 + q * 0.61) % 1) * 0.55, at);
             if (!pod && open > 0.25) { // it stands out from the stem and looks away from it: its banner up, pale, and its wings below, deep
-              const up = ax.clone().addScaledVector(d, 0.55 + gauss(r) * 0.2).normalize(), w = up.clone().cross(d).normalize(), lip = scale(own, 0.62 + r() * 0.3, (r() - 0.5) * 0.16), pale = mixed(own, [.62, .56, .62], (0.45 + r() * 0.4) * open);
+              const up = ax.clone().addScaledVector(d, 0.55 + gauss(r) * 0.2).normalize(), w = up.clone().cross(d).normalize(), lip = scale(own, 0.62 + r() * 0.3, (r() - 0.5) * 0.16), pale = mixed(own, [.54, .47, .62], (0.38 + r() * 0.34) * open * (0.35 + 0.65 * some));
               g.card(at.clone().addScaledVector(d, S * 0.40 * open).addScaledVector(up, -l * 0.62), up.multiplyScalar(l * 1.24), w.multiplyScalar(l * 0.56), PEA, d.clone().addScaledVector(ax, 0.45).normalize(), lip, 0.95, pale, 0.7);
               continue;
             }

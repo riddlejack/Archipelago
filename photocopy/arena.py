@@ -398,6 +398,8 @@ class Arena:
                     w, d = r * 1.42, r * 1.45
                     self.block([tuple(c - t * w - inn * d), tuple(c + t * w - inn * d), tuple(c + t * w + inn * .3), tuple(c - t * w + inn * .3)], y0, base)
                 o.column(M, tuple(c), base, y1 - e, r, ORDERS[min(i, 2)], d=(-inn[1], inn[0]), start=g, sweep=math.pi, fine=False)
+                if i:
+                    self.capital(c, inn, y1 - e, r, i == 1)
             self.wear(self.stone)
             self.runs(high if i > 1 else up, lambda k: .95 if wild[k, 4 + i % 4] > .06 else .55, y1 - e, e)
         if attic:
@@ -409,6 +411,29 @@ class Arena:
                 self.wear(self.pale)
                 for w, d, a, b in ((.66, .52, 0, 1.25), (.46, .30, 1.25, attic - 2.35), (.60, .42, attic - 2.35, attic - 1.5)):
                     self.block([tuple(c - t * w - inn * d), tuple(c + t * w - inn * d), tuple(c + t * w + inn * .2), tuple(c - t * w + inn * .2)], y0 + a, y0 + b)
+
+    def capital(self, c, inn, top: float, r: float, ionic: bool) -> None:
+        """What tells one storey's order from the next at a glance: two scrolls, or two rows of plain leaves, as the masons left them here."""
+        M, t = self.M, np.array([-inn[1], inn[0]])
+        at = lambda u, out, y: tuple(np.insert(c + t * u - inn * out, 1, y))
+        if ionic:
+            R = r * .52
+            for s in (-1, 1):
+                ring = [(s * r * 1.02 + R * math.cos(a), top - r * .62 + R * math.sin(a)) for a in np.arange(8) * math.pi / 4]
+                front, back = [at(u, r * 1.22, y) for u, y in ring], [at(u, 0, y) for u, y in ring]
+                inside = at(s * r * 1.02, r * .5, top - r * .62)
+                o.pane(M, front, BLANK, inside)
+                for k in range(8):
+                    o.pane(M, [front[k], front[k - 1], back[k - 1], back[k]], BLANK, inside)
+            return
+        for low, high, wide, many in ((1.95, 1.05, .62, (-60, 0, 60)), (1.35, .30, .66, (-32, 32))):
+            for a in np.radians(many):
+                n, u = np.array([math.sin(a), math.cos(a)]), np.array([math.cos(a), -math.sin(a)])
+                q = lambda side, out, y: at(n[0] * out * r + u[0] * side * r, n[1] * out * r + u[1] * side * r, top - y * r)
+                w = wide / 2
+                o.pane(M, [q(-w, .95, low), q(w, .95, low), q(w * .8, 1.16, high + .12), q(-w * .8, 1.16, high + .12)], BLANK, q(0, 0, low))
+                o.pane(M, [q(-w * .8, 1.16, high + .12), q(w * .8, 1.16, high + .12), q(w * .55, 1.42, high), q(-w * .55, 1.42, high)], BLANK, q(0, 0, 2.6))
+                o.pane(M, [q(-w * .55, 1.42, high), q(w * .55, 1.42, high), q(w * .5, 1.05, high - .06), q(-w * .5, 1.05, high - .06)], BLANK, q(0, 1.2, 3))
 
     def age(self, ruin: float, r1: float) -> None:
         """What two thousand years did to its colours, laid on corner by corner: soot where rain never comes, stone that was put back paler, brick patched with

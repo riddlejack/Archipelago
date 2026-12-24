@@ -94,7 +94,7 @@ UNRIVETED = (*STONES, K.CONCRETE, K.SLATE, K.WOOD, K.BRICK, K.PLASTER)
 DRESSED = {K.MARBLE, K.CARVED, K.LICHEN}  # looks that only a wall's faces wear, not a member's
 PLANS = {"round": [(math.cos(a), math.sin(a)) for a in np.linspace(0, 2 * math.pi, 49)[:-1]], "square": [(-1, -1), (1, -1), (1, 1), (-1, 1)]}
 MOST, TIMES, PIECES = 160, 200, 60_000  # parts to a thing, times a part may be repeated, triangles to a thing (a member counts for twelve)
-KEPT: ContextVar[float] = ContextVar("kept", default=1.0)  # how far over the limits a thing may go: 1.4 for what was let in once, for a column or a capital may have been drawn finer since
+KEPT: ContextVar[float] = ContextVar("kept", default=1.0)  # how far over the limits a thing may go: 1.4 for what was let in once, for a column or a capital may have been drawn finer since; endless where it is only listed
 SHOWS = {"faces": 6}  # what a screen may show: the shape of board in screens.ts that shows it
 FLAGS = {p.stem for p in (Path(__file__).parent / "web" / "flags").glob("*.webp")} | {p.stem for p in (Path(__file__).parents[1] / "viewer" / "public" / "flags").glob("*.webp")}  # whose flags there are
 SAYINGS = {"天下為公": paifang.WORDS}  # the few that gates all over the world bear; each character's strokes
@@ -257,6 +257,8 @@ def check(parts) -> list[dict]:
                     (need | can)[k](v)
                 except No as e:
                     raise No(f"{i + 1}: {k} {e}") from None
+    if KEPT.get() == math.inf:  # only listed, not drawn: earth.listed
+        return parts
     much, b, _ = measured(parts)
     if much > most(parts) * KEPT.get():
         raise No(f"come to more than {most(parts):,} triangles")
@@ -687,7 +689,7 @@ def _beam(M: K.Kit, a, b, wide: float, deep: float) -> None:
         o.pane(M, [e - side - up, e + side - up, e + side + up, e - side + up], BLANK, m)
 
 
-def _part(p: dict) -> K.Kit:
+def _part(p: dict, plain: bool = False) -> K.Kit:
     stuff = STUFF[p["of"]]
     if stuff == K.STOREYS and p.get("front"):
         stuff = K.Front(**p["front"])
@@ -718,7 +720,7 @@ def _part(p: dict) -> K.Kit:
         line = o.onion_profile(r, at[1], h) if shape == "onion" else [(r * (1 - k) ** .62, at[1] + h * k) for k in np.linspace(0, 1, 12)] if shape == "pointed" else o.dome_profile(r, at[1], h, 12)
         o.lathe(M, own, line, o.sides_for(r) if r < 6 else 48, BLANK, sweep=o.TAU, crease=1.2)
     elif s == "column":
-        o.column(M, own, at[1], at[1] + float(p["tall"]), float(p["wide"]) / 2, p.get("order", "doric"), fine=p.get("times", {}).get("n", 1) <= 6)
+        o.column(M, own, at[1], at[1] + float(p["tall"]), float(p["wide"]) / 2, p.get("order", "doric"), fine=not plain and p.get("times", {}).get("n", 1) <= 6)
     elif s == "amphitheatre":
         own = tuple(float(v) for v in p.get("at", (0, 0)))
         arena.build(M, p)
@@ -842,11 +844,19 @@ def make(parts: list[dict]) -> K.Kit:
 @lru_cache(256)
 def _make(parts: str) -> K.Kit:
     """(a world asks for its things several times: what they weigh, what they cover, what they stand on)"""
-    out, parts = K.Kit(), json.loads(parts)
+    parts = json.loads(parts)
+    out = _put_together(parts)
+    if weight(out) > most(parts) and any(p["is"] == "column" for p in parts):  # too much with every leaf of its capitals: then as they are in a long row
+        out = _put_together(parts, plain=True)
+    return out
+
+
+def _put_together(parts: list[dict], plain: bool = False) -> K.Kit:
+    out = K.Kit()
     for p in parts:
         if p["is"] == "ground":  # it shapes the land itself (`floors`)
             continue
-        one, t = _part(p), p.get("times")
+        one, t = _part(p, plain), p.get("times")
         n = min(int(t["n"]), TIMES) if t else 1
         if weight(out) + n * weight(one) > 1.4 * most(parts):
             out.T += [(0, 0, 0)] * (2 * most(parts))
@@ -890,6 +900,8 @@ def lands(w) -> None:
                     if g.contains(x, z, 0):
                         line = shapely.Polygon([(x + a, z + b) for a, b in (_turned(*q, float(t.get("turn", 0))) for q in p["line"])])
                         _level(w, g, line, _base(w, x, z) + float(p["foot"]), float(p.get("soft", 3)), float(p.get("wild", 0)), p.get("only"), i)
+                        if float(p.get("soft", 3)) <= 1 and not p.get("wild"):
+                            w.data.setdefault("cut", []).append(line)  # no edge of nature's: the rock beside it was cut too
                         shaped.append(str(t["thing"]))
             except (No, KeyError, TypeError, ValueError):
                 break  # `stand` says what is wrong with it
