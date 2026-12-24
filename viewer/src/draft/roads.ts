@@ -29,7 +29,7 @@ export type Roads = Part & { /** what it adds to the files when it is told the g
 /** How this town does it, out of how its country does: a council lays most of its streets without cars in one stone, and does not change it at every corner.
  *  Where pavements are of concrete blocks a new promenade is too: setts are for the old towns there. */
 const townly = (h: Habit, plot: Plot): Habit => {
-  const blocks = !plot.old && [...h.walk].sort((a, b) => b[1] - a[1])[0]?.[0] === 5, foot = h.foot.map(([stone, w]): [number, number] => [blocks && stone === 3 ? 5 : stone, w]), laid = foot.filter((q) => q[0] !== 4), all = laid.reduce((a, q) => a + q[1], 0);
+  const blocks = !plot.old && h.walk.reduce((a, q) => a + (q[0] === 5 ? q[1] : 0), 0) > 0.3 * h.walk.reduce((a, q) => a + q[1], 0), foot = h.foot.map(([stone, w]): [number, number] => [blocks && (stone === 3 || stone === 6) ? 5 : stone, w]), laid = foot.filter((q) => q[0] !== 4), all = laid.reduce((a, q) => a + q[1], 0);
   if (!laid.length) return { ...h, foot };
   const [ex, ez] = plot.frame.corner, main = pick(plot.old && laid.some((q) => q[0] !== 5 && q[0] !== 0) ? laid.filter((q) => q[0] !== 5 && q[0] !== 0) : laid, dice(Math.floor(ex / 1500), Math.floor(ez / 1500), 'stone'));
   return { ...h, one: plot.old, foot: [...foot.filter((q) => q[0] === 4), [main, 0.88 * all], ...laid.map(([stone, w]): [number, number] => [stone, 0.12 * w])] };
@@ -212,7 +212,9 @@ function views(plot: Plot, on: Road[], houses: Houses, wet: (x: number, z: numbe
   for (const { r, l, s, kind } of maybe.sort((a, b) => b.kind - a.kind).slice(0, 220)) {
     const m = l.at(s);
     for (const way of [1, -1]) {
-      const u = l.way(s, 3).map((v) => v * way), cars = CARRIAGE.has(r.cls), t = cars ? Math.max(0.9, r.kerbed ? r.w / 2 + 1.4 : r.w / 2 - 0.7) : 0, x = m[0] - u[1] * t * (cars ? 1 : 0), z = m[1] + u[0] * t * (cars ? 1 : 0);
+      const u = l.way(s, 3).map((v) => v * way), cars = CARRIAGE.has(r.cls), aside = r.w / 2 + 0.6, room = !r.kerbed && !inside(m[0] - u[1] * aside, m[1] + u[0] * aside) && houses.wall(m[0] - u[1] * aside, m[1] + u[0] * aside, 1.1) >= 0.9;
+      // (where there is no kerb one steps out of the cars' way as far as the walls let one)
+      const t = cars ? Math.max(0.9, r.kerbed ? r.w / 2 + 1.4 : room ? aside : r.w / 2 - 0.7) : 0, x = m[0] - u[1] * t * (cars ? 1 : 0), z = m[1] + u[0] * t * (cars ? 1 : 0);
       if (inside(x, z) || wet(x, z) || driven(x, z, r.kerbed) || houses.wall(x, z, 1.1) < 0.8) continue;
       // how far one sees that way, a little to the left and right of it too, and whether houses line it
       const c = Math.cos(0.12), e = Math.sin(0.12), far = Math.min(clear(x, z, u[0], u[1]), 1.5 * clear(x, z, u[0] * c - u[1] * e, u[1] * c + u[0] * e) + 30, 1.5 * clear(x, z, u[0] * c + u[1] * e, u[1] * c - u[0] * e) + 30);
