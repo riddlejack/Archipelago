@@ -1288,6 +1288,11 @@ def hung(w) -> np.ndarray | None:
     clump = ndimage.gaussian_filter(rng.standard_normal(h.shape), 2.5 / g.cell)
     lush = np.maximum(lush, np.median(lush[face]))  # (round the walls under a town it saw roofs)
     likely = np.interp(lush, [.35, .75], [0, 1]) * np.interp(slope, [.7, 1.5, 2.6], [.34, .2, .03]) * np.interp(hollow, [-.6, .6], [.4, 1.7]) * np.interp(clump / max(float(clump.std()), 1e-6), [-.2, .7], [.05, 1.6])
+    # (its upper third is grown over from the land behind the brink, down every ledge; lower the rock is bare)
+    wide = int(30 / g.cell) | 1
+    top, low = ndimage.gaussian_filter(ndimage.maximum_filter(h[::4, ::4], wide // 4 | 1), 2), ndimage.gaussian_filter(ndimage.minimum_filter(h[::4, ::4], wide // 4 | 1), 2)
+    share = np.kron((h[::4, ::4] - low) / np.maximum(top - low, 4), np.ones((4, 4), np.float32))[:h.shape[0], :h.shape[1]]
+    likely = likely * np.interp(ndimage.gaussian_filter(share, 4), [.35, .6, .8], [.7, 1.2, 3.2])
     if sea is not None and sea.any():  # (nothing with leaves stands in the spray)
         likely = likely * np.interp(h + w.origin_elevation, [6, 16], [0, 1])
     return face & (rng.random(h.shape) < likely)
