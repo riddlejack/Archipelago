@@ -43,6 +43,8 @@ export interface WaterDoc {
   /** `sea`: which of the ring's water is the sea's: a map of it, or 1 for all and 0 for none. */
   maps: ({ file: string; n: number; sea?: string | number } | null)[];
   reach: number;
+  /** how steeply what stands past the water rises from it, radians, where that is much */
+  over?: number;
   falls?: FallsDoc;
 }
 
@@ -203,6 +205,7 @@ export class Water {
     const w = new Water(doc, sky, renderer), d = doc.water as WaterDoc | undefined;
     if (doc.springs) { w.springs = new Springs(doc.springs, sky, (at) => w.away(at), await Weave.load(new Source(''))); w.group.add(w.springs.group); }
     if (!d?.maps) return w;
+    w.glass.over = d.over ?? w.glass.over;
     const maps = await Promise.all(d.maps.map(async (m) => {
       if (!m) return null;
       const p = new Uint8Array(await src.bin(m.file)), k = m.n * m.n, out = new Uint8Array(k * 4);
@@ -668,7 +671,7 @@ out.assign(vec3(e.at, 1));
         brisk.assign(smoothstep(0.15, 0.8, v).mul(K.runs));
         stir.assign(smoothstep(0.42, 0.68, boil).mul(1.05).add(smoothstep(0.52, 0.66, carried(43, 0.2)).mul(0.5)).add(0.4)); // sparks gather where the water wells up
         const lanes = smoothstep(0.40, 0.60, texture(noiseTexture(), vec2(shore.div(31), dot(P.xz, vec2(0.7, 0.7)).div(230)).add(boil.mul(0.06))).r.mul(0.6).add(carried(43, 0.2).mul(0.4))).mul(1.25).add(0.3).toVar(); // slicks and ruffled water lie side by side, drawn out along the banks
-        const quick = v.mul(0.058).add(0.014).add(rapid.mul(0.16)).mul(boil.mul(1.5).add(0.25)).mul(mix(float(1), lanes, 0.6)).mul(smoothstep(0.1, 2.5, shore).mul(0.7).add(0.3)).mul(K.runs).add(pound.mul(0.2)).toVar();
+        const quick = v.mul(0.058).add(v.mul(0.3).min(0.014)) /* (one that is held behind a lock has only the wind's ripples, and towers and boats lie in it as broken streaks) */.add(rapid.mul(0.16)).mul(boil.mul(1.5).add(0.25)).mul(mix(float(1), lanes, 0.6)).mul(smoothstep(0.1, 2.5, shore).mul(0.7).add(0.3)).mul(K.runs).add(pound.mul(0.2)).toVar();
         for (const [f, w, o] of [[f0, oneMinus(k0), 0], [f1, k0, 7.3]] as [N, N, number][]) {
           const d = flow.mul(f.sub(0.5)).mul(T).add(o);
           put(this.chop(P.xz.add(bend.mul(0.3)), 19, 1.7, d.mul(1.5), lanes.sub(0.3).mul(0.08).mul(w).mul(smoothstep(0.1, 0.6, v)).mul(smoothstep(1, 6, shore)).mul(K.runs), px)); // long low swells of the current, which are what shows of it from afar

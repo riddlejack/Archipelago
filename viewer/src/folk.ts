@@ -7,7 +7,7 @@ import type { CrushDoc } from './crush';
 /** Kinds of doing. `where` in a spot is points, an area or a line, whichever that doing needs. */
 export type Doing =
   // still, at points: [x, z, yaw]
-  | 'bench' | 'cafe' | 'wait' | 'photo' | 'look' | 'fish' | 'stall' | 'queue' | 'talk' | 'pray' | 'camp' | 'perform' | 'guard' | 'sit' | 'steps' | 'terrace'
+  | 'bench' | 'cafe' | 'wait' | 'photo' | 'look' | 'fish' | 'stall' | 'queue' | 'talk' | 'pray' | 'camp' | 'perform' | 'guard' | 'sit' | 'steps' | 'terrace' | 'keep'
   // anywhere in an area
   | 'sunbathe' | 'swim' | 'wade' | 'paddle' | 'surf' | 'picnic' | 'play' | 'football' | 'basketball' | 'tennis' | 'golf' | 'farm' | 'herd' | 'market' | 'stroll' | 'ski' | 'skate' | 'dig' | 'exercise'
   // along a line
@@ -88,6 +88,8 @@ export interface SpotDoc {
   road?: boolean;
   /** for 'steps': how high the lowest tread lies, how wide they are, how many, how much each climbs and goes back; `at` is the middle of the lowest one's front and the way down */
   flight?: [y: number, wide: number, n: number, up: number, run: number];
+  /** for 'keep': how high the floor is behind the counters; `at` is where whoever serves stands */
+  floor?: number;
   /** for 'terrace', round terraces one on another: how high the ground lies, how much of the top something stands on (radius), then of each how wide (radius) and how high it is; `at` is their middle */
   rings?: number[];
   /** and its stairs: which way each goes down, radians, and how wide it is */

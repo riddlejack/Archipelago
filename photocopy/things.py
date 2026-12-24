@@ -1621,6 +1621,20 @@ def grounds(w) -> list[tuple]:
     return out
 
 
+def mirrors(w) -> list:
+    """The outline of each large thing in polished steel, a sculpture's, as wide as it is: who stands close under its curve lies in it as a giant."""
+    out = []
+    for t in said(w):
+        if any(p.get("is") == "skin" and p.get("of") == "mirror" for p in t["parts"]):
+            try:
+                x, z = _spot(w, t)
+                M = moved(make([p for p in t["parts"] if p.get("of") == "mirror"]), float(t.get("turn", 0)), (x, 0, z))
+            except (KeyError, TypeError, ValueError):
+                continue  # `stand` says what is wrong with it
+            out.append(shapely.MultiPoint(_foot(M)).convex_hull)
+    return [q for q in out if q.area > 20]
+
+
 def covered(w, shape, name: str | None = None) -> bool:
     """Whether a thing stands in the place of this: a statue, a fountain or a pool of the map's, `name` as the map calls it."""
     at = shape.centroid  # (a map's point for a statue may lie a step before its foot)
