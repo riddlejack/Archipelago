@@ -413,6 +413,9 @@ def _choose(p: dict, height: float, area: float, where: str, rng, block: float, 
     if home and p.get("old_town"):  # within the walls all are the region's own, however high they climb the hill: no flats, no offices
         home = replace(home, high=home.high if home.high and home.high[0][0] == home.low[0][0] else home.low, most=max(home.most, 9), work=(), lone=())
         lone = False
+        if p["old_town"] == "stone":  # where the rock is at the door nearly every wall is of it
+            own = lambda kinds: tuple(q for q in kinds if FAMILIES[q[0]].skin in (RUBBLE, ASHLAR, DRYSTONE)) or kinds
+            home = replace(home, low=own(home.low), high=own(home.high))
     if home:
         low, high = (home.lone if lone else home.low), home.high
         lead = FAMILIES[low[0][0]]

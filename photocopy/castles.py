@@ -203,10 +203,12 @@ def old_town(w, raw) -> int:
     walls = [f.geom for f in w.data["near"].get("infrastructure", []) if f.props.get("class") == "city_wall"]
     if not 400 < sum(q.length for q in walls) < 9000:  # (a wall as long as Xi'an's has a city of today within it)
         return 0
+    from . import gothic
     rim, n = shapely.concave_hull(shapely.union_all(walls), ratio=.3).buffer(5), 0
+    of = "stone" if gothic.local(w, rim.centroid.x, rim.centroid.y) else True
     for i, (p, g, near, *rest) in enumerate(raw):
         if near and rim.contains(g.centroid):
-            raw[i] = ({**p, "old_town": True}, g, near, *rest)
+            raw[i] = ({**p, "old_town": of}, g, near, *rest)
             n += 1
     return n
 

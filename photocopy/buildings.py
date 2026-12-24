@@ -1857,6 +1857,8 @@ def raise_all(w, log) -> None:
         if not what:
             fam = fa.settle(fam, seed)
             fam = hang(fam, guess + (.9 if fam.cornice[1] > .45 else .45)) if near else fam
+        if p.get("old_town") and not what and poly.area < 700 and guess > (most := fam.gh + 3 * fam.fh) + 1 and not (p.get("range") or p.get("rampart") or p.get("castle")):
+            mean, guess = mean + guess - most, most  # nobody built flats inside a small town's wall: four floors, and under them the terrace they stand on
         stilts = None
         if near and not what and laser is None and (fam.legs or fam.shore) and len(xy) == len(g):
             others = [raw[k][1] for k in tree.query(poly, predicate="dwithin", distance=4) if raw[k][1] is not poly]
