@@ -1224,6 +1224,12 @@ def restand(w: World) -> None:
     _tops(w)
 
 
+def _parted(w: World) -> list[tuple]:
+    """Outlines and heights of the parts, lowest first, of buildings that skyline.py raises whole."""
+    low = {k for k, (_, h, _) in zip(w.data["footprint_keys"], w.data["footprints"]) if h <= 1.5}
+    return sorted(((f.geom, float(f.props["height"])) for f in w.data["near"].get("building_part") or [] if f.props.get("building_id") in low and (f.props.get("height") or 0) > 6), key=lambda q: q[1])
+
+
 def _tops(w: World):
     """Ground plus everything standing on it, for the solver and for sky visibility."""
     w.top = [a.copy() for a in w.ground]
@@ -1246,6 +1252,9 @@ def _tops(w: World):
                 roof = solid.roofs(np.asarray(mesh["position"], float), np.asarray(mesh["index"]).reshape(-1, 3), g)  # a tower on a house is no wider than it is
                 flat = np.where(np.isfinite(roof), np.minimum(roof, tops[lab]), tops[lab])
                 w.top[r] = np.where(lab > 0, np.maximum(w.top[r], flat), w.top[r])
+            if s is None and r == 0 and (high := _parted(w)):  # a cathedral that is raised whole from its parts leaves only its floor among the houses
+                on = surface.rasterize(high, g, np.float32)
+                w.top[r] = np.where(on > 0, np.maximum(w.top[r], on + w.ground[r]), w.top[r]).astype(np.float32)
         from . import things
         if (told := things.shell(w)) is not None:  # nobody finds the best view from inside a tower that was told in parts
             w.top[r] = np.fmax(w.top[r], solid.roofs(*told, g)).astype(np.float32)
