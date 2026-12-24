@@ -480,7 +480,7 @@ def things(w):
         crossed = over is not None and len(over.query(ln, predicate="crosses")) > 0
         fall = float(np.median(y1 - y0)) - (1.2 if under else 0)
         broad = far[0] if far else _broad(w, q, y1)
-        yield ln.buffer(.4, cap_style="flat", join_style="mitre"), {"line": q, "tops": y1, "broad": broad, "feet": y0, "kin": "quay", "tide": ships.water_at(w, ln.buffer(3)) if under else None, "rail": fall > RAIL and not crossed and (not way or bool(far)), "under": under, "embankment": True,
+        yield ln.buffer(.4, cap_style="flat", join_style="mitre"), {"line": q, "tops": y1, "broad": broad, "feet": y0, "kin": "quay", "tide": ships.water_at(w, ln.buffer(3)) if under else None, "rail": fall > RAIL and not crossed and (not way or bool(far)), "under": under, "embankment": True, "arcade": len(far) > 1,
                                                                       **({"stone": own or "#8f897d"} if village or own and crag is not None and _by(w.grids[0], crag, q) else {})}
 
 
@@ -565,12 +565,29 @@ def _vaults(j, M, ln, y1, y0) -> None:
                 o.opening(M, a, d, u, .16, foot + (top - foot) * .45, foot + (top - foot) * .45 + .2, 0, HOLE, frame=.03, proud=.02, sill=False)
 
 
+def _arcade(M, ln, y1, y0) -> None:
+    """A high wall under a path is a row of arches filled in: that takes less stone and stands as firm. Each is a round-headed niche."""
+    from . import ornament as o
+    run = np.r_[0, np.cumsum(np.hypot(*np.diff(ln, axis=0).T))]
+    at = lambda s: np.array([np.interp(s, run, ln[:, 0]), np.interp(s, run, ln[:, 1])])
+    n = int(run[-1] / 4.4)
+    for k in range(n):
+        s = run[-1] * (k + .5) / n
+        a, b, top = at(s - 1.3), at(s + 1.3), float(np.interp(s, run, y1))
+        low = float(np.interp([s - 1.3, s, s + 1.3], run, y0).max())
+        if top - low < 3.3 or np.hypot(*(b - a)) < 2.5:
+            continue  # (nor does an arch go round a corner)
+        d = (b - a) / np.hypot(*(b - a))
+        bulge = max(float((at(s + q) - a) @ np.array(o.out(d))) for q in (-.6, 0, .6))
+        o.opening(M, tuple(a + np.array(o.out(d)) * (.25 + max(bulge, 0))), d, 1.3, 2.4, max(low + .2, top - 4.3), top - .75, 2, frame=.24, proud=.05, sill=False, hollow=True)
+
+
 def _railing(M, ln, y, crossed=False) -> None:
     """Posts, a hand rail and two bars, as they stand along any harbour; `crossed`: a white one with a cross in every bay, as round a square over the sea."""
     from .buildings import IRON, TRIM
     for i in range(len(ln) - 1):
         l = float(np.hypot(*(ln[i + 1] - ln[i])))
-        if l < .3:
+        if l < .3 or abs(y[i + 1] - y[i]) > .45 * l:  # (nobody leans on a wall's end that runs down to the water)
             continue
         d, n = (ln[i + 1] - ln[i]) / l, max(1, round(l / 1.7))
         for k in range(n):
@@ -600,6 +617,7 @@ def raise_wall(j, M, look, rng):
     from .spans import FLAGS
     ln, y1, y0 = j.tags["line"], np.asarray(j.tags["tops"]), np.asarray(j.tags["feet"])
     m = o.mitre(ln)
+    run = np.r_[0, np.cumsum(np.hypot(*np.diff(ln, axis=0).T))] + (j.seed % 100) * .9
     iron = j.tags["rail"] and j.family.skin == fa.RUBBLE  # over rough stone people put up a railing; a parapet is for a quay of cut blocks
     rail = .92 if j.tags["rail"] and not iron else .06
     for half, back, a, b, kind in ((.25, .25, y0 - .9, y1 + rail - (.16 if rail > .5 else .22), BLANK), (.31, .31 if rail > .5 else .45, y1 + rail - (.16 if rail > .5 else .22), y1 + rail, TRIM)):
@@ -613,14 +631,15 @@ def raise_wall(j, M, look, rng):
             for i in range(len(ln) - 1):
                 q = [(U[i][0], b[i], U[i][1]), (U[i + 1][0], b[i + 1], U[i + 1][1]), (D[i + 1][0], b[i + 1], D[i + 1][1]), (D[i][0], b[i], D[i][1])]
                 M.face(q[::-1], (0.0, 1.0, 0.0), TRIM, [M.lay(p[0], p[2]) for p in q[::-1]])
-    if j.family.skin == fa.RUBBLE:
+    if j.tags.get("arcade"):
+        _arcade(M, ln, y1, y0)
+    elif j.family.skin == fa.RUBBLE:
         _vaults(j, M, ln, y1, y0)
     if iron:
-        _railing(M, ln, y1 + rail, crossed=j.where == "italy" and float(np.max(y1 - y0)) > 4.6)
+        _railing(M, ln, y1 + rail, crossed=j.where == "italy" and float(np.max(y1 - y0)) > 4.6 and run[-1] - run[0] > 9 and float(np.ptp(y1)) < .12 * (run[-1] - run[0]))
     # farther from the photographer the ground only comes up to its height a metre behind the wall: a walk of flagstones hides that
     broad = j.tags.get("broad", 2.8)
     N, F = ln - m * .2, ln - m * broad
-    run = np.r_[0, np.cumsum(np.hypot(*np.diff(ln, axis=0).T))] + (j.seed % 100) * .9
     for i in range(len(ln) - 1):
         q = [(F[i][0], y1[i] + .01, F[i][1]), (F[i + 1][0], y1[i + 1] + .01, F[i + 1][1]), (N[i + 1][0], y1[i + 1] + .04, N[i + 1][1]), (N[i][0], y1[i] + .04, N[i][1])]
         M.face(q[::-1], (0.0, 1.0, 0.0), FLAGS, [(run[i], .2), (run[i + 1], .2), (run[i + 1], broad), (run[i], broad)])

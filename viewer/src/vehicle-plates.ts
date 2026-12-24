@@ -121,6 +121,7 @@ function draw(g: OffscreenCanvasRenderingContext2D, x: number, y: number, s: Pla
     g.save();
     g.translate(x + parted.at, y + (tall ? (s.foot ? 68 : 76) : 68 + top / 2));
     g.scale(parted.k, 1);
+    g.font = font(s, f);
     g.textAlign = 'right'; g.fillText(fill(parted.a), 0, 0);
     g.textAlign = 'left'; g.fillText(fill(parted.b), 0, 0);
     g.restore();

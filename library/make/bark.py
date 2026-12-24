@@ -319,10 +319,29 @@ def beech(rng, X, Y, W, H):
     return height, rgb, None
 
 
+def paperbark(rng, X, Y, W, H):
+    """Paper by the hundred sheets, one over another: each torn off raggedly somewhere, its loose edge curling up pale, with the younger, warmer sheets showing under it."""
+    grain, thread = _noise(rng, W, H, 70, 14, 4), _noise(rng, W, H, 26, 170, 3)
+    height, c = np.zeros((H, W)), np.ones((H, W, 3)) * [.92, .62, .44]
+    for i, (across, up, left) in enumerate([(4, 3, .24), (5, 4, .34), (4, 5, .42), (7, 5, .52), (6, 8, .64)]):
+        f = _noise(rng, W, H, across, up, 6) + .10 * (_noise(rng, W, H, 6, 44, 4) - .5) + .05 * (thread - .5)
+        on = np.clip((f - left) / .008, 0, 1)
+        lip = np.exp(-((f - left - .022) / .020) ** 2) * on  # the edge that stands away
+        shade = np.clip(np.roll(on, 7, 0) + np.roll(on, 13, 0) - 2 * on, 0, 1.4)  # and what lies in its shadow
+        tone = np.array([[1.05, .78, .58], [1.12, .95, .76], [1.10, 1.02, .88], [1.18, 1.10, .96], [.98, .94, .86]])[i] * (1 + .16 * (_noise(rng, W, H, 5, 9, 4) - .5))[..., None]
+        c = c * (1 - .50 * shade[..., None])
+        c = c * (1 - on[..., None]) + tone * (1 + .22 * lip)[..., None] * on[..., None]
+        height = height * (1 - .25 * on) + (.17 + .16 * lip) * on
+    stain = np.clip((_noise(rng, W, H, 5, 3, 6) - .66) / .16, 0, 1) * .42
+    c = c * (1 + .20 * (grain - .5) + .14 * (thread - .5))[..., None] * (1 - stain[..., None] * [.75, .8, .85])
+    return height + .05 * grain, np.clip(c, .06, 1.7), None
+
+
 # how, metres across and up, metres from its lowest to its highest, its usual colour
 DRAWN = dict(elm=(elm, (1.4, 2.8), .026, (.25, .235, .21)),
              coconut=(coconut, (.95, .95), .015, (.27, .245, .20)), aspen=(aspen, (1.0, 2.0), .008, (.52, .50, .42)), birch=(birch, (.9, 1.8), .014, (.66, .63, .57)), white_poplar=(white_poplar, (.5, 1.0), .004, (.46, .47, .40)),
-             plane_flaking=(plane, (1.0, 2.0), .006, (.36, .34, .25)), beech=(beech, (1.1, 2.2), .006, (.24, .24, .21)), baobab=(baobab, (3.4, 6.8), .03, (.37, .33, .30)), boots=(boots, (1.2, 2.4), .05, (.30, .25, .19)), sequoia=(sequoia, (1.6, 3.2), .055, (.33, .19, .12)))
+             plane_flaking=(plane, (1.0, 2.0), .006, (.36, .34, .25)), beech=(beech, (1.1, 2.2), .006, (.24, .24, .21)), baobab=(baobab, (3.4, 6.8), .03, (.37, .33, .30)), boots=(boots, (1.2, 2.4), .05, (.30, .25, .19)), sequoia=(sequoia, (1.6, 3.2), .055, (.33, .19, .12)),
+             paperbark=(paperbark, (1.0, 2.0), .012, (.50, .42, .33)))
 
 
 def drawn(ident: str) -> dict:

@@ -19,6 +19,8 @@ export class Plant {
   stiff = false;
   /** it creeps, and lies along a slope */
   clings = false;
+  /** it is far wider than tall, so its width says how large it looks */
+  mat = false;
   /** how tall it was grown to be, metres; 0 if it is the same at any height */
   meant = 0;
   /** and the height at which its leaves are as large as its kind has them */
@@ -175,7 +177,7 @@ export class Plant {
       const way = byte(this.n[v * 3] * 0.5 + 0.5, 255) + byte(this.n[v * 3 + 1] * 0.5 + 0.5, 255) * 256 + byte(this.n[v * 3 + 2] * 0.5 + 0.5, 255) * 65536;
       const hue = byte(Math.sqrt(c[k]), 255) + byte(Math.sqrt(c[k + 1]), 255) * 256 + byte(Math.sqrt(c[k + 2]), 255) * 65536;
       const occ = c[k + 3], seen = unbroken(this.u[v * 2], this.u[v * 2 + 1]) ? occ + (occ < 0 ? -2 : 2) : occ; // past 1 it says that there are no gaps to cut
-      o.set([this.p[v * 3], this.p[v * 3 + 1], this.p[v * 3 + 2], way, hue, byte(this.u[v * 2], 4095) + byte(this.u[v * 2 + 1], 4095) * 4096, seen, this.hub[k + 3], this.hub[k], this.hub[k + 1], this.hub[k + 2], (this.solid ? 1 : 0) + (this.stiff ? 2 : 0) + (this.clings ? 4 : 0) + (crowded(this.u[v * 2], this.u[v * 2 + 1]) ? 8 : 0) + (single(this.u[v * 2], this.u[v * 2 + 1]) ? 16 : 0) + Math.round(this.meant * 100) * 32], i * 12);
+      o.set([this.p[v * 3], this.p[v * 3 + 1], this.p[v * 3 + 2], way, hue, byte(this.u[v * 2], 4095) + byte(this.u[v * 2 + 1], 4095) * 4096, seen, this.hub[k + 3], this.hub[k], this.hub[k + 1], this.hub[k + 2], (this.solid ? 1 : 0) + (this.stiff ? 2 : 0) + (this.clings ? 4 : 0) + (crowded(this.u[v * 2], this.u[v * 2 + 1]) ? 8 : 0) + (single(this.u[v * 2], this.u[v * 2 + 1]) ? 16 : 0) + (this.mat ? 32 : 0) + Math.round(this.meant * 100) * 64], i * 12);
     });
     return { corners: o, ranks: Float32Array.from(ranks) };
   }
@@ -183,7 +185,7 @@ export class Plant {
 
 /** Every plant of a place in one picture of numbers, so that one draw can hold them all. Three texels a corner, 1024 corners to three rows. */
 export class Herbarium {
-  readonly plants: { first: number; ranks: Float32Array; radius: number; tall: number; solid: boolean; stiff: boolean }[] = [];
+  readonly plants: { first: number; ranks: Float32Array; radius: number; tall: number; solid: boolean; stiff: boolean; mat: boolean }[] = [];
   private readonly parts: Float32Array[] = [];
   private n = 0;
 
@@ -193,7 +195,7 @@ export class Herbarium {
     const { corners, ranks } = p.quads(), whole = Math.ceil(ranks.length / PIECES) * PIECES, d = new Float32Array(whole * 48);
     d.set(corners);
     this.parts.push(d);
-    this.plants.push({ first: this.n, ranks, radius, tall, solid: p.solid, stiff: p.stiff });
+    this.plants.push({ first: this.n, ranks, radius, tall, solid: p.solid, stiff: p.stiff, mat: p.mat });
     this.n += whole;
     return this.plants.length - 1;
   }

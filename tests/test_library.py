@@ -53,6 +53,14 @@ def test_most_trees_of_the_flora_have_an_entry():
     assert len(lone) < .25 * len(every)
 
 
+def test_every_tree_of_a_famous_citys_streets_has_an_entry_or_a_relation():
+    assert not {t.latin for *_, T in flora._cities() for t in T if not library.stand_in(t.latin)}
+
+
+def test_no_entry_stands_for_everything():
+    assert not [k for k, a in ALL.items() for p in a["for"] if len(p.strip("* ")) < 3]
+
+
 @pytest.mark.parametrize("place, latin", [((48.8584, 2.2945), "Platanus x hispanica"), ((46.61, 8.41), "Picea abies"), ((20.63, -87.07), "Cocos nucifera")])
 def test_a_place_gets_its_own_trees(place, latin):
     row = next(r for r in library.belongs(*place) if r["latin"] == latin)
@@ -243,3 +251,28 @@ def test_every_recipe_still_loads(recipe):
     # they borrow from each other, and nothing else here runs them
     done = subprocess.run([sys.executable, "-c", f"import {recipe}"], cwd=ROOT / "library" / "make", capture_output=True, text=True)
     assert done.returncode == 0, done.stderr
+
+
+def test_a_limb_leaves_the_trunk_as_one_skin():
+    y, turn = np.linspace(0, 6, 40), np.linspace(0, 2 * np.pi, 65)
+    line, S, W = np.column_stack([y * 0, y, y * 0]), np.tile([1., 0, 0], (40, 1)), np.tile([0., 0, 1], (40, 1))
+    bole = (line, S, W, np.full((40, 65), .5), y)
+    x = np.linspace(0, 1.5, 60)
+    ring = np.repeat((np.cos(turn)[:, None] * [0, 1, 0] + np.sin(turn)[:, None] * [0, 0, 1])[None], 60, 0)
+    pos = np.column_stack([x, x * 0 + 3, x * 0])[:, None] + ring * .2
+    p, n, near = library._fillet(bole, pos, ring, ring, np.full(60, .2))
+    out = np.hypot(p[..., 0], p[..., 2]) - .5
+    skin = np.abs(out) < .015  # where the two meet
+    way = p * [1, 0, 1] / np.maximum(np.linalg.norm(p * [1, 0, 1], axis=2, keepdims=True), 1e-9)
+    assert skin.sum() > 40 and ((n * way).sum(2)[skin] > .9).all()  # one light on both
+    assert np.allclose(p[x > .8], pos[x > .8]) and near[0].min() == 1  # and further out it is as it was
+    wide = np.abs(p[skin][:, 1] - 3).max()
+    assert .3 < wide < .45
+
+    lean = .5  # and out of a trunk that narrows fast, whose bark faces up
+    bole = (line, S, W, np.repeat((2 - lean * (y - 3))[:, None], 65, 1), y)
+    pos[..., 0] += 1.5
+    p, n, near = library._fillet(bole, pos, ring, ring, np.full(60, .2))
+    way = p * [1, 0, 1] / np.linalg.norm(p * [1, 0, 1], axis=2, keepdims=True)
+    skin = np.abs(np.hypot(p[..., 0], p[..., 2]) - 2 + lean * (p[..., 1] - 3)) < .015
+    assert skin.sum() > 40 and ((n * (way + [0, lean, 0])).sum(2)[skin] > .7 * np.hypot(1, lean)).all()

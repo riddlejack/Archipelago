@@ -427,7 +427,7 @@ export class Show {
     rig.setMode('ride');
     app.saddle = 0.01; // posts and people are at one's elbow: this lets one see things that near
     app.street.trams.bell();
-    this.ui.tip(matchMedia('(pointer: coarse)').matches ? 'Hold on. Drag to look round; the walking figure lets you off.' : 'Hold on. Drag to look round, B for the bell, W to hop off.');
+    this.ui.tip(matchMedia('(pointer: coarse)').matches ? 'Hold on. Drag to look around; the walking figure lets you off.' : 'Hold on. Drag to look around, B for the bell, W to hop off.');
     setTimeout(() => this.ui.tip(null), 7000);
   }
   private alight(): void {
@@ -546,7 +546,7 @@ export class Show {
       if (best) {
         this.ui.show(true);
         if (!(await this.visit(best, 6.5))) return;
-        this.ui.tip('Drag to look round, W A S D to walk, click the ground to go there. The compass marks are more good spots.');
+        this.ui.tip('Drag to look around, W A S D to walk, click the ground to go there. The compass marks are more good spots.');
         setTimeout(() => this.ui.tip(null), 8000);
         return;
       }
