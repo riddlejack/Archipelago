@@ -23,13 +23,14 @@ from shapely.affinity import translate
 
 from . import facades as fa
 
-ROUND = {"plain": fa.NONE, "frame": fa.FRAME, "lintel": fa.LINTEL, "hood": fa.HOOD, "peak": fa.HOOD}
+ROUND = {"plain": fa.NONE, "frame": fa.FRAME, "lintel": fa.LINTEL, "hood": fa.HOOD, "peak": fa.HOOD, "bow": fa.HOOD}
 PAINT = {"black": 1, "rust": 2, "trim": 3}
+BOWED = .25  # in place of how its windows are arched: they are flat, and the hoods over them curved
 HEADS = {"flat": 0, "curved": 1, "round": 2}
 WORDS = {
     "house": "which: the start of its key, or LAT,LON", "family": "its kind, one of facades.FAMILIES", "height": "metres from the pavement to the top of the wall, cornice and all",
     "floor": "metres from one floor to the next", "ground": "metres from the pavement to the first floor above it", "bay": "metres from the middle of one window to the next",
-    "window": "[width, height, foot above the floor], metres", "heads": "flat, curved or round", "panes": "[across, up]", "hoods": "what is round a window: plain, frame, lintel, hood or peak",
+    "window": "[width, height, foot above the floor], metres", "heads": "flat, curved or round", "panes": "[across, up]", "hoods": "what is round a window: plain, frame, lintel, hood, peak or bow (a hood curved like a brow)",
     "wall": "colour, #rrggbb, as it is in plain daylight", "trim": "of the stone or iron round windows and doors", "sash": "of the window frames", "door": "of doors and shutters", "laid": "a wall material of the library, e.g. brick-buff-face",
     "roof": "colour of what covers it, as it is in plain daylight", "covered": "what covers its slopes: a roof material of the library, e.g. roof-slate",
     "cornice": "[how far it stands out, how tall], metres; 0 out: a bare strip of wall over the windows", "top": "colour of the cornice or that strip; a strip is brick where the colour is a brick's, render where it is a gray", "brackets": "true or false", "pediment": "arch: a round gable on the cornice",
@@ -150,6 +151,8 @@ def dressed(t: dict | None, f: fa.Family) -> fa.Family:
         n["arch"] = HEADS[q["heads"]]
     if "hoods" in q:
         n["surround"], n["peaked"] = ROUND[q["hoods"]], q["hoods"] == "peak"
+        if q["hoods"] == "bow" and not n.get("arch", f.arch):
+            n["arch"] = BOWED
     from . import facing
     for word, field in (("laid", "skin"), ("covered", "roof_skin")):
         if q.get(word) in facing.kinds():
