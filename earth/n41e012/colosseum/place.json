@@ -5,7 +5,7 @@
   "within": 300,
   "by": ["riddlejack"],
   "terms": "CC0-1.0",
-  "view": {"at": [41.891143, 12.491055], "bearing": 140, "when": "2026-05-12T17:30"},
+  "view": {"at": [41.891225, 12.491113], "bearing": 143, "tilt": 13, "when": "2026-05-12T17:30"},
   "sources": [
     {"url": "https://www.openstreetmap.org/copyright", "for": "the two ovals, how they are turned, and where the tall outer wall still stands"},
     {"url": "https://en.wikipedia.org/wiki/Colosseum", "for": "188 by 156 m, 48.5 m high, 80 bays, an arena of 83 by 48 m"},
