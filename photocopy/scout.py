@@ -186,6 +186,9 @@ def rank(w, sorted_by: list[dict], most: int) -> list[dict]:
 TOWER = re.compile(r"\b(tower|turm|tour|torre|toren|torn|t[åa]rn|torni|v[eě]ž|veža|wie[zż]a|torony|turn|kula|башня|вежа)\b|turm\b|torget\b", re.I)
 
 
+CLOSE = re.compile(r"interior|inside|innen|intérieur|altar|organ|nave|choir|crypt|ceiling|detail|door|portal|sign\b|plaque|window|vitrail|statue|bust|tomb|relief|night|nacht|noche|plan\b|map|drawing|engraving|18\d\d|19[0-7]\d", re.I)  # a picture of less than the whole, or not as it is by day
+
+
 def listed(w, q: dict, shut: set, most: int) -> list:
     """Open photos of one landmark, by its names and not yet fetched: from Wikimedia Commons, and what is missing from Flickr's feeds."""
     from .sources import commons, flickr
@@ -207,7 +210,7 @@ def listed(w, q: dict, shut: set, most: int) -> list:
             shut.add("commons")
             break
         # a spread of them, the large ones first: the first of a list are often ten of one afternoon
-        some.sort(key=lambda p: -min(max(p.width, p.height), 3000))
+        some.sort(key=lambda p: (bool(CLOSE.search(p.title)), -min(max(p.width, p.height), 3000)))
         add(some[::max(1, len(some) // 12)] + some, commons.glance, "commons")
     if len(out) < most and "flickr" not in shut:
         place = "".join(words(str(w.place.get("locality") or w.place.get("village") or "")))
@@ -315,7 +318,8 @@ def look(at: tuple[float, float], when, into: Path, most: int = 10, photos: bool
         top = [q for q in top if speaks_of(words(only), q["name"], set()) or speaks_of(words(q["name"]), only, set())][:3]
     into.mkdir(parents=True, exist_ok=True)
     roads = [f.geom for f in near.get("segment", []) if f.geom.geom_type == "LineString"]
-    L, sources = [], {}
+    was = into / "sources.json"
+    L, sources = [], json.loads(was.read_text(encoding="utf-8")) if only and was.is_file() else {}
     shots = pictures(w, top, shut, wait=wait) if photos else [[] for _ in top]
     for i, q in enumerate(top, 1):
         slug = "-".join(words(q["name"])[:4])[:40] or f"at-{i}"
@@ -329,17 +333,17 @@ def look(at: tuple[float, float], when, into: Path, most: int = 10, photos: bool
         size = f", {wide:.0f} x {deep:.0f} m, turn {turn:g}, {high}" + (f", {len(p['parts'])} parts" if p.get("parts") else "") if g is not None else ""
         L.append(f"{i}. {q['name']} ({q['what']}) at {spot}{size}")
         if g is not None:
-            (into / f"{i}-{slug}.json").write_text(_one_line_a_part(draft(q["name"], p, g, spot, turn, mid)), encoding="utf-8")
+            (into / f"{slug}.json").write_text(_one_line_a_part(draft(q["name"], p, g, spot, turn, mid)), encoding="utf-8")
         if some := shots[i - 1]:
-            sheet(some, into / f"{i}-{slug}.jpg")
-            sources[f"{i}-{slug}"] = [{"url": o.page, "for": q["name"][:120], "title": o.title, "credit": o.credit if "wikimedia" in o.page else f"{o.by}, Flickr, {o.licence}"} for o, _ in some]
-            L.append(f"   {len(some)} open photos: {into / f'{i}-{slug}.jpg'}")
+            sheet(some, into / f"{slug}.jpg")
+            sources[slug] = [{"url": o.page, "for": q["name"][:120], "title": o.title, "credit": o.credit if "wikimedia" in o.page else f"{o.by}, Flickr, {o.licence}"} for o, _ in some]
+            L.append(f"   {len(some)} open photos: {into / f'{slug}.jpg'}")
     (into / "sources.json").write_text(json.dumps(sources, ensure_ascii=False, indent=1), encoding="utf-8")
     quiet = [n for n in ("commons", "flickr") if n in shut]
     text = ["Best known here, by the map and by what people photograph:", *L]
     if quiet:
         text.append(f"({' and '.join({'commons': 'Wikimedia Commons', 'flickr': 'Flickr'}[n] for n in quiet)} had no time for us: run this again later, or find photos yourself.)")
-    text.append(f"Each one's outline in its own axes, as a first draft in parts: {into}/N-NAME.json. Whose photos they are: {into}/sources.json")
+    text.append(f"Each one's outline in its own axes, as a first draft in parts: {into}/NAME.json. Whose photos they are: {into}/sources.json")
     if not only:
         text += ["", dossier.brief(w)]
     (into / "scout.md").write_text("\n".join(text) + "\n", encoding="utf-8")
