@@ -1,5 +1,5 @@
 // Reads a world bundle: one JSON and a few gzipped arrays.
-import { lean, whole } from './lean';
+import { lean, unsealed, type Sealed } from './lean';
 import * as THREE from 'three/webgpu';
 import { aside } from './aside';
 import { heights } from './ground-sums';
@@ -202,7 +202,8 @@ export const packed: Record<string, string> = (globalThis as { __PHOTOCOPY__?: R
 
 /** The files of a draft, for a frame that was opened before they were made. */
 /** What a draft's place has in common with its neighbours, known some seconds before the draft is there (draft/make.ts). */
-export interface Coming { files: Record<string, string>; facing: Skins; materials: Skins; trees: import('./tree-bank').BankDoc[]; city: boolean }
+export interface Coming { files: Record<string, string>; facing: Skins; materials: Skins; trees: import('./tree-bank').BankDoc[]; city: boolean;
+  /** who lives there and what they drive */ life: Pick<WorldDoc, 'folk' | 'traffic'> & { cc: string } }
 interface Skins { list: import('./materials').Surface[]; steep?: number }
 export const hand = (files: Record<string, string>): void => { Object.assign(packed, files); };
 
@@ -269,10 +270,11 @@ export class Source {
     return way ? aside('unturn', { raw, way }, [raw]) : raw;
   }
 
-  async bitmap(name: string): Promise<ImageBitmap> {
-    const im = await createImageBitmap(await this.take(name), { colorSpaceConversion: 'none' });
-    return packed[name]?.endsWith('#half') || this.small.has(name) ? whole(im) : im; // (`#half`: draft/shelf.ts)
+  /** a picture for a worker to open */
+  async sealed(name: string): Promise<Sealed> {
+    return { file: await this.take(name), half: !!packed[name]?.endsWith('#half') || this.small.has(name) }; // (`#half`: draft/shelf.ts)
   }
+  async bitmap(name: string): Promise<ImageBitmap> { return unsealed(await this.sealed(name)); }
 
   async texture(name: string, srgb: boolean): Promise<THREE.Texture> {
     const t = new THREE.Texture(await this.bitmap(name));
@@ -305,8 +307,7 @@ export function files(doc: WorldDoc): Set<string> {
 /** The shared close-up layers (viewer/public/detail), cut from their sheets into array textures. */
 export async function detailLayers(src: Source): Promise<{ albedo: THREE.DataArrayTexture; relief: THREE.DataArrayTexture; crag: THREE.Texture }> {
   const cut = async (name: string) => {
-    const bmp = await src.bitmap(name);
-    const N = 512, { data, layers } = await aside('cutLayers', { image: bmp, N, most: 26 }, [bmp]); // (the last row is not full)
+    const N = 512, { data, layers } = await aside('cutLayers', { image: await src.sealed(name), N, most: 26 }); // (the last row is not full)
     const t = new THREE.DataArrayTexture(data, N, N, layers);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.magFilter = THREE.LinearFilter;

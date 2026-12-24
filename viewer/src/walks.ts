@@ -40,7 +40,22 @@ export class Walks {
   private readonly stairs = new Cells<{ x: number; z: number; r: number }>(4);
 
   constructor(readonly built: Built, private readonly wet: (x: number, z: number) => boolean = () => false, private readonly raised: (x: number, z: number) => number = () => 0,
-    /** in the middle of something that a place file told: a broad flight of steps, a monument */ private readonly amid: (x: number, z: number) => boolean = () => false) {}
+    /** in the middle of something that a place file told: a broad flight of steps, a monument */ private readonly amid: (x: number, z: number) => boolean = () => false,
+    /** surely neither wet nor amid anything, anywhere in the square of two metres round a spot */ private readonly bare: (x: number, z: number) => boolean = () => false) {}
+
+  private readonly plain = new Map<number, boolean>();
+  /** Nothing to find but walls and tar in the square of two metres a spot is in: no water, no steps, no edge. Every street of a town is asked for a million
+   *  spots as it opens, and hardly one lies where there is any of that. */
+  private open(ground: Ground, x: number, z: number): boolean {
+    const i = Math.floor(x / 2), j = Math.floor(z / 2), key = (i + 32768) * 65536 + j + 32768;
+    let is = this.plain.get(key);
+    if (is === undefined) {
+      is = ground.even(x, z) && this.bare(i * 2 + 1, j * 2 + 1);
+      if (is) this.stairs.near(i * 2 + 1, j * 2 + 1, 4.1, () => { is = false; });
+      this.plain.set(key, is);
+    }
+    return is;
+  }
 
   /** Paved on the map of the ground, or a floor that stands on it. */
   private paved(ground: Ground, x: number, z: number): boolean { const c = ground.classAt(x, z); return stony(c) || (c !== ASPHALT && this.raised(x, z) > 0.1); }
@@ -375,7 +390,7 @@ export class Walks {
     const falls = (x: number, z: number): boolean => w.c !== 'steps' && Math.hypot(ground.height(x + 0.3, z) - ground.height(x - 0.3, z), ground.height(x, z + 0.3) - ground.height(x, z - 0.3)) > 0.5;
     for (let i = 0; i < n; i++) {
       along(w, Math.min(w.len, i), at);
-      const road = ground.classAt(at.x, at.z) === ASPHALT, bad = (o: number): boolean => { const u = at.x - at.dz * o, v = at.z + at.dx * o; return this.built.solid(u, v) || (!road && ground.classAt(u, v) === ASPHALT) || (!!w.axis && !this.paved(ground, u, v)) || this.wet(u, v) || this.amid(u, v) || this.steps(u, v) || falls(u, v); };
+      const road = ground.classAt(at.x, at.z) === ASPHALT, bad = (o: number): boolean => { const u = at.x - at.dz * o, v = at.z + at.dx * o; return this.built.solid(u, v) || (!road && ground.classAt(u, v) === ASPHALT) || (!!w.axis && !this.paved(ground, u, v)) || (!this.open(ground, u, v) && (this.wet(u, v) || this.amid(u, v) || this.steps(u, v) || falls(u, v))); };
       // where a line on the map clips a house, or the edge of a quay, round it
       let mid = 0;
       if (bad(0) || (bad(0.4) && bad(-0.4))) { mid = NaN; for (let o = 0.5; o < 3.1 && mid !== mid; o += 0.25) for (const e of [1, -1]) if (mid !== mid && !bad(o * e) && !bad((o + 0.4) * e) && !bad((o - 0.3) * e)) mid = o * e; }

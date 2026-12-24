@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import numpy as np
 import shapely
 
-from photocopy import castles, facades as fa, geo
+from photocopy import buildings, castles, facades as fa, geo
 from photocopy.sources.overture import Feature
 
 
@@ -62,7 +62,6 @@ def test_a_town_called_burg_is_no_castle():
 
 
 def test_an_abbeys_ranges_are_of_its_stone_and_the_shop_next_door_is_not():
-    import shapely
     from photocopy import castles
 
     class W:
@@ -83,7 +82,6 @@ def test_what_stands_alone_within_a_castle_is_of_the_castle():
 
 
 def test_an_abbeys_ranges_stand_under_few_roofs():
-    import shapely
     from photocopy import roofs
     long = shapely.union_all([shapely.box(0, 0, 44, 16), shapely.box(30, 14, 44, 40), *[shapely.box(x, -1.5, x + 1.2, 1) for x in range(2, 42, 6)], shapely.box(-4, 5, 1, 9)])
     many, few = roofs.inferred(long, 20.0, "hipped", 1.1, most=10.0), roofs.inferred(long, 20.0, "hipped", 1.1, most=10.0, few=True)
@@ -233,3 +231,43 @@ def test_what_leans_on_a_cathedral_is_no_townhouse():
     raw = [({"id": "dom", "class": "cathedral", "subtype": "religious"}, shapely.box(0, 0, 140, 60), True), ({"id": "yard"}, shapely.box(20, 60.3, 40, 70), True), ({"id": "inn", "class": "hotel"}, shapely.box(50, 60.3, 70, 70), True),
            ({"id": "far"}, shapely.box(20, 80, 40, 90), True)]
     assert castles.cloisters(w, raw) == 1 and raw[1][0]["range"] and "range" not in raw[2][0] and "range" not in raw[3][0]
+
+
+def test_a_hill_of_towers_that_nobody_calls_a_castle_is_one():
+    """Each house of the Hohensalzburg has a name of its own on the map and none says castle: it stood there as a street of town houses in pink and orange."""
+    box = lambda x, z, s: shapely.box(x - s / 2, z - s / 2, x + s / 2, z + s / 2)
+    house = lambda k, name, g, **q: ({"id": str(k), "name": name, "class": None, "subtype": None, **q}, g, True)
+    towers = [house(k, n, box(x, z, 8)) for k, (n, x, z) in enumerate([("Glockenturm", 0, 0), ("Reißturm", 90, 5), ("Krautturm", 60, 60), ("Hasenturm", 5, 70), ("Schmiedturm", 45, -20)])]
+    halls = [house(10, "Hoher Stock", box(45, 25, 34)), house(11, "Schüttkasten", box(20, 40, 20))]
+    w = SimpleNamespace(place={"cc": "AT"}, data={"near": {}}, note=lambda *a, **k: None, height=lambda x, z, *_: np.zeros(np.shape(np.atleast_1d(x))))
+    raw = towers + halls + [house(20, None, box(400, 0, 12))]
+    assert castles.mark(w, raw) == 7
+    ours = raw[:7]
+    assert all(r[0].get("castle") and r[0]["facade_color"] == ours[0][0]["facade_color"] for r in ours) and not raw[7][0].get("castle")
+    assert ours[5][0]["height"] > 1.4 * ours[6][0]["height"] and sum(r[0]["height"] > ours[6][0]["height"] for r in ours[:5]) == 5
+    # a town with towers is thick with houses, and stays a town
+    town = towers + [house(100 + k, None, box(10 + 13 * (k % 7), 5 + 12 * (k // 7), 11), **{"class": "house"}) for k in range(42)]
+    assert castles.mark(w, town) == 0
+
+
+def test_a_tower_drawn_stage_by_stage_keeps_its_stages():
+    """The Kremlin's towers stood there as tall brick boxes, though the map has every tent and gable of them."""
+    box = lambda r: shapely.box(-r, -r, r, r)
+    told = [({"height": 11.0, "roof_shape": "flat"}, box(5)), ({"height": 15.0, "min_height": 11.5}, box(3.2)), ({"height": 26.5, "min_height": 16.0}, box(2.2)), ({"height": 30.5, "min_height": 26.5, "roof_shape": "pyramidal"}, box(1.9))]
+    assert buildings._drawn({}, box(5), told)
+    assert not buildings._drawn({}, box(5), told[:2]) and not buildings._drawn({}, box(5), None)
+
+
+def test_a_wall_between_towers_is_no_house():
+    """The Kremlin's walls had sash windows, front doors and stoops."""
+    tower = lambda x, name: ({"id": name, "name": name}, shapely.box(x - 5, -5, x + 5, 5), True)
+    thin = shapely.box(5, -2, 95, 2)
+    raw = [tower(0, "Secret Tower"), tower(100, "Alarm Tower"), tower(200, "Senate Tower"), ({"id": "a", "height": 12.0, "facade_color": "#EC8859"}, thin, True),
+           ({"id": "b", "class": "garages"}, shapely.box(105, -2, 195, 2), True), ({"id": "c"}, shapely.box(5, 40, 95, 44), True)]
+    w = SimpleNamespace(data={"near": {}}, note=lambda *a: None)
+    assert [r[0]["id"] for r in castles.curtains(w, raw)] == ["Secret Tower", "Alarm Tower", "Senate Tower", "b", "c"]
+    (f,) = w.data["near"]["infrastructure"]
+    assert f.props["class"] == "castle_wall" and f.props["height"] == 12 and abs(f.geom.length - 90) < 6 and 1.5 < f.props["thick"] < 2.2
+    assert np.abs(shapely.get_coordinates(f.geom)[1:-1, 1]).max() < .5, "along its middle"
+    castles.curtains(w, raw)
+    assert len(w.data["near"]["infrastructure"]) == 1, "and once"

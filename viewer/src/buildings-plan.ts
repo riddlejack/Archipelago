@@ -11,6 +11,8 @@ export class Plan implements Built {
   private readonly m: number;
   private readonly dense: Float32Array;
   private readonly shop: Float32Array;
+  /** of the houses with shops: x0, z0, x1, z1, where the floor over the shop is, the top */
+  private readonly over: number[] = [];
 
   constructor(private readonly ring: Ring, b: Buildings | null, decks: { p: number[] }[] = []) {
     const n = (this.n = Math.ceil((ring.half * 2) / CELL)), m = (this.m = Math.ceil((ring.half * 2) / COARSE)), bits = (this.bits = new Uint8Array(n * n));
@@ -19,7 +21,10 @@ export class Plan implements Built {
       const T = 8, S = b.spans;
       for (let i = 0; i < S.length / T; i++) {
         const cx = (S[i * T + 2] + S[i * T + 5]) / 2, cz = (S[i * T + 4] + S[i * T + 7]) / 2, u = Math.floor((cx - x0) / COARSE), v = Math.floor((cz - z0) / COARSE);
-        if (u >= 0 && v >= 0 && u < m && v < m && b.facts[i * b.stride + 11] > 0.5) shops[v * m + u] += 1;
+        if (u >= 0 && v >= 0 && u < m && v < m && b.facts[i * b.stride + 11] > 0.5) {
+          shops[v * m + u] += 1;
+          this.over.push(S[i * T + 2], S[i * T + 4], S[i * T + 5], S[i * T + 7], b.facts[i * b.stride + 32] + b.facts[i * b.stride + 31], b.facts[i * b.stride + 33]);
+        }
       }
       for (const c of b.group.children) {
         const g = (c as unknown as { geometry: { index: { array: Uint32Array }; boundingBox: { min: { x: number; z: number }; max: { x: number; z: number } }; attributes: Record<string, { array: Float32Array | Int8Array }> } }).geometry;
@@ -64,6 +69,11 @@ export class Plan implements Built {
   }
   density(x: number, z: number): number { return this.read(this.dense, x, z); }
   shops(x: number, z: number): number { return this.read(this.shop, x, z); }
+  boards(x: number, z: number): number {
+    let y = -Infinity;
+    for (let i = 0, o = this.over; i < o.length; i += 6) if (x > o[i] - 0.4 && z > o[i + 1] - 0.4 && x < o[i + 2] + 0.4 && z < o[i + 3] + 0.4 && o[i + 5] > o[i + 4] + 1) y = Math.max(y, o[i + 4]);
+    return y;
+  }
 }
 
 function blur(a: Float32Array, m: number, r: number): Float32Array {
