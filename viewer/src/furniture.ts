@@ -105,6 +105,7 @@ export class Furniture {
     for (const w of this.walks.walks) for (let s = 0; s <= w.len; s += 2) { along(w, s, this.p); this.paths.add(this.p.x, this.p.z, { ...this.p, half: w.half }); }
     yield;
     for (const [x, z] of trunks) this.take(x, z, 0.35);
+    for (const [x, z] of doc.drives?.mouths ?? []) this.take(x, z, 2.9); // nothing stands before a drive
     this.mapped();
     yield;
     for (const q of stations) this.station(q);
@@ -269,8 +270,11 @@ export class Furniture {
   /** Scooters and motorcycles, where the country has them. */
   private twoWheelers(rows: Rows, slots: Slot[], bikes: Set<number>): void {
     const put = (kind: 'scooter' | 'motorcycle' | 'bicycle', x: number, z: number, yaw: number, tint: number): void => {
+      // what stands on two wheels and a prop is not left on a slope
+      const y = this.ground.height(x, z);
+      if (Math.hypot(this.ground.height(x + 1, z) - y, this.ground.height(x, z + 1) - y) > 0.12) return;
       if (this.before(x, z)) return;
-      this.stock(kind, kind === 'scooter' ? scooter : kind === 'bicycle' ? P.bicycle : motorcycle).add(x, this.ground.height(x, z), z, yaw, { tint });
+      this.stock(kind, kind === 'scooter' ? scooter : kind === 'bicycle' ? P.bicycle : motorcycle).add(x, y, z, yaw, { tint });
       this.count.bikes++;
     };
     rows.bays(slots, bikes, put);
@@ -704,8 +708,22 @@ export class Furniture {
 
   // -------------------------------------------------------------------------------------------------------- small things
 
+  /** In America's newer neighbourhoods the post is brought by van: a letter box at the kerb beside every drive. */
+  private boxes(): void {
+    for (const [i, [x, z]] of (this.doc.drives?.mouths ?? []).entries()) {
+      const b = this.roads.beside(x, z, 12);
+      if (!b || !b.road.lawns || !b.road.buried) continue;
+      const e = hash(this.roads.roads.indexOf(b.road), 497) < 0.5 ? 1 : -1, k = this.kerb(b.road, Math.max(0, Math.min(b.road.line.len, b.s + e * 3.95)), b.side, 0.36), u = hash(i, 498);
+      if (Math.hypot(k.x - x, k.z - z) > 6 || !this.clear(k.x, k.z, 0.3)) continue;
+      this.stock(`post box ${u < 0.68 ? 0 : u < 0.86 ? 1 : 2}`, () => S.mailbox(u < 0.68 ? 0x17181a : u < 0.86 ? 0xd9d9d4 : 0x23402f, u < 0.68 ? 0x7d6b55 : 0xcfcbbf)).add(k.x, this.ground.height(k.x, k.z), k.z, k.yaw + (hash(i, 499) - 0.5) * 0.14);
+      this.take(k.x, k.z, 0.25);
+      this.count.small++;
+    }
+  }
+
   /** What else stands along the kerb of a town: something to pay for the parking with, cupboards, the morning's rubbish. */
   private pavement(): void {
+    if (this.cc === 'US') this.boxes();
     const { side } = this, at = new Date(this.doc.time.utc), hour = (at.getUTCHours() + at.getUTCMinutes() / 60 + this.doc.time.offset_h + 24) % 24, us = side.american, ny = this.rc === 'US-NY', then = this.doc.traffic?.year ?? 2020, bags = ny && (hour > 16.5 || hour < 7 || then < 1999);
     for (const r of this.roads.roads) {
       const m = along(r.line, r.line.len / 2, this.p), town = this.built.density(m.x, m.z), shops = this.built.shops(m.x, m.z), [s0, s1] = this.span(r, 5);
@@ -739,7 +757,7 @@ export class Furniture {
       for (const e of [1, -1]) {
         if (ny && shops > 0.1) for (let s = s0 + 5 + hash(r.id, 482 + e) * 18, i = 0; s < s1 - 4; s += 15 + hash(r.id * 7 + i, 484) * 24, i++) lay(Iron.hatch, s, e, 2.3, i * 2 + (e > 0 ? 1 : 0));
         if (ny && r.w > 12 && hash(r.id, 485 + e) < 0.45) for (let s = s0 + 8 + hash(r.id, 487) * 20, i = 0; s < s1 - 12; s += 42 + hash(r.id * 3 + i, 488) * 40, i++) for (let q = 0; q < 3; q++) lay(Iron.vent, s + q * 3.08, e, 1.35, i * 3 + q);
-        for (let s = s0 + 2 + hash(r.id, 489 + e) * 9, i = 0; s < s1; s += (us ? 13 : 6) + hash(r.id * 9 + i, 491) * 14, i++) lay(hash(r.id * 9 + i, 492) < (us ? 0.6 : 0.25) ? Iron.valve : Iron.box, s, e, 0.55 + hash(r.id * 9 + i, 493) * 1.1, 900 + i);
+        if (!r.lawns) for (let s = s0 + 2 + hash(r.id, 489 + e) * 9, i = 0; s < s1; s += (us ? 13 : 6) + hash(r.id * 9 + i, 491) * 14, i++) lay(hash(r.id * 9 + i, 492) < (us ? 0.6 : 0.25) ? Iron.valve : Iron.box, s, e, 0.55 + hash(r.id * 9 + i, 493) * 1.1, 900 + i);
       }
       if (hash(r.id, 471) < 0.02) for (let i = 0; i < 3; i++) put('cone', S.cone, s0 + 6 + i * 1.6 + hash(r.id, 472) * 10, 1, 0.35, 0.2);
     }
@@ -840,7 +858,7 @@ export class Furniture {
       if (r.rank < 1) continue;
       const m = along(r.line, r.line.len / 2, this.p), [s0, s1] = this.span(r, 1), dense = this.built.density(m.x, m.z);
       if (dense < 0.03 || s1 - s0 < 6) continue;
-      const n = Math.max(1, Math.round((s1 - s0) / (dense > 0.2 ? 13 : dense > 0.1 ? 22 : 38)));
+      const n = Math.max(1, Math.round((s1 - s0) / (r.lawns ? 75 : dense > 0.2 ? 13 : dense > 0.1 ? 22 : 38)));
       for (let i = 0; i < n; i++) lay(r, s0 + ((i + 0.1 + hash(r.id * 23 + i, 78) * 0.8) / n) * (s1 - s0), (hash(r.id * 23 + i, 79) - 0.5) * Math.min(7, r.w * 0.55), hash(r.id * 23 + i, 94) < 0.35 ? Lid.valve : Lid.cover, r.id * 23 + i);
       const k = Math.max(1, Math.round((s1 - s0) / 70));
       // a drain lies along a straight kerb, clear of the corner's curve

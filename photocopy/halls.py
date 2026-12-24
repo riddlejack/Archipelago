@@ -21,6 +21,7 @@ from .roofs import FLAT, rings
 GREAT = 1500.0  # square metres from which a roof needs light from above
 IRON_AGE = {"britain", "france", "germany", "low", "italy", "iberia", "alps", "north", "east_europe", "balkans"}  # where trains came in under one arch
 BRICK = {"britain", "low", "nyc", "us_east", "north", "germany"}
+SHOPS_ABOVE = {"japan", "china"}  # where the railway builds a department store on top of its station
 
 
 def tracks(w) -> list:
@@ -57,9 +58,11 @@ def over(poly, lines) -> tuple[int, float | None]:
     return n, math.atan2(s, c) / 2 if n else None
 
 
-def walls(fam, where: str, part: bool = False):
+def walls(fam, where: str, part: bool = False, high: float = 0.0):
     """A station's long walls: brick, stone or metal with a few high windows, and no floors of offices. A `part` of one that the map
-    draws by itself is a roof over platforms, metal all round."""
+    draws by itself is a roof over platforms, metal all round. In East Asia one of three floors and up is shops and offices over the tracks."""
+    if not part and where in SHOPS_ABOVE and high >= 8.5:
+        return fa.FAMILIES["office ribbon"]
     shed = replace(fa.FAMILIES["shed"], name="station", roof=("#8f9496", "#a3a7a8", "#7f8588"))
     if part:
         return replace(shed, walls=("#b4b8b8", "#a5abad"), trim=("#c3c6c4",))

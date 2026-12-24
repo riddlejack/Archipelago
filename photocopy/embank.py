@@ -30,17 +30,25 @@ def _disk(r: float) -> np.ndarray:
     return np.hypot(x, y) <= r + .3
 
 
+def built(roofs: np.ndarray, wet: np.ndarray | None, cell: float, wides=(140, 320)) -> np.ndarray:
+    """How much of the land round each cell lies under roofs. A great square is no sign of open country, and nor is a river, or the lawns before a palace with the city
+    on every side of them: by the Eiffel Tower the walls of the Seine were missing."""
+    share = np.zeros(roofs.shape, np.float32)
+    for wide in (*wides, 900):
+        k = int(wide / cell) | 1
+        q = ndimage.uniform_filter(roofs.astype(np.float32), k)
+        q = q if wet is None else q / np.maximum(1 - ndimage.uniform_filter(wet.astype(np.float32), k), .25)
+        share = np.maximum(share, q * (1.3 if wide == 900 else 1))
+    return share
+
+
 def _town(w, g) -> tuple[np.ndarray, np.ndarray]:
     """Cells of built-up town, and the ground under houses."""
     near = w.data["near"]
     houses = [f.geom for f in near.get("building", []) if f.geom.geom_type in ("Polygon", "MultiPolygon")]
     roofs = surface.rasterize([(q, 1) for q in houses], g) > 0
     wet = w.data["wet"].get(0) if w.data.get("wet") else None
-    share = np.zeros((g.n, g.n), np.float32)
-    for wide in (140, 320):  # a great square is no sign of open country, and nor is a river
-        k = int(wide / g.cell) | 1
-        q = ndimage.uniform_filter(roofs.astype(np.float32), k)
-        share = np.maximum(share, q if wet is None else q / np.maximum(1 - ndimage.uniform_filter(wet.astype(np.float32), k), .25))
+    share = built(roofs, wet, g.cell)
     made = [(f.geom.buffer(surface.width_of(f) / 2 + 5), 1) for f in near.get("segment", []) if f.props.get("subtype") == "road" and not surface.raised(f) and f.props.get("class") not in ("track", "path", None)]
     made += [(f.geom.buffer(5), 1) for f in near.get("land_use", []) if f.props.get("class") in ("pedestrian", "plaza") and f.geom.area > 0]
     by = ndimage.binary_dilation(roofs, iterations=int(6 / g.cell)) | (surface.rasterize(made, g) > 0)
@@ -76,8 +84,9 @@ def _surveyed(w, g, town, roofs, survey) -> tuple[np.ndarray, np.ndarray]:
     return f - mid, step
 
 
-def _mapped(w, g, town, wet=None) -> tuple[np.ndarray, np.ndarray]:
-    """The same from the map alone, where a river, canal or dock runs between houses; or from the water as it lies (`wet`)."""
+def _mapped(w, g, town, wet=None, by=None) -> tuple[np.ndarray, np.ndarray]:
+    """The same from the map alone, where a river, canal or dock runs between houses; or from the water as it lies (`wet`).
+    `by`: where a park has a walk along the water, and so an edge of stone."""
     water, sorts = w.data["near"].get("water", []), ("river", "canal", "human_made")
     # many a canal is drawn as plain water, with the canal itself a line down its middle
     runs = shapely.union_all([f.geom for f in water if f.geom.geom_type in ("LineString", "MultiLineString") and f.props.get("subtype") in sorts])
@@ -97,6 +106,8 @@ def _mapped(w, g, town, wet=None) -> tuple[np.ndarray, np.ndarray]:
     d = d - np.sign(d) * g.cell / 2
     green = [(f.geom, 1) for k in ("land_use", "land") for f in w.data["near"].get(k, []) if f.geom.area > 0 and f.props.get("class") in ("park", "grass", "wood", "forest", "scrub", "wetland", "beach", "sand", "garden", "meadow", "farmland")]
     soft = surface.rasterize(green, g) > 0 if green else np.zeros_like(wet)
+    if by is not None:
+        soft &= ~by
     step = (np.abs(d) < 2.5) & (ndimage.uniform_filter(town.astype(np.float32), 15) > .30) & (ndimage.uniform_filter(soft.astype(np.float32), 9) < .35)
     return d.astype(np.float32), step
 
@@ -329,6 +340,19 @@ def _built(w) -> bool:
     return folk.where(w).town > .55
 
 
+def dressed(w, k: np.ndarray) -> np.ndarray:
+    """In the middle of a town nothing beside a river is bare rock: where the ground comes down to the water steeper than any pavement, between a pier and a quay, it is walled there too."""
+    g, wet = w.grids[0], (w.data.get("wet") or {}).get(0)
+    if wet is None or not wet.any() or not _built(w) or (level := _flood(w, g)) is None:
+        return k
+    G = ndimage.maximum_filter(w.ground[0], 3)  # (a face stands between a high cell and one in the water)
+    bank = (ndimage.distance_transform_edt(~wet) * g.cell < 16) & (G > level + .6)
+    if (rock := w.data.get("foreshore")) is not None:
+        bank &= ~rock
+    n = k.shape[0] // g.n
+    return np.where(np.kron(bank, np.ones((n, n), bool)) & np.isin(k, (surface.ROCK, surface.BED)), surface.PAVING, k).astype(k.dtype)
+
+
 def lay(w) -> None:
     """Carry the ground level up to every wall, and list the walls in w.data["embanked"]: (line, height of the top, of the foot, whether
     water lies at the foot), the heights one to each point of the line."""
@@ -364,10 +388,11 @@ def lay(w) -> None:
     lines = _lines(D, step, g) if step.any() else []
     wet = w.data["wet"].get(0) if w.data.get("wet") else None
     if fine and wet is not None and wet.any():  # and along the water, wherever a town's bank stands over it with no wall seen
-        D, edge = _mapped(w, g, town, wet)
+        by = ndimage.distance_transform_edt(~_trodden(w, g)) * g.cell < 6 if city else None
+        D, edge = _mapped(w, g, town, wet, by)
         have = surface.rasterize([(shapely.LineString(c).buffer(2), 1) for c in lines], g) > 0 if lines else np.zeros_like(wet)
         high = ndimage.maximum_filter(np.where(wet, -1e4, survey), 7) - ndimage.minimum_filter(np.where(wet, level, 1e4), 7)
-        least = LEAST if not city else np.where(ndimage.distance_transform_edt(~_trodden(w, g)) * g.cell < 6, .55, LEAST)  # a walk along such a river lies a step over the water, with a kerb of stone
+        least = LEAST if by is None else np.where(by, .55, LEAST)  # a walk along such a river lies a step over the water, with a kerb of stone
         lines += _lines(D, edge & ~have & (high > least) & (high < 1e3) & (True if dock is None else ~dock), g)
     if not lines:
         return
@@ -409,6 +434,11 @@ def lay(w) -> None:
         for a, b in zip(k["at"], k["at"][1:]):
             behind[a:b] = ndimage.median_filter(behind[a:b].astype(np.uint8), 9, mode="nearest") > 0
         k["good"] &= ~behind
+    if not city and (rock := w.data.get("skerry")) is not None and rock.any():  # nor round a rock out in the sea
+        out = np.mean([g.sample(rock.astype(np.float32), *(k["p"] + k["up"] * q).T) for q in (1.5, 3, 4.5, 6)], 0) > .7
+        for a, b in zip(k["at"], k["at"][1:]):
+            out[a:b] = ndimage.median_filter(out[a:b].astype(np.uint8), 9, mode="nearest") > 0
+        k["good"] &= ~out
     k["top"] = np.where(k["under"], np.maximum(k["top"], g.sample(level, *k["p"].T) + 1.2), k["top"])  # no quay is built that the sea washes over
     if fine:
         lines = _outside(w, k)
@@ -550,7 +580,8 @@ def _ground(k: dict, v: np.ndarray, x: np.ndarray, z: np.ndarray, now: np.ndarra
 
 def again(w) -> None:
     """Pavements and paths are laid level after the walls, and take the ground beside them along: past a wall's brink it would come down before its face, as slabs leaning
-    there. It is taken away again, but where a way goes through."""
+    there. It is taken away again, but where a way goes through, and only before walls that still stand: many a wall the survey seemed to see held nothing
+    up once the street was laid (paving._unheld), and a pavement would cave in there."""
     from scipy.spatial import cKDTree
     k, g = w.data.get("ledges"), w.grids[0]
     if not k or not k["good"].any():
@@ -566,8 +597,12 @@ def again(w) -> None:
     band &= (v < 1.3) & (v > -2)
     x, z = g.centres()
     far, i = cKDTree(k["p"]).query(np.column_stack([x[band], z[band]]))
+    left = [shapely.LineString(q[0]) for q in w.data.get("embanked") or [] if len(q[0]) > 1]
+    if not left:
+        return
+    stands = k["good"] & (shapely.distance(shapely.union_all(left), shapely.points(k["p"])) < 1)
     G = w.ground[0].copy()
-    G[band] = np.where(k["good"][i] & (far < 2.3), np.minimum(G[band], k["foot"][i] + .02), G[band])
+    G[band] = np.where(stands[i] & (far < 2.3), np.minimum(G[band], k["foot"][i] + .02), G[band])
     w.ground[0] = G
 
 
@@ -652,12 +687,14 @@ def things(w):
     from . import facades, harbour
     canals = harbour._in_canals(facades.region(w.place, w.frame.lat, w.frame.lon, w.origin_elevation), w.frame.lat, w.frame.lon)
     village = sum(f.geom.area for f in w.data["mid"].get("building", w.data["near"].get("building", [])) if f.geom.geom_type == "Polygon") < 4e5
+    spot = lambda v: tuple(np.round(np.asarray(v, float), 2))
+    comes, goes = {spot(q[0][-1]): q[0][-2] for q in w.data["embanked"] if len(q[0]) > 1}, {spot(q[0][0]): q[0][1] for q in w.data["embanked"] if len(q[0]) > 1}
     for q, y1, y0, under, way, *far in w.data["embanked"]:
         ln = shapely.LineString(q)
         crossed = over is not None and len(over.query(ln, predicate="crosses")) > 0
         fall = float(np.median(y1 - y0)) - (1.2 if under else 0)
         broad = far[0] if far else _broad(w, q, y1)
-        deck = None if village or len(far) > 1 else _deck(w, q, y1)
+        deck = None if village or len(far) > 1 else _deck(w, q, y1, comes.get(spot(q[0])), goes.get(spot(q[-1])))
         # along a tidal river or a harbor in a city people are kept from the edge; a canal is a street, and has none
         kept = under and not village and .9 < fall and not way and not canals
         yield ln.buffer(.4, cap_style="flat", join_style="mitre"), {"line": q, "deck": deck, "kept": kept, "tops": y1, "broad": broad, "feet": y0, "kin": "quay", "tide": ships.water_at(w, ln.buffer(3)) if under else None, "rail": fall > RAIL and not crossed and (not way or bool(far)), "under": under, "embankment": True, "arcade": len(far) > 1,
@@ -700,23 +737,27 @@ def _broad(w, q: np.ndarray, y1: np.ndarray) -> float:
 BACK = (2.8, 2.3, 1.8, 1.2, .7, .2)  # metres behind the wall's line where its flagstones are bent to the ground
 
 
-def _deck(w, q: np.ndarray, y1: np.ndarray):
-    """The walk of flagstones behind a wall, laid on the ground as it comes up: points along it by rows from the back, each x, y, z. None where that is too steep for one."""
+def _deck(w, q: np.ndarray, y1: np.ndarray, before=None, after=None):
+    """The walk of flagstones behind a wall, laid on the ground as it comes up: points along it by rows from the back, each x, y, z. None where that is too steep for one.
+    `before`, `after`: where the wall comes from and goes on to, if this is a piece of a longer one: at a bend two pieces share one joint, or a wedge stays open between them."""
     from . import ornament as o
-    ln, m = np.asarray(q, float), np.asarray(o.mitre(q), float)
+    ln = np.asarray(q, float)
+    whole = [*([] if before is None else [before]), *ln, *([] if after is None else [after])]
+    m = np.asarray(o.mitre(whole), float)[before is not None:][:len(ln)]
     run = np.r_[0, np.cumsum(np.hypot(*np.diff(ln, axis=0).T))]
     s = np.unique(np.r_[run, np.linspace(0, run[-1], max(2, int(run[-1] / 1.5) + 1))])
     at = lambda v: np.column_stack([np.interp(s, run, v[:, 0]), np.interp(s, run, v[:, 1])])
     c, n, top = at(ln), at(m), np.interp(s, run, y1)
-    rows = []
+    rows, level = [], None
     for t in BACK:
         x, z = (c - n * t).T
         g = w.height(x, z)
-        if t == BACK[0] and np.quantile(g - top, .9) > 1.1:
+        if level is None and np.quantile(g - top, .9) > 1.1:
             return None
-        g = ndimage.maximum_filter1d(g, 3) + .05
+        g = np.r_[g[0], ndimage.maximum_filter1d(g, 3)[1:-1], g[-1]] + .05  # (the ends as they are: the next piece begins there)
+        level = g if level is None else level  # as the ground lies behind the wall; nearer by it is dug away down to the wall's foot (`again`), and the walk must not follow it there
         down = np.clip((t - .7) / (BACK[0] - .7), 0, 1)  # where the wall stands higher than what is behind it, the walk slopes down to that
-        rows.append(np.column_stack([x, np.maximum(g, (top + .012) * (1 - down) + g * down) if t < BACK[0] else g - .12, z]))
+        rows.append(np.column_stack([x, np.maximum(g, (top + .012) * (1 - down) + level * down) if t < BACK[0] else g - .12, z]))
     return np.stack(rows), s
 
 

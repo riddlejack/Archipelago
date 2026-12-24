@@ -9,7 +9,7 @@ import { Files, type Houses, type Side, type Way } from './roads-net';
 /** A wall along a way: its points in the order one drives, the way out from the street at each, the street's height there and the ground's beyond. */
 export interface Hold { p: [number, number][]; out: [number, number][]; road: number[]; far: number[]; up: boolean }
 
-const STEP = 2.5, STONE = 1, CONCRETE = 2, MOST = 5.5;
+const STEP = 2.5, STONE = 1, CONCRETE = 2, MOST = 5.5, PLASTER = [176, 161, 133]; // (the last: what such a wall is rendered in south of the Mediterranean, coded as quays.ts codes its colors)
 
 /** Finds them, once the streets lie level, and makes the ground stand up behind them and fall away below. `was`: the ground before; `driven`: whether
  *  these are the ways of `field`, and no walks. */
@@ -30,13 +30,14 @@ export function shelves(plot: Plot, ways: readonly Way[], field: Field, houses: 
         const s = (L * i) / m, [cx, cz] = q.line.at(s), w = q.line.way(s, 1.5), ox = -w[1] * side, oz = w[0] * side, x = cx + ox * e, z = cz + oz * e;
         got.push(null);
         if (Math.max(Math.abs(x), Math.abs(z)) > half - 12 || houses.ray(cx, cz, ox, oz, e + 3.5) < Infinity) continue;
+        const shut = q.town && houses.ray(cx, cz, ox, oz, e + 7) < Infinity; // (a house a few steps back has its door there)
         // (another street is there, or this one coming round a bend)
         const d = field.read(cx + ox * (e + 2.2), cz + oz * (e + 2.2));
         if (d < 1.2 || (field.who >= 0 && !(driven && field.who === me) && d < 2.4)) continue;
         const beyond = cellOf(cx + ox * (e + 2), cz + oz * (e + 2));
         if (beyond < 0 || wet?.[beyond]) continue;
         const road = read(land, cx + ox * (e - 0.3), cz + oz * (e - 0.3)), far = read(old, cx + ox * (e + 1.6), cz + oz * (e + 1.6));
-        if (Math.abs(far - road) > least * 0.6 && (Math.abs(far - road) > 1.7 || !q.town || !open(x + ox * 6, z + oz * 6))) got[i] = { x, z, ox, oz, road, far };
+        if (Math.abs(far - road) > least * 0.6 && (Math.abs(far - road) > 1.7 || !q.town || !shut && !open(x + ox * 6, z + oz * 6))) got[i] = { x, z, ox, oz, road, far };
       }
       for (const up of [true, false]) {
         let run: number[] = [];
@@ -79,7 +80,7 @@ export function shelves(plot: Plot, ways: readonly Way[], field: Field, houses: 
 
 /** The walls themselves. */
 export function hold(all: Hold[], cc: string, draw: Quad): number {
-  const { face, cap, stuff, course: dressed } = builtOf(cc), course = Math.min(dressed, 12); // (field stones, not the great blocks of a quay)
+  const plain = /^(MA|DZ|TN|LY|EG)$/.test(cc), { face, cap, stuff, course: dressed } = plain ? { ...builtOf(cc), stuff: CONCRETE, face: PLASTER } : builtOf(cc), course = Math.min(dressed, 12); // (field stones, not the great blocks of a quay)
   let long = 0;
   for (const w of all) {
     const m = w.p.length, at = (i: number, t: number, y: number): number[] => [w.p[i][0] + w.out[i][0] * t, y, w.p[i][1] + w.out[i][1] * t], quad = facing(draw), water = -1e5;

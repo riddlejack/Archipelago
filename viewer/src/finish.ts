@@ -88,7 +88,7 @@ export interface FinishSpec {
   /** Metres at which the air has taken half of the occlusion and the contact shadow. Default 2500. */
   air?: number;
   /** How much of its light is left to a place that has its face toward n, both in world space; and the colour light has where little of the sky is seen, against the sky's. */
-  hollow?: { over(p: N, n: N, noise: N, cut?: N, own?: N): N; warm: N; sky: N; ground: N } | null;
+  hollow?: { over(p: N, n: N, noise: N, cut?: N, own?: N): N; sunlit(p: N, n: N): N; warm: N; sky: N; ground: N } | null;
   /** The lamps nearest to the eye, for the shadows they throw: how many there are, where each stands in the world, and in `tone` its light, with w above nought for one that doesn't count. */
   lamps?: { many: N; at(i: N): N; tone(i: N): N } | null;
 }
@@ -143,8 +143,8 @@ export interface Finish {
   readonly spec: Required<FinishSpec>;
   /** 0..1, another each frame: turns the gather's noise, for a picture built up over frames. 0: it stands still. */
   readonly phase: { value: number };
-  /** In stops from the middle: the mean of the land as the sun and sky light it (`over`), its brightest tenth (`best`), and the mean light a camera would gather from it, with its shade on (`fill`); the sky counts as the middle. `lost`: how many stops of light the shade takes off, one place with another. */
-  meter: (renderer: WebGPURenderer) => Promise<{ over: number; best: number; fill: number; lost: number }>;
+  /** In stops from the middle: the mean of the land as the sun and sky light it (`over`), its brightest tenth (`best`), and the mean light a camera would gather from it, with its shade on (`fill`); the sky counts as the middle. `lost`: how many stops of light the shade takes off, one place with another. `sun`: how much of it has the sun on it, 0 to 1. */
+  meter: (renderer: WebGPURenderer) => Promise<{ over: number; best: number; fill: number; lost: number; sun: number }>;
   dispose: () => void;
 }
 
@@ -267,10 +267,10 @@ export function makeFinish(scenePass: PassNode, camera: Camera, given: FinishSpe
       const px: N = vec2(1).div(uGather);
       const P: N = pointAt(at, z).toVar();
       // the surface's normal, from the nearer neighbour on each axis (so an edge does not bend it)
-      const l: N = at.sub(vec2(px.x, 0));
-      const r: N = at.add(vec2(px.x, 0));
-      const t: N = at.sub(vec2(0, px.y));
-      const b: N = at.add(vec2(0, px.y));
+      const l: N = at.sub((vec2 as N)(px.x, 0));
+      const r: N = at.add((vec2 as N)(px.x, 0));
+      const t: N = at.sub((vec2 as N)(0, px.y));
+      const b: N = at.add((vec2 as N)(0, px.y));
       const zl: N = nearAt(l).toVar();
       const zr: N = nearAt(r).toVar();
       const zt: N = nearAt(t).toVar();
@@ -428,7 +428,15 @@ export function makeFinish(scenePass: PassNode, camera: Camera, given: FinishSpe
   });
   const wideQ = material('wide', (wide as N)());
   // what the meter is told besides: how many stops the shade takes off there. It lies where the wide blur has left off
-  const dimQ = material('dim', (Fn(() => vec4(log2(max(aTex.sample(screenUV).a, 0.02)), 0, 0, 1)) as N)());
+  // (and how much of the sun's light falls on what is there, against level ground in the open)
+  const dimQ = material('dim', (Fn(() => {
+    const px: N = (vec2 as N)(1).div(uGather).toVar(), P: N = pointAt(screenUV, nearAt(screenUV)).toVar(), sun: N = float(0).toVar();
+    if (spec.hollow) {
+      const face: N = (cross as N)(pointAt(screenUV.add((vec2 as N)(px.x, 0)), nearAt(screenUV.add((vec2 as N)(px.x, 0)))).sub(P), pointAt(screenUV.sub((vec2 as N)(0, px.y)), nearAt(screenUV.sub((vec2 as N)(0, px.y)))).sub(P)).add((vec3 as N)(0, 0, 1e-9));
+      sun.assign(spec.hollow.sunlit(uWorld.mul(vec4(P, 1)).xyz.toVar(), uWorld.mul(vec4((normalize as N)(face), 0)).xyz.toVar()));
+    }
+    return vec4(log2(max(aTex.sample(screenUV).a, 0.02)), sun.mul((step as N)(nearAt(screenUV), SKY * 0.5)), 0, 1);
+  }) as N)());
   const wideATex: N = texture(wideA.texture);
   const wideBTex: N = texture(wideB.texture);
   const wideBlur = (tex: N, axis: [number, number]): N =>
@@ -577,18 +585,19 @@ export function makeFinish(scenePass: PassNode, camera: Camera, given: FinishSpe
       // WebGPU fills every row up to 256 bytes, but the last: so not the whole length by the number of rows
       const row = (px.length - w * 4) / Math.max(1, h - 1);
       const middle = Math.log2(spec.middle);
-      const all: number[] = [], seen: number[] = [], less: number[] = [];
+      const all: number[] = [], seen: number[] = [], less: number[] = [], sun: number[] = [];
       for (let y = 2; y < h; y += 5) for (let x = 2; x < w; x += 5) {
         const o = y * row + x * 4, v = DataUtils.fromHalfFloat(px[o + 3]) - middle;
         all.push(v);
         const lost = DataUtils.fromHalfFloat(dim[o]);
         seen.push(2 ** Math.min(v + lost, 1.5));
         less.push(lost);
+        sun.push(DataUtils.fromHalfFloat(dim[o + 1]));
       }
-      if (!all.length) return { over: 0, best: 0, fill: 0, lost: 0 };
+      if (!all.length) return { over: 0, best: 0, fill: 0, lost: 0, sun: 0 };
       all.sort((a, b) => a - b);
       const at = (q: number): number => all[Math.floor(q * (all.length - 1))], mean = (l: number[]): number => l.reduce((a, b) => a + b, 0) / l.length;
-      return { over: mean(all), best: (at(0.9) + at(0.95)) / 2, fill: Math.log2(mean(seen)), lost: mean(less) };
+      return { over: mean(all), best: (at(0.9) + at(0.95)) / 2, fill: Math.log2(mean(seen)), lost: mean(less), sun: mean(sun) };
     },
     dispose: () => {
       for (const t of targets) t.dispose();

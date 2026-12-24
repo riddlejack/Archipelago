@@ -78,7 +78,7 @@ export function beside(q: { seed: number; cls: string }, plot: Plot): 'walk' | '
   const w = WALKS[plot.kit.cc];
   if (!w || plot.living === 'city' || !QUIET.has(q.cls)) return 'walk';
   const u = luckOf(+q.seed.toFixed(4))(21);
-  return u < w[0] ? 'strip' : u < w[0] + w[1] ? 'none' : 'walk';
+  return u < w[0] || (u < w[0] + w[1] && plot.walked?.has(+q.seed.toFixed(4))) ? 'strip' : u < w[0] + w[1] ? 'none' : 'walk';
 }
 
 /** the strip of grass, the walk, and how far in from its edge the ground under it is still a lawn's: grass hangs over the edge, and nothing grey shows beside it */

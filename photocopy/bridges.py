@@ -1139,7 +1139,8 @@ def _kind(b, where, had) -> tuple[str, dict]:
     if "boardwalk" in s or wood and b.road is None and t.get("wet", 0) < .3 and L > 25:
         return "boardwalk", more
     if "covered" in s or t.get("covered") == "yes":
-        return ("covered" if L < 90 else "beam"), more
+        # the wooden kind stands over a river or carries a lane; the roofed deck from a station over the street before it is steel
+        return ("covered" if L < 90 and (b.road is not None or wood or t.get("wet", 0) >= .3) else "beam"), more
     if t.get("bridge") == "viaduct" and ("suspension" in s or "stayed" in s):
         return "trestle", more  # it leads up to one
     if re.search(r"\banchor(age)?\b", name) and L < 200:

@@ -43,6 +43,7 @@ export class Show {
     this.taken = Date.parse(doc.time.utc);
     this.ms = app.now?.ms ?? this.taken;
     this.rig = new Rig(app.camera, app.renderer.domElement, app.terrain);
+    this.rig.floor = (x, z, by) => app.street.footing(x, z, by);
     this.rig.still = calm;
     this.marks = new Marks(doc, app.terrain, url, document.body);
     this.sound = new Sound(app);
