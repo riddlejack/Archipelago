@@ -5,7 +5,7 @@
   "within": 110,
   "by": ["riddlejack"],
   "terms": "CC0-1.0",
-  "view": {"at": [41.90003, -87.62432], "bearing": 128, "when": "2025-09-10T15:30"},
+  "view": {"at": [41.90003, -87.62432], "bearing": 128, "when": "2025-09-10T13:45"},
   "sources": [
     {"url": "https://en.wikipedia.org/wiki/Palmolive_Building", "for": "storeys, date and beacon"},
     {"url": "https://commons.wikimedia.org/wiki/Category:Palmolive_Building", "for": "the setbacks and the mast"},

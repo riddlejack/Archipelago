@@ -249,7 +249,8 @@ def wall(M, j, s: Side, y1: float, q: Order, look, front: bool, near=True, axes=
                     if not mid:
                         o.opening(M, a, d, u, r, low + ph * 1.28, low + ph * 1.28 + Ho * 0.065, 0, HOLE, frame=0.32, proud=0.18, fine=near)
         elif near and Ho > 5 and (front or Ho > 9) and o.afford(M, "frames", 1, 60 if front else 34):
-            aedicule(M, a, d, u, ww * 1.02, y, hi, (1 + i % 2) if Ho > 6 else 0, 0.22, rail=front and mid and base > low + 2 and o.afford(M, "balconies", 1, 3), fine=front)
+            bow = ww * 0.5 if even and front and look.arch == 2 else 0  # a round head rises over the window's own height, and the frame's lintel lies over that
+            aedicule(M, a, d, u, ww * 1.02, y, hi + bow, (1 + i % 2) if Ho > 6 else 0, 0.22, rail=front and mid and base > low + 2 and o.afford(M, "balconies", 1, 3), fine=front)
     if not three and door >= 0 and near and n >= 1 and L > 5:
         h = (base - low if base > low + 2 else Ho * 0.55) * 0.86
         o.door(M, a, d, (door + 0.5) * W, min(W * 0.5, h * 0.55), low + 0.15, h, 2 if look.arch else 0, steps=2, y_ground=j.base)
@@ -799,6 +800,15 @@ def raise_masses(j, M, A, look, rng, measured=False):
         front = np.array([-math.sin(a), math.cos(a)])
     for m in A:
         m.tags = {**m.tags, "front": tuple(front)}
+    # what the map hangs in the air stands on the roof under it, if that is close; over columns it is a porch, and may
+    for m in A:
+        if m.role in ("body", "deck", "drum") and m.foot > g + 6 and not (len(spots) and shapely.contains_xy(m.poly.buffer(1), *spots.T).any()):
+            under = [x.eave for x in A if x is not m and x.role in ("body", "deck") and x.eave < m.foot + .3 and x.poly.intersection(m.poly).area > .6 * m.poly.area]
+            if under and .3 < m.foot - max(under) < 9:
+                m.foot = max(under) - .1
+    # a porch belongs before the dome, or else in the middle of the front
+    middle = next((m.poly.centroid for m in sorted(A, key=lambda m: -m.poly.area) if m.role == "drum" and m.cap), main.poly.centroid)
+    along = np.array([-front[1], front[0]])
     M.inside = (shapely.union_all([m.poly for m in A if m.role not in ("column", "pole") and m.foot < g + 0.5 * top]), j, E)
     had, temple, runs, doorstep = False, [], [], []
     for m in A:
@@ -852,6 +862,9 @@ def raise_masses(j, M, A, look, rng, measured=False):
                     o.cornice(M, p, m.eave, min(0.7, H * 0.3), 0.4, closed)
             continue
         runs += [(m, S, C, any(np.dot(o.out(s.d), front) > 0.85 and s.L > 6 for s in C)) for C in chains(S)]
+    porch = [(abs(float((np.array(o.at(s.a, s.d, s.L / 2)) - (middle.x, middle.y)) @ along)), id(m), s.a) for m, S, C, ahead in runs for s in joined(C)
+             if not s.party and s.L > 15 and s.low < g + 1.5 and float(np.dot(o.out(s.d), front)) > .85 and m.eave - g > .75 * top]
+    porch = min(porch, default=None)
     runs.sort(key=lambda r: not r[3])  # the front first: what one building may cost is spent there, and the rest gets plainer
     for m, S, C, ahead in runs:
         y1 = min(s.eave for s in C)
@@ -903,7 +916,7 @@ def raise_masses(j, M, A, look, rng, measured=False):
                     axes = None
             if t is not None:
                 wall(M, j, t, y1, q, look, f, near, axes, hollow=hollow, rng=rng)
-            if f and look.portico and near and not len(cols) and not had and s.L > 15 and s.low < g + 1.5 and m is main and q.columns < 17:
+            if f and look.portico and near and not len(cols) and not had and porch and porch[1:] == (id(m), s.a) and q.columns < 17:
                 had = True
                 portico(M, j, s.a, s.d, s.L, g, q.columns + q.high, look, deep=min(3.2, q.columns * 0.3))
         if ahead and figure and look.grand and (at := M.__dict__.pop("bells", None)):  # a clock on the roof over each window that bells hang in
@@ -959,7 +972,9 @@ def raise_masses(j, M, A, look, rng, measured=False):
     if j.near and not colonnade and g - j.base > 0.5:
         steps(M, j, doorstep, front, min(g - j.base, 4.5))
     passages.open_all(M)
-    return max(m.peak for m in A), measured, all(m.kind == roofs.FLAT for m in A)
+    tops = [m for m in A if m.role not in ("column", "pole", "lantern") and not m.cap]
+    # mostly flat, it is under felt or gravel, not under copper by the acre
+    return max(m.peak for m in A), measured, sum(m.poly.area for m in tops if m.kind == roofs.FLAT) > .6 * sum(m.poly.area for m in tops)
 
 
 def free(M, c, d, y, w) -> bool:

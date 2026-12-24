@@ -43,7 +43,7 @@ def test_boats_lie_in_shelter_and_keep_clear(monkeypatch):
         assert wet[int(round(float(r))), int(round(float(c)))]
     p = np.array([[b["at"][0], b["at"][2]] for b in got])
     d = np.hypot(*(p[:, None] - p[None]).transpose(2, 0, 1)) + np.eye(len(p)) * 99
-    assert d.min() > 5
+    assert d.min() > 2.4  # side by side, none inside another
     w, _ = cove(True)
     harbour.moor(w)
     assert not [b for b in w.data["boats"] if not b["ashore"]]

@@ -28,22 +28,22 @@
    ],
    "rough": 0.88,
    "stain": [
-    0.056,
-    0.056,
-    0.055
+    0.06,
+    0.059,
+    0.058
    ],
    "turns": true,
    "sizes": [
     {
      "metres": 20.0,
      "of": "Poly Haven, marble_cliff_05, marble_cliff_04",
-     "depth": 0.5737,
-     "level": 0.5332,
+     "depth": 0.7115,
+     "level": 0.6459,
      "files": {
       "colour": "granite-wall.webp",
       "relief": "granite-wall-relief.webp"
      },
-     "bytes": 576178,
+     "bytes": 555980,
      "other": {
       "colour": "granite-other.webp",
       "relief": "granite-other-relief.webp"
@@ -52,24 +52,24 @@
     {
      "metres": 2.7,
      "of": "Poly Haven, rock_face_03",
-     "depth": 0.1227,
-     "level": 0.5819,
+     "depth": 0.0753,
+     "level": 0.5426,
      "files": {
       "colour": "granite-block.webp",
       "relief": "granite-block-relief.webp"
      },
-     "bytes": 406050
+     "bytes": 311722
     },
     {
      "metres": 0.32,
      "of": "Poly Haven, dry_riverbed_rock",
-     "depth": 0.0017,
-     "level": 0.5239,
+     "depth": 0.0008,
+     "level": 0.5023,
      "files": {
       "colour": "granite-skin.webp",
       "relief": "granite-skin-relief.webp"
      },
-     "bytes": 520050
+     "bytes": 341034
     }
    ]
   },
@@ -241,22 +241,22 @@
    ],
    "rough": 0.94,
    "stain": [
-    0.172,
-    0.192,
-    0.227
+    0.129,
+    0.146,
+    0.173
    ],
    "turns": false,
    "sizes": [
     {
      "metres": 9.2,
      "of": "Poly Haven, marble_cliff_03",
-     "depth": 0.485,
-     "level": 0.5257,
+     "depth": 0.9963,
+     "level": 0.5271,
      "files": {
       "colour": "sandstone-wall.webp",
       "relief": "sandstone-wall-relief.webp"
      },
-     "bytes": 1029940,
+     "bytes": 1095924,
      "other": {
       "colour": "sandstone-other.webp",
       "relief": "sandstone-other-relief.webp"
@@ -265,13 +265,13 @@
     {
      "metres": 1.83,
      "of": "Poly Haven, cliff_side, dark_rock_02",
-     "depth": 0.0404,
-     "level": 0.4335,
+     "depth": 0.052,
+     "level": 0.5272,
      "files": {
       "colour": "sandstone-block.webp",
       "relief": "sandstone-block-relief.webp"
      },
-     "bytes": 1063292,
+     "bytes": 835488,
      "other": {
       "colour": "sandstone-again.webp",
       "relief": "sandstone-again-relief.webp"

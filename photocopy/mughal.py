@@ -366,6 +366,13 @@ def _crown(M, c, r: float, y: float, tall: float, stone, fine: bool, high: float
     s = tall
     line = [(.11, 0), (.05, .05), (.115, .2), (.03, .34), (.09, .455), (.02, .57), (.052, .67), (.014, .74), (0, 1)] if r < 1 else [(.105, -.03), (.115, 0), (.05, .05), (.035, .10), (.085, .15), (.115, .21), (.085, .27), (.03, .31), (.03, .36), (.075, .41), (.09, .455), (.065, .50), (.022, .54), (.02, .60), (.05, .645), (.052, .68), (.016, .73), (.012, .90), (0, 1)]
     o.lathe(M, c, [(max(x * s * .8, .0), y + v * s) for x, v in line], 14 if r > 5 else 8 if r > 1 else 5, BLANK, sweep=o.TAU, crease=1.2)
+    if fine and s > 3:  # and near its tip a crescent, horns up
+        R, mid = .062 * s, y + .90 * s
+        a = np.radians(np.linspace(-205, 25, 13))
+        rim, hollow = np.c_[R * np.cos(a), R * np.sin(a)], np.c_[.80 * R * np.cos(a), .80 * R * np.sin(a) + .20 * R]
+        for i in range(12):
+            for face in (-1, 1):
+                o.pane(M, [(c[0] + u, mid + v, c[1] + face * .02 * R) for u, v in (rim[i], rim[i + 1], hollow[i + 1], hollow[i])], BLANK, (c[0], mid, c[1] + face * 1e3))
 
 
 def _cupola(M, p: dict) -> tuple[float, float]:
@@ -377,13 +384,13 @@ def _cupola(M, p: dict) -> tuple[float, float]:
     elif d:
         o.lathe(M, (x, z), [(.93 * r, y), (.93 * r, y + d)], n, BLANK, sweep=o.TAU)
         if p.get("inlay", True) and r > 4:
-            for lo, hi in ((.06, .20), (.72, .97)):
+            for lo, hi in ((.60, .965),):  # one band of tall petals under the dome
                 look, first = (K.INLAY, stone[1], 4 + min((hi - lo) * d / 2, .98)), len(M.F)
                 M.wear = {BLANK: look, TRIM: look}
                 o.lathe(M, (x, z), [(.93 * r + .04, y + lo * d), (.93 * r + .04, y + hi * d)], n, BLANK, sweep=o.TAU)
                 M.F[first:] = [y + lo * d] * (len(M.F) - first)  # from where the pattern counts its height
             M.wear = {BLANK: stone, TRIM: stone}
-        for k, w in ((.0, .05), (.22, .025), (.70, .025), (.975, .022)):  # (the last one no more than a bead: dome and drum are one line)
+        for k, w in ((.0, .05), (.58, .025), (.975, .022)):  # (the last one no more than a bead: dome and drum are one line)
             o.lathe(M, (x, z), [(.93 * r, y + k * d), ((.93 + w) * r, y + k * d + .1 * w * r), ((.93 + w) * r, y + k * d + .5 * w * r), (.93 * r, y + k * d + .7 * w * r)], n, BLANK, sweep=o.TAU)
     o.lathe(M, (x, z), bulb(r, y + d, h, 26 if r > 8 else 18 if r > 2.5 else 12 if r > 1 else 8), n, BLANK, sweep=o.TAU, crease=1.2)
     _crown(M, (x, z), r, y + d + h, float(p.get("finial", .28 * h)), stone, r > 1.5, h)

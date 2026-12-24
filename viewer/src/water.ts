@@ -289,9 +289,9 @@ export class Water {
       mesh.receiveShadow = all.receiveShadow;
       mesh.frustumCulled = false;
       this.meshes.push(of);
-      // spots all over it, three to five metres apart, to ask whether it lies under dry land
-      const spots: number[] = [], n = out < 50 ? 16 : 1, a0 = ((key % 16) + 0.5) * (Math.PI / 8);
-      if (out < 230) for (let r = n > 1 ? 0 : 43; r < out + 3; r += n > 1 ? 3 : 5) for (let a = 0, m = Math.ceil((r * Math.PI * 2 * (n / 16)) / (n > 1 ? 3 : 5)) + 2; a < m; a++) {
+      // spots all over it, three to five metres apart, to ask whether it lies under dry land: the middle one, which is round, all the way round
+      const spots: number[] = [], n = key ? 1 : 16, end = key ? out : box.max.x, a0 = ((key % 16) + 0.5) * (Math.PI / 8);
+      if (out < 230) for (let r = n > 1 ? 0 : 43; r < end + 3; r += n > 1 ? 3 : 5) for (let a = 0, m = Math.ceil((r * Math.PI * 2 * (n / 16)) / (n > 1 ? 3 : 5)) + 2; a < m; a++) {
         const w = a0 + ((a / (m - 1)) * 2 - 1) * (Math.PI * (n / 16) + 2 / Math.max(r, 2));
         spots.push(Math.cos(w) * r, Math.sin(w) * r);
       }
@@ -804,7 +804,7 @@ out.assign(vec3(e.at, 1));
       const under = bed.mul(T).add(body).toVar();
 
       // ---- what it mirrors
-      const sigma = sqrt(rough.add(1e-5)).toVar(), face = dot(Nn, V), c = sqrt(face.mul(face).add(rough.mul(0.5).add(0.0001).min(0.0012))).min(1).toVar(); // a side turned away is hidden by one that is not
+      const sigma = sqrt(rough.add(K.sea ? float(1e-5) : mix(float(1e-7), float(1e-5), smoothstep(0.0006, 0.002, K.fetch)))).toVar() /* (a canal between kerbs lies like glass: no grain) */, face = dot(Nn, V), c = sqrt(face.mul(face).add(rough.mul(0.5).add(0.0001).min(0.0012))).min(1).toVar(); // a side turned away is hidden by one that is not
       const F = float(0.02).add(pow(oneMinus(c), exp(sigma.mul(-2.69)).mul(5)).mul(0.98).div(sigma.pow(1.5).mul(22.7).add(1))).toVar();
       // seen low, the faces turned to the eye are the ones that show, by as much as their slopes spread (Cox and Munk's weight)
       const flatV = length(V.xz).toVar(), tip = min(rough.mul(0.5).mul(flatV).div(max(V.y, 0.01)), sigma.mul(0.8)).toVar();
