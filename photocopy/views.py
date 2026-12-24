@@ -190,9 +190,19 @@ def _score(w, x: float, z: float, houses: np.ndarray | None = None, floor: float
     # peaks: a high skyline that is far off, not the bank across the road
     peaks = np.where(f.d[e.argmax(1)] > 1200, np.clip(sky, 0, 30), 0)
     value += .6 * np.clip((wrap(peaks) - 7) / 12, 0, 1)
+    value += 1.4 * _horn(f, wall)
     if houses is not None:
         value += 1.8 * _village(f, houses)
     return value, wrap(wet), f
+
+
+def _horn(f, wall: np.ndarray) -> np.ndarray:
+    """A mountain that stands up by itself, by where it is looked at: the Matterhorn over Zermatt, to which every first view there had its back.
+    A far top counts by how high it stands and by how many degrees it rises above the dips on both its sides."""
+    sky, far = np.maximum(f.skyline, 0), f.d[np.where(f.elev > f.best, f.elev, -90).argmax(1)] > 4000
+    dip = lambda way: np.min([np.roll(sky, -way * k) for k in range(1, round(24 / STEP) + 1)], 0)
+    up = np.where(far & ~wall, np.clip((sky - np.maximum(dip(1), dip(-1)) - 1.2) / 2.5, 0, 1) * np.clip((sky - 6) / 8, 0, 1), 0)
+    return np.max([np.roll(up, k) for k in range(-round(9 / STEP), round(9 / STEP) + 1)], 0)
 
 
 POSTS = {"street_lamp", "power_pole", "power_tower", "traffic_signals", "bus_stop", "flagpole", "utility_pole", "communication_pole"}
@@ -249,6 +259,8 @@ def _falls(w, reach: float, stood: list[tuple] = ()) -> list[tuple]:
     wet = {r: m for r, m in w.data.get("wet", {}).items() if m is not None}
     for q in w.data.get("falls") or []:
         foot, high = np.array(q["foot"], float), float(q["high"])
+        if q.get("great"):
+            continue  # all its pieces are looked at together, below
         if not (q.get("known") or q.get("name")) and (high < 6 or q["wide"] < 3):
             continue  # a gully's trickle, which may be dry the day one comes
         marked = q.get("known") or q.get("name")  # (one that no map has marked is no reason to turn one's back on the view)
@@ -285,7 +297,43 @@ def _falls(w, reach: float, stood: list[tuple] = ()) -> list[tuple]:
         if best:
             v, *spot = best
             out.append(((3.3 if grand else 2.6 if marked else 1.5) + v + .8 * min(math.log2(high / 4) / 4, 1.2) - .4 * math.hypot(foot[0], foot[2]) / reach, *spot, q.get("name")))
+    for long in {q["great"] for q in w.data.get("falls") or [] if q.get("great")}:
+        out += _great_fall(w, [q for q in w.data["falls"] if q.get("great") == long], long, reach, wet)
     return out
+
+
+def _great_fall(w, parts: list[dict], long: float, reach: float, wet: dict) -> list[tuple]:
+    """The look at a fall hundreds of metres broad: from the open rim over against it, where most of its brink is in sight."""
+    foot, high = np.mean([q["foot"] for q in parts], 0), float(np.median([q["high"] for q in parts]))
+    if math.hypot(foot[0], foot[2]) > 2.5 * reach + long:
+        return []
+    lips = np.array([[q["foot"][0], q["foot"][1] + t * q["high"], q["foot"][2]] for q in parts for t in (.3, .95)])
+    way, best = np.sum([q["way"] for q in parts], 0), None
+    way = math.atan2(way[0], -way[1])
+    built = shapely.STRtree([f.geom for k in ("near", "mid") for f in w.data[k].get("building", [])])
+    for back in (.35, .5, .7, .9, 1.2):
+        for side in range(-80, 81, 8):
+            a, d = way + math.radians(side), back * long + high
+            x, z = foot[0] + d * math.sin(a), foot[2] - d * math.cos(a)
+            r = 0 if w.grids[0].contains(x, z, 5) else 1
+            if not w.grids[r].contains(x, z, 5) or len(built.query(shapely.Point(x, z), predicate="dwithin", distance=4)):
+                continue
+            y, top = float(w.height(x, z)[0]), float(w.height(x, z, "top")[0])
+            near = w.height(x + np.array([2.0, -2, 0, 0]), z + np.array([0, 0, 2.0, -2]))
+            if top - y > .5 or np.abs(near - y).max() > 1.6 or r in wet and w.grids[r].sample(wet[r].astype(np.float32), np.array([x]), np.array([z]))[0] > .05:
+                continue
+            at = np.degrees(np.arctan2(lips[:, 0] - x, z - lips[:, 2]))
+            yaw = math.degrees(math.atan2(foot[0] - x, z - foot[2])) % 360
+            off = (at - yaw + 180) % 360 - 180
+            f = sight.fan(w, np.array([x, y + EYE, z]), yaw - 45, yaw + 45, STEP * 2, far=6000)
+            seen = float(np.mean(f.sees(lips, 3.0) & (np.abs(off) < 38)))
+            v = 1.6 * seen - .3 * abs(back - .6) - .002 * abs(side) - .5 * min(abs(y - foot[1] - high) / high, 1)  # level with the brink the whole curve lies open
+            if seen > .4 and (best is None or v > best[0]):
+                best = v, x, z, yaw, math.degrees(math.atan2(foot[1] + .6 * high - y - EYE, d)), f
+    if best is None:
+        return []
+    v, *spot = best
+    return [(4.2 + min(long / 200, 1.2) + v - .4 * math.hypot(foot[0], foot[2]) / reach, *spot, parts[0].get("name"))]
 
 
 def _bridges(w, stood: list[tuple], reach: float) -> list[tuple]:
@@ -419,12 +467,17 @@ def _sights(w, stood: list[tuple], reach: float) -> list[tuple]:
         return []
     mid = np.array([f.geom.centroid.coords[0] for f in near])[:, :2]
     tall = np.array([max(float(f.props.get("height") or 0), float(w.height(*c, "top")[0] - w.height(*c)[0])) for f, c in zip(near, mid)])
+    if parts := [f for f in w.data["near"].get("building_part", []) if (f.props.get("height") or 0) > 15]:  # Notre-Dame is ten metres high on the map, and its towers sixty-nine
+        tree, up = shapely.STRtree([f.geom.representative_point() for f in parts]), np.array([float(f.props["height"]) for f in parts])
+        a, b = tree.query([f.geom for f in near], "contains")
+        np.maximum.at(tall, a, up[b])
     mills = np.array([f.geom.area < 260 and landmarks.told(f.name) == "windmill" for f in near])
     tall = np.where(mills, np.maximum(tall, 18), tall)
-    halls = eastern.halls(w, [({**f.props, "name": f.name}, f.geom, True) for f in near])  # (the map has no height for the Hall of Supreme Harmony)
+    all_ = eastern.outlines(w.data["near"], near)
+    halls = eastern.halls(w.place.get("cc") or "", all_) | eastern.keeps(w, all_)  # (the map has no height for the Hall of Supreme Harmony)
     for i, q in halls.items():
-        tall[i] = max(tall[i], q["height"])
-    out = []
+        tall[i] = max(tall[i], q["height"] + q.get("stand", 0))
+    out, south = [], w.place.get("cc") in ("CN", "TW", "HK", "MO", "KR", "KP", "VN")
     listed = [p for p in w.data["near"].get("place", []) if p.props.get("basic_category") in castles.KINDS]
     famed = [p.geom for p in listed if (p.props.get("confidence") or 0) > .8]
     for i, (f, c, h, mill) in enumerate(zip(near, mid, tall, mills)):
@@ -439,25 +492,34 @@ def _sights(w, stood: list[tuple], reach: float) -> list[tuple]:
         if above < 1.6 and not (grand or asked):
             continue
         foot, half, best = float(w.height(*c)[0]), math.sqrt(f.geom.area) / 2, None
-        for x, z, q in [*stood, *(_far_from(w, c, half, h) if asked and half + .7 * h > .9 * reach else [])]:
+        R = shapely.get_coordinates(f.geom.convex_hull)[:, :2]
+        long, low = float(np.hypot(*(R - c).T).max()), halls[i].get("stand", 0) if i in halls else 0
+        for x, z, q in [*stood, *(_far_from(w, c, max(half, .8 * long), h) if asked and max(half, .8 * long) + .7 * h > .5 * reach else [])]:
             d = math.hypot(c[0] - x, c[1] - z)
             if d < half + .7 * h or d > 6 * h + 2 * half or not f.geom.disjoint(Point(x, z)):
                 continue
             to = np.array([c[0] - x, c[1] - z]) / d
             edge = c - to * min(half, .8 * d)  # (its near side, or its own walls would hide it)
-            P = np.array([[edge[0], foot + h * k, edge[1]] for k in (.15, .35, .55, .75, .95)])
+            off = np.array([(R[:, 0] - x), (R[:, 1] - z)]).T
+            turn = np.degrees(np.arctan2(to[0] * off[:, 1] - to[1] * off[:, 0], off @ to))
+            wide = float(np.ptp(turn))  # degrees from end to end
+            side = np.array([-to[1], to[0]]) * min(half, .5 * d)
+            P = np.array([[edge[0] + side[0] * j, foot + low + (h - low) * k, edge[1] + side[1] * j] for j in (0, -.6, .6) for k in (.15, .35, .55, .75, .95)])
             seen = float(q.sees(P, 2.0).mean())
             if seen < .6:
                 continue
             up, down = (math.degrees(math.atan2(foot + h * k - q.eye[1], d)) for k in (1, 0))
             v = 1.5 * seen + 1.0 * math.exp(-((up - 30) / 13) ** 2) - .3 * math.hypot(x, z) / reach
+            v -= 1.5 * float(np.clip((wide - WIDE) / 45, 0, 1))  # all of it, and not a stretch of its flank: a cathedral is a hundred and thirty metres long
+            if south and i in halls:  # the front of a hall there faces south, with the court and its steps before it
+                v += .8 * -to[1]
             v += .8 * _wet(w, x, z, to, min(.8 * d, 260))  # a tower stands best over water: the Burj Khalifa behind its lake, and not behind a car park
             yaw = math.degrees(math.atan2(to[0], -to[1])) % 360
             if best is None or v > best[0]:
                 best = v, x, z, yaw, (up + max(down, -12)) / 2, q
         if best:
             v, *spot = best
-            out.append((1.3 + v + .9 * min(math.log2(max(above, 1)) / 3, 1.2) + (.3 if grand else 0) + ((2.5 if grand else 1.5) if asked else 0), *spot, f.name))
+            out.append((1.3 + v + .9 * min(math.log2(max(above, 1)) / 3, 1.2) + (.3 if grand else 0) + (.4 + min(low / 8, 1) if i in halls and halls[i]["great"] else 0) + ((2.5 if grand or f.geom.area > 1500 and h > 25 else 1.5) if asked else 0), *spot, f.name))
     return sorted(out, key=lambda r: -r[0])[:3]
 
 
@@ -603,6 +665,8 @@ def _mountain(w, stood: list[tuple], reach: float) -> list[tuple]:
     """The mountain that somebody asked for, from where one stands to see it (overlook.py): in the middle, its top in the upper third."""
     if not (m := w.data.get("overlook")):
         return []
+    if m.get("bay"):  # the boat lies where the islands stand best about it
+        return [(7.0, x, z, m["bearing"], 3.0, None, "Among the islands") for x, z, _ in sorted(stood, key=lambda q: math.hypot(*q[:2]))[:1]]
     (tx, tz, top), best = m["top"], None
     top -= w.origin_elevation
     for x, z, f in stood:
