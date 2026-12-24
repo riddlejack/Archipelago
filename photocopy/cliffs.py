@@ -408,6 +408,14 @@ def _islets(w, g: Grid, h: np.ndarray, scope: dict, most: float = 4000.) -> np.n
     return ndimage.binary_dilation(np.r_[False, fit][who], iterations=max(1, int(round(4 / g.cell))))
 
 
+def _waterside(w, r: int, g, m: np.ndarray) -> np.ndarray:
+    """Where a town comes down to the sea, a broad steep face (of `m`) within sixty metres of it is the shore's own rock, with houses on top. A narrow one is a wall there too."""
+    sea = w.data.get("sea", {}).get(0)
+    if r != 0 or sea is None or not sea.any():
+        return np.zeros_like(m)
+    return (ndimage.distance_transform_edt(~sea) * g.cell < 60) & ndimage.binary_opening(m, iterations=max(1, round(2.5 / g.cell)))
+
+
 def find(w) -> None:
     """`w.data["cliff"][r]`: True on a rock face, for the near and middle rings (and the finer sheet), and `w.data["bank"][r]`
     where steep ground is only earth."""
@@ -433,14 +441,14 @@ def find(w) -> None:
         scope = w.data["near" if r == 0 else "mid"]
         rocks = _islets(w, g, h, scope)
         if cov is not None:  # a step in a town is a wall
-            no |= (ndimage.uniform_filter((cov == 50).astype(np.float32), max(3, int(40 / g.cell) | 1)) > (.5 if beds else .35)) & ~rocks
+            no |= (ndimage.uniform_filter((cov == 50).astype(np.float32), max(3, int(40 / g.cell) | 1)) > (.5 if beds else .35)) & ~rocks & ~_waterside(w, r, g, m)
         near = [(q.geom.buffer(surface.width_of(q) / 2 + 1.5), 1) for q in scope.get("segment", []) if q.props.get("class") in surface.CARRIAGE and q.props.get("subtype") == "road" and not surface.raised(q)]
         no |= surface.rasterize(near, g) > 0
         no |= _stood(w, *g.centres(), STOOD)
         if beds and r == 0:  # a path along the slope lies on ground and walls of its own
             held = [(q.geom.buffer(surface.width_of(q) / 2 + 1), 1) for q in scope.get("segment", []) if q.geom.geom_type == "LineString" and not surface.raised(q)]
-            held += [(shapely.LineString(ln).buffer(2), 1) for ln in embank.standing(w)]
-            no |= surface.rasterize(held, g) > 0
+            no |= (surface.rasterize(held, g) > 0) & (s < 1.8)  # (what is steeper than that beside it is the rock it was cut into)
+            no |= surface.rasterize([(shapely.LineString(ln).buffer(2), 1) for ln in embank.standing(w)], g) > 0
         wets = w.data.get("wet") or {}
         if w.data.get("held") and (1 if r == WIDE else r) in wets and folk.where(w).town > .55:  # a river held level through a town runs between walls, not rocks
             wet, level = (over_sheet(w, np.asarray(q[1], np.float32)) if r == WIDE else q[0] for q in (w.data["wet"], w.data["water_level"]))
@@ -1337,13 +1345,13 @@ def _high(w, p: np.ndarray) -> tuple:
 
 def matted(w, p: np.ndarray, N: np.ndarray) -> np.ndarray:
     """How much of the rock at each point lies under a mat of dry grass and low scrub, 0 to 1: under the brink the land behind goes on down a wall that leans back, three quarters of it
-    covered, and ends along a ragged line about half way down; under that only its ledges wear it. How far down it comes is inferred."""
+    covered, and ends along a ragged line about a third of the way down; under that only its ledges wear it. How far down it comes is inferred."""
     p = p.astype(float)
     n = N[:, 1] / np.maximum(np.linalg.norm(N[:, :3].astype(float), axis=1), 1e-6)
     share, green = _high(w, p)
     turn = np.random.default_rng(43).normal(size=(6, 3)) * np.array([[.07], [.1], [.2], [.33], [.6], [1.0]])
     ragged = np.sin(p @ turn.T + np.arange(6)) @ np.array([1, 1, .8, .7, .5, .4]) / 2.6  # (from tens of metres down to a few)
-    return np.clip(np.interp(share, [.3, .55, .8], [-.9, .05, .55]) + np.interp(n, [-.15, .1, .4, .7], [-1.4, -.1, .25, .5]) + .9 * ragged, 0, 1) * np.interp(green, [.1, .6], [0, 1])
+    return np.clip(np.interp(share, [.5, .74, .95], [-.9, .0, .5]) + np.interp(n, [-.15, .1, .4, .7], [-1.4, -.1, .25, .5]) + .9 * ragged, 0, 1) * np.interp(green, [.1, .6], [0, 1])
 
 
 def _wears(w) -> bool:
@@ -1611,7 +1619,7 @@ def skin(w, log=None) -> None:
     if rock.stone is None:  # (what was photographed breaks as it does there)
         was, tiles = tiles, blocks.set_out(tiles, rock.lie, None if rock.lie or rock.courses < .1 else rock.dip, _room(w))
         if pile := w.data.get("column"):
-            tiles = facets.cut(tiles, lambda x, y, z: column.stands(pile, x, y, z))
+            tiles = facets.cut(tiles, *(lambda x, y, z, of=of: of(pile, x, y, z) for of in (column.stands, column.over_foot)))
         else:  # (that wall's joints are its corners)
             tiles = facets.gutted(tiles, lambda x, z: _stands(w, x, z), _room(w))
         _give_way(w, was, tiles)
