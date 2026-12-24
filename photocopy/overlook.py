@@ -7,6 +7,7 @@ fills a good part of the picture, with nothing before it: one that the map calls
 from __future__ import annotations
 
 import math
+import re
 
 import numpy as np
 from scipy import ndimage
@@ -52,7 +53,8 @@ def find(lat: float, lon: float) -> dict | None:
     if H - low < STANDS:
         return None
     known = lambda q: len((q.props.get("names") or {}).get("common") or [])  # a mountain goes by its own name and not by that of its highest knob: the one that more languages have a word for
-    name = max([f, *(q for _, q in tops if math.hypot(q.geom.centroid.x - top[0], q.geom.centroid.y - top[1]) < 500 and float(q.props.get("elevation") or 0) > H - 100)], key=known).name.split(" (")[0]
+    name = max([f, *(q for _, q in tops if math.hypot(q.geom.centroid.x - top[0], q.geom.centroid.y - top[1]) < 500 and float(q.props.get("elevation") or 0) > H - 100)], key=known).name
+    name = re.split(r" [(/-]", name)[0].strip()  # one of its languages is enough
     index = overture.index()
     for far, foot in ((float(np.clip(6.5 * (H - low), 3000, 17000)), low), (30000.0, None)):  # a volcano's dome hides its own top until one is out on the plain
         g = Grid(2 * far + 3000, int(np.clip((2 * far + 3000) / 24, 256, 768)))
