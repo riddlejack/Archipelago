@@ -18,8 +18,8 @@ function colour(v: unknown): number[] | null {
   if (typeof v !== 'string') return null;
   const s = v.trim().toLowerCase().replace(/^#/, ''), hex = NAMED[s] ?? (/^[0-9a-f]{3}$/.test(s) ? [...s].map((c) => c + c).join('') : s);
   if (!/^[0-9a-f]{6}$/.test(hex)) return null;
-  const c = linear(hex), grey = 0.21 * c[0] + 0.72 * c[1] + 0.07 * c[2], hi = Math.max(...c), pure = (hi - Math.min(...c)) / Math.max(hi, 1e-3);
-  const [r, g, b] = c.map((q) => Math.min(0.8, Math.max(0.012, grey + (q - grey) * (1 - 0.55 * pure ** 1.5))) * (1 - 0.25 * pure)), low = 0.13 * Math.max(r, g, b);
+  const c = linear(hex), grey = 0.21 * c[0] + 0.72 * c[1] + 0.07 * c[2], hi = Math.max(...c), pure = (hi - Math.min(...c)) / Math.max(hi, 1e-3), slate = pure < 0.5 && c[2] >= c[1] && c[1] >= c[0] ? 0.3 : 1; // (a grey that leans to blue is what people pick from a list for stone and concrete in the shade)
+  const [r, g, b] = c.map((q) => Math.min(0.8, Math.max(0.012, grey + (q - grey) * slate * (1 - 0.55 * pure ** 1.5))) * (1 - 0.25 * pure)), low = 0.13 * Math.max(r, g, b);
   return [Math.max(r, low), Math.max(g, low, 0.36 * b), Math.max(b, low * 0.6)]; // (no paint for walls is as pure as a word for a colour, blue least of all)
 }
 
@@ -48,7 +48,7 @@ const TRADE = ['restaurant food diner bistro pizza sushi noodle burger steak eat
   'grocery supermarket convenience market butcher fishmonger liquor food_store greengrocer', 'clothing fashion shoe jewelry boutique apparel department_store accessories', 'salon barber beauty nail spa hair massage tattoo',
   'bank atm pharmacy drugstore optician optical post_office laundr cleaner', 'store shop book hardware furniture flower florist gift toy electronics antique bicycle retail art_gallery gallery pet print', 'hotel hostel theatre cinema gym fitness yoga'].map((s) => s.split(' '));
 /** A wall of raw or tarred boards, and one of painted ones. */
-const BOARDS = 15, CLAPS = 17;
+const BOARDS = 15, CLAPS = 17, ASHLAR = 19;
 const FASCIA = ['6b1f1a 1f2a24 2a211b 8a4a1c 18181a', 'e3d7bd 3b2a20 2f4a44 d8c4a4 7a4a30', '17261f 1a1a1d 3a1c18 22303f', '1f5a34 a5261d d9a21b 1d4a7a', '141416 e6e3dc 2b2b2d 8a7a68', 'caa9a4 2a2a2c e6e0d4 5a7a7a', '1d3a6a 1f5a4a a5261d e6e3dc', '22303f 7a5a2c 2f4a3a 4a2030 c9b48c', '1a1a1d 3a2c1e 22303f'].map((s) => s.split(' '));
 const PLAIN = 'd8d4c8 b9b6ae 8d9194 55585a 2b2b2d 6a4a36 e6e3dc 7d8f99 2f4a55 7a2f28'.split(' ');
 const trade = (word: string): number => TRADE.findIndex((w) => w.some((q) => word.includes(q)));
@@ -319,7 +319,7 @@ function company(all: Lot[]): Company[] {
 
 /** The kit's own house for a lot. */
 function chooser(plot: Plot) {
-  const K = plot.kit.houses.filter((k) => k.facts.length > 60), fam = K.map((k) => dice(k.family) * 4294967296 | 0), wall = K.map((k) => bodyOf(k)), any = new Set(K.map((k) => k.use));
+  const K = plot.kit.houses.filter((k) => k.facts.length > 60), fam = K.map((k) => dice(k.family) * 4294967296 | 0), bureau = K.map((k) => k.use !== 'tower' && ((k.facts[3] === ASHLAR && k.facts[0] > 0.35) || /office|curtain|loft|modern/.test(k.family))), wall = K.map((k) => bodyOf(k)), any = new Set(K.map((k) => k.use));
   const at = K.map((k) => PLACES.indexOf(k.where)), many = new Map<string, number>(), size = K.map((k) => Math.log(Math.max(k.area, 4)));
   // how common a house is there, and how common its family: a few new blocks do not make an old town a new one
   // (and what is common among the houses of two floors says nothing of the tall ones: each has a count of its own)
@@ -349,6 +349,8 @@ function chooser(plot: Plot) {
       else if (want && any.has(want)) { if (u !== want) s += want === 'church' || want === 'shed' || want === 'civic' ? 6 : u === 'church' || u === 'civic' || u === 'shed' ? 6 : 1; }
       else if (u === 'church' || u === 'civic') s += 9; else if (u === 'shed') s += (c.where > 0 && l.area > (c.where > 1 ? 1500 : 5000)) || (l.area < 26 && c.where > 1) ? 0.6 : c.where < 2 ? 6 : 3.4; else if (u === 'tower') s += (h || guess) > 30 ? 0 : 8;
       if (want === 'house' && u === 'flats' && l.area < 260) s += 1.5;
+      // (what stands on a whole plot of a city's middle, five floors and more, and is nobody's home, was built for offices: in pale stone or the plain grids of later)
+      if (bureau[i] && l.area > 350 && guess > 13 && guess < 45 && (l.use === 'office' || l.use === 'shop' || !l.use) && plot.living === 'city') s -= 1.3;
       if (l.use === 'temple' && want === 'house' && k.roof === 'flat') s += 9;
       if (flat ? k.roof !== 'flat' : pitched && k.roof === 'flat') s += 0.7; else if (l.roof && k.roof === l.roof) s -= 0.5;
       if (k.row !== party > 0.18) s += 0.4;
