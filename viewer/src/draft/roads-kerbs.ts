@@ -160,7 +160,10 @@ function gutter(out: Kerbs, flag: number, high: number, tint: number[], at: numb
     while (e < b && fits(e)) e++;
     if (e - i >= 6) {
       const first = out.p.length / POINT;
-      for (let k = i; k < e; k++) { const [x, z] = at[k], [ox, oz] = way[k]; out.p.push(x + ox * (t - W / 2), z + oz * (t - W / 2), ox, oz, W, high, (k - i) * step, 0, 8, 0, 0); }
+      for (let k = i; k < e; k++) { // (as high as the lane there, whose stones rise a little from one side to the other: paving.ts, `rise`)
+        const [x, z] = at[k], [ox, oz] = way[k], y = high + Math.min(0.05, Math.max(0, sides[0][k] + t - 0.15) * 0.012);
+        out.p.push(x + ox * (t - W / 2), z + oz * (t - W / 2), ox, oz, W, y, (k - i) * step, 0, 8, 0, y);
+      }
       out.runs.push([first, e - i, flag, ...pale, ...pale, ...pale, 0, +u.toFixed(3)]);
     }
     i = e;

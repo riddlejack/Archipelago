@@ -93,7 +93,7 @@ export function water(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wind
   const gentle = (x: number, z: number): boolean => { const e = 12; return Math.hypot(plot.ground(x + e, z) - plot.ground(x - e, z), plot.ground(x, z + e) - plot.ground(x, z - e)) < 0.6 * 2 * e; };
   for (const { p, w } of lines) for (const q of over ? open_(p, over, gentle) : [p]) {
     const ring = strip(q, w / 2);
-    if (ring) bodies.push({ name: null, kind: 'river', runs: true, sea: false, parts: [{ p: [ring], ring: 0 }], area: (w * p.length) / 2, level: 0 });
+    if (ring) bodies.push({ name: null, kind: 'river', runs: true, sea: false, parts: [{ p: [ring], ring: 0 }], area: w * long(q), level: 0 });
   }
   if (!bodies.length && !sheer) return { files, doc: {}, wet, line: '', shore: null, far: null };
 
@@ -308,6 +308,8 @@ function evened(list: Body[], seaAt: number): void {
   }
 }
 
+/** How long a line is, in metres. */
+const long = (p: ArrayLike<number>): number => { let s = 0; for (let i = 0; i + 3 < p.length; i += 2) s += Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]); return s; };
 /** Two banks for a line. */
 function strip(p: Float64Array, h: number): Float64Array | null {
   const n = p.length / 2, L: number[] = [], R: number[] = [];
