@@ -570,7 +570,7 @@ def _railing(M, ln, y, crossed=False) -> None:
     from .buildings import IRON, TRIM
     for i in range(len(ln) - 1):
         l = float(np.hypot(*(ln[i + 1] - ln[i])))
-        if l < .3:
+        if l < .3 or abs(y[i + 1] - y[i]) > .45 * l:  # (nobody leans on a wall's end that runs down to the water)
             continue
         d, n = (ln[i + 1] - ln[i]) / l, max(1, round(l / 1.7))
         for k in range(n):
@@ -600,6 +600,7 @@ def raise_wall(j, M, look, rng):
     from .spans import FLAGS
     ln, y1, y0 = j.tags["line"], np.asarray(j.tags["tops"]), np.asarray(j.tags["feet"])
     m = o.mitre(ln)
+    run = np.r_[0, np.cumsum(np.hypot(*np.diff(ln, axis=0).T))] + (j.seed % 100) * .9
     iron = j.tags["rail"] and j.family.skin == fa.RUBBLE  # over rough stone people put up a railing; a parapet is for a quay of cut blocks
     rail = .92 if j.tags["rail"] and not iron else .06
     for half, back, a, b, kind in ((.25, .25, y0 - .9, y1 + rail - (.16 if rail > .5 else .22), BLANK), (.31, .31 if rail > .5 else .45, y1 + rail - (.16 if rail > .5 else .22), y1 + rail, TRIM)):
@@ -616,11 +617,10 @@ def raise_wall(j, M, look, rng):
     if j.family.skin == fa.RUBBLE:
         _vaults(j, M, ln, y1, y0)
     if iron:
-        _railing(M, ln, y1 + rail, crossed=j.where == "italy" and float(np.max(y1 - y0)) > 4.6)
+        _railing(M, ln, y1 + rail, crossed=j.where == "italy" and float(np.max(y1 - y0)) > 4.6 and run[-1] - run[0] > 9 and float(np.ptp(y1)) < .12 * (run[-1] - run[0]))
     # farther from the photographer the ground only comes up to its height a metre behind the wall: a walk of flagstones hides that
     broad = j.tags.get("broad", 2.8)
     N, F = ln - m * .2, ln - m * broad
-    run = np.r_[0, np.cumsum(np.hypot(*np.diff(ln, axis=0).T))] + (j.seed % 100) * .9
     for i in range(len(ln) - 1):
         q = [(F[i][0], y1[i] + .01, F[i][1]), (F[i + 1][0], y1[i + 1] + .01, F[i + 1][1]), (N[i + 1][0], y1[i + 1] + .04, N[i + 1][1]), (N[i][0], y1[i] + .04, N[i][1])]
         M.face(q[::-1], (0.0, 1.0, 0.0), FLAGS, [(run[i], .2), (run[i + 1], .2), (run[i + 1], broad), (run[i], broad)])
