@@ -132,6 +132,8 @@ export interface BulgeAsk {
   noise: { data: Uint16Array; side: number };
   /** the corners of the falls of water, eight numbers each */
   falls: ArrayBuffer | null;
+  /** the middle of narrow clefts, x and z in turn (see `room`) */
+  tight?: readonly number[];
 }
 
 /** Where the skin of a coarse wall ends it goes under: the ground beside it is drawn in steps as wide, and a corner of the one may stand clear of the other. */
@@ -148,17 +150,25 @@ function tuck({ xyz: P, gk, idx: I, far }: CliffTile & { far: Float32Array }): v
   }
 }
 
-/** How far a wall may stand out at a place, metres: nothing where water falls down it, or at the photographer's elbow. */
-export function room(falls: Float32Array | null): (x: number, y: number, z: number) => number {
+/** How far a wall may stand out at a place, metres: nothing where water falls down it, or at the photographer's elbow, and little in a cleft whose width was told, or its walls close over what one came to see through it. */
+export function room(falls: Float32Array | null, tight: readonly number[] = []): (x: number, y: number, z: number) => number {
   const off = new URLSearchParams(location.search).get('bulge') === '0', wet = new Set<number>(), key = (x: number, z: number) => Math.round(x / 3) * 65536 + Math.round(z / 3);
   if (falls) for (let i = 0; i < falls.length; i += 8) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) wet.add(key(falls[i] + a * 3, falls[i + 2] + b * 3));
-  return (x, _y, z) => (off || wet.has(key(x, z)) ? 0 : Math.max(0, Math.hypot(x, z) - 9) * 0.4);
+  let lo = [1e9, 1e9], hi = [-1e9, -1e9];
+  for (let i = 0; i < tight.length; i += 2) { lo = [Math.min(lo[0], tight[i] - 14), Math.min(lo[1], tight[i + 1] - 14)]; hi = [Math.max(hi[0], tight[i] + 14), Math.max(hi[1], tight[i + 1] + 14)]; }
+  const cleft = (x: number, z: number) => {
+    if (x < lo[0] || z < lo[1] || x > hi[0] || z > hi[1]) return Infinity;
+    let d = 1e9;
+    for (let i = 0; i < tight.length; i += 2) d = Math.min(d, Math.hypot(x - tight[i], z - tight[i + 1]));
+    return 0.3 + Math.max(0, d - 6) * 0.4;
+  };
+  return (x, _y, z) => (off || wet.has(key(x, z)) ? 0 : Math.min(Math.max(0, Math.hypot(x, z) - 9) * 0.4, cleft(x, z)));
 }
 
 /** Moves every corner of a cliff's mesh out by the rock's big forms, along the way the mesh faces (`gk`), and gives the tiles back, each with
  *  how many metres that was in `big`, the way it faces since in `bk`, and how far it is from where the rock ends in `far`, as long as that is near. */
-export function bulge({ tiles, broad: b, noise, falls }: BulgeAsk): (CliffTile & { big: Float32Array; bk: Int8Array; far: Float32Array })[] {
-  const free = room(falls && new Float32Array(falls));
+export function bulge({ tiles, broad: b, noise, falls, tight }: BulgeAsk): (CliffTile & { big: Float32Array; bk: Int8Array; far: Float32Array })[] {
+  const free = room(falls && new Float32Array(falls), tight);
   const high = stands(b, greys(noise.data, noise.side)), sorted = Float32Array.from([...b.heights, ...b.other]).sort(), foot = sorted[Math.floor(sorted.length * 0.1)];
   // corners on the rim of a tile are its neighbours' too: they get a number of their own
   const names = namer(), all = tiles.map((g) => {
