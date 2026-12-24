@@ -43,7 +43,7 @@ export function crowds(plot: Plot, known: Crowds | undefined): CrushDoc[] {
       if (thick < FEW || out.some((c) => c.at.length === 2 && Math.hypot(c.at[0] - (a[0] + a[2]) / 2, c.at[1] - (a[1] + a[3]) / 2) < c.r)) continue;
       // (some four hundred an hour past six doors, two thousand past thirty)
       const walk = Math.min(2400, 45 * thick ** 1.12) / 3600 / 1.15;
-      runs.push({ n: thick * Math.min(L, 160), c: { name: String(s.props['@name'] ?? 'the street'), at: a.map((v) => +v.toFixed(1)), r: 9, walk: +walk.toFixed(2), stand: +Math.min(0.03, thick * 0.001).toFixed(3), hours: known.clocks[plot.old ? 'sights' : 'shops'] } });
+      runs.push({ n: thick * Math.min(L, 160), c: { name: String(s.props['@name'] ?? 'the street'), at: a.map((v) => +v.toFixed(1)), r: 9, walk: +walk.toFixed(2), stand: +Math.min(0.03, thick * 0.001).toFixed(3), hours: known.clocks[plot.old ? 'sights' : 'shops'], ...(bustle ? { bare: true } : {}) } });
     }
   }
   return [...out, ...runs.sort((a, b) => b.n - a.n).slice(0, Math.max(0, MOST - out.length)).map((q) => q.c)];

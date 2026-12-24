@@ -186,7 +186,7 @@ export class Layout {
           } else if (!drop) this.put('moulding', u, top + 0.02, 0, wide, 0.12, 0.09, trim, SKIN.plain, 80);
         }
         // a slab of concrete over every window, or one the whole length of the floor, against the high sun and the monsoon
-        if (SLABBED.has(this.cc) && !under && !there && !shed && k >= 1 && f.arch !== 2 && this.house(33) < 0.8) {
+        if (SLABBED.has(this.cc) && !under && !there && !shed && f.arch !== 2 && this.house(33) < 0.8) {
           const c = mix(f.trim, [0.42, 0.40, 0.36], 0.35 + 0.4 * this.house(34));
           if (this.house(35) > 0.35) this.put('ledge', u, y + o.wh + 0.12, 0, Math.min(w.bw, o.ww + 0.42), 0.075, 0.46, c, SKIN.plain, 160);
           else if (!i) this.put('ledge', w.L / 2, y + o.wh + 0.12, 0, w.L, 0.09, 0.52, c, SKIN.plain, 200);
