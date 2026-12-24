@@ -4,7 +4,7 @@ import type { RoadLook } from './road-doc';
 import { mulberry } from './noise';
 
 /** `text` holds # for a figure and @ for a letter; sizes in metres. A front of null: that country asks for none. */
-export interface PlateStyle { front: Face | null; rear: Face; text: string; head?: string; foot?: string; /** New York's until 2001: the Statue of Liberty in red between the letters and the figures */ statue?: boolean }
+export interface PlateStyle { front: Face | null; rear: Face; text: string; head?: string; foot?: string; /** New York's until 2001: the Statue of Liberty in red between the letters and the figures */ statue?: boolean; /** what is given out now, in place of the older ones that many still wear, and the share of cars that have it */ later?: { style: PlateStyle; share: number } }
 interface Face { w: number; h: number; ground: string; ink: string; stripe?: [colour: string, where: string] }
 
 /** Pairs of plates, four across, then a sign and a route number at `foot`. */
@@ -27,6 +27,10 @@ export function plateStyle(cc: string, rc: string | undefined, place: string | u
   };
   const rear = face(look?.rear) ?? { w: 0.305, h: 0.152, ground: HUE.white, ink: HUE.black };
   if (rc === 'US-NY' && year > 1985 && year < 2001) return { front: { ...rear }, rear, text: '@#@ ###', head: 'NEW YORK', statue: true };
+  if (rc === 'US-NY' && year >= 2020 && year < 9999) { // white since June 2020, and nobody had to change
+    const f = { ...rear, ground: HUE.white, ink: '#14296b' }, old = { front: { ...rear }, rear, text: STATE[rc][0], head: 'NEW YORK', foot: 'EMPIRE STATE' };
+    return { ...old, later: { style: { front: f, rear: f, text: old.text, head: 'NEW YORK', foot: 'EXCELSIOR' }, share: Math.min(0.9, 0.1 + (year - 2020) * 0.08) } };
+  }
   return { front: face(look?.front), rear, text: st?.[0] ?? TEXT[cc] ?? (us ? '#@@@###' : '@@ ### @@'), head: st?.[1] ?? (us ? place : cc === 'JP' ? '### @' : undefined), foot: st?.[2] };
 }
 
@@ -47,7 +51,8 @@ export function plateSheet(style: PlateStyle): THREE.DataTexture {
   g.fillRect(0, 0, W, H);
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  for (let i = 0; i < pairs * 2; i++) { const f = i % 2 ? style.rear : style.front; if (f) draw(g, (i % 4) * 256, Math.floor(i / 4) * 128, style, f, Math.floor(i / 2)); }
+  const split = style.later ? Math.round(pairs * (1 - style.later.share)) : pairs; // the older ones first: a left half of one kind goes with a right one of the same
+  for (let i = 0; i < pairs * 2; i++) { const own = i >> 1 < split ? style : style.later!.style, f = i % 2 ? own.rear : own.front; if (f) draw(g, (i % 4) * 256, Math.floor(i / 4) * 128, own, f, i >> 1); }
   const at = [style.front, style.rear].map((f) => { if (!f) return 1; g.font = font(style, f); return (cut(g, style, f)?.at ?? 256) / 256; });
   g.fillStyle = '#fff2c8';
   g.fillRect(0, foot, 256, 64);
@@ -70,6 +75,7 @@ export function plateSheet(style: PlateStyle): THREE.DataTexture {
   t.generateMipmaps = true;
   t.needsUpdate = true;
   t.userData.cut = at;
+  t.userData.split = split;
   return t;
 }
 

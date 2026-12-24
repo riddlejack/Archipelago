@@ -316,7 +316,7 @@ def brief(w) -> str:
     """The sheet as an agent reads it, a page long."""
     d = {k: fact(w, k) for k in {**(w.data.get("dossier") or {}), **(w.data.get("told") or {})} if k != "missing"}
     p, L = w.place, []
-    where = ", ".join(dict.fromkeys(str(p[k]) for k in ("neighborhood", "village", "locality", "region", "country") if p.get(k)))
+    where = ", ".join(dict.fromkeys(str(p[k]) for k in ("neighborhood", "village", "locality" if p.get("locality") or p.get("village") else "localadmin", "region", "country") if p.get(k)))
     L += [f"# {where or 'A place'}  ({w.frame.lat:.4f}, {w.frame.lon:.4f}, {w.origin_elevation:.0f} m up)", ""]
     line = lambda name, text: L.append(f"{name}: {text} [{d[key].says()}{', told by you' if d[key].how == 'told' else f', {d[key].told} here say so' if d[key].told else ''}]")
     for key, name in (("place.kind", "Kind of place"), ("place.people", "People"), ("place.ground", "Ground"), ("place.nature", "Nature"), ("climate.warm", "Warmth"), ("climate.wet", "Rain"), ("climate.now", "Now"),

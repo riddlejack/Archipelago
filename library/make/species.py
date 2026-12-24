@@ -457,6 +457,9 @@ like("pinus-halepensis", "Monterey pine", "Pinus radiata", "pine", 25, 6.8, .5, 
 like("betula-pendula", "downy birch", "Betula pubescens", "aspen", 14, 3.6, .14, "#5d7c40", ("#8f7d70", "#463a32"), ("Betula pubescens*", "Betula ermanii", "Betula alleghaniensis", "Betula neoalaskana"),
      strands=None, hang_sprays=.1, lift=.25, droop=.02, climb=.5, sprays=2100, spray=.7, base=.2, wide=1.42, long=.07, upper=dict(colour="#d9cec1", above=.04), leader=.6, wild=.26, crook=.055, shape="~ovate",
      teeth=15, bite=.02, fill=.22, tufts=55, gather=.45)
+like("betula-pubescens", "mountain birch", "Betula pubescens czerepanovii", "aspen", 6.2, 2.4, .10, "#6d9043", ("#b9aea2", "#4a4039"),  # what forms the last woods of Lapland, and Iceland's
+     stems=3, splay=.42, leader=.3, base=.32, climb=.36, uneven=.85, wild=.45, crook=.10, elbow=.7, crown=[(0, .5), (.2, .85), (.45, 1), (.7, .85), (.88, .55), (1, .2)], long=.045, spray=.46, sprays=1150, wide=1.25,
+     fork=.5, limbs=4, tufts=34, gather=.55, fill=.2, teeth=9, bite=.045, upper=dict(colour="#ddd5ca", above=.05), autumn=("#d08a1e", "#c4641c", "#d9a52a"))
 like("populus-deltoides", "black poplar", "Populus nigra", "cottonwood", 25, 9, .55, "#577b3d", ("#6b6358", "#1d1915"), ("Populus nigra", "Populus x canadensis", "Populus trichocarpa*"), wide=.95, long=.105,
      spray=.95, uneven=.5, climb=(.55, .05), droop=.14, leader=.2, limbs=6, scan="rough", broad=1.5, stretch=1.5, flute=.1, tips_up=.2, lean=.07, tip=.024,
      crown=[(0, .48), (.14, .8), (.38, 1), (.62, .98), (.82, .8), (.94, .5), (1, .15)], heads=.15)
