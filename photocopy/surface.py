@@ -528,6 +528,19 @@ def opened(cell: float, wc: np.ndarray, seen: np.ndarray, top: np.ndarray | None
     return out
 
 
+def under_garden_trees(grid: Grid, k: np.ndarray, slope: np.ndarray, over: dict) -> np.ndarray:
+    """A street whose trees have grown together looks like a wood from above, but what lies under them there is lawn, not leaves and saplings: where houses stand
+    as close as in a suburb, the ground within a garden's reach of each is mown. Cabins in the woods keep their woods."""
+    if not (k == FOREST).any():
+        return k
+    houses = rasterize([(f.geom, 1) for f in over.get("building", []) if f.geom.geom_type in ("Polygon", "MultiPolygon")], grid) > 0
+    if not houses.any():
+        return k
+    close = ndimage.uniform_filter(houses.astype(np.float32), int(110 / grid.cell) | 1)
+    reach = ndimage.distance_transform_edt(~houses) * grid.cell
+    return np.where((k == FOREST) & (close > .07) & (reach < 26) & (slope < .35), GRASS, k).astype(np.uint8)
+
+
 def earthly(c: np.ndarray, classes: np.ndarray) -> np.ndarray:
     """Teal and turquoise lie on no dry land and on no river's bed. Where a picture from the air shows them it saw water, foam or a
     cliff's blue shade, and the ground there takes the hue of what lies round it."""
@@ -566,7 +579,7 @@ def classify(grid: Grid, wc: np.ndarray | None, slope: np.ndarray, over: dict, s
         for v, m in WC.items():
             k[wc == v] = m
         if grid.cell <= 8:
-            k = yards(grid, k, wc == 50, slope, over, sat)
+            k = yards(grid, under_garden_trees(grid, k, slope, over), wc == 50, slope, over, sat)
     order = []
     for f in over.get("land_use", []) + over.get("land", []) + [f for f in over.get("infrastructure", []) if f.props.get("class") in LAID]:
         c = f.props.get("class") or f.props.get("subtype")

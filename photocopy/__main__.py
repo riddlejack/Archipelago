@@ -564,12 +564,13 @@ def make(a):
         if day := weather.fair(*at, when):
             when, chosen = day, True
             print(f"  no hour was asked for: a fair day it really had, {when:%-d %B %Y}")
-    kept, mark = getattr(a, "gathered", None), [*at, when.isoformat(), look, bool(a.no_lidar), [str(q) for q in a.ground or []]]
+    stand = getattr(a, "stand", None)
+    kept, mark = getattr(a, "gathered", None), [*at, when.isoformat(), look, bool(a.no_lidar), [str(q) for q in a.ground or []], *([list(stand)] if stand else [])]
     if kept and kept.is_file() and (d := store.read(kept))["_mark"] == mark:
         from . import geo
         w = build.World(**{**{k: v for k, v in d.items() if k[0] != "_"}, "frame": geo.Frame(*at)})
     else:
-        w = build.gather(*at, when, look, use_lidar=not a.no_lidar, own=a.ground, chosen=chosen)
+        w = build.gather(*at, when, look, use_lidar=not a.no_lidar, own=a.ground, chosen=chosen, stand=stand)
         if kept:
             store.write(kept, {**{k: v for k, v in w.__dict__.items() if k[0] != "_"}, "frame": at, "_mark": mark})
     w.data["wall_files"] = [str(q) for q in getattr(a, "wall", None) or []]
@@ -581,7 +582,7 @@ def make(a):
     if not getattr(a, "alone", False):
         from . import earth
         shared, places = earth.laid(*at, _there(*at, when))
-        w.data["places"] = places
+        w.data["places"], w.data["asked"] = places, not s  # (with no photo, the spot itself is what somebody asked for)
         w.data["touches"] = shared + w.data["touches"]  # whoever builds the world has the last word
         if shared:
             who = list(dict.fromkeys(h for q in reversed(places) for h in q["by"]))
@@ -934,6 +935,7 @@ def main(argv=None):
     q.add_argument("--houses", type=Path, metavar="FILE.json", help="what you have seen of some of the houses, to stand them by from the start (the words `photocopy houses` knows)")
     q.add_argument("--alone", action="store_true", help="leave out what others have put right here (the shared world, earth/)")
     q.add_argument("--gathered", type=Path, metavar="FILE", help="keep there what was fetched of the place, or begin with what is kept there: the next build of the same spot and hour is some minutes shorter")
+    q.add_argument("--stand", type=_place, metavar="LAT,LON", help="where one looks at the place from, if not from its middle; goes with --bearing, and has the finest ground lie between the two")
     q.add_argument("--coarse", action="store_true", help="round the world's latitude and longitude to about a kilometre")
     camera_options(q)
     q.set_defaults(fn=make)

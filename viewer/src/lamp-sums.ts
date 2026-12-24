@@ -8,6 +8,8 @@ export interface LampsAsk {
   lights: Lamp[];
   /** what the panes throw, if that is known; else the panes */
   spill: Float32Array | null; panes: Pane[];
+  /** how much they count beside the lamps at this hour */
+  glow?: number;
 }
 
 /** What the panes throw before them, once and for all. */
@@ -28,8 +30,36 @@ function castPanes({ size, x0, z0, cell, panes }: LampsAsk): Float32Array {
   return sum;
 }
 
-export function lampsCast(ask: LampsAsk): { lamps: Uint8Array; spill: Float32Array } {
-  const { size, x0, z0, cell, lights } = ask, spill = ask.spill ?? castPanes(ask), sum = spill.slice(), head = new Uint8Array(size * size), wide = Math.max(0.9, cell * 1.8);
+/** How far a lit board still counts for the walls round about, metres. */
+const CARRY = 90;
+/**
+ * What lit boards throw on whatever stands upright before them: fronts across the street, people, cars. For each spot of a plan it says
+ * which way most of it comes from and how strong it is, as one arrow (its length is the root of a fourth), and how high the middle of it hangs, in quarter metres.
+ */
+export function boardsCast({ size, x0, z0, cell, panes }: Pick<LampsAsk, 'size' | 'x0' | 'z0' | 'cell' | 'panes'>, side: number): Uint8Array {
+  const out = new Uint8Array(side * side * 3).fill(128), sum = new Float32Array(side * side * 4), step = (size * cell) / side;
+  for (const p of panes) {
+    if (p.board === undefined) continue;
+    const nx = -p.dz, nz = p.dx, mid = (p.low + p.high) / 2, area = p.wide * (p.high - p.low), much = p.tone[0] * 0.25 + p.tone[1] * 0.6 + p.tone[2] * 0.15, R = Math.min(CARRY, 8 * Math.sqrt(area));
+    const i0 = Math.max(0, Math.floor((p.x - R - x0) / step)), i1 = Math.min(side - 1, Math.ceil((p.x + R - x0) / step)), j0 = Math.max(0, Math.floor((p.z - R - z0) / step)), j1 = Math.min(side - 1, Math.ceil((p.z + R - z0) / step));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const ax = x0 + (i + 0.5) * step - p.x, az = z0 + (j + 0.5) * step - p.z, d = ax * nx + az * nz, r2 = ax * ax + az * az;
+      if (d <= 0.3 || r2 >= R * R) continue;
+      const r = Math.sqrt(r2), e = ((much * area * d) / r / (Math.PI * r2 + area)) * (1 - r2 / (R * R)), k = (j * side + i) * 4;
+      sum[k] -= (e * ax) / r; sum[k + 1] -= (e * az) / r; sum[k + 2] += e * mid; sum[k + 3] += e;
+    }
+  }
+  for (let k = 0; k < side * side; k++) {
+    const x = sum[k * 4], z = sum[k * 4 + 1], e = Math.hypot(x, z), all = sum[k * 4 + 3];
+    if (e < 1e-4) continue;
+    const l = Math.min(1, Math.sqrt(e / 4)) / e;
+    out[k * 3] = Math.round(128 + 127 * x * l); out[k * 3 + 1] = Math.round(128 + 127 * z * l); out[k * 3 + 2] = Math.min(255, (sum[k * 4 + 2] / all) * 4);
+  }
+  return out;
+}
+
+export function lampsCast(ask: LampsAsk): { lamps: Uint8Array; spill: Float32Array; boards: Uint8Array | null } {
+  const { size, x0, z0, cell, lights } = ask, spill = ask.spill ?? castPanes(ask), sum = ask.glow === undefined ? spill.slice() : spill.map((v) => v * ask.glow!), head = new Uint8Array(size * size), wide = Math.max(0.9, cell * 1.8);
   for (const l of lights) {
     const h = Math.max(2.5, l.y - l.ground), R = Math.min(26, h * 3.4), i0 = Math.max(0, Math.floor((l.x - R - x0) / cell)), i1 = Math.min(size - 1, Math.ceil((l.x + R - x0) / cell));
     const j0 = Math.max(0, Math.floor((l.z - R - z0) / cell)), j1 = Math.min(size - 1, Math.ceil((l.z + R - z0) / cell));
@@ -47,5 +77,5 @@ export function lampsCast(ask: LampsAsk): { lamps: Uint8Array; spill: Float32Arr
     for (let c = 0; c < 3; c++) lamps[k * 4 + c] = Math.min(255, Math.sqrt(sum[k * 3 + c] / 2) * 255);
     lamps[k * 4 + 3] = head[k];
   }
-  return { lamps, spill };
+  return { lamps, spill, boards: ask.spill ? null : boardsCast(ask, 512) };
 }

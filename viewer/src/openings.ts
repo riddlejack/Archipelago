@@ -95,6 +95,8 @@ export function lot(bay: number, floor: number, row: number): number {
   h = Math.imul(h ^ (h >>> 13), 1540483477) >>> 0;
   return ((h ^ (h >>> 15)) & 65535) / 65536;
 }
+/** `lot(SHUT + shop, 0, row)`: over one less the share of shut shops, this one stands behind its roller. facade.ts and wares.ts both ask. */
+export const SHUT = 300;
 export function lotNode(bay: N, floor: N, row: N): N {
   const u = (v: N, k: number): N => uint(int(v.add(k + 0.5)));
   let h = u(bay, 1).mul(uint(73856093)).bitXor(u(floor, 2).mul(uint(19349663))).bitXor(uint(row.add(int(1))).mul(uint(83492791))).toVar();
@@ -119,6 +121,13 @@ export function shutBy(doc: WorldDoc): number {
   const summer = lat < 0 ? month < 4 || month > 10 : month > 4 && month < 10, south = 'ES IT GR PT MT CY HR AL ME TN MA DZ LB TR'.includes(cc) || (cc === 'FR' && lat < 45);
   const share = !cc || !south ? 0.24 : summer ? 0.56 : 0.4;
   return hour >= 21 || hour < 7 ? share + (south ? 0.25 : 0.15) : share;
+}
+
+/** How many shops stand shut behind a roller by day: few in the north, many where they close at noon or where whole streets were poor; (In America New York has them, a Main Street has none.) And how many of the rollers somebody has written on. */
+export function rollers(doc: WorldDoc): [number, number, number] {
+  const cc = (doc.place.cc ?? '').toUpperCase(), year = Number(doc.time.utc.slice(0, 4)), hour = (Number(doc.time.utc.slice(11, 13)) + Number(doc.time.utc.slice(14, 16)) / 60 + doc.time.offset_h + 24) % 24;
+  const share = 'ES IT GR PT MT CY FR TN MA DZ EG LB TR'.includes(cc) ? 0.12 : 'IN PK BD LK NP TH VN KH LA ID PH MY BR AR MX CO PE EC BO NG KE GH'.includes(cc) ? 0.2 : cc === 'US' ? (year < 2002 ? 0.36 : Math.hypot(doc.anchor.lat - 40.73, doc.anchor.lon + 73.95) < 0.4 ? 0.09 : 0.012) : 0.05;
+  return [cc && (hour < 10 || hour >= 20) ? Math.min(0.7, share + 0.25) : share, cc === 'US' && year > 1972 && year < 2002 ? 0.75 : 'JP SG CH KR AE QA CN'.includes(cc) ? 0.04 : 0.3, shutBy(doc)];
 }
 
 /** Which leaves of a window's shutters are shut: the left, the right. facade.ts has the same sums. */
