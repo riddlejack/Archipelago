@@ -581,7 +581,7 @@ def make(a):
     if not getattr(a, "alone", False):
         from . import earth
         shared, places = earth.laid(*at, _there(*at, when))
-        w.data["places"] = places
+        w.data["places"], w.data["asked"] = places, not s  # (with no photo, the spot itself is what somebody asked for)
         w.data["touches"] = shared + w.data["touches"]  # whoever builds the world has the last word
         if shared:
             who = list(dict.fromkeys(h for q in reversed(places) for h in q["by"]))
