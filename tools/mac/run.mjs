@@ -60,7 +60,7 @@ function witness() {
   let heard = performance.now();
   bell.port1.onmessage = () => {
     const t = performance.now(), ms = t - heard;
-    if (ms > STOP && stops.length < 90) stops.push({ at: Math.round(heard), ms: Math.round(ms), who: window.__whose ? Object.entries(did).map(([k, [n, ms]]) => [k, n, Math.round(ms)]).filter((q) => q[2] > 60).sort((x, y) => y[2] - x[2]).slice(0, 6).map((q) => q.join(' ')) : undefined, card: Object.entries(spent).map(([k, [n, ms]]) => [k, n, Math.round(ms)]).filter((q) => q[2] > 9).sort((x, y) => y[2] - x[2]).slice(0, 5).map((q) => q.join(' ')) });
+    if (ms > STOP && stops.length < 90) stops.push({ at: Math.round(heard), ms: Math.round(ms), who: window.__whose ? Object.entries(did).map(([k, [n, ms]]) => [k, n, Math.round(ms)]).filter((q) => q[2] > 20).sort((x, y) => y[2] - x[2]).slice(0, 6).map((q) => q.join(' ')) : undefined, card: Object.entries(spent).map(([k, [n, ms]]) => [k, n, Math.round(ms)]).filter((q) => q[2] > 9).sort((x, y) => y[2] - x[2]).slice(0, 5).map((q) => q.join(' ')) });
     for (const k in spent) delete spent[k];
     for (const k in did) delete did[k];
     heard = t;
@@ -72,6 +72,7 @@ function witness() {
   if (window.__whose) {
     const met = new WeakSet(), up = [];
     const time = (o, k, name) => {
+      let calls = 0, took = 0;
       const f = o[k], timed = function (...a) {
         up.push(0);
         const t = performance.now();
@@ -81,7 +82,9 @@ function witness() {
           return got;
         } finally {
           const ms = performance.now() - t, inner = up.pop(), q = (did[name] ??= [0, 0]);
-          q[0]++; q[1] += ms - inner;
+          q[0]++; q[1] += ms - inner; took += ms;
+          // (something small that is asked for all the time costs more to time than to do)
+          if (++calls === 5000 && took < 50 && o[k] === timed) delete o[k];
           if (up.length) up[up.length - 1] += ms;
         }
       };
@@ -422,7 +425,9 @@ async function visit(place, engine) {
     if (shot) await writeFile(join(out, `${place.name}${(place.query ?? '').replace(/\W+/g, '-')}-${engine}.jpg`), shot);
     return { opened, there, stops, profile, busy, ...(await within(420, frame.evaluate(clock, { parts: !!place.parts, tries: place.tries }))), steps, trouble };
   } catch (e) {
-    return { failed: String(e).slice(0, 700), steps, trouble };
+    const stops = [];
+    for (const f of page.frames()) stops.push(...(await within(20, f.evaluate(() => window.__card?.stops?.slice())).catch(() => null) ?? []));
+    return { failed: String(e).slice(0, 700), stops, steps, trouble };
   } finally { await within(20, browser.close()).catch(() => {}); }
 }
 
