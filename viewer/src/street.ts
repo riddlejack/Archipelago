@@ -96,7 +96,7 @@ export class Street {
   private start: () => void = () => {};
   private crew: () => void = () => {};
   /** what of it goes by too fast to be built up over frames; people stand about too much to be left as rough as that leaves them */
-  get movers(): THREE.Object3D[] { return [...[this.cars, this.mounts, this.boats, this.trains, this.trams].flatMap((q) => (q ? [q.group] : [])), ...(this.mounts ? this.people!.bodies : [])]; }
+  get movers(): THREE.Object3D[] { return [...[this.cars, this.mounts, this.boats, this.trains, this.trams].flatMap((q) => (q ? [q.group] : [])), ...(this.people?.bodies ?? [])]; }
   /** Is anybody about, on foot or on wheels, further than `d` from `e`? */
   beyond(e: THREE.Vector3, d: number): boolean {
     const off = (q: { x: number; z: number }) => Math.hypot(q.x - e.x, q.z - e.z) > d;
@@ -589,7 +589,9 @@ export class Street {
     if (g === undefined) {
       const n = Math.floor(w.len) + 1, h = new Float32Array(n), a: At = { x: 0, z: 0, dx: 0, dz: 0 };
       for (let i = 0; i < n; i++) { along(w, i, a); h[i] = this.ground(a.x, a.z, w.deck); }
-      g = h.map((_, i) => { const p = Math.max(0, i - 2), q = Math.min(n - 1, i + 2); return (h[q] - h[p]) / Math.max(1, q - p); });
+      const over = (i: number, r: number): number => { const p = Math.max(0, i - r), q = Math.min(n - 1, i + r); return (h[q] - h[p]) / Math.max(1, q - p); };
+      // (a flight of steps begins at once. A street that seems to drop for two metres and no more has a fault in its survey, and nobody on it leans back)
+      g = h.map((_, i) => { const near = over(i, 2), far = w.c === 'steps' ? near : over(i, 6); return near * far > 0 ? Math.sign(near) * Math.min(Math.abs(near), Math.abs(far)) : 0; });
       this.hills.set(w.id, g.some((v) => Math.abs(v) > 0.07) ? g : (g = null));
     }
     return g;

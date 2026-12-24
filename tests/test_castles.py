@@ -61,11 +61,44 @@ def test_a_town_called_burg_is_no_castle():
     assert not castles._called("Hamburg Dungeon", "DE") and not castles._called("Gettysburg Museum", "US") and not castles._called("Hamburger Kunsthalle", "DE")
 
 
+def test_an_abbeys_ranges_are_of_its_stone_and_the_shop_next_door_is_not():
+    import shapely
+    from photocopy import castles
+
+    class W:
+        place, data = {"cc": "FR"}, {}
+        frame = type("F", (), dict(latlon=staticmethod(lambda x, z: (48.6, -1.5))))
+        note = staticmethod(lambda *a, **k: None)
+    raw = [({"id": "a", "class": "church", "subtype": "religious", "names": {"primary": "Église abbatiale"}}, shapely.box(0, 0, 60, 20), True), ({"id": "b"}, shapely.box(0, 20, 40, 32), True),
+           ({"id": "c", "class": "retail", "subtype": "commercial"}, shapely.box(60, 0, 75, 20), True), ({"id": "d"}, shapely.box(0, 50, 40, 62), True)]
+    assert castles.cloisters(W, raw) == 1
+    assert raw[1][0]["castle"] and raw[1][0]["facade_material"] == "granite" and not any(q[0].get("castle") for q in (raw[0], *raw[2:]))
+
+
 def test_what_stands_alone_within_a_castle_is_of_the_castle():
     raw = [({"id": "hall", "height": 12.0}, shapely.box(-15, -10, 15, 10), True), ({"id": "barracks", "height": 14.0, "subtype": "entertainment"}, shapely.box(60, 0, 100, 25), True),
            ({"id": "house", "height": 9.0}, shapely.box(60, 60, 70, 70), True)]
     assert castles.mark(_world("Edinburgh Castle", "castle"), raw) == 2 and not raw[2][0].get("castle")
     assert castles.mark(_world("Edinburgh Castle"), raw[1:]) == 0  # (a sight by that name, with no tower)
+
+
+def test_an_abbeys_ranges_stand_under_few_roofs():
+    import shapely
+    from photocopy import roofs
+    long = shapely.union_all([shapely.box(0, 0, 44, 16), shapely.box(30, 14, 44, 40), *[shapely.box(x, -1.5, x + 1.2, 1) for x in range(2, 42, 6)], shapely.box(-4, 5, 1, 9)])
+    many, few = roofs.inferred(long, 20.0, "hipped", 1.1, most=10.0), roofs.inferred(long, 20.0, "hipped", 1.1, most=10.0, few=True)
+    pitched = [b for b in few if b.kind != roofs.FLAT]
+    assert len(pitched) == 2 < len([b for b in many if b.kind != roofs.FLAT]), "a range and its wing; no roof of its own for a buttress or a stair"
+    assert shapely.union_all([b.poly for b in few]).area > .99 * long.area
+
+
+def test_buttresses_stand_out_of_the_wall_and_below_its_eaves():
+    import numpy as np
+    from photocopy import buildings, castles
+    M = buildings.Mesh()
+    castles.buttresses(M, (0.0, 0.0), (1.0, 0.0), 24.0, 10, 0.0, 14.0)
+    P = np.array(M.P)
+    assert 1.2 < P[:, 2].max() < 1.4 and P[:, 1].max() < 13.5 and P[:, 0].min() >= 0 and P[:, 0].max() <= 24
 
 
 def test_an_upper_court_is_paved_and_not_roofed():
@@ -102,3 +135,51 @@ def test_a_tower_in_the_town_wall_stands_little_higher_than_the_wall():
            ({"id": "told", "name": "Tour du Roi", "height": 21.0}, shapely.Point(100, 0).buffer(5), True), ({"id": "off", "name": "Tour Eiffel"}, shapely.Point(100, 90).buffer(5), True)]
     assert castles.on_walls(w, raw) == 2
     assert [r[0].get("height") for r in raw] == [9.5, 9.5, None, 21.0, None]
+
+
+def test_a_wing_as_white_as_the_rest_is_of_the_same_stone():
+    raw = _court()
+    raw[0][0]["parts"].append(({"height": 20.0, "facade_color": "#FFFFFF"}, shapely.box(10, 5, 15, 10)))
+    castles.mark(_world("Schloss Neuschwanstein"), raw)
+    wing = raw[0][0]["parts"][1][0]
+    assert wing["facade_material"] == "stone" and wing["facade_color"] == raw[0][0]["facade_color"] != "#FFFFFF"
+
+
+def test_no_panels_within_a_towns_wall():
+    w = _world("Old town", "attraction")
+    w.data["near"]["infrastructure"] = [Feature(shapely.box(0, 0, 150, 150).exterior, {"class": "city_wall"})]
+    raw = [({"id": "in"}, shapely.box(50, 50, 60, 60), True), ({"id": "out"}, shapely.box(200, 50, 210, 60), True)]
+    assert castles.old_town(w, raw) == 1 and raw[0][0]["old_town"] and "old_town" not in raw[1][0]
+
+
+def test_a_range_with_one_stair_drawn_stays_whole():
+    hall, stair = shapely.box(31, -10, 60, 10), shapely.box(40, 0, 44, 4)
+    raw = [({"id": "church", "class": "church", "subtype": "religious", "names": {"primary": "Église abbatiale"}}, shapely.box(0, -12, 30, 12), True),
+           ({"id": "hall", "parts": [({}, hall), ({"height": 21.0}, stair)]}, hall, True),
+           ({"id": "lodging", "names": {"primary": "Logis abbatiaux"}}, shapely.box(0, 20, 30, 30), True), ({"id": "house"}, shapely.box(0, -40, 30, -28), True)]
+    w = _world("x")
+    w.frame = SimpleNamespace(latlon=lambda x, z: (48.636, -1.511))
+    assert castles.cloisters(w, raw) == 2
+    assert raw[1][0]["range"] and "parts" not in raw[1][0] and raw[2][0]["range"] and "range" not in raw[3][0]
+
+
+def test_a_fort_of_which_only_the_lighthouse_is_drawn_is_still_a_fort():
+    from photocopy import landmarks
+    from photocopy.buildings import Job, build_one
+    fort, light = shapely.box(-25, -25, 25, 25), shapely.box(-2, -2, 2, 2)
+    p = {"height": 15.0, "name": "Fort Point", "parts": [({"height": None}, light)]}
+    kin, f = landmarks.look("castle", p, "north_america", fort.area, 7, "US", 37.8)
+    R = build_one(Job(fort, 0., 0., 15., 0, None, None, fa.settle(f, 7), 7, True, {**p, "look": kin}))
+    P = np.asarray(R[0], float)
+    assert np.ptp(P[:, 0]) > 48 and 9 < P[:, 1].max() < 24
+
+
+def test_a_fort_built_for_cannon_has_neither_teeth_nor_a_keep():
+    from photocopy import landmarks
+    from photocopy.buildings import Job, build_one
+    fort = shapely.box(-25, -25, 25, 25).difference(shapely.box(-12, -12, 12, 12))
+    p = {"height": 13.7, "name": "Fort Point", "castle": True, "guns": True}
+    kin, f = landmarks.look("castle", p, "north_america", fort.area, 7, "US", 37.8)
+    for near in (True, False):
+        P = np.asarray(build_one(Job(fort, 0., 0., 13.7, 0, None, None, fa.settle(f, 7), 7, near, {**p, "look": kin}))[0], float)
+        assert abs(P[:, 1].max() - 13.7) < .3 and np.abs(P[:, 0]).max() < 26.5

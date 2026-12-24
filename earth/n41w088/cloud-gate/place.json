@@ -16,7 +16,7 @@
    -87.623144
   ],
   "bearing": 263,
-  "tilt": 13,
+  "tilt": 5, "clear": 20,
   "when": "2025-09-10T11:00"
  },
  "sources": [
@@ -6005,7 +6005,7 @@
     {
      "is": "block",
      "of": "stone",
-     "colour": "#c4c0b7",
+     "colour": "#c6c5c0",
      "size": [
       32,
       0.75,
@@ -6016,7 +6016,7 @@
       -0.7,
       0.35
      ],
-     "stones": 5
+     "stones": 0.85
     },
     {
      "is": "block",
@@ -6069,7 +6069,7 @@
     {
      "is": "block",
      "of": "stone",
-     "colour": "#c4c0b7",
+     "colour": "#c6c5c0",
      "size": [
       21.4,
       0.4,
@@ -6080,7 +6080,7 @@
       -0.9,
       0.5
      ],
-     "stones": 5
+     "stones": 0.85
     },
     {
      "is": "round",

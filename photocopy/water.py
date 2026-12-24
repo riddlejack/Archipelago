@@ -477,8 +477,11 @@ def _bars(w, r: int, run: np.ndarray, over) -> np.ndarray | None:
     heart, bank = calm & (d > 7), (out > 12) & (out < 60) & (red > .2)
     if heart.sum() * g.cell**2 < 2000 or not bank.any():
         return None
+    # Stones and grass send back at least as much infrared as green, and only water less. A clear river a hundred metres wide has weed and
+    # shallows on its bed, lighter than its depths in a cliff's shade: at Horseshoe Bend half the Colorado was taken for stones.
+    open_ = green > 1.04 * red
     wet = heart & (red <= np.percentile(red[heart], 12))
-    stony = heart & (red < .55 * np.median(red[bank]))
+    stony = heart & ~open_ & (red < .55 * np.median(red[bank]))
     stony &= green >= np.percentile(green[stony], 88) if stony.any() else False
     if not stony.any():
         return None
@@ -489,7 +492,7 @@ def _bars(w, r: int, run: np.ndarray, over) -> np.ndarray | None:
     if abs(np.linalg.det(M)) < 1e-4:
         return None
     share = np.tensordot(np.linalg.inv(M), np.stack([green - water[0], red - water[1]]), 1)
-    bar = calm & (ndimage.gaussian_filter(share.clip(0, 1).sum(0), 2 / g.cell) > .5)
+    bar = calm & (ndimage.gaussian_filter(share.clip(0, 1).sum(0), 2 / g.cell) > .5) & ~open_
     # Through a town a river runs from wall to wall. What looks like stones there is the shade of the quays, trees over the parapet, or silt in the water.
     roofs = surface.rasterize([(f.geom, 1) for f in (w.data.get("near") or {}).get("building", []) if f.geom.area > 0], g) > 0
     if roofs.any():

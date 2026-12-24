@@ -5,9 +5,11 @@ from __future__ import annotations
 
 import math
 import re
+from dataclasses import replace
 
 import numpy as np
 import shapely
+import shapely.ops
 
 from . import buildings as B
 from . import eastern
@@ -46,7 +48,6 @@ def street(j) -> np.ndarray:
 
 def ordinary(j, M, rng, **k):
     """The plain house under or beside a tower: walls with the family's windows."""
-    from dataclasses import replace
     q = replace(j, laser=None, tags={**j.tags, "look": None}, **k)
     if q.base < q.ground - 2:  # on the rock's edge it has a blind footing under it, not more floors
         for ring in ms.rings(q.poly):
@@ -431,6 +432,10 @@ def castle(j, M, look, rng):
     g, near = j.ground, j.near
     A = j.poly.area
     H = mapped(j) or j.height
+    if parts and sum(q.area for _, q in parts) < .3 * A:  # a map that has drawn no more than the lighthouse on its wall
+        parts = None
+    if j.tags.get("guns"):
+        return _gun_fort(j, M)
     if j.laser is not None:
         return None if not near else _measured_castle(j, M, look, rng)
     if parts:
@@ -494,6 +499,36 @@ def castle(j, M, look, rng):
         c = j.poly.representative_point()
         keep(j, M, roofs._parts(shapely.Polygon(o.square((c.x, c.y), axis(j.poly), s / 2)))[0], g, g + H * 1.75, look)
     return g + H * (1.75 if A > 500 else 1.3) + 1.4, False, True
+
+
+def _gun_fort(j, M):
+    """A fort built against ships: sheer walls round a court, tiers of gun ports, and a plain parapet to stand behind."""
+    g, tier = j.ground, 4.3
+    H = float(np.clip(mapped(j) or 5 + .13 * math.sqrt(j.poly.area), 5, 15))
+    n = max(1, int((H - 1.2) // tier))
+    for ring in (j.poly.exterior, *j.poly.interiors):
+        P = np.asarray(ring.simplify(.4).coords)[:-1, :2]
+        P = P if shapely.LinearRing(P).is_ccw == (ring is j.poly.exterior) else P[::-1]
+        for i in range(len(P)):
+            a, b = P[i], P[(i + 1) % len(P)]
+            L = math.hypot(*(b - a))
+            if L < .3:
+                continue
+            d = (b - a) / L
+            M.upright(a, b, j.base - .4, g + H, g + H, BLANK)
+            M.upright(b, a, g + H - 1.1, g + H, g + H, BLANK)
+            if not j.near:
+                continue
+            for h in (H - 1.35, H - .25):  # a string course below the parapet, and its coping
+                M.ledge(o.at(a, d, 0, .1), o.at(a, d, L, .1), g + h, g + h + .25, .12, kind=TRIM, ends=False)
+            m = int(L // 5.5)
+            for t in range(n):
+                y = g + H - 1.6 - tier * (n - t) + 1.5
+                for k in range(m):
+                    o.opening(M, a, d, (k + .5) * L / m, .75, y, y + 1.15, 0, IRON, frame=.28, proud=.05)
+    for t in roofs.triangles(j.poly):
+        B._slope(M, t, (0, 0, g + H - 1.1))
+    return g + H, False, True
 
 
 def _measured_castle(j, M, look, rng):
@@ -767,6 +802,18 @@ def mosque(j, M, look, rng):
     return top, j.laser is not None, False
 
 
+def _arms(poly, ang: float) -> list:
+    """An outline that closes round a court, cut through the middle of its sides, so that every piece can carry a roof with one ridge."""
+    out = [poly]
+    for hole in poly.interiors:
+        c, r = shapely.Polygon(hole).centroid, math.sqrt(poly.envelope.area) + poly.length
+        for a in (ang, ang + math.pi / 2):
+            d = (math.cos(a) * r, math.sin(a) * r)
+            line = shapely.LineString([(c.x - d[0], c.y - d[1]), (c.x + d[0], c.y + d[1])])
+            out = [q for g in out for q in shapely.ops.split(g, line).geoms if q.area > 4]
+    return out
+
+
 def temple(j, M, look, rng):
     """East Asia's tiers of sweeping roofs, Siam's steep ones, India's towers."""
     g, A = j.ground, j.poly.area
@@ -795,7 +842,43 @@ def temple(j, M, look, rng):
         P = [(1, 0), (1, .05), (.9, .06), (.9, .12), (.78, .13), (.78, .2), (.62, .21), (.6, .32), (.5, .44), (.3, .52), (.28, .54), (.3, .56), (.2, .57), (.12, .7), (.05, .85), (0, 1)]
         o.lathe(M, c, [(R * a, y0 if i == 0 else g + h * b) for i, (a, b) in enumerate(P)], o.sides_for(R, near), GILT if H and H > 15 else TRIM, crease=0.7)
         return g + h, False, False
-    slim = (H or 0) / math.sqrt(A) > 1.3
+    hall = j.tags.get("eastern")
+    if hall and hall.get("keep"):
+        from . import tenshu
+        return tenshu.raise_keep(j, M, rng)
+    if hall and hall.get("steps"):  # a terrace of marble in steps, a rail along each
+        for h, b in hall["steps"]:
+            for q in getattr(b, "geoms", [b]):
+                P = ms.corners(q.simplify(.1))
+                o.slab(M, P, y0, g + h, TRIM)
+                if near and q.area > 300:
+                    o.balustrade(M, np.array(P) - o.mitre(P, True) * .35, g + h, h=1.2, closed=True, fine=False, every=2.4, budget=1500)
+        for h, b in hall["ramps"]:  # up from the court to the step whose edge they touch
+            P = ms.corners(shapely.minimum_rotated_rectangle(b))
+            at = [q for k, q in hall["steps"] if k >= h - .6]
+            up = sorted(range(4), key=lambda i: min((q.distance(shapely.Point(P[i])) for q in at), default=0))[:2]
+            if len(P) != 4 or (up[0] - up[1]) % 4 == 2:
+                continue
+            y = [g + (h if i in up else max((k for k, q in hall["steps"] if q.distance(shapely.Point(P[i])) < .8 and k < h - .6), default=0)) for i in range(4)]
+            o.pane(M, [(P[i][0], y[i] + .02, P[i][1]) for i in range(4)], TRIM, (b.centroid.x, g - 50, b.centroid.y))
+            for i in range(4):
+                k = (i + 1) % 4
+                M.upright(P[i], P[k], y0, y[i], y[k], TRIM)
+        return g + hall["height"], False, False
+    if hall and hall.get("stand") is not None:
+        lift, own = hall["stand"], {k: v for k, v in hall.items() if k not in ("stand", "foot", "over")}
+        over = hall["over"]
+        if lift > .4 and hall["foot"] is not None:  # the block of a gate, or the stone a hall stands on
+            gate = lift > 6 and hall["foot"].area > 1.25 * over.area
+            P = ms.corners(hall["foot"].simplify(.1))
+            o.slab(M, P, y0, g + lift, BLANK if gate else TRIM)
+            if near and lift > 1.4 and hall["foot"].area > 1.12 * over.area:
+                o.balustrade(M, np.array(P) - o.mitre(P, True) * .3, g + lift, h=1.1, closed=True, fine=False, every=2.4, budget=900)
+        if over.area > 6:
+            kin = replace(j, poly=over, ground=g + lift, base=g + lift - .1, height=hall["height"], tags={**j.tags, "height": hall["height"], "eastern": own}, edges=None)
+            return temple(kin, M, look, rng)
+        return g + lift, False, False
+    slim = (H or 0) / math.sqrt(A) > 1.3 and not hall
     if slim or re.search(r"pagoda|tower|塔|tahoto|stupa", name, re.I) and A < 500:  # a pagoda
         side = math.sqrt(A)
         n = 5 if (H or side * 3.2) > side * 2.2 else 3
@@ -823,12 +906,12 @@ def temple(j, M, look, rng):
         for k in range(6):
             o.lathe(M, c, [(0, z + (g + h - z) * (.2 + .1 * k)), (s * (.17 - .015 * k), z + (g + h - z) * (.22 + .1 * k)), (0, z + (g + h - z) * (.24 + .1 * k))], 10, IRON, crease=3)
         return g + h, j.laser is not None, False
-    hall = j.tags.get("hall")
     if hall and not eastern.oblong(j.poly):  # a gallery round a court
-        return ordinary(j, M, rng, height=float(np.clip(H or 7, 4, 9)), shape="gabled", min_height=0), False, False
+        h = min(H or 7, 10)
+        return max(ordinary(replace(j, poly=q), M, rng, height=.68 * h, rise=.32 * h, shape="gabled", min_height=0) for q in _arms(j.poly, ang)), False, False
     # a hall: walls set back behind posts, one or two sweeping roofs
     two = hall["great"] if hall else A > 330
-    eave = float(np.clip((.13 * W + 3.4) if hall else (H or 0) * 0.45 if H else 0.22 * W + 2.4, 2.8, 9))
+    eave = min(hall["eave"], .7 * (H or 99)) if hall and hall.get("eave") else float(np.clip((.13 * W + 3.4) if hall else (H or 0) * 0.45 if H else 0.22 * W + 2.4, 2.8, 9))
     rect = shapely.minimum_rotated_rectangle(j.poly)
     q = [tuple(p) for p in ms.corners(rect if A > 0.7 * rect.area else j.poly.convex_hull.simplify(0.4))]
     inner = [tuple(p) for p in np.array(q) - o.mitre(q, True) * min(1.5, 0.1 * W)]
@@ -846,7 +929,14 @@ def temple(j, M, look, rng):
             if e not in (0, k - 1) or k < 3:
                 ia, ib = np.array(inner[i]), np.array(inner[(i + 1) % len(q)])
                 il = math.hypot(*(ib - ia))
-                o.opening(M, ia, dd, il * (e + 0.5) / k, min(1.7, il / k * 0.7), g + 0.6, g + eave * 0.78, 0, TIMBER, frame=0.1)
+                if hall and hall["great"]:  # four leaves to a bay, red below and gilded lattice above
+                    y0_, y1_, one = g + .6, g + eave * .8, il / k * .21
+                    for m in range(4):
+                        u = il * (e + .5) / k + (m - 1.5) * il / k * .235
+                        o.opening(M, ia, dd, u, one, y0_, y1_, 0, ACCENT, frame=0)
+                        o.opening(M, ia, dd, u, one * .68, y0_ + .42 * (y1_ - y0_), y1_ - .25, 0, GILT, frame=0, o=.03)
+                else:
+                    o.opening(M, ia, dd, il * (e + 0.5) / k, min(1.7, il / k * 0.7), g + 0.6, g + eave * 0.78, 0, TIMBER, frame=0.1)
         M.ledge(o.at(a, dd, 0, -0.5), o.at(a, dd, l, -0.5), g + eave - 0.35, g + eave, 0.1, kind=ACCENT, ends=False)
     if look.tower == "chedi":  # Siam: two or three steep gables, one out of the other
         rise = W / 2 * 1.15
@@ -868,7 +958,10 @@ def temple(j, M, look, rng):
         q2 = [tuple(p) for p in np.array(q) - o.mitre(q, True) * W * 0.17]
         o.slab(M, q2, y + W * 0.05, y + W * 0.26, BLANK)
         q, y = q2, y + W * 0.24
-    top = irimoya(j, M, q, y, look.pitch, near)
+    pitch = look.pitch
+    if hall and H:  # as steep as it takes to come to the height that is known
+        pitch = float(np.clip((g + H - y - .9) / (.875 * (roofs.principal(shapely.Polygon(q))[2])), .36, .95))
+    top = irimoya(j, M, q, y, pitch, near)
     return top, j.laser is not None, False
 
 
@@ -914,12 +1007,13 @@ def irimoya(j, M, q, y, pitch, near):
     g = shapely.Polygon(o.square(c, d, L / 2 - W * 0.17, W * 0.33))
     y1 = y + W * 0.19 * pitch * 2 * 0.98
     m = gable(g, y1 - 0.5, y1 - 0.15, W * 0.33 * pitch * 1.5, ang)
-    ms.sides(j, [m], m, None, M, TRIM)
+    ms.sides(j, [m], m, None, M, BLANK if j.tags.get("eastern") else TRIM)
     ms.roof(j, M, m, 0.45, near)
+    cap = PITCHED if j.tags.get("eastern") else IRON  # (the ridge is laid of the same tiles)
     a, b = c - d * (L / 2 - W * 0.17), c + d * (L / 2 - W * 0.17)
-    M.box(c, d, (L / 2 - W * 0.17 + 0.4, 0.22), m.peak - 0.15, m.peak + 0.38, IRON)
+    M.box(c, d, (L / 2 - W * 0.17 + 0.4, 0.22), m.peak - 0.15, m.peak + 0.38, cap)
     for e in (a - d * .35, b + d * .35):
-        M.box(e, d, (0.2, 0.34), m.peak - 0.1, m.peak + 0.95, IRON)
+        M.box(e, d, (0.2, 0.34), m.peak - 0.1, m.peak + 0.95, cap)
     return m.peak + 0.9
 
 
@@ -968,11 +1062,11 @@ def canopy(j, M, look, rng):
     A, g = j.poly.area, j.ground
     H = mapped(j) or (j.height if j.laser is not None else 2.7 if A < 45 else 3.6 if A < 160 else 5.2)
     H = float(np.clip(H, 2.3, 40))
-    t = 0.16 if A < 45 else 0.55 if A < 160 else 0.8
+    t = 0.16 if A < 45 else 0.24 if A < 160 else 0.8
     p = j.poly.simplify(0.2)
     q = ms.corners(p)
     shape = j.tags.get("roof_shape")
-    if shape in ("gabled", "hipped") or shape is None and A < 60 and j.where in ("alps", "north", "mountain", "japan"):
+    if shape in ("gabled", "hipped") or shape is None and (A < 60 and j.where in ("alps", "north", "mountain", "japan") or A < 130 and j.where in ("italy", "iberia", "greece", "balkans", "france")):  # (in an old southern town a shelter is timber and tiles, no slab)
         ang, L, W = roofs.principal(p)
         m = ms.gable(p, g + H - 0.25, g + H - 0.12, 0.28 * W, ang, hipped=shape == "hipped")
         S = ms.sides(j, [m], m, None, M, TIMBER)

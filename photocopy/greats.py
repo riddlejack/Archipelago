@@ -589,7 +589,7 @@ def gate_tower(M, b, s, high, plane, bottom, water, more):
             for n_, (t0, t1) in enumerate(zip(cuts, cuts[1:])):
                 gap = .022 / R
                 stone = shapely.Polygon([ray(t0 + gap, R * .8), ray(t0 + gap, R * 1.6), ray(t1 - gap, R * 1.6), ray(t1 - gap, R * .8)]).intersection(ring).intersection(shapely.box(*((c, 0) if side > 0 else (c - bay * 2, 0)), *((c + bay * 2, high) if side > 0 else (c, high))))
-                _on_both(M, at, stone, wall, (.10 + .05 * (n_ % 2)) * f, (K.STONE, _shade(cut[1], (.80, .90, .85)[n_ % 3]), WHOLE))
+                _on_both(M, at, stone, wall, (.10 + .05 * (n_ % 2)) * f, (K.STONE, _shade(cut[1], (.70, .92, .80)[n_ % 3]), WHOLE))
         _on_both(M, at, key.difference(gate), wall, .42 * f, (K.STONE, _shade(cut[1], 1.22), WHOLE))
         for h0, h1, out in ((2.75, 3.0, .22), (3.0, 3.3, .46), (3.3, 3.42, .30)):  # one moulding right across, from shaft to shaft
             for e in (1, -1):
@@ -992,8 +992,9 @@ def suspension(M, b, where, rng):
                                         path.append((c[0], y, c[1]))
                                         M.bar((c[0], y - .055, c[1]), (c[0], y + .055, c[1]), .085, sort=K.ROD, kind=PITCHED)
                                 path.append((p1[0], h1, p1[1]))
-                                for a_, c_ in zip(path, path[1:]):
-                                    M.bar(a_, c_, .042, sort=K.ROPE, kind=GILT, **_beside(b, t, every))
+                                for a_, c_ in zip(path, path[1:]):  # they draw together towards the tower, and each stretch knows how close its neighbours are there
+                                    part_ = (h0 - (a_[1] + c_[1]) / 2) / max(h0 - h1, .1)
+                                    M.bar(a_, c_, .042, sort=K.ROPE, kind=GILT, **_beside(b, t, min(max(4.6 * part_, .12), 3.9)))
 
     make = {"stone": gate_tower, "deco": deco_tower, "concrete": concrete_tower, "lattice": lattice_tower}.get(style, steel_tower)
     for t in (t0, t1):
@@ -1654,7 +1655,7 @@ def _sheet(M, P, N, across, kind):
             M.T += [t[::-1] for t in pair] if flip else list(pair)
 
 
-def _girt(M, at, rings, heights, kind, closed=True):
+def _girt(M, at, rings, heights, kind, closed=True, inward=False):
     """The wall round an outline that bends: `rings`, corner for corner, one for each of `heights`. It is lit as round as it is, and its courses run on along it: with a
     flat to each pair of corners every flat had stones of its own, and where it is wet one flashed in a low sun and the next did not."""
     R = np.asarray(rings, float)
@@ -1668,7 +1669,7 @@ def _girt(M, at, rings, heights, kind, closed=True):
     N = np.cross(along, up)
     N /= np.maximum(np.linalg.norm(N, axis=2, keepdims=True), 1e-9)
     middle = P[..., [0, 2]] - np.asarray(at.c)
-    N *= np.sign((N[..., [0, 2]] * middle).sum())
+    N *= np.sign((N[..., [0, 2]] * middle).sum()) * (-1 if inward else 1)
     _sheet(M, P, N, np.broadcast_to(np.r_[0, np.hypot(*np.diff(R[0], axis=0).T).cumsum()], P.shape[:2]), kind)
 
 
@@ -2318,11 +2319,11 @@ def tower_bridge(M, b, where, rng):
                     _girt(M, at, swell, [foot + rise * i / 7 for i in range(8)], BLANK, closed=False)
             loft(M, at, nose(10.65, W + 11.0), lid - .01, nose(10.65, W + 11.0), lid, BLANK, top=LEVEL)
             for e in (1, -1):  # a parapet round each nose, and the drivers' cabins
-                q1 = [(10.4, W + 1.2), *((10.4 * math.cos(t), W + 11.0 + 7.35 * math.sin(t)) for t in turn), (-10.4, W + 1.2)]
-                for p0, p1 in zip(q1, q1[1:]):
-                    x, y = at.aside(p0[0], e * p0[1]).spot, at.aside(p1[0], e * p1[1]).spot
-                    t = np.subtract(y, x)
-                    M.box(tuple(np.add(x, y) / 2), tuple(t / np.hypot(*t)), (np.hypot(*t) / 2, .28), at.y + lid, at.y + .85, BLANK, top=TRIM)
+                rim = lambda k: [(10.4 + k, e * (W + 1.2)), *(((10.4 + k) * math.cos(t), e * (W + 11.0 + (7.35 + k) * math.sin(t))) for t in turn), (-10.4 - k, e * (W + 1.2))]
+                _girt(M, at, [rim(.28)] * 2, [lid, .85], BLANK, closed=False)  # one wall, not a box to every bend: between two of those a black slit stood open
+                _girt(M, at, [rim(-.28)] * 2, [lid, .85], BLANK, closed=False, inward=True)
+                for p0, p1, p2, p3 in zip(rim(-.28), rim(-.28)[1:], rim(.28)[1:], rim(.28)):
+                    quad(M, [at(*p, .85) for p in (p0, p1, p2, p3)], (0, 1, 0), TRIM)
             for e in (1, -1):  # the steel parapets end against stone posts, from which that of the pier goes round
                 for p in (10.4, -10.4):
                     v = sorted((e * (W - .5), e * (W + .25)))

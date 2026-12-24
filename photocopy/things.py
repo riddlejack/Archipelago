@@ -1307,9 +1307,17 @@ def backs(w) -> None:
     w.ground[0] = new
 
 
+def _thin(p: dict) -> bool:
+    """A prism that is a wall along a bent line: long, upright, no broader than one."""
+    q = shapely.Polygon(p["line"])
+    return p.get("top", 1) == 1 and q.is_valid and q.length >= 4 and 2 * q.area <= .9 * q.length
+
+
 def faced(w) -> None:
     """Where the survey saw a wall and a place tells the same one in parts, the told one stands: the survey's, a step off, came through its face as a
-    slab of concrete. Only what a told wall without openings hides from foot to top is taken out; what goes on past its ends stays."""
+    slab of concrete. Only what a told wall (or a thin prism) without openings hides from foot to top is taken out; what goes on past its ends stays.
+    The ground follows: high as far as the back of the told wall (embank.moved)."""
+    from . import embank
     from .earth import No
     runs = w.data.get("embanked")
     if not runs:
@@ -1322,18 +1330,25 @@ def faced(w) -> None:
                 continue
             y, turn = float((w.data.get("things_base") or {}).get((round(x, 2), round(z, 2)), w.height(x, z)[0])), float(t.get("turn", 0))
             for p in (q for p in check(t["parts"]) for q in unfold(p)):
-                if p["is"] != "wall" or "times" in p or p.get("bend") or p.get("holes") or float(p["tall"]) < 1:
+                if p["is"] == "wall" and not p.get("bend") and not p.get("holes"):
+                    line, make, thick = [p["from"], p["to"]], shapely.LineString, float(p.get("thick", .3)) / 2  # (measured from its middle)
+                elif p["is"] == "prism" and _thin(p):
+                    line, make = p["line"], shapely.Polygon
+                    thick = 2 * make(line).area / make(line).length
+                else:
+                    continue
+                if "times" in p or float(p["tall"]) < 1:
                     continue
                 own = p.get("at", (0, 0, 0))
-                q = np.column_stack(_turned(*np.array([p["from"], p["to"]], float).T, float(p.get("turn", 0)), (own[0], own[-1])))
+                q = np.column_stack(_turned(*np.array(line, float).T, float(p.get("turn", 0)), (own[0], own[-1])))
                 foot = y + float(p.get("foot", 0))
-                told.append((shapely.LineString(np.column_stack(_turned(*q.T, turn)) + (x, z)), foot, foot + float(p["tall"])))
+                told.append((make(np.column_stack(_turned(*q.T, turn)) + (x, z)), foot, foot + float(p["tall"]), thick))
         except (No, KeyError, TypeError, ValueError):
             continue  # `stand` says what is wrong with it
     if not told:
         return
-    tree, foots, tops = shapely.STRtree([q for q, *_ in told]), *(np.array(v) for v in list(zip(*told))[1:])
-    left = []
+    tree, foots, tops, deep = shapely.STRtree([q for q, *_ in told]), *(np.array(v) for v in list(zip(*told))[1:])
+    left, moved = [], []
     for q, top, foot, *rest in runs:
         q, top, foot = (np.asarray(v, float) for v in (q, top, foot))
         far = np.r_[0, np.cumsum(np.hypot(*np.diff(q, axis=0).T))]
@@ -1349,6 +1364,20 @@ def faced(w) -> None:
         if not hidden.any():
             left.append((q, top, foot, *rest))
             continue
+        d = np.gradient(at, s, axis=0)
+        low = at + 1.6 * np.column_stack([-d[:, 1], d[:, 0]]) / np.maximum(np.hypot(*d.T), 1e-6)[:, None]  # out from the wall: the high ground is where z falls as x grows along it
+        parts, n = ndimage.label(hidden)
+        for k in range(1, n + 1):
+            e = np.flatnonzero(parts == k)
+            by = shapely.points(low[e])
+            at_ = tree.nearest(by)
+            face = shapely.get_coordinates(shapely.get_point(shapely.shortest_line([told[m][0] for m in at_], by), 0))
+            keep = [0]
+            for m in range(1, len(e)):  # onward only: round a corner of the told wall the nearest point goes back and forth
+                if (face[m] - face[keep[-1]]) @ d[e[m]] > .2:
+                    keep.append(m)
+            if len(keep) > 1:
+                moved.append((face[keep], y1[e][keep], y0[e][keep], deep[at_][keep]))
         parts, n = ndimage.label(~hidden)
         for k in range(1, n + 1):
             e = np.flatnonzero(parts == k)
@@ -1356,6 +1385,7 @@ def faced(w) -> None:
                 e = e[np.isin(s[e], far) | (e == e[0]) | (e == e[-1])]
                 left.append((at[e], y1[e], y0[e], *rest))
     w.data["embanked"] = left
+    embank.moved(w, moved)
 
 
 def treads(w, n: int = 2048) -> np.ndarray | None:

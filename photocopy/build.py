@@ -893,6 +893,8 @@ def _trees(w: World):
             built[r] |= surface.rasterize(decks, g) > 0
         if wet is not None:
             built[r] |= ndimage.distance_transform_edt(wet) * g.cell > max(4, .8 * g.cell)
+            if r == 0 and embank.standing(w) and (level := embank._flood(w, g)) is not None:  # nor in the river's bed, at the foot of its quay
+                built[r] |= (w.ground[0] < level - .8) & (ndimage.distance_transform_edt(~wet) * g.cell < 6)
     out = []  # x, z, height, crown, kind, and for far ones how far they stand from the next
 
     def add(T, k):

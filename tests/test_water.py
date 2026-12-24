@@ -135,6 +135,18 @@ def test_the_ground_behind_a_quay_wall_is_no_cut_bank():
     assert moved[20:-20, 95:98].max() < .05 < moved[20:-20, 158:166].max()  # the free bank over the way is cut
 
 
+def test_the_weed_on_a_clear_rivers_bed_is_no_gravel_bar():
+    from types import SimpleNamespace
+    g = Grid(128, 256, 0, 0)
+    x, z = np.broadcast_arrays(*g.centres())
+    run = np.abs(x) < 40
+    spit, weed = run & (x > 0) & (z > 60), run & (z < 0)  # stones that lie dry, and shallows as light as they are, which send no infrared back
+    of = lambda water, stone, shoal, grass: np.where(spit, stone, np.where(weed, shoal, np.where(run, water, grass))) + np.random.default_rng(3).normal(0, .002, run.shape)
+    w = SimpleNamespace(grids=[g], ground=[np.zeros(run.shape, np.float32)], origin_elevation=30, data=dict(infrared=[(of(.03, .09, .10, .08), of(.02, .12, .08, .35))]))
+    bar = water._bars(w, 0, run, [])
+    assert bar[spit].mean() > .7 and bar[weed & (np.abs(x) < 25)].mean() < .02
+
+
 def test_a_bridge_seen_from_above_is_no_gravel_bar():
     from types import SimpleNamespace
     import shapely

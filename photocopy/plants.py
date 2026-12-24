@@ -12,7 +12,7 @@ import shapely
 from scipy import ndimage
 from shapely import box
 
-from . import floor as underfoot, flora, garden, geysers, library, suburb, surface, trees, water
+from . import embank, floor as underfoot, flora, garden, geysers, library, suburb, surface, trees, water
 from .sources import ecoregions, natives
 from .sources.climate import months
 from .surface import ASPHALT, BED, COBBLE, DECK, FIELD, FOREST, GRASS, GRAVEL, PAVING, PITCH, ROCK, ROOFTOP, SAND, SCRUB, SNOW, SOIL, rasterize
@@ -228,7 +228,7 @@ def _calm(c: tuple) -> tuple:
 def _quayed(w, pools: list) -> float:
     """How much of the shore near by is a quay's wall, 0 to 1: along Venice's canals nothing roots."""
     near = shapely.box(*(np.array([-1, -1, 1, 1]) * w.grids[0].half + np.array([w.grids[0].cx, w.grids[0].cz] * 2)))
-    walls = [shapely.LineString(np.asarray(q[0])[:, :2]) for q in w.data.get("embanked") or [] if len(q[0]) > 1]
+    walls = [shapely.LineString(q[:, :2]) for q in embank.standing(w)]
     if not walls:
         return 0.0
     shore = sum(q["poly"].boundary.intersection(near).difference(near.boundary.buffer(2)).length for q in pools)
