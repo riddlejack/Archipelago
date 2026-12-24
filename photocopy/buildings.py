@@ -50,6 +50,13 @@ ROOF_MATERIAL = {"roof_tiles": ("#a4603f", fa.TILE), "slate": ("#4b4e54", fa.SLA
 CHART = re.compile(r"red|orange|#f00|#ff0000|#ffa500|#ff4500|#ff8c00", re.I)
 
 
+def _fired(wall: np.ndarray) -> np.ndarray:
+    """The colour of a brick wall for the colour somebody named. Only a red one is held back: cream bricks keep their red, or they would come out mint green."""
+    if wall[0] > wall[1] > wall[2]:
+        wall = np.array([min(wall[0], max(.5, wall[1] * 1.3)), max(wall[1], wall[0] / 3.6), max(wall[2], wall[0] / 6.5)])
+    return (wall * .78 + float(wall @ (.21, .72, .07)) * .22) * .92
+
+
 def tag_colour(v: str | None) -> np.ndarray | None:
     if not v:
         return None
@@ -1153,8 +1160,7 @@ def colours(j: Job, rng, pitched: bool) -> dict:
     if roof_skin == fa.SLATE and told is not None and not f.roofed and roof.mean() > .065:
         roof = roof * (.065 / roof.mean()) ** .8
     if skin == fa.BRICK and not f.told:  # bricks are browner and darker than their name, and none is as red as "red" on a chart
-        wall = np.array([min(wall[0], .5), max(wall[1], wall[0] / 3.6), max(wall[2], wall[0] / 6.5)]) if wall[0] > wall[1] > wall[2] else wall
-        wall = (wall * .78 + float(wall @ (.21, .72, .07)) * .22) * .92
+        wall = _fired(wall)
     own, cover = np.random.default_rng(j.seed + 3), p.get("cover") or 0
     if not pitched and roof_skin == fa.FELT and f.wall != fa.SHEDS and not p.get("look"):
         cover, tone = rooftops.skin(j, p, own)
