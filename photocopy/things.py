@@ -1005,7 +1005,6 @@ def floors(w) -> None:
     standing through it in lumps."""
     from .earth import No
     g, low, up, pits = w.grids[0], None, None, []
-    hems = w.data["hems"] = []
     for t in said(w):
         try:
             x, z = _spot(w, t)
@@ -1035,7 +1034,6 @@ def floors(w) -> None:
             r, c = g.rc(P[:, 0], P[:, 2])
             here = np.s_[max(int(r.min()) - 6, 0):max(int(r.max()) + 7, 0), max(int(c.min()) - 6, 0):max(int(c.max()) + 7, 0)]  # the rest of the land is not asked
             slim = 2 * area < 1.0 * np.sqrt(np.max([((A - B)**2).sum(1), ((B - C)**2).sum(1), ((C - A)**2).sum(1)], axis=0))  # the sill of a window, a tread
-            hems += _hems(under(cut(flat & ~slim)), g, w.ground[0])
             for y, at, narrow in [(*q, k) for k in (False, True) for q in _heights(under(cut(flat & (slim == k))), g, fine=2)]:
                 if narrow:  # a sill high over a floor is not one to stand on, nor what lies between the floor's end and the sill
                     walk = ndimage.minimum_filter(np.where(low[here] > -1e3, low[here], 1e4), 5)
@@ -1068,15 +1066,30 @@ def floors(w) -> None:
         w.ground[0] = np.where(low > -1e3, np.minimum(w.ground[0], low), w.ground[0]).astype(w.ground[0].dtype)
 
 
-def _hems(flat: list[tuple], g, ground) -> list:
-    """Where a floor lies at the foot of a wall that holds up the street above it: the strip of it along the wall, and the wall. No street
-    or pavement is laid there, or it would hang down over the wall as a cloth does, for the map draws many a street too broad."""
-    by, out = {}, []
-    for p, y in flat:
-        by.setdefault(round(y, 1), []).append(p)
-    for y, q in by.items():
-        floor = shapely.union_all([p.buffer(.01) for p in q if p.is_valid])
-        if floor.area < 20:
+def hems(w) -> None:
+    """Where a floor that a thing brings lies at the foot of a wall that holds up the street above it: the strip of it along the wall, and
+    the wall. No street or pavement is laid there, or it would hang down over the wall as a cloth does, for the map draws many a street too
+    broad. `paving` asks for it, so this comes before the streets are laid, and `floors` after."""
+    from .earth import No
+    g, by, w.data["hems"] = w.grids[0], {}, []
+    for t in said(w):
+        try:
+            x, z = _spot(w, t)
+            if not g.contains(x, z, 60):
+                continue
+            M = moved(make(check(t["parts"])), float(t.get("turn", 0)), (x, (w.data.get("things_base") or {}).get((round(x, 2), round(z, 2)), float(w.height(x, z)[0])), z))
+        except (No, KeyError, TypeError, ValueError):
+            continue
+        if not len(M.T):
+            continue
+        q = np.asarray(M.P, float)[np.asarray(M.T)]
+        n = np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0])
+        area, longest = np.linalg.norm(n, axis=1) / 2, np.linalg.norm(q - np.roll(q, 1, 1), axis=2).max(1)
+        for f in q[(np.abs(n[:, 1]) > 1.94 * area) & (area > 1.5) & (2 * area > longest)]:  # level, and not as slim as a sill
+            by.setdefault((round(x, 2), round(z, 2), round(float(f[:, 1].min()), 1)), []).append(shapely.Polygon(f[:, [0, 2]]).buffer(.01))
+    ground = w.ground[0]
+    for (*_, y), q in by.items():
+        if (floor := shapely.union_all(q)).area < 20:
             continue
         for part in getattr(floor, "geoms", [floor]):
             in_ = shapely.get_coordinates(shapely.segmentize(part.buffer(-1.5).boundary, 2.))
@@ -1085,8 +1098,7 @@ def _hems(flat: list[tuple], g, ground) -> list:
             at = shapely.get_coordinates(shapely.segmentize(part.buffer(3).boundary, 2.))
             at = at[g.sample(ground, at[:, 0], at[:, 1]) > y + 2.5]
             if len(at) > 2:
-                out.append(part.buffer(2.2, join_style="mitre").intersection(shapely.union_all(shapely.buffer(shapely.points(at), 5.5))))
-    return [q for q in out if not q.is_empty]
+                w.data["hems"].append(part.buffer(2.2, join_style="mitre").intersection(shapely.union_all(shapely.buffer(shapely.points(at), 5.5))))
 
 
 def _level(w, g, line, y: float, soft: float, wild: float = 0, only: str | None = None, seed: int = 0) -> None:
