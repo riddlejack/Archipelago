@@ -175,6 +175,10 @@ def sort(w, found: list[tuple[dict, object, bool]], marks: dict) -> tuple[list[t
         parts = [(_told(q, whole), g) for q, g in sub if g.area > (1.5 if near else 5)]
         parts = [(q, g) for q, g in parts if q.get("height") and q["height"] - number(q.get("min_height")) > .4]
         ground = [g for q, g in parts if number(q.get("min_height")) < 3]
+        if not ground and parts and (foot := min(number(q.get("min_height")) for q, _ in parts)) < .5 * whole and shapely.union_all([g for _, g in parts]).area > .4 * poly.area:
+            # all its parts begin up in the air, for the map gives its lowest floors to a neighbour (the MetLife Building's to Grand Central): they stand on the outline
+            parts.append(({"id": p["id"] + "/foot", "height": foot, **{k: p[k] for k in ("facade_color", "facade_material") if p.get(k)}}, poly))
+            ground = [poly]
         if not ground:
             out.append((p, poly, near))
             continue
