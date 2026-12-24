@@ -20,7 +20,10 @@ def way(v, half, length=50.0, back=False):
 def made():
     other = way(80, 2)
     other.name, other.more = "", {}
-    B = [way(1.0, 3.5, 69.0), way(-9.85, 1.5), way(9.85, 1.5, back=True), other]
+    c = np.column_stack([np.zeros(6), np.linspace(-9, 9, 6)])
+    across = bridges.Bridge(s=c[:, 1] + 9, c=c, n=np.tile([1.0, 0], (6, 1)), half=np.full(6, 1.5), y=np.full(6, 3.0), low=np.full(6, -.3), road=None, name="Ponte di Rialto", tags={}, kind="covered",
+                            more={}, outline=shapely.LineString(c).buffer(1.5, cap_style="flat"))
+    B = [across, way(1.0, 3.5, 69.0), way(-9.85, 1.5), way(9.85, 1.5, back=True), other]
     rialto.settle(types.SimpleNamespace(height=lambda x, z: np.full(np.shape(x), .9)), B)
     return B
 
@@ -28,7 +31,7 @@ def made():
 def test_the_flights_of_stairs_on_the_map_are_one_bridge():
     B = made()
     assert len(B) == 2
-    b = B[0]
+    b = next(b for b in B if b.name)
     assert abs(float(b.at(b.more["mid"])[1])) < .01 and abs(float(b.at(b.more["mid"])[0])) < .01  # half way between the outer stairs
     assert b.half.min() == rialto.HALF and 50 < b.length < 60
     assert abs(float(b.deck(b.more["mid"])) - (-.3 + rialto.CROWN)) < 1e-6
@@ -45,7 +48,7 @@ def test_the_shops_the_map_holds_as_houses_are_not_built_a_second_time():
 
 
 def test_the_arch_is_open_and_the_shops_are_not_in_the_way():
-    b = made()[0]
+    b = next(b for b in made() if b.name)
     M = kit.Kit(kit.skins(FAMILIES["church"]), -.3)
     rialto.rialto(M, b, "italy", np.random.default_rng(1))
     P, T = np.array(M.P, float), np.array(M.T)
