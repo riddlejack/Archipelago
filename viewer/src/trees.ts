@@ -39,7 +39,7 @@ type N = any;
 
 const WIDE = 1024, FACTS = 11, MANY = 80, HEAD = FACTS * MANY; // the texture of grown wood: a row of facts per species, then the specimens
 /** how the texture of grown wood is laid out, for whoever takes it out of here (take.ts, photocopy/grove.py) */
-const RAGS = 0.42; // how much of a crown's reach a gap may take
+const RAGS = 0.5; // how much of a crown's reach a gap may take
 /** how far a far tree's outline may be broken, by its look; what isn't named is a broadleaf, and those are broken most */
 const RAGGED: Record<string, number> = { spruce: 0.12, cypress: 0.1, palm: 0, pine: 0.6, juniper: 0.6, eucalyptus: 0.8, umbrella: 0.5 };
 export const GROWN = { cards: CARDS, rings: RINGS, limbs: LIMBS, along: LRINGS, facts: FACTS, head: HEAD, rows: ROWS };
@@ -746,13 +746,16 @@ export class Trees {
    * outline is seen, a stand of them would be a tray of eggs. Each tree draws its own picture in towards the middle of its crown here and there,
    * by its own number, all round but at the trunk. How far to go on the picture (in shares of the card's half), and how deep in a gap that is.
    */
-  private ragged(a: N, b: N): N {
-    const head = int(b.y.add(0.5)).div(ROWS).mul(FACTS), base = varying(this.at(head.add(3)).y), g = varying(positionGeometry.xy), own = varying(fract(sin(vec4(1, 2, 3, 4).mul(a.x.mul(0.731).add(a.z.mul(1.917)).add(b.w.mul(7.7)))).mul(4375.85)).mul(6.283185));
-    const edge = this.now.y.mul(this.staysNode(a.w)), much = varying(this.at(head.add(10)).x.mul(smoothstep(edge, edge.mul(2.2), length(this.eye.sub(vec3(a.x, a.y, a.z))))));
-    const off = vec2(g.x, g.y.sub(base)), q = vec2(off.x, off.y.div(oneMinus(base))), t = atan(q.y, q.x);
+  private ragged(g: N, base: N, much: N, turned: N): N {
+    const own = fract(vec4(13.71, 29.33, 47.17, 71.93).mul(turned)).mul(6.283185), off = vec2(g.x, g.y.sub(base)), q = vec2(off.x, off.y.div(oneMinus(base))), t = atan(q.y, q.x);
     const wave = sin(t.mul(2).add(own.x)).mul(0.35).add(sin(t.mul(3).add(own.y)).mul(0.45)).add(sin(t.mul(5).add(own.z)).mul(0.4)).add(sin(t.mul(9).add(own.w)).mul(0.28));
     const gap = clamp(wave.add(0.2), 0, 1.2).mul(smoothstep(-0.97, -0.7, q.y.div(max(length(q), 1e-3)))).mul(much);
     return vec3(off.mul(gap.mul(RAGS)), gap.mul(smoothstep(0.25, 0.8, length(q))));
+  }
+  /** What of it is one for a whole tree: how high its crown begins, and how broken it is, which it is not where the picture takes over from the leaves. */
+  private worn(a: N, head: N): N {
+    const edge = this.now.y.mul(this.staysNode(a.w));
+    return vec2(this.at(head.add(3)).y, this.at(head.add(10)).x.mul(smoothstep(edge, edge.mul(2.2), length(this.eye.sub(a.xyz)))));
   }
 
   private farMaterial(sky: Sky): THREE.MeshStandardNodeMaterial {
@@ -765,10 +768,12 @@ export class Trees {
     const page = (st: N) => texture(this.atlas.texture, st.flipY());
     m.maskShadowNode = page(varying(cast.st)).a.greaterThan(0.45);
     // Each part of the crown stands as near as the picture says, so it moves against what is behind it as one walks past.
-    const st0 = varying(see.st), room = varying(see.room), lean = varying(see.lean), gx = dFdx(st0), gy = dFdy(st0), sheet = vec2(COLS * 2 * CW, this.high);
+    const st0 = varying(see.st), room = varying(see.room), held = varying(vec4(see.lean, this.worn(a, head))), lean = held.xy, gx = dFdx(st0), gy = dFdy(st0), sheet = vec2(COLS * 2 * CW, this.high);
     const cell = (p: N) => floor(vec2(p.x.mul(COLS * 2), p.y.sub(room.x).div(room.y))), here = cell(st0).toVar(), still = (p: N) => texture(this.atlas.texture, p.flipY()).grad(gx.mul(0.6), gy.mul(0.6));
     const wide = max(max(length(gx.mul(sheet)), length(gy.mul(sheet))).mul(2), 16), broadly = (p: N) => texture(this.atlas.texture, p.flipY()).level(log2(wide)); // the lie of its boughs and not of every leaf
-    const rag = this.ragged(a, b).toVar(), torn = st0.add(vec2(rag.x.mul(varying(sign(b.x))).mul(0.47 / (COLS * 2)), rag.y.mul(0.48).mul(room.y))).toVar();
+        const odd = varying(vec4(oneMinus(this.dissolve(a, b)), this.at(head.add(3)).z, positionGeometry.y.mul(0.5).add(0.5), this.at(head.add(3)).x)), spin = varying(vec4(cos(b.w), sin(b.w), sign(b.x), b.w));
+    // where on the card this is, told from where it is on the sheet: a graphics card carries only sixteen things from corner to corner, and this has them
+    const rag = this.ragged(vec2(fract(st0.x.mul(COLS * 2)).sub(0.5).div(0.47), odd.z.mul(2).sub(1)), held.z, held.w, spin.w).toVar(), torn = st0.add(vec2(rag.x.mul(0.47 / (COLS * 2)), rag.y.mul(0.48).mul(room.y))).toVar();
     const st = Fn(() => {
       const at = torn.toVar();
       If(max(fwidth(st0.x).mul(sheet.x), fwidth(st0.y).mul(sheet.y)).lessThan(2.5), () => {
@@ -782,7 +787,7 @@ export class Trees {
     const s = still(st).toVar(), n4 = still(st.add(vec2(0.5, 0))).toVar(), al = max(s.a, 0.02);
     // small copies average leaf with sky: ask less of them, so far crowns keep their fill
     const px = fwidth(st0).mul(sheet), lod = clamp(log2(max(px.x, px.y)), 0, 5);
-    const odd = varying(vec4(oneMinus(this.dissolve(a, b)), this.at(head.add(3)).z, positionGeometry.y.mul(0.5).add(0.5), this.at(head.add(3)).x)), fade = odd.x, grain = this.grain(st.mul(sheet));
+    const fade = odd.x, grain = this.grain(st.mul(sheet));
     // bare twigs are thinner than a texel: as many grains as there is twig
     const thin = odd.y;
     m.maskNode = cell(st).equal(here).all().and(s.a.greaterThan(mix(float(0.45).add(grain.sub(0.5).mul(min(fwidth(s.a), 0.6)).mul(0.8)), grain.mul(0.85).add(0.08), max(thin, clamp(lod.add(0.5), 0, 1).mul(1))))).and(fade.greaterThan(grain.mul(0.98)));
@@ -794,7 +799,7 @@ export class Trees {
     // and where a leaf is smaller than what the picture holds, light and shade still go from leaf to leaf
     const speck = mix(float(1), grain.mul(0.9).add(0.55), leaf.mul(oneMinus(lod.div(2).min(1))).mul(0.8));
     const crowd = this.crowded(own.w, y), occ = pow(rgb.b, 0.8).mul(mix(float(1), speck, 0.7)).mul(oneMinus(rag.z.mul(0.4))).toVar();
-    const spin = varying(vec4(cos(b.w), sin(b.w), sign(b.x), b.w)), nt = unfolded(n4.xy.div(al).mul(2).sub(1)), nx = nt.x.mul(spin.z);
+    const nt = unfolded(n4.xy.div(al).mul(2).sub(1)), nx = nt.x.mul(spin.z);
     const nw = normalize(vec3(nx.mul(spin.x).sub(nt.z.mul(spin.y)), nt.y, nx.mul(spin.y).add(nt.z.mul(spin.x))));
     m.normalNode = transformNormalToView(nw);
     const dense = mix(float(1), crowd, 0.5).mul(mix(float(0.50), float(0.84), smoothstep(0.2, 0.55, dark))); // needles shade each other more than broad leaves do
