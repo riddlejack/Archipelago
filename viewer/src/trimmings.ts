@@ -47,6 +47,8 @@ export class Trimmings {
   private readonly dirty = new Set<Part>();
   private layout!: Layout;
   private letters!: Lettering;
+  /** when it was last asked, milliseconds */
+  private asked = 0;
   private readonly eye = uniform(new THREE.Vector3(1e9, 0, 0)).setGroup(renderGroup) as N;
   private readonly time = uniform(0).setGroup(renderGroup) as N;
   /** how bright a lamp has to be to look like one, whatever the eye is used to */
@@ -128,11 +130,16 @@ export class Trimmings {
       for (const k of this.kinds) this.gather(k, e);
       if (this.still) { while (this.letters.next(true)); for (const p of ['board', 'ghost']) this.gather(this.kinds.find((k) => k.part === p)!, e); }
       this.dirty.clear();
-    } else if (!this.still) { // or one thing a frame
-      const s = this.near.find(wants);
-      if (s) { this.work(s); if (!this.near.some(wants)) for (const k of this.kinds) this.dirty.add(k.part); }
-      else if (this.dirty.size) { const p = this.dirty.values().next().value as Part; this.dirty.delete(p); this.gather(this.kinds.find((k) => k.part === p)!, e); }
-      else if (this.letters.waiting) { const n = this.letters.waiting; this.letters.next(false); if (this.letters.waiting < n && n % 5 === 1) this.dirty.add('board').add('ghost'); }
+    } else if (!this.still) { // or one thing a frame, and more where frames are slow: 20 s after it had opened on a slow Mac, Times Square had shops without names
+      const from = performance.now(), spare = Math.min(12, (from - this.asked) * 0.05);
+      this.asked = from;
+      do {
+        const s = this.near.find(wants);
+        if (s) { this.work(s); if (!this.near.some(wants)) for (const k of this.kinds) this.dirty.add(k.part); }
+        else if (this.dirty.size) { const p = this.dirty.values().next().value as Part; this.dirty.delete(p); this.gather(this.kinds.find((k) => k.part === p)!, e); }
+        else if (this.letters.waiting) { const n = this.letters.waiting; this.letters.next(false); if (this.letters.waiting < n && n % 5 === 1) this.dirty.add('board').add('ghost'); }
+        else break;
+      } while (performance.now() - from < spare);
     }
     pools.mesh.visible = night && (pools.mesh.geometry as THREE.InstancedBufferGeometry).instanceCount > 0;
   }
