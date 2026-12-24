@@ -239,7 +239,9 @@ def test_no_street_is_laid_over_the_edge_of_a_told_quay(monkeypatch):
     monkeypatch.setattr(things, "said", lambda w: [{"thing": "Walk", "at": "0,0", "turn": 0, "parts": [walk]}])
     monkeypatch.setattr(things, "_spot", lambda w, t: (0.0, 0.0))
     things.floors(w)
-    foot = shapely.union_all(w.data["feet"])
+    foot = shapely.union_all(w.data["hems"])
     assert foot.contains(shapely.Point(11, 0)) and foot.contains(shapely.Point(8, 0))  # the wall, and what lies right before it
     assert not foot.intersects(shapely.box(13, -30, 40, 30)) and not foot.intersects(shapely.box(-10, -20, 4, 20))  # neither the street above nor the rest of the walk
     assert shapely.union_all(paving.ledges(w)).contains(shapely.Point(11, 0))  # and paving knows it
+    walk["size"][1] = 2
+    assert len(things.solid(w)) == 1  # what trees keep clear of is another list, which this one must not stand in for

@@ -5,7 +5,7 @@
   "within": 160,
   "by": ["riddlejack"],
   "terms": "CC0-1.0",
-  "view": {"at": [41.87649, -87.636262], "bearing": 21, "tilt": 22, "when": "2025-09-10T11:00"},
+  "view": {"at": [41.87649, -87.636262], "bearing": 21, "tilt": 22, "when": "2025-09-10T14:00"},
   "sources": [
     {"url": "https://www.openstreetmap.org/copyright", "for": "where it stands, how it is turned, its outline and heights"},
     {"url": "https://en.wikipedia.org/wiki/311_South_Wacker_Drive", "for": "height, 65 floors, the lit crown"},

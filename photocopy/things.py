@@ -915,7 +915,7 @@ def floors(w) -> None:
     standing through it in lumps."""
     from .earth import No
     g, low, up, pits = w.grids[0], None, None, []
-    feet = w.data["feet"] = []
+    hems = w.data["hems"] = []
     for t in said(w):
         try:
             x, z = _spot(w, t)
@@ -945,7 +945,7 @@ def floors(w) -> None:
             r, c = g.rc(P[:, 0], P[:, 2])
             here = np.s_[max(int(r.min()) - 6, 0):max(int(r.max()) + 7, 0), max(int(c.min()) - 6, 0):max(int(c.max()) + 7, 0)]  # the rest of the land is not asked
             slim = 2 * area < 1.0 * np.sqrt(np.max([((A - B)**2).sum(1), ((B - C)**2).sum(1), ((C - A)**2).sum(1)], axis=0))  # the sill of a window, a tread
-            feet += _feet(under(cut(flat & ~slim)), g, w.ground[0])
+            hems += _hems(under(cut(flat & ~slim)), g, w.ground[0])
             for y, at, narrow in [(*q, k) for k in (False, True) for q in _heights(under(cut(flat & (slim == k))), g, fine=2)]:
                 if narrow:  # a sill high over a floor is not one to stand on, nor what lies between the floor's end and the sill
                     walk = ndimage.minimum_filter(np.where(low[here] > -1e3, low[here], 1e4), 5)
@@ -978,7 +978,7 @@ def floors(w) -> None:
         w.ground[0] = np.where(low > -1e3, np.minimum(w.ground[0], low), w.ground[0]).astype(w.ground[0].dtype)
 
 
-def _feet(flat: list[tuple], g, ground) -> list:
+def _hems(flat: list[tuple], g, ground) -> list:
     """Where a floor lies at the foot of a wall that holds up the street above it: the strip of it along the wall, and the wall. No street
     or pavement is laid there, or it would hang down over the wall as a cloth does, for the map draws many a street too broad."""
     by, out = {}, []
