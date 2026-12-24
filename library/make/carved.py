@@ -688,7 +688,8 @@ def keys(P, c, k):
         d = np.minimum(d, limb(P, a, b, .030 * k, .030 * k))
         q = P - (a - (s * .06 * k, .06 * k, 0))
         d = np.minimum(d, np.hypot(np.hypot(q[..., 0], q[..., 1]) - .09 * k, q[..., 2]) - .028 * k)
-        d = np.minimum(d, slab(P, b + (-s * .07 * k, .05 * k, 0), (.075 * k, .055 * k, .02 * k)))
+        for v in (-.032, .032):  # the bit, with its slot
+            d = np.minimum(d, slab(P, b + (-s * .055 * k, .03 * k + v * k, 0), (.058 * k, .022 * k, .022 * k)))
     return d
 
 
@@ -788,6 +789,7 @@ def shield(P):
     x, y, z = P[..., 0], P[..., 1], P[..., 2]
     e = np.hypot(x / .22, (y - .38) / .30)
     d = np.maximum((e - 1) * .22, np.abs(z - .05 * np.clip(1 - e, 0, 1)) - .045)
+    d = d - .016 * np.clip(1.3 - 1.6 * e, 0, 1) * np.clip(np.cos(x * 34) * np.cos((y - .38) * 27 + 1.2 * np.cos(x * 30)) * 2.2, -1, 1)  # what it bears, worn past telling
     d = np.minimum(d, np.hypot((e - 1.08) * .22, z - .02) - .032 - .012 * np.cos(np.arctan2(x, y - .38) * 10))
     for s in (-1, 1):
         for cx, cy, r in ((.215, .60, .070), (.235, .14, .060)):
@@ -857,7 +859,7 @@ def carve(shape, lo, hi, h, reach=1.0, near=NEAR, far=FAR):
     free = (D > 0).astype(np.float32)
     for r, w in ((.014, .40), (.036, .35), (.090, .25)):
         air = air + w * np.clip(ndimage.gaussian_filter(free, r * reach / h) * 1.9 - .10, 0, 1)
-    air = np.clip((air - .42) / .42, 0, 1)  # an even face has all of it; a fold is dark
+    air = np.clip((air - .58) / .30, 0, 1)  # an even face has all of it; a fold is dark
     out = []
     for most in (near, far):
         p, f = fast_simplification.simplify(v.astype(np.float32), t.astype(np.int32), target_count=most, agg=4 if reach == 1 or most == near else 6)

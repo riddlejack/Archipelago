@@ -963,7 +963,8 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         col.mulAssign(mix(float(1), own1.mul(0.24).add(0.87), whole).mul(oneMinus(seamD.mul(0.5))));
         // the blocks of a column hardly tell apart across a square; what is carved is of one piece, dark where rain never washes it
         const great1 = step(c.y, -0.01).mul(ofWall).toVar(); // but the wall's own blocks do, and in a great old front they come from many quarries
-        col.mulAssign(mix(vec3(1), pow(max(q.tint, vec3(0.02)), vec3(great1.mul(-0.40).add(1))), mix(mix(float(0.42), float(0.9), smoothstep(70, 8, dist)).mul(oneMinus(carved.mul(0.75))).mul(oneMinus(ofWall.mul(0.45))), float(0.72), great1)));
+        const tint1 = max(q.tint, vec3(0.02)).toVar(), gray1 = dot(tint1, vec3(0.30, 0.59, 0.11)); // (a pale shaft was cut from the quarry's evenest beds: its layers show, but hardly in color)
+        col.mulAssign(mix(vec3(1), pow(mix(tint1, vec3(gray1), whole.mul(0.55)), vec3(great1.mul(-0.40).add(1))), mix(mix(float(0.42), float(0.9), smoothstep(70, 8, dist)).mul(oneMinus(carved.mul(0.75))).mul(oneMinus(whole.mul(0.25))).mul(oneMinus(ofWall.mul(0.45))), float(0.72), great1)));
         col.mulAssign(mix(vec3(1), mix(vec3(0.25, 0.23, 0.205), vec3(1.04), smoothstep(0.02, 0.62, day1)), carved));
         // its mouldings likewise: what looks down is black, what looks up is washed, and the upright faces are streaked
         const run1 = texture(noiseTexture(), vec2(dot(p, mix(vec3(1, 0, 0), vec3(0, 0, 1), sideX)).div(0.9), p.y.div(19))).g, crust = max(smoothstep(0.15, 0.8, n.y.negate()).mul(0.8), smoothstep(0.50, 0.85, run1).mul(oneMinus(top1)).mul(0.24)).mul(great1.add(whole.mul(0.5)).min(1)).mul(oneMinus(carved)).toVar();
