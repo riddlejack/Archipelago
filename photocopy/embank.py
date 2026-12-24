@@ -472,11 +472,16 @@ def lay(w) -> None:
     land = touched & (v > 0) & wet
     if (deep := k["under"] & k["good"]).any() and wet.any():
         _deepen(w, g, k, deep, touched & (v < 0), land, level)
+        if port is not None and port.any():  # a harbour is dredged as deep as its boats, all the way across or till well out from the quay
+            far = ndimage.distance_transform_edt(~port) * g.cell
+            w.ground[0] = np.where(w.data["wet"][0] & ~land & (far < 90), np.minimum(w.ground[0], level - 4 + .1 * np.maximum(far - 45, 0)), w.ground[0]).astype(np.float32)
     if k["under"].any() and wet.any():  # what lies between a river's walls is paved, not a shore
         quay = np.zeros((g.n, g.n), bool)
         r, c = (np.clip(np.rint(q).astype(int), 0, g.n - 1) for q in g.rc(*k["p"][k["under"] & k["good"]].T))
         quay[r, c] = True
         touched |= (ndimage.distance_transform_edt(~quay) * g.cell < 14) & ~wet & (ndimage.distance_transform_edt(~wet) * g.cell < 16) if quay.any() else False
+    if port is not None and port.any():  # what lies behind a harbour's quays is a floor to work on
+        touched |= (ndimage.distance_transform_edt(~port) * g.cell < 20) & ~w.data["wet"][0]
     w.data["made_ground"] = {**(w.data.get("made_ground") or {}), 0: touched | (w.data.get("made_ground") or {}).get(0, False)}
     if land.any():
         _dry(w, land)

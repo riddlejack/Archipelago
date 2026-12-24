@@ -546,7 +546,7 @@ def _abyss(w, r, g, f, m) -> np.ndarray:
 
 def _shoulders(w) -> None:
     """Over a wall of soft level beds the ground leans back, and is earth and heath down to the very brink: it is no face, however steep."""
-    if w.data.get("column") or _bedded(w) < .5:
+    if _bedded(w) < .5 or w.data.get("column"):  # (asked in this order: the first may be what finds the second)
         return
     for r in (0, WIDE):
         g, h, face = grid(w, r), ground(w, r), w.data["cliff"][r]

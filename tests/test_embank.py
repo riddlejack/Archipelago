@@ -562,6 +562,7 @@ def test_a_harbour_ends_in_an_upright_quay_where_the_survey_from_space_has_a_ram
     assert all(under and np.all(top > -5 + 1.9) for _, top, _, under, _ in walls)
     x = np.linspace(80, 220, 30)
     assert w.height(x, np.full(30, -23.)).min() > -3.2 and w.height(x, np.full(30, -16.)).max() < -5.5
+    assert w.height(x, np.full(30, 20.)).max() < -8.5  # no shallows before it
 
 
 def test_a_coast_that_nobody_built_keeps_its_slope():
