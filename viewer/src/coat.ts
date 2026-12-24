@@ -1,6 +1,6 @@
 // What grows on rock: moss where it rains most days, on ledges and in seams first, thinning out over the open face. photocopy/stones.py says how much;
 // the moss itself is a surface of the library like any stone (library/make/growth.py).
-import { If, abs, cross, dot, float, log2, max, mix, normalize, select, smoothstep, texture, vec2, vec3 } from './nodes';
+import { If, abs, cross, dot, float, floor, fract, length, log2, max, min, mix, mod, normalize, select, sin, smoothstep, texture, vec2, vec3 } from './nodes';
 import type { Grain, Spot } from './grain';
 import { noiseTexture } from './noise';
 
@@ -67,12 +67,32 @@ export function coat(d: CoatDoc, G: Grain, p: N, n: N, face: N, moved: Pick<Spot
   const hangs = tuft.sub(lump(uv.add(vec2(0, max(foot, 0.035))))).div(max(foot, 0.035)).mul(0.035).mul(smoothstep(0.06, 0.02, foot)).mul(thick).toVar();
   const brown = smoothstep(0.53, 0.63, mid.b.mul(0.45).add(low.b.mul(0.30)).add(tuft.mul(0.25)).add(dry.mul(0.06))).mul(0.25 * wide).add(smoothstep(0.60, 0.67, low.b.mul(0.7).add(mid.b.mul(0.3))).mul(0.6 * (1 - wide))).toVar();
   const colour = mix(vec3(...d.colours[0]), vec3(...d.colours[1]), dry).mul(low.g.mul(0.24).add(0.88)).mul(at(9.7, 0.53).b.mul(0.36).add(0.82)).mul(fine.b.mul(0.3).add(0.85)).mul(mix(vec3(1), vec3(1.24, 0.80, 1.05), brown)).mul(hangs.mul(9 * wide).add(1).clamp(0.45, 1.3)).mul(smoothstep(0.32, 0.54, tuft).sub(0.8).mul(thick).mul(0.35 * wide).add(1)).toVar(), grad = vec3(0).toVar(), lies = float(1).toVar();
+  const cushion = wide * (1 - sheer), sunk = float(1).toVar(), domed = vec3(0).toVar();
   If(on.greaterThan(0.01), () => {
+    // Where it is thickest it stands in cushions a foot to a pace wide, each a dome that sags over the next and leaves a black hollow under its lip. (As a skin, however well coloured, it was felt drawn over the rock.)
+    if (cushion > 0) {
+      const swells = smoothstep(0.34, 0.14, foot).mul(thick).mul(smoothstep(0.35, 0.75, on)).mul(cushion).toVar();
+      If(swells.greaterThan(0.02), () => {
+        const size = vec2(1.45, 0.72), q = uv.add(vec2(low.b.sub(0.5).mul(1.1), low.r.sub(0.5).mul(1.6))).div(size).toVar(), c0 = floor(q.sub(0.5)).toVar(), d1 = float(9).toVar(), d2 = float(9).toVar(), off1 = vec2(0).toVar();
+        for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) {
+          const c = c0.add(vec2(i, j)), k = mod(c, 289), h = fract(sin(vec3(dot(k, vec2(12.99, 78.23)), dot(k, vec2(39.35, 11.14)), dot(k, vec2(73.16, 52.24)))).mul(43758.55)).toVar(), to = q.sub(c.add(0.5).add(h.xy.sub(0.5).mul(0.62))).toVar();
+          const dist = length(to).sub(h.z.mul(0.13)).toVar(), first = dist.lessThan(d1).toVar();
+          d2.assign(select(first, d1, min(d2, dist)));
+          off1.assign(select(first, to, off1));
+          d1.assign(min(d1, dist));
+        }
+        const rim = smoothstep(0.34, 0, d2.sub(d1).add(fine.r.sub(0.5).mul(0.22))).toVar(), roofed = select(top, float(0), smoothstep(-0.10, 0.35, off1.y)).toVar();
+        const dark = rim.mul(roofed).mul(swells).mul(smoothstep(0.002, 0.012, foot).mul(0.5).add(0.5)).toVar(), out = off1.mul(vec2(0.75, 1.1)).mul(swells).negate().toVar();
+        colour.mulAssign(dark.mul(0.80).oneMinus());
+        sunk.assign(dark.mul(0.6).oneMinus());
+        domed.assign(select(top, vec3(out.x, 0, out.y), select(over, vec3(out.x, out.y, 0), vec3(0, out.y, out.x))));
+      });
+    }
     // (and close by the moss itself is laid on by how the wall runs, or every strip of a step wore a piece from elsewhere)
     const m = G.lay(near ? { p, n: face, loose: true } : { p, n: face, loose: true, ...moved }, dx, dy, foot, float(0), null);
     colour.mulAssign(mix(m.tint, m.tint.sqrt(), smoothstep(0.006, 0.03, foot)));
-    grad.assign(m.grad.sub(face.mul(dot(m.grad, face))).add(vec3(0, edge.mul(0.9), 0)));
-    lies.assign(m.open);
+    grad.assign(m.grad.sub(face.mul(dot(m.grad, face))).add(vec3(0, edge.mul(0.9), 0)).add(domed));
+    lies.assign(m.open.mul(sunk));
   });
   return { on, colour, grad, open: lies, under: above.mul(on.oneMinus()).mul(flat.oneMinus()).mul(smoothstep(0.3, 0.08, foot)) };
 }

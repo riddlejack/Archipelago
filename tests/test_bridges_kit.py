@@ -1,4 +1,5 @@
 """What bridges are put together from: members and solids, packed for the page and taken apart again for exports."""
+from functools import lru_cache
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -28,6 +29,16 @@ def built(b, make=None):
     M = kit.Kit(kit.skins(spans.family(b, "us_west", FAMILIES["church"])), b.more.get("water"))
     (make or greats.suspension)(M, b, "us_west", np.random.default_rng(1))
     return M
+
+
+@lru_cache(None)
+def standing(name):
+    """A great bridge, and what it is built of: it takes half a minute, so the tests that only look at it share one."""
+    if name == "tower bridge":
+        b = bridge(L=326.0, half=9.0, piers=[125.0, 213.0], **facts(name))
+        return b, built(b, greats.tower_bridge)
+    b = bridge(**facts(name))
+    return b, built(b)
 
 
 def test_a_great_bridge_drawn_road_by_road_stands_once():
@@ -172,8 +183,7 @@ def test_a_world_with_stone_bridges_is_lent_two_stones(tmp_path):
 
 def test_nothing_crosses_brooklyns_walk():
     """No beam lies between a walker's shins and hat anywhere on the boards, nor where they go round a tower."""
-    b = bridge(**facts("brooklyn bridge"))
-    M = built(b)
+    b, M = standing("brooklyn bridge")
     towers, floor = spans._main(b, .22, 1300)[:2], 70 + b.more["prom"]
     m = np.array([[*q[:3], *q[4:7]] for q in M.members if q[8] in (kit.BOX, kit.LACED, kit.OPEN, kit.ROLLED)], float)
     p = m[:, None, :3] + (m[:, None, 3:] - m[:, None, :3]) * np.linspace(0, 1, 41)[None, :, None]
@@ -186,8 +196,8 @@ def test_nothing_crosses_brooklyns_walk():
 
 def test_brooklyns_beams_show_over_the_rail():
     """From the walk one looks out over steel beams that lie across both roads every few metres, not over open sky."""
-    b = bridge(**facts("brooklyn bridge"))
-    M, floor = built(b), 70 + b.more["prom"]
+    b, M = standing("brooklyn bridge")
+    floor = 70 + b.more["prom"]
     m = np.array([[*q[:3], *q[4:7], q[7]] for q in M.members if q[8] == kit.ROLLED], float)
     v = np.abs(m[:, [0, 3]] * -.8 + m[:, [2, 5]] * .6)
     over = m[(np.abs(v.min(1) - 3.1) < .1) & (np.abs(v.max(1) - 13.2) < .1) & (m[:, 1] > floor)]
@@ -278,8 +288,7 @@ def test_tower_bridges_piers_have_no_slit():
 
 def test_brooklyns_slots_have_ropes_in_them():
     """Every slot cut into the boards round a tower has a rope through it."""
-    b = bridge(**facts("brooklyn bridge"))
-    M = built(b)
+    b, M = standing("brooklyn bridge")
     ropes = np.array([[*q[:3], *q[4:7]] for q in M.members if q[8] == kit.ROPE], float)
     dark = np.array(M.P, float)[[c == "#0f0e0c" for c in M.C]]
     slots = np.array([q.min(0) + np.ptp(q, 0) / 2 for q in dark.reshape(-1, 4 * 4 + 2 * 3, 3)])  # four sides and a lid of two triangles each
@@ -292,8 +301,7 @@ def test_brooklyns_slots_have_ropes_in_them():
 
 def test_brooklyns_cables_go_through_their_towers():
     """Where a great cable meets a tower there is a round opening in the stone a hand wider than itself, and it runs on through to the other side."""
-    b = bridge(**facts("brooklyn bridge"))
-    M = built(b)
+    b, M = standing("brooklyn bridge")
     dark = np.array(M.P, float)[[c == "#14120f" for c in M.C]]
     m = np.array([[*q[:3], *q[4:7]] for q in M.members if q[8] == kit.CABLE], float)
     d = m[:, 3:] - m[:, :3]
@@ -310,8 +318,7 @@ def test_brooklyns_cables_go_through_their_towers():
 
 
 def test_brooklyns_stays_are_tied_to_the_hangers_they_cross():
-    b = bridge(**facts("brooklyn bridge"))
-    M = built(b)
+    b, M = standing("brooklyn bridge")
     ropes = [q for q in M.members if q[8] == kit.ROPE]
     up = np.array([[*q[:3], *q[4:7]] for q in ropes if abs(q[1] - q[5]) > 3 * np.hypot(q[0] - q[4], q[2] - q[6]) and abs(q[3] - .048) < 1e-6], float)
     ties = np.array([np.mean([q[:3], q[4:7]], 0) for q in M.members if q[8] == kit.ROD and abs(q[3] - .085) < 1e-6], float)
@@ -330,8 +337,7 @@ def test_smooth_and_rough_stone_share_their_courses():
     for lo, hi in ((-3.0, 40.0), (100.2, 101.0)):
         q = greats.beds(lo, hi, .68)
         assert q[0][1] <= lo and q[-1][2] >= hi and all(a[2] == b_[1] and .3 < a[2] - a[1] < 1.05 for a, b_ in zip(q, q[1:]))
-    b = bridge(**facts("brooklyn bridge"))
-    M = built(b)
+    b, M = standing("brooklyn bridge")
     at = greats.Place(b, spans._main(b, .22, 1300)[0])
     P = np.array(M.P, float)[[abs(g - greats.BESIDE - .68) < 1e-6 for g in M.G]]
     cheek = P[(np.abs(np.abs((P[:, [0, 2]] - at.c) @ at.n) - 1.9) < 1e-3) & (P[:, 1] > at.y + 2) & (P[:, 1] < at.y + 24)]
@@ -342,8 +348,7 @@ def test_smooth_and_rough_stone_share_their_courses():
 
 
 def test_brooklyns_cables_lean_in_to_the_middle_of_their_piers():
-    b = bridge(**facts("brooklyn bridge"))
-    M = built(b)
+    b, M = standing("brooklyn bridge")
     t0, t1, _ = spans._main(b, .22, 1300)
     mid, bay = b.more["gate"][2:]
     m = np.array([[*q[:3], *q[4:7]] for q in M.members if q[8] == kit.CABLE], float)
@@ -381,8 +386,7 @@ def test_boards_lie_with_the_slope_of_the_deck():
 def test_tower_bridge_keeps_its_parts_where_they_belong():
     """The arched girders hang under the opening span and nowhere else, and no parapet or rail runs through a tower."""
     from photocopy.greats import NAVY
-    b = bridge(L=326.0, half=9.0, piers=[125.0, 213.0], **facts("tower bridge"))
-    M = built(b, greats.tower_bridge)
+    b, M = standing("tower bridge")
     navy = int(NAVY[1:], 16)
     m = np.array([[*q[:3], *q[4:7], q[8], int(q[9][1:], 16) if isinstance(q[9], str) else q[9]] for q in M.members], float)
     s, y = m[:, [0, 3]] * .6 + m[:, [2, 5]] * .8, m[:, [1, 4]] - 70
@@ -424,8 +428,7 @@ def test_brooklyns_capitals_end_in_the_broadest_slab():
 
 
 def test_the_golden_gate_has_its_handrail_and_its_barrier():
-    b = bridge(**facts("golden gate bridge"))
-    M = built(b)
+    b, M = standing("golden gate bridge")
     m = np.array([[*q[:3], *q[4:7], q[3], q[8]] for q in M.members], float)
     mid = (m[:, :3] + m[:, 3:6]) / 2
     side, over = mid[:, 0] * -.8 + mid[:, 2] * .6, mid[:, 1] - 70
@@ -438,12 +441,33 @@ def test_the_golden_gate_has_its_handrail_and_its_barrier():
 
 def test_the_shrines_at_tower_bridges_arches_leave_the_way_open():
     """Carved houses stand at the feet of the arches, beside the road and the pavements and not on them."""
-    b = bridge(L=326.0, half=9.0, piers=[125.0, 213.0], **facts("tower bridge"))
-    M = built(b, greats.tower_bridge)
+    b, M = standing("tower bridge")
     P, S = np.asarray(M.P, float), np.asarray(M.S)
     s, v, h = P[:, 0] * .6 + P[:, 2] * .8, P[:, 0] * -.8 + P[:, 2] * .6, P[:, 1] - 70
     front = (S == kit.STONE) & (np.abs(s - 125) > 5.8) & (np.abs(s - 125) < 6.5) & (h > .8) & (h < 5) & (np.abs(v) < 8.3)  # standing out from the wall
     assert front.sum() > 100 and np.abs(v[front]).min() > 6.5
+    # and nothing stands in their niches: the hood of the great arch once ran down through them
+    K = np.array([(a, b, 24 - a - b) for a, b in np.ndindex(25, 25) if a + b < 25]) / 24
+    T = np.asarray(M.T)
+    T = T[(np.abs(s[T] - 125) < 7).all(1) & (h[T].min(1) < 2.6) & (h[T].max(1) > .7)]
+    at = lambda q: np.einsum("kc,tc->tk", K, q[T])
+    s, v, h = np.abs(at(s) - 125) - 5.35, np.abs(np.abs(at(v)) - 7.42), at(h)
+    there = (v < .29) & (h > .95) & (h < 2.2)
+    assert (there & (s > .1) & (s < .3)).any() and not (there & (s > .42) & (s < .54)).any()
+
+
+def test_the_stones_of_neighbouring_rings_leave_no_gap():
+    """Each ring's joints lie over the middles of the next one's stones: straight ones would part from each other there."""
+    b, M = bridge(L=244.0, half=9.0, **facts("tower bridge")), kit.Kit(kit.skins(FAMILIES["church"]))
+    rim = np.array([(6.6 * np.cos(t), 2 + 6.6 * np.sin(t)) for t in np.linspace(0, np.pi, 31)])
+    greats._moulded_arch(M, greats.Place(b, 80), 1, 5.35, rim)
+    P, at = np.array(M.P), greats.Place(b, 80)
+    P -= at(0, 0, 0)
+    q, out = np.column_stack([P @ np.array([at.n[0], 0, at.n[1]]), P[:, 1]])[M.T], (P @ np.array([at.d[0], 0, at.d[1]]) - 5.35)[M.T]
+    stones = shapely.polygons(q[(np.abs(out - .085) > 1e-6).any(1)])  # (all but the mortar behind them)
+    stones = shapely.union_all(stones[shapely.area(stones) > 1e-7].tolist(), grid_size=1e-5)
+    ring = shapely.Polygon(np.vstack([rim * 1 + (rim - (0, 2)) / 6.6 * .02, (rim + (rim - (0, 2)) / 6.6 * 1.03)[::-1]])).intersection(shapely.box(-9, 3, 9, 12))
+    assert ring.difference(stones.buffer(.004)).area < .01  # .005 m between two of them is a joint
 
 
 def test_brooklyns_roads_end_against_steel():
@@ -467,8 +491,7 @@ def test_brooklyns_roads_end_against_steel():
 
 def test_tower_bridges_high_walks_have_one_cross_to_a_bay():
     """Counted on photographs from the river: thirty-two panels along the foot of each side, and over every one of them one wide cross."""
-    b = bridge(L=326.0, half=9.0, piers=[125.0, 213.0], **facts("tower bridge"))
-    M = built(b, greats.tower_bridge)
+    b, M = standing("tower bridge")
     ends = np.array([[*m[:3], *m[4:7]] for m in M.members], float)
     h0, h1 = ends[:, 1] - 70, ends[:, 4] - 70
     leaning = (np.minimum(h0, h1) > 32.6) & (np.maximum(h0, h1) < 35.2) & (np.abs(h1 - h0) > 2.1) & (np.abs(h1 - h0) < 2.5) & (np.hypot(ends[:, 0] - ends[:, 3], ends[:, 2] - ends[:, 5]) > .5)
@@ -494,8 +517,7 @@ def test_openings_cut_in_a_gable_let_light_through():
 
 
 def test_tower_bridges_hangers_land_behind_the_parapet():
-    b = bridge(L=326.0, half=9.0, piers=[125.0, 213.0], **facts("tower bridge"))
-    M = built(b, greats.tower_bridge)
+    b, M = standing("tower bridge")
     m = np.array([[*q[:3], *q[4:7], q[3], q[8]] for q in M.members], float)
     v = m[:, 0] * -.8 + m[:, 2] * .6
     high, up = np.abs(m[:, 4] - m[:, 1]), np.hypot(m[:, 0] - m[:, 3], m[:, 2] - m[:, 5]) < .01

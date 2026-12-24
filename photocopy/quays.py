@@ -161,6 +161,9 @@ def pave(w, r: int, k: np.ndarray) -> np.ndarray:
     if m is not None:
         if r == 0 and (rock := w.data.get("foreshore")) is not None:
             m = m & ~rock
+        # what somebody has drawn on the map as bare rock is no floor, though a quay's yard goes round it
+        if drawn := [(f.geom, 1) for f in w.data["near"].get("land", []) if f.props.get("class") in ("bare_rock", "rock", "stone") and 0 < f.geom.area < 2e4]:
+            m = m & (surface.rasterize(drawn, g) == 0)
         if (wet := (w.data.get("wet") or {}).get(r)) is not None and wet.shape == m.shape:  # (nor is the bottom of a river laid with flagstones at a quay's foot)
             m = m & ~wet
         # a rock that rises out of the made ground stays rock; the edge of a quay is steep too, but only a step wide

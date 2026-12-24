@@ -631,6 +631,8 @@ def _classes(w: World):
         if r == 0 and scan is not None and scan.intensity is not None:
             det = ndimage.zoom(scan.intensity, 2, order=1, grid_mode=True, mode="nearest")
         k = armour.paint(w, r, quays.pave(w, r, water.banks(w, r, k)))
+        if r == 0:
+            k = _scraps(w, k)
         if r == 0 and w.data.get("raw") is not None:  # the stones of the shore end where the bank goes up
             k[np.kron(w.data["raw"], np.ones((2, 2), bool)) & (k == surface.GRAVEL)] = surface.SOIL
         if r == 0:
@@ -709,7 +711,8 @@ def _rough_shore(w: World, k: np.ndarray, slope: np.ndarray) -> np.ndarray:
     drawn = [(q.geom.buffer(surface.width_of(q) / 2 + 1), 1) for q in roads] + [(q.geom.buffer(3), 1) for q in near.get("building", [])]
     drawn += [(q.geom, 1) for key in ("land_use", "infrastructure") for q in near.get(key, []) if q.geom.geom_type.endswith("Polygon") and q.props.get("class") in ("pedestrian", "plaza", "pier", "quay", "marina", "dock")]
     drawn += [(q, 1) for q, _ in w.data.get("laid") or []]
-    free = (k == surface.PAVING) & up(cov == 50) & (surface.rasterize(drawn, fine) == 0) & up(far < 70)
+    free = (k == surface.PAVING) & up(cov == 50) & (told := surface.rasterize(drawn, fine) == 0) & up(far < 70)
+    w.data["untold"] = told & up(far < 70)
     rough = ndimage.gaussian_filter(slope, 1.5 / fine.cell)
     lost = free & ((rough > .4) | up((far < 9) & (high < 1.6)) & (rough > .12))
     if (bare := w.data.get("foreshore")) is not None:
@@ -725,6 +728,26 @@ def _rough_shore(w: World, k: np.ndarray, slope: np.ndarray) -> np.ndarray:
     if slips:
         k = np.where((k == surface.ASPHALT) & (surface.rasterize(slips, fine) > 0) & up(high < 14), surface.PAVING, k).astype(k.dtype)
     return k
+
+
+def _scraps(w: World, k: np.ndarray) -> np.ndarray:
+    """A scrap of floor on top of a rock by the sea, with no way to it, is the rock's own pale top."""
+    free = w.data.pop("untold", None)
+    if free is None:
+        return k
+    paved = np.isin(k, (surface.PAVING, surface.ASPHALT))
+    lab, n = ndimage.label(paved)
+    if not n:
+        return k
+    cell2, among = w.data["fine"].cell**2, k == surface.ROCK
+    size, ours = np.bincount(lab.ravel(), minlength=n + 1) * cell2, np.bincount(lab.ravel(), (paved & ~free).ravel(), n + 1) * cell2
+    small = (size < 150) & (ours < 2)
+    small[0] = False
+    rim = ndimage.binary_dilation(paved, iterations=2) & ~paved
+    near = ndimage.distance_transform_edt(~paved, return_distances=False, return_indices=True)
+    of = lab[near[0], near[1]][rim]
+    small &= np.bincount(of, among[rim], n + 1) > .35 * np.maximum(np.bincount(of, minlength=n + 1), 1)
+    return np.where(small[lab], surface.ROCK, k).astype(k.dtype)
 
 
 def _under_walls(w: World, k: np.ndarray) -> np.ndarray:
@@ -1218,6 +1241,12 @@ def restand(w: World) -> None:
     _tops(w)
 
 
+def _parted(w: World) -> list[tuple]:
+    """Outlines and heights of the parts, lowest first, of buildings that skyline.py raises whole."""
+    low = {k for k, (_, h, _) in zip(w.data["footprint_keys"], w.data["footprints"]) if h <= 1.5}
+    return sorted(((f.geom, float(f.props["height"])) for f in w.data["near"].get("building_part") or [] if f.props.get("building_id") in low and (f.props.get("height") or 0) > 6), key=lambda q: q[1])
+
+
 def _tops(w: World):
     """Ground plus everything standing on it, for the solver and for sky visibility."""
     w.top = [a.copy() for a in w.ground]
@@ -1240,6 +1269,9 @@ def _tops(w: World):
                 roof = solid.roofs(np.asarray(mesh["position"], float), np.asarray(mesh["index"]).reshape(-1, 3), g)  # a tower on a house is no wider than it is
                 flat = np.where(np.isfinite(roof), np.minimum(roof, tops[lab]), tops[lab])
                 w.top[r] = np.where(lab > 0, np.maximum(w.top[r], flat), w.top[r])
+            if s is None and r == 0 and (high := _parted(w)):  # a cathedral that is raised whole from its parts leaves only its floor among the houses
+                on = surface.rasterize(high, g, np.float32)
+                w.top[r] = np.where(on > 0, np.maximum(w.top[r], on + w.ground[r]), w.top[r]).astype(np.float32)
         from . import things
         if (told := things.shell(w)) is not None:  # nobody finds the best view from inside a tower that was told in parts
             w.top[r] = np.fmax(w.top[r], solid.roofs(*told, g)).astype(np.float32)
@@ -1534,7 +1566,8 @@ def _hour(w: World, log):
     """Where nobody asked for an hour, the one of that day with the sun on what the first view shows."""
     def cloud(t):
         try:
-            return (weather.at(w.frame.lat, w.frame.lon, t)[0].get("cloud_cover_low") or 0) / 100
+            h = weather.at(w.frame.lat, w.frame.lon, t)[0]
+            return max((h.get(f"cloud_cover_{k}") or 0) * dim for k, dim in (("low", .01), ("mid", .01), ("high", .007)))  # (high cloud lets most of the sun through)
         except net.Unavailable:
             return 0.0
     if w.data.get("any_hour") and (t := daylight.better(w, w.data["views"][0], cloud)) is not None:

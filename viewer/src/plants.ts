@@ -7,7 +7,7 @@ import {
 import type { PlantsDoc, Source, WorldDoc } from './load';
 import { atOnce, breath, inSpells } from './breath';
 import { mulberry } from './noise';
-import { ASPHALT, BED, COBBLE, DECK, FOREST, GRAVEL, GRASS, MOWN, OPEN, PAVING, PlantGround, SAND, SCRUB, SOIL } from './plant-ground';
+import { ASPHALT, BED, COBBLE, DECK, DUG, FOREST, GRAVEL, GRASS, MOWN, OPEN, PAVING, PlantGround, SAND, SCRUB, SOIL } from './plant-ground';
 import { Herbarium, CORE, PIECES, SHELL, SHELL_IN } from './plant-body';
 import type { BrushDoc, Face } from './plant-bush';
 import { FLOWERS } from './plant-bloom';
@@ -119,7 +119,7 @@ class Bunch {
 const fields = (x: number, z: number, s: number): number => { const t = Math.min(1, Math.max(0, (drifts(x / 43, z / 43, s + 5) - 0.45) / 0.2)); return 0.08 + 1.1 * t * t; };
 
 /** What spreads until it closes: whole fields of it, with bays and clearings of grass, a ragged edge and a few strays beyond. */
-const stand = (x: number, z: number, s: number): number => { const d = drifts(x / 43, z / 43, s + 5) + 0.62 * (drifts(x / 11, z / 11, s + 6) - 0.5) + 0.16 * (drifts(x / 2.3, z / 2.3, s + 7) - 0.5), t = Math.min(1, Math.max(0, (d - 0.54) / 0.07)); return 0.012 + t * 1.1; };
+const stand = (x: number, z: number, s: number): number => { const d = drifts(x / 43, z / 43, s + 5) + 0.62 * (drifts(x / 11, z / 11, s + 6) - 0.5) + 0.16 * (drifts(x / 2.3, z / 2.3, s + 7) - 0.5), t = Math.min(1, Math.max(0, (d - 0.51) / 0.13)); return 0.006 + t * t * (3 - 2 * t) * 1.1; };
 
 /** scrub of dry ground, that gives way where the picture from above is green */
 const DRY = ['sage', 'rabbitbrush', 'saltbush', 'creosote', 'cholla', 'pricklypear', 'ocotillo', 'barrel', 'saguaro'];
@@ -264,6 +264,7 @@ export class Plants {
     const leaf = d.bushes.find((b) => b.form !== 'sage')?.leaf ?? [0.04, 0.07, 0.02];
     this.kind('litter', 12, [1, 1, 1], null, { per: { [FOREST]: 0.55 }, h: [0.75, 1.35], reach: 38, slope: 44, clear: 0.4 });
     yield;
+    if (d.garden?.kinds.some((b) => !(b as { box?: unknown }).box)) this.kind('chips', 18, [1, 1, 1], null, { per: { 14: 1e-9 }, h: [0.9, 1.15], reach: 26, slope: 60, clear: 0 });
     if (d.bushes.some((b) => DRY.includes(b.form))) this.kind('duff', 16, [1, 1, 1], null, { per: { 14: 1e-9 }, h: [0.75, 1.35], reach: 15, slope: 44, clear: 0.4 });
     this.kind('sapling', 14, leaf, null, { per: { [FOREST]: 0.035 }, h: [0.6, 2.6], reach: 120 });
     yield;
@@ -427,6 +428,7 @@ export class Plants {
       }
     };
     const kept = (x: number, z: number) => [[5, 0], [-5, 0], [0, 5], [0, -5], [3.5, 3.5], [-3.5, 3.5], [3.5, -3.5], [-3.5, -3.5]].some(([a, b]) => g.classAt(x + a, z + b) === MOWN);
+    const stones = (c: number) => c === GRAVEL || c === BED;
     const stony = (x: number, z: number) => [[4, 0], [-4, 0], [0, 4], [0, -4], [0, 0]].some(([a, b]) => g.classAt(x + a, z + b) === GRAVEL);
     // the strip between a paved walk and the water is the foot of a wall, and what roots there is weeded out
     const walled = (x: number, z: number) => AROUND8.some(([a, b]) => PAVED.includes(g.classAt(x + a * 3, z + b * 3)) || PAVED.includes(g.classAt(x + a * 5.5, z + b * 5.5)));
@@ -453,10 +455,12 @@ export class Plants {
         // young willow comes in as the bar settles; brush stands thickest where the picture from above is darkest
         const more = K.fed ? Math.min(1, Math.max(0, (g.feed(x, z) - K.fed[0]) / (K.fed[1] - K.fed[0]))) ** 0.7 * (K.per[c] === K.most ? 1 : 0.6) : c === GRAVEL && K.bush && !K.wet ? Math.min(1, Math.max(0, (g.feed(x, z) - 0.7) * 3)) : K.seen || MATS.includes(K.form) ? g.shade(x, z) : K.form === 'twigs' || K.form === 'stems' ? 0.35 + 1.5 * Math.exp(-w / 12) : 1; // by a shore the wind keeps the snow thin
         const held = K.bush && !K.dry && !K.wet && !K.fed ? this.holds(k, x, z, c) : 1;
-        if (a * K.most * heath > per * (like + (1 - like) * Math.min(0.8, cut * 2)) * more * held * (1 + (heath > 1 ? 4.5 : 1.5) * gale) * (K.dry ? 1 - 0.95 * g.green(x, z) : 1)) continue;
+        // what stands close with its like keeps off the stones a flood turns over, and gets sparser and lower over the last paces before them
+        const open = K.closed ? (c === GRAVEL ? 1 : [1.3, 2.8, 4.5].reduce((t, l) => t + AROUND8.reduce((n, [u, v]) => n + (stones(g.classAt(x + u * l, z + v * l)) ? 1 : 0), 0) / 12, 0)) : 0;
+        if (a * K.most * heath > per * (like + (1 - like) * Math.min(0.8, cut * 2)) * more * held * Math.max(0, 1 - open) ** 1.6 * (1 + (heath > 1 ? 4.5 : 1.5) * gale) * (K.dry ? 1 - 0.95 * g.green(x, z) : 1)) continue;
         if (!K.wet && g.nearWater(x, z) < 0.6) continue; // (asked last, for it is the dearest question)
-        put(k, x, z, short ? (K.dry ? 0.22 + 0.55 * s * s : 0.2 + 0.24 * s) : // (a laser goes through a sagebrush more often than not)
-          (K.h[0] + (K.h[1] - K.h[0]) * Math.min(1, K.dry ? s ** 2.8 * 0.85 + Math.max(0, d - 0.45) * 0.35 : s * s * 0.65 + Math.max(0, d - 0.2) * 0.5)) * (K.fed && c === GRAVEL ? 0.16 + 0.6 * more ** 3 : 1), r); // (on bare stones they are this year's seedlings)
+        put(k, x, z, short ? (K.dry ? 0.32 + 0.48 * s : 0.2 + 0.24 * s) : // (a laser goes through a sagebrush more often than not)
+          (K.h[0] + (K.h[1] - K.h[0]) * Math.min(1, s * s * 0.65 + Math.max(0, d - 0.2) * 0.5)) * (K.fed && c === GRAVEL ? 0.16 + 0.6 * more ** 3 : K.closed ? (0.55 + 0.45 * Math.min(1, like)) * (1 - 0.5 * Math.min(1, open)) : 1), r); // (on bare stones they are this year's seedlings)
       }
     });
     // something in flower a few steps before whoever stands to look, a little off the middle, where such a thing would grow
@@ -491,6 +495,16 @@ export class Plants {
       const near = Math.min(...ways.map(tall)), fit = ways.filter((v) => tall(v) < near + 0.05);
       const slope = told ? [0, 0] : [g.height(x + 0.5, z) - g.height(x - 0.5, z), g.height(x, z + 0.5) - g.height(x, z - 0.5)]; // the soil of a raised bed is raked level
       out[k].push(x, (told ? soil : g.height(x, z)) - 0.02 * h, z, h, spin, by, light, fit[Math.floor(Math.abs(spin) * 97) % fit.length], slope[0], slope[1]);
+    }
+    // and between it, wherever a bed is dug, lies chipped wood
+    const mulch = near ? this.kinds.findIndex((K) => K.form === 'chips') : -1;
+    if (mulch >= 0) {
+      const r = mulberry((i * 73856093) ^ (j * 19349663) ^ 1819), K = this.kinds[mulch], n = Math.round(PLOT / 0.56);
+      for (let v = 0; v < n * n; v++) {
+        const x = x0 + ((v % n) + r()) * (PLOT / n), z = z0 + (Math.floor(v / n) + r()) * (PLOT / n), spin = r() * 6.283, h = K.h[0] + r() * (K.h[1] - K.h[0]), w = K.plants[v % K.plants.length], t = 0.8 + r() * 0.35;
+        if (PAVED.includes(g.classAt(x, z)) || g.mark(x, z) !== DUG || !AROUND8.every(([a, b]) => g.mark(x + a * 1.6, z + b * 1.6) === DUG)) continue; // (the mark goes a stride and a half past the bed itself: garden.clear)
+        out[mulch].push(x, g.height(x, z) + 0.012, z, h, spin, 1, t, w, g.height(x + 0.5, z) - g.height(x - 0.5, z), g.height(x, z + 0.5) - g.height(x, z - 0.5));
+      }
     }
     for (const q of this.shown) {
       const [, , h, broad, lush] = q;

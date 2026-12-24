@@ -265,7 +265,7 @@ export class Afar {
         const w = on.mul(face).mul(mass).mul(smoothstep(0.8, 0.6, n.y)).mul(smoothstep(20, 8, foot)).toVar();
         If(w.greaterThan(0.01), () => {
           const hem = texture(noiseTexture(), p.xz.add(p.y).div(29)).rg.sub(0.5).toVar();
-          const down = (x: N, broad: number, long: number, k: number) => (texture(noiseTexture(), vec2(x.add(hem.x.mul(broad * 0.05)).div(broad), s.add(hem.y.mul(long * 0.04)).div(long).add(k))) as N).toVar();
+          const down = (x: N, broad: number, long: number, k: number) => (texture(noiseTexture(), vec2(x.add(hem.x.mul(Math.min(broad * 0.05, 1.1))).div(broad), s.add(hem.y.mul(long * 0.04)).div(long).add(k))) as N).toVar();
           // (by whichever of two lines the wall follows more nearly, going over from one to the other)
           const east = smoothstep(0.35, 0.65, abs(dot(normalize(vec2(n.x, n.z).add(vec2(1e-4, 0))), vec2(0.83, 0.56)))).toVar(), a = dot(p.xz, vec2(0.83, 0.56)).toVar(), b = dot(p.xz, vec2(-0.56, 0.83)).toVar();
           const big = mix(down(a, 210, 2300, 0.13), down(b, 210, 2300, 0.57), east).toVar(), small = mix(down(a, 61, 900, 0.31), down(b, 61, 900, 0.77), east).toVar();
@@ -400,7 +400,7 @@ export function brushOf(climate: string, bushes: PlantsDoc['bushes'] = []): Brus
   // (between its leaves a bush is dark: it is less bright than they are; the open, gray ones of dry country least)
   const dry = climate === 'desert' || climate === 'steppe', own = sum.map((v, i) => (v / all) * (dry ? [0.96, 0.88, 0.90][i] : 0.72)), open = ['desert', 'steppe', 'mediterranean', 'tropic'].includes(climate);
   if (!open) return { square, broad, colour: colour.map((v, i) => (v + own[i]) / 2) as unknown as Brush['colour'], cover };
-  const size = Math.min(1.1, Math.max(0.42, (wide / all) * (dry ? 1.10 : 1.35))), full = Math.min(0.28, Math.max(0.14, much));
+  const size = Math.min(1.1, Math.max(0.42, (wide / all) * 1.35)), full = Math.min(0.28, Math.max(0.14, much));
   return { square: size * Math.sqrt(2.6 / full), broad: size, colour: own as unknown as Brush['colour'], cover: full };
 }
 
