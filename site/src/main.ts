@@ -146,6 +146,8 @@ function waits(s: Shot | null): void {
   im.addEventListener('load', () => dispatchEvent(new Event('resize')));
   finder.field.focus({ preventScroll: true });
 }
+// Whoever types a place will soon stand in one: the graphics card is found and what most places have is made ready meanwhile (forehand.ts)
+finder.field.addEventListener('input', () => { if (document.body.dataset.at !== 'there') { early(); stage.early(); } });
 for (const k of ['dragenter', 'dragover', 'dragleave', 'drop'] as const) addEventListener(k, (e) => {
   if (!e.dataTransfer?.types.includes('Files')) return;
   e.preventDefault();
@@ -228,7 +230,7 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
   finder.clear();
   better.clear();
   app = null;
-  stage.close();
+  stage.close(true);
   receipt.replaceChildren(); acts.replaceChildren();
   state.textContent = '';
   far = 0; bar.style.transform = 'scaleX(0)';
@@ -246,7 +248,7 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
     me.world = places.world(spot);
     me.work = places.work(spot);
     if (me.work && !spot.name) { spot.name = plain(me.work.name); goingName.textContent = spot.name; goingName.removeAttribute('data-spot'); }
-    if (!me.world) stage.early(spot.lat, spot.lon);
+    if (!me.world) stage.early(`${spot.lat},${spot.lon}`);
     const files = me.world ? me.world.path : await making(me);
     if (gone()) return;
     along_(0.72);

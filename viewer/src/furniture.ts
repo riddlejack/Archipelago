@@ -736,7 +736,7 @@ export class Furniture {
         this.count.small++;
         return true;
       };
-      const paid = (r.bays[0] || r.bays[1]) && shops > 0.05 && hash(r.id, 460) < (us ? 0.75 : 0.5);
+      const paid = (r.bays[0] || r.bays[1]) && shops > (r.lawns ? 0.4 : 0.05) && hash(r.id, 460) < (us ? 0.75 : 0.5);
       if (paid) for (const e of [1, -1]) if (r.bays[e > 0 ? 1 : 0]) {
         if (us && !(ny && then > 2005)) for (let s = s0 + 3; s < s1 - 2; s += 6.2) put('meter', () => S.meter(side), s, e, 0.42, 0.12, Math.PI);
         else for (let s = s0 + 8 + hash(r.id, 461 + e) * 14; s < s1; s += us ? 44 : 65) put('meter', () => S.meter({ ...side, american: false }), s, e, 0.6, 0.35, Math.PI);
@@ -866,7 +866,7 @@ export class Furniture {
       if (room > 0) for (let i = 0; i <= k; i++) {
         let s = from + (room * i) / k;
         for (let n = 0; n < 5 && bends(s); n++) s += (i < k / 2 ? 1 : -1) * 2.5;
-        if (!bends(s) && s > s0 && s < s1) for (const side of [1, -1]) lay(r, s, side * (r.w / 2 - 0.36), Lid.drain, r.id * 31 + i * 2 + side);
+        if (!bends(s) && s > s0 && s < s1) for (const side of [1, -1]) lay(r, s, side * (r.w / 2 - (r.lawns ? 0.3 : 0.36)), Lid.drain, r.id * 31 + i * 2 + side);
       }
     }
   }
