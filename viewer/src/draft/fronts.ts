@@ -202,10 +202,12 @@ export function fronts(plot: Plot, K: Kerbs, many: number, field: Field, solid: 
       return near > (lanes ? 9 : 3);
     };
     const among = keeping(plot);
+    /** (what is that long is a row of several houses, houses.ts, and each of them draws for itself whether it keeps a shop: no one wall stands before them all) */
+    const broad = (p: ArrayLike<number>): boolean => { for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) if (Math.hypot(p[i] - p[j], p[i + 1] - p[j + 1]) > 15) return true; return false; };
     for (const s of plot.map.building ?? []) {
       const p = s.p[0];
       if (s.kind !== 3 || Math.max(Math.abs(p[0]), Math.abs(p[1])) > REACH + 50) continue;
-      const home = !busy(p) && !(plot.living === 'city' && dice(s.id, 'shop') < Math.max(among(s), lanes ? 0.3 : 0)) && HOME.test(String(s.props.class ?? '')) && (!s.props.subtype || s.props.subtype === 'residential') ? homes.push(s) - 1 : -1;
+      const home = !busy(p) && !(plot.living === 'city' && (dice(s.id, 'shop') < Math.max(among(s), 0.3) || (among(s) > 0.12 && broad(p)))) && HOME.test(String(s.props.class ?? '')) && (!s.props.subtype || s.props.subtype === 'residential') ? homes.push(s) - 1 : -1;
       for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) sides.put({ x: p[j], z: p[j + 1], ex: p[i] - p[j], ez: p[i + 1] - p[j + 1], who: home }, Math.min(p[i], p[j]), Math.min(p[i + 1], p[j + 1]), Math.max(p[i], p[j]), Math.max(p[i + 1], p[j + 1]));
     }
     for (const g of Object.values(plot.yards ?? {})) for (let s = 0; s < 26; s += 6) drives.put([g.x, g.z, g.nx, g.nz, g.half + 0.6], g.x + g.nx * s, g.z + g.nz * s);

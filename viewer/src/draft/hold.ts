@@ -133,23 +133,23 @@ export function terraces(k: Kerbs, of: Uint8Array, n: number, solid: Uint8Array,
   const walk = new Uint8Array(m * m);
   for (let o = 0; o < k.p.length; o += POINT) for (let d = 0; d < k.p[o + 4] + 0.6; d += cell * 0.5) { const c = cellOf(k.p[o] + k.p[o + 2] * d, k.p[o + 1] + k.p[o + 3] * d); if (c >= 0) walk[c] = 1; }
   /** where the kerb's point is and the way out from it, how wide its pavement is, how far off the house stands, and how high the street and the house */
-  type Spot = { x: number; z: number; ox: number; oz: number; w: number; free: number; road: number; far: number };
+  type Spot = { x: number; z: number; ox: number; oz: number; w: number; free: number; road: number; far: number; /** a house stands behind it, near enough for its door to be what the steps are for */ door: boolean };
   for (const [first, count] of k.runs) {
     let run: Spot[] = [], gap = 0;
     const done = (): void => {
       // (as far back from the pavement as the narrowest forecourt near by leaves room for two metres of terrace)
       const raw = run, soft = (v: number[], k: number): number[] => v.map((_, i) => { let a = 0, b = 0; for (let d = -k; d <= k; d++) if (v[i + d] !== undefined) { const f = k + 1 - Math.abs(d); a += v[i + d] * f; b += f; } return a / b; });
       run = []; gap = 0;
-      if (raw.length < 5) return;
-      const set = soft(raw.map((_, i) => Math.min(SET, ...raw.slice(Math.max(0, i - 4), i + 5).map((q) => q.free - q.w - 2.1))), 3), road = soft(raw.map((q) => q.road), 3), far = soft(raw.map((q) => q.far), 6), all: { p: [number, number]; out: [number, number]; road: number; far: number }[] = [];
+      if (raw.length < 5 || raw.filter((q) => q.door).length < raw.length * 0.6) return; // (a wall before a yard with nobody's door on it holds nothing up that anyone would build it for)
+      const set = soft(raw.map((_, i) => Math.min(SET, ...raw.slice(Math.max(0, i - 4), i + 5).map((q) => q.free - q.w - 2.1))), 3), road = soft(raw.map((q) => q.road), 3), far = soft(raw.map((q) => q.far), 6), all: { p: [number, number]; out: [number, number]; road: number; far: number; door: boolean }[] = [];
       for (const [i, q] of raw.entries()) {
         const d = q.w + set[i], p: [number, number] = [q.x + q.ox * d, q.z + q.oz * d], last = all[all.length - 1]?.p, old = all[all.length - 2]?.p;
         if (last) { const a = p[0] - last[0], b = p[1] - last[1]; if (Math.hypot(a, b) < 1.9 || (old && a * (last[0] - old[0]) + b * (last[1] - old[1]) < 0)) continue; } // (inside a bend it would double back)
-        all.push({ p, out: [q.ox, q.oz], road: road[i], far: far[i] });
+        all.push({ p, out: [q.ox, q.oz], road: road[i], far: far[i], door: q.door });
       }
       const tall = all.filter((g) => g.far - g.road > FEW).length;
       if (all.length < 4 || tall < 3 || tall < all.length * 0.5) return;
-      const steps: number[] = [], put = (i: number): void => { if (i > 0 && i + 2 < all.length && all[i].far - all[i].road > 0.2 && steps.every((q) => Math.abs(q - i) > 3)) steps.push(i); };
+      const steps: number[] = [], put = (i: number): void => { if (i > 0 && i + 2 < all.length && all[i].door && all[i + 1].door && all[i].far - all[i].road > 0.2 && steps.every((q) => Math.abs(q - i) > 3)) steps.push(i); };
       // (steps before each shop, and here and there where there is none)
       all.forEach((g, i) => { if (trades.some(([x, z]) => { const a = x - g.p[0], b = z - g.p[1], f = a * g.out[0] + b * g.out[1]; return f > 0 && f < 14 && Math.abs(a * g.out[1] - b * g.out[0]) < 1.3; })) put(i); });
       for (let i = Math.min(2, all.length >> 1); i < all.length; i += 9) put(i);
@@ -160,11 +160,11 @@ export function terraces(k: Kerbs, of: Uint8Array, n: number, solid: Uint8Array,
       if (last && Math.hypot(x - last.x, z - last.z) > 6) done();
       const at = ((): Spot | null => {
         if (Math.max(Math.abs(x), Math.abs(z)) > half - 24) return null;
-        let free = 0;
-        for (let d = w + 0.3; d < w + 16; d += 0.4) { const q = made(x + ox * d, z + oz * d), c = cellOf(x + ox * d, z + oz * d); if (q === -2 || (c >= 0 && walk[c] && d > w + 1.6)) { free = d; break; } if (!open(q) || c < 0 || wet?.[c]) return null; }
+        let free = 0, door = false;
+        for (let d = w + 0.3; d < w + 16; d += 0.4) { const q = made(x + ox * d, z + oz * d), c = cellOf(x + ox * d, z + oz * d); if (q === -2 || (c >= 0 && walk[c] && d > w + 1.6)) { free = d; door = q === -2 && d < w + 9; break; } if (!open(q) || c < 0 || wet?.[c]) return null; }
         // (what is steeper than that is a hill, and a gentle rise is a slope one walks up)
         const road = heightAt(land, x + ox * (w - 0.3), z + oz * (w - 0.3)), to = Math.min(free + 0.2, w + 8), far = heightAt(land, x + ox * to, z + oz * to);
-        return free < w + 2.4 || far - road < Math.max(FEW * 0.7, 0.08 * (to - w)) || far - road > MANY ? null : { x, z, ox, oz, w, free, road, far };
+        return free < w + 2.4 || far - road < Math.max(FEW * 0.7, 0.08 * (to - w)) || far - road > MANY ? null : { x, z, ox, oz, w, free, road, far, door };
       })();
       if (at) { run.push(at); gap = 0; } else if (run.length && gap++ > 2) done();
     }

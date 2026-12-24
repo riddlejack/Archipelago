@@ -138,6 +138,8 @@ export function framing(plot: Plot, screens: Screen[], sun: { alt: number; az: n
           if (u > 0.25 && u < to && w >= 0 && w <= 1) { to = u; at = f; }
         }
         if (!at) continue;
+        // (and one that stands square to the eye a little farther off, right where one looks: a barn's end in the middle of a street)
+        if (to >= 15 && to < 34 && at[7] < 0.3 && Math.abs(t) < 0.6 * WIDE) { const ex = at[2] - at[0], ez = at[3] - at[1], c = Math.abs(ez * dx - ex * dz) / ((Math.hypot(ex, ez) || 1) * Math.hypot(dx, dz)); if (c > 0.7) blank += (0.8 * (1 - at[7])) / COLS; }
         if (to < 15) blank += (1 - at[7]) / COLS; else if (k >= COLS / 4 && k < (COLS * 3) / 4) street += at[7] / (COLS / 2);
       }
       return { shade: shade / n, built, shops, bare: bare / n, street, blank };
