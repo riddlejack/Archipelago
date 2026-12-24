@@ -13,7 +13,7 @@ import { Clouds, reach } from './clouds';
 import { Glare } from './glare';
 import type { Hollow } from './hollow';
 import { Night } from './night';
-import { Probe } from './probe';
+import { Probe, SIDE } from './probe';
 import { Shade, ShadedSun } from './shade';
 import { SunMaps, asOne } from './sun-maps';
 import type { PhotoDoc, Source, WorldDoc } from './load';
@@ -561,7 +561,7 @@ export class Sky {
       })();
       this.envScene.add(new THREE.Mesh(new THREE.SphereGeometry(50, 32, 24), m));
     }
-    this.env = this.pmrem.fromScene(this.envScene, 0, 0.1, 100, { renderTarget: this.env } as never) as unknown as THREE.RenderTarget;
+    this.env = this.pmrem.fromScene(this.envScene, 0, 0.1, 100, { renderTarget: this.env, size: SIDE } as never) as unknown as THREE.RenderTarget;
     this.street ??= new Probe(this.renderer, () => this.env!.texture, this.mild);
     this.street.bake();
     this.scene.environment = this.street.sheet.texture;

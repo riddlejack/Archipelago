@@ -13,10 +13,12 @@ import { Fn, If, abs, asin, atan, dot, float, floor, length, max, min, mix, node
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
 
-/** pixels to a side of each square, and of the largest square in three's sheet of blurred skies */
-const SIDE = 256, WIDE = SIDE * 3, HIGH = SIDE * 4;
-/** the squares are drawn twice as fine as that and softened: a pane of a car close by spreads one pixel over a hand's width, and rows of windows caught at one point each came out as torn feathers */
-const FINE = SIDE * 2;
+/** pixels to a side of each square, and of the largest square in three's sheet of blurred skies, the sky's own as well as this one: a tower a street away has
+ *  to be known again in a pane, its rows of windows and all, and at 256 it is a smudge; but a phone has neither the room nor so fine an eye (`?mirror=` tries another) */
+export const SIDE = Number(new URLSearchParams(globalThis.location?.search ?? '').get('mirror')) || (globalThis.matchMedia?.('(pointer: coarse)').matches ? 256 : 512);
+const WIDE = SIDE * 3, HIGH = SIDE * 4;
+/** the squares are drawn finer than that and softened: a pane of a car close by spreads one pixel over a hand's width, and rows of windows caught at one point each came out as torn feathers */
+const FINE = SIDE > 256 ? SIDE * 1.5 : SIDE * 2;
 /** a little more than a right angle, so that nothing is missing where two squares meet */
 const EDGE = 1.03;
 /** metres: how high over the street the eye may be, how far it goes before the picture is taken again, and how far from it a pane still trusts it */
@@ -24,7 +26,7 @@ const LOW = 60, STEP = 4, REACH: [number, number] = [80, 190];
 /** milliseconds after which boards have changed enough */
 const OLD = 4000;
 /** where three leaves its sheet empty, the open sky has room, unrolled: left, top, width, height */
-const OPEN = [388, 516, 376, 248] as const;
+const OPEN = [388, 516, 376, 248].map((v) => (v * SIDE) / 256);
 const FACES: [THREE.Vector3, THREE.Vector3][] = ([[1, 0, 0, 0, 1, 0], [-1, 0, 0, 0, 1, 0], [0, 1, 0, 0, 0, 1], [0, -1, 0, 0, 0, 1], [0, 0, 1, 0, 1, 0], [0, 0, -1, 0, 1, 0]] as const)
   .map(([a, b, c, d, e, f]) => [new THREE.Vector3(a, b, c), new THREE.Vector3(d, e, f)]);
 
@@ -203,7 +205,7 @@ export class Probe {
       })();
       this.over.add(new THREE.Mesh(new THREE.SphereGeometry(50, 32, 24), m));
     }
-    this.city = this.pmrem.fromScene(this.over, 0, 0.1, 100, { renderTarget: this.city } as never) as unknown as THREE.RenderTarget;
+    this.city = this.pmrem.fromScene(this.over, 0, 0.1, 100, { renderTarget: this.city, size: SIDE } as never) as unknown as THREE.RenderTarget;
   }
 
   /** Lay sky and street on the sheet: `k` of the new over what is there. */
