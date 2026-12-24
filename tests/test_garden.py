@@ -60,6 +60,14 @@ def test_hydrangeas_fill_a_bed_in_san_francisco_and_not_in_london():
     assert held(37.802, -122.419) > .6 > .35 > held(51.5, -.1)
 
 
+def test_a_bed_keeps_to_a_few_colours_set_like_by_like():
+    got = garden._fill(shapely.box(0, 0, 16, 12), np.full(7, 1.), np.full(7, .7), np.random.default_rng(5), True, None, np.zeros(7, int))
+    p, q = got[:, :2], got[:, 2]
+    near = np.hypot(*(p[:, None] - p[None]).transpose(2, 0, 1)) + 99 * np.eye(len(p))
+    assert 2 <= len(np.unique(q)) <= 3
+    assert np.mean(q[near.argmin(1)] == q) > .75
+
+
 def test_a_bed_on_a_bank_is_planted_as_close_along_its_slope():
     b, one = shapely.box(0, 0, 12, 12), (np.array([1.]), np.array([.8]))
     level, bank = (len(garden._fill(b, *one, np.random.default_rng(3), True, rise)) for rise in (None, lambda x, z: 1.2 * x))

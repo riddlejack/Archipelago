@@ -132,7 +132,7 @@ export const LOOKS: Record<string, Look> = {
   creosote: { ...PLAIN, lobes: 9, low: [.10, .34], even: .50, rough: .16, gap: .125, cards: 2, len: [.13, .23], aspect: .48, cells: [CREO], up: .7, out: .55, stray: .40, gaps: .42, dead: .03, inner: .45, feet: 16, spread: .10, crook: .26, tip: .0026, swell: .36, most: .012, hug: .75, wood: [.082, .070, .058], grey: [.17, .16, .145], twigs: 170, foot: .80, vase: .55, lead: .25,
     bloom: { cell: PETALS, share: .22, len: .05, aspect: .4, up: .3, above: .3, tuft: true } },
   sclero: { ...PLAIN, broad: [.85, .7], lobes: 9, low: [-.30, .12], even: .52, rough: .045, gap: .088, cards: 4, len: [.09, .16], aspect: .47, cells: [ROUND, ROUND, SMALL], up: .45, out: .75, stray: .42, gaps: .16, dead: .02, inner: .30, wood: [.135, .115, .095], grey: [.22, .205, .185], foot: .55, lead: .10, shoots: [10, .20], old: [.10, [.115, .110, .035]] },
-  lavender: { ...PLAIN, dense: true, lobes: 9, low: [-1.2, -.8], even: .82, rough: .015, gap: .050, cards: 3, len: [.12, .18], aspect: .33, cells: [NARROW], up: .7, out: .6, stray: .20, gaps: .02, dead: .01, inner: .1, feet: 5, crook: .2, tip: .0015, wood: [.14, .12, .095], twigs: 36, foot: .62, vase: .8,
+  lavender: { ...PLAIN, old: [.03, [.20, .175, .10]], dense: true, lobes: 9, low: [-1.2, -.8], even: .82, rough: .015, gap: .050, cards: 3, len: [.12, .18], aspect: .33, cells: [NARROW], up: .7, out: .6, stray: .20, gaps: .02, dead: .01, inner: .1, feet: 5, crook: .2, tip: .0015, wood: [.14, .12, .095], twigs: 36, foot: .62, vase: .8,
     wands: { cell: LAVENDER, n: 235, len: [.32, .46], aspect: .24, stray: .22, colours: [], splay: .85 } },
   dwarf: { ...PLAIN, dense: true, broad: [1.7, 1.3], lobes: 10, low: [-1.6, -1.0], even: .55, rough: .014, gap: .034, cards: 4, len: [.045, .078], aspect: .50, cells: [ROUND], up: .55, out: .5, stray: .95, gaps: .03, dead: .02, inner: .1, feet: 8, spread: .2, crook: .45, tip: .0012, wood: [.10, .062, .046], twigs: 50, foot: .62, lead: .15, old: [.05, [.115, .052, .018]] },
   krummholz: { ...PLAIN, broad: [1.5, 1.15], lobes: 10, low: [-.9, -.3], even: .46, rough: .06, gap: .105, cards: 4, len: [.15, .24], aspect: .46, cells: [NEEDLE], up: .75, out: .65, stray: .32, gaps: .12, dead: .03, inner: .25, feet: 6, spread: .12, crook: .55, tip: .004, most: .07, wood: [.105, .082, .066], grey: [.25, .235, .215], twigs: 90, foot: .50, lead: .22 },
@@ -356,6 +356,16 @@ export function shrubby(form: string, seed: number, leaf: C3, flower: C3 | null,
         g.stems(f.addScaledVector(dir, -0.42 * l), dir.clone().multiplyScalar(l), new V(Math.cos(b), 0, Math.sin(b)).multiplyScalar(l * W.aspect), W.cell, n.clone().addScaledVector(UP, 0.8).normalize(), scale(W.stems, 0.75 + r() * 0.4), head, 0.95, 0.46, 0.55);
         continue;
       }
+      if (W.cell === LAVENDER && i % 4) { // near by each stalk is a stalk and each head is round; every fourth is a drawing of three, and those are the last to go
+        for (let q = 0; q < 3; q++) {
+          const way = dir.clone().add(dirOn(r).multiplyScalar(0.16)).normalize(), l = len * (0.80 + r() * 0.25), head = l * (0.24 + r() * 0.12), at = f.clone().add(dirOn(r).multiplyScalar(0.02)), neck = at.clone().addScaledVector(way, l - head), c = r() < 0.08 ? mixed(bloom!, [.30, .25, .17], 0.6) : scale(bloom!, 0.75 + r() * 0.5, (r() - 0.5) * 0.12), a = r() * 6.283;
+          g.group(0.30 + r() * 0.68, at);
+          g.strap([at, neck], () => 0.0009, new V(Math.cos(a), 0, Math.sin(a)), () => scale(mixed(leaf, [.16, .19, .11], 0.4), 0.9), (t) => 0.4 + 0.5 * t);
+          g.spike(neck, way.multiplyScalar(head), 0.0062, LAVENDER, 0.10, 0.62, scale(c, 0.8), c, 0.95);
+        }
+        continue;
+      }
+      if (W.cell === LAVENDER) g.group(0.05 + r() * 0.25, f);
       g.card(f, dir.multiplyScalar(len), new V(Math.cos(b), 0, Math.sin(b)).multiplyScalar(len * W.aspect), W.cell, UP, W.splay ? mixed(leaf, bloom!, 0.25) : scale(W.colours[Math.floor(r() * W.colours.length)], 0.8 + r() * 0.4), 0.95, W.splay ? scale(bloom!, 0.8 + r() * 0.5, (r() - 0.5) * 0.1) : undefined, 0.8);
     }
   }
@@ -408,6 +418,7 @@ export function hedge(seed: number, leaf: C3, flower: C3 | null, H: number, [lon
       const up = dirOn(r).projectOnPlane(n).normalize();
       g.group(0.012 + i * 1e-4, at);
       g.card(at.clone().addScaledVector(up, -S / 2), up.clone().multiplyScalar(S), new V().crossVectors(up, n).multiplyScalar(S / 2), own.cells[i & 1], n, scale(leaf, 0.36 + r() * 0.10), 0.6, undefined, 1);
+      g.fixed(4); // (it is what is behind the others: turned to the eye it would leave a hole)
     }, over = (w: number, step = 0.62) => { const k = Math.max(1, Math.round(w / (S * step))); return Array.from({ length: k }, (_, i) => ((i + 0.5) / k - 0.5) * w); };
     let i = 0;
     for (const x of over(long)) {

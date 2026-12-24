@@ -351,12 +351,13 @@ def plant(w) -> dict | None:
         share, apart = np.array([q["share"] for q in choice]), np.array([q["apart"] for q in choice])
         if which == "cool" and abs(w.frame.lat) > 45:  # hydrangeas fill whole beds along mild foggy coasts; farther north a bed is roses first, and more mixed
             share = share * [dict(hydrangea=.25, rosebush=2., sclero=2.5).get(q["form"], 1.) for q in choice]
+        of = np.unique([q["name"] for q in choice], return_inverse=True)[1]
         rise = getattr(w, "ground", None) and (lambda x, z: g.sample(w.ground[0], x, z))
         beds = sorted(beds, key=lambda b: b[0].centroid.x ** 2 + b[0].centroid.y ** 2)
         for i, (b, sort, full) in enumerate(beds):
             if area > 9000:
                 break
-            got = _fill(b, share, apart, np.random.default_rng(1000 + i), full, rise)
+            got = _fill(b, share, apart, np.random.default_rng(1000 + i), full, rise, of)
             if not len(got):
                 continue
             p, q = got[:, :2], got[:, 2].astype(int)
@@ -434,9 +435,10 @@ def _town(w):
     return lambda p: len(tree.query(points(*p), predicate="dwithin", distance=40)) > 0
 
 
-def _fill(b, share: np.ndarray, apart: np.ndarray, rng, full: bool, rise=None) -> np.ndarray:
+def _fill(b, share: np.ndarray, apart: np.ndarray, rng, full: bool, rise=None, of=None) -> np.ndarray:
     """Plants over a bed, x, z and which: several of a kind together, each as far from the next as it grows wide.
-    rise: how high the ground stands at x, z: on a bank they are set as close along the slope as on the level."""
+    rise: how high the ground stands at x, z: on a bank they are set as close along the slope as on the level.
+    of: which species each kind is, where some are one species in several colours."""
     x0, z0, x1, z1 = b.bounds
     if (x1 - x0) * (z1 - z0) > 4e4:
         return np.zeros((0, 3))
@@ -446,8 +448,18 @@ def _fill(b, share: np.ndarray, apart: np.ndarray, rng, full: bool, rise=None) -
     if not len(p):
         return np.zeros((0, 3))
     # each kind has its drifts, a stride or three across: the one whose own slow wave stands highest holds the ground
-    wave = np.stack([sum(np.sin((p[:, 0] * math.cos(t) + p[:, 1] * math.sin(t)) * f + s) for t, f, s in zip(rng.uniform(0, 6.3, 4), (1.1, 1.7, 2.3, 3.1), rng.uniform(0, 6.3, 4))) for _ in share], 1)
-    which = (wave * .55 + np.log(share)[None] * 1.2 + rng.gumbel(size=wave.shape) * .25).argmax(1)
+    def slow(many: int, fs: tuple) -> np.ndarray:
+        return np.stack([sum(np.sin((p[:, 0] * math.cos(t) + p[:, 1] * math.sin(t)) * f + s) for t, f, s in zip(rng.uniform(0, 6.3, 4), fs, rng.uniform(0, 6.3, 4))) for _ in range(many)], 1)
+    of = np.arange(len(share)) if of is None else np.asarray(of)
+    sorts, much = np.unique(of), np.bincount(of, share)
+    wave = slow(len(sorts), (1.1, 1.7, 2.3, 3.1))
+    species = sorts[(wave * .55 + np.log(much[sorts])[None] * 1.2 + rng.gumbel(size=wave.shape) * .25).argmax(1)]
+    which = np.zeros(len(p), int)
+    for v in sorts:  # and whoever planted it bought two or three colours for a bed, not one of each, and set like by like
+        rows = np.flatnonzero(of == v)
+        rows = rng.choice(rows, min(3, len(rows)), replace=False)
+        w = slow(len(rows), (.4, .6, .9, 1.3))
+        which[species == v] = rows[(w * .55 + rng.gumbel(size=w.shape) * .06).argmax(1)][species == v]
     wide = apart[which] * (1 if full else 1.5)
     cell, held, out = float(apart.max()) * 1.5, {}, []
     y = np.zeros(len(p)) if rise is None else np.asarray(rise(p[:, 0], p[:, 1]), float)

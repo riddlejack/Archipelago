@@ -90,6 +90,19 @@ export class Plant {
     this.tri(o[0], o[1], o[2], o[0], o[2], o[3]);
   }
 
+  /** A slender head of flowers, solid from every side: the middle of a drawing, `s` of it to each side and from `t0` up, stood three times through its own axis. */
+  spike(foot: THREE.Vector3, axis: THREE.Vector3, half: number, cell: number, s: number, t0: number, c: C3, tip: C3, occ: number): void {
+    const a = new V(1, 0, 0.01).cross(axis).normalize(), b = axis.clone().normalize().cross(a);
+    for (let k = 0; k < 3; k++) {
+      const w = a.clone().multiplyScalar(Math.cos(k * 1.047)).addScaledVector(b, Math.sin(k * 1.047)), n = a.clone().multiplyScalar(-Math.sin(k * 1.047)).addScaledVector(b, Math.cos(k * 1.047)).addScaledVector(UP, 1.2).normalize();
+      const o = [[-1, 0], [1, 0], [1, 1], [-1, 1]].map(([u, t]) => this.vert(foot.x + axis.x * t + w.x * u * half, foot.y + axis.y * t + w.y * u * half, foot.z + axis.z * t + w.z * u * half, n, ...onSheet(cell, u * s, t0 + (1 - t0) * t), t ? tip : c, occ * (0.8 + 0.2 * t)));
+      this.tri(o[0], o[1], o[2], o[0], o[2], o[3]);
+    }
+  }
+
+  /** The last `n` corners stay as they are set, and neither fold away nor turn to the eye. */
+  fixed(n: number): void { for (let v = this.p.length / 3 - n; v < this.p.length / 3; v++) this.free.delete(v); }
+
   /** A bundle of stems that ends in flowers: a card whose colour changes from the stems' to the flowers' at `t0` to `t1` of its length. */
   stems(foot: THREE.Vector3, axis: THREE.Vector3, wide: THREE.Vector3, cell: number, n: THREE.Vector3, stem: C3, head: C3, occ: number, t0: number, t1: number): void {
     const rows = [0, t0, t1, 1].map((t, i) => [-1, 1].map((s) => this.vert(foot.x + axis.x * t + wide.x * s, foot.y + axis.y * t + wide.y * s, foot.z + axis.z * t + wide.z * s, n, ...onSheet(cell, s, t), i > 1 ? head : i ? stem : scale(stem, 0.4), occ * (0.2 + 0.8 * t))));
