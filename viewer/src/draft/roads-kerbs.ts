@@ -144,6 +144,8 @@ export function lanes(walks: Way[], stones: number[], taken: (x: number, z: numb
       }
       if (stone === TAR && !all && walls[0].filter((v, i) => v || walls[1][i]).length < 0.4 * n) continue; // a drive or a yard, better left to the ground
       const u = q.seed, tint = stone === TAR ? [0.128, 0.126, 0.124] : stone === SETTS && h.sett ? h.sett : dyed(stone, h.tint[Math.floor(u * 97) % h.tint.length]);
+      // (a tarred lane ends where a paved one passes: that lies on top)
+      const high = (stone === TAR ? 0.024 : 0.044) + (k % 5) * 0.004;
       for (let a = 0; a < n;) {
         if (!good[a]) { a++; continue; }
         let b = a;
@@ -152,12 +154,12 @@ export function lanes(walks: Way[], stones: number[], taken: (x: number, z: numb
           const first = out.p.length / POINT, l: number[] = [], r: number[] = [];
           for (let i = a; i < b; i++) {
             const [x, z] = at[i], [ox, oz] = way[i];
-            out.p.push(x - ox * sides[0][i], z - oz * sides[0][i], ox, oz, sides[0][i] + sides[1][i], 0.024 + (k % 5) * 0.004, (i - a) * step, walls[1][i] ? 1 : 0, 0, 0, 0);
+            out.p.push(x - ox * sides[0][i], z - oz * sides[0][i], ox, oz, sides[0][i] + sides[1][i], high, (i - a) * step, walls[1][i] ? 1 : 0, 0, 0, 0);
             l.push(x - ox * sides[0][i], z - oz * sides[0][i]); r.unshift(x + ox * sides[1][i], z + oz * sides[1][i]);
           }
           out.runs.push([first, b - a, stone, ...tint, ...h.kerb, ...h.kerb, 0, +u.toFixed(3)]);
           shapes.push({ way: k, stone, ring: [...l, ...r] });
-          if (stone !== TAR && flag >= 0) gutter(bands, flag, 0.036 + (k % 5) * 0.004, tint, at, way, sides, a, b, step, u, (x, z) => ways.near(x, z, 3.4).some((v) => v !== k));
+          if (stone !== TAR && flag >= 0) gutter(bands, flag, high + 0.012, tint, at, way, sides, a, b, step, u, (x, z) => ways.near(x, z, 3.4).some((v) => v !== k));
         }
         a = b;
       }
