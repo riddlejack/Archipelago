@@ -467,8 +467,8 @@ export class App {
       last = now;
       if (this.busy || !this.open) return;
       this.show?.update(dt);
+      this.govern(dt); // before the frame is drawn: another size wipes the picture, and after it a slow machine would look at black until the next
       this.shaders.moving(() => this.draw());
-      this.govern(dt);
     });
   }
 
