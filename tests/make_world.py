@@ -1,19 +1,24 @@
-"""Write the made-up valley as a world for the robot visitor, with two photos of it and what each should show.
+"""Write a made-up place as a world for the tests that open one.
 
-    python tests/make_world.py worlds/valley
+    python tests/make_world.py worlds/valley         the valley, with two photos of it and what each should show, for the robot visitor
+    python tests/make_world.py --town worlds/town    the town the kits are baked from, as if in New York, with everything a street can hold: for tests/shaders.mjs
 """
 
 import json
 import sys
 from dataclasses import replace
 from pathlib import Path
+from unittest import mock
 
 import numpy as np
+import shapely
 from PIL import Image
 
 import place
-from photocopy import bundle, shots, sight
+from photocopy import build, bundle, kits, net, shots, sight, views
+from photocopy.almanac import nature
 from photocopy.solve import Fit
+from photocopy.sources import dem, imagery, overture
 
 
 def expected(w, cam):
@@ -58,4 +63,35 @@ def main(out: Path):
     print(f"{out}: {[(len(q['points']), len(q['skyline'])) for q in want]} points and skyline columns")
 
 
-main(Path(sys.argv[1]))
+def town(out: Path):
+    """What is near is drawn with other shaders than what is far, and a valley has no street to stand in: so somebody stands in one here."""
+    def offline(*_, **__):
+        raise net.Unavailable("the tests stay offline")
+
+    lay = kits.Town.lay
+
+    def fuller(self):
+        near = lay(self)
+        self.add("segment", shapely.LineString([(-340, 0), (340, 0)]), subtype="rail", **{"class": "tram"})
+        for i, what in enumerate(("bench", "traffic_signals", "fire_hydrant", "waste_basket", "bollard", "bus_stop", "post_box", "utility_pole", "flagpole", "bicycle_parking")):
+            for x in (-60, 20):
+                self.add("infrastructure", shapely.Point(x + 4 * i, 7.5), subtype="pedestrian", **{"class": what})
+        self.add("infrastructure", shapely.Point(12, -7.5), names=dict(primary="Test Bikes"), subtype="transit", source_tags=[("bicycle_rental", "docking_station"), ("capacity", "19")], **{"class": "bicycle_rental"})
+        self.add("infrastructure", shapely.Point(-20, 25), subtype="recreation", **{"class": "fountain"})
+        return near
+
+    with mock.patch.object(build, "locate_names", lambda _: dict(locality="Testtown", region="New York", country="United States", cc="US")), mock.patch.object(nature, "met", lambda *_, **__: []), \
+         mock.patch.object(imagery, "worldcover", offline), mock.patch.object(imagery, "reflectance", offline), mock.patch.object(dem, "terrarium", offline), \
+         mock.patch.object(overture, "query", offline), mock.patch.object(net, "get", offline), mock.patch.object(net, "piece", offline), \
+         mock.patch.object(views, "find", lambda _: []), mock.patch.object(kits.Town, "lay", fuller):
+        w = kits.synthetic(40.73, -73.99, "city")
+        build.build(w, lambda *_: None)
+        doc = bundle.write(w, out, "The town")
+    held = [k for k in ("streets", "trams", "docks", "paving", "folk", "trees", "plants", "flags", "fountains") if doc.get(k)] + sorted({t[0] for t in doc["things"]})
+    print(f"{out}: {', '.join(held)}")
+
+
+if sys.argv[1] == "--town":
+    town(Path(sys.argv[2]))
+else:
+    main(Path(sys.argv[1]))
