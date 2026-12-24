@@ -1520,7 +1520,7 @@ def bulbs(w) -> np.ndarray | None:
     for t in said(w):
         try:
             x, z = _spot(w, t)
-            if not w.grids[0].contains(x, z, 0) or not any(p["is"] == "bulbs" for p in t["parts"]):
+            if not w.grids[0].contains(x, z, -300) or not any(p["is"] == "bulbs" for p in t["parts"]):
                 continue
             turn, y = float(t.get("turn", 0)), _base(w, x, z)
             for p in check(t["parts"]):
@@ -1546,7 +1546,7 @@ def cars(w) -> list:
     for t in said(w):
         try:
             x, z = _spot(w, t)
-            if not w.grids[0].contains(x, z, 0) or not any(p["is"] == "car" for p in t["parts"]):
+            if not w.grids[0].contains(x, z, -300) or not any(p["is"] == "car" for p in t["parts"]):
                 continue
             turn, y, rng = float(t.get("turn", 0)), _base(w, x, z), np.random.default_rng(int(abs(x) * 7 + abs(z) * 13))
             for p in check(t["parts"]):
