@@ -16,6 +16,8 @@ from scipy import ndimage
 COARSE = 20.0  # metres between a survey's points, from which on it can miss a summit
 LEAST, MOST = 15.0, 170.0  # metres that are missing: less is the survey's usual error, and more a slip of somebody's pen
 ABOUT = 200.0  # metres in which the survey's own top of that mountain is looked for
+ASTRAY = 18.0  # metres: how far to one side the brink of a wall may stand from where such a survey has it
+BROAD = 24.0  # and how small a step in a wall it can know of
 
 
 @dataclass
@@ -83,6 +85,51 @@ def put_back(h: np.ndarray, native: np.ndarray, grid, horns: list[Horn]) -> np.n
         new = old + (np.minimum(np.maximum(new, old), np.maximum(q.top, old)) - old) * np.clip((1.3 * q.reach - r) / (.3 * q.reach), 0, 1)
         h[sl] = np.where(native[sl] >= COARSE, new, old)
     return h
+
+
+def brinks(h: np.ndarray, native: np.ndarray, grid) -> np.ndarray:
+    """The brink of a high wall, and its foot. Points thirty metres apart straddle both, so a table mountain comes out round like a loaf. Where the ground is as steep as rock stands, what lies over
+    the middle of a face moves out toward the drop and what lies under it moves back in, by no more than the survey can be wrong by: the face is steeper, the tops are flat up to their edge.
+    (Near by, cliffs.sharpen does it.)"""
+    coarse = native >= COARSE
+    if not coarse.any() or not 6 <= grid.cell <= 10:
+        return h
+    cell = grid.cell
+    f = ndimage.gaussian_filter(h, 10 / cell)
+    gz, gx = np.gradient(f, cell)
+    much = np.clip((np.hypot(gx, gz) - .8) / .45, 0, 1) * coarse
+    if not much.any():
+        return h
+    k = 2 * round(30 / cell) + 1
+    much = ndimage.gaussian_filter(ndimage.maximum_filter(much.astype(np.float32), k), 12 / cell)
+    # only between a wall and what lies level over it or under it: a horn has no such top, and would lose its point
+    lean = np.hypot(gx, gz)
+    level = ndimage.gaussian_filter((lean < .5).astype(np.float32), 16 / cell)
+    j, i = np.nonzero(much > .02)
+    ux, uz = (v[j, i] / np.maximum(lean[j, i], 1e-3) / cell for v in (gx, gz))
+    sill = np.zeros((2, *h.shape), np.float32)
+    for q, far in enumerate((1, -1)):
+        sill[q, j, i] = np.max([ndimage.map_coordinates(level, (j + far * r * uz, i + far * r * ux), order=1, mode="nearest") for r in (25, 50, 75)], 0)
+        sill[q] = np.clip((ndimage.gaussian_filter(sill[q], 12 / cell) - .3) / .3, 0, 1)
+    out = h.copy()
+    for box in ndimage.find_objects(ndimage.label(ndimage.binary_dilation(much > .02, iterations=3))[0]):
+        q, m, over, under = h[box].astype(np.float32), much[box], sill[0][box], sill[1][box]
+        if min(q.shape) < 5:
+            continue
+        s = .4
+        for _ in range(round(ASTRAY / (s * cell))):
+            a = ndimage.gaussian_filter(q, BROAD / cell)
+            y, x = np.gradient(a)
+            yy, yx = np.gradient(y)
+            bend = (np.gradient(x, axis=1) * x * x + 2 * yx * x * y + yy * y * y) / (x * x + y * y + 1e-3)
+            p = np.pad(q, 1, mode="edge")
+            w, e, n, l = (p[1:-1, :-2] - q, p[1:-1, 2:] - q, p[:-2, 1:-1] - q, p[2:, 1:-1] - q)
+            up = np.hypot(np.maximum(np.maximum(w, e), 0), np.maximum(np.maximum(n, l), 0))
+            down = np.hypot(np.minimum(np.minimum(w, e), 0), np.minimum(np.minimum(n, l), 0))
+            way = np.clip(bend / .15, -1, 1)  # under nought: it bows out, so it lies over the face's middle
+            q = q + s * m * (np.maximum(-way, 0) * up * over - np.maximum(way, 0) * down * under)
+        out[box] = np.where(m > 0, q, out[box])
+    return out.astype(h.dtype)
 
 
 def fluted(h: np.ndarray, native: np.ndarray, grid, dry: bool = False) -> np.ndarray:

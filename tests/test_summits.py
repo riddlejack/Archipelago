@@ -75,3 +75,19 @@ def test_gullies_are_the_same_in_every_ring():
 def test_gentle_or_well_surveyed_ground_gets_none(lean, native):
     h = (1500 + lean * X).astype(np.float32)
     assert (summits.fluted(h, np.full(h.shape, native, np.float32), G) == h).all()
+
+
+def test_a_far_table_mountain_is_flat_up_to_its_edge_and_a_horn_keeps_its_point():
+    g = Grid(2048, 512)
+    x, z = g.centres()
+    r = np.hypot(x, z)
+    table = (400 / (1 + np.exp((r - 700) / 45))).astype(np.float32)  # as a survey from orbit has it: round at the brink and at the foot
+    horn = np.maximum(900 - 1.3 * r, 0).astype(np.float32)
+    far = np.full_like(table, 30.0)
+    new = summits.brinks(table, far, g)
+    lean = lambda h: np.degrees(np.arctan(np.hypot(*np.gradient(h, g.cell)))).max()
+    assert lean(new) > lean(table) + 6 and abs(new - table).max() < 60
+    assert new[r < 500] == pytest.approx(table[r < 500], abs=3) and new[r > 950] == pytest.approx(table[r > 950], abs=3)
+    top = r < 200
+    assert summits.brinks(horn, far, g)[top] == pytest.approx(horn[top], abs=4)
+    assert summits.brinks(table, np.ones_like(table), g) is table or np.array_equal(summits.brinks(table, np.ones_like(table), g), table)
