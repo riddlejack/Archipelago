@@ -27,6 +27,20 @@ function optics(seen: ArrayLike<number>): { back: number[]; takes: number[] } {
 const median = (a: number[]): number => a.sort((p, q) => p - q)[a.length >> 1] ?? 0;
 const quantile = (a: number[], f: number): number => a.sort((p, q) => p - q)[Math.floor((a.length - 1) * f)] ?? 0;
 const tagOf = (s: Shape): string => String(s.props.subtype ?? s.props.class ?? 'water');
+/** A town's drinking water, kept up on a hill in a tank with a lid: the map has it as a lake, and nobody there sees any water. */
+export function lidded(plot: Plot, s: Shape): boolean {
+  if (s.kind !== 3) return false;
+  const tags = told<Record<string, string>>(s.props, 'source_tags') ?? {}, reservoir = /^(reservoir|water_storage)$/;
+  if (/^(yes|roof)$/.test(tags.covered ?? '') || tags.location === 'underground') return true;
+  if (plot.living === 'country' || !(reservoir.test(String(s.props.class ?? '')) || reservoir.test(tags.water ?? ''))) return false;
+  const p = s.p[0];
+  let x = 0, z = 0;
+  for (let i = 0; i < p.length; i += 2) { x += p[i] / (p.length / 2); z += p[i + 1] / (p.length / 2); }
+  if (Math.abs(turn(p)) / 2 > 3e4 || Math.max(Math.abs(x), Math.abs(z)) > plot.lands[1].half * 0.8) return false;
+  const rim: number[] = [], round: number[] = [];
+  for (let i = 0; i < p.length; i += 2) { const l = Math.hypot(p[i] - x, p[i + 1] - z) || 1, out = 1 + 80 / l; rim.push(plot.ground(p[i], p[i + 1])); round.push(plot.ground(x + (p[i] - x) * out, z + (p[i + 1] - z) * out)); }
+  return median(rim) - median(round) > 2.5; // (a pond lies in a dip)
+}
 /** How broad a stream is that the map has as a line. */
 const BROAD: Record<string, number> = { river: 14, canal: 9, stream: 2.4, brook: 1.8, tidal_channel: 5, ditch: 1.3, drain: 1.3 };
 

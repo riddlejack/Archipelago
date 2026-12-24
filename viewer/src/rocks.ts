@@ -42,8 +42,10 @@ interface Lot {
 }
 
 const GREY = [1.08, 1, 0.86];
-/** The usual colour of the rock a country is made of (linear), where its geology is known. */
+/** The usual colour of the rock a country is made of (linear), where its geology is known; and where its walls were photographed, theirs, a little paler as a clean break is. */
 export function usualRock(doc: WorldDoc): readonly number[] | null {
+  const wall = doc.cliffs?.stone?.mean;
+  if (wall) return wall.map((c) => Math.min(0.75, c * 1.3));
   return doc.materials?.list.find((q) => q.id === doc.cliffs?.kind)?.colour ?? null;
 }
 /** A river's stones come from everywhere up the valley, and most of that is the valley's own rock; dry, they are dusted paler than a clean break of it. */
@@ -259,6 +261,11 @@ export class Rocks {
     for (let i = 0; i < 12; i++) { const r = 9 + 9 * (i % 3), a = i * 2.094 / 4 + i * 1.57, c = this.ground.classAt(x + Math.cos(a) * r, z + Math.sin(a) * r); if (c === PAVING || c === ASPHALT) n++; }
     return n > 1;
   }
+  /** Is this a road's shoulder, which its builders cleared and graders still scrape? */
+  private wayside(x: number, z: number): boolean {
+    for (let i = 0; i < 12; i++) { const r = 1.5 * (1 + (i % 3)), a = i * 1.832; if (this.ground.classAt(x + Math.cos(a) * r, z + Math.sin(a) * r) === ASPHALT) return true; }
+    return false;
+  }
   /** Does the rock come up, or the ground break off, within a stone's roll of here? */
   private craggy(x: number, z: number): boolean {
     for (let i = 0; i < 12; i++) { const r = 12 + 14 * (i % 3), a = i * 2.4, u = x + Math.cos(a) * r, v = z + Math.sin(a) * r; if (this.ground.classAt(u, v) === ROCK || this.ground.slope(u, v) > 0.6) return true; }
@@ -284,7 +291,7 @@ export class Rocks {
       // a block as big as a car stands where the ground is broken; out on level brush or meadow there is next to never one
       const lone = tier === 2 && c !== ROCK && slope < 0.18 && !this.craggy(x, z) ? 0.04 : 1;
       const show = own * lone * (0.10 + 1.3 * smooth(0.46, 0.72, d)) * 0.42;
-      if (show > much) { much = show; deep = 0.33; }
+      if (show > much && !(c !== ROCK && this.wayside(x, z))) { much = show; deep = 0.33; }
     }
     if (river && much < 0.3) {
       // floods sort a river's stones: cobbles all over the bars in streaks, thinning up the bank and out into the current,
@@ -382,7 +389,7 @@ export class Rocks {
       col.mulAssign(smoothstep(0.985, 1, bed).mul(vWorn).mul(step(0.55, wide.r)).mul(0.5).add(1));
       // pale crusts on what faces the weather, and moss in the damp
       const up = smoothstep(0.1, 0.8, own.y).toVar(), lum = dot(col, vec3(0.3, 0.6, 0.1)).toVar();
-      col.assign(mix(col, vec3(1.08, 1.06, 0.92).mul(lum.mul(1.35)), smoothstep(0.58, 0.72, near.b).mul(up.mul(0.6).add(0.15))));
+      col.assign(mix(col, mix(col.div(max(lum, 0.004)), vec3(1.08, 1.06, 0.92), 0.5).mul(lum.mul(1.25)), smoothstep(0.58, 0.72, near.b).mul(up.mul(0.6).add(0.15))));
       if (!grows) col.assign(mix(col, vec3(0.055, 0.078, 0.022), smoothstep(0.62, 0.35, wide.g.add(near.b.mul(0.3)).sub(0.12)).mul(up).mul(moss)));
       else If(vWorn.lessThan(0.5), () => { // the moss of its cliff, where it rains enough for that
         const c = grows.at(q, own, n, open, dx, dy, max(length(dx), length(dy)).toVar());

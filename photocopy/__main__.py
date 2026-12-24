@@ -458,14 +458,17 @@ def _clear(w, ident: str, up: dict | None, old: bool = False, image=None) -> boo
     from . import needles, stipple, unfold
     T = w.data["trees"]
     lost = unfold.gone(up, T, (w.data.get("scans") or [None])[0] is not None, old) if len(T) else np.zeros(0, bool)
-    gone[ident] = dict(trees=lost, low=unfold.bare(up, w), over=unfold.overlooked(up, w), bushes=unfold.bushes(up, w, image=image if not old else None), ceiling=None if old else unfold.ceiling(up, w))
+    if old:
+        from . import flats
+        lost |= flats.bared(w, ident, T)
+    gone[ident] = dict(trees=lost, low=unfold.bare(up, w), over=unfold.overlooked(up, w), bushes=unfold.bushes(up, w, image=image) if not old else [], ceiling=None if old else unfold.ceiling(up, w))
     from . import touches
     gone[ident]["set"], wrong = touches.in_front(w.data.get("touches") or [], ident, up["camera"], lambda x, z: w.height(x, z, "ground"))
     for line in wrong:
         print(f"  {line}")
     if old and len(T):  # the woods of its own day
         share, lost = unfold.as_they_were(up, T, lost, image=image)
-        gone[ident].update(trees=lost, share=share, stood=unfold.as_they_stood(up, w, T[~lost], image) if image is not None else None)
+        gone[ident].update(trees=lost, share=share, stood=unfold.as_they_stood(up, w, T[~lost], image, share=share[~lost]) if image is not None else None)
         if (n := len(gone[ident]["stood"] if image is not None else ())):
             print(f"  {n} trees put back where the photo shows a wood and none stands now")
         if image is not None and len(low := stipple.grown(up, w, T, image)):

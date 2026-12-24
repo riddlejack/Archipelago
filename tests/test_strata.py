@@ -150,3 +150,13 @@ def test_joints_are_cut_where_photos_show_them_and_rust_is_not():
     a = strata.clefts(dict(out=out, rgb=rgb, px=px))
     assert a[100:260, 201].max() < -.3
     assert a[:, 390:414].min() > -.1 and a[:, 490:514].min() > -.1 and np.abs(a[:, 20:180]).max() < .1
+
+
+def test_smooth_beds_and_rough_ones_are_told_apart():
+    rng, H, W, px = np.random.default_rng(4), 400, 300, .05
+    much = np.where(np.arange(H) < 200, .30, .03)[:, None, None]  # ten metres of crust over ten of mud
+    rgb = np.full((H, W, 3), [.40, .30, .16]) * np.exp(rng.normal(0, 1, (H, W, 1)) * much)
+    got = strata.rough([dict(rgb=rgb, px=px, top=12.)])
+    at = lambda y: got["of"][round((y - got["foot"]) / got["step"])]
+    assert at(7) > .9 and at(-3) < .6
+    assert strata.rough([dict(rgb=np.full((H, W, 3), .3) * np.exp(rng.normal(0, .1, (H, W, 1))), px=px, top=12.)]) is None  # all alike: nothing to tell

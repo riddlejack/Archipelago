@@ -88,7 +88,7 @@ The program guesses what no map says, from what is usual round there, and it kee
 
 People are guessed from the season, the weekday, the weather and the hour. What nobody can guess is what else went on: search the web for the place and the date (a match, a Mass, a concert, a market, a protest) and write it down as a `gathering`; the square fills up for those hours, and the steps up to what all look at stay free. `"seated": 0.3` gives three in ten a chair, `"front": "smart"` puts guests dressed that way at the head of the steps. A few great ones, such as the Pope's Wednesday audience, are known already (photocopy/gatherings.py).
 
-A flower or bush right in front of the lens is told by the photo, not by the map: `top` is where its highest point is, across and down `WORLD/photo-ID.webp` from 0 to 1, and `away` how many metres off it stands.
+A flower or bush right in front of the lens is told by the photo, not by the map: `top` is where its highest point is, across and down `WORLD/photo-ID.webp` from 0 to 1, and `away` how many metres off it stands. What stands further off is told by its `foot`, where it meets the ground in the photo, and its `height`: `{"plant": "log jam", "foot": [0.26, 0.54], "height": 1.8}`. `log jam` and `driftwood` are what a river leaves on its bars.
 
 Rails and posts in the photo become real round wood where the program finds them. An old fence half lost in the grass it may not find: point at each log and it stands, with the photo's own grain. Ends are across and down `WORLD/photo-ID.webp`, from 0 to 1; `foot` is where the fence meets the ground:
 

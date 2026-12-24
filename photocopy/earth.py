@@ -33,7 +33,7 @@ from . import almanac
 FORMAT = 1
 HOME = Path(os.environ.get("PHOTOCOPY_EARTH") or Path(__file__).resolve().parent.parent / "earth")
 BYTES, TOUCHES, SOURCES, HANDS = 160_000, 400, 24, 40  # the most a file may hold
-HEAVY = 240_000  # and the most triangles all its things may come to
+HEAVY = 280_000  # and the most triangles all its things may come to
 FAR = 1500  # metres: the most a place may speak for
 TERMS = "CC0-1.0"
 SLUG = re.compile(r"[a-z0-9]+(-[a-z0-9]+){0,9}")
@@ -392,16 +392,17 @@ def read(raw: bytes, path: str | None = None) -> dict:
     if not isinstance(T, list) or not 1 <= len(T) <= TOUCHES:
         wrong.append(f"touches is a list of 1 to {TOUCHES}")
         T = []
-    good, bad, heavy = [], 0, 0
+    from .things import KEPT
+    good, bad, heavy, most = [], 0, 0, HEAVY * KEPT.get()
     for i, t in enumerate(T):
-        if bad >= 12 or heavy > HEAVY:  # whoever sends such a thing gets no more of our time than this
+        if bad >= 12 or heavy > most:  # whoever sends such a thing gets no more of our time than this
             break
         try:
             touch(t)
             if "parts" in t:
                 from . import things
                 heavy += things.measured(t["parts"])[0]
-                if heavy > HEAVY:
+                if heavy > most:
                     raise No(f"with it, the things of this place come to more than {HEAVY:,} triangles")
                 called = set(re.findall(r"[A-Z0-9]+", str(q.get("name", "")).upper()))
                 if other := [v for part in t["parts"] if part["is"] == "letters" for v in re.findall(r"[A-Z0-9]+", part["says"]) if v not in called]:
@@ -516,13 +517,23 @@ def _round(lat: float, lon: float, reach: float) -> set[str]:
     return {cell(min(max(la, -89.9), 89.9), (lo + 180) % 360 - 180) for la in (lat - a, lat, lat + a) for lo in (lon - b, lon, lon + b)}
 
 
+def kept(raw: bytes, path: str | None = None) -> dict:
+    """A place that was let in once. Columns are drawn finer from time to time, and it must not drop out of the world for that."""
+    from .things import KEPT
+    was = KEPT.set(1.4)
+    try:
+        return read(raw, path)
+    finally:
+        KEPT.reset(was)
+
+
 def near(lat: float, lon: float, reach: float = 0, home: Path | None = None) -> list[dict]:
     """The improved places that speak for a spot, or for anything within `reach` metres of it; the nearest last. Each knows its `id`."""
     out = []
     for c in _round(lat, lon, reach + FAR):
         for p in sorted((home or HOME).glob(f"{c}/*/place.json")):
             try:
-                q = read(p.read_bytes())
+                q = kept(p.read_bytes())
             except (Refused, OSError) as e:  # merged by an older or a newer Photocopy than this
                 print(f"  left out, for this Photocopy cannot read it: {c}/{p.parent.name} ({e})"[:400], file=sys.stderr)
                 continue

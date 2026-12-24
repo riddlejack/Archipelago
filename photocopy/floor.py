@@ -13,7 +13,7 @@ import numpy as np
 from scipy import ndimage
 
 from . import flora, library
-from .surface import BED, FIELD, FOREST, GRASS, GRAVEL, SAND, SCRUB, SOIL
+from .surface import ASPHALT, BED, FIELD, FOREST, GRASS, GRAVEL, SAND, SCRUB, SOIL
 
 PACK, LOOSE = "ground", "loose"
 NEEDLE = re.compile(r"^(Pinus|Picea|Abies|Tsuga|Pseudotsuga|Larix|Cedrus|Juniperus|Cupressus|Sequoia|Sequoiadendron|Thuja|Taxus|Cryptomeria|Chamaecyparis|Callitris|Araucaria|Podocarpus|Metasequoia|Taxodium|Calocedrus|Casuarina|Allocasuarina)\b")
@@ -59,6 +59,10 @@ def wood(T: list, kind: str, season: int, damp: bool, drenched: bool = False) ->
     return leaves, "moss-and-leaves" if damp else "leaf-mould" if leaves != "leaf-mould" else "winter-leaves", .30
 
 
+# a square that is another one laid smaller and pressed flatter, at no bytes of its own: which, how much smaller, how much flatter
+FINER = {"road-grit": ("gravel", .42, .6)}  # what a road's shoulder is made of is crushed to a finger's breadth and driven on
+
+
 def stones(k: np.ndarray, cell: float, black: bool) -> tuple[str, str, float]:
     """Loose stones: a river's own on its bars, elsewhere the broken gravel of tracks and slopes."""
     if black:
@@ -98,7 +102,11 @@ def lay(w) -> dict:
     out[GRAVEL] = [*stones(k, w.grids[0].cell * w.grids[0].n / k.shape[0], black), 0.]
     out[SAND] = ["lava-gravel", "wet-sand", .10, .35] if black else ["sand", "desert-ground" if kind in ("desert", "steppe") else "pebble-beach", .12, .20]
     much = {q: v for q, v in shares(k).items() if q in out}
+    if (dug := w.data.get("dug")) is not None and dug.sum() > 400:  # garden beds are few, but one stands right before them
+        much[FIELD] = max(much.get(FIELD, 0.), .01)
     laid = {int(q): [a, b, round(float(s), 2), own] for q, (a, b, s, own) in thrift(out, much).items()}
+    if (k == ASPHALT).any() and (ndimage.binary_dilation(k == ASPHALT, iterations=6) & (k == GRAVEL)).sum() > 200:  # (the page knows such a place by the road beside it)
+        laid["verge"] = ["road-grit", "road-grit", 0., 0.]
     if w.data.get("bank_shape") is not None:  # where a river has cut its bank: earth with its stones in it. Its colour is for the most part what bare earth has here (cliffs.pale)
         laid["bank"] = ["red-earth" if earth == "red-earth" else "dark-grit" if black else "dry-earth", earth, .3, .35]
     return laid
@@ -129,8 +137,13 @@ def thrift(out: dict, much: dict[int, float]) -> dict:
 def lend(floor: dict, doc: dict, out: Path) -> int:
     """Copy the squares a world lies on into its own folder, among its `materials`. Gives their bytes."""
     held, size = [q for r in floor.values() for q in r[:2]], 0
+    held += [FINER[q][0] for q in held if q in FINER]
     for pack, only in ((PACK, None), (LOOSE, 1)):
         lent, n = library.lend_surfaces(pack, held, out, only=only)
         doc.setdefault("materials", dict(steep=lent["steep"], list=[]))["list"] += lent["list"]
         size += n
+    for name, (of, share, flat) in FINER.items():
+        if name in held:
+            q = next(q for q in doc["materials"]["list"] if q["id"] == of)
+            doc["materials"]["list"].append(q | dict(id=name, sizes=[z | dict(metres=round(z["metres"] * share, 3), depth=round(z["depth"] * share * flat, 4)) for z in q["sizes"]]))
     return size

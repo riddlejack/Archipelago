@@ -873,7 +873,13 @@ def clefts(q: dict, mode=("nearest", "nearest")) -> np.ndarray:
     here = line(out, .12)
     here = ndimage.maximum_filter1d((here < -1.2 * max(float(here.std()), 1e-4)).astype(np.float32), max(1, round(.25 / px)), axis=1)
     run = ndimage.maximum_filter1d(ndimage.uniform_filter1d(here, round(2.6 / px), axis=0, mode="nearest"), round(2.6 / px), axis=0)
-    return -.7 * np.clip(-dark / max(float(dark.std()), 1e-4) / 1.6 - 1, 0, 1) * np.clip(1.4 - red / .08, 0, 1) * np.clip((run - .55) / .25, 0, 1)
+    open_ = np.clip(-dark / max(float(dark.std()), 1e-4) / 1.6 - 1, 0, 1) * np.clip(1.4 - red / .08, 0, 1) * np.clip((run - .5) / .25, 0, 1)
+    # a joint runs on through many beds: one that is no taller than two men is a pocket between two of them
+    many, n = ndimage.label(ndimage.binary_closing(open_ > .15, np.ones((max(3, round(1.6 / px)), 3))))
+    tall = np.array([0, *(v[0].stop - v[0].start for v in ndimage.find_objects(many))], np.float32) * px
+    open_ = open_ * np.clip((tall[many] - 3) / 1.5, 0, 1)
+    # as wide as the mesh can hold it, which is no more than such a joint weathers out to
+    return -1.0 * ndimage.gaussian_filter(ndimage.maximum_filter1d(open_, max(1, round(.3 / px)), axis=1), (.4 / px, .04 / px), mode=mode)
 
 
 def ledges(q: dict, round_: bool) -> np.ndarray:
@@ -883,16 +889,37 @@ def ledges(q: dict, round_: bool) -> np.ndarray:
     import cv2
     px, mode = q["px"], ("nearest", "wrap" if round_ else "nearest")
     # (a bed runs on for metres: what is no longer than it is high is a stain or a pocket, and moved by it a wall is but lumpy)
-    a = ndimage.gaussian_filter(q["out"].astype(np.float32), (.12 / px, 2.4 / px), mode=mode)
+    a = ndimage.gaussian_filter(q["out"].astype(np.float32), (.10 / px, 3.2 / px), mode=mode)
     a -= ndimage.gaussian_filter(a, (1.3 / px, 3.0 / px), mode=mode)
     a = a * .26 / max(float(a.std()), 1e-4)
     # rock breaks: a bed ends in a flat face with a hard lip, and does not swell out and back like dough
-    strong = np.clip(ndimage.gaussian_filter(np.abs(a), (.5 / px, 4 / px), mode=mode) / .3, .15, 1.2)  # a few of them deep, most of them slight
-    a = np.where(a < 0, .8, .4) * np.tanh(a / .13) * strong
+    # one or two rule a wall and the rest are a hand deep: all alike, they were a stack of bolsters, where such faces are nearly flush
+    strong = np.clip(ndimage.gaussian_filter(np.abs(a), (.5 / px, 5 / px), mode=mode) / .3, .15, 1.1) ** 1.5
+    a = np.where(a < 0, .85, .3) * np.tanh(a / .08) * strong
     a = .3 * a + .7 * ndimage.gaussian_filter(a, (.05 / px, .5 / px), mode=mode)
     a = np.maximum(a + clefts(q, mode), -1.25)
     H, W = a.shape
     return np.clip(128.5 + 100 * cv2.resize(a, (max(2, round(W * px / LEDGE)), max(2, round(H * px / LEDGE))), interpolation=cv2.INTER_AREA), 0, 255).astype(np.uint8)
+
+
+def rough(walls: list[dict], step=.5) -> dict | None:
+    """How rough each bed is beside the rest, from the foot of the wall up: a bed of even mud weathers smooth, and one full of shells and nodules is a crust.
+    Beds lie level over a whole coast, so all its walls tell of the same ones."""
+    lots: dict[int, list] = {}
+    for q in walls:
+        px, a = q["px"], np.log(np.maximum(q["rgb"].mean(-1), 1e-3)).astype(np.float32)
+        fine = np.abs(ndimage.gaussian_filter(a, .05 / px) - ndimage.gaussian_filter(a, .3 / px))
+        rows = np.median(fine, 1) / max(float(np.median(fine)), 1e-5)
+        for i, v in enumerate(rows):
+            lots.setdefault(int(np.floor((q["top"] - (i + .5) * px) / step)), []).append(v)
+    if len(lots) < 8:
+        return None
+    lo, hi = min(lots), max(lots)
+    v = np.interp(np.arange(lo, hi + 1), sorted(lots), [float(np.mean(lots[k])) for k in sorted(lots)])
+    a, b = np.percentile(v, (10, 90))
+    if b < 1.15 * a:
+        return None  # all of one kind
+    return dict(foot=round((lo + .5) * step, 2), step=step, of=[round(float(x), 2) for x in np.clip(.5 + .65 * (v - a) / (b - a), .45, 1.25)])
 
 
 def pack(w, out) -> dict | None:
@@ -916,4 +943,6 @@ def pack(w, out) -> dict | None:
                             size=[size[1], size[0]], each=[dict(run=[round(float(v), 5) for v in q["run"]], start=round(q["a0"], 3), px=q["px"], at=list(q["corner"]), size=[q["rgb"].shape[1], q["rgb"].shape[0]]) for q in hung])
     held = [ledges(s, True), *(ledges(q, False) for q in hung or [])]
     doc["ledges"] = dict(bin=out.bin("c_ledges", np.concatenate([q.ravel() for q in held])), size=[[q.shape[1], q.shape[0]] for q in held], px=LEDGE)
+    if beds := rough([s, *(hung or [])]):
+        doc["rough"] = beds
     return doc

@@ -96,22 +96,22 @@
    ],
    "rough": 0.93,
    "stain": [
-    0.088,
-    0.085,
-    0.085
+    0.082,
+    0.08,
+    0.08
    ],
    "turns": false,
    "sizes": [
     {
      "metres": 9.18,
      "of": "Poly Haven, coastal_cliff_02, coastal_cliff_01",
-     "depth": 0.7787,
-     "level": 0.5107,
+     "depth": 0.6181,
+     "level": 0.5372,
      "files": {
       "colour": "limestone-wall.webp",
       "relief": "limestone-wall-relief.webp"
      },
-     "bytes": 936070,
+     "bytes": 777976,
      "other": {
       "colour": "limestone-other.webp",
       "relief": "limestone-other-relief.webp"
@@ -120,13 +120,13 @@
     {
      "metres": 1.8,
      "of": "Poly Haven, rock_2",
-     "depth": 0.0667,
-     "level": 0.5591,
+     "depth": 0.0659,
+     "level": 0.5799,
      "files": {
       "colour": "limestone-block.webp",
       "relief": "limestone-block-relief.webp"
      },
-     "bytes": 757798
+     "bytes": 858086
     },
     {
      "metres": 0.32,
@@ -375,48 +375,48 @@
    ],
    "rough": 0.85,
    "stain": [
-    0.086,
-    0.09,
-    0.092
+    0.047,
+    0.047,
+    0.047
    ],
-   "turns": false,
+   "turns": true,
    "sizes": [
     {
-     "metres": 26.0,
+     "metres": 20.0,
      "of": "Poly Haven, marble_cliff_05, marble_cliff_02",
-     "depth": 0.3894,
-     "level": 0.6053,
+     "depth": 0.2037,
+     "level": 0.7396,
      "files": {
       "colour": "gneiss-wall.webp",
       "relief": "gneiss-wall-relief.webp"
      },
-     "bytes": 1843782,
+     "bytes": 740666,
      "other": {
       "colour": "gneiss-other.webp",
       "relief": "gneiss-other-relief.webp"
      }
     },
     {
-     "metres": 2.6,
-     "of": "Poly Haven, marble_cliff_02",
-     "depth": 0.0403,
-     "level": 0.5422,
+     "metres": 2.7,
+     "of": "Poly Haven, rock_face_03",
+     "depth": 0.0311,
+     "level": 0.602,
      "files": {
       "colour": "gneiss-block.webp",
       "relief": "gneiss-block-relief.webp"
      },
-     "bytes": 616344
+     "bytes": 540210
     },
     {
      "metres": 0.32,
      "of": "Poly Haven, dry_riverbed_rock",
      "depth": 0.0017,
-     "level": 0.5189,
+     "level": 0.5186,
      "files": {
       "colour": "gneiss-skin.webp",
       "relief": "gneiss-skin-relief.webp"
      },
-     "bytes": 526230
+     "bytes": 538076
     }
    ]
   },

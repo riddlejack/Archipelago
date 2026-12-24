@@ -252,13 +252,13 @@ def baobab(rng, X, Y, W, H):
     slow = _noise(rng, W, H, 3, 2, 4)
     fold = np.abs(((X * 3 + (slow - .5) * 1.5) % 1) * 2 - 1)
     crease = np.clip((.16 - np.abs(_noise(rng, W, H, 9, 2, 4) - .5)) / .16, 0, 1) ** 2.5 * np.clip((_noise(rng, W, H, 5, 3, 3) - .35) / .3, 0, 1)  # runs up
-    lap = np.abs(((Y * 34 + (_noise(rng, W, H, 5, 7, 4) - .5) * 5) % 1) * 2 - 1)
-    wrinkle = np.clip((lap - .55) / .45, 0, 1) ** 2 * np.clip((_noise(rng, W, H, 13, 17, 4) - .5) / .2, 0, 1)
+    lap = np.abs(((Y * 26 + (_noise(rng, W, H, 5, 7, 4) - .5) * 5) % 1) * 2 - 1)
+    wrinkle = (.5 - .5 * np.cos(np.pi * np.clip((lap - .1) / .9, 0, 1))) * np.clip((_noise(rng, W, H, 9, 11, 3) - .46) / .22, 0, 1)  # round folds of skin: a narrow one is an ink line
     pore, fine = _noise(rng, W, H, 130, 110, 3), _noise(rng, W, H, 40, 30, 5)
     flake = np.clip((_noise(rng, W, H, 11, 9, 6) - .56) / .04, 0, 1)  # thin skin that has come away, paler under it
     stain = _noise(rng, W, H, 6, 3, 6)
-    c = 1.0 + .34 * (stain - .5) + .20 * (fine - .5) + .22 * (pore - .5) - .22 * crease - .05 * wrinkle - .16 * np.clip(fold - .7, 0, 1) / .3 + .13 * flake
-    height = .60 - .20 * fold**2 - .20 * crease - .05 * wrinkle + .20 * (fine - .5) + .16 * (pore - .5) - .05 * flake
+    c = 1.0 + .34 * (stain - .5) + .20 * (fine - .5) + .22 * (pore - .5) - .22 * crease - .03 * wrinkle - .16 * np.clip(fold - .7, 0, 1) / .3 + .13 * flake
+    height = .60 - .20 * fold**2 - .20 * crease - .045 * wrinkle + .20 * (fine - .5) + .16 * (pore - .5) - .05 * flake
     wob = (_noise(rng, W, H, 16, 20, 4) - .5) * .5
     for _ in range(5):
         big = rng.uniform(.5, 1.6)

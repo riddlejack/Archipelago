@@ -6,7 +6,7 @@ import { mixed, GOLDEN, Plant, UP, V, bend, dirOn, petal, scale, type C3 } from 
 import { FLOWERS, wildflower } from './plant-bloom';
 import { great, type Great } from './plant-great';
 import { hydrangea } from './plant-hydrangea';
-import { LOOKS, dressed, hedge, shrubby, type BrushDoc, type Grown } from './plant-bush';
+import { LOOKS, dressed, hedge, shrubby, type BrushDoc, type Face, type Grown } from './plant-bush';
 import { BROAD, FROND, LITTER, PADDLE, SMALL, SOLID, STALK, TWIG, onSheet } from './plant-sheet';
 import { stone } from './plant-sward';
 import { bamboo, barrel, bracken, cholla, fanpalm, hummock, ocotillo, pricklypear, rosette, saguaro, tussock, yucca } from './plant-wild';
@@ -88,13 +88,58 @@ function driftwood(seed: number): Plant {
   return g;
 }
 
-function fern(seed: number, leaf: C3): Plant {
-  const r = mulberry(seed), g = new Plant(), n = 15;
+/** Where a river drops what a flood carried: logs crossed over one another, long ones below and lying with the current, a stump with its roots in
+ *  the air at the upstream end, and brushwood caught between them. A height of one is about four and a half long. */
+function jam(seed: number): Plant {
+  const r = mulberry(seed), g = new Plant(), grey: C3 = [.27, .235, .195], long = 2.1;
+  g.stiff = true;
+  const deep = (x: number, z: number) => Math.max(0, 1 - (x / long) ** 2) * Math.max(0, 1 - (z / 1.0) ** 2);
+  const log = (a: THREE.Vector3, b: THREE.Vector3, th: number, rank: number, limbs: number) => {
+    const c = scale(r() < 0.3 ? [.20, .145, .100] : grey, 0.7 + r() * 0.6), path = bend(r, a, b, 7, 0.025), len = a.distanceTo(b);
+    g.group(rank, a);
+    g.tube(path, th, th * 0.55, 7, c, -0.75, r);
+    for (const [end, back, w] of [[a, path[1], th], [b, path[6], th * 0.55]] as const) g.tube([end, end.clone().addScaledVector(end.clone().sub(back).normalize(), 0.006)], w, 0.001, 7, scale(c, 0.75), -0.7);
+    for (let k = 0; k < limbs; k++) {
+      const q = path[1 + Math.floor(r() * 5)], e = q.clone().addScaledVector(dirOn(r), len * (0.07 + r() * 0.12));
+      e.y = Math.max(0.03, e.y);
+      g.group(Math.min(1, rank + 0.2 + r() * 0.5), q);
+      g.tube(bend(r, q, e, 2, 0.03), th * 0.32, th * 0.1, 4, scale(c, 0.9), -0.8);
+    }
+  };
+  for (let i = 0; i < 26; i++) {
+    const t = i / 26, th = i < 9 ? 0.085 + r() * 0.06 : 0.035 + r() * 0.05, half = (i < 9 ? 0.75 + r() * 0.65 : 0.35 + r() * 0.6), turn = (i < 9 ? 0.45 : 1.5) * (r() + r() - 1);
+    const x = (r() + r() - 1) * (long - half * 0.6), z = (r() + r() - 1) * 0.75, y = th + 0.72 * t * deep(x, z), tip = (r() - 0.35) * 0.3 * (i < 9 ? 0.3 : 1);
+    const d = new V(Math.cos(turn) * half, 0, Math.sin(turn) * half), a = new V(x, y, z).sub(d), b = new V(x, y, z).add(d);
+    a.y = Math.max(th, a.y - tip * half); b.y = Math.max(th * 0.6, b.y + tip * half);
+    log(a, b, th, i < 9 ? i * 0.012 : 0.15 + 0.5 * t, 3);
+  }
+  // the stump: a fan of roots on edge, earth still between them
+  const foot = new V(-long * 0.86, 0.36, (r() - 0.5) * 0.5), butt = new V(-long * 0.15, 0.17, foot.z + 0.25);
+  log(foot, butt, 0.15, 0, 2);
+  for (let i = 0; i < 17; i++) {
+    const w = i * GOLDEN, l = 0.2 + r() * 0.36, e = foot.clone().add(new V(-0.05 - r() * 0.16, Math.max(0.02 - foot.y, Math.sin(w) * l), Math.cos(w) * l));
+    g.group(i < 8 ? 0.02 : 0.3 + r() * 0.4, foot);
+    g.tube(bend(r, foot.clone().add(new V(0.03, 0, 0)), e, 3, 0.05), 0.055, 0.010, 5, scale([.135, .098, .068], 0.7 + r() * 0.7), -0.65);
+  }
+  for (let i = 0; i < 90; i++) { // brushwood
+    const x = (r() + r() - 1) * long, z = (r() + r() - 1) * 0.95, a = new V(x, 0.03 + r() * 0.8 * deep(x, z), z), w = r() * 6.283, l = 0.12 + r() * 0.4, b = a.clone().add(new V(Math.cos(w) * l, (r() - 0.35) * l * 0.7, Math.sin(w) * l * 0.7));
+    b.y = Math.max(0.015, b.y);
+    g.group(i < 30 ? 0.1 + r() * 0.2 : 0.35 + r() * 0.65, a);
+    g.tube(bend(r, a, b, 3, 0.05), 0.010 + r() * 0.010, 0.004, 3, scale(grey, 0.45 + r() * 0.6), -0.7);
+  }
+  return g;
+}
+
+/** How a kind of fern holds its fronds (library/make/brush.py): how many, half their breadth, how far out and how high they go; lengths are shares of its height. */
+interface Fern { many: number; half: number; out: [number, number]; up: [number, number] }
+
+function fern(seed: number, leaf: C3, o: Fern = { many: 15, half: 0.15, out: [0.55, 1.10], up: [0.72, 1.02] }, cells: readonly number[] = [FROND]): Plant {
+  const r = mulberry(seed), g = new Plant(), n = o.many;
   for (let i = 0; i < n; i++) {
-    const a = i * GOLDEN + r() * 0.4, out = 0.55 + r() * 0.55, up = 0.72 + r() * 0.3 - out * 0.12, d = new V(Math.cos(a), 0, Math.sin(a)), w = new V(-d.z, (r() - 0.5) * 0.3, d.x).normalize(), k = 0.75 + r() * 0.5;
+    const a = i * GOLDEN + r() * 0.4, out = o.out[0] + r() * (o.out[1] - o.out[0]), up = o.up[0] + r() * (o.up[1] - o.up[0]) - out * 0.12, d = new V(Math.cos(a), 0, Math.sin(a)), w = new V(-d.z, (r() - 0.5) * 0.3, d.x).normalize(), k = 0.75 + r() * 0.5, warm = r() * 0.10; // the tip is the youngest part, and the palest
     const path = [0, 0.22, 0.45, 0.7, 1].map((t) => new V(d.x * out * t, (1.85 * t - 1.22 * t * t) * up * 1.05, d.z * out * t));
     g.group((i + 0.2) / n * 0.95, new V());
-    g.strap(path, () => 0.15, w, (t) => scale(leaf, k * (0.55 + 0.42 * t)), (t) => 0.3 + 0.7 * t, FROND);
+    g.strap(path, () => o.half, w, (t) => scale(leaf, k * (0.70 + 0.75 * t), warm + 0.10 * t), (t) => 0.3 + 0.7 * t, cells[i % cells.length]);
   }
   return g;
 }
@@ -162,7 +207,7 @@ export interface Bloom { form: string; colour: C3; eye: C3; size: number; h: rea
 /** Flowers in a small stand, sizes in metres over the plant's mean height. */
 function bloom(b0: Bloom, seed: number): Plant {
   const b = { ...b0, colour: petal(b0.colour) };
-  const r = mulberry(seed), g = new Plant(), H = (b.h[0] + b.h[1]) / 2, S = b.size / H, prickly = b.form === 'thistle' && /thistle/.test(b.name ?? ''), stem: C3 = prickly ? [.066, .092, .036] : b.form === 'thistle' ? [.105, .110, .062] : [.075, .115, .036], N = b.form === 'thistle' ? 1 : b.form === 'umbel' ? 2 : b.form === 'spike' ? 4 : 5;
+  const r = mulberry(seed), g = new Plant(), H = (b.h[0] + b.h[1]) / 2, S = b.size / H, prickly = b.form === 'thistle' && /thistle/.test(b.name ?? ''), stem: C3 = prickly ? [.040, .056, .021] : b.form === 'thistle' ? [.105, .110, .062] : [.075, .115, .036], N = b.form === 'thistle' ? 1 : b.form === 'umbel' ? 2 : b.form === 'spike' ? 4 : 5;
   const face = (c: THREE.Vector3, up: THREE.Vector3): [THREE.Vector3, THREE.Vector3] => { const x = new V(1, 0, 0).addScaledVector(up, -up.x).normalize(); return [x, up.clone().cross(x)]; };
   const petals = (c: THREE.Vector3, up: THREE.Vector3, n: number, rad: number, wide: number, cup: number, inner: number) => {
     const [x, z] = face(c, up);
@@ -190,17 +235,17 @@ function bloom(b0: Bloom, seed: number): Plant {
     }
   };
   const thistleHead = (c: THREE.Vector3, up: THREE.Vector3, k: number, open: number, rank: number) => {
-    const R0 = S * k, dry = open < 0.35, [x, z] = face(c, up), at = c.clone().addScaledVector(up, R0 * 0.75);
+    const R0 = S * k * (prickly ? 0.74 : 1), dry = open < 0.35, [x, z] = face(c, up), at = c.clone().addScaledVector(up, R0 * 0.75);
     g.group(rank, c);
     ball(at, R0 * (prickly ? 0.56 : 0.62), dry ? prickly ? [.15, .115, .085] : [.20, .145, .085] : prickly ? [.07, .072, .035] : [.105, .092, .055], 1.05, 1);
     // bracts stand off the bulb; above it the brush, purple while it is open, brown when it is done
-    const fine = Math.min(1, 0.35 + k), M = prickly ? Math.round(156 * fine) : 46, B0 = prickly ? Math.round(84 * fine) : 18; // (a true thistle's bulb is all bracts, broad ones that end in a spine)
+    const fine = Math.min(1, 0.35 + k), M = prickly ? Math.round(210 * fine) : 46, B0 = prickly ? Math.round(84 * fine) : 18; // (a true thistle's bulb is all bracts, broad ones that end in a spine)
     for (let i = 0; i < M; i++) {
       const brush = i >= B0, a = i * GOLDEN, q = brush ? Math.sqrt((i - B0) / (M - B0)) : 0, lat = brush ? 0 : prickly ? -0.95 + (i / B0) * 1.85 : -0.35 + (i / B0) * 1.1;
       const out = x.clone().multiplyScalar(Math.cos(a)).addScaledVector(z, Math.sin(a)), s = up.clone().cross(out).normalize();
       const from = brush ? at.clone().addScaledVector(up, R0 * 0.45).addScaledVector(out, R0 * (prickly ? 0.46 : 0.36) * q) : at.clone().addScaledVector(out, R0 * 0.6 * Math.cos(lat)).addScaledVector(up, R0 * 0.62 * Math.sin(lat));
-      const way = brush ? up.clone().addScaledVector(out, q * (prickly ? 0.8 + open * 1.9 : 0.35 + open * 0.9)).normalize() : out.clone().addScaledVector(up, 0.45 + lat * 0.5).normalize(), len = R0 * (brush ? prickly ? (0.52 + open * 0.38) * (1 - 0.25 * q) : 0.5 + open * 0.55 : 0.42), w = R0 * (brush ? (prickly ? 0.075 : 0.10) : prickly ? 0.15 : 0.075);
-      const col = brush ? (dry ? scale(prickly ? [.27, .21, .165] : [.34, .24, .15], 0.7 + r() * 0.6) : scale(b.colour, 0.65 + r() * 0.8)) : scale(dry ? prickly ? [.20, .145, .105] : [.26, .19, .11] : prickly ? (r() < 0.4 ? [.12, .055, .07] : [.10, .115, .05]) : [.15, .14, .075], 0.7 + r() * 0.7), n = way.clone().add(out).normalize();
+      const way = brush ? up.clone().addScaledVector(out, q * (prickly ? 0.7 + open * 1.1 : 0.35 + open * 0.9)).normalize() : out.clone().addScaledVector(up, 0.45 + lat * 0.5).normalize(), len = R0 * (brush ? prickly ? (0.58 + open * 0.30) * (1 - 0.35 * q * q) : 0.5 + open * 0.55 : 0.42), w = R0 * (brush ? (prickly ? 0.05 : 0.10) : prickly ? 0.15 : 0.075);
+      const col = brush ? (dry ? scale(prickly ? [.27, .21, .165] : [.34, .24, .15], 0.7 + r() * 0.6) : scale(b.colour, prickly ? 0.42 + r() * 0.6 : 0.65 + r() * 0.8)) : scale(dry ? prickly ? [.20, .145, .105] : [.26, .19, .11] : prickly ? (r() < 0.4 ? [.12, .055, .07] : [.10, .115, .05]) : [.15, .14, .075], 0.7 + r() * 0.7), n = way.clone().add(out).normalize();
       const A = from.clone().addScaledVector(s, -w), B = from.clone().addScaledVector(s, w), T = from.clone().addScaledVector(way, len * (0.85 + r() * 0.3));
       g.tri(g.vert(A.x, A.y, A.z, n, ...FLAT(), scale(col, 0.7), 0.7), g.vert(B.x, B.y, B.z, n, ...FLAT(), scale(col, 0.7), 0.7), g.vert(T.x, T.y, T.z, n, ...FLAT(), scale(col, 1.2), 1));
     }
@@ -221,28 +266,28 @@ function bloom(b0: Bloom, seed: number): Plant {
   };
   /** A nodding thistle in fruit and flower: one stout stalk, winged with spines, that forks low into arms as steep as itself, each bare for a hand's breadth under its head. */
   const nodding = () => {
-    const path = bend(r, new V(0, -0.03, 0), new V((r() - 0.5) * 0.12, 0.80, (r() - 0.5) * 0.12), 6, 0.018), T = 0.0088 / Math.max(H, 0.4), brown = mixed(stem, [.11, .07, .045], 0.55);
+    const path = bend(r, new V(0, -0.03, 0), new V((r() - 0.5) * 0.12, 0.80, (r() - 0.5) * 0.12), 6, 0.018), T = 0.0074 / Math.max(H, 0.4), brown = mixed(stem, [.062, .030, .024], 0.8); // (it reddens in the sun toward the heads)
     g.group(0, path[0]);
-    g.tube(path, T, T * 0.5, 6, stem, 0.55);
-    spines(path, 46, 0.075, 0.92, 0.2);
-    thistleHead(path[6], path[6].clone().sub(path[5]).normalize(), 0.72, r(), 0.02);
-    for (let k = 0; k < 11; k++) {
-      const u = 0.5 + ((k + r() * 0.6) / 11) * 3.9, j = Math.floor(u), from = path[j].clone().lerp(path[j + 1], u - j), a = k * GOLDEN + 1, high = Math.min(0.99, from.y + 0.24 + r() * 0.42), rise = high - from.y, out = rise * (0.20 + r() * 0.30);
+    g.tube(path, T, T * 0.42, 6, mixed(stem, brown, 0.35), 0.55);
+    spines(path, 120, 0.070, 0.95, 0.2);
+    thistleHead(path[6], path[6].clone().sub(path[5]).normalize(), 0.98, r(), 0.02);
+    for (let k = 0; k < 13; k++) {
+      const u = 0.5 + ((k + r() * 0.6) / 13) * 3.9, j = Math.floor(u), from = path[j].clone().lerp(path[j + 1], u - j), a = k * GOLDEN + 1, high = Math.min(0.99, from.y + 0.16 + r() * 0.50), rise = high - from.y, out = rise * (0.16 + r() * 0.26);
       // it leaves the stalk aslant and then goes up beside it
       const at = (t: number, more = 0) => new V(from.x + Math.cos(a + more) * out * t ** 0.62, from.y + rise * t ** 1.15, from.z + Math.sin(a + more) * out * t ** 0.62), sway = (r() - 0.5) * 0.35;
       const arm = [from, at(0.18), at(0.45, sway * 0.4), at(0.75, sway * 0.8), at(1, sway)], end = arm[4];
       g.group(0.03 + k * 0.035, from);
-      g.tube(arm, T * 0.62, T * 0.34, 5, mixed(stem, brown, 0.6), 0.6);
-      spines(arm, 24, 0.045, 0.74, 0.35);
+      g.tube(arm, T * 0.50, T * 0.27, 5, mixed(stem, brown, 0.75), 0.6);
+      spines(arm, 46, 0.046, 0.78, 0.35);
       const nod = end.clone().sub(arm[3]).normalize().add(new V(Math.cos(a) * 0.7 * r(), -0.5 * r(), Math.sin(a) * 0.7 * r())).normalize();
-      thistleHead(end, nod, 0.5 + r() * 0.25, r(), 0.04 + k * 0.035);
+      thistleHead(end, nod, 0.68 + r() * 0.34, r(), 0.04 + k * 0.035);
       for (const [n, w] of [[1, 0.9], [2, -1.0], [2, 2.2]]) { // and younger heads on short stalks of their own
         if (r() > 0.55) continue;
         const f = arm[n], b2 = a + w, l = rise * (0.22 + r() * 0.2), e = new V(f.x + Math.cos(b2) * l * 0.45, f.y + l, f.z + Math.sin(b2) * l * 0.45), twig = bend(r, f, e, 3, 0.008);
         g.group(0.25 + k * 0.04, f);
-        g.tube(twig, T * 0.4, T * 0.28, 4, stem, 0.6);
-        spines(twig, 7, 0.03, 0.6, 0.5);
-        thistleHead(e, e.clone().sub(twig[2]).normalize(), 0.34 + r() * 0.22, 0.35 + r() * 0.65, 0.27 + k * 0.04);
+        g.tube(twig, T * 0.34, T * 0.22, 4, mixed(stem, brown, 0.75), 0.6);
+        spines(twig, 9, 0.028, 0.6, 0.5);
+        thistleHead(e, e.clone().sub(twig[2]).normalize(), 0.42 + r() * 0.30, 0.35 + r() * 0.65, 0.27 + k * 0.04);
       }
     }
   };
@@ -295,15 +340,15 @@ function bloom(b0: Bloom, seed: number): Plant {
 }
 
 /** One form, grown a few ways: `radius` is how far each spreads in its own heights, `tall` how tall it was meant to be, metres. `h` is how tall this kind stands here. */
-export function growPlants(form: string, seed: number, leaf: C3, extra: C3 | null, b?: Bloom, h: readonly [number, number] = [0.5, 1.5], own?: { doc: BrushDoc; cells: number[] }, box?: readonly number[]): Grown[] {
+export function growPlants(form: string, seed: number, leaf: C3, extra: C3 | null, b?: Bloom, h: readonly [number, number] = [0.5, 1.5], own?: { doc: BrushDoc; cells: number[] }, box?: readonly number[], face?: Face): Grown[] {
   const at = (t: number) => h[0] + (h[1] - h[0]) * t, ways = (n: number, f: (s: number) => Plant, radius: number): Grown[] => Array.from({ length: n }, (_, i) => ({ plant: f(seed + i * 7), radius, tall: 0 }));
-  if (box) return [0, 1, 2].map((i) => hedge(seed + i * 7, leaf, extra, h[1], box));
+  if (box) return [0, 1, 2].map((i) => hedge(seed + i * 7, leaf, extra, h[1], box, face));
   if (form === 'hydrangea') return [0.15, 0.5, 0.85].map((t, i) => hydrangea(seed + i * 7, leaf, extra, at(t), [.70, .62, .66][i]));
   if (form === 'sage') return [[0.12, 0.72], [0.42, 1.0], [0.62, 0.74], [0.95, 1.05]].map(([t, R], i) => shrubby(form, seed + i * 7, leaf, extra, at(t), R));
-  if (form === 'fern') return ways(2, (s) => fern(s, leaf), 0.8);
+  if (form === 'fern') return ways(2, (s) => (own ? fern(s, leaf, own.doc.look as unknown as Fern, own.cells.slice(0, 2)) : fern(s, leaf)), 0.8);
   if (form === 'tussock') return [0.25, 0.75].map((t, i) => tussock(seed + i * 7, leaf, extra, at(t)));
   if (form === 'hummock') return [[0.2, 1.05], [0.75, 1.25]].map(([t, R], i) => hummock(seed + i * 7, leaf, extra, at(t), R));
-  if (form === 'bracken') return [0.3, 0.7].map((t, i) => bracken(seed + i * 7, leaf, at(t)));
+  if (form === 'bracken') return [0.3, 0.7].map((t, i) => bracken(seed + i * 7, leaf, at(t), own?.cells.slice(0, 2)));
   if (form === 'rosette') return [[0.25, 0], [0.6, 1], [0.8, 0]].map(([t, thin], i) => rosette(seed + i * 7, leaf, i === 2 ? extra : null, at(t), thin));
   if (form === 'yucca') return [0.12, 0.5, 0.9].map((t, i) => yucca(seed + i * 7, leaf, extra, at(t)));
   if (form === 'pricklypear') return [0.2, 0.55, 0.9].map((t, i) => pricklypear(seed + i * 7, leaf, extra, at(t)));
@@ -322,6 +367,7 @@ export function growPlants(form: string, seed: number, leaf: C3, extra: C3 | nul
   if (form === 'sapling') return ways(3, (s) => sapling(s, leaf), 0.4);
   if (form === 'litter') return ways(3, (s) => litter(s), 0.7);
   if (form === 'driftwood') return ways(3, (s) => driftwood(s), 0.5);
+  if (form === 'jam') return ways(2, (s) => jam(s), 2.2);
   if (b && FLOWERS.includes(form)) return [0, 1].map((i) => wildflower(b, seed + i * 7));
   if (b) return ways(1, (s) => bloom(b, s), 0.4);
   const o = LOOKS[form] ? form : 'shrub';

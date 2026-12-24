@@ -173,9 +173,13 @@ def deco_tower(M, b, s, high, plane, bed, water, more):
         h = z - y
         # pleats: a wall folded into upright ridges, slim and shallow (about a dozen, counted on photographs)
         k = 13 if i < 2 else 11
-        zig = [(D + (.42 * big if j % 2 else 0), -v + 2 * v * j / (2 * k)) for j in range(2 * k + 1)]
+        zig = [(D + (.56 * big if j % 2 else 0), -v + 2 * v * j / (2 * k)) for j in range(2 * k + 1)]
         plan = zig + [(-p, q) for p, q in zig[::-1]]
         loft(M, at, plan, y + h * .30, plan, z - h * .10, ACCENT)
+        with wearing(M, ACCENT=(K.METAL, _shade(M.wear[ACCENT][1], .62), 0)):  # the foot of each fold sees little sky, and holds the dirt
+            for e in (1, -1):
+                for d, q in zig[2:-1:2]:
+                    M.bar(at(e * (d + .03), q, y + h * .30), at(e * (d + .03), q, z - h * .10), .17 * big, .05, K.BAR, up=(e * at.d[0], 0, e * at.d[1]))
         flat = [(D + (.10 * big if j % 2 else 0), -v + 2 * v * j / (2 * k)) for j in range(2 * k + 1)]
         plain = flat + [(-p, q) for p, q in flat[::-1]]
         loft(M, at, plain, y + h * .30 - .30 * big, plan, y + h * .30, ACCENT)  # each fold is cut off slantwise at its foot: a small scalloped hem
@@ -511,8 +515,9 @@ def gate_tower(M, b, s, high, plane, bed, water, more):
 
 # ------------------------------------------------------------------------------------------------ decks that hang
 
-def stiffen(M, b, s0, s1, v, low, high, panel, w, web="warren", chord=None, sort=K.LACED):
-    """A truss along the deck at one offset, from `low` to `high` over it: chords, posts, and what goes between them."""
+def stiffen(M, b, s0, s1, v, low, high, panel, w, web="warren", chord=None, sort=K.LACED, waist=None):
+    """A truss along the deck at one offset, from `low` to `high` over it: chords, posts, and what goes between them. `waist`: a chord between, to which
+    flat bars cross from above and from below, on pins through plates."""
     n = max(2, 2 * round((s1 - s0) / panel / 2))
     s = np.linspace(s0, s1, n + 1)
     c, y = b.at(s, v), b.deck(s)
@@ -524,8 +529,14 @@ def stiffen(M, b, s0, s1, v, low, high, panel, w, web="warren", chord=None, sort
         if web == "warren":
             M.bar(*((P(i, low), P(i + 1, high)) if i % 2 else (P(i, high), P(i + 1, low))), w, w * .85, sort)
         else:
-            M.bar(P(i, low), P(i + 1, high), .05, .09, K.BAR)
-            M.bar(P(i, high), P(i + 1, low), .05, .09, K.BAR)
+            for h0, h1 in ((low, waist), (waist, high)) if waist else ((low, high),):
+                M.bar(P(i, h0), P(i + 1, h1), .045, .12, K.BAR)
+                M.bar(P(i, h1), P(i + 1, h0), .045, .12, K.BAR)
+            if waist:
+                a, z = np.array(P(i, waist)), np.array(P(i + 1, waist))
+                g = (z - a) / max(np.linalg.norm(z - a), 1e-3)
+                M.bar(a, z, chord[0] * .7, .26, K.BOX)
+                M.bar(a - g * .36 + (0, .10, 0), a + g * .36 + (0, .10, 0), chord[0] * .8, .42, K.BOX)
         M.bar(P(i, low), P(i, high), w * .8, w * .8, sort)
         if w > .3:  # gussets where they meet
             for h, sg in ((low, 1), (high, -1)):
@@ -647,7 +658,7 @@ def suspension(M, b, where, rng):
                         S.rope(M, np.column_stack([g[:, 0], h, g[:, 1]]), .014)
                         for (x, zz), yy in zip(g[1:-1], h[1:-1]):
                             M.bar((x, yy - 1.05 - r * .3, zz), (x, yy, zz), .03, sort=K.BAR)
-                hung(M, b, cable, a, z, every, v, top if top < 0 else 0, ropes, .034 if every > 8 else .024, aside, [(t, more["gate"][1] + 1.2) for t in (t0, t1)] if more.get("gate") else ())
+                hung(M, b, cable, a, z, every, v, top if top < 0 else 0, ropes, .034 if every > 8 else .024, aside, [(t, more["gate"][1] + .25) for t in (t0, t1)] if more.get("gate") else ())
             if more.get("stays"):  # Roebling's extra ropes, fanned out from the towers
                 for t in (t0, t1):
                     for sg in (-1, 1):
@@ -661,7 +672,7 @@ def suspension(M, b, where, rng):
                                 m = max(1, round((part[1] - part[0]) / every))
                                 for x in np.linspace(*part, m + 1)[1:-1]:  # clamped to every rope they cross
                                     u = (x - t - sg * 1.2) / (q - t - sg * 1.2)
-                                    if .04 < u < .93 and abs(x - t) > (more["gate"][1] + 1.2 if more.get("gate") else 0):
+                                    if .04 < u < .93 and abs(x - t) > (more["gate"][1] + .25 if more.get("gate") else 0):
                                         c, y = b.at(x, v0 + (v - v0) * u), h0 + (h1 - h0) * u
                                         M.bar((c[0], y - .055, c[1]), (c[0], y + .055, c[1]), .085, sort=K.ROD, kind=PITCHED)
                                 M.bar((p0[0], crest[t] - .5 - .05 * i, p0[1]), (p1[0], float(b.deck(q)) + max(top, 0), p1[1]), .042, sort=K.ROPE, kind=GILT)
@@ -857,11 +868,11 @@ def _brooklyn_deck(M, b, ends, panel, more):
     towers, round_ = S._main(b, .22, 1300)[:2], 13.0  # at each tower the walk parts and goes round the middle shaft
     open_ = [(.5, towers[0] - round_), (towers[0] + round_, towers[1] - round_), (towers[1] + round_, L - .5)]
     for e in (1, -1):
-        stiffen(M, b, .5, L - .5, e * out, -1.5, lift + .3, panel, .27, "x", chord=(.42, .36), sort=K.OPEN)
+        stiffen(M, b, .5, L - .5, e * out, -1.5, lift + .3, panel, .27, "x", chord=(.42, .36), sort=K.OPEN, waist=1.7)
         for a, z in open_:
-            stiffen(M, b, a, z, e * mid, -1.5, lift + .75, panel, .30, "x", chord=(.62, .34), sort=K.OPEN)
+            stiffen(M, b, a, z, e * mid, -1.5, lift + .75, panel, .30, "x", chord=(.62, .34), sort=K.OPEN, waist=1.7)
         for t in towers:
-            stiffen(M, b, t - round_, t + round_, e * mid, -1.5, lift - .32, panel, .30, "x", chord=(.62, .34), sort=K.OPEN)
+            stiffen(M, b, t - round_, t + round_, e * mid, -1.5, lift - .32, panel, .30, "x", chord=(.62, .34), sort=K.OPEN, waist=1.7)
     n = max(2, 2 * round((L - 1) / panel / 2))
     s = np.linspace(.5, L - .5, n + 1)
     for i, q in enumerate(s):
@@ -1589,24 +1600,26 @@ def _chain(M, b, s0, y0, s1, y1, v, deep, n, dip):
     s = s0 + (s1 - s0) * u
     c = b.at(s, v)
     line = y0 * (1 - u) + y1 * u - dip * 4 * u * (1 - u)
-    gap = np.maximum(deep * (4 * u * (1 - u)) ** .62, .88)  # at either end the ribs lie on each other
+    gap = np.maximum(deep * (4 * u * (1 - u)) ** .62, .74)  # at either end the ribs lie on each other
     lo, hi = line - gap * .5, line + gap * .5
     A, B = np.column_stack([c[:, 0], lo, c[:, 1]]), np.column_stack([c[:, 0], hi, c[:, 1]])
     with _painted(M, BLUE):
         for i in range(n):
-            for P, tall in ((A, .80), (B, .92)):  # a box of plates between two broader ones
+            for P, tall in ((A, .66), (B, .72)):  # a box of plates between two broader ones, that lie two deep, on angles
                 M.bar(P[i], P[i + 1], .56, tall, K.BOX)
                 for e in (1, -1):
-                    M.bar(P[i] + (0, e * tall / 2, 0), P[i + 1] + (0, e * tall / 2, 0), .78, .06, K.BAR)
-            if .88 < max(gap[i], gap[i + 1]) < 1.6:  # and just before that a plate closes what is between them
+                    M.bar(P[i] + (0, e * tall / 2, 0), P[i + 1] + (0, e * tall / 2, 0), .78, .05, K.BAR)
+                    M.bar(P[i] + (0, e * (tall / 2 - .04), 0), P[i + 1] + (0, e * (tall / 2 - .04), 0), .70, .05, K.BAR)
+                    M.bar(P[i] + (0, e * (tall / 2 - .10), 0), P[i + 1] + (0, e * (tall / 2 - .10), 0), .60, .09, K.BAR)
+            if .74 < max(gap[i], gap[i + 1]) < 1.45:  # and just before that a plate closes what is between them
                 M.bar((A[i] + B[i]) / 2, (A[i + 1] + B[i + 1]) / 2, .30, (gap[i] + gap[i + 1]) / 2, K.BOX)
     with _painted(M, WHITE):
         for i in range(1, n):
             if gap[i] > 1.4:
-                M.bar(A[i], B[i], .36, .24, K.BOX)
+                M.bar(A[i], B[i], .40, .30, K.BOX)
             if gap[i] + gap[i + 1 if i + 1 <= n else i] > 3.2 and i < n - 1:
-                M.bar(A[i], B[i + 1], .32, .17, K.BOX)
-                M.bar(B[i], A[i + 1], .32, .17, K.BOX)
+                M.bar(A[i], B[i + 1], .32, .25, K.BOX)
+                M.bar(B[i], A[i + 1], .32, .25, K.BOX)
             if gap[i] > 1.4:  # the plates the braces meet on
                 for P, e in ((A, 1), (B, -1)):
                     t = (P[i + 1] - P[i]) / np.linalg.norm(P[i + 1] - P[i])
@@ -1820,7 +1833,7 @@ def tower_bridge(M, b, where, rng):
             v = side * (W - .46)  # the parapet stands outside the hangers
             yf, yp, yg = float(b.deck(f)) + 31.0, float(b.deck(pin)) + 2.3, float(b.deck(g)) + 10.6
             v = side * (W - .46 + .25 * np.linspace(1, 0, 17) ** 12)  # it leans out a hand's breadth, to the middle of its turret
-            _chain(M, b, f, yf, pin, yp, v, 3.7, 16, 4.0)
+            _chain(M, b, f, yf, pin, yp, v, 4.0, 16, 4.0)
             v = side * (W - .46)
             slot = Place(b, f, side * (W - .21), yf)  # they go in through a dark slot in the turret, under a thin hood of stone
             with wearing(M, TRIM=(K.STONE, "#b5ac9c", WHOLE)):
@@ -1949,10 +1962,17 @@ def layout(b) -> None:
         b.strips = [(-8.2, -5.6, .17, "foot", (0, 0)), (-5.33, 5.33, 0, "cars", (1, 1)), (5.6, 8.2, .17, "foot", (0, 0))]  # up to the hangers
     elif was == "manhattan":  # from Manhattan: trains beneath the upper roads, a path of its own either side
         b.strips = [(-17.7, -15.2, 0, "cycle", (1, 1)), (-13.9, -6.8, 0, "rail", (1, 1)), (-13.9, -6.8, 6.1, "cars", (0, 2)), (-5.5, 5.5, 0, "cars", (2, 1)), (6.8, 13.9, 0, "rail", (1, 1)), (6.8, 13.9, 6.1, "cars", (2, 0)), (15.2, 17.7, 0, "foot", (0, 0))]
+    elif was == "galata":  # trams in the middle, three lanes either side of them, and room for the anglers
+        b.strips = [(-20.6, -14.6, .17, "foot", (0, 0)), (-14.3, -3.9, 0, "cars", (0, 3)), (-3.5, 3.5, 0, "rail", (1, 1)), (3.9, 14.3, 0, "cars", (3, 0)), (14.6, 20.6, .17, "foot", (0, 0))]
     if b.strips:
         north = b.c[-1][1] < b.c[0][1]
         if north == (was != "brooklyn"):  # drawn the other way
             b.strips = [(-v1, -v0, up, use, (back, on)) for v0, v1, up, use, (on, back) in b.strips[::-1]]
 
 
-MAKE = {"tower bridge": tower_bridge}
+def _galata(M, b, where, rng):
+    from .galata import galata
+    galata(M, b, where, rng)
+
+
+MAKE = {"tower bridge": tower_bridge, "galata": _galata}
