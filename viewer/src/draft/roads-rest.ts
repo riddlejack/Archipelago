@@ -128,7 +128,7 @@ export function rest(k: Kerbs, bare: Way[], habit: Habit, sq: { at: number[]; in
     for (const f of [e + POINT, e - POINT]) {
       if (f < first * POINT || f >= (first + many) * POINT) continue;
       const step = (k.p[f + 1] - k.p[e + 1]) * k.p[e + 2] - (k.p[f] - k.p[e]) * k.p[e + 3], t = Math.abs(step) < 0.05 ? -1 : along / step;
-      if (t > -0.02 && t < 1.02 && k.p[e + 2] * k.p[f + 2] + k.p[e + 3] * k.p[f + 3] > 0.98) best = [dx * k.p[e + 2] + dz * k.p[e + 3] - (k.p[e + 4] + (k.p[f + 4] - k.p[e + 4]) * t), spots[o][3]];
+      if (t > -0.3 && t < 1.3 && k.p[e + 2] * k.p[f + 2] + k.p[e + 3] * k.p[f + 3] > 0.98) best = [dx * k.p[e + 2] + dz * k.p[e + 3] - (k.p[e + 4] + (k.p[f + 4] - k.p[e + 4]) * t), spots[o][3]];
     }
     return best;
   };
