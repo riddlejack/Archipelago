@@ -644,6 +644,10 @@ class Town:
                         h = (34, 48, 62, 78, 95, 115, 140, 180)[j]
                         self.house("centre", -110 + 32 * j, -255, min(w, 26), 22, height=float(h), num_floors=round(h / 3.4), **({"class": "office", "subtype": "commercial"} if j in (1, 4, 6) else {"class": "apartments", "subtype": "residential"}))
                     continue
+                if self.main and (i, k) in ((1, 1), (2, 2)):  # the old blocks of brick, shops below, that every American downtown grew out of
+                    for z, side in ((z1, -1), (z0, 1)):
+                        self._main_street(x0, x1, z, side, (2, 2, 3, 3, 4, 5) if big else (1, 2, 2, 3))
+                    continue
                 if (i, k) == (2, 1):
                     self.block("centre", x0, z0, x1, z1, (16, 26), (13, 17), num_floors=up(*floors, .8))
                     continue
@@ -717,12 +721,12 @@ class Town:
         self._country()
         self._furnish(30)
 
-    def _main_street(self, x0: float, x1: float, z: float, side: int):
+    def _main_street(self, x0: float, x1: float, z: float, side: int, floors: tuple = (1, 2, 2, 2, 3)):
         """The shops of an American town, however small it is: wall to wall, deep and narrow, two floors of brick or one, behind a cornice."""
         r, u = self.rng, x0
         while u < x1 - 5:
             w, d = min(float(r.uniform(6.2, 9.5)), x1 - u), float(r.uniform(17, 26))
-            self.house("centre", u + w / 2, z + side * d / 2, w, d, 0 if side > 0 else math.pi, num_floors=int(r.choice([1, 2, 2, 2, 3])), **{"class": "retail", "subtype": "commercial"})
+            self.house("centre", u + w / 2, z + side * d / 2, w, d, 0 if side > 0 else math.pi, num_floors=int(r.choice(floors)), **{"class": "retail", "subtype": "commercial"})
             self.doors.append((u + w / 2, z + side * 1.0))
             u += w
 
