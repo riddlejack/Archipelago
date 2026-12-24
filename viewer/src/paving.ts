@@ -129,7 +129,7 @@ export class Paving {
         const paint = POINT > 11 ? PAINTED[P[o + 11]] : null, [cr, cg, cb] = paint ?? [kr, kg, kb];
         for (const e of [o, q]) {
           const x = P[e], z = P[e + 1], nx = P[e + 2], nz = P[e + 3], wide = P[e + 4], high = P[e + 5], s = P[e + 6], wall = P[e + 7], full = P[e + 10];
-          const end = Math.max(wide, STONE + 0.1), open = wall > 0.5 ? end : Math.max(STONE + 0.05, end - (flat ? 0.05 : 0.5)); // (stones that lie level with the tar beside them go down into it only at their very edge)
+          const end = Math.max(wide, STONE + 0.1), open = wall > 0.5 ? end : Math.max(STONE + 0.05, end - (flat ? 0.015 : 0.5)); // (stones that lie level with the tar beside them go down into it only at their very edge)
           // the ground's own lie here, which the pavement keeps
           const slope = (ax: number, az: number): number => (ground.height(x + nx * 0.3 + ax, z + nz * 0.3 + az) - ground.height(x + nx * 0.3 - ax, z + nz * 0.3 - az)) / 1.6;
           const ux = -slope(0.8, 0), uz = -slope(0, 0.8), l = Math.hypot(ux, 1, uz);
@@ -153,7 +153,7 @@ export class Paving {
           put(0.015, high, 2); put(STONE, high, 2);
           const foot = let_ ? Math.min(RAMP, open) : STONE;
           for (let m = 0; m <= more; m++) { const off = let_ && m === 0 ? STONE : foot + ((open - foot) * (m - let_)) / Math.max(1, more - let_); put(off, top(off) - (m ? 0 : 0.004), 3); }
-          put(open, top(open), 3); put(end, wall > 0.5 ? top(end) : -0.05, 3);
+          put(open, top(open), 3); put(end, wall > 0.5 ? top(end) : flat ? top(end) - 0.02 : -0.05, 3);
         }
         // strips between the two rows; the last is nothing where a wall ends it
         for (const k of [...(flat ? [] : bare ? [2, 4] : [0, 2, 4]), ...Array.from({ length: more }, (_, m) => 6 + m), 7 + more]) t.index.push(base + k, base + k + row, base + k + 1, base + k + 1, base + k + row, base + k + row + 1);
