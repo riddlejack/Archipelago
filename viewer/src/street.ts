@@ -174,7 +174,7 @@ export class Street {
     s.roads = roads;
     const first = arrival(doc), pick = picker(doc), rails = doc.trams?.tracks.length ? ((walls = wallsOf(doc.rings[0], plan, buildings, (x, z) => terrain.height(x, z))), new Trams(doc, sky, roads, (x, z, by) => s.footing(x, z, by), walls, [...doc.photos.map((p): [number, number] => [p.pose.position[0], p.pose.position[2]]), ...(doc.stands ?? []).map(([x, z]): [number, number] => [x, z]), [0, 0]])) : null, room = parking(roads, terrain, pick).filter((p) => !rails?.fouls(p.x, p.z, p.wid) && !first(p.x, p.z, 2.2)), hired = stations(doc, roads, room), slots = room.filter((p) => !hired.gone.has(p)), rows = new Rows(cc, roads, terrain, plan), bikes = rows.taken(slots);
     // from a view somebody chose the street right ahead is clear for the first moment
-    const v = doc.photos.length ? undefined : doc.views?.find((q) => q.told || q.score === undefined), a = ((v?.yaw ?? 0) * Math.PI) / 180, opening = v ? { x: v.x + Math.sin(a) * 12, z: v.z - Math.cos(a) * 12, r: 10, dx: Math.sin(a), dz: -Math.cos(a) } : null;
+    const v = doc.photos.length ? undefined : (doc.views?.find((q) => q.told || q.score === undefined) ?? doc.views?.[0]), a = ((v?.yaw ?? 0) * Math.PI) / 180, opening = v ? { x: v.x + Math.sin(a) * 12, z: v.z - Math.cos(a) * 12, r: 10, dx: Math.sin(a), dz: -Math.cos(a) } : null;
     s.start = () => {
       for (const c of roads.crosses) c.on = c.want = c.cars = c.patience = 0;
       s.traffic = new Traffic(roads, plan, s.now, pick, { weekend: [0, 6].includes(new Date(at.getTime() + doc.time.offset_h * 3.6e6).getUTCDay()), riding: s.riding, quiet: s.quiet, opening });
@@ -401,7 +401,8 @@ export class Street {
     this.walkers.fresh = (!this.rider && (this.eyes.find((v) => Math.hypot(v.x - x, v.z - z) < 1.5) ?? (up > 12 ? this.eyes[0] : null))) || null;
     for (const n = want(); this.k < n; this.k++) {
       const t = this.t0 + (this.k + 1) * HALF, half = (this.k & 1) as 0 | 1;
-      if (this.k === WARM * 2 && this.t0 < 0) this.walkers.makeWay();
+      // (the long strides before anybody looks take some of them over the edge of what is kept clear)
+      if (this.k === WARM * 2 && (this.t0 < 0 || this.walkers.fresh)) this.walkers.makeWay();
       const feet = this.traffic.feet;
       this.walkers.warming = !!camera && this.k < WARM * 2 - 12; // (the last steps are as short as those to come)
       this.walkers.step(t, half);

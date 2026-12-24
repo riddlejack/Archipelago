@@ -69,9 +69,9 @@ def _ring(c, d, r: float, fine: bool) -> list:
     return [(c[0] + r * (a * d[0] + b * n[0]), c[1] + r * (a * d[1] + b * n[1])) for a, b in q]
 
 
-def _bud(M, c, d, r: float, y0: float, y1: float, kind, fine: bool) -> None:
+def _bud(M, c, d, r: float, y0: float, y1: float, kind, fine: bool, body: float = .72) -> None:
     """The tower: rows of mouldings that draw in, a ringed cone on it, and a gilded umbrella at the tip."""
-    body = y0 + (y1 - y0) * .72
+    body = y0 + (y1 - y0) * body
     t = np.linspace(0, 1, 15 if fine else 6)
     P = np.array(BUD)
     wide = np.interp(t * P[-1, 1], P[:, 1], P[:, 0]) * r
@@ -160,7 +160,18 @@ def raise_temple(j, M, rng) -> tuple[float, bool, bool]:
                 f = o.at(a, e, 0, deep)
                 o.opening(M, f, e, l / 2, w, g + .1, g + h, 2, HOLE, frame=.16 * w ** .6, proud=.14, sill=False, fine=fine)
                 _flame(M, f, e, l / 2, w * 1.9, g + h * 1.12, block * .52, .30, kind)
-            m = int(l / max(3.2, .55 * r))
+            if two:  # the great ones have flat pillars all along, and two rows of windows between them under flames of their own
+                m = max(int(l / 4.2), 1)
+                bays = [v for v in range(m) if abs(l * (v + .5) / m - l / 2) > .30 * r]
+                for v in range(m + 1):
+                    if abs((u := min(max(l * v / m, .5), l - .5)) - l / 2) > .22 * r:
+                        o.slab(M, [o.at(a, e, u - .42), o.at(a, e, u - .42, .24), o.at(a, e, u + .42, .24), o.at(a, e, u + .42)], y0, g + block * .80, kind)
+                for v in bays:
+                    u = l * (v + .5) / m
+                    for low, high, wide in ((.20, .38, 1.15), (.54, .67, .9)):
+                        o.opening(M, a, e, u, wide, g + block * low, g + block * high, 2, HOLE, frame=.2, proud=.12, sill=True, fine=fine)
+                        _flame(M, a, e, u, wide * 2.1, g + block * high + .2, block * .085, .16, kind)
+            m = 0 if two else int(l / max(3.2, .55 * r))
             for v in range(m if r > 4 else 0):
                 u = l * (v + .5) / m
                 if abs(u - l / 2) > .62 * r:
@@ -199,10 +210,13 @@ def raise_temple(j, M, rng) -> tuple[float, bool, bool]:
         y += high
         if two:
             for k in range(2):
-                q = o.square(c, d, a * (.64 - .07 * k))
+                q = o.square(c, d, a * (.60 - .12 * k))
                 o.slab(M, q, y - .3, y + .03 * H, kind)
                 for x, z in q if near else ():
                     _boll(M, (cx + (x - cx) * .92, cz + (z - cz) * .92), .05 * r, y + .03 * H, y + .03 * H + .2 * r, kind, False)
                 y += .03 * H
-        _bud(M, c, d, a * (.46 if two else .52), y - .05, g + H, tower, near)
+        if two:  # (Ananda's gilded tower is a sixth as wide as its body, and more than half of it is needle)
+            _bud(M, c, d, a * .30, y - .05, g + H, tower, near, .52)
+        else:
+            _bud(M, c, d, a * .52, y - .05, g + H, tower, near)
     return g + H, False, True

@@ -1105,6 +1105,48 @@ def _above(j, M, blocks, main, rng):
         for b in sorted(main, key=lambda b: -b.poly.area):
             if b.kind not in (FLAT, roofs.MANSARD):
                 _gabled(j, M, b, main, put)
+    if j.tags.get("railway") and main:
+        for c, r, turn in round_corners(j.poly):  # a turret's own roof: eight steep sides to a needle
+            foot = [c + r * np.array([math.cos(turn + k * math.pi / 4), math.sin(turn + k * math.pi / 4)]) for k in range(8)]
+            within = [b for b in main if b.kind != FLAT and shapely.dwithin(b.poly, shapely.Point(*c), r)]
+            if not within:
+                continue
+            near_by = [float(b.top(*(c + (q - c) * .9))) for q in foot for b in within if shapely.contains_xy(b.poly, *(c + (q - c) * .9))]
+            y = float(np.percentile(near_by, 15)) - .3 if near_by else j.ground + j.height
+            tip = y + 2.5 * r
+            for a, b in zip(foot, foot[1:] + foot[:1]):
+                n = (a + b) / 2 - c
+                n = n / math.hypot(*n)
+                M.face([(a[0], y, a[1]), (c[0], tip, c[1]), (b[0], y, b[1])], (float(n[0]) * .92, .37, float(n[1]) * .92), PITCHED)
+            M.turned(c, [(.16, tip - .5), (.12, tip + .3), (.34, tip + .7), (.12, tip + 1.1), (.05, tip + 2.6), (0, tip + 2.6)], 8, TRIM)
+
+
+def round_corners(poly) -> list[tuple[np.ndarray, float, float]]:
+    """Where an outline swells into a turret, most of a circle or an octagon in short sides: (its middle, its radius, the bearing of a corner)."""
+    ring = shapely.geometry.polygon.orient(poly).simplify(.25).exterior
+    r = np.asarray(ring.coords)[:-1, :2]
+    n = len(r)
+    d = np.roll(r, -1, 0) - r  # the side that leaves each corner
+    L = np.hypot(d[:, 0], d[:, 1])
+    was = np.roll(d, 1, 0)
+    bend = np.degrees(np.arctan2(was[:, 0] * d[:, 1] - was[:, 1] * d[:, 0], (was * d).sum(1)))
+    good = (bend > 15) & (bend < 62)
+    if n < 6 or good.all():
+        return []  # (all round: a tower of its own)
+    out, start = [], int(np.argmin(good))
+    run: list[int] = []
+    for k in [*((start + i) % n for i in range(n)), start]:
+        if good[k] and (not run or L[run[-1]] < 9):
+            run.append(k)
+            continue
+        if len(run) >= 3 and bend[run].sum() > 125:
+            p = r[run]
+            (x, z, q), *_ = np.linalg.lstsq(np.c_[2 * p, np.ones(len(p))], (p * p).sum(1), rcond=None)
+            c, size = np.array([x, z]), math.sqrt(max(q + x * x + z * z, 0))
+            if 2.2 < size < 9.5 and np.abs(np.hypot(*(p - c).T) - size).max() < .18 * size:
+                out.append((c, size * 1.05, math.atan2(*(p[len(p) // 2] - c)[::-1])))
+        run = [k] if good[k] else []
+    return out
 
 
 def _gabled(j, M, b, main, put):
@@ -1446,9 +1488,7 @@ def _apart(w, raw, marks) -> list[tuple[dict, object, bool]]:
             rest = poly.difference(shapely.union_all(low)) if low else poly
             if rest.area > .25 * poly.area:
                 bare = {k: v for k, v in p.items() if k != "parts"}
-                if not landmarks.civic(p) and (bell := next((q for q, g in sub if clock(q, g)), None)):  # the hall a belfry stands on was built with it: a few tall floors of the same stone under a steep roof
-                    bare.update({"castle": True, "range": True, "roof_shape": bare.get("roof_shape") or "hipped", "height": max(bare.get("height") or 0, 15.5), "num_floors": None},
-                                **{k: bell[k] for k in ("facade_color", "facade_material") if bell.get(k) and not bare.get(k)})
+                bare.update(landmarks.beneath(p, next((q for q, g in sub if clock(q, g)), None)))
                 on = [g for q, g in sub if (q.get("min_height") or 0) > .8 * (p.get("height") or 1e9)]
                 if on and shapely.union_all(on).area > .5 * poly.area:  # the shaft of Prague's town hall: its gallery and its roof are drawn as parts, and stand on it
                     bare["roof_shape"] = "flat"
@@ -1563,8 +1603,9 @@ def _relief(w, poly) -> np.ndarray:
     return np.column_stack([x, z, w.height(x, z)])
 
 
-def _surroundings(w, near: list[tuple[object, float]]) -> list[np.ndarray]:
-    """For every edge of every near outline: which way it faces, how high a neighbour stands against it, and the ground at its ends."""
+def _surroundings(w, near: list[tuple[object, float]], airy: np.ndarray | None = None) -> list[np.ndarray]:
+    """For every edge of every near outline: which way it faces, how high a neighbour stands against it, and the ground at its ends.
+    `airy`: which of them are roofs on posts. One sees the street from under them, so they hide no front (a covered walk by Cologne's cathedral had blinded a row of houses)."""
     from . import surface
     R = [np.concatenate(rings(p)) for p, _ in near]
     D = []
@@ -1578,7 +1619,10 @@ def _surroundings(w, near: list[tuple[object, float]]) -> list[np.ndarray]:
     N = np.column_stack([-d[:, 1], d[:, 0]]) / L[:, None]
     mid = (A + B) / 2
     tops = np.array([t for _, t in near])
-    tree = shapely.STRtree([p for p, _ in near])
+    solid = np.array([p for p, _ in near], dtype=object)
+    if airy is not None and airy.any():
+        solid[airy] = shapely.Polygon()
+    tree = shapely.STRtree(solid)
     beside = np.full(len(A), 1e9)
     for s in (0.25, 0.5, 0.75):  # a neighbour counts where it covers the whole edge
         q = shapely.points(A + d * s + N * 0.7)
@@ -1659,14 +1703,16 @@ def _bridges_own(w) -> list:
 
 def _once_each(raw: list) -> list:
     """The map sometimes draws a cathedral's tower a second time, as a building of its own within the cathedral. The church has raised it already."""
-    great = [r[1] for r in raw if r[0].get("what") == "church" and r[1].area > 1200]
+    great = [r for r in raw if (r[0].get("what") == "church" or r[0].get("class") in ("cathedral", "basilica")) and r[1].area > 1200]
     if not great:
         return raw
-    tree = shapely.STRtree(great)
-    within = lambda g: any(great[k].area > 3 * g.area and great[k].intersection(g).area > .7 * g.area for k in tree.query(g, predicate="intersects"))
+    tree = shapely.STRtree([q[1] for q in great])
+    # (what a cathedral taken apart is made of are its own parts, and no second tower)
+    others = lambda r, k: great[k] is not r and not (r[0].get("part") and great[k][0].get("what") != "church")
+    within = lambda r: any(others(r, k) and great[k][1].area > 3 * r[1].area and great[k][1].intersection(r[1]).area > .7 * r[1].area for k in tree.query(r[1], predicate="intersects"))
     # (or its outline is cut out of the cathedral's: Cologne's north tower, which goes by nothing but that name)
-    beside = lambda r: (r[0].get("what") in ("church", "bell tower") or r[0].get("class") in (None, "tower", "cathedral", "church") and (r[0].get("height") or 0) > 45) and any(great[k].area > 6 * r[1].area and great[k].distance(r[1]) < 1 and great[k].convex_hull.buffer(2).contains(r[1].centroid) for k in tree.query(r[1], predicate="dwithin", distance=1))
-    return [r for r in raw if not within(r[1]) and not beside(r)]
+    beside = lambda r: (r[0].get("what") in ("church", "bell tower") or r[0].get("class") in (None, "tower", "cathedral", "church") and (r[0].get("height") or 0) > 45) and any(others(r, k) and great[k][1].area > 6 * r[1].area and great[k][1].distance(r[1]) < 1 and great[k][1].convex_hull.buffer(2).contains(r[1].centroid) for k in tree.query(r[1], predicate="dwithin", distance=1))
+    return [r for r in raw if not within(r) and not beside(r)]
 
 
 def _renumbered(pairs, before: list, after: list) -> np.ndarray:
@@ -1953,7 +1999,7 @@ def raise_all(w, log) -> None:
     palazzi.tell(w, jobs)
     close = [i for i, j in enumerate(jobs) if j.near and not j.tags.get("thing")]
     if close:
-        for i, e in zip(close, _surroundings(w, [(jobs[i].poly, jobs[i].ground + jobs[i].height) for i in close])):
+        for i, e in zip(close, _surroundings(w, [(jobs[i].poly, jobs[i].ground + jobs[i].height) for i in close], np.array([jobs[i].tags.get("class") in ("roof", "carport") for i in close]))):
             jobs[i].edges = e
     if faced := tract.fit(w, jobs, keys):
         w.note("bricks on the fronts of subdivision houses", "invented", "", f"{faced:,}, before the ground floor only, as so many there have them")

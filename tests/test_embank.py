@@ -606,3 +606,35 @@ def test_no_bank_of_rock_between_a_house_and_its_pavement_in_a_hill_town(monkeyp
     assert w.ground[0][front].max() < .4 and w.data["survey"][front].max() < .4
     assert w.ground[0][(x > 13) & (abs(z) < 30)].min() > 3 and (w.ground[0][abs(z) > 52] == ground[abs(z) > 52]).all()
     assert (of(.4).ground[0] == ground).all()  # a village on a crag keeps its rock
+
+
+def test_the_pavement_runs_on_over_a_ramp_to_a_garage_and_a_sunken_street_stays(monkeypatch):
+    from photocopy import folk
+    g = Grid(64, 128)
+    x, z = g.centres()
+    ground = np.full(x.shape, 8., np.float32)
+    ramp, sunken = (abs(x + 30) < 3) & (abs(z) < 12), (abs(x - 30) < 3.5) & (abs(z) < 50)
+    ground[ramp], ground[sunken] = 5, 6
+    ways = [Feature(shapely.LineString([(a, -60), (a, 60)]), {"class": c, "subtype": "road", "width": 7}) for a, c in ((-22, "residential"), (30, "residential"), (22, "footway"))]
+    def of(town):
+        monkeypatch.setattr(folk, "where", lambda w: SimpleNamespace(town=town))
+        w = SimpleNamespace(grids=[g], ground=[ground.copy()], note=lambda *a: None, data={"near": {"segment": ways, "building": [None]}, "survey": ground.copy()})
+        embank.pits(w)
+        return w
+    w = of(.9)
+    assert np.allclose(w.ground[0][ramp], 8) and np.allclose(w.data["survey"][ramp], 8)
+    assert np.allclose(w.ground[0][sunken], 6)
+    assert (of(.4).ground[0] == ground).all()
+
+
+def test_the_flagstones_behind_a_wall_reach_the_ground_though_it_stands_a_finger_higher():
+    w = SimpleNamespace(height=lambda x, z: np.where(np.asarray(z) > -1.6, 3.0, 5.03) + 0 * np.asarray(x))
+    line, top = np.array([[0., 0.], [10., 0.], [20., 0.]]), np.full(3, 5.)
+    for q in (line, line[::-1]):
+        broad, rear = embank._rear(w, q, top, .9)
+        if rear is not None and rear.max() > 5.02:
+            assert broad == embank.HIGH and np.allclose(rear, 5.05)
+            break
+    else:
+        raise AssertionError("the walk ends short of the ground")
+    assert embank._rear(w, line, top - 3, .9) == (.9, None) and embank._rear(w, line, top, 2.8) == (2.8, None)

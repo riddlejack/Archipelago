@@ -465,3 +465,12 @@ def test_a_kerb_goes_round_a_bend_and_not_from_corner_to_corner():
     round_ = (np.hypot(*p[1:-1].T) > 4) & (p[1:-1, 0] > .5) & (p[1:-1, 1] > 1)
     assert turn[round_].max() < 8 and np.median(turn[round_]) < 3
     assert abs(shapely.Polygon(ring).area - bend.area) < .01 * bend.area and (turn > 60).sum() >= 1  # what is a corner stays one
+
+
+def test_a_way_of_other_stone_is_cut_out_of_the_square_it_crosses():
+    w = SimpleNamespace(data={"grounds": [dict(geom=shapely.box(-3, -40, 3, 10), laid="stone", colour="#b9b4a8", along=None), dict(geom=shapely.box(50, 50, 60, 60), laid="sand", colour=None, along=None)]})
+    square = shapely.box(-20, -20, 20, 20)
+    out = paving._inlaid(w, [(square, paving.BLOCKS)])
+    way = [g for g, k in out if k == paving.MAPPED["stone"]]
+    assert len(way) == 1 and abs(way[0].area - 6 * 30) < 1e-6
+    assert abs(sum(g.area for g, _ in out) - square.area) < 1e-6 and not any(g.overlaps(way[0]) for g, k in out if k == paving.BLOCKS)

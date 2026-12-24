@@ -435,6 +435,8 @@ def _sheet(w, lip, foot, high, kind, ring, moved=False, part=None):
         y = V[near, :, 1]
         level = ndimage.gaussian_filter1d(ndimage.maximum_filter1d(y, 2 * int(np.ceil(reach(1.5))) + 1, axis=0, mode="nearest"), max(reach(2), .5), axis=0, mode="nearest")
         V[..., 1] += np.clip(level - y, 0, .4) * np.clip(1 - (y[:, :1] - y) / 5, 0, 1)
+    if ring == 0 and not part and wet.sum() > 3 and kind != "sometimes":
+        _one_brink(V, wet, way, c, drop)
     if wet.any():  # air gets into it and it spreads as it falls, most at its sides
         spread = .14 * (c - c[wet].mean())
         if part:  # but not where it goes on in the next piece
@@ -457,6 +459,46 @@ def _sheet(w, lip, foot, high, kind, ring, moved=False, part=None):
                 high=float(np.median(V[wet, 0, 1]) - np.median(ends[:, 1])), wide=float(wet.sum() / cols * wide), ring=ring, name=None, air=float(V[wet, :, 5].mean()), rows=rows)
 
 
+def _one_brink(V: np.ndarray, wet: np.ndarray, way: np.ndarray, c: np.ndarray, drop: float) -> None:
+    """The survey's cells let some strips bend over metres farther out than others. A river goes over in one line from bank to bank, and whoever looks
+    up at it sees each metre a strip reaches out as half a metre of height, a step against the sky. Here all bend over along one gentle curve,
+    and find their own way from there down."""
+    lip = V[np.arange(len(V)), np.argmax(V[:, :, 1] < np.median(V[wet, 0, 1]) - .5, 1)][:, [0, 2]]  # where each has just gone over
+    line = np.polynomial.Polynomial.fit(c[wet], (lip @ way)[wet], 2)(np.clip(c, c[wet].min(), c[wet].max()))
+    out = V[:, :, [0, 2]] @ way - line[:, None]
+    height = np.median(V[wet, :, 1], 0)
+    down = np.clip((height[0] - height) / max(.35 * drop, 1), 0, 1)
+    here = 1 - down * down * (3 - 2 * down)
+    by = np.clip(np.median(out[wet], 0) - out, -4, 4) * here
+    V[..., 0] += way[0] * by
+    V[..., 2] += way[1] * by
+    for k in (1, 4):
+        V[..., k] += np.clip(np.median(V[wet, :, k], 0) - V[..., k], -2, 2) * here
+    V[..., 4] = np.maximum.accumulate(V[..., 4], 1)
+    # toward either bank it is shallower, and slips in under the edge of the rock instead of ending in a corner above it
+    shore = np.minimum(np.abs(c - c[wet].min()), np.abs(c - c[wet].max())) / max(np.ptp(c[wet]), 1)
+    V[..., 1] -= np.where(wet, .8 * np.clip(1 - shore / .16, 0, 1) ** 1.5, .8)[:, None] * here
+
+
+def _even(one: dict) -> None:
+    """Each strip of a sheet keeps clear of the rock behind it for itself, so one over a hollow hangs metres behind its neighbours, and the sheet has a
+    fold there that is seen from its edge, as a black slit. What goes over a great fall is metres deep and falls as one: here each strip goes by those
+    a few metres to either side of it, and most by the ones that reach farthest out."""
+    V, way = one["verts"].reshape(-1, one["rows"], 8), np.asarray(one["way"], float)
+    from_brink, brink = (V[:, :, :3] - V[:, :1, :3]).astype(float), V[:, 0][:, [0, 2]]
+    out = from_brink[:, :, [0, 2]] @ way
+    # (a block at the foot throws out a strip or two that land on it by ten metres and more: that would be a fold too)
+    most = ndimage.median_filter(out, (min(9, len(V)), 1), mode="mirror") + 2
+    from_brink[:, :, [0, 2]] -= np.maximum(out - most, 0)[:, :, None] * way
+    out = np.minimum(out, most)[:, one["rows"] // 2:].mean(1)
+    far = np.hypot(*(brink[:, None] - brink[None]).transpose(2, 0, 1))
+    # The seconds it has fallen go evenly along it too: where they jump from one strip to the next its pattern is sheared to a gray smear.
+    when, near = ndimage.median_filter(V[:, :, 4].astype(float), (min(7, len(V)), 1), mode="mirror"), np.exp(-(far / 5) ** 2)
+    V[:, :, 4] = near @ when / near.sum(1, keepdims=True)
+    much = np.exp(-(far / 6) ** 2 + (out - out.max())[None] / 2)
+    V[:, :, :3] = V[:, :1, :3] + np.einsum("ij,jrk->irk", much / much.sum(1, keepdims=True), from_brink).astype(np.float32)
+
+
 def _close(one: dict, other: dict) -> None:
     """Two pieces of one great fall that lie side by side: each was let go by itself, over rock of its own, so they part or cross lower down. Here the
     strips at the seam meet halfway, and those within ten metres of it go along."""
@@ -474,6 +516,23 @@ def _close(one: dict, other: dict) -> None:
 
 
 OVER = .45  # seconds on the clock of all water when it goes over the brink
+
+
+def _join(pieces: list) -> None:
+    for one in pieces:
+        if one is not None:
+            _even(one)
+    for one, other in zip(pieces, pieces[1:]):
+        if one is not None and other is not None:
+            _close(one, other)
+
+
+def whole(over: list[dict], verts: list[np.ndarray]) -> list[np.ndarray]:
+    """The sheets once each has been moved clear of the rock by itself (stand_clear): the pieces of a great fall are joined again."""
+    out = [dict(f, verts=np.array(v)) for f, v in zip(over, verts)]
+    for long in {f["great"] for f in over if f.get("great")}:
+        _join([q for q in out if q.get("great") == long])
+    return [q["verts"] for q in out]
 
 
 def _from_the_brink(V: np.ndarray, wet: np.ndarray, wide: float) -> np.ndarray:
@@ -497,9 +556,7 @@ def find(w, bodies) -> list[dict]:
     for b in w.data.get("great") or []:
         parts = _pieces(b)
         got = [_sheet(w, p["lip"], p["lip"] + p["way"] * .5 * b["high"], b["high"], "river", b["ring"], part=p) for p in parts]
-        for one, other in zip(got, got[1:]):
-            if one is not None and other is not None:
-                _close(one, other)
+        _join(got)
         got = [dict(f, flow=1.0, known=True, great=round(b["long"]), heart=round(math.sin(math.pi * (p["start"] + .5 * p["wide"]) / b["long"]) * min(1, b["long"] / 600), 2)) for f, p in zip(got, parts) if f is not None and f["high"] > 6]
         if got:
             great.append(shapely.LineString(b["line"]))
@@ -616,6 +673,22 @@ def stand_clear(verts: np.ndarray, way, rock: np.ndarray, most: float = 9.0) -> 
     q[..., 0] += way[0] * need
     q[..., 2] += way[1] * need
     return V
+
+
+def above(w, r: int) -> np.ndarray:
+    """How hard a great river tumbles on its last few hundred metres, 0 to 1 on ring `r`. The survey saw spray there, or a surface laid flat by whoever
+    cleaned it, and says it lies still; but it gathers speed toward its brink over ledge after ledge, and only the last of it is deep and smooth."""
+    x, z = w.grids[r].centres()
+    out = np.zeros(np.broadcast(x, z).shape)
+    for f in w.data.get("falls") or []:
+        if not f.get("great"):
+            continue
+        brink, way = f["verts"].reshape(-1, f["rows"], 8)[:, 0], np.asarray(f["way"], float)
+        a, b = x - brink[:, 0].mean(), z - brink[:, 2].mean()
+        back, aside = -(a * way[0] + b * way[1]), np.abs(b * way[0] - a * way[1])
+        far = np.hypot(np.maximum(aside - f["wide"] / 2, 0), back)
+        out = np.maximum(out, .75 * np.clip((back - 12) / 40, 0, 1) * np.clip((420 - far) / 120, 0, 1))
+    return out
 
 
 def gap(f: dict):

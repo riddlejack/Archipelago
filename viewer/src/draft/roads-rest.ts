@@ -53,6 +53,17 @@ export function rest(k: Kerbs, bare: Way[], habit: Habit, sq: { at: number[]; in
   }
   const runOf = (o: number, x: number, z: number): number => (o >= 0 ? spots[o][3] : Math.max(Math.abs(x), Math.abs(z)) < OPEN ? open : -1);
   const yard = (o: number): boolean => of[o] === PAVING && !solid[o] && !walk[o] && !own[o];
+  // (a scrap of a square metre right at a kerb is the pavement's, which a corner folds there: no yard)
+  const scraps = new Set<number>();
+  for (const [first, many] of k.runs) for (let i = first; i < first + many; i++) {
+    const a = Math.round((k.p[i * POINT] + half) * cells), b = Math.round((k.p[i * POINT + 1] + half) * cells);
+    for (let q = Math.max(3, b - 3); q <= Math.min(n - 4, b + 3); q++) for (let p = Math.max(3, a - 3); p <= Math.min(n - 4, a + 3); p++) if (yard(q * n + p)) scraps.add(q * n + p);
+  }
+  // (and one beside a drive or a path is left over from its edge)
+  for (let o = 3 * n; o < n * (n - 3); o++) if (own[o] === 65535) for (const q of [o - 1, o + 1, o - n, o + n, o - 2, o + 2, o - 2 * n, o + 2 * n]) if (yard(q)) scraps.add(q);
+  const whole = (o: number): boolean => { for (let q = 0; q < 3; q++) for (let p = 0; p < 3; p++) if (!yard(o + q * n + p)) return false; return true; };
+  const none = [...scraps].filter((o) => { for (let q = -2; q <= 0; q++) for (let p = -2; p <= 0; p++) if (whole(o + q * n + p)) return false; return true; });
+  for (const o of none) walk[o] = 1;
   // where the ground is covered at all; its edge, smoothed; and how far in one is from it
   const all = new Float32Array(n * n), deep = new Float32Array(n * n);
   for (let o = 0; o < n * n; o++) all[o] = deep[o] = of[o] === PAVING || solid[o] || walk[o] || own[o] ? 1 : 0;

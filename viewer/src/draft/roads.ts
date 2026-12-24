@@ -10,9 +10,9 @@ import type { RoadLook, TrafficLook } from '../road-doc';
 import { dice, told, type Files, type Part, type Plot, type Shape, wiresOf } from './plot';
 import { decks, settle, slim, spans, wetness } from './roads-decks';
 import { Field, contours, fill } from './roads-field';
-import { COBBLE, PAVING, area, even, level, madeOf, surface } from './roads-ground';
+import { COBBLE, GRAVEL, PAVING, area, even, level, madeOf, surface } from './roads-ground';
 import { LAID, POINT, SETTS, STONE, TAR, bareStone, greens, joints, kerbed, kerbs, lanes, pave, ramps, setts, squares, type Kerbs, pick } from './roads-kerbs';
-import { CARRIAGE, Files as Filed, type Habit, Houses, LOOSE, Line, WALK, habit, knotsOf, lengthOf, roadsOf, section, waysOf, type Road, type Way, trimmed } from './roads-net';
+import { CARRIAGE, Files as Filed, type Habit, Houses, LOOSE, Line, WALK, habit, knotsOf, lengthOf, roadsOf, section, waysOf, type Road, type Way, crossovers, trimmed } from './roads-net';
 import { markings } from './roads-paint';
 import { fronts, type Fronts } from './fronts';
 import { evened, flush, rest } from './roads-rest';
@@ -50,6 +50,11 @@ export async function roads(plot: Plot): Promise<Roads> {
   const houses = new Houses(plot.map.building ?? [], plot.reach), wet = wetness(plot, HALF), all = trimmed(roadsOf(plot, houses, HALF));
   for (const w of plot.shore?.walls ?? []) for (let i = 0; i + 1 < w.p.length; i++) { const [a, b, c, d] = [0, 1].flatMap((k) => [w.p[i + k][0] + w.n[i + k][0] * 1.3, w.p[i + k][1] + w.n[i + k][1] * 1.3]); houses.edges.put([a, b, c, d], Math.min(a, c), Math.min(b, d), Math.max(a, c), Math.max(b, d)); }
   settle(all, plot, wet);
+  // (gravel within a stone's throw of a stream is drawn as what the stream has laid there: an alley in a town is no river bed)
+  if (plot.living !== 'country') for (const r of all) if (!r.rail && madeOf(r) === GRAVEL) {
+    const l = new Line(r.p), n = Math.max(1, Math.round(l.length / 15));
+    if (Array.from({ length: n + 1 }, (_, i) => l.at((l.length * i) / n)).some(([x, z]) => [15, 40, 70].some((d) => [0, 1, 2, 3, 4, 5, 6, 7].some((a) => wet(x + Math.cos(a * 0.785) * d, z + Math.sin(a * 0.785) * d))))) r.said = new Set(['dirt', ...r.said]);
+  }
   if (plot.living === 'city') for (const r of all) if (/^(footway|steps|path)$/.test(r.cls) && !r.sub && !r.up && !r.deep) { // an alley, if walls stand close on both sides of most of it
     const l = new Line(r.p), n = Math.max(1, Math.round(l.length / 6));
     let close = 0;
@@ -88,6 +93,8 @@ export async function roads(plot: Plot): Promise<Roads> {
     r.x = section(r, traffic, r.kerbed || !r.country, shops_);
   }
 
+  const over_ = crossovers(drive);
+
   // ---- ways, and the ground under them
   const ways = waysOf(drive, look), low = ways.filter((q) => !q.roads[0].r.up), high = ways.filter((q) => q.roads[0].r.up), knots = knotsOf(ways, HALF);
   const onFoot = waysOf(all.filter((r) => !r.up && !r.deep && !r.rail && (r.cls === 'pedestrian' || r.cls === 'steps' || r.alley)), look);
@@ -124,6 +131,9 @@ export async function roads(plot: Plot): Promise<Roads> {
   setts(said, H, HALF, K, (x, z, dx, dz) => met.at(x, z).reduce((most, q) => { const n = q.line.near(x, z), [ux, uz] = q.line.way(n.s); return Math.abs(ux * dx + uz * dz) < 0.75 ? Math.max(most, q.half - n.d) : most; }, 0));
   joints(K, houses);
   const drive_ = drives(plot, plot.yards ?? {}, field, K, sq, HALF, H.high, inside);
+  { const more = drives(plot, over_, field, K, sq, HALF, H.high, inside); drive_.mouths.push(...more.mouths); drive_.rings.push(...more.rings);
+    // (they are nobody's yard, to be laid once more)
+    for (const r of [...walked, ...drive_.rings]) fill([r], HALF, N, (j, a, b) => { for (let o = j * N + a; o <= j * N + b; o++) own[o] ||= 65535; }); }
 
   // ---- the tar, and what is painted on it
   const decked = [...tars, ...high];
@@ -234,10 +244,11 @@ export async function roads(plot: Plot): Promise<Roads> {
 function streets(all: Road[], plot: Plot, raised: Map<Road, (s: number) => number>): WorldDoc['streets'] {
   const out: WorldDoc['streets'] = [];
   for (const r of all) {
-    if (r.deep || r.rail || lengthOf(r.p) < 2.5) continue;
-    const l = new Line(r.p), up = raised.get(r), keep = new Set([0, l.length]);
+    const whole = r.whole ?? r; // (cars go on to the street, over the pavement)
+    if (r.deep || r.rail || lengthOf(whole.p) < 2.5) continue;
+    const l = new Line(whole.p), up = raised.get(r), keep = new Set([0, l.length]);
     if (r.up && !up) continue;
-    for (const j of r.joins) if (j.at > 0.5 && j.at < l.length - 0.5) keep.add(j.at);
+    for (const j of whole.joins) if (j.at > 0.5 && j.at < l.length - 0.5) keep.add(j.at);
     const thin = (i: number, j: number): void => {
       let far = 0.4, k = -1;
       const dx = l.x[j] - l.x[i], dz = l.z[j] - l.z[i], n = Math.hypot(dx, dz) || 1;

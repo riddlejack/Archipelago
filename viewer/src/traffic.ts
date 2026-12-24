@@ -177,7 +177,7 @@ export class Traffic {
   hush(q: Quiet | null): void {
     this.shut.clear();
     this.quiet = q;
-    const beside = (e: Eye): void => this.close({ x: e.x + (e.dx * NEAR) / 2, z: e.z + (e.dz * NEAR) / 2, r: NEAR / 2 }, (_p, great, path) => great && nearestOn(path, e.x, e.z).d < 9);
+    const beside = (e: Eye): void => this.close({ x: e.x + (e.dx * NEAR) / 2, z: e.z + (e.dz * NEAR) / 2, r: Math.hypot(NEAR / 2, 9) }, (_p, great, path) => great && nearestOn(path, e.x, e.z).d < 9);
     if (this.wary) beside(this.wary);
     for (const c of [...this.cars, ...this.riders]) c.plan.length = c.sure; // think again
     if (this.opening) {
@@ -217,7 +217,9 @@ export class Traffic {
         if (Math.hypot(this.f.x - q.x, this.f.z - q.z) < q.r + wide) { a = Math.min(a, s); b = s; }
         if (s >= p.len) break;
       }
-      if (b >= a) this.shut.set(p, [a, b]);
+      if (b < a) return;
+      const had = this.shut.get(p); // (more than one may ask for the same lane: whoever stands there, and the view they came for)
+      this.shut.set(p, had ? [Math.min(a, had[0]), Math.max(b, had[1])] : [a, b]);
     };
     for (const l of this.roads.lanes) {
       const on = nearestOn(l, q.x, q.z);

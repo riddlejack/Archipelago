@@ -337,9 +337,9 @@ def _scrolled(M, c, d, y, h, r, sides) -> None:
                 sheet(M, *((b, G) if float((g * G[:-1, 0]).sum()) > 0 else (b[:, ::-1], G)), TRIM)
 
 
-def column(M, c, y0, y1, r, order="corinthian", d=(1.0, 0.0), sides=None, start=0.0, sweep=TAU, fine=True, marble=False):
+def column(M, c, y0, y1, r, order="corinthian", d=(1.0, 0.0), sides=None, start=0.0, sweep=TAU, fine=True, marble=False, leaves=True):
     """A column with its base and capital. `r` is half the thickness at the foot. With a sweep of less than a whole turn it
-    is a column half sunk in a wall. `marble`: its shaft is of gray streaked marble, whatever the house is of."""
+    is a column half sunk in a wall. `marble`: its shaft is of gray streaked marble, whatever the house is of. `leaves`: its capital is carved, not only a bell."""
     n = sides or sides_for(r, fine)
     n = n if sweep > 6 else max(6, round(n * sweep / TAU))
     start = math.atan2(-d[0], d[1]) if sweep > 6 else start  # the seam of its stone goes to the back
@@ -356,7 +356,7 @@ def column(M, c, y0, y1, r, order="corinthian", d=(1.0, 0.0), sides=None, start=
         M.U[k:] = [(u, v + 300.0) for u, v in M.U[k:]]  # (the page knows it by how high it lies)
     if order == "corinthian":
         R = r * 0.86
-        size = "n" if fine and r > 0.8 and afford(M, "capitals", 15500, 140000) else "f" if (fine or r > 0.5) and afford(M, "capitals", 2510, 145000) else None
+        size = None if not leaves else "n" if fine and r > 0.8 and afford(M, "capitals", 15500, 140000) else "f" if (fine or r > 0.5) and afford(M, "capitals", 2510, 145000) else None
         if size:
             carved(M, size + "c", c, top, (-d[1], d[0]), (R, cap / 2.5, R))
             # the block the leaves are cut from: nobody sees through a capital
@@ -526,6 +526,32 @@ def painted(M, a, b, y0, y1, bays=1):
     (dx, dz), l = (b[0] - a[0], b[1] - a[1]), math.hypot(b[0] - a[0], b[1] - a[1])
     n = (-dz / l, 0.0, dx / l)
     M.face([(a[0], y0, a[1]), (b[0], y0, b[1]), (b[0], y1, b[1]), (a[0], y1, a[1])], n, SHEET, [(0.0, PAINTED), (10.0 * bays, PAINTED), (10.0 * bays, PAINTED + 10), (0.0, PAINTED + 10)])
+
+
+def dougong(M, a, b, y0, y1, reach=.9, step=1.25):
+    """The rows of brackets that carry the eaves there: in each cluster three arms one over the other, each reaching farther out and wider than the one below, blue by turns with green, and dark between them."""
+    l = math.dist(a, b)
+    d = np.array([b[0] - a[0], b[1] - a[1]]) / l
+    n, many, h = out(d), max(2, round(l / step)), (y1 - y0) / 3
+
+    def pane_(pts, m, tone):
+        M.face(pts, m, SHEET, [(tone + .01 * (k in (1, 2)), PAINTED + 5 + .01 * (k > 1)) for k in range(len(pts))])
+
+    def block(u, half, k0, k1, low, high, tone):
+        P = lambda x, y, k: (a[0] + d[0] * (u + x) + n[0] * k, y, a[1] + d[1] * (u + x) + n[1] * k)
+        pane_([P(-half, low, k1), P(half, low, k1), P(half, high, k1), P(-half, high, k1)], (n[0], 0.0, n[1]), tone)
+        for s in (-1, 1):
+            q = [P(s * half, low, k1), P(s * half, low, k0), P(s * half, high, k0), P(s * half, high, k1)]
+            pane_(q if s > 0 else q[::-1], (d[0] * s, 0.0, d[1] * s), tone)
+        pane_([P(-half, low, k0), P(half, low, k0), P(half, low, k1), P(-half, low, k1)], (0.0, -1.0, 0.0), tone)
+    pane_([(a[0], y0, a[1]), (b[0], y0, b[1]), (b[0], y1, b[1]), (a[0], y1, a[1])], (n[0], 0.0, n[1]), 1.5)
+    each = l / many
+    for i in range(many):
+        one, other = (1.5, 11.5) if i % 2 else (11.5, 1.5)  # (a spot of the sheet that is all blue, and one all green)
+        for k in range(3):
+            far, low = reach * (k + 1) / 3, y0 + h * k
+            block((i + .5) * each, .075, 0, far + .10, low, low + .62 * h, one)
+            block((i + .5) * each, each * (.24, .33, .41)[k], far - .13, far, low + .34 * h, low + h, other)
 
 
 def opening(M, a, d, u, w, y0, y1, arch=2, kind=HOLE, frame=0.18, proud=0.10, o=0.0, fine=True, sill=True, slats=0, hollow=False):

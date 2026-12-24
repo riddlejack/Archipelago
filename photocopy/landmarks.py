@@ -144,6 +144,14 @@ def clocked(p: dict, q: dict, g, cc: str = "") -> bool:
     return civic(p) or old and (bool(HALLS.search(p.get("name") or "")) or q.get("facade_material") in ("stone", "brick", "sandstone", "limestone")) and (p.get("height") or 0) < .5 * (q.get("height") or 0)
 
 
+def beneath(p: dict, bell: dict | None) -> dict:
+    """What the hall of a building p is like whose clock tower is `bell`: built with it, a few tall floors of the same stone under a steep roof. Bruges' had fronts of glass."""
+    if bell is None or civic(p):
+        return {}
+    return dict(castle=True, range=True, height=float(np.clip(p.get("height") or 0, 15.5, 19)), num_floors=None, roof_shape=p.get("roof_shape") if p.get("roof_shape") not in (None, "flat") else "hipped",
+                **{k: bell[k] for k in ("facade_color", "facade_material") if bell.get(k) and not p.get(k)})
+
+
 def civic(p: dict) -> bool:
     return p.get("subtype") in ("civic", "education") or p.get("class") in ("government", "townhall", "public", "civic", "courthouse", "university")
 
@@ -652,9 +660,18 @@ def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", l
         l, f = look(kin, {**p, "class": None}, where, 400, seed, cc, lat)
         if what in ("city wall", "castle tower", "ward wall", "ward turret") and f.skin == fa.ASHLAR and where not in ("arid", "caucasus"):  # what goes round a town was built by the mile, of stones as they came
             f = replace(f, skin=fa.ASHLAR if p.get("battlements") == "brackets" else fa.RUBBLE, **({"walls": (p["stone"],)} if p.get("stone") else {}))
+            if what.startswith("ward"):  # the wall of a castle on its crag is of the crag's stone, and as weathered: as pale as a new house it looked cut out of cardboard
+                f = replace(f, walls=tuple(_dulled(c) for c in f.walls), trim=tuple(_dulled(c, .72) for c in f.trim), stain=1.0)
         return replace(l, what=what), f
     sail = where in ("greece", "iberia", "balkans")
     return Look(what, tower="round", arch=2, cross="latin" if what == "obelisk" and where == "italy" else "none", portico=sail), f
+
+
+def _dulled(colour: str, by: float = .66) -> str:
+    """A stone's colour after centuries out in the rain: darker, and grayer."""
+    c = np.array([int(colour[i:i + 2], 16) for i in (1, 3, 5)], float)
+    c = (.75 * c + .25 * c.mean()) * by
+    return "#" + "".join(f"{round(v):02x}" for v in c)
 
 
 def _church(name, p, where, area, r, pick, F, cc, lat):

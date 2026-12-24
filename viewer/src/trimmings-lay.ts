@@ -1,7 +1,7 @@
 // What hangs on each wall, and where: read from the same rows the facade shader draws windows from, chosen by the
 // building's family, the country and the seed. Nothing here knows how any of it is drawn.
 import { ASPHALT } from './roads';
-import { SHOP_HIGH, bricked, BACK, FRONT, GARAGE, LANES, HOUSE, LOBBY, SHOPS, SHUT, SIDE, balconied, doorway, kept, lot, opening, readFacts, readWall, rollers, shutBy, shutLeaves, windowAt, type Facts, type Wall } from './openings';
+import { SHOP_HIGH, bricked, BACK, FRONT, GARAGE, LANES, HOUSE, LOBBY, SHOPS, SHUT, SIDE, balconied, bare, doorway, kept, lot, opening, readFacts, readWall, rollers, shutBy, shutLeaves, windowAt, type Facts, type Wall } from './openings';
 import { CUT, TILE } from './trimmings-shapes';
 import { STACKED, shown, stacked } from './signs';
 import { GHOSTS, asides, type Aside } from './sign-words';
@@ -654,7 +654,7 @@ export class Layout {
   /** Two leaves of slats to a window: folded back on the wall, or shut, with the lower half of some pushed out for air. */
   private shutters(bay: number, floor: number, u: number, y: number, ww: number, wh: number): void {
     const { w } = this, sw = Math.min(ww / 2, (w.bw - ww) / 2 - 0.05);
-    if (sw < 0.22) return;
+    if (sw < 0.22 || bare(w, bay, floor, this.shut)) return;
     const [left, right] = shutLeaves(w, bay, floor, this.shut);
     const c = this.shutterColor(bay, floor), high = wh + 0.06, foot = y - 0.03, reach = 62;
     const flap = left && right && wh > 1 && this.r(bay + 170, floor) < 0.4 ? 0.35 + this.r(bay + 171, floor) * 0.3 : 0, low = high * 0.44;
@@ -675,13 +675,13 @@ export class Layout {
     for (let k = 0; k < w.floors; k++) for (let i = 0; i < w.bays; i++) {
       if (got[(k + 1) * w.bays + i] !== 1 || !kept(w, i, k) || balconied(w, i, k) || bricked(w, i, k) || (i < 24 && (w.mask >> i) & 1)) continue;
       const o = windowAt(w, i, k, usual), y0 = w.first + k * w.storey, sw = Math.min(o.ww / 2, (w.bw - o.ww) / 2 - 0.05);
-      const c = this.shutterColor(i, k), shut = leaves ? shutLeaves(w, i, k, this.shut) : [false, false], span = o.sill + o.wh - 0.02;
+      const c = this.shutterColor(i, k), hung = leaves && !bare(w, i, k, this.shut), shut = hung ? shutLeaves(w, i, k, this.shut) : [false, false], span = o.sill + o.wh - 0.02;
       [-1, 1].forEach((e, j) => {
         const at = o.u + (e * o.ww) / 4, wide = o.ww / 2 - 0.012;
         if (shut[j]) this.put('box', at, y0 + 0.05, 0.004, wide, span, 0.036, c, SKIN.slats, reach);
         else {
           if (o.sill > 0.3) this.put('box', at, y0 + 0.05, 0, wide, o.sill - 0.03, 0.03, f.sash, SKIN.plain, reach);
-          if (leaves && sw >= 0.22) this.put('box', o.u + e * (o.ww / 2 + sw / 2 + 0.01), y0 + 0.05, 0.02 + this.r(i + 172 + e, k) * 0.04, sw - 0.02, span, 0.036, c, SKIN.slats, reach);
+          if (hung && sw >= 0.22) this.put('box', o.u + e * (o.ww / 2 + sw / 2 + 0.01), y0 + 0.05, 0.02 + this.r(i + 172 + e, k) * 0.04, sw - 0.02, span, 0.036, c, SKIN.slats, reach);
         }
       });
     }
