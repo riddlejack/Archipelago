@@ -177,3 +177,44 @@ def test_a_host_that_turns_us_away_is_left_in_peace(monkeypatch):
     shut: set = set()
     assert scout.pictures(None, [{}, {}], shut, wait=5) == [[], []]
     assert len(asked) == 3 and shut == {"commons"}
+
+
+# ------------------------------------------------------------------------------------------------ asked in words, and tried by a program of its own
+
+def test_every_kind_and_part_can_be_asked_for():
+    for k in (*earth.grammar(), *things.words()[1]):
+        said = earth.words(k)
+        assert len(said) > 40 and "object" not in said and "()" not in said, k
+    assert "floors: whole, between 1 and 40" in earth.words("wing")
+    assert "house|flats|work|shed.wall" in earth.words("fact")
+    with pytest.raises(earth.No):
+        earth.words("dragon")
+
+
+def test_a_try_goes_on_by_itself_and_is_found_again(tmp_path, monkeypatch, capsys):
+    from photocopy import place
+    f = tmp_path / "place.json"
+    f.write_text("{}")
+    a = NS(file=f, soft=True, photos=None, wait=0, at_it=False)
+    begun = []
+    monkeypatch.setattr(place.subprocess, "Popen", lambda *q, **k: begun.append(q) or NS(pid=1))
+    monkeypatch.setattr(look, "at_work", lambda note: note.is_file())
+    place.tried(a, tmp_path)
+    place.tried(a, tmp_path)
+    assert len(begun) == 1 and capsys.readouterr().out.count("still at it") == 2
+
+
+def test_a_picture_that_is_there_is_not_drawn_again(tmp_path):
+    n = []
+    shots = sketch.Shots.__new__(sketch.Shots)
+    shots.w, shots.folder, shots.mark = None, tmp_path, "one"
+    import photocopy.sketch as S
+    old, S.views = S.views, lambda w, cams: n.append(len(cams)) or [np.zeros((4, 4, 3), np.uint8) for _ in cams]
+    try:
+        cams = [sketch.lens((0, 0, 0, a, 0)) for a in (0, 90)]
+        shots.take(cams[:1])
+        shots.take(cams)
+        shots.take(cams)
+    finally:
+        S.views = old
+    assert n == [1, 1]

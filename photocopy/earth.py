@@ -275,6 +275,58 @@ def grammar() -> dict[str, tuple[dict, dict]]:
     }
 
 
+def _says(rule) -> str:
+    """What a word may be, in the words with which its own check turns something else away."""
+    def asked(v):
+        try:
+            rule(v)
+        except No as e:
+            return str(e)
+        except (TypeError, ValueError, AttributeError, KeyError, IndexError):
+            pass
+        return ""
+    say = asked(object())
+    if say.endswith("number"):
+        return re.sub(r"^has to lie", "whole," if "whole" in say else "", asked(10 ** 9)).strip() or "a number"
+    if m := re.fullmatch(r"is a list of (\d+)", say):
+        return f"[{m[1]} numbers] {re.sub('^has to lie ', 'the first ', asked([10 ** 9] * int(m[1])))}"
+    if say.startswith("is one of: True, False"):
+        return re.sub("^True, False", "true or false", say[11:])
+    return re.sub(r"^(is one of: |is |has to be )", "", say)
+
+
+def _short(names: list[str]) -> str:
+    """house.wall, flats.wall as house|flats.wall"""
+    rows: dict = {}
+    for n in names:
+        first, _, last = n.rpartition(".")
+        rows.setdefault(last, []).append(first)
+    out: dict = {}
+    for last, first in rows.items():
+        out.setdefault(tuple(first), []).append(last)
+    return ", ".join(f"{'|'.join(k)}.{'|'.join(v)}" for k, v in out.items())
+
+
+def words(of: str) -> str:
+    """Every word that a kind of touch, or a part of a thing, may have, and what each may be: made from the rules themselves."""
+    from . import things
+    said = lambda must, may, skip=(): [f"  {k}{'' if k in must else ' (if you like)'}: {_says(v)}" for k, v in {**must, **may}.items() if k not in skip]
+    if of == "fact":
+        rows: dict = {}
+        for name, rule in facts().items():
+            rows.setdefault(_says(rule), []).append(name)
+        return "\n".join(["one word, or a mix with shares such as {\"white\": 0.6, \"blue\": 0.4}", *(f"{_short(v)}: {k.replace('one of these, or a mix of them with their shares: ', '')}" for k, v in rows.items())])
+    if of == "thing":
+        return things.__doc__
+    if of in grammar():
+        return "\n".join([of, *said(*grammar()[of])])
+    anywhere, parts = things.words()
+    if of not in parts:
+        raise No(f"is one of: {', '.join([*grammar(), *parts])}")
+    told = re.search(rf"^    {of} .*?(?=^    [a-z]+ |^$)", things.__doc__, re.M | re.S)
+    return "\n".join([re.sub(r"\s+", " ", told[0]).strip() if told else of, *said(*parts[of]), "  and as for any part: of, colour, stones, turn, times"])
+
+
 def kind(t: dict) -> str | None:
     some = [k for k in grammar() if k in t]
     return some[0] if len(some) == 1 else None

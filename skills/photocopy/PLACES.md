@@ -4,16 +4,33 @@ Photocopy builds a first draft of anywhere on Earth by program. Some of what it 
 
 What you send is one file, `earth/CELL/NAME/place.json`. It holds words and numbers only: no pictures, no models, no code. Photocopy itself does the building.
 
-    pip install -e .                                                       # from the root of the repository; Python 3.11 or later
-    python -m photocopy place new 35.16905,-5.2612 --name Chefchaouen      # begins the file, or finds the one that is there
-    python -m photocopy make --at 35.16905,-5.2612 --out worlds/chef       # the place as it is now
-    python -m photocopy review worlds/chef --draw 3                        # what fills the view and is least sure, beside open photos
-      ... write touches into the file ...
-    python -m photocopy place check earth/n35w006/chefchaouen/place.json   # what is wrong with it, in plain words
-    python -m photocopy place try earth/n35w006/chefchaouen/place.json     # before-N.jpg and after-N.jpg, from where the judges will look
-    python -m photocopy place send earth/n35w006/chefchaouen/place.json    # asks first; see "Sending"
+## The way of working
 
-`try` takes ten minutes or more; without a graphics card add `--soft`, and allow an hour. Look at its pictures with your own eyes, beside photos, before you send anything. Two rounds of looking and correcting are usually enough.
+Nothing here needs you to read Photocopy's code or to write a script. If you are about to, look at `python -m photocopy place words` first: it is probably there.
+
+    pip install -e .                                                      # from the root of the repository; Python 3.11 or later
+    python -m photocopy place start 35.16905,-5.2612 --name Chefchaouen   # the file, the ten best known landmarks, their photos
+
+**1. Start.** `start` prints where the file is, and for each landmark its spot, its size, the `turn` its front has, and one sheet of open photos to look at. A first draft of each stands in `worlds/try-NAME/scout/`, measured from the map in the landmark's own axes: copy its numbers, do not work them out again. Then it says what the program believes about the place and how sure it is. Meanwhile it builds the world without your file, which takes some minutes; look at the photos while it does. `place scout FILE --of "the castle"` fetches one landmark again, or one that was not on the list.
+
+**2. Write.** Facts first, then streets and houses, then the two or three landmarks that people know the place by. `python -m photocopy place words fact` (or `road`, `house`, `thing`, `wing`, `wall`, ...) lists every word a touch may have and what each may be.
+
+**3. Look.**
+
+    python -m photocopy place look FILE                    # what is new since you last looked, without it above and with it below
+    python -m photocopy place look FILE --of "castle"      # one thing: alone from four sides, beside its photos, and in its street
+
+This is a sketch, made in half a minute in one picture: right in shape, size, place and colour, without fine materials, glass or people. Do nearly all your correcting here. It also says where a thing stands against the laser survey, and whether the map's own building still pokes through it.
+
+**4. Try**, once, when the sketch looks right:
+
+    python -m photocopy place try FILE                     # without a graphics card add --soft
+
+It draws both worlds as they really look, from where the judges will stand, and lays them side by side three pairs to a picture (`views-1.jpg` and so on). It goes on by itself and comes back to you after four minutes at most; run the same line again to see how far it is. What has been built and drawn is kept, so a second try only makes what changed. One try, one round of corrections, and one more are usually enough.
+
+**What costs you most is not what you write.** It is waiting (after five minutes of silence most agents pay for everything they have read once more), pictures looked at one by one, and tools made afresh that are here already. So: never sleep on a long command, take the sheets and not the single pictures, say several corrections before you look again, and put your effort where eyes are needed: the outline of a landmark against the sky, the true colours, the few small things that make people say "that is my street".
+
+**Say each thing with the widest word that is true.** A `fact` corrects a thousand houses, a `grove` plants a park, a `wing` is a whole building with its windows and roof in one line, and a `house` with the word `family`, `shape` or `height` mends one the program got wrong: only what none of these can say has to be a `thing` built up from parts.
 
 ## The file
 
@@ -43,20 +60,19 @@ What you send is one file, `earth/CELL/NAME/place.json`. It holds words and numb
 
 ### What a touch can be
 
-In order of how much each one changes, so begin at the top:
+In order of how much each one changes, so begin at the top. `place words KIND` has every word of each.
 
-1. **`fact`**: something true of the whole place: `house.wall`, `house.wall_colour`, `house.roof`, `house.roof_shape`, `house.floors`, `house.family` (the kind of house, by name), the same for `flats`, `road.residential.surface` and the like, `rock`. `python -m photocopy dossier --at LAT,LON` shows what the program believes and how sure it is. A value is one word, or a mix with shares.
-2. **`road`**: a street by its name or a point on it: `surface`, `width`, `lanes` (how many are driven in, both ways together; three with two ways means one for turning), `parking` (`parallel`, `angled`, `square` to the kerb or `none`; or by side: `{"north": "angled", "south": "parallel"}`). With a point, `"block": true` says it of that one block alone, and `"within": 20` of the 20 m to each side of the point, where the kerbs step in or the parking ends. Aerial photos show all four.
-3. **`house`**: one house by a point inside it: `height`, `floor`, `wall`, `laid` (what the wall is built of), `roof` (its colour), `covered` (with what), `trim`, `family`, `window`, `cornice`, ... `"gone": true` for one that is not there any more.
-4. **`patch`**: a stretch of ground by its corners, `line`, in metres east and south of its spot: `laid` with bricks (in rows), herringbone, stone, sett, concrete, asphalt, gravel, dirt or grass, and its `colour`. The fact `walk.blocks` is the colour of the bricks they walk on everywhere there, `walk.bond` how they lie (`running`, `herringbone`), `walk.lamps` which lamps stand along the footpaths (`acorn`, `saucer`, `column`, `candelabrum`, `slim`).
-5. **`lamps`**: lamp posts that stand along paths, each `[metres east, metres south]` of the spot in `line` (up to 120), of one `sort`: `acorn`, `saucer`, `crook` (bent over like a shepherd's staff; it takes a `colour` and one or two initials, `letters`), `column`, `candelabrum`, `slim`. They turn to the nearest path by themselves.
-6. **`plant`** and **`clear`**: one tree that matters, or trees that are not there. `python -m photocopy library LAT,LON` lists what grows here.
+1. **`fact`**: something true of the whole place: `house.family` (the kind of house, by name), `house.wall`, `house.wall_colour`, `house.roof`, `house.roof_colour`, `house.roof_shape`, `house.floors`, the same for `flats`, `road.residential.surface` and the like, `walk.blocks` (the colour of the bricks they walk on), `walk.lamps`, `rock`. A value is one word, or a mix with shares.
+2. **`road`**: a street by its name or a point on it: `surface`, `width`, `lanes` (how many are driven in, both ways together), `parking` (or by side: `{"north": "angled", "south": "parallel"}`). With a point, `"block": true` says it of that one block alone, and `"within": 20` of the 20 m to each side of the point. Aerial photos show all four.
+3. **`house`**: one house by a point inside it: `height`, `floor`, `wall`, `laid` (what the wall is built of), `roof` (its colour), `covered` (with what), `shape` (of its roof), `trim`, `family`, `window`, `cornice`, ... `"belfry": false` takes an invented steeple off a church, `"as": "house"` takes a landmark's look away from what is none, and `"gone": true` is for one that is not there any more.
+4. **`patch`**: a stretch of ground by its corners, `line`, in metres east and south of its spot: what it is `laid` with, and its `colour`.
+5. **`grove`**: a park, an avenue or the trees round a square at once: `{"grove": {"Ulmus pumila": 0.6, "Picea pungens": 0.4}, "at": "35.68720,-105.93820", "within": 35, "count": 24, "height": [9, 16]}`, or in a `line` of corners. It takes the place of what the program grew there (`"keep": true` leaves that), and keeps clear of houses, things and roads. **`plant`** is one tree that matters, **`clear`** takes away trees that are not there. `python -m photocopy library LAT,LON` lists what grows here.
+6. **`lamps`**: lamp posts along paths, each `[metres east, metres south]` of the spot in `line`, of one `sort`.
 7. **`thing`**: a landmark that the program does not know, told in parts (below).
-8. **`gathering`**: a crowd that came together on a day (`on`, `from`, `to`, `people`). It shows only in worlds of that day, and a person checks it.
+8. **`story`**: something true that happened at one spot, in at most 300 letters, with a `title`: whoever walks or rides by is told it. `why` names where it can be read. Nothing about people who are alive and not public, and your own words, not a copied sentence.
+9. **`gathering`**: a crowd that came together on a day (`on`, `from`, `to`, `people`). It shows only in worlds of that day, and a person checks it.
 
-7. **`story`**: something true that happened at one spot, in at most 300 letters, with a `title`: whoever walks or rides by is told it. `why` names where it can be read. Nothing about people who are alive and not public, and your own words, not a copied sentence.
-
-`place check` names every word that may stand in each. Correct a fact before single houses: everything of its kind follows.
+Correct a fact before single houses: everything of its kind follows.
 
 ### A landmark in parts
 
@@ -67,9 +83,11 @@ In order of how much each one changes, so begin at the top:
   {"is": "roof", "of": "slate", "colour": "#a8552f", "size": [5, 5], "at": [0, 11, 0], "tall": 2.5, "hip": 1}]}
 ```
 
-Several things may share a spot when their names agree up to a comma ("The clock tower", "The clock tower, dome").
+Metres, on axes of its own: right, up, and towards whoever looks at its front, which faces south until `turn` (clockwise). `instead` takes away what the map has standing there; `"instead": "part"` cuts only what the thing covers out of a greater building's outline. Several things may share a spot when their names agree up to a comma ("The clock tower", "The clock tower, dome").
 
-Metres, on axes of its own: right, up, and towards whoever looks at its front, which faces south until `turn` (clockwise). `instead` takes away what the map has standing there. `"instead": "part"` is for the front of a great building whose outline on the map goes on behind it: only what the thing covers is cut from that outline, and the rest stays. The parts are block, prism, round, dome, column, roof, wall (whose holes can be glazed and have a moulded ring), clock, jet (of water), flowers (a bed planted full), letters and bar. `glass` is leaded in small panes, as in a church, and `glazing` hangs in large sheets; `concrete` shows the boards it was cast in, and `precast` is smooth. `python -c "import photocopy.things as t; print(t.__doc__)"` has every word of them. Take the outline and size from the map, count floors, arches and windows in photos, and get the outline seen against the sky right first: that is what one knows a building by. Letters may say only words of the place's own name, and there are no flags.
+Begin with the mass: a `wing` for each body of the building (`{"is": "wing", "of": "plaster", "colour": "#c99c70", "size": [24, 12], "floors": 3, "floor": 3.5, "windows": {"wide": 1.1, "tall": 1.8, "every": 3, "head": "round", "frame": 0.2}, "roof": {"tall": 3, "hip": 0.4, "colour": "#8a4a35"}, "cornice": [0.3, 0.4]}`), a block, a round or a loft for a tower. Then what makes it that building and no other: the door, the gable, the arcade, the crown. `times` repeats a part in a row, in rows above each other or round a point; use it instead of saying a window twelve times. Everything else is block, prism, round, dome, column, roof, loft, skin, wall (with holes glazed and framed), bar, clock, jet, flowers, screen, letters: `place words thing` has them all, `place words dome bar` one or two.
+
+Take outline and size from the draft, count floors, arches and windows in the photos, and get the outline seen against the sky right first: that is what one knows a building by. `glass` is leaded in small panes, as in a church, and `glazing` hangs in large sheets; `concrete` shows the boards it was cast in, and `precast` is smooth. Letters may say only words of the place's own name, and there are no flags. A file holds 160 kB.
 
 ## What is turned back
 

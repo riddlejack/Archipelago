@@ -54,14 +54,22 @@ def kept(world: Path, mark: str) -> bool:
         return False
 
 
-def being_made(out: Path) -> bool:
-    """Whether another program is at the world without the file just now (`begin`)."""
+def at_work(note: Path) -> bool:
+    """Whether the program whose number is written there still runs."""
     try:
-        pid = int((out / "making.pid").read_text())
+        pid = int(note.read_text())
         os.kill(pid, 0)
-        return "photocopy" in Path(f"/proc/{pid}/cmdline").read_text() if Path("/proc").is_dir() else True
+        p = Path(f"/proc/{pid}")  # one that ended and that nobody asked after still has a number
+        return (b"photocopy" in (p / "cmdline").read_bytes()) if p.parent.is_dir() else os.waitpid(pid, os.WNOHANG) == (0, 0)
+    except ChildProcessError:
+        return True  # it runs, and was begun by an earlier one of us
     except (OSError, ValueError):
         return False
+
+
+def being_made(out: Path) -> bool:
+    """Whether another program is at the world without the file just now (`begin`)."""
+    return at_work(out / "making.pid")
 
 
 def begin(f: Path, out: Path) -> None:

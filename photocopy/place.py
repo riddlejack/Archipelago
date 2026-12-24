@@ -10,8 +10,11 @@
 
 from __future__ import annotations
 
+import argparse
 import base64
+import hashlib
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -113,7 +116,7 @@ def without(f: Path, out: Path, home: Path | None = None) -> tuple[dict, Path]:
 def rehearse(f: Path, into: Path, soft: bool = False, photos: Path | None = None, home: Path | None = None, say=lambda _: None) -> dict:
     """The review's own first two steps, on the maker's machine: before-N.jpg and after-N.jpg from the spots the judges will see it from. What an
     earlier try left there and is still right is used again."""
-    from . import look, referee
+    from . import look, referee, sketch
     path = path_of(f)
     if look.being_made(into):
         say("waiting for the world without your file, which is being built already")
@@ -124,7 +127,52 @@ def rehearse(f: Path, into: Path, soft: bool = False, photos: Path | None = None
     if job["state"] != "draw":
         raise earth.Refused(job["why"])
     drawn = referee.draw(job, before, into, soft, photos=photos, say=say)
-    return dict(drawn, ask=job["ask"])
+    n, sheets = len(drawn["views"]), []
+    for old in into.glob("views-*.jpg"):
+        old.unlink()
+    for i in range(0, n, 3):  # three pairs to a picture: they are looked at at once, and nothing is lost that can be seen
+        rows = [[into / f"{k}-{j + 1}.jpg" for k in ("before", "after")] for j in range(i, min(n, i + 3))]
+        sheets.append(str(sketch.sheet(rows, into / f"views-{i // 3 + 1}.jpg", 500, 1560)))
+    return dict(drawn, ask=job["ask"], sheets=sheets)
+
+
+def summary(d: dict, out: Path) -> str:
+    L = [f"{len(d['views'])} views, without your file on the left and with it on the right: {', '.join(d['sheets'])}" + (f"; {len(d['photos'])} real photos in {out}/photos" if d["photos"] else ""), *(f"  {i}. {v['what']}" for i, v in enumerate(d["views"], 1)), *(f"  a person will have to look at it: {t}" for t in d["ask"])]
+    if d["left_out"]:
+        L += ["  these found nothing there to change:", *(f"    {t}" for t in json.loads((out / "left-out.json").read_text(encoding="utf-8")))]
+    if d["unseen"]:
+        L.append(f"  no view shows {len(d['unseen'])} of its touches: send it in smaller parts")
+    return "\n".join(L)
+
+
+def tried(a, out: Path) -> None:
+    """Have the file tried by a program of its own, and follow that for as long as whoever asked can wait. Asked again, it goes on from there."""
+    from . import look
+    log, pid = out / "try.txt", out / "try.pid"
+    mark = hashlib.sha256(a.file.read_bytes() + look.code().encode() + bytes([a.soft])).hexdigest()
+    if a.at_it:
+        try:
+            print(summary(rehearse(a.file, out, a.soft, a.photos, say=lambda line: print(line, flush=True)), out))
+            (out / "tried").write_text(mark)
+        except (earth.Refused, RuntimeError) as e:
+            sys.exit("\n".join(["it would be turned back:", *(f"  {w}" for w in e.wrong)]) if isinstance(e, earth.Refused) else str(e))
+        return
+    out.mkdir(parents=True, exist_ok=True)
+    done = lambda: (out / "tried").is_file() and (out / "tried").read_text() == mark
+    if not done() and not look.at_work(pid):
+        with open(log, "w") as f:
+            more = [*(["--soft"] if a.soft else []), *(["--photos", str(a.photos.resolve())] if a.photos else [])]
+            p = subprocess.Popen([sys.executable, "-m", "photocopy", "place", "try", str(a.file.resolve()), "--out", str(out.resolve()), "--at-it", *more], stdout=f, stderr=subprocess.STDOUT, start_new_session=True, cwd=Path(__file__).resolve().parent.parent)
+        pid.write_text(str(p.pid))
+    until = time.monotonic() + a.wait
+    while look.at_work(pid) and time.monotonic() < until:
+        time.sleep(1)
+    said = [line for line in log.read_text(encoding="utf-8").splitlines() if not line.startswith(("  left out, for", "[", "Use "))]
+    if look.at_work(pid):
+        return print(f"still at it: {said[-1] if said else 'getting ready'}. It goes on by itself: do something else, then run the same line again")
+    print("\n".join(said if done() else said[-12:]))
+    if not done():
+        sys.exit(1)
 
 
 # ------------------------------------------------------------------------------------------------ send
@@ -202,6 +250,8 @@ def register(sub, spot):
     q = s.add_parser("try", help="build and draw the place without it and with it, from where the review will look")
     q.add_argument("file", type=Path)
     q.add_argument("--out", type=Path, help="default: worlds/try-NAME")
+    q.add_argument("--wait", type=float, default=240, metavar="SECONDS", help="how long to stay with it; it goes on by itself after that, and the same line again finds it (default 240)")
+    q.add_argument("--at-it", action="store_true", help=argparse.SUPPRESS)
     q.add_argument("--soft", action="store_true", help="draw without a graphics card, in minutes instead of seconds")
     q.add_argument("--photos", type=Path, metavar="FOLDER", help="open photos of the place with a credits.json, instead of asking Wikimedia Commons")
     q = s.add_parser("start", help="begin a place: its file, its landmarks with their sizes and open photos, and its world built meanwhile")
@@ -224,6 +274,8 @@ def register(sub, spot):
     q = s.add_parser("ready", help="build the world without the file and keep it (`start` does this)")
     q.add_argument("file", type=Path)
     q.add_argument("--out", type=Path)
+    q = s.add_parser("words", help="what a touch may say: every word of one kind, or of one part of a thing")
+    q.add_argument("of", nargs="+", metavar="KIND", help="fact, road, house, patch, lamps, plant, grove, clear, thing, story, gathering; or a part: wing, block, wall, ...")
     q = s.add_parser("send", help="open the pull request from your own GitHub account; needs the gh program, signed in")
     q.add_argument("file", type=Path)
     q.add_argument("--yes", action="store_true", help="the person whose account it is has said yes: the file and their GitHub name become public, for good")
@@ -235,6 +287,11 @@ def run(a):
     if a.do == "index":
         n = earth.keep_index()
         return print(f"{n} places")
+    if a.do == "words":
+        try:
+            return print("\n\n".join(earth.words(k) for k in a.of))
+        except earth.No as e:
+            sys.exit(f"a kind {e}")
     folder = lambda f: getattr(a, "out", None) or Path("worlds") / f"try-{f.resolve().parent.name}"
     if a.do == "start":
         from . import look, scout
@@ -267,18 +324,7 @@ def run(a):
         except (earth.Refused, look.Wait) as e:
             sys.exit(str(e) if isinstance(e, look.Wait) else "\n".join(e.wrong))
     elif a.do == "try":
-        out = folder(a.file)
-        try:
-            d = rehearse(a.file, out, a.soft, a.photos, say=lambda line: print(line, flush=True))
-        except (earth.Refused, RuntimeError) as e:
-            sys.exit("\n".join(["it would be turned back:", *(f"  {w}" for w in e.wrong)]) if isinstance(e, earth.Refused) else str(e))
-        print(f"{len(d['views'])} views: {out}/before-1.jpg beside {out}/after-1.jpg, and so on; {len(d['photos'])} real photos in {out}/photos")
-        for t in d["ask"]:
-            print(f"  a person will have to look at it: {t}")
-        if d["left_out"]:
-            print("  these found nothing there to change:", *json.loads((out / "left-out.json").read_text(encoding="utf-8")), sep="\n    ")
-        if d["unseen"]:
-            print(f"  no view shows {len(d['unseen'])} of its touches: send it in smaller parts")
+        tried(a, folder(a.file))
     elif not a.yes:
         print(f"This would open a pull request at github.com/{REPO} from the GitHub account that `gh` is signed in to.\nThe file and that account's name become public for good, under CC0-1.0. Ask whose account it is, then add --yes.")
     elif shutil.which("gh") is None:

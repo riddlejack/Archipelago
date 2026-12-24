@@ -7,7 +7,9 @@ description: Turn a photo, a folder of photos, or just a place into the real pla
 
 One command does most of the work. Yours is the part a program cannot do: find out where a photo was taken when it does not say, look at the result with your own eyes, and give the solver two landmarks when it asks for them.
 
-Run everything from the repository's root. Nothing needs an account or a key.
+**No photo, and a place to be made better for everybody? Read [PLACES.md](PLACES.md) instead of this; it is all you need.**
+
+Run everything from the repository's root. Nothing needs an account or a key, and nothing here needs you to read Photocopy's code.
 
     pip install -e .                                  # Python 3.11 or later
     python -m photocopy make PHOTO                    # a photo that knows where it was taken
@@ -72,58 +74,22 @@ Compare the still with the photo. Things worth telling the person: what was meas
 
 ### Make it feel right
 
-The program guesses what no map says, from what is usual round there, and it keeps account of how sure it is. Spend your eyes where that is thin:
+The program guesses what no map says, from what is usual round there, and keeps account of how sure it is. Spend your eyes where that is thin:
 
-    python -m photocopy dossier --at 41.143,-8.612       # before building: what is known of any place, in ten seconds
-    python -m photocopy review WORLD --draw 3             # after: what fills the view and is least sure, best first
+    python -m photocopy review WORLD --draw 3             # what fills the view and is least sure, beside open photos: WORLD/review/side-by-side.jpg
 
-`review` puts openly licensed photos from round the spot beside pictures of the world, in one image (`WORLD/review/side-by-side.jpg`). Look at it, and write what differs into `WORLD/touches/anything.json`:
+Write what differs into `WORLD/touches/anything.json`, and run the same `make` again: the downloads are kept, and the touches are laid over the new build.
 
     [{"fact": "house.wall_colour", "value": {"white": 0.6, "yellow": 0.3, "pink": 0.1}, "why": "seven of ten fronts"},
-     {"road": "Rua das Flores", "surface": "stones", "width": 5},
-     {"house": "41.14313,-8.61260", "floor": 3.6, "wall": "#c9d2cf", "hoods": "frame"},
-     {"plant": "Platanus × hispanica", "at": "41.1433,-8.6128", "height": 16},
-     {"plant": "musk thistle", "top": [0.51, 0.69], "away": 1.8},
-     {"gathering": "the cup final on the big screen", "at": "41.1486,-8.6109", "toward": "41.1490,-8.6107", "from": "19:30", "to": "22:15", "people": 8000, "why": "the city's paper of that day"}]
+     {"road": "Rua das Flores", "surface": "stones", "width": 5, "why": "in the photo"}]
 
-People are guessed from the season, the weekday, the weather and the hour. What nobody can guess is what else went on: search the web for the place and the date (a match, a Mass, a concert, a market, a protest) and write it down as a `gathering`; the square fills up for those hours, and the steps up to what all look at stay free. `"seated": 0.3` gives three in ten a chair, `"front": "smart"` puts guests dressed that way at the head of the steps. A few great ones, such as the Pope's Wednesday audience, are known already (photocopy/gatherings.py).
+`python -m photocopy place words KIND` has every word there is. Correct a fact before single houses, since everything of its kind follows. Say only what you saw in a photo or know from a source, and put that under `why`. Two rounds are usually enough. The spot is sent to Wikimedia for the photos; `--no-photos` leaves that out.
 
-A flower or bush right in front of the lens is told by the photo, not by the map: `top` is where its highest point is, across and down `WORLD/photo-ID.webp` from 0 to 1, and `away` how many metres off it stands. What stands further off is told by its `foot`, where it meets the ground in the photo, and its `height`: `{"plant": "log jam", "foot": [0.26, 0.54], "height": 1.8}`. `log jam` and `driftwood` are what a river leaves on its bars.
+[DETAILS.md](DETAILS.md) has what only some photos need; read it when yours has one of these: a flower, a fence or a row of house fronts close to the lens, a crowd or an event, people in the frame, a street with a crowd every day.
 
-Rails and posts in the photo become real round wood where the program finds them. An old fence half lost in the grass it may not find: point at each log and it stands, with the photo's own grain. Ends are across and down `WORLD/photo-ID.webp`, from 0 to 1; `foot` is where the fence meets the ground:
+What you have put right can go to everybody who ever opens this place: [PLACES.md](PLACES.md). Offer it once the world is good, and send nothing without asking.
 
-    [{"logs": [[[0.31, 0.62], [0.18, 0.63]], [[0.10, 0.63], [0.09, 0.67], 0.15]], "photo": "ID", "foot": [[0.31, 0.70], [0.06, 0.76]], "wide": 0.12}]
-
-A street or square that is crowded on every ordinary day is a `footfall`: `{"footfall": 6000, "at": "41.1483,-8.6063", "to": "41.1508,-8.6046", "within": 25, "standing": 0.05, "clock": "shops", "why": "the city's counter there"}`, people past a line across one pavement in the busiest hour (`to` is the other end of a street, `standing` people to a square metre, `clock` one of bright, station, shops, sights, nights, market). Cities and trade bodies publish such counts. Some 150 of the world's busiest places are known already (photocopy/crush.py).
-
-Then run the same `make` again: the downloads are kept, and the touches are laid over the new build. Correct a fact before single houses, since everything of its kind follows. Say only what you saw in a photo or know from a source, and put that under `why`. Two rounds are usually enough; stop when the list no longer names anything you can see is wrong. If a guess is wrong the same way in many places, the table behind it is wrong: fix that.
-
-The spot is sent to Wikimedia for the photos; `--no-photos` leaves that out.
-
-A landmark that the program does not know (a tower, a gate, a petrol station) can be told in parts, as a `thing`; and what you have put right can go to everybody who ever opens this place. [PLACES.md](PLACES.md) has both. Offer it once the world is good, and send nothing without asking.
-
-### Houses you can see and the tool cannot
-
-The map knows where a house stands; often only your eyes know that it has a white cornice and every other window bricked up. Say so:
-
-```
-python -m photocopy houses WORLD --sheet fronts.jpg     # each front in the photo laid flat, with a line every metre and the key of its house
-python -m photocopy houses WORLD what-i-see.json        # stands them again as you say; about a minute and a half
-```
-
-The file is a list, one entry a house: `{"house": "1d38e925", "height": 17.4, "floor": 3.55, "bay": 2.05, "window": [0.95, 2.1, 0.9], "wall": "#c79c60",
-"laid": "brick-buff-face", "cornice": [0.8, 2.05], "top": "#241d18", "blind": 2}`. Leave out what you cannot tell. The command prints every word it
-knows; `docs/photocopy/examples/ludlow-1995-houses.json` is a whole street. Give colours as they are in plain daylight, not as an old print has them.
-
-## 4. People
-
-People in the photo are found, kept out of the matching, and cut out so they go on standing in the place. All of it happens on this machine. `--people-at 3` sets how many metres off they stand, `--people mask.png` takes a better mask, `--no-people` leaves them out.
-
-Once the camera is locked the photo is also unfolded: each thing in it stands up at its own distance when one steps away from the spot, and guessed trees the photo sees past are taken out. The builder says how much of the ground it could measure by. `--flat` turns this off, for a photo that comes out bent (glass, mirrors, a picture of a picture).
-
-`nearby` asks Wikimedia Commons for openly licensed photos taken within a few hundred metres, keeps only those that line up, and credits each. It sends the place's rough position to Wikimedia, so ask first if the place is somebody's home. People in those photos are strangers and are not cut out.
-
-## 5. Handing it over
+## 4. Handing it over
 
     python -m photocopy export WORLD                      # one HTML file, opens anywhere
     python -m photocopy export WORLD --out place.glb      # the place with its solved camera, for most 3D programs

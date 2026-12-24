@@ -302,6 +302,7 @@ def draw(job: dict, home: Path, out: Path, soft: bool = False, at_once: int = 2,
     todo = [k for k in sides if not look.kept(out / k, marks[k])]
 
     def one(k):
+        say(f"building the place {'without your file' if k == 'before' else 'with it'}")
         shutil.rmtree(out / k, ignore_errors=True)
         t = make(place, sides[k], out / k, when, out / f"gathered{'' if when == hour(place) else '-day'}.pkl")
         (out / k / "of.txt").write_text(marks[k])
@@ -311,7 +312,6 @@ def draw(job: dict, home: Path, out: Path, soft: bool = False, at_once: int = 2,
         took["before"] = one("before")  # what it fetches, the other begins with
         todo.remove("before")
     for k in todo:
-        say(f"building the place {'without your file' if k == 'before' else 'with it'}")
         took[k] = one(k)
     w = load(out / "after")
     views, unseen, dim = stands(w, job["news"] + job["gone"], place.get("view"))
@@ -330,6 +330,7 @@ def draw(job: dict, home: Path, out: Path, soft: bool = False, at_once: int = 2,
             if not isinstance(got, bytes):
                 raise RuntimeError(f"{f.name} of the world {k} could not be drawn: {got}. What is done is kept: the same line goes on from here")
             f.write_bytes(got)
+            say(f"{f.name} is drawn")
             had[f.name] = m
             list_.write_text(json.dumps(had))
     with ThreadPoolExecutor(at_once) as ex:
