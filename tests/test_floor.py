@@ -42,9 +42,9 @@ def test_a_roads_shoulder_is_crushed_fine(tmp_path):
     k = np.full((200, 200), surface.GRASS, np.uint8)
     k[:, 90:110] = surface.GRAVEL
     k[:, 94:106] = surface.ASPHALT
-    assert floor.stones(k, 1.0, False)[0] == "road-grit"
+    assert floor.stones(k, 1.0, False)[0] == "gravel"
     doc = {}
-    size = floor.lend({"7": ["road-grit", "gravel", .15, 0.]}, doc, tmp_path)
+    size = floor.lend({"7": ["gravel", "gravel", .15, 0.], "verge": ["road-grit", "road-grit", 0., 0.]}, doc, tmp_path)
     assert floor.lend({"7": ["gravel", "gravel", .15, 0.]}, {}, tmp_path) == size  # it is the gravel's own picture, laid smaller
     grit, gravel = (next(q for q in doc["materials"]["list"] if q["id"] == i)["sizes"][0] for i in ("road-grit", "gravel"))
     assert grit["metres"] < .5 * gravel["metres"] and grit["depth"] < .3 * gravel["depth"] and grit["files"] == gravel["files"]

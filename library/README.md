@@ -72,6 +72,7 @@ What photos taught, and what is easy to get wrong:
   A pine's tuft (`lie="tuft"`) is a star from its end, so close by it wears a third picture, square to its shoot.
 * Scales too: on a sequoia they are awls that stand off the shoot (`rough` in `scale`), on a cypress they lie flat. An acacia's leaves sit in bunches
   between its thorns (`sprig`: `thorns`, and on what share of the knots, `armed`).
+* An oak's last leaves ring the bud and spread to the light (`rosette`, how far they lean out). Thrown forward they look like a fanned deck of cards.
 * A twig is thin and dull. Red or orange wood as bright as in a close photo turns a whole gum or magnolia brown from thirty metres.
 * A stone pine is known by the bare limbs that fan out of its fork: `spokes` (how many, how steep, how far out they stay bare).
 * A leaf is not paper. Its ribs leave the midrib at a slant and bend toward the tip (`rise`), the blade stands up a little between them (`pleat`: .007 is a
@@ -90,6 +91,17 @@ What photos taught, and what is easy to get wrong:
 * `<id>.n.webp`, half as large: red and green, the way each point faces; blue, what it is (76 twig, 158 leaf, 255 flower: far apart, because small pictures packed hard bleed into each other).
 * `<id>.bin.gz`: the specimens, and the leaves and wood of each twig, as whole numbers. `read` in `photocopy/library.py` and `unpack` in
   `viewer/src/tree-bank.ts` say what follows what.
+
+## Clipped hedges
+
+What one sees of a hedge under the shears is the ends of its shoots, hundreds of them, with the dark of the inside between the leaves. So
+`photocopy/library/hedge/` has two handfuls of such a face for each kind, seen from in front: box, privet, hawthorn, yew, Italian cypress,
+cherry laurel, oleander and hibiscus, true to size (`across` in `hedge.json`: how many metres a picture is wide). The pictures are laid out as
+those of the shrubs are. A hedge that has none of its own wears its nearest kin's, by `for`. Recipes: [`make/hedges.py`](make/hedges.py).
+
+```
+python library/make/hedges.py buxus      # a few seconds
+```
 
 `bark/<id>.webp` is a tile of bark, colour above and height below; `bark/bark.json` says how many metres it covers.
 

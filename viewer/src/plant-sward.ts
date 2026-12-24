@@ -11,6 +11,7 @@ import { noiseTexture } from './noise';
 import { BED, FOREST, GRAVEL, MOWN, type PlantGround, ROCK, SAND, SCRUB, SOIL } from './plant-ground';
 import type { Turf } from './plant-wander';
 import { gathered } from './rocks';
+import { worn } from './floor';
 import type { Sky } from './sky';
 import { FALLEN, LYING, STREWN, fallenMap, leafMaterial, leaves, type FallenDoc } from './plant-leaves';
 import { TUFTS, tuftMaterial, tuftRow, tuftShape, type TuftSheet } from './plant-tuft';
@@ -50,7 +51,6 @@ export function watered(row: N, A: N, B: N, C: N, feed: N): void {
 }
 
 /** What a lawn is made of, metre by metre: darker clover, yellower meadow-grass, worn and well-fed patches. */
-export const worn = (n1: N, n2: N): N => smoothstep(0.76, 0.96, mix(n1.g, n2.r, 0.35));
 export function patches(n1: N, n2: N): N {
   const clover = smoothstep(0.50, 0.68, mix(n1.b, n2.b, 0.45)), pale = smoothstep(0.40, 0.72, mix(n1.r, n2.g, 0.5));
   return mix(mix(mix(vec3(0.97, 1, 1), vec3(1.10, 1.06, 0.95), pale), vec3(0.78, 0.87, 0.80), clover), vec3(1.34, 1.06, 0.92), worn(n1, n2)).mul(mix(float(0.86), float(1.14), n2.r));

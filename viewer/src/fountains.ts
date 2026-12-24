@@ -114,7 +114,7 @@ export class Fountains {
 
   private drops(): THREE.Material {
     const m = this.sunlit(new THREE.MeshLambertNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide })), rest = property('vec3', 'vSkyOnWater') as N;
-    m.emissiveNode = rest;
+    (m as N).emissiveNode = rest;
     const q = varying((positionGeometry as N).xy) as N, state = varying(vec4(0), 'vJet') as N, where = varying(vec3(0), 'vJetAt') as N;
     m.positionNode = Fn(() => {
       const from = attribute('source', 'vec4') as N, go = attribute('go', 'vec4') as N, how = attribute('how', 'vec3') as N, life = from.w;
@@ -151,7 +151,7 @@ export class Fountains {
 
   private veil(): THREE.Material {
     const m = this.sunlit(new THREE.MeshLambertNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide })), rest = property('vec3', 'vSkyOnWater') as N;
-    m.emissiveNode = rest;
+    (m as N).emissiveNode = rest;
     const F = varying(attribute('fall', 'vec4')) as N;
     m.colorNode = Fn(() => {
       const u = F.x, t = F.y.toVar(), when = this.time.sub(t).toVar(), P = positionWorld;
@@ -170,7 +170,7 @@ export class Fountains {
 
   private pool(): THREE.Material {
     const m = this.sunlit(new THREE.MeshLambertNodeMaterial()), rest = property('vec3', 'vSkyOnWater') as N, S = varying(attribute('stir', 'vec4')) as N, sky = this.sky;
-    m.emissiveNode = rest;
+    (m as N).emissiveNode = rest;
     m.colorNode = Fn(() => {
       const P = positionWorld, from = P.xz.sub(S.xy).toVar(), d = length(from).toVar(), T = this.time;
       const n = (x: N, y: N): N => (texture(noiseTexture(), vec2(x, y)) as N).r;
