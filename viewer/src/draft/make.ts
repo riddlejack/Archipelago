@@ -17,7 +17,7 @@ import { trams } from './trams';
 import { trees } from './trees';
 import { bare } from './bare';
 import { below, vista } from './vistas';
-import { water } from './water';
+import { lidded, water } from './water';
 import { yards } from './yards';
 
 export type PartName = 'heights' | 'map' | 'colour' | 'ground' | 'houses' | 'roads' | 'trees' | 'water';
@@ -174,8 +174,9 @@ export async function make(lat: number, lon: number, o: { data: string; name?: s
   const plot: Plot = { frame, kit, living: how, yards: null, shore: null, seed: Math.floor(dice(lat.toFixed(4), lon.toFixed(4)) * 1e6), lands: H.lands, sea: -H.up, map, reach: REACH, ground: overland(H.lands) }, sats = [sat, sat, wide, wide], files: Files = {}, air = (kit.doc.folk as { air?: { feels: number; wind: number } } | undefined)?.air;
   // the coarser maps say the least where the finer ones begin: each ring its own, the near one with the middle's under it
   const layers = [[...mid.filter((s) => s.layer === 'land_cover'), ...base], mid, far, hor];
+  map.water = map.water?.filter((s) => !lidded(plot, s));
 
-  const wet = water(plot, layers.map((l) => l.filter((s) => s.layer === 'water')), [sat, wide], air?.wind ?? 3);
+  const wet = water(plot, layers.map((l) => l.filter((s) => s.layer === 'water' && !lidded(plot, s))), [sat, wide], air?.wind ?? 3);
   Object.assign(files, wet.files); mark('water');
   step({ part: 'water', done: 1, say: wet.line });
   step({ part: 'roads', done: 0.1 });

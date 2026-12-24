@@ -55,6 +55,25 @@ def _behind(on: np.ndarray, eye: tuple[float, float], way: np.ndarray, cell: flo
     return on | ((A < near + 1) & (A > -24) & (np.abs(S - (k * A + m)) < wide / 2 + .25 * np.sin(A * 1.7) + .15 * np.sin(A * 4.1)))
 
 
+def _told(light: np.ndarray, tell: np.ndarray, soft: np.ndarray) -> np.ndarray:
+    """What the network calls earth beside a road is gravel, bare soil and dry grass in one: tell them apart by how far each has gone
+    from the road's own gray toward the hue of what grows there. Both are read in this photo, so its light and its edit fall out."""
+    road, grown, earth = tell == surface.ASPHALT, np.isin(tell, GREEN), tell == surface.SOIL
+    if min(road.sum(), grown.sum(), earth.sum()) < 400:
+        return tell
+    hue = np.log(np.maximum(soft, 1e-4))
+    hue -= (hue @ LUMA)[:, None]
+    a, b = np.median(hue[road], 0), np.median(hue[grown], 0)
+    much = float((b - a) @ (b - a))
+    if much < .06:  # all one hue: a gray day, a black and white photo, red ground
+        return tell
+    t = (hue - a) @ (b - a) / much
+    out = tell.copy()
+    out[earth & (t < .38)] = surface.GRAVEL
+    out[earth & (t > .66)] = surface.GRASS
+    return out
+
+
 def lay(w, ident: str, up: dict, image: np.ndarray, named, people: np.ndarray | None = None, log=print) -> bool:
     """Burn the ground near the camera into the place; returns whether anything changed."""
     undo(w, ident)
@@ -79,20 +98,26 @@ def lay(w, ident: str, up: dict, image: np.ndarray, named, people: np.ndarray | 
     cam = up["camera"]
     R = cam.rays(np.column_stack([c + .5, r + .5]))
     P = cam.position + R * (1 / q[r, c] / (R @ -cam.rotation()[:, 2]))[:, None]
-    light = linear(cv2.resize(image, (wide, h), interpolation=cv2.INTER_AREA))[r, c]
-    tell = said[r, c]
+    whole = linear(cv2.resize(image, (wide, h), interpolation=cv2.INTER_AREA))
+    light = whole[r, c]
+    tell = _told(light, said[r, c], cv2.blur(whole, (7, 7))[r, c])
     # what the network calls a road or earth is told apart by its colour: a dirt road is warmer than the light on it
     grey = np.median(light[tell == surface.ASPHALT], 0) if (tell == surface.ASPHALT).sum() > 200 else None
     x, z = ((P[:, i] - m + g.half) / cell for i, m in ((0, g.cx), (2, g.cz)))
     inside = (x >= 2) & (z >= 2) & (x < n - 2) & (z < n - 2)
-    x, z, tell, light = x[inside].astype(int), z[inside].astype(int), tell[inside], light[inside]
+    low = (tell == surface.GRASS) & (said[r, c] == surface.SOIL)  # so short that the network took it for earth
+    x, z, tell, light, low = x[inside].astype(int), z[inside].astype(int), tell[inside], light[inside], low[inside]
     if len(x) < 40:
         return False
     pad = 60
     r0, r1, c0, c1 = max(0, z.min() - pad), min(n, z.max() + pad), max(0, x.min() - pad), min(n, x.max() + pad)
     shape = (r1 - r0, c1 - c0)
     kinds = sorted(set(tell.tolist()))
-    votes = np.stack([np.bincount((z - r0)[tell == k] * shape[1] + (x - c0)[tell == k], minlength=shape[0] * shape[1]).reshape(shape) for k in kinds]).astype(np.float32)
+
+    def count(m: np.ndarray) -> np.ndarray:
+        return np.bincount((z - r0)[m] * shape[1] + (x - c0)[m], minlength=shape[0] * shape[1]).reshape(shape).astype(np.float32)
+
+    votes = np.stack([count(tell == k) for k in kinds])
     seen = ndimage.binary_closing(votes.sum(0) > 0, iterations=2)
     # rows far off fall more than a cell apart: let the votes spread to fill between them
     votes = np.stack([ndimage.gaussian_filter(v / np.maximum(votes.sum(0), 1), 1.0) for v in votes])
@@ -115,6 +140,8 @@ def lay(w, ident: str, up: dict, image: np.ndarray, named, people: np.ndarray | 
     new = np.where(grown & ~bare, first, new)
     seen = seen | grown
     change = seen & ~made & (new != old) & ~(np.isin(new, GREEN) & np.isin(old, GREEN))
+    short = ndimage.gaussian_filter(count(low), 1.0) > .5 * ndimage.gaussian_filter(count(np.isin(tell, GREEN)), 1.0)
+    change |= seen & short & (new == surface.GRASS) & (old == surface.SCRUB)  # no brush where the photo has a strip of dry grass
     change = ndimage.binary_opening(change, iterations=1)
     if change.sum() * cell**2 < 3:
         return False

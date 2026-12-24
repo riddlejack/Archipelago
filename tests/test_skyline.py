@@ -136,3 +136,9 @@ def test_crossed_arches_high_up_become_a_steel_crown():
     assert sorted({q["height"] for q, _, _ in out}) == [200.0, 235.0, 242.0, 249.0]
     K = kit.Kit()
     assert skyline.stand(w, K) == 6
+
+
+def test_a_bus_shelter_does_not_get_the_height_of_the_tower_beside_it():
+    from photocopy.buildings import _too_high
+    assert _too_high(25.5, 102)  # State and Washington, Chicago
+    assert not _too_high(5.5, 300) and not _too_high(None, 40) and not _too_high(25, 4000)  # a filling station, one nobody measured, a stadium's
