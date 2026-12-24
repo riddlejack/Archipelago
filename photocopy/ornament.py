@@ -528,6 +528,15 @@ def painted(M, a, b, y0, y1, bays=1):
     M.face([(a[0], y0, a[1]), (b[0], y0, b[1]), (b[0], y1, b[1]), (a[0], y1, a[1])], n, SHEET, [(0.0, PAINTED), (10.0 * bays, PAINTED), (10.0 * bays, PAINTED + 10), (0.0, PAINTED + 10)])
 
 
+MARBLE = 652  # and over the beams the white marble of a palace's terraces: a step's face from foot to nosing, then this and two for a wall in blocks, and three for what is carved
+
+
+def marble(M, pts, n, how=2):
+    """Marble as the page paints it: 0 the face of a step, 2 a wall in blocks with the rain's gray runs down it, 3 a slab carved with dragons and clouds, whose corners come left, right, right, left from its foot."""
+    L = math.dist(pts[0], pts[1])
+    M.face(pts, n, SHEET, [(u, MARBLE + (float(up) if how == 0 else how + .2)) for u, up in ((0.0, 0), (L, 0), (L, 1), (0.0, 1))][:len(pts)])
+
+
 def dougong(M, a, b, y0, y1, reach=.9, step=1.25):
     """The rows of brackets that carry the eaves there: in each cluster three arms one over the other, each reaching farther out and wider than the one below, blue by turns with green, and dark between them."""
     l = math.dist(a, b)
