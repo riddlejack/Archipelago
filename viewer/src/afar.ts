@@ -254,7 +254,7 @@ export class Afar {
           // and a few run through bed after bed, from the brink to the foot (close by cracks.ts has them, finer)
           const set = this.joints(p, n, foot, w.mul(smoothstep(0.3, 0.8, foot)).mul(mass.mul(-0.85).add(1)), open, tint), up = new THREE.Vector3(0, 1, 0);
           const by = chaos(course.at.mul(3.7)).sub(0.5).mul(0.045).toVar(); // (and jog a little at each)
-          const one = set(new THREE.Vector3(0.83, 0, 0.56), up, 72, 1.3, float(0.95), 2.3, { by }).toVar(), two = set(new THREE.Vector3(-0.56, 0, 0.83), up, 95, 1.1, float(0.9), 8.9, { by }).toVar();
+          const one = set(new THREE.Vector3(0.83, 0, 0.56), up, 72, 1.3, float(0.95), 2.3, { by, much: 0.3 }).toVar(), two = set(new THREE.Vector3(-0.56, 0, 0.83), up, 95, 1.1, float(0.9), 8.9, { by, much: 0.3 }).toVar();
           grad.addAssign(vec3(one.sub(0.5), 0, two.sub(0.5)).mul(0.5).mul(w).mul(calm));
           tint.mulAssign(one.add(two).sub(1).mul(0.16).mul(w).add(1));
           this.steps(p, n, s, foot, w.mul(old.oneMinus()), mass, grad, open, tint);
@@ -400,7 +400,7 @@ export function brushOf(climate: string, bushes: PlantsDoc['bushes'] = []): Brus
   // (between its leaves a bush is dark: it is less bright than they are; the open, gray ones of dry country least)
   const dry = climate === 'desert' || climate === 'steppe', own = sum.map((v, i) => (v / all) * (dry ? [0.96, 0.88, 0.90][i] : 0.72)), open = ['desert', 'steppe', 'mediterranean', 'tropic'].includes(climate);
   if (!open) return { square, broad, colour: colour.map((v, i) => (v + own[i]) / 2) as unknown as Brush['colour'], cover };
-  const size = Math.min(1.1, Math.max(0.42, (wide / all) * (dry ? 1.10 : 1.35))), full = Math.min(0.28, Math.max(0.14, much));
+  const size = Math.min(1.1, Math.max(0.42, (wide / all) * 1.35)), full = Math.min(0.28, Math.max(0.14, much));
   return { square: size * Math.sqrt(2.6 / full), broad: size, colour: own as unknown as Brush['colour'], cover: full };
 }
 
@@ -414,6 +414,8 @@ export function scrub(climate: string, { square: SQUARE, broad, cover }: Brush, 
   // (level gravel is a river's bar or a beach: every flood clears it)
   const flushed = smoothstep(0.97, 0.90, n.y).mul(0.85).add(0.15);
   const share = is(10).mul(bush).add(is(0).add(is(7).mul(flushed)).mul(soil)).add(is(6).mul(rock)).add(is(1).mul(grass)).mul(smoothstep(0.25, 0.6, n.y)).mul(mix(float(0.55), float(1.25), green)).mul(dry ? smoothstep(0.97, 0.84, n.y).mul(0.75).add(0.65) : 1).mul(much).toVar();
+  // (and its bushes are darker: cliffrose and oak among the boulders, where the flat has saltbush)
+  const broken = dry ? smoothstep(0.97, 0.84, n.y).toVar() : float(0);
   If(share.greaterThan(0.01), () => {
     const sight = normalize(p.sub(eye)).toVar(), lean = n.xz.div(max(n.y, 0.2)).negate().toVar(); // how much the ground rises to x and to z
     // what stands before this point stands nearer the eye
@@ -446,6 +448,7 @@ export function scrub(climate: string, { square: SQUARE, broad, cover }: Brush, 
       best.mulAssign(mix(float(1), smoothstep(0.0, 0.10, length(at).oneMinus().sub(tufts.g.sub(0.28).mul(0.7)).add(0.12)), fine));
       lit.assign(mix(float(1), tufts.r.sub(0.5).mul(2.2).add(tufts.b.sub(0.5).mul(1.2)).add(at.y.mul(0.35)).add(1).clamp(0.25, 1.9), fine));
     });
+    if (dry) lit.mulAssign(broken.mul(-0.2).add(1));
     best.mulAssign(whole);
     shade.mulAssign(whole);
     // from low down they stand one behind another, and hide the ground between them long before each can be told from the next

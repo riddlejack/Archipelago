@@ -12,7 +12,7 @@ import math
 import numpy as np
 import shapely
 
-from . import garden, kit as K, surface
+from . import embank, garden, kit as K, surface
 from .facades import region
 from .surface import COBBLE, PAVING
 
@@ -109,7 +109,7 @@ def _cuts(w):
            if s.props.get("subtype") == "road" and s.geom.geom_type == "LineString" and not surface.raised(s)]
     out += [q.geom.buffer(.05) for q in near.get("building", []) if not q.props.get("is_underground")]
     out += [q.geom for q in near.get("water", []) if q.geom.geom_type in ("Polygon", "MultiPolygon")]
-    out += [shapely.LineString(q[0]).buffer(1.3) for q in w.data.get("embanked") or [] if len(q[0]) > 1]  # it has its own railing (embank.py)
+    out += [shapely.LineString(q).buffer(1.3) for q in embank.standing(w)]  # it has its own railing (embank.py)
     out += [shapely.LineString(q[:, :2]).buffer(1.5) for q in w.data.get("drywalls") or [] if len(q) > 1]  # and that is a wall already (drywall.py)
     out += [b.outline.buffer(.8) for b in w.data.get("bridges") or []]  # what the map draws along a bridge is its parapet, which the bridge has
     return [shapely.make_valid(q) for q in out if not q.is_empty]

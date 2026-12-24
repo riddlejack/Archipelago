@@ -536,6 +536,7 @@ export class Roads {
     this.byTurns();
     this.passed();
     this.apart();
+    this.given();
     for (const x of this.crosses) if (!x.arm && !x.inner) for (const d of [0, 1] as const) for (const l of [...x.road.lanes[d], x.road.cycles[d], x.road.pockets[d]]) {
       if (!l) continue;
       const p = along(x.road.line, x.s, at0), s = nearestOn(l, p.x, p.z).s;
@@ -580,6 +581,15 @@ export class Roads {
     this.closed.add(l);
   }
   private readonly closed = new Set<Lane>();
+
+  /** Nobody drives where people stand in the road to take its picture. */
+  private given(): void {
+    for (const { road, at } of this.doc.folk?.spots ?? []) if (road && at) for (const l of [...this.lanes]) {
+      let on = false;
+      for (let s = 1; s < l.len && !on; s += 3) { along(l, s, at0); for (let i = 0; i < at.length && !on; i += 3) on = Math.hypot(at[i] - at0.x, at[i + 1] - at0.z) < 3; }
+      if (on && !this.closed.has(l)) this.close(l);
+    }
+  }
 
   /** Two big roads that cross at one height without a point in common: one of them passes under the other in truth, and the model
    *  does not know by how much. Cars would queue for a junction that is none, so only the longer road is driven there. */

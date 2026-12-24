@@ -39,7 +39,7 @@ LEAST = .12
 # where (a street from one end to the other); within how many metres; people past in the busiest hour; people standing to a square metre;
 # clock; what it is; who counted
 PLACES = """
-40.7580,-73.9855 170 5200 .40 bright|Times Square|Times Square Alliance: 220,000 people a day, 330,000 on the busiest
+40.7580,-73.9855 170 3900 .24 bright|Times Square|Times Square Alliance: 220,000 people a day, 330,000 on the busiest
 40.7496,-73.9878 90 5000 .032 shops|Herald Square
 40.7587,-73.9787 100 3800 .035 sights|Rockefeller Center
 40.7625,-73.9740>40.7527,-73.9812 40 3600 .02 shops|Fifth Avenue
@@ -49,7 +49,8 @@ PLACES = """
 41.8827,-87.6233 55 1500 .12 sights|the Bean
 41.88149,-87.62374 42 1000 .042 sights|Crown Fountain
 41.8858,-87.6279>41.8769,-87.6275 32 2600 .02 shops|State Street
-41.8882,-87.6258>41.8870,-87.6336 14 1000 .10 sights|the Chicago Riverwalk
+41.8880,-87.6262>41.8870,-87.6336 14 1000 .10 sights|the Chicago Riverwalk
+41.888301,-87.625611>41.888664,-87.624696 10 2000 .05 sights|the Chicago Riverwalk by Michigan Avenue
 41.8915,-87.6120>41.8918,-87.6002 30 2400 .10 sights|Navy Pier
 37.7844,-122.4079 70 2800 .04 bright|Powell and Market
 37.7880,-122.4075 90 2000 .024 shops|Union Square
@@ -214,6 +215,26 @@ PLACES = """
 
 # where all cars stop at once and everybody crosses every which way
 SCRAMBLE = {"Shibuya crossing": (35.65950, 139.70050), "Oxford Street": (51.51523, -0.14187), "Yonge-Dundas Square": (43.65610, -79.38040), "Ginza": (35.67170, 139.76500)}
+
+
+# Streets that are themselves the place to take the picture from, so that people stand in the road all day, and what cars there are wait or keep away:
+# from one end to the other of where they stand, the bearing of what they look at, how many at the busiest hour, name. Judged from photos.
+ROADS = """
+40.70331,-73.98960>40.70378,-73.98958 0 34|Washington Street, before the Manhattan Bridge
+42.35776,-71.06862>42.35760,-71.06920 250 9|Acorn Street
+"""
+
+
+def roads(w) -> list[tuple]:
+    """Those near by: both ends, which way they look (as people's yaw is told, 0 to the south), how many, name."""
+    out = []
+    for line in ROADS.strip().splitlines() if hasattr(w, "frame") else ():
+        head, name = line.split("|")
+        where, look, n = head.split()
+        a, b = (tuple(float(v) for v in w.frame.xz(*(float(v) for v in q.split(",")))) for q in where.split(">"))
+        if _far((0, 0), a, b) < 1500:
+            out.append((a, b, math.pi - math.radians(float(look)), float(n), name))
+    return out
 
 
 def _table() -> list[tuple]:

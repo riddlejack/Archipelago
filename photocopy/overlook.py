@@ -75,6 +75,121 @@ def find(lat: float, lon: float) -> dict | None:
     return dict(name=name, top=(top[0] - x, top[1] - z, H), at=(round(float(la), 6), round(float(lo), 6)), bearing=round(math.degrees(math.atan2(top[0] - x, z - top[1])) % 360, 1), off=round(math.hypot(top[0] - x, top[1] - z)), viewpoint=viewpoint)
 
 
+LONG = 350.0  # metres: a shorter bridge is seen from its own quays (views.py)
+
+
+def bridge(lat: float, lon: float) -> dict | None:
+    """The same for whoever gives the middle of a great bridge: from the deck one sees a road. None where the place asked for is on no such bridge."""
+    import shapely
+    fr, here, index = Frame(lat, lon), shapely.Point(0, 0), overture.index()
+    some = [f for f in overture.query("infrastructure", fr, 100, index, ("bridge", "viaduct", "aqueduct")) if f.name and f.geom.distance(here) < 75]
+    lines = []
+    for f in some:
+        c = shapely.get_coordinates(f.geom if f.geom.geom_type == "LineString" else shapely.minimum_rotated_rectangle(f.geom))
+        if f.geom.geom_type != "LineString":
+            c = np.array([(c[0] + c[1]) / 2, (c[2] + c[3]) / 2]) if np.hypot(*(c[1] - c[0])) < np.hypot(*(c[2] - c[1])) else np.array([(c[1] + c[2]) / 2, (c[3] + c[0]) / 2])
+        lines.append((shapely.LineString(c), f.name))
+    lines = [q for q in lines if q[0].length > LONG]
+    if not lines:
+        return None
+    line = max(lines, key=lambda q: q[0].length)[0]
+    known = [f.name for f in some if f.geom.geom_type == "Polygon"] + [n for _, n in lines] + [f.name for f in overture.query("place", fr, 400, index) if f.name and f.props.get("basic_category") == "bridge" and (f.props.get("confidence") or 0) > .8]
+    # by the name of the bridge, and not by that of the railway on it or of its eastern pavement
+    called = lambda n: (not re.search(r"(?i)bridge|pont\b|brücke|puente|ponte|köprü|\bmost\b|\bbro\b|橋|桥|viadu", n) or bool(re.search(r"(?i)walk|cycle|path|promenade", n)), len(n))
+    name = re.split(r" [(/-]", min(known, key=called))[0].strip()
+    far = min(.5 * line.length + BESIDE[1], 2600.0)
+    g = Grid(far + 300, int(np.clip((2 * far + 600) / 16, 256, 512)))
+    signs = [q.geom.centroid.coords[0][:2] for q in overture.query("infrastructure", fr, far, index, ("viewpoint",))]
+    if (got := beside(g, dem.terrarium(fr, g), imagery.worldcover(fr, g), line, np.array(signs, float).reshape(-1, 2), 1 if lat >= 0 else -1)) is None:
+        return None
+    x, z, viewpoint, y = got
+    la, lo = fr.latlon(x, z)
+    return dict(name=name, top=(-x, -z, y), at=(round(float(la), 6), round(float(lo), 6)), bearing=round(math.degrees(math.atan2(-x, z)) % 360, 1), off=round(math.hypot(x, z)), viewpoint=viewpoint, bridge=True)
+
+
+OUT = 700.0  # metres of nothing but water about whoever has given the middle of a bay
+
+
+def bay(lat: float, lon: float) -> dict | None:
+    """The same for whoever gives the middle of a bay of islands, which is where every map puts its name: a boat nearer to them. None where any land is near, or none steep within a few kilometres."""
+    fr = Frame(lat, lon)
+    g = Grid(4500, 384)
+    cover = imagery.worldcover(fr, g)
+    if cover is None:
+        return None
+    x, z = g.centres()
+    r = np.hypot(x, z)
+    if (np.isin(cover, (0, 80)))[r < OUT].mean() < .995:
+        return None
+    if (got := among(g, dem.terrarium(fr, g), np.isin(cover, (0, 80)))) is None:
+        return None
+    x, z, yaw = got
+    la, lo = fr.latlon(x, z)
+    return dict(name="the islands", at=(round(float(la), 6), round(float(lo), 6)), bearing=round(yaw, 1), off=round(math.hypot(x, z)), viewpoint=False, bay=True)
+
+
+def among(g: Grid, h: np.ndarray, wet: np.ndarray) -> tuple[float, float, float] | None:
+    """x, z of a spot on the water from which the steepest islands stand about one, and the bearing to look along."""
+    off = ndimage.distance_transform_edt(wet) * g.cell
+    s = np.arange(-g.half + 1200, g.half - 1199, 150.0)
+    q = np.stack(np.meshgrid(s, s), -1).reshape(-1, 2)
+    q = q[(g.sample(off.astype(np.float32), *q.T) > 260)]
+    if not len(q):
+        return None
+    land = np.where(wet, 0, np.maximum(h, 0)).astype(np.float32)
+    az, d = np.radians(np.arange(0, 360, 4.0)), np.geomspace(200, 3200, 40)
+    X, Z = q[:, :1, None] + np.sin(az)[:, None] * d, q[:, 1:, None] - np.cos(az)[:, None] * d
+    up = np.degrees(np.arctan(g.sample(land, X.ravel(), Z.ravel()).reshape(X.shape) * g.contains(X.ravel(), Z.ravel(), 50).reshape(X.shape) / d)).max(-1)
+    k = 8  # rays to either side: what one look takes in
+    look = np.mean([np.roll(np.minimum(up, 16), i, 1) for i in range(-k, k + 1)], 0)
+    gap = np.mean([np.roll(up < 1.5, i, 1) for i in range(-k, k + 1)], 0)  # with the sea between them, or it is a shore
+    v = look + 3 * np.minimum(gap, .4) - .5 * np.hypot(*q.T)[:, None] / 1000
+    i, j = np.unravel_index(int(v.argmax()), v.shape)
+    return (float(q[i, 0]), float(q[i, 1]), float(np.degrees(az[j]))) if look[i, j] > 1.2 else None
+
+
+BESIDE = 110.0, 430.0  # metres from its nearest part: nearer it is a wall, further off the program knows only half of it
+
+
+def beside(g: Grid, h: np.ndarray, cover: np.ndarray | None, line, signs: np.ndarray, north: int = 1) -> tuple[float, float, bool, float] | None:
+    """x, z of the best spot on land beside a long bridge, whether it is one of `signs`, and how high over the sea the bridge's towers may stand."""
+    import shapely
+    at = lambda a, x, z: g.sample(a, np.asarray(x, float), np.asarray(z, float))
+    s = np.arange(-g.half + 200, g.half - 200, 40.0)
+    q = np.stack(np.meshgrid(s, s), -1).reshape(-1, 2)
+    q = np.concatenate([signs, q]) if len(signs) else q
+    named = np.arange(len(q)) < len(signs)
+    off = shapely.distance(line, shapely.points(q))
+    ok = (off > BESIDE[0]) & (off < BESIDE[1]) & (np.abs(q) < g.half - 100).all(1)
+    if cover is not None:
+        ok &= at((cover == 80).astype(np.float32), *q.T) < .1
+    q, named = q[ok], named[ok]
+    if not len(q):
+        return None
+    deck = np.array([line.interpolate(k, normalized=True).coords[0] for k in np.linspace(.04, .96, 24)])
+    low = float(np.percentile(h[cover != 80], 3) if cover is not None and (cover != 80).any() else np.percentile(h, 5))
+    h = np.maximum(h, low)  # (the sea's floor hides nothing)
+    y = at(h, *q.T)
+    high = max(low + 60, float(at(h, *np.array(line.coords)[[0, -1]].T).max()) + 15)  # a viaduct runs from hill to hill
+    way = np.degrees(np.arctan2(deck[:, 0] - q[:, :1], q[:, 1:] - deck[:, 1]))
+    turn = (np.diff(way, axis=1) + 180) % 360 - 180
+    wide = np.abs(turn.sum(1))
+    k = np.linspace(.05, .93, 40)
+    shows = np.zeros(len(q))
+    wood = (cover == 10).astype(np.float32) if cover is not None else np.zeros_like(h)
+    for x, z in deck:
+        X, Z, d = q[:, :1] + k * (x - q[:, :1]), q[:, 1:] + k * (z - q[:, 1:]), np.hypot(x - q[:, 0], z - q[:, 1])
+        between = (at(h, X, Z) + 12 * at(wood, X, Z) * (k * d[:, None] > 60) - y[:, None] - EYE) / (k * d[:, None])
+        shows += (between.max(1) < (high - y - EYE) / d) / len(deck)
+    slope = at(np.hypot(*np.gradient(ndimage.gaussian_filter(h, 1), g.cell)), *q.T)
+    v = 1.6 * shows + np.exp(-((wide - 60) / 26) ** 2) + .7 * named + .5 * np.clip((y - low) / 60, 0, 1) - .5 * np.clip((slope - .25) / .3, 0, 1) * ~named
+    v += .08 * north * q[:, 1] / np.maximum(np.hypot(*q.T), 1)  # with the sun behind one
+    if cover is not None:
+        v += .5 * np.mean([at((cover == 80).astype(np.float32), *(q * (1 - t)).T) for t in (.2, .35, .5, .65)], 0) - .25 * (at((cover == 50).astype(np.float32), *q.T) > .3) * ~named
+    i = int(v.argmax())
+    return (float(q[i, 0]), float(q[i, 1]), bool(named[i]), high) if shows[i] > .5 else None
+
+
 def _tops(g: Grid, h: np.ndarray, p) -> bool:
     """Whether this knob is the highest for 800 metres about."""
     x, z = g.centres()

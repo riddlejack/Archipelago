@@ -3,10 +3,10 @@ import { el, icon } from './dom';
 
 const there = (src: string): Promise<HTMLImageElement | null> => new Promise((f) => { const i = new Image(); i.onload = () => f(i); i.onerror = () => f(null); i.src = src; });
 
-/** The pairs that lie beside a place (before-1.jpg, after-1.jpg, …), none if there are none. */
-export async function pairs(id: string): Promise<[HTMLImageElement, HTMLImageElement][]> {
+/** The pairs that lie beside a place (before-1.jpg, after-1.jpg, …), as many as the list of finished worlds says there are. */
+export async function pairs(id: string, many: number): Promise<[HTMLImageElement, HTMLImageElement][]> {
   const out: [HTMLImageElement, HTMLImageElement][] = [], base = `./earth/${id.split('/').map(encodeURIComponent).join('/')}/`;
-  for (let n = 1; n < 7; n++) {
+  for (let n = 1; n <= Math.min(many, 6); n++) {
     const [a, b] = await Promise.all([there(`${base}before-${n}.jpg`), there(`${base}after-${n}.jpg`)]);
     if (!a || !b) break;
     out.push([a, b]);

@@ -116,7 +116,7 @@ export function tuftMaterial(ring: typeof TUFTS[number], S: Shared, sheet: TuftS
     const site = ground.siteNode(root2), lush = max(smoothstep(14, 1.5, site.water).mul(step(row.toFloat().sub(GRAVEL).abs(), 0.5).oneMinus()), smoothstep(0.2, 0.9, fed).mul(0.8)).toVar();
     const g = ground.groundNode(root2), root = vec3(root2.x, g.y, root2.y).toVar(), up = g.up.toVar();
     const to = S.eye.sub(root).toVar(), dist = max(length(to), 0.2).toVar();
-    if (ring.size > 16) root.y.addAssign(dist.mul(0.0014)); // far ground is drawn that much off its true height
+    if (ring.size > 16) root.y.addAssign(dist.mul(mix(float(-0.0012), float(0.0014), smoothstep(-0.12, 0.02, to.y.div(dist))))); // far ground is drawn that much off its true height (over the brink of a hill that is looked up at, lower: there grass would stand on air)
 
     // how tall it is here, and how broad with that
     const even = smoothstep(0.3, 0.05, A.x), mown = step(row.toFloat().sub(MOWN).abs(), 0.5).toVar();
@@ -147,6 +147,10 @@ export function tuftMaterial(ring: typeof TUFTS[number], S: Shared, sheet: TuftS
     const along = normalize(vec3(lean.x, 1, lean.y).add(up.mul(0.0))).toVar(), side = vec3(side2.x, 0, side2.y).toVar();
     // its foot follows the slope
     const foot = side.sub(up.mul(dot(side, up))).toVar();
+    if (ring.size > 16) { // a far tuft stands for a row of them paces long, and where the ground curves its ends would hang over it: each end asks for its own ground
+      const end = across.mul(wide).toVar(), there = ground.groundNode(root2.add(foot.xz.mul(end))).y.sub(g.y).toVar(), most = abs(end).mul(1.2).toVar();
+      foot.y.assign(select(abs(end).lessThan(0.05), foot.y, clamp(there, most.negate(), most).div(select(end.lessThan(0), end.min(-0.05), end.max(0.05)))));
+    }
     const P = vec3(lean.x.mul(bend), t.mul(rise).sub(0.03), lean.y.mul(bend)).mul(tall).add(foot.mul(across.mul(wide)));
 
     // colour: what was seen here from above is some green leaves and some straw; both in such shares that their mean is what was seen
@@ -210,6 +214,5 @@ export function tuftMaterial(ring: typeof TUFTS[number], S: Shared, sheet: TuftS
   m.metalnessNode = float(0);
   m.setupLightingModel = () => new LeafLight(sky, through(pCol).mul(oneMinus(pDead)).mul(0.6)) as never;
   m.aoNode = pAO;
-  void abs;
   return m;
 }
