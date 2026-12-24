@@ -14,6 +14,8 @@ type N = any;
 const SIDE = 1024;
 /** a little more than a right angle, so that nothing is missing where two squares meet */
 const EDGE = 1.03;
+/** looks to a pixel */
+const TAPS = 6;
 /** metres: about how far off the houses round it stand, and from how far away one sees what it mirrors */
 const FAR = 110, SEEN = 450;
 /** forward and up of each square; right is their product */
@@ -85,14 +87,21 @@ export class Shine {
     const out = vec3(none).toVar(), q = p.sub(this.mid).toVar();
     If(this.on.greaterThan(0.5), () => {
       const b = dot(q, d).toVar(), ball = b.negate().add(sqrt(max(b.mul(b).sub(dot(q, q)).add(FAR * FAR), 0))), floor = select(d.y.lessThan(-1e-3), this.ground.sub(p.y).div(min(d.y, -1e-3)).max(0), float(1e6));
-      const w = q.add(d.mul(min(ball, floor))).normalize().toVar(), a = abs(w).toVar(), uv = vec2(0).toVar(), cell = vec2(0).toVar(), deep = float(1).toVar();
-      const side = (v: N): N => select(v.greaterThan(0), float(1), float(-1));
-      If(a.x.greaterThanEqual(a.y).and(a.x.greaterThanEqual(a.z)), () => { const s = side(w.x); uv.assign(vec2(w.z.mul(s), w.y)); deep.assign(a.x); cell.assign(vec2(select(s.greaterThan(0), float(0), float(1)), 0)); })
-        .ElseIf(a.y.greaterThanEqual(a.z), () => { const s = side(w.y); uv.assign(vec2(w.x.mul(s), w.z)); deep.assign(a.y); cell.assign(select(s.greaterThan(0), vec2(2, 0), vec2(0, 1))); })
-        .Else(() => { const s = side(w.z); uv.assign(vec2(w.x.mul(s).negate(), w.y)); deep.assign(a.z); cell.assign(vec2(select(s.greaterThan(0), float(1), float(2)), 1)); });
-      const near = 1.5 / SIDE, at = vec2(uv.x.div(deep).div(EDGE).mul(0.5).add(0.5), float(0.5).sub(uv.y.div(deep).div(EDGE).mul(0.5))).clamp(near, 1 - near);
-      const wide = max(length(dFdx(w)), length(dFdy(w))).mul(SIDE / 2);
-      out.assign(texture(this.target.texture, cell.add(at).div(vec2(3, 2))).level(log2(max(wide, 1)).min(4)).rgb);
+      const w = q.add(d.mul(min(ball, floor))).normalize().toVar(), wx = dFdx(w).toVar(), wy = dFdy(w).toVar(), side = (v: N): N => select(v.greaterThan(0), float(1), float(-1));
+      const look = (w: N, wide: N): N => {
+        const a = abs(w).toVar(), uv = vec2(0).toVar(), cell = vec2(0).toVar(), deep = float(1).toVar();
+        If(a.x.greaterThanEqual(a.y).and(a.x.greaterThanEqual(a.z)), () => { const s = side(w.x); uv.assign(vec2(w.z.mul(s), w.y)); deep.assign(a.x); cell.assign(vec2(select(s.greaterThan(0), float(0), float(1)), 0)); })
+          .ElseIf(a.y.greaterThanEqual(a.z), () => { const s = side(w.y); uv.assign(vec2(w.x.mul(s), w.z)); deep.assign(a.y); cell.assign(select(s.greaterThan(0), vec2(2, 0), vec2(0, 1))); })
+          .Else(() => { const s = side(w.z); uv.assign(vec2(w.x.mul(s).negate(), w.y)); deep.assign(a.z); cell.assign(vec2(select(s.greaterThan(0), float(1), float(2)), 1)); });
+        const near = 1.5 / SIDE, at = vec2(uv.x.div(deep).div(EDGE).mul(0.5).add(0.5), float(0.5).sub(uv.y.div(deep).div(EDGE).mul(0.5))).clamp(near, 1 - near);
+        return texture(this.target.texture, cell.add(at).div(vec2(3, 2))).level(log2(max(wide.mul(SIDE / 2), 1)).min(4)).rgb;
+      };
+      // A bent mirror squeezes the world far more one way than the other. One soft look as wide as the longer way made a smear of the paving:
+      // so several sharp ones, laid along it.
+      const long = select(dot(wx, wx).greaterThan(dot(wy, wy)), wx, wy).toVar(), l = length(long).toVar(), other = min(length(wx), length(wy)), each = max(other, l.div(TAPS)).toVar();
+      const sum = vec3(0).toVar();
+      for (let i = 0; i < TAPS; i++) sum.addAssign(look(w.add(long.mul((i + 0.5) / TAPS - 0.5)).toVar(), each).min(20));
+      out.assign(sum.div(TAPS));
     });
     return out;
   }
