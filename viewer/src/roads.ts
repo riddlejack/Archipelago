@@ -6,7 +6,7 @@ import type { StripUse, WorldDoc } from './load';
 /** The ground, as much of it as streets need. */
 export interface Ground { height(x: number, z: number): number; classAt(x: number, z: number): number }
 /** Is there a building over this spot? How built up is it around here, 0 to 1? How much shopfront? */
-export interface Built { solid(x: number, z: number): boolean; density(x: number, z: number): number; shops(x: number, z: number): number }
+export interface Built { solid(x: number, z: number): boolean; density(x: number, z: number): number; shops(x: number, z: number): number; /** the height where the shop fronts of the house here end, none: -Infinity */ boards?(x: number, z: number): number }
 
 export const ASPHALT = 3, PAVING = 4, COBBLE = 12;
 /** Laid in stone, large or small: what people walk on, and in an old town what the carriageway is laid in as well. */
