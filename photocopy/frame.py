@@ -73,10 +73,10 @@ class Look:
     def horn(self, yaw: float) -> float:
         """By how many degrees one far peak in the middle of the look stands above the dips to both its sides: the Matterhorn, and no ridge."""
         sky, off = self.f.skyline, (self.f.az - yaw + 180) % 360 - 180
-        mid = np.abs(off) < 10
-        i = int(np.where(mid, sky, -90).argmax())
-        if self.f.skyline_distance()[i] < 3000:
+        there = (np.abs(off) < 12) & (self.f.skyline_distance() > 3000)
+        if not there.any():
             return 0.0
+        i = int(np.where(there, sky, -90).argmax())
         dip = [float(sky[m].min()) if m.any() else 90.0 for m in ((off < off[i]) & (off > off[i] - 26), (off > off[i]) & (off < off[i] + 26))]
         return max(float(sky[i]) - max(*dip, 0.0), 0.0) if sky[i] > 6 else 0.0
 
