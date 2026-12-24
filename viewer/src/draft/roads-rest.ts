@@ -112,7 +112,8 @@ export function rest(k: Kerbs, bare: Way[], habit: Habit, sq: { at: number[]; in
     const key = (r * 131072 + Math.round(x * 50) + 65536) * 131072 + Math.round(z * 50) + 65536;
     let v = known.get(key);
     if (v !== undefined) return v;
-    const [o, d] = nearest(x, z), high = o < 0 ? 0 : spots[o][2], out = Math.min(1, Math.max(0, (FAR - d) / 8)), h = (high && high + Math.min(0.05, Math.max(0, d - 0.15) * 0.012)) * out * out * (3 - 2 * out) * level(x, z), co = Math.cos(way[r]), si = Math.sin(way[r]), lay_ = made[r];
+    const [o, d_] = nearest(x, z), high = o < 0 ? 0 : spots[o][2], e = o < 0 ? -1 : spots[o][4], off = e < 0 ? d_ : Math.abs((x - k.p[e]) * k.p[e + 2] + (z - k.p[e + 1]) * k.p[e + 3]), d = e >= 0 && off < k.p[e + 4] + 1.5 && d_ < off + 4 ? off : d_, // (square to the kerb, as the pavement counts, or between two of its points this would come up through it in waves)
+      out = Math.min(1, Math.max(0, (FAR - d) / 8)), h = (high && high + Math.min(0.05, Math.max(0, d - 0.15) * 0.012)) * out * out * (3 - 2 * out) * level(x, z), co = Math.cos(way[r]), si = Math.sin(way[r]), lay_ = made[r];
     known.set(key, (v = sq.at.length / 9));
     sq.at.push(x, z, 0.006 + Math.max(0, h - 0.01), x * co + z * si, -x * si + z * co, ...lay_);
     return v;
