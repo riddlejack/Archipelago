@@ -5,11 +5,11 @@
 // "opens": ["", "&slim=off"] only says whether it opens with these switches and goes on being drawn, and what lay on the card if not.
 // Each view becomes OUT/NAME-1.jpg and so on (the words are those of `photocopy still`); times go to OUT/times.json and are printed.
 import { createReadStream } from 'node:fs';
-import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { execSync } from 'node:child_process';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { extname, join, resolve, sep } from 'node:path';
 
 const arg = (n, or) => { const i = process.argv.indexOf(`--${n}`); return i < 0 ? or : process.argv[i + 1]; };
@@ -225,9 +225,30 @@ async function time(world, engine) {
   } finally { await within(20, browser.close()).catch(() => {}); }
 }
 
+/** What the Mac itself wrote down when a part of the browser fell over since then: where in its code, and what the system said just before. */
+async function fell(since) {
+  if (process.platform !== 'darwin') return undefined;
+  await new Promise((ok) => setTimeout(ok, 8000)); // the report takes a moment
+  const dir = join(homedir(), 'Library/Logs/DiagnosticReports'), reports = [];
+  for (const f of await readdir(dir).catch(() => [])) {
+    if (!f.endsWith('.ips') || (await stat(join(dir, f))).mtimeMs < since) continue;
+    const [, ...rest] = (await readFile(join(dir, f), 'utf8')).split('\n');
+    try {
+      const r = JSON.parse(rest.join('\n')), t = r.threads?.[r.faultingThread];
+      reports.push({ who: r.procName, why: r.exception, end: r.termination, said: r.asi, queue: t?.queue, where: t?.frames.slice(0, 26).map((x) => `${r.usedImages[x.imageIndex]?.name}: ${x.symbol ?? x.imageOffset}`) });
+    } catch { reports.push({ who: f }); }
+  }
+  let system = [];
+  try {
+    system = execSync(`log show --style compact --last ${Math.ceil((Date.now() - since) / 1000)}s --predicate '(process CONTAINS "WebKit" OR process == "kernel" OR process == "runningboardd") AND (eventMessage CONTAINS[c] "gpu" OR eventMessage CONTAINS[c] "metal" OR eventMessage CONTAINS "memorystatus" OR eventMessage CONTAINS[c] "jetsam")'`, { maxBuffer: 1 << 28, timeout: 60000 }).toString().split('\n')
+      .filter((l) => /error|fail|kill|crash|terminat|jetsam|memorystatus|exceed|hang|lost|timeout|limit/i.test(l)).slice(-25).map((l) => l.slice(0, 420));
+  } catch (e) { system = [String(e).slice(0, 200)]; }
+  return { reports, system };
+}
+
 /** Only whether it opens and goes on being drawn, for twenty seconds. */
 async function opens(world, engine, query) {
-  const t0 = performance.now(), { browser, page, trouble } = await open(`${home}/?world=/worlds/${world.name}/&join=off${query}`, true, LAPTOP, engine);
+  const since = Date.now(), t0 = performance.now(), { browser, page, trouble } = await open(`${home}/?world=/worlds/${world.name}/&join=off${query}`, true, LAPTOP, engine);
   let opened = null;
   try {
     while (sec(t0) < 150) {
@@ -240,7 +261,7 @@ async function opens(world, engine, query) {
     const shot = await within(30, page.screenshot({ type: 'jpeg', quality: 80 })).catch(() => null);
     if (shot) await writeFile(join(out, `${world.name}${query.replace(/\W+/g, '-')}-${engine}.jpg`), shot);
     const c = await card(page);
-    return { opened, card: c, failed: c?.lost ? 'the card was lost' : opened === null ? 'it did not open' : undefined, trouble };
+    return { opened, card: c, failed: c?.lost ? 'the card was lost' : opened === null ? 'it did not open' : undefined, trouble, fell: c?.lost || opened === null ? await fell(since) : undefined };
   } catch (e) { return { opened, failed: String(e).slice(0, 300), trouble }; } finally { await within(20, browser.close()).catch(() => {}); }
 }
 
