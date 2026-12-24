@@ -464,7 +464,7 @@ part_of = lambda x: x - np.floor(x)
 
 def bed(k, course):
     """How high the foot of course k lies where the quarry's blocks came uneven. bridges.ts lays them by the same rule, so both know every joint."""
-    return (k + (part_of(k * k * .381966 + k * .2173 + .41) - .5) * .52) * course
+    return (k + (part_of(k * k * .381966 + k * .2173 + .41) - .5) * .26) * course
 
 
 def beds(lo, hi, course):
@@ -577,34 +577,81 @@ def gate_tower(M, b, s, high, plane, bottom, water, more):
         return [(x, c + e * v) for x, v in q + [(-x, v) for x, v in q[::-1]]]
 
     def bulge(q, lo, hi, c):
-        """The rough blocks of a shaft stand out from the faces they are set in, course by course, some more and some less, and slope away to their joints: a wall of them has a ragged outline.
-        They slope gently: at 45 degrees the end of every block was a pale strip in the sun and its foot a black slot."""
+        """The rough blocks of a shaft stand out from the faces they are set in, each a ragged lump of its own, split off with wedges: scoops and knobs a hand to an arm wide, highest somewhere off
+        the middle, falling away to its joints. A block at a corner goes round it, with a dressed edge. (A flat plate with four bevels met itself in ruled creases, and down every corner ran an open slot.)"""
+        ways = []
         for (a0, v0), (a1, v1) in zip(q, q[1:] + q[:1]):
             wide = math.hypot(a1 - a0, v1 - v0)
-            if wide < .8 * f or abs(a1 - a0) > abs(v1 - v0) and any(abs(abs(v0) - m) < .3 for m in (mid, mid + bay)):  # (not the cheeks of an opening)
-                continue
-            u = np.array([(a1 - a0), (v1 - v0)]) / wide
+            u = np.array([(a1 - a0), (v1 - v0)]) / max(wide, 1e-6)
             m_ = np.array([u[1], -u[0]])
             if (np.array([(a0 + a1) / 2, (v0 + v1) / 2 - c]) @ m_) < 0:
                 m_ = -m_
+            rough = wide >= .8 * f and not (abs(a1 - a0) > abs(v1 - v0) and any(abs(abs(v0) - m) < .1 for m in (mid, mid + bay)))  # (not the cheeks of an opening)
+            ways.append(((a0, v0), wide, u, m_, rough))
+        lot = lambda *k: float(part_of(math.sin(sum(a * b for a, b in zip(k, (12.9898, 78.233, 37.719, 3.1, 1.7)))) * 43758.5453))
+        def nodes(a, b, fine):
+            """Where a block has corners between its two ends: close together where it falls away to the joint."""
+            m, e = min(.13, (b - a) * .3), min(.045, (b - a) * .15)
+            q = np.linspace(a + m, b - m, max(1, round((b - a - 2 * m) / fine)) + 1)
+            return np.array([a, a + e, *q, b - e, b] if fine < 1 else [a, *q, b])
+        rise = lambda d, over: 1 - (1 - np.clip(d / over, 0, 1)) ** 2
+        for i, ((a0, v0), wide, u, m_, rough) in enumerate(ways):
+            if not rough:
+                continue
+            # does the wall turn away from us at its ends, and are there rough blocks round the corner as well?
+            before, after = ways[i - 1], ways[(i + 1) % len(ways)]
+            turns = [before[3] @ u < -.5, after[3] @ u > .5]
+            goes = [turns[0] and before[4], turns[1] and after[4]]
+            face, right = at.d * m_[0] + at.n * m_[1], at.d * u[0] + at.n * u[1]
+            n8 = np.round(face * 127)
+            along = np.array([n8[1], -n8[0]]) / np.hypot(*n8)  # (as the page reckons its joints: butts)
             for k, y, z in beds(at.y + lo, at.y + hi, each):
                 y, z = max(y - at.y, lo), min(z - at.y, hi)
                 if z - y < .25:
                     continue
-                p = lambda x, h, o_: at(a0 + u[0] * x + m_[0] * o_, v0 + u[1] * x + m_[1] * o_, h)
-                face, right = at.d * m_[0] + at.n * m_[1], at.d * u[0] + at.n * u[1]
-                ends = sorted(q for q in butts(k, each, face, p(0, 0, 0)[[0, 2]], right, .14, wide - .14, True))
-                for i_, (x0, x1) in enumerate(zip([0, *ends], [*ends, wide])):  # each stone by itself, its edges knocked off unevenly
-                    lot = lambda s: float(part_of(math.sin(k * 12.9898 + i_ * 78.233 + s * 37.719 + a0 * 3.1 + v0 * 1.7) * 43758.5453))
-                    out, in_ = .010 + .030 * lot(0), [.05 + .11 * lot(s) for s in range(1, 9)]
-                    ring_ = [(x0, y), (x1, y), (x1, z), (x0, z)]
-                    front = [(x0 + in_[0], y + in_[1] * .7), (x1 - in_[2], y + in_[3] * .7), (x1 - in_[4], z - in_[5]), (x0 + in_[6], z - in_[7])]
-                    if x1 - x0 < .2:
+                ends = sorted(q for q in butts(k, each, face, at(a0, v0, 0)[[0, 2]], right, .14, wide - .14, True))
+                fine = .13 if y < 6 else .26 if y < 14 else 9.0  # metres between corners: small where somebody can walk up to it
+                H = nodes(y, z, fine)
+                arris = [(.018 + .022 * lot(k, round(x, 1), 0)) if t else 0. for t, x in zip(turns, (a0 * 1.3 + v0, (a0 + u[0] * wide) * 1.3 + v0 + u[1] * wide))]
+                for i_, (x0, x1) in enumerate(zip([0, *ends], [*ends, wide])):
+                    if x1 - x0 < .02:
                         continue
-                    quad(M, [p(x, h, out) for x, h in front], (face[0], 0, face[1]), BLANK)
-                    for n_, (turn, lift) in enumerate(((0, -1), (1, 0), (0, 1), (-1, 0))):
-                        m2 = (n_ + 1) % 4
-                        quad(M, [p(*ring_[n_], 0), p(*ring_[m2], 0), p(*front[m2], out), p(*front[n_], out)], (face[0] + turn * right[0] * .25, lift * .25, face[1] + turn * right[1] * .25), BLANK)
+                    x, h = np.meshgrid(nodes(x0, x1, fine), H)
+                    r = lambda s: lot(k, i_, s, a0, v0)
+                    # broad scoops, smaller knobs, and what the chisel left
+                    lump = sum(w * np.sin(2 * math.pi * ((x * math.cos(t) + h * math.sin(t)) / l + r(s + .5))) for s, (w, l) in enumerate(((.5, .95), (.5, .61), (.34, .37), (.24, .27))) for t in (math.pi * 2 * r(s),))
+                    if fine < 1:
+                        g = np.sin(x * 91.7 + h * 47.3 + r(7) * 60) * 43758.5
+                        lump = lump + (g - np.floor(g) - .5) * .8
+                    out = np.clip(.030 + .022 * r(8) + .024 * lump, .006, .10)
+                    up = rise(h - y, .12) * rise(z - h, .12)
+                    left, last = i_ == 0 and turns[0], i_ == len(ends) and turns[1]
+                    out = out * (1 if left else rise(x - x0, .12)) * (1 if last else rise(x1 - x, .12)) * up
+                    away = np.zeros_like(x)
+                    for on, d, e, sign in ((left, x - x0, arris[0], -1), (last, x1 - x, arris[1], 1)):
+                        if on:
+                            b = rise(d, .16)
+                            out = out * b + e * up * (1 - b)
+                    if left and goes[0]:
+                        away[:, 0] = -out[:, 0]
+                    if last and goes[1]:
+                        away[:, -1] = out[:, -1]
+                    X3 = x + away
+                    P = np.stack([a0 + u[0] * X3 + m_[0] * (out + .002), v0 + u[1] * X3 + m_[1] * (out + .002)], -1)
+                    P = np.asarray(at.c)[None, None] + P[..., :1] * at.d + P[..., 1:] * at.n
+                    P = np.dstack([P[..., 0], at.y + h, P[..., 1]])
+                    N = np.cross(np.gradient(P, axis=0), np.gradient(P, axis=1))
+                    N /= np.maximum(np.linalg.norm(N, axis=2, keepdims=True), 1e-9)
+                    if (N[..., 0] * face[0] + N[..., 2] * face[1]).sum() < 0:
+                        N = -N
+                    flat_ = np.dstack([a0 + u[0] * x, v0 + u[1] * x])
+                    flat_ = np.asarray(at.c)[None, None] + flat_[..., :1] * at.d + flat_[..., 1:] * at.n
+                    _sheet(M, P, N, flat_ @ along, BLANK)
+                    for on, go, col, way in ((left, goes[0], 0, -1), (last, goes[1], -1, 1)):  # where smooth stone begins round the corner, its end shows
+                        if on and not go:
+                            back = P[:, col] - np.array([face[0], 0, face[1]]) * out[:, col, None]
+                            for n_ in range(len(H) - 1):
+                                quad(M, [back[n_], P[n_, col], P[n_ + 1, col], back[n_ + 1]], (way * right[0], 0, way * right[1]), GILT)
 
     def whole(g, tie):
         """All three with the wall that ties them, as one outline; the notch at either end stays open."""
@@ -1479,6 +1526,26 @@ def _moulded_arch(M, at, f, l, rim, foot=-1.4):
         for e in (1, -1):  # it runs on down to the ground
             for k, z in ((1.10, .30), (1.24, .16)):
                 block(M, at, *sorted((f * (l - .05), f * (l + z))), *sorted((e * (half + k - .06), e * (half + k + .13))), foot, spring + .01, TRIM)
+
+
+def _sheet(M, P, N, across, kind):
+    """A bent sheet, rows and columns of corners with the way each looks; `across` tells the page how far along the wall each lies."""
+    n, m = P.shape[:2]
+    o = len(M.P)
+    M.wound.append((o, n * m))
+    M.P += [tuple(q) for q in P.reshape(-1, 3).tolist()]
+    M.N += [tuple(q) for q in N.reshape(-1, 3).tolist()]
+    M.U += [(float(q), 0.0) for q in across.ravel()]
+    M.K += [kind] * (n * m)
+    M.R += [0] * (n * m)
+    M.dress(kind, n * m)
+    flip = float(np.dot(np.cross(P[0, 1] - P[0, 0], P[1, 0] - P[0, 0]), N[0, 0])) < 0
+    for i in range(n - 1):
+        for j in range(m - 1):
+            a, b, c, d = o + i * m + j, o + i * m + j + 1, o + (i + 1) * m + j + 1, o + (i + 1) * m + j
+            # (cut the shorter way over, or a knob has a groove across it)
+            pair = ((a, b, c), (a, c, d)) if (i + j) % 2 else ((a, b, d), (b, c, d))
+            M.T += [t[::-1] for t in pair] if flip else list(pair)
 
 
 def _wound(M, P, N, across, kind=TRIM):

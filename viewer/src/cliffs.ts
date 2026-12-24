@@ -236,9 +236,9 @@ function rock(L: Layers, d: CliffsDoc, seen: THREE.Texture[] | null, own: THREE.
     if (d.coat && moss) {
       const close = G && skin.s2 ? G.near(now).toVar() : null;
       const foot = max(length(ex), length(ey)).mul(0.5).add(length(ex).min(length(ey)).mul(0.5)), c = coat(d.coat, moss, now, looks, G ? normalize(skin.bk.xyz) : normalize(nk.xyz), moved, lies.mul(paint.a), ex, ey, foot, close), on = (S ? c.on.mul(real.on.oneMinus()) : c.on).toVar();
-      // (where moss does so well the stone between it is no clean break: a film of algae and washed-out soil has browned it. At Skógafoss its blue is 0.7 of its red in photographs, and was 0.88 here)
+      // (where moss does so well the stone between it is no clean break: a film of algae and washed-out soil has browned it. At Skógafoss its blue is 0.7 to 0.8 of its red in photographs, and was 0.88 here)
       const film = Math.min(1, d.coat.much / 0.7);
-      col.mulAssign(vec3(1 + 0.08 * film, 1 - 0.03 * film, 1 - 0.36 * film));
+      col.mulAssign(vec3(1 + 0.03 * film, 1 - 0.02 * film, 1 - 0.27 * film));
       col.assign(mix(col, c.colour, on));
       // a cushion rounds off what is smaller than itself, and lies over the ledges and hollows that are greater
       const wide = smoothstep(0.008, 0.05, foot).mul(0.6).add(0.4).toVar();
