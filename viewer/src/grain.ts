@@ -80,6 +80,9 @@ export class Grain {
   private readonly stain?: readonly [number, number, number];
   /** there is iron in it, which comes out as rust */
   private readonly iron: boolean;
+  /** what it is made of shows close by: bands and pale veins that run on through the rock (gneiss has both, granite the veins), and crusts of lichen */
+  private readonly bands: number;
+  private readonly veins: boolean;
 
   /** `lie` is which way the top of a bed looks, where they don't lie level. */
   constructor(readonly set: Surfaces, id: string, private readonly lie?: readonly [number, number, number]) {
@@ -87,6 +90,8 @@ export class Grain {
     this.turns = !!it.turns;
     this.stain = it.stain;
     this.iron = ['granite', 'gneiss', 'basalt', 'slate'].includes(id);
+    this.bands = id === 'gneiss' ? 1 : 0;
+    this.veins = id === 'gneiss' || id === 'granite';
     this.steps = it.sizes.map((_, i) => ({ layer: k + i, other: set.second.get(k + i), metres: set.metres[k + i], depth: set.depth[k + i] }));
     this.steps.unshift({ layer: k, other: set.second.get(k), metres: this.steps[0].metres * by, depth: this.steps[0].depth * by });
     this.rough = set.rough[k];
@@ -205,6 +210,42 @@ export class Grain {
     return exp(crust.mul(0.55)).mul(pale.mul(0.24).add(1)).mul(mix(vec3(1), vec3(0.42, 0.42, 0.43), wet.mul(0.85))).mul(this.iron ? mix(vec3(1), vec3(1.10, 0.90, 0.68), rust.mul(0.6)) : vec3(1));
   }
 
+  /** What crystalline rock shows from some metres off. Its bands and veins are flat sheets through the whole of it, so they are reckoned in space, not on the wall: they run on round every
+   *  corner and bend where the wall does. Lichens are round, a hand wide, and stand in companies. */
+  private grown(now: Side[], p: N, dx: N, dy: N, foot: N): N {
+    const all = vec3(1).toVar(), sees = smoothstep(0.03, 0.010, foot).toVar();
+    If(sees.greaterThan(0.01), () => {
+      const cloud = (m: number, over: number) => texture(noiseTexture(), p.xz.add(p.yx.mul(vec2(0.37, 0.41))).div(m).add(over)).level(1).toVar(), wide = cloud(9.7, 0.31), low = cloud(3.1, 0.77);
+      if (this.bands) {
+        const lies = dot(p, vec3(0.34, 0.83, 0.44)).add(wide.r.sub(0.5).mul(1.9)).add(low.g.sub(0.5).mul(0.22)).toVar(), level = (m: number) => max(log2(foot.div(m / 512)), 0);
+        const band = (m: number, over: number) => texture(noiseTexture(), vec2(lies.div(m), over)).level(level(m)).r.sub(0.5);
+        all.mulAssign(exp(band(5.1, 0.19).mul(1.0).add(band(1.3, 0.63).mul(1.1)).mul(smoothstep(0.35, 0.65, wide.g).mul(0.8).add(0.2)).mul(sees)));
+      }
+      const vein = (way: N, apart: number, thick: number, sway: N, where: N) => {
+        const at = dot(p, way).add(sway).div(apart).toVar(), off = abs(fract(at).sub(0.5)).mul(apart), half = fract(sin(floor(at).mul(91.7)).mul(4375.5)).mul(thick).add(thick * 0.3).toVar();
+        return smoothstep(max(foot, half.mul(0.35)), 0, off.sub(half)).mul(min(half.div(foot).mul(1.2), 1)).mul(where);
+      };
+      if (this.veins) {
+        const v = max(vein(vec3(0.71, 0.32, -0.63), 5.3, 0.035, low.r.sub(0.5).mul(0.7).add(wide.b.sub(0.5).mul(2.4)), smoothstep(0.45, 0.53, wide.r)), vein(vec3(-0.44, 0.52, 0.73), 8.9, 0.05, low.b.sub(0.5).mul(0.6), smoothstep(0.47, 0.55, wide.g))).toVar();
+        all.mulAssign(mix(vec3(1), vec3(1.42, 1.38, 1.30), v.mul(sees)));
+      }
+      // lichens: gray-white ones, black ones, and few of the yellow-green of maps
+      const crust = vec3(1).toVar();
+      for (const q of now) If(q.w.greaterThan(0.5), () => {
+        const n = texture(noiseTexture(), q.uv.div(0.83)).grad(along(q, dx).div(0.83), along(q, dy).div(0.83)).toVar(), many = smoothstep(0.42, 0.62, low.r).toVar();
+        for (const [m, over] of [[0.31, 0], [0.13, 37.4]]) {
+          const g = q.uv.div(m).add(over).add(n.rg.sub(0.5).mul(0.5)).toVar(), c = mod(floor(g), 289).toVar(), h = fract(sin(vec3(dot(c, vec2(12.99, 78.23)), dot(c, vec2(39.35, 11.14)), dot(c, vec2(73.16, 52.24)))).mul(43758.55)).toVar();
+          const r = h.z.mul(0.2).add(0.12).toVar(), away = length(fract(g).sub(0.5).sub(h.xy.sub(0.5).mul(0.35))), soft = max(foot.div(m), 0.05);
+          const is = smoothstep(r.add(soft), r.sub(soft), away.add(n.b.sub(0.5).mul(0.22))).mul(step(fract(h.x.mul(7.7).add(h.y)), many.mul(0.55))).toVar();
+          const kind = fract(h.z.mul(13.1).add(h.x)).toVar();
+          crust.mulAssign(mix(vec3(1), select(kind.lessThan(0.55), vec3(1.26, 1.28, 1.22), select(kind.lessThan(0.88), vec3(0.62, 0.61, 0.60), vec3(1.02, 1.08, 0.66))), is.mul(0.8).mul(sees)));
+        }
+      });
+      all.mulAssign(crust);
+    });
+    return all;
+  }
+
   /** How broken rock without beds is, as `beds` says it of a layer: here it stands whole for some metres, and there it has come away in pieces. */
   private whole(p: N): N { return smoothstep(0.40, 0.60, texture(noiseTexture(), p.xz.add(p.y.mul(vec2(0.6, -0.8))).div(23)).level(1).r).mul(0.8).add(0.35).toVar(); }
 
@@ -217,6 +258,8 @@ export class Grain {
     const spot = at;
     const show = this.shows(foot).map((q) => q.toVar()), pick = (q: Side[]) => (chance.on ? one(q) : q);
     const even = this.beds && at.photo && !at.loose ? this.beds(at.p).toVar() : this.turns && !at.loose && !at.ground ? this.whole(at.p) : float(1);
+    // the speckle of its crystals is bold on fresh rock and all but gone where years of rain and lichen have closed it: some paces of the one beside some of the other
+    const calm = this.veins && !at.loose ? smoothstep(0.38, 0.60, texture(noiseTexture(), at.p.zx.add(at.p.yy.mul(vec2(0.43, -0.29))).div(6.1)).level(1).b).mul(0.65).add(0.32).toVar() : null;
     let p = at.p, face = at.g ?? at.n, ledge: N = float(0), stands = at.b ?? face;
     const aside = float(0).toVar(), dressed = vec3(face).toVar();
     if (at.p2) {
@@ -319,7 +362,7 @@ export class Grain {
       // once its own pixels are palms wide it is a blur, and only a hint of it stays under what is finer
       // (in hard rock its steps have sharp edges, and those are lines of chalk as soon as a few pixels lie between two of its own. Where the wall was scanned its great steps are the scan's, and these go sooner)
       const least = select(known.greaterThan(0), float(0.05), float(0.3)), most = select(known.greaterThan(0), float(0.45), float(1)), near = select(known.greaterThan(0), float(2.6), float(1));
-      const w = show[i].mul(i === 0 ? 0.8 : i === 1 ? even.min(1) : 1).mul(i > 0 && i < last ? (this.turns && i === 1 ? mix(least, most, smoothstep(s.metres / 2600, s.metres / 800, foot.div(near))) : smoothstep(s.metres / 9000, s.metres / 2400, foot).mul(0.7).add(0.3)) : 1).mul(was ? mix(float(1), was.held ?? float(1), finer) : i < last ? mix(float(1), fit, show[i + 1]).mul(i === 1 ? even : mix(even.mul(0.35).add(0.65), smoothstep(0.5, 1.15, even).mul(0.55).add(0.45), smoothstep(s.metres / 420, s.metres / 150, foot))) : 1).mul(bare ? bare.mul(i < 2 ? 0.92 : i === last ? 0.4 : s.other === undefined ? 0.6 : 0).oneMinus() : 1).toVar(); // (a smooth bed has few great cracks, but close by one sees that it broke in the same facets; from some steps off it is a quiet band between rough ones)
+      const w = show[i].mul(i === 0 ? 0.8 : i === 1 ? even.min(1) : 1).mul(i > 0 && i < last ? (this.turns && i === 1 ? mix(least, most, smoothstep(s.metres / 2600, s.metres / 800, foot.div(near))) : smoothstep(s.metres / 9000, s.metres / 2400, foot).mul(0.7).add(0.3)) : 1).mul(was ? mix(float(1), was.held ?? float(1), finer) : i < last ? mix(float(1), fit, show[i + 1]).mul(i === 1 ? even : mix(even.mul(0.35).add(0.65), smoothstep(0.5, 1.15, even).mul(0.55).add(0.45), smoothstep(s.metres / 420, s.metres / 150, foot))) : 1).mul(bare ? bare.mul(i < 2 ? 0.92 : i === last ? 0.4 : s.other === undefined ? 0.6 : 0).oneMinus() : 1).mul(calm && i === last ? calm : 1).toVar(); // (a smooth bed has few great cracks, but close by one sees that it broke in the same facets; from some steps off it is a quiet band between rough ones)
       // a scan's cracks are dark in its colour as well as deep in its relief: here only the relief darkens them
       const deep = smoothstep(0.36, 0.14, o).mul(i < last ? 0.4 : 0.25);
       tint.mulAssign(mix(vec3(1), mix(c, max(c, 0.85), deep), w));
@@ -337,6 +380,7 @@ export class Grain {
       });
       tint.mulAssign(exp(vec3(...this.stain).mul(spots).mul(select(known.greaterThan(0), float(0), float(1)))));
       if (this.turns) tint.mulAssign(mix(vec3(1), this.weathered(now, dx, dy), select(known.greaterThan(0), float(0), float(1))));
+      if (this.veins) tint.mulAssign(this.grown(now, at.p, dx, dy, foot));
     }
     // a face that has already turned from the survey's by a lot is not turned as much again
     grad.divAssign(max(dot(grad, grad).mul(0.12).add(1), 1));
