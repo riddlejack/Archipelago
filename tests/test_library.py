@@ -381,3 +381,17 @@ def test_a_tree_that_cannot_be_had_goes_as_its_kin(away, fault):
     assert held and "quercus-robur" not in held and (out >= 0).all()
     got = library.to_hand("Quercus petraea")
     assert got is None or got[0] != "quercus-robur"
+
+
+def test_a_tree_shut_in_by_others_is_a_tall_narrow_one():
+    r = np.random.default_rng(1)
+    at = np.stack(np.meshgrid(np.arange(20) * 6.0, np.arange(20) * 6.0), -1).reshape(-1, 2)
+    wood = np.column_stack([at + r.normal(0, 1, at.shape), r.uniform(14, 20, 400), np.full(400, 3.0)])
+    lone = np.column_stack([at[:100] * 7 + 2000, np.full(100, 16.0), np.full(100, 4.0)])
+    shut = library.crowded(np.vstack([wood, lone]))
+    inside = ((at > 20) & (at < 94)).all(1)
+    assert shut[:400][inside].mean() > 0.9 and not shut[400:].any()
+    assert not library.crowded(wood[:3]).any() and not library.crowded(wood[:, :3]).any()
+    for open_, dense in library.CROWDED.items():
+        a, b = (library.assets()[library.stand_in(k)[0]] for k in (open_, dense))
+        assert b["latin"] == dense and b["r"] / b["h"] < 0.8 * a["r"] / a["h"] and b["base"] > a["base"] + 0.1
