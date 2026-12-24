@@ -61,7 +61,11 @@ const WARES = {
     for (let i = 0; i < n; i++) {
       const x = -0.56 + (1.12 * i) / (n - 1), long = 0.62 + 0.42 * rnd(i, 3), wide = 0.2 + 0.05 * rnd(i, 4), turn = (rnd(i, 5) - 0.5) * 0.35, hue = DYES[Math.floor(rnd(i >> 1, 6) * DYES.length)];
       if (i % 5 < 2) k.dye(WHITE, 0.95); else if (i % 5 === 3) k.dye2(WHITE, 0.95); else k.own(hue, 0.95); // (some in colours of that rail's own)
-      for (const e of [-1, 1]) k.skin(near ? 4 : 1, near ? 5 : 1, (u, v) => { const q = (u - 0.5) * 2, w = wide * (0.55 + 0.45 * Math.min(1, v * 5)); return [x + e * (near ? 0.022 : 0.06) * (1 - 0.7 * q * q) + q * turn * 0.2, 1.46 - 0.07 * Math.abs(q) * (v < 0.3 ? 1 : 0.4) - v * long, 0.38 + q * w + 0.012 * Math.sin(v * 9 + i)]; });
+// front and back of each, from the neck over the shoulders to a straight hem, a little apart, and its sleeves
+      const half = (v: number): number => wide * (v < 0.1 ? 0.35 + 6.5 * v : 1 - 0.1 * Math.sin((v - 0.1) * 3.4)), coat = rnd(i, 7) < 0.75;
+      for (const e of [-1, 1]) k.skin(near ? 8 : 2, near ? 9 : 3, (u, v) => { const q = (u - 0.5) * 2, w = half(v); return [x + e * (near ? 0.024 : 0.05) * (1 - q ** 4) + q * w * turn + 0.008 * Math.sin(q * 9 + i) * v, 1.45 - v * long - 0.02 * q * q * (v < 0.1 ? 1 : 0), 0.38 + q * w]; });
+      if (coat) for (const e of [-1, 1]) k.bar([[x + e * wide * turn, 1.4, 0.38 + e * wide * 0.92], [x + e * wide * turn, 1.2, 0.38 + e * (wide + 0.035)], [x + e * wide * turn + 0.01, 0.9, 0.38 + e * (wide + 0.02)]], 0.043, 0.034, near ? 8 : 4);
+      if (near) k.own(STEEL, 0.4, 0.8).bar([[x, 1.45, 0.38], [x, 1.5, 0.38]], 0.004, 0.004, 4);
     }
   }, 22, 130, 0.85, 1.1, 40),
   /** a trestle under a cloth with small things in rows on it */
@@ -118,8 +122,8 @@ const OUT: Record<string, Ware[]> = {
 /** how much of a street's shops have something out, and where the shop is half in the street: there it is another kind of thing, too */
 const share = (s: Record<string, number>, cc: string, or: number): number => { for (const k in s) if (k.includes(cc)) return s[k]; return or; };
 const MUCH: Record<string, number> = {
-  'IN PK BD NP LK MM TH VN KH LA ID PH MY EG SD MA DZ TN YE IQ SY IR AF JO PS LB NG GH SN CI ML BF BJ TG NE TD CM CD CG AO ET ER SO KE UG TZ RW BI MZ MG ZM MW HT GT HN BO PE EC GN SL LR GM': 0.85,
-  'CN TW HK MO TR UZ TJ TM KG AZ GE AM MX CO VE SV NI PY DO CU': 0.65, 'JP KR IT ES PT GR FR BE NL MT CY AL MK BA RS BG RO BR': 0.5, 'GB IE DE AT CH LU DK PL CZ SK HU SI HR UA': 0.38, 'US CA AU NZ ZA AR CL UY SE NO FI IS EE LV LT IL SG': 0.28, 'AE QA KW BH SA OM RU KZ BY': 0.14,
+  'IN PK BD NP LK MM TH VN KH LA ID PH MY EG SD MA DZ TN YE IQ SY IR AF JO PS LB NG GH SN CI ML BF BJ TG NE TD CM CD CG AO ET ER SO KE UG TZ RW BI MZ MG ZM MW HT GT HN BO PE EC GN SL LR GM': 0.88,
+  'CN TW HK MO TR UZ TJ TM KG AZ GE AM MX CO VE SV NI PY DO CU': 0.78, 'JP KR IT ES PT GR FR BE NL MT CY AL MK BA RS BG RO BR': 0.7, 'GB IE DE AT CH LU DK PL CZ SK HU SI HR UA': 0.55, 'US CA AU NZ ZA AR CL UY SE NO FI IS EE LV LT IL SG': 0.42, 'AE QA KW BH SA OM RU KZ BY': 0.2,
 };
 const POTS = [0x8a4a30, 0x3a3e40, 0xb0a890, 0x5a6a5a, 0x2c3033], CLOTHS = [0x2f4f3f, 0x8a2f2a, 0x2f4a6a, 0xe0d8c4, 0x6a4a3a, 0xc9a04a], CRATES = [0xb3261e, 0x1f4f9a, 0xd9a41e, 0x2f6b3a, 0x6a3a22, 0xc9c5ba], RIMS = [0x6b4a30, 0x24282a, 0x8a6a48, 0x2f4a3a];
 interface Put { what: Ware; x: number; y: number; z: number; q: { x: number; y: number; z: number; w: number }; one: number; two: number; from: number; till: number }
@@ -132,7 +136,7 @@ export class Wares {
 
   /** `free`: a spot on the pavement with nothing on it. `take`: something stands there now. */
   constructor(doc: WorldDoc, b: Buildings, ground: (x: number, z: number) => number, free: (x: number, z: number, r: number) => boolean, take: (x: number, z: number, r: number) => void) {
-    const R = b.rows, B = doc.buildings!, cc = doc.place.country_code ?? '', first = B.shop_row ?? 0, much = share(MUCH, cc, 0.3), open = much > 0.8, year = Number(doc.time.utc.slice(0, 4));
+    const R = b.rows, B = doc.buildings!, cc = (doc.place.cc ?? '').toUpperCase(), first = B.shop_row ?? 0, much = share(MUCH, cc, 0.3), open = much > 0.8, east = /^(JP|KR|CN|TW|HK|MO)$/.test(cc), year = Number(doc.time.utc.slice(0, 4));
     for (let r = 0; r < first; r++) {
       const o = r * 16, code = Math.round(R[o + 7]), L = R[o + 1];
       if (code < 0 || code % 4 !== 3 || (code >> 2) % 4 !== 1 || L < 3) continue;
@@ -143,7 +147,7 @@ export class Wares {
         const mid = (i + 0.5) * wide, mx = R[o + 12] + dx * mid, mz = R[o + 13] + dz * mid;
         if (Math.max(Math.abs(mx), Math.abs(mz)) > 480) continue;
         const seed = Math.abs(Math.round(mx * 31) * 131 + Math.round(mz * 37)) % 9999991, said = `${shop.n ?? ''} ${shop.t ?? ''}`, sold = sells(shop, id), eats = shop.k < 3;
-        const what: Ware[] = /tyre|tire|puncture|vulcan|llanta|pneu/i.test(said) ? ['tyres'] : eats ? (open ? ['cases', 'baskets', 'planter'] : ['board', 'board', 'planter']) : (open ? OPEN : OUT)[sold] ?? (open ? ['cases', 'plastics'] : ['board', 'planter']);
+        const what: Ware[] = /tyre|tire|puncture|vulcan|llanta|pneu/i.test(said) ? ['tyres'] : eats ? (open ? ['cases', 'baskets', 'planter'] : east ? ['cases', 'board', 'planter', 'planter'] : ['board', 'board', 'planter', 'planter']) : (open ? OPEN : OUT)[sold] ?? (open ? ['cases', 'plastics'] : ['board', 'planter']);
         if (hash(seed, 1) > much * (sold === 'florist' || (sold === 'grocer' && !eats) ? 1.5 : sold || eats ? 1 : 0.35)) continue;
         // as many as there is front for, on both sides of the door in its middle
         const side = Math.floor((wide / 2 - 0.65) / 1.42), slots: number[] = [];
