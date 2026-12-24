@@ -121,11 +121,11 @@ def lay(w, before: np.ndarray) -> None:
     y[c] = to
     if bare:
         P, A, T_, H_ = (np.concatenate(q) for q in zip(*((p, t, y_, np.full(len(p), half)) for p, t, y_, half in bare)))
-        d, i = cKDTree(P).query(np.column_stack([x.ravel(), z.ravel()]), distance_upper_bound=3)
-        k = np.flatnonzero(np.isfinite(d))
-        i, e = i[k], np.column_stack([x.ravel()[k], z.ravel()[k]]) - P[i[k]]
-        on = (np.abs(e[:, 0] * A[i, 1] - e[:, 1] * A[i, 0]) < H_[i]) & (np.abs((e * A[i]).sum(1)) < .8)
-        y[k[on]] = T_[i[on]]
+        far, m = cKDTree(P).query(np.column_stack([x.ravel(), z.ravel()]), distance_upper_bound=3)
+        k = np.flatnonzero(np.isfinite(far))
+        m, q = m[k], np.column_stack([x.ravel()[k], z.ravel()[k]]) - P[m[k]]
+        on = (np.abs(q[:, 0] * A[m, 1] - q[:, 1] * A[m, 0]) < H_[m]) & (np.abs((q * A[m]).sum(1)) < .8)
+        y[k[on]] = T_[m[on]]
     w.ground[0] = y.reshape(h.shape).astype(h.dtype)
     if (face := (w.data.get("cliff") or {}).get(0)) is not None:  # nor is it a cliff any more, from the path to the wall's foot
         cut = np.zeros(h.size, bool)

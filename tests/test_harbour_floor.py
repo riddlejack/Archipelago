@@ -122,7 +122,7 @@ def test_a_path_across_a_cliff_goes_over_no_knob_and_on_past_the_mouth_of_anothe
     way = Feature(shapely.LineString([(0, a) for a in range(-50, 51, 4)]), {"id": "a", "class": "footway", "subtype": "road", "road_surface": [{"value": "paved"}]})
     down = Feature(shapely.LineString([(-1, 1), (-14, 2)]), {"id": "b", "class": "steps", "subtype": "road"})
     w = world(h, np.zeros((n, n), np.uint8), {"segment": [way, down]})
-    w.data.update(embanked=[])
+    w.data.update(embanked=[], cliff={0: np.abs(slope) < 30}, cliff_steep={0: np.ones((n, n), np.float32)})
     ledge.lay(w, slope)
     along = g.sample(w.ground[0], np.zeros(81), np.arange(-40., 41))
     assert w.data["embanked"] and np.ptp(along) < .8
