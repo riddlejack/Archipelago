@@ -215,7 +215,7 @@ def storeys(f: fa.Family, ground: float, eave: float, crown: float, told: int | 
     H = max(eave - ground, 1.0)
     use = max(H - crown, 1.0)
     n = max(1, round((use - f.gh) / f.fh) + 1) if f.gh else max(1, round(use / f.fh))
-    if told and 2.4 < H / told < (3.8 if f.fh < 3.1 else 5.6):  # low rooms are never as tall as a palace's, whatever the map counted
+    if told and 2.4 < H / told < (3.8 if f.fh < 3.1 else 5.6 if f.fh < 5 else 7.2):  # low rooms are never as tall as a palace's, whatever the map counted
         n = told
     whole = f.gh + (n - 1) * f.fh if f.gh else n * f.fh
     if not told and use > 1.13 * whole and use > .84 * (whole + f.fh) and not f.knee:  # rather one floor more than all of them stretched
@@ -708,6 +708,9 @@ def _wall(j, M, b, p, q, d, L, pts, ts, ys, g, face, foot, k, along, style, rng,
     if face == FRONT and k in (j.tags.get("tract") or {}).get("fronts", ()):
         tract.front(j, M, p, d, L, pts, ts, ys, g, foot, k, along, style, rng, room)
         return
+    windows = {w: v[side] for w in told_of.SIDED if isinstance(v := (j.tags.get("told") or {}).get(w), dict) and (side := faces(*d)) in v}
+    if "bay" in windows:
+        f = replace(f, bay=windows["bay"])
     peak = max(ys) - min(ys[0], ys[-1]) if len(ts) > 2 else 0
     street = face == FRONT
     n = max(1, round(L / f.bay)) if L > 1.5 else 0
@@ -737,6 +740,9 @@ def _wall(j, M, b, p, q, d, L, pts, ts, ys, g, face, foot, k, along, style, rng,
         door = (0 if style["chance"][1] < 0.5 else n - 1) if n < 5 else n // 2
         if rise := _uphill(j, k, g.ground):  # people come in where the street is level with the floor
             door = n - 1 if rise > 0 else 0
+        if way_in := (j.tags.get("told") or {}).get("entrance"):  # a corner house has two fronts, and as a rule one door
+            way_in = way_in if isinstance(way_in, dict) else {way_in: door}
+            door = min(max(int(way_in[side_]), 0), n - 1) if (side_ := faces(*d)) in way_in else -1
         if j.floor is not None and k >= 0 and j.edges is not None and k < len(j.edges) and g.ground - max(float(j.edges[k][2]), float(j.edges[k][3])) > 2.7:
             door = -1  # nobody comes in over a drop
         if style["project"] and g.floors >= 1 and L > 4.2 and g.first - g.ground > 2.2:
@@ -758,9 +764,12 @@ def _wall(j, M, b, p, q, d, L, pts, ts, ys, g, face, foot, k, along, style, rng,
         dress = style["balcony"]
     if f.ac and n and style["chance"][3] < 0.8:
         dress += 16
+    if "window" in windows and not shop:
+        from . import masses
+        shop = masses.own(*windows["window"], int(f.arch))
     if f.loggia:
         dress &= ~7  # its balconies are counted in bays, not hung on by the viewer
-    if street and n and j.near and style["flight"] and g.floors and not shop and not tall and not mask >> door & 1 and room > 5:
+    if street and n and j.near and style["flight"] and g.floors and shop <= 0 and not tall and not mask >> door & 1 and room > 5:
         if carpentry.flight(M, p, d, L, g, n, door, room, foot, (BLANK, TRIM, ACCENT, GLASS, LEVEL)):
             dress &= ~8
             low = fa.GARAGE if n > 1 and L > 5 else low
@@ -793,7 +802,7 @@ def _wall(j, M, b, p, q, d, L, pts, ts, ys, g, face, foot, k, along, style, rng,
         carpentry.porch(M, p, d, L, g, f, door, n, room, foot if j.floor is None else j.floor - .3, rng, _slope, TIMBER, TRIM)
     if street and n and j.near and f.gallery and not tall and not mask:
         carpentry.galleries(M, p, d, L, g, min(f.gallery, room - .4), IRON, TRIM)
-    if street and n and j.near and f.skirt and g.floors and (low == 0 or f.gallery and shop) and not mask:
+    if street and n and j.near and f.skirt and g.floors and (low == 0 or f.gallery and shop > 0) and not mask:
         carpentry.skirt(M, p, d, L, g.first + (-.55 if f.gallery else .12), min(f.skirt, room - .3), _slope, TRIM)
     if j.near and f.loggia and f.rail[0] == fa.OUTSIDE and n and g.floors > 1:
         _stacks(j, M, p, d, L, g, n)
@@ -1143,7 +1152,8 @@ def colours(j: Job, rng, pitched: bool) -> dict:
         wall = (wall * .4 + float(wall @ (.21, .72, .07)) * np.array([1.03, 1.0, .94]) * .6) * (.58 if wall.mean() > .5 else 1.0)
     if roof_skin == fa.SLATE and told is not None and not f.roofed and roof.mean() > .065:
         roof = roof * (.065 / roof.mean()) ** .8
-    if skin == fa.BRICK and not f.told:  # bricks are browner and darker than their name
+    if skin == fa.BRICK and not f.told:  # bricks are browner and darker than their name, and none is as red as "red" on a chart
+        wall = np.array([min(wall[0], .5), max(wall[1], wall[0] / 3.6), max(wall[2], wall[0] / 6.5)]) if wall[0] > wall[1] > wall[2] else wall
         wall = (wall * .78 + float(wall @ (.21, .72, .07)) * .22) * .92
     own, cover = np.random.default_rng(j.seed + 3), p.get("cover") or 0
     if not pitched and roof_skin == fa.FELT and f.wall != fa.SHEDS and not p.get("look"):
@@ -1292,7 +1302,8 @@ def _apart(w, raw, marks) -> list[tuple[dict, object, bool]]:
     for i, (p, poly, near) in enumerate(raw):
         sub = p.get("parts")
         if i in marks:
-            p = {**p, **marks[i]}
+            sub = _body(poly, sub) if sub and marks[i].get("what") == "church" else sub
+            p = {**p, **marks[i], **({"parts": sub} if sub else {})}
             for k in ("facade_color", "facade_material", "roof_color", "roof_material"):  # its largest coloured part speaks for it
                 if not p.get(k) and (t := [(g.area, str(q[k])) for q, g in sub or [] if q.get(k) and g.area > 14]):
                     p[k] = max(t)[1]

@@ -338,6 +338,9 @@ def test_a_church_drawn_twice_is_not_as_high_as_its_spire():
     parts = [({"height": 78.5}, whole), ({"height": 38, "roof_height": 6, "roof_shape": "gabled"}, nave), ({"height": 53, "roof_height": 13, "roof_shape": "pyramidal"}, tower), ({"height": 79, "min_height": 40}, shapely.box(10, 13, 13, 16))]
     got = B._body(whole, parts)
     assert [q["height"] for q, _ in got] == [32, 38, 53, 79]
+    from types import SimpleNamespace
+    stays = B._apart(SimpleNamespace(data={"scans": [None]}), [({"class": "church", "height": 78.5, "parts": parts}, whole, True)], {0: {"what": "church"}})  # one of the great ones, raised by churches.py
+    assert len(stays) == 1 and stays[0][0]["height"] == 78.5 and [q["height"] for q, _ in stays[0][0]["parts"]] == [32, 38, 53, 79]
     assert B._body(whole, parts[:1]) == parts[:1]  # nothing to tell it by
     block = [({"height": 20}, whole), ({"height": 19}, tower)]
     assert B._body(whole, block) == block

@@ -7,6 +7,7 @@
 // across from it, not across from the eye: cityLight follows the ray over to there, and looks up that spot, or the open sky over it.
 import * as THREE from 'three/webgpu';
 import { pmremTexture } from 'three/tsl';
+import { acrossTown, townShare } from './across-town';
 import { across } from './lamplight';
 import { Fn, If, abs, asin, atan, dot, float, floor, length, max, min, mix, nodeObject, normalize, oneMinus, positionWorld, cameraPosition, renderGroup, select, smoothstep, step, texture, uniform, uv, vec2, vec3, vec4 } from './nodes';
 
@@ -45,7 +46,7 @@ const city = (p: N, n: N, above: N, d: N): { to: N; sky: N; trust: N } => {
   return { to: mix(d, normalize(way), there.z), sky, trust: max(max(smoothstep(0.1, 0.32, aslant), sky), max(step(y0, 0), oneMinus(there.z))).toVar() };
 };
 /** cityShare for a pane that looks along n and mirrors what lies along d. */
-export const paneShare = (p: N, n: N, above: N, d: N): N => cityShare(p).mul(city(p, n, above, d).trust);
+export const paneShare = (p: N, n: N, above: N, d: N): N => max(cityShare(p).mul(city(p, n, above, d).trust), townShare(above, cityShare(p)));
 
 /** The sky with nothing before it, from the empty corner of the sheet. */
 function openSky(sheet: THREE.Texture, d: N): N {
@@ -55,27 +56,36 @@ function openSky(sheet: THREE.Texture, d: N): N {
 
 /** Stands in for the scene's environment on a front with panes in it. `at`: the pane, which way its wall looks, and its height over the street. */
 class CityNode extends THREE.TempNode {
-  constructor(private readonly at: () => { p: N; n: N; above: N }) { super('vec3'); }
+  constructor(private readonly at: () => { p: N; n: N; above: N }, private readonly sun: N) { super('vec3'); }
   static get type(): string { return 'CityNode'; }
   setup(builder: N): N {
     const env = builder.environmentNode;
     if (!env) return vec3(0.3);
     const dir = builder.context.getUV(this, builder), rough = builder.context.getTextureLevel(this);
     if (rough.isConstNode || rough.node?.isConstNode) return pmremTexture(env.value, dir, rough);
-    const { p, n, above } = this.at(), d = vec3(dir).normalize().toVar(), to = vec3(d).toVar(), sky = float(0).toVar(), share = cityShare(p).mul(oneMinus(smoothstep(0.35, 0.6, rough))).toVar();
-    If(share.greaterThan(0.01), () => {
-      const c = city(p, n, above, d);
-      sky.assign(max(c.sky, oneMinus(c.trust)));
-      to.assign(c.to);
-    });
-    const all = vec3(pmremTexture(env.value, to, rough)).toVar();
-    // (too far up the street to have what stands across from it in the picture, a pane has the sky, and makes up the houses itself: not the boards round the eye)
-    const open = max(share.mul(sky), on.mul(oneMinus(smoothstep(0.35, 0.6, rough))).sub(share).max(0)).toVar();
-    If(open.greaterThan(0.01), () => { all.assign(mix(all, openSky(env.value, d), open)); });
-    return all;
+    // (in a function of its own: what is said after a light is handed over would be worked out after it is used, and count for nothing)
+    return (Fn as N)(() => {
+      const { p, n, above } = this.at(), d = vec3(dir).normalize().toVar(), to = vec3(d).toVar(), sky = float(0).toVar(), share = cityShare(p).mul(oneMinus(smoothstep(0.35, 0.6, rough))).toVar();
+      If(share.greaterThan(0.01), () => {
+        const c = city(p, n, above, d);
+        sky.assign(max(c.sky, oneMinus(c.trust)));
+        to.assign(c.to);
+      });
+      const all = vec3(pmremTexture(env.value, to, rough)).toVar();
+      // (too far up the street to have what stands across from it in the picture, a pane has the sky, and makes up the houses itself: not the boards round the eye)
+      const open = max(share.mul(sky), on.mul(oneMinus(smoothstep(0.35, 0.6, rough))).sub(share).max(0)).toVar();
+      If(open.greaterThan(0.01), () => { all.assign(mix(all, openSky(env.value, d), open)); });
+      // high over the street the towers themselves, wherever they stand
+      const town = townShare(above, cityShare(p)).mul(oneMinus(smoothstep(0.25, 0.45, rough))).toVar();
+      If(town.greaterThan(0.01), () => {
+        const heaven = (w: N): N => mix(pmremTexture(env.value, w, float(0)), openSky(env.value, w), on), seen = acrossTown(p, n, above, d, heaven, this.sun).toVar();
+        all.assign(mix(all, mix(heaven(d), seen.rgb, seen.w), town));
+      });
+      return all;
+    })();
   }
 }
-export const cityLight = (at: () => { p: N; n: N; above: N }): N => nodeObject(new CityNode(at));
+export const cityLight = (at: () => { p: N; n: N; above: N }, sun: N): N => nodeObject(new CityNode(at, sun));
 
 export class Probe {
   /** what the scene has for its environment, from first to last: a new one would have every material built again */
