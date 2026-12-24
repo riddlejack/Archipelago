@@ -318,3 +318,44 @@ def stand(w, out) -> int:
     long = sum(float(r["s"][-1]) for r in R)
     w.note("the Great Wall", "inferred", "OpenStreetMap", f"{long / 1000:.1f} km of it on the map's own line with {len(q['squares'])} of its towers; its height, breadth and bricks follow the pattern of the Ming wall")
     return len(R)
+
+
+def views(w, reach: float) -> list[tuple]:
+    """Where to stand on it: on the way between the breastworks, looking along it to where most of it is seen climbing the ridges. Rows as views.py takes them: how good, x, z,
+    which way, how far up, nothing, its name."""
+    from . import sight
+    if not (all_ := runs(w)):
+        return []
+    whole = np.vstack([np.column_stack([r["P"][:, 0], r["y"] + 1.0, r["P"][:, 1]]) for r in all_])[::4]
+    g, best = w.grids[0], []
+    for r in all_:
+        P, s, inside = r["P"], r["s"], shapely.union_all([t.buffer(6) for t in w.data["great_wall"]["squares"]])
+        for i in range(8, len(P) - 8, max(1, round(15 / STEP))):
+            far = float(np.hypot(*P[i]))
+            if far > reach or not g.contains(*P[i], 6) or inside.contains(shapely.Point(P[i])):
+                continue
+            eye = np.array([P[i, 0], r["y"][i] + 1.65, P[i, 1]])
+            v = sight.fan(w, eye, 0, 359.5, .5, far=1500, start=3)
+            to = whole - eye
+            d = np.hypot(to[:, 0], to[:, 2])
+            ahead = (d > 20) & (d < 1500)
+            seen = ahead.copy()
+            seen[ahead] = v.sees(whole[ahead], .3)
+            bear, up = np.degrees(np.arctan2(to[:, 0], -to[:, 2])), np.degrees(np.arctan2(to[:, 1], np.maximum(d, 1)))
+            for e in (-1, 1):
+                j = int(np.clip(i + e * round(20 / STEP), 0, len(P) - 1))
+                along = math.degrees(math.atan2(P[j, 0] - P[i, 0], P[i, 1] - P[j, 1]))
+                for turn in (0, -10, 10, -20, 20):
+                    at = seen & (np.abs((bear - along - turn + 180) % 360 - 180) < 32)
+                    if at.sum() < 8:
+                        continue
+                    # so many metres of it, each worth less the further off it is; and rather up to it than down on it
+                    much = float((4 * STEP * np.minimum(1, 120 / d[at])).sum())
+                    rise = float(np.median(up[at]))
+                    best.append((6 + 2 * min(much / 260, 1) + .5 * float(np.clip(rise / 10, -1, 1)) - .012 * abs(turn) - .45 * far / reach, *map(float, P[i]), (along + turn) % 360, float(np.clip(rise, -10, 13)) + 3, None, "The Great Wall"))
+    best.sort(key=lambda q: -q[0])
+    out = []
+    for q in best:  # the best, and the best the other way
+        if not out or len(out) < 3 and all(math.hypot(q[1] - o[1], q[2] - o[2]) > 60 for o in out):
+            out.append(q)
+    return out

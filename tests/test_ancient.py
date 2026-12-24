@@ -203,6 +203,18 @@ def test_the_great_wall_follows_its_ridge_and_one_can_walk_on_it():
     assert ((face * N[T[:, 0]]).sum(1) > -1e-6).all()
 
 
+def test_who_types_in_a_spot_by_the_great_wall_stands_on_it():
+    from photocopy import greatwall
+    w = _wall()
+    height = w.height
+    w.height = lambda x, z, what="ground": height(x, z)
+    assert greatwall.views(w, 380) == []
+    greatwall.take(w)
+    greatwall.raised(w)
+    v, x, z, yaw, up, _, name = greatwall.views(w, 380)[0]
+    assert v > 5 and abs(z) < 1.5 and min(abs(yaw - 90), abs(yaw - 270)) <= 25 and name == "The Great Wall"
+
+
 def test_a_wall_called_great_elsewhere_is_left_alone():
     from photocopy import greatwall
     w = _wall()
