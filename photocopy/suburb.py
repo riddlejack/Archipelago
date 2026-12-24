@@ -619,7 +619,7 @@ def raise_(w, k: np.ndarray) -> None:
         before = w.height(a.ravel(), b.ravel())
     w.ground[0][near] += (lifted(x[near], z[near], full, .75) - full).astype(w.ground[0].dtype)
     if fine:
-        after = lifted(a.ravel(), b.ravel(), before, .27)
+        after = lifted(a.ravel(), b.ravel(), before, .13)
         fine["lawn"] = (after - w.height(a.ravel(), b.ravel())).reshape(a.shape).astype(np.float32)
     del w._high
 

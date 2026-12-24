@@ -866,7 +866,7 @@ export class Furniture {
       if (room > 0) for (let i = 0; i <= k; i++) {
         let s = from + (room * i) / k;
         for (let n = 0; n < 5 && bends(s); n++) s += (i < k / 2 ? 1 : -1) * 2.5;
-        if (!bends(s) && s > s0 && s < s1) for (const side of [1, -1]) lay(r, s, side * (r.w / 2 - 0.36), Lid.drain, r.id * 31 + i * 2 + side);
+        if (!bends(s) && s > s0 && s < s1) for (const side of [1, -1]) lay(r, s, side * (r.w / 2 - (r.lawns ? 0.3 : 0.36)), Lid.drain, r.id * 31 + i * 2 + side);
       }
     }
   }
