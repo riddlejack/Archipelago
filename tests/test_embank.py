@@ -321,6 +321,19 @@ def test_two_runs_of_a_wall_a_step_apart_meet_and_two_of_other_heights_do_not():
     assert runs[2][0][:, 0].min() == 21.4 and runs[1][0][:, 0].max() == 20
 
 
+def test_a_pavement_laid_level_does_not_lean_on_the_wall_below():
+    w = quay(4.0)
+    embank.lay(w)
+    k, g = w.data["ledges"], w.grids[0]
+    p = (k["p"] + k["up"] * .6)[k["good"]]
+    was = g.sample(w.ground[0], *p.T)
+    x, z = g.centres()
+    near = np.min([np.hypot(x - a, z - b) for a, b in p[::4]], 0) < 2
+    w.ground[0] = np.where(near, w.ground[0].max(), w.ground[0]).astype(np.float32)  # what paving.level may do
+    embank.again(w)
+    assert np.abs(g.sample(w.ground[0], *p.T) - was).mean() < .8
+
+
 def test_a_quay_wall_goes_on_where_the_survey_lost_it_for_a_few_metres_but_not_for_long():
     from photocopy import embank
     n = 200
