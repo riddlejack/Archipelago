@@ -230,7 +230,7 @@ async function draw(world) {
 }
 
 /** Runs in the page: how long a frame takes at the first view, and as somebody is taken for a ride. */
-async function clock({ parts, tries }) {
+async function clock({ parts, tries, card }) {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), a = window.photocopy, s = a.show, faults = [], device = a.renderer.backend.device, canvas = a.renderer.domElement;
   const until = async (f, n) => { for (const t = performance.now(); performance.now() - t < n * 1000; await sleep(100)) if (f()) return; throw new Error('not in time'); };
   // what comes in late (shaders, pictures, plants) is no part of a frame: wait until frames are alike
@@ -301,6 +301,50 @@ async function clock({ parts, tries }) {
     }
     await plain('as it is, again');
   }
+  // how long the card is at each pass of a frame, by its own clock: whose pass, how large, how many of them, draws, thousands of triangles, milliseconds (the middle
+  // one of twelve frames). A chip that draws in tiles works on two passes at once, so together they may be more than `whole`, from the first one's start to the last one's end
+  const costs = async () => {
+    if (!device?.features.has('timestamp-query')) return 'this card does not tell';
+    const MOST = 256, E = GPUCommandEncoder.prototype, B = GPUBufferUsage, set = device.createQuerySet({ type: 'timestamp', count: MOST * 2 }), raw = device.createBuffer({ size: MOST * 16, usage: B.QUERY_RESOLVE | B.COPY_SRC }), out = device.createBuffer({ size: MOST * 16, usage: B.COPY_DST | B.MAP_READ });
+    const was = { beginRenderPass: E.beginRenderPass, beginComputePass: E.beginComputePass }, I = a.renderer.info.render, all = new Map(), wholes = [];
+    let of = [];
+    const mark = () => { const l = of.at(-1); if (l && l.to === undefined) l.to = [I.drawCalls, I.triangles]; };
+    for (const f in was) E[f] = function (d = {}) {
+      mark();
+      if (of.length >= MOST || d.timestampWrites) return was[f].call(this, d);
+      const c = a.renderer._currentRenderContext, k = of.length, name = f === 'beginComputePass' ? 'sums' : `${c?.id ?? ''} ${c?.textures?.[0]?.name || c?.depthTexture?.name || d.label || ''} ${c?.width ?? ''}x${c?.height ?? ''}`;
+      of.push({ name, from: [I.drawCalls, I.triangles] });
+      return was[f].call(this, { ...d, timestampWrites: { querySet: set, beginningOfPassWriteIndex: k * 2, endOfPassWriteIndex: k * 2 + 1 } });
+    };
+    try {
+      for (let i = 0; i < 14; i++) {
+        of = [];
+        s.update(1 / 60); a.draw(); mark();
+        const e = device.createCommandEncoder(), n = of.length;
+        e.resolveQuerySet(set, 0, n * 2, raw, 0); e.copyBufferToBuffer(raw, 0, out, 0, n * 16);
+        device.queue.submit([e.finish()]);
+        await out.mapAsync(GPUMapMode.READ, 0, n * 16);
+        const t = Array.from(new BigUint64Array(out.getMappedRange(0, n * 16).slice(0)));
+        out.unmap();
+        await new Promise((r) => requestAnimationFrame(r));
+        if (i < 2) continue;
+        const ms = (x, y) => Number(y - x) / 1e6, frame = new Map(), good = t.filter((v) => v > 0n);
+        wholes.push(ms(good.reduce((x, y) => (y < x ? y : x)), good.reduce((x, y) => (y > x ? y : x))));
+        of.forEach((o, k) => { const q = frame.get(o.name) ?? [0, 0, 0, 0]; q[0]++; q[1] += Math.max(0, o.to[0] - o.from[0]); q[2] += Math.max(0, o.to[1] - o.from[1]); q[3] += Math.max(0, ms(t[k * 2], t[k * 2 + 1])); frame.set(o.name, q); });
+        for (const [k, q] of frame) { if (!all.has(k)) all.set(k, []); all.get(k).push(q); }
+      }
+    } finally { for (const f in was) E[f] = was[f]; for (const o of [set, raw, out]) o.destroy(); }
+    const mid = (l) => l.sort((x, y) => x - y)[l.length >> 1];
+    return { drawn: `${canvas.width}x${canvas.height}`, whole: +mid(wholes).toFixed(2), passes: [...all].map(([k, l]) => [k, l.length, mid(l.map((q) => q[0])), mid(l.map((q) => q[1])), Math.round(mid(l.map((q) => q[2])) / 1000), +mid(l.map((q) => q[3])).toFixed(2)]).sort((x, y) => y[5] * y[1] - x[5] * x[1]).slice(0, 30) };
+  };
+  const cost = {};
+  const weigh = async (k) => { try { cost[k] = await costs(); } catch (e) { faults.push(`${k}: ${e}`); } };
+  if (card) {
+    const was = a.ratio;
+    await weigh('standing');
+    for (const r of [0.4, 1]) { a.ratio = r; a.resize(); await time(10); await weigh(`standing, ${r} of a pixel`); }
+    a.ratio = was; a.resize(); await time(10);
+  }
   // what one frame asks of the card, and how long a tenth of a second of street life takes when nothing else is done
   const asks = {};
   if (device) {
@@ -320,7 +364,7 @@ async function clock({ parts, tries }) {
     s.mountUp(true).then(() => (up = true), (e) => faults.push(`ride: ${e}`));
     await until(() => up || s.ride?.on, 40);
     await settle(25);
-    a.halt(); await window.__whose?.('ride'); ride = await time(150); await window.__whose?.('');
+    a.halt(); await window.__whose?.('ride'); ride = await time(150); await window.__whose?.(''); if (card) await weigh('riding');
     a.meter = meter; a.run();
     await sleep(3000);
     const gaps = [], raf = () => new Promise((r) => requestAnimationFrame(r));
@@ -330,7 +374,7 @@ async function clock({ parts, tries }) {
     gaps.sort((x, y) => x - y);
     seen = { trail: a.governor?.trail, fps: (1000 * gaps.length) / sum, slow: gaps[Math.floor(gaps.length * 0.95)], worst: gaps.at(-1), ratio: a.ratio, drawn: `${canvas.width}x${canvas.height}` };
   } catch (e) { faults.push(String(e)); }
-  return { webgpu: !!device, settled, still, without, tried, asks, life, ride, seen, faults };
+  return { webgpu: !!device, settled, still, cost, without, tried, asks, life, ride, seen, faults };
 }
 
 /** With "whose": true, whose work the page does in a frame, standing and riding: milliseconds a frame by function. */
@@ -358,7 +402,7 @@ async function time(world, engine) {
     }
     const opened = sec(t0), stops = await within(20, page.evaluate(() => window.__card?.stops?.slice())).catch(() => null), busy = await whose(browser, page, engine, world.whose);
     log(`${world.name} in ${engine}: open after ${opened} s`);
-    return { opened, stops, busy, ...(await within(420, page.evaluate(clock, { parts: !!world.parts, tries: world.tries }))), trouble };
+    return { opened, stops, busy, ...(await within(420, page.evaluate(clock, { parts: !!world.parts, tries: world.tries, card: !!world.card }))), trouble };
   } catch (e) {
     return { failed: String(e).slice(0, 300), says: await within(20, page.evaluate(() => document.getElementById('status')?.textContent)).catch(() => null), trouble };
   } finally { await within(20, browser.close()).catch(() => {}); }
@@ -497,7 +541,7 @@ async function visit(place, engine) {
     if (shot) await writeFile(join(out, `${place.name}${(place.query ?? '').replace(/\W+/g, '-')}-${engine}.jpg`), shot);
     const work = place.work ? await within(20, frame.evaluate(() => window.__card?.long)).catch(() => null) : undefined;
     if (place.brief) return { opened, there, stops, pipes, work, steps, trouble };
-    return { opened, there, stops, pipes, work, profile, busy, ...(await within(420, frame.evaluate(clock, { parts: !!place.parts, tries: place.tries }))), steps, trouble };
+    return { opened, there, stops, pipes, work, profile, busy, ...(await within(420, frame.evaluate(clock, { parts: !!place.parts, tries: place.tries, card: !!place.card }))), steps, trouble };
   } catch (e) {
     const stops = [], pipes = [];
     for (const f of page.frames()) {
