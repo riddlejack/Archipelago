@@ -69,7 +69,7 @@ export function rest(k: Kerbs, bare: Way[], habit: Habit, sq: { at: number[]; in
     if (v !== undefined) return v;
     const [o, d] = nearest(x, z), high = o < 0 ? 0 : spots[o][2], out = Math.min(1, Math.max(0, (FAR - d) / 8)), h = (high && high + Math.min(0.05, Math.max(0, d - 0.15) * 0.012)) * out * out * (3 - 2 * out) * level(x, z), co = Math.cos(way[r]), si = Math.sin(way[r]), lay_ = made[r];
     known.set(key, (v = sq.at.length / 9));
-    sq.at.push(x, z, 0.01 + Math.max(0, h - 0.014), x * co + z * si, -x * si + z * co, ...lay_);
+    sq.at.push(x, z, 0.006 + Math.max(0, h - 0.01), x * co + z * si, -x * si + z * co, ...lay_);
     return v;
   };
   let laid = 0;
@@ -85,10 +85,13 @@ export function rest(k: Kerbs, bare: Way[], habit: Habit, sq: { at: number[]; in
   // a hill the ground would show through the cracks between
   /** Whether the ground is even enough there for one block of two metres: on a hump it would come up through the middle. */
   const even = (x: number, z: number): boolean => { const g = [0, 1, 2].map((j) => [0, 1, 2].map((i) => ground(x + i * C, z + j * C))), m = g[1][1]; return [[g[0][1], g[0][0], g[0][2]], [g[2][1], g[2][0], g[2][2]], [g[1][0], g[0][0], g[2][0]], [g[1][2], g[0][2], g[2][2]], [m, g[0][0], g[2][2]], [m, g[0][2], g[2][0]]].every(([q, a, b]) => q - (a + b) / 2 < 0.008); };
+  // (half a metre under what lies beside it, for a gap between the two is seen and the seam is not)
+  const by = new Uint8Array(n * n);
+  for (let o = n + 1; o < n * (n - 1) - 1; o++) if (yard(o)) for (const q of [0, 1, -1, n, -n, n + 1, n - 1, 1 - n, -1 - n]) by[o + q] = 1;
   const B = Math.floor((2 * lim) / (2 * C)), kind = new Uint8Array(B * B), some = new Uint8Array(B * B);
   for (let b = 0; b < B; b++) for (let a = 0; a < B; a++) {
     let has = 0, whole = 0;
-    for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) { const o = cell(a * 2 * C - lim + 0.25 + i / 2, b * 2 * C - lim + 0.25 + j / 2); if (yard(o)) { has++; some[b * B + a] |= 1 << ((j >> 1) * 2 + (i >> 1)); } if (all[o] > 0.99) whole++; }
+    for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) { const o = cell(a * 2 * C - lim + 0.25 + i / 2, b * 2 * C - lim + 0.25 + j / 2); if (by[o]) { has++; some[b * B + a] |= 1 << ((j >> 1) * 2 + (i >> 1)); } if (all[o] > 0.99) whole++; }
     kind[b * B + a] = !has ? 0 : has === 16 && whole === 16 && even(a * 2 * C - lim, b * 2 * C - lim) ? 2 : 1;
   }
   // (from the middle outwards: in a town that is paved all over not all of it can be laid)
