@@ -115,7 +115,7 @@ export const LOOKS: Record<string, Look> = {
   shrub: { ...PLAIN, gaps: .22, lobes: 9, low: [0, .28], even: .42, rough: .10, gap: .098, cards: 4, len: [.11, .19], lead: .14, shoots: [20, .44], feet: 6, crook: .34 },
   cushion: { ...PLAIN, dense: true, broad: [1.0, .9], lobes: 6, low: [-1, -.6], even: .60, rough: .02, gap: .056, cards: 4, len: [.08, .13], cells: [HEATH, ROUND, HEATH], up: .8, out: .5, gaps: .03, inner: .35, twigs: 50, tip: .0016, bloom: { cell: PETALS, share: .30, len: .05, aspect: .5, up: .5, above: .3, tuft: true } },
   // a broom of upright green stems, all much of a height, each ending in a flat gold head
-  rabbitbrush: { ...PLAIN, lobes: 5, low: [-.7, -.3], even: .74, rough: .035, gap: .070, cards: 3, len: [.17, .27], aspect: .34, cells: [NARROW, NARROW, BROOM], up: .75, out: .45, stray: .22, gaps: .06, dead: .03, inner: .40, feet: 11, spread: .12, crook: .20, wood: [.17, .145, .105], grey: [.25, .23, .19], twigs: 150, foot: .50, vase: .55, lead: .10,
+  rabbitbrush: { ...PLAIN, lobes: 5, low: [.10, .34], even: .74, rough: .035, gap: .070, cards: 3, len: [.17, .27], aspect: .34, cells: [NARROW, BROOM, BROOM], up: .75, out: .45, stray: .22, gaps: .12, dead: .03, inner: .25, feet: 16, spread: .12, crook: .20, wood: [.17, .145, .105], grey: [.25, .23, .19], twigs: 190, foot: .50, vase: .70, lead: .10,
     wands: { cell: TASSEL, n: 150, len: [.26, .40], aspect: .40, colours: [], splay: .55, stems: [.20, .23, .135] } },
   heather: { ...PLAIN, broad: [1.05, .9], lobes: 9, low: [-1.2, -.7], even: .62, rough: .022, gap: .056, cards: 3, len: [.12, .20], aspect: .40, cells: [HEATHER], up: .95, out: .40, stray: .34, gaps: .16, dead: .06, inner: .35, feet: 7, spread: .16, crook: .4, tip: .0013, wood: [.12, .080, .058], twigs: 90, foot: .55, lead: .30, old: [.42, [.13, .078, .045]],
     bloom: { cell: BELLS, share: .78, len: .1, aspect: .4, up: 1, above: .30 } },
@@ -354,6 +354,7 @@ export interface Face { cells: number[]; across: number }
 /** A piece of clipped hedge, `long` by `broad` metres and H tall, to be set end to end with the next: leaves (`blade` long, metres, and set as photocopy/garden.py says) in short shoots on five sides, cut to one
  *  face, and dark within. `ragged`: how far a shoot stands out of the face, metres: little under the shears, a hand's breadth between fields. */
 export function hedge(seed: number, leaf: C3, flower: C3 | null, H: number, [long, broad, ragged, blade = 0.02, twigs = 0]: readonly number[], own?: Face): Grown {
+  if (own) leaf = [leaf[0] * 1.2, leaf[1], leaf[2] * 0.45]; // (so many small waxed leaves take their blue from the sky)
   const r = mulberry(seed), g = new Plant(), hx = long / 2, hz = broad / 2, top = 2 * hx * 2 * hz, side = 2 * hx * H, end = 2 * hz * H, area = top + 2 * side + (own ? 0.55 : 0.7) * end, batter = 0.05;
   // a twig as long as its leaves ask for: a leaf is that share of its picture
   const [cell, share] = ([[SMALL, 0.13], [ROUND, 0.1], [BROAD, 0.17], [NEEDLE, 0.2]] as const)[twigs], shoot = Math.min(0.32, Math.max(0.1, blade / share)), gap = Math.max(own ? own.across * 0.35 : shoot / 3.4, Math.sqrt(area / 850));
