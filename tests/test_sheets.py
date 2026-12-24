@@ -62,3 +62,21 @@ def test_a_lake_is_level_and_nobody_flew_beyond():
 
 def test_where_nobody_gives_such_sheets_none_are_asked_for():
     assert sheets.scan(Frame(48.8584, 2.2945), [NEAR], "FR") is None
+
+
+def test_a_british_square_says_where_it_lies():
+    assert sheets.corner("NT27_1M_DSM_PHASE1.tif") == (320000.0, 670000.0, 10000.0)
+    assert sheets.corner("NS16NE_50CM_DSM_PHASE3.tif") == (215000.0, 665000.0, 5000.0)
+    assert sheets.corner("NG2003_50cm_DSM_ScotlandNationalLiDAR.tif") == (120000.0, 803000.0, 1000.0)
+    assert sheets.corner("index.tif") is None
+    for name in ("NT2", "NG2", "TQ3", "HY1", "NS5"):
+        E, N, side = sheets.corner(name + "5")
+        assert sheets._named(E + 1, N + 1) == name
+
+
+def test_scotland_is_read_flight_by_flight_and_england_not_at_all(monkeypatch):
+    held = ["phase-1/dsm/27700/gridded/NT27_1M_DSM_PHASE1.tif", "phase-1/dsm/27700/gridded/NT28_1M_DSM_PHASE1.tif", "phase-5/dsm/27700/gridded/NT27SE_50CM_DSM_PHASE5.tif"]
+    monkeypatch.setattr(sheets, "_listed", lambda p: [f"lidar/{k}" for k in held if f"lidar/{k}".startswith(p)])
+    got = [u.rsplit("/", 1)[1][:6] for u in sheets._scotland(Frame(55.9486, -3.1999), NEAR, "top")]
+    assert got == ["NT27SE", "NT27_1"]
+    assert sheets._scotland(Frame(51.5007, -.1246), NEAR, "top") == []
