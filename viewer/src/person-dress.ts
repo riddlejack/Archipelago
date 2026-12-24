@@ -9,6 +9,7 @@ import type { AirDoc, Cover, KinDoc, Style } from './folk';
 import { mulberry } from './noise';
 import { faceOf } from './person-kit';
 import { past } from './person-past';
+import type { Laying } from './person-rig';
 
 /** Where and when: all that decides what people have on. */
 export interface Place { air: AirDoc; kin: KinDoc[]; cc: string; /** the year the world shows, when that is long enough ago to see it in the clothes */ year?: number }
@@ -22,7 +23,7 @@ export interface Wish {
   /** a side's colours: shirt, trim, shorts, and the number on the back */
   kit?: readonly [shirt: number, trim: number, shorts: number, number: number];
   /** a bag on a strap across the chest */ strap?: boolean;
-  /** they sit, and this is how: a robe lies on them as it fell on somebody who sits like that (viewer/tools/robes.py) */ laid?: 'Lap' | 'Rest';
+  /** they sit, and this is how: a robe lies on them as it fell on somebody who sits like that (viewer/tools/robes.py) */ laid?: Laying;
 }
 
 export interface Person {
@@ -328,7 +329,7 @@ export function person(seed: number, place: Place, wish: Wish = {}): Person {
     vestment: () => {
       if (f || child) return make.habit!();
       if (style === 'vestment' && has(0.16)) return make.choir!();
-      const c = of(hues('f1eee6:12 e9e2d0:4 f4f1ea:7 e6dcc0:2 dcc994:1')), gold = has(0.90) ? any([0xb8923e, 0xb8923e, 0xa87c30]) : 0x8a2a30, bishop = style === 'bishop';
+      const c = of(hues('f1eee6:8 e9e2d0:5 f4f1ea:5 e6dcc0:3 dcc994:2 d8bd78:1')), gold = has(0.76) ? any([0xb8923e, 0xb8923e, 0xa87c30]) : 0x8a2a30, bishop = style === 'bishop';
       set({ top: 'mAlb', bottom: 'mLegs', A: 0xf3f1ec, B: 0xe9e6de, weave: 0, cut: Cut.PLAIN, drape: 'chasuble', da: c, db: gold, dc: c, drapeWeave: 0, ribbon: has(0.8) ? 1 : 0, hat: bishop ? 'mitre' : has(0.14) ? 'kippah' : 'none', hb: gold, ha: bishop ? any([0xf1eee7, 0xf4f2ec, 0xe8e2d2]) : has(0.4) ? 0x8a1219 : 0x701c58, shoe: 'leather', shoeHex: 0x141313 });
     },
     bishop: () => make.vestment!(),
@@ -392,7 +393,7 @@ export function person(seed: number, place: Place, wish: Wish = {}): Person {
   if (style === 'chuba' && O.hat === 'none' && has(0.2)) put.sunhat!();
   if (style === 'deel' && O.hat === 'none') F < -4 ? put.fur!() : has(0.5) && put.cowboy!();
   // a robe lies as it fell on somebody who sits just so
-  if (wish.laid && /^(chasuble|surplice)$/.test(O.drape)) O.drape += wish.laid + ['', '2', '3'][Math.floor(own() * 3)];
+  if (wish.laid && /^(chasuble|surplice)$/.test(O.drape)) O.drape += wish.laid + (own() < 0.5 && O.drape === 'chasuble' ? '2' : '');
   if (wish.laid && /^(mAlb|mCassock)$/.test(O.top)) set({ top: `${O.top}In`, cut: O.top === 'mAlb' ? Cut.PLAIN : Cut.CASSOCK, bottom: `mGown${wish.laid}`, a: O.A, low: Low.SKIRT });
   const tops = TOPS[O.top] ? O.top : 'mTee', G = TOPS[tops], hooded = G.collar === 'hood';
   if (was && O.hat === 'none' && !child && !photo && !O.bald && !wish.kit && /^(everyday|smart|work|street)$/.test(style) && was.hats[f ? 0 : 1] && has(was.hatted[f ? 0 : 1] * (years > 40 || first >= 1970 ? 1 : 0.8))) {
@@ -486,6 +487,8 @@ export function person(seed: number, place: Place, wish: Wish = {}): Person {
   // one sees into a hood as far as the hair over the brow
   if (hat === 'hood') hair = /^(none|thin|buzz)$/.test(hair) || coily ? (hair === 'none' ? 'none' : 'buzz') : 'crop';
   else if (hat !== 'none') hair = UNDER[hat] ?? (['pony', 'bun', 'puff'].includes(hair) ? 'lowBun' : hair === 'curls' ? 'wavy' : hair === 'fringe' ? 'long' : ['long', 'wavy', 'bob', 'lowBun', 'braids', 'locs', 'cornrows', 'plait', 'plaits'].includes(hair) ? hair : hair === 'none' ? 'none' : f || coily || hair === 'buzz' || hair === 'fade' ? 'buzz' : 'under');
+  // a bishop is no young man: under a miter there is gray hair round the ears, or a bald one's wreath
+  if (hat === 'mitre' && !coily && stir(seed, 0x2a11)() < 0.85) hair = 'under';
   const beardy = way === 'sikh' || way === 'haredi' ? 1 : /pathan|pakistan|saudi|khaleej|oman/.test(way) || local === 'skullcap' ? 0.72 : family === 1 ? 0.10 : 0.34, rbz = r(), shaven = f || child || years < 18 || O.bald, whole = shaven ? 0 : rbz < beardy * 0.45 || beardy === 1 ? 2 : rbz < beardy ? 1 : 0;
   // of those with a beard some let it grow; a moustache, or that and a chin, where they are worn
   const trims = stir(seed, 0x1f35), tash = /^(IN|PK|BD|NP|LK|TR|IQ|SY|JO|EG|IR|AZ|MX|GT|HN|SV|BO|PE)$/.test(cc) ? 0.30 : 0.05, u = trims(), beard = shaven ? 0 : whole === 2 ? (beardy === 1 ? 2.35 + 0.6 * u : beardy > 0.5 ? 2 + 0.6 * u * u : u < 0.16 ? 4 : 2 + 0.3 * u * u) : u < tash * (0.5 + smooth(24, 50, years)) ? 3 : whole;

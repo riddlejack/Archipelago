@@ -21,6 +21,7 @@ import type { Style, ThrongDoc } from './folk';
 import type { People, PersonAt, Crowd } from './people';
 import { PEOPLE_FULL } from './person-body';
 import type { Doable } from './person-gait';
+import { LAYINGS } from './person-rig';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -33,11 +34,11 @@ const CELL = 9, FACES = 420, CAST = 60;
 const COMING = 1.6, GOING = 0.7;
 const FENCE = 2.3, CHAIR_REACH = 48, CHAIRS = 4000;
 /** What somebody there does, by number: 0 stands as they always would, then the ways of sitting, then what else those do who stand. */
-const SITS: Doable[] = ['sit', 'sitFold', 'sitLap', 'sitRest', 'sitKnees', 'sitLean', 'sitPhone', 'sitCross', 'sitRead', 'sitTalkL', 'sitTalkR'], STANDS: Doable[] = ['photo', 'shade', 'clasped', 'talk', 'crossed', 'wave', 'behind', 'photoHigh', 'pray', 'phone', 'hip', 'point', 'left', 'right'], WAYS = [undefined, ...SITS, ...STANDS];
+const SITS: Doable[] = ['sit', 'sitFold', 'sitKnees', 'sitLean', 'sitPhone', 'sitCross', 'sitRead', 'sitTalkL', 'sitTalkR', ...LAYINGS.map((how) => `sit${how}` as const)], STANDS: Doable[] = ['photo', 'shade', 'clasped', 'talk', 'crossed', 'wave', 'behind', 'photoHigh', 'pray', 'phone', 'hip', 'point', 'left', 'right'], WAYS = [undefined, ...SITS, ...STANDS];
 const sits = (w: number): boolean => w > 0 && w <= SITS.length, way = (a: Doable): number => WAYS.indexOf(a);
 /** one of these by weight */
 const weigh = <T>(l: [T, number][], q: number): T => { let t = q * l.reduce((s, [, w]) => s + w, 0); for (const [a, w] of l) if ((t -= w) < 0) return a; return l[0][0]; };
-const SITTING = SITS.slice(0, 7).map((a, i): [number, number] => [way(a), [2.4, 2.4, 1.2, 1.8, 1.6, 2.2, 0.5][i]]), STANDING: [number, number][] = [[0, 74], ...STANDS.map((a, i): [number, number] => [way(a), [6, 3, 6, 4, 3, 0.7, 4, 7][i] ?? 0])];
+const SITTING = SITS.slice(0, 7).map((a, i): [number, number] => [way(a), [2.4, 2.4, 3.4, 1.4, 0.9, 1.8, 0.3][i]]), STANDING: [number, number][] = [[0, 54], ...STANDS.map((a, i): [number, number] => [way(a), [6, 3, 6, 4, 3, 0.7, 4, 7][i] ?? 0])];
 /** how each looks about (PersonAt.glance): not with a phone before their eyes, and with a number of their own */
 const BUSY = new Set((['photo', 'photoHigh', 'shade', 'phone', 'pray', 'point', 'talk', 'sitPhone', 'sitTalkL', 'sitTalkR'] as Doable[]).map(way)), looks = (what: number, luck: number): number => (BUSY.has(what) ? 0 : 2 + (luck * 7.31 % 1 > 0.8 ? 1 : 0)) + 4 * (Math.floor(luck * 9173) & 255);
 /** and before everybody's eyes */
@@ -45,7 +46,11 @@ const GRAVE: [number, number][] = [[way('sit'), 2.4], [way('sitFold'), 3], [way(
 /** What those have on who sit at the head of the steps. Among priests there are bishops, and clergy who only attend. */
 export const stageWear = (docs: readonly ThrongDoc[]): Style[] => [...new Set(docs.flatMap((d) => d.stage?.wear ?? []).flatMap((w): Style[] => (w === 'vestment' ? ['vestment', 'bishop', 'choir'] : [w])))];
 /** in robes: as they were laid */
-const ROBED: [number, number][] = [[way('sitLap'), 1], [way('sitRest'), 1]];
+const ROBED: [number, number][] = LAYINGS.map((how) => [way(`sit${how}`), /Clasp/.test(how) ? 1.5 : 1]);
+/** hands flat, hands folded, or turned to somebody: the same in the mirror */
+const KIND = WAYS.map((a) => (/^sit(Lap|Rest)/.test(a ?? '') ? 1 : /^sitClasp/.test(a ?? '') ? 2 : /^sitTurn/.test(a ?? '') ? 3 : 0));
+/** Each way takes a row of its own in the table of looks, so nobody knows more than four of the eight. */
+const knows = (face: number): [number, number][] => ROBED.filter((_, i) => [0, 3, 5, 6].includes((i + face) % ROBED.length));
 
 /** the same for one in a row: now and then a word with whoever sits beside */
 const pairs = (luck: number, seat: number, own: number): number => (luck < 0.10 ? way(seat & 1 ? 'sitTalkR' : 'sitTalkL') : weigh(GRAVE, own));
@@ -91,11 +96,12 @@ function figure(plain: boolean): THREE.BufferGeometry {
   };
   // where they are a dozen pixels tall a few sides will do
   if (plain) {
-    tube(4, 0, [[0, 0.13, 0.08, 0, 0, 0.32, 4], [0.86, 0.17, 0.12, 0, 0.50, 0.10, 0]]);
+    // (but two legs with light between them, or those who stand look like bollards)
+    for (const x of [-0.105, 0.105]) tube(3, x, [[0, 0.062, 0.085, 0.01, 0, 0.32, 4], [0.86, 0.105, 0.12, 0, 0.50, 0.10, 0]]);
     tube(4, 0, [[0.84, 0.22, 0.15, 0, 0.50, 0, 1], [1.40, 0.27, 0.15, 0, 1.0, -0.03, 1], [1.50, 0.06, 0.07, 0, 1.10, -0.02, 2], [1.62, 0.09, 0.11, 0, 1.22, -0.01, 2.5], [1.75, 0.055, 0.07, -0.01, 1.35, -0.02, 3]]);
   } else {
   // from the ground up; 0 trousers, 1 top, 2 skin, 3 hair, 4 shoes
-  for (const x of [-0.092, 0.092]) tube(4, x, [[0, 0.055, 0.12, 0.03, 0, 0.36, 4], [0.09, 0.06, 0.07, -0.02, 0.09, 0.30, 0], [0.50, 0.075, 0.08, 0, 0.50, 0.36, 0], [0.90, 0.10, 0.11, 0, 0.54, 0.0, 0]]);
+  for (const x of [-0.102, 0.102]) tube(4, x, [[0, 0.055, 0.12, 0.03, 0, 0.36, 4], [0.09, 0.054, 0.066, -0.02, 0.09, 0.30, 0], [0.50, 0.066, 0.076, 0, 0.50, 0.36, 0], [0.90, 0.10, 0.11, 0, 0.54, 0.0, 0]]);
   tube(6, 0, [[0.80, 0.19, 0.125, 0, 0.50, 0.0, 1], [1.12, 0.205, 0.125, 0, 0.72, -0.02, 1], [1.36, 0.245, 0.125, 0, 0.96, -0.03, 1], [1.46, 0.155, 0.09, -0.01, 1.06, -0.03, 1], [1.50, 0.06, 0.06, 0, 1.10, -0.02, 2]]);
   tube(6, 0, [[1.50, 0.055, 0.06, 0.0, 1.10, -0.01, 2], [1.58, 0.066, 0.082, 0.012, 1.18, 0.002, 2], [1.66, 0.078, 0.097, 0.0, 1.26, -0.01, 2.5], [1.725, 0.066, 0.082, -0.01, 1.325, -0.02, 3], [1.755, 0.02, 0.025, -0.01, 1.355, -0.02, 3]]);
   }
@@ -304,6 +310,12 @@ export class Throng {
     const c = varying(Fn(() => {
       const l2 = look(2).toVar(), l3 = look(3).toVar(), l4 = look(4).toVar(), hat = step(0.5, look(0).w).toVar();
       const legs = sq(un(l3.y)).toVar(), top = sq(un(l2.z)).toVar(), skin = sq(un(l2.x)).toVar(), hair = mix(sq(un(l2.y)), sq(un(l4.y)), hat).toVar(), shoe = sq(un(l3.z)).toVar();
+      // below shorts and skirts there are legs, and a dress goes on as far as its hem
+      If(of.lessThan(0.5).or(of.equal(4)), () => {
+        const y = attribute('position', 'vec3').y, bare = select(l4.z.lessThan(0), skin, sq(un(l4.z.max(0)))).toVar(), end = fract(look(11).z).mul(2).toVar(), long = look(7).x.toVar();
+        legs.assign(select(y.add(0.06).greaterThan(long), top, select(y.add(0.06).greaterThan(end), legs, bare)));
+        shoe.assign(select(end.min(long).greaterThan(0.25), mix(shoe, bare, 0.6), mix(shoe, legs, 0.5)));
+      });
       If(of.greaterThan(5.5), () => { top.assign(sq(un(l4.x)).mul(select(of.lessThan(6.5), float(1), float(0.45)))); });
       const q = select(of.lessThan(0.5).or(of.greaterThan(5.5)), select(of.lessThan(0.5), legs, top), select(of.lessThan(1.5), top, select(of.lessThan(2.25), skin, select(of.lessThan(2.75), mix(skin, hair, 0.6), select(of.lessThan(3.5), hair, shoe))))).toVar();
       // snow on heads, shoulders and umbrellas, but not under those
@@ -323,8 +335,8 @@ export class Throng {
   /** Somebody who is here many times over, in everything they might be doing. */
   private face(wish: Partial<PersonAt> & { seed: number }): void {
     const who = this.people.who(wish.seed, wish), robe = /vestment|bishop|choir/.test(wish.wear ?? '');
-    const as = WAYS.map((act, w): PersonAt => ({ x: 0, y: 0, z: 0, yaw: 0, speed: 0, phase: 0, ...wish, act, free: wish.free || (sits(w) ? who.prop !== 'crossbody' || undefined : undefined), laid: !robe ? undefined : act === 'sitLap' ? 'Lap' : act === 'sitRest' ? 'Rest' : undefined, same: true }));
-    if (this.seats) for (const w of robe ? ROBED : [[way('sit')]]) this.people.keep(as[w[0]]);
+    const as = WAYS.map((act, w): PersonAt => ({ x: 0, y: 0, z: 0, yaw: 0, speed: 0, phase: 0, ...wish, act, free: wish.free || (sits(w) ? who.prop !== 'crossbody' || undefined : undefined), laid: robe ? LAYINGS.find((how) => act === `sit${how}`) : undefined, same: true }));
+    if (this.seats) for (const w of robe ? knows(this.faces.length) : [[way('sit')]]) this.people.keep(as[w[0]]);
     this.faces.push({ as, row: this.people.keep(as[0]), full: /handbag|shopping|umbrella|tote/.test(who.prop), hat: who.wears.hat === 'none' ? '' : `${who.wears.hat} ${who.row[17]}`, wet: -1, opens: opens(wish.seed), brolly: false });
   }
 
@@ -514,15 +526,17 @@ export class Throng {
     const at = (a: number, b: number): [number, number] => [ax + ux * a + uz * b, az + uz * a - ux * b];
     let a0 = Infinity, a1 = -Infinity, half = 0, n = 0, k = 7100000 + Math.round(area.size);
     for (let i = 0; i < ring.length; i += 2) { const x = ring[i] - ax, z = ring[i + 1] - az, a = x * ux + z * uz; a0 = Math.min(a0, a); a1 = Math.max(a1, a); half = Math.max(half, Math.abs(x * uz - z * ux)); }
+    /** which of the faces the one is who comes by the number `i` */
+    const one = (wear: Style, i = k): number => this.cast.get(wear)! + Math.floor(hash(i, 12) * CAST);
     const put = (a: number, b: number, yaw: number, what: number, face: Style, chair: boolean): void => {
-      const [x, z] = at(a, b), from = this.cast.get(face)!;
+      const [x, z] = at(a, b);
       if (!area.has(x, z) || !site.free(x, z, 0.3, 0.5, true)) return;
       const y = site.height(x, z), c = `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`;
       k++;
       if (chair) sat.push(x, y, z, yaw);
       if (chair && hash(k, 18) < 0.05) return;
       n++;
-      (map.get(c) ?? map.set(c, []).get(c)!).push(x, y, z, yaw + (hash(k, 11) - 0.5) * 0.2, from + Math.floor(hash(k, 12) * CAST), what, Math.min(0.999, hash(k, 13)));
+      (map.get(c) ?? map.set(c, []).get(c)!).push(x, y, z, yaw + (hash(k, 11) - 0.5) * 0.2, one(face), what, Math.min(0.999, hash(k, 13)));
     };
     // blocks of chairs with ways between them, each turned half to the middle and half to the square; bishops have the first, whoever only attends the last
     const TURNED = 0.62, SEATS = 11, ROWS = 6, SEAT = 0.64, ROW = 1.08, co = Math.cos(TURNED), si = Math.sin(TURNED);
@@ -534,8 +548,13 @@ export class Throng {
         // the first row is the one nearest to the middle
         for (let r = 0; r < ROWS; r++) for (let q = 0; q < SEATS; q++) {
           const v = (r - (ROWS - 1) / 2) * ROW, u = (q - (SEATS - 1) / 2) * SEAT;
-          let what = robed(face) ? weigh(ROBED, hash(k, 20)) : pairs(hash(k >> 1, 27), q, hash(k, 20));
+          let what = robed(face) ? weigh(knows(one(face, k + 1)), hash(k, 20)) : pairs(hash(k >> 1, 27), q, hash(k, 20));
           for (let t = 1; t < 5 && !robed(face) && (what === was[q] || what === was[q - 1]); t++) what = weigh(GRAVE, hash(k, 20 + t * 40));
+          // in robes none sits like those beside, before and behind
+          if (robed(face)) {
+            const like = (a: number, b: number | undefined): number => (b === undefined ? 0 : a === b ? 3 : KIND[a] === KIND[b] ? 1 : 0), cost = (a: number): number => 2 * like(a, was[q - 1]) + like(a, was[q - 2]) + 2 * like(a, was[q]) + like(a, was[q + 1]);
+            for (const [a] of knows(one(face, k + 1))) if (cost(a) < cost(what)) what = a;
+          }
           was[q] = what;
           put(a + u * co + v * si, s * (b + v * co - u * si), yaw, what, face, true);
         }
@@ -544,7 +563,7 @@ export class Throng {
     const out = Math.atan2(-ux, -uz);
     // those who serve stand on either side of the middle, those who have a part in it sit behind, where there is that much room
     for (const s of [-1, 1]) for (let i = 0; i < 4; i++) put(a0 + 2.4 + i * 1.3, s * (5.6 + i * 0.5), out - s * 0.5, way(i % 3 ? 'clasped' : 'pray'), wear[0], false);
-    if (a1 > 24) for (let r = 0; r < 3; r++) for (let b = 2.2; b < 9.5; b += 0.62) for (const s of [-1, 1]) put(15 + r * 1.05, s * b, out, weigh(wear[0] === 'vestment' ? ROBED : GRAVE, hash(k, 20)), wear[0], true);
+    if (a1 > 24) for (let r = 0; r < 3; r++) for (let b = 2.2; b < 9.5; b += 0.62) for (const s of [-1, 1]) put(15 + r * 1.05, s * b, out, weigh(wear[0] === 'vestment' ? knows(one(wear[0], k + 1)) : GRAVE, hash(k, 20)), wear[0], true);
     for (let b = -half + 4; b < half - 3; b += 7.5) if (Math.abs(b) > 8) put(a0 + 2.2, b, out, way(hash(k, 9) < 0.5 ? 'behind' : 'clasped'), wear[wear.length - 1], false);
     this.hold({ ...doc, area: ring, flags: undefined }, area, map, sat, [], n);
     const held = this.all[this.all.length - 1], low = Math.hypot(ax - doc.area[0], az - doc.area[1]);

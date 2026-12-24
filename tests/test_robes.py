@@ -1,4 +1,4 @@
-"""The robes that lie over whoever sits (viewer/tools/robes.py) are in the file the viewer reads, whole and on its grids."""
+"""The robes that lie over whoever sits (viewer/tools/robes.py) are in the file that the viewer reads, whole and on its grids."""
 
 import gzip
 import json
@@ -24,18 +24,22 @@ def above(Q, cell=0.02):
 
 
 def test_robes_fit_the_viewers_grids():
-    raw = gzip.decompress((VIEWER / "public/people/bodies.bin").read_bytes())
+    raw = gzip.decompress((VIEWER / "public/people/robes.bin").read_bytes())
     n = struct.unpack("<I", raw[:4])[0]
     doc, body = json.loads(raw[4 : 4 + n]), raw[4 + n :]
     cloth = (VIEWER / "src/person-cloth.ts").read_text()
     size = lambda part: [int(k) for k in re.search(rf"grid\(Part\.{part}, Set\.\w+, (\d+), (\d+)", cloth).groups()]
-    assert {f"{r}-{p}" for r in ("gown", "chasuble", "chasuble2", "chasuble3", "surplice", "surplice2") for p in ("sitLap", "sitRest")} <= set(doc["robes"])
+    acts = (VIEWER / "src/person-rig.ts").read_text()
+    poses = [n for n in re.findall(r"'(\w+)'", re.search(r"LAYINGS = \[(.*?)\]", acts).group(1)) if not n.endswith("W")]
+    assert {f"{r}-sit{p}" for r in ("gown", "chasuble", "chasuble2", "surplice") for p in poses} == set(doc["robes"])
+    # what robes.py measured before it wrote them: hardly a quad goes through another where somebody before or beside them would see it
+    assert all(f[0] < 1.5 and f[-1] <= 0.008 for f in doc["faults"].values()) and len(doc["faults"]) == 3 * len(poses)
     robes = {}
     for name in sorted(doc["robes"], key=lambda n: not n.startswith("gown")):
-        start, kind, shape = doc["parts"][f"robe-{name}"]
+        start, shape = doc["robes"][name]
         gown = name.startswith("gown")
         cols, rows = size("SKIRT" if gown else "DRAPE")
-        assert start % 4 == 0 and kind == "i2" and shape == [5, rows, cols + 1]
+        assert start % 4 == 0 and shape == [5, rows, cols + 1]
         assert len(doc["poses"][name.split("-")[1]]) == 2 and all(len(m) == 12 for m in doc["poses"][name.split("-")[1]])
         # each number is what a point differs from those before and above it: x, y, z, how much of it goes with the chest, how much sky it sees
         P = np.cumsum(np.cumsum(np.frombuffer(body, "<i2", int(np.prod(shape)), start).reshape(shape).astype(int), 1), 2)
@@ -52,7 +56,10 @@ def test_robes_fit_the_viewers_grids():
             assert np.quantile(np.linalg.norm(np.diff(Q[-1], axis=0), axis=-1), 0.9) < 0.06, name
             N = np.cross(Q[1:, 1:] - Q[:-1, :-1], Q[1:, :-1] - Q[:-1, 1:])
             N /= np.maximum(np.linalg.norm(N, axis=-1, keepdims=True), 1e-9)
-            assert ((N[1:] * N[:-1]).sum(-1) < 0).mean() < 0.02 and ((N * np.roll(N, -1, 1)).sum(-1) < 0).mean() < 0.02, name
+            down, round_ = (N[1:] * N[:-1]).sum(-1), (N * np.roll(N, -1, 1)).sum(-1)
+            assert (down < -0.8).mean() < 0.005 and (round_ < -0.8).mean() < 0.005, name
+            # it does lie in folds, which run down it: the cloth turns through more than a right angle here and there going round, and seldom going down
+            assert 0.02 < (round_ < 0).mean() < 0.08 and (down < 0).mean() < 0.02, name
             # from above no gown is seen on the lap: the robe that covers it is the higher of the two
             (x, z, high), (_, _, gown_) = above(Q), above(robes[f"gown-{name.split('-')[1]}"])
             lap = (np.abs(x) < 0.17) & (z > 0.15) & (z < 0.45) & np.isfinite(high + gown_)

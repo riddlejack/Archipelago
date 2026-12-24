@@ -4,6 +4,7 @@ import * as THREE from 'three/webgpu';
 import { Cars, type CarAt, type CarKind } from './cars';
 import { People, type PersonAt } from './people';
 import { loadKit } from './person-kit';
+import { loadRobes } from './person-figure';
 import { Furniture } from './furniture';
 import { Plan } from './buildings-plan';
 import { ASPHALT, Cells, PAVING, Roads, along, hash, type At } from './roads';
@@ -148,6 +149,7 @@ export class Street {
       s.notes.push({ part: 'elevated trains', how: 'invented', source: 'Photocopy', detail: `trains of the kinds that run there on ${doc.elevated.tracks.length} tracks, some minutes apart; which line, how full and when are made up` });
     };
     if (!doc.streets.length && !doc.things.length && !doc.folk?.spots.length) { overhead(); return s; }
+    const worn = stageWear(doc.folk?.throngs ?? []);
     const heads = loadKit().catch((e: unknown) => { console.warn('nobody can be drawn:', e); return null; });
     const cc = (doc.place.cc ?? '').toUpperCase(), at = new Date(doc.time.utc), hour = at.getUTCHours() + at.getUTCMinutes() / 60 + doc.time.offset_h;
     s.now = hour;
@@ -204,8 +206,9 @@ export class Street {
     }
     if (doc.boats) s.group.add((s.boats = new Boats(doc.boats, water, hour)).group);
     const kit = s.traffic.riders.length || s.boats?.list.length || s.walkers.list.length || s.walkers.standing.length || doc.folk?.spots.length ? await heads : null;
+    if (kit && worn.some((w) => /vestment|bishop|choir/.test(w))) await loadRobes();
     if (kit) {
-      s.people = new People(sky, kit, doc.folk ? { air: doc.folk.air, kin: doc.folk.kin, cc, year: doc.folk.year } : undefined, [...(doc.folk?.spots ?? []), ...stageWear(doc.folk?.throngs ?? []).map((wear) => ({ wear }))]);
+      s.people = new People(sky, kit, doc.folk ? { air: doc.folk.air, kin: doc.folk.kin, cc, year: doc.folk.year } : undefined, [...(doc.folk?.spots ?? []), ...worn.map((wear) => ({ wear }))]);
       s.people.ground = (x, z) => s.ground(x, z, false);
       s.young = doc.folk?.kin[0]?.ages[0] ?? 0.1;
       s.group.add(s.people.group);

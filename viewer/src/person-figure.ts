@@ -136,7 +136,7 @@ export const loadFigure = (neck: (f: Frame, heavy: number, a: number, y: number)
   const r = await fetch(packed['people/bodies.bin'] ?? 'people/bodies.bin');
   if (!r.ok) throw new Error(`bodies.bin: ${r.status}`);
   const raw = await new Response(r.body!.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(), from = 4 + new DataView(raw).getUint32(0, true);
-  const doc = JSON.parse(new TextDecoder().decode(new Uint8Array(raw, 4, from - 4))) as { parts: Record<string, [number, string, number[]]>; metre: number; rows: number[]; legRows: number[]; armRows: number[]; folds?: string[]; robes?: string[]; poses?: Record<string, number[][]> };
+  const doc = JSON.parse(new TextDecoder().decode(new Uint8Array(raw, 4, from - 4))) as { parts: Record<string, [number, string, number[]]>; metre: number; rows: number[]; legRows: number[]; armRows: number[]; folds?: string[] };
   const pictures = (doc.folds ?? []).map(async (n) => {
     const [start, , [size]] = doc.parts[`fold-${n}`], b = await createImageBitmap(new Blob([new Uint8Array(raw, from + start, size)], { type: 'image/webp' }), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
     const c = document.createElement('canvas'); c.width = FOLD_W; c.height = FOLD_H;
@@ -145,7 +145,6 @@ export const loadFigure = (neck: (f: Frame, heavy: number, a: number, y: number)
     return g.getImageData(0, 0, FOLD_W, FOLD_H).data;
   });
   if (pictures.length) { folds = new Uint8Array(FOLD_W * FOLD_H * 4 * pictures.length); (await Promise.all(pictures)).forEach((d, i) => folds!.set(d, i * FOLD_W * FOLD_H * 4)); }
-  for (const n of doc.robes ?? []) robes.set(n, () => unfold(raw, from + doc.parts[`robe-${n}`][0], doc.parts[`robe-${n}`][2], doc.poses![n.split('-')[1]]));
   if (doc.parts.swell) swells = new Int8Array(raw, from + doc.parts.swell[0], doc.parts.swell[2][0] * SR * SC);
   const part = (name: string, rows: number[]): Table => {
     const [start, , shape] = doc.parts[name], n = shape[2], a = new Int16Array(raw, from + start, shape[0] * shape[1] * n), t = new Float32Array(a.length);
@@ -160,3 +159,13 @@ export const loadFigure = (neck: (f: Frame, heavy: number, a: number, y: number)
     for (let k = 0; k <= AROUND; k++) { const a = (k * PI) / AROUND, fr = smooth(-0.2, 0.8, cos(a)), N = neck(f, h, a, y); row[k] = lerp(Math.max(row[k], N + 0.005), N - 0.009, smooth(lerp(1.476, 1.470, fr), lerp(1.526, 1.508, fr), y)); }
   });
 })().catch((e) => { coming = null; throw e; }));
+
+let robing: Promise<void> | null = null;
+/** The robes laid on those who sit. Few places have anybody who wears them, so they come on their own. Whoever has none wears the robe of one who stands. */
+export const loadRobes = (): Promise<void> => (robing ??= (async () => {
+  const r = await fetch(packed['people/robes.bin'] ?? 'people/robes.bin');
+  if (!r.ok) throw new Error(`robes.bin: ${r.status}`);
+  const raw = await new Response(r.body!.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(), from = 4 + new DataView(raw).getUint32(0, true);
+  const doc = JSON.parse(new TextDecoder().decode(new Uint8Array(raw, 4, from - 4))) as { robes: Record<string, [number, number[]]>; poses: Record<string, number[][]> };
+  for (const [n, [start, shape]] of Object.entries(doc.robes)) robes.set(n, () => unfold(raw, from + start, shape, doc.poses[n.split('-')[1]]));
+})().catch((e) => { robing = null; console.warn('no robes:', e); }));

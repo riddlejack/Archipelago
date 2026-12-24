@@ -9,7 +9,7 @@ import {
 import { solid } from './casters';
 import { TEX_W, Part, Set } from './person-body';
 import { BodyLight, bodyOf, Kind, headAt, paintFoot, paintHair, paintHand, paintHead, type Bare } from './person-face';
-import { HATS } from './person-gear';
+import { HATS, handPoint } from './person-gear';
 import { HEAD_TEXELS, type Kit } from './person-kit';
 import { FOLD_H, FOLD_W, Fold, folds } from './person-figure';
 import { ARM_SPREAD, LAID } from './person-form';
@@ -72,7 +72,9 @@ function clothTexture(): THREE.DataArrayTexture {
 // ------------------------------------------------------------------------------------------------ shaders
 
 /** Hats that sit so high that a man's hair shows at his temples. */
-const HIGH = Object.values(HATS).flatMap((h, i) => (h.crown && h.edge[1] >= 1.68 ? [i] : []));
+const GRIP = new THREE.Vector3(); handPoint(true, 0.09, 0.004, -0.030, GRIP); // where a bag's handle goes through a fist (person-gear.ts)
+const MITRE = Object.keys(HATS).indexOf('mitre');
+const HIGH = Object.entries(HATS).flatMap(([name, h], i) => (h.crown && (h.edge[1] >= 1.68 || name === 'mitre') ? [i] : []));
 const HEART = vec3(0, 1.628, -0.012);
 export interface Tables { shapes: THREE.DataTexture; poses: THREE.DataTexture; looks: THREE.DataTexture; clock: N; /** how hard it rains on them, 0 to 1 */ rain: N; /** and how much snow lies on them */ snow: N; kit: Kit }
 
@@ -180,7 +182,7 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
     // the plain head comes through hair this coarse unless it stands off a little
     if (level) If(isV(Part.HAIR), () => { p.addAssign(n.mul(smoothstep(0.7, 0.2, s3.w)).mul(0.0055)); });
     // hair lies flat under a hat, though not in a hood
-    const worn = (high: number) => HIGH.map((k) => l0.w.sub(k).abs().lessThan(0.5)).reduce((x, y) => x.or(y)).select(float(high), float(0));
+    const worn = (high: number) => HIGH.map((k) => l0.w.sub(k).abs().lessThan(0.5)).reduce((x, y) => x.or(y)).select(float(high), float(0)).add(l0.w.sub(MITRE).abs().lessThan(0.5).select(0.012, 0));
     If(isV(Part.HAIR).and(l0.w.greaterThan(0.5)).and(l16.z.lessThan(0.5)), () => { const up = worn(0.040).toVar(); p.assign(p.sub(vec3(0, 1.63, -0.012)).mul(mix(float(1), float(0.82), smoothstep(up.add(1.622), up.mul(0.8).add(1.672), p.y))).add(vec3(0, 1.63, -0.012))); });
     // under a hood only what shows at the brow keeps its height; long hair falls behind a hood that lies on the back
     If(isV(Part.HAIR).and(l16.z.greaterThan(0.9)), () => { const mid = vec3(0, 1.63, -0.012); p.assign(p.sub(mid).mul(oneMinus(smoothstep(0.075, 0.035, p.z).mul(smoothstep(1.56, 1.62, p.y)).mul(0.13))).add(mid)); });
@@ -240,6 +242,12 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
       out.assign(mix(qrot(c.q, J).add(c.t), qrot(g.q, J).add(g.t), k).add(qrot(q, p.sub(J))).mul(all)); no.assign(qrot(q, n).mul(all)); up.assign(qrot(q, axis).mul(all));
     });
     more(b2, wc.mul(oneMinus(shin)));
+    // what is held in a hand hangs straight down from it, whichever way the hand is turned; before the body its flat side is to them
+    If(isV(Part.BAG).or(isV(Part.STRAP)).and(b0.equal(BONE.HAND_R)), () => {
+      const at0 = vec3(float(GRIP.x).add(l1.z.mul(ARM_SPREAD)).negate(), GRIP.y, GRIP.z).toVar(), fist = qrot(a.q, at0).add(a.t).toVar(), flat = qrot(a.q, vec3(1, 0, 0)).toVar(), before = smoothstep(0.20, 0.10, abs(fist.x)).mul(smoothstep(0.04, 0.12, fist.z));
+      const x = normalize(mix(normalize(vec3(flat.x.add(0.001), 0, flat.z)), vec3(0, 0, 1), before)).toVar(), z = cross(x, vec3(0, 1, 0)).toVar(), d = p.sub(at0).toVar();
+      out.assign(fist.add(x.mul(d.x)).add(z.mul(d.z)).add(vec3(0, d.y, 0))); no.assign(x.mul(n.x).add(z.mul(n.z)).add(vec3(0, n.y, 0)));
+    });
     If(shin.greaterThan(0.01), () => { more(b1.add(1), wb.mul(shin)); more(b2.add(1), wc.mul(shin)); });
     // and falls: where a leg lies down, what stood off it comes to rest on it, and hangs at its sides
     If(loose.greaterThan(0.001), () => {
