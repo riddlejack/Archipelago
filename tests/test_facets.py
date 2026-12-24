@@ -45,3 +45,16 @@ def test_a_corner_that_wanders_on_its_way_up_runs_straight():
     assert unrest(P[:, 2] + off) < .55 * unrest(P[:, 2]) and unrest(n[:, 0]) < .55 * unrest(N[:, 0])
     assert (P[:, 2] + off).max() > 1.2  # (it is a rib still)
     np.testing.assert_allclose(np.linalg.norm(n, axis=1), 1, atol=.02)
+
+
+def test_upright_clefts_are_few_deep_and_dark_and_leave_the_rim():
+    P, N, C, _, Q = wall(60)
+    t = (P, N, C, np.ones((len(P), 2), np.float32), Q)
+    (new, n, _, sky, _), = facets.gutted([t], lambda x, z: np.full(x.shape, 60.0))
+    d = -new[:, 2].reshape(60, -1)
+    assert d.min() > -1e-3 and 1.5 < d.max() < 4  # only into the rock, as deep as a survey misses
+    assert (d > .3).mean() < .35  # most of the wall is as it was
+    assert max(np.abs(d[0]).max(), np.abs(d[:, 0]).max()) < .2
+    assert sky[:, 0][d.ravel() > 2].max() < .6 and t[3].min() == 1  # and what it was given is left alone
+    assert np.allclose(np.linalg.norm(n, axis=1), 1, atol=1e-4)
+    assert facets.gutted([t], lambda x, z: np.full(x.shape, 5.0))[0] is t

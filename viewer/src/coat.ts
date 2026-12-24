@@ -53,7 +53,7 @@ export function coat(d: CoatDoc, G: Grain, p: N, n: N, face: N, moved: Pick<Spot
   // (granite is another wall: it stands sheer from top to bottom, and rain keeps it bare in streaks as long as the wall is high. Green holds on where it leans back, on the few ledges and
   // down the gullies. In round patches with bare ones between them, all of one size, a peak wore stickers)
   const sheer = wide * (d.sheer ?? 0), run = (m: number, s: number): N => { const k = vec2(1, 0.16), q = uv.add(vec2(at(83, 0.21).r.sub(0.5).mul(16), 0)).mul(k).div(m).add(s); return texture(noiseTexture(), q).grad(gx.mul(k).div(m), gy.mul(k).div(m)); };
-  const s = (lies_ ? lies_.sub(0.5).mul(0.95).add(0.5).add(stands.sub(face.y).mul(0.35)).add(mid.g.sub(0.5).mul(0.5)).add(low.b.sub(0.5).mul(0.45)).add(seam) : sheer ? mix(s0, float(0.42).add(smoothstep(0.30, 0.62, face.y).sub(0.5).mul(0.62)).add(stands.sub(face.y).mul(0.55)).add(seam).add(run(61, 0.13).r.sub(0.5).mul(0.9)).add(run(19, 0.57).g.sub(0.5).mul(0.55)).add(at(290, 0.47).b.sub(0.5).mul(0.5)), sheer) : s0).toVar();
+  const s = (lies_ ? lies_.sub(0.5).mul(0.95).add(0.5).add(stands.sub(face.y).mul(0.35)).add(mid.g.sub(0.5).mul(0.6)).add(low.b.sub(0.5).mul(0.8)).add(seam) : sheer ? mix(s0, float(0.42).add(smoothstep(0.30, 0.62, face.y).sub(0.5).mul(0.62)).add(stands.sub(face.y).mul(0.55)).add(seam).add(run(61, 0.13).r.sub(0.5).mul(0.9)).add(run(19, 0.57).g.sub(0.5).mul(0.55)).add(at(290, 0.47).b.sub(0.5).mul(0.5)), sheer) : s0).toVar();
   // (in patches metres wide, as slope and shelter have it: smaller ones alone look like confetti)
   const soft = max(foot.mul(0.25), 0.03).min(0.2).toVar(), holds = smoothstep(-0.42, -0.24, stands.add(fray).add(step ? low.r.sub(0.5).mul(0.3).mul(step) : 0)).toVar(), there = (q: N) => smoothstep(float(0.5).sub(soft), float(0.5).add(soft), q).mul(holds), on = there(s.add(small(low.r, fine.g))).toVar();
   // it is a hand thick and hangs over the rock below: its edge has a lit top and a dark underside
@@ -68,7 +68,7 @@ export function coat(d: CoatDoc, G: Grain, p: N, n: N, face: N, moved: Pick<Spot
   const lump = (q: N) => turned(q, 6.1, 0.5).r.mul(0.42).add(turned(q, 2.3, 2.2).g.mul(0.36)).add(turned(q, 0.83, -0.9).b.mul(0.22)), tuft = lump(uv).toVar(), thick = smoothstep(0.36, 0.62, mid.r.mul(0.6).add(low.b.mul(0.4))).mul(0.85).add(0.15).toVar();
   const hangs = tuft.sub(lump(uv.add(vec2(0, max(foot, 0.035))))).div(max(foot, 0.035)).mul(0.035).mul(smoothstep(0.06, 0.02, foot)).mul(thick).toVar();
   // (dry grass stands in pale tussocks between low dark scrub, in patches of a metre to five)
-  const which = lies_ ? smoothstep(0.40, 0.60, mid.b.mul(0.4).add(low.g.mul(0.4)).add(tuft.mul(0.2))) : dry;
+  const which = lies_ ? smoothstep(0.43, 0.57, mid.b.mul(0.3).add(low.g.mul(0.42)).add(tuft.mul(0.28))) : dry;
   const brown = smoothstep(0.53, 0.63, mid.b.mul(0.45).add(low.b.mul(0.30)).add(tuft.mul(0.25)).add(dry.mul(0.06))).mul(0.25 * wide).add(smoothstep(0.60, 0.67, low.b.mul(0.7).add(mid.b.mul(0.3))).mul(0.6 * (1 - wide))).toVar();
   const colour = mix(vec3(...d.colours[0]), vec3(...d.colours[1]), which).mul(low.g.mul(0.24).add(0.88)).mul(at(9.7, 0.53).b.mul(0.36).add(0.82)).mul(fine.b.mul(0.3).add(0.85)).mul(mix(vec3(1), vec3(1.24, 0.80, 1.05), brown)).mul(hangs.mul(9 * wide).add(1).clamp(0.45, 1.3)).mul(smoothstep(0.32, 0.54, tuft).sub(0.8).mul(thick).mul(0.35 * wide).add(1)).toVar(), grad = vec3(0).toVar(), lies = float(1).toVar();
   If(on.greaterThan(0.01), () => {

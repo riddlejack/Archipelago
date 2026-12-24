@@ -1165,6 +1165,19 @@ def _room(w):
     return lambda x, z: np.where(g.contains(x, z, 2), g.sample(a, x, z), 1)
 
 
+def _stands(w, x: np.ndarray, z: np.ndarray) -> np.ndarray:
+    """How high the wall is that stands at each place, foot to brink, as far as 20 m to each side tell."""
+    got = np.zeros(len(x))
+    for r in (WIDE, 0):
+        g, h = grid(w, r), ground(w, r)
+        k, s = int(40 / g.cell) | 1, 1 if r else 2
+        h, k = h[::s, ::s], k // s | 1
+        a = ndimage.gaussian_filter(ndimage.maximum_filter(h, k) - ndimage.minimum_filter(h, k), 4 / g.cell / s)
+        on = g.contains(x, z, 2)
+        got = np.where(on, Grid(g.half, len(a), g.cx, g.cz).sample(a, x, z), got)
+    return got
+
+
 def _own(w, r) -> float:
     """Cells over which a survey's own steps show, which are not the rock's (and sharpen() left none)."""
     n = float(np.median(native(w, r)))
@@ -1329,13 +1342,13 @@ def matted(w, p: np.ndarray, N: np.ndarray) -> np.ndarray:
     share, green = _high(w, p)
     turn = np.random.default_rng(43).normal(size=(6, 3)) * np.array([[.07], [.1], [.2], [.33], [.6], [1.0]])
     ragged = np.sin(p @ turn.T + np.arange(6)) @ np.array([1, 1, .8, .7, .5, .4]) / 2.6  # (from tens of metres down to a few)
-    return np.clip(np.interp(share, [.3, .55, .8], [-.9, .1, .9]) + np.interp(n, [-.15, .1, .4, .7], [-1.4, -.1, .3, .6]) + .75 * ragged, 0, 1) * np.interp(green, [.1, .6], [0, 1])
+    return np.clip(np.interp(share, [.3, .55, .8], [-.9, .05, .55]) + np.interp(n, [-.15, .1, .4, .7], [-1.4, -.1, .25, .5]) + .9 * ragged, 0, 1) * np.interp(green, [.1, .6], [0, 1])
 
 
 def _wears(w) -> bool:
     """Whether such a mat can be told from the rock by its colour, and is not moss (stones.grown), which is laid on by how the stone lies."""
     from . import stones
-    if w.data.get("hangs") is None or w.data["rock"].stone is not None or stones.grown(w) > .05:
+    if w.data.get("hangs") is None or w.data.get("rock") is None or w.data["rock"].stone is not None or stones.grown(w) > .05:
         return False
     c = np.median(np.concatenate([C[::max(1, len(C) // 500)] for _, _, C, _, _ in w.data["cliffs"]]), 0)
     return bool(c[2] > .55 * c[0])
@@ -1349,7 +1362,7 @@ def perched(w, most: int = 9000) -> np.ndarray | None:
     T, hangs, g = w.data.get("trees"), w.data.get("hangs"), w.grids[0]
     if T is None or not len(T) or hangs is None or not w.data.get("cliffs"):
         return None
-    rng, at, up = np.random.default_rng(41), [], []
+    rng, at, up, mat = np.random.default_rng(41), [], [], _wears(w)
     turn = rng.normal(size=(5, 3)) * np.array([[.22], [.3], [.45], [.7], [1.1]])
     for p, N, _, _, Q in w.data["cliffs"]:
         on = g.contains(p[:, 0], p[:, 2], 2)
@@ -1361,7 +1374,7 @@ def perched(w, most: int = 9000) -> np.ndarray | None:
         each = np.linalg.norm(np.cross(d[:, 2] - d[:, 0], d[:, 3] - d[:, 1]), axis=1).sum() / 2 / len(p)  # square metres of wall to a point
         n = N[:, :3] / np.maximum(np.linalg.norm(N[:, :3].astype(float), axis=1, keepdims=True), 1e-6)
         clump = np.sin(p @ turn.T + np.arange(5)).sum(1) / 1.6 + np.interp(share, [.3, .9], [-.9, .9]) + np.interp(n[:, 1], [-.1, .15, .6], [-1.5, 0, 1.4])
-        likely = np.interp(share, [.2, .55, .85], [.02, .08, .6]) * np.interp(clump, [-.1, .9], [0, 1]) * green
+        likely = np.interp(share, [.2, .55, .85], [.02, .08, .6 if not mat else 1.]) * np.interp(clump, [-.1, .9], [0, 1]) * green
         m = on & (rng.random(len(p)) < likely * each)
         at.append(p[m]), up.append(n[m])
     if not at or not sum(map(len, at)):
@@ -1370,13 +1383,12 @@ def perched(w, most: int = 9000) -> np.ndarray | None:
     k = rng.permutation(len(at))
     k = k[np.argsort(np.hypot(at[k, 0], at[k, 2]) // 60, kind="stable")][:4 * most]
     at, up = at[k], up[k]
-    mat = _wears(w)
     h = .7 + 2.1 * rng.random(len(at)) ** 1.5 if not mat else .45 + 1.9 * rng.random(len(at)) ** 2.2  # (in dry grass they are lower, a few great ones among many small)
     near, dead, keep = cKDTree(at), np.zeros(len(at), bool), []
     for a in range(len(at)):  # crown to crown
         if not dead[a]:
             keep.append(a)
-            dead[near.query_ball_point(at[a], .6 * h[a])] = True
+            dead[near.query_ball_point(at[a], (.45 if mat else .6) * h[a])] = True
     at, up, h = (q[keep[:most]] for q in (at, up, h))
     row = np.zeros((len(at), T.shape[1]), np.float32)
     lies = np.clip(up[:, 1], 0, 1)
@@ -1599,6 +1611,8 @@ def skin(w, log=None) -> None:
         was, tiles = tiles, blocks.set_out(tiles, rock.lie, None if rock.lie or rock.courses < .1 else rock.dip, _room(w))
         if pile := w.data.get("column"):
             tiles = facets.cut(tiles, lambda x, y, z: column.stands(pile, x, y, z))
+        else:  # (that wall's joints are its corners)
+            tiles = facets.gutted(tiles, lambda x, z: _stands(w, x, z), _room(w))
         _give_way(w, was, tiles)
         w.data["blocks"] = True
     if w.data.get("bigwalls"):
