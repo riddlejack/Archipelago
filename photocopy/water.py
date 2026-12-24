@@ -889,6 +889,8 @@ def fill(w) -> None:
     w.data.update(water=out, ocean=ocean is not None, shore=None if ocean == "far" else ocean, water_level=levels, water_flow=flows, water_sea=seas, water_wet=wets)
     if out or ocean is not None:
         w.note("water", "mapped", "Overture Maps", "outlines; levels follow the terrain")
+        if any(f["ring"] == 0 for f in over):
+            w.note("pools under falls", "invented", "", "the pool lies level and reaches in under the fall; the boulders round it and the unevenness of its shore are made up")
         w.note("water depth and flow", "inferred", "", "beds carry on the slope of the banks; rivers run downhill between them")
         if bared:
             w.note("river bars", "surveyed", "Sentinel-2", f"{bared:,.0f} square metres of stones stand dry between the mapped banks, by their infrared")
