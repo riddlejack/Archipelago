@@ -231,7 +231,7 @@ export class App {
     await breath();
     this.street = await Street.load(doc, this.terrain, this.sky, this.buildings, this.trees, this.water, (x, z) => this.paving.lift(x, z), (x, z) => this.paving.crown(x, z));
     await breath();
-    if (this.q.get('roofs') !== 'off' && this.terrain.hiding) Horizon.roofs = new Roofs(this.buildings, (x, z) => this.terrain.height(x, z), this.bridges.parts);
+    if (this.q.get('roofs') !== 'off' && this.terrain.hiding) Horizon.roofs = new Roofs(this.buildings, (x, z) => this.terrain.height(x, z), this.bridges.parts, this.q.get('roofs') !== 'houses');
     await breath();
     this.trimmings = new Trimmings(doc, this.buildings, this.terrain, (x, z) => this.street.plan?.solid(x, z) ?? false, layers, this.sky, this.q.has('hold') || this.q.has('still'));
     await breath();
@@ -777,6 +777,7 @@ export class App {
     this.plants.high = height;
     this.plants.update(camera, true); // all at once: what comes up between one frame and the next is a smear
     try {
+      if ((renderer.backend as unknown as { isWebGPUBackend?: boolean }).isWebGPUBackend) await this.shaders.whole(() => this.draw()); // (all at once, a first frame can keep the card so long that it is taken away)
       for (let n = 0; n < samples; n++) {
         await new Promise((r) => requestAnimationFrame(r));
         this.draw();

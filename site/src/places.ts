@@ -1,4 +1,5 @@
 // Places that are finished already, those people have made better, and a few to begin with.
+import { ask } from '../../viewer/src/ask';
 
 /** Where kits, their files and the place search lie. Another host will do: set VITE_DATA when building. */
 export const DATA: string = new URL((import.meta.env.VITE_DATA as string | undefined) || './data/', location.href).href;
@@ -16,9 +17,7 @@ export const metres = (a: { lat: number; lon: number }, b: { lat: number; lon: n
 
 async function list<T>(url: string): Promise<T[]> {
   try {
-    const r = await fetch(url);
-    if (!r.ok || !/json/.test(r.headers.get('content-type') ?? 'json')) return [];
-    const d: unknown = await r.json();
+    const d: unknown = await ask(url, async (r) => (/json/.test(r.headers.get('content-type') ?? 'json') ? r.json() : []));
     const l = Array.isArray(d) ? d : (d as { worlds?: unknown; places?: unknown }).worlds ?? (d as { places?: unknown }).places;
     return Array.isArray(l) ? (l as T[]).filter((q) => Array.isArray((q as { at?: unknown }).at)) : [];
   } catch { return []; }

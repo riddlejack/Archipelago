@@ -6,6 +6,7 @@ import { packed } from './load';
 import { mulberry } from './noise';
 import { HEAD_Z, along, clamp, lerp, scalp, smooth } from './person-form';
 import { loadFigure, type Frame } from './person-figure';
+import { ask } from './ask';
 
 type Kind = 'f4' | 'i2' | 'u2' | 'i1' | 'u1' | 'webp';
 interface Doc {
@@ -52,9 +53,8 @@ const neck = (f: Frame, heavy: number, a: number, y: number): number => {
 /** Fetches it, the first time it is asked for. */
 export function loadKit(): Promise<Kit> {
   return (coming ??= (async () => {
-    const figure = loadFigure(neck), r = await fetch(packed['people/people.bin'] ?? 'people/people.bin');
-    if (!r.ok) throw new Error(`people.bin: ${r.status}`);
-    const raw = await new Response(r.body!.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+    const figure = loadFigure(neck), r = await ask(packed['people/people.bin'] ?? 'people/people.bin', (q) => q.blob());
+    const raw = await new Response(r.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
     const k = await unpack(raw);
     await figure;
     return (kit = k);

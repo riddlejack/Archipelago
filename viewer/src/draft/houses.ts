@@ -353,6 +353,8 @@ function company(all: Lot[]): Company[] {
 
 /** The kit's own house for a lot. */
 const RAW = /^(unfinished|raw|bare) brick/, EARTH = /^(medina|arid earth|adobe|kasbah|sahel|mud)/, CLAD = /^iron clad/;
+/** Houses that say where one is, in countries whose streets are otherwise full of plain walls that could stand anywhere. */
+const OWN = /^(half timbered|machiya|iron clad house|iron hill house|falu cottage|nordic timber|shophouse|yellow shophouse|brazilian colonial|colonial town|hanok|khmer row house|swahili house|ottoman house|spanish main house|creole house|canal house|flemish house|log izba|medina)/;
 function chooser(plot: Plot) {
   const K = plot.kit.houses.filter((k) => k.facts.length > 60), fam = K.map((k) => dice(k.family) * 4294967296 | 0), bureau = K.map((k) => k.use !== 'tower' && ((k.facts[3] === ASHLAR && k.facts[0] > 0.35) || /office|curtain|loft|modern/.test(k.family))), wall = K.map((k) => bodyOf(k)), any = new Set(K.map((k) => k.use));
   const at = K.map((k) => PLACES.indexOf(k.where)), many = new Map<string, number>(), size = K.map((k) => Math.log(Math.max(k.area, 4)));
@@ -369,9 +371,11 @@ function chooser(plot: Plot) {
   const most = new Map<string, number>();
   K.forEach((k, i) => most.set(k.family, Math.max(most.get(k.family) ?? 0, wall[i])));
   const [ex, ez] = plot.frame.corner, like = K.map((k, i) => { const all = many.get(sort(k, i))!; return -0.3 * Math.log(k.share / all + 0.004) - 0.45 * Math.log(many.get(kin(k, i))! / all + 0.004); });
+  const says = K.map((k, i) => OWN.test(k.family) && many.get(kin(k, i))! > 0.03 * many.get(sort(k, i))!), named = [...new Set(K.filter((_, i) => says[i]).map((k) => k.family))];
   return (l: Lot, c: Company, flat: boolean, party: number, beside: KitHouse[] = []): KitHouse => {
     const la = Math.log(l.area), block = (Math.floor((l.x - ex) / 70) * 7919 + Math.floor((l.z - ez) / 70)) | 0, h = l.told || (l.floors ? l.floors * 3.2 : 0), guess = h || c.high, sure = h ? 1 : 0.35 * c.sure, high = h > 45 && any.has('tower');
     const want = l.main ? 'shop' : l.use === 'office' ? (h > 34 ? 'tower' : 'flats') : l.use === 'mosque' ? 'church' : l.use === 'temple' ? (EAST.test(plot.kit.cc) ? 'house' : 'church') : l.use, pitched = l.roof ? l.roof !== 'flat' : l.use === 'temple';
+    const cell = (Math.floor((l.x - ex) / 30) * 7919 + Math.floor((l.z - ez) / 30)) | 0, here = c.where < 2 && plot.living !== 'country' && roll(cell, 71) < 0.55, lead = named[Math.floor(roll(cell, 72) * named.length)];
     let shops = 0;
     for (const q of raw) if ((q[0] - l.x) ** 2 + (q[1] - l.z) ** 2 < 4900) shops++;
     let best = Infinity, who = 0;
@@ -380,7 +384,7 @@ function chooser(plot: Plot) {
       // (a tower is not picked by what is common in the old streets round it, nor by the ground it covers: its likes stand in every part of a big city)
       let s = high && u === 'tower' ? 0.25 * like[i] + tallest(k.family, guess, l.seed) : like[i] + 1.1 * Math.min(2.6, Math.abs(la - size[i])) + 0.75 * Math.abs(at[i] - c.where);
       // (on an old town's main street its own kind of house is built a floor or two higher)
-      const own_ = known?.has(k.family) && guess > wall[i] && guess < 15.5 ? 0.4 : 1;
+      const own_ = guess > wall[i] && (known?.has(k.family) ? guess < 15.5 : here && says[i] && l.area < 700 && k.family === lead && guess < Math.min(17.5, 1.7 * most.get(k.family)!)) ? 0.4 : 1;
       if (guess && !(high && u === 'tower')) s += (0.7 * own_ * sure * Math.min(14, Math.abs(guess - wall[i]))) / Math.max(2.2, guess * 0.16);
       if (guess > 1.6 * most.get(k.family)! + 2.5) s += (high && u !== 'tower' ? 12 : 3) * (high && u === 'tower' ? 0 : sure);
       // (in an old town a broad house is a bigger one of its own kind, not a block of flats)
@@ -405,6 +409,8 @@ function chooser(plot: Plot) {
       if (k.row !== party > 0.18) s += 0.4;
       // (in a town's middle hardly two that lean on each other are of one builder and one year)
       for (const q of beside) s += q === k ? 1.6 : q.family === k.family ? 0.3 : 0;
+      // (in a town's middle one of them stands in every stretch of thirty metres or so)
+      if (here && says[i]) s -= (k.family === lead ? 2.1 : 0.5) * (l.area > 700 ? 0 : 1); // (a block of flats is no farmhouse of the old kind, however broad)
       s += 0.9 * roll(fam[i], block) + 0.8 * roll(l.seed, i + 100);
       if (s < best) { best = s; who = i; }
     }
@@ -783,7 +789,7 @@ function trades(plot: Plot, made: House[], owner: Lot[]): Shop[] {
     let last = '';
     slot.forEach((s, q) => {
       // whom the map does not name has the trade over the door, most of them
-      let word = !s?.name && roll(f.seed, 60 + q) < 0.7 ? boardOf(plot.kit.cc, (k) => roll(f.seed, 100 + q * 7 + k)) : null;
+      let word = !s?.name && roll(f.seed, 60 + q) < 0.96 ? boardOf(plot.kit.cc, (k) => roll(f.seed, 100 + q * 7 + k)) : null;
       if (word && word.name === last) word = boardOf(plot.kit.cc, (k) => roll(f.seed, 103 + q * 7 + k));
       const name = s?.name || (word && word.name !== last ? word.name : null), kind = s?.name ? s.kind : word?.kind ?? s?.kind ?? f.have[0].kind, t = s?.name ? s.t : word?.t, pot = name ? FASCIA[kind] : PLAIN;
       last = name ?? '';

@@ -14,6 +14,8 @@ export interface CoatDoc {
   much: number;
   /** two colours it runs between, linear: where it is wet and where it dries */
   colours: [[number, number, number], [number, number, number]];
+  /** 1 for rock without beds: its walls have no ledge every few metres to hold green, and where they are sheer they are bare, in long streaks between it */
+  sheer?: number;
 }
 
 export interface Coat { on: N; colour: N; grad: N; open: N; /** how far bare rock lies in the shade of a lip that hangs over it */ under: N }
@@ -45,7 +47,11 @@ export function coat(d: CoatDoc, G: Grain, p: N, n: N, face: N, moved: Pick<Spot
   // (from half a mile off patches of that one size are a rash of spots: there it is whole flanks and gullies that are green)
   const off = smoothstep(0.12, 0.6, foot).toVar();
   // (where little grows it keeps to the ledges, and leaves a steep face bare; and where much does the steepest are half bare, or a cliff is a green blanket without its steps)
-  const s = float(Math.min(d.much * 0.4 + 0.28, d.much * 1.3 - 0.27) - 0.12 * d.much).add(sits.mul(0.85 + 0.5 * d.much)).add(seam).add(field.r.sub(0.5).mul(by(0.6, 3.2))).add(by(0, 0.35)).add(mid.g.sub(0.5).mul(by(0.7, 0.25)).mul(off.mul(-0.75).add(1))).add(at(290, 0.47).b.sub(0.5).mul(0.55).mul(off)).toVar();
+  const s0 = float(Math.min(d.much * 0.4 + 0.28, d.much * 1.3 - 0.27) - 0.12 * d.much).add(sits.mul(0.85 + 0.5 * d.much)).add(seam).add(field.r.sub(0.5).mul(by(0.6, 3.2))).add(by(0, 0.35)).add(mid.g.sub(0.5).mul(by(0.7, 0.25)).mul(off.mul(-0.75).add(1))).add(at(290, 0.47).b.sub(0.5).mul(0.55).mul(off)).toVar();
+  // (granite is another wall: it stands sheer from top to bottom, and rain keeps it bare in streaks as long as the wall is high. Green holds on where it leans back, on the few ledges and
+  // down the gullies. In round patches with bare ones between them, all of one size, a peak wore stickers)
+  const sheer = wide * (d.sheer ?? 0), run = (m: number, s: number): N => { const k = vec2(1, 0.16), q = uv.add(vec2(at(83, 0.21).r.sub(0.5).mul(16), 0)).mul(k).div(m).add(s); return texture(noiseTexture(), q).grad(gx.mul(k).div(m), gy.mul(k).div(m)); };
+  const s = (sheer ? mix(s0, float(0.42).add(smoothstep(0.30, 0.62, face.y).sub(0.5).mul(0.62)).add(stands.sub(face.y).mul(0.55)).add(seam).add(run(61, 0.13).r.sub(0.5).mul(0.9)).add(run(19, 0.57).g.sub(0.5).mul(0.55)).add(at(290, 0.47).b.sub(0.5).mul(0.5)), sheer) : s0).toVar();
   // (in patches metres wide, as slope and shelter have it: smaller ones alone look like confetti)
   const soft = max(foot.mul(0.25), 0.03).min(0.2).toVar(), holds = smoothstep(-0.42, -0.24, stands.add(fray).add(step ? low.r.sub(0.5).mul(0.3).mul(step) : 0)).toVar(), there = (q: N) => smoothstep(float(0.5).sub(soft), float(0.5).add(soft), q).mul(holds), on = there(s.add(small(low.r, fine.g))).toVar();
   // it is a hand thick and hangs over the rock below: its edge has a lit top and a dark underside

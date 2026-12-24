@@ -244,7 +244,7 @@ def measured(poly, x, z, y, cell: float, floor: float) -> list[Block]:
 def _one(a, b):
     """The outline of two that lie side by side, or None if they make no single one."""
     both = a.buffer(.06, join_style="mitre").union(b.buffer(.06, join_style="mitre")).buffer(-.06, join_style="mitre")
-    return both.simplify(.08) if both.geom_type == "Polygon" and not both.interiors else None
+    return both.simplify(.08) if both.geom_type == "Polygon" and not both.is_empty and not both.interiors else None
 
 
 def _hipped(blocks: list[Block], x, z, y) -> list[Block]:
@@ -458,6 +458,8 @@ def _lean(p, blocks, eave) -> Block:
 
 def facets(poly, planes) -> list[tuple[object, tuple]]:
     """The part of an outline each plane covers: where it is the lowest."""
+    if poly.is_empty:
+        return []
     if len(planes) == 1:
         return [(poly, planes[0])]
     x0, z0, x1, z1 = poly.bounds

@@ -20,11 +20,11 @@ import numpy as np
 import shapely
 from scipy import ndimage, special
 
-from . import __version__, above, apron, armour, bigwall, blocks, bridges, cliffs, close, coast, column, dossier, doubt, drywall, elevated, embank, falls, flora, foreshore, fronts, garden, geo, infill, kerbside, knolls, library, life, net, paving, plants, quays, relief, rills, roads, ruins, shelf, ships, solid, spans, stairs, strata, sturdy, suburb, summits, surface, talus, things, touches, tract, trees, upright, views, water, woods
+from . import __version__, above, apron, armour, bigwall, blocks, bridges, cliffs, close, coast, column, daylight, dossier, doubt, drywall, elevated, embank, falls, flora, foreshore, fronts, garden, geo, infill, kerbside, knolls, library, life, net, paving, plants, quays, relief, rills, roads, ruins, shelf, ships, solid, spans, stairs, strata, sturdy, suburb, summits, surface, talus, things, touches, tract, trees, upright, views, water, woods
 from . import buildings as B
 from .almanac import nature
 from .raster import Grid, fill
-from .sources import air, archive, aurora, canopy, dem, gbif, heights, imagery, lidar, overture, weather
+from .sources import air, archive, aurora, canopy, dem, gbif, heights, imagery, lidar, overture, sheets, weather, zealand
 
 BUNDLE = 1
 
@@ -163,7 +163,12 @@ def _peaks(w: World, feats) -> list[dict]:
     return out
 
 
-def _picture_of(fr, grid: Grid, patience: float) -> np.ndarray | None:
+def _picture_of(fr, grid: Grid, patience: float, cc: str | None = None) -> np.ndarray | None:
+    if cc == "NZ":
+        try:
+            return zealand.picture(fr, grid)
+        except net.Unavailable:
+            return None
     # A world that is finished for everybody (publish.py) waits out the server's bad day: without this picture Lombard Street's red bricks were tar.
     # The pieces that came are kept, so each round asks only for the rest
     rounds = 5 if os.environ.get("PHOTOCOPY_THOROUGH") else 1
@@ -230,8 +235,9 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
         tops = []
     horns = summits.missing(tops, [(g, d.height, d.native) for g, d in zip(w.grids[1:3], dems[1:3])])
     for d, g in (*zip(dems, w.grids), (sheet, wide), (hills, far_off)):
-        d.height = summits.put_back(d.height, d.native, g, horns)
+        d.height = summits.fluted(summits.put_back(d.height, d.native, g, horns), d.native, g)
     if horns:
+        w.data["horns"] = [(q.x, q.z, q.reach) for q in horns]
         named = [f"{q.name or 'a summit'} (+{q.lift:.0f} m)" for q in sorted(horns, key=lambda q: math.hypot(q.x, q.z))]
         w.note("summits", "inferred", "OpenStreetMap", f"{len(horns)} that the survey from orbit cut short are as high as the map says: {', '.join(named[:5])}")
         log(f"summits put back: {len(horns)}, {', '.join(named[:3])}")
@@ -271,7 +277,8 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
     # --- LiDAR
     scans: list[lidar.Rasters | None] = [None, None]
     survey = None
-    if use_lidar and dem.in_us(lat, lon) and "own" not in dems[0].used:
+    america = dem.in_us(lat, lon) and cc not in ("CA", "MX", "CU", "BS", "RU")  # (a box round the States holds Quebec and Tijuana too)
+    if use_lidar and america and "own" not in dems[0].used:
         try:
             flown = lidar.surveys(fr)
             for survey in flown[:3]:
@@ -289,7 +296,22 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
                 break
         except net.Unavailable as e:
             log(f"no LiDAR ({e})")
-    if scans[0] is not None:
+    flat = None
+    if use_lidar and scans[0] is None and "own" not in dems[0].used and cc in sheets.NAME:
+        try:
+            if flat := sheets.scan(fr, w.grids[:2], cc):
+                scans = flat
+        except net.Unavailable as e:
+            log(f"no laser sheets ({e})")
+    if flat:  # (their ground is what the rings stand on already)
+        w.credits["lidar"] = sheets.CREDIT[cc]
+        w.note("roofs and trees", "surveyed", sheets.NAME[cc], f"the top of everything within {near:.0f} m, measured by laser every metre; which of it is a roof and which a crown is told from its shape")
+        log(f"laser sheets: {sheets.NAME[cc]}")
+        for r, (g, s) in enumerate(zip(w.grids, scans)):
+            if s is not None:
+                m = ndimage.gaussian_filter(s.measured.astype(np.float32), 4)
+                G[r] = (G[r] * (1 - m) + s.ground * m).astype(np.float32)
+    elif scans[0] is not None:
         w.credits["lidar"] = survey.credit
         if broad is not survey:
             w.credits["lidar round about"] = broad.credit
@@ -323,7 +345,7 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
         curve.append(geo.drop(x * x + z * z))
     w.ground = [(a - e0 - c).astype(np.float32) for a, c in zip(G, curve)]
     w.data["own"] = [str(p) for p in own or []]
-    w.data["survey"], w.data["lidar"] = w.ground[0].copy(), survey.name if scans[0] is not None else None
+    w.data["survey"], w.data["lidar"] = w.ground[0].copy(), (sheets.NAME[cc] if flat else survey.name) if scans[0] is not None else None
     w.data["scans"] = scans
     if close.lay(w):
         log("ground close by: " + w.receipt[-1]["detail"])
@@ -332,7 +354,7 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
     w.data["ahead"] = relief.seat(far_off, hills, None, e0)
     def finer(fr, g):
         d = dem.ground(fr, g, cc, own)
-        d.height = summits.put_back(d.height, d.native, g, horns)
+        d.height = summits.fluted(summits.put_back(d.height, d.native, g, horns), d.native, g)
         return d
     relief.crisp(w, lambda g: seen(finer, g))
 
@@ -393,18 +415,20 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
         sats = [None] * len(w.grids)
         log(f"no satellite colour ({e})")
     aerial = round_ = None
-    if dem.in_us(lat, lon):
+    if america or cc == "NZ":
+        kind, by, fine, far_ = ("naip", "NAIP aerial imagery", "0.6 m", "1.3 m") if america else ("air", "New Zealand aerial imagery", "0.5 m", "2.7 m")
+        credit = imagery.CREDIT["naip"] if america else zealand.CREDIT
         try:
             q = w.data["sheet"]["grid"]
             # (where the land is steep or bare each bush, wash and ledge of a slope a mile off shows; the server takes its time over it)
-            aerial, slopes, round_ = net.many(lambda a: _picture_of(fr, *a), [(Grid(near, 2048, cx, cz), 20), (Grid(q.half, 3072, q.cx, q.cz), 60), (Grid(mid, 3072), 40)], 3)
+            aerial, slopes, round_ = net.many(lambda a: _picture_of(fr, *a, cc), [(Grid(near, 2048, cx, cz), 20), (Grid(q.half, 3072, q.cx, q.cz), 60), (Grid(mid, 3072), 40)], 3)
             if slopes is not None:
                 w.data["aerial_sheet"] = np.round(slopes * 255).astype(np.uint8)
-                w.credits["naip"] = imagery.CREDIT["naip"]
-                w.note("far ground detail", "surveyed", "NAIP aerial imagery", "1.3 m")
+                w.credits[kind] = credit
+                w.note("far ground detail", "surveyed", by, far_)
             if aerial is not None:
-                w.credits["naip"] = imagery.CREDIT["naip"]
-                w.note("near ground detail", "surveyed", "NAIP aerial imagery", "0.6 m")
+                w.credits[kind] = credit
+                w.note("near ground detail", "surveyed", by, fine)
         except net.Unavailable:
             pass
     # a map draws a river between its banks; how much of that is stones at low water the infrared can tell, where no laser has. And
@@ -413,16 +437,9 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
     if any(f.geom.area > 4000 for f in w.data["mid"].get("water", []) if f.geom.geom_type in ("Polygon", "MultiPolygon")):
         seen_in = lambda g: imagery.green_and_infrared(fr, g, when.month, min(when.year, datetime.now().year))
         w.data["infrared"] = [seen(lambda _, g: seen_in(g), w.grids[r]) for r in (0, 1)]
-    w.data.update(scans=scans, covers=covers, sats=sats, aerial=aerial, aerial_round=None if round_ is None else np.round(round_ * 255).astype(np.uint8), lidar_year=survey.year if scans[0] is not None else None)
+    w.data.update(scans=scans, covers=covers, sats=sats, aerial=aerial, aerial_round=None if round_ is None else np.round(round_ * 255).astype(np.uint8), lidar_year=survey.year if survey and scans[0] is not None and not flat else None)
 
-    try:
-        w.data["weather"], w.credits["weather"] = weather.at(lat, lon, when)
-        w.note("sky and wind", "surveyed", "ERA5 reanalysis" if w.credits["weather"] is weather.ERA5_CREDIT else "Open-Meteo reanalysis",
-               f"a fair day the place really had: {when:%-d %B %Y}, {when:%H:%M} UTC" if chosen else "the hour of the photo")
-        w.data["toward_sun"] = _toward_sun(lat, lon, when)
-    except net.Unavailable as e:
-        w.data["weather"] = None
-        w.note("sky and wind", "invented", "", "fair weather assumed: " + str(e))
+    _skies(w, when, chosen)
     try:
         w.data["year"] = archive.year(lat, lon, when)
         w.credits["year"] = archive.CREDIT
@@ -430,13 +447,7 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
     except net.Unavailable:
         w.data["year"] = None
         w.note("the weather of other days", "surveyed", "ERA5 reanalysis", "read when somebody asks for a day")
-    try:
-        w.data["air"], same = air.at(lat, lon, when, (w.data["weather"] or {}).get("relative_humidity_2m"))
-        w.credits["air"] = air.CREDIT
-        w.note("haze", "surveyed" if same else "inferred", "GEFS-Aerosols", "that very day" if same else "what is usual there at that time of year, and as much more or less of it as that region's smoke was then")
-    except net.Unavailable as e:
-        w.data["air"] = None
-        w.note("haze", "invented", "", "clean country air assumed: " + str(e))
+    w.data["any_hour"] = chosen
     if aurora.latitude(lat, lon) > 45:  # nearer the equator it is hardly ever seen
         try:
             w.data["kp"] = aurora.kp(when)
@@ -457,6 +468,27 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
 
 
 # ---------------------------------------------------------------------------------------------------------------------
+
+def _skies(w: World, when: datetime, chosen: bool):
+    """The weather and the haze of an hour."""
+    at = w.frame.lat, w.frame.lon
+    w.receipt = [q for q in w.receipt if q["part"] not in ("sky and wind", "haze")]
+    try:
+        w.data["weather"], w.credits["weather"] = weather.at(*at, when)
+        w.note("sky and wind", "surveyed", "ERA5 reanalysis" if w.credits["weather"] is weather.ERA5_CREDIT else "Open-Meteo reanalysis",
+               f"a fair day the place really had: {when:%-d %B %Y}, {when:%H:%M} UTC" if chosen else "the hour of the photo")
+        w.data["toward_sun"] = _toward_sun(*at, when)
+    except net.Unavailable as e:
+        w.data["weather"] = None
+        w.note("sky and wind", "invented", "", "fair weather assumed: " + str(e))
+    try:
+        w.data["air"], same = air.at(*at, when, (w.data["weather"] or {}).get("relative_humidity_2m"))
+        w.credits["air"] = air.CREDIT
+        w.note("haze", "surveyed" if same else "inferred", "GEFS-Aerosols", "that very day" if same else "what is usual there at that time of year, and as much more or less of it as that region's smoke was then")
+    except net.Unavailable as e:
+        w.data["air"] = None
+        w.note("haze", "invented", "", "clean country air assumed: " + str(e))
+
 
 def _toward_sun(lat: float, lon: float, when: datetime) -> dict | None:
     """The cloud between here and a sun near the horizon, for whether the last light can get in under it. None by day and by night."""
@@ -596,7 +628,7 @@ def _classes(w: World):
             sat = surface.undyed(sat, np.kron(sea, np.ones((k.shape[0] // sea.shape[0],) * 2, bool)), g.cell * g.n / k.shape[0])
         det = None
         scan = w.data["scans"][r] if r < 2 else None
-        if r == 0 and scan is not None:
+        if r == 0 and scan is not None and scan.intensity is not None:
             det = ndimage.zoom(scan.intensity, 2, order=1, grid_mode=True, mode="nearest")
         k = armour.paint(w, r, quays.pave(w, r, water.banks(w, r, k)))
         if r == 0 and w.data.get("raw") is not None:  # the stones of the shore end where the bank goes up
@@ -683,6 +715,12 @@ def _rough_shore(w: World, k: np.ndarray, slope: np.ndarray) -> np.ndarray:
     if (bare := w.data.get("foreshore")) is not None:
         k = np.where(up(bare) & ~np.isin(k, (surface.BED, surface.SCRUB)), surface.ROCK, k).astype(k.dtype)
         lost &= ~up(bare)
+    # a scrap of floor on top of a rock, with no way to it, is the rock's own pale top
+    paved = np.isin(k, (surface.PAVING, surface.ASPHALT)) & ~lost
+    lab, n = ndimage.label(paved)
+    if n:
+        ours = np.bincount(lab.ravel(), (paved & ~free).ravel(), n + 1)
+        lost |= free & paved & ((np.bincount(lab.ravel(), minlength=n + 1) * fine.cell**2 < 150) & (ours * fine.cell**2 < 2))[lab]
     if lost.any():
         wild = np.isin(k, (surface.ROCK, surface.SCRUB, surface.GRASS, surface.SOIL, surface.GRAVEL, surface.SAND))
         if wild.any():
@@ -1498,6 +1536,20 @@ def again(w: World, **as_seen) -> bool:
     return True
 
 
+def _hour(w: World, log):
+    """Where nobody asked for an hour, the one of that day with the sun on what the first view shows."""
+    def cloud(t):
+        try:
+            h = weather.at(w.frame.lat, w.frame.lon, t)[0]
+            return max((h.get(f"cloud_cover_{k}") or 0) * dim for k, dim in (("low", .01), ("mid", .01), ("high", .007)))  # (high cloud lets most of the sun through)
+        except net.Unavailable:
+            return 0.0
+    if w.data.get("any_hour") and (t := daylight.better(w, w.data["views"][0], cloud)) is not None:
+        w.when = t
+        _skies(w, t, True)
+        log(f"the sun stands better for that view at {t:%H:%M} UTC")
+
+
 def build(w: World, log=None) -> World:
     log = log or Log()
     fresh = pickle.dumps({k: v for k, v in w.__dict__.items() if k[0] != "_"}, 5) if not (w.data.get("strand") or w.data.get("channel")) else None
@@ -1595,6 +1647,7 @@ def build(w: World, log=None) -> World:
     B.raise_all(w, log)
     spans.raise_all(w)
     stairs.sink(w)
+    touches.footed(w)
     if w.data.get("buildings"):
         log(f"buildings: {len(w.data['buildings']['facts'])}, {len(w.data['buildings']['index']):,} triangles")
     _trees(w)
@@ -1608,6 +1661,7 @@ def build(w: World, log=None) -> World:
     w.data["views"] = views.find(w)
     if w.data["views"]:
         log("best views: " + "; ".join(v["name"] for v in w.data["views"]))
+        _hour(w, log)
     _part(w)
     touches.green(w)
     return w

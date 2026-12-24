@@ -11,6 +11,7 @@ import math
 from dataclasses import dataclass
 
 import numpy as np
+from scipy import ndimage
 
 COARSE = 20.0  # metres between a survey's points, from which on it can miss a summit
 LEAST, MOST = 15.0, 170.0  # metres that are missing: less is the survey's usual error, and more a slip of somebody's pen
@@ -74,10 +75,62 @@ def put_back(h: np.ndarray, native: np.ndarray, grid, horns: list[Horn]) -> np.n
         dx, dz = X[sl] - q.x, Z[sl] - q.z
         r, a = np.hypot(dx, dz), np.arctan2(dz, dx)
         p = np.random.default_rng(q.seed).random(6) * 2 * np.pi
-        ribs = .11 * np.sin(3 * a + p[0]) + .07 * np.sin(5 * a + p[1] + r / 70) + .05 * np.sin(8 * a + p[2] - r / 45)
-        s = np.clip(1 - r / (q.reach * (1 + ribs)), 0, 1)
-        up = q.lift * s**1.35
-        old = h[sl]
-        new = np.minimum(old + up, np.maximum(old, q.top - .4 * r))
+        lean = 2.6 + .35 * np.sin(a + p[0]) + .3 * np.sin(2 * a + p[1]) + .22 * np.sin(3 * a + p[2] + r / 90)  # one side is sheer and another a shoulder; `fluted` gives it its ribs
+        falls = lean * (np.hypot(r, 32) - 32)
+        up, old = q.top - falls, h[sl]
+        soft = np.clip(.5 + (up - old) / 44, 0, 1)  # and it grows out of the old shoulder without a seam
+        new = old + (up - old) * soft + 22 * soft * (1 - soft)
+        new = old + (np.minimum(np.maximum(new, old), np.maximum(q.top, old)) - old) * np.clip((1.3 * q.reach - r) / (.3 * q.reach), 0, 1)
         h[sl] = np.where(native[sl] >= COARSE, new, old)
     return h
+
+
+def fluted(h: np.ndarray, native: np.ndarray, grid) -> np.ndarray:
+    """The ribs and gullies of a steep mountainside, which points thirty metres apart have ironed out. Rain and falling stones wear them straight down the slope, so a noise is drawn out along
+    the way the ground falls: what is thin across a slope is long down it, and bends as the slope does. The mean height stays what was surveyed."""
+    coarse = native >= COARSE
+    if not coarse.any() or grid.cell > 10:
+        return h
+    k = max(1, round(8 / grid.cell))
+    n = grid.n // k
+    low = h[:n * k, :n * k].reshape(n, k, n, k).mean((1, 3)) if k > 1 else h
+    cell = grid.cell * k
+    f = ndimage.gaussian_filter(low, 24 / cell)
+    gz, gx = np.gradient(f, cell)
+    steep = np.hypot(gx, gz)
+    much = np.clip((steep - .65) / .5, 0, 1) * coarse[::k, ::k][:n, :n]
+    j, i = np.nonzero(much > 0)
+    if not len(j):
+        return h
+    X, Z = grid.centres()
+    x0, z0 = float(X[:k, :k].mean()), float(Z[:k, :k].mean())
+    ux, uz = (gx / np.maximum(steep, 1e-3)).astype(np.float32), (gz / np.maximum(steep, 1e-3)).astype(np.float32)
+    tile = np.random.default_rng(29).random((2, 256, 256)).astype(np.float32) - .5
+
+    def noise(t, x, z, size):  # (the same in every ring: it goes by where on the ground a point lies)
+        a, b = x / size, z / size
+        ia, ib = np.floor(a).astype(np.int32), np.floor(b).astype(np.int32)
+        a, b = a - ia, b - ib
+        ia, ib, ja, jb = ia & 255, ib & 255, (ia + 1) & 255, (ib + 1) & 255
+        return (t[ib, ia] * (1 - a) + t[ib, ja] * a) * (1 - b) + (t[jb, ia] * (1 - a) + t[jb, ja] * a) * b
+
+    wide, thin = np.zeros(len(j), np.float32), np.zeros(len(j), np.float32)
+    step, sums = 14.0, 0
+    for way in (1, -1):
+        x, z = (x0 + i * cell).astype(np.float32), (z0 + j * cell).astype(np.float32)
+        for m in range(9):
+            if m or way > 0:
+                wide += noise(tile[0], x, z, 46.0)
+                if m < 6:
+                    thin += noise(tile[1], x, z, 19.0)
+                sums += 1
+            c, r = np.clip(((x - x0) / cell + .5).astype(np.int32), 0, n - 1), np.clip(((z - z0) / cell + .5).astype(np.int32), 0, n - 1)
+            x, z = x + way * step * ux[r, c], z + way * step * uz[r, c]
+    some = noise(tile[1], (x0 + i * cell) + 999, z0 + j * cell, 310.0) + .5  # deep here, hardly there
+    wide, thin = np.abs(wide / max(wide.std(), 1e-6)), np.abs(thin / max(thin.std(), 1e-6))  # sharp where it is least: a gully; the ribs between are round
+    d = np.zeros((n, n), np.float32)
+    d[j, i] = much[j, i] * (.35 + 1.3 * some) * (9 * (np.minimum(wide, 1.8) - .77) + 3.2 * (np.minimum(thin, 1.8) - .77))
+    if k > 1:
+        d = ndimage.zoom(d, k, order=1, mode="nearest", grid_mode=True)
+        d = np.pad(d, [(0, grid.n - d.shape[0]), (0, grid.n - d.shape[1])])
+    return h + d.astype(h.dtype)

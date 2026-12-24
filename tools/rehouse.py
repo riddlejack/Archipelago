@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from photocopy import bridges, build, bundle, facing, skyline, spans, things, touches  # noqa: E402
+from photocopy import bridges, build, bundle, facing, screens, skyline, spans, things, touches  # noqa: E402
 from photocopy.__main__ import load  # noqa: E402
 
 
@@ -37,6 +37,7 @@ def main(a: Path, b: Path, parts: bool = False, places: list[str] | None = None)
     doc["buildings"] = bundle._houses(W, w.data["buildings"])
     if lit := [*(w.data.get("screens") or []), *things.screens(w)]:  # what hangs on them
         doc["screens"] = [[round(float(v), 2) for v in q] for q in lit]
+        doc["screens_first"] = screens.seen(w, lit)
     if parts:
         for deck in w.data.get("bridges") or []:  # (a world made before the towers' own places were known)
             for name, _, how in bridges.FAMOUS:

@@ -4,6 +4,7 @@ import * as THREE from 'three/webgpu';
 import { aside } from './aside';
 import { heights } from './ground-sums';
 import { wayOf } from './squeeze-sums';
+import { ask } from './ask';
 
 export interface Ring {
   half: number; cx: number; cz: number; cell: number;
@@ -113,6 +114,8 @@ export interface WorldDoc {
   };
   /** lit boards on the fronts of a bright square (photocopy/screens.py) */
   screens?: import('./screens').Board[];
+  /** which of them stand before whoever arrives, no house between */
+  screens_first?: number[];
   /** flags on their poles (photocopy/flags.py) */
   flags?: import('./flags').FlagRow[];
   /** the houses past the near mile, as blocks (afield.ts) */
@@ -157,7 +160,7 @@ export interface WorldDoc {
   /** the four-metre squares of breakwaters: x, z, x, z ... (photocopy/armour.py) */
   armour?: number[];
   /** c class, w width, n name, p x y z ..., o one way: 1 along the line, -1 against it */
-  streets: { c: string; w: number; n: string | null; p: number[]; o?: -1 | 1; /** it runs over a bridge */ b?: 1; /** through open country, no town near */ f?: 1; /** houses in gardens along it, a drive to each */ g?: 1; /** a private one */ v?: 1; /** on a campus, its wires under the ground */ u?: 1; /** its strips from left to right: photocopy/lanes.py */ x?: [number, number, StripUse, -1 | 0 | 1][] }[];
+  streets: { c: string; w: number; n: string | null; p: number[]; o?: -1 | 1; /** it runs over a bridge */ b?: 1; /** through open country, no town near */ f?: 1; /** houses in gardens along it, a drive to each */ g?: 1; /** a private one */ v?: 1; /** shops along it: how much of its kerb is parked full in the day, 0 to 1 */ s?: number; /** on a campus, its wires under the ground */ u?: 1; /** its strips from left to right: photocopy/lanes.py */ x?: [number, number, StripUse, -1 | 0 | 1][] }[];
   /** how roads look here (road_tables.py) and what drives on them (traffic_tables.py) */
   roads?: import('./road-doc').RoadLook;
   traffic?: import('./road-doc').TrafficLook;
@@ -236,11 +239,7 @@ export class Source {
       this.early.set(n, p);
     }
   }
-  private async get(name: string): Promise<Blob> {
-    const r = await fetch(this.url(name));
-    if (!r.ok) throw new Error(`${name}: ${r.status}`);
-    return r.blob();
-  }
+  private get(name: string): Promise<Blob> { return ask(this.url(name), (r) => r.blob()); }
   private take(name: string): Promise<Blob> {
     const p = this.early.get(name);
     this.early.delete(name);
@@ -248,9 +247,7 @@ export class Source {
   }
 
   async json<T>(name: string): Promise<T> {
-    const r = await fetch(this.url(name));
-    if (!r.ok) throw new Error(`${name}: ${r.status}`);
-    const got = await r.json() as T;
+    const got = await ask(this.url(name), (r) => r.json() as Promise<T>);
     // (never from another site, whoever wrote the world)
     if (name === 'world.json') this.kept = Object.fromEntries(Object.entries((got as WorldDoc).files ?? {}).filter(([, at]) => typeof at === 'string' && /^(\/(?![\/\\])|\.\.?\/|\w)[\w./-]*$/.test(at)));
     const { halves } = got as WorldDoc;

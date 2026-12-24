@@ -17,6 +17,8 @@ BURG = re.compile(r"(?!(?:hamburg|salzburg|freiburg|augsburg|würzburg|regensbur
 KINDS = {"castle", "historic_site", "palace", "monument", "landmark", "fort", "museum", "attraction"}  # what those who list places call one
 TOWERS = {"pyramidal", "onion", "cone", "dome"}
 COAT = ("facade_color", "facade_material", "roof_color", "roof_material")
+FREE, SORTS = (None, "castle", "palace", "museum", "tower", "chapel", "gatehouse"), (None, "civic", "entertainment", "military")  # what a wing of one is on the map
+WINGS = {"entertainment", "military"}
 FAR = 200.0  # metres from the name
 GREEN = re.compile(r"green|#00(80|ff)00|#0f0", re.I)
 
@@ -35,7 +37,8 @@ def mark(w, raw) -> int:
     near = [i for i, r in enumerate(raw) if r[2]]
     if not near:
         return 0
-    seeds = [f.geom for f in w.data["near"].get("place", []) if f.geom.geom_type == "Point" and f.props.get("basic_category") in KINDS and (f.props.get("confidence") or 0) >= .5 and _called(f.name or "", w.place.get("cc") or "")]
+    sure = [f.geom for f in w.data["near"].get("place", []) if f.geom.geom_type == "Point" and f.props.get("basic_category") == "castle" and (f.props.get("confidence") or 0) >= .9 and _called(f.name or "", w.place.get("cc") or "")]
+    seeds = sure + [f.geom for f in w.data["near"].get("place", []) if f.geom.geom_type == "Point" and f.props.get("basic_category") in KINDS and (f.props.get("confidence") or 0) >= .5 and _called(f.name or "", w.place.get("cc") or "")]
     seeds += [f.geom for k in ("land_use", "infrastructure") for f in w.data["near"].get(k, []) if f.props.get("class") == "castle"]
     seeds += [raw[i][1] for i in near if raw[i][0].get("class") == "castle"]
     if not seeds:
@@ -43,18 +46,20 @@ def mark(w, raw) -> int:
     G = np.array([raw[i][1] for i in near], object)
     tree, a, b = shapely.STRtree(G), *shapely.STRtree(G).query(G, predicate="dwithin", distance=3.0)
     next_ = [b[a == k] for k in range(len(near))]
-    free = [raw[i][0].get("class") in (None, "castle", "palace", "museum", "tower", "chapel", "gatehouse") and raw[i][0].get("subtype") in (None, "civic", "entertainment", "military") for i in near]
+    free = [raw[i][0].get("class") in FREE and raw[i][0].get("subtype") in SORTS for i in near]
     done, n = set(), 0
     for s in seeds:
         first = [int(k) for k in tree.query(s, predicate="dwithin", distance=12) if free[k] and k not in done]
+        if known := any(s is q for q in sure):  # Edinburgh's has a barracks, a hospital and a governor's house that touch nothing: the map has them down as sights
+            first += [int(k) for k in tree.query(s, predicate="dwithin", distance=.75 * FAR) if free[k] and k not in done and raw[near[k]][0].get("subtype") in WINGS]
         ward, todo = set(first), list(first)
         while todo:
             for k in next_[todo.pop()]:
                 if int(k) not in ward and free[k] and G[k].distance(s) < FAR:
                     ward.add(int(k))
                     todo.append(int(k))
-        # a castle has a tower and is more than one house, or the map says so itself; all else that is called one is an inn, or a row of houses in Burg Street
-        if len(ward) > 60 or not any(_towered(raw[near[k]][0], G[k]) for k in ward) or sum(G[k].area for k in ward) < 400:
+        # a castle has a tower and is more than one house, or those who list places are sure of it; all else that is called one is an inn, or a row of houses in Burg Street
+        if len(ward) > 60 or not known and not any(_towered(raw[near[k]][0], G[k]) for k in ward) or sum(G[k].area for k in ward) < 400:
             continue
         done |= ward
         coat = _coat([(q, b) for k in ward for q, b in [(raw[near[k]][0], G[k]), *(raw[near[k]][0].get("parts") or [])]])
@@ -68,6 +73,15 @@ def mark(w, raw) -> int:
     if n:
         w.note("castle", "mapped", "Overture places and buildings", f"{n} outlines wall to wall with the castle's name; their heights and roofs are the map's, their windows a castle's as a rule")
     return n
+
+
+def asked(w) -> list:
+    """The outlines of the castle whose own place was given, or nothing."""
+    here, near, cc = shapely.Point(0, 0), w.data["near"], w.place.get("cc") or ""
+    walls = [f for f in near.get("building", []) if f.geom.area > 25 and f.props.get("class") in FREE and f.props.get("subtype") in SORTS and f.geom.distance(here) < 130]
+    named = any(f.geom.distance(here) < 30 and (f.props.get("class") == "castle" or _called(f.name or "", cc)) for f in walls)
+    named = named or any(f.geom.distance(here) < 60 and f.props.get("basic_category") in KINDS and (f.props.get("confidence") or 0) >= .5 and _called(f.name or "", cc) for f in near.get("place", []))
+    return walls if named and sum(f.geom.area for f in walls) > 400 else []
 
 
 def _coat(said) -> dict:
