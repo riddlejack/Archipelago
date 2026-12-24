@@ -102,3 +102,11 @@ def test_a_tower_in_the_town_wall_stands_little_higher_than_the_wall():
            ({"id": "told", "name": "Tour du Roi", "height": 21.0}, shapely.Point(100, 0).buffer(5), True), ({"id": "off", "name": "Tour Eiffel"}, shapely.Point(100, 90).buffer(5), True)]
     assert castles.on_walls(w, raw) == 2
     assert [r[0].get("height") for r in raw] == [9.5, 9.5, None, 21.0, None]
+
+
+def test_a_wing_as_white_as_the_rest_is_of_the_same_stone():
+    raw = _court()
+    raw[0][0]["parts"].append(({"height": 20.0, "facade_color": "#FFFFFF"}, shapely.box(10, 5, 15, 10)))
+    castles.mark(_world("Schloss Neuschwanstein"), raw)
+    wing = raw[0][0]["parts"][1][0]
+    assert wing["facade_material"] == "stone" and wing["facade_color"] == raw[0][0]["facade_color"] != "#FFFFFF"
