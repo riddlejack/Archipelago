@@ -6,7 +6,7 @@ import { picture, raise } from './helper';
 import { make, type Made, type Step } from './make';
 import type { Part } from './plot';
 
-export type Ask = { lat: number; lon: number; data: string; name?: string; /** what people have told of spots there */ stories?: { title: string; text: string; lat: number; lon: number }[] };
+export type Ask = { lat: number; lon: number; data: string; half?: boolean; name?: string; /** what people have told of spots there */ stories?: { title: string; text: string; lat: number; lon: number }[] };
 export type Word = { step: Step } | { made: Made } | { error: string };
 const post = (w: Word, give: Transferable[] = []): void => (self as unknown as Worker).postMessage(w, give);
 
@@ -31,8 +31,8 @@ const aside = async (a: Aside): Promise<Blob> => (await lend<Blob>({ picture: a 
 const houses: typeof raise = async (p) => (most > 1 ? await lend<Part>({ raise: p }) : null) ?? raise(p);
 
 self.onmessage = (e: MessageEvent<Ask>) => {
-  const { lat, lon, data, name, stories } = e.data;
-  make(lat, lon, { data, name, stories, aside, raise: houses }, (step) => post({ step })).then((made) => {
+  const { lat, lon, data, half, name, stories } = e.data;
+  make(lat, lon, { data, half, name, stories, aside, raise: houses }, (step) => post({ step })).then((made) => {
     const give = new Set<ArrayBuffer>();
     for (const f of Object.values(made.files)) { if (f instanceof ArrayBuffer) give.add(f); else if (ArrayBuffer.isView(f)) give.add(f.buffer); }
     post({ made }, [...give]);
