@@ -764,12 +764,12 @@ def as_they_were(u: dict, trees: np.ndarray, lost: np.ndarray, reach: float = 25
         then = share[far] * T[:, 3]
         # by itself on open ground, and no taller than a man: that is scrub, and the photo has its own (stipple.py)
         share[far] = np.where((wide < .45) & (then < 1.7), 0, share[far])
-        # A wood of one age has no giants in it: none half as tall again as those about it
+        # A wood of one age has no giants in it: none a third taller than those about it
         if (wood := then > 2.5).sum() > 30:
             from scipy.spatial import cKDTree
             near, n = cKDTree(T[wood][:, [0, 2]]).query(T[:, [0, 2]], 24)
             usual = np.where(near[:, 11] < 80, np.median(then[wood][n], 1), np.inf)
-            share[far] = np.where(plain & told, share[far], np.minimum(share[far], 1.5 * usual / np.maximum(T[:, 3], 1)))
+            share[far] = np.where(plain & told, share[far], np.minimum(share[far], 1.33 * usual / np.maximum(T[:, 3], 1)))
     none = share < .22
     none[far] |= bare
     lost[far] = np.where(known | (away[far] > 60), none[far], lost[far])  # small, not gone

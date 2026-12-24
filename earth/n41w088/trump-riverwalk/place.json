@@ -5,7 +5,7 @@
   "within": 300,
   "by": ["riddlejack"],
   "terms": "CC0-1.0",
-  "view": {"at": [41.88848, -87.62548], "bearing": 350, "when": "2025-09-10T14:30"},
+  "view": {"at": [41.889211, -87.62543], "bearing": 300, "when": "2025-09-10T14:30"},
   "sources": [
     {"url": "https://www.openstreetmap.org/copyright", "for": "the lines of the walls, stairs, beds and the quay"}
   ],
