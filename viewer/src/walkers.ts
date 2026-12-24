@@ -29,6 +29,8 @@ const CUTS = new WeakMap<Walks, { shut: Cut[]; deep: [Float32Array, Float32Array
 
 /** `room`: nothing stands there; `free`: nor is it a wall or a road */
 interface Band { x: number; z: number; r: number }
+/** Metres further that no stairs before somebody's first view are walked on: from the pavement above, whoever goes down is a body without legs. */
+const STAIRS = 40;
 interface Round { /** those who go about in company, where they are at a time */ bands?(time: number): Band[]; room(x: number, z: number, r: number): boolean; free(x: number, z: number, r: number, steep: number): boolean; /** somebody could step there for a moment, be it off the pavement */ step?(x: number, z: number): boolean }
 
 export class Walkers {
@@ -89,7 +91,7 @@ export class Walkers {
 
   /** As somebody arrives, whoever is right before them has just gone; others may come by. */
   makeWay(): void {
-    for (const k of this.list.filter((k) => this.first(k.x, k.z, 0.3 * k.size))) {
+    for (const k of this.list.filter((k) => this.first(k.x, k.z, 0.3 * k.size, k.walk.c === 'steps' ? STAIRS : 0))) {
       this.list.splice(this.list.indexOf(k), 1);
       const l = this.on[k.walk.id]; l.splice(l.indexOf(k), 1);
       if (k.cross) k.cross.on--;
@@ -298,7 +300,7 @@ export class Walkers {
     if (this.fresh && !k.cross && k.v > 0) {
       along(w, Math.max(0, Math.min(w.len, k.s + k.dir * 1.2)), this.p);
       // each at a distance of their own, and where there are many without a halt, or they would stand there in a row
-      const own = hash(k.id, 57) * 45;
+      const own = w.c === 'steps' ? STAIRS : hash(k.id, 57) * 45;
       if (this.first(this.p.x, this.p.z, 0, own) && !this.first(k.x, k.z, 0, own)) { if ((!w.crush || w.axis) && this.stay(k, time)) return; k.dir = -k.dir as 1 | -1; k.lat = -k.lat; }
     }
     // keep off whoever is coming, and off the heels of whoever is slower
