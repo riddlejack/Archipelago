@@ -76,21 +76,25 @@ def stand(w) -> None:
     w.note("ground under houses by the water", "inferred", "", f"{len(decks)} big houses that the map or the survey has in the water stand on made ground with a quay round it")
 
 
-def harbour(w, g) -> np.ndarray:
-    """Cells within 10 m of a shore that is a quay: the map draws it straight, or in square corners, as nobody but a mason makes one, and there is a pier, a dock, a marina or a row of houses
-    by it. (No survey from space has a quay's wall: it makes a ramp of it.)"""
-    out, ocean, scope = np.zeros((g.n, g.n), bool), w.data.get("shore"), w.data["near" if g.cell < 4 else "mid"]
-    if ocean is None or ocean.is_empty:
+def harbour(w, g, sea: bool = True) -> np.ndarray:
+    """Cells within 10 m of a shore, of a lake or (`sea`) the sea, that is a quay: the map draws it straight, or in square corners, as nobody but a mason makes one, and there is a pier, a dock,
+    a marina or a row of houses by it. (No survey from space has a quay's wall: it makes a ramp of it.)"""
+    out, scope = np.zeros((g.n, g.n), bool), w.data["near" if g.cell < 4 else "mid"]
+    waters = [w.data["shore"]] if sea and w.data.get("shore") is not None else []
+    waters += [f.geom for f in scope.get("water", []) if f.props.get("subtype") in ("lake", "water", "reservoir") and f.geom.geom_type in ("Polygon", "MultiPolygon") and f.geom.area > 2e4]
+    if not waters:
         return out
+    ocean = shapely.union_all([shapely.make_valid(q) for q in waters])
+    sand = [f.geom for k in ("land", "land_use") for f in scope.get(k, []) if (f.props.get("class") or f.props.get("subtype")) in ("beach", "sand", "shingle") and f.geom.geom_type in ("Polygon", "MultiPolygon")]
     maps = {k: scope.get(k, []) for k in ("infrastructure", "land_use", "building")}
     rubble = [f.geom for f in maps["infrastructure"] if f.props.get("class") in ("breakwater", "groyne")]
     works = [f.geom for k in ("infrastructure", "land_use") for f in maps[k] if f.props.get("class") in ("pier", "quay", "dock", "marina", "harbour", "port")]
     houses = [f.geom for f in maps["building"] if f.geom.geom_type in ("Polygon", "MultiPolygon")]
     if not works and not houses:
         return out
-    trees = [shapely.STRtree(q) if q else None for q in (works, houses, rubble)]
+    trees = [shapely.STRtree(q) if q else None for q in (works, houses, rubble, sand)]
     far = lambda p, k, reach: np.isin(np.arange(len(p)), trees[k].query(shapely.points(p), "dwithin", reach)[0]) if trees[k] is not None else np.zeros(len(p), bool)
-    edge = shapely.make_valid(ocean).boundary.intersection(shapely.box(g.cx - g.half + 2, g.cz - g.half + 2, g.cx + g.half - 2, g.cz + g.half - 2))
+    edge = ocean.boundary.intersection(shapely.box(g.cx - g.half + 2, g.cz - g.half + 2, g.cx + g.half - 2, g.cz + g.half - 2))
     edge = shapely.line_merge(edge) if edge.geom_type == "MultiLineString" else edge
     for ln in getattr(edge, "geoms", [edge]):
         if ln.geom_type != "LineString" or ln.length < 30:
@@ -114,7 +118,7 @@ def harbour(w, g) -> np.ndarray:
         kept = (ruled & works_ | cut & (works_ | houses_)) & (houses_ | far(p, 0, 25.))
         kept = ndimage.binary_propagation(kept, mask=kept | ruled & houses_)  # (a quay goes on past its last pier as long as it runs straight with houses along it)
         kept = ndimage.binary_closing(np.pad(kept, 12), iterations=int(12 / RULE[0]) + 1)[12:-12]  # (a corner between two quays is one too)
-        kept = ndimage.binary_opening(kept, iterations=2) & ~far(p, 2, 8.)
+        kept = ndimage.binary_opening(kept, iterations=2) & ~far(p, 2, 8.) & ~far(p, 3, 12.)
         if kept.any():
             r, q = (np.clip(np.rint(v).astype(int), 0, g.n - 1) for v in g.rc(*p[kept].T))
             out[r, q] = True

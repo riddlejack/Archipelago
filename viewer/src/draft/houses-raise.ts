@@ -124,7 +124,7 @@ export function raise(M: Mesh, h: House): boolean {
   const under = edges.map((e, i) => {
     if (!h.walk || !close || h.hung || h.garage || h.span || e.face !== FRONT || e.wet || e.L < 2.8 || Math.abs(e.ga - e.gb) > 0.7 || h.eave > 60 || e.beside > h.ground + 1) return null;
     const p = edges[(i + edges.length - 1) % edges.length], q = edges[(i + 1) % edges.length], g = storeys(k, f, Math.max(e.ga, e.gb), top + upstand, crown, h.floors);
-    if (g.floors < 1 || g.first - g.ground < 2.7 || Math.hypot(p.x + p.dx * p.L - e.x, p.z + p.dz * p.L - e.z) > 0.1 || Math.hypot(e.x + e.dx * e.L - q.x, e.z + e.dz * e.L - q.z) > 0.1) return null;
+    if (g.first - g.ground < (g.floors < 1 ? 3.2 : 2.7) || Math.hypot(p.x + p.dx * p.L - e.x, p.z + p.dz * p.L - e.z) > 0.1 || Math.hypot(e.x + e.dx * e.L - q.x, e.z + e.dz * e.L - q.z) > 0.1) return null;
     // (both corners stand out from the house)
     return [p, q].every((o) => o.L > h.walk!.deep + 3 && Math.abs(o.dx * e.dx + o.dz * e.dz) < 0.4) && p.dx * e.dz - p.dz * e.dx < 0 && e.dx * q.dz - e.dz * q.dx < 0 ? { deep: h.walk.deep, beam: g.first - (h.walk.arched ? 0.3 : 0.5) } : null;
   });

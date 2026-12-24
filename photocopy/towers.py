@@ -952,7 +952,8 @@ def temple(j, M, look, rng):
         return g + h, j.laser is not None, False
     if hall and not eastern.oblong(j.poly):  # a gallery round a court
         h = min(H or 7, 10)
-        return max(ordinary(replace(j, poly=q), M, rng, height=.68 * h, rise=.32 * h, shape="gabled", min_height=0) for q in _arms(j.poly, ang)), False, False
+        return max(temple(replace(j, poly=q, height=h, edges=None, tags={**j.tags, "height": h, "eastern": {**hall, "great": False, "height": h}}), M, look, rng)[0] if eastern.oblong(q) else ordinary(replace(j, poly=q), M, rng, height=.68 * h, rise=.32 * h, shape="gabled", min_height=0)
+                   for q in _arms(j.poly, ang)), False, False
     # a hall: walls set back behind posts, one or two sweeping roofs
     two = hall["great"] if hall else A > 330
     eave = min(hall["eave"], .7 * (H or 99)) if hall and hall.get("eave") else float(np.clip((.13 * W + 3.4) if hall else (H or 0) * 0.45 if H else 0.22 * W + 2.4, 2.8, 9))

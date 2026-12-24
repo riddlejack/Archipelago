@@ -89,3 +89,10 @@ def test_a_roof_somebody_has_seen_is_covered_as_they_say(tmp_path):
 def test_a_brick_is_picked_by_its_colour():
     red, buff, white = (.27, .09, .05), (.55, .36, .13), (.45, .41, .35)
     assert [facing.suited("brick", "tenement", "US", 1890, c)[0] for c in (red, buff, white)] == ["brick-red-common", "brick-buff-face", "brick-white-face"]
+
+
+def test_a_public_plaza_is_no_pub():
+    """Prague's Old Town Square hung as a shop sign on the square itself, in four languages."""
+    from photocopy.facades import shop_kind
+    assert [shop_kind(c) for c in ("public_plaza", "public_fountain", "public_restroom", "arts_and_crafts_space")] == [None] * 4
+    assert shop_kind("pub") == shop_kind("irish_pub") == shop_kind("bar") == 2 and shop_kind("day_spa") == 5 and shop_kind("coffee_shop") == 1 and shop_kind("laundromat") == 6

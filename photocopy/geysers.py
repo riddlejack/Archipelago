@@ -356,6 +356,11 @@ def _dyed(s: dict, g: Grid, k, c, cell: float, rough) -> np.ndarray:
         usual = float(np.median(light[dye > .3])) if (dye > .3).any() else .3
         a = (dye ** .8 * .82)[..., None]
         c[i, j] = v * (1 - a) + mat * np.clip(light / usual, .35, 1.5) * a
+        if r > 6:  # all round a great pool the ledge it stands on is ringed: yellow in the shallows, so that the water over it is green, then orange
+            deep = shapely.distance(q["poly"].exterior, shapely.points(X, Z)) * np.where(d > 0, -1, 1) / (.17 * r)
+            ring = np.clip((1 - deep) / .5, 0, 1) * np.clip(1 + deep * 2.2 + .5 * rough[i, j], 0, 1) * np.isin(k[i, j], (LAID, surface.GRAVEL, surface.BED))
+            a = (ring * .85)[..., None]
+            c[i, j] = c[i, j] * (1 - a) + _mat((.3 - .22 * np.clip(deep, -.5, 1) + .1 * rough[i, j])[..., None]) * np.clip(light / max(float(np.median(light[ring > .3])) if (ring > .3).any() else .3, .02), .6, 1.3) * a
     return c
 
 

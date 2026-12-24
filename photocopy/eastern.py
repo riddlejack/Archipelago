@@ -141,6 +141,16 @@ def court(w):
     return w.data["eastern_court"]
 
 
+def unlit(w) -> list[tuple[float, float, float]]:
+    """Circles over a palace's courts: no street lamp stands before the throne hall."""
+    c = court(w)
+    if c is None:
+        return []
+    x, z = (v.ravel() for v in np.meshgrid(np.arange(c.bounds[0], c.bounds[2] + 30, 30.0), np.arange(c.bounds[1], c.bounds[3] + 30, 30.0)))
+    on = shapely.contains_xy(c, x, z)
+    return [(float(a), float(b), 22.0) for a, b in zip(x[on], z[on])]
+
+
 def keeps(w, raw) -> dict[int, dict]:
     """A Japanese castle: its keep, and the turrets, gates and long houses on the walls round it."""
     if (w.place.get("cc") or "") != "JP":

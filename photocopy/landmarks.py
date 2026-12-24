@@ -16,7 +16,7 @@ import shapely
 import shapely.ops
 
 from . import facades as fa
-from . import arches, castles, drywall, embank, fences, gates, gothic, mosques, paifang, quays, stairs, surface
+from . import arches, castles, communes, drywall, embank, fences, gates, gothic, mosques, paifang, quays, stairs, surface
 
 
 @dataclass
@@ -185,6 +185,9 @@ def know(w, raw) -> dict[int, dict]:
         p, poly = raw[i][0], raw[i][1]
         if p.get("eastern"):  # (eastern.py)
             out[i] = dict(what="temple")
+            continue
+        if communes.one(p, poly.area, cc, w.frame.lat, w.frame.lon):
+            out[i] = dict(what="commune", at=(w.frame.lat, w.frame.lon))
             continue
         if stately(p, poly) and (p.get("class") in ("townhall", "clock_tower") or STANDS.search(p.get("name") or "") or halls and len(halls[1].query(poly, predicate="dwithin", distance=1.5))):
             out[i] = dict(what="civic tower")
@@ -547,6 +550,8 @@ def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", l
     if what == "bridge":
         from . import spans
         return Look(what), spans.family(p["bridge"], where, F)
+    if what == "commune":
+        return Look(what), communes.family(*p["at"], p)
     if what == "church":
         l, f = _church(name, p, where, area, r, pick, F, cc, lat)
         if p.get("class") == "chapel" or CHAPEL.match(p.get("name") or ""):  # the Sistine Chapel has no bell tower: at most a small bell hangs over the gable
@@ -727,6 +732,8 @@ def build(j, M, rng):
     from . import churches, classical, forecourt, pueblo, towers
     if l.what == "filling station":
         return forecourt.filling_station(j, M, l, rng)
+    if l.what == "commune":
+        return communes.raise_one(j, M, l, rng)
     if l.what == "triumphal arch":
         return arches.raise_arch(j, M, l, rng)
     if l.what == "paifang":
