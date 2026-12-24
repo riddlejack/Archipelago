@@ -16,7 +16,9 @@ export function trees(plot: Plot, on: Grounds, sats: (Seen | null)[]): Part & { 
   const { kit, frame } = plot, polar = kit.biome === 11, hot = kit.biome === 1 || kit.biome === 2 || kit.biome === 7;
   // (in the tropics no cone of dark needles stands in a yard, and no cherry that needs a winter to flower)
   const fits = (k: Kind, w: Kind['where']): boolean => { const l = k.kind >= 64 ? (kit.trees.library as unknown as { id?: string; look?: string }[] | undefined)?.[k.kind - 64] : undefined; return !hot || !(/^prunus-(yedo|avium|serr)/.test(l?.id ?? '') || (w !== 'wood' && (CONES.has(k.kind) || /spruce|cypress|cedar|fir|juniper/.test(l?.look ?? '')))); };
-  const by = (w: Kind['where']) => kit.trees.kinds.filter((k) => k.where === w && k.share > 0 && !(polar && w !== 'wood' && k.r > 0.3) && fits(k, w));
+  // (and in a desert town what gives the street its look is what needs no hose: the broad crowns that lists of city trees are full of stand in few places)
+  const thirsty = (k: Kind): boolean => kit.biome === 13 && k.kind >= 64 && /^(ulmus|acer|populus|platanus|quercus|fraxinus|tilia)/.test((kit.trees.library as unknown as { id?: string }[] | undefined)?.[k.kind - 64]?.id ?? '');
+  const by = (w: Kind['where']) => kit.trees.kinds.filter((k) => k.where === w && k.share > 0 && !(polar && w !== 'wood' && k.r > 0.3) && fits(k, w)).map((k) => (w !== 'wood' && thirsty(k) ? { ...k, share: k.share * 0.12 } : k));
   const wood = by('wood'), street = by('street').length ? by('street') : wood, garden = by('garden').length ? by('garden') : street, scrub = by('scrub').length ? by('scrub') : wood;
   if (!kit.trees.kinds.length) return { files: {}, doc: {}, count: 0, trunks: [] };
   const T: { x: number; z: number; k: Kind; h: number; r: number; s: number; d: number; c: number }[] = [];
@@ -166,11 +168,11 @@ export function trees(plot: Plot, on: Grounds, sats: (Seen | null)[]): Part & { 
 /** How much of a town's ground lies under trees, by the satellite's colours: learnt from 16 towns on six continents, set against a map of crowns
  *  a metre fine (Meta and the World Resources Institute). Over 32 m the two go together at 0.7, in towns left out of the learning; among
  *  pastures and paddies it says nothing, for those are as dark and as green. `park`: all of it is green there, and only how dark it is tells
- *  trees from lawn. */
+ *  trees from lawn. (Learnt when the pictures were read 1.423 times too bright.) */
 function crowns(s: Seen, x: number, z: number, park = false): number {
   const seen = spot(s, x, z);
   if (seen[0] < 0) return 0.15;
-  const [r, g, b] = seen.map((v) => Math.max(v, 0.002)), dark = Math.log((r + g) / 2), t = park ? -5.2 - 2.05 * dark : -4.47 + (4.128 * (2 * g - r - b)) / (r + g + b) - 1.42 * dark;
+  const [r, g, b] = seen.map((v) => Math.max(v, 0.002)), dark = Math.log(0.7115 * (r + g)), t = park ? -5.2 - 2.05 * dark : -4.47 + (4.128 * (2 * g - r - b)) / (r + g + b) - 1.42 * dark;
   return 1 / (1 + Math.exp(-t));
 }
 

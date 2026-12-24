@@ -603,25 +603,50 @@ def _old_belfry(M, S, t: Tower, y0, y1, fine):
 
 
 def gablet(W: Wall, x, half, y, rise, z0, z1, leaves=3, bloom=True, open_=True):
-    """A steep gable of stone over an opening, a trefoil cut in it, leaves up its slopes and a flower on its top."""
+    """A steep gable of stone over an opening, a trefoil sunk in it, leaves up its slopes and a flower on its top."""
     g = shapely.Polygon([(x - half, y), (x + half, y), (x, y + rise)])
-    t = max(.2, half * .13)
+    t = max(.2, min(half * .13, .38))
     inner = shapely.Polygon([(x - half + t * 2.1, y + t * .4), (x + half - t * 2.1, y + t * .4), (x, y + rise - t * 2.4)])
     W.plate(g.difference(inner), z1, z0, TRIM)
     if open_ and half > .9:
-        W.plate(inner.difference(foils(x, y + rise * .30, min(half * .34, rise * .2), 3, math.pi / 2, 3)), z1 - .14, z0, BLANK)
+        cut, face = foils(x, y + rise * .30, min(half * .34, rise * .2), 3, math.pi / 2, 3), z1 - .14
+        W.plate(inner.difference(cut), face, z0, BLANK)
+        if z1 - z0 > .5:  # thick enough for a wall behind it, or one sees the arch and the string course through it
+            W.plate(cut.buffer(.05), max(face - .3, z0 + .04), z0, BLANK)
+        if half > 2:
+            W.plate(cut.buffer(half * .045).difference(cut), face + .09, face - .06, TRIM)
+    run = math.hypot(half, rise)
+    h = float(np.clip(half * .15, .32, .62))
+    n = max(leaves, min(int(run / (h * 2.6)), 7)) if leaves else 0
     for s in (-1, 1):
-        for k in np.linspace(.12, .88, leaves) if leaves else ():
-            c = W.P(x + s * half * (1 - k), 0, (z0 + z1) / 2)[::2]
-            leaf(W.M, c, W.S.y + y + rise * k, max(.34, half * .17), W.d * s)
+        for k in np.linspace(.10, .90, n) if n else ():
+            c = W.P(x + s * half * (1 - k), 0, (z0 + z1) / 2 if z1 - z0 < 1 else z1 - .3)[::2]
+            leaf(W.M, c, W.S.y + y + rise * k, h, W.d * s, half / run)
     if bloom:
         flower(W.M, W.P(x, 0, (z0 + z1) / 2)[::2], W.S.y + y + rise - .1, max(.8, half * .5))
 
 
-def leaf(M, c, y, h, way):
-    """A crocket, plain enough for a thousand of them: a bud on a stalk that leans out."""
-    q = (c[0] + way[0] * h * .5, c[1] + way[1] * h * .5)
-    o.lathe(M, q, [(0, y - h * .15), (h * .30, y + h * .18), (h * .36, y + h * .45), (h * .16, y + h * .68), (0, y + h * .72)], 5, TRIM, crease=3)
+BUD = ((0, 0, .17), (.34, .10, .12), (.60, .32, .15), (.72, .62, .26), (.42, .86, .03))  # out, up, half its width: a stalk that leans out, a leaf that curls back over it
+
+
+def leaf(M, c, y, h, way, up=.35):
+    """A crocket, plain enough for a thousand of them. It grows square out of the slope: `up` of its way is upward."""
+    a = math.sqrt(max(1 - up * up, 0))
+    side, P = np.array([-way[1], 0, way[0]]), []
+    grow, over = np.array([way[0] * a, up, way[1] * a]), np.array([-way[0] * up, a, -way[1] * up])
+    foot = np.array([c[0], y, c[1]]) - grow * h * .12
+    path = [foot + (grow * u + over * v) * h for u, v, _ in BUD]
+    for i, (_, _, w) in enumerate(BUD):
+        on = path[min(i + 1, len(path) - 1)] - path[max(i - 1, 0)]
+        out = np.cross(side, on)
+        out /= max(np.linalg.norm(out), 1e-9)
+        P.append([path[i] + side * w * h, path[i] + out * w * h * .7, path[i] - side * w * h, path[i] - out * w * h * .7])
+    P = np.array(P)
+    P = np.concatenate([P, P[:, :1]], 1)
+    mid = np.array(path)[:, None]
+    N = P - mid
+    N /= np.maximum(np.linalg.norm(N, axis=2, keepdims=True), 1e-9)
+    o.sheet(M, P, N, TRIM)
 
 
 def flower(M, c, y, h):

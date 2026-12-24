@@ -377,6 +377,9 @@ def _choose(p: dict, height: float, area: float, where: str, rng, block: float, 
         return FAMILIES["castle tower" if height > 1.9 * math.sqrt(area) and area < 260 else "castle hall" if height > 15 and area > 150 else "castle"]
     if c in HOLY or s == "religious" and c not in ("mosque", "temple", "synagogue", "shrine", "presbytery") and where not in ("s_asia", "arid"):
         return FAMILIES["church"]
+    if home and p.get("old_town"):  # within the walls all are the region's own, however high they climb the hill: no flats, no offices
+        home = replace(home, high=home.high if home.high and home.high[0][0] == home.low[0][0] else home.low, most=max(home.most, 9), work=(), lone=())
+        lone = False
     if home:
         low, high = (home.lone if lone else home.low), home.high
         lead = FAMILIES[low[0][0]]

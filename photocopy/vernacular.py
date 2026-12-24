@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import hashlib
 import math
+import re
 from dataclasses import dataclass, replace
 
 import numpy as np
@@ -560,6 +561,27 @@ def counted(home: Local, c: Counted) -> Local:
     return replace(home, low=c.lean(home.low, "house", most), high=c.lean(home.high, "flats", most), lone=c.lean(home.lone, "house", most))
 
 
+WORKS = re.compile(r"\b(brew ?house|brewery|warehouse|wharf|granary|malt ?house|maltings|cannery|cotton mill|flour mill|roller mill|pakhuis|speicher)\b|speicher$", re.I)
+BRICKED = {"GB", "IE", "US", "CA", "NL", "BE", "DE", "DK", "SE", "NO", "PL", "AU", "NZ"}
+
+
+def works(p: dict, area: float, cc: str) -> dict:
+    """An old wharf, brewery or warehouse, by its name, whatever is in it today: one tall block of brick under many small arched windows, no row of
+    cottages. Where nobody has told its height it has five to seven floors."""
+    if cc not in BRICKED or area < 260 or p.get("facade_material") not in (None, "brick") or p.get("what") or p.get("part") or not WORKS.search(p.get("name") or (p.get("names") or {}).get("primary") or ""):
+        return p
+    high = p.get("height") or p.get("seen_height")
+    if (high or 3.4 * (p.get("num_floors") or 5)) > 34 or (p.get("num_floors") or 9) < 3 or (high or 99) < 9:
+        return p  # a new tower that kept the name, or the low sheds of a yard
+    return {**p, "works": True, **({} if high or p.get("num_floors") else {"num_floors": 5 + (area > 420) + (area > 900)})}
+
+
+def of_works(cc: str) -> fa.Family:
+    if cc in ("GB", "IE"):
+        return replace(fa.FAMILIES["london stock"], bay=3.0, ww=1.35, fh=3.4, wh=1.9, band=0, pitched=.3)
+    return fa.FAMILIES["brick loft"]
+
+
 def plots(raw: list[tuple], home: Local, read: dict) -> list[tuple]:
     """Rows of houses that the map draws as one outline, cut to the width one house has there. A front that a photo has
     read stays as it is, and so do halls, churches and blocks of flats."""
@@ -569,7 +591,7 @@ def plots(raw: list[tuple], home: Local, read: dict) -> list[tuple]:
     for (p, poly, near, xy), touches in zip(raw, joined):
         c, s, high = p.get("class"), p.get("subtype"), p.get("height") or (p.get("num_floors") or 0) * 3.1
         whole = c in fa.HOLY | fa.CIVIC | fa.SHED | {"school", "hospital", "hotel", "office", "retail"} or s in ("civic", "religious", "industrial", "agricultural", "education", "medical", "outbuilding")
-        if whole or p.get("castle") or high > 22 or p["id"] in read or p.get("look") or p.get("what") or p.get("part") or poly.area < 11 * home.plot or poly.area > 6000 or (not near and math.hypot(poly.centroid.x, poly.centroid.y) > 1500):
+        if whole or p.get("castle") or p.get("works") or high > 22 or p["id"] in read or p.get("look") or p.get("what") or p.get("part") or poly.area < 11 * home.plot or poly.area > 6000 or (not near and math.hypot(poly.centroid.x, poly.centroid.y) > 1500):
             out.append((p, poly, near, xy))
             continue
         rng = np.random.default_rng(int(hashlib.sha1(p["id"].encode()).hexdigest()[:8], 16) + 7)

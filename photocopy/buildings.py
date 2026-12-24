@@ -1544,6 +1544,7 @@ def raise_all(w, log) -> None:
             continue
         xy = np.asarray(poly.exterior.coords)[:-1]
         raw.append((p, shapely.Polygon(poly.exterior.coords, [h for h in poly.interiors if shapely.Polygon(h).area > 6]), near, xy))
+    raw = [(vernacular.works(p, poly.area, w.place.get("cc") or ""), poly, near, xy) for p, poly, near, xy in raw]
     scan = w.data["scans"][0]
     if home and home.plot and (scan is None or not scan.measured.any()):
         raw = vernacular.plots(raw, home, said)
@@ -1605,12 +1606,16 @@ def raise_all(w, log) -> None:
             laser, height, mean = None, p["height"], p["stands"]
         else:
             laser, height = _laser(w, poly, mean, h if (h := p.get("height")) and h > (0 if what else 1.9) else None, near, bool(what))
+            if p.get("rampart"):  # men stood on it behind its teeth: flat on top, however the laser saw the stairs, the yard and the trees on it
+                laser, height = None, float(height) if laser and 4 < height < 20 else p["height"]
             if what == "canopy" and _too_high(height, poly.area):
                 laser, height = None, None
         grounds.append(mean)
         over = next((b for b in decks if b.outline.intersection(poly).area > .08 * poly.area), None)
         if over is not None and height:  # what was measured is the bridge that passes over it
             clear = float(over.deck(shapely.LineString(over.c).project(poly.centroid))) - mean
+            if clear > 7 and laser is not None and np.percentile(laser[2], 98) - mean > .55 * clear > height:  # over one end of it: Fort Point under the Golden Gate had a tower as high as the deck
+                laser = None
             if clear > 7 and height > .55 * clear:
                 laser, height = None, float(np.clip(.25 * clear, 3.5, 14))
             elif 2.8 < clear <= 7 and over.outline.intersection(poly).area > .4 * poly.area and not what:  # a room under the arches of a viaduct: a glazed front up to the deck, no house with steps
@@ -1654,6 +1659,8 @@ def raise_all(w, log) -> None:
             if near and laser and (guess or 0) > 27 and not p.get("part") and _steep(laser):
                 p = {**p, "sloped": True}
             fam = fa.choose(p, p.get("whole") or guess or seen or (floors * 2.9 + .5 if home else 8), poly.area, where, rng, block, bool(lone), bool(count > 160), year, quay if near and shore and shore(xy[:, 0], xy[:, 1])[0].min() < 9 else home, known.lean, max(0.0, mean - base))
+            if p.get("works"):
+                fam = vernacular.of_works(w.place.get("cc") or "")
             if key in (w.data.get("tract") or ()) and not p.get("facade_material"):
                 fam = tract.family(w, key, fam, guess or seen or 5, seed)
             if fam.steep and where == "sf" and laser and not p.get("facade_material") and _steep(laser):

@@ -989,7 +989,7 @@ def _frozen(w) -> None:
         if s is None or s.shape[0] != m.shape[0]:
             return .8 if hard < -14 else None
         v = np.median(s[m], 0)
-        return float(np.clip((v.min() - .06) / .24, .25, .97)) if v.min() > .15 and np.ptp(v) < .12 else None
+        return float(np.clip((v.min() - .042) / .17, .25, .97)) if v.min() > .105 and np.ptp(v) < .085 else None
 
     names = []
     for r in (0, 1, 2):
@@ -1346,7 +1346,7 @@ def _sandy(w, r: int, sea: np.ndarray) -> np.ndarray:
         green = np.where(sea, s[..., 1], 0)
         inner, far = off > 14, off > min(250, off.max() * .7)  # a ten-metre pixel at the edge is half land
         if inner.any():
-            pale = np.clip((green - np.median(green[far]) - .03) / .05, 0, 1)
+            pale = np.clip((green - np.median(green[far]) - .021) / .035, 0, 1)
             k = np.maximum(k, ndimage.gaussian_filter(_spread(np.where(inner, pale, 0), inner), 12 / g.cell))
     return np.clip(k, 0, 1)
 
@@ -1446,7 +1446,7 @@ def _seen(w, r: int, m: np.ndarray, part=(slice(None), slice(None)), share: floa
         return None
     if s.shape[0] != w.grids[r].n:
         return None
-    v = s[part][m]
+    v = 1.42 * s[part][m]  # (every rule below was set against photos when the satellite's scale was thought to be so much longer: imagery.FULL)
     near = (w.data.get("infrared") or [None, None])[r] if r < 2 else None
     if near is not None:
         # Water lets no infrared back but what its mud throws, less than half of the red it throws. The rest is the sun and the sky

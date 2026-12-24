@@ -15,7 +15,7 @@ type Stand = Pick<ViewDoc, 'x' | 'z' | 'yaw' | 'pitch'>;
 export interface Sight { /** how much of the ground before one lies in shade, 0 to 1 */ shade: number; /** how much of the picture houses fill, none of them for more than a tenth */ built: number; /** how much of it shop fronts fill, those in the sun for twice as much */ shops: number; /** how much of the ground before one is bare paving, 0 to 1 */ bare: number; /** how much of the middle half of the picture ends at a shop 15 to 60 metres off */ street: number; /** how much of all of it at a wall without one, within 15 metres */ blank: number }
 
 /** How badly the walls near by spoil a view: 0 where they don't, 1 where one of them is most of it. `screens`: the walls and hedges of gardens, each a line and its height. */
-export function framing(plot: Plot, screens: Screen[], sun: { alt: number; az: number }, paved: (x: number, z: number) => boolean): { walls: (v: Stand) => number; sight: (v: Stand) => Sight } {
+export function framing(plot: Plot, screens: Screen[], sun: { alt: number; az: number }, paved: (x: number, z: number) => boolean): { walls: (v: Stand) => number; sight: (v: Stand) => Sight; light: (v: Stand, sun: { alt: number; az: number }) => number } {
   const among = keeping(plot), faces = new Filed<Face>(16), doors = new Filed<[number, number]>(16), put = (f: Face): void => faces.put(f, Math.min(f[0], f[2]), Math.min(f[1], f[3]), Math.max(f[0], f[2]), Math.max(f[1], f[3]));
   for (const q of plot.map.place ?? []) if (q.p[0] && windowed(q)) doors.put([q.p[0][0], q.p[0][1]], q.p[0][0], q.p[0][1]);
   for (const b of plot.map.building ?? []) {
@@ -55,7 +55,8 @@ export function framing(plot: Plot, screens: Screen[], sun: { alt: number; az: n
         s[1] = Math.max(s[1], f[6]);
         s[0] += part;
         if (u < 5) s[3] += part;
-        if (u < 2.3) s[4] += part;
+        // (nor does one wish to see a garden's hedge or wall at arm's length at the picture's edge)
+        if (u < 2.3 || (u < 6 && f[6] < 0.1)) s[4] += part;
         if (f[6] === SHOPPING) s[2] += part * (lit(f, v.x + dx * u, v.z + dz * u, -dx, -dz) ? 1 : 0.5);
         sum.set(f[5], s); low = top;
       }
@@ -63,7 +64,9 @@ export function framing(plot: Plot, screens: Screen[], sun: { alt: number; az: n
     return sum;
   };
   // where the sun is, and whether a house stands between it and a spot `up` metres over the ground
-  const sa = (sun.az * Math.PI) / 180, sx = Math.sin(sa), sz = -Math.cos(sa), rise = Math.tan((Math.max(1, sun.alt) * Math.PI) / 180);
+  let sx = 0, sz = 0, rise = 1;
+  const shine = (q: { alt: number; az: number }): void => { const a = (q.az * Math.PI) / 180; sx = Math.sin(a); sz = -Math.cos(a); rise = Math.tan((Math.max(1, q.alt) * Math.PI) / 180); };
+  shine(sun);
   const hidden = (x: number, z: number, up: number, but?: Face): boolean => {
     const y = plot.ground(x, z) + up, far = Math.min(70, 40 / rise);
     for (const f of faces.near(x + (sx * far) / 2, z + (sz * far) / 2, far / 2 + 2)) {
@@ -83,6 +86,30 @@ export function framing(plot: Plot, screens: Screen[], sun: { alt: number; az: n
   };
 
   return {
+    // how well another hour would light it: the share of its walls, each column of the picture at half its house's height, and of its ground that the sun falls on,
+    // and less for a sun one looks into, which leaves the sky white and every front before it gray
+    light: (v, other) => {
+      const a = (v.yaw * Math.PI) / 180, ux = Math.sin(a), uz = -Math.cos(a), near = [...faces.near(v.x + ux * 38, v.z + uz * 38, 46)].filter((f) => f[4] > 2.4);
+      shine(other);
+      let on = 0, all = 0, ground = 0, n = 0;
+      for (let k = 0; k < COLS; k += 2) {
+        const t = (((k + 0.5) / COLS) * 2 - 1) * WIDE, dx = ux - uz * t, dz = uz + ux * t;
+        let to = 85, at: Face | null = null;
+        for (const f of near) { const ex = f[2] - f[0], ez = f[3] - f[1], det = dx * ez - dz * ex; if (Math.abs(det) < 1e-9) continue; const u = ((f[0] - v.x) * ez - (f[1] - v.z) * ex) / det, w = ((f[0] - v.x) * dz - (f[1] - v.z) * dx) / det; if (u > 0.25 && u < to && w >= 0 && w <= 1) { to = u; at = f; } }
+        if (!at) continue;
+        const big = Math.min(1, at[4] / to / HALF);
+        all += big;
+        let nx = -(at[3] - at[1]), nz = at[2] - at[0];
+        if (nx * dx + nz * dz > 0) { nx = -nx; nz = -nz; }
+        const m = Math.hypot(nx, nz) || 1, x = v.x + dx * to + (nx / m) * 0.4, z = v.z + dz * to + (nz / m) * 0.4, c = (nx * sx + nz * sz) / m;
+        // (a sun that only grazes a wall lights it little)
+        if (c > 0.06) for (const up of [0.3, 0.75]) if (!hidden(x, z, at[4] * up, at)) on += (big / 2) * Math.min(1, 0.45 + c);
+      }
+      for (const d of [5, 9, 16, 30]) for (let k = -2; k <= 2; k++) { const t = (k / 2.5) * WIDE * d; n++; if (!hidden(v.x + ux * d - uz * t, v.z + uz * d + ux * t, 0.1)) ground++; }
+      const into = Math.max(0, ux * sx + uz * sz);
+      shine(sun);
+      return (all ? on / all : 0.5) + (0.4 * ground) / n - 0.55 * into * into;
+    },
     walls: (v) => {
       let bad = 0, sheds = 0;
       // (even a shop window is too much when it stands at one's shoulder, and no one house should be a third of the picture)
@@ -112,6 +139,8 @@ export function framing(plot: Plot, screens: Screen[], sun: { alt: number; az: n
           if (u > 0.25 && u < to && w >= 0 && w <= 1) { to = u; at = f; }
         }
         if (!at) continue;
+        // (and one that stands square to the eye a little farther off, right where one looks: a barn's end in the middle of a street)
+        if (to >= 15 && to < 34 && at[7] < 0.3 && Math.abs(t) < 0.6 * WIDE) { const ex = at[2] - at[0], ez = at[3] - at[1], c = Math.abs(ez * dx - ex * dz) / ((Math.hypot(ex, ez) || 1) * Math.hypot(dx, dz)); if (c > 0.7) blank += (0.8 * (1 - at[7])) / COLS; }
         if (to < 15) blank += (1 - at[7]) / COLS; else if (k >= COLS / 4 && k < (COLS * 3) / 4) street += at[7] / (COLS / 2);
       }
       return { shade: shade / n, built, shops, bare: bare / n, street, blank };

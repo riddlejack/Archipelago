@@ -99,7 +99,7 @@ def patchy(w) -> dict | None:
         return None
     rock = np.mean(bare, 0) if bare else ALBEDO[ROCK]
     grey = float(rock @ np.array([.3, .6, .1]))
-    rock = (rock / max(grey, 1e-3) * .5 + .5) * np.clip(grey, .10, .24)  # (never as dark as a shadow, nor as green as what grows about it)
+    rock = (rock / max(grey, 1e-3) * .5 + .5) * np.clip(grey, .07, .17)  # (never as dark as a shadow, nor as green as what grows about it)
     return dict(low=round(min(low) - 120, 1), bare=[round(float(v), 4) for v in rock], white=[round(float(v), 4) for v in ALBEDO[SNOW]], full=.36)
 
 
@@ -351,7 +351,7 @@ def _roads(grid: Grid, k: np.ndarray, wc: np.ndarray | None, over: dict) -> np.n
     return np.where(r > 0, r - 1, k).astype(np.uint8)
 
 
-FULL = .3558  # the most light that the satellite's pictures have a number for
+FULL = .25  # the most light that the satellite's pictures have a number for
 
 
 def beach(sat: np.ndarray, sand: np.ndarray) -> np.ndarray:
@@ -513,7 +513,7 @@ def opened(cell: float, wc: np.ndarray, seen: np.ndarray, top: np.ndarray | None
     out, wild = wc.copy(), np.isin(wc, (10, 20, 30, 60, 100))
     # dry grass is as pale as earth, so earth has to stand out from what is round it
     about = cv2.GaussianBlur(light, (0, 0), 14 / cell)
-    bare = wild & (green < 1.14) & (light > 0.09) & (light > 1.12 * about)
+    bare = wild & (green < 1.14) & (light > 0.063) & (light > 1.12 * about)
     lush = wild & (green > 1.22)
     if top is not None:
         crown = top > 2.5
@@ -646,7 +646,7 @@ def colour(grid: Grid, k: np.ndarray, sat: np.ndarray | None, detail: np.ndarray
             pure = m if grid.cell >= 8 else ndimage.uniform_filter(m.astype(np.float32), w) > 0.86
             built = c in (ASPHALT, PAVING, COBBLE, ROOFTOP, DECK)
             if c == SNOW:  # brighter than the satellite's scale goes: only its shades are news
-                base[m] = ALBEDO[c] * np.clip(lum_s[m] / .34, .75, 1)[:, None]
+                base[m] = ALBEDO[c] * np.clip(lum_s[m] / .24, .75, 1)[:, None]
                 continue
             if pure.sum() < 30:
                 continue
@@ -654,7 +654,7 @@ def colour(grid: Grid, k: np.ndarray, sat: np.ndarray | None, detail: np.ndarray
             trust = 0.35 if built else .97 if c == SAND else 0.85  # (a beach has been cleaned of surf and shade, and sand is as many colours as rock)
             if c == ASPHALT and grid.cell < 8:
                 # a road is narrower than the pixel: what is seen of it is half pavement, roofs and glare
-                base[m] = ALBEDO[c] * np.clip(seen.mean() / .12, .85, 1.35)
+                base[m] = ALBEDO[c] * np.clip(seen.mean() / .085, .85, 1.35)
                 continue
             if built:
                 seen = seen.mean() * np.array([1.01, 1.0, 0.985])

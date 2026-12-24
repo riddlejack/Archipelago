@@ -20,7 +20,7 @@ import numpy as np
 import shapely
 from scipy import ndimage, special
 
-from . import __version__, above, apron, armour, bigwall, blocks, bridges, cliffs, close, coast, column, daylight, dossier, doubt, drywall, elevated, embank, falls, flora, foreshore, fronts, garden, geo, infill, kerbside, knolls, library, life, net, paving, plants, quays, relief, rills, roads, ruins, shelf, ships, solid, spans, stairs, strata, sturdy, suburb, summits, surface, talus, things, touches, tract, trees, upright, views, water, woods
+from . import __version__, above, apron, armour, bigwall, blocks, bridges, cliffs, close, coast, column, daylight, dossier, doubt, drywall, elevated, embank, falls, fins, flora, foreshore, fronts, garden, geo, infill, kerbside, knolls, library, life, net, paving, plants, quays, relief, rills, roads, ruins, shelf, ships, solid, spans, stairs, strata, sturdy, suburb, summits, surface, talus, things, touches, tract, trees, upright, views, water, woods
 from . import buildings as B
 from .almanac import nature
 from .raster import Grid, fill
@@ -297,6 +297,10 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
                 if len(P) < 0.4 * (2 * near) ** 2:
                     continue
                 scans = [lidar.rasterise(P, w.grids[0]), lidar.rasterise(Q, w.grids[1])]
+                if (rock := fins.stand(scans[0], covers[0], w.grids[0].cell)) is not None:
+                    fins.raise_(scans[0], rock)
+                    w.data["fins"] = rock
+                    w.note("towers and fins of rock", "surveyed", f"USGS LiDAR {survey.name}", f"{rock.sum() * w.grids[0].cell ** 2:,.0f} square metres that the survey's keepers had filed with the trees")
                 break
         except net.Unavailable as e:
             log(f"no LiDAR ({e})")
@@ -618,7 +622,7 @@ def _classes(w: World):
                 w.note("cut banks", "surveyed", "", f"{torn.sum() * g.cell**2:,.0f} m² of bank the river is cutting: bare earth, as steep as the survey has it")
         if sat is not None:  # snow lies where the satellite saw it in the photo's month
             s = sat
-            snow = (s.min(-1) > 0.30) & (np.ptp(s, axis=-1) < 0.08) & (ground.repeat(2, 0).repeat(2, 1) if r == 0 else ground).__gt__(-1e9)
+            snow = (s.min(-1) > 0.21) & (np.ptp(s, axis=-1) < 0.056) & (ground.repeat(2, 0).repeat(2, 1) if r == 0 else ground).__gt__(-1e9)
             if cov is not None:
                 snow &= ~np.isin(cov, (50,))
             snow = ndimage.binary_opening(snow, iterations=2) if r else snow
@@ -686,7 +690,7 @@ def _wooded(w: World, r: int, k: np.ndarray) -> np.ndarray:
 def _grey(sat: np.ndarray, cell: float) -> np.ndarray:
     """Where the satellite saw pale rock with no more than a little green between."""
     r, g, b = (ndimage.gaussian_filter(sat[..., i], max(8 / cell, .5)) for i in range(3))
-    return (g < 1.06 * r) & (b > .72 * r) & (g > .06)
+    return (g < 1.06 * r) & (b > .72 * r) & (g > .042)
 
 
 def _tufts(w: World, k: np.ndarray, slope: np.ndarray) -> np.ndarray:
@@ -779,7 +783,7 @@ def _under_walls(w: World, k: np.ndarray) -> np.ndarray:
 def _red(sat: np.ndarray, cell: float) -> np.ndarray:
     """Where the satellite saw red earth and sandstone, as bright as no wood is in autumn and redder than straw."""
     r, g = (ndimage.gaussian_filter(sat[..., i], max(8 / cell, .5)) for i in range(2))
-    return (r > 1.28 * g) & (g > .12)
+    return (r > 1.28 * g) & (g > .084)
 
 
 def _flown(scan) -> np.ndarray:
@@ -829,7 +833,7 @@ def _maquis(w: World, built: list, fl: dict, rng) -> np.ndarray:
         wt = wt * np.clip((1.9 - fall) / .8, 0, 1) * np.clip(.7 + .35 * hollow, .25, 1.4)
         sat = w.data["sats"][r]
         if sat is not None and (wt > 0).sum() > 500:
-            q = (sat[..., 1] - sat[..., 0]) / np.maximum(sat[..., 1] + sat[..., 0], 1e-3) - 1.2 * sat.mean(-1)
+            q = (sat[..., 1] - sat[..., 0]) / np.maximum(sat[..., 1] + sat[..., 0], 1e-3) - 1.7 * sat.mean(-1)
             a, b = np.percentile(q[wt > 0], [20, 85])
             wt = wt * np.clip(.25 + 1.5 * (q - a) / max(b - a, 1e-4), .2, 1.9)
         clumps = trees._patches(x.ravel(), z.ravel(), 1, np.random.default_rng(5)).reshape(x.shape)
@@ -1148,6 +1152,7 @@ def _trees(w: World):
         if not m.any():
             continue
         q = np.stack([g.sample(ndimage.uniform_filter(s[..., b], max(1, int(12 / g.cell))), T[m, 0], T[m, 1]) for b in range(3)], -1)
+        q = 1.42 * q  # (a leaf is paler than its crown, a good part of which lies in its own shade)
         green = np.clip((q[:, 1] - np.maximum(q[:, 0], q[:, 2])) / 0.02, 0, 1)[:, None]
         q = np.clip(q, 0.01, 0.14)
         col[m] = col[m] * (1 - 0.65 * green) + q * 0.65 * green

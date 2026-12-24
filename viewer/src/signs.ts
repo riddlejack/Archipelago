@@ -1,11 +1,14 @@
 // Lettering for shop signs. Each name is drawn once on a canvas and kept as distances to the edge of its letters, which
 // stay sharp close by, shrink without shimmer, and give outlines, shadows and neon tubes for nothing.
 import * as THREE from 'three/webgpu';
-import { measure } from './edge-sums';
+import { aside } from './aside';
+import { distances } from './edge-sums';
 
 /** a line of writing: pixels wide and tall, how many are held at a time, and how many pixels round an edge are measured */
 export const WIDE = 640, TALL = 80, HELD = 256, REACH = 10;
 const PAD = 12, SIZE = 52;
+/** names that are worked out aside at a time */
+const AWAY = 8;
 
 interface Face { font: string; caps: boolean; space: number }
 /** Ways of lettering a shop. Every list ends in a family each system has; scripts a font lacks come from whatever has them. */
@@ -20,15 +23,20 @@ export const FACES: Face[] = [
 ];
 /** scripts whose letters come apart: two cases, and nothing joined */
 const LOOSE = /^[\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}\p{Script=Common}\p{Script=Inherited}]*$/u;
-const TIDY = /[,.]?\s+(inc|llc|l\.l\.c|ltd|corp|co|gmbh|s\.r\.l|srl|sarl|s\.a|ооо|შპს)\.?$/iu;
+const TIDY = /[,.]?\s+(inc|incorporated|llc|l\.l\.c|llp|ltd|limited|pvt|private|pte|pty|plc|corp|co|gmbh|mbh|ohg|kg|gbr|e\.\s?k|ag|ug|b\.?v|n\.?v|bvba|s\.r\.l|srl|s\.\s?p\.\s?a|s\.?a\.?s|s\.n\.c|sarl|s\.\s?a|s\.\s?l\.?u?|ltda|eireli|epp|c\.\s?a|de\s+c\.?\s?v|s\.?\s?de\s+r\.?\s?l|sp\.\s?z\s?o\.?\s?o|spółka\s.*|s\.\s?c|s\.\s?j|a\/s|aps|oy|ab|hf|ehf|slf|sdn\.?\s+bhd|bhd|tbk|kft|d\.o\.o|s\.r\.o|a\.ş|ltd\.?\s+şti|şti|ооо|შპს)\.?$/iu;
+/** what a name can't end on, once it is cut: "Müller &", "House of" */
+const HANGS = /\s+(&|\+|and|und|et|e|y|i|og|och|en|of|the|de|du|der|la|le|for|by|at)$|[\s&+,;:–—\-/]+$/iu;
 
 /** What a shop would paint over its door of the name the map gives it. */
 export function shown(name: string): string {
   let s = name.normalize('NFC').replace(/\s+/g, ' ').replace(/\s*[([].*?[)\]]\s*/g, ' ').trim() || name.trim();
-  s = s.replace(TIDY, '').replace(TIDY, '');
+  // a form of company nobody could mean otherwise ends the name, whatever the register writes after it
+  const form = s.search(/[,.]?\s(sp\.\s?z\s?o|spółka z|gmbh\b|pvt\.?\s|s\.r\.o\.|d\.o\.o\.|sdn\.?\s+bhd|s\.\s?a\. de c)/i);
+  if (form > 2) s = s.slice(0, form);
+  for (let i = 0; i < 4; i++) { const t = s.replace(TIDY, '').replace(/\s*[&+,]$/, ''); if (t.length < 3 || t === s) break; s = t; }
   // a name given twice, in two scripts, or with a branch after it, is too long for a board: the first part of it is the name
   if (s.length > 26) s = s.split(/\s+[-–—|•/:]\s+|\s*[|•/]\s*|,\s+/)[0] || s;
-  if (s.length > 34) s = s.slice(0, 34).replace(/\s+\S*$/, '');
+  if (s.length > 34) { s = s.slice(0, 34).replace(/\s+\S*$/, ''); for (let i = 0; i < 3; i++) s = s.replace(HANGS, '') || s; }
   return s;
 }
 
@@ -48,6 +56,8 @@ export function stacked(name: string): string[] {
 }
 
 interface Slot { shop: number; used: number; /** width over height, as it should look */ long: number; stamp: number }
+/** a name on the canvas: the layer it goes to, its pixels, how many of them wide */
+interface Written { shop: number; layer: number; wide: number; long: number; rgba: Uint8ClampedArray }
 
 /** The names in use near the eye. */
 export class Lettering {
@@ -76,44 +86,64 @@ export class Lettering {
   begin(): void { this.stamp++; this.wanted.clear(); }
   find(shop: number, far: number): { layer: number; used: number; long: number } | null {
     const k = this.of.get(shop);
-    if (k === undefined) { this.wanted.set(shop, Math.min(far, this.wanted.get(shop) ?? 1e9)); return null; }
+    if (k === undefined) { if (!this.coming.has(shop)) this.wanted.set(shop, Math.min(far, this.wanted.get(shop) ?? 1e9)); return null; }
     this.slots[k].stamp = this.stamp;
     return { layer: k, used: this.slots[k].used, long: this.slots[k].long };
   }
-  get waiting(): number { return this.wanted.size + (this.job ? 1 : 0); }
+  /** names drawn since they were last looked at, and how many are still to come */
+  fresh = 0;
+  get waiting(): number { return this.wanted.size + this.coming.size; }
 
-  /** Draw the nearest of the names still wanted, all of it or one step. False when there is nothing to do, or no room. */
-  next(whole: boolean): boolean {
-    for (;;) {
-      this.job ??= this.draw();
-      if (this.job.next().done) { this.job = null; return !!this.done; }
-      if (!whole) return true;
-    }
+  /** Draw the nearest of the names still wanted. False when there is nothing to do, or no room. */
+  next(): boolean {
+    const w = this.write();
+    if (w) this.keep(w, distances(w.rgba, w.wide, TALL, REACH));
+    return !!w;
   }
-  private job: Generator<void, void> | null = null;
-  private done = false;
 
-  private *draw(): Generator<void, void> {
-    this.done = false;
+  /** The same, but its distances are worked out aside (aside.ts), and it is there some frames later. */
+  send(): boolean {
+    const w = this.coming.size < AWAY ? this.write() : null;
+    if (!w) return false;
+    this.coming.add(w.shop);
+    void aside('letterEdges', { words: [{ rgba: w.rgba, x: 0, y: 0, w: w.wide, h: TALL }], side: w.wide, high: TALL, reach: REACH }, [w.rgba.buffer as ArrayBuffer])
+      .then((d) => this.keep(w, d), () => { this.slots[w.layer].stamp = -1; }) // (it is asked for again when what is near has changed)
+      .finally(() => this.coming.delete(w.shop));
+    return true;
+  }
+  private readonly coming = new Set<number>();
+
+  /** Write the nearest name on the canvas, and find it a place: one that nobody has, or the one that was needed least lately. */
+  private write(): Written | null {
     let shop = -1, best = 1e9;
     for (const [s, d] of this.wanted) if (d < best) { best = d; shop = s; }
-    if (shop < 0) return;
+    if (shop < 0) return null;
     this.wanted.delete(shop);
     let k = this.slots.length;
     if (k >= this.texture.image.depth) {
       k = -1;
       for (let i = 0, old = this.stamp; i < this.slots.length; i++) if (this.slots[i].stamp < old) { old = this.slots[i].stamp; k = i; }
-      if (k < 0) { this.wanted.clear(); return; }
+      if (k < 0) { this.wanted.clear(); return null; }
       this.of.delete(this.slots[k].shop);
-      this.slots[k].shop = -1;
-    } else this.slots.push({ shop: -1, used: 0, long: 1, stamp: this.stamp });
-    this.slots[k] = { shop, ...(yield* this.write(k, this.names[shop % STACKED] ?? '', FACES[this.faces[shop % STACKED]], shop >= STACKED)), stamp: this.stamp };
-    this.of.set(shop, k);
-    this.done = true;
+    }
+    this.slots[k] = { shop: -1, used: 0, long: 1, stamp: Infinity }; // (nobody else's until the name is in it)
+    const name = this.names[shop % STACKED] ?? '', face = FACES[this.faces[shop % STACKED]], { used, long } = shop >= STACKED ? this.pile(stacked(name), face) : this.line(name, face);
+    return { shop, layer: k, wide: used, long, rgba: this.g.getImageData(0, 0, used, TALL).data };
   }
 
-  private *write(layer: number, name: string, face: Face, tower: boolean): Generator<void, { used: number; long: number }> {
-    if (tower) return yield* this.pile(layer, stacked(name), face);
+  /** How far each spot is from the rim of a letter, into a layer of the texture. */
+  private keep({ shop, layer, wide, long }: Written, d: Uint8Array): void {
+    const out = this.texture.image.data as Uint8Array, at = layer * WIDE * TALL;
+    out.fill(0, at, at + WIDE * TALL);
+    for (let y = 0; y < TALL; y++) out.set(d.subarray((TALL - 1 - y) * wide, (TALL - y) * wide), at + y * WIDE);
+    this.texture.addLayerUpdate(layer);
+    this.texture.needsUpdate = true;
+    this.slots[layer] = { shop, used: wide / WIDE, long, stamp: this.stamp };
+    this.of.set(shop, layer);
+    this.fresh++;
+  }
+
+  private line(name: string, face: Face): { used: number; long: number } {
     const g = this.g, loose = LOOSE.test(name), s = face.caps && loose ? name.toUpperCase() : name;
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.clearRect(0, 0, WIDE, TALL);
@@ -126,13 +156,11 @@ export class Lettering {
     g.setTransform(fit * narrow, 0, 0, fit, PAD + l * fit * narrow, PAD + up * fit + (TALL - PAD * 2 - (up + down) * fit) / 2);
     g.fillStyle = '#000';
     g.fillText(s, 0, 0);
-    yield;
-    yield* this.keep(layer, used);
-    return { used: used / WIDE, long: (wide + PAD * 2) / TALL };
+    return { used, long: (wide + PAD * 2) / TALL };
   }
 
   /** Letters one under another. The board's writing runs upward, so the last comes first and each lies on its left side here. */
-  private *pile(layer: number, all: string[], face: Face): Generator<void, { used: number; long: number }> {
+  private pile(all: string[], face: Face): { used: number; long: number } {
     const g = this.g, tall = TALL - PAD * 2, step = tall * 1.04, wide = Math.max(8, all.length * step), narrow = Math.min(1, (WIDE - PAD * 2) / wide), used = Math.ceil(wide * narrow + PAD * 2);
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.clearRect(0, 0, WIDE, TALL);
@@ -147,17 +175,6 @@ export class Lettering {
       g.scale(k, k);
       g.fillText(c, (l - r) / 2, (up - down) / 2);
     });
-    yield;
-    yield* this.keep(layer, used);
-    return { used: used / WIDE, long: (wide + PAD * 2) / TALL };
-  }
-
-  /** What is on the canvas, as how far each spot is from the rim of a letter, into a layer of the texture. */
-  private *keep(layer: number, used: number): Generator<void, void> {
-    const d = yield* measure(this.g.getImageData(0, 0, used, TALL).data, used, TALL, REACH), out = this.texture.image.data as Uint8Array, at = layer * WIDE * TALL;
-    out.fill(0, at, at + WIDE * TALL);
-    for (let y = 0; y < TALL; y++) out.set(d.subarray((TALL - 1 - y) * used, (TALL - y) * used), at + y * WIDE);
-    this.texture.addLayerUpdate(layer);
-    this.texture.needsUpdate = true;
+    return { used, long: (wide + PAD * 2) / TALL };
   }
 }
