@@ -199,3 +199,20 @@ def test_a_promenade_called_after_a_great_bridge_is_none(monkeypatch):
     w.data["wet"][0] &= abs(w.grids[0].centres()[1]) < 30  # it stands on dry land
     B = laid(w)
     assert {b.name: b.kind == "suspension" for b in B} == {"Great Bridge": True, "Great Bridge Promenade": False}
+
+
+def test_great_towers_stand_where_the_laser_saw_them():
+    from photocopy.geo import Frame
+    for name, ((a, b), (c, d)) in bridges.STAND.items():
+        f = Frame((a + c) / 2, (b + d) / 2)
+        p, q = np.array(f.xz(a, b)), np.array(f.xz(c, d))
+        facts = next(x for _, _, x in bridges.FAMOUS if x.get("stand") == name)
+        assert abs(np.hypot(*(q - p)) - facts["main"]) < 4, name  # the published span
+        u = (q - p) / np.hypot(*(q - p))
+        for past, seen in ((300, True), (-20, False)):  # the whole bridge, and a piece of it that ends before the towers
+            line = np.array([p - past * u, q + past * u])
+            deck = SimpleNamespace(c=line, length=float(np.hypot(*(line[1] - line[0]))), more={"stand": name, "tower": facts["tower"]})
+            bridges._stand(SimpleNamespace(frame=f), deck)
+            assert ("legs" in deck.more) == seen
+            if seen:
+                assert np.allclose(deck.more["legs"][:2], (300, 300 + np.hypot(*(q - p))), atol=.1)

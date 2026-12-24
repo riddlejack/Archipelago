@@ -8,7 +8,17 @@ Give it a photo. It works out where the camera stood and which way it faced, bui
 
 From the photo and a rough guess at the place, `make` found his spot, his lens and his tilt by itself. It laid the river back where it ran in 1942, cut the woods back to their height then, and set some 22,000 trees and 12,000 bushes where his photo shows them and none stand today. The shapes are measured or read from the photo; the colors are our own, for his are black and white.
 
-No photo? A latitude and longitude is enough for your block or your town. A folder of photos becomes a globe, with every picture hanging over the spot it was taken.
+No photo? A latitude and longitude is enough for your block or your town. These two began as nothing else:
+
+![The Grand Canyon from the South Rim on a June evening: red and buff walls in their layers, buttes lit from the left, blue shade in the side canyons.](docs/photocopy/pictures/grand-canyon.jpg)
+
+*The Grand Canyon from Mather Point, 17 June, six in the evening. The shape is the survey's, the light is that hour's.*
+
+![Reine in the Lofoten islands: a grey peak streaked with green over a still fjord, red and yellow wooden houses round the harbour, summer clouds.](docs/photocopy/pictures/reine.jpg)
+
+*Reine, Lofoten, 12 June 2025, five in the afternoon, with the clouds the weather record has for that hour.*
+
+A folder of photos becomes a globe, with every picture hanging over the spot it was taken.
 
 ## Try it
 
@@ -34,6 +44,7 @@ Python 3.11 or later and about 6 GB of free memory. No accounts, no keys, no gra
 | `nearby WORLD` | what other people have photographed there: openly licensed pictures from Wikimedia Commons, each lined up and credited |
 | `still WORLD --view "photo right=5"` | a fine picture from any spot, saved to a file with no window open |
 | `plate WORLD PHOTO` | the photo over a named drawing of the view, to pin a hard one by two landmarks |
+| `place start LAT,LON` | [a place made better](#make-a-place-better-for-everybody), for yourself or for everybody |
 | `view WORLD` | open one world, or a folder of them |
 | `export WORLD` | the place as one HTML file, a website, a Blender scene, a rendered film, a game project, GLB or USD: [see below](#take-it-with-you) |
 
@@ -84,6 +95,14 @@ A wood, a wall, a hill in cloud: some photos give it too little. Those need two 
 | Sun, moon, sky | worked out for the minute, the air scattered in physical units |
 
 All open, all fetched for you and credited inside each world. Coverage differs: most of the United States has every tree at its measured height, while much of the world has mapped footprints on a 30 metre survey. The receipt says which you got.
+
+## Make a place better for everybody
+
+The first draft of a place is right in its bones and wrong in a hundred small things: this street is brick, that tower is octagonal, those trees are palms. One file of words and numbers corrects them, and everybody's world of that place gets better:
+
+    python -m photocopy place start 35.16905,-5.2612 --name Chefchaouen
+
+Your agent looks at open photos, writes down what is wrong, looks at the result and sends a pull request. A review draws the place with and without the change and holds both against photos; the closer one goes in. [How it goes, step by step](skills/photocopy/PLACES.md). What people have made so far lies in [`earth/`](earth), and every `make` nearby uses it.
 
 ## Take it with you
 
