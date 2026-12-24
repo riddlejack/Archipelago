@@ -1,6 +1,6 @@
 // What grows on rock: moss where it rains most days, on ledges and in seams first, thinning out over the open face. photocopy/stones.py says how much;
 // the moss itself is a surface of the library like any stone (library/make/growth.py).
-import { If, abs, dot, float, log2, max, mix, select, smoothstep, texture, vec2, vec3 } from './nodes';
+import { If, abs, dot, float, log2, max, mix, normalize, select, smoothstep, texture, vec2, vec3 } from './nodes';
 import type { Grain, Spot } from './grain';
 import { noiseTexture } from './noise';
 
@@ -20,8 +20,8 @@ export interface Coat { on: N; colour: N; grad: N; open: N; /** how far bare roc
 
 /** The coat at `p` on a face that looks towards `n` once all its relief is in it, `face` being the wall as a whole, where the stone lies as `open` as this,
  *  and `moved` where its relief has put it (grain.ts).
- *  `foot` is the metres a pixel covers, `dx` and `dy` the steps to the next pixels. */
-export function coat(d: CoatDoc, G: Grain, p: N, n: N, face: N, moved: Pick<Spot, 'p2' | 'n2' | 's2' | 'd2'>, open: N, dx: N, dy: N, foot: N): Coat {
+ *  `foot` is the metres a pixel covers, `dx` and `dy` the steps to the next pixels, and `near` how much of its true relief the wall has there. */
+export function coat(d: CoatDoc, G: Grain, p: N, n: N, face: N, moved: Pick<Spot, 'p2' | 'n2' | 's2' | 'd2'>, open: N, dx: N, dy: N, foot: N, near: N | null = null): Coat {
   // where it grows is read along the wall and up it, or from above: one of the three, never a place between them. Hundreds of metres lie between their numbers,
   // and what turned a little ran through all of them, in rings
   const flat = smoothstep(0.55, 0.8, abs(face.y)), side = max(abs(face.x), abs(face.z)), along = smoothstep(0.35, 0.65, abs(face.z).div(max(side.add(0.001).mul(1.4), 0.1)));
@@ -33,20 +33,25 @@ export function coat(d: CoatDoc, G: Grain, p: N, n: N, face: N, moved: Pick<Spot
   const field = at(83), mid = at(17, 0.31), low = at(3.1, 0.67), fine = at(0.43, 0.13);
   // (its edge is frayed as finely as a pixel can show: tufts, not scraps cut out with scissors)
   const fray = at(0.087, 0.41).r.sub(0.5).mul(0.22).toVar(), small = (l: N, f: N) => l.sub(0.5).mul(0.22).add(f.sub(0.5).mul(0.16)).add(fray);
-  const sits = n.y.sub(face.y).mul(0.75).add(face.y.mul(0.8)).toVar(), seam = smoothstep(0.75, 0.25, open).mul(0.14);
+  // (close by, the net of the true relief lies over a step in long strips that each lean a little their own way: moss that asked every strip hung there
+  // like the teeth of a comb. There the wall as a whole decides, and noise in place of its small steps)
+  // (only on those steps: elsewhere the stone's own bumps and cracks say where its edge runs, which without them was a blot punched full of holes)
+  const step = near ? smoothstep(0.92, 0.75, dot(normalize(moved.s2), face)).mul(near).toVar() : null, stands = (step ? mix(n.y, face.y, step) : n.y).toVar();
+  const sits = stands.sub(face.y).mul(0.75).add(face.y.mul(0.8)).toVar(), seam = (step ? mix(smoothstep(0.75, 0.25, open), float(0.5), step) : smoothstep(0.75, 0.25, open)).mul(0.14); // (and no more by how each lies open)
   // (from half a mile off patches of that one size are a rash of spots: there it is whole flanks and gullies that are green)
   const off = smoothstep(0.12, 0.6, foot).toVar();
-  // (where little grows it keeps to the ledges, and leaves a steep face bare)
-  const s = float(Math.min(d.much * 0.4 + 0.28, d.much * 1.3 - 0.27)).add(sits.mul(0.85)).add(seam).add(field.r.sub(0.5).mul(0.6)).add(mid.g.sub(0.5).mul(0.7).mul(off.mul(-0.75).add(1))).add(at(290, 0.47).b.sub(0.5).mul(0.55).mul(off)).toVar();
+  // (where little grows it keeps to the ledges, and leaves a steep face bare; and where much does the steepest are half bare, or a cliff is a green blanket without its steps)
+  const s = float(Math.min(d.much * 0.4 + 0.28, d.much * 1.3 - 0.27) - 0.12 * d.much).add(sits.mul(0.85 + 0.5 * d.much)).add(seam).add(field.r.sub(0.5).mul(0.6)).add(mid.g.sub(0.5).mul(0.7).mul(off.mul(-0.75).add(1))).add(at(290, 0.47).b.sub(0.5).mul(0.55).mul(off)).toVar();
   // (in patches metres wide, as slope and shelter have it: smaller ones alone look like confetti)
-  const soft = max(foot.mul(0.25), 0.03).min(0.2).toVar(), holds = smoothstep(-0.36, -0.24, n.y.add(fray)).toVar(), there = (q: N) => smoothstep(float(0.5).sub(soft), float(0.5).add(soft), q).mul(holds), on = there(s.add(small(low.r, fine.g))).toVar();
+  const soft = max(foot.mul(0.25), 0.03).min(0.2).toVar(), holds = smoothstep(-0.42, -0.24, stands.add(fray).add(step ? low.r.sub(0.5).mul(0.3).mul(step) : 0)).toVar(), there = (q: N) => smoothstep(float(0.5).sub(soft), float(0.5).add(soft), q).mul(holds), on = there(s.add(small(low.r, fine.g))).toVar();
   // it is a hand thick and hangs over the rock below: its edge has a lit top and a dark underside
   const reach = max(foot.mul(1.5), 0.05).toVar(), beside = (by: number) => { const up = uv.add(vec2(0, reach.mul(by))); return there(s.add(small(read(up, 3.1, 0.67).r, read(up, 0.43, 0.13).g))); };
   const above = beside(1).toVar(), edge = above.sub(beside(-1)).mul(flat.oneMinus()).mul(smoothstep(0.2, 0.05, foot)).toVar();
   const dry = smoothstep(0.2, 1,  field.g.mul(0.5).add(mid.r.mul(0.5)).add(sits.mul(0.25)));
   const colour = mix(vec3(...d.colours[0]), vec3(...d.colours[1]), dry).mul(low.g.mul(0.24).add(0.88)).mul(at(9.7, 0.53).b.mul(0.36).add(0.82)).mul(fine.b.mul(0.3).add(0.85)).toVar(), grad = vec3(0).toVar(), lies = float(1).toVar();
   If(on.greaterThan(0.01), () => {
-    const m = G.lay({ p, n: face, loose: true, ...moved }, dx, dy, foot, float(0), null);
+    // (and close by the moss itself is laid on by how the wall runs, or every strip of a step wore a piece from elsewhere)
+    const m = G.lay(near ? { p, n: face, loose: true } : { p, n: face, loose: true, ...moved }, dx, dy, foot, float(0), null);
     colour.mulAssign(mix(m.tint, m.tint.sqrt(), smoothstep(0.006, 0.03, foot)));
     grad.assign(m.grad.sub(face.mul(dot(m.grad, face))).add(vec3(0, edge.mul(0.9), 0)));
     lies.assign(m.open);
