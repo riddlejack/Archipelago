@@ -325,7 +325,7 @@ def test_brooklyns_stays_are_tied_to_the_hangers_they_cross():
 def test_smooth_and_rough_stone_share_their_courses():
     """The page lays courses by sums that greats.bed and greats.butts repeat: the same numbers must stand in both, and stones end where joints are."""
     page = (Path(__file__).parents[1] / "viewer/src/bridges.ts").read_text()
-    for number in ("0.381966", "0.2173", "0.2360679", "0.5449", "const BESIDE = 2,"):
+    for number in ("0.381966", "0.2173", "0.2360679", "0.5449", "0.7549", "0.3247", "const BESIDE = 2,"):
         assert number in page
     for lo, hi in ((-3.0, 40.0), (100.2, 101.0)):
         q = greats.beds(lo, hi, .68)
