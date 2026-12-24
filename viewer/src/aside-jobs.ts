@@ -20,10 +20,11 @@ import { heap, pebbles } from './sward-sums';
 import { thrownCast, thrownOpen } from './thrown-sums';
 import { treeField } from './tree-field-sums';
 import { barkPixels, treeSheet, treeWood } from './tree-sums';
+import { leans } from './relief-sums';
 import { soundOf } from './sound-bake';
 import { lacePixels, ripplePixels } from './wave-sums';
 
 export const JOBS = {
   ground, surface, cutLayers, goodsPixels, cliffTiles, bulge, treeWood, treeSheet, barkPixels, sprayPixels, heap, pebbles, patternPixels, bakePoses,
-  airTables, soundOf, noisePixels, bubblePixels, heapPixels, strandPixels, ripplePixels, lacePixels, unturn, thrownOpen, thrownCast, treeField, turnedPicture, lampsCast, letterEdges, paved,
+  airTables, soundOf, noisePixels, bubblePixels, heapPixels, strandPixels, ripplePixels, lacePixels, unturn, thrownOpen, thrownCast, treeField, turnedPicture, lampsCast, letterEdges, paved, leans,
 };
