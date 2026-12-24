@@ -299,7 +299,7 @@ def _iwan(M, p: dict) -> tuple[float, float]:
         inner = shapely.box(e, 0, L - e, top - m1 - band - max(lines, .06))
     else:
         if not two and m0 > .3:  # three frames one in the other, each a step further back, and a thin dark line in the last
-            for a_, b_, s_ in ((0, .34, .30), (.34, .68, .18), (.68, 1, .07)):
+            for a_, b_, s_ in ((0, .34, .28), (.34, .68, .17), (.68, 1, .07)):
                 W.plate(rect(a_ * m0, a_ * m1).difference(rect(b_ * m0, b_ * m1)), s_, margin, -.02)
             W.plate(r1.buffer(.13, join_style="mitre").difference(r1.buffer(.08, join_style="mitre")).intersection(rect(0, 0)), .075, (K.PLASTER, STEM, 0), .07)
         else:

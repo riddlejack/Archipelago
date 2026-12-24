@@ -807,10 +807,10 @@ def things(w):
         kept = under and not village and .9 < fall and not way and not canals
         yield ln.buffer(.4, cap_style="flat", join_style="mitre"), {"line": q, "deck": deck, "kept": kept, "tops": y1, "broad": broad, "feet": y0, "kin": "quay", "tide": ships.water_at(w, ln.buffer(3)) if under else None, "rail": fall > RAIL and not crossed and (not way or bool(far)), "under": under, "embankment": True, "arcade": len(far) > 1,
                                                                       **({"stone": own or "#8f897d"} if village or own and crag is not None and _by(w.grids[0], crag, q) else {}),
-                                                                      **_dressed(w, ln)}
+                                                                      **dressed_as(w, ln)}
 
 
-def _dressed(w, ln) -> dict:
+def dressed_as(w, ln) -> dict:
     """Beside paving of cut stone whose colour somebody has told, a wall is of that stone and as smooth: the terrace of a monument is no field wall, however few houses stand near."""
     near = [(q["geom"].distance(ln), q["colour"]) for q in w.data.get("grounds") or [] if q.get("colour") and q["laid"] in ("stone", "paving_stones", "marble", "granite", "tiles")]
     far, colour = min(near, default=(99, None), key=lambda q: q[0])

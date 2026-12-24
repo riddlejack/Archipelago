@@ -340,3 +340,22 @@ def test_a_climbing_lane_never_comes_down_again():
     y = np.array([0, 1, 2, 3.4, 2.8, 2.9, 4, 5.])
     got = _climbs(y)
     assert np.all(np.diff(got) >= -1e-9) and np.allclose(got[[0, 1, 2, 6, 7]], y[[0, 1, 2, 6, 7]]) and abs(got[3:6] - y[3:6].mean()).max() < 1e-6
+
+
+def test_a_street_brings_no_ground_up_to_what_a_place_tells_itself(monkeypatch):
+    from photocopy import things
+    from photocopy.raster import Grid
+    from photocopy.sources.overture import Feature
+    g = Grid(64., 128)
+    x, _ = g.centres()
+    street = Feature(shapely.LineString([(0, -50), (0, 50)]), {"class": "pedestrian", "subtype": "road", "id": "s"})
+    base = Feature(shapely.box(9, -8, 20, 8), {"id": "b"})
+
+    def after(told):
+        w = SimpleNamespace(grids=[g], ground=[np.where(x > 7, -1.5, 0.).astype(np.float32)], data={"near": {"building": [base], "segment": [street]}})
+        w.height = lambda px, pz: g.sample(w.ground[0], np.atleast_1d(px), np.atleast_1d(pz))
+        monkeypatch.setattr(things, "grounds", lambda w: told)
+        paving._grade(w, [(street, 3)])
+        return float(w.height(8, 0)[0])
+    assert after([]) > -1  # the foot of a front comes up to its street
+    assert after([(base.geom.buffer(1), base.geom.centroid, False)]) < -1.2  # the base of a lost statue lies where it lies

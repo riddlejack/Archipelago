@@ -1024,7 +1024,9 @@ def _grade(w, streets: list[tuple], soft: float = 2.5, long: float = 2.5, own: f
     level = np.clip((most * 2.5 - np.abs(more)) / 2, 0, 1)  # farther off than that it is another street, or the river
     w.ground[0][near] += (np.clip(more - keep, -most, most) * t * t * (3 - 2 * t) * level).astype(w.ground[0].dtype)
     # and on out to the walls that line it, where a survey takes steps, stalls and the foot of a front for a bank of earth
-    walls = [(q, 1) for f in w.data["near"].get("building", []) if not f.props.get("is_underground") for q in (f.geom.buffer(2.6).difference(f.geom.buffer(-2)),) if not q.is_empty]
+    from . import things
+    told = [hull for hull, _, part in things.grounds(w) if not part]  # (what a place tells stands on ground of its own: the base of a lost statue is no front to bring the street up to)
+    walls = [(q, 1) for f in w.data["near"].get("building", []) if not f.props.get("is_underground") and not any(hull.contains(f.geom.centroid) for hull in told) for q in (f.geom.buffer(2.6).difference(f.geom.buffer(-2)),) if not q.is_empty]
     if not walls or (soft < 2 and not beside):
         return
     foot = surface.rasterize(walls, g) > 0
