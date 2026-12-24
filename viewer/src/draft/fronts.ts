@@ -2,7 +2,7 @@
 // in the Cape, nothing but lawn in America, where instead a board fence closes the gap from house to house. The map draws a few of them, and those
 // stand where it has them (photocopy/garden.py and fences.py); of the others it only says whose garden it is and where the pavement ends, and the
 // custom of the country says the rest.
-import { dice, type Plot, type Shape } from './plot';
+import { dice, turn, type Plot, type Shape } from './plot';
 import { builtOf, facing, type Quad } from './quays';
 import type { Field } from './roads-field';
 import { POINT, type Kerbs } from './roads-kerbs';
@@ -39,6 +39,7 @@ const ROUND: [RegExp, Custom][] = [
   [/^(IT|ES|PT|GR|CY|MT|IL|TR|HR|ME|AL)$/, { front: [['plaster', 26], ['slats', 22], ['hedge', 18], ['stone', 10], ['both', 6], ['open', 18]], high: 1.4, side: 'hedge' }],
   [/^(PL|CZ|SK|HU|RO|BG|RS|SI|BA|MK|LT|LV|EE)$/, { front: [['slats', 40], ['hedge', 24], ['boards', 8], ['open', 28]], high: 1.35, side: 'hedge' }],
 ];
+const BEDS = /^(US|CA|AU|NZ|GB|IE|DE|NL|BE|DK|SE|NO|FI|CH|AT|FR|SG)$/, NO_BED = /retail|commercial|supermarket|shop|industrial|warehouse|garage|parking|roof|station|hangar|church|cathedral|stadium|shed|barn|kiosk|carport/;
 const HOME = /^(|house|detached|semidetached_house|residential|bungalow|farm|terrace|villa)$/;
 const STONE = 1, CONCRETE = 2, METAL = 5, WOOD = 8, BRICK = 9, PLASTER = 11, REACH = 380, N = 1024, HALF = 512, DRY = -1e5;
 const tone = (hex: string, f = 1): number[] => [1, 3, 5].map((i) => { const v = parseInt(hex.slice(i, i + 2), 16) / 255; return Math.min(255, Math.round(Math.sqrt((v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4) * f) * 255)); });
@@ -145,6 +146,32 @@ export function fronts(plot: Plot, K: Kerbs, many: number, field: Field, solid: 
         for (let a = -3; a <= 3; a++) for (let b = -3; b <= 3; b++) { const o = cell(q[0] + a, q[1] + b); if (o >= 0) mapped[o] = 1; }
       }
       done();
+    }
+  }
+
+  // ---- what is clipped along the foot of flats and offices that stand back from their street, clear of the middle, where the door is
+  if (BEDS.test(cc) && plot.living !== 'country') {
+    const trade = new Filed<[number, number]>(16);
+    for (const q of plot.map.place ?? []) if (q.kind === 1) trade.put([q.p[0][0], q.p[0][1]], q.p[0][0], q.p[0][1]);
+    for (const s of plot.map.building ?? []) {
+      const p = s.p[0];
+      if (s.kind !== 3 || Math.max(Math.abs(p[0]), Math.abs(p[1])) > 330 || NO_BED.test(`${s.props.class ?? ''} ${s.props.subtype ?? ''}`) || s.props.is_underground === true) continue;
+      const area = turn(p) / 2, way = area > 0 ? 1 : -1;
+      if (Math.abs(area) < 260 || dice(s.id, 'bed') > 0.6) continue;
+      for (let i = 0; i < p.length; i += 2) {
+        const j = (i + 2) % p.length, ex = p[j] - p[i], ez = p[j + 1] - p[i + 1], L = Math.hypot(ex, ez);
+        if (L < 7 || dice(s.id, i, 'side') > 0.7) continue;
+        const u = ex / L, v = ez / L, nx = v * way, nz = -u * way, high = 0.6 + 0.4 * dice(s.id, 'tall');
+        for (const [a, b] of [[0.7, 0.36 * L], [0.64 * L, L - 0.7]]) {
+          let run: number[][] = [];
+          for (const q of [...steps([p[i] + u * a, p[i + 1] + v * a], [p[i] + u * b, p[i + 1] + v * b], 0.6), null]) {
+            const at = q && ((d: number): [number, number] => [q[0] + nx * d, q[1] + nz * d]), o = at ? cell(...at(0.7)) : -1;
+            if (at && o >= 0 && !mapped[o] && [0.7, 1.5, 2.4, 3.4].every((d) => !solid(...at(d))) && field.read(...at(3)) > 1.4 && !trade.near(q[0], q[1], 7).some(([c, d]) => Math.hypot(c - q[0], d - q[1]) < 7)) { run.push(at(0.7)); continue; }
+            if (run.length > 3) { hedge(run, high, Math.floor(dice(s.id, i, a) * 1e6)); out.made += run.length * 0.6; }
+            run = [];
+          }
+        }
+      }
     }
   }
 

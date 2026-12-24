@@ -200,7 +200,7 @@ LOCALS = (
     L("Greenland and Svalbard", "GL SJ", (), "arctic cabin 1", "arctic cabin 2; panel slab 1", "arctic cabin 1", 0.8, most=3),
     L("Denmark's old towns", "DK", (), "half timbered 2; harled house 2; german house 2; forest cottage 1", "town of the middle 4; half timbered 1; flemish house 1", "thatched cottage 1; harled house 2; german house 2", 0.6, 7.5),
     # (three floors of ochre and cream plaster in rows between pines, and villas of wood or plaster among them)
-    L("the cities round the Baltic", "SE FI", ((59.15, 59.5, 17.7, 18.3), (57.6, 57.8, 11.8, 12.15), (55.5, 55.72, 12.9, 13.3), (60.1, 60.35, 24.6, 25.3), (59.8, 59.9, 17.55, 17.75)), "nordic timber 4; funkis villa 3; falu cottage .6", "slender house 5; nordic town 4; modern infill 1; panel slab .6", "nordic timber 2; falu cottage 1", 0.2, most=4),
+    L("the cities round the Baltic", "SE FI", ((59.15, 59.5, 17.7, 18.3), (57.6, 57.8, 11.8, 12.15), (55.5, 55.72, 12.9, 13.3), (60.1, 60.35, 24.6, 25.3), (59.8, 59.9, 17.55, 17.75)), "funkis villa 4; nordic timber 2; slender house 2; falu cottage .3", "slender house 5; nordic town 4; modern infill 1; panel slab .6", "nordic timber 2; falu cottage 1", 0.2, most=4),
     L("the Swedish country", "SE FI AX", (), "falu cottage 6; nordic timber 2", "nordic town 5; panel slab 1; modern infill 1", "falu cottage 1", 0.7, most=3),
     L("the Russian village", "RU BY", (50.0, 70.0, 27.0, 140.0), "log izba 5; german house 1", "panel slab 5; stalinka 2; log izba .5", "log izba 1", 1, most=5),
     # --- Britain and Ireland, by the stone under them
