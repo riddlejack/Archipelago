@@ -233,7 +233,7 @@ export class Street {
     await breath();
     if (kit) {
       s.people = new People(sky, kit, doc.folk ? { air: doc.folk.air, kin: doc.folk.kin, cc, year: doc.folk.year } : undefined, [...(doc.folk?.spots ?? []), ...worn.map((wear) => ({ wear }))]);
-      s.people.ground = (x, z) => s.ground(x, z, false);
+      s.stood(s.people);
       s.young = doc.folk?.kin[0]?.ages[0] ?? 0.1;
       s.group.add(s.people.group);
     }
@@ -317,12 +317,19 @@ export class Street {
   isRoad(c: number): boolean { return c === ASPHALT; }
   isPaved(c: number): boolean { return stony(c); }
 
+  /** What people have under their shoes. */
+  private stood(p: People): void {
+    const sward = (this.doc.plants?.sward ?? []) as number[][];
+    p.ground = (x, z) => this.ground(x, z, false);
+    p.turf = (x, z) => { const g = sward[this.terrain.classAt(x, z)]; return g && g[1] > 0.3 && this.lift(x, z) < 0.01 ? Math.min(0.06, g[0] * 0.7) : 0; };
+  }
+
   /** Something to ride, with somebody of that place on it. */
   async mount(kind: Car['kind']): Promise<Mount | null> {
     if (!this.people) {
       const kit = await loadKit(), f = this.doc.folk;
       this.people = new People(this.sky, kit, f ? { air: f.air, kin: f.kin, cc: (this.doc.place.cc ?? '').toUpperCase(), year: f.year } : undefined, f?.spots);
-      this.people.ground = (x, z) => this.ground(x, z, false);
+      this.stood(this.people);
       this.group.add(this.people.group);
     }
     if (!this.mounts) this.group.add((this.mounts = new Riders(this.people, this.doc)).group);

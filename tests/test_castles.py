@@ -224,3 +224,12 @@ def test_no_guessed_house_sticks_out_of_the_crown():
     assert buildings.crowned(row) == 1 and 8 < row[2].height < 12.5
     row = [job(0, 9.), job(1, 9.5), job(2, 21., num_floors=6), job(3, 9.), job(4, 10.)]
     assert buildings.crowned(row) == 0  # the map has counted its floors
+
+
+def test_what_leans_on_a_cathedral_is_no_townhouse():
+    w = _world("Dom", "attraction")
+    w.frame = SimpleNamespace(latlon=lambda x, z: (50.9413, 6.9583))
+    w.note = lambda *a: None
+    raw = [({"id": "dom", "class": "cathedral", "subtype": "religious"}, shapely.box(0, 0, 140, 60), True), ({"id": "yard"}, shapely.box(20, 60.3, 40, 70), True), ({"id": "inn", "class": "hotel"}, shapely.box(50, 60.3, 70, 70), True),
+           ({"id": "far"}, shapely.box(20, 80, 40, 90), True)]
+    assert castles.cloisters(w, raw) == 1 and raw[1][0]["range"] and "range" not in raw[2][0] and "range" not in raw[3][0]

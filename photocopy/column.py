@@ -297,6 +297,9 @@ def find(w, log=None) -> None:
     w.data["column"] = None
     sheets = [a for a in (w.data.get("ahead"), w.data.get("sheet")) if a and np.median(a["native"]) < 10]
     w.data["layered"] = max([q for a in sheets if (q := relief.layered(a["ground"], a["grid"].cell)) is not None], default=None)
+    if w.data["layered"]:  # granite and gneiss have no beds. Ice cuts shoulders at one height into a valley of them, and Milford Sound got a stair of grass
+        told = w.fact("rock")
+        w.data["layered"] *= float(np.interp(sum(((told and told.shares) or {}).get(n, 0) for n in ("granite", "gneiss")), [.45, .75], [1, 0]))
     sun = surface.passing(w.data.get("passes"), w.frame.lat, w.frame.lon)
     if (w.data["layered"] or 0) < .2 or sun is None:
         return

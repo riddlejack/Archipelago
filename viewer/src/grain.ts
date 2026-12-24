@@ -101,8 +101,10 @@ export class Grain {
   readonly eye = uniform(new Vector3(0, -1e6, 0));
   /** how much of its cracks and blocks a bed has: photographed walls have smooth beds beside rough ones (stone.ts `rough`) */
   beds: ((p: N) => N) | null = null;
+  /** metres within which all rock in view is drawn again so finely that its relief is true (near-face.ts) */
+  readonly reach = uniform(REACH);
   /** how much of the true relief there is at `p` */
-  near(p: N): N { return smoothstep(REACH, WHOLE, length(p.sub(this.eye))); }
+  near(p: N): N { return smoothstep(this.reach, this.reach.mul(WHOLE / REACH), length(p.sub(this.eye))); }
 
   /** How much each size shows where a pixel covers `foot` metres: it comes in once a fair part of it can be made out, and the one
    *  drawn larger than life stays as its broad forms alone, those that are wider than what the wall itself has. */

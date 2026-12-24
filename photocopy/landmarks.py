@@ -16,7 +16,7 @@ import shapely
 import shapely.ops
 
 from . import facades as fa
-from . import arches, castles, communes, drywall, eastern, embank, fences, gates, gothic, mosques, paifang, quays, stairs, surface
+from . import arches, castles, communes, drywall, dzong, eastern, embank, fences, gates, gothic, mosques, paifang, quays, stairs, surface
 
 
 @dataclass
@@ -131,6 +131,17 @@ def stately(p: dict, poly) -> bool:
     q = np.asarray(shapely.minimum_rotated_rectangle(poly).exterior.coords)
     a, b = sorted((np.hypot(*(q[1] - q[0])), np.hypot(*(q[2] - q[1]))))
     return A > .72 * box and b < 1.7 * a
+
+
+HALLS = re.compile(r"\w*hall(e|es|en|s)?\b|loggia|broletto|weigh ?house|\bwaag\b|rådhus|radnice|ratusz|raekoda|\bpalazzo (pubblico|vecchio|comunale)", re.I)
+
+
+def clocked(p: dict, q: dict, g, cc: str = "") -> bool:
+    """Whether the part q with the outline g is the clock tower of the building p: of a town hall, or of a market hall whose use nobody wrote down. Bruges' belfry was an office tower for want of the word."""
+    if not stately(q, g):
+        return False
+    old = cc not in NEW and p.get("class") in (None, "commercial", "retail", "museum") and p.get("subtype") in (None, "commercial", "entertainment") and "glass" not in (q.get("facade_material"), p.get("facade_material"))
+    return civic(p) or old and (bool(HALLS.search(p.get("name") or "")) or q.get("facade_material") in ("stone", "brick", "sandstone", "limestone")) and (p.get("height") or 0) < .5 * (q.get("height") or 0)
 
 
 def civic(p: dict) -> bool:
@@ -359,14 +370,14 @@ def _ring(w, raw, walls) -> list[Thing]:
                 e = np.vstack([e, e[-1:]]) / max(q.length / max(len(e), 1), .1)
                 m = np.column_stack([-e[:, 1], e[:, 0]]) / np.maximum(np.hypot(*e.T), 1e-6)[:, None]
                 foot = np.min([w.height(*(xy + m * k).T) for k in (.6, 2.0, 3.5)], 0) - .7
-                top = max(float(np.max(w.height(*(xy - m * 2.5).T))) + 1.3, float(foot.min()) + 7.0)
+                top = float(np.clip(np.max(w.height(*(xy - m * 2.5).T)) + 1.3, foot.min() + 6.0, foot.min() + 11.0))  # (where the ground climbs on behind it, the crag looks over it)
                 out.append(Thing("ward wall", q.buffer(.7, cap_style="flat"), {"line": xy, "top": round(top / .8) * .8, "foot": foot, "wall_of": name, **stone}))
         ours = [t for t in out if t.what == "ward wall" and t.props["wall_of"] == name]
         for _ in range(3):  # its top runs on: from one length to the next never more than a man's height
             for t in ours:
                 by = [q.props["top"] for q in ours if q is not t and q.poly.distance(t.poly) < 15]
                 if by:
-                    t.props["top"] = max(t.props["top"], round((max(by) - 1.6) / .8) * .8)
+                    t.props["top"] = max(t.props["top"], min(round((max(by) - 1.6) / .8) * .8, round((float(t.props["foot"].min()) + 14) / .8) * .8))
         for p in posts:
             if houses is None or not len(houses.query(shapely.Point(p), predicate="dwithin", distance=3)):
                 y = [t.props["top"] for t in out if t.what == "ward wall" and t.props["wall_of"] == name and t.poly.distance(shapely.Point(p)) < 3]
@@ -450,6 +461,8 @@ def things(w, raw) -> list[Thing]:
                 props["height"] = high = 7.0 if sum(q.length for q in walls if any(r.intersects(f.geom) and r.intersects(q) for r in runs)) > 400 else 3.2
                 if high > 5 and (c := f.geom.interpolate(.5, normalized=True) if f.geom.geom_type == "LineString" else c).within(rim) and rim.boundary.distance(c) > 14:
                     props |= dict(height=(high := 5.0), battlements=False)  # terraces and walks within the town: teeth stand on its outermost wall alone
+            if dzong.here(w):  # round a palace of Tibet: whitewashed, a dark red band under its coping, and no teeth
+                props |= dict(battlements=False, whitewashed=True)
             if high > 5 and props.get("battlements") is not False and small:
                 props["battlements"] = "brackets"
             props["wall_of"] = p.get("id")
@@ -487,7 +500,7 @@ def things(w, raw) -> list[Thing]:
         if shape.area < 0.5:
             shape = c.buffer(r, quad_segs=3)
         if what == "statue" and low < 1 and not f.name and palace is not None and palace.distance(c) < 45:  # nobody's bronze likeness stands before the Hall of Supreme Harmony
-            props = {**props, "tags": {**t, "statue": "lion"}, "direction": 180.0 if props.get("direction") is None else props["direction"]}
+            continue  # (and our lion is a lying one of the West, no guardian with a ball under its paw)
         out.append(Thing(what, shape, props))
     from . import towers
     pools = shapely.unary_union([q.poly for q in out if q.what == "fountain" and q.poly.area > 6])
@@ -589,6 +602,8 @@ def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", l
             base = replace(base, walls=("#8a4a38", "#9b5743", "#7d4637"), skin=fa.BRICK, trim=("#d3cbb9", "#c9c0ac"))
         else:
             base = replace(base, skin=fa.ASHLAR if where != "italy" else fa.BRICK, walls=base.walls if where != "italy" else ("#a8714f", "#b07a58", "#9c6a4c"))
+        if where == "low" or cc == "BE" or cc == "FR" and lat > 49.8:  # the belfries of the cloth towns, of yellow brick and pale stone
+            return Look(what, clock=True, tower="belfry"), replace(base, walls=("#b39a72", "#a98f68", "#ba9f76") if p.get("height", 0) > 60 else base.walls, accent=("#7fa592", "#86aa98", "#6f9a88"))
         return Look(what, clock=True), replace(base, accent=("#7fa592", "#86aa98", "#6f9a88"))
     if what == "mosque":
         white = where in ("greece", "balkans", "se_asia", "tropics", "s_asia")
@@ -630,6 +645,8 @@ def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", l
          "statue": replace(F, walls=("#c9c1b0",), skin=fa.ASHLAR, trim=("#d6cebd", "#cfc6b2", "#dcd5c6")) if p.get("company", 0) > 2 or p.get("marble") else replace(F, walls=("#b9b2a2", "#a59d90", "#c4bcab", "#8f8a82"), skin=fa.ASHLAR, trim=("#cfc6b2", "#d8d0be", "#5f7a6a") if where in ("italy", "iberia", "france", "greece") else ("#5f7a6a", "#4a5a50", "#3d372c", "#4b4335")), "fountain": replace(F, trim=("#cdc4b2", "#bdb5a5", "#d8d0be")), "observation": replace(F, skin=fa.CONCRETE)}.get(what)
     if p.get("fitted"):  # the walls of a castle in Japan
         f = replace(F, name=eastern.GREAT, walls=("#8f8b81",), skin=fa.RUBBLE, trim=("#97938a",), **({"accent": f.accent} if what == "terrace wall" else {}))
+    if p.get("whitewashed"):
+        f = replace(F, walls=("#e6e2d8", "#e0dbd0"), skin=fa.STUCCO, trim=("#8a857b",), accent=("#5a1f1b",))
     if f is None:  # bell towers, minarets, town walls, castle towers
         kin = "church" if what in ("bell tower", "wayside") else "mosque" if what == "minaret" else "castle"
         l, f = look(kin, {**p, "class": None}, where, 400, seed, cc, lat)
