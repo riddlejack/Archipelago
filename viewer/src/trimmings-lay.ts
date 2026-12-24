@@ -389,8 +389,11 @@ export class Layout {
       if (grand) for (const e of [-1, 1]) this.put('bracket', u + e * (dw + 0.13), head - 0.36, 0, 0.13, 0.38, 0.34, f.trim, stone, 70);
     }
     if (f.surround >= 2 && this.house(40) < 0.6) for (const e of [-1, 1]) this.put('ledge', u + e * (dw + 0.09), sill, 0, 0.17, Math.min(dh + 0.6, w.first - sill - 0.04), 0.07, f.trim, stone, 60);
-    if (this.house(41) < (!this.cc || CARRIAGE.has(this.cc) ? 0.62 : 0.14)) {
-      const two = this.house(42) < 0.35, y = sill + 1.75;
+    // a warehouse that is flats and offices now has an awning out over its steps, and a lamp on either side
+    const loft = w.face === FRONT && f.type === 0 && w.storey > 3.55 && w.floors >= 4 && (this.cc === 'US' || this.cc === 'CA') && w.L > 14;
+    if (loft && this.house(96) < 0.7) this.marquee(u, Math.max(sill + dh + 0.12, this.level(u, 1.8) + 2.5), wide + 0.5, 2.2);
+    if (loft || this.house(41) < (!this.cc || CARRIAGE.has(this.cc) ? 0.62 : 0.14)) {
+      const two = loft || this.house(42) < 0.35, y = sill + 1.75;
       for (const e of two ? [-1, 1] : [this.house(43) < 0.5 ? -1 : 1]) {
         const v = u + e * (dw + 0.36);
         if (v < 0.12 || v > w.L - 0.12) continue;
@@ -408,17 +411,23 @@ export class Layout {
     }
   }
 
+  /** An awning on poles from a door out over the pavement. False where there is no room for one. */
+  private marquee(u: number, y: number, W: number, D: number): boolean {
+    if (!this.free(u - W / 2, u + W / 2, D)) return false;
+    const c: Rgb = pick([[0.015, 0.05, 0.03], [0.02, 0.025, 0.06], [0.10, 0.012, 0.018], [0.02, 0.02, 0.022], [0.012, 0.045, 0.16]], this.house(91));
+    this.put('box', u, y, 0, W, 0.32, D, c, SKIN.plain, 130);
+    this.across('box', u, y + 0.30, D / 2, D, 0.16, W * 0.62, c, SKIN.plain, 130);
+    for (const e of [0.15 - W / 2, W / 2 - 0.15]) { const p = this.level(u + e, D - 0.12); this.put('pole', u + e, p - 0.05, D - 0.12, 0.03, y - p + 0.1, 0.03, [0.42, 0.36, 0.22], SKIN.iron, 110); }
+    return true;
+  }
+
   /** What shelters the way into a tall building: a slab on rods, or an awning on poles out over the pavement. */
   private lobby(): void {
     const { w } = this, f = w.f, zone = w.first - w.ground, many = Math.max(1, Math.floor(w.L / 4.2 + 0.5)), W = w.L / many, u = (Math.floor(many / 2) + 0.5) * W;
     if (zone < 2.9 || w.L < 5) return;
     const g = this.level(u, 1), cloth = f.type === 0 && (this.cc === 'US' || this.cc === 'CA') && this.house(90) < 0.55, y = Math.max(g + 2.55, w.first - 0.75 - (cloth ? 0.9 : 0.1));
     if (cloth) {
-      const c: Rgb = pick([[0.015, 0.05, 0.03], [0.02, 0.025, 0.06], [0.10, 0.012, 0.018], [0.02, 0.02, 0.022]], this.house(91)), D = 2.6;
-      if (!this.free(u - 1.1, u + 1.1, D)) return;
-      this.put('box', u, y, 0, 2.1, 0.32, D, c, SKIN.plain, 130);
-      this.across('box', u, y + 0.30, D / 2, D, 0.16, 1.3, c, SKIN.plain, 130);
-      for (const e of [-0.95, 0.95]) { const p = this.level(u + e, D - 0.12); this.put('pole', u + e, p - 0.05, D - 0.12, 0.03, y - p + 0.1, 0.03, [0.42, 0.36, 0.22], SKIN.iron, 110); }
+      if (!this.marquee(u, y, 2.1, 2.6)) return;
     } else {
       const wide = Math.min(w.L - 0.6, W * (this.house(92) < 0.4 ? 3 : 1) + 0.5), D = 1.5 + this.house(93) * 0.9, c: Rgb = this.house(94) < 0.5 ? mix(f.trim, [0.4, 0.39, 0.36], 0.4) : [0.06, 0.062, 0.066];
       if (!this.free(u - wide / 2, u + wide / 2, D)) return;
