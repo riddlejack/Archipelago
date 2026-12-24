@@ -34,8 +34,9 @@
     {"clear": "trees", "at": "39.166437,-86.526487", "within": 1.6, "why": "no tree stands here in 14 photos of the gates; the laser hit the gates themselves"},
     {"clear": "trees", "at": "39.166443,-86.526541", "within": 2, "why": "no tree stands here in 14 photos of the gates; the laser hit the gates themselves"},
     {"clear": "trees", "at": "39.166476,-86.526486", "within": 2, "why": "no tree stands here in 14 photos of the gates; the laser hit the gates themselves"},
-    {"clear": "trees", "at": "39.166489,-86.526541", "within": 2.6, "why": "no tree stands here in 14 photos of the gates; the laser hit the gates themselves"},
+    {"clear": "trees", "at": "39.166489,-86.526553", "within": 3.6, "why": "no tree stands here in 14 photos of the gates; the laser hit the gates themselves"},
     {"clear": "trees", "at": "39.166495,-86.526635", "within": 3, "why": "no tree stands here in 14 photos of the gates; the laser hit the gates themselves"},
+    {"clear": "trees", "at": "39.166586,-86.526622", "within": 1.5, "why": "no tree stands here in 14 photos of the gates; the laser hit the gates themselves"},
     {"clear": "trees", "at": "39.166621,-86.526556", "within": 2.6, "why": "no tree stands here in 14 photos of the gates; the laser hit the gates themselves"},
     {"thing": "Sample Gates, edge of the north lawn", "at": "39.166576,-86.526743", "instead": false, "why": "a low edge of bricks on end under limestone round the lawn beside the plaza, traced on the state's 7.5 cm aerial photo of 2026, 30 cm high by its laser", "parts": [
       {"is": "skin", "of": "stone", "colour": "#b5b1a8", "stones": 5.1, "smooth": 1, "thick": 0.085, "grid": [[[11.52, 0.804, -4.635], [10.02, 0.742, -4.626]], [[11.518, 0.804, -4.925], [10.05, 0.744, -4.916]]]},

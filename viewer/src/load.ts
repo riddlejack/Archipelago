@@ -145,6 +145,8 @@ export interface WorldDoc {
   views?: ViewDoc[];
   /** where somebody stands to look: x, z, eye height, compass bearing or null */
   stands?: [number, number, number, number | null][];
+  /** where a thing told in parts leaves nobody room to walk or stand: x, z, how wide */
+  inTheWay?: [number, number, number][];
   /** drives before houses: where cars stand on them (x, z, which way they look), and where they come to the street */
   drives?: { cars: [number, number, number][]; mouths: [number, number][] };
   /** car parks' bays: x, z, which way whoever stands there faces, and 1 where the laser met a car or -1 where nobody knows (photocopy/carparks.py) */

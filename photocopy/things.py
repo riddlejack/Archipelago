@@ -1397,6 +1397,47 @@ def instead(w) -> list[str]:
             if p.intersects(hull) and (p.intersection(hull).area > .5 * p.area or p.contains(at))]
 
 
+def in_the_way(M: K.Kit, height, cell: float = .4, most: float = 90) -> list[tuple[float, float, float]]:
+    """Where a thing leaves nobody room to walk or stand: circles (x, z, how wide) over whatever of it is between the shin and the head. What it closes in, as
+    the kerb of a flower bed does the bed, is no place to stand either, unless it is as large as a court. One larger than `most` metres is a building, which the map knows."""
+    from scipy import ndimage
+    some = [np.zeros((0, 3))]
+    if M.T:
+        P = np.asarray(M.P, float)[np.asarray(M.T)]
+        long = np.sqrt(np.maximum.reduce([((P[:, i] - P[:, i - 1]) ** 2).sum(1) for i in range(3)]))
+        for n in sorted({*(k := np.clip(np.ceil(long / cell * 1.4), 1, 256).astype(int)).tolist()}):
+            i, j = np.nonzero(np.add.outer(np.arange(n + 1), np.arange(n + 1)) <= n)
+            some.append(np.einsum("kc,tcx->tkx", np.column_stack([i, j, n - i - j]) / n, P[k == n]).reshape(-1, 3))
+    for m in M.members:
+        a, b = np.array(m[:3], float), np.array(m[4:7], float)
+        some.append(a + (b - a) * np.linspace(0, 1, 2 + int(np.linalg.norm(b - a) / cell * 1.4))[:, None])
+    q = np.concatenate(some)
+    if not len(q) or max(np.ptp(q[:, 0]), np.ptp(q[:, 2])) > most:
+        return []
+    up = q[:, 1] - height(q[:, 0], q[:, 2])
+    q = q[(up > .28) & (up < 1.75)]
+    if not len(q):
+        return []
+    x0, z0 = q[:, 0].min() - cell * 2, q[:, 2].min() - cell * 2
+    full = np.zeros((int(np.ptp(q[:, 2]) / cell) + 5, int(np.ptp(q[:, 0]) / cell) + 5), bool)
+    full[((q[:, 2] - z0) / cell).astype(int), ((q[:, 0] - x0) / cell).astype(int)] = True
+    inside, n = ndimage.label(ndimage.binary_fill_holes(full) & ~full)
+    for i in range(1, n + 1):
+        if (hole := inside == i).sum() * cell ** 2 < 60:
+            full |= hole
+    deep = ndimage.distance_transform_edt(full)
+    out, left = [], full.copy()
+    for r, c in sorted(zip(*np.nonzero(full)), key=lambda v: -deep[v]):
+        if left[r, c]:  # the widest first, and then what those leave
+            k = int(d := deep[r, c])
+            a, b = slice(max(r - k, 0), r + k + 1), slice(max(c - k, 0), c + k + 1)
+            y, x = np.ogrid[a.start - r:min(a.stop, len(full)) - r, b.start - c:min(b.stop, full.shape[1]) - c]
+            left[a, b] &= y * y + x * x > (d - .3) ** 2
+            left[r, c] = False
+            out.append((round(float(x0 + (c + .5) * cell), 1), round(float(z0 + (r + .5) * cell), 1), round(float(d) * cell * .9, 2)))
+    return out
+
+
 def stand(w, out: K.Kit) -> list[str]:
     """Put every thing on its spot, among what carries the bridges. The names of those that stand."""
     from .bundle import zone
@@ -1410,7 +1451,10 @@ def stand(w, out: K.Kit) -> list[str]:
                 continue
             parts = [{"time": now, **p} if p["is"] == "clock" else p for p in check(t["parts"])]
             if solid := [p for p in parts if not _grown(w, x, z, p)]:
-                out.join(moved(make(solid, _away(w, x, z)), float(t.get("turn", 0)), (x, _base(w, x, z), z)))
+                M = moved(make(solid, _away(w, x, z)), float(t.get("turn", 0)), (x, _base(w, x, z), z))
+                out.join(M)
+                if w.grids[0].contains(x, z, 0):
+                    w.data.setdefault("in_the_way", []).extend(in_the_way(M, w.height))
             names.append(str(t["thing"]))
             for k in sorted({p["whose"] for p in parts if p["is"] == "flag"} - _flags_here(w)):
                 w.data.setdefault("touches_wrong", []).append(f"the thing {str(t['thing'])[:40]!r}: the flag {k!r} does not belong here")

@@ -26,11 +26,11 @@ export function mum(seed: number, leaf: C3, flower: C3 | null, H: number, R: num
     const v = 1 - (i + 0.4) / n * 1.02, a = i * GOLDEN + ph, at = skin(v, a, 0.985 + r() * 0.05), face = new V((at.x / rad) * 1.05, 0.30 + 0.9 * Math.max(0, v), (at.z / rad) * 1.05).add(dirOn(r).multiplyScalar(0.24)).normalize();
     const x = new V(1, 0, 0.02).cross(face).normalize().applyAxisAngle(face, r() * 6.283), z = face.clone().cross(x), l = size * (0.80 + r() * 0.42), age = r();
     // a few are past their best, a few not yet open; and those low down stand in the shade of the rest
-    const own = scale(age < 0.10 ? mixed(hue, [.10, .065, .035], 0.35 + r() * 0.25) : hue, tone * (0.86 + r() * 0.26), gauss(r) * 0.05), sky = 0.34 + 0.66 * Math.min(1, Math.max(0, v) * 1.5 + 0.12), rank = 0.03 + ((i * 0.7549) % 1) * 0.30; // they stay long: a dome with half its flowers gone is a cabbage
+    const own = scale(age < 0.10 ? mixed(hue, [.10, .065, .035], 0.35 + r() * 0.25) : hue, tone * (0.86 + r() * 0.26), gauss(r) * 0.05), sky = 0.34 + 0.66 * Math.min(1, Math.max(0, v) * 1.5 + 0.12), lot = (i * 0.7549) % 1, rank = lot < 0.72 ? 0 : 0.05 + (lot - 0.72) * 1.1; // most are the body of it: they stay, and never grow into flowers as large as a hand: a dome with half its flowers gone is a cabbage
     g.group(rank, at);
     disc(g, at, x, z, l, face, scale(own, 0.86), sky);
     const y = x.clone().applyAxisAngle(face, 0.5 + r());
-    g.group(rank + 0.34, at);
+    g.group(lot * 0.5 + 0.12, at);
     disc(g, at.addScaledVector(face, l * 0.24), y, face.clone().cross(y), l * 0.62, face, own, Math.min(1, sky * 1.08));
   }
   // the leaves: small, notched, a skirt of them round its foot, and here and there one between two flowers

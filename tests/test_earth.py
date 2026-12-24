@@ -314,3 +314,19 @@ def test_two_old_trees_may_stand_a_stride_apart():
     assert not earth.same(tree, beside)
     assert earth.same(tree, {**tree, "at": "39.166449,-86.526503", "height": 9})  # the same trunk, measured again
     assert earth.same({**tree, "height": 1.2}, {**beside, "height": 1.2})  # but of flowers so close one is enough
+
+
+def test_nobody_stands_in_a_flower_bed_nor_through_a_wall():
+    import numpy as np
+    from photocopy import kit
+    flat = lambda x, z: np.zeros(np.shape(x))
+    edge = lambda a, b: {"is": "block", "of": "stone", "colour": "#998877", "size": [a, .45, b]}
+    bed = things.make([{**edge(6, .3), "at": [0, 0, -2]}, {**edge(6, .3), "at": [0, 0, 2]}, {**edge(.3, 4), "at": [-3, 0, 0]}, {**edge(.3, 4), "at": [3, 0, 0]}])
+    full = lambda o, x, z: any((x - a) ** 2 + (z - b) ** 2 < r * r for a, b, r in o)
+    o = things.in_the_way(bed, flat)
+    assert full(o, 0, 0) and full(o, 2, 1) and full(o, -3, 0) and not full(o, 4, 0) and len(o) < 60
+    arch = things.make([{**edge(1, 1), "size": [1, 3, 1], "at": [-2, 0, 0]}, {**edge(1, 1), "size": [1, 3, 1], "at": [2, 0, 0]}, {**edge(1, 1), "size": [5, 1, 1], "at": [0, 2.6, 0]}])
+    o = things.in_the_way(arch, flat)
+    assert full(o, 2, 0) and not full(o, 0, 0)  # one walks under it
+    assert things.in_the_way(things.make([{**edge(5, 5), "size": [5, .1, 5]}]), flat) == []  # and over a floor
+    assert things.in_the_way(kit.Kit(), flat) == []

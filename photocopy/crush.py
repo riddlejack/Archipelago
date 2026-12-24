@@ -55,6 +55,8 @@ PLACES = """
 36.1707,-115.1430 150 4200 .18 nights|Fremont Street
 34.1017,-118.3405 110 2800 .18 sights|Hollywood Boulevard
 29.9545,-90.0690>29.9605,-90.0630 25 4000 .12 nights|Bourbon Street
+39.16654,-86.52703>39.16651,-86.52592 12 900 .004 shops|the Sample Gates
+39.16660,-86.5340>39.16656,-86.52745 10 600 .004 shops|Kirkwood Avenue
 36.1622,-86.7745>36.1600,-86.7785 30 4500 .06 nights|Lower Broadway
 42.3600,-71.0545 80 2500 .14 sights|Quincy Market
 47.6090,-122.3420 80 3400 .10 sights|Pike Place

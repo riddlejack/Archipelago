@@ -344,6 +344,8 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
         doc["era"] = year
     doc["views"] = w.data.get("views") or []
     doc["stands"] = w.data.get("stands") or []
+    if w.data.get("in_the_way"):  # where a thing told in parts leaves nobody room (things.py)
+        doc["inTheWay"] = w.data["in_the_way"]
     if (bays := w.data.get("bays")) is not None and len(bays := bays[bays[:, 3] != 0]):  # those that stood empty need nobody
         doc["bays"] = [[round(float(x), 2), round(float(z), 2), round(float(a), 3), int(f)] for x, z, a, f in bays]
     doc["weather"] = w.data.get("weather")
