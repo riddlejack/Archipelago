@@ -97,7 +97,7 @@ Whole kinds of building that stand in many places have words of their own:
 
 and stuffs: "marble" (slabs rubbed smooth, pale or red; `stones` a course's height, 2.5 more for joints laid in black), "inlay" (writing, vines or a
 cresting let into it), "lattice" (a pierced marble screen) and "carved" (stone cut all over in low relief) "weathered" (cut stone black with lichen, as in wet heat), "lit" (glass or paper with lamps behind it: its own colour by day, and it shines after sunset) and "soil" (dug earth or bark in a bed; its colour
-is that of the earth).
+is that of the earth). A `skin` or a `slot` of "cliff" is no built thing: it joins the cliffs there, and has their stone, blocks and beds (livingrock.py).
 """
 
 from __future__ import annotations
@@ -124,6 +124,7 @@ from . import slot
 from . import sphinx
 from . import heaven, teocalli, theatre
 from . import kit as K
+from . import livingrock
 from . import mughal
 from . import necropolis
 from . import ornament as o
@@ -132,7 +133,7 @@ from . import towers
 from .buildings import BLANK, TRIM, triangles
 
 STUFF = {"rock": K.ROCK, "stone": K.STONE, "concrete": K.CONCRETE, "plate": K.PLATE, "slate": K.SLATE, "metal": K.METAL, "gold": K.GOLD, "glass": K.PANE, "wood": K.WOOD, "brick": K.BRICK, "rubble": K.RUBBLE,
-         "plaster": K.PLASTER, "tile": K.TILE, "glazing": K.GLAZING, "storeys": K.STOREYS, "precast": K.PRECAST, "mirror": K.MIRROR, "steel": K.STEEL, "marble": K.MARBLE, "inlay": K.INLAY, "lattice": K.JALI, "carved": K.CARVED, "weathered": K.LICHEN, "soil": K.SOIL, "lit": K.LIT}  # painted walls, rows of roof tiles, the glass skin of an office tower, a wall of it with rows of windows, smooth panels of concrete or sawn stone, steel polished or brushed (`stones` is how far one pane, tile or window is from the next)
+         "plaster": K.PLASTER, "tile": K.TILE, "glazing": K.GLAZING, "storeys": K.STOREYS, "precast": K.PRECAST, "mirror": K.MIRROR, "steel": K.STEEL, "marble": K.MARBLE, "inlay": K.INLAY, "lattice": K.JALI, "carved": K.CARVED, "weathered": K.LICHEN, "soil": K.SOIL, "lit": K.LIT, "cliff": K.ROCK}  # painted walls, rows of roof tiles, the glass skin of an office tower, a wall of it with rows of windows, smooth panels of concrete or sawn stone, steel polished or brushed (`stones` is how far one pane, tile or window is from the next)
 SORTS = {"box": K.BOX, "laced": K.LACED, "open": K.OPEN, "rolled": K.ROLLED, "rope": K.ROPE, "cable": K.CABLE, "rod": K.ROD, "plank": K.PLANK, "rail": K.RAIL, "net": K.NET, "fence": K.FENCE}
 STONES = {K.ROCK: .5, K.STONE: .6, K.RUBBLE: .35, K.GLAZING: 1.5, K.STOREYS: 3.0, K.TILE: .24, K.PRECAST: 2.4, K.MARBLE: .8, K.INLAY: 2.8, K.JALI: .2, K.CARVED: 1.0, K.LICHEN: .55}
 UNRIVETED = (*STONES, K.CONCRETE, K.SLATE, K.WOOD, K.BRICK, K.PLASTER, K.SOIL, K.LIT)
@@ -571,8 +572,8 @@ def _loft(M, p: dict) -> None:
             M.level([(q[0], q[2]) for q in P[i]], float(R[i, 0]), BLANK, up=over)
 
 
-def _sheet(M, p: dict) -> None:
-    """A smooth sheet through a grid of points. Its normals are the curve's own, and run on over the seam and over a tip."""
+def sheet(p: dict) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """A smooth sheet through a grid of points, those normals, and how far along and across it each point lies. The normals are the curve's own, and run on over the seam and over a tip."""
     from scipy.interpolate import CubicSpline
     G, k, closed = np.array(p["grid"], float), int(p.get("smooth", 4)), bool(p.get("closed"))
     if closed:
@@ -592,7 +593,12 @@ def _sheet(M, p: dict) -> None:
             N[i] = q / max(np.linalg.norm(q), 1e-9)
     far = np.linalg.norm(np.diff(P, axis=1), axis=2).sum(1).argmax()
     U = np.stack(np.broadcast_arrays(np.concatenate([[0], np.linalg.norm(np.diff(P[far], axis=0), axis=1).cumsum()])[None], np.concatenate([[0], np.linalg.norm(np.diff(P.mean(1), axis=0), axis=1).cumsum()])[:, None]), 2)
-    if closed:
+    return P, N, U
+
+
+def _sheet(M, p: dict) -> None:
+    P, N, U = sheet(p)
+    if p.get("closed"):
         if float((N * (P - P.mean(1, keepdims=True))).sum()) < 0:
             P, N, U = P[:, ::-1], -N[:, ::-1], U[:, ::-1]
         o.sheet(M, P, N, BLANK, U)
@@ -1879,7 +1885,7 @@ def stand(w, out: K.Kit) -> list[str]:
                 continue
             parts = [{"time": now, **p} if p["is"] == "clock" else p for p in check(t["parts"])]
             turn, spot = float(t.get("turn", 0)), (x, _base(w, x, z), z)
-            told = [p for p in parts if not _grown(w, x, z, p)]
+            told = [p for p in parts if not _grown(w, x, z, p) and not (w.data.get("livingrock") and livingrock.its(p))]
             M = moved(make(told, _away(w, x, z)), turn, spot) if told else K.Kit()
             out.join(M)
             if w.grids[0].contains(x, z, 0):
