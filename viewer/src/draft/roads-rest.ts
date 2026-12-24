@@ -178,7 +178,7 @@ export function rest(k: Kerbs, bare: Way[], habit: Habit, sq: { at: number[]; in
   }
   // a pavement goes on level where it meets some of this
   for (const [, , , , o] of spots) if (o >= 0 && k.p[o + 7] < 0.5) {
-    const at = (d: number): [number, number] => [k.p[o] + k.p[o + 2] * (k.p[o + 4] + d), k.p[o + 1] + k.p[o + 3] * (k.p[o + 4] + d)], by_ = [0.3, 0.6, 0.9].some((d) => { const q = cell(...at(d)); return q >= 0 && yard(q); });
+    const at = (d: number): [number, number] => [k.p[o] + k.p[o + 2] * (k.p[o + 4] + d), k.p[o + 1] + k.p[o + 3] * (k.p[o + 4] + d)], by_ = [0.3, 0.6, 0.9, 1.2].some((d) => { const q = cell(...at(d)); return q >= 0 && (yard(q) || (all[q] > 0.5 && !solid[q] && !walk[q])); });
     if (by_ && level(...at(0.1)) > 0.8) k.p[o + 7] = 2; // (the squares of the yard end in teeth: one that is a hand short left a bright edge standing there)
   }
   // (what is left of a paved square outside the edge that was cut is ground like that beside it: it lay there as a rim of torn stones)

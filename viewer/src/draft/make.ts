@@ -129,7 +129,9 @@ function chosen(views: NonNullable<WorldDoc['views']>, trunks: number[][], plot:
     const drowned = (s: number): boolean => !!plot.shore?.wet[Math.floor(v.z + uz * s + 512) * 1024 + Math.floor(v.x + ux * s + 512)] || plot.ground(v.x + ux * s, v.z + uz * s) < v.y - 1.62 - 0.4 - Math.abs(s) * 0.25;
     // (a lamp post three steps before the middle cuts the picture in two)
     const cut = (s: number): number => posts.reduce((sum, [x, z]) => { const dx = x - v.x - ux * s, dz = z - v.z - uz * s, f = dx * ux + dz * uz; return f > -0.5 && f < 11 ? sum + (0.9 * Math.max(0, 1 - Math.abs(dx * uz - dz * ux) / (0.6 * Math.max(f, 1)))) / Math.max(1.5, f) : sum; }, 0);
-    const spoilt = (s: number): number => shut(s) + cut(s) + 4 * walls({ ...v, x: v.x + ux * s, z: v.z + uz * s });
+    // (nor does a young tree stand there, right before the houses one came to see)
+    const sapling = (s: number): number => trunks.reduce((sum, [x, z, , r, h]) => { const dx = x - v.x - ux * s, dz = z - v.z - uz * s, f = dx * ux + dz * uz; return f > 1 && f < 15 && r < 2.5 && h < 9 ? sum + 2.2 * Math.max(0, 1 - Math.abs(dx * uz - dz * ux) / (0.36 * f)) / Math.max(4, f) : sum; }, 0);
+    const spoilt = (s: number): number => shut(s) + cut(s) + sapling(s) + 4 * walls({ ...v, x: v.x + ux * s, z: v.z + uz * s });
     let best = 0, least = spoilt(0);
     for (let i = 2; i <= 36 && least > 0.03; i++) { const s = (i % 2 ? -0.25 : 0.5) * i, q = drowned(s) ? 99 : spoilt(s) + Math.abs(s) * 0.004; if (q < least - 0.02) { least = q; best = s; } }
     const at = (s: number): typeof v => { const x = v.x + ux * s, z = v.z + uz * s; return s ? { ...v, x: +x.toFixed(2), z: +z.toFixed(2), y: +(plot.ground(x, z) + 1.62).toFixed(2) } : v; };
@@ -198,7 +200,7 @@ function chosen(views: NonNullable<WorldDoc['views']>, trunks: number[][], plot:
   const shopping = held.some((q) => sight(q.v).street > 0.15);
   const seen = (v: Parameters<typeof sight>[0], life: number): number => {
     const s = sight(v);
-    return 4 * Math.min(0.5, s.built) + 5 * Math.min(0.35, s.shops) - 3.4 * Math.max(0, s.shade - 0.5) - (life ? 0 : 0.4) - (life ? 2.2 * Math.max(0, s.bare - 0.62) : 2.5 * Math.max(0, s.bare - 0.55))
+    return 4 * Math.min(0.5, s.built) + 5 * Math.min(0.35, s.shops) - 3.4 * Math.max(0, s.shade - 0.5) - (life ? 0 : 0.4) - (life ? 3 * Math.max(0, s.bare - 0.62) : 2.5 * Math.max(0, s.bare - 0.55))
       + 4 * Math.min(0.3, s.street) + 0.7 * cars(v) * Math.min(1, s.built / 0.2) - 3.5 * Math.max(0, s.blank - 0.05) - (shopping ? 0.8 * Math.max(0, 1 - s.street / 0.1) : 0) - 2 * Math.max(0, crowns(v) - 0.35) + 2.2 * known(v) - (island(v) ? 2 : 0) - (crossed(v) ? 0.6 : 0);
   };
   const worth = (q: { v: (typeof views)[0]; least: number }): number => { const l = sight(q.v).street > 0.35 ? Math.max(0.95, life(q.v)) : life(q.v); /* (people come wherever the first views look along shops: greeting in crowds.ts) */ return (q.v.score ?? 0) - 3 * q.least + l + seen(q.v, l) + (moored(q.v) ? 1.8 * Math.min(1, sight(q.v).built / 0.18) : 0); };
