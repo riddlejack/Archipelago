@@ -18,7 +18,7 @@
 // at 18 to 25 ms a frame on a MacBook that way (2026-12-24), as sharp as could be and never smooth. The first spell after a step is not judged: the picture is built anew in it. `?govern=down` is the old rule, `?pixels=1.2` holds it at that many a side. tests/govern.mjs
 // tries it on imitated computers.
 
-const SPELL = 0.7, WAITED = 2.5, LATE = 18, GOOD = 17.2, PAYS = 0.86, FREE = 1.05, SUM = 1.12, HOLD = 15, LONGEST = 600;
+const SPELL = 0.7, WAITED = 2.5, LATE = 18, GOOD = 17.2, PAYS = 0.86, FREE = 1.05, SUM = 1.12, HOLD = 15, LONGEST = 600, SUDDEN = 1.6;
 
 export class Governor {
   private readonly each: number[] = [];
@@ -42,8 +42,11 @@ export class Governor {
   private trying: { ratio: number; ms: number } | null = null;
   private next = 0;
   private pause = 6;
-  /** more than this was too much, until then */
-  private top = { ratio: 9, until: 0, wait: 40 };
+  /** more than this was too much, until then: not long at first, for much is late only while the place is still opening */
+  private top = { ratio: 9, until: 0, wait: 12 };
+  /** what a frame took in the last spell, and whether the one after it was far worse */
+  private before = 1e9;
+  private sudden = false;
 
   /** pixels a CSS pixel, a side */
   ratio: number;
@@ -72,6 +75,10 @@ export class Governor {
   }
 
   private judge(ms: number): void {
+    // one spell far worse than the last is something being made, or another program: only when the next is as bad it is a matter of pixels
+    if (ms > LATE && ms > this.before * SUDDEN && !this.sudden) { this.sudden = true; return; }
+    this.sudden = false;
+    this.before = ms;
     const { lo, hi, now } = this, T = this.trying, D = this.doubt;
     this.doubt = null;
     if (D && ms > LATE && D.ms < ms * PAYS) { this.ratio = D.ratio; this.let = D.ms; this.next = now; this.pause = 6; return; }

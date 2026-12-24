@@ -57,4 +57,9 @@ for (const [place, page, fixed, each] of [['Times Square', 9, 8, 3.2], ['the Sam
   e = live(place, { page, fixed, each, flow: true, hitch: 0.003, seconds: 120 });
   is(`${place}: hardly a beat in twenty is missed`, e.fps > 56.5 && e.ratio > 1, e);
 }
-console.log(`govern: ${good} of 16`);
+// and as it was measured there the same day, in a window of 2056 by 1147 on its screen of 120 hertz: busy for the first ten seconds, and once at a stand for one
+for (const [place, page, fixed, each, least, seconds] of [['Times Square at 120 Hz', 9, 9.4, 8.4, 0.82, 45], ['Nairobi at 120 Hz', 8, 8, 6, 1, 60]]) {
+  const e = live(place, { hz: 120, start: 1, page, fixed, each, flow: true, hitch: 0.003, seconds, change: [{ at: 0, fixed: fixed + 4 }, { at: 5.5, page: 100 }, { at: 6.4, page }, { at: 10, fixed }] });
+  is(`${place}: sixty frames, and no softer than they need`, e.fps > 57 && e.ratio > least, e);
+}
+console.log(`govern: ${good} of 18`);
