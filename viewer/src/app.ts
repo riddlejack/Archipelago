@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { landAbout } from './rock-light';
+import { tellCopies } from './by-copies';
 import { castPlainly, dropColours, sendOnce, steadyCasters } from './casters';
 import { onlySeen } from './houses-seen';
 import { pass, renderOutput, screenUV, time, uniform, vec4 } from './nodes';
@@ -188,6 +189,7 @@ export class App {
     sentAfter((this.renderer.backend as unknown as { device?: unknown }).device);
     this.parcels = inParcels((this.renderer.backend as unknown as { device?: unknown }).device);
     plainMips(this.renderer);
+    tellCopies(this.renderer);
     onlySeen(this.renderer, (c) => (c === this.camera && this.terrain.hiding ? this.terrain.horizon : null));
     const kept = () => (this.sky.sun as { kept?: KeptSunShadow }).kept;
     this.shaders = new SideBySide(this.renderer, this.scene, () => { kept()?.forget(); this.hollow?.forget(); this.temporal?.reset(); }, () => { kept()?.stale(); this.hollow?.again(); });
