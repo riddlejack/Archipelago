@@ -270,6 +270,9 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
   const part = floor(vU.w.add(0.5)), q = vP.xyz, sky = vN.w, inside = level < 2 ? frontFacing.not() : float(0).greaterThan(1), ao = (level < 2 ? select(inside, max(vP.w, 0.75), vP.w) : vP.w).mul(sky), is = (k: number) => part.equal(k);
   const rough = property('float', 'oR'), slope = property('vec2', 'oS'), worn = property('vec3', 'oC'), kinds = property('vec3', 'oK');
 
+  // what throws a robe's shadow has far fewer points than the robe: in a steep fold its corners would lie before the cloth and darken it in steps
+  if (level < 2) mat.receivedShadowPositionNode = positionWorld.add(normalize(vN.xyz).mul(select(is(Part.DRAPE).or(is(Part.SKIRT)).and(inside.not()), float(0.05), float(0)))) as never;
+
   mat.colorNode = Fn(() => {
     const lC = l(2).toVar(), lE = l(4).toVar(), lF = l(5).toVar(), lG = l(6).toVar(), lH = l(7).toVar(), foot = floor(l(11).z).toVar();
     const facing = dot(normalize(vN.xyz), normalize(cameraPosition.sub(positionWorld))).clamp(0, 1).toVar();
