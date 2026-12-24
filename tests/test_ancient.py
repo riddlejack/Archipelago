@@ -316,15 +316,16 @@ def _maya():
 def test_a_temple_of_the_maya_is_a_stepped_pyramid_whose_stairs_come_down_to_the_square():
     from photocopy import teocalli
     w, old = _maya()
-    assert teocalli.take(w, "GT", old) == old
-    assert [f.props["id"] for f in w.data["near"]["building"]] == ["mound", "church", "h"] and "stepped pyramids" in w.said
+    assert teocalli.take(w, "GT", old) == []
+    assert [f.props["id"] for f in w.data["near"]["building"]] == ["church", "h"] and "stepped pyramids" in w.said
+    assert [q["kind"] for q in w.data["tombs"]] == ["teocalli", "stage"] and necropolis.dug(w) == []
     parts, turn, middle = teocalli.told(w, w.data["tombs"][0])
     M = things.moved(things.make(things.check(parts)), turn, (middle[0], 0, middle[1]))
     P = np.asarray(M.P)
     assert abs(P[:, 1].max() - 47) < .5 and 25 < parts[0]["tall"] < 35  # up to the comb on its roof
     assert P[:, 0].min() < 39.5 and P[:, 0].max() < 80.5  # the stairs stand out to the west
     out = kit.Kit()
-    assert necropolis.stand(w, out) == 1
+    assert necropolis.stand(w, out) == 2
     (v, x, z, yaw, *_, name), = necropolis.views(w, 380)
     assert v > 5 and x < 30 and name == "Temple of the Great Jaguar"
 
