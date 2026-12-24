@@ -155,15 +155,39 @@ def moor(w) -> None:
     paved = surface.rasterize([(q, 1) for q in quay], g) > 0 if quay else np.zeros_like(wet)
     paved |= dry * g.cell < 16
     hard = wide & ring & town & paved & clear & (dry * g.cell < 38) & (ndimage.distance_transform_edt(~roofs) * g.cell < 26) & (over > .3) & (over < 9) & (shut[back[0], back[1]] > .55)
-    # by the edge of the paving, where people leave a way through
-    edge = ndimage.distance_transform_edt(paved & ~roofs) * g.cell
-    i, j = np.nonzero(hard & (edge > 1.0))
-    for k in _spread(x[i, j], z[i, j], 3.4, MOST // 3, had, rng):
-        a, b = i[k], j[k]
-        gy, gx_ = np.gradient(edge[max(a - 3, 0):a + 4, max(b - 3, 0):b + 4])
-        turn = math.atan2(float(gy.mean()), float(gx_.mean())) + rng.normal(0, .14) + rng.choice([0, math.pi])
-        boats.append(dict(at=(float(x[a, b]), float(ground[a, b]), float(z[a, b])), way=(math.cos(turn), math.sin(turn)), long=float(rng.uniform(3.8, 5.4)), ashore=True, look=int(rng.integers(1 << 30)), kind=kind,
-                          pitch=float(np.clip(gx[a, b] * math.cos(turn) + gz[a, b] * math.sin(turn), -.15, .15))))
+    # drawn up side by side, all their bows to the water, in rows that keep one distance from it, as far from walls as the place lets them
+    reach = ndimage.gaussian_filter(dry * g.cell, 1.2 / g.cell)
+    zz, xx = np.gradient(reach, g.cell)
+    room = ndimage.distance_transform_edt(hard) * g.cell
+    i, j = np.nonzero(hard & (room > 1.2) & (reach > 2.6))
+    order = np.argsort(np.hypot(reach[i, j] - 5.0, 0) + rng.uniform(0, 5, len(i)))
+    left = MOST // 2
+    for k in order:
+        if left <= 0:
+            break
+        a, b = int(i[k]), int(j[k])
+        keep, row, need = float(reach[a, b]), [], int(rng.integers(4, 9))
+        for way in (1, -1):
+            px, pz = float(x[a, b]), float(z[a, b])
+            while len(row) < need:
+                r, c = (int(round(float(v))) for v in g.rc(px, pz))
+                if not (0 <= r < hard.shape[0] and 0 <= c < hard.shape[1]) or not hard[r, c] or abs(reach[r, c] - keep) > .9 or any(math.hypot(px - u, pz - v) < 3.2 for u, v in had):
+                    break
+                n = np.array([xx[r, c], zz[r, c]]) / max(math.hypot(xx[r, c], zz[r, c]), 1e-6)
+                if row and way < 0 and px == float(x[a, b]) and pz == float(z[a, b]):
+                    pass  # the one it grew from is in it already
+                else:
+                    row.append((px, pz, n, r, c))
+                step = rng.uniform(2.35, 2.75)
+                px, pz = px - n[1] * step * way + n[0] * (keep - reach[r, c]), pz + n[0] * step * way + n[1] * (keep - reach[r, c])
+        if len(row) < 3 and room.max() > 1.2 and rng.random() < .8:
+            continue
+        for px, pz, n, r, c in row[:left]:
+            had.append((px, pz))
+            turn = math.atan2(-n[1], -n[0]) + rng.normal(0, .05)
+            boats.append(dict(at=(px, float(ground[r, c]), pz), way=(math.cos(turn), math.sin(turn)), long=float(rng.uniform(3.7, 5.6)), ashore=True, look=int(rng.integers(1 << 30)), kind=kind,
+                              pitch=float(np.clip(gx[r, c] * math.cos(turn) + gz[r, c] * math.sin(turn), -.15, .15))))
+        left -= len(row)
     if sum(b["ashore"] for b in boats) > 7:  # where there is a hard to draw them up on, few are left in the water
         few = [b for b in boats if not b["ashore"]][:5]
         boats = few + [b for b in boats if b["ashore"]]
