@@ -392,7 +392,7 @@ export class Layout {
     const { w } = this, f = w.f, door = this.level(u, 0.35);
     if (top - door < 0.11) return;
     const rich = top - door > 0.7, deep = rich ? 1.0 : 0.42, wide = half + (rich ? 0.12 : 0.05), brown = f.skin === 19 || f.skin === 16;
-    const c: Rgb = brown && light(f.wall) < 0.2 ? mix(f.wall, f.trim, 0.5) : [0.42, 0.40, 0.36], R = 110;
+    const c: Rgb = brown && light(f.wall) < 0.2 ? mix(f.wall, f.trim, 0.5) : [0.42, 0.40, 0.36], R = rich ? 340 : 110; // a tall flight tells from across a harbor
     const walk = (u1: number, o1: number, run: number, way: number, least = 1): { m: number; rise: number } => {
       // risers enough that none is too high, counted where the last one lands
       let m = least, h = 0;
