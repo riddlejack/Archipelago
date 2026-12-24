@@ -305,10 +305,10 @@ tree("Aleppo pine", "Pinus halepensis", "pine", 14, 5.8, .28, "#707c4a", "#a0968
      needle=dict(many=110, long=.42, wide=.0045, open=1.25, lie="tuft", bare=.5, twig=.009, droop=.2),
      twigs=T(8, .42, .9, sub=1, bare=.6, clear=.4, end=2, droop=.6, crook=.2, angle=.7, **{"from": .3}), through=.25, limbs=7, droop=.1, lean=.05, scan="pine", heads=.25, flat=.55,
      leafy=3)
-tree("stone pine", "Pinus pinea", "umbrella", 17, 7.4, .36, "#657341", "#8d6f52", ("#80604f", "#241813"), ("Pinus pinea*", "Pinus nigra pallasiana", "Pinus heldreichii"),
+tree("stone pine", "Pinus pinea", "umbrella", 17, 7.4, .36, "#5e7545", "#8d6f52", ("#80604f", "#241813"), ("Pinus pinea*", "Pinus nigra pallasiana", "Pinus heldreichii"),
      base=.45, leader=.02, uneven=.6, climb=.3, wild=.26, layer=.1, crown=[(0, 0), (.42, 0), (.46, .5), (.54, .86), (.63, 1), (.78, .92), (.9, .66), (.97, .36), (1, .12)], sprays=2500,
      spray=.95, loose=.65, lift=.95, long=.22, open=.7, hang=-.2, thick=.006, needle=dict(many=130, long=.54, wide=.006, open=1.15, lie="tuft", bare=.4, twig=.013),
-     twigs=T(9, .42, .9, sub=1, bare=.55, clear=.4, end=2), skin=2, through=.2, fork=.85, limbs=6, crook=.026, lean=.11, tufts=58, gather=.5, scan="pine", hollow=.34, heads=.25, leafy=2.5,
+     twigs=T(9, .42, .9, sub=1, bare=.55, clear=.4, end=2), skin=2, through=.2, fork=.85, limbs=6, crook=.026, lean=.11, tufts=58, gather=.64, scan="pine", hollow=.34, heads=.25, leafy=2.5,
      stretch=1.7, broad=1.2, elbow=.6, spokes=[5, .92, .6, .32])
 tree("ponderosa pine", "Pinus ponderosa", "pine", 30, 6.4, .48, "#66774f", "#745844", ("#b08468", "#2c1f1a"), ("Pinus jeffreyi", "Pinus nigra*", "Pinus taeda", "Pinus palustris", "Pinus elliottii*", "Pinus massoniana", "Pinus kesiya*", "Pinus merkusii", "Pinus caribaea*", "Pinus oocarpa", "Pinus *"),
      base=.22, leader=.94, uneven=.5, climb=.0, wild=.2, sprays=2800, spray=1.1, loose=.7, lift=.5, tufts=120, gather=.72, flat=.9, leafy=3,
@@ -448,9 +448,9 @@ def like(of: str, name: str, latin: str, look: str, h: float, r: float, trunk: f
     SPECIES[latin.lower().replace(" x ", " ").replace(" ", "-")] = {q: v for q, v in base.items() if v is not None}
 
 
-# The columns of a formal garden: the shears keep them as tall as a gardener's ladder, as wide at the shoulder as at the hip, and blunt.
-like("cupressus-sempervirens", "clipped cypress", "Cupressus sempervirens clipped", "cypress", 3.6, .48, .045, "#4d6540", ("#7a6d61", "#38302a"), base=.04, uneven=.22, limbs=60, sprays=2600, spray=.28, cut=.09,
-     crown=[(0, .50), (.05, .72), (.18, .92), (.45, 1), (.8, 1), (.93, .95), (.98, .88), (1, .8)], lean=.02)
+# The columns of a formal garden: the shears keep them as tall as a gardener's ladder, widest near the grass, drawn in to a small round top, with a close skin.
+like("cupressus-sempervirens", "clipped cypress", "Cupressus sempervirens clipped", "cypress", 3.6, .39, .045, "#4d6540", ("#7a6d61", "#38302a"), base=.012, uneven=.09, limbs=60, sprays=2800, spray=.145, cut=.03,
+     crown=[(0, .76), (.03, .88), (.10, .97), (.18, 1), (.45, .95), (.70, .85), (.87, .73), (.94, .62), (.98, .45), (1, .2)], lean=.02)
 
 PALE_OAK = ("#8f3f2c", "#a0552f", "#7c3a30")
 # North America
