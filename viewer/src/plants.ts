@@ -184,6 +184,7 @@ export class Plants {
   /** how far off the brush that shows furthest is still drawn */
   private afar = 0;
   private sown = 0;
+  private sowing = 0;
   private late = false;
   /** how much sooner than usual plants thin, so that a thicket costs no more than a meadow */
   private readonly strain = uniform(1).setGroup(renderGroup);
@@ -420,16 +421,17 @@ export class Plants {
         if (short && cut < 0.12 && this.sparse < 1 && ((a * 977) % 1) > this.sparse) continue;
         const gale = K.bush ? g.blown(x, z) : 0, per = c < 0 ? 0 : gale && g.wind!.scrub && (c === GRASS || c === SOIL) ? Math.max(K.per[c], K.per[SCRUB] * Math.min(1, 1.5 * gale)) : K.per[c];
         if (c < 0 || !per || g.built(x, z) || (c === SAND && g.beach(x, z)) || (K.bush && g.mark(x, z) === OPEN) || (short && g.mark(x, z) > 0)) continue;
-        const w = g.nearWater(x, z);
+        const w = K.wet ? g.nearWater(x, z) : 0;
         if (K.form === 'reed' && stony(x, z)) continue; // they need mud
         if (K.form === 'reed' && (s * 7.3) % 1 < 0.7 && kept(x, z)) continue; // and where a lawn is mown down to the water most of them are cut with it
-        if (K.wet ? w < K.wet[0] || w > K.wet[1] || (K.flow[1] < 99 && (g.runs(x, z) > K.flow[1] || g.runs(x, z) < K.flow[0])) : w < 0.6) continue;
+        if (K.wet ? w < K.wet[0] || w > K.wet[1] || (K.flow[1] < 99 && (g.runs(x, z) > K.flow[1] || g.runs(x, z) < K.flow[0])) : false) continue;
         const d = drifts(x / (K.drift ? 8 : 13), z / (K.drift ? 8 : 13), K.seed), t = Math.min(1, Math.max(0, (d - 0.5) / 0.22));
         const like = K.closed ? stand(x, z, K.seed) : K.drift ? (1 - K.drift) * 0.4 + t * t * (3 - 2 * t) * K.drift * fields(x, z, K.seed) : K.form === 'litter' ? 0.5 + d : K.dry ? 0.55 + 1.05 * t : 0.10 + 1.5 * t; // (brush of dry country keeps its distance from its like, and is everywhere)
         // young willow comes in as the bar settles; brush stands thickest where the picture from above is darkest
         const more = K.fed ? Math.min(1, Math.max(0, (g.feed(x, z) - K.fed[0]) / (K.fed[1] - K.fed[0]))) ** 0.7 * (K.per[c] === K.most ? 1 : 0.6) : c === GRAVEL && K.bush && !K.wet ? Math.min(1, Math.max(0, (g.feed(x, z) - 0.7) * 3)) : K.seen || MATS.includes(K.form) ? g.shade(x, z) : K.form === 'twigs' || K.form === 'stems' ? 0.35 + 1.5 * Math.exp(-w / 12) : 1; // by a shore the wind keeps the snow thin
         const held = K.bush && !K.dry && !K.wet && !K.fed ? this.holds(k, x, z, c) : 1;
         if (a * K.most * heath > per * (like + (1 - like) * Math.min(0.8, cut * 2)) * more * held * (1 + (heath > 1 ? 4.5 : 1.5) * gale) * (K.dry ? 1 - 0.95 * g.green(x, z) : 1)) continue;
+        if (!K.wet && g.nearWater(x, z) < 0.6) continue; // (asked last, for it is the dearest question)
         put(k, x, z, short ? (K.dry ? 0.32 + 0.48 * s : 0.2 + 0.24 * s) : // (a laser goes through a sagebrush more often than not)
           (K.h[0] + (K.h[1] - K.h[0]) * Math.min(1, s * s * 0.65 + Math.max(0, d - 0.2) * 0.5)) * (K.fed && c === GRAVEL ? 0.16 + 0.6 * more ** 3 : 1), r); // (on bare stones they are this year's seedlings)
       }
@@ -671,7 +673,7 @@ export class Plants {
     const g = this.ground, ci = Math.floor((e.x - g.x0) / PLOT), cj = Math.floor((e.z - g.z0) / PLOT), R = Math.ceil(this.reach / PLOT);
     this.close.n = this.far.n = this.tall.n = 0;
     for (const K of this.kinds) K.drawn = 0;
-    this.sown = 0; this.late = false;
+    this.sown = 0; this.late = false; // (three milliseconds of sowing in a frame at most: a square in a mountain forest takes one or two)
     const round = (R: number, each: (i: number, j: number) => void, from = 0) => { for (let r = from; r <= R; r++) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i += Math.abs(j) === r || r === 0 ? 1 : r * 2) each(i, j); };
     round(R, (i, j) => this.lay(ci + i, cj + j, e, force, 0));
     if (this.afar > this.reach) this.look(e, force);
@@ -719,8 +721,8 @@ export class Plants {
     const key = named(a, b);
     let plot = this.plots.get(key);
     if (!plot) {
-      if (this.sown >= 12 && !force && this.plots.size > 60) { this.last.x = 1e9; this.late = true; return; } // the rest next frame
-      this.sown++;
+      if (this.sown && !force && this.plots.size > 60 && (this.sown >= 12 || performance.now() - this.sowing > 3)) { this.last.x = 1e9; this.late = true; return; } // the rest next frame
+      if (!this.sown++) this.sowing = performance.now();
       this.plots.set(key, (plot = this.sow(a, b)));
     }
     for (let k = 0; k < this.kinds.length; k++) {
