@@ -346,8 +346,9 @@ export function makeFinish(scenePass: PassNode, camera: Camera, given: FinishSpe
               const Q: N = P.add(nrm.mul(perPx.mul(1.5).add(0.01))).add(v.mul(s.mul(s).mul(3.4))).toVar(), zq: N = max(Q.z.negate(), 1e-3);
               const q: N = vec2(Q.x.div(zq).mul(uProj.x).sub(uProj.z).mul(0.5).add(0.5), float(0.5).sub(Q.y.div(zq).mul(uProj.y).sub(uProj.w).mul(0.5)));
               const under: N = zq.sub(nearAt(q));
+              // (nothing is known of what lies beyond the picture's edge: asked there, its last row threw bars of shade over the ground)
               // (what is met farther along may be a car, metres thick; the further off it stands, the softer its shadow)
-              found.assign(max(found, under.greaterThan(perPx.mul(2).add(0.015)).and(under.lessThan(s.mul(s).mul(3.7).add(0.3))).select(float(1).sub(s.mul(s).mul(0.7)), float(0))));
+              found.assign(max(found, under.greaterThan(perPx.mul(2).add(0.015)).and(under.lessThan(s.mul(s).mul(3.7).add(0.3))).and(abs(q.x.sub(0.5)).max(abs(q.y.sub(0.5))).lessThan(0.499)).select(float(1).sub(s.mul(s).mul(0.7)), float(0))));
             });
             cut.assign(found.mul(most));
           });
