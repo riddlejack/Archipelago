@@ -847,7 +847,7 @@ out.assign(vec3(e.at, 1));
       // near by they are single sparks that come and go, and far off a silver sheen well outside the sun's own path.
       const steep = s2.mul(brisk.mul(2.5).add(3.5)).add(brisk.mul(0.036)).add(0.004).toVar(), a1 = length(gx).toVar(), a2 = length(gy).toVar(), size = exp2(floor(log2(min(a1, a2).max(0.03)).add(1))), cell = floor(P.xz.div(size)).toVar();
       const few = clamp(a1.max(0.03).mul(a2.max(0.03)).mul(16), 0.03, 1).toVar(), luck = fract(sin(dot(cell, vec2(12.9898, 78.233)).mod(6.2831853)).mul(43758.5453).add(this.clock.mul(1.7)));
-      const spark = select(luck.lessThan(few), float(1).div(few), float(0));
+      const spark = select(luck.lessThan(few), float(1).div(few), float(0)).mul(0.4).add(0.6); // and between the sparks a bloom of those too small and quick to tell apart
       const facing = bell(s2).add(bell(steep).mul(brisk.mul(0.4).add(0.2)).mul(spark).mul(stir));
       const fh = float(0.02).add(pow(oneMinus(clamp(dot(H, V), 0, 1)), 5).mul(0.98));
       // unless a hill, or what the mirror shows just there, stands before the sun
