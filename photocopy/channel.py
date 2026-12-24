@@ -181,6 +181,11 @@ def then(w, g, wet: np.ndarray, level: np.ndarray, ground: np.ndarray) -> tuple[
     if not (more | less).any():
         return None
     new = (wet | more) & ~less
+    # specks of dry ground out in the stream, where a survey met a snag or a standing wave
+    lab, n = ndimage.label(~new)
+    if n:
+        speck = np.append(True, np.bincount(lab.ravel(), minlength=n + 1)[1:] * g.cell ** 2 > 150)[lab]
+        more, new = more | ~speck & in_, new | ~speck & in_
     off, at = ndimage.distance_transform_edt(~new, return_indices=True)
     off = off * g.cell
     high = np.where(wet, level, 0)[tuple(ndimage.distance_transform_edt(~wet, return_distances=False, return_indices=True))]

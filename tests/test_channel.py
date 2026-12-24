@@ -135,3 +135,14 @@ def test_a_shore_that_stood_further_in_shelves_and_a_bluff_there_stays():
     assert row(-179, -181, x < -10).max() < .5 and row(-190, -193, x < -10).max() < 1.4
     assert np.allclose(row(-179, -200, x > 10), 9) and np.allclose(row(-225, -240, x < -10), 2.2)
     assert np.allclose(ground[(z > -90)], -HIGH + 1)  # the other bank is as it was
+
+
+def test_a_speck_of_dry_ground_in_the_stream_is_water():
+    w, g, wet = _place()
+    image, u, _ = _photo(-180, -118)
+    w.data["channel"] = channel.read(w, u, image)
+    x, z = np.broadcast_arrays(*g.centres())
+    snag, island = np.hypot(x, z + 135) < 4, np.hypot(x - 60, (z + 140)) < 9
+    now, more, ground = channel.then(w, g, wet & ~snag & ~island, w.data["water_level"][0], np.where(snag | island, -HIGH + .3, w.ground[0]))
+    assert now[snag].all() and (ground[snag] < -HIGH).all()
+    assert not now[island].any()  # 250 square metres are a place of their own
