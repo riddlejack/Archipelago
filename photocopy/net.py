@@ -90,7 +90,8 @@ def get(url: str, *, params: dict | None = None, cache: bool = True, timeout: fl
             raise Unavailable(f"the network does not allow {url.split('/')[2]}") from e
         except (requests.RequestException, OSError) as e:
             last = e
-            time.sleep(1.5 * 2**attempt)
+            if attempt < tries - 1:
+                time.sleep(1.5 * 2**attempt)
     raise Unavailable(f"{url}: {last}")
 
 

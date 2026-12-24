@@ -47,7 +47,7 @@ async function start(): Promise<void> {
   await sky.dark.load(new Source('/'));
   pipeline.outputColorTransform = false;
   const p = pass(scene, camera, { samples: 0 });
-  pipeline.outputNode = renderOutput(vec4(film(p.rgb, exposure), 1), THREE.NoToneMapping, THREE.SRGBColorSpace);
+  pipeline.outputNode = renderOutput(vec4(film(p.rgb, exposure, uniform(1)), 1), THREE.NoToneMapping, THREE.SRGBColorSpace);
 }
 
 async function open(code: string, kind = 'town', hour = 0): Promise<unknown> {
@@ -66,7 +66,9 @@ async function open(code: string, kind = 'town', hour = 0): Promise<unknown> {
   sky.set(sun(base.anchor.lat, base.anchor.lon, ms), moon(base.anchor.lat, base.anchor.lon, ms));
   await sky.ready();
   sky.bake();
-  const t0 = performance.now(), f = new Furniture(doc, ground, sky, roads, { walks: [], corners: [] } as unknown as Walks, built), made = performance.now() - t0, group = new THREE.Group();
+  const t0 = performance.now(), f = new Furniture(doc, ground, sky, roads, { walks: [], corners: [] } as unknown as Walks, built);
+  for (const _ of f.place()) { /* all of it at once */ }
+  const made = performance.now() - t0, group = new THREE.Group();
   group.add(f.group, floor(ground, half, town), ...(town ? [houses(built)] : []));
   scene.add(group);
   now = { f, group };

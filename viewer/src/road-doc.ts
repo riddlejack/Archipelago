@@ -24,6 +24,7 @@ export interface RoadLook {
   signals: { mount: string; housing: string; backplate: [boolean, string] };
   lamp: [head: string, light: string];
   plates: { front: [string, string, string]; rear: [string, string, string]; stripe: [string, string] };
+  /** things as big as a hand that lie along ten metres of a town's kerb */ litter?: number;
   clues: string[]; sure: number;
 }
 
