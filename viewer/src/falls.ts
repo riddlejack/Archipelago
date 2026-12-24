@@ -100,14 +100,16 @@ export class Falls {
       const lump = a.x.sub(0.62).mul(0.6).add(b.x.sub(0.62).mul(0.6)).add(d.x.sub(0.62).mul(close).mul(0.35)).toVar(); // -0.7 to 0.45
       // where the lip is dry the rock shows, until the ropes beside it have spread that far: a third of the way down it is all one curtain, thin there
       const shut = smoothstep(0.0, 0.34, down).toVar();
-      const much = ropes.mul(mix(float(1.5), float(0.9), shut)).add(lump.mul(mix(float(1.2), float(1.7), shut))).add(mix(float(0.6), float(0.6), shut)).toVar();
+      const much = ropes.mul(mix(float(1.5), float(0.9), shut)).add(lump.mul(mix(float(1.2), float(2.2), shut))).add(mix(float(0.6), float(0.6), shut)).toVar();
       much.assign(mix(much, max(much, lump.mul(1.2).add(0.35)), shut));
-      much.assign(mix(min(much, float(-0.65)), much, smoothstep(0, 1, S.w.mul(4.5).add(lump.mul(1.1)).add(thread.mul(0.8)).add(rope.mul(0.8)).add(0.1)))); // frayed at its sides, the strong ropes too
-      const body = smoothstep(-0.55, 1.15, much).mul(smoothstep(0, 0.05, S.w)).mul(fore.select(float(1), float(0.6))).toVar();
-      body.assign(body.max(smoothstep(0.14, 0.02, t).mul(smoothstep(0, 0.12, S.w)).mul(0.98))); // whole where it bends over: no sky shows through a river
+      much.assign(mix(min(much, float(-0.65)), much, smoothstep(0, 1, S.w.mul(mix(float(4.5), float(2.2), smoothstep(0, 0.6, down))).add(lump.mul(1.1).add(thread.mul(0.8)).add(rope.mul(0.8)).mul(mix(float(1), float(2.0), smoothstep(0, 0.5, down)))).add(0.1)))); // frayed at its sides, the strong ropes too
+      // and thinner there, more in some places than in others, which fall with the water: no line runs down a side
+      much.subAssign(smoothstep(0.28, 0, S.w).mul(smoothstep(0.02, 0.4, down)).mul(noise(60, 0.61, u, when.mul(0.23)).mul(1.4).add(0.35)).mul(float(1.6)));
+      const body = smoothstep(-0.55, 1.15, much).mul(smoothstep(0, 0.12, S.w)).mul(fore.select(float(1), float(0.6))).toVar();
+      body.assign(body.max(smoothstep(0.6, 0.1, t).mul(smoothstep(0, 0.12, S.w)).mul(0.98))); // whole where it bends over: no sky shows through a river
       const mist = fore.select(smoothstep(0.4, 3.6, t).mul(smoothstep(-1.2, 0.8, much)).mul(a.y.mul(0.6).add(0.4)).mul(0.10), float(0)).mul(smoothstep(0, 0.12, S.w)).toVar();
-      const front = smoothstep(0, 0.9, this.viewZ(screenUV).sub(zv)).max(this.mirrored), near = smoothstep(0.3, 2.5, zv); // it wraps whatever stands in it, and has no edge there
-      const there = front.mul(near).mul(smoothstep(0, 0.02, down)).mul(smoothstep(1.0, 0.985, down)).toVar();
+      const front = smoothstep(0, mix(float(0.9), float(0.1), smoothstep(0.93, 0.98, down)), this.viewZ(screenUV).sub(zv)).max(this.mirrored), near = smoothstep(0.3, 2.5, zv); // it wraps whatever stands in it, and has no S.w there
+      const there = front.mul(near).mul(smoothstep(0, 0.07, t)).mul(smoothstep(1.0, 0.997, down)).toVar();
       // from below, the water still running level toward the brink lies behind what bends over it, and is not seen through it
       const top = normalize(nor).mul(nor.y.sign()).toVar();
       there.mulAssign(mix(float(1), smoothstep(-0.02, 0.08, dot(top, normalize(cameraPosition.sub(positionWorld)))), smoothstep(0.35, 0.6, top.y)));
@@ -181,8 +183,8 @@ export class Falls {
         // what has been up longer has been blown further
         const up = max(p.y, 0).div(H).toVar(), out = p.z.sub(wind.z.mul(up).mul(2.2)).div(H).toVar(), off = max(p.x.sub(wind.x.mul(up.add(out.max(0).mul(0.6))).mul(2.2)).abs().sub(b.z.mul(0.82)), 0).div(H).toVar();
         const wall = smoothstep(-0.14, 0.02, p.z.div(H)); // nothing in the rock
-        const burst = exp(up.mul(-9)).mul(exp(off.mul(-7))).mul(exp(max(out.sub(0.06), 0).mul(-7))).mul(2.6);
-        const plume = exp(up.mul(-9)).mul(exp(off.mul(off).mul(-9))).mul(exp(max(out, 0).mul(-4.2))).mul(0.4);
+        const burst = exp(up.mul(-9)).mul(exp(off.mul(-7))).mul(exp(max(out.sub(0.22), 0).mul(-5))).mul(2.1);
+        const plume = exp(up.mul(-9)).mul(exp(off.mul(off).mul(-9))).mul(exp(max(out.sub(0.12), 0).mul(-4.2))).mul(0.5);
         // and what has fallen again creeps out low over the pool
         const creep = exp(up.mul(-26)).mul(exp(off.mul(-3.2))).mul(exp(max(out, 0).mul(-2.3))).mul(0.42);
         const shape = burst.add(plume).add(creep).mul(wall).toVar();
@@ -194,9 +196,11 @@ export class Falls {
         // each billow is light on the side the light comes from and dim on the other
         const turned = clamp(n.a.sub(texture3D(bubbles, fract(big.add(toLight))).level(0).a).mul(3.2).add(f.a.sub(0.5).mul(0.5)).add(0.92), 0.5, 1.35).toVar();
         const edge = smoothstep(1, 0.6, p.x.sub(C.x).abs().div(E.x)).mul(smoothstep(1, 0.66, p.y.sub(C.y).div(E.y))).mul(smoothstep(1, 0.6, p.z.sub(C.z).div(E.z)));
-        const dens = shape.mul(billow).mul(edge).mul(b.w).mul(6.2).div(H.max(6)).mul(smoothstep(2, 30, s)).toVar(), cut = exp(dens.mul(step).negate()).toVar(), got = left.mul(oneMinus(cut)).toVar();
+        // it thins away in the last metres over the pool, higher here and lower there, or its foot is a ruled line on the water
+        const lies = smoothstep(-0.2, 1, p.y.div(f.a.mul(3).add(0.3).mul(oneMinus(smoothstep(0.2, 0.9, shape))).add(0.05)));
+        const dens = shape.mul(billow).mul(lies).mul(edge).mul(b.w).mul(4.2).div(H.max(6)).mul(smoothstep(2, 30, s)).toVar(), cut = exp(dens.mul(step).negate()).toVar(), got = left.mul(oneMinus(cut)).toVar();
         // the sun has come through what lies between, and the sky's light through what is above
-        const through = exp(shape.mul(billow.mul(0.5).add(0.25)).mul(b.w).mul(-1.15).mul(mix(float(1), float(0.55), sunIn.y.max(0)))), foot = smoothstep(0.08, 0.5, shape), above = mix(smoothstep(0, 0.7, billow).mul(0.65).add(0.42), float(1.05), foot).add(smoothstep(0.5, 2, shape).mul(0.4)); // (whitest where it strikes, and there a thin place is a veil, not a hollow)
+        const through = exp(shape.mul(billow.mul(0.5).add(0.25)).mul(b.w).mul(-1.15).mul(mix(float(1), float(0.55), sunIn.y.max(0)))), foot = smoothstep(0.08, 0.5, shape), above = mix(smoothstep(0, 0.7, billow).mul(0.65).add(0.42), float(1.05), foot).add(smoothstep(0.35, 1.6, shape).mul(float(0.8))); // (whitest where it strikes, and there a thin place is a veil, not a hollow)
         if (sky.shade) If(i.mod(3).equal(0), () => { sunny.assign(sky.shade!.at(cameraPosition.add(ray.mul(s)).add(vec3(b.x, 0, b.y).mul(max(float(OUT).sub(p.z.max(0)), 0))))); }); // the hill's shadow lies through the cloud too
         glow.addAssign(vec3(got.mul(through).mul(sunny), got.mul(above), 0).mul(mix(turned, float(1.05), smoothstep(0.4, 1.6, shape).mul(0.8).max(foot.mul(0.4)))));
         left.mulAssign(cut);
@@ -206,10 +210,10 @@ export class Falls {
       If(alpha.lessThan(0.003), () => { Discard(); });
       const c = dot(ray, sky.sunDir).toVar(), day = sky.key.mul(smoothstep(-0.02, 0.06, sky.sunDir.y)).toVar();
       // drops throw most light onward, so spray blazes with the sun behind it; what has gone from drop to drop comes out every way
-      const ahead1 = float(0.55).add(clamp(c, 0, 1).pow(8).mul(1.7)), col = day.mul(glow.x).mul(ahead1).add(this.round(float(0.3)).mul(ALL).mul(glow.y)).mul(SPRAY).toVar();
+      const ahead1 = float(0.55).add(clamp(c, 0, 1).pow(8).mul(1.7)), col = day.mul(glow.x).mul(ahead1).add(this.round(float(0.3)).mul(ALL).mul(glow.y)).mul(SPRAY).mul(0.92).toVar();
       // the bow: red at 42.4 degrees from the point opposite the sun, violet at 40.6, brighter inside it than out, and best in thin spray
       const deg = c.negate().clamp(-1, 1).acos().mul(180 / Math.PI).toVar(), band = (at: number, w: number) => exp(deg.sub(at).div(w).pow(2).negate());
-      const bow = vec3(band(42.3, 0.55), band(41.6, 0.55), band(40.8, 0.6)).mul(0.9).add(smoothstep(42.6, 39, deg).mul(0.05));
+      const bow = vec3(band(42.2, 0.7), band(41.55, 0.68), band(40.9, 0.55).mul(0.85)).mul(0.66).add(smoothstep(42.6, 39, deg).mul(0.05));
       col.addAssign(day.mul(bow).mul(0.20).mul(glow.x).mul(oneMinus(smoothstep(0.7, 0.97, sky.cover)))); // and none under a closed deck
       return vec4(col.div(alpha), alpha);
     })();

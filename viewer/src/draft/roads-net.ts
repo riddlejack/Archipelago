@@ -8,6 +8,7 @@ export type Strip = [number, number, StripUse, -1 | 0 | 1];
 /** How a country lays its streets: `Habit` in photocopy/paving.py, brought by the kit. */
 export interface Habit {
   walk: [number, number][]; tint: number[][]; kerb: number[]; kerb2: number[] | null; band: number; painted: number; wide: number; high: number;
+  /** an old town: one stone for its streets, squares and yards alike */ one?: boolean;
   foot: [number, number][]; shared: number; setts: number; sett: number[] | null; ramps: number; mat: number; guide: number;
 }
 const PLAIN: Habit = { walk: [[0, 1]], tint: [[0.3, 0.29, 0.27]], kerb: [0.36, 0.35, 0.33], kerb2: null, band: 0, painted: 0, wide: 1, high: 0.12, foot: [[6, 2], [3, 2]], shared: 0, setts: 3, sett: null, ramps: 0.7, mat: 0, guide: 0 };
