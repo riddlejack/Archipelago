@@ -49,7 +49,7 @@ def chimney(M, e, y: float, way, rng) -> None:
     r, up = rng.uniform(.20, .27), rng.uniform(1.1, 1.9)
     M.box(e, way, (r * 1.15, r * 1.15), y - 1.0, y + up, BLANK)
     top = y + up
-    o.lathe(M, e, [(r * 1.25, top - .02), (r * 1.25, top + .07), (r * .95, top + .10), (r * 1.15, top + .28), (r * 2.05, top + 1.02), (r * 2.05, top + 1.14), (r * 1.75, top + 1.16)], 10, BLANK)
+    o.lathe(M, e, [(r * 1.25, top - .02), (r * 1.25, top + .07), (r * .95, top + .10), (r * 1.15, top + .28), (r * 2.3, top + 1.02), (r * 2.3, top + 1.14), (r * 1.75, top + 1.16)], 10, BLANK)
     o.lathe(M, e, [(r * 1.75, top + 1.16), (r * 1.2, top + 1.10), (r * .9, top + 1.30), (0, top + 1.42)], 10, BRICKS)
 
 
