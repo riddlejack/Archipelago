@@ -135,10 +135,10 @@ export class Bed {
     return new Bed({ pos, index, keys, from, items });
   }
 
-  /** How high it lies here, or null beside it. */
+  /** How high it lies here, or null beside it. Where two streets' tar laps over, the upper one counts: it is what one sees, and what paint lies on. */
   height(x: number, z: number): number | null {
     const { pos: p, index, keys, from, items } = this.lists, k = cell(Math.floor(x / 2), Math.floor(z / 2)), mask = keys.length - 1;
-    let at = place(k, mask);
+    let at = place(k, mask), top: number | null = null;
     while (keys[at] !== k) { if (keys[at] === NONE) return null; at = (at + 1) & mask; }
     for (let m = from[at * 2], end = from[at * 2 + 1]; m < end; m++) {
       const i = items[m];
@@ -146,9 +146,9 @@ export class Bed {
       const det = bx * cz - cx * bz;
       if (Math.abs(det) < 1e-7) continue;
       const u = (qx * cz - cx * qz) / det, v = (bx * qz - qx * bz) / det;
-      if (u >= -1e-4 && v >= -1e-4 && u + v <= 1.0001) return p[a + 1] + (p[b + 1] - p[a + 1]) * u + (p[c + 1] - p[a + 1]) * v;
+      if (u >= -1e-4 && v >= -1e-4 && u + v <= 1.0001) { const h = p[a + 1] + (p[b + 1] - p[a + 1]) * u + (p[c + 1] - p[a + 1]) * v; if (top === null || h > top) top = h; }
     }
-    return null;
+    return top;
   }
 }
 
@@ -160,14 +160,16 @@ function layPaint(P: Float32Array, stand: (x: number, z: number) => number): Pie
     const [x0, z0, x1, z1, w0, w1, colour, r0, r1, y0, y1, from] = P.subarray(i, i + STRIP), L = Math.hypot(x1 - x0, z1 - z0) || 1, dx = (x1 - x0) / L, dz = (z1 - z0) / L, own = y0 > GROUND, k = `${Math.floor(x0 / TILE)},${Math.floor(z0 / TILE)}`;
     let t = tiles.get(k);
     if (!t) tiles.set(k, (t = { pos: [], nor: [], at: [], of: [], idx: [], n: 0 }));
+    // each bar of a crossing has its own years: one in four is worn to half
+    const u = from === 0 && !(P[i + STRIP + 11] > 0) && Math.max(w0, w1) > 0.25 ? Math.abs(Math.sin(x0 * 12.99 + z0 * 78.23) * 43758.55) % 1 : -1, more = u < 0 ? 0 : u < 0.25 ? 0.3 - u * 0.4 : (u - 0.7) * 0.2;
     // broad bars bend with the road under them, or it would come through
-    const broad = Math.max(w0, w1) > 0.3, long = Math.max(1, Math.ceil(L / (broad ? 0.7 : 1.3))), across = Math.max(1, Math.ceil(Math.max(w0, w1) / (broad ? 0.45 : 1.6)));
+    const broad = Math.max(w0, w1) > 0.2, long = Math.max(1, Math.ceil(L / (broad ? 0.5 : 1))), across = Math.max(1, Math.ceil(Math.max(w0, w1) / (broad ? 0.45 : 1.6)));
     for (let a = 0; a <= long; a++) for (let c = 0; c <= across; c++) {
       const f = a / long, wide = w0 + (w1 - w0) * f, v = -wide / 2 + (wide * c) / across, x = x0 + dx * L * f - dz * v, z = z0 + dz * L * f + dx * v;
       t.pos.push(x, own ? y0 + (y1 - y0) * f + CROWN : stand(x, z), z);
       t.nor.push(-dz, 0, dx); // which way is across, for lines too fine to be seen from afar
       t.at.push(from + L * f, v, wide, colour);
-      t.of.push(r0 + (r1 - r0) * f, L);
+      t.of.push(Math.max(0, r0 + (r1 - r0) * f + more), L);
       if (a < long && c < across) { const q = t.n + a * (across + 1) + c; t.idx.push(q, q + 1, q + across + 1, q + 1, q + across + 2, q + across + 1); }
     }
     t.n += (long + 1) * (across + 1);
@@ -273,7 +275,7 @@ class Laid {
           const bed = (off: number): number | null => this.road?.height(x - nx * off, z - nz * off) ?? null, road = flat ? null : bed(0.06) ?? bed(0.15) ?? bed(0.3) ?? bed(0.6), by = road === null ? 0 : road + 0.03 - ground.height(x, z);
           const put = (off: number, h: number, part: number, face = false): void => {
             const px = x + nx * off, pz = z + nz * off, tar = part === 0 && road !== null ? this.road!.height(px - nx * 0.01, pz - nz * 0.01) ?? road - 0.01 : null, meets = flat && (e === first * POINT || e === (first + count - 1) * POINT) ? this.road?.height(px, pz) ?? null : null; // (its last course lies flush with the tar it ends at)
-            t.v.position.push(px, meets !== null ? meets + (off > end - 0.01 ? -0.02 : 0.006) : tar !== null ? tar + (off ? 0.007 : 0.02) : ground.height(px, pz) + by * Math.max(0, 1 - Math.max(0, off) / 1.6) + h, pz);
+            t.v.position.push(px, meets !== null ? meets + (off > end - 0.01 ? -0.02 : 0.006) : tar !== null ? tar + (off ? 0.013 : 0.026) : ground.height(px, pz) + by * Math.max(0, 1 - Math.max(0, off) / 1.6) + h, pz);
             if (face) t.v.normal.push(-nx, 0, -nz); else t.v.normal.push(ux / l, 1 / l, uz / l);
             t.v.at.push(s, off, part, surface);
             t.v.kerbA.push(cr, cg, cb, !paint ? band : P[o + 11] === BRICK ? -2 : -1);
@@ -374,6 +376,6 @@ export function paved(a: PavingAsk): PavingGot {
   if (a.kerbs) w.lay(new Float32Array(a.kerbs.points), a.kerbs.runs, a.kerbs.mats);
   if (a.squares) w.open(new Float32Array(a.squares.points), new Uint32Array(a.squares.index));
   const sunk = a.sink.map((i) => w.sunk(a.sheets[i], 0.14));
-  const paint = a.paint ? layPaint(new Float32Array(a.paint), (x, z) => bed?.height(x, z) ?? ground.height(x, z) + 0.004) : [];
+  const paint = a.paint ? layPaint(new Float32Array(a.paint), (x, z) => (bed?.height(x, z) ?? ground.height(x, z)) + 0.004) : [];
   return { road: r?.pieces ?? [], stones: w.stones, mats: w.mats, squares: w.squares, paint, up: w.up, bed: bed?.lists ?? null, sunk };
 }

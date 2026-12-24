@@ -18,6 +18,7 @@ from pathlib import Path
 
 import numpy as np
 from scipy import ndimage
+from scipy.spatial import cKDTree
 
 from . import flora, net, trees
 
@@ -84,6 +85,23 @@ def dead(T: np.ndarray, kind: np.ndarray, town: np.ndarray, lat: float, lon: flo
     share = max((s for a, b, c, d, s in KILLED if a <= lat < b and c <= lon < d), default=0)
     fir = np.isin(kind, [trees.NAMES.index("spruce"), trees.NAMES.index("pine")])
     return fir & (T[:, 2] > 6) & (T[:, 2] < 32) & (town < .3) & (rng.random(len(T)) < share * np.clip(1 + 1.2 * _patch(T[:, 0], T[:, 1], DEAD), .1, 4))
+
+
+# Kinds that have a form of their own for the inside of a wood, where trees raced each other for the light: long bare trunks, and narrow, ragged crowns.
+CROWDED = {k: k + " crowded" for k in ("Populus angustifolia", "Pinus contorta", "Fagus sylvatica")}
+
+
+def crowded(T: np.ndarray) -> np.ndarray:
+    """Which trees (rows of x, z, height, crown radius) grew up shut in: the crowns that reach three fifths of their height or more cover most of the
+    ground round them, as far as half their height away."""
+    out = np.zeros(len(T), bool)
+    if len(T) < 4 or T.shape[1] < 4:
+        return out
+    k = min(16, len(T))
+    d, j = cKDTree(T[:, :2]).query(T[:, :2], k=k, workers=-1)
+    reach = np.maximum(.5 * T[:, 2], 3)[:, None]
+    over = (T[j, 3] / reach) ** 2 * (d < reach) * (T[j, 2] > .6 * T[:, 2:3])
+    return (T[:, 2] > 8) & (over.sum(1) > .7) & ((d < reach).sum(1) > 3)
 
 
 def planted(look: str, lat: float, lon: float, table: dict = PLANTED) -> dict[str, float]:
@@ -217,6 +235,12 @@ def cast(T: np.ndarray, kind: np.ndarray, place: flora.Place, elev: np.ndarray, 
                     every[i[pick == q]] = number.setdefault(t, len(number))
     if (q := number.get("Platanus x hispanica")) is not None and stand_in(POLLARD) and (low := (every == q) & pollarded(T, town, place.lat, place.lon)).any():
         every[low] = number.setdefault(POLLARD, len(number))
+    dense = {k: v for k in list(number) if (got := stand_in(k)) and (v := CROWDED.get(assets()[got[0]]["latin"])) and stand_in(v)}  # kin that borrow the one form borrow the other
+    if dense:
+        shut = crowded(T)
+        for k, v in dense.items():
+            if (i := shut & (every == number[k])).any():
+                every[i] = number.setdefault(v, len(number))
     if stand_in(DEAD) and (gone := dead(T, kind, town, place.lat, place.lon, rng) & (every >= 0)).any():
         every[gone] = number.setdefault(DEAD, len(number))
     names = list(number)
@@ -244,8 +268,9 @@ def cast(T: np.ndarray, kind: np.ndarray, place: flora.Place, elev: np.ndarray, 
         elif got:  # too few to fetch a file for: they go as the most like them of what is held already
             me = assets()[got[0]]
             like = [k for k in held if (a := assets()[k])["look"] == me["look"] and (a["h"] < BUSH) == (me["h"] < BUSH)] or [k for k in held if me["h"] < BUSH and assets()[k]["h"] < BUSH]
-            if like:
-                out[every == q] = held.index(like[0])
+            own = next((got[0] for k, v in CROWDED.items() if v == me["latin"] and (got := stand_in(k)) and got[0] in held), None)  # (first of all as the open form of its own kind)
+            if own or like:
+                out[every == q] = held.index(own or like[0])
     return out, held, tally
 
 

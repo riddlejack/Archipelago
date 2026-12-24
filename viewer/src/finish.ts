@@ -55,7 +55,7 @@ import {
   type PerspectiveCamera,
   type WebGPURenderer,
 } from 'three/webgpu';
-import { Fn, If, Loop, abs, acos, cos, cross, dot, exp, exp2, float, fract, int, interleavedGradientNoise, log2, max, min, mix, normalize, pow, screenCoordinate, screenUV, sign, sin, smoothstep, sqrt, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, If, Loop, abs, acos, cos, cross, dot, exp, exp2, float, fract, int, interleavedGradientNoise, log2, max, min, mix, normalize, pow, screenCoordinate, screenUV, sign, sin, smoothstep, sqrt, step, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -88,7 +88,7 @@ export interface FinishSpec {
   /** Metres at which the air has taken half of the occlusion and the contact shadow. Default 2500. */
   air?: number;
   /** How much of its light is left to a place that has its face toward n, both in world space; and the colour light has where little of the sky is seen, against the sky's. */
-  hollow?: { over(p: N, n: N, noise: N, cut?: N): N; warm: N; sky: N; ground: N } | null;
+  hollow?: { over(p: N, n: N, noise: N, cut?: N, own?: N): N; warm: N; sky: N; ground: N } | null;
   /** The lamps nearest to the eye, for the shadows they throw: how many there are, where each stands in the world, and in `tone` its light, with w above nought for one that doesn't count. */
   lamps?: { many: N; at(i: N): N; tone(i: N): N } | null;
 }
@@ -121,6 +121,11 @@ const STEPS = 4;
 const MARCH = 7;
 /** Steps toward a lamp. */
 const THROWN = 9;
+/**
+ * What carries its own shade (`keepsOwnShade` in temporal.ts: a tree's crown) takes this share of the corners' darkness seen in the picture, and nothing
+ * within CROWN metres of a leaf hides the sky from it: that is its own tree. With all of both, trees in a house's shadow were a fifth as light as in photographs.
+ */
+const OWN = 0.35, CROWN = 8;
 
 const LUMA = vec3(0.2126, 0.7152, 0.0722);
 
@@ -138,8 +143,8 @@ export interface Finish {
   readonly spec: Required<FinishSpec>;
   /** 0..1, another each frame: turns the gather's noise, for a picture built up over frames. 0: it stands still. */
   readonly phase: { value: number };
-  /** In stops from the middle: the mean of the land as the sun and sky light it (`over`), its brightest tenth (`best`), and the mean light a camera would gather from it, with its shade on (`fill`); the sky counts as the middle. */
-  meter: (renderer: WebGPURenderer) => Promise<{ over: number; best: number; fill: number }>;
+  /** In stops from the middle: the mean of the land as the sun and sky light it (`over`), its brightest tenth (`best`), and the mean light a camera would gather from it, with its shade on (`fill`); the sky counts as the middle. `lost`: how many stops of light the shade takes off, one place with another. */
+  meter: (renderer: WebGPURenderer) => Promise<{ over: number; best: number; fill: number; lost: number }>;
   dispose: () => void;
 }
 
@@ -368,12 +373,13 @@ export function makeFinish(scenePass: PassNode, camera: Camera, given: FinishSpe
       }
 
       // how much of each the pixel takes: its light is the sky's or the sun's, and the air stands before it
-      const lum: N = dot(colourNode.sample(at).rgb, LUMA);
+      const here: N = colourNode.sample(at).toVar(), lum: N = dot(here.rgb, LUMA);
       const lit: N = smoothstep(u.sunLum.mul(0.35), u.sunLum, lum);
+      const own: N = step(1.1, here.a).mul(step(here.a, 1.4)).toVar(); // OWN_SHADE, 1.25, in temporal.ts
       const air: N = exp(z.div(u.air).mul(-Math.LN2)).toVar();
-      const shade: N = float(1).sub(float(1).sub(open).mul(u.occlusion).mul(mix(float(1), u.sunlit, lit)).mul(air)).toVar();
+      const shade: N = float(1).sub(float(1).sub(open).mul(u.occlusion).mul(mix(float(1), float(OWN), own)).mul(mix(float(1), u.sunlit, lit)).mul(air)).toVar();
       const touch: N = float(1).sub(hit.mul(u.contact).mul(lit).mul(air));
-      if (spec.hollow) shade.mulAssign(spec.hollow.over(uWorld.mul(vec4(P, 1)).xyz.toVar(), uWorld.mul(vec4(nrm, 0)).xyz.toVar(), vec2(noise, noise2), cut));
+      if (spec.hollow) shade.mulAssign(spec.hollow.over(uWorld.mul(vec4(P, 1)).xyz.toVar(), uWorld.mul(vec4(nrm, 0)).xyz.toVar(), vec2(noise, noise2), cut, own.mul(CROWN)));
       out.assign(vec4(light.div(SLICES * 2).mul(u.bounce).mul(air), shade.mul(touch)));
     });
     return out;
@@ -571,16 +577,18 @@ export function makeFinish(scenePass: PassNode, camera: Camera, given: FinishSpe
       // WebGPU fills every row up to 256 bytes, but the last: so not the whole length by the number of rows
       const row = (px.length - w * 4) / Math.max(1, h - 1);
       const middle = Math.log2(spec.middle);
-      const all: number[] = [], seen: number[] = [];
+      const all: number[] = [], seen: number[] = [], less: number[] = [];
       for (let y = 2; y < h; y += 5) for (let x = 2; x < w; x += 5) {
         const o = y * row + x * 4, v = DataUtils.fromHalfFloat(px[o + 3]) - middle;
         all.push(v);
-        seen.push(2 ** Math.min(v + DataUtils.fromHalfFloat(dim[o]), 1.5));
+        const lost = DataUtils.fromHalfFloat(dim[o]);
+        seen.push(2 ** Math.min(v + lost, 1.5));
+        less.push(lost);
       }
-      if (!all.length) return { over: 0, best: 0, fill: 0 };
+      if (!all.length) return { over: 0, best: 0, fill: 0, lost: 0 };
       all.sort((a, b) => a - b);
       const at = (q: number): number => all[Math.floor(q * (all.length - 1))], mean = (l: number[]): number => l.reduce((a, b) => a + b, 0) / l.length;
-      return { over: mean(all), best: (at(0.9) + at(0.95)) / 2, fill: Math.log2(mean(seen)) };
+      return { over: mean(all), best: (at(0.9) + at(0.95)) / 2, fill: Math.log2(mean(seen)), lost: mean(less) };
     },
     dispose: () => {
       for (const t of targets) t.dispose();

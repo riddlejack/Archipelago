@@ -200,11 +200,14 @@ def tried(a, out: Path) -> None:
             more = [*(["--soft"] if a.soft else []), *(["--photos", str(a.photos.resolve())] if a.photos else [])]
             p = subprocess.Popen([sys.executable, "-m", "photocopy", "place", "try", str(a.file.resolve()), "--out", str(out.resolve()), "--at-it", *more], stdout=f, stderr=subprocess.STDOUT, start_new_session=True, cwd=Path(__file__).resolve().parent.parent)
         pid.write_text(str(p.pid))
-    until = time.monotonic() + min(a.wait, WAIT)
+    left = out / "try.left"
+    just = left.is_file() and time.time() - left.stat().st_mtime < 15  # the same line twice in one step would be silent for twice as long
+    until = time.monotonic() + (0 if just else min(a.wait, WAIT))
     while look.at_work(pid) and time.monotonic() < until:
         time.sleep(1)
     said = [line for line in log.read_text(encoding="utf-8").splitlines() if not line.startswith(("  left out, for", "[", "Use "))]
     if look.at_work(pid):
+        left.touch()
         return print(f"still at it: {said[-1] if said else 'getting ready'}. It goes on by itself. Run the same line again, once and alone, until it is done: it never stays longer than {WAIT} seconds, because an agent that is silent for five minutes pays for all it has read once more")
     print("\n".join(said if done() else said[-12:]))
     if not done():
@@ -306,12 +309,17 @@ def register(sub, spot):
     q.add_argument("file", type=Path)
     q.add_argument("--of", metavar="NAME", help="only the touches that speak of this; a thing is shown alone from four sides as well")
     q.add_argument("--at", action="append", default=[], metavar="x,y,z,yaw,pitch,vfov", help="from here instead; repeat for more")
+    q.add_argument("--from", dest="stand", action="append", default=[], metavar="LAT,LON,BEARING[,UP[,TILT]]", help="from this spot instead, UP metres above the ground there (1.65); repeat for more")
     q.add_argument("--most", type=int, default=3, help="how many views")
     q.add_argument("--out", type=Path)
     q = s.add_parser("plan", help="its houses on a numbered map, with a spot inside each and what it is built as now: for telling single houses")
     q.add_argument("file", type=Path)
     q.add_argument("--at", type=spot, metavar="LAT,LON", help="round here instead of the middle")
     q.add_argument("--within", type=float, default=130, metavar="METRES", help="how far round it (default 130)")
+    q.add_argument("--out", type=Path)
+    q = s.add_parser("spot", help="how high the ground lies at some points, and the corners of the houses that stand there")
+    q.add_argument("file", type=Path)
+    q.add_argument("at", type=spot, nargs="+", metavar="LAT,LON")
     q.add_argument("--out", type=Path)
     q = s.add_parser("ready", help="build the world without the file and keep it (`start` does this)")
     q.add_argument("file", type=Path)
@@ -355,23 +363,24 @@ def run(a):
         f, had = new(a.at, a.name, a.by)
         print(f"{f}\n  somebody has been here before: go on from what they wrote, and leave standing what is right" if had else f"{f}\n  write what you see under touches; skills/photocopy/PLACES.md tells how")
         return
-    if wrong := check(a.file, getattr(a, "world", None)):
-        sys.exit("\n".join([f"{a.file} is not ready:", *(f"  {w}" for w in wrong)]))
-    if a.do == "plan":
+    if a.do in ("plan", "spot"):  # these ask about the world as it is without the file, which may be empty yet
         from . import look, plan
         from .__main__ import load
         try:
             w = load(look.ready(a.file, folder(a.file), 240))
         except look.Wait as e:
             sys.exit(str(e))
-        at = a.at or tuple(json.loads(a.file.read_text(encoding="utf-8"))["at"])
-        return print(plan.plan(w, at, a.within, folder(a.file) / "plan.png"))
+        if a.do == "spot":
+            return print("\n\n".join(f"{la},{lo}: {plan.spot(w, (la, lo))}" for la, lo in a.at))
+        return print(plan.plan(w, a.at or tuple(json.loads(a.file.read_text(encoding="utf-8"))["at"]), a.within, folder(a.file) / "plan.png"))
+    if wrong := check(a.file, getattr(a, "world", None)):
+        sys.exit("\n".join([f"{a.file} is not ready:", *(f"  {w}" for w in wrong)]))
     if a.do == "check":
         print(f"{a.file} is in order")
     elif a.do == "look":
         from . import look
         try:
-            print("\n".join(look.look(a.file, folder(a.file), a.of, a.at, a.most)[1]))
+            print("\n".join(look.look(a.file, folder(a.file), a.of, a.at, a.most, stand=a.stand)[1]))
         except (earth.Refused, look.Wait) as e:
             sys.exit(str(e) if isinstance(e, look.Wait) else "\n".join(e.wrong))
     elif a.do == "try":

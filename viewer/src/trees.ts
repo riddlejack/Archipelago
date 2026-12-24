@@ -30,6 +30,7 @@ import { CrownLight, shaded, through as seen } from './leaf-light';
 import { CARDS, CELL, CARD_TEXELS, KINDS, LIMBS, LIMB_AT, LRINGS, RINGS, RING_TEXELS, SPECIES, TEXELS, TRUNK_AT, bared, flowering, season, stand, type Species } from './tree-grow';
 import { Horizon } from './horizon';
 import { aside } from './aside';
+import { keepsOwnShade } from './temporal';
 import { ROWS, VARS } from './tree-sums';
 import { BANK, LEAVES, MIRROR, SIDES_AT, SLICE, WIDE_AT, flowers, kindOf, leafTable, openBank, openBarks, sheetOf, type Pack, type Sheet } from './tree-bank';
 import { FOR_FIRST, FOR_SECOND, FOR_THIRD, SunMaps } from './sun-maps';
@@ -93,6 +94,9 @@ const sheltered = (out: N): N => smoothstep(-0.1, 0.85, out).mul(0.66).add(0.42)
 const kinds: Species[] = [...SPECIES];
 
 interface Batch { mesh: THREE.Mesh[]; ids: THREE.InstancedBufferAttribute; n: number }
+
+/** Send the first `n` of a list to the card, and not the room after them. */
+const first = (a: THREE.BufferAttribute, n: number): void => { a.clearUpdateRanges(); a.addUpdateRange(0, n * a.itemSize); a.needsUpdate = true; };
 
 export class Trees {
   readonly group = new THREE.Group();
@@ -499,9 +503,10 @@ export class Trees {
     m.colorNode = vec4(col, 1);
     m.metalnessNode = float(0);
     m.roughnessNode = mix(float(0.92), float(0.58), gloss.mul(leaf)); // the sky in the leaves' wax
-    m.aoNode = shaded(mix(occ, pow(occ.max(0.001), 1.25), leaf), leaf); // among leaves the shade is many times darker than the sun, but never quite black: light comes through every leaf and off the ground
+    m.aoNode = shaded(occ, leaf).mul(mix(float(1), float(1.6), leaf)); // among leaves the shade is many times darker than the sun, but never quite black: light comes through every leaf and off the ground
     m.emissiveNode = col.mul(occ).mul(lampLight(positionWorld, up.mul(14))); // `up`: 0 at the foot, 1 at the top, of a tree of usual height
     const glow = seen(col).mul(through).mul(leaf);
+    keepsOwnShade(m);
     m.setupLightingModel = () => new CrownLight(sky, mix(col, col.mul(SUNNY), leaf), glow, gloss.mul(leaf), front, back.mul(smoothstep(0, 0.42, occ))) as never;
   }
 
@@ -897,7 +902,7 @@ export class Trees {
     for (const { mesh, ids } of C) {
       const g = mesh.geometry as THREE.InstancedBufferGeometry, trees = g.getAttribute('tree') as THREE.InstancedBufferAttribute, many = Math.min(ids.count, n - from);
       for (let j = 0; j < many; j++) { trees.array[j] = found[from + j][1]; ids.array[j] = found[from + j][2]; }
-      trees.needsUpdate = ids.needsUpdate = true;
+      if (many) { first(trees, many); first(ids, many); }
       g.instanceCount = many;
       mesh.visible = many > 0;
       from += many;
@@ -983,7 +988,7 @@ export class Trees {
     this.farther.n = m2;
     for (const b of [...this.levels, ...this.casts.flat(), this.far, this.farther]) {
       for (const o of b.mesh) { o.visible = b.n > 0; (o.geometry as THREE.InstancedBufferGeometry).instanceCount = b.n; }
-      if (b.n) b.ids.needsUpdate = true;
+      if (b.n) first(b.ids, b.n); // (the longest of these lists have room for every tree there is, 1.3 MB each at Times Square)
     }
   }
 

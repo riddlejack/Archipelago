@@ -219,6 +219,50 @@ def _bridges(w, stood: list[tuple], reach: float) -> list[tuple]:
     return out
 
 
+SIGHTS = {"church", "cathedral", "basilica", "mosque", "temple", "castle", "palace", "monument", "tower", "fort", "townhall"}
+
+
+def _sights(w, stood: list[tuple], reach: float) -> list[tuple]:
+    """Looks at what a place is known by: something with a name that stands far above the houses about it, or a church or a castle, from as far off as one
+    steps back to take it in. Whoever gave its very spot has asked for it, so it goes before all else there."""
+    from shapely import Point
+    near = [f for f in w.data["near"].get("building", []) if f.geom.area > 25]
+    if not near:
+        return []
+    mid = np.array([f.geom.centroid.coords[0] for f in near])[:, :2]
+    tall = np.array([max(float(f.props.get("height") or 0), float(w.height(*c, "top")[0] - w.height(*c)[0])) for f, c in zip(near, mid)])
+    out = []
+    for f, c, h in zip(near, mid, tall):
+        asked = f.geom.distance(Point(0, 0)) < 12
+        grand = f.props.get("class") in SIGHTS
+        if not f.name or h < (18 if grand else 40) or np.hypot(*c) > 2.5 * reach:
+            continue
+        others = np.sort(tall[(np.hypot(*(mid - c).T) < 500) & (tall < h)])
+        above = h / max(float(np.quantile(others, .9)) if len(others) > 5 else 12.0, 8.0)
+        if above < 1.6 and not (grand or asked):
+            continue
+        foot, half, best = float(w.height(*c)[0]), math.sqrt(f.geom.area) / 2, None
+        for x, z, q in stood:
+            d = math.hypot(c[0] - x, c[1] - z)
+            if d < half + .7 * h or d > 6 * h + 2 * half or not f.geom.disjoint(Point(x, z)):
+                continue
+            to = np.array([c[0] - x, c[1] - z]) / d
+            edge = c - to * min(half, .8 * d)  # (its near side, or its own walls would hide it)
+            P = np.array([[edge[0], foot + h * k, edge[1]] for k in (.15, .35, .55, .75, .95)])
+            seen = float(q.sees(P, 2.0).mean())
+            if seen < .6:
+                continue
+            up, down = (math.degrees(math.atan2(foot + h * k - q.eye[1], d)) for k in (1, 0))
+            v = 1.5 * seen + 1.0 * math.exp(-((up - 30) / 13) ** 2) - .3 * math.hypot(x, z) / reach
+            yaw = math.degrees(math.atan2(to[0], -to[1])) % 360
+            if best is None or v > best[0]:
+                best = v, x, z, yaw, (up + max(down, -12)) / 2, q
+        if best:
+            v, *spot = best
+            out.append((1.3 + v + .9 * min(math.log2(max(above, 1)) / 3, 1.2) + (.3 if grand else 0) + (1.5 if asked else 0), *spot, f.name))
+    return sorted(out, key=lambda r: -r[0])[:3]
+
+
 def _name(w, yaw, water, f, held: float = 0) -> str:
     """What the look is of: a named summit or building in the middle of it, else the water, else only the way it faces."""
     best, (x, y, z) = None, f.eye
@@ -240,8 +284,38 @@ def _name(w, yaw, water, f, held: float = 0) -> str:
     return f"Across the water, {way}" if water > .25 else f"Looking {way}"
 
 
+def told(w) -> tuple[list[dict], list[dict]]:
+    """The views people chose for places of the shared world: of those the spot lies in, and of those close by. `w.data["places"]` holds the places, the nearest last."""
+    here, by = [], []
+    for q in reversed(w.data.get("places") or []):
+        v = q.get("view") or {}
+        if "at" not in v and "bearing" not in v:
+            continue
+        x, z = (float(k) for k in w.frame.xz(*v.get("at", q["at"])))
+        r = math.hypot(x, z)
+        if not w.grids[0].contains(x, z, 10):
+            continue
+        one = dict(name=q["name"], x=round(x, 2), z=round(z, 2), y=round(float(w.height(x, z)[0]) + v.get("up", EYE), 2), yaw=float(v.get("bearing", 0)), pitch=float(v.get("tilt", 3)), score=9.0, told=True)
+        if math.hypot(*w.frame.xz(*q["at"])) < q["within"]:
+            here.append(one)
+        elif r < 380:
+            by.append(one)
+    return here, by
+
+
 def find(w, reach: float = 380, many: int = 5) -> list[dict]:
-    """The best places to stand, best first, no two alike."""
+    """The best places to stand, best first, no two alike: where people have chosen a view for this very place, that one goes before all we find."""
+    here, by = told(w)
+    out = here[:2]
+    for v in [*_found(w, reach, many), *by]:
+        if len(out) == many:
+            break
+        if all(math.hypot(v["x"] - o["x"], v["z"] - o["z"]) > 25 or _between(v["yaw"], o["yaw"]) > 60 for o in out) and all(v["name"] != o["name"] for o in out):
+            out.append(v)
+    return out
+
+
+def _found(w, reach: float, many: int) -> list[dict]:
     P = _candidates(w, reach)
     rows, houses, stood = [], _houses(w, reach), []
     posts = np.array([f.geom.coords[0][:2] for f in w.data["near"].get("infrastructure", []) if f.geom.geom_type == "Point" and f.props.get("class") in POSTS]).reshape(-1, 2)
@@ -268,7 +342,7 @@ def find(w, reach: float = 380, many: int = 5) -> list[dict]:
         if w.look is not None:
             v -= .9 * float(np.clip((_between(yaw, w.look) - 20) / 60, 0, 1))
         rows.append((float(v), x, z, yaw % 360, 0.0, 12.0, street or ""))
-    for v, x, z, yaw, up, _, name in _falls(w, reach) + _bridges(w, stood, reach):
+    for v, x, z, yaw, up, _, name in _falls(w, reach) + _bridges(w, stood, reach) + _sights(w, stood, reach):
         if w.look is not None:
             v -= .9 * float(np.clip((_between(yaw, w.look) - 20) / 60, 0, 1))
         rows.append((v, x, z, yaw, 0.0, up, (name or ("The waterfall" if up > 0 and not w.data.get("bridges") else "The bridge"),)))

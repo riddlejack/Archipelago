@@ -20,7 +20,7 @@ import numpy as np
 import shapely
 from scipy import ndimage, special
 
-from . import __version__, above, apron, armour, bigwall, blocks, bridges, cliffs, close, coast, column, dossier, doubt, drywall, elevated, embank, falls, flora, fronts, garden, geo, infill, kerbside, knolls, library, life, net, paving, plants, quays, relief, rills, roads, shelf, ships, solid, spans, stairs, strata, surface, talus, things, touches, trees, upright, views, water
+from . import __version__, above, apron, armour, bigwall, blocks, bridges, cliffs, close, coast, column, dossier, doubt, drywall, elevated, embank, falls, flora, foreshore, fronts, garden, geo, infill, kerbside, knolls, library, life, net, paving, plants, quays, relief, rills, roads, shelf, ships, solid, spans, stairs, strata, surface, talus, things, touches, trees, upright, views, water
 from . import buildings as B
 from .almanac import nature
 from .raster import Grid, fill
@@ -583,6 +583,7 @@ def _classes(w: World):
         if r == 0:
             k = water.turfed(w, k)
             k = garden.dig(w, bridges.bare(w, paving.yards(w, k, grid)), grid)
+        k = falls.scoured(w, r, k)
         c = water.damp(w, r, k, surface.colour(grid, k, sat, det, w.data["aerial"] if r == 0 else None))
         if r == 0 and w.data.get("terraces") is not None:  # a dry stone wall is all joints: greyer and darker than the ground it holds up
             m = walls & (k == surface.ROCK)
@@ -655,6 +656,9 @@ def _rough_shore(w: World, k: np.ndarray, slope: np.ndarray) -> np.ndarray:
     free = (k == surface.PAVING) & up(cov == 50) & (surface.rasterize(drawn, fine) == 0) & up(far < 70)
     rough = ndimage.gaussian_filter(slope, 1.5 / fine.cell)
     lost = free & ((rough > .4) | up((far < 9) & (high < 1.6)) & (rough > .12))
+    if (bare := w.data.get("foreshore")) is not None:
+        k = np.where(up(bare) & ~np.isin(k, (surface.BED, surface.SCRUB)), surface.ROCK, k).astype(k.dtype)
+        lost &= ~up(bare)
     if lost.any():
         wild = np.isin(k, (surface.ROCK, surface.SCRUB, surface.GRASS, surface.SOIL, surface.GRAVEL, surface.SAND))
         if wild.any():
@@ -1483,6 +1487,7 @@ def build(w: World, log=None) -> World:
     water.fill(w)
     things.docks(w)
     quays.lay(w)
+    foreshore.find(w)
     embank.lay(w)
     embank.afar(w)
     bridges.lay(w)
@@ -1492,6 +1497,7 @@ def build(w: World, log=None) -> World:
     w._fences = None  # (they stand on ground that is only now what it will be)
     drywall.lay(w)
     things.hems(w)
+    things.backs(w)
     paving.lay(w)
     embank.sharp(w)
     water.stumps(w)
@@ -1514,6 +1520,7 @@ def build(w: World, log=None) -> World:
     aboard()
     B.raise_all(w, log)
     spans.raise_all(w)
+    stairs.sink(w)
     if w.data.get("buildings"):
         log(f"buildings: {len(w.data['buildings']['facts'])}, {len(w.data['buildings']['index']):,} triangles")
     _trees(w)

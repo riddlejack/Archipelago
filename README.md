@@ -6,7 +6,11 @@ Give it a photo. It works out where the camera stood and which way it faced, bui
 
 *One view, split down the middle. Left: Ansel Adams' photograph, 1942 (public domain). Right: our 3D model of the place, carrying on from it.*
 
-From the photo and a rough guess at the place, `make` found his spot, his lens and his tilt by itself. It laid the river back where it ran in 1942, cut the woods back to their height then, and set some 22,000 trees and 12,000 bushes where his photo shows them and none stand today. The shapes are measured or read from the photo; the colors are our own, for his are black and white.
+![The photograph; a white line crosses it and leaves the 3D model in the same frame; then the camera leaves the spot, flies out over the river and comes down beside the gravel bar.](docs/photocopy/pictures/adams-1942-flight.webp)
+
+*The same place as he saw it, as we built it, and from where he never stood.*
+
+From the photo and a rough guess at the place, `make` found his spot, his lens and his tilt by itself. It laid the river back where it ran in 1942, cut the woods back to their height then, and set some 23,000 trees and 12,000 bushes where his photo shows them and none stand today. The shapes are measured or read from the photo; the colors are our own, for his are black and white.
 
 No photo? A latitude and longitude is enough for your block or your town. These two began as nothing else:
 

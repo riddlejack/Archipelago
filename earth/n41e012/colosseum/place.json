@@ -5,7 +5,7 @@
   "within": 300,
   "by": ["riddlejack"],
   "terms": "CC0-1.0",
-  "view": {"at": [41.891193, 12.491149], "bearing": 143, "tilt": 13, "when": "2026-05-12T17:30"},
+  "view": {"at": [41.891262, 12.491085], "bearing": 143, "tilt": 18.5, "when": "2026-05-12T17:30"},
   "sources": [
     {"url": "https://www.openstreetmap.org/copyright", "for": "the two ovals, how they are turned, and where the tall outer wall still stands"},
     {"url": "https://en.wikipedia.org/wiki/Colosseum", "for": "188 by 156 m, 48.5 m high, 80 bays, an arena of 83 by 48 m"},
@@ -18,7 +18,7 @@
       {"is": "block", "of": "rubble", "colour": "#8d8371", "size": [16.8, 0.7, 14.6], "at": [0, -0.2, 0], "stones": 0.6}
     ]},
     {"thing": "Colosseum", "at": "41.890206,12.492318", "turn": 19.9, "instead": true, "why": "both ovals fitted to the map's outlines within half a metre; storeys, bays and arches as surveyed; the tall wall stands only on the north, stepped down at its west end and leaning on brick at its east end", "parts": [
-      {"is": "amphitheatre", "of": "weathered", "colour": "#bfb9ae", "stones": 1.0, "size": [188.6, 155.6], "arena": [83, 48], "bays": 80, "storeys": [10.5, 11.85, 11.65], "attic": 13.9, "arch": [4.2, 7.05], "rings": [13, 24, 36], "front": [186.5, 170], "ends": ["steps", "rake"], "inner": 29.5, "seats": 0, "cellars": 6, "gates": true, "core": "#907a66", "ruin": 0.8},
+      {"is": "amphitheatre", "of": "weathered", "colour": "#bfb9ae", "stones": 0.86, "size": [188.6, 155.6], "arena": [83, 48], "bays": 80, "storeys": [10.5, 11.85, 11.65], "attic": 13.9, "arch": [4.2, 7.05], "rings": [13, 24, 36], "front": [186.5, 170], "ends": ["steps", "rake"], "inner": 29.5, "seats": 0, "cellars": 6, "gates": true, "core": "#907a66", "ruin": 0.8},
       {"is": "ground", "line": [[102.3, 0.0], [100.75, 14.9], [96.13, 29.35], [88.59, 42.9], [78.37, 55.15], [65.76, 65.73], [51.15, 74.3], [34.99, 80.63], [17.76, 84.5], [0.0, 85.8], [-17.76, 84.5], [-34.99, 80.63], [-51.15, 74.3], [-65.76, 65.73], [-78.37, 55.15], [-88.59, 42.9], [-96.13, 29.35], [-100.75, 14.9], [-102.3, 0.0], [-100.75, -14.9], [-96.13, -29.35], [-88.59, -42.9], [-78.37, -55.15], [-65.76, -65.73], [-51.15, -74.3], [-34.99, -80.63], [-17.76, -84.5], [-0.0, -85.8], [17.76, -84.5], [34.99, -80.63], [51.15, -74.3], [65.76, -65.73], [78.37, -55.15], [88.59, -42.9], [96.13, -29.35], [100.75, -14.9]], "foot": -0.4, "soft": 24}
     ]},
     {"thing": "Colosseum, arena floor", "at": "41.890206,12.492318", "turn": 19.9, "why": "a floor of boards covers the east end of the arena, and a walkway runs over the cellars", "parts": [

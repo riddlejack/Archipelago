@@ -185,6 +185,9 @@ def _stood(world: Path, doc: dict, q: dict):
         return
     x, z = (float(k) for k in geo.Frame(doc["anchor"]["lat"], doc["anchor"]["lon"]).xz(*v.get("at", q["at"])))
     y = ground(world, doc, x, z)
+    first = (doc.get("views") or [{}])[0]
+    if first.get("told") and math.hypot(first["x"] - x, first["z"] - z) < .1:  # (`make` has put it there by itself)
+        return
     if y is not None:
         doc["views"] = [dict(name=q["name"], x=round(x, 2), z=round(z, 2), y=round(y + v.get("up", EYE), 2), yaw=float(v.get("bearing", 0)), pitch=float(v.get("tilt", 3))), *(doc.get("views") or [])]
 
