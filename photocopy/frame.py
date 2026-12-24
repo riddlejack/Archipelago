@@ -70,7 +70,7 @@ class Look:
         row = lambda e: np.clip(np.tan(np.radians(np.clip(e - pitch, -89, 89))) / tall, -1, 1)
         s = (row(self.hi) - row(self.lo)) / 2 * inside[self.i] / max(inside.sum(), 1)
         foot = float((row(self.f.best[:, 0]) + 1)[inside].mean() / 2) if inside.any() else 0  # (between the lowest edge and the first ray's end there is nothing)
-        near = float(s[self.stands & (self.d < 26)].sum())
+        near = float(s[self.stands & ((self.d < 26) | (self.d < 65) & (self.hi < -2))].sum())  # (a roof one looks down on fills as much from twice as far)
         if len(self.wood):
             az, d, r, h = self.wood[np.abs((self.wood[:, 0] - yaw + 180) % 360 - 180) < np.degrees(np.arctan(tall * ASPECT))].T
             near = max(near, min(float((np.minimum(r / d / (tall * ASPECT), .5) * np.minimum(h / d / (2 * tall), 1)).sum()), .9))

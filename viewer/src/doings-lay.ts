@@ -3,7 +3,7 @@
 import * as THREE from 'three/webgpu';
 import type { FolkDoc, SpotDoc } from './folk';
 import type { People, PersonAt } from './people';
-import { STAIR } from './person-acts';
+import { HEEL, STAIR } from './person-acts';
 import { cycleOf, type Doable } from './person-gait';
 import { ASPHALT, PAVING, hash } from './roads';
 import { BRIGHT, Cast, PALE, QUIET, live, pick, sit, smooth, steady, turnBy, wrap, type Hands, type Party, type Role } from './doings-cast';
@@ -241,6 +241,11 @@ const steps: Make = (c, cast, at, i, seed, most) => {
     }, { y: y + (n * up) / 2 });
   }
   const stands = i % 9 === 2, l = cast.company(seed, Math.min(5, most), stands ? {} : { free: false }, stands ? 0.4 : 0.2), m = l.length, rows = !stands && m > 3 ? 2 : 1, each = Math.ceil(m / rows), broad = each * 0.6;
+  // every one sits so near the edge that the heels are clear of the tread behind them, and as many treads up as the legs are long
+  const high = up > 0.42, legs = (q: PersonAt): [seat: number, treads: number, back: number] => {
+    const s = c.people.scale(q), seat = (high ? (q.female || q.child ? 0.505 : 0.468) : STAIR) * s, heel = (high ? 0.385 : HEEL) * s, k = Math.max(1, Math.min(Math.round(seat / up), Math.floor((heel - 0.03) / run) + 1));
+    return [seat, k, Math.max(0.03, Math.min(0.2, run * 0.5, heel - (k - 1) * run - 0.01))];
+  }, foot = (a: number, row: number): number => c.site.height(...spot(a, row * run - 0.5));
   // the row they sit in, and where along it: tried a few times
   let row = 0, a = 0, ok = false;
   for (let k = 0; k < 14 && !ok; k++) {
@@ -248,20 +253,22 @@ const steps: Make = (c, cast, at, i, seed, most) => {
     const free = side - way - broad / 2;
     if (free < 0) return null;
     a = way ? (way + broad / 2 + hash(seed + k * 31, 675) * (free - broad / 2)) * (hash(seed + k * 31, 676) < 0.5 ? -1 : 1) : (hash(seed + k * 31, 675) * 2 - 1) * Math.max(0, side - broad / 2);
-    ok = Math.abs(a) + broad / 2 <= side + 0.01 && [row, ...(rows > 1 ? [row + 2] : [])].every((r) => taken.every(([q, from, to]) => Math.abs(q - r) * run > 0.95 || a + broad / 2 + 0.25 < from || a - broad / 2 - 0.25 > to));
+    ok = Math.abs(a) + broad / 2 <= side + 0.01 && [row, ...(rows > 1 ? [row + 2] : [])].every((r) => taken.every(([q, from, to]) => Math.abs(q - r) * run > 0.95 || a + broad / 2 + 0.25 < from || a - broad / 2 - 0.25 > to))
+      // before the lowest treads the feet are on the ground, which may lie higher or lower there
+      && (stands || row >= Math.round(STAIR / up) || [-1, 1].every((e) => Math.abs(foot(a + (e * broad) / 2, row) - (y + (row - Math.round(STAIR / up)) * up)) < 0.09));
   }
   const [x, z] = spot(a, row * run);
   if (!ok || c.site.seen(x, z, broad / 2)) return null;
   for (let r = 0; r < rows; r++) taken.push([row + r * 2, a - broad / 2, a + broad / 2]);
-  // the feet stand on the tread that is under them, half a metre ahead
-  const back = Math.min(0.17, run * 0.45), down = Math.min(Math.floor((0.52 - back) / run) + 1, row + 1) * up, high = down > 0.42;
   const base: number[] = [];
   l.forEach((q, k) => {
-    const r = Math.floor(k / each), of = Math.min(each, m - r * each), u = a + ((k % each) - (of - 1) / 2) * 0.6 + (hash(q.seed, 677) - 0.5) * 0.08, b = (row + r * 2) * run + (stands ? run / 2 : back);
+    const r = Math.floor(k / each), of = Math.min(each, m - r * each), u = a + ((k % each) - (of - 1) / 2) * 0.6 + (hash(q.seed, 677) - 0.5) * 0.08, b = (row + r * 2) * run + (stands ? run / 2 : legs(q)[2]);
     [q.x, q.z] = spot(u, b);
     q.yaw = yaw + (of > 1 ? -((k % each) - (of - 1) / 2) * 0.2 : 0) + (hash(q.seed, 678) - 0.5) * 0.35;
-    const top = y + (row + r * 2) * up, s = c.people.scale(q);
-    q.y = base[k] = stands ? top : top - down + (down - (high ? (q.female || q.child ? 0.505 : 0.468) : STAIR) * s) * 0.85;
+    const at_ = row + r * 2, top = y + at_ * up;
+    if (stands) { q.y = base[k] = top; return; }
+    const [seat, treads] = legs(q), under = at_ >= treads ? top - treads * up : foot(u, at_);
+    q.y = base[k] = under + (top - under - seat) * (at_ >= treads ? 0.85 : 0.3);
   });
   const S: Role[] = l.map((q, k) => {
     const left = k % each > 0;

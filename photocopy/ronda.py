@@ -26,7 +26,7 @@ SHELF = -27.0  # where the great piers end and the buttresses on them begin
 LEDGE, UNDER = -65.6, -77.75  # the top of the lower arch's wall, and the middle of its round
 FAR = 37.0  # where its walls run out into the town
 PIER = (10.0, 17.15)  # the piers between the arches, and the buttresses before them
-WARM, GREY, PALE, VAULT = "#b4a68b", "#aa9f8a", "#b9ab91", "#c0ac86"
+WARM, GREY, PALE, VAULT = "#b4a68b", "#aa9f8a", "#a89b84", "#c0ac86"
 SILLS = (.1, -10.5, LOW - .2, SHELF, LEDGE)  # every ledge that rain runs off
 
 
@@ -87,7 +87,7 @@ def _ring(M, P, face, c, y, r0, r1, z, n, rng, colour, foot=0.0):
         far = r1 - (.16 if i % 2 and i != n // 2 else 0)
         t = np.linspace(t0 + gap, t1 - gap, 3)
         stone = shapely.Polygon([(c + r0 * math.cos(q), y + r0 * math.sin(q)) for q in t] + [(c + far * math.cos(q), y + far * math.sin(q)) for q in t[::-1]])
-        with wearing(M, TRIM=(K.STONE, _shade(colour, rng.uniform(.84, 1.06)), WHOLE)):
+        with wearing(M, TRIM=(K.STONE, _shade(colour, rng.uniform(.76, 1.04)), WHOLE)):
             pierced(M, P, face, stone, z + rng.uniform(-.02, .02), z - .14)
 
 
@@ -114,7 +114,7 @@ def _weathered(M, at, first) -> None:
             if M.S[k] == K.STONE and M.G[k] < 5:
                 M.S[k] = K.LICHEN
             if M.S[k] == K.LICHEN:
-                M.F[k] = -2e4 - float(np.clip(h - y[i], 0, 60))
+                M.F[k] = -2.2e4 - float(np.clip(h - y[i], 0, 60))
 
 
 def _wall(M, P, face, plate, z, cell=3.0):
@@ -145,13 +145,20 @@ def _shaft(M, at, A, ya, B, yb, cell=3.0):
 
 
 def _barrel(M, at, c, y, r, z, foot):
-    """The vault from side to side, and the walls it stands on down to `foot`."""
-    t = np.linspace(0, math.pi, 25)
-    v = np.array([-z, z])
-    X = np.array([[at(c + r * math.cos(q), k, y + r * math.sin(q)) for q in t] for k in v])
-    N = np.array([[(-math.cos(q) * at.d[0], -math.sin(q), -math.cos(q) * at.d[1]) for q in t]] * 2)
-    # (its courses run through it from side to side: they are counted round it, and the stones along it)
-    o.sheet(M, X, N, BLANK)
+    """The vault from side to side, stone by stone over its mortar, and the walls it stands on down to `foot`."""
+    rng = np.random.default_rng(int(r * 10 - y))
+    n = round(math.pi * r / .44)
+    out = lambda q: (-math.cos(q) * at.d[0], -math.sin(q), -math.cos(q) * at.d[1])
+    put = lambda q, k, e: at(c + (r + e) * math.cos(q), k, y + (r + e) * math.sin(q))
+    for i in range(n):
+        t0, t1 = math.pi * i / n, math.pi * (i + 1) / n
+        with wearing(M, TRIM=(K.STONE, _shade(VAULT, .62), WHOLE)):
+            quad(M, [put(t0, -z, 0), put(t0, z, 0), put(t1, z, 0), put(t1, -z, 0)], out((t0 + t1) / 2), TRIM)
+        ends = np.r_[-z, np.sort(np.linspace(-z, z, max(3, round(2 * z / .95)) + 1)[1:-1] + (.24 if i % 2 else -.24) + rng.uniform(-.08, .08, max(3, round(2 * z / .95)) - 1)), z]
+        gap, damp = .007 / r, .80 + .14 * math.sin(i / n * math.pi * 3.1 + 1)
+        for p, q in zip(ends, ends[1:]):
+            with wearing(M, TRIM=(K.STONE, _shade(VAULT, (damp + .1) * rng.uniform(.86, 1.08)), WHOLE)):
+                quad(M, [put(t0 + gap, p + .007, -.012), put(t0 + gap, q - .007, -.012), put(t1 - gap, q - .007, -.012), put(t1 - gap, p + .007, -.012)], out((t0 + t1) / 2), TRIM)
     for e in (1, -1):
         quad(M, [at(c + e * r, k, h) for k, h in ((-z, foot), (z, foot), (z, y), (-z, y))], (-e * at.d[0], 0, -e * at.d[1]), BLANK)
 

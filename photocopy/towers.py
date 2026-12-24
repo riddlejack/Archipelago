@@ -880,7 +880,31 @@ def _arms(poly, ang: float) -> list:
             d = (math.cos(a) * r, math.sin(a) * r)
             line = shapely.LineString([(c.x - d[0], c.y - d[1]), (c.x + d[0], c.y + d[1])])
             out = [q for g in out for q in shapely.ops.split(g, line).geoms if q.area > 4]
-    return out
+    return [q for g in out for q in _straight(g)]
+
+
+def _straight(poly, deep: int = 0) -> list:
+    """A gallery that turns corners, cut at each of them by the shortest way across, until every piece is a plain oblong: Seoul's goes round three sides of the throne hall's court."""
+    from . import eastern
+    poly = shapely.Polygon(shapely.make_valid(poly).simplify(.4).exterior) if poly.geom_type == "Polygon" else poly
+    if deep > 24 or eastern.oblong(poly) or poly.area < 30:
+        return [poly]
+    P = np.asarray(shapely.geometry.polygon.orient(poly).exterior.coords)[:-1, :2]
+    n, best = len(P), None
+    for i in range(n):
+        a, b, c = P[i - 1], P[i], P[(i + 1) % n]
+        u, v = (b - a) / max(np.hypot(*(b - a)), 1e-9), (b - c) / max(np.hypot(*(b - c)), 1e-9)
+        if u[0] * -v[1] - u[1] * -v[0] > -.35:  # (it turns outward, or hardly at all)
+            continue
+        for d in (u, v):
+            ray = shapely.LineString([b + d * .02, b + d * 400]).intersection(poly)
+            ray = min(shapely.get_parts(ray), key=lambda q: q.distance(shapely.Point(b)), default=None)
+            if ray is None or ray.geom_type != "LineString" or ray.distance(shapely.Point(b)) > .1:
+                continue
+            parts = [q for q in shapely.get_parts(poly.difference(shapely.LineString([b - d * .02, np.array(ray.coords[-1]) + d * .05]).buffer(.01))) if q.area > 4]
+            if len(parts) > 1 and (best is None or ray.length < best[0]):
+                best = ray.length, parts
+    return [r for q in best[1] for r in _straight(q, deep + 1)] if best else [poly]
 
 
 def temple(j, M, look, rng):
