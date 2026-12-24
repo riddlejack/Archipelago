@@ -1,6 +1,6 @@
 // Draws and times worlds on a machine with a graphics card. It runs on GitHub's Macs (.github/workflows/draw.yml), and works on any other computer.
 //   node tools/mac/run.mjs REQUEST.json --web photocopy/web --worlds DIR --out DIR [--part 1/2]
-// REQUEST is {"worlds": [{"name", "views": ["view=1 up=3", ...], "time": true, "parts": true, "query": "&probe=off"}], "drafts": [{"name", "at": "51.51,-0.13"}],
+// REQUEST is {"worlds": [{"name", "views": ["view=1 up=3", ...], "time": true, "parts": true, "query": "&probe=off"}], "drafts": [{"name", "at": "51.51,-0.13", "profile": true}],
 //   "size": "1920x1080", "samples": 24, "browsers": ["chrome", "webkit"]}. Only times are taken in WebKit, the engine of Safari.
 // "opens": ["", "&slim=off"] only says whether it opens with these switches and goes on being drawn, and what lay on the card if not.
 // Each view becomes OUT/NAME-1.jpg and so on (the words are those of `photocopy still`); times go to OUT/times.json and are printed.
@@ -244,9 +244,27 @@ async function opens(world, engine, query) {
   } catch (e) { return { opened, failed: String(e).slice(0, 300), trouble }; } finally { await within(20, browser.close()).catch(() => {}); }
 }
 
+/** Whose work kept the page busy: seconds by function, the most first. */
+function busiest(profile) {
+  const of = new Map(profile.nodes.map((n) => [n.id, n])), sum = new Map(), up = new Map(), sumAll = new Map();
+  for (const n of profile.nodes) for (const c of n.children ?? []) up.set(c, n.id);
+  const name = (n) => `${n.callFrame.functionName || '(no name)'}${n.callFrame.url ? `:${n.callFrame.url.split('/').pop().slice(0, 12)}:${n.callFrame.lineNumber + 1}` : ''}`;
+  profile.samples.forEach((id, i) => {
+    const s = (profile.timeDeltas[i] ?? 0) / 1e6, seen = new Set();
+    sum.set(name(of.get(id)), (sum.get(name(of.get(id))) ?? 0) + s);
+    for (let k = id; k !== undefined; k = up.get(k)) { const n = name(of.get(k)); if (!seen.has(n)) { seen.add(n); sumAll.set(n, (sumAll.get(n) ?? 0) + s); } }
+  });
+  const top = (m, n) => Object.fromEntries([...m].sort((a, b) => b[1] - a[1]).slice(0, n).map(([k, v]) => [k, Number(v.toFixed(2))]));
+  return { own: top(sum, 45), withCalled: top(sumAll, 70) };
+}
+
 /** A rough draft as a visitor of the site gets it: the address opened, the place made in the browser, and then somebody stands in it. */
 async function visit(place, engine) {
   const t0 = performance.now(), steps = [], { browser, page, trouble } = await open(`${home}/site/?at=${place.at}&name=${encodeURIComponent(place.name)}${place.query ?? ''}`, true, LAPTOP, engine);
+  const cdp = place.profile && engine === 'chrome' ? await browser.newCDPSession(page) : null;
+  if (cdp) { await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 1000 }); }
+  let profile = null;
+  page.on('console', (m) => { if (cdp && /draft made/.test(m.text()) && !steps.length) void cdp.send('Profiler.start').catch(() => {}); });
   page.on('console', (m) => { if (/draft made|ms from/i.test(m.text())) steps.push(m.text().slice(0, 900)); });
   const inside = async () => { for (const f of page.frames()) if (await within(20, f.evaluate(() => !!(window.photocopy?.ready && window.photocopy.show))).catch(() => false)) return f; return null; };
   try {
@@ -259,11 +277,12 @@ async function visit(place, engine) {
       await new Promise((ok) => setTimeout(ok, 200));
     }
     const there = sec(t0);
+    if (cdp) profile = busiest((await within(60, cdp.send('Profiler.stop'))).profile);
     await page.evaluate(() => { window.photocopyStage.asking = true; }); // the place next door is not begun meanwhile
     log(`${place.name} in ${engine}: open after ${opened} s, there after ${there} s`);
     const shot = await page.screenshot({ type: 'jpeg', quality: 88 }).catch(() => null);
     if (shot) await writeFile(join(out, `${place.name}${(place.query ?? '').replace(/\W+/g, '-')}-${engine}.jpg`), shot);
-    return { opened, there, ...(await within(420, frame.evaluate(clock, !!place.parts))), steps, trouble };
+    return { opened, there, profile, ...(await within(420, frame.evaluate(clock, !!place.parts))), steps, trouble };
   } catch (e) {
     return { failed: String(e).slice(0, 700), steps, trouble };
   } finally { await within(20, browser.close()).catch(() => {}); }
