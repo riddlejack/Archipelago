@@ -12,6 +12,8 @@ import numpy as np
 from scipy import ndimage
 
 from .camera import Camera
+SHAVED = .005  # of the photo's width: so much of a log is left along its edge where its own picture is a little crooked
+SILVER, GREYS = np.array([.33, .30, .262]), (.045, .078)  # bare wood after some twenty winters, and between which radii in metres it has got there
 
 
 @dataclass
@@ -429,6 +431,9 @@ def stand(u: dict, world, image: np.ndarray, alpha: np.ndarray, shown: dict | No
         level = abs(E[1][1] - E[0][1]) < 0.3 * long
         if not by_hand and (max(over) < 0.55 or level and rad.mean() > 0.08 and (max(over) < 0.9 or max(over) < 1.8 and rad.max() > 1.55 * rad.min())):  # a bank of grass, the kerb
             continue
+        hue = np.median((strip * gain).reshape(-1, 3), 0)
+        if not by_hand and hue[1] > .95 * hue[0] and hue[1] > 1.3 * hue[2]:  # no wood is green: stalks and brush in a row
+            continue
         # a foot in the grass, or past the edge of the photo, stands on the ground all the same
         on_past = _foot(E, not by_hand and bool(s.cut[0]), world)
         few = lambda v: [round(float(x), 4) for x in np.interp(np.linspace(0, 1, min(len(v), 32)), T, v)]
@@ -471,6 +476,11 @@ def _of_one_wood(strips: list[np.ndarray], out: list[dict]) -> list[np.ndarray]:
     level = np.log(alike @ np.exp(2 * lum)) / 2
     # nor is any timber out in the weather as dark as it looks against a bright sky: old grey pine throws back a sixth of the light, stained or barked wood a twelfth
     level = np.clip(level, np.log(np.interp(tint[:, 0] - tint[:, 2], [.5, 1.0], [.15, .08])), np.log(.34))
+    # a rail or a brace no thicker than an arm has gone silver all through, long before a post does: what a lens has of it is mostly its own shaded side
+    old = np.clip((GREYS[1] - stout) / (GREYS[1] - GREYS[0]), 0, 1)
+    silver = np.log(SILVER) - np.log(SILVER).mean()
+    level = level + old * np.maximum(np.log(np.mean(SILVER) * .8) - level, 0)
+    tint = tint + (.65 * old)[:, None] * (silver - tint)
     done = []
     for i, v in enumerate(strips):
         by = np.clip(lum[i] - level[i], -1, 1.2)
@@ -825,6 +835,10 @@ def without(alpha: np.ndarray, taken: np.ndarray) -> np.ndarray:
     # nor a chip of wood that no log laid claim to
     scrap |= (stat[:, cv2.CC_STAT_AREA] < (0.02 * W) ** 2) & (count(cv2.dilate(of, size(11)) > 0) > 0.6 * stat[:, cv2.CC_STAT_AREA])
     scrap[0] = False
+    # and a shaving that something else hangs from: what lies close along a log goes, and what is left of the rest keeps its own edge
+    close = cv2.dilate(of, size(2 * SHAVED * W / k)) > 0
+    own = cv2.morphologyEx(((left > 40) & ~close).astype(np.uint8), cv2.MORPH_OPEN, size(2))
+    left[close & (cv2.dilate(own, size(6)) == 0)] = 0
     left[cv2.dilate(scrap[tag].astype(np.uint8), np.ones((3, 3), np.uint8)) > 0] = 0
     return left
 

@@ -148,7 +148,7 @@ export const LOOKS: Record<string, Look> = {
 /** What the library has for a species (photocopy/library/brush): how its bush differs from the usual of its form, and its flowers. */
 export interface BrushDoc { file: string; look: Partial<Look> | Great; bloom?: { share: number; len: number; spike?: boolean; dome?: boolean } }
 /** bushes whose flowers are drawn here unless the library brings some */
-const OWN = ['protea', 'gorse', 'broom', 'lavender'];
+const OWN = ['protea', 'gorse', 'broom', 'lavender', 'rosebush'];
 /** That, with `cells` its pictures' places: two twigs, and a truss if it has one. */
 export function dressed(form: string, d: BrushDoc, cells: number[], H: number): Look {
   // a low bush has shorter twigs, and they are not all leaf
@@ -354,13 +354,25 @@ export function hedge(seed: number, leaf: C3, flower: C3 | null, H: number, [lon
   });
   for (let i = 0; i < 3; i++) for (let q = 0; q < 3; q++) { const [a, b, d, e] = [rows[i][q], rows[i + 1][q], rows[i + 1][q + 1], rows[i][q + 1]]; g.tri(a, b, d, a, d, e); }
   for (const e of [rows[0], rows[3]]) g.tri(e[0], e[1], e[2], e[0], e[2], e[3]);
+  if (own) { // and before it a dim layer of the same leaves that never goes, so that however few of the outer ones are left there is no black between them
+    const S = own.across * 1.9, lay = (at: P3, n: P3, i: number) => {
+      const up = dirOn(r).projectOnPlane(n).normalize();
+      g.group(0.012 + i * 1e-4, at);
+      g.card(at.clone().addScaledVector(up, -S / 2), up.clone().multiplyScalar(S), new V().crossVectors(up, n).multiplyScalar(S / 2), own.cells[i & 1], n, scale(leaf, 0.46 + r() * 0.12), 0.55, undefined, 1);
+    }, over = (w: number) => { const k = Math.max(1, Math.round(w / (S * 0.62))); return Array.from({ length: k }, (_, i) => ((i + 0.5) / k - 0.5) * w); };
+    let i = 0;
+    for (const x of over(long)) {
+      for (const y of over(H * 0.94)) for (const s of [-1, 1]) lay(new V(x, y + H * 0.46, s * hz * 0.88), new V(0, 0.12, s).normalize(), i++);
+      for (const z of over(broad * 0.86)) lay(new V(x, H - Math.max(0.02, H * 0.045), z), UP.clone(), i++);
+    }
+  }
   const n = Math.round(area / gap ** 2), p = new V(), way = new V(), wd = new V(), wave = (x: number, y: number, z: number) => Math.sin(x * 5.1 + seed) * Math.sin(y * 4.3 + z * 3.7 + seed * 1.7);
   for (let i = 0; i < n; i++) {
     let q = ((i * 0.618034) % 1) * area, sky: number; // (spread evenly, or there are holes)
     const out = wave(p.x, p.y, p.z) * ragged * 0.6 + gauss(r) * (ragged * 0.55 + 0.006), u = (((i * 0.754878 + 0.3) % 1) + (r() - 0.5) * 0.06 - 0.5) * (own ? 2.12 : 2), v = Math.min(1, Math.max(0, ((i * 0.56984) % 1) + (r() - 0.5) * 0.06));
     if ((q -= top) < 0) { p.set(u * hx, H - gap * 0.4 + out, (v - 0.5) * 2 * hz * (1 - batter)); way.set(0, 1, 0); sky = 1; }
     else if ((q -= 2 * side) < 0) { const s = r() < 0.5 ? -1 : 1; p.set(u * hx, v * H, s * (hz * (1 - batter * v) - gap * 0.3 + out)); way.set(0, 0.35, s); sky = 0.38 + 0.5 * v; }
-    else { const s = r() < 0.5 ? -1 : 1; p.set(s * (hx - gap * 0.3), v * H, u * hz); way.set(s, 0.35, 0); sky = 0.3 + 0.4 * v; }
+    else { const s = r() < 0.5 ? -1 : 1; p.set(s * (hx - gap * (own ? 0.7 : 0.3)), own ? 0.05 * H + v * H * 0.86 : v * H, u * hz * (own ? 0.72 : 1)); way.set(s, 0.35, 0); sky = 0.3 + 0.4 * v; }
     way.normalize();
     const face = way.clone().add(dirOn(r).multiplyScalar(0.55)).normalize(), dir = dirOn(r).addScaledVector(UP, 0.45).projectOnPlane(way).normalize().addScaledVector(way, (ragged < 0.05 ? 0.04 : 0.3) + r() * (ragged < 0.05 ? 0.22 : 0.35)).normalize(), len = shoot * (0.8 + r() * 0.4), k = 0.74 + r() * 0.52, young = r() < 0.25;
     wd.crossVectors(dir, way.clone().add(dirOn(r).multiplyScalar(0.6))).normalize().multiplyScalar(len * 0.48); // it lies in the face, more or less

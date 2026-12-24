@@ -50,6 +50,7 @@ from __future__ import annotations
 import copy
 import json
 import math
+from contextvars import ContextVar
 from functools import lru_cache
 from types import SimpleNamespace
 
@@ -68,6 +69,7 @@ SORTS = {"box": K.BOX, "laced": K.LACED, "open": K.OPEN, "rolled": K.ROLLED, "ro
 STONES = {K.ROCK: .5, K.STONE: .6, K.RUBBLE: .35, K.GLAZING: 1.5, K.STOREYS: 3.0, K.TILE: .24, K.PRECAST: 2.4}
 PLANS = {"round": [(math.cos(a), math.sin(a)) for a in np.linspace(0, 2 * math.pi, 49)[:-1]], "square": [(-1, -1), (1, -1), (1, 1), (-1, 1)]}
 MOST, TIMES, PIECES = 160, 200, 60_000  # parts to a thing, times a part may be repeated, triangles to a thing (a member counts for twelve)
+KEPT: ContextVar[float] = ContextVar("kept", default=1.0)  # how far over the limits a thing may go: 1.4 for what was let in once, for a column or a capital may have been drawn finer since
 SHOWS = {"faces": 6}  # what a screen may show: the shape of board in screens.ts that shows it
 SAYINGS = {"天下為公": paifang.WORDS}  # the few that gates all over the world bear; each character's strokes
 WIDE, TALL = 400, 850  # metres: how far a thing may reach from its spot, and how high
@@ -216,7 +218,7 @@ def check(parts) -> list[dict]:
                 except No as e:
                     raise No(f"{i + 1}: {k} {e}") from None
     much, b, _ = measured(parts)
-    if much > PIECES:
+    if much > PIECES * KEPT.get():
         raise No(f"come to more than {PIECES:,} triangles")
     if b is None:
         raise No("come to nothing")
@@ -761,8 +763,8 @@ def _make(parts: str) -> K.Kit:
     for p in parts:
         one, t = _part(p), p.get("times")
         n = min(int(t["n"]), TIMES) if t else 1
-        if weight(out) + n * weight(one) > PIECES:
-            out.T += [(0, 0, 0)] * (PIECES + 1)
+        if weight(out) + n * weight(one) > 1.4 * PIECES:
+            out.T += [(0, 0, 0)] * (2 * PIECES)
             return out
         if not t:
             out.join(one)
@@ -795,7 +797,7 @@ def floors(w) -> None:
     """Where a thing brings a pavement, a pool or a floor of its own, the ground makes room for it: a hand's breadth lower, and not
     standing through it in lumps."""
     from .earth import No
-    g, low = w.grids[0], None
+    g, low, up = w.grids[0], None, None
     for t in said(w):
         try:
             x, z = _spot(w, t)
@@ -817,8 +819,62 @@ def floors(w) -> None:
                 near = at & (np.abs(w.ground[0] - y) < 1.8)  # a roof or a deck over it is no floor
                 near |= ndimage.binary_dilation(near, iterations=max(round(3 / g.cell), 1)) & at & (w.ground[0] > y)  # at the foot of a wall the laser's grid has a slope
                 low[near] = np.maximum(low[near], y - .12)  # the top of a slab, not its underside
+                up = np.full((g.n, g.n), -1e4, np.float32) if up is None else up
+                onto = at & (w.ground[0] < y - .06) & (w.ground[0] > y - 1.4)  # a pavement laid over lower ground: people and flowers stand on it, not in it
+                up[onto] = np.maximum(up[onto], y - .06)
+    if up is not None:
+        if (wet := (w.data.get("wet") or {}).get(0)) is not None:
+            up[wet] = -1e4
+        w.ground[0] = np.maximum(w.ground[0], up).astype(w.ground[0].dtype)
+        low = np.where(up > -1e3, np.maximum(low, up), low)
     if low is not None:
         w.ground[0] = np.where(low > -1e3, np.minimum(w.ground[0], low), w.ground[0]).astype(w.ground[0].dtype)
+
+
+def docks(w) -> None:
+    """Where a building goes down to the water it stands in, with a dock under it or a round foot of its own, the bank under its edge
+    gives way: the survey saw its terrace from above, as high as the street, and would stand before the dock as a cliff."""
+    from .earth import No
+    g, wet = w.grids[0], w.data["wet"].get(0) if w.data.get("wet") else None
+    if wet is None or not wet.any() or not w.data.get("water_level") or w.data["water_level"][0] is None:
+        return
+    lab, n = ndimage.label(wet)
+    broad = np.r_[False, np.bincount(lab.ravel(), minlength=n + 1)[1:] * g.cell**2 > 3000][lab]  # not the pool on a square
+    if not broad.any():
+        return
+    level, under = w.data["water_level"][0], np.zeros((g.n, g.n), bool)
+    far, (i, j) = ndimage.distance_transform_edt(~broad, return_indices=True)
+    for t in said(w):
+        try:
+            x, z = _spot(w, t)
+            if not t.get("instead") or not g.contains(x, z, 60):
+                continue
+            M = moved(make(check(t["parts"])), float(t.get("turn", 0)), (x, float(w.height(x, z)[0]), z))
+        except (No, KeyError, TypeError, ValueError):
+            continue
+        P = np.asarray(M.P, float)[np.unique(np.asarray(M.T))] if len(M.T) else np.zeros((0, 3))
+        r, c = (np.clip(np.rint(q).astype(int), 0, g.n - 1) for q in g.rc(P[:, 0], P[:, 2]))
+        deep = P[:, 1] < level[i[r, c], j[r, c]] - 1
+        low = P[deep]
+        if (far[r, c][deep] * g.cell < 12).any() and (hull := shapely.MultiPoint(low[:, [0, 2]]).convex_hull).area > 60:
+            edge = _raster([(hull.buffer(2.5), 1)], g) & ~wet & (far * g.cell < 7)
+            if edge.any() and np.median((w.ground[0] - level[i, j])[edge]) > 4:  # (a low quay in front of it is one that people walk on)
+                under |= edge
+    if not under.any():
+        return
+    bed = level[i, j] - 2.5
+    for q in (w.ground[0], w.data["survey"]):
+        q[under] = np.minimum(q, bed)[under]
+    level[under] = level[i, j][under]
+    w.data["wet"][0] = wet | under
+    if w.data.get("water_wet") and w.data["water_wet"][0] is not None:
+        w.data["water_wet"][0] = w.data["water_wet"][0] | under
+    w.data["docked"] = under
+
+
+def _raster(shapes: list[tuple], g) -> np.ndarray:
+    from . import surface
+    return surface.rasterize(shapes, g) > 0
 
 
 def _heights(shapes: list[tuple], g):

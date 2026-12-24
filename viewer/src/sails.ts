@@ -188,10 +188,12 @@ function chart(doc: WorldDoc, height: (x: number, z: number) => number, sheet: F
 const room = (c: Chart, x: number, z: number): number => { const i = Math.floor((x + REACH) / CELL), j = Math.floor((z + REACH) / CELL); return i < 0 || j < 0 || i >= c.n || j >= c.n ? -1 : c.far[j * c.n + i] - CELL; };
 
 /** Loops that fit: across the wind for what sails, any way for the rest; more of them near, where somebody sees them. */
-function fleet(c: Chart, wind: number, seed: number): Boat[] {
+function fleet(c: Chart, wind: number, seed: number, houses: number): Boat[] {
+  // yachts belong to people who live there: a whole fleet off a town, a few off a village, none off a wild coast, where only a ship goes by
+  const town = Math.min(1, Math.max(0, houses - 100) / 2400) ** 0.6, some = (n: number): number => Math.round(n * town);
   const out: Boat[] = [], km2 = c.area / 1e6, many: [Kind, number, number, number][] = [
-    ['sloop', Math.min(34, Math.round(km2 * 1.1) + 2), 260, 800], ['yawl', Math.min(5, Math.round(km2 * 0.12)), 400, 1100], ['launch', Math.min(8, Math.round(km2 * 0.25) + 1), 400, 1500],
-    ['ferry', km2 > 5 ? Math.min(3, 1 + Math.floor(km2 / 25)) : 0, 1000, 2600], ['ship', km2 > 18 ? 1 : 0, 1400, 3600]];
+    ['sloop', some(Math.min(34, Math.round(km2 * 1.1) + 2)), 260, 800], ['yawl', some(Math.min(5, Math.round(km2 * 0.12))), 400, 1100], ['launch', some(Math.min(8, Math.round(km2 * 0.25) + 1)), 400, 1500],
+    ['ferry', km2 > 5 && town > 0.35 ? Math.min(3, 1 + Math.floor(km2 / 25)) : 0, 1000, 2600], ['ship', km2 > 18 ? 1 : 0, 1400, 3600]];
   let id = seed;
   for (const [kind, n, least, most] of many) for (let k = 0; k < n; k++) for (let go = 0; go < 90; go++) {
     id++;
@@ -237,7 +239,7 @@ export class Sails {
     if (!c || c.area < 1.2e6) return;
     this.y = c.y;
     const w = sky.wind.value as THREE.Vector2;
-    this.boats = fleet(c, Math.atan2(w.y, w.x), 11);
+    this.boats = fleet(c, Math.atan2(w.y, w.x), 11, doc.buildings?.count ?? 0);
     if (!this.boats.length) return;
     const body = this.material(), wake = this.foam();
     for (const kind of Object.keys(SHAPE) as Kind[]) {
