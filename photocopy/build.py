@@ -1279,6 +1279,7 @@ def build(w: World, log=None) -> World:
     bridges.find(w)
     surface.fit_roads(w.data["near"].get("segment", []), w.data["near"].get("building", []), w.place.get("cc"))
     water.fill(w)
+    things.docks(w)
     quays.lay(w)
     embank.lay(w)
     embank.afar(w)
