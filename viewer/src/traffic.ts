@@ -217,7 +217,9 @@ export class Traffic {
         if (Math.hypot(this.f.x - q.x, this.f.z - q.z) < q.r + wide) { a = Math.min(a, s); b = s; }
         if (s >= p.len) break;
       }
-      if (b >= a) this.shut.set(p, [a, b]);
+      if (b < a) return;
+      const had = this.shut.get(p); // (more than one may ask for the same lane: whoever stands there, and the view they came for)
+      this.shut.set(p, had ? [Math.min(a, had[0]), Math.max(b, had[1])] : [a, b]);
     };
     for (const l of this.roads.lanes) {
       const on = nearestOn(l, q.x, q.z);

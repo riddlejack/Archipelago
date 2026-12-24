@@ -1561,8 +1561,9 @@ def _relief(w, poly) -> np.ndarray:
     return np.column_stack([x, z, w.height(x, z)])
 
 
-def _surroundings(w, near: list[tuple[object, float]]) -> list[np.ndarray]:
-    """For every edge of every near outline: which way it faces, how high a neighbour stands against it, and the ground at its ends."""
+def _surroundings(w, near: list[tuple[object, float]], airy: np.ndarray | None = None) -> list[np.ndarray]:
+    """For every edge of every near outline: which way it faces, how high a neighbour stands against it, and the ground at its ends.
+    `airy`: which of them are roofs on posts. One sees the street from under them, so they hide no front (a covered walk by Cologne's cathedral had blinded a row of houses)."""
     from . import surface
     R = [np.concatenate(rings(p)) for p, _ in near]
     D = []
@@ -1576,7 +1577,10 @@ def _surroundings(w, near: list[tuple[object, float]]) -> list[np.ndarray]:
     N = np.column_stack([-d[:, 1], d[:, 0]]) / L[:, None]
     mid = (A + B) / 2
     tops = np.array([t for _, t in near])
-    tree = shapely.STRtree([p for p, _ in near])
+    solid = np.array([p for p, _ in near], dtype=object)
+    if airy is not None and airy.any():
+        solid[airy] = shapely.Polygon()
+    tree = shapely.STRtree(solid)
     beside = np.full(len(A), 1e9)
     for s in (0.25, 0.5, 0.75):  # a neighbour counts where it covers the whole edge
         q = shapely.points(A + d * s + N * 0.7)
@@ -1657,14 +1661,16 @@ def _bridges_own(w) -> list:
 
 def _once_each(raw: list) -> list:
     """The map sometimes draws a cathedral's tower a second time, as a building of its own within the cathedral. The church has raised it already."""
-    great = [r[1] for r in raw if r[0].get("what") == "church" and r[1].area > 1200]
+    great = [r for r in raw if (r[0].get("what") == "church" or r[0].get("class") in ("cathedral", "basilica")) and r[1].area > 1200]
     if not great:
         return raw
-    tree = shapely.STRtree(great)
-    within = lambda g: any(great[k].area > 3 * g.area and great[k].intersection(g).area > .7 * g.area for k in tree.query(g, predicate="intersects"))
+    tree = shapely.STRtree([q[1] for q in great])
+    # (what a cathedral taken apart is made of are its own parts, and no second tower)
+    others = lambda r, k: great[k] is not r and not (r[0].get("part") and great[k][0].get("what") != "church")
+    within = lambda r: any(others(r, k) and great[k][1].area > 3 * r[1].area and great[k][1].intersection(r[1]).area > .7 * r[1].area for k in tree.query(r[1], predicate="intersects"))
     # (or its outline is cut out of the cathedral's: Cologne's north tower, which goes by nothing but that name)
-    beside = lambda r: (r[0].get("what") in ("church", "bell tower") or r[0].get("class") in (None, "tower", "cathedral", "church") and (r[0].get("height") or 0) > 45) and any(great[k].area > 6 * r[1].area and great[k].distance(r[1]) < 1 and great[k].convex_hull.buffer(2).contains(r[1].centroid) for k in tree.query(r[1], predicate="dwithin", distance=1))
-    return [r for r in raw if not within(r[1]) and not beside(r)]
+    beside = lambda r: (r[0].get("what") in ("church", "bell tower") or r[0].get("class") in (None, "tower", "cathedral", "church") and (r[0].get("height") or 0) > 45) and any(others(r, k) and great[k][1].area > 6 * r[1].area and great[k][1].distance(r[1]) < 1 and great[k][1].convex_hull.buffer(2).contains(r[1].centroid) for k in tree.query(r[1], predicate="dwithin", distance=1))
+    return [r for r in raw if not within(r) and not beside(r)]
 
 
 def _renumbered(pairs, before: list, after: list) -> np.ndarray:
@@ -1951,7 +1957,7 @@ def raise_all(w, log) -> None:
     palazzi.tell(w, jobs)
     close = [i for i, j in enumerate(jobs) if j.near and not j.tags.get("thing")]
     if close:
-        for i, e in zip(close, _surroundings(w, [(jobs[i].poly, jobs[i].ground + jobs[i].height) for i in close])):
+        for i, e in zip(close, _surroundings(w, [(jobs[i].poly, jobs[i].ground + jobs[i].height) for i in close], np.array([jobs[i].tags.get("class") in ("roof", "carport") for i in close]))):
             jobs[i].edges = e
     if faced := tract.fit(w, jobs, keys):
         w.note("bricks on the fronts of subdivision houses", "invented", "", f"{faced:,}, before the ground floor only, as so many there have them")
