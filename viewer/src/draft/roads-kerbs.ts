@@ -28,8 +28,9 @@ function opened(v: number[], ring: boolean): number[] {
   return slide(slide(v, Math.min), Math.max);
 }
 
-/** Kerbs along the edge of the tar, `lines` as the field's contours give them. `goes`: whether the road goes on there, over a bridge or into a tunnel. `gardens`: houses have one before them, however small. */
-export function kerbs(lines: number[][], field: Field, houses: Houses, h: Habit, half: number, out: Kerbs, gardens: boolean, goes: (x: number, z: number, ox: number, oz: number) => boolean): void {
+/** Kerbs along the edge of the tar, `lines` as the field's contours give them. `goes`: whether the road goes on there, over a bridge or into a tunnel. `gardens`: houses have one before them, however small.
+ *  `tarry`: whether a street without kerbs is of tar, so that the kerb of a street it comes into turns the corner and ends a step inside. */
+export function kerbs(lines: number[][], field: Field, houses: Houses, h: Habit, half: number, out: Kerbs, gardens: boolean, tarry: (q: Way) => boolean, goes: (x: number, z: number, ox: number, oz: number) => boolean): void {
   for (const line of lines) {
     const L = lengthOf(line), closed = line[0] === line[line.length - 2] && line[1] === line[line.length - 1];
     if (L < 14) continue;
@@ -44,9 +45,18 @@ export function kerbs(lines: number[][], field: Field, houses: Houses, h: Habit,
     for (let i = 0; i < n; i += 7) turned += field.read(x[i] + ox[i] * 0.4, z[i] + oz[i] * 0.4) > field.read(x[i] - ox[i] * 0.4, z[i] - oz[i] * 0.4) ? 1 : -1;
     if (turned < 0) { x.reverse(); z.reverse(); ox.reverse(); oz.reverse(); for (let i = 0; i < n; i++) { ox[i] = -ox[i]; oz[i] = -oz[i]; } }
     const wide: number[] = [], wall: number[] = [], good: boolean[] = [], whose: number[] = [], room: number[] = [];
+    const near = x.map((_, i) => { field.read(x[i], z[i]); return field.who; }), turns = [...near];
+    for (const d of [-1, 1]) for (let i = 0; i < n; i++) {
+      const from = near[w(i + d)], q = field.ways[near[i]];
+      if (w(i + d) === i || !field.ways[from]?.kerbed || !q || q.kerbed || !tarry(q)) continue;
+      for (let k = 0, more = 2; k * step < 5; k++) { // as far as it turns, and two steps on
+        const o = w(i - d * k), v = q.line.near(x[o], z[o]), [ax, az] = q.line.way(v.s, 1);
+        if (near[o] !== near[i] || (Math.abs(ox[o] * ax + oz[o] * az) < 0.2 && !more--)) break;
+        turns[o] = from;
+      }
+    }
     for (let i = 0; i < n; i++) {
-      field.read(x[i], z[i]);
-      const who = field.who, q = field.ways[who];
+      const who = turns[i], q = field.ways[who];
       whose.push(who);
       if (!q?.kerbed || Math.max(Math.abs(x[i]), Math.abs(z[i])) > half - 6 || (houses.close(x[i], z[i]) < 0.12 && houses.count(x[i], z[i], 55) < (BIG.has(q.cls) ? 2 : 4)) || goes(x[i], z[i], ox[i], oz[i])) { good.push(false); wide.push(0); wall.push(0); room.push(0); continue; }
       const most = (WALK[q.cls] ?? 2.6) * h.wide, reach = gardens ? most + 0.9 : Math.max(most * 1.5 + 2.5, houses.close(x[i], z[i]) > 0.36 ? 9 : 0); // (but not over front gardens) paved to the wall, where one stands not much farther back; in the thick of a town in any case
