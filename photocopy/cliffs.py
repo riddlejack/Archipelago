@@ -782,7 +782,7 @@ def _bedded(w) -> float:
     if "layered" not in w.data:
         column.find(w)
     if w.data["layered"] is not None:
-        return w.data["layered"]
+        return max(w.data["layered"], _bands(w))
     for r in SHEETS:
         m, g = w.data["cliff"].get(r), grid(w, r)
         if m is None or m.sum() < 200 / g.cell:
@@ -796,6 +796,15 @@ def _bedded(w) -> float:
             continue
         return float(np.clip((np.mean(np.hypot(gx, gy)[brink] < .22) - .3) / .35, 0, 1))
     return .3
+
+
+def _bands(w) -> float:
+    """Mudstone, sandstone and limestone in one formation lie on one another in thin beds, though they make no benches: Bryce Canyon weathers to pillars too narrow for that, and
+    was taken for one great wall with curtains of varnish. In a desert, where nothing hides it. (What one stone makes up is a mass of it.)"""
+    told = w.fact("rock")
+    share = (told.shares or {}) if told else {}
+    laid = [share.get(n, 0) for n in ("slate", "sandstone", "limestone", "karst", "chalk", "conglomerate")]  # (the map's mudstone is our slate)
+    return .8 if _desert(w) > 0 and sum(laid) > .9 and laid[0] > .15 and max(laid) < .6 and not w.data.get("domes") else 0.
 
 
 def _spray(w) -> float:
@@ -820,9 +829,26 @@ def _iron(c: np.ndarray) -> float:
 def _rusted(c: np.ndarray) -> np.ndarray:
     """Red rock as red as the ground under it, which is nothing but its crumbs. From above a pixel of ten metres on a wall holds blue shade and brush too, and salmon comes out as tan."""
     w = np.array([.3, .6, .1])
-    much = np.interp(c[0] / max(c[1], 1e-3), [1.35, 1.5, 1.8], [0, 1, 1.6])  # (measured on the spot, the sandstone of Uluru sends back five times as much red as blue: from orbit it is under three)
+    much = np.interp(c[..., 0] / np.maximum(c[..., 1], 1e-3), [1.35, 1.5, 1.65], [0, 1, 2.2])[..., None]  # (measured on the spot, the sandstone of Uluru sends back five times as much red as blue: from orbit it is under three)
     out = c * np.array([1.12, .96, .78]) ** much
-    return out * ((c @ w) / (out @ w))
+    return out * ((c @ w) / np.maximum(out @ w, 1e-6))[..., None]
+
+
+def crumbs(w) -> None:
+    """The sand round a red rock in the desert is that rock, ground small. A pixel of ten metres holds a third brush and its shade besides, which are drawn here as plants of their own, and salmon comes out as khaki."""
+    tint = w.data.get("tint")
+    if tint is None:
+        return
+    much = _desert(w) * float(np.interp(tint[0] / max(tint[1], 1e-3), [1.9, 2.2], [0, 1]))
+    rock = _iron(tint) * (_desert(w) > 0) * (not w.data.get("column"))  # its far walls too, which the ground's own mesh draws (a pile of beds has a colour for each)
+    if not much + rock:
+        return
+    for c, k in zip(w.data["colours"], w.data["classes"]):
+        n, m = c.shape[0], k.shape[0]
+        at = np.arange(n) * m // n
+        own = k[np.ix_(at, at)]
+        for share, on in ((much, np.isin(own, (surface.SOIL, surface.SAND, surface.SCRUB))), (rock, own == surface.ROCK)):
+            c[on, :3] += (share * (_rusted(c[on, :3]) - c[on, :3])).astype(c.dtype)
 
 
 def _tint(w, r: int, bedded: float) -> np.ndarray:
@@ -1639,6 +1665,7 @@ def skin(w, log=None) -> None:
         return
     v = _steps(w, np.array([q[0] == 0 for q in jobs]), *np.array([(q[1] + q[3] / 2, q[2] + q[3] / 2, q[4], q[5], q[6]) for q in jobs]).T)
     tint = _tint(w, 0 if face[0].any() else 1, b)
+    w.data["tint"] = tint
     looks[WIDE]["bare"] = bare.astype(np.float32)
     q = grid(w, WIDE)
     looks[WIDE]["fine"] = None if fine is None else (fine, Grid(q.half, len(fine), q.cx, q.cz))  # (a picture from the air has more points than the ground)

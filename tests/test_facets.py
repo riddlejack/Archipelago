@@ -60,3 +60,27 @@ def test_upright_clefts_are_few_deep_and_dark_and_leave_the_rim():
     assert sky[:, 0][d.ravel() > 2].max() < .6 and t[3].min() == 1  # and what it was given is left alone
     assert np.allclose(np.linalg.norm(n, axis=1), 1, atol=1e-4)
     assert facets.gutted([t], lambda x, z: np.full(x.shape, 5.0))[0] is t
+
+
+def test_the_sand_round_a_red_rock_is_as_red_as_the_rock():
+    from types import SimpleNamespace
+    from photocopy import cliffs, surface
+    khaki, straw = np.array([.25, .15, .098], np.float32), np.array([.2, .18, .1], np.float32)
+
+    def world(wet, tint):
+        c = np.empty((4, 4, 3), np.float32)
+        c[:2], c[2:] = khaki, straw
+        k = np.full((8, 8), surface.SOIL, np.uint8)
+        k[:, :2] = surface.ASPHALT
+        return SimpleNamespace(data=dict(colours=[c], classes=[k], tint=np.array(tint)), fact=lambda _: SimpleNamespace(value=wet))
+
+    w = world(.05, [.29, .124, .057])
+    cliffs.crumbs(w)
+    c = w.data["colours"][0]
+    assert 2 < c[0, 2, 0] / c[0, 2, 1] < 2.6 and c[0, 2, 0] / c[0, 2, 2] > 4
+    assert abs(c[0, 2] @ [.3, .6, .1] - khaki @ [.3, .6, .1]) < .002  # as light as it was
+    assert np.allclose(c[0, 0], khaki) and np.allclose(c[3, 3], straw)  # neither the road nor dry grass
+    for wet, tint in ((.4, [.29, .124, .057]), (.05, [.2, .18, .16])):  # not where it rains, nor round a gray rock
+        w = world(wet, tint)
+        cliffs.crumbs(w)
+        assert np.allclose(w.data["colours"][0][0], khaki)
