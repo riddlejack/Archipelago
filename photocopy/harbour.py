@@ -59,6 +59,36 @@ def _spread(x, z, room: float, most: int, had: list, rng) -> list[int]:
     return out
 
 
+def _rows(g, free: np.ndarray, reach: np.ndarray, best: float, gap: tuple[float, float], left: int, had: list, rng, seeds: np.ndarray | None = None) -> list[tuple]:
+    """Places side by side in rows that keep one distance (`reach`, near `best` meters) from the waterline: where, which way is away from it, and the cell."""
+    zz, xx = np.gradient(reach, g.cell)
+    x, z = g.centres()
+    i, j = np.nonzero(free if seeds is None else free & seeds)
+    out = []
+    for k in np.argsort(np.abs(reach[i, j] - best) + rng.uniform(0, 5, len(i))):
+        if left <= 0:
+            break
+        a, b = int(i[k]), int(j[k])
+        keep, row, need, home = float(reach[a, b]), [], int(rng.integers(4, 9)), (float(x[a, b]), float(z[a, b]))
+        for way in (1, -1):
+            px, pz = home
+            while len(row) < need:
+                r, c = (int(round(float(v))) for v in g.rc(px, pz))
+                if not (0 <= r < free.shape[0] and 0 <= c < free.shape[1]) or not free[r, c] or abs(reach[r, c] - keep) > .9 or any(math.hypot(px - u, pz - v) < gap[0] + .4 for u, v in had):
+                    break
+                n = np.array([xx[r, c], zz[r, c]]) / max(math.hypot(xx[r, c], zz[r, c]), 1e-6)
+                if not (row and way < 0 and (px, pz) == home):  # the one it grew from is in it already
+                    row.append((px, pz, n, r, c))
+                step = rng.uniform(*gap)
+                px, pz = px - n[1] * step * way + n[0] * (keep - reach[r, c]), pz + n[0] * step * way + n[1] * (keep - reach[r, c])
+        if len(row) < 3 and rng.random() < .8:
+            continue
+        had += [(px, pz) for px, pz, *_ in row[:left]]
+        out += row[:left]
+        left -= len(row)
+    return out
+
+
 def _in_canals(where: str, lat: float, lon: float) -> bool:
     """Towns whose canals are streets: those of the Low Countries, Venice and its islands, Copenhagen."""
     return where == "low" or 45.2 < lat < 45.6 and 12.0 < lon < 12.7 or 55.6 < lat < 55.75 and 12.5 < lon < 12.7
@@ -108,7 +138,7 @@ def _alongside(w, wet: np.ndarray, level: np.ndarray, houses: list) -> list[dict
 
 def moor(w) -> None:
     """Where they lie. w.data gets `boats`."""
-    w.data["boats"] = []
+    w.data["boats"], w.data["gear"] = [], []
     near, g = w.data["near"], w.grids[0]
     if w.when.year < 1700:
         return
@@ -138,11 +168,17 @@ def moor(w) -> None:
     ring = np.hypot(x, z) < g.half - 12
 
     calm = wet & ring & town & (shut > .62) & (far > 3.2) & (far < 26) & (ground < level - .5)
-    i, j = np.nonzero(calm)
-    for k in _spread(x[i, j], z[i, j], 7.0, min(MOST * 2 // 3, 3 + len(houses) // 14), had, rng):
+    # most lie side by side along the shore, moored head and stern, as harbors have no room for a boat to swing
+    span = ndimage.gaussian_filter(far, 1.2 / g.cell)
+    most = min(MOST * 2 // 3, 3 + len(houses) // 14)
+    for px, pz, n, r, c in _rows(g, calm, span, 6.0, (2.7, 3.3), most * 4 // 5, had, rng):
+        turn = math.atan2(-n[1], -n[0]) + rng.normal(0, .06)
+        boats.append(dict(at=(px, float(level[r, c]), pz), way=(math.cos(turn), math.sin(turn)), long=float(rng.uniform(4.2, 6.4)), ashore=False, look=int(rng.integers(1 << 30)), kind=kind))
+    # a few ride to a buoy of their own, all swung about alike
+    i, j = np.nonzero(calm & (far > 9))
+    for k in _spread(x[i, j], z[i, j], 8.0, max(2, most - len(boats)), had, rng):
         a, b = i[k], j[k]
-        to = np.array([x[ri[a, b], ci[a, b]] - x[a, b], z[ri[a, b], ci[a, b]] - z[a, b]])  # they ride head to the shore they are tied to, all swung about alike
-        turn = math.atan2(to[1], to[0]) + rng.normal(0, .22)
+        turn = 2.2 + rng.normal(0, .2)
         boats.append(dict(at=(float(x[a, b]), float(level[a, b]), float(z[a, b])), way=(math.cos(turn), math.sin(turn)), long=float(rng.uniform(4.2, 6.4)), ashore=False, look=int(rng.integers(1 << 30)), kind=kind))
 
     flat = np.hypot(gx, gz) < .27  # (a slip is steeper than a street)
@@ -159,44 +195,127 @@ def moor(w) -> None:
     hard = wide & ring & town & paved & clear & (dry * g.cell < 38) & (ndimage.distance_transform_edt(~roofs) * g.cell < 26) & (over > .3) & (over < 9) & (shut[back[0], back[1]] > .55)
     # drawn up side by side, all their bows to the water, in rows that keep one distance from it, as far from walls as the place lets them
     reach = ndimage.gaussian_filter(dry * g.cell, 1.2 / g.cell)
-    zz, xx = np.gradient(reach, g.cell)
     room = ndimage.distance_transform_edt(hard) * g.cell
-    i, j = np.nonzero(hard & (room > .8) & (reach > 2.2))
-    order = np.argsort(np.hypot(reach[i, j] - 5.0, 0) + rng.uniform(0, 5, len(i)))
-    left = MOST // 2
-    for k in order:
-        if left <= 0:
-            break
-        a, b = int(i[k]), int(j[k])
-        keep, row, need = float(reach[a, b]), [], int(rng.integers(4, 9))
-        for way in (1, -1):
-            px, pz = float(x[a, b]), float(z[a, b])
-            while len(row) < need:
-                r, c = (int(round(float(v))) for v in g.rc(px, pz))
-                if not (0 <= r < hard.shape[0] and 0 <= c < hard.shape[1]) or not hard[r, c] or abs(reach[r, c] - keep) > .9 or any(math.hypot(px - u, pz - v) < 3.2 for u, v in had):
-                    break
-                n = np.array([xx[r, c], zz[r, c]]) / max(math.hypot(xx[r, c], zz[r, c]), 1e-6)
-                if row and way < 0 and px == float(x[a, b]) and pz == float(z[a, b]):
-                    pass  # the one it grew from is in it already
-                else:
-                    row.append((px, pz, n, r, c))
-                step = rng.uniform(2.35, 2.75)
-                px, pz = px - n[1] * step * way + n[0] * (keep - reach[r, c]), pz + n[0] * step * way + n[1] * (keep - reach[r, c])
-        if len(row) < 3 and rng.random() < .8:
-            continue
-        for px, pz, n, r, c in row[:left]:
-            had.append((px, pz))
-            turn = math.atan2(-n[1], -n[0]) + rng.normal(0, .05)
-            boats.append(dict(at=(px, float(ground[r, c]), pz), way=(math.cos(turn), math.sin(turn)), long=float(rng.uniform(3.7, 5.6)), ashore=True, look=int(rng.integers(1 << 30)), kind=kind,
-                              pitch=float(np.clip(gx[r, c] * math.cos(turn) + gz[r, c] * math.sin(turn), -.15, .15))))
-        left -= len(row)
-    if sum(b["ashore"] for b in boats) > 7:  # where there is a hard to draw them up on, few are left in the water
-        few = [b for b in boats if not b["ashore"]][:max(5, 20 - sum(b["ashore"] for b in boats))]
+    for px, pz, n, r, c in _rows(g, hard, reach, 5.0, (2.35, 2.75), MOST // 2, had, rng, (room > .8) & (reach > 2.2)):
+        turn = math.atan2(-n[1], -n[0]) + rng.normal(0, .05)
+        boats.append(dict(at=(px, float(ground[r, c]), pz), way=(math.cos(turn), math.sin(turn)), long=float(rng.uniform(3.7, 5.6)), ashore=True, look=int(rng.integers(1 << 30)), kind=kind,
+                          pitch=float(np.clip(gx[r, c] * math.cos(turn) + gz[r, c] * math.sin(turn), -.15, .15))))
+    if sum(b["ashore"] for b in boats) > 7:  # where there is a hard to draw them up on, fewer are left in the water
+        few = [b for b in boats if not b["ashore"]][:max(12, 26 - sum(b["ashore"] for b in boats))]
         boats = few + [b for b in boats if b["ashore"]]
+    if w.when.year >= 1960:
+        _gear(w, hard & (reach < 26), np.where(roofs, 0, 1), reach, had, kind, rng)
     w.data["boats"] = boats
     if boats:
         ashore = sum(b["ashore"] for b in boats)
         w.note("small boats", "invented", "", f"{len(boats) - ashore} moored where land shelters the water, {ashore} drawn up on the hard beside it")
+
+
+HARD = (surface.ASPHALT, surface.PAVING, surface.COBBLE)
+
+
+def _gear(w, hard: np.ndarray, free: np.ndarray, reach: np.ndarray, had: list, kind: str, rng) -> None:
+    """What stands about where people work: w.data gets `gear` (what, where, which way), and `bays` a few cars more, nose to a wall."""
+    g = w.grids[0]
+    k = (w.data.get("classes") or [None])[0]
+    if k is not None:
+        n = k.shape[0] // hard.shape[0]
+        hard = hard & np.isin(k[::n, ::n], HARD)
+    walls = ndimage.distance_transform_edt(free) * g.cell
+    x, z = g.centres()
+    zz, xx = np.gradient(ndimage.gaussian_filter(walls, 1 / g.cell), g.cell)
+    # stacks and heaps keep to the walls and to the edge of the quay, and leave the middle to those who pass
+    i, j = np.nonzero(hard & (walls > 1.4) & ((walls < 4.5) | (reach > 1.6) & (reach < 5)))
+    n = min(34, int(len(i) * g.cell ** 2 / 45))
+    w.data["gear"] = []
+    ground = w.ground[0]
+    for m in _spread(x[i, j], z[i, j], 3.4, n, had, rng):
+        a, b = i[m], j[m]
+        what = str(rng.choice(("tubs", "boxes", "net", "floats", "pallets"), p=(.26, .24, .28, .10, .12) if kind == "north" else (.05, .34, .36, .12, .13)))
+        w.data["gear"].append(dict(what=what, at=(float(x[a, b]), float(ground[a, b]), float(z[a, b])), turn=math.atan2(zz[a, b], xx[a, b]) + rng.normal(0, .12), look=int(rng.integers(1 << 30))))
+    # cars with their noses to a wall
+    i, j = np.nonzero(hard & (walls > 2.7) & (walls < 3.4) & (reach > 5))
+    cars = [m for m in _spread(x[i, j], z[i, j], 2.9, min(10, len(i) // 60), had, rng)]
+    if cars and w.data.get("bays") is not None:
+        a, b = i[cars], j[cars]
+        new = np.column_stack([x[a, b], z[a, b], np.arctan2(-xx[a, b], -zz[a, b]), np.ones(len(cars))])
+        w.data["bays"] = np.concatenate([np.asarray(w.data["bays"]).reshape(-1, 4), new]).astype(np.float32)
+    if w.data["gear"]:
+        w.note("gear on the quay", "invented", "", f"{len(w.data['gear'])} heaps of net and stacks of boxes, tubs and pallets, and {len(cars)} cars by the walls")
+
+
+TUB, BOX_, NET, FLOAT = 24, 25, 26, 27
+
+
+def gear(b: dict) -> K.Kit:
+    """Fish tubs, fish boxes, a heap of net with its floats, or pallets."""
+    rng = np.random.default_rng(b["look"])
+    c, s = np.array([math.cos(b["turn"]), math.sin(b["turn"])]), np.array([-math.sin(b["turn"]), math.cos(b["turn"])])
+    x, y, z = b["at"]
+    pick = lambda v: v[int(rng.integers(len(v)))]
+    M = K.Kit({BLANK: (K.PLATE, "#8d9194", 0), TUB: (K.PLATE, pick(("#8f979b", "#4f7fa6", "#a9adab", "#c56a2e")), 0), BOX_: (K.PLATE, pick(("#3f78a8", "#c9ccc8", "#3a6a5a", "#b8502f", "#d9d4c4")), 0),
+               NET: (K.PLASTER, pick(("#2f5f4c", "#3b6a78", "#4a5b3a", "#7a4a32", "#5a5f63")), 0), FLOAT: (K.PLATE, pick(("#d8622a", "#e2dfd2", "#d9a62a")), 0), DECK_: (K.WOOD, "#9a8763", 0)})
+    at = lambda a, q, h: np.array([x + c[0] * a + s[0] * q, y + h, z + c[1] * a + s[1] * q])
+
+    def block(a, q, h0, h1, la, lq, turn, kind, taper=1.0, open_=False) -> None:
+        ct, st = math.cos(turn), math.sin(turn)
+        r = [(-la / 2, -lq / 2), (-la / 2, lq / 2), (la / 2, lq / 2), (la / 2, -lq / 2)]
+        up = [at(a + u * ct - v * st, q + u * st + v * ct, h1) for u, v in r]
+        dn = [at(a + (u * ct - v * st) * taper, q + (u * st + v * ct) * taper, h0) for u, v in r]
+        for i in range(4):
+            j = (i + 1) % 4
+            m = np.cross(up[j] - dn[i], up[i] - dn[j])
+            m = m / max(np.linalg.norm(m), 1e-9)
+            mid = (up[i] + up[j]) / 2 - (up[0] + up[2]) / 2
+            f = [tuple(dn[i]), tuple(dn[j]), tuple(up[j]), tuple(up[i])]
+            M.face(f if m @ mid > 0 else f[::-1], tuple(m if m @ mid > 0 else -m), kind)
+        if open_:  # one looks into it: the rim, and the bottom of it in its own shade
+            low = [p * .9 + ((up[0] + up[2]) / 2) * .1 - (0, (h1 - h0) * .72, 0) for p in up]
+            for i in range(4):
+                j = (i + 1) % 4
+                m = ((up[0] + up[2]) / 2 - (up[i] + up[j]) / 2) * (1, 0, 1)
+                m = m / max(np.linalg.norm(m), 1e-9)
+                f = [tuple(up[i]), tuple(up[j]), tuple(low[j]), tuple(low[i])]
+                cr = np.cross(np.subtract(f[1], f[0]), np.subtract(f[2], f[0]))
+                M.face(f if cr @ m > 0 else f[::-1], tuple(m), kind)
+            up = low
+        cr = np.cross(up[1] - up[0], up[2] - up[0])
+        M.face([tuple(p) for p in (up if cr[1] > 0 else up[::-1])], (0.0, 1.0, 0.0), kind)
+
+    if b["what"] in ("tubs", "boxes"):
+        tub = b["what"] == "tubs"
+        la, lq, hh = (1.2, 1.0, .74) if tub else (.80, .46, .24)
+        for i in range(int(rng.integers(2, 5))):
+            for j in range(int(rng.integers(1, 3))):
+                high = int(rng.integers(1, 4) if tub else rng.integers(2, 9))
+                for h in range(high):
+                    block((j - .5) * (lq + .1) + rng.normal(0, .02), (i - 1.5) * (la + .09) + rng.normal(0, .03), h * hh + .02, (h + 1) * hh, la, lq, math.pi / 2 + rng.normal(0, .035), TUB if tub else BOX_, .93, h == high - 1)
+    elif b["what"] == "pallets":
+        for h in range(int(rng.integers(3, 10))):
+            dx, tw = rng.normal(0, .03), rng.normal(0, .04)
+            for e in (-.45, 0, .45):
+                block(e + dx, 0, h * .144, h * .144 + .10, .10, 1.2, tw, DECK_)
+            block(dx, 0, h * .144 + .10, h * .144 + .138, 1.0, 1.2, tw, DECK_)
+    else:
+        net = b["what"] == "net"
+        A, B, H = (rng.uniform(.9, 1.7), rng.uniform(.7, 1.2), rng.uniform(.45, .85)) if net else (.5, .5, 0)
+        if net:
+            u, v = np.linspace(0, 2 * np.pi, 21), np.linspace(0, 1, 7)
+            bump = 1 + .13 * np.sin(3 * u + rng.uniform(0, 6)) + .08 * np.sin(7 * u + rng.uniform(0, 6))
+            lump = rng.normal(0, .035, (7, 20))
+            lump = np.concatenate([lump, lump[:, :1]], 1) * (v[:, None] < .97) * (v[:, None] > .1)
+            r = (v[:, None] ** .8) * bump
+            h = H * np.maximum(1 - v[:, None] ** 2.1, 0) * (1 + .12 * np.sin(2 * u + 1)) + lump
+            c0 = np.stack([A * r * np.cos(u), B * r * np.sin(u)], -1)
+            P = np.stack([x + c[0] * c0[..., 0] + s[0] * c0[..., 1], y + h, z + c[1] * c0[..., 0] + s[1] * c0[..., 1]], -1)
+            mid = np.cross(P[2, 1] - P[1, 1], P[1, 2] - P[1, 1])[1]
+            _sheet(M, P, NET, flip=mid < 0)
+        for i in range(int(rng.integers(6, 15))):  # floats on their line
+            t = i * .55 + rng.uniform(0, .2)
+            a, q = ((A + .05) * math.cos(t), (B + .05) * math.sin(t)) if net else ((i % 4) * .33 - .5, (i // 4) * .33 - .5)
+            p = at(a * (.55 if net and i % 3 == 0 else 1), q * (.55 if net and i % 3 == 0 else 1), (H * .72 if net and i % 3 == 0 else 0) + .13)
+            M.bar(p - (.07, 0, 0), p + (.07, 0, .02), .26 if not net else .15, sort=K.ROD, kind=FLOAT)
+    return M
 
 
 def _sheet(M, P, kind, flip=False):
@@ -352,4 +471,6 @@ def boat(b: dict) -> K.Kit:
 def stand(w, out: K.Kit) -> int:
     for b in w.data.get("boats") or []:
         out.join(boat(b))
+    for b in w.data.get("gear") or []:
+        out.join(gear(b))
     return len(w.data.get("boats") or [])
