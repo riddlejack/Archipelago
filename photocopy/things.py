@@ -67,6 +67,7 @@ STUFF = {"rock": K.ROCK, "stone": K.STONE, "concrete": K.CONCRETE, "plate": K.PL
          "plaster": K.PLASTER, "tile": K.TILE, "glazing": K.GLAZING, "storeys": K.STOREYS, "precast": K.PRECAST, "mirror": K.MIRROR, "steel": K.STEEL}  # painted walls, rows of roof tiles, the glass skin of an office tower, a wall of it with rows of windows, smooth panels of concrete or sawn stone, steel polished or brushed (`stones` is how far one pane, tile or window is from the next)
 SORTS = {"box": K.BOX, "laced": K.LACED, "open": K.OPEN, "rolled": K.ROLLED, "rope": K.ROPE, "cable": K.CABLE, "rod": K.ROD, "plank": K.PLANK, "rail": K.RAIL, "net": K.NET, "fence": K.FENCE}
 STONES = {K.ROCK: .5, K.STONE: .6, K.RUBBLE: .35, K.GLAZING: 1.5, K.STOREYS: 3.0, K.TILE: .24, K.PRECAST: 2.4}
+UNRIVETED = (*STONES, K.CONCRETE, K.SLATE, K.WOOD, K.BRICK, K.PLASTER)
 PLANS = {"round": [(math.cos(a), math.sin(a)) for a in np.linspace(0, 2 * math.pi, 49)[:-1]], "square": [(-1, -1), (1, -1), (1, 1), (-1, 1)]}
 MOST, TIMES, PIECES = 160, 200, 60_000  # parts to a thing, times a part may be repeated, triangles to a thing (a member counts for twelve)
 KEPT: ContextVar[float] = ContextVar("kept", default=1.0)  # how far over the limits a thing may go: 1.4 for what was let in once, for a column or a capital may have been drawn finer since
@@ -697,7 +698,7 @@ def _part(p: dict) -> K.Kit:
     else:
         a, b = (np.array(p[k], float) for k in ("from", "to"))
         own = tuple(((a + b) / 2)[[0, 2]])
-        M.bar(a, b, float(p["wide"]), float(p.get("deep", p["wide"])), SORTS[p.get("sort", "box")], BLANK)
+        M.bar(a, b, float(p["wide"]), float(p.get("deep", p["wide"])), K.HEWN if p.get("sort", "box") == "box" and stuff in UNRIVETED else SORTS[p.get("sort", "box")], BLANK)
     if isinstance(stuff, K.Front) and M.T:
         _whole_bays(M, stuff.bay)
     return moved(M, float(p["turn"]), about=own) if p.get("turn") else M
@@ -873,14 +874,17 @@ def docks(w) -> None:
             if edge.any() and np.median((w.ground[0] - level[i, j])[edge]) > 4:  # (a low quay in front of it is one that people walk on)
                 under |= edge
                 q = np.stack([P0[np.asarray(M.T)[:, k]] for k in range(3)], 1)  # and a spur of the bank left standing before the dock's own floor
-                flat = (np.ptp(q[..., 1], axis=1) < .05) & (np.abs(q[:, 0, 1] - np.median(level[broad]) - 1) < 2)
+                flat = (np.ptp(q[..., 1], axis=1) < .05) & (np.abs(q[:, 0, 1] - np.median(level[broad]) - 1) < 3)
                 foot = [(p, 1) for t_ in q[flat] if (p := shapely.Polygon(t_[:, [0, 2]])).area > 1.5]
                 if foot:
-                    left, m = ndimage.label(~wet & ~under & ~_raster(foot, g))
+                    spur = (w.ground[0] - level[i, j] > 1.5) & _raster([(hull.buffer(9), 1)], g)  # (looked at by itself: at its end it may hang on the next lot's bank)
+                    left, m = ndimage.label(~wet & ~under & ~(floor := _raster(foot, g)) & spur)
                     small, by = np.bincount(left.ravel(), minlength=m + 1) * g.cell**2 < 400, np.zeros(m + 1, bool)
-                    by[np.unique(left[ndimage.binary_dilation(edge)])] = True
+                    by[np.unique(left[ndimage.binary_dilation(edge, iterations=3)])] = True
+                    shore = np.isin(np.arange(m + 1), left[ndimage.binary_dilation(~wet & ~under & ~floor & (left == 0))])  # what hangs on the land behind is the land,
+                    by &= np.isin(np.arange(m + 1), left[ndimage.binary_dilation(wet)]) | ~shore  # unless there is water before it
                     by[0] = False
-                    under |= (small & by)[left] & _raster([(hull.buffer(6), 1)], g)
+                    under |= (small & by)[left]
     if not under.any():
         return
     bed = level[i, j] - 2.5
