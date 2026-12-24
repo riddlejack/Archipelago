@@ -539,13 +539,20 @@ def save(kit: dict, folder: Path, out: Path) -> Path:
 HALF, MID, FAR = 352, 4096, 16384  # metres each way of its near, middle and far ring
 WOOD, SCRUB, GRASS, FIELD, TOWN, BARE = 10, 20, 30, 40, 50, 60  # WorldCover's numbers
 
+STUCCO = ("#e6d9c0", "#efe9dc", "#d8c09a", "#d9a987", "#cfc3ac", "#e9dfc9", "#c98f6b", "#dcd3c2")  # shops of the hot Southwest, southern California and southern Florida
+
+
+def _stucco(lat: float, lon: float) -> bool:
+    return lat < 27.8 and lon > -83.2 or lat < 37.6 and lon < -114 or lat < 37.2 and -114 <= lon < -103
+
 
 class Town:
     """Streets, houses and what else a map has, drawn by rule. `kind` is city, town, suburb, country or wild. Every house carries in its name the part
     of the town it stands in (kit/centre/12), which is how `houses` knows it again."""
 
-    def __init__(self, kind: str, rng, main: bool = False):
+    def __init__(self, kind: str, rng, main: bool = False, stucco: bool = False):
         self.kind, self.rng, self.n, self.main = kind, rng, Counter(), main  # `main`: its shops stand along a Main Street
+        self.stucco = stucco  # and most of those are plastered, not of bare brick
         self.features: dict[str, list] = {k: [] for k in ("building", "building_part", "infrastructure", "land", "land_use", "water", "place", "segment")}
         self.taken: list = []
         self.doors: list[tuple[float, float]] = []  # where a shop surely is
@@ -644,6 +651,10 @@ class Town:
                         h = (34, 48, 62, 78, 95, 115, 140, 180)[j]
                         self.house("centre", -110 + 32 * j, -255, min(w, 26), 22, height=float(h), num_floors=round(h / 3.4), **({"class": "office", "subtype": "commercial"} if j in (1, 4, 6) else {"class": "apartments", "subtype": "residential"}))
                     continue
+                if self.main and (i, k) in ((1, 1), (2, 2)):  # the old blocks of brick, shops below, that every American downtown grew out of
+                    for z, side in ((z1, -1), (z0, 1)):
+                        self._main_street(x0, x1, z, side, (2, 2, 3, 3, 4, 5) if big else (1, 2, 2, 3))
+                    continue
                 if (i, k) == (2, 1):
                     self.block("centre", x0, z0, x1, z1, (16, 26), (13, 17), num_floors=up(*floors, .8))
                     continue
@@ -717,12 +728,13 @@ class Town:
         self._country()
         self._furnish(30)
 
-    def _main_street(self, x0: float, x1: float, z: float, side: int):
+    def _main_street(self, x0: float, x1: float, z: float, side: int, floors: tuple = (1, 2, 2, 2, 3)):
         """The shops of an American town, however small it is: wall to wall, deep and narrow, two floors of brick or one, behind a cornice."""
         r, u = self.rng, x0
         while u < x1 - 5:
             w, d = min(float(r.uniform(6.2, 9.5)), x1 - u), float(r.uniform(17, 26))
-            self.house("centre", u + w / 2, z + side * d / 2, w, d, 0 if side > 0 else math.pi, num_floors=int(r.choice([1, 2, 2, 2, 3])), **{"class": "retail", "subtype": "commercial"})
+            coat = {"facade_material": "plaster", "facade_color": str(r.choice(STUCCO))} if self.stucco and r.random() < .72 else {}
+            self.house("centre", u + w / 2, z + side * d / 2, w, d, 0 if side > 0 else math.pi, num_floors=int(r.choice(floors)), **{"class": "retail", "subtype": "commercial"}, **coat)
             self.doors.append((u + w / 2, z + side * 1.0))
             u += w
 
@@ -880,7 +892,7 @@ def synthetic(lat: float, lon: float, kind: str = "town", month: int | None = No
     w.place, sat = place or {}, None if sat is None else np.asarray(sat[0], np.float32)
     w.origin_elevation = max(float(up or 0), 2.0)
     rng = np.random.default_rng(int(abs(lat * 1000) + abs(lon * 1000)))
-    town = Town(kind, rng, w.place.get("cc") in ("US", "CA"))
+    town = Town(kind, rng, w.place.get("cc") in ("US", "CA"), _stucco(lat, lon))
     near = town.lay()
     fine = _cover(town, w.grids[0], cover, rng)
     wide = np.full((view.n, view.n), GRASS, np.uint8) if cover is None else np.where(cover == 80, GRASS, cover)

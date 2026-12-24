@@ -139,10 +139,12 @@ export function raise(M: Mesh, h: House): boolean {
     let low = 0, units = 0, shop = 0, way = -1, dress = own ? own[2] & 31 : 0, mask = 0;
     if (street && n && near && !garaged) {
       const was = (k.front[0] >> 2) & 3;
-      if (e.shops && e.L > 2.6 && g.first - g.ground > 2.2) { low = 1; units = e.shops; shop = 1 + e.shop; }
+      // (what hangs over the ground, the upper part of a great house, has neither door nor shop, or a flight of steps would climb four floors to it)
+      if (h.hung) low = 0;
+      else if (e.shops && e.L > 2.6 && g.first - g.ground > 2.2) { low = 1; units = e.shops; shop = 1 + e.shop; }
       else if (was === LOBBY || (high && f[31] > 4)) low = LOBBY;
       else if (was === GARAGE && e.L > 5.2 && h.garage === undefined) low = GARAGE;
-      if (!e.wet && (e.L > 2.4 || !door)) { way = n < 5 ? (style[1] < 0.5 ? 0 : n - 1) : n >> 1; door = true; }
+      if (!e.wet && !h.hung && (e.L > 2.4 || !door)) { way = n < 5 ? (style[1] < 0.5 ? 0 : n - 1) : n >> 1; door = true; }
       if (g.floors < 1 && (dress & 7) !== 5) dress &= ~7;
       if (low) dress &= ~8;
       if (k.front[2] >= 32 && g.floors >= 3 && g.floors <= 7 && e.L > 4.5) dress += 32 * (1 + (n >> 1));

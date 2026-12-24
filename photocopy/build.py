@@ -7,6 +7,7 @@ import json
 import math
 import os
 import pickle
+import re
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -19,7 +20,7 @@ import numpy as np
 import shapely
 from scipy import ndimage, special
 
-from . import __version__, above, armour, bigwall, blocks, bridges, cliffs, close, coast, column, dossier, drywall, elevated, embank, falls, flora, fronts, garden, geo, infill, kerbside, library, life, net, paving, plants, quays, relief, roads, shelf, ships, solid, spans, stairs, strata, surface, talus, things, touches, trees, upright, views, water
+from . import __version__, above, armour, bigwall, blocks, bridges, cliffs, close, coast, column, dossier, doubt, drywall, elevated, embank, falls, flora, fronts, garden, geo, infill, kerbside, library, life, net, paving, plants, quays, relief, roads, shelf, ships, solid, spans, stairs, strata, surface, talus, things, touches, trees, upright, views, water
 from . import buildings as B
 from .almanac import nature
 from .raster import Grid, fill
@@ -1094,7 +1095,13 @@ def restand(w: World) -> None:
     w.data["lots"] = {k: p for k, p in lots.items() if told.get(k, {}).get("gone")}
     about = {"roof shapes and heights", "building heights", "building outlines", "churches, palaces, towers and other landmarks", "facades", "shop names", "fronts", "buildings taken away"}
     w.receipt = [r for r in w.receipt if r["part"] not in about]
+    stood = [(s["is_"], s["g"].bounds) for s in w.data.get("sheer") or [] if "g" in s]
     B.raise_all(w, lambda _: None)
+    if stood != [(s["is_"], s["g"].bounds) for s in w.data.get("sheer") or [] if "g" in s]:  # spires, slanted tops and domes are drawn with the bridges: those of a house that is gone go with it
+        old = len(w.receipt)
+        spans.raise_all(w)
+        new = {r["part"] for r in w.receipt[old:]}
+        w.receipt = [r for i, r in enumerate(w.receipt) if i >= old or r["part"] not in new]
     painted, counted = sum("wall" in t for t in told.values()), sum("bay" in t for t in told.values())
     lower, gone = sum("height" in t for t in told.values()), len(w.data["lots"])
     if painted:
@@ -1172,6 +1179,53 @@ def _standing(w: World):
         w.ground[0] = np.where(on & (np.abs(h - low) > .35), low, h).astype(np.float32)
 
 
+LUMP = 2.5  # metres that the ground under a house stands over all the ground round it, before it is the house
+
+
+HEAPED = re.compile(r"pyramid|pir[aá]mide|\bmounds?\b|mont[ií]culo|tumul|\bbarrow\b|ziggurat|zigurat|stupa|dagoba|\bkofun\b|古墳|金字塔|\bfort(ress|aleza|ezza|eresse)?\b|festung|bastion|castillo|castle|citadel|ciudadela|\bruin|templo mayor|huaca|هرم", re.I)
+
+
+def _raised(w: World) -> list:
+    """The buildings whose ground a survey may have got wrong. Not those that are ground themselves, a pyramid, a burial mound or a fort, nor what stands among ruins."""
+    old = [f.geom for k in ("land_use", "land", "infrastructure") for f in w.data["near"].get(k, []) if f.props.get("class") in ("archaeological_site", "ruins", "archaeological", "fort", "castle") and f.geom.area > 0]
+    old = shapely.unary_union(old) if old else None
+    out = []
+    for f in w.data["near"].get("building", []):
+        t = dict(f.props.get("source_tags") or [])
+        if HEAPED.search(f.name or "") or f.props.get("class") in ("ruins", "fort", "castle", "bunker", "stupa") or t.get("historic") in ("archaeological_site", "ruins", "fort", "castle", "tomb", "pyramid") or old is not None and old.contains(f.geom.centroid):
+            continue
+        out += [q for q in getattr(f.geom, "geoms", [f.geom]) if q.geom_type == "Polygon"]
+    return out
+
+
+def _under(g: Grid, h: np.ndarray, shapes: list) -> tuple[np.ndarray, int]:
+    """The ground without the great buildings that a survey took for hills. A laser's program tells roof from ground by its edges, and a dome,
+    a spire or a shell has none that it knows: there was a hill 23 m high in the Sagrada Familia, and one of 14 m came out of the Sydney Opera House."""
+    h, done = h.copy(), 0
+    for p in shapes:
+        if p.area < 120 or not p.is_valid:
+            continue
+        a, b, c, d = p.bounds
+        (r0, r1), (c0, c1) = ((int(np.clip(v, 0, g.n)) for v in q) for q in zip(g.rc(a - 45, b - 45), g.rc(c + 45, d + 45)))
+        s = np.s_[r0:r1, c0:c1]
+        if min(h[s].shape) < 8:
+            continue
+        x, z = (q[s] for q in g.centres())
+        inn = shapely.contains_xy(p, x, z)
+        off = ndimage.distance_transform_edt(~inn) * g.cell
+        near = (off > 0) & (off < 4)
+        if inn.sum() < 20 or near.sum() < 8 or np.percentile(h[s][inn], 98) - np.percentile(h[s][near], 95) < LUMP:
+            continue
+        for wide in (3, 6, 10, 15, 21, 28):  # it runs out past the walls, more or less far
+            low, rim = fill(np.where(off < wide, np.nan, h[s])), (off >= wide) & (off < wide + 3)
+            if not rim.any() or not (off >= wide + 6).any() or np.percentile((h[s] - fill(np.where(off < wide + 6, np.nan, h[s])))[rim], 98) < 1:
+                break
+        out = (off < wide) & (h[s] > low + .3)
+        h[s] = np.where(out, low, h[s])
+        done += 1
+    return h, done
+
+
 def _afloat(w: World):
     """Ships the map keeps among its buildings are no houses while the ground is made: the water goes on beneath them. Gives back what puts them back."""
     kept = {k: w.data[k]["building"] for k in ("near", "mid") if w.data[k].get("building")}
@@ -1190,13 +1244,24 @@ def _afloat(w: World):
 PAVED = ("pedestrian", "plaza", "marketplace", "pitch", "track", "stadium")
 
 
+def _smeared(g: Grid, h: np.ndarray) -> bool:
+    """Whether a survey is coarser than it says. One that was only drawn finer has no more in it: each time one looks half as closely there is
+    four times as much to see, as on any smooth sheet. Ground that was measured so finely has kerbs, steps and ditches (Sydney 5; London, Paris, Barcelona 2 to 2.7)."""
+    land = ndimage.binary_erosion(h > h.min() + 1.5, iterations=max(1, int(20 / g.cell)))
+    if land.mean() < .05:
+        return False
+    a, b, c = (ndimage.gaussian_filter(h.astype(np.float64), q / g.cell)[land] for q in (1.5, 3, 6))
+    fine, less = float(np.median(np.abs(a - b))), float(np.median(np.abs(b - c)))
+    return less > .002 and less > 3.4 * fine
+
+
 def _squares(w: World):
     """Squares and playing fields are laid flat. A survey with a point every ten metres or more smears whatever stands round one across
     it, so each becomes one plane, no steeper than the survey can be sure of."""
-    done = 0
+    done, smeared = 0, w.grids[0].cell <= 1.5 and w.data["scans"][0] is None and np.median(w.data["native"][0]) >= 3 and _smeared(w.grids[0], w.ground[0])
     for r, scope in ((0, "near"), (1, "mid")):
         g, h, nat = w.grids[r], w.ground[r], w.data["native"][r]
-        if np.median(nat) < 8 or w.data["scans"][r] is not None:
+        if w.data["scans"][r] is not None or not (np.median(nat) >= 8 or smeared):
             continue
         flat = [f.geom.buffer(2) for k in ("land_use", "land", "infrastructure") for f in w.data[scope].get(k, []) if f.props.get("class") in PAVED and f.geom.area > 0]
         if not flat:
@@ -1337,6 +1402,8 @@ def again(w: World, **as_seen) -> bool:
 def build(w: World, log=None) -> World:
     log = log or Log()
     fresh = pickle.dumps({k: v for k, v in w.__dict__.items() if k[0] != "_"}, 5) if not (w.data.get("strand") or w.data.get("channel")) else None
+    if n := doubt.clear(w):
+        log(f"outlines on the map that are no buildings: {n}")
     roads.settle(w, log)
     roads.ease(w)
     aboard = _afloat(w)
@@ -1357,6 +1424,9 @@ def build(w: World, log=None) -> World:
     w._fresh = fresh if w.data["sea"].get(0) is not None or (w.when.year < datetime.now().year - 15 and w.data["near"].get("water")) else None
     _stubs(w)
     _standing(w)
+    w.ground[0], lumps = _under(w.grids[0], w.ground[0], _raised(w))
+    if lumps:
+        w.note("ground under great buildings", "inferred", "", f"{lumps} that the survey took for hills: the ground there is that round about them")
     _squares(w)
     things.lands(w)
     shelf.cut(w)
@@ -1390,6 +1460,7 @@ def build(w: World, log=None) -> World:
     water.cut_banks(w)
     w._fences = None  # (they stand on ground that is only now what it will be)
     drywall.lay(w)
+    things.hems(w)
     paving.lay(w)
     embank.sharp(w)
     water.stumps(w)

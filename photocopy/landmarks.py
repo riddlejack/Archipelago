@@ -298,6 +298,26 @@ class Thing:
     props: dict
 
 
+def _spouts(w, found: list[Thing]) -> None:
+    """Where the map has a point for every jet, in a pool or a square of them, each is a spout and no fountain with a basin of its own."""
+    some = [t for t in found if t.what == "fountain" and t.poly.area < 9 and t.props.get("class_") == "fountain"]
+    if not some:
+        return
+    c = shapely.centroid([t.poly for t in some])
+    pools = [f.geom for f in w.data["near"].get("water", []) if f.geom.area > 12]
+    wet = set(shapely.STRtree(pools).query(c, predicate="intersects")[0].tolist()) if pools else set()
+    tree, level, under = shapely.STRtree(c), (w.data.get("water_level") or [None])[0], (w.data.get("wet") or {}).get(0)
+    level = None if under is None else level
+    for i, t in enumerate(some):
+        n = len(tree.query(c[i], predicate="dwithin", distance=14))
+        if n > 2 or i in wet:
+            t.poly, t.props["spouts"] = t.poly.centroid.buffer(.5, quad_segs=3), n
+            if level is not None:  # it leaves the water, not the bed under it
+                r, k = (int(v) for v in np.clip(np.rint(np.ravel(w.grids[0].rc(c[i].x, c[i].y))), 0, w.grids[0].n - 1))
+                if under[r, k]:
+                    t.props["pool"] = float(level[r, k])
+
+
 def things(w, raw) -> list[Thing]:
     """Statues, fountains, towers and town walls of the near square, less what stands there as a building already."""
     from . import spans, things as by_hand
@@ -369,6 +389,7 @@ def things(w, raw) -> list[Thing]:
         if shape.area < 0.5:
             shape = c.buffer(r, quad_segs=3)
         out.append(Thing(what, shape, props))
+    _spouts(w, out)
     for q in out:  # a row of them along one roof was carved from one stone
         if host := q.props.pop("host", None):
             q.props["company"] = len(host["saints"])
