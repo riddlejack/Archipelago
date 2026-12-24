@@ -137,7 +137,10 @@ const LAPTOP = { viewport: { width: 1440, height: 810 }, deviceScaleFactor: 2 };
 async function time(world, engine) {
   const t0 = performance.now(), { browser, page, trouble } = await open(`${home}/?world=/worlds/${world.name}/&join=off${world.query ?? ''}`, true, LAPTOP, engine);
   try {
-    await page.waitForFunction(() => window.photocopy?.ready && window.photocopy.show, null, { timeout: 180000 });
+    while (!(await within(60, page.evaluate(() => !!(window.photocopy?.ready && window.photocopy.show))))) {
+      if (sec(t0) > 180) throw new Error('not open after three minutes');
+      await new Promise((ok) => setTimeout(ok, 250));
+    }
     const opened = sec(t0);
     log(`${world.name} in ${engine}: open after ${opened} s`);
     return { opened, ...(await within(240, page.evaluate(clock))), trouble };
