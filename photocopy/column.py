@@ -151,6 +151,47 @@ def colours(c: dict, h: np.ndarray, cell: float, sat: np.ndarray, high: float, w
     return ((own + (hue - own) * (.08 + .92 * gay)) * (mean * (lum / mean) ** (.45 + .55 * gay))[..., None]).astype(np.float32)
 
 
+def walls(hard: np.ndarray) -> np.ndarray:
+    """How tall the great wall is that each step of the pile stands in, metres, and 0 where the pile lies back: a mile of rock is a few dozen layers, some
+    that stand up as one cliff for a hundred metres, some that go down by turns, and each breaks in its own way."""
+    on = ndimage.gaussian_filter1d(hard, 4 / BIN) > .1
+    on = ndimage.binary_opening(ndimage.binary_closing(on, iterations=int(5 / BIN)), iterations=int(5 / BIN))
+    who, n = ndimage.label(on)
+    tall = np.bincount(who, minlength=n + 1) * BIN
+    tall[0] = 0
+    return tall[who].astype(np.float32)
+
+
+def _washed(c: dict, out: np.ndarray) -> np.ndarray:
+    """The colours of the cliffs as rain leaves them. A satellite looks down on a wall and hardly sees it, least of all bed by bed; but a tall one is one stone, and the rain
+    brings the colour of the beds above down over it: the great grey limestone of the Grand Canyon is red from the shales it stands under."""
+    tall, w = walls(c["hard"]), np.array([.3, .6, .1], np.float32)
+    lum = np.maximum(out @ w, 1e-3)
+    hue, much = np.log(np.maximum(out / lum[..., None], 1e-3)), c["much"] + 1e-3
+    wide = lambda a, k: ndimage.gaussian_filter1d(a * much[:, None], k / BIN, axis=0) / ndimage.gaussian_filter1d(much, k / BIN)[:, None]
+    own, new, who = hue[0], hue[0].copy(), ndimage.label(tall > 0)[0]
+    even = wide(own, 9.)
+    for q in range(1, who.max() + 1):
+        at = np.flatnonzero(who == q)
+        m, up = (own[at] * much[at, None]).sum(0) / much[at].sum(), np.arange(at[-1] + 1, min(at[-1] + 1 + int(200 / BIN), len(own)))
+        up = up[much[up] > 40]
+        if len(up) > 5:  # it is the reddest of what lies above that stains, and the nearest most
+            red = np.clip((own[up] - m)[:, 0], 0, None)
+            k = np.exp(-(up - at[-1]) * BIN / 110) * red**2
+            m = m + ((own[up] * k[:, None]).sum(0) / max(k.sum(), 1e-9) - m) * .85 * float(np.clip(red.max() / .08, 0, 1))
+        t = np.interp(tall[at[0]], [12, 60], [.35, .85])
+        new[at] = even[at] * (1 - t) + m * t
+    new[who == 0] = .5 * even[who == 0] + .5 * own[who == 0]
+    new = ndimage.gaussian_filter1d(new, 1, axis=0)
+    # (a wall is as light as its beds are taken together, and each a little more or less)
+    k = np.interp(tall, [0, 60], [.8, .45])
+    lum0 = np.exp(np.log(lum[0]) * k + np.log(np.maximum(wide(lum[0][:, None], 14.)[:, 0], 1e-3)) * (1 - k))
+    col = np.exp(new)
+    out = out.copy()
+    out[0] = col / np.maximum(col @ w, 1e-3)[:, None] * lum0[:, None]
+    return out.astype(np.float32)
+
+
 def _light(h: np.ndarray, cell: float, high: float, way: float) -> tuple[np.ndarray, np.ndarray]:
     """How bright the sun and sky made each point beside level ground, as a pixel ten metres wide has it, and where it stood in the sun."""
     gy, gx = np.gradient(h, cell)
@@ -219,6 +260,8 @@ def find(w, log=None) -> None:
     if c is None or c["told"] < .15:
         return
     c["colours"] = colours(c, a["ground"], a["grid"].cell, sat, *sun)
+    if c["gay"] > 0:
+        c["colours"] += (_washed(c, c["colours"]) - c["colours"]) * c["gay"]
     w.data["column"] = dict(grid=a["grid"], sun=sun, **{k: c[k] for k in ("dip", "lay", "low", "hard", "much", "told", "colours", "gay")})
     tall = (c["much"] > 40).sum() * BIN
     w.note("layers of the rock", "surveyed", "the elevation survey and Sentinel-2", f"{tall:.0f} m of beds laid back to where they formed; height alone tells {c['told']:.0%} of where cliffs stand")
@@ -246,16 +289,18 @@ def strip(c: dict, seed: int = 0, n: int = 4096) -> np.ndarray:
     soft = lambda a, k: ndimage.gaussian_filter1d(a, k, axis=0, mode="nearest")
     at = np.arange(m) * BIN + BIN / 2
     hard = np.interp(s, at, c["hard"])
-    stands = soft(hard, wide)
-    thick = np.interp(stands, np.quantile(stands, [.5, .9]) + [0, 1e-6], [1, 4.5])
+    tall = np.interp(s, at, walls(c["hard"]))
+    thick = np.interp(tall, [0, 15, 50, 110], [1, 1.7, 3.4, 8])
+    slight = np.interp(tall, [30, 100], [1, .5])  # and in one great wall they hardly differ
     u = np.cumsum(1 / thick) * m * BIN / n
     top = np.cumsum(np.exp(rng.normal(.55, .8, 4 * m)).clip(.6, 9))
     bed = np.searchsorted(top, u)
     holds = rng.standard_normal(4 * m + 1)
     own, over = holds[bed], np.clip((holds[bed + 1] - holds[bed]) / 1.6, 0, 1)  # a bed that holds throws its shade on a weaker one under it
     under = (top[bed] - u) * thick
-    shut = np.exp(-(under / .5) ** 2) * (.3 + .7 * over) + .6 * over * np.exp(-under / 1.3)
-    fine = own - soft(own, wide)
+    shut = np.exp(-(under / .5) ** 2) * (.3 + .7 * over) + .6 * over * np.exp(-under / np.minimum(.8 * thick, 2.6))
+    shut *= slight
+    fine = (own - soft(own, wide)) * slight
     lean = np.clip((hard - soft(hard, wide)) * 1.6 + .10 * fine - .35 * shut, -1, 1)
     out, sides = [], []
     for k, q in enumerate(c["colours"]):
@@ -282,6 +327,11 @@ def pack(w, out) -> dict | None:
 def height(c: dict, x, y, z) -> np.ndarray:
     """How high in the pile a point of the world lies."""
     return y + c["dip"][0] * x + c["dip"][1] * z + c["grid"].sample(c["lay"], x, z)
+
+
+def stands(c: dict, x, y, z) -> np.ndarray:
+    """How tall the wall is that the bed at each point belongs to: `walls`."""
+    return np.interp((height(c, x, y, z) - c["low"]) / BIN - .5, np.arange(len(c["hard"])), walls(c["hard"]))
 
 
 def rock(c: dict, x, y, z) -> tuple[np.ndarray, np.ndarray]:

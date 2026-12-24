@@ -14,6 +14,7 @@ import { UMBRELLA, leaves, pole, poleLook, strings, type Can, type Line } from '
 import { openRoad } from './roadside-open';
 import { Signs } from './roadside-signs';
 import { HALF, Iron, feet, sheets, type Foot, type Sheet } from './sidewalk-iron';
+import type { Floor } from './floor';
 import { Maps, PITCH, POST, dock, hire, kiosk, wand, type Post, type Station } from './docks';
 import type { Walks } from './walks';
 import type { WorldDoc } from './load';
@@ -87,7 +88,7 @@ export class Furniture {
   /** where the benches stand, for whoever sits on them */
   readonly benches: { x: number; y: number; z: number; yaw: number }[] = [];
 
-  constructor(readonly doc: WorldDoc, readonly ground: Ground & { /** how far the pavement stands over the road here */ lift?(x: number, z: number): number; /** is there a bridge overhead? */ under?(x: number, z: number): boolean }, private readonly sky: Sky, readonly roads: Roads, private readonly walks: Walks, readonly built: Built, trunks: [number, number][] = [], slots: Slot[] = [], rows: Rows | null = null, bikes: Set<number> = new Set(), stations: Station[] = []) {
+  constructor(readonly doc: WorldDoc, readonly ground: Ground & { /** how far the pavement stands over the road here */ lift?(x: number, z: number): number; /** is there a bridge overhead? */ under?(x: number, z: number): boolean; /** the earth that lies about */ lying?: Floor | null }, private readonly sky: Sky, readonly roads: Roads, private readonly walks: Walks, readonly built: Built, trunks: [number, number][] = [], slots: Slot[] = [], rows: Rows | null = null, bikes: Set<number> = new Set(), stations: Station[] = []) {
     this.cc = (doc.place.cc ?? '').toUpperCase();
     this.rc = (doc.place.rc ?? '').toUpperCase();
     this.keep = roads.left ? -1 : 1;
@@ -113,7 +114,7 @@ export class Furniture {
     for (const g of this.whole) { const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.castShadow = m.receiveShadow = true; this.group.add(m); }
     this.signs.build();
     if (this.lines.length) this.group.add(wires(this.lines, this.glow));
-    if (this.covers.length) this.group.add(plates(this.covers, this.cc));
+    if (this.covers.length) this.group.add(plates(this.covers, this.cc, this.ground.lying));
     if (this.sheets.length) this.group.add(sheets(this.sheets));
     const dirty: Foot[] = [];
     for (const [kind, s] of this.stocks) { const r = FOOT.find(([k]) => k.test(kind))?.[1]; if (r) for (let i = 0; i < s.at.length; i += 4) dirty.push({ x: s.at[i], y: s.at[i + 1], z: s.at[i + 2], r, seed: hash(i, 91) }); }
@@ -270,13 +271,14 @@ export class Furniture {
       const yaw = (q.lies ?? hash(id, 483) * 3.14) + Math.PI / 2;
       return { x: q.x + Math.cos(yaw) * u, z: q.z - Math.sin(yaw) * u, yaw };
     };
+    const level = (s: Spot): number => { const h = this.ground.height(s.x, s.z); return h - q.y > 2.4 ? q.y : h; }; // on the street, not on the bridge over it
     const back = (s: Spot, d: number): [number, number] => [s.x - Math.sin(s.yaw) * d, s.z - Math.cos(s.yaw) * d];
     const free = (s: Spot, d: number): boolean => { const [x, z] = back(s, d); return this.clear(x, z, 0.3) && !this.before(x, z) && (b?.lane || this.open(x, z, b?.road ?? null)); };
     const long = n * PITCH + POST, end = b && b.side < 0 ? -1 : 1; // the post stands at the end one comes to first with the traffic
     for (let i = 0; i < n; i++) { const s = spot(end * (-long / 2 + (i + 0.5) * PITCH)); if (free(s, 0) && free(s, wheel) && free(s, 1.7)) row.push(s); }
     if (row.length < 5) return;
     for (const [i, s] of row.entries()) {
-      const y = this.ground.height(s.x, s.z), k = id * 131 + i;
+      const y = level(s), k = id * 131 + i;
       this.stock('dock', dock).add(s.x, y, s.z, s.yaw);
       this.take(...back(s, 0.4), 0.5); this.take(...back(s, 1.3), 0.5);
       if (hash(k, 484) > full) continue;
@@ -284,7 +286,7 @@ export class Furniture {
       this.stock('hire', hire).add(x, y + 0.03, z, s.yaw + (hash(k, 485) - 0.5) * 0.05, { tint: hash(k, 486) < ebikes ? 0xdfe2e0 : q.hue });
       this.count.hired++;
     }
-    const s = spot((end * (long - POST)) / 2), y = this.ground.height(s.x, s.z);
+    const s = spot((end * (long - POST)) / 2), y = level(s);
     if (free(s, 0) && free(s, 0.4)) {
       this.stock('kiosk', kiosk).add(s.x, y, s.z, s.yaw, { tint: q.hue });
       this.posts.push({ x: s.x, y, z: s.z, yaw: s.yaw });
@@ -347,7 +349,7 @@ export class Furniture {
     const hex = (Math.round(Math.sqrt(shape.tone[0]) * 255) << 16) | (Math.round(Math.sqrt(shape.tone[1]) * 255) << 8) | Math.round(Math.sqrt(shape.tone[2]) * 255);
     this.stock(`lamp ${kind}${own}`, () => shape).add(at.x, y, at.z, at.yaw, { tint: hex, power });
     this.lights.push({ x, y: y + ly, z, ground: this.ground.height(x, z), lumen: shape.lumen * power, tone: shape.tone });
-    const down = kind !== 'acorn' && kind !== 'saucer' && kind !== 'column' && kind !== 'candelabrum' && kind !== 'wall';
+    const down = kind !== 'acorn' && kind !== 'twin' && kind !== 'saucer' && kind !== 'column' && kind !== 'candelabrum' && kind !== 'wall';
     this.glows.push({ x, y: y + ly, z, r: down ? 0.95 : 0.7, power: power * (down ? 1.1 : 0.8), tone: shape.tone, face: down ? [0, -1, 0] : [0, 0, 0], back: down ? 0.45 : 1, glow: P.GLOW.lamp, clock: 0 });
     this.take(at.x, at.z, 0.35, true);
   }
@@ -389,7 +391,7 @@ export class Furniture {
     for (const r of this.roads.roads) {
       if (r.c === 'service' || r.c === 'unknown' || !r.open && this.dark(r, r.line.len / 2)) continue;
       along(r.line, r.line.len / 2, this.p);
-      const kind = this.style(this.p, r), gap = { cobra: 36, led: 36, bracket: 33, blade: 33, slim: 31, acorn: 28, saucer: 28, crook: 28, column: 24, candelabrum: 28, wall: 22, span: 27, poled: 30 }[kind], both = r.w > 15;
+      const kind = this.style(this.p, r), gap = { cobra: 36, led: 36, bracket: 33, blade: 33, slim: 31, acorn: 28, twin: 28, saucer: 28, crook: 28, column: 24, candelabrum: 28, wall: 22, span: 27, poled: 30 }[kind], both = r.w > 15;
       const [s0, s1] = this.span(r, 2.5), n = Math.max(1, Math.round((s1 - s0) / gap)), wired = this.wiredOn.get(r), start = hash(r.id, 68) < 0.5 ? 1 : -1;
       if (s1 - s0 < 4) continue;
       for (let i = 0; i < n; i++) for (const e of both ? [0, 1] : [0]) {
@@ -740,7 +742,7 @@ export class Furniture {
       spots.add(x, z, { x, z });
       // by the kerb only what lies toward the road tells how it leans: on the other side the pavement stands up
       const { dx, dz } = this.p, h = g.height(x, z), to = off > 0 ? -1 : 1, up = (g.height(x + dx * e, z + dz * e) - g.height(x - dx * e, z - dz * e)) / (2 * e), over = (g.height(x - dz * e * to, z + dx * e * to) - h) * (to / e);
-      this.covers.push({ x, y: h + (grate ? 0.012 : 0), z, yaw: grate ? facing(-dz, dx) : hash(seed, 76) * 6.28, nx: dz * over - dx * up, nz: -dx * over - dz * up, kind, seed: hash(seed, 77) });
+      this.covers.push({ x, y: h + (grate ? 0.012 : 0), z, yaw: facing(-dz, dx) + (grate ? 0 : (hash(seed, 76) - 0.5) * 0.16), /* whoever cut round it cut along the street */ nx: dz * over - dx * up, nz: -dx * over - dz * up, kind, seed: hash(seed, 77) });
       this.count.covers++;
     };
     // where mains cross there is a lid for each of them, and a small one over every valve

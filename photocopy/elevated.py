@@ -23,7 +23,7 @@ WHERE = ("US", "CA")
 REACH, THROUGH = 1150.0, 1500.0  # metres from the middle: how far the steel is built, and how far trains run
 GAUGE, BENT, TIES, GRADE = 1.435, 15.2, .56, .035
 TIE, FLOOR = .235, 1.07  # from the top of the rail down to the ties, and up to a platform
-PAINT = {"Chicago": "#5a4c42"}  # brown over the Loop. (New York's lines are green, grey or cream, each its own)
+PAINT = {"Chicago": "#a47f55"}  # tan over the Loop, dark where trains drip on it. (New York's lines are green, grey or cream, each its own)
 GREEN = "#3f5a4c"
 
 
@@ -412,7 +412,7 @@ def _painted(M, colour, kind=ACCENT, stuff=K.METAL):
 
 
 def _bent(w, M, b) -> None:
-    from . import bridges
+    from . import bridges, ornament as o
     top = b["y"] - TIE - .22
     deep, n = 1.15, np.array([-b["t"][1], b["t"][0]])
     a, z = b["ends"]
@@ -424,12 +424,23 @@ def _bent(w, M, b) -> None:
         low = float(w.height(f[0], f[1])[0])
         deck = float(bridges.deck_height(w, np.array([f[0]]), np.array([f[1]]))[0]) if w.data.get("bridges") else np.nan
         low = deck if np.isfinite(deck) and deck < b["y"] - 3 else low
-        M.bar(P(f, low - .2), P(f, top - deep), .42, .42, K.LACED, ACCENT, up=(b["t"][0], 0, b["t"][1]))
-        M.bar(P(f, low - .3), P(f, low + .42), .66, .66, K.BOX, ACCENT, up=(b["t"][0], 0, b["t"][1]))
-        for q in ([f + n * s * 1.25] if b["street"] else []):  # its knee, bent in three
-            Q = [P(f, top - deep - 1.5), P(f + n * s * .28, top - deep - .72), P(f + n * s * .72, top - deep - .26), P(q, top - deep)]
-            for u, v in zip(Q, Q[1:]):
-                M.bar(u, v, .3, .16, K.BOX, ACCENT, up=(b["t"][0], 0, b["t"][1]))
+        way = (b["t"][0], 0, b["t"][1])
+        M.bar(P(f, low - .2), P(f, top - deep), .46, .42, K.BOX, ACCENT, up=way)
+        with _painted(M, "#1f1e1d", stuff=K.PLATE):  # black at the foot, where salt and bumpers reach, and a stripe over that
+            M.bar(P(f, low), P(f, low + 1.0), .475, .435, K.BOX, ACCENT, up=way)
+            M.bar(P(f, low + 1.22), P(f, low + 1.36), .475, .435, K.BAR, ACCENT, up=way)
+        o.lathe(M, (float(f[0]), float(f[1])), [(.52, low - .3), (.52, low + .1), (.44, low + .19), (0, low + .2)], 14, BLANK, crease=2)
+        if b["street"]:  # its knee: a plate cut to a quarter of a circle, with a flange round the edge
+            r = min(1.7, max(top - deep - low - 3.2, .8))
+            Q = [(f + n * s * r * (1 - math.cos(q)), top - deep - r * (1 - math.sin(q))) for q in np.linspace(0, math.pi / 2, 8)]
+            for (u, yu), (v, yv) in zip(Q, Q[1:]):
+                M.bar(P(u, yu), P(v, yv), .3, .05, K.BAR, ACCENT, up=way if abs(yu - yv) < 1e-6 else None)
+                for e in (1, -1):
+                    N, d = np.array([way[0] * e, 0.0, way[2] * e]), np.asarray(b["t"], float) * e * .03
+                    tri = [P(f + d, top - deep), P(u + d, yu), P(v + d, yv)]
+                    turn = np.cross(np.subtract(tri[1], tri[0]), np.subtract(tri[2], tri[0]))
+                    if np.linalg.norm(turn) > 1e-6:
+                        M.face(tri if turn @ N > 0 else tri[::-1], N, ACCENT)
 
 
 def _stations(t: Track, a: int, z: int) -> list[int]:

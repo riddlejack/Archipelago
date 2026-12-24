@@ -1,0 +1,113 @@
+"""Whole kinds of old building in a word: amphitheatres, Mughal niches and domes, Khmer galleries and towers; and land that a thing shapes."""
+from pathlib import Path
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+import shapely
+
+from photocopy import arena, earth, things
+from photocopy.raster import Grid
+
+OVAL = {"is": "amphitheatre", "of": "stone", "colour": "#c2b294", "size": [133, 101], "arena": [68, 38], "bays": 60, "storeys": [9.5, 9.5]}
+OLD = [
+    {"is": "iwan", "of": "marble", "from": [-10, 0], "to": [10, 0], "tall": 24, "arch": [11, 17], "band": 1.2, "parapet": 1.4, "thick": 6, "trim": "#e0dbd0"},
+    {"is": "chattri", "of": "marble", "at": [0, 5, 0], "wide": 5, "tall": 7},
+    {"is": "cupola", "of": "marble", "wide": 12, "tall": 9, "drum": 4, "finial": 2},
+    {"is": "podium", "of": "stone", "line": [[-20, -20], [20, -20], [20, 20], [-20, 20]], "tall": 5},
+    {"is": "gallery", "of": "stone", "from": [-20, 0], "to": [20, 0], "wide": 3, "tall": 5, "sides": ["windows", "pillars"]},
+    {"is": "prasat", "of": "carved", "wide": 9, "tall": 24},
+    {"is": "stair", "of": "stone", "size": [3, 9, 6], "steps": 30},
+    {"is": "naga", "of": "weathered", "from": [-20, 3], "to": [20, 3], "tall": 1},
+]
+
+
+def made(*parts):
+    k = things.make(things.check([dict({"colour": "#98584a"}, **p) for p in parts]))
+    return k, np.asarray(k.P, float), np.asarray(k.N, float), np.asarray(k.T, int)[:, :3]
+
+
+@pytest.mark.parametrize("part", OLD, ids=lambda p: p["is"])
+def test_an_old_building_faces_out_and_costs_little(part):
+    k, P, N, T = made(part)
+    c = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]])
+    assert ((c * N[T[:, 0]]).sum(1) > -1e-6).mean() > .985
+    assert 8 <= len(T) < 14_000 and np.isfinite(P).all()
+
+
+def test_an_amphitheatre_fills_its_oval_and_leaves_the_sand_free():
+    _, P, _, T = made(OVAL)
+    assert len(T) <= arena.MOST
+    assert abs(np.ptp(P[:, 0]) - 133) < 5 and abs(np.ptp(P[:, 2]) - 101) < 5 and 18 < P[:, 1].max() < 26
+    inside = (P[:, 0] / 31) ** 2 + (P[:, 2] / 16) ** 2 < 1
+    assert not (inside & (P[:, 1] > 1)).any()
+    assert arena.pit(OVAL) is None and arena.pit(OVAL | {"cellars": 6})[1] == 6
+
+
+def test_a_bar_of_stone_is_no_steel_member():
+    bar = {"is": "bar", "from": [0, 1, 0], "to": [6, 1, 0], "wide": 0.4, "deep": 0.2}
+    k, P, N, T = made(bar | {"of": "marble"})
+    assert not k.members and len(T) == 12 and np.allclose(np.ptp(P, 0), (6, 0.2, 0.4))
+    assert (((P - (3, 1, 0)) * N).sum(1) > 0).all()
+    sort = lambda of: things.make([bar | {"of": of, "colour": "#444444"}]).members[0][8]
+    assert sort("stone") == sort("concrete") == things.K.HEWN != sort("metal")  # drawn with its grain and joints, and no rivets
+
+
+def test_the_same_ruin_each_time():
+    ruin = OVAL | {"front": [120, 200], "seats": 0}
+    assert np.array_equal(made(ruin)[1], made(ruin)[1])
+
+
+def test_land_is_brought_to_a_height_inside_its_line_and_left_alone_beyond():
+    g = Grid(100, 200)
+    w = SimpleNamespace(ground=[np.full((200, 200), 5, np.float32)])
+    square = shapely.box(-20, -20, 20, 20)
+    x, z = g.centres()
+    far, near = np.maximum(abs(x), abs(z)) > 32, np.maximum(abs(x), abs(z)) < 18
+    things._level(w, g, square, 45, 8, wild=2, only="down")
+    assert np.allclose(w.ground[0], 5)
+    things._level(w, g, square, 45, 8, wild=2, only="up")
+    assert np.allclose(w.ground[0][far], 5) and w.ground[0][near].min() > 40
+
+
+def test_ground_alone_is_a_thing():
+    p = {"is": "ground", "line": [[0, 0], [20, 0], [20, 20], [0, 20]], "foot": 30, "wild": 4, "only": "up"}
+    assert things.check([p]) and earth.touch({"thing": "The gorge", "at": "30.32,35.45", "why": "cut by water", "parts": [p]})
+    for wrong in ({"foot": 900}, {"only": "sideways"}, {"line": [[0, 0], [1, 1]]}):
+        with pytest.raises(earth.No):
+            things.check([p | wrong])
+
+
+def test_corners_told_by_latitude_are_noticed():
+    with pytest.raises(earth.No, match="metres"):
+        earth.touch({"patch": "27.1712,78.0422", "line": [[27.1715, 78.0416], [27.1715, 78.0428], [27.1709, 78.0428]], "laid": "stone", "why": "paved"})
+
+
+@pytest.mark.parametrize("name", ["n41e012/colosseum", "n27e078/taj-mahal", "n13e103/angkor-wat", "n13e103/angkor-wat-western-gate", "n30e035/petra-treasury"])
+def test_the_monuments_are_in_order(name):
+    path = Path(__file__).parents[1] / "earth" / name / "place.json"
+    assert earth.read(path.read_bytes(), f"earth/{name}/place.json")
+
+
+def test_a_row_of_spouts_is_not_the_canal_it_stands_in(monkeypatch):
+    canal, spouts, fountain = shapely.box(-3, -50, 3, 50), shapely.box(-0.6, -49, 0.6, 49), shapely.box(-4, -4, 4, 4)
+    monkeypatch.setattr(things, "said", lambda w: [])
+    monkeypatch.setattr(things, "grounds", lambda w: [(w, w.centroid, False)])
+    assert not things.covered(spouts, canal)
+    assert things.covered(fountain, shapely.box(-5, -5, 5, 5)) and things.covered(fountain, shapely.Point(5, 0).buffer(.5))
+    assert not things.covered(fountain, canal)
+    assert things.covered(spouts, shapely.Point(1, 20).buffer(1.5))  # but the map's own fountains in that canal give way to them
+
+
+def test_a_told_pool_takes_the_place_of_the_maps():
+    from photocopy import touches, water
+
+    assert "water" in touches.GROUND
+    pool = dict(cls="basin", kind="human_made", poly=shapely.box(-3, -500, 3, 500), id="told/0.0/0.0")
+    assert water._basin(pool) and not water._basin({**pool, "cls": "river", "kind": "river"})
+
+
+def test_flowers_run_along_the_foot_of_an_iwan():
+    wall = {"is": "iwan", "of": "marble", "colour": "#e6e0d6", "from": [-12, 0], "to": [12, 0], "tall": 28, "arch": [13.8, 20], "deep": 6.6}
+    plain, flowers = (things.make([w]) for w in (wall, {**wall, "flowers": 1.4}))
+    assert len(flowers.T) > len(plain.T) + 100

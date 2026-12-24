@@ -86,7 +86,7 @@ export function stand(app: App, s: Shot): Pose {
 
 /** The photo as a print in the corner, to hold beside the copy. A press makes it large, another small. */
 export function print(s: Shot): HTMLElement {
-  const b = el('button', { type: 'button', class: 'original', 'aria-label': 'Your photo. Press to enlarge it.', onclick: () => b.toggleAttribute('data-large') }), im = el('img', { src: s.url, alt: 'Your photo', draggable: 'false' });
+  const b = el('button', { type: 'button', class: 'original', 'aria-label': 'Your photo. Click to enlarge it.', onclick: () => b.toggleAttribute('data-large') }), im = el('img', { src: s.url, alt: 'Your photo', draggable: 'false' });
   im.addEventListener('error', () => b.remove()); // (not every browser can show every kind)
   b.append(im);
   return b;
