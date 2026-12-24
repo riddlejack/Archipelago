@@ -113,7 +113,7 @@ function living(buildings: Shape[], cc: string): Living {
 /** The best four of many places to stand. From some it takes a few steps on or back, where a trunk or low leaves were right before one's eyes; and no one
  *  wall may fill the picture. */
 function chosen(views: NonNullable<WorldDoc['views']>, trunks: number[][], plot: Plot, screens: Roads['screens'], busy: CrushDoc[], sun: { alt: number; az: number }, paved: (x: number, z: number) => boolean): NonNullable<WorldDoc['views']> {
-  const { walls, sight } = framing(plot, screens, sun, paved);
+  const { walls, sight } = framing(plot, screens, sun, paved), posts = (plot.map.infrastructure ?? []).filter((q) => q.kind === 1 && /^(street_lamp|utility_pole|power_pole|traffic_signals|flagpole)$/.test(String(q.props.class))).map((q) => q.p[0]);
   const held = views.map((v) => {
     const a = (v.yaw * Math.PI) / 180, ux = Math.sin(a), uz = -Math.cos(a);
     // how much of the picture trunks take, and low crowns one stands in
@@ -128,7 +128,9 @@ function chosen(views: NonNullable<WorldDoc['views']>, trunks: number[][], plot:
     }, 1.2 * Math.max(0, hidden(plot, trunks, v.x + ux * s, v.z + uz * s, v.yaw, 20) - 0.35));
     // (not off the quay)
     const drowned = (s: number): boolean => !!plot.shore?.wet[Math.floor(v.z + uz * s + 512) * 1024 + Math.floor(v.x + ux * s + 512)] || plot.ground(v.x + ux * s, v.z + uz * s) < v.y - 1.62 - 0.4 - Math.abs(s) * 0.25;
-    const spoilt = (s: number): number => shut(s) + 4 * walls({ ...v, x: v.x + ux * s, z: v.z + uz * s });
+    // (a lamp post three steps before the middle cuts the picture in two)
+    const cut = (s: number): number => posts.reduce((sum, [x, z]) => { const dx = x - v.x - ux * s, dz = z - v.z - uz * s, f = dx * ux + dz * uz; return f > -0.5 && f < 11 ? sum + (0.9 * Math.max(0, 1 - Math.abs(dx * uz - dz * ux) / (0.6 * Math.max(f, 1)))) / Math.max(1.5, f) : sum; }, 0);
+    const spoilt = (s: number): number => shut(s) + cut(s) + 4 * walls({ ...v, x: v.x + ux * s, z: v.z + uz * s });
     let best = 0, least = spoilt(0);
     for (let i = 2; i <= 36 && least > 0.03; i++) { const s = (i % 2 ? -0.25 : 0.5) * i, q = drowned(s) ? 99 : spoilt(s) + Math.abs(s) * 0.004; if (q < least - 0.02) { least = q; best = s; } }
     const at = (s: number): typeof v => { const x = v.x + ux * s, z = v.z + uz * s; return s ? { ...v, x: +x.toFixed(2), z: +z.toFixed(2), y: +(plot.ground(x, z) + 1.62).toFixed(2) } : v; };

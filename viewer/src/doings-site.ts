@@ -25,6 +25,8 @@ const before = (eyes: { x: number; z: number; yaw: number; half: number }[], far
 export const kept = (doc: WorldDoc): Clear => before(doc.photos.map(({ pose: p }) => ({ x: p.position[0], z: p.position[2], yaw: p.yaw, half: Math.atan(Math.tan((p.vfov * Math.PI) / 360) * 1.6) + 0.06 })), 15);
 /** With no photo, whoever comes is set down at one of the place's own views (show.ts): nobody stands right before it, though people may well walk by. */
 export const arrival = (doc: WorldDoc): Clear => before(doc.photos.length ? [] : (doc.views ?? []).map((v) => ({ x: v.x, z: v.z, yaw: v.yaw, half: 0.8 })), ELBOW);
+/** The middle of those views: a post there cuts the first picture in two. */
+export const ahead = (doc: WorldDoc): Clear => before((doc.views ?? []).map((v) => ({ x: v.x, z: v.z, yaw: v.yaw, half: 0.36 })), 11);
 
 export class Site {
   private readonly taken = new Cells<{ x: number; z: number; r: number }>(8);

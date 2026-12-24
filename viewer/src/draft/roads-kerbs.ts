@@ -5,7 +5,7 @@ import { BIG, Files, LOOSE, Line, WALK, lengthOf, type Habit, type Houses, type 
 import { within, type Plot, type Shape } from './plot';
 
 export const CONCRETE = 0, SLABS = 1, SMALL = 2, SETTS = 3, TAR = 4, BLOCKS = 5, STONE = 6;
-const LAID: Record<string, number> = { paving_stones: BLOCKS, sett: SETTS, cobblestone: SETTS, unhewn_cobblestone: SETTS, 'cobblestone:flattened': SETTS, pebblestone: SETTS, concrete_plates: CONCRETE, concrete: CONCRETE, 'concrete:plates': CONCRETE, bricks: BLOCKS, brick: BLOCKS, stone: STONE, marble: STONE, granite: STONE, tiles: STONE };
+export const LAID: Record<string, number> = { paving_stones: BLOCKS, sett: SETTS, cobblestone: SETTS, unhewn_cobblestone: SETTS, 'cobblestone:flattened': SETTS, pebblestone: SETTS, concrete_plates: CONCRETE, concrete: CONCRETE, 'concrete:plates': CONCRETE, bricks: BLOCKS, brick: BLOCKS, stone: STONE, marble: STONE, granite: STONE, tiles: STONE };
 const SMALL_STONES = new Set('IT VA SM CZ SK PL AT DE HU LU BE DK SE LV LT EE PT'.split(' '));
 const STEP = 1.1;
 

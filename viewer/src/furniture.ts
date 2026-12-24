@@ -4,6 +4,7 @@ import { BED } from './plant-ground';
 import * as THREE from 'three/webgpu';
 import * as P from './props';
 import { Litter } from './litter';
+import { ahead } from './doings-site';
 import * as S from './roadside-shapes';
 import { Rows, motorcycle, scooter } from './scooters';
 import { Glow, Lid, Stock, halos, plates, propMaterial, wires, type Halo, type Plate, type Wire } from './instances';
@@ -161,11 +162,12 @@ export class Furniture {
   /** Where a photo looks out over whatever would stand tall: nothing is made up that it shows not to be there. */
   private overlooked(x: number, z: number): boolean {
     this.seen ??= (this.doc.overlooked ?? []).map((o) => ({ ...o, on: Uint8Array.from(atob(o.bits), (c) => c.charCodeAt(0)) }));
-    return this.seen.some((o) => {
+    return (this.ahead ??= ahead(this.doc))(x, z) || this.seen.some((o) => {
       const i = Math.floor((x - o.x) / o.cell), j = Math.floor((z - o.z) / o.cell), k = j * o.n + i;
       return i >= 0 && j >= 0 && i < o.n && j < o.n && ((o.on[k >> 3] >> (7 - (k & 7))) & 1) === 1;
     });
   }
+  private ahead: ReturnType<typeof ahead> | null = null;
   private seen: { x: number; z: number; cell: number; n: number; on: Uint8Array }[] | null = null;
   clear(x: number, z: number, r: number): boolean {
     let ok = true;
