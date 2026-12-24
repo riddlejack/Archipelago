@@ -317,6 +317,8 @@ JOBS = {
     "chasuble2": (REACH["chasuble"], 0.70, dict(bend=0.01, mass=0.70, seed=2, count=26, **LIMP)),
     "surplice": (REACH["surplice"], 0.66, dict(bend=0.01, mass=0.50, seed=3, count=32, **LIMP)),
 }
+# where the usual cut falls badly: with both hands laid on the lap the wide one lets a sleeve down through the chest, whatever its folds are
+OWN = {("chasuble", "sitLap"): (0.70, dict(bend=0.01, mass=0.72, seed=8, count=24))}
 POSES = "sitLap", "sitRest", "sitClasp", "sitTurn"  # as in person-acts.ts, which has each in the mirror too
 
 # ------------------------------------------------------------------------------------------------ into robes.bin
@@ -528,6 +530,94 @@ def torn(Q, B, under):
     return out
 
 
+def layers(Q, spot, gap, calm_, step, view, whole, rounds=7):
+    """Two layers of cloth that lie a millimetre apart go in and out of one another on this grid. Round a `spot` it is decided, patch by patch, which of the
+    two lies on top, by where most of the patch is, and they are held `gap` apart. Of all rounds that leave the cloth `whole` the one is kept after which the least is seen."""
+    from mathutils import Vector
+    from mathutils.bvhtree import BVHTree
+
+    nr, nc = Q.shape[:2]
+    n = nc - 1
+    F = [(i * nc + j, i * nc + j + 1, (i + 1) * nc + j + 1, (i + 1) * nc + j) for i in range(nr - 1) for j in range(n)]
+    round_ = lambda d: np.minimum(np.abs(d) % n, n - np.abs(d) % n)
+    here = np.zeros((nr, n), bool)
+    for i, j in spot:
+        here |= (np.abs(np.arange(nr) - i - 0.5) < 9)[:, None] & (round_(np.arange(n) - j - 0.5) < 9)[None]
+    here[:3] = False
+    best, side = (len(view(Q)), Q), np.zeros((nr, n))
+    for t in range(rounds):
+        T = BVHTree.FromPolygons(Q.reshape(-1, 3).tolist(), F)
+        high, out, has, mate = np.zeros((nr, n)), np.zeros((nr, n, 3)), np.zeros((nr, n), bool), np.zeros((nr, n, 2))
+        for i, j in zip(*np.nonzero(here)):
+            p = Vector(Q[i, j])
+            # the nearest cloth that is not its own neighbour
+            far = [(d, k, at, way) for at, way, k, d in T.find_nearest_range(p, 0.014) if max(abs(k // n + 0.5 - i), round_(k % n + 0.5 - j)) >= 4]
+            if far:
+                _, k, at, way = min(far, key=lambda q: q[0])
+                has[i, j], out[i, j], high[i, j], mate[i, j] = True, way, (p - at).dot(way), divmod(k, n)
+        if t == 0:
+            done = np.zeros((nr, n), bool)
+            for first in zip(*np.nonzero(has)):
+                if done[first]:
+                    continue
+                todo, patch = [first], []
+                done[first] = True
+                while todo:
+                    a, b = todo.pop()
+                    patch.append((a, b))
+                    for q in ((a + 1, b), (a - 1, b), (a, (b + 1) % n), (a, (b - 1) % n)):
+                        if 0 <= q[0] < nr and has[q] and not done[q] and out[q] @ out[a, b] > 0.2 and abs(mate[q][0] - mate[a, b][0]) < 5 and round_(mate[q][1] - mate[a, b][1]) < 5:
+                            done[q] = True
+                            todo.append(q)
+                top = np.sign(sum(high[q] for q in patch)) or 1
+                if any(high[q] * top < 0 for q in patch):
+                    side[tuple(np.transpose(patch))] = top
+            live = side != 0
+            for _ in range(3):
+                live = live | np.roll(live, 1, 1) | np.roll(live, -1, 1) | np.concatenate([live[1:], live[-1:]]) | np.concatenate([live[:1], live[:-1]])
+            live &= here
+        side = np.where(has & live & (side == 0), np.sign(high), side)
+        short = np.where(has, np.maximum(gap - side * high, 0) * side, 0)
+        M = out * np.where(np.abs(short) > 0.03, 0, short)[..., None] * step
+        for _ in range(4):  # what is beside it goes along
+            B = (M * 2 + np.roll(M, 1, 1) + np.roll(M, -1, 1) + np.concatenate([M[:1], M[:-1]]) + np.concatenate([M[1:], M[-1:]])) / 6
+            M = np.where((np.linalg.norm(M, axis=-1) > np.linalg.norm(B, axis=-1))[..., None], M, B)
+        P = Q[:, :-1]
+        even = (np.roll(P, 1, 1) + np.roll(P, -1, 1) + np.concatenate([P[:1], P[:-1]]) + np.concatenate([P[1:], P[-1:] * 2 - P[-2:-1]])) / 4 - P
+        M = M + even * calm_ * (live & has)[..., None]
+        M[:3] = 0
+        P = P + M
+        Q = np.concatenate([P, P[:, :1]], 1)
+        left = len(view(Q))
+        if left < best[0] and whole(Q):
+            best = left, Q
+        if not best[0]:
+            break
+    return best[1]
+
+
+def parted(Q, view, whole):
+    """no layer comes out through another where that would be seen: spot after spot, with every way of going about it that `layers` has"""
+    ways = [(gap, calm_, step) for gap in (0.003, 0.005) for calm_ in (0.15, 0.3, 0.5) for step in (0.5, 0.25)]
+    for _ in range(3):
+        bad = view(Q)
+        before = len(bad)
+        for how in ways if bad else ():
+            Q = layers(Q, bad, *how, view, whole)
+        bad, spots = set(view(Q)), []
+        while bad:
+            spot = {bad.pop()}
+            while more := {q for q in bad if any(max(abs(q[0] - a), abs(q[1] - b)) < 6 for a, b in spot)}:
+                spot, bad = spot | more, bad - more
+            spots.append(spot)
+        for spot in spots:
+            for how in ways:
+                Q = layers(Q, spot, *how, view, whole)
+        if len(view(Q)) in (0, before):
+            break
+    return Q
+
+
 def untangle(Q, most=0.02):
     """Where two layers cross on this grid, the cloth round there is drawn smooth until they lie one over the other. No point goes further than `most`:
     a deep fold that crosses itself is seen by nobody, but a robe drawn through the gown under it is."""
@@ -554,12 +644,17 @@ def untangle(Q, most=0.02):
     return Q
 
 
+def pulled(Q, flat):
+    """how many times as long the worst edge of the grid is as in the cloth as it was cut"""
+    size = lambda P: [np.linalg.norm(np.diff(P, axis=k), axis=-1) for k in (0, 1)]
+    return max(float((a / np.maximum(b, 0.012)).max()) for a, b in zip(size(Q), size(flat)))
+
+
 def faults(Q, flat, skin, B, under):
     """What would show as torn: how far the worst edge of the grid is stretched past its length in the cloth as it was cut, how much of
     the forearms and of the gown comes through it, and how much of it passes through itself."""
-    size = lambda P: [np.linalg.norm(np.diff(P, axis=k), axis=-1) for k in (0, 1)]
     seen = [k for k, *_ in bare(Q, skin)]
-    return max(float((a / np.maximum(b, 0.012)).max()) for a, b in zip(size(Q), size(flat))), {k: seen.count(k) / sum(len(P) for w, P, *_ in skin if w == k) for k in ("arm", "gown")} | {"itself": len(crossing(Q)) / Q[1:, 1:, 0].size, "seen": len(torn(Q, B, under)) / Q[1:, 1:, 0].size}
+    return pulled(Q, flat), {k: seen.count(k) / sum(len(P) for w, P, *_ in skin if w == k) for k in ("arm", "gown")} | {"itself": len(crossing(Q)) / Q[1:, 1:, 0].size, "seen": len(torn(Q, B, under)) / Q[1:, 1:, 0].size}
 
 
 def pack(poses, out):
@@ -592,6 +687,7 @@ def pack(poses, out):
                 for k in range(4):
                     Q = clear(untangle(press(sewn(Q), B) if k < 1 else Q), flat, skin)
                 Q = clear(slacken(Q, flat), flat, skin, 0.007)
+                Q = parted(Q, lambda q: torn(q, B, under["one"]), lambda q: pulled(q, flat) < 1.45 and not any(k == "arm" for k, *_ in bare(q, skin)))
                 # where it was moved the light falls on it as it lies now
                 now = facing(Q[:, :-1])
                 now = np.concatenate([now, now[:, :1]], 1)
@@ -653,8 +749,9 @@ if __name__ == "__main__":
             print(at.name, "done", flush=True)
         under = np.load(at)["one"]
         for name, (reach, slope, how) in JOBS.items():
+            cut_, own = OWN.get((name, pose), (slope, {}))
             if sys.argv[3:] and f"{name}-{pose}" not in sys.argv[3:]:
                 continue
-            cut, got = over(B, reach, slope, under, **how)
+            cut, got = over(B, reach, cut_, under, **how | own)
             np.savez(out / f"{name}-{pose}.npz", cut=cut, one=got)
             print(name, pose, "done", flush=True)
