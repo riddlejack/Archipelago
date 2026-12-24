@@ -317,7 +317,7 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
       const deepest = smoothstep(0.49, 0.64, dash).mul(ragged.mul(1.1).add(0.45)).mul(0.30).toVar(), bulge = dy.div(high).add(ragged.sub(0.5).mul(0.6)).toVar(), fallen = high.sub(low).max(0).toVar(), under = oneMinus(fallen.div(max(deepest.mul(1.5), px.mul(1.4)))).clamp(0, 1).mul(smoothstep(0.02, 0.10, deepest)).mul(smoothstep(high.mul(0.6), high.mul(0.12), px)).mul(afar).mul(smoothstep(0.20, 0.65, h1(id.mul(33.1))).mul(1.1).add(0.30)).mul(smoothstep(0.02, 0.16, ex)).toVar(); // under some blocks deep and short, under others next to nothing
       const stained = texture(noiseTexture(), vec2(u.div(23), v.div(9.1))).r.sub(0.5).mul(0.75).add(own.sub(0.5).mul(0.05)).add(texture(noiseTexture(), vec2(u.div(5.1), v.div(7.3))).b.sub(0.5).mul(0.36)).toVar(); // whole stretches of a tower are darker, by where water runs and which quarry its courses came from
       col.mulAssign(stained.mul(afar).mul(0.45).add(1));
-      col.mulAssign(bulge.mul(h1(id.mul(19.7)).mul(0.46).add(0.10)).mul(afar).mul(smoothstep(high.mul(0.8), high.mul(0.2), px)).add(1)); // what bulges is bright above and dark below: too small to light by itself from here
+      col.mulAssign(bulge.mul(h1(id.mul(19.7)).mul(0.62).add(0.12)).mul(afar).mul(smoothstep(high.mul(0.8), high.mul(0.2), px)).add(1)); // what bulges is bright above and dark below: too small to light by itself from here
       tilt.addAssign(vec2(0, smoothstep(0.10, 0.02, high.sub(low)).mul(proud).mul(0.5).mul(seen)));
       if (S) If(px.lessThan(0.2), () => { // the face of the stone itself, cut out of a scan: each block from its own place in it
         const g = smoothstep(0.2, 0.05, px).toVar(), layer = int(rock.add(rubble).lessThan(0.5)), m = mix(float(S.metres[0]), float(S.metres[1]), float(layer)).mul(1.25).toVar();
@@ -346,7 +346,7 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
         col.mulAssign(speck.sub(0.5).mul(0.34).mul(smoothstep(0.012, 0.002, px)).add(1));
       });
       col.assign(mix(col, col.mul(mix(mix(mix(mix(float(0.72), float(0.60), dressed), mix(float(0.75), float(0.55), sunny), afar), float(0.74), lip), float(0.62), brick)), joint));
-      col.mulAssign(oneMinus(under.mul(mix(float(0.16), float(0.52), sunny)).min(0.6)));
+      col.mulAssign(oneMinus(under.mul(mix(float(0.16), float(0.62), sunny)).min(0.66)));
       ao.mulAssign(oneMinus(smoothstep(rim.mul(0.5), 0, edge).mul(seen).mul(0.15).mul(max(rock, rubble))));
       // rain and soot: on dressed stone it starts under a joint that lets water through, and fades below it
       run.assign(mix(run, float(0.45), dressed.mul(laid).mul(0.55)));

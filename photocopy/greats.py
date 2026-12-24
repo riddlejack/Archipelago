@@ -453,7 +453,7 @@ def gate_tower(M, b, s, high, plane, bed, water, more):
             block(M, at, -wall - .75 * f, wall + .75 * f, *v, spring - 1.5 * f, spring + .1, TRIM, foot=True)
     # the plan: three shafts with a buttress up either face, and the outer two with a pair more at the narrow end, a deep recess between
     spots = [(-(mid + bay + half) / 2, (half - mid - bay) / 2), (0.0, mid), ((mid + bay + half) / 2, (half - mid - bay) / 2)]
-    back, cut_ = .95 * f, 1.9 * f  # how far the face stands back beside a buttress, and how deep the recess is
+    back, cut_ = .95 * f, 2.7 * f  # how far the face stands back beside a buttress, and how deep the recess is
 
     def shaft(c, w, g):
         """Corners of one shaft (along, across) from its inner side round to the outer; g: how much stouter it is there than at the top."""
@@ -464,18 +464,19 @@ def gate_tower(M, b, s, high, plane, bed, water, more):
             return q + [(-x, -v) for x, v in q]
         e, k = math.copysign(1, c), w * .74
         o_ = w + .02 + g
-        q = [(a - back, -w), (a - back, -k), (a, -k), (a, k + g * .5), (a - back, k + g * .5), (a - back, o_), (deep * .34, o_), (deep * .34, o_ - cut_)]
+        q = [(a - back, -w), (a - back, -k), (a, -k), (a, k + g * .5), (a - back, k + g * .5), (a - back, o_), (deep * .21, o_), (deep * .21, o_ - cut_)]
         return [(x, c + e * v) for x, v in q + [(-x, v) for x, v in q[::-1]]]
 
     def whole(g, tie):
-        """All three with the wall that ties them, as one outline."""
-        P = shapely.union_all([shapely.Polygon(shaft(c, w, g)) for c, w in spots] + [shapely.box(-tie, -half + 1.0, tie, half - 1.0)])
+        """All three with the wall that ties them, as one outline; the notch at either end stays open."""
+        P = shapely.union_all([shapely.Polygon(shaft(c, w, g)) for c, w in spots] + [shapely.box(-tie, -half + cut_ + .2, tie, half - cut_ - .2)])
         return np.asarray(shapely.geometry.polygon.orient(P, 1.0).exterior.coords)[:-1]
     head = high * .885
-    levels = [(-1.0, 1.0 * f), (high * .29, 1.0 * f), (high * .29 + 1.5 * f, .5 * f), (high * .60, .5 * f), (high * .60 + 1.4 * f, 0.0), (head, 0.0)]
+    levels = [(-1.0, 1.0 * f), (high * .27, 1.0 * f), (high * .27 + 1.0 * f, 1.0 * f), (high * .27 + 3.2 * f, .5 * f), (high * .59, .5 * f), (high * .59 + .9 * f, .5 * f), (high * .59 + 2.9 * f, 0.0), (head, 0.0)]
+    plain = {1, 2, 5}  # at each offset a tall band is cut smooth, a few courses under the slope as well
     for c, w in spots:
-        for (y, g), (z, k) in zip(levels, levels[1:]):
-            loft(M, at, shaft(c, w, g), y, shaft(c, w, k), z, skin if g == k else GILT)
+        for i, ((y, g), (z, k)) in enumerate(zip(levels, levels[1:])):
+            loft(M, at, shaft(c, w, g), y, shaft(c, w, k), z, GILT if i in plain or g != k else skin)
     # the head: every buttress has its own capital: a small moulding, a smooth block, and a broad slab on a hollow curve that flares out to it
     y, up = head, high - head
     plan = shapely.Polygon(whole(0, wall + .8 * f))
