@@ -10,7 +10,7 @@ import type { RoadLook, TrafficLook } from '../road-doc';
 import { dice, told, type Files, type Part, type Plot, type Shape, wiresOf } from './plot';
 import { decks, settle, slim, spans, wetness } from './roads-decks';
 import { Field, contours, fill } from './roads-field';
-import { COBBLE, PAVING, area, even, level, madeOf, surface } from './roads-ground';
+import { COBBLE, GRAVEL, PAVING, area, even, level, madeOf, surface } from './roads-ground';
 import { LAID, POINT, SETTS, STONE, TAR, bareStone, greens, joints, kerbed, kerbs, lanes, pave, ramps, setts, squares, type Kerbs, pick } from './roads-kerbs';
 import { CARRIAGE, Files as Filed, type Habit, Houses, LOOSE, Line, WALK, habit, knotsOf, lengthOf, roadsOf, section, waysOf, type Road, type Way, crossovers, trimmed } from './roads-net';
 import { markings } from './roads-paint';
@@ -50,6 +50,11 @@ export async function roads(plot: Plot): Promise<Roads> {
   const houses = new Houses(plot.map.building ?? [], plot.reach), wet = wetness(plot, HALF), all = trimmed(roadsOf(plot, houses, HALF));
   for (const w of plot.shore?.walls ?? []) for (let i = 0; i + 1 < w.p.length; i++) { const [a, b, c, d] = [0, 1].flatMap((k) => [w.p[i + k][0] + w.n[i + k][0] * 1.3, w.p[i + k][1] + w.n[i + k][1] * 1.3]); houses.edges.put([a, b, c, d], Math.min(a, c), Math.min(b, d), Math.max(a, c), Math.max(b, d)); }
   settle(all, plot, wet);
+  // (gravel within a stone's throw of a stream is drawn as what the stream has laid there: an alley in a town is no river bed)
+  if (plot.living !== 'country') for (const r of all) if (!r.rail && madeOf(r) === GRAVEL) {
+    const l = new Line(r.p), n = Math.max(1, Math.round(l.length / 15));
+    if (Array.from({ length: n + 1 }, (_, i) => l.at((l.length * i) / n)).some(([x, z]) => [15, 40, 70].some((d) => [0, 1, 2, 3, 4, 5, 6, 7].some((a) => wet(x + Math.cos(a * 0.785) * d, z + Math.sin(a * 0.785) * d))))) r.said = new Set(['dirt', ...r.said]);
+  }
   if (plot.living === 'city') for (const r of all) if (/^(footway|steps|path)$/.test(r.cls) && !r.sub && !r.up && !r.deep) { // an alley, if walls stand close on both sides of most of it
     const l = new Line(r.p), n = Math.max(1, Math.round(l.length / 6));
     let close = 0;
