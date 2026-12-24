@@ -15,7 +15,13 @@ const hue = (n: string): string => HUE[n] ?? (/^#/.test(n) ? n : '#e9ebea');
 const TEXT: Record<string, string> = {
   GB: '@@## @@@', FR: '@@-###-@@', IT: '@@ ###@@', ES: '#### @@@', NL: '@@-###-@', PT: '@@ ## @@', DE: '@ @@ ####', IE: '##·@·####', PL: '@@ #####', SE: '@@@ ##@', NO: '@@ #####', DK: '@@ ## ###', CH: '@@·######', AT: '@ #####@', BE: '#·@@@·###', JP: '##-##', CN: '@·#@###', HK: '@@ ####',
   IN: '@@##@@####', IL: '###-##-###', BR: '@@@#@##', AR: '@@ ### @@', AU: '@@@-##@', NZ: '@@@###', RU: '@###@@ ##', TR: '## @@@ ##', KR: '##@ ####', TW: '@@@-####', TH: '#@@ ####', MX: '@@@-##-##', ZA: '@@ ## @@ @@',
+  KE: 'K@@ ###@', UG: 'U@@ ###@', TZ: 'T ### @@@', RW: 'RA@ ###@', NG: '@@@-###@@', GH: '@@ ####-##', SN: '@@-###-@@', CI: '#### @@ ##', ET: '#-#####', MA: '#####·@·##', DZ: '##### ### ##', TN: '### ###', EG: '### @@@', NA: 'N ##### @', BW: 'B ### @@@', ZW: '@@@ ####', ZM: '@@@ ####', MZ: '@@@ ### @@', MG: '#### @@@',
+  ID: '@ #### @@@', MY: '@@@ ####', SG: 'S@@ ####@', VN: '##@-###.##', PH: '@@@ ####', LA: '@@ ####', KH: '#@@-####', MM: '#@-####', LK: '@@@-####', BD: '##-####', NP: '@@ #@@ ####', PK: '@@@-###', BT: 'BP-#-@####', MN: '#### @@@', KZ: '### @@@ ##', UZ: '## @ ### @@', GE: '@@-###-@@', AM: '## @@ ###', AZ: '##-@@-###', AE: '@ #####', SA: '#### @@@', JO: '##-#####', LB: '@ ######',
+  CO: '@@@ ###', PE: '@#@-###', CL: '@@@@·##', EC: '@@@-####', UY: '@@@ ####', PY: '@@@@ ###', BO: '#### @@@', VE: '@@###@@', CU: 'P### ###', CR: '@@@-###', GT: 'P-###@@@', PA: '@@####', DO: '@######',
+  CZ: '#@# ####', SK: '@@ ###@@', HU: '@@@-###', RO: '@@ ## @@@', BG: '@@ #### @@', GR: '@@@-####', HR: '@@ ####-@@', SI: '@@ @@-###', RS: '@@ ###-@@', BA: '@##-@-###', ME: '@@ @@###', MK: '@@ ####-@@', AL: '@@ ### @@', FI: '@@@-###', IS: '@@ @##', EE: '### @@@', LV: '@@-####', LT: '@@@ ###', UA: '@@ #### @@', BY: '#### @@-#', MD: '@@@ ###', LU: '@@ ####', MT: '@@@ ###', CY: '@@@ ###',
 };
+/** where plates have the blue field of the European Union at their left edge, or one like it: a table made for a country that has none may still say so */
+const BLUE = new Set('AT BE BG HR CY CZ DE DK EE ES FI FR GR HU IE IT LT LU LV MT NL PL PT RO SE SI SK GB NO IS UA MD AL MK RS BA ME XK TR IL GE AM PS'.split(' '));
 const STATE: Record<string, [text: string, head: string, foot?: string]> = { 'US-CA': ['#@@@###', 'California'], 'US-NY': ['@@@·####', 'NEW YORK', 'EXCELSIOR'], 'US-NJ': ['@##·@@@', 'New Jersey', 'Garden State'], 'US-TX': ['@@@·####', 'TEXAS'], 'US-FL': ['@@@·@##', 'FLORIDA', 'SUNSHINE STATE'], 'US-IL': ['@@·#####', 'Illinois'], 'US-MA': ['#@@@·##', 'Massachusetts'], 'US-WA': ['@@@####', 'WASHINGTON'] };
 
 export function plateStyle(cc: string, rc: string | undefined, place: string | undefined, look?: RoadLook['plates'], year = 9999): PlateStyle {
@@ -23,7 +29,7 @@ export function plateStyle(cc: string, rc: string | undefined, place: string | u
   const face = (f?: [string, string, string]): Face | null => {
     if (!f) return us ? { w: 0.305, h: 0.152, ground: HUE.white, ink: '#1d2f63' } : { w: 0.52, h: 0.11, ground: HUE.white, ink: HUE.black };
     if (f[0] === 'none') return null;
-    const [w, h] = small[f[2]] ?? small.long, s = look?.stripe;
+    const [w, h] = small[f[2]] ?? small.long, s = look?.stripe?.[1] === 'left' && look.stripe[0] === 'blue' && !BLUE.has(cc) ? undefined : look?.stripe;
     return { w, h, ground: hue(f[0]), ink: hue(f[1]), stripe: s && s[0] !== 'none' ? [hue(s[0]), s[1]] : undefined };
   };
   const rear = face(look?.rear) ?? { w: 0.305, h: 0.152, ground: HUE.white, ink: HUE.black };

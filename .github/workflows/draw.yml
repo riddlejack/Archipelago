@@ -105,6 +105,7 @@ jobs:
               bad = sum(map(bool, ex.map(bake, json.loads(os.environ["REQUEST"])["drafts"])))
           sys.exit(bad or subprocess.run([sys.executable, "-m", "photocopy.kits", "index", "--out", "site/dist/data"]).returncode)
           EOF
+          python -m photocopy.kits air --out site/dist/data || true
           python -m photocopy.rise --out site/dist/data || true
       - uses: actions/upload-artifact@v4
         with: { name: site, path: site/dist, retention-days: 1, compression-level: 1 }

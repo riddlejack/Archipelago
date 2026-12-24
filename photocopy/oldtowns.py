@@ -14,7 +14,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
-from .facades import (ASHLAR, BRICK, CLAPBOARD, DECK, F, FRAME, HOOD, JULIET, LINTEL, NONE, RUBBLE, RUNNING, SEAM, SLATE, STUCCO, TILE, TIMBER)
+from .facades import (ASHLAR, BRICK, CLAPBOARD, DECK, F, FRAME, HOOD, JULIET, LINTEL, NONE, RUBBLE, RUNNING, SEAM, SLAB, SLATE, STUCCO, TILE, TIMBER)
 
 _TILES = "#a8623f #b57350 #9a5a3c #8e5238"
 _GREYS = "#4a4c4e #55565a #5e5f61 #45474a"
@@ -39,6 +39,7 @@ HOUSES = (
     F("fort house", "#efeadd #ece6d6 #e6d3a0 #dcb868 #efeadd #d9cfba", skin=STUCCO, trim="#efeadd #f2efe6", sash="#5b4030 #efece2", accent="#5b4030 #35604f #4f6a5a", fh=3.6, gh=3.6, bay=3.0, ww=1.1, wh=1.75, sill=.7, panes=(2, 3), surround=FRAME, reveal=.24, shutters=.85, cornice=(.1, .2), pitched=1, kind="hipped",
       pitch=.55, eaves=.7, porch=.35, full=.8, shops=.3, sides=.5, stain=.35, roof=_TILES, roof_skin=TILE),
     # --- North Africa and the Near East
+    F("ochre walk-up", "#d8b888 #cfa978 #e2c9a0 #c99f6e #e8d6b4 #d4b48a #dcc096 #c8a57c", skin=STUCCO, trim="#e6d3ae #dcc398", sash="#5b4030 #8d9194 #35604f", accent="#5b4030 #35604f #6b6e70", fh=3.05, gh=4.0, bay=3.0, ww=1.1, wh=1.35, sill=.9, panes=(2, 1), surround=NONE, reveal=.18, cornice=(.08, .2), balcony=SLAB, balconies=.3, ac=.08, shops=.6, stain=.35, sides=.3),
     F("medina ochre", "#c6a97e #bd9e70 #d0b88e #b18f64 #d6c3a0 #c9ae84", skin=STUCCO, trim="#d6c19b #cbb189", sash="#5b4030 #35604f", accent="#5b4030 #6b4a30 #35604f", fh=3.2, gh=3.4, bay=4.2, ww=.65, wh=.95, sill=1.4, panes=(2, 2), arch=1, surround=NONE, reveal=.3, cornice=(.05, .2), sides=.2, shops=.5, stain=.6,
       roof="#c9b590 #b8a47e", roof_skin=STUCCO),
     F("white and blue house", "#f1efe9 #efece5 #f3f1ec", skin=STUCCO, trim="#f1efe9 #2f73b5", sash="#2f73b5 #2a68a8", accent="#2f73b5 #2a68a8 #3a80c0", fh=3.0, gh=3.2, bay=3.2, ww=.85, wh=1.2, sill=.9, panes=(2, 2), arch=1, surround=NONE, reveal=.26, shutters=.6, cornice=(.05, .15), balcony=JULIET, balconies=.35, sides=.3,
@@ -168,6 +169,8 @@ TOWNS = (
     O("lk-galle-fort", ((6.0260, 80.2170, .8),), "town", "the fort of Galle", "fort house 1", "fort house 1", 0, 3),
     # --- North Africa and the Near East
     O("ma-fes", ((34.0640, -4.9780, 2.6), (33.8930, -5.5665, .85)), "town", "the medinas of Fes and Meknes", "medina ochre 1", "medina ochre 1", 7.0, 5),
+    # (what the French laid out beside them, and what has been built there since: cubes of four floors in the ochre and cream of the earth round them, no shutters)
+    O("ma-meknes", ((33.8950, -5.5440, 1.9), (34.0330, -5.0030, 2.2), (32.3370, -6.3500, 1.6), (32.9390, -5.6690, 1.2), (34.2140, -4.0100, 1.2), (34.6830, -1.9090, 2.0)), "city", "the new towns of Morocco's inland", "ochre walk-up 1", "ochre walk-up 6; tropical concrete .6", 8.5, 5),
     O("ma-essaouira", ((31.5130, -9.7700, 1.5), (35.7870, -5.8120, .7), (36.7870, 3.0600, .7)), "town", "the white harbours of the Maghreb", "medina white 1", "medina white 1", 7.0, 5),
     O("tn-sidi-bou-said", ((36.8700, 10.3430, 1.2), (36.3960, 10.6140, 1.5)), "town", "Sidi Bou Said", "white and blue house 1", "white and blue house 1", 0, 3),
     O("tz-zanzibar", ((-6.1620, 39.1880, 1.6), (-2.2700, 40.9020, 1.0)), "town"),
@@ -214,7 +217,7 @@ TOWNS = (
     O("jp-takayama", ((36.1420, 137.2590, 1.2), (36.5720, 136.6660, .8), (36.5640, 136.6500, .45), (34.6780, 135.8300, .8)), "town", "the old streets of Takayama and Kanazawa", "machiya 4; machiya plaster 2", "machiya 3; machiya plaster 2; japan house 1", 6.0, 3),
     O("kr-hanok", ((35.8150, 127.1530, .9), (37.5825, 126.9850, .6), (35.8350, 129.2100, 1.5)), "town", "the hanok quarters", "hanok 1", "hanok 4; painted concrete 1", 0, 3),
     # (rows of shophouses under a pitched roof of tile, Vietnamese and Chinese shopkeepers' of the 1920s to 1950s, and the plastered villas of the French)
-    O("la-savannakhet", ((16.5650, 104.7510, 1.6), (17.3930, 104.8010, 1.4), (15.1160, 105.7990, 1.4), (17.9640, 102.6060, 2.2)), "town", "the towns on the Mekong in Laos", "khmer row house 4; ochre colonial house 2; stilt house 1", "khmer row house 6; ochre colonial house 1.5; tropical concrete 1", 5.0, 3),
+    O("la-savannakhet", ((16.5650, 104.7510, 1.6), (17.3930, 104.8010, 1.4), (15.1160, 105.7990, 1.4), (17.9640, 102.6060, 2.2)), "town", "the towns on the Mekong in Laos", "khmer row house 4; ochre colonial house 1.5; tropical concrete 2; painted concrete 1", "khmer row house 5; ochre colonial house 1.5; tropical concrete 2; painted concrete 2", 5.0, 3),
     O("la-luang-prabang", ((19.8900, 102.1370, 1.5),), "town", "Luang Prabang", "ochre colonial house 2; khmer row house 2; stilt house 2", "khmer row house 5; ochre colonial house 2", 5.0, 3),
     O("vn-hoi-an", ((15.8780, 108.3290, 2.0),), "town", "Hoi An", "yellow shophouse 1", "yellow shophouse 1", 6.0, 3),
     # --- Africa's south, the Americas
@@ -230,9 +233,13 @@ TOWNS = (
     # --- the middles of big cities, built otherwise than the streets round them
     # (London's great estates of the 1840s in cream stucco, with a red brick later on; then the West End and the City, offices in white Portland stone)
     # (Poland's mill city is all tenements of the 1870s to 1910s, three to five high floors under heavy cornices)
+    # (rendered houses of three and four floors round a market square, under steep tiles or a parapet: spared in the war, unlike Warsaw)
+    O("pl-krakow", ((50.0617, 19.9373, 1.15), (51.2480, 22.5690, .6), (50.7170, 23.2530, .6), (50.0373, 22.0047, .5), (49.6217, 20.6970, .5), (50.6790, 21.7490, .5)), "city", "the market towns of Lesser Poland", "town of the middle 1", "town of the middle 6; gruenderzeit 1.5", 8.5, 5),
     O("pl-lodz", ((51.7690, 19.4570, 2.6), (50.2590, 19.0220, 1.6), (52.4070, 16.9200, 1.8), (53.1230, 18.0030, 1.4), (53.4290, 14.5530, 1.6)), "city", "the tenement cities of Poland", "gruenderzeit 6; town of the middle 1; stalinka .5", "gruenderzeit 9; town of the middle .7; modern infill .5", 6.0, 12, True),
     O("tr-pera", ((41.0320, 28.9765, 1.2),), "city", "the Grande Rue de Pera", "pera house 5; painted concrete 1", "pera house 9; painted concrete 1; modern infill .5", 7.0, 12, True),
     O("us-vieux-carre", ((29.9588, -90.0650, .85),), "city", "the Vieux Carre", "creole townhouse 1", "creole townhouse 9; rowhouse brick 1", 7.0, 6, True),
+    # (the towns of coffee and sugar in the uplands behind Sao Paulo: rendered boxes with a shop under them, a marquee over the pavement and towers of flats between, and nothing left of the colony)
+    O("br-interior", ((-21.1775, -47.8103, 3.0), (-22.9056, -47.0608, 3.0), (-20.8113, -49.3758, 2.5), (-22.3246, -49.0871, 2.5), (-18.9186, -48.2772, 2.5), (-16.6799, -49.2550, 3.0), (-23.3103, -51.1628, 2.5), (-23.4210, -51.9331, 2.5), (-20.4640, -54.6160, 3.0), (-15.6010, -56.0970, 2.5)), "city", "the towns of Brazil's uplands", "tropical concrete 4; painted concrete 3; unfinished brick 1", "painted concrete 5; tropical concrete 3; modern infill 1", 8.0, 5, True),
     O("us-west-downtown", ((37.8705, -122.2680, .8), (37.8050, -122.2705, 1.1), (37.3350, -121.8895, .7), (37.4455, -122.1615, .5), (38.5795, -121.4935, 1.0), (45.5200, -122.6765, 1.0), (47.2530, -122.4390, .7), (47.6015, -122.3335, .5)), "city",
       "the old downtowns of the West Coast", "downtown brick 4; terracotta block 1; postwar brick .5", "downtown brick 4; terracotta block 4; brick loft 1; modern infill .5; postwar brick .4", 10.0, 14, True),
     O("gb-stucco-london", ((51.4968, -.1545, .75), (51.4893, -.1420, .7), (51.4955, -.1800, 1.1), (51.5135, -.1850, 1.1), (51.5290, -.1480, .6)), "city", "the stucco squares of London", "london stucco 5; red london brick 2; london stock 2",

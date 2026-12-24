@@ -10,7 +10,7 @@ const STONE = 1, CONCRETE = 2, METAL = 5, MOST = 7000;
 export function stairs(all: Road[], plot: Plot, houses: Houses, draw: Quad, half: number): number {
   const box = (p: number[][], look: number[], stuff: number, tone: number[], size = 0): void => {
     const [q, r, s, t] = p, u = [s[0] - q[0], s[1] - q[1], s[2] - q[2]], v = [t[0] - r[0], t[1] - r[1], t[2] - r[2]];
-    draw((u[1] * v[2] - u[2] * v[1]) * look[0] + (u[2] * v[0] - u[0] * v[2]) * look[1] + (u[0] * v[1] - u[1] * v[0]) * look[2] < 0 ? [...p].reverse() : p, -1e5, stuff, tone, size);
+    draw((u[1] * v[2] - u[2] * v[1]) * look[0] + (u[2] * v[0] - u[0] * v[2]) * look[1] + (u[0] * v[1] - u[1] * v[0]) * look[2] < 0 ? [...p].reverse() : p, -1e4, stuff, tone, size);
   };
   const flights = all.filter((r) => r.cls === 'steps' && !r.up && !r.deep).map((r) => { const line = new Line(r.p), m = line.at(line.length / 2); return { r, line, away: Math.hypot(m[0], m[1]) }; }).sort((a, b) => a.away - b.away);
   let laid = 0, climbed = 0;
