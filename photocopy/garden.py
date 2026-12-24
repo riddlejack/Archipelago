@@ -13,7 +13,7 @@ import numpy as np
 from scipy import ndimage
 from shapely import LineString, STRtree, contains_xy, distance, points, union_all
 
-from . import flora, library
+from . import flora, library, vines
 from .surface import ASPHALT, BED, COBBLE, DECK, FIELD, PAVING, PITCH, ROCK, ROOFTOP, SNOW, rasterize
 
 MOST = 26_000  # pieces of hedge and plants together; the nearest are kept
@@ -264,7 +264,8 @@ def plant(w) -> dict | None:
     """Everything that was planted, each where it stands: `kinds`, and for each plant its kind, x, z, height, the way it is turned,
     how wide against how it was grown, and how light. None where the map knows of nothing."""
     hedges, beds = _on_the_wall(_mapped(w)[0], w.data.get("walled") or []), _beds(w)
-    if not hedges and not beds:
+    vine = vines.rows(w)
+    if not hedges and not beds and not len(vine):
         return None
     if w.data.get("walled") and hedges:  # nothing else grows in a hedge
         full = union_all([a.buffer(.36) for a, _ in hedges])
@@ -343,6 +344,9 @@ def plant(w) -> dict | None:
             area, n_beds, n_walled = area + b.area, n_beds + (sort != "walled"), n_walled + (sort == "walled")
             h = np.array([choice[v]["h"] for v in q]).reshape(-1, 2)
             rows.append(np.column_stack([q + first, p, h[:, 0] + (h[:, 1] - h[:, 0]) * rng.beta(2, 2, len(p)), rng.uniform(0, 2 * np.pi, len(p)), rng.uniform(.9, 1.15, len(p)), rng.uniform(.88, 1.12, len(p))]))
+    if len(vine):
+        rows.append(np.column_stack([vine[:, 0] + len(kinds), vine[:, 1:]]))
+        kinds.append(dict(vines.KIND))
     A = np.concatenate(rows).astype(np.float32) if rows else np.zeros((0, 7), np.float32)
     if not len(A):
         return None

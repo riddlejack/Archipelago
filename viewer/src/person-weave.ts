@@ -35,12 +35,17 @@ const tri = (v: N): N => abs(fract(v).sub(0.5)).mul(2);
 const weave = Fn(([kind, s, A, B, C, seed, rim]: N[]) => {
   const c = vec3(A).toVar(), k = floor(kind).toVar(), P = vec2(s).toVar(), f = max(fwidth(P.x), fwidth(P.y)).max(1e-5).toVar(), sd = float(seed).toVar(), R = float(rim).toVar(), fr = fwidth(R).max(1e-5).toVar();
   const seen = (size: number): N => smoothstep(size * 0.42, size * 0.16, f), soft = (d: N, scale: number): N => smoothstep(f.mul(scale), f.mul(scale).negate(), d);
-  If(k.equal(Weave.STRIPES), () => { c.assign(mix(A, mix(A, B, soft(tri(P.y.mul(19)).sub(0.42), 38)), seen(0.053).mul(0.8).add(0.2))); })
+  If(k.equal(Weave.STRIPES), () => { 
+      // fine, middling or broad; narrow on a wide ground, even, or two by two
+      const own = (n: number) => fract(sd.mul(n)), pick = own(3.7), size = mix(mix(float(15), float(23), own(5.3)), mix(mix(float(34), float(52), own(5.3)), mix(float(6), float(10), own(5.3)), step(0.82, pick)), step(0.58, pick)), thick = mix(0.24, 0.52, own(7.9)), g = tri(P.y.mul(size));
+      const e = f.mul(size).mul(2), line = smoothstep(e, e.negate(), g.sub(thick)).mul(float(1).sub(smoothstep(e, e.negate(), g.sub(thick.mul(0.36))).mul(step(0.80, own(11.3)))));
+      c.assign(mix(mix(A, B, thick.mul(0.8)), mix(A, B, line), smoothstep(float(0.42).div(size), float(0.16).div(size), f)));
+    })
     .ElseIf(k.equal(Weave.PIN), () => { c.assign(mix(A, B, soft(tri(P.x.mul(62)).sub(0.30), 124).mul(0.45).mul(seen(0.016)))); })
     .ElseIf(k.equal(Weave.CHECK), () => {
-      // two widths of band, crossing: darker where they meet
-      const size = mix(float(9), float(26), step(0.45, fract(sd.mul(3.7)))), g = tri(P.mul(size)), a = soft(g.x.sub(0.46), 52), b = soft(g.y.sub(0.46), 52), t = soft(abs(tri(P.x.mul(size)).sub(0.86)).sub(0.05), 52).max(soft(abs(tri(P.y.mul(size)).sub(0.86)).sub(0.05), 52));
-      const near = mix(mix(A, B, a.add(b).mul(0.42)), C, t.mul(0.5));
+      // bands that cross, darker where they meet; fine or broad, faint or strong, with or without the thin line between
+      const own = (n: number) => fract(sd.mul(n)), size = mix(mix(float(7), float(14), own(5.3)), mix(float(18), float(34), own(5.3)), step(0.45, own(3.7))), broad = mix(0.26, 0.62, own(7.9)), g = tri(P.mul(vec2(size, size.mul(mix(0.72, 1, own(11.3)))))), a = soft(g.x.sub(broad), 52), b = soft(g.y.sub(broad), 52), t = soft(abs(tri(P.x.mul(size)).sub(0.86)).sub(0.05), 52).max(soft(abs(tri(P.y.mul(size)).sub(0.86)).sub(0.05), 52));
+      const near = mix(mix(A, B, a.add(b).mul(mix(0.26, 0.48, own(13.1)))), C, t.mul(own(17.7).mul(0.75)));
       c.assign(mix(mix(A, B, 0.42), near, smoothstep(float(0.42).div(size), float(0.16).div(size), f)));
     }).ElseIf(k.equal(Weave.FLOWERS), () => {
       const S = float(34), g = P.mul(S).add(sd), i = floor(g), r1 = rand(i), r2 = fract(r1.mul(91.7)), v = fract(g).sub(0.5).sub(vec2(r1, r2).sub(0.5).mul(0.4)), a = atan(v.y, v.x).add(r1.mul(6)), d = length(v), sm = f.mul(S);
@@ -251,6 +256,19 @@ export function paintTop(K: Paint): void {
       c.assign(mix(c, vec3(0.86), collar.select(edge(ax.sub(0.022)).mul(front), 0)));
     });
 
+  // ---- where the pieces are sewn together: round the arm hole, down the sides, across the shoulders of a shirt
+  if (near) {
+    const sewn = cutIs(Cut.DRAPED).or(cutIs(Cut.CASSOCK)).or(cutIs(Cut.JERSEY)).select(0, 1), turn = atan(q.x, q.z), flank = abs(turn).sub(1.5708).mul(0.17);
+    const round_ = select(sleeve, uv.y.sub(0.014), select(body.and(y.greaterThan(1.16)).and(hole.greaterThan(0.5)), hole.sub(1.10).mul(0.12), float(1))), yoke = select(cutIs(Cut.SHIRT).and(body), y.sub(select(front.greaterThan(0.5), float(1.425), float(1.385))), float(1));
+    const seam = line(round_, 0.0011).max(line(flank, 0.0010).mul(select(body, step(y, 1.24), 0))).max(line(yoke, 0.0010)).mul(sewn).toVar();
+    // the thread draws the cloth together: it puckers beside the seam, and lies a little higher on one side
+    const by = smoothstep(0.016, 0.002, abs(round_)).mul(sewn), pucker = sin(select(sleeve, uv.x.mul(190), atan(q.z, y.sub(1.36)).mul(26)).add(seed.mul(40)));
+    c.mulAssign(oneMinus(seam.mul(0.34))); slope.y.addAssign(by.mul(pucker).mul(0.16)); slope.x.addAssign(smoothstep(0.005, 0.0, abs(round_)).mul(sewn).mul(0.32));
+    // and it pulls from the armpit across chest and back
+    const pit = vec2(ax.sub(0.165), y.sub(1.315)), away = length(pit), ray = atan(pit.y, pit.x);
+    slope.addAssign(vec2(q.x.sign().mul(-0.4), 1).mul(sin(ray.mul(11).add(seed.mul(9)).add(away.mul(14)))).mul(smoothstep(0.15, 0.03, away)).mul(select(body, sewn, 0)).mul(0.20));
+  }
+
   // a blouse shows its sleeves and collar out of a pinafore
   If(l(16).y.greaterThan(0.5).and(sleeve.or(body.and(hole.lessThan(1.15)).and(y.greaterThan(1.26)))), () => { c.assign(inner); });
 
@@ -345,7 +363,7 @@ export function paintDrape(K: Paint): void {
   });
   If(abs(kind.sub(0.5)).lessThan(0.05), () => {
     // a woven band down the middle before and behind, on some with two arms up to the shoulders, on some with none; a narrow one at the neck and along the hem
-    const sort = fract(seed.mul(3.77)), arms = ax.sub(y.sub(1.22).mul(0.62)).mul(0.85), wide = float(0.032), stem = abs(q.x).sub(wide), fork = select(y.greaterThan(1.22), abs(arms).sub(wide), stem), d = select(sort.lessThan(0.62), stem, select(sort.lessThan(0.82), min(fork, stem.max(y.sub(1.22))), float(1))).toVar();
+    const sort = fract(seed.mul(3.77)), arms = ax.sub(y.sub(1.22).mul(0.62)).mul(0.85), wide = fract(seed.mul(9.13)).mul(0.020).add(0.024), stem = abs(q.x).sub(wide), fork = select(y.greaterThan(1.22), abs(arms).sub(wide), stem), d = select(sort.lessThan(0.46), stem, select(sort.lessThan(0.84), min(fork, stem.max(y.sub(1.22))), float(1))).toVar();
     const inside = edge(d), rim = line(d.add(0.004), 0.0028), v = fract(vec2(q.x.div(0.064).add(0.5), y.div(0.064))).sub(0.5), cross = edge(min(abs(v.x), abs(v.y)).sub(0.05).max(max(abs(v.x), abs(v.y)).sub(0.30)).mul(0.064)), fall = float(1.50).sub(y).max(0), atSide = ax.div(0.108).pow(2), before = fall.div(0.016).pow(2), neck = edge(atSide.add(before).sqrt().sub(1).mul(atSide.mul(0.108).add(before.mul(0.016)).div(atSide.add(before).max(1e-4)))); // (all the way round the hole for the head)
     c.assign(mix(c, mix(c, B, 0.42), inside)); c.assign(mix(c, B, rim.max(cross.mul(inside).mul(0.8)).max(neck).mul(0.9)));
     rough.assign(mix(float(0.80), float(0.55), inside));

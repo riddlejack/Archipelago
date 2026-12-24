@@ -428,6 +428,15 @@ def ground(w) -> tuple[np.ndarray, int]:
         wood = ndimage.binary_dilation(top >= 4, iterations=2) | np.isin(k, (FOREST, ASPHALT, PAVING, COBBLE, BED))
         h = np.where((top >= 1) & (top < 3) & ~wood, top, 0) * (.75 + .35 * np.random.default_rng(29).random(top.shape))
         out = np.clip(h * 100, 0, 250).astype(np.uint8)
+        if (tufts := w.data.get("tufted")) is not None and tufts.shape == out.shape:  # nor do they tell a bush from the crag it hangs on: where a slope is known to be grown over, some stand
+            rng, cov = np.random.default_rng(31), (w.data.get("covers") or [None])[0]
+            if cov is not None and cov.shape == out.shape:
+                gy, gx = np.gradient(w.ground[0], g.cell)
+                tufts = tufts | (np.hypot(gx, gy) > .5) & np.isin(cov, (10, 20))
+            # they run together into thickets that leave gaps between them, as broad as a room or two, and few stand alone
+            thick = ndimage.gaussian_filter(rng.standard_normal(out.shape), 3 / g.cell)
+            likely = np.interp(thick / max(float(thick.std()), 1e-6), [-.35, .15], [.05, .34])
+            out = np.where(tufts & (out == 0) & (k == SCRUB) & (rng.random(out.shape) < likely), (55 + 150 * rng.random(out.shape) ** 2).astype(np.uint8), out)
         n = int(((out > 0) & (out >= ndimage.maximum_filter(out, 3))).sum())
     cut = [(f.geom, 1) for f in w.data.get("near", {}).get("land_use", []) + w.data.get("near", {}).get("land", [])
            if (f.props.get("class") or f.props.get("subtype")) in MOWN_USE and f.geom.geom_type in ("Polygon", "MultiPolygon")]
