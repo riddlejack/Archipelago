@@ -74,6 +74,36 @@ def beds(r: Rock, each, deep, spread=.6, wave=.25, slot=.05, fine=.0, tint=.08, 
     r.dye(c(dark, dark, dark), np.maximum(part * .7, under * .35))
 
 
+def ledges(r: Rock, each, out, rust=.6, crusted=.65, long=2.2):
+    """Cliffs of sandstone in a dry land: hard beds of very uneven thickness stand out by a hand to an arm's length over soft ones that have crumbled back, broken off here and there along
+    joints. Under each brow is shade, and rock stained rust red that rain never washed; what stands out to the weather has a gray and black crust."""
+    s = r.s
+    x, y = s.x + .05 * each * s.noise(each * 1.5, each * .08, .9), s.y + .05 * each * s.noise(9 * each, each * 1.5, .8, 3) + .02 * each * s.noise(each, each * .05, 1.1, 2)
+    bed, _, up, thick = s.beds(each, .75, 0, (s.x, y))
+    n = bed.max() + 1
+    many = np.maximum(2, np.round(s.size / (each * long * np.exp(s.rng.normal(0, .5, n))))).astype(np.int32)
+    k = np.floor(x / s.size * many[bed] + s.rng.random(n)[bed].astype(F) + .3 * np.sin(2 * np.pi * x / s.size + bed)).astype(np.int32) % many[bed]
+    stood = np.where(s.rng.random(n) < .55, s.rng.uniform(.4, 1, n), s.rng.uniform(-.25, .15, n))[bed].astype(F)
+    lost = s.each(k + bed * 97, 0, 1)                                              # blocks of a hard bed have dropped, wholly or in part
+    stood = stood * step(-1.6, -.2, s.noise(9 * each, each, 1, 3))                    # and a ledge gives out along the wall
+    front = stood * np.where(lost < .22, .1, np.where(lost < .45, .6, 1)) + .11 * s.noise(each * 2, each * .1, 1.1, 1.6)
+    front = s.blur(front, .012 * each, .008 * each) * step(0, .012 * each, np.minimum(up, 1 - up) * thick + .02 * each)
+    h = out * front
+    r.lay(h)
+    # what lies under a brow: the farther that stands out, the deeper the shade below it
+    up_, reach = -1 if s.y[0, 0] > s.y[-1, 0] else 1, 1.6 * out
+    over_ = np.zeros_like(h)
+    for d in np.linspace(.04, 1, 22):
+        over_ = np.maximum(over_, np.roll(h, -up_ * round(d * reach / s.px), 0) - h - .75 * d * reach)
+    shade = s.blur(np.clip(over_ / (.30 * out), 0, 1), .012 * each)
+    sheltered = s.blur(np.clip(over_ / (.2 * out), 0, 1), .16 * each, .10 * each)
+    seen = step(-.6, .9, s.noise(2.5 * each, each * .1, 1.1, 2))
+    r.dye(r.col * c(1.22, .80, .52), np.clip(sheltered * 1.5, 0, 1) * seen * rust)
+    dark = step(.1, 1.1, s.noise(2.4 * each, each * .05, 1.25, 1.3) + 1.1 * front - .3) * (1 - np.clip(sheltered * 2, 0, 1))
+    r.dye(c(.50, .52, .56) * (.7 + .3 * r.col), dark * crusted)
+    r.dye(c(.17, .145, .13), shade * .92)
+
+
 def turbidite(r: Rock, each, deep, slate=.16, rust=.85):
     """What the sea floor keeps of one avalanche after another: thick beds of sandstone, and on each a leaf of dark slate that settled after it. The sandstone
     is cut square across by joints about as far apart as the bed is thick, iron seeps out of them, and the slate between has crumbled back."""
@@ -397,9 +427,9 @@ kind("karst", "hard grey limestone and dolomite", ["dolomit", "dolostone", "dach
 
 kind("sandstone", "sandstone", ["sandstone", "arenit", "arkos", "quartzit", "greywacke", "graywacke", "molasse", "clastic", "siliciclastic", "red beds", "eolian", "sedimentary"], (.42, .255, .145), .94, dict(
     # (beds a man high at most, cut square across: some blocks stand out by a foot, others have dropped, and each has its lip and its own shade)
-    wall=(rock(scan, "marble_cliff_03", grey=.3), 1.6, lambda r: (quiet(r, .8, .6), square(r), turbidite(r, .95, .80, slate=.03, rust=.35), beds(r, .9, .12, slot=.0, fine=.05, tint=.12, dark=.25), streaks(r, .6, .3))),
-    other=(rock(scan, "marble_cliff_03", turn=2, grey=.3), None, lambda r: (quiet(r, .8, .6), square(r), turbidite(r, .75, .70, slate=.03, rust=.35), beds(r, .9, .12, slot=.0, fine=.05, tint=.12, dark=.25), streaks(r, .7, .3))),
-    block=(rock(scan, "cliff_side", grey=.3), 1, lambda r: (beds(r, .3, .03, spread=.8, slot=.02, fine=.08, tint=.1), grime(r, .12))),
+    wall=(rock(scan, "marble_cliff_03", grey=.3), 1.6, lambda r: (quiet(r, .8, .6), square(r), ledges(r, .55, .40), beds(r, .9, .05, slot=.0, fine=.25, tint=.12, dark=.25), streaks(r, .6, .3))),
+    other=(rock(scan, "marble_cliff_03", turn=2, grey=.3), None, lambda r: (quiet(r, .8, .6), square(r), ledges(r, .42, .34), beds(r, .7, .05, slot=.0, fine=.25, tint=.12, dark=.25), streaks(r, .7, .3))),
+    block=(rock(scan, "cliff_side", grey=.3), 1, lambda r: (quiet(r, .6, .5), square(r, .1, .03), ledges(r, .06, .016, rust=.3, crusted=.3, long=7), beds(r, .21, .016, spread=.8, slot=.02, fine=.55, tint=.12), grime(r, .16))),  # (it breaks as the wall does, level and square: the scan's own slanting outlines, a hand to an arm wide, were scraps of paper stuck on it)
     again=(rock(scan, "dark_rock_02", grey=.6), None, lambda r: (quiet(r, 1.1, .6), grime(r, .12))),  # (without beds: grain.ts lays it on the undersides of ledges too, which are beds themselves)
     skin=(rock(scan, "sandstone_cracks", res="8k", cut=(SKIN, .3, .3), grey=.3), 1, lambda r: beds(r, .03, .002, slot=.0, fine=.12, tint=.14)),
     bare=(rock(scan, "sandstone_cracks", res="8k", cut=(SKIN, .62, .12), grey=.3), None, plain),  # (for ledges and their undersides: beds as thin as a finger, cut along instead of across, were the grain of planed wood)
