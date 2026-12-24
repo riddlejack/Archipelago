@@ -20,6 +20,7 @@ import argparse
 import hashlib
 import json
 import math
+import os
 import re
 import shutil
 import tempfile
@@ -564,7 +565,7 @@ def save(kit: dict, folder: Path, out: Path) -> Path:
         if not src.is_file():
             print(f"{kit['id']}: {f} is named and not there")
         elif not to.is_file() or to.stat().st_size != src.stat().st_size:
-            new = to.with_name(f"{to.name}.{kit['id']}.new")  # two bakers may bring the same file at once
+            new = to.with_name(f"{to.name}.{kit['id']}.{os.getpid()}.new")  # two bakers may bring the same file at once, for the same region too
             shutil.copyfile(src, new)
             new.replace(to)
     p = out / "kits" / f"{kit['id']}.json"

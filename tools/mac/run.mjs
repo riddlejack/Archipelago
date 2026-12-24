@@ -3,6 +3,7 @@
 // REQUEST is {"worlds": [{"name", "views": ["view=1 up=3", ...], "time": true, "parts": true, "whose": true, "query": "&probe=off"}], "drafts": [{"name", "at": "51.51,-0.13", "profile": true, "stops": true}],
 //   "size": "1920x1080", "samples": 24, "browsers": ["chrome", "webkit"]}. Only times are taken in WebKit, the engine of Safari.
 // "stops": in every stop of the page while it opens, which of its parts was at work, in any engine (that takes time itself, so not for timing).
+// "functions" (a draft): the same by function, and nothing goes unnamed: every longer function of the page is made to say when it is at work (spans.mjs).
 // "cold" (a draft): every visit as if it were the first. macOS and Chrome both keep the shaders they have made, and a second visit gains by the first;
 // on GitHub's Macs, which nobody uses after us, what they keep is thrown away before each. "brief": only how long it takes until one stands there. "looks": [1, 2]: pictures of the first and second view, from the street ("size": "1920x1080x24"). "hunt": {"view": 1, "spots": [[0.5, 0.3]]}: what covers that spot of the picture (0 to 1 from its left top). "work": the longest batches of work the card had.
 // "first": [] what each kind of thing costs the card the first time it is drawn and the second ([] for all, or parts of their names).
@@ -64,7 +65,8 @@ function witness() {
   let heard = performance.now();
   bell.port1.onmessage = () => {
     const t = performance.now(), ms = t - heard;
-    if (ms > STOP && stops.length < 90) stops.push({ at: Math.round(heard), ms: Math.round(ms), who: window.__stops ? Object.entries(did).map(([k, [n, ms]]) => [k, n, Math.round(ms)]).filter((q) => q[2] > 20).sort((x, y) => y[2] - x[2]).slice(0, 6).map((q) => q.join(' ')) : undefined, card: Object.entries(spent).map(([k, [n, ms]]) => [k, n, Math.round(ms)]).filter((q) => q[2] > 9).sort((x, y) => y[2] - x[2]).slice(0, 5).map((q) => q.join(' ')) });
+    if (ms > STOP && stops.length < 90) stops.push({ at: Math.round(heard), ms: Math.round(ms), who: window.__stops ? (globalThis.__spans ? __spans.take().map(([k, n, ms]) => [k, n, Math.round(ms)]) : Object.entries(did).map(([k, [n, ms]]) => [k, n, Math.round(ms)])).filter((q) => q[2] > 20).sort((x, y) => y[2] - x[2]).slice(0, globalThis.__spans ? 14 : 6).map((q) => q.join(' ')) : undefined, card: Object.entries(spent).map(([k, [n, ms]]) => [k, n, Math.round(ms)]).filter((q) => q[2] > 9).sort((x, y) => y[2] - x[2]).slice(0, 5).map((q) => q.join(' ')) });
+    else if (window.__stops) globalThis.__spans?.take();
     for (const k in spent) delete spent[k];
     for (const k in did) delete did[k];
     heard = t;
@@ -73,7 +75,7 @@ function witness() {
   bell.port2.postMessage(0);
   // And which part of the page itself was at work: for an engine that has no profiler to ask. The app says when it is there (App.meet), and then what each
   // of its parts does is timed, without what it has others do; parts that come later are found a moment after they do.
-  if (window.__stops) {
+  if (window.__stops === true) {
     const met = new WeakSet(), up = [];
     const time = (o, k, name) => {
       let calls = 0, took = 0;
@@ -190,7 +192,7 @@ async function open(url, seen, view, engine = 'chrome', busy = false) {
   page.on('pageerror', (e) => trouble.push(String(e.stack ?? e).slice(0, 500)));
   page.on('console', (m) => { if (m.type() === 'error' || (m.type() === 'warning' && /WebGPU|GPU|shader|THE CARD/i.test(m.text()))) trouble.push(m.text().slice(0, m.text().startsWith('THE CARD') ? 6000 : 500)); });
   page.on('crash', () => trouble.push('the page died'));
-  if (busy) await page.addInitScript(() => { window.__stops = true; });
+  if (busy) await page.addInitScript((how) => { window.__stops = how; }, busy);
   await page.addInitScript(witness);
   await page.goto(url, { waitUntil: 'commit' });
   return { browser, page, trouble };
@@ -543,7 +545,7 @@ async function forget() {
 /** A rough draft as a visitor of the site gets it: the address opened, the place made in the browser, and then somebody stands in it. */
 async function visit(place, engine) {
   if (place.cold) await forget();
-  const t0 = performance.now(), steps = [], { browser, page, trouble } = await open(`${home}/site/?at=${place.at}&name=${encodeURIComponent(place.name)}${place.query ?? ''}`, true, LAPTOP, engine, !!place.stops);
+  const t0 = performance.now(), steps = [], { browser, page, trouble } = await open(`${home}/site/?at=${place.at}&name=${encodeURIComponent(place.name)}${place.query ?? ''}`, true, LAPTOP, engine, place.functions ? 'functions' : !!place.stops);
   const cdp = place.profile && engine === 'chrome' ? await browser.newCDPSession(page) : null;
   if (cdp) { await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 1000 }); }
   let profile = null;
@@ -559,7 +561,7 @@ async function visit(place, engine) {
       if (sec(t0) > 180) throw new Error(`not there after three minutes; the page says: ${(await within(20, page.evaluate(() => document.body.innerText.replace(/\s+/g, ' '))).catch(() => '')).slice(0, 400)}`);
       await new Promise((ok) => setTimeout(ok, 200));
     }
-    const there = sec(t0), stops = await within(20, frame.evaluate(() => window.__card?.stops?.slice())).catch(() => null), pipes = place.stops ? await within(20, frame.evaluate(() => window.__card?.pipes?.slice())).catch(() => null) : undefined;
+    const there = sec(t0), stops = await within(20, frame.evaluate(() => window.__card?.stops?.slice())).catch(() => null), pipes = place.stops || place.functions ? await within(20, frame.evaluate(() => window.__card?.pipes?.slice())).catch(() => null) : undefined;
     const busy = await whose(browser, page, engine, place.whose);
     if (cdp) profile = busiest((await within(60, cdp.send('Profiler.stop'))).profile);
     await page.evaluate(() => { window.photocopyStage.asking = true; }); // the place next door is not begun meanwhile
