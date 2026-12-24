@@ -806,8 +806,10 @@ def lanes(w, plan: Plan, first: int = 0, open_=None) -> tuple[np.ndarray, list]:
                 out /= np.hypot(*out.T)[:, None]
             a, b = np.full(n, half), np.full(n, half)  # to the left and to the right
             for x, z, wide_, there in yields[k][1]:
-                m = np.hypot(at[:, 0] - x, at[:, 1] - z) < there + .8
-                a[m], b[m] = np.maximum(a[m], half - wide / 2 + wide_), np.maximum(b[m], half - wide / 2 + wide_)
+                full, away = half - wide / 2 + wide_, np.hypot(at[:, 0] - x, at[:, 1] - z)
+                for i in np.flatnonzero(away < there + 6):
+                    for side, d in ((a, -1), (b, 1)):  # (and round the corners as far as the kerb lets it)
+                        side[i] = max(side[i], full if away[i] < there + .8 or inner is None else min(full, _clear(at[i], out[i] * d, full, inner)))
             if knots is not None and inner is not None:
                 # where it opens into a street that crosses, from kerb to kerb round both corners
                 near = np.minimum(np.arange(n), np.arange(n)[::-1]) * piece.length / (n - 1) < 12
