@@ -14,6 +14,7 @@ import { ASPHALT, PAVING, Cells, along, hash, lampsAt, walkAt, walkTime, type Ar
 import { paint, sideOf, type Side } from './roadside-look';
 import { UMBRELLA, leaves, pole, poleLook, strings, type Can, type Line } from './roadside-poles';
 import { openRoad } from './roadside-open';
+import { kiosks } from './kiosks';
 import { Signs } from './roadside-signs';
 import { HALF, Iron, feet, sheets, type Foot, type Sheet } from './sidewalk-iron';
 import type { Floor } from './floor';
@@ -117,6 +118,8 @@ export class Furniture {
     yield;
     this.fill();
     yield;
+    kiosks(this, this.cc);
+    yield;
     if (rows) this.twoWheelers(rows, slots, bikes);
     yield;
     openRoad(this);
@@ -174,6 +177,12 @@ export class Furniture {
     let ok = true;
     this.taken.near(x, z, r + 3, (t) => { if (Math.hypot(t.x - x, t.z - z) < r + t.r) ok = false; });
     return ok;
+  }
+  /** Where people walk along a street. */
+  onWalk(x: number, z: number): boolean {
+    let on = false;
+    this.paths.near(x, z, 4, (p) => { if (Math.hypot(p.x - x, p.z - z) < p.half + 0.15) on = true; });
+    return on;
   }
   open(x: number, z: number, road: Road | null = null): boolean {
     if (this.built.solid(x, z) || this.before(x, z) || this.doc.bare?.some((q) => inside(q, x, z))) return false;

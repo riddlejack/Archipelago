@@ -5,7 +5,7 @@ import * as THREE from 'three/webgpu';
 import { along, hash, type Arm, type At, type Node, type Road } from './roads';
 import { PRIORITY, paint } from './roadside-look';
 import { SignAtlas } from './sign-atlas';
-import { Edge, Plates } from './sign-plates';
+import { Edge, Plates, type Plate } from './sign-plates';
 import { TALLEST, signPost } from './roadside-shapes';
 import type { Furniture, Spot } from './furniture';
 import type { Hand } from './sign-letters';
@@ -307,6 +307,12 @@ export class Signs {
   }
 
   /** On the houses either side of a corner, at the height of a first-floor sill. */
+  /** Words somebody has painted on a board, as large as it has room for. */
+  painted(say: string, at: Plate, w: number, h: number, ground: number, ink: number): void {
+    const t = this.atlas.word(say, FREE);
+    this.plates.words(t, at, w, h, Math.min(h * 0.55, (w - 0.12) / t.long), ground, ink, Edge.none, 'rect', false);
+  }
+
   private onWall(n: Node, name: string, a: Arm, ground: number, ink: number, colour: string): void {
     const { f } = this, s = this.shown(name), t = this.atlas.word(s, FREE), cap = this.f.side.cc === 'GB' ? 0.09 : 0.075, two = [1, -1];
     for (const e of two) {
