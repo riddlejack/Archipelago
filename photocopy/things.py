@@ -844,8 +844,9 @@ def docks(w) -> None:
             continue
         P = np.asarray(M.P, float)[np.unique(np.asarray(M.T))] if len(M.T) else np.zeros((0, 3))
         r, c = (np.clip(np.rint(q).astype(int), 0, g.n - 1) for q in g.rc(P[:, 0], P[:, 2]))
-        low = P[(P[:, 1] < level[i[r, c], j[r, c]] - 1) & (far[r, c] * g.cell < 30)]
-        if len(low) > 3 and (hull := shapely.MultiPoint(low[:, [0, 2]]).convex_hull).area > 60:
+        deep = P[:, 1] < level[i[r, c], j[r, c]] - 1
+        low = P[deep]
+        if (far[r, c][deep] * g.cell < 12).any() and (hull := shapely.MultiPoint(low[:, [0, 2]]).convex_hull).area > 60:
             edge = _raster([(hull.buffer(2.5), 1)], g) & ~wet & (far * g.cell < 7)
             if edge.any() and np.median((w.ground[0] - level[i, j])[edge]) > 4:  # (a low quay in front of it is one that people walk on)
                 under |= edge
