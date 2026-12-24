@@ -6,7 +6,7 @@ import { pass, renderOutput, screenUV, time, uniform, vec4 } from './nodes';
 import { film } from './tone';
 import { noiseTexture } from './noise';
 import { ahead, hold, settled } from './aside';
-import { forehand, keep, type Forehand } from './forehand';
+import { Lists, forehand, keep, type Forehand } from './forehand';
 import { Source, detailLayers, files, hand, type Coming, type PhotoDoc, type Pose, type WorldDoc } from './load';
 import { Sky } from './sky';
 import { Terrain } from './terrain';
@@ -139,7 +139,7 @@ export class App {
   /** What needs no world: the graphics card, and what all worlds share. A frame that waits for its draft does it meanwhile (stage.ts). */
   static begin(q: URLSearchParams): Promise<THREE.WebGPURenderer> {
     return (App.begun ??= (async () => {
-      const renderer = new THREE.WebGPURenderer({ canvas: document.getElementById('view') as HTMLCanvasElement, antialias: true, forceWebGL: q.has('webgl'), powerPreference: 'high-performance', reversedDepthBuffer: !q.has('norev') } as never), there = renderer.init();
+      const renderer = new THREE.WebGPURenderer({ canvas: document.getElementById('view') as HTMLCanvasElement, antialias: true, forceWebGL: q.has('webgl'), powerPreference: 'high-performance', reversedDepthBuffer: !q.has('norev') } as never), there = renderer.init(), lists = (App.lists = new Lists(document.documentElement.dataset.shaders ?? null));
       if (q.has('early')) {
         hold(true);
         noiseTexture(); posesAhead(); App.shared(); loadKit().catch(() => undefined);
@@ -147,8 +147,8 @@ export class App {
         STONES.forEach((_, i) => { ahead('pebbles', i); ahead('heap', i); });
       }
       await there;
-      const near = q.get('near')?.split(',').map(Number);
-      App.forehand = forehand((renderer.backend as unknown as { device?: unknown }).device, near?.length === 2 && near.every(Number.isFinite) ? (near as [number, number]) : null, document.documentElement.dataset.shaders ?? null);
+      App.forehand = forehand((renderer.backend as unknown as { device?: unknown }).device, lists);
+      if (q.has('near')) App.towards(q.get('near')!);
       return renderer;
     })());
   }
@@ -163,6 +163,12 @@ export class App {
   private static begun: Promise<THREE.WebGPURenderer> | null = null;
   /** shaders that the browser makes before the place asks for them */
   static forehand: Forehand | null = null;
+  private static lists: Lists | null = null;
+  /** Where one is going, as `lat,lon`: whose shaders to make. */
+  static towards(at: string): void {
+    const p = at.split(',').map(Number), f = App.forehand;
+    if (f && p.length === 2 && p.every(Number.isFinite)) void App.lists?.towards(f, p as [number, number]);
+  }
   /** the close-up layers beside the page */
   private static shared(): ReturnType<typeof detailLayers> { return (App.layers ??= detailLayers(new Source(''))); }
   private static layers: ReturnType<typeof detailLayers> | null = null;
@@ -631,7 +637,7 @@ export class App {
     if (unseen()) await this.shaders.sparing(() => this.frame());
     await this.shaders.whole(() => this.draw());
     const f = App.forehand, { lat, lon } = this.doc.anchor;
-    if (!this.open && f) { f.stop(); setTimeout(() => void keep(f, [lat, lon]), KEPT_AFTER); }
+    if (!this.open && f) { f.shown(); setTimeout(() => void keep(f, [lat, lon]), KEPT_AFTER); }
     this.open = true;
   }
 
