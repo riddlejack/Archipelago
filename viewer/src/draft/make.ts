@@ -369,7 +369,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   const frame_ = framing(plot, way.screens, s, stones), outlook = vista(plot, land, wet.wet, s.az, green.trunks, frame_.walls), falling = below(plot, land, wet.wet[0], wet.doc.water?.falls), { views: streets, lively } = chosen(way.doc.views ?? [], green.trunks, plot, frame_, busy);
   // (a pretty lawn above the roofs comes after the town's main street; a bay, a gorge or a viewpoint on the map before it)
   // (and the water a town lies on, seen over its roofs, before them all)
-  const best = outlook?.view, first = !!best && (best.name.startsWith('From ') || best.score! >= (outlook!.sea > 0.35 ? 17 : 26)), open_ = best ? [best] : [], views = [...(falling ? [falling] : []), ...(best && lively && !first ? [streets[0], ...open_, ...streets.slice(1)] : [...open_, ...streets])].slice(0, 5);
+  const best = outlook?.view, first = !!best && (best.name.startsWith('From ') || best.score! >= (outlook!.sea > 0.35 ? 21 : 26)), open_ = best ? [best] : [], views = [...(falling ? [falling] : []), ...(best && lively && !first ? [streets[0], ...open_, ...streets.slice(1)] : [...open_, ...streets])].slice(0, 5);
   mark('views');
   const life = kit.doc.folk && B?.rows ? outdoors(plot, kit.doc.folk as object, built.files['b_rows.gzb'] as Float32Array, B.shop_row, B.shops, land.classes[0], land.low, views) : [];
   if (land.column) files['column.gzb'] = land.column.file;
