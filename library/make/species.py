@@ -121,7 +121,7 @@ tree("zelkova", "Zelkova serrata", "oak", 18, 8.2, .4, "#4b6d37", "#5f4a3c", ("#
      long=.11, open=1.0, hang=1.1, stalk=.05, twigs=T(10, .42, .45, flat=.85), autumn=("#b06a2c", "#c08a34", "#9c4a28"), limbs=7, droop=.09, flute=.05, layer=.25, ribs=11,
      scan="zelkova", fill=.55, ranks=2, pleat=.009, lop=.03)
 tree("American elm", "Ulmus americana", "oak", 24, 8.0, .58, "#4b7235", "#6f5745", ("#766f64", "#352f29"), ("Ulmus glabra", "Ulmus minor*", "Ulmus laevis", "Ulmus pumila", "Celtis occidentalis"),
-     base=.36, leader=.06, uneven=.4, climb=(1.2, .18), wild=.10, droop=.24, tips_up=-.18, crown=[(0, .04), (.15, .14), (.32, .38), (.5, .66), (.68, .92), (.82, 1), (.93, .86), (1, .5)], shape="~elm", wide=.86,
+     base=.30, leader=.06, uneven=.28, climb=(1.2, .18), wild=.10, droop=.32, tips_up=-.18, crown=[(0, .04), (.15, .14), (.32, .38), (.5, .66), (.68, .92), (.82, 1), (.93, .86), (1, .5)], shape="~elm", wide=.86,
      teeth=28, bite=.017, long=.12, open=1.0, hang=.6, stalk=.06, twigs=T(10, .42, .45, flat=.92, vary=.16), elbow=.14, autumn=YELLOW, limbs=4, flute=.06, flare=.5, tufts=50, gather=.36, ribs=14, scan="willow_old", broad=1.1, stretch=1.3,
      fill=.44, hang_sprays=.95, heads=.06, ranks=2, pleat=.005, lop=.12, rise=.34, veins=.6, shoots=.10, gloss=.28)
 tree("honey locust", "Gleditsia triacanthos", "oak", 17, 6.8, .27, "#628641", "#7b6248", ("#7a7267", "#4d443a"), ("Gleditsia *", "Styphnolobium japonicum", "Sophora *", "Koelreuteria *", "Albizia julibrissin"),
@@ -363,9 +363,9 @@ tree("Paraná pine", "Araucaria angustifolia", "umbrella", 26, 6.6, .52, "#4b634
 # ------------------------------------------------------------------------------------------------------------ palms and tree ferns
 
 FEATHER = dict(leaflets=70, leaflet=.17, breadth=.42)
-tree("coconut palm", "Cocos nucifera", "palm", 15, 4.2, .15, "#667d3c", "#a5a158", ("#8a7e6e", "#443a30"), ("Metroxylon *", "Elaeis *", "Attalea *", "Bactris *"),
+tree("coconut palm", "Cocos nucifera", "palm", 15, 4.2, .15, "#667d3c", "#a5a158", ("#857c70", "#4a4037"), ("Metroxylon *", "Elaeis *", "Attalea *", "Bactris *"),
      form="palm", scan="coconut", base=.72, leader=.80, lean=.22, flare=1.3, crook=.012, keep=.72, sprays=470, spray=1.0,
-     frond=dict(leaflets=125, leaflet=.225, breadth=.15, angle=.80, bare=.18, vee=-.26, many=30, long=4.9, open=1.95, young=1.4, arch=.9, twist=.9, dead=.07, hang=1.05, ruffle=.12, stem="#a5a158", withered="#9c8460", nuts=dict(many=7, each=11, size=.11, out=.65)),
+     frond=dict(leaflets=125, leaflet=.225, breadth=.165, angle=.80, bare=.18, vee=-.26, many=33, long=4.9, open=1.95, young=1.5, arch=.8, twist=1.4, dead=.07, hang=1.05, ruffle=.12, stem="#a5a158", withered="#9c8460", nuts=dict(many=8, each=12, size=.12, out=.75)),
      slim=.075, skin=3, stubs=26, booted=.02, flute=.005)
 tree("date palm", "Phoenix dactylifera", "palm", 14, 3.6, .23, "#7b8763", "#a08e5c", ("#7d6650", "#38281d"), ("Phoenix sylvestris", "Phoenix *", "Butia *", "Jubaea *"),
      form="palm", base=.74, leader=.80, lean=.04, flare=.4, keep=.95, sprays=700, spray=1.0,
@@ -379,9 +379,9 @@ tree("royal palm", "Roystonea regia", "palm", 20, 4.1, .27, "#5c793f", "#7f9a45"
      form="palm", base=.78, leader=.86, lean=.01, flare=.5, keep=.62, bulge=.14, sprays=380, spray=1.0,
      frond=dict(leaflets=190, leaflet=.19, breadth=.27, angle=1.0, bare=.08, many=19, long=4.8, open=1.5, young=1.45, arch=.85, dead=.03, hang=.85, ruffle=.14, vee=.04, plumy=.24, deep=.7, stem="#8f9c5a"),
      slim=.075, skin=3, stubs=0, booted=.02, scan="palm_ringed", upper=dict(colour="#7d9a4c", above=.765, level=True), flute=.005)
-tree("Mexican fan palm", "Washingtonia robusta", "palm", 21, 2.5, .21, "#6b8046", "#a08e5c", ("#9a9082", "#56493d"), ("Washingtonia *", "Livistona *", "Copernicia *", "Trachycarpus *", "Chamaerops *", "Brahea *", "Pritchardia *"),
-     form="palm", base=.82, leader=.93, lean=.03, flare=.7, keep=.62, sprays=170, spray=1.0,
-     frond=dict(fan=True, many=150, long=2.6, leaflets=64, span=4.4, stalk=.50, tips=1.5, open=5.6, young=1.5, dead=.55, old=-1.22, short=.95, skirt=3.4, stem="#7f9148", withered="#98886c", bends=.46, deep=3.2),
+tree("Mexican fan palm", "Washingtonia robusta", "palm", 21, 2.7, .21, "#6b8046", "#8f9055", ("#9a9082", "#56493d"), ("Washingtonia *", "Livistona *", "Copernicia *", "Trachycarpus *", "Chamaerops *", "Brahea *", "Pritchardia *"),
+     form="palm", base=.82, leader=.93, lean=.03, flare=.7, keep=.62, sprays=225, spray=1.0,
+     frond=dict(fan=True, many=205, long=2.75, leaflets=64, span=4.4, stalk=.50, tips=1.5, open=6.2, young=1.55, dead=.62, old=-1.42, short=.88, skirt=3.4, stem="#7f9148", withered="#a08c6a", bends=.42, deep=3.2),
      skin=3, stubs=50, booted=.17, scan="palm_ringed", flute=.005)
 tree("cabbage palm", "Sabal palmetto", "palm", 12, 2.5, .20, "#6f8356", "#a08e5c", ("#8f8378", "#4c4039"), ("Sabal *", "Borassus *", "Corypha *", "Mauritia *", "Hyphaene *", "Bismarckia *", "Cordyline *", "Yucca *", "Pandanus *", "Dracaena *"),
      form="palm", base=.70, leader=.82, lean=.04, flare=.4, keep=.95, sprays=150, spray=1.0,
