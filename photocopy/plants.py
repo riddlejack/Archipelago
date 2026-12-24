@@ -428,6 +428,9 @@ def ground(w) -> tuple[np.ndarray, int]:
         wood = ndimage.binary_dilation(top >= 4, iterations=2) | np.isin(k, (FOREST, ASPHALT, PAVING, COBBLE, BED))
         h = np.where((top >= 1) & (top < 3) & ~wood, top, 0) * (.75 + .35 * np.random.default_rng(29).random(top.shape))
         out = np.clip(h * 100, 0, 250).astype(np.uint8)
+        if (tufts := w.data.get("tufted")) is not None and tufts.shape == out.shape:  # nor do they tell a bush from the crag it hangs on: where a slope is known to be grown over, some stand
+            rng = np.random.default_rng(31)
+            out = np.where(tufts & (out == 0) & (k == SCRUB) & (rng.random(out.shape) < .085), (55 + 150 * rng.random(out.shape) ** 2).astype(np.uint8), out)
         n = int(((out > 0) & (out >= ndimage.maximum_filter(out, 3))).sum())
     cut = [(f.geom, 1) for f in w.data.get("near", {}).get("land_use", []) + w.data.get("near", {}).get("land", [])
            if (f.props.get("class") or f.props.get("subtype")) in MOWN_USE and f.geom.geom_type in ("Polygon", "MultiPolygon")]

@@ -537,7 +537,8 @@ def _classes(w: World):
             if walled := w.data.get("basins"):  # but a pool's floor and edge are laid, where a river has pebbles
                 k[(surface.rasterize([(p.buffer(1.2), 1) for p in walled], grid) > 0) & (k == surface.BED)] = surface.PAVING
             k = plants.openings(w, k)
-            k = _under_walls(w, _tufts(w, k, slope))
+            was, k = k, _under_walls(w, _tufts(w, k, slope))
+            w.data["tufted"] = ((k == surface.SCRUB) & (was != surface.SCRUB)).reshape(g.n, 2, g.n, 2).sum((1, 3)) > 1  # (plants.ground sets bushes there)
             if (torn := cliffs.raw(w)) is not None:
                 w.data["raw"] = torn
                 k[np.kron(torn, np.ones((2, 2), bool)) & np.isin(k, (surface.GRASS, surface.SCRUB, surface.FOREST, surface.FIELD, surface.ROCK))] = surface.SOIL

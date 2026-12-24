@@ -196,7 +196,7 @@ function rock(L: Layers, d: CliffsDoc, seen: THREE.Texture[] | null, own: THREE.
     }
     const laid = G ? kindred(G, { p: now, n: normalize(nk.xyz).toVar(), g: gk, b: normalize(skin.bk.xyz).toVar(), was, photo: true, ...moved }, ex, ey, real.on, real.px, sun) : blocks(L, p, n, dx, dy, dist, mid, close, S ? real.on : null);
     // beds thinner than the mesh can hold, printed plainer in some places than in others
-    const plain = texture(noiseTexture(), vec2(dot(p.xz, vec2(0.7, 0.72)).div(170), p.y.div(90))).r.mul(1.5).add(0.1).clamp(0.25, 1).mul(S ? oneMinus(real.on) : 1).toVar();
+    const plain = texture(noiseTexture(), vec2(dot(p.xz, vec2(0.7, 0.72)).div(170), p.y.div(90))).r.mul(1.5).add(0.1).clamp(0.25, 1).mul(S ? oneMinus(real.on) : 1).mul(afar?.column ? smoothstep(400, 60, dist).mul(0.75).add(0.15) : 1).toVar(); // (far.tint has the land's own beds, and a second set over them is the grain of wood)
     const bed = texture(strata, vec2((d.lie ? dot(p, vec3(...d.lie)) : p.y.add(dot(p.xz, vec2(...d.dip)))).add(nk.w.mul(1.1)).div(d.pile), 0.5)).toVar();
     n.y.addAssign(bed.a.sub(0.502).mul(2.6).mul(plain).mul(G ? smoothstep(4, 60, dist).mul(0.7).add(0.3) : 1).mul(mid.mul(0.7).add(0.3)).mul(smoothstep(0.85, 0.5, abs(n.y))));
     n.assign(normalize(S ? n.add(real.tilt.mul(real.on)) : n));

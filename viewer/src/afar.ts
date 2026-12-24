@@ -175,12 +175,18 @@ export class Afar {
           // the joints between them stand open, and a course that holds throws its shade on the weaker one under it
           const wide = max(foot.mul(0.8), 0.45), gap = (d: N) => exp(d.div(wide).pow(2).negate()), thin = float(0.45).div(wide);
           const hard = chaos(course.at.add(1).mul(1.91)), roof = float(8).sub(course.below).max(0).div(1.6).negate();
-          open.mulAssign(max(gap(a.edge), gap(b.edge)).mul(thin).mul(0.75).mul(w).oneMinus());
-          open.mulAssign(exp(roof).mul(hard).mul(0.65).mul(w).mul(old.oneMinus()).oneMinus());
+          const slit = max(gap(a.edge), gap(b.edge)).mul(thin).mul(chaos(block.mul(11.9)).mul(0.8).add(0.2)).mul(w).toVar();
+          open.mulAssign(slit.mul(0.75).oneMinus());
+          tint.mulAssign(slit.mul(0.6).oneMinus()); // (no sun gets down there, and a wall that has it full in its face shows no other shade)
+          const under = exp(roof).mul(hard).mul(smoothstep(0.15, 0.6, chaos(block.mul(23.3)))).mul(w).mul(old.oneMinus()).toVar();
+          open.mulAssign(under.mul(0.65).oneMinus());
+          tint.mulAssign(under.mul(0.35).oneMinus());
           // here and there a block has fallen out, and left a hollow with a roof; and no two of them have weathered alike
           const gone = step(0.88, chaos(block.mul(31.7))).mul(old.oneMinus()).mul(w).toVar();
-          open.mulAssign(gone.mul(exp(float(8).sub(course.below).max(0).div(3.2).negate())).mul(0.7).oneMinus());
-          tint.mulAssign(chaos(block.mul(53.1)).sub(0.5).mul(0.24).mul(w).mul(old.oneMinus()).add(1));
+          const cave = gone.mul(exp(float(8).sub(course.below).max(0).div(3.2).negate())).toVar();
+          open.mulAssign(cave.mul(0.7).oneMinus());
+          tint.mulAssign(cave.mul(0.5).oneMinus());
+          tint.mulAssign(chaos(block.mul(53.1)).sub(0.5).mul(0.42).mul(w).mul(old.oneMinus()).add(1));
           // and a few run through bed after bed, from the brink to the foot (close by cracks.ts has them, finer)
           const set = this.joints(p, n, foot, w.mul(smoothstep(0.3, 0.8, foot)), open, tint), up = new THREE.Vector3(0, 1, 0);
           const by = chaos(course.at.mul(3.7)).sub(0.5).mul(0.045).toVar(); // (and jog a little at each)
@@ -242,7 +248,7 @@ export function turf(p: N, seen: N, steep: N, stands: N, gully: N, foot: N, on: 
   const at = n(173, 0.31).g.sub(0.5).mul(0.85).add(n(57, 0.17).r.sub(0.5).mul(0.8)).add(n(17, 0.59).b.sub(0.5).mul(0.26)).add(n(5.3, 0.83).g.sub(0.5).mul(0.16)).add(steep.mul(1.5)).add(smoothstep(0.72, 0.45, stands).mul(0.45)).sub(gully.mul(0.8)).add(0.36).clamp(0.05, 0.95).toVar();
   const soft = smoothstep(1, 24, foot).mul(0.15).add(0.03), grows = smoothstep(soft.negate(), soft, share.sub(at)).toVar();
   // both keep the light the cell had, and together its hue
-  const rock = vec3(1.07, 1.0, 0.93).mul(light), grass = mix(seen, seen.mul(vec3(0.90, 1.03, 0.70)), 0.7).mul(0.86);
+  const rock = vec3(1.07, 1.0, 0.93).mul(light), grass = mix(seen, seen.mul(vec3(0.91, 1.06, 0.68)), 0.7).mul(0.74);
   return mix(seen, mix(mix(seen, rock, 0.75).mul(1.06), grass, grows), smoothstep(0.02, 0.2, share).mul(smoothstep(1.0, 0.9, share.mul(0.9))).mul(on));
 }
 
