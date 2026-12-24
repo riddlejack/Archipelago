@@ -468,7 +468,7 @@ def _clear(w, ident: str, up: dict | None, old: bool = False, image=None) -> boo
         print(f"  {line}")
     if old and len(T):  # the woods of its own day
         share, lost = unfold.as_they_were(up, T, lost, image=image)
-        gone[ident].update(trees=lost, share=share, stood=unfold.as_they_stood(up, w, T[~lost], image) if image is not None else None)
+        gone[ident].update(trees=lost, share=share, stood=unfold.as_they_stood(up, w, T[~lost], image, share=share[~lost]) if image is not None else None)
         if (n := len(gone[ident]["stood"] if image is not None else ())):
             print(f"  {n} trees put back where the photo shows a wood and none stands now")
         if image is not None and len(low := stipple.grown(up, w, T, image)):

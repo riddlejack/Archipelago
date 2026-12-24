@@ -62,7 +62,7 @@ class Line {
     // no more of it hangs than roots can hold, a hand or two; a corner has nothing to hold it on either side, and goes first
     const lip = own((0.42 - 0.24 * juts) * tall) + (0.07 + 0.13 * long) * end * (1 - juts);
     // (it comes away a clod at a time, and where one has just gone there is a notch)
-    const gone = smooth(0.16, 0.24, wavy(s / 0.42, id, 11)) * 0.13 + smooth(0.14, 0.19, wavy(s / 1.15, id, 12)) * 0.24, rag = (wavy(s / 0.17, id, 3) * 0.11 + wavy(s / 0.06, id, 4) * 0.05 - gone) * end, thick = 0.15 + 0.10 * wavy(s / 0.35, id, 5);
+    const gone = smooth(0.16, 0.24, wavy(s / 0.42, id, 11)) * 0.13 + smooth(0.09, 0.24, wavy(s / 1.15, id, 12)) * 0.24, rag = (wavy(s / 0.17, id, 3) * 0.11 + wavy(s / 0.06, id, 4) * 0.05 - gone) * end, thick = 0.15 + 0.10 * wavy(s / 0.35, id, 5);
     const out: number[][] = [], put = (u: number, y: number, light: number, flat: number, deep: number) => out.push([u, y, light, flat, deep]);
     // the turf, from where it lies on the ground to where it hangs
     for (const t of fine ? [0, 0.25, 0.5, 0.75, 0.92] : [0, 0.6]) {

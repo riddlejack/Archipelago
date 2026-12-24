@@ -77,12 +77,45 @@ export function swell(kind: Fold, a: number, v: number): number {
   return ((at_(i, j) * (1 - u) + at_(i, j + 1) * u) * (1 - w) + (at_(i + 1, j) * (1 - u) + at_(i + 1, j + 1) * u) * w) / 5000;
 }
 
+/** A robe as robes.py wrote it: x, y and z of whoever sits, how much of it goes with the chest, and how much sky it sees, each as what it differs from its neighbour
+ *  before and above. `pose` is how hips and chest were turned (nine numbers) and moved (three), which is taken back here. */
+function unfold(raw: ArrayBuffer, start: number, [, rows, cols]: number[], pose: number[][]): { rows: number; cols: number; t: Float32Array } {
+  const n = rows * cols, d = new Int16Array(raw, start, n * 5), q = new Float32Array(n * 5), t = new Float32Array(n * 8), M = new THREE.Matrix3(), I = new THREE.Matrix3(), at = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3();
+  for (let k = 0; k < 5; k++) for (let r = 0, o = k * n; r < rows; r++) for (let c = 0; c < cols; c++, o++) q[o] = d[o] + (c ? q[o - 1] : 0) + (r ? q[o - cols] : 0) - (c && r ? q[o - cols - 1] : 0);
+  const pt = (r: number, c: number, out: THREE.Vector3): THREE.Vector3 => { const i = r * cols + c; return out.set(q[i], q[n + i], q[2 * n + i]); };
+  // where the cloth looks, and how much sky is there, evened out between neighbours: a fold that runs aslant over the grid would go down in steps
+  let look = new Float32Array(n * 4);
+  for (let r = 0, i = 0; r < rows; r++) for (let c = 0; c < cols; c++, i++) {
+    // the first and the last column are one
+    pt(r, c < cols - 1 ? c + 1 : 1, a).sub(pt(r, c ? c - 1 : cols - 2, at));
+    pt(Math.min(r + 1, rows - 1), c, b).sub(pt(Math.max(r - 1, 0), c, at));
+    b.cross(a).normalize().toArray(look, i * 4); look[i * 4 + 3] = q[4 * n + i] / 250;
+  }
+  for (let pass = 0; pass < 2; pass++) {
+    const was = look; look = new Float32Array(n * 4);
+    for (let r = 0, i = 0; r < rows; r++) for (let c = 0; c < cols; c++, i++) for (let y = -1; y < 2; y++) for (let x = -1; x < 2; x++) {
+      const j = Math.min(Math.max(r + y, 0), rows - 1) * cols + (c + x < 0 ? cols - 2 : c + x > cols - 1 ? 1 : c + x), w = (2 - Math.abs(x)) * (2 - Math.abs(y)) / 16;
+      for (let k = 0; k < 4; k++) look[i * 4 + k] += was[j * 4 + k] * w;
+    }
+  }
+  for (let r = 0, i = 0; r < rows; r++) for (let c = 0; c < cols; c++, i++) {
+    b.fromArray(look, i * 4);
+    const w = q[3 * n + i] / 250, m = pose[0].map((v, j) => v * (1 - w) + pose[1][j] * w);
+    I.copy(M.set(m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8])).invert();
+    pt(r, c, at).divideScalar(5000); at.x -= m[9]; at.y -= m[10]; at.z -= m[11];
+    at.applyMatrix3(I).toArray(t, i * 8);
+    b.applyMatrix3(I).normalize().toArray(t, i * 8 + 3);
+    t[i * 8 + 6] = w; t[i * 8 + 7] = look[i * 4 + 3];
+  }
+  return { rows, cols, t };
+}
+
 /** Fetches it. `neck` is how thick the modelled heads' necks are where they end, which the trunk grows into. */
 export const loadFigure = (neck: (f: Frame, heavy: number, a: number, y: number) => number): Promise<void> => (coming ??= (async () => {
   const r = await fetch(packed['people/bodies.bin'] ?? 'people/bodies.bin');
   if (!r.ok) throw new Error(`bodies.bin: ${r.status}`);
   const raw = await new Response(r.body!.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(), from = 4 + new DataView(raw).getUint32(0, true);
-  const doc = JSON.parse(new TextDecoder().decode(new Uint8Array(raw, 4, from - 4))) as { parts: Record<string, [number, string, number[]]>; metre: number; rows: number[]; legRows: number[]; armRows: number[]; folds?: string[]; robes?: string[] };
+  const doc = JSON.parse(new TextDecoder().decode(new Uint8Array(raw, 4, from - 4))) as { parts: Record<string, [number, string, number[]]>; metre: number; rows: number[]; legRows: number[]; armRows: number[]; folds?: string[]; robes?: string[]; poses?: Record<string, number[][]> };
   const pictures = (doc.folds ?? []).map(async (n) => {
     const [start, , [size]] = doc.parts[`fold-${n}`], b = await createImageBitmap(new Blob([new Uint8Array(raw, from + start, size)], { type: 'image/webp' }), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
     const c = document.createElement('canvas'); c.width = FOLD_W; c.height = FOLD_H;
@@ -91,7 +124,7 @@ export const loadFigure = (neck: (f: Frame, heavy: number, a: number, y: number)
     return g.getImageData(0, 0, FOLD_W, FOLD_H).data;
   });
   if (pictures.length) { folds = new Uint8Array(FOLD_W * FOLD_H * 4 * pictures.length); (await Promise.all(pictures)).forEach((d, i) => folds!.set(d, i * FOLD_W * FOLD_H * 4)); }
-  for (const n of doc.robes ?? []) { const [start, , [rows, cols]] = doc.parts[`robe-${n}`], a = new Int16Array(raw, from + start, rows * cols * 8), t = new Float32Array(a.length); for (let i = 0; i < a.length; i++) t[i] = a[i] / 5000; robes.set(n, { rows, cols, t }); }
+  for (const n of doc.robes ?? []) robes.set(n, unfold(raw, from + doc.parts[`robe-${n}`][0], doc.parts[`robe-${n}`][2], doc.poses![n.split('-')[1]]));
   if (doc.parts.swell) swells = new Int8Array(raw, from + doc.parts.swell[0], doc.parts.swell[2][0] * SR * SC);
   const part = (name: string, rows: number[]): Table => {
     const [start, , shape] = doc.parts[name], n = shape[2], a = new Int16Array(raw, from + start, shape[0] * shape[1] * n), t = new Float32Array(a.length);

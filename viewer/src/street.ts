@@ -665,12 +665,12 @@ export class Street {
   }
   /** In a crowd people make room for whoever looks on among them, as for anybody else who stands there. */
   private elbow(out: PersonAt[], from: number, walking: number, e: THREE.Vector3): void {
-    const ROOM = 1.25;
+    // whoever stood within 2.4 m stands between 1.5 and 2.4 m off, so that nobody ends up in another; whoever sits keeps their chair
     for (let i = from; i < out.length; i++) {
-      const o = out[i], dx = o.x - e.x, dz = o.z - e.z, d = Math.hypot(dx, dz);
+      const o = out[i], dx = o.x - e.x, dz = o.z - e.z, d = Math.hypot(dx, dz), sits = /^sit/.test(o.act ?? ''), ROOM = sits ? 0.8 : 2.4, NEAREST = sits ? 0.8 : 1.5;
       if (d >= ROOM || e.y < o.y - 0.3 || e.y > o.y + 2.6) continue;
-      const k = (ROOM - d) * smooth(2.6, 2.0, e.y - o.y), a = hash(o.seed, 99) * 6.283, ux = d > 0.05 ? dx / d : Math.sin(a), uz = d > 0.05 ? dz / d : Math.cos(a);
-      this.aside({ o, free: true, up: i >= walking && this.high[i - walking], x: o.x, z: o.z, mx: ux * k, mz: uz * k }, ROOM);
+      const k = (NEAREST + d * (1 - NEAREST / ROOM) - d) * smooth(2.6, 2.0, e.y - o.y), a = hash(o.seed, 99) * 6.283, ux = d > 0.05 ? dx / d : Math.sin(a), uz = d > 0.05 ? dz / d : Math.cos(a);
+      this.aside({ o, free: true, up: i >= walking && this.high[i - walking], x: o.x, z: o.z, mx: ux * k, mz: uz * k }, NEAREST);
     }
   }
   /** One step to the side, no further than the wall or the kerb. */
