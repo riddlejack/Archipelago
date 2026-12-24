@@ -142,12 +142,13 @@ def over(w) -> list[Way]:
             continue
         x = []
         for a, z, up, use, (fwd, back) in lanes.strips_of(b, w):
-            if use not in ("cars", "bus", "tram", "cycle", "edge") or abs(up) > .3 or a < b.road[0] - .6 or z > b.road[1] + .6:
+            if use not in ("cars", "bus", "tram", "cycle", "edge", "turn") or abs(up) > .3 or a < b.road[0] - .6 or z > b.road[1] + .6:
                 continue
             n, keep = max(1, fwd + back), -1 if lanes.traffic(w).left else 1
-            for k in range(n if use != "edge" else 1):
-                d = 0 if use == "edge" else 0 if n == 2 and z - a < 4.6 else 1 if (k >= back if keep > 0 else k < fwd) else -1
-                m = n if use != "edge" else 1
+            one = use in ("edge", "turn") or n == 2 and z - a < 4.6
+            for k in range(1 if one else n):
+                d = 0 if one else 0 if n == 2 and z - a < 4.6 else 1 if (k >= back if keep > 0 else k < fwd) else -1
+                m = 1 if one else n
                 x.append([a + (z - a) * k / m, a + (z - a) * (k + 1) / m, use, d])
         if not x:
             lo, hi = b.road

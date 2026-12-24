@@ -410,3 +410,24 @@ def test_a_street_brings_no_ground_up_to_what_a_place_tells_itself(monkeypatch):
         return float(w.height(8, 0)[0])
     assert after([]) > -1  # the foot of a front comes up to its street
     assert after([(base.geom.buffer(1), base.geom.centroid, False)]) < -1.2  # the base of a lost statue lies where it lies
+
+
+def test_a_village_has_no_sawn_slabs():
+    w = town("AT")
+    w.data["village"] = False
+    city = paving.habit(w)
+    w.data["village"] = True
+    h = paving.habit(w)
+    assert not {q[0] for q in h.walk} & {paving.SLABS, paving.STONE} or h.walk == city.walk
+    assert {q[0] for q in h.foot} <= {paving.SETTS, paving.BLOCKS}
+
+
+def test_bare_ground_that_no_house_stands_by_is_gravel():
+    w = town()
+    w.data.update(paved=(shapely.box(-90, -3, 90, 3), None), village=False)
+    g = Grid(120, 240)
+    lone, yard = shapely.box(90, 80, 104, 94), shapely.box(-18, 30, -12, 36)
+    k = np.full((g.n, g.n), surface.PAVING, np.uint8)
+    k, left = paving._loose(w, k, g, [lone, yard])
+    x, z = g.centres()
+    assert left == [yard] and (k[shapely.contains_xy(lone, x, z)] == surface.GRAVEL).all() and (k[shapely.contains_xy(yard, x, z)] == surface.PAVING).all()

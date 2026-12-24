@@ -1136,6 +1136,7 @@ def sections(w, plan: Plan) -> None:
     for s in plan.roads:
         u = _seed(s)
         town = id(s) in kerbed or not s.props.get("country")
+        s.props["walked"] = id(s) in kerbed and s.props.get("lawn") is None
         s.props["section"] = strips.section(s, t, town, lambda n: (u * (7.31 + 3.77 * n) + .137 * n) % 1)
 
 

@@ -360,6 +360,12 @@ def find(w) -> None:
         inn = [within[i] for i in mine]
         ways = [f.geom for f in inn if f.props.get("class") in surface.CARRIAGE or f.props.get("subtype") == "rail"] or [f.geom for f in inn] or _straight(shapely.union_all([g.intersection(poly) for g, _, _ in others]))
         add(poly, _axis(poly, ways), name, tags, inn, others)
+    for b in out:  # where the map draws a deck, its road has the room there is
+        if b.road and len(own := [q for q in b.lines if q[2] in surface.CARRIAGE and q[4] > .3 * b.length]) == 1 and own[0][1] > b.road[1] - b.road[0] > 5:
+            b.lines = [(q[0], b.road[1] - b.road[0], *q[2:]) if q is own[0] else q for q in b.lines]
+            for i in tree.query(b.outline, predicate="intersects"):
+                if lines[i].props.get("fits") == round(own[0][1], 2) and lines[i].geom.intersection(b.outline).length > .5 * min(b.length, lines[i].geom.length):
+                    lines[i].props["fits"] = round(b.road[1] - b.road[0], 2)
     for b in out:  # one outline round a whole tangle of ramps: a deck is a band along one line, and what branches off it is a deck of its own
         if b.outline.area > 1.5 * (band := _band(b)).area:
             b.outline = band
@@ -627,7 +633,7 @@ def lay(w) -> None:
             soft = min(lift, .005 * b.length)
             more = max([soft and (lift - soft) * float(np.interp(np.clip((s0 + s1) / 2, 0, b.length), b.s, hump)) for s0, s1, _ in need[i]] + ([lift - soft] if "water" in b.more else []), default=0.0)
             if more > .1:
-                up = _approach(w, b, more, max(0.0, b.more["water"] + .5 + thick[i] - float(y[b.more["on"]].min())) if "water" in b.more else 0.0)
+                up = _approach(w, b, more, max(0.0, b.more["water"] + .5 + thick[i] - float(y[b.more["on"]].min())) if "water" in b.more else 0.0, y[[0, -1]])
                 y, steep, b.more["up"] = y + up, .045 if up else steep, up
                 lift = max(soft, lift - up)
         y = y + hump * min(max(lift, 0), steep * b.length / 4 + .2 if steep > .05 else max(.012 * b.length - _camber(b), 0)) * (b.kind != "lookout")
@@ -910,8 +916,9 @@ def _long(b, h) -> bool:
 CLIMB = 30.0  # metres of road to each metre that it is raised by: nowhere steeper than one in twenty
 
 
-def _approach(w, b, more: float, least: float) -> float:
+def _approach(w, b, more: float, least: float, ends) -> float:
     """Raise the roads that lead up to a bridge by `more` metres, or by as much as the houses beside them leave room for, but not by less than `least`; gives by how much.
+    `ends`: how high it comes to land as things are. The road is laid to a line of its own, down from the deck at a twentieth, and the lumps the ground has on the way are inside the bank.
     A survey with a point every thirty metres has no embankment in it, and a deck that has to climb by itself from the foot of one is a ramp."""
     segs = [(f, np.asarray(shapely.segmentize(f.geom, 3.0).coords)[:, :2]) for f in w.data["near"].get("segment", []) if f.geom.geom_type == "LineString" and f.props.get("subtype") == "road"
             and f.props.get("class") in surface.CARRIAGE and not surface.raised(f) and f.geom.length > 1 and f.geom.distance(shapely.MultiPoint(b.c[[0, -1]])) < 4.5 * CLIMB]
@@ -926,13 +933,25 @@ def _approach(w, b, more: float, least: float) -> float:
     meet = cKDTree(p).query_pairs(.6, output_type="ndarray")
     meet = meet[own[meet[:, 0]] != own[meet[:, 1]]]
     i, j = np.r_[on, meet[:, 0], np.full(n, n)], np.r_[on + 1, meet[:, 1], np.arange(n)]
-    off = np.min([np.hypot(*(p - b.c[e]).T) for e in (0, -1)], 0)
-    ways = np.r_[long[on], np.full(len(meet), .01), np.where(off < np.maximum(half, 4), off + .01, -1)]
-    is_ = ways > 0
-    far = sparse.csgraph.dijkstra(sparse.csr_matrix((ways[is_], (i[is_], j[is_])), (n + 1, n + 1)), directed=False, indices=n)[:n]
+    fars = []
+    for e in (0, -1):
+        off = np.hypot(*(p - b.c[e]).T)
+        ways = np.r_[long[on], np.full(len(meet), .01), np.where(off < np.maximum(half, 4), off + .01, -1)]
+        is_ = ways > 0
+        fars.append(sparse.csgraph.dijkstra(sparse.csr_matrix((ways[is_], (i[is_], j[is_])), (n + 1, n + 1)), directed=False, indices=n)[:n])
+    side, far = np.argmin(fars, 0), np.min(fars, 0)
+    lift = np.asarray(ends, float)[side] - w.height(*p.T)
+    drop = np.where(far < 24, far ** 2 / 960, .05 * (far - 12))
     houses = [f.geom for f in w.data["near"].get("building", []) if not f.props.get("is_underground") and f.geom.geom_type in ("Polygon", "MultiPolygon") and f.geom.area > 15]
     room = shapely.distance(shapely.points(p), np.asarray(houses, object)[near]) if houses and len(near := shapely.STRtree(houses).nearest(shapely.points(p))) else np.full(n, 1e3)
-    lies = lambda up: up * (1 - (t := np.clip(far / max(CLIMB * up, 1), 0, 1)) ** 2 * (3 - 2 * t))
+
+
+    def lies(up):
+        t = np.clip(far / max(2 * CLIMB * up, 1), 0, 1)
+        q = np.where(np.isfinite(far), lift + up - np.where(np.isfinite(far), drop, 0), -9)
+        q = np.where(q > .3, q, np.where(q > -.3, (q + .3) ** 2 / 1.2, 0))  # it runs out softly at the foot
+        return np.minimum(q, 1.6 * up * (1 - t * t * (3 - 2 * t)))  # where the land falls away faster than a road does, the bank ends all the same
+
     up = min(more, 4.0)
     while up > least and ((r := lies(up)) > .35 + np.maximum(room - half - 1.5, 0) / 1.5).any():
         up -= .1
@@ -951,7 +970,10 @@ def _approach(w, b, more: float, least: float) -> float:
     ok = np.isfinite(d)
     k = np.where(ok, k, 0)
     high = np.where(ok, r[keep][k] - np.maximum(d - half[keep][k] - 1.6, 0) / 2, 0).max(1)  # a bank of one in two on either side
-    high[shapely.contains_xy(under, *q.T)] = 0  # (the abutment holds it)
+    below = shapely.contains_xy(under, *q.T)  # the bank goes on for some steps under the deck, down to the foot of the abutment
+    if below.any():
+        s = b.s[cKDTree(b.c).query(q[below])[1]]
+        high[below] = np.minimum(high[below], np.maximum(high[below].max() - np.maximum(np.minimum(s, b.length - s) - min(4, .1 * b.length), 0) / 1.2, 0))
     field = w.data.setdefault("_up", np.zeros_like(y))
     field[m] = np.maximum(field[m], high)
     return up
@@ -965,7 +987,9 @@ def _raised(w, B) -> None:
     for b in B:
         out = [b.c[-e] + (b.c[-e] - b.c[1 - 3 * e]) / max(np.hypot(*(b.c[-e] - b.c[1 - 3 * e])), 1e-6) * 3 for e in (0, 1)]
         want = [float(g.sample(field, *q)) if g.contains(*q, 5) and free else 0.0 for q, free in zip(out, b.ends)]
-        more = [max(0.0, v - b.more.get("up", 0.0)) for v in want]
+        if b.more.get("up"):  # its own bank is as high as it is already
+            want = [max(0.0, float(g.sample(w.ground[0], *q)) + v - float(b.y[-e])) if v else 0.0 for e, q, v in zip((0, 1), out, want)]
+        more = want
         if not b.more.get("seen") and max(more) > .05:
             u = b.s / b.length
             b.y = b.y + more[0] * (1 - u) + more[1] * u
