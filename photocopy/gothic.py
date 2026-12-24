@@ -393,26 +393,21 @@ def rail(W: Wall, y, h=1.5, x0=0.0, x1=None, z=0.0, step=.9):
 
 
 @lru_cache(None)
-def _slim(name: str, most: int) -> tuple:
-    """A figure of the library with so many triangles and no more: hundreds of them stand on a front."""
-    import fast_simplification
+def _slim(name: str) -> tuple:
+    """A figure of the library, its corners, their ways and its triangles."""
     z = o._pack()
-    p, t = z[name + "p"] / 20000, z[name + "t"].astype(np.int32)
-    q, f = fast_simplification.simplify(p.astype(np.float32), t, target_count=most)
+    q, f = z[name + "p"] / 20000, z[name + "t"].astype(np.int32)
     k = np.cross(q[f[:, 1]] - q[f[:, 0]], q[f[:, 2]] - q[f[:, 0]])
     N = np.zeros_like(q)
     for i in range(3):
         np.add.at(N, f[:, i], k)
-    q, long = q.astype(float), np.linalg.norm(N, axis=1, keepdims=True)
+    long = np.linalg.norm(N, axis=1, keepdims=True)
     return q, np.where(long > 1e-12, N / np.maximum(long, 1e-12), (0.0, 1.0, 0.0)), f
 
 
-def saint(M, c, y, h, way, seed=0, most=200):
-    """A figure in a row of them."""
-    try:
-        P, N, T = _slim(f"f{seed % 6}", most)
-    except ImportError:
-        return o.lathe(M, c, [(h * .16, y), (h * .13, y + h * .5), (h * .15, y + h * .78), (h * .06, y + h * .84), (h * .08, y + h * .92), (0, y + h)], 6, TRIM, crease=3)
+def saint(M, c, y, h, way, seed=0, fine=False):
+    """A figure in a row of them; `fine` for one that people stand under."""
+    P, N, T = _slim(f"{'f' if fine else 't'}{seed % 6}")
     l = math.hypot(*way)
     f, g = (way[0] / l, way[1] / l), (-way[1] / l, way[0] / l)
     turn = lambda q: np.stack([-g[0] * q[:, 0] + f[0] * q[:, 2], q[:, 1], -g[1] * q[:, 0] + f[1] * q[:, 2]], 1)
@@ -696,8 +691,8 @@ def portal(W: Wall, x, w, y1, deep=3.0, gable=0.0, fine=True, seed=0):
             tall = (t - b) * .80 if n > 3 else (dy - b) * .72
             half = (lancet(x, door, -.6, dy, 9).intersection(shapely.LineString([(x - w, b + tall * .8), (x + w, b + tall * .8)])).length or door * .4) / 2
             for q in np.linspace(-half + tall * .22, half - tall * .22, n):
-                saint(M, W.P(x + q, 0, -deep + .12)[::2], S.y + b + .16, tall * (1.12 if n == 3 and abs(q) < .1 else 1) * rng.uniform(.92, 1), W.n, int(rng.integers(0, 6)), 110)
-        saint(M, W.P(x, 0, -deep + .72)[::2], S.y + 1.7, lintel * .45, W.n, 1, 260)
+                saint(M, W.P(x + q, 0, -deep + .12)[::2], S.y + b + .16, tall * (1.12 if n == 3 and abs(q) < .1 else 1) * rng.uniform(.92, 1), W.n, int(rng.integers(0, 6)))
+        saint(M, W.P(x, 0, -deep + .72)[::2], S.y + 1.7, lintel * .45, W.n, 1, True)
         for i in range(steps - 1):  # a saint on every jamb, under a canopy
             z = -deep * (i + 1.0) / steps
             for s in (-1, 1):
@@ -705,7 +700,7 @@ def portal(W: Wall, x, w, y1, deep=3.0, gable=0.0, fine=True, seed=0):
                 c = W.P(q, 0, z + .28)[::2]
                 way = W.n - W.d * s * .8
                 o.lathe(M, c, [(.24, S.y - .5), (.24, S.y + 1.7), (.34, S.y + 1.9), (.30, S.y + 2.05)], 6, TRIM)
-                saint(M, c, S.y + 2.05, min(lintel * .52, 3.0), way, i * 2 + (s > 0) + seed, 260)
+                saint(M, c, S.y + 2.05, min(lintel * .52, 3.0), way, i * 2 + (s > 0) + seed, True)
                 o.lathe(M, c, [(.2, S.y + lintel * 1.02), (.42, S.y + lintel * 1.06), (.42, S.y + lintel * 1.16), (.2, S.y + lintel * 1.2), (0, S.y + lintel * 1.42)], 6, TRIM)
     W.plate(rib(lancet(x, w, -.6, y1, 9), .4).intersection(shapely.box(x - w, y1 - w, x + w, y1 + 2)), .3, 0, TRIM)
     if gable:
@@ -726,7 +721,7 @@ def arcade(W: Wall, y0, y1, step, z=0.0, back=1.2, x0=0.0, x1=None, figures=0.0,
         quad(W.M, [W.P(x0, y0, z - back), W.P(x1, y0, z - back), W.P(x1, y0, z), W.P(x0, y0, z)], (0, 1, 0), LEVEL)
     if figures:
         for i in range(n):
-            saint(W.M, W.P(x0 + s * (i + .5), 0, z - back * .42)[::2], W.S.y + y0, figures, W.n, (i * 5) % 6, 220)
+            saint(W.M, W.P(x0 + s * (i + .5), 0, z - back * .42)[::2], W.S.y + y0, figures, W.n, (i * 5) % 6)
 
 
 def _belfry(M, S, t: Tower, y0, y1, fine, flat):
@@ -913,7 +908,7 @@ def front(M, S: Scheme, fine: bool) -> None:
         if fine:
             c = W.P(x, 0, 2.5)[::2]
             o.lathe(M, c, [(.3, S.y + t1 * .38), (.5, S.y + t1 * .42), (.45, S.y + t1 * .44)], 6, TRIM)
-            saint(M, c, S.y + t1 * .44, t1 * .20, W.n, int(x) % 6, 400)
+            saint(M, c, S.y + t1 * .44, t1 * .20, W.n, int(x) % 6, True)
             gablet(W, x, 1.0, t1 * .68, 2.2, 2.3, 2.7, 2)
         if kind != "tier":
             pinnacle(M, S, -1.0, -wide + x, 1.7, t3 + 1.0, 9.5, leaves=4 if fine else 0)
@@ -1035,7 +1030,7 @@ def fleche(M, S: Scheme, fine: bool) -> None:
                     y = S.ridge - max(abs(math.sin(a)) * q / S.half, 0) * (S.ridge - S.eave) * .92 + .4
                     c = S.w(x, z)
                     M.box(c, S.e, (.35, .35), S.y + y - 2.2, S.y + y, TRIM)
-                    saint(M, c, S.y + y, 3.2, np.array(c) - np.array(S.w(u, 0)), i + int(a * 3), 380)
+                    saint(M, c, S.y + y, 3.2, np.array(c) - np.array(S.w(u, 0)), i + int(a * 3), True)
 
 
 def lantern(M, S: Scheme, fine: bool) -> None:

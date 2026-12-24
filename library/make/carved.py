@@ -856,6 +856,14 @@ def carve(shape, lo, hi, h, reach=1.0, near=NEAR, far=FAR):
     return out
 
 
+def tiny(got: dict, most=220) -> None:
+    """The six figures once more with a third of the triangles, for a cathedral's front, where hundreds of them stand (t0 to t5; gothic.py)."""
+    import fast_simplification
+    for i in range(len(CAST)):
+        p, f = fast_simplification.simplify((got[f"f{i}p"] / 20000).astype(np.float32), got[f"f{i}t"].astype(np.int32), target_count=most)
+        got[f"t{i}p"], got[f"t{i}t"] = np.round(p * 20000).astype(np.int16), f.astype(got[f"f{i}t"].dtype)
+
+
 def main():
     """All of them, or those named: 0 to 5 are figures, c the capital, q a flat column's, v a panel of scrolls, k the clock, s the arms, m a man in a coat, r a rider, d a dog, l a lion."""
     want = sys.argv[1:]
@@ -880,6 +888,7 @@ def main():
         for size, (p, n, a, f) in zip("nf", cut_ if i in "cq" else scrollwork() if i == "v" else carve(*job)):
             got |= {f"{size}{i}p": np.round(p * 20000 * scale).astype(np.int16), f"{size}{i}n": np.round(n * 127).astype(np.int8), f"{size}{i}a": np.round(a * 255).astype(np.uint8), f"{size}{i}t": f.astype(np.uint16)}
             print(i, size, len(p), len(f))
+    tiny(got)
     np.savez_compressed(OUT, **got)
     print(OUT, OUT.stat().st_size // 1024, "KB")
 
