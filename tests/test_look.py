@@ -351,3 +351,9 @@ def test_a_town_s_wall_is_of_stones_as_they_came():
     skin = lambda what, where: landmarks.look(what, {}, where, 400, 3, "FR", 48.6)[1].skin
     assert skin("city wall", "france") == skin("castle tower", "france") == fa.RUBBLE != skin("bell tower", "france")
     assert skin("city wall", "arid") != fa.RUBBLE  # there it is of clay
+
+
+def test_a_roof_over_nothing_is_no_error():
+    from photocopy import roofs
+    assert roofs.facets(shapely.Polygon(), [(1, 0, 3), (-1, 0, 3)]) == []
+    assert roofs._one(shapely.box(0, 0, 0, 5), shapely.box(0, 0, 0, 5)) is None
