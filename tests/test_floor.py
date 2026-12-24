@@ -117,6 +117,14 @@ def test_a_flower_knows_how_much_of_its_season_is_over():
     assert plants._flowers([q], .1, 1)[0]["late"] == .5
 
 
+def test_lupines_are_dry_stalks_once_the_rabbitbrush_flowers():
+    brush = [SimpleNamespace(known=dict(bloom=((.7, .5, .02), (8, 10))))]
+    lupine, yarrow = dict(months=(6, 8), late=.7, leaf=None), dict(months=(6, 9), late=.5, leaf=None)
+    now = plants._over([lupine, yarrow], brush, 8)
+    assert now[0]["late"] == 1 and now[0]["leaf"][0] > now[0]["leaf"][1] and now[1] == yarrow
+    assert plants._over([lupine], brush, 7) == [lupine]
+
+
 @pytest.mark.parametrize("season, look, lat, kind", [(6, "oak", 41, "temperate"), (11, "spruce", 41, "temperate"), (11, "oak", 10, "tropic")])
 def test_no_leaves_in_summer_under_spruce_or_in_the_tropics(season, look, lat, kind):
     assert plants.fallen(world(season, lat, look, kind), season) is None
