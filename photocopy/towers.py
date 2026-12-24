@@ -432,6 +432,8 @@ def castle(j, M, look, rng):
     g, near = j.ground, j.near
     A = j.poly.area
     H = mapped(j) or j.height
+    if parts and sum(q.area for _, q in parts) < .3 * A:  # a map that has drawn no more than the lighthouse on its wall
+        parts = None
     if j.laser is not None:
         return None if not near else _measured_castle(j, M, look, rng)
     if parts:

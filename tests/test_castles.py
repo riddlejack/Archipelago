@@ -161,3 +161,14 @@ def test_a_range_with_one_stair_drawn_stays_whole():
     w.frame = SimpleNamespace(latlon=lambda x, z: (48.636, -1.511))
     assert castles.cloisters(w, raw) == 2
     assert raw[1][0]["range"] and "parts" not in raw[1][0] and raw[2][0]["range"] and "range" not in raw[3][0]
+
+
+def test_a_fort_of_which_only_the_lighthouse_is_drawn_is_still_a_fort():
+    from photocopy import landmarks
+    from photocopy.buildings import Job, build_one
+    fort, light = shapely.box(-25, -25, 25, 25), shapely.box(-2, -2, 2, 2)
+    p = {"height": 15.0, "name": "Fort Point", "parts": [({"height": None}, light)]}
+    kin, f = landmarks.look("castle", p, "north_america", fort.area, 7, "US", 37.8)
+    R = build_one(Job(fort, 0., 0., 15., 0, None, None, fa.settle(f, 7), 7, True, {**p, "look": kin}))
+    P = np.asarray(R[0], float)
+    assert np.ptp(P[:, 0]) > 48 and 9 < P[:, 1].max() < 24
