@@ -21,7 +21,7 @@ import shapely
 from . import kit as K
 from . import ornament as o
 from .buildings import BLANK, GILT, GLASS, IRON, LEVEL, PITCHED, SHEET, TIMBER, TRIM, triangles
-from .greats import _bloom, _crocket, cusped, foils, pierced, quad, wearing
+from .greats import cusped, foils, pierced, quad, wearing
 
 WHOLE = 5.1  # a stone that is all one piece (bridges.py)
 LEAST = 30.0  # metres to the ridge: a church lower than that is no cathedral of theirs
@@ -29,7 +29,7 @@ LEAST = 30.0  # metres to the ridge: a church lower than that is no cathedral of
 # What the map cannot say. lat, lon; `front` its west front: "tier" storeys and a gallery with two flat towers (Paris), "gable" gables over the portals
 # and open towers (Reims, Amiens), "spire" two spires (Chartres, Cologne); `rose` its radius in metres; `kings` the row of kings over the portals
 FAMOUS = [
-    dict(name="Notre-Dame de Paris", at=(48.8530, 2.3499), front="tier", rose=4.8, kings=0, stone="#d2c4a4", trim="#d9ccaf", lead="#83898d", fleche="#6d7274", bays=(9, 5), sexes=False),
+    dict(name="Notre-Dame de Paris", at=(48.8530, 2.3499), front="tier", rose=4.8, kings=0, stone="#cfc6b1", trim="#d6cebb", lead="#83898d", fleche="#6d7274"),
     dict(name="Reims", at=(49.2537, 4.0340), front="gable", rose=6.0, kings=1, stone="#cfc2a6", trim="#d8ccb2", lead="#7d8488"),
     dict(name="Amiens", alike=False, at=(49.8947, 2.3022), front="gable", rose=5.5, kings=0, stone="#cfc4ab", trim="#d8cdb5", lead="#777e84"),
     dict(name="Chartres", alike=False, at=(48.4478, 1.4878), front="spire", rose=6.0, kings=0, stone="#c3b594", trim="#cdbf9f", lead="#7fa08c"),
@@ -37,6 +37,8 @@ FAMOUS = [
     dict(name="Rouen", alike=False, at=(49.4402, 1.0950), front="gable", rose=5.0, kings=-1, stone="#cbbf a6".replace(" ", ""), trim="#d3c8b0", lead="#777e84"),
     dict(name="Westminster Abbey", at=(51.4994, -0.1275), front="gable", rose=0, kings=-1, stone="#c4bca9", trim="#cfc8b6", lead="#7c8488", tops=68.6),
     dict(name="York Minster", at=(53.9624, -1.0819), front="gable", rose=0, kings=-1, stone="#cdbf9e", trim="#d6caac", lead="#7c8488", tops=60.0),
+    dict(name="Saint Patrick's, New York", at=(40.7585, -73.9762), front="spire", rose=4.0, kings=-1, stone="#d3d0c6", trim="#dcd9d0", lead="#707a7c",
+         told=dict(long=86.0, half=7.4, eave=30.0, ridge=42.0, steps=[(18.4, 12.5), (13.6, 19.5)], cross=(54.5, 7.4, 23.5, 23.5), tower=(9.6, 9.6), top=42.0, drum=16.5)),  # (the map has its outline and its two spires)
 ]
 
 
@@ -94,8 +96,26 @@ def famous(lat: float, lon: float) -> dict | None:
     return next((f for f in FAMOUS if abs(f["at"][0] - lat) < .002 and abs(f["at"][1] - lon) < .003), None)
 
 
+def _told(parts: list, at: float, style: dict) -> Scheme | None:
+    """A cathedral measured by somebody, where the map has only its two spires to say where it stands and which way it looks."""
+    q, n = style["told"], lambda v: float(v or 0)
+    P = sorted(((n(p.get("height")), g) for p, g in parts if n(p.get("roof_height")) > 12 and g.area < 300), key=lambda t: -t[0])[:2]
+    if len(P) < 2:
+        return None
+    a, b = (np.array(g.centroid.coords[0]) for _, g in P)
+    whole = np.array(shapely.union_all([g for _, g in parts]).centroid.coords[0])
+    m, d = (a + b) / 2, (b - a) / np.hypot(*(b - a))
+    e = np.array([-d[1], d[0]])
+    e = e if e @ (whole - m) > 0 else -e
+    long, v = q["tower"][0], float(np.hypot(*(b - a))) / 2
+    towers = [Tower(long / 2, k * v, *q["tower"], q["top"], P[0][0], q["drum"]) for k in (-1, 1)]
+    return Scheme(m - e * long / 2, e, at, q["long"], q["half"], q["eave"], q["ridge"], q["steps"], q["cross"], towers, v + q["tower"][1] / 2, long, style=style)
+
+
 def read(p: dict, poly, parts: list, at: float, style: dict) -> Scheme | None:
     """The scheme of a cathedral, or None if its parts do not add up to one."""
+    if style.get("told"):
+        return _told(parts, at, style)
     n = lambda v: float(v or 0)
     Q = [(q, max(getattr(g, "geoms", [g]), key=lambda h: h.area), n(q.get("height"))) for q, g in parts if q.get("height")]
     naves = [(L, h, d, W, q, g) for q, g, h in Q if h > LEAST and g.area > 300 for d, L, W in [_box(g)] if L > 45 and 7 < W and L / W > 2.5 and n(q.get("roof_height")) > 3]
@@ -760,8 +780,10 @@ def _belfry(M, S, t: Tower, y0, y1, fine, flat):
         rail(W, y1, 1.9, z=.7, step=1.1 if fine else 3)
         if fine:  # beasts that throw the rain off
             for x in (.6, W.L - .6):
-                A, B = W.P(x, y1 - .5, .8), W.P(x, y1 - .15, 2.6)
-                M.bar(A, B, .34, .42, K.BOX, TRIM)
+                q = W.P(x, 0, .7)[::2]
+                for a, b, w in (((.6, -.75), (1.5, -.35), .42), ((1.4, -.4), (2.05, -.2), .30), ((2.0, -.28), (2.3, -.42), .36)):  # haunches, neck and head
+                    A, B = W.P(x, y1 + a[1], a[0]), W.P(x, y1 + b[1], b[0])
+                    M.bar(A, B, w, w * 1.15, K.BOX, TRIM)
 
 
 def tower(M, S, t: Tower, y0, fine):
@@ -856,7 +878,7 @@ def front(M, S: Scheme, fine: bool) -> None:
         portal(W, x, w, h, 3.2 if fine else 1.5, (t1 - h) + w * (.95 if kind != "tier" else 0) if kind != "tier" else 0, fine, i * 3)
     if r:
         rose(W, W2 / 2, cy, r, fine=fine)
-        if kind != "tier" or True:
+        if kind != "tier":
             W.plate(rib(lancet(W2 / 2, r * 2.62, cy - r * 1.1, cy + r * 1.62, 9), .4).intersection(shapely.box(0, cy - r, W2, t3 - .6)), .3, 0, TRIM)
     else:
         window(W, *big, many=6, deep=.9)
