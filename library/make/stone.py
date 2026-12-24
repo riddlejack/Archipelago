@@ -203,6 +203,42 @@ def cracks(r: Rock, wide, slants=((0, 1), (0, 1), (1, 3), (3, 1))):
         r.dye(r.col * c(.80, .79, .78), np.exp(-far / (6 * wide)) * step(-.2, 1, s.noise(big / 3, big / 60, 1, 3, 90)) * .6)  # what seeps out of it
 
 
+def facets(r: Rock, each, deep, tip=.10, sets=(78, 84, 6, 12, -48), gap=.006, share=.45):
+    """Hard rock without beds as it breaks: flat pieces about `each` metres across between joints that end at one another. Most stand flush and look much
+    the same way; a `share` of them has come away, up to `deep` metres, and left a step with a sharp corner and a face that leans by about `tip`.
+    It breaks in some places far more than in others: between them the rock is whole."""
+    s = r.s
+    who, near, age = s.cuts(each, list(sets), .5, .03 * each, .004 * each)
+    n = int(who.max()) + 1
+    size = np.bincount(who.ravel(), minlength=n)
+    turn = 2 * np.pi / s.size
+    mid = lambda q: np.arctan2(np.bincount(who.ravel(), np.sin(turn * q).ravel(), n), np.bincount(who.ravel(), np.cos(turn * q).ravel(), n)) / turn  # (a piece may lie over the square's edge)
+    off = lambda q: ((q - mid(q)[who] + s.size / 2) % s.size - s.size / 2).astype(F)
+    weak = s.noise(7 * each, each, 1)
+    crushed = step(-.35, .75, np.bincount(who.ravel(), weak.ravel(), n) / np.maximum(size, 1))
+    small = np.sqrt(np.maximum(size, 1) * s.px**2) / each
+    down = deep * np.where(s.rng.random(n) < 1.7 * share * crushed, s.rng.random(n) ** 1.6, .05 * crushed * s.rng.random(n)) * np.minimum(small, 1.2)
+    lean = s.rng.normal(0, tip, (2, n)) * np.where(down > .15 * deep, 1.3, .7 * crushed + .1)
+    # (the old long joints run on through whole rock, the young short ones do not)
+    wide = gap * step(-.6, 1.2, s.noise(3 * each, .2 * each, 1)) * (1.25 - age) * step(.15, .5, step(-.35, .75, weak) + .7 * (1 - 1.8 * age))
+    slot = 1 - step(.3, 1, near / np.maximum(wide, 1e-6))
+    r.lay(s.blur((-down[who] + lean[0][who] * off(s.x) + lean[1][who] * off(s.y)).astype(F), .7 * s.px) - 1.5 * gap * slot * step(0, .3 * gap, wide))
+    fresh = np.clip(down / max(deep, 1e-6), 0, 1)[who] * s.each(who, .2, 1)
+    r.col = r.col * (1 + .10 * s.each(who) * crushed[who].astype(F) + .16 * fresh)[..., None] * (1 + .10 * fresh[..., None] * c(.9, .1, -.7))  # what fell last is paler and still rusty
+    r.dye(c(.26, .26, .27), slot * .8)
+    r.dye(r.col * c(1.02, .84, .62), np.exp(-near / (9 * gap)) * step(.3, 1.5, s.noise(2.5 * each, .1 * each, 1.1)) * .8)  # iron that seeps out of a joint
+
+
+def lichen(r: Rock, big, pale=.35, black=.3):
+    """What grows on hard rock that has stood for long: grey-green crusts about `big` metres wide in crowds, and the black kind where water stays longest."""
+    s = r.s
+    crowd = step(.1, 1.2, s.noise(9 * big, big, 1))
+    disc, who = s.discs(1.5 * big, big, .8, .6, .35)
+    on = step(0, .12, disc) * crowd * (.75 + .25 * s.each(who))
+    r.dye(r.col * .4 + c(.86, .92, .78), on * pale)
+    r.dye(r.col * c(.44, .44, .46), step(.35, .7, s.noise(7 * big, .1 * big, 1.35) + .5 * np.clip(s.hollow(r.h, big), -1, 1)) * black)
+
+
 def crystals(r: Rock, coarse=False):
     """Black mica in small flakes and here and there a feldspar as long as a finger is wide. `coarse` for a square whose pixels are as large as the
     flakes: clots of mica, and between them feldspar and quartz, pale and dull."""
@@ -362,10 +398,10 @@ kind("basalt", "basalt and other dark lava", ["basalt", "mafic", "lava", "andesi
 ), True)
 
 kind("gneiss", "gneiss and other banded rock", ["gneiss", "migmatit", "metamorphic", "amphibolit", "granulit", "mangerit", "charnockit", "anorthosit", "orthogneiss", "paragneiss", "basement"], (.31, .295, .275), .85, dict(
-    # (massive for metres, as orthogneiss is: strong folded bands over a whole cliff looked like combed hair)
-    wall=(rock(scan, "marble_cliff_05", turn=1, grey=.8), 1, lambda r: (quiet(r, .35, .3), bands(r, .3, .24, .4), sheets(r, 6, .10), cracks(r, .016, ((0, 1),)), streaks(r, .55, .5))),
-    other=(rock(scan, "marble_cliff_02", grey=.8), None, lambda r: (quiet(r, .3, .28), bands(r, .4, .24, .4), sheets(r, 7.5, .12), cracks(r, .016, ((1, 3),)), streaks(r, .5, .5))),
-    block=(rock(scan, "rock_face_03", turn=1, grey=.8), 1, lambda r: (quiet(r, .45, .35), bands(r, .07, .34, .5), sheets(r, .8, .012), crystals(r, True))),
+    # (massive for metres, as orthogneiss is: strong folded bands over a whole cliff looked like combed hair. What a wall of it shows is how it broke)
+    wall=(rock(scan, "marble_cliff_05", turn=1, grey=.8), 1, lambda r: (quiet(r, .7, .6), bands(r, .3, .16, .4), facets(r, 2.0, .28, .10, (80, 86, 7, 14, -56), .010, .36), lichen(r, .20, .75, .8), grime(r, .14, (.03, .12, .4)), streaks(r, .5, .6))),
+    other=(rock(scan, "marble_cliff_02", grey=.8), None, lambda r: (quiet(r, .6, .6), bands(r, .4, .16, .4), facets(r, 2.5, .32, .10, (74, 82, 4, 11, 50), .010, .36), lichen(r, .24, .75, .8), grime(r, .14, (.03, .12, .4)), streaks(r, .5, .6))),
+    block=(rock(scan, "rock_face_03", turn=1, grey=.8), 1, lambda r: (quiet(r, .6, .45), bands(r, .07, .25, .5), facets(r, .5, .045, .08, (80, 86, 7, 14, -52), .0025, .4), lichen(r, .035, .55, .45), grime(r, .14), crystals(r, True))),
     skin=(rock(scan, "dry_riverbed_rock", res="8k", cut=(SKIN, .345, .38), turn=1, grey=.8), 1, lambda r: (bands(r, .03, .4, .5), crystals(r))),
 ), True)
 

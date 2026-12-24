@@ -383,22 +383,22 @@
    ],
    "rough": 0.85,
    "stain": [
-    0.047,
-    0.047,
-    0.047
+    0.059,
+    0.059,
+    0.058
    ],
    "turns": true,
    "sizes": [
     {
      "metres": 20.0,
      "of": "Poly Haven, marble_cliff_05, marble_cliff_02",
-     "depth": 0.2037,
-     "level": 0.7396,
+     "depth": 1.0167,
+     "level": 0.5458,
      "files": {
       "colour": "gneiss-wall.webp",
       "relief": "gneiss-wall-relief.webp"
      },
-     "bytes": 740666,
+     "bytes": 935260,
      "other": {
       "colour": "gneiss-other.webp",
       "relief": "gneiss-other-relief.webp"
@@ -407,13 +407,13 @@
     {
      "metres": 2.7,
      "of": "Poly Haven, rock_face_03",
-     "depth": 0.0311,
-     "level": 0.602,
+     "depth": 0.1129,
+     "level": 0.6377,
      "files": {
       "colour": "gneiss-block.webp",
       "relief": "gneiss-block-relief.webp"
      },
-     "bytes": 540210
+     "bytes": 583812
     },
     {
      "metres": 0.32,
