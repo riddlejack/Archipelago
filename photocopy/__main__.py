@@ -495,6 +495,14 @@ def _clear(w, ident: str, up: dict | None, old: bool = False, image=None) -> boo
             if more is not None:
                 q["stood"] = told[len(T):]
             print(f"  {int((told[:, 11] != every[:, 11]).sum())} trees given needles or leaves, as the photo has them")
+    if len(T):
+        more, room, wrong = touches.trees_in(w.data.get("touches") or [], ident, up["camera"], lambda x, z: w.height(x, z, "ground"), T, w.data.setdefault("library", []))
+        for line in wrong:
+            print(f"  {line}")
+        if len(more):
+            had = gone[ident].get("stood")
+            gone[ident].update(trees=gone[ident]["trees"] | room, stood=more if had is None else np.concatenate([had, more]))
+            print(f"  {len(more)} trees by hand where the photo has them")
     return True
 
 

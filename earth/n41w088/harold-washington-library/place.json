@@ -5,7 +5,7 @@
   "within": 160,
   "by": ["riddlejack"],
   "terms": "CC0-1.0",
-  "view": {"at": [41.8753, -87.62735], "bearing": 327, "when": "2025-09-20T11:00"},
+  "view": {"at": [41.8753, -87.62735], "bearing": 327, "when": "2025-09-10T11:00"},
   "sources": [
     {"url": "https://www.openstreetmap.org/copyright", "for": "where it stands, how it is turned, its outline and heights"},
     {"url": "https://www.flickr.com/photos/tags/haroldwashingtonlibrary", "for": "whole-building photos under open licences: the bays and storeys were counted and the heights fitted"},

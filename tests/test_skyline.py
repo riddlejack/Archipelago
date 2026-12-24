@@ -46,6 +46,13 @@ def test_a_tower_drawn_only_in_half_is_one_building_still():
     assert fa.choose(q, 86, 1000, "nyc", np.random.default_rng(1), .5).name in ("prewar tower", "deco tower")
 
 
+def test_a_tower_whose_lowest_floors_the_map_gives_to_a_neighbour_stands_on_its_outline():
+    parts = [({"id": "a", "height": 38.0, "min_height": 30.0}, BASE.buffer(-4)), ({"id": "b", "height": 246.0, "min_height": 38.0}, BASE.buffer(-6))]
+    w, p = W(), tower(parts, height=246.0)
+    out, _ = skyline.sort(w, [(p, BASE, True)], {})
+    assert sorted(q["height"] for q, *_ in out) == [30.0, 38.0, 246.0] and out[-1][1].equals(BASE)
+
+
 def test_low_houses_and_known_landmarks_stay_whole():
     w = W()
     low = tower([({"height": 9.0}, BASE)], height=9.0)

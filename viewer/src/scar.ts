@@ -2,7 +2,7 @@
 // spot and can only slope there. Here the lip leans out over the drop, dark with roots; under it the earth has fallen away, clod by
 // clod; twigs and roots stick out of it, and what fell lies at its foot. Close by it is built finely, a few metres at a time.
 import * as THREE from 'three/webgpu';
-import { Fn, If, abs, attribute, cameraPosition, clamp, dFdx, dFdy, float, fract, max, mix, normalize, oneMinus, positionWorld, property, select, smoothstep, step, texture, transformNormalToView, varying, vec2, vec3, vec4 } from './nodes';
+import { Fn, If, abs, attribute, cameraPosition, clamp, cross, dFdx, dFdy, float, fract, max, mix, normalize, oneMinus, positionWorld, property, select, smoothstep, step, texture, transformNormalToView, varying, vec2, vec3, vec4 } from './nodes';
 import { solid } from './casters';
 import type { Floor } from './floor';
 import { GroundLight } from './leaf-light';
@@ -62,7 +62,7 @@ class Line {
     // no more of it hangs than roots can hold, a hand or two; a corner has nothing to hold it on either side, and goes first
     const lip = own((0.42 - 0.24 * juts) * tall) + (0.07 + 0.13 * long) * end * (1 - juts);
     // (it comes away a clod at a time, and where one has just gone there is a notch)
-    const gone = smooth(0.16, 0.24, wavy(s / 0.42, id, 11)) * 0.13 + smooth(0.09, 0.24, wavy(s / 1.15, id, 12)) * 0.24, rag = (wavy(s / 0.17, id, 3) * 0.11 + wavy(s / 0.06, id, 4) * 0.05 - gone) * end, thick = 0.15 + 0.10 * wavy(s / 0.35, id, 5);
+    const gone = smooth(0.08, 0.30, wavy(s / 0.42, id, 11)) * 0.10 + smooth(0.02, 0.32, wavy(s / 1.15, id, 12)) * 0.20, rag = (wavy(s / 0.17, id, 3) * 0.11 + wavy(s / 0.06, id, 4) * 0.05 - gone) * end, thick = 0.15 + 0.10 * wavy(s / 0.35, id, 5);
     const out: number[][] = [], put = (u: number, y: number, light: number, flat: number, deep: number) => out.push([u, y, light, flat, deep]);
     // the turf, from where it lies on the ground to where it hangs
     for (const t of fine ? [0, 0.25, 0.5, 0.75, 0.92] : [0, 0.6]) {
@@ -80,7 +80,7 @@ class Line {
     for (let k = 0; k <= n; k++) {
       const v = from + (to - from) * (k / n) ** (fine ? 0.9 : 1), f = v / to;
       const hollow = (0.09 + 0.10 * wavy(s / 0.9, id, 8)) * end * smooth(0, 0.22, f) * (1 - 0.85 * smooth(0.35, 1.02, f));
-      const beds = 0.035 * wavy((top - v) * 7, id, 9), rough = fine ? 0.13 * clods(s / 0.31, (top - v) / 0.22, id) + 0.05 * clods(s / 0.10, (top - v) / 0.08, id + 3) : 0;
+      const beds = 0.012 * wavy((top - v) * 7, id, 9), rough = fine ? 0.09 * clods(s / 0.26, (top - v) / 0.24, id) + 0.055 * clods(s / 0.10, (top - v) / 0.09, id + 3) : 0;
       const ribs = 0.11 * wavy(s / 0.7 + v * 0.3, v * 0.7, id + 5);
       u = Math.max(own(v) + 0.02 * end - 0.06 * (1 - end), lip - hollow - 0.02 + (beds + ribs + rough) * end * smooth(0, 0.12, f));
       y = top - v;
@@ -122,7 +122,7 @@ function stretch(L: Line, a: number, b: number, fine: boolean): Built {
 /** What sticks out of a stretch, grows on its lip and lies at its foot. */
 function trimmed(L: Line, a: number, b: number): Built {
   const o: Built = { p: [], n: [], w: [], idx: [] };
-  twigs(o, L, a, b); fringe(o, L, a, b); crumbs(o, L, a, b);
+  twigs(o, L, a, b); fringe(o, L, a, b); crumbs(o, L, a, b); pebbles(o, L, a, b);
   return o;
 }
 
@@ -180,12 +180,13 @@ function fringe(o: Built, L: Line, a: number, b: number): void {
   }
 }
 
+const PEBBLES = [1, 2].map((k) => new THREE.IcosahedronGeometry(1, k).getAttribute('position'));
 const BALLS = [0, 1].map((k) => new THREE.IcosahedronGeometry(1, k).getAttribute('position'));
 function crumbs(o: Built, L: Line, a: number, b: number): void {
   const r = mulberry(L.id * 104729 + Math.round(a * 17)), v = new THREE.Vector3(), A = new THREE.Vector3(), B = new THREE.Vector3(), turn = new THREE.Matrix4(), e = new THREE.Euler();
   for (let i = 0, n = Math.round(34 * (b - a)); i < n; i++) {
     const s = a + r() * (b - a), q = L.at(s), c = L.cut(s, true), k = c.length - 7 + r() ** 1.3 * 5.9, j = Math.floor(k), u = c[j][0] + (c[j + 1][0] - c[j][0]) * (k - j), y = c[j][1] + (c[j + 1][1] - c[j][1]) * (k - j);
-    const size = i % 23 === 7 ? 0.07 + 0.10 * r() : 0.010 + 0.062 * r() ** 3.4, own = Math.floor(r() * 1e6), BALL = BALLS[size > 0.022 ? 1 : 0];
+    const size = i % 31 === 7 ? 0.06 + 0.07 * r() : 0.010 + 0.062 * r() ** 3.4, own = Math.floor(r() * 1e6), BALL = BALLS[size > 0.022 ? 1 : 0];
     if (Math.min(s, L.long - s) < 0.6) continue;
     turn.makeRotationFromEuler(e.set(r() * 6.3, r() * 6.3, r() * 6.3));
     const at = o.p.length / 3, wide = [0.8 + 0.5 * r(), 0.55 + 0.4 * r(), 0.8 + 0.5 * r()];
@@ -200,6 +201,28 @@ function crumbs(o: Built, L: Line, a: number, b: number): void {
       const g = (at + t) * 3; A.set(o.p[g + 3] - o.p[g], o.p[g + 4] - o.p[g + 1], o.p[g + 5] - o.p[g + 2]); B.set(o.p[g + 6] - o.p[g], o.p[g + 7] - o.p[g + 1], o.p[g + 8] - o.p[g + 2]);
       A.cross(B).normalize();
       for (let w = 0; w < 3; w++) { o.n.push(A.x, A.y, A.z); o.idx.push(at + t + w); }
+    }
+  }
+}
+
+/** The river's own stones, round from their journey, where it laid them down with the earth: in the face, and on the heap at its foot. */
+function pebbles(o: Built, L: Line, a: number, b: number): void {
+  const r = mulberry(L.id * 6101 + Math.round(a * 23)), v = new THREE.Vector3(), n = new THREE.Vector3(), turn = new THREE.Matrix4(), e = new THREE.Euler();
+  for (let i = 0, many = Math.round(44 * (b - a)); i < many; i++) {
+    const s = a + r() * (b - a), q = L.at(s), c = L.cut(s, true), low = r() < 0.4, k = low ? c.length - 7 + r() * 5 : 14 + r() ** 0.6 * 17, j = Math.min(c.length - 2, Math.floor(k));
+    if (Math.min(s, L.long - s) < 0.6 || !low && wavy(s / 1.1, c[j][1] * 2.6, L.id + 41) < r() * 0.4 - 0.2) continue; // (in lenses)
+    const u = c[j][0] + (c[j + 1][0] - c[j][0]) * (k - j), y = c[j][1] + (c[j + 1][1] - c[j][1]) * (k - j), size = 0.012 + 0.05 * r() ** 3.2, own = r(), bed = own * 90, at = o.p.length / 3, PEBBLE = PEBBLES[size > 0.026 ? 1 : 0];
+    turn.makeRotationFromEuler(e.set((r() - 0.5) * 0.9, r() * 6.3, (r() - 0.5) * 0.9));
+    const wide = [1, 0.38 + 0.25 * r(), 0.6 + 0.3 * r()], sunk = size * (low ? 0.1 : 0.45 * r());
+    for (let t = 0; t < PEBBLE.count; t++) {
+      v.fromBufferAttribute(PEBBLE, t);
+      const m = size * (1 + 0.5 * wavy(v.x * 1.1 + bed, v.y * 1.1 + v.z * 0.9, 37) - 0.12 * Math.max(Math.abs(v.x), Math.abs(v.y), Math.abs(v.z)));
+      n.set(v.x / wide[0], v.y / wide[1], v.z / wide[2]).normalize().applyMatrix4(turn);
+      v.set(v.x * wide[0], v.y * wide[1], v.z * wide[2]).applyMatrix4(turn).multiplyScalar(m);
+      o.p.push(q.x + q.ox * (u - sunk) + v.x, y + (low ? size * 0.15 : 0) + v.y, q.z + q.oz * (u - sunk) + v.z);
+      o.n.push(n.x, n.y, n.z);
+      o.w.push(CLOD, own, 2 + own, 0.95 - 0.45 * smooth(0.3, -0.7, v.y / size));
+      o.idx.push(at + t);
     }
   }
 }
@@ -226,7 +249,7 @@ function skin(ground: PlantGround, lying: Floor | null): THREE.MeshStandardNodeM
     const seen = ground.colourNode(p.xz).toVar();
     const top = step(0.5, flat).mul(step(broad.g.sub(0.5).mul(0.5).add(0.62), n.y)).toVar(), cls = select(top.greaterThan(0.5), float(0), float(BANK)).toVar();
     // (from above, from the south or from the west, whichever it faces, with a crumbled line between them)
-    const f = abs(n).add(vec3(broad.r, fine.r, broad.b).sub(0.5).mul(0.25)).toVar(), level = step(max(f.x, f.z), f.y).toVar(), east = step(f.z, f.x).toVar();
+    const f = abs(normalize(cross(dx, dy))).add(abs(n)).mul(0.5).add(vec3(broad.r, fine.r, broad.b).sub(0.5).mul(0.25)).toVar(), level = step(max(f.x, f.z), f.y).toVar(), east = step(f.z, f.x).toVar();
     const lay = (q: N) => select(level.greaterThan(0.5), q.xz, vec2(mix(q.x, q.z, east), q.y.negate()));
     const col = seen.toVar(), lean = vec3(0).toVar(), r = float(0.95).toVar();
     if (lying) If(wood.lessThan(0.5), () => {
@@ -243,6 +266,11 @@ function skin(ground: PlantGround, lying: Floor | null): THREE.MeshStandardNodeM
     // a net of roots in the torn edge
     const net = (k: number, lean_: number) => oneMinus(smoothstep(0, 0.045, abs(texture(noiseTexture(), vec2(what.y.mul(k).add(p.y.mul(lean_)), p.y.mul(k * 0.3))).r.sub(0.5))));
     col.assign(mix(col, vec3(0.17, 0.125, 0.085), net(1.1, 0.4).max(net(2.3, -0.8)).mul(smoothstep(0.42, 0.10, deep)).mul(oneMinus(flat)).mul(oneMinus(clod)).mul(0.55)));
+    // a stone keeps to its own colour, with the earth it lay in on it: greys, a few browns, one in ten white
+    const stone = step(1.5, deep).mul(clod).toVar(), which = fract(what.y.mul(17.3)).toVar(), dirt = smoothstep(0.35, 0.62, broad.r.mul(0.4).add(fine.g.mul(0.6)));
+    const bare = mix(mix(vec3(0.17, 0.167, 0.155), vec3(0.34, 0.32, 0.285), fract(what.y.mul(5.7))), vec3(0.24, 0.175, 0.13), step(0.75, which)).toVar();
+    col.assign(mix(col, mix(mix(bare, vec3(0.5, 0.48, 0.44), step(0.92, which)).mul(fine.r.mul(0.5).add(0.75)), col, dirt.mul(0.7)), stone));
+    lean.mulAssign(oneMinus(stone.mul(0.85)));
     // roots are brown, dead wood grey
     col.assign(mix(col, mix(vec3(0.085, 0.06, 0.042), vec3(0.23, 0.205, 0.18), smoothstep(0.35, 0.8, what.y)).mul(fine.b.mul(0.5).add(0.75)), wood));
     // grass as green or as withered as what grows behind it

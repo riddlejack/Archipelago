@@ -19,7 +19,7 @@
 "arctostaphylos-uva-ursi":{"name":"bearberry","latin":"Arctostaphylos uva-ursi","body":"dwarf","look":{"len":[0.055,0.084],"gap":0.039,"aspect":0.5},
 "size":42080,"cover":[0.477,0.521,0.667],"bloom":{"share":0.1,"len":0.018},
 "for":["Arctous *","Vaccinium vitis-idaea","Vaccinium oxycoccos","Cotoneaster microphyllus","Rhododendron nivale","Gaultheria procumbens","Berberis repens","Acaena *"]},
-"artemisia-tridentata":{"name":"big sagebrush","latin":"Artemisia tridentata","body":"sage","look":{"len":[0.098,0.15],"gap":0.07,"aspect":0.5},
+"artemisia-tridentata":{"name":"big sagebrush","latin":"Artemisia tridentata","body":"sage","look":{"len":[0.12,0.19],"gap":0.07,"aspect":0.38},
 "size":57122,"cover":[0.406,0.479],"for":["Artemisia *","Seriphidium *"]},
 "astragalus-gummifer":{"name":"tragacanth","latin":"Astragalus gummifer","body":"cushion","look":{"len":[0.074,0.114],"gap":0.053,"aspect":0.5},
 "size":79362,"cover":[0.434,0.391,0.579],"bloom":{"share":0.16,"len":0.02,"dome":true},

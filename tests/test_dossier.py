@@ -208,6 +208,23 @@ def test_what_stands_further_off_is_told_by_its_foot():
     assert q.form == "jam" and tall == 1.8 and np.allclose(px[0], [.3 * 1600, .55 * 1200], atol=1.5)
 
 
+def test_a_tree_pointed_at_in_a_photo_is_as_tall_as_the_photo_has_it():
+    from photocopy.camera import Camera
+    c = Camera(1600, 1200, x=3.0, y=40.0, z=-2.0, yaw=250.0, pitch=-4.0, f=1270.0)
+    trees = np.zeros((300, 12), np.float32)
+    trees[:, [0, 2]] = np.random.default_rng(4).uniform(-150, 150, (300, 2))
+    trees[:, 3], trees[:, 6:9] = 9, .07
+    said = [dict(plant="Picea engelmannii", top=[.3, .55], away=100, crown=9), dict(plant="Picea engelmannii", top=[.3, .1], away=900), dict(plant="Picea engelmannii", top=[.3, .55]),
+            dict(plant="musk thistle", top=[.51, .69], away=1.8), dict(plant="Picea engelmannii", top=[.3, .55], away=100, photo="another")]
+    held = ["populus-tremuloides"]
+    got, room, wrong = touches.trees_in(said, "mine", c, lambda x, z: np.array([2.0]), trees, held)
+    assert len(got) == 1 and len(wrong) == 2 and got[0, 11] == 1 and "picea" in held[1] and got[0, 4] == 4.5
+    px, _ = c.project(got[0:1, :3] + [[0, got[0, 3], 0]])
+    assert np.allclose(px[0], [.3 * 1600, .55 * 1200], atol=.5)
+    assert np.array_equal(room, np.hypot(trees[:, 0] - got[0, 0], trees[:, 2] - got[0, 2]) < 2.7)
+    assert not [w for w in touches.in_front(said, "mine", c, lambda x, z: np.array([.1]))[1] if "library" in w]
+
+
 def test_a_heap_of_driftwood_put_by_hand_takes_the_place_of_the_bushes_the_laser_met():
     from photocopy import flora, plants
     from photocopy.raster import Grid

@@ -855,13 +855,14 @@ def _favourites(L, p, q, P) -> list:
     room = ndimage.distance_transform_edt(grass) * L.g.cell
     shade = ndimage.gaussian_filter((L.k == surface.FOREST) + L.trunk * 12., 9 / L.g.cell)  # under the odd tree, not in a wood
     good = -3 * np.minimum(shade, 1) + np.exp(-away(L.wet) / 60) + .5 * np.exp(-away(L.way) / 30)
-    for c in P.get("cafe", []) + P.get("restaurant", []):
-        good += np.exp(-np.hypot(L.x - c.geom.x, L.z - c.geom.y) / 60)
     r, k = np.nonzero(grass & (room > 7))
     if not len(r):
         return []
     i = p.rng.permutation(len(r))[:900]
-    i = i[np.argsort(-(good[r[i], k[i]] + p.rng.uniform(0, .5, len(i))))]
+    here = good[r[i], k[i]]
+    for c in P.get("cafe", []) + P.get("restaurant", []):  # (asked of the spots alone: a city has hundreds of them, and a park a million cells)
+        here = here + np.exp(-np.hypot(L.x[r[i], k[i]] - c.geom.x, L.z[r[i], k[i]] - c.geom.y) / 60)
+    i = i[np.argsort(-(here + p.rng.uniform(0, .5, len(i))))]
     at: list = []
     for j in i:
         x, z = float(L.x[r[j], k[j]]), float(L.z[r[j], k[j]])
