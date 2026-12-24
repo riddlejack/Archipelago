@@ -225,7 +225,6 @@ def test_no_tree_grows_through_a_landmark():
 def test_a_wall_of_light_hangs_where_its_part_says():
     import math
     from types import SimpleNamespace as N
-    from photocopy import things
     part = {"is": "screen", "of": "metal", "colour": "#15181a", "size": [6.6, 14.3], "at": [2, .5, 3], "shows": "faces"}
     w = N(data={"touches": [{"thing": "A fountain", "at": "41.0,-87.0", "turn": 90, "why": "", "parts": [part, {**part, "turn": 180}]}]}, frame=N(xz=lambda a, b: (100.0, 50.0)),
           grids=[N(contains=lambda x, z, m: True)], height=lambda x, z: [7.0])
@@ -244,3 +243,15 @@ def test_a_place_may_ask_for_a_world_of_its_own_and_keeps_that_when_it_is_writte
     assert earth.read(earth.write(earth.read(json.dumps(q).encode())).encode())["world"] is True
     with pytest.raises(earth.Refused):
         earth.read(json.dumps({**q, "world": "yes"}).encode())
+
+
+def test_what_was_let_in_stays_though_its_columns_grew(monkeypatch):
+    part = {"is": "column", "of": "stone", "colour": "#b8946a", "order": "corinthian", "wide": 1.5, "tall": 12.9, "at": [0, 0, 0]}
+    raw = json.dumps(good(touches=[{"thing": "Colonnade", "at": "35.1690,-5.2634", "why": "x", "parts": [part] * 3}])).encode()
+    weight = things.measured([part] * 3)[0]
+    monkeypatch.setattr(earth, "HEAVY", weight / 1.1)
+    with pytest.raises(earth.Refused):
+        earth.read(raw)
+    assert earth.kept(raw)["name"]
+    with pytest.raises(earth.Refused):  # and the next one is held to the rule again
+        earth.read(raw)

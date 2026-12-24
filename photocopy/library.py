@@ -45,6 +45,29 @@ PLANTED = dict(
 )
 
 
+# Where the planes of squares and avenues are cut back to their knuckles every winter: a box of latitudes and longitudes, and the share kept so of those
+# no taller than a cut tree stands. France, Switzerland, Spain and northern Italy; the Low Countries and the Rhine; England; San Francisco's Civic Center.
+POLLARD, CUT = "Platanus x hispanica pollard", ((36, 48.9, -9.5, 14, .85), (48.9, 53.5, 1.7, 14, .5), (50, 56, -6, 1.7, .35), (37.70, 37.83, -122.53, -122.35, .85))
+
+
+def pollarded(T: np.ndarray, town: np.ndarray, lat: float, lon: float) -> np.ndarray:
+    """Which planes are pollards: low ones among houses. Neighbours are kept alike, for one gang goes down the whole row."""
+    share = max((s for a, b, c, d, s in CUT if a <= lat < b and c <= lon < d), default=0)
+    return (T[:, 2] > 3.5) & (T[:, 2] < 9.5) & (town > .3) & (_patch(T[:, 0] / 3, T[:, 1] / 3, POLLARD) < 3 * share - 1.5) & (share > 0)
+
+
+# Wild conifers killed by beetles or fire stand on for decades, silver and broken: boxes as above, and their share. In the Rockies the forest survey of the
+# Bighorns counts 6 dead ones an acre over 28 cm thick (fs.usda.gov, for_res_bighorn_nf); the share of all that is, and what it is farther north, are estimates.
+DEAD, KILLED = "Pinus contorta snag", ((35, 60, -125, -103, .08), (55, 71, -168, -50, .03), (58, 71, 4, 180, .02))
+
+
+def dead(T: np.ndarray, kind: np.ndarray, town: np.ndarray, lat: float, lon: float, rng) -> np.ndarray:
+    """Which conifers are standing dead: more here, fewer there, for beetles and fire go from tree to tree."""
+    share = max((s for a, b, c, d, s in KILLED if a <= lat < b and c <= lon < d), default=0)
+    fir = np.isin(kind, [trees.NAMES.index("spruce"), trees.NAMES.index("pine")])
+    return fir & (T[:, 2] > 6) & (T[:, 2] < 32) & (town < .3) & (rng.random(len(T)) < share * np.clip(1 + 1.2 * _patch(T[:, 0], T[:, 1], DEAD), .1, 4))
+
+
 def planted(look: str, lat: float, lon: float) -> dict[str, float]:
     """The species people plant of an outline at a place, in shares."""
     rows = PLANTED.get(look, [])
@@ -100,7 +123,6 @@ def cast(T: np.ndarray, kind: np.ndarray, place: flora.Place, elev: np.ndarray, 
     for b in np.unique(band):
         F = flora.trees(place, b * 100.0)
         for look in np.unique(kind[band == b]):
-            i = np.nonzero((band == b) & (kind == look) & (T[:, 2] >= SAPLING))[0]
             here = {}
             for q, p in enumerate(("land", "river", "town")):
                 for t, share in F[p]:
@@ -108,6 +130,8 @@ def cast(T: np.ndarray, kind: np.ndarray, place: flora.Place, elev: np.ndarray, 
                         here.setdefault(t.latin, [0, 0, 0])[q] += share
             if not here:
                 here = {n: [share] * 3 for n, share in planted(trees.NAMES[look], place.lat, place.lon).items()}
+            low = min([SAPLING, *(.45 * assets()[g[0]]["h"] for t in here if (g := stand_in(t)))])  # (a juniper is grown at three metres)
+            i = np.nonzero((band == b) & (kind == look) & (T[:, 2] >= low))[0]
             if not len(i) or not here:
                 continue
             S = np.array(list(here.values()))
@@ -127,6 +151,10 @@ def cast(T: np.ndarray, kind: np.ndarray, place: flora.Place, elev: np.ndarray, 
             pick = np.argmax(c > rng.random((len(i), 1)) * c[:, -1:], 1)
             for q, t in enumerate(here):
                 every[i[pick == q]] = number.setdefault(t, len(number))
+    if (q := number.get("Platanus x hispanica")) is not None and stand_in(POLLARD) and (low := (every == q) & pollarded(T, town, place.lat, place.lon)).any():
+        every[low] = number.setdefault(POLLARD, len(number))
+    if stand_in(DEAD) and (gone := dead(T, kind, town, place.lat, place.lon, rng) & (every >= 0)).any():
+        every[gone] = number.setdefault(DEAD, len(number))
     names = list(number)
     # what is near counts for more: it is what will be looked at
     sight = 1 / (1 + (np.hypot(T[:, 0], T[:, 1]) / 150) ** 1.5)
@@ -193,7 +221,9 @@ def _patch(x: np.ndarray, z: np.ndarray, name: str) -> np.ndarray:
     return out
 
 
-LEAFY = ("shrub", "broadshrub", "sclero", "broad", "sage", "rabbitbrush", "dwarf", "saltbush", "cushion", "creosote", "protea", "gorse", "broom", "krummholz", "lavender")  # the outlines of low plants (flora_plants.py) that twigs can be put on; the rest are drawn as what they are
+LEAFY = ("shrub", "broadshrub", "sclero", "broad", "sage", "rabbitbrush", "dwarf", "saltbush", "cushion", "creosote", "protea", "gorse", "broom", "krummholz", "lavender", "fern", "bracken")  # the outlines of low plants (flora_plants.py) that twigs can be put on; the rest are drawn as what they are
+
+STRICT = LEAFY[LEAFY.index("protea"):]  # and those of them that only their own twigs suit: a hakea is no protea because its leaves are like one's
 
 
 @functools.lru_cache(1)
@@ -208,7 +238,7 @@ def twigs(latin: str, form: str) -> str | None:
     """Whose twigs a low plant wears: its own, its nearest kin's, or None if its outline isn't a leafy bush's or nothing here is like it."""
     if form not in LEAFY:
         return None
-    kin = [(99 if a["latin"] == latin else len(p.replace("*", "")), k) for k, a in brush().items() for p in (a["latin"], *a["for"]) if fnmatchcase(latin, p)]
+    kin = [(99 if a["latin"] == latin else len(p.replace("*", "")), k) for k, a in brush().items() if a["body"] == form or not {a["body"], form} & set(STRICT) for p in (a["latin"], *a["for"]) if fnmatchcase(latin, p)]
     return max(kin)[1] if kin else None
 
 
@@ -552,7 +582,10 @@ def _leaves(s: dict, rng, most: int, back=None, fruit=False) -> tuple[dict, dict
         tint[bloom] = np.clip(.8 + .2 * k["tone"][m][i], 0, 1)[bloom][:, None]
         if still:  # its three lengths are one leaflet, which bows: they share their lean where they meet, and each has a joint of its own halfway
             by = lambda q: q.reshape(-1, 3, *q.shape[1:])
-            lean, run = by(nn), by(x / L)
+            lean, run, Z = by(nn), by(x / L), np.repeat(by(z)[:, :, None], 2, 2)
+            Z[:, 1:, 0] = Z[:, :-1, 1] = Z[:, 1:, 0] + Z[:, :-1, 1]  # and fold alike there, or a crack opens
+            Z = Z.reshape(-1, 2, 1, 3) / np.linalg.norm(Z.reshape(-1, 2, 1, 3), axis=3, keepdims=True)
+            v += ((Z - z[:, None, None]) * (np.array([1, 0, 1])[:, None] * fold[:, None, None])).reshape(-1, 6, 3)
             lean[:, 1:, :3] = lean[:, :-1, 3:] = lean[:, 1:, :3] + lean[:, :-1, 3:]
             nn = lean.reshape(nn.shape) / np.maximum(np.linalg.norm(lean, axis=3), 1e-9).reshape(len(nn), 6, 1)
             ends = np.concatenate([run[:, :1], run[:, :-1] + run[:, 1:], run[:, -1:]], 1)

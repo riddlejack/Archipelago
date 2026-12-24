@@ -451,6 +451,14 @@ def test_the_grass_cut_out_with_a_fence_stays_behind_and_the_rail_stands():
     image[380:460, 100:800] = (120, 128, 70)
     got = unfold._browsed(alpha, dict(camera=c, leafy=leafy * 0, flat=np.zeros(q.shape, bool)), q, world, image)
     assert (got[340:344, 100:800] > 0).all() and not got[384:456, 110:790].any()
+    # through a windscreen it is hardly green at all: a scrap of it at the foot of a log goes with the log
+    image[:], leafy[:], q[:], alpha[:] = (120, 118, 112), 0, 0, 0
+    q[190:204, 100:130] = q[60:74, 200:230] = 1 / 8  # the scrap, and a sign above
+    alpha[380:408, 200:260] = alpha[120:148, 400:460] = 255
+    log = np.zeros(q.shape, bool)
+    log[100:200, 92:101] = log[50:61, 150:260] = True
+    got = unfold._browsed(alpha, dict(camera=c, leafy=leafy, flat=np.zeros(q.shape, bool)), q, world, image, by=log)
+    assert not got[380:408].any() and (got[124:144, 404:456] > 0).all()
 
 
 def test_a_bush_cut_out_with_the_gate_it_stands_at_is_still_a_bush_and_says_how_green_it_is():
