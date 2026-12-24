@@ -78,8 +78,12 @@ class Grove:
 
 def _tubes(S: dict, limbs: int, sides: int, skip: int, metres: float | None):
     """Trunk and limbs. `metres` of bark to a picture, or None where the tree knows it itself (photographed bark)."""
-    P, N, U, T, at = [], [], [], [], 0
+    P, N, U, T, at, bole = [], [], [], [], 0, None
     for j, t in enumerate(S["tubes"][: limbs + 1]):
+        joins = bole is not None and t["thick"][0] > .03 and bool((library._off(bole, t["line"])[0] < 1.6 * t["thick"]).any())
+        if joins:  # closer rings where it comes out of the trunk
+            s = np.linspace(0, len(t["line"]) - 1, 4 * (len(t["line"]) - 1) + 1)
+            t = t | {a: library._curve(t[a], s) for a in ("line", "along", "side")} | {a: np.interp(s, np.arange(len(t[a])), t[a]) for a in ("thick", "run")}
         k, step = (sides, skip) if j == 0 else (int(np.clip(t["thick"].max() * 90, 3, max(3, sides // 2))), max(1, skip))
         i = np.unique(np.append(np.arange(0, len(t["line"]), step), len(t["line"]) - 1))
         d, a = t["along"][i], t["side"][i]
@@ -98,8 +102,15 @@ def _tubes(S: dict, limbs: int, sides: int, skip: int, metres: float | None):
             swell = 1 + deep * sum(m * np.cos(c) for m, w, c in waves) + plate * pc**6
             r, across = r * swell, np.cross(d[:, None], ring)
             n = ring + across * ((deep * sum(m * w * np.sin(c) for m, w, c in waves) + plate * pc**5 * np.sin(pq) * 6 * (5 + np.cos(2 * q[None]))) / np.maximum(swell, .4))[..., None]
+        p = t["line"][i][:, None] + ring * r[..., None]
+        if j == 0:
+            if sides >= 12:  # near enough to be looked at
+                bole = (t["line"][i], a, b, r, t["run"][i])
+            n = n - d[:, None] * np.clip(np.gradient(r, np.maximum.accumulate(t["run"][i] + np.arange(len(i)) * 1e-6), axis=0), -3, 3)[..., None]  # it faces up where it narrows
             n = n / np.linalg.norm(n, axis=2, keepdims=True)
-        P.append((t["line"][i][:, None] + ring * r[..., None]).reshape(-1, 3))
+        elif joins:
+            p, n, _ = library._fillet(bole, p, n, ring, t["thick"][i])
+        P.append(p.reshape(-1, 3))
         N.append(n.reshape(-1, 3))
         round_, up = (t["turns"], -t["run"][i]) if metres is None else (1 if j == 0 else .5, t["run"][i] / metres)
         U.append(np.stack(np.broadcast_arrays(np.arange(k + 1)[None] / k * round_, up[:, None]), -1).reshape(-1, 2))

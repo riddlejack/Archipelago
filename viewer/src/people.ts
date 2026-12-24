@@ -71,7 +71,7 @@ const CAST_WELL = 16;
 const LIGHT = PEOPLE_FULL ? Infinity : 6, SECOND = PEOPLE_FULL ? 84 : 160;
 
 interface Level { mesh: THREE.Mesh; geo: THREE.InstancedBufferGeometry; a: Float32Array; b: Float32Array; c: Float32Array; t: Float32Array; at: THREE.InstancedBufferAttribute[]; n: number; cast: number }
-interface Known { who: Person; /** what was asked of them, by which they are dressed again when the weather is another */ seed: number; ask: Wish; row: number; arm: ArmStyle; idle: IdleStyle; walk: number; key: string; stays?: boolean; /** as they are in the rain, and how hard it has to fall for that */ wet: boolean; opens: number }
+interface Known { who: Person; /** what was asked of them, by which they are dressed again when the weather is another */ seed: number; ask: Wish; row: number; arm: ArmStyle; idle: IdleStyle; walk: number; key: string; asked: Asked; stays?: boolean; /** as they are in the rain, and how hard it has to fall for that */ wet: boolean; opens: number }
 /** More people in their far shape than the street has, written by whoever asked for them (throng.ts). */
 export interface Crowd { a: Float32Array; b: Float32Array; c: Float32Array; draw(n: number): void }
 /** Where in a row (person-dress.ts) the numbers of shapes stand, and which set each is from. */
@@ -87,6 +87,13 @@ const LOOKS = /^(sit|sitFold|sitLapW?|sitRestW?|sitTurnW?|sitKnees|sitCross|clas
 /** whom an unchanging person turned out to be */
 const FOUND = Symbol('known');
 type Marked = PersonAt & { [FOUND]?: Known };
+/** What decides, beside the seed, who somebody is: all that goes into the key they are known by. */
+const ASKED = ['female', 'child', 'look', 'free', 'kin', 'wear', 'cover', 'clan', 'nth', 'blood', 'age', 'kit', 'crash', 'strap', 'laid'] as const;
+type Asked = Pick<PersonAt, (typeof ASKED)[number]>;
+const asked = ({ female, child, look, free, kin, wear, cover, clan, nth, blood, age, kit, crash, strap, laid }: PersonAt): Asked => ({ female, child, look, free, kin, wear, cover, clan, nth, blood, age, kit, crash, strap, laid });
+/** Whether that is the same as before; written out, for it is asked some thousand times in a frame. */
+const alike = (a: Asked, p: PersonAt): boolean => a.nth === p.nth && a.clan === p.clan && a.female === p.female && a.child === p.child && a.look === p.look && a.free === p.free && a.kin === p.kin && a.wear === p.wear && a.cover === p.cover
+  && a.blood === p.blood && a.age === p.age && a.kit === p.kit && a.crash === p.crash && a.strap === p.strap && a.laid === p.laid;
 
 const smooth = (a: number, b: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
@@ -254,19 +261,24 @@ export class People {
   /** the shapes for those far off, whose umbrellas come last in them and are left out while it is dry; and how much comes before those */
   private readonly brollies: { geo: THREE.BufferGeometry; dry: number }[] = [];
 
+  private readonly seeds = new Map<number, Known>();
   private know(p: PersonAt, hard = this.rain.value as number): Known {
     const found = (p as Marked)[FOUND];
     if (found && p.same && this.rows[found.row] === found && found.wet === hard > found.opens) return found;
+    // whoever had this seed last is nearly always who is meant, and in the rain it hangs on what their hands do too
+    const last = this.seeds.get(p.seed);
+    if (last && !last.wet && this.rows[last.row] === last && hard <= last.opens && alike(last.asked, p)) { if (p.same) (p as Marked)[FOUND] = last; return last; }
     const at = opens(p.seed), wet = hard > at;
     const key = `${p.seed}|${p.female ?? ''}|${p.child ?? ''}|${p.look ?? ''}|${p.free ?? ''}|${p.kin ?? ''}|${p.wear ?? ''}|${p.cover ?? ''}|${p.clan ?? ''}|${p.nth ?? ''}|${p.blood ?? ''}|${p.age ?? ''}|${p.kit ?? ''}|${p.crash ?? ''}|${p.strap ?? ''}|${p.laid ?? ''}${wet ? `|wet${p.brolly ?? ''}${this.busy(p) ? 'b' : ''}` : ''}`;
     let k = this.known.get(key);
-    if (k) { if (p.same) (p as Marked)[FOUND] = k; return k; }
+    if (k) { this.seeds.set(p.seed, k); if (p.same) (p as Marked)[FOUND] = k; return k; }
     const ask: Wish = { female: p.female, child: p.child, look: p.look, free: p.free, kin: p.kin, wear: p.wear, cover: p.cover, clan: p.clan, nth: p.nth, blood: p.blood, age: p.age, kit: p.kit, crash: p.crash, strap: p.strap, laid: this.shapes.robed ? p.laid : undefined, ...(wet ? { rain: true, brolly: this.busy(p) ? false : p.brolly } : {}) }, who = this.dress(p.seed, ask, this.place);
     for (let n = 0; n < MOST && this.rows[this.last % MOST]?.stays; n++) this.last++;
     const row = this.last++ % MOST, gone = this.rows[row];
     // the longest known makes room
-    if (gone) this.known.delete(gone.key);
-    this.known.set(key, (k = { who, seed: p.seed, ask, row, ...this.manner(who, ask), key, wet, opens: at }));
+    if (gone) { this.known.delete(gone.key); if (this.seeds.get(gone.seed) === gone) this.seeds.delete(gone.seed); }
+    this.known.set(key, (k = { who, seed: p.seed, ask, row, ...this.manner(who, ask), key, asked: asked(p), wet, opens: at }));
+    this.seeds.set(p.seed, k);
     this.enter(k);
     this.rows[row] = k;
     if (p.same) (p as Marked)[FOUND] = k;
@@ -397,10 +409,20 @@ export class People {
 
   /** Writes one person into a level's row. */
   private put(L: Pick<Level, 'a' | 'b' | 'c'> & { t?: Float32Array }, i: number, p: PersonAt, time: number, shade = false): void {
-    const k = this.know(p), s = (p.height ?? k.who.height) / TALL, o = i * 4, sex = k.who.female || k.who.child ? HANDS.length : 0, at = this.frame(p, k, s, time);
+    const o = i * 4, { row } = this;
+    if (this.laid !== p) { this.lay(p, time); this.laid = p; }
     L.a[o] = p.x; L.a[o + 1] = p.y; L.a[o + 2] = p.z; L.a[o + 3] = p.yaw;
     if (L.t) { const t = i * 3, lean = p.tilt; L.t[t] = lean ? lean[0] : 0; L.t[t + 1] = lean ? lean[1] : 0; L.t[t + 2] = lean ? 1 : 0; }
-    L.b[o] = at[0]; L.b[o + 1] = at[1]; L.b[o + 2] = at[2]; L.b[o + 3] = s;
+    L.b[o] = row[0]; L.b[o + 1] = row[1]; L.b[o + 2] = row[2]; L.b[o + 3] = row[3];
+    L.c[o] = row[4]; L.c[o + 1] = row[5] + (shade ? 2048 : 0); L.c[o + 2] = row[6]; L.c[o + 3] = row[7];
+  }
+  /** what was last written, and of whom: most are written two to four times, for the eye and for each of the sun's maps */
+  private readonly row = new Float64Array(8);
+  private laid: PersonAt | null = null;
+  /** Works out what is written of somebody: their pose, their clothes, and what their hands and head do. */
+  private lay(p: PersonAt, time: number): void {
+    const { row } = this, k = this.know(p), s = (p.height ?? k.who.height) / TALL, sex = k.who.female || k.who.child ? HANDS.length : 0, at = this.frame(p, k, s, time);
+    row[0] = at[0]; row[1] = at[1]; row[2] = at[2]; row[3] = s;
     let left: number, right: number;
     const doing = p.act && this.acts(p.act, k), talks = doing ? /talk/i.test(doing) : p.speed < 0.1 && k.idle === 'talk';
     if (doing) {
@@ -412,7 +434,7 @@ export class People {
       const goes = p.speed > 0.23, phone = goes ? k.arm === 'phone' : k.idle === 'phone' || k.idle === 'photo', strap = goes ? k.arm === 'strap' : k.idle === 'strap', bag = k.who.prop === 'handbag' || k.who.prop === 'shopping';
       left = strap ? 2 : 0; right = phone ? 1 : bag ? 2 : 0;
     }
-    L.c[o] = k.row; L.c[o + 1] = sex + left + (sex + right) * 32 + (talks ? 1024 : 0) + (shade ? 2048 : 0) + 4096 * (p.glance ?? (doing ? (LOOKS.test(doing) ? 2 : 0) : p.speed > 0.23 ? 1 : right === 1 || talks ? 0 : 2) + 4 * (p.seed & 255)) + 4194304 * (p.thick ?? 0); L.c[o + 2] = at[3]; L.c[o + 3] = at[4];
+    row[4] = k.row; row[5] = sex + left + (sex + right) * 32 + (talks ? 1024 : 0) + 4096 * (p.glance ?? (doing ? (LOOKS.test(doing) ? 2 : 0) : p.speed > 0.23 ? 1 : right === 1 || talks ? 0 : 2) + 4 * (p.seed & 255)) + 4194304 * (p.thick ?? 0); row[6] = at[3]; row[7] = at[4];
   }
 
   /** Somebody who is to keep their row for good, as they are or as they will be in the rain; which one it is. */
@@ -441,11 +463,12 @@ export class People {
     } };
   }
   /** Writes one of a crowd. */
-  write(a: Float32Array, b: Float32Array, c: Float32Array, i: number, p: PersonAt, time: number): void { this.put({ a, b, c }, i, p, time); }
+  write(a: Float32Array, b: Float32Array, c: Float32Array, i: number, p: PersonAt, time: number): void { this.laid = null; this.put({ a, b, c }, i, p, time); }
 
   private readonly close: number[] = [];
   update(camera: THREE.PerspectiveCamera, time: number): void {
     this.clock.value = time;
+    this.laid = null;
     this.changing(3);
     this.shapes.more();
     const e = camera.position, zoom = Math.tan((25 * Math.PI) / 180) / Math.tan((camera.fov * Math.PI) / 360);

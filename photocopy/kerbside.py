@@ -36,6 +36,8 @@ def _s(**share) -> dict:
     return {NAMES.index(k): v for k, v in share.items()}
 
 
+TENDER = np.isin(np.arange(len(NAMES)), (PALM, ORANGE, OLIVE, JACARANDA, FIG, TROPICAL, EUCALYPTUS))  # what hard frost kills
+
 # What lines the streets, in shares, from town tree registers and what such streets are known for.
 _LIMES = _s(lime=.36, oak=.34, plane=.09, locust=.08, aspen=.06, cherry=.07)
 _NORTH = _s(lime=.38, oak=.24, aspen=.22, cherry=.12, elm=.04)
@@ -62,16 +64,18 @@ STREETS = {
 }
 
 
-def planted(cc: str | None, lat: float, lon: float, town: np.ndarray) -> np.ndarray:
-    """The share of each species along streets in a country; where no table has it, what grows in its towns with the usual planted ones added."""
+def planted(cc: str | None, lat: float, lon: float, town: np.ndarray, up: float = 0.0) -> np.ndarray:
+    """The share of each species along streets in a country; where no table has it, what grows in its towns with the usual planted ones added.
+    `up`, metres above the sea: 150 of them make a town as cool as one a degree further from the equator, and frost takes its palms."""
     a, q = abs(lat), STREETS.get(cc)
+    cool = a + max(up - 300, 0) / 150
     if cc == "US":
         if lon < -115:
             q = _s(plane=.20, fig=.18, ginkgo=.12, cherry=.12, palm=.12, jacaranda=.08, elm=.08, eucalyptus=.05, locust=.05) if lat < 39 else _s(oak=.36, cherry=.26, locust=.12, plane=.10, lime=.10, ginkgo=.06)
         elif lat < 31:
             q = _s(oak=.42, palm=.34, fig=.12, jacaranda=.06, cherry=.06) if lat < 28.5 else _s(oak=.68, palm=.16, cherry=.16)
         elif lon < -100:
-            q = _s(locust=.34, oak=.26, elm=.14, cottonwood=.10, cherry=.16) if lat > 36 else _s(locust=.42, palm=.24, elm=.18, olive=.16)
+            q = _s(locust=.34, oak=.26, elm=.14, cottonwood=.10, cherry=.16) if cool > 36 else _s(locust=.42, palm=.24, elm=.18, olive=.16)
         else:
             q = _s(plane=.18, locust=.17, oak=.29, cherry=.14, lime=.08, elm=.08, ginkgo=.06) if lat > 36.5 else _s(oak=.55, cherry=.22, elm=.15, ginkgo=.08)
     elif cc == "CA":
@@ -98,6 +102,8 @@ def planted(cc: str | None, lat: float, lon: float, town: np.ndarray) -> np.ndar
     else:
         for k, v in q.items():
             w[k] = v
+    if cool > 45 > a and w[~TENDER].sum() > 0:
+        w[TENDER] = 0
     return w / w.sum()
 
 
@@ -235,6 +241,9 @@ def line_up(T: np.ndarray, roads: list, hard, pick: np.ndarray, share: np.ndarra
                 h = min(size[0][i] if kind[i] >= 0 else SHAPE[k, 0] * .7 * np.exp(rng.normal(0, .2)), 14)
             if np.isnan(r):
                 r = h * SHAPE[k, 1]
+            if on and on[1] < roads[on[0]][1] + 4 and h < 7 and k not in (PALM, CYPRESS):  # a young one behind a kerb is pruned slim, or nobody gets past it
+                h = max(h, 4.8)
+                r = min(r, .3 * h)
             if on and on[1] < roads[on[0]][1] + .5:
                 x, z = behind(x, z, on[0], roads[on[0]][1], 0)
             if free(x, z, 2.2):
@@ -258,7 +267,7 @@ def line_up(T: np.ndarray, roads: list, hard, pick: np.ndarray, share: np.ndarra
             k = pick[seg[a]] if rng.random() < .88 else rng.choice(len(NAMES), p=others / others.sum())
             if h > SHAPE[k, 0] * 1.5:  # taller than its kind gets: it is another kind
                 k = max(np.flatnonzero(others), key=lambda q: others[q] * (SHAPE[q, 0] * 1.4 > h) + 1e-3 * SHAPE[q, 0])
-            out.append((x, z, min(h, 22), min(max(c, .22 * h), 6.5), k))
+            out.append((x, z, min(h, 22), min(max(c, .22 * h), 6.5 if h > 7 else .32 * h), k))
     if not out:
         return T[keep]
     out = np.array(out, T.dtype if len(T) else np.float32)

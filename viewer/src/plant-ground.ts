@@ -76,7 +76,8 @@ export class PlantGround {
       const v = low ? low[k] : 0;
       f[k * 4] = ((Math.min(OUT, Math.max(-IN, this.water[k])) + IN) / (IN + OUT)) * 255;
       const i = k % M, j = (k - i) / M;
-      f[k * 4 + 1] = v === BUILT || v === DUG || this.beach(this.x0 + (i + 0.5) * this.cell, this.z0 + (j + 0.5) * this.cell) ? 0 : 255;
+      const x = this.x0 + (i + 0.5) * this.cell, z = this.z0 + (j + 0.5) * this.cell;
+      f[k * 4 + 1] = v === BUILT || v === DUG || this.beach(x, z) || (this.water[k] > -10 && this.water[k] < 2 && this.quay(x, z)) ? 0 : 255;
       f[k * 4 + 2] = v === CUT || (v === BUILT && low && trimmed(low, i, j, M)) ? 255 : 0;
       f[k * 4 + 3] = fed ? fed[k] : 0;
     }
@@ -124,6 +125,17 @@ export class PlantGround {
     for (let i = 0; i < 8; i++) { const r = 2.5 + 3 * (i % 2), a = i * 0.785, k = this.classAt(x + Math.cos(a) * r, z + Math.sin(a) * r); if (k === 3 || k === 4) return false; }
     const e = this.edge[this.at(x, z)];
     return this.height(x, z) < this.ring.height(this.x0 + ((e % M) + 0.5) * this.cell, this.z0 + (Math.floor(e / M) + 0.5) * this.cell) + 3.6;
+  }
+
+  /** Is this the foot of a town's quay: a slow river's bed with paving close over it? What lay there has been dredged, or built upon. A torrent keeps its stones, path or no path. */
+  quay(x: number, z: number): boolean {
+    if (this.classAt(x, z) !== BED) return false;
+    const y = this.height(x, z) + 0.3;
+    for (let i = 0, n = 0; i < 24; i++) { // round and outward by turns that never fall in line
+      const r = 1.5 + 0.6 * i, a = i * 2.4, u = x + Math.cos(a) * r, v = z + Math.sin(a) * r;
+      if (this.classAt(u, v) === PAVING && this.height(u, v) > y && ++n > 1) return this.runs(x, z) < 0.8;
+    }
+    return false;
   }
 
   /** Is there any ground here that a river's bar could be of? */

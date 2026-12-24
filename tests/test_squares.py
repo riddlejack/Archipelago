@@ -18,10 +18,10 @@ def _town(turn=.3):
 
 def _world(t):
     f = SimpleNamespace(geom=t.square, props={"class": "plaza"})
-    kerb = np.zeros((1, 11), np.float32)
-    kerb[0, :2], kerb[0, 10] = (0, 21), .14
+    kerb = np.zeros((41, 11), np.float32)
+    kerb[:, 0], kerb[:, 1], kerb[:, 3], kerb[:, 4], kerb[:, 10] = np.linspace(-20, 20, 41), 17, 1, .3, .14
     notes = []
-    return SimpleNamespace(data={"near": {"land_use": [f]}, "kerbs": kerb, "laid": []}, note=lambda *a: notes.append(a))
+    return SimpleNamespace(data={"near": {"land_use": [f]}, "kerbs": kerb, "kerb_runs": [[0, 41]], "laid": []}, note=lambda *a: notes.append(a))
 
 
 def test_a_square_is_covered_once_and_runs_with_its_longest_front():
@@ -37,7 +37,25 @@ def test_a_square_is_covered_once_and_runs_with_its_longest_front():
     way, _ = squares.heading(found[0][0], (shapely.STRtree(np.asarray(t.houses, object)), np.asarray(t.houses, object)))
     assert abs(math.remainder(way - .3, math.pi)) < .02
     # it rises to the kerb beside the street and lies low far from it
-    assert p[np.argmin(np.hypot(p[:, 0], p[:, 1] - 21)), 2] > .13 and p[np.argmin(p[:, 1]), 2] < .02
+    assert p[np.argmin(np.hypot(p[:, 0], p[:, 1] - 17)), 2] > .13 and p[np.argmin(p[:, 1]), 2] < .02
+
+
+def test_a_pinhole_in_a_square_is_paved_over_and_a_garden_in_it_is_not():
+    t = _town()
+    booth, court = shapely.box(-9, -1, -7.4, .6), shapely.box(2, 2, 7, 7)
+    t.square = t.square.difference(shapely.union_all([booth, court]))
+    plan = SimpleNamespace(asphalt=shapely.box(-50, 17, 50, 30), houses=t.houses, box=shapely.box(-100, -100, 100, 100))
+    laid = shapely.union_all([g for g, _ in squares.find(_world(t), plan, {}, lambda place: 3)])
+    assert laid.contains(booth.buffer(.1)) and laid.intersection(court).area < .01
+
+
+def test_a_yards_open_side_comes_down_to_the_ground():
+    w = _world(_town())
+    yard, house = shapely.box(-6, 9, 6, 16.95), shapely.box(-6, 4, 6, 9)
+    squares.lay(w, [house], [(yard, 3)], lambda *_: (.1, .1, .1), .14)
+    p = w.data["squares"][0]
+    side, kerb, wall = np.abs(np.abs(p[:, 0]) - 6) < .01, p[:, 1] > 16.9, p[:, 1] < 9.01
+    assert (p[side & ~kerb & ~wall, 2] < .02).all() and (p[~side, 2] > .1).all() and (p[kerb, 2] > .1).all()
 
 
 def test_a_terrace_the_map_forgot_is_traced_and_its_weeds_are_pulled():

@@ -125,3 +125,9 @@ def test_pines_and_spruces_stand_in_gardens_and_not_in_a_pavement():
     only = {"trees": {"library": lib, "kinds": [dict(kind=64, where="street", share=1.0)]}}
     kits._pits(only)
     assert len(only["trees"]["kinds"]) == 1
+
+
+def test_a_small_american_town_has_a_main_street_of_shops():
+    """Wall to wall, of brick; the same village anywhere else has only its houses along the road."""
+    shops = lambda main: [f for f in kits.Town("country", np.random.default_rng(3), main).lay()["building"] if f.props["class"] == "retail"]
+    assert len(shops(True)) > 8 and not shops(False)

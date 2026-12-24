@@ -25,11 +25,17 @@ RAILS = {"rail", "standard_gauge", "narrow_gauge", "light_rail", "tram", "subway
 OLD = {"france", "italy", "iberia", "britain", "low", "germany", "alps", "east_europe", "balkans", "greece", "levant", "caucasus", "north"}
 
 # name, country: what it is. spans are the openings between abutments; tower is metres over the deck; paint is the colour of its metal
+# bridges that people walk over for their own sake, so that they are full where another of their length is nearly empty (walks.ts)
+SIGHTS = re.compile(r"golden gate|brooklyn bridge|^tower bridge|westminster bridge|millennium (foot)?bridge|clifton suspension|pulteney bridge|carrick-a-rede|ha.?penny|sydney harbour|galata"
+                    r"|kar(l[ůu]v most|lsbr[üu]cke)|charles bridge|ponte (vecchio|di rialto|dell.accademia|dei sospiri|sant.angelo|(de )?(dom|d\.?) lu[íi]s)|sz[ée]chenyi|szabads[áa]g h[íi]d"
+                    r"|pont (des arts|neuf|alexandre|du gard|saint-b[ée]n[ée]zet)|stari most|kapellbr[üu]cke|hohenzollernbr[üu]cke|alte br[üu]cke|magere brug|puente (nuevo|romano)|錦帯橋|渡月橋|howrah")
+
+
 FAMOUS: list[tuple[str, str, dict]] = [
     (r"galata (bridge|k[öo]pr)", "TR", dict(kind="beam", build="galata", half=21.0, layout="galata", road=(-14.3, 14.3), paint="#8fb9c6")),
     (r"golden gate bridge", "US", dict(kind="suspension", tower=150, main=1280, side=343, deck=77, towers="deco", planes=(13.72,), truss=(-8.0, -.4), panel=7.62, every=15.24, cable=.92, near=3.0, fender=True, lamps=True, layout="goldengate", half=13.7, road=(-9.4, 9.4), paint="#863227", cables="#a4493a", stone="#a8a296")),
     (r"brooklyn bridge", "US", dict(kind="suspension", tower=48, main=486, deck=43, side=284, towers="stone", stays="#8f8778", planes=(13.2, 3.1), panel=2.29, every=2.29, cable=.40, near=6.0, land=4.5, prom=4.3, gate=(19.5, 8.1, 1.9, 10.4), lean=(15.8, .95), layout="brooklyn", road=(-12.8, 12.8), paint="#8a7765", cables="#b3a792", ropes="#8f8475", stone="#898378", course=.68, flag=True, timber="#78746d")),
-    (r"manhattan bridge", "US", dict(kind="suspension", tower=62, main=448, side=221, deck=45, towers="lattice", planes=(14.6, 6.1), half=18.1, layout="manhattan", road=(-13.9, 13.9), truss=(-1.2, 6.2), panel=5.5, web="warren", every=5.5, upper=6.1, cable=.54, near=9.0, land=7.5, paint="#61798a")),
+    (r"manhattan bridge", "US", dict(kind="suspension", tower=53, main=448, side=221, deck=45, towers="lattice", planes=(14.6, 6.1), half=18.1, layout="manhattan", road=(-13.9, 13.9), truss=(-1.2, 6.2), panel=5.5, web="warren", every=5.5, upper=6.1, cable=.54, near=9.0, land=7.5, paint="#61798a", cables="#c3c6c0", ropes="#a3abab")),
     (r"williamsburg bridge", "US", dict(kind="suspension", tower=60, main=488, side=182, paint="#7b5c55")),
     (r"george washington bridge", "US", dict(kind="suspension", tower=118, main=1067, side=190, deck=69, paint="#8f979b")),
     (r"verrazz?ano", "US", dict(kind="suspension", tower=140, main=1298, side=370, deck=74, paint="#8f979b")),
@@ -1024,6 +1030,8 @@ def pack(w) -> list[dict]:
         a = np.column_stack([b.c[:, 0], b.y, b.c[:, 1], b.half])
         k = _thin(a)
         out.append(dict(p=np.round(a[k], 2).ravel().tolist(), road=[round(q, 2) for q in b.road] if b.road and not b.rail else None))
+        if SIGHTS.search((b.name or "").lower()):
+            out[-1]["sight"] = True
         if across := lanes.strips_of(b, w):
             out[-1]["strips"] = [[round(float(q[0]), 2), round(float(q[1]), 2), round(float(q[2] or 0), 2), q[3], *q[4]] for q in across]
         if (row := lanes.famous(b, w)) and row["barred"]:

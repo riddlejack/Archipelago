@@ -381,6 +381,49 @@ def keep(j, M, poly, y0, y1, look, cap=None):
                     o.opening(M, a, d, L / 2, 0.32 if k % 2 else 0.6, g + 3.4 + k * 4.5, g + 4.9 + k * 4.5, 2, frame=0.12, proud=0.06)
 
 
+def _pepperpot(j, M, m):
+    """The leaded cap on a turret: a low drum, a dome drawn up at its foot, a ball and a vane."""
+    c, y = (m.poly.centroid.x, m.poly.centroid.y), m.eave
+    r = min(math.sqrt(m.poly.area / math.pi) * .92, 2.9)
+    h = r * 1.05
+    curve = [(r * math.cos(t) ** .8, y + .5 + h * math.sin(t)) for t in np.linspace(0, 1.35, 7 if j.near else 4)]
+    o.lathe(M, c, [(r, y - .3), (r, y + .35), (r * 1.08, y + .4), (r * 1.08, y + .5), *curve, (.12, y + .7 + h), (.1, y + 1.5 + h)], o.sides_for(r, j.near), o.SHEET, crease=.5)
+    o.vane(M, c, y + 1.4 + h, 1.9)
+
+
+def _great_tower(j, M, m, turrets, look):
+    """A Norman keep: sheer stone between flat buttresses, few round-headed windows one above another, battlements."""
+    P, g, y1 = ms.corners(m.poly.simplify(.3)), j.ground, m.eave
+    H = y1 - g
+    M.level([tuple(p) for p in P], y1, LEVEL)
+    o.battlements(M, P, y1, h=1.3, step=2.1, fine=True, proud=.12)
+    floors = max(2, round(H / 6.2))
+    for i in range(len(P)):
+        a, b = P[i], P[(i + 1) % len(P)]
+        L = math.hypot(*(b - a))
+        if L < .2:
+            continue
+        d = (b - a) / L
+        M.upright(a, b, m.foot, y1, y1, BLANK)
+        if L < 7:
+            continue
+        o.strip(M, a, d, L / 2, L, m.foot, g + 1.6, .35, BLANK)  # the battered foot
+        n = max(2, round(L / 5.4))
+        clear = lambda u, w: not any(t.intersects(shapely.LineString([a + d * (u - w), a + d * (u + w)])) for t in turrets)
+        for k in range(n + 1):
+            u = float(np.clip(k * L / n, .75, L - .75))
+            if clear(u, .7):
+                o.strip(M, a, d, u, 1.3, g + 1.6, y1 - .9, .24, BLANK)
+        for k in range(n):
+            u = (k + .5) * L / n
+            if not clear(u, 1.0):
+                continue
+            for q in range(floors):
+                w, h = (.35, 1.3) if q == 0 else (1.25, 2.3)
+                y = g + (q + .42) * H / floors
+                o.opening(M, a, d, u, w, y, y + h, 2, frame=.3 if q else .12, proud=.1)
+
+
 def castle(j, M, look, rng):
     """Curtain walls round the outline with battlements, towers at the corners, and a keep over them."""
     parts = j.tags.get("parts")
@@ -391,7 +434,20 @@ def castle(j, M, look, rng):
         return None if not near else _measured_castle(j, M, look, rng)
     if parts:
         T = [m for m in ms.from_parts(j, parts, j.height) if m.role not in ("pole", "column")]
+        turrets = [m for m in T if 6 < m.poly.area < 90 and m.foot < g + 1]
         for m in T:
+            small = m.poly.area < 90
+            if small and m.foot > g + 5 and any(t.poly.intersects(m.poly) for t in turrets):
+                _pepperpot(j, M, m)
+                continue
+            if small and m in turrets and m.eave - g > 12:
+                keep(j, M, m.poly, m.foot, m.eave, look)
+                if not any(t is not m and t.foot > g + 5 and t.poly.area < 90 and t.poly.intersects(m.poly) for t in T):
+                    _pepperpot(j, M, m)
+                continue
+            if m.poly.area > 200 and m.kind == roofs.FLAT and m.foot < g + 1 and m.eave - g > 10 and near:
+                _great_tower(j, M, m, [t.poly.buffer(.7) for t in turrets], look)
+                continue
             if m.role == "tower" or m.kind == roofs.FLAT and not m.cap:
                 keep(j, M, m.poly, m.foot, m.eave, look, cap="cone" if m.cap == "cone" else None)
             else:

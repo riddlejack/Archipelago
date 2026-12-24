@@ -9,7 +9,9 @@ no kin either, the viewer grows it from its outline, as it did for all of them o
 from __future__ import annotations
 
 import functools
+import hashlib
 import json
+import os
 import re
 from fnmatch import fnmatchcase
 from pathlib import Path
@@ -17,7 +19,7 @@ from pathlib import Path
 import numpy as np
 from scipy import ndimage
 
-from . import flora, trees
+from . import flora, net, trees
 
 HOME = Path(__file__).with_name("library")
 PARTS = dict(shape=".bin.gz", image=".webp", facts=".n.webp")
@@ -80,23 +82,67 @@ def planted(look: str, lat: float, lon: float) -> dict[str, float]:
 
 
 @functools.lru_cache(1)
-def assets() -> dict[str, dict]:
+def _index() -> dict:
     f = HOME / "index.json"
-    return json.loads(f.read_text(encoding="utf-8"))["assets"] if f.is_file() else {}
+    return json.loads(f.read_text(encoding="utf-8")) if f.is_file() else {}
+
+
+def assets() -> dict[str, dict]:
+    return _index().get("assets", {})
 
 
 @functools.lru_cache(None)
-def stand_in(latin: str) -> tuple[str, bool] | None:
-    """The entry for a species by its Latin name, and whether it is the very species; None if nothing here is like it."""
+def stand_in(latin: str, lacking: frozenset = frozenset()) -> tuple[str, bool] | None:
+    """The entry for a species by its Latin name, and whether it is the very species; None if nothing here is like it. `lacking`: entries that can't be had."""
     for k, a in assets().items():
-        if a["latin"] == latin:
+        if a["latin"] == latin and k not in lacking:
             return k, True
-    kin = [(len(p.replace("*", "")), k) for k, a in assets().items() for p in a["for"] if fnmatchcase(latin, p)]
+    kin = [(len(p.replace("*", "")), k) for k, a in assets().items() if k not in lacking for p in a["for"] if fnmatchcase(latin, p)]
     return (max(kin)[1], False) if kin else None
 
 
+LARGE = 40_000  # bytes of a picture that is worth a small copy
+
+
+def halve(f: Path, to: Path) -> bool:
+    """A picture once more at half its size, a quarter of the bytes, for phones and slow lines. viewer/src/lean.ts draws it as large as the whole one."""
+    from PIL import Image
+    im = Image.open(f)
+    if im.width % 2 or im.height % 2 or im.mode not in ("RGB", "RGBA"):
+        return False
+    im.resize((im.width // 2, im.height // 2), Image.Resampling.BOX).save(to, "WEBP", quality=80, method=6, exact=True)
+    return True
+
+
 def files(ident: str) -> dict[str, Path]:
-    return {k: HOME / f"{ident}{end}" for k, end in PARTS.items()}
+    """An entry's files. One that doesn't come with Photocopy (it has `sums`) is fetched the first time a place wants it, and kept; net.Unavailable if it can't be."""
+    out, sums = {k: HOME / f"{ident}{end}" for k, end in PARTS.items()}, assets().get(ident, {}).get("sums")
+    if not sums or all(f.is_file() for f in out.values()):
+        return out
+    whole = lambda k: lambda raw: hashlib.sha256(raw).hexdigest() == sums[k]
+    urls = {k: (os.environ.get("PHOTOCOPY_LIBRARY") or _index().get("away", "")).rstrip("/") + f"/{f.name}?{sums[k][:12]}" for k, f in out.items()}
+    for k, url in urls.items():
+        if not url.startswith(("https://", "http://")):
+            raise net.Unavailable(f"nobody says where {ident} is kept")
+        if not whole(k)(net.get(url, keep=whole(k))):
+            raise net.Unavailable(f"what came for {ident} isn't what was made")
+    return {k: net.cache_path(url) for k, url in urls.items()}
+
+
+def to_hand(latin: str) -> tuple[str, bool] | None:
+    """The entry for a species, as `stand_in` says it, with its files here."""
+    lacking: frozenset = frozenset()
+    while (got := stand_in(latin, lacking)) and not _had(got[0]):
+        lacking |= {got[0]}
+    return got
+
+
+def _had(ident: str) -> bool:
+    try:
+        return bool(files(ident))
+    except net.Unavailable as e:
+        print(f"  {assets()[ident]['name']} goes as its nearest kin: {e}")
+        return False
 
 
 def belongs(lat: float, lon: float, elev: float = 0.0) -> list[dict]:
@@ -161,14 +207,19 @@ def cast(T: np.ndarray, kind: np.ndarray, place: flora.Place, elev: np.ndarray, 
     sight = 1 / (1 + (np.hypot(T[:, 0], T[:, 1]) / 150) ** 1.5)
     seen = np.bincount(every + 1, sight, len(names) + 1)[1:]
     tally = {names[q]: float(seen[q] / max(sight.sum(), 1e-9)) for q in np.argsort(-seen)}
-    much: dict[str, float] = {}
-    for latin, s in tally.items():
-        got = stand_in(latin)
-        if got:
-            much[got[0]] = much.get(got[0], 0) + s
-    held = [k for k in sorted(much, key=lambda k: -much[k]) if much[k] >= LEAST][:MOST]
+    lacking: frozenset = frozenset()
+    while True:
+        much: dict[str, float] = {}
+        for latin, s in tally.items():
+            got = stand_in(latin, lacking)
+            if got:
+                much[got[0]] = much.get(got[0], 0) + s
+        held = [k for k in sorted(much, key=lambda k: -much[k]) if much[k] >= LEAST][:MOST]
+        if not (gone := {k for k in held if not _had(k)}):
+            break
+        lacking |= gone
     for q, latin in enumerate(names):
-        got = stand_in(latin)
+        got = stand_in(latin, lacking) or stand_in(latin)
         if got and got[0] in held:
             out[every == q] = held.index(got[0])
         elif got:  # too few to fetch a file for: they go as the most like them of what is held already
@@ -227,6 +278,12 @@ LEAFY = ("shrub", "broadshrub", "sclero", "broad", "sage", "rabbitbrush", "dwarf
 STRICT = LEAFY[LEAFY.index("protea"):]  # and those of them that only their own twigs suit: a hakea is no protea because its leaves are like one's
 
 
+# Pictures so full of leaves that no light comes through between them. A bush in these is a heap of smeared cards near by, and the viewer's own sparser twigs
+# suit it better, so nobody wears them: at a threshold of alpha 110, their first cell fills 90 of every 100 pixels between the ends of its rows.
+CLOTTED = ("arctostaphylos-patula", "atriplex-confertifolia", "betula-nana", "calotropis-procera", "carissa-spinarum", "cistus-salviifolius", "clerodendrum-paniculatum", "cornus-sanguinea", "lantana-camara",
+           "salix-arctica", "scaevola-taccada", "symphoricarpos-occidentalis", "vaccinium-myrtillus", "viburnum-opulus", "ziziphus-nummularia")
+
+
 @functools.lru_cache(1)
 def brush() -> dict[str, dict]:
     """The shrubs: made by library/make/brush.py."""
@@ -240,7 +297,7 @@ def twigs(latin: str, form: str) -> str | None:
     if form not in LEAFY:
         return None
     kin = [(99 if a["latin"] == latin else len(p.replace("*", "")), k) for k, a in brush().items() if a["body"] == form or not {a["body"], form} & set(STRICT) for p in (a["latin"], *a["for"]) if fnmatchcase(latin, p)]
-    return max(kin)[1] if kin else None
+    return own if kin and (own := max(kin)[1]) not in CLOTTED else None
 
 
 def lend_twigs(held: list[str], out: Path) -> tuple[dict[str, dict], int]:
@@ -299,7 +356,7 @@ def lend(held: list[str], out: Path) -> tuple[list[dict], int]:
             size += len(raw)
             worn[scan] = dict(file=f"bark_{scan}.webp", metres=[round(m, 3) for m in b["metres"]], depth=b["depth"])
         tile = worn[scan] | dict(metres=[round(m * a.get(q, 1), 3) for m, q in zip(worn[scan]["metres"], ("broad", "stretch"))]) if scan else None
-        rows.append(dict(id=ident, **{k: a[k] for k in a if k not in ("for", "size", "cover", "kind", "scan", "stretch", "broad")}, **(dict(tile=tile) if scan else {}), files=named))
+        rows.append(dict(id=ident, **{k: a[k] for k in a if k not in ("for", "sums", "size", "cover", "kind", "scan", "stretch", "broad")}, **(dict(tile=tile) if scan else {}), files=named))
     return rows, size
 
 
@@ -495,7 +552,7 @@ def _fillet(bole: tuple, pos: np.ndarray, nor: np.ndarray, ring: np.ndarray, rad
     p = pos + ring * k * (1 - np.sqrt(1 - w**2))
     d2, out, _, _, face, square = (v.reshape(*pos.shape[:2], -1) for v in _off(bole, p.reshape(-1, 3)))
     p = p + out * np.where(w > 0, (np.maximum(d, -k) - .012 * stout * w) / square - d2, 0)
-    n = nor * np.sqrt(1 - w**2) + face * w
+    n = nor * np.maximum(np.sqrt(1 - w**2), 1e-3) + face * w
     return p, n / np.maximum(np.linalg.norm(n, axis=-1), 1e-9)[..., None], w[..., 0] ** 2
 
 

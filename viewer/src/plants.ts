@@ -117,8 +117,8 @@ class Bunch {
 /** Flowers have their fields, thirty paces wide, and are missing from most of the ground between. */
 const fields = (x: number, z: number, s: number): number => { const t = Math.min(1, Math.max(0, (drifts(x / 43, z / 43, s + 5) - 0.45) / 0.2)); return 0.08 + 1.1 * t * t; };
 
-/** What spreads until it closes: whole fields of it, with a ragged edge and a few strays beyond. */
-const stand = (x: number, z: number, s: number): number => { const d = drifts(x / 43, z / 43, s + 5) + 0.22 * (drifts(x / 9, z / 9, s + 6) - 0.5) + 0.10 * (drifts(x / 2.3, z / 2.3, s + 7) - 0.5), t = Math.min(1, Math.max(0, (d - 0.52) / 0.05)); return 0.012 + t * 1.1; };
+/** What spreads until it closes: whole fields of it, with bays and clearings of grass, a ragged edge and a few strays beyond. */
+const stand = (x: number, z: number, s: number): number => { const d = drifts(x / 43, z / 43, s + 5) + 0.62 * (drifts(x / 11, z / 11, s + 6) - 0.5) + 0.16 * (drifts(x / 2.3, z / 2.3, s + 7) - 0.5), t = Math.min(1, Math.max(0, (d - 0.54) / 0.07)); return 0.012 + t * 1.1; };
 
 /** scrub of dry ground, that gives way where the picture from above is green */
 const DRY = ['sage', 'rabbitbrush', 'saltbush', 'creosote', 'cholla', 'pricklypear', 'ocotillo', 'barrel', 'saguaro'];
@@ -189,6 +189,10 @@ export class Plants {
   private sown = 0;
   private sowing = 0;
   private late = false;
+  /** squares beyond the reach of all but the widest brush, with nothing else sown in them; those still to be sown, and for how many frames the picture has waited for them */
+  private readonly distant = new Map<number, Float32Array[]>();
+  private readonly waiting: number[] = [];
+  private waited = 0;
   /** how much sooner than usual plants thin, so that a thicket costs no more than a meadow */
   private readonly strain = uniform(1).setGroup(renderGroup);
 
@@ -243,7 +247,9 @@ export class Plants {
 
   /** Grow every kind that `d` tells of. */
   private *raise(d: PlantsDoc): Generator<void, void> {
-    for (const [i, b] of d.bushes.entries()) { this.kind(b.form, 31 + i * 17, b.leaf, b.bloom, { per: b.per, h: b.h, wide: b.wide, wet: b.wet, fed: b.fed, slope: b.slope, reach: b.form === 'twigs' || b.form === 'stems' || b.form === 'broad' ? 90 : b.form === 'great' ? 160 : b.h[1] > 3 ? 520 : b.h[1] > 0.6 ? 360 : 220, clear: b.form === 'twigs' || b.form === 'stems' ? 0.6 : undefined }, undefined, b.brush && { doc: b.brush, cells: this.cells.get(b.brush.file)! }); yield; }
+    // (two are drawn better here: the library's saltbush twig has its longest leaves alone, and its bracken leaflets stand apart like the teeth of a comb)
+    const twigs = (b: { form: string; brush?: BrushDoc }) => (b.brush && b.form !== 'saltbush' && b.form !== 'bracken' ? { doc: b.brush, cells: this.cells.get(b.brush.file)! } : undefined);
+    for (const [i, b] of d.bushes.entries()) { this.kind(b.form, 31 + i * 17, b.leaf, b.bloom, { per: b.per, h: b.h, wide: b.wide, wet: b.wet, fed: b.fed, slope: b.slope, reach: b.form === 'twigs' || b.form === 'stems' || b.form === 'broad' ? 90 : b.form === 'great' ? 160 : b.h[1] > 3 ? 520 : b.h[1] > 0.6 ? 360 : 220, clear: b.form === 'twigs' || b.form === 'stems' ? 0.6 : undefined }, undefined, twigs(b)); yield; }
     for (const [i, f] of d.flowers.entries()) { const closed = f.form === 'lupine' && Math.max(...Object.values(f.per)) >= 0.3; this.kind(f.form, 91 + i * 13, f.colour, null, { per: f.per, h: f.h, drift: 1, reach: closed ? 150 : f.form === 'thistle' ? 50 : Math.min(70, Math.max(32, f.h[1] * 75)), clear: 0.9, closed }, { ...(f as Bloom), closed }); yield; }
     if (d.edge) {
       const all = (v: number) => Object.fromEntries([GRASS, 0, 2, 6, 10].map((c) => [c, v]));
@@ -260,7 +266,7 @@ export class Plants {
     this.kind('sapling', 14, leaf, null, { per: { [FOREST]: 0.035 }, h: [0.6, 2.6], reach: 120 });
     yield;
     this.byHand = (d.set?.at ?? []).map(([k, ...at]) => [k + this.kinds.length, ...at]);
-    d.set?.kinds.forEach((b, i) => this.kind(b.form, 311 + i * 23, b.colour ?? b.leaf, b.bloom ?? null, { per: {}, h: b.h, wide: b.colour ? undefined : b.wide, slope: 70, reach: b.form === 'jam' ? 420 : b.form === 'driftwood' ? 200 : 90, clear: 0 }, b.colour ? (b as Bloom) : undefined, b.brush && { doc: b.brush, cells: this.cells.get(b.brush.file)! }, true));
+    d.set?.kinds.forEach((b, i) => this.kind(b.form, 311 + i * 23, b.colour ?? b.leaf, b.bloom ?? null, { per: {}, h: b.h, wide: b.colour ? undefined : b.wide, slope: 70, reach: b.form === 'jam' ? 420 : b.form === 'driftwood' ? 200 : 90, clear: 0 }, b.colour ? (b as Bloom) : undefined, twigs(b), true));
     yield;
     this.bedKinds = (d.garden?.kinds ?? []).map((b, i) => ((b as { gone?: boolean }).gone ? -1 : (this.kind(b.form, 211 + i * 19, b.leaf, b.bloom, { per: {}, h: b.h, wide: b.box ? undefined : 1, reach: b.box ? 420 : b.h[1] > 0.6 ? 260 : 170, box: b.box, face: b.face && { across: b.face.across, cells: this.cells.get(b.face.file)! } }, FLOWERS.includes(b.form) && b.bloom ? { form: b.form, colour: b.bloom, eye: [0.30, 0.17, 0.02], size: b.form === 'tulip' ? 0.055 : 0.05, h: b.h, leaf: b.leaf } : undefined, b.brush && b.form !== 'twigs' ? { doc: b.brush, cells: this.cells.get(b.brush.file)! } : undefined, true), this.kinds.length - 1)));
   }
@@ -317,7 +323,7 @@ export class Plants {
     await leaves.ready;
     const old = this.close.mesh.material as THREE.Material, was = this.corners;
     Object.assign(this, grown);
-    this.plots.clear();
+    this.plots.clear(); this.distant.clear(); this.waiting.length = 0;
     const leafy = this.material(this.sky, leaves);
     for (const b of [this.close, this.far, this.tall, this.yonder]) b.mesh.material = leafy;
     this.there.at.x = 1e9;
@@ -373,8 +379,8 @@ export class Plants {
     return most;
   }
 
-  /** Sow one square of ground: a list for each kind, the same whenever it is asked for. */
-  private sow(i: number, j: number): Float32Array[] {
+  /** Sow one square of ground: a list for each kind, the same whenever it is asked for. `wide`: only those that are seen from beyond the reach of the others. */
+  private sow(i: number, j: number, wide = false): Float32Array[] {
     const near = this.within(i, j), g: Soil = near ? this.ground : this.afield, x0 = this.ground.x0 + i * PLOT, z0 = this.ground.z0 + j * PLOT, out: number[][] = this.kinds.map(() => []);
     /** the last step before the ground breaks off: brush grows right up to it and leans over */
     const rim = (x: number, z: number) => {
@@ -423,6 +429,7 @@ export class Plants {
     // the strip between a paved walk and the water is the foot of a wall, and what roots there is weeded out
     const walled = (x: number, z: number) => AROUND8.some(([a, b]) => PAVED.includes(g.classAt(x + a * 3, z + b * 3)) || PAVED.includes(g.classAt(x + a * 5.5, z + b * 5.5)));
     this.kinds.forEach((K, k) => {
+      if (wide && K.afar <= this.reach) return;
       const r = mulberry((i * 73856093) ^ (j * 19349663) ^ (K.seed * 83492791));
       const known = near && this.scanned && K.seen; // the laser would have met a tall one, so what it has not met is knee high
       if (known && K.wet) return;
@@ -539,7 +546,7 @@ export class Plants {
     const id = look.z.mul(4).add((attribute('position', 'vec3') as N).x).toVar(), row = floor(id.div(1024)), col = int(id.sub(row.mul(1024)));
     const T = (k: number) => textureLoad(this.corners, ivec2(col, int(row.mul(3).add(k))), int(0)).toVar(), A = T(0), B = T(1), C = T(2);
     const three = (v: N) => vec3(mod(v, 256), mod(floor(v.div(256)), 256), floor(v.div(65536))).div(255), hue = three(B.x);
-    const solid = mod(C.w, 2).toVar(), stiff = step(1.5, mod(C.w, 4)).toVar(), clings = step(3.5, mod(C.w, 8)), single = step(15.5, mod(C.w, 32)), mat = step(31.5, mod(C.w, 64));
+    const solid = mod(C.w, 2).toVar(), stiff = step(1.5, mod(C.w, 4)).toVar(), clings = step(3.5, mod(C.w, 8)), single = step(15.5, mod(C.w, 32)), mat = step(31.5, mod(C.w, 64)), free = step(63.5, mod(C.w, 128));
     const away = length(this.shared.eye.sub(at.xyz)).toVar(), far = away.div(max1(at.w.min(mix(float(1e3), float(SHORT), stiff)).mul(mat.mul(MAT - 1).add(1)))).mul(mix(float(1), this.strain, clamp(away.sub(NEAR).div(NEAR * 4), 0, 1))), k0 = pow(far.div(WHOLE), -FALL).min(1).toVar();
     const keep = mix(k0, k0.mul(k0.div(0.05).min(1)), solid).max(LEAST).toVar();
     // a spray leaves by shrinking, and those that stay grow to cover for it; what ranks 0 is the body of the thing, and keeps its size
@@ -547,7 +554,7 @@ export class Plants {
     // the shell swells out from inside the sprays as they thin
     size.assign(mix(size, smoothstep(SHELL_IN, SHELL_IN * 0.6, keep), step(B.w, -0.5)));
     // grown to twice its size, by that or because the whole bush stands taller than it was drawn, it wears the picture of many, one spray after another
-    const meant = floor(C.w.div(64)).div(100), over = mix(float(1), at.w.div(max1(meant)), step(0.01, meant));
+    const meant = floor(C.w.div(128)).div(100), over = mix(float(1), at.w.div(max1(meant)), step(0.01, meant));
     const crowd = step(7.5, mod(C.w, 16)).mul(step(fract(floor(id.div(4)).mul(0.618)).mul(0.7).add(1.45), grown.mul(over)));
     const shade = step(B.w, -1.5).toVar();
     const q = C.xyz.add(A.xyz.sub(C.xyz).mul(size)).toVar(), k = at.w.mul(vec3(look.y, 1, look.y));
@@ -556,7 +563,9 @@ export class Plants {
     // A spray seen along its own face is a smear: past a few steps it turns a little toward the eye, so that its leaves can be told apart
     const first = floor(id.div(4)).mul(4), corner = (i: number) => { const v = first.add(i), w = floor(v.div(1024)); return textureLoad(this.corners, ivec2(int(v.sub(w.mul(1024))), int(w.mul(3))), int(0)).xyz; };
     const c0 = corner(0).toVar(), across = turn(corner(1).sub(c0)), along = turn(corner(2).sub(c0)), hub = turn(C.xyz.mul(k)).toVar(), eye = normalize(this.shared.eye.sub(at.xyz).sub(hub)).toVar(), flat = normalize(cross(across, along).add(1e-7)).toVar();
-    const faces = dot(flat, eye).toVar(), by = float(0.42).sub(faces.abs()).max(0).mul(smoothstep(2.5, 6, away)).mul(step(0, B.z)).mul(faces.sign()).toVar(), hinge = normalize(cross(flat, eye).add(1e-7)).toVar(), arm = p.sub(hub).toVar();
+    const faces = dot(flat, eye).toVar(), by = float(0.42).sub(faces.abs()).max(0).mul(smoothstep(2.5, 6, away)).mul(step(0, B.z)).mul(faces.sign()).mul(free).toVar(), hinge = normalize(cross(flat, eye).add(1e-7)).toVar(), arm = p.sub(hub).toVar();
+    // nearer than that it goes instead, once it is all but edge on, and those behind it are seen
+    arm.mulAssign(mix(float(1), smoothstep(0.08, 0.30, faces.abs()).max(smoothstep(2.5, 6, away)), free.mul(step(7.5, mod(C.w, 16)))));
     p.assign(hub.add(arm.mul(cos(by))).add(cross(hinge, arm).mul(sin(by))).add(hinge.mul(dot(hinge, arm)).mul(oneMinus(cos(by)))));
     // its foot follows the ground, however wide it is
     // its shade lies on the ground, longer on the side away from the sun
@@ -630,7 +639,14 @@ export class Plants {
     const e = camera.position, tan = Math.tan((camera.fov * Math.PI) / 360);
     this.shared.eye.value.copy(e);
     this.shared.px.value = high / (2 * tan);
-    if (!force && this.last.distanceToSquared(e) < 0.16 && Math.abs(this.lastTurn.dot(camera.quaternion)) > 0.99996 && this.lastFov === camera.fov && this.lastHigh === high) return;
+    if (!force && this.last.distanceToSquared(e) < 0.16 && Math.abs(this.lastTurn.dot(camera.quaternion)) > 0.99996 && this.lastFov === camera.fov && this.lastHigh === high) {
+      if (!this.waiting.length) return;
+      this.sown = 0; this.late = false;
+      this.look(e, false);
+      if (this.behind && !this.late) this.settled++;
+      this.behind = this.late;
+      return;
+    }
     this.lastHigh = high;
     this.last.copy(e);
     this.lastTurn.copy(camera.quaternion);
@@ -692,6 +708,7 @@ export class Plants {
     round(R, (i, j) => this.lay(ci + i, cj + j, e, force, 0));
     if (this.afar > this.reach) this.look(e, force);
     if (this.plots.size > 9000) { this.plots.clear(); this.there.at.x = 1e9; }
+    if (this.distant.size > 30000) { this.distant.clear(); this.there.at.x = 1e9; }
     if (this.behind && !this.late) this.settled++;
     this.behind = this.late;
     for (const b of [this.close, this.far, this.tall]) b.show();
@@ -700,7 +717,13 @@ export class Plants {
   /** Brush on a bare slope shows from much further off: looked for by the block, for most of them are out of sight. */
   private look(e: THREE.Vector3, force: boolean): void {
     const T = this.there, c = this.camera!, high = this.shared.px.value, g = this.ground, R = this.reach, wide = PLOT * BLOCK;
-    if (!force && T.at.distanceToSquared(e) < 9 && Math.abs(T.turn.dot(c)) > 0.9997 && Math.abs(high / T.high - 1) < 0.02) return; // (three metres, or three degrees)
+    if (!force && T.at.distanceToSquared(e) < 9 && Math.abs(T.turn.dot(c)) > 0.9997 && Math.abs(high / T.high - 1) < 0.02) { // (three metres, or three degrees)
+      if (!this.waiting.length) return;
+      // the squares that were not sown yet: a few in each frame, and all is laid out anew now and then, not for every few of them
+      while (this.waiting.length && this.time()) { const b = this.waiting.pop()!, a = this.waiting.pop()!, key = named(a, b); if (!this.plots.has(key) && !this.distant.has(key)) this.distant.set(key, this.sow(a, b, true)); }
+      if (this.waiting.length && ++this.waited < 20) { this.late = true; return; }
+    }
+    this.waiting.length = this.waited = 0;
     const bi = Math.floor((e.x - g.x0) / wide), bj = Math.floor((e.z - g.z0) / wide), N = Math.ceil(this.afar / wide), late = this.late;
     this.late = false;
     for (let go = 0; go < (force ? 4 : 1); go++) {
@@ -716,9 +739,16 @@ export class Plants {
       T.thin = Math.min(8, Math.max(1, T.thin * (full > 0.97 ? 1.5 : full / 0.85)));
       if (Math.abs(T.thin / was - 1) < 0.1) break;
     }
-    if (this.late) T.at.x = 1e9; else { T.at.copy(e); T.turn.copy(c); T.high = high; }
+    T.at.copy(e); T.turn.copy(c); T.high = high;
     this.late ||= late;
     this.yonder.show();
+  }
+
+  /** May one more square be sown in this frame? The first always may. */
+  private time(): boolean {
+    if (this.sown && performance.now() - this.sowing > 3) return false;
+    if (!this.sown++) this.sowing = performance.now();
+    return true;
   }
 
   /** What stands on one square of ground, if it is in sight and further off than `past`. */
@@ -733,11 +763,11 @@ export class Plants {
     // and the far maps are kept until the eye has turned by ten degrees
     if (!seen) { if (past) return; this.ball.radius += d * AROUND; if (!this.view.intersectsSphere(this.ball)) return; }
     const key = named(a, b);
-    let plot = this.plots.get(key);
+    let plot = this.plots.get(key) ?? (past ? this.distant.get(key) : undefined);
     if (!plot) {
-      if (this.sown && !force && this.plots.size > 60 && (this.sown >= 12 || performance.now() - this.sowing > 3)) { this.last.x = 1e9; this.late = true; return; } // the rest next frame
-      if (!this.sown++) this.sowing = performance.now();
-      this.plots.set(key, (plot = this.sow(a, b)));
+      if (!force && this.plots.size > 60 && !this.time()) { this.late = true; if (past) this.waiting.push(a, b); else this.last.x = 1e9; return; } // the rest next frame
+      plot = this.sow(a, b, past > 0);
+      (past ? this.distant : this.plots).set(key, plot);
     }
     for (let k = 0; k < this.kinds.length; k++) {
       const K = this.kinds[k], p = plot[k];
