@@ -564,7 +564,8 @@ def kin(p, a, strangers: float) -> list[dict]:
     abroad = [(float(s), look, way) for s, look, way in (q.split() for q in T.FROM[p.part].split(";"))]
     total = sum(s for s, *_ in abroad)
     some += [(max(1 - home, .02) * s / total, look, way) for s, look, way in abroad if (1 - home) * s / total > .02]
-    some = [q for q in some if strangers * q[0] > .004] or some[:1]
+    # (one in fifty who looks like nobody else there is taken for a mistake, most of all where he comes by first)
+    some = [q for q in some if strangers * q[0] > (.03 if home > .9 else .004)] or some[:1]
     whole = sum(s for s, *_ in some)
     for i, (s, look, way) in enumerate(some):
         out.append(_kin(p, a, "visitor" if i == 0 else f"visitor{i + 1}", strangers * s / whole, look, way, True))
