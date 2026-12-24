@@ -104,3 +104,9 @@ def test_a_told_pool_takes_the_place_of_the_maps():
     assert "water" in touches.GROUND
     pool = dict(cls="basin", kind="human_made", poly=shapely.box(-3, -500, 3, 500), id="told/0.0/0.0")
     assert water._basin(pool) and not water._basin({**pool, "cls": "river", "kind": "river"})
+
+
+def test_flowers_run_along_the_foot_of_an_iwan():
+    wall = {"is": "iwan", "of": "marble", "colour": "#e6e0d6", "from": [-12, 0], "to": [12, 0], "tall": 28, "arch": [13.8, 20], "deep": 6.6}
+    plain, flowers = (things.make([w]) for w in (wall, {**wall, "flowers": 1.4}))
+    assert len(flowers.T) > len(plain.T) + 100
