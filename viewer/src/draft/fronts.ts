@@ -2,6 +2,7 @@
 // in the Cape, nothing but lawn in America, where instead a board fence closes the gap from house to house. The map draws a few of them, and those
 // stand where it has them (photocopy/garden.py and fences.py); of the others it only says whose garden it is and where the pavement ends, and the
 // custom of the country says the rest.
+import { keeping } from './trade-words';
 import { dice, turn, type Plot, type Shape } from './plot';
 import { builtOf, facing, type Quad } from './quays';
 import type { Field } from './roads-field';
@@ -52,6 +53,9 @@ type Hedges = NonNullable<import('../load').PlantsDoc['garden']>;
 export interface Fronts { hedges: Omit<Hedges, 'file'> | null; rows: Float32Array<ArrayBuffer>; /** each run of what one can't see over or hardly, and how high it is */ screens: [number[][], number][]; /** metres of each, by the map and by custom */ told: number; made: number }
 
 interface Side { x: number; z: number; ex: number; ez: number; who: number }
+
+/** Do people there put a wall round a home? */
+export const WALLED = (cc: string): boolean => !!LANES[cc] || ROUND.some(([c]) => c.test(cc));
 
 /** Draws the walls and fences, and hands back the hedges for the plants to grow. `many`: how many runs are pavements, the lanes come after; `solid`: a house stands there; `bare`: streets without a kerb. */
 export function fronts(plot: Plot, K: Kerbs, many: number, field: Field, solid: (x: number, z: number) => boolean, draw: Quad, bare: Way[]): Fronts {
@@ -192,10 +196,11 @@ export function fronts(plot: Plot, K: Kerbs, many: number, field: Field, solid: 
       for (const [a, b] of trade.near(x, z, 32)) { const d = Math.hypot(a - x, b - z); if (d < (lanes ? 6 : 9) || (lanes && within(p, a, b))) return true; if (d < 32) near++; }
       return near > (lanes ? 9 : 3);
     };
+    const among = keeping(plot);
     for (const s of plot.map.building ?? []) {
       const p = s.p[0];
       if (s.kind !== 3 || Math.max(Math.abs(p[0]), Math.abs(p[1])) > REACH + 50) continue;
-      const home = !busy(p) && HOME.test(String(s.props.class ?? '')) && (!s.props.subtype || s.props.subtype === 'residential') ? homes.push(s) - 1 : -1;
+      const home = !busy(p) && !(plot.living === 'city' && dice(s.id, 'shop') < Math.max(among(s), lanes ? 0.3 : 0)) && HOME.test(String(s.props.class ?? '')) && (!s.props.subtype || s.props.subtype === 'residential') ? homes.push(s) - 1 : -1;
       for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) sides.put({ x: p[j], z: p[j + 1], ex: p[i] - p[j], ez: p[i + 1] - p[j + 1], who: home }, Math.min(p[i], p[j]), Math.min(p[i + 1], p[j + 1]), Math.max(p[i], p[j]), Math.max(p[i + 1], p[j + 1]));
     }
     for (const g of Object.values(plot.yards ?? {})) for (let s = 0; s < 26; s += 6) drives.put([g.x, g.z, g.nx, g.nz, g.half + 0.6], g.x + g.nx * s, g.z + g.nz * s);

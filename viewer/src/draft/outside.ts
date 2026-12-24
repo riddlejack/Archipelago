@@ -12,7 +12,7 @@ const SELLS = { 'NG GH SN ML BF NE TG BJ CI CM GN SL LR GM GW TD CF CG CD GA AO 
 
 interface Folk { out?: number; sit?: number }
 /** `rows`, `first`: the walls of the houses, sixteen numbers each, those on a street before the rest (openings.ts, readWall); `shops` by the number a wall gives. `low` is 255 under a roof. */
-export function outdoors(plot: Plot, folk: Folk, rows: Float32Array, first: number, shops: { n: string | null; k: number }[], classes: Uint8Array, low: Uint8Array): unknown[] {
+export function outdoors(plot: Plot, folk: Folk, rows: Float32Array, first: number, shops: { n: string | null; k: number }[], classes: Uint8Array, low: Uint8Array, views: { x: number; z: number; yaw: number }[]): unknown[] {
   const cc = plot.kit.cc, n = Math.round(Math.sqrt(classes.length)), H = 512, out: unknown[] = [], taken: number[][] = [], roll = (x: number, z: number, k: number): number => { const [ex, ez] = plot.frame.corner; return dice(Math.round((x - ex) * 2), Math.round((z - ez) * 2), k); };
   const cls = (x: number, z: number): number => (Math.max(Math.abs(x), Math.abs(z)) < H - 6 ? classes[Math.floor(((z + H) / (2 * H)) * n) * n + Math.floor(((x + H) / (2 * H)) * n)] : -1);
   const ok = (x: number, z: number): boolean => { const c = cls(x, z); return (c === PAVING || c === COBBLE || c === SOIL) && low[Math.floor(z + H) * 1024 + Math.floor(x + H)] !== 255; };
@@ -48,15 +48,27 @@ export function outdoors(plot: Plot, folk: Folk, rows: Float32Array, first: numb
       if ([0, 1.2, 2.2].every((d) => ok(x + u * d, z + v * d)) && apart(x, z, 3.2)) { stalls.push([x, z, Math.atan2(u, v)]); taken.push([x, z]); }
     }
   }
-  // and by themselves at the edge of a road, where there is open ground beside it
-  if (sells) for (let i = 0, want = 60 * sells; i < 900 && stalls.length < want + 20; i++) {
-    const a = dice(plot.seed, i, 'a') * 6.2832, r = 12 + 230 * dice(plot.seed, i, 'r') ** 0.8, x = Math.cos(a) * r, z = Math.sin(a) * r;
-    if (!ok(x, z) || !apart(x, z, 3.1) || tarred(x, z, 1.4)) continue;
-    let yaw = NaN;
-    for (let k = 0; k < 16 && Number.isNaN(yaw); k++) { const b = k * 0.3927, p = Math.cos(b), q = Math.sin(b); if (cls(x + p * 2.6, z + q * 2.6) === ASPHALT && ok(x - p * 1.6, z - q * 1.6) && ok(x - q * 1.2, z + p * 1.2) && ok(x + q * 1.2, z - p * 1.2)) yaw = Math.atan2(p, q); }
-    if (Number.isNaN(yaw)) continue;
-    stalls.push([x, z, yaw]); taken.push([x, z]);
+  // and by themselves along the edge of a road, where there is open ground beside it: most of them where one first looks
+  if (sells) {
+    const eyes = [[0, 0], ...views.flatMap((v) => { const a = (v.yaw * Math.PI) / 180; return [[v.x + Math.sin(a) * 22, v.z - Math.cos(a) * 22]]; })], edge: number[][] = [];
+    for (const s of plot.map.segment ?? []) if (s.kind === 2 && /^(primary|secondary|tertiary|residential|unclassified|living_street|service|unknown)$/.test(String(s.props.class))) for (const p of s.p) for (let i = 0, left = 3; i + 3 < p.length; i += 2) {
+      const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], L = Math.hypot(dx, dz) || 1, u = dx / L, v = dz / L;
+      for (; left < L; left += 4) {
+        const cx = p[i] + u * left, cz = p[i + 1] + v * left, d = Math.min(...eyes.map(([x, z]) => Math.hypot(x - cx, z - cz)));
+        if (d > 170 || roll(cx, cz, 21) > 0.75 * sells) continue;
+        const side = roll(cx, cz, 22) < 0.5 ? 1 : -1;
+        for (let o = 2; o < 9; o += 0.4) { const x = cx - v * o * side, z = cz + u * o * side; if (cls(x, z) !== ASPHALT) { edge.push([x - v * 0.9 * side, z + u * 0.9 * side, Math.atan2(v * side, -u * side), d]); break; } }
+      }
+      left -= L;
+    }
+    const want = Math.min(80, stalls.length + 60 * sells);
+    for (const [x, z, yaw] of edge.sort((a, b) => a[3] - b[3])) {
+      if (stalls.length >= want) break;
+      const p = Math.sin(yaw), q = Math.cos(yaw);
+      if (!ok(x, z) || !apart(x, z, 3.1 + 5 * roll(x, z, 23)) || tarred(x, z, 1.1) || !ok(x - p * 1.6, z - q * 1.6) || !ok(x - q * 1.2, z + p * 1.2) || !ok(x + q * 1.2, z - p * 1.2) || views.some((v) => Math.hypot(v.x - x, v.z - z) < 6)) continue;
+      stalls.push([x, z, yaw]); taken.push([x, z]);
+    }
   }
-    if (stalls.length) out.push({ do: 'stall', n: +(stalls.length * 0.85).toFixed(1), hours: sells > 0.4 ? 'street' : 'market', at: stalls.flat().map((q) => +q.toFixed(2)), kin: 'local' });
+  if (stalls.length) out.push({ do: 'stall', n: +(stalls.length * 0.85).toFixed(1), hours: sells > 0.4 ? 'street' : 'market', at: stalls.flat().map((q) => +q.toFixed(2)), kin: 'local' });
   return out;
 }
