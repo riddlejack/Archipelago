@@ -72,6 +72,12 @@ def _candidates(w, reach: float) -> np.ndarray:
     return P
 
 
+def _boat(w, x: float, z: float) -> float:
+    """The water there, a sea as well as a lake, and never the bed under it."""
+    level = (w.data.get("water_level") or [None])[0]
+    return max(w.footing(x, z), float(w.grids[0].sample(level, np.array([x]), np.array([z]))[0]) if level is not None else -1e9)
+
+
 def _afloat(w, reach: float) -> list[tuple[float, float, float]]:
     """Out on the water, where nobody can stand on anything: x, z and the deck of a boat there."""
     s = reach / 5
@@ -81,7 +87,7 @@ def _afloat(w, reach: float) -> list[tuple[float, float, float]]:
     P = P[(np.hypot(*P.T) < reach) & w.grids[0].contains(*P.T, 20)]
     P = P[w.grids[0].sample(wet.astype(np.float32), *P.T) > .99] if wet is not None else P[:0]
     P = P if len(P) else np.zeros((1, 2))
-    return [(float(x), float(z), float(max(w.footing(x, z), w.height(x, z)[0]))) for x, z in P[:40]]
+    return [(float(x), float(z), _boat(w, x, z)) for x, z in P[:40]]
 
 
 def _signed(w, reach: float) -> np.ndarray:
@@ -265,7 +271,8 @@ def _falls(w, reach: float) -> list[tuple]:
                     best = v, x, z, yaw, math.degrees(math.atan2(foot[1] + .5 * high - y - EYE, d)), f
         if best:
             v, *spot = best
-            out.append((2.6 + v + .8 * min(math.log2(high / 4) / 4, 1.2) - .4 * math.hypot(foot[0], foot[2]) / reach, *spot, q.get("name")))
+            marked = q.get("known") or q.get("name")  # (one that no map has marked is no reason to turn one's back on the view)
+            out.append(((2.6 if marked else 1.5) + v + .8 * min(math.log2(high / 4) / 4, 1.2) - .4 * math.hypot(foot[0], foot[2]) / reach, *spot, q.get("name")))
     return out
 
 
@@ -470,9 +477,7 @@ def _stand(w, x: float, z: float) -> tuple[float, float, float]:
         y = float(bridges.deck_height(w, [p.x], [p.y])[0])
         if y == y:
             return p.x, p.y, y
-    level = (w.data.get("water_level") or [None])[0]
-    seen = float(g.sample(level, np.array([x]), np.array([z]))[0]) if level is not None else -1e9
-    return x, z, max(w.footing(x, z), seen)
+    return x, z, _boat(w, x, z)
 
 
 def told(w) -> tuple[list[dict], list[dict]]:

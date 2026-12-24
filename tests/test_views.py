@@ -272,9 +272,12 @@ def test_a_bridge_over_the_water_is_seen_from_the_quay(world):
 
 def test_out_on_open_water_one_looks_from_a_boat(world, monkeypatch):
     wet = world.data["wet"][0]
-    was = wet.copy()
+    was, had = wet.copy(), world.data.get("water_level")
     try:
         wet[:] = 1
+        world.data["water_level"] = [np.full(wet.shape, 500.0, np.float32)]  # a sea has no outline of its own among the lakes
+        assert {y for *_, y in views._afloat(world, 380)} == {500.0}
+        world.data["water_level"] = had
         boats = views._afloat(world, 380)
         monkeypatch.setattr(views, "_candidates", lambda w, reach: np.zeros((0, 2)))
         assert views._found(world, 380, 5)  # nobody can stand anywhere, and yet there is a first view
