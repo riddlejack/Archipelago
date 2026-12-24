@@ -33,7 +33,7 @@ from .place import REPO, _gh
 ROBOT = os.environ.get("PLACES_ROBOT", "github-actions[bot]")
 MARK = "photocopy/place"  # the robot's verdict on a commit, one for each pull request that has it. Only who may write to the repository can set one
 JUDGED = re.compile(r"<!-- judged [0-9a-f]{40} ([A-Za-z0-9-]{1,39}) -->")
-RESTED = "<!-- the judge rests -->"
+RESTED = "<!-- the judge rests -->"  # or has no photos to judge by
 A_DAY, EACH = int(os.environ.get("PLACES_A_DAY") or 20), 5  # places judged in a day: in all, and by one sender
 YOUNG = 7  # days: what an account made since then sends is drawn only when a person asks for it
 PATIENCE = 60  # seconds one file may take to read
@@ -41,7 +41,7 @@ NEW = "it comes from an account made this week. A maintainer can have it drawn: 
 GONE = "it was changed or closed while it was being looked at. The new version gets its own turn"
 STATES = {"merged": "success", "ready": "success", "person": "pending", "change": "failure", "later": "pending"}
 SHORT = {"merged": "in the shared world", "ready": "closer to the real place; a maintainer has the last word", "person": "a person has to look at it", "change": "not yet: see the comment",
-         "later": "drawn; the judge is resting and looks at it later"}
+         "later": "drawn; it is judged later, by itself"}
 REST = 3  # hours in which nothing is drawn after the judge had no time; twice as many after the second time in a day, and so on
 
 
@@ -208,7 +208,7 @@ def say(hub: Hub, tag: dict, state: str, why: list[str], judged: bool = False):
          "ready": ["The review found this closer to the real place. A maintainer has the last word: approving this pull request lets it in."],
          "person": ["Thank you for working on this place. The review leaves it to a person, because:"],
          "change": ["Thank you for working on this place. It is not in yet, because:"],
-         "later": ["Thank you for working on this place. It is drawn and in order. The judge is resting and takes it up again by itself; there is nothing you need to do."]}[state]
+         "later": ["Thank you for working on this place. It is drawn and in order. There is no time to judge it just now; the review takes it up again by itself, and there is nothing you need to do."]}[state]
     L += ["", *(f"- {w[0].upper()}{w[1:]}." for w in why)] if why and state != "later" else []
     if state == "change":
         L += ["", "Push a new version to this branch and it is looked at again. `python -m photocopy place try FILE` shows what the review sees."]
