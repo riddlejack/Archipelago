@@ -20,7 +20,7 @@ import numpy as np
 import shapely
 from scipy import ndimage, special
 
-from . import __version__, above, apron, armour, bigwall, blocks, bridges, cliffs, close, coast, column, daylight, dossier, doubt, drywall, elevated, embank, falls, fins, flora, foreshore, fronts, garden, geo, geysers, greatwall, infill, kerbside, knolls, library, life, necropolis, net, paving, plants, quays, relief, rills, roads, ruins, shelf, ships, solid, spans, stairs, strata, sturdy, suburb, summits, surface, talus, things, touches, tract, trees, upright, views, water, woods
+from . import __version__, above, apron, armour, bigwall, blocks, bridges, cliffs, close, coast, column, daylight, dossier, doubt, drywall, elevated, embank, falls, fins, flora, foreshore, fronts, garden, geo, geysers, greatwall, infill, kerbside, knolls, library, life, necropolis, net, paving, plants, quays, relief, rills, roads, ruins, shelf, ships, solid, spans, stairs, strata, sturdy, suburb, teocalli, summits, surface, talus, things, touches, tract, trees, upright, views, water, woods
 from . import buildings as B
 from .almanac import nature
 from .raster import Grid, fill
@@ -613,6 +613,11 @@ def _classes(w: World):
             k[(k == surface.PAVING) & (slope > (1.1 if bank is not None else .5))] = surface.ROCK if bank is None else surface.SOIL  # nobody lays flagstones up a bank
             if walled := w.data.get("basins"):  # but a pool's floor and edge are laid, where a river has pebbles
                 k[(surface.rasterize([(p.buffer(1.2), 1) for p in walled], grid) > 0) & (k == surface.BED)] = surface.PAVING
+            if (w.place or {}).get("cc") in ("US", "CA", "AU", "NZ") and (k == surface.ROCK).any():  # a bank no higher than a house between a pavement and a front door is planted, never bare rock
+                houses = surface.rasterize([(f.geom.buffer(7), 1) for f in w.data["near"].get("building", []) if f.geom.area > 40], grid) > 0
+                m = max(3, round(13 / grid.cell))
+                tall = ndimage.maximum_filter(ground, m // 2 + 1) - ndimage.minimum_filter(ground, m // 2 + 1)
+                k[houses & (k == surface.ROCK) & (np.kron(tall, np.ones((2, 2), np.float32)) < 7)] = surface.SCRUB
             k = plants.openings(w, k)
             was, k = k, _under_walls(w, _tufts(w, k, slope))
             w.data["tufted"] = ((k == surface.SCRUB) & (was != surface.SCRUB)).reshape(g.n, 2, g.n, 2).sum((1, 3)) > 1  # (plants.ground sets bushes there)
@@ -898,7 +903,7 @@ def _trees(w: World):
     built = [surface.rasterize([(p.buffer(0.8 if r == 0 else 0), v) for p, v in foot], g, all_touched=r == 0) > 0 for r, g in enumerate(w.grids[:2])]
     # what a laser saw over a bridge or far out on the water is a deck, its cables and the ships beneath
     decks = [(b.outline.buffer(5 + np.clip((b.y - b.low).max() / 5, 0, 13)), 1) for b in w.data.get("bridges") or [] if b.outline is not None and (b.y - b.low).max() > 4]
-    decks += [(q, 1) for b in w.data.get("bridges") or [] for q in spans.feet(b)] + [(q, 1) for q in elevated.over(w)] + [(q, 1) for q in greatwall.strip(w)]
+    decks += [(q, 1) for b in w.data.get("bridges") or [] for q in spans.feet(b)] + [(q, 1) for q in elevated.over(w)] + [(q, 1) for q in greatwall.strip(w) + necropolis.feet(w) + teocalli.courts(w)]
     houses = ndimage.gaussian_filter(built[1].astype(np.float32), 5)
     quarter = ndimage.gaussian_filter(built[1].astype(np.float32), 450 / g1.cell)  # (before decks and water, where no tree stands either, are counted in)
     # a lodge and its cabins stand among the trees of the wood that was there: only a village plants limes and maples

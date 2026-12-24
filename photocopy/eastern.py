@@ -179,6 +179,28 @@ def keeps(w, raw) -> dict[int, dict]:
     return out
 
 
+GREAT = "castle stone"  # the family of its walls: facing.BROAD lays them of far larger stones than any other
+
+
+def wards(w):
+    """Where every wall that holds up ground is a Japanese castle's: of huge fitted stones, like the foot of its keep."""
+    if "castle_wards" not in w.data:
+        raw = outlines(w.data["near"], w.data["near"].get("building", []))
+        own = [raw[i][1].buffer(320 if q.get("keep") else 90) for i, q in keeps(w, raw).items()]
+        w.data["castle_wards"] = shapely.union_all(own) if own else None
+    return w.data["castle_wards"]
+
+
+def fitted(w, things: list) -> None:
+    """Say so on each such wall."""
+    if (about := wards(w)) is None:
+        return
+    for q in things:
+        if q.what in ("terrace wall", "embankment") or q.what == "garden wall" and q.props.get("sort") in ("stone", "drystone", "concrete"):
+            if about.intersects(q.poly):
+                q.props["fitted"] = True
+
+
 def mark(w, raw) -> int:
     """Put `eastern` on the outlines that belong to such a house, and a height where the map has none."""
     found = halls(w.place.get("cc") or "", raw) | keeps(w, raw)
@@ -192,4 +214,4 @@ def mark(w, raw) -> int:
 
 def family(f: fa.Family, p: dict) -> fa.Family:
     q = p["eastern"]
-    return replace(f, walls=q["walls"], trim=(q["stone"],), accent=(q["posts"],), roof=q["roof"], roofed=True, roof_skin=fa.TILE, skin=fa.STUCCO, chimney=0.0, sash=(q["posts"],))
+    return replace(f, walls=q["walls"], trim=(q["stone"],), accent=(q["posts"],), roof=q["roof"], roofed=True, roof_skin=fa.TILE, skin=fa.BRICK if q.get("skin") == "brick" else fa.STUCCO, chimney=0.0, sash=(q["posts"],))

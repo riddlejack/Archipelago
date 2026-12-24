@@ -56,6 +56,9 @@ def _town(w, g) -> tuple[np.ndarray, np.ndarray]:
     if wet is not None and wet.any():
         by |= ndimage.distance_transform_edt(~wet) * g.cell < 40
     town = (share > .16) & by
+    from . import eastern
+    if (ward := eastern.wards(w)) is not None:  # nobody lives in a castle of Japan, but every step of its hill is a wall
+        town |= surface.rasterize([(ward, 1)], g) > 0
     return town, roofs
 
 

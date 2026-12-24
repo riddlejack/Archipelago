@@ -22,7 +22,7 @@ import shapely
 from scipy.spatial import cKDTree
 
 from . import carpentry, castles, communes, facades as fa, fronts
-from . import dzong, eastern, geo, gevels, halls, oldtowers, once, palazzi, quarters, roofs, rooftops, tract, vernacular, victorian
+from . import bagan, dzong, eastern, geo, gevels, halls, oldtowers, once, palazzi, quarters, roofs, rooftops, tract, vernacular, victorian
 from . import houses as told_of
 from .facades import linear
 from .roofs import FLAT, GABLE, HIP, Block, facets, rings, triangles
@@ -747,6 +747,11 @@ def _wall(j, M, b, p, q, d, L, pts, ts, ys, g, face, foot, k, along, style, rng,
             mine = []  # (the arcade is indoors)
         if mine and L > 2.6 and g.first - g.ground > 2.2 or mine and g.floors == 0:
             low, units, shop = SHOP, min(31, len(mine)), 1 + mine[0][1]
+            if j.edges is not None and k < len(j.edges) and g.floors:  # one walks into a shop: its floor is the pavement before this wall, whatever the house's own floor is
+                a_, b_ = float(j.edges[k][2]), float(j.edges[k][3])
+                at_ = (a_ + b_) / 2 + .02
+                if abs(at_ - g.ground) > .12:
+                    g = replace(g, ground=min(max(at_, g.first - 5.4), g.first - 2.7))
         elif "loft" in f.name and f.skin == fa.BRICK or j.tags.get("railway") or (j.tags.get("told") or {}).get("shop") is False and f.wall == fa.PUNCHED:
             pass  # a warehouse comes down to the pavement in the same windows and piers, no hall of glass
         elif f.gh > 4.3 and j.height > 18 and not j.tags.get("old") or f.wall == fa.CURTAIN or tall:  # (no palace of old has a hall of glass)
@@ -1368,6 +1373,32 @@ def _body(poly, sub: list) -> list:
     return out
 
 
+ALIKE = ("roof_shape", "roof_color", "roof_material", "facade_color", "facade_material", "num_floors", "class")
+
+
+def _one_roof(sub: list) -> list:
+    """Wings of one building that stand side by side at one height, and look alike as far as the map tells, share a roof: its eaves and its ridge run on from one to the next."""
+    sub = sorted(sub, key=lambda t: -t[1].area)
+    low = lambda q: not (q.get("min_height") or q.get("min_floor"))
+    i = 0
+    while i < len(sub):
+        q, g = sub[i]
+        for k in range(i + 1, len(sub)) if low(q) and g.area > 40 else ():
+            r, a = sub[k]
+            if not low(r) or a.area < 12 or not (q.get("height") and r.get("height")) or abs(q["height"] - r["height"]) > 1.0 or abs((q.get("roof_height") or 0) - (r.get("roof_height") or 0)) > 1.0:
+                continue
+            if any(q.get(m) != r.get(m) and r.get(m) for m in ALIKE) or (both := roofs._one(g, a)) is None:
+                continue
+            lie = a.buffer(.15).intersection(g.exterior).length
+            if lie > 3 and lie > .16 * a.length and abs(both.area - g.area - a.area) < .06 * a.area:
+                sub[i] = (q, both)
+                del sub[k]
+                break
+        else:
+            i += 1
+    return sub
+
+
 def _winged(w, p: dict, poly, sub) -> bool:
     """A great house of wings and towers, each drawn on the map and each of a height of its own. One roof fitted over them all would lie flat, so the laser measures them one at a time."""
     if not (p.get("castle") or p.get("railway") or p.get("class") == "palace") or len(sub) < 4 or sum(g.area for _, g in sub) < .4 * poly.area:
@@ -1398,8 +1429,8 @@ def _apart(w, raw, marks) -> list[tuple[dict, object, bool]]:
             out.append((p, poly, near))
         elif sub and (scan is None or not scan.measured.any() or _winged(w, p, poly, sub)) and any(g.area > 1.5 for _, g in sub):
             own = {"class": p.get("class"), "subtype": p.get("subtype"), "names": p.get("names"), "name": p.get("name"), "part": True, **{k: True for k in ("castle", "range", "old_town", "railway") if p.get(k)}}
-            sub = _body(poly, sub)
-            clock = lambda q, g: {"what": "civic tower"} if landmarks.civic(p) and landmarks.stately(q, g) else {}
+            sub = _one_roof(_body(poly, sub))
+            clock = lambda q, g: {"what": "civic tower"} if landmarks.clocked(p, q, g, (getattr(w, "place", None) or {}).get("cc") or "") else {}
             out += [({**q, **own, **clock(q, g)}, g, True) for q, g in sub if g.area > 1.5]
             # somebody drew a skylight or a stair head and no more: what no part covers is still the building
             low = [g.buffer(.05) for q, g in sub if g.area > 1.5 and (q.get("min_height") or 0) < 3 and not (q.get("min_floor") or 0)]
@@ -1635,6 +1666,29 @@ def _renumbered(pairs, before: list, after: list) -> np.ndarray:
     return pairs[:, (pairs >= 0).all(0)]
 
 
+def crowned(jobs: list[Job]) -> int:
+    """An old town climbs its hill with a crowded, nearly level crown: a house whose height nobody measured overtops all its neighbours but one by half a floor at most."""
+    ours = [j for j in jobs if j.near and not j.tags.get("part") and not j.tags.get("thing")]
+    if len(ours) < 5:
+        return 0
+    tree, tops, n = shapely.STRtree([j.poly for j in ours]), np.array([j.ground + j.height for j in ours]), 0
+    for i, j in enumerate(ours):
+        told = j.tags.get("told") or {}
+        if j.laser is not None or j.tags.get("height") or j.tags.get("num_floors") or j.tags.get("name") or told.get("floors") or told.get("height") or j.poly.area > 300 or j.height < 8 or j.family.name in ("church", "castle tower", "civic"):
+            continue
+        by = [k for k in tree.query(j.poly, predicate="dwithin", distance=12) if k != i and ours[k].poly.area > 25]
+        if len(by) < 4:
+            continue
+        over = tops[i] - (np.sort(tops[by])[-2] + 1.4)
+        if over > .5 * j.family.fh:
+            down = min(math.ceil(over / j.family.fh) * j.family.fh, j.height - j.family.gh - .3)
+            if down > 1:
+                j.height -= down
+                tops[i] -= down
+                n += 1
+    return n
+
+
 def raise_all(w, log) -> None:
     """Every building of a world: w.data gets `buildings` (the mesh), `footprints` and `footprint_keys`."""
     lat, lon = w.frame.lat, w.frame.lon
@@ -1663,6 +1717,7 @@ def raise_all(w, log) -> None:
     castles.old_town(w, found)
     eastern.mark(w, found)
     dzong.mark(w, found)
+    bagan.mark(w, found)
     for p, poly, near in _apart(w, *skyline.sort(w, found, told_of.held(found, landmarks.know(w, found), said))):
         if said.get(p["id"], {}).get("gone"):  # one of the houses that a long outline was taken for
             continue
@@ -1857,6 +1912,8 @@ def raise_all(w, log) -> None:
         if not what:
             fam = fa.settle(fam, seed)
             fam = hang(fam, guess + (.9 if fam.cornice[1] > .45 else .45)) if near else fam
+        if p.get("old_town") and not what and poly.area < 700 and guess > (most := fam.gh + 3 * fam.fh) + 1 and not (p.get("range") or p.get("rampart") or p.get("castle")):
+            mean, guess = mean + guess - most, most  # nobody built flats inside a small town's wall: four floors, and under them the terrace they stand on
         stilts = None
         if near and not what and laser is None and (fam.legs or fam.shore) and len(xy) == len(g):
             others = [raw[k][1] for k in tree.query(poly, predicate="dwithin", distance=4) if raw[k][1] is not poly]
@@ -1872,6 +1929,8 @@ def raise_all(w, log) -> None:
             jobs[-1].floor, jobs[-1].posts, jobs[-1].deck, jobs[-1].rail = stilts
         keys.append(key)
     pairs = _renumbered(pairs, [r[0]["id"] for r in raw], keys)
+    if where in fa.OLD_WORLD:
+        crowned(jobs)
     vernacular.repaint(jobs, pairs, hood)
     from .bundle import zone
     now = w.when.astimezone(zone(lat, w.frame.lon))
