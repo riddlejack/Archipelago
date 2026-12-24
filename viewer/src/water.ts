@@ -675,7 +675,7 @@ out.assign(vec3(e.at, 1));
         slope.addAssign(rings);
         rough.addAssign(ringed);
         // no river is so flat that what it mirrors keeps straight sides
-        slope.addAssign(texture(noiseTexture(), P.xz.div(13).add(this.clock.mul(0.011))).rg.sub(0.5).add(texture(noiseTexture(), P.xz.div(5.3).sub(this.clock.mul(0.021))).gr.sub(0.5).mul(0.7)).mul(0.12).mul(K.runs).mul(smoothstep(0.5, 5, shore)));
+        slope.addAssign(texture(noiseTexture(), P.xz.div(13).add(this.clock.mul(0.011))).rg.sub(0.5).add(texture(noiseTexture(), P.xz.div(5.3).sub(this.clock.mul(0.021))).gr.sub(0.5).mul(0.7)).mul(0.12).mul(K.runs).mul(smoothstep(0.5, 5, shore)).mul(smoothstep(0.15, 0.06, min(length(gx), length(gy))))); // (from a canyon's rim its tiles would show as a grid)
         // still water takes what the wind gives it over its own length; a stream lies low between its banks, and a river
         // broad enough for boats feels half of it over the walls and roofs, and their wash
         const open = smoothstep(9, 42, shore).toVar(), F = max(K.fetch, 0.0001), blow = clamp(F.mul(3), 0, 1).sqrt().mul(mix(float(1), open.mul(0.5).add(0.15).mul(mix(float(1), lanes, 0.25)), K.runs)).mul(smoothstep(0.2, 9, shore).mul(0.75).add(0.25)).mul(gust).toVar();
