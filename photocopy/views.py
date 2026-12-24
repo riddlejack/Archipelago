@@ -7,7 +7,7 @@ import math
 import numpy as np
 import shapely
 
-from . import bridges, castles, eastern, frame, geo, geysers, landmarks, megaliths, sight, surface
+from . import bridges, castles, eastern, frame, geo, geysers, greatwall, landmarks, megaliths, sight, surface
 from .sources.overture import Feature
 
 STEP = 3.0  # degrees between rays
